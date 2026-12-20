@@ -12,6 +12,7 @@
 #include "edit/executor.h"
 #include "edit/moves.h"
 #include "edit/paste.h"
+#include "edit/shift.h"
 #include "edit/typing.h"
 #include "edit/undo.h"
 #include "rules/grammar.h"
@@ -588,7 +589,15 @@ bk_done bk_editor_do(bk_editor *editor, const bk_do *command) {
         // The anchors would follow every edit of the command for nothing.
         editor_untrack(editor);
         const bool is_paste = command->kind == BK_DO_PASTE || command->kind == BK_DO_CUT;
-        done = is_paste ? bk_paste_do(editor, command) : bk_typing_do(editor, command);
+        const bool is_shift = command->kind == BK_DO_TAB || command->kind == BK_DO_OUTDENT ||
+                              command->kind == BK_DO_INDENT;
+        if (is_paste) {
+            done = bk_paste_do(editor, command);
+        } else if (is_shift) {
+            done = bk_shift_do(editor, command);
+        } else {
+            done = bk_typing_do(editor, command);
+        }
     }
     bk_closed_check(editor);
     editor_track(editor);

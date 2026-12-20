@@ -16,6 +16,7 @@ const files = asked.length > 0 ? asked : [
 	'vs/editor/test/browser/controller/cursor.test',
 	'vs/editor/test/browser/controller/cursorMoveCommand.test',
 	'vs/editor/test/browser/controller/columnSelectionPaste.test',
+	'vs/editor/test/browser/commands/shiftCommand.test',
 	'vs/editor/test/common/controller/cursorAtomicMoveOperations.test',
 ];
 

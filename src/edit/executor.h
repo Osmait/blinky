@@ -27,6 +27,8 @@ typedef enum bk_after {
     // `ReplaceCommandThatPreservesSelection` that moves markers: the selection before, as the
     // document carries it. The anchors at the ends of its edits go after them.
     BK_AFTER_KEPT,
+    // `trackSelection` of `ShiftCommand`: the same, but its edits move no anchors.
+    BK_AFTER_TRACKED,
 } bk_after;
 
 typedef struct bk_operation {
@@ -55,6 +57,7 @@ typedef struct bk_command {
     bool is_loser;     // Its edits overlapped the ones of another cursor.
     bk_anchor kept[2]; // With BK_AFTER_KEPT, while the document edits: the first end and the last.
     bk_selection kept_after;
+    bool is_start_kept; // `_selectionStartColumnStaysPut`: the start goes no further right.
 } bk_command;
 
 /// A line that may lose its spaces at the next edit, and what it had before.
@@ -100,6 +103,10 @@ void bk_executor_start(bk_executor *executor);
 
 /// The next cursor, in the order of the cursors, with its selection. Its operations come after it.
 void bk_executor_command(bk_executor *executor, bk_selection before, bk_after after);
+
+/// `_selectionStartColumnStaysPut` for the last command: its kept selection does not start right
+/// of where it started.
+void bk_executor_keep_start(bk_executor *executor);
 
 /// The last cursor goes after its first edit, and so many lines and bytes from there.
 void bk_executor_offset(bk_executor *executor, int32_t lines, int32_t bytes);

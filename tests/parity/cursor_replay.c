@@ -271,6 +271,8 @@ typedef struct command_name {
 static const command_name command_names[] = {
     {"deleteLeft", BK_DO_DELETE_LEFT, false},
     {"deleteRight", BK_DO_DELETE_RIGHT, false},
+    {"tab", BK_DO_TAB, false},
+    {"outdent", BK_DO_OUTDENT, false},
     {"Undo", BK_DO_UNDO, false},
     {"Redo", BK_DO_REDO, false},
     {"_moveTo", BK_DO_MOVE_TO, false},
@@ -465,7 +467,7 @@ static bool options_known(const json *record, uint32_t step) {
 
 static const char *const outcomes[] = {"text", "newline_is", "indentation", "language_is",
     "language", "cursors", "model", "dispose", "select", "type", "undo", "redo", "input_mode",
-    "paste", "cut"};
+    "paste", "cut", "shift"};
 
 // Whether every step of the test can be played here.
 static bool test_known(const json *record, uint32_t steps) {
@@ -615,6 +617,10 @@ static void indentation_step(const json *record, uint32_t step) {
         slot->editor.settings.is_inserting_spaces = of->is_inserting_spaces;
     }
 }
+
+// `EditorAutoIndentStrategy`, in its order.
+static const bk_indent_level level_of[] = {
+    BK_LEVEL_NONE, BK_LEVEL_KEEP, BK_LEVEL_BRACKETS, BK_LEVEL_ADVANCED, BK_LEVEL_FULL};
 
 static bk_indent_level auto_indent_of(const json *record, uint32_t value) {
     static const char *const names[] = {"none", "keep", "brackets", "advanced", "full"};
@@ -865,6 +871,27 @@ static void options_step(const json *record, uint32_t step) {
     editor_options_read(record, at(record, step, 2), &slot->editor.settings);
 }
 
+// `ShiftCommand` that a test made: its own options, on the selection that it was given.
+static void shift_step(const json *record, uint32_t step) {
+    editor_slot *slot = editor_of(record, step);
+    const uint32_t options = at(record, step, 3);
+    const bk_editor_settings kept = slot->editor.settings;
+    bk_editor_settings *settings = &slot->editor.settings;
+    settings->tab_size = (uint32_t)number(record, json_member(record, options, "tabSize"));
+    settings->indent_size = (uint32_t)number(record, json_member(record, options, "indentSize"));
+    settings->is_inserting_spaces = flag_of(record, options, "insertSpaces");
+    settings->is_using_tab_stops = flag_of(record, options, "useTabStops");
+    const int64_t level = number(record, json_member(record, options, "autoIndent"));
+    TEST_CHECK(level >= 0 && level <= (int64_t)BK_LEVEL_FULL);
+    settings->auto_indent = level_of[level];
+    const bk_selection selection = selection_read(record, &slot->editor, at(record, step, 4));
+    (void)bk_editor_select(&slot->editor, &selection, 1);
+    const bool is_less = record->nodes[at(record, step, 2)].kind == JSON_TRUE;
+    const bk_do command = {.kind = is_less ? BK_DO_OUTDENT : BK_DO_INDENT};
+    (void)bk_editor_do(&slot->editor, &command);
+    slot->editor.settings = kept;
+}
+
 static void cut_step(const json *record, uint32_t step) {
     editor_slot *slot = editor_of(record, step);
     const bk_do command = {.kind = BK_DO_CUT};
@@ -912,6 +939,8 @@ static void step_play(const json *record, uint32_t step) {
         cut_step(record, step);
     } else if (json_is_text(record, kind, "options")) {
         options_step(record, step);
+    } else if (json_is_text(record, kind, "shift")) {
+        shift_step(record, step);
     } else if (json_is_text(record, kind, "undo") || json_is_text(record, kind, "redo")) {
         model_undo_step(record, step, json_is_text(record, kind, "redo"));
     } else if (json_is_text(record, kind, "select")) {

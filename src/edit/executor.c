@@ -54,6 +54,12 @@ bk_executor bk_executor_create(
     return executor;
 }
 
+// A command whose selection anchors keep through its edits.
+static bool executor_is_kept(bk_after after) {
+    BK_ASSERT(after <= BK_AFTER_TRACKED);
+    return after == BK_AFTER_KEPT || after == BK_AFTER_TRACKED;
+}
+
 void bk_executor_start(bk_executor *executor) {
     BK_ASSERT(executor->operations_count <= executor->operations_max);
     BK_ASSERT(executor->commands_count <= executor->commands_max);
@@ -64,7 +70,7 @@ void bk_executor_start(bk_executor *executor) {
 }
 
 void bk_executor_command(bk_executor *executor, bk_selection before, bk_after after) {
-    BK_ASSERT(after <= BK_AFTER_KEPT);
+    BK_ASSERT(after <= BK_AFTER_TRACKED);
     BK_ASSERT(executor->commands_count < executor->commands_max);
     executor->commands[executor->commands_count] = (bk_command){
         .before = before,
@@ -74,6 +80,13 @@ void bk_executor_command(bk_executor *executor, bk_selection before, bk_after af
         .is_loser = false,
     };
     executor->commands_count += 1;
+}
+
+void bk_executor_keep_start(bk_executor *executor) {
+    BK_ASSERT(executor->commands_count > 0);
+    bk_command *command = &executor->commands[executor->commands_count - 1U];
+    BK_ASSERT(executor_is_kept(command->after));
+    command->is_start_kept = true;
 }
 
 void bk_executor_offset(bk_executor *executor, int32_t lines, int32_t bytes) {
@@ -494,7 +507,7 @@ static void executor_keep(bk_executor *executor, bk_document *document) {
     const bk_moves moves = {.reader = &reader, .tab_size = 1};
     for (uint32_t index = 0; index < executor->commands_count; index += 1) {
         bk_command *command = &executor->commands[index];
-        if (command->after != BK_AFTER_KEPT || command->is_loser) continue;
+        if (!executor_is_kept(command->after) || command->is_loser) continue;
         const bk_spot first = bk_selection_first(&command->before);
         const bk_spot last = bk_selection_last(&command->before);
         bk_side sides[2] = {BK_SIDE_AFTER, BK_SIDE_BEFORE};
@@ -523,7 +536,7 @@ static void executor_kept(bk_executor *executor, bk_document *document, bool is_
     const bk_reader reader = bk_document_reader(document);
     for (uint32_t index = 0; index < executor->commands_count; index += 1) {
         bk_command *command = &executor->commands[index];
-        if (command->after != BK_AFTER_KEPT || command->is_loser) continue;
+        if (!executor_is_kept(command->after) || command->is_loser) continue;
         uint32_t places[2] = {0, 0};
         bool has_both = true;
         for (uint32_t end = 0; end < 2U; end += 1) {
@@ -541,7 +554,9 @@ static void executor_kept(bk_executor *executor, bk_document *document, bool is_
             continue;
         }
         if (places[1] < places[0]) places[1] = places[0];
-        const bk_spot first = bk_executor_spot(&reader, places[0]);
+        bk_spot first = bk_executor_spot(&reader, places[0]);
+        const uint32_t start = bk_selection_first(&command->before).column;
+        if (command->is_start_kept && first.column > start) first.column = start;
         const bk_spot last = bk_executor_spot(&reader, places[1]);
         const bool is_forward = bk_spot_compare(command->before.anchor, command->before.place) <= 0;
         command->kept_after = is_forward ? (bk_selection){.anchor = first, .place = last}
@@ -589,6 +604,7 @@ bk_selection bk_executor_selection(const bk_executor *executor, uint32_t command
     BK_ASSERT(command < executor->commands_count);
     const bk_command *done = &executor->commands[command];
     BK_ASSERT(!done->is_loser);
+    if (executor_is_kept(done->after)) return done->kept_after;
     if (done->count == 0) return done->before;
     const bk_operation *first = &executor->operations[done->first];
     bk_selection selection = {.anchor = first->new_end, .place = first->new_end};
@@ -608,8 +624,6 @@ bk_selection bk_executor_selection(const bk_executor *executor, uint32_t command
     } else if (done->after == BK_AFTER_LAST) {
         const bk_operation *last = &executor->operations[done->first + done->count - 1U];
         selection = (bk_selection){.anchor = last->new_end, .place = last->new_end};
-    } else if (done->after == BK_AFTER_KEPT) {
-        selection = done->kept_after;
     }
     return selection;
 }

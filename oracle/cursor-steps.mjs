@@ -79,6 +79,13 @@ const calls = {
 	pushStackElement: (s, on) => ['undo_stop', on],
 	pushUndoStop: (s, on) => ['undo_stop', on],
 	updateOptions: (s, on) => ['options', on, plain(s.args[0])],
+	// `executeCommand` of the view model or of the editor, with a `ShiftCommand` that a test made.
+	executeCommand(s, on) {
+		const shift = s.args.find(arg => arg?.ShiftCommand)?.ShiftCommand;
+		if (!shift) { return undefined; }
+		const { isUnshift, ...options } = plain(shift.opts);
+		return ['shift', on, isUnshift === true, options, shift.selection];
+	},
 	dispose: (s, on) => ['dispose', on],
 };
 

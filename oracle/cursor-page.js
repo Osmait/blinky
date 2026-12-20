@@ -37,6 +37,10 @@
 		if (named[name]) { return { [name]: named[name](value) }; }
 		if (Array.isArray(value)) { return value.map(x => encode(x, level + 1)); }
 		if (commandNames.has(value)) { return { command: commandNames.get(value) }; }
+		// The tests of `ShiftCommand` make one by hand: its options and its selection are all it is.
+		if (name === 'ShiftCommand') {
+			return { ShiftCommand: { opts: encode(value._opts, level + 1), selection: named.Selection(value._selection) } };
+		}
 		if (name === 'TextModelEditSource' || name === 'EditSources') { return { source: 1 }; }
 		const isPlain = [Object.prototype, null].includes(Object.getPrototypeOf(value));
 		if (!isPlain) {

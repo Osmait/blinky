@@ -154,6 +154,9 @@ typedef enum bk_do_kind {
     BK_DO_DELETE_RIGHT,     // `deleteRight`.
     BK_DO_PASTE,            // `paste`: `text`, or `texts` for the cursors, and how.
     BK_DO_CUT,              // `cut`: the text of the selections goes.
+    BK_DO_TAB,              // `tab`.
+    BK_DO_OUTDENT,          // `outdent`.
+    BK_DO_INDENT,           // `editor.action.indentLines`.
     BK_DO_UNDO,             // `undo`.
     BK_DO_REDO,             // `redo`.
 } bk_do_kind;

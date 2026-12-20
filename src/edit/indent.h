@@ -7,6 +7,7 @@
 #include "edit/editor.h"
 #include "edit/executor.h"
 #include "edit/moves.h"
+#include "rules/language.h"
 #include "rules/names.h"
 
 #include <stdbool.h>
@@ -42,6 +43,17 @@ bool bk_indent_typed(bk_editor *editor, const bk_moves *moves, bk_selection sele
 /// before it, gives its line the indentation of the line of its open bracket. False if not.
 bool bk_indent_electric(bk_editor *editor, const bk_moves *moves, bk_spot place, bk_name typed,
     bk_indent_typing *typing);
+
+/// A white space, as a regular expression of JavaScript matches it with s after a backslash.
+bool bk_indent_is_space(uint32_t point);
+
+/// `getEnterAction` at the end of a line. False if the language says nothing.
+bool bk_indent_enter_after(bk_editor *editor, const bk_moves *moves, bk_line line, bk_enter *enter);
+
+/// `_goodIndentForLine` of Tab, normalized: the width of the indentation that the rules give a
+/// line, and a text of a rule of Enter after it. False if they give none.
+bool bk_indent_good(
+    bk_editor *editor, const bk_moves *moves, bk_line line, uint32_t *width, bk_name *rest);
 
 /// `normalizeIndentation`: so many columns of whitespace as tabs and spaces, as the settings want.
 /// Writes them to `to` if it is not NULL. Answers how many bytes.

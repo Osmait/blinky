@@ -214,6 +214,14 @@ against `text_bytes_max`. The anchors take the room that the anchors of the curs
 document has no room for them, the cursor ends after what it wrote. Cut deletes the selections, or the whole line of an empty one, as
 `DeleteOperations.cut` does.
 
+### Tab, Outdent and Indent
+
+As `TabOperation` and `ShiftCommand` of Monaco. Tab on a blank line writes the indentation that the rules give it, a
+cursor or a part of a line goes to the next stop, and whole lines shift. Each line of a shift has its new
+indentation in the text of the command; a line that is off its stops because Enter after the line above writes spaces,
+as inside a comment, keeps those spaces. The selection is kept with two anchors, as paste does, but the edits move
+none of them.
+
 ## Undo
 
 The document keeps the text. The editor keeps, for each group of undo that it made, the selections before the first
