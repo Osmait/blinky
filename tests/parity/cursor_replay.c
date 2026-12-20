@@ -434,6 +434,35 @@ static bool editor_options_known(const json *record, uint32_t options) {
     return true;
 }
 
+static const char *const model_options[] = {"tabSize", "indentSize", "insertSpaces"};
+
+// `updateOptions` of a model with the options that the step `indentation` carries, or of an
+// editor with the ones it knows.
+static bool options_known(const json *record, uint32_t step) {
+    char name[8];
+    name_read(record, at(record, step, 1), name);
+    const uint32_t options = at(record, step, 2);
+    if (name[0] != 'm') return editor_options_known(record, options);
+    const json_node *object = &record->nodes[options];
+    uint32_t key = options + 1U;
+    for (uint32_t index = 0; index < object->count; index += 1) {
+        bool is_known = false;
+        for (uint32_t known = 0; known < 3U; known += 1) {
+            is_known = is_known || json_is_text(record, key, model_options[known]);
+        }
+        // A number: `indentSize: "tabSize"` follows the tab, which the step does not say.
+        const uint32_t value = key + 1U;
+        if (json_is_text(record, key, "indentSize") && record->nodes[value].kind != JSON_NUMBER)
+            is_known = false;
+        if (!is_known) {
+            reason_add("model option", record, key);
+            return false;
+        }
+        key = record->nodes[key + 1U].next; // After the value.
+    }
+    return true;
+}
+
 static const char *const outcomes[] = {"text", "newline_is", "indentation", "language_is",
     "language", "cursors", "model", "dispose", "select", "type", "undo", "redo", "input_mode",
     "paste", "cut"};
@@ -452,6 +481,10 @@ static bool test_known(const json *record, uint32_t steps) {
         }
         if (json_is_text(record, kind, "editor")) {
             if (editor_options_known(record, json_item(record, step, 3))) continue;
+            return false;
+        }
+        if (json_is_text(record, kind, "options")) {
+            if (options_known(record, step)) continue;
             return false;
         }
         bool is_known = false;
@@ -640,6 +673,36 @@ static void input_mode_step(const json *record, uint32_t step) {
     }
 }
 
+// The options of `editor` and `updateOptions`: the ones that are not there keep their value.
+static void editor_options_read(
+    const json *record, uint32_t options, bk_editor_settings *settings) {
+    if (is_null(record, options)) return;
+    const uint32_t sticky = json_member(record, options, "stickyTabStops");
+    if (sticky != JSON_NONE)
+        settings->is_sticky_tab_stops = flag_of(record, options, "stickyTabStops");
+    const uint32_t merging = json_member(record, options, "multiCursorMergeOverlapping");
+    if (merging != JSON_NONE)
+        settings->is_merging_overlaps = flag_of(record, options, "multiCursorMergeOverlapping");
+    const uint32_t limit = json_member(record, options, "multiCursorLimit");
+    if (limit != JSON_NONE) settings->cursors_limit = (uint32_t)number(record, limit);
+    const uint32_t indent = json_member(record, options, "autoIndent");
+    if (indent != JSON_NONE) settings->auto_indent = auto_indent_of(record, indent);
+    const uint32_t stops = json_member(record, options, "useTabStops");
+    if (stops != JSON_NONE) settings->is_using_tab_stops = flag_of(record, options, "useTabStops");
+    closing_options(record, options, settings);
+    const uint32_t paste = json_member(record, options, "multiCursorPaste");
+    if (paste != JSON_NONE) {
+        settings->multi_paste = json_is_text(record, paste, "full") ? BK_PASTE_FULL
+                                                                    : BK_PASTE_SPREAD;
+    }
+    const uint32_t lines = json_member(record, options, "emptySelectionClipboard");
+    if (lines != JSON_NONE)
+        settings->is_cutting_lines = flag_of(record, options, "emptySelectionClipboard");
+    const uint32_t overtype = json_member(record, options, "overtypeOnPaste");
+    if (overtype != JSON_NONE)
+        settings->is_overtyping_paste = flag_of(record, options, "overtypeOnPaste");
+}
+
 static void editor_step(const json *record, uint32_t step) {
     editor_slot *slot = editor_named("");
     TEST_CHECK(slot != NULL);
@@ -650,32 +713,7 @@ static void editor_step(const json *record, uint32_t step) {
     TEST_CHECK(of != NULL);
     bk_editor_settings settings = settings_of(of);
     settings.is_overtyping = is_overtyping;
-    const uint32_t options = json_item(record, step, 3);
-    if (!is_null(record, options)) {
-        settings.is_sticky_tab_stops = flag_of(record, options, "stickyTabStops");
-        const uint32_t merging = json_member(record, options, "multiCursorMergeOverlapping");
-        if (merging != JSON_NONE)
-            settings.is_merging_overlaps = flag_of(record, options, "multiCursorMergeOverlapping");
-        const uint32_t limit = json_member(record, options, "multiCursorLimit");
-        if (limit != JSON_NONE) settings.cursors_limit = (uint32_t)number(record, limit);
-        const uint32_t indent = json_member(record, options, "autoIndent");
-        if (indent != JSON_NONE) settings.auto_indent = auto_indent_of(record, indent);
-        const uint32_t stops = json_member(record, options, "useTabStops");
-        if (stops != JSON_NONE)
-            settings.is_using_tab_stops = flag_of(record, options, "useTabStops");
-        closing_options(record, options, &settings);
-        const uint32_t paste = json_member(record, options, "multiCursorPaste");
-        if (paste != JSON_NONE) {
-            settings.multi_paste = json_is_text(record, paste, "full") ? BK_PASTE_FULL
-                                                                       : BK_PASTE_SPREAD;
-        }
-        const uint32_t lines = json_member(record, options, "emptySelectionClipboard");
-        if (lines != JSON_NONE)
-            settings.is_cutting_lines = flag_of(record, options, "emptySelectionClipboard");
-        const uint32_t overtype = json_member(record, options, "overtypeOnPaste");
-        if (overtype != JSON_NONE)
-            settings.is_overtyping_paste = flag_of(record, options, "overtypeOnPaste");
-    }
+    editor_options_read(record, json_item(record, step, 3), &settings);
     editor_open(slot, of, &settings);
 }
 
@@ -817,6 +855,16 @@ static void paste_step(const json *record, uint32_t step) {
     (void)bk_editor_do(&slot->editor, &command);
 }
 
+// `updateOptions`. Of a model, the step `indentation` after it says what changed, and gives it
+// to its editors.
+static void options_step(const json *record, uint32_t step) {
+    char name[8];
+    name_read(record, at(record, step, 1), name);
+    if (name[0] == 'm') return;
+    editor_slot *slot = editor_of(record, step);
+    editor_options_read(record, at(record, step, 2), &slot->editor.settings);
+}
+
 static void cut_step(const json *record, uint32_t step) {
     editor_slot *slot = editor_of(record, step);
     const bk_do command = {.kind = BK_DO_CUT};
@@ -862,6 +910,8 @@ static void step_play(const json *record, uint32_t step) {
         paste_step(record, step);
     } else if (json_is_text(record, kind, "cut")) {
         cut_step(record, step);
+    } else if (json_is_text(record, kind, "options")) {
+        options_step(record, step);
     } else if (json_is_text(record, kind, "undo") || json_is_text(record, kind, "redo")) {
         model_undo_step(record, step, json_is_text(record, kind, "redo"));
     } else if (json_is_text(record, kind, "select")) {
