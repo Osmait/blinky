@@ -15,8 +15,11 @@
 #define MEMORY_BYTES (2U << 20U)
 
 static void workshop_layout(workshop *self, bk_arena *arena) {
-    static const bk_pattern_limits limits = {
-        .nodes_max = 8192, .ops_max = 8192, .sets_max = 512, .ranges_max = 8192};
+    static const bk_pattern_limits limits = {.nodes_max = 8192,
+        .ops_max = 8192,
+        .sets_max = 512,
+        .ranges_max = 8192,
+        .drafts_max = 4096};
     self->shop = bk_pattern_workshop_create(arena, &limits);
     self->room = bk_pattern_room_create(arena, 4096, 8192);
     self->room_small = bk_pattern_room_create(arena, 4096, 1);

@@ -68,9 +68,9 @@ static void what_is_too_large_is_said(void) {
 static void every_limit_of_the_workshop_is_an_answer(void) {
     static alignas(BK_ARENA_ALIGNMENT_BYTES_MAX) uint8_t memory[1U << 18U];
     static const bk_pattern_limits limits[] = {
-        {.nodes_max = 3, .ops_max = 100, .sets_max = 100, .ranges_max = 100},
-        {.nodes_max = 100, .ops_max = 100, .sets_max = 2, .ranges_max = 100},
-        {.nodes_max = 100, .ops_max = 100, .sets_max = 100, .ranges_max = 1},
+        {.nodes_max = 3, .ops_max = 100, .sets_max = 100, .ranges_max = 100, .drafts_max = 50},
+        {.nodes_max = 100, .ops_max = 100, .sets_max = 2, .ranges_max = 100, .drafts_max = 50},
+        {.nodes_max = 100, .ops_max = 100, .sets_max = 100, .ranges_max = 1, .drafts_max = 50},
     };
     for (uint32_t index = 0; index < sizeof(limits) / sizeof(limits[0]); index += 1) {
         bk_arena arena = bk_arena_open(memory, sizeof(memory));

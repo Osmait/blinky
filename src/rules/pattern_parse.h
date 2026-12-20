@@ -70,6 +70,7 @@ typedef struct bk_pattern_limits {
     uint32_t ops_max;
     uint32_t sets_max;
     uint32_t ranges_max;
+    uint32_t drafts_max; // Ranges of one set, before they are joined.
 } bk_pattern_limits;
 
 /// A node whose program is being written, and how far it is.

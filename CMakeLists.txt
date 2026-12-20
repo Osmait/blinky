@@ -38,6 +38,11 @@ set(blinky_sources
   src/base/tree.c
   src/base/tree_nodes.c
   src/base/utf8.c
+  src/rules/grammar.c
+  src/rules/lexer.c
+  src/rules/lexer_line.c
+  src/rules/lexer_text.c
+  src/rules/names.c
   src/rules/pattern_build.c
   src/rules/pattern_match.c
   src/rules/pattern_parse.c
@@ -69,6 +74,19 @@ target_compile_options(blinky PRIVATE
   # Assertions show the path from the root, and not the folders of whoever compiled it.
   "-fmacro-prefix-map=${PROJECT_SOURCE_DIR}/=")
 
+# The grammars of Monaco, written by `oracle/grammars-write.mjs`. They are apart, because an app may
+# want none, or only some.
+file(GLOB grammars CONFIGURE_DEPENDS "${PROJECT_SOURCE_DIR}/grammars/*.c")
+add_library(blinky_grammars STATIC ${grammars})
+add_library(blinky::blinky_grammars ALIAS blinky_grammars)
+target_include_directories(blinky_grammars PUBLIC
+  $<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/grammars> $<INSTALL_INTERFACE:include>)
+target_link_libraries(blinky_grammars PUBLIC blinky $<BUILD_INTERFACE:blinky_warnings>)
+
+# The texts of a grammar are one string, longer than what the standard promises. Every compiler that
+# this project supports takes it.
+target_compile_options(blinky_grammars PRIVATE -Wno-overlength-strings)
+
 # An app finds it with `find_package(blinky 0.1 CONFIG)` and links `blinky::blinky`.
 if(PROJECT_IS_TOP_LEVEL AND NOT CMAKE_SYSTEM_NAME STREQUAL "Generic")
   include(GNUInstallDirs)
@@ -77,8 +95,8 @@ if(PROJECT_IS_TOP_LEVEL AND NOT CMAKE_SYSTEM_NAME STREQUAL "Generic")
   # Before 1.0, each 0.x may break the one before.
   write_basic_package_version_file("${PROJECT_BINARY_DIR}/blinky-config-version.cmake"
     COMPATIBILITY SameMinorVersion)
-  install(TARGETS blinky EXPORT blinky-config)
-  install(FILES include/blinky.h TYPE INCLUDE)
+  install(TARGETS blinky blinky_grammars EXPORT blinky-config)
+  install(FILES include/blinky.h grammars/blinky_grammars.h TYPE INCLUDE)
   install(FILES LICENSE THIRD_PARTY_NOTICES.md TYPE DOC)
   install(EXPORT blinky-config NAMESPACE blinky:: DESTINATION "${package}")
   install(FILES "${PROJECT_BINARY_DIR}/blinky-config-version.cmake" DESTINATION "${package}")

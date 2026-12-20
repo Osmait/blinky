@@ -9,6 +9,8 @@ JavaScript: it reads what is written in that language.
 | `record.mjs` | Runs the tests of Monaco about text and saves all that they do. It adds its hooks while Monaco loads, and changes no file |
 | `patterns.mjs` | Writes `parity/recorded/patterns.jsonl`: every pattern of the grammars and the language files, with what V8 answers |
 | `grammars.mjs` | Loads the grammars of monaco-editor |
+| `grammars-write.mjs` | Writes `grammars/`: each grammar of monaco-editor as data in C |
+| `tokens.mjs` | Writes `parity/recorded/tokens.jsonl`: the colours that Monaco gives to some lines, with every grammar |
 | `text.mjs` | Turns what the tests of Monaco about text did into steps, in `parity/recorded/text.jsonl` |
 | `sessions.mjs` | Makes random sessions of edits, undo and markers in its text model, in `parity/recorded/sessions.jsonl` |
 | `lib.mjs` | What both need |
@@ -26,6 +28,8 @@ node oracle/record.mjs VSCODE build/oracle/text.jsonl
 node oracle/text.mjs build/oracle/text.jsonl parity/recorded/text.jsonl
 node oracle/sessions.mjs VSCODE parity/recorded/sessions.jsonl 250
 node oracle/patterns.mjs VSCODE DEFINITIONS parity/recorded/patterns.jsonl
+node oracle/grammars-write.mjs DEFINITIONS grammars
+node oracle/tokens.mjs VSCODE DEFINITIONS parity/recorded/tokens.jsonl
 node oracle/ledger.mjs VSCODE
 ```
 

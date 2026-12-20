@@ -112,6 +112,12 @@ static const layout_row layout_rows[] = {
     STRUCT(blk_match),
     FIELD(blk_match, start, u64),
     FIELD(blk_match, end, u64),
+    STRUCT(blk_grammar),
+    FIELD(blk_grammar, size, u32),
+    FIELD(blk_grammar, numbers_count, u32),
+    FIELD(blk_grammar, numbers, pointer),
+    FIELD(blk_grammar, text, pointer),
+    FIELD(blk_grammar, text_bytes, u64),
 };
 
 static const layout_constant layout_constants[] = {

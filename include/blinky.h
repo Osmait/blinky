@@ -309,6 +309,18 @@ blk_result blk_search_open(
 // Looks at `work_bytes` more or less, and answers one of those three.
 uint32_t blk_search_next(blk_search *search, uint32_t work_bytes, blk_match *match);
 
+// Grammars ----------------------------------------------------------------------------------------
+
+// How the code of a language is coloured, as data. `blinky_grammars.h` has the ones of Monaco. What
+// is inside is not for the app.
+typedef struct blk_grammar {
+    uint32_t size; // sizeof(blk_grammar)
+    uint32_t numbers_count;
+    const uint32_t *numbers;
+    const uint8_t *text;
+    uint64_t text_bytes;
+} blk_grammar;
+
 // The library -------------------------------------------------------------------------------------
 
 // Called once, when the library finds that it is wrong or that it is used wrong, before the program

@@ -59,6 +59,8 @@ else()
   blinky_test(assert_test tests/base/assert_test.c)
   blinky_test(bytes_test tests/base/bytes_test.c)
   blinky_test(fold_test tests/base/fold_test.c)
+  set(colours tests/rules/colours.c tests/text/app.c tests/text/document_check.c)
+  blinky_test(grammar_test tests/rules/grammar_test.c ${colours})
   blinky_test(grapheme_test tests/base/grapheme_test.c)
   blinky_test(pool_test tests/base/pool_test.c tests/base/pool_model.c)
   blinky_test(tree_nodes_test tests/base/tree_nodes_test.c)
@@ -72,7 +74,15 @@ else()
   blinky_test(edit_test tests/text/edit_test.c tests/text/document_model.c ${app})
   blinky_test(graphemes_test tests/text/graphemes_test.c ${app})
   blinky_test(history_test tests/text/history_test.c)
+  blinky_test(lexer_test tests/rules/lexer_test.c ${colours})
+  blinky_test(lexer_line_test tests/rules/lexer_line_test.c tools/json/json.c ${colours})
+  target_include_directories(lexer_line_test PRIVATE tools/json)
+  blinky_test(lexer_text_test tests/rules/lexer_text_test.c ${colours})
+  foreach(name IN ITEMS grammar_test lexer_test lexer_line_test lexer_text_test)
+    target_link_libraries(${name} PRIVATE blinky_grammars)
+  endforeach()
   blinky_test(letters_test tests/text/letters_test.c ${app})
+  blinky_test(names_test tests/rules/names_test.c)
   blinky_test(pattern_build_test tests/rules/pattern_build_test.c tests/rules/workshop.c)
   blinky_test(pattern_match_test tests/rules/pattern_match_test.c tests/rules/workshop.c
     tools/json/json.c)
@@ -208,7 +218,8 @@ list(REMOVE_ITEM formatted "${PROJECT_SOURCE_DIR}/tests/samples/format.c")
 add_custom_target(format COMMAND ${CLANG_FORMAT} -i ${formatted} VERBATIM)
 add_test(NAME format COMMAND ${CLANG_FORMAT} --dry-run --Werror ${formatted})
 
-set(lint_flags -std=c11 "-I${PROJECT_SOURCE_DIR}/include" "-I${PROJECT_SOURCE_DIR}/src" "-I${PROJECT_SOURCE_DIR}/tests"
+set(lint_flags -std=c11 "-I${PROJECT_SOURCE_DIR}/include" "-I${PROJECT_SOURCE_DIR}/src"
+  "-I${PROJECT_SOURCE_DIR}/grammars" "-I${PROJECT_SOURCE_DIR}/tests"
   "-I${PROJECT_SOURCE_DIR}/tools/tidy" "-I${PROJECT_SOURCE_DIR}/tools/json" -D_POSIX_C_SOURCE=200809L
   "-DTEST_UNICODE_FOLDER=\"${unicode_folder}\"" "-DTEST_PARITY_FOLDER=\"${parity_folder}\""
   "-DTEST_SOURCE_FOLDER=\"${PROJECT_SOURCE_DIR}\"")

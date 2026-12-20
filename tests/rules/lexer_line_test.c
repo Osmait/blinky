@@ -1,0 +1,207 @@
+#include "rules/lexer_line.h"
+
+#include "json.h"
+#include "rules/colours.h"
+#include "rules/grammar.h"
+#include "rules/lexer.h"
+#include "rules/names.h"
+#include "test.h"
+#include "text/app.h"
+
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#define RECORD_BYTES_MAX (1U << 20U)
+#define NODES_MAX (1U << 17U)
+#define TOKENS_MAX 4096U
+
+static app_memory memory;
+static bk_languages *languages;
+static bk_lexer lexer;
+static char record_text[RECORD_BYTES_MAX];
+static json_node nodes[NODES_MAX];
+static bk_token tokens[TOKENS_MAX];
+
+static void lexer_open(const bk_lexer_limits *limits) {
+    if (languages == NULL) languages = colours_languages(&memory);
+    colours_lexer(languages, limits, &lexer);
+}
+
+static bool text_is(const json *record, uint32_t list, uint32_t index, bk_name name) {
+    char text[256];
+    const uint32_t size = json_text(record, json_item(record, list, index), text, sizeof(text));
+    return size == name.size && memcmp(text, name.text, size) == 0;
+}
+
+static bk_name language_name(uint32_t language) {
+    if ((language & BK_LANGUAGE_UNKNOWN) != 0) {
+        return bk_lexer_name(&lexer, language & ~BK_LANGUAGE_UNKNOWN);
+    }
+    return bk_names_at(&languages->names, languages->languages[language].name);
+}
+
+static void line_check(const json *record, uint32_t expected, const bk_line_colours *colours) {
+    const uint32_t types = json_member(record, 0, "types");
+    const uint32_t names = json_member(record, 0, "languages");
+    TEST_CHECK(record->nodes[expected].count == 3U * colours->tokens_count);
+    for (uint32_t index = 0; index < colours->tokens_count; index += 1) {
+        int64_t numbers[3] = {0};
+        for (uint32_t each = 0; each < 3; each += 1) {
+            const uint32_t node = json_item(record, expected, (3U * index) + each);
+            TEST_CHECK(json_integer(record, node, &numbers[each]));
+        }
+        const bk_token *token = &colours->tokens[index];
+        TEST_CHECK(token->at == numbers[0]);
+        TEST_CHECK(
+            text_is(record, types, (uint32_t)numbers[1], bk_lexer_name(&lexer, token->type)));
+        TEST_CHECK(text_is(record, names, (uint32_t)numbers[2], language_name(token->language)));
+    }
+}
+
+// With `is_forgetful`, after each line everything but its state is forgotten.
+static void record_check(const json *record, bool is_forgetful) {
+    char name[64] = "";
+    (void)json_text(record, json_member(record, 0, "language"), name, sizeof(name) - 1U);
+    const uint32_t language = colours_language(languages, name);
+    uint32_t state = bk_lexer_start(&lexer, language);
+    const uint32_t lines = json_member(record, 0, "lines");
+    const uint32_t expected = json_member(record, 0, "tokens");
+    uint32_t line = lines + 1U;
+    uint32_t answer = expected + 1U;
+    for (uint32_t index = 0; index < record->nodes[lines].count; index += 1) {
+        static char text[4096];
+        const uint32_t size = json_text(record, line, text, sizeof(text));
+        TEST_CHECK(size <= sizeof(text));
+        bk_line_colours colours = {.tokens = tokens, .tokens_max = TOKENS_MAX};
+        const bk_line_text where = {
+            .text = (const uint8_t *)text, .size_bytes = size, .has_newline = true};
+        bk_lexer_colour(&lexer, language, state, &where, &colours);
+        if (colours.outcome == BK_LINE_FULL) {
+            bk_lexer_keep_open(&lexer);
+            bk_lexer_keep_state(&lexer, state);
+            bk_lexer_keep_close(&lexer);
+            bk_lexer_colour(&lexer, language, state, &where, &colours);
+        }
+        TEST_CHECK(colours.outcome == BK_LINE_GOOD || colours.outcome == BK_LINE_WRONG);
+        line_check(record, answer, &colours);
+        state = colours.state;
+        line = record->nodes[line].next;
+        answer = record->nodes[answer].next;
+        if (!is_forgetful) continue;
+        bk_lexer_keep_open(&lexer);
+        bk_lexer_keep_state(&lexer, state);
+        bk_lexer_keep_close(&lexer);
+    }
+}
+
+static void file_check(const char *path, bool is_forgetful) {
+    FILE *file = fopen(path, "r");
+    TEST_CHECK(file != NULL);
+    uint32_t count = 0;
+    while (fgets(record_text, sizeof(record_text), file) != NULL) {
+        json record = {.text = record_text,
+            .text_bytes = (uint32_t)strlen(record_text),
+            .nodes = nodes,
+            .nodes_max = NODES_MAX};
+        TEST_CHECK(json_parse(&record));
+        record_check(&record, is_forgetful);
+        count += 1;
+    }
+    TEST_CHECK(fclose(file) == 0);
+    TEST_CHECK(count >= 86);
+}
+
+static void every_colour_is_the_one_of_monaco(void) {
+    const bk_lexer_limits limits = bk_lexer_limits_usual();
+    lexer_open(&limits);
+    file_check(TEST_PARITY_FOLDER "/recorded/tokens.jsonl", false);
+}
+
+static void forgetting_changes_no_colour(void) {
+    bk_lexer_limits limits = bk_lexer_limits_usual();
+    limits.stacks_max = 64;
+    limits.lines_max = 16;
+    limits.names_max = 64;
+    limits.names_bytes_max = 2048;
+    lexer_open(&limits);
+    file_check(TEST_PARITY_FOLDER "/recorded/tokens.jsonl", true);
+}
+
+static bk_line_colours colour(const char *language, const char *text, uint32_t size) {
+    const uint32_t index = colours_language(languages, language);
+    bk_line_colours colours = {.tokens = tokens, .tokens_max = TOKENS_MAX};
+    const bk_line_text where = {.text = (const uint8_t *)text, .size_bytes = size};
+    bk_lexer_colour(&lexer, index, bk_lexer_start(&lexer, index), &where, &colours);
+    return colours;
+}
+
+static void what_is_too_much_has_no_colours(void) {
+    bk_lexer_limits limits = bk_lexer_limits_usual();
+    lexer_open(&limits);
+    static char text[BK_LINE_BYTES_MAX + 8U];
+    (void)memset(text, 'a', sizeof(text));
+    TEST_CHECK(colour("cpp", text, BK_LINE_UNITS_MAX - 1U).outcome == BK_LINE_GOOD);
+    bk_line_colours colours = colour("cpp", text, BK_LINE_UNITS_MAX);
+    TEST_CHECK(colours.outcome == BK_LINE_TOO_LONG);
+    TEST_CHECK(colours.tokens_count == 1);
+    TEST_CHECK(bk_lexer_name(&lexer, colours.tokens[0].type).size == 0);
+    TEST_CHECK(colour("cpp", text, sizeof(text)).outcome == BK_LINE_TOO_LONG);
+
+    limits.steps_per_line = 5;
+    lexer_open(&limits);
+    colours = colour("cpp", "int a = 1;", 10);
+    TEST_CHECK(colours.outcome == BK_LINE_SLOW);
+    TEST_CHECK(colours.tokens_count == 1);
+
+    limits = bk_lexer_limits_usual();
+    limits.lines_max = 1;
+    lexer_open(&limits);
+    TEST_CHECK(colour("cpp", "/* a", 4).outcome == BK_LINE_FULL);
+}
+
+static void tokens_that_do_not_fit_are_said(void) {
+    const bk_lexer_limits limits = bk_lexer_limits_usual();
+    lexer_open(&limits);
+    const uint32_t language = colours_language(languages, "cpp");
+    const uint32_t state = bk_lexer_start(&lexer, language);
+    bk_line_colours colours = {.tokens = tokens, .tokens_max = 2};
+    const bk_line_text where = {.text = (const uint8_t *)"a = 1; /*", .size_bytes = 9};
+    bk_lexer_colour(&lexer, language, state, &where, &colours);
+    TEST_CHECK(colours.is_cut);
+    TEST_CHECK(colours.tokens_count == 2);
+    TEST_CHECK(colours.outcome == BK_LINE_GOOD);
+    TEST_CHECK(colours.state != state);
+}
+
+static void colour_from_a_state_that_is_not_there(void) {
+    const bk_lexer_limits limits = bk_lexer_limits_usual();
+    lexer_open(&limits);
+    bk_line_colours colours = {.tokens = tokens, .tokens_max = 1};
+    bk_lexer_colour(&lexer, 0, 5, &(bk_line_text){.text = NULL}, &colours);
+}
+
+static void misuse_stops_the_program(void) {
+    TEST_CHECK_ASSERTS(colour_from_a_state_that_is_not_there, "lines_table.count_top");
+}
+
+// With files, only those. There can be many more lines than the ones that are in the repository.
+int main(int argc, char **argv) {
+    const bk_lexer_limits limits = bk_lexer_limits_usual();
+    for (int32_t index = 1; index < argc; index += 1) {
+        lexer_open(&limits);
+        file_check(argv[index], false);
+    }
+    if (argc > 1) return EXIT_SUCCESS;
+    static const test_case cases[] = {
+        TEST_CASE(every_colour_is_the_one_of_monaco),
+        TEST_CASE(forgetting_changes_no_colour),
+        TEST_CASE(what_is_too_much_has_no_colours),
+        TEST_CASE(tokens_that_do_not_fit_are_said),
+        TEST_CASE(misuse_stops_the_program),
+    };
+    return test_run(cases, sizeof(cases) / sizeof(cases[0]));
+}
