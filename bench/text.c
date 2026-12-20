@@ -16,6 +16,7 @@
 #include "text/positions.h"
 #include "text/reader.h"
 #include "text/room.h"
+#include "text/search.h"
 #include "text/snapshot.h"
 
 #include <stdbool.h>
@@ -171,6 +172,32 @@ static void bench_lookups(bench *self) {
     TEST_CHECK(sum > 0);
 }
 
+#define SEARCH_WORK_BYTES (1U << 20U) // In each call, as an app between two frames.
+
+// All the text, with a pattern that is not there but whose first and last letters are common.
+static void bench_search(bench *self) {
+    static const char pattern[] = "editor core is not here";
+    const ed_reader reader = ed_document_reader(self->document);
+    const ed_search_options options = {
+        .pattern = (const uint8_t *)pattern,
+        .pattern_bytes = sizeof(pattern) - 1U,
+        .end = {ed_reader_end(&reader).of[ED_SUM_BYTES]},
+    };
+    for (uint32_t index = 0; index < OPENINGS; index += 1) {
+        ed_search search;
+        TEST_CHECK(ed_search_open(&reader, &options, &search) == ED_OK);
+        ed_match match;
+        ed_search_state state = ED_SEARCH_MORE;
+        const uint64_t start = report_now();
+        while (state == ED_SEARCH_MORE) {
+            state = ed_search_next(&search, SEARCH_WORK_BYTES, &match);
+        }
+        report_add(report_now() - start);
+        TEST_CHECK(state == ED_SEARCH_END);
+    }
+    report_times(&self->about, "search without a match");
+}
+
 typedef enum key_around {
     AROUND_NOTHING,
     AROUND_SNAPSHOT, // One is taken before each key, as an app with a syntax thread does.
@@ -310,6 +337,7 @@ int main(int argc, char **argv) {
     bench_open(&self);
     const uint32_t allocations = self.allocations;
     bench_lookups(&self);
+    bench_search(&self);
     bench_keys(&self, AROUND_NOTHING, false, "key, typing");
     bench_keys(&self, AROUND_NOTHING, true, "key, each in another place");
     TEST_CHECK(self.allocations == allocations);
@@ -321,6 +349,7 @@ int main(int argc, char **argv) {
     bench_session(&self);
     bench_undo(&self);
     bench_lookups(&self);
+    bench_search(&self);
     bench_keys(&self, AROUND_NOTHING, false, "key, typing");
     bench_keys(&self, AROUND_NOTHING, true, "key, each in another place");
     bench_keys(&self, AROUND_SNAPSHOT, false, "key after a snapshot, typing");
