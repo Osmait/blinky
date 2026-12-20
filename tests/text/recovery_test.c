@@ -59,9 +59,10 @@ static void a_whole_recovery_changes_no_letter(void) {
 }
 
 // An edit over the place where the recovery goes: what comes after must still be seen, and no
-// letter cut. The place itself moves a little before the edit, so the edit is wide.
+// letter cut. The place moves a little before the edit, so the edit is wide. Each length of the new
+// text would leave a wrong place at another byte of a line, and one of them is inside a letter.
 static void an_edit_over_the_place_of_the_recovery(void) {
-    for (uint32_t step_count = 1; step_count < 40; step_count += 1) {
+    for (uint32_t step_count = 1; step_count < 60; step_count += 1) {
         app_memory memory = {.allocations = 0};
         ed_document *document = document_with_holes(&memory);
         while (document->recovery.phase != ED_RECOVERY_TEXT) {
@@ -78,7 +79,7 @@ static void an_edit_over_the_place_of_the_recovery(void) {
         const uint32_t size = ed_reader_end(&reader).of[ED_SUM_BYTES];
         const uint32_t start = document->recovery.byte / 10U * 10U;
         const uint32_t end = start + 4000U < size ? start + 4000U : size;
-        app_edit(document, start, end, step_count % 2U == 0 ? "" : "\xF0\x9F\x98\x80");
+        app_edit(document, start, end, &"aaaaaaaaa"[step_count % 10U]);
         document_check(document);
         for (uint32_t step = 0; step < 1000; step += 1) {
             if (document->recovery.phase == ED_RECOVERY_NONE) break;
@@ -89,22 +90,71 @@ static void an_edit_over_the_place_of_the_recovery(void) {
     }
 }
 
-// Each edit fits in the last block, and takes the room that the recovery was going to use.
+// Each edit takes room that the recovery was going to use: what is left of the last block, or whole
+// blocks.
 static void edits_do_not_take_the_room_of_the_recovery(void) {
-    static char text[1025];
-    for (uint32_t part = 1; part < 5; part += 1) {
+    static char text[8193];
+    for (uint32_t part = 1; part < 12; part += 1) {
         app_memory memory = {.allocations = 0};
         ed_document *document = document_with_holes(&memory);
-        for (uint32_t step = 0; step < 4000; step += 1) {
-            const uint32_t size = ed_blocks_tail_room(&document->blocks) * part / 4U;
+        for (uint32_t step = 0; step < 1000; step += 1) {
+            uint32_t size = ed_blocks_tail_room(&document->blocks) * part / 4U;
+            if (part >= 5) size = (part - 4U) * 1000U;
             (void)memset(text, 'a', size);
             text[size] = '\0';
-            const uint32_t start = step * 10U % 5000U;
+            const uint32_t start = step * 10U % 2000U;
             app_edit(document, start, start + (size / 10U * 10U), text);
         }
         document_check(document);
         TEST_CHECK(ed_document_destroy(document) == ED_OK);
     }
+}
+
+// Where the place of the recovery goes when something changes. A wrong place is rarely noticed from
+// outside, because the recovery goes round again, so it is checked here.
+static void the_place_follows_the_changes(void) {
+    app_memory memory = {.allocations = 0};
+    ed_document *document = app_document(&memory, "abcdefgh", 4096);
+    app_edit(document, 0, 1, "");
+    app_edit(document, 3, 4, "");
+    ed_recovery *recovery = &document->recovery;
+    const ed_change change = {
+        .start = {.of = {20}}, .end_old = {.of = {30}}, .end_new = {.of = {25}}};
+    static const uint32_t places[][2] = {
+        {0, 0}, {20, 20}, {21, 20}, {29, 20}, {30, 25}, {31, 26}, {90, 85}};
+    for (uint32_t index = 0; index < sizeof(places) / sizeof(places[0]); index += 1) {
+        *recovery = (ed_recovery){.phase = ED_RECOVERY_TEXT, .byte = places[index][0]};
+        ed_recovery_follow(document, &change);
+        TEST_CHECK(recovery->byte == places[index][1]);
+    }
+    // In the records, a change of the text moves nothing.
+    *recovery = (ed_recovery){.phase = ED_RECOVERY_RECORDS, .record = 1, .byte = 29};
+    ed_recovery_follow(document, &change);
+    TEST_CHECK(recovery->byte == 29);
+    ed_recovery_follow_record(document, 0, &change);
+    TEST_CHECK(recovery->byte == 29);
+    ed_recovery_follow_record(document, 1, &change);
+    TEST_CHECK(recovery->byte == 0);
+
+    // A new record takes the place of the one that it was looking at, or of one before it.
+    for (uint32_t record = 0; record < 2; record += 1) {
+        *recovery = (ed_recovery){.phase = ED_RECOVERY_RECORDS, .record = 1, .byte = 29};
+        ed_recovery_follow_added(document, record);
+        TEST_CHECK(recovery->record == record);
+        TEST_CHECK(recovery->byte == 0);
+    }
+    *recovery = (ed_recovery){.phase = ED_RECOVERY_RECORDS, .record = 0, .byte = 29};
+    ed_recovery_follow_added(document, 1);
+    TEST_CHECK(recovery->byte == 29);
+    *recovery = (ed_recovery){.phase = ED_RECOVERY_RECORDS, .record = 1, .byte = 29};
+    ed_recovery_follow_removed_first(document);
+    TEST_CHECK(recovery->record == 0);
+    TEST_CHECK(recovery->byte == 29);
+    ed_recovery_follow_removed_first(document);
+    TEST_CHECK(recovery->record == 0);
+    TEST_CHECK(recovery->byte == 0);
+    *recovery = (ed_recovery){.phase = ED_RECOVERY_NONE};
+    TEST_CHECK(ed_document_destroy(document) == ED_OK);
 }
 
 static void joining_gives_nodes_back(void) {
@@ -139,6 +189,7 @@ int main(void) {
         TEST_CASE(a_whole_recovery_changes_no_letter),
         TEST_CASE(an_edit_over_the_place_of_the_recovery),
         TEST_CASE(edits_do_not_take_the_room_of_the_recovery),
+        TEST_CASE(the_place_follows_the_changes),
         TEST_CASE(joining_gives_nodes_back),
         TEST_CASE(misuse_stops_the_program),
     };
