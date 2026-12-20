@@ -4,6 +4,7 @@
 // A call is a step only if it comes from the test. What Monaco does inside of it is not.
 (() => {
 	let isOn = false, depth = 0;
+	let listening = 0;         // inside a listener of a model that the test added
 	let models, editors, views, trace, last;
 	let tokenizers;            // languages that have their own colours in this test
 	const commandNames = new Map(); // command -> its id, or its name in the list of Monaco
@@ -116,6 +117,8 @@
 			const original = prototype[key];
 			if (typeof original !== 'function') { console.log(`no method ${key}`); continue; }
 			prototype[key] = function (...args) {
+				// A listener that changes what a step is changing does it in the middle of the step: no step can say that.
+				if (isOn && depth > 0 && listening > 0) { trace.reasons.add(`${key} from a listener, inside a step`); }
 				if (!isOn || depth > 0) { return original.apply(this, args); }
 				const on = where(this);
 				if (!on) {
@@ -157,8 +160,16 @@
 		editorWidget: prototype => hookMethods(prototype, ['setSelection', 'setSelections', 'setPosition', 'trigger', 'executeEdits',
 			'executeCommand', 'executeCommands', 'updateOptions', 'setModel', 'pushUndoStop', 'popUndoStop', 'restoreViewState', 'dispose'], onEditor),
 		testEditor: prototype => hookMethods(prototype, ['runCommand'], onEditor),
-		textModel: prototype => hookMethods(prototype, ['setValue', 'undo', 'redo', 'applyEdits', 'pushEditOperations', 'setEOL', 'pushEOL',
-			'updateOptions', 'pushStackElement', 'popStackElement', 'detectIndentation', 'setLanguage', 'dispose'], onModel),
+		textModel(prototype) {
+			hookMethods(prototype, ['setValue', 'undo', 'redo', 'applyEdits', 'pushEditOperations', 'setEOL', 'pushEOL',
+				'updateOptions', 'pushStackElement', 'popStackElement', 'detectIndentation', 'setLanguage', 'dispose'], onModel);
+			const original = prototype.onDidChangeContent;
+			prototype.onDidChangeContent = function (listener, ...rest) {
+				if (!isOn) { return original.call(this, listener, ...rest); }
+				const inside = (...args) => { listening++; try { return listener(...args); } finally { listening--; } };
+				return original.call(this, inside, ...rest);
+			};
+		},
 		commands(namespace) {
 			for (const [name, command] of Object.entries(namespace)) {
 				if (command && typeof command === 'object') { commandNames.set(command, command.id ?? name); }

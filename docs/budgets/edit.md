@@ -152,6 +152,47 @@ The rules match against whole lines, and the lines are not in one piece in the d
 A line longer than `line_bytes_max` gets the rules of no language: the new line keeps the indentation of the one
 above. That is in `DIVERGENCES.md`.
 
+### Typing in a language
+
+A letter typed on the keyboard goes through the interceptors of Monaco, in its order (`typeWithInterceptors`): Enter,
+indentation as one types (`decreaseIndentPattern` and friends), typing over a character that the editor closed, closing
+a pair, surrounding a selection, electric brackets, and at last the plain letter. The first one that applies is the
+command. The ones that read the indentation rules share the code of Enter (`indent.c`).
+
+**Brackets.** Closing a bracket asks whether a closing bracket that nothing opens comes later
+(`hasUnmatchedClosingBracketAfter`), and an electric bracket asks for the bracket it closes (`findMatchingBracketUp`).
+Monaco keeps a tree of pairs for that; the tree of this editor comes in phase 4. Until then each question reads the
+text from its start, with a stack, and the parser of Monaco gives the same pairs: a closer that no open bracket accepts
+is unexpected, and one that closes an outer bracket leaves the inner ones open. Only plain tokens have brackets, and
+without a source of tokens every token is plain.
+
+| What | How much | Why |
+| --- | --- | --- |
+| Open brackets | 150 × 16 bytes | Monaco reads an open bracket deeper than 150 as text |
+| Texts of brackets | 2 × 128 × 8 bytes | Those of `brackets` and `colorizedBracketPairs`, and those of `brackets` alone, grouped as `RichEditBrackets` groups them for electric brackets |
+| Groups of pairs | 128 × 4 bytes | Where each pair of `brackets` is, and its group, while the language is set |
+| A copy of a line | `line_bytes_max` bytes | The scan reads one line at a time |
+
+That reading takes time in proportion to the text, once for each letter that closes or opens a bracket. Phase 4 makes
+it logarithmic, and until then the benchmarks of typing do not count brackets.
+
+**What the editor closed.** Monaco remembers the characters that it wrote to close a pair, and where that pair is, so
+that typing the same character again goes over it, and deleting the open one takes both. Each of those is a range that
+never grows when typing at its ends: anchors in the document, with the side after at its start and the side before at
+its end. They live through edits, unlike the anchors of the cursors. The pair and its closing character end at the same
+place, so three anchors are enough: the start of the pair, the start of the character, and the end of both. Monaco
+moves the end of a range back to its start when an edit would leave it before; an anchor does not, so the end is read
+as the later of the end and the start. That gives the same places, because each edit moves an end with the side before
+no further than a start with the side after at the same place.
+
+| What | How much | Why |
+| --- | --- | --- |
+| Closed characters | `closed_max` × 28 bytes | Three anchors, and the group of the command that wrote it |
+
+They go when a cursor leaves its range, when the range covers more than a line, or when more than `closed_max` are
+asked: then the oldest group goes. When the document has no room for their anchors, that group is not kept, and typing
+the closing character writes it again, as in a plain text.
+
 ## Undo
 
 The document keeps the text. The editor keeps, for each group of undo that it made, the selections before the first
@@ -173,6 +214,9 @@ cursor moves, and after a space.
 | Lines of the line colours | The lines after `lines_max` are plain, and the answer says so |
 | Steps of a pattern of the language | It counts as no match, as in phase 2a |
 | A line for the rules of the language | Longer than `line_bytes_max`: the language says nothing about it |
+| Closed characters | Over `closed_max`, the oldest group is forgotten |
+| Texts of brackets of a language | Over 128 texts, or 64 pairs of `brackets` for electric brackets, the rest are not brackets |
+| A line for brackets and pairs | Longer than `line_bytes_max`: it has no brackets, and a letter typed on it does not close a pair, change the indentation, nor act as an electric bracket |
 
 ## How it is checked
 

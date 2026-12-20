@@ -124,6 +124,16 @@ static void cursors_sort(bk_cursors *cursors) {
     BK_ASSERT(!cursors_is_before(cursors, cursors->order[1], cursors->order[0]));
 }
 
+void bk_cursors_order(bk_cursors *cursors) {
+    BK_ASSERT(cursors->count > 0);
+    BK_ASSERT(cursors->count <= cursors->count_max);
+    if (cursors->count == 1) {
+        cursors->order[0] = 0;
+        return;
+    }
+    cursors_sort(cursors);
+}
+
 static bool cursors_overlap(const bk_selection *first, const bk_selection *second) {
     BK_ASSERT(first != NULL);
     BK_ASSERT(second != NULL);

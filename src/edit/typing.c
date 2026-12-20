@@ -5,16 +5,18 @@
 #include "base/result.h"
 #include "base/units.h"
 #include "base/utf8.h"
+#include "edit/closing.h"
 #include "edit/columns.h"
 #include "edit/cursor.h"
 #include "edit/cursors.h"
 #include "edit/editor.h"
-#include "edit/enter.h"
 #include "edit/executor.h"
+#include "edit/indent.h"
 #include "edit/moves.h"
 #include "edit/undo.h"
 #include "rules/grammar.h"
 #include "rules/language.h"
+#include "rules/names.h"
 #include "text/blocks.h"
 #include "text/document.h"
 #include "text/edit.h"
@@ -134,23 +136,22 @@ static bk_done typing_text(
 static void typing_enter_one(bk_editor *editor, const bk_moves *moves, bk_selection selection) {
     BK_ASSERT(editor->settings.auto_indent <= BK_LEVEL_FULL);
     BK_ASSERT(moves->reader != NULL);
-    const bk_enter_plan plan = bk_enter_plan_of(editor, moves, selection);
+    const bk_indent_plan plan = bk_indent_enter(editor, moves, selection);
     const bk_editor_settings *settings = &editor->settings;
-    const uint32_t indentation = bk_enter_indentation(settings, plan.width, NULL);
+    const uint32_t indentation = bk_indent_text(settings, plan.width, NULL);
     uint32_t bytes = 1U + indentation + plan.rest.size;
-    if (plan.second != BK_INDEX_NONE)
-        bytes += 1U + bk_enter_indentation(settings, plan.second, NULL);
+    if (plan.second != BK_INDEX_NONE) bytes += 1U + bk_indent_text(settings, plan.second, NULL);
     uint8_t *text = bk_executor_text(&editor->executor, bytes);
     bk_executor_command(&editor->executor, selection, BK_AFTER_END);
     if (text == NULL) return;
     text[0] = '\n';
-    (void)bk_enter_indentation(settings, plan.width, &text[1]);
+    (void)bk_indent_text(settings, plan.width, &text[1]);
     for (uint32_t at = 0; at < plan.rest.size; at += 1)
         text[1U + indentation + at] = plan.rest.text[at];
     if (plan.second != BK_INDEX_NONE) {
         const uint32_t second = 1U + indentation + plan.rest.size;
         text[second] = '\n';
-        (void)bk_enter_indentation(settings, plan.second, &text[second + 1U]);
+        (void)bk_indent_text(settings, plan.second, &text[second + 1U]);
     }
     bk_executor_add(&editor->executor, moves->reader, plan.range, text, bytes, true);
     if (plan.after == BK_AFTER_MOVED) bk_executor_offset(&editor->executor, plan.lines, plan.bytes);
@@ -168,6 +169,330 @@ static bk_done typing_enter(bk_editor *editor) {
         typing_enter_one(editor, &moves, bk_cursor_selection(&editor->cursors.cursors[index]));
     }
     return typing_run(editor, BK_EDIT_TYPING_OTHER);
+}
+
+// The interceptors -------------------------------------------------------------------------------
+
+static bk_moves typing_moves(const bk_editor *editor, const bk_reader *reader) {
+    BK_ASSERT(editor->settings.tab_size > 0);
+    BK_ASSERT(reader != NULL);
+    return (bk_moves){.reader = reader, .tab_size = editor->settings.tab_size};
+}
+
+// Remembers what the commands closed: each one ends with `close_bytes` that it wrote after the
+// typed letter, as `BaseTypeWithAutoClosingCommand` says.
+static void typing_closed(bk_editor *editor, uint32_t typed_bytes, uint32_t close_bytes) {
+    BK_ASSERT(editor->executor.commands_count > 0);
+    BK_ASSERT(typed_bytes > 0);
+    const bk_reader reader = bk_document_reader(editor->document);
+    bk_spot *ends = editor->closing_ends;
+    uint32_t count = 0;
+    for (uint32_t index = 0; index < editor->executor.commands_count; index += 1) {
+        if (editor->executor.commands[index].is_loser) continue;
+        bk_spot end;
+        if (!bk_executor_end(&editor->executor, index, &end)) continue;
+        if (end.column < typed_bytes + close_bytes) continue;
+        ends[count] = end;
+        count += 1;
+    }
+    if (count > 0) bk_closed_add(editor, &reader, ends, count, typed_bytes, close_bytes);
+}
+
+// `TypeWithAutoClosingCommand` at each cursor: the letter if it is not there yet, and what closes
+// the pair. The cursor stays between them.
+static bk_done typing_close_each(
+    bk_editor *editor, bk_name typed, bk_name close, bool writes_typed) {
+    BK_ASSERT(close.text != NULL || close.size == 0);
+    BK_ASSERT(typed.size > 0);
+    const bk_reader reader = bk_document_reader(editor->document);
+    const uint32_t bytes = (writes_typed ? typed.size : 0U) + close.size;
+    uint8_t *text = bk_executor_text(&editor->executor, bytes);
+    if (text != NULL) {
+        for (uint32_t at = 0; at < typed.size && writes_typed; at += 1) text[at] = typed.text[at];
+        for (uint32_t at = 0; at < close.size; at += 1)
+            text[bytes - close.size + at] = close.text[at];
+    }
+    for (uint32_t index = 0; index < editor->cursors.count; index += 1) {
+        const bk_selection selection = bk_cursor_selection(&editor->cursors.cursors[index]);
+        bk_executor_command(&editor->executor, selection, BK_AFTER_MOVED);
+        bk_executor_offset(&editor->executor, 0, -(int32_t)close.size);
+        if (text != NULL)
+            bk_executor_add(&editor->executor, &reader, selection, text, bytes, false);
+    }
+    const bk_done done = typing_run(editor, BK_EDIT_TYPING_OTHER);
+    if (done.result == BK_OK) typing_closed(editor, typed.size, close.size);
+    return done;
+}
+
+// `typeAndAutoCloseWithUndoStop`, after the commands that typed the letter: a group of undo ends,
+// and the pair closes in the next one if each cursor is still just after the letter.
+static bool typing_is_after_typed(
+    const bk_editor *editor, bk_name typed, uint64_t version, uint32_t cursors) {
+    BK_ASSERT(typed.size > 0);
+    BK_ASSERT(typed.size <= 4U);
+    BK_ASSERT(cursors > 0);
+    if (editor->document->version != version + 1U || editor->cursors.count != cursors) return false;
+    const bk_reader reader = bk_document_reader(editor->document);
+    for (uint32_t index = 0; index < editor->cursors.count; index += 1) {
+        const bk_selection selection = bk_cursor_selection(&editor->cursors.cursors[index]);
+        if (!bk_selection_is_empty(&selection) || selection.place.column < typed.size) return false;
+        uint8_t before[4];
+        const uint64_t byte = bk_executor_byte(&reader, selection.place) - typed.size;
+        BK_ASSERT(byte <= UINT32_MAX);
+        (void)bk_reader_copy(&reader, (bk_byte){(uint32_t)byte}, before, typed.size);
+        for (uint32_t at = 0; at < typed.size; at += 1) {
+            if (before[at] != typed.text[at]) return false;
+        }
+    }
+    return true;
+}
+
+static bk_done typing_close_after(
+    bk_editor *editor, bk_name typed, bk_name close, uint64_t version, uint32_t cursors) {
+    BK_ASSERT(typed.size > 0);
+    BK_ASSERT(cursors > 0);
+    bk_document_group_close(editor->document);
+    bk_done done = {.result = BK_NOTHING_TO_DO};
+    if (typing_is_after_typed(editor, typed, version, cursors)) {
+        bk_executor_start(&editor->executor);
+        done = typing_close_each(editor, typed, close, false);
+    }
+    return done;
+}
+
+// `AutoClosingOpenCharTypeOperation`: the letter and what closes its pair. When the open text is
+// longer than the letter, the closing text goes in a group of undo of its own.
+static bk_done typing_close(bk_editor *editor, bk_name typed, const bk_closing *closing) {
+    BK_ASSERT(closing->pair != NULL);
+    BK_ASSERT(typed.size > 0);
+    const bk_name whole = bk_names_at(&editor->languages->names, closing->pair->close);
+    const bk_name close = {.text = whole.text, .size = closing->close_bytes};
+    const bk_name open = bk_names_at(&editor->languages->names, closing->pair->open);
+    bk_document_group_close(editor->document);
+    bk_executor_start(&editor->executor);
+    bk_done done = {.result = BK_NOTHING_TO_DO};
+    if (bk_utf8_count(open.text, open.size).units <= bk_utf8_count(typed.text, typed.size).units) {
+        done = typing_close_each(editor, typed, close, true);
+    } else {
+        const uint64_t version = editor->document->version;
+        const uint32_t cursors = editor->cursors.count;
+        const bk_reader reader = bk_document_reader(editor->document);
+        for (uint32_t index = 0; index < editor->cursors.count; index += 1) {
+            const bk_selection selection = bk_cursor_selection(&editor->cursors.cursors[index]);
+            bk_executor_command(&editor->executor, selection, BK_AFTER_END);
+            bk_executor_add(&editor->executor, &reader, selection, typed.text, typed.size, true);
+        }
+        done = typing_run(editor, BK_EDIT_TYPING_OTHER);
+        if (done.result == BK_OK) {
+            const bk_done after = typing_close_after(editor, typed, close, version, cursors);
+            if (after.result == BK_OK) done = after;
+        }
+    }
+    return done;
+}
+
+// `AutoClosingOvertypeOperation`: the letter takes the place of the same one after each cursor.
+static bk_done typing_over_closed(bk_editor *editor, bk_name typed) {
+    BK_ASSERT(typed.size > 0);
+    BK_ASSERT(editor->cursors.count > 0);
+    if (bk_typing_ends_group(editor->last_edit, BK_EDIT_TYPING_OTHER)) {
+        bk_document_group_close(editor->document);
+    }
+    const bk_reader reader = bk_document_reader(editor->document);
+    bk_executor_start(&editor->executor);
+    for (uint32_t index = 0; index < editor->cursors.count; index += 1) {
+        const bk_selection selection = bk_cursor_selection(&editor->cursors.cursors[index]);
+        const bk_spot after = {
+            .line = selection.place.line, .column = selection.place.column + typed.size};
+        bk_executor_command(&editor->executor, selection, BK_AFTER_END);
+        const bk_selection range = {.anchor = selection.place, .place = after};
+        bk_executor_add(&editor->executor, &reader, range, typed.text, typed.size, false);
+    }
+    return typing_run(editor, BK_EDIT_TYPING_OTHER);
+}
+
+// `SurroundSelectionCommand`: the letter before each selection, the closing text after it, and
+// the selection stays on what it had.
+static bk_done typing_surround(bk_editor *editor, bk_name typed, bk_name close) {
+    BK_ASSERT(typed.size > 0);
+    BK_ASSERT(close.text != NULL || close.size == 0);
+    bk_document_group_close(editor->document);
+    const bk_reader reader = bk_document_reader(editor->document);
+    bk_executor_start(&editor->executor);
+    for (uint32_t index = 0; index < editor->cursors.count; index += 1) {
+        const bk_selection selection = bk_cursor_selection(&editor->cursors.cursors[index]);
+        const bk_spot first = bk_selection_first(&selection);
+        const bk_spot last = bk_selection_last(&selection);
+        bk_executor_command(&editor->executor, selection, BK_AFTER_BETWEEN);
+        const bk_selection before = {.anchor = first, .place = first};
+        bk_executor_add(&editor->executor, &reader, before, typed.text, typed.size, false);
+        const bk_selection after = {.anchor = last, .place = last};
+        bk_executor_add_kept(&editor->executor, &reader, after, close.text, close.size);
+    }
+    const bk_done done = typing_run(editor, BK_EDIT_OTHER);
+    bk_document_group_close(editor->document);
+    return done;
+}
+
+// The text that a new indentation gives a line: the indentation, what stays of the line, and the
+// letter if it goes too. NULL if there is no room.
+static uint8_t *typing_indented(bk_editor *editor, const bk_moves *moves,
+    const bk_indent_typing *plan, bk_name typed, uint32_t *bytes) {
+    BK_ASSERT(plan->keep_from <= plan->keep_to);
+    BK_ASSERT(typed.text != NULL);
+    const uint32_t indentation = bk_indent_text(&editor->settings, plan->width, NULL);
+    const uint32_t kept = plan->keep_to - plan->keep_from;
+    *bytes = indentation + kept + typed.size;
+    uint8_t *text = bk_executor_text(&editor->executor, *bytes);
+    if (text == NULL) return NULL;
+    (void)bk_indent_text(&editor->settings, plan->width, text);
+    const uint32_t start = bk_line_start(moves->reader, plan->range.anchor.line).of[BK_SUM_BYTES];
+    const uint64_t copied = bk_reader_copy(
+        moves->reader, (bk_byte){start + plan->keep_from}, &text[indentation], kept);
+    BK_ASSERT(copied == kept);
+    for (uint32_t at = 0; at < typed.size; at += 1) text[indentation + kept + at] = typed.text[at];
+    return text;
+}
+
+// `_getIndentationAndAutoClosingPairEdits` for one cursor, with a pair that closes in the same
+// group: the new indentation and what stays, then the letter and the closing text.
+static void typing_indent_and_close(bk_editor *editor, const bk_moves *moves,
+    bk_selection selection, const bk_indent_typing *plan, bk_name typed, bk_name close) {
+    BK_ASSERT(typed.size > 0);
+    BK_ASSERT(bk_selection_is_empty(&selection));
+    uint32_t bytes = 0;
+    uint8_t *text = typing_indented(
+        editor, moves, plan, (bk_name){.text = typed.text, .size = 0}, &bytes);
+    uint8_t *pair = bk_executor_text(&editor->executor, typed.size + close.size);
+    bk_executor_command(&editor->executor, selection, BK_AFTER_MOVED);
+    bk_executor_offset(&editor->executor, 0, (int32_t)typed.size);
+    if (text == NULL || pair == NULL) return;
+    for (uint32_t at = 0; at < typed.size; at += 1) pair[at] = typed.text[at];
+    for (uint32_t at = 0; at < close.size; at += 1) pair[typed.size + at] = close.text[at];
+    bk_executor_add_kept(&editor->executor, moves->reader, plan->range, text, bytes);
+    bk_executor_add(
+        &editor->executor, moves->reader, selection, pair, typed.size + close.size, false);
+}
+
+// Whether every cursor gets a new indentation from the letter, as `_findActualIndentationFor-
+// Selection` must answer for all of them.
+static bool typing_is_indenting(
+    bk_editor *editor, const bk_moves *moves, bk_name typed, bool has_pair) {
+    BK_ASSERT(editor->cursors.count > 0);
+    BK_ASSERT(typed.size > 0);
+    for (uint32_t index = 0; index < editor->cursors.count; index += 1) {
+        const bk_selection selection = bk_cursor_selection(&editor->cursors.cursors[index]);
+        bk_indent_typing plan;
+        if (!bk_indent_typed(editor, moves, selection, typed, has_pair, &plan)) return false;
+    }
+    return true;
+}
+
+// `AutoIndentOperation`: the letter makes the rules of the language indent its line again.
+static bool typing_auto_indent(bk_editor *editor, bk_name typed, bk_done *done) {
+    BK_ASSERT(editor->cursors.count > 0);
+    BK_ASSERT(typed.size > 0);
+    const bk_reader reader = bk_document_reader(editor->document);
+    const bk_moves moves = typing_moves(editor, &reader);
+    const bool has_pair = bk_closing_opens_with(editor, typed);
+    if (!typing_is_indenting(editor, &moves, typed, has_pair)) return false;
+    bk_closing closing = {.pair = NULL};
+    bk_name close = {.text = typed.text, .size = 0};
+    bool has_closing = bk_closing_pair(editor, &moves, typed, &closing);
+    bool has_stop = false;
+    if (has_closing) {
+        close = bk_names_at(&editor->languages->names, closing.pair->close);
+        close.size = closing.close_bytes;
+        const bk_name open = bk_names_at(&editor->languages->names, closing.pair->open);
+        has_stop = bk_utf8_count(open.text, open.size).units >
+                   bk_utf8_count(typed.text, typed.size).units;
+    }
+    const uint64_t version = editor->document->version;
+    const uint32_t cursors = editor->cursors.count;
+    bk_document_group_close(editor->document);
+    bk_executor_start(&editor->executor);
+    for (uint32_t index = 0; index < editor->cursors.count; index += 1) {
+        const bk_selection selection = bk_cursor_selection(&editor->cursors.cursors[index]);
+        bk_indent_typing plan;
+        const bool is_typed = bk_indent_typed(editor, &moves, selection, typed, has_pair, &plan);
+        BK_ASSERT(is_typed);
+        if (has_closing && !has_stop) {
+            typing_indent_and_close(editor, &moves, selection, &plan, typed, close);
+            continue;
+        }
+        uint32_t bytes = 0;
+        uint8_t *text = typing_indented(editor, &moves, &plan, typed, &bytes);
+        bk_executor_command(&editor->executor, selection, BK_AFTER_END);
+        if (text != NULL)
+            bk_executor_add(&editor->executor, &reader, plan.range, text, bytes, true);
+    }
+    *done = typing_run(editor, BK_EDIT_TYPING_OTHER);
+    if (done->result != BK_OK) return true;
+    if (has_closing && !has_stop) typing_closed(editor, typed.size, close.size);
+    if (has_closing && has_stop) {
+        const bk_done after = typing_close_after(editor, typed, close, version, cursors);
+        if (after.result == BK_OK) *done = after;
+    }
+    return true;
+}
+
+// `InterceptorElectricCharOperation`: a closing bracket alone on its line takes the indentation
+// of the line of its open bracket. A group of undo ends after it.
+static bool typing_electric(bk_editor *editor, bk_name typed, bk_done *done) {
+    BK_ASSERT(editor->cursors.count > 0);
+    BK_ASSERT(typed.size > 0);
+    if (editor->cursors.count != 1) return false;
+    const bk_selection selection = bk_cursor_selection(&editor->cursors.cursors[0]);
+    if (!bk_selection_is_empty(&selection)) return false;
+    const bk_reader reader = bk_document_reader(editor->document);
+    const bk_moves moves = typing_moves(editor, &reader);
+    bk_indent_typing plan;
+    if (!bk_indent_electric(editor, &moves, selection.place, typed, &plan)) return false;
+    bk_executor_start(&editor->executor);
+    uint32_t bytes = 0;
+    uint8_t *text = typing_indented(editor, &moves, &plan, typed, &bytes);
+    bk_executor_command(&editor->executor, selection, BK_AFTER_END);
+    if (text != NULL) bk_executor_add(&editor->executor, &reader, plan.range, text, bytes, false);
+    const bk_edit_kind kind = text == NULL ? BK_EDIT_TYPING_OTHER
+                                           : bk_typing_kind(text, bytes, editor->last_edit);
+    *done = typing_run(editor, kind);
+    bk_document_group_close(editor->document);
+    return true;
+}
+
+// `typeWithInterceptors` after Enter: the first one that applies is the command.
+static void typing_intercept(bk_editor *editor, bk_name typed, bk_done *done) {
+    BK_ASSERT(typed.size > 0);
+    BK_ASSERT(editor->language != BK_INDEX_NONE);
+    const bk_reader reader = bk_document_reader(editor->document);
+    const bk_moves moves = typing_moves(editor, &reader);
+    bk_closing closing;
+    if (bk_closing_overtypes(editor, &moves, typed)) {
+        *done = typing_over_closed(editor, typed);
+        return;
+    }
+    if (bk_closing_pair(editor, &moves, typed, &closing)) {
+        *done = typing_close(editor, typed, &closing);
+        return;
+    }
+    const uint32_t close = bk_closing_surround(editor, &moves, typed);
+    if (close != BK_NAME_NONE) {
+        *done = typing_surround(editor, typed, bk_names_at(&editor->languages->names, close));
+    } else if (!typing_electric(editor, typed, done)) {
+        *done = typing_text(editor, typed.text, typed.size, true);
+    }
+}
+
+static bk_done typing_letter(bk_editor *editor, bk_name typed) {
+    BK_ASSERT(typed.size > 0);
+    BK_ASSERT(editor->cursors.count > 0);
+    bk_done done = {.result = BK_NOTHING_TO_DO};
+    if (editor->language == BK_INDEX_NONE) {
+        done = typing_text(editor, typed.text, typed.size, true);
+    } else if (!typing_auto_indent(editor, typed, &done)) {
+        typing_intercept(editor, typed, &done);
+    }
+    return done;
 }
 
 // How many bytes the next grapheme of a text has, as `nextCharLength`.
@@ -198,8 +523,8 @@ static bk_done typing_keyboard(bk_editor *editor, const uint8_t *text, uint32_t 
     while (at < text_bytes) {
         const uint32_t bytes = typing_grapheme_bytes(&text[at], text_bytes - at);
         const bool is_enter = bytes == 1 && text[at] == '\n';
-        const bk_done one = is_enter ? typing_enter(editor)
-                                     : typing_text(editor, &text[at], bytes, true);
+        const bk_name typed = {.text = &text[at], .size = bytes};
+        const bk_done one = is_enter ? typing_enter(editor) : typing_letter(editor, typed);
         done.cursors_left_out += one.cursors_left_out;
         if (one.result != BK_NOTHING_TO_DO) {
             done.result = one.result;
@@ -288,12 +613,16 @@ static bk_done typing_delete(bk_editor *editor, bool is_left) {
     const bk_reader reader = bk_document_reader(editor->document);
     const bk_moves moves = {.reader = &reader, .tab_size = editor->settings.tab_size};
     const bk_edit_kind kind = is_left ? BK_EDIT_DELETING_LEFT : BK_EDIT_DELETING_RIGHT;
-    bool ends_group = editor->last_edit != kind;
+    // Between the two letters of a pair that the editor closed, both go, in a group of their own.
+    const bool is_pair = is_left && bk_closing_deletes(editor, &moves);
+    bool ends_group = is_pair || editor->last_edit != kind;
     bk_executor_start(&editor->executor);
     for (uint32_t index = 0; index < editor->cursors.count; index += 1) {
         const bk_selection selection = bk_cursor_selection(&editor->cursors.cursors[index]);
         bk_selection range = selection;
-        if (is_left) {
+        if (is_pair) {
+            range = bk_closing_delete_range(editor, &moves, selection.place);
+        } else if (is_left) {
             range = typing_left_range(editor, &moves, selection);
         } else if (bk_selection_is_empty(&selection)) {
             range.anchor = bk_moves_right_spot(&moves, selection.place);

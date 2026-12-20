@@ -38,7 +38,11 @@ globalThis.test = (name, body) => {
 	made.length = 0;
 	body();
 	for (const { conf, enters } of [...made]) {
-		const pairs = new CharacterPairSupport(conf);
+		// The pairs of a language with this configuration, made in the order of `ResolvedLanguageConfiguration`: the
+		// support for Enter may add the usual brackets first.
+		const resolved = { ...conf };
+		if (resolved.brackets || resolved.indentationRules || resolved.onEnterRules) { new OnEnterSupport(resolved); }
+		const pairs = new CharacterPairSupport(resolved);
 		const { numbers, text } = convert({ name: 'test', language: { tokenizer: { root: [] } }, conf });
 		out.push({
 			title, grammar: { numbers, text: text.toString() }, comments: ['', '', ''],

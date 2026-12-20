@@ -4,6 +4,8 @@
 #include "base/assert.h"
 #include "base/result.h"
 #include "base/units.h"
+#include "edit/brackets.h"
+#include "edit/closing.h"
 #include "edit/columns.h"
 #include "edit/cursor.h"
 #include "edit/cursors.h"
@@ -49,6 +51,10 @@ bk_editor bk_editor_create(bk_arena *arena, const bk_editor_options *options) {
             arena, options->pattern_ways_max, options->pattern_marks_words),
         .lines = bk_arena_take(arena, 3U * (uint64_t)options->line_bytes_max, 1),
         .line_bytes_max = options->line_bytes_max,
+        .brackets = bk_brackets_create(arena, options->line_bytes_max),
+        .closed = bk_closed_create(arena, options->closed_max),
+        .closing_ends = bk_arena_take(
+            arena, sizeof(bk_spot) * (uint64_t)options->cursors_max, alignof(bk_spot)),
         .last_edit = BK_EDIT_OTHER,
         .has_focus = false,
         .has_column_select = false,
@@ -551,6 +557,7 @@ void bk_editor_follow(bk_editor *editor) {
     }
     (void)bk_editor_take(editor);
     editor->last_edit = BK_EDIT_OTHER;
+    bk_closed_check(editor);
     editor_track(editor);
 }
 
@@ -581,6 +588,7 @@ bk_done bk_editor_do(bk_editor *editor, const bk_do *command) {
         editor_untrack(editor);
         done = bk_typing_do(editor, command);
     }
+    bk_closed_check(editor);
     editor_track(editor);
     return done;
 }
@@ -595,6 +603,7 @@ bk_done bk_editor_select(bk_editor *editor, const bk_selection *selections, uint
         bk_cursors_next_add(&editor->cursors, bk_cursor_of(selections[index]));
     }
     const bk_done done = bk_editor_take(editor);
+    bk_closed_check(editor);
     editor_track(editor);
     return done;
 }
@@ -610,6 +619,8 @@ void bk_editor_language(bk_editor *editor, const bk_languages *languages, uint32
     BK_ASSERT(languages == NULL || language == BK_INDEX_NONE || language < languages->count);
     editor->languages = languages;
     editor->language = language;
+    bk_closed_clear(editor);
+    bk_brackets_language(&editor->brackets, languages, language);
 }
 
 uint32_t bk_editor_selections(bk_editor *editor, bk_selection *selections, uint32_t count_max) {

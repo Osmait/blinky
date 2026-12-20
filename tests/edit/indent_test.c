@@ -1,4 +1,4 @@
-#include "edit/enter.h"
+#include "edit/indent.h"
 
 #include "base/arena.h"
 #include "base/memory.h"
@@ -45,10 +45,10 @@ static void indentation_as_the_settings_want(void) {
     for (uint32_t size = 1; size <= 8; size += 1) {
         for (uint32_t width = 0; width < 40; width += 1) {
             const bk_editor spaces = editor_with(size, size, true);
-            TEST_CHECK(bk_enter_indentation(&spaces.settings, width, text) == width);
+            TEST_CHECK(bk_indent_text(&spaces.settings, width, text) == width);
             for (uint32_t at = 0; at < width; at += 1) TEST_CHECK(text[at] == ' ');
             const bk_editor tabs = editor_with(size, size, false);
-            const uint32_t bytes = bk_enter_indentation(&tabs.settings, width, text);
+            const uint32_t bytes = bk_indent_text(&tabs.settings, width, text);
             TEST_CHECK(bytes == width / size + width % size);
             for (uint32_t at = 0; at < bytes; at += 1) {
                 TEST_CHECK(text[at] == (at < width / size ? '\t' : ' '));
@@ -57,12 +57,12 @@ static void indentation_as_the_settings_want(void) {
     }
 }
 
-static bk_enter_plan plan_in(const char *text, bk_editor *editor, bk_selection range) {
+static bk_indent_plan plan_in(const char *text, bk_editor *editor, bk_selection range) {
     app_memory memory = {.allocations = 0};
     bk_document *document = app_document(&memory, text, 4096);
     const bk_reader reader = bk_document_reader(document);
     const bk_moves moves = {.reader = &reader, .tab_size = editor->settings.tab_size};
-    const bk_enter_plan plan = bk_enter_plan_of(editor, &moves, range);
+    const bk_indent_plan plan = bk_indent_enter(editor, &moves, range);
     TEST_CHECK(bk_document_destroy(document) == BK_OK);
     return plan;
 }
@@ -81,7 +81,7 @@ static void enter_keeps_the_indentation(void) {
     TEST_CHECK(plan_in("\t  x", &editor, between(0, 4, 1)).width == 4);
     TEST_CHECK(plan_in("  \t", &editor, between(0, 3, 3)).width == 4);
     TEST_CHECK(plan_in("x  ", &editor, between(0, 3, 3)).width == 0);
-    const bk_enter_plan plan = plan_in("  x", &editor, between(0, 3, 3));
+    const bk_indent_plan plan = plan_in("  x", &editor, between(0, 3, 3));
     TEST_CHECK(plan.second == BK_INDEX_NONE);
     TEST_CHECK(plan.after == BK_AFTER_END);
     TEST_CHECK(plan.rest.size == 0);
@@ -129,6 +129,7 @@ static void enter_after(const char *text, uint32_t line_bytes_max, const char *e
         .line_bytes_max = line_bytes_max,
         .pattern_ways_max = limits.ways_max,
         .pattern_marks_words = limits.marks_words,
+        .closed_max = 4,
         .settings = {.tab_size = 4,
             .indent_size = 4,
             .cursors_limit = 4,

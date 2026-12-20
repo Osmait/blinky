@@ -35,6 +35,10 @@ void bk_cursors_next_add(bk_cursors *cursors, bk_cursor cursor);
 /// with the ones that did not fit.
 uint32_t bk_cursors_take(bk_cursors *cursors, uint32_t limit);
 
+/// `order` gets the cursors from the first place to the last, as `Range.compareRangesUsingStarts`
+/// sorts them, and in their order when they are at the same place.
+void bk_cursors_order(bk_cursors *cursors);
+
 /// Changes the number of cursors as `setStates` of Monaco: new ones go at the end and are the last
 /// added; the ones that go are the last ones. Their contents are the business of whoever calls.
 void bk_cursors_resize(bk_cursors *cursors, uint32_t count);

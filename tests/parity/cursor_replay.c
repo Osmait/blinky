@@ -6,6 +6,7 @@
 #include "base/result.h"
 #include "base/units.h"
 #include "blinky.h"
+#include "edit/closing.h"
 #include "edit/cursor.h"
 #include "edit/editor.h"
 #include "edit/moves.h"
@@ -207,6 +208,7 @@ static void editor_open(editor_slot *slot, model *of, const bk_editor_settings *
         .line_bytes_max = TEXT_BYTES_MAX,
         .pattern_ways_max = limits.ways_max,
         .pattern_marks_words = limits.marks_words,
+        .closed_max = CURSORS_MAX,
         .settings = *settings,
     };
     bk_arena arena = bk_arena_measure();
@@ -407,7 +409,8 @@ static void reason_add(const char *kind, const json *record, uint32_t name) {
 }
 
 static const char *const editor_options[] = {"stickyTabStops", "multiCursorMergeOverlapping",
-    "multiCursorLimit", "useTabStops", "autoIndent"};
+    "multiCursorLimit", "useTabStops", "autoIndent", "autoClosingBrackets", "autoClosingQuotes",
+    "autoClosingComments", "autoClosingOvertype", "autoClosingDelete", "autoSurround"};
 
 static bool editor_options_known(const json *record, uint32_t options) {
     if (is_null(record, options)) return true;
@@ -431,77 +434,6 @@ static bool editor_options_known(const json *record, uint32_t options) {
 static const char *const outcomes[] = {"text", "newline_is", "indentation", "language_is",
     "language", "cursors", "model", "dispose", "select", "type", "undo", "redo", "input_mode"};
 
-static bool is_same_text(const json *record, uint32_t one, uint32_t other) {
-    static char first[256];
-    static char second[256];
-    if (record->nodes[one].kind != JSON_STRING || record->nodes[other].kind != JSON_STRING) {
-        return false;
-    }
-    const uint32_t first_size = json_text(record, one, first, sizeof(first));
-    const uint32_t second_size = json_text(record, other, second, sizeof(second));
-    return first_size == second_size && memcmp(first, second, first_size) == 0;
-}
-
-// Whether a grammar that the test registers has this name.
-static bool is_registered(const json *record, uint32_t steps, uint32_t name) {
-    items each = items_of(record, steps);
-    for (uint32_t step = items_next(record, &each); step != JSON_NONE;
-        step = items_next(record, &each)) {
-        if (!json_is_text(record, at(record, step, 0), "language")) continue;
-        const int64_t index = number(record, at(record, step, 1));
-        TEST_CHECK(index >= 0 && index < (int64_t)grammars_count);
-        if (json_is_text(record, name, grammar_names[index])) return true;
-    }
-    return false;
-}
-
-// The node of the language of the model of an editor, or `JSON_NONE`.
-static uint32_t language_of_editor(const json *record, uint32_t steps, uint32_t editor) {
-    uint32_t model_name = JSON_NONE;
-    uint32_t language = JSON_NONE;
-    items each = items_of(record, steps);
-    for (uint32_t step = items_next(record, &each); step != JSON_NONE;
-        step = items_next(record, &each)) {
-        const uint32_t kind = at(record, step, 0);
-        if (json_is_text(record, kind, "editor") &&
-            is_same_text(record, at(record, step, 1), editor)) {
-            model_name = at(record, step, 2);
-        }
-    }
-    each = items_of(record, steps);
-    for (uint32_t step = items_next(record, &each); step != JSON_NONE && model_name != JSON_NONE;
-        step = items_next(record, &each)) {
-        const uint32_t kind = at(record, step, 0);
-        if (json_is_text(record, kind, "model") &&
-            is_same_text(record, at(record, step, 1), model_name)) {
-            language = at(record, step, 3);
-        }
-    }
-    return language;
-}
-
-// Until the interceptors of typing are here (auto closing, surround, electric letters, indentation
-// as one types): a letter typed on the keyboard, other than Enter, in a text with a language.
-static bool types_in_language(const json *record, uint32_t steps) {
-    static char text[TEXT_BYTES_MAX];
-    items each = items_of(record, steps);
-    for (uint32_t step = items_next(record, &each); step != JSON_NONE;
-        step = items_next(record, &each)) {
-        if (!json_is_text(record, at(record, step, 0), "type")) continue;
-        if (record->nodes[at(record, step, 3)].kind != JSON_TRUE) continue;
-        const uint32_t size = json_text(record, at(record, step, 2), text, TEXT_BYTES_MAX);
-        bool is_enter_only = true;
-        for (uint32_t index = 0; index < size; index += 1) {
-            is_enter_only = is_enter_only && text[index] == '\n';
-        }
-        if (is_enter_only) continue;
-        const uint32_t language = language_of_editor(record, steps, at(record, step, 1));
-        if (language == JSON_NONE || is_null(record, language)) continue;
-        if (is_registered(record, steps, language)) return true;
-    }
-    return false;
-}
-
 // Whether every step of the test can be played here.
 static bool test_known(const json *record, uint32_t steps) {
     items each = items_of(record, steps);
@@ -524,10 +456,6 @@ static bool test_known(const json *record, uint32_t steps) {
         }
         if (is_known) continue;
         reason_add("step", record, kind);
-        return false;
-    }
-    if (types_in_language(record, steps)) {
-        reason_add("typing in a language", record, JSON_NONE);
         return false;
     }
     return true;
@@ -624,8 +552,14 @@ static void text_step(const json *record, uint32_t step) {
     static uint8_t text[TEXT_BYTES_MAX];
     const bk_reader reader = bk_document_reader(of->document);
     const uint64_t size = bk_reader_copy(&reader, (bk_byte){0}, text, TEXT_BYTES_MAX);
-    if (size != of->expected_bytes || memcmp(text, of->expected, (size_t)size) != 0)
+    if (size != of->expected_bytes || memcmp(text, of->expected, (size_t)size) != 0) {
         fail("the text");
+        // To look at a failure: both texts.
+        if (getenv("BLINKY_REPLAY_SHOW") != NULL) {
+            (void)fprintf(stderr, "    want [%.*s]\n    have [%.*s]\n", (int)of->expected_bytes,
+                of->expected, (int)size, (const char *)text);
+        }
+    }
 }
 
 static void indentation_step(const json *record, uint32_t step) {
@@ -652,6 +586,44 @@ static bk_indent_level auto_indent_of(const json *record, uint32_t value) {
     }
     TEST_CHECK(false);
     return BK_LEVEL_FULL;
+}
+
+// The value of an option, by its names in the order of the values of the setting.
+static uint32_t choice_of(
+    const json *record, uint32_t value, const char *const *names, uint32_t count) {
+    for (uint32_t index = 0; index < count; index += 1) {
+        if (json_is_text(record, value, names[index])) return index;
+    }
+    TEST_CHECK(false);
+    return 0;
+}
+
+static void closing_options(const json *record, uint32_t options, bk_editor_settings *settings) {
+    static const char *const closes[] = {"languageDefined", "always", "beforeWhitespace", "never"};
+    static const char *const closed[] = {"auto", "always", "never"};
+    static const char *const surrounds[] = {"languageDefined", "quotes", "brackets", "never"};
+    static const bk_auto_close close_of[] = {
+        BK_CLOSE_BY_LANGUAGE, BK_CLOSE_ALWAYS, BK_CLOSE_BEFORE_WHITESPACE, BK_CLOSE_NEVER};
+    static const bk_closed_edit closed_of[] = {BK_CLOSED_AUTO, BK_CLOSED_ALWAYS, BK_CLOSED_NEVER};
+    static const bk_auto_surround surround_of[] = {
+        BK_SURROUND_BY_LANGUAGE, BK_SURROUND_QUOTES, BK_SURROUND_BRACKETS, BK_SURROUND_NEVER};
+    uint32_t value = json_member(record, options, "autoClosingBrackets");
+    if (value != JSON_NONE)
+        settings->close_brackets = close_of[choice_of(record, value, closes, 4)];
+    value = json_member(record, options, "autoClosingQuotes");
+    if (value != JSON_NONE) settings->close_quotes = close_of[choice_of(record, value, closes, 4)];
+    value = json_member(record, options, "autoClosingComments");
+    if (value != JSON_NONE)
+        settings->close_comments = close_of[choice_of(record, value, closes, 4)];
+    value = json_member(record, options, "autoClosingOvertype");
+    if (value != JSON_NONE)
+        settings->overtype_closed = closed_of[choice_of(record, value, closed, 3)];
+    value = json_member(record, options, "autoClosingDelete");
+    if (value != JSON_NONE)
+        settings->delete_closed = closed_of[choice_of(record, value, closed, 3)];
+    value = json_member(record, options, "autoSurround");
+    if (value != JSON_NONE)
+        settings->surround = surround_of[choice_of(record, value, surrounds, 4)];
 }
 
 // The input mode of Monaco is the same for all editors.
@@ -687,6 +659,7 @@ static void editor_step(const json *record, uint32_t step) {
         const uint32_t stops = json_member(record, options, "useTabStops");
         if (stops != JSON_NONE)
             settings.is_using_tab_stops = flag_of(record, options, "useTabStops");
+        closing_options(record, options, &settings);
     }
     editor_open(slot, of, &settings);
 }

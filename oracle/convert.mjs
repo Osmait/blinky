@@ -28,10 +28,16 @@ function rulesConvert(conf, about, string) {
 			pairs.push([PAIR[kind], string(open), string(close), flags, pattern(beforeText)]);
 		}
 	};
-	const closing = conf.autoClosingPairs ?? conf.brackets;
-	pair('brackets', conf.brackets);
-	pair('enter', conf.brackets ?? (conf.indentationRules || conf.onEnterRules ? usualEnter : []));
-	pair('colored', conf.colorizedBracketPairs ?? conf.brackets);
+	// `OnEnterSupport` writes its usual brackets into a configuration that has rules for Enter or for indentation but no
+	// brackets, before the rest of `ResolvedLanguageConfiguration` reads it: so they are the brackets of the language.
+	const brackets = conf.brackets ?? (conf.indentationRules || conf.onEnterRules ? usualEnter : undefined);
+	// `CharacterPairSupport`: the pairs of brackets close when nothing else does, and the legacy `docComment` too.
+	const closing = [...(conf.autoClosingPairs ?? brackets ?? [])];
+	const doc = conf.__electricCharacterSupport?.docComment;
+	if (doc) { closing.push({ open: doc.open, close: doc.close || '' }); }
+	pair('brackets', brackets);
+	pair('enter', brackets ?? []);
+	pair('colored', conf.colorizedBracketPairs ?? brackets);
 	pair('closing', closing);
 	pair('surrounding', conf.surroundingPairs ?? closing);
 	for (const { beforeText, afterText, previousLineText, action } of conf.onEnterRules ?? []) {

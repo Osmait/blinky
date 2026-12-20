@@ -39,12 +39,14 @@ set(blinky_sources
   src/base/tree.c
   src/base/tree_nodes.c
   src/base/utf8.c
+  src/edit/brackets.c
+  src/edit/closing.c
   src/edit/columns.c
   src/edit/cursor.c
   src/edit/cursors.c
   src/edit/editor.c
-  src/edit/enter.c
   src/edit/executor.c
+  src/edit/indent.c
   src/edit/moves.c
   src/edit/typing.c
   src/edit/undo.c

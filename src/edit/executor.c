@@ -63,7 +63,7 @@ void bk_executor_start(bk_executor *executor) {
 }
 
 void bk_executor_command(bk_executor *executor, bk_selection before, bk_after after) {
-    BK_ASSERT(after <= BK_AFTER_MOVED);
+    BK_ASSERT(after <= BK_AFTER_BETWEEN);
     BK_ASSERT(executor->commands_count < executor->commands_max);
     executor->commands[executor->commands_count] = (bk_command){
         .before = before,
@@ -90,13 +90,12 @@ uint64_t bk_executor_byte(const bk_reader *reader, bk_spot spot) {
     return (uint64_t)bk_line_start(reader, spot.line).of[BK_SUM_BYTES] + spot.column;
 }
 
-void bk_executor_add(bk_executor *executor, const bk_reader *reader, bk_selection range,
+static void executor_add(bk_executor *executor, const bk_reader *reader, bk_selection range,
     const uint8_t *text, uint32_t text_bytes, bool is_auto_whitespace) {
     BK_ASSERT(executor->commands_count > 0);
     BK_ASSERT(text != NULL || text_bytes == 0);
     const bk_spot first = bk_selection_first(&range);
     const bk_spot last = bk_selection_last(&range);
-    if (bk_spot_is_same(first, last) && text_bytes == 0) return;
     if (executor->operations_count == executor->operations_max) {
         executor->is_over = true;
         return;
@@ -115,6 +114,21 @@ void bk_executor_add(bk_executor *executor, const bk_reader *reader, bk_selectio
     };
     executor->operations_count += 1;
     command->count += 1;
+}
+
+void bk_executor_add(bk_executor *executor, const bk_reader *reader, bk_selection range,
+    const uint8_t *text, uint32_t text_bytes, bool is_auto_whitespace) {
+    BK_ASSERT(executor->commands_count > 0);
+    BK_ASSERT(text != NULL || text_bytes == 0);
+    if (bk_selection_is_empty(&range) && text_bytes == 0) return;
+    executor_add(executor, reader, range, text, text_bytes, is_auto_whitespace);
+}
+
+void bk_executor_add_kept(bk_executor *executor, const bk_reader *reader, bk_selection range,
+    const uint8_t *text, uint32_t text_bytes) {
+    BK_ASSERT(executor->commands_count > 0);
+    BK_ASSERT(text != NULL || text_bytes == 0);
+    executor_add(executor, reader, range, text, text_bytes, false);
 }
 
 uint8_t *bk_executor_text(bk_executor *executor, uint32_t bytes) {
@@ -518,6 +532,18 @@ bk_selection bk_executor_selection(const bk_executor *executor, uint32_t command
         const bk_spot moved = {
             .line = {line < 0 ? 0U : (uint32_t)line}, .column = column < 0 ? 0U : (uint32_t)column};
         selection = (bk_selection){.anchor = moved, .place = moved};
+    } else if (done->after == BK_AFTER_BETWEEN) {
+        const bk_operation *last = &executor->operations[done->first + done->count - 1U];
+        selection = (bk_selection){.anchor = first->new_end, .place = last->new_start};
     }
     return selection;
+}
+
+bool bk_executor_end(const bk_executor *executor, uint32_t command, bk_spot *end) {
+    BK_ASSERT(command < executor->commands_count);
+    const bk_command *done = &executor->commands[command];
+    BK_ASSERT(!done->is_loser);
+    if (done->count == 0) return false;
+    *end = executor->operations[done->first + done->count - 1U].new_end;
+    return true;
 }

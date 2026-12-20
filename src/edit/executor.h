@@ -21,6 +21,7 @@ typedef enum bk_after {
     BK_AFTER_START,   // `ReplaceCommandWithoutChangingPosition`: before it.
     BK_AFTER_SELECTS, // `ReplaceCommandThatSelectsText`: selecting it.
     BK_AFTER_MOVED,   // `ReplaceCommandWithOffsetCursorState`: after it, and some lines and bytes.
+    BK_AFTER_BETWEEN, // `SurroundSelectionCommand`: from after the first edit to the last one.
 } bk_after;
 
 typedef struct bk_operation {
@@ -101,6 +102,11 @@ void bk_executor_offset(bk_executor *executor, int32_t lines, int32_t bytes);
 void bk_executor_add(bk_executor *executor, const bk_reader *reader, bk_selection range,
     const uint8_t *text, uint32_t text_bytes, bool is_auto_whitespace);
 
+/// The same, but kept when it changes nothing, as an edit whose text is `null` in Monaco: the
+/// cursor can go after it.
+void bk_executor_add_kept(bk_executor *executor, const bk_reader *reader, bk_selection range,
+    const uint8_t *text, uint32_t text_bytes);
+
 /// Room for text that the command makes. NULL if there is none, and then nothing will be done.
 uint8_t *bk_executor_text(bk_executor *executor, uint32_t bytes);
 
@@ -112,3 +118,6 @@ bk_result bk_executor_run(
 
 /// After running: the selection of a cursor that did not lose. It may be outside of the text.
 bk_selection bk_executor_selection(const bk_executor *executor, uint32_t command);
+
+/// After running: where the last edit of a cursor that did not lose ends, and false if it has none.
+bool bk_executor_end(const bk_executor *executor, uint32_t command, bk_spot *end);

@@ -12,6 +12,7 @@
 import fs from 'node:fs';
 import { convert } from './convert.mjs';
 import { difference } from './lib.mjs';
+import { conf as plaintextConf } from './own/plaintext.mjs';
 
 const [output, languagesOutput, ...inputs] = process.argv.slice(2);
 const languages = new Map(); // From its JSON to its line.
@@ -82,7 +83,9 @@ const calls = {
 function stepOf(s, ids) {
 	if (s.make === 'model') {
 		const [text, languageId, options] = s.args;
-		return ['model', ids.model(s.id), typeof text === 'string' ? null : 'from a buffer', plain(languageId) ?? null, plain(options) ?? null];
+		// A model without a language has `plaintext`.
+		return ['model', ids.model(s.id), typeof text === 'string' ? null : 'from a buffer', plain(languageId) || 'plaintext',
+			plain(options) ?? null];
 	}
 	if (s.make === 'editor') { return ['editor', ids.editor(s.id), ids.model(s.args[0]?.model), plain(s.args[1])]; }
 	if (s.language === 'register') { return undefined; }
@@ -149,6 +152,9 @@ for (const input of inputs) {
 		tests.push({ file: recorded.file.split('/').pop(), title: recorded.title, steps });
 	}
 }
+// Monaco has `plaintext` always, with its rules, before any test registers a language.
+const plaintext = language('plaintext', plaintextConf);
+for (const test of tests) { test.steps.unshift(['language', plaintext]); }
 fs.writeFileSync(output, tests.map(test => JSON.stringify(test)).join('\n') + '\n');
 fs.writeFileSync(languagesOutput, [...languages.keys()].join('\n') + '\n');
 console.log(`${tests.length} tests`);

@@ -4,6 +4,8 @@
 
 #include "base/arena.h"
 #include "base/units.h"
+#include "edit/brackets.h"
+#include "edit/closing.h"
 #include "edit/cursor.h"
 #include "edit/cursors.h"
 #include "edit/executor.h"
@@ -33,6 +35,14 @@ typedef struct bk_editor_settings {
     bool is_trimming; // As `trimAutoWhitespace` of the model: the indentation that the editor added
                       // goes when the cursor leaves its line. True.
     bk_indent_level auto_indent; // As `autoIndent`. BK_LEVEL_FULL.
+    // Zero is the usual value of Monaco for each of these.
+    bk_auto_close close_brackets;   // As `autoClosingBrackets`.
+    bk_auto_close close_quotes;     // As `autoClosingQuotes`.
+    bk_auto_close close_comments;   // As `autoClosingComments`.
+    bk_closed_edit overtype_closed; // As `autoClosingOvertype`.
+    bk_closed_edit delete_closed;   // As `autoClosingDelete`.
+    bk_auto_surround surround;      // As `autoSurround`.
+    bk_name word_separators; // As `wordSeparators`, of the app. NULL text for the usual ones.
 } bk_editor_settings;
 
 typedef struct bk_editor_options {
@@ -45,6 +55,7 @@ typedef struct bk_editor_options {
     uint32_t line_bytes_max;      // Of a line that the rules of the language look at.
     uint32_t pattern_ways_max;    // Of the room where those rules match, as the lexer has.
     uint32_t pattern_marks_words;
+    uint32_t closed_max; // Characters that the editor closed and remembers.
     bk_editor_settings settings;
 } bk_editor_options;
 
@@ -83,6 +94,9 @@ typedef struct bk_editor {
     bk_pattern_room room;
     uint8_t *lines; // Three of `line_bytes_max`: copies of lines for the rules of the language.
     uint32_t line_bytes_max;
+    bk_brackets brackets;
+    bk_closed closed;
+    bk_spot *closing_ends; // One for each cursor, while a command closes pairs.
     bk_edit_kind last_edit;
     bool has_focus; // Undo gives back the selections it saved, and not the ones of the anchors.
     bool has_column_select; // Since the last command of column selection.
