@@ -1,5 +1,7 @@
 #include "text/edit.h"
 
+#include "blinky.h"
+
 #include "base/result.h"
 #include "test.h"
 #include "text/app.h"
@@ -36,7 +38,7 @@ static void keys_that_delete_whole_pieces_make_one_record(void) {
     bk_document *document = app_document(&memory, text, 20000);
     for (uint32_t at = 2; at < 600; at += 3) app_edit(document, at, at, "X");
     for (uint32_t at = 900; at > 0; at -= 1) {
-        const bk_edit edit = {.start = at - 1U, .end = at};
+        const blk_edit edit = {.start = at - 1U, .end = at};
         const bk_edit_batch batch = {
             .edits = &edit, .count = 1, .continues = at < 900, .forgets = true};
         bk_answer answer;
@@ -52,7 +54,7 @@ static void neighbours_in_memory_are_not_neighbours_in_the_text(void) {
     app_memory memory = {.allocations = 0};
     bk_document *document = app_document(&memory, "abcd", 4096);
     app_edit(document, 2, 2, "X");
-    static const bk_edit edits[] = {{.start = 3, .end = 5}, {.start = 0, .end = 2}};
+    static const blk_edit edits[] = {{.start = 3, .end = 5}, {.start = 0, .end = 2}};
     for (uint32_t index = 0; index < 2; index += 1) {
         const bk_edit_batch batch = {
             .edits = &edits[index], .count = 1, .continues = index > 0, .forgets = true};

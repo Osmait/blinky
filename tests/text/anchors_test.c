@@ -1,5 +1,7 @@
 #include "text/anchors.h"
 
+#include "blinky.h"
+
 #include "base/result.h"
 #include "base/tree_nodes.h"
 #include "base/units.h"
@@ -100,7 +102,7 @@ static void world_edit(world *self, test_random *random) {
         "", "", "a", "\n", "\xC3\xB1\xE4\xBD\xA0", "xyz", "abcdefghi"};
     static const uint32_t sizes[] = {0, 0, 1, 1, 5, 3, 9};
     const bool moves_all = test_random_next(random) % 4U == 0;
-    bk_edit edits[EDITS_MAX];
+    blk_edit edits[EDITS_MAX];
     const uint32_t count = 1U + (test_random_next(random) % EDITS_MAX);
     uint32_t start = 0;
     for (uint32_t index = 0; index < count; index += 1) {
@@ -112,11 +114,11 @@ static void world_edit(world *self, test_random *random) {
             end = any_place(self->document, random, start);
             if (end - start > 12U) end = start;
         }
-        edits[index] = (bk_edit){.start = start,
+        edits[index] = (blk_edit){.start = start,
             .end = end,
             .text = (const uint8_t *)texts[chosen],
             .text_bytes = sizes[chosen],
-            .moves_anchors = moves_all};
+            .flags = moves_all ? BLK_EDIT_MOVES_ANCHORS : 0U};
         start = end;
     }
     const bk_edit_batch batch = {.edits = edits, .count = count, .forgets = true};

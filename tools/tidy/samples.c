@@ -17,6 +17,8 @@ typedef struct sample {
 
 static const sample samples_of_files[] = {
     {NULL, "src/text/a.h", "#pragma once\n#include \"base/assert.h\"\n#include <stdint.h>\n"},
+    {NULL, "src/base/a.h", "#pragma once\n#include \"blinky.h\"\n"},
+    {"layer_include", "src/features/a.c", "#include \"api/convert.h\"\n"},
     {NULL, "src/text/a.c", "// goto, int and && \"\n"},
     {NULL, "src/text/a.c", "static const char a[] = \"goto \\\" int\";\n"},
     {NULL, "src/text/a.c", "void a(void) {\n    BK_ASSERT(b);\n    BK_ASSERT(c || d);\n}\n"},
@@ -26,6 +28,7 @@ static const sample samples_of_files[] = {
     {"line_length", "tests/a.c", COLUMNS_50 COLUMNS_50 "/\n"},
     {"file_name", "src/text/BadName.c", "\n"},
     {"header_once", "src/text/a.h", "// #pragma once\n"},
+    {"header_once", "include/a.h", "#pragma once\n"},
     {"unknown_layer", "src/network/a.c", "\n"},
     {"layer_include", "src/text/a.c", "#include \"view/row.h\"\n"},
     {"layer_include", "src/text/a.c", "#include \"elsewhere.h\"\n"},
@@ -46,6 +49,7 @@ static const sample samples_of_places[] = {
     {NULL, "src/text/tested.c", "src/text/tested.c"},
     {NULL, "oracle/record.mjs", ""},
     {NULL, "tests/samples/recursion.c", ""},
+    {NULL, "tests/outside/main.c", ""},
     {"dead_file", "tests/a.c", ""},
     {"missing_test", "src/text/a.c", "src/text/a.c"},
     {"script_language", "tools/a.sh", ""},

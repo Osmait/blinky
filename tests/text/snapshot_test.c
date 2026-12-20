@@ -1,5 +1,7 @@
 #include "text/snapshot.h"
 
+#include "blinky.h"
+
 #include "base/result.h"
 #include "base/tree_nodes.h"
 #include "base/units.h"
@@ -92,7 +94,7 @@ static void *read_snapshots(void *context) {
 
 // A thread that is reading may hold the memory for a moment.
 static void edit_when_possible(bk_document *document, uint32_t start, uint32_t end) {
-    const bk_edit edit = {
+    const blk_edit edit = {
         .start = start, .end = end, .text = (const uint8_t *)"xx\nx", .text_bytes = 4};
     const bk_edit_batch batch = {.edits = &edit, .count = 1, .forgets = true};
     bk_answer answer;

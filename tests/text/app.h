@@ -1,7 +1,7 @@
 // What an app gives to a document, for the tests.
 #pragma once
 
-#include "base/allocator.h"
+#include "blinky.h"
 #include "text/document.h"
 
 #include <stdint.h>
@@ -12,7 +12,7 @@ typedef struct app_memory {
     uint32_t fails_at; // This allocation gives nothing. Zero is never.
 } app_memory;
 
-bk_allocator app_allocator(app_memory *memory);
+blk_allocator app_allocator(app_memory *memory);
 
 /// A document with a text, or the end of the test.
 bk_document *app_document(app_memory *memory, const char *text, uint32_t text_bytes_max);

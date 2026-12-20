@@ -1,5 +1,7 @@
 #include "text/document_model.h"
 
+#include "blinky.h"
+
 #include "base/arena.h"
 #include "base/result.h"
 #include "base/tree_nodes.h"
@@ -224,7 +226,7 @@ typedef struct range {
 } range;
 
 typedef struct planned {
-    bk_edit edits[MODEL_EDITS_MAX];
+    blk_edit edits[MODEL_EDITS_MAX];
     uint32_t count;
     uint32_t written_bytes;
     uint32_t removed_bytes;
@@ -256,7 +258,7 @@ static void plan_add(
     (void)memcpy(&scratch.text[scratch.size], inside_bytes, inside_size);
     scratch.size += inside_size;
     *copied = end;
-    plan->edits[plan->count] = (bk_edit){
+    plan->edits[plan->count] = (blk_edit){
         .start = start, .end = end, .text = size > 0 ? outside : NULL, .text_bytes = size};
     plan->count += 1;
     plan->written_bytes += inside_size;
@@ -550,7 +552,7 @@ static void model_invalid(model *self, source *from) {
     const version *now = &versions[self->version_now];
     const uint64_t version_before = self->document->version;
     const uint32_t place = source_take(from, now->size + 1U);
-    bk_edit edit = {.start = place, .end = place, .text = (const uint8_t *)"x", .text_bytes = 1};
+    blk_edit edit = {.start = place, .end = place, .text = (const uint8_t *)"x", .text_bytes = 1};
     const uint32_t kind = source_take(from, 3);
     if (kind == 0) {
         edit.end = now->size + 1U;

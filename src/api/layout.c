@@ -1,0 +1,230 @@
+// The layout of every struct of `blinky.h`, for languages that cannot read it. `layout_test.c`
+// looks for anything in the header that is missing here.
+#include "blinky.h"
+
+#include "base/assert.h"
+
+#include <stdalign.h>
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+
+// The names are inside and not behind pointers: a table of pointers changes when a program starts.
+#define NAME_BYTES 40U
+#define TYPE_BYTES 16U
+
+// A struct, or one of its fields if it has no alignment. The fields go after their struct.
+typedef struct layout_row {
+    char name[NAME_BYTES];
+    char type[TYPE_BYTES];
+    uint32_t number; // The size of a struct, or the place of a field.
+    uint32_t alignment;
+} layout_row;
+
+typedef struct layout_constant {
+    char name[NAME_BYTES];
+    int32_t value;
+} layout_constant;
+
+#define STRUCT(owner)                                                                              \
+    {.name = #owner, .number = (uint32_t)sizeof(owner), .alignment = (uint32_t)alignof(owner)}
+#define FIELD(owner, field, kind)                                                                  \
+    {.name = #field, .type = #kind, .number = (uint32_t)offsetof(owner, field)}
+#define CONSTANT(constant) {.name = #constant, .value = (int32_t)(constant)}
+
+static const layout_row layout_rows[] = {
+    STRUCT(blk_allocator),
+    FIELD(blk_allocator, context, pointer),
+    FIELD(blk_allocator, allocate, function),
+    FIELD(blk_allocator, release, function),
+    STRUCT(blk_document_options),
+    FIELD(blk_document_options, size, u32),
+    FIELD(blk_document_options, flags, u32),
+    FIELD(blk_document_options, allocator, blk_allocator),
+    FIELD(blk_document_options, text, pointer),
+    FIELD(blk_document_options, text_bytes, u64),
+    FIELD(blk_document_options, text_bytes_max, u64),
+    FIELD(blk_document_options, undo_steps_max, u32),
+    FIELD(blk_document_options, edits_max, u32),
+    FIELD(blk_document_options, anchors_max, u32),
+    FIELD(blk_document_options, reserved, u32),
+    STRUCT(blk_document_info),
+    FIELD(blk_document_info, size, u32),
+    FIELD(blk_document_info, newline, u32),
+    FIELD(blk_document_info, version, u64),
+    FIELD(blk_document_info, content, u32),
+    FIELD(blk_document_info, has_mark, u8),
+    FIELD(blk_document_info, newline_mixed, u8),
+    FIELD(blk_document_info, can_undo, u8),
+    FIELD(blk_document_info, can_redo, u8),
+    FIELD(blk_document_info, reserved_bytes, u64),
+    STRUCT(blk_edit),
+    FIELD(blk_edit, start, u64),
+    FIELD(blk_edit, end, u64),
+    FIELD(blk_edit, text, pointer),
+    FIELD(blk_edit, text_bytes, u64),
+    FIELD(blk_edit, flags, u32),
+    FIELD(blk_edit, reserved, u32),
+    STRUCT(blk_command),
+    FIELD(blk_command, size, u32),
+    FIELD(blk_command, flags, u32),
+    FIELD(blk_command, edits, pointer),
+    FIELD(blk_command, count, u32),
+    FIELD(blk_command, tag, u32),
+    STRUCT(blk_answer),
+    FIELD(blk_answer, size, u32),
+    FIELD(blk_answer, undo_forgotten, u32),
+    FIELD(blk_answer, missing_bytes, u64),
+    FIELD(blk_answer, tag, u32),
+    FIELD(blk_answer, is_almost_full, u32),
+    STRUCT(blk_place),
+    FIELD(blk_place, byte, u64),
+    FIELD(blk_place, line, u64),
+    FIELD(blk_place, point, u64),
+    FIELD(blk_place, unit, u64),
+    STRUCT(blk_change),
+    FIELD(blk_change, start, blk_place),
+    FIELD(blk_change, end_old, blk_place),
+    FIELD(blk_change, end_new, blk_place),
+    STRUCT(blk_anchor),
+    FIELD(blk_anchor, index, u32),
+    FIELD(blk_anchor, age, u32),
+    STRUCT(blk_position),
+    FIELD(blk_position, line, u64),
+    FIELD(blk_position, column, u64),
+    STRUCT(blk_save),
+    FIELD(blk_save, size, u32),
+    FIELD(blk_save, newline, u32),
+    FIELD(blk_save, flags, u32),
+    FIELD(blk_save, stage, u32),
+    FIELD(blk_save, byte, u64),
+    STRUCT(blk_search_options),
+    FIELD(blk_search_options, size, u32),
+    FIELD(blk_search_options, flags, u32),
+    FIELD(blk_search_options, pattern, pointer),
+    FIELD(blk_search_options, pattern_bytes, u64),
+    FIELD(blk_search_options, separators, pointer),
+    FIELD(blk_search_options, separators_bytes, u64),
+    FIELD(blk_search_options, start, u64),
+    FIELD(blk_search_options, end, u64),
+    STRUCT(blk_search),
+    FIELD(blk_search, inside, u64[32]),
+    STRUCT(blk_match),
+    FIELD(blk_match, start, u64),
+    FIELD(blk_match, end, u64),
+};
+
+static const layout_constant layout_constants[] = {
+    CONSTANT(BLK_VERSION_MAJOR),
+    CONSTANT(BLK_VERSION_MINOR),
+    CONSTANT(BLK_VERSION_PATCH),
+    CONSTANT(BLK_OK),
+    CONSTANT(BLK_LIMIT_REACHED),
+    CONSTANT(BLK_INVALID),
+    CONSTANT(BLK_SNAPSHOT_HOLDS_MEMORY),
+    CONSTANT(BLK_NOTHING_TO_DO),
+    CONSTANT(BLK_OUT_OF_MEMORY),
+    CONSTANT(BLK_BUSY),
+    CONSTANT(BLK_DOCUMENT_REPLACES_INVALID),
+    CONSTANT(BLK_NEWLINE_LF),
+    CONSTANT(BLK_NEWLINE_CRLF),
+    CONSTANT(BLK_EDIT_MOVES_ANCHORS),
+    CONSTANT(BLK_COMMAND_CONTINUES),
+    CONSTANT(BLK_COMMAND_FORGETS),
+    CONSTANT(BLK_SIDE_BEFORE),
+    CONSTANT(BLK_SIDE_AFTER),
+    CONSTANT(BLK_ENCODING_UTF8),
+    CONSTANT(BLK_ENCODING_UTF16),
+    CONSTANT(BLK_ENCODING_UTF32),
+    CONSTANT(BLK_SAVE_MARK),
+    CONSTANT(BLK_SEARCH_IGNORES_CASE),
+    CONSTANT(BLK_SEARCH_APART),
+    CONSTANT(BLK_SEARCH_END),
+    CONSTANT(BLK_SEARCH_FOUND),
+    CONSTANT(BLK_SEARCH_MORE),
+};
+
+// Writing ----------------------------------------------------------------------------------------
+
+typedef struct layout_writer {
+    char *buffer;
+    uint64_t buffer_bytes;
+    uint64_t size_bytes; // Also what did not fit.
+} layout_writer;
+
+static void layout_put(layout_writer *to, const char *text) {
+    BK_ASSERT(text != NULL);
+    BK_ASSERT(to->buffer != NULL || to->buffer_bytes == 0);
+    for (const char *letter = text; *letter != '\0'; letter += 1) {
+        if (to->size_bytes < to->buffer_bytes) to->buffer[to->size_bytes] = *letter;
+        to->size_bytes += 1;
+    }
+}
+
+static void layout_put_number(layout_writer *to, int64_t number) {
+    char digits[21] = "";
+    uint32_t at = sizeof(digits) - 1U;
+    uint32_t rest = (uint32_t)(number < 0 ? -number : number);
+    BK_ASSERT(number >= INT32_MIN);
+    BK_ASSERT(number <= UINT32_MAX);
+    do {
+        at -= 1;
+        digits[at] = (char)('0' + (rest % 10U));
+        rest /= 10U;
+    } while (rest > 0);
+    if (number < 0) layout_put(to, "-");
+    layout_put(to, &digits[at]);
+}
+
+static void layout_put_key(layout_writer *to, const char *name, bool is_first) {
+    BK_ASSERT(name != NULL);
+    BK_ASSERT(name[0] != '\0');
+    layout_put(to, is_first ? "\"" : ",\"");
+    layout_put(to, name);
+    layout_put(to, "\":");
+}
+
+static void layout_put_row(layout_writer *to, const layout_row *row, bool is_first) {
+    BK_ASSERT(row->name[NAME_BYTES - 1U] == '\0');
+    BK_ASSERT(row->type[TYPE_BYTES - 1U] == '\0');
+    const bool is_struct = row->alignment > 0;
+    if (is_struct && !is_first) layout_put(to, "}}");
+    layout_put_key(to, row->name, is_first);
+    layout_put(to, is_struct ? "{\"size\":" : "{\"offset\":");
+    layout_put_number(to, row->number);
+    if (is_struct) {
+        layout_put(to, ",\"alignment\":");
+        layout_put_number(to, row->alignment);
+        layout_put(to, ",\"fields\":{");
+    } else {
+        layout_put(to, ",\"type\":\"");
+        layout_put(to, row->type);
+        layout_put(to, "\"}");
+    }
+}
+
+uint64_t blk_layout_json(char *buffer, uint64_t buffer_bytes) {
+    BK_ASSERT(buffer != NULL || buffer_bytes == 0);
+    layout_writer to = {.buffer = buffer, .buffer_bytes = buffer_bytes};
+    layout_put(&to, "{\"structs\":{");
+    const uint32_t rows = sizeof(layout_rows) / sizeof(layout_rows[0]);
+    for (uint32_t index = 0; index < rows; index += 1) {
+        const bool is_first = index == 0 || layout_rows[index - 1U].alignment > 0;
+        layout_put_row(&to, &layout_rows[index], is_first);
+    }
+    layout_put(&to, "}}},\"constants\":{");
+    for (uint32_t index = 0; index < sizeof(layout_constants) / sizeof(layout_constants[0]);
+        index += 1) {
+        layout_put_key(&to, layout_constants[index].name, index == 0);
+        layout_put_number(&to, layout_constants[index].value);
+    }
+    layout_put(&to, "}}");
+    BK_ASSERT(to.size_bytes > 0);
+    BK_ASSERT(to.size_bytes <= UINT32_MAX);
+    return to.size_bytes;
+}
+
+void blk_failure_handler_set(blk_failure_handler handler, void *context) {
+    BK_ASSERT(handler != NULL || context == NULL);
+    bk_assert_handler_set(handler, context);
+}

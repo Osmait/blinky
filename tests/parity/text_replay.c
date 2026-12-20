@@ -1,5 +1,7 @@
 // Every test of Monaco about text, as `oracle/text.mjs` saved it. After each step the whole text is
 // compared, and at the end of each test everything is undone and done again.
+#include "blinky.h"
+
 #include "base/result.h"
 #include "base/tree_nodes.h"
 #include "base/units.h"
@@ -132,13 +134,13 @@ static void step_text(replay *self) {
     replay_text_check(self, text);
 }
 
-static bk_result edits_try(replay *self, const bk_edit *edits, uint32_t count, bool continues) {
+static bk_result edits_try(replay *self, const blk_edit *edits, uint32_t count, bool continues) {
     const bk_edit_batch batch = {.edits = edits, .count = count, .continues = continues};
     bk_answer answer;
     return bk_document_edit(replay_target(self)->document, &batch, &answer);
 }
 
-static void edits_apply(replay *self, const bk_edit *edits, uint32_t count) {
+static void edits_apply(replay *self, const blk_edit *edits, uint32_t count) {
     replay_check(self, edits_try(self, edits, count, false) == BK_OK, "the edit is refused");
 }
 
@@ -146,7 +148,7 @@ static void step_insert(replay *self) {
     static char inserted[REPLAY_TEXT_BYTES_MAX];
     const bk_tree_sums place = offset_find(replay_target(self), replay_number(self, 2));
     const uint32_t size = replay_string(self, replay_value(self, 3), inserted);
-    const bk_edit edit = {.start = place.of[BK_SUM_BYTES],
+    const blk_edit edit = {.start = place.of[BK_SUM_BYTES],
         .end = place.of[BK_SUM_BYTES],
         .text = (const uint8_t *)inserted,
         .text_bytes = size};
@@ -158,7 +160,7 @@ static void step_delete(replay *self) {
     const int64_t offset = replay_number(self, 2);
     const bk_tree_sums start = offset_find(text, offset);
     const bk_tree_sums end = offset_find(text, offset + replay_number(self, 3));
-    const bk_edit edit = {.start = start.of[BK_SUM_BYTES], .end = end.of[BK_SUM_BYTES]};
+    const blk_edit edit = {.start = start.of[BK_SUM_BYTES], .end = end.of[BK_SUM_BYTES]};
     edits_apply(self, &edit, 1);
 }
 
@@ -166,16 +168,16 @@ static void step_set(replay *self) {
     static char written[REPLAY_TEXT_BYTES_MAX];
     const bk_reader reader = bk_document_reader(replay_target(self)->document);
     const uint32_t size = replay_string(self, replay_value(self, 2), written);
-    const bk_edit edit = {.end = bk_reader_end(&reader).of[BK_SUM_BYTES],
+    const blk_edit edit = {.end = bk_reader_end(&reader).of[BK_SUM_BYTES],
         .text = (const uint8_t *)written,
         .text_bytes = size};
     edits_apply(self, &edit, 1);
 }
 
 // Monaco takes them in any order. Two in the same place stay in the order in which they came.
-static void edits_sort(bk_edit *edits, uint32_t count) {
+static void edits_sort(blk_edit *edits, uint32_t count) {
     for (uint32_t last = 1; last < count; last += 1) {
-        const bk_edit edit = edits[last];
+        const blk_edit edit = edits[last];
         uint32_t at = last;
         while (
             at > 0 && (edits[at - 1U].end > edit.end ||
@@ -192,7 +194,7 @@ bk_result replay_edits(replay *self, bool continues) {
     const uint32_t list = replay_value(self, 2);
     const uint32_t count = self->test.nodes[list].count;
     TEST_CHECK(count <= EDITS_MAX);
-    bk_edit edits[EDITS_MAX];
+    blk_edit edits[EDITS_MAX];
     uint32_t written_bytes = 0;
     for (uint32_t index = 0; index < count; index += 1) {
         const uint32_t edit = json_item(&self->test, list, index);
@@ -204,11 +206,11 @@ bk_result replay_edits(replay *self, bool continues) {
         const uint32_t size = json_text(
             &self->test, text, &written[written_bytes], (uint32_t)sizeof(written) - written_bytes);
         const uint32_t moves = json_item(&self->test, edit, 5);
-        edits[index] = (bk_edit){.start = places.start.of[BK_SUM_BYTES],
+        edits[index] = (blk_edit){.start = places.start.of[BK_SUM_BYTES],
             .end = places.end.of[BK_SUM_BYTES],
             .text = (const uint8_t *)&written[written_bytes],
             .text_bytes = size,
-            .moves_anchors = self->test.nodes[moves].kind == JSON_TRUE};
+            .flags = self->test.nodes[moves].kind == JSON_TRUE ? BLK_EDIT_MOVES_ANCHORS : 0U};
         written_bytes += size;
     }
     edits_sort(edits, count);

@@ -1,5 +1,9 @@
 cmake_minimum_required(VERSION 3.25)
-project(blinky VERSION 0.0.0 LANGUAGES C)
+project(blinky VERSION 0.1.0 LANGUAGES C)
+
+if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
+  set(CMAKE_BUILD_TYPE RelWithDebInfo CACHE STRING "" FORCE)
+endif()
 
 option(BLK_WARNINGS_AS_ERRORS "Stop at any warning. Only for the compilers of our CI" OFF)
 option(BLK_DEVELOPER "Build the tests and the tools" ${PROJECT_IS_TOP_LEVEL})
@@ -21,6 +25,10 @@ endif()
 
 # Each file is written here by hand, so that a forgotten one is noticed.
 set(blinky_sources
+  src/api/convert.c
+  src/api/document.c
+  src/api/layout.c
+  src/api/text.c
   src/base/arena.c
   src/base/assert.c
   src/base/bytes.c
@@ -42,17 +50,35 @@ set(blinky_sources
   src/text/reader.c
   src/text/recovery.c
   src/text/room.c
+  src/text/saving.c
   src/text/search.c
   src/text/snapshot.c
   src/text/source.c)
 
 add_library(blinky STATIC ${blinky_sources})
-target_include_directories(blinky PRIVATE src)
+add_library(blinky::blinky ALIAS blinky)
+target_include_directories(blinky PRIVATE src PUBLIC
+  $<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/include> $<INSTALL_INTERFACE:include>)
 target_link_libraries(blinky PRIVATE $<BUILD_INTERFACE:blinky_warnings>)
 target_compile_options(blinky PRIVATE
   -fno-common
   # Assertions show the path from the root, and not the folders of whoever compiled it.
   "-fmacro-prefix-map=${PROJECT_SOURCE_DIR}/=")
+
+# An app finds it with `find_package(blinky 0.1 CONFIG)` and links `blinky::blinky`.
+if(PROJECT_IS_TOP_LEVEL AND NOT CMAKE_SYSTEM_NAME STREQUAL "Generic")
+  include(GNUInstallDirs)
+  include(CMakePackageConfigHelpers)
+  set(package "${CMAKE_INSTALL_LIBDIR}/cmake/blinky")
+  # Before 1.0, each 0.x may break the one before.
+  write_basic_package_version_file("${PROJECT_BINARY_DIR}/blinky-config-version.cmake"
+    COMPATIBILITY SameMinorVersion)
+  install(TARGETS blinky EXPORT blinky-config)
+  install(FILES include/blinky.h TYPE INCLUDE)
+  install(FILES LICENSE THIRD_PARTY_NOTICES.md TYPE DOC)
+  install(EXPORT blinky-config NAMESPACE blinky:: DESTINATION "${package}")
+  install(FILES "${PROJECT_BINARY_DIR}/blinky-config-version.cmake" DESTINATION "${package}")
+endif()
 
 if(BLK_DEVELOPER)
   enable_testing()

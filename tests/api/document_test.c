@@ -1,0 +1,184 @@
+// Only with `blinky.h`, as an app. What each function does inside has its own tests in
+// `tests/text`.
+#include "blinky.h"
+
+#include "test.h"
+#include "text/app.h"
+
+#include <stddef.h>
+#include <stdint.h>
+#include <string.h>
+
+static const uint8_t *letters(const char *text) {
+    return (const uint8_t *)text;
+}
+
+static blk_document *document_open(app_memory *memory, const char *text) {
+    const blk_document_options options = {
+        .size = sizeof(options),
+        .allocator = app_allocator(memory),
+        .text = letters(text),
+        .text_bytes = strlen(text),
+        .text_bytes_max = 65536,
+    };
+    blk_document *document = NULL;
+    TEST_CHECK(blk_document_create(&options, &document) == BLK_OK);
+    return document;
+}
+
+static blk_result document_write(
+    blk_document *document, uint64_t start, uint64_t end, const char *text, blk_answer *answer) {
+    const blk_edit edit = {
+        .start = start, .end = end, .text = letters(text), .text_bytes = strlen(text)};
+    const blk_command command = {.size = sizeof(command), .edits = &edit, .count = 1, .tag = 9};
+    return blk_document_edit(document, &command, answer);
+}
+
+static void text_is(const blk_text *text, const char *expected) {
+    uint8_t buffer[256];
+    uint64_t size = 0;
+    TEST_CHECK(blk_text_read(text, 0, buffer, sizeof(buffer), &size) == BLK_OK);
+    TEST_CHECK(size == strlen(expected));
+    TEST_CHECK(memcmp(buffer, expected, (size_t)size) == 0);
+}
+
+static void what_an_app_does_all_day(void) {
+    app_memory memory = {.allocations = 0};
+    blk_document *document = document_open(&memory, "\xEF\xBB\xBFone\r\ntwo\r\n");
+    blk_document_info info = {.size = sizeof(info)};
+    TEST_CHECK(blk_document_info_get(document, &info) == BLK_OK);
+    TEST_CHECK(info.newline == BLK_NEWLINE_CRLF);
+    TEST_CHECK(info.has_mark == 1);
+    TEST_CHECK(info.can_undo == 0);
+    const uint32_t content = info.content;
+
+    blk_anchor anchor;
+    TEST_CHECK(blk_anchor_add(document, 4, BLK_SIDE_AFTER, &anchor) == BLK_OK);
+    blk_answer answer = {.size = sizeof(answer)};
+    TEST_CHECK(document_write(document, 0, 3, "three", &answer) == BLK_OK);
+    text_is(blk_document_text(document), "three\ntwo\n");
+    uint64_t byte = 0;
+    TEST_CHECK(blk_anchor_place(document, anchor, &byte) == BLK_OK);
+    TEST_CHECK(byte == 6);
+
+    blk_change change;
+    TEST_CHECK(blk_document_changes(document, NULL, 0) == 1);
+    TEST_CHECK(blk_document_changes(document, &change, 1) == 1);
+    TEST_CHECK(change.start.byte == 0);
+    TEST_CHECK(change.end_old.byte == 3);
+    TEST_CHECK(change.end_new.byte == 5);
+
+    TEST_CHECK(blk_document_undo(document, &answer) == BLK_OK);
+    TEST_CHECK(answer.tag == 9);
+    TEST_CHECK(blk_document_info_get(document, &info) == BLK_OK);
+    TEST_CHECK(info.content == content);
+    TEST_CHECK(info.can_redo == 1);
+    TEST_CHECK(blk_document_redo(document, NULL) == BLK_OK);
+    TEST_CHECK(blk_document_redo(document, NULL) == BLK_NOTHING_TO_DO);
+
+    TEST_CHECK(blk_anchor_remove(document, anchor) == BLK_OK);
+    TEST_CHECK(blk_anchor_remove(document, anchor) == BLK_INVALID);
+    TEST_CHECK(blk_anchor_place(document, anchor, &byte) == BLK_INVALID);
+    TEST_CHECK(memory.allocations == 1);
+    TEST_CHECK(blk_document_destroy(document) == BLK_OK);
+    TEST_CHECK(memory.alive == 0);
+}
+
+static void a_snapshot_does_not_change(void) {
+    app_memory memory = {.allocations = 0};
+    blk_document *document = document_open(&memory, "before");
+    blk_snapshot *snapshot = NULL;
+    TEST_CHECK(blk_snapshot_take(document, &snapshot) == BLK_OK);
+    TEST_CHECK(document_write(document, 0, 6, "after", NULL) == BLK_OK);
+    text_is(blk_snapshot_text(snapshot), "before");
+    text_is(blk_document_text(document), "after");
+    TEST_CHECK(blk_document_destroy(document) == BLK_BUSY);
+    blk_snapshot_release(snapshot);
+    blk_snapshot *many[17];
+    for (uint32_t index = 0; index < 16; index += 1) {
+        TEST_CHECK(blk_snapshot_take(document, &many[index]) == BLK_OK);
+    }
+    TEST_CHECK(blk_snapshot_take(document, &many[16]) == BLK_LIMIT_REACHED);
+    for (uint32_t index = 0; index < 16; index += 1) blk_snapshot_release(many[index]);
+    TEST_CHECK(blk_document_destroy(document) == BLK_OK);
+}
+
+static void a_full_document_says_how_much_to_reserve(void) {
+    app_memory memory = {.allocations = 0};
+    blk_document *document = document_open(&memory, "");
+    static char large[200001];
+    (void)memset(large, 'z', sizeof(large) - 1U);
+    blk_answer answer = {.size = sizeof(answer)};
+    TEST_CHECK(document_write(document, 0, 0, large, &answer) == BLK_LIMIT_REACHED);
+    TEST_CHECK(answer.missing_bytes > 0);
+    TEST_CHECK(blk_document_reserve(document, answer.missing_bytes) == BLK_OK);
+    TEST_CHECK(document_write(document, 0, 0, large, &answer) == BLK_OK);
+    TEST_CHECK(answer.is_almost_full == 1);
+    TEST_CHECK(blk_text_end(blk_document_text(document)).byte == 200000);
+    TEST_CHECK(memory.allocations == 2);
+    TEST_CHECK(blk_document_destroy(document) == BLK_OK);
+    TEST_CHECK(memory.alive == 0);
+}
+
+// A struct of another version, a flag that does not exist yet, and places that are not one.
+static void what_is_not_known_is_refused(void) {
+    app_memory memory = {.allocations = 0};
+    blk_document_options options = {
+        .size = sizeof(options), .allocator = app_allocator(&memory), .text_bytes_max = 4096};
+    blk_document *document = NULL;
+    options.size -= 4;
+    TEST_CHECK(blk_document_create(&options, &document) == BLK_INVALID);
+    options.size = sizeof(options);
+    options.flags = 2;
+    TEST_CHECK(blk_document_create(&options, &document) == BLK_INVALID);
+    options.flags = 0;
+    options.text = letters("a\xFF");
+    options.text_bytes = 2;
+    TEST_CHECK(blk_document_create(&options, &document) == BLK_INVALID);
+    options.flags = BLK_DOCUMENT_REPLACES_INVALID;
+    TEST_CHECK(blk_document_create(&options, &document) == BLK_OK);
+    text_is(blk_document_text(document), "a\xEF\xBF\xBD");
+
+    TEST_CHECK(document_write(document, 2, 2, "x", NULL) == BLK_INVALID);
+    TEST_CHECK(document_write(document, 0, 9, "x", NULL) == BLK_INVALID);
+    const blk_edit edit = {.flags = 4};
+    blk_command command = {.size = sizeof(command), .edits = &edit, .count = 1};
+    TEST_CHECK(blk_document_edit(document, &command, NULL) == BLK_INVALID);
+    command.count = 0;
+    command.flags = 8;
+    TEST_CHECK(blk_document_edit(document, &command, NULL) == BLK_INVALID);
+    command.flags = 0;
+    TEST_CHECK(blk_document_edit(document, &command, NULL) == BLK_OK);
+    blk_answer answer = {.size = 1};
+    TEST_CHECK(blk_document_undo(document, &answer) == BLK_INVALID);
+    TEST_CHECK(blk_document_newline_set(document, 2, 0, NULL) == BLK_INVALID);
+    TEST_CHECK(blk_document_newline_set(document, BLK_NEWLINE_CRLF, 2, NULL) == BLK_INVALID);
+    TEST_CHECK(blk_document_newline_set(document, BLK_NEWLINE_CRLF, 0, NULL) == BLK_OK);
+    blk_anchor anchor;
+    TEST_CHECK(blk_anchor_add(document, 0, 2, &anchor) == BLK_INVALID);
+    TEST_CHECK(blk_document_destroy(document) == BLK_OK);
+    options.text = NULL;
+    TEST_CHECK(blk_document_create(&options, &document) == BLK_INVALID);
+    memory.fails_at = memory.allocations + 1U;
+    options.text_bytes = 0;
+    TEST_CHECK(blk_document_create(&options, &document) == BLK_OUT_OF_MEMORY);
+}
+
+static void destroy_nothing(void) {
+    (void)blk_document_destroy(NULL);
+}
+
+static void misuse_stops_the_program(void) {
+    TEST_CHECK_ASSERTS(destroy_nothing, "document != NULL");
+}
+
+int main(void) {
+    static const test_case cases[] = {
+        TEST_CASE(what_an_app_does_all_day),
+        TEST_CASE(a_snapshot_does_not_change),
+        TEST_CASE(a_full_document_says_how_much_to_reserve),
+        TEST_CASE(what_is_not_known_is_refused),
+        TEST_CASE(misuse_stops_the_program),
+    };
+    return test_run(cases, sizeof(cases) / sizeof(cases[0]));
+}

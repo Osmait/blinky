@@ -1,0 +1,259 @@
+// The part of `blinky.h` about documents: creating them, changing them, anchors and snapshots.
+#include "blinky.h"
+
+#include "api/convert.h"
+#include "base/assert.h"
+#include "base/result.h"
+#include "base/units.h"
+#include "text/anchors.h"
+#include "text/change.h"
+#include "text/document.h"
+#include "text/edit.h"
+#include "text/history.h"
+#include "text/room.h"
+#include "text/snapshot.h"
+
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+
+#define UNDO_STEPS_USUAL 1000U
+#define EDITS_USUAL 100U
+#define ANCHORS_USUAL 250U
+
+static uint32_t limit_or(uint32_t limit, uint32_t usual) {
+    BK_ASSERT(usual > 0);
+    BK_ASSERT(usual <= UNDO_STEPS_USUAL);
+    return limit == 0 ? usual : limit;
+}
+
+blk_result blk_document_create(const blk_document_options *options, blk_document **document) {
+    BK_ASSERT(options != NULL);
+    BK_ASSERT(document != NULL);
+    if (options->size != sizeof(*options)) return BLK_INVALID;
+    if ((options->flags & ~BLK_DOCUMENT_REPLACES_INVALID) != 0) return BLK_INVALID;
+    if (options->reserved != 0) return BLK_INVALID;
+    if (options->text == NULL && options->text_bytes > 0) return BLK_INVALID;
+    const bk_document_options inside = {
+        .allocator = options->allocator,
+        .limits = {.text_bytes_max = options->text_bytes_max,
+            .undo_records_max = limit_or(options->undo_steps_max, UNDO_STEPS_USUAL),
+            .edits_max = limit_or(options->edits_max, EDITS_USUAL),
+            .anchors_max = limit_or(options->anchors_max, ANCHORS_USUAL)},
+        .text = options->text,
+        .text_bytes = options->text_bytes,
+        .replaces_invalid = (options->flags & BLK_DOCUMENT_REPLACES_INVALID) != 0,
+    };
+    bk_document *created = NULL;
+    const bk_result result = bk_document_create(&inside, &created);
+    BK_ASSERT((result == BK_OK) == (created != NULL));
+    if (result == BK_OK) *document = (blk_document *)created;
+    return bk_api_result(result);
+}
+
+blk_result blk_document_destroy(blk_document *document) {
+    BK_ASSERT(document != NULL);
+    return bk_api_result(bk_document_destroy(bk_api_document(document)));
+}
+
+blk_result blk_document_reserve(blk_document *document, uint64_t text_bytes) {
+    BK_ASSERT(document != NULL);
+    if (text_bytes == 0) return BLK_OK;
+    bk_document *inside = bk_api_document(document);
+    const uint64_t before = inside->limits.text_bytes_max;
+    const bk_result result = bk_document_reserve(inside, text_bytes);
+    BK_ASSERT(result != BK_OK || inside->limits.text_bytes_max - before == text_bytes);
+    return bk_api_result(result);
+}
+
+blk_result blk_document_info_get(const blk_document *document, blk_document_info *info) {
+    BK_ASSERT(document != NULL);
+    const bk_document *inside = bk_api_document_const(document);
+    BK_ASSERT(info != NULL);
+    if (info->size != sizeof(*info)) return BLK_INVALID;
+    BK_ASSERT(inside->content <= inside->content_count);
+    *info = (blk_document_info){
+        .size = sizeof(*info),
+        .newline = inside->newline_is_pair ? BLK_NEWLINE_CRLF : BLK_NEWLINE_LF,
+        .version = inside->version,
+        .content = inside->content,
+        .has_mark = inside->has_mark ? 1U : 0U,
+        .newline_mixed = inside->newline_is_mixed ? 1U : 0U,
+        .can_undo = bk_history_undo_group(&inside->history) > 0 ? 1U : 0U,
+        .can_redo = bk_history_redo_group(&inside->history) > 0 ? 1U : 0U,
+        .reserved_bytes = bk_document_reserved_bytes(inside),
+    };
+    return BLK_OK;
+}
+
+// Edits ------------------------------------------------------------------------------------------
+
+static bool answer_is_good(const blk_answer *answer) {
+    _Static_assert(sizeof(blk_answer) == 24, "a hole would go to the app without a value");
+    return answer == NULL || answer->size == sizeof(*answer);
+}
+
+static blk_result answer_give(bk_result result, const bk_answer *inside, blk_answer *answer) {
+    BK_ASSERT(inside != NULL);
+    BK_ASSERT(result != BK_OK || inside->missing_bytes == 0);
+    if (answer != NULL) {
+        BK_ASSERT(answer->size == sizeof(*answer));
+        *answer = (blk_answer){
+            .size = sizeof(*answer),
+            .undo_forgotten = inside->forgotten_records,
+            .missing_bytes = inside->missing_bytes,
+            .tag = inside->tag,
+            .is_almost_full = inside->is_almost_full ? 1U : 0U,
+        };
+    }
+    return bk_api_result(result);
+}
+
+static bool edits_are_good(const blk_command *command) {
+    BK_ASSERT(command != NULL);
+    BK_ASSERT(command->size == sizeof(*command));
+    if (command->edits == NULL && command->count > 0) return false;
+    for (uint32_t index = 0; index < command->count; index += 1) {
+        const blk_edit *edit = &command->edits[index];
+        if ((edit->flags & ~BLK_EDIT_MOVES_ANCHORS) != 0 || edit->reserved != 0) return false;
+    }
+    return true;
+}
+
+blk_result blk_document_edit(
+    blk_document *document, const blk_command *command, blk_answer *answer) {
+    BK_ASSERT(document != NULL);
+    BK_ASSERT(command != NULL);
+    bk_document *inside = bk_api_document(document);
+    if (command->size != sizeof(*command) || !answer_is_good(answer)) return BLK_INVALID;
+    if ((command->flags & ~(BLK_COMMAND_CONTINUES | BLK_COMMAND_FORGETS)) != 0) return BLK_INVALID;
+    if (!edits_are_good(command)) return BLK_INVALID;
+    const bk_edit_batch batch = {
+        .edits = command->edits,
+        .count = command->count,
+        .tag = command->tag,
+        .continues = (command->flags & BLK_COMMAND_CONTINUES) != 0,
+        .forgets = (command->flags & BLK_COMMAND_FORGETS) != 0,
+    };
+    bk_answer given = {.missing_bytes = 0};
+    const bk_result result = bk_document_edit(inside, &batch, &given);
+    return answer_give(result, &given, answer);
+}
+
+blk_result blk_document_newline_set(
+    blk_document *document, uint32_t newline, uint32_t flags, blk_answer *answer) {
+    BK_ASSERT(document != NULL);
+    bk_document *inside = bk_api_document(document);
+    if (newline > BLK_NEWLINE_CRLF || !answer_is_good(answer)) return BLK_INVALID;
+    if ((flags & ~BLK_COMMAND_CONTINUES) != 0) return BLK_INVALID;
+    bk_answer given = {.missing_bytes = 0};
+    const bk_result result = bk_document_newline_set(
+        inside, newline == BLK_NEWLINE_CRLF, flags == BLK_COMMAND_CONTINUES, &given);
+    BK_ASSERT(result == BK_OK);
+    BK_ASSERT(inside->newline_is_pair == (newline == BLK_NEWLINE_CRLF));
+    return answer_give(result, &given, answer);
+}
+
+blk_result blk_document_undo(blk_document *document, blk_answer *answer) {
+    BK_ASSERT(document != NULL);
+    bk_document *inside = bk_api_document(document);
+    if (!answer_is_good(answer)) return BLK_INVALID;
+    bk_answer given = {.missing_bytes = 0};
+    const bk_result result = bk_document_undo(inside, &given);
+    BK_ASSERT(result != BK_OK || bk_history_redo_group(&inside->history) > 0);
+    return answer_give(result, &given, answer);
+}
+
+blk_result blk_document_redo(blk_document *document, blk_answer *answer) {
+    BK_ASSERT(document != NULL);
+    bk_document *inside = bk_api_document(document);
+    if (!answer_is_good(answer)) return BLK_INVALID;
+    bk_answer given = {.missing_bytes = 0};
+    const bk_result result = bk_document_redo(inside, &given);
+    BK_ASSERT(result != BK_OK || bk_history_undo_group(&inside->history) > 0);
+    return answer_give(result, &given, answer);
+}
+
+uint32_t blk_document_changes(
+    const blk_document *document, blk_change *changes, uint32_t changes_max) {
+    BK_ASSERT(document != NULL);
+    const bk_document *inside = bk_api_document_const(document);
+    BK_ASSERT(inside->changes_count <= inside->limits.edits_max);
+    const uint32_t count = inside->changes_count;
+    if (changes == NULL) return count;
+    BK_ASSERT(inside->changes != NULL);
+    for (uint32_t index = 0; index < count && index < changes_max; index += 1) {
+        const bk_change *change = &inside->changes[index];
+        changes[index] = (blk_change){
+            .start = bk_api_place(&change->start),
+            .end_old = bk_api_place(&change->end_old),
+            .end_new = bk_api_place(&change->end_new),
+        };
+    }
+    return count;
+}
+
+// Anchors ----------------------------------------------------------------------------------------
+
+blk_result blk_anchor_add(
+    blk_document *document, uint64_t byte, uint32_t side, blk_anchor *anchor) {
+    BK_ASSERT(document != NULL);
+    bk_document *inside = bk_api_document(document);
+    BK_ASSERT(anchor != NULL);
+    if (side > BLK_SIDE_AFTER) return BLK_INVALID;
+    bk_anchor added = {.index = 0};
+    const bk_side where = side == BLK_SIDE_BEFORE ? BK_SIDE_BEFORE : BK_SIDE_AFTER;
+    const bk_result result = bk_anchor_add(inside, byte, where, &added);
+    if (result == BK_OK) *anchor = (blk_anchor){.index = added.index, .age = added.age};
+    return bk_api_result(result);
+}
+
+blk_result blk_anchor_remove(blk_document *document, blk_anchor anchor) {
+    BK_ASSERT(document != NULL);
+    bk_document *inside = bk_api_document(document);
+    const bk_anchor same = {.index = anchor.index, .age = anchor.age};
+    if (!bk_anchor_is_used(inside, same)) return BLK_INVALID;
+    bk_anchor_remove(inside, same);
+    return BLK_OK;
+}
+
+blk_result blk_anchor_place(const blk_document *document, blk_anchor anchor, uint64_t *byte) {
+    BK_ASSERT(document != NULL);
+    const bk_document *inside = bk_api_document_const(document);
+    BK_ASSERT(byte != NULL);
+    const bk_anchor same = {.index = anchor.index, .age = anchor.age};
+    if (!bk_anchor_is_used(inside, same)) return BLK_INVALID;
+    *byte = bk_anchor_place(inside, same).at;
+    return BLK_OK;
+}
+
+// Snapshots --------------------------------------------------------------------------------------
+
+const blk_text *blk_document_text(blk_document *document) {
+    BK_ASSERT(document != NULL);
+    bk_document *inside = bk_api_document(document);
+    inside->shown = bk_document_reader(inside);
+    BK_ASSERT(inside->shown.nodes == &inside->nodes);
+    return (const blk_text *)&inside->shown;
+}
+
+blk_result blk_snapshot_take(blk_document *document, blk_snapshot **snapshot) {
+    BK_ASSERT(document != NULL);
+    bk_document *inside = bk_api_document(document);
+    BK_ASSERT(snapshot != NULL);
+    bk_snapshot *taken = bk_snapshot_take(inside);
+    if (taken == NULL) return BLK_LIMIT_REACHED;
+    BK_ASSERT(taken->document == inside);
+    *snapshot = (blk_snapshot *)taken;
+    return BLK_OK;
+}
+
+void blk_snapshot_release(blk_snapshot *snapshot) {
+    BK_ASSERT(snapshot != NULL);
+    bk_snapshot_release((bk_snapshot *)snapshot);
+}
+
+const blk_text *blk_snapshot_text(const blk_snapshot *snapshot) {
+    BK_ASSERT(snapshot != NULL);
+    return (const blk_text *)bk_snapshot_reader((const bk_snapshot *)snapshot);
+}

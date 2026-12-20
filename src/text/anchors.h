@@ -43,6 +43,9 @@ bk_anchors bk_anchors_create(bk_arena *arena, uint32_t count_max);
 
 /// BK_INVALID if there is no such place, and BK_LIMIT_REACHED if there are already `anchors_max`.
 bk_result bk_anchor_add(bk_document *document, uint64_t byte, bk_side side, bk_anchor *added);
+/// Whether it was added and not removed. For what comes from outside.
+bool bk_anchor_is_used(const bk_document *document, bk_anchor anchor);
+
 void bk_anchor_remove(bk_document *document, bk_anchor anchor);
 
 /// Always a place of the text as it is now.

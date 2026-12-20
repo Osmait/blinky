@@ -4,10 +4,10 @@
 // One thread at a time writes in a document. All its memory is reserved when it is created.
 #pragma once
 
-#include "base/allocator.h"
 #include "base/arena.h"
 #include "base/result.h"
 #include "base/tree_nodes.h"
+#include "blinky.h"
 #include "text/anchors.h"
 #include "text/blocks.h"
 #include "text/change.h"
@@ -81,7 +81,7 @@ typedef struct bk_document_limits {
 } bk_document_limits;
 
 typedef struct bk_document_options {
-    bk_allocator allocator;
+    blk_allocator allocator;
     bk_document_limits limits;
     const uint8_t *text; // Copied. It may be NULL if there is none.
     uint64_t text_bytes;
@@ -89,7 +89,7 @@ typedef struct bk_document_options {
 } bk_document_options;
 
 struct bk_document {
-    bk_allocator allocator;
+    blk_allocator allocator;
     bk_document_limits limits;
     bk_tree_nodes nodes;
     bk_blocks blocks;
@@ -109,7 +109,8 @@ struct bk_document {
     bk_change *changes; // Of the last command.
     uint32_t changes_count;
 
-    uint64_t age; // In snapshots taken.
+    bk_reader shown; // What the app is reading, until the next change.
+    uint64_t age;    // In snapshots taken.
     bk_snapshot snapshots[BK_SNAPSHOTS_MAX];
     _Atomic(bk_snapshot *) released;
 

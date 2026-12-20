@@ -1,12 +1,12 @@
 #include "text/document.h"
 #include "text/change.h"
 
-#include "base/allocator.h"
 #include "base/arena.h"
 #include "base/assert.h"
 #include "base/memory.h"
 #include "base/result.h"
 #include "base/tree_nodes.h"
+#include "blinky.h"
 #include "text/anchors.h"
 #include "text/append.h"
 #include "text/blocks.h"
@@ -96,7 +96,7 @@ static void document_layout(
     bk_blocks_add(&document->blocks, arena, plan.blocks);
 }
 
-static void *document_allocate(const bk_allocator *allocator, uint64_t size_bytes) {
+static void *document_allocate(const blk_allocator *allocator, uint64_t size_bytes) {
     BK_ASSERT(allocator->allocate != NULL);
     BK_ASSERT(allocator->release != NULL);
     if (size_bytes > SIZE_MAX) return NULL;
@@ -104,7 +104,7 @@ static void *document_allocate(const bk_allocator *allocator, uint64_t size_byte
 }
 
 static void document_release(bk_document *document) {
-    const bk_allocator allocator = document->allocator;
+    const blk_allocator allocator = document->allocator;
     const uint32_t count = document->regions_count;
     BK_ASSERT(count > 0);
     BK_ASSERT(count <= BK_DOCUMENT_REGIONS_MAX);

@@ -32,5 +32,5 @@ does that with the projection and the tokens (D15).
 ## What the library may touch
 
 After each build, `cmake/check_symbols.cmake` looks inside the library. It may only need `memcpy`, `memmove`,
-`memset` and `memcmp`, everything it shows starts with `bk_`, and its only state shared by the process is the
+`memset` and `memcmp`, everything it shows starts with `blk_` and is in `blinky.h`, or with `bk_`, and its only state shared by the process is the
 handler of assertions.

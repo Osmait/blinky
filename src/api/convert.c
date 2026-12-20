@@ -1,0 +1,59 @@
+#include "api/convert.h"
+
+#include "blinky.h"
+
+#include "base/assert.h"
+#include "base/result.h"
+#include "base/tree_nodes.h"
+#include "text/blocks.h"
+#include "text/document.h"
+#include "text/reader.h"
+
+#include <stddef.h>
+
+_Static_assert(BLK_OK == (blk_result)BK_OK, "the same number");
+_Static_assert(BLK_LIMIT_REACHED == (blk_result)BK_LIMIT_REACHED, "the same number");
+_Static_assert(BLK_INVALID == (blk_result)BK_INVALID, "the same number");
+_Static_assert(
+    BLK_SNAPSHOT_HOLDS_MEMORY == (blk_result)BK_SNAPSHOT_HOLDS_MEMORY, "the same number");
+_Static_assert(BLK_NOTHING_TO_DO == (blk_result)BK_NOTHING_TO_DO, "the same number");
+_Static_assert(BLK_OUT_OF_MEMORY == (blk_result)BK_OUT_OF_MEMORY, "the same number");
+_Static_assert(BLK_BUSY == (blk_result)BK_BUSY, "the same number");
+
+blk_result bk_api_result(bk_result result) {
+    BK_ASSERT(result <= BK_OK);
+    BK_ASSERT(result >= BK_BUSY);
+    return (blk_result)result;
+}
+
+bk_document *bk_api_document(blk_document *document) {
+    BK_ASSERT(document != NULL);
+    bk_document *same = (bk_document *)document;
+    BK_ASSERT(same->regions_count > 0); // It was not destroyed.
+    return same;
+}
+
+const bk_document *bk_api_document_const(const blk_document *document) {
+    BK_ASSERT(document != NULL);
+    const bk_document *same = (const bk_document *)document;
+    BK_ASSERT(same->regions_count > 0);
+    return same;
+}
+
+const bk_reader *bk_api_reader(const blk_text *text) {
+    BK_ASSERT(text != NULL);
+    const bk_reader *reader = (const bk_reader *)text;
+    BK_ASSERT(reader->nodes != NULL);
+    return reader;
+}
+
+blk_place bk_api_place(const bk_tree_sums *sums) {
+    BK_ASSERT(sums->of[BK_SUM_BREAKS] <= sums->of[BK_SUM_BYTES]);
+    BK_ASSERT(sums->of[BK_SUM_POINTS] <= sums->of[BK_SUM_UNITS]);
+    return (blk_place){
+        .byte = sums->of[BK_SUM_BYTES],
+        .line = sums->of[BK_SUM_BREAKS],
+        .point = sums->of[BK_SUM_POINTS],
+        .unit = sums->of[BK_SUM_UNITS],
+    };
+}

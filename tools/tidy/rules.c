@@ -23,6 +23,7 @@ static const char *const layers[] = {
     "language",
     "view",
     "features",
+    "api",
 };
 
 // What a compiler gives without libc. The second one is only for `src/base/memory.h`.
@@ -103,6 +104,8 @@ static void check_include(tidy_report *report, const tidy_file *file, const char
         return;
     }
     const char *quote = memchr(line, '"', length);
+    // What an app sees has no layer: the types that cross the border are the same at both sides.
+    if (quote != NULL && scan_starts_with(quote, "\"blinky.h\"")) return;
     const bool below = quote != NULL && layer_rank(quote + 1) <= layer_rank(file->path + 4);
     if (below) return;
     tidy_report_add(report, "layer_include", file->path, line_of(file->text, line));
@@ -180,7 +183,9 @@ static void check_c(tidy_report *report, const tidy_file *file) {
     static char code[TIDY_TEXT_SIZE_BYTES_MAX];
     scan_code_only(file->text, code);
     const bool header = scan_ends_with(file->path, ".h");
-    if (header && strstr(code, "#pragma once") == NULL) {
+    // What other projects include uses what every compiler of C knows.
+    const char *once = scan_starts_with(file->path, "include/") ? "#ifndef " : "#pragma once";
+    if (header && strstr(code, once) == NULL) {
         tidy_report_add(report, "header_once", file->path, 0);
     }
     if (in_core(file->path) && layer_rank(file->path + 4) == COUNT(layers)) {
@@ -241,6 +246,8 @@ void tidy_place_check(
     if (!scan_ends_with(path, ".c")) return;
     // Each file of `tests/samples` breaks a rule on purpose. CMake finds them by itself.
     if (scan_starts_with(path, "tests/samples/")) return;
+    // Another project, with its own build.
+    if (scan_starts_with(path, "tests/outside/")) return;
     if (strstr(build, path) == NULL) tidy_report_add(report, "dead_file", path, 0);
     if (!in_core(path)) return;
 

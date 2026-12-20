@@ -1,9 +1,9 @@
 #include "text/app.h"
 
-#include "base/allocator.h"
 #include "base/arena.h"
 #include "base/result.h"
 #include "base/units.h"
+#include "blinky.h"
 #include "test.h"
 #include "text/blocks.h"
 #include "text/document.h"
@@ -36,8 +36,8 @@ static void app_release(
     free(released);
 }
 
-bk_allocator app_allocator(app_memory *memory) {
-    return (bk_allocator){.context = memory, .allocate = app_allocate, .release = app_release};
+blk_allocator app_allocator(app_memory *memory) {
+    return (blk_allocator){.context = memory, .allocate = app_allocate, .release = app_release};
 }
 
 bk_document *app_document(app_memory *memory, const char *text, uint32_t text_bytes_max) {
@@ -56,7 +56,7 @@ bk_document *app_document(app_memory *memory, const char *text, uint32_t text_by
 }
 
 void app_edit(bk_document *document, uint32_t start, uint32_t end, const char *text) {
-    const bk_edit edit = {
+    const blk_edit edit = {
         .start = start, .end = end, .text = (const uint8_t *)text, .text_bytes = strlen(text)};
     const bk_edit_batch batch = {.edits = &edit, .count = 1, .forgets = true};
     bk_answer answer;

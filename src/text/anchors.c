@@ -68,6 +68,15 @@ bk_result bk_anchor_add(bk_document *document, uint64_t byte, bk_side side, bk_a
     return BK_OK;
 }
 
+bool bk_anchor_is_used(const bk_document *document, bk_anchor anchor) {
+    const bk_anchors *anchors = &document->anchors;
+    BK_ASSERT(anchors->count_top <= anchors->count_max);
+    if (anchor.index >= anchors->count_top) return false;
+    const bk_anchor_slot *slot = &anchors->slots[anchor.index];
+    BK_ASSERT(anchors->count_used <= anchors->count_top);
+    return slot_is_used(slot) && slot->age == anchor.age;
+}
+
 void bk_anchor_remove(bk_document *document, bk_anchor anchor) {
     bk_anchors *anchors = &document->anchors;
     bk_anchor_slot *slot = anchor_slot(document, anchor);

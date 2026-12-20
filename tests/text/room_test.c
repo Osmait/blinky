@@ -1,5 +1,7 @@
 #include "text/room.h"
 
+#include "blinky.h"
+
 #include "base/result.h"
 #include "test.h"
 #include "text/app.h"
@@ -17,7 +19,7 @@ static bk_result add(bk_document *document, uint32_t size, bool forgets, bk_answ
     static uint8_t text[4096];
     for (uint32_t at = 0; at < sizeof(text); at += 1) text[at] = 'a';
     TEST_CHECK(size <= sizeof(text));
-    const bk_edit edit = {.text = text, .text_bytes = size};
+    const blk_edit edit = {.text = text, .text_bytes = size};
     const bk_edit_batch batch = {.edits = &edit, .count = 1, .forgets = forgets};
     return bk_document_edit(document, &batch, answer);
 }
@@ -64,7 +66,7 @@ static void a_snapshot_that_nobody_releases_stops_the_edits(void) {
         } else {
             bk_snapshot_release(next);
         }
-        const bk_edit edit = {.end = 3, .text = (const uint8_t *)"xyz", .text_bytes = 3};
+        const blk_edit edit = {.end = 3, .text = (const uint8_t *)"xyz", .text_bytes = 3};
         const bk_edit_batch batch = {.edits = &edit, .count = 1, .forgets = true};
         result = bk_document_edit(document, &batch, &answer);
     }
@@ -86,10 +88,10 @@ static void a_batch_next_to_a_snapshot_has_nodes_or_is_refused(void) {
         for (uint32_t at = 0; at < pieces; at += 1)
             app_edit(document, 0, 0, at % 2U == 0 ? "a" : "b");
         bk_snapshot *snapshot = bk_snapshot_take(document);
-        bk_edit edits[90];
+        blk_edit edits[90];
         uint32_t count = 0;
         for (uint32_t at = 0; at < pieces && count < 90; at += 1 + (pieces / 90U)) {
-            edits[count] = (bk_edit){
+            edits[count] = (blk_edit){
                 .start = at, .end = at, .text = (const uint8_t *)"x", .text_bytes = 1};
             count += 1;
         }

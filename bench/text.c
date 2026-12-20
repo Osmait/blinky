@@ -4,6 +4,8 @@
 //
 // One process is one run. Five are needed, pinned to one core, while the computer does nothing
 // else. `docs/benchmarks/` has the results.
+#include "blinky.h"
+
 #include "base/result.h"
 #include "base/tree_nodes.h"
 #include "base/units.h"
@@ -118,7 +120,7 @@ static void replace_some(bench *self, uint32_t size_bytes) {
     const uint32_t from = corpus_place(
         &self->text, below(self, self->text.size_bytes - size_bytes));
     const uint32_t to = corpus_place(&self->text, from + size_bytes);
-    const bk_edit edit = {
+    const blk_edit edit = {
         .start = start, .end = end, .text = self->text.text + from, .text_bytes = to - from};
     const bk_edit_batch batch = {.edits = &edit, .count = 1, .forgets = true};
     bk_answer answer;
@@ -213,19 +215,19 @@ typedef struct key_place {
 static const char *const letters[] = {"e", " ", "\xE4\xB8\xAD", "t", "\n", "\xF0\x9F\x98\x80"};
 
 // One in eight removes a letter.
-static bk_edit key_next(bench *self, key_place *place, uint32_t turn) {
+static blk_edit key_next(bench *self, key_place *place, uint32_t turn) {
     if (place->jumps || turn % 256U == 0) {
         place->byte = place_before(self, below(self, text_bytes(self)));
     }
     if (turn % 8U == 7U && place->byte > 0) {
         const uint32_t end = place->byte;
         place->byte = place_before(self, end - 1U);
-        return (bk_edit){.start = place->byte, .end = end};
+        return (blk_edit){.start = place->byte, .end = end};
     }
     const char *letter = letters[turn % 6U];
     const uint32_t start = place->byte;
     place->byte += (uint32_t)strlen(letter);
-    return (bk_edit){.start = start,
+    return (blk_edit){.start = start,
         .end = start,
         .text = (const uint8_t *)letter,
         .text_bytes = strlen(letter)};
@@ -245,7 +247,7 @@ static void bench_keys(bench *self, key_around around, bool jumps, const char *n
                 TEST_CHECK(replaced < 100000U);
             }
         }
-        const bk_edit edit = key_next(self, &place, turn);
+        const blk_edit edit = key_next(self, &place, turn);
         const bk_edit_batch batch = {
             .edits = &edit, .count = 1, .continues = !jumps && turn % 20U != 0, .forgets = true};
         bk_answer answer;
@@ -276,7 +278,7 @@ static void bench_keys(bench *self, key_around around, bool jumps, const char *n
 static void bench_session(bench *self) {
     key_place place = {.byte = 0, .jumps = false};
     for (uint32_t turn = 0; turn < SESSION_EDITS; turn += 1) {
-        bk_edit edit = key_next(self, &place, turn);
+        blk_edit edit = key_next(self, &place, turn);
         if (turn % 16U == 15U) {
             const uint32_t size = below(self, turn % 256U == 255U ? 4096U : 32U);
             const uint32_t from = corpus_place(

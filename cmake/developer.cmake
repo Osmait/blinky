@@ -17,7 +17,8 @@ function(blinky_program name)
   add_executable(${name} ${ARGN})
   target_include_directories(${name} PRIVATE src tests)
   target_compile_definitions(${name} PRIVATE _POSIX_C_SOURCE=200809L
-    "TEST_UNICODE_FOLDER=\"${unicode_folder}\"" "TEST_PARITY_FOLDER=\"${parity_folder}\"")
+    "TEST_UNICODE_FOLDER=\"${unicode_folder}\"" "TEST_PARITY_FOLDER=\"${parity_folder}\""
+    "TEST_SOURCE_FOLDER=\"${PROJECT_SOURCE_DIR}\"")
   if(BLK_SANITIZERS)
     target_compile_definitions(${name} PRIVATE TEST_SANITIZED)
   endif()
@@ -47,6 +48,11 @@ elseif(BLK_SANITIZERS MATCHES "fuzzer")
   blinky_fuzzer(document_fuzz tests/text/document_fuzz.c tests/text/document_model.c
     tests/text/document_check.c)
 else()
+  blinky_test(api_convert_test tests/api/convert_test.c)
+  blinky_test(api_document_test tests/api/document_test.c tests/text/app.c)
+  blinky_test(api_layout_test tests/api/layout_test.c tools/json/json.c)
+  target_include_directories(api_layout_test PRIVATE tools/json)
+  blinky_test(api_text_test tests/api/text_test.c tests/text/app.c)
   blinky_test(arena_test tests/base/arena_test.c)
   blinky_test(assert_test tests/base/assert_test.c)
   blinky_test(bytes_test tests/base/bytes_test.c)
@@ -69,6 +75,7 @@ else()
   blinky_test(reader_test tests/text/reader_test.c ${app})
   blinky_test(recovery_test tests/text/recovery_test.c ${app})
   blinky_test(room_test tests/text/room_test.c ${app})
+  blinky_test(saving_test tests/text/saving_test.c ${app})
   blinky_test(search_test tests/text/search_test.c ${app})
   blinky_test(snapshot_test tests/text/snapshot_test.c ${app})
   blinky_test(source_test tests/text/source_test.c)
@@ -118,6 +125,20 @@ endif()
 
 # ------------------------------------------------------------------------- What the library contains
 
+# An app that is not here: it installs the library in a folder of its own and builds with that.
+if(NOT BLK_SANITIZERS AND NOT CMAKE_SYSTEM_NAME STREQUAL "Generic")
+  add_test(NAME outside COMMAND ${CMAKE_COMMAND} -D "BUILD=${PROJECT_BINARY_DIR}"
+    -D "SOURCE=${PROJECT_SOURCE_DIR}" -D "COMPILER=${CMAKE_C_COMPILER}"
+    -D "FLAGS=${CMAKE_C_FLAGS}" -P "${PROJECT_SOURCE_DIR}/cmake/check_outside.cmake")
+  set_tests_properties(outside PROPERTIES TIMEOUT 60 RESOURCE_LOCK build)
+  # The header is also for C++, and for a C that does not know anything after 1999.
+  foreach(language IN ITEMS c99 c17 c++11 c++20)
+    string(REGEX REPLACE "[0-9]+" "" kind "${language}")
+    add_test(NAME header_${language} COMMAND ${CMAKE_C_COMPILER} -x ${kind} -std=${language} -Wall
+      -Wextra -Wpedantic -Werror -fsyntax-only "${PROJECT_SOURCE_DIR}/include/blinky.h")
+  endforeach()
+endif()
+
 # Sanitizers add names of their own, so this looks only at plain builds.
 if(NOT BLK_SANITIZERS)
   set(constants_apart TRUE)
@@ -163,18 +184,20 @@ endif()
 find_program(CLANG_TIDY clang-tidy REQUIRED)
 find_program(CLANG_FORMAT clang-format REQUIRED)
 file(GLOB_RECURSE formatted CONFIGURE_DEPENDS "${PROJECT_SOURCE_DIR}/src/*.[ch]"
+  "${PROJECT_SOURCE_DIR}/include/*.h"
   "${PROJECT_SOURCE_DIR}/tests/*.[ch]" "${PROJECT_SOURCE_DIR}/tools/*.[ch]"
   "${PROJECT_SOURCE_DIR}/bench/*.[ch]")
 list(REMOVE_ITEM formatted "${PROJECT_SOURCE_DIR}/tests/samples/format.c")
 add_custom_target(format COMMAND ${CLANG_FORMAT} -i ${formatted} VERBATIM)
 add_test(NAME format COMMAND ${CLANG_FORMAT} --dry-run --Werror ${formatted})
 
-set(lint_flags -std=c11 "-I${PROJECT_SOURCE_DIR}/src" "-I${PROJECT_SOURCE_DIR}/tests"
+set(lint_flags -std=c11 "-I${PROJECT_SOURCE_DIR}/include" "-I${PROJECT_SOURCE_DIR}/src" "-I${PROJECT_SOURCE_DIR}/tests"
   "-I${PROJECT_SOURCE_DIR}/tools/tidy" "-I${PROJECT_SOURCE_DIR}/tools/json" -D_POSIX_C_SOURCE=200809L
-  "-DTEST_UNICODE_FOLDER=\"${unicode_folder}\"" "-DTEST_PARITY_FOLDER=\"${parity_folder}\"")
+  "-DTEST_UNICODE_FOLDER=\"${unicode_folder}\"" "-DTEST_PARITY_FOLDER=\"${parity_folder}\""
+  "-DTEST_SOURCE_FOLDER=\"${PROJECT_SOURCE_DIR}\"")
 foreach(file IN LISTS formatted)
   file(RELATIVE_PATH path "${PROJECT_SOURCE_DIR}" "${file}")
-  if(path MATCHES "\\.c$" AND NOT path MATCHES "^tests/samples/")
+  if(path MATCHES "\\.c$" AND NOT path MATCHES "^tests/(samples|outside)/")
     add_test(NAME "lint ${path}" COMMAND ${CLANG_TIDY} --quiet "${file}" -- ${lint_flags})
   endif()
 endforeach()

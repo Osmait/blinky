@@ -1,5 +1,7 @@
 #include "text/edit.h"
 
+#include "blinky.h"
+
 #include "base/assert.h"
 #include "base/result.h"
 #include "base/tree.h"
@@ -156,7 +158,7 @@ static bool record_continue(
 
 // Edits ------------------------------------------------------------------------------------------
 
-static bool edit_is_empty(const bk_edit *edit) {
+static bool edit_is_empty(const blk_edit *edit) {
     BK_ASSERT(edit->start <= edit->end);
     BK_ASSERT(edit->text != NULL || edit->text_bytes == 0);
     return edit->start == edit->end && edit->text_bytes == 0;
@@ -181,7 +183,7 @@ static bool line_ends_at(const bk_document *document, const edit_line_end *done,
 // What an edit writes. A `\r` before the end of a line is half of its `\r\n`, as servers of the LSP
 // send it, and not one more line.
 static uint64_t edit_text_bytes(
-    const bk_document *document, const bk_edit *edit, const edit_line_end *done) {
+    const bk_document *document, const blk_edit *edit, const edit_line_end *done) {
     BK_ASSERT(edit->text != NULL || edit->text_bytes == 0);
     if (!document->newline_is_pair || edit->text_bytes == 0) return edit->text_bytes;
     if (edit->text[edit->text_bytes - 1U] != '\r') return edit->text_bytes;
@@ -200,13 +202,13 @@ static bk_result batch_check(
     *count = 0;
     *bytes = 0;
     for (uint32_t index = 0; index < batch->count; index += 1) {
-        const bk_edit *edit = &batch->edits[index];
+        const blk_edit *edit = &batch->edits[index];
         if (edit->text == NULL && edit->text_bytes > 0) return BK_INVALID;
         if (edit->start < end_before || edit->end < edit->start) return BK_INVALID;
         if (!bk_reader_is_place(&reader, edit->start)) return BK_INVALID;
         if (edit->end > edit->start && !bk_reader_is_place(&reader, edit->end)) return BK_INVALID;
         if (edit->text_bytes > UINT32_MAX) return BK_LIMIT_REACHED;
-        bk_edit clean = *edit;
+        blk_edit clean = *edit;
         clean.text_bytes = edit_text_bytes(document, edit, &nothing_done);
         const bk_source source = bk_source_open(clean.text, clean.text_bytes);
         if (!source.is_valid) return BK_INVALID;
@@ -219,7 +221,7 @@ static bk_result batch_check(
     return BK_OK;
 }
 
-static bk_change edit_apply(bk_document *document, const bk_edit *edit, edit_removed *removed) {
+static bk_change edit_apply(bk_document *document, const blk_edit *edit, edit_removed *removed) {
     BK_ASSERT(edit->end <= UINT32_MAX);
     const bk_reader reader = bk_document_reader(document);
     bk_change change = {.start = bk_reader_place(&reader, (bk_byte){(uint32_t)edit->start})};
@@ -246,7 +248,7 @@ static bk_change edit_apply(bk_document *document, const bk_edit *edit, edit_rem
         tree_change.tree = BK_TREE_NONE;
         bk_tree_node_empty(&document->nodes, added);
     }
-    bk_anchors_leave(document, &change, edit->moves_anchors);
+    bk_anchors_leave(document, &change, (edit->flags & BLK_EDIT_MOVES_ANCHORS) != 0);
     removed->tree = bk_tree_replace(&document->nodes, &document->root, &tree_change, &removed->run);
     bk_anchors_follow(document, &change);
     bk_recovery_follow(document, &change);
@@ -311,7 +313,7 @@ bk_result bk_document_edit(bk_document *document, const bk_edit_batch *batch, bk
     uint32_t flags = batch->continues ? 0U : BK_RECORD_OPENS;
     edit_line_end done = {.byte = UINT64_MAX};
     for (uint32_t step = batch->count; step > 0; step -= 1) {
-        bk_edit edit = batch->edits[step - 1U];
+        blk_edit edit = batch->edits[step - 1U];
         edit.text_bytes = edit_text_bytes(document, &edit, &done);
         if (edit_is_empty(&edit)) continue;
         if (step > 1 && document->newline_is_pair) {
