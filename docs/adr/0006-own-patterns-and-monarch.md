@@ -76,10 +76,10 @@ are the ends of line (`\r`, U+2028), what `\s` and `\w` contain, and `ſ` and `K
 
 ## What phase 1 and phase 4 have to change
 
-- **D17 promises linear time, and this engine does not have it.** The marks do not work with loops that may match
+- **D17 promised linear time, and this engine does not have it.** The marks do not work with loops that may match
   nothing, such as `(a*)*b`, nor inside a lookahead. They are also not enough when a pattern has many parts, such as
-  `(?:a?){30}a{30}`. Those end because of the limit. The owner has to choose: keep the limit, which was enough for
-  every real line, or ask for linear time and pay for a second way to run a pattern.
+  `(?:a?){30}a{30}`. Those end because of the limit. The owner chose on December 19 to keep the limit of steps for the
+  whole line, instead of paying for a second way to run a pattern. D17 says so now.
 - **Some harmless lines give up.** 1,000 zeros in C++ need more than a million steps, and a word of 20,000 letters in
   ABAP fills the stack. Monaco colours them.
 - **Names are never forgotten.** Each new tag or raw string adds a name and a state. Here the room ends in an
