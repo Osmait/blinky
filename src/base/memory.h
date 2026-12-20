@@ -4,6 +4,7 @@
 
 #include "base/assert.h"
 
+#include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
 
@@ -80,4 +81,12 @@ static inline void ed_memory_move(void *to, const void *from, uint64_t size_byte
     ED_ASSERT(to != NULL);
     ED_ASSERT(from != NULL);
     __builtin_memmove(to, from, (size_t)size_bytes);
+}
+
+static inline bool ed_memory_is_equal(const void *left, const void *right, uint64_t size_bytes) {
+    ED_ASSERT(size_bytes <= SIZE_MAX);
+    if (size_bytes == 0) return true;
+    ED_ASSERT(left != NULL);
+    ED_ASSERT(right != NULL);
+    return __builtin_memcmp(left, right, (size_t)size_bytes) == 0;
 }

@@ -8,6 +8,8 @@
 #include "text/blocks.h"
 #include "text/reader.h"
 
+#include <stdbool.h>
+#include <stddef.h>
 #include <stdint.h>
 
 static uint32_t encoding_sum(ed_encoding encoding) {
@@ -66,6 +68,34 @@ ed_tree_sums ed_position_find(const ed_reader *reader, ed_position position, ed_
     ED_ASSERT(goal < end);
     if (sum == ED_SUM_BYTES) return position_find_byte(reader, goal);
     return ed_reader_locate(reader, sum, goal);
+}
+
+static bool position_is_before(const ed_position *left, const ed_position *right) {
+    if (left->line.at != right->line.at) return left->line.at < right->line.at;
+    return left->column < right->column;
+}
+
+ed_places ed_range_find(const ed_reader *reader, const ed_range *range, ed_encoding encoding) {
+    ED_ASSERT(range != NULL);
+    const bool is_turned = position_is_before(&range->end, &range->start);
+    const ed_position first = is_turned ? range->end : range->start;
+    const ed_position last = is_turned ? range->start : range->end;
+    const ed_tree_sums start = ed_position_find(reader, first, encoding);
+    ed_places places = {.start = start, .end = start};
+    if (!position_is_before(&first, &last)) return places;
+    places.end = ed_position_find(reader, last, encoding);
+    ED_ASSERT(places.start.of[ED_SUM_BYTES] <= places.end.of[ED_SUM_BYTES]);
+    if (last.line.at >= ed_line_count(reader)) return places;
+    if (ed_position_of(reader, &places.end, encoding).column == last.column) return places;
+    // It is inside of a letter, or after the end of the line.
+    const ed_byte cut = {places.end.of[ED_SUM_BYTES]};
+    if (cut.at == ed_line_end(reader, last.line).of[ED_SUM_BYTES]) return places;
+    const ed_chunk chunk = ed_reader_chunk_after(reader, cut);
+    const uint32_t letter_bytes = ed_utf8_letter_bytes(chunk.text, chunk.size_bytes);
+    ED_ASSERT(letter_bytes > 1);
+    places.end = ed_reader_place(reader, (ed_byte){cut.at + letter_bytes});
+    ED_ASSERT(places.end.of[ED_SUM_BREAKS] == last.line.at);
+    return places;
 }
 
 ed_position ed_position_of(

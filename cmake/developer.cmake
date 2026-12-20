@@ -9,6 +9,7 @@ set(sanitizer_environment
   "UBSAN_OPTIONS=print_stacktrace=1")
 
 set(unicode_folder "${PROJECT_SOURCE_DIR}/data/unicode")
+set(parity_folder "${PROJECT_SOURCE_DIR}/parity")
 
 # ---------------------------------------------------------------------------------------- Programs
 
@@ -16,7 +17,7 @@ function(editor_program name)
   add_executable(${name} ${ARGN})
   target_include_directories(${name} PRIVATE src tests)
   target_compile_definitions(${name} PRIVATE _POSIX_C_SOURCE=200809L
-    "TEST_UNICODE_FOLDER=\"${unicode_folder}\"")
+    "TEST_UNICODE_FOLDER=\"${unicode_folder}\"" "TEST_PARITY_FOLDER=\"${parity_folder}\"")
   if(ED_SANITIZERS)
     target_compile_definitions(${name} PRIVATE TEST_SANITIZED)
   endif()
@@ -48,6 +49,7 @@ elseif(ED_SANITIZERS MATCHES "fuzzer")
 else()
   editor_test(arena_test tests/base/arena_test.c)
   editor_test(assert_test tests/base/assert_test.c)
+  editor_test(bytes_test tests/base/bytes_test.c)
   editor_test(grapheme_test tests/base/grapheme_test.c)
   editor_test(pool_test tests/base/pool_test.c tests/base/pool_model.c)
   editor_test(tree_nodes_test tests/base/tree_nodes_test.c)
@@ -66,8 +68,17 @@ else()
   editor_test(reader_test tests/text/reader_test.c ${app})
   editor_test(recovery_test tests/text/recovery_test.c ${app})
   editor_test(room_test tests/text/room_test.c ${app})
+  editor_test(search_test tests/text/search_test.c ${app})
   editor_test(snapshot_test tests/text/snapshot_test.c ${app})
   editor_test(source_test tests/text/source_test.c)
+
+  editor_test(json_test tests/tools/json_test.c tools/json/json.c)
+  target_include_directories(json_test PRIVATE tools/json)
+
+  # What the tests of Monaco did, in documents of ours.
+  editor_test(text_replay tests/parity/text_replay.c tests/parity/search_replay.c
+    tests/parity/replay.c tools/json/json.c ${app})
+  target_include_directories(text_replay PRIVATE tools/json)
 
   # Only run by hand: a time is not a test. Here it is only seen that it still works.
   editor_program(text_bench bench/text.c bench/corpus.c bench/report.c tests/test.c)
@@ -143,8 +154,8 @@ add_custom_target(format COMMAND ${CLANG_FORMAT} -i ${formatted} VERBATIM)
 add_test(NAME format COMMAND ${CLANG_FORMAT} --dry-run --Werror ${formatted})
 
 set(lint_flags -std=c11 "-I${PROJECT_SOURCE_DIR}/src" "-I${PROJECT_SOURCE_DIR}/tests"
-  "-I${PROJECT_SOURCE_DIR}/tools/tidy" -D_POSIX_C_SOURCE=200809L
-  "-DTEST_UNICODE_FOLDER=\"${unicode_folder}\"")
+  "-I${PROJECT_SOURCE_DIR}/tools/tidy" "-I${PROJECT_SOURCE_DIR}/tools/json" -D_POSIX_C_SOURCE=200809L
+  "-DTEST_UNICODE_FOLDER=\"${unicode_folder}\"" "-DTEST_PARITY_FOLDER=\"${parity_folder}\"")
 foreach(file IN LISTS formatted)
   file(RELATIVE_PATH path "${PROJECT_SOURCE_DIR}" "${file}")
   if(path MATCHES "\\.c$" AND NOT path MATCHES "^tests/samples/")

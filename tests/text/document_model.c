@@ -247,6 +247,9 @@ static void plan_add(
     uint32_t size = 0;
     if (letters_max > 0)
         size = letters_make(from, letters_max, outside, inside_bytes, &inside_size);
+    // Half a line break that gets the other half from the text.
+    const bool is_line_end = end == now->size || now->text[end] == '\n';
+    if (now->is_pair && is_line_end && size > 0 && outside[size - 1U] == '\r') inside_size -= 1;
     outside_used += size;
     (void)memcpy(&scratch.text[scratch.size], &now->text[*copied], start - *copied);
     scratch.size += start - *copied;

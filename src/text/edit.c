@@ -162,12 +162,40 @@ static bool edit_is_empty(const ed_edit *edit) {
     return edit->start == edit->end && edit->text_bytes == 0;
 }
 
+// Whether a place of the text before the command is the end of a line. The edits are done from the
+// last one to the first one, so only what is after the last one done may be different by then.
+typedef struct edit_line_end {
+    uint64_t byte; // Where the last one done started, or UINT64_MAX.
+    bool is_line_end;
+} edit_line_end;
+
+static bool line_ends_at(const ed_document *document, const edit_line_end *done, uint64_t byte) {
+    ED_ASSERT(byte <= done->byte);
+    ED_ASSERT(byte <= UINT32_MAX);
+    if (byte == done->byte) return done->is_line_end;
+    const ed_reader reader = ed_document_reader(document);
+    const ed_chunk chunk = ed_reader_chunk_after(&reader, (ed_byte){(uint32_t)byte});
+    return chunk.size_bytes == 0 || chunk.text[0] == '\n';
+}
+
+// What an edit writes. A `\r` before the end of a line is half of its `\r\n`, as servers of the LSP
+// send it, and not one more line.
+static uint64_t edit_text_bytes(
+    const ed_document *document, const ed_edit *edit, const edit_line_end *done) {
+    ED_ASSERT(edit->text != NULL || edit->text_bytes == 0);
+    if (!document->newline_is_pair || edit->text_bytes == 0) return edit->text_bytes;
+    if (edit->text[edit->text_bytes - 1U] != '\r') return edit->text_bytes;
+    ED_ASSERT(edit->start <= edit->end);
+    return edit->text_bytes - (line_ends_at(document, done, edit->end) ? 1U : 0U);
+}
+
 // Looks at everything that comes from outside. Answers how many edits change something, and how
 // many bytes they write.
 static ed_result batch_check(
     const ed_document *document, const ed_edit_batch *batch, uint32_t *count, uint64_t *bytes) {
     ED_ASSERT(batch->edits != NULL || batch->count == 0);
     const ed_reader reader = ed_document_reader(document);
+    const edit_line_end nothing_done = {.byte = UINT64_MAX};
     uint64_t end_before = 0;
     *count = 0;
     *bytes = 0;
@@ -178,11 +206,13 @@ static ed_result batch_check(
         if (!ed_reader_is_place(&reader, edit->start)) return ED_INVALID;
         if (edit->end > edit->start && !ed_reader_is_place(&reader, edit->end)) return ED_INVALID;
         if (edit->text_bytes > UINT32_MAX) return ED_LIMIT_REACHED;
-        const ed_source source = ed_source_open(edit->text, edit->text_bytes);
+        ed_edit clean = *edit;
+        clean.text_bytes = edit_text_bytes(document, edit, &nothing_done);
+        const ed_source source = ed_source_open(clean.text, clean.text_bytes);
         if (!source.is_valid) return ED_INVALID;
         end_before = edit->end;
         *bytes += ed_source_count(&source);
-        *count += edit_is_empty(edit) ? 0U : 1U;
+        *count += edit_is_empty(&clean) ? 0U : 1U;
     }
     ED_ASSERT(*count <= batch->count);
     if (*bytes > UINT32_MAX / 2U) return ED_LIMIT_REACHED;
@@ -279,11 +309,17 @@ ed_result ed_document_edit(ed_document *document, const ed_edit_batch *batch, ed
     ed_room_make_records(document, count, answer);
     change_begin(document);
     uint32_t flags = batch->continues ? 0U : ED_RECORD_OPENS;
+    edit_line_end done = {.byte = UINT64_MAX};
     for (uint32_t step = batch->count; step > 0; step -= 1) {
-        const ed_edit *edit = &batch->edits[step - 1U];
-        if (edit_is_empty(edit)) continue;
+        ed_edit edit = batch->edits[step - 1U];
+        edit.text_bytes = edit_text_bytes(document, &edit, &done);
+        if (edit_is_empty(&edit)) continue;
+        if (step > 1 && document->newline_is_pair) {
+            done.is_line_end = line_ends_at(document, &done, edit.start);
+            done.byte = edit.start;
+        }
         edit_removed removed;
-        const ed_change change = edit_apply(document, edit, &removed);
+        const ed_change change = edit_apply(document, &edit, &removed);
         edit_record(document, &change, &removed, flags, batch->tag);
         flags = 0;
     }

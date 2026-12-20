@@ -69,6 +69,82 @@ static void units_check(const ed_reader *reader, const char *const *text, uint32
     TEST_CHECK(ed_unit_find(reader, (ed_unit){UINT32_MAX}).of[ED_SUM_BYTES] == byte);
 }
 
+#define RANGE_LETTERS 10U
+#define ENTRIES_MAX 128U
+
+// A position that somebody may ask for, and the closest places at its two sides.
+typedef struct entry {
+    ed_position asked;
+    uint32_t before;
+    uint32_t after;
+} entry;
+
+static uint32_t entries_fill(
+    entry *entries, const char *const *text, uint32_t count, ed_encoding encoding) {
+    ed_position now = {.line = {0}, .column = 0};
+    uint32_t byte = 0;
+    uint32_t used = 0;
+    for (uint32_t index = 0; index <= count; index += 1) {
+        const bool is_end = index == count || text[index][0] == '\n';
+        const uint32_t bytes = index == count ? 0U : (uint32_t)strlen(text[index]);
+        const uint32_t units = is_end ? 3U : letter_units(text[index], encoding);
+        for (uint32_t inside = 0; inside < units; inside += 1) {
+            TEST_CHECK(used < ENTRIES_MAX);
+            entries[used] = (entry){.asked = {.line = now.line, .column = now.column + inside},
+                .before = byte,
+                .after = byte + (inside == 0 || is_end ? 0U : bytes)};
+            used += 1;
+        }
+        byte += bytes;
+        now.column += units;
+        if (is_end) now = (ed_position){.line = {now.line.at + 1U}, .column = 0};
+    }
+    return used;
+}
+
+// Every pair of positions, also the ones that are the wrong way around.
+static void ranges_check(
+    const ed_reader *reader, const char *const *text, uint32_t count, ed_encoding encoding) {
+    entry entries[ENTRIES_MAX];
+    const uint32_t used = entries_fill(entries, text, count, encoding);
+    for (uint32_t first = 0; first < used; first += 1) {
+        for (uint32_t second = 0; second < used; second += 1) {
+            const entry *low = &entries[first < second ? first : second];
+            const entry *high = &entries[first < second ? second : first];
+            const ed_range asked = {.start = entries[first].asked, .end = entries[second].asked};
+            const ed_places found = ed_range_find(reader, &asked, encoding);
+            TEST_CHECK(found.start.of[ED_SUM_BYTES] == low->before);
+            // A range without letters does not get any.
+            const uint32_t end = first == second ? high->before : high->after;
+            TEST_CHECK(found.end.of[ED_SUM_BYTES] == end);
+            const ed_tree_sums same = ed_reader_place(reader, (ed_byte){end});
+            TEST_CHECK(memcmp(&found.end, &same, sizeof(same)) == 0);
+        }
+    }
+    const ed_range all = {.start = {.column = 0}, .end = {.line = {UINT32_MAX}}};
+    const ed_places found = ed_range_find(reader, &all, encoding);
+    TEST_CHECK(found.end.of[ED_SUM_BYTES] == ed_reader_end(reader).of[ED_SUM_BYTES]);
+}
+
+static void every_range_covers_whole_letters(void) {
+    test_random random = {.state = 9};
+    for (uint32_t round = 0; round < 60; round += 1) {
+        const char *text[RANGE_LETTERS];
+        const uint32_t count = test_random_next(&random) % RANGE_LETTERS;
+        app_memory memory = {.allocations = 0};
+        ed_document *document = app_document(&memory, "", 4096);
+        for (uint32_t index = count; index > 0; index -= 1) {
+            text[index - 1U] = letters[test_random_next(&random) % 6U];
+            app_edit(document, 0, 0, text[index - 1U]);
+        }
+        const ed_reader reader = ed_document_reader(document);
+        ranges_check(&reader, text, count, ED_ENCODING_UTF8);
+        ranges_check(&reader, text, count, ED_ENCODING_UTF16);
+        ranges_check(&reader, text, count, ED_ENCODING_UTF32);
+        TEST_CHECK(ed_document_destroy(document) == ED_OK);
+    }
+}
+
 static void every_position_equals_a_simple_version(void) {
     test_random random = {.state = 8};
     for (uint32_t round = 0; round < 300; round += 1) {
@@ -104,6 +180,7 @@ static void misuse_stops_the_program(void) {
 int main(void) {
     static const test_case cases[] = {
         TEST_CASE(every_position_equals_a_simple_version),
+        TEST_CASE(every_range_covers_whole_letters),
         TEST_CASE(misuse_stops_the_program),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));

@@ -19,6 +19,16 @@ typedef struct ed_position {
     uint32_t column; // From zero. Its units depend on an `ed_encoding`.
 } ed_position;
 
+typedef struct ed_range {
+    ed_position start;
+    ed_position end;
+} ed_range;
+
+typedef struct ed_places {
+    ed_tree_sums start;
+    ed_tree_sums end;
+} ed_places;
+
 /// An empty text has one line.
 uint32_t ed_line_count(const ed_reader *reader);
 
@@ -30,6 +40,10 @@ ed_tree_sums ed_line_end(const ed_reader *reader, ed_line line);
 /// the end of a line for a column that is too long, the end of the text for a line that does not
 /// exist, and the start of a letter for a column inside of it.
 ed_tree_sums ed_position_find(const ed_reader *reader, ed_position position, ed_encoding encoding);
+
+/// The places of a range that comes from outside, in any order. The letters that it cuts are
+/// inside, so it never leaves half of one. If it has nothing, it stays without anything.
+ed_places ed_range_find(const ed_reader *reader, const ed_range *range, ed_encoding encoding);
 
 /// The position of a place.
 ed_position ed_position_of(
