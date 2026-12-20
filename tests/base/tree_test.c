@@ -18,7 +18,7 @@ static alignas(ED_ARENA_ALIGNMENT_BYTES_MAX) uint8_t block[BLOCK_BYTES];
 static ed_tree_nodes nodes_create(void) {
     ed_arena arena = ed_arena_open(block, BLOCK_BYTES);
     ed_tree_nodes nodes = ed_tree_nodes_empty();
-    ed_tree_nodes_add(&nodes, &arena, 2U * ED_TREE_CHUNK_NODES);
+    ed_tree_nodes_add(&nodes, &arena, 4U * ED_TREE_CHUNK_NODES);
     return nodes;
 }
 

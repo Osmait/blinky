@@ -93,6 +93,35 @@ ed_tree_found ed_tree_find(const ed_tree_nodes *nodes, uint32_t root, const ed_t
     return found;
 }
 
+const ed_tree_node *ed_tree_leaf(
+    const ed_tree_nodes *nodes, uint32_t root, uint32_t target, ed_tree_sums *before) {
+    ED_ASSERT(root != ED_TREE_NONE);
+    const ed_tree_goal goal = {.sum = 0, .target = target, .ends_inside = false};
+    const ed_tree_node *node = ed_tree_node_at(nodes, root);
+    ED_ASSERT(node->level < ED_TREE_HEIGHT_MAX);
+    *before = (ed_tree_sums){.of = {0}};
+    for (uint32_t level = node->level; level > 0; level -= 1) {
+        node = ed_tree_node_at(nodes, node->slots[tree_child(node, &goal, before)]);
+    }
+    return node;
+}
+
+ed_tree_counts ed_tree_count(const ed_tree_nodes *nodes, uint32_t root) {
+    const uint32_t size = ed_tree_total(nodes, root).of[0];
+    ed_tree_counts counts = {.items = 0, .leaves = 0};
+    uint32_t at = 0;
+    while (at < size) {
+        ed_tree_sums before;
+        const ed_tree_node *leaf = ed_tree_leaf(nodes, root, at, &before);
+        ED_ASSERT(before.of[0] == at);
+        ED_ASSERT(leaf->count > 0);
+        counts.items += leaf->count;
+        counts.leaves += 1;
+        at += ed_tree_node_total(leaf).of[0];
+    }
+    return counts;
+}
+
 static uint32_t tree_height(const ed_tree_nodes *nodes, uint32_t root) {
     if (root == ED_TREE_NONE) return 0;
     const uint32_t height = ed_tree_node_at(nodes, root)->level + 1U;

@@ -11,7 +11,7 @@
 #define ED_TREE_NONE UINT32_MAX
 #define ED_TREE_SUMS 4U
 #define ED_TREE_NODE_ITEMS_MAX 24U
-#define ED_TREE_CHUNK_NODES 32U
+#define ED_TREE_CHUNK_NODES 16U
 
 /// What is added up. The first one is the size of an item: it is never zero, and places in the tree
 /// are measured with it.
@@ -25,6 +25,8 @@ typedef struct ed_tree_item {
     ed_tree_sums sums;
 } ed_tree_item;
 
+/// The first two fields are only for the thread that writes. Another thread that reads an old
+/// version may not look at them, not even in an assertion: they change while it reads.
 typedef struct ed_tree_node {
     uint32_t references;
     uint32_t next; // In a list of nodes that nobody points to.

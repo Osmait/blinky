@@ -1,0 +1,642 @@
+#include "text/document_model.h"
+
+#include "base/arena.h"
+#include "base/result.h"
+#include "base/tree_nodes.h"
+#include "base/utf8.h"
+#include "test.h"
+#include "text/blocks.h"
+#include "text/document.h"
+#include "text/document_check.h"
+#include "text/edit.h"
+#include "text/history.h"
+#include "text/reader.h"
+#include "text/room.h"
+#include "text/snapshot.h"
+
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+#include <stdlib.h>
+#include <string.h>
+
+#define MODEL_TEXT_MAX 20000U
+#define MODEL_VERSIONS_MAX 64U
+#define MODEL_SNAPSHOTS_MAX 3U
+#define MODEL_EDITS_MAX 12U
+#define MODEL_CHECK_EVERY 8U
+
+typedef struct version {
+    uint32_t size;
+    uint32_t content; // The number that the document gave it.
+    // Of the group that goes to the next version: what undo keeps alive, and what redo does.
+    uint32_t removed_bytes;
+    uint32_t written_bytes;
+    bool is_pair;
+    uint8_t text[MODEL_TEXT_MAX];
+} version;
+
+typedef struct model {
+    ed_document *document;
+    uint64_t limit_bytes;
+    uint32_t version_count; // With the one of now.
+    uint32_t version_now;
+    uint32_t place_last;
+    ed_snapshot *snapshots[MODEL_SNAPSHOTS_MAX];
+} model;
+
+typedef struct source {
+    const uint8_t *bytes;
+    uint32_t count;
+    uint32_t at;
+} source;
+
+// One group goes from each version to the next one.
+static version versions[MODEL_VERSIONS_MAX];
+static version snapshot_versions[MODEL_SNAPSHOTS_MAX];
+static version scratch;
+
+static uint32_t source_take(source *from, uint32_t limit) {
+    uint32_t value = 0;
+    for (uint32_t step = 0; step < 2; step += 1) {
+        const uint8_t byte = from->at < from->count ? from->bytes[from->at] : 0;
+        value = (value << 8U) | byte;
+        from->at += 1;
+    }
+    return value % limit;
+}
+
+static void *model_allocate(void *context, uint64_t size_bytes, uint64_t alignment_bytes) {
+    (void)context;
+    // `aligned_alloc` wants a multiple of the alignment.
+    return aligned_alloc((size_t)alignment_bytes, (size_t)((size_bytes + 63U) / 64U * 64U));
+}
+
+static void model_release(
+    void *context, void *memory, uint64_t size_bytes, uint64_t alignment_bytes) {
+    (void)context;
+    TEST_CHECK(size_bytes > 0);
+    TEST_CHECK(alignment_bytes == ED_ARENA_ALIGNMENT_BYTES_MAX);
+    free(memory);
+}
+
+static uint32_t boundary(const version *now, uint32_t at) {
+    uint32_t place = at < now->size ? at : now->size;
+    while (place > 0 && place < now->size && ed_utf8_is_tail(now->text[place])) place -= 1;
+    return place;
+}
+
+static ed_tree_sums simple_sums(const uint8_t *text, uint32_t size) {
+    ed_tree_sums sums = {.of = {size, 0, 0, 0}};
+    for (uint32_t at = 0; at < size; at += 1) {
+        if (text[at] == '\n') sums.of[ED_SUM_BREAKS] += 1;
+        if ((text[at] & 0xC0U) == 0x80U) continue;
+        sums.of[ED_SUM_POINTS] += 1;
+        sums.of[ED_SUM_UNITS] += text[at] >= 0xF0U ? 2U : 1U;
+    }
+    return sums;
+}
+
+static void sums_check_equal(const ed_tree_sums *left, const ed_tree_sums *right) {
+    for (uint32_t sum = 0; sum < ED_TREE_SUMS; sum += 1) {
+        TEST_CHECK(left->of[sum] == right->of[sum]);
+    }
+}
+
+static void text_check(const ed_reader *reader, const version *expected) {
+    TEST_CHECK(ed_reader_end(reader).of[ED_SUM_BYTES] == expected->size);
+    uint32_t at = 0;
+    while (at < expected->size) {
+        const ed_chunk chunk = ed_reader_chunk_after(reader, at);
+        TEST_CHECK(chunk.size_bytes > 0);
+        TEST_CHECK(chunk.size_bytes <= expected->size - at);
+        TEST_CHECK(memcmp(chunk.text, &expected->text[at], chunk.size_bytes) == 0);
+        const ed_chunk same = ed_reader_chunk_before(reader, at + chunk.size_bytes);
+        TEST_CHECK(same.text == chunk.text);
+        TEST_CHECK(same.size_bytes == chunk.size_bytes);
+        at += chunk.size_bytes;
+    }
+    TEST_CHECK(ed_reader_chunk_after(reader, at).size_bytes == 0);
+}
+
+// Any place, found with each one of the sums.
+static void place_check(const model *self, source *from) {
+    const version *now = &versions[self->version_now];
+    const ed_reader reader = ed_document_reader(self->document);
+    const uint32_t any = source_take(from, now->size + 2U);
+    const bool is_inside = any < now->size && ed_utf8_is_tail(now->text[any]);
+    TEST_CHECK(ed_reader_is_place(&reader, any) == (any <= now->size && !is_inside));
+
+    const uint32_t byte = boundary(now, any);
+    const ed_tree_sums expected = simple_sums(now->text, byte);
+    const ed_tree_sums found = ed_reader_place(&reader, byte);
+    sums_check_equal(&found, &expected);
+    const ed_tree_sums by_point = ed_reader_locate(&reader, ED_SUM_POINTS, expected.of[2]);
+    sums_check_equal(&by_point, &expected);
+    const ed_tree_sums by_unit = ed_reader_locate(&reader, ED_SUM_UNITS, expected.of[3]);
+    sums_check_equal(&by_unit, &expected);
+    if (byte < now->size && now->text[byte] >= 0xF0U) {
+        const ed_tree_sums half = ed_reader_locate(
+            &reader, ED_SUM_UNITS, expected.of[ED_SUM_UNITS] + 1U);
+        sums_check_equal(&half, &expected);
+    }
+    uint32_t line_start = byte;
+    while (line_start > 0 && now->text[line_start - 1U] != '\n') line_start -= 1;
+    const ed_tree_sums line = ed_reader_locate(&reader, ED_SUM_BREAKS, expected.of[1]);
+    const ed_tree_sums line_expected = simple_sums(now->text, line_start);
+    sums_check_equal(&line, &line_expected);
+}
+
+// Writes some letters as they come from outside, and how they must be inside.
+static uint32_t letters_make(
+    source *from, uint32_t size_max, uint8_t *outside, uint8_t *inside, uint32_t *inside_size) {
+    static const char *const letters[] = {"a", "b", " ", "\n", "\r\n", "\r", "\xC3\xB1",
+        "\xE4\xBD\xA0", "\xF0\x9F\x98\x80", "0123456789abcdef"};
+    const uint32_t kind = source_take(from, 4);
+    uint32_t state = source_take(from, 65536);
+    uint32_t size = 0;
+    *inside_size = 0;
+    while (size < size_max) {
+        state = (state * 1103515245U) + 12345U;
+        const uint32_t any = (state >> 16U) % (uint32_t)(sizeof(letters) / sizeof(letters[0]));
+        const char *letter = letters[kind == 0 ? 0 : any];
+        // `\n` after `\r` would be one line break, and here it is clearer without that.
+        if (size > 0 && outside[size - 1U] == '\r' && letter[0] == '\n') continue;
+        for (const char *byte = letter; *byte != '\0'; byte += 1) {
+            outside[size] = (uint8_t)*byte;
+            size += 1;
+            if (*byte == '\r') continue;
+            inside[*inside_size] = (uint8_t)*byte;
+            *inside_size += 1;
+        }
+        if (letter[0] == '\r' && letter[1] == '\0') {
+            inside[*inside_size] = '\n';
+            *inside_size += 1;
+        }
+    }
+    return size;
+}
+
+static uint64_t model_held_bytes(const model *self) {
+    uint64_t held = 0;
+    for (uint32_t index = 0; index + 1U < self->version_count; index += 1) {
+        const version *one = &versions[index];
+        held += index < self->version_now ? one->removed_bytes : one->written_bytes;
+    }
+    return held;
+}
+
+static bool model_has_snapshot(const model *self) {
+    for (uint32_t index = 0; index < MODEL_SNAPSHOTS_MAX; index += 1) {
+        if (self->snapshots[index] != NULL) return true;
+    }
+    return false;
+}
+
+static uint32_t history_groups(const ed_document *document) {
+    uint32_t groups = 0;
+    for (uint32_t index = 0; index < document->history.undo_count; index += 1) {
+        const ed_record *record = ed_history_at(&document->history, index);
+        groups += (record->flags & ED_RECORD_OPENS) != 0 ? 1U : 0U;
+    }
+    return groups;
+}
+
+// What the document forgot, the model forgets too.
+static void model_forget(model *self, uint32_t groups) {
+    TEST_CHECK(groups <= self->version_now);
+    const uint32_t gone = self->version_now - groups;
+    if (gone == 0) return;
+    for (uint32_t index = gone; index < self->version_count; index += 1) {
+        versions[index - gone] = versions[index];
+    }
+    self->version_now -= gone;
+    self->version_count -= gone;
+}
+
+typedef struct range {
+    uint32_t start;
+    uint32_t end;
+    uint32_t letters_max; // That enter in its place.
+} range;
+
+typedef struct planned {
+    ed_edit edits[MODEL_EDITS_MAX];
+    uint32_t count;
+    uint32_t written_bytes;
+    uint32_t removed_bytes;
+    bool continues;
+    bool forgets;
+} planned;
+
+static uint8_t outside_bytes[MODEL_TEXT_MAX];
+static uint8_t inside_bytes[MODEL_TEXT_MAX];
+static uint32_t outside_used;
+
+// Adds an edit to the plan, and its result to `scratch`, where the text of now is until `copied`.
+static void plan_add(
+    planned *plan, const version *now, uint32_t *copied, range where, source *from) {
+    const uint32_t start = where.start;
+    const uint32_t end = where.end;
+    const uint32_t letters_max = where.letters_max;
+    uint8_t *outside = &outside_bytes[outside_used];
+    uint32_t inside_size = 0;
+    uint32_t size = 0;
+    if (letters_max > 0)
+        size = letters_make(from, letters_max, outside, inside_bytes, &inside_size);
+    outside_used += size;
+    (void)memcpy(&scratch.text[scratch.size], &now->text[*copied], start - *copied);
+    scratch.size += start - *copied;
+    (void)memcpy(&scratch.text[scratch.size], inside_bytes, inside_size);
+    scratch.size += inside_size;
+    *copied = end;
+    plan->edits[plan->count] = (ed_edit){
+        .start = start, .end = end, .text = size > 0 ? outside : NULL, .text_bytes = size};
+    plan->count += 1;
+    plan->written_bytes += inside_size;
+    plan->removed_bytes += end - start;
+}
+
+static void plan_finish(const version *now, uint32_t copied) {
+    (void)memcpy(&scratch.text[scratch.size], &now->text[copied], now->size - copied);
+    scratch.size += now->size - copied;
+    scratch.is_pair = now->is_pair;
+}
+
+static void result_check(const model *self, const planned *plan, ed_result result) {
+    const version *now = &versions[self->version_now];
+    const uint64_t limit = self->limit_bytes;
+    const uint64_t held = plan->forgets ? 0 : model_held_bytes(self);
+    const bool fits = (uint64_t)now->size + held + plan->written_bytes <= limit;
+    if (result == ED_OK) {
+        TEST_CHECK(fits);
+        return;
+    }
+    if (!fits) {
+        TEST_CHECK(result == ED_LIMIT_REACHED);
+        return;
+    }
+    // A refusal needs a reason, and there are only three.
+    if (model_has_snapshot(self) && result == ED_SNAPSHOT_HOLDS_MEMORY) return;
+    TEST_CHECK(result == ED_LIMIT_REACHED);
+    if (!plan->forgets && self->document->history.undo_count > 0) return;
+    TEST_CHECK(plan->count > self->document->limits.edits_max);
+}
+
+static void changes_check(const model *self, const version *before, const version *after) {
+    const ed_document *document = self->document;
+    ed_tree_sums size = simple_sums(before->text, before->size);
+    for (uint32_t index = 0; index < document->changes_count; index += 1) {
+        const ed_change *change = &document->changes[index];
+        for (uint32_t sum = 0; sum < ED_TREE_SUMS; sum += 1) {
+            TEST_CHECK(change->end_old.of[sum] <= size.of[sum]);
+            size.of[sum] -= change->end_old.of[sum] - change->start.of[sum];
+            size.of[sum] += change->end_new.of[sum] - change->start.of[sum];
+        }
+    }
+    const ed_tree_sums expected = simple_sums(after->text, after->size);
+    sums_check_equal(&size, &expected);
+    if (document->changes_count != 1) return;
+    const ed_change *change = &document->changes[0];
+    const uint32_t start = change->start.of[ED_SUM_BYTES];
+    const uint32_t end_old = change->end_old.of[ED_SUM_BYTES];
+    const uint32_t end_new = change->end_new.of[ED_SUM_BYTES];
+    const ed_tree_sums place_start = simple_sums(before->text, start);
+    const ed_tree_sums place_old = simple_sums(before->text, end_old);
+    const ed_tree_sums place_new = simple_sums(after->text, end_new);
+    sums_check_equal(&change->start, &place_start);
+    sums_check_equal(&change->end_old, &place_old);
+    sums_check_equal(&change->end_new, &place_new);
+    TEST_CHECK(memcmp(before->text, after->text, start) == 0);
+    TEST_CHECK(before->size - end_old == after->size - end_new);
+    TEST_CHECK(memcmp(&before->text[end_old], &after->text[end_new], before->size - end_old) == 0);
+}
+
+// To which version the last group of undo goes back.
+static uint32_t history_content(const ed_document *document) {
+    const ed_history *history = &document->history;
+    const uint32_t size = ed_history_undo_group(history);
+    TEST_CHECK(size > 0);
+    return ed_history_at(history, history->undo_count - size)->content;
+}
+
+// The new version takes the place of the one of now, or goes after it.
+static void model_accept(model *self, const planned *plan, uint32_t forgotten) {
+    const uint32_t groups = history_groups(self->document);
+    const bool is_new = history_content(self->document) == versions[self->version_now].content;
+    const bool can_join = plan->continues && self->version_now > 0;
+    TEST_CHECK(is_new || can_join);
+    TEST_CHECK(!is_new || !can_join || forgotten > 0);
+    if (is_new) {
+        TEST_CHECK(self->version_now + 1U < MODEL_VERSIONS_MAX);
+        versions[self->version_now].removed_bytes = 0;
+        versions[self->version_now].written_bytes = 0;
+        self->version_now += 1;
+    }
+    versions[self->version_now - 1U].removed_bytes += plan->removed_bytes;
+    versions[self->version_now - 1U].written_bytes += plan->written_bytes;
+    versions[self->version_now] = scratch;
+    versions[self->version_now].content = self->document->content;
+    self->version_count = self->version_now + 1U;
+    TEST_CHECK(forgotten > 0 || groups == self->version_now);
+    model_forget(self, groups);
+}
+
+static void model_edit(model *self, planned *plan, uint32_t place_last) {
+    const version *now = &versions[self->version_now];
+    static version before;
+    before = *now;
+    const ed_edit_batch batch = {.edits = plan->edits,
+        .count = plan->count,
+        .tag = 7,
+        .continues = plan->continues,
+        .forgets = plan->forgets};
+    const uint64_t version_before = self->document->version;
+    ed_answer answer;
+    const ed_result result = ed_document_edit(self->document, &batch, &answer);
+    if (result != ED_OK) result_check(self, plan, result);
+    if (result != ED_OK || self->document->version == version_before) {
+        TEST_CHECK(self->document->version == version_before);
+        // Looking for room may have forgotten undo, also if it was not enough.
+        model_forget(self, history_groups(self->document));
+        if (self->document->history.redo_end == self->document->history.undo_count) {
+            self->version_count = self->version_now + 1U;
+        }
+        return;
+    }
+    result_check(self, plan, result);
+    changes_check(self, &before, &scratch);
+    model_accept(self, plan, answer.forgotten_records);
+    self->place_last = place_last;
+}
+
+static void plan_start(planned *plan, bool continues, bool forgets) {
+    *plan = (planned){.count = 0, .continues = continues, .forgets = forgets};
+    scratch.size = 0;
+    outside_used = 0;
+}
+
+// One edit in one place.
+static void model_edit_one(model *self, source *from, range where, bool continues, bool forgets) {
+    const version *now = &versions[self->version_now];
+    if (now->size + where.letters_max + 64U > MODEL_TEXT_MAX) return;
+    planned plan;
+    uint32_t copied = 0;
+    plan_start(&plan, continues, forgets);
+    plan_add(&plan, now, &copied, where, from);
+    plan_finish(now, copied);
+    model_edit(self, &plan, where.start + plan.written_bytes);
+}
+
+static void model_type(model *self, source *from) {
+    const version *now = &versions[self->version_now];
+    const uint32_t place = boundary(now, self->place_last);
+    const range where = {.start = place, .end = place, .letters_max = 1};
+    model_edit_one(self, from, where, source_take(from, 8) != 0, true);
+}
+
+static void model_backspace(model *self, source *from) {
+    const version *now = &versions[self->version_now];
+    const uint32_t place = boundary(now, self->place_last);
+    if (place == 0) return;
+    const uint32_t start = boundary(now, place - 1U);
+    const range where = {.start = start, .end = place, .letters_max = 0};
+    model_edit_one(self, from, where, source_take(from, 8) != 0, true);
+}
+
+static void model_replace(model *self, source *from, uint32_t removed_max, uint32_t letters_max) {
+    const version *now = &versions[self->version_now];
+    const uint32_t start = boundary(now, source_take(from, now->size + 1U));
+    const uint32_t end = boundary(now, start + source_take(from, removed_max + 1U));
+    const uint32_t letters = source_take(from, letters_max + 1U);
+    const bool forgets = source_take(from, 2) == 1;
+    const range where = {.start = start, .end = end, .letters_max = letters};
+    model_edit_one(self, from, where, source_take(from, 4) == 0, forgets);
+}
+
+// ADR 0004: only edits next to where the recovery goes find some mistakes, so there are many.
+static void model_edit_near_recovery(model *self, source *from) {
+    const version *now = &versions[self->version_now];
+    const uint32_t near = self->document->recovery.byte + source_take(from, 24);
+    const uint32_t start = boundary(now, near > 12U ? near - 12U : 0);
+    // The edit itself makes the recovery go on before it changes anything, so some are wide.
+    const uint32_t size = source_take(from, source_take(from, 2) == 0 ? 12U : 9000U);
+    const uint32_t end = boundary(now, start + size);
+    const range where = {.start = start, .end = end, .letters_max = source_take(from, 6)};
+    model_edit_one(self, from, where, false, true);
+}
+
+static void model_batch(model *self, source *from) {
+    const version *now = &versions[self->version_now];
+    const uint32_t count = 1U + source_take(from, MODEL_EDITS_MAX);
+    if (now->size + (count * 64U) > MODEL_TEXT_MAX) return;
+    planned plan;
+    uint32_t copied = 0;
+    plan_start(&plan, source_take(from, 4) == 0, source_take(from, 2) == 0);
+    uint32_t place = 0;
+    for (uint32_t index = 0; index < count; index += 1) {
+        const uint32_t rest = now->size - place;
+        const uint32_t start = boundary(now, place + source_take(from, (rest / count) + 2U));
+        if (start < place) break;
+        const uint32_t end = boundary(now, start + source_take(from, 8));
+        const range where = {.start = start, .end = end, .letters_max = source_take(from, 5)};
+        plan_add(&plan, now, &copied, where, from);
+        place = end;
+    }
+    if (plan.count == 0) return;
+    plan_finish(now, copied);
+    model_edit(self, &plan, 0);
+}
+
+// Undo and redo may forget at both ends.
+static void model_forget_far(model *self, uint32_t forgotten) {
+    const ed_history *history = &self->document->history;
+    uint32_t redo_groups = 0;
+    for (uint32_t index = history->undo_count; index < history->redo_end; index += 1) {
+        const bool opens = (ed_history_at(history, index)->flags & ED_RECORD_OPENS) != 0;
+        redo_groups += opens ? 1U : 0U;
+    }
+    const uint32_t version_count = self->version_now + 1U + redo_groups;
+    TEST_CHECK(version_count <= self->version_count);
+    TEST_CHECK(forgotten > 0 || version_count == self->version_count);
+    TEST_CHECK(forgotten > 0 || history_groups(self->document) == self->version_now);
+    self->version_count = version_count;
+    model_forget(self, history_groups(self->document));
+}
+
+static void model_undo(model *self, bool is_undo) {
+    const uint32_t from_version = self->version_now;
+    const bool has_one = is_undo ? from_version > 0 : from_version + 1U < self->version_count;
+    const ed_history *history = &self->document->history;
+    const uint32_t records = is_undo ? ed_history_undo_group(history)
+                                     : ed_history_redo_group(history);
+    ed_answer answer;
+    const ed_result result = is_undo ? ed_document_undo(self->document, &answer)
+                                     : ed_document_redo(self->document, &answer);
+    if (!has_one) {
+        TEST_CHECK(result == ED_NOTHING_TO_DO);
+        return;
+    }
+    if (result != ED_OK) {
+        model_forget_far(self, answer.forgotten_records);
+        if (model_has_snapshot(self) && result == ED_SNAPSHOT_HOLDS_MEMORY) return;
+        TEST_CHECK(result == ED_LIMIT_REACHED);
+        TEST_CHECK(records > self->document->limits.edits_max);
+        return;
+    }
+    self->version_now = is_undo ? from_version - 1U : from_version + 1U;
+    const version *before = &versions[from_version];
+    const version *after = &versions[self->version_now];
+    changes_check(self, before, after);
+    TEST_CHECK(answer.tag == 7 || before->is_pair != after->is_pair);
+    TEST_CHECK(self->document->content == after->content);
+    model_forget_far(self, answer.forgotten_records);
+}
+
+// Goes back to the record that the recovery is looking at, and then changes that one.
+static void model_undo_near_recovery(model *self, source *from) {
+    const ed_document *document = self->document;
+    for (uint32_t step = 0; step < MODEL_VERSIONS_MAX; step += 1) {
+        if (document->recovery.phase != ED_RECOVERY_RECORDS) break;
+        if (document->history.undo_count <= document->recovery.record) break;
+        const uint32_t version_before = self->version_now;
+        model_undo(self, true);
+        if (self->version_now == version_before) break;
+    }
+    if (source_take(from, 2) == 0) {
+        model_undo(self, false);
+    } else {
+        model_replace(self, from, 4000, 4);
+    }
+}
+
+static void model_snapshot(model *self, source *from) {
+    const uint32_t index = source_take(from, MODEL_SNAPSHOTS_MAX);
+    ed_snapshot *snapshot = self->snapshots[index];
+    if (snapshot != NULL) {
+        text_check(ed_snapshot_reader(snapshot), &snapshot_versions[index]);
+        ed_snapshot_release(snapshot);
+        self->snapshots[index] = NULL;
+        return;
+    }
+    self->snapshots[index] = ed_snapshot_take(self->document);
+    TEST_CHECK(self->snapshots[index] != NULL);
+    snapshot_versions[index] = versions[self->version_now];
+}
+
+static void model_newline(model *self) {
+    ed_answer answer;
+    const version *now = &versions[self->version_now];
+    scratch = *now;
+    scratch.is_pair = !now->is_pair;
+    TEST_CHECK(ed_document_newline_set(self->document, scratch.is_pair, &answer) == ED_OK);
+    TEST_CHECK(self->document->changes_count == 0);
+    const planned plan = {.count = 0};
+    model_accept(self, &plan, answer.forgotten_records);
+}
+
+// What comes from outside and is wrong is refused, and nothing changes.
+static void model_invalid(model *self, source *from) {
+    const version *now = &versions[self->version_now];
+    const uint64_t version_before = self->document->version;
+    const uint32_t place = source_take(from, now->size + 1U);
+    ed_edit edit = {.start = place, .end = place, .text = (const uint8_t *)"x", .text_bytes = 1};
+    const uint32_t kind = source_take(from, 3);
+    if (kind == 0) {
+        edit.end = now->size + 1U;
+    } else if (kind == 1) {
+        edit.text = (const uint8_t *)"\xC3";
+    } else if (place < now->size && ed_utf8_is_tail(now->text[place])) {
+        edit.end = now->size;
+    } else {
+        return;
+    }
+    const ed_edit_batch batch = {.edits = &edit, .count = 1, .forgets = true};
+    ed_answer answer;
+    TEST_CHECK(ed_document_edit(self->document, &batch, &answer) == ED_INVALID);
+    TEST_CHECK(self->document->version == version_before);
+}
+
+static void model_check(const model *self) {
+    document_check(self->document);
+    const version *now = &versions[self->version_now];
+    const ed_reader reader = ed_document_reader(self->document);
+    text_check(&reader, now);
+    TEST_CHECK(self->document->newline_is_pair == now->is_pair);
+    TEST_CHECK(history_groups(self->document) == self->version_now);
+    for (uint32_t index = 0; index < MODEL_SNAPSHOTS_MAX; index += 1) {
+        if (self->snapshots[index] == NULL) continue;
+        text_check(ed_snapshot_reader(self->snapshots[index]), &snapshot_versions[index]);
+    }
+}
+
+static void model_step(model *self, source *from) {
+    const uint32_t action = source_take(from, 36);
+    if (action < 8) {
+        model_type(self, from);
+    } else if (action < 11) {
+        model_backspace(self, from);
+    } else if (action < 15) {
+        model_replace(self, from, 40, 40);
+    } else if (action < 17) {
+        model_replace(self, from, 4000, 3000);
+    } else if (action < 20) {
+        model_edit_near_recovery(self, from);
+    } else if (action < 22) {
+        model_batch(self, from);
+    } else if (action < 25) {
+        model_undo(self, true);
+    } else if (action < 27) {
+        model_undo(self, false);
+    } else if (action < 29) {
+        model_snapshot(self, from);
+    } else if (action == 29) {
+        model_newline(self);
+    } else if (action == 30) {
+        model_invalid(self, from);
+    } else if (action < 34) {
+        model_undo_near_recovery(self, from);
+    } else {
+        model_replace(self, from, MODEL_TEXT_MAX, 10);
+    }
+    place_check(self, from);
+}
+
+static void model_open(model *self, source *from) {
+    static const uint32_t limits[] = {3000, 9000, 20000, 40000};
+    const uint32_t limit = limits[source_take(from, 4)];
+    const uint32_t size = letters_make(from, source_take(from, limit / 4U) + 1U, outside_bytes,
+        versions[0].text, &versions[0].size);
+    const ed_document_options options = {
+        .allocator = {.allocate = model_allocate, .release = model_release},
+        .limits = {.text_bytes_max = limit,
+            .undo_records_max = 1U + MODEL_EDITS_MAX + source_take(from, 40),
+            .edits_max = 1U + source_take(from, MODEL_EDITS_MAX)},
+        .text = outside_bytes,
+        .text_bytes = size,
+    };
+    *self = (model){.limit_bytes = limit, .version_count = 1};
+    TEST_CHECK(ed_document_create(&options, &self->document) == ED_OK);
+    versions[0].is_pair = self->document->newline_is_pair;
+    versions[0].content = self->document->content;
+}
+
+void document_model_run(const uint8_t *actions, uint32_t action_bytes) {
+    model self;
+    source from = {.bytes = actions, .count = action_bytes, .at = 0};
+    model_open(&self, &from);
+    for (uint32_t step = 0; from.at < from.count; step += 1) {
+        model_step(&self, &from);
+        if (step % MODEL_CHECK_EVERY == 0) model_check(&self);
+    }
+    model_check(&self);
+    bool is_held = false;
+    for (uint32_t index = 0; index < MODEL_SNAPSHOTS_MAX; index += 1) {
+        is_held = is_held || self.snapshots[index] != NULL;
+    }
+    if (is_held) TEST_CHECK(ed_document_destroy(self.document) == ED_BUSY);
+    for (uint32_t index = 0; index < MODEL_SNAPSHOTS_MAX; index += 1) {
+        if (self.snapshots[index] != NULL) ed_snapshot_release(self.snapshots[index]);
+    }
+    TEST_CHECK(ed_document_destroy(self.document) == ED_OK);
+}

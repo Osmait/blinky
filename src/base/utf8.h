@@ -28,6 +28,10 @@ bool ed_utf8_is_tail(uint8_t byte);
 /// `rest_bytes`.
 uint32_t ed_utf8_letter_bytes(const uint8_t *text, uint64_t rest_bytes);
 
+/// How many bytes to change for one U+FFFD where there is no valid letter: the longest start of a
+/// letter that there is, as browsers do.
+uint32_t ed_utf8_error_bytes(const uint8_t *text, uint64_t rest_bytes);
+
 /// The code point of the letter at `text`, which has to be valid.
 uint32_t ed_utf8_point(const uint8_t *text);
 

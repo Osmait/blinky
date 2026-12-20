@@ -141,6 +141,39 @@ static void a_letter_gives_its_point(void) {
     TEST_CHECK(ed_utf8_letter_bytes((const uint8_t *)"\xF0\x9F\x98\x80", 3) == 0);
 }
 
+// The examples of "U+FFFD Substitution of Maximal Subparts", in chapter 3 of Unicode.
+static void a_bad_letter_is_as_long_as_its_good_start(void) {
+    static const struct {
+        const char *text;
+        uint32_t size_bytes;
+        uint32_t expected;
+    } samples[] = {
+        {"\x80", 1, 1},
+        {"\xC0\xAF", 2, 1},
+        {"\xC3", 1, 1},
+        {"\xC3z", 2, 1},
+        {"\xE0\x80\xBF", 3, 1},
+        {"\xE1\x80z", 3, 2},
+        {"\xE1\x80", 2, 2},
+        {"\xED\xA0\x80", 3, 1},
+        {"\xF0\x80\x80\x41", 4, 1},
+        {"\xF0\x91\x92z", 4, 3},
+        {"\xF0\x91\x92", 3, 3},
+        {"\xF1\xBF", 2, 2},
+        {"\xF4\x91\x92\x93", 4, 1},
+        {"\xF4\x8F\xBF", 3, 3},
+        {"\xFF", 1, 1},
+    };
+    for (uint32_t index = 0; index < sizeof(samples) / sizeof(samples[0]); index += 1) {
+        const uint8_t *text = (const uint8_t *)samples[index].text;
+        TEST_CHECK(ed_utf8_error_bytes(text, samples[index].size_bytes) == samples[index].expected);
+    }
+}
+
+static void error_in_a_good_letter(void) {
+    (void)ed_utf8_error_bytes((const uint8_t *)"a", 1);
+}
+
 static void a_byte_is_found_in_any_place(void) {
     uint8_t text[80];
     (void)memset(text, 'x', sizeof(text));
@@ -159,6 +192,7 @@ static void point_of_half_a_letter(void) {
 
 static void misuse_stops_the_program(void) {
     TEST_CHECK_ASSERTS(point_of_half_a_letter, "size_bytes > 0");
+    TEST_CHECK_ASSERTS(error_in_a_good_letter, "== 0");
 }
 
 int main(void) {
@@ -167,6 +201,7 @@ int main(void) {
         TEST_CASE(validity_equals_the_simple_version),
         TEST_CASE(every_pair_of_bytes_is_judged_well),
         TEST_CASE(a_letter_gives_its_point),
+        TEST_CASE(a_bad_letter_is_as_long_as_its_good_start),
         TEST_CASE(a_byte_is_found_in_any_place),
         TEST_CASE(misuse_stops_the_program),
     };

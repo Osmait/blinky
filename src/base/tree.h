@@ -48,6 +48,18 @@ ed_tree_sums ed_tree_total(const ed_tree_nodes *nodes, uint32_t root);
 /// The tree is not empty. A target after the end finds the last item.
 ed_tree_found ed_tree_find(const ed_tree_nodes *nodes, uint32_t root, const ed_tree_goal *goal);
 
+/// The leaf where a byte is, or where the last one is. `before` gets what there is before the leaf.
+const ed_tree_node *ed_tree_leaf(
+    const ed_tree_nodes *nodes, uint32_t root, uint32_t target, ed_tree_sums *before);
+
+typedef struct ed_tree_counts {
+    uint32_t items;
+    uint32_t leaves;
+} ed_tree_counts;
+
+/// Goes over all the leaves.
+ed_tree_counts ed_tree_count(const ed_tree_nodes *nodes, uint32_t root);
+
 /// How many free nodes a change may need, if `added` enters. Check it before, because a change
 /// cannot fail.
 uint32_t ed_tree_nodes_needed(const ed_tree_nodes *nodes, uint32_t root, uint32_t added);

@@ -119,6 +119,24 @@ uint32_t ed_utf8_letter_bytes(const uint8_t *text, uint64_t rest_bytes) {
     return size_bytes;
 }
 
+uint32_t ed_utf8_error_bytes(const uint8_t *text, uint64_t rest_bytes) {
+    ED_ASSERT(ed_utf8_letter_bytes(text, rest_bytes) == 0);
+    // Some end makes a letter of each good start. Only these four have to be tried.
+    static const uint8_t ends[] = {0x80, 0x8F, 0x90, 0xBF};
+    const uint32_t known_max = rest_bytes < ED_UTF8_LETTER_BYTES_MAX
+                                   ? (uint32_t)rest_bytes
+                                   : ED_UTF8_LETTER_BYTES_MAX - 1U;
+    for (uint32_t known = known_max; known > 0; known -= 1) {
+        for (uint32_t end = 0; end < sizeof(ends); end += 1) {
+            uint8_t letter[ED_UTF8_LETTER_BYTES_MAX] = {ends[end], ends[end], ends[end], ends[end]};
+            ed_memory_copy(letter, text, known);
+            if (ed_utf8_letter_bytes(letter, sizeof(letter)) > known) return known;
+        }
+    }
+    ED_ASSERT(known_max > 0);
+    return 1;
+}
+
 uint32_t ed_utf8_point(const uint8_t *text) {
     const uint32_t size_bytes = ed_utf8_letter_bytes(text, ED_UTF8_LETTER_BYTES_MAX);
     ED_ASSERT(size_bytes > 0);

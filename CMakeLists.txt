@@ -26,7 +26,17 @@ set(editor_core_sources
   src/base/pool.c
   src/base/tree.c
   src/base/tree_nodes.c
-  src/base/utf8.c)
+  src/base/utf8.c
+  src/text/append.c
+  src/text/blocks.c
+  src/text/document.c
+  src/text/edit.c
+  src/text/history.c
+  src/text/reader.c
+  src/text/recovery.c
+  src/text/room.c
+  src/text/snapshot.c
+  src/text/source.c)
 
 add_library(editor_core STATIC ${editor_core_sources})
 target_include_directories(editor_core PRIVATE src)

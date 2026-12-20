@@ -167,7 +167,7 @@ void ed_tree_node_item_set(ed_tree_node *node, uint32_t at, const ed_tree_item *
 }
 
 ed_tree_sums ed_tree_node_total(const ed_tree_node *node) {
-    ED_ASSERT(node->references > 0);
+    ED_ASSERT(node->count > 0);
     ED_ASSERT(node->count <= ED_TREE_NODE_ITEMS_MAX);
     ed_tree_sums total = {.of = {0}};
     for (uint32_t sum = 0; sum < ED_TREE_SUMS; sum += 1) {

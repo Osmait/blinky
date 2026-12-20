@@ -1,0 +1,41 @@
+# Sketch: the text of a document
+
+Plan: steps 5 and 6 of section 12, D2, D3, D16, D19, D22, and ADR 0004.
+
+## Pieces
+
+- **Blocks** hold the bytes. One block has 2^n bytes, from 1 KiB to 64 KiB. What is written in it never changes, so a
+  snapshot reads it without asking anybody. The last byte is never used: then two pieces of different blocks can never
+  join, and the sums of one block fit in 16 bits.
+- **Marks** keep the sums before each 256 bytes of a block. Finding a place inside a piece reads one mark and up to
+  256 bytes.
+- **The tree** says in which order the pieces go. Its four sums are bytes, line breaks, code points and UTF-16 units.
+- **Records** are the undo: where each edit was, how much it wrote, and what it took out. They point to the text and
+  never copy it.
+
+## Memory
+
+For a limit of `T` bytes, which the text and its undo share:
+
+| What | How much | Why |
+| --- | --- | --- |
+| Blocks | `T` × 1.10 + 6 blocks | 1/15 of garbage before recovering, and 1/32 where the recovery copies |
+| Marks | 2.4% of the blocks | 6 bytes for each 256 |
+| Nodes | `T` × 0.14 + 64 nodes | Pieces of 256 bytes with nodes a bit more than half full |
+| Records | 32 bytes for each step of undo | A ring. The oldest one leaves |
+| Snapshots | 16 of 96 bytes | Fixed |
+
+Everything belongs to the document. It is reserved when it is created, and only `ed_document_reserve` asks for more. What
+was reserved before stays where it was.
+
+## Who can wait
+
+Only the writer. A reader never takes a lock and never waits. When it releases its snapshot, it pushes it into a list with
+one atomic exchange, and the writer takes it from there in its next edit.
+
+## How it is checked
+
+- One array of bytes, with every old version copied whole, against the document. The same model feeds the fuzzer. It
+  knows how much room there must be, so it also notices when an edit is refused without a reason.
+- `ed_document_check` goes over the tree, the undo and the blocks, and adds up again every number that is kept.
+- A thread that reads snapshots while another one edits, with ThreadSanitizer.
