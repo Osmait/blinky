@@ -59,27 +59,18 @@ uint32_t bk_fold_letters(uint32_t point, uint32_t letters[BK_FOLD_LETTERS_MAX]) 
     return count;
 }
 
-// The first letter of a run from one on, or `BK_FOLD_NONE`. `shift` moves the run to its folds.
-static uint32_t fold_run_next(const uint32_t *run, uint32_t shift, uint32_t point) {
-    const uint32_t first = run[FOLD_FIRST] + shift;
-    const uint32_t last = run[FOLD_LAST] + shift;
-    BK_ASSERT(first <= last);
-    BK_ASSERT(last <= POINT_MAX);
-    if (point > last) return BK_FOLD_NONE;
-    if (point <= first) return first;
-    return point + ((point - first) % run[FOLD_STEP]);
+uint32_t bk_fold_runs_count(void) {
+    return FOLDS_COUNT;
 }
 
-uint32_t bk_fold_next(uint32_t point) {
-    BK_ASSERT(point <= POINT_MAX);
-    uint32_t next = BK_FOLD_NONE;
-    for (uint32_t index = 0; index < FOLDS_COUNT; index += 1) {
-        const uint32_t *run = unicode_folds[index];
-        const uint32_t from = fold_run_next(run, 0, point);
-        const uint32_t to = fold_run_next(run, run[FOLD_DISTANCE], point);
-        if (from < next) next = from;
-        if (to < next) next = to;
-    }
-    BK_ASSERT(next >= point);
-    return next;
+bk_fold_run bk_fold_run_at(uint32_t index) {
+    BK_ASSERT(index < FOLDS_COUNT);
+    const uint32_t *run = unicode_folds[index];
+    BK_ASSERT(run[FOLD_FIRST] <= run[FOLD_LAST]);
+    BK_ASSERT(run[FOLD_DISTANCE] != 0);
+    BK_ASSERT(run[FOLD_STEP] == 1 || run[FOLD_STEP] == 2);
+    return (bk_fold_run){.first = run[FOLD_FIRST],
+        .last = run[FOLD_LAST],
+        .step = run[FOLD_STEP],
+        .distance = run[FOLD_DISTANCE]};
 }

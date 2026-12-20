@@ -159,37 +159,60 @@ static bool letter_is_alone(uint32_t letter) {
     return false;
 }
 
-// The letters that are the same as the ones between `first` and `last`, from the side of their
-// folds or from the other one.
-static void draft_add_cases_of(
-    bk_set_draft *draft, uint32_t first, uint32_t last, bool is_unicode) {
-    BK_ASSERT(first <= last);
-    BK_ASSERT(last - first < 0x110000);
-    for (uint32_t letter = first; letter <= last; letter += 1) {
-        if (!is_unicode && letter_is_alone(letter)) continue;
-        uint32_t letters[BK_FOLD_LETTERS_MAX];
-        const uint32_t count = bk_fold_letters(letter, letters);
-        for (uint32_t index = 0; index < count; index += 1) {
-            if (letters[index] == letter) continue;
-            if (!is_unicode && letter_is_alone(letters[index])) continue;
-            bk_set_draft_add(draft, letters[index], letters[index]);
+// Whether one of the first `count` ranges, which are sorted, has a letter.
+static bool draft_has(const bk_set_draft *draft, uint32_t count, uint32_t letter) {
+    uint32_t low = 0;
+    uint32_t high = count;
+    BK_ASSERT(count <= draft->count);
+    while (low < high) {
+        const uint32_t middle = low + ((high - low) / 2U);
+        if (draft->ranges[middle].last < letter) {
+            low = middle + 1U;
+        } else {
+            high = middle;
+        }
+    }
+    BK_ASSERT(low <= count);
+    return low < count && draft->ranges[low].first <= letter;
+}
+
+// A letter is a fold, or it has one. So first come the folds of what is there, and then everything
+// that has those folds.
+static void draft_add_pairs(bk_set_draft *draft, bool to_folds, bool is_unicode) {
+    bk_set_draft_sort(draft);
+    const uint32_t count = draft->count;
+    const uint32_t runs = bk_fold_runs_count();
+    BK_ASSERT(runs > 0);
+    for (uint32_t index = 0; index < runs; index += 1) {
+        const bk_fold_run run = bk_fold_run_at(index);
+        BK_ASSERT(run.step > 0);
+        for (uint32_t letter = run.first; letter <= run.last; letter += run.step) {
+            const uint32_t fold = letter + run.distance;
+            const uint32_t from = to_folds ? letter : fold;
+            const uint32_t to = to_folds ? fold : letter;
+            if (!draft_has(draft, count, from) || draft_has(draft, count, to)) continue;
+            if (!is_unicode && (letter_is_alone(letter) || letter_is_alone(fold))) continue;
+            bk_set_draft_add(draft, to, to);
         }
     }
 }
 
 void bk_set_draft_add_cases(bk_set_draft *draft, bool is_unicode) {
-    const uint32_t count = draft->count;
-    BK_ASSERT(count <= draft->count_max);
-    for (uint32_t index = 0; index < count; index += 1) {
-        bk_pattern_range range = draft->ranges[index];
-        // A very large range has nearly every letter, with its other cases. Going over it would
-        // take long, so only the letters that have cases are looked at.
-        while (range.first <= range.last) {
-            const uint32_t next = bk_fold_next(range.first);
-            if (next > range.last) break;
-            draft_add_cases_of(draft, next, next, is_unicode);
-            range.first = next + 1U;
+    BK_ASSERT(draft->count <= draft->count_max);
+    if (draft->count == 0) return;
+    if (draft->count == 1 && draft->ranges[0].first == draft->ranges[0].last) {
+        // One letter is what there is most of the time.
+        const uint32_t letter = draft->ranges[0].first;
+        uint32_t letters[BK_FOLD_LETTERS_MAX];
+        const uint32_t count = bk_fold_letters(letter, letters);
+        if (!is_unicode && letter_is_alone(letter)) return;
+        for (uint32_t index = 0; index < count; index += 1) {
+            if (!is_unicode && letter_is_alone(letters[index])) continue;
+            bk_set_draft_add(draft, letters[index], letters[index]);
         }
+        return;
     }
-    BK_ASSERT(draft->count >= count || draft->is_full);
+    draft_add_pairs(draft, true, is_unicode);
+    draft_add_pairs(draft, false, is_unicode);
+    BK_ASSERT(draft->count > 0);
 }
