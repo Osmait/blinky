@@ -5,10 +5,16 @@
 #include "base/memory.h"
 #include "base/result.h"
 #include "base/units.h"
+#include "blinky.h"
 #include "edit/cursor.h"
 #include "edit/editor.h"
 #include "edit/moves.h"
 #include "json.h"
+#include "parity/grammar_record.h"
+#include "rules/grammar.h"
+#include "rules/language.h"
+#include "rules/lexer.h"
+#include "rules/names.h"
 #include "test.h"
 #include "text/app.h"
 #include "text/document.h"
@@ -42,6 +48,8 @@ typedef struct model {
     uint32_t tab_size;
     uint32_t indent_size;
     bool is_inserting_spaces;
+    bool is_trimming;
+    uint32_t language; // Of the languages of the test.
 } model;
 
 typedef struct editor_slot {
@@ -59,6 +67,8 @@ typedef struct reason {
 
 typedef struct play {
     json record;
+    bk_languages *languages; // The ones the test registers, or NULL.
+    app_memory languages_memory;
     const char *title;
     uint32_t step; // From zero.
     bool has_failed;
@@ -72,6 +82,9 @@ static play self;
 static reason reasons[REASONS_MAX];
 static uint32_t reasons_count;
 static bk_selection selections[CURSORS_MAX];
+static blk_grammar grammars[GRAMMAR_RECORDS];
+static char grammar_names[GRAMMAR_RECORDS][64];
+static uint32_t grammars_count;
 
 // ------------------------------------------------------------------------------------ Reading JSON
 
@@ -177,10 +190,13 @@ static bk_editor_settings settings_of(const model *of) {
         .is_sticky_tab_stops = false,
         .is_merging_overlaps = true,
         .is_using_tab_stops = true,
+        .is_trimming = of->is_trimming,
+        .auto_indent = BK_LEVEL_FULL,
     };
 }
 
 static void editor_open(editor_slot *slot, model *of, const bk_editor_settings *settings) {
+    const bk_lexer_limits limits = bk_lexer_limits_usual();
     const bk_editor_options options = {
         .document = of->document,
         .cursors_max = CURSORS_MAX,
@@ -188,6 +204,9 @@ static void editor_open(editor_slot *slot, model *of, const bk_editor_settings *
         .text_bytes_max = TEXT_BYTES_MAX,
         .undo_groups_max = 1024,
         .undo_selections_max = 4U * CURSORS_MAX,
+        .line_bytes_max = TEXT_BYTES_MAX,
+        .pattern_ways_max = limits.ways_max,
+        .pattern_marks_words = limits.marks_words,
         .settings = *settings,
     };
     bk_arena arena = bk_arena_measure();
@@ -199,6 +218,7 @@ static void editor_open(editor_slot *slot, model *of, const bk_editor_settings *
     slot->editor = bk_editor_create(&arena, &options);
     bk_arena_seal(&arena);
     bk_editor_focus(&slot->editor, true); // The editors of the tests of Monaco have it.
+    bk_editor_language(&slot->editor, self.languages, of->language);
     slot->model = of;
 }
 
@@ -386,8 +406,8 @@ static void reason_add(const char *kind, const json *record, uint32_t name) {
     reasons_count += 1;
 }
 
-static const char *const editor_options[] = {
-    "stickyTabStops", "multiCursorMergeOverlapping", "multiCursorLimit", "useTabStops"};
+static const char *const editor_options[] = {"stickyTabStops", "multiCursorMergeOverlapping",
+    "multiCursorLimit", "useTabStops", "autoIndent"};
 
 static bool editor_options_known(const json *record, uint32_t options) {
     if (is_null(record, options)) return true;
@@ -409,7 +429,78 @@ static bool editor_options_known(const json *record, uint32_t options) {
 }
 
 static const char *const outcomes[] = {"text", "newline_is", "indentation", "language_is",
-    "cursors", "model", "dispose", "select", "type", "undo", "redo", "input_mode"};
+    "language", "cursors", "model", "dispose", "select", "type", "undo", "redo", "input_mode"};
+
+static bool is_same_text(const json *record, uint32_t one, uint32_t other) {
+    static char first[256];
+    static char second[256];
+    if (record->nodes[one].kind != JSON_STRING || record->nodes[other].kind != JSON_STRING) {
+        return false;
+    }
+    const uint32_t first_size = json_text(record, one, first, sizeof(first));
+    const uint32_t second_size = json_text(record, other, second, sizeof(second));
+    return first_size == second_size && memcmp(first, second, first_size) == 0;
+}
+
+// Whether a grammar that the test registers has this name.
+static bool is_registered(const json *record, uint32_t steps, uint32_t name) {
+    items each = items_of(record, steps);
+    for (uint32_t step = items_next(record, &each); step != JSON_NONE;
+        step = items_next(record, &each)) {
+        if (!json_is_text(record, at(record, step, 0), "language")) continue;
+        const int64_t index = number(record, at(record, step, 1));
+        TEST_CHECK(index >= 0 && index < (int64_t)grammars_count);
+        if (json_is_text(record, name, grammar_names[index])) return true;
+    }
+    return false;
+}
+
+// The node of the language of the model of an editor, or `JSON_NONE`.
+static uint32_t language_of_editor(const json *record, uint32_t steps, uint32_t editor) {
+    uint32_t model_name = JSON_NONE;
+    uint32_t language = JSON_NONE;
+    items each = items_of(record, steps);
+    for (uint32_t step = items_next(record, &each); step != JSON_NONE;
+        step = items_next(record, &each)) {
+        const uint32_t kind = at(record, step, 0);
+        if (json_is_text(record, kind, "editor") &&
+            is_same_text(record, at(record, step, 1), editor)) {
+            model_name = at(record, step, 2);
+        }
+    }
+    each = items_of(record, steps);
+    for (uint32_t step = items_next(record, &each); step != JSON_NONE && model_name != JSON_NONE;
+        step = items_next(record, &each)) {
+        const uint32_t kind = at(record, step, 0);
+        if (json_is_text(record, kind, "model") &&
+            is_same_text(record, at(record, step, 1), model_name)) {
+            language = at(record, step, 3);
+        }
+    }
+    return language;
+}
+
+// Until the interceptors of typing are here (auto closing, surround, electric letters, indentation
+// as one types): a letter typed on the keyboard, other than Enter, in a text with a language.
+static bool types_in_language(const json *record, uint32_t steps) {
+    static char text[TEXT_BYTES_MAX];
+    items each = items_of(record, steps);
+    for (uint32_t step = items_next(record, &each); step != JSON_NONE;
+        step = items_next(record, &each)) {
+        if (!json_is_text(record, at(record, step, 0), "type")) continue;
+        if (record->nodes[at(record, step, 3)].kind != JSON_TRUE) continue;
+        const uint32_t size = json_text(record, at(record, step, 2), text, TEXT_BYTES_MAX);
+        bool is_enter_only = true;
+        for (uint32_t index = 0; index < size; index += 1) {
+            is_enter_only = is_enter_only && text[index] == '\n';
+        }
+        if (is_enter_only) continue;
+        const uint32_t language = language_of_editor(record, steps, at(record, step, 1));
+        if (language == JSON_NONE || is_null(record, language)) continue;
+        if (is_registered(record, steps, language)) return true;
+    }
+    return false;
+}
 
 // Whether every step of the test can be played here.
 static bool test_known(const json *record, uint32_t steps) {
@@ -435,10 +526,80 @@ static bool test_known(const json *record, uint32_t steps) {
         reason_add("step", record, kind);
         return false;
     }
+    if (types_in_language(record, steps)) {
+        reason_add("typing in a language", record, JSON_NONE);
+        return false;
+    }
     return true;
 }
 
 // ----------------------------------------------------------------------------------------- Steps
+
+// -------------------------------------------------------------------------------------- Languages
+
+static void grammars_load(const char *path) {
+    static char line[RECORD_BYTES_MAX];
+    FILE *file = fopen(path, "r");
+    TEST_CHECK(file != NULL);
+    while (fgets(line, sizeof(line), file) != NULL) {
+        json record = {.text = line,
+            .text_bytes = (uint32_t)strlen(line),
+            .nodes = nodes,
+            .nodes_max = NODES_MAX};
+        TEST_CHECK(json_parse(&record));
+        TEST_CHECK(grammars_count < GRAMMAR_RECORDS);
+        grammar_record_read(&record, 0, grammars_count, &grammars[grammars_count]);
+        char *name = grammar_names[grammars_count];
+        const uint32_t size = json_text(&record, json_member(&record, 0, "name"), name, 63);
+        TEST_CHECK(size < 63U);
+        name[size] = '\0';
+        grammars_count += 1;
+    }
+    TEST_CHECK(fclose(file) == 0);
+}
+
+// The languages that the steps `language` of a test register, in their order.
+static void languages_open(const json *record, uint32_t steps) {
+    const blk_grammar *registered[GRAMMAR_RECORDS];
+    uint32_t count = 0;
+    items each = items_of(record, steps);
+    for (uint32_t step = items_next(record, &each); step != JSON_NONE;
+        step = items_next(record, &each)) {
+        if (!json_is_text(record, at(record, step, 0), "language")) continue;
+        const int64_t index = number(record, at(record, step, 1));
+        TEST_CHECK(index >= 0 && index < (int64_t)grammars_count);
+        TEST_CHECK(count < GRAMMAR_RECORDS);
+        registered[count] = &grammars[index];
+        count += 1;
+    }
+    self.languages = NULL;
+    if (count == 0) return;
+    self.languages_memory = (app_memory){.allocations = 0};
+    const blk_allocator allocator = app_allocator(&self.languages_memory);
+    TEST_CHECK(bk_languages_create(&allocator, registered, count, &self.languages) == BK_OK);
+}
+
+static void languages_close(void) {
+    if (self.languages != NULL) bk_languages_destroy(self.languages);
+    self.languages = NULL;
+}
+
+static uint32_t language_named(const json *record, uint32_t node) {
+    static char name[256];
+    if (self.languages == NULL || is_null(record, node)) return BK_INDEX_NONE;
+    const uint32_t size = json_text(record, node, name, sizeof(name));
+    TEST_CHECK(size < sizeof(name));
+    return bk_languages_find(
+        self.languages, (bk_name){.text = (const uint8_t *)name, .size = size});
+}
+
+static void language_is_step(const json *record, uint32_t step) {
+    char name[8];
+    name_read(record, at(record, step, 1), name);
+    const model *of = model_named(name);
+    TEST_CHECK(of != NULL);
+    if (language_named(record, at(record, step, 2)) != of->language) fail("language");
+}
 
 static void text_step(const json *record, uint32_t step) {
     char name[8];
@@ -484,6 +645,15 @@ static void indentation_step(const json *record, uint32_t step) {
     }
 }
 
+static bk_indent_level auto_indent_of(const json *record, uint32_t value) {
+    static const char *const names[] = {"none", "keep", "brackets", "advanced", "full"};
+    for (uint32_t index = 0; index < 5U; index += 1) {
+        if (json_is_text(record, value, names[index])) return (bk_indent_level)index;
+    }
+    TEST_CHECK(false);
+    return BK_LEVEL_FULL;
+}
+
 // The input mode of Monaco is the same for all editors.
 static bool is_overtyping;
 
@@ -512,6 +682,8 @@ static void editor_step(const json *record, uint32_t step) {
             settings.is_merging_overlaps = flag_of(record, options, "multiCursorMergeOverlapping");
         const uint32_t limit = json_member(record, options, "multiCursorLimit");
         if (limit != JSON_NONE) settings.cursors_limit = (uint32_t)number(record, limit);
+        const uint32_t indent = json_member(record, options, "autoIndent");
+        if (indent != JSON_NONE) settings.auto_indent = auto_indent_of(record, indent);
         const uint32_t stops = json_member(record, options, "useTabStops");
         if (stops != JSON_NONE)
             settings.is_using_tab_stops = flag_of(record, options, "useTabStops");
@@ -600,6 +772,12 @@ static void model_step(const json *record, uint32_t step) {
     opened->tab_size = 4;
     opened->indent_size = 4;
     opened->is_inserting_spaces = true;
+    opened->language = language_named(record, at(record, step, 3));
+    const uint32_t options = json_item(record, step, 4);
+    const uint32_t trimming = is_null(record, options)
+                                  ? JSON_NONE
+                                  : json_member(record, options, "trimAutoWhitespace");
+    opened->is_trimming = trimming == JSON_NONE || record->nodes[trimming].kind == JSON_TRUE;
 }
 
 static void type_step(const json *record, uint32_t step) {
@@ -658,6 +836,8 @@ static void step_play(const json *record, uint32_t step) {
         cursors_step(record, step);
     } else if (json_is_text(record, kind, "dispose")) {
         dispose_step(record, step);
+    } else if (json_is_text(record, kind, "language_is")) {
+        language_is_step(record, step);
     }
 }
 
@@ -680,6 +860,7 @@ static void test_play(const json *record, totals *counts) {
     self.has_failed = false;
     is_overtyping = false;
     self.step = 0;
+    languages_open(record, steps);
     items each = items_of(record, steps);
     for (uint32_t step = items_next(record, &each); step != JSON_NONE;
         step = items_next(record, &each)) {
@@ -688,6 +869,7 @@ static void test_play(const json *record, totals *counts) {
     }
     for (uint32_t index = 0; index < EDITORS_MAX; index += 1) editor_close(&self.editors[index]);
     for (uint32_t index = 0; index < MODELS_MAX; index += 1) model_close(&self.models[index]);
+    languages_close();
     counts->played += 1;
     if (self.has_failed) counts->failed += 1;
 }
@@ -719,6 +901,7 @@ int main(int argc, char **argv) {
     const char *path = argc > 1 ? argv[1] : TEST_PARITY_FOLDER "/recorded/cursor.jsonl";
     for (uint32_t index = 0; index < MODELS_MAX; index += 1)
         self.models[index] = (model){.name = ""};
+    grammars_load(TEST_PARITY_FOLDER "/recorded/cursor-languages.jsonl");
     const totals counts = file_play(path);
     printf("%u tests, %u played, %u failed\n", counts.tests, counts.played, counts.failed);
     if (argc > 2) reasons_print();

@@ -4,6 +4,7 @@
 #include "base/memory.h"
 #include "base/result.h"
 #include "edit/cursor.h"
+#include "rules/language.h"
 #include "test.h"
 #include "text/app.h"
 #include "text/document.h"
@@ -32,13 +33,18 @@ static void made_open(made *self, const char *text, uint32_t cursors_max, uint32
         .text_bytes_max = 256,
         .undo_groups_max = 8,
         .undo_selections_max = 64,
+        .line_bytes_max = 256,
+        .pattern_ways_max = 1024,
+        .pattern_marks_words = 256,
         .settings = {.tab_size = 4,
             .indent_size = 4,
             .cursors_limit = limit,
             .page_size = 2,
             .is_inserting_spaces = true,
             .is_merging_overlaps = true,
-            .is_using_tab_stops = true}};
+            .is_using_tab_stops = true,
+            .is_trimming = true,
+            .auto_indent = BK_LEVEL_FULL}};
     bk_arena arena = bk_arena_measure();
     (void)bk_editor_create(&arena, &options);
     self->editor_bytes = arena.used_bytes;
@@ -220,6 +226,28 @@ static void deleting_in_indentation(void) {
     made_close(&self);
 }
 
+// Enter keeps the indentation, and the next Enter takes it away from the line it leaves blank,
+// as `trimAutoWhitespace` of Monaco. Typing on that line keeps it.
+static void enter_and_the_whitespace_it_leaves(void) {
+    made self;
+    made_open(&self, "    x", 4, 4);
+    run(&self, BK_DO_LINE_END);
+    type(&self, "\n");
+    text_is(&self, "    x\n    ");
+    TEST_CHECK(selects(&self, 0, at(1, 4), at(1, 4)));
+    type(&self, "\n");
+    text_is(&self, "    x\n\n    ");
+    type(&self, "y");
+    text_is(&self, "    x\n\n    y");
+    type(&self, "\n");
+    type(&self, "\n");
+    text_is(&self, "    x\n\n    y\n\n    ");
+    self.editor.settings.is_trimming = false;
+    type(&self, "\n");
+    text_is(&self, "    x\n\n    y\n\n    \n    ");
+    made_close(&self);
+}
+
 int main(void) {
     static const test_case cases[] = {
         TEST_CASE(spots_from_outside_are_made_valid),
@@ -229,6 +257,7 @@ int main(void) {
         TEST_CASE(typing_and_undo),
         TEST_CASE(edits_of_others_move_the_cursors),
         TEST_CASE(deleting_in_indentation),
+        TEST_CASE(enter_and_the_whitespace_it_leaves),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

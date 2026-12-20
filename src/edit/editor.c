@@ -11,6 +11,8 @@
 #include "edit/moves.h"
 #include "edit/typing.h"
 #include "edit/undo.h"
+#include "rules/grammar.h"
+#include "rules/pattern_match.h"
 #include "text/anchors.h"
 #include "text/blocks.h"
 #include "text/document.h"
@@ -41,6 +43,12 @@ bk_editor bk_editor_create(bk_arena *arena, const bk_editor_options *options) {
         .version = options->document->version,
         .content = options->document->content,
         .undo = bk_undo_create(arena, options->undo_groups_max, options->undo_selections_max),
+        .languages = NULL,
+        .language = BK_INDEX_NONE,
+        .room = bk_pattern_room_create(
+            arena, options->pattern_ways_max, options->pattern_marks_words),
+        .lines = bk_arena_take(arena, 3U * (uint64_t)options->line_bytes_max, 1),
+        .line_bytes_max = options->line_bytes_max,
         .last_edit = BK_EDIT_OTHER,
         .has_focus = false,
         .has_column_select = false,
@@ -595,6 +603,13 @@ void bk_editor_focus(bk_editor *editor, bool has_focus) {
     BK_ASSERT(editor->cursors.count > 0);
     BK_ASSERT(editor->document != NULL);
     editor->has_focus = has_focus;
+}
+
+void bk_editor_language(bk_editor *editor, const bk_languages *languages, uint32_t language) {
+    BK_ASSERT(languages != NULL || language == BK_INDEX_NONE);
+    BK_ASSERT(languages == NULL || language == BK_INDEX_NONE || language < languages->count);
+    editor->languages = languages;
+    editor->language = language;
 }
 
 uint32_t bk_editor_selections(bk_editor *editor, bk_selection *selections, uint32_t count_max) {

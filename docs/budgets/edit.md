@@ -120,6 +120,38 @@ The document says whether its last group of undo is still open (an element of Mo
 an editor joins it; any move of a cursor, undo and redo close it. Typing, deleting left and deleting right each close it
 when the kind of edit changes, as `shouldPushStackElementBetween` says.
 
+### Indentation that nobody typed
+
+Enter writes indentation, and Monaco takes it away again when the next edit leaves that line blank, as the
+`trimAutoWhitespace` of its model. The executor keeps the lines that the last command left with only that whitespace,
+from the last one to the first, and the version of the document after it. If the next command comes right after (the
+version did not change), each of its cursors has an edit on its own lines, and no edit touches one of those lines,
+then the line loses its spaces in the same batch.
+
+| What | How much | Why |
+| --- | --- | --- |
+| Lines to look at | `edits_max` × 12 bytes | Each edit that writes indentation leaves at most a few lines; more than `edits_max` are left as they are |
+| Lines to trim | `edits_max` × 4 bytes | The ones that are still only whitespace |
+| The line before | Part of `text_bytes_max` | A blank line that gets more whitespace is trimmed only if it changed |
+
+### Enter
+
+Enter writes a line break and the indentation of the new line, as `EnterOperation._enter` of Monaco: the one of the line
+above, or what the rules of the language say (`onEnterRules`, the pairs of brackets, `indentationRules`).
+Each indentation in between is pure whitespace, so it is kept as two numbers: its width with stops every `tab_size`
+(what `shiftIndent` reads) and with stops every `indent_size` (what `normalizeIndentation` reads). Nothing is built
+until the end, when the text goes to the executor.
+
+The rules match against whole lines, and the lines are not in one piece in the document, so they are copied:
+
+| What | How much | Why |
+| --- | --- | --- |
+| Lines | 3 × `line_bytes_max` | The line above, the line of the cursor, and the line where the selection ends |
+| Room of the patterns | `pattern_ways_max` × 12 + `pattern_marks_words` × 8 bytes | The same room as the lexer has |
+
+A line longer than `line_bytes_max` gets the rules of no language: the new line keeps the indentation of the one
+above. That is in `DIVERGENCES.md`.
+
 ## Undo
 
 The document keeps the text. The editor keeps, for each group of undo that it made, the selections before the first
@@ -140,6 +172,7 @@ cursor moves, and after a space.
 | Steps of the line colours | `BLK_NEEDS_TOKENS` with the line |
 | Lines of the line colours | The lines after `lines_max` are plain, and the answer says so |
 | Steps of a pattern of the language | It counts as no match, as in phase 2a |
+| A line for the rules of the language | Longer than `line_bytes_max`: the language says nothing about it |
 
 ## How it is checked
 

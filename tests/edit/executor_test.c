@@ -188,7 +188,8 @@ static void trial_check(const trial *self, bk_executor *executor) {
     const bk_reader before = bk_document_reader(document);
     bk_executor_start(executor);
     for (uint32_t command = 0; command < self->commands; command += 1) {
-        bk_executor_command(executor, BK_AFTER_END);
+        const bk_spot zero = {.line = {0}, .column = 0};
+        bk_executor_command(executor, (bk_selection){.anchor = zero, .place = zero}, BK_AFTER_END);
         for (uint32_t index = 0; index < self->count; index += 1) {
             const operation *added = &self->operations[index];
             if (added->command != command) continue;
@@ -208,11 +209,10 @@ static void trial_check(const trial *self, bk_executor *executor) {
     TEST_CHECK(strcmp(now, wanted.text) == 0);
     if (wanted.result == BK_OK) {
         const bk_spot nowhere = {.line = {0}, .column = 0};
-        const bk_selection old = {.anchor = nowhere, .place = nowhere};
         for (uint32_t command = 0; command < self->commands; command += 1) {
             TEST_CHECK(executor->commands[command].is_loser == wanted.is_loser[command]);
             if (wanted.is_loser[command]) continue;
-            const bk_selection selection = bk_executor_selection(executor, command, old);
+            const bk_selection selection = bk_executor_selection(executor, command);
             const uint32_t first = self->firsts[command];
             const uint64_t end = bk_executor_byte(&after, selection.place);
             TEST_CHECK(first == UINT32_MAX ? bk_spot_is_same(selection.place, nowhere)

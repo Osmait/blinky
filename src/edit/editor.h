@@ -9,6 +9,9 @@
 #include "edit/executor.h"
 #include "edit/moves.h"
 #include "edit/undo.h"
+#include "rules/grammar.h"
+#include "rules/language.h"
+#include "rules/pattern_match.h"
 #include "text/anchors.h"
 #include "text/document.h"
 #include "text/room.h"
@@ -27,6 +30,9 @@ typedef struct bk_editor_settings {
     bool is_merging_overlaps; // As `multiCursorMergeOverlapping`. True.
     bool is_using_tab_stops;  // As `useTabStops`: deleting in the indentation goes to a stop. True.
     bool is_overtyping; // As the input mode `overtype`: a typed letter takes the place of one.
+    bool is_trimming; // As `trimAutoWhitespace` of the model: the indentation that the editor added
+                      // goes when the cursor leaves its line. True.
+    bk_indent_level auto_indent; // As `autoIndent`. BK_LEVEL_FULL.
 } bk_editor_settings;
 
 typedef struct bk_editor_options {
@@ -36,6 +42,9 @@ typedef struct bk_editor_options {
     uint32_t text_bytes_max; // That one command writes, besides what the app gives it.
     uint32_t undo_groups_max;
     uint32_t undo_selections_max; // Before and after each group of undo.
+    uint32_t line_bytes_max;      // Of a line that the rules of the language look at.
+    uint32_t pattern_ways_max;    // Of the room where those rules match, as the lexer has.
+    uint32_t pattern_marks_words;
     bk_editor_settings settings;
 } bk_editor_options;
 
@@ -69,6 +78,11 @@ typedef struct bk_editor {
     uint64_t version;       // Of the document, when the anchors were placed.
     uint32_t content;       // Of the document, then.
     bk_undo undo;
+    const bk_languages *languages; // NULL, or the ones that `language` is one of.
+    uint32_t language;             // `BK_INDEX_NONE` when the text has none.
+    bk_pattern_room room;
+    uint8_t *lines; // Three of `line_bytes_max`: copies of lines for the rules of the language.
+    uint32_t line_bytes_max;
     bk_edit_kind last_edit;
     bool has_focus; // Undo gives back the selections it saved, and not the ones of the anchors.
     bool has_column_select; // Since the last command of column selection.
@@ -157,6 +171,9 @@ void bk_editor_follow(bk_editor *editor);
 
 /// As `setHasFocus` of Monaco.
 void bk_editor_focus(bk_editor *editor, bool has_focus);
+
+/// The language of the text, for what Enter and typing do. `BK_INDEX_NONE` for none.
+void bk_editor_language(bk_editor *editor, const bk_languages *languages, uint32_t language);
 
 /// The new cursors of `editor->cursors` become the cursors, joined, as `setStates` of Monaco.
 bk_done bk_editor_take(bk_editor *editor);

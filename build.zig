@@ -23,6 +23,7 @@ const sources = [_][]const u8{
     "src/edit/cursor.c",
     "src/edit/cursors.c",
     "src/edit/editor.c",
+    "src/edit/enter.c",
     "src/edit/executor.c",
     "src/edit/moves.c",
     "src/edit/typing.c",

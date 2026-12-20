@@ -20,25 +20,41 @@ typedef enum bk_after {
     BK_AFTER_END,     // `ReplaceCommand`: after what it wrote.
     BK_AFTER_START,   // `ReplaceCommandWithoutChangingPosition`: before it.
     BK_AFTER_SELECTS, // `ReplaceCommandThatSelectsText`: selecting it.
+    BK_AFTER_MOVED,   // `ReplaceCommandWithOffsetCursorState`: after it, and some lines and bytes.
 } bk_after;
 
 typedef struct bk_operation {
     uint64_t start; // Bytes of the text before.
     uint64_t end;
+    bk_spot first; // The same places, as spots.
+    bk_spot last;
     const uint8_t *text; // Of the app, until the call returns, or of the executor.
     uint32_t text_bytes;
     uint32_t command;
     bk_spot new_start; // Where it is in the text after.
     bk_spot new_end;
+    uint32_t old_at; // Of an auto whitespace edit, its line before, if it was blank.
+    uint32_t old_bytes;
     bool is_auto_whitespace; // `insertsAutoWhitespace`: indentation that nobody typed.
+    bool is_blank_before;
 } bk_operation;
 
 typedef struct bk_command {
+    bk_selection before;
     uint32_t first; // Its operations follow one another.
     uint32_t count;
     bk_after after;
+    int32_t lines; // With BK_AFTER_MOVED.
+    int32_t bytes;
     bool is_loser; // Its edits overlapped the ones of another cursor.
 } bk_command;
+
+/// A line that may lose its spaces at the next edit, and what it had before.
+typedef struct bk_trim {
+    uint32_t line;
+    uint32_t old_at;
+    uint32_t old_bytes;
+} bk_trim;
 
 typedef struct bk_executor {
     bk_operation *operations;
@@ -48,6 +64,8 @@ typedef struct bk_executor {
     uint32_t *before;    // The list of the ones that are left, while the losers go.
     uint32_t *after;
     bk_command *commands;
+    bk_trim *candidates;  // Lines that the last edit indented, while it is checked.
+    uint32_t *trim_lines; // `_trimAutoWhitespaceLines`, from the last line to the first.
     uint8_t *text;
     uint32_t operations_count;
     uint32_t operations_max;
@@ -55,7 +73,11 @@ typedef struct bk_executor {
     uint32_t commands_max;
     uint32_t text_used;
     uint32_t text_max;
-    bool is_over; // Something did not fit, so nothing is done.
+    uint32_t trim_count;
+    uint32_t trim_max;
+    uint64_t trim_version; // Of the document, after the edit that left those lines.
+    bool is_trimming;      // `trimAutoWhitespace` of the model.
+    bool is_over;          // Something did not fit, so nothing is done.
 } bk_executor;
 
 bk_executor bk_executor_create(
@@ -68,8 +90,11 @@ bk_spot bk_executor_spot(const bk_reader *reader, uint64_t byte);
 /// Forgets the last command.
 void bk_executor_start(bk_executor *executor);
 
-/// The next cursor, in the order of the cursors. Its operations come after it.
-void bk_executor_command(bk_executor *executor, bk_after after);
+/// The next cursor, in the order of the cursors, with its selection. Its operations come after it.
+void bk_executor_command(bk_executor *executor, bk_selection before, bk_after after);
+
+/// The last cursor goes after its first edit, and so many lines and bytes from there.
+void bk_executor_offset(bk_executor *executor, int32_t lines, int32_t bytes);
 
 /// An edit of the last cursor, in places that are valid. One that changes nothing is left out, as
 /// Monaco does.
@@ -85,6 +110,5 @@ uint8_t *bk_executor_text(bk_executor *executor, uint32_t bytes);
 bk_result bk_executor_run(
     bk_executor *executor, bk_document *document, bool continues, bk_answer *answer);
 
-/// After running: the selection of a cursor that did not lose. `before` is the one it had.
-bk_selection bk_executor_selection(
-    const bk_executor *executor, uint32_t command, bk_selection before);
+/// After running: the selection of a cursor that did not lose. It may be outside of the text.
+bk_selection bk_executor_selection(const bk_executor *executor, uint32_t command);

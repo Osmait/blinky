@@ -6,6 +6,7 @@
 #include "base/tree_nodes.h"
 #include "base/units.h"
 #include "edit/cursor.h"
+#include "edit/moves.h"
 #include "text/blocks.h"
 #include "text/document.h"
 #include "text/edit.h"
@@ -43,6 +44,11 @@ bk_executor bk_executor_create(
     executor.after = bk_arena_take(arena, sizeof(uint32_t) * count, alignof(uint32_t));
     executor.commands = bk_arena_take(
         arena, sizeof(bk_command) * (uint64_t)commands_max, alignof(bk_command));
+    // An edit that inserts auto whitespace leaves at most three lines: before it, a new one and
+    // its own. More than that are not trimmed.
+    executor.trim_max = operations_max;
+    executor.candidates = bk_arena_take(arena, sizeof(bk_trim) * count, alignof(bk_trim));
+    executor.trim_lines = bk_arena_take(arena, sizeof(uint32_t) * count, alignof(uint32_t));
     executor.text = bk_arena_take(arena, text_bytes_max, 1);
     return executor;
 }
@@ -56,16 +62,26 @@ void bk_executor_start(bk_executor *executor) {
     executor->is_over = false;
 }
 
-void bk_executor_command(bk_executor *executor, bk_after after) {
-    BK_ASSERT(after <= BK_AFTER_SELECTS);
+void bk_executor_command(bk_executor *executor, bk_selection before, bk_after after) {
+    BK_ASSERT(after <= BK_AFTER_MOVED);
     BK_ASSERT(executor->commands_count < executor->commands_max);
     executor->commands[executor->commands_count] = (bk_command){
+        .before = before,
         .first = executor->operations_count,
         .count = 0,
         .after = after,
         .is_loser = false,
     };
     executor->commands_count += 1;
+}
+
+void bk_executor_offset(bk_executor *executor, int32_t lines, int32_t bytes) {
+    BK_ASSERT(executor->commands_count > 0);
+    BK_ASSERT(lines <= 0);
+    bk_command *command = &executor->commands[executor->commands_count - 1U];
+    command->after = BK_AFTER_MOVED;
+    command->lines = lines;
+    command->bytes = bytes;
 }
 
 uint64_t bk_executor_byte(const bk_reader *reader, bk_spot spot) {
@@ -90,6 +106,8 @@ void bk_executor_add(bk_executor *executor, const bk_reader *reader, bk_selectio
     executor->operations[executor->operations_count] = (bk_operation){
         .start = bk_executor_byte(reader, first),
         .end = bk_executor_byte(reader, last),
+        .first = first,
+        .last = last,
         .text = text,
         .text_bytes = text_bytes,
         .command = executor->commands_count - 1U,
@@ -232,7 +250,7 @@ static uint32_t executor_batch(bk_executor *executor) {
     uint32_t count = 0;
     for (uint32_t index = 0; index < executor->operations_count; index += 1) {
         const uint32_t command = executor->operations[index].command;
-        if (executor->commands[command].is_loser) continue;
+        if (command != EXECUTOR_NONE && executor->commands[command].is_loser) continue;
         executor->order[count] = index;
         count += 1;
     }
@@ -279,6 +297,176 @@ static void executor_new_places(
     }
 }
 
+// Trimming auto whitespace -----------------------------------------------------------------------
+
+// The first of the sorted edits whose last line is not before `line`, or `count`. The lines of
+// sorted edits that do not overlap only go up.
+static uint32_t executor_first_reaching(
+    const bk_executor *executor, uint32_t count, uint32_t line) {
+    BK_ASSERT(count <= executor->operations_count);
+    BK_ASSERT(executor->order != NULL);
+    uint32_t low = 0;
+    uint32_t high = count;
+    while (low < high) {
+        const uint32_t middle = low + ((high - low) / 2U);
+        if (executor->operations[executor->order[middle]].last.line.at < line) {
+            low = middle + 1U;
+        } else {
+            high = middle;
+        }
+    }
+    return low;
+}
+
+// `editsAreNearCursors`: every cursor has an edit on one of its lines.
+static bool executor_is_near(const bk_executor *executor, uint32_t count) {
+    BK_ASSERT(count <= executor->operations_count);
+    BK_ASSERT(executor->commands_count > 0);
+    for (uint32_t index = 0; index < executor->commands_count; index += 1) {
+        const bk_selection *before = &executor->commands[index].before;
+        const uint32_t top = bk_selection_first(before).line.at;
+        const uint32_t bottom = bk_selection_last(before).line.at;
+        const uint32_t found = executor_first_reaching(executor, count, top);
+        if (found == count) return false;
+        if (executor->operations[executor->order[found]].first.line.at > bottom) return false;
+    }
+    return true;
+}
+
+// `allowTrimLine`: no edit touches the line, unless it only puts a line break after it or
+// before it.
+static bool executor_may_trim(
+    const bk_executor *executor, const bk_moves *moves, uint32_t count, uint32_t line) {
+    BK_ASSERT(count <= executor->operations_count);
+    BK_ASSERT(moves->reader != NULL);
+    const uint32_t line_bytes = bk_moves_line_bytes(moves, (bk_line){line});
+    for (uint32_t at = executor_first_reaching(executor, count, line); at < count; at += 1) {
+        const bk_operation *edit = &executor->operations[executor->order[at]];
+        if (edit->first.line.at > line) break;
+        const bool is_insert = edit->start == edit->end && edit->text_bytes > 0;
+        const bool is_on_it = edit->first.line.at == line && is_insert;
+        if (is_on_it && edit->first.column == line_bytes && edit->text[0] == '\n') continue;
+        if (is_on_it && edit->first.column == 0 && edit->text[edit->text_bytes - 1U] == '\n') {
+            continue;
+        }
+        return false;
+    }
+    return true;
+}
+
+// The lines that the last edit indented lose their spaces now, if this edit is near the cursors
+// and does not touch them. Answers how many edits there are then.
+static uint32_t executor_trim(bk_executor *executor, const bk_reader *reader, uint32_t count) {
+    BK_ASSERT(executor->trim_count <= executor->trim_max);
+    BK_ASSERT(count != EXECUTOR_NONE);
+    if (!executor_is_near(executor, count)) return count;
+    const bk_moves moves = {.reader = reader};
+    const uint32_t commands_end = executor->operations_count;
+    for (uint32_t index = 0; index < executor->trim_count; index += 1) {
+        const bk_line line = {executor->trim_lines[index]};
+        if (!executor_may_trim(executor, &moves, count, line.at)) continue;
+        if (executor->operations_count == executor->operations_max) {
+            executor->is_over = true;
+            return count;
+        }
+        const bk_spot first = {.line = line, .column = 0};
+        const bk_spot last = {.line = line, .column = bk_moves_line_bytes(&moves, line)};
+        executor->operations[executor->operations_count] = (bk_operation){
+            .start = bk_executor_byte(reader, first),
+            .end = bk_executor_byte(reader, last),
+            .first = first,
+            .last = last,
+            .command = EXECUTOR_NONE,
+        };
+        executor->operations_count += 1;
+    }
+    return executor->operations_count == commands_end ? count : executor_batch(executor);
+}
+
+// Before the edit: the line where each edit of auto whitespace goes, if it is blank.
+static void executor_old_lines(bk_executor *executor, const bk_reader *reader, uint32_t count) {
+    BK_ASSERT(count <= executor->operations_count);
+    BK_ASSERT(reader != NULL);
+    const bk_moves moves = {.reader = reader};
+    for (uint32_t position = 0; position < count; position += 1) {
+        bk_operation *operation = &executor->operations[executor->order[position]];
+        operation->is_blank_before = false;
+        if (!operation->is_auto_whitespace || operation->start != operation->end) continue;
+        const bk_line line = operation->first.line;
+        if (bk_moves_first_text(&moves, line) != UINT32_MAX) continue;
+        const uint32_t bytes = bk_moves_line_bytes(&moves, line);
+        uint8_t *old = bk_executor_text(executor, bytes);
+        if (old == NULL) return;
+        const bk_byte start = {bk_line_start(reader, line).of[BK_SUM_BYTES]};
+        (void)bk_reader_copy(reader, start, old, bytes);
+        operation->is_blank_before = true;
+        operation->old_at = (uint32_t)(old - executor->text);
+        operation->old_bytes = bytes;
+    }
+}
+
+// Whether a line is now the same as it was.
+static bool executor_is_same(
+    bk_executor *executor, const bk_moves *moves, const bk_trim *candidate, uint32_t bytes) {
+    BK_ASSERT(candidate->old_at <= executor->text_used);
+    BK_ASSERT(moves->reader != NULL);
+    if (bytes != candidate->old_bytes) return false;
+    const uint32_t used = executor->text_used;
+    uint8_t *now = bk_executor_text(executor, bytes);
+    if (now == NULL) {
+        executor->is_over = false; // It was only to compare.
+        return false;
+    }
+    const bk_byte start = {
+        bk_line_start(moves->reader, (bk_line){candidate->line}).of[BK_SUM_BYTES]};
+    (void)bk_reader_copy(moves->reader, start, now, bytes);
+    bool is_same = true;
+    for (uint32_t at = 0; at < bytes; at += 1) {
+        is_same = is_same && now[at] == executor->text[candidate->old_at + at];
+    }
+    executor->text_used = used;
+    return is_same;
+}
+
+// After the edit: the lines that only have the whitespace it put there, from the last one up, as
+// `applyEdits` of the text buffer of Monaco finds them.
+static void executor_find_trims(
+    bk_executor *executor, const bk_document *document, uint32_t count) {
+    BK_ASSERT(count <= executor->operations_count);
+    BK_ASSERT(executor->trim_count == 0);
+    const bk_reader reader = bk_document_reader(document);
+    const bk_moves moves = {.reader = &reader};
+    uint32_t found = 0;
+    for (uint32_t position = 0; position < count; position += 1) {
+        const bk_operation *operation = &executor->operations[executor->order[position]];
+        if (!operation->is_auto_whitespace || operation->start != operation->end) continue;
+        const uint32_t from = operation->new_start.line.at + (operation->is_blank_before ? 0U : 1U);
+        for (uint32_t line = from; line <= operation->new_end.line.at && found < executor->trim_max;
+            line += 1) {
+            const bool is_first = line == operation->new_start.line.at;
+            executor->candidates[found] = (bk_trim){
+                .line = line,
+                .old_at = is_first ? operation->old_at : 0U,
+                .old_bytes = is_first ? operation->old_bytes : 0U,
+            };
+            found += 1;
+        }
+    }
+    // They are in order, so the first of each line is the one a stable sort would keep.
+    for (uint32_t index = found; index > 0; index -= 1) {
+        const bk_trim *candidate = &executor->candidates[index - 1U];
+        if (index > 1 && executor->candidates[index - 2U].line == candidate->line) continue;
+        const uint32_t bytes = bk_moves_line_bytes(&moves, (bk_line){candidate->line});
+        if (bytes == 0 || bk_moves_first_text(&moves, (bk_line){candidate->line}) != UINT32_MAX)
+            continue;
+        if (executor_is_same(executor, &moves, candidate, bytes)) continue;
+        executor->trim_lines[executor->trim_count] = candidate->line;
+        executor->trim_count += 1;
+    }
+}
+
+// Running ----------------------------------------------------------------------------------------
+
 bk_result bk_executor_run(
     bk_executor *executor, bk_document *document, bool continues, bk_answer *answer) {
     BK_ASSERT(document != NULL);
@@ -288,8 +476,16 @@ bk_result bk_executor_run(
     if (executor->operations_count == 0) return BK_NOTHING_TO_DO;
     executor_losers(executor);
     if (executor->commands[0].is_loser) return BK_NOTHING_TO_DO;
-    const uint32_t count = executor_batch(executor);
+    uint32_t count = executor_batch(executor);
     if (count == EXECUTOR_NONE) return BK_INVALID;
+    const bk_reader reader = bk_document_reader(document);
+    const bool has_trims = executor->is_trimming && executor->trim_count > 0 &&
+                           executor->trim_version == document->version;
+    if (has_trims) count = executor_trim(executor, &reader, count);
+    executor->trim_count = 0;
+    if (count == EXECUTOR_NONE) return BK_INVALID;
+    if (executor->is_trimming) executor_old_lines(executor, &reader, count);
+    if (executor->is_over) return BK_LIMIT_REACHED;
     const bk_edit_batch batch = {
         .edits = executor->edits,
         .count = count,
@@ -300,21 +496,28 @@ bk_result bk_executor_run(
     if (result != BK_OK) return result;
     // When every edit lost but the first cursor has none, the losers still go, as in Monaco.
     if (count > 0) executor_new_places(executor, document, count);
+    if (executor->is_trimming) executor_find_trims(executor, document, count);
+    executor->trim_version = document->version;
     return BK_OK;
 }
 
-bk_selection bk_executor_selection(
-    const bk_executor *executor, uint32_t command, bk_selection before) {
+bk_selection bk_executor_selection(const bk_executor *executor, uint32_t command) {
     BK_ASSERT(command < executor->commands_count);
     const bk_command *done = &executor->commands[command];
     BK_ASSERT(!done->is_loser);
-    if (done->count == 0) return before;
+    if (done->count == 0) return done->before;
     const bk_operation *first = &executor->operations[done->first];
     bk_selection selection = {.anchor = first->new_end, .place = first->new_end};
     if (done->after == BK_AFTER_START) {
         selection = (bk_selection){.anchor = first->new_start, .place = first->new_start};
     } else if (done->after == BK_AFTER_SELECTS) {
         selection = (bk_selection){.anchor = first->new_start, .place = first->new_end};
+    } else if (done->after == BK_AFTER_MOVED) {
+        const int64_t line = (int64_t)first->new_end.line.at + done->lines;
+        const int64_t column = (int64_t)first->new_end.column + done->bytes;
+        const bk_spot moved = {
+            .line = {line < 0 ? 0U : (uint32_t)line}, .column = column < 0 ? 0U : (uint32_t)column};
+        selection = (bk_selection){.anchor = moved, .place = moved};
     }
     return selection;
 }

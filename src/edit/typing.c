@@ -9,9 +9,12 @@
 #include "edit/cursor.h"
 #include "edit/cursors.h"
 #include "edit/editor.h"
+#include "edit/enter.h"
 #include "edit/executor.h"
 #include "edit/moves.h"
 #include "edit/undo.h"
+#include "rules/grammar.h"
+#include "rules/language.h"
 #include "text/blocks.h"
 #include "text/document.h"
 #include "text/edit.h"
@@ -64,6 +67,7 @@ static bk_done typing_run(bk_editor *editor, bk_edit_kind kind) {
     bk_done done = {.result = BK_OK};
     const bool continues = bk_document_group_is_open(editor->document);
     const uint32_t content = editor->document->content;
+    editor->executor.is_trimming = editor->settings.is_trimming;
     done.result = bk_executor_run(&editor->executor, editor->document, continues, &done.answer);
     if (done.result != BK_OK) return done;
     bk_cursors *cursors = &editor->cursors;
@@ -73,8 +77,9 @@ static bk_done typing_run(bk_editor *editor, bk_edit_kind kind) {
     bk_cursors_next_start(cursors);
     for (uint32_t index = 0; index < cursors->count; index += 1) {
         if (editor->executor.commands[index].is_loser) continue;
-        const bk_selection before = bk_cursor_selection(&cursors->cursors[index]);
-        const bk_selection after = bk_executor_selection(&editor->executor, index, before);
+        bk_selection after = bk_executor_selection(&editor->executor, index);
+        after.anchor = bk_editor_spot_valid(editor, after.anchor);
+        after.place = bk_editor_spot_valid(editor, after.place);
         bk_cursors_next_add(cursors, bk_cursor_of(after));
     }
     if (is_mine) {
@@ -118,11 +123,51 @@ static bk_done typing_text(
     bk_executor_start(&editor->executor);
     for (uint32_t index = 0; index < editor->cursors.count; index += 1) {
         bk_selection range = bk_cursor_selection(&editor->cursors.cursors[index]);
+        bk_executor_command(&editor->executor, range, BK_AFTER_END);
         if (is_overtyping) range = typing_overtype(&moves, range, text, text_bytes);
-        bk_executor_command(&editor->executor, BK_AFTER_END);
         bk_executor_add(&editor->executor, &reader, range, text, text_bytes, false);
     }
     return typing_run(editor, kind);
+}
+
+// `EnterOperation._enter`: a line break, and the indentation of the new line.
+static void typing_enter_one(bk_editor *editor, const bk_moves *moves, bk_selection selection) {
+    BK_ASSERT(editor->settings.auto_indent <= BK_LEVEL_FULL);
+    BK_ASSERT(moves->reader != NULL);
+    const bk_enter_plan plan = bk_enter_plan_of(editor, moves, selection);
+    const bk_editor_settings *settings = &editor->settings;
+    const uint32_t indentation = bk_enter_indentation(settings, plan.width, NULL);
+    uint32_t bytes = 1U + indentation + plan.rest.size;
+    if (plan.second != BK_INDEX_NONE)
+        bytes += 1U + bk_enter_indentation(settings, plan.second, NULL);
+    uint8_t *text = bk_executor_text(&editor->executor, bytes);
+    bk_executor_command(&editor->executor, selection, BK_AFTER_END);
+    if (text == NULL) return;
+    text[0] = '\n';
+    (void)bk_enter_indentation(settings, plan.width, &text[1]);
+    for (uint32_t at = 0; at < plan.rest.size; at += 1)
+        text[1U + indentation + at] = plan.rest.text[at];
+    if (plan.second != BK_INDEX_NONE) {
+        const uint32_t second = 1U + indentation + plan.rest.size;
+        text[second] = '\n';
+        (void)bk_enter_indentation(settings, plan.second, &text[second + 1U]);
+    }
+    bk_executor_add(&editor->executor, moves->reader, plan.range, text, bytes, true);
+    if (plan.after == BK_AFTER_MOVED) bk_executor_offset(&editor->executor, plan.lines, plan.bytes);
+}
+
+// `EnterOperation.getEdits`: Enter always starts a new group of undo.
+static bk_done typing_enter(bk_editor *editor) {
+    BK_ASSERT(editor->cursors.count > 0);
+    BK_ASSERT(editor->settings.tab_size > 0);
+    bk_document_group_close(editor->document);
+    const bk_reader reader = bk_document_reader(editor->document);
+    const bk_moves moves = {.reader = &reader, .tab_size = editor->settings.tab_size};
+    bk_executor_start(&editor->executor);
+    for (uint32_t index = 0; index < editor->cursors.count; index += 1) {
+        typing_enter_one(editor, &moves, bk_cursor_selection(&editor->cursors.cursors[index]));
+    }
+    return typing_run(editor, BK_EDIT_TYPING_OTHER);
 }
 
 // How many bytes the next grapheme of a text has, as `nextCharLength`.
@@ -144,7 +189,7 @@ static uint32_t typing_grapheme_bytes(const uint8_t *text, uint32_t text_bytes) 
 }
 
 // Typed on the keyboard, each letter is a command of its own, as `type` with the source
-// `keyboard`. Enter keeps no indentation yet: it comes with the rules of languages.
+// `keyboard`, and Enter keeps the indentation.
 static bk_done typing_keyboard(bk_editor *editor, const uint8_t *text, uint32_t text_bytes) {
     BK_ASSERT(text != NULL || text_bytes == 0);
     BK_ASSERT(editor->cursors.count > 0);
@@ -152,7 +197,9 @@ static bk_done typing_keyboard(bk_editor *editor, const uint8_t *text, uint32_t 
     uint32_t at = 0;
     while (at < text_bytes) {
         const uint32_t bytes = typing_grapheme_bytes(&text[at], text_bytes - at);
-        const bk_done one = typing_text(editor, &text[at], bytes, true);
+        const bool is_enter = bytes == 1 && text[at] == '\n';
+        const bk_done one = is_enter ? typing_enter(editor)
+                                     : typing_text(editor, &text[at], bytes, true);
         done.cursors_left_out += one.cursors_left_out;
         if (one.result != BK_NOTHING_TO_DO) {
             done.result = one.result;
@@ -252,7 +299,7 @@ static bk_done typing_delete(bk_editor *editor, bool is_left) {
             range.anchor = bk_moves_right_spot(&moves, selection.place);
         }
         if (range.anchor.line.at != range.place.line.at) ends_group = true;
-        bk_executor_command(&editor->executor, BK_AFTER_END);
+        bk_executor_command(&editor->executor, selection, BK_AFTER_END);
         bk_executor_add(&editor->executor, &reader, range, NULL, 0, false);
     }
     if (ends_group) bk_document_group_close(editor->document);

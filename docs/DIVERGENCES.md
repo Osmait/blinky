@@ -15,3 +15,4 @@ Monaco decides the behaviour. Each difference is here, with its reason and its t
 | How long it looks for a word | 150 ms | A number of steps | The same line has always the same answer | `language_test.c` |
 | JSON with more than 2,000 lists inside of each other | It has colours | That line has none, and the next ones go on as before it | The state of a line has a limit | `lexer_line_test.c` |
 | A text that is only `\r` | Two line breaks | One | It is one | `source_test.c` |
+| Enter on a line longer than `line_bytes_max` (or with one above it that the rules read) | The rules of the language read the whole line | The new line keeps the indentation of the line, as if the language said nothing | Lines are copied in one piece for the patterns, in memory that the editor has from the start | `enter_test.c` |
