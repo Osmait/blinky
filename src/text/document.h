@@ -47,6 +47,9 @@ typedef enum ed_recovery_phase {
 typedef struct ed_recovery {
     ed_recovery_phase phase;
     bool joins;            // It also makes one piece of several small ones.
+    bool is_cut;           // There was no room to join all of them.
+    uint32_t join_from;    // Before this byte of the text, the last one joined them. A hint.
+    uint32_t join_next;    // Where this one was cut.
     uint32_t record;       // Where it goes.
     uint32_t byte;         // Inside the text, or inside the tree of that record.
     uint32_t edits_wait;   // After one that could not start.

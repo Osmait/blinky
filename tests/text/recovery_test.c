@@ -15,6 +15,7 @@
 #include <string.h>
 
 #define LINES 2000U
+#define KEYS_TEXT_BYTES (1U << 20U)
 
 static void lines_write(char *text, uint32_t count) {
     static const char line[] = "12345678\xC3\xB1";
@@ -174,6 +175,29 @@ static void joining_gives_nodes_back(void) {
     TEST_CHECK(ed_document_destroy(document) == ED_OK);
 }
 
+// Somebody types each letter in another place, so pieces and nodes run out again and again. All
+// that work has to be shared among the keys, and no one can wait for the rest.
+static void no_key_waits_for_a_whole_recovery(void) {
+    static char text[KEYS_TEXT_BYTES + 1U];
+    (void)memset(text, 'a', KEYS_TEXT_BYTES);
+    test_random random = {.state = 3};
+    app_memory memory = {.allocations = 0};
+    ed_document *document = app_document(&memory, text, KEYS_TEXT_BYTES / 8U * 9U);
+    const ed_blocks *blocks = &document->blocks;
+    uint64_t cycles = 0;
+    for (uint32_t key = 0; key < 60000; key += 1) {
+        const uint64_t written = blocks->written_bytes + blocks->freed_bytes;
+        const uint32_t place = test_random_next(&random) % KEYS_TEXT_BYTES;
+        app_edit(document, place, place + (key % 2U), key % 2U == 0 ? "b" : "");
+        // Four steps when it is late, and each one copies 4 KiB at most.
+        TEST_CHECK(blocks->written_bytes + blocks->freed_bytes - written <= (4U * 4096U) + 1U);
+        cycles = document->recovery.cycles;
+    }
+    TEST_CHECK(cycles > 10);
+    document_check(document);
+    TEST_CHECK(ed_document_destroy(document) == ED_OK);
+}
+
 static void start_twice(void) {
     app_memory memory = {.allocations = 0};
     ed_document *document = app_document(&memory, "abc", 4096);
@@ -192,6 +216,7 @@ int main(void) {
         TEST_CASE(edits_do_not_take_the_room_of_the_recovery),
         TEST_CASE(the_place_follows_the_changes),
         TEST_CASE(joining_gives_nodes_back),
+        TEST_CASE(no_key_waits_for_a_whole_recovery),
         TEST_CASE(misuse_stops_the_program),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));

@@ -22,13 +22,12 @@ ed_chunk ed_reader_chunk_after(const ed_reader *reader, ed_byte place) {
     const uint32_t size_bytes = ed_reader_end(reader).of[ED_SUM_BYTES];
     ED_ASSERT(byte <= size_bytes);
     if (byte == size_bytes) return (ed_chunk){.text = NULL, .size_bytes = 0};
-    const ed_tree_goal goal = {.sum = ED_SUM_BYTES, .target = byte, .ends_inside = false};
-    const ed_tree_found found = ed_tree_find(reader->nodes, reader->root, &goal);
-    const uint32_t inside = byte - found.before.of[ED_SUM_BYTES];
-    ED_ASSERT(inside < found.item.sums.of[ED_SUM_BYTES]);
+    const ed_tree_spot spot = ed_tree_find_spot(reader->nodes, reader->root, byte, false);
+    const uint32_t inside = byte - spot.start;
+    ED_ASSERT(inside < spot.size);
     return (ed_chunk){
-        .text = ed_block_letters(&reader->places, found.item.slot + inside),
-        .size_bytes = found.item.sums.of[ED_SUM_BYTES] - inside,
+        .text = ed_block_letters(&reader->places, spot.slot + inside),
+        .size_bytes = spot.size - inside,
     };
 }
 
@@ -36,12 +35,12 @@ ed_chunk ed_reader_chunk_before(const ed_reader *reader, ed_byte place) {
     const uint32_t byte = place.at;
     ED_ASSERT(byte <= ed_reader_end(reader).of[ED_SUM_BYTES]);
     if (byte == 0) return (ed_chunk){.text = NULL, .size_bytes = 0};
-    const ed_tree_goal goal = {.sum = ED_SUM_BYTES, .target = byte, .ends_inside = true};
-    const ed_tree_found found = ed_tree_find(reader->nodes, reader->root, &goal);
-    ED_ASSERT(found.before.of[ED_SUM_BYTES] < byte);
+    const ed_tree_spot spot = ed_tree_find_spot(reader->nodes, reader->root, byte, true);
+    ED_ASSERT(spot.start < byte);
+    ED_ASSERT(byte - spot.start <= spot.size);
     return (ed_chunk){
-        .text = ed_block_letters(&reader->places, found.item.slot),
-        .size_bytes = byte - found.before.of[ED_SUM_BYTES],
+        .text = ed_block_letters(&reader->places, spot.slot),
+        .size_bytes = byte - spot.start,
     };
 }
 
@@ -50,9 +49,10 @@ bool ed_reader_is_place(const ed_reader *reader, uint64_t byte) {
     const uint32_t size_bytes = ed_reader_end(reader).of[ED_SUM_BYTES];
     if (byte > size_bytes) return false;
     if (byte == 0 || byte == size_bytes) return true;
-    const ed_chunk chunk = ed_reader_chunk_after(reader, (ed_byte){(uint32_t)byte});
-    ED_ASSERT(chunk.size_bytes > 0);
-    return !ed_utf8_is_tail(chunk.text[0]);
+    const ed_tree_spot spot = ed_tree_find_spot(reader->nodes, reader->root, (uint32_t)byte, false);
+    const uint32_t inside = (uint32_t)byte - spot.start;
+    ED_ASSERT(inside < spot.size);
+    return !ed_utf8_is_tail(*ed_block_letters(&reader->places, spot.slot + inside));
 }
 
 ed_tree_sums ed_reader_place(const ed_reader *reader, ed_byte place) {

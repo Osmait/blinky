@@ -77,4 +77,7 @@ void ed_tree_node_empty(ed_tree_nodes *nodes, uint32_t index);
 
 ed_tree_item ed_tree_node_item(const ed_tree_node *node, uint32_t at);
 void ed_tree_node_item_set(ed_tree_node *node, uint32_t at, const ed_tree_item *item);
+
+/// What the items on the left of one have.
+ed_tree_sums ed_tree_node_before(const ed_tree_node *node, uint32_t at);
 ed_tree_sums ed_tree_node_total(const ed_tree_node *node);

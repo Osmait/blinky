@@ -109,6 +109,13 @@ static void find_check(const model *self, source *from) {
         .ends_inside = source_take(from, 2) == 1,
     };
     const ed_tree_found found = ed_tree_find(&self->nodes, now->root, &goal);
+    if (goal.sum == 0) {
+        const ed_tree_spot spot = ed_tree_find_spot(
+            &self->nodes, now->root, goal.target, goal.ends_inside);
+        TEST_CHECK(spot.slot == found.item.slot);
+        TEST_CHECK(spot.start == found.before.of[0]);
+        TEST_CHECK(spot.size == found.item.sums.of[0]);
+    }
     const uint32_t begin = found.before.of[0];
     const uint32_t end = begin + found.item.sums.of[0];
     TEST_CHECK(end <= now->count);

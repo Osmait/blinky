@@ -17,7 +17,8 @@
 #include <stdint.h>
 
 #define COPY_BYTES_MAX 4096U // In one step.
-#define RECORDS_PER_STEP 32U
+#define RECORDS_PER_STEP 64U
+#define LEAVES_PER_STEP 4U // Without anything to move.
 #define DYING_RECORDS_PER_STEP 8U
 #define JOIN_PIECE_BYTES_MAX 512U // On average, to be worth a copy.
 #define FULLNESS_LEVELS 64U
@@ -155,12 +156,25 @@ bool ed_recovery_start(ed_document *document, bool joins_asked) {
     return true;
 }
 
+static void recovery_joins_end(ed_document *document) {
+    ed_recovery *recovery = &document->recovery;
+    ED_ASSERT(recovery->phase != ED_RECOVERY_NONE);
+    ED_ASSERT(!recovery->is_cut || recovery->joins);
+    if (!recovery->joins) return;
+    // One that did not join everything has to go on soon.
+    const bool is_whole = !recovery->is_cut && recovery->join_from == 0;
+    recovery->nodes_after = is_whole ? nodes_used(document) : 0;
+    recovery->join_from = recovery->is_cut ? recovery->join_next : 0;
+    recovery->joins = false;
+    recovery->is_cut = false;
+}
+
 static void recovery_finish(ed_document *document) {
     ed_recovery *recovery = &document->recovery;
     ED_ASSERT(recovery->phase != ED_RECOVERY_NONE);
     ED_ASSERT(document->blocks.leaving_bytes == 0);
     ed_blocks_leave_end(&document->blocks, document->age);
-    if (recovery->joins) recovery->nodes_after = nodes_used(document);
+    recovery_joins_end(document);
     recovery->phase = ED_RECOVERY_NONE;
     recovery->cycles += 1;
 }
@@ -224,38 +238,68 @@ static uint32_t leaf_join_bytes(const ed_tree_node *leaf, uint32_t at, uint32_t 
     return total;
 }
 
-// Looks at one leaf from a byte on, and moves the first thing that has to move.
-static void recovery_sweep(ed_document *document, uint32_t *root, uint32_t *byte) {
+// What has to be copied in one leaf. Without bytes, there is nothing after `from`.
+typedef struct leaf_move {
+    uint32_t from;
+    uint32_t size_bytes;
+} leaf_move;
+
+// The first thing of a leaf that has to move, from a byte on. The leaf starts at `start`.
+static leaf_move leaf_move_find(
+    ed_document *document, const ed_tree_node *leaf, uint32_t start, uint32_t byte, bool joins) {
     const ed_blocks *blocks = &document->blocks;
-    const uint32_t room = ed_blocks_room(blocks);
-    const uint32_t copy_max = room / 2U < COPY_BYTES_MAX ? room / 2U : COPY_BYTES_MAX;
-    const uint64_t free_bytes = (uint64_t)blocks->count_free * room;
-    const bool joins = document->recovery.joins &&
-                       free_bytes > (2U * blocks->leaving_bytes) + (2U * (uint64_t)room);
-    ed_tree_sums before;
-    const ed_tree_node *leaf = ed_tree_leaf(&document->nodes, *root, *byte, &before);
-    uint32_t start = before.of[ED_SUM_BYTES];
-    ED_ASSERT(start <= *byte);
+    const uint32_t half = ed_blocks_room(blocks) / 2U;
+    const uint32_t copy_max = half < COPY_BYTES_MAX ? half : COPY_BYTES_MAX;
+    ED_ASSERT(leaf->level == 0);
+    ED_ASSERT(start <= byte);
     for (uint32_t at = 0; at < leaf->count; at += 1) {
         const ed_tree_item piece = ed_tree_node_item(leaf, at);
         const uint32_t end = start + piece.sums.of[ED_SUM_BYTES];
-        if (end > *byte) {
-            const uint32_t from = start > *byte ? start : *byte;
-            uint32_t size_bytes = 0;
-            if (ed_blocks_is_leaving(blocks, piece.slot)) size_bytes = end - from;
-            if (size_bytes > copy_max) size_bytes = copy_max;
-            if (size_bytes == 0 && joins && from == start) {
-                size_bytes = leaf_join_bytes(leaf, at, copy_max);
+        if (end > byte) {
+            leaf_move move = {.from = start > byte ? start : byte};
+            // Joining goes first: a letter that leaves its block alone would be as small as before.
+            if (joins && move.from == start) move.size_bytes = leaf_join_bytes(leaf, at, copy_max);
+            if (move.size_bytes == 0 && ed_blocks_is_leaving(blocks, piece.slot)) {
+                move.size_bytes = end - move.from < copy_max ? end - move.from : copy_max;
             }
-            if (size_bytes > 0) {
-                *byte = range_move(document, root, from, size_bytes);
-                return;
-            }
+            if (move.size_bytes > 0) return move;
         }
         start = end;
     }
-    ED_ASSERT(start > *byte);
-    *byte = start;
+    ED_ASSERT(start > byte);
+    return (leaf_move){.from = start, .size_bytes = 0};
+}
+
+// Joining is only a favour. With the blocks that somebody needs, it would stop the next key until
+// the recovery ends. So it stops before, and the next one goes on from there.
+static bool recovery_joins_at(ed_document *document, bool is_text, uint32_t byte) {
+    ed_recovery *recovery = &document->recovery;
+    ED_ASSERT(recovery->phase != ED_RECOVERY_NONE);
+    ED_ASSERT(!recovery->is_cut || recovery->joins);
+    if (!recovery->joins || recovery->is_cut) return false;
+    if (is_text && byte < recovery->join_from) return false;
+    if (document->blocks.count_free > ed_recovery_blocks_kept(document) + 1U) return true;
+    recovery->is_cut = true;
+    recovery->join_next = is_text ? byte : 0;
+    return false;
+}
+
+// Moves the first thing that has to move after a byte, if it is in the next leaves.
+static void recovery_sweep(
+    ed_document *document, uint32_t *root, uint32_t size_bytes, uint32_t *byte) {
+    ED_ASSERT(*byte < size_bytes);
+    ED_ASSERT(*root != ED_TREE_NONE);
+    for (uint32_t step = 0; step < LEAVES_PER_STEP && *byte < size_bytes; step += 1) {
+        ed_tree_sums before;
+        const ed_tree_node *leaf = ed_tree_leaf(&document->nodes, *root, *byte, &before);
+        const bool joins = recovery_joins_at(document, root == &document->root, *byte);
+        const leaf_move move = leaf_move_find(
+            document, leaf, before.of[ED_SUM_BYTES], *byte, joins);
+        *byte = move.from;
+        if (move.size_bytes == 0) continue;
+        *byte = range_move(document, root, move.from, move.size_bytes);
+        return;
+    }
 }
 
 static void record_move(ed_document *document, ed_record *record) {
@@ -293,7 +337,7 @@ static bool recovery_step_records(ed_document *document) {
         ed_record *record = ed_history_at(&document->history, recovery->record);
         if ((record->flags & ED_RECORD_TREE) != 0) {
             if (!recovery_has_nodes(document, record->slot)) return false;
-            recovery_sweep(document, &record->slot, &recovery->byte);
+            recovery_sweep(document, &record->slot, record->removed_bytes, &recovery->byte);
             if (recovery->byte < record->removed_bytes) return true;
             recovery->byte = 0;
             recovery->record += 1;
@@ -322,7 +366,7 @@ bool ed_recovery_step(ed_document *document) {
     const uint32_t size_bytes = ed_tree_total(&document->nodes, document->root).of[ED_SUM_BYTES];
     if (recovery->byte < size_bytes) {
         if (!recovery_has_nodes(document, document->root)) return false;
-        recovery_sweep(document, &document->root, &recovery->byte);
+        recovery_sweep(document, &document->root, size_bytes, &recovery->byte);
         return true;
     }
     if (document->blocks.leaving_bytes == 0) {
@@ -332,8 +376,8 @@ bool ed_recovery_step(ed_document *document) {
     // What was forgotten is still alive in those blocks, or else going round would never end.
     if (ed_dying_step(document)) return true;
     // Undo moved something between the text and a record that was already seen. Once more.
+    recovery_joins_end(document);
     recovery->phase = ED_RECOVERY_RECORDS;
-    recovery->joins = false;
     recovery->record = 0;
     recovery->byte = 0;
     return true;

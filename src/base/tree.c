@@ -71,11 +71,8 @@ static uint32_t tree_child(
         position += sums[child];
         child += 1;
     }
-    for (uint32_t sum = 0; sum < ED_TREE_SUMS; sum += 1) {
-        uint32_t added = 0;
-        for (uint32_t at = 0; at < child; at += 1) added += node->sums[sum][at];
-        before->of[sum] += added;
-    }
+    const ed_tree_sums left = ed_tree_node_before(node, child);
+    *before = ed_tree_sums_add(before, &left);
     return child;
 }
 
@@ -91,6 +88,31 @@ ed_tree_found ed_tree_find(const ed_tree_nodes *nodes, uint32_t root, const ed_t
     }
     found.item = ed_tree_node_item(node, tree_child(node, goal, &found.before));
     return found;
+}
+
+ed_tree_spot ed_tree_find_spot(
+    const ed_tree_nodes *nodes, uint32_t root, uint32_t target, bool ends_inside) {
+    ED_ASSERT(root != ED_TREE_NONE);
+    ED_ASSERT(target < UINT32_MAX);
+    const uint32_t reach = ends_inside ? target : target + 1U;
+    const ed_tree_node *node = ed_tree_node_at(nodes, root);
+    uint32_t start = 0;
+    for (uint32_t step = 0; step < ED_TREE_HEIGHT_MAX; step += 1) {
+        const uint32_t last = node->count - 1U;
+        ED_ASSERT(last < ED_TREE_NODE_ITEMS_MAX);
+        uint32_t at = 0;
+        while (at < last && start + node->sums[0][at] < reach) {
+            start += node->sums[0][at];
+            at += 1;
+        }
+        if (node->level == 0) {
+            return (ed_tree_spot){
+                .slot = node->slots[at], .start = start, .size = node->sums[0][at]};
+        }
+        node = ed_tree_node_at(nodes, node->slots[at]);
+    }
+    ED_ASSERT(false);
+    return (ed_tree_spot){.slot = ED_TREE_NONE};
 }
 
 const ed_tree_node *ed_tree_leaf(

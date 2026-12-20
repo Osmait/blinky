@@ -69,6 +69,11 @@ else()
   editor_test(snapshot_test tests/text/snapshot_test.c ${app})
   editor_test(source_test tests/text/source_test.c)
 
+  # Only run by hand: a time is not a test. Here it is only seen that it still works.
+  editor_program(text_bench bench/text.c bench/corpus.c bench/report.c tests/test.c)
+  add_test(NAME text_bench COMMAND text_bench cjk 1)
+  set_tests_properties(text_bench PROPERTIES TIMEOUT 60 ENVIRONMENT "${sanitizer_environment}")
+
   editor_program(tidy tools/tidy/main.c tools/tidy/rules.c tools/tidy/samples.c tools/tidy/scan.c)
   target_include_directories(tidy PRIVATE tools/tidy)
   add_test(NAME tidy COMMAND tidy "${PROJECT_SOURCE_DIR}")
@@ -131,7 +136,8 @@ endif()
 find_program(CLANG_TIDY clang-tidy REQUIRED)
 find_program(CLANG_FORMAT clang-format REQUIRED)
 file(GLOB_RECURSE formatted CONFIGURE_DEPENDS "${PROJECT_SOURCE_DIR}/src/*.[ch]"
-  "${PROJECT_SOURCE_DIR}/tests/*.[ch]" "${PROJECT_SOURCE_DIR}/tools/*.[ch]")
+  "${PROJECT_SOURCE_DIR}/tests/*.[ch]" "${PROJECT_SOURCE_DIR}/tools/*.[ch]"
+  "${PROJECT_SOURCE_DIR}/bench/*.[ch]")
 list(REMOVE_ITEM formatted "${PROJECT_SOURCE_DIR}/tests/samples/format.c")
 add_custom_target(format COMMAND ${CLANG_FORMAT} -i ${formatted} VERBATIM)
 add_test(NAME format COMMAND ${CLANG_FORMAT} --dry-run --Werror ${formatted})

@@ -48,6 +48,17 @@ ed_tree_sums ed_tree_total(const ed_tree_nodes *nodes, uint32_t root);
 /// The tree is not empty. A target after the end finds the last item.
 ed_tree_found ed_tree_find(const ed_tree_nodes *nodes, uint32_t root, const ed_tree_goal *goal);
 
+/// Where an item is, only with the first sum. Enough to read it, and much less work.
+typedef struct ed_tree_spot {
+    uint32_t slot;
+    uint32_t start;
+    uint32_t size;
+} ed_tree_spot;
+
+/// The same item as `ed_tree_find` with the first sum.
+ed_tree_spot ed_tree_find_spot(
+    const ed_tree_nodes *nodes, uint32_t root, uint32_t target, bool ends_inside);
+
 /// The leaf where a byte is, or where the last one is. `before` gets what there is before the leaf.
 const ed_tree_node *ed_tree_leaf(
     const ed_tree_nodes *nodes, uint32_t root, uint32_t target, ed_tree_sums *before);

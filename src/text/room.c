@@ -51,7 +51,9 @@ void ed_room_tidy(ed_document *document, uint32_t steps) {
             return;
         }
     }
-    const bool is_late = document->blocks.count_free <= ed_recovery_blocks_kept(document) + 1U;
+    const ed_tree_nodes *nodes = &document->nodes;
+    const bool is_late = document->blocks.count_free <= ed_recovery_blocks_kept(document) + 1U ||
+                         nodes->count_free < nodes->count_total / 4U;
     const uint32_t steps_now = is_late ? steps * 4U : steps;
     for (uint32_t step = 0; step < steps_now; step += 1) {
         if (recovery->phase == ED_RECOVERY_NONE) return;
