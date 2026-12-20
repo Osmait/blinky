@@ -166,6 +166,21 @@ static void it_is_never_inside_a_letter(void) {
     TEST_CHECK(ed_document_destroy(document) == ED_OK);
 }
 
+// Monaco would put it one unit further with `\r\n`.
+static void how_the_file_is_saved_does_not_matter(void) {
+    static const char *const texts[] = {"a\nbcd", "a\r\nbcd"};
+    for (uint32_t index = 0; index < 2; index += 1) {
+        app_memory memory = {.allocations = 0};
+        ed_document *document = app_document(&memory, texts[index], 4096);
+        TEST_CHECK(document->newline_is_pair == (index == 1));
+        ed_anchor anchor;
+        TEST_CHECK(ed_anchor_add(document, 3, ED_SIDE_AFTER, &anchor) == ED_OK);
+        app_edit(document, 0, 5, "123456789");
+        TEST_CHECK(ed_anchor_place(document, anchor).at == 3);
+        TEST_CHECK(ed_document_destroy(document) == ED_OK);
+    }
+}
+
 static void there_is_a_limit(void) {
     app_memory memory = {.allocations = 0};
     ed_document *document = app_document(&memory, "abcd", 4096);
@@ -200,6 +215,7 @@ int main(void) {
     static const test_case cases[] = {
         TEST_CASE(every_anchor_moves_as_in_monaco),
         TEST_CASE(it_is_never_inside_a_letter),
+        TEST_CASE(how_the_file_is_saved_does_not_matter),
         TEST_CASE(there_is_a_limit),
         TEST_CASE(misuse_stops_the_program),
     };

@@ -1,0 +1,18 @@
+# Parity with Monaco
+
+`parity/ledger.json` has every test, feature and option of Monaco, and what happened with each one here. `oracle/ledger.mjs`
+writes it from the sources of VS Code and from what the tests here play. `tools/ledger/` reads it in each change.
+
+| State | What it means |
+| --- | --- |
+| `pending` | Its phase has not got there yet. In a closed phase, the check fails |
+| `ported` | It does the same, and a test says so |
+| `different` | It does something else on purpose. The row says why, and `docs/DIVERGENCES.md` tells it |
+| `own` | It looks inside of something that only Monaco has. What it protects is tested here in another way |
+| `app` | Painting, windows and menus. It belongs to the app |
+| `after 1.0` | It waits. It needs the date on which the owner approved it |
+
+A test has the phase of the last thing that it needs. If one searches with a regular expression, it waits for phase 5a,
+also if the rest of it already passes: `text_replay` plays that part today.
+
+To see how it goes: `build/check/ledger . parity/ledger.json`.

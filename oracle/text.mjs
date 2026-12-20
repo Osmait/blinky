@@ -6,6 +6,7 @@
 // text is saved after each change, but only as what is different from before. `tests/parity/` plays it.
 // What phase 1 does not have is a `skip` with its name, so that it can be counted and never forgotten.
 import fs from 'node:fs';
+import { difference } from './lib.mjs';
 
 const [input, output] = process.argv.slice(2);
 const plain = value => value?.plain ?? value;
@@ -21,19 +22,6 @@ function list(value) {
 // An argument that was the answer of an earlier step.
 const resolve = (value, answers) => value?.answer
 	? value.answer.reduce((at, key) => plain(at)[key], answers) : value;
-
-// What the C side compares: bytes of UTF-8, and never half a letter.
-function difference(before, after) {
-	const [a, b] = [Buffer.from(before), Buffer.from(after)];
-	const inside = (text, at) => at < text.length && (text[at] & 0xC0) === 0x80;
-	let start = 0;
-	while (start < a.length && start < b.length && a[start] === b[start]) { start++; }
-	while (inside(a, start) || inside(b, start)) { start--; }
-	let end = 0;
-	while (end < a.length - start && end < b.length - start && a[a.length - 1 - end] === b[b.length - 1 - end]) { end++; }
-	while (inside(a, a.length - end) || inside(b, b.length - end)) { end--; }
-	return [start, a.length - start - end, b.subarray(start, b.length - end).toString()];
-}
 
 // Some tests ask for the largest number there is.
 const near = number => Math.min(number, 1e9);
@@ -99,6 +87,20 @@ function edits(operations) {
 	return operations.map(plain).map(o => [...list(o.range).map(near), o.text ?? '', o.forceMoveMarkers === true]);
 }
 
+// What the app is told about a change. The lines that changed, for a view, are work of another phase.
+function heard(step, id) {
+	const told = [];
+	for (const [, [event]] of step.events ?? []) {
+		const inside = plain(event);
+		if (inside.rawContentChangedEvent) { told.push(['skip', 'rawContentChangedEvent']); }
+		const content = inside.contentChangedEvent ? plain(inside.contentChangedEvent) : inside;
+		if (content.isEolChange) { continue; } // Nothing changes inside.
+		told.push(['changes', id, content.changes.map(plain).map(change => [...list(change.range), change.rangeOffset,
+			change.rangeLength, change.text.replaceAll('\r\n', '\n')])]);
+	}
+	return told;
+}
+
 function convert(test) {
 	const steps = [], texts = {}, answers = [], factories = {}, models = new Set(), inside = new Set();
 	// The text as it comes, how it ends its lines, and what there is once it is open.
@@ -157,6 +159,7 @@ function convert(test) {
 			if (change[1] > 0 || change[2] !== '') { steps.push(['text', Number(own), ...change]); }
 			texts[own] = state.text;
 		}
+		steps.push(...heard(step, id));
 		if (states.some(([, s]) => s.text.includes('\r'))) { different = 'the text keeps `\\r` inside'; }
 	});
 	const line = { file: test.file.replace('vs/editor/test/common/model/', ''), title: test.title };

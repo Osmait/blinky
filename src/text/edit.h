@@ -31,8 +31,10 @@ typedef struct ed_edit_batch {
 /// `changes` every place is right at its moment.
 ed_result ed_document_edit(ed_document *document, const ed_edit_batch *batch, ed_answer *answer);
 
-/// Changes what is written at the end of each line when saving. It can be undone.
-ed_result ed_document_newline_set(ed_document *document, bool is_pair, ed_answer *answer);
+/// Changes what is written at the end of each line when saving. It can be undone, with the command
+/// before it if it `continues`.
+ed_result ed_document_newline_set(
+    ed_document *document, bool is_pair, bool continues, ed_answer *answer);
 
 /// Undo and redo one group. ED_NOTHING_TO_DO if there is none.
 ed_result ed_document_undo(ed_document *document, ed_answer *answer);

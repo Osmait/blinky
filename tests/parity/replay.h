@@ -4,6 +4,7 @@
 // is where an app would change between both.
 #pragma once
 
+#include "base/result.h"
 #include "base/tree_nodes.h"
 #include "json.h"
 #include "text/app.h"
@@ -14,6 +15,7 @@
 #include <stdint.h>
 
 #define REPLAY_TEXTS_MAX 64U
+#define REPLAY_MARKS_MAX 64U
 #define REPLAY_TEXT_BYTES_MAX (1U << 19U)
 
 /// A text of Monaco, and what it says that there is inside.
@@ -62,6 +64,16 @@ ed_tree_sums replay_place(const replay_text *text, int64_t line, int64_t column)
 
 /// What an app would change for a range of Monaco.
 ed_places replay_places(const replay_text *text, const replay_range *range);
+
+/// The edits of a step, with the answer of the document.
+ed_result replay_edits(replay *self, bool continues);
+
+/// Compares the whole text.
+void replay_text_check(replay *self, const replay_text *text);
+
+/// Plays the steps that only random sessions have.
+bool replay_session(replay *self, uint32_t name);
+void replay_marks_remove(replay *self);
 
 /// Plays the steps that look for something.
 bool replay_search(replay *self, const char *name);

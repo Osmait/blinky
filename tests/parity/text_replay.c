@@ -8,6 +8,7 @@
 #include "test.h"
 #include "text/app.h"
 #include "text/blocks.h"
+#include "text/change.h"
 #include "text/document.h"
 #include "text/document_check.h"
 #include "text/edit.h"
@@ -17,6 +18,7 @@
 #include "text/snapshot.h"
 
 #include <stdbool.h>
+#include <stddef.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -42,7 +44,7 @@ static void reader_check(replay *self, const ed_reader *reader, const replay_tex
         self, memcmp(self->scratch, text->expected, text->expected_bytes) == 0, "the text");
 }
 
-static void text_check(replay *self, const replay_text *text) {
+void replay_text_check(replay *self, const replay_text *text) {
     const ed_reader reader = ed_document_reader(text->document);
     reader_check(self, &reader, text);
 }
@@ -96,7 +98,7 @@ static void step_open(replay *self) {
         .limits = {.text_bytes_max = (uint64_t)size + (1U << 16U),
             .undo_records_max = 1000,
             .edits_max = EDITS_MAX,
-            .anchors_max = 1},
+            .anchors_max = REPLAY_MARKS_MAX * 2U},
         .text = (const uint8_t *)self->scratch,
         .text_bytes = size,
         .replaces_invalid = true,
@@ -112,7 +114,7 @@ static void step_is(replay *self) {
     if (text->expected == NULL) text->expected = malloc(REPLAY_TEXT_BYTES_MAX);
     TEST_CHECK(text->expected != NULL);
     text->expected_bytes = replay_string(self, replay_value(self, 2), text->expected);
-    text_check(self, text);
+    replay_text_check(self, text);
 }
 
 static void step_text(replay *self) {
@@ -127,17 +129,17 @@ static void step_text(replay *self) {
     (void)memcpy(&text->expected[start], self->scratch, added);
     text->expected_bytes += added;
     text->expected_bytes -= removed;
-    text_check(self, text);
+    replay_text_check(self, text);
 }
 
-static ed_result edits_try(replay *self, const ed_edit *edits, uint32_t count) {
-    const ed_edit_batch batch = {.edits = edits, .count = count};
+static ed_result edits_try(replay *self, const ed_edit *edits, uint32_t count, bool continues) {
+    const ed_edit_batch batch = {.edits = edits, .count = count, .continues = continues};
     ed_answer answer;
     return ed_document_edit(replay_target(self)->document, &batch, &answer);
 }
 
 static void edits_apply(replay *self, const ed_edit *edits, uint32_t count) {
-    replay_check(self, edits_try(self, edits, count) == ED_OK, "the edit is refused");
+    replay_check(self, edits_try(self, edits, count, false) == ED_OK, "the edit is refused");
 }
 
 static void step_insert(replay *self) {
@@ -185,7 +187,7 @@ static void edits_sort(ed_edit *edits, uint32_t count) {
     }
 }
 
-static ed_result edits_run(replay *self) {
+ed_result replay_edits(replay *self, bool continues) {
     static char written[REPLAY_TEXT_BYTES_MAX];
     const uint32_t list = replay_value(self, 2);
     const uint32_t count = self->test.nodes[list].count;
@@ -210,21 +212,49 @@ static ed_result edits_run(replay *self) {
         written_bytes += size;
     }
     edits_sort(edits, count);
-    return edits_try(self, edits, count);
+    return edits_try(self, edits, count, continues);
 }
 
 static void step_edit(replay *self) {
-    replay_check(self, edits_run(self) == ED_OK, "the edit is refused");
+    replay_check(self, replay_edits(self, false) == ED_OK, "the edit is refused");
 }
 
 static void step_refused(replay *self) {
-    replay_check(self, edits_run(self) == ED_INVALID, "the edit is not refused");
+    replay_check(self, replay_edits(self, false) == ED_INVALID, "the edit is not refused");
+}
+
+// What the app is told: the same changes, in the same order.
+static void step_changes(replay *self) {
+    const ed_document *document = replay_target(self)->document;
+    const uint32_t list = replay_value(self, 2);
+    const uint32_t count = self->test.nodes[list].count;
+    replay_check(self, document->changes_count == count, "how many changes");
+    for (uint32_t index = 0; index < count && index < document->changes_count; index += 1) {
+        const ed_change *change = &document->changes[index];
+        const uint32_t told = json_item(&self->test, list, index);
+        replay_range range = {0};
+        TEST_CHECK(replay_range_read(self, told, &range));
+        int64_t offset = 0;
+        int64_t length = 0;
+        TEST_CHECK(json_integer(&self->test, json_item(&self->test, told, 4), &offset));
+        TEST_CHECK(json_integer(&self->test, json_item(&self->test, told, 5), &length));
+        const uint32_t size = json_text(&self->test, json_item(&self->test, told, 6), NULL, 0);
+        const bool is_pair = document->newline_is_pair;
+        const uint32_t start = offset_of(&change->start, is_pair);
+        const uint32_t end = offset_of(&change->end_old, is_pair);
+        replay_check(self, change->start.of[ED_SUM_BREAKS] + 1U == range.start_line, "its line");
+        replay_check(self, change->end_old.of[ED_SUM_BREAKS] + 1U == range.end_line, "its end");
+        replay_check(self, start == offset, "its offset");
+        replay_check(self, end - start == length, "how much it removes");
+        const uint32_t written = change->end_new.of[ED_SUM_BYTES] - change->start.of[ED_SUM_BYTES];
+        replay_check(self, written == size, "how much it writes");
+    }
 }
 
 static void step_newline(replay *self) {
     ed_answer answer;
     const ed_result result = ed_document_newline_set(
-        replay_target(self)->document, replay_flag(self, 2), &answer);
+        replay_target(self)->document, replay_flag(self, 2), false, &answer);
     replay_check(self, result == ED_OK || result == ED_NOTHING_TO_DO, "the line ending is refused");
 }
 
@@ -381,6 +411,7 @@ static const step_kind kinds[] = {
     {"edit", step_edit},
     {"refused", step_refused},
     {"set", step_set},
+    {"changes", step_changes},
     {"newline", step_newline},
     {"snapshot", step_snapshot},
     {"offset", step_offset},
@@ -418,6 +449,10 @@ static void step_run(replay *self, replay_counts *counts) {
         counts->played += 1;
         return;
     }
+    if (replay_session(self, name)) {
+        counts->played += 1;
+        return;
+    }
     char find[16] = "";
     TEST_CHECK(json_text(&self->test, name, find, sizeof(find) - 1U) < sizeof(find));
     if (replay_search(self, find)) {
@@ -428,18 +463,21 @@ static void step_run(replay *self, replay_counts *counts) {
 }
 
 // Monaco keeps undo somewhere else, and its own tests of this are in other files. Here every edit
-// that was recorded is also an undo.
-static void text_undo_check(replay *self, replay_text *text) {
+// that was recorded is also an undo. At the end, everything is as it was.
+static void text_undo_check(replay *self, const replay_text *text) {
     ed_answer answer;
-    document_check(text->document);
+    ed_document *document = text->document;
+    document_check(document);
+    uint32_t undone = 0;
+    while (ed_document_redo(document, &answer) == ED_OK) undone += 1;
     uint32_t groups = 0;
-    while (ed_document_undo(text->document, &answer) == ED_OK) groups += 1;
-    document_check(text->document);
-    for (uint32_t group = 0; group < groups; group += 1) {
-        TEST_CHECK(ed_document_redo(text->document, &answer) == ED_OK);
+    while (ed_document_undo(document, &answer) == ED_OK) groups += 1;
+    document_check(document);
+    TEST_CHECK(undone <= groups);
+    for (uint32_t group = undone; group < groups; group += 1) {
+        TEST_CHECK(ed_document_redo(document, &answer) == ED_OK);
     }
-    TEST_CHECK(ed_document_redo(text->document, &answer) == ED_NOTHING_TO_DO);
-    text_check(self, text);
+    replay_text_check(self, text);
 }
 
 static void test_play(replay *self, replay_counts *counts) {
@@ -456,6 +494,7 @@ static void test_play(replay *self, replay_counts *counts) {
         step = self->test.nodes[step].next;
     }
     snapshots_check(self);
+    replay_marks_remove(self);
     for (uint32_t index = 0; index < REPLAY_TEXTS_MAX; index += 1) {
         replay_text *text = &self->texts[index];
         if (text->document == NULL) continue;
@@ -479,9 +518,9 @@ static char *file_read(const char *path, uint32_t *size) {
     return text;
 }
 
-static void the_tests_of_monaco(void) {
+static void file_play(const char *path) {
     uint32_t size = 0;
-    char *text = file_read(TEST_PARITY_FOLDER "/recorded/text.jsonl", &size);
+    char *text = file_read(path, &size);
     static json_node nodes[NODES_MAX];
     static char scratch[REPLAY_TEXT_BYTES_MAX];
     static replay self;
@@ -505,7 +544,21 @@ static void the_tests_of_monaco(void) {
     TEST_CHECK(self.failures == 0);
 }
 
-int main(void) {
-    static const test_case cases[] = {TEST_CASE(the_tests_of_monaco)};
+static void the_tests_of_monaco(void) {
+    file_play(TEST_PARITY_FOLDER "/recorded/text.jsonl");
+}
+
+static void random_sessions_in_monaco(void) {
+    file_play(TEST_PARITY_FOLDER "/recorded/sessions.jsonl");
+}
+
+// With files, only those. There can be many more sessions than the ones that are in the repository.
+int main(int argc, char **argv) {
+    for (int32_t index = 1; index < argc; index += 1) file_play(argv[index]);
+    if (argc > 1) return EXIT_SUCCESS;
+    static const test_case cases[] = {
+        TEST_CASE(the_tests_of_monaco),
+        TEST_CASE(random_sessions_in_monaco),
+    };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

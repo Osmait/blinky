@@ -68,11 +68,50 @@ static void neighbours_in_memory_are_not_neighbours_in_the_text(void) {
     TEST_CHECK(ed_document_destroy(document) == ED_OK);
 }
 
+// Monaco goes back to another text here: `docs/DIVERGENCES.md`.
+static void a_line_ending_is_undone_with_the_edit_before_it(void) {
+    app_memory memory = {.allocations = 0};
+    ed_document *document = app_document(&memory, "one\ntwo\nthree", 4096);
+    const uint32_t content = document->content;
+    app_edit(document, 8, 8, "NEW");
+    ed_answer answer;
+    TEST_CHECK(ed_document_newline_set(document, true, true, &answer) == ED_OK);
+    TEST_CHECK(ed_document_undo(document, &answer) == ED_OK);
+    const ed_reader before = ed_document_reader(document);
+    app_text_check(&before, "one\ntwo\nthree");
+    TEST_CHECK(!document->newline_is_pair);
+    TEST_CHECK(document->content == content);
+    TEST_CHECK(ed_document_undo(document, &answer) == ED_NOTHING_TO_DO);
+    TEST_CHECK(ed_document_redo(document, &answer) == ED_OK);
+    const ed_reader after = ed_document_reader(document);
+    app_text_check(&after, "one\ntwo\nNEWthree");
+    TEST_CHECK(document->newline_is_pair);
+    TEST_CHECK(ed_document_destroy(document) == ED_OK);
+}
+
+static void a_command_that_changes_nothing_keeps_the_redo(void) {
+    app_memory memory = {.allocations = 0};
+    ed_document *document = app_document(&memory, "a\r\nb", 4096);
+    TEST_CHECK(document->newline_is_pair);
+    app_edit(document, 0, 0, "X");
+    ed_answer answer;
+    TEST_CHECK(ed_document_undo(document, &answer) == ED_OK);
+    const uint64_t version = document->version;
+    app_edit(document, 1, 1, "");
+    app_edit(document, 1, 1, "\r"); // Half of the line break that is already there.
+    TEST_CHECK(document->version == version);
+    TEST_CHECK(ed_document_undo(document, &answer) == ED_NOTHING_TO_DO);
+    TEST_CHECK(ed_document_redo(document, &answer) == ED_OK);
+    TEST_CHECK(ed_document_destroy(document) == ED_OK);
+}
+
 int main(void) {
     static const test_case cases[] = {
         TEST_CASE(random_commands_equal_the_model),
         TEST_CASE(keys_that_delete_whole_pieces_make_one_record),
         TEST_CASE(neighbours_in_memory_are_not_neighbours_in_the_text),
+        TEST_CASE(a_line_ending_is_undone_with_the_edit_before_it),
+        TEST_CASE(a_command_that_changes_nothing_keeps_the_redo),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

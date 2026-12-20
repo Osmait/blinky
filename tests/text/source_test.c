@@ -19,6 +19,7 @@ static const sample samples[] = {
     {"a\r\nb\rc\n", "a\nb\nc\n", 1, 1},
     {"\r\r\n\r", "\n\n\n", 2, 1},
     {"\r\n\n", "\n\n", 0, 1},
+    {"\r", "\n", 1, 0}, // Two line breaks in Monaco.
     {"\xF0\x9F\x98\x80\r\n\xC3\xB1", "\xF0\x9F\x98\x80\n\xC3\xB1", 0, 1},
     // One U+FFFD for each start of a letter that was cut, as browsers do.
     {"a\xFF"

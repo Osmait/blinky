@@ -494,7 +494,10 @@ static void model_undo(model *self, bool is_undo) {
     const version *before = &versions[from_version];
     const version *after = &versions[self->version_now];
     changes_check(self, before, after);
-    TEST_CHECK(answer.tag == 7 || before->is_pair != after->is_pair);
+    // The tag is the one of the first command of the group, and a line ending has none.
+    const uint32_t opener = is_undo ? history->undo_count : history->undo_count - records;
+    const bool is_newline = (ed_history_at(history, opener)->flags & ED_RECORD_NEWLINE) != 0;
+    TEST_CHECK(answer.tag == (is_newline ? 0U : 7U));
     TEST_CHECK(self->document->content == after->content);
     model_forget_far(self, answer.forgotten_records);
 }
@@ -530,14 +533,15 @@ static void model_snapshot(model *self, source *from) {
     snapshot_versions[index] = versions[self->version_now];
 }
 
-static void model_newline(model *self) {
+static void model_newline(model *self, source *from) {
     ed_answer answer;
     const version *now = &versions[self->version_now];
     scratch = *now;
     scratch.is_pair = !now->is_pair;
-    TEST_CHECK(ed_document_newline_set(self->document, scratch.is_pair, &answer) == ED_OK);
+    const planned plan = {.count = 0, .continues = source_take(from, 3) == 0};
+    TEST_CHECK(
+        ed_document_newline_set(self->document, scratch.is_pair, plan.continues, &answer) == ED_OK);
     TEST_CHECK(self->document->changes_count == 0);
-    const planned plan = {.count = 0};
     model_accept(self, &plan, answer.forgotten_records);
 }
 
@@ -597,7 +601,7 @@ static void model_step(model *self, source *from) {
     } else if (action < 29) {
         model_snapshot(self, from);
     } else if (action == 29) {
-        model_newline(self);
+        model_newline(self, from);
     } else if (action == 30) {
         model_invalid(self, from);
     } else if (action < 34) {

@@ -327,7 +327,8 @@ ed_result ed_document_edit(ed_document *document, const ed_edit_batch *batch, ed
     return ED_OK;
 }
 
-ed_result ed_document_newline_set(ed_document *document, bool is_pair, ed_answer *answer) {
+ed_result ed_document_newline_set(
+    ed_document *document, bool is_pair, bool continues, ed_answer *answer) {
     ED_ASSERT(document != NULL);
     ED_ASSERT(answer != NULL);
     *answer = (ed_answer){.missing_bytes = 0};
@@ -341,9 +342,10 @@ ed_result ed_document_newline_set(ed_document *document, bool is_pair, ed_answer
         ed_record_drop(document, ed_history_at(history, history->undo_count));
     }
     ed_record *record = ed_history_add(history);
+    const bool opens = !continues || history->undo_count == 1;
     *record = (ed_record){
         .slot = document->newline_is_pair ? 1U : 0U,
-        .flags = ED_RECORD_NEWLINE | ED_RECORD_OPENS,
+        .flags = opens ? ED_RECORD_NEWLINE | ED_RECORD_OPENS : ED_RECORD_NEWLINE,
         .content = document->content,
     };
     ed_recovery_follow_added(document, history->undo_count - 1U);

@@ -77,8 +77,21 @@ else()
 
   # What the tests of Monaco did, in documents of ours.
   editor_test(text_replay tests/parity/text_replay.c tests/parity/search_replay.c
-    tests/parity/replay.c tools/json/json.c ${app})
+    tests/parity/session_replay.c tests/parity/replay.c tools/json/json.c ${app})
   target_include_directories(text_replay PRIVATE tools/json)
+
+  # What is done of Monaco, and a file that breaks each rule about it.
+  editor_program(ledger tools/ledger/main.c tools/json/json.c)
+  target_include_directories(ledger PRIVATE tools/json)
+  add_test(NAME ledger COMMAND ledger "${PROJECT_SOURCE_DIR}" "${parity_folder}/ledger.json")
+  foreach(sample IN ITEMS "pending:pending in a closed phase" "reason:it does not say why"
+      "place:it does not say where it is" "approval:nobody approved it")
+    string(REGEX REPLACE ":.*" "" name "${sample}")
+    string(REGEX REPLACE ".*:" "" expected "${sample}")
+    add_test(NAME sample_ledger_${name} COMMAND ${CMAKE_COMMAND} -D "EXPECTED=${expected}"
+      -P "${PROJECT_SOURCE_DIR}/cmake/check_rejected.cmake" -- $<TARGET_FILE:ledger>
+      "${PROJECT_SOURCE_DIR}" "${PROJECT_SOURCE_DIR}/tests/samples/ledger_${name}.json")
+  endforeach()
 
   # Only run by hand: a time is not a test. Here it is only seen that it still works.
   editor_program(text_bench bench/text.c bench/corpus.c bench/report.c tests/test.c)
