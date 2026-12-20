@@ -55,6 +55,7 @@ typedef struct ed_recovery {
     uint32_t edits_wait;   // After one that could not start.
     uint32_t nodes_after;  // In use when the last one that joined ended.
     uint64_t cycles;       // How many have ended.
+    uint64_t trees_cut;    // Moves that took many pieces out at once. They cost the most.
     uint32_t blocks_spare; // Nobody else may use the last ones.
 } ed_recovery;
 

@@ -16,6 +16,7 @@
 #include <stdint.h>
 
 #define WAIT_EDITS 256U // After a recovery that found nothing. Looking goes over every block.
+#define HURRY 4U        // Times as many steps when there is little left.
 #define VAIN_CYCLES_MAX 16U
 #define MISSING_BYTES_MIN 65536U
 // Besides the tree: the new piece, and a small tree for what was removed.
@@ -54,8 +55,11 @@ void ed_room_tidy(ed_document *document, uint32_t steps) {
     const ed_tree_nodes *nodes = &document->nodes;
     const bool is_late = document->blocks.count_free <= ed_recovery_blocks_kept(document) + 1U ||
                          nodes->count_free < nodes->count_total / 4U;
-    const uint32_t steps_now = is_late ? steps * 4U : steps;
+    const uint32_t steps_now = is_late ? steps * HURRY : steps;
+    // In a hurry, the moves that cost the most are still few, or a person would notice that key.
+    const uint64_t trees_cut_max = recovery->trees_cut + (HURRY / 2U * (uint64_t)steps);
     for (uint32_t step = 0; step < steps_now; step += 1) {
+        if (recovery->trees_cut == trees_cut_max) return;
         if (recovery->phase == ED_RECOVERY_NONE) return;
         if (!ed_recovery_step(document)) return;
     }

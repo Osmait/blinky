@@ -218,6 +218,7 @@ static uint32_t range_move(
     };
     ed_tree_run removed;
     const uint32_t tree = ed_tree_replace(&document->nodes, root, &change, &removed);
+    document->recovery.trees_cut += tree == ED_TREE_NONE ? 0U : 1U;
     removed_drop(document, &removed, tree);
     return from + moved;
 }
