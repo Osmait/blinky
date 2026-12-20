@@ -23,14 +23,14 @@ typedef struct layout_row {
 
 typedef struct layout_constant {
     char name[NAME_BYTES];
-    int32_t value;
+    int64_t value;
 } layout_constant;
 
 #define STRUCT(owner)                                                                              \
     {.name = #owner, .number = (uint32_t)sizeof(owner), .alignment = (uint32_t)alignof(owner)}
 #define FIELD(owner, field, kind)                                                                  \
     {.name = #field, .type = #kind, .number = (uint32_t)offsetof(owner, field)}
-#define CONSTANT(constant) {.name = #constant, .value = (int32_t)(constant)}
+#define CONSTANT(constant) {.name = #constant, .value = (int64_t)(constant)}
 
 static const layout_row layout_rows[] = {
     STRUCT(blk_allocator),
@@ -118,6 +118,20 @@ static const layout_row layout_rows[] = {
     FIELD(blk_grammar, numbers, pointer),
     FIELD(blk_grammar, text, pointer),
     FIELD(blk_grammar, text_bytes, u64),
+    STRUCT(blk_token),
+    FIELD(blk_token, start, u32),
+    FIELD(blk_token, type, u32),
+    FIELD(blk_token, language, u32),
+    STRUCT(blk_line_colours),
+    FIELD(blk_line_colours, size, u32),
+    FIELD(blk_line_colours, state, u32),
+    FIELD(blk_line_colours, text_bytes, u64),
+    FIELD(blk_line_colours, text, pointer),
+    FIELD(blk_line_colours, tokens, pointer),
+    FIELD(blk_line_colours, tokens_max, u32),
+    FIELD(blk_line_colours, tokens_count, u32),
+    FIELD(blk_line_colours, outcome, u32),
+    FIELD(blk_line_colours, is_cut, u32),
 };
 
 static const layout_constant layout_constants[] = {
@@ -148,6 +162,11 @@ static const layout_constant layout_constants[] = {
     CONSTANT(BLK_SEARCH_END),
     CONSTANT(BLK_SEARCH_FOUND),
     CONSTANT(BLK_SEARCH_MORE),
+    CONSTANT(BLK_LANGUAGE_UNKNOWN),
+    CONSTANT(BLK_COLOURS_GOOD),
+    CONSTANT(BLK_COLOURS_TOO_LONG),
+    CONSTANT(BLK_COLOURS_WRONG),
+    CONSTANT(BLK_COLOURS_SLOW),
 };
 
 // Writing ----------------------------------------------------------------------------------------

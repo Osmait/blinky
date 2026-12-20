@@ -1,6 +1,8 @@
-//! What a project in Zig does with a document: memory of its own, an edit, and undo.
+//! What a project in Zig does: a document with memory of its own, an edit, undo, and the colours of
+//! a line.
 const std = @import("std");
 const blinky = @import("blinky");
+const grammars = @import("blinky_grammars");
 
 const Heap = struct {
     alive: u32 = 0,
@@ -50,5 +52,38 @@ test "a document" {
     try check(blinky.blk_document_undo(document, null));
     try std.testing.expectEqual(5, blinky.blk_text_end(blinky.blk_document_text(document)).byte);
     try check(blinky.blk_document_destroy(document));
+    try std.testing.expectEqual(0, heap.alive);
+}
+
+test "colours" {
+    var heap: Heap = .{};
+    const allocator: blinky.blk_allocator = .{
+        .context = &heap,
+        .allocate = Heap.allocate,
+        .release = Heap.release,
+    };
+    // Each translated header has its own name for the same struct.
+    const zig: [*c]const blinky.blk_grammar = @ptrCast(grammars.blk_grammar_zig());
+    var languages: ?*blinky.blk_languages = null;
+    try check(blinky.blk_languages_create(&allocator, &zig, 1, &languages));
+    var lexer: ?*blinky.blk_lexer = null;
+    try check(blinky.blk_lexer_create(&allocator, languages, &lexer));
+    var tokens: [16]blinky.blk_token = undefined;
+    const text = "const a = 1;";
+    var line: blinky.blk_line_colours = .{
+        .size = @sizeOf(blinky.blk_line_colours),
+        .text = text,
+        .text_bytes = text.len,
+        .tokens = &tokens,
+        .tokens_max = tokens.len,
+    };
+    try check(blinky.blk_lexer_start(lexer, 0, &line.state));
+    try check(blinky.blk_lexer_line(lexer, &line));
+    var name: [*c]const u8 = null;
+    var name_bytes: u64 = 0;
+    try check(blinky.blk_lexer_type(lexer, tokens[0].type, &name, &name_bytes));
+    try std.testing.expectEqualStrings("keyword.zig", name[0..name_bytes]);
+    blinky.blk_lexer_destroy(lexer);
+    blinky.blk_languages_destroy(languages);
     try std.testing.expectEqual(0, heap.alive);
 }

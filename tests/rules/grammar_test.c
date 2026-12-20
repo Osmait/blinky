@@ -105,7 +105,7 @@ static void a_broken_grammar_breaks_nothing(void) {
         colours_lexer(languages, &limits, 0, &lexer);
         const uint32_t start = bk_lexer_start(&lexer, 0);
         static const char line[] = "[a.b] c = \"d\\n\" # 12.5";
-        bk_token tokens[8];
+        blk_token tokens[8];
         bk_line_colours colours = {.tokens = tokens, .tokens_max = 8};
         if (start != BK_LEXER_NONE) {
             bk_lexer_colour(&lexer, 0, start,

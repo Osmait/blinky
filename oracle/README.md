@@ -8,9 +8,13 @@ JavaScript: it reads what is written in that language.
 | `ledger.mjs` | Writes `parity/ledger.json`, the list of everything in Monaco. `--check` says whether it is up to date |
 | `record.mjs` | Runs the tests of Monaco about text and saves all that they do. It adds its hooks while Monaco loads, and changes no file |
 | `patterns.mjs` | Writes `parity/recorded/patterns.jsonl`: every pattern of the grammars and the language files, with what V8 answers |
-| `grammars.mjs` | Loads the grammars of monaco-editor |
-| `grammars-write.mjs` | Writes `grammars/`: each grammar of monaco-editor as data in C |
+| `grammars.mjs` | Loads the languages: the ones of monaco-editor, and the ones of `own/` |
+| `own/` | The languages that Monaco has no grammar for: JSON, Zig, TOML, Make, CMake and plain text |
+| `convert.mjs` | Turns a grammar, and the rules of its language, into the numbers and texts that the core reads |
+| `grammars-write.mjs` | Writes `grammars/`: each language as data in C |
 | `tokens.mjs` | Writes `parity/recorded/tokens.jsonl`: the colours that Monaco gives to some lines, with every grammar |
+| `rules.mjs` | Writes `parity/recorded/rules.jsonl`: words, indentation, Enter and names of files, with every language |
+| `monarch.mjs` | Writes `parity/recorded/monarch.jsonl`: the tests of VS Code about Monarch, and grammars made by chance |
 | `text.mjs` | Turns what the tests of Monaco about text did into steps, in `parity/recorded/text.jsonl` |
 | `sessions.mjs` | Makes random sessions of edits, undo and markers in its text model, in `parity/recorded/sessions.jsonl` |
 | `lib.mjs` | What both need |
@@ -21,7 +25,8 @@ the same is `different`, with its reason.
 ## Doing it again
 
 It needs a compiled copy of VS Code at the commit that `PLAN.md` fixes. Nobody needs it to run the tests.
-DEFINITIONS is the folder `esm/vs/languages/definitions` of the package `monaco-editor` 0.57.0.
+DEFINITIONS is the folder `esm/vs/languages/definitions` of the package `monaco-editor` 0.57.0. JSON_FOLDER
+has its scanner of JSON in `vs/`, and the package `jsonc-parser` in `external/`.
 
 ```sh
 node oracle/record.mjs VSCODE build/oracle/text.jsonl
@@ -29,18 +34,22 @@ node oracle/text.mjs build/oracle/text.jsonl parity/recorded/text.jsonl
 node oracle/sessions.mjs VSCODE parity/recorded/sessions.jsonl 250
 node oracle/patterns.mjs VSCODE DEFINITIONS parity/recorded/patterns.jsonl
 node oracle/grammars-write.mjs DEFINITIONS grammars
-node oracle/tokens.mjs VSCODE DEFINITIONS parity/recorded/tokens.jsonl
+node oracle/tokens.mjs VSCODE DEFINITIONS JSON_FOLDER parity/recorded/tokens.jsonl
+node oracle/rules.mjs VSCODE DEFINITIONS parity/recorded/rules.jsonl
+node oracle/monarch.mjs VSCODE parity/recorded/monarch.jsonl
 node oracle/ledger.mjs VSCODE
 ```
 
 ## More sessions
 
-The repository has 250. With a compiled copy of VS Code there can be any number:
+The repository has 250, and 150 grammars made by chance. With a compiled copy of VS Code there can be any number:
 
 ```sh
 node oracle/sessions.mjs VSCODE more.jsonl 1000 20001
 build/gcc/text_replay more.jsonl
+node oracle/monarch.mjs VSCODE grammars.jsonl 900 11
+build/gcc/monarch_replay grammars.jsonl
 ```
 
-The 20th of December of 2026, 12,000 sessions with 970,000 steps had no difference. They avoid the cases of
+The 20th of December of 2026, 12,000 sessions with 970,000 steps had no difference, nor 3,433 grammars. They avoid the cases of
 `docs/DIVERGENCES.md`, and each of those has its own test.

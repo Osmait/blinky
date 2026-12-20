@@ -1,5 +1,7 @@
 #include "rules/lexer_line.h"
 
+#include "blinky.h"
+
 #include "base/assert.h"
 #include "base/memory.h"
 #include "base/utf8.h"
@@ -82,8 +84,8 @@ static void paint_token(painter *self, uint32_t at, uint32_t type, uint32_t lang
         return;
     }
     BK_ASSERT(colours->tokens_count < colours->tokens_max);
-    colours->tokens[colours->tokens_count] = (bk_token){
-        .at = at, .type = type, .language = language};
+    colours->tokens[colours->tokens_count] = (blk_token){
+        .start = at, .type = type, .language = language};
     colours->tokens_count += 1;
 }
 
@@ -292,6 +294,9 @@ static bool scan_open_groups(painter *self, scan *now, const bk_action *action) 
         return paint_fail(self, BK_LINE_WRONG);
     }
     for (uint32_t group = 1; group < now->match.groups; group += 1) {
+        const uint32_t place = 2U * group;
+        // Monaco stops too at a group that did not take part.
+        if (now->match.places[place] == BK_PLACE_NONE) return paint_fail(self, BK_LINE_WRONG);
         total += bk_lexer_group(&now->match, group).size;
     }
     if (total != now->match.whole.size) return paint_fail(self, BK_LINE_WRONG);
@@ -300,8 +305,6 @@ static bool scan_open_groups(painter *self, scan *now, const bk_action *action) 
     now->groups = action;
     now->group_next = 0;
     now->groups_left = action->token;
-    // At the end of a line there may be empty ones left.
-    now->is_forced = now->groups_left > 0 || now->is_forced;
     return true;
 }
 
@@ -528,7 +531,6 @@ static bool scan_turn(painter *self, scan *now, frame *piece, bool *is_entering)
         now->at -= matched < now->at ? matched : now->at;
         matched = 0;
     }
-    now->is_forced = now->groups_left > 0;
     const bool has_embedded = entering.embedded != BK_LEXER_NONE;
     if (!is_rematch || !has_embedded) {
         if (matched == 0) {
@@ -586,13 +588,13 @@ static bool painter_run(painter *self) {
     return true;
 }
 
-static bool line_is_long(const bk_line_text *line) {
+static bool line_is_long(const bk_line_text *line, uint32_t units_max) {
     BK_ASSERT(line->text != NULL || line->size_bytes == 0);
-    if (line->size_bytes < BK_LINE_UNITS_MAX) return false;
+    if (line->size_bytes < units_max) return false;
     if (line->size_bytes > BK_LINE_BYTES_MAX) return true;
     const bk_utf8_counts counts = bk_utf8_count(line->text, line->size_bytes);
     BK_ASSERT(counts.units <= line->size_bytes);
-    return counts.units >= BK_LINE_UNITS_MAX;
+    return counts.units >= units_max;
 }
 
 void bk_lexer_colour(bk_lexer *lexer, uint32_t language, uint32_t state, const bk_line_text *line,
@@ -606,7 +608,8 @@ void bk_lexer_colour(bk_lexer *lexer, uint32_t language, uint32_t state, const b
         .last_type = BK_NAME_NONE};
     colours->tokens_count = 0;
     colours->is_cut = false;
-    colours->outcome = line_is_long(line) ? BK_LINE_TOO_LONG : BK_LINE_GOOD;
+    colours->outcome = line_is_long(line, lexer->limits.line_units) ? BK_LINE_TOO_LONG
+                                                                    : BK_LINE_GOOD;
     colours->state = state;
     lexer->room.steps_left = lexer->limits.steps_per_line;
     if (colours->outcome == BK_LINE_GOOD) {
@@ -621,7 +624,7 @@ void bk_lexer_colour(bk_lexer *lexer, uint32_t language, uint32_t state, const b
     }
     if (colours->outcome == BK_LINE_GOOD) return;
     const bk_name nothing = {.text = NULL, .size = 0};
-    colours->tokens[0] = (bk_token){
-        .at = 0, .type = bk_lexer_name_find(lexer, nothing), .language = language};
+    colours->tokens[0] = (blk_token){
+        .start = 0, .type = bk_lexer_name_find(lexer, nothing), .language = language};
     colours->tokens_count = 1;
 }

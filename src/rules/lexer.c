@@ -22,9 +22,10 @@ bk_lexer_limits bk_lexer_limits_usual(void) {
         .lines_max = 4096,
         .names_max = 2048,
         .names_bytes_max = 65536,
-        .ways_max = 32768,
+        .ways_max = 65536,
         .marks_words = 16384,
         .steps_per_line = 2000000,
+        .line_units = BK_LINE_UNITS_MAX,
     };
 }
 
@@ -56,6 +57,7 @@ bk_lexer bk_lexer_create(
         .drafts_max = 1024};
     BK_ASSERT(languages->count > 0);
     BK_ASSERT(limits->steps_per_line > 0);
+    BK_ASSERT(limits->line_units <= BK_LINE_UNITS_MAX);
     const uint64_t word = sizeof(uint64_t);
     bk_lexer lexer = {.languages = languages, .limits = *limits};
     lexer.names = bk_names_create(

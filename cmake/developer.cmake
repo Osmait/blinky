@@ -53,6 +53,8 @@ elseif(BLK_SANITIZERS MATCHES "fuzzer")
   blinky_fuzzer(document_fuzz tests/text/document_fuzz.c tests/text/document_model.c
     tests/text/document_check.c)
 else()
+  blinky_test(api_colours_test tests/api/colours_test.c tests/text/app.c)
+  target_link_libraries(api_colours_test PRIVATE blinky_grammars)
   blinky_test(api_convert_test tests/api/convert_test.c)
   blinky_test(api_document_test tests/api/document_test.c tests/text/app.c)
   blinky_test(api_layout_test tests/api/layout_test.c tools/json/json.c)
@@ -78,13 +80,16 @@ else()
   blinky_test(edit_test tests/text/edit_test.c tests/text/document_model.c ${app})
   blinky_test(graphemes_test tests/text/graphemes_test.c ${app})
   blinky_test(history_test tests/text/history_test.c)
-  blinky_test(language_test tests/rules/language_test.c tools/json/json.c ${colours})
+  blinky_test(language_test tests/rules/language_test.c tests/parity/grammar_record.c tools/json/json.c
+    ${colours})
   target_include_directories(language_test PRIVATE tools/json)
   blinky_test(lexer_test tests/rules/lexer_test.c ${colours})
   blinky_test(lexer_line_test tests/rules/lexer_line_test.c tools/json/json.c ${colours})
   target_include_directories(lexer_line_test PRIVATE tools/json)
   blinky_test(lexer_text_test tests/rules/lexer_text_test.c ${colours})
-  foreach(name IN ITEMS grammar_test grammar_data_test language_test lexer_test lexer_line_test lexer_text_test)
+  blinky_test(hostile_test tests/rules/hostile_test.c ${colours})
+  foreach(name IN ITEMS grammar_test grammar_data_test language_test lexer_test lexer_line_test lexer_text_test
+          hostile_test)
     target_link_libraries(${name} PRIVATE blinky_grammars)
   endforeach()
   blinky_test(letters_test tests/text/letters_test.c ${app})
@@ -108,6 +113,10 @@ else()
   target_include_directories(json_test PRIVATE tools/json)
 
   # What the tests of Monaco did, in documents of ours.
+  blinky_test(monarch_replay tests/parity/monarch_replay.c tests/parity/grammar_record.c
+    tools/json/json.c ${colours})
+  target_include_directories(monarch_replay PRIVATE tools/json)
+  target_link_libraries(monarch_replay PRIVATE blinky_grammars)
   blinky_test(text_replay tests/parity/text_replay.c tests/parity/search_replay.c
     tests/parity/session_replay.c tests/parity/replay.c tools/json/json.c ${app})
   target_include_directories(text_replay PRIVATE tools/json)
@@ -128,7 +137,11 @@ else()
   # Only run by hand: a time is not a test. Here it is only seen that it still works.
   blinky_program(text_bench bench/text.c bench/corpus.c bench/report.c tests/test.c)
   add_test(NAME text_bench COMMAND text_bench cjk 1)
-  set_tests_properties(text_bench PROPERTIES TIMEOUT 60 ENVIRONMENT "${sanitizer_environment}")
+  blinky_program(colour_bench bench/colour.c bench/report.c ${colours} tests/test.c)
+  target_link_libraries(colour_bench PRIVATE blinky_grammars)
+  add_test(NAME colour_bench COMMAND colour_bench c 1 "${PROJECT_SOURCE_DIR}/bench/colour.c")
+  set_tests_properties(text_bench colour_bench PROPERTIES TIMEOUT 60
+    ENVIRONMENT "${sanitizer_environment}")
 
   blinky_program(tidy tools/tidy/main.c tools/tidy/rules.c tools/tidy/samples.c tools/tidy/scan.c)
   target_include_directories(tidy PRIVATE tools/tidy)

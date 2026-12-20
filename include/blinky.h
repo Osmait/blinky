@@ -321,6 +321,88 @@ typedef struct blk_grammar {
     uint64_t text_bytes;
 } blk_grammar;
 
+// What is known about some languages: their colours, their words and their files. It never
+// changes, so every document and every thread can use the same one. A language is its place in the
+// list of grammars.
+typedef struct blk_languages blk_languages;
+
+// **Allocates** twice, and gives one back before it ends. The grammars are not used after it.
+// BLK_INVALID if the data of one is not good. `*languages` lives until it is destroyed.
+blk_result blk_languages_create(const blk_allocator *allocator, const blk_grammar *const *grammars,
+    uint32_t grammars_count, blk_languages **languages);
+
+// Everything that was made with them goes first.
+void blk_languages_destroy(blk_languages *languages);
+
+// By its id, as `cpp`, one of its other names, as `C++`, or its type, as `text/css`.
+// BLK_NOTHING_TO_DO if there is none.
+blk_result blk_language_find(
+    const blk_languages *languages, const uint8_t *name, uint64_t name_bytes, uint32_t *language);
+
+// Its id. Valid as long as the languages.
+blk_result blk_language_name(
+    const blk_languages *languages, uint32_t language, const uint8_t **name, uint64_t *name_bytes);
+
+// Colours -----------------------------------------------------------------------------------------
+
+// Colours code, line by line. Each line starts with the state at the end of the one before it. A
+// state and a type are numbers of this object, and the same number always means the same: when a
+// line ends as it did before, the lines after it keep their colours.
+typedef struct blk_lexer blk_lexer;
+
+// **Allocates**, once, 1.6 MiB. `*lexer` lives until it is destroyed.
+blk_result blk_lexer_create(
+    const blk_allocator *allocator, const blk_languages *languages, blk_lexer **lexer);
+void blk_lexer_destroy(blk_lexer *lexer);
+
+// Forgets every state and every type that it gave.
+void blk_lexer_clear(blk_lexer *lexer);
+
+// The state before the first line of a text.
+blk_result blk_lexer_start(blk_lexer *lexer, uint32_t language, uint32_t *state);
+
+// It is not one of the languages: the rest of the number is its name, as a type.
+#define BLK_LANGUAGE_UNKNOWN 0x80000000U
+
+// From here to the next one, or to the end of the line.
+typedef struct blk_token {
+    uint32_t start; // A byte of the line.
+    uint32_t type;
+    uint32_t language; // The one that coloured it, as CSS inside of HTML.
+} blk_token;
+
+#define BLK_COLOURS_GOOD 0U
+// Without these, the line has one token without a colour, and the next line starts as this one.
+#define BLK_COLOURS_TOO_LONG 1U // 20,000 letters, as in Monaco.
+#define BLK_COLOURS_WRONG 2U    // The grammar has a mistake there.
+#define BLK_COLOURS_SLOW 3U     // It asked for too much work.
+
+typedef struct blk_line_colours {
+    uint32_t size;  // sizeof(blk_line_colours)
+    uint32_t state; // The one before the line. It comes back as the one after it.
+    uint64_t text_bytes;
+    const uint8_t *text; // The line, without its line break.
+    blk_token *tokens;   // The room for them. An empty line may have none.
+    uint32_t tokens_max;
+    uint32_t tokens_count;
+    uint32_t outcome; // BLK_COLOURS_...
+    uint32_t is_cut;  // There were more tokens than room. The state is good.
+} blk_line_colours;
+
+// BLK_LIMIT_REACHED if there is no room for more states: after `blk_lexer_clear`, the text is
+// coloured again from its start.
+blk_result blk_lexer_line(blk_lexer *lexer, blk_line_colours *colours);
+
+// The name of a type, as `string.escape.cpp`. A theme looks for its longest start. Valid until the
+// next call with this object.
+blk_result blk_lexer_type(
+    const blk_lexer *lexer, uint32_t type, const uint8_t **name, uint64_t *name_bytes);
+
+// The language of a file, by its name, and then by its first line. BLK_NOTHING_TO_DO if nobody
+// knows. Each text may be NULL if it has no bytes.
+blk_result blk_lexer_language_of_file(blk_lexer *lexer, const uint8_t *path, uint64_t path_bytes,
+    const uint8_t *first_line, uint64_t first_line_bytes, uint32_t *language);
+
 // The library -------------------------------------------------------------------------------------
 
 // Called once, when the library finds that it is wrong or that it is used wrong, before the program

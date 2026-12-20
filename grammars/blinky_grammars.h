@@ -107,6 +107,10 @@ const blk_grammar *blk_grammar_plaintext(void);
 const blk_grammar *blk_grammar_toml(void);
 const blk_grammar *blk_grammar_zig(void);
 
+// All of them, in the order of above. It says how many there are, also if they do not fit. An app
+// that calls it links the data of every language, about 1 MiB.
+uint32_t blk_grammars_all(const blk_grammar **grammars, uint32_t grammars_max);
+
 #ifdef __cplusplus
 }
 #endif

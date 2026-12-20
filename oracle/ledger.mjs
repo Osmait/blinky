@@ -20,14 +20,19 @@ const folders = [
 	[/^editor\/test\/common\/(viewModel\/prefixSumComputer)/, '1', 'own', 'The sums are in the tree'],
 	[/^editor\/test\/common\/core\/(range|textEdit|stringEdit|textLength|positionOffset|lineRange)/, '2b'],
 	[/^editor\/test\/common\/core\/cursorColumns/, '2b'],
-	[/^editor\/test\/common\/core\/lineTokens/, '2a'],
+	[/^editor\/test\/common\/core\/lineTokens/, '2a', 'own', 'The tokens of a line are a plain list here'],
 	[/^editor\/test\/common\/core/, '2b'],
 	[/^platform\/undoRedo/, '5b'],
 	[/^base\/test\/common\/(filters|fuzzyScorer)/, '5b'],
 	[/^base\/test\/common\/diff/, '5a'],
 	[/^editor\/test\/common\/model\/(intervalTree|modelDecorations|modelInjectedText|annotations)/, '3'],
 	[/^editor\/test\/common\/model/, '4'],
-	[/^editor\/test\/common\/(modes|languages)/, '2a'],
+	[/^editor\/test\/common\/modes\/supports\/(onEnter|characterPair)/, '2a', 'ported'],
+	[/^editor\/test\/common\/modes\/supports\/tokenization|^editor\/test\/common\/modes\/textToHtml/, 'app'], // Themes, and HTML.
+	[/^editor\/test\/common\/modes\/languageSelector/, '5c'],
+	[/^editor\/test\/common\/(modes\/linkComputer|languages\/defaultDocumentColors)/, '4'],
+	[/^editor\/test\/common\/(modes|languages)/, '2b'], // What typing asks of a language.
+	[/^editor\/standalone\/test\/browser\/monarch/, '2a', 'ported'],
 	[/^editor\/test\/common\/(diff|controller)|^editor\/test\/node\/diffing/, name => name.includes('controller') ? '2b' : '5a'],
 	[/^editor\/test\/common\/services\/(semantic|findSection|unicode)/, '4'],
 	[/^editor\/test\/common\/services/, 'app'],
@@ -100,7 +105,9 @@ for (const test of recorded) {
 	add(file, test.title, stateOfText(test));
 }
 
-function placeOf(file) {
+function placeOf(file, name) {
+	// The pairs are from 2a, and typing decides with them.
+	if (file.endsWith('supports/characterPair.test.ts') && name.startsWith('shouldAutoClosePair')) { return placed('2b'); }
 	const feature = file.match(/^editor\/contrib\/(\w+)\//)?.[1];
 	if (feature) { return placed(phaseOfFeature(feature)); }
 	const found = folders.find(([pattern]) => pattern.test(file));
@@ -121,18 +128,17 @@ const files = [...tests('editor'), ...tests('platform/undoRedo'), 'base/test/com
 for (const file of files) {
 	if (played.has(file)) { continue; }
 	const text = fs.readFileSync(path.join(source, file), 'utf8');
-	const place = placeOf(file);
 	let made = 0;
 	for (const [, name] of text.matchAll(/(?<![\w.])test(?:\.skip)?\(\s*(?:(?:'((?:[^'\\]|\\.)*)'|"((?:[^"\\]|\\.)*)"|`((?:[^`\\]|\\.)*)`)\s*,|(?=\w))/g)
 		.map(m => [m, m[1] ?? m[2] ?? m[3]])) {
-		if (name === undefined) { made++; } else { add(file, name, place); }
+		if (name === undefined) { made++; } else { add(file, name, placeOf(file, name)); }
 	}
-	if (made > 0) { add(file, `(${made} more places that make tests with a name of their own)`, place); }
+	if (made > 0) { add(file, `(${made} more places that make tests with a name of their own)`, placeOf(file, '')); }
 }
 
 // -------------------------------------------------------------------------------- Features and options
 
-const mine = [ // What phase 1 gives, with its tests here.
+const mine = [ // What is here and is not a folder of `contrib`, with its tests.
 	['text buffer', 'src/text/document.h', 'document_test, edit_test, text_replay'],
 	['line endings', 'src/text/source.h', 'source_test, edit_test, text_replay'],
 	['positions and offsets', 'src/text/positions.h', 'positions_test, text_replay'],
@@ -141,22 +147,50 @@ const mine = [ // What phase 1 gives, with its tests here.
 	['markers that follow the text', 'src/text/anchors.h', 'anchors_test, text_replay'],
 	['search of a literal text', 'src/text/search.h', 'search_test, text_replay'],
 	['graphemes', 'src/text/graphemes.h', 'grapheme_test, graphemes_test'],
-].map(([name, where, checks]) => ({ name, phase: '1', state: name === 'graphemes' ? 'different' : 'ported', here: where, tests: checks,
+	['regular expressions of the languages', 'src/rules/pattern_match.h', 'pattern_parse_test, pattern_match_test, pattern_fuzz', '2a'],
+	['Monarch', 'src/rules/lexer_line.h', 'lexer_line_test, monarch_replay, hostile_test, lexer_fuzz', '2a'],
+	['the languages of monaco-editor', 'grammars/', 'grammar_test, lexer_line_test', '2a'],
+	['words, indentation, Enter and pairs of each language', 'src/rules/language.h', 'language_test', '2a'],
+].map(([name, where, checks, phase = '1']) => ({ name, phase, state: name === 'graphemes' ? 'different' : 'ported', here: where, tests: checks,
 	why: name === 'graphemes' ? 'UAX #29 whole: docs/DIVERGENCES.md' : undefined }));
 const contrib = fs.readdirSync(path.join(source, 'editor/contrib')).sort().map(name => {
 	const [phase, state] = placed(phaseOfFeature(name));
 	return { name, phase, state };
 });
 const options = fs.readFileSync(path.join(source, 'editor/common/config/editorOptions.ts'), 'utf8')
-	.match(/export const enum EditorOption \{([^}]*)\}/)[1].match(/\w+/g);
+	.match(/export const enum EditorOption \{([^}]*)\}/)[1].replace(/\/\/.*/g, '').match(/\w+/g);
+// What an option changes in the core. The others only change how the app paints, or when it asks.
+const phaseOfOption = {
+	'2b': ['autoClosingBrackets', 'autoClosingComments', 'autoClosingDelete', 'autoClosingOvertype', 'autoClosingQuotes', 'autoIndent',
+		'autoIndentOnPaste', 'autoIndentOnPasteWithinString', 'autoSurround', 'columnSelection', 'comments', 'doubleClickSelectsBlock',
+		'dragAndDrop', 'emptySelectionClipboard', 'linkedEditing', 'multiCursorLimit', 'multiCursorMergeOverlapping', 'multiCursorPaste',
+		'overtypeOnPaste', 'readOnly', 'selectedTextMatchMode', 'stickyTabStops', 'trimWhitespaceOnDelete', 'unusualLineTerminators',
+		'useTabStops', 'wordSegmenterLocales', 'wordSeparators'],
+	'3': ['accessibilityPageSize', 'allowVariableLineHeights', 'cursorSurroundingLines', 'cursorSurroundingLinesStyle',
+		'effectiveFullwidthCharacterWidth', 'fullwidthCharacterWidth', 'lineHeight', 'lineNumbers', 'padding', 'renderControlCharacters',
+		'renderFinalNewline', 'renderWhitespace', 'revealHorizontalRightPadding', 'scrollBeyondLastColumn', 'scrollBeyondLastLine',
+		'stopRenderingLineAfter', 'wordBreak', 'wordWrap', 'wordWrapBreakAfterCharacters', 'wordWrapBreakBeforeCharacters', 'wordWrapColumn',
+		'wordWrapOverride1', 'wordWrapOverride2', 'wrapOnEscapedLineFeeds', 'wrappingIndent', 'wrappingInfo', 'wrappingStrategy'],
+	'4': ['bracketPairColorization', 'colorDecorators', 'colorDecoratorsLimit', 'defaultColorDecorators', 'folding', 'foldingImportsByDefault',
+		'foldingMaximumRegions', 'foldingStrategy', 'guides', 'links', 'matchBrackets', 'occurrencesHighlight', 'selectionHighlight',
+		'selectionHighlightMaxLength', 'selectionHighlightMultiline', 'smartSelect', 'stickyScroll', 'unicodeHighlighting'],
+	'5a': ['find'],
+	'5b': ['acceptSuggestionOnCommitCharacter', 'acceptSuggestionOnEnter', 'codeLens', 'formatOnPaste', 'formatOnType', 'gotoLocation',
+		'inlayHints', 'inlineSuggest', 'lightbulb', 'occurrencesHighlightFromAllProviders', 'parameterHints', 'quickSuggestions', 'renameOnType',
+		'snippetSuggestions', 'suggest', 'suggestOnTriggerCharacters', 'suggestSelection', 'tabCompletion'],
+};
+const unknownOption = Object.values(phaseOfOption).flat().find(name => !options.includes(name));
+if (unknownOption) { throw new Error(`Monaco has no option ${unknownOption}`); }
 
 const ledger = {
 	'//': 'Written by oracle/ledger.mjs. docs/PARITY.md says what each state means.',
 	pin: 'efda38e70c05a91a89e6d8261990aa2463b935bd',
 	closed: ['0'],
 	features: [...mine, ...contrib],
-	// The phase of each option is decided when phase 2a starts.
-	options: options.map(name => ({ name, phase: '?', state: 'pending' })),
+	options: options.map(name => {
+		const [phase, state] = placed(Object.keys(phaseOfOption).find(each => phaseOfOption[each].includes(name)) ?? 'app');
+		return { name, phase, state };
+	}),
 	tests: [...groups.values()],
 };
 

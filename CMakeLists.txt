@@ -25,6 +25,7 @@ endif()
 
 # Each file is written here by hand, so that a forgotten one is noticed.
 set(blinky_sources
+  src/api/colours.c
   src/api/convert.c
   src/api/document.c
   src/api/layout.c

@@ -1,6 +1,10 @@
 #include "rules/language.h"
 
+#include "blinky.h"
+
+#include "base/result.h"
 #include "json.h"
+#include "parity/grammar_record.h"
 #include "rules/colours.h"
 #include "rules/grammar.h"
 #include "rules/lexer.h"
@@ -20,7 +24,7 @@
 #define TEXT_BYTES_MAX 16384U
 
 static app_memory memory;
-static bk_languages *languages;
+static const bk_languages *languages;
 static bk_lexer lexer;
 static char record_text[RECORD_BYTES_MAX];
 static json_node nodes[NODES_MAX];
@@ -134,10 +138,7 @@ static void files_check(const json *record, uint32_t list) {
     }
 }
 
-static void language_check(const json *record) {
-    char name[64] = "";
-    (void)json_text(record, json_member(record, 0, "language"), name, sizeof(name) - 1U);
-    const uint32_t index = colours_language(languages, name);
+static void language_check(const json *record, uint32_t index) {
     const bk_language *language = &languages->languages[index];
     const uint32_t comments = json_member(record, 0, "comments");
     TEST_CHECK(name_is(language->own.comment, text_at(record, comments, 0, 0)));
@@ -162,7 +163,9 @@ static void file_check(const char *path) {
         TEST_CHECK(json_parse(&record));
         const uint32_t files = json_member(&record, 0, "files");
         if (files == JSON_NONE) {
-            language_check(&record);
+            char name[64] = "";
+            (void)json_text(&record, json_member(&record, 0, "language"), name, sizeof(name) - 1U);
+            language_check(&record, colours_language(languages, name));
         } else {
             files_check(&record, files);
         }
@@ -175,6 +178,35 @@ static void file_check(const char *path) {
 static void every_answer_is_the_one_of_monaco(void) {
     languages_open();
     file_check(TEST_PARITY_FOLDER "/recorded/rules.jsonl");
+}
+
+// Each test of VS Code has a small language of its own.
+static void enter_and_pairs_as_in_the_tests_of_vscode(void) {
+    FILE *file = fopen(TEST_PARITY_FOLDER "/recorded/supports.jsonl", "r");
+    TEST_CHECK(file != NULL);
+    languages_open();
+    const bk_languages *all = languages;
+    const blk_allocator allocator = app_allocator(&memory);
+    uint32_t count = 0;
+    while (fgets(record_text, sizeof(record_text), file) != NULL) {
+        json record = {.text = record_text,
+            .text_bytes = (uint32_t)strlen(record_text),
+            .nodes = nodes,
+            .nodes_max = NODES_MAX};
+        TEST_CHECK(json_parse(&record));
+        blk_grammar grammar;
+        grammar_record_read(&record, json_member(&record, 0, "grammar"), 0, &grammar);
+        const blk_grammar *pointer = &grammar;
+        bk_languages *one = NULL;
+        TEST_CHECK(bk_languages_create(&allocator, &pointer, 1, &one) == BK_OK);
+        languages = one;
+        language_check(&record, 0);
+        bk_languages_destroy(one);
+        count += 1;
+    }
+    languages = all;
+    TEST_CHECK(fclose(file) == 0);
+    TEST_CHECK(count == 17);
 }
 
 static void colours_say_what_they_are_for(void) {
@@ -210,6 +242,7 @@ int main(int argc, char **argv) {
     if (argc > 1) return EXIT_SUCCESS;
     static const test_case cases[] = {
         TEST_CASE(every_answer_is_the_one_of_monaco),
+        TEST_CASE(enter_and_pairs_as_in_the_tests_of_vscode),
         TEST_CASE(colours_say_what_they_are_for),
         TEST_CASE(misuse_stops_the_program),
     };

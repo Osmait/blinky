@@ -25,13 +25,20 @@ const spaces = ['', ' ', '\t', '    ', '\u00a0', '\u3000'];
 const pieces = ['/**', '/*', '*/', ' * ', ' */', '//', '///', '//!', '#', '#region', '#endregion', '//#region x', '<div>', '</div>', '<br>', '{',
 	'}', '(', ')', '[', ']', 'begin', 'end', 'begins', 'xend', 'do', 'if x then', 'else', 'endif', 'if (a)', 'for (;;)', 'case 1:', 'default:', 'def f:',
 	'class A', 'return x', '"a b"', '\'', 'ña', '😀', 'a.b', '-1.5', '3.14x', '$a', '@b', 'x-y', ':', ';', '\\\\', '- [ ]', '1.', '> '];
-const compose = () => Array.from({ length: below(4) }, () => pick(spaces) + pick(pieces)).join('') + pick(spaces);
-const line = () => below(2) ? compose() : pick(texts);
+// The brackets of the language are there more than anything else, also glued to a letter.
+let own = [];
+const piece = () => own.length > 0 && below(2) ? pick(['', '', 'x']) + pick(own) + pick(['', '', 'x']) : pick(pieces);
+const compose = () => Array.from({ length: below(4) }, () => pick(spaces) + piece()).join('') + pick(spaces);
+const line = () => below(3) ? compose() : pick(texts);
+// Without spaces, and longer than what is looked at in one go.
+const glued = () => Array.from({ length: 5 + below(60) }, () => pick(['a', 'b_', '1', '-', '.', 'ñ', '😀'])).join('');
+const long = () => pick([() => Array.from({ length: 30 }, () => pick(texts)).join(' '), () => `${glued()}${'😀a'.repeat(400)}${glued()}`])();
 const bytes = (text, at) => Buffer.byteLength(text.slice(0, at));
 
 const grammars = await grammarsLoad(definitions);
 const out = [];
 for (const { name, conf } of grammars) {
+	own = (conf?.brackets ?? []).flat();
 	const rules = new ResolvedLanguageConfiguration(name, conf ?? {});
 	const notIn = x => ['String', 'Comment', 'RegEx'].reduce((sum, each, index) => sum | (x[`_in${each}`] === false ? 1 << index : 0), 0);
 	const pairs = {
@@ -41,13 +48,14 @@ for (const { name, conf } of grammars) {
 	const comments = [rules.comments?.lineCommentToken ?? '', rules.comments?.blockCommentStartToken ?? '', rules.comments?.blockCommentEndToken ?? ''];
 	const words = [], indents = [], enters = [];
 	for (let turn = 0; turn < Number(count); turn++) {
-		// Some are longer than what Monaco looks at in one go.
-		const text = turn % 10 === 9 ? Array.from({ length: 30 }, () => pick(texts)).join(' ') : line();
+		const text = turn % 10 === 9 ? long() : turn % 3 === 0 ? glued() : line();
 		let at = below(text.length + 1);
 		// Never inside of an emoji.
 		if (/[\udc00-\udfff]/.test(text[at] ?? '')) { at--; }
 		const word = getWordAtText(at + 1, rules.getWordDefinition(), text, 0, { maxLen: 1000, windowSize: 15, timeBudget: 1e9 });
-		words.push([text, bytes(text, at), word ? bytes(text, word.startColumn - 1) : -1, word ? bytes(text, word.endColumn - 1) : -1]);
+		// Monaco may start a word with half an emoji, because it starts to look there. `docs/DIVERGENCES.md` says it.
+		const isHalf = [word?.startColumn, word?.endColumn].some(x => x && /[\udc00-\udfff]/.test(text[x - 1] ?? ''));
+		if (!isHalf) { words.push([text, bytes(text, at), word ? bytes(text, word.startColumn - 1) : -1, word ? bytes(text, word.endColumn - 1) : -1]); }
 		if (rules.indentRulesSupport) { const each = line(); indents.push([each, rules.indentRulesSupport.getIndentMetadata(each)]); }
 		const around = [line(), line(), line()], level = below(5);
 		const enter = rules.onEnter(level, ...around);

@@ -1,5 +1,7 @@
 // Any text in any language: the colours are in order, they are the same twice, also after
 // forgetting what nobody uses, and the rules of the language say places that are in the line.
+#include "blinky.h"
+
 #include "rules/colours.h"
 #include "rules/grammar.h"
 #include "rules/language.h"
@@ -48,10 +50,10 @@ static void forget(bk_lexer *lexer, uint32_t state) {
 static void colours_check(const bk_line_text *line, const bk_line_colours *colours) {
     TEST_CHECK(colours->tokens_count <= colours->tokens_max);
     for (uint32_t index = 0; index < colours->tokens_count; index += 1) {
-        const bk_token *token = &colours->tokens[index];
-        TEST_CHECK(token->at <= line->size_bytes);
-        TEST_CHECK(index == 0 || token->at > colours->tokens[index - 1U].at);
-        TEST_CHECK(token->at == line->size_bytes || !bk_utf8_is_tail(line->text[token->at]));
+        const blk_token *token = &colours->tokens[index];
+        TEST_CHECK(token->start <= line->size_bytes);
+        TEST_CHECK(index == 0 || token->start > colours->tokens[index - 1U].start);
+        TEST_CHECK(token->start == line->size_bytes || !bk_utf8_is_tail(line->text[token->start]));
     }
 }
 
@@ -59,9 +61,9 @@ static void same_check(const bk_line_colours colours[2]) {
     TEST_CHECK(colours[0].outcome == colours[1].outcome);
     TEST_CHECK(colours[0].tokens_count == colours[1].tokens_count);
     for (uint32_t index = 0; index < colours[0].tokens_count; index += 1) {
-        const bk_token *first = &colours[0].tokens[index];
-        const bk_token *second = &colours[1].tokens[index];
-        TEST_CHECK(first->at == second->at);
+        const blk_token *first = &colours[0].tokens[index];
+        const blk_token *second = &colours[1].tokens[index];
+        TEST_CHECK(first->start == second->start);
         const bk_name type = bk_lexer_name(&lexers[0], first->type);
         const bk_name other = bk_lexer_name(&lexers[1], second->type);
         TEST_CHECK(type.size == other.size);
@@ -91,7 +93,7 @@ static void rules_check(uint32_t language, const bk_line_text *line) {
 }
 
 int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size_bytes) {
-    static bk_token tokens[2][TOKENS_MAX];
+    static blk_token tokens[2][TOKENS_MAX];
     if (languages == NULL) lexers_open();
     if (size_bytes < 1 || !bk_utf8_is_valid(&data[1], size_bytes - 1U)) return 0;
     const uint32_t language = data[0] % languages->count;

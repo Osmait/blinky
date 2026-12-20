@@ -30,6 +30,18 @@ bk_name bk_lexer_group(const bk_lexer_match *match, uint32_t group) {
     return (bk_name){.text = &match->text[start], .size = end - start};
 }
 
+// What a group is inside another text. One that did not take part has a name, as in JavaScript.
+static bk_name group_written(const bk_lexer_match *match, uint32_t group) {
+    static const char missing[] = "undefined";
+    BK_ASSERT(match->groups > 0);
+    BK_ASSERT(group < 100);
+    const uint32_t place = 2U * group;
+    if (group < match->groups && match->places[place] == BK_PLACE_NONE) {
+        return (bk_name){.text = (const uint8_t *)missing, .size = sizeof(missing) - 1U};
+    }
+    return bk_lexer_group(match, group);
+}
+
 // The parts of `a.b.c`: the first one is `a`, and zero is all of it. Without that part, nothing.
 static bk_name state_part(bk_name state, uint32_t number) {
     BK_ASSERT(number < 100);
@@ -119,7 +131,7 @@ static uint32_t write_dollar(writer *self, const replacing *about, bk_name from,
         return 2U + digits;
     }
     if (!is_rule && digits > 0) {
-        write_part(self, bk_lexer_group(about->match, number), about->is_small, false);
+        write_part(self, group_written(about->match, number), about->is_small, false);
         return 1U + digits;
     }
     if (!is_rule && next == '#') {

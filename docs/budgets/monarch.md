@@ -7,8 +7,8 @@ it matches. The state at the end of a line is the one at the start of the next o
 
 | Object | Who makes it | Size |
 | --- | --- | --- |
-| The languages: every grammar that an app wants, compiled | The app, once. Nothing changes after that, so all its documents and threads share it | 30 KiB for a usual one, 5.4 MiB for the 86 of Monaco. Compiling needs 1.8 MiB more, which go back |
-| A lexer: the states that appeared, and the room to colour one line | One for each document | 1.2 MiB, and the system only gives what is touched |
+| The languages: every grammar that an app wants, compiled | The app, once. Nothing changes after that, so all its documents and threads share it | 45 KiB for C++, 6.3 MiB for all 95. Compiling needs 1.7 MiB more, which go back |
+| A lexer: the states that appeared, and the room to colour one line | One for each document | 1.6 MiB, and the system only gives what is touched |
 
 ## States are numbers
 
@@ -26,14 +26,33 @@ use never change.
 | --- | --- | --- |
 | Its length | 20,000 letters of UTF-16, as Monaco | It has no colours, and the state goes over it |
 | Steps of all its patterns together | 2 million | The same |
-| Ways that a pattern leaves open | 32,768 | The same. The longest line of VS Code needs more than 20,000 |
+| Ways that a pattern leaves open | 65,536 | The same. The longest line of VS Code needs more than 20,000, and a string of 10,000 letters in JavaScript more than 32,768 |
 | States | 4,096 stacks, 4,096 states and 2,048 names | It says that it is full, somebody makes room, and it is tried again |
 | Languages one inside of another | 8 | The line has no colours |
 
+A grammar that never ends in Monaco ends here at the limit of steps. Of 3,600 grammars made by chance, 200 were like that.
+
+## What each language knows besides its colours
+
+`grammars/` has the 89 languages of monaco-editor 0.57.0 that have data of their own, and six that Monaco has no grammar
+for: JSON, Zig, TOML, Make, CMake and plain text. Each one also says its words, its brackets and pairs, its comments,
+what Enter and the indentation do, and which files it has.
+
+## What an app sees
+
+`blk_languages` never changes, so one is enough for a whole app. `blk_lexer` colours a line from the state of the one
+before it, and is all that a piece of code outside of a document needs: a block inside a hover, or a line of a diff. The
+colours of a document, kept up to date while somebody types, come with the commands of phase 2b and use the same states.
+
 ## How it is checked
 
-- The colours that the Monarch of VS Code gives, recorded for 86 grammars. Each one reads lines of its own language and pieces
-  of all the others. The 20th of December of 2026, 52,000 more lines had no difference, and neither had 408,000 lines of
-  TypeScript, HTML and C++.
+- The colours that the Monarch of VS Code gives, recorded for the 95 languages. Each one reads lines of its own language and
+  pieces of all the others. The 20th of December of 2026, 52,000 more lines had no difference, and neither had 408,000
+  lines of TypeScript, HTML and C++, nor 150,000 hostile lines of JSON against the scanner of Monaco.
+- The tests of VS Code about Monarch, with their small grammars, and 142 grammars made by chance that use all that Monarch
+  has. That day, 3,433 more had no difference.
 - The same lines, forgetting everything after each one.
+- Lines that nobody writes by hand, as 20,000 brackets that never close, in every language: each one ends inside its
+  limit of steps (`hostile_test`). With the usual limits, in the 11 languages of the goals only rows of `[`, `{`, `#{`,
+  `${` and `0` reach it.
 - A grammar with numbers changed by chance, which has to be refused or to colour badly, and nothing else.

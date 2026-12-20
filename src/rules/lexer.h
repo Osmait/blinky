@@ -19,7 +19,7 @@
 #define BK_LEXER_LATE_MAX 16U
 // Letters of UTF-16, as Monaco. A longer line has no colours.
 #define BK_LINE_UNITS_MAX 20000U
-#define BK_LINE_BYTES_MAX (3U * BK_LINE_UNITS_MAX)
+#define BK_LINE_BYTES_MAX 60000U // Three for each one, at most.
 /// Only inside of `embedded`: the name of a language that nobody knows.
 #define BK_LANGUAGE_UNKNOWN 0x80000000U
 
@@ -66,6 +66,7 @@ typedef struct bk_lexer_limits {
     uint32_t ways_max;
     uint32_t marks_words;
     uint32_t steps_per_line;
+    uint32_t line_units; // A line with so many letters of UTF-16 has no colours.
 } bk_lexer_limits;
 
 /// What is usual. It takes 1 MiB.

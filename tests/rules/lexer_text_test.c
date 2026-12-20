@@ -52,7 +52,8 @@ static void every_dollar_is_replaced(void) {
     bk_lexer_match match = match_make("cpp");
     replaced_is(&match, "a.$1.$2", "a.Key.value");
     replaced_is(&match, "$S2-$s3-$S0", "Div-x-tag.Div.x");
-    replaced_is(&match, "[$3][$9][$S9]", "[][][]");
+    replaced_is(&match, "[$9][$S9]", "[][]");
+    replaced_is(&match, "x.$3", "x.undefined"); // What Monaco writes.
     replaced_is(&match, "$#/$$/$0/$", "Key=value/$/Key=value/$");
     replaced_is(&match, "$x$S", "$x$S");
     // In a grammar that ignores the case, what is put there has no capitals.

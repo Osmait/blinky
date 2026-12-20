@@ -11,4 +11,7 @@ Monaco decides the behaviour. Each difference is here, with its reason and its t
 | A command that changes nothing | It is one more undo, and it forgets the redo | Nothing happens | Nobody expects that undo does nothing | `edit_test.c` |
 | Markers inside of a text that is replaced, with `\r\n` | They keep their distance to its start with two units for each line break | One unit, as with `\n` | How a file is saved does not change where its markers are | `anchors_test.c` |
 | An emoji in a pattern without the flag `u` | It is two letters, so `.` takes half of it | It is one letter | Half a letter is not a place | `patterns.mjs` leaves them out |
+| A word next to many emoji, in a line of more than 1,000 letters | It may start with half an emoji | It starts with a whole one | Half a letter is not a place | `rules.mjs` leaves them out |
+| How long it looks for a word | 150 ms | A number of steps | The same line has always the same answer | `language_test.c` |
+| JSON with more than 2,000 lists inside of each other | It has colours | That line has none, and the next ones go on as before it | The state of a line has a limit | `lexer_line_test.c` |
 | A text that is only `\r` | Two line breaks | One | It is one | `source_test.c` |

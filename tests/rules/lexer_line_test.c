@@ -1,5 +1,7 @@
 #include "rules/lexer_line.h"
 
+#include "blinky.h"
+
 #include "json.h"
 #include "rules/colours.h"
 #include "rules/grammar.h"
@@ -24,7 +26,7 @@ static bk_languages *languages;
 static bk_lexer lexer;
 static char record_text[RECORD_BYTES_MAX];
 static json_node nodes[NODES_MAX];
-static bk_token tokens[TOKENS_MAX];
+static blk_token tokens[TOKENS_MAX];
 
 static void lexer_open(const bk_lexer_limits *limits) {
     if (languages == NULL) languages = colours_languages(&memory);
@@ -54,8 +56,8 @@ static void line_check(const json *record, uint32_t expected, const bk_line_colo
             const uint32_t node = json_item(record, expected, (3U * index) + each);
             TEST_CHECK(json_integer(record, node, &numbers[each]));
         }
-        const bk_token *token = &colours->tokens[index];
-        TEST_CHECK(token->at == numbers[0]);
+        const blk_token *token = &colours->tokens[index];
+        TEST_CHECK(token->start == numbers[0]);
         TEST_CHECK(
             text_is(record, types, (uint32_t)numbers[1], bk_lexer_name(&lexer, token->type)));
         TEST_CHECK(text_is(record, names, (uint32_t)numbers[2], language_name(token->language)));
@@ -163,6 +165,19 @@ static void what_is_too_much_has_no_colours(void) {
     TEST_CHECK(colour("cpp", "/* a", 4).outcome == BK_LINE_FULL);
 }
 
+// More than anybody writes. The state of a line has a limit.
+static void what_is_too_deep_has_no_colours(void) {
+    const bk_lexer_limits limits = bk_lexer_limits_usual();
+    lexer_open(&limits);
+    static char text[2500];
+    (void)memset(text, '[', sizeof(text));
+    const bk_line_colours good = colour("json", text, 1900);
+    TEST_CHECK(good.outcome == BK_LINE_GOOD);
+    const bk_line_colours deep = colour("json", text, sizeof(text));
+    TEST_CHECK(deep.outcome == BK_LINE_WRONG);
+    TEST_CHECK(deep.state == bk_lexer_start(&lexer, colours_language(languages, "json")));
+}
+
 static void tokens_that_do_not_fit_are_said(void) {
     const bk_lexer_limits limits = bk_lexer_limits_usual();
     lexer_open(&limits);
@@ -200,6 +215,7 @@ int main(int argc, char **argv) {
         TEST_CASE(every_colour_is_the_one_of_monaco),
         TEST_CASE(forgetting_changes_no_colour),
         TEST_CASE(what_is_too_much_has_no_colours),
+        TEST_CASE(what_is_too_deep_has_no_colours),
         TEST_CASE(tokens_that_do_not_fit_are_said),
         TEST_CASE(misuse_stops_the_program),
     };

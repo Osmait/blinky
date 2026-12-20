@@ -97,8 +97,8 @@ static void language_compile(loader *self, bk_arena *arena, bk_language *languag
     const uint32_t flags = loader_flags(self);
     const uint64_t rules_bytes = (uint64_t)sizeof(bk_pattern) * language->rules_count;
     const uint64_t guards_bytes = (uint64_t)sizeof(bk_pattern) * language->guards_count;
-    bk_pattern *patterns = bk_arena_take(arena, rules_bytes, alignof(bk_pattern));
-    bk_pattern *inside = bk_arena_take(arena, rules_bytes, alignof(bk_pattern));
+    bk_pattern *patterns = bk_arena_take(arena, rules_bytes + 1U, alignof(bk_pattern));
+    bk_pattern *inside = bk_arena_take(arena, rules_bytes + 1U, alignof(bk_pattern));
     bk_pattern *of_guards = bk_arena_take(arena, guards_bytes + 1U, alignof(bk_pattern));
     for (uint32_t index = 0; index < language->rules_count; index += 1) {
         // Without a pattern yet, every byte is tried.

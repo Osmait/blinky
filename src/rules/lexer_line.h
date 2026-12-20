@@ -1,17 +1,12 @@
 // Colours one line with Monarch.
 #pragma once
 
+#include "blinky.h"
+
 #include "rules/lexer.h"
 
 #include <stdbool.h>
 #include <stdint.h>
-
-/// From here to the next one, or to the end of the line.
-typedef struct bk_token {
-    uint32_t at;       // A byte of the line.
-    uint32_t type;     // The name of a colour, as `string.escape.cpp`. `bk_lexer_name` says it.
-    uint32_t language; // The one that coloured it, which may be inside of another one.
-} bk_token;
 
 typedef enum bk_line_outcome {
     BK_LINE_GOOD,
@@ -28,7 +23,7 @@ typedef struct bk_line_text {
 } bk_line_text;
 
 typedef struct bk_line_colours {
-    bk_token *tokens;
+    blk_token *tokens;
     uint32_t tokens_max;
     uint32_t tokens_count;
     bool is_cut;    // There were more tokens than room for them.

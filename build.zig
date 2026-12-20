@@ -5,6 +5,7 @@ const std = @import("std");
 
 // `cmake/check_zig.cmake` compares this list with the one of CMake.
 const sources = [_][]const u8{
+    "src/api/colours.c",
     "src/api/convert.c",
     "src/api/document.c",
     "src/api/layout.c",
@@ -47,6 +48,106 @@ const sources = [_][]const u8{
     "src/text/source.c",
 };
 
+// The languages: the module `blinky_grammars`, for an app that wants them.
+const grammars = [_][]const u8{
+    "grammars/abap.c",
+    "grammars/aes.c",
+    "grammars/all.c",
+    "grammars/apex.c",
+    "grammars/azcli.c",
+    "grammars/bat.c",
+    "grammars/bicep.c",
+    "grammars/c.c",
+    "grammars/cameligo.c",
+    "grammars/clojure.c",
+    "grammars/cmake.c",
+    "grammars/coffeescript.c",
+    "grammars/cpp.c",
+    "grammars/csharp.c",
+    "grammars/csp.c",
+    "grammars/css.c",
+    "grammars/cypher.c",
+    "grammars/dart.c",
+    "grammars/dockerfile.c",
+    "grammars/ecl.c",
+    "grammars/elixir.c",
+    "grammars/flow9.c",
+    "grammars/freemarker2.c",
+    "grammars/freemarker2_tag_angle_interpolation_bracket.c",
+    "grammars/freemarker2_tag_angle_interpolation_dollar.c",
+    "grammars/freemarker2_tag_auto_interpolation_bracket.c",
+    "grammars/freemarker2_tag_auto_interpolation_dollar.c",
+    "grammars/freemarker2_tag_bracket_interpolation_bracket.c",
+    "grammars/freemarker2_tag_bracket_interpolation_dollar.c",
+    "grammars/fsharp.c",
+    "grammars/go.c",
+    "grammars/graphql.c",
+    "grammars/handlebars.c",
+    "grammars/hcl.c",
+    "grammars/html.c",
+    "grammars/ini.c",
+    "grammars/java.c",
+    "grammars/javascript.c",
+    "grammars/json.c",
+    "grammars/julia.c",
+    "grammars/kotlin.c",
+    "grammars/less.c",
+    "grammars/lexon.c",
+    "grammars/liquid.c",
+    "grammars/lua.c",
+    "grammars/m3.c",
+    "grammars/makefile.c",
+    "grammars/markdown.c",
+    "grammars/mdx.c",
+    "grammars/mips.c",
+    "grammars/msdax.c",
+    "grammars/mysql.c",
+    "grammars/objective_c.c",
+    "grammars/pascal.c",
+    "grammars/pascaligo.c",
+    "grammars/perl.c",
+    "grammars/pgsql.c",
+    "grammars/php.c",
+    "grammars/pla.c",
+    "grammars/plaintext.c",
+    "grammars/postiats.c",
+    "grammars/powerquery.c",
+    "grammars/powershell.c",
+    "grammars/proto.c",
+    "grammars/pug.c",
+    "grammars/python.c",
+    "grammars/qsharp.c",
+    "grammars/r.c",
+    "grammars/razor.c",
+    "grammars/redis.c",
+    "grammars/redshift.c",
+    "grammars/restructuredtext.c",
+    "grammars/ruby.c",
+    "grammars/rust.c",
+    "grammars/sb.c",
+    "grammars/scala.c",
+    "grammars/scheme.c",
+    "grammars/scss.c",
+    "grammars/shell.c",
+    "grammars/sol.c",
+    "grammars/sparql.c",
+    "grammars/sql.c",
+    "grammars/st.c",
+    "grammars/swift.c",
+    "grammars/systemverilog.c",
+    "grammars/tcl.c",
+    "grammars/toml.c",
+    "grammars/twig.c",
+    "grammars/typescript.c",
+    "grammars/typespec.c",
+    "grammars/vb.c",
+    "grammars/verilog.c",
+    "grammars/wgsl.c",
+    "grammars/xml.c",
+    "grammars/yaml.c",
+    "grammars/zig.c",
+};
+
 pub fn build(b: *std.Build) void {
     const target = b.standardTargetOptions(.{});
     const optimize = b.standardOptimizeOption(.{});
@@ -65,11 +166,29 @@ pub fn build(b: *std.Build) void {
     module.linkLibrary(library);
     b.installArtifact(library);
 
+    const grammars_header = b.addTranslateC(.{
+        .root_source_file = b.path("grammars/blinky_grammars.h"),
+        .target = target,
+        .optimize = optimize,
+    });
+    grammars_header.addIncludePath(b.path("include"));
+    const grammars_module = grammars_header.addModule("blinky_grammars");
+    const data = b.createModule(.{ .target = target, .optimize = optimize });
+    data.addIncludePath(b.path("grammars"));
+    data.addIncludePath(b.path("include"));
+    data.addCSourceFiles(.{ .files = &grammars, .flags = &.{ "-std=c11", "-fno-common" } });
+    const grammars_library = b.addLibrary(.{ .name = "blinky_grammars", .root_module = data });
+    grammars_module.linkLibrary(grammars_library);
+    b.installArtifact(grammars_library);
+
     const tests = b.addTest(.{ .root_module = b.createModule(.{
         .root_source_file = b.path("tests/outside/app.zig"),
         .target = target,
         .optimize = optimize,
-        .imports = &.{.{ .name = "blinky", .module = module }},
+        .imports = &.{
+            .{ .name = "blinky", .module = module },
+            .{ .name = "blinky_grammars", .module = grammars_module },
+        },
     }) });
-    b.step("test", "A document from Zig").dependOn(&b.addRunArtifact(tests).step);
+    b.step("test", "A document and its colours, from Zig").dependOn(&b.addRunArtifact(tests).step);
 }
