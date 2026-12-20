@@ -1,8 +1,8 @@
 # Plan: an embeddable code editor core in C, with the features of Monaco
 
-Version 1.6 · December 19, 2026 · Name: **not chosen**. `editor-core` and the prefix `ed_` are provisional.
+Version 1.6, with the results of phase 0 · December 19, 2026 · Name: **not chosen**. `editor-core` and the prefix `ed_` are provisional.
 
-Nothing is written or measured yet for this project. Figures marked *libeditor* were measured by that
+Phase 0 is measured: its results are at the end of section 7 and in `docs/adr/`. Figures marked *libeditor* were measured by that
 project on this machine. Figures marked *Monaco* were counted in `src/vs/editor` at the commit of section 6.
 What nobody has checked is in section 14.
 
@@ -383,6 +383,19 @@ thread. Every grammar must be compiled with `TREE_SITTER_REUSE_ALLOCATOR`, or it
 | E4 fails in speed | Return to the owner: a smaller size limit for Monarch, or colours only near what is seen |
 | E8 fails | The list goes to the plan of gpuzi. Phases 1 to 5 do not wait |
 
+### Results of phase 0
+
+The criteria were not changed after measuring. E7 and E6 wait until just before phase 4, as planned.
+
+| Experiment | Result | Record |
+| --- | --- | --- |
+| E3 | Passes | [0002](docs/adr/0002-recorded-tests-of-monaco.md) |
+| E8 | Passes: 0.71 ms p99 at worst, of 1 ms. There is a list for gpuzi | [0005](docs/adr/0005-coloured-code-in-gpuzi.md) |
+| E2 | Passes recovering block by block. One figure of 12 went over its limit once, and did not in five more runs | [0004](docs/adr/0004-recover-memory-block-by-block.md) |
+| E1 | Passes with one projection | [0003](docs/adr/0003-view-as-spans-of-lines.md) |
+| E4 | Passes, with the grammars of monaco-editor 0.57.0 and not the pinned ones. **Our engine is not linear, as D17 promises**: the owner decides | [0006](docs/adr/0006-own-patterns-and-monarch.md) |
+| E5 | Passes, with four changes to the rules of the API | [0007](docs/adr/0007-header-from-other-languages.md) |
+
 ## 8. Phases and versions
 
 No dates. A phase closes when its criteria pass, its rows in the ledger are complete, and a page explains it
@@ -557,27 +570,20 @@ After phase 0:
 
 ## 14. What nobody has checked
 
-- Nothing was compiled for this plan. Figures of libeditor come from its documents and were not repeated.
+- Figures of libeditor in this plan come from its documents. E2 measured its buffer again, in record 0004.
 - libeditor was measured with Zig 0.16, which turns off automatic vectorization. C may win there for a reason
   that has nothing to do with the design.
-- Whether Monaco's cursor and view run in Node, or need a browser. That is E3.
 - The test counts are a text search, not a run. The research says 181 options and a quick count gives 179;
   the ledger will settle it.
-- PCRE2 in `wasm32` without libc, and inside a fixed block.
-- Whether a persistent tree with snapshots fits in memory reserved at the start, and whether recovering it block
-  by block works. libeditor allocates while editing, so its figures do not answer it. That is E2.
+- PCRE2 in `wasm32` without libc. Inside a fixed block it works, as E4 saw.
 - Whether the names of tree-sitter and its grammars can be prefixed without changing their code. That is E7.
 - Whether tree-sitter can be abandoned in the middle of a parse without leaving anything broken, and whether
   that is possible in WASM. That is E7.
-- Whether an outside package can draw its own shapes in gpuzi. That is E8.
 - **Tried for this version:** with gcc and clang, `-ffreestanding` stops `memcpy` from calling itself, and
   `clang-tidy` finds recursion between two files once they are joined in one.
 - **Measured for this version:** the memory of tree-sitter 0.27.0. Only two texts were used, repeated up to 10
   MiB, and the one in C had syntax errors.
-- How much memory Monarch takes, and how long it needs inside a key. That is E4.
-- Whether Monaco's test helpers can record what each test does. That is part of E3.
 - Whether the grammars of our own for Zig, TOML, Make and CMake classify well: Monaco has none to compare with.
-- How fast our engine tries the rules of a grammar one by one. Monaco has the compiler of V8 for that.
 - **The first frame of libeditor after a change of width was measured with text of code.** With folds, hints and
   zones nobody has measured it.
 - The limits of E1, E2 and E4 are proposals. If one is not realistic, it returns to the owner with the data.
