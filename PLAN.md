@@ -209,7 +209,7 @@ This is the rule that shapes the design most.
 | No variable-length arrays, `alloca`, `goto`, `setjmp` or `malloc` [T7]. If E7 needs `setjmp`, it is allowed in one file | Compiler and `tidy` |
 | `uint32_t` and `uint64_t`, as D16 says; `size_t` only to call `base` [T8] | `tidy` |
 | No ignored result: every function that can fail returns `blk_result` [T9] | `clang-tidy` |
-| `BLK_ASSERT`, never `assert` from libc, and two per function on average in each file [T10] | `tidy` |
+| `BK_ASSERT`, never `assert` from libc, and two per function on average in each file [T10] | `tidy` |
 | `snake_case` names, and braces unless the `if` fits on one line [T11] | `clang-tidy`, `tidy` |
 | Only the dependencies on the list, pinned by hash, each one with its license in the inventory [T12] | `tidy` |
 | No clock, files, threads or random numbers in the core [T13] | `tidy` looks at the includes, and `symbols` at what the library needs once it is built: four functions that copy and compare memory |
@@ -217,7 +217,7 @@ This is the rule that shapes the design most.
 ### Checked in review
 
 - **Assertions** cover arguments, results and invariants, what is expected and what is not. They come in pairs:
-  the same property in two different places. `BLK_ASSERT(a && b)` becomes two. Sizes and relations between
+  the same property in two different places. `BK_ASSERT(a && b)` becomes two. Sizes and relations between
   constants use `_Static_assert` [T14].
 - **Every loop has a limit** that can be pointed at. Work over a whole file goes in steps, with a budget of
   steps and not of time [T15].
@@ -233,8 +233,8 @@ This is the rule that shapes the design most.
 
 | Situation | What happens |
 | --- | --- |
-| An invariant of ours is broken | `BLK_ASSERT` |
-| The app breaks the contract, such as using a document from two threads | `BLK_ASSERT`, with a message that says what was wrong |
+| An invariant of ours is broken | `BK_ASSERT` |
+| The app breaks the contract, such as using a document from two threads | `BK_ASSERT`, with a message that says what was wrong |
 | A position, pattern, file or server reply is not valid | An error code |
 | A limit is reached | `BLK_LIMIT_REACHED`, and nothing changes |
 | Tokens or widths are missing | `BLK_NEEDS_TOKENS` or `BLK_NEEDS_WIDTHS`: it is normal, and the app calls again |

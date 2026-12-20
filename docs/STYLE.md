@@ -16,9 +16,9 @@ Each rule has a sample that breaks it, in `tools/tidy/samples.c` or `tests/sampl
 | No arrays of variable length [T7] | Compiler |
 | No `goto`, `setjmp` or `alloca`; in the core, no `int`, `long`, `short` or `unsigned` [T7] [T8] | `banned_word` |
 | `size_t` only in `src/base` [T8] | `word_size` |
-| No ignored `blk_result` [T9] | `clang-tidy` |
+| No ignored `bk_result` [T9] | `clang-tidy` |
 | Two assertions per function on average, in each file of the core [T10] | `assert_density` |
-| `BLK_ASSERT(a && b)` is written as two [T14] | `compound_assert` |
+| `BK_ASSERT(a && b)` is written as two [T14] | `compound_assert` |
 | `snake_case` for functions, types and files; capitals for constants and macros [T11] | `clang-tidy`, `file_name` |
 | An `if` without braces fits on one line [T11] | `clang-tidy` and `clang-format` |
 | No libc, no `malloc`, no shared state [T1] [T13] | `system_include`, and `symbols` on the built library |
@@ -54,7 +54,7 @@ Each rule has a sample that breaks it, in `tools/tidy/samples.c` or `tests/sampl
 
 | Situation | What to do |
 | --- | --- |
-| An invariant of ours is broken | `BLK_ASSERT`, on in every build |
-| The app breaks the contract | `BLK_ASSERT` |
-| A file, a server or a person sends something wrong | An `blk_result` |
-| A limit is reached | `BLK_LIMIT_REACHED`, and nothing changes |
+| An invariant of ours is broken | `BK_ASSERT`, on in every build |
+| The app breaks the contract | `BK_ASSERT` |
+| A file, a server or a person sends something wrong | An `bk_result` |
+| A limit is reached | `BK_LIMIT_REACHED`, and nothing changes |

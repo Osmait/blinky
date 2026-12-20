@@ -5,11 +5,11 @@
 #include <stdint.h>
 
 /// How many letters can be the same one, as `s`, `S` and the long `ſ`.
-#define BLK_FOLD_LETTERS_MAX 4U
+#define BK_FOLD_LETTERS_MAX 4U
 
 /// The letter without its case. For most letters, itself.
-uint32_t blk_fold(uint32_t point);
+uint32_t bk_fold(uint32_t point);
 
 /// All the letters that are the same as one, with itself, and answers how many. It looks at the
 /// whole table.
-uint32_t blk_fold_letters(uint32_t point, uint32_t letters[BLK_FOLD_LETTERS_MAX]);
+uint32_t bk_fold_letters(uint32_t point, uint32_t letters[BK_FOLD_LETTERS_MAX]);

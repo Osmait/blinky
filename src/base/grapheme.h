@@ -8,42 +8,42 @@
 #include <stdint.h>
 
 /// What the rules see in a code point. The tables have these numbers.
-typedef enum blk_grapheme_class {
-    BLK_GRAPHEME_OTHER = 0,
-    BLK_GRAPHEME_CR = 1,
-    BLK_GRAPHEME_LF = 2,
-    BLK_GRAPHEME_CONTROL = 3,
-    BLK_GRAPHEME_EXTEND = 4,
-    BLK_GRAPHEME_JOINER = 5,   // The invisible letter that joins emoji.
-    BLK_GRAPHEME_REGIONAL = 6, // Half of a flag.
-    BLK_GRAPHEME_PREPEND = 7,
-    BLK_GRAPHEME_SPACING = 8,
-    BLK_GRAPHEME_HANGUL_L = 9,
-    BLK_GRAPHEME_HANGUL_V = 10,
-    BLK_GRAPHEME_HANGUL_T = 11,
-    BLK_GRAPHEME_HANGUL_LV = 12,
-    BLK_GRAPHEME_HANGUL_LVT = 13,
-    BLK_GRAPHEME_PICTURE = 14,
-    BLK_GRAPHEME_CONSONANT = 15,    // Of the scripts of India that join consonants.
-    BLK_GRAPHEME_LINKER = 16,       // Joins what is before to a consonant. It is also an extend.
-    BLK_GRAPHEME_LINKER_ALONE = 17, // The same, but it is not an extend.
-    BLK_GRAPHEME_EXTEND_INDIC = 18, // An extend that may go between a linker and a consonant.
-    BLK_GRAPHEME_CLASSES = 19,
-} blk_grapheme_class;
+typedef enum bk_grapheme_class {
+    BK_GRAPHEME_OTHER = 0,
+    BK_GRAPHEME_CR = 1,
+    BK_GRAPHEME_LF = 2,
+    BK_GRAPHEME_CONTROL = 3,
+    BK_GRAPHEME_EXTEND = 4,
+    BK_GRAPHEME_JOINER = 5,   // The invisible letter that joins emoji.
+    BK_GRAPHEME_REGIONAL = 6, // Half of a flag.
+    BK_GRAPHEME_PREPEND = 7,
+    BK_GRAPHEME_SPACING = 8,
+    BK_GRAPHEME_HANGUL_L = 9,
+    BK_GRAPHEME_HANGUL_V = 10,
+    BK_GRAPHEME_HANGUL_T = 11,
+    BK_GRAPHEME_HANGUL_LV = 12,
+    BK_GRAPHEME_HANGUL_LVT = 13,
+    BK_GRAPHEME_PICTURE = 14,
+    BK_GRAPHEME_CONSONANT = 15,    // Of the scripts of India that join consonants.
+    BK_GRAPHEME_LINKER = 16,       // Joins what is before to a consonant. It is also an extend.
+    BK_GRAPHEME_LINKER_ALONE = 17, // The same, but it is not an extend.
+    BK_GRAPHEME_EXTEND_INDIC = 18, // An extend that may go between a linker and a consonant.
+    BK_GRAPHEME_CLASSES = 19,
+} bk_grapheme_class;
 
 /// What has to be known of the letters before. All zeros is the start of the text.
-typedef struct blk_grapheme {
+typedef struct bk_grapheme {
     uint8_t last; // A class, if there is a letter.
     bool has_last;
     bool is_odd_regional; // A flag is half done.
     bool has_linker;      // A consonant would join.
     uint8_t picture;      // How far it is from joining the next picture.
-} blk_grapheme;
+} bk_grapheme;
 
-blk_grapheme_class blk_grapheme_classify(uint32_t point);
+bk_grapheme_class bk_grapheme_classify(uint32_t point);
 
 /// Takes the next code point. Answers whether a grapheme ended just before it.
-bool blk_grapheme_next(blk_grapheme *state, uint32_t point);
+bool bk_grapheme_next(bk_grapheme *state, uint32_t point);
 
 /// Whether two letters in a row are always of two graphemes, whatever there is before them.
-bool blk_grapheme_is_apart(uint32_t first, uint32_t second);
+bool bk_grapheme_is_apart(uint32_t first, uint32_t second);

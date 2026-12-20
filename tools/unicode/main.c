@@ -129,21 +129,21 @@ static void file_visit(const char *folder, const char *name, record_use use) {
 static void use_grapheme(const record *used) {
     static const struct {
         const char *name;
-        blk_grapheme_class kind;
+        bk_grapheme_class kind;
     } names[] = {
-        {"CR", BLK_GRAPHEME_CR},
-        {"LF", BLK_GRAPHEME_LF},
-        {"Control", BLK_GRAPHEME_CONTROL},
-        {"Extend", BLK_GRAPHEME_EXTEND},
-        {"ZWJ", BLK_GRAPHEME_JOINER},
-        {"Regional_Indicator", BLK_GRAPHEME_REGIONAL},
-        {"Prepend", BLK_GRAPHEME_PREPEND},
-        {"SpacingMark", BLK_GRAPHEME_SPACING},
-        {"L", BLK_GRAPHEME_HANGUL_L},
-        {"V", BLK_GRAPHEME_HANGUL_V},
-        {"T", BLK_GRAPHEME_HANGUL_T},
-        {"LV", BLK_GRAPHEME_HANGUL_LV},
-        {"LVT", BLK_GRAPHEME_HANGUL_LVT},
+        {"CR", BK_GRAPHEME_CR},
+        {"LF", BK_GRAPHEME_LF},
+        {"Control", BK_GRAPHEME_CONTROL},
+        {"Extend", BK_GRAPHEME_EXTEND},
+        {"ZWJ", BK_GRAPHEME_JOINER},
+        {"Regional_Indicator", BK_GRAPHEME_REGIONAL},
+        {"Prepend", BK_GRAPHEME_PREPEND},
+        {"SpacingMark", BK_GRAPHEME_SPACING},
+        {"L", BK_GRAPHEME_HANGUL_L},
+        {"V", BK_GRAPHEME_HANGUL_V},
+        {"T", BK_GRAPHEME_HANGUL_T},
+        {"LV", BK_GRAPHEME_HANGUL_LV},
+        {"LVT", BK_GRAPHEME_HANGUL_LVT},
     };
     for (size_t index = 0; index < sizeof(names) / sizeof(names[0]); index += 1) {
         if (strcmp(used->fields[0], names[index].name) != 0) continue;
@@ -188,23 +188,23 @@ static void use_fold(const record *used) {
 static uint16_t class_of(uint32_t point) {
     const point_facts *fact = &facts[point];
     const bool is_plain = fact->conjunct == CONJUNCT_NONE;
-    if (fact->is_picture && fact->grapheme == BLK_GRAPHEME_OTHER && is_plain) {
-        return BLK_GRAPHEME_PICTURE;
+    if (fact->is_picture && fact->grapheme == BK_GRAPHEME_OTHER && is_plain) {
+        return BK_GRAPHEME_PICTURE;
     }
     if (fact->is_picture) stop("a picture with another class", version);
     if (is_plain) return fact->grapheme;
-    if (fact->conjunct == CONJUNCT_CONSONANT && fact->grapheme == BLK_GRAPHEME_OTHER) {
-        return BLK_GRAPHEME_CONSONANT;
+    if (fact->conjunct == CONJUNCT_CONSONANT && fact->grapheme == BK_GRAPHEME_OTHER) {
+        return BK_GRAPHEME_CONSONANT;
     }
-    if (fact->conjunct == CONJUNCT_EXTEND && fact->grapheme == BLK_GRAPHEME_JOINER) {
-        return BLK_GRAPHEME_JOINER;
+    if (fact->conjunct == CONJUNCT_EXTEND && fact->grapheme == BK_GRAPHEME_JOINER) {
+        return BK_GRAPHEME_JOINER;
     }
-    if (fact->conjunct == CONJUNCT_LINKER && fact->grapheme == BLK_GRAPHEME_OTHER) {
-        return BLK_GRAPHEME_LINKER_ALONE;
+    if (fact->conjunct == CONJUNCT_LINKER && fact->grapheme == BK_GRAPHEME_OTHER) {
+        return BK_GRAPHEME_LINKER_ALONE;
     }
-    if (fact->grapheme != BLK_GRAPHEME_EXTEND) stop("a conjunct with another class", version);
-    if (fact->conjunct == CONJUNCT_LINKER) return BLK_GRAPHEME_LINKER;
-    return BLK_GRAPHEME_EXTEND_INDIC;
+    if (fact->grapheme != BK_GRAPHEME_EXTEND) stop("a conjunct with another class", version);
+    if (fact->conjunct == CONJUNCT_LINKER) return BK_GRAPHEME_LINKER;
+    return BK_GRAPHEME_EXTEND_INDIC;
 }
 
 // Writing ----------------------------------------------------------------------------------------

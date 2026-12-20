@@ -2,8 +2,8 @@
 #include <stdint.h>
 
 void *sample_allocate(uint32_t size_bytes);
-void *blk_sample_create(void);
+void *bk_sample_create(void);
 
-void *blk_sample_create(void) {
+void *bk_sample_create(void) {
     return sample_allocate(16);
 }

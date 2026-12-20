@@ -9,86 +9,86 @@
 
 #define BLOCK_BYTES 65536U
 
-static alignas(BLK_ARENA_ALIGNMENT_BYTES_MAX) uint8_t block[BLOCK_BYTES];
-static blk_arena arena;
+static alignas(BK_ARENA_ALIGNMENT_BYTES_MAX) uint8_t block[BLOCK_BYTES];
+static bk_arena arena;
 
-static blk_tree_nodes nodes_create(void) {
-    arena = blk_arena_open(block, BLOCK_BYTES);
-    blk_tree_nodes nodes = blk_tree_nodes_empty();
-    blk_tree_nodes_add(&nodes, &arena, BLK_TREE_CHUNK_NODES);
+static bk_tree_nodes nodes_create(void) {
+    arena = bk_arena_open(block, BLOCK_BYTES);
+    bk_tree_nodes nodes = bk_tree_nodes_empty();
+    bk_tree_nodes_add(&nodes, &arena, BK_TREE_CHUNK_NODES);
     return nodes;
 }
 
-static void item_add(blk_tree_node *node, uint32_t slot) {
-    const blk_tree_item item = {.slot = slot, .sums = {.of = {1, 2, 3, 4}}};
+static void item_add(bk_tree_node *node, uint32_t slot) {
+    const bk_tree_item item = {.slot = slot, .sums = {.of = {1, 2, 3, 4}}};
     node->count += 1;
-    blk_tree_node_item_set(node, node->count - 1U, &item);
+    bk_tree_node_item_set(node, node->count - 1U, &item);
 }
 
 static void measuring_touches_nothing(void) {
-    blk_arena counted = blk_arena_measure();
-    blk_tree_nodes nodes = blk_tree_nodes_empty();
-    blk_tree_nodes_add(&nodes, &counted, BLK_TREE_CHUNK_NODES);
+    bk_arena counted = bk_arena_measure();
+    bk_tree_nodes nodes = bk_tree_nodes_empty();
+    bk_tree_nodes_add(&nodes, &counted, BK_TREE_CHUNK_NODES);
     TEST_CHECK(nodes.count_total == 0);
-    TEST_CHECK(counted.used_bytes >= sizeof(blk_tree_node) * BLK_TREE_CHUNK_NODES);
+    TEST_CHECK(counted.used_bytes >= sizeof(bk_tree_node) * BK_TREE_CHUNK_NODES);
 }
 
 static void a_parent_gives_back_its_children(void) {
-    blk_tree_nodes nodes = nodes_create();
-    const uint32_t child = blk_tree_node_take(&nodes, 0);
-    item_add(blk_tree_node_at(&nodes, child), 7);
-    const uint32_t parent = blk_tree_node_take(&nodes, 1);
-    item_add(blk_tree_node_at(&nodes, parent), child);
+    bk_tree_nodes nodes = nodes_create();
+    const uint32_t child = bk_tree_node_take(&nodes, 0);
+    item_add(bk_tree_node_at(&nodes, child), 7);
+    const uint32_t parent = bk_tree_node_take(&nodes, 1);
+    item_add(bk_tree_node_at(&nodes, parent), child);
 
-    blk_tree_release(&nodes, parent);
-    TEST_CHECK(nodes.count_free == BLK_TREE_CHUNK_NODES - 2U);
-    blk_tree_nodes_reclaim(&nodes, 1);
-    TEST_CHECK(nodes.count_free == BLK_TREE_CHUNK_NODES - 1U);
-    blk_tree_nodes_reclaim(&nodes, 1);
-    TEST_CHECK(nodes.count_free == BLK_TREE_CHUNK_NODES);
+    bk_tree_release(&nodes, parent);
+    TEST_CHECK(nodes.count_free == BK_TREE_CHUNK_NODES - 2U);
+    bk_tree_nodes_reclaim(&nodes, 1);
+    TEST_CHECK(nodes.count_free == BK_TREE_CHUNK_NODES - 1U);
+    bk_tree_nodes_reclaim(&nodes, 1);
+    TEST_CHECK(nodes.count_free == BK_TREE_CHUNK_NODES);
 }
 
 static void owning_a_shared_node_copies_it(void) {
-    blk_tree_nodes nodes = nodes_create();
-    const uint32_t child = blk_tree_node_take(&nodes, 0);
-    item_add(blk_tree_node_at(&nodes, child), 7);
-    const uint32_t parent = blk_tree_node_take(&nodes, 1);
-    item_add(blk_tree_node_at(&nodes, parent), child);
-    TEST_CHECK(blk_tree_node_own(&nodes, parent) == parent);
+    bk_tree_nodes nodes = nodes_create();
+    const uint32_t child = bk_tree_node_take(&nodes, 0);
+    item_add(bk_tree_node_at(&nodes, child), 7);
+    const uint32_t parent = bk_tree_node_take(&nodes, 1);
+    item_add(bk_tree_node_at(&nodes, parent), child);
+    TEST_CHECK(bk_tree_node_own(&nodes, parent) == parent);
 
-    blk_tree_retain(&nodes, parent);
-    const uint32_t copy = blk_tree_node_own(&nodes, parent);
+    bk_tree_retain(&nodes, parent);
+    const uint32_t copy = bk_tree_node_own(&nodes, parent);
     TEST_CHECK(copy != parent);
-    TEST_CHECK(blk_tree_node_at(&nodes, parent)->references == 1);
-    TEST_CHECK(blk_tree_node_at(&nodes, child)->references == 2);
-    const blk_tree_item item = blk_tree_node_item(blk_tree_node_at(&nodes, copy), 0);
+    TEST_CHECK(bk_tree_node_at(&nodes, parent)->references == 1);
+    TEST_CHECK(bk_tree_node_at(&nodes, child)->references == 2);
+    const bk_tree_item item = bk_tree_node_item(bk_tree_node_at(&nodes, copy), 0);
     TEST_CHECK(item.slot == child);
     TEST_CHECK(item.sums.of[3] == 4);
 }
 
 static void growing_moves_no_node(void) {
-    blk_tree_nodes nodes = nodes_create();
-    const uint32_t first = blk_tree_node_take(&nodes, 0);
-    const blk_tree_node *before = blk_tree_node_at(&nodes, first);
-    const blk_tree_nodes reader = nodes; // What another thread would be looking at.
-    blk_tree_nodes_add(&nodes, &arena, BLK_TREE_CHUNK_NODES);
-    TEST_CHECK(nodes.count_free == (2U * BLK_TREE_CHUNK_NODES) - 1U);
-    TEST_CHECK(blk_tree_node_at(&nodes, first) == before);
-    TEST_CHECK(blk_tree_node_at(&reader, first) == before);
-    for (uint32_t step = 0; step < BLK_TREE_CHUNK_NODES; step += 1) {
-        (void)blk_tree_node_take(&nodes, 0);
+    bk_tree_nodes nodes = nodes_create();
+    const uint32_t first = bk_tree_node_take(&nodes, 0);
+    const bk_tree_node *before = bk_tree_node_at(&nodes, first);
+    const bk_tree_nodes reader = nodes; // What another thread would be looking at.
+    bk_tree_nodes_add(&nodes, &arena, BK_TREE_CHUNK_NODES);
+    TEST_CHECK(nodes.count_free == (2U * BK_TREE_CHUNK_NODES) - 1U);
+    TEST_CHECK(bk_tree_node_at(&nodes, first) == before);
+    TEST_CHECK(bk_tree_node_at(&reader, first) == before);
+    for (uint32_t step = 0; step < BK_TREE_CHUNK_NODES; step += 1) {
+        (void)bk_tree_node_take(&nodes, 0);
     }
-    TEST_CHECK(nodes.count_fresh == BLK_TREE_CHUNK_NODES + 1U);
+    TEST_CHECK(nodes.count_fresh == BK_TREE_CHUNK_NODES + 1U);
 }
 
 // What is in use has to be together, next to what the arena gives later.
 static void the_last_nodes_are_used_first(void) {
-    blk_tree_nodes nodes = nodes_create();
-    blk_tree_nodes_add(&nodes, &arena, 3U * BLK_TREE_CHUNK_NODES);
-    const blk_tree_node *places[4] = {NULL};
-    for (uint32_t step = 0; step < 4U * BLK_TREE_CHUNK_NODES; step += 1) {
-        const blk_tree_node *node = blk_tree_node_at(&nodes, blk_tree_node_take(&nodes, 0));
-        if (step % BLK_TREE_CHUNK_NODES == 0) places[step / BLK_TREE_CHUNK_NODES] = node;
+    bk_tree_nodes nodes = nodes_create();
+    bk_tree_nodes_add(&nodes, &arena, 3U * BK_TREE_CHUNK_NODES);
+    const bk_tree_node *places[4] = {NULL};
+    for (uint32_t step = 0; step < 4U * BK_TREE_CHUNK_NODES; step += 1) {
+        const bk_tree_node *node = bk_tree_node_at(&nodes, bk_tree_node_take(&nodes, 0));
+        if (step % BK_TREE_CHUNK_NODES == 0) places[step / BK_TREE_CHUNK_NODES] = node;
     }
     TEST_CHECK(places[1] > places[2]);
     TEST_CHECK(places[2] > places[3]);
@@ -96,17 +96,17 @@ static void the_last_nodes_are_used_first(void) {
 }
 
 static void take_too_many(void) {
-    blk_tree_nodes nodes = nodes_create();
-    for (uint32_t step = 0; step <= BLK_TREE_CHUNK_NODES; step += 1) {
-        (void)blk_tree_node_take(&nodes, 0);
+    bk_tree_nodes nodes = nodes_create();
+    for (uint32_t step = 0; step <= BK_TREE_CHUNK_NODES; step += 1) {
+        (void)bk_tree_node_take(&nodes, 0);
     }
 }
 
 static void release_twice(void) {
-    blk_tree_nodes nodes = nodes_create();
-    const uint32_t index = blk_tree_node_take(&nodes, 0);
-    blk_tree_release(&nodes, index);
-    blk_tree_release(&nodes, index);
+    bk_tree_nodes nodes = nodes_create();
+    const uint32_t index = bk_tree_node_take(&nodes, 0);
+    bk_tree_release(&nodes, index);
+    bk_tree_release(&nodes, index);
 }
 
 static void misuse_stops_the_program(void) {

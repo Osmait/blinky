@@ -20,17 +20,17 @@ static inline bytes_lanes bytes_load(const uint8_t *text) {
 }
 
 static bool byte_is_any(const uint8_t *ways, uint32_t count, uint8_t byte) {
-    BLK_ASSERT(count > 0);
-    BLK_ASSERT(count <= BLK_BYTE_WAYS_MAX);
+    BK_ASSERT(count > 0);
+    BK_ASSERT(count <= BK_BYTE_WAYS_MAX);
     for (uint32_t way = 0; way < count; way += 1) {
         if (ways[way] == byte) return true;
     }
     return false;
 }
 
-static bool pair_is_at(const uint8_t *text, const blk_byte_pair *pair) {
-    BLK_ASSERT(text != NULL);
-    BLK_ASSERT(pair->distance <= UINT32_MAX / 2U);
+static bool pair_is_at(const uint8_t *text, const bk_byte_pair *pair) {
+    BK_ASSERT(text != NULL);
+    BK_ASSERT(pair->distance <= UINT32_MAX / 2U);
     return byte_is_any(pair->first, pair->ways, text[0]) &&
            byte_is_any(pair->last, pair->ways, text[pair->distance]);
 }
@@ -42,8 +42,8 @@ static inline bool lanes_have_any(bytes_lanes lanes) {
 
 static inline bytes_lanes lanes_are_any(
     bytes_lanes loaded, const bytes_lanes *ways, uint32_t count) {
-    BLK_ASSERT(count > 0);
-    BLK_ASSERT(count <= BLK_BYTE_WAYS_MAX);
+    BK_ASSERT(count > 0);
+    BK_ASSERT(count <= BK_BYTE_WAYS_MAX);
     bytes_lanes found = (bytes_lanes)(loaded == ways[0]);
     for (uint32_t way = 1; way < count; way += 1) found |= (bytes_lanes)(loaded == ways[way]);
     return found;
@@ -53,20 +53,20 @@ static inline bytes_lanes lanes_are_any(
 static uint32_t lanes_first(bytes_lanes found) {
     _Static_assert(__BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__, "the first lane is the lowest byte");
     const bytes_words words = (bytes_words)found;
-    BLK_ASSERT((words[0] | words[1]) != 0);
+    BK_ASSERT((words[0] | words[1]) != 0);
     const uint32_t word = words[0] != 0 ? 0 : 1;
     const uint32_t lane = (word * 8U) + ((uint32_t)__builtin_ctzll(words[word]) / 8U);
-    BLK_ASSERT(lane < VECTOR_BYTES);
+    BK_ASSERT(lane < VECTOR_BYTES);
     return lane;
 }
 
 // The first place that has the pair, or the first one that is not in a whole round. Each caller
 // gives `ways` as a constant, so that the compiler makes a loop for each one.
 static inline __attribute__((always_inline)) uint32_t pair_find(
-    const uint8_t *text, uint32_t count, const blk_byte_pair *pair, uint32_t ways) {
-    BLK_ASSERT(ways == pair->ways);
-    bytes_lanes first[BLK_BYTE_WAYS_MAX];
-    bytes_lanes last[BLK_BYTE_WAYS_MAX];
+    const uint8_t *text, uint32_t count, const bk_byte_pair *pair, uint32_t ways) {
+    BK_ASSERT(ways == pair->ways);
+    bytes_lanes first[BK_BYTE_WAYS_MAX];
+    bytes_lanes last[BK_BYTE_WAYS_MAX];
     for (uint32_t way = 0; way < ways; way += 1) {
         first[way] = (bytes_lanes){0} + pair->first[way];
         last[way] = (bytes_lanes){0} + pair->last[way];
@@ -84,15 +84,15 @@ static inline __attribute__((always_inline)) uint32_t pair_find(
         while (!lanes_have_any(found[index])) index += 1;
         return at + (index * VECTOR_BYTES) + lanes_first(found[index]);
     }
-    BLK_ASSERT(at <= count);
+    BK_ASSERT(at <= count);
     return at;
 }
 
-uint32_t blk_bytes_find_pair(const uint8_t *text, uint32_t count, const blk_byte_pair *pair) {
-    BLK_ASSERT(text != NULL || count == 0);
-    BLK_ASSERT(count <= UINT32_MAX - ROUND_BYTES);
-    BLK_ASSERT(pair != NULL);
-    BLK_ASSERT(pair->ways == 1 || pair->ways == 2 || pair->ways == 4);
+uint32_t bk_bytes_find_pair(const uint8_t *text, uint32_t count, const bk_byte_pair *pair) {
+    BK_ASSERT(text != NULL || count == 0);
+    BK_ASSERT(count <= UINT32_MAX - ROUND_BYTES);
+    BK_ASSERT(pair != NULL);
+    BK_ASSERT(pair->ways == 1 || pair->ways == 2 || pair->ways == 4);
     uint32_t at = 0;
     if (pair->ways == 1) {
         at = pair_find(text, count, pair, 1);
@@ -103,7 +103,7 @@ uint32_t blk_bytes_find_pair(const uint8_t *text, uint32_t count, const blk_byte
     }
     // It is already there, or there are few places left.
     while (at < count && !pair_is_at(&text[at], pair)) at += 1;
-    BLK_ASSERT(at <= count);
-    BLK_ASSERT(at == count || pair_is_at(&text[at], pair));
+    BK_ASSERT(at <= count);
+    BK_ASSERT(at == count || pair_is_at(&text[at], pair));
     return at;
 }

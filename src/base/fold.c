@@ -16,14 +16,14 @@
 #define FOLD_DISTANCE 3U
 
 static bool fold_has(const uint32_t *run, uint32_t point) {
-    BLK_ASSERT(run[FOLD_FIRST] <= run[FOLD_LAST]);
-    BLK_ASSERT(run[FOLD_STEP] == 1 || run[FOLD_STEP] == 2);
+    BK_ASSERT(run[FOLD_FIRST] <= run[FOLD_LAST]);
+    BK_ASSERT(run[FOLD_STEP] == 1 || run[FOLD_STEP] == 2);
     if (point < run[FOLD_FIRST] || point > run[FOLD_LAST]) return false;
     return (point - run[FOLD_FIRST]) % run[FOLD_STEP] == 0;
 }
 
-uint32_t blk_fold(uint32_t point) {
-    BLK_ASSERT(point <= POINT_MAX);
+uint32_t bk_fold(uint32_t point) {
+    BK_ASSERT(point <= POINT_MAX);
     if (point < 0x80) return point >= 'A' && point <= 'Z' ? point + ('a' - 'A') : point;
     // The last run that starts at the letter or before it.
     uint32_t low = 0;
@@ -39,22 +39,22 @@ uint32_t blk_fold(uint32_t point) {
     const uint32_t *run = unicode_folds[low];
     // The distance goes around zero when the fold is before the letter.
     const uint32_t fold = fold_has(run, point) ? point + run[FOLD_DISTANCE] : point;
-    BLK_ASSERT(fold <= POINT_MAX);
+    BK_ASSERT(fold <= POINT_MAX);
     return fold;
 }
 
-uint32_t blk_fold_letters(uint32_t point, uint32_t letters[BLK_FOLD_LETTERS_MAX]) {
-    const uint32_t fold = blk_fold(point);
+uint32_t bk_fold_letters(uint32_t point, uint32_t letters[BK_FOLD_LETTERS_MAX]) {
+    const uint32_t fold = bk_fold(point);
     letters[0] = fold;
     uint32_t count = 1;
     for (uint32_t index = 0; index < FOLDS_COUNT; index += 1) {
         const uint32_t *run = unicode_folds[index];
         const uint32_t other = fold - run[FOLD_DISTANCE];
         if (!fold_has(run, other)) continue;
-        BLK_ASSERT(count < BLK_FOLD_LETTERS_MAX);
+        BK_ASSERT(count < BK_FOLD_LETTERS_MAX);
         letters[count] = other;
         count += 1;
     }
-    BLK_ASSERT(count >= 1);
+    BK_ASSERT(count >= 1);
     return count;
 }

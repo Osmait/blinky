@@ -51,8 +51,8 @@ static bool simple_is_valid(const uint8_t *text, uint32_t size) {
     return true;
 }
 
-static blk_utf8_counts simple_count(const uint8_t *text, uint32_t size) {
-    blk_utf8_counts counts = {0, 0, 0};
+static bk_utf8_counts simple_count(const uint8_t *text, uint32_t size) {
+    bk_utf8_counts counts = {0, 0, 0};
     for (uint32_t at = 0; at < size; at += 1) {
         if (text[at] == '\n') counts.breaks += 1;
         if (text[at] < 0x80 || text[at] >= 0xC0) counts.points += 1;
@@ -87,8 +87,8 @@ static void counting_equals_the_simple_version(void) {
     for (uint32_t round = 0; round < 500; round += 1) {
         const uint32_t start = test_random_next(&random) % 64U;
         const uint32_t size = test_random_next(&random) % (round < 490 ? 600U : 69000U);
-        const blk_utf8_counts found = blk_utf8_count(&text[start], size);
-        const blk_utf8_counts expected = simple_count(&text[start], size);
+        const bk_utf8_counts found = bk_utf8_count(&text[start], size);
+        const bk_utf8_counts expected = simple_count(&text[start], size);
         TEST_CHECK(found.breaks == expected.breaks);
         TEST_CHECK(found.points == expected.points);
         TEST_CHECK(found.units == expected.units);
@@ -101,7 +101,7 @@ static void validity_equals_the_simple_version(void) {
     for (uint32_t round = 0; round < 60000; round += 1) {
         uint8_t text[TEXT_BYTES_MAX];
         uint32_t size = random_text(&random, text);
-        TEST_CHECK(blk_utf8_is_valid(text, size));
+        TEST_CHECK(bk_utf8_is_valid(text, size));
         if (size == 0) continue;
         // One byte changes for another that is near the limits, or the text is cut.
         static const uint8_t edges[] = {0x00, 0x7F, 0x80, 0x8F, 0x90, 0x9F, 0xA0, 0xBF, 0xC0, 0xC1,
@@ -109,7 +109,7 @@ static void validity_equals_the_simple_version(void) {
         text[test_random_next(&random) % size] = edges[test_random_next(&random) % sizeof(edges)];
         size -= test_random_next(&random) % 3U == 0 ? 1U : 0U;
         const bool expected = simple_is_valid(text, size);
-        TEST_CHECK(blk_utf8_is_valid(text, size) == expected);
+        TEST_CHECK(bk_utf8_is_valid(text, size) == expected);
         valid_count += expected ? 1U : 0U;
     }
     // If it was always one of them, this test would say nothing.
@@ -128,17 +128,17 @@ static void every_pair_of_bytes_is_judged_well(void) {
             text[15] = (uint8_t)pair;
             text[16] = thirds[third / 4U];
             text[17] = thirds[third % 4U];
-            TEST_CHECK(blk_utf8_is_valid(text, 48) == simple_is_valid(text, 48));
+            TEST_CHECK(bk_utf8_is_valid(text, 48) == simple_is_valid(text, 48));
         }
     }
 }
 
 static void a_letter_gives_its_point(void) {
-    TEST_CHECK(blk_utf8_point((const uint8_t *)"a\0\0\0") == 'a');
-    TEST_CHECK(blk_utf8_point((const uint8_t *)"\xC3\xB1\0\0") == 0xF1);
-    TEST_CHECK(blk_utf8_point((const uint8_t *)"\xE4\xBD\xA0\0") == 0x4F60);
-    TEST_CHECK(blk_utf8_point((const uint8_t *)"\xF0\x9F\x98\x80") == 0x1F600);
-    TEST_CHECK(blk_utf8_letter_bytes((const uint8_t *)"\xF0\x9F\x98\x80", 3) == 0);
+    TEST_CHECK(bk_utf8_point((const uint8_t *)"a\0\0\0") == 'a');
+    TEST_CHECK(bk_utf8_point((const uint8_t *)"\xC3\xB1\0\0") == 0xF1);
+    TEST_CHECK(bk_utf8_point((const uint8_t *)"\xE4\xBD\xA0\0") == 0x4F60);
+    TEST_CHECK(bk_utf8_point((const uint8_t *)"\xF0\x9F\x98\x80") == 0x1F600);
+    TEST_CHECK(bk_utf8_letter_bytes((const uint8_t *)"\xF0\x9F\x98\x80", 3) == 0);
 }
 
 // The examples of "U+FFFD Substitution of Maximal Subparts", in chapter 3 of Unicode.
@@ -166,29 +166,28 @@ static void a_bad_letter_is_as_long_as_its_good_start(void) {
     };
     for (uint32_t index = 0; index < sizeof(samples) / sizeof(samples[0]); index += 1) {
         const uint8_t *text = (const uint8_t *)samples[index].text;
-        TEST_CHECK(
-            blk_utf8_error_bytes(text, samples[index].size_bytes) == samples[index].expected);
+        TEST_CHECK(bk_utf8_error_bytes(text, samples[index].size_bytes) == samples[index].expected);
     }
 }
 
 static void error_in_a_good_letter(void) {
-    (void)blk_utf8_error_bytes((const uint8_t *)"a", 1);
+    (void)bk_utf8_error_bytes((const uint8_t *)"a", 1);
 }
 
 static void a_byte_is_found_in_any_place(void) {
     uint8_t text[80];
     (void)memset(text, 'x', sizeof(text));
-    TEST_CHECK(blk_utf8_find_byte(text, sizeof(text), '\r') == sizeof(text));
+    TEST_CHECK(bk_utf8_find_byte(text, sizeof(text), '\r') == sizeof(text));
     for (uint32_t at = 0; at < sizeof(text); at += 1) {
         text[at] = '\r';
-        TEST_CHECK(blk_utf8_find_byte(text, sizeof(text), '\r') == at);
-        TEST_CHECK(blk_utf8_find_byte(text, at, '\r') == at);
+        TEST_CHECK(bk_utf8_find_byte(text, sizeof(text), '\r') == at);
+        TEST_CHECK(bk_utf8_find_byte(text, at, '\r') == at);
         text[at] = 'x';
     }
 }
 
 static void point_of_half_a_letter(void) {
-    (void)blk_utf8_point((const uint8_t *)"\x80\x80\x80\x80");
+    (void)bk_utf8_point((const uint8_t *)"\x80\x80\x80\x80");
 }
 
 static void misuse_stops_the_program(void) {

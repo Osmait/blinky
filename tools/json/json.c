@@ -16,12 +16,12 @@ typedef struct json_reader {
 
 // Zero at the end. It is not valid in any place, so nobody has to ask for the end apart.
 static char reader_look(const json_reader *self) {
-    BLK_ASSERT(self->at <= self->into->text_bytes);
+    BK_ASSERT(self->at <= self->into->text_bytes);
     return self->at < self->into->text_bytes ? self->into->text[self->at] : '\0';
 }
 
 static void reader_skip_spaces(json_reader *self) {
-    BLK_ASSERT(self->at <= self->into->text_bytes);
+    BK_ASSERT(self->at <= self->into->text_bytes);
     for (char now = reader_look(self); now == ' ' || now == '\t' || now == '\n' || now == '\r';
         now = reader_look(self)) {
         self->at += 1;
@@ -29,7 +29,7 @@ static void reader_skip_spaces(json_reader *self) {
 }
 
 static bool reader_skip(json_reader *self, char expected) {
-    BLK_ASSERT(expected != '\0');
+    BK_ASSERT(expected != '\0');
     if (reader_look(self) != expected) return false;
     self->at += 1;
     return true;
@@ -37,7 +37,7 @@ static bool reader_skip(json_reader *self, char expected) {
 
 static json_node *reader_add(json_reader *self, json_kind kind) {
     json *into = self->into;
-    BLK_ASSERT(into->nodes_count <= into->nodes_max);
+    BK_ASSERT(into->nodes_count <= into->nodes_max);
     if (into->nodes_count == into->nodes_max) return NULL;
     json_node *node = &into->nodes[into->nodes_count];
     into->nodes_count += 1;
@@ -53,7 +53,7 @@ static uint32_t hex_value(char digit) {
 }
 
 static bool reader_skip_escape(json_reader *self) {
-    BLK_ASSERT(self->at > 0);
+    BK_ASSERT(self->at > 0);
     const char kind = reader_look(self);
     if (kind == '\0') return false;
     self->at += 1;
@@ -74,7 +74,7 @@ static bool reader_string(json_reader *self) {
         self->at += 1;
         if (now == '"') {
             node->end = self->at - 1U;
-            BLK_ASSERT(node->end >= node->start);
+            BK_ASSERT(node->end >= node->start);
             return true;
         }
         if ((unsigned char)now < 0x20) return false;
@@ -86,7 +86,7 @@ static bool reader_string(json_reader *self) {
 static bool reader_digits(json_reader *self) {
     const uint32_t start = self->at;
     while (reader_look(self) >= '0' && reader_look(self) <= '9') self->at += 1;
-    BLK_ASSERT(self->at >= start);
+    BK_ASSERT(self->at >= start);
     return self->at > start;
 }
 
@@ -102,13 +102,13 @@ static bool reader_number(json_reader *self) {
         if (!reader_digits(self)) return false;
     }
     node->end = self->at;
-    BLK_ASSERT(node->end > node->start);
+    BK_ASSERT(node->end > node->start);
     return true;
 }
 
 static bool reader_word(json_reader *self, const char *word, json_kind kind) {
     const uint32_t size = (uint32_t)strlen(word);
-    BLK_ASSERT(size > 0);
+    BK_ASSERT(size > 0);
     if (self->into->text_bytes - self->at < size) return false;
     if (memcmp(&self->into->text[self->at], word, size) != 0) return false;
     json_node *node = reader_add(self, kind);
@@ -131,13 +131,13 @@ static bool reader_value(json_reader *self) {
     self->open[self->depth] = self->into->nodes_count - 1U;
     self->depth += 1;
     self->at += 1;
-    BLK_ASSERT(self->depth <= JSON_DEPTH_MAX);
+    BK_ASSERT(self->depth <= JSON_DEPTH_MAX);
     return true;
 }
 
 // Ends every array and object that ends here.
 static void reader_close(json_reader *self) {
-    BLK_ASSERT(self->depth <= JSON_DEPTH_MAX);
+    BK_ASSERT(self->depth <= JSON_DEPTH_MAX);
     while (self->depth > 0) {
         json_node *node = &self->into->nodes[self->open[self->depth - 1U]];
         reader_skip_spaces(self);
@@ -149,7 +149,7 @@ static void reader_close(json_reader *self) {
 }
 
 static bool reader_key(json_reader *self) {
-    BLK_ASSERT(self->depth > 0);
+    BK_ASSERT(self->depth > 0);
     if (!reader_string(self)) return false;
     reader_skip_spaces(self);
     if (!reader_skip(self, ':')) return false;
@@ -158,8 +158,8 @@ static bool reader_key(json_reader *self) {
 }
 
 bool json_parse(json *self) {
-    BLK_ASSERT(self->text != NULL || self->text_bytes == 0);
-    BLK_ASSERT(self->nodes != NULL);
+    BK_ASSERT(self->text != NULL || self->text_bytes == 0);
+    BK_ASSERT(self->nodes != NULL);
     self->nodes_count = 0;
     json_reader reader = {.into = self};
     reader_skip_spaces(&reader);
@@ -179,12 +179,12 @@ bool json_parse(json *self) {
 }
 
 uint32_t json_member(const json *self, uint32_t object, const char *key) {
-    BLK_ASSERT(object < self->nodes_count);
-    BLK_ASSERT(key != NULL);
+    BK_ASSERT(object < self->nodes_count);
+    BK_ASSERT(key != NULL);
     if (self->nodes[object].kind != JSON_OBJECT) return JSON_NONE;
     uint32_t at = object + 1U;
     for (uint32_t index = 0; index < self->nodes[object].count; index += 1) {
-        BLK_ASSERT(self->nodes[at].kind == JSON_STRING);
+        BK_ASSERT(self->nodes[at].kind == JSON_STRING);
         if (json_is_text(self, at, key)) return at + 1U;
         at = self->nodes[at + 1U].next;
     }
@@ -192,17 +192,17 @@ uint32_t json_member(const json *self, uint32_t object, const char *key) {
 }
 
 uint32_t json_item(const json *self, uint32_t array, uint32_t at) {
-    BLK_ASSERT(array < self->nodes_count);
+    BK_ASSERT(array < self->nodes_count);
     const json_node *node = &self->nodes[array];
     if (node->kind != JSON_ARRAY || at >= node->count) return JSON_NONE;
     uint32_t item = array + 1U;
     for (uint32_t index = 0; index < at; index += 1) item = self->nodes[item].next;
-    BLK_ASSERT(item < node->next);
+    BK_ASSERT(item < node->next);
     return item;
 }
 
 bool json_is_text(const json *self, uint32_t node, const char *text) {
-    BLK_ASSERT(text != NULL);
+    BK_ASSERT(text != NULL);
     if (node == JSON_NONE) return false;
     const json_node *string = &self->nodes[node];
     const size_t size = strlen(text);
@@ -211,7 +211,7 @@ bool json_is_text(const json *self, uint32_t node, const char *text) {
 }
 
 bool json_integer(const json *self, uint32_t node, int64_t *value) {
-    BLK_ASSERT(value != NULL);
+    BK_ASSERT(value != NULL);
     if (node == JSON_NONE || self->nodes[node].kind != JSON_NUMBER) return false;
     uint32_t at = self->nodes[node].start;
     const bool is_negative = self->text[at] == '-';
@@ -223,7 +223,7 @@ bool json_integer(const json *self, uint32_t node, int64_t *value) {
         if (sum > (INT64_MAX - 9) / 10) return false;
         sum = (sum * 10) + (digit - '0');
     }
-    BLK_ASSERT(sum >= 0);
+    BK_ASSERT(sum >= 0);
     *value = is_negative ? -sum : sum;
     return true;
 }
@@ -231,20 +231,20 @@ bool json_integer(const json *self, uint32_t node, int64_t *value) {
 static uint32_t text_hex(const char *digits) {
     uint32_t value = 0;
     for (uint32_t at = 0; at < 4; at += 1) value = (value << 4U) | hex_value(digits[at]);
-    BLK_ASSERT(value <= UINT16_MAX);
+    BK_ASSERT(value <= UINT16_MAX);
     return value;
 }
 
 // The letter after a backslash, and how much it takes.
 static uint32_t text_escape(const char *escape, uint32_t rest_bytes, uint32_t *taken_bytes) {
-    BLK_ASSERT(rest_bytes > 0);
+    BK_ASSERT(rest_bytes > 0);
     static const char names[] = "bfnrt";
     static const char letters[] = "\b\f\n\r\t";
     *taken_bytes = 1;
     const char *name = strchr(names, escape[0]);
     if (name != NULL) return (unsigned char)letters[name - names];
     if (escape[0] != 'u') return (unsigned char)escape[0];
-    BLK_ASSERT(rest_bytes >= 5);
+    BK_ASSERT(rest_bytes >= 5);
     *taken_bytes = 5;
     const uint32_t first = text_hex(&escape[1]);
     if (first < 0xD800 || first > 0xDFFF) return first;
@@ -257,7 +257,7 @@ static uint32_t text_escape(const char *escape, uint32_t rest_bytes, uint32_t *t
 }
 
 static uint32_t text_encode(uint32_t point, char *letter) {
-    BLK_ASSERT(point <= 0x10FFFF);
+    BK_ASSERT(point <= 0x10FFFF);
     if (point < 0x80) {
         letter[0] = (char)point;
         return 1;
@@ -273,8 +273,8 @@ static uint32_t text_encode(uint32_t point, char *letter) {
 }
 
 uint32_t json_text(const json *self, uint32_t node, char *to, uint32_t to_bytes) {
-    BLK_ASSERT(node < self->nodes_count);
-    BLK_ASSERT(self->nodes[node].kind == JSON_STRING);
+    BK_ASSERT(node < self->nodes_count);
+    BK_ASSERT(self->nodes[node].kind == JSON_STRING);
     uint32_t at = self->nodes[node].start;
     const uint32_t end = self->nodes[node].end;
     uint32_t size = 0;

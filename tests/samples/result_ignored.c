@@ -3,9 +3,9 @@
 
 #include <stdint.h>
 
-void sample_acquire(blk_pool *pool);
+void sample_acquire(bk_pool *pool);
 
-void sample_acquire(blk_pool *pool) {
+void sample_acquire(bk_pool *pool) {
     uint32_t index = 0;
-    blk_pool_acquire(pool, &index);
+    bk_pool_acquire(pool, &index);
 }

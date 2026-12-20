@@ -8,31 +8,31 @@
 
 #include <stdint.h>
 
-typedef struct blk_pool_options {
+typedef struct bk_pool_options {
     uint32_t item_size_bytes;
     uint32_t item_alignment_bytes; // A power of two that divides the size, as `sizeof` gives.
     uint32_t count_max;
-} blk_pool_options;
+} bk_pool_options;
 
-typedef struct blk_pool {
+typedef struct bk_pool {
     uint8_t *items;
     uint32_t *links; // For a free item, the next free one. For one in use, a mark.
     uint32_t item_size_bytes;
     uint32_t count_max;
     uint32_t count_used;
     uint32_t free_first;
-} blk_pool;
+} bk_pool;
 
 /// Takes from the arena all the memory that the pool will ever use. While the arena measures, the
 /// pool stays empty and cannot be used.
-void blk_pool_init(blk_pool *pool, blk_arena *arena, const blk_pool_options *options);
+void bk_pool_init(bk_pool *pool, bk_arena *arena, const bk_pool_options *options);
 
-/// Gives an item full of zeros. `BLK_LIMIT_REACHED` when all are in use, and then `index_out` does
+/// Gives an item full of zeros. `BK_LIMIT_REACHED` when all are in use, and then `index_out` does
 /// not change.
-blk_result blk_pool_acquire(blk_pool *pool, uint32_t *index_out);
+bk_result bk_pool_acquire(bk_pool *pool, uint32_t *index_out);
 
 /// The item cannot be used any more. Giving back one that is not in use stops the program.
-void blk_pool_release(blk_pool *pool, uint32_t index);
+void bk_pool_release(bk_pool *pool, uint32_t index);
 
 /// The pointer is valid until the item is released.
-void *blk_pool_item(const blk_pool *pool, uint32_t index);
+void *bk_pool_item(const bk_pool *pool, uint32_t index);

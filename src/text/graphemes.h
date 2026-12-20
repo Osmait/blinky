@@ -6,13 +6,13 @@
 
 /// In a text made on purpose, the letters before may matter up to its start. From so many bytes on
 /// it counts as if the text started there, so no key takes too long.
-#define BLK_GRAPHEME_LOOK_BYTES_MAX 65536U
+#define BK_GRAPHEME_LOOK_BYTES_MAX 65536U
 
 /// The start of the grapheme that a place is in. If it is already between two, the same place.
-blk_byte blk_grapheme_start(const blk_reader *reader, blk_byte place);
+bk_byte bk_grapheme_start(const bk_reader *reader, bk_byte place);
 
 /// Where the cursor goes to the right from a place between two graphemes. At the end, it stays.
-blk_byte blk_grapheme_after(const blk_reader *reader, blk_byte place);
+bk_byte bk_grapheme_after(const bk_reader *reader, bk_byte place);
 
 /// Where the cursor goes to the left. At the start, it stays.
-blk_byte blk_grapheme_before(const blk_reader *reader, blk_byte place);
+bk_byte bk_grapheme_before(const bk_reader *reader, bk_byte place);

@@ -37,7 +37,7 @@
 typedef struct bench {
     report_about about;
     corpus text;
-    blk_document *document;
+    bk_document *document;
     test_random random;
     uint32_t allocations;
     bool touches; // The app decides when the system clears the pages. Not while somebody types.
@@ -76,7 +76,7 @@ static void bench_open(bench *self) {
     const uint32_t records = self->about.size_mib * 2000U;
     // All the keys below have to fit, also in a small text.
     const uint32_t room_bytes = self->text.size_bytes / 100U * 13U;
-    const blk_document_options options = {
+    const bk_document_options options = {
         .allocator = {.context = self, .allocate = bench_allocate, .release = bench_release},
         .limits = {.text_bytes_max = (uint64_t)self->text.size_bytes +
                                      (room_bytes > 2U * MIB ? room_bytes : 2U * MIB),
@@ -86,7 +86,7 @@ static void bench_open(bench *self) {
         .text = self->text.text,
         .text_bytes = self->text.size_bytes,
     };
-    TEST_CHECK(blk_document_create(&options, &self->document) == BLK_OK);
+    TEST_CHECK(bk_document_create(&options, &self->document) == BK_OK);
 }
 
 static uint32_t below(bench *self, uint32_t limit) {
@@ -94,14 +94,14 @@ static uint32_t below(bench *self, uint32_t limit) {
 }
 
 static uint32_t text_bytes(const bench *self) {
-    const blk_reader reader = blk_document_reader(self->document);
-    return blk_reader_end(&reader).of[BLK_SUM_BYTES];
+    const bk_reader reader = bk_document_reader(self->document);
+    return bk_reader_end(&reader).of[BK_SUM_BYTES];
 }
 
 static uint32_t place_before(const bench *self, uint32_t byte) {
-    const blk_reader reader = blk_document_reader(self->document);
+    const bk_reader reader = bk_document_reader(self->document);
     uint32_t place = byte;
-    while (!blk_reader_is_place(&reader, place)) place -= 1;
+    while (!bk_reader_is_place(&reader, place)) place -= 1;
     return place;
 }
 
@@ -118,54 +118,54 @@ static void replace_some(bench *self, uint32_t size_bytes) {
     const uint32_t from = corpus_place(
         &self->text, below(self, self->text.size_bytes - size_bytes));
     const uint32_t to = corpus_place(&self->text, from + size_bytes);
-    const blk_edit edit = {
+    const bk_edit edit = {
         .start = start, .end = end, .text = self->text.text + from, .text_bytes = to - from};
-    const blk_edit_batch batch = {.edits = &edit, .count = 1, .forgets = true};
-    blk_answer answer;
-    TEST_CHECK(blk_document_edit(self->document, &batch, &answer) == BLK_OK);
+    const bk_edit_batch batch = {.edits = &edit, .count = 1, .forgets = true};
+    bk_answer answer;
+    TEST_CHECK(bk_document_edit(self->document, &batch, &answer) == BK_OK);
 }
 
 static void bench_opening(bench *self) {
     const uint64_t resident_before = resident_bytes();
     bench_open(self);
     const uint64_t used_bytes = resident_bytes() - resident_before;
-    const uint64_t reserved_bytes = blk_document_reserved_bytes(self->document);
+    const uint64_t reserved_bytes = bk_document_reserved_bytes(self->document);
     const double text_size = self->text.size_bytes;
     report_value(&self->about, "memory in use / text", (double)used_bytes / text_size);
     report_value(&self->about, "memory reserved / text", (double)reserved_bytes / text_size);
-    TEST_CHECK(blk_document_destroy(self->document) == BLK_OK);
+    TEST_CHECK(bk_document_destroy(self->document) == BK_OK);
     for (uint32_t index = 0; index < OPENINGS; index += 1) {
         const uint64_t start = report_now();
         bench_open(self);
         report_add(report_now() - start);
-        TEST_CHECK(blk_document_destroy(self->document) == BLK_OK);
+        TEST_CHECK(bk_document_destroy(self->document) == BK_OK);
     }
     report_times(&self->about, "open");
 }
 
 static void bench_lookups(bench *self) {
-    const blk_reader reader = blk_document_reader(self->document);
-    const blk_tree_sums end = blk_reader_end(&reader);
+    const bk_reader reader = bk_document_reader(self->document);
+    const bk_tree_sums end = bk_reader_end(&reader);
     uint64_t sum = 0; // Used at the end, so that the compiler cannot remove the work.
     for (uint32_t index = 0; index < LOOKUPS; index += 1) {
-        const blk_line line = {below(self, blk_line_count(&reader))};
+        const bk_line line = {below(self, bk_line_count(&reader))};
         const uint64_t start = report_now();
-        sum += blk_line_start(&reader, line).of[BLK_SUM_BYTES];
+        sum += bk_line_start(&reader, line).of[BK_SUM_BYTES];
         report_add(report_now() - start);
     }
     report_times(&self->about, "start of a line");
     for (uint32_t index = 0; index < LOOKUPS; index += 1) {
-        const blk_unit unit = {below(self, end.of[BLK_SUM_UNITS])};
+        const bk_unit unit = {below(self, end.of[BK_SUM_UNITS])};
         const uint64_t start = report_now();
-        sum += blk_unit_find(&reader, unit).of[BLK_SUM_BYTES];
+        sum += bk_unit_find(&reader, unit).of[BK_SUM_BYTES];
         report_add(report_now() - start);
     }
     report_times(&self->about, "UTF-16 to byte");
     for (uint32_t index = 0; index < LOOKUPS; index += 1) {
-        const blk_byte byte = {place_before(self, below(self, end.of[BLK_SUM_BYTES]))};
+        const bk_byte byte = {place_before(self, below(self, end.of[BK_SUM_BYTES]))};
         const uint64_t start = report_now();
-        const blk_tree_sums place = blk_reader_place(&reader, byte);
-        sum += blk_position_of(&reader, &place, BLK_ENCODING_UTF16).column;
+        const bk_tree_sums place = bk_reader_place(&reader, byte);
+        sum += bk_position_of(&reader, &place, BK_ENCODING_UTF16).column;
         report_add(report_now() - start);
     }
     report_times(&self->about, "byte to line and column");
@@ -177,24 +177,24 @@ static void bench_lookups(bench *self) {
 // All the text, with a pattern that is not there but whose first and last letters are common.
 static void bench_search(bench *self, bool ignores_case, const char *name) {
     static const char pattern[] = "editor core is not here";
-    const blk_reader reader = blk_document_reader(self->document);
-    const blk_search_options options = {
+    const bk_reader reader = bk_document_reader(self->document);
+    const bk_search_options options = {
         .pattern = (const uint8_t *)pattern,
         .pattern_bytes = sizeof(pattern) - 1U,
         .ignores_case = ignores_case,
-        .end = {blk_reader_end(&reader).of[BLK_SUM_BYTES]},
+        .end = {bk_reader_end(&reader).of[BK_SUM_BYTES]},
     };
     for (uint32_t index = 0; index < OPENINGS; index += 1) {
-        blk_search search;
-        TEST_CHECK(blk_search_open(&reader, &options, &search) == BLK_OK);
-        blk_match match;
-        blk_search_state state = BLK_SEARCH_MORE;
+        bk_search search;
+        TEST_CHECK(bk_search_open(&reader, &options, &search) == BK_OK);
+        bk_match match;
+        bk_search_state state = BK_SEARCH_MORE;
         const uint64_t start = report_now();
-        while (state == BLK_SEARCH_MORE) {
-            state = blk_search_next(&search, SEARCH_WORK_BYTES, &match);
+        while (state == BK_SEARCH_MORE) {
+            state = bk_search_next(&search, SEARCH_WORK_BYTES, &match);
         }
         report_add(report_now() - start);
-        TEST_CHECK(state == BLK_SEARCH_END);
+        TEST_CHECK(state == BK_SEARCH_END);
     }
     report_times(&self->about, name);
 }
@@ -213,19 +213,19 @@ typedef struct key_place {
 static const char *const letters[] = {"e", " ", "\xE4\xB8\xAD", "t", "\n", "\xF0\x9F\x98\x80"};
 
 // One in eight removes a letter.
-static blk_edit key_next(bench *self, key_place *place, uint32_t turn) {
+static bk_edit key_next(bench *self, key_place *place, uint32_t turn) {
     if (place->jumps || turn % 256U == 0) {
         place->byte = place_before(self, below(self, text_bytes(self)));
     }
     if (turn % 8U == 7U && place->byte > 0) {
         const uint32_t end = place->byte;
         place->byte = place_before(self, end - 1U);
-        return (blk_edit){.start = place->byte, .end = end};
+        return (bk_edit){.start = place->byte, .end = end};
     }
     const char *letter = letters[turn % 6U];
     const uint32_t start = place->byte;
     place->byte += (uint32_t)strlen(letter);
-    return (blk_edit){.start = start,
+    return (bk_edit){.start = start,
         .end = start,
         .text = (const uint8_t *)letter,
         .text_bytes = strlen(letter)};
@@ -233,41 +233,41 @@ static blk_edit key_next(bench *self, key_place *place, uint32_t turn) {
 
 static void bench_keys(bench *self, key_around around, bool jumps, const char *name) {
     key_place place = {.byte = 0, .jumps = jumps};
-    blk_snapshot *held = NULL;
+    bk_snapshot *held = NULL;
     uint32_t refused = 0;
     const uint32_t count = around == AROUND_RECOVERY ? KEYS / 4U : KEYS;
     for (uint32_t turn = 0; turn < count; turn += 1) {
         if (around == AROUND_RECOVERY) {
             uint32_t replaced = 0;
-            while (self->document->recovery.phase == BLK_RECOVERY_NONE) {
+            while (self->document->recovery.phase == BK_RECOVERY_NONE) {
                 replace_some(self, PASTE_BYTES);
                 replaced += 1;
                 TEST_CHECK(replaced < 100000U);
             }
         }
-        const blk_edit edit = key_next(self, &place, turn);
-        const blk_edit_batch batch = {
+        const bk_edit edit = key_next(self, &place, turn);
+        const bk_edit_batch batch = {
             .edits = &edit, .count = 1, .continues = !jumps && turn % 20U != 0, .forgets = true};
-        blk_answer answer;
+        bk_answer answer;
         const uint64_t start = report_now();
         if (around == AROUND_SNAPSHOT) {
-            blk_snapshot *next = blk_snapshot_take(self->document);
-            if (held != NULL) blk_snapshot_release(held);
+            bk_snapshot *next = bk_snapshot_take(self->document);
+            if (held != NULL) bk_snapshot_release(held);
             held = next;
         }
-        const blk_result result = blk_document_edit(self->document, &batch, &answer);
+        const bk_result result = bk_document_edit(self->document, &batch, &answer);
         report_add(report_now() - start);
-        if (result == BLK_SNAPSHOT_HOLDS_MEMORY && held != NULL) {
+        if (result == BK_SNAPSHOT_HOLDS_MEMORY && held != NULL) {
             // What an app has to do: its other thread lets the old text go.
-            blk_snapshot_release(held);
+            bk_snapshot_release(held);
             held = NULL;
             refused += 1;
-            TEST_CHECK(blk_document_edit(self->document, &batch, &answer) == BLK_OK);
+            TEST_CHECK(bk_document_edit(self->document, &batch, &answer) == BK_OK);
         } else {
-            TEST_CHECK(result == BLK_OK);
+            TEST_CHECK(result == BK_OK);
         }
     }
-    if (held != NULL) blk_snapshot_release(held);
+    if (held != NULL) bk_snapshot_release(held);
     if (refused > 0) report_value(&self->about, "keys refused by a snapshot", refused);
     report_times(&self->about, name);
 }
@@ -276,7 +276,7 @@ static void bench_keys(bench *self, key_around around, bool jumps, const char *n
 static void bench_session(bench *self) {
     key_place place = {.byte = 0, .jumps = false};
     for (uint32_t turn = 0; turn < SESSION_EDITS; turn += 1) {
-        blk_edit edit = key_next(self, &place, turn);
+        bk_edit edit = key_next(self, &place, turn);
         if (turn % 16U == 15U) {
             const uint32_t size = below(self, turn % 256U == 255U ? 4096U : 32U);
             const uint32_t from = corpus_place(
@@ -288,13 +288,13 @@ static void bench_session(bench *self) {
             edit.text_bytes = to - from;
             place.byte = (uint32_t)edit.start + to - from;
         }
-        const blk_edit_batch batch = {
+        const bk_edit_batch batch = {
             .edits = &edit, .count = 1, .continues = turn % 4U != 0, .forgets = true};
-        blk_answer answer;
+        bk_answer answer;
         const uint64_t start = report_now();
-        const blk_result result = blk_document_edit(self->document, &batch, &answer);
+        const bk_result result = bk_document_edit(self->document, &batch, &answer);
         report_add(report_now() - start);
-        TEST_CHECK(result == BLK_OK);
+        TEST_CHECK(result == BK_OK);
         // The text has `\r\n` in the corpus and `\n` inside, so the place may have moved.
         place.byte = place_before(self, place.byte < text_bytes(self) ? place.byte : 0);
     }
@@ -304,21 +304,21 @@ static void bench_session(bench *self) {
 }
 
 static void bench_undo(bench *self) {
-    blk_answer answer;
+    bk_answer answer;
     uint32_t count = 0;
     for (; count < SESSION_EDITS; count += 1) {
         const uint64_t start = report_now();
-        const blk_result result = blk_document_undo(self->document, &answer);
+        const bk_result result = bk_document_undo(self->document, &answer);
         const uint64_t time = report_now() - start;
-        if (result != BLK_OK) break;
+        if (result != BK_OK) break;
         report_add(time);
     }
     report_times(&self->about, "undo");
     for (; count > 0; count -= 1) {
         const uint64_t start = report_now();
-        const blk_result result = blk_document_redo(self->document, &answer);
+        const bk_result result = bk_document_redo(self->document, &answer);
         report_add(report_now() - start);
-        TEST_CHECK(result == BLK_OK);
+        TEST_CHECK(result == BK_OK);
     }
     report_times(&self->about, "redo");
 }
@@ -343,7 +343,7 @@ int main(int argc, char **argv) {
     bench_keys(&self, AROUND_NOTHING, false, "key, typing");
     bench_keys(&self, AROUND_NOTHING, true, "key, each in another place");
     TEST_CHECK(self.allocations == allocations);
-    TEST_CHECK(blk_document_destroy(self.document) == BLK_OK);
+    TEST_CHECK(bk_document_destroy(self.document) == BK_OK);
 
     self.about.state = "edited";
     bench_open(&self);
@@ -360,7 +360,7 @@ int main(int argc, char **argv) {
     bench_keys(&self, AROUND_RECOVERY, true, "key while memory is recovered");
     report_value(&self.about, "recoveries", (double)self.document->recovery.cycles);
     report_value(&self.about, "allocations after creation", self.allocations);
-    TEST_CHECK(blk_document_destroy(self.document) == BLK_OK);
+    TEST_CHECK(bk_document_destroy(self.document) == BK_OK);
     corpus_destroy(&self.text);
     return 0;
 }

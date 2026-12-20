@@ -28,7 +28,7 @@ Checks: >
 WarningsAsErrors: '*'
 HeaderFilterRegex: '/(src|tests|tools|include)/'
 CheckOptions:
-  bugprone-unused-return-value.CheckedReturnTypes: '^blk_result$'
+  bugprone-unused-return-value.CheckedReturnTypes: '^bk_result$'
   readability-braces-around-statements.ShortStatementLines: '2'
   readability-function-size.LineThreshold: '70'
   readability-function-size.ParameterThreshold: '6'

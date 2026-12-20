@@ -14,7 +14,7 @@
 static void line_check(char *line) {
     static const char apart[] = "\xC3\xB7";
     static const char together[] = "\xC3\x97";
-    blk_grapheme state = {.has_last = false};
+    bk_grapheme state = {.has_last = false};
     char *rest = NULL;
     const char *word = strtok_r(line, " \t\n", &rest);
     bool is_apart = false;
@@ -25,7 +25,7 @@ static void line_check(char *line) {
         } else {
             // The start of the text also has a mark, and the state says nothing there.
             const uint32_t point = (uint32_t)strtoul(word, NULL, 16);
-            TEST_CHECK(blk_grapheme_next(&state, point) == (is_apart && count > 0));
+            TEST_CHECK(bk_grapheme_next(&state, point) == (is_apart && count > 0));
             count += 1;
         }
         word = strtok_r(NULL, " \t\n", &rest);
@@ -56,12 +56,12 @@ static void what_is_apart_never_depends_on_the_text_before(void) {
     test_random random = {.state = 1};
     bool seen[sizeof(letters) / sizeof(letters[0])][sizeof(letters) / sizeof(letters[0])] = {{0}};
     for (uint32_t round = 0; round < 200000; round += 1) {
-        blk_grapheme state = {.has_last = false};
+        bk_grapheme state = {.has_last = false};
         uint32_t last = 0;
         for (uint32_t step = 0; step < 6; step += 1) {
             const uint32_t next = test_random_next(&random) % count;
-            const bool ends = blk_grapheme_next(&state, letters[next]);
-            if (step > 0 && blk_grapheme_is_apart(letters[last], letters[next])) TEST_CHECK(ends);
+            const bool ends = bk_grapheme_next(&state, letters[next]);
+            if (step > 0 && bk_grapheme_is_apart(letters[last], letters[next])) TEST_CHECK(ends);
             if (step > 0 && ends) seen[last][next] = true;
             last = next;
         }
@@ -70,25 +70,25 @@ static void what_is_apart_never_depends_on_the_text_before(void) {
     for (uint32_t first = 0; first < count; first += 1) {
         for (uint32_t second = 0; second < count; second += 1) {
             if (seen[first][second]) continue;
-            TEST_CHECK(!blk_grapheme_is_apart(letters[first], letters[second]));
+            TEST_CHECK(!bk_grapheme_is_apart(letters[first], letters[second]));
         }
     }
 }
 
 static void a_family_and_flags(void) {
     static const uint32_t family[] = {0x1F468, 0x200D, 0x1F469, 0x200D, 0x1F467, 0xFE0F};
-    blk_grapheme state = {.has_last = false};
+    bk_grapheme state = {.has_last = false};
     for (uint32_t index = 0; index < 6; index += 1) {
-        TEST_CHECK(!blk_grapheme_next(&state, family[index]));
+        TEST_CHECK(!bk_grapheme_next(&state, family[index]));
     }
-    TEST_CHECK(blk_grapheme_next(&state, 0x1F1E6));
-    TEST_CHECK(!blk_grapheme_next(&state, 0x1F1E6));
-    TEST_CHECK(blk_grapheme_next(&state, 0x1F1E6));
-    TEST_CHECK(!blk_grapheme_next(&state, 0x1F1E6));
+    TEST_CHECK(bk_grapheme_next(&state, 0x1F1E6));
+    TEST_CHECK(!bk_grapheme_next(&state, 0x1F1E6));
+    TEST_CHECK(bk_grapheme_next(&state, 0x1F1E6));
+    TEST_CHECK(!bk_grapheme_next(&state, 0x1F1E6));
 }
 
 static void too_large(void) {
-    (void)blk_grapheme_classify(0x110000);
+    (void)bk_grapheme_classify(0x110000);
 }
 
 static void misuse_stops_the_program(void) {

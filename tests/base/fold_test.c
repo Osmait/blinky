@@ -35,7 +35,7 @@ static void expected_fill(void) {
 static void every_letter_is_the_one_of_unicode(void) {
     expected_fill();
     for (uint32_t point = 0; point < POINTS; point += 1) {
-        TEST_CHECK(blk_fold(point) == expected[point]);
+        TEST_CHECK(bk_fold(point) == expected[point]);
     }
 }
 
@@ -46,8 +46,8 @@ static void every_letter_knows_the_others(void) {
     for (uint32_t point = 0; point < POINTS; point += 1) {
         // Most letters are alone, and each one looks at the whole table.
         if (counts[expected[point]] == 1 && point % 97U != 0) continue;
-        uint32_t letters[BLK_FOLD_LETTERS_MAX];
-        const uint32_t count = blk_fold_letters(point, letters);
+        uint32_t letters[BK_FOLD_LETTERS_MAX];
+        const uint32_t count = bk_fold_letters(point, letters);
         TEST_CHECK(count == counts[expected[point]]);
         for (uint32_t index = 0; index < count; index += 1) {
             TEST_CHECK(expected[letters[index]] == expected[point]);
@@ -59,7 +59,7 @@ static void every_letter_knows_the_others(void) {
 }
 
 static void fold_what_is_not_a_letter(void) {
-    (void)blk_fold(POINTS);
+    (void)bk_fold(POINTS);
 }
 
 static void misuse_stops_the_program(void) {

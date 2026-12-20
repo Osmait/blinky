@@ -20,7 +20,7 @@
 
 /// A text of Monaco, and what it says that there is inside.
 typedef struct replay_text {
-    blk_document *document;
+    bk_document *document;
     app_memory memory;
     char *expected;
     uint32_t expected_bytes;
@@ -60,13 +60,13 @@ uint32_t replay_string(const replay *self, uint32_t node, char *to);
 replay_text *replay_target(replay *self);
 
 /// The closest place to a position of Monaco, as it does itself.
-blk_tree_sums replay_place(const replay_text *text, int64_t line, int64_t column);
+bk_tree_sums replay_place(const replay_text *text, int64_t line, int64_t column);
 
 /// What an app would change for a range of Monaco.
-blk_places replay_places(const replay_text *text, const replay_range *range);
+bk_places replay_places(const replay_text *text, const replay_range *range);
 
 /// The edits of a step, with the answer of the document.
-blk_result replay_edits(replay *self, bool continues);
+bk_result replay_edits(replay *self, bool continues);
 
 /// Compares the whole text.
 void replay_text_check(replay *self, const replay_text *text);

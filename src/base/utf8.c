@@ -18,7 +18,7 @@ typedef int8_t utf8_signed __attribute__((vector_size(VECTOR_BYTES)));
 typedef uint64_t utf8_words __attribute__((vector_size(VECTOR_BYTES)));
 
 static utf8_bytes utf8_load(const uint8_t *text) {
-    BLK_ASSERT(text != NULL);
+    BK_ASSERT(text != NULL);
     utf8_bytes loaded;
     __builtin_memcpy(&loaded, text, sizeof(loaded));
     return loaded;
@@ -38,7 +38,7 @@ static uint32_t utf8_sum_lanes(utf8_bytes lanes) {
     for (uint32_t index = 0; index < VECTOR_WORDS; index += 1) {
         sum += (uint32_t)((pairs[index] * 0x0001000100010001U) >> 48U);
     }
-    BLK_ASSERT(sum <= VECTOR_ROUNDS_MAX * VECTOR_BYTES);
+    BK_ASSERT(sum <= VECTOR_ROUNDS_MAX * VECTOR_BYTES);
     return sum;
 }
 
@@ -52,23 +52,23 @@ static utf8_bytes utf8_tails(utf8_bytes loaded) {
     return (utf8_bytes)((utf8_signed)loaded < (utf8_signed)utf8_fill(0xC0));
 }
 
-bool blk_utf8_is_tail(uint8_t byte) {
+bool bk_utf8_is_tail(uint8_t byte) {
     return (byte & 0xC0U) == 0x80U;
 }
 
-static void utf8_count_byte(blk_utf8_counts *counts, uint8_t byte) {
-    BLK_ASSERT(counts != NULL);
-    BLK_ASSERT(counts->units >= counts->points);
+static void utf8_count_byte(bk_utf8_counts *counts, uint8_t byte) {
+    BK_ASSERT(counts != NULL);
+    BK_ASSERT(counts->units >= counts->points);
     if (byte == '\n') counts->breaks += 1;
-    if (blk_utf8_is_tail(byte)) return;
+    if (bk_utf8_is_tail(byte)) return;
     counts->points += 1;
     counts->units += byte >= 0xF0U ? 2U : 1U;
 }
 
-blk_utf8_counts blk_utf8_count(const uint8_t *text, uint32_t size_bytes) {
-    BLK_ASSERT(text != NULL || size_bytes == 0);
-    BLK_ASSERT(size_bytes <= UINT32_MAX / 2);
-    blk_utf8_counts counts = {.breaks = 0, .points = 0, .units = 0};
+bk_utf8_counts bk_utf8_count(const uint8_t *text, uint32_t size_bytes) {
+    BK_ASSERT(text != NULL || size_bytes == 0);
+    BK_ASSERT(size_bytes <= UINT32_MAX / 2);
+    bk_utf8_counts counts = {.breaks = 0, .points = 0, .units = 0};
     uint32_t at = 0;
     while (size_bytes - at >= VECTOR_BYTES) {
         utf8_bytes breaks = {0};
@@ -84,34 +84,34 @@ blk_utf8_counts blk_utf8_count(const uint8_t *text, uint32_t size_bytes) {
             wides -= (utf8_bytes)(loaded >= utf8_fill(0xF0));
             at += VECTOR_BYTES;
         }
-        BLK_ASSERT(rounds > 0);
-        BLK_ASSERT(at <= size_bytes);
+        BK_ASSERT(rounds > 0);
+        BK_ASSERT(at <= size_bytes);
         const uint32_t points = (rounds * VECTOR_BYTES) - utf8_sum_lanes(tails);
         counts.breaks += utf8_sum_lanes(breaks);
         counts.points += points;
         counts.units += points + utf8_sum_lanes(wides);
     }
     for (; at < size_bytes; at += 1) utf8_count_byte(&counts, text[at]);
-    BLK_ASSERT(at == size_bytes);
-    BLK_ASSERT(counts.breaks <= counts.points);
-    BLK_ASSERT(counts.points <= size_bytes);
-    BLK_ASSERT(counts.units >= counts.points);
+    BK_ASSERT(at == size_bytes);
+    BK_ASSERT(counts.breaks <= counts.points);
+    BK_ASSERT(counts.points <= size_bytes);
+    BK_ASSERT(counts.units >= counts.points);
     return counts;
 }
 
-uint32_t blk_utf8_letter_bytes(const uint8_t *text, uint64_t rest_bytes) {
-    BLK_ASSERT(text != NULL);
-    BLK_ASSERT(rest_bytes > 0);
+uint32_t bk_utf8_letter_bytes(const uint8_t *text, uint64_t rest_bytes) {
+    BK_ASSERT(text != NULL);
+    BK_ASSERT(rest_bytes > 0);
     const uint8_t first = text[0];
     if (first < 0x80U) return 1;
     if (first < 0xC2U || first > 0xF4U) return 0;
     const uint32_t size_bytes = first < 0xE0U ? 2U : first < 0xF0U ? 3U : 4U;
     if (rest_bytes < size_bytes) return 0;
     for (uint32_t at = 1; at < size_bytes; at += 1) {
-        if (!blk_utf8_is_tail(text[at])) return 0;
+        if (!bk_utf8_is_tail(text[at])) return 0;
     }
     // Some letters could be written with more bytes than they need, or are not letters.
-    BLK_ASSERT(size_bytes > 1);
+    BK_ASSERT(size_bytes > 1);
     if (first == 0xE0U && text[1] < 0xA0U) return 0;
     if (first == 0xEDU && text[1] >= 0xA0U) return 0; // Half of a pair of UTF-16.
     if (first == 0xF0U && text[1] < 0x90U) return 0;
@@ -119,51 +119,50 @@ uint32_t blk_utf8_letter_bytes(const uint8_t *text, uint64_t rest_bytes) {
     return size_bytes;
 }
 
-uint32_t blk_utf8_error_bytes(const uint8_t *text, uint64_t rest_bytes) {
-    BLK_ASSERT(blk_utf8_letter_bytes(text, rest_bytes) == 0);
+uint32_t bk_utf8_error_bytes(const uint8_t *text, uint64_t rest_bytes) {
+    BK_ASSERT(bk_utf8_letter_bytes(text, rest_bytes) == 0);
     // Some end makes a letter of each good start. Only these four have to be tried.
     static const uint8_t ends[] = {0x80, 0x8F, 0x90, 0xBF};
-    const uint32_t known_max = rest_bytes < BLK_UTF8_LETTER_BYTES_MAX
+    const uint32_t known_max = rest_bytes < BK_UTF8_LETTER_BYTES_MAX
                                    ? (uint32_t)rest_bytes
-                                   : BLK_UTF8_LETTER_BYTES_MAX - 1U;
+                                   : BK_UTF8_LETTER_BYTES_MAX - 1U;
     for (uint32_t known = known_max; known > 0; known -= 1) {
         for (uint32_t end = 0; end < sizeof(ends); end += 1) {
-            uint8_t letter[BLK_UTF8_LETTER_BYTES_MAX] = {
-                ends[end], ends[end], ends[end], ends[end]};
-            blk_memory_copy(letter, text, known);
-            if (blk_utf8_letter_bytes(letter, sizeof(letter)) > known) return known;
+            uint8_t letter[BK_UTF8_LETTER_BYTES_MAX] = {ends[end], ends[end], ends[end], ends[end]};
+            bk_memory_copy(letter, text, known);
+            if (bk_utf8_letter_bytes(letter, sizeof(letter)) > known) return known;
         }
     }
-    BLK_ASSERT(known_max > 0);
+    BK_ASSERT(known_max > 0);
     return 1;
 }
 
-uint32_t blk_utf8_point(const uint8_t *text) {
-    const uint32_t size_bytes = blk_utf8_letter_bytes(text, BLK_UTF8_LETTER_BYTES_MAX);
-    BLK_ASSERT(size_bytes > 0);
-    BLK_ASSERT(size_bytes <= BLK_UTF8_LETTER_BYTES_MAX);
+uint32_t bk_utf8_point(const uint8_t *text) {
+    const uint32_t size_bytes = bk_utf8_letter_bytes(text, BK_UTF8_LETTER_BYTES_MAX);
+    BK_ASSERT(size_bytes > 0);
+    BK_ASSERT(size_bytes <= BK_UTF8_LETTER_BYTES_MAX);
     if (size_bytes == 1) return text[0];
     uint32_t point = text[0] & (0x7FU >> size_bytes);
     for (uint32_t at = 1; at < size_bytes; at += 1) point = (point << 6U) | (text[at] & 0x3FU);
-    BLK_ASSERT(point <= 0x10FFFFU);
+    BK_ASSERT(point <= 0x10FFFFU);
     return point;
 }
 
 static bool utf8_is_valid_slowly(const uint8_t *text, uint64_t size_bytes) {
-    BLK_ASSERT(text != NULL || size_bytes == 0);
+    BK_ASSERT(text != NULL || size_bytes == 0);
     uint64_t at = 0;
     while (at < size_bytes) {
-        const uint32_t letter_bytes = blk_utf8_letter_bytes(&text[at], size_bytes - at);
+        const uint32_t letter_bytes = bk_utf8_letter_bytes(&text[at], size_bytes - at);
         if (letter_bytes == 0) return false;
         at += letter_bytes;
     }
-    BLK_ASSERT(at == size_bytes);
+    BK_ASSERT(at == size_bytes);
     return true;
 }
 
 // What is wrong in 16 bytes, if the three before them can be read.
 static utf8_bytes utf8_errors(const uint8_t *text) {
-    BLK_ASSERT(text != NULL);
+    BK_ASSERT(text != NULL);
     const utf8_bytes now = utf8_load(text);
     const utf8_bytes before = utf8_load(text - 1);
     const utf8_bytes wanted = (utf8_bytes)(before >= utf8_fill(0xC0)) |
@@ -181,8 +180,8 @@ static utf8_bytes utf8_errors(const uint8_t *text) {
 
 // The same for 64 bytes. Most text has none above 127 there, and then nothing can be wrong.
 static bool utf8_is_any_error(const uint8_t *text) {
-    BLK_ASSERT(text != NULL);
-    _Static_assert(VECTOR_BYTES >= BLK_UTF8_LETTER_BYTES_MAX, "a letter would be in three vectors");
+    BK_ASSERT(text != NULL);
+    _Static_assert(VECTOR_BYTES >= BK_UTF8_LETTER_BYTES_MAX, "a letter would be in three vectors");
     utf8_bytes joined = utf8_load(text - VECTOR_BYTES);
     for (uint32_t index = 0; index < VECTORS_AT_ONCE; index += 1) {
         joined |= utf8_load(&text[(size_t)index * VECTOR_BYTES]);
@@ -195,17 +194,17 @@ static bool utf8_is_any_error(const uint8_t *text) {
     return utf8_is_any(errors);
 }
 
-bool blk_utf8_is_valid(const uint8_t *text, uint64_t size_bytes) {
-    BLK_ASSERT(text != NULL || size_bytes == 0);
-    BLK_ASSERT(size_bytes <= SIZE_MAX);
+bool bk_utf8_is_valid(const uint8_t *text, uint64_t size_bytes) {
+    BK_ASSERT(text != NULL || size_bytes == 0);
+    BK_ASSERT(size_bytes <= SIZE_MAX);
     if (size_bytes < sizeof(utf8_bytes) * 2U) return utf8_is_valid_slowly(text, size_bytes);
 
     // The start and the end are copied with zeros around, where no letter can continue.
     uint8_t edge[3U * VECTOR_BYTES] = {0};
-    blk_memory_copy(&edge[VECTOR_BYTES], text, VECTOR_BYTES);
+    bk_memory_copy(&edge[VECTOR_BYTES], text, VECTOR_BYTES);
     if (utf8_is_any(utf8_errors(&edge[VECTOR_BYTES]))) return false;
 
-    BLK_ASSERT(size_bytes >= 2U * sizeof(utf8_bytes));
+    BK_ASSERT(size_bytes >= 2U * sizeof(utf8_bytes));
     uint64_t at = VECTOR_BYTES;
     const uint64_t step_bytes = (uint64_t)VECTORS_AT_ONCE * VECTOR_BYTES;
     for (; size_bytes - at >= step_bytes; at += step_bytes) {
@@ -214,23 +213,23 @@ bool blk_utf8_is_valid(const uint8_t *text, uint64_t size_bytes) {
     for (; size_bytes - at >= VECTOR_BYTES; at += VECTOR_BYTES) {
         if (utf8_is_any(utf8_errors(&text[at]))) return false;
     }
-    BLK_ASSERT(size_bytes - at < VECTOR_BYTES);
-    blk_memory_zero(edge, sizeof(edge));
-    blk_memory_copy(edge, &text[at - VECTOR_BYTES], VECTOR_BYTES);
-    blk_memory_copy(&edge[VECTOR_BYTES], &text[at], size_bytes - at);
+    BK_ASSERT(size_bytes - at < VECTOR_BYTES);
+    bk_memory_zero(edge, sizeof(edge));
+    bk_memory_copy(edge, &text[at - VECTOR_BYTES], VECTOR_BYTES);
+    bk_memory_copy(&edge[VECTOR_BYTES], &text[at], size_bytes - at);
     const utf8_bytes last = utf8_errors(&edge[VECTOR_BYTES]);
     return !utf8_is_any(last | utf8_errors(&edge[(size_t)2U * VECTOR_BYTES]));
 }
 
-uint64_t blk_utf8_find_byte(const uint8_t *text, uint64_t size_bytes, uint8_t byte) {
-    BLK_ASSERT(text != NULL || size_bytes == 0);
-    BLK_ASSERT(size_bytes <= SIZE_MAX);
+uint64_t bk_utf8_find_byte(const uint8_t *text, uint64_t size_bytes, uint8_t byte) {
+    BK_ASSERT(text != NULL || size_bytes == 0);
+    BK_ASSERT(size_bytes <= SIZE_MAX);
     uint64_t at = 0;
     for (; size_bytes - at >= VECTOR_BYTES; at += VECTOR_BYTES) {
         if (utf8_is_any((utf8_bytes)(utf8_load(&text[at]) == utf8_fill(byte)))) break;
     }
-    BLK_ASSERT(at <= size_bytes);
+    BK_ASSERT(at <= size_bytes);
     while (at < size_bytes && text[at] != byte) at += 1;
-    BLK_ASSERT(at <= size_bytes);
+    BK_ASSERT(at <= size_bytes);
     return at;
 }

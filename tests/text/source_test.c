@@ -45,13 +45,12 @@ static void every_sample_is_the_same_in_parts(void) {
         const sample *one = &samples[index];
         const uint32_t size = (uint32_t)strlen(one->inside);
         for (uint32_t room = 4; room < 20; room += 1) {
-            blk_source source = blk_source_open(
-                (const uint8_t *)one->outside, strlen(one->outside));
-            TEST_CHECK(blk_source_count(&source) == size);
+            bk_source source = bk_source_open((const uint8_t *)one->outside, strlen(one->outside));
+            TEST_CHECK(bk_source_count(&source) == size);
             uint8_t inside[64];
             uint32_t written = 0;
-            while (!blk_source_is_done(&source)) {
-                const uint32_t part = blk_source_write(&source, &inside[written], room);
+            while (!bk_source_is_done(&source)) {
+                const uint32_t part = bk_source_write(&source, &inside[written], room);
                 TEST_CHECK(part > 0);
                 TEST_CHECK(part <= room);
                 written += part;
@@ -65,16 +64,16 @@ static void every_sample_is_the_same_in_parts(void) {
 }
 
 static void a_letter_that_does_not_fit_waits(void) {
-    blk_source source = blk_source_open((const uint8_t *)"ab\xE4\xBD\xA0", 5);
+    bk_source source = bk_source_open((const uint8_t *)"ab\xE4\xBD\xA0", 5);
     uint8_t inside[8];
-    TEST_CHECK(blk_source_write(&source, inside, 4) == 2);
-    TEST_CHECK(blk_source_write(&source, inside, 2) == 0);
-    TEST_CHECK(blk_source_write(&source, inside, 3) == 3);
-    TEST_CHECK(blk_source_is_done(&source));
+    TEST_CHECK(bk_source_write(&source, inside, 4) == 2);
+    TEST_CHECK(bk_source_write(&source, inside, 2) == 0);
+    TEST_CHECK(bk_source_write(&source, inside, 3) == 3);
+    TEST_CHECK(bk_source_is_done(&source));
 }
 
 static void open_nothing(void) {
-    (void)blk_source_open(NULL, 1);
+    (void)bk_source_open(NULL, 1);
 }
 
 static void misuse_stops_the_program(void) {

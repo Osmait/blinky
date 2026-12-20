@@ -31,13 +31,13 @@
 // -------------------------------------------------------------------------------- Texts and places
 
 // What Monaco counts before a place: a line break is two units if it is saved as `\r\n`.
-static uint32_t offset_of(const blk_tree_sums *place, bool is_pair) {
-    return place->of[BLK_SUM_UNITS] + (is_pair ? place->of[BLK_SUM_BREAKS] : 0U);
+static uint32_t offset_of(const bk_tree_sums *place, bool is_pair) {
+    return place->of[BK_SUM_UNITS] + (is_pair ? place->of[BK_SUM_BREAKS] : 0U);
 }
 
-static void reader_check(replay *self, const blk_reader *reader, const replay_text *text) {
-    const uint64_t size = blk_reader_copy(
-        reader, (blk_byte){0}, (uint8_t *)self->scratch, REPLAY_TEXT_BYTES_MAX);
+static void reader_check(replay *self, const bk_reader *reader, const replay_text *text) {
+    const uint64_t size = bk_reader_copy(
+        reader, (bk_byte){0}, (uint8_t *)self->scratch, REPLAY_TEXT_BYTES_MAX);
     replay_check(self, size == text->expected_bytes, "the size of the text");
     if (size != text->expected_bytes) return;
     replay_check(
@@ -45,47 +45,46 @@ static void reader_check(replay *self, const blk_reader *reader, const replay_te
 }
 
 void replay_text_check(replay *self, const replay_text *text) {
-    const blk_reader reader = blk_document_reader(text->document);
+    const bk_reader reader = bk_document_reader(text->document);
     reader_check(self, &reader, text);
 }
 
 // Compares what there is between two places.
 static void between_check(
-    replay *self, const replay_text *text, const blk_places *places, uint32_t expected) {
+    replay *self, const replay_text *text, const bk_places *places, uint32_t expected) {
     static char wanted[REPLAY_TEXT_BYTES_MAX];
     const uint32_t wanted_bytes = replay_string(self, expected, wanted);
-    const uint32_t from = places->start.of[BLK_SUM_BYTES];
-    const uint32_t size = places->end.of[BLK_SUM_BYTES] - from;
+    const uint32_t from = places->start.of[BK_SUM_BYTES];
+    const uint32_t size = places->end.of[BK_SUM_BYTES] - from;
     replay_check(self, size == wanted_bytes, "how long it is");
     if (size != wanted_bytes) return;
-    const blk_reader reader = blk_document_reader(text->document);
-    (void)blk_reader_copy(&reader, (blk_byte){from}, (uint8_t *)self->scratch, size);
+    const bk_reader reader = bk_document_reader(text->document);
+    (void)bk_reader_copy(&reader, (bk_byte){from}, (uint8_t *)self->scratch, size);
     replay_check(self, memcmp(self->scratch, wanted, size) == 0, "what it says");
 }
 
 static void position_check(
-    replay *self, const replay_text *text, const blk_tree_sums *place, uint32_t at) {
-    const blk_reader reader = blk_document_reader(text->document);
-    const blk_position position = blk_position_of(&reader, place, BLK_ENCODING_UTF16);
+    replay *self, const replay_text *text, const bk_tree_sums *place, uint32_t at) {
+    const bk_reader reader = bk_document_reader(text->document);
+    const bk_position position = bk_position_of(&reader, place, BK_ENCODING_UTF16);
     replay_check(self, position.line.at + 1 == replay_number(self, at), "the line");
     replay_check(self, position.column + 1 == replay_number(self, at + 1), "the column");
 }
 
 // The place of an offset of Monaco. Inside of a `\r\n` it says the end of the line.
-static blk_tree_sums offset_find(const replay_text *text, int64_t offset) {
-    const blk_reader reader = blk_document_reader(text->document);
-    if (offset < 0) return (blk_tree_sums){0};
-    if (!text->document->newline_is_pair)
-        return blk_unit_find(&reader, (blk_unit){(uint32_t)offset});
-    const uint32_t count = blk_line_count(&reader);
+static bk_tree_sums offset_find(const replay_text *text, int64_t offset) {
+    const bk_reader reader = bk_document_reader(text->document);
+    if (offset < 0) return (bk_tree_sums){0};
+    if (!text->document->newline_is_pair) return bk_unit_find(&reader, (bk_unit){(uint32_t)offset});
+    const uint32_t count = bk_line_count(&reader);
     // Each line before adds one. A place between `\r` and `\n` is the end of its line.
     for (uint32_t line = 0; line < count; line += 1) {
-        const uint32_t end = blk_line_end(&reader, (blk_line){line}).of[BLK_SUM_UNITS];
+        const uint32_t end = bk_line_end(&reader, (bk_line){line}).of[BK_SUM_UNITS];
         if (offset > (int64_t)end + line + 1) continue;
         const uint32_t unit = (uint32_t)offset - line;
-        return blk_unit_find(&reader, (blk_unit){unit < end ? unit : end});
+        return bk_unit_find(&reader, (bk_unit){unit < end ? unit : end});
     }
-    return blk_reader_end(&reader);
+    return bk_reader_end(&reader);
 }
 
 // ----------------------------------------------------------------------------------------- Changes
@@ -94,7 +93,7 @@ static void step_open(replay *self) {
     replay_text *text = replay_target(self);
     TEST_CHECK(text->document == NULL);
     const uint32_t size = replay_string(self, replay_value(self, 2), self->scratch);
-    const blk_document_options options = {
+    const bk_document_options options = {
         .allocator = app_allocator(&text->memory),
         .limits = {.text_bytes_max = (uint64_t)size + (1U << 16U),
             .undo_records_max = 1000,
@@ -104,7 +103,7 @@ static void step_open(replay *self) {
         .text_bytes = size,
         .replaces_invalid = true,
     };
-    TEST_CHECK(blk_document_create(&options, &text->document) == BLK_OK);
+    TEST_CHECK(bk_document_create(&options, &text->document) == BK_OK);
     const bool has_lines = memchr(self->scratch, '\n', size) || memchr(self->scratch, '\r', size);
     if (!has_lines) text->document->newline_is_pair = replay_flag(self, 3);
     replay_check(self, text->document->newline_is_pair == replay_flag(self, 3), "its line ending");
@@ -133,22 +132,22 @@ static void step_text(replay *self) {
     replay_text_check(self, text);
 }
 
-static blk_result edits_try(replay *self, const blk_edit *edits, uint32_t count, bool continues) {
-    const blk_edit_batch batch = {.edits = edits, .count = count, .continues = continues};
-    blk_answer answer;
-    return blk_document_edit(replay_target(self)->document, &batch, &answer);
+static bk_result edits_try(replay *self, const bk_edit *edits, uint32_t count, bool continues) {
+    const bk_edit_batch batch = {.edits = edits, .count = count, .continues = continues};
+    bk_answer answer;
+    return bk_document_edit(replay_target(self)->document, &batch, &answer);
 }
 
-static void edits_apply(replay *self, const blk_edit *edits, uint32_t count) {
-    replay_check(self, edits_try(self, edits, count, false) == BLK_OK, "the edit is refused");
+static void edits_apply(replay *self, const bk_edit *edits, uint32_t count) {
+    replay_check(self, edits_try(self, edits, count, false) == BK_OK, "the edit is refused");
 }
 
 static void step_insert(replay *self) {
     static char inserted[REPLAY_TEXT_BYTES_MAX];
-    const blk_tree_sums place = offset_find(replay_target(self), replay_number(self, 2));
+    const bk_tree_sums place = offset_find(replay_target(self), replay_number(self, 2));
     const uint32_t size = replay_string(self, replay_value(self, 3), inserted);
-    const blk_edit edit = {.start = place.of[BLK_SUM_BYTES],
-        .end = place.of[BLK_SUM_BYTES],
+    const bk_edit edit = {.start = place.of[BK_SUM_BYTES],
+        .end = place.of[BK_SUM_BYTES],
         .text = (const uint8_t *)inserted,
         .text_bytes = size};
     edits_apply(self, &edit, 1);
@@ -157,26 +156,26 @@ static void step_insert(replay *self) {
 static void step_delete(replay *self) {
     const replay_text *text = replay_target(self);
     const int64_t offset = replay_number(self, 2);
-    const blk_tree_sums start = offset_find(text, offset);
-    const blk_tree_sums end = offset_find(text, offset + replay_number(self, 3));
-    const blk_edit edit = {.start = start.of[BLK_SUM_BYTES], .end = end.of[BLK_SUM_BYTES]};
+    const bk_tree_sums start = offset_find(text, offset);
+    const bk_tree_sums end = offset_find(text, offset + replay_number(self, 3));
+    const bk_edit edit = {.start = start.of[BK_SUM_BYTES], .end = end.of[BK_SUM_BYTES]};
     edits_apply(self, &edit, 1);
 }
 
 static void step_set(replay *self) {
     static char written[REPLAY_TEXT_BYTES_MAX];
-    const blk_reader reader = blk_document_reader(replay_target(self)->document);
+    const bk_reader reader = bk_document_reader(replay_target(self)->document);
     const uint32_t size = replay_string(self, replay_value(self, 2), written);
-    const blk_edit edit = {.end = blk_reader_end(&reader).of[BLK_SUM_BYTES],
+    const bk_edit edit = {.end = bk_reader_end(&reader).of[BK_SUM_BYTES],
         .text = (const uint8_t *)written,
         .text_bytes = size};
     edits_apply(self, &edit, 1);
 }
 
 // Monaco takes them in any order. Two in the same place stay in the order in which they came.
-static void edits_sort(blk_edit *edits, uint32_t count) {
+static void edits_sort(bk_edit *edits, uint32_t count) {
     for (uint32_t last = 1; last < count; last += 1) {
-        const blk_edit edit = edits[last];
+        const bk_edit edit = edits[last];
         uint32_t at = last;
         while (
             at > 0 && (edits[at - 1U].end > edit.end ||
@@ -188,25 +187,25 @@ static void edits_sort(blk_edit *edits, uint32_t count) {
     }
 }
 
-blk_result replay_edits(replay *self, bool continues) {
+bk_result replay_edits(replay *self, bool continues) {
     static char written[REPLAY_TEXT_BYTES_MAX];
     const uint32_t list = replay_value(self, 2);
     const uint32_t count = self->test.nodes[list].count;
     TEST_CHECK(count <= EDITS_MAX);
-    blk_edit edits[EDITS_MAX];
+    bk_edit edits[EDITS_MAX];
     uint32_t written_bytes = 0;
     for (uint32_t index = 0; index < count; index += 1) {
         const uint32_t edit = json_item(&self->test, list, index);
         replay_range range = {0};
         TEST_CHECK(replay_range_read(self, edit, &range));
-        const blk_places places = replay_places(replay_target(self), &range);
+        const bk_places places = replay_places(replay_target(self), &range);
         const uint32_t text = json_item(&self->test, edit, 4);
         TEST_CHECK(written_bytes + json_text(&self->test, text, NULL, 0) <= sizeof(written));
         const uint32_t size = json_text(
             &self->test, text, &written[written_bytes], (uint32_t)sizeof(written) - written_bytes);
         const uint32_t moves = json_item(&self->test, edit, 5);
-        edits[index] = (blk_edit){.start = places.start.of[BLK_SUM_BYTES],
-            .end = places.end.of[BLK_SUM_BYTES],
+        edits[index] = (bk_edit){.start = places.start.of[BK_SUM_BYTES],
+            .end = places.end.of[BK_SUM_BYTES],
             .text = (const uint8_t *)&written[written_bytes],
             .text_bytes = size,
             .moves_anchors = self->test.nodes[moves].kind == JSON_TRUE};
@@ -217,21 +216,21 @@ blk_result replay_edits(replay *self, bool continues) {
 }
 
 static void step_edit(replay *self) {
-    replay_check(self, replay_edits(self, false) == BLK_OK, "the edit is refused");
+    replay_check(self, replay_edits(self, false) == BK_OK, "the edit is refused");
 }
 
 static void step_refused(replay *self) {
-    replay_check(self, replay_edits(self, false) == BLK_INVALID, "the edit is not refused");
+    replay_check(self, replay_edits(self, false) == BK_INVALID, "the edit is not refused");
 }
 
 // What the app is told: the same changes, in the same order.
 static void step_changes(replay *self) {
-    const blk_document *document = replay_target(self)->document;
+    const bk_document *document = replay_target(self)->document;
     const uint32_t list = replay_value(self, 2);
     const uint32_t count = self->test.nodes[list].count;
     replay_check(self, document->changes_count == count, "how many changes");
     for (uint32_t index = 0; index < count && index < document->changes_count; index += 1) {
-        const blk_change *change = &document->changes[index];
+        const bk_change *change = &document->changes[index];
         const uint32_t told = json_item(&self->test, list, index);
         replay_range range = {0};
         TEST_CHECK(replay_range_read(self, told, &range));
@@ -243,39 +242,37 @@ static void step_changes(replay *self) {
         const bool is_pair = document->newline_is_pair;
         const uint32_t start = offset_of(&change->start, is_pair);
         const uint32_t end = offset_of(&change->end_old, is_pair);
-        replay_check(self, change->start.of[BLK_SUM_BREAKS] + 1U == range.start_line, "its line");
-        replay_check(self, change->end_old.of[BLK_SUM_BREAKS] + 1U == range.end_line, "its end");
+        replay_check(self, change->start.of[BK_SUM_BREAKS] + 1U == range.start_line, "its line");
+        replay_check(self, change->end_old.of[BK_SUM_BREAKS] + 1U == range.end_line, "its end");
         replay_check(self, start == offset, "its offset");
         replay_check(self, end - start == length, "how much it removes");
-        const uint32_t written = change->end_new.of[BLK_SUM_BYTES] -
-                                 change->start.of[BLK_SUM_BYTES];
+        const uint32_t written = change->end_new.of[BK_SUM_BYTES] - change->start.of[BK_SUM_BYTES];
         replay_check(self, written == size, "how much it writes");
     }
 }
 
 static void step_newline(replay *self) {
-    blk_answer answer;
-    const blk_result result = blk_document_newline_set(
+    bk_answer answer;
+    const bk_result result = bk_document_newline_set(
         replay_target(self)->document, replay_flag(self, 2), false, &answer);
-    replay_check(
-        self, result == BLK_OK || result == BLK_NOTHING_TO_DO, "the line ending is refused");
+    replay_check(self, result == BK_OK || result == BK_NOTHING_TO_DO, "the line ending is refused");
 }
 
 // The texts that have to stay as they were until the end of the test.
 typedef struct snapshot_kept {
-    blk_snapshot *snapshot;
+    bk_snapshot *snapshot;
     char *text;
     uint32_t text_bytes;
 } snapshot_kept;
 
-static snapshot_kept snapshots[BLK_SNAPSHOTS_MAX];
+static snapshot_kept snapshots[BK_SNAPSHOTS_MAX];
 
 static void step_snapshot(replay *self) {
     const replay_text *text = replay_target(self);
     uint32_t free_at = 0;
     while (snapshots[free_at].snapshot != NULL) free_at += 1;
     snapshot_kept *kept = &snapshots[free_at];
-    kept->snapshot = blk_snapshot_take(text->document);
+    kept->snapshot = bk_snapshot_take(text->document);
     TEST_CHECK(kept->snapshot != NULL);
     kept->text_bytes = text->expected_bytes;
     kept->text = malloc((size_t)kept->text_bytes + 1U);
@@ -284,11 +281,11 @@ static void step_snapshot(replay *self) {
 }
 
 static void snapshots_check(replay *self) {
-    for (uint32_t at = 0; at < BLK_SNAPSHOTS_MAX && snapshots[at].snapshot != NULL; at += 1) {
+    for (uint32_t at = 0; at < BK_SNAPSHOTS_MAX && snapshots[at].snapshot != NULL; at += 1) {
         const replay_text old = {
             .expected = snapshots[at].text, .expected_bytes = snapshots[at].text_bytes};
-        reader_check(self, blk_snapshot_reader(snapshots[at].snapshot), &old);
-        blk_snapshot_release(snapshots[at].snapshot);
+        reader_check(self, bk_snapshot_reader(snapshots[at].snapshot), &old);
+        bk_snapshot_release(snapshots[at].snapshot);
         free(snapshots[at].text);
         snapshots[at] = (snapshot_kept){0};
     }
@@ -298,28 +295,28 @@ static void snapshots_check(replay *self) {
 
 static void step_offset(replay *self) {
     const replay_text *text = replay_target(self);
-    const blk_tree_sums place = replay_place(text, replay_number(self, 2), replay_number(self, 3));
+    const bk_tree_sums place = replay_place(text, replay_number(self, 2), replay_number(self, 3));
     const uint32_t offset = offset_of(&place, text->document->newline_is_pair);
     replay_check(self, offset == replay_number(self, 4), "the offset");
 }
 
 static void step_position(replay *self) {
-    const blk_tree_sums place = offset_find(replay_target(self), replay_number(self, 2));
+    const bk_tree_sums place = offset_find(replay_target(self), replay_number(self, 2));
     position_check(self, replay_target(self), &place, 3);
 }
 
 static void step_moved(replay *self) {
     const replay_text *text = replay_target(self);
-    const blk_tree_sums from = replay_place(text, replay_number(self, 2), replay_number(self, 3));
+    const bk_tree_sums from = replay_place(text, replay_number(self, 2), replay_number(self, 3));
     const int64_t offset = offset_of(&from, text->document->newline_is_pair) +
                            replay_number(self, 4);
-    const blk_tree_sums place = offset_find(text, offset);
+    const bk_tree_sums place = offset_find(text, offset);
     position_check(self, text, &place, 5);
 }
 
 static void step_valid(replay *self) {
     const replay_text *text = replay_target(self);
-    const blk_tree_sums place = replay_place(text, replay_number(self, 2), replay_number(self, 3));
+    const bk_tree_sums place = replay_place(text, replay_number(self, 2), replay_number(self, 3));
     position_check(self, text, &place, 4);
 }
 
@@ -327,39 +324,38 @@ static void step_valid_range(replay *self) {
     const replay_text *text = replay_target(self);
     replay_range range = {0};
     TEST_CHECK(replay_range_read(self, replay_value(self, 2), &range));
-    const blk_places found = replay_places(text, &range);
+    const bk_places found = replay_places(text, &range);
     TEST_CHECK(replay_range_read(self, replay_value(self, 3), &range));
-    const blk_tree_sums start = replay_place(text, range.start_line, range.start_column);
-    const blk_tree_sums end = replay_place(text, range.end_line, range.end_column);
+    const bk_tree_sums start = replay_place(text, range.start_line, range.start_column);
+    const bk_tree_sums end = replay_place(text, range.end_line, range.end_column);
     replay_check(self, memcmp(&found.start, &start, sizeof(start)) == 0, "where it starts");
     replay_check(self, memcmp(&found.end, &end, sizeof(end)) == 0, "where it ends");
 }
 
 static void step_lines(replay *self) {
-    const blk_reader reader = blk_document_reader(replay_target(self)->document);
-    replay_check(self, blk_line_count(&reader) == replay_number(self, 2), "how many lines");
+    const bk_reader reader = bk_document_reader(replay_target(self)->document);
+    replay_check(self, bk_line_count(&reader) == replay_number(self, 2), "how many lines");
 }
 
 static void step_line(replay *self) {
     const replay_text *text = replay_target(self);
-    const blk_reader reader = blk_document_reader(text->document);
-    const blk_line line = {(uint32_t)replay_number(self, 2) - 1U};
-    const blk_places places = {
-        .start = blk_line_start(&reader, line), .end = blk_line_end(&reader, line)};
+    const bk_reader reader = bk_document_reader(text->document);
+    const bk_line line = {(uint32_t)replay_number(self, 2) - 1U};
+    const bk_places places = {
+        .start = bk_line_start(&reader, line), .end = bk_line_end(&reader, line)};
     between_check(self, text, &places, replay_value(self, 3));
 }
 
 static void step_line_end(replay *self) {
-    const blk_reader reader = blk_document_reader(replay_target(self)->document);
-    const blk_tree_sums end = blk_line_end(
-        &reader, (blk_line){(uint32_t)replay_number(self, 2) - 1U});
-    const blk_position position = blk_position_of(&reader, &end, BLK_ENCODING_UTF16);
+    const bk_reader reader = bk_document_reader(replay_target(self)->document);
+    const bk_tree_sums end = bk_line_end(&reader, (bk_line){(uint32_t)replay_number(self, 2) - 1U});
+    const bk_position position = bk_position_of(&reader, &end, BK_ENCODING_UTF16);
     replay_check(self, position.column + 1 == replay_number(self, 3), "where the line ends");
 }
 
 static void step_end(replay *self) {
-    const blk_reader reader = blk_document_reader(replay_target(self)->document);
-    const blk_tree_sums end = blk_reader_end(&reader);
+    const bk_reader reader = bk_document_reader(replay_target(self)->document);
+    const bk_tree_sums end = bk_reader_end(&reader);
     position_check(self, replay_target(self), &end, 2);
 }
 
@@ -367,7 +363,7 @@ static void step_value(replay *self) {
     const replay_text *text = replay_target(self);
     replay_range range = {0};
     TEST_CHECK(replay_range_read(self, replay_value(self, 2), &range));
-    const blk_places places = replay_places(text, &range);
+    const bk_places places = replay_places(text, &range);
     between_check(self, text, &places, replay_value(self, 3));
 }
 
@@ -376,7 +372,7 @@ static void step_length(replay *self) {
     const replay_text *text = replay_target(self);
     replay_range range = {0};
     TEST_CHECK(replay_range_read(self, replay_value(self, 2), &range));
-    const blk_places places = replay_places(text, &range);
+    const bk_places places = replay_places(text, &range);
     const int64_t kind = replay_number(self, 3);
     const bool is_pair = kind == 0 ? text->document->newline_is_pair : kind == 2;
     const uint32_t size = offset_of(&places.end, is_pair) - offset_of(&places.start, is_pair);
@@ -391,11 +387,11 @@ static void step_newline_is(replay *self) {
 // A unit of UTF-16. These tests only ask for the ones that are one byte.
 static void step_unit(replay *self) {
     const replay_text *text = replay_target(self);
-    const blk_tree_sums place = replay_place(
+    const bk_tree_sums place = replay_place(
         text, replay_number(self, 2), replay_number(self, 3) + 1);
-    const blk_reader reader = blk_document_reader(text->document);
+    const bk_reader reader = bk_document_reader(text->document);
     uint8_t letter = 0;
-    (void)blk_reader_copy(&reader, (blk_byte){place.of[BLK_SUM_BYTES]}, &letter, 1);
+    (void)bk_reader_copy(&reader, (bk_byte){place.of[BK_SUM_BYTES]}, &letter, 1);
     replay_check(self, letter == replay_number(self, 4), "the letter");
 }
 
@@ -469,17 +465,17 @@ static void step_run(replay *self, replay_counts *counts) {
 // Monaco keeps undo somewhere else, and its own tests of this are in other files. Here every edit
 // that was recorded is also an undo. At the end, everything is as it was.
 static void text_undo_check(replay *self, const replay_text *text) {
-    blk_answer answer;
-    blk_document *document = text->document;
+    bk_answer answer;
+    bk_document *document = text->document;
     document_check(document);
     uint32_t undone = 0;
-    while (blk_document_redo(document, &answer) == BLK_OK) undone += 1;
+    while (bk_document_redo(document, &answer) == BK_OK) undone += 1;
     uint32_t groups = 0;
-    while (blk_document_undo(document, &answer) == BLK_OK) groups += 1;
+    while (bk_document_undo(document, &answer) == BK_OK) groups += 1;
     document_check(document);
     TEST_CHECK(undone <= groups);
     for (uint32_t group = undone; group < groups; group += 1) {
-        TEST_CHECK(blk_document_redo(document, &answer) == BLK_OK);
+        TEST_CHECK(bk_document_redo(document, &answer) == BK_OK);
     }
     replay_text_check(self, text);
 }
@@ -503,7 +499,7 @@ static void test_play(replay *self, replay_counts *counts) {
         replay_text *text = &self->texts[index];
         if (text->document == NULL) continue;
         text_undo_check(self, text);
-        TEST_CHECK(blk_document_destroy(text->document) == BLK_OK);
+        TEST_CHECK(bk_document_destroy(text->document) == BK_OK);
         TEST_CHECK(text->memory.alive == 0);
         free(text->expected);
         *text = (replay_text){0};

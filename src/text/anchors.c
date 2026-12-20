@@ -18,37 +18,37 @@
 
 #define ANCHOR_NONE UINT32_MAX
 
-static bool slot_is_used(const blk_anchor_slot *slot) {
-    BLK_ASSERT(slot->side <= BLK_SIDE_AFTER);
+static bool slot_is_used(const bk_anchor_slot *slot) {
+    BK_ASSERT(slot->side <= BK_SIDE_AFTER);
     return slot->age % 2U == 1U;
 }
 
-static blk_anchor_slot *anchor_slot(const blk_document *document, blk_anchor anchor) {
-    const blk_anchors *anchors = &document->anchors;
-    BLK_ASSERT(anchor.index < anchors->count_top);
-    blk_anchor_slot *slot = &anchors->slots[anchor.index];
-    BLK_ASSERT(slot_is_used(slot));
-    BLK_ASSERT(slot->age == anchor.age);
+static bk_anchor_slot *anchor_slot(const bk_document *document, bk_anchor anchor) {
+    const bk_anchors *anchors = &document->anchors;
+    BK_ASSERT(anchor.index < anchors->count_top);
+    bk_anchor_slot *slot = &anchors->slots[anchor.index];
+    BK_ASSERT(slot_is_used(slot));
+    BK_ASSERT(slot->age == anchor.age);
     return slot;
 }
 
-blk_anchors blk_anchors_create(blk_arena *arena, uint32_t count_max) {
-    BLK_ASSERT(count_max > 0);
-    BLK_ASSERT(count_max < ANCHOR_NONE);
-    return (blk_anchors){
-        .slots = blk_arena_take(
-            arena, (uint64_t)sizeof(blk_anchor_slot) * count_max, alignof(blk_anchor_slot)),
+bk_anchors bk_anchors_create(bk_arena *arena, uint32_t count_max) {
+    BK_ASSERT(count_max > 0);
+    BK_ASSERT(count_max < ANCHOR_NONE);
+    return (bk_anchors){
+        .slots = bk_arena_take(
+            arena, (uint64_t)sizeof(bk_anchor_slot) * count_max, alignof(bk_anchor_slot)),
         .count_max = count_max,
         .free_first = ANCHOR_NONE,
     };
 }
 
-blk_result blk_anchor_add(blk_document *document, uint64_t byte, blk_side side, blk_anchor *added) {
-    blk_anchors *anchors = &document->anchors;
-    BLK_ASSERT(added != NULL);
-    BLK_ASSERT(side == BLK_SIDE_BEFORE || side == BLK_SIDE_AFTER);
-    const blk_reader reader = blk_document_reader(document);
-    if (!blk_reader_is_place(&reader, byte)) return BLK_INVALID;
+bk_result bk_anchor_add(bk_document *document, uint64_t byte, bk_side side, bk_anchor *added) {
+    bk_anchors *anchors = &document->anchors;
+    BK_ASSERT(added != NULL);
+    BK_ASSERT(side == BK_SIDE_BEFORE || side == BK_SIDE_AFTER);
+    const bk_reader reader = bk_document_reader(document);
+    if (!bk_reader_is_place(&reader, byte)) return BK_INVALID;
 
     uint32_t index = anchors->free_first;
     uint32_t age = 0;
@@ -56,55 +56,55 @@ blk_result blk_anchor_add(blk_document *document, uint64_t byte, blk_side side, 
         anchors->free_first = anchors->slots[index].byte;
         age = anchors->slots[index].age;
     } else {
-        if (anchors->count_top == anchors->count_max) return BLK_LIMIT_REACHED;
+        if (anchors->count_top == anchors->count_max) return BK_LIMIT_REACHED;
         index = anchors->count_top;
         anchors->count_top += 1;
     }
-    BLK_ASSERT(age % 2U == 0);
+    BK_ASSERT(age % 2U == 0);
     anchors->count_used += 1;
-    anchors->slots[index] = (blk_anchor_slot){
+    anchors->slots[index] = (bk_anchor_slot){
         .byte = (uint32_t)byte, .age = age + 1U, .side = (uint16_t)side, .is_inside = false};
-    *added = (blk_anchor){.index = index, .age = age + 1U};
-    return BLK_OK;
+    *added = (bk_anchor){.index = index, .age = age + 1U};
+    return BK_OK;
 }
 
-void blk_anchor_remove(blk_document *document, blk_anchor anchor) {
-    blk_anchors *anchors = &document->anchors;
-    blk_anchor_slot *slot = anchor_slot(document, anchor);
-    BLK_ASSERT(anchors->count_used > 0);
+void bk_anchor_remove(bk_document *document, bk_anchor anchor) {
+    bk_anchors *anchors = &document->anchors;
+    bk_anchor_slot *slot = anchor_slot(document, anchor);
+    BK_ASSERT(anchors->count_used > 0);
     anchors->count_used -= 1;
     slot->age += 1; // After 2^31 uses it starts again, so an index that old could seem good.
     slot->byte = anchors->free_first;
     anchors->free_first = anchor.index;
 }
 
-blk_byte blk_anchor_place(const blk_document *document, blk_anchor anchor) {
-    const blk_anchor_slot *slot = anchor_slot(document, anchor);
-    BLK_ASSERT(!slot->is_inside);
-    return (blk_byte){slot->byte};
+bk_byte bk_anchor_place(const bk_document *document, bk_anchor anchor) {
+    const bk_anchor_slot *slot = anchor_slot(document, anchor);
+    BK_ASSERT(!slot->is_inside);
+    return (bk_byte){slot->byte};
 }
 
 // The ones inside of what is removed, or at its end, keep how far from the start they were.
-void blk_anchors_leave(blk_document *document, const blk_change *change, bool moves_all) {
-    const blk_anchors *anchors = &document->anchors;
-    const uint32_t start = change->start.of[BLK_SUM_BYTES];
-    const uint32_t end_old = change->end_old.of[BLK_SUM_BYTES];
-    const uint32_t inserted_units = change->end_new.of[BLK_SUM_UNITS] -
-                                    change->start.of[BLK_SUM_UNITS];
-    BLK_ASSERT(start <= end_old);
-    BLK_ASSERT(anchors->count_used <= anchors->count_top);
+void bk_anchors_leave(bk_document *document, const bk_change *change, bool moves_all) {
+    const bk_anchors *anchors = &document->anchors;
+    const uint32_t start = change->start.of[BK_SUM_BYTES];
+    const uint32_t end_old = change->end_old.of[BK_SUM_BYTES];
+    const uint32_t inserted_units = change->end_new.of[BK_SUM_UNITS] -
+                                    change->start.of[BK_SUM_UNITS];
+    BK_ASSERT(start <= end_old);
+    BK_ASSERT(anchors->count_used <= anchors->count_top);
     if (anchors->count_used == 0) return;
-    const blk_reader reader = blk_document_reader(document);
+    const bk_reader reader = bk_document_reader(document);
     for (uint32_t index = 0; index < anchors->count_top; index += 1) {
-        blk_anchor_slot *slot = &anchors->slots[index];
+        bk_anchor_slot *slot = &anchors->slots[index];
         if (slot->byte < start || slot->byte > end_old || !slot_is_used(slot)) continue;
         uint32_t units = inserted_units;
         if (slot->byte == start) {
-            const bool stays = end_old > start || slot->side == BLK_SIDE_BEFORE;
+            const bool stays = end_old > start || slot->side == BK_SIDE_BEFORE;
             if (stays && !moves_all) units = 0;
-        } else if (!moves_all && (slot->byte < end_old || slot->side == BLK_SIDE_BEFORE)) {
-            const blk_tree_sums place = blk_reader_place(&reader, (blk_byte){slot->byte});
-            const uint32_t inside = place.of[BLK_SUM_UNITS] - change->start.of[BLK_SUM_UNITS];
+        } else if (!moves_all && (slot->byte < end_old || slot->side == BK_SIDE_BEFORE)) {
+            const bk_tree_sums place = bk_reader_place(&reader, (bk_byte){slot->byte});
+            const uint32_t inside = place.of[BK_SUM_UNITS] - change->start.of[BK_SUM_UNITS];
             if (inside < units) units = inside;
         }
         slot->byte = units;
@@ -112,28 +112,28 @@ void blk_anchors_leave(blk_document *document, const blk_change *change, bool mo
     }
 }
 
-void blk_anchors_follow(blk_document *document, const blk_change *change) {
-    const blk_anchors *anchors = &document->anchors;
-    const uint32_t end_old = change->end_old.of[BLK_SUM_BYTES];
-    const uint32_t end_new = change->end_new.of[BLK_SUM_BYTES];
-    BLK_ASSERT(change->start.of[BLK_SUM_BYTES] <= end_new);
-    BLK_ASSERT(anchors->count_top <= anchors->count_max);
+void bk_anchors_follow(bk_document *document, const bk_change *change) {
+    const bk_anchors *anchors = &document->anchors;
+    const uint32_t end_old = change->end_old.of[BK_SUM_BYTES];
+    const uint32_t end_new = change->end_new.of[BK_SUM_BYTES];
+    BK_ASSERT(change->start.of[BK_SUM_BYTES] <= end_new);
+    BK_ASSERT(anchors->count_top <= anchors->count_max);
     if (anchors->count_used == 0) return;
-    const blk_reader reader = blk_document_reader(document);
+    const bk_reader reader = bk_document_reader(document);
     for (uint32_t index = 0; index < anchors->count_top; index += 1) {
-        blk_anchor_slot *slot = &anchors->slots[index];
+        bk_anchor_slot *slot = &anchors->slots[index];
         if (!slot_is_used(slot)) continue;
         if (slot->is_inside) {
             slot->is_inside = false;
-            const blk_unit unit = {change->start.of[BLK_SUM_UNITS] + slot->byte};
-            BLK_ASSERT(unit.at <= change->end_new.of[BLK_SUM_UNITS]);
+            const bk_unit unit = {change->start.of[BK_SUM_UNITS] + slot->byte};
+            BK_ASSERT(unit.at <= change->end_new.of[BK_SUM_UNITS]);
             // Most of them go to one of both ends, and those are known.
             if (slot->byte == 0) {
-                slot->byte = change->start.of[BLK_SUM_BYTES];
-            } else if (unit.at == change->end_new.of[BLK_SUM_UNITS]) {
+                slot->byte = change->start.of[BK_SUM_BYTES];
+            } else if (unit.at == change->end_new.of[BK_SUM_UNITS]) {
                 slot->byte = end_new;
             } else {
-                slot->byte = blk_unit_find(&reader, unit).of[BLK_SUM_BYTES];
+                slot->byte = bk_unit_find(&reader, unit).of[BK_SUM_BYTES];
             }
         } else if (slot->byte > end_old) {
             slot->byte = slot->byte - end_old + end_new;
