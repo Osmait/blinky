@@ -1,4 +1,5 @@
 #include "text/document.h"
+#include "text/change.h"
 
 #include "base/allocator.h"
 #include "base/arena.h"
@@ -6,6 +7,7 @@
 #include "base/memory.h"
 #include "base/result.h"
 #include "base/tree_nodes.h"
+#include "text/anchors.h"
 #include "text/append.h"
 #include "text/blocks.h"
 #include "text/history.h"
@@ -68,6 +70,7 @@ static bool limits_are_valid(const ed_document_limits *limits) {
     if (limits->undo_records_max == 0 || limits->undo_records_max > ED_UNDO_RECORDS_MAX) {
         return false;
     }
+    if (limits->anchors_max == 0 || limits->anchors_max > ED_ANCHORS_MAX) return false;
     return limits->edits_max > 0 && limits->edits_max <= ED_EDITS_MAX;
 }
 
@@ -84,6 +87,7 @@ static void document_layout(
     ED_ASSERT(limits->undo_records_max > 0);
     ED_ASSERT(limits->edits_max > 0);
     document->history = ed_history_create(arena, limits->undo_records_max);
+    document->anchors = ed_anchors_create(arena, limits->anchors_max);
     document->changes = ed_arena_take(
         arena, (uint64_t)sizeof(ed_change) * limits->edits_max, alignof(ed_change));
     document->nodes = ed_tree_nodes_empty();

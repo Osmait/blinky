@@ -28,6 +28,7 @@ set(editor_core_sources
   src/base/tree.c
   src/base/tree_nodes.c
   src/base/utf8.c
+  src/text/anchors.c
   src/text/append.c
   src/text/blocks.c
   src/text/document.c

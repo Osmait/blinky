@@ -43,7 +43,10 @@ ed_allocator app_allocator(app_memory *memory) {
 ed_document *app_document(app_memory *memory, const char *text, uint32_t text_bytes_max) {
     const ed_document_options options = {
         .allocator = app_allocator(memory),
-        .limits = {.text_bytes_max = text_bytes_max, .undo_records_max = 100, .edits_max = 8},
+        .limits = {.text_bytes_max = text_bytes_max,
+            .undo_records_max = 100,
+            .edits_max = 8,
+            .anchors_max = 64},
         .text = (const uint8_t *)text,
         .text_bytes = strlen(text),
     };

@@ -4,9 +4,11 @@
 #include "base/tree_nodes.h"
 #include "base/utf8.h"
 #include "test.h"
+#include "text/anchors.h"
 #include "text/blocks.h"
 #include "text/document.h"
 #include "text/history.h"
+#include "text/reader.h"
 
 #include <stdbool.h>
 #include <stddef.h>
@@ -142,7 +144,22 @@ static void check_blocks(const check *self) {
     TEST_CHECK(free == blocks->count_free);
 }
 
+static void check_anchors(const ed_document *document) {
+    const ed_reader reader = ed_document_reader(document);
+    const ed_anchors *anchors = &document->anchors;
+    uint32_t count = 0;
+    for (uint32_t index = 0; index < anchors->count_top; index += 1) {
+        const ed_anchor_slot *slot = &anchors->slots[index];
+        if (slot->age % 2U == 0) continue;
+        TEST_CHECK(!slot->is_inside);
+        TEST_CHECK(ed_reader_is_place(&reader, slot->byte));
+        count += 1;
+    }
+    TEST_CHECK(count == anchors->count_used);
+}
+
 void document_check(const ed_document *document) {
+    check_anchors(document);
     const uint32_t node_count = document->nodes.count_total;
     check self = {
         .document = document,

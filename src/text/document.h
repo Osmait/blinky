@@ -8,7 +8,9 @@
 #include "base/arena.h"
 #include "base/result.h"
 #include "base/tree_nodes.h"
+#include "text/anchors.h"
 #include "text/blocks.h"
+#include "text/change.h"
 #include "text/history.h"
 #include "text/reader.h"
 
@@ -20,15 +22,9 @@
 #define ED_DOCUMENT_REGIONS_MAX 16U
 #define ED_UNDO_RECORDS_MAX (1U << 26U)
 #define ED_EDITS_MAX (1U << 20U)
+#define ED_ANCHORS_MAX (1U << 20U)
 
 typedef struct ed_document ed_document;
-
-/// What an edit changed. In a list, the places of each change are the ones of its own moment.
-typedef struct ed_change {
-    ed_tree_sums start;
-    ed_tree_sums end_old;
-    ed_tree_sums end_new;
-} ed_change;
 
 /// Another thread may read all of it except `next`.
 typedef struct ed_snapshot {
@@ -77,6 +73,7 @@ typedef struct ed_document_limits {
     // With this many edits or less, a command that may forget old undo is never refused because of
     // the nodes it needs. It is also how many changes are told one by one.
     uint32_t edits_max;
+    uint32_t anchors_max;
 } ed_document_limits;
 
 typedef struct ed_document_options {
@@ -93,6 +90,7 @@ struct ed_document {
     ed_tree_nodes nodes;
     ed_blocks blocks;
     ed_history history;
+    ed_anchors anchors;
     ed_recovery recovery;
     ed_dying dying;
     uint32_t root;

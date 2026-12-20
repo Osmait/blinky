@@ -5,8 +5,10 @@
 #include "base/tree.h"
 #include "base/tree_nodes.h"
 #include "base/units.h"
+#include "text/anchors.h"
 #include "text/append.h"
 #include "text/blocks.h"
+#include "text/change.h"
 #include "text/document.h"
 #include "text/history.h"
 #include "text/reader.h"
@@ -214,7 +216,9 @@ static ed_change edit_apply(ed_document *document, const ed_edit *edit, edit_rem
         tree_change.tree = ED_TREE_NONE;
         ed_tree_node_empty(&document->nodes, added);
     }
+    ed_anchors_leave(document, &change, edit->moves_anchors);
     removed->tree = ed_tree_replace(&document->nodes, &document->root, &tree_change, &removed->run);
+    ed_anchors_follow(document, &change);
     ed_recovery_follow(document, &change);
     change_add(document, &change);
     return change;
@@ -345,9 +349,11 @@ static void record_swap(ed_document *document, uint32_t index) {
     ED_ASSERT(entering.of[ED_SUM_BYTES] == record->removed_bytes);
     change.end_new = ed_tree_sums_add(&change.start, &entering);
     edit_removed removed;
+    ed_anchors_leave(document, &change, false);
     removed.tree = ed_tree_replace(&document->nodes, &document->root, &tree_change, &removed.run);
     record->inserted_bytes = record->removed_bytes;
     record_keep(document, record, &removed);
+    ed_anchors_follow(document, &change);
     ed_recovery_follow_record(document, index, &change);
     change_add(document, &change);
 }

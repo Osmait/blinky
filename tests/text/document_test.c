@@ -15,7 +15,10 @@
 static ed_document_options options_for(app_memory *memory, const char *text) {
     return (ed_document_options){
         .allocator = app_allocator(memory),
-        .limits = {.text_bytes_max = 4096, .undo_records_max = 20, .edits_max = 1},
+        .limits = {.text_bytes_max = 4096,
+            .undo_records_max = 20,
+            .edits_max = 1,
+            .anchors_max = 64},
         .text = (const uint8_t *)text,
         .text_bytes = strlen(text),
     };
@@ -67,11 +70,13 @@ static void the_limits_are_exact(void) {
     TEST_CHECK(ed_document_create(&options, &document) == ED_LIMIT_REACHED);
 
     static const ed_document_limits refused[] = {
-        {.text_bytes_max = 4096, .undo_records_max = 0, .edits_max = 1},
-        {.text_bytes_max = 4096, .undo_records_max = UINT32_MAX, .edits_max = 1},
-        {.text_bytes_max = 4096, .undo_records_max = 1, .edits_max = 0},
-        {.text_bytes_max = 4096, .undo_records_max = 1, .edits_max = UINT32_MAX},
-        {.text_bytes_max = UINT64_MAX, .undo_records_max = 1, .edits_max = 1},
+        {.text_bytes_max = 4096, .undo_records_max = 0, .edits_max = 1, .anchors_max = 64},
+        {.text_bytes_max = 4096, .undo_records_max = UINT32_MAX, .edits_max = 1, .anchors_max = 64},
+        {.text_bytes_max = 4096, .undo_records_max = 1, .edits_max = 0, .anchors_max = 64},
+        {.text_bytes_max = 4096, .undo_records_max = 1, .edits_max = UINT32_MAX, .anchors_max = 64},
+        {.text_bytes_max = 4096, .undo_records_max = 1, .edits_max = 1, .anchors_max = 0},
+        {.text_bytes_max = 4096, .undo_records_max = 1, .edits_max = 1, .anchors_max = UINT32_MAX},
+        {.text_bytes_max = UINT64_MAX, .undo_records_max = 1, .edits_max = 1, .anchors_max = 64},
     };
     for (uint32_t index = 0; index < sizeof(refused) / sizeof(refused[0]); index += 1) {
         options.limits = refused[index];
@@ -145,7 +150,10 @@ static void an_empty_document_is_small(void) {
     app_memory memory = {.allocations = 0};
     const ed_document_options options = {
         .allocator = app_allocator(&memory),
-        .limits = {.text_bytes_max = 4096, .undo_records_max = 256, .edits_max = 16},
+        .limits = {.text_bytes_max = 4096,
+            .undo_records_max = 256,
+            .edits_max = 16,
+            .anchors_max = 64},
     };
     ed_document *document = NULL;
     TEST_CHECK(ed_document_create(&options, &document) == ED_OK);

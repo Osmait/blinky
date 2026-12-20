@@ -5,6 +5,7 @@
 #include "test.h"
 #include "text/app.h"
 #include "text/blocks.h"
+#include "text/change.h"
 #include "text/document.h"
 #include "text/document_check.h"
 #include "text/reader.h"

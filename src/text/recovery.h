@@ -5,6 +5,7 @@
 // It goes in steps, with a few in each edit. What a person sees never changes.
 #pragma once
 
+#include "text/change.h"
 #include "text/document.h"
 
 #include <stdbool.h>

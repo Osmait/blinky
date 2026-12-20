@@ -14,6 +14,7 @@ typedef struct ed_edit {
     uint64_t end;
     const uint8_t *text; // Copied. It may be NULL if it has no bytes.
     uint64_t text_bytes;
+    bool moves_anchors; // Also the ones that would stay, to the end of the new text.
 } ed_edit;
 
 /// One command.

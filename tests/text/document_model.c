@@ -6,7 +6,9 @@
 #include "base/units.h"
 #include "base/utf8.h"
 #include "test.h"
+#include "text/anchors.h"
 #include "text/blocks.h"
+#include "text/change.h"
 #include "text/document.h"
 #include "text/document_check.h"
 #include "text/edit.h"
@@ -612,12 +614,20 @@ static void model_open(model *self, source *from) {
         .allocator = {.allocate = model_allocate, .release = model_release},
         .limits = {.text_bytes_max = limit,
             .undo_records_max = 1U + MODEL_EDITS_MAX + source_take(from, 40),
-            .edits_max = 1U + source_take(from, MODEL_EDITS_MAX)},
+            .edits_max = 1U + source_take(from, MODEL_EDITS_MAX),
+            .anchors_max = 64},
         .text = outside_bytes,
         .text_bytes = size,
     };
     *self = (model){.limit_bytes = limit, .version_count = 1};
     TEST_CHECK(ed_document_create(&options, &self->document) == ED_OK);
+    // `document_check` sees that they are always between two letters.
+    for (uint32_t index = 0; index < 8; index += 1) {
+        const uint32_t place = boundary(&versions[0], source_take(from, versions[0].size + 1U));
+        ed_anchor anchor;
+        const ed_side side = index % 2U == 0 ? ED_SIDE_BEFORE : ED_SIDE_AFTER;
+        TEST_CHECK(ed_anchor_add(self->document, place, side, &anchor) == ED_OK);
+    }
     versions[0].is_pair = self->document->newline_is_pair;
     versions[0].content = self->document->content;
 }
