@@ -41,13 +41,16 @@ void ed_tree_nodes_add(ed_tree_nodes *nodes, ed_arena *arena, uint32_t count) {
     const uint32_t chunks_new = count / ED_TREE_CHUNK_NODES;
     const uint64_t table_bytes = (uint64_t)sizeof(ed_tree_node *) * (chunks_old + chunks_new);
     const uint64_t nodes_bytes = (uint64_t)sizeof(ed_tree_node) * count;
-    ed_tree_node **table = ed_arena_take(arena, table_bytes, alignof(ed_tree_node *));
+    // The table goes after the nodes, and the last nodes are used first. So what is used is next to
+    // what the arena gives later, and few pages are half empty: Linux may give them 2 MiB each.
     ed_tree_node *items = ed_arena_take(arena, nodes_bytes, ED_ARENA_ALIGNMENT_BYTES_MAX);
+    ed_tree_node **table = ed_arena_take(arena, table_bytes, alignof(ed_tree_node *));
     if (ed_arena_is_measuring(arena)) return;
 
     for (uint32_t index = 0; index < chunks_old; index += 1) table[index] = nodes->chunks[index];
     for (uint32_t index = 0; index < chunks_new; index += 1) {
-        table[chunks_old + index] = &items[(size_t)index * ED_TREE_CHUNK_NODES];
+        const uint32_t from_end = chunks_new - 1U - index;
+        table[chunks_old + index] = &items[(size_t)from_end * ED_TREE_CHUNK_NODES];
     }
     nodes->chunks = table;
     nodes->count_total += count;

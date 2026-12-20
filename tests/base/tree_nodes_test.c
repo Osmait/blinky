@@ -81,6 +81,20 @@ static void growing_moves_no_node(void) {
     TEST_CHECK(nodes.count_fresh == ED_TREE_CHUNK_NODES + 1U);
 }
 
+// What is in use has to be together, next to what the arena gives later.
+static void the_last_nodes_are_used_first(void) {
+    ed_tree_nodes nodes = nodes_create();
+    ed_tree_nodes_add(&nodes, &arena, 3U * ED_TREE_CHUNK_NODES);
+    const ed_tree_node *places[4] = {NULL};
+    for (uint32_t step = 0; step < 4U * ED_TREE_CHUNK_NODES; step += 1) {
+        const ed_tree_node *node = ed_tree_node_at(&nodes, ed_tree_node_take(&nodes, 0));
+        if (step % ED_TREE_CHUNK_NODES == 0) places[step / ED_TREE_CHUNK_NODES] = node;
+    }
+    TEST_CHECK(places[1] > places[2]);
+    TEST_CHECK(places[2] > places[3]);
+    TEST_CHECK((const void *)nodes.chunks > (const void *)places[1]);
+}
+
 static void take_too_many(void) {
     ed_tree_nodes nodes = nodes_create();
     for (uint32_t step = 0; step <= ED_TREE_CHUNK_NODES; step += 1) {
@@ -106,6 +120,7 @@ int main(void) {
         TEST_CASE(a_parent_gives_back_its_children),
         TEST_CASE(owning_a_shared_node_copies_it),
         TEST_CASE(growing_moves_no_node),
+        TEST_CASE(the_last_nodes_are_used_first),
         TEST_CASE(misuse_stops_the_program),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
