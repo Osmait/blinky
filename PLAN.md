@@ -558,7 +558,7 @@ After phase 0:
 | --- | --- | --- | --- |
 | O1 | Start phase 0 | First the contract of memory, threads and limits as a decision record, then E3, E8, E2, E1, E4 and E5. E3 needs the whole VS Code, its dependencies and a test Chromium | Now |
 | O2 | Name and prefix | None yet; `ed_` is short but easy to collide with | First public header |
-| O3 | License | Apache 2.0, as in gpuzi, with Microsoft's MIT notice for what is ported | First commit |
+| O3 | License | **Decided on December 20, 2026: MIT**, with Microsoft's MIT notice for what is ported | First commit |
 | O4 | Who writes the code | The assistant writes and explains each phase, as in gpuzi | Phase 0 |
 | O5 | Regex engine | Ours for the language rules, if E4 passes; PCRE2 as an optional module for find. Accepted on December 19 | Done |
 | O11 | Source of colours and line endings | Monarch first, and `\n` inside (D11, D19). Accepted on December 19 | Done |

@@ -4,7 +4,7 @@ An embeddable code editor core in C11, with the behaviour of Monaco. It draws no
 and memory, and gets back the rows to paint.
 
 **There is no editor yet.** What exists is the plan, the checks, and the first pieces of the `base` layer. The
-name and the prefix `ed_` are provisional, and the license is not chosen.
+name and the prefix `ed_` are provisional, and the license is MIT.
 
 - [PLAN.md](PLAN.md): what is built, in which order, and when each phase is done.
 - [AGENTS.md](AGENTS.md): how to work here.
