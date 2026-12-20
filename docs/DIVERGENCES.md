@@ -10,4 +10,5 @@ Monaco decides the behaviour. Each difference is here, with its reason and its t
 | Undo of a line ending in the same group as an edit | The text ends wrong. `one`, `two`, `three` with `NEW` before `three`, and then `\r\n`, goes back to `twoEWthree` | It goes back to what there was | It mixes places counted with one and with two units for each line break | `edit_test.c` |
 | A command that changes nothing | It is one more undo, and it forgets the redo | Nothing happens | Nobody expects that undo does nothing | `edit_test.c` |
 | Markers inside of a text that is replaced, with `\r\n` | They keep their distance to its start with two units for each line break | One unit, as with `\n` | How a file is saved does not change where its markers are | `anchors_test.c` |
+| An emoji in a pattern without the flag `u` | It is two letters, so `.` takes half of it | It is one letter | Half a letter is not a place | `patterns.mjs` leaves them out |
 | A text that is only `\r` | Two line breaks | One | It is one | `source_test.c` |

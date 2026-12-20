@@ -1,0 +1,80 @@
+// A pattern of JavaScript, compiled. `docs/budgets/patterns.md` says how it works.
+//
+// It never changes after it is made, so many threads may use it. What it points to belongs to
+// whoever compiled it.
+#pragma once
+
+#include <stdbool.h>
+#include <stdint.h>
+
+#define BK_PATTERN_GROUPS_MAX 24U // With the whole match, which is the first one.
+#define BK_PATTERN_LOOPS_MAX 24U
+#define BK_PATTERN_NO_LIMIT UINT16_MAX
+#define BK_PATTERN_POINT_MAX 0x10FFFFU
+
+typedef enum bk_pattern_kind {
+    BK_OP_BYTE,
+    BK_OP_SET,
+    BK_OP_RUN,      // A set again and again, as much as it can. Then it goes back.
+    BK_OP_RUN_LAZY, // As little as it can.
+    BK_OP_SPLIT,    // First what follows, and then `to`.
+    BK_OP_SPLIT_LATER,
+    BK_OP_BRANCH, // As a split, but only if the next letter is in a set. If not, `to`.
+    BK_OP_JUMP,
+    BK_OP_SAVE,  // The place, in a group.
+    BK_OP_CLEAR, // Some groups, when a repetition starts again.
+    BK_OP_TEXT_START,
+    BK_OP_TEXT_END,
+    BK_OP_LINE_START,
+    BK_OP_LINE_END,
+    BK_OP_EDGE, // Of a word.
+    BK_OP_NOT_EDGE,
+    BK_OP_LOOK, // What follows, up to its end, has to match here. It goes on at `to`.
+    BK_OP_LOOK_NOT,
+    BK_OP_LOOK_END,
+    BK_OP_GROUP, // The same text that a group had.
+    BK_OP_LOOP_IN,
+    BK_OP_LOOP_OUT, // A turn that took nothing does not count.
+    BK_OP_END,
+} bk_pattern_kind;
+
+typedef struct bk_pattern_op {
+    uint8_t kind;
+    bool is_back;   // It reads towards the start.
+    uint16_t value; // The byte, the set, the group, or the loop.
+    uint32_t to;    // Where it goes. In a run, the least and the most. In a clear, how many.
+} bk_pattern_op;
+
+/// Letters. The ones of ASCII are bits, and the others are ranges in order.
+typedef struct bk_pattern_set {
+    uint64_t ascii[2];
+    uint32_t ranges_first;
+    uint32_t ranges_count;
+} bk_pattern_set;
+
+typedef struct bk_pattern_range {
+    uint32_t first;
+    uint32_t last;
+} bk_pattern_range;
+
+/// Two letters are the same in another case.
+#define BK_PATTERN_IGNORES_CASE 1U
+/// With `u`: emoji are one letter, and what makes no sense is an error.
+#define BK_PATTERN_UNICODE 2U
+/// `^` and `$` also in each line.
+#define BK_PATTERN_LINES 4U
+/// `.` is also a line break.
+#define BK_PATTERN_DOT_ALL 8U
+
+typedef struct bk_pattern {
+    const bk_pattern_op *ops;
+    const bk_pattern_set *sets;
+    const bk_pattern_range *ranges;
+    uint64_t first[4]; // The bytes where a match may start.
+    uint32_t ops_count;
+    uint32_t flags;
+    uint32_t groups; // With the whole match.
+    uint32_t loops;
+    bool may_be_empty; // So the first byte says nothing.
+    bool has_references;
+} bk_pattern;

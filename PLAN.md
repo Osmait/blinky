@@ -262,7 +262,8 @@ about 1,970 in `test` and 1,100 in `contrib`, counted by searching for calls to 
 1. **Pin.** Always with the 40 characters, because GitHub does not open the short form of the first one. Moving
    the pin is a task of its own.
    - VS Code: `efda38e70c05a91a89e6d8261990aa2463b935bd`
-   - `monaco-editor`, for the grammars: `0418f2436ebd5e7af507e42d78d060091d3d8b80`
+   - `monaco-editor`, for the grammars: the package 0.57.0 of npm. Phase 0 used it, and a package never changes. Before,
+     the plan said the commit `0418f2436ebd5e7af507e42d78d060091d3d8b80`, which nobody has used
 2. **Ledger.** `parity/ledger.json` has one row per feature, option and test: where it is in Monaco, where it
    is here, its tests, and one state among *pending*, *ported*, *different*, *own*, *app* and *after 1.0*. CI fails if
    a row of a closed phase is missing or pending. **Moving a row to *after 1.0* needs the approval of the

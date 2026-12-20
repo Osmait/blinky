@@ -1,0 +1,53 @@
+// Any pattern over any text. It ends, it does not touch what is not its own, and the marks change
+// nothing but the time.
+#include "rules/pattern.h"
+#include "rules/pattern_build.h"
+#include "rules/pattern_match.h"
+#include "rules/pattern_parse.h"
+#include "rules/workshop.h"
+#include "test.h"
+
+#include "base/utf8.h"
+
+#include <stddef.h>
+#include <stdint.h>
+#include <string.h>
+
+#define STEPS 20000U
+
+// libFuzzer calls it from another file, so it cannot be static.
+// NOLINTNEXTLINE(misc-use-internal-linkage)
+int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size_bytes);
+
+int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size_bytes) {
+    static workshop *self = NULL;
+    if (self == NULL) self = workshop_open();
+    if (size_bytes < 2 || size_bytes > 4096) return -1;
+    const uint32_t flags = data[0] % 16U;
+    const uint32_t rest_bytes = (uint32_t)size_bytes - 2U;
+    const uint32_t source_bytes = rest_bytes * data[1] / 256U;
+    const uint8_t *text = &data[2U + source_bytes];
+    const uint32_t text_bytes = rest_bytes - source_bytes;
+    bk_pattern pattern;
+    if (bk_pattern_compile(&self->shop, &data[2], source_bytes, flags, &pattern) !=
+        BK_PATTERN_GOOD) {
+        return 0;
+    }
+    if (!bk_utf8_is_valid(text, text_bytes)) return 0;
+    uint32_t places[2][2U * BK_PATTERN_GROUPS_MAX];
+    bk_match_result results[2];
+    for (uint32_t turn = 0; turn < 2; turn += 1) {
+        bk_pattern_room *room = turn == 0 ? &self->room : &self->room_small;
+        room->steps_left = STEPS;
+        const bk_pattern_text where = {.text = text, .size_bytes = text_bytes};
+        results[turn] = bk_pattern_match(&pattern, room, &where, places[turn]);
+    }
+    if (results[0] == BK_MATCH_GAVE_UP || results[1] == BK_MATCH_GAVE_UP) return 0;
+    TEST_CHECK(results[0] == results[1]);
+    if (results[0] == BK_MATCH_NONE) return 0;
+    TEST_CHECK(memcmp(places[0], places[1], sizeof(uint32_t) * 2U * pattern.groups) == 0);
+    for (uint32_t index = 0; index < 2U * pattern.groups; index += 1) {
+        TEST_CHECK(places[0][index] <= text_bytes || places[0][index] == BK_PLACE_NONE);
+    }
+    return 0;
+}

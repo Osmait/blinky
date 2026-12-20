@@ -38,6 +38,10 @@ set(blinky_sources
   src/base/tree.c
   src/base/tree_nodes.c
   src/base/utf8.c
+  src/rules/pattern_build.c
+  src/rules/pattern_match.c
+  src/rules/pattern_parse.c
+  src/rules/pattern_set.c
   src/text/anchors.c
   src/text/append.c
   src/text/blocks.c

@@ -5,7 +5,8 @@ Everything here that others made, with its version and its license. Nothing ente
 | What | Where | Version | License |
 | --- | --- | --- | --- |
 | Data files of Unicode, as published | `data/unicode/` | 18.0.0 | Unicode License V3 |
-| Table made from them | `src/base/unicode_tables.h` | 18.0.0 | Unicode License V3 |
+| Tables made from them | `src/base/unicode_tables.h`, `src/base/unicode_folds.h`, `src/rules/unicode_properties.h` | 18.0.0 | Unicode License V3 |
+| Patterns of the grammars of monaco-editor and of the language files of VS Code | `parity/recorded/patterns.jsonl` | monaco-editor 0.57.0 and the commit below | MIT |
 | What the tests of VS Code about text do and expect | `parity/recorded/` | `efda38e70c05a91a89e6d8261990aa2463b935bd` | MIT |
 
 ## Unicode License V3

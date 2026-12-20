@@ -1,0 +1,790 @@
+#include "rules/pattern_parse.h"
+
+#include "base/arena.h"
+#include "base/assert.h"
+#include "base/memory.h"
+#include "base/utf8.h"
+#include "rules/pattern.h"
+#include "rules/pattern_set.h"
+
+#include <stdalign.h>
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+
+#define REPEAT_MAX 1000U
+#define DRAFT_RANGES_MAX 4096U
+#define NUMBER_MAX 100000U
+// Each level is a sequence, a choice, a group and a repetition.
+#define TASKS_MAX ((4U * BK_PATTERN_DEPTH_MAX) + 8U)
+
+bk_pattern_workshop bk_pattern_workshop_create(bk_arena *arena, const bk_pattern_limits *limits) {
+    BK_ASSERT(limits->nodes_max > 0);
+    BK_ASSERT(limits->nodes_max < BK_NODE_NONE);
+    BK_ASSERT(limits->sets_max < UINT16_MAX);
+    BK_ASSERT(limits->ops_max > 0);
+    bk_pattern_workshop shop = {.limits = *limits};
+    shop.nodes = bk_arena_take(
+        arena, (uint64_t)sizeof(bk_pattern_node) * limits->nodes_max, alignof(bk_pattern_node));
+    shop.ops = bk_arena_take(
+        arena, (uint64_t)sizeof(bk_pattern_op) * limits->ops_max, alignof(bk_pattern_op));
+    shop.sets = bk_arena_take(
+        arena, (uint64_t)sizeof(bk_pattern_set) * limits->sets_max, alignof(bk_pattern_set));
+    shop.ranges = bk_arena_take(
+        arena, (uint64_t)sizeof(bk_pattern_range) * limits->ranges_max, alignof(bk_pattern_range));
+    shop.frames = bk_arena_take(arena, (uint64_t)sizeof(bk_pattern_frame) * BK_PATTERN_DEPTH_MAX,
+        alignof(bk_pattern_frame));
+    shop.tasks = bk_arena_take(
+        arena, (uint64_t)sizeof(bk_pattern_task) * TASKS_MAX, alignof(bk_pattern_task));
+    shop.draft = bk_set_draft_create(arena, DRAFT_RANGES_MAX);
+    shop.part = bk_set_draft_create(arena, DRAFT_RANGES_MAX);
+    shop.other = bk_set_draft_create(arena, DRAFT_RANGES_MAX);
+    return shop;
+}
+
+uint16_t bk_pattern_fail(bk_pattern_workshop *shop, bk_pattern_error error) {
+    BK_ASSERT(error != BK_PATTERN_GOOD);
+    BK_ASSERT(shop->at <= shop->source_bytes);
+    if (shop->error == BK_PATTERN_GOOD) shop->error = error;
+    return BK_NODE_NONE;
+}
+
+// Reading the text -------------------------------------------------------------------------------
+
+static bool parse_is_end(const bk_pattern_workshop *shop) {
+    BK_ASSERT(shop->at <= shop->source_bytes);
+    return shop->at == shop->source_bytes;
+}
+
+// A byte from the place of now on, or zero after the end.
+static uint8_t parse_look(const bk_pattern_workshop *shop, uint32_t after) {
+    BK_ASSERT(shop->at <= shop->source_bytes);
+    BK_ASSERT(after < 16);
+    return shop->source_bytes - shop->at > after ? shop->source[shop->at + after] : 0;
+}
+
+// Goes over some letters if they come now.
+static bool parse_skip(bk_pattern_workshop *shop, const char *letters) {
+    BK_ASSERT(letters[0] != '\0');
+    uint32_t size = 0;
+    for (; letters[size] != '\0'; size += 1) {
+        if (parse_look(shop, size) != (uint8_t)letters[size]) return false;
+    }
+    shop->at += size;
+    BK_ASSERT(shop->at <= shop->source_bytes);
+    return true;
+}
+
+static uint32_t parse_letter(bk_pattern_workshop *shop) {
+    BK_ASSERT(!parse_is_end(shop));
+    const uint8_t *letter = &shop->source[shop->at];
+    const uint32_t rest_bytes = shop->source_bytes - shop->at;
+    const uint32_t size = bk_utf8_letter_bytes(letter, rest_bytes);
+    BK_ASSERT(size > 0);
+    shop->at += size;
+    return bk_utf8_point(letter);
+}
+
+static uint32_t hex_value(uint8_t digit) {
+    if (digit >= '0' && digit <= '9') return digit - (uint32_t)'0';
+    const uint32_t letter = digit | 0x20U;
+    return letter >= 'a' && letter <= 'f' ? letter - (uint32_t)'a' + 10U : 16U;
+}
+
+// So many digits. If there are less, nothing moves.
+static bool parse_hex(bk_pattern_workshop *shop, uint32_t count, uint32_t *value) {
+    BK_ASSERT(count > 0);
+    BK_ASSERT(count <= 4);
+    uint32_t sum = 0;
+    for (uint32_t index = 0; index < count; index += 1) {
+        const uint32_t digit = hex_value(parse_look(shop, index));
+        if (digit == 16) return false;
+        sum = (sum << 4U) | digit;
+    }
+    shop->at += count;
+    *value = sum;
+    return true;
+}
+
+static bool parse_number(bk_pattern_workshop *shop, uint32_t *value) {
+    uint32_t sum = 0;
+    const uint32_t start = shop->at;
+    while (parse_look(shop, 0) >= '0' && parse_look(shop, 0) <= '9') {
+        sum = (sum * 10U) + parse_look(shop, 0) - '0';
+        if (sum > NUMBER_MAX) sum = NUMBER_MAX;
+        shop->at += 1;
+    }
+    BK_ASSERT(sum <= NUMBER_MAX);
+    BK_ASSERT(shop->at >= start);
+    if (shop->at == start) return false;
+    *value = sum;
+    return true;
+}
+
+// Up to a `>` or a `}`, which it goes over. An empty name is wrong.
+static bk_pattern_name parse_name(bk_pattern_workshop *shop, char end) {
+    bk_pattern_name name = {.start = shop->at};
+    BK_ASSERT(end == '>' || end == '}');
+    while (!parse_is_end(shop) && parse_look(shop, 0) != (uint8_t)end) shop->at += 1;
+    name.size = shop->at - name.start;
+    if (parse_is_end(shop) || name.size == 0) {
+        (void)bk_pattern_fail(shop, BK_PATTERN_WRONG);
+        return name;
+    }
+    shop->at += 1;
+    BK_ASSERT(shop->at <= shop->source_bytes);
+    return name;
+}
+
+// How many groups there are in all of it, also the ones that come later.
+static uint32_t groups_count(const uint8_t *source, uint32_t source_bytes) {
+    BK_ASSERT(source != NULL || source_bytes == 0);
+    uint32_t count = 1;
+    bool is_class = false;
+    for (uint32_t at = 0; at < source_bytes; at += 1) {
+        const uint8_t byte = source[at];
+        if (byte == '\\') {
+            at += 1;
+        } else if (byte == '[') {
+            is_class = true;
+        } else if (byte == ']') {
+            is_class = false;
+        } else if (byte == '(' && !is_class) {
+            const bool is_special = source_bytes - at > 1 && source[at + 1U] == '?';
+            const bool is_named = is_special && source_bytes - at > 3 && source[at + 2U] == '<' &&
+                                  source[at + 3U] != '=' && source[at + 3U] != '!';
+            count += !is_special || is_named ? 1U : 0U;
+        }
+    }
+    BK_ASSERT(count >= 1);
+    return count;
+}
+
+// Nodes ------------------------------------------------------------------------------------------
+
+static uint16_t node_add(bk_pattern_workshop *shop, const bk_pattern_node *node) {
+    BK_ASSERT(shop->nodes_count <= shop->limits.nodes_max);
+    if (shop->nodes_count == shop->limits.nodes_max) {
+        return bk_pattern_fail(shop, BK_PATTERN_TOO_LARGE);
+    }
+    const uint32_t index = shop->nodes_count;
+    shop->nodes[index] = *node;
+    shop->nodes[index].next = BK_NODE_NONE;
+    shop->nodes_count += 1;
+    BK_ASSERT(index < BK_NODE_NONE);
+    return (uint16_t)index;
+}
+
+// The set that is in the draft, or the same one if it was already made.
+static uint16_t set_add(bk_pattern_workshop *shop) {
+    bk_set_draft *draft = &shop->draft;
+    bk_set_draft_sort(draft);
+    if (draft->is_full || draft->count > shop->limits.ranges_max - shop->ranges_count) {
+        (void)bk_pattern_fail(shop, BK_PATTERN_TOO_LARGE);
+        return 0;
+    }
+    bk_pattern_set set = {.ranges_first = shop->ranges_count};
+    bk_pattern_range *ranges = &shop->ranges[set.ranges_first];
+    for (uint32_t index = 0; index < draft->count; index += 1) {
+        bk_pattern_range range = draft->ranges[index];
+        for (; range.first <= range.last && range.first < 0x80; range.first += 1) {
+            set.ascii[range.first >> 6U] |= UINT64_C(1) << (range.first & 63U);
+        }
+        if (range.first > range.last) continue;
+        ranges[set.ranges_count] = range;
+        set.ranges_count += 1;
+    }
+    const uint64_t ranges_bytes = (uint64_t)sizeof(bk_pattern_range) * set.ranges_count;
+    for (uint32_t index = 0; index < shop->sets_count; index += 1) {
+        const bk_pattern_set *old = &shop->sets[index];
+        if (old->ranges_count != set.ranges_count || old->ascii[0] != set.ascii[0]) continue;
+        if (old->ascii[1] != set.ascii[1]) continue;
+        if (bk_memory_is_equal(&shop->ranges[old->ranges_first], ranges, ranges_bytes)) {
+            return (uint16_t)index;
+        }
+    }
+    if (shop->sets_count == shop->limits.sets_max) {
+        (void)bk_pattern_fail(shop, BK_PATTERN_TOO_LARGE);
+        return 0;
+    }
+    shop->sets[shop->sets_count] = set;
+    shop->sets_count += 1;
+    shop->ranges_count += set.ranges_count;
+    BK_ASSERT(shop->ranges_count <= shop->limits.ranges_max);
+    BK_ASSERT(shop->sets_count <= UINT16_MAX);
+    return (uint16_t)(shop->sets_count - 1U);
+}
+
+static uint16_t node_add_set(bk_pattern_workshop *shop, bool is_negated) {
+    bk_set_draft *draft = &shop->draft;
+    if ((shop->flags & BK_PATTERN_IGNORES_CASE) != 0) {
+        bk_set_draft_add_cases(draft, (shop->flags & BK_PATTERN_UNICODE) != 0);
+    }
+    if (is_negated) {
+        bk_set_draft_clear(&shop->other);
+        bk_set_draft_join(&shop->other, draft, true);
+        const bk_set_draft negated = shop->other;
+        shop->other = *draft;
+        *draft = negated;
+    }
+    const uint16_t set = set_add(shop);
+    if (shop->error != BK_PATTERN_GOOD) return BK_NODE_NONE;
+    BK_ASSERT(set < shop->sets_count);
+    const bk_pattern_set *made = &shop->sets[set];
+    BK_ASSERT(made->ranges_first + made->ranges_count <= shop->ranges_count);
+    const bk_pattern_node node = {
+        .kind = BK_NODE_SET,
+        .inside = BK_NODE_NONE,
+        .value = set,
+        .is_first_wide = made->ranges_count > 0,
+        .first = {made->ascii[0], made->ascii[1]},
+    };
+    return node_add(shop, &node);
+}
+
+static void node_join_first(bk_pattern_node *node, const bk_pattern_node *other) {
+    BK_ASSERT(node != other);
+    BK_ASSERT(node->kind <= BK_NODE_ASSERT);
+    node->first[0] |= other->first[0];
+    node->first[1] |= other->first[1];
+    node->is_first_wide = node->is_first_wide || other->is_first_wide;
+}
+
+// Something that is open: a parenthesis, or the whole pattern.
+static bk_pattern_frame *frame_top(const bk_pattern_workshop *shop) {
+    BK_ASSERT(shop->frames_count > 0);
+    BK_ASSERT(shop->frames_count <= BK_PATTERN_DEPTH_MAX);
+    return &shop->frames[shop->frames_count - 1U];
+}
+
+static uint16_t node_add_sequence(bk_pattern_workshop *shop, uint16_t items_first) {
+    bk_pattern_node node = {.kind = BK_NODE_SEQUENCE,
+        .is_back = frame_top(shop)->is_back,
+        .inside = items_first,
+        .may_be_empty = true};
+    BK_ASSERT(items_first == BK_NODE_NONE || items_first < shop->nodes_count);
+    for (uint16_t item = items_first; item != BK_NODE_NONE; item = shop->nodes[item].next) {
+        // Towards the start, the first one of the list is the one that is read first too.
+        node_join_first(&node, &shop->nodes[item]);
+        if (shop->nodes[item].may_be_empty) continue;
+        node.may_be_empty = false;
+        break;
+    }
+    BK_ASSERT(node.kind == BK_NODE_SEQUENCE);
+    return node_add(shop, &node);
+}
+
+// What a frame had inside, as one node.
+static uint16_t node_add_choice(bk_pattern_workshop *shop, bk_pattern_frame *frame) {
+    const uint16_t last = node_add_sequence(shop, frame->items_first);
+    if (last == BK_NODE_NONE || frame->choices_first == BK_NODE_NONE) return last;
+    BK_ASSERT(frame->choices_last < shop->nodes_count);
+    shop->nodes[frame->choices_last].next = last;
+    bk_pattern_node node = {.kind = BK_NODE_CHOICE, .inside = frame->choices_first};
+    for (uint16_t choice = node.inside; choice != BK_NODE_NONE; choice = shop->nodes[choice].next) {
+        BK_ASSERT(shop->nodes[choice].kind == BK_NODE_SEQUENCE);
+        node_join_first(&node, &shop->nodes[choice]);
+        node.may_be_empty = node.may_be_empty || shop->nodes[choice].may_be_empty;
+    }
+    return node_add(shop, &node);
+}
+
+// Frames -----------------------------------------------------------------------------------------
+
+static void frame_open(bk_pattern_workshop *shop, bk_pattern_frame frame) {
+    BK_ASSERT(shop->frames_count <= BK_PATTERN_DEPTH_MAX);
+    BK_ASSERT(frame.kind <= BK_NODE_ASSERT);
+    if (shop->frames_count == BK_PATTERN_DEPTH_MAX) {
+        (void)bk_pattern_fail(shop, BK_PATTERN_TOO_LARGE);
+        return;
+    }
+    frame.items_first = BK_NODE_NONE;
+    frame.items_last = BK_NODE_NONE;
+    frame.choices_first = BK_NODE_NONE;
+    frame.choices_last = BK_NODE_NONE;
+    shop->frames[shop->frames_count] = frame;
+    shop->frames_count += 1;
+}
+
+static void frame_add_item(bk_pattern_workshop *shop, uint16_t item) {
+    if (item == BK_NODE_NONE) return; // There was an error.
+    bk_pattern_frame *frame = frame_top(shop);
+    BK_ASSERT(shop->nodes[item].next == BK_NODE_NONE);
+    BK_ASSERT(item < shop->nodes_count);
+    if (frame->items_first == BK_NODE_NONE) {
+        frame->items_first = item;
+        frame->items_last = item;
+    } else if (frame->is_back) {
+        // What is at the end is read first.
+        shop->nodes[item].next = frame->items_first;
+        frame->items_first = item;
+    } else {
+        shop->nodes[frame->items_last].next = item;
+        frame->items_last = item;
+    }
+}
+
+static void frame_next_choice(bk_pattern_workshop *shop) {
+    bk_pattern_frame *frame = frame_top(shop);
+    const uint16_t sequence = node_add_sequence(shop, frame->items_first);
+    if (sequence == BK_NODE_NONE) return;
+    if (frame->choices_first == BK_NODE_NONE) {
+        frame->choices_first = sequence;
+    } else {
+        shop->nodes[frame->choices_last].next = sequence;
+    }
+    frame->choices_last = sequence;
+    frame->items_first = BK_NODE_NONE;
+    frame->items_last = BK_NODE_NONE;
+    BK_ASSERT(frame->choices_first != BK_NODE_NONE);
+    BK_ASSERT(shop->nodes[sequence].next == BK_NODE_NONE);
+}
+
+// Closes the last parenthesis, and answers its node.
+static uint16_t frame_close(bk_pattern_workshop *shop, uint16_t *groups_before) {
+    bk_pattern_frame *frame = frame_top(shop);
+    const uint16_t inside = node_add_choice(shop, frame);
+    *groups_before = frame->groups_before;
+    shop->frames_count -= 1;
+    if (inside == BK_NODE_NONE || frame->kind == BK_NODE_SEQUENCE) return inside;
+    BK_ASSERT(frame->kind == BK_NODE_GROUP || frame->kind == BK_NODE_LOOK);
+    bk_pattern_node node = {
+        .kind = frame->kind,
+        .op = frame->op,
+        .is_back = frame->is_back,
+        .inside = inside,
+        .value = frame->group,
+        .may_be_empty = true,
+    };
+    if (frame->kind == BK_NODE_GROUP) {
+        node.may_be_empty = shop->nodes[inside].may_be_empty;
+        node_join_first(&node, &shop->nodes[inside]);
+    }
+    BK_ASSERT(shop->nodes[inside].next == BK_NODE_NONE);
+    return node_add(shop, &node);
+}
+
+static void parse_open(bk_pattern_workshop *shop) {
+    static const struct {
+        char letters[4];
+        uint8_t op;
+        bool is_back;
+    } looks[] = {{"?=", BK_OP_LOOK, false}, {"?!", BK_OP_LOOK_NOT, false},
+        {"?<=", BK_OP_LOOK, true}, {"?<!", BK_OP_LOOK_NOT, true}};
+    bk_pattern_frame frame = {.is_back = frame_top(shop)->is_back};
+    BK_ASSERT(shop->groups <= BK_PATTERN_GROUPS_MAX);
+    BK_ASSERT(shop->groups > 0);
+    frame.groups_before = (uint16_t)shop->groups;
+    for (uint32_t index = 0; index < sizeof(looks) / sizeof(looks[0]); index += 1) {
+        if (!parse_skip(shop, looks[index].letters)) continue;
+        frame.kind = BK_NODE_LOOK;
+        frame.op = looks[index].op;
+        frame.is_back = looks[index].is_back;
+        frame_open(shop, frame);
+        return;
+    }
+    if (parse_skip(shop, "?:")) {
+        frame.kind = BK_NODE_SEQUENCE;
+        frame_open(shop, frame);
+        return;
+    }
+    if (shop->groups == BK_PATTERN_GROUPS_MAX) {
+        (void)bk_pattern_fail(shop, BK_PATTERN_TOO_LARGE);
+        return;
+    }
+    shop->names[shop->groups] = (bk_pattern_name){.size = 0};
+    if (parse_skip(shop, "?<")) {
+        shop->names[shop->groups] = parse_name(shop, '>');
+    } else if (parse_look(shop, 0) == '?') {
+        (void)bk_pattern_fail(shop, BK_PATTERN_UNKNOWN);
+    }
+    frame.kind = BK_NODE_GROUP;
+    frame.group = (uint16_t)shop->groups;
+    shop->groups += 1;
+    BK_ASSERT(shop->groups <= BK_PATTERN_GROUPS_MAX);
+    frame_open(shop, frame);
+}
+
+// Letters ----------------------------------------------------------------------------------------
+
+// `\uD83D\uDE00` is one letter, and so is `\u{1F600}` with the flag `u`.
+static bool parse_unicode(bk_pattern_workshop *shop, uint32_t *letter) {
+    BK_ASSERT(letter != NULL);
+    if ((shop->flags & BK_PATTERN_UNICODE) != 0 && parse_skip(shop, "{")) {
+        uint32_t value = 0;
+        uint32_t digits = 0;
+        for (; hex_value(parse_look(shop, 0)) < 16; digits += 1) {
+            value = (value << 4U) | hex_value(parse_look(shop, 0));
+            shop->at += 1;
+            if (value > BK_PATTERN_POINT_MAX) break;
+        }
+        if (digits == 0 || value > BK_PATTERN_POINT_MAX || !parse_skip(shop, "}")) return false;
+        *letter = value;
+        return true;
+    }
+    uint32_t high = 0;
+    if (!parse_hex(shop, 4, &high)) return (shop->flags & BK_PATTERN_UNICODE) == 0;
+    *letter = high;
+    if (high < 0xD800 || high > 0xDBFF) return true;
+    const uint32_t before = shop->at;
+    uint32_t low = 0;
+    if (parse_skip(shop, "\\u") && parse_hex(shop, 4, &low) && low >= 0xDC00 && low <= 0xDFFF) {
+        *letter = 0x10000U + ((high - 0xD800U) << 10U) + (low - 0xDC00U);
+        BK_ASSERT(*letter <= BK_PATTERN_POINT_MAX);
+        return true;
+    }
+    shop->at = before;
+    return true;
+}
+
+static void draft_add_property(bk_pattern_workshop *shop, bool is_negated) {
+    if (!parse_skip(shop, "{")) {
+        (void)bk_pattern_fail(shop, BK_PATTERN_WRONG);
+        return;
+    }
+    const bk_pattern_name name = parse_name(shop, '}');
+    if (shop->error != BK_PATTERN_GOOD) return;
+    BK_ASSERT(name.size > 0);
+    BK_ASSERT(name.start + name.size < shop->source_bytes);
+    bk_set_draft_clear(&shop->part);
+    if (!bk_set_draft_add_property(&shop->part, &shop->source[name.start], name.size)) {
+        (void)bk_pattern_fail(shop, BK_PATTERN_UNKNOWN);
+        return;
+    }
+    bk_set_draft_join(&shop->draft, &shop->part, is_negated);
+}
+
+// What follows a backslash, when it is one letter. The others are already gone.
+static bool parse_escape_letter(bk_pattern_workshop *shop, bool is_class, uint32_t *letter) {
+    static const char names[] = "nrtvf";
+    static const char values[] = "\n\r\t\v\f";
+    const uint32_t name = *letter;
+    BK_ASSERT(sizeof(names) == sizeof(values));
+    BK_ASSERT(name <= BK_PATTERN_POINT_MAX);
+    for (uint32_t index = 0; index + 1U < sizeof(names); index += 1) {
+        if (name != (uint32_t)names[index]) continue;
+        *letter = (uint32_t)values[index];
+        return true;
+    }
+    if (name == 'b' && is_class) {
+        *letter = '\b';
+    } else if (name == '0') {
+        *letter = 0;
+        return parse_look(shop, 0) < '0' || parse_look(shop, 0) > '9'; // Octal.
+    } else if (name == 'x') {
+        return parse_hex(shop, 2, letter) || (shop->flags & BK_PATTERN_UNICODE) == 0;
+    } else if (name == 'u') {
+        return parse_unicode(shop, letter);
+    } else if (name == 'c') {
+        const uint32_t control = parse_look(shop, 0) | 0x20U;
+        if (control < 'a' || control > 'z') {
+            // The backslash is a letter, and the `c` comes later.
+            if ((shop->flags & BK_PATTERN_UNICODE) != 0) return false;
+            shop->at -= 1;
+            *letter = '\\';
+            return true;
+        }
+        shop->at += 1;
+        *letter = control & 0x1FU;
+    }
+    return true;
+}
+
+// What follows a backslash. False if it was many letters, which are already in the draft, or an
+// error.
+static bool parse_escape(bk_pattern_workshop *shop, bool is_class, uint32_t *letter) {
+    if (parse_is_end(shop)) {
+        (void)bk_pattern_fail(shop, BK_PATTERN_WRONG);
+        return false;
+    }
+    *letter = parse_letter(shop);
+    const uint32_t small = *letter | 0x20U;
+    BK_ASSERT(shop->at > 0);
+    if (small == 'd' || small == 'w' || small == 's') {
+        bk_set_draft_clear(&shop->part);
+        bk_set_draft_add_class(&shop->part, small);
+        bk_set_draft_join(&shop->draft, &shop->part, *letter != small);
+        return false;
+    }
+    if (small == 'p' && (shop->flags & BK_PATTERN_UNICODE) != 0) {
+        draft_add_property(shop, *letter != small);
+        return false;
+    }
+    if (!parse_escape_letter(shop, is_class, letter)) {
+        (void)bk_pattern_fail(shop, BK_PATTERN_UNKNOWN);
+        return false;
+    }
+    BK_ASSERT(*letter <= BK_PATTERN_POINT_MAX);
+    return true;
+}
+
+// One part of a class: a letter, or a backslash with what it means.
+static bool parse_class_letter(bk_pattern_workshop *shop, uint32_t *letter) {
+    if (parse_is_end(shop)) {
+        (void)bk_pattern_fail(shop, BK_PATTERN_WRONG);
+        return false;
+    }
+    if (parse_skip(shop, "\\")) return parse_escape(shop, true, letter);
+    *letter = parse_letter(shop);
+    BK_ASSERT(shop->at > 0);
+    BK_ASSERT(*letter <= BK_PATTERN_POINT_MAX);
+    return true;
+}
+
+static uint16_t parse_class(bk_pattern_workshop *shop) {
+    bk_set_draft *draft = &shop->draft;
+    bk_set_draft_clear(draft);
+    const bool is_negated = parse_skip(shop, "^");
+    BK_ASSERT(shop->error == BK_PATTERN_GOOD);
+    while (!parse_skip(shop, "]")) {
+        uint32_t first = 0;
+        const bool is_letter = parse_class_letter(shop, &first);
+        if (shop->error != BK_PATTERN_GOOD) return BK_NODE_NONE;
+        const uint8_t after = parse_look(shop, 1);
+        if (parse_look(shop, 0) != '-' || after == ']' || after == 0) {
+            if (is_letter) bk_set_draft_add(draft, first, first);
+            continue;
+        }
+        shop->at += 1;
+        uint32_t last = 0;
+        const bool is_last_letter = parse_class_letter(shop, &last);
+        if (shop->error != BK_PATTERN_GOOD) return BK_NODE_NONE;
+        if (is_letter && is_last_letter) {
+            if (first > last) return bk_pattern_fail(shop, BK_PATTERN_WRONG);
+            bk_set_draft_add(draft, first, last);
+            continue;
+        }
+        // `\w-x` is three things apart.
+        if ((shop->flags & BK_PATTERN_UNICODE) != 0) {
+            return bk_pattern_fail(shop, BK_PATTERN_WRONG);
+        }
+        if (is_letter) bk_set_draft_add(draft, first, first);
+        if (is_last_letter) bk_set_draft_add(draft, last, last);
+        bk_set_draft_add(draft, '-', '-');
+    }
+    BK_ASSERT(draft->count <= draft->count_max);
+    return node_add_set(shop, is_negated);
+}
+
+static uint16_t parse_dot(bk_pattern_workshop *shop) {
+    bk_set_draft *draft = &shop->draft;
+    bk_set_draft_clear(draft);
+    BK_ASSERT(draft->count == 0);
+    BK_ASSERT(shop->error == BK_PATTERN_GOOD);
+    if ((shop->flags & BK_PATTERN_DOT_ALL) != 0) {
+        bk_set_draft_add(draft, 0, BK_PATTERN_POINT_MAX);
+        return node_add_set(shop, false);
+    }
+    bk_set_draft_add(draft, '\n', '\n');
+    bk_set_draft_add(draft, '\r', '\r');
+    bk_set_draft_add(draft, 0x2028, 0x2029);
+    return node_add_set(shop, true);
+}
+
+// Atoms ------------------------------------------------------------------------------------------
+
+static uint16_t node_add_reference(bk_pattern_workshop *shop, uint32_t group) {
+    BK_ASSERT(group > 0);
+    if (group >= BK_PATTERN_GROUPS_MAX) return bk_pattern_fail(shop, BK_PATTERN_TOO_LARGE);
+    shop->has_references = true;
+    const bk_pattern_node node = {
+        .kind = BK_NODE_REFERENCE,
+        .is_back = frame_top(shop)->is_back,
+        .inside = BK_NODE_NONE,
+        .value = (uint16_t)group,
+        .may_be_empty = true,
+        .is_first_wide = true,
+        .first = {UINT64_MAX, UINT64_MAX},
+    };
+    BK_ASSERT(node.value == group);
+    return node_add(shop, &node);
+}
+
+static uint16_t parse_reference_by_name(bk_pattern_workshop *shop) {
+    const bk_pattern_name name = parse_name(shop, '>');
+    if (shop->error != BK_PATTERN_GOOD) return BK_NODE_NONE;
+    BK_ASSERT(name.size > 0);
+    BK_ASSERT(shop->groups <= BK_PATTERN_GROUPS_MAX);
+    for (uint32_t group = 1; group < shop->groups; group += 1) {
+        const bk_pattern_name *other = &shop->names[group];
+        if (other->size != name.size) continue;
+        const uint8_t *letters = &shop->source[other->start];
+        if (!bk_memory_is_equal(letters, &shop->source[name.start], name.size)) continue;
+        return node_add_reference(shop, group);
+    }
+    return bk_pattern_fail(shop, BK_PATTERN_UNKNOWN);
+}
+
+static uint16_t node_add_assert(bk_pattern_workshop *shop, bk_pattern_kind op) {
+    BK_ASSERT(op >= BK_OP_TEXT_START);
+    BK_ASSERT(op <= BK_OP_NOT_EDGE);
+    const bk_pattern_node node = {
+        .kind = BK_NODE_ASSERT, .op = (uint8_t)op, .inside = BK_NODE_NONE, .may_be_empty = true};
+    return node_add(shop, &node);
+}
+
+// Something that starts with a backslash and is not in a class.
+static uint16_t parse_backslash(bk_pattern_workshop *shop, bool *may_repeat) {
+    BK_ASSERT(shop->error == BK_PATTERN_GOOD);
+    if (parse_skip(shop, "b") || parse_look(shop, 0) == 'B') {
+        const bool is_not = parse_skip(shop, "B");
+        *may_repeat = false;
+        return node_add_assert(shop, is_not ? BK_OP_NOT_EDGE : BK_OP_EDGE);
+    }
+    if (parse_look(shop, 0) >= '1' && parse_look(shop, 0) <= '9') {
+        uint32_t group = 0;
+        const bool is_number = parse_number(shop, &group);
+        BK_ASSERT(is_number);
+        // Without so many groups it is a letter in octal.
+        if (group >= shop->groups_total) return bk_pattern_fail(shop, BK_PATTERN_UNKNOWN);
+        return node_add_reference(shop, group);
+    }
+    if (parse_skip(shop, "k<")) return parse_reference_by_name(shop);
+    uint32_t letter = 0;
+    bk_set_draft_clear(&shop->draft);
+    if (parse_escape(shop, false, &letter)) bk_set_draft_add(&shop->draft, letter, letter);
+    if (shop->error != BK_PATTERN_GOOD) return BK_NODE_NONE;
+    return node_add_set(shop, false);
+}
+
+static uint16_t parse_atom(bk_pattern_workshop *shop, bool *may_repeat) {
+    BK_ASSERT(!parse_is_end(shop));
+    *may_repeat = true;
+    if (parse_skip(shop, "[")) return parse_class(shop);
+    if (parse_skip(shop, ".")) return parse_dot(shop);
+    if (parse_skip(shop, "\\")) return parse_backslash(shop, may_repeat);
+    const bool has_lines = (shop->flags & BK_PATTERN_LINES) != 0;
+    const bool is_start = parse_look(shop, 0) == '^';
+    if (is_start || parse_look(shop, 0) == '$') {
+        shop->at += 1;
+        *may_repeat = false;
+        if (is_start) return node_add_assert(shop, has_lines ? BK_OP_LINE_START : BK_OP_TEXT_START);
+        return node_add_assert(shop, has_lines ? BK_OP_LINE_END : BK_OP_TEXT_END);
+    }
+    const uint32_t letter = parse_letter(shop);
+    const bool is_unicode = (shop->flags & BK_PATTERN_UNICODE) != 0;
+    const bool is_lone = letter == '{' || letter == '}' || letter == ']';
+    if (letter == '*' || letter == '+' || letter == '?' || (is_lone && is_unicode)) {
+        return bk_pattern_fail(shop, BK_PATTERN_WRONG);
+    }
+    bk_set_draft_clear(&shop->draft);
+    bk_set_draft_add(&shop->draft, letter, letter);
+    BK_ASSERT(shop->draft.count == 1);
+    return node_add_set(shop, false);
+}
+
+// Repetitions ------------------------------------------------------------------------------------
+
+// False if nothing says how many times. Without `u`, a brace that is not a number is a letter.
+static bool parse_times(bk_pattern_workshop *shop, uint32_t *least, uint32_t *most) {
+    *least = 0;
+    *most = BK_PATTERN_NO_LIMIT;
+    BK_ASSERT(shop->error == BK_PATTERN_GOOD);
+    BK_ASSERT(shop->at <= shop->source_bytes);
+    if (parse_skip(shop, "*")) return true;
+    if (parse_skip(shop, "+")) {
+        *least = 1;
+        return true;
+    }
+    if (parse_skip(shop, "?")) {
+        *most = 1;
+        return true;
+    }
+    const uint32_t before = shop->at;
+    if (parse_skip(shop, "{") && parse_number(shop, least)) {
+        *most = *least;
+        if (parse_skip(shop, ",") && !parse_number(shop, most)) *most = BK_PATTERN_NO_LIMIT;
+        if (parse_skip(shop, "}")) return true;
+    }
+    shop->at = before;
+    return false;
+}
+
+static uint16_t parse_repeat(
+    bk_pattern_workshop *shop, uint16_t atom, bool may_repeat, uint16_t groups_before) {
+    uint32_t least = 0;
+    uint32_t most = 0;
+    if (atom == BK_NODE_NONE || !parse_times(shop, &least, &most)) return atom;
+    if (!may_repeat || most < least) return bk_pattern_fail(shop, BK_PATTERN_WRONG);
+    const bool is_limited = most != BK_PATTERN_NO_LIMIT;
+    if (least > REPEAT_MAX || (is_limited && most > REPEAT_MAX)) {
+        return bk_pattern_fail(shop, BK_PATTERN_TOO_LARGE);
+    }
+    BK_ASSERT(groups_before <= shop->groups);
+    BK_ASSERT(shop->nodes[atom].next == BK_NODE_NONE);
+    bk_pattern_node node = {
+        .kind = BK_NODE_REPEAT,
+        .is_lazy = parse_skip(shop, "?"),
+        .is_back = frame_top(shop)->is_back,
+        .inside = atom,
+        .least = (uint16_t)least,
+        .most = (uint16_t)most,
+        .groups_first = groups_before,
+        .groups_count = (uint16_t)(shop->groups - groups_before),
+        .may_be_empty = least == 0 || shop->nodes[atom].may_be_empty,
+    };
+    node_join_first(&node, &shop->nodes[atom]);
+    return node_add(shop, &node);
+}
+
+// The whole pattern ------------------------------------------------------------------------------
+
+static void parse_next(bk_pattern_workshop *shop) {
+    BK_ASSERT(shop->error == BK_PATTERN_GOOD);
+    if (parse_skip(shop, "(")) {
+        parse_open(shop);
+        return;
+    }
+    if (parse_skip(shop, "|")) {
+        frame_next_choice(shop);
+        return;
+    }
+    uint16_t atom = BK_NODE_NONE;
+    bool may_repeat = true;
+    uint16_t groups_before = (uint16_t)shop->groups;
+    if (parse_skip(shop, ")")) {
+        if (shop->frames_count == 1) {
+            (void)bk_pattern_fail(shop, BK_PATTERN_WRONG);
+            return;
+        }
+        const bk_pattern_frame *frame = frame_top(shop);
+        // JavaScript lets a lookahead be repeated, if there is no `u`.
+        const bool is_unicode = (shop->flags & BK_PATTERN_UNICODE) != 0;
+        may_repeat = frame->kind != BK_NODE_LOOK || (!frame->is_back && !is_unicode);
+        atom = frame_close(shop, &groups_before);
+    } else {
+        atom = parse_atom(shop, &may_repeat);
+        if (atom != BK_NODE_NONE) shop->nodes[atom].is_back = frame_top(shop)->is_back;
+    }
+    BK_ASSERT(atom != BK_NODE_NONE || shop->error != BK_PATTERN_GOOD);
+    frame_add_item(shop, parse_repeat(shop, atom, may_repeat, groups_before));
+}
+
+uint16_t bk_pattern_parse(
+    bk_pattern_workshop *shop, const uint8_t *source, uint32_t source_bytes, uint32_t flags) {
+    BK_ASSERT(source != NULL || source_bytes == 0);
+    shop->source = source;
+    shop->source_bytes = source_bytes;
+    shop->flags = flags;
+    shop->at = 0;
+    shop->nodes_count = 0;
+    shop->ops_count = 0;
+    shop->sets_count = 0;
+    shop->ranges_count = 0;
+    shop->frames_count = 0;
+    shop->tasks_count = 0;
+    shop->groups = 1;
+    shop->groups_total = groups_count(source, source_bytes);
+    shop->loops = 0;
+    shop->has_references = false;
+    shop->error = BK_PATTERN_GOOD;
+    if (!bk_utf8_is_valid(source, source_bytes)) return bk_pattern_fail(shop, BK_PATTERN_WRONG);
+    frame_open(shop, (bk_pattern_frame){.kind = BK_NODE_SEQUENCE});
+    while (shop->error == BK_PATTERN_GOOD && !parse_is_end(shop)) parse_next(shop);
+    if (shop->error != BK_PATTERN_GOOD) return BK_NODE_NONE;
+    if (shop->frames_count != 1) return bk_pattern_fail(shop, BK_PATTERN_WRONG);
+    uint16_t groups_before = 0;
+    const uint16_t root = frame_close(shop, &groups_before);
+    BK_ASSERT(root != BK_NODE_NONE || shop->error != BK_PATTERN_GOOD);
+    return root;
+}

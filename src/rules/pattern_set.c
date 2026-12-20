@@ -1,0 +1,195 @@
+#include "rules/pattern_set.h"
+
+#include "base/arena.h"
+#include "base/assert.h"
+#include "base/fold.h"
+#include "base/memory.h"
+#include "rules/pattern.h"
+#include "rules/unicode_properties.h"
+
+#include <stdalign.h>
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+
+bk_set_draft bk_set_draft_create(bk_arena *arena, uint32_t count_max) {
+    BK_ASSERT(count_max > 0);
+    BK_ASSERT(count_max <= UINT16_MAX);
+    return (bk_set_draft){
+        .ranges = bk_arena_take(
+            arena, (uint64_t)sizeof(bk_pattern_range) * count_max, alignof(bk_pattern_range)),
+        .count_max = count_max,
+    };
+}
+
+void bk_set_draft_clear(bk_set_draft *draft) {
+    BK_ASSERT(draft->ranges != NULL);
+    BK_ASSERT(draft->count <= draft->count_max);
+    draft->count = 0;
+    draft->is_full = false;
+}
+
+void bk_set_draft_add(bk_set_draft *draft, uint32_t first, uint32_t last) {
+    BK_ASSERT(first <= last);
+    BK_ASSERT(last <= BK_PATTERN_POINT_MAX);
+    if (draft->count > 0) {
+        // Most come in order, and then nothing has to be sorted.
+        bk_pattern_range *before = &draft->ranges[draft->count - 1U];
+        if (first >= before->first && first <= before->last + 1U) {
+            if (last > before->last) before->last = last;
+            return;
+        }
+    }
+    if (draft->count == draft->count_max) {
+        draft->is_full = true;
+        return;
+    }
+    draft->ranges[draft->count] = (bk_pattern_range){.first = first, .last = last};
+    draft->count += 1;
+}
+
+// Puts a range in its place among the ones before it, which are sorted.
+static void draft_insert(bk_set_draft *draft, uint32_t index) {
+    BK_ASSERT(index < draft->count);
+    BK_ASSERT(index > 0);
+    const bk_pattern_range range = draft->ranges[index];
+    uint32_t low = 0;
+    uint32_t high = index;
+    while (low < high) {
+        const uint32_t middle = low + ((high - low) / 2U);
+        if (draft->ranges[middle].first <= range.first) {
+            low = middle + 1U;
+        } else {
+            high = middle;
+        }
+    }
+    const uint64_t moved_bytes = (uint64_t)sizeof(range) * (index - low);
+    bk_memory_move(&draft->ranges[low + 1U], &draft->ranges[low], moved_bytes);
+    draft->ranges[low] = range;
+}
+
+void bk_set_draft_sort(bk_set_draft *draft) {
+    BK_ASSERT(draft->count <= draft->count_max);
+    if (draft->count == 0) return;
+    for (uint32_t index = 1; index < draft->count; index += 1) {
+        if (draft->ranges[index].first < draft->ranges[index - 1U].first) {
+            draft_insert(draft, index);
+        }
+    }
+    uint32_t last = 0;
+    for (uint32_t index = 1; index < draft->count; index += 1) {
+        bk_pattern_range *before = &draft->ranges[last];
+        const bk_pattern_range range = draft->ranges[index];
+        BK_ASSERT(before->first <= range.first);
+        if (range.first <= before->last + 1U) {
+            if (range.last > before->last) before->last = range.last;
+            continue;
+        }
+        last += 1;
+        draft->ranges[last] = range;
+    }
+    draft->count = last + 1U;
+}
+
+void bk_set_draft_join(bk_set_draft *draft, bk_set_draft *other, bool is_negated) {
+    BK_ASSERT(draft != other);
+    bk_set_draft_sort(other);
+    BK_ASSERT(other->count <= other->count_max);
+    draft->is_full = draft->is_full || other->is_full;
+    uint32_t next = 0; // The first letter that is not known yet.
+    for (uint32_t index = 0; index < other->count; index += 1) {
+        const bk_pattern_range range = other->ranges[index];
+        if (!is_negated) {
+            bk_set_draft_add(draft, range.first, range.last);
+        } else if (range.first > next) {
+            bk_set_draft_add(draft, next, range.first - 1U);
+        }
+        next = range.last + 1U;
+    }
+    if (is_negated && next <= BK_PATTERN_POINT_MAX) {
+        bk_set_draft_add(draft, next, BK_PATTERN_POINT_MAX);
+    }
+}
+
+void bk_set_draft_add_class(bk_set_draft *draft, uint32_t letter) {
+    static const bk_pattern_range spaces[] = {{0x09, 0x0D}, {0x20, 0x20}, {0xA0, 0xA0},
+        {0x1680, 0x1680}, {0x2000, 0x200A}, {0x2028, 0x2029}, {0x202F, 0x202F}, {0x205F, 0x205F},
+        {0x3000, 0x3000}, {0xFEFF, 0xFEFF}};
+    static const bk_pattern_range word[] = {{'0', '9'}, {'A', 'Z'}, {'_', '_'}, {'a', 'z'}};
+    BK_ASSERT(letter == 'd' || letter == 'w' || letter == 's');
+    BK_ASSERT(draft->count <= draft->count_max);
+    const bk_pattern_range *ranges = letter == 's' ? spaces : word;
+    uint32_t count = letter == 'd' ? 1U : (uint32_t)(sizeof(word) / sizeof(word[0]));
+    if (letter == 's') count = sizeof(spaces) / sizeof(spaces[0]);
+    for (uint32_t index = 0; index < count; index += 1) {
+        bk_set_draft_add(draft, ranges[index].first, ranges[index].last);
+    }
+}
+
+bool bk_set_draft_add_property(bk_set_draft *draft, const uint8_t *name, uint32_t name_bytes) {
+    BK_ASSERT(name != NULL);
+    BK_ASSERT(draft->count <= draft->count_max);
+    const uint32_t count = sizeof(unicode_properties) / sizeof(unicode_properties[0]);
+    for (uint32_t index = 0; index < count; index += 1) {
+        const unicode_property *property = &unicode_properties[index];
+        if (name_bytes >= sizeof(property->name) || property->name[name_bytes] != '\0') continue;
+        if (!bk_memory_is_equal(property->name, name, name_bytes)) continue;
+        for (uint32_t at = 0; at < property->count; at += 1) {
+            const uint32_t *range = unicode_property_ranges[property->first + at];
+            bk_set_draft_add(draft, range[0], range[1]);
+        }
+        return true;
+    }
+    return false;
+}
+
+// Without the flag `u`, JavaScript compares capitals and not folds. These letters are their own
+// capital, or have one that is two letters, so they are alone.
+static bool letter_is_alone(uint32_t letter) {
+    BK_ASSERT(letter <= BK_PATTERN_POINT_MAX);
+    if (letter < 0x17F) return false;
+    if (letter == 0x17F || letter == 0x3F4 || letter == 0x1E9E) return true;
+    if (letter == 0x2126 || letter == 0x212A || letter == 0x212B) return true;
+    if (letter >= 0x1F80 && letter <= 0x1FAF) return true;
+    static const uint16_t others[] = {0x1FB3, 0x1FBC, 0x1FC3, 0x1FCC, 0x1FF3, 0x1FFC};
+    for (uint32_t index = 0; index < sizeof(others) / sizeof(others[0]); index += 1) {
+        BK_ASSERT(others[index] > 0x1FAF);
+        if (letter == others[index]) return true;
+    }
+    return false;
+}
+
+// The letters that are the same as the ones between `first` and `last`, from the side of their
+// folds or from the other one.
+static void draft_add_cases_of(
+    bk_set_draft *draft, uint32_t first, uint32_t last, bool is_unicode) {
+    BK_ASSERT(first <= last);
+    BK_ASSERT(last - first < 0x110000);
+    for (uint32_t letter = first; letter <= last; letter += 1) {
+        if (!is_unicode && letter_is_alone(letter)) continue;
+        uint32_t letters[BK_FOLD_LETTERS_MAX];
+        const uint32_t count = bk_fold_letters(letter, letters);
+        for (uint32_t index = 0; index < count; index += 1) {
+            if (letters[index] == letter) continue;
+            if (!is_unicode && letter_is_alone(letters[index])) continue;
+            bk_set_draft_add(draft, letters[index], letters[index]);
+        }
+    }
+}
+
+void bk_set_draft_add_cases(bk_set_draft *draft, bool is_unicode) {
+    const uint32_t count = draft->count;
+    BK_ASSERT(count <= draft->count_max);
+    for (uint32_t index = 0; index < count; index += 1) {
+        bk_pattern_range range = draft->ranges[index];
+        // A very large range has nearly every letter, with its other cases. Going over it would
+        // take long, so only the letters that have cases are looked at.
+        while (range.first <= range.last) {
+            const uint32_t next = bk_fold_next(range.first);
+            if (next > range.last) break;
+            draft_add_cases_of(draft, next, next, is_unicode);
+            range.first = next + 1U;
+        }
+    }
+    BK_ASSERT(draft->count >= count || draft->is_full);
+}

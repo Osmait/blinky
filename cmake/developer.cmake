@@ -44,6 +44,7 @@ elseif(BLK_SANITIZERS MATCHES "fuzzer")
     set_tests_properties(${name} PROPERTIES TIMEOUT ${fuzz_timeout})
   endfunction()
   blinky_fuzzer(api_fuzz tests/api/api_fuzz.c tests/text/app.c)
+  blinky_fuzzer(pattern_fuzz tests/rules/pattern_fuzz.c tests/rules/workshop.c)
   blinky_fuzzer(pool_fuzz tests/base/pool_fuzz.c tests/base/pool_model.c)
   blinky_fuzzer(tree_fuzz tests/base/tree_fuzz.c tests/base/tree_model.c)
   blinky_fuzzer(document_fuzz tests/text/document_fuzz.c tests/text/document_model.c
@@ -72,6 +73,12 @@ else()
   blinky_test(graphemes_test tests/text/graphemes_test.c ${app})
   blinky_test(history_test tests/text/history_test.c)
   blinky_test(letters_test tests/text/letters_test.c ${app})
+  blinky_test(pattern_build_test tests/rules/pattern_build_test.c tests/rules/workshop.c)
+  blinky_test(pattern_match_test tests/rules/pattern_match_test.c tests/rules/workshop.c
+    tools/json/json.c)
+  target_include_directories(pattern_match_test PRIVATE tools/json)
+  blinky_test(pattern_parse_test tests/rules/pattern_parse_test.c tests/rules/workshop.c)
+  blinky_test(pattern_set_test tests/rules/pattern_set_test.c)
   blinky_test(positions_test tests/text/positions_test.c ${app})
   blinky_test(reader_test tests/text/reader_test.c ${app})
   blinky_test(recovery_test tests/text/recovery_test.c ${app})
@@ -114,14 +121,15 @@ else()
 
   # The target writes the table. The test says whether somebody forgot to run it.
   set(unicode_table "${PROJECT_SOURCE_DIR}/src/base/unicode_tables.h"
-    "${PROJECT_SOURCE_DIR}/src/base/unicode_folds.h")
+    "${PROJECT_SOURCE_DIR}/src/base/unicode_folds.h"
+    "${PROJECT_SOURCE_DIR}/src/rules/unicode_properties.h")
   blinky_program(unicode tools/unicode/main.c)
   add_custom_target(unicode_tables COMMAND unicode "${unicode_folder}" ${unicode_table} VERBATIM)
   add_test(NAME unicode COMMAND unicode --check "${unicode_folder}" ${unicode_table})
   add_test(NAME sample_unicode COMMAND ${CMAKE_COMMAND} -D "EXPECTED=it is not what the files"
     -P "${PROJECT_SOURCE_DIR}/cmake/check_rejected.cmake" -- $<TARGET_FILE:unicode> --check
     "${unicode_folder}" "${PROJECT_SOURCE_DIR}/src/base/grapheme.h"
-    "${PROJECT_SOURCE_DIR}/src/base/grapheme.h")
+    "${PROJECT_SOURCE_DIR}/src/base/grapheme.h" "${PROJECT_SOURCE_DIR}/src/base/grapheme.h")
 endif()
 
 # ------------------------------------------------------------------------- What the library contains

@@ -58,6 +58,24 @@ static void every_letter_knows_the_others(void) {
     }
 }
 
+static void the_next_letter_with_another_case(void) {
+    expected_fill();
+    static uint8_t has_cases[POINTS];
+    for (uint32_t point = 0; point < POINTS; point += 1) {
+        if (expected[point] == point) continue;
+        has_cases[point] = 1;
+        has_cases[expected[point]] = 1;
+    }
+    uint32_t next = BK_FOLD_NONE;
+    // Only near the letters that have one: the rest say the same as the one after them.
+    for (uint32_t point = POINTS; point > 0; point -= 1) {
+        if (has_cases[point - 1U] != 0) next = point - 1U;
+        if (next == BK_FOLD_NONE && point % 997U != 0) continue;
+        if (next != BK_FOLD_NONE && next - (point - 1U) > 2 && point % 997U != 0) continue;
+        TEST_CHECK(bk_fold_next(point - 1U) == next);
+    }
+}
+
 static void fold_what_is_not_a_letter(void) {
     (void)bk_fold(POINTS);
 }
@@ -70,6 +88,7 @@ int main(void) {
     static const test_case cases[] = {
         TEST_CASE(every_letter_is_the_one_of_unicode),
         TEST_CASE(every_letter_knows_the_others),
+        TEST_CASE(the_next_letter_with_another_case),
         TEST_CASE(misuse_stops_the_program),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));

@@ -7,6 +7,8 @@ JavaScript: it reads what is written in that language.
 | --- | --- |
 | `ledger.mjs` | Writes `parity/ledger.json`, the list of everything in Monaco. `--check` says whether it is up to date |
 | `record.mjs` | Runs the tests of Monaco about text and saves all that they do. It adds its hooks while Monaco loads, and changes no file |
+| `patterns.mjs` | Writes `parity/recorded/patterns.jsonl`: every pattern of the grammars and the language files, with what V8 answers |
+| `grammars.mjs` | Loads the grammars of monaco-editor |
 | `text.mjs` | Turns what the tests of Monaco about text did into steps, in `parity/recorded/text.jsonl` |
 | `sessions.mjs` | Makes random sessions of edits, undo and markers in its text model, in `parity/recorded/sessions.jsonl` |
 | `lib.mjs` | What both need |
@@ -17,11 +19,13 @@ the same is `different`, with its reason.
 ## Doing it again
 
 It needs a compiled copy of VS Code at the commit that `PLAN.md` fixes. Nobody needs it to run the tests.
+DEFINITIONS is the folder `esm/vs/languages/definitions` of the package `monaco-editor` 0.57.0.
 
 ```sh
 node oracle/record.mjs VSCODE build/oracle/text.jsonl
 node oracle/text.mjs build/oracle/text.jsonl parity/recorded/text.jsonl
 node oracle/sessions.mjs VSCODE parity/recorded/sessions.jsonl 250
+node oracle/patterns.mjs VSCODE DEFINITIONS parity/recorded/patterns.jsonl
 node oracle/ledger.mjs VSCODE
 ```
 

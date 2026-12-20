@@ -1,6 +1,7 @@
-// Usage: `unicode DATA TABLE FOLDS` reads the files of Unicode in the folder DATA and writes the
-// header TABLE, for graphemes, and FOLDS, for letters that are the same in another case.
-// `unicode --check DATA TABLE FOLDS` only says whether they are up to date.
+// Usage: `unicode DATA TABLE FOLDS PROPERTIES` reads the files of Unicode in the folder DATA and
+// writes three headers: TABLE, for graphemes; FOLDS, for letters that are the same in another case;
+// and PROPERTIES, for patterns. With `--check` before them it only says whether they are up to
+// date.
 #include "base/grapheme.h"
 
 #include <stdbool.h>
@@ -28,6 +29,7 @@ typedef struct point_facts {
     uint8_t grapheme; // As the file says, without pictures or consonants.
     uint8_t conjunct;
     bool is_picture;
+    uint16_t properties; // One bit for each one that patterns know.
 } point_facts;
 
 // One value of a property, for the code points from `first` to `last`.
@@ -183,6 +185,63 @@ static void use_fold(const record *used) {
     facts[used->first].fold = fold;
 }
 
+// What patterns can ask for, with both names. The short ones are the classes of Unicode.
+#define PROPERTY_LETTER 1U
+#define PROPERTY_UPPER 2U
+#define PROPERTY_LOWER 4U
+#define PROPERTY_MARK 8U
+#define PROPERTY_MARK_ALONE 16U
+#define PROPERTY_NUMBER 32U
+#define PROPERTY_DIGIT 64U
+#define PROPERTY_PUNCTUATION 128U
+#define PROPERTY_ALPHABETIC 256U
+#define PROPERTY_XID_START 512U
+#define PROPERTY_XID_CONTINUE 1024U
+
+static const struct {
+    const char *name;
+    const char *short_name;
+    uint32_t bit;
+} properties[] = {
+    {"Letter", "L", PROPERTY_LETTER},
+    {"Uppercase_Letter", "Lu", PROPERTY_UPPER},
+    {"Lowercase_Letter", "Ll", PROPERTY_LOWER},
+    {"Mark", "M", PROPERTY_MARK},
+    {"Nonspacing_Mark", "Mn", PROPERTY_MARK_ALONE},
+    {"Number", "N", PROPERTY_NUMBER},
+    {"Decimal_Number", "Nd", PROPERTY_DIGIT},
+    {"Punctuation", "P", PROPERTY_PUNCTUATION},
+    {"Alphabetic", "Alpha", PROPERTY_ALPHABETIC},
+    {"XID_Start", "XIDS", PROPERTY_XID_START},
+    {"XID_Continue", "XIDC", PROPERTY_XID_CONTINUE},
+};
+
+static void property_set(const record *used, uint32_t bits) {
+    for (uint32_t point = used->first; point <= used->last; point += 1) {
+        facts[point].properties = (uint16_t)(facts[point].properties | bits);
+    }
+}
+
+// Each letter has one class, as `Lu`, and its first letter is the group.
+static void use_category(const record *used) {
+    const char *category = used->fields[0];
+    uint32_t bits = 0;
+    for (size_t index = 0; index < sizeof(properties) / sizeof(properties[0]); index += 1) {
+        if (properties[index].bit >= PROPERTY_ALPHABETIC) continue;
+        const char *name = properties[index].short_name;
+        if (strncmp(category, name, strlen(name)) == 0) bits |= properties[index].bit;
+    }
+    property_set(used, bits);
+}
+
+static void use_property(const record *used) {
+    for (size_t index = 0; index < sizeof(properties) / sizeof(properties[0]); index += 1) {
+        if (properties[index].bit < PROPERTY_ALPHABETIC) continue;
+        if (strcmp(used->fields[0], properties[index].name) != 0) continue;
+        property_set(used, properties[index].bit);
+    }
+}
+
 // Three properties become one class. It only works while the rules of `base/grapheme.c` know every
 // combination, so a new one stops everything.
 static uint16_t class_of(uint32_t point) {
@@ -320,6 +379,51 @@ static void output_folds(output *to) {
     output_add(to, "};\n// clang-format on\n");
 }
 
+static uint32_t output_property(output *to, uint32_t bit) {
+    uint32_t count = 0;
+    uint32_t first = POINTS;
+    for (uint32_t point = 0; point <= POINTS; point += 1) {
+        const bool has_it = point < POINTS && (facts[point].properties & bit) != 0;
+        if (has_it && first == POINTS) first = point;
+        if (has_it || first == POINTS) continue;
+        char part[64];
+        (void)snprintf(part, sizeof(part), "    {0x%X, 0x%X},\n", first, point - 1U);
+        output_add(to, part);
+        first = POINTS;
+        count += 1;
+    }
+    return count;
+}
+
+static void output_properties(output *to) {
+    char part[512];
+    (void)snprintf(part, sizeof(part),
+        "// Written by `tools/unicode` from the files of Unicode %s in `data/unicode`. Do not edit "
+        "it.\n#pragma once\n\n#include <stdint.h>\n\n// clang-format off\n\n"
+        "// The first and the last letter of each range, one property after the other.\n"
+        "static const uint32_t unicode_property_ranges[][2] = {\n",
+        version);
+    output_add(to, part);
+    const size_t properties_count = sizeof(properties) / sizeof(properties[0]);
+    uint32_t counts[sizeof(properties) / sizeof(properties[0])];
+    for (size_t index = 0; index < properties_count; index += 1) {
+        counts[index] = output_property(to, properties[index].bit);
+    }
+    output_add(to, "};\n\ntypedef struct unicode_property {\n    char name[20];\n"
+                   "    uint16_t first; // In the table above.\n    uint16_t count;\n"
+                   "} unicode_property;\n\n"
+                   "static const unicode_property unicode_properties[] = {\n");
+    uint32_t first = 0;
+    for (size_t index = 0; index < properties_count; index += 1) {
+        (void)snprintf(part, sizeof(part), "    {\"%s\", %u, %u},\n    {\"%s\", %u, %u},\n",
+            properties[index].name, first, counts[index], properties[index].short_name, first,
+            counts[index]);
+        output_add(to, part);
+        first += counts[index];
+    }
+    output_add(to, "};\n// clang-format on\n");
+}
+
 static bool file_is_equal(const char *path, const output *expected) {
     static char found[TABLE_SIZE_BYTES_MAX];
     FILE *file = fopen(path, "rb");
@@ -345,18 +449,25 @@ static void table_finish(const char *path, const output *table, bool is_check) {
 }
 
 int main(int argument_count, char **arguments) {
-    const bool is_check = argument_count == 5 && strcmp(arguments[1], "--check") == 0;
-    if (argument_count != 4 && !is_check) stop("usage", "unicode [--check] DATA TABLE FOLDS");
-    const char *folder = arguments[argument_count - 3];
+    const bool is_check = argument_count == 6 && strcmp(arguments[1], "--check") == 0;
+    if (argument_count != 5 && !is_check) {
+        stop("usage", "unicode [--check] DATA TABLE FOLDS PROPERTIES");
+    }
+    const char *folder = arguments[argument_count - 4];
     file_visit(folder, "GraphemeBreakProperty.txt", use_grapheme);
     file_visit(folder, "DerivedCoreProperties.txt", use_derived);
     file_visit(folder, "emoji-data.txt", use_emoji);
     file_visit(folder, "CaseFolding.txt", use_fold);
+    file_visit(folder, "DerivedGeneralCategory.txt", use_category);
+    file_visit(folder, "DerivedCoreProperties.txt", use_property);
     static output table;
     output_table(&table);
-    table_finish(arguments[argument_count - 2], &table, is_check);
+    table_finish(arguments[argument_count - 3], &table, is_check);
     static output folds;
     output_folds(&folds);
-    table_finish(arguments[argument_count - 1], &folds, is_check);
+    table_finish(arguments[argument_count - 2], &folds, is_check);
+    static output ranges;
+    output_properties(&ranges);
+    table_finish(arguments[argument_count - 1], &ranges, is_check);
     return EXIT_SUCCESS;
 }
