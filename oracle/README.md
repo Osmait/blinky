@@ -6,6 +6,7 @@ JavaScript: it reads what is written in that language.
 | File | What it does |
 | --- | --- |
 | `ledger.mjs` | Writes `parity/ledger.json`, the list of everything in Monaco. `--check` says whether it is up to date |
+| `record.mjs` | Runs the tests of Monaco about text and saves all that they do. It adds its hooks while Monaco loads, and changes no file |
 | `text.mjs` | Turns what the tests of Monaco about text did into steps, in `parity/recorded/text.jsonl` |
 | `sessions.mjs` | Makes random sessions of edits, undo and markers in its text model, in `parity/recorded/sessions.jsonl` |
 | `lib.mjs` | What both need |
@@ -13,8 +14,16 @@ JavaScript: it reads what is written in that language.
 `tests/parity/` plays the steps. A call that this core does not have yet is a `skip` with its name. A test that cannot be
 the same is `different`, with its reason.
 
-The recorder is still the one of the `phase-0` branch, in `experiments/e3/`. It needs a copy of VS Code at the commit that
-`PLAN.md` fixes.
+## Doing it again
+
+It needs a compiled copy of VS Code at the commit that `PLAN.md` fixes. Nobody needs it to run the tests.
+
+```sh
+node oracle/record.mjs VSCODE build/oracle/text.jsonl
+node oracle/text.mjs build/oracle/text.jsonl parity/recorded/text.jsonl
+node oracle/sessions.mjs VSCODE parity/recorded/sessions.jsonl 250
+node oracle/ledger.mjs VSCODE
+```
 
 ## More sessions
 

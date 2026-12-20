@@ -162,14 +162,13 @@ function convert(test) {
 		steps.push(...heard(step, id));
 		if (states.some(([, s]) => s.text.includes('\r'))) { different = 'the text keeps `\\r` inside'; }
 	});
-	const line = { file: test.file.replace('vs/editor/test/common/model/', ''), title: test.title };
+	const line = { file: test.file, title: test.title };
 	return different ? { ...line, different, steps: [] } : { ...line, steps };
 }
 
 const lines = fs.readFileSync(input, 'utf8').trim().split('\n').map(line => JSON.parse(line));
-const tests = lines.map(line => line.reasons.length === 0
-	? convert(JSON.parse(line.text))
-	: { file: line.file.replace('vs/editor/test/common/model/', ''), title: line.title, different: `not recorded: ${line.reasons[0]}`.slice(0, 120), steps: [] });
+const tests = lines.map(({ file, title, steps, reasons }) => reasons.length === 0
+	? convert({ file, title, steps }) : { file, title, different: `not recorded: ${reasons[0]}`, steps: [] });
 fs.writeFileSync(output, tests.map(test => JSON.stringify(test)).join('\n') + '\n');
 const count = {};
 for (const { steps } of tests) { for (const [name, what] of steps) { const key = name === 'skip' ? `skip ${what}` : name; count[key] = (count[key] ?? 0) + 1; } }
