@@ -98,7 +98,7 @@ from its end. Then:
 | Edits | `edits_max` × 56 bytes | The place of each one before and after, its text, and its cursor |
 | Batch for the document | `edits_max` × 40 bytes | What `bk_document_edit` reads |
 | Order | `edits_max` × 16 bytes | Two sorts, and the list of the edits that are left while the losers are taken away |
-| Each cursor | `cursors_max` × 16 bytes | Its first edit, how many, and its rule |
+| Each cursor | `cursors_max` × 72 bytes | Its selection before, its first edit, how many, its rule, and the two anchors and the selection of a kept range |
 | Text | `text_bytes_max` | What a command writes that nobody gave it |
 
 Typed text is not copied: the edits point to the bytes that the app gave, which live until the call returns.
@@ -192,6 +192,27 @@ no further than a start with the side after at the same place.
 They go when a cursor leaves its range, when the range covers more than a line, or when more than `closed_max` are
 asked: then the oldest group goes. When the document has no room for their anchors, that group is not kept, and typing
 the closing character writes it again, as in a plain text.
+
+### Paste and cut
+
+The app has the clipboard. Paste gets the text, whether it was a whole line copied without a selection, the text of
+each cursor if the copy had several, and whether it was a column selection. As `PasteOperation` of Monaco, it is one
+of four things:
+
+1. A block, when the text was a column selection and there is one cursor: each line goes on a line of its own, from the
+   visible column of the cursor, with spaces up to the widest one. The lines past the end of the text go on new lines.
+2. One line for each cursor, from the first one in the text to the last, when the texts or the lines are as many as
+   the cursors.
+3. A whole line before the line of each cursor, while the selections are empty. The cursor stays where it was in the
+   text: two anchors in the document keep its selection while the batch edits, and are taken away after it. An empty
+   selection follows the text after it, or the text before it at the end of its line; a range never grows at its ends.
+   Monaco calls this `trackSelection`.
+4. The text, in place of each selection.
+
+The lines of a block need no memory of their own: their spaces and text go to the text of the command, and count
+against `text_bytes_max`. The anchors take the room that the anchors of the cursors left before the edit. When the
+document has no room for them, the cursor ends after what it wrote. Cut deletes the selections, or the whole line of an empty one, as
+`DeleteOperations.cut` does.
 
 ## Undo
 

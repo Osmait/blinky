@@ -52,6 +52,17 @@ static void line_check(const json *record) {
         TEST_CHECK(bk_columns_find(&reader, (bk_line){0}, column, tab) == expected);
     }
     TEST_CHECK(bk_document_destroy(document) == BK_OK);
+    // The same line after some spaces, measured as a text that is not in the document.
+    static char spaced[LINE_BYTES_MAX + 8U];
+    for (uint32_t spaces = 0; spaces < 4U; spaces += 1) {
+        memset(spaced, ' ', spaces);
+        memcpy(&spaced[spaces], text, size + 1U);
+        bk_document *line = app_document(&memory, spaced, 4096);
+        const bk_reader line_reader = bk_document_reader(line);
+        const uint32_t whole = bk_columns_visible(&line_reader, (bk_line){0}, spaces + size, tab);
+        TEST_CHECK(bk_columns_visible_after((const uint8_t *)text, size, spaces, tab) == whole);
+        TEST_CHECK(bk_document_destroy(line) == BK_OK);
+    }
 }
 
 static void the_columns_of_monaco(void) {

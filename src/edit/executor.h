@@ -6,6 +6,7 @@
 #include "base/arena.h"
 #include "base/result.h"
 #include "edit/cursor.h"
+#include "text/anchors.h"
 #include "text/document.h"
 #include "text/reader.h"
 #include "text/room.h"
@@ -22,6 +23,10 @@ typedef enum bk_after {
     BK_AFTER_SELECTS, // `ReplaceCommandThatSelectsText`: selecting it.
     BK_AFTER_MOVED,   // `ReplaceCommandWithOffsetCursorState`: after it, and some lines and bytes.
     BK_AFTER_BETWEEN, // `SurroundSelectionCommand`: from after the first edit to the last one.
+    BK_AFTER_LAST,    // `ColumnSelectionPasteCommand`: after its last edit.
+    // `ReplaceCommandThatPreservesSelection` that moves markers: the selection before, as the
+    // document carries it. The anchors at the ends of its edits go after them.
+    BK_AFTER_KEPT,
 } bk_after;
 
 typedef struct bk_operation {
@@ -47,7 +52,9 @@ typedef struct bk_command {
     bk_after after;
     int32_t lines; // With BK_AFTER_MOVED.
     int32_t bytes;
-    bool is_loser; // Its edits overlapped the ones of another cursor.
+    bool is_loser;     // Its edits overlapped the ones of another cursor.
+    bk_anchor kept[2]; // With BK_AFTER_KEPT, while the document edits: the first end and the last.
+    bk_selection kept_after;
 } bk_command;
 
 /// A line that may lose its spaces at the next edit, and what it had before.

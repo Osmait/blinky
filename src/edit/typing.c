@@ -63,7 +63,7 @@ bool bk_typing_ends_group(bk_edit_kind last, bk_edit_kind next) {
 
 // Runs what the executor has, and the cursors go where it says. The kind of the last edit only
 // changes if something was edited.
-static bk_done typing_run(bk_editor *editor, bk_edit_kind kind) {
+bk_done bk_typing_run(bk_editor *editor, bk_edit_kind kind) {
     BK_ASSERT(editor->executor.commands_count == editor->cursors.count);
     BK_ASSERT(kind <= BK_EDIT_TYPING_MORE_SPACE);
     bk_done done = {.result = BK_OK};
@@ -96,7 +96,7 @@ static bk_done typing_run(bk_editor *editor, bk_edit_kind kind) {
 
 // `ReplaceOvertypeCommand`: the text also takes the place of as many units of UTF-16 after the
 // selection, less one if it is not empty, without going past its line.
-static bk_selection typing_overtype(
+bk_selection bk_typing_overtype(
     const bk_moves *moves, bk_selection selection, const uint8_t *text, uint32_t text_bytes) {
     BK_ASSERT(text != NULL);
     BK_ASSERT(text_bytes > 0);
@@ -126,10 +126,10 @@ static bk_done typing_text(
     for (uint32_t index = 0; index < editor->cursors.count; index += 1) {
         bk_selection range = bk_cursor_selection(&editor->cursors.cursors[index]);
         bk_executor_command(&editor->executor, range, BK_AFTER_END);
-        if (is_overtyping) range = typing_overtype(&moves, range, text, text_bytes);
+        if (is_overtyping) range = bk_typing_overtype(&moves, range, text, text_bytes);
         bk_executor_add(&editor->executor, &reader, range, text, text_bytes, false);
     }
-    return typing_run(editor, kind);
+    return bk_typing_run(editor, kind);
 }
 
 // `EnterOperation._enter`: a line break, and the indentation of the new line.
@@ -168,7 +168,7 @@ static bk_done typing_enter(bk_editor *editor) {
     for (uint32_t index = 0; index < editor->cursors.count; index += 1) {
         typing_enter_one(editor, &moves, bk_cursor_selection(&editor->cursors.cursors[index]));
     }
-    return typing_run(editor, BK_EDIT_TYPING_OTHER);
+    return bk_typing_run(editor, BK_EDIT_TYPING_OTHER);
 }
 
 // The interceptors -------------------------------------------------------------------------------
@@ -219,7 +219,7 @@ static bk_done typing_close_each(
         if (text != NULL)
             bk_executor_add(&editor->executor, &reader, selection, text, bytes, false);
     }
-    const bk_done done = typing_run(editor, BK_EDIT_TYPING_OTHER);
+    const bk_done done = bk_typing_run(editor, BK_EDIT_TYPING_OTHER);
     if (done.result == BK_OK) typing_closed(editor, typed.size, close.size);
     return done;
 }
@@ -282,7 +282,7 @@ static bk_done typing_close(bk_editor *editor, bk_name typed, const bk_closing *
             bk_executor_command(&editor->executor, selection, BK_AFTER_END);
             bk_executor_add(&editor->executor, &reader, selection, typed.text, typed.size, true);
         }
-        done = typing_run(editor, BK_EDIT_TYPING_OTHER);
+        done = bk_typing_run(editor, BK_EDIT_TYPING_OTHER);
         if (done.result == BK_OK) {
             const bk_done after = typing_close_after(editor, typed, close, version, cursors);
             if (after.result == BK_OK) done = after;
@@ -308,7 +308,7 @@ static bk_done typing_over_closed(bk_editor *editor, bk_name typed) {
         const bk_selection range = {.anchor = selection.place, .place = after};
         bk_executor_add(&editor->executor, &reader, range, typed.text, typed.size, false);
     }
-    return typing_run(editor, BK_EDIT_TYPING_OTHER);
+    return bk_typing_run(editor, BK_EDIT_TYPING_OTHER);
 }
 
 // `SurroundSelectionCommand`: the letter before each selection, the closing text after it, and
@@ -329,7 +329,7 @@ static bk_done typing_surround(bk_editor *editor, bk_name typed, bk_name close) 
         const bk_selection after = {.anchor = last, .place = last};
         bk_executor_add_kept(&editor->executor, &reader, after, close.text, close.size);
     }
-    const bk_done done = typing_run(editor, BK_EDIT_OTHER);
+    const bk_done done = bk_typing_run(editor, BK_EDIT_OTHER);
     bk_document_group_close(editor->document);
     return done;
 }
@@ -426,7 +426,7 @@ static bool typing_auto_indent(bk_editor *editor, bk_name typed, bk_done *done) 
         if (text != NULL)
             bk_executor_add(&editor->executor, &reader, plan.range, text, bytes, true);
     }
-    *done = typing_run(editor, BK_EDIT_TYPING_OTHER);
+    *done = bk_typing_run(editor, BK_EDIT_TYPING_OTHER);
     if (done->result != BK_OK) return true;
     if (has_closing && !has_stop) typing_closed(editor, typed.size, close.size);
     if (has_closing && has_stop) {
@@ -455,7 +455,7 @@ static bool typing_electric(bk_editor *editor, bk_name typed, bk_done *done) {
     if (text != NULL) bk_executor_add(&editor->executor, &reader, plan.range, text, bytes, false);
     const bk_edit_kind kind = text == NULL ? BK_EDIT_TYPING_OTHER
                                            : bk_typing_kind(text, bytes, editor->last_edit);
-    *done = typing_run(editor, kind);
+    *done = bk_typing_run(editor, kind);
     bk_document_group_close(editor->document);
     return true;
 }
@@ -632,7 +632,7 @@ static bk_done typing_delete(bk_editor *editor, bool is_left) {
         bk_executor_add(&editor->executor, &reader, range, NULL, 0, false);
     }
     if (ends_group) bk_document_group_close(editor->document);
-    bk_done done = typing_run(editor, kind);
+    bk_done done = bk_typing_run(editor, kind);
     // Monaco sets it after the command, also when nothing was deleted.
     editor->last_edit = kind;
     return done;

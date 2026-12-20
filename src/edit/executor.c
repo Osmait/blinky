@@ -7,6 +7,7 @@
 #include "base/units.h"
 #include "edit/cursor.h"
 #include "edit/moves.h"
+#include "text/anchors.h"
 #include "text/blocks.h"
 #include "text/document.h"
 #include "text/edit.h"
@@ -63,7 +64,7 @@ void bk_executor_start(bk_executor *executor) {
 }
 
 void bk_executor_command(bk_executor *executor, bk_selection before, bk_after after) {
-    BK_ASSERT(after <= BK_AFTER_BETWEEN);
+    BK_ASSERT(after <= BK_AFTER_KEPT);
     BK_ASSERT(executor->commands_count < executor->commands_max);
     executor->commands[executor->commands_count] = (bk_command){
         .before = before,
@@ -274,11 +275,15 @@ static uint32_t executor_batch(bk_executor *executor) {
         if (position > 0 && operation->start < executor->edits[position - 1U].end) {
             return EXECUTOR_NONE;
         }
+        const uint32_t command = operation->command;
+        const bool moves = command != EXECUTOR_NONE &&
+                           executor->commands[command].after == BK_AFTER_KEPT;
         executor->edits[position] = (blk_edit){
             .start = operation->start,
             .end = operation->end,
             .text = operation->text,
             .text_bytes = operation->text_bytes,
+            .flags = moves ? BLK_EDIT_MOVES_ANCHORS : 0U,
         };
     }
     return count;
@@ -481,6 +486,69 @@ static void executor_find_trims(
 
 // Running ----------------------------------------------------------------------------------------
 
+// `trackSelection`: a selection never grows at its ends, and an empty one stays with the text
+// after it, or with the text before it at the end of its line.
+static void executor_keep(bk_executor *executor, bk_document *document) {
+    BK_ASSERT(executor->commands_count > 0);
+    const bk_reader reader = bk_document_reader(document);
+    const bk_moves moves = {.reader = &reader, .tab_size = 1};
+    for (uint32_t index = 0; index < executor->commands_count; index += 1) {
+        bk_command *command = &executor->commands[index];
+        if (command->after != BK_AFTER_KEPT || command->is_loser) continue;
+        const bk_spot first = bk_selection_first(&command->before);
+        const bk_spot last = bk_selection_last(&command->before);
+        bk_side sides[2] = {BK_SIDE_AFTER, BK_SIDE_BEFORE};
+        if (bk_spot_is_same(first, last)) {
+            const bk_spot end = {first.line, bk_moves_line_bytes(&moves, first.line)};
+            const bk_side side = bk_spot_is_same(first, end) ? BK_SIDE_BEFORE : BK_SIDE_AFTER;
+            sides[0] = side;
+            sides[1] = side;
+        }
+        const uint64_t bytes[2] = {
+            bk_executor_byte(&reader, first), bk_executor_byte(&reader, last)};
+        for (uint32_t end = 0; end < 2U; end += 1) {
+            command->kept[end] = (bk_anchor){.index = UINT32_MAX};
+            bk_anchor added;
+            if (bk_anchor_add(document, bytes[end], sides[end], &added) == BK_OK) {
+                command->kept[end] = added;
+            }
+        }
+    }
+}
+
+// Where the anchors of `executor_keep` are, as the selection of each command, and they go. The
+// end of a range does not stay before its start.
+static void executor_kept(bk_executor *executor, bk_document *document, bool is_done) {
+    BK_ASSERT(executor->commands_count > 0);
+    const bk_reader reader = bk_document_reader(document);
+    for (uint32_t index = 0; index < executor->commands_count; index += 1) {
+        bk_command *command = &executor->commands[index];
+        if (command->after != BK_AFTER_KEPT || command->is_loser) continue;
+        uint32_t places[2] = {0, 0};
+        bool has_both = true;
+        for (uint32_t end = 0; end < 2U; end += 1) {
+            if (command->kept[end].index == UINT32_MAX) {
+                has_both = false;
+                continue;
+            }
+            places[end] = bk_anchor_place(document, command->kept[end]).at;
+            bk_anchor_remove(document, command->kept[end]);
+        }
+        if (!is_done) continue;
+        // Without room for its anchors, the cursor stays at the end of its edit.
+        if (!has_both) {
+            command->after = BK_AFTER_END;
+            continue;
+        }
+        if (places[1] < places[0]) places[1] = places[0];
+        const bk_spot first = bk_executor_spot(&reader, places[0]);
+        const bk_spot last = bk_executor_spot(&reader, places[1]);
+        const bool is_forward = bk_spot_compare(command->before.anchor, command->before.place) <= 0;
+        command->kept_after = is_forward ? (bk_selection){.anchor = first, .place = last}
+                                         : (bk_selection){.anchor = last, .place = first};
+    }
+}
+
 bk_result bk_executor_run(
     bk_executor *executor, bk_document *document, bool continues, bk_answer *answer) {
     BK_ASSERT(document != NULL);
@@ -506,7 +574,9 @@ bk_result bk_executor_run(
         .continues = continues,
         .forgets = true,
     };
+    executor_keep(executor, document);
     const bk_result result = bk_document_edit(document, &batch, answer);
+    executor_kept(executor, document, result == BK_OK);
     if (result != BK_OK) return result;
     // When every edit lost but the first cursor has none, the losers still go, as in Monaco.
     if (count > 0) executor_new_places(executor, document, count);
@@ -535,6 +605,11 @@ bk_selection bk_executor_selection(const bk_executor *executor, uint32_t command
     } else if (done->after == BK_AFTER_BETWEEN) {
         const bk_operation *last = &executor->operations[done->first + done->count - 1U];
         selection = (bk_selection){.anchor = first->new_end, .place = last->new_start};
+    } else if (done->after == BK_AFTER_LAST) {
+        const bk_operation *last = &executor->operations[done->first + done->count - 1U];
+        selection = (bk_selection){.anchor = last->new_end, .place = last->new_end};
+    } else if (done->after == BK_AFTER_KEPT) {
+        selection = done->kept_after;
     }
     return selection;
 }

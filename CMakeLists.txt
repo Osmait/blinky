@@ -48,6 +48,7 @@ set(blinky_sources
   src/edit/executor.c
   src/edit/indent.c
   src/edit/moves.c
+  src/edit/paste.c
   src/edit/typing.c
   src/edit/undo.c
   src/rules/grammar.c

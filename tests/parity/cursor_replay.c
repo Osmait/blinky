@@ -193,6 +193,8 @@ static bk_editor_settings settings_of(const model *of) {
         .is_using_tab_stops = true,
         .is_trimming = of->is_trimming,
         .auto_indent = BK_LEVEL_FULL,
+        .is_overtyping_paste = true,
+        .is_cutting_lines = true,
     };
 }
 
@@ -410,7 +412,8 @@ static void reason_add(const char *kind, const json *record, uint32_t name) {
 
 static const char *const editor_options[] = {"stickyTabStops", "multiCursorMergeOverlapping",
     "multiCursorLimit", "useTabStops", "autoIndent", "autoClosingBrackets", "autoClosingQuotes",
-    "autoClosingComments", "autoClosingOvertype", "autoClosingDelete", "autoSurround"};
+    "autoClosingComments", "autoClosingOvertype", "autoClosingDelete", "autoSurround",
+    "multiCursorPaste", "emptySelectionClipboard", "overtypeOnPaste"};
 
 static bool editor_options_known(const json *record, uint32_t options) {
     if (is_null(record, options)) return true;
@@ -432,7 +435,8 @@ static bool editor_options_known(const json *record, uint32_t options) {
 }
 
 static const char *const outcomes[] = {"text", "newline_is", "indentation", "language_is",
-    "language", "cursors", "model", "dispose", "select", "type", "undo", "redo", "input_mode"};
+    "language", "cursors", "model", "dispose", "select", "type", "undo", "redo", "input_mode",
+    "paste", "cut"};
 
 // Whether every step of the test can be played here.
 static bool test_known(const json *record, uint32_t steps) {
@@ -660,6 +664,17 @@ static void editor_step(const json *record, uint32_t step) {
         if (stops != JSON_NONE)
             settings.is_using_tab_stops = flag_of(record, options, "useTabStops");
         closing_options(record, options, &settings);
+        const uint32_t paste = json_member(record, options, "multiCursorPaste");
+        if (paste != JSON_NONE) {
+            settings.multi_paste = json_is_text(record, paste, "full") ? BK_PASTE_FULL
+                                                                       : BK_PASTE_SPREAD;
+        }
+        const uint32_t lines = json_member(record, options, "emptySelectionClipboard");
+        if (lines != JSON_NONE)
+            settings.is_cutting_lines = flag_of(record, options, "emptySelectionClipboard");
+        const uint32_t overtype = json_member(record, options, "overtypeOnPaste");
+        if (overtype != JSON_NONE)
+            settings.is_overtyping_paste = flag_of(record, options, "overtypeOnPaste");
     }
     editor_open(slot, of, &settings);
 }
@@ -766,6 +781,48 @@ static void type_step(const json *record, uint32_t step) {
     (void)bk_editor_do(&slot->editor, &command);
 }
 
+// `paste`: the text, whether it is a whole line, the text of each cursor, and whether it is a
+// block.
+static void paste_step(const json *record, uint32_t step) {
+    static char text[TEXT_BYTES_MAX];
+    static char texts_bytes[TEXT_BYTES_MAX];
+    static bk_name texts[CURSORS_MAX];
+    editor_slot *slot = editor_of(record, step);
+    const uint32_t text_bytes = json_text(record, at(record, step, 2), text, TEXT_BYTES_MAX);
+    TEST_CHECK(text_bytes < TEXT_BYTES_MAX);
+    bk_do command = {
+        .kind = BK_DO_PASTE,
+        .text = (const uint8_t *)text,
+        .text_bytes = text_bytes,
+        .is_whole_line_text = record->nodes[at(record, step, 3)].kind == JSON_TRUE,
+        .is_block = record->nodes[at(record, step, 5)].kind == JSON_TRUE,
+    };
+    const uint32_t list = at(record, step, 4);
+    if (!is_null(record, list)) {
+        uint32_t used = 0;
+        items each = items_of(record, list);
+        for (uint32_t item = items_next(record, &each); item != JSON_NONE;
+            item = items_next(record, &each)) {
+            TEST_CHECK(command.texts_count < CURSORS_MAX);
+            const uint32_t bytes = json_text(
+                record, item, &texts_bytes[used], TEXT_BYTES_MAX - used);
+            TEST_CHECK(used + bytes < TEXT_BYTES_MAX);
+            texts[command.texts_count] = (bk_name){
+                .text = (const uint8_t *)&texts_bytes[used], .size = bytes};
+            command.texts_count += 1;
+            used += bytes;
+        }
+        command.texts = texts;
+    }
+    (void)bk_editor_do(&slot->editor, &command);
+}
+
+static void cut_step(const json *record, uint32_t step) {
+    editor_slot *slot = editor_of(record, step);
+    const bk_do command = {.kind = BK_DO_CUT};
+    (void)bk_editor_do(&slot->editor, &command);
+}
+
 // `model.undo()`: the editors of the model see it at their next call.
 static void model_undo_step(const json *record, uint32_t step, bool is_redo) {
     char name[8];
@@ -801,6 +858,10 @@ static void step_play(const json *record, uint32_t step) {
         input_mode_step(record, step);
     } else if (json_is_text(record, kind, "type")) {
         type_step(record, step);
+    } else if (json_is_text(record, kind, "paste")) {
+        paste_step(record, step);
+    } else if (json_is_text(record, kind, "cut")) {
+        cut_step(record, step);
     } else if (json_is_text(record, kind, "undo") || json_is_text(record, kind, "redo")) {
         model_undo_step(record, step, json_is_text(record, kind, "redo"));
     } else if (json_is_text(record, kind, "select")) {

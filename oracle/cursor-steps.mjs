@@ -58,12 +58,14 @@ const calls = {
 	compositionType: (s, on) => ['compose', on, s.args[0], s.args[1], s.args[2], s.args[3]],
 	startComposition: (s, on) => ['composing', on, true],
 	endComposition: (s, on) => ['composing', on, false],
-	paste: (s, on) => ['paste', on, s.args[0], s.args[1] === true, plain(s.args[2]) ?? null],
+	paste: (s, on) => ['paste', on, s.args[0], s.args[1] === true, plain(s.args[2]) ?? null, s.args[4] === true],
 	cut: (s, on) => ['cut', on],
 	trigger(s, on) {
 		const [source, what, payload] = plain(s.args);
 		if (what === 'type') { return ['type', on, payload.text, source === 'keyboard']; }
-		if (what === 'paste') { return ['paste', on, payload.text, payload.pasteOnNewLine === true, payload.multicursorText ?? null]; }
+		if (what === 'paste') {
+			return ['paste', on, payload.text, payload.pasteOnNewLine === true, payload.multicursorText ?? null, payload.isBlock === true];
+		}
 		return undefined;
 	},
 	executeEdits: (s, on) => s.args.length === 2 || s.args[2] === null || Array.isArray(plain(s.args[2]))

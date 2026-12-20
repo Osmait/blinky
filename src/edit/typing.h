@@ -3,12 +3,21 @@
 #pragma once
 
 #include "edit/editor.h"
+#include "edit/moves.h"
 
 #include <stdbool.h>
 #include <stdint.h>
 
 /// Runs BK_DO_TYPE, BK_DO_DELETE_LEFT or BK_DO_DELETE_RIGHT.
 bk_done bk_typing_do(bk_editor *editor, const bk_do *command);
+
+/// Runs what the executor has, and the cursors go where it says. The kind of the last edit only
+/// changes if something was edited.
+bk_done bk_typing_run(bk_editor *editor, bk_edit_kind kind);
+
+/// `ReplaceOvertypeCommand`: the range that a text takes in overtype, from a selection.
+bk_selection bk_typing_overtype(
+    const bk_moves *moves, bk_selection selection, const uint8_t *text, uint32_t text_bytes);
 
 /// `getTypingOperation`: the kind of edit that typing this text is, after `last`.
 bk_edit_kind bk_typing_kind(const uint8_t *text, uint32_t text_bytes, bk_edit_kind last);

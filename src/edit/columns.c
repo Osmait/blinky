@@ -3,12 +3,14 @@
 #include "base/assert.h"
 #include "base/grapheme.h"
 #include "base/units.h"
+#include "base/utf8.h"
 #include "text/blocks.h"
 #include "text/letters.h"
 #include "text/positions.h"
 #include "text/reader.h"
 
 #include <stdbool.h>
+#include <stddef.h>
 #include <stdint.h>
 
 bool bk_columns_is_emoji(uint32_t point) {
@@ -57,6 +59,27 @@ static uint32_t columns_next(uint32_t point, uint32_t visible, uint32_t tab_size
     const uint32_t width = bk_columns_is_wide(point) ? 2U : 1U;
     BK_ASSERT(visible < UINT32_MAX - width);
     return visible + width;
+}
+
+uint32_t bk_columns_visible_after(
+    const uint8_t *text, uint32_t text_bytes, uint32_t visible, uint32_t tab_size) {
+    BK_ASSERT(text != NULL || text_bytes == 0);
+    BK_ASSERT(tab_size > 0);
+    bk_grapheme state = {.has_last = false};
+    // The space before the text decides whether its first letter starts a grapheme.
+    if (visible > 0) (void)bk_grapheme_next(&state, ' ');
+    uint32_t result = visible;
+    uint32_t at = 0;
+    while (at < text_bytes) {
+        const uint32_t bytes = bk_utf8_letter_bytes(&text[at], text_bytes - at);
+        const uint32_t point = bytes == 0 ? 0xFFFDU : bk_utf8_point(&text[at]);
+        if (bk_grapheme_next(&state, point) || (at == 0 && visible == 0)) {
+            result = columns_next(point, result, tab_size);
+        }
+        at += bytes == 0 ? 1U : bytes;
+    }
+    BK_ASSERT(result >= visible);
+    return result;
 }
 
 // The bounds of a line, in bytes of the text.

@@ -19,6 +19,11 @@ bool bk_columns_is_wide(uint32_t point);
 uint32_t bk_columns_visible(
     const bk_reader *reader, bk_line line, uint32_t column, uint32_t tab_size);
 
+/// The visible column after a text that starts at `visible`, with spaces before it, as Monaco
+/// measures a line that is not in the text yet.
+uint32_t bk_columns_visible_after(
+    const uint8_t *text, uint32_t text_bytes, uint32_t visible, uint32_t tab_size);
+
 /// The byte of a line whose visible column is closest to `visible`. The one before, if both are as
 /// close.
 uint32_t bk_columns_find(

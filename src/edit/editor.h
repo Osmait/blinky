@@ -21,6 +21,12 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+/// `multiCursorPaste`: a text with a line for each cursor gives each one its line, or all of it.
+typedef enum bk_multi_paste {
+    BK_PASTE_SPREAD,
+    BK_PASTE_FULL,
+} bk_multi_paste;
+
 /// The ones of `CursorConfiguration` that the commands use. The defaults are the ones of Monaco.
 typedef struct bk_editor_settings {
     uint32_t tab_size;      // 4
@@ -42,7 +48,11 @@ typedef struct bk_editor_settings {
     bk_closed_edit overtype_closed; // As `autoClosingOvertype`.
     bk_closed_edit delete_closed;   // As `autoClosingDelete`.
     bk_auto_surround surround;      // As `autoSurround`.
-    bk_name word_separators; // As `wordSeparators`, of the app. NULL text for the usual ones.
+    bk_name word_separators;    // As `wordSeparators`, of the app. NULL text for the usual ones.
+    bk_multi_paste multi_paste; // As `multiCursorPaste`.
+    bool is_overtyping_paste;   // As `overtypeOnPaste`: paste in overtype takes the place of text.
+                                // True.
+    bool is_cutting_lines; // As `emptySelectionClipboard`: an empty selection cuts its line. True.
 } bk_editor_settings;
 
 typedef struct bk_editor_options {
@@ -142,6 +152,8 @@ typedef enum bk_do_kind {
     BK_DO_TYPE,             // `type`: `text`, a letter at a time if `is_keyboard`.
     BK_DO_DELETE_LEFT,      // `deleteLeft`.
     BK_DO_DELETE_RIGHT,     // `deleteRight`.
+    BK_DO_PASTE,            // `paste`: `text`, or `texts` for the cursors, and how.
+    BK_DO_CUT,              // `cut`: the text of the selections goes.
     BK_DO_UNDO,             // `undo`.
     BK_DO_REDO,             // `redo`.
 } bk_do_kind;
@@ -155,10 +167,14 @@ typedef struct bk_do {
     bool is_sticky;
     bool is_paged;
     bool is_whole_line;
-    bool is_continuing; // Column selection goes on from the last one.
-    bool is_keyboard;   // The text was typed, so Enter, brackets and quotes do more.
+    bool is_continuing;      // Column selection goes on from the last one.
+    bool is_keyboard;        // The text was typed, so Enter, brackets and quotes do more.
+    bool is_whole_line_text; // `pasteOnNewLine`: the text was a line copied without a selection.
+    bool is_block;           // `isBlock`: the text was a column selection.
     const uint8_t *text;
     uint32_t text_bytes;
+    const bk_name *texts; // `multicursorText`: one text for each selection, or NULL.
+    uint32_t texts_count;
 } bk_do;
 
 /// What a command did.
