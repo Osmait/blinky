@@ -9,19 +9,19 @@
 #include <stdint.h>
 
 /// Valid as long as its reader.
-typedef struct ed_letters {
-    const ed_reader *reader;
+typedef struct blk_letters {
+    const blk_reader *reader;
     const uint8_t *chunk;
     uint32_t chunk_start; // Where it is in the text.
     uint32_t chunk_bytes;
-    ed_byte place; // Always between two letters.
-} ed_letters;
+    blk_byte place; // Always between two letters.
+} blk_letters;
 
-/// Starts at a place, for which `ed_reader_is_place` is true.
-ed_letters ed_letters_open(const ed_reader *reader, ed_byte place);
+/// Starts at a place, for which `blk_reader_is_place` is true.
+blk_letters blk_letters_open(const blk_reader *reader, blk_byte place);
 
 /// The letter after the place, and moves over it. False at the end, and nothing changes.
-bool ed_letters_next(ed_letters *letters, uint32_t *point);
+bool blk_letters_next(blk_letters *letters, uint32_t *point);
 
 /// The letter before the place, and moves over it. False at the start, and nothing changes.
-bool ed_letters_back(ed_letters *letters, uint32_t *point);
+bool blk_letters_back(blk_letters *letters, uint32_t *point);

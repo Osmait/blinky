@@ -11,36 +11,36 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-typedef struct ed_reader {
-    const ed_tree_nodes *nodes;
-    ed_block_places places;
+typedef struct blk_reader {
+    const blk_tree_nodes *nodes;
+    blk_block_places places;
     uint32_t root;
-} ed_reader;
+} blk_reader;
 
 /// Some letters in a row.
-typedef struct ed_chunk {
+typedef struct blk_chunk {
     const uint8_t *text; // Valid as long as the reader.
     uint32_t size_bytes; // Zero at the end.
-} ed_chunk;
+} blk_chunk;
 
 /// The place after the last letter.
-ed_tree_sums ed_reader_end(const ed_reader *reader);
+blk_tree_sums blk_reader_end(const blk_reader *reader);
 
 /// What follows a byte, up to where its piece ends.
-ed_chunk ed_reader_chunk_after(const ed_reader *reader, ed_byte place);
+blk_chunk blk_reader_chunk_after(const blk_reader *reader, blk_byte place);
 
 /// What there is before a byte, from where its piece starts.
-ed_chunk ed_reader_chunk_before(const ed_reader *reader, ed_byte place);
+blk_chunk blk_reader_chunk_before(const blk_reader *reader, blk_byte place);
 
 /// Whether a number that comes from outside is a byte of the text, or its end, and not inside a
 /// letter.
-bool ed_reader_is_place(const ed_reader *reader, uint64_t byte);
+bool blk_reader_is_place(const blk_reader *reader, uint64_t byte);
 
-/// The place of a byte for which `ed_reader_is_place` is true.
-ed_tree_sums ed_reader_place(const ed_reader *reader, ed_byte place);
+/// The place of a byte for which `blk_reader_is_place` is true.
+blk_tree_sums blk_reader_place(const blk_reader *reader, blk_byte place);
 
 /// The last place with up to `goal` of one sum before it. With breaks, where the line starts.
-ed_tree_sums ed_reader_locate(const ed_reader *reader, uint32_t sum, uint32_t goal);
+blk_tree_sums blk_reader_locate(const blk_reader *reader, uint32_t sum, uint32_t goal);
 
 /// Copies from a byte as much as fits, and answers how much. It may cut the last letter.
-uint64_t ed_reader_copy(const ed_reader *reader, ed_byte place, uint8_t *to, uint64_t to_bytes);
+uint64_t blk_reader_copy(const blk_reader *reader, blk_byte place, uint8_t *to, uint64_t to_bytes);

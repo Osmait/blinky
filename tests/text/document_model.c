@@ -40,12 +40,12 @@ typedef struct version {
 } version;
 
 typedef struct model {
-    ed_document *document;
+    blk_document *document;
     uint64_t limit_bytes;
     uint32_t version_count; // With the one of now.
     uint32_t version_now;
     uint32_t place_last;
-    ed_snapshot *snapshots[MODEL_SNAPSHOTS_MAX];
+    blk_snapshot *snapshots[MODEL_SNAPSHOTS_MAX];
 } model;
 
 typedef struct source {
@@ -79,74 +79,74 @@ static void model_release(
     void *context, void *memory, uint64_t size_bytes, uint64_t alignment_bytes) {
     (void)context;
     TEST_CHECK(size_bytes > 0);
-    TEST_CHECK(alignment_bytes == ED_ARENA_ALIGNMENT_BYTES_MAX);
+    TEST_CHECK(alignment_bytes == BLK_ARENA_ALIGNMENT_BYTES_MAX);
     free(memory);
 }
 
 static uint32_t boundary(const version *now, uint32_t at) {
     uint32_t place = at < now->size ? at : now->size;
-    while (place > 0 && place < now->size && ed_utf8_is_tail(now->text[place])) place -= 1;
+    while (place > 0 && place < now->size && blk_utf8_is_tail(now->text[place])) place -= 1;
     return place;
 }
 
-static ed_tree_sums simple_sums(const uint8_t *text, uint32_t size) {
-    ed_tree_sums sums = {.of = {size, 0, 0, 0}};
+static blk_tree_sums simple_sums(const uint8_t *text, uint32_t size) {
+    blk_tree_sums sums = {.of = {size, 0, 0, 0}};
     for (uint32_t at = 0; at < size; at += 1) {
-        if (text[at] == '\n') sums.of[ED_SUM_BREAKS] += 1;
+        if (text[at] == '\n') sums.of[BLK_SUM_BREAKS] += 1;
         if ((text[at] & 0xC0U) == 0x80U) continue;
-        sums.of[ED_SUM_POINTS] += 1;
-        sums.of[ED_SUM_UNITS] += text[at] >= 0xF0U ? 2U : 1U;
+        sums.of[BLK_SUM_POINTS] += 1;
+        sums.of[BLK_SUM_UNITS] += text[at] >= 0xF0U ? 2U : 1U;
     }
     return sums;
 }
 
-static void sums_check_equal(const ed_tree_sums *left, const ed_tree_sums *right) {
-    for (uint32_t sum = 0; sum < ED_TREE_SUMS; sum += 1) {
+static void sums_check_equal(const blk_tree_sums *left, const blk_tree_sums *right) {
+    for (uint32_t sum = 0; sum < BLK_TREE_SUMS; sum += 1) {
         TEST_CHECK(left->of[sum] == right->of[sum]);
     }
 }
 
-static void text_check(const ed_reader *reader, const version *expected) {
-    TEST_CHECK(ed_reader_end(reader).of[ED_SUM_BYTES] == expected->size);
+static void text_check(const blk_reader *reader, const version *expected) {
+    TEST_CHECK(blk_reader_end(reader).of[BLK_SUM_BYTES] == expected->size);
     uint32_t at = 0;
     while (at < expected->size) {
-        const ed_chunk chunk = ed_reader_chunk_after(reader, (ed_byte){at});
+        const blk_chunk chunk = blk_reader_chunk_after(reader, (blk_byte){at});
         TEST_CHECK(chunk.size_bytes > 0);
         TEST_CHECK(chunk.size_bytes <= expected->size - at);
         TEST_CHECK(memcmp(chunk.text, &expected->text[at], chunk.size_bytes) == 0);
-        const ed_chunk same = ed_reader_chunk_before(reader, (ed_byte){at + chunk.size_bytes});
+        const blk_chunk same = blk_reader_chunk_before(reader, (blk_byte){at + chunk.size_bytes});
         TEST_CHECK(same.text == chunk.text);
         TEST_CHECK(same.size_bytes == chunk.size_bytes);
         at += chunk.size_bytes;
     }
-    TEST_CHECK(ed_reader_chunk_after(reader, (ed_byte){at}).size_bytes == 0);
+    TEST_CHECK(blk_reader_chunk_after(reader, (blk_byte){at}).size_bytes == 0);
 }
 
 // Any place, found with each one of the sums.
 static void place_check(const model *self, source *from) {
     const version *now = &versions[self->version_now];
-    const ed_reader reader = ed_document_reader(self->document);
+    const blk_reader reader = blk_document_reader(self->document);
     const uint32_t any = source_take(from, now->size + 2U);
-    const bool is_inside = any < now->size && ed_utf8_is_tail(now->text[any]);
-    TEST_CHECK(ed_reader_is_place(&reader, any) == (any <= now->size && !is_inside));
+    const bool is_inside = any < now->size && blk_utf8_is_tail(now->text[any]);
+    TEST_CHECK(blk_reader_is_place(&reader, any) == (any <= now->size && !is_inside));
 
     const uint32_t byte = boundary(now, any);
-    const ed_tree_sums expected = simple_sums(now->text, byte);
-    const ed_tree_sums found = ed_reader_place(&reader, (ed_byte){byte});
+    const blk_tree_sums expected = simple_sums(now->text, byte);
+    const blk_tree_sums found = blk_reader_place(&reader, (blk_byte){byte});
     sums_check_equal(&found, &expected);
-    const ed_tree_sums by_point = ed_reader_locate(&reader, ED_SUM_POINTS, expected.of[2]);
+    const blk_tree_sums by_point = blk_reader_locate(&reader, BLK_SUM_POINTS, expected.of[2]);
     sums_check_equal(&by_point, &expected);
-    const ed_tree_sums by_unit = ed_reader_locate(&reader, ED_SUM_UNITS, expected.of[3]);
+    const blk_tree_sums by_unit = blk_reader_locate(&reader, BLK_SUM_UNITS, expected.of[3]);
     sums_check_equal(&by_unit, &expected);
     if (byte < now->size && now->text[byte] >= 0xF0U) {
-        const ed_tree_sums half = ed_reader_locate(
-            &reader, ED_SUM_UNITS, expected.of[ED_SUM_UNITS] + 1U);
+        const blk_tree_sums half = blk_reader_locate(
+            &reader, BLK_SUM_UNITS, expected.of[BLK_SUM_UNITS] + 1U);
         sums_check_equal(&half, &expected);
     }
     uint32_t line_start = byte;
     while (line_start > 0 && now->text[line_start - 1U] != '\n') line_start -= 1;
-    const ed_tree_sums line = ed_reader_locate(&reader, ED_SUM_BREAKS, expected.of[1]);
-    const ed_tree_sums line_expected = simple_sums(now->text, line_start);
+    const blk_tree_sums line = blk_reader_locate(&reader, BLK_SUM_BREAKS, expected.of[1]);
+    const blk_tree_sums line_expected = simple_sums(now->text, line_start);
     sums_check_equal(&line, &line_expected);
 }
 
@@ -196,11 +196,11 @@ static bool model_has_snapshot(const model *self) {
     return false;
 }
 
-static uint32_t history_groups(const ed_document *document) {
+static uint32_t history_groups(const blk_document *document) {
     uint32_t groups = 0;
     for (uint32_t index = 0; index < document->history.undo_count; index += 1) {
-        const ed_record *record = ed_history_at(&document->history, index);
-        groups += (record->flags & ED_RECORD_OPENS) != 0 ? 1U : 0U;
+        const blk_record *record = blk_history_at(&document->history, index);
+        groups += (record->flags & BLK_RECORD_OPENS) != 0 ? 1U : 0U;
     }
     return groups;
 }
@@ -224,7 +224,7 @@ typedef struct range {
 } range;
 
 typedef struct planned {
-    ed_edit edits[MODEL_EDITS_MAX];
+    blk_edit edits[MODEL_EDITS_MAX];
     uint32_t count;
     uint32_t written_bytes;
     uint32_t removed_bytes;
@@ -256,7 +256,7 @@ static void plan_add(
     (void)memcpy(&scratch.text[scratch.size], inside_bytes, inside_size);
     scratch.size += inside_size;
     *copied = end;
-    plan->edits[plan->count] = (ed_edit){
+    plan->edits[plan->count] = (blk_edit){
         .start = start, .end = end, .text = size > 0 ? outside : NULL, .text_bytes = size};
     plan->count += 1;
     plan->written_bytes += inside_size;
@@ -269,47 +269,47 @@ static void plan_finish(const version *now, uint32_t copied) {
     scratch.is_pair = now->is_pair;
 }
 
-static void result_check(const model *self, const planned *plan, ed_result result) {
+static void result_check(const model *self, const planned *plan, blk_result result) {
     const version *now = &versions[self->version_now];
     const uint64_t limit = self->limit_bytes;
     const uint64_t held = plan->forgets ? 0 : model_held_bytes(self);
     const bool fits = (uint64_t)now->size + held + plan->written_bytes <= limit;
-    if (result == ED_OK) {
+    if (result == BLK_OK) {
         TEST_CHECK(fits);
         return;
     }
     if (!fits) {
-        TEST_CHECK(result == ED_LIMIT_REACHED);
+        TEST_CHECK(result == BLK_LIMIT_REACHED);
         return;
     }
     // A refusal needs a reason, and there are only three.
-    if (model_has_snapshot(self) && result == ED_SNAPSHOT_HOLDS_MEMORY) return;
-    TEST_CHECK(result == ED_LIMIT_REACHED);
+    if (model_has_snapshot(self) && result == BLK_SNAPSHOT_HOLDS_MEMORY) return;
+    TEST_CHECK(result == BLK_LIMIT_REACHED);
     if (!plan->forgets && self->document->history.undo_count > 0) return;
     TEST_CHECK(plan->count > self->document->limits.edits_max);
 }
 
 static void changes_check(const model *self, const version *before, const version *after) {
-    const ed_document *document = self->document;
-    ed_tree_sums size = simple_sums(before->text, before->size);
+    const blk_document *document = self->document;
+    blk_tree_sums size = simple_sums(before->text, before->size);
     for (uint32_t index = 0; index < document->changes_count; index += 1) {
-        const ed_change *change = &document->changes[index];
-        for (uint32_t sum = 0; sum < ED_TREE_SUMS; sum += 1) {
+        const blk_change *change = &document->changes[index];
+        for (uint32_t sum = 0; sum < BLK_TREE_SUMS; sum += 1) {
             TEST_CHECK(change->end_old.of[sum] <= size.of[sum]);
             size.of[sum] -= change->end_old.of[sum] - change->start.of[sum];
             size.of[sum] += change->end_new.of[sum] - change->start.of[sum];
         }
     }
-    const ed_tree_sums expected = simple_sums(after->text, after->size);
+    const blk_tree_sums expected = simple_sums(after->text, after->size);
     sums_check_equal(&size, &expected);
     if (document->changes_count != 1) return;
-    const ed_change *change = &document->changes[0];
-    const uint32_t start = change->start.of[ED_SUM_BYTES];
-    const uint32_t end_old = change->end_old.of[ED_SUM_BYTES];
-    const uint32_t end_new = change->end_new.of[ED_SUM_BYTES];
-    const ed_tree_sums place_start = simple_sums(before->text, start);
-    const ed_tree_sums place_old = simple_sums(before->text, end_old);
-    const ed_tree_sums place_new = simple_sums(after->text, end_new);
+    const blk_change *change = &document->changes[0];
+    const uint32_t start = change->start.of[BLK_SUM_BYTES];
+    const uint32_t end_old = change->end_old.of[BLK_SUM_BYTES];
+    const uint32_t end_new = change->end_new.of[BLK_SUM_BYTES];
+    const blk_tree_sums place_start = simple_sums(before->text, start);
+    const blk_tree_sums place_old = simple_sums(before->text, end_old);
+    const blk_tree_sums place_new = simple_sums(after->text, end_new);
     sums_check_equal(&change->start, &place_start);
     sums_check_equal(&change->end_old, &place_old);
     sums_check_equal(&change->end_new, &place_new);
@@ -319,11 +319,11 @@ static void changes_check(const model *self, const version *before, const versio
 }
 
 // To which version the last group of undo goes back.
-static uint32_t history_content(const ed_document *document) {
-    const ed_history *history = &document->history;
-    const uint32_t size = ed_history_undo_group(history);
+static uint32_t history_content(const blk_document *document) {
+    const blk_history *history = &document->history;
+    const uint32_t size = blk_history_undo_group(history);
     TEST_CHECK(size > 0);
-    return ed_history_at(history, history->undo_count - size)->content;
+    return blk_history_at(history, history->undo_count - size)->content;
 }
 
 // The new version takes the place of the one of now, or goes after it.
@@ -352,16 +352,16 @@ static void model_edit(model *self, planned *plan, uint32_t place_last) {
     const version *now = &versions[self->version_now];
     static version before;
     before = *now;
-    const ed_edit_batch batch = {.edits = plan->edits,
+    const blk_edit_batch batch = {.edits = plan->edits,
         .count = plan->count,
         .tag = 7,
         .continues = plan->continues,
         .forgets = plan->forgets};
     const uint64_t version_before = self->document->version;
-    ed_answer answer;
-    const ed_result result = ed_document_edit(self->document, &batch, &answer);
-    if (result != ED_OK) result_check(self, plan, result);
-    if (result != ED_OK || self->document->version == version_before) {
+    blk_answer answer;
+    const blk_result result = blk_document_edit(self->document, &batch, &answer);
+    if (result != BLK_OK) result_check(self, plan, result);
+    if (result != BLK_OK || self->document->version == version_before) {
         TEST_CHECK(self->document->version == version_before);
         // Looking for room may have forgotten undo, also if it was not enough.
         model_forget(self, history_groups(self->document));
@@ -456,10 +456,10 @@ static void model_batch(model *self, source *from) {
 
 // Undo and redo may forget at both ends.
 static void model_forget_far(model *self, uint32_t forgotten) {
-    const ed_history *history = &self->document->history;
+    const blk_history *history = &self->document->history;
     uint32_t redo_groups = 0;
     for (uint32_t index = history->undo_count; index < history->redo_end; index += 1) {
-        const bool opens = (ed_history_at(history, index)->flags & ED_RECORD_OPENS) != 0;
+        const bool opens = (blk_history_at(history, index)->flags & BLK_RECORD_OPENS) != 0;
         redo_groups += opens ? 1U : 0U;
     }
     const uint32_t version_count = self->version_now + 1U + redo_groups;
@@ -473,20 +473,20 @@ static void model_forget_far(model *self, uint32_t forgotten) {
 static void model_undo(model *self, bool is_undo) {
     const uint32_t from_version = self->version_now;
     const bool has_one = is_undo ? from_version > 0 : from_version + 1U < self->version_count;
-    const ed_history *history = &self->document->history;
-    const uint32_t records = is_undo ? ed_history_undo_group(history)
-                                     : ed_history_redo_group(history);
-    ed_answer answer;
-    const ed_result result = is_undo ? ed_document_undo(self->document, &answer)
-                                     : ed_document_redo(self->document, &answer);
+    const blk_history *history = &self->document->history;
+    const uint32_t records = is_undo ? blk_history_undo_group(history)
+                                     : blk_history_redo_group(history);
+    blk_answer answer;
+    const blk_result result = is_undo ? blk_document_undo(self->document, &answer)
+                                      : blk_document_redo(self->document, &answer);
     if (!has_one) {
-        TEST_CHECK(result == ED_NOTHING_TO_DO);
+        TEST_CHECK(result == BLK_NOTHING_TO_DO);
         return;
     }
-    if (result != ED_OK) {
+    if (result != BLK_OK) {
         model_forget_far(self, answer.forgotten_records);
-        if (model_has_snapshot(self) && result == ED_SNAPSHOT_HOLDS_MEMORY) return;
-        TEST_CHECK(result == ED_LIMIT_REACHED);
+        if (model_has_snapshot(self) && result == BLK_SNAPSHOT_HOLDS_MEMORY) return;
+        TEST_CHECK(result == BLK_LIMIT_REACHED);
         TEST_CHECK(records > self->document->limits.edits_max);
         return;
     }
@@ -496,7 +496,7 @@ static void model_undo(model *self, bool is_undo) {
     changes_check(self, before, after);
     // The tag is the one of the first command of the group, and a line ending has none.
     const uint32_t opener = is_undo ? history->undo_count : history->undo_count - records;
-    const bool is_newline = (ed_history_at(history, opener)->flags & ED_RECORD_NEWLINE) != 0;
+    const bool is_newline = (blk_history_at(history, opener)->flags & BLK_RECORD_NEWLINE) != 0;
     TEST_CHECK(answer.tag == (is_newline ? 0U : 7U));
     TEST_CHECK(self->document->content == after->content);
     model_forget_far(self, answer.forgotten_records);
@@ -504,9 +504,9 @@ static void model_undo(model *self, bool is_undo) {
 
 // Goes back to the record that the recovery is looking at, and then changes that one.
 static void model_undo_near_recovery(model *self, source *from) {
-    const ed_document *document = self->document;
+    const blk_document *document = self->document;
     for (uint32_t step = 0; step < MODEL_VERSIONS_MAX; step += 1) {
-        if (document->recovery.phase != ED_RECOVERY_RECORDS) break;
+        if (document->recovery.phase != BLK_RECOVERY_RECORDS) break;
         if (document->history.undo_count <= document->recovery.record) break;
         const uint32_t version_before = self->version_now;
         model_undo(self, true);
@@ -521,26 +521,26 @@ static void model_undo_near_recovery(model *self, source *from) {
 
 static void model_snapshot(model *self, source *from) {
     const uint32_t index = source_take(from, MODEL_SNAPSHOTS_MAX);
-    ed_snapshot *snapshot = self->snapshots[index];
+    blk_snapshot *snapshot = self->snapshots[index];
     if (snapshot != NULL) {
-        text_check(ed_snapshot_reader(snapshot), &snapshot_versions[index]);
-        ed_snapshot_release(snapshot);
+        text_check(blk_snapshot_reader(snapshot), &snapshot_versions[index]);
+        blk_snapshot_release(snapshot);
         self->snapshots[index] = NULL;
         return;
     }
-    self->snapshots[index] = ed_snapshot_take(self->document);
+    self->snapshots[index] = blk_snapshot_take(self->document);
     TEST_CHECK(self->snapshots[index] != NULL);
     snapshot_versions[index] = versions[self->version_now];
 }
 
 static void model_newline(model *self, source *from) {
-    ed_answer answer;
+    blk_answer answer;
     const version *now = &versions[self->version_now];
     scratch = *now;
     scratch.is_pair = !now->is_pair;
     const planned plan = {.count = 0, .continues = source_take(from, 3) == 0};
-    TEST_CHECK(
-        ed_document_newline_set(self->document, scratch.is_pair, plan.continues, &answer) == ED_OK);
+    TEST_CHECK(blk_document_newline_set(self->document, scratch.is_pair, plan.continues, &answer) ==
+               BLK_OK);
     TEST_CHECK(self->document->changes_count == 0);
     model_accept(self, &plan, answer.forgotten_records);
 }
@@ -550,33 +550,33 @@ static void model_invalid(model *self, source *from) {
     const version *now = &versions[self->version_now];
     const uint64_t version_before = self->document->version;
     const uint32_t place = source_take(from, now->size + 1U);
-    ed_edit edit = {.start = place, .end = place, .text = (const uint8_t *)"x", .text_bytes = 1};
+    blk_edit edit = {.start = place, .end = place, .text = (const uint8_t *)"x", .text_bytes = 1};
     const uint32_t kind = source_take(from, 3);
     if (kind == 0) {
         edit.end = now->size + 1U;
     } else if (kind == 1) {
         edit.text = (const uint8_t *)"\xC3";
-    } else if (place < now->size && ed_utf8_is_tail(now->text[place])) {
+    } else if (place < now->size && blk_utf8_is_tail(now->text[place])) {
         edit.end = now->size;
     } else {
         return;
     }
-    const ed_edit_batch batch = {.edits = &edit, .count = 1, .forgets = true};
-    ed_answer answer;
-    TEST_CHECK(ed_document_edit(self->document, &batch, &answer) == ED_INVALID);
+    const blk_edit_batch batch = {.edits = &edit, .count = 1, .forgets = true};
+    blk_answer answer;
+    TEST_CHECK(blk_document_edit(self->document, &batch, &answer) == BLK_INVALID);
     TEST_CHECK(self->document->version == version_before);
 }
 
 static void model_check(const model *self) {
     document_check(self->document);
     const version *now = &versions[self->version_now];
-    const ed_reader reader = ed_document_reader(self->document);
+    const blk_reader reader = blk_document_reader(self->document);
     text_check(&reader, now);
     TEST_CHECK(self->document->newline_is_pair == now->is_pair);
     TEST_CHECK(history_groups(self->document) == self->version_now);
     for (uint32_t index = 0; index < MODEL_SNAPSHOTS_MAX; index += 1) {
         if (self->snapshots[index] == NULL) continue;
-        text_check(ed_snapshot_reader(self->snapshots[index]), &snapshot_versions[index]);
+        text_check(blk_snapshot_reader(self->snapshots[index]), &snapshot_versions[index]);
     }
 }
 
@@ -617,7 +617,7 @@ static void model_open(model *self, source *from) {
     const uint32_t limit = limits[source_take(from, 4)];
     const uint32_t size = letters_make(from, source_take(from, limit / 4U) + 1U, outside_bytes,
         versions[0].text, &versions[0].size);
-    const ed_document_options options = {
+    const blk_document_options options = {
         .allocator = {.allocate = model_allocate, .release = model_release},
         .limits = {.text_bytes_max = limit,
             .undo_records_max = 1U + MODEL_EDITS_MAX + source_take(from, 40),
@@ -627,13 +627,13 @@ static void model_open(model *self, source *from) {
         .text_bytes = size,
     };
     *self = (model){.limit_bytes = limit, .version_count = 1};
-    TEST_CHECK(ed_document_create(&options, &self->document) == ED_OK);
+    TEST_CHECK(blk_document_create(&options, &self->document) == BLK_OK);
     // `document_check` sees that they are always between two letters.
     for (uint32_t index = 0; index < 8; index += 1) {
         const uint32_t place = boundary(&versions[0], source_take(from, versions[0].size + 1U));
-        ed_anchor anchor;
-        const ed_side side = index % 2U == 0 ? ED_SIDE_BEFORE : ED_SIDE_AFTER;
-        TEST_CHECK(ed_anchor_add(self->document, place, side, &anchor) == ED_OK);
+        blk_anchor anchor;
+        const blk_side side = index % 2U == 0 ? BLK_SIDE_BEFORE : BLK_SIDE_AFTER;
+        TEST_CHECK(blk_anchor_add(self->document, place, side, &anchor) == BLK_OK);
     }
     versions[0].is_pair = self->document->newline_is_pair;
     versions[0].content = self->document->content;
@@ -652,9 +652,9 @@ void document_model_run(const uint8_t *actions, uint32_t action_bytes) {
     for (uint32_t index = 0; index < MODEL_SNAPSHOTS_MAX; index += 1) {
         is_held = is_held || self.snapshots[index] != NULL;
     }
-    if (is_held) TEST_CHECK(ed_document_destroy(self.document) == ED_BUSY);
+    if (is_held) TEST_CHECK(blk_document_destroy(self.document) == BLK_BUSY);
     for (uint32_t index = 0; index < MODEL_SNAPSHOTS_MAX; index += 1) {
-        if (self.snapshots[index] != NULL) ed_snapshot_release(self.snapshots[index]);
+        if (self.snapshots[index] != NULL) blk_snapshot_release(self.snapshots[index]);
     }
-    TEST_CHECK(ed_document_destroy(self.document) == ED_OK);
+    TEST_CHECK(blk_document_destroy(self.document) == BLK_OK);
 }

@@ -1,4 +1,4 @@
-# Working on editor-core
+# Working on Blinky
 
 For people and for coding agents alike. `PLAN.md` says what is built and why. Section 8 has the phases.
 

@@ -3,4 +3,4 @@
 
 #include "text/document.h"
 
-void document_check(const ed_document *document);
+void document_check(const blk_document *document);

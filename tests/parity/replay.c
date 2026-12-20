@@ -66,22 +66,22 @@ replay_text *replay_target(replay *self) {
 }
 
 // Before the first line there is nothing, and before the first column there is that one.
-static ed_position position_from(int64_t line, int64_t column) {
+static blk_position position_from(int64_t line, int64_t column) {
     TEST_CHECK(line <= INT32_MAX);
     TEST_CHECK(column <= INT32_MAX);
-    if (line < 1) return (ed_position){.column = 0};
-    return (ed_position){
+    if (line < 1) return (blk_position){.column = 0};
+    return (blk_position){
         .line = {(uint32_t)(line - 1)}, .column = column < 1 ? 0 : (uint32_t)(column - 1)};
 }
 
-ed_tree_sums replay_place(const replay_text *text, int64_t line, int64_t column) {
-    const ed_reader reader = ed_document_reader(text->document);
-    return ed_position_find(&reader, position_from(line, column), ED_ENCODING_UTF16);
+blk_tree_sums replay_place(const replay_text *text, int64_t line, int64_t column) {
+    const blk_reader reader = blk_document_reader(text->document);
+    return blk_position_find(&reader, position_from(line, column), BLK_ENCODING_UTF16);
 }
 
-ed_places replay_places(const replay_text *text, const replay_range *range) {
-    const ed_reader reader = ed_document_reader(text->document);
-    const ed_range asked = {.start = position_from(range->start_line, range->start_column),
+blk_places replay_places(const replay_text *text, const replay_range *range) {
+    const blk_reader reader = blk_document_reader(text->document);
+    const blk_range asked = {.start = position_from(range->start_line, range->start_column),
         .end = position_from(range->end_line, range->end_column)};
-    return ed_range_find(&reader, &asked, ED_ENCODING_UTF16);
+    return blk_range_find(&reader, &asked, BLK_ENCODING_UTF16);
 }

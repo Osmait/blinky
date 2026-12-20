@@ -18,34 +18,34 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-#define ED_SNAPSHOTS_MAX 16U
-#define ED_DOCUMENT_REGIONS_MAX 16U
-#define ED_UNDO_RECORDS_MAX (1U << 26U)
-#define ED_EDITS_MAX (1U << 20U)
-#define ED_ANCHORS_MAX (1U << 20U)
+#define BLK_SNAPSHOTS_MAX 16U
+#define BLK_DOCUMENT_REGIONS_MAX 16U
+#define BLK_UNDO_RECORDS_MAX (1U << 26U)
+#define BLK_EDITS_MAX (1U << 20U)
+#define BLK_ANCHORS_MAX (1U << 20U)
 
-typedef struct ed_document ed_document;
+typedef struct blk_document blk_document;
 
 /// Another thread may read all of it except `next`.
-typedef struct ed_snapshot {
+typedef struct blk_snapshot {
     _Atomic uint32_t references;
-    struct ed_snapshot *next; // Once released, in the list that the writer collects.
-    ed_document *document;
-    ed_tree_nodes nodes; // The tables when it was taken. A document that grows makes new ones.
-    ed_reader reader;
+    struct blk_snapshot *next; // Once released, in the list that the writer collects.
+    blk_document *document;
+    blk_tree_nodes nodes; // The tables when it was taken. A document that grows makes new ones.
+    blk_reader reader;
     uint64_t age;
     bool is_used; // Only the writer touches it.
-} ed_snapshot;
+} blk_snapshot;
 
-typedef enum ed_recovery_phase {
-    ED_RECOVERY_NONE,
-    ED_RECOVERY_RECORDS,
-    ED_RECOVERY_TEXT,
-} ed_recovery_phase;
+typedef enum blk_recovery_phase {
+    BLK_RECOVERY_NONE,
+    BLK_RECOVERY_RECORDS,
+    BLK_RECOVERY_TEXT,
+} blk_recovery_phase;
 
 /// Takes the live text out of blocks that are almost empty, a little in each edit.
-typedef struct ed_recovery {
-    ed_recovery_phase phase;
+typedef struct blk_recovery {
+    blk_recovery_phase phase;
     bool joins;            // It also makes one piece of several small ones.
     bool is_cut;           // There was no room to join all of them.
     uint32_t join_from;    // Before this byte of the text, the last one joined them. A hint.
@@ -57,46 +57,46 @@ typedef struct ed_recovery {
     uint64_t cycles;       // How many have ended.
     uint64_t trees_cut;    // Moves that took many pieces out at once. They cost the most.
     uint32_t blocks_spare; // Nobody else may use the last ones.
-} ed_recovery;
+} blk_recovery;
 
 /// Trees that were forgotten, and whose text is still to be given back.
-typedef struct ed_dying {
+typedef struct blk_dying {
     uint32_t root; // The next one is in its node.
     uint32_t byte;
-} ed_dying;
+} blk_dying;
 
-typedef struct ed_region {
+typedef struct blk_region {
     void *memory;
     uint64_t size_bytes;
-} ed_region;
+} blk_region;
 
 /// None can be zero.
-typedef struct ed_document_limits {
+typedef struct blk_document_limits {
     uint64_t text_bytes_max; // Of the text and its undo together.
     uint32_t undo_records_max;
     // With this many edits or less, a command that may forget old undo is never refused because of
     // the nodes it needs. It is also how many changes are told one by one.
     uint32_t edits_max;
     uint32_t anchors_max;
-} ed_document_limits;
+} blk_document_limits;
 
-typedef struct ed_document_options {
-    ed_allocator allocator;
-    ed_document_limits limits;
+typedef struct blk_document_options {
+    blk_allocator allocator;
+    blk_document_limits limits;
     const uint8_t *text; // Copied. It may be NULL if there is none.
     uint64_t text_bytes;
     bool replaces_invalid; // What is not UTF-8 becomes U+FFFD. If not, it is refused.
-} ed_document_options;
+} blk_document_options;
 
-struct ed_document {
-    ed_allocator allocator;
-    ed_document_limits limits;
-    ed_tree_nodes nodes;
-    ed_blocks blocks;
-    ed_history history;
-    ed_anchors anchors;
-    ed_recovery recovery;
-    ed_dying dying;
+struct blk_document {
+    blk_allocator allocator;
+    blk_document_limits limits;
+    blk_tree_nodes nodes;
+    blk_blocks blocks;
+    blk_history history;
+    blk_anchors anchors;
+    blk_recovery recovery;
+    blk_dying dying;
     uint32_t root;
 
     uint64_t version;       // It only goes up.
@@ -106,31 +106,31 @@ struct ed_document {
     bool newline_is_mixed;  // The file had more than one kind.
     bool has_mark;          // The file started with a byte order mark.
 
-    ed_change *changes; // Of the last command.
+    blk_change *changes; // Of the last command.
     uint32_t changes_count;
 
     uint64_t age; // In snapshots taken.
-    ed_snapshot snapshots[ED_SNAPSHOTS_MAX];
-    _Atomic(ed_snapshot *) released;
+    blk_snapshot snapshots[BLK_SNAPSHOTS_MAX];
+    _Atomic(blk_snapshot *) released;
 
-    ed_region regions[ED_DOCUMENT_REGIONS_MAX];
+    blk_region regions[BLK_DOCUMENT_REGIONS_MAX];
     uint32_t regions_count;
 };
 
 /// Allocates once. `*created` lives until it is destroyed.
-ed_result ed_document_create(const ed_document_options *options, ed_document **created);
+blk_result blk_document_create(const blk_document_options *options, blk_document **created);
 
-/// ED_BUSY, and nothing happens, while there are snapshots.
-ed_result ed_document_destroy(ed_document *document);
+/// BLK_BUSY, and nothing happens, while there are snapshots.
+blk_result blk_document_destroy(blk_document *document);
 
 /// Allocates once, to have room for more text. What was there does not move.
-ed_result ed_document_reserve(ed_document *document, uint64_t text_bytes);
+blk_result blk_document_reserve(blk_document *document, uint64_t text_bytes);
 
 /// Valid until the next change of the document.
-ed_reader ed_document_reader(const ed_document *document);
+blk_reader blk_document_reader(const blk_document *document);
 
 /// A new number for a content that was never seen.
-uint32_t ed_document_content_next(ed_document *document);
+uint32_t blk_document_content_next(blk_document *document);
 
 /// All the memory that it asked for.
-uint64_t ed_document_reserved_bytes(const ed_document *document);
+uint64_t blk_document_reserved_bytes(const blk_document *document);

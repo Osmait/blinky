@@ -41,7 +41,7 @@ void test_check_asserts(void (*run)(void), const char *condition, const char *fi
     if (child == 0) {
         char expected[128];
         (void)snprintf(expected, sizeof(expected), "%s", condition);
-        ed_assert_handler_set(test_assert_handler, expected);
+        blk_assert_handler_set(test_assert_handler, expected);
         run();
         _exit(EXIT_SUCCESS);
     }
@@ -63,7 +63,7 @@ static void test_limit_memory(void) {
 int test_run(const test_case *cases, uint32_t case_count) {
     test_limit_memory();
     TEST_CHECK(case_count > 0);
-    ed_assert_handler_set(test_assert_unexpected, NULL);
+    blk_assert_handler_set(test_assert_unexpected, NULL);
     for (uint32_t index = 0; index < case_count; index += 1) {
         (void)printf("%s\n", cases[index].name);
         cases[index].run();

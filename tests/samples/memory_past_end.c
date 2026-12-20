@@ -8,10 +8,10 @@
 #include <stdint.h>
 
 int main(void) {
-    static alignas(ED_ARENA_ALIGNMENT_BYTES_MAX) uint8_t block[256];
-    ed_arena arena = ed_arena_open(block, sizeof(block));
-    volatile uint8_t *first = ed_arena_take(&arena, 8, 8);
-    (void)ed_arena_take(&arena, 8, 8);
+    static alignas(BLK_ARENA_ALIGNMENT_BYTES_MAX) uint8_t block[256];
+    blk_arena arena = blk_arena_open(block, sizeof(block));
+    volatile uint8_t *first = blk_arena_take(&arena, 8, 8);
+    (void)blk_arena_take(&arena, 8, 8);
     first[8] = 1;
     return 0;
 }

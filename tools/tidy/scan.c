@@ -34,8 +34,8 @@ static bool scan_leaves(scan_state state, const char *start, const char *at) {
 
 void scan_code_only(const char *text, char *code) {
     const size_t length = strlen(text);
-    ED_ASSERT(length < TIDY_TEXT_SIZE_BYTES_MAX);
-    ED_ASSERT(code != NULL);
+    BLK_ASSERT(length < TIDY_TEXT_SIZE_BYTES_MAX);
+    BLK_ASSERT(code != NULL);
 
     scan_state state = SCAN_CODE;
     const char *start = text;
@@ -65,7 +65,7 @@ static bool scan_is_name(char letter) {
 
 const char *scan_word(const char *text, const char *word) {
     const size_t length = strlen(word);
-    ED_ASSERT(length > 0);
+    BLK_ASSERT(length > 0);
     for (const char *at = strstr(text, word); at != NULL; at = strstr(at + 1, word)) {
         const bool starts = at == text || !scan_is_name(at[-1]);
         if (starts && !scan_is_name(at[length])) return at;

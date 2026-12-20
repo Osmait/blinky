@@ -1,11 +1,11 @@
 # The strictest warnings of each compiler, and what is turned off with its reason.
 #
-# They are errors only with ED_WARNINGS_AS_ERRORS, which our presets turn on. Somebody who builds the
+# They are errors only with BLK_WARNINGS_AS_ERRORS, which our presets turn on. Somebody who builds the
 # library with a newer compiler is never stopped by a warning that did not exist before.
-add_library(editor_warnings INTERFACE)
+add_library(blinky_warnings INTERFACE)
 
 if(CMAKE_C_COMPILER_ID MATCHES "Clang")
-  target_compile_options(editor_warnings INTERFACE
+  target_compile_options(blinky_warnings INTERFACE
     -Weverything
     # C11 is the standard here: code that older ones do not accept is fine.
     -Wno-declaration-after-statement
@@ -20,7 +20,7 @@ if(CMAKE_C_COMPILER_ID MATCHES "Clang")
     -Wno-switch-default
     -Wno-unknown-warning-option)
 else()
-  target_compile_options(editor_warnings INTERFACE
+  target_compile_options(blinky_warnings INTERFACE
     -Wall -Wextra -Wpedantic
     -Walloca -Wcast-align=strict -Wcast-qual -Wconversion -Wdouble-promotion
     -Wduplicated-branches -Wduplicated-cond -Wformat=2 -Wlogical-op -Wmissing-prototypes
@@ -28,6 +28,6 @@ else()
     -Wstrict-prototypes -Wswitch-enum -Wundef -Wvla -Wwrite-strings)
 endif()
 
-if(ED_WARNINGS_AS_ERRORS)
-  target_compile_options(editor_warnings INTERFACE -Werror)
+if(BLK_WARNINGS_AS_ERRORS)
+  target_compile_options(blinky_warnings INTERFACE -Werror)
 endif()

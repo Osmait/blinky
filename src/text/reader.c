@@ -11,94 +11,95 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-ed_tree_sums ed_reader_end(const ed_reader *reader) {
-    ED_ASSERT(reader->nodes != NULL);
-    ED_ASSERT(reader->places.of != NULL);
-    return ed_tree_total(reader->nodes, reader->root);
+blk_tree_sums blk_reader_end(const blk_reader *reader) {
+    BLK_ASSERT(reader->nodes != NULL);
+    BLK_ASSERT(reader->places.of != NULL);
+    return blk_tree_total(reader->nodes, reader->root);
 }
 
-ed_chunk ed_reader_chunk_after(const ed_reader *reader, ed_byte place) {
+blk_chunk blk_reader_chunk_after(const blk_reader *reader, blk_byte place) {
     const uint32_t byte = place.at;
-    const uint32_t size_bytes = ed_reader_end(reader).of[ED_SUM_BYTES];
-    ED_ASSERT(byte <= size_bytes);
-    if (byte == size_bytes) return (ed_chunk){.text = NULL, .size_bytes = 0};
-    const ed_tree_spot spot = ed_tree_find_spot(reader->nodes, reader->root, byte, false);
+    const uint32_t size_bytes = blk_reader_end(reader).of[BLK_SUM_BYTES];
+    BLK_ASSERT(byte <= size_bytes);
+    if (byte == size_bytes) return (blk_chunk){.text = NULL, .size_bytes = 0};
+    const blk_tree_spot spot = blk_tree_find_spot(reader->nodes, reader->root, byte, false);
     const uint32_t inside = byte - spot.start;
-    ED_ASSERT(inside < spot.size);
-    return (ed_chunk){
-        .text = ed_block_letters(&reader->places, spot.slot + inside),
+    BLK_ASSERT(inside < spot.size);
+    return (blk_chunk){
+        .text = blk_block_letters(&reader->places, spot.slot + inside),
         .size_bytes = spot.size - inside,
     };
 }
 
-ed_chunk ed_reader_chunk_before(const ed_reader *reader, ed_byte place) {
+blk_chunk blk_reader_chunk_before(const blk_reader *reader, blk_byte place) {
     const uint32_t byte = place.at;
-    ED_ASSERT(byte <= ed_reader_end(reader).of[ED_SUM_BYTES]);
-    if (byte == 0) return (ed_chunk){.text = NULL, .size_bytes = 0};
-    const ed_tree_spot spot = ed_tree_find_spot(reader->nodes, reader->root, byte, true);
-    ED_ASSERT(spot.start < byte);
-    ED_ASSERT(byte - spot.start <= spot.size);
-    return (ed_chunk){
-        .text = ed_block_letters(&reader->places, spot.slot),
+    BLK_ASSERT(byte <= blk_reader_end(reader).of[BLK_SUM_BYTES]);
+    if (byte == 0) return (blk_chunk){.text = NULL, .size_bytes = 0};
+    const blk_tree_spot spot = blk_tree_find_spot(reader->nodes, reader->root, byte, true);
+    BLK_ASSERT(spot.start < byte);
+    BLK_ASSERT(byte - spot.start <= spot.size);
+    return (blk_chunk){
+        .text = blk_block_letters(&reader->places, spot.slot),
         .size_bytes = byte - spot.start,
     };
 }
 
-bool ed_reader_is_place(const ed_reader *reader, uint64_t byte) {
-    ED_ASSERT(reader->nodes != NULL);
-    const uint32_t size_bytes = ed_reader_end(reader).of[ED_SUM_BYTES];
+bool blk_reader_is_place(const blk_reader *reader, uint64_t byte) {
+    BLK_ASSERT(reader->nodes != NULL);
+    const uint32_t size_bytes = blk_reader_end(reader).of[BLK_SUM_BYTES];
     if (byte > size_bytes) return false;
     if (byte == 0 || byte == size_bytes) return true;
-    const ed_tree_spot spot = ed_tree_find_spot(reader->nodes, reader->root, (uint32_t)byte, false);
+    const blk_tree_spot spot = blk_tree_find_spot(
+        reader->nodes, reader->root, (uint32_t)byte, false);
     const uint32_t inside = (uint32_t)byte - spot.start;
-    ED_ASSERT(inside < spot.size);
-    return !ed_utf8_is_tail(*ed_block_letters(&reader->places, spot.slot + inside));
+    BLK_ASSERT(inside < spot.size);
+    return !blk_utf8_is_tail(*blk_block_letters(&reader->places, spot.slot + inside));
 }
 
-ed_tree_sums ed_reader_place(const ed_reader *reader, ed_byte place) {
+blk_tree_sums blk_reader_place(const blk_reader *reader, blk_byte place) {
     const uint32_t byte = place.at;
-    ED_ASSERT(byte <= ed_reader_end(reader).of[ED_SUM_BYTES]);
-    if (byte == 0) return (ed_tree_sums){.of = {0}};
-    const ed_tree_goal goal = {.sum = ED_SUM_BYTES, .target = byte, .ends_inside = true};
-    const ed_tree_found found = ed_tree_find(reader->nodes, reader->root, &goal);
-    const uint32_t inside = byte - found.before.of[ED_SUM_BYTES];
-    ED_ASSERT(inside > 0);
-    if (inside == found.item.sums.of[ED_SUM_BYTES]) {
-        return ed_tree_sums_add(&found.before, &found.item.sums);
+    BLK_ASSERT(byte <= blk_reader_end(reader).of[BLK_SUM_BYTES]);
+    if (byte == 0) return (blk_tree_sums){.of = {0}};
+    const blk_tree_goal goal = {.sum = BLK_SUM_BYTES, .target = byte, .ends_inside = true};
+    const blk_tree_found found = blk_tree_find(reader->nodes, reader->root, &goal);
+    const uint32_t inside = byte - found.before.of[BLK_SUM_BYTES];
+    BLK_ASSERT(inside > 0);
+    if (inside == found.item.sums.of[BLK_SUM_BYTES]) {
+        return blk_tree_sums_add(&found.before, &found.item.sums);
     }
-    ED_ASSERT(!ed_utf8_is_tail(*ed_block_letters(&reader->places, found.item.slot + inside)));
-    const ed_tree_sums part = ed_block_sums(&reader->places, found.item.slot, inside);
-    return ed_tree_sums_add(&found.before, &part);
+    BLK_ASSERT(!blk_utf8_is_tail(*blk_block_letters(&reader->places, found.item.slot + inside)));
+    const blk_tree_sums part = blk_block_sums(&reader->places, found.item.slot, inside);
+    return blk_tree_sums_add(&found.before, &part);
 }
 
-ed_tree_sums ed_reader_locate(const ed_reader *reader, uint32_t sum, uint32_t goal) {
-    ED_ASSERT(sum < ED_TREE_SUMS);
-    ED_ASSERT(goal <= ed_reader_end(reader).of[sum]);
-    if (goal == 0) return (ed_tree_sums){.of = {0}};
-    if (sum == ED_SUM_BYTES) return ed_reader_place(reader, (ed_byte){goal});
-    const ed_tree_goal tree_goal = {.sum = sum, .target = goal, .ends_inside = true};
-    const ed_tree_found found = ed_tree_find(reader->nodes, reader->root, &tree_goal);
+blk_tree_sums blk_reader_locate(const blk_reader *reader, uint32_t sum, uint32_t goal) {
+    BLK_ASSERT(sum < BLK_TREE_SUMS);
+    BLK_ASSERT(goal <= blk_reader_end(reader).of[sum]);
+    if (goal == 0) return (blk_tree_sums){.of = {0}};
+    if (sum == BLK_SUM_BYTES) return blk_reader_place(reader, (blk_byte){goal});
+    const blk_tree_goal tree_goal = {.sum = sum, .target = goal, .ends_inside = true};
+    const blk_tree_found found = blk_tree_find(reader->nodes, reader->root, &tree_goal);
     const uint32_t rest = goal - found.before.of[sum];
-    const uint32_t inside = ed_block_locate(&reader->places, &found.item, sum, rest);
-    const ed_tree_sums part = ed_block_sums(&reader->places, found.item.slot, inside);
-    return ed_tree_sums_add(&found.before, &part);
+    const uint32_t inside = blk_block_locate(&reader->places, &found.item, sum, rest);
+    const blk_tree_sums part = blk_block_sums(&reader->places, found.item.slot, inside);
+    return blk_tree_sums_add(&found.before, &part);
 }
 
-uint64_t ed_reader_copy(const ed_reader *reader, ed_byte place, uint8_t *to, uint64_t to_bytes) {
+uint64_t blk_reader_copy(const blk_reader *reader, blk_byte place, uint8_t *to, uint64_t to_bytes) {
     const uint32_t byte = place.at;
-    ED_ASSERT(to != NULL || to_bytes == 0);
-    const uint32_t size_bytes = ed_reader_end(reader).of[ED_SUM_BYTES];
-    ED_ASSERT(byte <= size_bytes);
+    BLK_ASSERT(to != NULL || to_bytes == 0);
+    const uint32_t size_bytes = blk_reader_end(reader).of[BLK_SUM_BYTES];
+    BLK_ASSERT(byte <= size_bytes);
     const uint32_t rest_bytes = size_bytes - byte;
     const uint32_t wanted_bytes = to_bytes < rest_bytes ? (uint32_t)to_bytes : rest_bytes;
     uint32_t copied_bytes = 0;
     while (copied_bytes < wanted_bytes) {
-        const ed_chunk chunk = ed_reader_chunk_after(reader, (ed_byte){byte + copied_bytes});
+        const blk_chunk chunk = blk_reader_chunk_after(reader, (blk_byte){byte + copied_bytes});
         const uint32_t missing_bytes = wanted_bytes - copied_bytes;
         const uint32_t part_bytes = chunk.size_bytes < missing_bytes ? chunk.size_bytes
                                                                      : missing_bytes;
-        ED_ASSERT(part_bytes > 0);
-        ed_memory_copy(&to[copied_bytes], chunk.text, part_bytes);
+        BLK_ASSERT(part_bytes > 0);
+        blk_memory_copy(&to[copied_bytes], chunk.text, part_bytes);
         copied_bytes += part_bytes;
     }
     return copied_bytes;

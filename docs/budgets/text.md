@@ -25,7 +25,7 @@ For a limit of `T` bytes, which the text and its undo share:
 | Records | 32 bytes for each step of undo | A ring. The oldest one leaves |
 | Snapshots | 16 of 96 bytes | Fixed |
 
-Everything belongs to the document. It is reserved when it is created, and only `ed_document_reserve` asks for more. What
+Everything belongs to the document. It is reserved when it is created, and only `blk_document_reserve` asks for more. What
 was reserved before stays where it was.
 
 ## Who can wait
@@ -37,5 +37,5 @@ one atomic exchange, and the writer takes it from there in its next edit.
 
 - One array of bytes, with every old version copied whole, against the document. The same model feeds the fuzzer. It
   knows how much room there must be, so it also notices when an edit is refused without a reason.
-- `ed_document_check` goes over the tree, the undo and the blocks, and adds up again every number that is kept.
+- `blk_document_check` goes over the tree, the undo and the blocks, and adds up again every number that is kept.
 - A thread that reads snapshots while another one edits, with ThreadSanitizer.

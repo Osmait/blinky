@@ -21,7 +21,7 @@ of each block is never used, so the end of one block is never the start of the n
 
 ## Decision
 
-1. There is **one tree**, compiled once, in `src/base/tree.c`. `ed_tree_change` carries the sums at both ends.
+1. There is **one tree**, compiled once, in `src/base/tree.c`. `blk_tree_change` carries the sums at both ends.
 2. The sums are four numbers of 32 bits. A user that needs fewer leaves the others at zero.
 3. The rest of 0004 stays: block by block, and no short way for typing.
 

@@ -13,75 +13,75 @@ set(parity_folder "${PROJECT_SOURCE_DIR}/parity")
 
 # ---------------------------------------------------------------------------------------- Programs
 
-function(editor_program name)
+function(blinky_program name)
   add_executable(${name} ${ARGN})
   target_include_directories(${name} PRIVATE src tests)
   target_compile_definitions(${name} PRIVATE _POSIX_C_SOURCE=200809L
     "TEST_UNICODE_FOLDER=\"${unicode_folder}\"" "TEST_PARITY_FOLDER=\"${parity_folder}\"")
-  if(ED_SANITIZERS)
+  if(BLK_SANITIZERS)
     target_compile_definitions(${name} PRIVATE TEST_SANITIZED)
   endif()
-  target_link_libraries(${name} PRIVATE editor_core editor_warnings)
+  target_link_libraries(${name} PRIVATE blinky blinky_warnings)
 endfunction()
 
-function(editor_test name)
-  editor_program(${name} ${ARGN} tests/test.c)
+function(blinky_test name)
+  blinky_program(${name} ${ARGN} tests/test.c)
   add_test(NAME ${name} COMMAND ${name})
   set_tests_properties(${name} PROPERTIES TIMEOUT 60 ENVIRONMENT "${sanitizer_environment}")
 endfunction()
 
 if(CMAKE_SYSTEM_NAME STREQUAL "Generic")
   # There is no system to run a test on. What is checked is the library itself.
-elseif(ED_SANITIZERS MATCHES "fuzzer")
+elseif(BLK_SANITIZERS MATCHES "fuzzer")
   # Ten seconds in each change, so that a broken fuzzer is noticed. The night runs them for longer.
-  set(ED_FUZZ_SECONDS 10 CACHE STRING "How long each fuzzer runs")
-  math(EXPR fuzz_timeout "${ED_FUZZ_SECONDS} + 120")
-  function(editor_fuzzer name)
-    editor_program(${name} ${ARGN} tests/test.c)
-    add_test(NAME ${name} COMMAND ${name} -max_total_time=${ED_FUZZ_SECONDS}
+  set(BLK_FUZZ_SECONDS 10 CACHE STRING "How long each fuzzer runs")
+  math(EXPR fuzz_timeout "${BLK_FUZZ_SECONDS} + 120")
+  function(blinky_fuzzer name)
+    blinky_program(${name} ${ARGN} tests/test.c)
+    add_test(NAME ${name} COMMAND ${name} -max_total_time=${BLK_FUZZ_SECONDS}
       -rss_limit_mb=1024 -print_final_stats=1)
     set_tests_properties(${name} PROPERTIES TIMEOUT ${fuzz_timeout})
   endfunction()
-  editor_fuzzer(pool_fuzz tests/base/pool_fuzz.c tests/base/pool_model.c)
-  editor_fuzzer(tree_fuzz tests/base/tree_fuzz.c tests/base/tree_model.c)
-  editor_fuzzer(document_fuzz tests/text/document_fuzz.c tests/text/document_model.c
+  blinky_fuzzer(pool_fuzz tests/base/pool_fuzz.c tests/base/pool_model.c)
+  blinky_fuzzer(tree_fuzz tests/base/tree_fuzz.c tests/base/tree_model.c)
+  blinky_fuzzer(document_fuzz tests/text/document_fuzz.c tests/text/document_model.c
     tests/text/document_check.c)
 else()
-  editor_test(arena_test tests/base/arena_test.c)
-  editor_test(assert_test tests/base/assert_test.c)
-  editor_test(bytes_test tests/base/bytes_test.c)
-  editor_test(grapheme_test tests/base/grapheme_test.c)
-  editor_test(pool_test tests/base/pool_test.c tests/base/pool_model.c)
-  editor_test(tree_nodes_test tests/base/tree_nodes_test.c)
-  editor_test(tree_test tests/base/tree_test.c tests/base/tree_model.c)
-  editor_test(utf8_test tests/base/utf8_test.c)
+  blinky_test(arena_test tests/base/arena_test.c)
+  blinky_test(assert_test tests/base/assert_test.c)
+  blinky_test(bytes_test tests/base/bytes_test.c)
+  blinky_test(grapheme_test tests/base/grapheme_test.c)
+  blinky_test(pool_test tests/base/pool_test.c tests/base/pool_model.c)
+  blinky_test(tree_nodes_test tests/base/tree_nodes_test.c)
+  blinky_test(tree_test tests/base/tree_test.c tests/base/tree_model.c)
+  blinky_test(utf8_test tests/base/utf8_test.c)
   set(app tests/text/app.c tests/text/document_check.c)
-  editor_test(anchors_test tests/text/anchors_test.c ${app})
-  editor_test(append_test tests/text/append_test.c ${app})
-  editor_test(blocks_test tests/text/blocks_test.c)
-  editor_test(document_test tests/text/document_test.c ${app})
-  editor_test(edit_test tests/text/edit_test.c tests/text/document_model.c ${app})
-  editor_test(graphemes_test tests/text/graphemes_test.c ${app})
-  editor_test(history_test tests/text/history_test.c)
-  editor_test(letters_test tests/text/letters_test.c ${app})
-  editor_test(positions_test tests/text/positions_test.c ${app})
-  editor_test(reader_test tests/text/reader_test.c ${app})
-  editor_test(recovery_test tests/text/recovery_test.c ${app})
-  editor_test(room_test tests/text/room_test.c ${app})
-  editor_test(search_test tests/text/search_test.c ${app})
-  editor_test(snapshot_test tests/text/snapshot_test.c ${app})
-  editor_test(source_test tests/text/source_test.c)
+  blinky_test(anchors_test tests/text/anchors_test.c ${app})
+  blinky_test(append_test tests/text/append_test.c ${app})
+  blinky_test(blocks_test tests/text/blocks_test.c)
+  blinky_test(document_test tests/text/document_test.c ${app})
+  blinky_test(edit_test tests/text/edit_test.c tests/text/document_model.c ${app})
+  blinky_test(graphemes_test tests/text/graphemes_test.c ${app})
+  blinky_test(history_test tests/text/history_test.c)
+  blinky_test(letters_test tests/text/letters_test.c ${app})
+  blinky_test(positions_test tests/text/positions_test.c ${app})
+  blinky_test(reader_test tests/text/reader_test.c ${app})
+  blinky_test(recovery_test tests/text/recovery_test.c ${app})
+  blinky_test(room_test tests/text/room_test.c ${app})
+  blinky_test(search_test tests/text/search_test.c ${app})
+  blinky_test(snapshot_test tests/text/snapshot_test.c ${app})
+  blinky_test(source_test tests/text/source_test.c)
 
-  editor_test(json_test tests/tools/json_test.c tools/json/json.c)
+  blinky_test(json_test tests/tools/json_test.c tools/json/json.c)
   target_include_directories(json_test PRIVATE tools/json)
 
   # What the tests of Monaco did, in documents of ours.
-  editor_test(text_replay tests/parity/text_replay.c tests/parity/search_replay.c
+  blinky_test(text_replay tests/parity/text_replay.c tests/parity/search_replay.c
     tests/parity/session_replay.c tests/parity/replay.c tools/json/json.c ${app})
   target_include_directories(text_replay PRIVATE tools/json)
 
   # What is done of Monaco, and a file that breaks each rule about it.
-  editor_program(ledger tools/ledger/main.c tools/json/json.c)
+  blinky_program(ledger tools/ledger/main.c tools/json/json.c)
   target_include_directories(ledger PRIVATE tools/json)
   add_test(NAME ledger COMMAND ledger "${PROJECT_SOURCE_DIR}" "${parity_folder}/ledger.json")
   foreach(sample IN ITEMS "pending:pending in a closed phase" "reason:it does not say why"
@@ -94,18 +94,18 @@ else()
   endforeach()
 
   # Only run by hand: a time is not a test. Here it is only seen that it still works.
-  editor_program(text_bench bench/text.c bench/corpus.c bench/report.c tests/test.c)
+  blinky_program(text_bench bench/text.c bench/corpus.c bench/report.c tests/test.c)
   add_test(NAME text_bench COMMAND text_bench cjk 1)
   set_tests_properties(text_bench PROPERTIES TIMEOUT 60 ENVIRONMENT "${sanitizer_environment}")
 
-  editor_program(tidy tools/tidy/main.c tools/tidy/rules.c tools/tidy/samples.c tools/tidy/scan.c)
+  blinky_program(tidy tools/tidy/main.c tools/tidy/rules.c tools/tidy/samples.c tools/tidy/scan.c)
   target_include_directories(tidy PRIVATE tools/tidy)
   add_test(NAME tidy COMMAND tidy "${PROJECT_SOURCE_DIR}")
   add_test(NAME tidy_samples COMMAND tidy --samples)
 
   # The target writes the table. The test says whether somebody forgot to run it.
   set(unicode_table "${PROJECT_SOURCE_DIR}/src/base/unicode_tables.h")
-  editor_program(unicode tools/unicode/main.c)
+  blinky_program(unicode tools/unicode/main.c)
   add_custom_target(unicode_tables COMMAND unicode "${unicode_folder}" "${unicode_table}" VERBATIM)
   add_test(NAME unicode COMMAND unicode --check "${unicode_folder}" "${unicode_table}")
   add_test(NAME sample_unicode COMMAND ${CMAKE_COMMAND} -D "EXPECTED=it is not what the files"
@@ -116,14 +116,14 @@ endif()
 # ------------------------------------------------------------------------- What the library contains
 
 # Sanitizers add names of their own, so this looks only at plain builds.
-if(NOT ED_SANITIZERS)
+if(NOT BLK_SANITIZERS)
   set(constants_apart TRUE)
   if(CMAKE_SYSTEM_NAME STREQUAL "Generic")
     set(constants_apart FALSE)
   endif()
   add_test(NAME symbols COMMAND ${CMAKE_COMMAND} -D "NM=${CMAKE_NM}"
     -D CONSTANTS_APART=${constants_apart}
-    -D "LIBRARY=$<TARGET_FILE:editor_core>" -P "${PROJECT_SOURCE_DIR}/cmake/check_symbols.cmake")
+    -D "LIBRARY=$<TARGET_FILE:blinky>" -P "${PROJECT_SOURCE_DIR}/cmake/check_symbols.cmake")
   foreach(sample IN ITEMS "state:is state shared" "outside:comes from outside" "name:is visible")
     string(REGEX REPLACE ":.*" "" name "${sample}")
     string(REGEX REPLACE ".*:" "" expected "${sample}")
@@ -144,8 +144,8 @@ if(NOT ED_SANITIZERS)
 endif()
 
 # Reading a piece of an arena that nobody wrote.
-if(ED_SANITIZERS STREQUAL "memory")
-  editor_program(sample_memory_undefined tests/samples/memory_undefined.c)
+if(BLK_SANITIZERS STREQUAL "memory")
+  blinky_program(sample_memory_undefined tests/samples/memory_undefined.c)
   add_test(NAME sample_memory_undefined COMMAND ${CMAKE_COMMAND}
     -D "EXPECTED=use-of-uninitialized-value" -P "${PROJECT_SOURCE_DIR}/cmake/check_rejected.cmake"
     -- $<TARGET_FILE:sample_memory_undefined>)
@@ -153,7 +153,7 @@ endif()
 
 # -------------------------------------------------------------------------------------------- Lint
 
-if(NOT ED_LINT)
+if(NOT BLK_LINT)
   return()
 endif()
 
@@ -179,7 +179,7 @@ endforeach()
 # Recursion between two files is only seen when they are one.
 set(joined "${PROJECT_BINARY_DIR}/joined.c")
 set(text "")
-foreach(source IN LISTS editor_core_sources)
+foreach(source IN LISTS blinky_sources)
   string(APPEND text "#include \"${PROJECT_SOURCE_DIR}/${source}\"\n")
 endforeach()
 file(WRITE "${joined}" "${text}")
@@ -187,28 +187,28 @@ add_test(NAME recursion COMMAND ${CLANG_TIDY} --quiet "--checks=-*,misc-no-recur
   "--header-filter=.*" "${joined}" -- ${lint_flags})
 
 # Each rule of the compiler and of clang-tidy, against a file that breaks it.
-function(editor_sample name expected)
+function(blinky_sample name expected)
   add_test(NAME sample_${name} COMMAND ${CMAKE_COMMAND} -D "EXPECTED=${expected}"
     -P "${PROJECT_SOURCE_DIR}/cmake/check_rejected.cmake" -- ${ARGN})
 endfunction()
-function(editor_sample_lint name expected)
-  editor_sample(${name} ${expected} ${CLANG_TIDY} --quiet
+function(blinky_sample_lint name expected)
+  blinky_sample(${name} ${expected} ${CLANG_TIDY} --quiet
     "${PROJECT_SOURCE_DIR}/tests/samples/${name}.c" -- ${lint_flags})
 endfunction()
-editor_sample_lint(function_size readability-function-size)
-editor_sample_lint(naming readability-identifier-naming)
-editor_sample_lint(recursion misc-no-recursion)
-editor_sample_lint(result_ignored bugprone-unused-return-value)
-editor_sample_lint(include_missing misc-include-cleaner)
-editor_sample(array_variable -Wvla ${CMAKE_C_COMPILER} -std=c11 -Weverything -Werror -c
+blinky_sample_lint(function_size readability-function-size)
+blinky_sample_lint(naming readability-identifier-naming)
+blinky_sample_lint(recursion misc-no-recursion)
+blinky_sample_lint(result_ignored bugprone-unused-return-value)
+blinky_sample_lint(include_missing misc-include-cleaner)
+blinky_sample(array_variable -Wvla ${CMAKE_C_COMPILER} -std=c11 -Weverything -Werror -c
   "${PROJECT_SOURCE_DIR}/tests/samples/array_variable.c" -o "${PROJECT_BINARY_DIR}/sample.o")
-editor_sample(format clang-format-violations ${CLANG_FORMAT} --dry-run --Werror
+blinky_sample(format clang-format-violations ${CLANG_FORMAT} --dry-run --Werror
   "${PROJECT_SOURCE_DIR}/tests/samples/format.c")
 
 # The two errors of memory that a pool could hide from AddressSanitizer.
-if(ED_SANITIZERS MATCHES "address")
+if(BLK_SANITIZERS MATCHES "address")
   foreach(name IN ITEMS released past_end)
-    editor_program(sample_memory_${name} tests/samples/memory_${name}.c)
-    editor_sample(memory_${name} use-after-poison $<TARGET_FILE:sample_memory_${name}>)
+    blinky_program(sample_memory_${name} tests/samples/memory_${name}.c)
+    blinky_sample(memory_${name} use-after-poison $<TARGET_FILE:sample_memory_${name}>)
   endforeach()
 endif()

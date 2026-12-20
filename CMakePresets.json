@@ -7,7 +7,7 @@
       "hidden": true,
       "generator": "Ninja",
       "binaryDir": "${sourceDir}/build/${presetName}",
-      "cacheVariables": { "ED_WARNINGS_AS_ERRORS": "ON", "ED_DEVELOPER": "ON" }
+      "cacheVariables": { "BLK_WARNINGS_AS_ERRORS": "ON", "BLK_DEVELOPER": "ON" }
     },
     {
       "name": "check",
@@ -16,8 +16,8 @@
       "cacheVariables": {
         "CMAKE_C_COMPILER": "clang",
         "CMAKE_BUILD_TYPE": "Debug",
-        "ED_LINT": "ON",
-        "ED_SANITIZERS": "address,undefined"
+        "BLK_LINT": "ON",
+        "BLK_SANITIZERS": "address,undefined"
       }
     },
     {
@@ -39,7 +39,7 @@
       "cacheVariables": {
         "CMAKE_C_COMPILER": "clang",
         "CMAKE_BUILD_TYPE": "RelWithDebInfo",
-        "ED_SANITIZERS": "memory"
+        "BLK_SANITIZERS": "memory"
       }
     },
     {
@@ -49,7 +49,7 @@
       "cacheVariables": {
         "CMAKE_C_COMPILER": "clang",
         "CMAKE_BUILD_TYPE": "RelWithDebInfo",
-        "ED_SANITIZERS": "thread"
+        "BLK_SANITIZERS": "thread"
       }
     },
     {
@@ -59,7 +59,7 @@
       "cacheVariables": {
         "CMAKE_C_COMPILER": "clang",
         "CMAKE_BUILD_TYPE": "RelWithDebInfo",
-        "ED_SANITIZERS": "fuzzer,address,undefined"
+        "BLK_SANITIZERS": "fuzzer,address,undefined"
       }
     },
     {

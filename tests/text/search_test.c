@@ -32,7 +32,7 @@ static bool plain_is_separator(const plain *text, uint32_t start) {
     return strncmp(&text->text[start], "\xC2\xBF", 2) == 0;
 }
 
-static bool plain_is_edge(const plain *text, uint32_t byte, const ed_search_options *options) {
+static bool plain_is_edge(const plain *text, uint32_t byte, const blk_search_options *options) {
     if (byte == 0 || byte == text->size) return true;
     if (options->is_apart && (byte == options->start.at || byte == options->end.at)) return true;
     uint32_t before = byte - 1U;
@@ -42,7 +42,7 @@ static bool plain_is_edge(const plain *text, uint32_t byte, const ed_search_opti
 
 // As `indexOf` in a loop: after a match, it goes on where it ends, also if it was not a word.
 static bool plain_next(
-    const plain *text, const ed_search_options *options, uint32_t *at, uint32_t *start) {
+    const plain *text, const blk_search_options *options, uint32_t *at, uint32_t *start) {
     const uint32_t size = options->pattern_bytes;
     while (*at + size <= options->end.at) {
         if (memcmp(&text->text[*at], options->pattern, size) != 0) {
@@ -70,24 +70,24 @@ static void plain_fill(plain *self, test_random *random, uint32_t size_max) {
     self->text[self->size] = '\0';
 }
 
-static ed_byte plain_place(const plain *self, uint32_t byte) {
+static blk_byte plain_place(const plain *self, uint32_t byte) {
     uint32_t place = byte;
     while (((uint8_t)self->text[place] & 0xC0U) == 0x80U) place -= 1;
-    return (ed_byte){place};
+    return (blk_byte){place};
 }
 
-static void search_check(const ed_reader *reader, const plain *text,
-    const ed_search_options *options, uint32_t work_bytes) {
-    ed_search search;
-    TEST_CHECK(ed_search_open(reader, options, &search) == ED_OK);
+static void search_check(const blk_reader *reader, const plain *text,
+    const blk_search_options *options, uint32_t work_bytes) {
+    blk_search search;
+    TEST_CHECK(blk_search_open(reader, options, &search) == BLK_OK);
     uint32_t at = options->start.at;
     uint32_t start = 0;
     for (uint32_t step = 0; step < 4U * TEXT_BYTES_MAX; step += 1) {
-        ed_match match;
-        const ed_search_state state = ed_search_next(&search, work_bytes, &match);
-        if (state == ED_SEARCH_MORE) continue;
+        blk_match match;
+        const blk_search_state state = blk_search_next(&search, work_bytes, &match);
+        if (state == BLK_SEARCH_MORE) continue;
         const bool is_found = plain_next(text, options, &at, &start);
-        TEST_CHECK(is_found == (state == ED_SEARCH_FOUND));
+        TEST_CHECK(is_found == (state == BLK_SEARCH_FOUND));
         if (!is_found) return;
         TEST_CHECK(match.start.at == start);
         TEST_CHECK(match.end.at == at);
@@ -104,24 +104,24 @@ static void every_match_equals_a_simple_version(void) {
         do plain_fill(&pattern, &random, round % 8U == 0 ? PATTERN_BYTES_MAX : 6U);
         while (pattern.size == 0);
         app_memory memory = {.allocations = 0};
-        ed_document *document = app_document(&memory, text.text, 4096);
+        blk_document *document = app_document(&memory, text.text, 4096);
         // The same text again, in some places, so that there are many pieces.
         for (uint32_t cut = test_random_next(&random) % 40U; cut > 0 && text.size > 0; cut -= 1) {
-            const ed_byte start = plain_place(&text, test_random_next(&random) % text.size);
+            const blk_byte start = plain_place(&text, test_random_next(&random) % text.size);
             uint32_t end = start.at + 1U;
             while (((uint8_t)text.text[end] & 0xC0U) == 0x80U) end += 1;
             char letter[8] = "";
             (void)memcpy(letter, &text.text[start.at], end - start.at);
             app_edit(document, start.at, end, letter);
         }
-        ed_byte start = plain_place(&text, test_random_next(&random) % (text.size + 1U));
-        ed_byte end = plain_place(&text, test_random_next(&random) % (text.size + 1U));
+        blk_byte start = plain_place(&text, test_random_next(&random) % (text.size + 1U));
+        blk_byte end = plain_place(&text, test_random_next(&random) % (text.size + 1U));
         if (round % 2U == 0 || start.at > end.at) {
             start.at = 0;
             end.at = text.size;
         }
         const bool is_word = test_random_next(&random) % 2U == 0;
-        const ed_search_options options = {
+        const blk_search_options options = {
             .pattern = (const uint8_t *)pattern.text,
             .pattern_bytes = pattern.size,
             .separators = is_word ? separators : NULL,
@@ -130,33 +130,33 @@ static void every_match_equals_a_simple_version(void) {
             .end = end,
             .is_apart = test_random_next(&random) % 2U == 0,
         };
-        const ed_reader reader = ed_document_reader(document);
+        const blk_reader reader = blk_document_reader(document);
         search_check(&reader, &text, &options, test_random_next(&random) % 60U);
         search_check(&reader, &text, &options, UINT32_MAX);
-        TEST_CHECK(ed_document_destroy(document) == ED_OK);
+        TEST_CHECK(blk_document_destroy(document) == BLK_OK);
     }
 }
 
 static void what_comes_from_outside_is_checked(void) {
     app_memory memory = {.allocations = 0};
-    ed_document *document = app_document(&memory, "a\xC3\xB1", 4096);
-    const ed_reader reader = ed_document_reader(document);
+    blk_document *document = app_document(&memory, "a\xC3\xB1", 4096);
+    const blk_reader reader = blk_document_reader(document);
     static const struct {
         const char *pattern;
         uint32_t start;
         uint32_t end;
     } wrong[] = {{"", 0, 3}, {"\xC3", 0, 3}, {"a", 0, 2}, {"a", 2, 3}, {"a", 0, 4}, {"a", 1, 0}};
     for (uint32_t index = 0; index < sizeof(wrong) / sizeof(wrong[0]); index += 1) {
-        const ed_search_options options = {
+        const blk_search_options options = {
             .pattern = (const uint8_t *)wrong[index].pattern,
             .pattern_bytes = (uint32_t)strlen(wrong[index].pattern),
             .start = {wrong[index].start},
             .end = {wrong[index].end},
         };
-        ed_search search;
-        TEST_CHECK(ed_search_open(&reader, &options, &search) == ED_INVALID);
+        blk_search search;
+        TEST_CHECK(blk_search_open(&reader, &options, &search) == BLK_INVALID);
     }
-    TEST_CHECK(ed_document_destroy(document) == ED_OK);
+    TEST_CHECK(blk_document_destroy(document) == BLK_OK);
 }
 
 // Every place almost has the pattern. Each call has to stop soon, or the app would stop too.
@@ -168,30 +168,30 @@ static void a_call_does_not_work_more_than_it_was_told(void) {
     pattern[1000] = 'b';
     app_memory memory = {.allocations = 0};
     // With a large limit the pieces are larger than the pattern.
-    ed_document *document = app_document(&memory, text, 1U << 24U);
-    const ed_reader reader = ed_document_reader(document);
-    TEST_CHECK(ed_reader_chunk_after(&reader, (ed_byte){0}).size_bytes > 4000);
-    const ed_search_options options = {
+    blk_document *document = app_document(&memory, text, 1U << 24U);
+    const blk_reader reader = blk_document_reader(document);
+    TEST_CHECK(blk_reader_chunk_after(&reader, (blk_byte){0}).size_bytes > 4000);
+    const blk_search_options options = {
         .pattern = (const uint8_t *)pattern, .pattern_bytes = 2000, .start = {0}, .end = {20000}};
-    ed_search search;
-    TEST_CHECK(ed_search_open(&reader, &options, &search) == ED_OK);
+    blk_search search;
+    TEST_CHECK(blk_search_open(&reader, &options, &search) == BLK_OK);
     uint32_t calls = 0;
-    ed_match match;
-    ed_search_state state = ED_SEARCH_MORE;
-    while (state == ED_SEARCH_MORE) {
+    blk_match match;
+    blk_search_state state = BLK_SEARCH_MORE;
+    while (state == BLK_SEARCH_MORE) {
         const uint32_t at = search.at;
-        state = ed_search_next(&search, 20000, &match);
+        state = blk_search_next(&search, 20000, &match);
         TEST_CHECK(search.at - at <= 20);
         calls += 1;
     }
-    TEST_CHECK(state == ED_SEARCH_END);
+    TEST_CHECK(state == BLK_SEARCH_END);
     TEST_CHECK(calls >= 900);
-    TEST_CHECK(ed_document_destroy(document) == ED_OK);
+    TEST_CHECK(blk_document_destroy(document) == BLK_OK);
 }
 
 static void open_without_a_place_for_it(void) {
-    const ed_search_options options = {.pattern_bytes = 0};
-    TEST_CHECK(ed_search_open(NULL, &options, NULL) == ED_INVALID);
+    const blk_search_options options = {.pattern_bytes = 0};
+    TEST_CHECK(blk_search_open(NULL, &options, NULL) == BLK_INVALID);
 }
 
 static void misuse_stops_the_program(void) {

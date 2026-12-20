@@ -5,15 +5,15 @@ code that follows it.
 
 ## The life of an object
 
-1. **Measure.** The function that creates it runs over `ed_arena_measure()`, and counts.
+1. **Measure.** The function that creates it runs over `blk_arena_measure()`, and counts.
 2. **Ask.** The app gives one block of that size. This is the only moment when something can be missing.
 3. **Share out.** The same function runs again over the block. The sizes are equal because the code is the same.
-4. **Seal.** `ed_arena_seal()`. From here on, asking for memory stops the program.
-5. **Close.** `ed_arena_close()`, and the app takes its block back. Nothing is released piece by piece.
+4. **Seal.** `blk_arena_seal()`. From here on, asking for memory stops the program.
+5. **Close.** `blk_arena_close()`, and the app takes its block back. Nothing is released piece by piece.
 
 ```c
-static void thing_layout(thing *self, ed_arena *arena, const thing_options *options) {
-    ed_pool_init(&self->nodes, arena, &(ed_pool_options){
+static void thing_layout(thing *self, blk_arena *arena, const thing_options *options) {
+    blk_pool_init(&self->nodes, arena, &(blk_pool_options){
         .item_size_bytes = sizeof(thing_node),
         .item_alignment_bytes = alignof(thing_node),
         .count_max = options->node_count_max,
@@ -44,5 +44,5 @@ AddressSanitizer watches `malloc`, and here nobody calls it. So `src/base/memory
 | Reading what nobody wrote | Each piece is marked for MemorySanitizer | `memory_undefined.c` |
 | Giving back twice, or an index out of range | An assertion, in every build | `pool_test.c` |
 
-A new structure that keeps its own free space must use `ed_memory_forbid` and `ed_memory_allow` too. Writing after
+A new structure that keeps its own free space must use `blk_memory_forbid` and `blk_memory_allow` too. Writing after
 the end of an item **into the next one in use is not caught**: items of a pool are side by side.

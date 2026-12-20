@@ -33,76 +33,76 @@ static void keys_that_delete_whole_pieces_make_one_record(void) {
     app_memory memory = {.allocations = 0};
     static char text[2001];
     (void)memset(text, 'a', sizeof(text) - 1U);
-    ed_document *document = app_document(&memory, text, 20000);
+    blk_document *document = app_document(&memory, text, 20000);
     for (uint32_t at = 2; at < 600; at += 3) app_edit(document, at, at, "X");
     for (uint32_t at = 900; at > 0; at -= 1) {
-        const ed_edit edit = {.start = at - 1U, .end = at};
-        const ed_edit_batch batch = {
+        const blk_edit edit = {.start = at - 1U, .end = at};
+        const blk_edit_batch batch = {
             .edits = &edit, .count = 1, .continues = at < 900, .forgets = true};
-        ed_answer answer;
-        TEST_CHECK(ed_document_edit(document, &batch, &answer) == ED_OK);
+        blk_answer answer;
+        TEST_CHECK(blk_document_edit(document, &batch, &answer) == BLK_OK);
         document_check(document);
     }
-    ed_answer undone;
-    while (ed_document_undo(document, &undone) == ED_OK) document_check(document);
-    TEST_CHECK(ed_document_destroy(document) == ED_OK);
+    blk_answer undone;
+    while (blk_document_undo(document, &undone) == BLK_OK) document_check(document);
+    TEST_CHECK(blk_document_destroy(document) == BLK_OK);
 }
 
 static void neighbours_in_memory_are_not_neighbours_in_the_text(void) {
     app_memory memory = {.allocations = 0};
-    ed_document *document = app_document(&memory, "abcd", 4096);
+    blk_document *document = app_document(&memory, "abcd", 4096);
     app_edit(document, 2, 2, "X");
-    static const ed_edit edits[] = {{.start = 3, .end = 5}, {.start = 0, .end = 2}};
+    static const blk_edit edits[] = {{.start = 3, .end = 5}, {.start = 0, .end = 2}};
     for (uint32_t index = 0; index < 2; index += 1) {
-        const ed_edit_batch batch = {
+        const blk_edit_batch batch = {
             .edits = &edits[index], .count = 1, .continues = index > 0, .forgets = true};
-        ed_answer answer;
-        TEST_CHECK(ed_document_edit(document, &batch, &answer) == ED_OK);
+        blk_answer answer;
+        TEST_CHECK(blk_document_edit(document, &batch, &answer) == BLK_OK);
     }
-    const ed_reader after = ed_document_reader(document);
+    const blk_reader after = blk_document_reader(document);
     app_text_check(&after, "X");
-    ed_answer undone;
-    TEST_CHECK(ed_document_undo(document, &undone) == ED_OK);
-    const ed_reader before = ed_document_reader(document);
+    blk_answer undone;
+    TEST_CHECK(blk_document_undo(document, &undone) == BLK_OK);
+    const blk_reader before = blk_document_reader(document);
     app_text_check(&before, "abXcd");
-    TEST_CHECK(ed_document_destroy(document) == ED_OK);
+    TEST_CHECK(blk_document_destroy(document) == BLK_OK);
 }
 
 // Monaco goes back to another text here: `docs/DIVERGENCES.md`.
 static void a_line_ending_is_undone_with_the_edit_before_it(void) {
     app_memory memory = {.allocations = 0};
-    ed_document *document = app_document(&memory, "one\ntwo\nthree", 4096);
+    blk_document *document = app_document(&memory, "one\ntwo\nthree", 4096);
     const uint32_t content = document->content;
     app_edit(document, 8, 8, "NEW");
-    ed_answer answer;
-    TEST_CHECK(ed_document_newline_set(document, true, true, &answer) == ED_OK);
-    TEST_CHECK(ed_document_undo(document, &answer) == ED_OK);
-    const ed_reader before = ed_document_reader(document);
+    blk_answer answer;
+    TEST_CHECK(blk_document_newline_set(document, true, true, &answer) == BLK_OK);
+    TEST_CHECK(blk_document_undo(document, &answer) == BLK_OK);
+    const blk_reader before = blk_document_reader(document);
     app_text_check(&before, "one\ntwo\nthree");
     TEST_CHECK(!document->newline_is_pair);
     TEST_CHECK(document->content == content);
-    TEST_CHECK(ed_document_undo(document, &answer) == ED_NOTHING_TO_DO);
-    TEST_CHECK(ed_document_redo(document, &answer) == ED_OK);
-    const ed_reader after = ed_document_reader(document);
+    TEST_CHECK(blk_document_undo(document, &answer) == BLK_NOTHING_TO_DO);
+    TEST_CHECK(blk_document_redo(document, &answer) == BLK_OK);
+    const blk_reader after = blk_document_reader(document);
     app_text_check(&after, "one\ntwo\nNEWthree");
     TEST_CHECK(document->newline_is_pair);
-    TEST_CHECK(ed_document_destroy(document) == ED_OK);
+    TEST_CHECK(blk_document_destroy(document) == BLK_OK);
 }
 
 static void a_command_that_changes_nothing_keeps_the_redo(void) {
     app_memory memory = {.allocations = 0};
-    ed_document *document = app_document(&memory, "a\r\nb", 4096);
+    blk_document *document = app_document(&memory, "a\r\nb", 4096);
     TEST_CHECK(document->newline_is_pair);
     app_edit(document, 0, 0, "X");
-    ed_answer answer;
-    TEST_CHECK(ed_document_undo(document, &answer) == ED_OK);
+    blk_answer answer;
+    TEST_CHECK(blk_document_undo(document, &answer) == BLK_OK);
     const uint64_t version = document->version;
     app_edit(document, 1, 1, "");
     app_edit(document, 1, 1, "\r"); // Half of the line break that is already there.
     TEST_CHECK(document->version == version);
-    TEST_CHECK(ed_document_undo(document, &answer) == ED_NOTHING_TO_DO);
-    TEST_CHECK(ed_document_redo(document, &answer) == ED_OK);
-    TEST_CHECK(ed_document_destroy(document) == ED_OK);
+    TEST_CHECK(blk_document_undo(document, &answer) == BLK_NOTHING_TO_DO);
+    TEST_CHECK(blk_document_redo(document, &answer) == BLK_OK);
+    TEST_CHECK(blk_document_destroy(document) == BLK_OK);
 }
 
 int main(void) {

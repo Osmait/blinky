@@ -45,7 +45,7 @@ The rules of the API stay as they are, with these changes:
 4. **The WASM module brings its allocator**, with two functions for the app to get memory for its own data.
 
 What worked and has to stay: the list of missing widths in one batch; a frame that stays the same while the text
-changes, which in Rust is a normal borrow of the view; and destroying a document that answers `ED_BUSY`. In Rust that
+changes, which in Rust is a normal borrow of the view; and destroying a document that answers `BLK_BUSY`. In Rust that
 last one cannot be a `Drop`, because it can be refused, so a wrapper has to offer a function.
 
 ## What it does not say

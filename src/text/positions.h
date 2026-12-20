@@ -8,46 +8,47 @@
 
 #include <stdint.h>
 
-typedef enum ed_encoding {
-    ED_ENCODING_UTF8,
-    ED_ENCODING_UTF16,
-    ED_ENCODING_UTF32,
-} ed_encoding;
+typedef enum blk_encoding {
+    BLK_ENCODING_UTF8,
+    BLK_ENCODING_UTF16,
+    BLK_ENCODING_UTF32,
+} blk_encoding;
 
-typedef struct ed_position {
-    ed_line line;
-    uint32_t column; // From zero. Its units depend on an `ed_encoding`.
-} ed_position;
+typedef struct blk_position {
+    blk_line line;
+    uint32_t column; // From zero. Its units depend on an `blk_encoding`.
+} blk_position;
 
-typedef struct ed_range {
-    ed_position start;
-    ed_position end;
-} ed_range;
+typedef struct blk_range {
+    blk_position start;
+    blk_position end;
+} blk_range;
 
-typedef struct ed_places {
-    ed_tree_sums start;
-    ed_tree_sums end;
-} ed_places;
+typedef struct blk_places {
+    blk_tree_sums start;
+    blk_tree_sums end;
+} blk_places;
 
 /// An empty text has one line.
-uint32_t ed_line_count(const ed_reader *reader);
+uint32_t blk_line_count(const blk_reader *reader);
 
 /// Where a line starts, and where it ends without its line break. The line has to exist.
-ed_tree_sums ed_line_start(const ed_reader *reader, ed_line line);
-ed_tree_sums ed_line_end(const ed_reader *reader, ed_line line);
+blk_tree_sums blk_line_start(const blk_reader *reader, blk_line line);
+blk_tree_sums blk_line_end(const blk_reader *reader, blk_line line);
 
 /// The place of a position that comes from outside. If there is none, the closest one before it:
 /// the end of a line for a column that is too long, the end of the text for a line that does not
 /// exist, and the start of a letter for a column inside of it.
-ed_tree_sums ed_position_find(const ed_reader *reader, ed_position position, ed_encoding encoding);
+blk_tree_sums blk_position_find(
+    const blk_reader *reader, blk_position position, blk_encoding encoding);
 
 /// The places of a range that comes from outside, in any order. The letters that it cuts are
 /// inside, so it never leaves half of one. If it has nothing, it stays without anything.
-ed_places ed_range_find(const ed_reader *reader, const ed_range *range, ed_encoding encoding);
+blk_places blk_range_find(const blk_reader *reader, const blk_range *range, blk_encoding encoding);
 
 /// The position of a place.
-ed_position ed_position_of(
-    const ed_reader *reader, const ed_tree_sums *place, ed_encoding encoding);
+blk_position blk_position_of(
+    const blk_reader *reader, const blk_tree_sums *place, blk_encoding encoding);
 
 /// The place with so many units of UTF-16 before it, or the closest one before.
-ed_tree_sums ed_unit_find(const ed_reader *reader, ed_unit unit);
+blk_tree_sums blk_unit_find(const blk_reader *reader, blk_unit unit);

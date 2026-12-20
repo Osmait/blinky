@@ -46,8 +46,8 @@ static const char *const words_banned_in_core[] = {
 };
 
 void tidy_report_add(tidy_report *report, const char *rule, const char *path, uint32_t line) {
-    ED_ASSERT(report->count < TIDY_FINDING_COUNT_MAX);
-    ED_ASSERT(strlen(path) < TIDY_PATH_SIZE_BYTES_MAX);
+    BLK_ASSERT(report->count < TIDY_FINDING_COUNT_MAX);
+    BLK_ASSERT(strlen(path) < TIDY_PATH_SIZE_BYTES_MAX);
     tidy_finding *finding = &report->findings[report->count];
     finding->rule = rule;
     finding->line = line;
@@ -87,7 +87,7 @@ static void check_file_name(tidy_report *report, const char *path) {
 
 static void check_include_system(tidy_report *report, const tidy_file *file, const char *line) {
     const char *header = strchr(line, '<');
-    ED_ASSERT(header != NULL);
+    BLK_ASSERT(header != NULL);
     for (size_t index = 0; index < COUNT(system_headers); index += 1) {
         if (scan_starts_with(header, system_headers[index])) return;
     }
@@ -141,7 +141,7 @@ static void check_words(tidy_report *report, const tidy_file *file, const char *
 // Returns how many assertions there are.
 static uint32_t check_asserts(tidy_report *report, const tidy_file *file, const char *code) {
     uint32_t count = 0;
-    const char *at = scan_word(code, "ED_ASSERT");
+    const char *at = scan_word(code, "BLK_ASSERT");
     while (at != NULL) {
         count += 1;
         const size_t length = strcspn(at, ";");
@@ -150,7 +150,7 @@ static uint32_t check_asserts(tidy_report *report, const tidy_file *file, const 
             tidy_report_add(report, "compound_assert", file->path, line_of(code, at));
             break;
         }
-        at = scan_word(at + length, "ED_ASSERT");
+        at = scan_word(at + length, "BLK_ASSERT");
     }
     return count;
 }
@@ -213,8 +213,8 @@ static void check_workflow(tidy_report *report, const tidy_file *file) {
 }
 
 void tidy_file_check(tidy_report *report, const tidy_file *file) {
-    ED_ASSERT(file->path != NULL);
-    ED_ASSERT(file->text != NULL);
+    BLK_ASSERT(file->path != NULL);
+    BLK_ASSERT(file->text != NULL);
     if (scan_ends_with(file->path, ".yml")) check_workflow(report, file);
     const bool source = scan_ends_with(file->path, ".c") || scan_ends_with(file->path, ".h");
     if (!source) return;
@@ -235,8 +235,8 @@ static void check_script(tidy_report *report, const char *path) {
 
 void tidy_place_check(
     tidy_report *report, const char *path, const char *build, bool (*exists)(const char *path)) {
-    ED_ASSERT(path != NULL);
-    ED_ASSERT(build != NULL);
+    BLK_ASSERT(path != NULL);
+    BLK_ASSERT(build != NULL);
     check_script(report, path);
     if (!scan_ends_with(path, ".c")) return;
     // Each file of `tests/samples` breaks a rule on purpose. CMake finds them by itself.
@@ -248,7 +248,7 @@ void tidy_place_check(
     const int stem_length = (int)(strlen(path) - strlen("src/") - strlen(".c"));
     const int written = snprintf(
         test, sizeof(test), "tests/%.*s_test.c", stem_length, path + strlen("src/"));
-    ED_ASSERT(written > 0);
-    ED_ASSERT((size_t)written < sizeof(test));
+    BLK_ASSERT(written > 0);
+    BLK_ASSERT((size_t)written < sizeof(test));
     if (!exists(test)) tidy_report_add(report, "missing_test", path, 0);
 }

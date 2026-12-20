@@ -25,12 +25,12 @@ does that with the projection and the tokens (D15).
 
 - One pair of files, `name.h` and `name.c`, and one test, `tests/<layer>/name_test.c`.
 - The header says what it does, who owns the memory, how long a pointer is valid, and when it fails.
-- Public names start with `ed_` and the module: `ed_pool_acquire`. Private ones are `static` and start with the
+- Public names start with `blk_` and the module: `blk_pool_acquire`. Private ones are `static` and start with the
   module: `pool_grow`. All the files are joined in one to look for recursion, so two private names cannot be equal.
 - Options go in a struct when two arguments of the same type could be swapped.
 
 ## What the library may touch
 
 After each build, `cmake/check_symbols.cmake` looks inside the library. It may only need `memcpy`, `memmove`,
-`memset` and `memcmp`, everything it shows starts with `ed_`, and its only state shared by the process is the
+`memset` and `memcmp`, everything it shows starts with `blk_`, and its only state shared by the process is the
 handler of assertions.

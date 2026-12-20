@@ -4,15 +4,15 @@
 
 #include <stdint.h>
 
-typedef struct ed_byte {
+typedef struct blk_byte {
     uint32_t at;
-} ed_byte;
+} blk_byte;
 
-typedef struct ed_line {
+typedef struct blk_line {
     uint32_t at;
-} ed_line;
+} blk_line;
 
 /// Of UTF-16, as the LSP and Monaco count.
-typedef struct ed_unit {
+typedef struct blk_unit {
     uint32_t at;
-} ed_unit;
+} blk_unit;

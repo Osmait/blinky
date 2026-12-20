@@ -19,16 +19,16 @@ static inline bytes_lanes bytes_load(const uint8_t *text) {
     return loaded;
 }
 
-static bool pair_is_at(const uint8_t *text, const ed_byte_pair *pair) {
-    ED_ASSERT(text != NULL);
-    ED_ASSERT(pair->distance <= UINT32_MAX / 2U);
+static bool pair_is_at(const uint8_t *text, const blk_byte_pair *pair) {
+    BLK_ASSERT(text != NULL);
+    BLK_ASSERT(pair->distance <= UINT32_MAX / 2U);
     return text[0] == pair->first && text[pair->distance] == pair->last;
 }
 
 // Whether any of the next `ROUND_BYTES` places has both bytes.
 static inline bool pair_is_near(
     const uint8_t *text, uint32_t distance, bytes_lanes first, bytes_lanes last) {
-    ED_ASSERT(text != NULL);
+    BLK_ASSERT(text != NULL);
     bytes_lanes found = {0};
     for (uint32_t at = 0; at < ROUND_BYTES; at += VECTOR_BYTES) {
         const bytes_lanes left = (bytes_lanes)(bytes_load(&text[at]) == first);
@@ -39,10 +39,10 @@ static inline bool pair_is_near(
     return (words[0] | words[1]) != 0;
 }
 
-uint32_t ed_bytes_find_pair(const uint8_t *text, uint32_t count, const ed_byte_pair *pair) {
-    ED_ASSERT(text != NULL || count == 0);
-    ED_ASSERT(count <= UINT32_MAX - ROUND_BYTES);
-    ED_ASSERT(pair != NULL);
+uint32_t blk_bytes_find_pair(const uint8_t *text, uint32_t count, const blk_byte_pair *pair) {
+    BLK_ASSERT(text != NULL || count == 0);
+    BLK_ASSERT(count <= UINT32_MAX - ROUND_BYTES);
+    BLK_ASSERT(pair != NULL);
     const bytes_lanes first = (bytes_lanes){0} + pair->first;
     const bytes_lanes last = (bytes_lanes){0} + pair->last;
     uint32_t at = 0;
@@ -52,7 +52,7 @@ uint32_t ed_bytes_find_pair(const uint8_t *text, uint32_t count, const ed_byte_p
     }
     // Here there is one in the next places, or there are few places left.
     while (at < count && !pair_is_at(&text[at], pair)) at += 1;
-    ED_ASSERT(at <= count);
-    ED_ASSERT(at == count || pair_is_at(&text[at], pair));
+    BLK_ASSERT(at <= count);
+    BLK_ASSERT(at == count || pair_is_at(&text[at], pair));
     return at;
 }

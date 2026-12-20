@@ -6,23 +6,23 @@
 
 #include <stdint.h>
 
-#define ED_SNAPSHOTS_NONE UINT64_MAX
+#define BLK_SNAPSHOTS_NONE UINT64_MAX
 
 /// Keeps the text as it is now. It costs the same for any size. NULL if there are already
-/// `ED_SNAPSHOTS_MAX`. Only from the thread that writes.
-ed_snapshot *ed_snapshot_take(ed_document *document);
+/// `BLK_SNAPSHOTS_MAX`. Only from the thread that writes.
+blk_snapshot *blk_snapshot_take(blk_document *document);
 
 /// One more owner. From any thread that has one.
-void ed_snapshot_retain(ed_snapshot *snapshot);
+void blk_snapshot_retain(blk_snapshot *snapshot);
 
 /// From any thread. It never waits: the writer gives the memory back in one of its next edits.
-void ed_snapshot_release(ed_snapshot *snapshot);
+void blk_snapshot_release(blk_snapshot *snapshot);
 
 /// From any thread. Valid until the snapshot is released.
-const ed_reader *ed_snapshot_reader(const ed_snapshot *snapshot);
+const blk_reader *blk_snapshot_reader(const blk_snapshot *snapshot);
 
 /// Takes back what other threads released. Only for the writer.
-void ed_snapshots_collect(ed_document *document);
+void blk_snapshots_collect(blk_document *document);
 
-/// The age of the oldest one that is alive, or `ED_SNAPSHOTS_NONE`.
-uint64_t ed_snapshots_oldest(const ed_document *document);
+/// The age of the oldest one that is alive, or `BLK_SNAPSHOTS_NONE`.
+uint64_t blk_snapshots_oldest(const blk_document *document);

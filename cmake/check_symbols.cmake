@@ -1,10 +1,10 @@
 # Looks inside the library that was built. No name in the source can hide from this:
 #
-# - everything that it shows to the outside starts with `ed_`;
+# - everything that it shows to the outside starts with `blk_`;
 # - everything that it needs from the outside is in a short list, so there is no libc and no malloc;
 # - it has no state that can change, except the one on the list.
 #
-# Usage: cmake -D NM=nm -D LIBRARY=libeditor_core.a -P cmake/check_symbols.cmake
+# Usage: cmake -D NM=nm -D LIBRARY=libblinky.a -P cmake/check_symbols.cmake
 set(needed_allowed
   memcmp memcpy memmove memset # D1 of PLAN.md: copying and comparing use the platform.
   __stack_chk_fail _GLOBAL_OFFSET_TABLE_ # What a compiler adds by itself.
@@ -37,8 +37,8 @@ foreach(line IN LISTS lines)
   # gcc adds these in 32 bits, and hides them when it links.
   if(type MATCHES "[A-Z]" AND NOT name MATCHES "^__x86\\.get_pc_thunk\\.")
     list(APPEND shown "${name}")
-    if(NOT name MATCHES "^ed_")
-      list(APPEND problems "'${name}' is visible and does not start with ed_")
+    if(NOT name MATCHES "^blk_")
+      list(APPEND problems "'${name}' is visible and does not start with blk_")
     endif()
   endif()
   # Compilers add a suffix to static names, as in `state.0` or `state.llvm.12`.

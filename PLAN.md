@@ -1,6 +1,6 @@
-# Plan: an embeddable code editor core in C, with the features of Monaco
+# Blinky: an embeddable code editor core in C, with the features of Monaco
 
-Version 1.6, with the results of phase 0 · December 19, 2026 · Name: **not chosen**. `editor-core` and the prefix `ed_` are provisional.
+Version 1.6, with the results of phase 0 · December 19, 2026 · Name: **Blinky**, with the prefix `blk_`.
 
 Phase 0 is measured: its results are at the end of section 7 and in `docs/adr/`. Figures marked *libeditor* were measured by that
 project on this machine. Figures marked *Monaco* were counted in `src/vs/editor` at the commit of section 6.
@@ -100,14 +100,14 @@ Each layer includes only the ones below. CI checks the includes.
 | D5 | **One writer per document.** The library never creates threads. Slow work is `begin`, `run`, `publish`, and `run` may go in another thread | An old result is mapped forward or dropped by its version |
 | D6 | **All memory is reserved when a document or a view is created**, from the allocator of the app and by the limits it gives. Only create, open, `reserve` and destroy call the allocator | TigerStyle: no surprise in the middle of a key, and no use after free |
 | D7 | **The view is one projection**: folds, hidden lines, injected text, wrapping, zones and rows of different height | Adding them later means rewriting the view |
-| D8 | **Widths come from the app**, with a built-in mode for monospace. A width belongs to a grapheme and a kind of font (normal, bold, italic). **Colours never change it**, unless the app turns that on. When some are missing, the function changes nothing and answers `ED_NEEDS_WIDTHS` with the list; the app gives them in one batch and calls again. The core never calls the app for them. A job uses the ones already known | The core has no fonts, and a call per character is forbidden by P6. Otherwise lines would wrap again when colours arrive. Kerning is left out, and a ligature must be as wide as its letters. Monaco leaves this to the browser, so there is no oracle: it goes to `docs/DIVERGENCES.md` |
+| D8 | **Widths come from the app**, with a built-in mode for monospace. A width belongs to a grapheme and a kind of font (normal, bold, italic). **Colours never change it**, unless the app turns that on. When some are missing, the function changes nothing and answers `BLK_NEEDS_WIDTHS` with the list; the app gives them in one batch and calls again. The core never calls the app for them. A job uses the ones already known | The core has no fonts, and a call per character is forbidden by P6. Otherwise lines would wrap again when colours arrive. Kerning is left out, and a ligature must be as wide as its letters. Monaco leaves this to the browser, so there is no oracle: it goes to `docs/DIVERGENCES.md` |
 | D9 | **Assertions stay on in every mode.** A failure calls a handler of the app and then the program stops. The handler can read the last snapshot of each document, to save it in another file | A library must not corrupt its host in silence, nor lose what a person wrote. The app must say that this copy may be damaged |
 | D10 | **CMake is the main build**, plus a thin `build.zig` for gpuzi | C users expect it, and a new Zig version cannot stop the library |
 | D11 | **Monarch is the main source of tokens**, and runs inside the core. The state of each line is kept for the whole file, and the tokens only near what is seen. **One language inside another is part of the design from the start**: the state is a stack that says which language it is in. tree-sitter is optional, up to a size. The app can also give tokens. No TextMate | It goes line by line, so it can answer inside a key, and it says the same as Monaco. Of the 83 grammars of `monaco-editor`, 10 hold other languages inside, such as HTML and Markdown |
 | D12 | **LSP without input or output**: bytes in, bytes out | It works over a process, or over the WebSocket of atomis |
 | D13 | **The letters of a person are never normalized.** Only valid UTF-8 is kept; when loading, the app chooses between refusing a bad file and replacing what is wrong with U+FFFD. Cursors move by grapheme (UAX #29), so combined letters and joined emoji are one step | Normalizing would change the file without asking. Monaco has its own table of graphemes: each difference goes to `docs/DIVERGENCES.md` |
 | D14 | **The core gives what a screen reader needs**: the text around the cursor, the selection, the line, and what each edit added or removed. The app speaks to the system | Monaco supports screen readers, and adding it later touches every command |
-| D15 | **`edit` is written from the first day against two interfaces**: a projection, which at first changes nothing, and a source of tokens. A command decides with the tokens of the text **as it is now**, and Monarch brings the line up to date inside it, with a limit of steps. If that is not enough, it answers `ED_NEEDS_TOKENS` with the line. The app runs more steps and continues, or asks to go on without tokens. **It never waits for tree-sitter nor uses its answer** | In Monaco the cursor moves in coordinates of the view, and closing pairs, Enter and indentation ask for tokens. The same keys must write the same text, so what is missing is never decided in silence. What the app chooses is saved in recordings |
+| D15 | **`edit` is written from the first day against two interfaces**: a projection, which at first changes nothing, and a source of tokens. A command decides with the tokens of the text **as it is now**, and Monarch brings the line up to date inside it, with a limit of steps. If that is not enough, it answers `BLK_NEEDS_TOKENS` with the line. The app runs more steps and continues, or asks to go on without tokens. **It never waits for tree-sitter nor uses its answer** | In Monaco the cursor moves in coordinates of the view, and closing pairs, Enter and indentation ask for tokens. The same keys must write the same text, so what is missing is never decided in silence. What the app chooses is saved in recordings |
 | D16 | **Offsets take 32 bits inside and 64 in the API.** A document has 4 GiB at most | Nodes are smaller, tree-sitter also uses 32, and the API does not break if that changes |
 | D17 | **Two regex engines behind one interface.** Ours is for the language rules and Monarch, with lookahead, lookbehind, backreferences and `\p{…}`. It tries options with an explicit stack, and marks the places that already failed. That is usually linear, but **nobody promises it: what is promised is a limit of steps for the whole line**. PCRE2, as an optional module, is for what a person searches | Backreferences cannot be done in linear time, and the rules of Ruby, HTML and LaTeX in VS Code use them. In HTML they compare the name of a tag, so the pattern cannot become a list. Without the module, find accepts literals and the patterns of our engine. What differs from JavaScript goes to `docs/DIVERGENCES.md` |
 | D18 | **tree-sitter is a private copy, with its names prefixed** | Its allocator is one for the whole process. This way an app that already uses tree-sitter keeps its own |
@@ -123,7 +123,7 @@ Each layer includes only the ones below. CI checks the includes.
 Taken from libghostty-vt: 0 is success and errors are negative; option structs start with their size;
 unknown keys return "not supported"; `NULL` asks how much room is needed; the layout of every struct is
 exported as JSON. Every function documents owner, lifetime, allocation and thread. What is not stable yet
-sits behind `#define ED_UNSTABLE`.
+sits behind `#define BLK_UNSTABLE`.
 
 - **Render state:** what a frame returns belongs to the view. It stays valid and unchanged until the next
   render of that view or until the view is destroyed, even if the text changes meanwhile.
@@ -145,14 +145,14 @@ This contract becomes the first decision record, **before E2**, because it can c
 | What memory can be recovered | Only the text that nobody points to: the current version, undo, redo and the snapshots |
 | Releasing a snapshot in another thread | It goes into a queue without locks. The writer takes a few nodes back in each edit, with a limit |
 | Allocators that are not thread-safe | They work: only the thread of the writer calls the allocator |
-| `ed_doc_reserve` with live snapshots | It adds blocks and never moves the ones in use |
+| `blk_doc_reserve` with live snapshots | It adds blocks and never moves the ones in use |
 | Room to recover memory | It is reserved apart, inside the 1.5×, and no edit may use it. Forgetting undo frees nothing until the recovery runs, so a key that needs room runs some of its steps first |
-| A command that answers `ED_NEEDS_TOKENS` | It is atomic: nothing changed, and the app calls it again |
+| A command that answers `BLK_NEEDS_TOKENS` | It is atomic: nothing changed, and the app calls it again |
 | A sequence that answers it: a macro, the `.` of Vim, or a paste with indentation | It stays open where it was, in one group of undo, because the next tokens are those of the text in the middle. Until it ends, the document only accepts continuing or cancelling, and cancelling undoes all of it |
-| Destroying a document with live snapshots or jobs | It is refused with `ED_BUSY`. The app cancels or finishes them first |
+| Destroying a document with live snapshots or jobs | It is refused with `BLK_BUSY`. The app cancels or finishes them first |
 | Cancelling a job | An atomic flag that `run` looks at every fixed number of steps. Its memory returns when `run` ends |
 | A job that finishes late | `publish` compares versions, and then maps the result or drops it |
-| A snapshot that is never released while a person types | At 75% the app is told which snapshot is the oldest, so it cancels that job. If it does not, the room ends and **the edit is refused** with `ED_SNAPSHOT_HOLDS_MEMORY`. The text stays intact. Nobody can take a snapshot away from a thread that is reading it |
+| A snapshot that is never released while a person types | At 75% the app is told which snapshot is the oldest, so it cancels that job. If it does not, the room ends and **the edit is refused** with `BLK_SNAPSHOT_HOLDS_MEMORY`. The text stays intact. Nobody can take a snapshot away from a thread that is reading it |
 | First touch of the memory | The system clears each page the first time it is used. It is the allocator of the app that decides when, and the core does not touch pages before. Benchmarks say which one they used |
 
 **The core has no clock, so it never promises time.** Every budget is a number of steps. Benchmarks say how long
@@ -162,12 +162,12 @@ they take, and that is where the milliseconds of this plan are checked.
 
 | Limit | What happens |
 | --- | --- |
-| Text and undo | **A key** forgets the oldest steps of undo, and the answer says so. It is only refused when that is not enough: a snapshot that nobody released holds the memory (`ED_SNAPSHOT_HOLDS_MEMORY`), or the text alone fills the document because the app did nothing after the warning of 75% (`ED_LIMIT_REACHED`). **Anything larger** that does not fit is refused, nothing is forgotten, and the answer says how many bytes are missing. The app reserves and tries again, or allows forgetting undo |
+| Text and undo | **A key** forgets the oldest steps of undo, and the answer says so. It is only refused when that is not enough: a snapshot that nobody released holds the memory (`BLK_SNAPSHOT_HOLDS_MEMORY`), or the text alone fills the document because the app did nothing after the warning of 75% (`BLK_LIMIT_REACHED`). **Anything larger** that does not fit is refused, nothing is forgotten, and the answer says how many bytes are missing. The app reserves and tries again, or allows forgetting undo |
 | Number of steps of undo | The oldest ones are forgotten |
 | Snapshots | The next one is refused |
 | Tokens, decorations, folds and hints | What does not fit is not added, and the answer says how many are missing. The text does not notice |
 | Cursors | The extra ones are not added, and the answer says so |
-| Steps of Monarch inside a command | `ED_NEEDS_TOKENS`. Section "Memory and threads" says what happens to a command and to a sequence |
+| Steps of Monarch inside a command | `BLK_NEEDS_TOKENS`. Section "Memory and threads" says what happens to a command and to a sequence |
 | Widths of letters | The cache has a fixed size and the oldest ones leave. It always has room for one screen, so a frame can never ask for ever |
 | Steps of the patterns in one line | Monarch leaves that line without colours, the next one goes on from the same state, and a counter tells the app. A language rule counts as no match |
 | Patterns that Monarch makes while it colours | Raw strings in C++ and Rust need one for each delimiter, and more than 20 grammars do something similar. They live in a cache of fixed size, and the oldest one leaves |
@@ -188,7 +188,7 @@ This is the rule that shapes the design most.
   each thing apart: text with its undo, snapshots, tokens, decorations, folds, hints and cursors. A function
   tells how much memory they need. One that is full does not take room from the others.
 - **A full document refuses the edit and stays as it was.** It warns the app at 75%, so that the app calls
-  `ed_doc_reserve` between two events. The table of limits in section 4 is the only rule about when a key or a
+  `blk_doc_reserve` between two events. The table of limits in section 4 is the only rule about when a key or a
   larger edit is refused [T2].
 - Tree nodes, snapshots and jobs live in pools inside that block. A snapshot released in another thread goes
   into a queue, and the writer takes it back.
@@ -208,8 +208,8 @@ This is the rule that shapes the design most.
 | The strictest warnings [T6] | `-Weverything` in clang, with a written list of what is turned off; gcc too. They are errors only in our CI, with the version of the compiler fixed, so a new clang breaks nobody |
 | No variable-length arrays, `alloca`, `goto`, `setjmp` or `malloc` [T7]. If E7 needs `setjmp`, it is allowed in one file | Compiler and `tidy` |
 | `uint32_t` and `uint64_t`, as D16 says; `size_t` only to call `base` [T8] | `tidy` |
-| No ignored result: every function that can fail returns `ed_result` [T9] | `clang-tidy` |
-| `ED_ASSERT`, never `assert` from libc, and two per function on average in each file [T10] | `tidy` |
+| No ignored result: every function that can fail returns `blk_result` [T9] | `clang-tidy` |
+| `BLK_ASSERT`, never `assert` from libc, and two per function on average in each file [T10] | `tidy` |
 | `snake_case` names, and braces unless the `if` fits on one line [T11] | `clang-tidy`, `tidy` |
 | Only the dependencies on the list, pinned by hash, each one with its license in the inventory [T12] | `tidy` |
 | No clock, files, threads or random numbers in the core [T13] | `tidy` looks at the includes, and `symbols` at what the library needs once it is built: four functions that copy and compare memory |
@@ -217,7 +217,7 @@ This is the rule that shapes the design most.
 ### Checked in review
 
 - **Assertions** cover arguments, results and invariants, what is expected and what is not. They come in pairs:
-  the same property in two different places. `ED_ASSERT(a && b)` becomes two. Sizes and relations between
+  the same property in two different places. `BLK_ASSERT(a && b)` becomes two. Sizes and relations between
   constants use `_Static_assert` [T14].
 - **Every loop has a limit** that can be pointed at. Work over a whole file goes in steps, with a budget of
   steps and not of time [T15].
@@ -233,11 +233,11 @@ This is the rule that shapes the design most.
 
 | Situation | What happens |
 | --- | --- |
-| An invariant of ours is broken | `ED_ASSERT` |
-| The app breaks the contract, such as using a document from two threads | `ED_ASSERT`, with a message that says what was wrong |
+| An invariant of ours is broken | `BLK_ASSERT` |
+| The app breaks the contract, such as using a document from two threads | `BLK_ASSERT`, with a message that says what was wrong |
 | A position, pattern, file or server reply is not valid | An error code |
-| A limit is reached | `ED_LIMIT_REACHED`, and nothing changes |
-| Tokens or widths are missing | `ED_NEEDS_TOKENS` or `ED_NEEDS_WIDTHS`: it is normal, and the app calls again |
+| A limit is reached | `BLK_LIMIT_REACHED`, and nothing changes |
+| Tokens or widths are missing | `BLK_NEEDS_TOKENS` or `BLK_NEEDS_WIDTHS`: it is normal, and the app calls again |
 | A result arrives for an old version | It is mapped or dropped: it is normal |
 
 An assertion leaves a hot loop only with a measurement and a comment in place.
@@ -405,7 +405,7 @@ with an example to play with. Before each one, its sketch is written [T21]. T1 t
 | --- | --- | --- |
 | **1 · Text → 0.1** | Base, CI, piece tree, snapshots, positions, undo, anchors, literal search, Unicode, public header | Monaco's tests for the text buffer, edits and undo pass [G1.1]; goals of section 10 for text [G1.2]; 12 hours of fuzzing without failures [G1.3]; an outside C project installs and uses it [G1.4]; `tidy` passes, and each of its samples fails [G1.5]; nothing is allocated after opening [G1.6] |
 | **2a · Rules and Monarch → 0.2** | Our regex engine, Monarch, rules per language | The same tokens as Monaco in 11 languages: C, C++, Zig, Rust, Go, JavaScript, TypeScript, Python, HTML, Markdown and JSON [G2.3]; hostile patterns and texts end at their limit of steps [G2.4]; the speed of E4 in all of them [G2.6] |
-| **2b · Editing → 0.3** | Cursors, typing, auto-closing, commands, snippets, the interfaces of projection and tokens, and a terminal example without wrapping, in one C file | Monaco's cursor tests without wrapping or folds pass, or are listed as different [G2.1]; 100,000 recorded sessions of that kind equal Monaco [G2.2]; a command or a sequence that answered `ED_NEEDS_TOKENS` writes, when it continues, the same text as with every token ready, and cancelling a sequence leaves the text as it was [G2.5]; the owner opens, edits and saves a coloured file in the terminal example [G2.7] |
+| **2b · Editing → 0.3** | Cursors, typing, auto-closing, commands, snippets, the interfaces of projection and tokens, and a terminal example without wrapping, in one C file | Monaco's cursor tests without wrapping or folds pass, or are listed as different [G2.1]; 100,000 recorded sessions of that kind equal Monaco [G2.2]; a command or a sequence that answered `BLK_NEEDS_TOKENS` writes, when it continues, the same text as with every token ready, and cancelling a sequence leaves the text as it was [G2.5]; the owner opens, edits and saves a coloured file in the terminal example [G2.7] |
 | **3 · View → 0.4** | Projection, decorations, scroll, rows, dirty rows, and the terminal example with wrapping | The frame meets its goals [G3.1]; patching the rows equals rebuilding them over 10 million random steps [G3.2]; **the owner edits real files with the terminal example for a week** [G3.3]; a simulated screen reader hears the right text after every command [G3.4]; the rest of the cursor tests and 100,000 sessions with wrapping, folds and hints equal Monaco [G3.5]; **a coloured file is seen with real fonts**: in gpuzi if E8 passes, or else in a small graphic example [G3.6] |
 | **4 · Language → 0.5** | E7 and E6 first. Tokens of the whole file, tree-sitter as an option, bracket tree, folds, indentation, guides, sticky scroll, semantic tokens | tree-sitter colours the 8 languages up to its size, and a table says where it disagrees with Monarch about comments and strings [G4.1]; a key in a file of 52,000 lines with all of it on stays ≤ 1 ms p99 [G4.2]; the terminal example shows colours and folds [G4.3]; the goals against Monaco are met [G4.4]; the sessions of folds, brackets and guides equal Monaco [G4.5] |
 | **5a · Find and diff → 0.6** | Find and replace, with the PCRE2 module, and diff | Monaco's 58 diff fixtures pass [G5.1]; the sessions of find and replace equal Monaco [G5.4] |
@@ -521,7 +521,7 @@ The owner asked for better performance than Monaco, so it is a goal and not a ho
 | Phase 0 grows without end | More than 6 experiments before phase 1, or one that asks for what a phase already asks | Nothing is added to it without removing something |
 | The projection is too complex | E1, or repeated failures of G3.2 | No phase 4 until it passes |
 | C corrupts memory in silence | Failures only in the nightly run | Sanitizers from the first commit, checked indexes, little pointer arithmetic |
-| Reserving at the start takes too much for many open files | E2 | Smaller limits by default, and `ed_doc_reserve` when the app sees the warning |
+| Reserving at the start takes too much for many open files | E2 | Smaller limits by default, and `blk_doc_reserve` when the app sees the warning |
 | Recovering block by block does not work | E2 | Return to the owner with the cost of each option (O10) |
 | Monarch colours are poorer than those of tree-sitter | The owner does not like them in G3.3 | tree-sitter for small files, and semantic tokens of LSP on top |
 | Everything rests on our regex engine | E4, in what it accepts or in speed | The table of section 7 |
@@ -557,7 +557,7 @@ After phase 0:
 | # | Decision | Proposal | Needed before |
 | --- | --- | --- | --- |
 | O1 | Start phase 0 | First the contract of memory, threads and limits as a decision record, then E3, E8, E2, E1, E4 and E5. E3 needs the whole VS Code, its dependencies and a test Chromium | Now |
-| O2 | Name and prefix | None yet; `ed_` is short but easy to collide with | First public header |
+| O2 | Name and prefix | **Decided on December 20, 2026: Blinky, with `blk_`** | First public header |
 | O3 | License | **Decided on December 20, 2026: MIT**, with Microsoft's MIT notice for what is ported | First commit |
 | O4 | Who writes the code | The assistant writes and explains each phase, as in gpuzi | Phase 0 |
 | O5 | Regex engine | Ours for the language rules, if E4 passes; PCRE2 as an optional module for find. Accepted on December 19 | Done |

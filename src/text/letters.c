@@ -9,27 +9,27 @@
 #include <stddef.h>
 #include <stdint.h>
 
-ed_letters ed_letters_open(const ed_reader *reader, ed_byte place) {
-    ED_ASSERT(reader != NULL);
-    ED_ASSERT(ed_reader_is_place(reader, place.at));
-    return (ed_letters){.reader = reader, .chunk_start = place.at, .place = place};
+blk_letters blk_letters_open(const blk_reader *reader, blk_byte place) {
+    BLK_ASSERT(reader != NULL);
+    BLK_ASSERT(blk_reader_is_place(reader, place.at));
+    return (blk_letters){.reader = reader, .chunk_start = place.at, .place = place};
 }
 
-// `ed_utf8_point` reads four bytes, and the piece may end before.
+// `blk_utf8_point` reads four bytes, and the piece may end before.
 static uint32_t letters_point(const uint8_t *text, uint32_t rest_bytes) {
-    const uint32_t size_bytes = ed_utf8_letter_bytes(text, rest_bytes);
-    ED_ASSERT(size_bytes > 0);
-    ED_ASSERT(size_bytes <= ED_UTF8_LETTER_BYTES_MAX);
-    uint8_t letter[ED_UTF8_LETTER_BYTES_MAX] = {0};
+    const uint32_t size_bytes = blk_utf8_letter_bytes(text, rest_bytes);
+    BLK_ASSERT(size_bytes > 0);
+    BLK_ASSERT(size_bytes <= BLK_UTF8_LETTER_BYTES_MAX);
+    uint8_t letter[BLK_UTF8_LETTER_BYTES_MAX] = {0};
     for (uint32_t at = 0; at < size_bytes; at += 1) letter[at] = text[at];
-    return ed_utf8_point(letter);
+    return blk_utf8_point(letter);
 }
 
-bool ed_letters_next(ed_letters *letters, uint32_t *point) {
-    ED_ASSERT(letters->place.at >= letters->chunk_start);
-    ED_ASSERT(letters->place.at - letters->chunk_start <= letters->chunk_bytes);
+bool blk_letters_next(blk_letters *letters, uint32_t *point) {
+    BLK_ASSERT(letters->place.at >= letters->chunk_start);
+    BLK_ASSERT(letters->place.at - letters->chunk_start <= letters->chunk_bytes);
     if (letters->place.at - letters->chunk_start == letters->chunk_bytes) {
-        const ed_chunk chunk = ed_reader_chunk_after(letters->reader, letters->place);
+        const blk_chunk chunk = blk_reader_chunk_after(letters->reader, letters->place);
         if (chunk.size_bytes == 0) return false;
         letters->chunk = chunk.text;
         letters->chunk_start = letters->place.at;
@@ -44,26 +44,26 @@ bool ed_letters_next(ed_letters *letters, uint32_t *point) {
     }
     const uint32_t rest_bytes = letters->chunk_bytes - at;
     *point = letters_point(text, rest_bytes);
-    letters->place.at += ed_utf8_letter_bytes(text, rest_bytes);
+    letters->place.at += blk_utf8_letter_bytes(text, rest_bytes);
     return true;
 }
 
-bool ed_letters_back(ed_letters *letters, uint32_t *point) {
-    ED_ASSERT(letters->place.at >= letters->chunk_start);
-    ED_ASSERT(letters->place.at - letters->chunk_start <= letters->chunk_bytes);
+bool blk_letters_back(blk_letters *letters, uint32_t *point) {
+    BLK_ASSERT(letters->place.at >= letters->chunk_start);
+    BLK_ASSERT(letters->place.at - letters->chunk_start <= letters->chunk_bytes);
     if (letters->place.at == letters->chunk_start) {
-        const ed_chunk chunk = ed_reader_chunk_before(letters->reader, letters->place);
+        const blk_chunk chunk = blk_reader_chunk_before(letters->reader, letters->place);
         if (chunk.size_bytes == 0) return false;
-        ED_ASSERT(chunk.size_bytes <= letters->place.at);
+        BLK_ASSERT(chunk.size_bytes <= letters->place.at);
         letters->chunk = chunk.text;
         letters->chunk_start = letters->place.at - chunk.size_bytes;
         letters->chunk_bytes = chunk.size_bytes;
     }
     const uint32_t end = letters->place.at - letters->chunk_start;
     uint32_t at = end - 1U;
-    for (uint32_t step = 1; step < ED_UTF8_LETTER_BYTES_MAX; step += 1) {
-        if (!ed_utf8_is_tail(letters->chunk[at])) break;
-        ED_ASSERT(at > 0); // A piece never starts inside a letter.
+    for (uint32_t step = 1; step < BLK_UTF8_LETTER_BYTES_MAX; step += 1) {
+        if (!blk_utf8_is_tail(letters->chunk[at])) break;
+        BLK_ASSERT(at > 0); // A piece never starts inside a letter.
         at -= 1;
     }
     *point = letters_point(&letters->chunk[at], end - at);

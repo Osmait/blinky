@@ -5,7 +5,7 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-typedef struct ed_source {
+typedef struct blk_source {
     const uint8_t *text; // Borrowed until all of it is written.
     uint64_t size_bytes;
     uint64_t at;
@@ -13,15 +13,15 @@ typedef struct ed_source {
     uint64_t returns;   // How many were alone until now.
     uint64_t pairs;     // How many `\r\n`.
     bool is_valid;
-} ed_source;
+} blk_source;
 
-ed_source ed_source_open(const uint8_t *text, uint64_t size_bytes);
+blk_source blk_source_open(const uint8_t *text, uint64_t size_bytes);
 
 /// Writes as many whole letters as fit, and answers how many bytes. Zero if the next letter does
 /// not fit, or at the end. With `to` NULL it only counts.
-uint32_t ed_source_write(ed_source *source, uint8_t *to, uint32_t to_bytes);
+uint32_t blk_source_write(blk_source *source, uint8_t *to, uint32_t to_bytes);
 
-bool ed_source_is_done(const ed_source *source);
+bool blk_source_is_done(const blk_source *source);
 
 /// How many bytes all of it will take inside.
-uint64_t ed_source_count(const ed_source *source);
+uint64_t blk_source_count(const blk_source *source);

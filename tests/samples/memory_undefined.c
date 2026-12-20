@@ -6,8 +6,8 @@
 #include <stdint.h>
 
 int main(void) {
-    static alignas(ED_ARENA_ALIGNMENT_BYTES_MAX) uint8_t block[256];
-    ed_arena arena = ed_arena_open(block, sizeof(block));
-    const uint8_t *letters = ed_arena_take(&arena, 8, 8);
+    static alignas(BLK_ARENA_ALIGNMENT_BYTES_MAX) uint8_t block[256];
+    blk_arena arena = blk_arena_open(block, sizeof(block));
+    const uint8_t *letters = blk_arena_take(&arena, 8, 8);
     return letters[0] == 0 ? 0 : 1;
 }

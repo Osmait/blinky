@@ -25,39 +25,39 @@ static const char *const letters[] = {"a", "\n", "\xE2\x80\x8B", "\xCC\x88", "\x
 
 // Where the graphemes start, always from the start of the text.
 static void simple_starts(const uint8_t *text, uint32_t size, bool *starts) {
-    ed_grapheme state = {.has_last = false};
+    blk_grapheme state = {.has_last = false};
     (void)memset(starts, 0, (size_t)size + 1U);
     starts[0] = true;
     starts[size] = true;
     uint32_t at = 0;
     while (at < size) {
-        const uint32_t bytes = ed_utf8_letter_bytes(&text[at], size - at);
-        uint8_t letter[ED_UTF8_LETTER_BYTES_MAX] = {0};
+        const uint32_t bytes = blk_utf8_letter_bytes(&text[at], size - at);
+        uint8_t letter[BLK_UTF8_LETTER_BYTES_MAX] = {0};
         (void)memcpy(letter, &text[at], bytes);
-        if (ed_grapheme_next(&state, ed_utf8_point(letter))) starts[at] = true;
+        if (blk_grapheme_next(&state, blk_utf8_point(letter))) starts[at] = true;
         at += bytes;
     }
 }
 
-static void places_check(const ed_document *document, const char *text) {
+static void places_check(const blk_document *document, const char *text) {
     const uint32_t size = (uint32_t)strlen(text);
     static bool starts[(LETTERS * 4U) + 1U];
     simple_starts((const uint8_t *)text, size, starts);
-    const ed_reader reader = ed_document_reader(document);
+    const blk_reader reader = blk_document_reader(document);
     uint32_t last = 0;
     uint32_t last_before = 0; // The one before `last`.
     for (uint32_t byte = 0; byte <= size; byte += 1) {
-        if (!ed_reader_is_place(&reader, byte)) continue;
+        if (!blk_reader_is_place(&reader, byte)) continue;
         if (starts[byte] && byte > 0) {
-            TEST_CHECK(ed_grapheme_after(&reader, (ed_byte){last}).at == byte);
+            TEST_CHECK(blk_grapheme_after(&reader, (blk_byte){last}).at == byte);
             last_before = last;
             last = byte;
         }
-        TEST_CHECK(ed_grapheme_start(&reader, (ed_byte){byte}).at == last);
+        TEST_CHECK(blk_grapheme_start(&reader, (blk_byte){byte}).at == last);
         const uint32_t expected = starts[byte] ? last_before : last;
-        TEST_CHECK(ed_grapheme_before(&reader, (ed_byte){byte}).at == expected);
+        TEST_CHECK(blk_grapheme_before(&reader, (blk_byte){byte}).at == expected);
     }
-    TEST_CHECK(ed_grapheme_after(&reader, (ed_byte){size}).at == size);
+    TEST_CHECK(blk_grapheme_after(&reader, (blk_byte){size}).at == size);
 }
 
 static void text_add(char *text, const char *added) {
@@ -79,12 +79,12 @@ static void any_place_equals_going_from_the_start(void) {
             text_add(index < count / 2U ? text : last, letters[chosen]);
         }
         app_memory memory = {.allocations = 0};
-        ed_document *document = app_document(&memory, text, 4096);
+        blk_document *document = app_document(&memory, text, 4096);
         const uint32_t middle = (uint32_t)strlen(text);
         if (last[0] != '\0') app_edit(document, middle, middle, last); // Another piece.
         text_add(text, last);
         places_check(document, text);
-        TEST_CHECK(ed_document_destroy(document) == ED_OK);
+        TEST_CHECK(blk_document_destroy(document) == BLK_OK);
     }
 }
 
@@ -95,15 +95,15 @@ static void a_text_made_on_purpose_has_a_limit(void) {
     for (uint32_t part = 0; part < 2; part += 1) {
         for (uint32_t at = 0; at < 800000; at += 1) text[at] = parts[part][at % 4U];
         app_memory memory = {.allocations = 0};
-        ed_document *document = app_document(&memory, text, 1U << 20U);
-        const ed_reader reader = ed_document_reader(document);
-        const uint32_t before = ed_grapheme_before(&reader, (ed_byte){800000}).at;
+        blk_document *document = app_document(&memory, text, 1U << 20U);
+        const blk_reader reader = blk_document_reader(document);
+        const uint32_t before = blk_grapheme_before(&reader, (blk_byte){800000}).at;
         TEST_CHECK(before < 800000);
-        TEST_CHECK(before + ED_GRAPHEME_LOOK_BYTES_MAX + 4U >= 800000);
-        const uint32_t after = ed_grapheme_after(&reader, (ed_byte){0}).at;
+        TEST_CHECK(before + BLK_GRAPHEME_LOOK_BYTES_MAX + 4U >= 800000);
+        const uint32_t after = blk_grapheme_after(&reader, (blk_byte){0}).at;
         TEST_CHECK(after > 0);
-        TEST_CHECK(after <= ED_GRAPHEME_LOOK_BYTES_MAX + 4U);
-        TEST_CHECK(ed_document_destroy(document) == ED_OK);
+        TEST_CHECK(after <= BLK_GRAPHEME_LOOK_BYTES_MAX + 4U);
+        TEST_CHECK(blk_document_destroy(document) == BLK_OK);
     }
 }
 

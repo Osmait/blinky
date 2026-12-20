@@ -27,7 +27,7 @@ jobs:
           sudo apt-get install --yes clang-23 clang-format-23 clang-tidy-23 lld-23 llvm-23 \
             libclang-rt-23-dev gcc gcc-multilib ninja-build
           echo "/usr/lib/llvm-23/bin" >> "$GITHUB_PATH"
-      - run: cmake --preset fuzz -D ED_FUZZ_SECONDS=3600
+      - run: cmake --preset fuzz -D BLK_FUZZ_SECONDS=3600
       - run: cmake --build --preset fuzz
       - run: ctest --preset fuzz
       - name: Show the input that failed

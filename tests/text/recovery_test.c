@@ -23,10 +23,10 @@ static void lines_write(char *text, uint32_t count) {
 }
 
 // Half of the lines go away, so every block is half empty.
-static ed_document *document_with_holes(app_memory *memory) {
+static blk_document *document_with_holes(app_memory *memory) {
     static char text[(LINES * 10U) + 1U];
     lines_write(text, LINES);
-    ed_document *document = app_document(memory, text, 24000);
+    blk_document *document = app_document(memory, text, 24000);
     for (uint32_t line = 0; line < LINES / 2U; line += 1) {
         app_edit(document, line * 10U, (line * 10U) + 10U, "");
     }
@@ -35,29 +35,29 @@ static ed_document *document_with_holes(app_memory *memory) {
 
 static void a_whole_recovery_changes_no_letter(void) {
     app_memory memory = {.allocations = 0};
-    ed_document *document = document_with_holes(&memory);
+    blk_document *document = document_with_holes(&memory);
     TEST_CHECK(document->recovery.cycles > 0); // The edits made some by themselves.
     const uint64_t freed = document->blocks.freed_bytes;
-    while (document->recovery.phase != ED_RECOVERY_NONE) {
-        TEST_CHECK(ed_recovery_step(document));
+    while (document->recovery.phase != BLK_RECOVERY_NONE) {
+        TEST_CHECK(blk_recovery_step(document));
         document_check(document);
     }
-    while (ed_dying_step(document)) document_check(document);
-    while (ed_recovery_start(document, false)) {
+    while (blk_dying_step(document)) document_check(document);
+    while (blk_recovery_start(document, false)) {
         const uint64_t cycles = document->recovery.cycles;
         while (document->recovery.cycles == cycles) {
-            TEST_CHECK(ed_recovery_step(document));
+            TEST_CHECK(blk_recovery_step(document));
             document_check(document);
         }
-        (void)ed_blocks_collect(&document->blocks, UINT64_MAX, 100);
-        if (ed_blocks_garbage(&document->blocks) < 4096) break;
+        (void)blk_blocks_collect(&document->blocks, UINT64_MAX, 100);
+        if (blk_blocks_garbage(&document->blocks) < 4096) break;
     }
     TEST_CHECK(document->blocks.freed_bytes > freed);
-    const ed_reader reader = ed_document_reader(document);
+    const blk_reader reader = blk_document_reader(document);
     static char expected[(LINES * 5U) + 1U];
     lines_write(expected, LINES / 2U);
     app_text_check(&reader, expected);
-    TEST_CHECK(ed_document_destroy(document) == ED_OK);
+    TEST_CHECK(blk_document_destroy(document) == BLK_OK);
 }
 
 // An edit over the place where the recovery goes: what comes after must still be seen, and no
@@ -66,29 +66,29 @@ static void a_whole_recovery_changes_no_letter(void) {
 static void an_edit_over_the_place_of_the_recovery(void) {
     for (uint32_t step_count = 1; step_count < 60; step_count += 1) {
         app_memory memory = {.allocations = 0};
-        ed_document *document = document_with_holes(&memory);
-        while (document->recovery.phase != ED_RECOVERY_TEXT) {
-            if (document->recovery.phase == ED_RECOVERY_NONE) {
-                TEST_CHECK(ed_recovery_start(document, true));
+        blk_document *document = document_with_holes(&memory);
+        while (document->recovery.phase != BLK_RECOVERY_TEXT) {
+            if (document->recovery.phase == BLK_RECOVERY_NONE) {
+                TEST_CHECK(blk_recovery_start(document, true));
             }
-            TEST_CHECK(ed_recovery_step(document));
+            TEST_CHECK(blk_recovery_step(document));
         }
         for (uint32_t step = 0; step < step_count; step += 1) {
-            if (document->recovery.phase != ED_RECOVERY_TEXT) break;
-            TEST_CHECK(ed_recovery_step(document));
+            if (document->recovery.phase != BLK_RECOVERY_TEXT) break;
+            TEST_CHECK(blk_recovery_step(document));
         }
-        const ed_reader reader = ed_document_reader(document);
-        const uint32_t size = ed_reader_end(&reader).of[ED_SUM_BYTES];
+        const blk_reader reader = blk_document_reader(document);
+        const uint32_t size = blk_reader_end(&reader).of[BLK_SUM_BYTES];
         const uint32_t start = document->recovery.byte / 10U * 10U;
         const uint32_t end = start + 4000U < size ? start + 4000U : size;
         app_edit(document, start, end, &"aaaaaaaaa"[step_count % 10U]);
         document_check(document);
         for (uint32_t step = 0; step < 1000; step += 1) {
-            if (document->recovery.phase == ED_RECOVERY_NONE) break;
-            TEST_CHECK(ed_recovery_step(document));
+            if (document->recovery.phase == BLK_RECOVERY_NONE) break;
+            TEST_CHECK(blk_recovery_step(document));
         }
         document_check(document);
-        TEST_CHECK(ed_document_destroy(document) == ED_OK);
+        TEST_CHECK(blk_document_destroy(document) == BLK_OK);
     }
 }
 
@@ -98,9 +98,9 @@ static void edits_do_not_take_the_room_of_the_recovery(void) {
     static char text[8193];
     for (uint32_t part = 1; part < 12; part += 1) {
         app_memory memory = {.allocations = 0};
-        ed_document *document = document_with_holes(&memory);
+        blk_document *document = document_with_holes(&memory);
         for (uint32_t step = 0; step < 1000; step += 1) {
-            uint32_t size = ed_blocks_tail_room(&document->blocks) * part / 4U;
+            uint32_t size = blk_blocks_tail_room(&document->blocks) * part / 4U;
             if (part >= 5) size = (part - 4U) * 1000U;
             (void)memset(text, 'a', size);
             text[size] = '\0';
@@ -108,7 +108,7 @@ static void edits_do_not_take_the_room_of_the_recovery(void) {
             app_edit(document, start, start + (size / 10U * 10U), text);
         }
         document_check(document);
-        TEST_CHECK(ed_document_destroy(document) == ED_OK);
+        TEST_CHECK(blk_document_destroy(document) == BLK_OK);
     }
 }
 
@@ -116,63 +116,63 @@ static void edits_do_not_take_the_room_of_the_recovery(void) {
 // outside, because the recovery goes round again, so it is checked here.
 static void the_place_follows_the_changes(void) {
     app_memory memory = {.allocations = 0};
-    ed_document *document = app_document(&memory, "abcdefgh", 4096);
+    blk_document *document = app_document(&memory, "abcdefgh", 4096);
     app_edit(document, 0, 1, "");
     app_edit(document, 3, 4, "");
-    ed_recovery *recovery = &document->recovery;
-    const ed_change change = {
+    blk_recovery *recovery = &document->recovery;
+    const blk_change change = {
         .start = {.of = {20}}, .end_old = {.of = {30}}, .end_new = {.of = {25}}};
     static const uint32_t places[][2] = {
         {0, 0}, {20, 20}, {21, 20}, {29, 20}, {30, 25}, {31, 26}, {90, 85}};
     for (uint32_t index = 0; index < sizeof(places) / sizeof(places[0]); index += 1) {
-        *recovery = (ed_recovery){.phase = ED_RECOVERY_TEXT, .byte = places[index][0]};
-        ed_recovery_follow(document, &change);
+        *recovery = (blk_recovery){.phase = BLK_RECOVERY_TEXT, .byte = places[index][0]};
+        blk_recovery_follow(document, &change);
         TEST_CHECK(recovery->byte == places[index][1]);
     }
     // In the records, a change of the text moves nothing.
-    *recovery = (ed_recovery){.phase = ED_RECOVERY_RECORDS, .record = 1, .byte = 29};
-    ed_recovery_follow(document, &change);
+    *recovery = (blk_recovery){.phase = BLK_RECOVERY_RECORDS, .record = 1, .byte = 29};
+    blk_recovery_follow(document, &change);
     TEST_CHECK(recovery->byte == 29);
-    ed_recovery_follow_record(document, 0, &change);
+    blk_recovery_follow_record(document, 0, &change);
     TEST_CHECK(recovery->byte == 29);
-    ed_recovery_follow_record(document, 1, &change);
+    blk_recovery_follow_record(document, 1, &change);
     TEST_CHECK(recovery->byte == 0);
 
     // A new record takes the place of the one that it was looking at, or of one before it.
     for (uint32_t record = 0; record < 2; record += 1) {
-        *recovery = (ed_recovery){.phase = ED_RECOVERY_RECORDS, .record = 1, .byte = 29};
-        ed_recovery_follow_added(document, record);
+        *recovery = (blk_recovery){.phase = BLK_RECOVERY_RECORDS, .record = 1, .byte = 29};
+        blk_recovery_follow_added(document, record);
         TEST_CHECK(recovery->record == record);
         TEST_CHECK(recovery->byte == 0);
     }
-    *recovery = (ed_recovery){.phase = ED_RECOVERY_RECORDS, .record = 0, .byte = 29};
-    ed_recovery_follow_added(document, 1);
+    *recovery = (blk_recovery){.phase = BLK_RECOVERY_RECORDS, .record = 0, .byte = 29};
+    blk_recovery_follow_added(document, 1);
     TEST_CHECK(recovery->byte == 29);
-    *recovery = (ed_recovery){.phase = ED_RECOVERY_RECORDS, .record = 1, .byte = 29};
-    ed_recovery_follow_removed_first(document);
+    *recovery = (blk_recovery){.phase = BLK_RECOVERY_RECORDS, .record = 1, .byte = 29};
+    blk_recovery_follow_removed_first(document);
     TEST_CHECK(recovery->record == 0);
     TEST_CHECK(recovery->byte == 29);
-    ed_recovery_follow_removed_first(document);
+    blk_recovery_follow_removed_first(document);
     TEST_CHECK(recovery->record == 0);
     TEST_CHECK(recovery->byte == 0);
-    *recovery = (ed_recovery){.phase = ED_RECOVERY_NONE};
-    TEST_CHECK(ed_document_destroy(document) == ED_OK);
+    *recovery = (blk_recovery){.phase = BLK_RECOVERY_NONE};
+    TEST_CHECK(blk_document_destroy(document) == BLK_OK);
 }
 
 static void joining_gives_nodes_back(void) {
     app_memory memory = {.allocations = 0};
-    ed_document *document = app_document(&memory, "", 60000);
+    blk_document *document = app_document(&memory, "", 60000);
     for (uint32_t step = 0; step < 900; step += 1) app_edit(document, 0, 0, "ab");
-    while (document->recovery.phase != ED_RECOVERY_NONE) TEST_CHECK(ed_recovery_step(document));
+    while (document->recovery.phase != BLK_RECOVERY_NONE) TEST_CHECK(blk_recovery_step(document));
     const uint32_t free = document->nodes.count_free;
-    TEST_CHECK(ed_recovery_start(document, true));
-    while (document->recovery.phase != ED_RECOVERY_NONE) TEST_CHECK(ed_recovery_step(document));
-    while (ed_dying_step(document)) {
+    TEST_CHECK(blk_recovery_start(document, true));
+    while (document->recovery.phase != BLK_RECOVERY_NONE) TEST_CHECK(blk_recovery_step(document));
+    while (blk_dying_step(document)) {
     }
-    ed_tree_nodes_reclaim(&document->nodes, 1000);
+    blk_tree_nodes_reclaim(&document->nodes, 1000);
     TEST_CHECK(document->nodes.count_free > free);
     document_check(document);
-    TEST_CHECK(ed_document_destroy(document) == ED_OK);
+    TEST_CHECK(blk_document_destroy(document) == BLK_OK);
 }
 
 // Somebody types each letter in another place, so pieces and nodes run out again and again. All
@@ -182,8 +182,8 @@ static void no_key_waits_for_a_whole_recovery(void) {
     (void)memset(text, 'a', KEYS_TEXT_BYTES);
     test_random random = {.state = 3};
     app_memory memory = {.allocations = 0};
-    ed_document *document = app_document(&memory, text, KEYS_TEXT_BYTES / 8U * 9U);
-    const ed_blocks *blocks = &document->blocks;
+    blk_document *document = app_document(&memory, text, KEYS_TEXT_BYTES / 8U * 9U);
+    const blk_blocks *blocks = &document->blocks;
     uint64_t cycles = 0;
     for (uint32_t key = 0; key < 60000; key += 1) {
         const uint64_t written = blocks->written_bytes + blocks->freed_bytes;
@@ -195,18 +195,18 @@ static void no_key_waits_for_a_whole_recovery(void) {
     }
     TEST_CHECK(cycles > 10);
     document_check(document);
-    TEST_CHECK(ed_document_destroy(document) == ED_OK);
+    TEST_CHECK(blk_document_destroy(document) == BLK_OK);
 }
 
 static void start_twice(void) {
     app_memory memory = {.allocations = 0};
-    ed_document *document = app_document(&memory, "abc", 4096);
-    (void)ed_recovery_start(document, true);
-    (void)ed_recovery_start(document, true);
+    blk_document *document = app_document(&memory, "abc", 4096);
+    (void)blk_recovery_start(document, true);
+    (void)blk_recovery_start(document, true);
 }
 
 static void misuse_stops_the_program(void) {
-    TEST_CHECK_ASSERTS(start_twice, "phase == ED_RECOVERY_NONE");
+    TEST_CHECK_ASSERTS(start_twice, "phase == BLK_RECOVERY_NONE");
 }
 
 int main(void) {
