@@ -39,6 +39,11 @@ set(blinky_sources
   src/base/tree.c
   src/base/tree_nodes.c
   src/base/utf8.c
+  src/edit/columns.c
+  src/edit/cursor.c
+  src/edit/cursors.c
+  src/edit/editor.c
+  src/edit/moves.c
   src/rules/grammar.c
   src/rules/grammar_data.c
   src/rules/language.c

@@ -1,0 +1,201 @@
+// Runs inside the page of `cursor.mjs`, before Monaco. It saves what a test does to an editor from the outside: each
+// call, and the whole state after it. `cursor-steps.mjs` turns that into steps for C.
+//
+// A call is a step only if it comes from the test. What Monaco does inside of it is not.
+(() => {
+	let isOn = false, depth = 0;
+	let models, editors, views, trace, last;
+	let tokenizers;            // languages that have their own colours in this test
+	const commandNames = new Map(); // command -> its id, or its name in the list of Monaco
+
+	const reset = () => {
+		models = new Map(); editors = new Map(); views = new Map(); tokenizers = new Set(); last = undefined;
+		trace = { steps: [], reasons: new Set() };
+	};
+	reset();
+	const quiet = run => { depth++; try { return run(); } finally { depth--; } };
+	class NotData extends Error { }
+
+	// --------------------------------------------------------------------------------------------- Data
+
+	const named = { // Classes that are only data. They travel as a list.
+		Position: o => [o.lineNumber, o.column],
+		Range: o => [o.startLineNumber, o.startColumn, o.endLineNumber, o.endColumn],
+		Selection: o => [o.selectionStartLineNumber, o.selectionStartColumn, o.positionLineNumber, o.positionColumn],
+	};
+	function encode(value, level = 0) {
+		if (level > 12) { throw new NotData('too deep'); }
+		if (value === undefined) { return { undefined: 1 }; }
+		if (value === null || typeof value === 'string' || typeof value === 'boolean') { return value; }
+		if (typeof value === 'number') { return Number.isFinite(value) ? value : { number: String(value) }; }
+		if (typeof value === 'function') { throw new NotData('a function'); }
+		if (value instanceof RegExp) { return { regex: [value.source, value.flags] }; }
+		if (models.has(value)) { return { model: models.get(value) }; }
+		if (editors.has(value)) { return { editor: editors.get(value) }; }
+		const name = value.constructor?.name?.replace(/^_/, '');
+		if (named[name]) { return { [name]: named[name](value) }; }
+		if (Array.isArray(value)) { return value.map(x => encode(x, level + 1)); }
+		if (commandNames.has(value)) { return { command: commandNames.get(value) }; }
+		if (name === 'TextModelEditSource' || name === 'EditSources') { return { source: 1 }; }
+		const isPlain = [Object.prototype, null].includes(Object.getPrototypeOf(value));
+		if (!isPlain) {
+			if (typeof value.getEditOperations === 'function') { throw new NotData(`the command ${name}`); }
+			throw new NotData(`an instance of ${name || 'an unknown class'}`);
+		}
+		return Object.fromEntries(Object.keys(value).map(key => [key, encode(value[key], level + 1)]));
+	}
+
+	// ---------------------------------------------------------------------------------------------- State
+
+	function tokensOf(model) {
+		const count = model.getLineCount();
+		model.tokenization.forceTokenization(count);
+		const lines = [];
+		for (let line = 1; line <= count; line++) {
+			const tokens = model.tokenization.getLineTokens(line);
+			const list = [];
+			for (let index = 0; index < tokens.getCount(); index++) {
+				list.push([tokens.getStartOffset(index), tokens.getStandardTokenType(index), tokens.getLanguageId(index)]);
+			}
+			lines.push(list);
+		}
+		return lines;
+	}
+	function state() {
+		return quiet(() => {
+			const all = { models: [], editors: [] };
+			for (const [model, id] of models) {
+				if (model.isDisposed()) { all.models[id] = { disposed: 1 }; continue; }
+				const options = model.getOptions();
+				const one = {
+					text: model.getValue(1), eol: model.getEOL() === '\r\n' ? 'crlf' : 'lf', language: model.getLanguageId(),
+					options: [options.tabSize, options.indentSize, options.insertSpaces, options.trimAutoWhitespace],
+				};
+				if (tokenizers.has(one.language)) { one.tokens = tokensOf(model); }
+				all.models[id] = one;
+			}
+			for (const [editor, id] of editors) {
+				const view = editor.getViewModel?.();
+				const model = editor.getModel?.();
+				all.editors[id] = view && model && !model.isDisposed()
+					? { model: models.get(model), selections: view.getSelections().map(named.Selection) }
+					: { closed: 1 };
+			}
+			return JSON.stringify(all);
+		});
+	}
+
+	// --------------------------------------------------------------------------------------------- Steps
+
+	function step(entry, args, run) {
+		if (!isOn || depth > 0) { return run(args); }
+		if (last !== undefined && state() !== last) { trace.reasons.add(`the state changed outside a step, before ${JSON.stringify(entry).slice(0, 80)}`); }
+		let data;
+		try { data = { ...entry, args: args.map(x => encode(x)) }; }
+		catch (error) {
+			if (!(error instanceof NotData)) { throw error; }
+			trace.reasons.add(`${entry.call ?? entry.command ?? entry.make ?? entry.language}: ${error.message}`);
+			data = { ...entry, args: [] };
+		}
+		let answer, failed;
+		depth++;
+		try { answer = run(args); }
+		catch (error) { failed = String(error?.message ?? error); }
+		finally { depth--; }
+		if (answer && typeof answer.then === 'function') { trace.reasons.add(`${entry.call ?? entry.command} answered later`); }
+		const after = { ...data };
+		if (failed !== undefined) { after.threw = failed; }
+		after.state = last = state();
+		trace.steps.push(after);
+		if (failed !== undefined) { throw new Error(failed); }
+		return answer;
+	}
+	const idOf = (map, object) => map.has(object) ? map.get(object) : undefined;
+	function hookMethods(prototype, keys, where) {
+		for (const key of keys) {
+			const original = prototype[key];
+			if (typeof original !== 'function') { console.log(`no method ${key}`); continue; }
+			prototype[key] = function (...args) {
+				if (!isOn || depth > 0) { return original.apply(this, args); }
+				const on = where(this);
+				if (!on) {
+					trace.reasons.add(`${key} on an object made outside the test`);
+					return quiet(() => original.apply(this, args));
+				}
+				return step({ ...on, call: key }, args, a => original.apply(this, a));
+			};
+		}
+	}
+	const onEditor = self => idOf(editors, self) !== undefined && { editor: editors.get(self) };
+	const onView = self => idOf(views, self) !== undefined && { editor: views.get(self) };
+	const onModel = self => idOf(models, self) !== undefined && { model: models.get(self) };
+
+	globalThis.__cursor = {
+		model: original => function (...args) {
+			if (!isOn || depth > 0) { return original.apply(this, args); }
+			// instantiateTextModel(services, text, languageId, options, uri)
+			return step({ make: 'model', id: models.size }, args.slice(1, 4), () => {
+				const model = original.apply(this, args);
+				models.set(model, models.size);
+				return model;
+			});
+		},
+		editor: original => function (...args) {
+			if (!isOn || depth > 0) { return original.apply(this, args); }
+			// instantiateTestCodeEditor(services, model, options)
+			const options = { ...(args[2] ?? {}) };
+			return step({ make: 'editor', id: editors.size }, [args[1], options], () => {
+				const editor = original.apply(this, args);
+				editors.set(editor, editors.size);
+				views.set(editor.getViewModel(), editors.get(editor));
+				return editor;
+			});
+		},
+		viewModel: prototype => hookMethods(prototype, ['type', 'compositionType', 'startComposition', 'endComposition', 'paste', 'cut',
+			'setSelections', 'executeEdits', 'executeCommand', 'executeCommands', 'setHiddenAreas', 'restoreCursorState',
+			'setCursorColumnSelectData', 'revealAllCursors', 'pushStackElement'], onView),
+		editorWidget: prototype => hookMethods(prototype, ['setSelection', 'setSelections', 'setPosition', 'trigger', 'executeEdits',
+			'executeCommand', 'executeCommands', 'updateOptions', 'setModel', 'pushUndoStop', 'popUndoStop', 'restoreViewState', 'dispose'], onEditor),
+		testEditor: prototype => hookMethods(prototype, ['runCommand'], onEditor),
+		textModel: prototype => hookMethods(prototype, ['setValue', 'undo', 'redo', 'applyEdits', 'pushEditOperations', 'setEOL', 'pushEOL',
+			'updateOptions', 'pushStackElement', 'popStackElement', 'detectIndentation', 'setLanguage', 'dispose'], onModel),
+		commands(namespace) {
+			for (const [name, command] of Object.entries(namespace)) {
+				if (command && typeof command === 'object') { commandNames.set(command, command.id ?? name); }
+				for (const key of ['runCoreEditorCommand', 'runEditorCommand']) {
+					const original = command?.[key];
+					if (typeof original !== 'function') { continue; }
+					command[key] = function (...args) {
+						if (!isOn || depth > 0) { return original.apply(this, args); }
+						const editor = views.has(args[0]) ? views.get(args[0]) : editors.get(args[1]);
+						if (editor === undefined) {
+							trace.reasons.add(`${command.id} on an editor made outside the test`);
+							return quiet(() => original.apply(this, args));
+						}
+						return step({ editor, command: commandNames.get(command) }, [key === 'runEditorCommand' ? args[2] : args[1]], () => original.apply(this, args));
+					};
+				}
+			}
+		},
+		language(prototype, key, name) {
+			const original = prototype[key];
+			prototype[key] = function (...args) { return step({ language: name }, args, a => original.apply(this, a)); };
+		},
+		tokenizers(registry) {
+			for (const key of ['register', 'registerFactory']) {
+				const original = registry[key];
+				registry[key] = function (...args) {
+					if (isOn) { tokenizers.add(args[0]); }
+					return step({ language: 'colours' }, [args[0]], () => original.apply(this, args));
+				};
+			}
+		},
+		start() { reset(); isOn = true; },
+		stop(passed) {
+			isOn = false;
+			if (!passed) { trace.reasons.add('the test itself did not pass'); }
+			if (trace.steps.length === 0) { trace.reasons.add('nothing was recorded'); }
+			return { reasons: [...trace.reasons], steps: trace.steps };
+		},
+	};
+})();

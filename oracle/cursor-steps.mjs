@@ -1,0 +1,154 @@
+// Turns what `cursor.mjs` recorded into steps that the C tests can play.
+//
+// Usage: node oracle/cursor-steps.mjs OUTPUT LANGUAGES RECORDED...
+//
+// The languages that the tests make are written once in LANGUAGES, one on each line, and a step names the line from
+// zero: many tests make the same one.
+//
+// Every step is an array: its name, the model or editor, and what went in. After it come the steps that say what is
+// there now, only when it changed: `text`, as what is different from before; `cursors`, every selection; and `tokens`,
+// the colours of each line when the language has its own. Lines and columns count from one, and columns are units of
+// UTF-16, as in Monaco. What phase 2b does not have is a `skip` with its name, so that it can be counted.
+import fs from 'node:fs';
+import { convert } from './convert.mjs';
+import { difference } from './lib.mjs';
+
+const [output, languagesOutput, ...inputs] = process.argv.slice(2);
+const languages = new Map(); // From its JSON to its line.
+
+// ---------------------------------------------------------------------------------------------- Values
+
+const selection = value => value?.Selection ?? (value?.Range ? [value.Range[0], value.Range[1], value.Range[2], value.Range[3]] : undefined);
+const place = value => value?.Position ?? (value?.lineNumber !== undefined ? [value.lineNumber, value.column] : undefined);
+
+// A value of the recorder, back as plain JSON: places and ranges as lists, and what has no meaning here as null.
+function plain(value) {
+	if (Array.isArray(value)) { return value.map(plain); }
+	if (value === null || typeof value !== 'object') { return value; }
+	if (value.undefined) { return null; }
+	if (value.Position) { return value.Position; }
+	if (value.Range) { return value.Range; }
+	if (value.Selection) { return value.Selection; }
+	if (value.regex) { return new RegExp(value.regex[0], value.regex[1]); }
+	return Object.fromEntries(Object.entries(value).map(([key, inner]) => [key, plain(inner)]));
+}
+
+// The rules of a language that a test gives, in the form of `grammars/`.
+function language(name, conf) {
+	const { numbers, text } = convert({ name, language: { tokenizer: { root: [] } }, conf: plain(conf) });
+	const made = JSON.stringify({ name, numbers, text: text.toString() });
+	if (!languages.has(made)) { languages.set(made, languages.size); }
+	return languages.get(made);
+}
+
+const edit = value => {
+	const one = plain(value);
+	return [...one.range, one.text ?? '', one.forceMoveMarkers === true];
+};
+
+// --------------------------------------------------------------------------------------------- Steps
+
+// What a call does, as a step. `undefined` is one that this phase does not play.
+const calls = {
+	setSelections: (s, on) => ['select', on, s.args[s.args.length - 1].map(selection)],
+	setSelection: (s, on) => ['select', on, [selection(s.args[0])]],
+	setPosition: (s, on) => ['select', on, [[...place(s.args[0]), ...place(s.args[0])]]],
+	type: (s, on) => ['type', on, s.args[0]],
+	compositionType: (s, on) => ['compose', on, s.args[0], s.args[1], s.args[2], s.args[3]],
+	startComposition: (s, on) => ['composing', on, true],
+	endComposition: (s, on) => ['composing', on, false],
+	paste: (s, on) => ['paste', on, s.args[0], s.args[1] === true, plain(s.args[2]) ?? null],
+	cut: (s, on) => ['cut', on],
+	trigger(s, on) {
+		const [, what, payload] = plain(s.args);
+		if (what === 'type') { return ['type', on, payload.text]; }
+		if (what === 'paste') { return ['paste', on, payload.text, payload.pasteOnNewLine === true, payload.multicursorText ?? null]; }
+		return undefined;
+	},
+	executeEdits: (s, on) => s.args.length === 2 || s.args[2] === null || Array.isArray(plain(s.args[2]))
+		? ['edits', on, s.args[1].map(edit), s.args[2] ? plain(s.args[2]) : null] : undefined,
+	applyEdits: (s, on) => s.args.length === 1 ? ['model_edits', on, s.args[0].map(edit)] : undefined,
+	undo: (s, on) => ['undo', on],
+	redo: (s, on) => ['redo', on],
+	setValue: (s, on) => typeof s.args[0] === 'string' ? ['set', on, s.args[0]] : undefined,
+	setEOL: (s, on) => ['newline', on, s.args[0] === 1, false],
+	pushEOL: (s, on) => ['newline', on, s.args[0] === 1, true],
+	pushStackElement: (s, on) => ['undo_stop', on],
+	pushUndoStop: (s, on) => ['undo_stop', on],
+	updateOptions: (s, on) => ['options', on, plain(s.args[0])],
+	dispose: (s, on) => ['dispose', on],
+};
+
+function stepOf(s, ids) {
+	if (s.make === 'model') {
+		const [text, languageId, options] = s.args;
+		return ['model', ids.model(s.id), typeof text === 'string' ? null : 'from a buffer', plain(languageId) ?? null, plain(options) ?? null];
+	}
+	if (s.make === 'editor') { return ['editor', ids.editor(s.id), ids.model(s.args[0]?.model), plain(s.args[1])]; }
+	if (s.language === 'register') { return undefined; }
+	if (s.language === 'configure') { return ['language', language(s.args[0], s.args[1])]; }
+	if (s.language === 'colours') { return ['colours', s.args[0]]; }
+	const on = s.editor !== undefined ? ids.editor(s.editor) : ids.model(s.model);
+	if (s.command !== undefined) { return ['command', on, s.command, plain(s.args[0]) ?? null]; }
+	if (s.call === 'runCommand') { return ['command', on, s.args[0].command, plain(s.args[1]) ?? null]; }
+	const make = calls[s.call];
+	return make ? make(s, on) : undefined;
+}
+
+// What is there now, as steps, only for what changed.
+function told(state, before) {
+	const steps = [];
+	state.models.forEach((model, id) => {
+		const old = before.models[id];
+		if (!model || model.disposed) { return; }
+		if (old?.text !== model.text) {
+			steps.push(['text', `m${id}`, ...difference(old?.text ?? '', model.text)]);
+		}
+		if (old?.eol !== model.eol) { steps.push(['newline_is', `m${id}`, model.eol === 'crlf']); }
+		if (JSON.stringify(old?.options) !== JSON.stringify(model.options)) { steps.push(['indentation', `m${id}`, ...model.options]); }
+		if (old?.language !== model.language) { steps.push(['language_is', `m${id}`, model.language]); }
+		if (model.tokens && JSON.stringify(old?.tokens) !== JSON.stringify(model.tokens)) {
+			steps.push(['tokens', `m${id}`, model.tokens]);
+		}
+	});
+	state.editors.forEach((editor, id) => {
+		const old = before.editors[id];
+		if (!editor || editor.closed) { return; }
+		if (JSON.stringify(old?.selections) !== JSON.stringify(editor.selections)) {
+			steps.push(['cursors', `e${id}`, editor.selections]);
+		}
+	});
+	return steps;
+}
+
+const tests = [];
+const skipped = new Map();
+for (const input of inputs) {
+	for (const line of fs.readFileSync(input, 'utf8').split('\n').filter(Boolean)) {
+		const recorded = JSON.parse(line);
+		if (recorded.reasons.length > 0) { continue; }
+		const ids = { model: id => id === undefined ? null : `m${id}`, editor: id => `e${id}` };
+		let before = { models: [], editors: [] };
+		const steps = [];
+		for (const s of recorded.steps) {
+			const step = stepOf(s, ids);
+			if (step === undefined && s.language === 'register') { continue; }
+			if (step === undefined) {
+				const name = s.call ?? s.command ?? s.make ?? s.language;
+				skipped.set(name, (skipped.get(name) ?? 0) + 1);
+				steps.push(['skip', name]);
+			} else {
+				steps.push(step);
+			}
+			if (s.threw !== undefined) { steps.push(['threw', s.threw]); }
+			const state = JSON.parse(s.state);
+			steps.push(...told(state, before));
+			before = state;
+		}
+		tests.push({ file: recorded.file.split('/').pop(), title: recorded.title, steps });
+	}
+}
+fs.writeFileSync(output, tests.map(test => JSON.stringify(test)).join('\n') + '\n');
+fs.writeFileSync(languagesOutput, [...languages.keys()].join('\n') + '\n');
+console.log(`${tests.length} tests`);
+for (const [name, count] of [...skipped].sort((a, b) => b[1] - a[1])) { console.log(String(count).padStart(5), 'skip', name); }

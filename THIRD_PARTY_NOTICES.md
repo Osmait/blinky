@@ -11,6 +11,9 @@ Everything here that others made, with its version and its license. Nothing ente
 | Patterns of the grammars of monaco-editor and of the language files of VS Code | `parity/recorded/patterns.jsonl` | monaco-editor 0.57.0 and the commit below | MIT |
 | Words, indentation and Enter in lines of the fixtures of VS Code, with its answers | `parity/recorded/rules.jsonl` | the same as above and below | MIT |
 | Grammars and lines of the tests of VS Code about Monarch | `parity/recorded/monarch.jsonl` | the commit below | MIT |
+| The tests of VS Code about brackets and Enter, with their small languages | `parity/recorded/supports.jsonl` | the commit below | MIT |
+| Visible columns of the lines of the tests of VS Code | `parity/recorded/columns.jsonl` | the commit below | MIT |
+| What the tests of VS Code about the cursor do and expect, and their small languages | `parity/recorded/cursor.jsonl`, `parity/recorded/cursor-languages.jsonl` | the commit below | MIT |
 | What the tests of VS Code about text do and expect | `parity/recorded/` | `efda38e70c05a91a89e6d8261990aa2463b935bd` | MIT |
 
 ## Unicode License V3

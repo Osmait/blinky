@@ -1,0 +1,665 @@
+// The tests of Monaco about the cursor, as `oracle/cursor.mjs` recorded them and
+// `oracle/cursor-steps.mjs` wrote their steps. After each step the text and the selections are
+// compared. A test with a step that is not here yet is counted apart, with the reason.
+#include "base/arena.h"
+#include "base/memory.h"
+#include "base/result.h"
+#include "base/units.h"
+#include "edit/cursor.h"
+#include "edit/editor.h"
+#include "edit/moves.h"
+#include "json.h"
+#include "test.h"
+#include "text/app.h"
+#include "text/document.h"
+#include "text/positions.h"
+#include "text/reader.h"
+
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#define RECORD_BYTES_MAX (1U << 20U)
+#define NODES_MAX (1U << 17U)
+#define TEXT_BYTES_MAX (1U << 16U)
+#define MODELS_MAX 8U
+#define EDITORS_MAX 8U
+#define CURSORS_MAX 10000U
+#define REASONS_MAX 128U
+
+typedef struct model {
+    char name[8];
+    bk_document *document;
+    app_memory memory;
+    char expected[TEXT_BYTES_MAX];
+    uint32_t expected_bytes;
+    bool is_new; // Its text comes in the next step.
+    uint32_t tab_size;
+    uint32_t indent_size;
+    bool is_inserting_spaces;
+} model;
+
+typedef struct editor_slot {
+    char name[8];
+    model *model;
+    bk_editor editor;
+    void *memory;
+    uint64_t memory_bytes;
+} editor_slot;
+
+typedef struct reason {
+    char text[64];
+    uint32_t tests;
+} reason;
+
+typedef struct play {
+    json record;
+    const char *title;
+    uint32_t step; // From zero.
+    bool has_failed;
+    model models[MODELS_MAX];
+    editor_slot editors[EDITORS_MAX];
+} play;
+
+static char record_text[RECORD_BYTES_MAX];
+static json_node nodes[NODES_MAX];
+static play self;
+static reason reasons[REASONS_MAX];
+static uint32_t reasons_count;
+static bk_selection selections[CURSORS_MAX];
+
+// ------------------------------------------------------------------------------------ Reading JSON
+
+// Goes over the items of an array without starting from its first one each time.
+typedef struct items {
+    uint32_t node;
+    uint32_t left;
+} items;
+
+static items items_of(const json *record, uint32_t array) {
+    TEST_CHECK(record->nodes[array].kind == JSON_ARRAY);
+    return (items){.node = array + 1U, .left = record->nodes[array].count};
+}
+
+static uint32_t items_next(const json *record, items *each) {
+    if (each->left == 0) return JSON_NONE;
+    const uint32_t node = each->node;
+    each->node = record->nodes[node].next;
+    each->left -= 1;
+    return node;
+}
+
+static uint32_t at(const json *record, uint32_t array, uint32_t index) {
+    const uint32_t item = json_item(record, array, index);
+    TEST_CHECK(item != JSON_NONE);
+    return item;
+}
+
+static int64_t number(const json *record, uint32_t node) {
+    int64_t value = 0;
+    TEST_CHECK(json_integer(record, node, &value));
+    return value;
+}
+
+static bool is_null(const json *record, uint32_t node) {
+    return node == JSON_NONE || record->nodes[node].kind == JSON_NULL;
+}
+
+static void fail(const char *what) {
+    if (!self.has_failed) {
+        printf("%s\n  step %u: %s\n", self.title, self.step, what);
+    }
+    self.has_failed = true;
+}
+
+// ---------------------------------------------------------------------------- Models and editors
+
+static model *model_named(const char *name) {
+    for (uint32_t index = 0; index < MODELS_MAX; index += 1) {
+        if (strcmp(self.models[index].name, name) == 0) return &self.models[index];
+    }
+    return NULL;
+}
+
+static editor_slot *editor_named(const char *name) {
+    for (uint32_t index = 0; index < EDITORS_MAX; index += 1) {
+        if (strcmp(self.editors[index].name, name) == 0) return &self.editors[index];
+    }
+    return NULL;
+}
+
+static void name_read(const json *record, uint32_t node, char *name) {
+    const uint32_t size = json_text(record, node, name, 7);
+    TEST_CHECK(size < 8);
+    name[size] = '\0';
+}
+
+static bk_document *document_make(const char *text, uint32_t text_bytes, app_memory *memory) {
+    const bk_document_options options = {
+        .allocator = app_allocator(memory),
+        .limits = {.text_bytes_max = 1U << 20U,
+            .undo_records_max = 1000,
+            .edits_max = 1U << 14U,
+            .anchors_max = 2U * CURSORS_MAX},
+        .text = (const uint8_t *)text,
+        .text_bytes = text_bytes,
+    };
+    bk_document *document = NULL;
+    TEST_CHECK(bk_document_create(&options, &document) == BK_OK);
+    return document;
+}
+
+static void model_close(model *closed) {
+    if (closed->document != NULL) TEST_CHECK(bk_document_destroy(closed->document) == BK_OK);
+    *closed = (model){.name = ""};
+}
+
+static void editor_close(editor_slot *closed) {
+    if (closed->memory != NULL) {
+        bk_memory_allow(closed->memory, closed->memory_bytes);
+        free(closed->memory);
+    }
+    *closed = (editor_slot){.name = ""};
+}
+
+static bk_editor_settings settings_of(const model *of) {
+    return (bk_editor_settings){
+        .tab_size = of->tab_size,
+        .indent_size = of->indent_size,
+        .cursors_limit = 10000,
+        .page_size = 10,
+        .is_inserting_spaces = of->is_inserting_spaces,
+        .is_sticky_tab_stops = false,
+        .is_merging_overlaps = true,
+    };
+}
+
+static void editor_open(editor_slot *slot, model *of, const bk_editor_settings *settings) {
+    const bk_editor_options options = {
+        .document = of->document, .cursors_max = CURSORS_MAX, .settings = *settings};
+    bk_arena arena = bk_arena_measure();
+    (void)bk_editor_create(&arena, &options);
+    slot->memory_bytes = arena.used_bytes;
+    slot->memory = aligned_alloc(64, (size_t)((arena.used_bytes + 63U) / 64U * 64U));
+    TEST_CHECK(slot->memory != NULL);
+    arena = bk_arena_open(slot->memory, slot->memory_bytes);
+    slot->editor = bk_editor_create(&arena, &options);
+    bk_arena_seal(&arena);
+    slot->model = of;
+}
+
+// ---------------------------------------------------------------------------------------- Places
+
+// Monaco: `TextModel.validatePosition`, from one and in units of UTF-16.
+static bk_spot spot_of(const bk_editor *editor, int64_t line, int64_t column) {
+    const bk_reader reader = bk_document_reader(editor->document);
+    const bk_moves moves = {.reader = &reader, .tab_size = editor->settings.tab_size};
+    const uint32_t count = bk_line_count(&reader);
+    if (line < 1) return (bk_spot){.line = {0}, .column = 0};
+    if (line > (int64_t)count) {
+        const bk_line last = {count - 1U};
+        return (bk_spot){.line = last, .column = bk_moves_line_bytes(&moves, last)};
+    }
+    const bk_line at_line = {(uint32_t)line - 1U};
+    const uint32_t units = column < 1 ? 0 : (uint32_t)(column - 1);
+    return (bk_spot){.line = at_line, .column = bk_moves_column_of_units(&moves, at_line, units)};
+}
+
+static bk_spot spot_read(const json *record, const bk_editor *editor, uint32_t node) {
+    if (record->nodes[node].kind == JSON_OBJECT) {
+        return spot_of(editor, number(record, json_member(record, node, "lineNumber")),
+            number(record, json_member(record, node, "column")));
+    }
+    return spot_of(
+        editor, number(record, at(record, node, 0)), number(record, at(record, node, 1)));
+}
+
+static void spot_write(const bk_editor *editor, bk_spot spot, int64_t *line, int64_t *column) {
+    const bk_reader reader = bk_document_reader(editor->document);
+    const bk_moves moves = {.reader = &reader, .tab_size = editor->settings.tab_size};
+    *line = (int64_t)spot.line.at + 1;
+    *column = (int64_t)bk_moves_units(&moves, spot) + 1;
+}
+
+// -------------------------------------------------------------------------------------- Commands
+
+typedef struct command_name {
+    const char *name;
+    bk_do_kind kind;
+    bool is_selecting;
+} command_name;
+
+// The commands with no arguments, or with only a position.
+static const command_name command_names[] = {
+    {"_moveTo", BK_DO_MOVE_TO, false},
+    {"_moveToSelect", BK_DO_MOVE_TO, true},
+    {"_lastCursorMoveToSelect", BK_DO_LAST_MOVE_TO, true},
+    {"cursorLeft", BK_DO_LEFT, false},
+    {"cursorLeftSelect", BK_DO_LEFT, true},
+    {"cursorRight", BK_DO_RIGHT, false},
+    {"cursorRightSelect", BK_DO_RIGHT, true},
+    {"cursorUp", BK_DO_UP, false},
+    {"cursorUpSelect", BK_DO_UP, true},
+    {"cursorDown", BK_DO_DOWN, false},
+    {"cursorDownSelect", BK_DO_DOWN, true},
+    {"cursorHome", BK_DO_HOME, false},
+    {"cursorHomeSelect", BK_DO_HOME, true},
+    {"cursorEnd", BK_DO_END, false},
+    {"cursorEndSelect", BK_DO_END, true},
+    {"cursorLineStart", BK_DO_LINE_START, false},
+    {"cursorLineStartSelect", BK_DO_LINE_START, true},
+    {"cursorLineEnd", BK_DO_LINE_END, false},
+    {"cursorLineEndSelect", BK_DO_LINE_END, true},
+    {"cursorTop", BK_DO_TOP, false},
+    {"cursorTopSelect", BK_DO_TOP, true},
+    {"cursorBottom", BK_DO_BOTTOM, false},
+    {"cursorBottomSelect", BK_DO_BOTTOM, true},
+    {"SelectAll", BK_DO_SELECT_ALL, false},
+    {"_lineSelect", BK_DO_LINE_SELECT, false},
+    {"_lineSelectDrag", BK_DO_LINE_SELECT, true},
+    {"lastCursorLineSelect", BK_DO_LAST_LINE_SELECT, false},
+    {"lastCursorLineSelectDrag", BK_DO_LAST_LINE_SELECT, true},
+    {"expandLineSelection", BK_DO_EXPAND_LINE, false},
+    {"cursorColumnSelectLeft", BK_DO_COLUMN_LEFT, false},
+    {"cursorColumnSelectRight", BK_DO_COLUMN_RIGHT, false},
+    {"cursorColumnSelectUp", BK_DO_COLUMN_UP, false},
+    {"cursorColumnSelectDown", BK_DO_COLUMN_DOWN, false},
+    {"cancelSelection", BK_DO_CANCEL, false},
+    {"removeSecondaryCursors", BK_DO_ONE_CURSOR, false},
+    {"editor.action.insertCursorAbove", BK_DO_ADD_UP, false},
+    {"editor.action.insertCursorBelow", BK_DO_ADD_DOWN, false},
+    {"createCursor", BK_DO_CREATE_CURSOR, false},
+};
+
+typedef struct cursor_move {
+    const char *to;
+    bk_do_kind kind;
+} cursor_move;
+
+static const cursor_move cursor_moves[] = {
+    {"left", BK_DO_LEFT},
+    {"right", BK_DO_RIGHT},
+    {"up", BK_DO_UP},
+    {"down", BK_DO_DOWN},
+    {"prevBlankLine", BK_DO_BLANK_BEFORE},
+    {"nextBlankLine", BK_DO_BLANK_AFTER},
+    {"wrappedLineStart", BK_DO_ROW_START},
+    {"wrappedLineFirstNonWhitespaceCharacter", BK_DO_ROW_FIRST_TEXT},
+    {"wrappedLineColumnCenter", BK_DO_ROW_CENTER},
+    {"wrappedLineEnd", BK_DO_ROW_END},
+    {"wrappedLineLastNonWhitespaceCharacter", BK_DO_ROW_LAST_TEXT},
+};
+
+static bool flag_of(const json *record, uint32_t object, const char *key) {
+    const uint32_t node = object == JSON_NONE ? JSON_NONE : json_member(record, object, key);
+    return node != JSON_NONE && record->nodes[node].kind == JSON_TRUE;
+}
+
+// Monaco: `CursorMove.parse`. False if it is not here yet.
+static bool cursor_move_read(const json *record, uint32_t args, bk_do *command) {
+    char to[48] = "";
+    const uint32_t size = json_text(record, json_member(record, args, "to"), to, sizeof(to) - 1U);
+    to[size] = '\0';
+    const uint32_t by = json_member(record, args, "by");
+    const uint32_t value = json_member(record, args, "value");
+    command->count = is_null(record, value) ? 1U : (uint32_t)number(record, value);
+    if (command->count == 0) command->count = 1;
+    command->is_selecting = flag_of(record, args, "select");
+    for (uint32_t index = 0; index < sizeof(cursor_moves) / sizeof(cursor_moves[0]); index += 1) {
+        if (strcmp(cursor_moves[index].to, to) != 0) continue;
+        command->kind = cursor_moves[index].kind;
+        if (!is_null(record, by) && json_is_text(record, by, "halfLine")) {
+            if (command->kind == BK_DO_LEFT) command->kind = BK_DO_LEFT_HALF;
+            if (command->kind == BK_DO_RIGHT) command->kind = BK_DO_RIGHT_HALF;
+        }
+        return true;
+    }
+    return false;
+}
+
+// The command of a step, or false if it is not here yet.
+static bool command_read(
+    const json *record, uint32_t step, const bk_editor *editor, bk_do *command) {
+    const uint32_t name = at(record, step, 2);
+    const uint32_t args = json_item(record, step, 3);
+    const bool has_args = !is_null(record, args);
+    *command = (bk_do){.count = 1};
+    if (json_is_text(record, name, "cursorMove")) return cursor_move_read(record, args, command);
+    if (json_is_text(record, name, "columnSelect")) {
+        command->kind = BK_DO_COLUMN_SELECT;
+        if (editor != NULL)
+            command->spot = spot_read(record, editor, json_member(record, args, "position"));
+        command->visible = (uint32_t)(number(record, json_member(record, args, "mouseColumn")) - 1);
+        command->is_continuing = flag_of(record, args, "doColumnSelect");
+        return true;
+    }
+    for (uint32_t index = 0; index < sizeof(command_names) / sizeof(command_names[0]); index += 1) {
+        if (!json_is_text(record, name, command_names[index].name)) continue;
+        command->kind = command_names[index].kind;
+        command->is_selecting = command_names[index].is_selecting;
+        const uint32_t position = has_args ? json_member(record, args, "position") : JSON_NONE;
+        if (editor != NULL && position != JSON_NONE) {
+            command->spot = spot_read(record, editor, position);
+        }
+        command->is_sticky = flag_of(record, args, "sticky");
+        command->is_whole_line = flag_of(record, args, "wholeLine");
+        return true;
+    }
+    return false;
+}
+
+// ------------------------------------------------------------------------------- What is missing
+
+static void reason_add(const char *kind, const json *record, uint32_t name) {
+    char text[64] = "";
+    uint32_t size = (uint32_t)snprintf(text, sizeof(text), "%s ", kind);
+    if (name != JSON_NONE && record->nodes[name].kind == JSON_STRING) {
+        size += json_text(record, name, text + size, (uint32_t)sizeof(text) - size - 1U);
+    }
+    text[size < sizeof(text) ? size : sizeof(text) - 1U] = '\0';
+    for (uint32_t index = 0; index < reasons_count; index += 1) {
+        if (strcmp(reasons[index].text, text) != 0) continue;
+        reasons[index].tests += 1;
+        return;
+    }
+    TEST_CHECK(reasons_count < REASONS_MAX);
+    (void)memcpy(reasons[reasons_count].text, text, sizeof(text));
+    reasons[reasons_count].tests = 1;
+    reasons_count += 1;
+}
+
+static const char *const editor_options[] = {
+    "stickyTabStops", "multiCursorMergeOverlapping", "multiCursorLimit"};
+
+static bool editor_options_known(const json *record, uint32_t options) {
+    if (is_null(record, options)) return true;
+    const json_node *object = &record->nodes[options];
+    uint32_t key = options + 1U;
+    for (uint32_t index = 0; index < object->count; index += 1) {
+        bool is_known = false;
+        for (uint32_t known = 0; known < sizeof(editor_options) / sizeof(editor_options[0]);
+            known += 1) {
+            is_known = is_known || json_is_text(record, key, editor_options[known]);
+        }
+        if (!is_known) {
+            reason_add("editor option", record, key);
+            return false;
+        }
+        key = record->nodes[key + 1U].next; // After the value.
+    }
+    return true;
+}
+
+static const char *const outcomes[] = {
+    "text", "newline_is", "indentation", "language_is", "cursors", "model", "dispose", "select"};
+
+// Whether every step of the test can be played here.
+static bool test_known(const json *record, uint32_t steps) {
+    items each = items_of(record, steps);
+    for (uint32_t step = items_next(record, &each); step != JSON_NONE;
+        step = items_next(record, &each)) {
+        const uint32_t kind = at(record, step, 0);
+        if (json_is_text(record, kind, "command")) {
+            bk_do command;
+            if (command_read(record, step, NULL, &command)) continue;
+            reason_add("command", record, at(record, step, 2));
+            return false;
+        }
+        if (json_is_text(record, kind, "editor")) {
+            if (editor_options_known(record, json_item(record, step, 3))) continue;
+            return false;
+        }
+        bool is_known = false;
+        for (uint32_t index = 0; index < sizeof(outcomes) / sizeof(outcomes[0]); index += 1) {
+            is_known = is_known || json_is_text(record, kind, outcomes[index]);
+        }
+        if (is_known) continue;
+        reason_add("step", record, kind);
+        return false;
+    }
+    return true;
+}
+
+// ----------------------------------------------------------------------------------------- Steps
+
+static void text_step(const json *record, uint32_t step) {
+    char name[8];
+    name_read(record, at(record, step, 1), name);
+    model *of = model_named(name);
+    TEST_CHECK(of != NULL);
+    const uint32_t start = (uint32_t)number(record, at(record, step, 2));
+    const uint32_t removed = (uint32_t)number(record, at(record, step, 3));
+    static char added[TEXT_BYTES_MAX];
+    const uint32_t added_bytes = json_text(record, at(record, step, 4), added, TEXT_BYTES_MAX);
+    TEST_CHECK(start + removed <= of->expected_bytes);
+    TEST_CHECK(of->expected_bytes - removed + added_bytes < TEXT_BYTES_MAX);
+    (void)memmove(of->expected + start + added_bytes, of->expected + start + removed,
+        of->expected_bytes - start - removed);
+    (void)memcpy(of->expected + start, added, added_bytes);
+    of->expected_bytes = of->expected_bytes - removed + added_bytes;
+    if (of->is_new) {
+        TEST_CHECK(bk_document_destroy(of->document) == BK_OK);
+        of->document = document_make(of->expected, of->expected_bytes, &of->memory);
+        return;
+    }
+    static uint8_t text[TEXT_BYTES_MAX];
+    const bk_reader reader = bk_document_reader(of->document);
+    const uint64_t size = bk_reader_copy(&reader, (bk_byte){0}, text, TEXT_BYTES_MAX);
+    if (size != of->expected_bytes || memcmp(text, of->expected, (size_t)size) != 0)
+        fail("the text");
+}
+
+static void indentation_step(const json *record, uint32_t step) {
+    char name[8];
+    name_read(record, at(record, step, 1), name);
+    model *of = model_named(name);
+    TEST_CHECK(of != NULL);
+    of->tab_size = (uint32_t)number(record, at(record, step, 2));
+    of->indent_size = (uint32_t)number(record, at(record, step, 3));
+    of->is_inserting_spaces = record->nodes[at(record, step, 4)].kind == JSON_TRUE;
+    for (uint32_t index = 0; index < EDITORS_MAX; index += 1) {
+        editor_slot *slot = &self.editors[index];
+        if (slot->model != of) continue;
+        slot->editor.settings.tab_size = of->tab_size;
+        slot->editor.settings.indent_size = of->indent_size;
+        slot->editor.settings.is_inserting_spaces = of->is_inserting_spaces;
+    }
+}
+
+static void editor_step(const json *record, uint32_t step) {
+    editor_slot *slot = editor_named("");
+    TEST_CHECK(slot != NULL);
+    name_read(record, at(record, step, 1), slot->name);
+    char name[8];
+    name_read(record, at(record, step, 2), name);
+    model *of = model_named(name);
+    TEST_CHECK(of != NULL);
+    bk_editor_settings settings = settings_of(of);
+    const uint32_t options = json_item(record, step, 3);
+    if (!is_null(record, options)) {
+        settings.is_sticky_tab_stops = flag_of(record, options, "stickyTabStops");
+        const uint32_t merging = json_member(record, options, "multiCursorMergeOverlapping");
+        if (merging != JSON_NONE)
+            settings.is_merging_overlaps = flag_of(record, options, "multiCursorMergeOverlapping");
+        const uint32_t limit = json_member(record, options, "multiCursorLimit");
+        if (limit != JSON_NONE) settings.cursors_limit = (uint32_t)number(record, limit);
+    }
+    editor_open(slot, of, &settings);
+}
+
+static editor_slot *editor_of(const json *record, uint32_t step) {
+    char name[8];
+    name_read(record, at(record, step, 1), name);
+    editor_slot *slot = editor_named(name);
+    TEST_CHECK(slot != NULL);
+    return slot;
+}
+
+static bk_selection selection_read(const json *record, const bk_editor *editor, uint32_t node) {
+    return (bk_selection){
+        .anchor = spot_of(
+            editor, number(record, at(record, node, 0)), number(record, at(record, node, 1))),
+        .place = spot_of(
+            editor, number(record, at(record, node, 2)), number(record, at(record, node, 3))),
+    };
+}
+
+static void select_step(const json *record, uint32_t step) {
+    editor_slot *slot = editor_of(record, step);
+    const uint32_t list = at(record, step, 2);
+    uint32_t count = 0;
+    items each = items_of(record, list);
+    for (uint32_t item = items_next(record, &each); item != JSON_NONE;
+        item = items_next(record, &each)) {
+        TEST_CHECK(count < CURSORS_MAX);
+        selections[count] = selection_read(record, &slot->editor, item);
+        count += 1;
+    }
+    if (count > 0) (void)bk_editor_select(&slot->editor, selections, count);
+}
+
+static void cursors_step(const json *record, uint32_t step) {
+    editor_slot *slot = editor_of(record, step);
+    const uint32_t list = at(record, step, 2);
+    const uint32_t count = bk_editor_selections(&slot->editor, selections, CURSORS_MAX);
+    if (count != record->nodes[list].count) {
+        fail("how many cursors");
+        return;
+    }
+    uint32_t index = 0;
+    items each = items_of(record, list);
+    for (uint32_t item = items_next(record, &each); item != JSON_NONE;
+        item = items_next(record, &each)) {
+        int64_t got[4];
+        spot_write(&slot->editor, selections[index].anchor, &got[0], &got[1]);
+        spot_write(&slot->editor, selections[index].place, &got[2], &got[3]);
+        for (uint32_t part = 0; part < 4; part += 1) {
+            if (got[part] == number(record, at(record, item, part))) continue;
+            static char what[128];
+            (void)snprintf(what, sizeof(what), "cursor %u is [%lld, %lld, %lld, %lld]", index,
+                (long long)got[0], (long long)got[1], (long long)got[2], (long long)got[3]);
+            fail(what);
+            return;
+        }
+        index += 1;
+    }
+}
+
+static void dispose_step(const json *record, uint32_t step) {
+    char name[8];
+    name_read(record, at(record, step, 1), name);
+    model *closed = model_named(name);
+    if (closed != NULL) {
+        model_close(closed);
+        return;
+    }
+    editor_slot *slot = editor_named(name);
+    TEST_CHECK(slot != NULL);
+    editor_close(slot);
+}
+
+static void model_step(const json *record, uint32_t step) {
+    model *opened = model_named("");
+    TEST_CHECK(opened != NULL);
+    name_read(record, at(record, step, 1), opened->name);
+    opened->document = document_make("", 0, &opened->memory);
+    opened->expected_bytes = 0;
+    opened->is_new = true;
+    opened->tab_size = 4;
+    opened->indent_size = 4;
+    opened->is_inserting_spaces = true;
+}
+
+static void step_play(const json *record, uint32_t step) {
+    const uint32_t kind = at(record, step, 0);
+    const bool is_text = json_is_text(record, kind, "text");
+    if (!is_text && !json_is_text(record, kind, "indentation")) {
+        for (uint32_t index = 0; index < MODELS_MAX; index += 1) self.models[index].is_new = false;
+    }
+    if (is_text) {
+        text_step(record, step);
+    } else if (json_is_text(record, kind, "indentation")) {
+        indentation_step(record, step);
+    } else if (json_is_text(record, kind, "model")) {
+        model_step(record, step);
+    } else if (json_is_text(record, kind, "editor")) {
+        editor_step(record, step);
+    } else if (json_is_text(record, kind, "command")) {
+        editor_slot *slot = editor_of(record, step);
+        bk_do command;
+        TEST_CHECK(command_read(record, step, &slot->editor, &command));
+        (void)bk_editor_do(&slot->editor, &command);
+    } else if (json_is_text(record, kind, "select")) {
+        select_step(record, step);
+    } else if (json_is_text(record, kind, "cursors")) {
+        cursors_step(record, step);
+    } else if (json_is_text(record, kind, "dispose")) {
+        dispose_step(record, step);
+    }
+}
+
+// ------------------------------------------------------------------------------------------ Files
+
+typedef struct totals {
+    uint32_t tests;
+    uint32_t played;
+    uint32_t failed;
+} totals;
+
+static void test_play(const json *record, totals *counts) {
+    static char title[256];
+    const uint32_t size = json_text(record, json_member(record, 0, "title"), title, 255);
+    title[size < 255 ? size : 255] = '\0';
+    const uint32_t steps = json_member(record, 0, "steps");
+    counts->tests += 1;
+    if (!test_known(record, steps)) return;
+    self.title = title;
+    self.has_failed = false;
+    self.step = 0;
+    items each = items_of(record, steps);
+    for (uint32_t step = items_next(record, &each); step != JSON_NONE;
+        step = items_next(record, &each)) {
+        step_play(record, step);
+        self.step += 1;
+    }
+    for (uint32_t index = 0; index < EDITORS_MAX; index += 1) editor_close(&self.editors[index]);
+    for (uint32_t index = 0; index < MODELS_MAX; index += 1) model_close(&self.models[index]);
+    counts->played += 1;
+    if (self.has_failed) counts->failed += 1;
+}
+
+static totals file_play(const char *path) {
+    FILE *file = fopen(path, "r");
+    TEST_CHECK(file != NULL);
+    totals counts = {0};
+    while (fgets(record_text, sizeof(record_text), file) != NULL) {
+        json record = {.text = record_text,
+            .text_bytes = (uint32_t)strlen(record_text),
+            .nodes = nodes,
+            .nodes_max = NODES_MAX};
+        TEST_CHECK(json_parse(&record));
+        self.record = record;
+        test_play(&record, &counts);
+    }
+    TEST_CHECK(fclose(file) == 0);
+    return counts;
+}
+
+static void reasons_print(void) {
+    for (uint32_t index = 0; index < reasons_count; index += 1) {
+        printf("  %4u  %s\n", reasons[index].tests, reasons[index].text);
+    }
+}
+
+int main(int argc, char **argv) {
+    const char *path = argc > 1 ? argv[1] : TEST_PARITY_FOLDER "/recorded/cursor.jsonl";
+    for (uint32_t index = 0; index < MODELS_MAX; index += 1)
+        self.models[index] = (model){.name = ""};
+    const totals counts = file_play(path);
+    printf("%u tests, %u played, %u failed\n", counts.tests, counts.played, counts.failed);
+    if (argc > 2) reasons_print();
+    return counts.failed == 0 ? EXIT_SUCCESS : EXIT_FAILURE;
+}

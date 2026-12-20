@@ -1,0 +1,446 @@
+#include "edit/editor.h"
+
+#include "base/arena.h"
+#include "base/assert.h"
+#include "base/units.h"
+#include "edit/columns.h"
+#include "edit/cursor.h"
+#include "edit/cursors.h"
+#include "edit/moves.h"
+#include "text/blocks.h"
+#include "text/document.h"
+#include "text/positions.h"
+#include "text/reader.h"
+
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+
+bk_editor bk_editor_create(bk_arena *arena, const bk_editor_options *options) {
+    BK_ASSERT(options->settings.tab_size > 0);
+    BK_ASSERT(options->settings.cursors_limit > 0);
+    return (bk_editor){
+        .document = options->document,
+        .settings = options->settings,
+        .cursors = bk_cursors_create(arena, options->cursors_max),
+        .has_column_select = false,
+    };
+}
+
+static bk_moves editor_moves(const bk_editor *editor, const bk_reader *reader) {
+    BK_ASSERT(editor->settings.tab_size > 0);
+    BK_ASSERT(reader != NULL);
+    return (bk_moves){
+        .reader = reader,
+        .tab_size = editor->settings.tab_size,
+        .is_sticky_tab_stops = editor->settings.is_sticky_tab_stops,
+    };
+}
+
+bk_spot bk_editor_spot_valid(const bk_editor *editor, bk_spot spot) {
+    BK_ASSERT(editor->document != NULL);
+    const bk_reader reader = bk_document_reader(editor->document);
+    const bk_moves moves = editor_moves(editor, &reader);
+    const uint32_t count = bk_line_count(&reader);
+    if (spot.line.at >= count) {
+        const bk_line last = {count - 1U};
+        return (bk_spot){.line = last, .column = bk_moves_line_bytes(&moves, last)};
+    }
+    const uint32_t bytes = bk_moves_line_bytes(&moves, spot.line);
+    if (spot.column >= bytes) return (bk_spot){.line = spot.line, .column = bytes};
+    const uint32_t start = bk_line_start(&reader, spot.line).of[BK_SUM_BYTES];
+    // A letter of UTF-8 has at most four bytes, so its start is at most three before.
+    while (!bk_reader_is_place(&reader, (uint64_t)start + spot.column)) spot.column -= 1;
+    BK_ASSERT(spot.column < bytes);
+    return spot;
+}
+
+// The new cursors become the cursors, as `setStates` of Monaco: up to the limit, and joined.
+static bk_done editor_take(bk_editor *editor) {
+    BK_ASSERT(editor->cursors.next_count > 0);
+    const uint32_t max = editor->cursors.count_max;
+    const uint32_t limit = editor->settings.cursors_limit < max ? editor->settings.cursors_limit
+                                                                : max;
+    const bk_done done = {.cursors_left_out = bk_cursors_take(&editor->cursors, limit)};
+    if (editor->settings.is_merging_overlaps) bk_cursors_join(&editor->cursors);
+    editor->has_column_select = false;
+    BK_ASSERT(editor->cursors.count > 0);
+    return done;
+}
+
+static bk_cursor editor_primary(const bk_editor *editor) {
+    BK_ASSERT(editor->cursors.count > 0);
+    BK_ASSERT(editor->cursors.count <= editor->cursors.count_max);
+    return editor->cursors.cursors[0];
+}
+
+// Monaco: `CursorMoveCommands.line`. A whole line, or up to the line of the mouse.
+static bk_cursor editor_line(
+    const bk_moves *moves, const bk_cursor *cursor, bool is_selecting, bk_spot spot) {
+    BK_ASSERT(cursor != NULL);
+    const uint32_t count = bk_line_count(moves->reader);
+    BK_ASSERT(spot.line.at < count);
+    bk_spot below = {.line = {spot.line.at + 1U}, .column = 0};
+    if (below.line.at >= count) {
+        below = (bk_spot){.line = spot.line, .column = bk_moves_line_bytes(moves, spot.line)};
+    }
+    if (!is_selecting) {
+        return (bk_cursor){
+            .start_first = {.line = spot.line, .column = 0},
+            .start_last = below,
+            .place = below,
+            .start_leftover = 0,
+            .leftover = 0,
+            .start_kind = BK_START_LINE,
+        };
+    }
+    const bk_line entering = cursor->start_first.line;
+    if (spot.line.at < entering.at) {
+        return bk_cursor_moved(cursor, true, (bk_spot){.line = spot.line, .column = 0}, 0);
+    }
+    if (spot.line.at > entering.at) return bk_cursor_moved(cursor, true, below, 0);
+    return bk_cursor_moved(cursor, true, cursor->start_last, 0);
+}
+
+// Monaco: `CursorMoveCommands.moveTo`.
+static bk_cursor editor_move_to(
+    const bk_moves *moves, const bk_cursor *cursor, bool is_selecting, bk_spot spot) {
+    BK_ASSERT(cursor != NULL);
+    BK_ASSERT(spot.line.at < bk_line_count(moves->reader));
+    if (is_selecting && cursor->start_kind == BK_START_LINE) {
+        return editor_line(moves, cursor, true, spot);
+    }
+    // A selection of words is made by the commands of words, which come with the words of
+    // languages.
+    return bk_cursor_moved(cursor, is_selecting, spot, 0);
+}
+
+static bk_spot editor_row_spot(const bk_moves *moves, bk_do_kind kind, bk_spot place) {
+    BK_ASSERT(place.line.at < bk_line_count(moves->reader));
+    const uint32_t bytes = bk_moves_line_bytes(moves, place.line);
+    bk_spot spot = {.line = place.line, .column = 0};
+    if (kind == BK_DO_ROW_FIRST_TEXT) {
+        const uint32_t first = bk_moves_first_text(moves, place.line);
+        spot.column = first == UINT32_MAX ? 0 : first;
+    } else if (kind == BK_DO_ROW_CENTER) {
+        const uint32_t units = bk_moves_units(
+            moves, (bk_spot){.line = place.line, .column = bytes});
+        spot.column = bk_moves_column_of_units(moves, place.line, (units / 2U) + (units % 2U));
+    } else if (kind == BK_DO_ROW_END || kind == BK_DO_LINE_END) {
+        spot.column = bytes;
+    } else if (kind == BK_DO_ROW_LAST_TEXT) {
+        const uint32_t last = bk_moves_last_text(moves, place.line);
+        spot.column = last == UINT32_MAX ? 0 : last;
+    }
+    BK_ASSERT(spot.column <= bytes);
+    return spot;
+}
+
+static uint32_t editor_half_line(const bk_moves *moves, bk_line line) {
+    BK_ASSERT(line.at < bk_line_count(moves->reader));
+    const uint32_t bytes = bk_moves_line_bytes(moves, line);
+    const uint32_t units = bk_moves_units(moves, (bk_spot){.line = line, .column = bytes});
+    BK_ASSERT(units <= bytes);
+    return (units / 2U) + (units % 2U);
+}
+
+// The commands that move each cursor by itself.
+static bk_cursor editor_each(const bk_moves *moves, const bk_cursor *cursor, const bk_do *command) {
+    const bool is_selecting = command->is_selecting;
+    const uint32_t count = command->count == 0 ? 1 : command->count;
+    const bk_do_kind kind = command->kind;
+    BK_ASSERT(cursor != NULL);
+    if (kind == BK_DO_LEFT) return bk_moves_left(moves, cursor, is_selecting, count);
+    if (kind == BK_DO_RIGHT) return bk_moves_right(moves, cursor, is_selecting, count);
+    if (kind == BK_DO_LEFT_HALF || kind == BK_DO_RIGHT_HALF) {
+        const uint32_t half = editor_half_line(moves, cursor->place.line);
+        if (kind == BK_DO_LEFT_HALF) return bk_moves_left(moves, cursor, is_selecting, half);
+        return bk_moves_right(moves, cursor, is_selecting, half);
+    }
+    if (kind == BK_DO_UP) return bk_moves_up(moves, cursor, is_selecting, count);
+    if (kind == BK_DO_DOWN) return bk_moves_down(moves, cursor, is_selecting, count);
+    if (kind == BK_DO_BLANK_BEFORE) return bk_moves_blank_before(moves, cursor, is_selecting);
+    if (kind == BK_DO_BLANK_AFTER) return bk_moves_blank_after(moves, cursor, is_selecting);
+    if (kind == BK_DO_HOME) return bk_moves_home(moves, cursor, is_selecting);
+    if (kind == BK_DO_END) return bk_moves_end(moves, cursor, is_selecting, command->is_sticky);
+    if (kind == BK_DO_TOP) return bk_moves_top(moves, cursor, is_selecting);
+    if (kind == BK_DO_BOTTOM) return bk_moves_bottom(moves, cursor, is_selecting);
+    BK_ASSERT(kind >= BK_DO_ROW_START);
+    BK_ASSERT(kind <= BK_DO_LINE_END);
+    const bk_spot spot = editor_row_spot(moves, kind, cursor->place);
+    return bk_cursor_moved(cursor, is_selecting, spot, 0);
+}
+
+static bk_cursor editor_expand_line(const bk_moves *moves, const bk_cursor *cursor) {
+    BK_ASSERT(cursor != NULL);
+    const bk_selection selection = bk_cursor_selection(cursor);
+    const bk_line first = bk_selection_first(&selection).line;
+    const bk_line last_line = {bk_line_count(moves->reader) - 1U};
+    bk_spot end = {.line = {bk_selection_last(&selection).line.at + 1U}, .column = 0};
+    if (end.line.at > last_line.at) {
+        end = (bk_spot){.line = last_line, .column = bk_moves_line_bytes(moves, last_line)};
+    }
+    BK_ASSERT(end.line.at >= first.at);
+    const bk_spot start = {.line = first, .column = 0};
+    return bk_cursor_of((bk_selection){.anchor = start, .place = end});
+}
+
+static bk_cursor editor_cancel(const bk_cursor *cursor) {
+    BK_ASSERT(cursor->place.line.at < UINT32_MAX);
+    BK_ASSERT(cursor != NULL);
+    if (!bk_cursor_has_selection(cursor)) return *cursor;
+    const bk_selection here = {.anchor = cursor->place, .place = cursor->place};
+    return bk_cursor_of(here);
+}
+
+// Monaco: `createCursor`. A cursor inside of a selection takes it away; otherwise one more.
+static bk_done editor_create_cursor(
+    bk_editor *editor, const bk_moves *moves, bk_spot spot, bool is_whole_line) {
+    BK_ASSERT(spot.line.at < bk_line_count(moves->reader));
+    const bk_cursor primary = editor_primary(editor);
+    const bk_cursor added = is_whole_line ? editor_line(moves, &primary, false, spot)
+                                          : editor_move_to(moves, &primary, false, spot);
+    bk_cursors *cursors = &editor->cursors;
+    uint32_t removed = UINT32_MAX;
+    for (uint32_t index = 0; cursors->count > 1 && index < cursors->count; index += 1) {
+        const bk_selection selection = bk_cursor_selection(&cursors->cursors[index]);
+        const bool is_after = bk_spot_compare(bk_selection_first(&selection), added.place) <= 0;
+        if (is_after && bk_spot_compare(added.place, bk_selection_last(&selection)) <= 0) {
+            removed = index;
+            break;
+        }
+    }
+    bk_cursors_next_start(cursors);
+    for (uint32_t index = 0; index < cursors->count; index += 1) {
+        if (index != removed) bk_cursors_next_add(cursors, cursors->cursors[index]);
+    }
+    if (removed == UINT32_MAX) bk_cursors_next_add(cursors, added);
+    BK_ASSERT(cursors->next_count > 0);
+    return editor_take(editor);
+}
+
+static bk_done editor_add_cursors(bk_editor *editor, const bk_moves *moves, bool is_up) {
+    bk_cursors *cursors = &editor->cursors;
+    BK_ASSERT(cursors->count > 0);
+    bk_cursors_next_start(cursors);
+    for (uint32_t index = 0; index < cursors->count; index += 1) {
+        const bk_cursor *cursor = &cursors->cursors[index];
+        bk_cursors_next_add(cursors, *cursor);
+        bk_cursors_next_add(cursors,
+            is_up ? bk_moves_translate_up(moves, cursor) : bk_moves_translate_down(moves, cursor));
+    }
+    BK_ASSERT(cursors->next_count > 0);
+    return editor_take(editor);
+}
+
+// Every cursor stays, and the one added last changes.
+static bk_done editor_last_added(bk_editor *editor, const bk_moves *moves, const bk_do *command) {
+    bk_cursors *cursors = &editor->cursors;
+    const uint32_t last = bk_cursors_last_added(cursors);
+    BK_ASSERT(last < cursors->count);
+    bk_cursors_next_start(cursors);
+    for (uint32_t index = 0; index < cursors->count; index += 1) {
+        bk_cursor cursor = cursors->cursors[index];
+        if (index == last && command->kind == BK_DO_LAST_MOVE_TO) {
+            cursor = editor_move_to(moves, &cursor, true, command->spot);
+        } else if (index == last) {
+            cursor = editor_line(moves, &cursor, command->is_selecting, command->spot);
+        }
+        bk_cursors_next_add(cursors, cursor);
+    }
+    BK_ASSERT(command->kind == BK_DO_LAST_MOVE_TO || command->kind == BK_DO_LAST_LINE_SELECT);
+    return editor_take(editor);
+}
+
+static bk_done editor_each_all(bk_editor *editor, const bk_moves *moves, const bk_do *command) {
+    bk_cursors *cursors = &editor->cursors;
+    BK_ASSERT(cursors->count > 0);
+    bk_cursors_next_start(cursors);
+    for (uint32_t index = 0; index < cursors->count; index += 1) {
+        const bk_cursor *cursor = &cursors->cursors[index];
+        if (command->kind == BK_DO_LINE_START || command->kind == BK_DO_LINE_END) {
+            const bk_spot spot = editor_row_spot(moves, command->kind, cursor->place);
+            bk_cursors_next_add(cursors, bk_cursor_moved(cursor, command->is_selecting, spot, 0));
+        } else if (command->kind == BK_DO_EXPAND_LINE) {
+            bk_cursors_next_add(cursors, editor_expand_line(moves, cursor));
+        } else {
+            bk_cursors_next_add(cursors, editor_each(moves, cursor, command));
+        }
+    }
+    BK_ASSERT(cursors->next_count > 0);
+    return editor_take(editor);
+}
+
+// The commands whose answer is only one cursor, made from the primary one.
+static bk_done editor_primary_only(bk_editor *editor, const bk_moves *moves, const bk_do *command) {
+    BK_ASSERT(editor->cursors.count > 0);
+    const bk_cursor primary = editor_primary(editor);
+    bk_cursor cursor = primary;
+    if (command->kind == BK_DO_MOVE_TO) {
+        cursor = editor_move_to(moves, &primary, command->is_selecting, command->spot);
+    } else if (command->kind == BK_DO_LINE_SELECT) {
+        cursor = editor_line(moves, &primary, command->is_selecting, command->spot);
+    } else if (command->kind == BK_DO_CANCEL) {
+        cursor = editor_cancel(&primary);
+    } else if (command->kind == BK_DO_SELECT_ALL) {
+        const bk_line last = {bk_line_count(moves->reader) - 1U};
+        const bk_spot end = {.line = last, .column = bk_moves_line_bytes(moves, last)};
+        cursor = bk_cursor_of((bk_selection){.anchor = {.line = {0}, .column = 0}, .place = end});
+    }
+    BK_ASSERT(command->kind <= BK_DO_ONE_CURSOR);
+    bk_cursors_next_start(&editor->cursors);
+    bk_cursors_next_add(&editor->cursors, cursor);
+    return editor_take(editor);
+}
+
+// Monaco: `ColumnSelection.columnSelect`. A cursor on each line from one visible column to the
+// other, leaving out the lines that are too short.
+static bk_done editor_columns(bk_editor *editor, const bk_moves *moves, bk_column_select select) {
+    BK_ASSERT(select.from_line.at < bk_line_count(moves->reader));
+    BK_ASSERT(select.to_line.at < bk_line_count(moves->reader));
+    bk_cursors *cursors = &editor->cursors;
+    const bool is_reversed = select.from_line.at > select.to_line.at;
+    const uint32_t lines = (is_reversed ? select.from_line.at - select.to_line.at
+                                        : select.to_line.at - select.from_line.at) +
+                           1U;
+    const bool is_rtl = select.from_visible > select.to_visible;
+    const bool is_ltr = select.from_visible < select.to_visible;
+    bk_cursors_next_start(cursors);
+    for (uint32_t index = 0; index < lines; index += 1) {
+        const bk_line line = {
+            is_reversed ? select.from_line.at - index : select.from_line.at + index};
+        const bk_spot start = {.line = line,
+            .column = bk_columns_find(moves->reader, line, select.from_visible, moves->tab_size)};
+        const bk_spot end = {.line = line,
+            .column = bk_columns_find(moves->reader, line, select.to_visible, moves->tab_size)};
+        const uint32_t start_visible = bk_columns_visible(
+            moves->reader, line, start.column, moves->tab_size);
+        const uint32_t end_visible = bk_columns_visible(
+            moves->reader, line, end.column, moves->tab_size);
+        if (is_ltr && (start_visible > select.to_visible || end_visible < select.from_visible)) {
+            continue;
+        }
+        if (is_rtl && (end_visible > select.from_visible || start_visible < select.to_visible)) {
+            continue;
+        }
+        bk_cursors_next_add(cursors, bk_cursor_of((bk_selection){.anchor = start, .place = end}));
+    }
+    for (uint32_t index = 0; cursors->next_count == 0 && index < lines; index += 1) {
+        const bk_line line = {
+            is_reversed ? select.from_line.at - index : select.from_line.at + index};
+        const bk_spot end = {.line = line, .column = bk_moves_line_bytes(moves, line)};
+        bk_cursors_next_add(cursors, bk_cursor_of((bk_selection){.anchor = end, .place = end}));
+    }
+    const bk_done done = editor_take(editor);
+    editor->column_select = select;
+    editor->has_column_select = true;
+    return done;
+}
+
+// Monaco: `getCursorColumnSelectData`. The last column selection, or the primary cursor.
+static bk_column_select editor_column_last(const bk_editor *editor, const bk_moves *moves) {
+    BK_ASSERT(editor->cursors.count > 0);
+    if (editor->has_column_select) return editor->column_select;
+    const bk_cursor primary = editor_primary(editor);
+    const bk_spot from = primary.start_first;
+    BK_ASSERT(from.line.at < bk_line_count(moves->reader));
+    return (bk_column_select){
+        .from_line = from.line,
+        .from_visible = bk_columns_visible(moves->reader, from.line, from.column, moves->tab_size),
+        .to_line = primary.place.line,
+        .to_visible = bk_columns_visible(
+            moves->reader, primary.place.line, primary.place.column, moves->tab_size),
+    };
+}
+
+static uint32_t editor_widest(const bk_moves *moves, bk_line first, bk_line last) {
+    uint32_t widest = 0;
+    BK_ASSERT(first.at <= last.at);
+    for (uint32_t line = first.at; line <= last.at; line += 1) {
+        const bk_line at = {line};
+        const uint32_t end = bk_columns_visible(
+            moves->reader, at, bk_moves_line_bytes(moves, at), moves->tab_size);
+        if (end > widest) widest = end;
+    }
+    BK_ASSERT(widest < UINT32_MAX);
+    return widest;
+}
+
+static bk_done editor_column_command(
+    bk_editor *editor, const bk_moves *moves, const bk_do *command) {
+    BK_ASSERT(command->kind >= BK_DO_COLUMN_SELECT);
+    bk_column_select select = editor_column_last(editor, moves);
+    const uint32_t step = command->is_paged ? editor->settings.page_size : 1U;
+    const uint32_t last = bk_line_count(moves->reader) - 1U;
+    if (command->kind == BK_DO_COLUMN_SELECT) {
+        if (!command->is_continuing) {
+            select.from_line = command->spot.line;
+            select.from_visible = command->visible;
+        }
+        select.to_line = command->spot.line;
+        select.to_visible = command->visible;
+    } else if (command->kind == BK_DO_COLUMN_LEFT) {
+        if (select.to_visible > 0) select.to_visible -= 1;
+    } else if (command->kind == BK_DO_COLUMN_RIGHT) {
+        const bk_line first = select.from_line.at < select.to_line.at ? select.from_line
+                                                                      : select.to_line;
+        const bk_line end = select.from_line.at < select.to_line.at ? select.to_line
+                                                                    : select.from_line;
+        if (select.to_visible < editor_widest(moves, first, end)) select.to_visible += 1;
+    } else if (command->kind == BK_DO_COLUMN_UP) {
+        select.to_line.at = select.to_line.at > step ? select.to_line.at - step : 0;
+    } else {
+        BK_ASSERT(command->kind == BK_DO_COLUMN_DOWN);
+        select.to_line.at = last - select.to_line.at > step ? select.to_line.at + step : last;
+    }
+    return editor_columns(editor, moves, select);
+}
+
+bk_done bk_editor_do(bk_editor *editor, const bk_do *command) {
+    BK_ASSERT(editor->cursors.count > 0);
+    const bk_reader reader = bk_document_reader(editor->document);
+    const bk_moves moves = editor_moves(editor, &reader);
+    bk_do valid = *command;
+    valid.spot = bk_editor_spot_valid(editor, command->spot);
+    const bk_do_kind kind = command->kind;
+    BK_ASSERT(kind <= BK_DO_ONE_CURSOR);
+    if (kind == BK_DO_MOVE_TO || kind == BK_DO_LINE_SELECT || kind == BK_DO_CANCEL ||
+        kind == BK_DO_SELECT_ALL || kind == BK_DO_ONE_CURSOR) {
+        return editor_primary_only(editor, &moves, &valid);
+    }
+    if (kind == BK_DO_LAST_MOVE_TO || kind == BK_DO_LAST_LINE_SELECT) {
+        return editor_last_added(editor, &moves, &valid);
+    }
+    if (kind >= BK_DO_COLUMN_SELECT && kind <= BK_DO_COLUMN_DOWN) {
+        return editor_column_command(editor, &moves, &valid);
+    }
+    if (kind == BK_DO_ADD_UP || kind == BK_DO_ADD_DOWN) {
+        return editor_add_cursors(editor, &moves, kind == BK_DO_ADD_UP);
+    }
+    if (kind == BK_DO_CREATE_CURSOR) {
+        return editor_create_cursor(editor, &moves, valid.spot, command->is_whole_line);
+    }
+    return editor_each_all(editor, &moves, &valid);
+}
+
+bk_done bk_editor_select(bk_editor *editor, const bk_selection *selections, uint32_t count) {
+    BK_ASSERT(count > 0);
+    bk_cursors_next_start(&editor->cursors);
+    for (uint32_t index = 0; index < count; index += 1) {
+        BK_ASSERT(bk_spot_is_same(
+            bk_editor_spot_valid(editor, selections[index].place), selections[index].place));
+        bk_cursors_next_add(&editor->cursors, bk_cursor_of(selections[index]));
+    }
+    return editor_take(editor);
+}
+
+uint32_t bk_editor_selections(
+    const bk_editor *editor, bk_selection *selections, uint32_t count_max) {
+    BK_ASSERT(count_max > 0);
+    const uint32_t count = editor->cursors.count < count_max ? editor->cursors.count : count_max;
+    BK_ASSERT(editor->cursors.count > 0);
+    for (uint32_t index = 0; index < count; index += 1) {
+        selections[index] = bk_cursor_selection(&editor->cursors.cursors[index]);
+    }
+    return editor->cursors.count;
+}

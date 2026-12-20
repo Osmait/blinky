@@ -1,0 +1,128 @@
+#include "edit/columns.h"
+
+#include "base/assert.h"
+#include "base/grapheme.h"
+#include "base/units.h"
+#include "text/blocks.h"
+#include "text/letters.h"
+#include "text/positions.h"
+#include "text/reader.h"
+
+#include <stdbool.h>
+#include <stdint.h>
+
+bool bk_columns_is_wide(uint32_t point) {
+    BK_ASSERT(point <= 0x10FFFFU);
+    const bool is_east_asian = (point >= 0x2E80U && point <= 0xD7AFU) ||
+                               (point >= 0xF900U && point <= 0xFAFFU) ||
+                               (point >= 0xFF01U && point <= 0xFF5EU) ||
+                               (point >= 0xFFE0U && point <= 0xFFE6U);
+    const bool is_emoji = (point >= 0x1F1E6U && point <= 0x1F1FFU) || point == 8986U ||
+                          point == 8987U || point == 9200U || point == 9203U ||
+                          (point >= 9728U && point <= 10175U) || point == 11088U ||
+                          point == 11093U || (point >= 127744U && point <= 128591U) ||
+                          (point >= 128640U && point <= 128764U) ||
+                          (point >= 128992U && point <= 129008U) ||
+                          (point >= 129280U && point <= 129535U) ||
+                          (point >= 129648U && point <= 129782U);
+    if (is_east_asian) BK_ASSERT(!is_emoji);
+    return is_east_asian || is_emoji;
+}
+
+uint32_t bk_columns_tab_after(uint32_t visible, uint32_t tab_size) {
+    BK_ASSERT(tab_size > 0);
+    BK_ASSERT(visible < UINT32_MAX - tab_size);
+    return visible + tab_size - (visible % tab_size);
+}
+
+uint32_t bk_columns_tab_before(uint32_t visible, uint32_t tab_size) {
+    BK_ASSERT(tab_size > 0);
+    if (visible == 0) return 0;
+    const uint32_t stop = visible - 1U - ((visible - 1U) % tab_size);
+    BK_ASSERT(stop < visible);
+    return stop;
+}
+
+// Where the next grapheme takes the visible column. Its first letter says how wide it is.
+static uint32_t columns_next(uint32_t point, uint32_t visible, uint32_t tab_size) {
+    BK_ASSERT(tab_size > 0);
+    if (point == '\t') return bk_columns_tab_after(visible, tab_size);
+    const uint32_t width = bk_columns_is_wide(point) ? 2U : 1U;
+    BK_ASSERT(visible < UINT32_MAX - width);
+    return visible + width;
+}
+
+// The bounds of a line, in bytes of the text.
+typedef struct columns_line {
+    uint32_t start;
+    uint32_t end;
+} columns_line;
+
+static columns_line columns_line_of(const bk_reader *reader, bk_line line) {
+    BK_ASSERT(line.at < bk_line_count(reader));
+    const columns_line bounds = {
+        .start = bk_line_start(reader, line).of[BK_SUM_BYTES],
+        .end = bk_line_end(reader, line).of[BK_SUM_BYTES],
+    };
+    BK_ASSERT(bounds.start <= bounds.end);
+    return bounds;
+}
+
+uint32_t bk_columns_visible(
+    const bk_reader *reader, bk_line line, uint32_t column, uint32_t tab_size) {
+    BK_ASSERT(tab_size > 0);
+    BK_ASSERT(line.at < bk_line_count(reader));
+    const columns_line bounds = columns_line_of(reader, line);
+    const uint32_t stop = column < bounds.end - bounds.start ? bounds.start + column : bounds.end;
+    bk_letters letters = bk_letters_open(reader, (bk_byte){bounds.start});
+    bk_grapheme state = {.has_last = false};
+    uint32_t visible = 0;
+    // A grapheme counts if it starts before the place, as Monaco counts the letters before it.
+    while (letters.place.at < stop) {
+        const uint32_t before = letters.place.at;
+        uint32_t point = 0;
+        const bool has_point = bk_letters_next(&letters, &point);
+        BK_ASSERT(has_point);
+        if (bk_grapheme_next(&state, point) || before == bounds.start) {
+            visible = columns_next(point, visible, tab_size);
+        }
+    }
+    return visible;
+}
+
+uint32_t bk_columns_find(
+    const bk_reader *reader, bk_line line, uint32_t visible, uint32_t tab_size) {
+    BK_ASSERT(tab_size > 0);
+    BK_ASSERT(line.at < bk_line_count(reader));
+    if (visible == 0) return 0;
+    const columns_line bounds = columns_line_of(reader, line);
+    const uint32_t line_start = bounds.start;
+    uint32_t before_visible = 0;
+    uint32_t before_column = 0;
+    bk_grapheme state = {.has_last = false};
+    bk_letters letters = bk_letters_open(reader, (bk_byte){bounds.start});
+    uint32_t pending_point = 0;
+    bool has_pending = false;
+    while (letters.place.at <= bounds.end) {
+        const uint32_t at = letters.place.at;
+        uint32_t point = 0;
+        const bool has_point = at < bounds.end && bk_letters_next(&letters, &point);
+        const bool is_break = !has_point || bk_grapheme_next(&state, point);
+        if (has_pending && is_break) {
+            const uint32_t after_visible = columns_next(pending_point, before_visible, tab_size);
+            const uint32_t after_column = at - line_start;
+            if (after_visible >= visible) {
+                const bool is_after = after_visible - visible < visible - before_visible;
+                return is_after ? after_column : before_column;
+            }
+            before_visible = after_visible;
+            before_column = after_column;
+            has_pending = false;
+        }
+        if (!has_point) break;
+        if (!has_pending) pending_point = point;
+        has_pending = true;
+    }
+    BK_ASSERT(bounds.end >= line_start);
+    return bounds.end - line_start;
+}

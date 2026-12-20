@@ -1,0 +1,118 @@
+// An editor: the cursors of one person over one document, with the settings of that person. It
+// receives commands (D21), as the cursor of Monaco does. `docs/budgets/edit.md` has its memory.
+#pragma once
+
+#include "base/arena.h"
+#include "base/units.h"
+#include "edit/cursor.h"
+#include "edit/cursors.h"
+#include "edit/moves.h"
+#include "text/document.h"
+
+#include <stdbool.h>
+#include <stdint.h>
+
+/// The ones of `CursorConfiguration` that the commands use. The defaults are the ones of Monaco.
+typedef struct bk_editor_settings {
+    uint32_t tab_size;      // 4
+    uint32_t indent_size;   // 4
+    uint32_t cursors_limit; // 10,000, as `multiCursorLimit`.
+    uint32_t page_size;     // Lines that a page moves.
+    bool is_inserting_spaces;
+    bool is_sticky_tab_stops;
+    bool is_merging_overlaps; // As `multiCursorMergeOverlapping`. True.
+} bk_editor_settings;
+
+typedef struct bk_editor_options {
+    bk_document *document;
+    uint32_t cursors_max;
+    bk_editor_settings settings;
+} bk_editor_options;
+
+/// What column selection remembers between two of its commands, in visible columns.
+typedef struct bk_column_select {
+    bk_line from_line;
+    bk_line to_line;
+    uint32_t from_visible;
+    uint32_t to_visible;
+} bk_column_select;
+
+typedef struct bk_editor {
+    bk_document *document;
+    bk_editor_settings settings;
+    bk_cursors cursors;
+    bk_column_select column_select;
+    bool has_column_select; // Since the last command of column selection.
+} bk_editor;
+
+/// What a command does. Each one is a command of Monaco, which the comment names.
+typedef enum bk_do_kind {
+    BK_DO_MOVE_TO,          // `_moveTo`, `_moveToSelect`: the primary cursor goes to `spot`.
+    BK_DO_LAST_MOVE_TO,     // `_lastCursorMoveToSelect`: the one added last selects up to `spot`.
+    BK_DO_LEFT,             // `cursorMove` to the left, `count` units of UTF-16.
+    BK_DO_RIGHT,            // `cursorMove` to the right.
+    BK_DO_LEFT_HALF,        // `cursorMove` to the left, by half a line.
+    BK_DO_RIGHT_HALF,       // `cursorMove` to the right, by half a line.
+    BK_DO_UP,               // `cursorMove` up, `count` lines.
+    BK_DO_DOWN,             // `cursorMove` down, `count` lines.
+    BK_DO_BLANK_BEFORE,     // `cursorMove` to `prevBlankLine`.
+    BK_DO_BLANK_AFTER,      // `cursorMove` to `nextBlankLine`.
+    BK_DO_ROW_START,        // `cursorMove` to `wrappedLineStart`.
+    BK_DO_ROW_FIRST_TEXT,   // `cursorMove` to `wrappedLineFirstNonWhitespaceCharacter`.
+    BK_DO_ROW_CENTER,       // `cursorMove` to `wrappedLineColumnCenter`.
+    BK_DO_ROW_END,          // `cursorMove` to `wrappedLineEnd`.
+    BK_DO_ROW_LAST_TEXT,    // `cursorMove` to `wrappedLineLastNonWhitespaceCharacter`.
+    BK_DO_HOME,             // `cursorHome`.
+    BK_DO_END,              // `cursorEnd`. `is_sticky` keeps it at the end of the lines it goes to.
+    BK_DO_LINE_START,       // `cursorLineStart`.
+    BK_DO_LINE_END,         // `cursorLineEnd`.
+    BK_DO_TOP,              // `cursorTop`.
+    BK_DO_BOTTOM,           // `cursorBottom`.
+    BK_DO_SELECT_ALL,       // `SelectAll`.
+    BK_DO_LINE_SELECT,      // `_lineSelect`, `_lineSelectDrag` with `is_selecting`.
+    BK_DO_LAST_LINE_SELECT, // `lastCursorLineSelect`, and its drag.
+    BK_DO_EXPAND_LINE,      // `expandLineSelection`.
+    BK_DO_COLUMN_SELECT,    // `columnSelect`: from `visible` of `spot.line`, or from the last one.
+    BK_DO_COLUMN_LEFT,      // `cursorColumnSelectLeft`.
+    BK_DO_COLUMN_RIGHT,     // `cursorColumnSelectRight`.
+    BK_DO_COLUMN_UP,        // `cursorColumnSelectUp`, a page with `is_paged`.
+    BK_DO_COLUMN_DOWN,      // `cursorColumnSelectDown`, a page with `is_paged`.
+    BK_DO_ADD_UP,           // `editor.action.insertCursorAbove`.
+    BK_DO_ADD_DOWN,         // `editor.action.insertCursorBelow`.
+    BK_DO_CREATE_CURSOR,    // `createCursor`: one more at `spot`, or a line with `is_whole_line`.
+    BK_DO_CANCEL,           // `cancelSelection`.
+    BK_DO_ONE_CURSOR,       // `removeSecondaryCursors`.
+} bk_do_kind;
+
+typedef struct bk_do {
+    bk_do_kind kind;
+    uint32_t count;   // Of units or lines. Zero is one.
+    bk_spot spot;     // Where the mouse is.
+    uint32_t visible; // The visible column of the mouse, for column selection.
+    bool is_selecting;
+    bool is_sticky;
+    bool is_paged;
+    bool is_whole_line;
+    bool is_continuing; // Column selection goes on from the last one.
+} bk_do;
+
+/// What a command did.
+typedef struct bk_done {
+    uint32_t cursors_left_out; // Over the limit of cursors.
+} bk_done;
+
+bk_editor bk_editor_create(bk_arena *arena, const bk_editor_options *options);
+
+/// The closest spot inside of the text: lines and columns past the end go to the end, and the
+/// middle of a letter to its start.
+bk_spot bk_editor_spot_valid(const bk_editor *editor, bk_spot spot);
+
+/// Runs a command.
+bk_done bk_editor_do(bk_editor *editor, const bk_do *command);
+
+/// Puts the cursors on these selections, which have to be valid, as `setSelections` of Monaco.
+bk_done bk_editor_select(bk_editor *editor, const bk_selection *selections, uint32_t count);
+
+/// The selection of each cursor, the primary first.
+uint32_t bk_editor_selections(
+    const bk_editor *editor, bk_selection *selections, uint32_t count_max);

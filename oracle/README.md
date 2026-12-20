@@ -17,14 +17,20 @@ JavaScript: it reads what is written in that language.
 | `monarch.mjs` | Writes `parity/recorded/monarch.jsonl`: the tests of VS Code about Monarch, and grammars made by chance |
 | `text.mjs` | Turns what the tests of Monaco about text did into steps, in `parity/recorded/text.jsonl` |
 | `sessions.mjs` | Makes random sessions of edits, undo and markers in its text model, in `parity/recorded/sessions.jsonl` |
-| `lib.mjs` | What both need |
+| `supports.mjs` | Writes `parity/recorded/supports.jsonl`: the tests of VS Code about brackets and Enter, with the small language of each |
+| `columns.mjs` | Writes `parity/recorded/columns.jsonl`: the visible columns of Monaco, in the lines of its tests and lines made by chance |
+| `cursor.mjs` | Runs the tests of Monaco about the cursor in Chromium without a window, and saves each step with the state after it. `cursor-page.js` is what it adds to the page |
+| `cursor-steps.mjs` | Turns what `cursor.mjs` saved into steps, in `parity/recorded/cursor.jsonl`, and the languages of the tests into `cursor-languages.jsonl` |
+| `lib.mjs` | What all of them need |
 
 `tests/parity/` plays the steps. A call that this core does not have yet is a `skip` with its name. A test that cannot be
 the same is `different`, with its reason.
 
 ## Doing it again
 
-It needs a compiled copy of VS Code at the commit that `PLAN.md` fixes. Nobody needs it to run the tests.
+It needs a compiled copy of VS Code at the commit that `PLAN.md` fixes. Nobody needs it to run the tests. The tests
+of the cursor need a browser: CHROMIUM is the Chromium without a window that Playwright downloads, and `ORACLE_SECONDS`
+is how long it may take (600 by default).
 DEFINITIONS is the folder `esm/vs/languages/definitions` of the package `monaco-editor` 0.57.0. JSON_FOLDER
 has its scanner of JSON in `vs/`, and the package `jsonc-parser` in `external/`.
 
@@ -37,6 +43,12 @@ node oracle/grammars-write.mjs DEFINITIONS grammars
 node oracle/tokens.mjs VSCODE DEFINITIONS JSON_FOLDER parity/recorded/tokens.jsonl
 node oracle/rules.mjs VSCODE DEFINITIONS parity/recorded/rules.jsonl
 node oracle/monarch.mjs VSCODE parity/recorded/monarch.jsonl
+node oracle/supports.mjs VSCODE parity/recorded/supports.jsonl
+node oracle/columns.mjs VSCODE parity/recorded/columns.jsonl 300 1
+CHROMIUM=... node oracle/cursor.mjs VSCODE build/oracle/c-cursor.jsonl vs/editor/test/browser/controller/cursor.test
+CHROMIUM=... node oracle/cursor.mjs VSCODE build/oracle/c-paste.jsonl \
+  vs/editor/test/browser/controller/columnSelectionPaste.test vs/editor/test/browser/controller/cursorMoveCommand.test
+node oracle/cursor-steps.mjs parity/recorded/cursor.jsonl parity/recorded/cursor-languages.jsonl build/oracle/c-*.jsonl
 node oracle/ledger.mjs VSCODE
 ```
 

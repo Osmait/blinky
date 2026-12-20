@@ -1,0 +1,28 @@
+// Visible columns: where a letter is on the screen, counting a tab up to its next stop and a wide
+// letter as two. The same as `CursorColumns` of Monaco, which the cursor uses to go up and down.
+#pragma once
+
+#include "base/units.h"
+#include "text/reader.h"
+
+#include <stdbool.h>
+#include <stdint.h>
+
+/// Whether a letter takes two columns: of East Asia, and most emoji. The ranges of Monaco, not the
+/// ones of Unicode.
+bool bk_columns_is_wide(uint32_t point);
+
+/// The visible column of a byte of a line, from zero. A byte past the end counts as the end.
+uint32_t bk_columns_visible(
+    const bk_reader *reader, bk_line line, uint32_t column, uint32_t tab_size);
+
+/// The byte of a line whose visible column is closest to `visible`. The one before, if both are as
+/// close.
+uint32_t bk_columns_find(
+    const bk_reader *reader, bk_line line, uint32_t visible, uint32_t tab_size);
+
+/// The next stop of a tab after a visible column, also when it is already on one.
+uint32_t bk_columns_tab_after(uint32_t visible, uint32_t tab_size);
+
+/// The stop of a tab before a visible column. Zero is the first one.
+uint32_t bk_columns_tab_before(uint32_t visible, uint32_t tab_size);
