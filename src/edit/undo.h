@@ -1,0 +1,53 @@
+// The selections that each group of undo had before its first edit and after its last one, as the
+// elements of the undo stack of Monaco keep them. Undo and redo of that group give them back.
+//
+// A group is known by the numbers of the content of the document before and after it: undo goes
+// from the one after to the one before, and redo the other way. Old groups are forgotten when their
+// room is needed. `docs/budgets/edit.md` has its memory.
+#pragma once
+
+#include "base/arena.h"
+#include "edit/cursor.h"
+
+#include <stdbool.h>
+#include <stdint.h>
+
+typedef struct bk_undo_group {
+    uint64_t before_start; // Places in the ring, counted from its first use.
+    uint64_t after_start;
+    uint32_t before_at; // The same places, inside the ring.
+    uint32_t after_at;
+    uint32_t before_count;
+    uint32_t after_count;
+    uint32_t content_before;
+    uint32_t content_after;
+    bool has_before; // False if they did not fit: then only redo knows it.
+    bool has_after;
+} bk_undo_group;
+
+typedef struct bk_undo {
+    bk_undo_group *groups;
+    bk_selection *selections;
+    uint64_t written;      // Selections, with the ones skipped at the end of the ring.
+    uint32_t written_at;   // Where the next one goes. 64 bits are not divided, for 32-bit machines.
+    uint32_t groups_count; // Up to `groups_max`.
+    uint32_t groups_last;
+    uint32_t groups_max;
+    uint32_t selections_max;
+} bk_undo;
+
+bk_undo bk_undo_create(bk_arena *arena, uint32_t groups_max, uint32_t selections_max);
+
+/// A new group, with the selections before it. If they do not fit, undo of it is not known.
+void bk_undo_open(bk_undo *undo, uint32_t content_before, const bk_cursor *cursors, uint32_t count);
+
+/// Whether the last group opened ends with this content, so the next edit can be part of it.
+bool bk_undo_is_last(const bk_undo *undo, uint32_t content_after);
+
+/// The selections after the last group, now that its content is this one.
+void bk_undo_close(bk_undo *undo, uint32_t content_after, const bk_cursor *cursors, uint32_t count);
+
+/// The selections of the group that goes from one content to the other, by undo or by redo, or
+/// NULL if none is known. They are valid until the next change of `undo`.
+const bk_selection *bk_undo_find(
+    const bk_undo *undo, uint32_t content_from, uint32_t content_to, uint32_t *count);

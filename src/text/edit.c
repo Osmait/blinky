@@ -325,8 +325,21 @@ bk_result bk_document_edit(bk_document *document, const bk_edit_batch *batch, bk
         edit_record(document, &change, &removed, flags, batch->tag);
         flags = 0;
     }
+    document->is_group_open = true;
     answer->is_almost_full = bk_room_is_almost_full(document);
     return BK_OK;
+}
+
+bool bk_document_group_is_open(const bk_document *document) {
+    BK_ASSERT(document != NULL);
+    BK_ASSERT(document->history.undo_count <= document->history.redo_end);
+    return document->is_group_open;
+}
+
+void bk_document_group_close(bk_document *document) {
+    BK_ASSERT(document != NULL);
+    BK_ASSERT(document->history.undo_count <= document->history.redo_end);
+    document->is_group_open = false;
 }
 
 bk_result bk_document_newline_set(
@@ -353,6 +366,7 @@ bk_result bk_document_newline_set(
     bk_recovery_follow_added(document, history->undo_count - 1U);
     document->content = bk_document_content_next(document);
     document->newline_is_pair = is_pair;
+    document->is_group_open = true;
     return BK_OK;
 }
 
@@ -423,6 +437,7 @@ bk_result bk_document_undo(bk_document *document, bk_answer *answer) {
         history->undo_count -= 1;
     }
     answer->tag = bk_history_at(history, history->undo_count)->tag;
+    document->is_group_open = false;
     return BK_OK;
 }
 
@@ -442,5 +457,6 @@ bk_result bk_document_redo(bk_document *document, bk_answer *answer) {
         record_swap(document, history->undo_count);
         history->undo_count += 1;
     }
+    document->is_group_open = false;
     return BK_OK;
 }

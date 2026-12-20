@@ -1,0 +1,21 @@
+// Commands that write: typing and deleting, as `TypeOperations`, `DeleteOperations` and the
+// editing commands of Monaco. Each one asks the executor for its edits.
+#pragma once
+
+#include "edit/editor.h"
+
+#include <stdbool.h>
+#include <stdint.h>
+
+/// Runs BK_DO_TYPE, BK_DO_DELETE_LEFT or BK_DO_DELETE_RIGHT.
+bk_done bk_typing_do(bk_editor *editor, const bk_do *command);
+
+/// `getTypingOperation`: the kind of edit that typing this text is, after `last`.
+bk_edit_kind bk_typing_kind(const uint8_t *text, uint32_t text_bytes, bk_edit_kind last);
+
+/// `shouldPushStackElementBetween`: whether a group of undo ends between two kinds of edit.
+bool bk_typing_ends_group(bk_edit_kind last, bk_edit_kind next);
+
+/// `getLeftDeleteOffset`: the byte of the line where deleting left from `spot` starts. An emoji
+/// goes whole with its modifiers, and anything else one code point at a time.
+uint32_t bk_typing_left_delete(const bk_reader *reader, bk_spot spot);

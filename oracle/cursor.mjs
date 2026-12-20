@@ -26,6 +26,7 @@ const added = {
 	'vs/editor/test/browser/testCodeEditor.js':
 		'instantiateTestCodeEditor = __cursor.editor(instantiateTestCodeEditor); __cursor.testEditor(TestCodeEditor.prototype);',
 	'vs/editor/common/viewModel/viewModelImpl.js': '__cursor.viewModel(ViewModel.prototype);',
+	'vs/editor/common/inputMode.js': '__cursor.inputMode(InputMode);',
 	'vs/editor/browser/widget/codeEditor/codeEditorWidget.js': '__cursor.editorWidget(CodeEditorWidget.prototype);',
 	'vs/editor/common/model/textModel.js': '__cursor.textModel(TextModel.prototype);',
 	'vs/editor/browser/coreCommands.js': '__cursor.commands(CoreNavigationCommands); __cursor.commands(CoreEditingCommands);',

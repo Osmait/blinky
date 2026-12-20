@@ -43,7 +43,10 @@ set(blinky_sources
   src/edit/cursor.c
   src/edit/cursors.c
   src/edit/editor.c
+  src/edit/executor.c
   src/edit/moves.c
+  src/edit/typing.c
+  src/edit/undo.c
   src/rules/grammar.c
   src/rules/grammar_data.c
   src/rules/language.c

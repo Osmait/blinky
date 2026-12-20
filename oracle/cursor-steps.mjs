@@ -53,15 +53,15 @@ const calls = {
 	setSelections: (s, on) => ['select', on, s.args[s.args.length - 1].map(selection)],
 	setSelection: (s, on) => ['select', on, [selection(s.args[0])]],
 	setPosition: (s, on) => ['select', on, [[...place(s.args[0]), ...place(s.args[0])]]],
-	type: (s, on) => ['type', on, s.args[0]],
+	type: (s, on) => ['type', on, s.args[0], s.args[1] === 'keyboard'],
 	compositionType: (s, on) => ['compose', on, s.args[0], s.args[1], s.args[2], s.args[3]],
 	startComposition: (s, on) => ['composing', on, true],
 	endComposition: (s, on) => ['composing', on, false],
 	paste: (s, on) => ['paste', on, s.args[0], s.args[1] === true, plain(s.args[2]) ?? null],
 	cut: (s, on) => ['cut', on],
 	trigger(s, on) {
-		const [, what, payload] = plain(s.args);
-		if (what === 'type') { return ['type', on, payload.text]; }
+		const [source, what, payload] = plain(s.args);
+		if (what === 'type') { return ['type', on, payload.text, source === 'keyboard']; }
 		if (what === 'paste') { return ['paste', on, payload.text, payload.pasteOnNewLine === true, payload.multicursorText ?? null]; }
 		return undefined;
 	},
@@ -88,6 +88,7 @@ function stepOf(s, ids) {
 	if (s.language === 'register') { return undefined; }
 	if (s.language === 'configure') { return ['language', language(s.args[0], s.args[1])]; }
 	if (s.language === 'colours') { return ['colours', s.args[0]]; }
+	if (s.input) { return ['input_mode', s.args[0]]; }
 	const on = s.editor !== undefined ? ids.editor(s.editor) : ids.model(s.model);
 	if (s.command !== undefined) { return ['command', on, s.command, plain(s.args[0]) ?? null]; }
 	if (s.call === 'runCommand') { return ['command', on, s.args[0].command, plain(s.args[1]) ?? null]; }

@@ -105,6 +105,7 @@ struct bk_document {
     bool newline_is_pair;   // What is written when saving: `\r\n` or `\n`.
     bool newline_is_mixed;  // The file had more than one kind.
     bool has_mark;          // The file started with a byte order mark.
+    bool is_group_open;     // `text/edit.h` says what it is.
 
     bk_change *changes; // Of the last command.
     uint32_t changes_count;

@@ -11,12 +11,8 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-bool bk_columns_is_wide(uint32_t point) {
+bool bk_columns_is_emoji(uint32_t point) {
     BK_ASSERT(point <= 0x10FFFFU);
-    const bool is_east_asian = (point >= 0x2E80U && point <= 0xD7AFU) ||
-                               (point >= 0xF900U && point <= 0xFAFFU) ||
-                               (point >= 0xFF01U && point <= 0xFF5EU) ||
-                               (point >= 0xFFE0U && point <= 0xFFE6U);
     const bool is_emoji = (point >= 0x1F1E6U && point <= 0x1F1FFU) || point == 8986U ||
                           point == 8987U || point == 9200U || point == 9203U ||
                           (point >= 9728U && point <= 10175U) || point == 11088U ||
@@ -25,6 +21,17 @@ bool bk_columns_is_wide(uint32_t point) {
                           (point >= 128992U && point <= 129008U) ||
                           (point >= 129280U && point <= 129535U) ||
                           (point >= 129648U && point <= 129782U);
+    if (is_emoji) BK_ASSERT(point >= 8986U);
+    return is_emoji;
+}
+
+bool bk_columns_is_wide(uint32_t point) {
+    BK_ASSERT(point <= 0x10FFFFU);
+    const bool is_east_asian = (point >= 0x2E80U && point <= 0xD7AFU) ||
+                               (point >= 0xF900U && point <= 0xFAFFU) ||
+                               (point >= 0xFF01U && point <= 0xFF5EU) ||
+                               (point >= 0xFFE0U && point <= 0xFFE6U);
+    const bool is_emoji = bk_columns_is_emoji(point);
     if (is_east_asian) BK_ASSERT(!is_emoji);
     return is_east_asian || is_emoji;
 }

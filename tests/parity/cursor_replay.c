@@ -12,8 +12,10 @@
 #include "test.h"
 #include "text/app.h"
 #include "text/document.h"
+#include "text/edit.h"
 #include "text/positions.h"
 #include "text/reader.h"
+#include "text/room.h"
 
 #include <stdbool.h>
 #include <stddef.h>
@@ -174,12 +176,20 @@ static bk_editor_settings settings_of(const model *of) {
         .is_inserting_spaces = of->is_inserting_spaces,
         .is_sticky_tab_stops = false,
         .is_merging_overlaps = true,
+        .is_using_tab_stops = true,
     };
 }
 
 static void editor_open(editor_slot *slot, model *of, const bk_editor_settings *settings) {
     const bk_editor_options options = {
-        .document = of->document, .cursors_max = CURSORS_MAX, .settings = *settings};
+        .document = of->document,
+        .cursors_max = CURSORS_MAX,
+        .edits_max = 2U * CURSORS_MAX,
+        .text_bytes_max = TEXT_BYTES_MAX,
+        .undo_groups_max = 1024,
+        .undo_selections_max = 4U * CURSORS_MAX,
+        .settings = *settings,
+    };
     bk_arena arena = bk_arena_measure();
     (void)bk_editor_create(&arena, &options);
     slot->memory_bytes = arena.used_bytes;
@@ -188,6 +198,7 @@ static void editor_open(editor_slot *slot, model *of, const bk_editor_settings *
     arena = bk_arena_open(slot->memory, slot->memory_bytes);
     slot->editor = bk_editor_create(&arena, &options);
     bk_arena_seal(&arena);
+    bk_editor_focus(&slot->editor, true); // The editors of the tests of Monaco have it.
     slot->model = of;
 }
 
@@ -234,6 +245,10 @@ typedef struct command_name {
 
 // The commands with no arguments, or with only a position.
 static const command_name command_names[] = {
+    {"deleteLeft", BK_DO_DELETE_LEFT, false},
+    {"deleteRight", BK_DO_DELETE_RIGHT, false},
+    {"Undo", BK_DO_UNDO, false},
+    {"Redo", BK_DO_REDO, false},
     {"_moveTo", BK_DO_MOVE_TO, false},
     {"_moveToSelect", BK_DO_MOVE_TO, true},
     {"_lastCursorMoveToSelect", BK_DO_LAST_MOVE_TO, true},
@@ -372,7 +387,7 @@ static void reason_add(const char *kind, const json *record, uint32_t name) {
 }
 
 static const char *const editor_options[] = {
-    "stickyTabStops", "multiCursorMergeOverlapping", "multiCursorLimit"};
+    "stickyTabStops", "multiCursorMergeOverlapping", "multiCursorLimit", "useTabStops"};
 
 static bool editor_options_known(const json *record, uint32_t options) {
     if (is_null(record, options)) return true;
@@ -393,8 +408,8 @@ static bool editor_options_known(const json *record, uint32_t options) {
     return true;
 }
 
-static const char *const outcomes[] = {
-    "text", "newline_is", "indentation", "language_is", "cursors", "model", "dispose", "select"};
+static const char *const outcomes[] = {"text", "newline_is", "indentation", "language_is",
+    "cursors", "model", "dispose", "select", "type", "undo", "redo", "input_mode"};
 
 // Whether every step of the test can be played here.
 static bool test_known(const json *record, uint32_t steps) {
@@ -469,6 +484,16 @@ static void indentation_step(const json *record, uint32_t step) {
     }
 }
 
+// The input mode of Monaco is the same for all editors.
+static bool is_overtyping;
+
+static void input_mode_step(const json *record, uint32_t step) {
+    is_overtyping = json_is_text(record, at(record, step, 1), "overtype");
+    for (uint32_t index = 0; index < EDITORS_MAX; index += 1) {
+        self.editors[index].editor.settings.is_overtyping = is_overtyping;
+    }
+}
+
 static void editor_step(const json *record, uint32_t step) {
     editor_slot *slot = editor_named("");
     TEST_CHECK(slot != NULL);
@@ -478,6 +503,7 @@ static void editor_step(const json *record, uint32_t step) {
     model *of = model_named(name);
     TEST_CHECK(of != NULL);
     bk_editor_settings settings = settings_of(of);
+    settings.is_overtyping = is_overtyping;
     const uint32_t options = json_item(record, step, 3);
     if (!is_null(record, options)) {
         settings.is_sticky_tab_stops = flag_of(record, options, "stickyTabStops");
@@ -486,6 +512,9 @@ static void editor_step(const json *record, uint32_t step) {
             settings.is_merging_overlaps = flag_of(record, options, "multiCursorMergeOverlapping");
         const uint32_t limit = json_member(record, options, "multiCursorLimit");
         if (limit != JSON_NONE) settings.cursors_limit = (uint32_t)number(record, limit);
+        const uint32_t stops = json_member(record, options, "useTabStops");
+        if (stops != JSON_NONE)
+            settings.is_using_tab_stops = flag_of(record, options, "useTabStops");
     }
     editor_open(slot, of, &settings);
 }
@@ -573,6 +602,31 @@ static void model_step(const json *record, uint32_t step) {
     opened->is_inserting_spaces = true;
 }
 
+static void type_step(const json *record, uint32_t step) {
+    editor_slot *slot = editor_of(record, step);
+    static char text[TEXT_BYTES_MAX];
+    const uint32_t text_bytes = json_text(record, at(record, step, 2), text, TEXT_BYTES_MAX);
+    const bk_do command = {
+        .kind = BK_DO_TYPE,
+        .text = (const uint8_t *)text,
+        .text_bytes = text_bytes,
+        .is_keyboard = record->nodes[at(record, step, 3)].kind == JSON_TRUE,
+    };
+    (void)bk_editor_do(&slot->editor, &command);
+}
+
+// `model.undo()`: the editors of the model see it at their next call.
+static void model_undo_step(const json *record, uint32_t step, bool is_redo) {
+    char name[8];
+    name_read(record, at(record, step, 1), name);
+    model *of = model_named(name);
+    TEST_CHECK(of != NULL);
+    bk_answer answer;
+    const bk_result result = is_redo ? bk_document_redo(of->document, &answer)
+                                     : bk_document_undo(of->document, &answer);
+    TEST_CHECK(result == BK_OK || result == BK_NOTHING_TO_DO);
+}
+
 static void step_play(const json *record, uint32_t step) {
     const uint32_t kind = at(record, step, 0);
     const bool is_text = json_is_text(record, kind, "text");
@@ -592,6 +646,12 @@ static void step_play(const json *record, uint32_t step) {
         bk_do command;
         TEST_CHECK(command_read(record, step, &slot->editor, &command));
         (void)bk_editor_do(&slot->editor, &command);
+    } else if (json_is_text(record, kind, "input_mode")) {
+        input_mode_step(record, step);
+    } else if (json_is_text(record, kind, "type")) {
+        type_step(record, step);
+    } else if (json_is_text(record, kind, "undo") || json_is_text(record, kind, "redo")) {
+        model_undo_step(record, step, json_is_text(record, kind, "redo"));
     } else if (json_is_text(record, kind, "select")) {
         select_step(record, step);
     } else if (json_is_text(record, kind, "cursors")) {
@@ -618,6 +678,7 @@ static void test_play(const json *record, totals *counts) {
     if (!test_known(record, steps)) return;
     self.title = title;
     self.has_failed = false;
+    is_overtyping = false;
     self.step = 0;
     items each = items_of(record, steps);
     for (uint32_t step = items_next(record, &each); step != JSON_NONE;

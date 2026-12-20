@@ -6,8 +6,12 @@
 #include "base/units.h"
 #include "edit/cursor.h"
 #include "edit/cursors.h"
+#include "edit/executor.h"
 #include "edit/moves.h"
+#include "edit/undo.h"
+#include "text/anchors.h"
 #include "text/document.h"
+#include "text/room.h"
 
 #include <stdbool.h>
 #include <stdint.h>
@@ -21,13 +25,30 @@ typedef struct bk_editor_settings {
     bool is_inserting_spaces;
     bool is_sticky_tab_stops;
     bool is_merging_overlaps; // As `multiCursorMergeOverlapping`. True.
+    bool is_using_tab_stops;  // As `useTabStops`: deleting in the indentation goes to a stop. True.
+    bool is_overtyping; // As the input mode `overtype`: a typed letter takes the place of one.
 } bk_editor_settings;
 
 typedef struct bk_editor_options {
     bk_document *document;
     uint32_t cursors_max;
+    uint32_t edits_max;      // Of one command.
+    uint32_t text_bytes_max; // That one command writes, besides what the app gives it.
+    uint32_t undo_groups_max;
+    uint32_t undo_selections_max; // Before and after each group of undo.
     bk_editor_settings settings;
 } bk_editor_options;
+
+/// The kind of the last edit, as `EditOperationType` of Monaco. A group of undo ends when it
+/// changes.
+typedef enum bk_edit_kind {
+    BK_EDIT_OTHER,
+    BK_EDIT_DELETING_LEFT,
+    BK_EDIT_DELETING_RIGHT,
+    BK_EDIT_TYPING_OTHER,
+    BK_EDIT_TYPING_FIRST_SPACE,
+    BK_EDIT_TYPING_MORE_SPACE,
+} bk_edit_kind;
 
 /// What column selection remembers between two of its commands, in visible columns.
 typedef struct bk_column_select {
@@ -42,6 +63,14 @@ typedef struct bk_editor {
     bk_editor_settings settings;
     bk_cursors cursors;
     bk_column_select column_select;
+    bk_executor executor;
+    bk_anchor *anchors;     // Both ends of each selection, as the tracked ranges of Monaco.
+    uint32_t anchors_count; // Two for each cursor while the app has the editor, else zero.
+    uint64_t version;       // Of the document, when the anchors were placed.
+    uint32_t content;       // Of the document, then.
+    bk_undo undo;
+    bk_edit_kind last_edit;
+    bool has_focus; // Undo gives back the selections it saved, and not the ones of the anchors.
     bool has_column_select; // Since the last command of column selection.
 } bk_editor;
 
@@ -82,6 +111,11 @@ typedef enum bk_do_kind {
     BK_DO_CREATE_CURSOR,    // `createCursor`: one more at `spot`, or a line with `is_whole_line`.
     BK_DO_CANCEL,           // `cancelSelection`.
     BK_DO_ONE_CURSOR,       // `removeSecondaryCursors`.
+    BK_DO_TYPE,             // `type`: `text`, a letter at a time if `is_keyboard`.
+    BK_DO_DELETE_LEFT,      // `deleteLeft`.
+    BK_DO_DELETE_RIGHT,     // `deleteRight`.
+    BK_DO_UNDO,             // `undo`.
+    BK_DO_REDO,             // `redo`.
 } bk_do_kind;
 
 typedef struct bk_do {
@@ -94,11 +128,16 @@ typedef struct bk_do {
     bool is_paged;
     bool is_whole_line;
     bool is_continuing; // Column selection goes on from the last one.
+    bool is_keyboard;   // The text was typed, so Enter, brackets and quotes do more.
+    const uint8_t *text;
+    uint32_t text_bytes;
 } bk_do;
 
 /// What a command did.
 typedef struct bk_done {
     uint32_t cursors_left_out; // Over the limit of cursors.
+    bk_result result;          // Of the edit: BK_NOTHING_TO_DO if there was none.
+    bk_answer answer;          // Of the document, as `bk_document_edit` gives it.
 } bk_done;
 
 bk_editor bk_editor_create(bk_arena *arena, const bk_editor_options *options);
@@ -110,9 +149,20 @@ bk_spot bk_editor_spot_valid(const bk_editor *editor, bk_spot spot);
 /// Runs a command.
 bk_done bk_editor_do(bk_editor *editor, const bk_do *command);
 
+/// If the document changed and the editor did not do it, the cursors go where their anchors went,
+/// as `readSelectionFromMarkers` of Monaco. If the change was undo or redo of a group that this
+/// editor made, and it has the focus, they go where they were before or after that group. Every
+/// call to the editor does it first.
+void bk_editor_follow(bk_editor *editor);
+
+/// As `setHasFocus` of Monaco.
+void bk_editor_focus(bk_editor *editor, bool has_focus);
+
+/// The new cursors of `editor->cursors` become the cursors, joined, as `setStates` of Monaco.
+bk_done bk_editor_take(bk_editor *editor);
+
 /// Puts the cursors on these selections, which have to be valid, as `setSelections` of Monaco.
 bk_done bk_editor_select(bk_editor *editor, const bk_selection *selections, uint32_t count);
 
 /// The selection of each cursor, the primary first.
-uint32_t bk_editor_selections(
-    const bk_editor *editor, bk_selection *selections, uint32_t count_max);
+uint32_t bk_editor_selections(bk_editor *editor, bk_selection *selections, uint32_t count_max);

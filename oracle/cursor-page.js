@@ -190,6 +190,11 @@
 				};
 			}
 		},
+		// Insert or overtype, for all the editors.
+		inputMode(mode) {
+			const original = mode.setInputMode;
+			mode.setInputMode = function (...args) { return step({ input: true }, args, a => original.apply(this, a)); };
+		},
 		start() { reset(); isOn = true; },
 		stop(passed) {
 			isOn = false;

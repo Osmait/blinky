@@ -107,6 +107,29 @@ static void a_command_that_changes_nothing_keeps_the_redo(void) {
     TEST_CHECK(bk_document_destroy(document) == BK_OK);
 }
 
+// As an element of the undo stack of Monaco: edits join it until somebody closes it, and undo and
+// redo close it.
+static void a_group_stays_open_until_it_is_closed(void) {
+    app_memory memory = {.allocations = 0};
+    bk_document *document = app_document(&memory, "abc", 4096);
+    TEST_CHECK(!bk_document_group_is_open(document));
+    app_edit(document, 0, 0, "X");
+    TEST_CHECK(bk_document_group_is_open(document));
+    bk_document_group_close(document);
+    TEST_CHECK(!bk_document_group_is_open(document));
+    app_edit(document, 1, 1, "");
+    TEST_CHECK(!bk_document_group_is_open(document));
+    app_edit(document, 1, 1, "Y");
+    bk_answer answer;
+    TEST_CHECK(bk_document_undo(document, &answer) == BK_OK);
+    TEST_CHECK(!bk_document_group_is_open(document));
+    TEST_CHECK(bk_document_redo(document, &answer) == BK_OK);
+    TEST_CHECK(!bk_document_group_is_open(document));
+    TEST_CHECK(bk_document_newline_set(document, true, false, &answer) == BK_OK);
+    TEST_CHECK(bk_document_group_is_open(document));
+    TEST_CHECK(bk_document_destroy(document) == BK_OK);
+}
+
 int main(void) {
     static const test_case cases[] = {
         TEST_CASE(random_commands_equal_the_model),
@@ -114,6 +137,7 @@ int main(void) {
         TEST_CASE(neighbours_in_memory_are_not_neighbours_in_the_text),
         TEST_CASE(a_line_ending_is_undone_with_the_edit_before_it),
         TEST_CASE(a_command_that_changes_nothing_keeps_the_redo),
+        TEST_CASE(a_group_stays_open_until_it_is_closed),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

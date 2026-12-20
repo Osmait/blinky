@@ -25,7 +25,7 @@ Everything is reserved when it is made (D6). The app chooses the limits; the def
 | --- | --- | --- |
 | Cursors | `cursors_max` (10,000) × 40 bytes | Each one: where its selection started and its kind (letter, word or line), the place of the cursor, and the columns it wants to keep when it goes up or down (both ends). 10,000 is the limit of Monaco (`multiCursorLimit`) |
 | Anchors | 2 × `cursors_max` in the document | Both ends of each selection follow edits that the editor did not make, as the tracked ranges of Monaco |
-| Edits of one command | `edits_max` (16,384) × 40 bytes | A command over many cursors, or over many lines, as indenting a selection, makes one edit for each |
+| Edits of one command | `edits_max` (16,384) × 112 bytes | A command over many cursors, or over many lines, as indenting a selection, makes one edit for each. "Commands that edit" says what each one holds |
 | Text of one command | `text_bytes_max` (1 MiB) | What a command writes that nobody gave it: indentation, a closing bracket, the lines that move or are copied |
 | Cursors that undo gives back | `undo_cursors_max` (16,384) × 16 bytes | Before and after each group of undo, as the edit stack of Monaco keeps them |
 | Room of the patterns | 1.6 MiB, the one of a lexer | Words, Enter and the rules of indentation run patterns of the language |
@@ -81,6 +81,44 @@ Inside, a place is a line and a byte of that line, 32 bits each (D16). The API g
 Monaco counts columns in UTF-16 units. A column that is in the middle of a letter does not exist here (D13): the cursor
 moves by graphemes, as `prevCharLength` and `nextCharLength` of Monaco do. Visible columns count a tab up to the next
 stop, a wide letter of East Asia as two (the table of phase 1), and any other letter as one, as `CursorColumns`.
+
+## Commands that edit
+
+A command over several cursors works as the `CommandExecutor` of Monaco. Each cursor gives its edits, in places of the
+text before the command, and a rule for where it ends: after what it wrote, before it, selecting it, or a few columns
+from its end. Then:
+
+1. Edits that change nothing are dropped. If two edits of different cursors overlap, the later cursor loses all of its
+   edits and the cursor itself, as `_getLoserCursorMap` decides it.
+2. The rest go to the document in one batch, sorted by their end, so a group of undo has all of them.
+3. Where each edit ended in the new text gives the new place of its cursor. The cursors are then joined as after a move.
+
+| What | How much | Why |
+| --- | --- | --- |
+| Edits | `edits_max` × 56 bytes | The place of each one before and after, its text, and its cursor |
+| Batch for the document | `edits_max` × 40 bytes | What `bk_document_edit` reads |
+| Order | `edits_max` × 16 bytes | Two sorts, and the list of the edits that are left while the losers are taken away |
+| Each cursor | `cursors_max` × 16 bytes | Its first edit, how many, and its rule |
+| Text | `text_bytes_max` | What a command writes that nobody gave it |
+
+Typed text is not copied: the edits point to the bytes that the app gave, which live until the call returns.
+
+### Anchors of the cursors
+
+Monaco keeps a tracked range for each selection, which grows when something is typed at its ends. When the text changes
+and that cursor did not do it, as with undo or an edit of the app, the selection is read back from it. Here each cursor
+has two anchors in the document: the side before at its start, and the side after at its end. They are placed when a
+call to the editor ends, and taken away before the editor edits, so that its own edits do not move them for nothing.
+The next call to the editor sees that the version of the document changed, and reads the cursors from them.
+
+Monaco only gives back the selections that undo saved when the editor has the focus. Its tests have none, so they read
+the anchors. Both ways are here: an editor with the focus uses the ring below.
+
+### Groups of undo
+
+The document says whether its last group of undo is still open (an element of Monaco that was not closed). An edit of
+an editor joins it; any move of a cursor, undo and redo close it. Typing, deleting left and deleting right each close it
+when the kind of edit changes, as `shouldPushStackElementBetween` says.
 
 ## Undo
 

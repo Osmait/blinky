@@ -2,27 +2,47 @@
 
 #include "base/arena.h"
 #include "base/assert.h"
+#include "base/result.h"
 #include "base/units.h"
 #include "edit/columns.h"
 #include "edit/cursor.h"
 #include "edit/cursors.h"
+#include "edit/executor.h"
 #include "edit/moves.h"
+#include "edit/typing.h"
+#include "edit/undo.h"
+#include "text/anchors.h"
 #include "text/blocks.h"
 #include "text/document.h"
+#include "text/edit.h"
 #include "text/positions.h"
 #include "text/reader.h"
 
+#include <stdalign.h>
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
 
+#define EDITOR_NO_ANCHOR UINT32_MAX
+
 bk_editor bk_editor_create(bk_arena *arena, const bk_editor_options *options) {
     BK_ASSERT(options->settings.tab_size > 0);
     BK_ASSERT(options->settings.cursors_limit > 0);
+    BK_ASSERT(options->cursors_max < UINT32_MAX / 4U);
+    const uint64_t anchors = 2U * (uint64_t)options->cursors_max;
     return (bk_editor){
         .document = options->document,
         .settings = options->settings,
         .cursors = bk_cursors_create(arena, options->cursors_max),
+        .executor = bk_executor_create(
+            arena, options->cursors_max, options->edits_max, options->text_bytes_max),
+        .anchors = bk_arena_take(arena, sizeof(bk_anchor) * anchors, alignof(bk_anchor)),
+        .anchors_count = 0,
+        .version = options->document->version,
+        .content = options->document->content,
+        .undo = bk_undo_create(arena, options->undo_groups_max, options->undo_selections_max),
+        .last_edit = BK_EDIT_OTHER,
+        .has_focus = false,
         .has_column_select = false,
     };
 }
@@ -55,13 +75,15 @@ bk_spot bk_editor_spot_valid(const bk_editor *editor, bk_spot spot) {
     return spot;
 }
 
-// The new cursors become the cursors, as `setStates` of Monaco: up to the limit, and joined.
-static bk_done editor_take(bk_editor *editor) {
+bk_done bk_editor_take(bk_editor *editor) {
     BK_ASSERT(editor->cursors.next_count > 0);
     const uint32_t max = editor->cursors.count_max;
     const uint32_t limit = editor->settings.cursors_limit < max ? editor->settings.cursors_limit
                                                                 : max;
-    const bk_done done = {.cursors_left_out = bk_cursors_take(&editor->cursors, limit)};
+    const bk_done done = {
+        .cursors_left_out = bk_cursors_take(&editor->cursors, limit),
+        .result = BK_OK,
+    };
     if (editor->settings.is_merging_overlaps) bk_cursors_join(&editor->cursors);
     editor->has_column_select = false;
     BK_ASSERT(editor->cursors.count > 0);
@@ -216,7 +238,7 @@ static bk_done editor_create_cursor(
     }
     if (removed == UINT32_MAX) bk_cursors_next_add(cursors, added);
     BK_ASSERT(cursors->next_count > 0);
-    return editor_take(editor);
+    return bk_editor_take(editor);
 }
 
 static bk_done editor_add_cursors(bk_editor *editor, const bk_moves *moves, bool is_up) {
@@ -230,7 +252,7 @@ static bk_done editor_add_cursors(bk_editor *editor, const bk_moves *moves, bool
             is_up ? bk_moves_translate_up(moves, cursor) : bk_moves_translate_down(moves, cursor));
     }
     BK_ASSERT(cursors->next_count > 0);
-    return editor_take(editor);
+    return bk_editor_take(editor);
 }
 
 // Every cursor stays, and the one added last changes.
@@ -249,7 +271,7 @@ static bk_done editor_last_added(bk_editor *editor, const bk_moves *moves, const
         bk_cursors_next_add(cursors, cursor);
     }
     BK_ASSERT(command->kind == BK_DO_LAST_MOVE_TO || command->kind == BK_DO_LAST_LINE_SELECT);
-    return editor_take(editor);
+    return bk_editor_take(editor);
 }
 
 static bk_done editor_each_all(bk_editor *editor, const bk_moves *moves, const bk_do *command) {
@@ -268,7 +290,7 @@ static bk_done editor_each_all(bk_editor *editor, const bk_moves *moves, const b
         }
     }
     BK_ASSERT(cursors->next_count > 0);
-    return editor_take(editor);
+    return bk_editor_take(editor);
 }
 
 // The commands whose answer is only one cursor, made from the primary one.
@@ -290,7 +312,7 @@ static bk_done editor_primary_only(bk_editor *editor, const bk_moves *moves, con
     BK_ASSERT(command->kind <= BK_DO_ONE_CURSOR);
     bk_cursors_next_start(&editor->cursors);
     bk_cursors_next_add(&editor->cursors, cursor);
-    return editor_take(editor);
+    return bk_editor_take(editor);
 }
 
 // Monaco: `ColumnSelection.columnSelect`. A cursor on each line from one visible column to the
@@ -331,7 +353,7 @@ static bk_done editor_columns(bk_editor *editor, const bk_moves *moves, bk_colum
         const bk_spot end = {.line = line, .column = bk_moves_line_bytes(moves, line)};
         bk_cursors_next_add(cursors, bk_cursor_of((bk_selection){.anchor = end, .place = end}));
     }
-    const bk_done done = editor_take(editor);
+    const bk_done done = bk_editor_take(editor);
     editor->column_select = select;
     editor->has_column_select = true;
     return done;
@@ -396,7 +418,7 @@ static bk_done editor_column_command(
     return editor_columns(editor, moves, select);
 }
 
-bk_done bk_editor_do(bk_editor *editor, const bk_do *command) {
+static bk_done editor_move(bk_editor *editor, const bk_do *command) {
     BK_ASSERT(editor->cursors.count > 0);
     const bk_reader reader = bk_document_reader(editor->document);
     const bk_moves moves = editor_moves(editor, &reader);
@@ -404,6 +426,8 @@ bk_done bk_editor_do(bk_editor *editor, const bk_do *command) {
     valid.spot = bk_editor_spot_valid(editor, command->spot);
     const bk_do_kind kind = command->kind;
     BK_ASSERT(kind <= BK_DO_ONE_CURSOR);
+    // Every command that moves the cursors ends the group of undo, as `pushStackElement`.
+    bk_document_group_close(editor->document);
     if (kind == BK_DO_MOVE_TO || kind == BK_DO_LINE_SELECT || kind == BK_DO_CANCEL ||
         kind == BK_DO_SELECT_ALL || kind == BK_DO_ONE_CURSOR) {
         return editor_primary_only(editor, &moves, &valid);
@@ -423,20 +447,159 @@ bk_done bk_editor_do(bk_editor *editor, const bk_do *command) {
     return editor_each_all(editor, &moves, &valid);
 }
 
+// Anchors ----------------------------------------------------------------------------------------
+
+static void editor_untrack(bk_editor *editor) {
+    BK_ASSERT(editor->anchors_count <= 2U * editor->cursors.count_max);
+    BK_ASSERT(editor->anchors_count % 2U == 0);
+    for (uint32_t index = 0; index < editor->anchors_count; index += 1) {
+        if (editor->anchors[index].index == EDITOR_NO_ANCHOR) continue;
+        bk_anchor_remove(editor->document, editor->anchors[index]);
+    }
+    editor->anchors_count = 0;
+}
+
+static bk_anchor editor_anchor(
+    bk_editor *editor, const bk_reader *reader, bk_spot spot, bk_side side) {
+    BK_ASSERT(side == BK_SIDE_BEFORE || side == BK_SIDE_AFTER);
+    BK_ASSERT(bk_spot_is_same(bk_editor_spot_valid(editor, spot), spot));
+    bk_anchor anchor = {.index = EDITOR_NO_ANCHOR};
+    // Without room, that cursor keeps its place when somebody else edits.
+    const bk_result result = bk_anchor_add(
+        editor->document, bk_executor_byte(reader, spot), side, &anchor);
+    if (result != BK_OK) anchor.index = EDITOR_NO_ANCHOR;
+    return anchor;
+}
+
+// Each selection grows when something is typed at its ends, as `AlwaysGrowsWhenTypingAtEdges`.
+static void editor_track(bk_editor *editor) {
+    BK_ASSERT(editor->cursors.count > 0);
+    BK_ASSERT(editor->cursors.count <= editor->cursors.count_max);
+    editor_untrack(editor);
+    const bk_reader reader = bk_document_reader(editor->document);
+    for (uint32_t index = 0; index < editor->cursors.count; index += 1) {
+        const bk_selection selection = bk_cursor_selection(&editor->cursors.cursors[index]);
+        const uint32_t first = 2U * index;
+        editor->anchors[first] = editor_anchor(
+            editor, &reader, bk_selection_first(&selection), BK_SIDE_BEFORE);
+        editor->anchors[first + 1U] = editor_anchor(
+            editor, &reader, bk_selection_last(&selection), BK_SIDE_AFTER);
+    }
+    editor->anchors_count = 2U * editor->cursors.count;
+    editor->version = editor->document->version;
+    editor->content = editor->document->content;
+}
+
+static bk_spot editor_anchor_spot(
+    const bk_editor *editor, const bk_reader *reader, uint32_t index, bk_spot old) {
+    BK_ASSERT(index < editor->anchors_count);
+    const bk_anchor anchor = editor->anchors[index];
+    if (anchor.index == EDITOR_NO_ANCHOR) return bk_editor_spot_valid(editor, old);
+    const bk_byte place = bk_anchor_place(editor->document, anchor);
+    BK_ASSERT(bk_reader_is_place(reader, place.at));
+    return bk_executor_spot(reader, place.at);
+}
+
+// `readSelectionFromMarkers`: an empty selection stays empty, at the end of what it got.
+static bk_selection editor_follow_one(
+    const bk_editor *editor, const bk_reader *reader, uint32_t index) {
+    BK_ASSERT(reader != NULL);
+    const bk_selection old = bk_cursor_selection(&editor->cursors.cursors[index]);
+    BK_ASSERT(index < editor->cursors.count);
+    if (editor->anchors_count == 0) {
+        const bk_spot place = bk_editor_spot_valid(editor, old.place);
+        return (bk_selection){.anchor = bk_editor_spot_valid(editor, old.anchor), .place = place};
+    }
+    bk_spot first = editor_anchor_spot(editor, reader, 2U * index, bk_selection_first(&old));
+    const bk_spot last = editor_anchor_spot(
+        editor, reader, (2U * index) + 1U, bk_selection_last(&old));
+    if (bk_selection_is_empty(&old)) first = last;
+    const bool is_forward = bk_spot_compare(old.anchor, old.place) <= 0;
+    return is_forward ? (bk_selection){.anchor = first, .place = last}
+                      : (bk_selection){.anchor = last, .place = first};
+}
+
+void bk_editor_follow(bk_editor *editor) {
+    BK_ASSERT(editor->cursors.count > 0);
+    BK_ASSERT(editor->anchors_count == 0 || editor->anchors_count == 2U * editor->cursors.count);
+    if (editor->version == editor->document->version) return;
+    const bk_reader reader = bk_document_reader(editor->document);
+    bk_cursors_next_start(&editor->cursors);
+    uint32_t count = 0;
+    const bk_selection *saved = NULL;
+    // One command changed the document: maybe undo or redo of a group of this editor.
+    if (editor->has_focus && editor->document->version == editor->version + 1U) {
+        saved = bk_undo_find(&editor->undo, editor->content, editor->document->content, &count);
+    }
+    if (saved != NULL) {
+        for (uint32_t index = 0; index < count; index += 1) {
+            bk_cursors_next_add(&editor->cursors, bk_cursor_of(saved[index]));
+        }
+    } else {
+        for (uint32_t index = 0; index < editor->cursors.count; index += 1) {
+            const bk_selection followed = editor_follow_one(editor, &reader, index);
+            bk_cursors_next_add(&editor->cursors, bk_cursor_of(followed));
+        }
+    }
+    (void)bk_editor_take(editor);
+    editor->last_edit = BK_EDIT_OTHER;
+    editor_track(editor);
+}
+
+// Commands ---------------------------------------------------------------------------------------
+
+static bk_done editor_undo(bk_editor *editor, bool is_redo) {
+    BK_ASSERT(editor->anchors_count == 2U * editor->cursors.count);
+    BK_ASSERT(editor->version == editor->document->version);
+    bk_done done = {.result = BK_OK};
+    done.result = is_redo ? bk_document_redo(editor->document, &done.answer)
+                          : bk_document_undo(editor->document, &done.answer);
+    bk_editor_follow(editor);
+    return done;
+}
+
+bk_done bk_editor_do(bk_editor *editor, const bk_do *command) {
+    BK_ASSERT(command->kind <= BK_DO_REDO);
+    BK_ASSERT(editor->cursors.count > 0);
+    bk_editor_follow(editor);
+    if (editor->anchors_count == 0) editor_track(editor);
+    bk_done done = {.result = BK_OK};
+    if (command->kind <= BK_DO_ONE_CURSOR) {
+        done = editor_move(editor, command);
+    } else if (command->kind == BK_DO_UNDO || command->kind == BK_DO_REDO) {
+        done = editor_undo(editor, command->kind == BK_DO_REDO);
+    } else {
+        // The anchors would follow every edit of the command for nothing.
+        editor_untrack(editor);
+        done = bk_typing_do(editor, command);
+    }
+    editor_track(editor);
+    return done;
+}
+
 bk_done bk_editor_select(bk_editor *editor, const bk_selection *selections, uint32_t count) {
     BK_ASSERT(count > 0);
+    bk_editor_follow(editor);
     bk_cursors_next_start(&editor->cursors);
     for (uint32_t index = 0; index < count; index += 1) {
         BK_ASSERT(bk_spot_is_same(
             bk_editor_spot_valid(editor, selections[index].place), selections[index].place));
         bk_cursors_next_add(&editor->cursors, bk_cursor_of(selections[index]));
     }
-    return editor_take(editor);
+    const bk_done done = bk_editor_take(editor);
+    editor_track(editor);
+    return done;
 }
 
-uint32_t bk_editor_selections(
-    const bk_editor *editor, bk_selection *selections, uint32_t count_max) {
+void bk_editor_focus(bk_editor *editor, bool has_focus) {
+    BK_ASSERT(editor->cursors.count > 0);
+    BK_ASSERT(editor->document != NULL);
+    editor->has_focus = has_focus;
+}
+
+uint32_t bk_editor_selections(bk_editor *editor, bk_selection *selections, uint32_t count_max) {
     BK_ASSERT(count_max > 0);
+    bk_editor_follow(editor);
     const uint32_t count = editor->cursors.count < count_max ? editor->cursors.count : count_max;
     BK_ASSERT(editor->cursors.count > 0);
     for (uint32_t index = 0; index < count; index += 1) {

@@ -8,6 +8,9 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+/// `isEmojiImprecise` of Monaco: most emoji, and some letters that are not.
+bool bk_columns_is_emoji(uint32_t point);
+
 /// Whether a letter takes two columns: of East Asia, and most emoji. The ranges of Monaco, not the
 /// ones of Unicode.
 bool bk_columns_is_wide(uint32_t point);

@@ -29,6 +29,12 @@ bk_result bk_document_edit(bk_document *document, const bk_edit_batch *batch, bk
 bk_result bk_document_newline_set(
     bk_document *document, bool is_pair, bool continues, bk_answer *answer);
 
+/// Whether the last group of undo still takes edits, as an element of Monaco that nobody closed. An
+/// edit that changes something opens it, and undo and redo close it. Editors read it to know if
+/// their next edit `continues`.
+bool bk_document_group_is_open(const bk_document *document);
+void bk_document_group_close(bk_document *document);
+
 /// Undo and redo one group. BK_NOTHING_TO_DO if there is none.
 bk_result bk_document_undo(bk_document *document, bk_answer *answer);
 bk_result bk_document_redo(bk_document *document, bk_answer *answer);
