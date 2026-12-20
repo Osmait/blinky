@@ -4,6 +4,7 @@
 #include "base/memory.h"
 #include "base/tree.h"
 #include "base/tree_nodes.h"
+#include "base/units.h"
 #include "base/utf8.h"
 #include "text/blocks.h"
 #include "text/document.h"
@@ -185,14 +186,14 @@ static uint32_t range_move(
     const uint32_t room = ed_blocks_tail_room(blocks);
     uint32_t moved = size_bytes < room ? size_bytes : room;
     uint8_t *to = ed_blocks_tail(blocks);
-    const uint64_t copied = ed_reader_copy(&reader, from, to, moved);
+    const uint64_t copied = ed_reader_copy(&reader, (ed_byte){from}, to, moved);
     ED_ASSERT(copied == moved);
     for (uint32_t step = 1; step < ED_UTF8_LETTER_BYTES_MAX; step += 1) {
         if (ed_reader_is_place(&reader, (uint64_t)from + moved)) break;
         moved -= 1;
     }
     ED_ASSERT(moved > 0);
-    const ed_tree_sums start = ed_reader_place(&reader, from);
+    const ed_tree_sums start = ed_reader_place(&reader, (ed_byte){from});
     const ed_tree_item piece = ed_blocks_commit(blocks, moved);
     const ed_tree_change change = {
         .start = start,

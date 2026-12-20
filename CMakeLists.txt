@@ -35,6 +35,7 @@ set(editor_core_sources
   src/text/graphemes.c
   src/text/history.c
   src/text/letters.c
+  src/text/positions.c
   src/text/reader.c
   src/text/recovery.c
   src/text/room.c

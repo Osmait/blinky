@@ -1,6 +1,7 @@
 #include "text/document.h"
 
 #include "base/result.h"
+#include "base/units.h"
 #include "test.h"
 #include "text/app.h"
 #include "text/document_check.h"
@@ -83,10 +84,10 @@ static void a_document_grows_where_it_is(void) {
     app_memory memory = {.allocations = 0};
     ed_document *document = app_document(&memory, "hello", 4096);
     const ed_reader reader = ed_document_reader(document);
-    const uint8_t *text = ed_reader_chunk_after(&reader, 0).text;
+    const uint8_t *text = ed_reader_chunk_after(&reader, (ed_byte){0}).text;
     TEST_CHECK(ed_document_reserve(document, 100000) == ED_OK);
     const ed_reader after = ed_document_reader(document);
-    TEST_CHECK(ed_reader_chunk_after(&after, 0).text == text);
+    TEST_CHECK(ed_reader_chunk_after(&after, (ed_byte){0}).text == text);
     static char long_text[60001];
     (void)memset(long_text, 'b', sizeof(long_text) - 1U);
     app_edit(document, 5, 5, long_text);

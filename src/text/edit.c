@@ -4,6 +4,7 @@
 #include "base/result.h"
 #include "base/tree.h"
 #include "base/tree_nodes.h"
+#include "base/units.h"
 #include "text/append.h"
 #include "text/blocks.h"
 #include "text/document.h"
@@ -189,9 +190,10 @@ static ed_result batch_check(
 static ed_change edit_apply(ed_document *document, const ed_edit *edit, edit_removed *removed) {
     ED_ASSERT(edit->end <= UINT32_MAX);
     const ed_reader reader = ed_document_reader(document);
-    ed_change change = {.start = ed_reader_place(&reader, (uint32_t)edit->start)};
+    ed_change change = {.start = ed_reader_place(&reader, (ed_byte){(uint32_t)edit->start})};
     change.end_old = change.start;
-    if (edit->end > edit->start) change.end_old = ed_reader_place(&reader, (uint32_t)edit->end);
+    if (edit->end > edit->start)
+        change.end_old = ed_reader_place(&reader, (ed_byte){(uint32_t)edit->end});
 
     ed_source source = ed_source_open(edit->text, edit->text_bytes);
     ED_ASSERT(source.is_valid);
@@ -326,8 +328,8 @@ static void record_swap(ed_document *document, uint32_t index) {
         return;
     }
     const ed_reader reader = ed_document_reader(document);
-    ed_change change = {.start = ed_reader_place(&reader, record->at)};
-    change.end_old = ed_reader_place(&reader, record->at + record->inserted_bytes);
+    ed_change change = {.start = ed_reader_place(&reader, (ed_byte){record->at})};
+    change.end_old = ed_reader_place(&reader, (ed_byte){record->at + record->inserted_bytes});
     ed_tree_change tree_change = {
         .start = change.start, .end = change.end_old, .item = NULL, .tree = ED_TREE_NONE};
     ed_tree_item piece;

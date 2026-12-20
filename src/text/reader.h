@@ -5,6 +5,7 @@
 #pragma once
 
 #include "base/tree_nodes.h"
+#include "base/units.h"
 #include "text/blocks.h"
 
 #include <stdbool.h>
@@ -26,19 +27,20 @@ typedef struct ed_chunk {
 ed_tree_sums ed_reader_end(const ed_reader *reader);
 
 /// What follows a byte, up to where its piece ends.
-ed_chunk ed_reader_chunk_after(const ed_reader *reader, uint32_t byte);
+ed_chunk ed_reader_chunk_after(const ed_reader *reader, ed_byte place);
 
 /// What there is before a byte, from where its piece starts.
-ed_chunk ed_reader_chunk_before(const ed_reader *reader, uint32_t byte);
+ed_chunk ed_reader_chunk_before(const ed_reader *reader, ed_byte place);
 
-/// Whether a byte is in the text, or at its end, and not inside a letter.
+/// Whether a number that comes from outside is a byte of the text, or its end, and not inside a
+/// letter.
 bool ed_reader_is_place(const ed_reader *reader, uint64_t byte);
 
 /// The place of a byte for which `ed_reader_is_place` is true.
-ed_tree_sums ed_reader_place(const ed_reader *reader, uint32_t byte);
+ed_tree_sums ed_reader_place(const ed_reader *reader, ed_byte place);
 
 /// The last place with up to `goal` of one sum before it. With breaks, where the line starts.
 ed_tree_sums ed_reader_locate(const ed_reader *reader, uint32_t sum, uint32_t goal);
 
 /// Copies from a byte as much as fits, and answers how much. It may cut the last letter.
-uint64_t ed_reader_copy(const ed_reader *reader, uint32_t byte, uint8_t *to, uint64_t to_bytes);
+uint64_t ed_reader_copy(const ed_reader *reader, ed_byte place, uint8_t *to, uint64_t to_bytes);

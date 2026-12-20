@@ -2,6 +2,7 @@
 
 #include "base/grapheme.h"
 #include "base/result.h"
+#include "base/units.h"
 #include "base/utf8.h"
 #include "test.h"
 #include "text/app.h"
@@ -48,15 +49,15 @@ static void places_check(const ed_document *document, const char *text) {
     for (uint32_t byte = 0; byte <= size; byte += 1) {
         if (!ed_reader_is_place(&reader, byte)) continue;
         if (starts[byte] && byte > 0) {
-            TEST_CHECK(ed_grapheme_after(&reader, last) == byte);
+            TEST_CHECK(ed_grapheme_after(&reader, (ed_byte){last}).at == byte);
             last_before = last;
             last = byte;
         }
-        TEST_CHECK(ed_grapheme_start(&reader, byte) == last);
+        TEST_CHECK(ed_grapheme_start(&reader, (ed_byte){byte}).at == last);
         const uint32_t expected = starts[byte] ? last_before : last;
-        TEST_CHECK(ed_grapheme_before(&reader, byte) == expected);
+        TEST_CHECK(ed_grapheme_before(&reader, (ed_byte){byte}).at == expected);
     }
-    TEST_CHECK(ed_grapheme_after(&reader, size) == size);
+    TEST_CHECK(ed_grapheme_after(&reader, (ed_byte){size}).at == size);
 }
 
 static void text_add(char *text, const char *added) {
@@ -96,10 +97,10 @@ static void a_text_made_on_purpose_has_a_limit(void) {
         app_memory memory = {.allocations = 0};
         ed_document *document = app_document(&memory, text, 1U << 20U);
         const ed_reader reader = ed_document_reader(document);
-        const uint32_t before = ed_grapheme_before(&reader, 800000);
+        const uint32_t before = ed_grapheme_before(&reader, (ed_byte){800000}).at;
         TEST_CHECK(before < 800000);
         TEST_CHECK(before + ED_GRAPHEME_LOOK_BYTES_MAX + 4U >= 800000);
-        const uint32_t after = ed_grapheme_after(&reader, 0);
+        const uint32_t after = ed_grapheme_after(&reader, (ed_byte){0}).at;
         TEST_CHECK(after > 0);
         TEST_CHECK(after <= ED_GRAPHEME_LOOK_BYTES_MAX + 4U);
         TEST_CHECK(ed_document_destroy(document) == ED_OK);

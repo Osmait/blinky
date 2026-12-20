@@ -2,6 +2,7 @@
 
 #include "base/result.h"
 #include "base/tree_nodes.h"
+#include "base/units.h"
 #include "test.h"
 #include "text/app.h"
 #include "text/blocks.h"
@@ -75,7 +76,7 @@ static void *read_snapshots(void *context) {
         uint32_t breaks = 0;
         uint32_t byte = 0;
         while (byte < end.of[ED_SUM_BYTES]) {
-            const ed_chunk chunk = ed_reader_chunk_after(reader, byte);
+            const ed_chunk chunk = ed_reader_chunk_after(reader, (ed_byte){byte});
             for (uint32_t at = 0; at < chunk.size_bytes; at += 1) {
                 TEST_CHECK(chunk.text[at] == 'x' || chunk.text[at] == '\n');
                 breaks += chunk.text[at] == '\n' ? 1U : 0U;

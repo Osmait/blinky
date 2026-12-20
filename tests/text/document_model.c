@@ -3,6 +3,7 @@
 #include "base/arena.h"
 #include "base/result.h"
 #include "base/tree_nodes.h"
+#include "base/units.h"
 #include "base/utf8.h"
 #include "test.h"
 #include "text/blocks.h"
@@ -107,16 +108,16 @@ static void text_check(const ed_reader *reader, const version *expected) {
     TEST_CHECK(ed_reader_end(reader).of[ED_SUM_BYTES] == expected->size);
     uint32_t at = 0;
     while (at < expected->size) {
-        const ed_chunk chunk = ed_reader_chunk_after(reader, at);
+        const ed_chunk chunk = ed_reader_chunk_after(reader, (ed_byte){at});
         TEST_CHECK(chunk.size_bytes > 0);
         TEST_CHECK(chunk.size_bytes <= expected->size - at);
         TEST_CHECK(memcmp(chunk.text, &expected->text[at], chunk.size_bytes) == 0);
-        const ed_chunk same = ed_reader_chunk_before(reader, at + chunk.size_bytes);
+        const ed_chunk same = ed_reader_chunk_before(reader, (ed_byte){at + chunk.size_bytes});
         TEST_CHECK(same.text == chunk.text);
         TEST_CHECK(same.size_bytes == chunk.size_bytes);
         at += chunk.size_bytes;
     }
-    TEST_CHECK(ed_reader_chunk_after(reader, at).size_bytes == 0);
+    TEST_CHECK(ed_reader_chunk_after(reader, (ed_byte){at}).size_bytes == 0);
 }
 
 // Any place, found with each one of the sums.
@@ -129,7 +130,7 @@ static void place_check(const model *self, source *from) {
 
     const uint32_t byte = boundary(now, any);
     const ed_tree_sums expected = simple_sums(now->text, byte);
-    const ed_tree_sums found = ed_reader_place(&reader, byte);
+    const ed_tree_sums found = ed_reader_place(&reader, (ed_byte){byte});
     sums_check_equal(&found, &expected);
     const ed_tree_sums by_point = ed_reader_locate(&reader, ED_SUM_POINTS, expected.of[2]);
     sums_check_equal(&by_point, &expected);

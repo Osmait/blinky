@@ -1,6 +1,7 @@
 #include "text/letters.h"
 
 #include "base/result.h"
+#include "base/units.h"
 #include "test.h"
 #include "text/app.h"
 #include "text/document.h"
@@ -19,7 +20,7 @@ static void it_goes_over_the_pieces_in_both_ways(void) {
     app_edit(document, 7, 7, "\xF0\x9F\x98\x80");
     app_edit(document, 12, 12, "\xF4\x8F\xBF\xBF");
     const ed_reader reader = ed_document_reader(document);
-    ed_letters letters = ed_letters_open(&reader, 0);
+    ed_letters letters = ed_letters_open(&reader, (ed_byte){0});
     uint32_t point = 0;
     TEST_CHECK(!ed_letters_back(&letters, &point));
     for (uint32_t index = 0; index < count; index += 1) {
@@ -30,13 +31,13 @@ static void it_goes_over_the_pieces_in_both_ways(void) {
         TEST_CHECK(point == expected[index]);
         TEST_CHECK(ed_letters_next(&letters, &point));
     }
-    TEST_CHECK(letters.byte == 16);
+    TEST_CHECK(letters.place.at == 16);
     TEST_CHECK(!ed_letters_next(&letters, &point));
     for (uint32_t index = count; index > 0; index -= 1) {
         TEST_CHECK(ed_letters_back(&letters, &point));
         TEST_CHECK(point == expected[index - 1U]);
     }
-    TEST_CHECK(letters.byte == 0);
+    TEST_CHECK(letters.place.at == 0);
     TEST_CHECK(ed_document_destroy(document) == ED_OK);
 }
 
@@ -44,7 +45,7 @@ static void open_inside_a_letter(void) {
     app_memory memory = {.allocations = 0};
     const ed_document *document = app_document(&memory, "\xC3\xB1", 4096);
     const ed_reader reader = ed_document_reader(document);
-    (void)ed_letters_open(&reader, 1);
+    (void)ed_letters_open(&reader, (ed_byte){1});
 }
 
 static void misuse_stops_the_program(void) {

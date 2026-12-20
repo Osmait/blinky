@@ -3,6 +3,7 @@
 #include "base/allocator.h"
 #include "base/arena.h"
 #include "base/result.h"
+#include "base/units.h"
 #include "test.h"
 #include "text/blocks.h"
 #include "text/document.h"
@@ -61,7 +62,7 @@ void app_edit(ed_document *document, uint32_t start, uint32_t end, const char *t
 
 void app_text_check(const ed_reader *reader, const char *expected) {
     static uint8_t text[1U << 20U];
-    const uint64_t size = ed_reader_copy(reader, 0, text, sizeof(text));
+    const uint64_t size = ed_reader_copy(reader, (ed_byte){0}, text, sizeof(text));
     TEST_CHECK(size == ed_reader_end(reader).of[ED_SUM_BYTES]);
     const size_t expected_bytes = strlen(expected);
     TEST_CHECK(size == expected_bytes);

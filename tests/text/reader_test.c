@@ -2,6 +2,7 @@
 
 #include "base/result.h"
 #include "base/tree_nodes.h"
+#include "base/units.h"
 #include "test.h"
 #include "text/app.h"
 #include "text/blocks.h"
@@ -18,9 +19,9 @@ static void an_empty_text_has_one_place(void) {
     const ed_reader reader = ed_document_reader(document);
     TEST_CHECK(ed_reader_is_place(&reader, 0));
     TEST_CHECK(!ed_reader_is_place(&reader, 1));
-    TEST_CHECK(ed_reader_chunk_after(&reader, 0).size_bytes == 0);
-    TEST_CHECK(ed_reader_chunk_before(&reader, 0).size_bytes == 0);
-    TEST_CHECK(ed_reader_place(&reader, 0).of[ED_SUM_UNITS] == 0);
+    TEST_CHECK(ed_reader_chunk_after(&reader, (ed_byte){0}).size_bytes == 0);
+    TEST_CHECK(ed_reader_chunk_before(&reader, (ed_byte){0}).size_bytes == 0);
+    TEST_CHECK(ed_reader_place(&reader, (ed_byte){0}).of[ED_SUM_UNITS] == 0);
     TEST_CHECK(ed_reader_locate(&reader, ED_SUM_BREAKS, 0).of[ED_SUM_BYTES] == 0);
     TEST_CHECK(ed_document_destroy(document) == ED_OK);
 }
@@ -33,9 +34,9 @@ static void a_copy_goes_over_the_pieces(void) {
     const ed_reader reader = ed_document_reader(document);
     app_text_check(&reader, "one two three\n\xF0\x9F\x98\x80");
     uint8_t part[6] = {0};
-    TEST_CHECK(ed_reader_copy(&reader, 2, part, 5) == 5);
+    TEST_CHECK(ed_reader_copy(&reader, (ed_byte){2}, part, 5) == 5);
     TEST_CHECK(memcmp(part, "e two", 6) == 0);
-    TEST_CHECK(ed_reader_copy(&reader, 18, part, 5) == 0);
+    TEST_CHECK(ed_reader_copy(&reader, (ed_byte){18}, part, 5) == 0);
     const ed_tree_sums line = ed_reader_locate(&reader, ED_SUM_BREAKS, 1);
     TEST_CHECK(line.of[ED_SUM_BYTES] == 14);
     // In the middle of a pair of UTF-16: before it.
@@ -47,14 +48,14 @@ static void place_after_the_end(void) {
     app_memory memory = {.allocations = 0};
     const ed_document *document = app_document(&memory, "abc", 4096);
     const ed_reader reader = ed_document_reader(document);
-    (void)ed_reader_place(&reader, 4);
+    (void)ed_reader_place(&reader, (ed_byte){4});
 }
 
 static void place_inside_a_letter(void) {
     app_memory memory = {.allocations = 0};
     const ed_document *document = app_document(&memory, "\xC3\xB1", 4096);
     const ed_reader reader = ed_document_reader(document);
-    (void)ed_reader_place(&reader, 1);
+    (void)ed_reader_place(&reader, (ed_byte){1});
 }
 
 static void misuse_stops_the_program(void) {
