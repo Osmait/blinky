@@ -1,0 +1,60 @@
+# Style
+
+We follow [TigerStyle](https://github.com/tigerbeetle/tigerbeetle/blob/main/docs/TIGER_STYLE.md): safety, then
+performance, then the comfort of whoever writes. The codes are the ones of section 5 of `PLAN.md`.
+
+## Checked by a tool
+
+Each rule has a sample that breaks it, in `tools/tidy/samples.c` or `tests/samples/`.
+
+| Rule | Who checks it |
+| --- | --- |
+| 100 columns and 4 spaces [T3] | `clang-format`, and `line_length` in `tidy` |
+| Functions of at most 70 lines, 6 parameters and 4 levels [T4] | `clang-tidy` |
+| No recursion, also between files [T5] | `clang-tidy`, over all the files joined in one |
+| The strictest warnings [T6] | clang with `-Weverything`, and gcc. `cmake/warnings.cmake` says what is off and why |
+| No arrays of variable length [T7] | Compiler |
+| No `goto`, `setjmp` or `alloca`; in the core, no `int`, `long`, `short` or `unsigned` [T7] [T8] | `banned_word` |
+| `size_t` only in `src/base` [T8] | `word_size` |
+| No ignored `ed_result` [T9] | `clang-tidy` |
+| Two assertions per function on average, in each file of the core [T10] | `assert_density` |
+| `ED_ASSERT(a && b)` is written as two [T14] | `compound_assert` |
+| `snake_case` for functions, types and files; capitals for constants and macros [T11] | `clang-tidy`, `file_name` |
+| An `if` without braces fits on one line [T11] | `clang-tidy` and `clang-format` |
+| No libc, no `malloc`, no shared state [T1] [T13] | `system_include`, and `symbols` on the built library |
+| Each file includes what it uses | `clang-tidy` |
+| Layers [section 4] | `layer_include`, `unknown_layer` |
+| Each `.c` file is built, and each one of the core has its test | `dead_file`, `missing_test` |
+| `TODO(#12)`, with its issue | `todo_issue` |
+| No scripts: tools are written in C, and the build in CMake. Only `oracle/` uses JavaScript | `script_language` |
+| The actions of CI are pinned to a commit | `workflow_pinned` |
+
+## Checked while it runs
+
+| Preset | What it catches |
+| --- | --- |
+| `check` | Memory used after its life or out of its place, and undefined behaviour |
+| `msan` | Reading what nobody wrote |
+| `tsan` | Two threads over the same data |
+| `gcc`, `gcc32` | What only appears in optimized code, or in 32 bits |
+| `fuzz` | Orders of actions that nobody thought of |
+| `wasm` | Anything that needs an operating system |
+
+## Checked by a person
+
+- An assertion states a fact that could be false, and covers both sides of a limit.
+- Every loop has a limit that can be pointed at [T15].
+- The parent function decides, and the ones it calls compute [T16].
+- No abbreviations, and units go last: `latency_us_max` [T17].
+- A byte offset, a line and a UTF-16 offset are different struct types [T18].
+- A comment says why, in a full sentence [T20].
+- Calls through function pointers only go down a layer: no tool sees that recursion [T5].
+
+## Assertion or error
+
+| Situation | What to do |
+| --- | --- |
+| An invariant of ours is broken | `ED_ASSERT`, on in every build |
+| The app breaks the contract | `ED_ASSERT` |
+| A file, a server or a person sends something wrong | An `ed_result` |
+| A limit is reached | `ED_LIMIT_REACHED`, and nothing changes |

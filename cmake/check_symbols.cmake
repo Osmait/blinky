@@ -1,0 +1,62 @@
+# Looks inside the library that was built. No name in the source can hide from this:
+#
+# - everything that it shows to the outside starts with `ed_`;
+# - everything that it needs from the outside is in a short list, so there is no libc and no malloc;
+# - it has no state that can change, except the one on the list.
+#
+# Usage: cmake -D NM=nm -D LIBRARY=libeditor_core.a -P cmake/check_symbols.cmake
+set(needed_allowed
+  memcmp memcpy memmove memset # D1 of PLAN.md: copying and comparing use the platform.
+  __stack_chk_fail _GLOBAL_OFFSET_TABLE_ # What a compiler adds by itself.
+  __stack_pointer __linear_memory __indirect_function_table)
+set(state_allowed assert_state)
+
+# In WebAssembly `nm` says the same of a constant and of a variable. The build with gcc looks at it.
+if(NOT DEFINED CONSTANTS_APART)
+  set(CONSTANTS_APART TRUE)
+endif()
+
+execute_process(COMMAND "${NM}" -P "${LIBRARY}" OUTPUT_VARIABLE output
+  RESULT_VARIABLE result ERROR_VARIABLE error)
+if(NOT result EQUAL 0)
+  message(FATAL_ERROR "${NM}: ${error}")
+endif()
+
+string(REGEX MATCHALL "[^\n]+" lines "${output}")
+foreach(line IN LISTS lines)
+  if(NOT line MATCHES "^([^ ]+) ([A-Za-z])( |$)")
+    continue()
+  endif()
+  set(name "${CMAKE_MATCH_1}")
+  set(type "${CMAKE_MATCH_2}")
+  if(type STREQUAL "U")
+    list(APPEND needed "${name}")
+    continue()
+  endif()
+  # gcc adds these in 32 bits, and hides them when it links.
+  if(type MATCHES "[A-Z]" AND NOT name MATCHES "^__x86\\.get_pc_thunk\\.")
+    list(APPEND shown "${name}")
+    if(NOT name MATCHES "^ed_")
+      list(APPEND problems "'${name}' is visible and does not start with ed_")
+    endif()
+  endif()
+  # Compilers add a suffix to static names, as in `state.0` or `state.llvm.12`.
+  string(REGEX REPLACE "\\..*$" "" name_plain "${name}")
+  if(CONSTANTS_APART AND type MATCHES "[bBdDC]" AND NOT name_plain IN_LIST state_allowed)
+    list(APPEND problems "'${name}' is state shared by the whole process")
+  endif()
+endforeach()
+
+if(NOT shown)
+  message(FATAL_ERROR "${LIBRARY} shows no function: is it the right file?")
+endif()
+foreach(name IN LISTS needed)
+  if(NOT name IN_LIST shown AND NOT name IN_LIST needed_allowed)
+    list(APPEND problems "'${name}' comes from outside the library")
+  endif()
+endforeach()
+if(problems)
+  list(REMOVE_DUPLICATES problems)
+  list(JOIN problems "\n  " text)
+  message(FATAL_ERROR "${LIBRARY}:\n  ${text}")
+endif()

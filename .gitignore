@@ -1,0 +1,7 @@
+# Everything that the build makes.
+/build/
+# The `phase-0` branch, checked out here: git worktree add experiments phase-0
+/experiments/
+# Settings of one machine.
+/CMakeUserPresets.json
+/.claude/

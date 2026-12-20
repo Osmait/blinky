@@ -1,0 +1,65 @@
+// Memory without libc, and what AddressSanitizer needs to understand memory that never goes back to
+// `malloc`.
+#pragma once
+
+#include "base/assert.h"
+
+#include <stddef.h>
+#include <stdint.h>
+
+#if defined(__SANITIZE_ADDRESS__)
+#define ED_ASAN 1
+#elif defined(__has_feature)
+#if __has_feature(address_sanitizer)
+#define ED_ASAN 1
+#endif
+#endif
+
+#ifdef ED_ASAN
+#include <sanitizer/asan_interface.h>
+// Bytes nobody may touch between two pieces of an arena, so that writing past the end is caught.
+#define ED_MEMORY_GAP_BYTES 16U
+#else
+#define ED_MEMORY_GAP_BYTES 0U
+#endif
+
+#if defined(__has_feature)
+#if __has_feature(memory_sanitizer)
+#include <sanitizer/msan_interface.h>
+#define ED_MSAN 1
+#endif
+#endif
+
+/// From here on, touching these bytes is an error that AddressSanitizer reports.
+static inline void ed_memory_forbid(const void *memory, uint64_t size_bytes) {
+    ED_ASSERT(memory != NULL);
+    ED_ASSERT(size_bytes <= SIZE_MAX);
+#ifdef ED_ASAN
+    __asan_poison_memory_region(memory, (size_t)size_bytes);
+#endif
+}
+
+/// These bytes can be used again.
+static inline void ed_memory_allow(const void *memory, uint64_t size_bytes) {
+    ED_ASSERT(memory != NULL);
+    ED_ASSERT(size_bytes <= SIZE_MAX);
+#ifdef ED_ASAN
+    __asan_unpoison_memory_region(memory, (size_t)size_bytes);
+#endif
+}
+
+/// Nobody has written these bytes yet. Reading them before that is an error that MemorySanitizer
+/// reports.
+static inline void ed_memory_undefined(const void *memory, uint64_t size_bytes) {
+    ED_ASSERT(memory != NULL);
+    ED_ASSERT(size_bytes <= SIZE_MAX);
+#ifdef ED_MSAN
+    __msan_allocated_memory(memory, (size_t)size_bytes);
+#endif
+}
+
+static inline void ed_memory_zero(void *memory, uint64_t size_bytes) {
+    ED_ASSERT(memory != NULL);
+    ED_ASSERT(size_bytes <= SIZE_MAX);
+    __builtin_memset(memory, 0, (size_t)size_bytes);
+}

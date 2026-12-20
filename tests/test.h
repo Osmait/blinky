@@ -1,0 +1,31 @@
+// The smallest test library that does the job. Each test file is one program.
+#pragma once
+
+#include <stdint.h>
+
+typedef struct test_case {
+    const char *name;
+    void (*run)(void);
+} test_case;
+
+#define TEST_CASE(function) {.name = #function, .run = (function)}
+#define TEST_CHECK(condition)                                                                      \
+    ((condition) ? (void)0 : test_fail(#condition, __FILE__, (uint32_t)__LINE__))
+
+/// Checks that `run` breaks an assertion whose text contains `condition`. It runs in another
+/// process.
+#define TEST_CHECK_ASSERTS(run, condition)                                                         \
+    test_check_asserts((run), (condition), __FILE__, (uint32_t)__LINE__)
+
+_Noreturn void test_fail(const char *condition, const char *file, uint32_t line);
+void test_check_asserts(void (*run)(void), const char *condition, const char *file, uint32_t line);
+
+/// Runs every case and returns what `main` must return. The process gets a limit of memory first.
+int test_run(const test_case *cases, uint32_t case_count);
+
+/// Numbers that look random and are the same in every run with the same seed.
+typedef struct test_random {
+    uint64_t state;
+} test_random;
+
+uint32_t test_random_next(test_random *random);

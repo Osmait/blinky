@@ -1,0 +1,86 @@
+#include "tidy.h"
+
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
+
+#define COUNT(array) (sizeof(array) / sizeof((array)[0]))
+#define COLUMNS_50 "//////////////////////////////////////////////////"
+
+typedef struct sample {
+    const char *rule; // `NULL` when nothing is wrong.
+    const char *path;
+    const char *text;
+} sample;
+
+static const sample samples_of_files[] = {
+    {NULL, "src/text/a.h", "#pragma once\n#include \"base/assert.h\"\n#include <stdint.h>\n"},
+    {NULL, "src/text/a.c", "// goto, int and && \"\n"},
+    {NULL, "src/text/a.c", "static const char a[] = \"goto \\\" int\";\n"},
+    {NULL, "src/text/a.c", "void a(void) {\n    ED_ASSERT(b);\n    ED_ASSERT(c || d);\n}\n"},
+    {NULL, "src/text/a.c", "// TODO(#12): later.\n"},
+    {NULL, "tests/a.c", "int main(void) {\n    size_t a = 0;\n}\n"},
+    {NULL, "a.yml", "uses: a/b@0123456789012345678901234567890123456789 # v1\n"},
+    {"line_length", "tests/a.c", COLUMNS_50 COLUMNS_50 "/\n"},
+    {"file_name", "src/text/BadName.c", "\n"},
+    {"header_once", "src/text/a.h", "// #pragma once\n"},
+    {"unknown_layer", "src/network/a.c", "\n"},
+    {"layer_include", "src/text/a.c", "#include \"view/row.h\"\n"},
+    {"layer_include", "src/text/a.c", "#include \"elsewhere.h\"\n"},
+    {"system_include", "src/text/a.c", "#include <stdlib.h>\n"},
+    {"system_include", "src/text/a.c", "#include <sanitizer/asan_interface.h>\n"},
+    {"banned_word", "tests/a.c", "goto end;\n"},
+    {"banned_word", "src/text/a.c", "static unsigned a;\n"},
+    {"word_size", "src/text/a.c", "static size_t a;\n"},
+    {"compound_assert", "src/text/a.c", "ED_ASSERT(a &&\n    b);\n"},
+    {"assert_density", "src/text/a.c", "void a(void) {\n    ED_ASSERT(b);\n}\n"},
+    {"todo_issue", "src/text/a.c",
+        "// TO"
+        "DO: later.\n"},
+    {"workflow_pinned", "a.yml", "uses: a/b@v1\n"},
+};
+
+static const sample samples_of_places[] = {
+    {NULL, "src/text/tested.c", "src/text/tested.c"},
+    {NULL, "oracle/record.mjs", ""},
+    {NULL, "tests/samples/recursion.c", ""},
+    {"dead_file", "tests/a.c", ""},
+    {"missing_test", "src/text/a.c", "src/text/a.c"},
+    {"script_language", "tools/a.sh", ""},
+};
+
+static bool sample_exists(const char *path) {
+    return strcmp(path, "tests/text/tested_test.c") == 0;
+}
+
+// An example must break its rule once, and no other.
+static uint32_t sample_judge(const sample *expected, const tidy_report *report) {
+    const uint32_t count = expected->rule == NULL ? 0 : 1;
+    const bool same = count == 0 ||
+                      (report->count == 1 && strcmp(report->findings[0].rule, expected->rule) == 0);
+    if (report->count == count && same) return 0;
+    (void)fprintf(stderr, "sample of %s in %s: %u findings, the first one is %s\n",
+        expected->rule == NULL ? "clean code" : expected->rule, expected->path, report->count,
+        report->count == 0 ? "none" : report->findings[0].rule);
+    return 1;
+}
+
+uint32_t tidy_samples_check(void) {
+    static tidy_report report;
+    uint32_t wrong = 0;
+    for (size_t index = 0; index < COUNT(samples_of_files); index += 1) {
+        const sample *each = &samples_of_files[index];
+        report.count = 0;
+        tidy_file_check(&report, &(tidy_file){.path = each->path, .text = each->text});
+        wrong += sample_judge(each, &report);
+    }
+    for (size_t index = 0; index < COUNT(samples_of_places); index += 1) {
+        const sample *each = &samples_of_places[index];
+        report.count = 0;
+        tidy_place_check(&report, each->path, each->text, sample_exists);
+        wrong += sample_judge(each, &report);
+    }
+    return wrong;
+}

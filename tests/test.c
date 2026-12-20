@@ -1,0 +1,81 @@
+#include "test.h"
+
+#include "base/assert.h"
+
+#include <stddef.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/resource.h>
+#include <sys/types.h>
+#include <sys/wait.h>
+#include <unistd.h>
+
+#define TEST_ASSERT_EXPECTED 42
+#define TEST_ASSERT_OTHER 43
+
+_Noreturn void test_fail(const char *condition, const char *file, uint32_t line) {
+    (void)fprintf(stderr, "%s:%u: failed: %s\n", file, line, condition);
+    exit(EXIT_FAILURE);
+}
+
+static _Noreturn void test_assert_unexpected(
+    void *context, const char *condition, const char *file, uint32_t line) {
+    (void)context;
+    test_fail(condition, file, line);
+}
+
+static _Noreturn void test_assert_handler(
+    void *context, const char *condition, const char *file, uint32_t line) {
+    const char *expected = context;
+    if (strstr(condition, expected) != NULL) _exit(TEST_ASSERT_EXPECTED);
+    (void)fprintf(stderr, "%s:%u: another assertion: %s\n", file, line, condition);
+    _exit(TEST_ASSERT_OTHER);
+}
+
+void test_check_asserts(void (*run)(void), const char *condition, const char *file, uint32_t line) {
+    (void)fflush(NULL);
+    const pid_t child = fork();
+    if (child < 0) test_fail("fork", file, line);
+    if (child == 0) {
+        char expected[128];
+        (void)snprintf(expected, sizeof(expected), "%s", condition);
+        ed_assert_handler_set(test_assert_handler, expected);
+        run();
+        _exit(EXIT_SUCCESS);
+    }
+    int status = 0;
+    if (waitpid(child, &status, 0) != child) test_fail("waitpid", file, line);
+    if (!WIFEXITED(status)) test_fail(condition, file, line);
+    if (WEXITSTATUS(status) != TEST_ASSERT_EXPECTED) test_fail(condition, file, line);
+}
+
+// Sanitizers reserve terabytes of addresses, so CMake limits those builds with their own options.
+static void test_limit_memory(void) {
+#ifndef TEST_SANITIZED
+    const rlim_t size_bytes_max = (rlim_t)1 << 30U;
+    const struct rlimit limit = {.rlim_cur = size_bytes_max, .rlim_max = size_bytes_max};
+    TEST_CHECK(setrlimit(RLIMIT_AS, &limit) == 0);
+#endif
+}
+
+int test_run(const test_case *cases, uint32_t case_count) {
+    test_limit_memory();
+    TEST_CHECK(case_count > 0);
+    ed_assert_handler_set(test_assert_unexpected, NULL);
+    for (uint32_t index = 0; index < case_count; index += 1) {
+        (void)printf("%s\n", cases[index].name);
+        cases[index].run();
+    }
+    return EXIT_SUCCESS;
+}
+
+uint32_t test_random_next(test_random *random) {
+    // SplitMix64. Any seed works, also zero.
+    random->state += 0x9E3779B97F4A7C15U;
+    uint64_t mixed = random->state;
+    mixed = (mixed ^ (mixed >> 30U)) * 0xBF58476D1CE4E5B9U;
+    mixed = (mixed ^ (mixed >> 27U)) * 0x94D049BB133111EBU;
+    return (uint32_t)((mixed ^ (mixed >> 31U)) >> 32U);
+}

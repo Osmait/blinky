@@ -1,0 +1,146 @@
+# Tests, tools and checks. Nobody who only uses the library reads this file.
+
+# Every program of ours is stopped before it takes the memory of the machine. Plain builds limit
+# themselves in `tests/test.c`.
+set(sanitizer_environment
+  "ASAN_OPTIONS=hard_rss_limit_mb=1024:detect_stack_use_after_return=1:strict_string_checks=1"
+  "MSAN_OPTIONS=hard_rss_limit_mb=1024"
+  "TSAN_OPTIONS=memory_limit_mb=1024:halt_on_error=1"
+  "UBSAN_OPTIONS=print_stacktrace=1")
+
+# ---------------------------------------------------------------------------------------- Programs
+
+function(editor_program name)
+  add_executable(${name} ${ARGN})
+  target_include_directories(${name} PRIVATE src tests)
+  target_compile_definitions(${name} PRIVATE _POSIX_C_SOURCE=200809L)
+  if(ED_SANITIZERS)
+    target_compile_definitions(${name} PRIVATE TEST_SANITIZED)
+  endif()
+  target_link_libraries(${name} PRIVATE editor_core editor_warnings)
+endfunction()
+
+function(editor_test name)
+  editor_program(${name} ${ARGN} tests/test.c)
+  add_test(NAME ${name} COMMAND ${name})
+  set_tests_properties(${name} PROPERTIES TIMEOUT 60 ENVIRONMENT "${sanitizer_environment}")
+endfunction()
+
+if(CMAKE_SYSTEM_NAME STREQUAL "Generic")
+  # There is no system to run a test on. What is checked is the library itself.
+elseif(ED_SANITIZERS MATCHES "fuzzer")
+  # Ten seconds in each change, so that a broken fuzzer is noticed. The night runs them for longer.
+  set(ED_FUZZ_SECONDS 10 CACHE STRING "How long each fuzzer runs")
+  editor_program(pool_fuzz tests/base/pool_fuzz.c tests/base/pool_model.c tests/test.c)
+  add_test(NAME pool_fuzz COMMAND pool_fuzz -max_total_time=${ED_FUZZ_SECONDS} -rss_limit_mb=1024
+    -print_final_stats=1)
+  math(EXPR fuzz_timeout "${ED_FUZZ_SECONDS} + 120")
+  set_tests_properties(pool_fuzz PROPERTIES TIMEOUT ${fuzz_timeout})
+else()
+  editor_test(arena_test tests/base/arena_test.c)
+  editor_test(assert_test tests/base/assert_test.c)
+  editor_test(pool_test tests/base/pool_test.c tests/base/pool_model.c)
+
+  editor_program(tidy tools/tidy/main.c tools/tidy/rules.c tools/tidy/samples.c tools/tidy/scan.c)
+  target_include_directories(tidy PRIVATE tools/tidy)
+  add_test(NAME tidy COMMAND tidy "${PROJECT_SOURCE_DIR}")
+  add_test(NAME tidy_samples COMMAND tidy --samples)
+endif()
+
+# ------------------------------------------------------------------------- What the library contains
+
+# Sanitizers add names of their own, so this looks only at plain builds.
+if(NOT ED_SANITIZERS)
+  set(constants_apart TRUE)
+  if(CMAKE_SYSTEM_NAME STREQUAL "Generic")
+    set(constants_apart FALSE)
+  endif()
+  add_test(NAME symbols COMMAND ${CMAKE_COMMAND} -D "NM=${CMAKE_NM}"
+    -D CONSTANTS_APART=${constants_apart}
+    -D "LIBRARY=$<TARGET_FILE:editor_core>" -P "${PROJECT_SOURCE_DIR}/cmake/check_symbols.cmake")
+  foreach(sample IN ITEMS "state:is state shared" "outside:comes from outside" "name:is visible")
+    string(REGEX REPLACE ":.*" "" name "${sample}")
+    string(REGEX REPLACE ".*:" "" expected "${sample}")
+    if(name STREQUAL "state" AND CMAKE_SYSTEM_NAME STREQUAL "Generic")
+      continue()
+    endif()
+    add_library(sample_symbols_${name} STATIC EXCLUDE_FROM_ALL tests/samples/symbols_${name}.c)
+    add_test(NAME sample_symbols_${name}_build
+      COMMAND ${CMAKE_COMMAND} --build "${PROJECT_BINARY_DIR}" --target sample_symbols_${name})
+    set_tests_properties(sample_symbols_${name}_build PROPERTIES FIXTURES_SETUP symbols_${name}
+      RESOURCE_LOCK build)
+    add_test(NAME sample_symbols_${name} COMMAND ${CMAKE_COMMAND} -D "EXPECTED=${expected}"
+      -P "${PROJECT_SOURCE_DIR}/cmake/check_rejected.cmake" -- ${CMAKE_COMMAND}
+      -D "NM=${CMAKE_NM}" -D "LIBRARY=$<TARGET_FILE:sample_symbols_${name}>"
+      -P "${PROJECT_SOURCE_DIR}/cmake/check_symbols.cmake")
+    set_tests_properties(sample_symbols_${name} PROPERTIES FIXTURES_REQUIRED symbols_${name})
+  endforeach()
+endif()
+
+# Reading a piece of an arena that nobody wrote.
+if(ED_SANITIZERS STREQUAL "memory")
+  editor_program(sample_memory_undefined tests/samples/memory_undefined.c)
+  add_test(NAME sample_memory_undefined COMMAND ${CMAKE_COMMAND}
+    -D "EXPECTED=use-of-uninitialized-value" -P "${PROJECT_SOURCE_DIR}/cmake/check_rejected.cmake"
+    -- $<TARGET_FILE:sample_memory_undefined>)
+endif()
+
+# -------------------------------------------------------------------------------------------- Lint
+
+if(NOT ED_LINT)
+  return()
+endif()
+
+find_program(CLANG_TIDY clang-tidy REQUIRED)
+find_program(CLANG_FORMAT clang-format REQUIRED)
+file(GLOB_RECURSE formatted CONFIGURE_DEPENDS "${PROJECT_SOURCE_DIR}/src/*.[ch]"
+  "${PROJECT_SOURCE_DIR}/tests/*.[ch]" "${PROJECT_SOURCE_DIR}/tools/*.[ch]")
+list(REMOVE_ITEM formatted "${PROJECT_SOURCE_DIR}/tests/samples/format.c")
+add_custom_target(format COMMAND ${CLANG_FORMAT} -i ${formatted} VERBATIM)
+add_test(NAME format COMMAND ${CLANG_FORMAT} --dry-run --Werror ${formatted})
+
+set(lint_flags -std=c11 "-I${PROJECT_SOURCE_DIR}/src" "-I${PROJECT_SOURCE_DIR}/tests"
+  "-I${PROJECT_SOURCE_DIR}/tools/tidy" -D_POSIX_C_SOURCE=200809L)
+foreach(file IN LISTS formatted)
+  file(RELATIVE_PATH path "${PROJECT_SOURCE_DIR}" "${file}")
+  if(path MATCHES "\\.c$" AND NOT path MATCHES "^tests/samples/")
+    add_test(NAME "lint ${path}" COMMAND ${CLANG_TIDY} --quiet "${file}" -- ${lint_flags})
+  endif()
+endforeach()
+
+# Recursion between two files is only seen when they are one.
+set(joined "${PROJECT_BINARY_DIR}/joined.c")
+set(text "")
+foreach(source IN LISTS editor_core_sources)
+  string(APPEND text "#include \"${PROJECT_SOURCE_DIR}/${source}\"\n")
+endforeach()
+file(WRITE "${joined}" "${text}")
+add_test(NAME recursion COMMAND ${CLANG_TIDY} --quiet "--checks=-*,misc-no-recursion"
+  "--header-filter=.*" "${joined}" -- ${lint_flags})
+
+# Each rule of the compiler and of clang-tidy, against a file that breaks it.
+function(editor_sample name expected)
+  add_test(NAME sample_${name} COMMAND ${CMAKE_COMMAND} -D "EXPECTED=${expected}"
+    -P "${PROJECT_SOURCE_DIR}/cmake/check_rejected.cmake" -- ${ARGN})
+endfunction()
+function(editor_sample_lint name expected)
+  editor_sample(${name} ${expected} ${CLANG_TIDY} --quiet
+    "${PROJECT_SOURCE_DIR}/tests/samples/${name}.c" -- ${lint_flags})
+endfunction()
+editor_sample_lint(function_size readability-function-size)
+editor_sample_lint(naming readability-identifier-naming)
+editor_sample_lint(recursion misc-no-recursion)
+editor_sample_lint(result_ignored bugprone-unused-return-value)
+editor_sample_lint(include_missing misc-include-cleaner)
+editor_sample(array_variable -Wvla ${CMAKE_C_COMPILER} -std=c11 -Weverything -Werror -c
+  "${PROJECT_SOURCE_DIR}/tests/samples/array_variable.c" -o "${PROJECT_BINARY_DIR}/sample.o")
+editor_sample(format clang-format-violations ${CLANG_FORMAT} --dry-run --Werror
+  "${PROJECT_SOURCE_DIR}/tests/samples/format.c")
+
+# The two errors of memory that a pool could hide from AddressSanitizer.
+if(ED_SANITIZERS MATCHES "address")
+  foreach(name IN ITEMS released past_end)
+    editor_program(sample_memory_${name} tests/samples/memory_${name}.c)
+    editor_sample(memory_${name} use-after-poison $<TARGET_FILE:sample_memory_${name}>)
+  endforeach()
+endif()

@@ -1,0 +1,254 @@
+#include "scan.h"
+#include "tidy.h"
+
+#include "base/assert.h"
+
+#include <ctype.h>
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
+
+#define LINE_COLUMNS_MAX 100
+#define COUNT(array) (sizeof(array) / sizeof((array)[0]))
+
+// From the bottom to the top, as in section 4 of `PLAN.md`. A layer includes itself and the ones
+// before it.
+static const char *const layers[] = {
+    "base",
+    "text",
+    "rules",
+    "edit",
+    "language",
+    "view",
+    "features",
+};
+
+// What a compiler gives without libc. The second one is only for `src/base/memory.h`.
+static const char *const system_headers[] = {
+    "<stdalign.h>",
+    "<stdatomic.h>",
+    "<stdbool.h>",
+    "<stddef.h>",
+    "<stdint.h>",
+};
+static const char system_header_sanitizer[] = "<sanitizer/";
+
+static const char *const words_banned_in_core[] = {
+    "alloca",
+    "int",
+    "long",
+    "longjmp",
+    "setjmp",
+    "short",
+    "unsigned",
+};
+
+void tidy_report_add(tidy_report *report, const char *rule, const char *path, uint32_t line) {
+    ED_ASSERT(report->count < TIDY_FINDING_COUNT_MAX);
+    ED_ASSERT(strlen(path) < TIDY_PATH_SIZE_BYTES_MAX);
+    tidy_finding *finding = &report->findings[report->count];
+    finding->rule = rule;
+    finding->line = line;
+    (void)snprintf(finding->path, sizeof(finding->path), "%s", path);
+    report->count += 1;
+}
+
+static uint32_t line_of(const char *text, const char *at) {
+    uint32_t line = 1;
+    for (const char *letter = text; letter < at; letter += 1) line += *letter == '\n' ? 1U : 0U;
+    return line;
+}
+
+static size_t layer_rank(const char *name) {
+    for (size_t rank = 0; rank < COUNT(layers); rank += 1) {
+        const size_t length = strlen(layers[rank]);
+        if (scan_starts_with(name, layers[rank]) && name[length] == '/') return rank;
+    }
+    return COUNT(layers);
+}
+
+static bool in_core(const char *path) {
+    return scan_starts_with(path, "src/");
+}
+
+static void check_file_name(tidy_report *report, const char *path) {
+    const char *slash = strrchr(path, '/');
+    const char *name = slash == NULL ? path : slash + 1;
+    for (const char *letter = name; *letter != '\0'; letter += 1) {
+        const bool good = islower((unsigned char)*letter) != 0 ||
+                          isdigit((unsigned char)*letter) != 0 || *letter == '_' || *letter == '.';
+        if (good) continue;
+        tidy_report_add(report, "file_name", path, 0);
+        return;
+    }
+}
+
+static void check_include_system(tidy_report *report, const tidy_file *file, const char *line) {
+    const char *header = strchr(line, '<');
+    ED_ASSERT(header != NULL);
+    for (size_t index = 0; index < COUNT(system_headers); index += 1) {
+        if (scan_starts_with(header, system_headers[index])) return;
+    }
+    const bool memory = strcmp(file->path, "src/base/memory.h") == 0;
+    if (memory && scan_starts_with(header, system_header_sanitizer)) return;
+    tidy_report_add(report, "system_include", file->path, line_of(file->text, line));
+}
+
+static void check_include(tidy_report *report, const tidy_file *file, const char *line) {
+    const size_t length = scan_line_length(line);
+    if (memchr(line, '<', length) != NULL) {
+        check_include_system(report, file, line);
+        return;
+    }
+    const char *quote = memchr(line, '"', length);
+    const bool below = quote != NULL && layer_rank(quote + 1) <= layer_rank(file->path + 4);
+    if (below) return;
+    tidy_report_add(report, "layer_include", file->path, line_of(file->text, line));
+}
+
+static void check_lines(tidy_report *report, const tidy_file *file) {
+    uint32_t number = 1;
+    for (const char *line = file->text; line != NULL; line = scan_line_next(line)) {
+        if (scan_line_length(line) > LINE_COLUMNS_MAX) {
+            tidy_report_add(report, "line_length", file->path, number);
+        }
+        const bool include = scan_starts_with(line, "#include");
+        if (include && in_core(file->path)) check_include(report, file, line);
+        number += 1;
+    }
+}
+
+static void check_words(tidy_report *report, const tidy_file *file, const char *code) {
+    const char *jump = scan_word(code, "goto");
+    if (jump != NULL) {
+        tidy_report_add(report, "banned_word", file->path, line_of(code, jump));
+    }
+    if (!in_core(file->path)) return;
+
+    for (size_t index = 0; index < COUNT(words_banned_in_core); index += 1) {
+        const char *word = scan_word(code, words_banned_in_core[index]);
+        if (word == NULL) continue;
+        tidy_report_add(report, "banned_word", file->path, line_of(code, word));
+    }
+    const char *word_size = scan_word(code, "size_t");
+    if (word_size != NULL && !scan_starts_with(file->path, "src/base/")) {
+        tidy_report_add(report, "word_size", file->path, line_of(code, word_size));
+    }
+}
+
+// Returns how many assertions there are.
+static uint32_t check_asserts(tidy_report *report, const tidy_file *file, const char *code) {
+    uint32_t count = 0;
+    const char *at = scan_word(code, "ED_ASSERT");
+    while (at != NULL) {
+        count += 1;
+        const size_t length = strcspn(at, ";");
+        for (size_t index = 0; index + 1 < length; index += 1) {
+            if (at[index] != '&' || at[index + 1] != '&') continue;
+            tidy_report_add(report, "compound_assert", file->path, line_of(code, at));
+            break;
+        }
+        at = scan_word(at + length, "ED_ASSERT");
+    }
+    return count;
+}
+
+// With our format, only a function ends in a line that is just `}`.
+static uint32_t function_count(const char *code) {
+    uint32_t count = 0;
+    for (const char *line = code; line != NULL; line = scan_line_next(line)) {
+        if (line[0] == '}' && scan_line_length(line) == 1) count += 1;
+    }
+    return count;
+}
+
+static void check_todo(tidy_report *report, const tidy_file *file) {
+    static const char mark[] = "TO"
+                               "DO";
+    const char *at = scan_word(file->text, mark);
+    while (at != NULL) {
+        const char *after = at + strlen(mark);
+        const bool issue = scan_starts_with(after, "(#") && isdigit((unsigned char)after[2]) != 0;
+        if (!issue) tidy_report_add(report, "todo_issue", file->path, line_of(file->text, at));
+        at = scan_word(after, mark);
+    }
+}
+
+static void check_c(tidy_report *report, const tidy_file *file) {
+    static char code[TIDY_TEXT_SIZE_BYTES_MAX];
+    scan_code_only(file->text, code);
+    const bool header = scan_ends_with(file->path, ".h");
+    if (header && strstr(code, "#pragma once") == NULL) {
+        tidy_report_add(report, "header_once", file->path, 0);
+    }
+    if (in_core(file->path) && layer_rank(file->path + 4) == COUNT(layers)) {
+        tidy_report_add(report, "unknown_layer", file->path, 0);
+        return;
+    }
+    check_lines(report, file);
+    check_words(report, file, code);
+    check_todo(report, file);
+
+    const uint32_t assert_count = check_asserts(report, file, code);
+    const bool counted = in_core(file->path) && !header &&
+                         strcmp(file->path, "src/base/assert.c") != 0;
+    if (counted && assert_count < function_count(code) * 2U) {
+        tidy_report_add(report, "assert_density", file->path, 0);
+    }
+}
+
+static void check_workflow(tidy_report *report, const tidy_file *file) {
+    const char *at = strstr(file->text, "uses:");
+    while (at != NULL) {
+        const size_t length = scan_line_length(at);
+        const char *pin = memchr(at, '@', length);
+        const size_t digits = pin == NULL ? 0 : strspn(pin + 1, "0123456789abcdef");
+        if (digits != 40) {
+            tidy_report_add(report, "workflow_pinned", file->path, line_of(file->text, at));
+        }
+        at = strstr(at + length, "uses:");
+    }
+}
+
+void tidy_file_check(tidy_report *report, const tidy_file *file) {
+    ED_ASSERT(file->path != NULL);
+    ED_ASSERT(file->text != NULL);
+    if (scan_ends_with(file->path, ".yml")) check_workflow(report, file);
+    const bool source = scan_ends_with(file->path, ".c") || scan_ends_with(file->path, ".h");
+    if (!source) return;
+    check_file_name(report, file->path);
+    check_c(report, file);
+}
+
+static void check_script(tidy_report *report, const char *path) {
+    static const char *const endings[] = {".js", ".mjs", ".pl", ".py", ".sh", ".ts"};
+    // Reading Monaco needs JavaScript, and that is the only exception.
+    if (scan_starts_with(path, "oracle/")) return;
+    for (size_t index = 0; index < COUNT(endings); index += 1) {
+        if (scan_ends_with(path, endings[index])) {
+            tidy_report_add(report, "script_language", path, 0);
+        }
+    }
+}
+
+void tidy_place_check(
+    tidy_report *report, const char *path, const char *build, bool (*exists)(const char *path)) {
+    ED_ASSERT(path != NULL);
+    ED_ASSERT(build != NULL);
+    check_script(report, path);
+    if (!scan_ends_with(path, ".c")) return;
+    // Each file of `tests/samples` breaks a rule on purpose. CMake finds them by itself.
+    if (scan_starts_with(path, "tests/samples/")) return;
+    if (strstr(build, path) == NULL) tidy_report_add(report, "dead_file", path, 0);
+    if (!in_core(path)) return;
+
+    char test[TIDY_PATH_SIZE_BYTES_MAX];
+    const int stem_length = (int)(strlen(path) - strlen("src/") - strlen(".c"));
+    const int written = snprintf(
+        test, sizeof(test), "tests/%.*s_test.c", stem_length, path + strlen("src/"));
+    ED_ASSERT(written > 0);
+    ED_ASSERT((size_t)written < sizeof(test));
+    if (!exists(test)) tidy_report_add(report, "missing_test", path, 0);
+}

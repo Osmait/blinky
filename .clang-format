@@ -1,0 +1,18 @@
+---
+Language: C
+BasedOnStyle: LLVM
+ColumnLimit: 100
+IndentWidth: 4
+ContinuationIndentWidth: 4
+AlignAfterOpenBracket: DontAlign
+AlignEscapedNewlines: Right
+AllowShortFunctionsOnASingleLine: None
+AllowShortIfStatementsOnASingleLine: WithoutElse
+AllowShortLoopsOnASingleLine: true
+BinPackArguments: true
+IncludeBlocks: Preserve
+InsertNewlineAtEOF: true
+PenaltyBreakAssignment: 100
+PointerAlignment: Right
+SortIncludes: CaseSensitive
+...

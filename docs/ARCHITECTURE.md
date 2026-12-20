@@ -1,0 +1,36 @@
+# Architecture
+
+Section 4 of `PLAN.md` has the decisions and their reasons. This page is what is needed every day.
+
+## Layers
+
+From the bottom to the top. A file includes its own layer and the ones before it, always with the name of the
+layer, as in `#include "base/pool.h"`. `tidy` checks it (`layer_include`), and a new folder in `src/` must enter
+the list in `tools/tidy/rules.c` (`unknown_layer`).
+
+| Layer | What it knows |
+| --- | --- |
+| `base` | Memory, trees, Unicode, assertions |
+| `text` | Piece tree, snapshots, positions, undo, anchors |
+| `rules` | Regex, Monarch, and what each language says about pairs, comments and indentation |
+| `edit` | Cursors, typing, commands, snippets |
+| `language` | Tokens of the file, brackets, folds, guides |
+| `view` | Projection, decorations, rows, scroll |
+| `features` | Find, completion, diff, hints, outline |
+
+When a lower layer needs something from a higher one, it defines an interface and the higher one fills it. `edit`
+does that with the projection and the tokens (D15).
+
+## A module
+
+- One pair of files, `name.h` and `name.c`, and one test, `tests/<layer>/name_test.c`.
+- The header says what it does, who owns the memory, how long a pointer is valid, and when it fails.
+- Public names start with `ed_` and the module: `ed_pool_acquire`. Private ones are `static` and start with the
+  module: `pool_grow`. All the files are joined in one to look for recursion, so two private names cannot be equal.
+- Options go in a struct when two arguments of the same type could be swapped.
+
+## What the library may touch
+
+After each build, `cmake/check_symbols.cmake` looks inside the library. It may only need `memcpy`, `memmove`,
+`memset` and `memcmp`, everything it shows starts with `ed_`, and its only state shared by the process is the
+handler of assertions.
