@@ -31,6 +31,8 @@ static void every_grammar_of_monaco_is_good(void) {
     TEST_CHECK(find(languages, "text/javascript") == script);
     TEST_CHECK(find(languages, "JavaScript") == script);
     TEST_CHECK(find(languages, "c++") == colours_language(languages, "cpp"));
+    TEST_CHECK(find(languages, "C") == colours_language(languages, "c"));
+    TEST_CHECK(find(languages, "Zig") == colours_language(languages, "zig"));
     TEST_CHECK(find(languages, "nothing") == BK_INDEX_NONE);
     TEST_CHECK(find(languages, "") == BK_INDEX_NONE);
     bk_languages_destroy(languages);
@@ -100,7 +102,7 @@ static void a_broken_grammar_breaks_nothing(void) {
             continue;
         }
         bk_lexer lexer;
-        colours_lexer(languages, &limits, &lexer);
+        colours_lexer(languages, &limits, 0, &lexer);
         const uint32_t start = bk_lexer_start(&lexer, 0);
         static const char line[] = "[a.b] c = \"d\\n\" # 12.5";
         bk_token tokens[8];

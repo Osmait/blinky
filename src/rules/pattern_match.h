@@ -46,5 +46,8 @@ typedef struct bk_pattern_text {
 bk_match_result bk_pattern_match(const bk_pattern *pattern, bk_pattern_room *room,
     const bk_pattern_text *text, uint32_t places[2U * BK_PATTERN_GROUPS_MAX]);
 
+// Whether `\w` has that byte.
+bool bk_pattern_byte_is_word(uint8_t byte);
+
 /// Whether a set has a letter.
 bool bk_pattern_set_has(const bk_pattern *pattern, uint32_t set, uint32_t letter);

@@ -2,8 +2,9 @@
 //
 // Usage: node oracle/grammars-write.mjs DEFINITIONS OUTPUT
 //
-// It does the same as `monarchCompile.ts`, but a case becomes an operation and a value, and not a function. The tables
-// are the ones of `src/rules/grammar.h`, which says what each number is.
+// It does the same as `monarchCompile.ts`, but a case becomes an operation and a value, and not a function. Then it adds
+// the rules of the language: brackets, comments, what Enter does, and so on. The tables are the ones of
+// `src/rules/grammar.h`, which says what each number is.
 import fs from 'node:fs';
 import path from 'node:path';
 import { grammarsLoad } from './grammars.mjs';
@@ -12,7 +13,54 @@ const [definitions, output] = process.argv.slice(2);
 const NONE = 0xffffffff;
 const sanitize = text => text.replace(/[&<>'"_]/g, '-');
 
-function convert({ name, language: json, about }) {
+// What a language has when it says nothing, as `wordHelper.ts`, `characterPair.ts` and `onEnter.ts` say it.
+const usualWord = /(-?\d*\.\d\w*)|([^\`\~\!\@\#\$\%\^\&\*\(\)\-\=\+\[\{\]\}\\\|\;\:\'\"\,\.\<\>\/\?\s]+)/;
+const usualEnter = [['(', ')'], ['{', '}'], ['[', ']']];
+const PAIR = { brackets: 0, enter: 1, colored: 2, closing: 3, surrounding: 4 };
+
+// The rules of a language, as tables. `string` gives the number of a text.
+function rulesConvert(conf, about, string) {
+	const patterns = [], pairs = [], enters = [], files = [];
+	// The number of a pattern, and 0 is none.
+	const pattern = source => {
+		if (!source) { return 0; }
+		const { source: text, flags } = typeof source === 'string' ? { source, flags: '' } : source;
+		const row = [string(text), (flags.includes('i') ? 1 : 0) | (flags.includes('u') ? 2 : 0) | (flags.includes('m') ? 4 : 0)
+			| (flags.includes('s') ? 8 : 0)];
+		const same = patterns.findIndex(x => x[0] === row[0] && x[1] === row[1]);
+		return same >= 0 ? same + 1 : patterns.push(row);
+	};
+	const pair = (kind, values) => {
+		for (const value of values ?? []) {
+			const { open, close, notIn = [], beforeText } = Array.isArray(value) ? { open: value[0], close: value[1] } : value;
+			const flags = ['string', 'comment', 'regex'].reduce((sum, each, index) => sum | (notIn.includes(each) ? 1 << index : 0), 0);
+			pairs.push([PAIR[kind], string(open), string(close), flags, pattern(beforeText)]);
+		}
+	};
+	const closing = conf.autoClosingPairs ?? conf.brackets;
+	pair('brackets', conf.brackets);
+	pair('enter', conf.brackets ?? (conf.indentationRules || conf.onEnterRules ? usualEnter : []));
+	pair('colored', conf.colorizedBracketPairs ?? conf.brackets);
+	pair('closing', closing);
+	pair('surrounding', conf.surroundingPairs ?? closing);
+	for (const { beforeText, afterText, previousLineText, action } of conf.onEnterRules ?? []) {
+		enters.push([pattern(beforeText), pattern(afterText), pattern(previousLineText), action.indentAction, string(action.appendText ?? ''),
+			action.removeText ?? 0]);
+	}
+	for (const each of about.extensions ?? []) { files.push([0, string(each.toLowerCase())]); }
+	for (const each of about.filenames ?? []) { files.push([1, string(each.toLowerCase())]); }
+	const { lineComment, blockComment } = conf.comments ?? {};
+	const line = typeof lineComment === 'string' ? { comment: lineComment } : lineComment ?? { comment: '' };
+	const indentation = conf.indentationRules ?? {}, markers = conf.folding?.markers ?? {};
+	const hasBefore = typeof conf.autoCloseBefore === 'string';
+	const head = [(line.noIndent ? 1 : 0) | (conf.folding?.offSide ? 2 : 0) | (hasBefore ? 4 : 0), string(line.comment),
+		string(blockComment?.[0] ?? ''), string(blockComment?.[1] ?? ''), string(conf.autoCloseBefore ?? ''),
+		...[conf.wordPattern ?? usualWord, indentation.increaseIndentPattern, indentation.decreaseIndentPattern,
+			indentation.indentNextLinePattern, indentation.unIndentedLinePattern, markers.start, markers.end, about.firstLine?.replace(/^\^?/, '^')].map(pattern)];
+	return { head, tables: [patterns, pairs, enters, files] };
+}
+
+function convert({ name, language: json, about, conf = {} }) {
 	const strings = new Map();
 	const string = text => { if (!strings.has(text)) { strings.set(text, strings.size); } return strings.get(text); };
 	string('');
@@ -133,20 +181,21 @@ function convert({ name, language: json, about }) {
 		const [open, close, kind] = Array.isArray(pair) ? pair : [pair.open, pair.close, pair.token];
 		brackets.push([string(fix(open)), string(fix(close)), string(kind + postfix)]);
 	}
-	// As Monaco looks for an embedded language: by name, by type, and by id.
-	const names = about ? [(about.aliases?.[0] ?? about.id).toLowerCase(), ...about.mimetypes ?? [], name] : [name];
+	// As Monaco looks for an embedded language: by id, by its other names, and by type.
+	const names = [...new Set([name, ...about.aliases ?? []].map(x => x.toLowerCase())), ...about.mimetypes ?? [`text/x-${name}`]];
 	const flags = (json.includeLF === true ? 1 : 0) | (ignoresCase ? 2 : 0) | (json.unicode === true ? 4 : 0);
 	const head = [string(name), string(postfix), string(json.start ?? Object.keys(json.tokenizer)[0]), token(defaultToken, false)[1]];
-	const tables = [states, rules, actions, guards, words, brackets, names.map(x => [string(x)]), lists.map(x => [x])];
+	const own = rulesConvert(conf, about, string);
+	const tables = [states, rules, actions, guards, words, brackets, names.map(x => [string(x)]), lists.map(x => [x]), ...own.tables];
 	const texts = [...strings.keys()].map(text => Buffer.from(text));
-	const numbers = [1, flags, texts.length, ...tables.map(x => x.length), ...head, ...texts.map(x => x.length), ...tables.flat(2)];
+	const numbers = [2, flags, texts.length, ...tables.map(x => x.length), ...head, ...own.head, ...texts.map(x => x.length), ...tables.flat(2)];
 	return { numbers, text: Buffer.concat(texts) };
 }
 
 // A text of C, in lines of less than 100 letters. After a byte in hexadecimal, the next one starts another piece.
 function textOf(bytes) {
 	const lines = [];
-	let line = '', wasHex = false;
+	let line = '';
 	for (const byte of bytes) {
 		const letter = String.fromCharCode(byte);
 		let part = letter === '"' || letter === '\\' ? `\\${letter}` : letter === '\n' ? '\\n' : letter === '\t' ? '\\t' : letter;
@@ -155,7 +204,6 @@ function textOf(bytes) {
 		if (letter === '?' && line.endsWith('?')) { part = '\\?'; } // Three letters could be one, long ago.
 		if (line.length + part.length > 92) { lines.push(line); line = ''; }
 		line += part;
-		wasHex = isHex;
 	}
 	return [...lines, line].map(x => `    "${x}"`).join('\n');
 }
@@ -176,7 +224,8 @@ for (const grammar of await grammarsLoad(definitions)) {
 	const id = grammar.name.replace(/[^a-z0-9]+/gi, '_').toLowerCase();
 	const { numbers, text } = convert(grammar);
 	made.push(id);
-	fs.writeFileSync(path.join(output, `${id}.c`), `// The grammar of ${grammar.name} of monaco-editor 0.57.0, as data. Written by oracle/grammars-write.mjs.
+	fs.writeFileSync(path.join(output, `${id}.c`), `// The grammar of ${grammar.name}, of ${grammar.isOwn ? 'oracle/own' : 'monaco-editor 0.57.0'}.
+// Written by oracle/grammars-write.mjs.
 #include "blinky_grammars.h"
 
 #include <stdint.h>
@@ -198,7 +247,8 @@ const blk_grammar *blk_grammar_${id}(void) {
 }
 `);
 }
-fs.writeFileSync(path.join(output, 'blinky_grammars.h'), `// The grammars of monaco-editor 0.57.0. Written by oracle/grammars-write.mjs.
+fs.writeFileSync(path.join(output, 'blinky_grammars.h'), `// The grammars of monaco-editor 0.57.0, and the ones of oracle/own. Written by
+// oracle/grammars-write.mjs.
 //
 // Each one is data that never changes. An app links only the ones that it names.
 #ifndef BLINKY_GRAMMARS_H

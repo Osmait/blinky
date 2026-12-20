@@ -113,6 +113,83 @@ typedef struct bk_bracket {
     uint32_t token;
 } bk_bracket;
 
+// The rules of the language ----------------------------------------------------------------------
+
+/// A pattern that is not of a rule of colours.
+typedef struct bk_own_pattern {
+    uint32_t source;
+    uint32_t flags; // The ones of `pattern.h`.
+} bk_own_pattern;
+
+typedef enum bk_pair_kind {
+    BK_PAIR_BRACKET,
+    BK_PAIR_ENTER,       // Enter between the two opens a block.
+    BK_PAIR_COLORED,     // It gets the colour of how deep it is.
+    BK_PAIR_CLOSING,     // Writing the first writes the second.
+    BK_PAIR_SURROUNDING, // Writing the first puts both around what is selected.
+} bk_pair_kind;
+
+#define BK_PAIR_NOT_IN_STRING 1U
+#define BK_PAIR_NOT_IN_COMMENT 2U
+#define BK_PAIR_NOT_IN_REGEX 4U
+
+typedef struct bk_pair {
+    uint32_t kind;
+    uint32_t open;
+    uint32_t close;
+    uint32_t not_in;
+    uint32_t before; // A pattern for what is before, or 0.
+} bk_pair;
+
+typedef enum bk_indent_action {
+    BK_INDENT_SAME,
+    BK_INDENT_MORE,
+    BK_INDENT_BLOCK, // Two lines: one inside, and the other for what closes the block.
+    BK_INDENT_LESS,
+} bk_indent_action;
+
+/// What Enter does. The three patterns have to match, and 0 is none.
+typedef struct bk_enter_rule {
+    uint32_t before;
+    uint32_t after;
+    uint32_t previous; // The line above.
+    uint32_t action;
+    uint32_t append;
+    uint32_t remove; // Letters of the indentation.
+} bk_enter_rule;
+
+typedef enum bk_file_kind {
+    BK_FILE_ENDING,
+    BK_FILE_NAME,
+} bk_file_kind;
+
+typedef struct bk_file {
+    uint32_t kind;
+    uint32_t text; // Without capitals.
+} bk_file;
+
+#define BK_OWN_COMMENT_AT_START 1U // The mark of a comment goes in the first column.
+#define BK_OWN_OFF_SIDE 2U         // The blocks are only indentation, as in Python.
+#define BK_OWN_CLOSE_BEFORE 4U     // `close_before` is the one of the language.
+
+/// The texts are names, and empty if there is none. The patterns are numbers from 1 on, and 0 is
+/// none.
+typedef struct bk_own_rules {
+    uint32_t flags;
+    uint32_t comment;
+    uint32_t comment_open;
+    uint32_t comment_close;
+    uint32_t close_before; // The letters that let a pair close itself before them.
+    uint32_t word;
+    uint32_t indent_more;
+    uint32_t indent_less;
+    uint32_t indent_next; // Only the next line.
+    uint32_t indent_never;
+    uint32_t fold_open;
+    uint32_t fold_close;
+    uint32_t first_line; // Of a file that has this language.
+} bk_own_rules;
+
 #define BK_BYTES 256U
 #define BK_CHOICES (BK_BYTES + 1U) // The last one is the end of the line.
 #define BK_CHOICE_END UINT16_MAX
@@ -136,6 +213,11 @@ typedef struct bk_language {
     uint32_t brackets_count;
     uint32_t lists_count;
     uint32_t aliases_count;
+    uint32_t own_patterns_count;
+    uint32_t pairs_count;
+    uint32_t enters_count;
+    uint32_t files_count;
+    bk_own_rules own;
     bk_state *states;
     bk_rule *rules;
     bk_action *actions;
@@ -144,9 +226,14 @@ typedef struct bk_language {
     bk_bracket *brackets;
     uint32_t *lists;
     uint32_t *aliases;
+    bk_own_pattern *own_sources;
+    bk_pair *pairs;
+    bk_enter_rule *enters;
+    bk_file *files;
     const bk_pattern *patterns;        // One for each rule.
     const bk_pattern *patterns_inside; // The ones that look for an end.
     const bk_pattern *patterns_guards;
+    const bk_pattern *patterns_own;
     const bk_choices *choices; // One for each state.
     const uint16_t *choices_lists;
 } bk_language;
@@ -166,8 +253,8 @@ bk_result bk_languages_create(const blk_allocator *allocator, const blk_grammar 
     uint32_t grammars_count, bk_languages **created);
 void bk_languages_destroy(bk_languages *languages);
 
-/// By its name, one of its other names, or its type, as in `text/css`. `BK_INDEX_NONE` if there is
-/// none.
+/// By its id, one of its other names, or its type, as in `text/css`. If there are two, the last
+/// one. `BK_INDEX_NONE` if there is none.
 uint32_t bk_languages_find(const bk_languages *languages, bk_name name);
 
 /// Whether a text is in a list of words.

@@ -13,5 +13,8 @@ bk_languages *colours_languages(app_memory *memory);
 /// The one with that id, or the end of the test.
 uint32_t colours_language(const bk_languages *languages, const char *name);
 
-/// An empty lexer. The one before goes away.
-void colours_lexer(const bk_languages *languages, const bk_lexer_limits *limits, bk_lexer *lexer);
+#define COLOURS_LEXERS 2U
+
+/// An empty lexer. The one that was in that place goes away.
+void colours_lexer(
+    const bk_languages *languages, const bk_lexer_limits *limits, uint32_t place, bk_lexer *lexer);

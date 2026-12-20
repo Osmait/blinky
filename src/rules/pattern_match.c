@@ -79,6 +79,11 @@ static inline bool set_has_ascii(const bk_pattern_set *set, uint8_t byte) {
     return ((set->ascii[byte >> 6U] >> (byte & 63U)) & 1U) != 0;
 }
 
+bool bk_pattern_byte_is_word(uint8_t byte) {
+    const uint32_t small = byte | 0x20U;
+    return (byte >= '0' && byte <= '9') || (small >= 'a' && small <= 'z') || byte == '_';
+}
+
 bool bk_pattern_set_has(const bk_pattern *pattern, uint32_t set, uint32_t letter) {
     BK_ASSERT(letter <= BK_PATTERN_POINT_MAX);
     BK_ASSERT(pattern->sets != NULL);
@@ -124,11 +129,6 @@ static inline uint32_t set_step_to(
     BK_ASSERT(set != NULL);
     if (!is_back) return set_step(self, set, at);
     return at == 0 ? 0 : set_step(self, set, letter_before(self, at));
-}
-
-static bool byte_is_word(uint8_t byte) {
-    const uint32_t small = byte | 0x20U;
-    return (byte >= '0' && byte <= '9') || (small >= 'a' && small <= 'z') || byte == '_';
 }
 
 // Ways -------------------------------------------------------------------------------------------
@@ -316,8 +316,8 @@ static bool step_assert(matcher *self, const bk_pattern_op *op) {
         break;
     }
     BK_ASSERT(op->kind == BK_OP_EDGE || op->kind == BK_OP_NOT_EDGE);
-    const bool before = !is_start && byte_is_word(self->text[at - 1U]);
-    const bool after = !is_end && byte_is_word(self->text[at]);
+    const bool before = !is_start && bk_pattern_byte_is_word(self->text[at - 1U]);
+    const bool after = !is_end && bk_pattern_byte_is_word(self->text[at]);
     return (before != after) == (op->kind == BK_OP_EDGE);
 }
 

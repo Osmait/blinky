@@ -27,7 +27,8 @@ static const grammar_give grammars[] = {
     blk_grammar_bicep,
     blk_grammar_cameligo,
     blk_grammar_clojure,
-    blk_grammar_coffee,
+    blk_grammar_coffeescript,
+    blk_grammar_c,
     blk_grammar_cpp,
     blk_grammar_csharp,
     blk_grammar_csp,
@@ -38,12 +39,13 @@ static const grammar_give grammars[] = {
     blk_grammar_ecl,
     blk_grammar_elixir,
     blk_grammar_flow9,
-    blk_grammar_freemarker2_tagangleinterpolationbracket,
-    blk_grammar_freemarker2_tagangleinterpolationdollar,
-    blk_grammar_freemarker2_tagautointerpolationbracket,
-    blk_grammar_freemarker2_tagautointerpolationdollar,
-    blk_grammar_freemarker2_tagbracketinterpolationbracket,
-    blk_grammar_freemarker2_tagbracketinterpolationdollar,
+    blk_grammar_freemarker2,
+    blk_grammar_freemarker2_tag_angle_interpolation_dollar,
+    blk_grammar_freemarker2_tag_bracket_interpolation_dollar,
+    blk_grammar_freemarker2_tag_angle_interpolation_bracket,
+    blk_grammar_freemarker2_tag_bracket_interpolation_bracket,
+    blk_grammar_freemarker2_tag_auto_interpolation_dollar,
+    blk_grammar_freemarker2_tag_auto_interpolation_bracket,
     blk_grammar_fsharp,
     blk_grammar_go,
     blk_grammar_graphql,
@@ -72,10 +74,11 @@ static const grammar_give grammars[] = {
     blk_grammar_pgsql,
     blk_grammar_php,
     blk_grammar_pla,
+    blk_grammar_plaintext,
     blk_grammar_postiats,
     blk_grammar_powerquery,
     blk_grammar_powershell,
-    blk_grammar_protobuf,
+    blk_grammar_proto,
     blk_grammar_pug,
     blk_grammar_python,
     blk_grammar_qsharp,
@@ -91,13 +94,14 @@ static const grammar_give grammars[] = {
     blk_grammar_scheme,
     blk_grammar_scss,
     blk_grammar_shell,
-    blk_grammar_solidity,
-    blk_grammar_sophia,
+    blk_grammar_sol,
+    blk_grammar_aes,
     blk_grammar_sparql,
     blk_grammar_sql,
     blk_grammar_st,
     blk_grammar_swift,
     blk_grammar_systemverilog,
+    blk_grammar_verilog,
     blk_grammar_tcl,
     blk_grammar_twig,
     blk_grammar_typescript,
@@ -106,6 +110,11 @@ static const grammar_give grammars[] = {
     blk_grammar_wgsl,
     blk_grammar_xml,
     blk_grammar_yaml,
+    blk_grammar_cmake,
+    blk_grammar_json,
+    blk_grammar_makefile,
+    blk_grammar_toml,
+    blk_grammar_zig,
 };
 #define GRAMMARS ((uint32_t)(sizeof(grammars) / sizeof(grammars[0])))
 
@@ -129,18 +138,23 @@ uint32_t colours_language(const bk_languages *languages, const char *name) {
     return 0;
 }
 
-void colours_lexer(const bk_languages *languages, const bk_lexer_limits *limits, bk_lexer *lexer) {
-    static void *memory = NULL; // Of the one before.
-    static uint64_t memory_bytes = 0;
-    if (memory != NULL) bk_memory_allow(memory, memory_bytes);
-    free(memory);
+void colours_lexer(
+    const bk_languages *languages, const bk_lexer_limits *limits, uint32_t place, bk_lexer *lexer) {
+    static struct {
+        void *memory; // Of the one before.
+        uint64_t size;
+    } places[COLOURS_LEXERS];
+    TEST_CHECK(place < COLOURS_LEXERS);
+    if (places[place].memory != NULL) bk_memory_allow(places[place].memory, places[place].size);
+    free(places[place].memory);
     bk_arena arena = bk_arena_measure();
     (void)bk_lexer_create(&arena, languages, limits);
-    memory_bytes = arena.used_bytes;
-    memory = aligned_alloc(64, (size_t)((memory_bytes + 63U) / 64U * 64U));
-    TEST_CHECK(memory != NULL);
-    arena = bk_arena_open(memory, memory_bytes);
+    const uint64_t size = arena.used_bytes;
+    places[place].size = size;
+    places[place].memory = aligned_alloc(64, (size_t)((size + 63U) / 64U * 64U));
+    TEST_CHECK(places[place].memory != NULL);
+    arena = bk_arena_open(places[place].memory, size);
     *lexer = bk_lexer_create(&arena, languages, limits);
-    TEST_CHECK(arena.used_bytes == memory_bytes);
+    TEST_CHECK(arena.used_bytes == size);
     bk_lexer_clear(lexer);
 }

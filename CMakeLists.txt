@@ -39,6 +39,8 @@ set(blinky_sources
   src/base/tree_nodes.c
   src/base/utf8.c
   src/rules/grammar.c
+  src/rules/grammar_data.c
+  src/rules/language.c
   src/rules/lexer.c
   src/rules/lexer_line.c
   src/rules/lexer_text.c

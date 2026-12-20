@@ -1,4 +1,5 @@
-// The grammars of monaco-editor 0.57.0. Written by oracle/grammars-write.mjs.
+// The grammars of monaco-editor 0.57.0, and the ones of oracle/own. Written by
+// oracle/grammars-write.mjs.
 //
 // Each one is data that never changes. An app links only the ones that it names.
 #ifndef BLINKY_GRAMMARS_H
@@ -17,7 +18,8 @@ const blk_grammar *blk_grammar_bat(void);
 const blk_grammar *blk_grammar_bicep(void);
 const blk_grammar *blk_grammar_cameligo(void);
 const blk_grammar *blk_grammar_clojure(void);
-const blk_grammar *blk_grammar_coffee(void);
+const blk_grammar *blk_grammar_coffeescript(void);
+const blk_grammar *blk_grammar_c(void);
 const blk_grammar *blk_grammar_cpp(void);
 const blk_grammar *blk_grammar_csharp(void);
 const blk_grammar *blk_grammar_csp(void);
@@ -28,12 +30,13 @@ const blk_grammar *blk_grammar_dockerfile(void);
 const blk_grammar *blk_grammar_ecl(void);
 const blk_grammar *blk_grammar_elixir(void);
 const blk_grammar *blk_grammar_flow9(void);
-const blk_grammar *blk_grammar_freemarker2_tagangleinterpolationbracket(void);
-const blk_grammar *blk_grammar_freemarker2_tagangleinterpolationdollar(void);
-const blk_grammar *blk_grammar_freemarker2_tagautointerpolationbracket(void);
-const blk_grammar *blk_grammar_freemarker2_tagautointerpolationdollar(void);
-const blk_grammar *blk_grammar_freemarker2_tagbracketinterpolationbracket(void);
-const blk_grammar *blk_grammar_freemarker2_tagbracketinterpolationdollar(void);
+const blk_grammar *blk_grammar_freemarker2(void);
+const blk_grammar *blk_grammar_freemarker2_tag_angle_interpolation_dollar(void);
+const blk_grammar *blk_grammar_freemarker2_tag_bracket_interpolation_dollar(void);
+const blk_grammar *blk_grammar_freemarker2_tag_angle_interpolation_bracket(void);
+const blk_grammar *blk_grammar_freemarker2_tag_bracket_interpolation_bracket(void);
+const blk_grammar *blk_grammar_freemarker2_tag_auto_interpolation_dollar(void);
+const blk_grammar *blk_grammar_freemarker2_tag_auto_interpolation_bracket(void);
 const blk_grammar *blk_grammar_fsharp(void);
 const blk_grammar *blk_grammar_go(void);
 const blk_grammar *blk_grammar_graphql(void);
@@ -65,7 +68,7 @@ const blk_grammar *blk_grammar_pla(void);
 const blk_grammar *blk_grammar_postiats(void);
 const blk_grammar *blk_grammar_powerquery(void);
 const blk_grammar *blk_grammar_powershell(void);
-const blk_grammar *blk_grammar_protobuf(void);
+const blk_grammar *blk_grammar_proto(void);
 const blk_grammar *blk_grammar_pug(void);
 const blk_grammar *blk_grammar_python(void);
 const blk_grammar *blk_grammar_qsharp(void);
@@ -81,13 +84,14 @@ const blk_grammar *blk_grammar_scala(void);
 const blk_grammar *blk_grammar_scheme(void);
 const blk_grammar *blk_grammar_scss(void);
 const blk_grammar *blk_grammar_shell(void);
-const blk_grammar *blk_grammar_solidity(void);
-const blk_grammar *blk_grammar_sophia(void);
+const blk_grammar *blk_grammar_sol(void);
+const blk_grammar *blk_grammar_aes(void);
 const blk_grammar *blk_grammar_sparql(void);
 const blk_grammar *blk_grammar_sql(void);
 const blk_grammar *blk_grammar_st(void);
 const blk_grammar *blk_grammar_swift(void);
 const blk_grammar *blk_grammar_systemverilog(void);
+const blk_grammar *blk_grammar_verilog(void);
 const blk_grammar *blk_grammar_tcl(void);
 const blk_grammar *blk_grammar_twig(void);
 const blk_grammar *blk_grammar_typescript(void);
@@ -96,6 +100,12 @@ const blk_grammar *blk_grammar_vb(void);
 const blk_grammar *blk_grammar_wgsl(void);
 const blk_grammar *blk_grammar_xml(void);
 const blk_grammar *blk_grammar_yaml(void);
+const blk_grammar *blk_grammar_cmake(void);
+const blk_grammar *blk_grammar_json(void);
+const blk_grammar *blk_grammar_makefile(void);
+const blk_grammar *blk_grammar_plaintext(void);
+const blk_grammar *blk_grammar_toml(void);
+const blk_grammar *blk_grammar_zig(void);
 
 #ifdef __cplusplus
 }

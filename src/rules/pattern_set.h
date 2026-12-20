@@ -24,6 +24,9 @@ void bk_set_draft_add(bk_set_draft *draft, uint32_t first, uint32_t last);
 /// sorted.
 void bk_set_draft_join(bk_set_draft *draft, bk_set_draft *other, bool is_negated);
 
+// Whether `\s` has that letter.
+bool bk_letter_is_space(uint32_t letter);
+
 // The classes `\d`, `\w` and `\s`, with the small letter.
 void bk_set_draft_add_class(bk_set_draft *draft, uint32_t letter);
 

@@ -6,6 +6,7 @@
 #include "base/assert.h"
 #include "base/memory.h"
 #include "base/result.h"
+#include "rules/grammar_data.h"
 #include "rules/names.h"
 #include "rules/pattern.h"
 #include "rules/pattern_build.h"
@@ -16,44 +17,6 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define GRAMMAR_VERSION 1U
-#define STRINGS_MAX 16384U // Of one grammar.
-#define RULES_MAX 8192U
-#define TABLES 8U
-
-// What the first numbers are.
-typedef struct grammar_head {
-    uint32_t version;
-    uint32_t flags;
-    uint32_t strings_count;
-    uint32_t counts[TABLES];
-    uint32_t name;
-    uint32_t postfix;
-    uint32_t start;
-    uint32_t plain;
-} grammar_head;
-
-#define HEAD_NUMBERS ((uint32_t)(sizeof(grammar_head) / sizeof(uint32_t)))
-
-typedef enum grammar_table {
-    TABLE_STATES,
-    TABLE_RULES,
-    TABLE_ACTIONS,
-    TABLE_GUARDS,
-    TABLE_WORDS,
-    TABLE_BRACKETS,
-    TABLE_ALIASES,
-    TABLE_LISTS,
-} grammar_table;
-
-static const uint32_t table_widths[TABLES] = {3, 4, 9, 4, 2, 3, 1, 1};
-_Static_assert(sizeof(bk_state) == 3U * sizeof(uint32_t), "a state is three numbers");
-_Static_assert(sizeof(bk_rule) == 4U * sizeof(uint32_t), "a rule is four");
-_Static_assert(sizeof(bk_action) == 9U * sizeof(uint32_t), "an action is nine");
-_Static_assert(sizeof(bk_guard) == 4U * sizeof(uint32_t), "a guard is four");
-_Static_assert(sizeof(bk_words) == 2U * sizeof(uint32_t), "a list of words is two");
-_Static_assert(sizeof(bk_bracket) == 3U * sizeof(uint32_t), "a bracket is three");
-
 // The bytes where a rule may start.
 typedef struct rule_first {
     uint64_t bytes[4];
@@ -63,15 +26,11 @@ typedef struct rule_first {
 // Only while the languages are made.
 typedef struct loader {
     bk_pattern_workshop shop;
-    uint32_t *ids;    // For each text of the grammar, its number among all the languages.
-    uint32_t *starts; // Where each one is in its text.
-    uint32_t *sizes;
+    bk_grammar_data data;
+    uint32_t *ids; // For each text of the grammar, its number among all the languages.
     rule_first *firsts;
     uint16_t *lists[2]; // Of one byte, and of the one before.
     bk_names *names;
-    const blk_grammar *grammar;
-    grammar_head head;
-    const uint32_t *tables[TABLES];
     uint32_t choices_count;
     bool is_bad;
 } loader;
@@ -82,166 +41,26 @@ static void loader_layout(loader *self, bk_arena *arena) {
         .sets_max = 2048,
         .ranges_max = 16384,
         .drafts_max = 4096};
-    const uint64_t strings_bytes = (uint64_t)sizeof(uint32_t) * STRINGS_MAX;
-    const uint64_t list_bytes = (uint64_t)sizeof(uint16_t) * (RULES_MAX + 1U);
+    const uint64_t strings_bytes = (uint64_t)sizeof(uint32_t) * BK_GRAMMAR_STRINGS_MAX;
+    const uint64_t list_bytes = (uint64_t)sizeof(uint16_t) * (BK_GRAMMAR_RULES_MAX + 1U);
     BK_ASSERT(self != NULL);
-    BK_ASSERT(RULES_MAX < BK_CHOICE_END);
+    BK_ASSERT(BK_GRAMMAR_RULES_MAX < BK_CHOICE_END);
     self->shop = bk_pattern_workshop_create(arena, &limits);
     self->ids = bk_arena_take(arena, strings_bytes, alignof(uint32_t));
-    self->starts = bk_arena_take(arena, strings_bytes, alignof(uint32_t));
-    self->sizes = bk_arena_take(arena, strings_bytes, alignof(uint32_t));
+    self->data.starts = bk_arena_take(arena, strings_bytes, alignof(uint32_t));
+    self->data.sizes = bk_arena_take(arena, strings_bytes, alignof(uint32_t));
     self->firsts = bk_arena_take(
-        arena, (uint64_t)sizeof(rule_first) * RULES_MAX, alignof(rule_first));
+        arena, (uint64_t)sizeof(rule_first) * BK_GRAMMAR_RULES_MAX, alignof(rule_first));
     self->lists[0] = bk_arena_take(arena, list_bytes, alignof(uint16_t));
     self->lists[1] = bk_arena_take(arena, list_bytes, alignof(uint16_t));
 }
 
-// Looking at the data ----------------------------------------------------------------------------
-
-static bool range_is_good(uint32_t first, uint32_t count, uint32_t total) {
-    BK_ASSERT(total != BK_INDEX_NONE);
-    return first <= total && count <= total - first;
-}
-
-static bool action_is_good(const loader *self, const bk_action *action) {
-    const uint32_t strings = self->head.strings_count;
-    const uint32_t lists = self->head.counts[TABLE_LISTS];
-    BK_ASSERT(action != NULL);
-    BK_ASSERT(strings <= STRINGS_MAX);
-    if (action->kind == BK_ACTION_GROUPS) {
-        return action->token < BK_PATTERN_GROUPS_MAX &&
-               range_is_good(action->token_kind, action->token, lists);
-    }
-    if (action->kind == BK_ACTION_CASES) {
-        return range_is_good(action->token_kind, action->token, self->head.counts[TABLE_GUARDS]) &&
-               action->next_kind < self->head.counts[TABLE_ACTIONS];
-    }
-    return action->kind <= BK_ACTION_FULL && action->token_kind <= BK_TOKEN_LATE &&
-           action->token < strings && action->next_kind <= BK_NEXT_SWITCH_LATE &&
-           action->next < strings && action->embedded_kind <= BK_NEXT_LATE &&
-           action->embedded < strings;
-}
-
-static bool rules_are_good(const loader *self) {
-    const uint32_t strings = self->head.strings_count;
-    const uint32_t *counts = self->head.counts;
-    const bk_state *states = (const bk_state *)(const void *)self->tables[TABLE_STATES];
-    const bk_rule *rules = (const bk_rule *)(const void *)self->tables[TABLE_RULES];
-    const bk_action *actions = (const bk_action *)(const void *)self->tables[TABLE_ACTIONS];
-    const bk_guard *guards = (const bk_guard *)(const void *)self->tables[TABLE_GUARDS];
-    BK_ASSERT(counts[TABLE_RULES] <= RULES_MAX);
-    BK_ASSERT(states != NULL);
-    for (uint32_t index = 0; index < counts[TABLE_STATES]; index += 1) {
-        const bk_state *state = &states[index];
-        if (state->name >= strings) return false;
-        if (!range_is_good(state->rules_first, state->rules_count, counts[TABLE_RULES])) {
-            return false;
-        }
-    }
-    for (uint32_t index = 0; index < counts[TABLE_RULES]; index += 1) {
-        const bk_rule *rule = &rules[index];
-        if (rule->source >= strings || rule->inside >= strings) return false;
-        if (rule->action >= counts[TABLE_ACTIONS]) return false;
-    }
-    for (uint32_t index = 0; index < counts[TABLE_ACTIONS]; index += 1) {
-        if (!action_is_good(self, &actions[index])) return false;
-    }
-    for (uint32_t index = 0; index < counts[TABLE_GUARDS]; index += 1) {
-        const bk_guard *guard = &guards[index];
-        const uint32_t op = guard->op & BK_GUARD_OP_MASK;
-        const bool is_words = op == BK_GUARD_WORDS || op == BK_GUARD_NOT_WORDS;
-        if (guard->value >= (is_words ? counts[TABLE_WORDS] : strings)) return false;
-        if (guard->action >= counts[TABLE_ACTIONS]) return false;
-        if (guard->op >= 2U * BK_GUARD_LATE) return false;
-    }
-    return true;
-}
-
-static bool lists_are_good(const loader *self) {
-    const uint32_t strings = self->head.strings_count;
-    const uint32_t *counts = self->head.counts;
-    const bk_words *words = (const bk_words *)(const void *)self->tables[TABLE_WORDS];
-    const bk_bracket *brackets = (const bk_bracket *)(const void *)self->tables[TABLE_BRACKETS];
-    BK_ASSERT(words != NULL);
-    BK_ASSERT(brackets != NULL);
-    for (uint32_t index = 0; index < counts[TABLE_WORDS]; index += 1) {
-        if (!range_is_good(words[index].first, words[index].count, counts[TABLE_LISTS])) {
-            return false;
-        }
-        for (uint32_t word = 0; word < words[index].count; word += 1) {
-            if (self->tables[TABLE_LISTS][words[index].first + word] >= strings) return false;
-        }
-    }
-    for (uint32_t index = 0; index < counts[TABLE_BRACKETS]; index += 1) {
-        const bk_bracket *bracket = &brackets[index];
-        if (bracket->open >= strings || bracket->close >= strings) return false;
-        if (bracket->token >= strings) return false;
-    }
-    for (uint32_t index = 0; index < counts[TABLE_ALIASES]; index += 1) {
-        if (self->tables[TABLE_ALIASES][index] >= strings) return false;
-    }
-    return true;
-}
-
-// The lists of actions have indexes of actions, and the other ones have texts.
-static bool groups_are_good(const loader *self) {
-    const bk_action *actions = (const bk_action *)(const void *)self->tables[TABLE_ACTIONS];
-    BK_ASSERT(actions != NULL);
-    BK_ASSERT(self->tables[TABLE_LISTS] != NULL);
-    for (uint32_t index = 0; index < self->head.counts[TABLE_ACTIONS]; index += 1) {
-        const bk_action *action = &actions[index];
-        if (action->kind != BK_ACTION_GROUPS) continue;
-        for (uint32_t group = 0; group < action->token; group += 1) {
-            const uint32_t each = self->tables[TABLE_LISTS][action->token_kind + group];
-            if (each >= self->head.counts[TABLE_ACTIONS]) return false;
-        }
-    }
-    return true;
-}
-
-// Finds the tables of a grammar, and looks at every number that says where something is.
-static bool loader_open(loader *self, const blk_grammar *grammar) {
-    BK_ASSERT(grammar != NULL);
-    BK_ASSERT(self->starts != NULL);
-    if (grammar->size != sizeof(*grammar) || grammar->numbers_count < HEAD_NUMBERS) return false;
-    self->grammar = grammar;
-    bk_memory_copy(&self->head, grammar->numbers, sizeof(self->head));
-    const grammar_head *head = &self->head;
-    if (head->version != GRAMMAR_VERSION || head->strings_count > STRINGS_MAX) return false;
-    if (head->counts[TABLE_STATES] == 0 || head->counts[TABLE_RULES] > RULES_MAX) return false;
-    uint64_t at = (uint64_t)HEAD_NUMBERS + head->strings_count;
-    for (uint32_t table = 0; table < TABLES; table += 1) {
-        if (at > grammar->numbers_count) return false;
-        self->tables[table] = &grammar->numbers[at];
-        at += (uint64_t)head->counts[table] * table_widths[table];
-    }
-    if (at != grammar->numbers_count) return false;
-    uint64_t start = 0;
-    for (uint32_t index = 0; index < head->strings_count; index += 1) {
-        self->starts[index] = (uint32_t)start;
-        self->sizes[index] = grammar->numbers[HEAD_NUMBERS + index];
-        start += self->sizes[index];
-        if (start > grammar->text_bytes) return false;
-    }
-    if (start != grammar->text_bytes) return false;
-    if (head->name >= head->strings_count || head->postfix >= head->strings_count) return false;
-    if (head->start >= head->strings_count || head->plain >= head->strings_count) return false;
-    return rules_are_good(self) && lists_are_good(self) && groups_are_good(self);
-}
-
 // Compiling --------------------------------------------------------------------------------------
 
-static bk_name loader_text(const loader *self, uint32_t string) {
-    BK_ASSERT(string < self->head.strings_count);
-    BK_ASSERT(self->starts[string] <= self->grammar->text_bytes);
-    return (bk_name){
-        .text = &self->grammar->text[self->starts[string]], .size = self->sizes[string]};
-}
-
 static uint32_t loader_flags(const loader *self) {
-    const uint32_t flags = self->head.flags;
-    BK_ASSERT(self->head.version == GRAMMAR_VERSION);
-    BK_ASSERT(self->grammar != NULL);
+    const uint32_t flags = self->data.head.flags;
+    BK_ASSERT(self->data.grammar != NULL);
+    BK_ASSERT(flags < 8);
     return ((flags & BK_LANGUAGE_IGNORES_CASE) != 0 ? BK_PATTERN_IGNORES_CASE : 0U) |
            ((flags & BK_LANGUAGE_UNICODE) != 0 ? BK_PATTERN_UNICODE : 0U);
 }
@@ -249,18 +68,19 @@ static uint32_t loader_flags(const loader *self) {
 // The same texts with the numbers of everybody.
 static void loader_add_names(loader *self) {
     BK_ASSERT(self->names != NULL);
-    for (uint32_t index = 0; index < self->head.strings_count; index += 1) {
-        self->ids[index] = bk_names_add(self->names, loader_text(self, index));
+    for (uint32_t index = 0; index < self->data.head.strings_count; index += 1) {
+        self->ids[index] = bk_names_add(self->names, bk_grammar_text(&self->data, index));
         BK_ASSERT(self->ids[index] != BK_NAME_NONE);
     }
 }
 
-static void loader_compile(loader *self, bk_arena *arena, uint32_t string, bk_pattern *made) {
-    const bk_name source = loader_text(self, string);
+static void loader_compile(
+    loader *self, bk_arena *arena, uint32_t string, uint32_t flags, bk_pattern *made) {
+    const bk_name source = bk_grammar_text(&self->data, string);
     bk_pattern pattern;
     BK_ASSERT(arena != NULL);
     const bk_pattern_error error = bk_pattern_compile(
-        &self->shop, source.text, source.size, loader_flags(self), &pattern);
+        &self->shop, source.text, source.size, flags, &pattern);
     if (error != BK_PATTERN_GOOD) {
         self->is_bad = true;
         return;
@@ -272,8 +92,9 @@ static void loader_compile(loader *self, bk_arena *arena, uint32_t string, bk_pa
 
 static void language_compile(loader *self, bk_arena *arena, bk_language *language) {
     const bool is_measuring = bk_arena_is_measuring(arena);
-    const bk_rule *rules = (const bk_rule *)(const void *)self->tables[TABLE_RULES];
-    const bk_guard *guards = (const bk_guard *)(const void *)self->tables[TABLE_GUARDS];
+    const bk_rule *rules = (const bk_rule *)(const void *)self->data.tables[BK_TABLE_RULES];
+    const bk_guard *guards = (const bk_guard *)(const void *)self->data.tables[BK_TABLE_GUARDS];
+    const uint32_t flags = loader_flags(self);
     const uint64_t rules_bytes = (uint64_t)sizeof(bk_pattern) * language->rules_count;
     const uint64_t guards_bytes = (uint64_t)sizeof(bk_pattern) * language->guards_count;
     bk_pattern *patterns = bk_arena_take(arena, rules_bytes, alignof(bk_pattern));
@@ -283,7 +104,8 @@ static void language_compile(loader *self, bk_arena *arena, bk_language *languag
         // Without a pattern yet, every byte is tried.
         self->firsts[index] = (rule_first){.is_any = true};
         if ((rules[index].flags & BK_RULE_LATE) != 0) continue;
-        loader_compile(self, arena, rules[index].source, is_measuring ? NULL : &patterns[index]);
+        loader_compile(
+            self, arena, rules[index].source, flags, is_measuring ? NULL : &patterns[index]);
         if (self->is_bad) return;
         // The last node is the whole pattern.
         const bk_pattern_node *root = &self->shop.nodes[self->shop.nodes_count - 1U];
@@ -291,18 +113,40 @@ static void language_compile(loader *self, bk_arena *arena, bk_language *languag
         self->firsts[index] = (rule_first){
             .bytes = {root->first[0], root->first[1], wide, wide}, .is_any = root->may_be_empty};
         if ((rules[index].flags & BK_RULE_ENDS) == 0) continue;
-        loader_compile(self, arena, rules[index].inside, is_measuring ? NULL : &inside[index]);
+        loader_compile(
+            self, arena, rules[index].inside, flags, is_measuring ? NULL : &inside[index]);
         if (self->is_bad) return;
     }
     for (uint32_t index = 0; index < language->guards_count; index += 1) {
         const uint32_t op = guards[index].op;
         if (op != BK_GUARD_PATTERN && op != BK_GUARD_NOT_PATTERN) continue;
-        loader_compile(self, arena, guards[index].value, is_measuring ? NULL : &of_guards[index]);
+        loader_compile(
+            self, arena, guards[index].value, flags, is_measuring ? NULL : &of_guards[index]);
         if (self->is_bad) return;
     }
     language->patterns = patterns;
     language->patterns_inside = inside;
     language->patterns_guards = of_guards;
+}
+
+// The patterns of the rules of the language, which have flags of their own.
+static void language_compile_own(loader *self, bk_arena *arena, bk_language *language) {
+    const bk_own_pattern *sources = language->own_sources;
+    const uint64_t bytes = (uint64_t)sizeof(bk_pattern) * language->own_patterns_count;
+    bk_pattern *patterns = bk_arena_take(arena, bytes + 1U, alignof(bk_pattern));
+    const bool is_measuring = bk_arena_is_measuring(arena);
+    if (is_measuring) {
+        const uint32_t *table = self->data.tables[BK_TABLE_OWN_PATTERNS];
+        sources = (const bk_own_pattern *)(const void *)table;
+    }
+    BK_ASSERT(sources != NULL);
+    BK_ASSERT(language->own.word <= language->own_patterns_count);
+    for (uint32_t index = 0; index < language->own_patterns_count; index += 1) {
+        loader_compile(self, arena, sources[index].source, sources[index].flags,
+            is_measuring ? NULL : &patterns[index]);
+        if (self->is_bad) return;
+    }
+    language->patterns_own = patterns;
 }
 
 // Which rule may match --------------------------------------------------------------------------
@@ -312,7 +156,7 @@ static uint32_t choices_fill(
     const loader *self, const bk_state *state, uint32_t byte, uint16_t *list) {
     uint32_t count = 0;
     BK_ASSERT(byte < BK_CHOICES);
-    BK_ASSERT(state->rules_count <= RULES_MAX);
+    BK_ASSERT(state->rules_count <= BK_GRAMMAR_RULES_MAX);
     for (uint32_t index = 0; index < state->rules_count; index += 1) {
         const rule_first *first = &self->firsts[state->rules_first + index];
         const bool has_byte = byte < BK_BYTES &&
@@ -327,11 +171,11 @@ static uint32_t choices_fill(
 
 // Counts the numbers of all the lists, and writes them if there is a place for it.
 static void language_choose(loader *self, bk_choices *choices, uint16_t *lists) {
-    const bk_state *states = (const bk_state *)(const void *)self->tables[TABLE_STATES];
+    const bk_state *states = (const bk_state *)(const void *)self->data.tables[BK_TABLE_STATES];
     self->choices_count = 0;
     BK_ASSERT(self->lists[0] != self->lists[1]);
     BK_ASSERT((choices == NULL) == (lists == NULL));
-    for (uint32_t state = 0; state < self->head.counts[TABLE_STATES]; state += 1) {
+    for (uint32_t state = 0; state < self->data.head.counts[BK_TABLE_STATES]; state += 1) {
         uint32_t before = 0; // How long the list of the byte before was.
         uint32_t start = 0;
         for (uint32_t byte = 0; byte < BK_CHOICES; byte += 1) {
@@ -356,13 +200,13 @@ static void language_choose(loader *self, bk_choices *choices, uint16_t *lists) 
 
 // A language -------------------------------------------------------------------------------------
 
-static void *table_copy(const loader *self, bk_arena *arena, grammar_table table) {
-    const uint64_t numbers = (uint64_t)self->head.counts[table] * table_widths[table];
+static void *table_copy(const loader *self, bk_arena *arena, bk_grammar_table table) {
+    const uint64_t numbers = (uint64_t)self->data.head.counts[table] * bk_grammar_width(table);
     uint32_t *copy = bk_arena_take(arena, (numbers + 1U) * sizeof(uint32_t), alignof(uint32_t));
-    BK_ASSERT(table < TABLES);
+    BK_ASSERT(table < BK_GRAMMAR_TABLES);
     if (!bk_arena_is_measuring(arena)) {
         BK_ASSERT(copy != NULL);
-        bk_memory_copy(copy, self->tables[table], numbers * sizeof(uint32_t));
+        bk_memory_copy(copy, self->data.tables[table], numbers * sizeof(uint32_t));
     }
     return copy;
 }
@@ -407,13 +251,38 @@ static void language_rename(const loader *self, const bk_language *language) {
     }
 }
 
+// The same, for the rules of the language.
+static void language_rename_own(const loader *self, bk_language *language) {
+    const uint32_t *ids = self->ids;
+    bk_own_rules *own = &language->own;
+    BK_ASSERT(ids != NULL);
+    BK_ASSERT(own->comment < self->data.head.strings_count);
+    own->comment = ids[own->comment];
+    own->comment_open = ids[own->comment_open];
+    own->comment_close = ids[own->comment_close];
+    own->close_before = ids[own->close_before];
+    for (uint32_t index = 0; index < language->own_patterns_count; index += 1) {
+        language->own_sources[index].source = ids[language->own_sources[index].source];
+    }
+    for (uint32_t index = 0; index < language->pairs_count; index += 1) {
+        language->pairs[index].open = ids[language->pairs[index].open];
+        language->pairs[index].close = ids[language->pairs[index].close];
+    }
+    for (uint32_t index = 0; index < language->enters_count; index += 1) {
+        language->enters[index].append = ids[language->enters[index].append];
+    }
+    for (uint32_t index = 0; index < language->files_count; index += 1) {
+        language->files[index].text = ids[language->files[index].text];
+    }
+}
+
 // Sorts the words by their number, so that one is found without going over all of them.
 static void words_sort(const loader *self, const bk_language *language, const bk_words *words) {
     uint32_t *list = &language->lists[words->first];
     BK_ASSERT(words->first + words->count <= language->lists_count);
     BK_ASSERT(list != NULL);
     for (uint32_t index = 0; index < words->count; index += 1) {
-        const uint32_t word = self->ids[self->tables[TABLE_LISTS][words->first + index]];
+        const uint32_t word = self->ids[self->data.tables[BK_TABLE_LISTS][words->first + index]];
         uint32_t at = index;
         while (at > 0 && list[at - 1U] > word) {
             list[at] = list[at - 1U];
@@ -424,29 +293,40 @@ static void words_sort(const loader *self, const bk_language *language, const bk
 }
 
 static void language_load(loader *self, bk_arena *arena, bk_language *language) {
-    const uint32_t *counts = self->head.counts;
-    BK_ASSERT(counts[TABLE_STATES] > 0);
+    const uint32_t *counts = self->data.head.counts;
+    BK_ASSERT(counts[BK_TABLE_STATES] > 0);
     BK_ASSERT(self->names != NULL);
     *language = (bk_language){
-        .flags = self->head.flags,
-        .states_count = counts[TABLE_STATES],
-        .rules_count = counts[TABLE_RULES],
-        .actions_count = counts[TABLE_ACTIONS],
-        .guards_count = counts[TABLE_GUARDS],
-        .words_count = counts[TABLE_WORDS],
-        .brackets_count = counts[TABLE_BRACKETS],
-        .lists_count = counts[TABLE_LISTS],
-        .aliases_count = counts[TABLE_ALIASES],
-        .states = table_copy(self, arena, TABLE_STATES),
-        .rules = table_copy(self, arena, TABLE_RULES),
-        .actions = table_copy(self, arena, TABLE_ACTIONS),
-        .guards = table_copy(self, arena, TABLE_GUARDS),
-        .words = table_copy(self, arena, TABLE_WORDS),
-        .brackets = table_copy(self, arena, TABLE_BRACKETS),
-        .aliases = table_copy(self, arena, TABLE_ALIASES),
-        .lists = table_copy(self, arena, TABLE_LISTS),
+        .flags = self->data.head.flags,
+        .states_count = counts[BK_TABLE_STATES],
+        .rules_count = counts[BK_TABLE_RULES],
+        .actions_count = counts[BK_TABLE_ACTIONS],
+        .guards_count = counts[BK_TABLE_GUARDS],
+        .words_count = counts[BK_TABLE_WORDS],
+        .brackets_count = counts[BK_TABLE_BRACKETS],
+        .lists_count = counts[BK_TABLE_LISTS],
+        .aliases_count = counts[BK_TABLE_ALIASES],
+        .own_patterns_count = counts[BK_TABLE_OWN_PATTERNS],
+        .pairs_count = counts[BK_TABLE_PAIRS],
+        .enters_count = counts[BK_TABLE_ENTERS],
+        .files_count = counts[BK_TABLE_FILES],
+        .own = self->data.head.own,
+        .states = table_copy(self, arena, BK_TABLE_STATES),
+        .rules = table_copy(self, arena, BK_TABLE_RULES),
+        .actions = table_copy(self, arena, BK_TABLE_ACTIONS),
+        .guards = table_copy(self, arena, BK_TABLE_GUARDS),
+        .words = table_copy(self, arena, BK_TABLE_WORDS),
+        .brackets = table_copy(self, arena, BK_TABLE_BRACKETS),
+        .aliases = table_copy(self, arena, BK_TABLE_ALIASES),
+        .lists = table_copy(self, arena, BK_TABLE_LISTS),
+        .own_sources = table_copy(self, arena, BK_TABLE_OWN_PATTERNS),
+        .pairs = table_copy(self, arena, BK_TABLE_PAIRS),
+        .enters = table_copy(self, arena, BK_TABLE_ENTERS),
+        .files = table_copy(self, arena, BK_TABLE_FILES),
     };
     language_compile(self, arena, language);
+    if (self->is_bad) return;
+    language_compile_own(self, arena, language);
     if (self->is_bad) return;
     language_choose(self, NULL, NULL);
     bk_choices *choices = bk_arena_take(
@@ -459,11 +339,12 @@ static void language_load(loader *self, bk_arena *arena, bk_language *language) 
     BK_ASSERT(choices != NULL);
     language_choose(self, choices, lists);
     loader_add_names(self);
-    language->name = self->ids[self->head.name];
-    language->postfix = self->ids[self->head.postfix];
-    language->start = self->ids[self->head.start];
-    language->plain = self->ids[self->head.plain];
+    language->name = self->ids[self->data.head.name];
+    language->postfix = self->ids[self->data.head.postfix];
+    language->start = self->ids[self->data.head.start];
+    language->plain = self->ids[self->data.head.plain];
     language_rename(self, language);
+    language_rename_own(self, language);
     for (uint32_t index = 0; index < language->words_count; index += 1) {
         words_sort(self, language, &language->words[index]);
     }
@@ -488,7 +369,7 @@ static bk_result languages_layout(loader *self, bk_arena *arena, bk_languages *m
     if (!is_measuring) bk_names_clear(&made->names);
     self->names = &made->names;
     for (uint32_t index = 0; index < made->count; index += 1) {
-        if (!loader_open(self, grammars[index])) return BK_INVALID;
+        if (!bk_grammar_open(&self->data, grammars[index])) return BK_INVALID;
         bk_language language;
         language_load(self, arena, &language);
         if (self->is_bad) return BK_INVALID;
@@ -503,11 +384,11 @@ static bk_result languages_fill(loader *self, const blk_allocator *allocator,
     BK_ASSERT(created != NULL);
     BK_ASSERT(measured->count > 0);
     for (uint32_t index = 0; index < measured->count; index += 1) {
-        if (!loader_open(self, grammars[index])) return BK_INVALID;
-        if (self->grammar->text_bytes > UINT32_MAX / 4U - room.bytes) return BK_LIMIT_REACHED;
-        room.count += self->head.strings_count;
-        room.bytes += (uint32_t)self->grammar->text_bytes +
-                      (self->head.strings_count * BK_NAME_HEAD_BYTES);
+        if (!bk_grammar_open(&self->data, grammars[index])) return BK_INVALID;
+        if (self->data.grammar->text_bytes > UINT32_MAX / 4U - room.bytes) return BK_LIMIT_REACHED;
+        room.count += self->data.head.strings_count;
+        room.bytes += (uint32_t)self->data.grammar->text_bytes +
+                      (self->data.head.strings_count * BK_NAME_HEAD_BYTES);
     }
     bk_arena arena = bk_arena_measure();
     (void)bk_arena_take(&arena, sizeof(bk_languages), alignof(bk_languages));
@@ -572,12 +453,12 @@ uint32_t bk_languages_find(const bk_languages *languages, bk_name name) {
     const uint32_t id_small = bk_names_find(
         &languages->names, (bk_name){.text = small, .size = name.size});
     if (id == BK_NAME_NONE && id_small == BK_NAME_NONE) return BK_INDEX_NONE;
-    for (uint32_t index = 0; index < languages->count; index += 1) {
-        const bk_language *language = &languages->languages[index];
+    for (uint32_t left = languages->count; left > 0; left -= 1) {
+        const bk_language *language = &languages->languages[left - 1U];
         BK_ASSERT(language->aliases != NULL);
         for (uint32_t alias = 0; alias < language->aliases_count; alias += 1) {
             const uint32_t other = language->aliases[alias];
-            if (other == id || other == id_small) return index;
+            if (other == id || other == id_small) return left - 1U;
         }
     }
     return BK_INDEX_NONE;

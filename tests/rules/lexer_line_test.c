@@ -28,7 +28,7 @@ static bk_token tokens[TOKENS_MAX];
 
 static void lexer_open(const bk_lexer_limits *limits) {
     if (languages == NULL) languages = colours_languages(&memory);
-    colours_lexer(languages, limits, &lexer);
+    colours_lexer(languages, limits, 0, &lexer);
 }
 
 static bool text_is(const json *record, uint32_t list, uint32_t index, bk_name name) {
@@ -112,7 +112,7 @@ static void file_check(const char *path, bool is_forgetful) {
         count += 1;
     }
     TEST_CHECK(fclose(file) == 0);
-    TEST_CHECK(count >= 86);
+    TEST_CHECK(count == languages->count);
 }
 
 static void every_colour_is_the_one_of_monaco(void) {

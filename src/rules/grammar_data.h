@@ -1,0 +1,60 @@
+// The data of a grammar, as `oracle/grammars-write.mjs` writes it. It comes from outside, so every
+// number is looked at before anybody uses it.
+#pragma once
+
+#include "blinky.h"
+
+#include "rules/grammar.h"
+#include "rules/names.h"
+
+#include <stdbool.h>
+#include <stdint.h>
+
+#define BK_GRAMMAR_VERSION 2U
+#define BK_GRAMMAR_STRINGS_MAX 16384U // Of one grammar.
+#define BK_GRAMMAR_RULES_MAX 8192U
+
+typedef enum bk_grammar_table {
+    BK_TABLE_STATES,
+    BK_TABLE_RULES,
+    BK_TABLE_ACTIONS,
+    BK_TABLE_GUARDS,
+    BK_TABLE_WORDS,
+    BK_TABLE_BRACKETS,
+    BK_TABLE_ALIASES,
+    BK_TABLE_LISTS,
+    BK_TABLE_OWN_PATTERNS,
+    BK_TABLE_PAIRS,
+    BK_TABLE_ENTERS,
+    BK_TABLE_FILES,
+} bk_grammar_table;
+#define BK_GRAMMAR_TABLES 12U
+
+/// The first numbers. Then go the sizes of the texts, and then the tables.
+typedef struct bk_grammar_head {
+    uint32_t version;
+    uint32_t flags;
+    uint32_t strings_count;
+    uint32_t counts[BK_GRAMMAR_TABLES];
+    uint32_t name;
+    uint32_t postfix;
+    uint32_t start;
+    uint32_t plain;
+    bk_own_rules own;
+} bk_grammar_head;
+
+typedef struct bk_grammar_data {
+    const blk_grammar *grammar;
+    uint32_t *starts; // Where each text is. There is room for `BK_GRAMMAR_STRINGS_MAX`.
+    uint32_t *sizes;
+    bk_grammar_head head;
+    const uint32_t *tables[BK_GRAMMAR_TABLES];
+} bk_grammar_data;
+
+/// Finds the tables. False if something is not where it has to be, and then nothing can be used.
+bool bk_grammar_open(bk_grammar_data *data, const blk_grammar *grammar);
+
+bk_name bk_grammar_text(const bk_grammar_data *data, uint32_t string);
+
+/// How many numbers a row of that table has.
+uint32_t bk_grammar_width(bk_grammar_table table);

@@ -18,7 +18,7 @@ static void lexer_open(uint32_t stacks_max, uint32_t lines_max) {
     bk_lexer_limits limits = bk_lexer_limits_usual();
     limits.stacks_max = stacks_max;
     limits.lines_max = lines_max;
-    colours_lexer(languages, &limits, &lexer);
+    colours_lexer(languages, &limits, 0, &lexer);
 }
 
 static bk_name name_of(const char *text) {

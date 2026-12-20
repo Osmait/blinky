@@ -25,7 +25,7 @@ static bk_name name_of(const char *text) {
 static void lexer_open(void) {
     if (languages == NULL) languages = colours_languages(&memory);
     const bk_lexer_limits limits = bk_lexer_limits_usual();
-    colours_lexer(languages, &limits, &lexer);
+    colours_lexer(languages, &limits, 0, &lexer);
 }
 
 // `Key=value` with three groups, and the last one did not take part.

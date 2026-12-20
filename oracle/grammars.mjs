@@ -13,11 +13,14 @@ registerHooks({
 		? { format: 'module', source: fs.readFileSync(new URL(url), 'utf8'), shortCircuit: true } : next(url, context),
 });
 
-// What a language is called, as `register.js` says it: its id, its other names and its types.
-function aboutOf(file) {
+// The languages of a `register.js`: their id, their other names, their types and files, and which grammar they have. One
+// grammar may be of two languages, as the one of C and C++.
+function registered(file) {
 	const text = fs.readFileSync(file, 'utf8');
-	return [...text.matchAll(/registerLanguage\((\{[\s\S]*?\n\})\)/g)]
-		.map(([, body]) => new Function(`return ${body.replace(/loader:[\s\S]*?\n\}/, '}')}`)());
+	return [...text.matchAll(/registerLanguage\((\{[\s\S]*?\n\})\)/g)].map(([, body]) => ({
+		about: new Function(`return ${body.replace(/loader:[\s\S]*?\n\}/, '}')}`)(),
+		key: body.match(/\.then\(\(m\) => m\.(\w+)\)/)?.[1],
+	}));
 }
 
 // DEFINITIONS is the folder `esm/vs/languages/definitions` of monaco-editor.
@@ -27,14 +30,31 @@ export async function grammarsLoad(definitions) {
 		const file = path.join(definitions, folder, `${folder}.js`);
 		if (!fs.existsSync(file)) { continue; }
 		const module = await import(pathToFileURL(path.resolve(file)).href);
-		const about = aboutOf(path.join(definitions, folder, 'register.js'));
-		const add = (name, language, conf) => grammars.push({ name, language, conf, about: about.find(x => x.id === name) });
-		const found = Object.entries(module).filter(([, value]) => value?.tokenizer);
-		for (const [key, language] of found) { add(found.length > 1 ? `${folder}.${key}` : folder, language, module.conf); }
-		if (found.length > 0) { continue; }
-		for (const [key, value] of Object.entries(module)) {
-			if (value?.language?.tokenizer) { add(`${folder}.${key}`, value.language, value.conf); }
+		for (const { about, key } of registered(path.join(definitions, folder, 'register.js'))) {
+			const { language, conf } = key ? module[key] : module;
+			grammars.push({ name: about.id, language, conf, about });
 		}
 	}
+	// The ones that Monaco does not have, after all of its own.
+	for (const name of ['cmake', 'json', 'make', 'plaintext', 'toml', 'zig']) {
+		const { about, conf, language } = await import(`./own/${name}.mjs`);
+		grammars.push({ name: about.id, language, conf, about, isOwn: true });
+	}
 	return grammars;
+}
+
+// The scanner that Monaco has for JSON, as a tokenizer. JSON_FOLDER has `vs` and `external` of monaco-editor. Two tokens in
+// a row with the same colour are one, as in Monarch.
+export async function jsonLoad(folder) {
+	const file = path.resolve(folder, 'vs/languages/features/json/tokenization.js');
+	const { createTokenizationSupport } = await import(pathToFileURL(file).href);
+	const support = createTokenizationSupport(true);
+	return {
+		getInitialState: () => support.getInitialState(),
+		tokenize(line, hasNewline, state) {
+			const { tokens, endState } = support.tokenize(line, state);
+			const joined = line === '' ? [] : tokens.filter((x, index) => index === 0 || tokens[index - 1].scopes !== x.scopes);
+			return { tokens: joined.map(x => ({ offset: x.startIndex, type: x.scopes, language: 'json' })), endState };
+		},
+	};
 }

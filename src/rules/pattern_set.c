@@ -111,10 +111,20 @@ void bk_set_draft_join(bk_set_draft *draft, bk_set_draft *other, bool is_negated
     }
 }
 
+static const bk_pattern_range spaces[] = {{0x09, 0x0D}, {0x20, 0x20}, {0xA0, 0xA0},
+    {0x1680, 0x1680}, {0x2000, 0x200A}, {0x2028, 0x2029}, {0x202F, 0x202F}, {0x205F, 0x205F},
+    {0x3000, 0x3000}, {0xFEFF, 0xFEFF}};
+
+bool bk_letter_is_space(uint32_t letter) {
+    BK_ASSERT(letter <= BK_PATTERN_POINT_MAX);
+    for (uint32_t index = 0; index < sizeof(spaces) / sizeof(spaces[0]); index += 1) {
+        BK_ASSERT(spaces[index].first <= spaces[index].last);
+        if (letter <= spaces[index].last) return letter >= spaces[index].first;
+    }
+    return false;
+}
+
 void bk_set_draft_add_class(bk_set_draft *draft, uint32_t letter) {
-    static const bk_pattern_range spaces[] = {{0x09, 0x0D}, {0x20, 0x20}, {0xA0, 0xA0},
-        {0x1680, 0x1680}, {0x2000, 0x200A}, {0x2028, 0x2029}, {0x202F, 0x202F}, {0x205F, 0x205F},
-        {0x3000, 0x3000}, {0xFEFF, 0xFEFF}};
     static const bk_pattern_range word[] = {{'0', '9'}, {'A', 'Z'}, {'_', '_'}, {'a', 'z'}};
     BK_ASSERT(letter == 'd' || letter == 'w' || letter == 's');
     BK_ASSERT(draft->count <= draft->count_max);
