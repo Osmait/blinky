@@ -43,6 +43,7 @@ elseif(BLK_SANITIZERS MATCHES "fuzzer")
       -rss_limit_mb=1024 -print_final_stats=1)
     set_tests_properties(${name} PROPERTIES TIMEOUT ${fuzz_timeout})
   endfunction()
+  blinky_fuzzer(api_fuzz tests/api/api_fuzz.c tests/text/app.c)
   blinky_fuzzer(pool_fuzz tests/base/pool_fuzz.c tests/base/pool_model.c)
   blinky_fuzzer(tree_fuzz tests/base/tree_fuzz.c tests/base/tree_model.c)
   blinky_fuzzer(document_fuzz tests/text/document_fuzz.c tests/text/document_model.c
@@ -131,6 +132,14 @@ if(NOT BLK_SANITIZERS AND NOT CMAKE_SYSTEM_NAME STREQUAL "Generic")
     -D "SOURCE=${PROJECT_SOURCE_DIR}" -D "COMPILER=${CMAKE_C_COMPILER}"
     -D "FLAGS=${CMAKE_C_FLAGS}" -P "${PROJECT_SOURCE_DIR}/cmake/check_outside.cmake")
   set_tests_properties(outside PROPERTIES TIMEOUT 60 RESOURCE_LOCK build)
+  # The same library from Zig. One build is enough.
+  if(CMAKE_C_FLAGS STREQUAL "")
+    list(JOIN blinky_sources "," sources_joined)
+    add_test(NAME zig COMMAND ${CMAKE_COMMAND} -D "SOURCES=${sources_joined}"
+      -D "ROOT=${PROJECT_SOURCE_DIR}" -D "BUILD=${PROJECT_BINARY_DIR}"
+      -P "${PROJECT_SOURCE_DIR}/cmake/check_zig.cmake")
+    set_tests_properties(zig PROPERTIES TIMEOUT 300)
+  endif()
   # The header is also for C++, and for a C that does not know anything after 1999.
   foreach(language IN ITEMS c99 c17 c++11 c++20)
     string(REGEX REPLACE "[0-9]+" "" kind "${language}")

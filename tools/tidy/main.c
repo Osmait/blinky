@@ -47,8 +47,14 @@ static void folder_push(folder_stack *stack, const char *path) {
     stack->count += 1;
 }
 
+// What some rules have to look at besides the file.
+typedef struct repository {
+    char build[TIDY_TEXT_SIZE_BYTES_MAX];
+    char inventory[TIDY_TEXT_SIZE_BYTES_MAX];
+} repository;
+
 static void entry_check(
-    tidy_report *report, folder_stack *stack, const char *path, const char *build) {
+    tidy_report *report, folder_stack *stack, const char *path, const repository *whole) {
     static char text[TIDY_TEXT_SIZE_BYTES_MAX];
     struct stat status;
     if (lstat(path, &status) != 0) stop("cannot look at", path);
@@ -57,13 +63,14 @@ static void entry_check(
         return;
     }
     if (!S_ISREG(status.st_mode)) return;
-    tidy_place_check(report, path, build, file_exists);
+    tidy_place_check(report, path, whole->build, file_exists);
+    tidy_dependency_check(report, path, whole->inventory);
     (void)file_read(path, text, sizeof(text));
     tidy_file_check(report, &(tidy_file){.path = path, .text = text});
 }
 
 static void folder_check(
-    tidy_report *report, folder_stack *stack, const char *folder, const char *build) {
+    tidy_report *report, folder_stack *stack, const char *folder, const repository *whole) {
     DIR *entries = opendir(folder);
     if (entries == NULL) stop("cannot open", folder);
     for (const struct dirent *entry = readdir(entries); entry != NULL; entry = readdir(entries)) {
@@ -71,19 +78,27 @@ static void folder_check(
         char path[TIDY_PATH_SIZE_BYTES_MAX];
         const int length = snprintf(path, sizeof(path), "%s/%s", folder, entry->d_name);
         if (length < 0 || (size_t)length >= sizeof(path)) stop("path too long", entry->d_name);
-        entry_check(report, stack, path, build);
+        entry_check(report, stack, path, whole);
     }
     (void)closedir(entries);
 }
 
 static uint32_t repository_check(void) {
-    static const char *const roots[] = {".github", "src", "tests", "tools"};
-    static const char *const roots_optional[] = {"bench", "examples", "include", "oracle"};
-    static char build[TIDY_TEXT_SIZE_BYTES_MAX];
+    static const char *const roots[] = {".github", "cmake", "src", "tests", "tools"};
+    static const char *const roots_optional[] = {
+        "bench", "examples", "include", "oracle", "third_party"};
+    static repository whole;
+    static const char *const files[] = {"CMakeLists.txt", "build.zig.zon"};
     static folder_stack stack;
     static tidy_report report;
-    const size_t length = file_read("CMakeLists.txt", build, sizeof(build));
-    (void)file_read("cmake/developer.cmake", &build[length], sizeof(build) - length);
+    const size_t length = file_read("CMakeLists.txt", whole.build, sizeof(whole.build));
+    (void)file_read("cmake/developer.cmake", &whole.build[length], sizeof(whole.build) - length);
+    (void)file_read("THIRD_PARTY_NOTICES.md", whole.inventory, sizeof(whole.inventory));
+    for (size_t index = 0; index < sizeof(files) / sizeof(files[0]); index += 1) {
+        static char text[TIDY_TEXT_SIZE_BYTES_MAX];
+        (void)file_read(files[index], text, sizeof(text));
+        tidy_file_check(&report, &(tidy_file){.path = files[index], .text = text});
+    }
     for (size_t index = 0; index < sizeof(roots) / sizeof(roots[0]); index += 1) {
         folder_push(&stack, roots[index]);
     }
@@ -94,7 +109,7 @@ static uint32_t repository_check(void) {
         char folder[TIDY_PATH_SIZE_BYTES_MAX];
         stack.count -= 1;
         memcpy(folder, stack.paths[stack.count], sizeof(folder));
-        folder_check(&report, &stack, folder, build);
+        folder_check(&report, &stack, folder, &whole);
     }
     for (uint32_t index = 0; index < report.count; index += 1) {
         const tidy_finding *finding = &report.findings[index];

@@ -42,6 +42,9 @@ static const sample samples_of_files[] = {
     {"todo_issue", "src/text/a.c",
         "// TO"
         "DO: later.\n"},
+    {"dependency_fetched", "CMakeLists.txt", "include(FetchContent)\n"},
+    {"dependency_fetched", "build.zig.zon", ".a = .{ .url = \"b\" },\n"},
+    {NULL, "third_party/a/b.c", "int main() { goto end; }\n"},
     {"workflow_pinned", "a.yml", "uses: a/b@v1\n"},
 };
 
@@ -53,6 +56,12 @@ static const sample samples_of_places[] = {
     {"dead_file", "tests/a.c", ""},
     {"missing_test", "src/text/a.c", "src/text/a.c"},
     {"script_language", "tools/a.sh", ""},
+};
+
+static const sample samples_of_dependencies[] = {
+    {NULL, "src/text/a.c", ""},
+    {NULL, "third_party/one/a.c", "| One | `third_party/one/` | 1.0 | MIT |\n"},
+    {"dependency_unlisted", "third_party/two/a.c", "| One | `third_party/one/` | 1.0 | MIT |\n"},
 };
 
 static bool sample_exists(const char *path) {
@@ -84,6 +93,12 @@ uint32_t tidy_samples_check(void) {
         const sample *each = &samples_of_places[index];
         report.count = 0;
         tidy_place_check(&report, each->path, each->text, sample_exists);
+        wrong += sample_judge(each, &report);
+    }
+    for (size_t index = 0; index < COUNT(samples_of_dependencies); index += 1) {
+        const sample *each = &samples_of_dependencies[index];
+        report.count = 0;
+        tidy_dependency_check(&report, each->path, each->text);
         wrong += sample_judge(each, &report);
     }
     return wrong;

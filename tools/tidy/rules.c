@@ -204,6 +204,20 @@ static void check_c(tidy_report *report, const tidy_file *file) {
     }
 }
 
+// Nothing is downloaded while building, and nobody else's library is looked for in the system.
+static void check_build(tidy_report *report, const tidy_file *file) {
+    static const char *const banned[] = {
+        "FetchContent", "ExternalProject", "DOWNLOAD", "find_package", "find_library", ".url ="};
+    if (scan_starts_with(file->path, "tests/outside/")) return;
+    for (size_t index = 0; index < COUNT(banned); index += 1) {
+        const char *at = strstr(file->text, banned[index]);
+        if (at == NULL) continue;
+        // The comment that tells an app how to find this library.
+        if (strstr(file->text, "`find_package(blinky") == at - 1) continue;
+        tidy_report_add(report, "dependency_fetched", file->path, line_of(file->text, at));
+    }
+}
+
 static void check_workflow(tidy_report *report, const tidy_file *file) {
     const char *at = strstr(file->text, "uses:");
     while (at != NULL) {
@@ -221,10 +235,31 @@ void tidy_file_check(tidy_report *report, const tidy_file *file) {
     BK_ASSERT(file->path != NULL);
     BK_ASSERT(file->text != NULL);
     if (scan_ends_with(file->path, ".yml")) check_workflow(report, file);
+    const bool build = scan_ends_with(file->path, ".cmake") ||
+                       scan_ends_with(file->path, "CMakeLists.txt") ||
+                       scan_ends_with(file->path, ".zon");
+    if (build) check_build(report, file);
+    // Code of others is as they wrote it.
+    if (scan_starts_with(file->path, "third_party/")) return;
     const bool source = scan_ends_with(file->path, ".c") || scan_ends_with(file->path, ".h");
     if (!source) return;
     check_file_name(report, file->path);
     check_c(report, file);
+}
+
+// Each folder of `third_party` has its row in the inventory, with its version and its license.
+void tidy_dependency_check(tidy_report *report, const char *path, const char *inventory) {
+    static const char folder[] = "third_party/";
+    BK_ASSERT(path != NULL);
+    BK_ASSERT(inventory != NULL);
+    if (!scan_starts_with(path, folder)) return;
+    const char *name = path + strlen(folder);
+    const size_t length = strcspn(name, "/");
+    char row[TIDY_PATH_SIZE_BYTES_MAX];
+    const int written = snprintf(row, sizeof(row), "`%s%.*s/`", folder, (int)length, name);
+    BK_ASSERT(written > 0);
+    BK_ASSERT((size_t)written < sizeof(row));
+    if (strstr(inventory, row) == NULL) tidy_report_add(report, "dependency_unlisted", path, 0);
 }
 
 static void check_script(tidy_report *report, const char *path) {
@@ -242,6 +277,7 @@ void tidy_place_check(
     tidy_report *report, const char *path, const char *build, bool (*exists)(const char *path)) {
     BK_ASSERT(path != NULL);
     BK_ASSERT(build != NULL);
+    if (scan_starts_with(path, "third_party/")) return;
     check_script(report, path);
     if (!scan_ends_with(path, ".c")) return;
     // Each file of `tests/samples` breaks a rule on purpose. CMake finds them by itself.

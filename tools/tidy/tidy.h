@@ -35,5 +35,8 @@ void tidy_file_check(tidy_report *report, const tidy_file *file);
 void tidy_place_check(
     tidy_report *report, const char *path, const char *build, bool (*exists)(const char *path));
 
+/// Whether what others made is in the inventory. `inventory` is `THIRD_PARTY_NOTICES.md`.
+void tidy_dependency_check(tidy_report *report, const char *path, const char *inventory);
+
 /// Every rule against an example that breaks it. Returns how many examples went wrong.
 uint32_t tidy_samples_check(void);

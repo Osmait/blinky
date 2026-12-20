@@ -28,6 +28,8 @@ Each rule has a sample that breaks it, in `tools/tidy/samples.c` or `tests/sampl
 | `TODO(#12)`, with its issue | `todo_issue` |
 | No scripts: tools are written in C, and the build in CMake. Only `oracle/` uses JavaScript | `script_language` |
 | The actions of CI are pinned to a commit | `workflow_pinned` |
+| Nothing is downloaded while building [T12] | `dependency_fetched` |
+| Each folder of `third_party` has a row in `THIRD_PARTY_NOTICES.md` [T12] | `dependency_unlisted` |
 
 ## Checked while it runs
 

@@ -1,0 +1,26 @@
+# `build.zig` compiles the same files as CMake, and works if this computer has Zig.
+#
+# Usage: cmake -D SOURCES=a,b -D ROOT=folder -D BUILD=folder -P cmake/check_zig.cmake
+file(READ "${ROOT}/build.zig" build)
+string(REPLACE "," ";" sources "${SOURCES}")
+foreach(source IN LISTS sources)
+  if(NOT build MATCHES "\"${source}\"")
+    message(FATAL_ERROR "${source} is not in build.zig")
+  endif()
+endforeach()
+string(REGEX MATCHALL "\"src/[^\"]+\\.c\"" named "${build}")
+list(LENGTH sources expected)
+list(LENGTH named count)
+if(NOT count EQUAL expected)
+  message(FATAL_ERROR "build.zig has ${count} files, and CMake ${expected}")
+endif()
+find_program(ZIG zig)
+if(NOT ZIG)
+  message(STATUS "There is no Zig here, so only the list was compared")
+  return()
+endif()
+execute_process(COMMAND "${ZIG}" build test --cache-dir "${BUILD}/zig" --prefix "${BUILD}/zig-out"
+  WORKING_DIRECTORY "${ROOT}" RESULT_VARIABLE result ERROR_VARIABLE error)
+if(NOT result EQUAL 0)
+  message(FATAL_ERROR "${error}")
+endif()
