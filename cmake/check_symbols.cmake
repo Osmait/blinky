@@ -8,6 +8,7 @@
 set(needed_allowed
   memcmp memcpy memmove memset # D1 of PLAN.md: copying and comparing use the platform.
   __stack_chk_fail _GLOBAL_OFFSET_TABLE_ # What a compiler adds by itself.
+  __stack_chk_fail_local # The same check of the stack, with the name that gcc gives it in 32 bits.
   __stack_pointer __linear_memory __indirect_function_table)
 set(state_allowed assert_state)
 
