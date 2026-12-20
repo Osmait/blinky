@@ -33,6 +33,7 @@ For people and for coding agents alike. `PLAN.md` says what is built and why. Se
 | `tests/<layer>/` | One program for each file of `src`, plus models and fuzzers |
 | `tests/samples/` | Code that breaks a rule on purpose. Each one must be rejected |
 | `tools/tidy/` | The rules of this repository that no compiler checks |
+| `tools/unicode/` | Writes `src/base/unicode_tables.h` from `data/unicode/`, with the target `unicode_tables` |
 | `cmake/` | Warnings, checks, and the list of everything that CI runs |
 
 ## Commands

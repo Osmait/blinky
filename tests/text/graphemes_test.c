@@ -1,0 +1,115 @@
+#include "text/graphemes.h"
+
+#include "base/grapheme.h"
+#include "base/result.h"
+#include "base/utf8.h"
+#include "test.h"
+#include "text/app.h"
+#include "text/document.h"
+#include "text/reader.h"
+
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+#include <string.h>
+
+#define LETTERS 60U
+
+// At least one letter of each class. The order makes flags, families and joined consonants common.
+static const char *const letters[] = {"a", "\n", "\xE2\x80\x8B", "\xCC\x88", "\xE2\x80\x8C",
+    "\xE2\x80\x8D", "\xE2\x80\x8D", "\xF0\x9F\x87\xA6", "\xF0\x9F\x87\xA6", "\xF0\x9F\x87\xA6",
+    "\xD8\x80", "\xE0\xA4\x83", "\xE1\x84\x80", "\xE1\x85\xA0", "\xE1\x86\xA8", "\xEA\xB0\x80",
+    "\xEA\xB0\x81", "\xF0\x9F\x98\x80", "\xF0\x9F\x98\x80", "\xE0\xA4\x95", "\xE0\xA4\x95",
+    "\xE0\xA5\x8D", "\xE0\xA5\x8D", "\xF0\x91\xA8\xBA"};
+
+// Where the graphemes start, always from the start of the text.
+static void simple_starts(const uint8_t *text, uint32_t size, bool *starts) {
+    ed_grapheme state = {.has_last = false};
+    (void)memset(starts, 0, (size_t)size + 1U);
+    starts[0] = true;
+    starts[size] = true;
+    uint32_t at = 0;
+    while (at < size) {
+        const uint32_t bytes = ed_utf8_letter_bytes(&text[at], size - at);
+        uint8_t letter[ED_UTF8_LETTER_BYTES_MAX] = {0};
+        (void)memcpy(letter, &text[at], bytes);
+        if (ed_grapheme_next(&state, ed_utf8_point(letter))) starts[at] = true;
+        at += bytes;
+    }
+}
+
+static void places_check(const ed_document *document, const char *text) {
+    const uint32_t size = (uint32_t)strlen(text);
+    static bool starts[(LETTERS * 4U) + 1U];
+    simple_starts((const uint8_t *)text, size, starts);
+    const ed_reader reader = ed_document_reader(document);
+    uint32_t last = 0;
+    uint32_t last_before = 0; // The one before `last`.
+    for (uint32_t byte = 0; byte <= size; byte += 1) {
+        if (!ed_reader_is_place(&reader, byte)) continue;
+        if (starts[byte] && byte > 0) {
+            TEST_CHECK(ed_grapheme_after(&reader, last) == byte);
+            last_before = last;
+            last = byte;
+        }
+        TEST_CHECK(ed_grapheme_start(&reader, byte) == last);
+        const uint32_t expected = starts[byte] ? last_before : last;
+        TEST_CHECK(ed_grapheme_before(&reader, byte) == expected);
+    }
+    TEST_CHECK(ed_grapheme_after(&reader, size) == size);
+}
+
+static void text_add(char *text, const char *added) {
+    const size_t size = strlen(text);
+    const size_t added_size = strlen(added);
+    TEST_CHECK(size + added_size <= (size_t)LETTERS * 4U);
+    (void)memcpy(&text[size], added, added_size + 1U);
+}
+
+static void any_place_equals_going_from_the_start(void) {
+    test_random random = {.state = 3};
+    for (uint32_t round = 0; round < 2000; round += 1) {
+        char text[(LETTERS * 4U) + 1U] = {0};
+        char last[(LETTERS * 4U) + 1U] = {0};
+        const uint32_t count = test_random_next(&random) % LETTERS;
+        for (uint32_t index = 0; index < count; index += 1) {
+            const uint32_t chosen = test_random_next(&random) %
+                                    (uint32_t)(sizeof(letters) / sizeof(letters[0]));
+            text_add(index < count / 2U ? text : last, letters[chosen]);
+        }
+        app_memory memory = {.allocations = 0};
+        ed_document *document = app_document(&memory, text, 4096);
+        const uint32_t middle = (uint32_t)strlen(text);
+        if (last[0] != '\0') app_edit(document, middle, middle, last); // Another piece.
+        text_add(text, last);
+        places_check(document, text);
+        TEST_CHECK(ed_document_destroy(document) == ED_OK);
+    }
+}
+
+// 200,000 flags, or 200,000 accents over one letter. Each step ends, and the cursor moves.
+static void a_text_made_on_purpose_has_a_limit(void) {
+    static char text[800001];
+    static const char *const parts[] = {"\xF0\x9F\x87\xA6", "\xCC\x88\xCC\x88"};
+    for (uint32_t part = 0; part < 2; part += 1) {
+        for (uint32_t at = 0; at < 800000; at += 1) text[at] = parts[part][at % 4U];
+        app_memory memory = {.allocations = 0};
+        ed_document *document = app_document(&memory, text, 1U << 20U);
+        const ed_reader reader = ed_document_reader(document);
+        const uint32_t before = ed_grapheme_before(&reader, 800000);
+        TEST_CHECK(before < 800000);
+        TEST_CHECK(before + ED_GRAPHEME_LOOK_BYTES_MAX + 4U >= 800000);
+        const uint32_t after = ed_grapheme_after(&reader, 0);
+        TEST_CHECK(after > 0);
+        TEST_CHECK(after <= ED_GRAPHEME_LOOK_BYTES_MAX + 4U);
+        TEST_CHECK(ed_document_destroy(document) == ED_OK);
+    }
+}
+
+int main(void) {
+    static const test_case cases[] = {
+        TEST_CASE(any_place_equals_going_from_the_start),
+        TEST_CASE(a_text_made_on_purpose_has_a_limit),
+    };
+    return test_run(cases, sizeof(cases) / sizeof(cases[0]));
+}

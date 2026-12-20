@@ -8,12 +8,15 @@ set(sanitizer_environment
   "TSAN_OPTIONS=memory_limit_mb=1024:halt_on_error=1"
   "UBSAN_OPTIONS=print_stacktrace=1")
 
+set(unicode_folder "${PROJECT_SOURCE_DIR}/data/unicode")
+
 # ---------------------------------------------------------------------------------------- Programs
 
 function(editor_program name)
   add_executable(${name} ${ARGN})
   target_include_directories(${name} PRIVATE src tests)
-  target_compile_definitions(${name} PRIVATE _POSIX_C_SOURCE=200809L)
+  target_compile_definitions(${name} PRIVATE _POSIX_C_SOURCE=200809L
+    "TEST_UNICODE_FOLDER=\"${unicode_folder}\"")
   if(ED_SANITIZERS)
     target_compile_definitions(${name} PRIVATE TEST_SANITIZED)
   endif()
@@ -45,6 +48,7 @@ elseif(ED_SANITIZERS MATCHES "fuzzer")
 else()
   editor_test(arena_test tests/base/arena_test.c)
   editor_test(assert_test tests/base/assert_test.c)
+  editor_test(grapheme_test tests/base/grapheme_test.c)
   editor_test(pool_test tests/base/pool_test.c tests/base/pool_model.c)
   editor_test(tree_nodes_test tests/base/tree_nodes_test.c)
   editor_test(tree_test tests/base/tree_test.c tests/base/tree_model.c)
@@ -54,7 +58,9 @@ else()
   editor_test(blocks_test tests/text/blocks_test.c)
   editor_test(document_test tests/text/document_test.c ${app})
   editor_test(edit_test tests/text/edit_test.c tests/text/document_model.c ${app})
+  editor_test(graphemes_test tests/text/graphemes_test.c ${app})
   editor_test(history_test tests/text/history_test.c)
+  editor_test(letters_test tests/text/letters_test.c ${app})
   editor_test(reader_test tests/text/reader_test.c ${app})
   editor_test(recovery_test tests/text/recovery_test.c ${app})
   editor_test(room_test tests/text/room_test.c ${app})
@@ -65,6 +71,15 @@ else()
   target_include_directories(tidy PRIVATE tools/tidy)
   add_test(NAME tidy COMMAND tidy "${PROJECT_SOURCE_DIR}")
   add_test(NAME tidy_samples COMMAND tidy --samples)
+
+  # The target writes the table. The test says whether somebody forgot to run it.
+  set(unicode_table "${PROJECT_SOURCE_DIR}/src/base/unicode_tables.h")
+  editor_program(unicode tools/unicode/main.c)
+  add_custom_target(unicode_tables COMMAND unicode "${unicode_folder}" "${unicode_table}" VERBATIM)
+  add_test(NAME unicode COMMAND unicode --check "${unicode_folder}" "${unicode_table}")
+  add_test(NAME sample_unicode COMMAND ${CMAKE_COMMAND} -D "EXPECTED=it is not what the files"
+    -P "${PROJECT_SOURCE_DIR}/cmake/check_rejected.cmake" -- $<TARGET_FILE:unicode> --check
+    "${unicode_folder}" "${PROJECT_SOURCE_DIR}/src/base/grapheme.h")
 endif()
 
 # ------------------------------------------------------------------------- What the library contains
@@ -120,7 +135,8 @@ add_custom_target(format COMMAND ${CLANG_FORMAT} -i ${formatted} VERBATIM)
 add_test(NAME format COMMAND ${CLANG_FORMAT} --dry-run --Werror ${formatted})
 
 set(lint_flags -std=c11 "-I${PROJECT_SOURCE_DIR}/src" "-I${PROJECT_SOURCE_DIR}/tests"
-  "-I${PROJECT_SOURCE_DIR}/tools/tidy" -D_POSIX_C_SOURCE=200809L)
+  "-I${PROJECT_SOURCE_DIR}/tools/tidy" -D_POSIX_C_SOURCE=200809L
+  "-DTEST_UNICODE_FOLDER=\"${unicode_folder}\"")
 foreach(file IN LISTS formatted)
   file(RELATIVE_PATH path "${PROJECT_SOURCE_DIR}" "${file}")
   if(path MATCHES "\\.c$" AND NOT path MATCHES "^tests/samples/")

@@ -23,6 +23,7 @@ endif()
 set(editor_core_sources
   src/base/arena.c
   src/base/assert.c
+  src/base/grapheme.c
   src/base/pool.c
   src/base/tree.c
   src/base/tree_nodes.c
@@ -31,7 +32,9 @@ set(editor_core_sources
   src/text/blocks.c
   src/text/document.c
   src/text/edit.c
+  src/text/graphemes.c
   src/text/history.c
+  src/text/letters.c
   src/text/reader.c
   src/text/recovery.c
   src/text/room.c
