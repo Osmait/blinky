@@ -46,6 +46,7 @@ else()
   editor_test(pool_test tests/base/pool_test.c tests/base/pool_model.c)
   editor_test(tree_nodes_test tests/base/tree_nodes_test.c)
   editor_test(tree_test tests/base/tree_test.c tests/base/tree_model.c)
+  editor_test(utf8_test tests/base/utf8_test.c)
 
   editor_program(tidy tools/tidy/main.c tools/tidy/rules.c tools/tidy/samples.c tools/tidy/scan.c)
   target_include_directories(tidy PRIVATE tools/tidy)

@@ -1,0 +1,174 @@
+#include "base/utf8.h"
+
+#include "test.h"
+
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+#include <string.h>
+
+#define TEXT_BYTES_MAX 400U
+
+// Letters of every size, and the first and the last one of each.
+static const char *const letters[] = {"a", "\n", "\x7F", "\xC2\x80", "\xC3\xB1", "\xDF\xBF",
+    "\xE0\xA0\x80", "\xE4\xBD\xA0", "\xED\x9F\xBF", "\xEE\x80\x80", "\xEF\xBF\xBF",
+    "\xF0\x90\x80\x80", "\xF0\x9F\x98\x80", "\xF4\x8F\xBF\xBF"};
+
+// Written with the code points and not with the bytes, so it shares nothing with the other one.
+static bool simple_is_valid(const uint8_t *text, uint32_t size) {
+    uint32_t at = 0;
+    while (at < size) {
+        const uint32_t first = text[at];
+        uint32_t tails = 0;
+        uint32_t least = 0;
+        uint32_t point = first;
+        if (first >= 0x80) {
+            if ((first & 0xE0U) == 0xC0U) {
+                tails = 1;
+                least = 0x80;
+                point = first & 0x1FU;
+            } else if ((first & 0xF0U) == 0xE0U) {
+                tails = 2;
+                least = 0x800;
+                point = first & 0x0FU;
+            } else if ((first & 0xF8U) == 0xF0U) {
+                tails = 3;
+                least = 0x10000;
+                point = first & 0x07U;
+            } else {
+                return false;
+            }
+        }
+        if (tails >= size - at) return false;
+        for (uint32_t tail = 1; tail <= tails; tail += 1) {
+            if ((text[at + tail] & 0xC0U) != 0x80U) return false;
+            point = (point * 64U) + (text[at + tail] & 0x3FU);
+        }
+        if (point < least || point > 0x10FFFF) return false;
+        if (point >= 0xD800 && point <= 0xDFFF) return false;
+        at += tails + 1U;
+    }
+    return true;
+}
+
+static ed_utf8_counts simple_count(const uint8_t *text, uint32_t size) {
+    ed_utf8_counts counts = {0, 0, 0};
+    for (uint32_t at = 0; at < size; at += 1) {
+        if (text[at] == '\n') counts.breaks += 1;
+        if (text[at] < 0x80 || text[at] >= 0xC0) counts.points += 1;
+        if (text[at] < 0x80 || text[at] >= 0xC0) counts.units += 1;
+        if (text[at] >= 0xF0) counts.units += 1;
+    }
+    return counts;
+}
+
+static uint32_t random_text(test_random *random, uint8_t *text) {
+    const uint32_t size_max = test_random_next(random) % (TEXT_BYTES_MAX - 4U);
+    const uint32_t plain = test_random_next(random) % 10U;
+    uint32_t size = 0;
+    while (size < size_max) {
+        const bool is_plain = test_random_next(random) % 10U < plain;
+        const size_t index = test_random_next(random) % (sizeof(letters) / sizeof(letters[0]));
+        const char *letter = is_plain ? "x" : letters[index];
+        for (; *letter != '\0'; letter += 1) {
+            text[size] = (uint8_t)*letter;
+            size += 1;
+        }
+    }
+    return size;
+}
+
+static void counting_equals_the_simple_version(void) {
+    static uint8_t text[70000];
+    test_random random = {.state = 1};
+    for (uint32_t index = 0; index < sizeof(text); index += 1) {
+        text[index] = test_random_next(&random) % 3U == 0 ? (uint8_t)'\n' : (uint8_t)0xF0;
+    }
+    for (uint32_t round = 0; round < 500; round += 1) {
+        const uint32_t start = test_random_next(&random) % 64U;
+        const uint32_t size = test_random_next(&random) % (round < 490 ? 600U : 69000U);
+        const ed_utf8_counts found = ed_utf8_count(&text[start], size);
+        const ed_utf8_counts expected = simple_count(&text[start], size);
+        TEST_CHECK(found.breaks == expected.breaks);
+        TEST_CHECK(found.points == expected.points);
+        TEST_CHECK(found.units == expected.units);
+    }
+}
+
+static void validity_equals_the_simple_version(void) {
+    test_random random = {.state = 2};
+    uint32_t valid_count = 0;
+    for (uint32_t round = 0; round < 60000; round += 1) {
+        uint8_t text[TEXT_BYTES_MAX];
+        uint32_t size = random_text(&random, text);
+        TEST_CHECK(ed_utf8_is_valid(text, size));
+        if (size == 0) continue;
+        // One byte changes for another that is near the limits, or the text is cut.
+        static const uint8_t edges[] = {0x00, 0x7F, 0x80, 0x8F, 0x90, 0x9F, 0xA0, 0xBF, 0xC0, 0xC1,
+            0xC2, 0xDF, 0xE0, 0xED, 0xEF, 0xF0, 0xF4, 0xF5, 0xF8, 0xFF};
+        text[test_random_next(&random) % size] = edges[test_random_next(&random) % sizeof(edges)];
+        size -= test_random_next(&random) % 3U == 0 ? 1U : 0U;
+        const bool expected = simple_is_valid(text, size);
+        TEST_CHECK(ed_utf8_is_valid(text, size) == expected);
+        valid_count += expected ? 1U : 0U;
+    }
+    // If it was always one of them, this test would say nothing.
+    TEST_CHECK(valid_count > 6000);
+    TEST_CHECK(valid_count < 54000);
+}
+
+// Every start of four bytes whose first two are anything, in the middle of plain text.
+static void every_pair_of_bytes_is_judged_well(void) {
+    static const uint8_t thirds[] = {'a', 0x80, 0xBF, 0xC2};
+    for (uint32_t pair = 0; pair < 65536; pair += 1) {
+        for (uint32_t third = 0; third < 16; third += 1) {
+            uint8_t text[48];
+            (void)memset(text, 'x', sizeof(text));
+            text[14] = (uint8_t)(pair >> 8U);
+            text[15] = (uint8_t)pair;
+            text[16] = thirds[third / 4U];
+            text[17] = thirds[third % 4U];
+            TEST_CHECK(ed_utf8_is_valid(text, 48) == simple_is_valid(text, 48));
+        }
+    }
+}
+
+static void a_letter_gives_its_point(void) {
+    TEST_CHECK(ed_utf8_point((const uint8_t *)"a\0\0\0") == 'a');
+    TEST_CHECK(ed_utf8_point((const uint8_t *)"\xC3\xB1\0\0") == 0xF1);
+    TEST_CHECK(ed_utf8_point((const uint8_t *)"\xE4\xBD\xA0\0") == 0x4F60);
+    TEST_CHECK(ed_utf8_point((const uint8_t *)"\xF0\x9F\x98\x80") == 0x1F600);
+    TEST_CHECK(ed_utf8_letter_bytes((const uint8_t *)"\xF0\x9F\x98\x80", 3) == 0);
+}
+
+static void a_byte_is_found_in_any_place(void) {
+    uint8_t text[80];
+    (void)memset(text, 'x', sizeof(text));
+    TEST_CHECK(ed_utf8_find_byte(text, sizeof(text), '\r') == sizeof(text));
+    for (uint32_t at = 0; at < sizeof(text); at += 1) {
+        text[at] = '\r';
+        TEST_CHECK(ed_utf8_find_byte(text, sizeof(text), '\r') == at);
+        TEST_CHECK(ed_utf8_find_byte(text, at, '\r') == at);
+        text[at] = 'x';
+    }
+}
+
+static void point_of_half_a_letter(void) {
+    (void)ed_utf8_point((const uint8_t *)"\x80\x80\x80\x80");
+}
+
+static void misuse_stops_the_program(void) {
+    TEST_CHECK_ASSERTS(point_of_half_a_letter, "size_bytes > 0");
+}
+
+int main(void) {
+    static const test_case cases[] = {
+        TEST_CASE(counting_equals_the_simple_version),
+        TEST_CASE(validity_equals_the_simple_version),
+        TEST_CASE(every_pair_of_bytes_is_judged_well),
+        TEST_CASE(a_letter_gives_its_point),
+        TEST_CASE(a_byte_is_found_in_any_place),
+        TEST_CASE(misuse_stops_the_program),
+    };
+    return test_run(cases, sizeof(cases) / sizeof(cases[0]));
+}

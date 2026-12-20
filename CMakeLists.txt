@@ -25,7 +25,8 @@ set(editor_core_sources
   src/base/assert.c
   src/base/pool.c
   src/base/tree.c
-  src/base/tree_nodes.c)
+  src/base/tree_nodes.c
+  src/base/utf8.c)
 
 add_library(editor_core STATIC ${editor_core_sources})
 target_include_directories(editor_core PRIVATE src)

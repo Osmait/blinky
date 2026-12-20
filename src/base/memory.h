@@ -63,3 +63,21 @@ static inline void ed_memory_zero(void *memory, uint64_t size_bytes) {
     ED_ASSERT(size_bytes <= SIZE_MAX);
     __builtin_memset(memory, 0, (size_t)size_bytes);
 }
+
+/// The two ranges do not overlap. No bytes is fine, and then the pointers are not looked at.
+static inline void ed_memory_copy(void *to, const void *from, uint64_t size_bytes) {
+    ED_ASSERT(size_bytes <= SIZE_MAX);
+    if (size_bytes == 0) return;
+    ED_ASSERT(to != NULL);
+    ED_ASSERT(from != NULL);
+    __builtin_memcpy(to, from, (size_t)size_bytes);
+}
+
+/// The same, but the ranges may overlap.
+static inline void ed_memory_move(void *to, const void *from, uint64_t size_bytes) {
+    ED_ASSERT(size_bytes <= SIZE_MAX);
+    if (size_bytes == 0) return;
+    ED_ASSERT(to != NULL);
+    ED_ASSERT(from != NULL);
+    __builtin_memmove(to, from, (size_t)size_bytes);
+}
