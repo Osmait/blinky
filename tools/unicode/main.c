@@ -1,5 +1,6 @@
-// Usage: `unicode DATA TABLE` reads the files of Unicode in the folder DATA and writes the header
-// TABLE. `unicode --check DATA TABLE` only says whether it is up to date.
+// Usage: `unicode DATA TABLE FOLDS` reads the files of Unicode in the folder DATA and writes the
+// header TABLE, for graphemes, and FOLDS, for letters that are the same in another case.
+// `unicode --check DATA TABLE FOLDS` only says whether they are up to date.
 #include "base/grapheme.h"
 
 #include <stdbool.h>
@@ -23,6 +24,7 @@ typedef enum conjunct {
 } conjunct;
 
 typedef struct point_facts {
+    uint32_t fold;    // The same letter without its case, or zero if it is itself.
     uint8_t grapheme; // As the file says, without pictures or consonants.
     uint8_t conjunct;
     bool is_picture;
@@ -172,6 +174,15 @@ static void use_derived(const record *used) {
     }
 }
 
+// Only from one letter to one letter. The other ones change how many there are.
+static void use_fold(const record *used) {
+    const char *status = used->fields[0];
+    if (strcmp(status, "C") != 0 && strcmp(status, "S") != 0) return;
+    const uint32_t fold = (uint32_t)strtoul(used->fields[1], NULL, 16);
+    if (fold == 0 || fold >= POINTS) stop("a bad fold", used->fields[1]);
+    facts[used->first].fold = fold;
+}
+
 // Three properties become one class. It only works while the rules of `base/grapheme.c` know every
 // combination, so a new one stops everything.
 static uint16_t class_of(uint32_t point) {
@@ -266,6 +277,49 @@ static void output_table(output *to) {
     output_add(to, "// clang-format on\n");
 }
 
+// Letters in a row, or one yes and one no, that are at the same distance of their folds.
+typedef struct fold_run {
+    uint32_t first;
+    uint32_t last;
+    uint32_t step;
+    uint32_t distance; // Around zero, if the fold is before.
+} fold_run;
+
+static bool fold_run_add(fold_run *run, uint32_t point, uint32_t distance) {
+    const uint32_t step = point - run->last;
+    const bool is_next = run->first == run->last ? step <= 2 : step == run->step;
+    if (!is_next || distance != run->distance) return false;
+    run->step = step;
+    run->last = point;
+    return true;
+}
+
+static void output_folds(output *to) {
+    char part[512];
+    (void)snprintf(part, sizeof(part),
+        "// Written by `tools/unicode` from the files of Unicode %s in `data/unicode`. Do not edit "
+        "it.\n#pragma once\n\n#include <stdint.h>\n\n"
+        "// The first one, the last one, how far each one is from the next one, and from its "
+        "fold.\n"
+        "// clang-format off\n\nstatic const uint32_t unicode_folds[][4] = {\n",
+        version);
+    output_add(to, part);
+    fold_run run = {.first = 0};
+    for (uint32_t point = 0; point <= POINTS; point += 1) {
+        const bool is_end = point == POINTS;
+        if (!is_end && facts[point].fold == 0) continue;
+        const uint32_t distance = is_end ? 0 : facts[point].fold - point;
+        if (!is_end && run.last > 0 && fold_run_add(&run, point, distance)) continue;
+        if (run.last > 0) {
+            (void)snprintf(part, sizeof(part), "    {0x%X, 0x%X, %u, %uU},\n", run.first, run.last,
+                run.step, run.distance);
+            output_add(to, part);
+        }
+        run = (fold_run){.first = point, .last = point, .step = 1, .distance = distance};
+    }
+    output_add(to, "};\n// clang-format on\n");
+}
+
 static bool file_is_equal(const char *path, const output *expected) {
     static char found[TABLE_SIZE_BYTES_MAX];
     FILE *file = fopen(path, "rb");
@@ -282,20 +336,27 @@ static void file_write(const char *path, const output *from) {
     if (fclose(file) != 0 || written != from->length) stop("cannot write", path);
 }
 
+static void table_finish(const char *path, const output *table, bool is_check) {
+    if (!is_check) {
+        file_write(path, table);
+    } else if (!file_is_equal(path, table)) {
+        stop("it is not what the files of Unicode give. Run the target `unicode_tables`", path);
+    }
+}
+
 int main(int argument_count, char **arguments) {
-    const bool is_check = argument_count == 4 && strcmp(arguments[1], "--check") == 0;
-    if (argument_count != 3 && !is_check) stop("usage", "unicode [--check] DATA TABLE");
-    const char *folder = arguments[argument_count - 2];
-    const char *path = arguments[argument_count - 1];
+    const bool is_check = argument_count == 5 && strcmp(arguments[1], "--check") == 0;
+    if (argument_count != 4 && !is_check) stop("usage", "unicode [--check] DATA TABLE FOLDS");
+    const char *folder = arguments[argument_count - 3];
     file_visit(folder, "GraphemeBreakProperty.txt", use_grapheme);
     file_visit(folder, "DerivedCoreProperties.txt", use_derived);
     file_visit(folder, "emoji-data.txt", use_emoji);
+    file_visit(folder, "CaseFolding.txt", use_fold);
     static output table;
     output_table(&table);
-    if (!is_check) {
-        file_write(path, &table);
-    } else if (!file_is_equal(path, &table)) {
-        stop("it is not what the files of Unicode give. Run the target `unicode_tables`", path);
-    }
+    table_finish(arguments[argument_count - 2], &table, is_check);
+    static output folds;
+    output_folds(&folds);
+    table_finish(arguments[argument_count - 1], &folds, is_check);
     return EXIT_SUCCESS;
 }

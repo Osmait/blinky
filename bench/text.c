@@ -175,12 +175,13 @@ static void bench_lookups(bench *self) {
 #define SEARCH_WORK_BYTES (1U << 20U) // In each call, as an app between two frames.
 
 // All the text, with a pattern that is not there but whose first and last letters are common.
-static void bench_search(bench *self) {
+static void bench_search(bench *self, bool ignores_case, const char *name) {
     static const char pattern[] = "editor core is not here";
     const blk_reader reader = blk_document_reader(self->document);
     const blk_search_options options = {
         .pattern = (const uint8_t *)pattern,
         .pattern_bytes = sizeof(pattern) - 1U,
+        .ignores_case = ignores_case,
         .end = {blk_reader_end(&reader).of[BLK_SUM_BYTES]},
     };
     for (uint32_t index = 0; index < OPENINGS; index += 1) {
@@ -195,7 +196,7 @@ static void bench_search(bench *self) {
         report_add(report_now() - start);
         TEST_CHECK(state == BLK_SEARCH_END);
     }
-    report_times(&self->about, "search without a match");
+    report_times(&self->about, name);
 }
 
 typedef enum key_around {
@@ -337,7 +338,8 @@ int main(int argc, char **argv) {
     bench_open(&self);
     const uint32_t allocations = self.allocations;
     bench_lookups(&self);
-    bench_search(&self);
+    bench_search(&self, false, "search without a match");
+    bench_search(&self, true, "search without a match, ignoring the case");
     bench_keys(&self, AROUND_NOTHING, false, "key, typing");
     bench_keys(&self, AROUND_NOTHING, true, "key, each in another place");
     TEST_CHECK(self.allocations == allocations);
@@ -349,7 +351,8 @@ int main(int argc, char **argv) {
     bench_session(&self);
     bench_undo(&self);
     bench_lookups(&self);
-    bench_search(&self);
+    bench_search(&self, false, "search without a match");
+    bench_search(&self, true, "search without a match, ignoring the case");
     bench_keys(&self, AROUND_NOTHING, false, "key, typing");
     bench_keys(&self, AROUND_NOTHING, true, "key, each in another place");
     bench_keys(&self, AROUND_SNAPSHOT, false, "key after a snapshot, typing");

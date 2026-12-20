@@ -1,6 +1,7 @@
 // Finds a literal text, a part in each call. `docs/budgets/search.md` has the rules.
 #pragma once
 
+#include "base/bytes.h"
 #include "base/result.h"
 #include "base/units.h"
 #include "text/reader.h"
@@ -12,6 +13,7 @@
 typedef struct blk_search_options {
     const uint8_t *pattern; // With `\n` in each line break, as the document has them.
     uint32_t pattern_bytes;
+    bool ignores_case; // `blk_fold` says which letters are the same.
     // Only whole words: the letters that end one, besides spaces and line breaks. NULL for any.
     const uint8_t *separators;
     uint32_t separators_bytes;
@@ -23,6 +25,9 @@ typedef struct blk_search_options {
 typedef struct blk_search {
     blk_reader reader; // Valid as long as the text does not change. With a snapshot, until it goes.
     blk_search_options options;
+    blk_byte_pair pair; // What every match has. The first byte is in its first letter.
+    uint32_t bytes_min; // Of a match. Ignoring the case, a letter may have another size.
+    uint32_t bytes_max;
     uint32_t at;
 } blk_search;
 
@@ -37,7 +42,8 @@ typedef enum blk_search_state {
     BLK_SEARCH_MORE,  // It did its work, and there is text left.
 } blk_search_state;
 
-/// BLK_INVALID if the pattern is empty or is not UTF-8, or if the range is not one of the text.
+/// BLK_LIMIT_REACHED if the pattern has more than 256 MiB. BLK_INVALID if the pattern is empty or
+/// is not UTF-8, or if the range is not one of the text.
 blk_result blk_search_open(
     const blk_reader *reader, const blk_search_options *options, blk_search *opened);
 

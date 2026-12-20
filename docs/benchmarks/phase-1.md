@@ -19,6 +19,7 @@ p50 / p99, with the kind of text where it goes worst.
 | A key while memory is recovered, 1 MiB | ≤ 4 / 10 µs | 1.52 / 4.13 µs | Yes |
 | Open 100 MiB | ≤ 200 ms | 129.2 ms | Yes |
 | Search in 100 MiB without a match | ≤ 50 ms | 30.7 ms | Yes |
+| The same, ignoring the case, in `huge_line` edited. Added later, with three runs of three kinds and not the whole protocol | ≤ 50 ms | 30.5 ms | Yes |
 | Memory in use after opening, 100 MiB | ≤ 1.05 × the text | 1.040 × | Yes |
 | Memory reserved, 100 MiB | ≤ 1.5 × the text + 1 MiB | 1.492 × | Yes |
 | Allocations after creation | 0 | 0 | Yes |

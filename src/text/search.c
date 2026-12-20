@@ -2,6 +2,7 @@
 
 #include "base/assert.h"
 #include "base/bytes.h"
+#include "base/fold.h"
 #include "base/memory.h"
 #include "base/result.h"
 #include "base/units.h"
@@ -13,17 +14,104 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#define PATTERN_BYTES_MAX (1U << 28U) // Ignoring the case, a match may have three times as many.
+
+static uint32_t letter_size(uint32_t point) {
+    BLK_ASSERT(point <= 0x10FFFF);
+    if (point < 0x80) return 1;
+    return point < 0x800 ? 2U : point < 0x10000 ? 3U : 4U;
+}
+
+// How a letter may be written in the text.
+typedef struct letter_ways {
+    uint32_t bytes_min;
+    uint32_t bytes_max;
+    uint8_t last[BLK_BYTE_WAYS_MAX]; // The last byte of each way. Some may be repeated.
+    uint32_t count;
+} letter_ways;
+
+_Static_assert(BLK_BYTE_WAYS_MAX == BLK_FOLD_LETTERS_MAX, "a letter has too many ways");
+
+static void letter_ways_fill(uint32_t point, letter_ways *ways) {
+    uint32_t letters[BLK_FOLD_LETTERS_MAX];
+    ways->count = blk_fold_letters(point, letters);
+    ways->bytes_min = BLK_UTF8_LETTER_BYTES_MAX;
+    ways->bytes_max = 1;
+    BLK_ASSERT(ways->count <= BLK_BYTE_WAYS_MAX);
+    for (uint32_t way = 0; way < BLK_BYTE_WAYS_MAX; way += 1) {
+        const uint32_t letter = letters[way < ways->count ? way : 0];
+        const uint32_t size = letter_size(letter);
+        if (size < ways->bytes_min) ways->bytes_min = size;
+        if (size > ways->bytes_max) ways->bytes_max = size;
+        ways->last[way] = (uint8_t)(size == 1 ? letter : 0x80U | (letter & 0x3FU));
+    }
+    BLK_ASSERT(ways->bytes_min <= ways->bytes_max);
+}
+
+// The first letter, and the last one that is always at the same distance from it.
+static void search_plan_folded(blk_search *search) {
+    const blk_search_options *options = &search->options;
+    BLK_ASSERT(options->ignores_case);
+    BLK_ASSERT(options->pattern_bytes > 0);
+    blk_byte_pair *pair = &search->pair;
+    uint32_t distance = 0;
+    uint32_t ways_max = 1;
+    bool is_fixed = true;
+    for (uint32_t at = 0; at < options->pattern_bytes;) {
+        const uint8_t *letter = &options->pattern[at];
+        letter_ways ways;
+        letter_ways_fill(blk_utf8_point(letter), &ways);
+        search->bytes_min += ways.bytes_min;
+        search->bytes_max += ways.bytes_max;
+        if (at == 0) {
+            ways_max = ways.count;
+            blk_memory_copy(pair->first, ways.last, sizeof(pair->first));
+            blk_memory_copy(pair->last, ways.last, sizeof(pair->last));
+        } else {
+            is_fixed = is_fixed && ways.bytes_min == ways.bytes_max;
+            distance += ways.bytes_min;
+        }
+        if (is_fixed && at > 0) {
+            if (ways.count > ways_max) ways_max = ways.count;
+            pair->distance = distance;
+            blk_memory_copy(pair->last, ways.last, sizeof(pair->last));
+        }
+        at += blk_utf8_letter_bytes(letter, options->pattern_bytes - at);
+    }
+    pair->ways = ways_max > 2 ? BLK_BYTE_WAYS_MAX : ways_max;
+    BLK_ASSERT(pair->distance < search->bytes_max);
+}
+
+static void search_plan(blk_search *search) {
+    const blk_search_options *options = &search->options;
+    BLK_ASSERT(options->pattern_bytes > 0);
+    if (options->ignores_case) {
+        search_plan_folded(search);
+        return;
+    }
+    const uint32_t distance = options->pattern_bytes - 1U;
+    search->bytes_min = options->pattern_bytes;
+    search->bytes_max = options->pattern_bytes;
+    search->pair = (blk_byte_pair){.distance = distance,
+        .ways = 1,
+        .first = {options->pattern[0]},
+        .last = {options->pattern[distance]}};
+    BLK_ASSERT(search->pair.distance < search->bytes_max);
+}
+
 blk_result blk_search_open(
     const blk_reader *reader, const blk_search_options *options, blk_search *opened) {
     BLK_ASSERT(opened != NULL);
     BLK_ASSERT(options->pattern != NULL || options->pattern_bytes == 0);
     if (options->pattern_bytes == 0) return BLK_INVALID;
+    if (options->pattern_bytes > PATTERN_BYTES_MAX) return BLK_LIMIT_REACHED;
     if (!blk_utf8_is_valid(options->pattern, options->pattern_bytes)) return BLK_INVALID;
     if (!blk_utf8_is_valid(options->separators, options->separators_bytes)) return BLK_INVALID;
     if (options->start.at > options->end.at) return BLK_INVALID;
     if (!blk_reader_is_place(reader, options->start.at)) return BLK_INVALID;
     if (!blk_reader_is_place(reader, options->end.at)) return BLK_INVALID;
     *opened = (blk_search){.reader = *reader, .options = *options, .at = options->start.at};
+    search_plan(opened);
     return BLK_OK;
 }
 
@@ -35,9 +123,7 @@ static bool search_is_separator(const blk_search_options *options, uint32_t poin
         const uint32_t rest_bytes = options->separators_bytes - at;
         const uint32_t size_bytes = blk_utf8_letter_bytes(&options->separators[at], rest_bytes);
         BLK_ASSERT(size_bytes > 0);
-        uint8_t letter[BLK_UTF8_LETTER_BYTES_MAX] = {0};
-        blk_memory_copy(letter, &options->separators[at], size_bytes);
-        if (blk_utf8_point(letter) == point) return true;
+        if (blk_utf8_point(&options->separators[at]) == point) return true;
         at += size_bytes;
     }
     return false;
@@ -56,11 +142,12 @@ static bool search_is_edge(const blk_search *search, uint32_t byte) {
     return !blk_letters_next(&next, &point) || search_is_separator(options, point);
 }
 
-// Compares at a place of the text that may be in several pieces.
-static bool search_is_at(const blk_search *search, uint32_t byte) {
+// Compares at a place of the text that may be in several pieces. Answers how many bytes the match
+// has, or zero if there is none.
+static uint32_t search_match_exact(const blk_search *search, uint32_t byte) {
     const blk_search_options *options = &search->options;
     BLK_ASSERT(byte <= options->end.at);
-    BLK_ASSERT(options->end.at - byte >= options->pattern_bytes);
+    if (options->end.at - byte < options->pattern_bytes) return 0;
     uint32_t equal_bytes = 0;
     while (equal_bytes < options->pattern_bytes) {
         const blk_chunk chunk = blk_reader_chunk_after(
@@ -68,74 +155,150 @@ static bool search_is_at(const blk_search *search, uint32_t byte) {
         const uint32_t rest_bytes = options->pattern_bytes - equal_bytes;
         const uint32_t part_bytes = chunk.size_bytes < rest_bytes ? chunk.size_bytes : rest_bytes;
         BLK_ASSERT(part_bytes > 0);
-        if (!blk_memory_is_equal(chunk.text, &options->pattern[equal_bytes], part_bytes)) {
-            return false;
-        }
+        if (!blk_memory_is_equal(chunk.text, &options->pattern[equal_bytes], part_bytes)) return 0;
         equal_bytes += part_bytes;
+    }
+    return equal_bytes;
+}
+
+static uint32_t search_match_folded(const blk_search *search, uint32_t byte) {
+    const blk_search_options *options = &search->options;
+    BLK_ASSERT(byte <= options->end.at);
+    BLK_ASSERT(options->ignores_case);
+    blk_letters letters = blk_letters_open(&search->reader, (blk_byte){byte});
+    uint32_t at = 0;
+    while (at < options->pattern_bytes) {
+        const uint32_t wanted = blk_utf8_point(&options->pattern[at]);
+        uint32_t point = 0;
+        if (!blk_letters_next(&letters, &point) || letters.place.at > options->end.at) return 0;
+        if (blk_fold(point) != blk_fold(wanted)) return 0;
+        at += letter_size(wanted);
+    }
+    return letters.place.at - byte;
+}
+
+// Whether a piece can have the pattern at a place, as far as the piece goes.
+static bool chunk_may_match(const blk_search *search, const blk_chunk *chunk, uint32_t start) {
+    const blk_search_options *options = &search->options;
+    BLK_ASSERT(start < chunk->size_bytes);
+    uint32_t rest_bytes = chunk->size_bytes - start;
+    if (!options->ignores_case) {
+        if (rest_bytes > options->pattern_bytes) rest_bytes = options->pattern_bytes;
+        return blk_memory_is_equal(&chunk->text[start], options->pattern, rest_bytes);
+    }
+    const uint8_t *text = &chunk->text[start];
+    uint32_t at = 0;
+    while (at < options->pattern_bytes && rest_bytes > 0) {
+        const uint32_t wanted = blk_utf8_point(&options->pattern[at]);
+        const uint32_t point = blk_utf8_point(text);
+        if (blk_fold(point) != blk_fold(wanted)) return false;
+        const uint32_t size_bytes = letter_size(point);
+        BLK_ASSERT(size_bytes <= rest_bytes);
+        text += size_bytes;
+        rest_bytes -= size_bytes;
+        at += letter_size(wanted);
     }
     return true;
 }
 
-// The first place in a piece that could have the pattern, or its end. `chunk` starts at the place
-// where the search is, and ends where its range does or before. It adds up what it compared.
+// Where the letter starts that has the byte of a candidate.
+static uint32_t chunk_letter_start(const blk_chunk *chunk, uint32_t at) {
+    BLK_ASSERT(at < chunk->size_bytes);
+    uint32_t start = at;
+    while (start > 0 && blk_utf8_is_tail(chunk->text[start])) start -= 1;
+    BLK_ASSERT(at - start < BLK_UTF8_LETTER_BYTES_MAX);
+    return start;
+}
+
+// What a call may still do.
+typedef struct search_work {
+    uint64_t done_bytes;
+    uint64_t max_bytes;
+} search_work;
+
+// The first place that could have the pattern among the `end` first ones, or `end`. It adds up what
+// it compared, and stops if that is too much: then the place is only where to go on.
 static uint32_t search_candidate(const blk_search *search, const blk_chunk *chunk,
-    uint64_t work_bytes, uint64_t *compared_bytes) {
-    const blk_search_options *options = &search->options;
-    const uint32_t distance = options->pattern_bytes - 1U;
-    const uint8_t *pattern = options->pattern;
-    BLK_ASSERT(chunk->size_bytes > 0);
-    BLK_ASSERT(options->pattern_bytes > 0);
-    const blk_byte_pair pair = {
-        .distance = distance, .first = pattern[0], .last = pattern[distance]};
-    const uint32_t count = chunk->size_bytes > distance ? chunk->size_bytes - distance : 0;
-    uint32_t at = 0;
-    while (at < count) {
-        at += blk_bytes_find_pair(&chunk->text[at], count - at, &pair);
-        if (at == count) break;
-        if (blk_memory_is_equal(&chunk->text[at], pattern, options->pattern_bytes)) return at;
+    const blk_byte_pair *pair, uint32_t from, uint32_t end, search_work *work) {
+    BLK_ASSERT(from <= end);
+    BLK_ASSERT(end + pair->distance <= chunk->size_bytes);
+    uint32_t at = from;
+    while (at < end) {
+        at += blk_bytes_find_pair(&chunk->text[at], end - at, pair);
+        if (at == end) break;
+        const uint32_t start = chunk_letter_start(chunk, at);
+        if (chunk_may_match(search, chunk, start)) return start;
         // A text that almost has the pattern in every place costs much more than its size.
-        *compared_bytes += options->pattern_bytes;
-        if (*compared_bytes > work_bytes) return at;
-        at += 1;
+        work->done_bytes += search->options.pattern_bytes;
+        at = start + blk_utf8_letter_bytes(&chunk->text[start], chunk->size_bytes - start);
+        if (work->done_bytes > work->max_bytes) break;
     }
-    // In these ones the pattern ends in another piece.
-    while (at < chunk->size_bytes && chunk->text[at] != pattern[0]) at += 1;
     return at;
+}
+
+// Goes over a piece, from where the search is, and answers how much it can skip.
+static uint32_t search_skip(const blk_search *search, const blk_chunk *chunk, search_work *work) {
+    const blk_byte_pair *pair = &search->pair;
+    BLK_ASSERT(chunk->size_bytes > 0);
+    BLK_ASSERT(pair->ways > 0);
+    uint32_t at = 0;
+    if (chunk->size_bytes > pair->distance) {
+        const uint32_t end = chunk->size_bytes - pair->distance;
+        at = search_candidate(search, chunk, pair, 0, end, work);
+        if (at < end || work->done_bytes > work->max_bytes) return at;
+    }
+    // In the last ones, the second byte is in another piece.
+    blk_byte_pair alone = {.ways = pair->ways};
+    blk_memory_copy(alone.first, pair->first, sizeof(alone.first));
+    blk_memory_copy(alone.last, pair->first, sizeof(alone.last));
+    return search_candidate(search, chunk, &alone, at, chunk->size_bytes, work);
+}
+
+// The text from where the search is, up to the end of its piece, of its range, or of the work.
+static blk_chunk search_chunk(const blk_search *search, const search_work *work) {
+    const uint32_t rest_bytes = search->options.end.at - search->at;
+    BLK_ASSERT(rest_bytes > 0);
+    BLK_ASSERT(work->done_bytes <= work->max_bytes);
+    blk_chunk chunk = blk_reader_chunk_after(&search->reader, (blk_byte){search->at});
+    if (chunk.size_bytes > rest_bytes) chunk.size_bytes = rest_bytes;
+    // The pattern has to fit, or a short piece of work would never go over it.
+    const uint64_t goal_bytes = work->max_bytes - work->done_bytes + search->bytes_max;
+    if (chunk.size_bytes <= goal_bytes) return chunk;
+    uint32_t size_bytes = (uint32_t)goal_bytes;
+    while (size_bytes < chunk.size_bytes && blk_utf8_is_tail(chunk.text[size_bytes])) {
+        size_bytes += 1;
+    }
+    chunk.size_bytes = size_bytes;
+    return chunk;
 }
 
 blk_search_state blk_search_next(blk_search *search, uint32_t work_bytes, blk_match *match) {
     const blk_search_options *options = &search->options;
     BLK_ASSERT(match != NULL);
     BLK_ASSERT(search->at <= options->end.at);
-    uint64_t done_bytes = 0;
+    search_work work = {.max_bytes = work_bytes};
     do {
-        const uint32_t rest_bytes = options->end.at - search->at;
-        if (rest_bytes < options->pattern_bytes) return BLK_SEARCH_END;
-        blk_chunk chunk = blk_reader_chunk_after(&search->reader, (blk_byte){search->at});
-        if (chunk.size_bytes > rest_bytes) chunk.size_bytes = rest_bytes;
-        const uint32_t left_bytes = work_bytes - (uint32_t)done_bytes;
-        // The pattern has to fit, or a short piece of work would never go over it.
-        if (chunk.size_bytes > options->pattern_bytes &&
-            chunk.size_bytes - options->pattern_bytes > left_bytes) {
-            chunk.size_bytes = left_bytes + options->pattern_bytes;
-        }
-        const uint32_t skipped_bytes = search_candidate(search, &chunk, work_bytes, &done_bytes);
+        if (options->end.at - search->at < search->bytes_min) return BLK_SEARCH_END;
+        const blk_chunk chunk = search_chunk(search, &work);
+        const uint32_t skipped_bytes = search_skip(search, &chunk, &work);
         search->at += skipped_bytes;
-        done_bytes += skipped_bytes;
+        work.done_bytes += skipped_bytes;
         if (skipped_bytes == chunk.size_bytes) continue;
-        if (options->end.at - search->at < options->pattern_bytes) return BLK_SEARCH_END;
-        done_bytes += options->pattern_bytes;
-        if (!search_is_at(search, search->at)) {
-            search->at += 1;
+        const uint32_t start = search->at;
+        work.done_bytes += options->pattern_bytes;
+        const uint32_t size_bytes = options->ignores_case ? search_match_folded(search, start)
+                                                          : search_match_exact(search, start);
+        if (size_bytes == 0) {
+            const uint8_t *letter = &chunk.text[skipped_bytes];
+            search->at += blk_utf8_letter_bytes(letter, chunk.size_bytes - skipped_bytes);
             continue;
         }
-        const uint32_t start = search->at;
-        search->at += options->pattern_bytes;
+        search->at += size_bytes;
         if (options->separators != NULL) {
             if (!search_is_edge(search, start) || !search_is_edge(search, search->at)) continue;
         }
         *match = (blk_match){.start = {start}, .end = {search->at}};
         return BLK_SEARCH_FOUND;
-    } while (done_bytes < work_bytes);
+    } while (work.done_bytes < work.max_bytes);
     return BLK_SEARCH_MORE;
 }

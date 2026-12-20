@@ -3,11 +3,14 @@
 
 #include <stdint.h>
 
-/// Two bytes of a pattern, and how far one is from the other.
+#define BLK_BYTE_WAYS_MAX 4U
+
+/// Two bytes, and how far one is from the other. Each one may be any of a few.
 typedef struct blk_byte_pair {
     uint32_t distance;
-    uint8_t first;
-    uint8_t last;
+    uint32_t ways; // How many there are of each one: 1, 2 or 4. Repeating one is fine.
+    uint8_t first[BLK_BYTE_WAYS_MAX];
+    uint8_t last[BLK_BYTE_WAYS_MAX];
 } blk_byte_pair;
 
 /// The first of `count` places that has both bytes, or `count`. It reads `count` bytes and

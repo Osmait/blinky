@@ -50,6 +50,7 @@ else()
   blinky_test(arena_test tests/base/arena_test.c)
   blinky_test(assert_test tests/base/assert_test.c)
   blinky_test(bytes_test tests/base/bytes_test.c)
+  blinky_test(fold_test tests/base/fold_test.c)
   blinky_test(grapheme_test tests/base/grapheme_test.c)
   blinky_test(pool_test tests/base/pool_test.c tests/base/pool_model.c)
   blinky_test(tree_nodes_test tests/base/tree_nodes_test.c)
@@ -104,13 +105,15 @@ else()
   add_test(NAME tidy_samples COMMAND tidy --samples)
 
   # The target writes the table. The test says whether somebody forgot to run it.
-  set(unicode_table "${PROJECT_SOURCE_DIR}/src/base/unicode_tables.h")
+  set(unicode_table "${PROJECT_SOURCE_DIR}/src/base/unicode_tables.h"
+    "${PROJECT_SOURCE_DIR}/src/base/unicode_folds.h")
   blinky_program(unicode tools/unicode/main.c)
-  add_custom_target(unicode_tables COMMAND unicode "${unicode_folder}" "${unicode_table}" VERBATIM)
-  add_test(NAME unicode COMMAND unicode --check "${unicode_folder}" "${unicode_table}")
+  add_custom_target(unicode_tables COMMAND unicode "${unicode_folder}" ${unicode_table} VERBATIM)
+  add_test(NAME unicode COMMAND unicode --check "${unicode_folder}" ${unicode_table})
   add_test(NAME sample_unicode COMMAND ${CMAKE_COMMAND} -D "EXPECTED=it is not what the files"
     -P "${PROJECT_SOURCE_DIR}/cmake/check_rejected.cmake" -- $<TARGET_FILE:unicode> --check
-    "${unicode_folder}" "${PROJECT_SOURCE_DIR}/src/base/grapheme.h")
+    "${unicode_folder}" "${PROJECT_SOURCE_DIR}/src/base/grapheme.h"
+    "${PROJECT_SOURCE_DIR}/src/base/grapheme.h")
 endif()
 
 # ------------------------------------------------------------------------- What the library contains

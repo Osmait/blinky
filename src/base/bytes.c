@@ -19,38 +19,89 @@ static inline bytes_lanes bytes_load(const uint8_t *text) {
     return loaded;
 }
 
+static bool byte_is_any(const uint8_t *ways, uint32_t count, uint8_t byte) {
+    BLK_ASSERT(count > 0);
+    BLK_ASSERT(count <= BLK_BYTE_WAYS_MAX);
+    for (uint32_t way = 0; way < count; way += 1) {
+        if (ways[way] == byte) return true;
+    }
+    return false;
+}
+
 static bool pair_is_at(const uint8_t *text, const blk_byte_pair *pair) {
     BLK_ASSERT(text != NULL);
     BLK_ASSERT(pair->distance <= UINT32_MAX / 2U);
-    return text[0] == pair->first && text[pair->distance] == pair->last;
+    return byte_is_any(pair->first, pair->ways, text[0]) &&
+           byte_is_any(pair->last, pair->ways, text[pair->distance]);
 }
 
-// Whether any of the next `ROUND_BYTES` places has both bytes.
-static inline bool pair_is_near(
-    const uint8_t *text, uint32_t distance, bytes_lanes first, bytes_lanes last) {
-    BLK_ASSERT(text != NULL);
-    bytes_lanes found = {0};
-    for (uint32_t at = 0; at < ROUND_BYTES; at += VECTOR_BYTES) {
-        const bytes_lanes left = (bytes_lanes)(bytes_load(&text[at]) == first);
-        const bytes_lanes right = (bytes_lanes)(bytes_load(&text[(size_t)at + distance]) == last);
-        found |= left & right;
-    }
-    const bytes_words words = (bytes_words)found;
+static inline bool lanes_have_any(bytes_lanes lanes) {
+    const bytes_words words = (bytes_words)lanes;
     return (words[0] | words[1]) != 0;
+}
+
+static inline bytes_lanes lanes_are_any(
+    bytes_lanes loaded, const bytes_lanes *ways, uint32_t count) {
+    BLK_ASSERT(count > 0);
+    BLK_ASSERT(count <= BLK_BYTE_WAYS_MAX);
+    bytes_lanes found = (bytes_lanes)(loaded == ways[0]);
+    for (uint32_t way = 1; way < count; way += 1) found |= (bytes_lanes)(loaded == ways[way]);
+    return found;
+}
+
+// The first lane that is true. There has to be one.
+static uint32_t lanes_first(bytes_lanes found) {
+    _Static_assert(__BYTE_ORDER__ == __ORDER_LITTLE_ENDIAN__, "the first lane is the lowest byte");
+    const bytes_words words = (bytes_words)found;
+    BLK_ASSERT((words[0] | words[1]) != 0);
+    const uint32_t word = words[0] != 0 ? 0 : 1;
+    const uint32_t lane = (word * 8U) + ((uint32_t)__builtin_ctzll(words[word]) / 8U);
+    BLK_ASSERT(lane < VECTOR_BYTES);
+    return lane;
+}
+
+// The first place that has the pair, or the first one that is not in a whole round. Each caller
+// gives `ways` as a constant, so that the compiler makes a loop for each one.
+static inline __attribute__((always_inline)) uint32_t pair_find(
+    const uint8_t *text, uint32_t count, const blk_byte_pair *pair, uint32_t ways) {
+    BLK_ASSERT(ways == pair->ways);
+    bytes_lanes first[BLK_BYTE_WAYS_MAX];
+    bytes_lanes last[BLK_BYTE_WAYS_MAX];
+    for (uint32_t way = 0; way < ways; way += 1) {
+        first[way] = (bytes_lanes){0} + pair->first[way];
+        last[way] = (bytes_lanes){0} + pair->last[way];
+    }
+    uint32_t at = 0;
+    for (; count - at >= ROUND_BYTES; at += ROUND_BYTES) {
+        bytes_lanes found[ROUND_VECTORS];
+        for (uint32_t index = 0; index < ROUND_VECTORS; index += 1) {
+            const uint8_t *place = &text[(size_t)at + ((size_t)index * VECTOR_BYTES)];
+            found[index] = lanes_are_any(bytes_load(place), first, ways) &
+                           lanes_are_any(bytes_load(&place[pair->distance]), last, ways);
+        }
+        if (!lanes_have_any(found[0] | found[1] | found[2] | found[3])) continue;
+        uint32_t index = 0;
+        while (!lanes_have_any(found[index])) index += 1;
+        return at + (index * VECTOR_BYTES) + lanes_first(found[index]);
+    }
+    BLK_ASSERT(at <= count);
+    return at;
 }
 
 uint32_t blk_bytes_find_pair(const uint8_t *text, uint32_t count, const blk_byte_pair *pair) {
     BLK_ASSERT(text != NULL || count == 0);
     BLK_ASSERT(count <= UINT32_MAX - ROUND_BYTES);
     BLK_ASSERT(pair != NULL);
-    const bytes_lanes first = (bytes_lanes){0} + pair->first;
-    const bytes_lanes last = (bytes_lanes){0} + pair->last;
+    BLK_ASSERT(pair->ways == 1 || pair->ways == 2 || pair->ways == 4);
     uint32_t at = 0;
-    while (count - at >= ROUND_BYTES) {
-        if (pair_is_near(&text[at], pair->distance, first, last)) break;
-        at += ROUND_BYTES;
+    if (pair->ways == 1) {
+        at = pair_find(text, count, pair, 1);
+    } else if (pair->ways == 2) {
+        at = pair_find(text, count, pair, 2);
+    } else {
+        at = pair_find(text, count, pair, 4);
     }
-    // Here there is one in the next places, or there are few places left.
+    // It is already there, or there are few places left.
     while (at < count && !pair_is_at(&text[at], pair)) at += 1;
     BLK_ASSERT(at <= count);
     BLK_ASSERT(at == count || pair_is_at(&text[at], pair));

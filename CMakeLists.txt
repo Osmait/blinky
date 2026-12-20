@@ -24,6 +24,7 @@ set(blinky_sources
   src/base/arena.c
   src/base/assert.c
   src/base/bytes.c
+  src/base/fold.c
   src/base/grapheme.c
   src/base/pool.c
   src/base/tree.c

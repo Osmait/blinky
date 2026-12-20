@@ -18,6 +18,16 @@
 // Few letters, so that there are many matches. The last ones are not of a word.
 static const char *const letters[] = {
     "a", "b", "ab", "aab", "\xC3\xB1", "\xF0\x9F\x98\x80", "-", " ", "\n", "\xC2\xBF"};
+// Letters that are the same in another case, some of them with another size.
+static const char *const forms[] = {"a", "A", "b", "B", "k", "K", "\xE2\x84\xAA", "s", "S",
+    "\xC5\xBF", "\xC3\xB1", "\xC3\x91", "\xC3\x9F", "\xE1\xBA\x9E", "\xE2\xB1\xA5", "\xC8\xBA",
+    "\xCE\xB8", "\xCF\x91", "\xCE\x98", "\xCF\xB4", "-", "\n", "\xF0\x90\x90\x80",
+    "\xF0\x90\x90\xA8"};
+// The first one of `forms` that is the same letter.
+static const uint8_t forms_same[] = {
+    0, 0, 2, 2, 4, 4, 4, 7, 7, 7, 10, 10, 12, 12, 14, 14, 16, 16, 16, 16, 20, 21, 22, 22};
+#define FORMS ((uint32_t)(sizeof(forms) / sizeof(forms[0])))
+
 static const uint8_t separators[] = "-\xC2\xBF";
 
 typedef struct plain {
@@ -40,12 +50,42 @@ static bool plain_is_edge(const plain *text, uint32_t byte, const blk_search_opt
     return plain_is_separator(text, before) || plain_is_separator(text, byte);
 }
 
+static uint32_t plain_case(const char *text, uint32_t *size) {
+    for (uint32_t index = 0; index < FORMS; index += 1) {
+        *size = (uint32_t)strlen(forms[index]);
+        if (strncmp(text, forms[index], *size) == 0) return forms_same[index];
+    }
+    TEST_CHECK(false); // Another letter.
+    return 0;
+}
+
+// How many bytes the match at a place has, letter by letter, or zero.
+static uint32_t plain_match(const plain *text, const blk_search_options *options, uint32_t at) {
+    if (!options->ignores_case) {
+        const uint32_t size = options->pattern_bytes;
+        const bool fits = at + size <= options->end.at;
+        return fits && memcmp(&text->text[at], options->pattern, size) == 0 ? size : 0;
+    }
+    if (((uint8_t)text->text[at] & 0xC0U) == 0x80U) return 0;
+    uint32_t end = at;
+    for (uint32_t letter = 0; letter < options->pattern_bytes;) {
+        if (end >= options->end.at) return 0;
+        uint32_t size = 0;
+        uint32_t wanted_size = 0;
+        const uint32_t wanted = plain_case((const char *)&options->pattern[letter], &wanted_size);
+        if (plain_case(&text->text[end], &size) != wanted) return 0;
+        end += size;
+        letter += wanted_size;
+    }
+    return end <= options->end.at ? end - at : 0;
+}
+
 // As `indexOf` in a loop: after a match, it goes on where it ends, also if it was not a word.
 static bool plain_next(
     const plain *text, const blk_search_options *options, uint32_t *at, uint32_t *start) {
-    const uint32_t size = options->pattern_bytes;
-    while (*at + size <= options->end.at) {
-        if (memcmp(&text->text[*at], options->pattern, size) != 0) {
+    while (*at < options->end.at) {
+        const uint32_t size = plain_match(text, options, *at);
+        if (size == 0) {
             *at += 1;
             continue;
         }
@@ -57,12 +97,14 @@ static bool plain_next(
     return false;
 }
 
-static void plain_fill(plain *self, test_random *random, uint32_t size_max) {
+static void plain_fill(plain *self, test_random *random, uint32_t size_max, bool has_cases) {
     self->size = 0;
     const uint32_t goal = test_random_next(random) % size_max;
     const uint32_t kinds = 2U + (test_random_next(random) % 9U);
+    const uint32_t first = test_random_next(random) % (FORMS - 2U);
     while (self->size < goal) {
-        const char *letter = letters[test_random_next(random) % kinds];
+        const uint32_t any = test_random_next(random) % kinds;
+        const char *letter = has_cases ? forms[(first + any) % FORMS] : letters[any];
         const uint32_t size = (uint32_t)strlen(letter);
         (void)memcpy(&self->text[self->size], letter, size);
         self->size += size;
@@ -100,9 +142,11 @@ static void every_match_equals_a_simple_version(void) {
     for (uint32_t round = 0; round < 4000; round += 1) {
         plain text;
         plain pattern;
-        plain_fill(&text, &random, TEXT_BYTES_MAX - 8U);
-        do plain_fill(&pattern, &random, round % 8U == 0 ? PATTERN_BYTES_MAX : 6U);
-        while (pattern.size == 0);
+        const bool ignores_case = round % 3U == 0;
+        plain_fill(&text, &random, TEXT_BYTES_MAX - 8U, ignores_case);
+        do {
+            plain_fill(&pattern, &random, round % 8U == 0 ? PATTERN_BYTES_MAX : 6U, ignores_case);
+        } while (pattern.size == 0);
         app_memory memory = {.allocations = 0};
         blk_document *document = app_document(&memory, text.text, 4096);
         // The same text again, in some places, so that there are many pieces.
@@ -124,6 +168,7 @@ static void every_match_equals_a_simple_version(void) {
         const blk_search_options options = {
             .pattern = (const uint8_t *)pattern.text,
             .pattern_bytes = pattern.size,
+            .ignores_case = ignores_case,
             .separators = is_word ? separators : NULL,
             .separators_bytes = is_word ? sizeof(separators) - 1U : 0,
             .start = start,

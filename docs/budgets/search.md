@@ -4,7 +4,7 @@ What somebody writes in the search box, without regular expressions. Those come 
 
 ## Memory
 
-A search is a struct of the app, under 100 bytes. The pattern and the separators stay in the memory of the app while it
+A search is a struct of the app, under 150 bytes. The pattern and the separators stay in the memory of the app while it
 lasts. Nothing is copied or reserved.
 
 ## Time
@@ -15,12 +15,19 @@ them at once, so the goal is to go over 100 MiB in less than 50 ms, with no matc
 A whole file is too much for one frame, so each call has a limit of work in bytes. If it ends before finding anything, it
 says so, and the next call goes on. A pattern that almost matches everywhere only needs more calls.
 
+**Without looking at the case** the bytes are the last one of the first letter, and the last one of a later letter. A
+letter has up to four ways to be written, such as `s`, `S` and `ſ`, so each byte may be one of four. Some ways have
+another size in UTF-8: `K` has one byte, and the sign of Kelvin, which is the same letter, has three. The later letter is
+the last one before any of those, so both bytes are always at the same distance. What is found is compared letter by
+letter.
+
 ## How it decides
 
 | Case | Answer | Where it comes from |
 | --- | --- | --- |
 | Two matches over the same text | Only the first one. The next one starts after it | `indexOf` with the length of the match, in `textModelSearch.ts` |
 | Whole word, and a match that is not one | It is skipped whole | The same |
+| Letters in another case | The simple rules of Unicode, one letter for one letter. `ß` is `ẞ` and not `ss` | What JavaScript does with the flags `i` and `u` |
 | Where a word ends | A separator, a space, a tab, a line break, or the end of the text, at either side of the edge | `isValidMatch` |
 | A range with whole words | What is outside may count or not. The app says which, because Monaco does both | `findMatches` and `findNextMatch` |
 | The match before a place | The last one of each line, from the line of the place up | `findPreviousMatch`. The app does it with ranges |

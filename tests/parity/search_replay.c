@@ -108,29 +108,18 @@ static void find_all(replay *self, query *asked) {
     replay_check(self, count == self->test.nodes[expected].count, "how many there are");
 }
 
-// Letters that could be written in another way. All the others are the same in both cases.
-static bool has_cases(const char *text, uint32_t size) {
-    for (uint32_t at = 0; at < size; at += 1) {
-        const uint8_t byte = (uint8_t)text[at];
-        if (byte >= 0x80 || (byte >= 'a' && byte <= 'z') || (byte >= 'A' && byte <= 'Z')) {
-            return true;
-        }
-    }
-    return false;
-}
-
 bool replay_search(replay *self, const char *name) {
     static char pattern[REPLAY_TEXT_BYTES_MAX];
     static char separators[REPLAY_TEXT_BYTES_MAX];
     if (replay_flag(self, 3)) return false; // A regular expression: phase 5a.
     const uint32_t pattern_bytes = replay_string(self, replay_value(self, 2), pattern);
-    if (!replay_flag(self, 4) && has_cases(pattern, pattern_bytes)) return false;
     const uint32_t words = replay_value(self, 5);
     const bool has_words = self->test.nodes[words].kind != JSON_NULL;
     const uint32_t separators_bytes = has_words ? replay_string(self, words, separators) : 0;
     query asked = {.reader = blk_document_reader(replay_target(self)->document),
         .options = {.pattern = (const uint8_t *)pattern,
             .pattern_bytes = pattern_bytes,
+            .ignores_case = !replay_flag(self, 4),
             .separators = has_words ? (const uint8_t *)separators : NULL,
             .separators_bytes = separators_bytes}};
     if (strcmp(name, "find_all") == 0) {

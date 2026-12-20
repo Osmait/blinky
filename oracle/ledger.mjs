@@ -70,13 +70,10 @@ function stateOfText(test) {
 	if (test.different) { return ['1', 'different', 'Inside there is only \\n: docs/DIVERGENCES.md']; }
 	const skips = test.steps.filter(([name]) => name === 'skip').map(([, what]) => what);
 	const phases = skips.filter(what => later[what]).map(what => later[what]);
-	let waits = false;
-	for (const [name, , pattern, isRegex, matchCase] of test.steps) {
-		if (!name.startsWith('find_')) { continue; }
-		if (isRegex) { phases.push('5a'); } else if (!matchCase && /[a-z\u0080-\uffff]/i.test(pattern)) { waits = true; }
+	for (const [name, , , isRegex] of test.steps) {
+		if (name.startsWith('find_') && isRegex) { phases.push('5a'); }
 	}
 	if (phases.length > 0) { return [phases.sort((a, b) => order.indexOf(b) - order.indexOf(a))[0], 'pending', undefined]; }
-	if (waits) { return ['1', 'pending', 'It searches without looking at the case']; }
 	const unknown = skips.find(what => !inner.includes(what) && !numbers.includes(what) && what !== 'a place inside a letter');
 	if (unknown) { throw new Error(`nobody said what to do with ${unknown}`); }
 	if (skips.includes('a place inside a letter')) { return ['1', 'different', 'Half a letter is not a place: docs/DIVERGENCES.md']; }
@@ -146,7 +143,6 @@ const mine = [ // What phase 1 gives, with its tests here.
 	['graphemes', 'src/text/graphemes.h', 'grapheme_test, graphemes_test'],
 ].map(([name, where, checks]) => ({ name, phase: '1', state: name === 'graphemes' ? 'different' : 'ported', here: where, tests: checks,
 	why: name === 'graphemes' ? 'UAX #29 whole: docs/DIVERGENCES.md' : undefined }));
-const search = { name: 'search of a literal text without looking at the case', phase: '1', state: 'pending' };
 const contrib = fs.readdirSync(path.join(source, 'editor/contrib')).sort().map(name => {
 	const [phase, state] = placed(phaseOfFeature(name));
 	return { name, phase, state };
@@ -158,7 +154,7 @@ const ledger = {
 	'//': 'Written by oracle/ledger.mjs. docs/PARITY.md says what each state means.',
 	pin: 'efda38e70c05a91a89e6d8261990aa2463b935bd',
 	closed: ['0'],
-	features: [...mine, search, ...contrib],
+	features: [...mine, ...contrib],
 	// The phase of each option is decided when phase 2a starts.
 	options: options.map(name => ({ name, phase: '?', state: 'pending' })),
 	tests: [...groups.values()],
