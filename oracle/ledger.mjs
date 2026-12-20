@@ -185,7 +185,7 @@ if (unknownOption) { throw new Error(`Monaco has no option ${unknownOption}`); }
 const ledger = {
 	'//': 'Written by oracle/ledger.mjs. docs/PARITY.md says what each state means.',
 	pin: 'efda38e70c05a91a89e6d8261990aa2463b935bd',
-	closed: ['0'],
+	closed: ['0', '2a'],
 	features: [...mine, ...contrib],
 	options: options.map(name => {
 		const [phase, state] = placed(Object.keys(phaseOfOption).find(each => phaseOfOption[each].includes(name)) ?? 'app');

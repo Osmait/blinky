@@ -7,6 +7,7 @@ gives it commands and memory, and gets back the rows to paint.
 positions, markers and search, and the colours and rules of 95 languages. The license is MIT.
 
 - [PLAN.md](PLAN.md): what is built, in which order, and when each phase is done.
+- [CHANGELOG.md](CHANGELOG.md): what each version adds, and how to move to it.
 - [AGENTS.md](AGENTS.md): how to work here.
 - [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md), [docs/MEMORY.md](docs/MEMORY.md),
   [docs/STYLE.md](docs/STYLE.md).

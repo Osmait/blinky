@@ -1,7 +1,7 @@
 {
 	"//": "Written by oracle/ledger.mjs. docs/PARITY.md says what each state means.",
 	"pin": "efda38e70c05a91a89e6d8261990aa2463b935bd",
-	"closed": ["0"],
+	"closed": ["0","2a"],
 	"features": [
 		{"name":"text buffer","phase":"1","state":"ported","here":"src/text/document.h","tests":"document_test, edit_test, text_replay"},
 		{"name":"line endings","phase":"1","state":"ported","here":"src/text/source.h","tests":"source_test, edit_test, text_replay"},
