@@ -500,9 +500,14 @@ suite('Blinky: indentation of a paste', () => {
 
 // A paste from the keyboard with `autoIndentOnPaste`, as `_paste` of the editor runs it: the paste,
 // and then `trigger` from `onDidPaste`. The contribution is made first, and the option comes after,
-// since it listens to changes of the options.
+// since it listens to changes of the options. A line copied whole goes above, so the place where the cursor was may be
+// past the end of the line that is there now, or at another letter of it.
+const linePastes = pasteCases(150, 31).map(one => ({
+	...one, isLine: true, text: one.text.replaceAll(/[xz]/g, 'é😀'), pasted: one.pasted.split('\n')[0].replaceAll(/[abc]/g, '😀é') + '\n',
+}));
 suite('Blinky: paste from the keyboard', () => {
-	for (const [index, { text, pasted, line, place, insertSpaces, tabSize, indentSize }] of pasteCases(60, 29).entries()) {
+	for (const [index, { text, pasted, line, place, insertSpaces, tabSize, indentSize, isLine = false }] of
+		[...pasteCases(60, 29), ...linePastes].entries()) {
 		test(`keyboard paste ${index}`, () => {
 			const disposables = new DisposableStore();
 			const services = createCodeEditorServices(disposables);
@@ -522,7 +527,7 @@ suite('Blinky: paste from the keyboard', () => {
 				editor.updateOptions({ autoIndentOnPaste: true });
 				const columns = [1, model.getLineFirstNonWhitespaceColumn(line) || model.getLineMaxColumn(line), model.getLineMaxColumn(line)];
 				editor.setSelections([new Selection(line, columns[place], line, columns[place])]);
-				editor.trigger('keyboard', 'paste', { text: pasted, pasteOnNewLine: false, multicursorText: null, mode: null });
+				editor.trigger('keyboard', 'paste', { text: pasted, pasteOnNewLine: isLine, multicursorText: null, mode: null });
 				// Undo of the indentation, and then of the paste: two groups.
 				model.undo();
 				model.undo();

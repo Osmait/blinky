@@ -882,12 +882,23 @@ static bk_done editor_sequence_go(bk_editor *editor, bool is_without_tokens) {
 static bk_done editor_paste_indented(bk_editor *editor, const bk_do *command) {
     BK_ASSERT(command->kind == BK_DO_PASTE);
     BK_ASSERT(editor->cursors.count > 0);
+    // A line copied whole goes above, and then another line is there: the place is a column of it,
+    // in the units of Monaco, or its end. A letter that it cuts counts as before it.
     const bk_selection before = bk_cursor_selection(&editor->cursors.cursors[0]);
+    const bk_spot first = bk_selection_first(&before);
+    bk_reader reader = bk_document_reader(editor->document);
+    const uint32_t start = bk_line_start(&reader, first.line).of[BK_SUM_BYTES];
+    const bk_tree_sums place = bk_reader_place(&reader, (bk_byte){start + first.column});
+    const bk_range lead = {
+        .start = {.line = first.line}, .end = bk_position_of(&reader, &place, BK_ENCODING_UTF16)};
     bk_done done = editor_do(editor, command);
     if (done.result != BK_OK) return done;
+    reader = bk_document_reader(editor->document);
+    const bk_places found = bk_range_find(&reader, &lead, BK_ENCODING_UTF16);
     const bk_selection after = bk_cursor_selection(&editor->cursors.cursors[0]);
     editor->sequence = (bk_selection){
-        .anchor = bk_selection_first(&before), .place = bk_selection_first(&after)};
+        .anchor = bk_executor_spot(&reader, found.end.of[BK_SUM_BYTES]),
+        .place = bk_selection_first(&after)};
     const bk_done indented = editor_sequence_go(editor, command->is_without_tokens);
     // What the paste did, and what the memory says after both.
     done.result = indented.result == BK_NEEDS_TOKENS ? BK_NEEDS_TOKENS : BK_OK;
