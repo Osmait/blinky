@@ -58,6 +58,12 @@ else()
   blinky_test(api_convert_test tests/api/convert_test.c)
   blinky_test(api_document_test tests/api/document_test.c tests/text/app.c)
   blinky_test(api_editor_test tests/api/editor_test.c tests/text/app.c)
+  # The terminal example, as an app that uses only `blinky.h`.
+  add_executable(blinky_terminal examples/terminal.c)
+  target_link_libraries(blinky_terminal PRIVATE blinky_grammars blinky_warnings)
+  target_compile_definitions(blinky_terminal PRIVATE _POSIX_C_SOURCE=200809L)
+  add_test(NAME example_terminal COMMAND ${CMAKE_COMMAND} -D "PROGRAM=$<TARGET_FILE:blinky_terminal>"
+    -D "FOLDER=${PROJECT_BINARY_DIR}/example_terminal" -P "${PROJECT_SOURCE_DIR}/cmake/check_terminal.cmake")
   blinky_test(api_layout_test tests/api/layout_test.c tools/json/json.c)
   target_include_directories(api_layout_test PRIVATE tools/json)
   blinky_test(api_text_test tests/api/text_test.c tests/text/app.c)
@@ -270,6 +276,7 @@ find_program(CLANG_FORMAT clang-format REQUIRED)
 file(GLOB_RECURSE formatted CONFIGURE_DEPENDS "${PROJECT_SOURCE_DIR}/src/*.[ch]"
   "${PROJECT_SOURCE_DIR}/include/*.h"
   "${PROJECT_SOURCE_DIR}/tests/*.[ch]" "${PROJECT_SOURCE_DIR}/tools/*.[ch]"
+  "${PROJECT_SOURCE_DIR}/examples/*.[ch]"
   "${PROJECT_SOURCE_DIR}/bench/*.[ch]")
 list(REMOVE_ITEM formatted "${PROJECT_SOURCE_DIR}/tests/samples/format.c")
 add_custom_target(format COMMAND ${CLANG_FORMAT} -i ${formatted} VERBATIM)

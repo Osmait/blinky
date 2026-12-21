@@ -5,6 +5,8 @@
 # - multi-level-implicit-pointer-conversion and narrowing: the flags of the compiler cover them.
 # - avoid-pragma-once: gcc, clang and MSVC have it, and a guard can be copied with the wrong name.
 # - concurrency-*: it only knows functions of libc, and the core has none. `symbols` proves it.
+# - include-cleaner ignores the headers of Linux that libc includes, as `asm-generic/errno-base.h`:
+#   a program includes the ones of POSIX, as `errno.h`, and the others are not there elsewhere.
 Checks: >
   -*,
   bugprone-*,
@@ -28,6 +30,7 @@ Checks: >
 WarningsAsErrors: '*'
 HeaderFilterRegex: '/(src|tests|tools|include)/'
 CheckOptions:
+  misc-include-cleaner.IgnoreHeaders: 'asm-generic/.*;sys/poll\.h'
   bugprone-unused-return-value.CheckedReturnTypes: '^bk_result$'
   readability-braces-around-statements.ShortStatementLines: '2'
   readability-function-size.LineThreshold: '70'
