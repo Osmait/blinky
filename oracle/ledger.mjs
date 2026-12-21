@@ -163,9 +163,12 @@ for (const file of files) {
 	if (played.has(file)) { continue; }
 	const text = fs.readFileSync(path.join(source, file), 'utf8');
 	let made = 0;
-	for (const [, name] of text.matchAll(/(?<![\w.])test(?:\.skip)?\(\s*(?:(?:'((?:[^'\\]|\\.)*)'|"((?:[^"\\]|\\.)*)"|`((?:[^`\\]|\\.)*)`)\s*,|(?=\w))/g)
-		.map(m => [m, m[1] ?? m[2] ?? m[3]])) {
-		if (name === undefined) { made++; } else { add(file, name, stateOfCursor(file, name) ?? placeOf(file, name)); }
+	for (const [, name, isSkipped] of text.matchAll(/(?<![\w.])test(\.skip)?\(\s*(?:(?:'((?:[^'\\]|\\.)*)'|"((?:[^"\\]|\\.)*)"|`((?:[^`\\]|\\.)*)`)\s*,|(?=\w))/g)
+		.map(m => [m, m[2] ?? m[3] ?? m[4], m[1] !== undefined])) {
+		if (name === undefined) { made++; continue; }
+		// Monaco does not run it either: a row of its own, neither ported nor pending (the owner, 2026-12-21).
+		const [phase] = placeOf(file, name);
+		add(file, name, isSkipped && phase !== '-' ? [phase, 'skipped', 'test.skip in Monaco'] : stateOfCursor(file, name) ?? placeOf(file, name));
 	}
 	if (made > 0) { add(file, `(${made} more places that make tests with a name of their own)`, placeOf(file, '')); }
 }

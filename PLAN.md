@@ -148,7 +148,7 @@ This contract becomes the first decision record, **before E2**, because it can c
 | `blk_doc_reserve` with live snapshots | It adds blocks and never moves the ones in use |
 | Room to recover memory | It is reserved apart, inside the 1.5×, and no edit may use it. Forgetting undo frees nothing until the recovery runs, so a key that needs room runs some of its steps first |
 | A command that answers `BLK_NEEDS_TOKENS` | It is atomic: nothing changed, and the app calls it again |
-| A sequence that answers it: a macro, the `.` of Vim, or a paste with indentation | It stays open where it was, in one group of undo, because the next tokens are those of the text in the middle. Until it ends, the document only accepts continuing or cancelling, and cancelling undoes all of it |
+| A sequence that answers it: a macro, the `.` of Vim, or a paste with indentation | It stays open where it was, with the groups of undo that Monaco makes for it, because the next tokens are those of the text in the middle. Until it ends, the document only accepts continuing or cancelling, and cancelling undoes all of it |
 | Destroying a document with live snapshots or jobs | It is refused with `BLK_BUSY`. The app cancels or finishes them first |
 | Cancelling a job | An atomic flag that `run` looks at every fixed number of steps. Its memory returns when `run` ends |
 | A job that finishes late | `publish` compares versions, and then maps the result or drops it |
