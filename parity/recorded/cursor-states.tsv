@@ -906,6 +906,14 @@ blockCommentCommand.test	Editor Contrib - Block Comment Command bug #30358	playe
 blockCommentCommand.test	Editor Contrib - Block Comment Command issue #34618	played
 blockCommentCommand.test	Editor Contrib - Block Comment Command insertSpace false	played
 blockCommentCommand.test	Editor Contrib - Block Comment Command insertSpace false does not remove space	played
+indentation.test	Change Indentation to Spaces - TypeScript/Javascript single tabs only at start of line	played
+indentation.test	Change Indentation to Spaces - TypeScript/Javascript multiple tabs at start of line	played
+indentation.test	Change Indentation to Spaces - TypeScript/Javascript multiple tabs	played
+indentation.test	Change Indentation to Spaces - TypeScript/Javascript empty lines	played
+indentation.test	Change Indentation to Tabs -  TypeScript/Javascript spaces only at start of line	played
+indentation.test	Change Indentation to Tabs -  TypeScript/Javascript multiple spaces at start of line	played
+indentation.test	Change Indentation to Tabs -  TypeScript/Javascript multiple spaces	played
+indentation.test	Change Indentation to Tabs -  TypeScript/Javascript issue #45996	played
 indentation.test	Auto Indent On Paste - TypeScript/JavaScript issue #119225: Do not add extra leading space when pasting JSDoc	played
 indentation.test	Auto Indent On Paste - TypeScript/JavaScript issue #167299: Blank line removes indent	played
 indentation.test	Auto Indent On Paste - TypeScript/JavaScript issue #29803: do not indent when pasting text with only one line	played

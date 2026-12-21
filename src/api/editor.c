@@ -38,6 +38,7 @@
 #define TAB_SIZE_MAX 100U // As the option `tabSize` of Monaco.
 #define SETTINGS_ALL 2047U
 #define HOWS_ALL 8191U
+#define DO_LAST BLK_DO_INDENTATION_TO_TABS
 
 // The numbers of the app are the ones of the core.
 _Static_assert(BLK_DO_MOVE_TO == (uint32_t)BK_DO_MOVE_TO, "the same number");
@@ -47,6 +48,8 @@ _Static_assert(BLK_DO_CASE == (uint32_t)BK_DO_CASE, "the same number");
 _Static_assert(BLK_DO_TRIM_WHITESPACE == (uint32_t)BK_DO_TRIM_WHITESPACE, "the same number");
 _Static_assert(BLK_DO_CURSOR_UNDO == (uint32_t)BK_DO_CURSOR_UNDO, "the same number");
 _Static_assert(BLK_DO_REDO == (uint32_t)BK_DO_REDO, "the same number");
+_Static_assert(
+    BLK_DO_INDENTATION_TO_TABS == (uint32_t)BK_DO_INDENTATION_TO_TABS, "the same number");
 _Static_assert(BLK_WORD_PART == (uint32_t)BK_WORD_PART, "the same number");
 _Static_assert(BLK_CASE_KEBAB == (uint32_t)BK_CASE_KEBAB, "the same number");
 _Static_assert(BLK_COMMENT_REMOVE == (uint32_t)BK_COMMENT_REMOVE, "the same number");
@@ -365,7 +368,7 @@ blk_result blk_editor_select(blk_editor *editor, const blk_selection *selections
 
 // The ways of words, cases and comments, by the command.
 static uint32_t ways_of(uint32_t kind) {
-    BK_ASSERT(kind <= BLK_DO_REDO);
+    BK_ASSERT(kind <= DO_LAST);
     switch (kind) {
     case BLK_DO_WORD_LEFT:
     case BLK_DO_WORD_RIGHT:
@@ -384,7 +387,7 @@ static uint32_t ways_of(uint32_t kind) {
 static bool command_is_good(const blk_editor_command *command) {
     BK_ASSERT(command != NULL);
     if (command->size != sizeof(*command)) return false;
-    if (command->kind > BLK_DO_REDO || (command->flags & ~HOWS_ALL) != 0) return false;
+    if (command->kind > DO_LAST || (command->flags & ~HOWS_ALL) != 0) return false;
     if (command->way >= ways_of(command->kind)) return false;
     if (command->text == NULL && command->text_bytes > 0) return false;
     if (command->text_bytes > UINT32_MAX) return false;
@@ -394,7 +397,7 @@ static bool command_is_good(const blk_editor_command *command) {
         if (piece->text == NULL && piece->text_bytes > 0) return false;
         if (piece->text_bytes > UINT32_MAX) return false;
     }
-    BK_ASSERT(command->kind <= BLK_DO_REDO);
+    BK_ASSERT(command->kind <= DO_LAST);
     return true;
 }
 

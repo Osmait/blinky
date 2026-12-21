@@ -35,6 +35,8 @@
 		CopyLinesCommand: v => ({ selection: v._selection, isCopyingDown: v._isCopyingDown, noop: v._noop }),
 		SortLinesCommand: v => ({ selection: v.selection, descending: v.descending }),
 		MoveCaretCommand: v => ({ selection: v._selection, isMovingLeft: v._isMovingLeft }),
+		IndentationToSpacesCommand: v => ({ selection: v.selection, tabSize: v.tabSize }),
+		IndentationToTabsCommand: v => ({ selection: v.selection, tabSize: v.tabSize }),
 	};
 	function encode(value, level = 0) {
 		if (level > 12) { throw new NotData('too deep'); }

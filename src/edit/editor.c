@@ -16,6 +16,7 @@
 #include "edit/cursors.h"
 #include "edit/edits.h"
 #include "edit/executor.h"
+#include "edit/indentation.h"
 #include "edit/lines.h"
 #include "edit/moves.h"
 #include "edit/paste.h"
@@ -727,6 +728,10 @@ static bk_done editor_run(bk_editor *editor, const bk_do *command) {
     } else if (command->kind == BK_DO_TRIM_WHITESPACE) {
         // The cursor goes where its anchors go.
         done = bk_trim_do(editor, command);
+    } else if (command->kind == BK_DO_INDENTATION_TO_SPACES ||
+               command->kind == BK_DO_INDENTATION_TO_TABS) {
+        // The cursor goes where its anchors go.
+        done = bk_indentation_do(editor, command);
     } else {
         // The anchors would follow every edit of the command for nothing.
         editor_untrack(editor);

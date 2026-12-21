@@ -282,7 +282,9 @@ typedef enum bk_do_kind {
     BK_DO_CURSOR_REDO,       // `cursorRedo`.
     BK_DO_UNDO,              // `undo`.
     BK_DO_REDO,              // `redo`.
-    BK_DO_EDITS,             // `executeEdits`: `edits` of the app, and then `selections` if any.
+    BK_DO_INDENTATION_TO_SPACES, // `editor.action.indentationToSpaces`.
+    BK_DO_INDENTATION_TO_TABS,   // `editor.action.indentationToTabs`.
+    BK_DO_EDITS, // `executeEdits`: `edits` of the app, and then `selections` if any.
 } bk_do_kind;
 
 typedef struct bk_do {

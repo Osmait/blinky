@@ -753,6 +753,13 @@ static bool made_read(
         if (settings != NULL) settings->is_comment_spaced = flag_of(record, fields, "insertSpace");
     } else if (json_is_text(record, name, "MoveCaretCommand")) {
         made.kind = flag_of(record, fields, "isMovingLeft") ? BK_DO_CARET_LEFT : BK_DO_CARET_RIGHT;
+    } else if (json_is_text(record, name, "IndentationToSpacesCommand") ||
+               json_is_text(record, name, "IndentationToTabsCommand")) {
+        const bool to_spaces = json_is_text(record, name, "IndentationToSpacesCommand");
+        made.kind = to_spaces ? BK_DO_INDENTATION_TO_SPACES : BK_DO_INDENTATION_TO_TABS;
+        if (settings != NULL) {
+            settings->tab_size = (uint32_t)number(record, json_member(record, fields, "tabSize"));
+        }
     } else {
         return false;
     }
