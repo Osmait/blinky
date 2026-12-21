@@ -322,6 +322,10 @@ bk_editor bk_editor_create(bk_arena *arena, const bk_editor_options *options);
 /// middle of a letter to its start.
 bk_spot bk_editor_spot_valid(const bk_editor *editor, bk_spot spot);
 
+/// Before the editor goes: it gives back to its document the anchors of its cursors and of the
+/// pairs that it closed.
+void bk_editor_leave(bk_editor *editor);
+
 /// Runs a command.
 bk_done bk_editor_do(bk_editor *editor, const bk_do *command);
 

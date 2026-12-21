@@ -420,4 +420,289 @@ uint64_t blk_layout_json(char *buffer, uint64_t buffer_bytes);
 #ifdef __cplusplus
 }
 #endif
+#endif // BLINKY_H
+
+// Editors -----------------------------------------------------------------------------------------
+
+// Apart from the rest, so that it is there also when `blinky.h` was included before without it.
+#if defined(BLK_UNSTABLE) && !defined(BLINKY_UNSTABLE_H)
+#define BLINKY_UNSTABLE_H
+
+#ifdef __cplusplus
+extern "C" {
 #endif
+
+// Cursors over a document, and the commands of Monaco that move them and edit. Only with
+// `BLK_UNSTABLE`: this part may change in any version until it is stable.
+typedef struct blk_editor blk_editor;
+
+// What a cursor selects: from the place where the selection started to the one of the cursor.
+typedef struct blk_selection {
+    uint64_t anchor;
+    uint64_t cursor;
+} blk_selection;
+
+// Compares two lines to sort them, as a collator does: below zero if `a` goes first.
+typedef int32_t (*blk_line_compare)(
+    void *context, const uint8_t *a, uint64_t a_bytes, const uint8_t *b, uint64_t b_bytes);
+
+// What differs from Monaco. Zero is what Monaco does.
+#define BLK_SETTING_TABS 1U                 // `insertSpaces` off: indentation is tabs.
+#define BLK_SETTING_STICKY_TAB_STOPS 2U     // `stickyTabStops`.
+#define BLK_SETTING_KEEPS_OVERLAPS 4U       // `multiCursorMergeOverlapping` off.
+#define BLK_SETTING_IGNORES_TAB_STOPS 8U    // `useTabStops` off.
+#define BLK_SETTING_OVERTYPE 16U            // The input mode `overtype`.
+#define BLK_SETTING_KEEPS_AUTO_SPACES 32U   // `trimAutoWhitespace` off.
+#define BLK_SETTING_PASTE_INSERTS 64U       // `overtypeOnPaste` off.
+#define BLK_SETTING_EMPTY_CUTS_NOTHING 128U // `emptySelectionClipboard` off.
+#define BLK_SETTING_COMMENT_NO_SPACE 256U   // `comments.insertSpace` off.
+#define BLK_SETTING_COMMENT_BLANKS 512U     // `comments.ignoreEmptyLines` off.
+
+// `autoIndent`.
+#define BLK_INDENT_FULL 0U
+#define BLK_INDENT_ADVANCED 1U
+#define BLK_INDENT_BRACKETS 2U
+#define BLK_INDENT_KEEP 3U
+#define BLK_INDENT_NONE 4U
+
+// `autoClosingBrackets`, `autoClosingQuotes` and `autoClosingComments`.
+#define BLK_CLOSE_BY_LANGUAGE 0U
+#define BLK_CLOSE_ALWAYS 1U
+#define BLK_CLOSE_BEFORE_WHITESPACE 2U
+#define BLK_CLOSE_NEVER 3U
+
+// `autoClosingOvertype` and `autoClosingDelete`.
+#define BLK_CLOSED_AUTO 0U
+#define BLK_CLOSED_ALWAYS 1U
+#define BLK_CLOSED_NEVER 2U
+
+// `autoSurround`.
+#define BLK_SURROUND_BY_LANGUAGE 0U
+#define BLK_SURROUND_QUOTES 1U
+#define BLK_SURROUND_BRACKETS 2U
+#define BLK_SURROUND_NEVER 3U
+
+// `multiCursorPaste`.
+#define BLK_PASTE_SPREAD 0U
+#define BLK_PASTE_FULL 1U
+
+typedef struct blk_editor_settings {
+    uint32_t size;           // sizeof(blk_editor_settings)
+    uint32_t flags;          // BLK_SETTING_...
+    uint32_t tab_size;       // Zero is 4.
+    uint32_t indent_size;    // Zero is the size of a tab.
+    uint32_t cursors_limit;  // `multiCursorLimit`. Zero is 10,000.
+    uint32_t page_size;      // Lines that a page moves. Zero is one.
+    uint32_t auto_indent;    // BLK_INDENT_...
+    uint32_t close_brackets; // BLK_CLOSE_...
+    uint32_t close_quotes;
+    uint32_t close_comments;
+    uint32_t overtype_closed; // BLK_CLOSED_...
+    uint32_t delete_closed;
+    uint32_t surround;    // BLK_SURROUND_...
+    uint32_t multi_paste; // BLK_PASTE_...
+    // `wordSeparators`, of the app while the editor lives. NULL for the ones of Monaco.
+    uint64_t word_separators_bytes;
+    const uint8_t *word_separators;
+    // For sorting lines, as `Intl.Collator`. NULL compares code points.
+    blk_line_compare compare;
+    void *compare_context;
+} blk_editor_settings;
+
+// Each limit is reserved when the editor is made. Zero is the usual one.
+typedef struct blk_editor_options {
+    uint32_t size;        // sizeof(blk_editor_options)
+    uint32_t cursors_max; // 10,000.
+    blk_allocator allocator;
+    blk_document *document;       // It needs room for two anchors for each cursor.
+    uint32_t edits_max;           // Of one command: 16,384.
+    uint32_t text_bytes_max;      // That one command writes, besides the text of the app: 1 MiB.
+    uint32_t undo_groups_max;     // 1,000.
+    uint32_t undo_selections_max; // Kept before and after the groups of undo: 16,384.
+    uint32_t line_bytes_max;      // Of a line that the rules of the language read: 64 KiB.
+    uint32_t closed_max;          // Characters that the editor closed and remembers: 1,024.
+    uint32_t compose_bytes_max;   // The lines of the cursors when a composition starts: 64 KiB.
+    uint32_t sort_lines_max;      // That sorting lines looks at: 100,000.
+    uint32_t cursor_undo_selections_max; // Of `cursorUndo` and of `cursorRedo`: 16,384.
+    uint32_t reserved;                   // Zero.
+    blk_editor_settings settings;
+} blk_editor_options;
+
+// **Allocates**, once. The editor has one cursor at the start of the text. `*editor` lives until it
+// is destroyed, and its document longer.
+blk_result blk_editor_create(const blk_editor_options *options, blk_editor **editor);
+
+// Its anchors leave its document, and its memory goes back.
+void blk_editor_destroy(blk_editor *editor);
+
+blk_result blk_editor_settings_set(blk_editor *editor, const blk_editor_settings *settings);
+
+// The language of its text, for words, indentation, pairs and comments. `languages` may be NULL
+// for none, and else lives longer than the editor.
+blk_result blk_editor_language_set(
+    blk_editor *editor, const blk_languages *languages, uint32_t language);
+
+// Whether the editor has the keyboard. Undo gives back the selections that it saved only then.
+void blk_editor_focus_set(blk_editor *editor, uint32_t has_focus);
+
+// Copies as many selections as fit, the main one first, and answers how many there are.
+uint32_t blk_editor_selections(
+    blk_editor *editor, blk_selection *selections, uint32_t selections_max);
+
+// What a command did.
+typedef struct blk_editor_answer {
+    uint32_t size;             // sizeof(blk_editor_answer)
+    uint32_t cursors_left_out; // Over the limit of cursors.
+    uint64_t missing_bytes;    // With BLK_LIMIT_REACHED from the document: how much to reserve.
+    uint32_t undo_forgotten;   // Of the document, as `blk_answer`.
+    uint32_t is_almost_full;
+} blk_editor_answer;
+
+// The selections, which have to be places of the text. `answer` may be NULL.
+blk_result blk_editor_select(
+    blk_editor *editor, const blk_selection *selections, uint32_t count, blk_editor_answer *answer);
+
+// The commands. Each one is a command of Monaco, which the comment names.
+#define BLK_DO_MOVE_TO 0U            // `_moveTo`: the main cursor goes to `place`.
+#define BLK_DO_LAST_MOVE_TO 1U       // `_lastCursorMoveToSelect`.
+#define BLK_DO_LEFT 2U               // `cursorMove` left, `count` units of UTF-16.
+#define BLK_DO_RIGHT 3U              // `cursorMove` right.
+#define BLK_DO_LEFT_HALF 4U          // `cursorMove` left by half a line.
+#define BLK_DO_RIGHT_HALF 5U         // `cursorMove` right by half a line.
+#define BLK_DO_UP 6U                 // `cursorMove` up, `count` lines.
+#define BLK_DO_DOWN 7U               // `cursorMove` down.
+#define BLK_DO_BLANK_BEFORE 8U       // `cursorMove` to `prevBlankLine`.
+#define BLK_DO_BLANK_AFTER 9U        // `cursorMove` to `nextBlankLine`.
+#define BLK_DO_ROW_START 10U         // `cursorMove` to `wrappedLineStart`.
+#define BLK_DO_ROW_FIRST_TEXT 11U    // `wrappedLineFirstNonWhitespaceCharacter`.
+#define BLK_DO_ROW_CENTER 12U        // `wrappedLineColumnCenter`.
+#define BLK_DO_ROW_END 13U           // `wrappedLineEnd`.
+#define BLK_DO_ROW_LAST_TEXT 14U     // `wrappedLineLastNonWhitespaceCharacter`.
+#define BLK_DO_HOME 15U              // `cursorHome`.
+#define BLK_DO_END 16U               // `cursorEnd`; with BLK_HOW_STICKY it stays at the ends.
+#define BLK_DO_LINE_START 17U        // `cursorLineStart`.
+#define BLK_DO_LINE_END 18U          // `cursorLineEnd`.
+#define BLK_DO_TOP 19U               // `cursorTop`.
+#define BLK_DO_BOTTOM 20U            // `cursorBottom`.
+#define BLK_DO_SELECT_ALL 21U        // `SelectAll`.
+#define BLK_DO_LINE_SELECT 22U       // `_lineSelect`, and `_lineSelectDrag` when selecting.
+#define BLK_DO_LAST_LINE_SELECT 23U  // `lastCursorLineSelect`.
+#define BLK_DO_EXPAND_LINE 24U       // `expandLineSelection`.
+#define BLK_DO_COLUMN_SELECT 25U     // `columnSelect`: from `visible` of the line of `place`.
+#define BLK_DO_COLUMN_LEFT 26U       // `cursorColumnSelectLeft`.
+#define BLK_DO_COLUMN_RIGHT 27U      // `cursorColumnSelectRight`.
+#define BLK_DO_COLUMN_UP 28U         // `cursorColumnSelectUp`, a page with BLK_HOW_PAGED.
+#define BLK_DO_COLUMN_DOWN 29U       // `cursorColumnSelectDown`.
+#define BLK_DO_ADD_UP 30U            // `editor.action.insertCursorAbove`.
+#define BLK_DO_ADD_DOWN 31U          // `editor.action.insertCursorBelow`.
+#define BLK_DO_CREATE_CURSOR 32U     // `createCursor` at `place`.
+#define BLK_DO_WORD_LEFT 33U         // `cursorWord*Left*`, by `way`: BLK_WORD_...
+#define BLK_DO_WORD_RIGHT 34U        // `cursorWord*Right*`.
+#define BLK_DO_WORD_SELECT 35U       // `_wordSelect`, and `_wordSelectDrag` when selecting.
+#define BLK_DO_LAST_WORD_SELECT 36U  // `lastCursorWordSelect`.
+#define BLK_DO_CANCEL 37U            // `cancelSelection`.
+#define BLK_DO_ONE_CURSOR 38U        // `removeSecondaryCursors`.
+#define BLK_DO_TYPE 39U              // `type`: `text`.
+#define BLK_DO_DELETE_LEFT 40U       // `deleteLeft`.
+#define BLK_DO_DELETE_RIGHT 41U      // `deleteRight`.
+#define BLK_DO_PASTE 42U             // `paste`: `text`, or `texts`, one for each cursor.
+#define BLK_DO_CUT 43U               // `cut`.
+#define BLK_DO_TAB 44U               // `tab`.
+#define BLK_DO_OUTDENT 45U           // `outdent`.
+#define BLK_DO_INDENT 46U            // `editor.action.indentLines`.
+#define BLK_DO_COMPOSE_START 47U     // `startComposition`.
+#define BLK_DO_COMPOSE 48U           // `compositionType`: `text` in place of units around.
+#define BLK_DO_COMPOSE_END 49U       // `endComposition`.
+#define BLK_DO_WORD_DELETE_LEFT 50U  // `deleteWord*Left`, by `way`.
+#define BLK_DO_WORD_DELETE_RIGHT 51U // `deleteWord*Right`.
+#define BLK_DO_DELETE_WORD 52U       // `deleteInsideWord`.
+#define BLK_DO_COPY_LINES 53U        // `editor.action.copyLines*Action`.
+#define BLK_DO_DUPLICATE 54U         // `editor.action.duplicateSelection`.
+#define BLK_DO_MOVE_LINES 55U        // `editor.action.moveLines*Action`.
+#define BLK_DO_SORT_LINES 56U        // `editor.action.sortLines*`.
+#define BLK_DO_DELETE_DUPLICATES 57U // `editor.action.removeDuplicateLines`.
+#define BLK_DO_REVERSE_LINES 58U     // `editor.action.reverseLines`.
+#define BLK_DO_DELETE_LINES 59U      // `editor.action.deleteLines`.
+#define BLK_DO_LINE_BEFORE 60U       // `editor.action.insertLineBefore`.
+#define BLK_DO_LINE_AFTER 61U        // `editor.action.insertLineAfter`.
+#define BLK_DO_DELETE_ALL_LEFT 62U   // `deleteAllLeft`.
+#define BLK_DO_DELETE_ALL_RIGHT 63U  // `deleteAllRight`.
+#define BLK_DO_JOIN_LINES 64U        // `editor.action.joinLines`.
+#define BLK_DO_TRANSPOSE 65U         // `editor.action.transpose`.
+#define BLK_DO_CARET_LEFT 66U        // `editor.action.moveCarretLeftAction`.
+#define BLK_DO_CARET_RIGHT 67U       // `editor.action.moveCarretRightAction`.
+#define BLK_DO_TRANSPOSE_LETTERS 68U // `editor.action.transposeLetters`.
+#define BLK_DO_CASE 69U              // `editor.action.transformTo*`, by `way`: BLK_CASE_...
+#define BLK_DO_LINE_COMMENT 70U      // The line comments, by `way`: BLK_COMMENT_...
+#define BLK_DO_BLOCK_COMMENT 71U     // `editor.action.blockComment`.
+#define BLK_DO_TRIM_WHITESPACE 72U   // `editor.action.trimTrailingWhitespace`.
+#define BLK_DO_CURSOR_UNDO 73U       // `cursorUndo`.
+#define BLK_DO_CURSOR_REDO 74U       // `cursorRedo`.
+#define BLK_DO_UNDO 75U              // `undo`.
+#define BLK_DO_REDO 76U              // `redo`.
+
+// How a command goes.
+#define BLK_HOW_SELECTING 1U        // It selects as it moves.
+#define BLK_HOW_STICKY 2U           // BLK_DO_END keeps the cursor at the ends of the lines.
+#define BLK_HOW_PAGED 4U            // By pages.
+#define BLK_HOW_WHOLE_LINE 8U       // BLK_DO_CREATE_CURSOR selects a line.
+#define BLK_HOW_CONTINUING 16U      // Column selection goes on from the last one.
+#define BLK_HOW_KEYBOARD 32U        // Typed, so Enter, brackets and quotes do more.
+#define BLK_HOW_WHOLE_LINE_TEXT 64U // `pasteOnNewLine`: a line copied without a selection.
+#define BLK_HOW_BLOCK 128U          // The pasted text was a column selection.
+#define BLK_HOW_SPACING 256U        // `whitespaceHeuristics` of deleting words.
+#define BLK_HOW_WORD_ONLY 512U      // `onlyWord` of `deleteInsideWord`.
+#define BLK_HOW_DOWN 1024U          // Lines go down, or sort descending.
+#define BLK_HOW_AUTO_SAVE 2048U     // `reason: 'auto-save'` of trimming.
+
+// The ways of words.
+#define BLK_WORD_START 0U
+#define BLK_WORD_START_FAST 1U
+#define BLK_WORD_END 2U
+#define BLK_WORD_ACCESSIBLE 3U
+#define BLK_WORD_PART 4U
+
+// The ways of cases.
+#define BLK_CASE_UPPER 0U
+#define BLK_CASE_LOWER 1U
+#define BLK_CASE_TITLE 2U
+#define BLK_CASE_SNAKE 3U
+#define BLK_CASE_CAMEL 4U
+#define BLK_CASE_PASCAL 5U
+#define BLK_CASE_KEBAB 6U
+
+// The ways of line comments.
+#define BLK_COMMENT_TOGGLE 0U
+#define BLK_COMMENT_ADD 1U
+#define BLK_COMMENT_REMOVE 2U
+
+// A text of the app, until the call returns.
+typedef struct blk_piece {
+    const uint8_t *text;
+    uint64_t text_bytes;
+} blk_piece;
+
+typedef struct blk_editor_command {
+    uint32_t size;  // sizeof(blk_editor_command)
+    uint32_t kind;  // BLK_DO_...
+    uint32_t flags; // BLK_HOW_...
+    uint32_t count; // Of units or lines. Zero is one.
+    uint64_t place; // Where the mouse is: a place of the text.
+    uint64_t text_bytes;
+    uint32_t visible; // The visible column of the mouse, for column selection.
+    uint32_t way;     // Of words, cases or comments, by the command.
+    uint32_t texts_count;
+    uint32_t units_before;  // `replacePrevCharCnt` of a composition, in units of UTF-16.
+    uint32_t units_after;   // `replaceNextCharCnt`.
+    int32_t units_moved;    // `positionDelta`: where the cursor ends, from the end of the text.
+    const uint8_t *text;    // It may be NULL if it has no bytes.
+    const blk_piece *texts; // `multicursorText`: one for each selection, or NULL.
+} blk_editor_command;
+
+// BLK_NOTHING_TO_DO when there was nothing to do, as undo without a step. `answer` may be NULL.
+blk_result blk_editor_do(
+    blk_editor *editor, const blk_editor_command *command, blk_editor_answer *answer);
+#ifdef __cplusplus
+}
+#endif
+#endif // BLINKY_UNSTABLE_H

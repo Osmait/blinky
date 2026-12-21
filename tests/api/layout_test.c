@@ -1,3 +1,4 @@
+#define BLK_UNSTABLE
 #include "blinky.h"
 
 #include "json.h"

@@ -1,0 +1,448 @@
+// The part of `blinky.h` about editors: cursors over a document, and the commands of Monaco. The
+// numbers of the app are checked here, and then the editor of `src/edit` does the work.
+#define BLK_UNSTABLE
+#include "blinky.h"
+
+#include "api/convert.h"
+#include "base/arena.h"
+#include "base/assert.h"
+#include "base/memory.h"
+#include "base/result.h"
+#include "edit/closing.h"
+#include "edit/cursor.h"
+#include "edit/editor.h"
+#include "edit/executor.h"
+#include "rules/grammar.h"
+#include "rules/language.h"
+#include "rules/lexer.h"
+#include "rules/names.h"
+#include "text/document.h"
+#include "text/reader.h"
+
+#include <stdalign.h>
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+
+#define CURSORS_USUAL 10000U
+#define EDITS_USUAL 16384U
+#define TEXT_BYTES_USUAL 1048576U // 1 MiB.
+#define UNDO_GROUPS_USUAL 1000U
+#define SELECTIONS_USUAL 16384U
+#define LINE_BYTES_USUAL 65536U
+#define CLOSED_USUAL 1024U
+#define SORT_LINES_USUAL 100000U
+#define TAB_SIZE_USUAL 4U
+#define TAB_SIZE_MAX 100U // As the option `tabSize` of Monaco.
+#define SETTINGS_ALL 1023U
+#define HOWS_ALL 4095U
+
+// The numbers of the app are the ones of the core.
+_Static_assert(BLK_DO_MOVE_TO == (uint32_t)BK_DO_MOVE_TO, "the same number");
+_Static_assert(BLK_DO_TYPE == (uint32_t)BK_DO_TYPE, "the same number");
+_Static_assert(BLK_DO_PASTE == (uint32_t)BK_DO_PASTE, "the same number");
+_Static_assert(BLK_DO_CASE == (uint32_t)BK_DO_CASE, "the same number");
+_Static_assert(BLK_DO_TRIM_WHITESPACE == (uint32_t)BK_DO_TRIM_WHITESPACE, "the same number");
+_Static_assert(BLK_DO_CURSOR_UNDO == (uint32_t)BK_DO_CURSOR_UNDO, "the same number");
+_Static_assert(BLK_DO_REDO == (uint32_t)BK_DO_REDO, "the same number");
+_Static_assert(BLK_WORD_PART == (uint32_t)BK_WORD_PART, "the same number");
+_Static_assert(BLK_CASE_KEBAB == (uint32_t)BK_CASE_KEBAB, "the same number");
+_Static_assert(BLK_COMMENT_REMOVE == (uint32_t)BK_COMMENT_REMOVE, "the same number");
+_Static_assert(BLK_CLOSE_NEVER == (uint32_t)BK_CLOSE_NEVER, "the same number");
+_Static_assert(BLK_CLOSED_NEVER == (uint32_t)BK_CLOSED_NEVER, "the same number");
+_Static_assert(BLK_SURROUND_NEVER == (uint32_t)BK_SURROUND_NEVER, "the same number");
+_Static_assert(BLK_PASTE_FULL == (uint32_t)BK_PASTE_FULL, "the same number");
+_Static_assert(SETTINGS_ALL == 2U * BLK_SETTING_COMMENT_BLANKS - 1U, "every setting");
+_Static_assert(HOWS_ALL == 2U * BLK_HOW_AUTO_SAVE - 1U, "every way a command goes");
+
+// One block of the allocator of the app: this, then the editor.
+typedef struct api_editor {
+    bk_editor editor;
+    blk_allocator allocator;
+    uint64_t size_bytes;
+    blk_line_compare compare; // Of the app, which `api_compare` calls.
+    void *compare_context;
+    bk_selection *selections; // One for each cursor, to copy them.
+    bk_name *texts;           // One for each cursor, for a paste.
+    uint32_t cursors_max;
+} api_editor;
+
+static api_editor *api_of(blk_editor *editor) {
+    BK_ASSERT(editor != NULL);
+    api_editor *same = (api_editor *)editor;
+    BK_ASSERT(same->editor.document != NULL);
+    BK_ASSERT(same->cursors_max == same->editor.cursors.count_max);
+    return same;
+}
+
+static uint32_t usual_or(uint32_t limit, uint32_t usual) {
+    BK_ASSERT(usual > 0);
+    BK_ASSERT(usual <= SORT_LINES_USUAL || usual == TEXT_BYTES_USUAL);
+    return limit == 0 ? usual : limit;
+}
+
+// Settings ---------------------------------------------------------------------------------------
+
+static int32_t api_compare(void *context, bk_name a, bk_name b) {
+    const api_editor *self = context;
+    BK_ASSERT(self->compare != NULL);
+    BK_ASSERT(a.text != NULL || a.size == 0);
+    BK_ASSERT(b.text != NULL || b.size == 0);
+    return self->compare(self->compare_context, a.text, a.size, b.text, b.size);
+}
+
+static bool settings_are_good(const blk_editor_settings *settings) {
+    BK_ASSERT(settings != NULL);
+    if (settings->size != sizeof(*settings)) return false;
+    if ((settings->flags & ~SETTINGS_ALL) != 0) return false;
+    if (settings->tab_size > TAB_SIZE_MAX || settings->indent_size > TAB_SIZE_MAX) return false;
+    if (settings->auto_indent > BLK_INDENT_NONE) return false;
+    if (settings->close_brackets > BLK_CLOSE_NEVER) return false;
+    if (settings->close_quotes > BLK_CLOSE_NEVER) return false;
+    if (settings->close_comments > BLK_CLOSE_NEVER) return false;
+    if (settings->overtype_closed > BLK_CLOSED_NEVER) return false;
+    if (settings->delete_closed > BLK_CLOSED_NEVER) return false;
+    if (settings->surround > BLK_SURROUND_NEVER) return false;
+    if (settings->multi_paste > BLK_PASTE_FULL) return false;
+    if (settings->word_separators == NULL && settings->word_separators_bytes > 0) return false;
+    BK_ASSERT(settings->flags <= SETTINGS_ALL);
+    return settings->word_separators_bytes <= UINT32_MAX;
+}
+
+static bool flag(uint32_t flags, uint32_t one) {
+    BK_ASSERT(one != 0);
+    BK_ASSERT((one & (one - 1U)) == 0);
+    return (flags & one) != 0;
+}
+
+// `autoIndent` goes from full to none in the API, and the other way in the core.
+static bk_indent_level indent_of(uint32_t auto_indent) {
+    BK_ASSERT(auto_indent <= BLK_INDENT_NONE);
+    BK_ASSERT((uint32_t)BK_LEVEL_FULL == BLK_INDENT_NONE);
+    return (bk_indent_level)(BLK_INDENT_NONE - auto_indent);
+}
+
+// Without the order of lines of the app, which needs the editor.
+static bk_editor_settings settings_plain(const blk_editor_settings *settings) {
+    BK_ASSERT(settings_are_good(settings));
+    const uint32_t flags = settings->flags;
+    const uint32_t tab_size = usual_or(settings->tab_size, TAB_SIZE_USUAL);
+    return (bk_editor_settings){
+        .tab_size = tab_size,
+        .indent_size = usual_or(settings->indent_size, tab_size),
+        .cursors_limit = usual_or(settings->cursors_limit, CURSORS_USUAL),
+        .page_size = usual_or(settings->page_size, 1),
+        .is_inserting_spaces = !flag(flags, BLK_SETTING_TABS),
+        .is_sticky_tab_stops = flag(flags, BLK_SETTING_STICKY_TAB_STOPS),
+        .is_merging_overlaps = !flag(flags, BLK_SETTING_KEEPS_OVERLAPS),
+        .is_using_tab_stops = !flag(flags, BLK_SETTING_IGNORES_TAB_STOPS),
+        .is_overtyping = flag(flags, BLK_SETTING_OVERTYPE),
+        .is_trimming = !flag(flags, BLK_SETTING_KEEPS_AUTO_SPACES),
+        .auto_indent = indent_of(settings->auto_indent),
+        .close_brackets = (bk_auto_close)settings->close_brackets,
+        .close_quotes = (bk_auto_close)settings->close_quotes,
+        .close_comments = (bk_auto_close)settings->close_comments,
+        .overtype_closed = (bk_closed_edit)settings->overtype_closed,
+        .delete_closed = (bk_closed_edit)settings->delete_closed,
+        .surround = (bk_auto_surround)settings->surround,
+        .word_separators = {.text = settings->word_separators,
+            .size = (uint32_t)settings->word_separators_bytes},
+        .multi_paste = (bk_multi_paste)settings->multi_paste,
+        .is_overtyping_paste = !flag(flags, BLK_SETTING_PASTE_INSERTS),
+        .is_cutting_lines = !flag(flags, BLK_SETTING_EMPTY_CUTS_NOTHING),
+        .is_comment_spaced = !flag(flags, BLK_SETTING_COMMENT_NO_SPACE),
+        .is_comment_skipping_blank = !flag(flags, BLK_SETTING_COMMENT_BLANKS),
+        .compare = NULL,
+        .compare_context = NULL,
+    };
+}
+
+static bk_editor_settings settings_inside(api_editor *self, const blk_editor_settings *settings) {
+    BK_ASSERT(self != NULL);
+    bk_editor_settings inside = settings_plain(settings);
+    BK_ASSERT(inside.compare == NULL);
+    self->compare = settings->compare;
+    self->compare_context = settings->compare_context;
+    if (settings->compare != NULL) {
+        inside.compare = api_compare;
+        inside.compare_context = self;
+    }
+    return inside;
+}
+
+blk_result blk_editor_settings_set(blk_editor *editor, const blk_editor_settings *settings) {
+    api_editor *self = api_of(editor);
+    BK_ASSERT(settings != NULL);
+    if (!settings_are_good(settings)) return BLK_INVALID;
+    self->editor.settings = settings_inside(self, settings);
+    BK_ASSERT(self->editor.settings.tab_size > 0);
+    return BLK_OK;
+}
+
+// Making and destroying --------------------------------------------------------------------------
+
+static bool options_are_good(const blk_editor_options *options) {
+    BK_ASSERT(options != NULL);
+    if (options->size != sizeof(*options) || options->reserved != 0) return false;
+    if (options->document == NULL) return false;
+    if (options->cursors_max >= UINT32_MAX / 4U) return false;
+    if (options->allocator.allocate == NULL || options->allocator.release == NULL) return false;
+    return settings_are_good(&options->settings);
+}
+
+static bk_editor_options options_inside(const blk_editor_options *options) {
+    BK_ASSERT(options_are_good(options));
+    const bk_lexer_limits lexer = bk_lexer_limits_usual();
+    const uint32_t selections = usual_or(options->undo_selections_max, SELECTIONS_USUAL);
+    BK_ASSERT(lexer.ways_max > 0);
+    return (bk_editor_options){
+        .document = bk_api_document(options->document),
+        .cursors_max = usual_or(options->cursors_max, CURSORS_USUAL),
+        .edits_max = usual_or(options->edits_max, EDITS_USUAL),
+        .text_bytes_max = usual_or(options->text_bytes_max, TEXT_BYTES_USUAL),
+        .undo_groups_max = usual_or(options->undo_groups_max, UNDO_GROUPS_USUAL),
+        .undo_selections_max = selections,
+        .line_bytes_max = usual_or(options->line_bytes_max, LINE_BYTES_USUAL),
+        .pattern_ways_max = lexer.ways_max,
+        .pattern_marks_words = lexer.marks_words,
+        .closed_max = usual_or(options->closed_max, CLOSED_USUAL),
+        .compose_bytes_max = usual_or(options->compose_bytes_max, LINE_BYTES_USUAL),
+        .sort_lines_max = usual_or(options->sort_lines_max, SORT_LINES_USUAL),
+        .cursor_undo_selections_max = usual_or(
+            options->cursor_undo_selections_max, SELECTIONS_USUAL),
+        .settings = settings_plain(&options->settings),
+    };
+}
+
+// The same layout when it measures and when it makes.
+static api_editor *api_layout(bk_arena *arena, const bk_editor_options *inside) {
+    BK_ASSERT(inside->cursors_max > 0);
+    api_editor *self = bk_arena_take(arena, sizeof(api_editor), alignof(api_editor));
+    const uint64_t cursors = inside->cursors_max;
+    bk_selection *selections = bk_arena_take(
+        arena, sizeof(bk_selection) * cursors, alignof(bk_selection));
+    bk_name *texts = bk_arena_take(arena, sizeof(bk_name) * cursors, alignof(bk_name));
+    const bk_editor editor = bk_editor_create(arena, inside);
+    if (bk_arena_is_measuring(arena)) return NULL;
+    BK_ASSERT(self != NULL);
+    self->editor = editor;
+    self->selections = selections;
+    self->texts = texts;
+    self->cursors_max = inside->cursors_max;
+    return self;
+}
+
+blk_result blk_editor_create(const blk_editor_options *options, blk_editor **editor) {
+    BK_ASSERT(options != NULL);
+    BK_ASSERT(editor != NULL);
+    if (!options_are_good(options)) return BLK_INVALID;
+    const bk_editor_options inside = options_inside(options);
+    bk_arena arena = bk_arena_measure();
+    (void)api_layout(&arena, &inside);
+    const uint64_t size_bytes = arena.used_bytes;
+    if (size_bytes > SIZE_MAX) return BLK_OUT_OF_MEMORY;
+    void *memory = options->allocator.allocate(
+        options->allocator.context, size_bytes, BK_ARENA_ALIGNMENT_BYTES_MAX);
+    if (memory == NULL) return BLK_OUT_OF_MEMORY;
+    arena = bk_arena_open(memory, size_bytes);
+    api_editor *self = api_layout(&arena, &inside);
+    bk_arena_seal(&arena);
+    BK_ASSERT((void *)self == memory);
+    self->allocator = options->allocator;
+    self->size_bytes = size_bytes;
+    self->editor.settings = settings_inside(self, &options->settings);
+    *editor = (blk_editor *)self;
+    return BLK_OK;
+}
+
+void blk_editor_destroy(blk_editor *editor) {
+    api_editor *self = api_of(editor);
+    const blk_allocator allocator = self->allocator;
+    const uint64_t size_bytes = self->size_bytes;
+    BK_ASSERT(size_bytes >= sizeof(*self));
+    bk_editor_leave(&self->editor);
+    BK_ASSERT(self->editor.anchors_count == 0);
+    bk_memory_allow(self, size_bytes);
+    allocator.release(allocator.context, self, size_bytes, BK_ARENA_ALIGNMENT_BYTES_MAX);
+}
+
+blk_result blk_editor_language_set(
+    blk_editor *editor, const blk_languages *languages, uint32_t language) {
+    api_editor *self = api_of(editor);
+    if (language == BLK_LANGUAGE_UNKNOWN) {
+        bk_editor_language(&self->editor, NULL, BK_INDEX_NONE);
+        return BLK_OK;
+    }
+    if (languages == NULL) return BLK_INVALID;
+    const bk_languages *inside = (const bk_languages *)languages;
+    BK_ASSERT(inside->count > 0);
+    if (language >= inside->count) return BLK_INVALID;
+    bk_editor_language(&self->editor, inside, language);
+    BK_ASSERT(self->editor.language == language);
+    return BLK_OK;
+}
+
+void blk_editor_focus_set(blk_editor *editor, uint32_t has_focus) {
+    api_editor *self = api_of(editor);
+    BK_ASSERT(has_focus <= 1U);
+    bk_editor_focus(&self->editor, has_focus != 0);
+}
+
+// Places -----------------------------------------------------------------------------------------
+
+static bool spot_of(const bk_reader *reader, uint64_t place, bk_spot *spot) {
+    BK_ASSERT(reader != NULL);
+    BK_ASSERT(spot != NULL);
+    if (!bk_reader_is_place(reader, place)) return false;
+    *spot = bk_executor_spot(reader, place);
+    BK_ASSERT(bk_executor_byte(reader, *spot) == place);
+    return true;
+}
+
+uint32_t blk_editor_selections(
+    blk_editor *editor, blk_selection *selections, uint32_t selections_max) {
+    api_editor *self = api_of(editor);
+    BK_ASSERT(selections != NULL || selections_max == 0);
+    const uint32_t count = bk_editor_selections(&self->editor, self->selections, self->cursors_max);
+    BK_ASSERT(count > 0);
+    BK_ASSERT(count <= self->cursors_max);
+    const bk_reader reader = bk_document_reader(self->editor.document);
+    for (uint32_t index = 0; index < count && index < selections_max; index += 1) {
+        selections[index] = (blk_selection){
+            .anchor = bk_executor_byte(&reader, self->selections[index].anchor),
+            .cursor = bk_executor_byte(&reader, self->selections[index].place),
+        };
+    }
+    return count;
+}
+
+static bool editor_answer_is_good(const blk_editor_answer *answer) {
+    _Static_assert(sizeof(blk_editor_answer) == 24, "a hole would go to the app without a value");
+    return answer == NULL || answer->size == sizeof(*answer);
+}
+
+static blk_result editor_answer_give(const bk_done *done, blk_editor_answer *answer) {
+    BK_ASSERT(done != NULL);
+    BK_ASSERT(done->result != BK_OK || done->answer.missing_bytes == 0);
+    if (answer != NULL) {
+        BK_ASSERT(answer->size == sizeof(*answer));
+        *answer = (blk_editor_answer){
+            .size = sizeof(*answer),
+            .cursors_left_out = done->cursors_left_out,
+            .missing_bytes = done->answer.missing_bytes,
+            .undo_forgotten = done->answer.forgotten_records,
+            .is_almost_full = done->answer.is_almost_full ? 1U : 0U,
+        };
+    }
+    return bk_api_result(done->result);
+}
+
+blk_result blk_editor_select(blk_editor *editor, const blk_selection *selections, uint32_t count,
+    blk_editor_answer *answer) {
+    api_editor *self = api_of(editor);
+    BK_ASSERT(selections != NULL || count == 0);
+    if (count == 0 || count > self->cursors_max || !editor_answer_is_good(answer))
+        return BLK_INVALID;
+    const bk_reader reader = bk_document_reader(self->editor.document);
+    for (uint32_t index = 0; index < count; index += 1) {
+        bk_selection *inside = &self->selections[index];
+        if (!spot_of(&reader, selections[index].anchor, &inside->anchor)) return BLK_INVALID;
+        if (!spot_of(&reader, selections[index].cursor, &inside->place)) return BLK_INVALID;
+    }
+    bk_done done = bk_editor_select(&self->editor, self->selections, count);
+    BK_ASSERT(done.cursors_left_out < count);
+    // Selecting edits nothing: only the cursors change.
+    done.result = BK_OK;
+    return editor_answer_give(&done, answer);
+}
+
+// Commands ---------------------------------------------------------------------------------------
+
+// The ways of words, cases and comments, by the command.
+static uint32_t ways_of(uint32_t kind) {
+    BK_ASSERT(kind <= BLK_DO_REDO);
+    switch (kind) {
+    case BLK_DO_WORD_LEFT:
+    case BLK_DO_WORD_RIGHT:
+    case BLK_DO_WORD_DELETE_LEFT:
+    case BLK_DO_WORD_DELETE_RIGHT:
+        return BLK_WORD_PART + 1U;
+    case BLK_DO_CASE:
+        return BLK_CASE_KEBAB + 1U;
+    case BLK_DO_LINE_COMMENT:
+        return BLK_COMMENT_REMOVE + 1U;
+    default:
+        return 1U;
+    }
+}
+
+static bool command_is_good(const blk_editor_command *command) {
+    BK_ASSERT(command != NULL);
+    if (command->size != sizeof(*command)) return false;
+    if (command->kind > BLK_DO_REDO || (command->flags & ~HOWS_ALL) != 0) return false;
+    if (command->way >= ways_of(command->kind)) return false;
+    if (command->text == NULL && command->text_bytes > 0) return false;
+    if (command->text_bytes > UINT32_MAX) return false;
+    if (command->texts == NULL && command->texts_count > 0) return false;
+    for (uint32_t index = 0; index < command->texts_count; index += 1) {
+        const blk_piece *piece = &command->texts[index];
+        if (piece->text == NULL && piece->text_bytes > 0) return false;
+        if (piece->text_bytes > UINT32_MAX) return false;
+    }
+    BK_ASSERT(command->kind <= BLK_DO_REDO);
+    return true;
+}
+
+static bk_do command_inside(api_editor *self, const blk_editor_command *command, bk_spot spot) {
+    BK_ASSERT(command_is_good(command));
+    const uint32_t flags = command->flags;
+    // More texts than cursors cannot be one for each: the whole text goes to each cursor.
+    const bool has_texts = command->texts_count > 0 && command->texts_count <= self->cursors_max;
+    for (uint32_t index = 0; has_texts && index < command->texts_count; index += 1) {
+        self->texts[index] = (bk_name){
+            .text = command->texts[index].text, .size = (uint32_t)command->texts[index].text_bytes};
+    }
+    BK_ASSERT(command->text_bytes <= UINT32_MAX);
+    return (bk_do){
+        .kind = (bk_do_kind)command->kind,
+        .count = command->count,
+        .spot = spot,
+        .visible = command->visible,
+        .is_selecting = flag(flags, BLK_HOW_SELECTING),
+        .is_sticky = flag(flags, BLK_HOW_STICKY),
+        .is_paged = flag(flags, BLK_HOW_PAGED),
+        .is_whole_line = flag(flags, BLK_HOW_WHOLE_LINE),
+        .is_continuing = flag(flags, BLK_HOW_CONTINUING),
+        .is_keyboard = flag(flags, BLK_HOW_KEYBOARD),
+        .is_whole_line_text = flag(flags, BLK_HOW_WHOLE_LINE_TEXT),
+        .is_block = flag(flags, BLK_HOW_BLOCK),
+        .text = command->text,
+        .text_bytes = (uint32_t)command->text_bytes,
+        .texts = has_texts ? self->texts : NULL,
+        .texts_count = has_texts ? command->texts_count : 0,
+        .units_before = command->units_before,
+        .units_after = command->units_after,
+        .units_moved = command->units_moved,
+        .word = (bk_word_way)command->way,
+        .is_spacing = flag(flags, BLK_HOW_SPACING),
+        .is_word_only = flag(flags, BLK_HOW_WORD_ONLY),
+        .is_down = flag(flags, BLK_HOW_DOWN),
+        .case_way = (bk_case_way)command->way,
+        .comment_way = (bk_comment_way)command->way,
+        .is_auto_save = flag(flags, BLK_HOW_AUTO_SAVE),
+    };
+}
+
+blk_result blk_editor_do(
+    blk_editor *editor, const blk_editor_command *command, blk_editor_answer *answer) {
+    api_editor *self = api_of(editor);
+    BK_ASSERT(command != NULL);
+    if (!command_is_good(command) || !editor_answer_is_good(answer)) return BLK_INVALID;
+    bk_spot spot = {.line = {0}, .column = 0};
+    const bk_reader reader = bk_document_reader(self->editor.document);
+    if (!spot_of(&reader, command->place, &spot)) return BLK_INVALID;
+    const bk_do inside = command_inside(self, command, spot);
+    const bk_done done = bk_editor_do(&self->editor, &inside);
+    BK_ASSERT(done.cursors_left_out < self->cursors_max);
+    return editor_answer_give(&done, answer);
+}

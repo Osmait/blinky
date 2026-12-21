@@ -343,6 +343,28 @@ selections before the call are copied to room of `cursors_max` selections, becau
 | Texts of brackets of a language | Over 128 texts, or 64 pairs of `brackets` for electric brackets, the rest are not brackets |
 | A line for brackets and pairs | Longer than `line_bytes_max`: it has no brackets, and a letter typed on it does not close a pair, change the indentation, nor act as an electric bracket |
 
+## The API of the editor
+
+`blinky.h` shows the editor behind `#define BLK_UNSTABLE`: it may change in any version until it is stable. Each
+editor is one block that the allocator of the app gives, once, when it is made: the struct that the app holds, and
+everything of the table of "Memory of an editor". Its limits come in `blk_editor_options`, and zero is the usual one.
+Its anchors are in its document, two for each cursor, so the document has to have room for them, and an editor is
+destroyed before its document.
+
+| Who | Owns | Until |
+| --- | --- | --- |
+| The app | The document, the languages, the separators of words, and the text of each command | The editor is destroyed, or the call returns for the text of a command |
+| The editor | Its block, its anchors in the document | It is destroyed |
+
+With the usual limits an editor takes 9.4 MiB, most of it room for the text that one command writes, the
+lines that it sorts and the selections that undo keeps; with `cursors_max` 64 it is 6.4 MiB. Its anchors are
+two of the document for each cursor: a cursor past the room of anchors of the document still works, but
+does not follow the edits of others.
+
+Places are bytes of the text, as everywhere in the API, and the editor turns them into lines and bytes of a line. A
+setting that is zero is the one of Monaco: the flags say what differs from it. The commands are the ones of `bk_do`,
+with the same numbers, and the ways of words, cases and comments in one field.
+
 ## How it is checked
 
 - **The tests of Monaco, recorded** (G2.1): `oracle/cursor.mjs` runs them in Chromium without a window and saves each

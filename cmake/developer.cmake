@@ -57,6 +57,7 @@ else()
   target_link_libraries(api_colours_test PRIVATE blinky_grammars)
   blinky_test(api_convert_test tests/api/convert_test.c)
   blinky_test(api_document_test tests/api/document_test.c tests/text/app.c)
+  blinky_test(api_editor_test tests/api/editor_test.c tests/text/app.c)
   blinky_test(api_layout_test tests/api/layout_test.c tools/json/json.c)
   target_include_directories(api_layout_test PRIVATE tools/json)
   blinky_test(api_text_test tests/api/text_test.c tests/text/app.c)
@@ -215,6 +216,10 @@ if(NOT BLK_SANITIZERS AND NOT CMAKE_SYSTEM_NAME STREQUAL "Generic")
     string(REGEX REPLACE "[0-9]+" "" kind "${language}")
     add_test(NAME header_${language} COMMAND ${CMAKE_C_COMPILER} -x ${kind} -std=${language} -Wall
       -Wextra -Wpedantic -Werror -fsyntax-only "${PROJECT_SOURCE_DIR}/include/blinky.h")
+    # And the part that may still change.
+    add_test(NAME header_unstable_${language} COMMAND ${CMAKE_C_COMPILER} -x ${kind}
+      -std=${language} -Wall -Wextra -Wpedantic -Werror -fsyntax-only -DBLK_UNSTABLE
+      "${PROJECT_SOURCE_DIR}/include/blinky.h")
   endforeach()
 endif()
 

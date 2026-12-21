@@ -110,6 +110,21 @@ static void world_check(world *self, const char *expected, uint32_t column) {
     TEST_CHECK(selection.place.column == column);
 }
 
+// An editor that goes gives back the anchors of its cursors and of the pairs that it closed.
+static void leaving_gives_back_the_anchors(void) {
+    world self;
+    world_open(&self, "", 8);
+    TEST_CHECK(self.document->anchors.count_used == 2);
+    world_type(&self, "(");
+    TEST_CHECK(self.editor.closed.count == 1);
+    TEST_CHECK(self.document->anchors.count_used > 2);
+    bk_editor_leave(&self.editor);
+    TEST_CHECK(self.document->anchors.count_used == 0);
+    TEST_CHECK(self.editor.closed.count == 0);
+    TEST_CHECK(self.editor.anchors_count == 0);
+    world_close(&self);
+}
+
 // A bracket closes, its close is typed over, and Backspace between the two takes both.
 static void brackets_close_and_open(void) {
     world self;
@@ -253,6 +268,7 @@ int main(void) {
         TEST_CASE(selections_get_surrounded),
         TEST_CASE(long_lines_close_nothing),
         TEST_CASE(what_is_closed_stays_true),
+        TEST_CASE(leaving_gives_back_the_anchors),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

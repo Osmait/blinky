@@ -28,6 +28,7 @@ set(blinky_sources
   src/api/colours.c
   src/api/convert.c
   src/api/document.c
+  src/api/editor.c
   src/api/layout.c
   src/api/text.c
   src/base/arena.c

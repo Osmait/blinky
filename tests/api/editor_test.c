@@ -1,0 +1,376 @@
+// Only with `blinky.h`, as an app. What each command does inside has its own tests in
+// `tests/edit`, and the replay of the tests of Monaco.
+#define BLK_UNSTABLE
+#include "blinky.h"
+
+#include "edit/editor.h"
+#include "rules/language.h"
+#include "test.h"
+#include "text/app.h"
+
+#include <stddef.h>
+#include <stdint.h>
+#include <string.h>
+
+#define CURSORS_MAX 16U
+
+static const uint8_t *letters(const char *text) {
+    return (const uint8_t *)text;
+}
+
+typedef struct world {
+    app_memory memory;
+    blk_document *document;
+    blk_editor *editor;
+} world;
+
+static blk_editor_options options_of(world *self) {
+    return (blk_editor_options){
+        .size = sizeof(blk_editor_options),
+        .cursors_max = CURSORS_MAX,
+        .allocator = app_allocator(&self->memory),
+        .document = self->document,
+        .settings = {.size = sizeof(blk_editor_settings)},
+    };
+}
+
+static void world_open_with(world *self, const char *text, const blk_editor_settings *settings) {
+    self->memory = (app_memory){.allocations = 0};
+    const blk_document_options document = {
+        .size = sizeof(document),
+        .allocator = app_allocator(&self->memory),
+        .text = letters(text),
+        .text_bytes = strlen(text),
+        .text_bytes_max = 65536,
+    };
+    TEST_CHECK(blk_document_create(&document, &self->document) == BLK_OK);
+    blk_editor_options options = options_of(self);
+    if (settings != NULL) options.settings = *settings;
+    TEST_CHECK(blk_editor_create(&options, &self->editor) == BLK_OK);
+    TEST_CHECK(self->memory.alive == 2);
+}
+
+static void world_open(world *self, const char *text) {
+    world_open_with(self, text, NULL);
+}
+
+static void world_close(world *self) {
+    blk_editor_destroy(self->editor);
+    TEST_CHECK(self->memory.alive == 1);
+    TEST_CHECK(blk_document_destroy(self->document) == BLK_OK);
+    TEST_CHECK(self->memory.alive == 0);
+}
+
+static void text_is(const world *self, const char *expected) {
+    uint8_t buffer[256];
+    uint64_t size = 0;
+    TEST_CHECK(blk_text_read(blk_document_text(self->document), 0, buffer, sizeof(buffer), &size) ==
+               BLK_OK);
+    TEST_CHECK(size == strlen(expected));
+    TEST_CHECK(memcmp(buffer, expected, (size_t)size) == 0);
+}
+
+static void selects(world *self, uint64_t anchor, uint64_t cursor) {
+    blk_selection selection = {.anchor = 99, .cursor = 99};
+    TEST_CHECK(blk_editor_selections(self->editor, &selection, 1) == 1);
+    TEST_CHECK(selection.anchor == anchor);
+    TEST_CHECK(selection.cursor == cursor);
+}
+
+static blk_result run_with(world *self, uint32_t kind, uint32_t flags, const char *text) {
+    const blk_editor_command command = {
+        .size = sizeof(command),
+        .kind = kind,
+        .flags = flags,
+        .text = text == NULL ? NULL : letters(text),
+        .text_bytes = text == NULL ? 0 : strlen(text),
+    };
+    return blk_editor_do(self->editor, &command, NULL);
+}
+
+static blk_result run(world *self, uint32_t kind) {
+    return run_with(self, kind, 0, NULL);
+}
+
+static void what_an_app_does_all_day(void) {
+    world self;
+    world_open(&self, "one\ntwo");
+    selects(&self, 0, 0);
+    blk_editor_focus_set(self.editor, 1);
+    blk_editor_answer answer = {.size = sizeof(answer)};
+    const blk_editor_command typing = {
+        .size = sizeof(typing), .kind = BLK_DO_TYPE, .text = letters("x"), .text_bytes = 1};
+    TEST_CHECK(blk_editor_do(self.editor, &typing, &answer) == BLK_OK);
+    TEST_CHECK(answer.cursors_left_out == 0);
+    TEST_CHECK(answer.missing_bytes == 0);
+    text_is(&self, "xone\ntwo");
+    selects(&self, 1, 1);
+    TEST_CHECK(run(&self, BLK_DO_DOWN) == BLK_OK);
+    selects(&self, 6, 6);
+    TEST_CHECK(run_with(&self, BLK_DO_HOME, BLK_HOW_SELECTING, NULL) == BLK_OK);
+    selects(&self, 6, 5);
+    TEST_CHECK(run(&self, BLK_DO_DELETE_LEFT) == BLK_OK);
+    text_is(&self, "xone\nwo");
+    selects(&self, 5, 5);
+    TEST_CHECK(run(&self, BLK_DO_UNDO) == BLK_OK);
+    text_is(&self, "xone\ntwo");
+    selects(&self, 6, 5);
+    TEST_CHECK(run(&self, BLK_DO_REDO) == BLK_OK);
+    text_is(&self, "xone\nwo");
+    TEST_CHECK(run(&self, BLK_DO_REDO) == BLK_NOTHING_TO_DO);
+    world_close(&self);
+}
+
+// Two cursors take a line each of a paste, and the app sees both.
+static void cursors_and_paste(void) {
+    world self;
+    world_open(&self, "ab\ncd");
+    const blk_selection two[2] = {{.anchor = 2, .cursor = 2}, {.anchor = 5, .cursor = 5}};
+    TEST_CHECK(blk_editor_select(self.editor, two, 2, NULL) == BLK_OK);
+    const blk_piece pieces[2] = {{letters("1"), 1}, {letters("2"), 1}};
+    const blk_editor_command paste = {.size = sizeof(paste),
+        .kind = BLK_DO_PASTE,
+        .text = letters("1\n2"),
+        .text_bytes = 3,
+        .texts = pieces,
+        .texts_count = 2};
+    TEST_CHECK(blk_editor_do(self.editor, &paste, NULL) == BLK_OK);
+    text_is(&self, "ab1\ncd2");
+    blk_selection selections[4];
+    TEST_CHECK(blk_editor_selections(self.editor, selections, 4) == 2);
+    TEST_CHECK(selections[0].cursor == 3);
+    TEST_CHECK(selections[1].cursor == 7);
+    TEST_CHECK(blk_editor_selections(self.editor, selections, 1) == 2);
+    world_close(&self);
+}
+
+// What the app sets: tabs, separators of words, and its own order of lines.
+static char compare_context[] = "context";
+
+static int32_t backwards(
+    void *context, const uint8_t *a, uint64_t a_bytes, const uint8_t *b, uint64_t b_bytes) {
+    TEST_CHECK(context == compare_context);
+    const int32_t order = memcmp(a, b, (size_t)(a_bytes < b_bytes ? a_bytes : b_bytes));
+    if (order != 0) return -order;
+    return a_bytes == b_bytes ? 0 : (a_bytes < b_bytes ? 1 : -1);
+}
+
+static void settings_of_the_app(void) {
+    world self;
+    const blk_editor_settings settings = {.size = sizeof(settings),
+        .flags = BLK_SETTING_TABS,
+        .word_separators = letters("-"),
+        .word_separators_bytes = 1,
+        .compare = backwards,
+        .compare_context = compare_context};
+    world_open_with(&self, "a-b\nc\nb", &settings);
+    TEST_CHECK(run(&self, BLK_DO_TAB) == BLK_OK);
+    text_is(&self, "\ta-b\nc\nb");
+    TEST_CHECK(run(&self, BLK_DO_UNDO) == BLK_OK);
+    const blk_editor_command word = {
+        .size = sizeof(word), .kind = BLK_DO_WORD_RIGHT, .way = BLK_WORD_END};
+    TEST_CHECK(blk_editor_do(self.editor, &word, NULL) == BLK_OK);
+    selects(&self, 1, 1);
+    TEST_CHECK(run(&self, BLK_DO_SELECT_ALL) == BLK_OK);
+    TEST_CHECK(run(&self, BLK_DO_SORT_LINES) == BLK_OK);
+    text_is(&self, "c\nb\na-b");
+    blk_editor_settings spaces = settings;
+    spaces.flags = 0;
+    spaces.compare = NULL;
+    TEST_CHECK(blk_editor_settings_set(self.editor, &spaces) == BLK_OK);
+    TEST_CHECK(run(&self, BLK_DO_SORT_LINES) == BLK_OK);
+    text_is(&self, "a-b\nb\nc");
+    world_close(&self);
+}
+
+static void wrong_options_are_invalid(void) {
+    world self;
+    world_open(&self, "é");
+    blk_editor *editor = NULL;
+    blk_editor_options options = options_of(&self);
+    options.size = 4;
+    TEST_CHECK(blk_editor_create(&options, &editor) == BLK_INVALID);
+    options = options_of(&self);
+    options.reserved = 1;
+    TEST_CHECK(blk_editor_create(&options, &editor) == BLK_INVALID);
+    options = options_of(&self);
+    options.document = NULL;
+    TEST_CHECK(blk_editor_create(&options, &editor) == BLK_INVALID);
+    options = options_of(&self);
+    options.settings.size = 0;
+    TEST_CHECK(blk_editor_create(&options, &editor) == BLK_INVALID);
+    options = options_of(&self);
+    self.memory.fails_at = self.memory.allocations + 1U;
+    TEST_CHECK(blk_editor_create(&options, &editor) == BLK_OUT_OF_MEMORY);
+    TEST_CHECK(editor == NULL);
+
+    blk_editor_settings settings = {.size = sizeof(settings), .flags = 1024};
+    TEST_CHECK(blk_editor_settings_set(self.editor, &settings) == BLK_INVALID);
+    const uint32_t settings_wrong[] = {
+        offsetof(blk_editor_settings, auto_indent),
+        offsetof(blk_editor_settings, close_brackets),
+        offsetof(blk_editor_settings, close_quotes),
+        offsetof(blk_editor_settings, close_comments),
+        offsetof(blk_editor_settings, overtype_closed),
+        offsetof(blk_editor_settings, delete_closed),
+        offsetof(blk_editor_settings, surround),
+        offsetof(blk_editor_settings, multi_paste),
+        offsetof(blk_editor_settings, tab_size),
+    };
+    for (uint32_t index = 0; index < sizeof(settings_wrong) / sizeof(settings_wrong[0]);
+        index += 1) {
+        settings = (blk_editor_settings){.size = sizeof(settings)};
+        const uint32_t wrong = 101;
+        memcpy((uint8_t *)&settings + settings_wrong[index], &wrong, sizeof(wrong));
+        TEST_CHECK(blk_editor_settings_set(self.editor, &settings) == BLK_INVALID);
+    }
+    settings = (blk_editor_settings){.size = sizeof(settings), .word_separators_bytes = 1};
+    TEST_CHECK(blk_editor_settings_set(self.editor, &settings) == BLK_INVALID);
+    TEST_CHECK(blk_editor_language_set(self.editor, NULL, 0) == BLK_INVALID);
+    TEST_CHECK(blk_editor_language_set(self.editor, NULL, BLK_LANGUAGE_UNKNOWN) == BLK_OK);
+    world_close(&self);
+}
+
+static void wrong_commands_are_invalid(void) {
+    world self;
+    world_open(&self, "é");
+    TEST_CHECK(run(&self, BLK_DO_REDO + 1U) == BLK_INVALID);
+    TEST_CHECK(run_with(&self, BLK_DO_LEFT, 4096, NULL) == BLK_INVALID);
+    const blk_editor_command way = {.size = sizeof(way), .kind = BLK_DO_CASE, .way = 7};
+    TEST_CHECK(blk_editor_do(self.editor, &way, NULL) == BLK_INVALID);
+    const blk_editor_command middle = {.size = sizeof(middle), .kind = BLK_DO_MOVE_TO, .place = 1};
+    TEST_CHECK(blk_editor_do(self.editor, &middle, NULL) == BLK_INVALID);
+    const blk_editor_command past = {.size = sizeof(past), .kind = BLK_DO_MOVE_TO, .place = 3};
+    TEST_CHECK(blk_editor_do(self.editor, &past, NULL) == BLK_INVALID);
+    const blk_editor_command no_text = {
+        .size = sizeof(no_text), .kind = BLK_DO_TYPE, .text_bytes = 1};
+    TEST_CHECK(blk_editor_do(self.editor, &no_text, NULL) == BLK_INVALID);
+    const blk_piece piece = {.text = NULL, .text_bytes = 1};
+    const blk_editor_command no_piece = {
+        .size = sizeof(no_piece), .kind = BLK_DO_PASTE, .texts = &piece, .texts_count = 1};
+    TEST_CHECK(blk_editor_do(self.editor, &no_piece, NULL) == BLK_INVALID);
+    const blk_editor_command small = {.size = 8, .kind = BLK_DO_LEFT};
+    TEST_CHECK(blk_editor_do(self.editor, &small, NULL) == BLK_INVALID);
+    blk_editor_answer answer = {.size = 4};
+    TEST_CHECK(blk_editor_do(self.editor, &way, &answer) == BLK_INVALID);
+
+    const blk_selection inside = {.anchor = 0, .cursor = 1};
+    TEST_CHECK(blk_editor_select(self.editor, &inside, 1, NULL) == BLK_INVALID);
+    const blk_selection end = {.anchor = 0, .cursor = 2};
+    TEST_CHECK(blk_editor_select(self.editor, &end, 0, NULL) == BLK_INVALID);
+    TEST_CHECK(blk_editor_select(self.editor, &end, CURSORS_MAX + 1U, NULL) == BLK_INVALID);
+    TEST_CHECK(blk_editor_select(self.editor, &end, 1, NULL) == BLK_OK);
+    selects(&self, 0, 2);
+    world_close(&self);
+}
+
+// The cursors follow what others write in the document, and an editor that goes leaves no
+// anchors behind.
+static void edits_of_others(void) {
+    world self;
+    world_open(&self, "abc");
+    const blk_selection one = {.anchor = 1, .cursor = 2};
+    TEST_CHECK(blk_editor_select(self.editor, &one, 1, NULL) == BLK_OK);
+    const blk_edit edit = {.start = 0, .end = 0, .text = letters("XY"), .text_bytes = 2};
+    const blk_command command = {.size = sizeof(command), .edits = &edit, .count = 1};
+    TEST_CHECK(blk_document_edit(self.document, &command, NULL) == BLK_OK);
+    selects(&self, 3, 4);
+    world_close(&self);
+}
+
+// Inside, as the core has them: each setting of the app reaches its own one.
+static const bk_editor_settings *inside(const world *self) {
+    return &((const bk_editor *)(const void *)self->editor)->settings;
+}
+
+static void every_setting_reaches_the_core(void) {
+    world self;
+    world_open(&self, "");
+    const bk_editor_settings *settings = inside(&self);
+    TEST_CHECK(settings->tab_size == 4 && settings->indent_size == 4);
+    TEST_CHECK(settings->cursors_limit == 10000 && settings->page_size == 1);
+    TEST_CHECK(settings->is_inserting_spaces && !settings->is_sticky_tab_stops);
+    TEST_CHECK(settings->is_merging_overlaps && settings->is_using_tab_stops);
+    TEST_CHECK(!settings->is_overtyping && settings->is_trimming);
+    TEST_CHECK(settings->is_overtyping_paste && settings->is_cutting_lines);
+    TEST_CHECK(settings->is_comment_spaced && settings->is_comment_skipping_blank);
+    TEST_CHECK(settings->auto_indent == BK_LEVEL_FULL);
+    TEST_CHECK(settings->word_separators.text == NULL && settings->compare == NULL);
+    const blk_editor_settings all = {.size = sizeof(all),
+        .flags = 1023,
+        .tab_size = 2,
+        .indent_size = 3,
+        .cursors_limit = 5,
+        .page_size = 6,
+        .auto_indent = BLK_INDENT_KEEP,
+        .close_brackets = BLK_CLOSE_ALWAYS,
+        .close_quotes = BLK_CLOSE_BEFORE_WHITESPACE,
+        .close_comments = BLK_CLOSE_NEVER,
+        .overtype_closed = BLK_CLOSED_ALWAYS,
+        .delete_closed = BLK_CLOSED_NEVER,
+        .surround = BLK_SURROUND_QUOTES,
+        .multi_paste = BLK_PASTE_FULL};
+    TEST_CHECK(blk_editor_settings_set(self.editor, &all) == BLK_OK);
+    TEST_CHECK(settings->tab_size == 2 && settings->indent_size == 3);
+    TEST_CHECK(settings->cursors_limit == 5 && settings->page_size == 6);
+    TEST_CHECK(!settings->is_inserting_spaces && settings->is_sticky_tab_stops);
+    TEST_CHECK(!settings->is_merging_overlaps && !settings->is_using_tab_stops);
+    TEST_CHECK(settings->is_overtyping && !settings->is_trimming);
+    TEST_CHECK(!settings->is_overtyping_paste && !settings->is_cutting_lines);
+    TEST_CHECK(!settings->is_comment_spaced && !settings->is_comment_skipping_blank);
+    TEST_CHECK(settings->auto_indent == BK_LEVEL_KEEP);
+    TEST_CHECK(settings->close_brackets == BK_CLOSE_ALWAYS);
+    TEST_CHECK(settings->close_quotes == BK_CLOSE_BEFORE_WHITESPACE);
+    TEST_CHECK(settings->close_comments == BK_CLOSE_NEVER);
+    TEST_CHECK(settings->overtype_closed == BK_CLOSED_ALWAYS);
+    TEST_CHECK(settings->delete_closed == BK_CLOSED_NEVER);
+    TEST_CHECK(settings->surround == BK_SURROUND_QUOTES);
+    TEST_CHECK(settings->multi_paste == BK_PASTE_FULL);
+    const blk_editor_settings levels[] = {
+        {.size = sizeof(blk_editor_settings), .auto_indent = BLK_INDENT_ADVANCED},
+        {.size = sizeof(blk_editor_settings), .auto_indent = BLK_INDENT_BRACKETS},
+        {.size = sizeof(blk_editor_settings), .auto_indent = BLK_INDENT_NONE},
+    };
+    const bk_indent_level expected[] = {BK_LEVEL_ADVANCED, BK_LEVEL_BRACKETS, BK_LEVEL_NONE};
+    for (uint32_t index = 0; index < 3; index += 1) {
+        TEST_CHECK(blk_editor_settings_set(self.editor, &levels[index]) == BLK_OK);
+        TEST_CHECK(settings->auto_indent == expected[index]);
+    }
+    world_close(&self);
+}
+
+// Each way a command goes reaches the core.
+static void every_way_reaches_the_core(void) {
+    world self;
+    world_open(&self, "a");
+    // A move with every flag, which the core reads only as it needs.
+    const blk_editor_command all = {.size = sizeof(all), .kind = BLK_DO_LEFT, .flags = 4095};
+    TEST_CHECK(blk_editor_do(self.editor, &all, NULL) == BLK_OK);
+    const blk_editor_command case_way = {
+        .size = sizeof(case_way), .kind = BLK_DO_CASE, .way = BLK_CASE_UPPER};
+    TEST_CHECK(run(&self, BLK_DO_SELECT_ALL) == BLK_OK);
+    TEST_CHECK(blk_editor_do(self.editor, &case_way, NULL) == BLK_OK);
+    text_is(&self, "A");
+    const blk_editor_command lower = {
+        .size = sizeof(lower), .kind = BLK_DO_CASE, .way = BLK_CASE_LOWER};
+    TEST_CHECK(blk_editor_do(self.editor, &lower, NULL) == BLK_OK);
+    text_is(&self, "a");
+    TEST_CHECK(run_with(&self, BLK_DO_COPY_LINES, BLK_HOW_DOWN, NULL) == BLK_OK);
+    text_is(&self, "a\na");
+    selects(&self, 2, 3);
+    world_close(&self);
+}
+
+int main(void) {
+    static const test_case cases[] = {
+        TEST_CASE(what_an_app_does_all_day),
+        TEST_CASE(cursors_and_paste),
+        TEST_CASE(settings_of_the_app),
+        TEST_CASE(wrong_options_are_invalid),
+        TEST_CASE(wrong_commands_are_invalid),
+        TEST_CASE(edits_of_others),
+        TEST_CASE(every_setting_reaches_the_core),
+        TEST_CASE(every_way_reaches_the_core),
+    };
+    return test_run(cases, sizeof(cases) / sizeof(cases[0]));
+}

@@ -523,6 +523,15 @@ static void editor_untrack(bk_editor *editor) {
     editor->anchors_count = 0;
 }
 
+void bk_editor_leave(bk_editor *editor) {
+    BK_ASSERT(editor->document != NULL);
+    BK_ASSERT(editor->closed.count <= editor->closed.count_max);
+    bk_closed_clear(editor);
+    editor_untrack(editor);
+    BK_ASSERT(editor->closed.count == 0);
+    BK_ASSERT(editor->anchors_count == 0);
+}
+
 static bk_anchor editor_anchor(
     bk_editor *editor, const bk_reader *reader, bk_spot spot, bk_side side) {
     BK_ASSERT(side == BK_SIDE_BEFORE || side == BK_SIDE_AFTER);
