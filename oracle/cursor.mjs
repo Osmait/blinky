@@ -45,6 +45,10 @@ const added = {
 	'vs/editor/contrib/indentation/browser/indentation.js':
 		`__cursor.commandClass(ReindentLinesAction.prototype, 'run'); __cursor.commandClass(ReindentSelectedLinesAction.prototype, 'run'); `
 		+ `__cursor.contribution(AutoIndentOnPaste.prototype, 'trigger', 'autoIndentOnPaste');`,
+	'vs/editor/contrib/multicursor/browser/multicursor.js': `__cursor.commandClass(MultiCursorSelectionControllerAction.prototype, 'run'); `
+		+ `__cursor.commandClass(InsertCursorAbove.prototype, 'run'); __cursor.commandClass(InsertCursorBelow.prototype, 'run');`,
+	'vs/editor/contrib/find/browser/findState.js': '__cursor.findState(FindReplaceState.prototype);',
+	'vs/editor/contrib/find/browser/findController.js': '__cursor.findController(CommonFindController.prototype);',
 	'vs/editor/common/services/languageService.js': `__cursor.language(LanguageService.prototype, 'registerLanguage', 'register');`,
 	'vs/editor/common/languages/languageConfigurationRegistry.js':
 		`__cursor.language(LanguageConfigurationService.prototype, 'register', 'configure');`,

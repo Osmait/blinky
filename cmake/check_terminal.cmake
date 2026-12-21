@@ -4,6 +4,7 @@
 # Usage: cmake -D PROGRAM=blinky_terminal -D FOLDER=dir -P cmake/check_terminal.cmake
 string(ASCII 27 escape)
 string(ASCII 1 select_all)
+string(ASCII 4 next_match)
 string(ASCII 17 quit)
 string(ASCII 19 save)
 string(ASCII 26 undo)
@@ -37,3 +38,5 @@ drive(paste.txt "ab\r\ncd\r\n" "${select_all}${escape}[200~one\r\ntwo${escape}[2
   "one\r\ntwo")
 # Undo, and quitting without saving needs two keys.
 drive(undo.txt "a" "b${undo}c${quit}${quit}" "a")
+# Ctrl+D selects the word at the caret, and then its next match: typing replaces both.
+drive(match.txt "foo bar foo" "${next_match}${next_match}x${save}${quit}" "x bar x")

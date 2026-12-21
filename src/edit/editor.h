@@ -23,6 +23,52 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+/// `selectedTextMatchMode`: how the occurrences of a selection compare their letters.
+typedef enum bk_match_mode {
+    BK_MATCH_FIND,     // `findOptions`: with the case and whole words of find.
+    BK_MATCH_CASE,     // `caseSensitive`.
+    BK_MATCH_ANY_CASE, // `caseInsensitive`.
+} bk_match_mode;
+
+/// `FindOptionOverride`: an option of find that a session of occurrences changes while it lasts.
+typedef enum bk_override {
+    BK_OVERRIDE_NONE,
+    BK_OVERRIDE_TRUE,
+    BK_OVERRIDE_FALSE,
+} bk_override;
+
+/// `FindReplaceState`, as far as the occurrences read and change it. The app changes it with
+/// `bk_editor_find`, as the find widget does.
+typedef struct bk_find {
+    uint8_t *text; // `find_bytes_max` of room.
+    uint32_t text_bytes;
+    bool is_revealed;
+    bool is_regex; // The options as they are; the overrides change how they look.
+    bool is_whole_word;
+    bool is_matching_case;
+    uint8_t regex_override; // A `bk_override`.
+    uint8_t word_override;
+    uint8_t case_override;
+} bk_find;
+
+/// `MultiCursorSession`: what the occurrences of a selection search, from one command to the next.
+typedef struct bk_occurrences {
+    uint8_t *text;     // `find_bytes_max` of room.
+    uint8_t *room;     // Two of `find_bytes_max`: the texts of two selections, to compare them.
+    bk_selection *set; // One for each cursor: the selections that the session set last.
+    uint32_t set_count;
+    uint32_t text_bytes;
+    uint32_t bytes_max;
+    bk_selection first; // `currentMatch`: the word at the caret, which the next command takes.
+    bool is_open;
+    bool is_apart;  // `isDisconnectedFromFindController`: it started at a caret.
+    bool uses_find; // `usesFindOptions`.
+    bool is_whole_word;
+    bool is_matching_case;
+    bool has_first;
+    bool ends_on_focus; // The setting was not `findOptions` when it started.
+} bk_occurrences;
+
 /// `multiCursorPaste`: a text with a line for each cursor gives each one its line, or all of it.
 typedef enum bk_multi_paste {
     BK_PASTE_SPREAD,
@@ -67,6 +113,7 @@ typedef struct bk_editor_settings {
     bool is_comment_spaced; // As `comments.insertSpace`: a space after the mark of a comment. True.
     bool is_comment_skipping_blank; // As `comments.ignoreEmptyLines`. True.
     bool is_read_only; // As `readOnly`: commands that edit do nothing, and cursors still move.
+    bk_match_mode match_mode; // As `selectedTextMatchMode`. BK_MATCH_FIND.
     // Of the app, for sorting lines, as `Intl.Collator`. NULL compares code points.
     bk_line_compare compare;
     void *compare_context;
@@ -87,6 +134,8 @@ typedef struct bk_editor_options {
     uint32_t sort_lines_max;    // That sorting lines or deleting the duplicates looks at.
     // Of each of the two stacks of `cursorUndo` and `cursorRedo`. Zero leaves them out.
     uint32_t cursor_undo_selections_max;
+    // Of the text that find or the occurrences of a selection search. Zero leaves them out.
+    uint32_t find_bytes_max;
     bk_editor_settings settings;
 } bk_editor_options;
 
@@ -147,6 +196,8 @@ typedef struct bk_indent_view {
 
 typedef struct bk_editor {
     bk_document *document;
+    bk_find find;
+    bk_occurrences occurrences;
     bk_editor_settings settings;
     bk_cursors cursors;
     bk_column_select column_select;
@@ -183,6 +234,7 @@ typedef struct bk_editor {
     bk_selection sequence;
     bool is_in_sequence;
     bool has_focus; // Undo gives back the selections it saved, and not the ones of the anchors.
+    bool has_text_focus; // `hasTextFocus`: find, and not the editor, has what occurrences search.
     bool has_column_select; // Since the last command of column selection.
 } bk_editor;
 
@@ -300,6 +352,11 @@ typedef enum bk_do_kind {
     // tokens are ready or with `is_without_tokens`, or undo of all of it.
     BK_DO_SEQUENCE_CONTINUE,
     BK_DO_SEQUENCE_CANCEL,
+    BK_DO_ADD_NEXT_MATCH,      // `editor.action.addSelectionToNextFindMatch`.
+    BK_DO_ADD_PREVIOUS_MATCH,  // `editor.action.addSelectionToPreviousFindMatch`.
+    BK_DO_MOVE_NEXT_MATCH,     // `editor.action.moveSelectionToNextFindMatch`.
+    BK_DO_MOVE_PREVIOUS_MATCH, // `editor.action.moveSelectionToPreviousFindMatch`.
+    BK_DO_SELECT_MATCHES,      // `editor.action.selectHighlights`.
     BK_DO_INDENT_PASTED, // `AutoIndentOnPaste.trigger`: of the range in `selections`, which is one.
     BK_DO_EDITS,         // `executeEdits`: `edits` of the app, and then `selections` if any.
 } bk_do_kind;
@@ -353,6 +410,7 @@ typedef struct bk_done {
     // BK_DO_SEQUENCE_CONTINUE and BK_DO_SEQUENCE_CANCEL go on. With BK_BUSY, the sequence was
     // already open.
     bool is_open;
+    bool is_showing_find_options; // `highlightFindOptions`: the find widget shows its options.
 } bk_done;
 
 bk_editor bk_editor_create(bk_arena *arena, const bk_editor_options *options);
@@ -382,6 +440,13 @@ bk_selection bk_editor_followed(const bk_editor *editor, const bk_reader *reader
 
 /// As `setHasFocus` of Monaco.
 void bk_editor_focus(bk_editor *editor, bool has_focus);
+
+/// As `hasTextFocus` of Monaco, which the find widget reads. An app gives it with the focus; the
+/// tests of Monaco give it apart.
+void bk_editor_text_focus(bk_editor *editor, bool has_text_focus);
+
+/// New settings, as `updateOptions` of Monaco.
+void bk_editor_settings_set(bk_editor *editor, const bk_editor_settings *settings);
 
 /// The language of the text, for what Enter and typing do. `BK_INDEX_NONE` for none.
 void bk_editor_language(bk_editor *editor, const bk_languages *languages, uint32_t language);

@@ -6,7 +6,8 @@
 // select, with Ctrl they go by words, Alt+Up and Alt+Down move lines, Ctrl+Alt+Up and Ctrl+Alt+Down
 // add cursors, and Alt with the mouse adds one too. Ctrl+Z, Ctrl+Y, Ctrl+A, Ctrl+C, Ctrl+X, Ctrl+V,
 // Ctrl+K deletes lines, Ctrl+L selects them, Ctrl+J joins them, Ctrl+/ comments them, Ctrl+U goes
-// back to the cursors before, and Escape leaves one cursor.
+// back to the cursors before, Ctrl+D adds the next match of the selection or of the word, and
+// Escape leaves one cursor.
 //
 // Lines do not wrap: the view goes sideways. Without a terminal it reads the keys from its input
 // and draws nothing, which is how its test drives it.
@@ -749,6 +750,9 @@ static void key_control(app *self, uint8_t key) {
         break;
     case 0x03:
         copy(self);
+        break;
+    case 0x04:
+        run_kind(self, BLK_DO_ADD_NEXT_MATCH, 0);
         break;
     case 0x08:
         run_way(self, BLK_DO_WORD_DELETE_LEFT, 0, BLK_WORD_START);

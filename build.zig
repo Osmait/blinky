@@ -33,6 +33,7 @@ const sources = [_][]const u8{
     "src/edit/tokens.c",
     "src/edit/executor.c",
     "src/edit/indentation.c",
+    "src/edit/occurrences.c",
     "src/edit/indent.c",
     "src/edit/moves.c",
     "src/edit/paste.c",

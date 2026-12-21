@@ -164,6 +164,58 @@ static void case_lower(case_out *out, bk_name text, uint32_t start, uint32_t end
     }
 }
 
+// The letters of `toLowerCase` of a whole text, one at a time.
+typedef struct case_lowered {
+    bk_name text;
+    uint32_t at;
+    uint32_t letters[BK_LETTER_CASE_MAX];
+    uint32_t count;
+    uint32_t next;
+} case_lowered;
+
+// The next letter, or false at the end.
+static bool case_lowered_next(case_lowered *self, uint32_t *point) {
+    BK_ASSERT(self->next <= self->count);
+    BK_ASSERT(self->at <= self->text.size);
+    if (self->next == self->count) {
+        if (self->at == self->text.size) return false;
+        uint32_t bytes = 0;
+        const uint32_t read = case_point(self->text, self->at, &bytes);
+        const bool is_final = read == BK_LETTER_SIGMA &&
+                              case_is_cased_before(self->text, self->at, 0, NULL, 0) &&
+                              !case_is_cased_after(self->text, self->at + bytes, self->text.size);
+        self->letters[0] = BK_LETTER_FINAL_SIGMA;
+        self->count = is_final ? 1U : bk_letter_lower(read, self->letters);
+        self->next = 0;
+        self->at += bytes;
+    }
+    BK_ASSERT(self->count > 0);
+    BK_ASSERT(self->count <= BK_LETTER_CASE_MAX);
+    BK_ASSERT(self->next < self->count);
+    *point = self->letters[self->next];
+    self->next += 1U;
+    return true;
+}
+
+bool bk_case_is_same_lower(bk_name first, bk_name second) {
+    BK_ASSERT(first.text != NULL || first.size == 0);
+    BK_ASSERT(second.text != NULL || second.size == 0);
+    case_lowered one = {.text = first};
+    case_lowered other = {.text = second};
+    // Each letter of a text gives at most `BK_LETTER_CASE_MAX`, and each step takes one.
+    const uint64_t steps = (uint64_t)first.size * BK_LETTER_CASE_MAX + 1U;
+    for (uint64_t step = 0; step < steps; step += 1) {
+        uint32_t letter = 0;
+        uint32_t other_letter = 0;
+        const bool has = case_lowered_next(&one, &letter);
+        if (has != case_lowered_next(&other, &other_letter)) return false;
+        if (!has) return true;
+        if (letter != other_letter) return false;
+    }
+    BK_ASSERT(false);
+    return false;
+}
+
 static void case_upper(case_out *out, bk_name text, uint32_t start, uint32_t end) {
     BK_ASSERT(start <= end);
     BK_ASSERT(end <= text.size);

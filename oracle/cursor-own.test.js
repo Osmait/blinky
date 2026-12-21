@@ -22,6 +22,13 @@ import { Range } from '/out/vs/editor/common/core/range.js';
 import { javascriptIndentationRules } from '/out/vs/editor/test/common/modes/supports/indentationRules.js';
 import { CoreEditingCommands, CoreNavigationCommands } from '/out/vs/editor/browser/coreCommands.js';
 import { CursorRedo, CursorUndo, CursorUndoRedoController } from '/out/vs/editor/contrib/cursorUndo/browser/cursorUndo.js';
+import {
+	AddSelectionToNextFindMatchAction, AddSelectionToPreviousFindMatchAction, MoveSelectionToNextFindMatchAction,
+	MoveSelectionToPreviousFindMatchAction, MultiCursorSelectionController, SelectHighlightsAction,
+} from '/out/vs/editor/contrib/multicursor/browser/multicursor.js';
+import { CommonFindController } from '/out/vs/editor/contrib/find/browser/findController.js';
+import { ServiceCollection } from '/out/vs/platform/instantiation/common/serviceCollection.js';
+import { IStorageService, InMemoryStorageService } from '/out/vs/platform/storage/common/storage.js';
 
 const pairs = {
 	brackets: [['(', ')'], ['[', ']'], ['{', '}']],
@@ -519,6 +526,97 @@ suite('Blinky: paste from the keyboard', () => {
 				// Undo of the indentation, and then of the paste: two groups.
 				model.undo();
 				model.undo();
+			} finally { disposables.dispose(); }
+		});
+	}
+});
+
+// Texts of words in many cases, some whose lower case has another size or depends on what is around (the final sigma),
+// with selections, find, the focus and the setting of matching, and the five commands of occurrences, by chance.
+function occurrencesCases(count, seed) {
+	let state = seed;
+	const next = limit => {
+		state = (Math.imul(state, 1103515245) + 12345) >>> 0;
+		return (state >>> 8) % limit;
+	};
+	const words = ['foo', 'FOO', 'Foo', 'fooBar', 'ΣΑΣ', 'σας', 'σαΣ', 'İx', 'i̇x', 'ix', 'straße', 'STRASSE', 'ǅx', 'ǆx', 'a'];
+	const gaps = [' ', ' ', '.', '\t', '', '-'];
+	const modes = [undefined, 'findOptions', 'caseSensitive', 'caseInsensitive'];
+	return Array.from({ length: count }, () => {
+		const lines = Array.from({ length: 1 + next(6) }, () =>
+			Array.from({ length: next(5) }, () => words[next(words.length)] + gaps[next(gaps.length)]).join(''));
+		const steps = Array.from({ length: 3 + next(12) }, () => {
+			const kind = next(24);
+			if (kind >= 20) { return ['words', Array.from({ length: 2 + next(2) }, () => next(1000))]; }
+			if (kind < 2) {
+				const change = {};
+				if (next(2) === 0) { change.matchCase = next(2) === 0; }
+				if (next(2) === 0) { change.wholeWord = next(2) === 0; }
+				if (next(3) === 0) { change.isRevealed = next(2) === 0; }
+				if (next(3) === 0) { change.searchString = words[next(words.length)]; }
+				return ['find', change];
+			}
+			if (kind < 5) {
+				return ['select', Array.from({ length: 1 + next(3) }, () => [1 + next(6), 1 + next(12), 1 + next(6), 1 + next(12)])];
+			}
+			if (kind === 5) { return ['focus', next(3) !== 0]; }
+			if (kind === 6) { return ['type']; }
+			if (kind === 7) { return ['mode', modes[next(4)]]; }
+			if (kind === 8) { return ['down']; }
+			return ['action', next(5)];
+		});
+		return { text: lines.join('\n'), crlf: next(5) === 0, mode: modes[next(4)], focus: next(4) !== 0, steps };
+	});
+}
+
+const occurrenceActions = [new AddSelectionToNextFindMatchAction(), new AddSelectionToPreviousFindMatchAction(),
+	new MoveSelectionToNextFindMatchAction(), new MoveSelectionToPreviousFindMatchAction(), new SelectHighlightsAction()];
+
+suite('Blinky: occurrences', () => {
+	for (const [index, { text, crlf, mode, focus, steps }] of occurrencesCases(200, 31).entries()) {
+		test(`occurrences ${index}`, () => {
+			const disposables = new DisposableStore();
+			const storage = disposables.add(new InMemoryStorageService());
+			const services = createCodeEditorServices(disposables, new ServiceCollection([IStorageService, storage]));
+			const model = disposables.add(instantiateTextModel(services, text, null, {}));
+			const options = { hasTextFocus: focus };
+			if (mode !== undefined) { options.selectedTextMatchMode = mode; }
+			const editor = disposables.add(instantiateTestCodeEditor(services, model, options));
+			try {
+				if (crlf) { model.setEOL(1); }
+				const find = editor.registerAndInstantiateContribution(CommonFindController.ID, CommonFindController);
+				const controller = editor.registerAndInstantiateContribution(MultiCursorSelectionController.ID, MultiCursorSelectionController);
+				disposables.add(controller);
+				disposables.add(find);
+				const valid = (line, column) => model.validatePosition({ lineNumber: line, column });
+				for (const [kind, what] of steps) {
+					if (kind === 'find') { find.getState().change(what, false); }
+					if (kind === 'select') {
+						editor.setSelections(what.map(([a, b, c, d]) => {
+							const start = valid(a, b);
+							const end = valid(c, d);
+							return new Selection(start.lineNumber, start.column, end.lineNumber, end.column);
+						}));
+					}
+					if (kind === 'focus') {
+						editor.setHasTextFocus(what);
+						editor.getViewModel().setHasFocus(what);
+					}
+					if (kind === 'type') { editor.trigger('test', 'type', { text: 'q' }); }
+					if (kind === 'mode') { editor.updateOptions({ selectedTextMatchMode: what ?? 'findOptions' }); }
+					if (kind === 'down') { editor.runCommand(CoreNavigationCommands.CursorDown, {}); }
+					// Whole words, the n-th of all of them, so that their texts are compared.
+					if (kind === 'words') {
+						const all = [];
+						for (let line = 1; line <= model.getLineCount(); line++) {
+							for (const found of model.getLineContent(line).matchAll(/[^ .\t-]+/g)) {
+								all.push(new Selection(line, found.index + 1, line, found.index + 1 + found[0].length));
+							}
+						}
+						if (all.length > 0) { editor.setSelections(what.map(n => all[n % all.length])); }
+					}
+					if (kind === 'action') { occurrenceActions[what].run(null, editor); }
+				}
 			} finally { disposables.dispose(); }
 		});
 	}

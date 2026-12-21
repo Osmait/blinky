@@ -19,7 +19,9 @@ static const char *const phases[] = {
     "1", "2a", "2b", "3", "4", "5a", "5b", "5c", "6", "7", "8", "9", "-", "?"};
 #define PHASES (sizeof(phases) / sizeof(phases[0]))
 
-static const char *const states[] = {"pending", "ported", "different", "own", "app", "after 1.0"};
+// "skipped": a test that Monaco itself does not run (`test.skip`).
+static const char *const states[] = {
+    "pending", "ported", "different", "own", "app", "after 1.0", "skipped"};
 #define STATES (sizeof(states) / sizeof(states[0]))
 
 typedef struct ledger {
@@ -97,7 +99,7 @@ static void row_check(ledger *self, uint32_t row, bool is_feature) {
     // Once the tokens start, somebody has to have decided where each option goes.
     if (strcmp(phases[phase], "?") == 0 && is_closed(self, 1)) complain(self, row, "no phase");
     const bool needs_reason = strcmp(name, "different") == 0 || is_later ||
-                              (strcmp(name, "own") == 0);
+                              strcmp(name, "own") == 0 || strcmp(name, "skipped") == 0;
     if (needs_reason && !has(self, row, "why")) complain(self, row, "it does not say why");
     if (is_later && !has(self, row, "approved")) complain(self, row, "nobody approved it");
     if (is_feature && strcmp(name, "ported") == 0 && !is_there(self, row)) {

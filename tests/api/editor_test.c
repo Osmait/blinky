@@ -193,9 +193,6 @@ static void wrong_options_are_invalid(void) {
     options.size = 4;
     TEST_CHECK(blk_editor_create(&options, &editor) == BLK_INVALID);
     options = options_of(&self);
-    options.reserved = 1;
-    TEST_CHECK(blk_editor_create(&options, &editor) == BLK_INVALID);
-    options = options_of(&self);
     options.document = NULL;
     TEST_CHECK(blk_editor_create(&options, &editor) == BLK_INVALID);
     options = options_of(&self);
@@ -217,6 +214,8 @@ static void wrong_options_are_invalid(void) {
         offsetof(blk_editor_settings, delete_closed),
         offsetof(blk_editor_settings, surround),
         offsetof(blk_editor_settings, multi_paste),
+        offsetof(blk_editor_settings, match_mode),
+        offsetof(blk_editor_settings, reserved),
         offsetof(blk_editor_settings, tab_size),
     };
     for (uint32_t index = 0; index < sizeof(settings_wrong) / sizeof(settings_wrong[0]);
@@ -236,7 +235,7 @@ static void wrong_options_are_invalid(void) {
 static void wrong_commands_are_invalid(void) {
     world self;
     world_open(&self, "é");
-    TEST_CHECK(run(&self, BLK_DO_SEQUENCE_CANCEL + 1U) == BLK_INVALID);
+    TEST_CHECK(run(&self, BLK_DO_SELECT_MATCHES + 1U) == BLK_INVALID);
     TEST_CHECK(run_with(&self, BLK_DO_LEFT, 8192, NULL) == BLK_INVALID);
     const blk_editor_command way = {.size = sizeof(way), .kind = BLK_DO_CASE, .way = 7};
     TEST_CHECK(blk_editor_do(self.editor, &way, NULL) == BLK_INVALID);
@@ -312,8 +311,11 @@ static void every_setting_reaches_the_core(void) {
         .overtype_closed = BLK_CLOSED_ALWAYS,
         .delete_closed = BLK_CLOSED_NEVER,
         .surround = BLK_SURROUND_QUOTES,
-        .multi_paste = BLK_PASTE_FULL};
+        .multi_paste = BLK_PASTE_FULL,
+        .match_mode = BLK_MATCH_ANY_CASE};
+    TEST_CHECK(settings->match_mode == BK_MATCH_FIND);
     TEST_CHECK(blk_editor_settings_set(self.editor, &all) == BLK_OK);
+    TEST_CHECK(settings->match_mode == BK_MATCH_ANY_CASE);
     TEST_CHECK(settings->tab_size == 2 && settings->indent_size == 3);
     TEST_CHECK(settings->cursors_limit == 5 && settings->page_size == 6);
     TEST_CHECK(!settings->is_inserting_spaces && settings->is_sticky_tab_stops);
@@ -533,6 +535,44 @@ static void a_sequence_ends_with_its_editor(void) {
 }
 
 // The colours of another document are not for this editor.
+// Ctrl+D from a caret: the word, then the next one, and find shows the options of the session.
+// Changing the case of find ends it, and find looks as it is again.
+static void occurrences_and_find(void) {
+    world self;
+    world_open(&self, "foo bar foo");
+    blk_editor_focus_set(self.editor, 1);
+    blk_editor_answer answer = {.size = sizeof(answer)};
+    const blk_editor_command next = {.size = sizeof(next), .kind = BLK_DO_ADD_NEXT_MATCH};
+    TEST_CHECK(blk_editor_do(self.editor, &next, &answer) == BLK_OK);
+    selects(&self, 0, 3);
+    TEST_CHECK(answer.is_showing_find_options == 0);
+    TEST_CHECK(blk_editor_do(self.editor, &next, &answer) == BLK_OK);
+    TEST_CHECK(answer.is_showing_find_options == 1);
+    blk_selection both[2];
+    TEST_CHECK(blk_editor_selections(self.editor, both, 2) == 2);
+    TEST_CHECK(both[1].anchor == 8 && both[1].cursor == 11);
+    blk_find find = {.size = sizeof(find)};
+    TEST_CHECK(blk_editor_find_get(self.editor, &find) == BLK_OK);
+    TEST_CHECK(find.text_bytes == 3 && memcmp(find.text, "foo", 3) == 0);
+    TEST_CHECK(find.is_whole_word == 1 && find.is_matching_case == 1 && find.is_regex == 0);
+    const blk_find change = {.size = sizeof(change), .fields = BLK_FIND_MATCHING_CASE};
+    TEST_CHECK(blk_editor_find_set(self.editor, &change) == BLK_OK);
+    TEST_CHECK(blk_editor_find_get(self.editor, &find) == BLK_OK);
+    TEST_CHECK(find.is_whole_word == 0 && find.is_matching_case == 0);
+    const blk_find wrong = {.size = sizeof(wrong), .fields = 32};
+    TEST_CHECK(blk_editor_find_set(self.editor, &wrong) == BLK_INVALID);
+    const blk_find regex = {.size = sizeof(regex),
+        .fields = BLK_FIND_TEXT | BLK_FIND_REVEALED | BLK_FIND_REGEX,
+        .text = letters("b.r"),
+        .text_bytes = 3,
+        .is_revealed = 1,
+        .is_regex = 1};
+    TEST_CHECK(blk_editor_find_set(self.editor, &regex) == BLK_OK);
+    blk_editor_focus_set(self.editor, 0);
+    TEST_CHECK(run(&self, BLK_DO_SELECT_MATCHES) == BLK_UNSUPPORTED);
+    world_close(&self);
+}
+
 static void colours_of_another_document_are_invalid(void) {
     coloured self;
     coloured_open(&self);
@@ -568,6 +608,7 @@ int main(void) {
         TEST_CASE(colours_of_another_document_are_invalid),
         TEST_CASE(a_paste_waits_open),
         TEST_CASE(a_sequence_ends_with_its_editor),
+        TEST_CASE(occurrences_and_find),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

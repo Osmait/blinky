@@ -77,6 +77,8 @@ const calls = {
 			return ['paste', on, payload.text, payload.pasteOnNewLine === true, payload.multicursorText ?? null, payload.isBlock === true,
 				source === 'keyboard'];
 		}
+		// A command of the editor by its id, as `trigger` runs it.
+		if (typeof what === 'string' && !what.includes('.')) { return ['command', on, what, payload ?? null]; }
 		return undefined;
 	},
 	executeEdits: (s, on) => s.args.length === 2 || s.args[2] === null || Array.isArray(plain(s.args[2]))
@@ -100,6 +102,12 @@ const calls = {
 		return ['shift', on, isUnshift === true, options, shift.selection];
 	},
 	dispose: (s, on) => ['dispose', on],
+	// The state of find changes, as the find widget changes it: only the fields that the test gives.
+	find: (s, on) => ['find', on, plain(s.args[0])],
+	setHasTextFocus: (s, on) => ['text_focus', on, s.args[0] === true],
+	setHasFocus: (s, on) => ['focus', on, s.args[0] === true],
+	// A contribution that a test makes. The highlights of a selection are decorations, which come later.
+	contribute: (s, on) => s.args[0] === 'editor.contrib.selectionHighlighter' ? undefined : ['contribute', on, s.args[0]],
 };
 
 function stepOf(s, ids) {
@@ -143,6 +151,9 @@ function told(state, before) {
 		if (!editor || editor.closed) { return; }
 		if (JSON.stringify(old?.selections) !== JSON.stringify(editor.selections)) {
 			steps.push(['cursors', `e${id}`, editor.selections]);
+		}
+		if (editor.find && JSON.stringify(old?.find) !== JSON.stringify(editor.find)) {
+			steps.push(['find_is', `e${id}`, ...editor.find]);
 		}
 	});
 	return steps;

@@ -13,6 +13,7 @@
 #include "edit/cursor.h"
 #include "edit/editor.h"
 #include "edit/executor.h"
+#include "edit/occurrences.h"
 #include "edit/tokens.h"
 #include "rules/grammar.h"
 #include "rules/language.h"
@@ -34,11 +35,12 @@
 #define LINE_BYTES_USUAL 65536U
 #define CLOSED_USUAL 1024U
 #define SORT_LINES_USUAL 100000U
+#define FIND_BYTES_USUAL 16384U
 #define TAB_SIZE_USUAL 4U
 #define TAB_SIZE_MAX 100U // As the option `tabSize` of Monaco.
 #define SETTINGS_ALL 8191U
 #define HOWS_ALL 8191U
-#define DO_LAST BLK_DO_SEQUENCE_CANCEL
+#define DO_LAST BLK_DO_SELECT_MATCHES
 
 // The numbers of the app are the ones of the core.
 _Static_assert(BLK_DO_MOVE_TO == (uint32_t)BK_DO_MOVE_TO, "the same number");
@@ -51,6 +53,10 @@ _Static_assert(BLK_DO_REDO == (uint32_t)BK_DO_REDO, "the same number");
 _Static_assert(
     BLK_DO_INDENTATION_TO_TABS == (uint32_t)BK_DO_INDENTATION_TO_TABS, "the same number");
 _Static_assert(BLK_DO_SEQUENCE_CANCEL == (uint32_t)BK_DO_SEQUENCE_CANCEL, "the same number");
+_Static_assert(BLK_DO_ADD_NEXT_MATCH == (uint32_t)BK_DO_ADD_NEXT_MATCH, "the same number");
+_Static_assert(BLK_DO_SELECT_MATCHES == (uint32_t)BK_DO_SELECT_MATCHES, "the same number");
+_Static_assert(BLK_MATCH_ANY_CASE == (uint32_t)BK_MATCH_ANY_CASE, "the same number");
+_Static_assert(BLK_FIND_MATCHING_CASE == BK_FIND_MATCHING_CASE, "the same number");
 _Static_assert(BLK_WORD_PART == (uint32_t)BK_WORD_PART, "the same number");
 _Static_assert(BLK_CASE_KEBAB == (uint32_t)BK_CASE_KEBAB, "the same number");
 _Static_assert(BLK_COMMENT_REMOVE == (uint32_t)BK_COMMENT_REMOVE, "the same number");
@@ -110,6 +116,7 @@ static bool settings_are_good(const blk_editor_settings *settings) {
     if (settings->delete_closed > BLK_CLOSED_NEVER) return false;
     if (settings->surround > BLK_SURROUND_NEVER) return false;
     if (settings->multi_paste > BLK_PASTE_FULL) return false;
+    if (settings->match_mode > BLK_MATCH_ANY_CASE || settings->reserved != 0) return false;
     if (settings->word_separators == NULL && settings->word_separators_bytes > 0) return false;
     BK_ASSERT(settings->flags <= SETTINGS_ALL);
     return settings->word_separators_bytes <= UINT32_MAX;
@@ -159,6 +166,7 @@ static bk_editor_settings settings_plain(const blk_editor_settings *settings) {
         .is_comment_spaced = !flag(flags, BLK_SETTING_COMMENT_NO_SPACE),
         .is_comment_skipping_blank = !flag(flags, BLK_SETTING_COMMENT_BLANKS),
         .is_read_only = flag(flags, BLK_SETTING_READ_ONLY),
+        .match_mode = (bk_match_mode)settings->match_mode,
         .is_indenting_pasted_strings = !flag(flags, BLK_SETTING_PASTE_STRINGS_KEPT),
         .is_indenting_pastes = flag(flags, BLK_SETTING_PASTE_INDENTS),
         .compare = NULL,
@@ -183,7 +191,8 @@ blk_result blk_editor_settings_set(blk_editor *editor, const blk_editor_settings
     api_editor *self = api_of(editor);
     BK_ASSERT(settings != NULL);
     if (!settings_are_good(settings)) return BLK_INVALID;
-    self->editor.settings = settings_inside(self, settings);
+    const bk_editor_settings inside = settings_inside(self, settings);
+    bk_editor_settings_set(&self->editor, &inside);
     BK_ASSERT(self->editor.settings.tab_size > 0);
     return BLK_OK;
 }
@@ -192,7 +201,7 @@ blk_result blk_editor_settings_set(blk_editor *editor, const blk_editor_settings
 
 static bool options_are_good(const blk_editor_options *options) {
     BK_ASSERT(options != NULL);
-    if (options->size != sizeof(*options) || options->reserved != 0) return false;
+    if (options->size != sizeof(*options)) return false;
     if (options->document == NULL) return false;
     if (options->cursors_max >= UINT32_MAX / 4U) return false;
     if (options->allocator.allocate == NULL || options->allocator.release == NULL) return false;
@@ -219,6 +228,7 @@ static bk_editor_options options_inside(const blk_editor_options *options) {
         .sort_lines_max = usual_or(options->sort_lines_max, SORT_LINES_USUAL),
         .cursor_undo_selections_max = usual_or(
             options->cursor_undo_selections_max, SELECTIONS_USUAL),
+        .find_bytes_max = usual_or(options->find_bytes_max, FIND_BYTES_USUAL),
         .settings = settings_plain(&options->settings),
     };
 }
@@ -294,7 +304,43 @@ blk_result blk_editor_language_set(
 void blk_editor_focus_set(blk_editor *editor, uint32_t has_focus) {
     api_editor *self = api_of(editor);
     BK_ASSERT(has_focus <= 1U);
+    // An app has one focus: the one that find reads, and the one whose events end the occurrences.
+    bk_editor_text_focus(&self->editor, has_focus != 0);
     bk_editor_focus(&self->editor, has_focus != 0);
+}
+
+blk_result blk_editor_find_set(blk_editor *editor, const blk_find *find) {
+    api_editor *self = api_of(editor);
+    BK_ASSERT(find != NULL);
+    const bool is_good = find->size == sizeof(*find) && (find->fields & ~BK_FIND_ALL) == 0 &&
+                         (find->text != NULL || find->text_bytes == 0) && find->is_revealed <= 1U &&
+                         find->is_regex <= 1U && find->is_whole_word <= 1U &&
+                         find->is_matching_case <= 1U;
+    if (!is_good) return BLK_INVALID;
+    if (find->text_bytes > UINT32_MAX) return BLK_LIMIT_REACHED;
+    const bk_find_change change = {.fields = find->fields,
+        .text = {.text = find->text, .size = (uint32_t)find->text_bytes},
+        .is_revealed = find->is_revealed != 0,
+        .is_regex = find->is_regex != 0,
+        .is_whole_word = find->is_whole_word != 0,
+        .is_matching_case = find->is_matching_case != 0};
+    return bk_api_result(bk_editor_find(&self->editor, &change));
+}
+
+blk_result blk_editor_find_get(blk_editor *editor, blk_find *find) {
+    api_editor *self = api_of(editor);
+    BK_ASSERT(find != NULL);
+    if (find->size != sizeof(*find)) return BLK_INVALID;
+    const bk_find *inside = &self->editor.find;
+    *find = (blk_find){.size = sizeof(*find),
+        .fields = BK_FIND_ALL,
+        .text_bytes = inside->text_bytes,
+        .text = inside->text,
+        .is_revealed = inside->is_revealed ? 1U : 0U,
+        .is_regex = bk_find_is_regex(inside) ? 1U : 0U,
+        .is_whole_word = bk_find_is_whole_word(inside) ? 1U : 0U,
+        .is_matching_case = bk_find_is_matching_case(inside) ? 1U : 0U};
+    return BLK_OK;
 }
 
 // Places -----------------------------------------------------------------------------------------
@@ -326,7 +372,7 @@ uint32_t blk_editor_selections(
 }
 
 static bool editor_answer_is_good(const blk_editor_answer *answer) {
-    _Static_assert(sizeof(blk_editor_answer) == 32, "a hole would go to the app without a value");
+    _Static_assert(sizeof(blk_editor_answer) == 40, "a hole would go to the app without a value");
     return answer == NULL || answer->size == sizeof(*answer);
 }
 
@@ -343,6 +389,7 @@ static blk_result editor_answer_give(const bk_done *done, blk_editor_answer *ans
             .is_almost_full = done->answer.is_almost_full ? 1U : 0U,
             .line_needed = done->result == BK_NEEDS_TOKENS ? done->need.line : 0,
             .is_open = done->is_open ? 1U : 0U,
+            .is_showing_find_options = done->is_showing_find_options ? 1U : 0U,
         };
     }
     return bk_api_result(done->result);

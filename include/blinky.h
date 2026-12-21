@@ -39,6 +39,9 @@ typedef int32_t blk_result;
 #define BLK_BUSY (-6)
 // A command needs tokens of the text that are not ready. Nothing changed.
 #define BLK_NEEDS_TOKENS (-7)
+// The command needs what a later version brings, as the regular expressions of find. Nothing
+// changed.
+#define BLK_UNSUPPORTED (-8)
 
 // Memory ------------------------------------------------------------------------------------------
 
@@ -493,6 +496,11 @@ typedef int32_t (*blk_line_compare)(
 #define BLK_PASTE_SPREAD 0U
 #define BLK_PASTE_FULL 1U
 
+// `selectedTextMatchMode`: how the occurrences of a selection compare letters.
+#define BLK_MATCH_FIND 0U     // `findOptions`: as find does.
+#define BLK_MATCH_CASE 1U     // `caseSensitive`.
+#define BLK_MATCH_ANY_CASE 2U // `caseInsensitive`.
+
 typedef struct blk_editor_settings {
     uint32_t size;           // sizeof(blk_editor_settings)
     uint32_t flags;          // BLK_SETTING_...
@@ -508,6 +516,8 @@ typedef struct blk_editor_settings {
     uint32_t delete_closed;
     uint32_t surround;    // BLK_SURROUND_...
     uint32_t multi_paste; // BLK_PASTE_...
+    uint32_t match_mode;  // BLK_MATCH_...: `selectedTextMatchMode`.
+    uint32_t reserved;    // Zero.
     // `wordSeparators`, of the app while the editor lives. NULL for the ones of Monaco.
     uint64_t word_separators_bytes;
     const uint8_t *word_separators;
@@ -531,7 +541,7 @@ typedef struct blk_editor_options {
     uint32_t compose_bytes_max;   // The lines of the cursors when a composition starts: 64 KiB.
     uint32_t sort_lines_max;      // That sorting lines looks at: 100,000.
     uint32_t cursor_undo_selections_max; // Of `cursorUndo` and of `cursorRedo`: 16,384.
-    uint32_t reserved;                   // Zero.
+    uint32_t find_bytes_max;             // Of the text that find or the occurrences search: 16 KiB.
     blk_editor_settings settings;
 } blk_editor_options;
 
@@ -550,7 +560,35 @@ blk_result blk_editor_language_set(
     blk_editor *editor, const blk_languages *languages, uint32_t language);
 
 // Whether the editor has the keyboard. Undo gives back the selections that it saved only then.
+// Without it, a find that is revealed has what the occurrences search.
 void blk_editor_focus_set(blk_editor *editor, uint32_t has_focus);
+
+// The state of find, as `FindReplaceState` of Monaco: the find widget of the app changes it, and
+// the occurrences of a selection (BLK_DO_ADD_NEXT_MATCH and the ones beside it) read it, and
+// change its text and how its options look while they last.
+#define BLK_FIND_TEXT 1U
+#define BLK_FIND_REVEALED 2U
+#define BLK_FIND_REGEX 4U
+#define BLK_FIND_WHOLE_WORD 8U
+#define BLK_FIND_MATCHING_CASE 16U
+
+typedef struct blk_find {
+    uint32_t size;   // sizeof(blk_find)
+    uint32_t fields; // BLK_FIND_...: what a change gives. Reading gives them all.
+    uint64_t text_bytes;
+    const uint8_t *text;
+    uint32_t is_revealed;
+    uint32_t is_regex;
+    uint32_t is_whole_word;
+    uint32_t is_matching_case;
+} blk_find;
+
+// Changes the fields that `find` gives; the options look as they are again. BLK_LIMIT_REACHED if
+// the text is longer than `find_bytes_max`, and nothing changes.
+blk_result blk_editor_find_set(blk_editor *editor, const blk_find *find);
+
+// What find has, with its options as they look. The text is valid until the editor changes.
+blk_result blk_editor_find_get(blk_editor *editor, blk_find *find);
 
 // Copies as many selections as fit, the main one first, and answers how many there are.
 uint32_t blk_editor_selections(
@@ -567,6 +605,9 @@ typedef struct blk_editor_answer {
     // 1 with BLK_NEEDS_TOKENS: the command is a sequence that stays open. Its first part changed
     // the text, and only BLK_DO_SEQUENCE_CONTINUE or BLK_DO_SEQUENCE_CANCEL end it.
     uint32_t is_open;
+    // 1 when the find widget should show its options a moment (`highlightFindOptions`).
+    uint32_t is_showing_find_options;
+    uint32_t reserved;
 } blk_editor_answer;
 
 // The selections, which have to be places of the text. `answer` may be NULL.
@@ -662,6 +703,13 @@ blk_result blk_editor_select(
 // editor answers BLK_BUSY to any other command, and its document to whatever would change it.
 #define BLK_DO_SEQUENCE_CONTINUE 81U
 #define BLK_DO_SEQUENCE_CANCEL 82U
+// The occurrences of the selection, or of the word at the caret, or of what find searches when it
+// has the focus. They select only; BLK_UNSUPPORTED for the regular expressions of find.
+#define BLK_DO_ADD_NEXT_MATCH 83U      // `editor.action.addSelectionToNextFindMatch` (Ctrl+D).
+#define BLK_DO_ADD_PREVIOUS_MATCH 84U  // `editor.action.addSelectionToPreviousFindMatch`.
+#define BLK_DO_MOVE_NEXT_MATCH 85U     // `editor.action.moveSelectionToNextFindMatch`.
+#define BLK_DO_MOVE_PREVIOUS_MATCH 86U // `editor.action.moveSelectionToPreviousFindMatch`.
+#define BLK_DO_SELECT_MATCHES 87U      // `editor.action.selectHighlights`.
 
 // How a command goes.
 #define BLK_HOW_SELECTING 1U        // It selects as it moves.

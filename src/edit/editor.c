@@ -19,6 +19,7 @@
 #include "edit/indentation.h"
 #include "edit/lines.h"
 #include "edit/moves.h"
+#include "edit/occurrences.h"
 #include "edit/paste.h"
 #include "edit/shift.h"
 #include "edit/tokens.h"
@@ -94,8 +95,11 @@ bk_editor bk_editor_create(bk_arena *arena, const bk_editor_options *options) {
         .cursor_version = options->document->version,
         .last_edit = BK_EDIT_OTHER,
         .has_focus = false,
+        .has_text_focus = false,
         .has_column_select = false,
     };
+    bk_occurrences_create(
+        arena, options->cursors_max, options->find_bytes_max, &editor.find, &editor.occurrences);
     // The cursor follows edits from its start, as the tracked range of a cursor of Monaco. Only
     // the measure of an arena has no document to place it in.
     if (!bk_arena_is_measuring(arena)) editor_track(&editor);
@@ -714,6 +718,8 @@ static bk_done editor_run(bk_editor *editor, const bk_do *command) {
                                 command->kind == BK_DO_CURSOR_REDO;
     if (command->kind <= BK_DO_ONE_CURSOR) {
         done = editor_move(editor, command);
+    } else if (command->kind >= BK_DO_ADD_NEXT_MATCH && command->kind <= BK_DO_SELECT_MATCHES) {
+        done = bk_occurrences_do(editor, command);
     } else if (is_cursor_undo) {
         done = editor_cursor_undo(editor, command->kind == BK_DO_CURSOR_REDO);
     } else if (command->kind == BK_DO_UNDO || command->kind == BK_DO_REDO) {
@@ -770,7 +776,9 @@ static bk_done editor_do(bk_editor *editor, const bk_do *command) {
     // `_executeCursorEdit`: a read-only editor does no command that may edit, not even undo.
     const bool is_cursor_undo = command->kind == BK_DO_CURSOR_UNDO ||
                                 command->kind == BK_DO_CURSOR_REDO;
-    const bool may_edit = command->kind >= BK_DO_TYPE && !is_cursor_undo;
+    const bool is_occurrences = command->kind >= BK_DO_ADD_NEXT_MATCH &&
+                                command->kind <= BK_DO_SELECT_MATCHES;
+    const bool may_edit = command->kind >= BK_DO_TYPE && !is_cursor_undo && !is_occurrences;
     if (editor->settings.is_read_only && may_edit) return (bk_done){.result = BK_NOTHING_TO_DO};
     bk_editor_follow(editor);
     if (editor->anchors_count == 0) editor_track(editor);
@@ -789,6 +797,8 @@ static bk_done editor_do(bk_editor *editor, const bk_do *command) {
     bk_closed_check(editor);
     editor_track(editor);
     editor_cursors_after(editor, is_cursor_undo);
+    // The occurrences set their own selections; anything else that changes them ends their session.
+    if (!is_occurrences) bk_occurrences_check(editor);
     return done;
 }
 
@@ -867,13 +877,30 @@ bk_done bk_editor_select(bk_editor *editor, const bk_selection *selections, uint
     bk_closed_check(editor);
     editor_track(editor);
     editor_cursors_after(editor, false);
+    bk_occurrences_check(editor);
     return done;
 }
 
 void bk_editor_focus(bk_editor *editor, bool has_focus) {
     BK_ASSERT(editor->cursors.count > 0);
     BK_ASSERT(editor->document != NULL);
+    // `onDidFocusEditorText` and `onDidBlurEditorText` come only when it changes.
+    if (editor->has_focus != has_focus) bk_occurrences_focus(editor, has_focus);
     editor->has_focus = has_focus;
+}
+
+void bk_editor_text_focus(bk_editor *editor, bool has_text_focus) {
+    BK_ASSERT(editor->cursors.count > 0);
+    BK_ASSERT(editor->document != NULL);
+    editor->has_text_focus = has_text_focus;
+}
+
+void bk_editor_settings_set(bk_editor *editor, const bk_editor_settings *settings) {
+    BK_ASSERT(settings->tab_size > 0);
+    BK_ASSERT(settings->cursors_limit > 0);
+    // `onDidChangeConfiguration` of `selectedTextMatchMode` ends the session of occurrences.
+    if (editor->settings.match_mode != settings->match_mode) bk_occurrences_end(editor);
+    editor->settings = *settings;
 }
 
 void bk_editor_language(bk_editor *editor, const bk_languages *languages, uint32_t language) {

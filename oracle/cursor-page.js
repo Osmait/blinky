@@ -10,10 +10,11 @@
 	let reading = null;        // while a step runs: the version of each model when it started, and the lines read
 	let models, editors, views, trace, last, lastPlain;
 	let tokenizers;            // languages that have their own colours in this test
+	let highlighted;           // how many times each find controller was asked to show its options
 	const commandNames = new Map(); // command -> its id, or its name in the list of Monaco
 
 	const reset = () => {
-		models = new Map(); editors = new Map(); views = new Map(); tokenizers = new Set(); last = lastPlain = undefined;
+		models = new Map(); editors = new Map(); views = new Map(); tokenizers = new Set(); highlighted = new Map(); last = lastPlain = undefined;
 		trace = { steps: [], reasons: new Set() };
 	};
 	reset();
@@ -107,6 +108,14 @@
 				all.editors[id] = view && model && !model.isDisposed()
 					? { model: models.get(model), selections: view.getSelections().map(named.Selection) }
 					: { closed: 1 };
+				// The state of find, when the test made its controller: what it searches, and the options as they are
+				// and as they look, with what overrides them.
+				const find = findOf(editor);
+				if (find && !all.editors[id].closed) {
+					const state = find.getState();
+					all.editors[id].find = [state.searchString, state.isRevealed, state.actualIsRegex, state.actualWholeWord,
+						state.actualMatchCase, state.isRegex, state.wholeWord, state.matchCase, highlighted.get(find) ?? 0];
+				}
 			}
 			return JSON.stringify(all);
 		});
@@ -147,6 +156,7 @@
 		if (failed !== undefined) { throw new Error(failed); }
 		return answer;
 	}
+	const findOf = editor => editor.getContribution?.('editor.contrib.findController') ?? null;
 	const idOf = (map, object) => map.has(object) ? map.get(object) : undefined;
 	function hookMethods(prototype, keys, where) {
 		for (const key of keys) {
@@ -247,10 +257,36 @@
 		},
 		viewModel: prototype => hookMethods(prototype, ['type', 'compositionType', 'startComposition', 'endComposition', 'paste', 'cut',
 			'setSelections', 'executeEdits', 'executeCommand', 'executeCommands', 'setHiddenAreas', 'restoreCursorState',
-			'setCursorColumnSelectData', 'revealAllCursors', 'pushStackElement'], onView),
+			'setCursorColumnSelectData', 'revealAllCursors', 'pushStackElement', 'setHasFocus'], onView),
 		editorWidget: prototype => hookMethods(prototype, ['setSelection', 'setSelections', 'setPosition', 'trigger', 'executeEdits',
 			'executeCommand', 'executeCommands', 'updateOptions', 'setModel', 'pushUndoStop', 'popUndoStop', 'restoreViewState', 'dispose'], onEditor),
-		testEditor: prototype => hookMethods(prototype, ['runCommand'], onEditor),
+		testEditor(prototype) {
+			hookMethods(prototype, ['runCommand', 'setHasTextFocus'], onEditor);
+			// A contribution that a test makes: a step with its id, as its class is no data.
+			const original = prototype.registerAndInstantiateContribution;
+			prototype.registerAndInstantiateContribution = function (...args) {
+				if (!isOn || depth > 0 || !editors.has(this)) { return original.apply(this, args); }
+				return step({ editor: editors.get(this), call: 'contribute' }, [args[0]], () => original.apply(this, args));
+			};
+		},
+		// `change` of the state of find, when a test calls it. The editor is the one whose controller has that state.
+		findState(prototype) {
+			const original = prototype.change;
+			prototype.change = function (...args) {
+				if (!isOn || depth > 0) { return original.apply(this, args); }
+				const editor = [...editors.keys()].find(one => findOf(one)?.getState?.() === this);
+				if (editor === undefined) { return quiet(() => original.apply(this, args)); }
+				return step({ editor: editors.get(editor), call: 'find' }, args, a => original.apply(this, a));
+			};
+		},
+		// How many times a command asks the controller of find to show its options.
+		findController(prototype) {
+			const original = prototype.highlightFindOptions;
+			prototype.highlightFindOptions = function (...args) {
+				if (isOn) { highlighted.set(this, (highlighted.get(this) ?? 0) + 1); }
+				return original.apply(this, args);
+			};
+		},
 		textModel(prototype) {
 			hookMethods(prototype, ['setValue', 'undo', 'redo', 'applyEdits', 'pushEditOperations', 'setEOL', 'pushEOL',
 				'updateOptions', 'pushStackElement', 'popStackElement', 'detectIndentation', 'setLanguage', 'dispose'], onModel);

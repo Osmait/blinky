@@ -265,7 +265,8 @@ about 1,970 in `test` and 1,100 in `contrib`, counted by searching for calls to 
    - `monaco-editor`, for the grammars: the package 0.57.0 of npm. Phase 0 used it, and a package never changes. Before,
      the plan said the commit `0418f2436ebd5e7af507e42d78d060091d3d8b80`, which nobody has used
 2. **Ledger.** `parity/ledger.json` has one row per feature, option and test: where it is in Monaco, where it
-   is here, its tests, and one state among *pending*, *ported*, *different*, *own*, *app* and *after 1.0*. CI fails if
+   is here, its tests, and one state among *pending*, *ported*, *different*, *own*, *app*, *after 1.0* and *skipped* (a `test.skip`
+   of Monaco, with its reason). CI fails if
    a row of a closed phase is missing or pending. **Moving a row to *after 1.0* needs the approval of the
    owner**, with its date and reason in the row. It also covers what the editor uses from outside
    `src/vs/editor`: the undo service, the fuzzy filter of completion, the old diff and the graphemes. [G-L]

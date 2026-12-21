@@ -18,4 +18,7 @@ typedef enum bk_result {
     BK_BUSY = -6,
     /// A command needs tokens of the text that are not ready. Nothing changed (D15).
     BK_NEEDS_TOKENS = -7,
+    /// The command needs something that a later phase brings, as the regular expressions of find.
+    /// Nothing changed.
+    BK_UNSUPPORTED = -8,
 } bk_result;

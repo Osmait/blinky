@@ -107,6 +107,7 @@ else()
   blinky_test(shift_test tests/edit/shift_test.c tests/text/app.c tests/text/document_check.c)
   blinky_test(compose_test tests/edit/compose_test.c tests/text/app.c tests/text/document_check.c)
   blinky_test(words_test tests/edit/words_test.c tests/text/app.c tests/text/document_check.c)
+  blinky_test(occurrences_test tests/edit/occurrences_test.c tests/text/app.c tests/text/document_check.c)
   target_link_libraries(brackets_test PRIVATE blinky_grammars)
   target_link_libraries(closing_test PRIVATE blinky_grammars)
   target_link_libraries(tokens_test PRIVATE blinky_grammars)
@@ -173,7 +174,8 @@ else()
   target_include_directories(ledger PRIVATE tools/json)
   add_test(NAME ledger COMMAND ledger "${PROJECT_SOURCE_DIR}" "${parity_folder}/ledger.json")
   foreach(sample IN ITEMS "pending:pending in a closed phase" "reason:it does not say why"
-      "place:it does not say where it is" "approval:nobody approved it")
+      "place:it does not say where it is" "approval:nobody approved it"
+      "skip:it does not say why")
     string(REGEX REPLACE ":.*" "" name "${sample}")
     string(REGEX REPLACE ".*:" "" expected "${sample}")
     add_test(NAME sample_ledger_${name} COMMAND ${CMAKE_COMMAND} -D "EXPECTED=${expected}"

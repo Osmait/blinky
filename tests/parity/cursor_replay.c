@@ -12,6 +12,7 @@
 #include "edit/editor.h"
 #include "edit/executor.h"
 #include "edit/moves.h"
+#include "edit/occurrences.h"
 #include "edit/tokens.h"
 #include "json.h"
 #include "parity/grammar_record.h"
@@ -85,6 +86,8 @@ typedef struct editor_slot {
     void *memory;
     uint64_t memory_bytes;
     char separators[128]; // `wordSeparators`, for as long as the editor is open.
+    uint32_t highlights;  // How many times a command asked find to show its options.
+    bool is_find_loading; // Find was made, and the app gives it what it saved.
 } editor_slot;
 
 typedef struct reason {
@@ -99,8 +102,9 @@ typedef struct play {
     const char *title;
     uint32_t step; // From zero.
     bool has_failed;
-    bool is_far;    // The step that comes next has a line that Monaco would not colour.
-    bk_result last; // What the last command answered.
+    bool is_unsupported; // A command needs what a later phase brings.
+    bool is_far;         // The step that comes next has a line that Monaco would not colour.
+    bk_result last;      // What the last command answered.
     model models[MODELS_MAX];
     editor_slot editors[EDITORS_MAX];
 } play;
@@ -153,7 +157,7 @@ static bool is_null(const json *record, uint32_t node) {
 }
 
 static void fail(const char *what) {
-    if (!self.has_failed) {
+    if (!self.has_failed && !self.is_unsupported) {
         printf("%s\n  step %u: %s\n", self.title, self.step, what);
     }
     self.has_failed = true;
@@ -167,6 +171,11 @@ static void play_do(bk_editor *editor, const bk_do *command) {
     with.is_without_tokens = with.is_without_tokens || self.is_far;
     const bk_done done = bk_editor_do(editor, &with);
     if (done.result == BK_NEEDS_TOKENS) fail("tokens that Monaco did not need");
+    // What a later phase brings: the test is not played, and what comes after says nothing.
+    if (done.result == BK_UNSUPPORTED) self.is_unsupported = true;
+    for (uint32_t index = 0; index < EDITORS_MAX && done.is_showing_find_options; index += 1) {
+        if (&self.editors[index].editor == editor) self.editors[index].highlights += 1;
+    }
     self.last = done.result;
 }
 
@@ -315,6 +324,7 @@ static void editor_open(editor_slot *slot, model *of, const bk_editor_settings *
         .compose_bytes_max = TEXT_BYTES_MAX,
         .sort_lines_max = SORT_LINES_MAX,
         .cursor_undo_selections_max = 4U * CURSORS_MAX,
+        .find_bytes_max = TEXT_BYTES_MAX,
         .settings = *settings,
     };
     bk_arena arena = bk_arena_measure();
@@ -459,6 +469,11 @@ static const line_command line_commands[] = {
     {"editor.action.moveCarretLeftAction", BK_DO_CARET_LEFT, false},
     {"editor.action.moveCarretRightAction", BK_DO_CARET_RIGHT, false},
     {"editor.action.transposeLetters", BK_DO_TRANSPOSE_LETTERS, false},
+    {"editor.action.addSelectionToNextFindMatch", BK_DO_ADD_NEXT_MATCH, false},
+    {"editor.action.addSelectionToPreviousFindMatch", BK_DO_ADD_PREVIOUS_MATCH, false},
+    {"editor.action.moveSelectionToNextFindMatch", BK_DO_MOVE_NEXT_MATCH, false},
+    {"editor.action.moveSelectionToPreviousFindMatch", BK_DO_MOVE_PREVIOUS_MATCH, false},
+    {"editor.action.selectHighlights", BK_DO_SELECT_MATCHES, false},
 };
 
 // The actions of `linesOperations.ts` that write in another case.
@@ -542,6 +557,10 @@ static const cursor_move cursor_moves[] = {
 static bool flag_of(const json *record, uint32_t object, const char *key) {
     const uint32_t node = object == JSON_NONE ? JSON_NONE : json_member(record, object, key);
     return node != JSON_NONE && record->nodes[node].kind == JSON_TRUE;
+}
+
+static bool flag_at(const json *record, uint32_t step, uint32_t index) {
+    return record->nodes[at(record, step, index)].kind == JSON_TRUE;
 }
 
 // Monaco: `CursorMove.parse`. False if it is not here yet.
@@ -686,7 +705,8 @@ static const char *const editor_options[] = {"stickyTabStops", "multiCursorMerge
     "multiCursorLimit", "useTabStops", "autoIndent", "autoClosingBrackets", "autoClosingQuotes",
     "autoClosingComments", "autoClosingOvertype", "autoClosingDelete", "autoSurround",
     "multiCursorPaste", "emptySelectionClipboard", "overtypeOnPaste", "wordSeparators", "comments",
-    "readOnly", "autoIndentOnPaste", "autoIndentOnPasteWithinString"};
+    "readOnly", "autoIndentOnPaste", "autoIndentOnPasteWithinString", "selectedTextMatchMode",
+    "hasTextFocus"};
 
 static bool editor_options_known(const json *record, uint32_t options) {
     if (is_null(record, options)) return true;
@@ -739,7 +759,7 @@ static bool options_known(const json *record, uint32_t step) {
 static const char *const outcomes[] = {"text", "newline_is", "indentation", "language_is",
     "language", "cursors", "model", "dispose", "select", "type", "undo", "redo", "input_mode",
     "paste", "cut", "shift", "composing", "compose", "model_edits", "set", "newline", "edits",
-    "threw"};
+    "threw", "find", "text_focus", "focus", "contribute"};
 
 // `EditorAutoIndentStrategy`, in its order.
 static const bk_indent_level level_of[] = {
@@ -800,7 +820,7 @@ static bool made_read(
 // The steps that say what Monaco has, and do nothing.
 static bool step_is_state(const json *record, uint32_t kind) {
     static const char *const states[] = {"text", "tokens", "line_tokens", "complete", "far",
-        "inserted", "cursors", "newline_is", "indentation", "language_is", "colours"};
+        "inserted", "cursors", "newline_is", "indentation", "language_is", "colours", "find_is"};
     for (uint32_t index = 0; index < sizeof(states) / sizeof(states[0]); index += 1) {
         if (json_is_text(record, kind, states[index])) return true;
     }
@@ -1083,6 +1103,12 @@ static void editor_options_read(
     const uint32_t overtype = json_member(record, options, "overtypeOnPaste");
     if (overtype != JSON_NONE)
         settings->is_overtyping_paste = flag_of(record, options, "overtypeOnPaste");
+    const uint32_t mode = json_member(record, options, "selectedTextMatchMode");
+    if (mode != JSON_NONE) {
+        settings->match_mode = json_is_text(record, mode, "caseSensitive")     ? BK_MATCH_CASE
+                               : json_is_text(record, mode, "caseInsensitive") ? BK_MATCH_ANY_CASE
+                                                                               : BK_MATCH_FIND;
+    }
 }
 
 static void editor_step(const json *record, uint32_t step) {
@@ -1097,6 +1123,14 @@ static void editor_step(const json *record, uint32_t step) {
     settings.is_overtyping = is_overtyping;
     editor_options_read(record, json_item(record, step, 3), &settings, slot->separators);
     editor_open(slot, of, &settings);
+    // `hasTextFocus` is true unless the test says otherwise.
+    const uint32_t options = json_item(record, step, 3);
+    const bool has_focus = is_null(record, options) ||
+                           json_member(record, options, "hasTextFocus") == JSON_NONE ||
+                           flag_of(record, options, "hasTextFocus");
+    slot->highlights = 0;
+    bk_editor_text_focus(&slot->editor, has_focus);
+    bk_editor_focus(&slot->editor, has_focus);
 }
 
 static editor_slot *editor_of(const json *record, uint32_t step) {
@@ -1321,7 +1355,9 @@ static void options_step(const json *record, uint32_t step) {
     name_read(record, at(record, step, 1), name);
     if (name[0] == 'm') return;
     editor_slot *slot = editor_of(record, step);
-    editor_options_read(record, at(record, step, 2), &slot->editor.settings, slot->separators);
+    bk_editor_settings settings = slot->editor.settings;
+    editor_options_read(record, at(record, step, 2), &settings, slot->separators);
+    bk_editor_settings_set(&slot->editor, &settings);
 }
 
 // `ShiftCommand` that a test made: its own options, on the selection that it was given.
@@ -1418,10 +1454,23 @@ static void set_step(const json *record, uint32_t step) {
         if (slot->name[0] == '\0' || slot->model != of) continue;
         const bk_editor_settings settings = slot->editor.settings;
         const bool has_focus = slot->editor.has_focus;
+        const bool has_text_focus = slot->editor.has_text_focus;
+        // Find keeps what it has; the session of occurrences ends, as the selections change.
+        static char found[TEXT_BYTES_MAX];
+        const bk_find find = slot->editor.find;
+        if (find.text_bytes > 0) memcpy(found, find.text, find.text_bytes);
         bk_memory_allow(slot->memory, slot->memory_bytes);
         block_give(slot->memory, slot->memory_bytes);
         editor_open(slot, of, &settings);
         bk_editor_focus(&slot->editor, has_focus);
+        bk_editor_text_focus(&slot->editor, has_text_focus);
+        const bk_find_change change = {.fields = BK_FIND_ALL,
+            .text = {.text = (const uint8_t *)found, .size = find.text_bytes},
+            .is_revealed = find.is_revealed,
+            .is_regex = find.is_regex,
+            .is_whole_word = find.is_whole_word,
+            .is_matching_case = find.is_matching_case};
+        TEST_CHECK(bk_editor_find(&slot->editor, &change) == BK_OK);
     }
     TEST_CHECK(bk_document_destroy(old) == BK_OK);
 }
@@ -1598,6 +1647,92 @@ static void tokens_give(void) {
     }
 }
 
+// `change` of the state of find, as the app does it: the fields that the test gives.
+static void find_step(const json *record, uint32_t step) {
+    static char text[TEXT_BYTES_MAX];
+    editor_slot *slot = editor_of(record, step);
+    const uint32_t given = at(record, step, 2);
+    bk_find_change change = {.fields = 0};
+    const uint32_t searched = json_member(record, given, "searchString");
+    if (searched != JSON_NONE) {
+        const uint32_t size = json_text(record, searched, text, TEXT_BYTES_MAX);
+        TEST_CHECK(size <= TEXT_BYTES_MAX);
+        change.fields |= BK_FIND_TEXT;
+        change.text = (bk_name){.text = (const uint8_t *)text, .size = size};
+    }
+    static const char *const names[] = {"isRevealed", "isRegex", "wholeWord", "matchCase"};
+    static const uint32_t fields[] = {
+        BK_FIND_REVEALED, BK_FIND_REGEX, BK_FIND_WHOLE_WORD, BK_FIND_MATCHING_CASE};
+    bool *values[] = {
+        &change.is_revealed, &change.is_regex, &change.is_whole_word, &change.is_matching_case};
+    for (uint32_t index = 0; index < 4U; index += 1) {
+        if (json_member(record, given, names[index]) == JSON_NONE) continue;
+        change.fields |= fields[index];
+        *values[index] = flag_of(record, given, names[index]);
+    }
+    TEST_CHECK(bk_editor_find(&slot->editor, &change) == BK_OK);
+}
+
+// What find has after a step: its text, whether it is revealed, its options as they are and as
+// they look, and how many times a command asked it to show them.
+static void find_is_step(const json *record, uint32_t step) {
+    static char text[TEXT_BYTES_MAX];
+    editor_slot *slot = editor_of(record, step);
+    const bk_find *find = &slot->editor.find;
+    const uint32_t size = json_text(record, at(record, step, 2), text, TEXT_BYTES_MAX);
+    // `CommonFindController` loads from its storage what the find of the last test saved: that is
+    // the app's, which gives it to the editor.
+    if (slot->is_find_loading) {
+        slot->is_find_loading = false;
+        const bk_find_change change = {.fields = BK_FIND_ALL,
+            .text = {.text = (const uint8_t *)text, .size = size},
+            .is_revealed = flag_at(record, step, 3),
+            .is_regex = flag_at(record, step, 4),
+            .is_whole_word = flag_at(record, step, 5),
+            .is_matching_case = flag_at(record, step, 6)};
+        TEST_CHECK(bk_editor_find(&slot->editor, &change) == BK_OK);
+    }
+    const bool is_text = size == find->text_bytes && memcmp(text, find->text, size) == 0;
+    const bool is_options = flag_at(record, step, 3) == find->is_revealed &&
+                            flag_at(record, step, 4) == find->is_regex &&
+                            flag_at(record, step, 5) == find->is_whole_word &&
+                            flag_at(record, step, 6) == find->is_matching_case &&
+                            flag_at(record, step, 7) == bk_find_is_regex(find) &&
+                            flag_at(record, step, 8) == bk_find_is_whole_word(find) &&
+                            flag_at(record, step, 9) == bk_find_is_matching_case(find);
+    if (!is_text) fail("the text of find");
+    if (!is_options) fail("the options of find");
+    if ((uint32_t)number(record, at(record, step, 10)) != slot->highlights) {
+        fail("how many times find showed its options");
+    }
+}
+
+// `setHasTextFocus` of the test editor, and `setHasFocus` of the view model, which fires the events
+// of focus. The tests give them apart.
+static void focus_step(const json *record, uint32_t step, bool is_text) {
+    editor_slot *slot = editor_of(record, step);
+    const bool has_focus = flag_at(record, step, 2);
+    if (is_text) {
+        bk_editor_text_focus(&slot->editor, has_focus);
+    } else {
+        bk_editor_focus(&slot->editor, has_focus);
+    }
+}
+
+static void find_act(const json *record, uint32_t step, uint32_t kind) {
+    if (json_is_text(record, kind, "find")) {
+        find_step(record, step);
+    } else if (json_is_text(record, kind, "find_is")) {
+        find_is_step(record, step);
+    } else if (json_is_text(record, kind, "text_focus") || json_is_text(record, kind, "focus")) {
+        focus_step(record, step, json_is_text(record, kind, "text_focus"));
+    } else if (json_is_text(record, kind, "contribute")) {
+        editor_slot *slot = editor_of(record, step);
+        slot->is_find_loading = json_is_text(
+            record, at(record, step, 2), "editor.contrib.findController");
+    }
+}
+
 static void step_act(const json *record, uint32_t step, uint32_t kind) {
     const bool is_text = json_is_text(record, kind, "text");
     if (!is_text && !json_is_text(record, kind, "indentation")) {
@@ -1655,6 +1790,8 @@ static void step_act(const json *record, uint32_t step, uint32_t kind) {
         dispose_step(record, step);
     } else if (json_is_text(record, kind, "language_is")) {
         language_is_step(record, step);
+    } else {
+        find_act(record, step, kind);
     }
 }
 
@@ -1717,6 +1854,7 @@ static void test_play(const json *record, totals *counts) {
     }
     self.title = title;
     self.has_failed = false;
+    self.is_unsupported = false;
     is_overtyping = false;
     self.step = 0;
     languages_open(record, steps);
@@ -1729,6 +1867,10 @@ static void test_play(const json *record, totals *counts) {
     for (uint32_t index = 0; index < EDITORS_MAX; index += 1) editor_close(&self.editors[index]);
     for (uint32_t index = 0; index < MODELS_MAX; index += 1) model_close(&self.models[index]);
     languages_close();
+    if (self.is_unsupported) {
+        state_add(record, title, "unsupported: the regular expressions of find (5a)");
+        return;
+    }
     counts->played += 1;
     if (self.has_failed) counts->failed += 1;
     state_add(record, title, self.has_failed ? "failed" : "played");

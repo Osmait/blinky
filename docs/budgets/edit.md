@@ -30,6 +30,7 @@ Everything is reserved when it is made (D6). The app chooses the limits; the def
 | Cursors that undo gives back | `undo_cursors_max` (16,384) × 16 bytes | Before and after each group of undo, as the edit stack of Monaco keeps them |
 | Cursors that cursor undo gives back | 2 × `cursor_undo_selections_max` × 16 bytes, and `cursors_max` × 16 | The two stacks of `cursorUndo` and `cursorRedo`, and the selections before the last call. Zero leaves them out |
 | Room of the patterns | 1.6 MiB, the one of a lexer | Words, Enter and the rules of indentation run patterns of the language |
+| Occurrences | 4 × `find_bytes_max` (64 KiB), and `cursors_max` × 16 bytes | What find searches, what the occurrences of a selection search (`MultiCursorSession`), room to compare the texts of two selections, and the selections that the occurrences set last. Zero leaves them out |
 
 With the defaults, about 2.9 MiB, of which the system only gives what is touched. An editor with few cursors and
 small commands can ask for much less.
@@ -116,6 +117,33 @@ undoes all of it. The editor keeps one flag and the range that the paste wrote. 
 sequence so far, and it keeps the two groups of undo of Monaco: the paste, and then its indentation
 (`pushUndoStop` before and after `trigger`). An editor that goes while its sequence is open leaves the text as it is
 and unlocks its document.
+
+### Occurrences and find
+
+`addSelectionToNextFindMatch` (Ctrl+D) and the four commands beside it search what is selected, or what find searches,
+and add or move selections to what they find. Monaco keeps two objects for that, and the editor keeps both, in the
+room above:
+
+- **The state of find** (`FindReplaceState`): its text, whether it is revealed, and whether it is a regular
+  expression, whole words or the same case. The app changes it, as the find widget does; each change takes away the
+  overrides, as in Monaco. A session that started at a caret overrides whole words and case to true and regular
+  expressions to false while it lasts, and the app reads both: the options as they are, and as they look.
+- **The session** (`MultiCursorSession`): the text it searches, its two options, and the match it found first. It ends
+  when the selections change by anything but itself, when the editor loses the focus, when it gains it and the
+  setting `selectedTextMatchMode` is not `findOptions`, when that setting changes, and when find changes its case or
+  whole words and the session uses those options. To know whether the selections changed, the editor keeps the ones
+  that the session set last and compares them after each call.
+
+The text of a session or of find has at most `find_bytes_max` bytes; a longer one answers `BLK_LIMIT_REACHED`, and
+nothing changes. Comparing the texts of the selections in lower case, as `toLowerCase` of JavaScript, copies two of
+them at a time into the room. The searches are the literal ones of `text/search.c`, as `findNextMatch`,
+`findPreviousMatch` and `findMatches` of Monaco do them: from the end of the last selection to the end of the text,
+and then again from the start. A command that would search a regular expression of find (find has the focus, or the
+setting is `findOptions`, and find is revealed with a regular expression) waits for the regular expressions of phase
+5a, and answers `BLK_UNSUPPORTED` today.
+
+The editor answers too when a command asks the find widget to show its options (`highlightFindOptions`), so the app
+can do it.
 
 ## The projection
 
