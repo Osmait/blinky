@@ -98,6 +98,15 @@ void bk_undo_close(
     last->after_count = count;
 }
 
+void bk_undo_close_unknown(bk_undo *undo, uint32_t content_after) {
+    BK_ASSERT(undo->groups_count > 0);
+    bk_undo_group *last = undo_last(undo);
+    BK_ASSERT(last->before_count > 0);
+    last->content_after = content_after;
+    last->has_after = false;
+    last->after_count = 0;
+}
+
 const bk_selection *bk_undo_find(
     const bk_undo *undo, uint32_t content_from, uint32_t content_to, uint32_t *count) {
     BK_ASSERT(count != NULL);

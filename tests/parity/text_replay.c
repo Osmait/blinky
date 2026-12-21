@@ -253,11 +253,9 @@ static void step_changes(replay *self) {
     }
 }
 
+// `setEOL`, which is not undone.
 static void step_newline(replay *self) {
-    bk_answer answer;
-    const bk_result result = bk_document_newline_set(
-        replay_target(self)->document, replay_flag(self, 2), false, &answer);
-    replay_check(self, result == BK_OK || result == BK_NOTHING_TO_DO, "the line ending is refused");
+    bk_document_newline_apart(replay_target(self)->document, replay_flag(self, 2));
 }
 
 // The texts that have to stay as they were until the end of the test.

@@ -72,7 +72,7 @@ cursor.test	Editor Controller - Cursor column select with keyboard	played
 cursor.test	Editor Controller - Cursor setSelection / setPosition with source	played
 cursor.test	Editor Controller issue microsoft/monaco-editor#443: Indentation of a single row deletes selected text in some cases	played
 cursor.test	Editor Controller Bug 9121: Auto indent + undo + redo is funky	played
-cursor.test	Editor Controller issue #23539: Setting model EOL isn't undoable	step newline
+cursor.test	Editor Controller issue #23539: Setting model EOL isn't undoable	played
 cursor.test	Editor Controller issue #47733: Undo mangles unicode characters	played
 cursor.test	Editor Controller bug #16815:Shift+Tab doesn't go back to tabstop	played
 cursor.test	Editor Controller Bug #18293:[regression][editor] Can't outdent whitespace line	played
@@ -99,8 +99,8 @@ cursor.test	Editor Controller issue #33788: Wrong cursor position when double cl
 cursor.test	Editor Controller issue #12887: Double-click highlighting separating white space	played
 cursor.test	Editor Controller Double-click on punctuation should select the character, not adjacent space	played
 cursor.test	Editor Controller issue #9675: Undo/Redo adds a stop in between CHN Characters	played
-cursor.test	Editor Controller issue #23983: Calling model.setEOL does not reset cursor position	step newline
-cursor.test	Editor Controller issue #23983: Calling model.setValue() resets cursor position	step newline
+cursor.test	Editor Controller issue #23983: Calling model.setEOL does not reset cursor position	played
+cursor.test	Editor Controller issue #23983: Calling model.setValue() resets cursor position	played
 cursor.test	Editor Controller issue #36740: wordwrap creates an extra step / character at the wrapping point	editor option wordWrap
 cursor.test	Editor Controller issue #110376: multiple selections with wordwrap behave differently	editor option wordWrap
 cursor.test	Editor Controller issue #98320: Multi-Cursor, Wrap lines and cursorSelectRight ==> cursors out of sync	editor option wordWrap
@@ -109,8 +109,8 @@ cursor.test	Editor Controller issue #22717: Moving text cursor cause an incorrec
 cursor.test	Editor Controller issue #112301: new stickyTabStops feature interferes with word wrap	editor option wordWrap
 cursor.test	Editor Controller issue #46314: ViewModel is out of sync with Model!	played
 cursor.test	Editor Controller issue #37967: problem replacing consecutive characters	played
-cursor.test	Editor Controller issue #15761: Cursor doesn't move in a redo operation	step edits
-cursor.test	Editor Controller issue #42783: API Calls with Undo Leave Cursor in Wrong Position	step edits
+cursor.test	Editor Controller issue #15761: Cursor doesn't move in a redo operation	played
+cursor.test	Editor Controller issue #42783: API Calls with Undo Leave Cursor in Wrong Position	played
 cursor.test	Editor Controller issue #85712: Paste line moves cursor to start of current line rather than start of next line	played
 cursor.test	Editor Controller issue #84897: Left delete behavior in some languages is changed	played
 cursor.test	Editor Controller issue #122914: Left delete behavior in some languages is changed (useTabStops: false)	played
@@ -182,7 +182,7 @@ cursor.test	Editor Controller issue #125261: closing brackets respect autoIndent
 cursor.test	Editor Controller issue #125261: closing brackets respect autoIndent brackets	played
 cursor.test	Editor Controller issue #125261: closing brackets respect autoIndent advanced	played
 cursor.test	Editor Controller issue #125261: closing brackets respect autoIndent full	played
-cursor.test	Editor Controller issue #125261: changing autoIndent updates closing bracket behavior	step set
+cursor.test	Editor Controller issue #125261: changing autoIndent updates closing bracket behavior	played
 cursor.test	Editor Controller ElectricCharacter - does nothing if no electric char	played
 cursor.test	Editor Controller ElectricCharacter - indents in order to match bracket	played
 cursor.test	Editor Controller ElectricCharacter - unindents in order to match bracket	played
@@ -205,14 +205,14 @@ cursor.test	Editor Controller autoClosingPairs - configurable open parens	played
 cursor.test	Editor Controller autoClosingPairs - auto-pairing can be disabled	played
 cursor.test	Editor Controller autoClosingPairs - auto wrapping is configurable	played
 cursor.test	Editor Controller autoClosingPairs - quote	played
-cursor.test	Editor Controller autoClosingPairs - multi-character autoclose	step set
+cursor.test	Editor Controller autoClosingPairs - multi-character autoclose	played
 cursor.test	Editor Controller issue #338693: undo after multi-character autoclose first removes only the auto-closed characters	played
 cursor.test	Editor Controller issue #338693: undo after multi-character autoclose with auto-indentation first removes only the auto-closed characters	played
-cursor.test	Editor Controller autoClosingPairs - beforeText	step set
+cursor.test	Editor Controller autoClosingPairs - beforeText	played
 cursor.test	Editor Controller autoClosingPairs - beforeText falls back to a shorter pair	played
 cursor.test	Editor Controller autoClosingPairs - beforeText falls back to a shorter pair after composition	played
-cursor.test	Editor Controller autoClosingPairs - doc comments can be turned off	step set
-cursor.test	Editor Controller issue #72177: multi-character autoclose with conflicting patterns	step set
+cursor.test	Editor Controller autoClosingPairs - doc comments can be turned off	played
+cursor.test	Editor Controller issue #72177: multi-character autoclose with conflicting patterns	played
 cursor.test	Editor Controller issue #55314: Do not auto-close when ending with open	played
 cursor.test	Editor Controller issue #27937: Trying to add an item to the front of a list is cumbersome	played
 cursor.test	Editor Controller issue #25658 - Do not auto-close single/double quotes after word characters	played
@@ -220,7 +220,6 @@ cursor.test	Editor Controller issue #37315 - overtypes only those characters tha
 cursor.test	Editor Controller issue #37315 - stops overtyping once cursor leaves area	played
 cursor.test	Editor Controller issue #37315 - it overtypes only once	played
 cursor.test	Editor Controller issue #37315 - it can remember multiple auto-closed instances	played
-cursor.test	Editor Controller issue #205598 - retains auto-closed actions created by a reentrant decorations listener	step edits
 cursor.test	Editor Controller issue #118270 - auto closing deletes only those characters that it inserted	played
 cursor.test	Editor Controller issue #78527 - does not close quote on odd count	played
 cursor.test	Editor Controller issue #85983 - editor.autoClosingBrackets: beforeWhitespace is incorrect for Python	played
@@ -230,7 +229,7 @@ cursor.test	Editor Controller issue #90016: allow accents on mac US intl keyboar
 cursor.test	Editor Controller issue #53357: Over typing ignores characters after backslash	played
 cursor.test	Editor Controller issue #84998: Overtyping Brackets doesn't work after backslash	played
 cursor.test	Editor Controller issue #2773: Accents (´`¨^, others?) are inserted in the wrong position (Mac)	played
-cursor.test	Editor Controller issue #26820: auto close quotes when not used as accents	step set
+cursor.test	Editor Controller issue #26820: auto close quotes when not used as accents	played
 cursor.test	Editor Controller issue #144690: Quotes do not overtype when using US Intl PC keyboard layout	played
 cursor.test	Editor Controller issue #144693: Typing a quote using US Intl PC keyboard layout always surrounds words	played
 cursor.test	Editor Controller issue #82701: auto close does not execute when IME is canceled via backspace	played
@@ -248,7 +247,7 @@ cursor.test	Undo stops there is an undo stop between deleting left and deleting 
 cursor.test	Undo stops there is an undo stop between deleting right and typing	played
 cursor.test	Undo stops there is an undo stop between deleting right and deleting left	played
 cursor.test	Undo stops inserts undo stop when typing space	played
-cursor.test	Undo stops can undo typing and EOL change in one undo stop	step newline
+cursor.test	Undo stops can undo typing and EOL change in one undo stop	played
 cursor.test	Undo stops issue #93585: Undo multi cursor edit corrupts document	played
 cursor.test	Undo stops there is a single undo stop for consecutive whitespaces	played
 cursor.test	Undo stops there is no undo stop after a single whitespace	played
@@ -296,7 +295,7 @@ columnSelectionPaste.test	Column selection paste preserves ordinary full pasting
 columnSelectionPaste.test	Column selection paste does not edit a read-only document	editor option readOnly
 columnSelectionPaste.test	Column selection paste preserves multi-cursor distribution through undo and redo in block mode	played
 columnSelectionPaste.test	Column selection paste replaces a multiline selection and aligns later rows through undo and redo	played
-columnSelectionPaste.test	Column selection paste preserves CRLF line endings	step newline
+columnSelectionPaste.test	Column selection paste preserves CRLF line endings	played
 columnSelectionPaste.test	Column selection paste leaves the cursor after rectangular padding on an empty trailing pasted row	played
 columnSelectionPaste.test	Column selection paste leaves the cursor after padding on an empty trailing pasted row	played
 columnSelectionPaste.test	Column selection paste leaves the cursor after padding on an appended empty row	played

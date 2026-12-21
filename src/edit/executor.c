@@ -209,6 +209,13 @@ void bk_executor_raw(bk_executor *executor, int32_t start_side, int32_t end_side
     operation->raw_end = (uint64_t)((int64_t)operation->raw_end + end_side);
 }
 
+void bk_executor_moves_anchors(bk_executor *executor) {
+    BK_ASSERT(executor->operations_count <= executor->operations_max);
+    BK_ASSERT(executor->commands_count > 0);
+    if (executor->operations_count == 0) return; // It did not fit, or it changed nothing.
+    executor->operations[executor->operations_count - 1U].moves_anchors = true;
+}
+
 uint8_t *bk_executor_text(bk_executor *executor, uint32_t bytes) {
     BK_ASSERT(executor->text_used <= executor->text_max);
     if (bytes > executor->text_max - executor->text_used) {
@@ -358,8 +365,9 @@ static uint32_t executor_batch(bk_executor *executor) {
             return EXECUTOR_NONE;
         }
         const uint32_t command = operation->command;
-        const bool moves = command != EXECUTOR_NONE &&
-                           executor->commands[command].after == BK_AFTER_KEPT;
+        const bool moves = operation->moves_anchors ||
+                           (command != EXECUTOR_NONE &&
+                               executor->commands[command].after == BK_AFTER_KEPT);
         executor->edits[position] = (blk_edit){
             .start = operation->start,
             .end = operation->end,

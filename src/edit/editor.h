@@ -278,6 +278,7 @@ typedef enum bk_do_kind {
     BK_DO_CURSOR_REDO,       // `cursorRedo`.
     BK_DO_UNDO,              // `undo`.
     BK_DO_REDO,              // `redo`.
+    BK_DO_EDITS,             // `executeEdits`: `edits` of the app, and then `selections` if any.
 } bk_do_kind;
 
 typedef struct bk_do {
@@ -306,7 +307,11 @@ typedef struct bk_do {
     bool is_down;      // Lines go down, or sort in descending order.
     bk_case_way case_way;
     bk_comment_way comment_way;
-    bool is_auto_save; // `reason: 'auto-save'`: the cursors keep the blanks before them.
+    bool is_auto_save;     // `reason: 'auto-save'`: the cursors keep the blanks before them.
+    const blk_edit *edits; // Of BK_DO_EDITS: places of the text before, in any order.
+    uint32_t edits_count;
+    const bk_selection *selections; // After them, or NULL to follow their anchors.
+    uint32_t selections_count;
 } bk_do;
 
 /// What a command did.

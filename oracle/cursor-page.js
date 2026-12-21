@@ -155,6 +155,10 @@
 			return step({ make: 'model', id: models.size }, args.slice(1, 4), () => {
 				const model = original.apply(this, args);
 				models.set(model, models.size);
+				// An event of the instance, and not of its prototype: its listeners are listeners too.
+				const decorations = model.onDidChangeDecorations;
+				model.onDidChangeDecorations = (listener, ...rest) => decorations(
+					(...a) => { listening++; try { return listener(...a); } finally { listening--; } }, ...rest);
 				return model;
 			});
 		},

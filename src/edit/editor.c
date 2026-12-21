@@ -13,6 +13,7 @@
 #include "edit/cursor.h"
 #include "edit/cursor_undo.h"
 #include "edit/cursors.h"
+#include "edit/edits.h"
 #include "edit/executor.h"
 #include "edit/lines.h"
 #include "edit/moves.h"
@@ -700,7 +701,7 @@ static bk_done editor_cursor_undo(bk_editor *editor, bool is_redo) {
 }
 
 bk_done bk_editor_do(bk_editor *editor, const bk_do *command) {
-    BK_ASSERT(command->kind <= BK_DO_REDO);
+    BK_ASSERT(command->kind <= BK_DO_EDITS);
     BK_ASSERT(editor->cursors.count > 0);
     bk_editor_follow(editor);
     if (editor->anchors_count == 0) editor_track(editor);
@@ -722,6 +723,9 @@ bk_done bk_editor_do(bk_editor *editor, const bk_do *command) {
         done = bk_cases_do(editor, command);
     } else if (command->kind == BK_DO_LINE_COMMENT || command->kind == BK_DO_BLOCK_COMMENT) {
         done = bk_comments_do(editor, command);
+    } else if (command->kind == BK_DO_EDITS) {
+        // Without selections after, the cursors go where their anchors go.
+        done = bk_edits_do(editor, command);
     } else if (command->kind == BK_DO_TRIM_WHITESPACE) {
         // The cursor goes where its anchors go.
         done = bk_trim_do(editor, command);

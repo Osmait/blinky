@@ -39,6 +39,7 @@
 #define MODELS_MAX 8U
 #define EDITORS_MAX 8U
 #define CURSORS_MAX 10000U
+#define EDITS_MAX 64U
 #define REASONS_MAX 128U
 
 typedef struct model {
@@ -675,7 +676,7 @@ static bool options_known(const json *record, uint32_t step) {
 
 static const char *const outcomes[] = {"text", "newline_is", "indentation", "language_is",
     "language", "cursors", "model", "dispose", "select", "type", "undo", "redo", "input_mode",
-    "paste", "cut", "shift", "composing", "compose", "model_edits"};
+    "paste", "cut", "shift", "composing", "compose", "model_edits", "set", "newline", "edits"};
 
 // `EditorAutoIndentStrategy`, in its order.
 static const bk_indent_level level_of[] = {
@@ -1047,31 +1048,25 @@ static bk_selection selection_read(const json *record, const bk_editor *editor, 
     };
 }
 
-// `model.applyEdits`, from outside of every editor: their cursors follow their anchors. Monaco
-// takes the edits in any order.
-static void model_edits_step(const json *record, uint32_t step) {
-    static char written[TEXT_BYTES_MAX];
-    char name[8];
-    name_read(record, at(record, step, 1), name);
-    model *of = model_named(name);
-    TEST_CHECK(of != NULL);
-    const bk_reader reader = bk_document_reader(of->document);
-    const uint32_t list = at(record, step, 2);
-    blk_edit edits[16];
+// The edits of a step, in the order of their places, as Monaco takes them in any order. Their texts
+// go to `written`.
+static uint32_t edits_read(
+    const json *record, uint32_t list, bk_document *document, blk_edit *edits, char *written) {
+    const bk_reader reader = bk_document_reader(document);
     uint32_t count = 0;
     uint32_t written_bytes = 0;
     items each = items_of(record, list);
     for (uint32_t item = items_next(record, &each); item != JSON_NONE;
         item = items_next(record, &each)) {
-        TEST_CHECK(count < 16U);
+        TEST_CHECK(count < EDITS_MAX);
         const bk_spot start = spot_in(
-            of->document, number(record, at(record, item, 0)), number(record, at(record, item, 1)));
+            document, number(record, at(record, item, 0)), number(record, at(record, item, 1)));
         const bk_spot end = spot_in(
-            of->document, number(record, at(record, item, 2)), number(record, at(record, item, 3)));
+            document, number(record, at(record, item, 2)), number(record, at(record, item, 3)));
         const uint32_t text = at(record, item, 4);
-        TEST_CHECK(written_bytes + json_text(record, text, NULL, 0) <= sizeof(written));
+        TEST_CHECK(written_bytes + json_text(record, text, NULL, 0) <= TEXT_BYTES_MAX);
         const uint32_t size = json_text(
-            record, text, &written[written_bytes], (uint32_t)sizeof(written) - written_bytes);
+            record, text, &written[written_bytes], (uint32_t)TEXT_BYTES_MAX - written_bytes);
         blk_edit edit = {.start = bk_executor_byte(&reader, start),
             .end = bk_executor_byte(&reader, end),
             .text = (const uint8_t *)&written[written_bytes],
@@ -1087,10 +1082,46 @@ static void model_edits_step(const json *record, uint32_t step) {
         edits[index] = edit;
         count += 1;
     }
+    return count;
+}
+
+// `model.applyEdits`, from outside of every editor: their cursors follow their anchors.
+static void model_edits_step(const json *record, uint32_t step) {
+    static char written[TEXT_BYTES_MAX];
+    static blk_edit edits[EDITS_MAX];
+    char name[8];
+    name_read(record, at(record, step, 1), name);
+    model *of = model_named(name);
+    TEST_CHECK(of != NULL);
+    const uint32_t count = edits_read(record, at(record, step, 2), of->document, edits, written);
     const bk_edit_batch batch = {.edits = edits, .count = count, .forgets = true};
     bk_answer answer;
     const bk_result result = bk_document_edit(of->document, &batch, &answer);
     TEST_CHECK(result == BK_OK || result == BK_NOTHING_TO_DO);
+}
+
+// `editor.executeEdits`: the edits, and then the selections given, or none to follow the anchors.
+static void edits_step(const json *record, uint32_t step) {
+    static char written[TEXT_BYTES_MAX];
+    static blk_edit edits[EDITS_MAX];
+    editor_slot *slot = editor_of(record, step);
+    const uint32_t count = edits_read(
+        record, at(record, step, 2), slot->editor.document, edits, written);
+    bk_do command = {.kind = BK_DO_EDITS, .edits = edits, .edits_count = count};
+    const uint32_t list = at(record, step, 3);
+    if (record->nodes[list].kind != JSON_NULL) {
+        uint32_t given = 0;
+        items each = items_of(record, list);
+        for (uint32_t item = items_next(record, &each); item != JSON_NONE;
+            item = items_next(record, &each)) {
+            TEST_CHECK(given < CURSORS_MAX);
+            selections[given] = selection_read(record, &slot->editor, item);
+            given += 1;
+        }
+        command.selections = selections;
+        command.selections_count = given;
+    }
+    (void)bk_editor_do(&slot->editor, &command);
 }
 
 static void select_step(const json *record, uint32_t step) {
@@ -1304,6 +1335,49 @@ static void cut_step(const json *record, uint32_t step) {
 }
 
 // `model.undo()`: the editors of the model see it at their next call.
+// `model.setValue`: a new text, without its undo, its anchors or the closed pairs of its editors,
+// whose only cursor goes to the start. In Blinky that is a new document, and new editors with the
+// same settings.
+static void set_step(const json *record, uint32_t step) {
+    static char text[TEXT_BYTES_MAX];
+    char name[8];
+    name_read(record, at(record, step, 1), name);
+    model *of = model_named(name);
+    TEST_CHECK(of != NULL);
+    const uint32_t size = json_text(record, at(record, step, 2), text, TEXT_BYTES_MAX);
+    TEST_CHECK(size <= TEXT_BYTES_MAX);
+    bk_document *old = of->document;
+    of->document = document_make(text, size, &of->memory);
+    for (uint32_t index = 0; index < EDITORS_MAX; index += 1) {
+        editor_slot *slot = &self.editors[index];
+        if (slot->name[0] == '\0' || slot->model != of) continue;
+        const bk_editor_settings settings = slot->editor.settings;
+        const bool has_focus = slot->editor.has_focus;
+        bk_memory_allow(slot->memory, slot->memory_bytes);
+        block_give(slot->memory, slot->memory_bytes);
+        editor_open(slot, of, &settings);
+        bk_editor_focus(&slot->editor, has_focus);
+    }
+    TEST_CHECK(bk_document_destroy(old) == BK_OK);
+}
+
+// `setEOL`, without undo, and `pushEOL`, which joins the group of undo that is open, as it joins
+// the element of Monaco.
+static void newline_step(const json *record, uint32_t step) {
+    char name[8];
+    name_read(record, at(record, step, 1), name);
+    model *of = model_named(name);
+    TEST_CHECK(of != NULL);
+    const bool is_pair = record->nodes[at(record, step, 2)].kind == JSON_TRUE;
+    if (record->nodes[at(record, step, 3)].kind != JSON_TRUE) {
+        bk_document_newline_apart(of->document, is_pair);
+        return;
+    }
+    bk_answer answer;
+    const bool continues = bk_document_group_is_open(of->document);
+    TEST_CHECK(bk_document_newline_set(of->document, is_pair, continues, &answer) == BK_OK);
+}
+
 static void model_undo_step(const json *record, uint32_t step, bool is_redo) {
     char name[8];
     name_read(record, at(record, step, 1), name);
@@ -1358,6 +1432,12 @@ static void step_play(const json *record, uint32_t step) {
         select_step(record, step);
     } else if (json_is_text(record, kind, "model_edits")) {
         model_edits_step(record, step);
+    } else if (json_is_text(record, kind, "edits")) {
+        edits_step(record, step);
+    } else if (json_is_text(record, kind, "set")) {
+        set_step(record, step);
+    } else if (json_is_text(record, kind, "newline")) {
+        newline_step(record, step);
     } else if (json_is_text(record, kind, "cursors")) {
         cursors_step(record, step);
     } else if (json_is_text(record, kind, "dispose")) {

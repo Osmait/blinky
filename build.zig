@@ -28,6 +28,7 @@ const sources = [_][]const u8{
     "src/edit/cursor.c",
     "src/edit/cursors.c",
     "src/edit/editor.c",
+    "src/edit/edits.c",
     "src/edit/executor.c",
     "src/edit/indent.c",
     "src/edit/moves.c",

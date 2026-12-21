@@ -86,6 +86,7 @@ else()
   blinky_test(cursor_test tests/edit/cursor_test.c)
   blinky_test(cursors_test tests/edit/cursors_test.c)
   blinky_test(editor_test tests/edit/editor_test.c tests/text/app.c tests/text/document_check.c)
+  blinky_test(edits_test tests/edit/edits_test.c tests/text/app.c tests/text/document_check.c)
   blinky_test(executor_test tests/edit/executor_test.c tests/text/app.c tests/text/document_check.c)
   blinky_test(moves_test tests/edit/moves_test.c tests/text/app.c tests/text/document_check.c)
   blinky_test(indent_test tests/edit/indent_test.c tests/parity/grammar_record.c tools/json/json.c

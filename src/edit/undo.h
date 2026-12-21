@@ -47,6 +47,10 @@ bool bk_undo_is_last(const bk_undo *undo, uint32_t content_after);
 /// The selections after the last group, now that its content is this one.
 void bk_undo_close(bk_undo *undo, uint32_t content_after, const bk_cursor *cursors, uint32_t count);
 
+/// The last group ends with this content, and the selections after it are not known: redo of it
+/// leaves the cursors where their anchors go.
+void bk_undo_close_unknown(bk_undo *undo, uint32_t content_after);
+
 /// The selections of the group that goes from one content to the other, by undo or by redo, or
 /// NULL if none is known. They are valid until the next change of `undo`.
 const bk_selection *bk_undo_find(

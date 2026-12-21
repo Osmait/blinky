@@ -53,6 +53,7 @@ typedef struct bk_operation {
     uint32_t old_bytes;
     bool is_auto_whitespace; // `insertsAutoWhitespace`: indentation that nobody typed.
     bool is_blank_before;
+    bool moves_anchors; // The anchors at its ends go after it, as `forceMoveMarkers`.
 } bk_operation;
 
 typedef struct bk_command {
@@ -153,6 +154,9 @@ void bk_executor_raw(bk_executor *executor, int32_t start_side, int32_t end_side
 /// For the last command, which tracks: after the moves of `bk_executor_fix`, both ends of its
 /// selection go so many units of UTF-16 right, but not past their lines.
 void bk_executor_units(bk_executor *executor, uint32_t units);
+
+/// The anchors at the ends of the last edit go after it.
+void bk_executor_moves_anchors(bk_executor *executor);
 /// For the last command, which tracks: it follows `selection` and not its selection before.
 void bk_executor_track(bk_executor *executor, bk_selection selection);
 

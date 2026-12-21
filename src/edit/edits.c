@@ -1,0 +1,97 @@
+// `executeEdits`: the edits are one command of the first cursor, so that the executor finds the
+// lines whose automatic indentation goes, as `_pushEditOperations` does, and the other cursors
+// only say where they were.
+#include "edit/edits.h"
+
+#include "base/assert.h"
+#include "base/result.h"
+#include "edit/cursor.h"
+#include "edit/cursors.h"
+#include "edit/editor.h"
+#include "edit/executor.h"
+#include "edit/undo.h"
+#include "text/document.h"
+#include "text/edit.h"
+#include "text/reader.h"
+
+#include "blinky.h"
+
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+
+// The edits, as one command of the first cursor. False if a place is not one of the text.
+static bool edits_add(bk_editor *editor, const bk_do *command) {
+    const bk_reader reader = bk_document_reader(editor->document);
+    bk_executor *executor = &editor->executor;
+    BK_ASSERT(command->edits != NULL || command->edits_count == 0);
+    bk_executor_start(executor);
+    for (uint32_t index = 0; index < editor->cursors.count; index += 1) {
+        const bk_selection selection = bk_cursor_selection(&editor->cursors.cursors[index]);
+        bk_executor_command(executor, selection, BK_AFTER_END);
+        for (uint32_t at = 0; index == 0 && at < command->edits_count; at += 1) {
+            const blk_edit *one = &command->edits[at];
+            const bool is_good = one->start <= one->end &&
+                                 bk_reader_is_place(&reader, one->start) &&
+                                 bk_reader_is_place(&reader, one->end);
+            if (!is_good) return false;
+            const bk_selection range = {.anchor = bk_executor_spot(&reader, one->start),
+                .place = bk_executor_spot(&reader, one->end)};
+            bk_executor_add(executor, &reader, range, one->text, (uint32_t)one->text_bytes, false);
+            if ((one->flags & BLK_EDIT_MOVES_ANCHORS) != 0) bk_executor_moves_anchors(executor);
+        }
+    }
+    BK_ASSERT(executor->commands_count == editor->cursors.count);
+    return true;
+}
+
+// The cursors after: the selections given, or where the anchors took them.
+static void edits_next(bk_editor *editor, const bk_do *command, bool has_edited) {
+    bk_cursors *cursors = &editor->cursors;
+    const bk_reader reader = bk_document_reader(editor->document);
+    BK_ASSERT(command->selections != NULL || command->selections_count == 0);
+    bk_cursors_next_start(cursors);
+    for (uint32_t index = 0; index < command->selections_count; index += 1) {
+        bk_selection given = command->selections[index];
+        given.anchor = bk_editor_spot_valid(editor, given.anchor);
+        given.place = bk_editor_spot_valid(editor, given.place);
+        bk_cursors_next_add(cursors, bk_cursor_of(given));
+    }
+    for (uint32_t index = 0; command->selections_count == 0 && index < cursors->count; index += 1) {
+        const bk_selection followed = has_edited ? bk_editor_followed(editor, &reader, index)
+                                                 : bk_cursor_selection(&cursors->cursors[index]);
+        bk_cursors_next_add(cursors, bk_cursor_of(followed));
+    }
+    BK_ASSERT(cursors->next_count > 0);
+}
+
+bk_done bk_edits_do(bk_editor *editor, const bk_do *command) {
+    BK_ASSERT(command->kind == BK_DO_EDITS);
+    BK_ASSERT(editor->cursors.count > 0);
+    bk_done done = {.result = BK_INVALID};
+    if (!edits_add(editor, command)) return done;
+    const bool continues = bk_document_group_is_open(editor->document);
+    const uint32_t content = editor->document->content;
+    editor->executor.is_trimming = editor->settings.is_trimming;
+    done.result = bk_executor_run(&editor->executor, editor->document, continues, &done.answer);
+    // Edits that overlap make the one command lose: Monaco throws, and nothing changes.
+    if (editor->executor.commands[0].is_loser) done.result = BK_INVALID;
+    if (done.result != BK_OK && done.result != BK_NOTHING_TO_DO) return done;
+    const bool has_edited = done.result == BK_OK;
+    // An open group of another editor keeps the selections that it saved, as in Monaco.
+    const bool is_mine = has_edited && (!continues || bk_undo_is_last(&editor->undo, content));
+    bk_cursors *cursors = &editor->cursors;
+    if (has_edited && !continues) {
+        bk_undo_open(&editor->undo, content, cursors->cursors, cursors->count);
+    }
+    edits_next(editor, command, has_edited);
+    if (is_mine && command->selections_count > 0) {
+        bk_undo_close(&editor->undo, editor->document->content, cursors->next, cursors->next_count);
+    } else if (is_mine) {
+        bk_undo_close_unknown(&editor->undo, editor->document->content);
+    }
+    const bk_done taken = bk_editor_take(editor);
+    done.cursors_left_out = taken.cursors_left_out;
+    if (has_edited) editor->last_edit = BK_EDIT_OTHER;
+    return done;
+}

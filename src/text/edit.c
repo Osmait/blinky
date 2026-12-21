@@ -370,6 +370,21 @@ bk_result bk_document_newline_set(
     return BK_OK;
 }
 
+void bk_document_newline_apart(bk_document *document, bool is_pair) {
+    BK_ASSERT(document != NULL);
+    bk_history *history = &document->history;
+    BK_ASSERT(history->undo_count <= history->count);
+    if (document->newline_is_pair == is_pair) return;
+    change_begin(document);
+    document->content = bk_document_content_next(document);
+    document->newline_is_pair = is_pair;
+    for (uint32_t index = 0; index < history->count; index += 1) {
+        bk_record *record = bk_history_at(history, index);
+        if ((record->flags & BK_RECORD_NEWLINE) != 0) record->slot = is_pair ? 1U : 0U;
+    }
+    BK_ASSERT(document->changes_count == 0);
+}
+
 // Undo and redo ----------------------------------------------------------------------------------
 
 // What the record has changes its place with what is in the text.

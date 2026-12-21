@@ -535,7 +535,24 @@ static void model_snapshot(model *self, source *from) {
     snapshot_versions[index] = versions[self->version_now];
 }
 
+// `setEOL`: every version takes the new one, because undo and redo do not change it.
+static void model_newline_apart(model *self) {
+    const bool is_pair = !versions[self->version_now].is_pair;
+    const uint32_t records = self->document->history.count;
+    bk_document_newline_apart(self->document, is_pair);
+    TEST_CHECK(self->document->changes_count == 0);
+    TEST_CHECK(self->document->history.count == records);
+    for (uint32_t index = 0; index < self->version_count; index += 1) {
+        versions[index].is_pair = is_pair;
+    }
+    versions[self->version_now].content = self->document->content;
+}
+
 static void model_newline(model *self, source *from) {
+    if (source_take(from, 4) == 0) {
+        model_newline_apart(self);
+        return;
+    }
     bk_answer answer;
     const version *now = &versions[self->version_now];
     scratch = *now;
