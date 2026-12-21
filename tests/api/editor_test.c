@@ -3,6 +3,7 @@
 #define BLK_UNSTABLE
 #include "blinky.h"
 
+#include "edit/closing.h"
 #include "edit/editor.h"
 #include "rules/language.h"
 #include "test.h"
