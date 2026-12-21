@@ -109,6 +109,10 @@ void bk_executor_command(bk_executor *executor, bk_selection before, bk_after af
 void bk_executor_keep_start(bk_executor *executor);
 
 /// The last cursor goes after its first edit, and so many lines and bytes from there.
+/// For the last command, with BK_AFTER_SELECTS: the selection ends so many bytes before the end of
+/// its edit.
+void bk_executor_select_less(bk_executor *executor, uint32_t bytes);
+
 void bk_executor_offset(bk_executor *executor, int32_t lines, int32_t bytes);
 
 /// An edit of the last cursor, in places that are valid. One that changes nothing is left out, as

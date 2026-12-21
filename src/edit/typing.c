@@ -200,8 +200,7 @@ static void typing_closed(bk_editor *editor, uint32_t typed_bytes, uint32_t clos
 
 // `TypeWithAutoClosingCommand` at each cursor: the letter if it is not there yet, and what closes
 // the pair. The cursor stays between them.
-static bk_done typing_close_each(
-    bk_editor *editor, bk_name typed, bk_name close, bool writes_typed) {
+bk_done bk_typing_close(bk_editor *editor, bk_name typed, bk_name close, bool writes_typed) {
     BK_ASSERT(close.text != NULL || close.size == 0);
     BK_ASSERT(typed.size > 0);
     const bk_reader reader = bk_document_reader(editor->document);
@@ -255,7 +254,7 @@ static bk_done typing_close_after(
     bk_done done = {.result = BK_NOTHING_TO_DO};
     if (typing_is_after_typed(editor, typed, version, cursors)) {
         bk_executor_start(&editor->executor);
-        done = typing_close_each(editor, typed, close, false);
+        done = bk_typing_close(editor, typed, close, false);
     }
     return done;
 }
@@ -272,7 +271,7 @@ static bk_done typing_close(bk_editor *editor, bk_name typed, const bk_closing *
     bk_executor_start(&editor->executor);
     bk_done done = {.result = BK_NOTHING_TO_DO};
     if (bk_utf8_count(open.text, open.size).units <= bk_utf8_count(typed.text, typed.size).units) {
-        done = typing_close_each(editor, typed, close, true);
+        done = bk_typing_close(editor, typed, close, true);
     } else {
         const uint64_t version = editor->document->version;
         const uint32_t cursors = editor->cursors.count;
@@ -398,7 +397,7 @@ static bool typing_auto_indent(bk_editor *editor, bk_name typed, bk_done *done) 
     if (!typing_is_indenting(editor, &moves, typed, has_pair)) return false;
     bk_closing closing = {.pair = NULL};
     bk_name close = {.text = typed.text, .size = 0};
-    bool has_closing = bk_closing_pair(editor, &moves, typed, &closing);
+    bool has_closing = bk_closing_pair(editor, &moves, typed, false, &closing);
     bool has_stop = false;
     if (has_closing) {
         close = bk_names_at(&editor->languages->names, closing.pair->close);
@@ -471,7 +470,7 @@ static void typing_intercept(bk_editor *editor, bk_name typed, bk_done *done) {
         *done = typing_over_closed(editor, typed);
         return;
     }
-    if (bk_closing_pair(editor, &moves, typed, &closing)) {
+    if (bk_closing_pair(editor, &moves, typed, false, &closing)) {
         *done = typing_close(editor, typed, &closing);
         return;
     }
@@ -483,11 +482,26 @@ static void typing_intercept(bk_editor *editor, bk_name typed, bk_done *done) {
     }
 }
 
+// While a composition goes on, a letter only goes over a character that the editor closed, and
+// takes no place of the text after it.
+static bk_done typing_composing(bk_editor *editor, bk_name typed) {
+    BK_ASSERT(typed.size > 0);
+    BK_ASSERT(editor->compose.is_on);
+    if (editor->language != BK_INDEX_NONE) {
+        const bk_reader reader = bk_document_reader(editor->document);
+        const bk_moves moves = typing_moves(editor, &reader);
+        if (bk_closing_overtypes(editor, &moves, typed)) return typing_over_closed(editor, typed);
+    }
+    return typing_text(editor, typed.text, typed.size, false);
+}
+
 static bk_done typing_letter(bk_editor *editor, bk_name typed) {
     BK_ASSERT(typed.size > 0);
     BK_ASSERT(editor->cursors.count > 0);
     bk_done done = {.result = BK_NOTHING_TO_DO};
-    if (editor->language == BK_INDEX_NONE) {
+    if (editor->compose.is_on) {
+        done = typing_composing(editor, typed);
+    } else if (editor->language == BK_INDEX_NONE) {
         done = typing_text(editor, typed.text, typed.size, true);
     } else if (!typing_auto_indent(editor, typed, &done)) {
         typing_intercept(editor, typed, &done);
@@ -522,7 +536,8 @@ static bk_done typing_keyboard(bk_editor *editor, const uint8_t *text, uint32_t 
     uint32_t at = 0;
     while (at < text_bytes) {
         const uint32_t bytes = typing_grapheme_bytes(&text[at], text_bytes - at);
-        const bool is_enter = bytes == 1 && text[at] == '\n';
+        // Enter in a composition is a letter like the others.
+        const bool is_enter = bytes == 1 && text[at] == '\n' && !editor->compose.is_on;
         const bk_name typed = {.text = &text[at], .size = bytes};
         const bk_done one = is_enter ? typing_enter(editor) : typing_letter(editor, typed);
         done.cursors_left_out += one.cursors_left_out;

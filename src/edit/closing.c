@@ -221,7 +221,8 @@ static bool closing_opens_at(
 
 // `_findAutoClosingPairOpen`: of the pairs whose open text ends with the letter and is before every
 // cursor, the longest one, and the first of those.
-static const bk_pair *closing_find_open(bk_editor *editor, const bk_moves *moves, bk_name typed) {
+static const bk_pair *closing_find_open(
+    bk_editor *editor, const bk_moves *moves, bk_name typed, uint32_t back) {
     BK_ASSERT(closing_is_one_unit(typed));
     BK_ASSERT(editor->cursors.count > 0);
     const bk_language *language = closing_language(editor);
@@ -237,7 +238,9 @@ static const bk_pair *closing_find_open(bk_editor *editor, const bk_moves *moves
         bool is_match = true;
         for (uint32_t cursor = 0; cursor < editor->cursors.count && is_match; cursor += 1) {
             const bk_selection selection = bk_cursor_selection(&editor->cursors.cursors[cursor]);
-            is_match = closing_opens_at(editor, moves, pair, selection.place, typed);
+            BK_ASSERT(selection.place.column >= back);
+            const bk_spot before = {selection.place.line, selection.place.column - back};
+            is_match = closing_opens_at(editor, moves, pair, before, typed);
         }
         if (!is_match) continue;
         found = pair;
@@ -345,6 +348,7 @@ static bool closing_is_word_unit(const bk_editor *editor, uint32_t unit) {
 typedef struct closing_ask {
     const bk_pair *pair;
     bk_name typed;
+    uint32_t back;     // The letter is already there, so many bytes before each cursor.
     bk_name contained; // The close text of the pair inside, or empty.
     bk_auto_close when;
     uint32_t kind;
@@ -364,7 +368,8 @@ static bool closing_closes_at(
         const bool may = closing_may_close_before(editor, ask->when, ask->kind, unit);
         if (!may && !closing_is_before_close(editor, after)) return false;
     }
-    if (ask->kind == CLOSING_BRACKET && ask->when != BK_CLOSE_ALWAYS) {
+    // A letter that is already there leaves the brackets as they are: they are not checked.
+    if (ask->kind == CLOSING_BRACKET && ask->when != BK_CLOSE_ALWAYS && ask->back == 0) {
         const uint64_t byte = bk_executor_byte(moves->reader, place);
         if (bk_brackets_unmatched_after(&editor->brackets, moves->reader, ask->pair->open, byte)) {
             return false;
@@ -372,9 +377,10 @@ static bool closing_closes_at(
     }
     const bool is_single = closing_units(closing_text(editor, ask->pair->open)) == 1U;
     const bool is_word_quote = ask->typed.text[0] == '\'' || ask->typed.text[0] == '"';
+    const uint32_t before = place.column - ask->back;
     if (is_single && ask->typed.size == 1 && is_word_quote && ask->when != BK_CLOSE_ALWAYS &&
-        place.column > 0) {
-        const uint32_t unit = closing_unit_of(closing_point_before(line, place.column), true);
+        before > 0) {
+        const uint32_t unit = closing_unit_of(closing_point_before(line, before), true);
         if (closing_is_word_unit(editor, unit)) return false;
     }
     // Every token is plain until there is a source of tokens, and plain tokens let every pair
@@ -382,7 +388,8 @@ static bool closing_closes_at(
     return true;
 }
 
-bool bk_closing_pair(bk_editor *editor, const bk_moves *moves, bk_name typed, bk_closing *closing) {
+bool bk_closing_pair(
+    bk_editor *editor, const bk_moves *moves, bk_name typed, bool is_typed, bk_closing *closing) {
     BK_ASSERT(typed.text != NULL);
     BK_ASSERT(editor->cursors.count > 0);
     if (editor->language == BK_INDEX_NONE || !closing_is_one_unit(typed)) return false;
@@ -390,9 +397,13 @@ bool bk_closing_pair(bk_editor *editor, const bk_moves *moves, bk_name typed, bk
         const bk_selection selection = bk_cursor_selection(&editor->cursors.cursors[index]);
         if (!bk_selection_is_empty(&selection)) return false;
     }
-    const bk_pair *pair = closing_find_open(editor, moves, typed);
+    const uint32_t back = is_typed ? typed.size : 0U;
+    for (uint32_t index = 0; index < editor->cursors.count && is_typed; index += 1) {
+        if (bk_cursor_selection(&editor->cursors.cursors[index]).place.column < back) return false;
+    }
+    const bk_pair *pair = closing_find_open(editor, moves, typed, back);
     if (pair == NULL) return false;
-    closing_ask ask = {.pair = pair, .typed = typed, .is_contained_present = true};
+    closing_ask ask = {.pair = pair, .typed = typed, .back = back, .is_contained_present = true};
     ask.kind = closing_kind(editor, pair, typed);
     ask.when = closing_setting(editor, ask.kind);
     if (ask.when == BK_CLOSE_NEVER) return false;
@@ -563,9 +574,9 @@ static bool closing_has_text(const bk_moves *moves, bk_selection selection) {
     return false;
 }
 
-uint32_t bk_closing_surround(const bk_editor *editor, const bk_moves *moves, bk_name typed) {
+uint32_t bk_closing_surround_close(const bk_editor *editor, bk_name typed) {
     BK_ASSERT(typed.text != NULL);
-    BK_ASSERT(editor->cursors.count > 0);
+    BK_ASSERT(editor->settings.surround <= BK_SURROUND_NEVER);
     if (editor->language == BK_INDEX_NONE) return BK_NAME_NONE;
     const bool is_quote = closing_is_quote(typed);
     const bk_auto_surround surround = editor->settings.surround;
@@ -578,6 +589,14 @@ uint32_t bk_closing_surround(const bk_editor *editor, const bk_moves *moves, bk_
         if (pair->kind != BK_PAIR_SURROUNDING) continue;
         if (closing_is_same(closing_text(editor, pair->open), typed)) close = pair->close;
     }
+    return close;
+}
+
+uint32_t bk_closing_surround(const bk_editor *editor, const bk_moves *moves, bk_name typed) {
+    BK_ASSERT(typed.text != NULL);
+    BK_ASSERT(editor->cursors.count > 0);
+    const bool is_quote = closing_is_quote(typed);
+    const uint32_t close = bk_closing_surround_close(editor, typed);
     if (close == BK_NAME_NONE) return BK_NAME_NONE;
     for (uint32_t index = 0; index < editor->cursors.count; index += 1) {
         const bk_selection selection = bk_cursor_selection(&editor->cursors.cursors[index]);

@@ -42,6 +42,7 @@ set(blinky_sources
   src/edit/brackets.c
   src/edit/closing.c
   src/edit/columns.c
+  src/edit/compose.c
   src/edit/cursor.c
   src/edit/cursors.c
   src/edit/editor.c

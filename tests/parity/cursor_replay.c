@@ -211,6 +211,7 @@ static void editor_open(editor_slot *slot, model *of, const bk_editor_settings *
         .pattern_ways_max = limits.ways_max,
         .pattern_marks_words = limits.marks_words,
         .closed_max = CURSORS_MAX,
+        .compose_bytes_max = TEXT_BYTES_MAX,
         .settings = *settings,
     };
     bk_arena arena = bk_arena_measure();
@@ -467,7 +468,7 @@ static bool options_known(const json *record, uint32_t step) {
 
 static const char *const outcomes[] = {"text", "newline_is", "indentation", "language_is",
     "language", "cursors", "model", "dispose", "select", "type", "undo", "redo", "input_mode",
-    "paste", "cut", "shift"};
+    "paste", "cut", "shift", "composing", "compose"};
 
 // Whether every step of the test can be played here.
 static bool test_known(const json *record, uint32_t steps) {
@@ -568,6 +569,21 @@ static void language_is_step(const json *record, uint32_t step) {
     if (language_named(record, at(record, step, 2)) != of->language) fail("language");
 }
 
+// The text of a model must be what Monaco's events made of it.
+static void text_check(const model *of) {
+    static uint8_t text[TEXT_BYTES_MAX];
+    const bk_reader reader = bk_document_reader(of->document);
+    const uint64_t size = bk_reader_copy(&reader, (bk_byte){0}, text, TEXT_BYTES_MAX);
+    if (size != of->expected_bytes || memcmp(text, of->expected, (size_t)size) != 0) {
+        fail("the text");
+        // To look at a failure: both texts.
+        if (getenv("BLINKY_REPLAY_SHOW") != NULL) {
+            (void)fprintf(stderr, "    want [%.*s]\n    have [%.*s]\n", (int)of->expected_bytes,
+                of->expected, (int)size, (const char *)text);
+        }
+    }
+}
+
 static void text_step(const json *record, uint32_t step) {
     char name[8];
     name_read(record, at(record, step, 1), name);
@@ -588,17 +604,7 @@ static void text_step(const json *record, uint32_t step) {
         of->document = document_make(of->expected, of->expected_bytes, &of->memory);
         return;
     }
-    static uint8_t text[TEXT_BYTES_MAX];
-    const bk_reader reader = bk_document_reader(of->document);
-    const uint64_t size = bk_reader_copy(&reader, (bk_byte){0}, text, TEXT_BYTES_MAX);
-    if (size != of->expected_bytes || memcmp(text, of->expected, (size_t)size) != 0) {
-        fail("the text");
-        // To look at a failure: both texts.
-        if (getenv("BLINKY_REPLAY_SHOW") != NULL) {
-            (void)fprintf(stderr, "    want [%.*s]\n    have [%.*s]\n", (int)of->expected_bytes,
-                of->expected, (int)size, (const char *)text);
-        }
-    }
+    text_check(of);
 }
 
 static void indentation_step(const json *record, uint32_t step) {
@@ -786,6 +792,8 @@ static void dispose_step(const json *record, uint32_t step) {
     name_read(record, at(record, step, 1), name);
     model *closed = model_named(name);
     if (closed != NULL) {
+        // An edit that Monaco did not make shows only here when no event comes after it.
+        text_check(closed);
         model_close(closed);
         return;
     }
@@ -892,6 +900,34 @@ static void shift_step(const json *record, uint32_t step) {
     slot->editor.settings = kept;
 }
 
+// `startComposition`, or `endComposition` and whether the keyboard ended it.
+static void composing_step(const json *record, uint32_t step) {
+    editor_slot *slot = editor_of(record, step);
+    const bool is_start = record->nodes[at(record, step, 2)].kind == JSON_TRUE;
+    const bk_do command = {
+        .kind = is_start ? BK_DO_COMPOSE_START : BK_DO_COMPOSE_END,
+        .is_keyboard = !is_start && record->nodes[at(record, step, 3)].kind == JSON_TRUE,
+    };
+    (void)bk_editor_do(&slot->editor, &command);
+}
+
+// `compositionType`: the text, the units before and after that it takes, and where the cursor ends.
+static void compose_step(const json *record, uint32_t step) {
+    static char text[TEXT_BYTES_MAX];
+    editor_slot *slot = editor_of(record, step);
+    const uint32_t text_bytes = json_text(record, at(record, step, 2), text, TEXT_BYTES_MAX);
+    TEST_CHECK(text_bytes < TEXT_BYTES_MAX);
+    const bk_do command = {
+        .kind = BK_DO_COMPOSE,
+        .text = (const uint8_t *)text,
+        .text_bytes = text_bytes,
+        .units_before = (uint32_t)number(record, at(record, step, 3)),
+        .units_after = (uint32_t)number(record, at(record, step, 4)),
+        .units_moved = (int32_t)number(record, at(record, step, 5)),
+    };
+    (void)bk_editor_do(&slot->editor, &command);
+}
+
 static void cut_step(const json *record, uint32_t step) {
     editor_slot *slot = editor_of(record, step);
     const bk_do command = {.kind = BK_DO_CUT};
@@ -941,6 +977,10 @@ static void step_play(const json *record, uint32_t step) {
         options_step(record, step);
     } else if (json_is_text(record, kind, "shift")) {
         shift_step(record, step);
+    } else if (json_is_text(record, kind, "composing")) {
+        composing_step(record, step);
+    } else if (json_is_text(record, kind, "compose")) {
+        compose_step(record, step);
     } else if (json_is_text(record, kind, "undo") || json_is_text(record, kind, "redo")) {
         model_undo_step(record, step, json_is_text(record, kind, "redo"));
     } else if (json_is_text(record, kind, "select")) {

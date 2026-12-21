@@ -58,19 +58,25 @@ typedef struct bk_closed {
 bk_closed bk_closed_create(bk_arena *arena, uint32_t count_max);
 
 /// `getAutoClosingPair`: the pair that typing a letter at every cursor closes, and how many bytes
-/// of its closing text to write. False if none.
+/// of its closing text to write. False if none. `is_typed`: the letter is already before each
+/// cursor, as when a composition ends.
 typedef struct bk_closing {
     const bk_pair *pair;
     uint32_t close_bytes;
 } bk_closing;
 
-bool bk_closing_pair(bk_editor *editor, const bk_moves *moves, bk_name typed, bk_closing *closing);
+bool bk_closing_pair(
+    bk_editor *editor, const bk_moves *moves, bk_name typed, bool is_typed, bk_closing *closing);
 
 /// `autoClosingPairsOpenByEnd`: whether a pair opens with a text that ends with the letter.
 bool bk_closing_opens_with(const bk_editor *editor, bk_name typed);
 
 /// `isAutoClosingOvertype`: whether typing the letter goes over the one after each cursor.
 bool bk_closing_overtypes(const bk_editor *editor, const bk_moves *moves, bk_name typed);
+
+/// `shouldSurroundChar` and `surroundingPairs`: the text that closes what the letter opens, or
+/// `BK_NAME_NONE`.
+uint32_t bk_closing_surround_close(const bk_editor *editor, bk_name typed);
 
 /// `_isSurroundSelectionType`: the text that closes what the letter opens around each selection,
 /// or `BK_NAME_NONE`.

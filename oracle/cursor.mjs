@@ -3,6 +3,8 @@
 //
 // Usage: node oracle/cursor.mjs VSCODE OUTPUT [TEST_FILE...]
 //
+// A TEST_FILE that starts with `own:` is one of ours in this folder, such as `own:cursor-own` for `cursor-own.test.js`.
+//
 // VSCODE is a compiled copy at the commit of PLAN.md. Nothing in it changes: the hooks are added while it is served. A
 // file that has a copy ending in `.original` is served from that copy.
 import fs from 'node:fs';
@@ -70,7 +72,7 @@ for (const file of files) {
 	console.log('load', file);
 	const before = mocha.suite.suites.length;
 	mocha.suite.emit('pre-require', globalThis, file, mocha);
-	await import('/out/' + file + '.js');
+	await import(file.startsWith('own:') ? '/oracle/' + file.slice(4) + '.test.js' : '/out/' + file + '.js');
 	for (const suite of mocha.suite.suites.slice(before)) { suite.oracleFile = file; }
 }
 mocha.run(failures => window.__done(JSON.stringify({ failures, results })));
@@ -79,8 +81,8 @@ mocha.run(failures => window.__done(JSON.stringify({ failures, results })));
 const server = http.createServer((request, response) => {
 	const url = decodeURIComponent(new URL(request.url, 'http://x').pathname);
 	if (url === '/') { return response.writeHead(200, { 'content-type': 'text/html' }).end(page); }
-	const inOracle = url === '/oracle/cursor-page.js';
-	const file = inOracle ? path.join(import.meta.dirname, 'cursor-page.js') : path.join(root, url);
+	const inOracle = url === '/oracle/cursor-page.js' || /^\/oracle\/[\w-]+\.test\.js$/.test(url);
+	const file = inOracle ? path.join(import.meta.dirname, url.slice('/oracle/'.length)) : path.join(root, url);
 	if (!inOracle && !file.startsWith(root + path.sep)) { return response.writeHead(404).end(); }
 	if (url.endsWith('.css')) { return response.writeHead(200, { 'content-type': 'text/javascript' }).end('export {};'); }
 	if (!fs.existsSync(file) || fs.statSync(file).isDirectory()) { return response.writeHead(404).end(); }

@@ -89,6 +89,14 @@ void bk_executor_keep_start(bk_executor *executor) {
     command->is_start_kept = true;
 }
 
+void bk_executor_select_less(bk_executor *executor, uint32_t bytes) {
+    BK_ASSERT(executor->commands_count > 0);
+    BK_ASSERT(bytes <= INT32_MAX);
+    bk_command *command = &executor->commands[executor->commands_count - 1U];
+    BK_ASSERT(command->after == BK_AFTER_SELECTS);
+    command->bytes = -(int32_t)bytes;
+}
+
 void bk_executor_offset(bk_executor *executor, int32_t lines, int32_t bytes) {
     BK_ASSERT(executor->commands_count > 0);
     BK_ASSERT(lines <= 0);
@@ -611,7 +619,13 @@ bk_selection bk_executor_selection(const bk_executor *executor, uint32_t command
     if (done->after == BK_AFTER_START) {
         selection = (bk_selection){.anchor = first->new_start, .place = first->new_start};
     } else if (done->after == BK_AFTER_SELECTS) {
-        selection = (bk_selection){.anchor = first->new_start, .place = first->new_end};
+        // `bytes` takes the end back: a text that closes the selection stays out of it.
+        BK_ASSERT(done->lines == 0);
+        BK_ASSERT(done->bytes <= 0);
+        bk_spot end = first->new_end;
+        BK_ASSERT((int64_t)end.column + done->bytes >= (int64_t)first->new_start.column);
+        end.column = (uint32_t)((int64_t)end.column + done->bytes);
+        selection = (bk_selection){.anchor = first->new_start, .place = end};
     } else if (done->after == BK_AFTER_MOVED) {
         const int64_t line = (int64_t)first->new_end.line.at + done->lines;
         const int64_t column = (int64_t)first->new_end.column + done->bytes;

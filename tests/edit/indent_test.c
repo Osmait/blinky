@@ -130,6 +130,7 @@ static void enter_after(const char *text, uint32_t line_bytes_max, const char *e
         .pattern_ways_max = limits.ways_max,
         .pattern_marks_words = limits.marks_words,
         .closed_max = 4,
+        .compose_bytes_max = 256,
         .settings = {.tab_size = 4,
             .indent_size = 4,
             .cursors_limit = 4,

@@ -37,6 +37,7 @@ static void made_open(made *self, const char *text, uint32_t cursors_max, uint32
         .pattern_ways_max = 1024,
         .pattern_marks_words = 256,
         .closed_max = 8,
+        .compose_bytes_max = 256,
         .settings = {.tab_size = 4,
             .indent_size = 4,
             .cursors_limit = limit,

@@ -65,7 +65,8 @@ typedef struct bk_editor_options {
     uint32_t line_bytes_max;      // Of a line that the rules of the language look at.
     uint32_t pattern_ways_max;    // Of the room where those rules match, as the lexer has.
     uint32_t pattern_marks_words;
-    uint32_t closed_max; // Characters that the editor closed and remembers.
+    uint32_t closed_max;        // Characters that the editor closed and remembers.
+    uint32_t compose_bytes_max; // The lines of the cursors when a composition starts.
     bk_editor_settings settings;
 } bk_editor_options;
 
@@ -88,6 +89,30 @@ typedef struct bk_column_select {
     uint32_t to_visible;
 } bk_column_select;
 
+/// A line of a cursor when a composition started, as `CompositionLineState`, and at its end what
+/// changed in it, as `CompositionOutcome`. In bytes.
+typedef struct bk_compose_line {
+    uint32_t start; // Of the selection.
+    uint32_t end;
+    uint32_t from; // Where its copy is.
+    uint32_t size;
+    uint32_t deleted_from; // At the end: the text that went, in the copy.
+    uint32_t deleted_to;
+    bk_line line; // The line of the text that came, at the end.
+    uint32_t inserted_from;
+    uint32_t inserted_to;
+} bk_compose_line;
+
+/// `CompositionState`: the line of each cursor while a composition goes on.
+typedef struct bk_compose {
+    bk_compose_line *lines; // One for each cursor.
+    uint8_t *bytes;
+    uint32_t bytes_max;
+    uint32_t count;
+    bool is_on;     // A composition goes on.
+    bool has_lines; // Each selection was on one line, and the copies had room.
+} bk_compose;
+
 typedef struct bk_editor {
     bk_document *document;
     bk_editor_settings settings;
@@ -107,6 +132,7 @@ typedef struct bk_editor {
     bk_brackets brackets;
     bk_closed closed;
     bk_spot *closing_ends; // One for each cursor, while a command closes pairs.
+    bk_compose compose;
     bk_edit_kind last_edit;
     bool has_focus; // Undo gives back the selections it saved, and not the ones of the anchors.
     bool has_column_select; // Since the last command of column selection.
@@ -157,6 +183,9 @@ typedef enum bk_do_kind {
     BK_DO_TAB,              // `tab`.
     BK_DO_OUTDENT,          // `outdent`.
     BK_DO_INDENT,           // `editor.action.indentLines`.
+    BK_DO_COMPOSE_START,    // `startComposition`.
+    BK_DO_COMPOSE,          // `compositionType`: `text` in place of units before and after.
+    BK_DO_COMPOSE_END,      // `endComposition`, from the keyboard if `is_keyboard`.
     BK_DO_UNDO,             // `undo`.
     BK_DO_REDO,             // `redo`.
 } bk_do_kind;
@@ -178,6 +207,9 @@ typedef struct bk_do {
     uint32_t text_bytes;
     const bk_name *texts; // `multicursorText`: one text for each selection, or NULL.
     uint32_t texts_count;
+    uint32_t units_before; // `replacePrevCharCnt`, in units of UTF-16.
+    uint32_t units_after;  // `replaceNextCharCnt`.
+    int32_t units_moved;   // `positionDelta`: where the cursor ends, from the end of the text.
 } bk_do;
 
 /// What a command did.

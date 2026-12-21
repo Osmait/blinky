@@ -7,6 +7,7 @@
 #include "edit/brackets.h"
 #include "edit/closing.h"
 #include "edit/columns.h"
+#include "edit/compose.h"
 #include "edit/cursor.h"
 #include "edit/cursors.h"
 #include "edit/executor.h"
@@ -57,6 +58,7 @@ bk_editor bk_editor_create(bk_arena *arena, const bk_editor_options *options) {
         .closed = bk_closed_create(arena, options->closed_max),
         .closing_ends = bk_arena_take(
             arena, sizeof(bk_spot) * (uint64_t)options->cursors_max, alignof(bk_spot)),
+        .compose = bk_compose_create(arena, options->cursors_max, options->compose_bytes_max),
         .last_edit = BK_EDIT_OTHER,
         .has_focus = false,
         .has_column_select = false,
@@ -591,7 +593,11 @@ bk_done bk_editor_do(bk_editor *editor, const bk_do *command) {
         const bool is_paste = command->kind == BK_DO_PASTE || command->kind == BK_DO_CUT;
         const bool is_shift = command->kind == BK_DO_TAB || command->kind == BK_DO_OUTDENT ||
                               command->kind == BK_DO_INDENT;
-        if (is_paste) {
+        const bool is_compose = command->kind >= BK_DO_COMPOSE_START &&
+                                command->kind <= BK_DO_COMPOSE_END;
+        if (is_compose) {
+            done = bk_compose_do(editor, command);
+        } else if (is_paste) {
             done = bk_paste_do(editor, command);
         } else if (is_shift) {
             done = bk_shift_do(editor, command);

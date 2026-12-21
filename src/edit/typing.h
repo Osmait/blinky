@@ -19,6 +19,10 @@ bk_done bk_typing_run(bk_editor *editor, bk_edit_kind kind);
 bk_selection bk_typing_overtype(
     const bk_moves *moves, bk_selection selection, const uint8_t *text, uint32_t text_bytes);
 
+/// `TypeWithAutoClosingCommand` at each cursor: the letter if `writes_typed`, and what closes the
+/// pair. The cursor stays between them, and the editor remembers what it closed.
+bk_done bk_typing_close(bk_editor *editor, bk_name typed, bk_name close, bool writes_typed);
+
 /// `getTypingOperation`: the kind of edit that typing this text is, after `last`.
 bk_edit_kind bk_typing_kind(const uint8_t *text, uint32_t text_bytes, bk_edit_kind last);
 

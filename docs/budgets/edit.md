@@ -222,6 +222,26 @@ indentation in the text of the command; a line that is off its stops because Ent
 as inside a comment, keeps those spaces. The selection is kept with two anchors, as paste does, but the edits move
 none of them.
 
+### Composition
+
+An input method writes a letter in steps: `startComposition`, then `compositionType` some times, each one with its text
+and the units of UTF-16 before and after the cursor that it takes, then `endComposition`. While it goes on, typing is
+plain: no indentation, no pair closes, no selection is surrounded, and overtype takes no place; only a closing character
+that the editor wrote is typed over.
+
+At the start the editor copies the line of each cursor, as `CompositionState` of Monaco does. At the end, if the
+keyboard ended it, it compares each copy with the line as it is now: what went and what came. A letter that came at
+every cursor may then close its pair, go over a closing character, or surround what it took the place of; in overtype,
+what came takes the place of as many units after it.
+
+| What | Size | Who has it |
+| --- | --- | --- |
+| A line of each cursor | `cursors_max` × 36 bytes | The editor, from the arena |
+| The copies of the lines | `compose_bytes_max` bytes | The same |
+
+A selection over two lines, or lines that do not fit in `compose_bytes_max`, leave the end without a comparison, as
+Monaco does when a selection covers two lines: the letter is written, and nothing more happens.
+
 ## Undo
 
 The document keeps the text. The editor keeps, for each group of undo that it made, the selections before the first
@@ -244,6 +264,7 @@ cursor moves, and after a space.
 | Steps of a pattern of the language | It counts as no match, as in phase 2a |
 | A line for the rules of the language | Longer than `line_bytes_max`: the language says nothing about it |
 | Closed characters | Over `closed_max`, the oldest group is forgotten |
+| Lines of a composition | Over `compose_bytes_max`, the end of the composition changes nothing |
 | Texts of brackets of a language | Over 128 texts, or 64 pairs of `brackets` for electric brackets, the rest are not brackets |
 | A line for brackets and pairs | Longer than `line_bytes_max`: it has no brackets, and a letter typed on it does not close a pair, change the indentation, nor act as an electric bracket |
 

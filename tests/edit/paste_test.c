@@ -83,6 +83,7 @@ static void world_open(world *self, const char *chars) {
         .pattern_ways_max = 1024,
         .pattern_marks_words = 256,
         .closed_max = 4,
+        .compose_bytes_max = 256,
         .settings = {.tab_size = 4,
             .indent_size = 4,
             .cursors_limit = 4,

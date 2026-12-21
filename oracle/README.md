@@ -20,6 +20,7 @@ JavaScript: it reads what is written in that language.
 | `supports.mjs` | Writes `parity/recorded/supports.jsonl`: the tests of VS Code about brackets and Enter, with the small language of each |
 | `columns.mjs` | Writes `parity/recorded/columns.jsonl`: the visible columns of Monaco, in the lines of its tests and lines made by chance |
 | `cursor.mjs` | Runs the tests of Monaco about the cursor in Chromium without a window, and saves each step with the state after it. `cursor-page.js` is what it adds to the page |
+| `cursor-own.test.js` | Cases that the tests of Monaco leave out, written here and run by `cursor.mjs` as if they were its own. They assert nothing: what Monaco does is what gets recorded |
 | `cursor-steps.mjs` | Turns what `cursor.mjs` saved into steps, in `parity/recorded/cursor.jsonl`, and the languages of the tests into `cursor-languages.jsonl` |
 | `lib.mjs` | What all of them need |
 
@@ -48,6 +49,8 @@ node oracle/columns.mjs VSCODE parity/recorded/columns.jsonl 300 1
 CHROMIUM=... node oracle/cursor.mjs VSCODE build/oracle/c-cursor.jsonl vs/editor/test/browser/controller/cursor.test
 CHROMIUM=... node oracle/cursor.mjs VSCODE build/oracle/c-paste.jsonl \
   vs/editor/test/browser/controller/columnSelectionPaste.test vs/editor/test/browser/controller/cursorMoveCommand.test
+CHROMIUM=... node oracle/cursor.mjs VSCODE build/oracle/c-shift.jsonl vs/editor/test/browser/commands/shiftCommand.test
+CHROMIUM=... node oracle/cursor.mjs VSCODE build/oracle/c-own.jsonl own:cursor-own
 node oracle/cursor-steps.mjs parity/recorded/cursor.jsonl parity/recorded/cursor-languages.jsonl build/oracle/c-*.jsonl
 node oracle/ledger.mjs VSCODE
 ```

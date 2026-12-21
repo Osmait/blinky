@@ -57,7 +57,8 @@ const calls = {
 	type: (s, on) => ['type', on, s.args[0], s.args[1] === 'keyboard'],
 	compositionType: (s, on) => ['compose', on, s.args[0], s.args[1], s.args[2], s.args[3]],
 	startComposition: (s, on) => ['composing', on, true],
-	endComposition: (s, on) => ['composing', on, false],
+	// It runs the interceptors only from the keyboard.
+	endComposition: (s, on) => ['composing', on, false, s.args[0] === 'keyboard'],
 	paste: (s, on) => ['paste', on, s.args[0], s.args[1] === true, plain(s.args[2]) ?? null, s.args[4] === true],
 	cut: (s, on) => ['cut', on],
 	trigger(s, on) {
