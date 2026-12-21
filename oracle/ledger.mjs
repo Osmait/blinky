@@ -120,9 +120,13 @@ for (const line of fs.readFileSync(path.join(here, 'parity/recorded/cursor-state
 const viewReasons = /^(cursorMove to viewPort\w+|editor option (wordWrap|wrappingIndent)|skip setHiddenAreas)$/;
 
 // A recorded test has the title of its suites before its name. Undefined if it was not recorded.
-function stateOfCursor(file, name) {
+function stateOfCursor(file, name, isTemplate) {
 	const recorded = cursorStates.get(path.basename(file, '.ts'));
-	const mine = recorded?.filter(({ title }) => title === name || title.endsWith(` ${name}`)) ?? [];
+	// A name of a template literal: each `${...}` is any text.
+	const pattern = isTemplate && name.includes('${')
+		? new RegExp(`(^| )${name.split(/\$\{[^}]*\}/).map(part => part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('.*')}$`)
+		: undefined;
+	const mine = recorded?.filter(({ title }) => title === name || title.endsWith(` ${name}`) || pattern?.test(title)) ?? [];
 	if (mine.length === 0) { return undefined; }
 	const reasons = mine.map(({ state }) => state).filter(state => state !== 'played');
 	if (reasons.length === 0) { return ['2b', 'ported', undefined]; }
@@ -130,6 +134,7 @@ function stateOfCursor(file, name) {
 		return ['2b', 'different', 'Words of languages without spaces: docs/DIVERGENCES.md'];
 	}
 	if (reasons.every(reason => viewReasons.test(reason))) { return ['3', 'pending', undefined]; }
+	if (reasons.every(reason => reason.endsWith('(5a)'))) { return ['5a', 'pending', undefined]; }
 	return ['2b', 'pending', undefined];
 }
 
@@ -163,12 +168,12 @@ for (const file of files) {
 	if (played.has(file)) { continue; }
 	const text = fs.readFileSync(path.join(source, file), 'utf8');
 	let made = 0;
-	for (const [, name, isSkipped] of text.matchAll(/(?<![\w.])test(\.skip)?\(\s*(?:(?:'((?:[^'\\]|\\.)*)'|"((?:[^"\\]|\\.)*)"|`((?:[^`\\]|\\.)*)`)\s*,|(?=\w))/g)
-		.map(m => [m, m[2] ?? m[3] ?? m[4], m[1] !== undefined])) {
+	for (const [, name, isSkipped, isTemplate] of text.matchAll(/(?<![\w.])test(\.skip)?\(\s*(?:(?:'((?:[^'\\]|\\.)*)'|"((?:[^"\\]|\\.)*)"|`((?:[^`\\]|\\.)*)`)\s*,|(?=\w))/g)
+		.map(m => [m, m[2] ?? m[3] ?? m[4], m[1] !== undefined, m[4] !== undefined])) {
 		if (name === undefined) { made++; continue; }
 		// Monaco does not run it either: a row of its own, neither ported nor pending (the owner, 2026-12-21).
 		const [phase] = placeOf(file, name);
-		add(file, name, isSkipped && phase !== '-' ? [phase, 'skipped', 'test.skip in Monaco'] : stateOfCursor(file, name) ?? placeOf(file, name));
+		add(file, name, isSkipped && phase !== '-' ? [phase, 'skipped', 'test.skip in Monaco'] : stateOfCursor(file, name, isTemplate) ?? placeOf(file, name));
 	}
 	if (made > 0) { add(file, `(${made} more places that make tests with a name of their own)`, placeOf(file, '')); }
 }
