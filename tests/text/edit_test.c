@@ -7,6 +7,7 @@
 #include "text/app.h"
 #include "text/document.h"
 #include "text/document_check.h"
+#include "text/document_found.h"
 #include "text/document_model.h"
 #include "text/reader.h"
 #include "text/room.h"
@@ -26,6 +27,14 @@ static void random_commands_equal_the_model(void) {
             actions[index] = (uint8_t)test_random_next(&random);
         }
         document_model_run(actions, ACTION_BYTES);
+    }
+}
+
+// What the fuzzer found once stays fixed.
+static void inputs_the_fuzzer_found_equal_the_model(void) {
+    for (uint32_t index = 0; index < DOCUMENT_FOUND_COUNT; index += 1) {
+        const document_found *found = &document_found_inputs[index];
+        document_model_run(found->bytes, found->size);
     }
 }
 
@@ -167,6 +176,7 @@ static void a_group_stays_open_until_it_is_closed(void) {
 int main(void) {
     static const test_case cases[] = {
         TEST_CASE(random_commands_equal_the_model),
+        TEST_CASE(inputs_the_fuzzer_found_equal_the_model),
         TEST_CASE(keys_that_delete_whole_pieces_make_one_record),
         TEST_CASE(neighbours_in_memory_are_not_neighbours_in_the_text),
         TEST_CASE(a_line_ending_is_undone_with_the_edit_before_it),

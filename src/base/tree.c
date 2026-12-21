@@ -129,18 +129,34 @@ const bk_tree_node *bk_tree_leaf(
 }
 
 bk_tree_counts bk_tree_count(const bk_tree_nodes *nodes, uint32_t root) {
-    const uint32_t size = bk_tree_total(nodes, root).of[0];
-    bk_tree_counts counts = {.items = 0, .leaves = 0};
-    uint32_t at = 0;
-    while (at < size) {
-        bk_tree_sums before;
-        const bk_tree_node *leaf = bk_tree_leaf(nodes, root, at, &before);
-        BK_ASSERT(before.of[0] == at);
-        BK_ASSERT(leaf->count > 0);
-        counts.items += leaf->count;
-        counts.leaves += 1;
-        at += bk_tree_node_total(leaf).of[0];
+    bk_tree_counts counts = {.items = 0, .leaves = 0, .nodes = 0};
+    if (root == BK_TREE_NONE) return counts;
+    // Each turn goes down to one child or up once, as `bk_tree_check`.
+    uint32_t path[BK_TREE_HEIGHT_MAX];
+    uint32_t at[BK_TREE_HEIGHT_MAX];
+    uint32_t depth = 1;
+    path[0] = root;
+    at[0] = 0;
+    counts.nodes = 1;
+    while (depth > 0) {
+        const bk_tree_node *node = bk_tree_node_at(nodes, path[depth - 1U]);
+        BK_ASSERT(node->count > 0);
+        if (node->level == 0) {
+            counts.items += node->count;
+            counts.leaves += 1;
+        }
+        if (node->level == 0 || at[depth - 1U] == node->count) {
+            depth -= 1;
+            continue;
+        }
+        BK_ASSERT(depth < BK_TREE_HEIGHT_MAX);
+        path[depth] = node->slots[at[depth - 1U]];
+        at[depth - 1U] += 1;
+        at[depth] = 0;
+        depth += 1;
+        counts.nodes += 1;
     }
+    BK_ASSERT(counts.leaves <= counts.nodes);
     return counts;
 }
 

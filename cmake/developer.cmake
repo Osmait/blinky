@@ -115,7 +115,8 @@ else()
   blinky_test(append_test tests/text/append_test.c ${app})
   blinky_test(blocks_test tests/text/blocks_test.c)
   blinky_test(document_test tests/text/document_test.c ${app})
-  blinky_test(edit_test tests/text/edit_test.c tests/text/document_model.c ${app})
+  blinky_test(edit_test tests/text/edit_test.c tests/text/document_model.c
+    tests/text/document_found.c ${app})
   blinky_test(graphemes_test tests/text/graphemes_test.c ${app})
   blinky_test(history_test tests/text/history_test.c)
   blinky_test(language_test tests/rules/language_test.c tests/parity/grammar_record.c tools/json/json.c

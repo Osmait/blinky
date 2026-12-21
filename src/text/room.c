@@ -21,8 +21,10 @@
 #define MISSING_BYTES_MIN 65536U
 // Besides the tree: the new piece, and a small tree for what was removed.
 #define RECORD_NODES 5U
-// Except at the root, every node has 8 items at least.
+// Except at the root, every node has 8 items at least. With the nodes above them, a tree of `n`
+// items has `n / 7 + 1` nodes at most.
 #define ITEMS_PER_NODE 7U
+#define NODE_ITEMS_LEAST 8U
 #define TURNS_MAX (UINT64_C(1) << 32U)
 
 typedef struct room_search {
@@ -104,6 +106,33 @@ static uint32_t room_entering(const room_search *search, uint32_t change) {
     return (record->flags & BK_RECORD_TREE) != 0 ? record->slot : BK_TREE_NONE;
 }
 
+// The height that a tree of `items` can have.
+static uint32_t room_height(uint64_t items) {
+    uint32_t height = 1;
+    // A tree of two levels has two nodes of 8 items at least, and each level more has 8 times as
+    // many.
+    uint64_t reach = (uint64_t)2U * NODE_ITEMS_LEAST;
+    while (items >= reach) {
+        height += 1;
+        reach *= NODE_ITEMS_LEAST;
+    }
+    BK_ASSERT(height <= BK_TREE_HEIGHT_MAX);
+    BK_ASSERT(height >= 1);
+    return height;
+}
+
+// The nodes of the trees after some changes: the text, and one tree for each change. Each cut
+// splits an item, and what enters may be one more. While a change runs, its two cuts leave four
+// edges, with one node that may have fewer items at each level, and four more roots and a piece.
+static uint64_t room_again(uint64_t items, uint32_t changes) {
+    BK_ASSERT(changes > 0);
+    BK_ASSERT(items <= UINT32_MAX);
+    const uint64_t all = items + (3U * (uint64_t)changes);
+    const uint64_t trees = 1U + (uint64_t)changes;
+    const uint64_t passing = (4U * (uint64_t)room_height(all)) + 5U;
+    return ((all + ITEMS_PER_NODE - 1U) / ITEMS_PER_NODE) + trees + passing;
+}
+
 // Free nodes that the command may need, if it is as bad as it can be.
 static uint64_t room_nodes(const room_search *search) {
     const bk_document *document = search->document;
@@ -128,14 +157,13 @@ static uint64_t room_nodes(const room_search *search) {
     for (uint32_t change = 0; change < changes; change += 1) {
         const bk_tree_counts part = bk_tree_count(nodes, room_entering(search, change));
         counts.items += part.items;
-        counts.leaves += part.leaves;
+        counts.nodes += part.nodes;
     }
     const bool is_shared = bk_snapshots_oldest(document) != BK_SNAPSHOTS_NONE;
-    const uint64_t items = counts.items + pieces + (3U * (uint64_t)changes);
-    const uint64_t again = (items / ITEMS_PER_NODE) + changes + one;
-    BK_ASSERT(again > counts.leaves / 4U);
+    const uint64_t again = room_again(counts.items + pieces, changes);
+    BK_ASSERT(again > counts.nodes / 4U);
     uint64_t least = again;
-    if (!is_shared) least = again > counts.leaves ? again - counts.leaves : 0;
+    if (!is_shared) least = again > counts.nodes ? again - counts.nodes : 0;
     if (least < one) least = one;
     return least < simple ? least : simple;
 }

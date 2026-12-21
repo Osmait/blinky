@@ -88,6 +88,22 @@ static void a_tree_enters_next_to_itself(void) {
     TEST_CHECK(bk_tree_total(&nodes, root).of[0] == 20);
 }
 
+// With one tree alive, it has every node in use. Items far apart in memory never join.
+static void a_count_goes_over_every_node(void) {
+    bk_tree_nodes nodes = nodes_create();
+    uint32_t root = BK_TREE_NONE;
+    TEST_CHECK(bk_tree_count(&nodes, root).nodes == 0);
+    for (uint32_t step = 0; step < 600; step += 1) {
+        (void)insert(&nodes, &root, (step % 7U) * 10U, 1000U * (step + 1U));
+    }
+    bk_tree_check(&nodes, root);
+    TEST_CHECK(bk_tree_node_at(&nodes, root)->level >= 2);
+    const bk_tree_counts counts = bk_tree_count(&nodes, root);
+    TEST_CHECK(counts.items == 600);
+    TEST_CHECK(counts.leaves < counts.nodes);
+    TEST_CHECK(counts.nodes == nodes.count_total - nodes.count_free);
+}
+
 static void find_in_nothing(void) {
     const bk_tree_nodes nodes = nodes_create();
     const bk_tree_goal goal = {.sum = 0, .target = 0, .ends_inside = false};
@@ -121,6 +137,7 @@ int main(void) {
         TEST_CASE(typing_makes_one_item_longer),
         TEST_CASE(an_old_version_does_not_change),
         TEST_CASE(a_tree_enters_next_to_itself),
+        TEST_CASE(a_count_goes_over_every_node),
         TEST_CASE(random_changes_equal_the_model),
         TEST_CASE(misuse_stops_the_program),
     };

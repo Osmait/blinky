@@ -66,9 +66,10 @@ const bk_tree_node *bk_tree_leaf(
 typedef struct bk_tree_counts {
     uint32_t items;
     uint32_t leaves;
+    uint32_t nodes; // With the leaves.
 } bk_tree_counts;
 
-/// Goes over all the leaves.
+/// Goes over all the nodes.
 bk_tree_counts bk_tree_count(const bk_tree_nodes *nodes, uint32_t root);
 
 /// How many free nodes a change may need, if `added` enters. Check it before, because a change
