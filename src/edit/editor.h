@@ -11,6 +11,7 @@
 #include "edit/cursors.h"
 #include "edit/executor.h"
 #include "edit/moves.h"
+#include "edit/tokens.h"
 #include "edit/undo.h"
 #include "rules/grammar.h"
 #include "rules/language.h"
@@ -168,6 +169,8 @@ typedef struct bk_editor {
     bk_selection *cursor_before; // One for each cursor: the selections before the last call.
     uint32_t cursor_before_count;
     uint64_t cursor_version; // Of the document, when the stacks were last right.
+    bk_tokens tokens;        // Where commands read the tokens of the text (D15).
+    bk_tokens_ask ask;       // Of the command that runs.
     bk_edit_kind last_edit;
     bool has_focus; // Undo gives back the selections it saved, and not the ones of the anchors.
     bool has_column_select; // Since the last command of column selection.
@@ -308,8 +311,9 @@ typedef struct bk_do {
     bool is_down;      // Lines go down, or sort in descending order.
     bk_case_way case_way;
     bk_comment_way comment_way;
-    bool is_auto_save;     // `reason: 'auto-save'`: the cursors keep the blanks before them.
-    const blk_edit *edits; // Of BK_DO_EDITS: places of the text before, in any order.
+    bool is_auto_save;      // `reason: 'auto-save'`: the cursors keep the blanks before them.
+    bool is_without_tokens; // Tokens that are not ready are plain, instead of BK_NEEDS_TOKENS.
+    const blk_edit *edits;  // Of BK_DO_EDITS: places of the text before, in any order.
     uint32_t edits_count;
     const bk_selection *selections; // After them, or NULL to follow their anchors.
     uint32_t selections_count;
@@ -320,6 +324,10 @@ typedef struct bk_done {
     uint32_t cursors_left_out; // Over the limit of cursors.
     bk_result result;          // Of the edit: BK_NOTHING_TO_DO if there was none.
     bk_answer answer;          // Of the document, as `bk_document_edit` gives it.
+    // With BK_NEEDS_TOKENS: what is missing, and how many bytes of a text typed on the keyboard,
+    // which is a command for each letter, went in before.
+    bk_tokens_need need;
+    uint32_t text_done;
 } bk_done;
 
 bk_editor bk_editor_create(bk_arena *arena, const bk_editor_options *options);

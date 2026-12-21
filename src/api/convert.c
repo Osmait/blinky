@@ -19,10 +19,11 @@ _Static_assert(
 _Static_assert(BLK_NOTHING_TO_DO == (blk_result)BK_NOTHING_TO_DO, "the same number");
 _Static_assert(BLK_OUT_OF_MEMORY == (blk_result)BK_OUT_OF_MEMORY, "the same number");
 _Static_assert(BLK_BUSY == (blk_result)BK_BUSY, "the same number");
+_Static_assert(BLK_NEEDS_TOKENS == (blk_result)BK_NEEDS_TOKENS, "the same number");
 
 blk_result bk_api_result(bk_result result) {
     BK_ASSERT(result <= BK_OK);
-    BK_ASSERT(result >= BK_BUSY);
+    BK_ASSERT(result >= BK_NEEDS_TOKENS);
     return (blk_result)result;
 }
 

@@ -4,7 +4,9 @@
 #include "base/assert.h"
 #include "base/tree_nodes.h"
 #include "base/units.h"
+#include "edit/tokens.h"
 #include "rules/grammar.h"
+#include "rules/language.h"
 #include "rules/names.h"
 #include "text/blocks.h"
 #include "text/positions.h"
@@ -32,7 +34,11 @@ typedef struct brackets_scan {
     bk_name text; // Of the line being read.
     uint64_t line_start;
     uint32_t from; // In it: where the next search starts, which is also a start of a word.
+    uint32_t end;  // Of the token of `from`: a bracket is inside one token.
     bool has_line;
+    bk_tokens_ask *ask;
+    const bk_token *tokens; // Of the line.
+    uint32_t tokens_count;
 } brackets_scan;
 
 bk_brackets bk_brackets_create(bk_arena *arena, uint32_t line_bytes_max) {
@@ -253,9 +259,9 @@ void bk_brackets_language(bk_brackets *brackets, const bk_languages *languages, 
 // Whether there is a word boundary between `at - 1` and `at`, for `\b`.
 static bool brackets_is_boundary(const brackets_scan *scan, uint32_t at) {
     BK_ASSERT(at >= scan->from);
-    BK_ASSERT(at <= scan->text.size);
+    BK_ASSERT(at <= scan->end);
     const bool is_word_before = at > scan->from && brackets_is_word_byte(scan->text.text[at - 1U]);
-    const bool is_word_after = at < scan->text.size && brackets_is_word_byte(scan->text.text[at]);
+    const bool is_word_after = at < scan->end && brackets_is_word_byte(scan->text.text[at]);
     return is_word_before != is_word_after;
 }
 
@@ -263,10 +269,10 @@ static bool brackets_is_boundary(const brackets_scan *scan, uint32_t at) {
 // `i`. `is_exact` says whether it is there with its case too.
 static bool brackets_is_at(
     const brackets_scan *scan, const bk_bracket_text *bracket, uint32_t at, bool *is_exact) {
-    BK_ASSERT(at < scan->text.size);
+    BK_ASSERT(at < scan->end);
     const bk_name text = brackets_name(scan->brackets, bracket->name);
     BK_ASSERT(text.size > 0);
-    if (text.size > scan->text.size - at) return false;
+    if (text.size > scan->end - at) return false;
     bool is_same = true;
     *is_exact = true;
     for (uint32_t index = 0; index < text.size; index += 1) {
@@ -278,7 +284,8 @@ static bool brackets_is_at(
     return brackets_is_boundary(scan, at) && brackets_is_boundary(scan, at + text.size);
 }
 
-// The next line, or false at the end. A line longer than the copy has no brackets.
+// The next line, or false at the end, or if its tokens are not ready. A line longer than the copy
+// has no brackets.
 static bool brackets_line(brackets_scan *scan) {
     BK_ASSERT(scan->line <= scan->lines);
     BK_ASSERT(!scan->has_line);
@@ -293,8 +300,10 @@ static bool brackets_line(brackets_scan *scan) {
     const uint64_t bytes = end - start.of[BK_SUM_BYTES];
     scan->line_start = start.of[BK_SUM_BYTES];
     scan->from = 0;
-    scan->has_line = true;
+    scan->end = 0;
     scan->text = (bk_name){.text = scan->brackets->line, .size = 0};
+    if (!bk_tokens_ask_line(scan->ask, line.at, &scan->tokens, &scan->tokens_count)) return false;
+    scan->has_line = true;
     if (bytes > scan->brackets->line_bytes_max) return true;
     const bk_byte place = {start.of[BK_SUM_BYTES]};
     const uint64_t copied = bk_reader_copy(scan->reader, place, scan->brackets->line, bytes);
@@ -308,8 +317,8 @@ static bool brackets_line(brackets_scan *scan) {
 static bool brackets_find(
     const brackets_scan *scan, uint32_t *at, const bk_bracket_text **found, bool *is_exact) {
     BK_ASSERT(scan->has_line);
-    BK_ASSERT(scan->from <= scan->text.size);
-    for (uint32_t place = scan->from; place < scan->text.size; place += 1) {
+    BK_ASSERT(scan->from <= scan->end);
+    for (uint32_t place = scan->from; place < scan->end; place += 1) {
         for (uint32_t index = 0; index < scan->brackets->texts_count; index += 1) {
             if (!brackets_is_at(scan, &scan->brackets->texts[index], place, is_exact)) continue;
             *at = place;
@@ -320,37 +329,66 @@ static bool brackets_find(
     return false;
 }
 
-// The next bracket of the text, as the tokenizer of the bracket tree finds it. With no source of
-// tokens, each line is one plain token.
+// Goes to the next token of the line whose brackets are brackets: a plain one with
+// `containsBalancedBrackets`, as the tokenizer of the bracket tree only looks in those. False at
+// the end of the line.
+static bool brackets_token_next(brackets_scan *scan) {
+    BK_ASSERT(scan->has_line);
+    BK_ASSERT(scan->tokens_count > 0);
+    while (scan->from < scan->text.size) {
+        const uint32_t index = bk_tokens_at(scan->tokens, scan->tokens_count, scan->from);
+        const bk_token *token = &scan->tokens[index];
+        const bool is_last = index + 1U == scan->tokens_count;
+        uint32_t end = is_last ? scan->text.size : scan->tokens[index + 1U].start;
+        if (end > scan->text.size) end = scan->text.size;
+        BK_ASSERT(end > scan->from);
+        if (token->kind == BK_CODE_PLAIN && token->has_brackets) {
+            scan->end = end;
+            return true;
+        }
+        scan->from = end;
+    }
+    return false;
+}
+
+// The next bracket of the text, as the tokenizer of the bracket tree finds it, or false at the end
+// or when the tokens of a line are not ready.
 static bool brackets_next(brackets_scan *scan, brackets_token *token) {
     BK_ASSERT(scan->brackets->texts_count > 0);
     BK_ASSERT(token != NULL);
     for (uint32_t step = 0; step <= scan->lines; step += 1) {
         if (!scan->has_line && !brackets_line(scan)) return false;
-        uint32_t at = 0;
-        const bk_bracket_text *found = NULL;
-        bool is_exact = false;
-        // A match with another case is no bracket, and the rest of the token has none.
-        if (brackets_find(scan, &at, &found, &is_exact) && is_exact) {
-            const uint32_t size = brackets_name(scan->brackets, found->name).size;
-            *token = (brackets_token){.start = scan->line_start + at,
-                .end = scan->line_start + at + size,
-                .name = found->name,
-                .is_close = found->is_close};
-            scan->from = at + size;
-            return true;
+        // Each token goes on, or the line ends: `from` only grows.
+        while (scan->from < scan->end || brackets_token_next(scan)) {
+            uint32_t at = 0;
+            const bk_bracket_text *found = NULL;
+            bool is_exact = false;
+            // A match with another case is no bracket, and the rest of the token has none.
+            if (brackets_find(scan, &at, &found, &is_exact) && is_exact) {
+                const uint32_t size = brackets_name(scan->brackets, found->name).size;
+                *token = (brackets_token){.start = scan->line_start + at,
+                    .end = scan->line_start + at + size,
+                    .name = found->name,
+                    .is_close = found->is_close};
+                scan->from = at + size;
+                return true;
+            }
+            scan->from = scan->end;
         }
         scan->has_line = false;
     }
     return false;
 }
 
-static brackets_scan brackets_scan_open(bk_brackets *brackets, const bk_reader *reader) {
+static brackets_scan brackets_scan_open(
+    bk_brackets *brackets, const bk_reader *reader, bk_tokens_ask *ask) {
     BK_ASSERT(brackets->texts_count > 0);
     BK_ASSERT(reader != NULL);
+    BK_ASSERT(ask != NULL);
     return (brackets_scan){
         .brackets = brackets,
         .reader = reader,
+        .ask = ask,
         .line = 0,
         .lines = bk_line_count(reader),
         .has_line = false,
@@ -388,12 +426,12 @@ static void brackets_consider(const bk_brackets *brackets, uint32_t index, uint6
     if (*best == UINT64_MAX || open->start > *best) *best = open->start;
 }
 
-bool bk_brackets_open_of(bk_brackets *brackets, const bk_reader *reader, uint32_t close,
-    uint64_t place, uint64_t *open) {
+bool bk_brackets_open_of(bk_brackets *brackets, const bk_reader *reader, bk_tokens_ask *ask,
+    uint32_t close, uint64_t place, uint64_t *open) {
     BK_ASSERT(open != NULL);
     BK_ASSERT(place <= bk_reader_end(reader).of[BK_SUM_BYTES]);
     if (brackets->texts_count == 0 || !brackets_has_text(brackets, close, true)) return false;
-    brackets_scan scan = brackets_scan_open(brackets, reader);
+    brackets_scan scan = brackets_scan_open(brackets, reader, ask);
     uint32_t depth = 0;
     uint64_t best = UINT64_MAX;
     brackets_token token;
@@ -420,12 +458,12 @@ bool bk_brackets_open_of(bk_brackets *brackets, const bk_reader *reader, uint32_
     return best != UINT64_MAX;
 }
 
-bool bk_brackets_unmatched_after(
-    bk_brackets *brackets, const bk_reader *reader, uint32_t open, uint64_t place) {
+bool bk_brackets_unmatched_after(bk_brackets *brackets, const bk_reader *reader, bk_tokens_ask *ask,
+    uint32_t open, uint64_t place) {
     BK_ASSERT(open != BK_NAME_NONE);
     BK_ASSERT(place <= bk_reader_end(reader).of[BK_SUM_BYTES]);
     if (brackets->texts_count == 0 || !brackets_has_text(brackets, open, false)) return false;
-    brackets_scan scan = brackets_scan_open(brackets, reader);
+    brackets_scan scan = brackets_scan_open(brackets, reader, ask);
     uint32_t depth = 0;
     brackets_token token;
     while (brackets_next(&scan, &token)) {

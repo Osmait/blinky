@@ -16,4 +16,6 @@ typedef enum bk_result {
     BK_OUT_OF_MEMORY = -5,
     /// Something that depends on the object is still alive.
     BK_BUSY = -6,
+    /// A command needs tokens of the text that are not ready. Nothing changed (D15).
+    BK_NEEDS_TOKENS = -7,
 } bk_result;

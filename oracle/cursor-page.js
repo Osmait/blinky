@@ -5,6 +5,7 @@
 (() => {
 	let isOn = false, depth = 0;
 	let listening = 0;         // inside a listener of a model that the test added
+	let asked = [];            // what the step that runs asked the tokens
 	let models, editors, views, trace, last;
 	let tokenizers;            // languages that have their own colours in this test
 	const commandNames = new Map(); // command -> its id, or its name in the list of Monaco
@@ -71,7 +72,9 @@
 			const tokens = model.tokenization.getLineTokens(line);
 			const list = [];
 			for (let index = 0; index < tokens.getCount(); index++) {
-				list.push([tokens.getStartOffset(index), tokens.getStandardTokenType(index), tokens.getLanguageId(index)]);
+				// The last: `containsBalancedBrackets`, whether the bracket tree looks for brackets in it.
+				list.push([tokens.getStartOffset(index), tokens.getStandardTokenType(index), tokens.getLanguageId(index),
+					(tokens.getMetadata(index) & 1024) !== 0]);
 			}
 			lines.push(list);
 		}
@@ -114,6 +117,7 @@
 			data = { ...entry, args: [] };
 		}
 		let answer, failed;
+		asked = [];
 		depth++;
 		try { answer = run(args); }
 		catch (error) { failed = String(error?.message ?? error); }
@@ -121,6 +125,7 @@
 		if (answer && typeof answer.then === 'function') { trace.reasons.add(`${entry.call ?? entry.command} answered later`); }
 		const after = { ...data };
 		if (failed !== undefined) { after.threw = failed; }
+		if (asked.length > 0) { after.asked = asked; }
 		after.state = last = state();
 		trace.steps.push(after);
 		if (failed !== undefined) { throw new Error(failed); }
@@ -156,6 +161,14 @@
 				const model = original.apply(this, args);
 				models.set(model, models.size);
 				// An event of the instance, and not of its prototype: its listeners are listeners too.
+				// What a command asks the tokens about a letter that it would insert, with the answer.
+				const part = model.tokenization;
+				const inserting = part.getTokenTypeIfInsertingCharacter;
+				part.getTokenTypeIfInsertingCharacter = function (line, column, character) {
+					const type = inserting.call(this, line, column, character);
+					if (isOn && depth > 0) { asked.push([models.get(model), line, column, character, type]); }
+					return type;
+				};
 				const decorations = model.onDidChangeDecorations;
 				model.onDidChangeDecorations = (listener, ...rest) => decorations(
 					(...a) => { listening++; try { return listener(...a); } finally { listening--; } }, ...rest);
@@ -229,7 +242,16 @@
 				const original = registry[key];
 				registry[key] = function (...args) {
 					if (isOn) { tokenizers.add(args[0]); }
-					return step({ language: 'colours' }, [args[0]], () => original.apply(this, args));
+					const made = step({ language: 'colours' }, [args[0]], () => original.apply(this, args));
+					// When the test ends it takes its colours away, and the tokens go back to plain: that is no edit.
+					const dispose = made?.dispose;
+					if (typeof dispose === 'function') {
+						made.dispose = function (...more) {
+							if (!isOn) { return dispose.apply(this, more); }
+							return step({ language: 'uncolours' }, [args[0]], () => { tokenizers.delete(args[0]); return dispose.apply(this, more); });
+						};
+					}
+					return made;
 				};
 			}
 		},

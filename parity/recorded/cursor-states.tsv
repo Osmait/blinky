@@ -198,6 +198,7 @@ cursor.test	Editor Controller ElectricCharacter - appends text	played
 cursor.test	Editor Controller ElectricCharacter - appends text 2	played
 cursor.test	Editor Controller ElectricCharacter - issue #23711: Replacing selected text with )]} fails to delete old text with backwards-dragged selection	played
 cursor.test	Editor Controller issue #61070: backtick (`) should auto-close after a word character	played
+cursor.test	Editor Controller issue #132912: quotes should not auto-close if they are closing a string	played
 cursor.test	Editor Controller autoClosingPairs - open parens: default	played
 cursor.test	Editor Controller autoClosingPairs - open parens: whitespace	played
 cursor.test	Editor Controller autoClosingPairs - open parens disabled/enabled open quotes enabled/disabled	played
@@ -215,6 +216,7 @@ cursor.test	Editor Controller autoClosingPairs - doc comments can be turned off	
 cursor.test	Editor Controller issue #72177: multi-character autoclose with conflicting patterns	played
 cursor.test	Editor Controller issue #55314: Do not auto-close when ending with open	played
 cursor.test	Editor Controller issue #27937: Trying to add an item to the front of a list is cumbersome	played
+cursor.test	Editor Controller issue #6841: Auto closing brackets should balance brackets	played
 cursor.test	Editor Controller issue #25658 - Do not auto-close single/double quotes after word characters	played
 cursor.test	Editor Controller issue #37315 - overtypes only those characters that it inserted	played
 cursor.test	Editor Controller issue #37315 - stops overtyping once cursor leaves area	played
@@ -890,6 +892,8 @@ lineCommentCommand.test	Editor Contrib - Line Comment As Block Comment 2 no sele
 lineCommentCommand.test	Editor Contrib - Line Comment As Block Comment 2 can remove	played
 lineCommentCommand.test	Editor Contrib - Line Comment As Block Comment 2 issue #993: Remove comment does not work consistently in HTML	played
 lineCommentCommand.test	Editor Contrib - Line Comment in mixed modes issue #24047 (part 1): Commenting code in JSX files	played
+lineCommentCommand.test	Editor Contrib - Line Comment in mixed modes issue #24047 (part 2): Commenting code in JSX files	played
+lineCommentCommand.test	Editor Contrib - Line Comment in mixed modes issue #36173: Commenting code in JSX tag body	played
 blockCommentCommand.test	Editor Contrib - Block Comment Command empty selection wraps itself	played
 blockCommentCommand.test	Editor Contrib - Block Comment Command invisible selection ignored	played
 blockCommentCommand.test	Editor Contrib - Block Comment Command bug9511	played

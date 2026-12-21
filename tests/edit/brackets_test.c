@@ -5,7 +5,9 @@
 #include "base/result.h"
 #include "blinky.h"
 #include "blinky_grammars.h"
+#include "edit/tokens.h"
 #include "rules/grammar.h"
+#include "rules/language.h"
 #include "rules/names.h"
 #include "test.h"
 #include "text/app.h"
@@ -113,12 +115,16 @@ static void texts_of_a_language(void) {
     world_close(&self);
 }
 
+// Every line is one plain token, as when the text has no colours.
+static const bk_tokens tokens_none = {.source = BK_TOKENS_NONE};
+
 static bool open_of(
     world *self, const char *chars, const char *close, uint64_t place, uint64_t *open) {
     bk_document *document = app_document(&self->memory, chars, TEXT_MAX);
     const bk_reader reader = bk_document_reader(document);
+    bk_tokens_ask ask = {.tokens = &tokens_none, .document = document};
     const bool found = bk_brackets_open_of(
-        &self->brackets, &reader, name_of(self, close), place, open);
+        &self->brackets, &reader, &ask, name_of(self, close), place, open);
     TEST_CHECK(bk_document_destroy(document) == BK_OK);
     return found;
 }
@@ -242,6 +248,7 @@ static void model_compare(world *self, const char *chars, uint32_t line_bytes_ma
     bk_document *document = app_document(&self->memory, chars, TEXT_MAX);
     const bk_reader reader = bk_document_reader(document);
     const uint32_t size = (uint32_t)strlen(chars);
+    bk_tokens_ask ask = {.tokens = &tokens_none, .document = document};
     static const char *const closes[] = {")", "]", "}"};
     static const char *const opens[] = {"(", "[", "{"};
     for (uint32_t place = 0; place <= size; place += 1) {
@@ -250,10 +257,11 @@ static void model_compare(world *self, const char *chars, uint32_t line_bytes_ma
             uint64_t have = 0;
             const bool wants = model_open_at(&expected, closes[kind][0], place, &want);
             const uint32_t close = name_of(self, closes[kind]);
-            TEST_CHECK(bk_brackets_open_of(&self->brackets, &reader, close, place, &have) == wants);
+            TEST_CHECK(
+                bk_brackets_open_of(&self->brackets, &reader, &ask, close, place, &have) == wants);
             if (wants) TEST_CHECK(have == want);
             const uint32_t open = name_of(self, opens[kind]);
-            TEST_CHECK(bk_brackets_unmatched_after(&self->brackets, &reader, open, place) ==
+            TEST_CHECK(bk_brackets_unmatched_after(&self->brackets, &reader, &ask, open, place) ==
                        model_unmatched_after(&expected, opens[kind][0], place));
         }
     }
@@ -294,6 +302,54 @@ static void deep_brackets_are_text(void) {
     world_close(&self);
 }
 
+// Only plain tokens with `containsBalancedBrackets` have brackets, as the tokenizer of the bracket
+// tree reads them, and a bracket is inside one token. Lines whose tokens are not ready stop the
+// question, which says what it needs.
+static void brackets_only_in_plain_tokens(void) {
+    world self;
+    world_open(&self, 64, "plaintext");
+    // `{` `"}"` `}`, then a line of a language whose tokens have no brackets.
+    bk_document *document = app_document(&self.memory, "{ \"}\" }\n}", TEXT_MAX);
+    const bk_reader reader = bk_document_reader(document);
+    const bk_token all[4] = {
+        {.start = 0, .kind = BK_CODE_PLAIN, .has_brackets = true},
+        {.start = 2, .kind = BK_CODE_STRING, .has_brackets = true},
+        {.start = 5, .kind = BK_CODE_PLAIN, .has_brackets = true},
+        {.start = 0, .kind = BK_CODE_PLAIN, .has_brackets = false},
+    };
+    const uint32_t first[3] = {0, 3, 4};
+    const bk_tokens given = {.source = BK_TOKENS_GIVEN,
+        .version = document->version,
+        .tokens = all,
+        .line_first = first,
+        .lines_count = 2};
+    bk_tokens_ask ask = {.tokens = &given, .document = document};
+    const uint32_t open = name_of(&self, "{");
+    const uint32_t close = name_of(&self, "}");
+    // The `}` of the string is text: the one after it closes the first `{`.
+    uint64_t opened = UINT64_MAX;
+    TEST_CHECK(bk_brackets_open_of(&self.brackets, &reader, &ask, close, 6, &opened));
+    TEST_CHECK(opened == 0);
+    // The `}` of the last line is text too.
+    TEST_CHECK(!bk_brackets_unmatched_after(&self.brackets, &reader, &ask, open, 0));
+    TEST_CHECK(!ask.has_need);
+    // Without the tokens of the last line, the question stops and says so.
+    const bk_tokens fewer = {.source = BK_TOKENS_GIVEN,
+        .version = document->version,
+        .tokens = all,
+        .line_first = first,
+        .lines_count = 1};
+    ask = (bk_tokens_ask){.tokens = &fewer, .document = document};
+    TEST_CHECK(!bk_brackets_unmatched_after(&self.brackets, &reader, &ask, open, 0));
+    TEST_CHECK(ask.has_need && ask.need.line == 1 && ask.need.letter == 0);
+    // Without tokens, the same line is plain, and its `}` closes nothing.
+    ask = (bk_tokens_ask){.tokens = &fewer, .document = document, .is_without_tokens = true};
+    TEST_CHECK(bk_brackets_unmatched_after(&self.brackets, &reader, &ask, open, 0));
+    TEST_CHECK(!ask.has_need);
+    TEST_CHECK(bk_document_destroy(document) == BK_OK);
+    world_close(&self);
+}
+
 int main(void) {
     static const test_case cases[] = {
         TEST_CASE(texts_are_the_same_without_capitals),
@@ -301,6 +357,7 @@ int main(void) {
         TEST_CASE(brackets_of_words),
         TEST_CASE(brackets_as_the_model_has_them),
         TEST_CASE(deep_brackets_are_text),
+        TEST_CASE(brackets_only_in_plain_tokens),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

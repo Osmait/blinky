@@ -457,6 +457,7 @@ static bk_done compose_intercept(bk_editor *editor, const bk_moves *moves) {
         return bk_typing_close(
             editor, letter, (bk_name){.text = whole.text, .size = closing.close_bytes}, false);
     }
+    if (editor->ask.has_need) return (bk_done){.result = BK_NEEDS_TOKENS};
     if (!editor->settings.is_overtyping) return compose_nothing();
     return compose_delete(editor, moves, true, 0);
 }
@@ -470,7 +471,10 @@ static bk_done compose_end(bk_editor *editor, bool is_keyboard) {
     const bk_moves moves = {.reader = &reader, .tab_size = editor->settings.tab_size};
     const bool has_outcome = was_on && compose_outcome(editor, &moves);
     if (!is_keyboard || !has_outcome) return (bk_done){.result = BK_NOTHING_TO_DO};
-    return compose_intercept(editor, &moves);
+    const bk_done done = compose_intercept(editor, &moves);
+    // Nothing changed, so it can end again.
+    if (done.result == BK_NEEDS_TOKENS) editor->compose.is_on = was_on;
+    return done;
 }
 
 bk_done bk_compose_do(bk_editor *editor, const bk_do *command) {

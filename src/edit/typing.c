@@ -404,6 +404,10 @@ static bool typing_auto_indent(bk_editor *editor, bk_name typed, bk_done *done) 
     bk_closing closing = {.pair = NULL};
     bk_name close = {.text = typed.text, .size = 0};
     bool has_closing = bk_closing_pair(editor, &moves, typed, false, &closing);
+    if (editor->ask.has_need) {
+        *done = (bk_done){.result = BK_NEEDS_TOKENS};
+        return true;
+    }
     bool has_stop = false;
     if (has_closing) {
         close = bk_names_at(&editor->languages->names, closing.pair->close);
@@ -452,7 +456,11 @@ static bool typing_electric(bk_editor *editor, bk_name typed, bk_done *done) {
     const bk_reader reader = bk_document_reader(editor->document);
     const bk_moves moves = typing_moves(editor, &reader);
     bk_indent_typing plan;
-    if (!bk_indent_electric(editor, &moves, selection.place, typed, &plan)) return false;
+    if (!bk_indent_electric(editor, &moves, selection.place, typed, &plan)) {
+        if (!editor->ask.has_need) return false;
+        *done = (bk_done){.result = BK_NEEDS_TOKENS};
+        return true;
+    }
     bk_executor_start(&editor->executor);
     uint32_t bytes = 0;
     uint8_t *text = typing_indented(editor, &moves, &plan, typed, &bytes);
@@ -478,6 +486,10 @@ static void typing_intercept(bk_editor *editor, bk_name typed, bk_done *done) {
     }
     if (bk_closing_pair(editor, &moves, typed, false, &closing)) {
         *done = typing_close(editor, typed, &closing);
+        return;
+    }
+    if (editor->ask.has_need) {
+        *done = (bk_done){.result = BK_NEEDS_TOKENS};
         return;
     }
     const uint32_t close = bk_closing_surround(editor, &moves, typed);
@@ -551,6 +563,7 @@ static bk_done typing_keyboard(bk_editor *editor, const uint8_t *text, uint32_t 
             done.result = one.result;
             done.answer = one.answer;
         }
+        if (one.result == BK_NEEDS_TOKENS) done.text_done = at;
         if (one.result != BK_OK && one.result != BK_NOTHING_TO_DO) return done;
         at += bytes;
     }

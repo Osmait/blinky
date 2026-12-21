@@ -770,7 +770,8 @@ bool bk_indent_electric(bk_editor *editor, const bk_moves *moves, bk_spot place,
     const uint32_t column = index == UINT32_MAX ? 0 : (index < line.size ? index : line.size);
     const uint64_t start = bk_line_start(moves->reader, place.line).of[BK_SUM_BYTES];
     uint64_t open = 0;
-    if (!bk_brackets_open_of(&editor->brackets, moves->reader, close, start + column, &open)) {
+    bk_brackets *brackets = &editor->brackets;
+    if (!bk_brackets_open_of(brackets, moves->reader, &editor->ask, close, start + column, &open)) {
         return false;
     }
     const bk_spot opened = bk_executor_spot(moves->reader, open);

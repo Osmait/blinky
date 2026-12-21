@@ -49,8 +49,9 @@ app makes a larger one.
 ## Tokens inside a command (D15)
 
 A command that depends on the language asks for the tokens of one line **as the text is now**: closing a quote, Enter,
-typing a bracket that changes the indentation, comments. Only the kind of each token is used (plain, comment, string or
-regular expression) and its language.
+typing a bracket that changes the indentation, comments. Only three things of each token are used: its kind (plain,
+comment, string or regular expression), its language, and whether its brackets are brackets
+(`containsBalancedBrackets`).
 
 The editor reads them through one interface, with three sources:
 
@@ -60,10 +61,30 @@ The editor reads them through one interface, with three sources:
 | Line colours | The usual one. The lines from where they are right up to the line asked for are coloured inside the command, with a limit of steps |
 | Given | The app, or a recorded test, gives the tokens of each line |
 
-It is one struct with its kind, and not a table of functions. When the limit of steps is not enough, the command
-changes nothing and answers `BLK_NEEDS_TOKENS` with the line. The app runs more steps of the line colours, and calls
-again, or calls with `BLK_COMMAND_WITHOUT_TOKENS`, which treats the lines that are not ready as plain. Both are saved in
-recordings, so a recorded session writes the same text when it is played (G2.5).
+It is one struct with its kind, and not a table of functions (`src/edit/tokens.h`). When the limit of steps is not
+enough, the command changes nothing and answers `BLK_NEEDS_TOKENS` with what it needs. The app runs more steps of the
+line colours, and calls again, or calls with `is_without_tokens`, which treats what is not ready as plain. Both are
+saved in recordings, so a recorded session writes the same text when it is played (G2.5).
+
+A command needs one of two things:
+
+| Need | Asked by |
+| --- | --- |
+| The tokens of a line as it is now | `shouldAutoClose`: the token of the letter before the place where a pair opens. The pairs of brackets, for a pair that closes and for a bracket typed that changes the indentation: each line from the start of the text up to where the answer is known. Comments: the language at the start of each selection |
+| The kind of code of a letter inserted at a column, as `getTokenTypeIfInsertingCharacter` | Whether a quote ends a string: a neutral letter of the pair goes there |
+
+Given tokens cost the core nothing: they are arrays of the app, for one version of the document, with the tokens of
+each line one after another and the kinds of the letters that it was asked about. A line that they do not have, or
+another version, is not ready. A pair with no `notIn` closes in every kind of code, so it asks for nothing. A line that
+a source does not colour is one plain token whose brackets are brackets, as the default tokens of Monaco.
+
+The bracket tree of Monaco only finds brackets inside plain tokens that have `containsBalancedBrackets`, and a bracket
+never crosses the end of a token. Until the tree of phase 4, each question about brackets reads the text from its start,
+so it asks for the tokens of every line before the place. The questions of one command go through one `bk_tokens_ask`,
+which keeps the first need; a command that has one stops before it changes anything, also the group of undo.
+
+Text typed on the keyboard is one command for each letter, as in Monaco. When a letter needs tokens, the letters before
+it went in, and the answer says how many bytes; the app gives the tokens and types the rest.
 
 A sequence (a paste with indentation, a macro) that needs tokens in the middle stays open in one group of undo, as
 section 4 says. Until it continues or is cancelled, the document only accepts those two.

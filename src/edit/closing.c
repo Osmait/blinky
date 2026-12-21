@@ -11,6 +11,7 @@
 #include "edit/editor.h"
 #include "edit/executor.h"
 #include "edit/moves.h"
+#include "edit/tokens.h"
 #include "rules/grammar.h"
 #include "rules/language.h"
 #include "rules/names.h"
@@ -355,6 +356,60 @@ typedef struct closing_ask {
     bool is_contained_present; // At every cursor, the close text of the pair inside is after it.
 } closing_ask;
 
+// `isOK`: whether a pair closes in a kind of code.
+static bool closing_is_ok(const bk_pair *pair, uint32_t kind) {
+    BK_ASSERT(kind <= BK_CODE_REGEX);
+    BK_ASSERT(pair->kind == BK_PAIR_CLOSING);
+    if (kind == BK_CODE_COMMENT) return (pair->not_in & BK_PAIR_NOT_IN_COMMENT) == 0;
+    if (kind == BK_CODE_STRING) return (pair->not_in & BK_PAIR_NOT_IN_STRING) == 0;
+    if (kind == BK_CODE_REGEX) return (pair->not_in & BK_PAIR_NOT_IN_REGEX) == 0;
+    return true;
+}
+
+static bool closing_text_has(bk_name text, uint8_t byte) {
+    BK_ASSERT(text.text != NULL || text.size == 0);
+    BK_ASSERT(byte < 0x80U);
+    for (uint32_t at = 0; at < text.size; at += 1) {
+        if (text.text[at] == byte) return true;
+    }
+    return false;
+}
+
+// `findNeutralCharacter`: the first of `0-9`, `a-z` and `A-Z` that is in neither text of the
+// pair, or 0.
+static uint32_t closing_neutral(const bk_editor *editor, const bk_pair *pair) {
+    static const uint8_t ranges[3][2] = {{'0', '9'}, {'a', 'z'}, {'A', 'Z'}};
+    const bk_name open = closing_text(editor, pair->open);
+    const bk_name close = closing_text(editor, pair->close);
+    BK_ASSERT(open.size > 0);
+    for (uint32_t range = 0; range < 3U; range += 1) {
+        for (uint32_t letter = ranges[range][0]; letter <= ranges[range][1]; letter += 1) {
+            const uint8_t byte = (uint8_t)letter;
+            if (!closing_text_has(open, byte) && !closing_text_has(close, byte)) return letter;
+        }
+    }
+    return 0;
+}
+
+// The tokens of `shouldAutoClose`, at the letter before the place where the pair opens, and the
+// kind of code that a neutral letter would have there. False also when they are not ready: then
+// the editor says what it needs, unless the command goes without tokens.
+static bool closing_tokens_allow(bk_editor *editor, const bk_pair *pair, bk_spot before) {
+    BK_ASSERT(pair->not_in != 0);
+    const bk_token *first = NULL;
+    uint32_t count = 0;
+    if (!bk_tokens_ask_line(&editor->ask, before.line.at, &first, &count)) return false;
+    const uint32_t token = bk_tokens_at(first, count, (int64_t)before.column - 1);
+    if (!closing_is_ok(pair, first[token].kind)) return false;
+    const uint32_t neutral = closing_neutral(editor, pair);
+    if (neutral == 0) return true;
+    const bk_tokens_need need = {
+        .line = before.line.at, .column = before.column, .letter = neutral};
+    uint32_t kind = BK_CODE_PLAIN;
+    if (!bk_tokens_ask_inserting(&editor->ask, need, &kind)) return false;
+    return closing_is_ok(pair, kind);
+}
+
 static bool closing_closes_at(
     bk_editor *editor, const bk_moves *moves, closing_ask *ask, bk_spot place) {
     BK_ASSERT(ask->when != BK_CLOSE_NEVER);
@@ -371,9 +426,12 @@ static bool closing_closes_at(
     // A letter that is already there leaves the brackets as they are: they are not checked.
     if (ask->kind == CLOSING_BRACKET && ask->when != BK_CLOSE_ALWAYS && ask->back == 0) {
         const uint64_t byte = bk_executor_byte(moves->reader, place);
-        if (bk_brackets_unmatched_after(&editor->brackets, moves->reader, ask->pair->open, byte)) {
+        bk_brackets *brackets = &editor->brackets;
+        const uint32_t open = ask->pair->open;
+        if (bk_brackets_unmatched_after(brackets, moves->reader, &editor->ask, open, byte)) {
             return false;
         }
+        if (editor->ask.has_need) return false;
     }
     const bool is_single = closing_units(closing_text(editor, ask->pair->open)) == 1U;
     const bool is_word_quote = ask->typed.text[0] == '\'' || ask->typed.text[0] == '"';
@@ -383,9 +441,9 @@ static bool closing_closes_at(
         const uint32_t unit = closing_unit_of(closing_point_before(line, before), true);
         if (closing_is_word_unit(editor, unit)) return false;
     }
-    // Every token is plain until there is a source of tokens, and plain tokens let every pair
-    // close: `shouldAutoClose` and the neutral character say yes.
-    return true;
+    // Plain tokens let every pair close, so only a pair kept out of some code asks for them.
+    if (ask->pair->not_in == 0) return true;
+    return closing_tokens_allow(editor, ask->pair, (bk_spot){place.line, before});
 }
 
 bool bk_closing_pair(

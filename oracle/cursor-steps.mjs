@@ -153,7 +153,11 @@ for (const input of inputs) {
 		const steps = [];
 		for (const s of recorded.steps) {
 			const step = stepOf(s, ids);
-			if (step === undefined && s.language === 'register') { continue; }
+			if (step === undefined && (s.language === 'register' || s.language === 'uncolours')) { continue; }
+			// The answers that the step had from the tokens, about letters inserted, go before it.
+			for (const [model, line, column, character, type] of s.asked ?? []) {
+				steps.push(['inserted', ids.model(model), line, column, character, type]);
+			}
 			if (step === undefined) {
 				const name = s.call ?? s.command ?? s.make ?? s.language;
 				skipped.set(name, (skipped.get(name) ?? 0) + 1);

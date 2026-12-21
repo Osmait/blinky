@@ -1,0 +1,78 @@
+// What a command knows of the tokens of a line (D15): the kind of code of each one, as the
+// `StandardTokenType` of Monaco, and its language. A command asks for the tokens of the text as it
+// is now. When they are not there it changes nothing, and says what it needs.
+#pragma once
+
+#include "rules/language.h"
+#include "text/document.h"
+
+#include <stdbool.h>
+#include <stdint.h>
+
+/// From here to the next one, or to the end of the line.
+typedef struct bk_token {
+    uint32_t start;    // A byte of the line.
+    uint32_t language; // As the languages number them, or `BK_INDEX_NONE` for the one of the text.
+    uint32_t kind;     // A `bk_code_kind`.
+    bool has_brackets; // `containsBalancedBrackets`: its brackets are brackets, if it is plain.
+} bk_token;
+
+typedef enum bk_tokens_source {
+    BK_TOKENS_NONE,  // A plain text: every token is plain.
+    BK_TOKENS_GIVEN, // The app, or a recorded test, gives them.
+} bk_tokens_source;
+
+/// What a command needs: the tokens of a line, or the kind of code that a letter would have if it
+/// were inserted there, as `getTokenTypeIfInsertingCharacter`.
+typedef struct bk_tokens_need {
+    uint32_t line;
+    uint32_t column; // With a letter: the byte of the line where it would go.
+    uint32_t letter; // A code point, or 0 for the line as it is.
+} bk_tokens_need;
+
+/// The kind of code of a letter inserted somewhere.
+typedef struct bk_tokens_inserted {
+    bk_tokens_need need;
+    uint32_t kind;
+} bk_tokens_inserted;
+
+/// Given tokens are of one version of the document, and are not ready for any other. The arrays
+/// are of the app, and live until it changes them.
+typedef struct bk_tokens {
+    bk_tokens_source source;
+    uint64_t version;
+    const bk_token *tokens;     // Of every line, one after another.
+    const uint32_t *line_first; // `lines_count + 1`: line L has the ones from `line_first[L]`.
+    uint32_t lines_count;       // The lines from here on are not ready.
+    const bk_tokens_inserted *inserted;
+    uint32_t inserted_count;
+} bk_tokens;
+
+/// A question of a command that reads tokens: where, and what it found missing.
+typedef struct bk_tokens_ask {
+    const bk_tokens *tokens;
+    const bk_document *document;
+    bool is_without_tokens; // What is not ready is plain.
+    bool has_need;          // Something was not ready, and the command changes nothing.
+    bk_tokens_need need;    // The first thing.
+} bk_tokens_ask;
+
+/// The tokens of a line of the text as it is now, at least one: a line that a source does not
+/// colour is one plain token, as Monaco's default tokens. False if they are not ready, and then
+/// the ask has the need, unless it goes without tokens.
+bool bk_tokens_ask_line(bk_tokens_ask *ask, uint32_t line, const bk_token **first, uint32_t *count);
+
+/// The kind of code of a letter inserted, as `bk_tokens_ask_line` answers.
+bool bk_tokens_ask_inserting(bk_tokens_ask *ask, bk_tokens_need need, uint32_t *kind);
+
+/// The tokens of a line of a document of `version`. False if they are not ready.
+bool bk_tokens_line(const bk_tokens *tokens, uint64_t version, uint32_t line,
+    const bk_token **first, uint32_t *count);
+
+/// The token at a byte of a line, as `findTokenIndexAtOffset`: the last one that starts at it or
+/// before. A byte before the line is in the first one. The line has one at least.
+uint32_t bk_tokens_at(const bk_token *first, uint32_t count, int64_t byte);
+
+/// The kind of code of a letter inserted. False if nobody said.
+bool bk_tokens_inserting(
+    const bk_tokens *tokens, uint64_t version, const bk_tokens_need *need, uint32_t *kind);

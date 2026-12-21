@@ -16,6 +16,7 @@ static void the_four_sums_are_in_their_place(void) {
     TEST_CHECK(place.point == 20);
     TEST_CHECK(place.unit == 30);
     TEST_CHECK(bk_api_result(BK_BUSY) == BLK_BUSY);
+    TEST_CHECK(bk_api_result(BK_NEEDS_TOKENS) == BLK_NEEDS_TOKENS);
 }
 
 static void use_no_document(void) {

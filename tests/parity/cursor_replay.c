@@ -5,12 +5,14 @@
 #include "base/memory.h"
 #include "base/result.h"
 #include "base/units.h"
+#include "base/utf8.h"
 #include "blinky.h"
 #include "edit/closing.h"
 #include "edit/cursor.h"
 #include "edit/editor.h"
 #include "edit/executor.h"
 #include "edit/moves.h"
+#include "edit/tokens.h"
 #include "json.h"
 #include "parity/grammar_record.h"
 #include "rules/grammar.h"
@@ -40,6 +42,9 @@
 #define EDITORS_MAX 8U
 #define CURSORS_MAX 10000U
 #define EDITS_MAX 64U
+#define TOKENS_MAX 4096U
+#define TOKEN_LINES_MAX 1024U
+#define INSERTED_MAX 16U
 #define REASONS_MAX 128U
 
 typedef struct model {
@@ -54,6 +59,14 @@ typedef struct model {
     bool is_inserting_spaces;
     bool is_trimming;
     uint32_t language; // Of the languages of the test.
+    // The tokens of a tokenizer of the test, as Monaco had them before the step that plays, and
+    // what that step asked about letters inserted (D15).
+    bool has_tokens;
+    bk_token tokens[TOKENS_MAX];
+    uint32_t line_first[TOKEN_LINES_MAX + 1U];
+    uint32_t lines_count;
+    bk_tokens_inserted inserted[INSERTED_MAX];
+    uint32_t inserted_count;
 } model;
 
 typedef struct editor_slot {
@@ -133,6 +146,12 @@ static void fail(const char *what) {
         printf("%s\n  step %u: %s\n", self.title, self.step, what);
     }
     self.has_failed = true;
+}
+
+// A command of a step: Monaco had every token that it needed, so it never needs more here.
+static void play_do(bk_editor *editor, const bk_do *command) {
+    const bk_done done = bk_editor_do(editor, command);
+    if (done.result == BK_NEEDS_TOKENS) fail("tokens that Monaco did not need");
 }
 
 // ---------------------------------------------------------------------------- Models and editors
@@ -728,20 +747,14 @@ static bool made_read(
 }
 
 // Whether every step of the test can be played here.
-// The tokens that a test registered, line by line, as [start, type, language]. Without a source of
-// tokens (D15) every token is plain, which is type 0, `StandardTokenType.Other`; their languages
-// are the one of the editor, as `docs/DIVERGENCES.md` says for comments.
-static bool tokens_are_plain(const json *record, uint32_t step) {
-    items lines = items_of(record, at(record, step, 2));
-    for (uint32_t line = items_next(record, &lines); line != JSON_NONE;
-        line = items_next(record, &lines)) {
-        items tokens = items_of(record, line);
-        for (uint32_t token = items_next(record, &tokens); token != JSON_NONE;
-            token = items_next(record, &tokens)) {
-            if (number(record, at(record, token, 1)) != 0) return false;
-        }
+// The steps that say what Monaco has, and do nothing.
+static bool step_is_state(const json *record, uint32_t kind) {
+    static const char *const states[] = {"text", "tokens", "inserted", "cursors", "newline_is",
+        "indentation", "language_is", "colours"};
+    for (uint32_t index = 0; index < sizeof(states) / sizeof(states[0]); index += 1) {
+        if (json_is_text(record, kind, states[index])) return true;
     }
-    return true;
+    return false;
 }
 
 static bool test_known(const json *record, uint32_t steps) {
@@ -773,13 +786,8 @@ static bool test_known(const json *record, uint32_t steps) {
             if (options_known(record, step)) continue;
             return false;
         }
-        // A tokenizer of the test: what it gives comes in the steps `tokens`.
-        if (json_is_text(record, kind, "colours")) continue;
-        if (json_is_text(record, kind, "tokens")) {
-            if (tokens_are_plain(record, step)) continue;
-            reason_add("step", record, kind);
-            return false;
-        }
+        // A tokenizer of the test: what it gives comes in the steps `tokens` and `inserted`.
+        if (step_is_state(record, kind)) continue;
         bool is_known = false;
         for (uint32_t index = 0; index < sizeof(outcomes) / sizeof(outcomes[0]); index += 1) {
             is_known = is_known || json_is_text(record, kind, outcomes[index]);
@@ -1124,7 +1132,7 @@ static void edits_step(const json *record, uint32_t step) {
         command.selections = selections;
         command.selections_count = given;
     }
-    (void)bk_editor_do(&slot->editor, &command);
+    play_do(&slot->editor, &command);
 }
 
 static void select_step(const json *record, uint32_t step) {
@@ -1196,6 +1204,8 @@ static void model_step(const json *record, uint32_t step) {
     opened->indent_size = 4;
     opened->is_inserting_spaces = true;
     opened->language = language_named(record, at(record, step, 3));
+    opened->has_tokens = false;
+    opened->inserted_count = 0;
     const uint32_t options = json_item(record, step, 4);
     const uint32_t trimming = is_null(record, options)
                                   ? JSON_NONE
@@ -1213,7 +1223,7 @@ static void type_step(const json *record, uint32_t step) {
         .text_bytes = text_bytes,
         .is_keyboard = record->nodes[at(record, step, 3)].kind == JSON_TRUE,
     };
-    (void)bk_editor_do(&slot->editor, &command);
+    play_do(&slot->editor, &command);
 }
 
 // `paste`: the text, whether it is a whole line, the text of each cursor, and whether it is a
@@ -1249,7 +1259,7 @@ static void paste_step(const json *record, uint32_t step) {
         }
         command.texts = texts;
     }
-    (void)bk_editor_do(&slot->editor, &command);
+    play_do(&slot->editor, &command);
 }
 
 // `updateOptions`. Of a model, the step `indentation` after it says what changed, and gives it
@@ -1279,7 +1289,7 @@ static void shift_step(const json *record, uint32_t step) {
     (void)bk_editor_select(&slot->editor, &selection, 1);
     const bool is_less = record->nodes[at(record, step, 2)].kind == JSON_TRUE;
     const bk_do command = {.kind = is_less ? BK_DO_OUTDENT : BK_DO_INDENT};
-    (void)bk_editor_do(&slot->editor, &command);
+    play_do(&slot->editor, &command);
     slot->editor.settings = kept;
 }
 
@@ -1299,7 +1309,7 @@ static void made_step(const json *record, uint32_t step) {
     const uint32_t end = last.column == 0 && last.line.at > 0 ? last.line.at - 1U : last.line.at;
     const bool is_sorting = bk_selection_first(&selection).line.at < end;
     (void)bk_editor_select(&slot->editor, &selection, 1);
-    if (command.kind != BK_DO_SORT_LINES || is_sorting) (void)bk_editor_do(&slot->editor, &command);
+    if (command.kind != BK_DO_SORT_LINES || is_sorting) play_do(&slot->editor, &command);
     slot->editor.settings = kept;
 }
 
@@ -1311,7 +1321,7 @@ static void composing_step(const json *record, uint32_t step) {
         .kind = is_start ? BK_DO_COMPOSE_START : BK_DO_COMPOSE_END,
         .is_keyboard = !is_start && record->nodes[at(record, step, 3)].kind == JSON_TRUE,
     };
-    (void)bk_editor_do(&slot->editor, &command);
+    play_do(&slot->editor, &command);
 }
 
 // `compositionType`: the text, the units before and after that it takes, and where the cursor ends.
@@ -1328,13 +1338,13 @@ static void compose_step(const json *record, uint32_t step) {
         .units_after = (uint32_t)number(record, at(record, step, 4)),
         .units_moved = (int32_t)number(record, at(record, step, 5)),
     };
-    (void)bk_editor_do(&slot->editor, &command);
+    play_do(&slot->editor, &command);
 }
 
 static void cut_step(const json *record, uint32_t step) {
     editor_slot *slot = editor_of(record, step);
     const bk_do command = {.kind = BK_DO_CUT};
-    (void)bk_editor_do(&slot->editor, &command);
+    play_do(&slot->editor, &command);
 }
 
 // `model.undo()`: the editors of the model see it at their next call.
@@ -1392,8 +1402,89 @@ static void model_undo_step(const json *record, uint32_t step, bool is_redo) {
     TEST_CHECK(result == BK_OK || result == BK_NOTHING_TO_DO);
 }
 
-static void step_play(const json *record, uint32_t step) {
-    const uint32_t kind = at(record, step, 0);
+// `tokens`: the lines of a model, each as [start, type, language, has brackets], in units of UTF-16
+// of the text as it is now. `StandardTokenType` has the numbers of `bk_code_kind`.
+static void tokens_step(const json *record, uint32_t step) {
+    char name[8];
+    name_read(record, at(record, step, 1), name);
+    model *of = model_named(name);
+    TEST_CHECK(of != NULL);
+    uint32_t count = 0;
+    uint32_t line = 0;
+    items lines = items_of(record, at(record, step, 2));
+    for (uint32_t list = items_next(record, &lines); list != JSON_NONE;
+        list = items_next(record, &lines)) {
+        TEST_CHECK(line < TOKEN_LINES_MAX);
+        of->line_first[line] = count;
+        items tokens = items_of(record, list);
+        for (uint32_t token = items_next(record, &tokens); token != JSON_NONE;
+            token = items_next(record, &tokens)) {
+            TEST_CHECK(count < TOKENS_MAX);
+            const int64_t units = number(record, at(record, token, 0));
+            const int64_t kind = number(record, at(record, token, 1));
+            TEST_CHECK(kind >= 0 && kind <= (int64_t)BK_CODE_REGEX);
+            of->tokens[count] = (bk_token){
+                .start = spot_in(of->document, (int64_t)line + 1, units + 1).column,
+                .language = language_named(record, at(record, token, 2)),
+                .kind = (uint32_t)kind,
+                .has_brackets = record->nodes[at(record, token, 3)].kind == JSON_TRUE,
+            };
+            count += 1;
+        }
+        line += 1;
+    }
+    of->line_first[line] = count;
+    of->lines_count = line;
+    of->has_tokens = true;
+}
+
+// `inserted`: what `getTokenTypeIfInsertingCharacter` answered in the step that comes next.
+static void inserted_step(const json *record, uint32_t step) {
+    static char letter[8];
+    char name[8];
+    name_read(record, at(record, step, 1), name);
+    model *of = model_named(name);
+    TEST_CHECK(of != NULL);
+    TEST_CHECK(of->inserted_count < INSERTED_MAX);
+    const uint32_t size = json_text(record, at(record, step, 4), letter, sizeof(letter));
+    TEST_CHECK(size > 0 && size < sizeof(letter));
+    const bk_spot spot = spot_in(
+        of->document, number(record, at(record, step, 2)), number(record, at(record, step, 3)));
+    const int64_t kind = number(record, at(record, step, 5));
+    TEST_CHECK(kind >= 0 && kind <= (int64_t)BK_CODE_REGEX);
+    of->inserted[of->inserted_count] = (bk_tokens_inserted){
+        .need = {.line = spot.line.at,
+            .column = spot.column,
+            .letter = bk_utf8_point((const uint8_t *)letter)},
+        .kind = (uint32_t)kind,
+    };
+    of->inserted_count += 1;
+}
+
+// Before a step that acts, the tokens are those of the text as it is: Monaco records them only
+// when they change. Each editor reads the ones of its model.
+static void tokens_give(void) {
+    for (uint32_t index = 0; index < EDITORS_MAX; index += 1) {
+        editor_slot *slot = &self.editors[index];
+        if (slot->name[0] == '\0') continue;
+        const model *of = slot->model;
+        if (!of->has_tokens) {
+            slot->editor.tokens = (bk_tokens){.source = BK_TOKENS_NONE};
+            continue;
+        }
+        slot->editor.tokens = (bk_tokens){
+            .source = BK_TOKENS_GIVEN,
+            .version = of->document->version,
+            .tokens = of->tokens,
+            .line_first = of->line_first,
+            .lines_count = of->lines_count,
+            .inserted = of->inserted,
+            .inserted_count = of->inserted_count,
+        };
+    }
+}
+
+static void step_act(const json *record, uint32_t step, uint32_t kind) {
     const bool is_text = json_is_text(record, kind, "text");
     if (!is_text && !json_is_text(record, kind, "indentation")) {
         for (uint32_t index = 0; index < MODELS_MAX; index += 1) self.models[index].is_new = false;
@@ -1410,7 +1501,7 @@ static void step_play(const json *record, uint32_t step) {
         editor_slot *slot = editor_of(record, step);
         bk_do command;
         TEST_CHECK(command_read(record, step, &slot->editor, &command));
-        (void)bk_editor_do(&slot->editor, &command);
+        play_do(&slot->editor, &command);
     } else if (json_is_text(record, kind, "input_mode")) {
         input_mode_step(record, step);
     } else if (json_is_text(record, kind, "type")) {
@@ -1447,6 +1538,19 @@ static void step_play(const json *record, uint32_t step) {
         dispose_step(record, step);
     } else if (json_is_text(record, kind, "language_is")) {
         language_is_step(record, step);
+    }
+}
+
+static void step_play(const json *record, uint32_t step) {
+    const uint32_t kind = at(record, step, 0);
+    const bool is_state = step_is_state(record, kind);
+    if (!is_state) tokens_give();
+    if (json_is_text(record, kind, "tokens")) tokens_step(record, step);
+    if (json_is_text(record, kind, "inserted")) inserted_step(record, step);
+    step_act(record, step, kind);
+    // The answers were for that step.
+    for (uint32_t index = 0; index < MODELS_MAX && !is_state; index += 1) {
+        self.models[index].inserted_count = 0;
     }
 }
 

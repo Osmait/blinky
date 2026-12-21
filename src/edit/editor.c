@@ -19,6 +19,7 @@
 #include "edit/moves.h"
 #include "edit/paste.h"
 #include "edit/shift.h"
+#include "edit/tokens.h"
 #include "edit/trim.h"
 #include "edit/typing.h"
 #include "edit/undo.h"
@@ -700,18 +701,11 @@ static bk_done editor_cursor_undo(bk_editor *editor, bool is_redo) {
     return bk_editor_take(editor);
 }
 
-bk_done bk_editor_do(bk_editor *editor, const bk_do *command) {
-    BK_ASSERT(command->kind <= BK_DO_EDITS);
-    BK_ASSERT(editor->cursors.count > 0);
-    // `_executeCursorEdit`: a read-only editor does no command that may edit, not even undo.
+// The command itself, after the cursors follow what others did.
+static bk_done editor_run(bk_editor *editor, const bk_do *command) {
+    bk_done done = {.result = BK_OK};
     const bool is_cursor_undo = command->kind == BK_DO_CURSOR_UNDO ||
                                 command->kind == BK_DO_CURSOR_REDO;
-    const bool may_edit = command->kind >= BK_DO_TYPE && !is_cursor_undo;
-    if (editor->settings.is_read_only && may_edit) return (bk_done){.result = BK_NOTHING_TO_DO};
-    bk_editor_follow(editor);
-    if (editor->anchors_count == 0) editor_track(editor);
-    editor_cursors_before(editor);
-    bk_done done = {.result = BK_OK};
     if (command->kind <= BK_DO_ONE_CURSOR) {
         done = editor_move(editor, command);
     } else if (is_cursor_undo) {
@@ -754,6 +748,28 @@ bk_done bk_editor_do(bk_editor *editor, const bk_do *command) {
             done = bk_typing_do(editor, command);
         }
     }
+    return done;
+}
+
+bk_done bk_editor_do(bk_editor *editor, const bk_do *command) {
+    BK_ASSERT(command->kind <= BK_DO_EDITS);
+    BK_ASSERT(editor->cursors.count > 0);
+    // `_executeCursorEdit`: a read-only editor does no command that may edit, not even undo.
+    const bool is_cursor_undo = command->kind == BK_DO_CURSOR_UNDO ||
+                                command->kind == BK_DO_CURSOR_REDO;
+    const bool may_edit = command->kind >= BK_DO_TYPE && !is_cursor_undo;
+    if (editor->settings.is_read_only && may_edit) return (bk_done){.result = BK_NOTHING_TO_DO};
+    bk_editor_follow(editor);
+    if (editor->anchors_count == 0) editor_track(editor);
+    editor_cursors_before(editor);
+    editor->ask = (bk_tokens_ask){.tokens = &editor->tokens,
+        .document = editor->document,
+        .is_without_tokens = command->is_without_tokens};
+    bk_done done = editor_run(editor, command);
+    // A command that needs tokens stops before it changes anything.
+    BK_ASSERT(editor->ask.has_need == (done.result == BK_NEEDS_TOKENS));
+    if (editor->ask.has_need) done.need = editor->ask.need;
+    editor->ask = (bk_tokens_ask){.tokens = &editor->tokens, .document = editor->document};
     bk_closed_check(editor);
     editor_track(editor);
     editor_cursors_after(editor, is_cursor_undo);

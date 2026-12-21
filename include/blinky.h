@@ -37,6 +37,8 @@ typedef int32_t blk_result;
 #define BLK_OUT_OF_MEMORY (-5)
 // Something that depends on the object is still alive.
 #define BLK_BUSY (-6)
+// A command needs tokens of the text that are not ready. Nothing changed.
+#define BLK_NEEDS_TOKENS (-7)
 
 // Memory ------------------------------------------------------------------------------------------
 

@@ -49,6 +49,7 @@ set(blinky_sources
   src/edit/cursors.c
   src/edit/editor.c
   src/edit/edits.c
+  src/edit/tokens.c
   src/edit/executor.c
   src/edit/indent.c
   src/edit/moves.c

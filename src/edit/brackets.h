@@ -1,9 +1,11 @@
 // The pairs of brackets of a text, as the bracket tree of Monaco has them. Until the tree of phase
-// 4, each question reads the text from its start, with the stack that its parser would have.
+// 4, each question reads the text from its start, with the stack that its parser would have, and
+// the tokens of each line it reads.
 
 #pragma once
 
 #include "base/arena.h"
+#include "edit/tokens.h"
 #include "rules/grammar.h"
 #include "text/reader.h"
 
@@ -50,11 +52,12 @@ void bk_brackets_language(bk_brackets *brackets, const bk_languages *languages, 
 bool bk_brackets_is_same_text(bk_name one, bk_name other);
 
 /// `findMatchingBracketUp`: the start of the open bracket that a closing text closes, of the last
-/// pair that has `place` inside or at an end. False if there is none.
-bool bk_brackets_open_of(
-    bk_brackets *brackets, const bk_reader *reader, uint32_t close, uint64_t place, uint64_t *open);
+/// pair that has `place` inside or at an end. False if there is none, or if the tokens of a line
+/// before it are not ready: then the ask has the need. Only brackets in plain tokens count.
+bool bk_brackets_open_of(bk_brackets *brackets, const bk_reader *reader, bk_tokens_ask *ask,
+    uint32_t close, uint64_t place, uint64_t *open);
 
 /// `hasUnmatchedClosingBracketAfter`: whether a closing bracket that nothing opens, and that could
-/// close `open`, starts at `place` or after.
-bool bk_brackets_unmatched_after(
-    bk_brackets *brackets, const bk_reader *reader, uint32_t open, uint64_t place);
+/// close `open`, starts at `place` or after. False also when tokens are not ready, as above.
+bool bk_brackets_unmatched_after(bk_brackets *brackets, const bk_reader *reader, bk_tokens_ask *ask,
+    uint32_t open, uint64_t place);

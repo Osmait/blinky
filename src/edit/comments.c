@@ -1,6 +1,7 @@
 #include "edit/comments.h"
 
 #include "base/assert.h"
+#include "base/result.h"
 #include "base/units.h"
 #include "base/utf8.h"
 #include "edit/cursor.h"
@@ -8,6 +9,7 @@
 #include "edit/executor.h"
 #include "edit/lines.h"
 #include "edit/moves.h"
+#include "edit/tokens.h"
 #include "edit/typing.h"
 #include "rules/grammar.h"
 #include "rules/names.h"
@@ -55,12 +57,23 @@ typedef struct comment_line {
     uint32_t length;
 } comment_line;
 
-static comment_marks comment_marks_of(const bk_editor *editor) {
-    if (editor->languages == NULL || editor->language == BK_INDEX_NONE) {
-        return (comment_marks){.is_at_start = false};
-    }
-    BK_ASSERT(editor->language < editor->languages->count);
-    const bk_own_rules *own = &editor->languages->languages[editor->language].own;
+// `getLanguageIdAtPosition`: the language of the token at a byte of a line, as one inside another
+// has its own marks. The one of the text if its tokens say none, or if they are not ready: then the
+// command asks for them, and changes nothing.
+static uint32_t comment_language(bk_editor *editor, bk_spot spot) {
+    if (editor->languages == NULL || editor->language == BK_INDEX_NONE) return BK_INDEX_NONE;
+    const bk_token *first = NULL;
+    uint32_t count = 0;
+    if (!bk_tokens_ask_line(&editor->ask, spot.line.at, &first, &count)) return editor->language;
+    const uint32_t language = first[bk_tokens_at(first, count, spot.column)].language;
+    BK_ASSERT(language == BK_INDEX_NONE || language < editor->languages->count);
+    return language == BK_INDEX_NONE ? editor->language : language;
+}
+
+static comment_marks comment_marks_of(const bk_editor *editor, uint32_t language) {
+    if (language == BK_INDEX_NONE) return (comment_marks){.is_at_start = false};
+    BK_ASSERT(language < editor->languages->count);
+    const bk_own_rules *own = &editor->languages->languages[language].own;
     const bk_names *names = &editor->languages->names;
     BK_ASSERT(own->comment != BK_NAME_NONE);
     return (comment_marks){
@@ -613,10 +626,11 @@ static bk_selection comment_with_ends(bk_selection selection, bk_spot first, bk_
 // `LineCommentCommand` for `selection`, as the command of the cursor of `before`.
 static void comment_line_one(bk_editor *editor, const bk_moves *moves, bk_selection before,
     bk_selection selection, bk_comment_way way, bool is_first_ignored) {
-    const comment_marks found = comment_marks_of(editor);
-    const comment_marks *marks = &found;
     BK_ASSERT(way <= BK_COMMENT_REMOVE);
     const bk_spot first = bk_selection_first(&selection);
+    const bk_spot start = {.line = first.line, .column = 0};
+    const comment_marks found = comment_marks_of(editor, comment_language(editor, start));
+    const comment_marks *marks = &found;
     bk_spot last = bk_selection_last(&selection);
     bk_executor_command(&editor->executor, before, BK_AFTER_TRACKED);
     BK_ASSERT(editor->executor.commands_count <= editor->cursors.count);
@@ -752,15 +766,25 @@ bk_done bk_comments_do(bk_editor *editor, const bk_do *command) {
     BK_ASSERT(editor->cursors.count > 0);
     const bk_reader reader = bk_document_reader(editor->document);
     const bk_moves moves = {.reader = &reader, .tab_size = editor->settings.tab_size};
+    const bool is_line = command->kind == BK_DO_LINE_COMMENT;
+    // The tokens that each selection reads, before anything changes.
+    for (uint32_t index = 0; index < editor->cursors.count; index += 1) {
+        const bk_selection selection = bk_cursor_selection(&editor->cursors.cursors[index]);
+        bk_spot start = bk_selection_first(&selection);
+        if (is_line) start.column = 0;
+        (void)comment_language(editor, start);
+    }
+    if (editor->ask.has_need) return (bk_done){.result = BK_NEEDS_TOKENS};
     bk_document_group_close(editor->document);
     bk_executor_start(&editor->executor);
-    if (command->kind == BK_DO_LINE_COMMENT) {
+    if (is_line) {
         BK_ASSERT(command->comment_way <= BK_COMMENT_REMOVE);
         comment_lines(editor, &moves, command->comment_way);
     } else {
-        const comment_marks marks = comment_marks_of(editor);
         for (uint32_t index = 0; index < editor->cursors.count; index += 1) {
             const bk_selection selection = bk_cursor_selection(&editor->cursors.cursors[index]);
+            const bk_spot start = bk_selection_first(&selection);
+            const comment_marks marks = comment_marks_of(editor, comment_language(editor, start));
             comment_block_one(editor, &moves, &marks, selection);
         }
     }
