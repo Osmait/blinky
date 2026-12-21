@@ -1050,6 +1050,36 @@ bool bk_indent_metadata(
     return true;
 }
 
+bool bk_indent_processed(bk_editor *editor, const bk_moves *moves, bk_line line, uint32_t from,
+    uint32_t to, bk_name *text) {
+    BK_ASSERT(editor->indent_view == NULL);
+    BK_ASSERT(from <= to);
+    BK_ASSERT(to <= bk_moves_line_bytes(moves, line));
+    BK_ASSERT(bk_indent_has_rules(editor));
+    editor->ask = (bk_tokens_ask){.tokens = &editor->tokens, .document = editor->document};
+    bool is_done = indent_line(editor, moves, line, INDENT_START, text);
+    if (is_done) {
+        uint8_t *bytes = &editor->lines[(uint64_t)INDENT_START * editor->line_bytes_max];
+        for (uint32_t at = from; at < to; at += 1) bytes[at - from] = bytes[at];
+        *text = (bk_name){.text = bytes, .size = to - from};
+        is_done = indent_process(editor, line, from, text) && !editor->ask.has_need;
+    }
+    editor->ask = (bk_tokens_ask){.tokens = &editor->tokens, .document = editor->document};
+    return is_done;
+}
+
+bool bk_indent_processed_rules(
+    bk_editor *editor, const bk_moves *moves, uint32_t line, uint32_t *indents) {
+    BK_ASSERT(editor->indent_view == NULL);
+    BK_ASSERT(line < bk_line_count(moves->reader));
+    editor->ask = (bk_tokens_ask){.tokens = &editor->tokens, .document = editor->document};
+    *indents = 0;
+    const bool is_done = indent_rules_at(editor, moves, INDENT_NO_CUT, line, indents) &&
+                         !editor->ask.has_need;
+    editor->ask = (bk_tokens_ask){.tokens = &editor->tokens, .document = editor->document};
+    return is_done;
+}
+
 bool bk_indent_has_rules(const bk_editor *editor) {
     BK_ASSERT(editor->language == BK_INDEX_NONE || editor->languages != NULL);
     BK_ASSERT(editor->settings.tab_size > 0);

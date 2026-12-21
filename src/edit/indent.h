@@ -76,6 +76,17 @@ uint32_t bk_indent_generate(const bk_editor_settings *settings, int64_t count, u
 /// False if it is longer than `line_bytes_max`.
 bool bk_indent_metadata(bk_editor *editor, const bk_moves *moves, uint32_t line, uint32_t *indents);
 
+/// `getProcessedTokens` of the bytes of a line from `from` to `to`, outside of a command: a copy
+/// without the brackets of its strings, comments and regular expressions, which lives until the
+/// next call. False if the line is too long, or its tokens are not ready.
+bool bk_indent_processed(bk_editor *editor, const bk_moves *moves, bk_line line, uint32_t from,
+    uint32_t to, bk_name *text);
+
+/// `ProcessedIndentRulesSupport` outside of a command: `BK_LINE_INDENTS_*` of a line without the
+/// brackets of its strings, comments and regular expressions. False as `bk_indent_processed`.
+bool bk_indent_processed_rules(
+    bk_editor *editor, const bk_moves *moves, uint32_t line, uint32_t *indents);
+
 /// Whether the language of the editor has `indentationRules`.
 bool bk_indent_has_rules(const bk_editor *editor);
 

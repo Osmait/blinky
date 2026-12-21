@@ -133,7 +133,13 @@ function stateOfCursor(file, name) {
 	return ['2b', 'pending', undefined];
 }
 
+// Tests that ask classes of Monaco directly, which the recorder cannot play: written by hand here.
+const byHand = {
+	'editor/contrib/indentation/test/browser/indentationLineProcessor.test.ts': 'By hand in tests/edit/indent_test.c',
+};
+
 function placeOf(file, name) {
+	if (byHand[file]) { return ['2b', 'ported', byHand[file]]; }
 	// The pairs are from 2a, and typing decides with them.
 	if (file.endsWith('supports/characterPair.test.ts') && name.startsWith('shouldAutoClosePair')) { return placed('2b'); }
 	const feature = file.match(/^editor\/contrib\/(\w+)\//)?.[1];

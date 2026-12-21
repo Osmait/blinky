@@ -3,11 +3,13 @@
 #include "base/arena.h"
 #include "base/memory.h"
 #include "base/result.h"
+#include "base/units.h"
 #include "blinky.h"
 #include "edit/cursor.h"
 #include "edit/editor.h"
 #include "edit/executor.h"
 #include "edit/moves.h"
+#include "edit/tokens.h"
 #include "json.h"
 #include "parity/grammar_record.h"
 #include "rules/grammar.h"
@@ -92,20 +94,25 @@ static void enter_keeps_the_indentation(void) {
 }
 
 // A language of the tests of Monaco, as the recorder wrote it: line `place` of the file.
-static bk_languages *language_read(app_memory *memory, uint32_t place) {
+// The first recorded language named `name`.
+static bk_languages *language_read(app_memory *memory, const char *name) {
     static char line[RECORD_BYTES_MAX];
     static json_node nodes[NODES_MAX];
     static blk_grammar grammar;
     FILE *file = fopen(TEST_PARITY_FOLDER "/recorded/cursor-languages.jsonl", "r");
     TEST_CHECK(file != NULL);
-    for (uint32_t index = 0; index <= place; index += 1) {
-        TEST_CHECK(fgets(line, sizeof(line), file) != NULL);
+    json record = {.nodes = nodes, .nodes_max = NODES_MAX};
+    bool is_found = false;
+    while (!is_found && fgets(line, sizeof(line), file) != NULL) {
+        record = (json){.text = line,
+            .text_bytes = (uint32_t)strlen(line),
+            .nodes = nodes,
+            .nodes_max = NODES_MAX};
+        TEST_CHECK(json_parse(&record));
+        is_found = json_is_text(&record, json_member(&record, 0, "name"), name);
     }
     TEST_CHECK(fclose(file) == 0);
-    json record = {
-        .text = line, .text_bytes = (uint32_t)strlen(line), .nodes = nodes, .nodes_max = NODES_MAX};
-    TEST_CHECK(json_parse(&record));
-    TEST_CHECK(json_is_text(&record, json_member(&record, 0, "name"), "indentRulesLanguage"));
+    TEST_CHECK(is_found);
     grammar_record_read(&record, 0, 0, &grammar);
     const blk_grammar *grammars[] = {&grammar};
     const blk_allocator allocator = app_allocator(memory);
@@ -117,7 +124,7 @@ static bk_languages *language_read(app_memory *memory, uint32_t place) {
 // Enter at the end of a line, in an editor that copies lines of so many bytes at most.
 static void enter_after(const char *text, uint32_t line_bytes_max, const char *expected) {
     app_memory memory = {.allocations = 0};
-    bk_languages *languages = language_read(&memory, 2);
+    bk_languages *languages = language_read(&memory, "indentRulesLanguage");
     bk_document *document = app_document(&memory, text, 4096);
     const bk_lexer_limits limits = bk_lexer_limits_usual();
     const bk_editor_options options = {.document = document,
@@ -172,11 +179,171 @@ static void long_lines_get_no_rules(void) {
     enter_after("  if (true) {", 8, "  if (true) {\n  ");
 }
 
+// The tests of `indentationLineProcessor.test.ts`, by hand: they ask the classes of Monaco
+// directly. An editor of the language `ts-test` of `indentation.test.ts`, whose lines have the
+// tokens that the test gives.
+typedef struct processed {
+    app_memory memory;
+    bk_languages *languages;
+    bk_document *document;
+    void *place;
+    uint64_t bytes;
+    bk_editor editor;
+    bk_token tokens[8];
+    uint32_t first[4];
+    bk_reader reader;
+    bk_moves moves;
+} processed;
+
+static void processed_open(processed *self, const char *text) {
+    self->memory = (app_memory){.allocations = 0};
+    self->languages = language_read(&self->memory, "ts-test");
+    self->document = app_document(&self->memory, text, 4096);
+    const bk_lexer_limits limits = bk_lexer_limits_usual();
+    const bk_editor_options options = {.document = self->document,
+        .cursors_max = 4,
+        .edits_max = 16,
+        .text_bytes_max = 256,
+        .undo_groups_max = 4,
+        .undo_selections_max = 16,
+        .line_bytes_max = 128,
+        .pattern_ways_max = limits.ways_max,
+        .pattern_marks_words = limits.marks_words,
+        .closed_max = 4,
+        .compose_bytes_max = 256,
+        .settings = {.tab_size = 4,
+            .indent_size = 4,
+            .cursors_limit = 4,
+            .page_size = 2,
+            .is_inserting_spaces = true,
+            .auto_indent = BK_LEVEL_FULL}};
+    bk_arena arena = bk_arena_measure();
+    (void)bk_editor_create(&arena, &options);
+    self->bytes = arena.used_bytes;
+    self->place = aligned_alloc(64, (size_t)((self->bytes + 63U) / 64U * 64U));
+    TEST_CHECK(self->place != NULL);
+    arena = bk_arena_open(self->place, self->bytes);
+    self->editor = bk_editor_create(&arena, &options);
+    bk_arena_seal(&arena);
+    const bk_name name = {.text = (const uint8_t *)"ts-test", .size = 7};
+    bk_editor_language(&self->editor, self->languages, bk_languages_find(self->languages, name));
+    self->reader = bk_document_reader(self->document);
+    self->moves = (bk_moves){.reader = &self->reader, .tab_size = 4};
+}
+
+// The tokens of each line: their starts and kinds, and how many each line has.
+static void processed_tokens(
+    processed *self, const uint32_t (*tokens)[2], const uint32_t *counts, uint32_t lines) {
+    uint32_t at = 0;
+    for (uint32_t line = 0; line < lines; line += 1) {
+        self->first[line] = at;
+        for (uint32_t index = 0; index < counts[line]; index += 1) {
+            self->tokens[at] = (bk_token){.start = tokens[at][0],
+                .language = BK_INDEX_NONE,
+                .kind = tokens[at][1],
+                .has_brackets = true};
+            at += 1;
+        }
+    }
+    self->first[lines] = at;
+    self->editor.tokens = (bk_tokens){.source = BK_TOKENS_GIVEN,
+        .version = self->document->version,
+        .tokens = self->tokens,
+        .line_first = self->first,
+        .lines_count = lines,
+        .is_complete = true};
+}
+
+static void processed_is(
+    processed *self, uint32_t line, uint32_t from, uint32_t to, const char *expected) {
+    bk_name text;
+    TEST_CHECK(bk_indent_processed(&self->editor, &self->moves, (bk_line){line}, from, to, &text));
+    TEST_CHECK(text.size == strlen(expected));
+    TEST_CHECK(memcmp(text.text, expected, text.size) == 0);
+}
+
+static void processed_close(processed *self) {
+    bk_editor_leave(&self->editor);
+    bk_memory_allow(self->place, self->bytes);
+    free(self->place);
+    TEST_CHECK(bk_document_destroy(self->document) == BK_OK);
+    bk_languages_destroy(self->languages);
+}
+
+// `brackets inside of string`, `of comment` and `of regex`: the text before a range, after it, and
+// the line before it, without the brackets of strings, comments and regular expressions.
+static void brackets_inside_strings_comments_and_regexes(void) {
+    processed self;
+    processed_open(&self, "const someVar = \"{some text}\"");
+    const uint32_t string[][2] = {{0, BK_CODE_PLAIN}, {16, BK_CODE_STRING}, {28, BK_CODE_STRING}};
+    const uint32_t one[] = {3};
+    processed_tokens(&self, string, one, 1);
+    processed_is(&self, 0, 0, 22, "const someVar = \"some");
+    processed_is(&self, 0, 22, 29, " text\"");
+    processed_close(&self);
+    processed_open(&self, "const someVar2 = /*(a])*/\n"
+                          "const someVar = /* [()] some other t{e}xt() */ \"some text\"");
+    const uint32_t comment[][2] = {{0, BK_CODE_PLAIN}, {17, BK_CODE_COMMENT}, {0, BK_CODE_PLAIN},
+        {16, BK_CODE_COMMENT}, {46, BK_CODE_PLAIN}, {47, BK_CODE_STRING}};
+    const uint32_t two[] = {2, 4};
+    processed_tokens(&self, comment, two, 2);
+    processed_is(&self, 1, 0, 28, "const someVar = /*  some");
+    processed_is(&self, 1, 34, 58, " text */ \"some text\"");
+    processed_is(&self, 0, 0, 25, "const someVar2 = /*a*/");
+    processed_close(&self);
+    processed_open(
+        &self, "const someRegex2 = /(()))]/;\nconst someRegex = /()a{h}{s}[(a}87(9a9()))]/;");
+    const uint32_t regex[][2] = {{0, BK_CODE_PLAIN}, {19, BK_CODE_REGEX}, {27, BK_CODE_PLAIN},
+        {0, BK_CODE_PLAIN}, {18, BK_CODE_REGEX}, {44, BK_CODE_PLAIN}};
+    const uint32_t three[] = {3, 3};
+    processed_tokens(&self, regex, three, 2);
+    processed_is(&self, 0, 0, 24, "const someRegex2 = /");
+    processed_is(&self, 1, 32, 45, "879a9/;");
+    processed_close(&self);
+}
+
+static void processed_rules_are(processed *self, uint32_t indent, bool first, bool second) {
+    uint32_t indents = 0;
+    TEST_CHECK(bk_indent_processed_rules(&self->editor, &self->moves, 0, &indents));
+    TEST_CHECK(((indents & indent) != 0) == first);
+    TEST_CHECK(bk_indent_processed_rules(&self->editor, &self->moves, 1, &indents));
+    TEST_CHECK(((indents & indent) != 0) == second);
+    TEST_CHECK(bk_indent_processed_rules(&self->editor, &self->moves, 2, &indents));
+    TEST_CHECK((indents & indent) == 0);
+}
+
+// `should increase`, `should decrease` and `should increase next line`: the rules see a line
+// without the brackets of its strings, comments and regular expressions.
+static void rules_read_lines_without_those_brackets(void) {
+    processed self;
+    processed_open(&self, "const someVar = {\nconst someVar2 = \"{\"\nconst someVar3 = /*{*/");
+    const uint32_t more[][2] = {{0, BK_CODE_PLAIN}, {0, BK_CODE_PLAIN}, {17, BK_CODE_STRING},
+        {0, BK_CODE_PLAIN}, {17, BK_CODE_COMMENT}};
+    const uint32_t counts[] = {1, 2, 2};
+    processed_tokens(&self, more, counts, 3);
+    processed_rules_are(&self, BK_LINE_INDENTS_MORE, true, false);
+    processed_close(&self);
+    processed_open(&self, "}\n\"])some text}\"\n])*/");
+    const uint32_t less[][2] = {{0, BK_CODE_PLAIN}, {0, BK_CODE_STRING}, {0, BK_CODE_COMMENT}};
+    const uint32_t ones[] = {1, 1, 1};
+    processed_tokens(&self, less, ones, 3);
+    processed_rules_are(&self, BK_LINE_INDENTS_LESS, true, false);
+    processed_close(&self);
+    processed_open(&self, "if()\nconst someString = \"if()\"\nconst someRegex = /if()/");
+    const uint32_t next[][2] = {{0, BK_CODE_PLAIN}, {0, BK_CODE_PLAIN}, {19, BK_CODE_STRING},
+        {0, BK_CODE_PLAIN}, {18, BK_CODE_REGEX}};
+    processed_tokens(&self, next, counts, 3);
+    processed_rules_are(&self, BK_LINE_INDENTS_NEXT, true, false);
+    processed_close(&self);
+}
+
 int main(void) {
     static const test_case cases[] = {
         TEST_CASE(indentation_as_the_settings_want),
         TEST_CASE(enter_keeps_the_indentation),
         TEST_CASE(long_lines_get_no_rules),
+        TEST_CASE(brackets_inside_strings_comments_and_regexes),
+        TEST_CASE(rules_read_lines_without_those_brackets),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }
