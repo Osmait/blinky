@@ -1,0 +1,128 @@
+#include "edit/word_at.h"
+
+#include "base/result.h"
+#include "blinky.h"
+#include "blinky_grammars.h"
+#include "edit/cursor.h"
+#include "edit/editor.h"
+#include "edit/snippet_world.h"
+#include "edit/tokens.h"
+#include "rules/grammar.h"
+#include "rules/language.h"
+#include "rules/names.h"
+#include "test.h"
+#include "text/app.h"
+#include "text/document.h"
+
+#include <stdint.h>
+#include <string.h>
+
+// What `getWordAtPosition` says of one line: the columns of each word, or zeros for none. They are
+// of Monaco, from one, and here all of them are also bytes.
+typedef struct word_row {
+    uint32_t column;
+    uint32_t start;
+    uint32_t end;
+} word_row;
+
+static void word_check(snippet_world *world, word_row row) {
+    const bk_spot spot = {.line = {0}, .column = row.column - 1U};
+    bk_word word = {.start = 0};
+    const bk_result result = bk_word_at_spot(&world->editor, spot, &word);
+    TEST_CHECK(result == (row.start == 0 ? BK_NOTHING_TO_DO : BK_OK));
+    if (row.start == 0) return;
+    TEST_CHECK(word.start == row.start - 1U);
+    TEST_CHECK(word.end == row.end - 1U);
+}
+
+// `Get word at position`.
+static void words_of_a_plain_text(void) {
+    static const word_row rows[] = {{1, 1, 5}, {2, 1, 5}, {4, 1, 5}, {5, 1, 5}, {6, 6, 10},
+        {19, 15, 19}, {20, 0, 0}, {21, 21, 26}, {26, 21, 26}, {27, 0, 0}, {28, 0, 0}};
+    snippet_world world;
+    snippet_world_open(&world, "This text has some  words. ");
+    for (uint32_t row = 0; row < sizeof(rows) / sizeof(rows[0]); row += 1) {
+        word_check(&world, rows[row]);
+    }
+    snippet_world_close(&world);
+}
+
+static bk_name name_of(const char *text) {
+    return (bk_name){.text = (const uint8_t *)text, .size = (uint32_t)strlen(text)};
+}
+
+static bk_languages *languages_open(app_memory *memory) {
+    const blk_grammar *grammars[] = {blk_grammar_c(), blk_grammar_html(), blk_grammar_css()};
+    const blk_allocator allocator = app_allocator(memory);
+    bk_languages *languages = NULL;
+    TEST_CHECK(bk_languages_create(&allocator, grammars, 3, &languages) == BK_OK);
+    return languages;
+}
+
+// `getWordAtPosition at embedded language boundaries`: each `x` is of another language.
+static void words_where_two_languages_meet(void) {
+    static const word_row rows[] = {
+        {1, 1, 3}, {2, 1, 3}, {3, 1, 3}, {4, 4, 6}, {5, 4, 6}, {6, 4, 6}, {7, 7, 9}};
+    app_memory memory = {.allocations = 0};
+    bk_languages *languages = languages_open(&memory);
+    snippet_world world;
+    snippet_world_open(&world, "ab<xx>ab<x>");
+    const uint32_t c = bk_languages_find(languages, name_of("c"));
+    const uint32_t html = bk_languages_find(languages, name_of("html"));
+    const bk_token tokens[] = {{.start = 0, .language = c}, {.start = 3, .language = html},
+        {.start = 5, .language = c}, {.start = 9, .language = html}, {.start = 10, .language = c}};
+    const uint32_t line_first[] = {0, 5};
+    bk_editor_language(&world.editor, languages, c);
+    world.editor.tokens = (bk_tokens){.source = BK_TOKENS_GIVEN,
+        .version = world.document->version,
+        .tokens = tokens,
+        .line_first = line_first,
+        .lines_count = 1};
+    for (uint32_t row = 0; row < sizeof(rows) / sizeof(rows[0]); row += 1) {
+        word_check(&world, rows[row]);
+    }
+    // Without its tokens, the line has only the language of the text, and nothing asks for them.
+    world.editor.tokens.version += 1;
+    word_check(&world, (word_row){.column = 4, .start = 4, .end = 6});
+    TEST_CHECK(!world.editor.ask.has_need);
+    snippet_world_close(&world);
+    bk_languages_destroy(languages);
+}
+
+// `issue #61296`, with the words of CSS: the letter in the middle is in none of them.
+static void words_around_an_emoji(void) {
+    app_memory memory = {.allocations = 0};
+    bk_languages *languages = languages_open(&memory);
+    snippet_world world;
+    snippet_world_open(&world, ".\xF0\x9F\x90\xB7-a-b");
+    bk_editor_language(&world.editor, languages, bk_languages_find(languages, name_of("css")));
+    word_check(&world, (word_row){.column = 1, .start = 1, .end = 2});
+    word_check(&world, (word_row){.column = 2, .start = 1, .end = 2});
+    for (uint32_t column = 6; column <= 10; column += 1) {
+        word_check(&world, (word_row){.column = column, .start = 6, .end = 10});
+    }
+    snippet_world_close(&world);
+    bk_languages_destroy(languages);
+}
+
+static void a_long_line_is_a_limit(void) {
+    snippet_world world;
+    snippet_world_open(&world, "one two");
+    bk_word word = {.start = 0};
+    const uint32_t line_bytes_max = world.editor.line_bytes_max;
+    world.editor.line_bytes_max = 6;
+    TEST_CHECK(bk_word_at_spot(&world.editor, (bk_spot){.column = 1}, &word) == BK_LIMIT_REACHED);
+    world.editor.line_bytes_max = line_bytes_max;
+    TEST_CHECK(bk_word_at_spot(&world.editor, (bk_spot){.column = 1}, &word) == BK_OK);
+    snippet_world_close(&world);
+}
+
+int main(void) {
+    static const test_case cases[] = {
+        TEST_CASE(words_of_a_plain_text),
+        TEST_CASE(words_where_two_languages_meet),
+        TEST_CASE(words_around_an_emoji),
+        TEST_CASE(a_long_line_is_a_limit),
+    };
+    return test_run(cases, sizeof(cases) / sizeof(cases[0]));
+}

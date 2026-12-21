@@ -99,14 +99,6 @@ function add(file, name, [phase, state, why]) {
 	groups.get(key).names.push(name);
 }
 
-const recorded = fs.readFileSync(path.join(here, 'parity/recorded/text.jsonl'), 'utf8').trim().split('\n').map(x => JSON.parse(x));
-const played = new Set();
-for (const test of recorded) {
-	const file = `editor/test/common/model/${test.file}.ts`;
-	played.add(file);
-	add(file, test.title, stateOfText(test));
-}
-
 // What `tests/parity/cursor_replay.c` did with each recorded test of cursors: `played`, or why it did not play it. It
 // checks that this file is what it plays.
 const cursorStates = new Map();
@@ -127,6 +119,11 @@ function stateOfCursor(file, name, isTemplate) {
 		? new RegExp(`(^| )${name.split(/\$\{[^}]*\}/).map(part => part.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('.*')}$`)
 		: undefined;
 	const mine = recorded?.filter(({ title }) => title === name || title.endsWith(` ${name}`) || pattern?.test(title)) ?? [];
+	mine.forEach(test => { test.isNamed = true; });
+	return stateOfPlayed(mine);
+}
+
+function stateOfPlayed(mine) {
 	if (mine.length === 0) { return undefined; }
 	const reasons = mine.map(({ state }) => state).filter(state => state !== 'played');
 	if (reasons.length === 0) { return ['2b', 'ported', undefined]; }
@@ -141,6 +138,11 @@ function stateOfCursor(file, name, isTemplate) {
 // Tests that ask classes of Monaco directly, which the recorder cannot play: written by hand here.
 const byHand = {
 	'editor/contrib/linkedEditing/test/browser/linkedEditing.test.ts': 'By hand in tests/edit/links_test.c',
+	'editor/test/browser/commands/trimTrailingWhitespaceCommand.test.ts': 'By hand in tests/edit/trim_test.c',
+	'editor/test/common/core/positionOffsetTransformer.test.ts': 'By hand in tests/text/positions_test.c',
+	'editor/test/common/core/textLength.test.ts': 'By hand in tests/text/positions_test.c',
+	'editor/test/common/controller/cursorAtomicMoveOperations.test.ts': 'By hand in tests/edit/moves_test.c',
+	'editor/test/common/modes/supports/electricCharacter.test.ts': 'By hand in tests/edit/tokens_test.c',
 	'editor/contrib/indentation/test/browser/indentationLineProcessor.test.ts': 'By hand in tests/edit/indent_test.c',
 	// `snippets.mjs` records every template that these ones parse. The six that parse none are by hand.
 	'editor/contrib/snippet/test/browser/snippetParser.test.ts': 'snippet_replay, and by hand in tests/edit/snippet_*_test.c',
@@ -149,18 +151,54 @@ const byHand = {
 		'snippet_variables_replay, and by hand in tests/edit/snippet_variables_test.c and path_name_test.c',
 };
 
-// One test that is not as the others of its file.
-const byName = {
-	'snippets, nested sessions': ['2b', 'different', 'An editor has one session: docs/DIVERGENCES.md'],
-	'snippets, next does not throw when placeholder decorations are missing':
-		['2b', 'own', 'Only the session removes the anchors of its places'],
-};
+// Tests that are not as the others of their file: the end of its path, a pattern for the names, and where they are.
+const edits = 'Edits are a list with places here, and not a class: the document applies them and undo gives back the text';
+const state = 'The app compares the version of the document and the selections, which it can ask for, and the scroll is its own';
+const listener = 'Nobody hears about a change in the middle of it, so nobody can make another one there';
+const byName = [
+	['editorState.test.ts', /./, '2b', 'own', state],
+	['snippetSession.test.ts', /^snippets, nested sessions$/, '2b', 'different', 'An editor has one session: docs/DIVERGENCES.md'],
+	['snippetSession.test.ts', /^snippets, next does not throw when placeholder decorations are missing$/, '2b', 'own',
+		'Only the session removes the anchors of its places'],
+	['model/textModel.test.ts', /[Ii]ndent/, '2b', 'ported',
+		'guess_test, and by hand in tests/edit/indent_test.c and tests/api/editor_test.c'],
+	['model/textModel.test.ts', /getLine(First|Last)NonWhitespaceColumn/, '2b', 'ported', 'By hand in tests/edit/moves_test.c'],
+	['model/model.test.ts', / Words /, '2b', 'ported', 'By hand in tests/edit/word_at_test.c'],
+	['controller/cursor.test.ts', /^issue #(46208|44805)/, '2b', 'ported', 'By hand in tests/edit/editor_test.c'],
+	['controller/cursor.test.ts', /^issue #6862/, '2b', 'ported', 'By hand in tests/edit/indent_test.c'],
+	['controller/cursor.test.ts', /^issue #(78975|315131)/, '2b', 'ported', 'By hand in tests/edit/snippets_test.c'],
+	['controller/cursor.test.ts', /^(.*)issue #(3071|338693|205598)/, '2b', 'different', listener],
+	['lineCommentCommand.test.ts', /^_(analyzeLines|normalizeInsertionPoint)$/, '2b', 'ported', 'By hand in tests/edit/comments_test.c'],
+	['modes/languageConfiguration.test.ts', /notIn/, '2b', 'ported', 'By hand in tests/edit/tokens_test.c'],
+	['modes/languageConfiguration.test.ts', /^language configurations priorities$/, '2b', 'own',
+		'A language has one configuration here, the one of its grammar'],
+	['supports/characterPair.test.ts', /^shouldAutoClosePair/, '2b', 'ported', 'By hand in tests/edit/tokens_test.c'],
+	['supports/richEditBrackets.test.ts', /./, '2b', 'own', 'Brackets are found without regular expressions: brackets_test has a model of them'],
+	['core/range.test.ts', /./, '2b', 'own', 'A range is two offsets here, and a selection two places'],
+	['core/lineRange.test.ts', /./, '5a', 'pending'], // Only the difference of two texts has sets of lines.
+	['core/cursorColumns.test.ts', /^toStatusbarColumn$/, 'app'], // The column that the status bar shows.
+	['core/cursorColumns.test.ts', /^(visibleColumnFromColumn|columnFromVisibleColumn)$/, '2b', 'ported', 'columns_test, with parity/recorded/columns.jsonl'],
+	['core/cursorColumns.test.ts', /more places/, '2b', 'ported', 'By hand in tests/edit/columns_test.c'],
+	['core/textEdit.test.ts', /surrogate pairs? on the same line|^insertion of|^multiline replacement/, '2b', 'ported', 'By hand in tests/text/edit_test.c'],
+	['core/textEdit.test.ts', /^(test \$|brute-force)/, '2b', 'ported', 'edit_test, where random edits are undone as in a simple model'],
+	['core/textEdit.test.ts', /./, '5b', 'pending'], // `removeCommonPrefixAndSuffix`: completions in the line.
+	['core/stringEdit.test.ts', /[Rr]ebase|concurrent|^case/, '5b', 'pending'], // Completions in the line move their edits.
+	['core/stringEdit.test.ts', /./, '2b', 'own', edits],
+	['anchorSelect.test.ts', /reveals the anchor$/, '3', 'pending'], // What scrolls to a place.
+	['multicursor.test.ts', /^a selection session does not survive replacing/, '2b', 'own', 'An editor has one document all its life'],
+	['multicursor.test.ts', /^Find regex select-all/, '5a', 'pending'],
+	['multicursor.test.ts', /highlight/i, '4', 'pending'],
+];
+
+function placeByName(file, name) {
+	const mine = byName.find(([end, pattern]) => file.endsWith(end) && pattern.test(name));
+	return mine && placed(...mine.slice(2));
+}
 
 function placeOf(file, name) {
-	if (byName[name]) { return byName[name]; }
+	const mine = placeByName(file, name);
+	if (mine) { return mine; }
 	if (byHand[file]) { return ['2b', 'ported', byHand[file]]; }
-	// The pairs are from 2a, and typing decides with them.
-	if (file.endsWith('supports/characterPair.test.ts') && name.startsWith('shouldAutoClosePair')) { return placed('2b'); }
 	const feature = file.match(/^editor\/contrib\/(\w+)\//)?.[1];
 	if (feature) { return placed(phaseOfFeature(feature)); }
 	const found = folders.find(([pattern]) => pattern.test(file));
@@ -168,6 +206,14 @@ function placeOf(file, name) {
 	return placed(typeof found[1] === 'function' ? found[1](file) : found[1], found[2], found[3]);
 }
 const placed = (phase, state, why) => phase === 'app' ? ['-', 'app', undefined] : [phase, state ?? 'pending', why];
+
+const recorded = fs.readFileSync(path.join(here, 'parity/recorded/text.jsonl'), 'utf8').trim().split('\n').map(x => JSON.parse(x));
+const played = new Set();
+for (const test of recorded) {
+	const file = `editor/test/common/model/${test.file}.ts`;
+	played.add(file);
+	add(file, test.title, placeByName(file, test.title) ?? stateOfText(test));
+}
 
 function* tests(folder) {
 	for (const entry of fs.readdirSync(path.join(source, folder), { withFileTypes: true, recursive: true })) {
@@ -184,14 +230,22 @@ for (const file of files) {
 	if (played.has(file)) { continue; }
 	const text = fs.readFileSync(path.join(source, file), 'utf8');
 	let made = 0;
-	for (const [, name, isSkipped, isTemplate] of text.matchAll(/(?<![\w.])test(\.skip)?\(\s*(?:(?:'((?:[^'\\]|\\.)*)'|"((?:[^"\\]|\\.)*)"|`((?:[^`\\]|\\.)*)`)\s*,|(?=\w))/g)
-		.map(m => [m, (m[2] ?? m[3] ?? m[4])?.replace(/\\(['"`\\])/g, '$1'), m[1] !== undefined || isComment(text, m.index), m[4] !== undefined])) {
+	for (const [, name, isSkipped, isTemplate] of text.matchAll(/(?<![\w.])test(\.skip)?\(\s*(?:(?:'((?:[^'\\]|\\.)*)'|"((?:[^"\\]|\\.)*)"|`((?:[^`\\]|\\.)*)`)\s*(?:,|(\+))|(?=\w))/g)
+		.map(m => [m, (m[2] ?? m[3] ?? m[4])?.replace(/\\(['"`\\])/g, '$1').concat(m[5] ? '${...}' : ''), // `'case' + i`
+			m[1] !== undefined || isComment(text, m.index), m[4] !== undefined || m[5] !== undefined])) {
 		if (name === undefined) { made++; continue; }
 		// Monaco does not run it either: a row of its own, neither ported nor pending (the owner, 2026-12-21).
 		const [phase] = placeOf(file, name);
-		add(file, name, isSkipped && phase !== '-' ? [phase, 'skipped', 'Monaco does not run it'] : stateOfCursor(file, name, isTemplate) ?? placeOf(file, name));
+		if (isSkipped && phase !== '-') { add(file, name, [phase, 'skipped', 'Monaco does not run it']); continue; }
+		const played = stateOfCursor(file, name, isTemplate);
+		add(file, name, played && played[1] !== 'pending' ? played : placeByName(file, name) ?? played ?? placeOf(file, name));
 	}
-	if (made > 0) { add(file, `(${made} more places that make tests with a name of their own)`, placeOf(file, '')); }
+	if (made > 0) {
+		// They are the recorded ones that no name of the file explains.
+		const name = `(${made} more places that make tests with a name of their own)`;
+		const others = cursorStates.get(path.basename(file, '.ts'))?.filter(test => !test.isNamed) ?? [];
+		add(file, name, stateOfPlayed(others) ?? placeOf(file, name));
+	}
 }
 
 // -------------------------------------------------------------------------------- Features and options
@@ -233,6 +287,7 @@ const done = {
 };
 const contrib = fs.readdirSync(path.join(source, 'editor/contrib')).sort().map(name => {
 	const [phase, state] = placed(phaseOfFeature(name));
+	if (name === 'editorState') { return { name, phase, state: 'own', why: byName.find(([end]) => end.startsWith(name))[4] }; }
 	if (!done[name]) { return { name, phase, state }; }
 	return { name, phase, state: 'ported', here: done[name][0], tests: done[name][1] };
 });

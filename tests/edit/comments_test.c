@@ -202,6 +202,77 @@ static void two_toggles_change_nothing(void) {
     }
 }
 
+// `_normalizeInsertionPoint`: the column of the mark in each line, which starts at the first text
+// of it, or at its end if it is blank, and goes back to the least visible column of all of them.
+static void the_marks_of_lines_are_aligned(void) {
+    static const struct {
+        const char *text;
+        uint32_t tab_size;
+        uint32_t columns[5];
+    } rows[] = {
+        {"  XX\n    YY\n", 4, {0, 0}},
+        {"\t\t\tXX\n    \tYY\n        ZZ\n\t\tTT\n", 4, {2, 5, 8, 2}},
+        {"\t\t\t   XX\n    \t\t\t\tYY\n        ZZ\n\t\t    TT\n", 4, {2, 5, 8, 2}},
+        {"\t\t\n\t\t\t\n\t\t\t\t\n\t\t\t\n", 4, {2, 2, 2, 2}},
+        {"\t\t\n\t\t\t\n\t\t\t\t\n\t\t\t\n    \n", 2, {2, 2, 2, 2, 4}},
+        {"\t\t\n\t\t\t\n\t\t\t\t\n\t\t\t\n    \n", 4, {1, 1, 1, 1, 4}},
+        {" \t\n  \t\n   \t\n    \n\t\n", 4, {2, 3, 4, 4, 1}},
+        {" \t\t\n  \t\t\n   \t\t\n    \t\n\t\n", 4, {2, 3, 4, 4, 1}},
+        {"\t\n    \n", 4, {1, 4}},
+        {"\t\n   \n", 4, {0, 0}},
+        {"\t\n  \n", 4, {0, 0}},
+        {"\t\n \n", 4, {0, 0}},
+        {"\t\n\n", 4, {0, 0}},
+    };
+    for (uint32_t row = 0; row < sizeof(rows) / sizeof(rows[0]); row += 1) {
+        world wide;
+        world_open(&wide, rows[row].text, "c", 64);
+        wide.editor.settings.tab_size = rows[row].tab_size;
+        wide.editor.settings.indent_size = rows[row].tab_size;
+        wide.editor.settings.is_comment_spaced = false;
+        wide.editor.settings.is_comment_skipping_blank = false;
+        char wanted[TEXT_MAX];
+        uint32_t size = 0;
+        uint32_t line = 0;
+        uint32_t column = 0;
+        for (const char *at = rows[row].text; *at != '\0'; at += 1) {
+            if (column == rows[row].columns[line]) {
+                wanted[size] = '/';
+                wanted[size + 1U] = '/';
+                size += 2U;
+            }
+            wanted[size] = *at;
+            size += 1U;
+            column += 1U;
+            if (*at == '\n') {
+                line += 1U;
+                column = 0;
+            }
+            if (*at == '\n' && at[1] == '\0') break;
+        }
+        wanted[size] = '\0';
+        TEST_CHECK(world_do(&wide, between(0, 0, line, 0), BK_DO_LINE_COMMENT) == BK_OK);
+        const bk_reader reader = bk_document_reader(wide.document);
+        app_text_check(&reader, wanted);
+        world_close(&wide);
+    }
+}
+
+// `_analyzeLines`: blank lines say nothing, and the marks go only if every other line has one.
+static void lines_with_marks_and_without(void) {
+    world wide;
+    world_open(&wide, "\t\t\n    \n    c\n\t\td", "c", 64);
+    const bk_reader reader = bk_document_reader(wide.document);
+    TEST_CHECK(world_do(&wide, between(0, 0, 3, 3), BK_DO_LINE_COMMENT) == BK_OK);
+    app_text_check(&reader, "\t\t\n    \n    // c\n\t// \td");
+    world_close(&wide);
+    world_open(&wide, "\t\t\n    // \n    // c\n\t\t//d", "c", 64);
+    const bk_reader marked = bk_document_reader(wide.document);
+    TEST_CHECK(world_do(&wide, between(0, 0, 3, 5), BK_DO_LINE_COMMENT) == BK_OK);
+    app_text_check(&marked, "\t\t\n    \n    c\n\t\td");
+    world_close(&wide);
+}
+
 int main(void) {
     static const test_case cases[] = {
         TEST_CASE(line_comments_come_and_go),
@@ -209,6 +280,8 @@ int main(void) {
         TEST_CASE(without_marks_of_lines),
         TEST_CASE(a_long_line_is_a_limit),
         TEST_CASE(two_toggles_change_nothing),
+        TEST_CASE(the_marks_of_lines_are_aligned),
+        TEST_CASE(lines_with_marks_and_without),
     };
     const int code = test_run(cases, sizeof(cases) / sizeof(cases[0]));
     if (languages != NULL) bk_languages_destroy(languages);

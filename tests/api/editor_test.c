@@ -819,6 +819,18 @@ static void small_commands(void) {
     world_close(&self);
 }
 
+static void the_word_at_a_place(void) {
+    world self;
+    world_open(&self, "one\ntwo - three");
+    blk_range word = {.start = 0};
+    TEST_CHECK(blk_editor_word(self.editor, 7, &word) == BLK_OK);
+    TEST_CHECK(word.start == 4 && word.end == 7);
+    TEST_CHECK(blk_editor_word(self.editor, 8, &word) == BLK_NOTHING_TO_DO);
+    TEST_CHECK(word.start == 4 && word.end == 7);
+    TEST_CHECK(blk_editor_word(self.editor, 99, &word) == BLK_INVALID);
+    world_close(&self);
+}
+
 // Up to the first `z`.
 static uint64_t word_without_z(void *context, const uint8_t *text, uint64_t text_bytes) {
     *(uint32_t *)context += 1U;
@@ -860,11 +872,26 @@ static void linked_ranges(void) {
     world_close(&self);
 }
 
+// `issue #168836`: an indentation that is the size of a tab changes with it.
+static void the_indentation_follows_the_tab(void) {
+    blk_editor_settings settings = {.size = sizeof(settings), .tab_size = 2};
+    world self;
+    world_open_with(&self, "a", &settings);
+    TEST_CHECK(run(&self, BLK_DO_INDENT) == BLK_OK);
+    text_is(&self, "  a");
+    settings.tab_size = 4;
+    TEST_CHECK(blk_editor_settings_set(self.editor, &settings) == BLK_OK);
+    TEST_CHECK(run(&self, BLK_DO_INDENT) == BLK_OK);
+    text_is(&self, "    a");
+    world_close(&self);
+}
+
 int main(void) {
     static const test_case cases[] = {
         TEST_CASE(what_an_app_does_all_day),
         TEST_CASE(small_commands),
         TEST_CASE(linked_ranges),
+        TEST_CASE(the_word_at_a_place),
         TEST_CASE(cursors_and_paste),
         TEST_CASE(settings_of_the_app),
         TEST_CASE(wrong_options_are_invalid),
@@ -885,6 +912,7 @@ int main(void) {
         TEST_CASE(letters_that_do_not_fit),
         TEST_CASE(edits_that_do_not_fit),
         TEST_CASE(more_matches_than_cursors),
+        TEST_CASE(the_indentation_follows_the_tab),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

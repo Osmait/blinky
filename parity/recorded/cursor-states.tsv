@@ -259,6 +259,75 @@ cursor.test	Overtype Mode simple paste	played
 cursor.test	Overtype Mode multi-line selection paste	played
 cursor.test	Overtype Mode paste multi-line text	played
 cursor.test	Overtype Mode composition type	played
+sideEditing.test	Editor Side Editing - collapsed selection replace at selection	played
+sideEditing.test	Editor Side Editing - collapsed selection replace at selection 2	played
+sideEditing.test	Editor Side Editing - collapsed selection insert at selection	played
+sideEditing.test	Editor Side Editing - collapsed selection insert at selection sitting on max column	played
+sideEditing.test	Editor Side Editing - collapsed selection issue #3994: replace on top of selection	played
+sideEditing.test	Editor Side Editing - collapsed selection issue #15267: Suggestion that adds a line - cursor goes to the wrong line 	played
+sideEditing.test	Editor Side Editing - collapsed selection issue #15236: Selections broke after deleting text using vscode.TextEditor.edit 	played
+sideEditing.test	SideEditing insert collapsed sel before	played
+sideEditing.test	SideEditing insert collapsed sel equal	played
+sideEditing.test	SideEditing insert collapsed sel after	played
+sideEditing.test	SideEditing insert non-collapsed dec before	played
+sideEditing.test	SideEditing insert non-collapsed dec start	played
+sideEditing.test	SideEditing insert non-collapsed dec inside	played
+sideEditing.test	SideEditing insert non-collapsed dec end	played
+sideEditing.test	SideEditing insert non-collapsed dec after	played
+sideEditing.test	SideEditing delete collapsed dec edit.end < range.start	played
+sideEditing.test	SideEditing delete collapsed dec edit.end <= range.start	played
+sideEditing.test	SideEditing delete collapsed dec edit.start < range.start && edit.end > range.end	played
+sideEditing.test	SideEditing delete collapsed dec edit.start >= range.end	played
+sideEditing.test	SideEditing delete collapsed dec edit.start > range.end	played
+sideEditing.test	SideEditing delete non-collapsed dec edit.end < range.start	played
+sideEditing.test	SideEditing delete non-collapsed dec edit.end <= range.start	played
+sideEditing.test	SideEditing delete non-collapsed dec edit.start < range.start && edit.end < range.end	played
+sideEditing.test	SideEditing delete non-collapsed dec edit.start < range.start && edit.end == range.end	played
+sideEditing.test	SideEditing delete non-collapsed dec edit.start < range.start && edit.end > range.end	played
+sideEditing.test	SideEditing delete non-collapsed dec edit.start == range.start && edit.end < range.end	played
+sideEditing.test	SideEditing delete non-collapsed dec edit.start == range.start && edit.end == range.end	played
+sideEditing.test	SideEditing delete non-collapsed dec edit.start == range.start && edit.end > range.end	played
+sideEditing.test	SideEditing delete non-collapsed dec edit.start > range.start && edit.start < range.end && edit.end < range.end	played
+sideEditing.test	SideEditing delete non-collapsed dec edit.start > range.start && edit.start < range.end && edit.end == range.end	played
+sideEditing.test	SideEditing delete non-collapsed dec edit.start > range.start && edit.start < range.end && edit.end > range.end	played
+sideEditing.test	SideEditing delete non-collapsed dec edit.start == range.end	played
+sideEditing.test	SideEditing delete non-collapsed dec edit.start > range.end	played
+sideEditing.test	SideEditing replace short collapsed dec edit.end < range.start	played
+sideEditing.test	SideEditing replace short collapsed dec edit.end <= range.start	played
+sideEditing.test	SideEditing replace short collapsed dec edit.start < range.start && edit.end > range.end	played
+sideEditing.test	SideEditing replace short collapsed dec edit.start >= range.end	played
+sideEditing.test	SideEditing replace short collapsed dec edit.start > range.end	played
+sideEditing.test	SideEditing replace short non-collapsed dec edit.end < range.start	played
+sideEditing.test	SideEditing replace short non-collapsed dec edit.end <= range.start	played
+sideEditing.test	SideEditing replace short non-collapsed dec edit.start < range.start && edit.end < range.end	played
+sideEditing.test	SideEditing replace short non-collapsed dec edit.start < range.start && edit.end == range.end	played
+sideEditing.test	SideEditing replace short non-collapsed dec edit.start < range.start && edit.end > range.end	played
+sideEditing.test	SideEditing replace short non-collapsed dec edit.start == range.start && edit.end < range.end	played
+sideEditing.test	SideEditing replace short non-collapsed dec edit.start == range.start && edit.end == range.end	played
+sideEditing.test	SideEditing replace short non-collapsed dec edit.start == range.start && edit.end > range.end	played
+sideEditing.test	SideEditing replace short non-collapsed dec edit.start > range.start && edit.start < range.end && edit.end < range.end	played
+sideEditing.test	SideEditing replace short non-collapsed dec edit.start > range.start && edit.start < range.end && edit.end == range.end	played
+sideEditing.test	SideEditing replace short non-collapsed dec edit.start > range.start && edit.start < range.end && edit.end > range.end	played
+sideEditing.test	SideEditing replace short non-collapsed dec edit.start == range.end	played
+sideEditing.test	SideEditing replace short non-collapsed dec edit.start > range.end	played
+sideEditing.test	SideEditing replace long collapsed dec edit.end < range.start	played
+sideEditing.test	SideEditing replace long collapsed dec edit.end <= range.start	played
+sideEditing.test	SideEditing replace long collapsed dec edit.start < range.start && edit.end > range.end	played
+sideEditing.test	SideEditing replace long collapsed dec edit.start >= range.end	played
+sideEditing.test	SideEditing replace long collapsed dec edit.start > range.end	played
+sideEditing.test	SideEditing replace long non-collapsed dec edit.end < range.start	played
+sideEditing.test	SideEditing replace long non-collapsed dec edit.end <= range.start	played
+sideEditing.test	SideEditing replace long non-collapsed dec edit.start < range.start && edit.end < range.end	played
+sideEditing.test	SideEditing replace long non-collapsed dec edit.start < range.start && edit.end == range.end	played
+sideEditing.test	SideEditing replace long non-collapsed dec edit.start < range.start && edit.end > range.end	played
+sideEditing.test	SideEditing replace long non-collapsed dec edit.start == range.start && edit.end < range.end	played
+sideEditing.test	SideEditing replace long non-collapsed dec edit.start == range.start && edit.end == range.end	played
+sideEditing.test	SideEditing replace long non-collapsed dec edit.start == range.start && edit.end > range.end	played
+sideEditing.test	SideEditing replace long non-collapsed dec edit.start > range.start && edit.start < range.end && edit.end < range.end	played
+sideEditing.test	SideEditing replace long non-collapsed dec edit.start > range.start && edit.start < range.end && edit.end == range.end	played
+sideEditing.test	SideEditing replace long non-collapsed dec edit.start > range.start && edit.start < range.end && edit.end > range.end	played
+sideEditing.test	SideEditing replace long non-collapsed dec edit.start == range.end	played
+sideEditing.test	SideEditing replace long non-collapsed dec edit.start > range.end	played
 columnSelectionPaste.test	Column selection paste inserts successive rows from a single cursor	played
 columnSelectionPaste.test	Column selection paste replaces a single-line selection with the first row	played
 columnSelectionPaste.test	Column selection paste uses the start of a reversed selection	played

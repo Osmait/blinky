@@ -250,6 +250,48 @@ static void enter_and_the_whitespace_it_leaves(void) {
     made_close(&self);
 }
 
+// `issue #46208`: an edit of others between two of the editor is one more group of undo.
+static void undo_goes_through_the_edits_of_others(void) {
+    made self;
+    made_open(&self, "", 8, 8);
+    bk_editor_focus(&self.editor, true);
+    type(&self, "Hello");
+    type(&self, " ");
+    type(&self, "world");
+    type(&self, " ");
+    text_is(&self, "Hello world ");
+    run(&self, BK_DO_LEFT);
+    run(&self, BK_DO_RIGHT);
+    app_edit(self.document, 11, 12, "");
+    TEST_CHECK(selects(&self, 0, at(0, 11), at(0, 11)));
+    static const struct {
+        bk_do_kind kind;
+        const char *text;
+    } steps[] = {{BK_DO_UNDO, "Hello world "}, {BK_DO_UNDO, "Hello world"}, {BK_DO_UNDO, "Hello"},
+        {BK_DO_UNDO, ""}, {BK_DO_REDO, "Hello"}, {BK_DO_REDO, "Hello world"},
+        {BK_DO_REDO, "Hello world "}, {BK_DO_REDO, "Hello world"}, {BK_DO_REDO, "Hello world"}};
+    for (uint32_t step = 0; step < sizeof(steps) / sizeof(steps[0]); step += 1) {
+        run(&self, steps[step].kind);
+        text_is(&self, steps[step].text);
+        // The cursor is always at the end of the text.
+        const uint32_t end = (uint32_t)strlen(steps[step].text);
+        TEST_CHECK(selects(&self, 0, at(0, end), at(0, end)));
+    }
+    made_close(&self);
+}
+
+// `issue #44805`: a read-only editor does not undo what others did.
+static void a_read_only_editor_does_not_undo(void) {
+    made self;
+    made_open(&self, "", 8, 8);
+    self.editor.settings.is_read_only = true;
+    app_edit(self.document, 0, 0, "Hello world!");
+    const bk_do undo = {.kind = BK_DO_UNDO};
+    TEST_CHECK(bk_editor_do(&self.editor, &undo).result == BK_NOTHING_TO_DO);
+    text_is(&self, "Hello world!");
+    made_close(&self);
+}
+
 int main(void) {
     static const test_case cases[] = {
         TEST_CASE(spots_from_outside_are_made_valid),
@@ -260,6 +302,8 @@ int main(void) {
         TEST_CASE(edits_of_others_move_the_cursors),
         TEST_CASE(deleting_in_indentation),
         TEST_CASE(enter_and_the_whitespace_it_leaves),
+        TEST_CASE(undo_goes_through_the_edits_of_others),
+        TEST_CASE(a_read_only_editor_does_not_undo),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

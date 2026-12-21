@@ -10,6 +10,7 @@
 
 #include <stdbool.h>
 #include <stdint.h>
+#include <string.h>
 
 static bk_spot at(uint32_t line, uint32_t column) {
     return (bk_spot){.line = {line}, .column = column};
@@ -113,12 +114,74 @@ static void blank_lines(void) {
     TEST_CHECK(bk_document_destroy(document) == BK_OK);
 }
 
+// `Test atomicPosition`: where the cursor goes from each byte of a line, by the stops of its tabs.
+// Where Monaco has no stop it moves one letter, and so do we.
+static void the_atomic_places_of_monaco(void) {
+    static const struct {
+        const char *line;
+        int32_t left[11];
+        int32_t right[11];
+    } rows[] = {
+        {"        ", {-1, 0, 0, 0, 0, 4, 4, 4, 4}, {4, 4, 4, 4, 8, 8, 8, 8, -1}},
+        {" \t", {-1, 0, 0}, {2, 2, -1}},
+        {"\t ", {-1, 0, -1}, {1, -1, -1}},
+        {" \t ", {-1, 0, 0, -1}, {2, 2, -1, -1}},
+        {"        A", {-1, 0, 0, 0, 0, 4, 4, 4, 4, -1}, {4, 4, 4, 4, 8, 8, 8, 8, -1, -1}},
+        {"      foo", {-1, 0, 0, 0, 0, -1, -1, -1, -1, -1}, {4, 4, 4, 4, -1, -1, -1, -1, -1, -1}},
+    };
+    for (uint32_t row = 0; row < sizeof(rows) / sizeof(rows[0]); row += 1) {
+        app_memory memory = {.allocations = 0};
+        bk_document *document = app_document(&memory, rows[row].line, 4096);
+        const bk_reader reader = bk_document_reader(document);
+        const bk_moves moves = {.reader = &reader, .tab_size = 4, .is_sticky_tab_stops = true};
+        const uint32_t bytes = (uint32_t)strlen(rows[row].line);
+        for (uint32_t column = 0; column <= bytes; column += 1) {
+            const int32_t left = rows[row].left[column];
+            const int32_t right = rows[row].right[column];
+            const uint32_t before = column == 0 ? 0U : column - 1U;
+            const uint32_t after = column == bytes ? bytes : column + 1U;
+            const bk_cursor start = cursor_at(0, column);
+            const bk_cursor to_left = bk_moves_left(&moves, &start, false, 1);
+            TEST_CHECK(is_at(&to_left, 0, left < 0 ? before : (uint32_t)left));
+            const bk_cursor to_right = bk_moves_right(&moves, &start, false, 1);
+            TEST_CHECK(is_at(&to_right, 0, right < 0 ? after : (uint32_t)right));
+        }
+        TEST_CHECK(bk_document_destroy(document) == BK_OK);
+    }
+}
+
+// `getLineFirstNonWhitespaceColumn` and `getLineLastNonWhitespaceColumn`, which are zero for a
+// line of blanks and count from one.
+static void where_the_text_of_a_line_is(void) {
+    static const uint32_t first[] = {1, 2, 2, 3, 3, 0, 0, 0, 0, 4, 0, 0};
+    static const uint32_t last[] = {4, 4, 4, 4, 4, 0, 0, 0, 0, 4, 0, 0};
+    app_memory memory = {.allocations = 0};
+    bk_document *firsts = app_document(
+        &memory, "asd\n asd\n\tasd\n  asd\n\t\tasd\n \n  \n\t\n\t\t\n  \tasd\n\n", 4096);
+    bk_document *lasts = app_document(
+        &memory, "asd\nasd \nasd\t\nasd  \nasd\t\t\n \n  \n\t\n\t\t\nasd  \t\n\n", 4096);
+    const bk_reader first_reader = bk_document_reader(firsts);
+    const bk_reader last_reader = bk_document_reader(lasts);
+    const bk_moves first_moves = {.reader = &first_reader, .tab_size = 4};
+    const bk_moves last_moves = {.reader = &last_reader, .tab_size = 4};
+    for (uint32_t line = 0; line < 12; line += 1) {
+        const uint32_t first_text = bk_moves_first_text(&first_moves, (bk_line){line});
+        TEST_CHECK(first_text == (first[line] == 0 ? UINT32_MAX : first[line] - 1U));
+        const uint32_t last_text = bk_moves_last_text(&last_moves, (bk_line){line});
+        TEST_CHECK(last_text == (last[line] == 0 ? UINT32_MAX : last[line] - 1U));
+    }
+    TEST_CHECK(bk_document_destroy(firsts) == BK_OK);
+    TEST_CHECK(bk_document_destroy(lasts) == BK_OK);
+}
+
 int main(void) {
     static const test_case cases[] = {
         TEST_CASE(left_and_right_by_graphemes),
         TEST_CASE(spaces_of_indentation_as_tabs),
         TEST_CASE(up_and_down_keep_the_column),
         TEST_CASE(blank_lines),
+        TEST_CASE(the_atomic_places_of_monaco),
+        TEST_CASE(where_the_text_of_a_line_is),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

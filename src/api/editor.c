@@ -22,6 +22,7 @@
 #include "edit/snippet_variables.h"
 #include "edit/snippets.h"
 #include "edit/tokens.h"
+#include "edit/word_at.h"
 #include "rules/grammar.h"
 #include "rules/language.h"
 #include "rules/lexer.h"
@@ -454,6 +455,21 @@ uint32_t blk_editor_linked(blk_editor *editor, blk_range *ranges, uint32_t range
     }
     BK_ASSERT(count <= self->editor.links.ranges_max);
     return count;
+}
+
+blk_result blk_editor_word(blk_editor *editor, uint64_t place, blk_range *word) {
+    api_editor *self = api_of(editor);
+    BK_ASSERT(word != NULL);
+    const bk_reader reader = bk_document_reader(self->editor.document);
+    bk_spot spot = {.line = {0}, .column = 0};
+    if (!spot_of(&reader, place, &spot)) return BLK_INVALID;
+    bk_word found = {.start = 0};
+    const bk_result result = bk_word_at_spot(&self->editor, spot, &found);
+    if (result != BK_OK) return bk_api_result(result);
+    BK_ASSERT(found.start < found.end);
+    const uint64_t line = place - spot.column;
+    *word = (blk_range){.start = line + found.start, .end = line + found.end};
+    return BLK_OK;
 }
 
 uint32_t blk_editor_copied(blk_editor *editor, blk_copied *copied, uint32_t copied_max) {

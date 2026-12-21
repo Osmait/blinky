@@ -13,8 +13,7 @@
 #include "edit/path_name.h"
 #include "edit/snippet.h"
 #include "edit/snippet_change.h"
-#include "edit/tokens.h"
-#include "rules/grammar.h"
+#include "edit/word_at.h"
 #include "rules/language.h"
 #include "rules/names.h"
 #include "rules/pattern_set.h"
@@ -521,52 +520,13 @@ static bool variable_selected(const variable_ask *ask, const bk_reader *reader, 
     return true;
 }
 
-// The word at a place of a part of a line that has one language.
-static bool variable_word_in(const variable_ask *ask, bk_name line, bk_word part, uint32_t language,
-    uint32_t at, bk_word *word) {
-    const bk_editor *editor = ask->place->editor;
-    BK_ASSERT(part.start <= at);
-    BK_ASSERT(at <= part.end);
-    const bk_language *rules = language == BK_INDEX_NONE ? NULL
-                                                         : &editor->languages->languages[language];
-    const bk_name text = {.text = &line.text[part.start], .size = part.end - part.start};
-    if (!bk_language_word(rules, ask->room->patterns, text, at - part.start, word)) return false;
-    word->start += part.start;
-    word->end += part.start;
-    return true;
-}
-
-// `getWordAtPosition` of the model: the word as the language at the place says, or as the one that
-// ends there.
-static bool variable_word(const variable_ask *ask, bk_slice line, uint32_t at, bk_slice *value) {
-    bk_editor *editor = ask->place->editor;
+// `getWordAtPosition` of the model.
+static bool variable_word(const variable_ask *ask, bk_slice line, bk_slice *value) {
     const bk_name text = bk_slice_name(ask->room, line);
+    const bk_spot spot = ask->place->selection.place;
     bk_word word = {.start = 0};
-    BK_ASSERT(at <= text.size);
-    if (text.size == 0) return false;
-    const bk_token *tokens = NULL;
-    uint32_t count = 0;
-    const bool has_language = editor->languages != NULL && editor->language != BK_INDEX_NONE;
-    if (!has_language ||
-        !bk_tokens_ask_line(&editor->ask, ask->place->selection.place.line.at, &tokens, &count)) {
-        tokens = bk_tokens_plain();
-        count = 1;
-    }
-    bool has_word = false;
-    uint32_t index = bk_tokens_at(tokens, count, at);
-    for (uint32_t tries = 0; tries < 2 && !has_word; tries += 1U) {
-        const uint32_t language = tokens[index].language;
-        uint32_t end = index + 1U;
-        while (end < count && tokens[end].language == language) end += 1U;
-        while (index > 0 && tokens[index - 1U].language == language) index -= 1U;
-        const bk_word part = {.start = index == 0 ? 0U : tokens[index].start,
-            .end = end == count ? text.size : tokens[end].start};
-        has_word = variable_word_in(
-            ask, text, part, language == BK_INDEX_NONE ? editor->language : language, at, &word);
-        if (index == 0 || part.start != at) break;
-        index -= 1U;
-    }
-    if (!has_word || word.start == word.end) return false;
+    if (!bk_word_at(ask->place->editor, text, spot, &word)) return false;
+    BK_ASSERT(word.start < word.end);
     *value = (bk_slice){.start = line.start + word.start, .bytes = word.end - word.start};
     return true;
 }
@@ -585,7 +545,7 @@ static bool variable_of_text(const variable_ask *ask, variable_kind kind, bk_sli
     const uint32_t bytes = bk_moves_line_bytes(&moves, at.line);
     BK_ASSERT(at.column <= bytes);
     if (!bk_snippet_copy(ask->room, &reader, start, start + bytes, value)) return false;
-    return kind == VARIABLE_LINE || variable_word(ask, *value, at.column, value);
+    return kind == VARIABLE_LINE || variable_word(ask, *value, value);
 }
 
 static bool variable_comment(const variable_ask *ask, variable_kind kind, bk_slice *value) {

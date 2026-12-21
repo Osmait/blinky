@@ -117,11 +117,33 @@ static void tab_stops(void) {
     TEST_CHECK(!bk_columns_is_wide(0xFF65U));
 }
 
+// `nextRenderTabStop` and `prevRenderTabStop`, and the same for the indentation.
+static void the_tab_stops_of_monaco(void) {
+    static const struct {
+        uint32_t tab;
+        uint32_t after[9];
+        uint32_t before[10];
+    } rows[] = {
+        {4, {4, 4, 4, 4, 8, 8, 8, 8, 12}, {0, 0, 0, 0, 0, 4, 4, 4, 4, 8}},
+        {2, {2, 2, 4, 4, 6, 6, 8, 8, 10}, {0, 0, 0, 2, 2, 4, 4, 6, 6, 8}},
+        {1, {1, 2, 3, 4, 5, 6, 7, 8, 9}, {0, 0, 1, 2, 3, 4, 5, 6, 7, 8}},
+    };
+    for (uint32_t row = 0; row < sizeof(rows) / sizeof(rows[0]); row += 1) {
+        for (uint32_t visible = 0; visible < 9; visible += 1) {
+            TEST_CHECK(bk_columns_tab_after(visible, rows[row].tab) == rows[row].after[visible]);
+        }
+        for (uint32_t visible = 0; visible < 10; visible += 1) {
+            TEST_CHECK(bk_columns_tab_before(visible, rows[row].tab) == rows[row].before[visible]);
+        }
+    }
+}
+
 int main(void) {
     static const test_case cases[] = {
         TEST_CASE(the_columns_of_monaco),
         TEST_CASE(other_lines_count_from_their_start),
         TEST_CASE(tab_stops),
+        TEST_CASE(the_tab_stops_of_monaco),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

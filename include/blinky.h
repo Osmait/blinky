@@ -641,6 +641,11 @@ blk_result blk_editor_link(blk_editor *editor, const blk_range *ranges, uint32_t
 // Copies as many linked ranges as fit, the one of the cursor first, and answers how many there are.
 uint32_t blk_editor_linked(blk_editor *editor, blk_range *ranges, uint32_t ranges_max);
 
+// `getWordAtPosition`: the word at a place, or that ends there, as the language of the place says
+// where words are. An app asks for it to rename or to look something up. BLK_NOTHING_TO_DO if there
+// is none, and BLK_LIMIT_REACHED if the line is longer than `line_bytes_max`.
+blk_result blk_editor_word(blk_editor *editor, uint64_t place, blk_range *word);
+
 // A part of what the selections copy. An empty one copies its line, once for all the ones there,
 // with a line break after it that is not in the range, as the last line of a text has none.
 typedef struct blk_copied {

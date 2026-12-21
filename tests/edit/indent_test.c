@@ -337,6 +337,74 @@ static void rules_read_lines_without_those_brackets(void) {
     processed_close(&self);
 }
 
+static void processed_type(processed *self, const char *text) {
+    const bk_do command = {.kind = BK_DO_TYPE,
+        .text = (const uint8_t *)text,
+        .text_bytes = (uint32_t)strlen(text),
+        .is_keyboard = true};
+    TEST_CHECK(bk_editor_do(&self->editor, &command).result == BK_OK);
+}
+
+// `normalizeIndentation 1` and `2`: what Enter writes for the indentation of the line above.
+static void the_indentation_is_normalized(void) {
+    static const struct {
+        const char *blank;
+        const char *tabs;
+        const char *spaces;
+    } rows[] = {
+        {"\t", "\t", "    "},
+        {"    ", "\t", "    "},
+        {"   ", "   ", "   "},
+        {"  ", "  ", "  "},
+        {" ", " ", " "},
+        {"", "", ""},
+        {" \t    ", "\t\t", "        "},
+        {" \t   ", "\t   ", "       "},
+        {" \t  ", "\t  ", "      "},
+        {" \t ", "\t ", "     "},
+        {" \t", "\t", "    "},
+    };
+    for (uint32_t row = 0; row < 4U * sizeof(rows) / sizeof(rows[0]); row += 1) {
+        const bool is_blank = row % 2U == 0;
+        const bool has_tabs = row % 4U < 2U;
+        const char *blank = rows[row / 4U].blank;
+        const char *after = has_tabs ? rows[row / 4U].tabs : rows[row / 4U].spaces;
+        char text[64];
+        char wanted[64];
+        TEST_CHECK(snprintf(text, sizeof(text), "%s%s", blank, is_blank ? "" : "a") >= 0);
+        TEST_CHECK(snprintf(wanted, sizeof(wanted), "%s\n%s", text, after) > 0);
+        processed self;
+        processed_open(&self, text);
+        self.editor.settings.auto_indent = BK_LEVEL_KEEP;
+        self.editor.settings.is_inserting_spaces = !has_tabs;
+        const uint32_t end = (uint32_t)strlen(text);
+        const bk_selection place = {.anchor = {.column = end}, .place = {.column = end}};
+        (void)bk_editor_select(&self.editor, &place, 1);
+        processed_type(&self, "\n");
+        self.reader = bk_document_reader(self.document);
+        app_text_check(&self.reader, wanted);
+        processed_close(&self);
+    }
+}
+
+// `issue #6862`: an edit of the app somewhere else leaves the indentation that Enter added.
+static void edits_of_the_app_leave_the_added_indentation(void) {
+    processed self;
+    processed_open(&self, "function foo (params: string) {}");
+    self.editor.settings.is_trimming = true;
+    const bk_selection place = {.anchor = {.column = 31}, .place = {.column = 31}};
+    (void)bk_editor_select(&self.editor, &place, 1);
+    processed_type(&self, "\n");
+    self.reader = bk_document_reader(self.document);
+    app_text_check(&self.reader, "function foo (params: string) {\n    \n}");
+    const blk_edit space = {.start = 12, .end = 13};
+    const bk_do format = {.kind = BK_DO_EDITS, .edits = &space, .edits_count = 1};
+    TEST_CHECK(bk_editor_do(&self.editor, &format).result == BK_OK);
+    self.reader = bk_document_reader(self.document);
+    app_text_check(&self.reader, "function foo(params: string) {\n    \n}");
+    processed_close(&self);
+}
+
 int main(void) {
     static const test_case cases[] = {
         TEST_CASE(indentation_as_the_settings_want),
@@ -344,6 +412,8 @@ int main(void) {
         TEST_CASE(long_lines_get_no_rules),
         TEST_CASE(brackets_inside_strings_comments_and_regexes),
         TEST_CASE(rules_read_lines_without_those_brackets),
+        TEST_CASE(the_indentation_is_normalized),
+        TEST_CASE(edits_of_the_app_leave_the_added_indentation),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

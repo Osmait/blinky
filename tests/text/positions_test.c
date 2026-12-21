@@ -177,11 +177,55 @@ static void misuse_stops_the_program(void) {
     TEST_CHECK_ASSERTS(line_that_does_not_exist, "line.at < bk_line_count");
 }
 
+// `PositionOffsetTransformer` and `TextLength.ofText`: where each unit of UTF-16 is, and how many
+// lines and units after the last break a text has. There is no half of a letter in a document.
+static void the_places_of_monaco(void) {
+    static const char text[] = "123456\nabcdef\nghijkl\nmnopqr";
+    app_memory memory = {.allocations = 0};
+    bk_document *document = app_document(&memory, text, 4096);
+    bk_reader reader = bk_document_reader(document);
+    for (uint32_t unit = 0; unit < sizeof(text); unit += 1) {
+        const bk_tree_sums place = bk_unit_find(&reader, (bk_unit){unit});
+        const bk_position position = bk_position_of(&reader, &place, BK_ENCODING_UTF16);
+        TEST_CHECK(position.line.at == unit / 7U);
+        TEST_CHECK(position.column == unit % 7U);
+        const bk_tree_sums again = bk_position_find(&reader, position, BK_ENCODING_UTF16);
+        TEST_CHECK(again.of[BK_SUM_UNITS] == unit);
+    }
+    TEST_CHECK(bk_document_destroy(document) == BK_OK);
+    static const struct {
+        const char *text;
+        uint32_t line;
+        uint32_t column;
+    } lengths[] = {
+        {"", 0, 0},
+        {"abc", 0, 3},
+        {"\xF0\x9F\x98\x80", 0, 2},
+        {"a\xF0\x9F\x98\x80\xF0\x9D\x84\x9E"
+         "b",
+            0, 6},
+        {"e\xCC\x81", 0, 2},
+        {"\xF0\x9F\x98\x80\nx", 1, 1},
+        {"x\n\xF0\x9F\x98\x80\xF0\x9D\x84\x9E", 1, 4},
+        {"\xF0\x9F\x98\x80\n\xF0\x9D\x84\x9E\n", 2, 0},
+    };
+    for (uint32_t row = 0; row < sizeof(lengths) / sizeof(lengths[0]); row += 1) {
+        document = app_document(&memory, lengths[row].text, 4096);
+        reader = bk_document_reader(document);
+        const bk_tree_sums end = bk_reader_end(&reader);
+        const bk_position position = bk_position_of(&reader, &end, BK_ENCODING_UTF16);
+        TEST_CHECK(position.line.at == lengths[row].line);
+        TEST_CHECK(position.column == lengths[row].column);
+        TEST_CHECK(bk_document_destroy(document) == BK_OK);
+    }
+}
+
 int main(void) {
     static const test_case cases[] = {
         TEST_CASE(every_position_equals_a_simple_version),
         TEST_CASE(every_range_covers_whole_letters),
         TEST_CASE(misuse_stops_the_program),
+        TEST_CASE(the_places_of_monaco),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

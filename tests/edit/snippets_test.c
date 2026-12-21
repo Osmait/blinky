@@ -4,14 +4,18 @@
 
 #include "base/result.h"
 #include "base/units.h"
+#include "blinky.h"
+#include "blinky_grammars.h"
 #include "edit/cursor.h"
 #include "edit/editor.h"
 #include "edit/snippet.h"
 #include "edit/snippet_insert.h"
 #include "edit/snippet_variables.h"
 #include "edit/snippet_world.h"
+#include "rules/grammar.h"
 #include "rules/names.h"
 #include "test.h"
+#include "text/app.h"
 #include "text/document.h"
 #include "text/reader.h"
 
@@ -46,6 +50,13 @@ static bk_result run(bk_do_kind kind) {
 static void type(const char *text) {
     const bk_name name = name_of(text);
     const bk_do command = {.kind = BK_DO_TYPE, .text = name.text, .text_bytes = name.size};
+    TEST_CHECK(bk_editor_do(&world.editor, &command).result == BK_OK);
+}
+
+static void type_key(const char *text) {
+    const bk_name name = name_of(text);
+    const bk_do command = {
+        .kind = BK_DO_TYPE, .text = name.text, .text_bytes = name.size, .is_keyboard = true};
     TEST_CHECK(bk_editor_do(&world.editor, &command).result == BK_OK);
 }
 
@@ -249,6 +260,38 @@ static void a_reader_only_editor_takes_none(void) {
     snippet_world_close(&world);
 }
 
+// `issue #78975` and `issue #315131`: the pair that a completion writes is one that the editor
+// closed. Typing its end goes over it, and deleting its start takes both.
+static void the_pair_of_a_completion_is_closed(void) {
+    app_memory memory = {.allocations = 0};
+    const blk_grammar *grammars[] = {blk_grammar_c()};
+    const blk_allocator allocator = app_allocator(&memory);
+    bk_languages *languages = NULL;
+    TEST_CHECK(bk_languages_create(&allocator, grammars, 1, &languages) == BK_OK);
+    snippet_world_open(&world, "<div id");
+    bk_editor_language(&world.editor, languages, 0);
+    const bk_selection name = range_of(0, 5, 7);
+    (void)bk_editor_select(&world.editor, &name, 1);
+    TEST_CHECK(insert("id=\"$0\"") == BK_OK);
+    check_text("<div id=\"\"");
+    type_key("a");
+    check_text("<div id=\"a\"");
+    type_key("\"");
+    check_text("<div id=\"a\"");
+    check_cursor(0, range_of(0, 11, 11));
+    snippet_world_close(&world);
+    snippet_world_open(&world, "flo");
+    bk_editor_language(&world.editor, languages, 0);
+    const bk_selection start = range_of(0, 0, 3);
+    (void)bk_editor_select(&world.editor, &start, 1);
+    TEST_CHECK(insert("floor($0)") == BK_OK);
+    check_text("floor()");
+    TEST_CHECK(run(BK_DO_DELETE_LEFT) == BK_OK);
+    check_text("floor");
+    snippet_world_close(&world);
+    bk_languages_destroy(languages);
+}
+
 int main(void) {
     const test_case cases[] = {
         TEST_CASE(places_of_one_number_change_together),
@@ -264,6 +307,7 @@ int main(void) {
         TEST_CASE(an_unknown_transform_changes_nothing),
         TEST_CASE(each_line_gets_the_indentation),
         TEST_CASE(a_reader_only_editor_takes_none),
+        TEST_CASE(the_pair_of_a_completion_is_closed),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

@@ -199,6 +199,46 @@ static void a_locked_document_changes_nothing(void) {
     TEST_CHECK(bk_document_destroy(document) == BK_OK);
 }
 
+// The tests of `inverse` of `TextEdit` with letters out of the BMP: undo gives back the text.
+static void undo_is_the_inverse_of_an_edit(void) {
+    static const uint8_t smile[] = "\xF0\x9F\x98\x80";
+    static const uint8_t clef[] = "\xF0\x9D\x84\x9E";
+    static const uint8_t lines[] = "x\n\xF0\x9F\x98\x80\xF0\x9D\x84\x9E";
+    static const struct {
+        const char *text;
+        blk_edit edits[2];
+        uint32_t count;
+        const char *after;
+    } rows[] = {
+        {"abc", {{.start = 1, .end = 1, .text = smile, .text_bytes = 4}}, 1,
+            "a\xF0\x9F\x98\x80"
+            "bc"},
+        {"abc\ndef", {{.start = 1, .end = 5, .text = lines, .text_bytes = 10}}, 1,
+            "ax\n\xF0\x9F\x98\x80\xF0\x9D\x84\x9E"
+            "ef"},
+        {"abcd",
+            {{.start = 1, .end = 1, .text = smile, .text_bytes = 4},
+                {.start = 2, .end = 3, .text = clef, .text_bytes = 4}},
+            2,
+            "a\xF0\x9F\x98\x80"
+            "b\xF0\x9D\x84\x9E"
+            "d"},
+    };
+    for (uint32_t row = 0; row < sizeof(rows) / sizeof(rows[0]); row += 1) {
+        app_memory memory = {.allocations = 0};
+        bk_document *document = app_document(&memory, rows[row].text, 4096);
+        const bk_edit_batch batch = {.edits = rows[row].edits, .count = rows[row].count};
+        bk_answer answer;
+        TEST_CHECK(bk_document_edit(document, &batch, &answer) == BK_OK);
+        bk_reader reader = bk_document_reader(document);
+        app_text_check(&reader, rows[row].after);
+        TEST_CHECK(bk_document_undo(document, &answer) == BK_OK);
+        reader = bk_document_reader(document);
+        app_text_check(&reader, rows[row].text);
+        TEST_CHECK(bk_document_destroy(document) == BK_OK);
+    }
+}
+
 int main(void) {
     static const test_case cases[] = {
         TEST_CASE(random_commands_equal_the_model),
@@ -210,6 +250,7 @@ int main(void) {
         TEST_CASE(a_command_that_changes_nothing_keeps_the_redo),
         TEST_CASE(a_group_stays_open_until_it_is_closed),
         TEST_CASE(a_locked_document_changes_nothing),
+        TEST_CASE(undo_is_the_inverse_of_an_edit),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

@@ -155,7 +155,7 @@ static void act_command(world *self) {
         .place = take_place(self)};
     if (command.kind == BLK_DO_DROP) command.from = take_place(self);
     const uint32_t shape = take(self);
-    if ((shape & 1U) != 0) command.flags = (take(self) << 5U) ^ take(self);
+    if ((shape & 1U) != 0) command.flags = (take(self) << 7U) ^ take(self);
     if ((shape & 2U) != 0) command.count = take(self);
     if ((shape & 4U) != 0) command.way = take(self) % 8U;
     if ((shape & 8U) != 0) command.visible = take(self);

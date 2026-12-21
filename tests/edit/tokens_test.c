@@ -430,6 +430,107 @@ static void the_line_colours_colour_inside_a_command(void) {
     world_close(&self);
 }
 
+static bk_pair *world_pair(world *self, char letter) {
+    bk_language *rules = &self->languages->languages[self->editor.language];
+    for (uint32_t index = 0; index < rules->pairs_count; index += 1) {
+        bk_pair *pair = &rules->pairs[index];
+        const bk_name open = bk_names_at(&self->languages->names, pair->open);
+        const bool is_it = open.size == 1 && open.text[0] == (uint8_t)letter;
+        if (pair->kind == BK_PAIR_CLOSING && is_it) return pair;
+    }
+    TEST_CHECK(false);
+    return NULL;
+}
+
+// The tests of `notIn` of `StandardAutoClosingPairConditional`: each set of kinds, in each kind.
+static void a_pair_closes_out_of_its_kinds(void) {
+    static const struct {
+        uint32_t kind;
+        uint32_t flag;
+    } kinds[] = {{BK_CODE_PLAIN, 0}, {BK_CODE_COMMENT, BK_PAIR_NOT_IN_COMMENT},
+        {BK_CODE_STRING, BK_PAIR_NOT_IN_STRING}, {BK_CODE_REGEX, BK_PAIR_NOT_IN_REGEX}};
+    for (uint32_t not_in = 0; not_in < 8U; not_in += 1) {
+        for (uint32_t row = 0; row < 4U; row += 1) {
+            world self;
+            world_open(&self, "do ");
+            world_pair(&self, '{')->not_in = not_in;
+            const bk_token token = {.start = 0, .kind = kinds[row].kind};
+            world_tokens(&self, &token, 1);
+            world_inserted(&self, 3, BK_CODE_PLAIN);
+            world_end(&self, 3);
+            TEST_CHECK(world_type(&self, "{", false).result == BK_OK);
+            world_check(&self, (not_in & kinds[row].flag) == 0 ? "do {}" : "do {", 4);
+            world_close(&self);
+        }
+    }
+}
+
+// The tests of `shouldAutoClosePair`: the kind is the one of the token before the place.
+static void a_pair_closes_at_each_place(void) {
+    static const struct {
+        const char *text;
+        bk_token tokens[3];
+        uint32_t count;
+        const char *closes; // At each place, `y` or `n`.
+    } rows[] = {
+        {"", {{.start = 0}}, 1, "y"},
+        {"do", {{.start = 0}}, 1, "yyy"},
+        {"\"a\"", {{.start = 0, .kind = BK_CODE_STRING}}, 1, "nnnn"},
+        {"x=\"a\";", {{.start = 0}, {.start = 2, .kind = BK_CODE_STRING}, {.start = 5}}, 3,
+            "yyynnny"},
+        {" //a", {{.start = 0}, {.start = 1, .kind = BK_CODE_COMMENT}}, 2, "yynnn"},
+    };
+    for (uint32_t row = 0; row < sizeof(rows) / sizeof(rows[0]); row += 1) {
+        const uint32_t size = (uint32_t)strlen(rows[row].text);
+        for (uint32_t at = 0; at <= size; at += 1) {
+            world self;
+            world_open(&self, rows[row].text);
+            self.editor.settings.close_brackets = BK_CLOSE_ALWAYS;
+            world_pair(&self, '{')->not_in = BK_PAIR_NOT_IN_STRING | BK_PAIR_NOT_IN_COMMENT;
+            world_tokens(&self, rows[row].tokens, rows[row].count);
+            world_inserted(&self, at, BK_CODE_PLAIN);
+            world_end(&self, at);
+            TEST_CHECK(world_type(&self, "{", false).result == BK_OK);
+            const bk_reader reader = bk_document_reader(self.document);
+            const uint64_t bytes = bk_reader_end(&reader).of[BK_SUM_BYTES];
+            TEST_CHECK(bytes == size + (rows[row].closes[at] == 'y' ? 2U : 1U));
+            world_close(&self);
+        }
+    }
+}
+
+// The tests of `BracketElectricCharacterSupport`: the letters that close a pair of `brackets`, and
+// no other, look for the line that opens it.
+static void only_closing_brackets_are_electric(void) {
+    static const struct {
+        const char *text;
+        const char *typed;
+        const char *after;
+    } rows[] = {
+        {"{\n\t\t", "}", "{\n}"},
+        {"(\n\t\t", ")", "(\n)"},
+        {"{\n\t\t", "{", "{\n\t\t{"},
+        {"{\n\t\t", "\t", "{\n\t\t\t"},
+        {"{\n\t\t", ")", "{\n\t\t)"},
+    };
+    const bk_token plain = {
+        .start = 0, .language = BK_INDEX_NONE, .kind = BK_CODE_PLAIN, .has_brackets = true};
+    for (uint32_t row = 0; row < sizeof(rows) / sizeof(rows[0]); row += 1) {
+        world self;
+        world_open(&self, rows[row].text);
+        self.editor.settings.close_brackets = BK_CLOSE_NEVER;
+        self.editor.settings.is_inserting_spaces = false;
+        const bk_selection end = {
+            .anchor = {.line = {1}, .column = 2}, .place = {.line = {1}, .column = 2}};
+        (void)bk_editor_select(&self.editor, &end, 1);
+        world_lines(&self, &plain, &plain);
+        TEST_CHECK(world_type(&self, rows[row].typed, false).result == BK_OK);
+        const bk_reader reader = bk_document_reader(self.document);
+        app_text_check(&reader, rows[row].after);
+        world_close(&self);
+    }
+}
+
 int main(void) {
     static const test_case cases[] = {
         TEST_CASE(a_token_holds_the_bytes_up_to_the_next),
@@ -443,6 +544,9 @@ int main(void) {
         TEST_CASE(enter_waits_for_its_line),
         TEST_CASE(a_bracket_in_a_string_indents_nothing),
         TEST_CASE(the_line_colours_colour_inside_a_command),
+        TEST_CASE(a_pair_closes_out_of_its_kinds),
+        TEST_CASE(a_pair_closes_at_each_place),
+        TEST_CASE(only_closing_brackets_are_electric),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

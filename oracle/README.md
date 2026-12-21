@@ -56,6 +56,7 @@ node oracle/guess.mjs VSCODE parity/recorded/guess.jsonl 2000 1
 node oracle/snippets.mjs VSCODE parity/recorded/snippets.jsonl
 node oracle/snippet-variables.mjs VSCODE parity/recorded/snippet-variables.jsonl
 CHROMIUM=... node oracle/cursor.mjs VSCODE build/oracle/c-cursor.jsonl vs/editor/test/browser/controller/cursor.test
+CHROMIUM=... node oracle/cursor.mjs VSCODE build/oracle/c-side.jsonl vs/editor/test/browser/commands/sideEditing.test
 CHROMIUM=... node oracle/cursor.mjs VSCODE build/oracle/c-paste.jsonl \
   vs/editor/test/browser/controller/columnSelectionPaste.test vs/editor/test/browser/controller/cursorMoveCommand.test
 CHROMIUM=... node oracle/cursor.mjs VSCODE build/oracle/c-shift.jsonl vs/editor/test/browser/commands/shiftCommand.test
