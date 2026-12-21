@@ -7,6 +7,7 @@
 #include "edit/brackets.h"
 #include "edit/closing.h"
 #include "edit/cursor.h"
+#include "edit/cursor_undo.h"
 #include "edit/cursors.h"
 #include "edit/executor.h"
 #include "edit/moves.h"
@@ -76,6 +77,8 @@ typedef struct bk_editor_options {
     uint32_t closed_max;        // Characters that the editor closed and remembers.
     uint32_t compose_bytes_max; // The lines of the cursors when a composition starts.
     uint32_t sort_lines_max;    // That sorting lines or deleting the duplicates looks at.
+    // Of each of the two stacks of `cursorUndo` and `cursorRedo`. Zero leaves them out.
+    uint32_t cursor_undo_selections_max;
     bk_editor_settings settings;
 } bk_editor_options;
 
@@ -159,6 +162,11 @@ typedef struct bk_editor {
     uint32_t *cursor_order;    // Two for each cursor, the same for cursors.
     bk_selection *join_groups; // One for each cursor: the lines that joining lines joins.
     uint32_t sort_lines_max;
+    bk_cursor_stack cursor_undo; // The selections before each move that edited nothing.
+    bk_cursor_stack cursor_redo;
+    bk_selection *cursor_before; // One for each cursor: the selections before the last call.
+    uint32_t cursor_before_count;
+    uint64_t cursor_version; // Of the document, when the stacks were last right.
     bk_edit_kind last_edit;
     bool has_focus; // Undo gives back the selections it saved, and not the ones of the anchors.
     bool has_column_select; // Since the last command of column selection.
@@ -265,6 +273,8 @@ typedef enum bk_do_kind {
     BK_DO_CASE,              // `editor.action.transformTo*`, by `case_way`.
     BK_DO_LINE_COMMENT,      // The actions of line comments, by `comment_way`.
     BK_DO_BLOCK_COMMENT,     // `editor.action.blockComment`.
+    BK_DO_CURSOR_UNDO,       // `cursorUndo`: the selections before the last move.
+    BK_DO_CURSOR_REDO,       // `cursorRedo`.
     BK_DO_UNDO,              // `undo`.
     BK_DO_REDO,              // `redo`.
 } bk_do_kind;

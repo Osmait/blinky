@@ -276,6 +276,7 @@ static void editor_open(editor_slot *slot, model *of, const bk_editor_settings *
         .closed_max = CURSORS_MAX,
         .compose_bytes_max = TEXT_BYTES_MAX,
         .sort_lines_max = SORT_LINES_MAX,
+        .cursor_undo_selections_max = 4U * CURSORS_MAX,
         .settings = *settings,
     };
     bk_arena arena = bk_arena_measure();
@@ -340,6 +341,8 @@ static const command_name command_names[] = {
     {"outdent", BK_DO_OUTDENT, false},
     {"Undo", BK_DO_UNDO, false},
     {"Redo", BK_DO_REDO, false},
+    {"cursorUndo", BK_DO_CURSOR_UNDO, false},
+    {"cursorRedo", BK_DO_CURSOR_REDO, false},
     {"_moveTo", BK_DO_MOVE_TO, false},
     {"_moveToSelect", BK_DO_MOVE_TO, true},
     {"_lastCursorMoveToSelect", BK_DO_LAST_MOVE_TO, true},

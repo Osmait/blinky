@@ -16,6 +16,8 @@ import {
 } from '/out/vs/editor/contrib/linesOperations/browser/linesOperations.js';
 import { EditorExtensionsRegistry } from '/out/vs/editor/browser/editorExtensions.js';
 import '/out/vs/editor/contrib/comment/browser/comment.js';
+import { CoreEditingCommands, CoreNavigationCommands } from '/out/vs/editor/browser/coreCommands.js';
+import { CursorRedo, CursorUndo, CursorUndoRedoController } from '/out/vs/editor/contrib/cursorUndo/browser/cursorUndo.js';
 
 const pairs = {
 	brackets: [['(', ')'], ['[', ']'], ['{', '}']],
@@ -278,3 +280,56 @@ suite('Blinky: comments', () => {
 	}
 });
 
+// Steps made by chance: moves, selections of one or more cursors, the same selections again, typing and deleting, and
+// cursorUndo and cursorRedo, often, so that their stacks grow and empty.
+function cursorUndoCases(count, seed) {
+	let state = seed;
+	const next = limit => {
+		state = (Math.imul(state, 1103515245) + 12345) >>> 0;
+		return (state >>> 8) % limit;
+	};
+	return Array.from({ length: count }, () => {
+		const lines = Array.from({ length: 1 + next(4) }, () => ['', 'ab', 'abc def', '\tx', 'é😀z'][next(5)]);
+		const steps = Array.from({ length: 4 + next(40) }, () => {
+			const kind = next(16);
+			if (kind < 4) { return ['move', next(6)]; }
+			if (kind < 6) {
+				return ['select', Array.from({ length: 1 + next(3) }, () => [1 + next(5), 1 + next(5), 1 + next(5), 1 + next(5)])];
+			}
+			if (kind === 6) { return ['same']; }
+			if (kind === 7) { return [next(2) === 0 ? 'type' : 'delete']; }
+			return [kind < 12 ? 'undo' : 'redo'];
+		});
+		return { text: lines.join('\n'), steps };
+	});
+}
+
+const cursorUndoMoves = ['CursorLeft', 'CursorRight', 'CursorUp', 'CursorDown', 'CursorEnd', 'CursorHomeSelect'];
+
+suite('Blinky: cursor undo', () => {
+	for (const [index, { text, steps }] of cursorUndoCases(60, 13).entries()) {
+		test(`cursor undo ${index}`, () => {
+			using(text, {}, (view, editor) => {
+				editor.registerAndInstantiateContribution(CursorUndoRedoController.ID, CursorUndoRedoController);
+				const model = editor.getModel();
+				// A place made valid by the model, as the app would give it.
+				const valid = (line, column) => model.validatePosition({ lineNumber: line, column });
+				for (const [kind, what] of steps) {
+					if (kind === 'move') { editor.runCommand(CoreNavigationCommands[cursorUndoMoves[what]], {}); }
+					if (kind === 'select') {
+						editor.setSelections(what.map(([a, b, c, d]) => {
+							const start = valid(a, b);
+							const end = valid(c, d);
+							return new Selection(start.lineNumber, start.column, end.lineNumber, end.column);
+						}));
+					}
+					if (kind === 'same') { editor.setSelections(editor.getSelections()); }
+					if (kind === 'type') { editor.trigger('test', 'type', { text: 'q' }); }
+					if (kind === 'delete') { editor.runCommand(CoreEditingCommands.DeleteLeft, {}); }
+					if (kind === 'undo') { new CursorUndo().run(null, editor, {}); }
+					if (kind === 'redo') { new CursorRedo().run(null, editor, {}); }
+				}
+			});
+		});
+	}
+});

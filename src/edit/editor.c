@@ -11,6 +11,7 @@
 #include "edit/comments.h"
 #include "edit/compose.h"
 #include "edit/cursor.h"
+#include "edit/cursor_undo.h"
 #include "edit/cursors.h"
 #include "edit/executor.h"
 #include "edit/lines.h"
@@ -74,6 +75,15 @@ bk_editor bk_editor_create(bk_arena *arena, const bk_editor_options *options) {
             arena, sizeof(bk_selection) * (uint64_t)options->cursors_max, alignof(bk_selection)),
         .cursor_order = bk_arena_take(
             arena, sizeof(uint32_t) * 2U * (uint64_t)options->cursors_max, alignof(uint32_t)),
+        .cursor_undo = bk_cursor_stack_create(arena, options->cursor_undo_selections_max),
+        .cursor_redo = bk_cursor_stack_create(arena, options->cursor_undo_selections_max),
+        .cursor_before = options->cursor_undo_selections_max == 0
+                             ? NULL
+                             : bk_arena_take(arena,
+                                   sizeof(bk_selection) * (uint64_t)options->cursors_max,
+                                   alignof(bk_selection)),
+        .cursor_before_count = 0,
+        .cursor_version = options->document->version,
         .last_edit = BK_EDIT_OTHER,
         .has_focus = false,
         .has_column_select = false,
@@ -612,14 +622,80 @@ static bk_done editor_undo(bk_editor *editor, bool is_redo) {
     return done;
 }
 
+// `CursorUndoRedoController`, before a call that may change the cursors: an edit since the last
+// call empties its stacks, and the selections now are kept.
+static void editor_cursors_before(bk_editor *editor) {
+    if (editor->cursor_before == NULL) return;
+    BK_ASSERT(editor->cursors.count <= editor->cursors.count_max);
+    if (editor->document->version != editor->cursor_version) {
+        bk_cursor_stack_clear(&editor->cursor_undo);
+        bk_cursor_stack_clear(&editor->cursor_redo);
+        editor->cursor_version = editor->document->version;
+    }
+    for (uint32_t index = 0; index < editor->cursors.count; index += 1) {
+        editor->cursor_before[index] = bk_cursor_selection(&editor->cursors.cursors[index]);
+    }
+    editor->cursor_before_count = editor->cursors.count;
+}
+
+// After that call: if it edited, the stacks are emptied; else, if the selections changed, the ones
+// before go on the stack of undo, unless they are on top already, and the stack of redo empties.
+static void editor_cursors_after(bk_editor *editor, bool is_undoing) {
+    if (editor->cursor_before == NULL) return;
+    BK_ASSERT(editor->cursor_before_count > 0);
+    if (editor->document->version != editor->cursor_version) {
+        bk_cursor_stack_clear(&editor->cursor_undo);
+        bk_cursor_stack_clear(&editor->cursor_redo);
+        editor->cursor_version = editor->document->version;
+        return;
+    }
+    if (is_undoing) return;
+    bool is_same = editor->cursors.count == editor->cursor_before_count;
+    for (uint32_t index = 0; is_same && index < editor->cursors.count; index += 1) {
+        const bk_selection now = bk_cursor_selection(&editor->cursors.cursors[index]);
+        const bk_selection *before = &editor->cursor_before[index];
+        is_same = bk_spot_is_same(now.anchor, before->anchor) &&
+                  bk_spot_is_same(now.place, before->place);
+    }
+    if (is_same) return;
+    const uint32_t count = editor->cursor_before_count;
+    if (bk_cursor_stack_top_is(&editor->cursor_undo, editor->cursor_before, count)) return;
+    (void)bk_cursor_stack_push(&editor->cursor_undo, editor->cursor_before, count);
+    bk_cursor_stack_clear(&editor->cursor_redo);
+}
+
+// `cursorUndo` and `cursorRedo`: the selections now go on the other stack, and the ones on top of
+// this one come back.
+static bk_done editor_cursor_undo(bk_editor *editor, bool is_redo) {
+    bk_cursor_stack *from = is_redo ? &editor->cursor_redo : &editor->cursor_undo;
+    bk_cursor_stack *to = is_redo ? &editor->cursor_undo : &editor->cursor_redo;
+    BK_ASSERT(editor->cursors.count > 0);
+    if (from->count == 0) return (bk_done){.result = BK_NOTHING_TO_DO};
+    (void)bk_cursor_stack_push(to, editor->cursor_before, editor->cursor_before_count);
+    // The selections that come back go through the room of joining lines, which is free now.
+    const uint32_t count = bk_cursor_stack_pop(
+        from, editor->join_groups, editor->cursors.count_max);
+    BK_ASSERT(count > 0);
+    bk_cursors_next_start(&editor->cursors);
+    for (uint32_t index = 0; index < count; index += 1) {
+        bk_cursors_next_add(&editor->cursors, bk_cursor_of(editor->join_groups[index]));
+    }
+    return bk_editor_take(editor);
+}
+
 bk_done bk_editor_do(bk_editor *editor, const bk_do *command) {
     BK_ASSERT(command->kind <= BK_DO_REDO);
     BK_ASSERT(editor->cursors.count > 0);
     bk_editor_follow(editor);
     if (editor->anchors_count == 0) editor_track(editor);
+    editor_cursors_before(editor);
     bk_done done = {.result = BK_OK};
+    const bool is_cursor_undo = command->kind == BK_DO_CURSOR_UNDO ||
+                                command->kind == BK_DO_CURSOR_REDO;
     if (command->kind <= BK_DO_ONE_CURSOR) {
         done = editor_move(editor, command);
+    } else if (is_cursor_undo) {
+        done = editor_cursor_undo(editor, command->kind == BK_DO_CURSOR_REDO);
     } else if (command->kind == BK_DO_UNDO || command->kind == BK_DO_REDO) {
         done = editor_undo(editor, command->kind == BK_DO_REDO);
     } else if (command->kind >= BK_DO_COPY_LINES && command->kind <= BK_DO_TRANSPOSE_LETTERS) {
@@ -654,12 +730,14 @@ bk_done bk_editor_do(bk_editor *editor, const bk_do *command) {
     }
     bk_closed_check(editor);
     editor_track(editor);
+    editor_cursors_after(editor, is_cursor_undo);
     return done;
 }
 
 bk_done bk_editor_select(bk_editor *editor, const bk_selection *selections, uint32_t count) {
     BK_ASSERT(count > 0);
     bk_editor_follow(editor);
+    editor_cursors_before(editor);
     bk_cursors_next_start(&editor->cursors);
     for (uint32_t index = 0; index < count; index += 1) {
         BK_ASSERT(bk_spot_is_same(
@@ -669,6 +747,7 @@ bk_done bk_editor_select(bk_editor *editor, const bk_selection *selections, uint
     const bk_done done = bk_editor_take(editor);
     bk_closed_check(editor);
     editor_track(editor);
+    editor_cursors_after(editor, false);
     return done;
 }
 

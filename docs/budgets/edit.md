@@ -28,6 +28,7 @@ Everything is reserved when it is made (D6). The app chooses the limits; the def
 | Edits of one command | `edits_max` (16,384) × 168 bytes | A command over many cursors, or over many lines, as indenting a selection, makes one edit for each. "Commands that edit" says what each one holds |
 | Text of one command | `text_bytes_max` (1 MiB) | What a command writes that nobody gave it: indentation, a closing bracket, the lines that move or are copied |
 | Cursors that undo gives back | `undo_cursors_max` (16,384) × 16 bytes | Before and after each group of undo, as the edit stack of Monaco keeps them |
+| Cursors that cursor undo gives back | 2 × `cursor_undo_selections_max` × 16 bytes, and `cursors_max` × 16 | The two stacks of `cursorUndo` and `cursorRedo`, and the selections before the last call. Zero leaves them out |
 | Room of the patterns | 1.6 MiB, the one of a lexer | Words, Enter and the rules of indentation run patterns of the language |
 
 With the defaults, about 2.9 MiB, of which the system only gives what is touched. An editor with few cursors and
@@ -307,6 +308,15 @@ made, moves the cursors by their anchors, as Monaco does when its stack has no s
 Typing letters, deleting and pasting are grouped as in Monaco: a group ends when the kind of edit changes, when a
 cursor moves, and after a space.
 
+### Cursor undo
+
+As `CursorUndoRedoController` of Monaco: before each call that changes the selections and edits nothing, the selections
+before it go on a stack, unless they are already on top, and the stack of redo empties. An edit, by this editor or
+another one, empties both. `cursorUndo` puts the selections now on the stack of redo and takes the ones on top; `cursorRedo`
+does the opposite. Each stack keeps 50 states at most, as Monaco, in its own ring of `cursor_undo_selections_max`
+selections: the oldest states go when one does not fit, and a state larger than the whole ring empties the stack. The
+selections before the call are copied to room of `cursors_max` selections, because the call writes over the cursors.
+
 ## Limits
 
 | Limit | What happens |
@@ -314,6 +324,7 @@ cursor moves, and after a space.
 | Cursors | The ones over the limit are not added, and the answer says how many |
 | Edits or text of one command | Nothing changes. `BLK_LIMIT_REACHED` and how many are missing; the app can make the editor again with more |
 | Cursors of undo | The oldest groups lose them, and their undo moves the cursors by anchors |
+| Cursors of cursor undo | The oldest states go; a state larger than the ring empties the stack |
 | Steps of the line colours | `BLK_NEEDS_TOKENS` with the line |
 | Lines of the line colours | The lines after `lines_max` are plain, and the answer says so |
 | Steps of a pattern of the language | It counts as no match, as in phase 2a |
