@@ -1,0 +1,55 @@
+// What the variables of a snippet are worth: `$TM_SELECTED_TEXT`, `$CURRENT_YEAR`, `$CLIPBOARD`, as
+// `snippetVariables` of Monaco.
+//
+// The core knows the text and its cursors. The rest, such as the time or the name of the file,
+// comes from the app, which gives it with the snippet.
+//
+// The texts that the user typed over, which Monaco uses when nothing is selected, belong to the
+// suggestions, and are not here.
+#pragma once
+
+#include "edit/cursor.h"
+#include "edit/editor.h"
+#include "edit/snippet.h"
+#include "rules/names.h"
+
+#include <stdbool.h>
+#include <stdint.h>
+
+/// What only the app knows. A text that is NULL is not known, and then the variable is worth what
+/// the snippet has inside of it.
+typedef struct bk_snippet_values {
+    bk_name path;          // `TM_FILEPATH`, and the names in it.
+    bk_name relative_path; // `RELATIVE_FILEPATH`.
+    bk_name workspace_name;
+    bk_name workspace_folder;
+    bk_name clipboard;
+    bk_name timezone;       // `CURRENT_TIMEZONE_NAME`.
+    int64_t time_ms;        // Since 1970, in UTC.
+    uint64_t random[2];     // Of the app, any two. They change with each use.
+    int32_t offset_minutes; // From the local time to UTC, as `getTimezoneOffset`.
+    bool has_time;
+    bool has_random;
+    bool is_windows; // The path has `\` and letters of drives.
+} bk_snippet_values;
+
+/// The furthest from 1970 that a time of JavaScript goes, and more than any zone is from UTC.
+#define BK_SNIPPET_TIME_MAX 8640000000000000
+#define BK_SNIPPET_OFFSET_MAX 1440
+
+/// Where a snippet goes.
+typedef struct bk_snippet_place {
+    bk_editor *editor;
+    bk_snippet_values *values;
+    bk_selection selection;
+    uint32_t index; // Of its cursor, or of its edit.
+    uint32_t count; // Of all of them.
+} bk_snippet_place;
+
+/// `Variable.resolve`: the text of a variable is its value, transformed. Without one, it stays. If
+/// it needs tokens that are not ready, the ask of the editor has the need.
+void bk_snippet_variable(
+    bk_snippet_room *room, const bk_snippet_place *place, uint32_t root, uint32_t marker);
+
+/// `resolveVariables`: all the ones of a tree.
+void bk_snippet_variables(bk_snippet_room *room, const bk_snippet_place *place, uint32_t root);

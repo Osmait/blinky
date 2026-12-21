@@ -19,7 +19,8 @@ typedef struct bk_word {
     uint32_t end;
 } bk_word;
 
-/// The word around a place of a line, or that ends there. False if there is none.
+/// The word around a place of a line, or that ends there. False if there is none. A text without a
+/// language, NULL, has the usual words of Monaco.
 bool bk_language_word(
     const bk_language *language, bk_pattern_room *room, bk_name line, uint32_t at, bk_word *word);
 

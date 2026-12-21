@@ -3,8 +3,9 @@
 Phase 2b. A snippet is a text with places to fill (`for ${1:i} in $2 {$0}`), as `contrib/snippet` of Monaco: the
 language of TextMate, with choices, variables and transforms. LSP sends its completions in it.
 
-Three parts, each one checked against Monaco: the tree of a template (`snippet_parse.c`), what a transform writes
-(`snippet_change.c`), and, still to come, the session, which follows the places while they are filled.
+Four parts, each one checked against Monaco: the tree of a template (`snippet_parse.c`), what a transform writes
+(`snippet_change.c`), what the variables are worth (`snippet_variables.c`), and, still to come, the session, which
+follows the places while they are filled.
 
 ## Memory
 
@@ -40,6 +41,20 @@ children changes, and never again.
 **Numbers.** A snippet inside another puts its placeholders between two of the outer one, as 1 + 3/10. Here they are
 tenths, in whole numbers, and Monaco makes them 1, 2, 3… again after each time. Both give the same order: compared
 for each outer number up to 200 with each inner one up to 400.
+
+## Variables
+
+They take no memory of their own: a value is copied to the text of the room, and the app keeps what it gives.
+
+The core has no clock, no files and no clipboard, so the app gives those with the snippet: the path, the workspace, the
+clipboard, the time with its zone, and two random numbers. What it does not give is unknown, and the variable is worth
+what the snippet has inside of it, as in Monaco. The names of days and months are in English.
+
+`$LINE_COMMENT`, and `$TM_CURRENT_WORD` in a text with a language, read the tokens of a line. If they are not ready the
+command answers `BLK_NEEDS_TOKENS` and changes nothing.
+
+What the user typed over with a suggestion, which `$TM_SELECTED_TEXT` takes in Monaco when nothing is selected, comes
+with the suggestions, in 5b.
 
 ## Regular expressions
 

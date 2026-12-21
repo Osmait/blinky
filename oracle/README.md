@@ -23,6 +23,7 @@ JavaScript: it reads what is written in that language.
 | `cursor-own.test.js` | Cases that the tests of Monaco leave out, written here and run by `cursor.mjs` as if they were its own. They assert nothing: what Monaco does is what gets recorded |
 | `cursor-steps.mjs` | Turns what `cursor.mjs` saved into steps, in `parity/recorded/cursor.jsonl`, and the languages of the tests into `cursor-languages.jsonl` |
 | `snippets.mjs` | Writes `parity/recorded/snippets.jsonl`: the trees that Monaco makes of the snippets of its tests, and of others made by chance |
+| `snippet-variables.mjs` | Writes `parity/recorded/snippet-variables.jsonl`: what Monaco puts in the variables of a snippet, and the names in paths |
 | `lib.mjs` | What all of them need |
 
 `tests/parity/` plays the steps. A call that this core does not have yet is a `skip` with its name. A test that cannot be
@@ -48,6 +49,7 @@ node oracle/monarch.mjs VSCODE parity/recorded/monarch.jsonl
 node oracle/supports.mjs VSCODE parity/recorded/supports.jsonl
 node oracle/columns.mjs VSCODE parity/recorded/columns.jsonl 300 1
 node oracle/snippets.mjs VSCODE parity/recorded/snippets.jsonl
+node oracle/snippet-variables.mjs VSCODE parity/recorded/snippet-variables.jsonl
 CHROMIUM=... node oracle/cursor.mjs VSCODE build/oracle/c-cursor.jsonl vs/editor/test/browser/controller/cursor.test
 CHROMIUM=... node oracle/cursor.mjs VSCODE build/oracle/c-paste.jsonl \
   vs/editor/test/browser/controller/columnSelectionPaste.test vs/editor/test/browser/controller/cursorMoveCommand.test

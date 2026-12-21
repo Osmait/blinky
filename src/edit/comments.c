@@ -28,17 +28,9 @@
 #define COMMENT_START_LINE 0U // Places in `editor->lines`.
 #define COMMENT_END_LINE 1U
 
-// The marks of comments of the language, empty where it has none.
-typedef struct comment_marks {
-    bk_name line;
-    bk_name open;
-    bk_name close;
-    bool is_at_start; // `lineCommentNoIndent`.
-} comment_marks;
-
 // What `LineCommentCommand` decided for its lines, from `first` to `last`.
 typedef struct comment_plan {
-    comment_marks marks;
+    bk_comment_marks marks;
     bk_comment_way way;
     uint32_t first;
     uint32_t last;
@@ -70,18 +62,24 @@ static uint32_t comment_language(bk_editor *editor, bk_spot spot) {
     return language == BK_INDEX_NONE ? editor->language : language;
 }
 
-static comment_marks comment_marks_of(const bk_editor *editor, uint32_t language) {
-    if (language == BK_INDEX_NONE) return (comment_marks){.is_at_start = false};
+static bk_comment_marks comment_marks_of(const bk_editor *editor, uint32_t language) {
+    if (language == BK_INDEX_NONE) return (bk_comment_marks){.is_at_start = false};
     BK_ASSERT(language < editor->languages->count);
     const bk_own_rules *own = &editor->languages->languages[language].own;
     const bk_names *names = &editor->languages->names;
     BK_ASSERT(own->comment != BK_NAME_NONE);
-    return (comment_marks){
+    return (bk_comment_marks){
         .line = bk_names_at(names, own->comment),
         .open = bk_names_at(names, own->comment_open),
         .close = bk_names_at(names, own->comment_close),
         .is_at_start = (own->flags & BK_OWN_COMMENT_AT_START) != 0,
     };
+}
+
+bk_comment_marks bk_comments_marks(bk_editor *editor, bk_spot spot) {
+    BK_ASSERT(bk_spot_is_same(bk_editor_spot_valid(editor, spot), spot));
+    BK_ASSERT(editor->ask.document == editor->document);
+    return comment_marks_of(editor, comment_language(editor, spot));
 }
 
 static uint32_t comment_units(bk_name text) {
@@ -454,7 +452,7 @@ static uint32_t comment_remove_block(bk_editor *editor, const bk_moves *moves, c
 // `_createAddBlockCommentOperations` on a range of Monaco: the marks go around it, or both where it
 // is empty, with two spaces between them.
 static uint32_t comment_add_block(bk_editor *editor, const bk_moves *moves, comment_place first,
-    comment_place last, const comment_marks *marks) {
+    comment_place last, const bk_comment_marks *marks) {
     BK_ASSERT(!comment_is_before(last, first));
     BK_ASSERT(marks->open.size > 0);
     const bool is_spaced = editor->settings.is_comment_spaced;
@@ -484,7 +482,7 @@ static uint32_t comment_add_block(bk_editor *editor, const bk_moves *moves, comm
 
 // `_attemptRemoveBlockComment`, until it knows where the marks are, on copies of the first line
 // and the last one of the selection, and on which lines they are.
-static void comment_find_block(const bk_moves *moves, const comment_marks *marks,
+static void comment_find_block(const bk_moves *moves, const bk_comment_marks *marks,
     bk_selection selection, comment_text *start, comment_text *end, uint32_t lines[2]) {
     uint32_t *start_line = &lines[0];
     uint32_t *end_line = &lines[1];
@@ -527,8 +525,8 @@ static void comment_find_block(const bk_moves *moves, const comment_marks *marks
 
 // `_attemptRemoveBlockComment` and `_executeBlockComment` of `LineCommentCommand`, for a language
 // without line comments: the units that the cursor goes right.
-static uint32_t comment_line_block(
-    bk_editor *editor, const bk_moves *moves, const comment_marks *marks, bk_selection selection) {
+static uint32_t comment_line_block(bk_editor *editor, const bk_moves *moves,
+    const bk_comment_marks *marks, bk_selection selection) {
     if (marks->open.size == 0 || marks->close.size == 0) return 0;
     const bk_spot first = bk_selection_first(&selection);
     const bk_spot last = bk_selection_last(&selection);
@@ -629,8 +627,8 @@ static void comment_line_one(bk_editor *editor, const bk_moves *moves, bk_select
     BK_ASSERT(way <= BK_COMMENT_REMOVE);
     const bk_spot first = bk_selection_first(&selection);
     const bk_spot start = {.line = first.line, .column = 0};
-    const comment_marks found = comment_marks_of(editor, comment_language(editor, start));
-    const comment_marks *marks = &found;
+    const bk_comment_marks found = bk_comments_marks(editor, start);
+    const bk_comment_marks *marks = &found;
     bk_spot last = bk_selection_last(&selection);
     bk_executor_command(&editor->executor, before, BK_AFTER_TRACKED);
     BK_ASSERT(editor->executor.commands_count <= editor->cursors.count);
@@ -695,8 +693,8 @@ static void comment_lines(bk_editor *editor, const bk_moves *moves, bk_comment_w
 }
 
 // `BlockCommentCommand` for a cursor: the marks around its selection go, or come.
-static void comment_block_one(
-    bk_editor *editor, const bk_moves *moves, const comment_marks *marks, bk_selection selection) {
+static void comment_block_one(bk_editor *editor, const bk_moves *moves,
+    const bk_comment_marks *marks, bk_selection selection) {
     if (marks->open.size == 0 || marks->close.size == 0) {
         bk_executor_command(&editor->executor, selection, BK_AFTER_END);
         return;
@@ -784,7 +782,7 @@ bk_done bk_comments_do(bk_editor *editor, const bk_do *command) {
         for (uint32_t index = 0; index < editor->cursors.count; index += 1) {
             const bk_selection selection = bk_cursor_selection(&editor->cursors.cursors[index]);
             const bk_spot start = bk_selection_first(&selection);
-            const comment_marks marks = comment_marks_of(editor, comment_language(editor, start));
+            const bk_comment_marks marks = bk_comments_marks(editor, start);
             comment_block_one(editor, &moves, &marks, selection);
         }
     }

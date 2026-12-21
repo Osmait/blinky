@@ -57,6 +57,7 @@ set(blinky_sources
   src/edit/indent.c
   src/edit/moves.c
   src/edit/paste.c
+  src/edit/path_name.c
   src/edit/shift.c
   src/edit/typing.c
   src/edit/undo.c
@@ -66,6 +67,7 @@ set(blinky_sources
   src/edit/snippet_change.c
   src/edit/snippet_parse.c
   src/edit/snippet_template.c
+  src/edit/snippet_variables.c
   src/edit/comments.c
   src/edit/cursor_undo.c
   src/edit/trim.c

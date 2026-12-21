@@ -1,0 +1,663 @@
+#include "edit/snippet_variables.h"
+
+#include "base/assert.h"
+#include "base/memory.h"
+#include "base/result.h"
+#include "base/units.h"
+#include "base/utf8.h"
+#include "edit/comments.h"
+#include "edit/cursor.h"
+#include "edit/editor.h"
+#include "edit/executor.h"
+#include "edit/moves.h"
+#include "edit/path_name.h"
+#include "edit/snippet.h"
+#include "edit/snippet_change.h"
+#include "edit/tokens.h"
+#include "rules/grammar.h"
+#include "rules/language.h"
+#include "rules/names.h"
+#include "rules/pattern_set.h"
+#include "text/document.h"
+#include "text/reader.h"
+
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+
+#define MS_OF_DAY 86400000
+#define DAYS_OF_ERA 146097      // 400 years.
+#define DAYS_BEFORE_1970 719468 // From the first of March of the year 0.
+#define DIGITS_MAX 20U
+
+typedef enum variable_kind {
+    VARIABLE_PATH,
+    VARIABLE_FILE,
+    VARIABLE_FILE_BASE,
+    VARIABLE_FOLDER,
+    VARIABLE_FOLDER_BASE,
+    VARIABLE_RELATIVE_PATH,
+    VARIABLE_CLIPBOARD,
+    VARIABLE_SELECTION,
+    VARIABLE_SELECTED_TEXT,
+    VARIABLE_LINE,
+    VARIABLE_WORD,
+    VARIABLE_LINE_INDEX,
+    VARIABLE_LINE_NUMBER,
+    VARIABLE_CURSOR_INDEX,
+    VARIABLE_CURSOR_NUMBER,
+    VARIABLE_COMMENT_LINE,
+    VARIABLE_COMMENT_START,
+    VARIABLE_COMMENT_END,
+    VARIABLE_YEAR,
+    VARIABLE_YEAR_SHORT,
+    VARIABLE_MONTH,
+    VARIABLE_DATE,
+    VARIABLE_HOUR,
+    VARIABLE_MINUTE,
+    VARIABLE_SECOND,
+    VARIABLE_MILLISECOND,
+    VARIABLE_DAY_NAME,
+    VARIABLE_DAY_SHORT,
+    VARIABLE_MONTH_NAME,
+    VARIABLE_MONTH_SHORT,
+    VARIABLE_SECONDS_UNIX,
+    VARIABLE_MILLISECONDS_UNIX,
+    VARIABLE_ZONE_OFFSET,
+    VARIABLE_ZONE_NAME,
+    VARIABLE_WORKSPACE_NAME,
+    VARIABLE_WORKSPACE_FOLDER,
+    VARIABLE_RANDOM,
+    VARIABLE_RANDOM_HEX,
+    VARIABLE_UUID,
+    VARIABLE_NONE, // Nobody knows it.
+} variable_kind;
+
+static const char variable_names[VARIABLE_NONE][28] = {
+    [VARIABLE_PATH] = "TM_FILEPATH",
+    [VARIABLE_FILE] = "TM_FILENAME",
+    [VARIABLE_FILE_BASE] = "TM_FILENAME_BASE",
+    [VARIABLE_FOLDER] = "TM_DIRECTORY",
+    [VARIABLE_FOLDER_BASE] = "TM_DIRECTORY_BASE",
+    [VARIABLE_RELATIVE_PATH] = "RELATIVE_FILEPATH",
+    [VARIABLE_CLIPBOARD] = "CLIPBOARD",
+    [VARIABLE_SELECTION] = "SELECTION",
+    [VARIABLE_SELECTED_TEXT] = "TM_SELECTED_TEXT",
+    [VARIABLE_LINE] = "TM_CURRENT_LINE",
+    [VARIABLE_WORD] = "TM_CURRENT_WORD",
+    [VARIABLE_LINE_INDEX] = "TM_LINE_INDEX",
+    [VARIABLE_LINE_NUMBER] = "TM_LINE_NUMBER",
+    [VARIABLE_CURSOR_INDEX] = "CURSOR_INDEX",
+    [VARIABLE_CURSOR_NUMBER] = "CURSOR_NUMBER",
+    [VARIABLE_COMMENT_LINE] = "LINE_COMMENT",
+    [VARIABLE_COMMENT_START] = "BLOCK_COMMENT_START",
+    [VARIABLE_COMMENT_END] = "BLOCK_COMMENT_END",
+    [VARIABLE_YEAR] = "CURRENT_YEAR",
+    [VARIABLE_YEAR_SHORT] = "CURRENT_YEAR_SHORT",
+    [VARIABLE_MONTH] = "CURRENT_MONTH",
+    [VARIABLE_DATE] = "CURRENT_DATE",
+    [VARIABLE_HOUR] = "CURRENT_HOUR",
+    [VARIABLE_MINUTE] = "CURRENT_MINUTE",
+    [VARIABLE_SECOND] = "CURRENT_SECOND",
+    [VARIABLE_MILLISECOND] = "CURRENT_MILLISECOND",
+    [VARIABLE_DAY_NAME] = "CURRENT_DAY_NAME",
+    [VARIABLE_DAY_SHORT] = "CURRENT_DAY_NAME_SHORT",
+    [VARIABLE_MONTH_NAME] = "CURRENT_MONTH_NAME",
+    [VARIABLE_MONTH_SHORT] = "CURRENT_MONTH_NAME_SHORT",
+    [VARIABLE_SECONDS_UNIX] = "CURRENT_SECONDS_UNIX",
+    [VARIABLE_MILLISECONDS_UNIX] = "CURRENT_MILLISECONDS_UNIX",
+    [VARIABLE_ZONE_OFFSET] = "CURRENT_TIMEZONE_OFFSET",
+    [VARIABLE_ZONE_NAME] = "CURRENT_TIMEZONE_NAME",
+    [VARIABLE_WORKSPACE_NAME] = "WORKSPACE_NAME",
+    [VARIABLE_WORKSPACE_FOLDER] = "WORKSPACE_FOLDER",
+    [VARIABLE_RANDOM] = "RANDOM",
+    [VARIABLE_RANDOM_HEX] = "RANDOM_HEX",
+    [VARIABLE_UUID] = "UUID",
+};
+
+static const char variable_days[7][10] = {
+    "Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"};
+static const char variable_months[12][10] = {"January", "February", "March", "April", "May", "June",
+    "July", "August", "September", "October", "November", "December"};
+
+// A variable that is being resolved.
+typedef struct variable_ask {
+    bk_snippet_room *room;
+    const bk_snippet_place *place;
+    uint32_t root;
+    uint32_t marker;
+} variable_ask;
+
+static bk_name variable_text(const char *text, uint32_t bytes_max) {
+    BK_ASSERT(text != NULL);
+    uint32_t size = 0;
+    while (size < bytes_max && text[size] != 0) size += 1U;
+    BK_ASSERT(size > 0);
+    return (bk_name){.text = (const uint8_t *)text, .size = size};
+}
+
+static variable_kind variable_kind_of(bk_name name) {
+    BK_ASSERT(name.text != NULL || name.size == 0);
+    uint32_t kind = 0;
+    for (; kind < (uint32_t)VARIABLE_NONE; kind += 1U) {
+        const bk_name one = variable_text(variable_names[kind], sizeof(variable_names[kind]));
+        if (one.size == name.size && bk_memory_is_equal(one.text, name.text, name.size)) break;
+    }
+    BK_ASSERT(kind <= (uint32_t)VARIABLE_NONE);
+    return (variable_kind)kind;
+}
+
+// A text that the app gives. False if it does not know it.
+static bool variable_given(bk_snippet_room *room, bk_name text, bk_slice *value) {
+    BK_ASSERT(value != NULL);
+    BK_ASSERT(text.text != NULL || text.size == 0);
+    if (text.text == NULL) return false;
+    *value = bk_snippet_put(room, text);
+    return true;
+}
+
+// Text of the document. False if it does not fit.
+static bool variable_copy(
+    bk_snippet_room *room, const bk_reader *reader, uint64_t start, uint64_t end, bk_slice *value) {
+    BK_ASSERT(start <= end);
+    BK_ASSERT(end <= UINT32_MAX);
+    const uint32_t bytes = (uint32_t)(end - start);
+    *value = (bk_slice){.start = room->text_count, .bytes = bytes};
+    if (bytes == 0) return true;
+    uint8_t *to = bk_snippet_reserve(room, bytes);
+    if (to == NULL) return false;
+    const uint64_t copied = bk_reader_copy(reader, (bk_byte){(uint32_t)start}, to, bytes);
+    BK_ASSERT(copied == bytes);
+    return true;
+}
+
+// Numbers ----------------------------------------------------------------------------------------
+
+// A bit at a time: dividing 64 bits in a machine of 32 calls a function that is not of the library.
+static uint64_t variable_divide(uint64_t number, uint32_t by, uint32_t *rest) {
+    BK_ASSERT(by > 0);
+    BK_ASSERT(by <= INT32_MAX);
+    uint64_t whole = 0;
+    uint32_t left = 0;
+    for (uint32_t bit = 64; bit > 0; bit -= 1U) {
+        left = (left << 1U) | (uint32_t)((number >> (bit - 1U)) & 1U);
+        whole <<= 1U;
+        if (left < by) continue;
+        left -= by;
+        whole |= 1U;
+    }
+    *rest = left;
+    return whole;
+}
+
+// In base ten, with zeros before it up to `width`. The sign goes first.
+static bk_slice variable_number(bk_snippet_room *room, int64_t number, uint32_t width) {
+    uint8_t digits[DIGITS_MAX];
+    BK_ASSERT(width <= DIGITS_MAX);
+    BK_ASSERT(number > INT64_MIN);
+    uint64_t left = (uint64_t)(number < 0 ? -number : number);
+    uint32_t at = DIGITS_MAX;
+    while (left > 0 || at == DIGITS_MAX || DIGITS_MAX - at < width) {
+        uint32_t digit = 0;
+        left = variable_divide(left, 10, &digit);
+        at -= 1U;
+        digits[at] = (uint8_t)('0' + digit);
+    }
+    if (number < 0) {
+        BK_ASSERT(at > 0);
+        at -= 1U;
+        digits[at] = '-';
+    }
+    return bk_snippet_put(room, (bk_name){.text = &digits[at], .size = DIGITS_MAX - at});
+}
+
+// A number of 64 bits from one of the app: `splitmix64`. The app gives what is random.
+static uint64_t variable_random(uint64_t *state) {
+    BK_ASSERT(state != NULL);
+    *state += 0x9E3779B97F4A7C15U;
+    uint64_t mixed = *state;
+    mixed = (mixed ^ (mixed >> 30U)) * 0xBF58476D1CE4E5B9U;
+    mixed = (mixed ^ (mixed >> 27U)) * 0x94D049BB133111EBU;
+    return mixed ^ (mixed >> 31U);
+}
+
+static uint8_t variable_hex(uint64_t bits) {
+    const uint8_t digit = (uint8_t)(bits & 15U);
+    BK_ASSERT(digit < 16);
+    const uint8_t letter = digit < 10 ? (uint8_t)('0' + digit) : (uint8_t)('a' + digit - 10);
+    BK_ASSERT(letter != 0);
+    return letter;
+}
+
+// `RANDOM` and `RANDOM_HEX` are six digits, and `UUID` is one of version 4.
+static bool variable_random_text(const variable_ask *ask, variable_kind kind, bk_slice *value) {
+    bk_snippet_values *values = ask->place->values;
+    BK_ASSERT(kind >= VARIABLE_RANDOM);
+    BK_ASSERT(kind <= VARIABLE_UUID);
+    if (!values->has_random) return false;
+    uint8_t text[36];
+    uint64_t bits = variable_random(&values->random[0]);
+    if (kind != VARIABLE_UUID) {
+        for (uint32_t at = 0; at < 6; at += 1U) {
+            uint32_t digit = 0;
+            bits = variable_divide(bits, kind == VARIABLE_RANDOM ? 10U : 16U, &digit);
+            text[at] = variable_hex(digit);
+        }
+        *value = bk_snippet_put(ask->room, (bk_name){.text = text, .size = 6});
+        return true;
+    }
+    for (uint32_t at = 0; at < sizeof(text); at += 1U) {
+        if (at == 18) bits = variable_random(&values->random[1]);
+        const bool is_dash = at == 8 || at == 13 || at == 18 || at == 23;
+        text[at] = variable_hex(bits);
+        if (at == 19) text[at] = variable_hex(8U | (bits & 3U));
+        if (at == 14) text[at] = '4';
+        if (is_dash) text[at] = '-';
+        if (!is_dash) bits >>= 4U;
+    }
+    *value = bk_snippet_put(ask->room, (bk_name){.text = text, .size = sizeof(text)});
+    return true;
+}
+
+// The time ---------------------------------------------------------------------------------------
+
+typedef struct variable_date {
+    int64_t year;
+    uint32_t month; // From 0.
+    uint32_t date;  // From 1.
+    uint32_t day;   // Of the week, from Sunday.
+    uint32_t ms;    // Of the day.
+} variable_date;
+
+static int64_t floor_divide(int64_t number, uint32_t by) {
+    BK_ASSERT(by > 0);
+    BK_ASSERT(number > INT64_MIN);
+    uint32_t rest = 0;
+    if (number >= 0) return (int64_t)variable_divide((uint64_t)number, by, &rest);
+    const int64_t whole = (int64_t)variable_divide((uint64_t)-number, by, &rest);
+    return rest > 0 ? -whole - 1 : -whole;
+}
+
+// The calendar of `Date`, in the zone of the app. The year starts in March, so the day that some
+// years have more is the last one.
+static variable_date variable_date_of(const bk_snippet_values *values) {
+    BK_ASSERT(values->time_ms >= -BK_SNIPPET_TIME_MAX);
+    BK_ASSERT(values->time_ms <= BK_SNIPPET_TIME_MAX);
+    const int64_t local = values->time_ms - (int64_t)values->offset_minutes * 60000;
+    const int64_t days = floor_divide(local, MS_OF_DAY);
+    const int64_t shifted = days + DAYS_BEFORE_1970;
+    const int64_t era = floor_divide(shifted, DAYS_OF_ERA);
+    const uint32_t of_era = (uint32_t)(shifted - (era * DAYS_OF_ERA));
+    const uint32_t year = (of_era - (of_era / 1460U) + (of_era / 36524U) - (of_era / 146096U)) /
+                          365U;
+    const uint32_t of_year = of_era - ((365U * year) + (year / 4U) - (year / 100U));
+    const uint32_t month = ((5U * of_year) + 2U) / 153U; // From March.
+    BK_ASSERT(month < 12);
+    const bool is_next = month >= 10; // January and February.
+    return (variable_date){
+        .year = (int64_t)year + (era * 400) + (is_next ? 1 : 0),
+        .month = is_next ? month - 10U : month + 2U,
+        .date = of_year - (((153U * month) + 2U) / 5U) + 1U,
+        .day = (uint32_t)(days + 4 - (floor_divide(days + 4, 7) * 7)),
+        .ms = (uint32_t)(local - (days * MS_OF_DAY)),
+    };
+}
+
+// The last two letters of the year.
+static bk_slice variable_year_short(bk_snippet_room *room, int64_t year) {
+    bk_slice text = variable_number(room, year, 0);
+    BK_ASSERT(text.bytes > 0 || room->result != BK_OK);
+    if (text.bytes > 2) {
+        text.start += text.bytes - 2U;
+        text.bytes = 2;
+    }
+    BK_ASSERT(text.bytes <= 2);
+    return text;
+}
+
+static bk_slice variable_offset(bk_snippet_room *room, int32_t minutes) {
+    BK_ASSERT(minutes >= -BK_SNIPPET_OFFSET_MAX);
+    BK_ASSERT(minutes <= BK_SNIPPET_OFFSET_MAX);
+    const uint32_t size = (uint32_t)(minutes < 0 ? -minutes : minutes);
+    const uint32_t hours = size / 60U;
+    const uint32_t rest = size % 60U;
+    const uint8_t text[6] = {minutes > 0 ? '-' : '+', (uint8_t)('0' + (hours / 10U)),
+        (uint8_t)('0' + (hours % 10U)), ':', (uint8_t)('0' + (rest / 10U)),
+        (uint8_t)('0' + (rest % 10U))};
+    return bk_snippet_put(room, (bk_name){.text = text, .size = sizeof(text)});
+}
+
+static bool variable_time_name(const variable_ask *ask, variable_kind kind, bk_slice *value) {
+    const variable_date date = variable_date_of(ask->place->values);
+    const bool is_day = kind == VARIABLE_DAY_NAME || kind == VARIABLE_DAY_SHORT;
+    BK_ASSERT(date.day < 7);
+    BK_ASSERT(date.month < 12);
+    bk_name name = is_day ? variable_text(variable_days[date.day], sizeof(variable_days[0]))
+                          : variable_text(variable_months[date.month], sizeof(variable_months[0]));
+    if (kind == VARIABLE_DAY_SHORT || kind == VARIABLE_MONTH_SHORT) name.size = 3;
+    return variable_given(ask->room, name, value);
+}
+
+static bool variable_time(const variable_ask *ask, variable_kind kind, bk_slice *value) {
+    bk_snippet_room *room = ask->room;
+    const bk_snippet_values *values = ask->place->values;
+    BK_ASSERT(kind >= VARIABLE_YEAR);
+    BK_ASSERT(kind <= VARIABLE_ZONE_NAME);
+    if (kind == VARIABLE_ZONE_NAME) return variable_given(room, values->timezone, value);
+    if (!values->has_time) return false;
+    if (kind >= VARIABLE_DAY_NAME && kind <= VARIABLE_MONTH_SHORT) {
+        return variable_time_name(ask, kind, value);
+    }
+    const variable_date date = variable_date_of(values);
+    if (kind == VARIABLE_YEAR) *value = variable_number(room, date.year, 0);
+    if (kind == VARIABLE_YEAR_SHORT) *value = variable_year_short(room, date.year);
+    if (kind == VARIABLE_MONTH) *value = variable_number(room, (int64_t)date.month + 1, 2);
+    if (kind == VARIABLE_DATE) *value = variable_number(room, date.date, 2);
+    if (kind == VARIABLE_HOUR) *value = variable_number(room, date.ms / 3600000U, 2);
+    if (kind == VARIABLE_MINUTE) *value = variable_number(room, date.ms / 60000U % 60U, 2);
+    if (kind == VARIABLE_SECOND) *value = variable_number(room, date.ms / 1000U % 60U, 2);
+    if (kind == VARIABLE_MILLISECOND) *value = variable_number(room, date.ms % 1000U, 3);
+    if (kind == VARIABLE_SECONDS_UNIX) {
+        *value = variable_number(room, floor_divide(values->time_ms, 1000), 0);
+    }
+    if (kind == VARIABLE_MILLISECONDS_UNIX) *value = variable_number(room, values->time_ms, 0);
+    if (kind == VARIABLE_ZONE_OFFSET) *value = variable_offset(room, values->offset_minutes);
+    return true;
+}
+
+// The file ---------------------------------------------------------------------------------------
+
+static bool variable_file(const variable_ask *ask, variable_kind kind, bk_slice *value) {
+    const bk_snippet_values *values = ask->place->values;
+    BK_ASSERT(kind <= VARIABLE_RELATIVE_PATH);
+    if (kind == VARIABLE_RELATIVE_PATH) {
+        return variable_given(ask->room, values->relative_path, value);
+    }
+    if (values->path.text == NULL) return false;
+    if (kind == VARIABLE_PATH) return variable_given(ask->room, values->path, value);
+    const bool is_windows = values->is_windows;
+    if (kind == VARIABLE_FOLDER || kind == VARIABLE_FOLDER_BASE) {
+        bk_name folder = bk_path_folder(values->path, is_windows);
+        if (bk_path_is_dot(folder)) folder.size = 0;
+        if (kind == VARIABLE_FOLDER_BASE) folder = bk_path_base(folder, is_windows);
+        return variable_given(ask->room, folder, value);
+    }
+    bk_name base = bk_path_base(values->path, is_windows);
+    BK_ASSERT(base.size <= values->path.size);
+    uint32_t dot = base.size;
+    while (dot > 0 && base.text[dot - 1U] != '.') dot -= 1U;
+    // A name such as `.git` has nothing before its dot, and stays.
+    if (kind == VARIABLE_FILE_BASE && dot > 1) base.size = dot - 1U;
+    return variable_given(ask->room, base, value);
+}
+
+// The clipboard ----------------------------------------------------------------------------------
+
+// The next line with something on it from `at` on, which goes after it. False after the last one.
+static bool clipboard_line(bk_name text, uint32_t *at, bk_name *line) {
+    BK_ASSERT(*at <= text.size);
+    BK_ASSERT(line != NULL);
+    while (*at < text.size) {
+        const uint32_t start = *at;
+        bool is_blank = true;
+        uint32_t end = start;
+        while (end < text.size && text.text[end] != '\n' && text.text[end] != '\r') {
+            if (!bk_letter_is_space(bk_utf8_point(&text.text[end]))) is_blank = false;
+            end += bk_utf8_letter_bytes(&text.text[end], text.size - end);
+        }
+        // Between both bytes of a break there is an empty line, which does not count.
+        *at = end < text.size ? end + 1U : end;
+        *line = (bk_name){.text = &text.text[start], .size = end - start};
+        if (!is_blank) return true;
+    }
+    return false;
+}
+
+// With as many lines as cursors, each one has its own.
+static bool variable_clipboard(const variable_ask *ask, bk_slice *value) {
+    const bk_snippet_place *place = ask->place;
+    bk_name text = place->values->clipboard;
+    BK_ASSERT(place->editor != NULL);
+    BK_ASSERT(text.text != NULL || text.size == 0);
+    if (text.size == 0) return false;
+    if (place->editor->settings.multi_paste == BK_PASTE_SPREAD) {
+        bk_name line = text;
+        bk_name mine = text;
+        uint32_t count = 0;
+        for (uint32_t at = 0; clipboard_line(text, &at, &line); count += 1U) {
+            if (count == place->index) mine = line;
+        }
+        if (count == place->count && place->index >= count) return false;
+        if (count == place->count) text = mine;
+    }
+    return variable_given(ask->room, text, value);
+}
+
+// The text ---------------------------------------------------------------------------------------
+
+static uint32_t variable_blanks(bk_name text) {
+    BK_ASSERT(text.text != NULL || text.size == 0);
+    uint32_t count = 0;
+    while (count < text.size && (text.text[count] == ' ' || text.text[count] == '\t')) count += 1U;
+    BK_ASSERT(count <= text.size);
+    return count;
+}
+
+// The whitespace before the last text that goes before the variable, or of the line of the
+// selection if there is none.
+static bk_slice variable_indent(const variable_ask *ask, bk_slice line) {
+    const bk_snippet_room *room = ask->room;
+    bk_slice indent = line;
+    uint32_t at = bk_marker_next(room, ask->root, ask->root);
+    BK_ASSERT(ask->marker != ask->root);
+    for (; at != ask->marker; at = bk_marker_next(room, ask->root, at)) {
+        BK_ASSERT(at != BK_MARKER_NONE);
+        if (room->markers[at].kind == BK_MARKER_TEXT) indent = room->markers[at].text;
+    }
+    const bk_name text = bk_slice_name(room, indent);
+    uint32_t start = text.size;
+    while (start > 0 && text.text[start - 1U] != '\n' && text.text[start - 1U] != '\r') start -= 1U;
+    const bk_name last = {.text = &text.text[start], .size = text.size - start};
+    return (bk_slice){.start = indent.start + start, .bytes = variable_blanks(last)};
+}
+
+// Text of the document with the line breaks that it has outside, and something after each one.
+static bk_slice variable_indented(
+    bk_snippet_room *room, bk_slice value, bk_slice more, bool is_pair) {
+    const bk_name text = bk_slice_name(room, value);
+    const bk_name indent = bk_slice_name(room, more);
+    bk_slice made = value;
+    if (indent.size == 0 && !is_pair) return made;
+    uint64_t bytes = text.size;
+    for (uint32_t at = 0; at < text.size; at += 1U) {
+        if (text.text[at] == '\n') bytes += indent.size + (is_pair ? 1U : 0U);
+    }
+    if (bytes > room->text_max) {
+        bk_snippet_fail(room, BK_LIMIT_REACHED);
+        return made;
+    }
+    const uint32_t start = room->text_count;
+    uint8_t *to = bk_snippet_reserve(room, (uint32_t)bytes);
+    if (to == NULL) return made;
+    made = (bk_slice){.start = start, .bytes = (uint32_t)bytes};
+    uint32_t size = 0;
+    for (uint32_t at = 0; at < text.size; at += 1U) {
+        const bool is_break = text.text[at] == '\n';
+        if (is_break && is_pair) {
+            to[size] = '\r';
+            size += 1U;
+        }
+        to[size] = text.text[at];
+        size += 1U;
+        if (!is_break) continue;
+        if (indent.size > 0) bk_memory_copy(&to[size], indent.text, indent.size);
+        size += indent.size;
+    }
+    BK_ASSERT(size == made.bytes);
+    return made;
+}
+
+// `TM_SELECTED_TEXT`: a text of many lines takes the indentation that the snippet adds.
+static bool variable_selected(const variable_ask *ask, const bk_reader *reader, bk_slice *value) {
+    bk_snippet_room *room = ask->room;
+    const bk_spot first = bk_selection_first(&ask->place->selection);
+    const bk_spot last = bk_selection_last(&ask->place->selection);
+    const uint64_t start = bk_executor_byte(reader, first);
+    const uint64_t end = bk_executor_byte(reader, last);
+    BK_ASSERT(start <= end);
+    if (start == end) return false;
+    if (first.line.at == last.line.at) return variable_copy(room, reader, start, end, value);
+    bk_slice line = {.start = 0};
+    if (!variable_copy(room, reader, start - first.column, start, &line)) return false;
+    line.bytes = variable_blanks(bk_slice_name(room, line));
+    bk_slice indent = variable_indent(ask, line);
+    const bk_name mine = bk_slice_name(room, indent);
+    const bk_name old = bk_slice_name(room, line);
+    uint32_t same = 0;
+    while (same < mine.size && same < old.size && mine.text[same] == old.text[same]) same += 1U;
+    indent.start += same;
+    indent.bytes -= same;
+    if (!variable_copy(room, reader, start, end, value)) return false;
+    const bool is_pair = ask->place->editor->document->newline_is_pair;
+    *value = variable_indented(room, *value, indent, is_pair);
+    BK_ASSERT(value->bytes > 0);
+    return true;
+}
+
+// The word at a place of a part of a line that has one language.
+static bool variable_word_in(const variable_ask *ask, bk_name line, bk_word part, uint32_t language,
+    uint32_t at, bk_word *word) {
+    const bk_editor *editor = ask->place->editor;
+    BK_ASSERT(part.start <= at);
+    BK_ASSERT(at <= part.end);
+    const bk_language *rules = language == BK_INDEX_NONE ? NULL
+                                                         : &editor->languages->languages[language];
+    const bk_name text = {.text = &line.text[part.start], .size = part.end - part.start};
+    if (!bk_language_word(rules, ask->room->patterns, text, at - part.start, word)) return false;
+    word->start += part.start;
+    word->end += part.start;
+    return true;
+}
+
+// `getWordAtPosition` of the model: the word as the language at the place says, or as the one that
+// ends there.
+static bool variable_word(const variable_ask *ask, bk_slice line, uint32_t at, bk_slice *value) {
+    bk_editor *editor = ask->place->editor;
+    const bk_name text = bk_slice_name(ask->room, line);
+    bk_word word = {.start = 0};
+    BK_ASSERT(at <= text.size);
+    if (text.size == 0) return false;
+    const bk_token *tokens = NULL;
+    uint32_t count = 0;
+    const bool has_language = editor->languages != NULL && editor->language != BK_INDEX_NONE;
+    if (!has_language ||
+        !bk_tokens_ask_line(&editor->ask, ask->place->selection.place.line.at, &tokens, &count)) {
+        tokens = bk_tokens_plain();
+        count = 1;
+    }
+    bool has_word = false;
+    uint32_t index = bk_tokens_at(tokens, count, at);
+    for (uint32_t tries = 0; tries < 2 && !has_word; tries += 1U) {
+        const uint32_t language = tokens[index].language;
+        uint32_t end = index + 1U;
+        while (end < count && tokens[end].language == language) end += 1U;
+        while (index > 0 && tokens[index - 1U].language == language) index -= 1U;
+        const bk_word part = {.start = index == 0 ? 0U : tokens[index].start,
+            .end = end == count ? text.size : tokens[end].start};
+        has_word = variable_word_in(
+            ask, text, part, language == BK_INDEX_NONE ? editor->language : language, at, &word);
+        if (index == 0 || part.start != at) break;
+        index -= 1U;
+    }
+    if (!has_word || word.start == word.end) return false;
+    *value = (bk_slice){.start = line.start + word.start, .bytes = word.end - word.start};
+    return true;
+}
+
+static bool variable_of_text(const variable_ask *ask, variable_kind kind, bk_slice *value) {
+    const bk_editor *editor = ask->place->editor;
+    const bk_reader reader = bk_document_reader(editor->document);
+    const bk_spot at = ask->place->selection.place;
+    BK_ASSERT(kind == VARIABLE_SELECTION || kind == VARIABLE_SELECTED_TEXT ||
+              kind == VARIABLE_LINE || kind == VARIABLE_WORD);
+    if (kind != VARIABLE_LINE && kind != VARIABLE_WORD) {
+        return variable_selected(ask, &reader, value);
+    }
+    const bk_moves moves = {.reader = &reader, .tab_size = editor->settings.tab_size};
+    const uint64_t start = bk_executor_byte(&reader, (bk_spot){.line = at.line, .column = 0});
+    const uint32_t bytes = bk_moves_line_bytes(&moves, at.line);
+    BK_ASSERT(at.column <= bytes);
+    if (!variable_copy(ask->room, &reader, start, start + bytes, value)) return false;
+    return kind == VARIABLE_LINE || variable_word(ask, *value, at.column, value);
+}
+
+static bool variable_comment(const variable_ask *ask, variable_kind kind, bk_slice *value) {
+    const bk_comment_marks marks = bk_comments_marks(
+        ask->place->editor, ask->place->selection.anchor);
+    BK_ASSERT(kind >= VARIABLE_COMMENT_LINE);
+    BK_ASSERT(kind <= VARIABLE_COMMENT_END);
+    bk_name mark = marks.line;
+    if (kind == VARIABLE_COMMENT_START) mark = marks.open;
+    if (kind == VARIABLE_COMMENT_END) mark = marks.close;
+    return mark.size > 0 && variable_given(ask->room, mark, value);
+}
+
+// All of them ------------------------------------------------------------------------------------
+
+static bool variable_value(const variable_ask *ask, bk_slice *value) {
+    const bk_snippet_place *place = ask->place;
+    const bk_marker *marker = &ask->room->markers[ask->marker];
+    BK_ASSERT(marker->kind == BK_MARKER_VARIABLE);
+    const variable_kind kind = variable_kind_of(bk_slice_name(ask->room, marker->text));
+    const int64_t line = place->selection.place.line.at;
+    BK_ASSERT(kind <= VARIABLE_NONE);
+    if (kind == VARIABLE_NONE) return false;
+    if (kind <= VARIABLE_RELATIVE_PATH) return variable_file(ask, kind, value);
+    if (kind == VARIABLE_CLIPBOARD) return variable_clipboard(ask, value);
+    if (kind <= VARIABLE_WORD) return variable_of_text(ask, kind, value);
+    if (kind <= VARIABLE_CURSOR_NUMBER) {
+        const bool is_cursor = kind == VARIABLE_CURSOR_INDEX || kind == VARIABLE_CURSOR_NUMBER;
+        const bool is_index = kind == VARIABLE_CURSOR_INDEX || kind == VARIABLE_LINE_INDEX;
+        const int64_t number = is_cursor ? (int64_t)place->index : line;
+        *value = variable_number(ask->room, is_index ? number : number + 1, 0);
+        return true;
+    }
+    if (kind <= VARIABLE_COMMENT_END) return variable_comment(ask, kind, value);
+    if (kind <= VARIABLE_ZONE_NAME) return variable_time(ask, kind, value);
+    if (kind == VARIABLE_WORKSPACE_NAME) {
+        return variable_given(ask->room, place->values->workspace_name, value);
+    }
+    if (kind == VARIABLE_WORKSPACE_FOLDER) {
+        return variable_given(ask->room, place->values->workspace_folder, value);
+    }
+    return variable_random_text(ask, kind, value);
+}
+
+void bk_snippet_variable(
+    bk_snippet_room *room, const bk_snippet_place *place, uint32_t root, uint32_t marker) {
+    BK_ASSERT(root < room->markers_count);
+    BK_ASSERT(marker < room->markers_count);
+    const variable_ask ask = {.room = room, .place = place, .root = root, .marker = marker};
+    bk_slice value = {.start = 0};
+    bool has_value = variable_value(&ask, &value);
+    const uint32_t transform = room->markers[marker].transform;
+    if (transform != BK_MARKER_NONE && room->result == BK_OK) {
+        if (!has_value) value = (bk_slice){.start = 0};
+        value = bk_snippet_transform(room, transform, value);
+        has_value = true;
+    }
+    if (has_value && room->result == BK_OK) bk_marker_text_set(room, marker, value);
+}
+
+void bk_snippet_variables(bk_snippet_room *room, const bk_snippet_place *place, uint32_t root) {
+    BK_ASSERT(place->values != NULL);
+    BK_ASSERT(root < room->markers_count);
+    if (room->result != BK_OK) return;
+    uint32_t at = bk_marker_next(room, root, root);
+    for (; at != BK_MARKER_NONE; at = bk_marker_next(room, root, at)) {
+        if (room->markers[at].kind == BK_MARKER_VARIABLE) {
+            bk_snippet_variable(room, place, root, at);
+        }
+        if (room->result != BK_OK || place->editor->ask.has_need) return;
+    }
+}

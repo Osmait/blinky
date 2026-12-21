@@ -143,6 +143,9 @@ const byHand = {
 	'editor/contrib/indentation/test/browser/indentationLineProcessor.test.ts': 'By hand in tests/edit/indent_test.c',
 	// `snippets.mjs` records every template that these ones parse. The six that parse none are by hand.
 	'editor/contrib/snippet/test/browser/snippetParser.test.ts': 'snippet_replay, and by hand in tests/edit/snippet_*_test.c',
+	// The workspace and the name of a file inside it come from the app, which gives them ready.
+	'editor/contrib/snippet/test/browser/snippetVariables.test.ts':
+		'snippet_variables_replay, and by hand in tests/edit/snippet_variables_test.c and path_name_test.c',
 };
 
 function placeOf(file, name) {

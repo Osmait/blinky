@@ -58,9 +58,57 @@ static uint32_t units_after(bk_name text, uint32_t at, uint32_t units) {
     return at;
 }
 
+// `[^separators\s]`, with the usual separators: every mark of ASCII but `_`.
+static bool word_has(uint32_t point) {
+    BK_ASSERT(point <= BK_PATTERN_POINT_MAX);
+    if (bk_letter_is_space(point)) return false;
+    const bool is_mark = point > ' ' && point < 0x7FU;
+    BK_ASSERT(!is_mark || point <= UINT8_MAX);
+    return !is_mark || bk_pattern_byte_is_word((uint8_t)point);
+}
+
+static bool word_is_digit(bk_name line, uint32_t at) {
+    BK_ASSERT(line.text != NULL || line.size == 0);
+    BK_ASSERT(at <= line.size);
+    return at < line.size && line.text[at] >= '0' && line.text[at] <= '9';
+}
+
+// Where `-?\d*\.\d\w*` ends, or `at` if it is not there.
+static uint32_t word_number_end(bk_name line, uint32_t at) {
+    BK_ASSERT(at < line.size);
+    uint32_t end = at;
+    if (line.text[end] == '-') end += 1U;
+    while (word_is_digit(line, end)) end += 1U;
+    if (end == line.size || line.text[end] != '.' || !word_is_digit(line, end + 1U)) return at;
+    end += 1U;
+    while (end < line.size && bk_pattern_byte_is_word(line.text[end])) end += 1U;
+    BK_ASSERT(end > at);
+    return end;
+}
+
+// The first word from a place on as `DEFAULT_WORD_REGEXP` finds it: a number, or letters that are
+// not separators.
+static bool word_plain(bk_name line, uint32_t from, uint32_t *places) {
+    BK_ASSERT(from <= line.size);
+    BK_ASSERT(places != NULL);
+    for (uint32_t at = from; at < line.size;) {
+        uint32_t end = word_number_end(line, at);
+        const bool is_number = end > at;
+        while (!is_number && end < line.size && word_has(bk_utf8_point(&line.text[end]))) {
+            end += bk_utf8_letter_bytes(&line.text[end], line.size - end);
+        }
+        places[0] = at;
+        places[1] = end;
+        BK_ASSERT(end <= line.size);
+        if (end > at) return true;
+        at += bk_utf8_letter_bytes(&line.text[at], line.size - at);
+    }
+    return false;
+}
+
 // A place of a line where a word is wanted.
 typedef struct word_search {
-    const bk_pattern *pattern;
+    const bk_pattern *pattern; // NULL for the usual words.
     bk_name line;
     uint32_t at;
     uint32_t stop; // From here on it was done before, if it is not 0.
@@ -76,7 +124,10 @@ static bool word_around(
     while (from <= line.size) {
         uint32_t places[2U * BK_PATTERN_GROUPS_MAX];
         const bk_pattern_text where = {.text = line.text, .size_bytes = line.size, .from = from};
-        if (bk_pattern_match(search->pattern, room, &where, places) != BK_MATCH_FOUND) return false;
+        const bool is_found = search->pattern == NULL ? word_plain(line, from, places)
+                                                      : bk_pattern_match(search->pattern, room,
+                                                            &where, places) == BK_MATCH_FOUND;
+        if (!is_found) return false;
         if (places[0] <= at && places[1] >= at) {
             *word = (bk_word){.start = places[0], .end = places[1]};
             return true;
@@ -94,7 +145,7 @@ static bool word_around(
 bool bk_language_word(
     const bk_language *language, bk_pattern_room *room, bk_name line, uint32_t at, bk_word *word) {
     BK_ASSERT(at <= line.size);
-    BK_ASSERT(language->own.word > 0);
+    BK_ASSERT(language == NULL || language->own.word > 0);
     uint32_t cut = 0;
     if (line.size > WORD_LINE_UNITS_MAX &&
         bk_utf8_count(line.text, line.size).units > WORD_LINE_UNITS_MAX) {
@@ -104,8 +155,8 @@ bool bk_language_word(
         line.text = &line.text[cut];
         at -= cut;
     }
-    word_search search = {
-        .pattern = &language->patterns_own[language->own.word - 1U], .line = line, .at = at};
+    word_search search = {.pattern = NULL, .line = line, .at = at};
+    if (language != NULL) search.pattern = &language->patterns_own[language->own.word - 1U];
     bool has_word = false;
     uint32_t units = 0;
     uint32_t from = 0;
