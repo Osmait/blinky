@@ -229,6 +229,29 @@ cursor, and selecting with a double click and a drag. The finders read the lette
 at a time, so they need no memory and no line is too long for them. One command reads each line of a cursor a few
 times; the classes of the separators below 128 are a mask of 128 bits, made when the command starts.
 
+### Lines
+
+As `linesOperations`, `caretOperations` and `transpose` of Monaco: copying, duplicating, moving, sorting, reversing and
+deleting lines, deleting their duplicates, a line before or after, deleting to either edge of the line, joining lines,
+moving a letter past the selection, and swapping letters. What they write goes in `text_bytes_max`, as every command.
+
+Moving lines asks the rules of indentation of the language, as `MoveLinesCommand` does on its virtual models: the rules
+read line by line through a view, `bk_indent_view` on the stack, that says which line of the text each line is, and
+one line that has a text of its own. It needs no more memory.
+
+Sorting keeps an order of the lines, and a merge sort needs as much room again. Deleting duplicates uses the second
+half for which lines stay. The app may give a compare, as `Intl.Collator` in Monaco; then each pair of lines is
+copied to the room of the rules of the language, so a line longer than `line_bytes_max` stops the sort.
+
+| What | Size | Who has it |
+| --- | --- | --- |
+| The order of the lines to sort, and as much room | `sort_lines_max` × 8 bytes | The editor, from the arena |
+| The order of the cursors, and as much room | `cursors_max` × 8 bytes | The same |
+| The groups of lines that join | `cursors_max` × 16 bytes | The same |
+
+More lines than `sort_lines_max` to sort or to look for duplicates, or a line too long for the compare of the app,
+answer `BLK_LIMIT_REACHED` and change nothing.
+
 ### Composition
 
 An input method writes a letter in steps: `startComposition`, then `compositionType` some times, each one with its text

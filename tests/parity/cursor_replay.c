@@ -34,6 +34,7 @@
 #define RECORD_BYTES_MAX (1U << 20U)
 #define NODES_MAX (1U << 17U)
 #define TEXT_BYTES_MAX (1U << 16U)
+#define SORT_LINES_MAX 1024U
 #define MODELS_MAX 8U
 #define EDITORS_MAX 8U
 #define CURSORS_MAX 10000U
@@ -213,6 +214,7 @@ static void editor_open(editor_slot *slot, model *of, const bk_editor_settings *
         .pattern_marks_words = limits.marks_words,
         .closed_max = CURSORS_MAX,
         .compose_bytes_max = TEXT_BYTES_MAX,
+        .sort_lines_max = SORT_LINES_MAX,
         .settings = *settings,
     };
     bk_arena arena = bk_arena_measure();
@@ -318,6 +320,37 @@ static const command_name command_names[] = {
     {"_wordSelect", BK_DO_WORD_SELECT, false},
     {"_wordSelectDrag", BK_DO_WORD_SELECT, true},
     {"lastCursorWordSelect", BK_DO_LAST_WORD_SELECT, false},
+};
+
+typedef struct line_command {
+    const char *name;
+    bk_do_kind kind;
+    bool is_down;
+} line_command;
+
+// The actions of `linesOperations.ts`, `caretOperations.ts` and `transpose.ts`.
+static const line_command line_commands[] = {
+    {"editor.action.copyLinesUpAction", BK_DO_COPY_LINES, false},
+    {"editor.action.copyLinesDownAction", BK_DO_COPY_LINES, true},
+    {"editor.action.duplicateSelection", BK_DO_DUPLICATE, false},
+    {"editor.action.moveLinesUpAction", BK_DO_MOVE_LINES, false},
+    {"editor.action.moveLinesDownAction", BK_DO_MOVE_LINES, true},
+    {"editor.action.sortLinesAscending", BK_DO_SORT_LINES, false},
+    {"editor.action.sortLinesDescending", BK_DO_SORT_LINES, true},
+    {"editor.action.removeDuplicateLines", BK_DO_DELETE_DUPLICATES, false},
+    {"editor.action.reverseLines", BK_DO_REVERSE_LINES, false},
+    {"editor.action.deleteLines", BK_DO_DELETE_LINES, false},
+    {"editor.action.indentLines", BK_DO_INDENT, false},
+    {"editor.action.outdentLines", BK_DO_OUTDENT, false},
+    {"editor.action.insertLineBefore", BK_DO_LINE_BEFORE, false},
+    {"editor.action.insertLineAfter", BK_DO_LINE_AFTER, false},
+    {"deleteAllLeft", BK_DO_DELETE_ALL_LEFT, false},
+    {"deleteAllRight", BK_DO_DELETE_ALL_RIGHT, false},
+    {"editor.action.joinLines", BK_DO_JOIN_LINES, false},
+    {"editor.action.transpose", BK_DO_TRANSPOSE, false},
+    {"editor.action.moveCarretLeftAction", BK_DO_CARET_LEFT, false},
+    {"editor.action.moveCarretRightAction", BK_DO_CARET_RIGHT, false},
+    {"editor.action.transposeLetters", BK_DO_TRANSPOSE_LETTERS, false},
 };
 
 typedef struct word_command {
@@ -433,6 +466,12 @@ static bool command_read(
         command->is_word_only = has_args && flag_of(record, args, "onlyWord");
         return true;
     }
+    for (uint32_t index = 0; index < sizeof(line_commands) / sizeof(line_commands[0]); index += 1) {
+        if (!json_is_text(record, name, line_commands[index].name)) continue;
+        command->kind = line_commands[index].kind;
+        command->is_down = line_commands[index].is_down;
+        return true;
+    }
     for (uint32_t index = 0; index < sizeof(command_names) / sizeof(command_names[0]); index += 1) {
         if (!json_is_text(record, name, command_names[index].name)) continue;
         command->kind = command_names[index].kind;
@@ -525,6 +564,36 @@ static const char *const outcomes[] = {"text", "newline_is", "indentation", "lan
     "language", "cursors", "model", "dispose", "select", "type", "undo", "redo", "input_mode",
     "paste", "cut", "shift", "composing", "compose"};
 
+// `EditorAutoIndentStrategy`, in its order.
+static const bk_indent_level level_of[] = {
+    BK_LEVEL_NONE, BK_LEVEL_KEEP, BK_LEVEL_BRACKETS, BK_LEVEL_ADVANCED, BK_LEVEL_FULL};
+
+// A command that a test of a contribution made by hand, as the command of an action on its
+// selection, or false if it is not here yet. `autoIndent` of `MoveLinesCommand` goes to the
+// settings.
+static bool made_read(
+    const json *record, uint32_t step, bk_editor_settings *settings, bk_do *command) {
+    const uint32_t name = at(record, step, 2);
+    const uint32_t fields = at(record, step, 3);
+    bk_do made = {.count = 1};
+    if (json_is_text(record, name, "CopyLinesCommand")) {
+        if (flag_of(record, fields, "noop")) return false;
+        made.kind = BK_DO_COPY_LINES;
+        made.is_down = flag_of(record, fields, "isCopyingDown");
+    } else if (json_is_text(record, name, "MoveLinesCommand")) {
+        made.kind = BK_DO_MOVE_LINES;
+        made.is_down = flag_of(record, fields, "isMovingDown");
+        const int64_t level = number(record, json_member(record, fields, "autoIndent"));
+        if (settings != NULL) settings->auto_indent = level_of[level];
+    } else if (json_is_text(record, name, "MoveCaretCommand")) {
+        made.kind = flag_of(record, fields, "isMovingLeft") ? BK_DO_CARET_LEFT : BK_DO_CARET_RIGHT;
+    } else {
+        return false;
+    }
+    if (command != NULL) *command = made;
+    return true;
+}
+
 // Whether every step of the test can be played here.
 static bool test_known(const json *record, uint32_t steps) {
     items each = items_of(record, steps);
@@ -539,6 +608,11 @@ static bool test_known(const json *record, uint32_t steps) {
         }
         if (json_is_text(record, kind, "editor")) {
             if (editor_options_known(record, json_item(record, step, 3))) continue;
+            return false;
+        }
+        if (json_is_text(record, kind, "made")) {
+            if (made_read(record, step, NULL, NULL)) continue;
+            reason_add("made", record, at(record, step, 2));
             return false;
         }
         if (json_is_text(record, kind, "options")) {
@@ -678,10 +752,6 @@ static void indentation_step(const json *record, uint32_t step) {
         slot->editor.settings.is_inserting_spaces = of->is_inserting_spaces;
     }
 }
-
-// `EditorAutoIndentStrategy`, in its order.
-static const bk_indent_level level_of[] = {
-    BK_LEVEL_NONE, BK_LEVEL_KEEP, BK_LEVEL_BRACKETS, BK_LEVEL_ADVANCED, BK_LEVEL_FULL};
 
 static bk_indent_level auto_indent_of(const json *record, uint32_t value) {
     static const char *const names[] = {"none", "keep", "brackets", "advanced", "full"};
@@ -961,6 +1031,20 @@ static void shift_step(const json *record, uint32_t step) {
     slot->editor.settings = kept;
 }
 
+// The command that a test made, on the selection that it was given, as `testCommand` runs it.
+static void made_step(const json *record, uint32_t step) {
+    editor_slot *slot = editor_of(record, step);
+    const bk_editor_settings kept = slot->editor.settings;
+    bk_do command;
+    TEST_CHECK(made_read(record, step, &slot->editor.settings, &command));
+    const uint32_t fields = at(record, step, 3);
+    const bk_selection selection = selection_read(
+        record, &slot->editor, json_member(record, fields, "selection"));
+    (void)bk_editor_select(&slot->editor, &selection, 1);
+    (void)bk_editor_do(&slot->editor, &command);
+    slot->editor.settings = kept;
+}
+
 // `startComposition`, or `endComposition` and whether the keyboard ended it.
 static void composing_step(const json *record, uint32_t step) {
     editor_slot *slot = editor_of(record, step);
@@ -1038,6 +1122,8 @@ static void step_play(const json *record, uint32_t step) {
         options_step(record, step);
     } else if (json_is_text(record, kind, "shift")) {
         shift_step(record, step);
+    } else if (json_is_text(record, kind, "made")) {
+        made_step(record, step);
     } else if (json_is_text(record, kind, "composing")) {
         composing_step(record, step);
     } else if (json_is_text(record, kind, "compose")) {

@@ -28,6 +28,9 @@ typedef enum bk_multi_paste {
 } bk_multi_paste;
 
 /// The ones of `CursorConfiguration` that the commands use. The defaults are the ones of Monaco.
+/// Compares two lines for sorting, as a collator does: below zero if `a` goes first.
+typedef int32_t (*bk_line_compare)(void *context, bk_name a, bk_name b);
+
 typedef struct bk_editor_settings {
     uint32_t tab_size;      // 4
     uint32_t indent_size;   // 4
@@ -53,6 +56,9 @@ typedef struct bk_editor_settings {
     bool is_overtyping_paste;   // As `overtypeOnPaste`: paste in overtype takes the place of text.
                                 // True.
     bool is_cutting_lines; // As `emptySelectionClipboard`: an empty selection cuts its line. True.
+    // Of the app, for sorting lines, as `Intl.Collator`. NULL compares code points.
+    bk_line_compare compare;
+    void *compare_context;
 } bk_editor_settings;
 
 typedef struct bk_editor_options {
@@ -67,6 +73,7 @@ typedef struct bk_editor_options {
     uint32_t pattern_marks_words;
     uint32_t closed_max;        // Characters that the editor closed and remembers.
     uint32_t compose_bytes_max; // The lines of the cursors when a composition starts.
+    uint32_t sort_lines_max;    // That sorting lines or deleting the duplicates looks at.
     bk_editor_settings settings;
 } bk_editor_options;
 
@@ -113,6 +120,18 @@ typedef struct bk_compose {
     bool has_lines; // Each selection was on one line, and the copies had room.
 } bk_compose;
 
+/// The lines that the rules of indentation read while `MoveLinesCommand` moves lines, as its
+/// virtual models: line `line` reads line `source` of the text, or `text` if `has_text`, and the
+/// lines from `shifted_first` to `shifted_last` read the line above them.
+typedef struct bk_indent_view {
+    uint32_t line;
+    uint32_t source;
+    bk_name text;
+    bool has_text;
+    uint32_t shifted_first; // Past `shifted_last` for none.
+    uint32_t shifted_last;
+} bk_indent_view;
+
 typedef struct bk_editor {
     bk_document *document;
     bk_editor_settings settings;
@@ -133,6 +152,11 @@ typedef struct bk_editor {
     bk_closed closed;
     bk_spot *closing_ends; // One for each cursor, while a command closes pairs.
     bk_compose compose;
+    const bk_indent_view *indent_view; // NULL, or the view that the rules read now.
+    uint32_t *sort_order;      // Two of `sort_lines_max`: lines in order, and room to merge them.
+    uint32_t *cursor_order;    // Two for each cursor, the same for cursors.
+    bk_selection *join_groups; // One for each cursor: the lines that joining lines joins.
+    uint32_t sort_lines_max;
     bk_edit_kind last_edit;
     bool has_focus; // Undo gives back the selections it saved, and not the ones of the anchors.
     bool has_column_select; // Since the last command of column selection.
@@ -202,6 +226,22 @@ typedef enum bk_do_kind {
     BK_DO_WORD_DELETE_LEFT, // `deleteWord*Left`, by `word`, over blanks first if `is_spacing`.
     BK_DO_WORD_DELETE_RIGHT, // `deleteWord*Right`.
     BK_DO_DELETE_WORD,       // `deleteInsideWord`, and the blanks around it unless `is_word_only`.
+    BK_DO_COPY_LINES,        // `editor.action.copyLines*Action`, down if `is_down`.
+    BK_DO_DUPLICATE,         // `editor.action.duplicateSelection`.
+    BK_DO_MOVE_LINES,        // `editor.action.moveLines*Action`, down if `is_down`.
+    BK_DO_SORT_LINES,        // `editor.action.sortLines*`, descending if `is_down`.
+    BK_DO_DELETE_DUPLICATES, // `editor.action.removeDuplicateLines`.
+    BK_DO_REVERSE_LINES,     // `editor.action.reverseLines`.
+    BK_DO_DELETE_LINES,      // `editor.action.deleteLines`.
+    BK_DO_LINE_BEFORE,       // `editor.action.insertLineBefore`.
+    BK_DO_LINE_AFTER,        // `editor.action.insertLineAfter`.
+    BK_DO_DELETE_ALL_LEFT,   // `deleteAllLeft`.
+    BK_DO_DELETE_ALL_RIGHT,  // `deleteAllRight`.
+    BK_DO_JOIN_LINES,        // `editor.action.joinLines`.
+    BK_DO_TRANSPOSE,         // `editor.action.transpose`.
+    BK_DO_CARET_LEFT,        // `editor.action.moveCarretLeftAction`: the selected text goes left.
+    BK_DO_CARET_RIGHT,       // `editor.action.moveCarretRightAction`.
+    BK_DO_TRANSPOSE_LETTERS, // `editor.action.transposeLetters`.
     BK_DO_UNDO,              // `undo`.
     BK_DO_REDO,              // `redo`.
 } bk_do_kind;
@@ -229,6 +269,7 @@ typedef struct bk_do {
     bk_word_way word;
     bool is_spacing;   // `whitespaceHeuristics`: two blanks or more go before a word.
     bool is_word_only; // `onlyWord`.
+    bool is_down;      // Lines go down, or sort in descending order.
 } bk_do;
 
 /// What a command did.
@@ -252,6 +293,9 @@ bk_done bk_editor_do(bk_editor *editor, const bk_do *command);
 /// editor made, and it has the focus, they go where they were before or after that group. Every
 /// call to the editor does it first.
 void bk_editor_follow(bk_editor *editor);
+
+/// Where the anchors of cursor `index` took its selection, as `readSelectionFromMarkers`.
+bk_selection bk_editor_followed(const bk_editor *editor, const bk_reader *reader, uint32_t index);
 
 /// As `setHasFocus` of Monaco.
 void bk_editor_focus(bk_editor *editor, bool has_focus);

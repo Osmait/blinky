@@ -133,7 +133,7 @@ static bk_done typing_text(
 }
 
 // `EnterOperation._enter`: a line break, and the indentation of the new line.
-static void typing_enter_one(bk_editor *editor, const bk_moves *moves, bk_selection selection) {
+void bk_typing_enter_one(bk_editor *editor, const bk_moves *moves, bk_selection selection) {
     BK_ASSERT(editor->settings.auto_indent <= BK_LEVEL_FULL);
     BK_ASSERT(moves->reader != NULL);
     const bk_indent_plan plan = bk_indent_enter(editor, moves, selection);
@@ -166,7 +166,7 @@ static bk_done typing_enter(bk_editor *editor) {
     const bk_moves moves = {.reader = &reader, .tab_size = editor->settings.tab_size};
     bk_executor_start(&editor->executor);
     for (uint32_t index = 0; index < editor->cursors.count; index += 1) {
-        typing_enter_one(editor, &moves, bk_cursor_selection(&editor->cursors.cursors[index]));
+        bk_typing_enter_one(editor, &moves, bk_cursor_selection(&editor->cursors.cursors[index]));
     }
     return bk_typing_run(editor, BK_EDIT_TYPING_OTHER);
 }

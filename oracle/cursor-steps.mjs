@@ -82,6 +82,8 @@ const calls = {
 	updateOptions: (s, on) => ['options', on, plain(s.args[0])],
 	// `executeCommand` of the view model or of the editor, with a `ShiftCommand` that a test made.
 	executeCommand(s, on) {
+		const made = s.args.find(arg => arg?.made)?.made;
+		if (made) { return ['made', on, made[0], plain(made[1])]; }
 		const shift = s.args.find(arg => arg?.ShiftCommand)?.ShiftCommand;
 		if (!shift) { return undefined; }
 		const { isUnshift, ...options } = plain(shift.opts);

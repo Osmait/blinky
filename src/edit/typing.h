@@ -15,6 +15,10 @@ bk_done bk_typing_do(bk_editor *editor, const bk_do *command);
 /// changes if something was edited.
 bk_done bk_typing_run(bk_editor *editor, bk_edit_kind kind);
 
+/// `EnterOperation._enter` for one cursor: a command of the executor with a line break and the
+/// indentation of the new line.
+void bk_typing_enter_one(bk_editor *editor, const bk_moves *moves, bk_selection selection);
+
 /// `ReplaceOvertypeCommand`: the range that a text takes in overtype, from a selection.
 bk_selection bk_typing_overtype(
     const bk_moves *moves, bk_selection selection, const uint8_t *text, uint32_t text_bytes);

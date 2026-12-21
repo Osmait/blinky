@@ -55,6 +55,23 @@ bool bk_indent_enter_after(bk_editor *editor, const bk_moves *moves, bk_line lin
 bool bk_indent_good(
     bk_editor *editor, const bk_moves *moves, bk_line line, uint32_t *width, bk_name *rest);
 
+/// `getGoodIndentForLine` of `MoveLinesCommand`, on the lines of `view`: `getSpaceCnt` of the
+/// indentation that the rules give line `line`. False if they give none.
+bool bk_indent_good_moved(bk_editor *editor, const bk_moves *moves, const bk_indent_view *view,
+    uint32_t line, uint32_t *count);
+
+/// `parseEnterResult` of `MoveLinesCommand`: how much the rules of Enter at the end of line
+/// `enter_line` change `getSpaceCnt` of the indentation of line `line`. False if they say nothing,
+/// or line `moved` does not have what they would write.
+bool bk_indent_enter_change(
+    bk_editor *editor, const bk_moves *moves, uint32_t line, uint32_t enter_line, int32_t *change);
+
+/// Whether the language of the editor has `indentationRules`.
+bool bk_indent_has_rules(const bk_editor *editor);
+
+/// `getSpaceCnt` of the indentation of a line: a tab counts `tab_size`.
+uint32_t bk_indent_count(const bk_editor *editor, const bk_moves *moves, uint32_t line);
+
 /// `normalizeIndentation`: so many columns of whitespace as tabs and spaces, as the settings want.
 /// Writes them to `to` if it is not NULL. Answers how many bytes.
 uint32_t bk_indent_text(const bk_editor_settings *settings, uint32_t width, uint8_t *to);

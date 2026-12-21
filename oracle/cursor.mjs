@@ -36,6 +36,12 @@ const added = {
 	'vs/editor/common/languages.js': '__cursor.tokenizers(TokenizationRegistry);',
 	'vs/editor/contrib/wordOperations/browser/wordOperations.js': `__cursor.commandClass(MoveWordCommand.prototype, 'runEditorCommand');
 		__cursor.commandClass(DeleteWordCommand.prototype, 'runEditorCommand'); __cursor.commandClass(DeleteInsideWord.prototype, 'run');`,
+	'vs/editor/contrib/linesOperations/browser/linesOperations.js': `__cursor.commandClass(AbstractCopyLinesAction.prototype, 'run'); __cursor.commandClass(DuplicateSelectionAction.prototype, 'run'); __cursor.commandClass(AbstractMoveLinesAction.prototype, 'run'); __cursor.commandClass(AbstractSortLinesAction.prototype, 'run'); __cursor.commandClass(DeleteDuplicateLinesAction.prototype, 'run'); __cursor.commandClass(ReverseLinesAction.prototype, 'run'); __cursor.commandClass(TrimTrailingWhitespaceAction.prototype, 'run'); __cursor.commandClass(DeleteLinesAction.prototype, 'run'); __cursor.commandClass(IndentLinesAction.prototype, 'run'); __cursor.commandClass(OutdentLinesAction.prototype, 'run'); __cursor.commandClass(InsertLineBeforeAction.prototype, 'run'); __cursor.commandClass(InsertLineAfterAction.prototype, 'run'); __cursor.commandClass(AbstractDeleteAllToBoundaryAction.prototype, 'run'); __cursor.commandClass(JoinLinesAction.prototype, 'run'); __cursor.commandClass(TransposeAction.prototype, 'run'); __cursor.commandClass(AbstractCaseAction.prototype, 'run');`,
+	'vs/editor/contrib/caretOperations/browser/caretOperations.js': `__cursor.commandClass(MoveCaretAction.prototype, 'run');`,
+	'vs/editor/contrib/caretOperations/browser/transpose.js': `__cursor.commandClass(TransposeLettersAction.prototype, 'run');`,
+	'vs/editor/contrib/lineSelection/browser/lineSelection.js': `__cursor.commandClass(ExpandLineSelectionAction.prototype, 'run');`,
+	'vs/editor/contrib/cursorUndo/browser/cursorUndo.js': `__cursor.commandClass(CursorUndo.prototype, 'run'); __cursor.commandClass(CursorRedo.prototype, 'run');`,
+	'vs/editor/contrib/comment/browser/comment.js': `__cursor.commandClass(CommentLineAction.prototype, 'run'); __cursor.commandClass(BlockCommentAction.prototype, 'run');`,
 	'vs/editor/common/services/languageService.js': `__cursor.language(LanguageService.prototype, 'registerLanguage', 'register');`,
 	'vs/editor/common/languages/languageConfigurationRegistry.js':
 		`__cursor.language(LanguageConfigurationService.prototype, 'register', 'configure');`,
@@ -120,7 +126,8 @@ await browser.close();
 server.close();
 
 // Modules that only some of the test files load.
-const optional = new Set(['vs/editor/contrib/wordOperations/browser/wordOperations.js']);
+// Contributions are served only to the tests that import them.
+const optional = new Set(Object.keys(added).filter(key => key.startsWith('vs/editor/contrib/')));
 const missing = Object.keys(added).filter(key => !served.has(key) && !optional.has(key));
 if (missing.length > 0) { throw new Error(`Monaco did not load ${missing.join(', ')}`); }
 fs.writeFileSync(output, results.map(line => JSON.stringify(line)).join('\n') + '\n');

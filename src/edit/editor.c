@@ -11,6 +11,7 @@
 #include "edit/cursor.h"
 #include "edit/cursors.h"
 #include "edit/executor.h"
+#include "edit/lines.h"
 #include "edit/moves.h"
 #include "edit/paste.h"
 #include "edit/shift.h"
@@ -60,6 +61,17 @@ bk_editor bk_editor_create(bk_arena *arena, const bk_editor_options *options) {
         .closing_ends = bk_arena_take(
             arena, sizeof(bk_spot) * (uint64_t)options->cursors_max, alignof(bk_spot)),
         .compose = bk_compose_create(arena, options->cursors_max, options->compose_bytes_max),
+        // Without lines to sort, nothing: the arena takes no empty room.
+        .sort_order = options->sort_lines_max == 0
+                          ? NULL
+                          : bk_arena_take(arena,
+                                sizeof(uint32_t) * 2U * (uint64_t)options->sort_lines_max,
+                                alignof(uint32_t)),
+        .sort_lines_max = options->sort_lines_max,
+        .join_groups = bk_arena_take(
+            arena, sizeof(bk_selection) * (uint64_t)options->cursors_max, alignof(bk_selection)),
+        .cursor_order = bk_arena_take(
+            arena, sizeof(uint32_t) * 2U * (uint64_t)options->cursors_max, alignof(uint32_t)),
         .last_edit = BK_EDIT_OTHER,
         .has_focus = false,
         .has_column_select = false,
@@ -552,6 +564,12 @@ static bk_selection editor_follow_one(
                       : (bk_selection){.anchor = last, .place = first};
 }
 
+bk_selection bk_editor_followed(const bk_editor *editor, const bk_reader *reader, uint32_t index) {
+    BK_ASSERT(index < editor->cursors.count);
+    BK_ASSERT(editor->anchors_count == 0 || editor->anchors_count == 2U * editor->cursors.count);
+    return editor_follow_one(editor, reader, index);
+}
+
 void bk_editor_follow(bk_editor *editor) {
     BK_ASSERT(editor->cursors.count > 0);
     BK_ASSERT(editor->anchors_count == 0 || editor->anchors_count == 2U * editor->cursors.count);
@@ -602,6 +620,9 @@ bk_done bk_editor_do(bk_editor *editor, const bk_do *command) {
         done = editor_move(editor, command);
     } else if (command->kind == BK_DO_UNDO || command->kind == BK_DO_REDO) {
         done = editor_undo(editor, command->kind == BK_DO_REDO);
+    } else if (command->kind >= BK_DO_COPY_LINES && command->kind <= BK_DO_TRANSPOSE_LETTERS) {
+        // Some of these keep the cursors where their anchors go, so the anchors stay.
+        done = bk_lines_do(editor, command);
     } else {
         // The anchors would follow every edit of the command for nothing.
         editor_untrack(editor);

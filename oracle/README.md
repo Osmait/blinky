@@ -54,6 +54,11 @@ CHROMIUM=... node oracle/cursor.mjs VSCODE build/oracle/c-own.jsonl own:cursor-o
 CHROMIUM=... node oracle/cursor.mjs VSCODE build/oracle/c-word.jsonl \
   vs/editor/contrib/wordOperations/test/browser/wordOperations.test \
   vs/editor/contrib/wordPartOperations/test/browser/wordPartOperations.test
+CHROMIUM=... node oracle/cursor.mjs VSCODE build/oracle/c-contrib.jsonl \
+  vs/editor/contrib/linesOperations/test/browser/{linesOperations,copyLinesCommand,moveLinesCommand,sortLinesCommand}.test \
+  vs/editor/contrib/caretOperations/test/browser/moveCarretCommand.test \
+  vs/editor/contrib/lineSelection/test/browser/lineSelection.test vs/editor/contrib/cursorUndo/test/browser/cursorUndo.test \
+  vs/editor/contrib/comment/test/browser/{lineCommentCommand,blockCommentCommand}.test
 node oracle/cursor-steps.mjs parity/recorded/cursor.jsonl parity/recorded/cursor-languages.jsonl build/oracle/c-*.jsonl
 node oracle/ledger.mjs VSCODE
 ```

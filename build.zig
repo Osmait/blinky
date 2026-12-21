@@ -33,6 +33,7 @@ const sources = [_][]const u8{
     "src/edit/shift.c",
     "src/edit/typing.c",
     "src/edit/undo.c",
+    "src/edit/lines.c",
     "src/edit/words.c",
     "src/rules/grammar.c",
     "src/rules/grammar_data.c",

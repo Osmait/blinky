@@ -1,0 +1,18 @@
+// The actions of `linesOperations` and `caretOperations` of Monaco: copying, moving, sorting,
+// reversing, deleting and joining lines, and moving letters.
+
+#pragma once
+
+#include "edit/editor.h"
+
+/// Runs one of the commands from BK_DO_COPY_LINES to BK_DO_TRANSPOSE_LETTERS.
+bk_done bk_lines_do(bk_editor *editor, const bk_do *command);
+
+/// `executeEdits` of Monaco, between two stops of undo. After this call, the edits go to the
+/// last command of the executor, and the selections after them to the new cursors of
+/// `editor->cursors`, in the text after. With no new cursors, each cursor goes where its anchors
+/// go.
+void bk_lines_edits_start(bk_editor *editor);
+
+/// Runs the edits. With `is_units`, the columns of the new cursors count units of UTF-16.
+bk_done bk_lines_edits_end(bk_editor *editor, bool is_units);

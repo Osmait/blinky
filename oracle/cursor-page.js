@@ -24,6 +24,15 @@
 		Range: o => [o.startLineNumber, o.startColumn, o.endLineNumber, o.endColumn],
 		Selection: o => [o.selectionStartLineNumber, o.selectionStartColumn, o.positionLineNumber, o.positionColumn],
 	};
+	const madeCommands = {
+		LineCommentCommand: v => ({ selection: v._selection, indentSize: v._indentSize, type: v._type, insertSpace: v._insertSpace,
+			ignoreEmptyLines: v._ignoreEmptyLines, ignoreFirstLine: v._ignoreFirstLine }),
+		BlockCommentCommand: v => ({ selection: v._selection, insertSpace: v._insertSpace }),
+		MoveLinesCommand: v => ({ selection: v._selection, isMovingDown: v._isMovingDown, autoIndent: v._autoIndent }),
+		CopyLinesCommand: v => ({ selection: v._selection, isCopyingDown: v._isCopyingDown, noop: v._noop }),
+		SortLinesCommand: v => ({ selection: v.selection, descending: v.descending }),
+		MoveCaretCommand: v => ({ selection: v._selection, isMovingLeft: v._isMovingLeft }),
+	};
 	function encode(value, level = 0) {
 		if (level > 12) { throw new NotData('too deep'); }
 		if (value === undefined) { return { undefined: 1 }; }
@@ -41,6 +50,8 @@
 		if (name === 'ShiftCommand') {
 			return { ShiftCommand: { opts: encode(value._opts, level + 1), selection: named.Selection(value._selection) } };
 		}
+		// The tests of the contributions make their commands by hand, too.
+		if (madeCommands[name]) { return { made: [name, encode(madeCommands[name](value), level + 1)] }; }
 		if (name === 'TextModelEditSource' || name === 'EditSources') { return { source: 1 }; }
 		const isPlain = [Object.prototype, null].includes(Object.getPrototypeOf(value));
 		if (!isPlain) {

@@ -56,7 +56,7 @@ bk_executor bk_executor_create(
 
 // A command whose selection anchors keep through its edits.
 static bool executor_is_kept(bk_after after) {
-    BK_ASSERT(after <= BK_AFTER_TRACKED);
+    BK_ASSERT(after <= BK_AFTER_GIVEN);
     return after == BK_AFTER_KEPT || after == BK_AFTER_TRACKED;
 }
 
@@ -70,16 +70,49 @@ void bk_executor_start(bk_executor *executor) {
 }
 
 void bk_executor_command(bk_executor *executor, bk_selection before, bk_after after) {
-    BK_ASSERT(after <= BK_AFTER_TRACKED);
+    BK_ASSERT(after <= BK_AFTER_GIVEN);
     BK_ASSERT(executor->commands_count < executor->commands_max);
     executor->commands[executor->commands_count] = (bk_command){
         .before = before,
+        .tracked = before,
         .first = executor->operations_count,
         .count = 0,
         .after = after,
         .is_loser = false,
+        .last_column = BK_EXECUTOR_NO_COLUMN,
     };
     executor->commands_count += 1;
+}
+
+void bk_executor_fix(
+    bk_executor *executor, uint32_t first_lines, uint32_t last_lines, uint32_t last_column) {
+    BK_ASSERT(executor->commands_count > 0);
+    bk_command *command = &executor->commands[executor->commands_count - 1U];
+    BK_ASSERT(command->after == BK_AFTER_TRACKED);
+    command->first_lines = first_lines;
+    command->last_lines = last_lines;
+    command->last_column = last_column;
+}
+
+void bk_executor_track(bk_executor *executor, bk_selection selection) {
+    BK_ASSERT(executor->commands_count > 0);
+    bk_command *command = &executor->commands[executor->commands_count - 1U];
+    BK_ASSERT(executor_is_kept(command->after));
+    command->tracked = selection;
+}
+
+void bk_executor_give(bk_executor *executor, bk_selection selection) {
+    BK_ASSERT(executor->commands_count > 0);
+    bk_command *command = &executor->commands[executor->commands_count - 1U];
+    BK_ASSERT(command->after == BK_AFTER_END);
+    command->after = BK_AFTER_GIVEN;
+    command->kept_after = selection;
+}
+
+void bk_executor_text_less(bk_executor *executor, uint32_t bytes) {
+    BK_ASSERT(bytes <= executor->text_used);
+    BK_ASSERT(executor->text_used <= executor->text_max);
+    executor->text_used -= bytes;
 }
 
 void bk_executor_keep_start(bk_executor *executor) {
@@ -516,8 +549,8 @@ static void executor_keep(bk_executor *executor, bk_document *document) {
     for (uint32_t index = 0; index < executor->commands_count; index += 1) {
         bk_command *command = &executor->commands[index];
         if (!executor_is_kept(command->after) || command->is_loser) continue;
-        const bk_spot first = bk_selection_first(&command->before);
-        const bk_spot last = bk_selection_last(&command->before);
+        const bk_spot first = bk_selection_first(&command->tracked);
+        const bk_spot last = bk_selection_last(&command->tracked);
         bk_side sides[2] = {BK_SIDE_AFTER, BK_SIDE_BEFORE};
         if (bk_spot_is_same(first, last)) {
             const bk_spot end = {first.line, bk_moves_line_bytes(&moves, first.line)};
@@ -534,6 +567,18 @@ static void executor_keep(bk_executor *executor, bk_document *document) {
                 command->kept[end] = added;
             }
         }
+    }
+}
+
+// The moves of `bk_executor_fix`, which may leave the text: the editor brings them back.
+static void executor_fix(const bk_command *command, bk_spot *first, bk_spot *last) {
+    BK_ASSERT(bk_spot_compare(*first, *last) <= 0);
+    BK_ASSERT(command->after == BK_AFTER_KEPT || command->after == BK_AFTER_TRACKED);
+    if (command->first_lines > 0) *first = (bk_spot){{first->line.at + command->first_lines}, 0};
+    if (command->last_lines > 0) *last = (bk_spot){{last->line.at + command->last_lines}, 0};
+    const bool is_lines = first->line.at < last->line.at;
+    if (command->last_column != BK_EXECUTOR_NO_COLUMN && is_lines) {
+        last->column = command->last_column;
     }
 }
 
@@ -565,8 +610,10 @@ static void executor_kept(bk_executor *executor, bk_document *document, bool is_
         bk_spot first = bk_executor_spot(&reader, places[0]);
         const uint32_t start = bk_selection_first(&command->before).column;
         if (command->is_start_kept && first.column > start) first.column = start;
-        const bk_spot last = bk_executor_spot(&reader, places[1]);
-        const bool is_forward = bk_spot_compare(command->before.anchor, command->before.place) <= 0;
+        bk_spot last = bk_executor_spot(&reader, places[1]);
+        executor_fix(command, &first, &last);
+        const bk_selection *tracked = &command->tracked;
+        const bool is_forward = bk_spot_compare(tracked->anchor, tracked->place) <= 0;
         command->kept_after = is_forward ? (bk_selection){.anchor = first, .place = last}
                                          : (bk_selection){.anchor = last, .place = first};
     }
@@ -612,8 +659,10 @@ bk_selection bk_executor_selection(const bk_executor *executor, uint32_t command
     BK_ASSERT(command < executor->commands_count);
     const bk_command *done = &executor->commands[command];
     BK_ASSERT(!done->is_loser);
-    if (executor_is_kept(done->after)) return done->kept_after;
+    // A command without edits keeps the selection before, even where other edits moved it, as
+    // `_innerExecuteCommands` does.
     if (done->count == 0) return done->before;
+    if (executor_is_kept(done->after) || done->after == BK_AFTER_GIVEN) return done->kept_after;
     const bk_operation *first = &executor->operations[done->first];
     bk_selection selection = {.anchor = first->new_end, .place = first->new_end};
     if (done->after == BK_AFTER_START) {

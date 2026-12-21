@@ -29,7 +29,10 @@ typedef enum bk_after {
     BK_AFTER_KEPT,
     // `trackSelection` of `ShiftCommand`: the same, but its edits move no anchors.
     BK_AFTER_TRACKED,
+    BK_AFTER_GIVEN, // The selection that `bk_executor_give` gave, in the text after.
 } bk_after;
+
+#define BK_EXECUTOR_NO_COLUMN UINT32_MAX
 
 typedef struct bk_operation {
     uint64_t start; // Bytes of the text before.
@@ -56,8 +59,16 @@ typedef struct bk_command {
     int32_t bytes;
     bool is_loser;     // Its edits overlapped the ones of another cursor.
     bk_anchor kept[2]; // With BK_AFTER_KEPT, while the document edits: the first end and the last.
-    bk_selection kept_after;
-    bool is_start_kept; // `_selectionStartColumnStaysPut`: the start goes no further right.
+    bk_selection tracked; // What BK_AFTER_KEPT and BK_AFTER_TRACKED follow: `before`, or another.
+    bk_selection kept_after; // Also the one of BK_AFTER_GIVEN.
+    bool is_start_kept;      // `_selectionStartColumnStaysPut`: the start goes no further right.
+    // What `computeCursorState` of a few commands does to the selection that they track: its
+    // first end goes so many lines down, to their start, and so does its last end. Then the
+    // last end goes to `last_column` if it is not BK_EXECUTOR_NO_COLUMN, and the selection is
+    // on more than one line.
+    uint32_t first_lines;
+    uint32_t last_lines;
+    uint32_t last_column;
 } bk_command;
 
 /// A line that may lose its spaces at the next edit, and what it had before.
@@ -124,6 +135,20 @@ void bk_executor_add(bk_executor *executor, const bk_reader *reader, bk_selectio
 /// cursor can go after it.
 void bk_executor_add_kept(bk_executor *executor, const bk_reader *reader, bk_selection range,
     const uint8_t *text, uint32_t text_bytes);
+
+/// For the last command, which tracks its selection: the moves of `first_lines`, `last_lines`
+/// and `last_column` of `bk_command`.
+void bk_executor_fix(
+    bk_executor *executor, uint32_t first_lines, uint32_t last_lines, uint32_t last_column);
+
+/// For the last command, which tracks: it follows `selection` and not its selection before.
+void bk_executor_track(bk_executor *executor, bk_selection selection);
+
+/// The last command ends with `selection`, of the text after, if it edits.
+void bk_executor_give(bk_executor *executor, bk_selection selection);
+
+/// The last `bytes` of the room that `bk_executor_text` gave last go back unused.
+void bk_executor_text_less(bk_executor *executor, uint32_t bytes);
 
 /// Room for text that the command makes. NULL if there is none, and then nothing will be done.
 uint8_t *bk_executor_text(bk_executor *executor, uint32_t bytes);
