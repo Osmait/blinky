@@ -236,7 +236,7 @@ static void wrong_options_are_invalid(void) {
 static void wrong_commands_are_invalid(void) {
     world self;
     world_open(&self, "é");
-    TEST_CHECK(run(&self, BLK_DO_INDENTATION_TO_TABS + 1U) == BLK_INVALID);
+    TEST_CHECK(run(&self, BLK_DO_REINDENT_SELECTED + 1U) == BLK_INVALID);
     TEST_CHECK(run_with(&self, BLK_DO_LEFT, 8192, NULL) == BLK_INVALID);
     const blk_editor_command way = {.size = sizeof(way), .kind = BLK_DO_CASE, .way = 7};
     TEST_CHECK(blk_editor_do(self.editor, &way, NULL) == BLK_INVALID);

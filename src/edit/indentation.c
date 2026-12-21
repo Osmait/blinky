@@ -1,10 +1,13 @@
 #include "edit/indentation.h"
 
 #include "base/assert.h"
+#include "base/result.h"
 #include "base/units.h"
 #include "edit/cursor.h"
 #include "edit/editor.h"
+#include "edit/edits.h"
 #include "edit/executor.h"
+#include "edit/indent.h"
 #include "edit/moves.h"
 #include "edit/typing.h"
 #include "text/blocks.h"
@@ -140,7 +143,71 @@ static void indentation_lines(bk_editor *editor, const bk_moves *moves, bool to_
     }
 }
 
+// Reindent ---------------------------------------------------------------------------------------
+
+// The lines of a selection that `ReindentSelectedLinesAction` reindents, from the line above it,
+// whose indentation they follow. False if there are none.
+static bool reindent_lines_of(bk_selection selection, uint32_t *first, uint32_t *last) {
+    BK_ASSERT(first != NULL);
+    BK_ASSERT(last != NULL);
+    const bk_spot start = bk_selection_first(&selection);
+    const bk_spot end = bk_selection_last(&selection);
+    *first = start.line.at;
+    *last = end.line.at;
+    if (*first != *last && end.column == 0) *last -= 1U;
+    if (*first == 0) return *first != *last;
+    *first -= 1U;
+    BK_ASSERT(*first <= *last);
+    return true;
+}
+
+// The edits are one command of the first cursor, as `executeEdits` has them.
+static void reindent_add(bk_editor *editor, const bk_moves *moves, bool is_selected) {
+    const uint32_t count = editor->cursors.count;
+    BK_ASSERT(count > 0);
+    bk_executor_start(&editor->executor);
+    bk_executor_command(
+        &editor->executor, bk_cursor_selection(&editor->cursors.cursors[0]), BK_AFTER_END);
+    const uint32_t line_count = bk_line_count(moves->reader);
+    if (!is_selected) (void)bk_indent_reindent(editor, moves, 0, line_count - 1U);
+    for (uint32_t index = 0; is_selected && index < count && !editor->ask.has_need; index += 1) {
+        uint32_t first = 0;
+        uint32_t last = 0;
+        const bk_selection selection = bk_cursor_selection(&editor->cursors.cursors[index]);
+        if (!reindent_lines_of(selection, &first, &last)) continue;
+        (void)bk_indent_reindent(editor, moves, first, last);
+    }
+    BK_ASSERT(editor->executor.commands_count == 1U);
+    for (uint32_t index = 1; index < count; index += 1) {
+        bk_executor_command(
+            &editor->executor, bk_cursor_selection(&editor->cursors.cursors[index]), BK_AFTER_END);
+    }
+}
+
+// `ReindentLinesAction` and `ReindentSelectedLinesAction`: nothing without edits, and else one
+// group of undo, as `pushUndoStop` before and after.
+static bk_done reindent_do(bk_editor *editor, const bk_do *command) {
+    const bk_reader reader = bk_document_reader(editor->document);
+    const bk_moves moves = {.reader = &reader, .tab_size = editor->settings.tab_size};
+    BK_ASSERT(command->kind == BK_DO_REINDENT || command->kind == BK_DO_REINDENT_SELECTED);
+    reindent_add(editor, &moves, command->kind == BK_DO_REINDENT_SELECTED);
+    BK_ASSERT(editor->executor.commands_count == editor->cursors.count);
+    // Tokens that are not ready stop it before anything changes.
+    if (editor->ask.has_need) return (bk_done){.result = BK_NEEDS_TOKENS};
+    if (editor->executor.operations_count == 0 && !editor->executor.is_over) {
+        return (bk_done){.result = BK_NOTHING_TO_DO};
+    }
+    bk_document_group_close(editor->document);
+    const bk_do edits = {.kind = BK_DO_EDITS};
+    const bk_done done = bk_edits_run(editor, &edits);
+    bk_document_group_close(editor->document);
+    return done;
+}
+
 bk_done bk_indentation_do(bk_editor *editor, const bk_do *command) {
+    if (command->kind == BK_DO_REINDENT || command->kind == BK_DO_REINDENT_SELECTED) {
+        return reindent_do(editor, command);
+    }
     const bool to_spaces = command->kind == BK_DO_INDENTATION_TO_SPACES;
     BK_ASSERT(to_spaces || command->kind == BK_DO_INDENTATION_TO_TABS);
     BK_ASSERT(editor->cursors.count > 0);

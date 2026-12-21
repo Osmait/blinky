@@ -648,6 +648,9 @@ blk_result blk_editor_select(
 // The indentation of the whole text, kept to the first selection. The app changes its setting.
 #define BLK_DO_INDENTATION_TO_SPACES 77U // `editor.action.indentationToSpaces`.
 #define BLK_DO_INDENTATION_TO_TABS 78U   // `editor.action.indentationToTabs`.
+// By the indentation rules of the language, in one group of undo. BLK_NEEDS_TOKENS as typing.
+#define BLK_DO_REINDENT 79U          // `editor.action.reindentlines`: all the lines.
+#define BLK_DO_REINDENT_SELECTED 80U // `editor.action.reindentselectedlines`.
 
 // How a command goes.
 #define BLK_HOW_SELECTING 1U        // It selects as it moves.

@@ -17,6 +17,8 @@ import {
 } from '/out/vs/editor/contrib/linesOperations/browser/linesOperations.js';
 import { EditorExtensionsRegistry } from '/out/vs/editor/browser/editorExtensions.js';
 import '/out/vs/editor/contrib/comment/browser/comment.js';
+import '/out/vs/editor/contrib/indentation/browser/indentation.js';
+import { javascriptIndentationRules } from '/out/vs/editor/test/common/modes/supports/indentationRules.js';
 import { CoreEditingCommands, CoreNavigationCommands } from '/out/vs/editor/browser/coreCommands.js';
 import { CursorRedo, CursorUndo, CursorUndoRedoController } from '/out/vs/editor/contrib/cursorUndo/browser/cursorUndo.js';
 
@@ -375,6 +377,62 @@ suite('Blinky: trim', () => {
 				const action = new TrimTrailingWhitespaceAction();
 				services.invokeFunction(accessor => action.run(accessor, editor, isSave ? { reason: 'auto-save' } : {}));
 			});
+		});
+	}
+});
+
+// Lines of code with any indentation, as a paste leaves them, and the rules of JavaScript of the tests of Monaco; the
+// indentation of the model is spaces or tabs of several sizes.
+function reindentCases(count, seed) {
+	let state = seed;
+	const next = limit => {
+		state = (Math.imul(state, 1103515245) + 12345) >>> 0;
+		return (state >>> 8) % limit;
+	};
+	const codes = ['function f() {', '}', 'if (a)', 'x;', '', 'a = [', '];', 'g(', ');', 'b', '/*', ' * c', ' */', '// {',
+		'y = () =>', 'z', '} else {', 'w = { k: 1 }', 'for (;;) {', '})'];
+	const blanks = ['', '', ' ', '  ', '    ', '\t', '\t ', ' \t', '\t\t'];
+	return Array.from({ length: count }, () => {
+		const lines = Array.from({ length: 1 + next(9) }, () => blanks[next(blanks.length)] + codes[next(codes.length)]);
+		const ends = Array.from({ length: 2 * (1 + next(3)) }, () => [1 + next(lines.length), next(3) === 0 ? 1 : 1000]);
+		return {
+			text: lines.join('\n'), ends, insertSpaces: next(2) === 0, tabSize: [2, 4, 8][next(3)], indentSize: [2, 4][next(2)],
+			id: next(2) === 0 ? 'editor.action.reindentlines' : 'editor.action.reindentselectedlines',
+		};
+	});
+}
+
+suite('Blinky: reindent', () => {
+	for (const [index, { text, ends, insertSpaces, tabSize, indentSize, id }] of reindentCases(120, 19).entries()) {
+		test(`reindent ${index}`, () => {
+			const disposables = new DisposableStore();
+			const services = createCodeEditorServices(disposables);
+			services.invokeFunction(accessor => {
+				disposables.add(accessor.get(ILanguageService).registerLanguage({ id: 'ownIndent' }));
+				disposables.add(accessor.get(ILanguageConfigurationService).register('ownIndent', {
+					brackets: [['{', '}'], ['[', ']'], ['(', ')']],
+					comments: { lineComment: '//', blockComment: ['/*', '*/'] },
+					indentationRules: javascriptIndentationRules,
+				}));
+			});
+			const options = { insertSpaces, tabSize, indentSize, detectIndentation: false };
+			const model = disposables.add(instantiateTextModel(services, text, 'ownIndent', options));
+			const editor = disposables.add(instantiateTestCodeEditor(services, model, { autoIndent: 'full' }));
+			try {
+				const spot = ([line, column]) => [line, Math.min(column, model.getLineMaxColumn(line))];
+				const selections = [];
+				for (let at = 0; at < ends.length; at += 2) {
+					selections.push(new Selection(...spot(ends[at]), ...spot(ends[at + 1])));
+				}
+				editor.setSelections(selections);
+				const action = EditorExtensionsRegistry.getEditorActions().find(each => each.id === id);
+				try {
+					services.invokeFunction(accessor => action.run(accessor, editor));
+				} catch (error) {
+					// The edits of two selections that overlap: Monaco refuses them, and the step says that it threw.
+					if (!String(error).includes('Overlapping ranges')) { throw error; }
+				}
+			} finally { disposables.dispose(); }
 		});
 	}
 });

@@ -68,8 +68,14 @@ static void edits_next(bk_editor *editor, const bk_do *command, bool has_edited)
 bk_done bk_edits_do(bk_editor *editor, const bk_do *command) {
     BK_ASSERT(command->kind == BK_DO_EDITS);
     BK_ASSERT(editor->cursors.count > 0);
+    if (!edits_add(editor, command)) return (bk_done){.result = BK_INVALID};
+    return bk_edits_run(editor, command);
+}
+
+bk_done bk_edits_run(bk_editor *editor, const bk_do *command) {
+    BK_ASSERT(editor->executor.commands_count == editor->cursors.count);
+    BK_ASSERT(command->selections != NULL || command->selections_count == 0);
     bk_done done = {.result = BK_INVALID};
-    if (!edits_add(editor, command)) return done;
     const bool continues = bk_document_group_is_open(editor->document);
     const uint32_t content = editor->document->content;
     editor->executor.is_trimming = editor->settings.is_trimming;

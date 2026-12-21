@@ -1176,3 +1176,210 @@ bool bk_indent_enter_change(
     *change = (int32_t)difference;
     return true;
 }
+
+// Reindent ---------------------------------------------------------------------------------------
+
+// An indentation of `getReindentEditOperations`: the one of a line as it is, or one that
+// `shiftIndent` wrote, all spaces or all tabs.
+typedef struct indent_ideal {
+    indent_space space;
+    uint32_t line; // Whose indentation it is, or `BK_INDEX_NONE` when it was shifted.
+} indent_ideal;
+
+static indent_ideal indent_ideal_shift(
+    const bk_editor_settings *settings, indent_ideal ideal, bool is_less) {
+    BK_ASSERT(settings->tab_size > 0);
+    const indent_ideal shifted = {
+        .space = indent_shift(settings, ideal.space, is_less), .line = BK_INDEX_NONE};
+    BK_ASSERT(shifted.space.tabs == 0 || shifted.space.spaces == 0);
+    return shifted;
+}
+
+// The bytes of an ideal indentation, in `to`. `UINT32_MAX` if more than `bytes_max`.
+static uint32_t indent_ideal_write(const bk_editor *editor, const bk_moves *moves,
+    indent_ideal ideal, uint8_t *to, uint32_t bytes_max) {
+    BK_ASSERT(to != NULL);
+    if (ideal.line != BK_INDEX_NONE) {
+        const uint32_t blank = indent_blank(editor, moves, (bk_line){ideal.line});
+        if (blank > bytes_max) return UINT32_MAX;
+        const bk_byte start = {
+            bk_line_start(moves->reader, (bk_line){ideal.line}).of[BK_SUM_BYTES]};
+        const uint64_t copied = bk_reader_copy(moves->reader, start, to, blank);
+        BK_ASSERT(copied == blank);
+        return blank;
+    }
+    const bool is_tabs = !editor->settings.is_inserting_spaces;
+    const uint32_t bytes = is_tabs ? ideal.space.tabs : ideal.space.shown;
+    if (bytes > bytes_max) return UINT32_MAX;
+    for (uint32_t at = 0; at < bytes; at += 1) to[at] = is_tabs ? '\t' : ' ';
+    BK_ASSERT(bytes <= bytes_max);
+    return bytes;
+}
+
+// What the rules say of a line without the brackets of its strings and comments, maybe with
+// another indentation, as `ProcessedIndentRulesSupport` with `newIndentation`. A line longer than
+// `line_bytes_max` says nothing. False if its tokens are not ready.
+static bool indent_rules_with(bk_editor *editor, const bk_moves *moves, uint32_t line,
+    const indent_ideal *ideal, uint32_t *indents) {
+    BK_ASSERT(line < bk_line_count(moves->reader));
+    BK_ASSERT(indents != NULL);
+    *indents = 0;
+    bk_name text;
+    if (!indent_text_of(editor, moves, INDENT_NO_CUT, line, &text)) return true;
+    if (!indent_process(editor, (bk_line){line}, 0, &text)) return false;
+    if (ideal != NULL) {
+        uint8_t *to = &editor->lines[(uint64_t)INDENT_END * editor->line_bytes_max];
+        const uint32_t max = editor->line_bytes_max;
+        const uint32_t lead = indent_ideal_write(editor, moves, *ideal, to, max);
+        uint32_t blank = 0;
+        while (blank < text.size && (text.text[blank] == ' ' || text.text[blank] == '\t')) {
+            blank += 1;
+        }
+        const uint32_t rest = text.size - blank;
+        if (lead == UINT32_MAX || rest > max - lead) return true;
+        for (uint32_t at = 0; at < rest; at += 1) to[lead + at] = text.text[blank + at];
+        text = (bk_name){.text = to, .size = lead + rest};
+    }
+    *indents = indent_rules_of(editor, text);
+    return true;
+}
+
+// Whether the indentation of a line is, as a text, an ideal one.
+static bool indent_is_ideal(
+    const bk_editor *editor, const bk_moves *moves, uint32_t line, indent_ideal ideal) {
+    BK_ASSERT(line < bk_line_count(moves->reader));
+    BK_ASSERT(ideal.line == BK_INDEX_NONE || ideal.line < line);
+    const uint32_t blank = indent_blank(editor, moves, (bk_line){line});
+    if (ideal.line == BK_INDEX_NONE) {
+        const indent_space old = indent_space_of(editor, moves, (bk_line){line}, blank);
+        if (editor->settings.is_inserting_spaces)
+            return old.tabs == 0 && blank == ideal.space.shown;
+        return old.tabs == blank && blank == ideal.space.tabs;
+    }
+    if (indent_blank(editor, moves, (bk_line){ideal.line}) != blank) return false;
+    const uint32_t start = bk_line_start(moves->reader, (bk_line){line}).of[BK_SUM_BYTES];
+    const uint32_t other = bk_line_start(moves->reader, (bk_line){ideal.line}).of[BK_SUM_BYTES];
+    uint8_t mine[64];
+    uint8_t theirs[64];
+    for (uint32_t at = 0; at < blank; at += sizeof(mine)) {
+        const uint32_t size = blank - at < sizeof(mine) ? blank - at : (uint32_t)sizeof(mine);
+        const uint64_t one = bk_reader_copy(moves->reader, (bk_byte){start + at}, mine, size);
+        const uint64_t two = bk_reader_copy(moves->reader, (bk_byte){other + at}, theirs, size);
+        BK_ASSERT(one == size);
+        BK_ASSERT(two == size);
+        for (uint32_t index = 0; index < size; index += 1) {
+            if (mine[index] != theirs[index]) return false;
+        }
+    }
+    return true;
+}
+
+// `isLineStartInsideString`: the line starts inside a string that an earlier line opened. False if
+// its tokens are not ready.
+static bool indent_starts_in_string(bk_editor *editor, const bk_moves *moves, uint32_t line) {
+    BK_ASSERT(line < bk_line_count(moves->reader));
+    const bk_token *tokens = NULL;
+    uint32_t count = 0;
+    if (!bk_tokens_ask_line(&editor->ask, line, &tokens, &count)) return false;
+    BK_ASSERT(count > 0);
+    BK_ASSERT(tokens[0].start == 0);
+    const bool is_string = tokens[0].kind == BK_CODE_STRING;
+    const uint32_t bytes = bk_moves_line_bytes(moves, (bk_line){line});
+    if (bytes > 0 && !is_string) return false;
+    if (is_string && indent_blank(editor, moves, (bk_line){line}) > 0) return true;
+    // A space before it tells a string that goes on from one that starts there.
+    uint32_t kind = BK_CODE_PLAIN;
+    const bk_tokens_need need = {.line = line, .column = 0, .letter = ' '};
+    if (!bk_tokens_ask_inserting(&editor->ask, need, &kind)) return false;
+    return kind == BK_CODE_STRING;
+}
+
+// The edit of a line whose indentation is not the ideal one: `normalizeIndentation` of it, which
+// moves the anchors at its ends, as `replaceMove`.
+static void indent_reindent_line(
+    bk_editor *editor, const bk_moves *moves, uint32_t line, indent_ideal ideal) {
+    BK_ASSERT(line > 0);
+    BK_ASSERT(ideal.line == BK_INDEX_NONE || ideal.line < line);
+    const uint32_t blank = indent_blank(editor, moves, (bk_line){line});
+    const uint32_t bytes = bk_indent_text(&editor->settings, ideal.space.indent, NULL);
+    // An empty edit would be left out, and the anchors moved by the one before it.
+    if (blank == 0 && bytes == 0) return;
+    uint8_t *text = bk_executor_text(&editor->executor, bytes);
+    if (text == NULL) return;
+    const uint32_t written = bk_indent_text(&editor->settings, ideal.space.indent, text);
+    BK_ASSERT(written == bytes);
+    const bk_selection range = {
+        .anchor = {.line = {line}, .column = 0}, .place = {.line = {line}, .column = blank}};
+    bk_executor_add(&editor->executor, moves->reader, range, text, bytes, false);
+    bk_executor_moves_anchors(&editor->executor);
+}
+
+// The state of `getReindentEditOperations` after a line: the indentation of the lines after it
+// that the block has, and the one of the next line.
+typedef struct indent_reindent {
+    indent_ideal global;
+    indent_ideal ideal;
+} indent_reindent;
+
+// `indents` with the indentation that the line had before the rules of its own text: whether it
+// is ignored asks the line as it is.
+static bool indent_reindent_next(bk_editor *editor, const bk_moves *moves, uint32_t line,
+    uint32_t indents, indent_reindent *state) {
+    BK_ASSERT(line > 0);
+    BK_ASSERT(state->ideal.line == BK_INDEX_NONE || state->ideal.line < line);
+    uint32_t own = 0;
+    if (!indent_rules_with(editor, moves, line, NULL, &own)) return false;
+    const bk_editor_settings *settings = &editor->settings;
+    if ((own & BK_LINE_INDENTS_NEVER) != 0) return true;
+    if ((indents & BK_LINE_INDENTS_MORE) != 0) {
+        state->global = indent_ideal_shift(settings, state->global, false);
+        state->ideal = state->global;
+    } else if ((indents & BK_LINE_INDENTS_NEXT) != 0) {
+        state->ideal = indent_ideal_shift(settings, state->ideal, false);
+    } else {
+        state->ideal = state->global;
+    }
+    return true;
+}
+
+bool bk_indent_reindent(bk_editor *editor, const bk_moves *moves, uint32_t first, uint32_t last) {
+    BK_ASSERT(first <= last);
+    const uint32_t count = bk_line_count(moves->reader);
+    if (count == 1U && bk_moves_line_bytes(moves, (bk_line){0}) == 0) return true;
+    if (!bk_indent_has_rules(editor)) return true;
+    last = last < count - 1U ? last : count - 1U;
+    uint32_t indents = 0;
+    while (first <= last) {
+        if (!indent_rules_with(editor, moves, first, NULL, &indents)) return false;
+        if ((indents & BK_LINE_INDENTS_NEVER) == 0) break;
+        first += 1;
+    }
+    if (first >= last) return true;
+    BK_ASSERT(last < count);
+    const uint32_t blank = indent_blank(editor, moves, (bk_line){first});
+    const indent_ideal lead = {
+        .space = indent_space_of(editor, moves, (bk_line){first}, blank), .line = first};
+    indent_reindent state = {.global = lead, .ideal = lead};
+    if ((indents & BK_LINE_INDENTS_MORE) != 0) {
+        state.global = indent_ideal_shift(&editor->settings, state.global, false);
+        state.ideal = indent_ideal_shift(&editor->settings, state.ideal, false);
+    } else if ((indents & BK_LINE_INDENTS_NEXT) != 0) {
+        state.ideal = indent_ideal_shift(&editor->settings, state.ideal, false);
+    }
+    for (uint32_t line = first + 1U; line <= last && !editor->executor.is_over; line += 1) {
+        const bool is_in_string = indent_starts_in_string(editor, moves, line);
+        if (editor->ask.has_need) return false;
+        if (is_in_string) continue;
+        const indent_ideal current = state.ideal;
+        if (!indent_rules_with(editor, moves, line, &current, &indents)) return false;
+        if ((indents & BK_LINE_INDENTS_LESS) != 0) {
+            state.ideal = indent_ideal_shift(&editor->settings, state.ideal, true);
+            state.global = indent_ideal_shift(&editor->settings, state.global, true);
+        }
+        if (!indent_is_ideal(editor, moves, line, state.ideal)) {
+            indent_reindent_line(editor, moves, line, state.ideal);
+        }
+        if (!indent_reindent_next(editor, moves, line, indents, &state)) return false;
+    }
+    return true;
+}

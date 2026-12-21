@@ -74,6 +74,11 @@ bool bk_indent_has_rules(const bk_editor *editor);
 /// `getSpaceCnt` of the indentation of a line: a tab counts `tab_size`.
 uint32_t bk_indent_count(const bk_editor *editor, const bk_moves *moves, uint32_t line);
 
+/// `getReindentEditOperations` from line `first` to line `last`: the edits of the last command of
+/// the executor, which move the anchors at their ends. A line longer than `line_bytes_max` says
+/// nothing to the rules. False if the tokens of a line are not ready: the ask has the need.
+bool bk_indent_reindent(bk_editor *editor, const bk_moves *moves, uint32_t first, uint32_t last);
+
 /// `normalizeIndentation`: so many columns of whitespace as tabs and spaces, as the settings want.
 /// Writes them to `to` if it is not NULL. Answers how many bytes.
 uint32_t bk_indent_text(const bk_editor_settings *settings, uint32_t width, uint8_t *to);

@@ -38,7 +38,7 @@
 #define TAB_SIZE_MAX 100U // As the option `tabSize` of Monaco.
 #define SETTINGS_ALL 2047U
 #define HOWS_ALL 8191U
-#define DO_LAST BLK_DO_INDENTATION_TO_TABS
+#define DO_LAST BLK_DO_REINDENT_SELECTED
 
 // The numbers of the app are the ones of the core.
 _Static_assert(BLK_DO_MOVE_TO == (uint32_t)BK_DO_MOVE_TO, "the same number");
@@ -50,6 +50,7 @@ _Static_assert(BLK_DO_CURSOR_UNDO == (uint32_t)BK_DO_CURSOR_UNDO, "the same numb
 _Static_assert(BLK_DO_REDO == (uint32_t)BK_DO_REDO, "the same number");
 _Static_assert(
     BLK_DO_INDENTATION_TO_TABS == (uint32_t)BK_DO_INDENTATION_TO_TABS, "the same number");
+_Static_assert(BLK_DO_REINDENT_SELECTED == (uint32_t)BK_DO_REINDENT_SELECTED, "the same number");
 _Static_assert(BLK_WORD_PART == (uint32_t)BK_WORD_PART, "the same number");
 _Static_assert(BLK_CASE_KEBAB == (uint32_t)BK_CASE_KEBAB, "the same number");
 _Static_assert(BLK_COMMENT_REMOVE == (uint32_t)BK_COMMENT_REMOVE, "the same number");

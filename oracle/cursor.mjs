@@ -42,6 +42,8 @@ const added = {
 	'vs/editor/contrib/lineSelection/browser/lineSelection.js': `__cursor.commandClass(ExpandLineSelectionAction.prototype, 'run');`,
 	'vs/editor/contrib/cursorUndo/browser/cursorUndo.js': `__cursor.commandClass(CursorUndo.prototype, 'run'); __cursor.commandClass(CursorRedo.prototype, 'run');`,
 	'vs/editor/contrib/comment/browser/comment.js': `__cursor.commandClass(CommentLineAction.prototype, 'run'); __cursor.commandClass(BlockCommentAction.prototype, 'run');`,
+	'vs/editor/contrib/indentation/browser/indentation.js':
+		`__cursor.commandClass(ReindentLinesAction.prototype, 'run'); __cursor.commandClass(ReindentSelectedLinesAction.prototype, 'run');`,
 	'vs/editor/common/services/languageService.js': `__cursor.language(LanguageService.prototype, 'registerLanguage', 'register');`,
 	'vs/editor/common/languages/languageConfigurationRegistry.js':
 		`__cursor.language(LanguageConfigurationService.prototype, 'register', 'configure');`,

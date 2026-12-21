@@ -728,8 +728,8 @@ static bk_done editor_run(bk_editor *editor, const bk_do *command) {
     } else if (command->kind == BK_DO_TRIM_WHITESPACE) {
         // The cursor goes where its anchors go.
         done = bk_trim_do(editor, command);
-    } else if (command->kind == BK_DO_INDENTATION_TO_SPACES ||
-               command->kind == BK_DO_INDENTATION_TO_TABS) {
+    } else if (command->kind >= BK_DO_INDENTATION_TO_SPACES &&
+               command->kind <= BK_DO_REINDENT_SELECTED) {
         // The cursor goes where its anchors go.
         done = bk_indentation_do(editor, command);
     } else {

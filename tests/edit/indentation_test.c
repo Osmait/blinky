@@ -1,8 +1,14 @@
 #include "base/arena.h"
 #include "base/memory.h"
 #include "base/result.h"
+#include "blinky_grammars.h"
+#include "edit/colours.h"
 #include "edit/cursor.h"
 #include "edit/editor.h"
+#include "edit/tokens.h"
+#include "rules/grammar.h"
+#include "rules/language.h"
+#include "rules/names.h"
 #include "test.h"
 #include "text/app.h"
 #include "text/document.h"
@@ -14,7 +20,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#define TEXT_MAX 512U
+#define TEXT_MAX 4096U
 #define LINES_MAX 8U
 #define CURSORS_MAX 4U
 #define ROUNDS 3000U
@@ -177,10 +183,93 @@ static void too_many_lines_are_a_limit(void) {
     world_close(&self);
 }
 
+// An editor of Ruby, whose rules indent after `def` and outdent at `end`, with line colours that
+// colour 50 lines in a command.
+typedef struct ruby {
+    world world;
+    bk_languages *languages;
+    bk_colours colours;
+    void *place;
+    uint64_t bytes;
+} ruby;
+
+static void ruby_open(ruby *self, const char *text) {
+    world_open(&self->world, text, LINES_MAX, TEXT_MAX, 4);
+    const blk_grammar *grammars[] = {blk_grammar_ruby()};
+    const blk_allocator allocator = app_allocator(&self->world.memory);
+    TEST_CHECK(bk_languages_create(&allocator, grammars, 1, &self->languages) == BK_OK);
+    const bk_name name = {.text = (const uint8_t *)"ruby", .size = 4};
+    const uint32_t language = bk_languages_find(self->languages, name);
+    TEST_CHECK(language != BK_INDEX_NONE);
+    bk_editor_language(&self->world.editor, self->languages, language);
+    self->world.editor.settings.auto_indent = BK_LEVEL_FULL;
+    const bk_colours_limits limits = {.lines_max = 400, .tokens_max = 64, .command_lines = 50};
+    bk_arena arena = bk_arena_measure();
+    (void)bk_colours_create(&arena, self->languages, &limits);
+    self->bytes = arena.used_bytes;
+    self->place = aligned_alloc(64, (size_t)((self->bytes + 63U) / 64U * 64U));
+    TEST_CHECK(self->place != NULL);
+    arena = bk_arena_open(self->place, self->bytes);
+    self->colours = bk_colours_create(&arena, self->languages, &limits);
+    bk_arena_seal(&arena);
+    bk_colours_open(&self->colours, self->world.document, language);
+    self->world.editor.tokens = (bk_tokens){.source = BK_TOKENS_COLOURS, .colours = &self->colours};
+}
+
+static void ruby_close(ruby *self) {
+    bk_editor_leave(&self->world.editor);
+    bk_memory_allow(self->place, self->bytes);
+    free(self->place);
+    world_close(&self->world);
+    bk_languages_destroy(self->languages);
+}
+
+// Reindent reads the tokens of every line, to know whether it starts inside a string: lines too
+// far to colour in one command make it wait, and then it indents the block.
+static void reindent_waits_for_the_colours(void) {
+    static char text[TEXT_MAX];
+    static const char line[] = "x = 1\n";
+    uint32_t at = 0;
+    for (uint32_t index = 0; index < 100U; index += 1) {
+        for (uint32_t letter = 0; letter < 6U; letter += 1) text[at + letter] = line[letter];
+        at += 6;
+    }
+    static const char last[] = "def a\nb\n  end";
+    for (uint32_t letter = 0; letter < sizeof(last); letter += 1) text[at + letter] = last[letter];
+    ruby self;
+    ruby_open(&self, text);
+    const bk_do command = {.kind = BK_DO_REINDENT};
+    const uint32_t content = self.world.document->content;
+    TEST_CHECK(bk_editor_do(&self.world.editor, &command).result == BK_NEEDS_TOKENS);
+    TEST_CHECK(self.world.document->content == content);
+    uint32_t lines = 1000;
+    TEST_CHECK(bk_colours_run(&self.colours, &lines));
+    TEST_CHECK(bk_editor_do(&self.world.editor, &command).result == BK_OK);
+    static char wanted[TEXT_MAX];
+    (void)memcpy(wanted, text, at);
+    static const char indented[] = "def a\n    b\nend";
+    (void)memcpy(&wanted[at], indented, sizeof(indented));
+    const bk_reader reader = bk_document_reader(self.world.document);
+    app_text_check(&reader, wanted);
+    // Undo takes it all back, as one group.
+    const bk_do undo = {.kind = BK_DO_UNDO};
+    TEST_CHECK(bk_editor_do(&self.world.editor, &undo).result == BK_OK);
+    const bk_reader undone = bk_document_reader(self.world.document);
+    app_text_check(&undone, text);
+    // Without tokens it goes on, as with lines that Monaco would not colour.
+    const bk_do without = {.kind = BK_DO_REINDENT, .is_without_tokens = true};
+    bk_colours_open(&self.colours, self.world.document, self.colours.language);
+    TEST_CHECK(bk_editor_do(&self.world.editor, &without).result == BK_OK);
+    const bk_reader again = bk_document_reader(self.world.document);
+    app_text_check(&again, wanted);
+    ruby_close(&self);
+}
+
 int main(void) {
     static const test_case cases[] = {
         TEST_CASE(the_text_is_the_model),
         TEST_CASE(too_many_lines_are_a_limit),
+        TEST_CASE(reindent_waits_for_the_colours),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

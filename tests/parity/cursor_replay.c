@@ -99,7 +99,8 @@ typedef struct play {
     const char *title;
     uint32_t step; // From zero.
     bool has_failed;
-    bool is_far; // The step that comes next has a line that Monaco would not colour.
+    bool is_far;    // The step that comes next has a line that Monaco would not colour.
+    bk_result last; // What the last command answered.
     model models[MODELS_MAX];
     editor_slot editors[EDITORS_MAX];
 } play;
@@ -166,6 +167,7 @@ static void play_do(bk_editor *editor, const bk_do *command) {
     with.is_without_tokens = with.is_without_tokens || self.is_far;
     const bk_done done = bk_editor_do(editor, &with);
     if (done.result == BK_NEEDS_TOKENS) fail("tokens that Monaco did not need");
+    self.last = done.result;
 }
 
 // ---------------------------------------------------------------------------- Models and editors
@@ -450,6 +452,8 @@ static const line_command line_commands[] = {
     {"deleteAllLeft", BK_DO_DELETE_ALL_LEFT, false},
     {"deleteAllRight", BK_DO_DELETE_ALL_RIGHT, false},
     {"editor.action.joinLines", BK_DO_JOIN_LINES, false},
+    {"editor.action.reindentlines", BK_DO_REINDENT, false},
+    {"editor.action.reindentselectedlines", BK_DO_REINDENT_SELECTED, false},
     {"editor.action.transpose", BK_DO_TRANSPOSE, false},
     {"editor.action.moveCarretLeftAction", BK_DO_CARET_LEFT, false},
     {"editor.action.moveCarretRightAction", BK_DO_CARET_RIGHT, false},
@@ -710,7 +714,8 @@ static bool options_known(const json *record, uint32_t step) {
 
 static const char *const outcomes[] = {"text", "newline_is", "indentation", "language_is",
     "language", "cursors", "model", "dispose", "select", "type", "undo", "redo", "input_mode",
-    "paste", "cut", "shift", "composing", "compose", "model_edits", "set", "newline", "edits"};
+    "paste", "cut", "shift", "composing", "compose", "model_edits", "set", "newline", "edits",
+    "threw"};
 
 // `EditorAutoIndentStrategy`, in its order.
 static const bk_indent_level level_of[] = {
@@ -1602,6 +1607,9 @@ static void step_act(const json *record, uint32_t step, uint32_t kind) {
         shift_step(record, step);
     } else if (json_is_text(record, kind, "made")) {
         made_step(record, step);
+    } else if (json_is_text(record, kind, "threw")) {
+        // Monaco threw, as for edits that overlap, and changed nothing; the step after says so.
+        if (self.last != BK_INVALID) fail("a command that Monaco refused");
     } else if (json_is_text(record, kind, "composing")) {
         composing_step(record, step);
     } else if (json_is_text(record, kind, "compose")) {
