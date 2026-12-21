@@ -58,6 +58,7 @@ else()
   blinky_test(api_convert_test tests/api/convert_test.c)
   blinky_test(api_document_test tests/api/document_test.c tests/text/app.c)
   blinky_test(api_editor_test tests/api/editor_test.c tests/text/app.c)
+  target_link_libraries(api_editor_test PRIVATE blinky_grammars)
   # The terminal example, as an app that uses only `blinky.h`.
   add_executable(blinky_terminal examples/terminal.c)
   target_link_libraries(blinky_terminal PRIVATE blinky_grammars blinky_warnings)

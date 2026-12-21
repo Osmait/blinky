@@ -9,9 +9,11 @@
 #include "base/memory.h"
 #include "base/result.h"
 #include "edit/closing.h"
+#include "edit/colours.h"
 #include "edit/cursor.h"
 #include "edit/editor.h"
 #include "edit/executor.h"
+#include "edit/tokens.h"
 #include "rules/grammar.h"
 #include "rules/language.h"
 #include "rules/lexer.h"
@@ -35,7 +37,7 @@
 #define TAB_SIZE_USUAL 4U
 #define TAB_SIZE_MAX 100U // As the option `tabSize` of Monaco.
 #define SETTINGS_ALL 2047U
-#define HOWS_ALL 4095U
+#define HOWS_ALL 8191U
 
 // The numbers of the app are the ones of the core.
 _Static_assert(BLK_DO_MOVE_TO == (uint32_t)BK_DO_MOVE_TO, "the same number");
@@ -53,7 +55,7 @@ _Static_assert(BLK_CLOSED_NEVER == (uint32_t)BK_CLOSED_NEVER, "the same number")
 _Static_assert(BLK_SURROUND_NEVER == (uint32_t)BK_SURROUND_NEVER, "the same number");
 _Static_assert(BLK_PASTE_FULL == (uint32_t)BK_PASTE_FULL, "the same number");
 _Static_assert(SETTINGS_ALL == 2U * BLK_SETTING_READ_ONLY - 1U, "every setting");
-_Static_assert(HOWS_ALL == 2U * BLK_HOW_AUTO_SAVE - 1U, "every way a command goes");
+_Static_assert(HOWS_ALL == 2U * BLK_HOW_WITHOUT_TOKENS - 1U, "every way a command goes");
 
 // One block of the allocator of the app: this, then the editor.
 typedef struct api_editor {
@@ -318,7 +320,7 @@ uint32_t blk_editor_selections(
 }
 
 static bool editor_answer_is_good(const blk_editor_answer *answer) {
-    _Static_assert(sizeof(blk_editor_answer) == 24, "a hole would go to the app without a value");
+    _Static_assert(sizeof(blk_editor_answer) == 32, "a hole would go to the app without a value");
     return answer == NULL || answer->size == sizeof(*answer);
 }
 
@@ -333,6 +335,8 @@ static blk_result editor_answer_give(const bk_done *done, blk_editor_answer *ans
             .missing_bytes = done->answer.missing_bytes,
             .undo_forgotten = done->answer.forgotten_records,
             .is_almost_full = done->answer.is_almost_full ? 1U : 0U,
+            .line_needed = done->result == BK_NEEDS_TOKENS ? done->need.line : 0,
+            .reserved = 0,
         };
     }
     return bk_api_result(done->result);
@@ -431,6 +435,7 @@ static bk_do command_inside(api_editor *self, const blk_editor_command *command,
         .case_way = (bk_case_way)command->way,
         .comment_way = (bk_comment_way)command->way,
         .is_auto_save = flag(flags, BLK_HOW_AUTO_SAVE),
+        .is_without_tokens = flag(flags, BLK_HOW_WITHOUT_TOKENS),
     };
 }
 
@@ -446,4 +451,129 @@ blk_result blk_editor_do(
     const bk_done done = bk_editor_do(&self->editor, &inside);
     BK_ASSERT(done.cursors_left_out < self->cursors_max);
     return editor_answer_give(&done, answer);
+}
+
+// The colours of the lines ---------------------------------------------------------------------
+
+// What an app calls the colours of a document: one, with the memory that it asked for.
+typedef struct api_colours {
+    blk_allocator allocator;
+    uint64_t memory_bytes;
+    bk_colours colours;
+} api_colours;
+
+static api_colours *api_colours_of(blk_document_colours *colours) {
+    BK_ASSERT(colours != NULL);
+    api_colours *same = (api_colours *)colours;
+    BK_ASSERT(same->memory_bytes > sizeof(*same));
+    BK_ASSERT(same->colours.document != NULL);
+    return same;
+}
+
+static bool colours_options_are_good(const blk_document_colours_options *options) {
+    BK_ASSERT(options != NULL);
+    if (options->size != sizeof(*options)) return false;
+    if (options->allocator.allocate == NULL || options->allocator.release == NULL) return false;
+    if (options->languages == NULL || options->document == NULL) return false;
+    const bk_languages *languages = (const bk_languages *)options->languages;
+    BK_ASSERT(languages->count > 0);
+    BK_ASSERT(options->size == sizeof(*options));
+    return options->language == BLK_LANGUAGE_UNKNOWN || options->language < languages->count;
+}
+
+static bk_colours_limits colours_limits(const blk_document_colours_options *options) {
+    BK_ASSERT(colours_options_are_good(options));
+    const bk_document *document = bk_api_document(options->document);
+    bk_colours_limits limits = bk_colours_limits_usual(document->limits.text_bytes_max);
+    limits.lines_max = usual_or(options->lines_max, limits.lines_max);
+    limits.command_lines = usual_or(options->command_lines, limits.command_lines);
+    BK_ASSERT(limits.lines_max > 0);
+    return limits;
+}
+
+// The same layout when it measures and when it makes.
+static api_colours *api_colours_layout(
+    bk_arena *arena, const bk_languages *languages, const bk_colours_limits *limits) {
+    api_colours *made = bk_arena_take(arena, sizeof(api_colours), alignof(api_colours));
+    const bk_colours colours = bk_colours_create(arena, languages, limits);
+    BK_ASSERT(arena->used_bytes > sizeof(api_colours));
+    BK_ASSERT((made == NULL) == bk_arena_is_measuring(arena));
+    if (made != NULL) made->colours = colours;
+    return made;
+}
+
+static uint32_t colours_language(uint32_t language) {
+    BK_ASSERT(BLK_LANGUAGE_UNKNOWN != BK_INDEX_NONE);
+    const uint32_t inside = language == BLK_LANGUAGE_UNKNOWN ? BK_INDEX_NONE : language;
+    BK_ASSERT(inside < BLK_LANGUAGE_UNKNOWN || inside == BK_INDEX_NONE);
+    return inside;
+}
+
+blk_result blk_document_colours_create(
+    const blk_document_colours_options *options, blk_document_colours **colours) {
+    BK_ASSERT(options != NULL);
+    BK_ASSERT(colours != NULL);
+    if (!colours_options_are_good(options)) return BLK_INVALID;
+    const bk_colours_limits limits = colours_limits(options);
+    const bk_languages *languages = (const bk_languages *)options->languages;
+    bk_arena arena = bk_arena_measure();
+    (void)api_colours_layout(&arena, languages, &limits);
+    const uint64_t size_bytes = arena.used_bytes;
+    if (size_bytes > SIZE_MAX) return BLK_OUT_OF_MEMORY;
+    void *memory = options->allocator.allocate(
+        options->allocator.context, size_bytes, BK_ARENA_ALIGNMENT_BYTES_MAX);
+    if (memory == NULL) return BLK_OUT_OF_MEMORY;
+    arena = bk_arena_open(memory, size_bytes);
+    api_colours *made = api_colours_layout(&arena, languages, &limits);
+    bk_arena_seal(&arena);
+    BK_ASSERT((void *)made == memory);
+    made->allocator = options->allocator;
+    made->memory_bytes = size_bytes;
+    bk_colours_open(
+        &made->colours, bk_api_document(options->document), colours_language(options->language));
+    BK_ASSERT(made->colours.document == bk_api_document(options->document));
+    *colours = (blk_document_colours *)made;
+    return BLK_OK;
+}
+
+void blk_document_colours_destroy(blk_document_colours *colours) {
+    const api_colours *made = api_colours_of(colours);
+    const blk_allocator allocator = made->allocator;
+    const uint64_t size_bytes = made->memory_bytes;
+    BK_ASSERT(size_bytes > sizeof(api_colours));
+    bk_memory_allow(colours, size_bytes);
+    allocator.release(allocator.context, colours, size_bytes, BK_ARENA_ALIGNMENT_BYTES_MAX);
+}
+
+blk_result blk_document_colours_language_set(blk_document_colours *colours, uint32_t language) {
+    api_colours *made = api_colours_of(colours);
+    const uint32_t count = made->colours.lexer.languages->count;
+    BK_ASSERT(count > 0);
+    if (language != BLK_LANGUAGE_UNKNOWN && language >= count) return BLK_INVALID;
+    bk_colours_open(&made->colours, made->colours.document, colours_language(language));
+    BK_ASSERT(made->colours.language == colours_language(language));
+    return BLK_OK;
+}
+
+uint32_t blk_document_colours_run(blk_document_colours *colours, uint32_t lines) {
+    api_colours *made = api_colours_of(colours);
+    BK_ASSERT(made->colours.limits.lines_max > 0);
+    uint32_t left = lines;
+    const bool is_complete = bk_colours_run(&made->colours, &left);
+    BK_ASSERT(left <= lines);
+    return is_complete ? 1U : 0U;
+}
+
+blk_result blk_editor_colours_set(blk_editor *editor, blk_document_colours *colours) {
+    api_editor *self = api_of(editor);
+    if (colours == NULL) {
+        self->editor.tokens = (bk_tokens){.source = BK_TOKENS_NONE};
+        BK_ASSERT(self->editor.tokens.colours == NULL);
+        return BLK_OK;
+    }
+    api_colours *made = api_colours_of(colours);
+    if (made->colours.document != self->editor.document) return BLK_INVALID;
+    self->editor.tokens = (bk_tokens){.source = BK_TOKENS_COLOURS, .colours = &made->colours};
+    BK_ASSERT(self->editor.tokens.colours->document == self->editor.document);
+    return BLK_OK;
 }

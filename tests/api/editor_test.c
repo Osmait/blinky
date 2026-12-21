@@ -3,6 +3,7 @@
 #define BLK_UNSTABLE
 #include "blinky.h"
 
+#include "blinky_grammars.h"
 #include "edit/closing.h"
 #include "edit/editor.h"
 #include "rules/language.h"
@@ -236,7 +237,7 @@ static void wrong_commands_are_invalid(void) {
     world self;
     world_open(&self, "é");
     TEST_CHECK(run(&self, BLK_DO_REDO + 1U) == BLK_INVALID);
-    TEST_CHECK(run_with(&self, BLK_DO_LEFT, 4096, NULL) == BLK_INVALID);
+    TEST_CHECK(run_with(&self, BLK_DO_LEFT, 8192, NULL) == BLK_INVALID);
     const blk_editor_command way = {.size = sizeof(way), .kind = BLK_DO_CASE, .way = 7};
     TEST_CHECK(blk_editor_do(self.editor, &way, NULL) == BLK_INVALID);
     const blk_editor_command middle = {.size = sizeof(middle), .kind = BLK_DO_MOVE_TO, .place = 1};
@@ -347,7 +348,7 @@ static void every_way_reaches_the_core(void) {
     world self;
     world_open(&self, "a");
     // A move with every flag, which the core reads only as it needs.
-    const blk_editor_command all = {.size = sizeof(all), .kind = BLK_DO_LEFT, .flags = 4095};
+    const blk_editor_command all = {.size = sizeof(all), .kind = BLK_DO_LEFT, .flags = 8191};
     TEST_CHECK(blk_editor_do(self.editor, &all, NULL) == BLK_OK);
     const blk_editor_command case_way = {
         .size = sizeof(case_way), .kind = BLK_DO_CASE, .way = BLK_CASE_UPPER};
@@ -364,6 +365,116 @@ static void every_way_reaches_the_core(void) {
     world_close(&self);
 }
 
+// A world with 300 lines of TypeScript and then `b = `, whose colours let a command colour 100
+// lines.
+typedef struct coloured {
+    world world;
+    blk_languages *languages;
+    blk_document_colours *colours;
+    blk_document_colours_options options;
+    uint64_t end; // Of the text.
+} coloured;
+
+static void coloured_open(coloured *self) {
+    static char text[4096];
+    static const char line[] = "a = 1;\n";
+    uint32_t at = 0;
+    for (uint32_t index = 0; index < 300U; index += 1) {
+        for (uint32_t letter = 0; letter < 7U; letter += 1) text[at + letter] = line[letter];
+        at += 7;
+    }
+    static const char last[] = "b = ";
+    for (uint32_t letter = 0; letter < sizeof(last); letter += 1) text[at + letter] = last[letter];
+    world_open(&self->world, text);
+    self->end = (uint64_t)at + 4U;
+    const blk_grammar *grammars[] = {blk_grammar_typescript()};
+    const blk_allocator allocator = app_allocator(&self->world.memory);
+    TEST_CHECK(blk_languages_create(&allocator, grammars, 1, &self->languages) == BLK_OK);
+    TEST_CHECK(blk_editor_language_set(self->world.editor, self->languages, 0) == BLK_OK);
+    self->options = (blk_document_colours_options){
+        .size = sizeof(blk_document_colours_options),
+        .command_lines = 100,
+        .language = 7,
+        .allocator = allocator,
+        .languages = self->languages,
+        .document = self->world.document,
+    };
+    TEST_CHECK(blk_document_colours_create(&self->options, &self->colours) == BLK_INVALID);
+    self->options.language = 0;
+    TEST_CHECK(blk_document_colours_create(&self->options, &self->colours) == BLK_OK);
+    TEST_CHECK(blk_editor_colours_set(self->world.editor, self->colours) == BLK_OK);
+    const blk_selection place = {.anchor = self->end, .cursor = self->end};
+    TEST_CHECK(blk_editor_select(self->world.editor, &place, 1, NULL) == BLK_OK);
+}
+
+static void coloured_close(coloured *self) {
+    TEST_CHECK(blk_editor_colours_set(self->world.editor, NULL) == BLK_OK);
+    blk_document_colours_destroy(self->colours);
+    TEST_CHECK(blk_editor_language_set(self->world.editor, NULL, BLK_LANGUAGE_UNKNOWN) == BLK_OK);
+    blk_languages_destroy(self->languages);
+    world_close(&self->world);
+}
+
+static const blk_editor_command quote = {.size = sizeof(blk_editor_command),
+    .kind = BLK_DO_TYPE,
+    .flags = BLK_HOW_KEYBOARD,
+    .text = (const uint8_t *)"'",
+    .text_bytes = 1};
+
+// A key that reads tokens waits for the colours of its line: the app colours more lines and calls
+// it again.
+static void a_key_waits_for_the_colours(void) {
+    coloured self;
+    coloured_open(&self);
+    blk_editor_answer answer = {.size = sizeof(answer)};
+    TEST_CHECK(blk_editor_do(self.world.editor, &quote, &answer) == BLK_NEEDS_TOKENS);
+    TEST_CHECK(answer.line_needed == 300);
+    TEST_CHECK(blk_document_colours_run(self.colours, 100) == 0);
+    TEST_CHECK(blk_document_colours_run(self.colours, 1000) == 1);
+    TEST_CHECK(blk_editor_do(self.world.editor, &quote, &answer) == BLK_OK);
+    TEST_CHECK(answer.line_needed == 0);
+    TEST_CHECK(run_with(&self.world, BLK_DO_RIGHT, 0, NULL) == BLK_OK);
+    selects(&self.world, self.end + 2U, self.end + 2U); // The quote closed.
+    TEST_CHECK(blk_document_colours_language_set(self.colours, 1) == BLK_INVALID);
+    TEST_CHECK(blk_document_colours_language_set(self.colours, BLK_LANGUAGE_UNKNOWN) == BLK_OK);
+    TEST_CHECK(blk_document_colours_run(self.colours, 0) == 1);
+    coloured_close(&self);
+}
+
+// Or it goes on without tokens, as Monaco with a line too far to colour: the quote does not close.
+static void a_key_goes_on_without_tokens(void) {
+    coloured self;
+    coloured_open(&self);
+    blk_editor_answer answer = {.size = sizeof(answer)};
+    TEST_CHECK(blk_editor_do(self.world.editor, &quote, &answer) == BLK_NEEDS_TOKENS);
+    blk_editor_command without = quote;
+    without.flags |= BLK_HOW_WITHOUT_TOKENS;
+    TEST_CHECK(blk_editor_do(self.world.editor, &without, &answer) == BLK_OK);
+    TEST_CHECK(run_with(&self.world, BLK_DO_RIGHT, 0, NULL) == BLK_OK);
+    selects(&self.world, self.end + 1U, self.end + 1U); // At the end: nothing closed.
+    coloured_close(&self);
+}
+
+// The colours of another document are not for this editor.
+static void colours_of_another_document_are_invalid(void) {
+    coloured self;
+    coloured_open(&self);
+    const blk_document_options options = {
+        .size = sizeof(options), .allocator = self.options.allocator, .text_bytes_max = 64};
+    blk_document *other = NULL;
+    TEST_CHECK(blk_document_create(&options, &other) == BLK_OK);
+    blk_document_colours_options others_options = self.options;
+    others_options.document = other;
+    blk_document_colours *others = NULL;
+    TEST_CHECK(blk_document_colours_create(&others_options, &others) == BLK_OK);
+    TEST_CHECK(blk_editor_colours_set(self.world.editor, others) == BLK_INVALID);
+    blk_document_colours_destroy(others);
+    TEST_CHECK(blk_document_destroy(other) == BLK_OK);
+    others_options.size = 1;
+    TEST_CHECK(blk_document_colours_create(&others_options, &others) == BLK_INVALID);
+    coloured_close(&self);
+}
+
 int main(void) {
     static const test_case cases[] = {
         TEST_CASE(what_an_app_does_all_day),
@@ -374,6 +485,9 @@ int main(void) {
         TEST_CASE(edits_of_others),
         TEST_CASE(every_setting_reaches_the_core),
         TEST_CASE(every_way_reaches_the_core),
+        TEST_CASE(a_key_waits_for_the_colours),
+        TEST_CASE(a_key_goes_on_without_tokens),
+        TEST_CASE(colours_of_another_document_are_invalid),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

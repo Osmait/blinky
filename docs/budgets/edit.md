@@ -50,9 +50,13 @@ of phase 4, a question about brackets colours every line before its place again.
 state, it forgets the ones that no line uses, and if that is not enough the line has no colours and the next one starts
 in the same state, as a line that is too long.
 
-`lines_max` by default is one line for each 8 bytes of the document. In the real code of phase 2a the states took at
-most 0.13 times the text. A file with more lines keeps colours up to `lines_max`, and the answer says so, so that the
-app makes a larger one.
+`lines_max` by default is one line for each 8 bytes of room of the document, and 1,000 more. In the real code of phase
+2a the states took at most 0.13 times the text. The lines after `lines_max` are plain.
+
+The app owns them: `blk_document_colours` is made once for each document, with its own allocation, and the editors of
+that document share it (`blk_editor_colours_set`). It follows the edits of the document by its version: when it missed
+one, it is right again only from the start. It lives longer than the editors that use it, and shorter than its
+document and its languages.
 
 ## Tokens inside a command (D15)
 
@@ -71,7 +75,7 @@ The editor reads them through one interface, with three sources:
 
 It is one struct with its kind, and not a table of functions (`src/edit/tokens.h`). When the limit of steps is not
 enough, the command changes nothing and answers `BLK_NEEDS_TOKENS` with what it needs. The app runs more steps of the
-line colours, and calls again, or calls with `is_without_tokens`. Then a line that is not ready is what Monaco calls a
+line colours (`blk_document_colours_run`), and calls again, or calls with `BLK_HOW_WITHOUT_TOKENS`. Then a line that is not ready is what Monaco calls a
 line that is not cheap to colour (`isCheapToTokenize`): what wanted its tokens is left out, as Monaco leaves it out.
 Enter keeps the indentation of the line, a pair does not close, a letter does not indent its line again, an electric
 bracket does nothing, and Tab on a blank line goes to the next stop. The bracket tree and comments, which Monaco asks

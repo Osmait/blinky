@@ -559,6 +559,8 @@ typedef struct blk_editor_answer {
     uint64_t missing_bytes;    // With BLK_LIMIT_REACHED from the document: how much to reserve.
     uint32_t undo_forgotten;   // Of the document, as `blk_answer`.
     uint32_t is_almost_full;
+    uint32_t line_needed; // With BLK_NEEDS_TOKENS: the line whose tokens were not ready.
+    uint32_t reserved;    // Zero.
 } blk_editor_answer;
 
 // The selections, which have to be places of the text. `answer` may be NULL.
@@ -657,6 +659,9 @@ blk_result blk_editor_select(
 #define BLK_HOW_WORD_ONLY 512U      // `onlyWord` of `deleteInsideWord`.
 #define BLK_HOW_DOWN 1024U          // Lines go down, or sort descending.
 #define BLK_HOW_AUTO_SAVE 2048U     // `reason: 'auto-save'` of trimming.
+// After BLK_NEEDS_TOKENS: it goes on as Monaco does with a line that is too far to colour. Enter
+// keeps the indentation, and pairs do not close.
+#define BLK_HOW_WITHOUT_TOKENS 4096U
 
 // The ways of words.
 #define BLK_WORD_START 0U
@@ -703,9 +708,43 @@ typedef struct blk_editor_command {
 } blk_editor_command;
 
 // BLK_NOTHING_TO_DO when there was nothing to do, as undo without a step, or a command that edits
-// in a read-only editor. `answer` may be NULL.
+// in a read-only editor. BLK_NEEDS_TOKENS, and nothing changed, when the tokens of a line that it
+// reads are not ready: the app colours more lines and calls it again, or calls it with
+// BLK_HOW_WITHOUT_TOKENS. `answer` may be NULL.
 blk_result blk_editor_do(
     blk_editor *editor, const blk_editor_command *command, blk_editor_answer *answer);
+
+// The colours of the lines of a document, for the commands that read tokens: the state of Monarch
+// before each line, and up to which line it is right. It follows the edits of its document, and
+// the editors of that document share it. Without it, a command reads no tokens.
+typedef struct blk_document_colours blk_document_colours;
+
+typedef struct blk_document_colours_options {
+    uint32_t size; // sizeof(blk_document_colours_options)
+    uint32_t
+        lines_max; // Lines after it are plain. Zero is one for each 8 bytes of room, and 1,000.
+    uint32_t command_lines; // That one command may colour: 1,000.
+    uint32_t language;      // Or BLK_LANGUAGE_UNKNOWN.
+    blk_allocator allocator;
+    const blk_languages *languages; // They live longer.
+    blk_document *document;         // It lives longer.
+} blk_document_colours_options;
+
+// **Allocates**, once, 1.6 MiB and 4 bytes for each line. `*colours` lives until it is destroyed.
+blk_result blk_document_colours_create(
+    const blk_document_colours_options *options, blk_document_colours **colours);
+
+// The editors that use them leave them first.
+void blk_document_colours_destroy(blk_document_colours *colours);
+
+// Another language, from the start of the text.
+blk_result blk_document_colours_language_set(blk_document_colours *colours, uint32_t language);
+
+// Colours up to `lines` more lines. 1 when every line is right, as Monaco after the tokenizer ends.
+uint32_t blk_document_colours_run(blk_document_colours *colours, uint32_t lines);
+
+// The colours that the commands of an editor read, of the same document. NULL for none.
+blk_result blk_editor_colours_set(blk_editor *editor, blk_document_colours *colours);
 #ifdef __cplusplus
 }
 #endif
