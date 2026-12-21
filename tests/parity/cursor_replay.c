@@ -9,6 +9,7 @@
 #include "edit/closing.h"
 #include "edit/cursor.h"
 #include "edit/editor.h"
+#include "edit/executor.h"
 #include "edit/moves.h"
 #include "json.h"
 #include "parity/grammar_record.h"
@@ -295,9 +296,9 @@ static void editor_open(editor_slot *slot, model *of, const bk_editor_settings *
 // ---------------------------------------------------------------------------------------- Places
 
 // Monaco: `TextModel.validatePosition`, from one and in units of UTF-16.
-static bk_spot spot_of(const bk_editor *editor, int64_t line, int64_t column) {
-    const bk_reader reader = bk_document_reader(editor->document);
-    const bk_moves moves = {.reader = &reader, .tab_size = editor->settings.tab_size};
+static bk_spot spot_in(bk_document *document, int64_t line, int64_t column) {
+    const bk_reader reader = bk_document_reader(document);
+    const bk_moves moves = {.reader = &reader, .tab_size = 4};
     const uint32_t count = bk_line_count(&reader);
     if (line < 1) return (bk_spot){.line = {0}, .column = 0};
     if (line > (int64_t)count) {
@@ -307,6 +308,10 @@ static bk_spot spot_of(const bk_editor *editor, int64_t line, int64_t column) {
     const bk_line at_line = {(uint32_t)line - 1U};
     const uint32_t units = column < 1 ? 0 : (uint32_t)(column - 1);
     return (bk_spot){.line = at_line, .column = bk_moves_column_of_units(&moves, at_line, units)};
+}
+
+static bk_spot spot_of(const bk_editor *editor, int64_t line, int64_t column) {
+    return spot_in(editor->document, line, column);
 }
 
 static bk_spot spot_read(const json *record, const bk_editor *editor, uint32_t node) {
@@ -666,7 +671,7 @@ static bool options_known(const json *record, uint32_t step) {
 
 static const char *const outcomes[] = {"text", "newline_is", "indentation", "language_is",
     "language", "cursors", "model", "dispose", "select", "type", "undo", "redo", "input_mode",
-    "paste", "cut", "shift", "composing", "compose"};
+    "paste", "cut", "shift", "composing", "compose", "model_edits"};
 
 // `EditorAutoIndentStrategy`, in its order.
 static const bk_indent_level level_of[] = {
@@ -717,6 +722,22 @@ static bool made_read(
 }
 
 // Whether every step of the test can be played here.
+// The tokens that a test registered, line by line, as [start, type, language]. Without a source of
+// tokens (D15) every token is plain, which is type 0, `StandardTokenType.Other`; their languages
+// are the one of the editor, as `docs/DIVERGENCES.md` says for comments.
+static bool tokens_are_plain(const json *record, uint32_t step) {
+    items lines = items_of(record, at(record, step, 2));
+    for (uint32_t line = items_next(record, &lines); line != JSON_NONE;
+        line = items_next(record, &lines)) {
+        items tokens = items_of(record, line);
+        for (uint32_t token = items_next(record, &tokens); token != JSON_NONE;
+            token = items_next(record, &tokens)) {
+            if (number(record, at(record, token, 1)) != 0) return false;
+        }
+    }
+    return true;
+}
+
 static bool test_known(const json *record, uint32_t steps) {
     items each = items_of(record, steps);
     for (uint32_t step = items_next(record, &each); step != JSON_NONE;
@@ -739,6 +760,13 @@ static bool test_known(const json *record, uint32_t steps) {
         }
         if (json_is_text(record, kind, "options")) {
             if (options_known(record, step)) continue;
+            return false;
+        }
+        // A tokenizer of the test: what it gives comes in the steps `tokens`.
+        if (json_is_text(record, kind, "colours")) continue;
+        if (json_is_text(record, kind, "tokens")) {
+            if (tokens_are_plain(record, step)) continue;
+            reason_add("step", record, kind);
             return false;
         }
         bool is_known = false;
@@ -1006,6 +1034,52 @@ static bk_selection selection_read(const json *record, const bk_editor *editor, 
     };
 }
 
+// `model.applyEdits`, from outside of every editor: their cursors follow their anchors. Monaco
+// takes the edits in any order.
+static void model_edits_step(const json *record, uint32_t step) {
+    static char written[TEXT_BYTES_MAX];
+    char name[8];
+    name_read(record, at(record, step, 1), name);
+    model *of = model_named(name);
+    TEST_CHECK(of != NULL);
+    const bk_reader reader = bk_document_reader(of->document);
+    const uint32_t list = at(record, step, 2);
+    blk_edit edits[16];
+    uint32_t count = 0;
+    uint32_t written_bytes = 0;
+    items each = items_of(record, list);
+    for (uint32_t item = items_next(record, &each); item != JSON_NONE;
+        item = items_next(record, &each)) {
+        TEST_CHECK(count < 16U);
+        const bk_spot start = spot_in(
+            of->document, number(record, at(record, item, 0)), number(record, at(record, item, 1)));
+        const bk_spot end = spot_in(
+            of->document, number(record, at(record, item, 2)), number(record, at(record, item, 3)));
+        const uint32_t text = at(record, item, 4);
+        TEST_CHECK(written_bytes + json_text(record, text, NULL, 0) <= sizeof(written));
+        const uint32_t size = json_text(
+            record, text, &written[written_bytes], (uint32_t)sizeof(written) - written_bytes);
+        blk_edit edit = {.start = bk_executor_byte(&reader, start),
+            .end = bk_executor_byte(&reader, end),
+            .text = (const uint8_t *)&written[written_bytes],
+            .text_bytes = size,
+            .flags = record->nodes[at(record, item, 5)].kind == JSON_TRUE ? BLK_EDIT_MOVES_ANCHORS
+                                                                          : 0U};
+        written_bytes += size;
+        uint32_t index = count;
+        while (index > 0 && edits[index - 1U].start > edit.start) {
+            edits[index] = edits[index - 1U];
+            index -= 1;
+        }
+        edits[index] = edit;
+        count += 1;
+    }
+    const bk_edit_batch batch = {.edits = edits, .count = count, .forgets = true};
+    bk_answer answer;
+    const bk_result result = bk_document_edit(of->document, &batch, &answer);
+    TEST_CHECK(result == BK_OK || result == BK_NOTHING_TO_DO);
+}
+
 static void select_step(const json *record, uint32_t step) {
     editor_slot *slot = editor_of(record, step);
     const uint32_t list = at(record, step, 2);
@@ -1057,6 +1131,8 @@ static void dispose_step(const json *record, uint32_t step) {
         model_close(closed);
         return;
     }
+    // A model that was disposed already: Monaco does nothing.
+    if (name[0] == 'm') return;
     editor_slot *slot = editor_named(name);
     TEST_CHECK(slot != NULL);
     editor_close(slot);
@@ -1267,6 +1343,8 @@ static void step_play(const json *record, uint32_t step) {
         model_undo_step(record, step, json_is_text(record, kind, "redo"));
     } else if (json_is_text(record, kind, "select")) {
         select_step(record, step);
+    } else if (json_is_text(record, kind, "model_edits")) {
+        model_edits_step(record, step);
     } else if (json_is_text(record, kind, "cursors")) {
         cursors_step(record, step);
     } else if (json_is_text(record, kind, "dispose")) {

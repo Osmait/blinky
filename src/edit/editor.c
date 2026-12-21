@@ -38,12 +38,14 @@
 
 #define EDITOR_NO_ANCHOR UINT32_MAX
 
+static void editor_track(bk_editor *editor);
+
 bk_editor bk_editor_create(bk_arena *arena, const bk_editor_options *options) {
     BK_ASSERT(options->settings.tab_size > 0);
     BK_ASSERT(options->settings.cursors_limit > 0);
     BK_ASSERT(options->cursors_max < UINT32_MAX / 4U);
     const uint64_t anchors = 2U * (uint64_t)options->cursors_max;
-    return (bk_editor){
+    bk_editor editor = {
         .document = options->document,
         .settings = options->settings,
         .cursors = bk_cursors_create(arena, options->cursors_max),
@@ -89,6 +91,10 @@ bk_editor bk_editor_create(bk_arena *arena, const bk_editor_options *options) {
         .has_focus = false,
         .has_column_select = false,
     };
+    // The cursor follows edits from its start, as the tracked range of a cursor of Monaco. Only
+    // the measure of an arena has no document to place it in.
+    if (!bk_arena_is_measuring(arena)) editor_track(&editor);
+    return editor;
 }
 
 static bk_moves editor_moves(const bk_editor *editor, const bk_reader *reader) {
