@@ -105,6 +105,13 @@ static void look(world *self) {
         TEST_CHECK(blk_text_place(text, selections[index].anchor, &place) == BLK_OK);
         TEST_CHECK(blk_text_place(text, selections[index].cursor, &place) == BLK_OK);
     }
+    blk_copied copied[CURSORS_MAX];
+    const uint32_t parts = blk_editor_copied(self->editor, copied, CURSORS_MAX);
+    TEST_CHECK(parts <= count);
+    for (uint32_t index = 0; index < parts; index += 1) {
+        TEST_CHECK(copied[index].start <= copied[index].end);
+        TEST_CHECK(copied[index].end <= self->now.size);
+    }
     blk_snippet_state state = {.size = sizeof(state)};
     TEST_CHECK(blk_editor_snippet_state(self->editor, &state) == BLK_OK);
     TEST_CHECK(state.is_open == 1 || state.options_count == 0);
@@ -136,8 +143,9 @@ static void judge(
 static void act_command(world *self) {
     blk_piece pieces[PIECES_MAX];
     blk_editor_command command = {.size = sizeof(command),
-        .kind = take(self) % (BLK_DO_SNIPPET_LEAVE + 1U),
+        .kind = take(self) % (BLK_DO_UNUSUAL_BREAKS + 1U),
         .place = take_place(self)};
+    if (command.kind == BLK_DO_DROP) command.from = take_place(self);
     const uint32_t shape = take(self);
     if ((shape & 1U) != 0) command.flags = (take(self) << 5U) ^ take(self);
     if ((shape & 2U) != 0) command.count = take(self);
@@ -248,7 +256,7 @@ static void act_beside(world *self) {
 static blk_editor_settings take_settings(world *self) {
     const uint32_t flags = (take(self) << 8U) | take(self);
     return (blk_editor_settings){.size = sizeof(blk_editor_settings),
-        .flags = flags % (2U * BLK_SETTING_PASTE_STRINGS_KEPT),
+        .flags = flags % (2U * BLK_SETTING_TRIMS_ON_DELETE),
         .tab_size = take(self) % 9U,
         .indent_size = take(self) % 9U,
         .cursors_limit = take(self) % (CURSORS_MAX + 1U),

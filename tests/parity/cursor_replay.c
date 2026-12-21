@@ -394,6 +394,12 @@ typedef struct command_name {
 
 // The commands with no arguments, or with only a position.
 static const command_name command_names[] = {
+    {"editor.action.setSelectionAnchor", BK_DO_MARK_SET, false},
+    {"editor.action.goToSelectionAnchor", BK_DO_MARK_GO, false},
+    {"editor.action.selectFromAnchorToCursor", BK_DO_MARK_SELECT, false},
+    {"editor.action.cancelSelectionAnchor", BK_DO_MARK_CANCEL, false},
+    {"editor.action.insertFinalNewLine", BK_DO_FINAL_BREAK, false},
+    {"blinky.unusualBreaks", BK_DO_UNUSUAL_BREAKS, false},
     {"deleteLeft", BK_DO_DELETE_LEFT, false},
     {"deleteRight", BK_DO_DELETE_RIGHT, false},
     {"tab", BK_DO_TAB, false},
@@ -612,6 +618,30 @@ static void pasted_read(
     command->selections_count = 1;
 }
 
+// The commands of `small-own.test.js`, which Monaco has only behind the mouse, a worker or an
+// event.
+static bool small_read(
+    const json *record, uint32_t name, uint32_t args, const bk_editor *editor, bk_do *command) {
+    const bool is_nothing = json_is_text(record, name, "blinky.dropNothing");
+    if (is_nothing || json_is_text(record, name, "blinky.drop")) {
+        command->kind = is_nothing ? BK_DO_DROP_NOTHING : BK_DO_DROP;
+        if (editor != NULL) {
+            command->spot = spot_read(record, editor, json_member(record, args, "to"));
+            if (!is_nothing)
+                command->from = spot_read(record, editor, json_member(record, args, "from"));
+        }
+        command->is_selecting = is_nothing && flag_of(record, args, "isSelecting");
+        command->is_copying = !is_nothing && flag_of(record, args, "isCopying");
+        return true;
+    }
+    if (json_is_text(record, name, "blinky.value")) {
+        const bool is_next = flag_of(record, args, "isNext");
+        command->kind = is_next ? BK_DO_VALUE_NEXT : BK_DO_VALUE_PREVIOUS;
+        return true;
+    }
+    return false;
+}
+
 static bool command_read(
     const json *record, uint32_t step, const bk_editor *editor, bk_do *command) {
     const uint32_t name = at(record, step, 2);
@@ -623,6 +653,7 @@ static bool command_read(
         pasted_read(record, editor, args, command);
         return true;
     }
+    if (small_read(record, name, args, editor, command)) return true;
     if (json_is_text(record, name, "columnSelect")) {
         command->kind = BK_DO_COLUMN_SELECT;
         if (editor != NULL)
@@ -713,7 +744,7 @@ static const char *const editor_options[] = {"stickyTabStops", "multiCursorMerge
     "autoClosingComments", "autoClosingOvertype", "autoClosingDelete", "autoSurround",
     "multiCursorPaste", "emptySelectionClipboard", "overtypeOnPaste", "wordSeparators", "comments",
     "readOnly", "autoIndentOnPaste", "autoIndentOnPasteWithinString", "selectedTextMatchMode",
-    "hasTextFocus"};
+    "hasTextFocus", "trimWhitespaceOnDelete"};
 
 static bool editor_options_known(const json *record, uint32_t options) {
     if (is_null(record, options)) return true;
@@ -1118,6 +1149,8 @@ static void editor_options_read(
     const uint32_t lines = json_member(record, options, "emptySelectionClipboard");
     if (lines != JSON_NONE)
         settings->is_cutting_lines = flag_of(record, options, "emptySelectionClipboard");
+    if (json_member(record, options, "trimWhitespaceOnDelete") != JSON_NONE)
+        settings->is_trimming_on_delete = flag_of(record, options, "trimWhitespaceOnDelete");
     const uint32_t comments = json_member(record, options, "comments");
     if (comments != JSON_NONE) {
         if (json_member(record, comments, "insertSpace") != JSON_NONE)

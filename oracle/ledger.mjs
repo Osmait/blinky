@@ -210,16 +210,36 @@ const mine = [ // What is here and is not a folder of `contrib`, with its tests.
 	['words, indentation, Enter and pairs of each language', 'src/rules/language.h', 'language_test', '2a'],
 ].map(([name, where, checks, phase = '1']) => ({ name, phase, state: name === 'graphemes' ? 'different' : 'ported', here: where, tests: checks,
 	why: name === 'graphemes' ? 'UAX #29 whole: docs/DIVERGENCES.md' : undefined }));
+// The folders of `contrib` and the options that are here, with where they are and what checks them.
+const done = {
+	anchorSelect: ['src/edit/mark.h', 'mark_test, cursor_replay'],
+	caretOperations: ['src/edit/lines.h', 'lines_test, cursor_replay'],
+	clipboard: ['src/edit/paste.h', 'paste_test, cursor_replay'],
+	comment: ['src/edit/comments.h', 'comments_test, cursor_replay'],
+	cursorUndo: ['src/edit/cursor_undo.h', 'cursor_undo_test, cursor_replay'],
+	dnd: ['src/edit/drop.h', 'drop_test, cursor_replay'],
+	inPlaceReplace: ['src/edit/value.h', 'value_test, next_value_test, cursor_replay'],
+	indentation: ['src/edit/indentation.h', 'indentation_test, indent_test, cursor_replay'],
+	insertFinalNewLine: ['src/edit/trim.h', 'trim_test, cursor_replay'],
+	lineSelection: ['src/edit/moves.h', 'moves_test, cursor_replay'],
+	linesOperations: ['src/edit/lines.h', 'lines_test, trim_test, cases_test, cursor_replay'],
+	multicursor: ['src/edit/occurrences.h', 'occurrences_test, cursor_replay'],
+	snippet: ['src/edit/snippets.h', 'snippets_test, snippet_*_test, snippet_replay, cursor_replay'],
+	unusualLineTerminators: ['src/edit/trim.h', 'breaks_test, trim_test, cursor_replay'],
+	wordOperations: ['src/edit/words.h', 'words_test, cursor_replay'],
+	wordPartOperations: ['src/edit/words.h', 'words_test, cursor_replay'],
+};
 const contrib = fs.readdirSync(path.join(source, 'editor/contrib')).sort().map(name => {
 	const [phase, state] = placed(phaseOfFeature(name));
-	return { name, phase, state };
+	if (!done[name]) { return { name, phase, state }; }
+	return { name, phase, state: 'ported', here: done[name][0], tests: done[name][1] };
 });
 const options = fs.readFileSync(path.join(source, 'editor/common/config/editorOptions.ts'), 'utf8')
 	.match(/export const enum EditorOption \{([^}]*)\}/)[1].replace(/\/\/.*/g, '').match(/\w+/g);
 // What an option changes in the core. The others only change how the app paints, or when it asks.
 const phaseOfOption = {
 	'2b': ['autoClosingBrackets', 'autoClosingComments', 'autoClosingDelete', 'autoClosingOvertype', 'autoClosingQuotes', 'autoIndent',
-		'autoIndentOnPaste', 'autoIndentOnPasteWithinString', 'autoSurround', 'columnSelection', 'comments', 'doubleClickSelectsBlock',
+		'autoIndentOnPaste', 'autoIndentOnPasteWithinString', 'autoSurround', 'columnSelection', 'comments',
 		'dragAndDrop', 'emptySelectionClipboard', 'linkedEditing', 'multiCursorLimit', 'multiCursorMergeOverlapping', 'multiCursorPaste',
 		'overtypeOnPaste', 'readOnly', 'selectedTextMatchMode', 'stickyTabStops', 'trimWhitespaceOnDelete', 'unusualLineTerminators',
 		'useTabStops', 'wordSegmenterLocales', 'wordSeparators'],
@@ -228,7 +248,7 @@ const phaseOfOption = {
 		'renderFinalNewline', 'renderWhitespace', 'revealHorizontalRightPadding', 'scrollBeyondLastColumn', 'scrollBeyondLastLine',
 		'stopRenderingLineAfter', 'wordBreak', 'wordWrap', 'wordWrapBreakAfterCharacters', 'wordWrapBreakBeforeCharacters', 'wordWrapColumn',
 		'wordWrapOverride1', 'wordWrapOverride2', 'wrapOnEscapedLineFeeds', 'wrappingIndent', 'wrappingInfo', 'wrappingStrategy'],
-	'4': ['bracketPairColorization', 'colorDecorators', 'colorDecoratorsLimit', 'defaultColorDecorators', 'folding', 'foldingImportsByDefault',
+	'4': ['bracketPairColorization', 'colorDecorators', 'colorDecoratorsLimit', 'defaultColorDecorators', 'doubleClickSelectsBlock', 'folding', 'foldingImportsByDefault',
 		'foldingMaximumRegions', 'foldingStrategy', 'guides', 'links', 'matchBrackets', 'occurrencesHighlight', 'selectionHighlight',
 		'selectionHighlightMaxLength', 'selectionHighlightMultiline', 'smartSelect', 'stickyScroll', 'unicodeHighlighting'],
 	'5a': ['find'],
@@ -236,6 +256,9 @@ const phaseOfOption = {
 		'inlayHints', 'inlineSuggest', 'lightbulb', 'occurrencesHighlightFromAllProviders', 'parameterHints', 'quickSuggestions', 'renameOnType',
 		'snippetSuggestions', 'suggest', 'suggestOnTriggerCharacters', 'suggestSelection', 'tabCompletion'],
 };
+// Every option of 2b is a setting of the editor, or a command that the app gives to the mouse, but these.
+const optionsLeft = ['linkedEditing'];
+const optionDifferent = { wordSegmenterLocales: 'Words of languages without spaces: docs/DIVERGENCES.md' };
 const unknownOption = Object.values(phaseOfOption).flat().find(name => !options.includes(name));
 if (unknownOption) { throw new Error(`Monaco has no option ${unknownOption}`); }
 
@@ -246,7 +269,9 @@ const ledger = {
 	features: [...mine, ...contrib],
 	options: options.map(name => {
 		const [phase, state] = placed(Object.keys(phaseOfOption).find(each => phaseOfOption[each].includes(name)) ?? 'app');
-		return { name, phase, state };
+		if (optionDifferent[name]) { return { name, phase, state: 'different', why: optionDifferent[name] }; }
+		if (phase !== '2b' || optionsLeft.includes(name)) { return { name, phase, state }; }
+		return { name, phase, state: 'ported', here: 'include/blinky.h', tests: 'api_editor_test, cursor_replay' };
 	}),
 	tests: [...groups.values()],
 };

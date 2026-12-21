@@ -49,6 +49,10 @@ const added = {
 		+ `__cursor.contribution(AutoIndentOnPaste.prototype, 'trigger', 'autoIndentOnPaste');`,
 	'vs/editor/contrib/multicursor/browser/multicursor.js': `__cursor.commandClass(MultiCursorSelectionControllerAction.prototype, 'run'); `
 		+ `__cursor.commandClass(InsertCursorAbove.prototype, 'run'); __cursor.commandClass(InsertCursorBelow.prototype, 'run');`,
+	'vs/editor/contrib/anchorSelect/browser/anchorSelect.js':
+		['setSelectionAnchor', 'goToSelectionAnchor', 'selectFromAnchorToCursor', 'cancelSelectionAnchor'].map(name =>
+			`__cursor.contribution(SelectionAnchorController.prototype, '${name}', 'editor.action.${name}');`).join(' '),
+	'vs/editor/contrib/insertFinalNewLine/browser/insertFinalNewLine.js': `__cursor.commandClass(InsertFinalNewLineAction.prototype, 'run');`,
 	'vs/editor/contrib/find/browser/findState.js': '__cursor.findState(FindReplaceState.prototype);',
 	'vs/editor/contrib/find/browser/findController.js': '__cursor.findController(CommonFindController.prototype);',
 	'vs/editor/contrib/snippet/browser/snippetController2.js': '__cursor.snippets(SnippetController2.prototype);',

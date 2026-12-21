@@ -748,7 +748,9 @@ bk_selection bk_executor_selection(const bk_executor *executor, uint32_t command
         BK_ASSERT(done->lines == 0);
         BK_ASSERT(done->bytes <= 0);
         bk_spot end = first->new_end;
-        BK_ASSERT((int64_t)end.column + done->bytes >= (int64_t)first->new_start.column);
+        const bool is_one_line = end.line.at == first->new_start.line.at;
+        const uint32_t least = is_one_line ? first->new_start.column : 0U;
+        BK_ASSERT((int64_t)end.column + done->bytes >= (int64_t)least);
         end.column = (uint32_t)((int64_t)end.column + done->bytes);
         selection = (bk_selection){.anchor = first->new_start, .place = end};
     } else if (done->after == BK_AFTER_MOVED) {

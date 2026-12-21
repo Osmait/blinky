@@ -184,10 +184,65 @@ static void too_many_lines_are_a_limit(void) {
     world_close(&self);
 }
 
+// Separators of lines and paragraphs go, also where chunks of the text meet, and the letters that
+// start as they do stay.
+static void unusual_breaks_go(void) {
+    static const char *const pieces[] = {
+        "a", "\n", "\xE2\x80\xA8", "\xE2\x80\xA9", "\xE2\x80\xA7", "\xE2\x82\xA8", "\xC3\xA9"};
+    test_random random = {.state = 9};
+    for (uint32_t round = 0; round < ROUNDS; round += 1) {
+        char text[TEXT_MAX] = "";
+        char wanted[TEXT_MAX] = "";
+        uint32_t breaks = 0;
+        for (uint32_t count = test_random_next(&random) % 40U; count > 0; count -= 1) {
+            const uint32_t kind = test_random_next(&random) % 7U;
+            text_append(text, pieces[kind]);
+            const bool is_unusual = kind == 2 || kind == 3;
+            if (is_unusual) breaks += 1;
+            if (!is_unusual) text_append(wanted, pieces[kind]);
+        }
+        world self;
+        world_open(&self, text, 8);
+        const bk_do command = {.kind = BK_DO_UNUSUAL_BREAKS};
+        const bk_result result = bk_editor_do(&self.editor, &command).result;
+        const bk_reader reader = bk_document_reader(self.document);
+        if (breaks > 8U) {
+            TEST_CHECK(result == BK_LIMIT_REACHED);
+            app_text_check(&reader, text);
+        } else {
+            TEST_CHECK(result == (breaks == 0 ? BK_NOTHING_TO_DO : BK_OK));
+            app_text_check(&reader, wanted);
+        }
+        world_close(&self);
+    }
+}
+
+static void a_final_break_keeps_the_selection(void) {
+    world self;
+    world_open(&self, "a\nbc", 8);
+    // At the end of the text, an empty selection stays before the line break.
+    const bk_selection end = {.anchor = {{1}, 2}, .place = {{1}, 2}};
+    (void)bk_editor_select(&self.editor, &end, 1);
+    const bk_do command = {.kind = BK_DO_FINAL_BREAK};
+    TEST_CHECK(bk_editor_do(&self.editor, &command).result == BK_OK);
+    bk_reader reader = bk_document_reader(self.document);
+    app_text_check(&reader, "a\nbc\n");
+    bk_selection after = {0};
+    TEST_CHECK(bk_editor_selections(&self.editor, &after, 1) == 1);
+    TEST_CHECK(bk_spot_is_same(after.place, end.place));
+    // Another one, although there is one: Monaco does not look.
+    TEST_CHECK(bk_editor_do(&self.editor, &command).result == BK_OK);
+    reader = bk_document_reader(self.document);
+    app_text_check(&reader, "a\nbc\n\n");
+    world_close(&self);
+}
+
 int main(void) {
     static const test_case cases[] = {
         TEST_CASE(the_text_is_the_model),
         TEST_CASE(too_many_lines_are_a_limit),
+        TEST_CASE(unusual_breaks_go),
+        TEST_CASE(a_final_break_keeps_the_selection),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

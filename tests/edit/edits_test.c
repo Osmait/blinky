@@ -182,7 +182,8 @@ static void a_read_only_editor_edits_nothing(void) {
     for (uint32_t kind = BK_DO_TYPE; kind <= BK_DO_EDITS; kind += 1) {
         // These only select, as in Monaco, where a read-only editor still has them.
         const bool is_move = kind == BK_DO_CURSOR_UNDO || kind == BK_DO_CURSOR_REDO ||
-                             (kind >= BK_DO_ADD_NEXT_MATCH && kind <= BK_DO_SELECT_MATCHES);
+                             (kind >= BK_DO_ADD_NEXT_MATCH && kind <= BK_DO_SELECT_MATCHES) ||
+                             (kind >= BK_DO_MARK_SET && kind <= BK_DO_DROP_NOTHING);
         if (is_move || kind == BK_DO_EDITS) continue;
         const bk_do command = {.kind = (bk_do_kind)kind,
             .text = (const uint8_t *)"y",

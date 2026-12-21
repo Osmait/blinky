@@ -153,6 +153,9 @@ typedef struct bk_editor_settings {
     bool is_cutting_lines;  // As `emptySelectionClipboard`: an empty selection cuts its line. True.
     bool is_comment_spaced; // As `comments.insertSpace`: a space after the mark of a comment. True.
     bool is_comment_skipping_blank; // As `comments.ignoreEmptyLines`. True.
+    // As `trimWhitespaceOnDelete`: deleting a line break to the right takes the indentation of the
+    // next line. False.
+    bool is_trimming_on_delete;
     bool is_read_only; // As `readOnly`: commands that edit do nothing, and cursors still move.
     bk_match_mode match_mode; // As `selectedTextMatchMode`. BK_MATCH_FIND.
     // Of the app, for sorting lines, as `Intl.Collator`. NULL compares code points.
@@ -275,6 +278,8 @@ typedef struct bk_editor {
     // A sequence that waits for tokens: until it continues or cancels, the editor does nothing else
     // and its document is locked. Its range is what the paste wrote.
     bk_selection sequence;
+    bk_anchor mark; // `SelectionAnchorController`, while `has_mark`.
+    bool has_mark;
     bool is_in_sequence;
     bool has_focus; // Undo gives back the selections it saved, and not the ones of the anchors.
     bool has_text_focus; // `hasTextFocus`: find, and not the editor, has what occurrences search.
@@ -404,6 +409,16 @@ typedef enum bk_do_kind {
     BK_DO_SNIPPET_PREVIOUS,    // `prev`. At the first place, it is selected again.
     BK_DO_SNIPPET_FINISH,      // `finish`: next until the last one.
     BK_DO_SNIPPET_LEAVE,       // `cancel(true)`: it ends, and only the primary cursor stays.
+    BK_DO_MARK_SET,            // `editor.action.setSelectionAnchor`: at the primary cursor.
+    BK_DO_MARK_GO,             // `editor.action.goToSelectionAnchor`.
+    BK_DO_MARK_SELECT,         // `editor.action.selectFromAnchorToCursor`.
+    BK_DO_MARK_CANCEL,         // `editor.action.cancelSelectionAnchor`.
+    BK_DO_DROP_NOTHING,        // The button went up at `spot`, on a selection, without a drag.
+    BK_DO_DROP,                // `DragAndDropCommand`: the selection at `from` goes to `spot`.
+    BK_DO_VALUE_PREVIOUS,      // `editor.action.inPlaceReplace.up`.
+    BK_DO_VALUE_NEXT,          // `editor.action.inPlaceReplace.down`.
+    BK_DO_FINAL_BREAK,         // `editor.action.insertFinalNewLine`.
+    BK_DO_UNUSUAL_BREAKS,      // `removeUnusualLineTerminators`.
     BK_DO_SNIPPET,             // `insert` or `apply` of `SnippetController2`: `snippet`.
     BK_DO_INDENT_PASTED, // `AutoIndentOnPaste.trigger`: of the range in `selections`, which is one.
     BK_DO_EDITS,         // `executeEdits`: `edits` of the app, and then `selections` if any.
@@ -415,6 +430,7 @@ typedef struct bk_do {
     bk_do_kind kind;
     uint32_t count;   // Of units or lines. Zero is one.
     bk_spot spot;     // Where the mouse is.
+    bk_spot from;     // Of BK_DO_DROP: where the drag started.
     uint32_t visible; // The visible column of the mouse, for column selection.
     bool is_selecting;
     bool is_sticky;
@@ -438,6 +454,7 @@ typedef struct bk_do {
     bk_case_way case_way;
     bk_comment_way comment_way;
     bool is_auto_save; // `reason: 'auto-save'`: the cursors keep the blanks before them.
+    bool is_copying;   // Of BK_DO_DROP: the text also stays where it was.
     // Instead of BK_NEEDS_TOKENS, what wanted tokens that are not ready is left out, as Monaco does
     // on a line that it would not colour (`docs/budgets/edit.md`).
     bool is_without_tokens;

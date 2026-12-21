@@ -75,6 +75,10 @@ set(blinky_sources
   src/edit/comments.c
   src/edit/cursor_undo.c
   src/edit/trim.c
+  src/edit/drop.c
+  src/edit/mark.c
+  src/edit/next_value.c
+  src/edit/value.c
   src/edit/lines.c
   src/edit/words.c
   src/rules/grammar.c
@@ -91,6 +95,7 @@ set(blinky_sources
   src/text/anchors.c
   src/text/append.c
   src/text/blocks.c
+  src/text/breaks.c
   src/text/document.c
   src/text/edit.c
   src/text/graphemes.c

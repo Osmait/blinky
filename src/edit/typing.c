@@ -128,6 +128,18 @@ bk_done bk_typing_run(bk_editor *editor, bk_edit_kind kind) {
     return done;
 }
 
+bk_done bk_typing_run_alone(bk_editor *editor) {
+    const uint32_t count = editor->cursors.count;
+    BK_ASSERT(count > 0);
+    BK_ASSERT(editor->executor.commands_count == 1);
+    bk_document_group_close(editor->document);
+    editor->cursors.count = 1;
+    const bk_done done = bk_typing_run(editor, BK_EDIT_OTHER);
+    if (done.result != BK_OK) editor->cursors.count = count;
+    bk_document_group_close(editor->document);
+    return done;
+}
+
 // `ReplaceOvertypeCommand`: the text also takes the place of as many units of UTF-16 after the
 // selection, less one if it is not empty, without going past its line.
 bk_selection bk_typing_overtype(
@@ -696,6 +708,19 @@ static bk_selection typing_left_range(
     return (bk_selection){.anchor = start, .place = spot};
 }
 
+// `getDeleteRightRange`: up to where `deleteRight` deletes from an empty selection. With
+// `trimWhitespaceOnDelete`, from the end of a line with text to the text of the next one.
+static bk_spot typing_right_end(const bk_editor *editor, const bk_moves *moves, bk_spot place) {
+    bk_spot end = bk_moves_right_spot(moves, place);
+    BK_ASSERT(bk_spot_compare(place, end) <= 0);
+    BK_ASSERT(end.line.at <= place.line.at + 1U);
+    if (!editor->settings.is_trimming_on_delete || end.line.at == place.line.at) return end;
+    const uint32_t first_text = bk_moves_first_text(moves, end.line);
+    const bool has_text = bk_moves_first_text(moves, place.line) != UINT32_MAX;
+    if (has_text && first_text != UINT32_MAX) end.column = first_text;
+    return end;
+}
+
 // `deleteLeft` and `deleteRight`. A new group of undo starts when the kind of edit changes, or
 // when a line break goes.
 static bk_done typing_delete(bk_editor *editor, bool is_left) {
@@ -716,7 +741,7 @@ static bk_done typing_delete(bk_editor *editor, bool is_left) {
         } else if (is_left) {
             range = typing_left_range(editor, &moves, selection);
         } else if (bk_selection_is_empty(&selection)) {
-            range.anchor = bk_moves_right_spot(&moves, selection.place);
+            range.anchor = typing_right_end(editor, &moves, selection.place);
         }
         if (range.anchor.line.at != range.place.line.at) ends_group = true;
         bk_executor_command(&editor->executor, selection, BK_AFTER_END);

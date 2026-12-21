@@ -14,10 +14,12 @@
 #include "edit/cursor.h"
 #include "edit/cursor_undo.h"
 #include "edit/cursors.h"
+#include "edit/drop.h"
 #include "edit/edits.h"
 #include "edit/executor.h"
 #include "edit/indentation.h"
 #include "edit/lines.h"
+#include "edit/mark.h"
 #include "edit/moves.h"
 #include "edit/occurrences.h"
 #include "edit/paste.h"
@@ -28,6 +30,7 @@
 #include "edit/trim.h"
 #include "edit/typing.h"
 #include "edit/undo.h"
+#include "edit/value.h"
 #include "edit/words.h"
 #include "rules/grammar.h"
 #include "rules/language.h"
@@ -565,6 +568,7 @@ void bk_editor_leave(bk_editor *editor) {
     BK_ASSERT(editor->closed.count <= editor->closed.count_max);
     bk_closed_clear(editor);
     bk_snippets_end(editor);
+    bk_mark_end(editor);
     editor_untrack(editor);
     BK_ASSERT(editor->closed.count == 0);
     BK_ASSERT(editor->anchors_count == 0);
@@ -737,16 +741,32 @@ static bk_done editor_cursor_undo(bk_editor *editor, bool is_redo) {
     return bk_editor_take(editor);
 }
 
+// The small contributions, each one a command or a few.
+static bk_done editor_small(bk_editor *editor, const bk_do *command) {
+    const bk_do_kind kind = command->kind;
+    BK_ASSERT(kind >= BK_DO_MARK_SET);
+    BK_ASSERT(kind <= BK_DO_UNUSUAL_BREAKS);
+    if (kind <= BK_DO_MARK_CANCEL) return bk_mark_do(editor, command);
+    if (kind == BK_DO_DROP_NOTHING) return bk_drop_nothing(editor, command);
+    if (kind == BK_DO_DROP) return bk_drop_do(editor, command);
+    if (kind == BK_DO_FINAL_BREAK) return bk_trim_final_break(editor);
+    if (kind == BK_DO_UNUSUAL_BREAKS) return bk_trim_unusual_breaks(editor);
+    return bk_value_do(editor, command);
+}
+
 // The command itself, after the cursors follow what others did.
 static bk_done editor_run(bk_editor *editor, const bk_do *command) {
     bk_done done = {.result = BK_OK};
     const bool is_cursor_undo = command->kind == BK_DO_CURSOR_UNDO ||
                                 command->kind == BK_DO_CURSOR_REDO;
+    const bool is_snippet = command->kind == BK_DO_SNIPPET ||
+                            (command->kind >= BK_DO_SNIPPET_NEXT &&
+                                command->kind <= BK_DO_SNIPPET_LEAVE);
     if (command->kind <= BK_DO_ONE_CURSOR) {
         done = editor_move(editor, command);
     } else if (command->kind >= BK_DO_ADD_NEXT_MATCH && command->kind <= BK_DO_SELECT_MATCHES) {
         done = bk_occurrences_do(editor, command);
-    } else if (command->kind >= BK_DO_SNIPPET_NEXT && command->kind <= BK_DO_SNIPPET) {
+    } else if (is_snippet) {
         done = bk_snippets_do(editor, command);
     } else if (is_cursor_undo) {
         done = editor_cursor_undo(editor, command->kind == BK_DO_CURSOR_REDO);
@@ -766,6 +786,8 @@ static bk_done editor_run(bk_editor *editor, const bk_do *command) {
     } else if (command->kind == BK_DO_TRIM_WHITESPACE) {
         // The cursor goes where its anchors go.
         done = bk_trim_do(editor, command);
+    } else if (command->kind >= BK_DO_MARK_SET && command->kind <= BK_DO_UNUSUAL_BREAKS) {
+        done = editor_small(editor, command);
     } else if ((command->kind >= BK_DO_INDENTATION_TO_SPACES &&
                    command->kind <= BK_DO_REINDENT_SELECTED) ||
                command->kind == BK_DO_INDENT_PASTED) {
@@ -809,8 +831,9 @@ static bk_done editor_do(bk_editor *editor, const bk_do *command) {
     // Going to another place of a snippet moves the cursors, and only its transforms edit.
     const bool is_snippet_move = command->kind >= BK_DO_SNIPPET_NEXT &&
                                  command->kind <= BK_DO_SNIPPET_LEAVE;
+    const bool is_mark = command->kind >= BK_DO_MARK_SET && command->kind <= BK_DO_DROP_NOTHING;
     const bool may_edit = command->kind >= BK_DO_TYPE && !is_cursor_undo && !is_occurrences &&
-                          !is_snippet_move;
+                          !is_snippet_move && !is_mark;
     if (editor->settings.is_read_only && may_edit) return (bk_done){.result = BK_NOTHING_TO_DO};
     bk_editor_follow(editor);
     if (editor->anchors_count == 0) editor_track(editor);

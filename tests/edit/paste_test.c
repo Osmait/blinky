@@ -3,8 +3,10 @@
 #include "base/arena.h"
 #include "base/memory.h"
 #include "base/result.h"
+#include "base/units.h"
 #include "edit/cursor.h"
 #include "edit/editor.h"
+#include "edit/executor.h"
 #include "rules/names.h"
 #include "test.h"
 #include "text/app.h"
@@ -192,6 +194,66 @@ static void cut_takes_whole_lines(void) {
     world_close(&self);
 }
 
+typedef struct copy_case {
+    const char *name; // Of the test of `viewModelImpl.test.ts`.
+    const char *parts[2];
+    uint32_t parts_count;
+    uint32_t ranges_count;
+    uint32_t ranges[3][3]; // The line, and from one column to another.
+    bool is_cutting_lines;
+} copy_case;
+
+static const copy_case copy_cases[] = {
+    {"0/1", {NULL}, 0, 1, {{1, 1, 1}}, false},
+    {"0/1 - emptySelectionClipboard", {"line2\n"}, 1, 1, {{1, 1, 1}}, true},
+    {"1/1", {"ine2"}, 1, 1, {{1, 1, 5}}, false},
+    {"1/1 - emptySelectionClipboard", {"ine2"}, 1, 1, {{1, 1, 5}}, true},
+    {"0/2", {NULL}, 0, 2, {{1, 1, 1}, {2, 1, 1}}, false},
+    {"0/2 - emptySelectionClipboard", {"line2\n", "line3\n"}, 2, 2, {{1, 1, 1}, {2, 1, 1}}, true},
+    {"issue #256039", {"line2\n", "line3\n"}, 2, 2, {{1, 0, 0}, {2, 0, 0}}, true},
+    {"1/2", {"ine2"}, 1, 2, {{1, 1, 5}, {2, 1, 1}}, false},
+    {"1/2 - emptySelectionClipboard", {"ine2", "line3\n"}, 2, 2, {{1, 1, 5}, {2, 1, 1}}, true},
+    {"2/2", {"ine2", "ine3"}, 2, 2, {{1, 1, 5}, {2, 1, 5}}, false},
+    {"2/2 reversed", {"ine2", "ine3"}, 2, 2, {{2, 1, 5}, {1, 1, 5}}, false},
+    {"0/3 - emptySelectionClipboard", {"line2\n", "line3\n"}, 2, 3,
+        {{1, 1, 1}, {1, 2, 2}, {2, 1, 1}}, true},
+    // Not in Monaco: an empty one after text that starts on its line copies nothing.
+    {"text and nothing on one line", {"i"}, 1, 2, {{1, 1, 2}, {1, 4, 4}}, true},
+};
+
+static void copies_as_monaco_does(void) {
+    for (uint32_t index = 0; index < sizeof(copy_cases) / sizeof(copy_cases[0]); index += 1) {
+        const copy_case *one = &copy_cases[index];
+        world self;
+        world_open(&self, "\nline2\nline3\nline4\n");
+        self.editor.settings.is_cutting_lines = one->is_cutting_lines;
+        bk_selection selections[3];
+        for (uint32_t range = 0; range < one->ranges_count; range += 1) {
+            const uint32_t *place = one->ranges[range];
+            selections[range] = at(place[0], place[1], place[2]);
+        }
+        (void)bk_editor_select(&self.editor, selections, one->ranges_count);
+        bk_copied copied[3];
+        TEST_CHECK(bk_paste_copied(&self.editor, copied, 3) == one->parts_count);
+        const bk_reader reader = bk_document_reader(self.document);
+        for (uint32_t part = 0; part < one->parts_count; part += 1) {
+            uint8_t text[16];
+            const uint64_t from = bk_executor_byte(&reader, copied[part].range.anchor);
+            uint64_t bytes = bk_executor_byte(&reader, copied[part].range.place) - from;
+            (void)bk_reader_copy(&reader, (bk_byte){(uint32_t)from}, text, bytes);
+            if (copied[part].is_line) {
+                text[bytes] = '\n';
+                bytes += 1;
+            }
+            TEST_CHECK(bytes == strlen(one->parts[part]));
+            TEST_CHECK(memcmp(text, one->parts[part], (size_t)bytes) == 0);
+        }
+        // Without room, it still says how many there are.
+        TEST_CHECK(bk_paste_copied(&self.editor, NULL, 0) == one->parts_count);
+        world_close(&self);
+    }
+}
+
 int main(void) {
     static const test_case cases[] = {
         TEST_CASE(lines_as_the_model_splits_them),
@@ -199,6 +261,7 @@ int main(void) {
         TEST_CASE(lines_spread_over_the_cursors),
         TEST_CASE(a_block_keeps_its_column),
         TEST_CASE(cut_takes_whole_lines),
+        TEST_CASE(copies_as_monaco_does),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

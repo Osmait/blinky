@@ -203,7 +203,8 @@ static void wrong_options_are_invalid(void) {
     TEST_CHECK(blk_editor_create(&options, &editor) == BLK_OUT_OF_MEMORY);
     TEST_CHECK(editor == NULL);
 
-    blk_editor_settings settings = {.size = sizeof(settings), .flags = 8192};
+    blk_editor_settings settings = {
+        .size = sizeof(settings), .flags = 2U * BLK_SETTING_TRIMS_ON_DELETE};
     TEST_CHECK(blk_editor_settings_set(self.editor, &settings) == BLK_INVALID);
     const uint32_t settings_wrong[] = {
         offsetof(blk_editor_settings, auto_indent),
@@ -235,8 +236,8 @@ static void wrong_options_are_invalid(void) {
 static void wrong_commands_are_invalid(void) {
     world self;
     world_open(&self, "é");
-    TEST_CHECK(run(&self, BLK_DO_SNIPPET_LEAVE + 1U) == BLK_INVALID);
-    TEST_CHECK(run_with(&self, BLK_DO_LEFT, 8192, NULL) == BLK_INVALID);
+    TEST_CHECK(run(&self, BLK_DO_UNUSUAL_BREAKS + 1U) == BLK_INVALID);
+    TEST_CHECK(run_with(&self, BLK_DO_LEFT, 2U * BLK_HOW_COPYING, NULL) == BLK_INVALID);
     const blk_editor_command way = {.size = sizeof(way), .kind = BLK_DO_CASE, .way = 7};
     TEST_CHECK(blk_editor_do(self.editor, &way, NULL) == BLK_INVALID);
     const blk_editor_command middle = {.size = sizeof(middle), .kind = BLK_DO_MOVE_TO, .place = 1};
@@ -775,9 +776,53 @@ static void a_wrong_snippet_changes_nothing(void) {
     world_close(&self);
 }
 
+// Text that the mouse drags, what goes to the clipboard, the mark, and the values.
+static void small_commands(void) {
+    world self;
+    world_open(&self, "one 1\ntwo");
+    const blk_selection word = {.anchor = 0, .cursor = 3};
+    TEST_CHECK(blk_editor_select(self.editor, &word, 1, NULL) == BLK_OK);
+    blk_editor_command drop = {
+        .size = sizeof(drop), .kind = BLK_DO_DROP, .flags = BLK_HOW_COPYING, .place = 9, .from = 1};
+    TEST_CHECK(blk_editor_do(self.editor, &drop, NULL) == BLK_OK);
+    text_is(&self, "one 1\ntwoone");
+    selects(&self, 9, 12);
+    drop.from = 99;
+    TEST_CHECK(blk_editor_do(self.editor, &drop, NULL) == BLK_INVALID);
+    blk_copied copied[2] = {{.start = 99}, {.start = 99}};
+    TEST_CHECK(blk_editor_copied(self.editor, copied, 2) == 1);
+    TEST_CHECK(copied[0].start == 9 && copied[0].end == 12 && copied[0].is_line == 0);
+    const blk_selection places[] = {{.anchor = 5, .cursor = 5}, {.anchor = 7, .cursor = 6}};
+    TEST_CHECK(blk_editor_select(self.editor, places, 2, NULL) == BLK_OK);
+    TEST_CHECK(blk_editor_copied(self.editor, copied, 2) == 2);
+    TEST_CHECK(copied[0].start == 0 && copied[0].end == 5 && copied[0].is_line == 1);
+    TEST_CHECK(copied[1].start == 6 && copied[1].end == 7 && copied[1].is_line == 0);
+    // As many as fit.
+    copied[1].start = 99;
+    TEST_CHECK(blk_editor_copied(self.editor, copied, 1) == 2);
+    TEST_CHECK(copied[1].start == 99);
+    TEST_CHECK(run(&self, BLK_DO_VALUE_NEXT) == BLK_OK);
+    text_is(&self, "one 2\ntwoone");
+    selects(&self, 5, 5);
+    TEST_CHECK(run(&self, BLK_DO_MARK_SELECT) == BLK_NOTHING_TO_DO);
+    TEST_CHECK(run(&self, BLK_DO_MARK_SET) == BLK_OK);
+    TEST_CHECK(run(&self, BLK_DO_TOP) == BLK_OK);
+    TEST_CHECK(run(&self, BLK_DO_MARK_SELECT) == BLK_OK);
+    selects(&self, 5, 0);
+    TEST_CHECK(run(&self, BLK_DO_FINAL_BREAK) == BLK_OK);
+    text_is(&self, "one 2\ntwoone\n");
+    TEST_CHECK(run_with(&self, BLK_DO_TYPE, 0, "a\xE2\x80\xA8") == BLK_OK);
+    TEST_CHECK(blk_text_has_unusual_breaks(blk_document_text(self.document)) == 1);
+    TEST_CHECK(run(&self, BLK_DO_UNUSUAL_BREAKS) == BLK_OK);
+    TEST_CHECK(blk_text_has_unusual_breaks(blk_document_text(self.document)) == 0);
+    text_is(&self, "a\ntwoone\n");
+    world_close(&self);
+}
+
 int main(void) {
     static const test_case cases[] = {
         TEST_CASE(what_an_app_does_all_day),
+        TEST_CASE(small_commands),
         TEST_CASE(cursors_and_paste),
         TEST_CASE(settings_of_the_app),
         TEST_CASE(wrong_options_are_invalid),

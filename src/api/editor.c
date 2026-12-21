@@ -15,6 +15,7 @@
 #include "edit/editor.h"
 #include "edit/executor.h"
 #include "edit/occurrences.h"
+#include "edit/paste.h"
 #include "edit/snippet.h"
 #include "edit/snippet_insert.h"
 #include "edit/snippet_variables.h"
@@ -47,9 +48,9 @@
 #define SNIPPET_FLAGS_ALL 127U
 #define TAB_SIZE_USUAL 4U
 #define TAB_SIZE_MAX 100U // As the option `tabSize` of Monaco.
-#define SETTINGS_ALL 8191U
-#define HOWS_ALL 8191U
-#define DO_LAST BLK_DO_SNIPPET_LEAVE
+#define SETTINGS_ALL 16383U
+#define HOWS_ALL 16383U
+#define DO_LAST BLK_DO_UNUSUAL_BREAKS
 
 // The numbers of the app are the ones of the core.
 _Static_assert(BLK_DO_MOVE_TO == (uint32_t)BK_DO_MOVE_TO, "the same number");
@@ -65,6 +66,7 @@ _Static_assert(BLK_DO_SEQUENCE_CANCEL == (uint32_t)BK_DO_SEQUENCE_CANCEL, "the s
 _Static_assert(BLK_DO_ADD_NEXT_MATCH == (uint32_t)BK_DO_ADD_NEXT_MATCH, "the same number");
 _Static_assert(BLK_DO_SELECT_MATCHES == (uint32_t)BK_DO_SELECT_MATCHES, "the same number");
 _Static_assert(BLK_DO_SNIPPET_LEAVE == (uint32_t)BK_DO_SNIPPET_LEAVE, "the same number");
+_Static_assert(BLK_DO_UNUSUAL_BREAKS == (uint32_t)BK_DO_UNUSUAL_BREAKS, "the same number");
 _Static_assert(BLK_BLANKS_KEPT == (uint32_t)BK_BLANKS_KEPT, "the same number");
 _Static_assert(
     SNIPPET_FLAGS_ALL == 2U * BLK_SNIPPET_WITHOUT_TOKENS - 1U, "every way a snippet goes");
@@ -77,8 +79,8 @@ _Static_assert(BLK_CLOSE_NEVER == (uint32_t)BK_CLOSE_NEVER, "the same number");
 _Static_assert(BLK_CLOSED_NEVER == (uint32_t)BK_CLOSED_NEVER, "the same number");
 _Static_assert(BLK_SURROUND_NEVER == (uint32_t)BK_SURROUND_NEVER, "the same number");
 _Static_assert(BLK_PASTE_FULL == (uint32_t)BK_PASTE_FULL, "the same number");
-_Static_assert(SETTINGS_ALL == 2U * BLK_SETTING_PASTE_STRINGS_KEPT - 1U, "every setting");
-_Static_assert(HOWS_ALL == 2U * BLK_HOW_WITHOUT_TOKENS - 1U, "every way a command goes");
+_Static_assert(SETTINGS_ALL == 2U * BLK_SETTING_TRIMS_ON_DELETE - 1U, "every setting");
+_Static_assert(HOWS_ALL == 2U * BLK_HOW_COPYING - 1U, "every way a command goes");
 
 // One block of the allocator of the app: this, then the editor.
 typedef struct api_editor {
@@ -88,6 +90,7 @@ typedef struct api_editor {
     blk_line_compare compare; // Of the app, which `api_compare` calls.
     void *compare_context;
     bk_selection *selections; // One for each cursor, to copy them.
+    bk_copied *copied;        // The same.
     bk_name *texts;           // One for each cursor, for a paste.
     bk_snippet_edit *snippet_edits;
     uint32_t snippet_edits_max;
@@ -193,6 +196,7 @@ static bk_editor_settings settings_plain(const blk_editor_settings *settings) {
         .is_cutting_lines = !flag(flags, BLK_SETTING_EMPTY_CUTS_NOTHING),
         .is_comment_spaced = !flag(flags, BLK_SETTING_COMMENT_NO_SPACE),
         .is_comment_skipping_blank = !flag(flags, BLK_SETTING_COMMENT_BLANKS),
+        .is_trimming_on_delete = flag(flags, BLK_SETTING_TRIMS_ON_DELETE),
         .is_read_only = flag(flags, BLK_SETTING_READ_ONLY),
         .match_mode = (bk_match_mode)settings->match_mode,
         .is_indenting_pasted_strings = !flag(flags, BLK_SETTING_PASTE_STRINGS_KEPT),
@@ -271,6 +275,7 @@ static api_editor *api_layout(
     const uint64_t cursors = inside->cursors_max;
     bk_selection *selections = bk_arena_take(
         arena, sizeof(bk_selection) * cursors, alignof(bk_selection));
+    bk_copied *copied = bk_arena_take(arena, sizeof(bk_copied) * cursors, alignof(bk_copied));
     bk_name *texts = bk_arena_take(arena, sizeof(bk_name) * cursors, alignof(bk_name));
     bk_snippet_edit *snippet_edits = bk_arena_take(
         arena, sizeof(bk_snippet_edit) * snippet_edits_max, alignof(bk_snippet_edit));
@@ -279,6 +284,7 @@ static api_editor *api_layout(
     BK_ASSERT(self != NULL);
     self->editor = editor;
     self->selections = selections;
+    self->copied = copied;
     self->texts = texts;
     self->snippet_edits = snippet_edits;
     self->snippet_edits_max = snippet_edits_max;
@@ -409,6 +415,23 @@ uint32_t blk_editor_selections(
     return count;
 }
 
+uint32_t blk_editor_copied(blk_editor *editor, blk_copied *copied, uint32_t copied_max) {
+    api_editor *self = api_of(editor);
+    BK_ASSERT(copied != NULL || copied_max == 0);
+    // The cursors follow what others did first.
+    bk_editor_follow(&self->editor);
+    const uint32_t count = bk_paste_copied(&self->editor, self->copied, self->cursors_max);
+    BK_ASSERT(count <= self->cursors_max);
+    const bk_reader reader = bk_document_reader(self->editor.document);
+    for (uint32_t index = 0; index < count && index < copied_max; index += 1) {
+        const bk_copied *part = &self->copied[index];
+        copied[index] = (blk_copied){.start = bk_executor_byte(&reader, part->range.anchor),
+            .end = bk_executor_byte(&reader, part->range.place),
+            .is_line = part->is_line ? 1U : 0U};
+    }
+    return count;
+}
+
 static bool editor_answer_is_good(const blk_editor_answer *answer) {
     _Static_assert(sizeof(blk_editor_answer) == 40, "a hole would go to the app without a value");
     return answer == NULL || answer->size == sizeof(*answer);
@@ -487,7 +510,8 @@ static bool command_is_good(const blk_editor_command *command) {
     return true;
 }
 
-static bk_do command_inside(api_editor *self, const blk_editor_command *command, bk_spot spot) {
+static bk_do command_inside(
+    api_editor *self, const blk_editor_command *command, bk_spot spot, bk_spot from) {
     BK_ASSERT(command_is_good(command));
     const uint32_t flags = command->flags;
     // More texts than cursors cannot be one for each: the whole text goes to each cursor.
@@ -501,6 +525,7 @@ static bk_do command_inside(api_editor *self, const blk_editor_command *command,
         .kind = (bk_do_kind)command->kind,
         .count = command->count,
         .spot = spot,
+        .from = from,
         .visible = command->visible,
         .is_selecting = flag(flags, BLK_HOW_SELECTING),
         .is_sticky = flag(flags, BLK_HOW_STICKY),
@@ -524,6 +549,7 @@ static bk_do command_inside(api_editor *self, const blk_editor_command *command,
         .case_way = (bk_case_way)command->way,
         .comment_way = (bk_comment_way)command->way,
         .is_auto_save = flag(flags, BLK_HOW_AUTO_SAVE),
+        .is_copying = flag(flags, BLK_HOW_COPYING),
         .is_without_tokens = flag(flags, BLK_HOW_WITHOUT_TOKENS),
     };
 }
@@ -536,7 +562,9 @@ blk_result blk_editor_do(
     bk_spot spot = {.line = {0}, .column = 0};
     const bk_reader reader = bk_document_reader(self->editor.document);
     if (!spot_of(&reader, command->place, &spot)) return BLK_INVALID;
-    const bk_do inside = command_inside(self, command, spot);
+    bk_spot from = {.line = {0}, .column = 0};
+    if (!spot_of(&reader, command->from, &from)) return BLK_INVALID;
+    const bk_do inside = command_inside(self, command, spot, from);
     const bk_done done = bk_editor_do(&self->editor, &inside);
     // Any number of cursors may be left out: a text has more matches than an editor has cursors.
     BK_ASSERT(self->editor.cursors.count <= self->cursors_max);

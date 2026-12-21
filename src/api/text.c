@@ -7,6 +7,7 @@
 #include "base/tree_nodes.h"
 #include "base/units.h"
 #include "text/blocks.h"
+#include "text/breaks.h"
 #include "text/graphemes.h"
 #include "text/positions.h"
 #include "text/reader.h"
@@ -51,6 +52,14 @@ blk_result blk_text_read(const blk_text *text, uint64_t byte, uint8_t *buffer,
     if (!byte_is_inside(reader, byte)) return BLK_INVALID;
     *copied_bytes = bk_reader_copy(reader, (bk_byte){(uint32_t)byte}, buffer, buffer_bytes);
     return BLK_OK;
+}
+
+uint32_t blk_text_has_unusual_breaks(const blk_text *text) {
+    BK_ASSERT(text != NULL);
+    uint64_t at = 0;
+    const bool has = bk_breaks_next(bk_api_reader(text), &at);
+    BK_ASSERT(has || at == bk_reader_end(bk_api_reader(text)).of[BK_SUM_BYTES]);
+    return has ? 1U : 0U;
 }
 
 blk_result blk_text_place(const blk_text *text, uint64_t byte, blk_place *place) {

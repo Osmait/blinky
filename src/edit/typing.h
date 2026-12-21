@@ -15,6 +15,10 @@ bk_done bk_typing_do(bk_editor *editor, const bk_do *command);
 /// changes if something was edited.
 bk_done bk_typing_run(bk_editor *editor, bk_edit_kind kind);
 
+/// `executeCommand` of Monaco, with one command in the executor, in a group of undo of its own:
+/// only the primary cursor stays, before it and after it. If it does not go, all of them stay.
+bk_done bk_typing_run_alone(bk_editor *editor);
+
 /// `EnterOperation._enter` for one cursor: a command of the executor with a line break and the
 /// indentation of the new line.
 void bk_typing_enter_one(bk_editor *editor, const bk_moves *moves, bk_selection selection);

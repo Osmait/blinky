@@ -231,6 +231,11 @@ blk_result blk_text_place(const blk_text *text, uint64_t byte, blk_place *place)
 blk_result blk_text_line(
     const blk_text *text, uint64_t line, uint64_t *start_byte, uint64_t *end_byte);
 
+// Whether it has separators of lines or paragraphs of Unicode, U+2028 or U+2029, which Monaco calls
+// unusual line terminators: 1 or 0. It reads the text up to the first one, so an app asks once when
+// it opens a file, and then of what it inserts. BLK_DO_UNUSUAL_BREAKS removes them.
+uint32_t blk_text_has_unusual_breaks(const blk_text *text);
+
 // The units of a column. Monaco uses UTF-16, and a server of the LSP says which one it wants.
 #define BLK_ENCODING_UTF8 0U
 #define BLK_ENCODING_UTF16 1U
@@ -467,6 +472,7 @@ typedef int32_t (*blk_line_compare)(
 // indentation of what it wrote, as two groups of undo.
 #define BLK_SETTING_PASTE_INDENTS 2048U
 #define BLK_SETTING_PASTE_STRINGS_KEPT 4096U // `autoIndentOnPasteWithinString` off.
+#define BLK_SETTING_TRIMS_ON_DELETE 8192U    // `trimWhitespaceOnDelete`.
 
 // `autoIndent`.
 #define BLK_INDENT_FULL 0U
@@ -600,6 +606,22 @@ blk_result blk_editor_find_get(blk_editor *editor, blk_find *find);
 uint32_t blk_editor_selections(
     blk_editor *editor, blk_selection *selections, uint32_t selections_max);
 
+// A part of what the selections copy. An empty one copies its line, once for all the ones there,
+// with a line break after it that is not in the range, as the last line of a text has none.
+typedef struct blk_copied {
+    uint64_t start;
+    uint64_t end;
+    uint32_t is_line;
+    uint32_t reserved;
+} blk_copied;
+
+// What goes to the clipboard, in the order of the text: copies as many parts as fit, and answers
+// how many there are. The clipboard has the parts with a line break between each two of them. For a
+// paste, `texts` is each part if there are more than one, and BLK_HOW_WHOLE_LINE_TEXT says that
+// one empty selection was all there was. With BLK_SETTING_EMPTY_CUTS_NOTHING, empty ones copy
+// nothing.
+uint32_t blk_editor_copied(blk_editor *editor, blk_copied *copied, uint32_t copied_max);
+
 // What a command did.
 typedef struct blk_editor_answer {
     uint32_t size;             // sizeof(blk_editor_answer)
@@ -723,6 +745,21 @@ blk_result blk_editor_select(
 #define BLK_DO_SNIPPET_PREVIOUS 89U // `jumpToPrevSnippetPlaceholder`.
 #define BLK_DO_SNIPPET_FINISH 90U   // `SnippetController2.finish`: to the last place.
 #define BLK_DO_SNIPPET_LEAVE 91U    // `leaveSnippet`: only the main cursor stays.
+// The mark of a selection: a place that follows the text. BLK_NOTHING_TO_DO if there is none. It
+// is one anchor of the document, and BLK_LIMIT_REACHED says that there was no room for it.
+#define BLK_DO_MARK_SET 92U    // `editor.action.setSelectionAnchor`: at the main cursor.
+#define BLK_DO_MARK_GO 93U     // `editor.action.goToSelectionAnchor`.
+#define BLK_DO_MARK_SELECT 94U // `editor.action.selectFromAnchorToCursor`: the mark goes.
+#define BLK_DO_MARK_CANCEL 95U // `editor.action.cancelSelectionAnchor`.
+// The mouse over text that is selected. With the button down there, the app waits: if it moves, it
+// drags the text, and BLK_DO_DROP does the rest when the button goes up. If not, it was a click.
+#define BLK_DO_DROP_NOTHING 96U // The click, at `place`; with BLK_HOW_SELECTING if Shift is down.
+#define BLK_DO_DROP 97U         // `DragAndDropCommand`: the selection at `from` goes to `place`.
+// The next value of the main selection, or of the word there: a number, `true`, `public`...
+#define BLK_DO_VALUE_PREVIOUS 98U  // `editor.action.inPlaceReplace.up`.
+#define BLK_DO_VALUE_NEXT 99U      // `editor.action.inPlaceReplace.down`.
+#define BLK_DO_FINAL_BREAK 100U    // `editor.action.insertFinalNewLine`.
+#define BLK_DO_UNUSUAL_BREAKS 101U // `removeUnusualLineTerminators`: U+2028 and U+2029 go.
 
 // How a command goes.
 #define BLK_HOW_SELECTING 1U        // It selects as it moves.
@@ -740,6 +777,7 @@ blk_result blk_editor_select(
 // After BLK_NEEDS_TOKENS: it goes on as Monaco does with a line that is too far to colour. Enter
 // keeps the indentation, and pairs do not close.
 #define BLK_HOW_WITHOUT_TOKENS 4096U
+#define BLK_HOW_COPYING 8192U // BLK_DO_DROP leaves the text also where it was.
 
 // The ways of words.
 #define BLK_WORD_START 0U
@@ -774,6 +812,7 @@ typedef struct blk_editor_command {
     uint32_t flags; // BLK_HOW_...
     uint32_t count; // Of units or lines. Zero is one.
     uint64_t place; // Where the mouse is: a place of the text.
+    uint64_t from;  // Of BLK_DO_DROP: where the button went down.
     uint64_t text_bytes;
     uint32_t visible; // The visible column of the mouse, for column selection.
     uint32_t way;     // Of words, cases or comments, by the command.

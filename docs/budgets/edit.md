@@ -365,6 +365,23 @@ is done, its last text goes where its copy was, and the rest of the room goes ba
 So a selection of n bytes takes up to n + the bytes of every step, at once. Kebab case of ASCII takes 5 n. More than
 there is answers `BLK_LIMIT_REACHED` and changes nothing.
 
+### Dropping, the next value, and marks
+
+Four small contributions of Monaco, which keep nothing for each cursor.
+
+- **Dropping a selection** (`DragAndDropCommand`): one command with two edits, the text at its new place and the old one
+  that goes. The text is copied into `text_bytes_max`. The app says where the button went down and where it went up, and
+  the editor finds the one selection that was there. A click on a selection, which drags nothing, is a command of its
+  own that only moves cursors.
+- **The next value** (`InPlaceReplaceCommand`): the selection, or the word at it, becomes the next one of its set
+  (`true` and `false`, and three more) or a number one more or one less. The line is copied in one of the three of
+  `line_bytes_max`, to find the word with the pattern of the language; a longer line has no word. A number is digits in
+  a table of 96 bytes on the stack, and not a `double`, so its decimals are exact.
+- **The mark of a selection** (`SelectionAnchorController`): one anchor of the document while it is set. It goes after
+  what is typed there. The editor gives it back when it is cancelled, used, or when the editor goes.
+- **What ends a text or a line**: a line break at the end, as one tracked command; and the line separators U+2028 and
+  U+2029, which Monaco removes. They are found a chunk at a time, and each one is an edit of `edits_max`.
+
 ### Composition
 
 An input method writes a letter in steps: `startComposition`, then `compositionType` some times, each one with its text

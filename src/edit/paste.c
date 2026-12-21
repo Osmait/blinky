@@ -7,6 +7,7 @@
 #include "edit/cursors.h"
 #include "edit/editor.h"
 #include "edit/executor.h"
+#include "edit/lines.h"
 #include "edit/moves.h"
 #include "edit/typing.h"
 #include "rules/names.h"
@@ -324,6 +325,35 @@ static void paste_cut(bk_editor *editor, const bk_moves *moves) {
         }
         bk_executor_add(&editor->executor, moves->reader, range, NULL, 0, false);
     }
+}
+
+uint32_t bk_paste_copied(bk_editor *editor, bk_copied *copied, uint32_t copied_max) {
+    BK_ASSERT(copied != NULL || copied_max == 0);
+    BK_ASSERT(editor->cursors.count > 0);
+    const bk_reader reader = bk_document_reader(editor->document);
+    const bk_moves moves = {.reader = &reader, .tab_size = editor->settings.tab_size};
+    const uint32_t *order = bk_lines_cursors_in_order(editor);
+    uint32_t count = 0;
+    uint32_t previous = UINT32_MAX; // The line where the selection before this one starts.
+    for (uint32_t at = 0; at < editor->cursors.count; at += 1) {
+        const bk_selection selection = bk_cursor_selection(&editor->cursors.cursors[order[at]]);
+        const bk_spot first = bk_selection_first(&selection);
+        const bool is_line = bk_selection_is_empty(&selection);
+        const bool is_same_line = first.line.at == previous;
+        if (is_line && !editor->settings.is_cutting_lines) continue;
+        previous = first.line.at;
+        // Two empty ones copy their line once.
+        if (is_line && is_same_line) continue;
+        bk_selection range = {.anchor = first, .place = bk_selection_last(&selection)};
+        if (is_line) {
+            range.anchor.column = 0;
+            range.place.column = bk_moves_line_bytes(&moves, first.line);
+        }
+        if (count < copied_max) copied[count] = (bk_copied){.range = range, .is_line = is_line};
+        count += 1;
+    }
+    BK_ASSERT(count <= editor->cursors.count);
+    return count;
 }
 
 bk_done bk_paste_do(bk_editor *editor, const bk_do *command) {

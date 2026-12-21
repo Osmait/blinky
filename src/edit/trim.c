@@ -4,11 +4,13 @@
 #include "base/units.h"
 #include "edit/cursor.h"
 #include "edit/editor.h"
+#include "edit/edits.h"
 #include "edit/executor.h"
 #include "edit/lines.h"
 #include "edit/moves.h"
 #include "edit/typing.h"
 #include "text/blocks.h"
+#include "text/breaks.h"
 #include "text/document.h"
 #include "text/edit.h"
 #include "text/positions.h"
@@ -88,4 +90,43 @@ bk_done bk_trim_do(bk_editor *editor, const bk_do *command) {
     const bk_done done = bk_typing_run(editor, BK_EDIT_OTHER);
     bk_document_group_close(editor->document);
     return done;
+}
+
+bk_done bk_trim_final_break(bk_editor *editor) {
+    static const uint8_t line_break[] = {'\n'};
+    BK_ASSERT(editor->cursors.count > 0);
+    const bk_reader reader = bk_document_reader(editor->document);
+    bk_document_group_close(editor->document);
+    bk_executor_start(&editor->executor);
+    const bk_selection primary = bk_cursor_selection(&editor->cursors.cursors[0]);
+    bk_executor_command(&editor->executor, primary, BK_AFTER_TRACKED);
+    const bk_spot end = bk_executor_spot(&reader, bk_reader_end(&reader).of[BK_SUM_BYTES]);
+    const bk_selection place = {.anchor = end, .place = end};
+    BK_ASSERT(end.line.at + 1U == bk_line_count(&reader));
+    bk_executor_add(&editor->executor, &reader, place, line_break, sizeof(line_break), false);
+    const bk_done done = bk_typing_run(editor, BK_EDIT_OTHER);
+    bk_document_group_close(editor->document);
+    return done;
+}
+
+bk_done bk_trim_unusual_breaks(bk_editor *editor) {
+    const bk_reader reader = bk_document_reader(editor->document);
+    bk_executor *executor = &editor->executor;
+    BK_ASSERT(editor->cursors.count > 0);
+    bk_executor_start(executor);
+    for (uint32_t index = 0; index < editor->cursors.count; index += 1) {
+        const bk_selection selection = bk_cursor_selection(&editor->cursors.cursors[index]);
+        bk_executor_command(executor, selection, BK_AFTER_END);
+        uint64_t at = 0;
+        while (index == 0 && !executor->is_over && bk_breaks_next(&reader, &at)) {
+            const uint64_t end = at + BK_BREAKS_UNUSUAL_BYTES;
+            const bk_selection range = {
+                .anchor = bk_executor_spot(&reader, at), .place = bk_executor_spot(&reader, end)};
+            bk_executor_add(executor, &reader, range, NULL, 0, false);
+            at = end;
+        }
+    }
+    BK_ASSERT(executor->commands_count == editor->cursors.count);
+    const bk_do edits = {.kind = BK_DO_EDITS};
+    return bk_edits_run(editor, &edits);
 }
