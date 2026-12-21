@@ -86,6 +86,9 @@ uint32_t bk_closing_surround(const bk_editor *editor, const bk_moves *moves, bk_
 /// of UTF-16 on each side, and the editor closed that pair if the setting asks.
 bool bk_closing_deletes(const bk_editor *editor, const bk_moves *moves);
 
+/// The same for one selection, as a word delete asks it.
+bool bk_closing_deletes_one(const bk_editor *editor, const bk_moves *moves, bk_selection selection);
+
 /// `_runAutoClosingPairDelete`: the letter before `place` and the one after, when
 /// `bk_closing_deletes` said yes.
 bk_selection bk_closing_delete_range(const bk_editor *editor, const bk_moves *moves, bk_spot place);

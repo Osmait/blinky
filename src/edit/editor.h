@@ -139,6 +139,15 @@ typedef struct bk_editor {
 } bk_editor;
 
 /// What a command does. Each one is a command of Monaco, which the comment names.
+/// Where a word command stops, as `WordNavigationType` of Monaco, or at parts of words.
+typedef enum bk_word_way {
+    BK_WORD_START,      // `WordStart`.
+    BK_WORD_START_FAST, // `WordStartFast`: over a lone separator before a word.
+    BK_WORD_END,        // `WordEnd`.
+    BK_WORD_ACCESSIBLE, // `WordAccessibility`: only at words, with the usual separators.
+    BK_WORD_PART, // `cursorWordPart*`, `deleteWordPart*`: also inside camelCase and snake_case.
+} bk_word_way;
+
 typedef enum bk_do_kind {
     BK_DO_MOVE_TO,          // `_moveTo`, `_moveToSelect`: the primary cursor goes to `spot`.
     BK_DO_LAST_MOVE_TO,     // `_lastCursorMoveToSelect`: the one added last selects up to `spot`.
@@ -173,6 +182,10 @@ typedef enum bk_do_kind {
     BK_DO_ADD_UP,           // `editor.action.insertCursorAbove`.
     BK_DO_ADD_DOWN,         // `editor.action.insertCursorBelow`.
     BK_DO_CREATE_CURSOR,    // `createCursor`: one more at `spot`, or a line with `is_whole_line`.
+    BK_DO_WORD_LEFT,        // `cursorWord*Left*`, by `word`.
+    BK_DO_WORD_RIGHT,       // `cursorWord*Right*`, by `word`.
+    BK_DO_WORD_SELECT,      // `_wordSelect`, `_wordSelectDrag` with `is_selecting`.
+    BK_DO_LAST_WORD_SELECT, // `lastCursorWordSelect`.
     BK_DO_CANCEL,           // `cancelSelection`.
     BK_DO_ONE_CURSOR,       // `removeSecondaryCursors`.
     BK_DO_TYPE,             // `type`: `text`, a letter at a time if `is_keyboard`.
@@ -186,8 +199,11 @@ typedef enum bk_do_kind {
     BK_DO_COMPOSE_START,    // `startComposition`.
     BK_DO_COMPOSE,          // `compositionType`: `text` in place of units before and after.
     BK_DO_COMPOSE_END,      // `endComposition`, from the keyboard if `is_keyboard`.
-    BK_DO_UNDO,             // `undo`.
-    BK_DO_REDO,             // `redo`.
+    BK_DO_WORD_DELETE_LEFT, // `deleteWord*Left`, by `word`, over blanks first if `is_spacing`.
+    BK_DO_WORD_DELETE_RIGHT, // `deleteWord*Right`.
+    BK_DO_DELETE_WORD,       // `deleteInsideWord`, and the blanks around it unless `is_word_only`.
+    BK_DO_UNDO,              // `undo`.
+    BK_DO_REDO,              // `redo`.
 } bk_do_kind;
 
 typedef struct bk_do {
@@ -210,6 +226,9 @@ typedef struct bk_do {
     uint32_t units_before; // `replacePrevCharCnt`, in units of UTF-16.
     uint32_t units_after;  // `replaceNextCharCnt`.
     int32_t units_moved;   // `positionDelta`: where the cursor ends, from the end of the text.
+    bk_word_way word;
+    bool is_spacing;   // `whitespaceHeuristics`: two blanks or more go before a word.
+    bool is_word_only; // `onlyWord`.
 } bk_do;
 
 /// What a command did.

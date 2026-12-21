@@ -16,6 +16,7 @@
 #include "edit/shift.h"
 #include "edit/typing.h"
 #include "edit/undo.h"
+#include "edit/words.h"
 #include "rules/grammar.h"
 #include "rules/pattern_match.h"
 #include "text/anchors.h"
@@ -143,15 +144,17 @@ static bk_cursor editor_line(
 }
 
 // Monaco: `CursorMoveCommands.moveTo`.
-static bk_cursor editor_move_to(
-    const bk_moves *moves, const bk_cursor *cursor, bool is_selecting, bk_spot spot) {
+static bk_cursor editor_move_to(const bk_editor *editor, const bk_moves *moves,
+    const bk_cursor *cursor, bool is_selecting, bk_spot spot) {
     BK_ASSERT(cursor != NULL);
     BK_ASSERT(spot.line.at < bk_line_count(moves->reader));
     if (is_selecting && cursor->start_kind == BK_START_LINE) {
         return editor_line(moves, cursor, true, spot);
     }
-    // A selection of words is made by the commands of words, which come with the words of
-    // languages.
+    if (is_selecting && cursor->start_kind == BK_START_WORD) {
+        const bk_word_classes words = bk_words_of(moves, editor->settings.word_separators);
+        return bk_words_select(&words, cursor, true, spot);
+    }
     return bk_cursor_moved(cursor, is_selecting, spot, 0);
 }
 
@@ -239,7 +242,7 @@ static bk_done editor_create_cursor(
     BK_ASSERT(spot.line.at < bk_line_count(moves->reader));
     const bk_cursor primary = editor_primary(editor);
     const bk_cursor added = is_whole_line ? editor_line(moves, &primary, false, spot)
-                                          : editor_move_to(moves, &primary, false, spot);
+                                          : editor_move_to(editor, moves, &primary, false, spot);
     bk_cursors *cursors = &editor->cursors;
     uint32_t removed = UINT32_MAX;
     for (uint32_t index = 0; cursors->count > 1 && index < cursors->count; index += 1) {
@@ -282,13 +285,18 @@ static bk_done editor_last_added(bk_editor *editor, const bk_moves *moves, const
     for (uint32_t index = 0; index < cursors->count; index += 1) {
         bk_cursor cursor = cursors->cursors[index];
         if (index == last && command->kind == BK_DO_LAST_MOVE_TO) {
-            cursor = editor_move_to(moves, &cursor, true, command->spot);
+            cursor = editor_move_to(editor, moves, &cursor, true, command->spot);
+        } else if (index == last && command->kind == BK_DO_LAST_WORD_SELECT) {
+            const bk_word_classes words = bk_words_of(moves, editor->settings.word_separators);
+            const bool is_selecting = bk_cursor_has_selection(&cursor);
+            cursor = bk_words_select(&words, &cursor, is_selecting, command->spot);
         } else if (index == last) {
             cursor = editor_line(moves, &cursor, command->is_selecting, command->spot);
         }
         bk_cursors_next_add(cursors, cursor);
     }
-    BK_ASSERT(command->kind == BK_DO_LAST_MOVE_TO || command->kind == BK_DO_LAST_LINE_SELECT);
+    BK_ASSERT(command->kind == BK_DO_LAST_MOVE_TO || command->kind == BK_DO_LAST_LINE_SELECT ||
+              command->kind == BK_DO_LAST_WORD_SELECT);
     return bk_editor_take(editor);
 }
 
@@ -317,9 +325,12 @@ static bk_done editor_primary_only(bk_editor *editor, const bk_moves *moves, con
     const bk_cursor primary = editor_primary(editor);
     bk_cursor cursor = primary;
     if (command->kind == BK_DO_MOVE_TO) {
-        cursor = editor_move_to(moves, &primary, command->is_selecting, command->spot);
+        cursor = editor_move_to(editor, moves, &primary, command->is_selecting, command->spot);
     } else if (command->kind == BK_DO_LINE_SELECT) {
         cursor = editor_line(moves, &primary, command->is_selecting, command->spot);
+    } else if (command->kind == BK_DO_WORD_SELECT) {
+        const bk_word_classes words = bk_words_of(moves, editor->settings.word_separators);
+        cursor = bk_words_select(&words, &primary, command->is_selecting, command->spot);
     } else if (command->kind == BK_DO_CANCEL) {
         cursor = editor_cancel(&primary);
     } else if (command->kind == BK_DO_SELECT_ALL) {
@@ -446,12 +457,16 @@ static bk_done editor_move(bk_editor *editor, const bk_do *command) {
     BK_ASSERT(kind <= BK_DO_ONE_CURSOR);
     // Every command that moves the cursors ends the group of undo, as `pushStackElement`.
     bk_document_group_close(editor->document);
-    if (kind == BK_DO_MOVE_TO || kind == BK_DO_LINE_SELECT || kind == BK_DO_CANCEL ||
-        kind == BK_DO_SELECT_ALL || kind == BK_DO_ONE_CURSOR) {
+    if (kind == BK_DO_MOVE_TO || kind == BK_DO_LINE_SELECT || kind == BK_DO_WORD_SELECT ||
+        kind == BK_DO_CANCEL || kind == BK_DO_SELECT_ALL || kind == BK_DO_ONE_CURSOR) {
         return editor_primary_only(editor, &moves, &valid);
     }
-    if (kind == BK_DO_LAST_MOVE_TO || kind == BK_DO_LAST_LINE_SELECT) {
+    if (kind == BK_DO_LAST_MOVE_TO || kind == BK_DO_LAST_LINE_SELECT ||
+        kind == BK_DO_LAST_WORD_SELECT) {
         return editor_last_added(editor, &moves, &valid);
+    }
+    if (kind == BK_DO_WORD_LEFT || kind == BK_DO_WORD_RIGHT) {
+        return bk_words_move(editor, &moves, &valid);
     }
     if (kind >= BK_DO_COLUMN_SELECT && kind <= BK_DO_COLUMN_DOWN) {
         return editor_column_command(editor, &moves, &valid);
@@ -595,7 +610,11 @@ bk_done bk_editor_do(bk_editor *editor, const bk_do *command) {
                               command->kind == BK_DO_INDENT;
         const bool is_compose = command->kind >= BK_DO_COMPOSE_START &&
                                 command->kind <= BK_DO_COMPOSE_END;
-        if (is_compose) {
+        const bool is_words = command->kind >= BK_DO_WORD_DELETE_LEFT &&
+                              command->kind <= BK_DO_DELETE_WORD;
+        if (is_words) {
+            done = bk_words_do(editor, command);
+        } else if (is_compose) {
             done = bk_compose_do(editor, command);
         } else if (is_paste) {
             done = bk_paste_do(editor, command);

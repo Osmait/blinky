@@ -59,6 +59,7 @@ typedef struct editor_slot {
     bk_editor editor;
     void *memory;
     uint64_t memory_bytes;
+    char separators[128]; // `wordSeparators`, for as long as the editor is open.
 } editor_slot;
 
 typedef struct reason {
@@ -314,6 +315,50 @@ static const command_name command_names[] = {
     {"editor.action.insertCursorAbove", BK_DO_ADD_UP, false},
     {"editor.action.insertCursorBelow", BK_DO_ADD_DOWN, false},
     {"createCursor", BK_DO_CREATE_CURSOR, false},
+    {"_wordSelect", BK_DO_WORD_SELECT, false},
+    {"_wordSelectDrag", BK_DO_WORD_SELECT, true},
+    {"lastCursorWordSelect", BK_DO_LAST_WORD_SELECT, false},
+};
+
+typedef struct word_command {
+    const char *name;
+    bk_do_kind kind;
+    bk_word_way word;
+    bool is_selecting;
+    bool is_spacing;
+} word_command;
+
+// The commands of `wordOperations.ts` and `wordPartOperations.ts`.
+static const word_command word_commands[] = {
+    {"cursorWordStartLeft", BK_DO_WORD_LEFT, BK_WORD_START, false, false},
+    {"cursorWordEndLeft", BK_DO_WORD_LEFT, BK_WORD_END, false, false},
+    {"cursorWordLeft", BK_DO_WORD_LEFT, BK_WORD_START_FAST, false, false},
+    {"cursorWordStartLeftSelect", BK_DO_WORD_LEFT, BK_WORD_START, true, false},
+    {"cursorWordEndLeftSelect", BK_DO_WORD_LEFT, BK_WORD_END, true, false},
+    {"cursorWordLeftSelect", BK_DO_WORD_LEFT, BK_WORD_START_FAST, true, false},
+    {"cursorWordAccessibilityLeft", BK_DO_WORD_LEFT, BK_WORD_ACCESSIBLE, false, false},
+    {"cursorWordAccessibilityLeftSelect", BK_DO_WORD_LEFT, BK_WORD_ACCESSIBLE, true, false},
+    {"cursorWordStartRight", BK_DO_WORD_RIGHT, BK_WORD_START, false, false},
+    {"cursorWordEndRight", BK_DO_WORD_RIGHT, BK_WORD_END, false, false},
+    {"cursorWordRight", BK_DO_WORD_RIGHT, BK_WORD_END, false, false},
+    {"cursorWordStartRightSelect", BK_DO_WORD_RIGHT, BK_WORD_START, true, false},
+    {"cursorWordEndRightSelect", BK_DO_WORD_RIGHT, BK_WORD_END, true, false},
+    {"cursorWordRightSelect", BK_DO_WORD_RIGHT, BK_WORD_END, true, false},
+    {"cursorWordAccessibilityRight", BK_DO_WORD_RIGHT, BK_WORD_ACCESSIBLE, false, false},
+    {"cursorWordAccessibilityRightSelect", BK_DO_WORD_RIGHT, BK_WORD_ACCESSIBLE, true, false},
+    {"cursorWordPartLeft", BK_DO_WORD_LEFT, BK_WORD_PART, false, false},
+    {"cursorWordPartLeftSelect", BK_DO_WORD_LEFT, BK_WORD_PART, true, false},
+    {"cursorWordPartRight", BK_DO_WORD_RIGHT, BK_WORD_PART, false, false},
+    {"cursorWordPartRightSelect", BK_DO_WORD_RIGHT, BK_WORD_PART, true, false},
+    {"deleteWordStartLeft", BK_DO_WORD_DELETE_LEFT, BK_WORD_START, false, false},
+    {"deleteWordEndLeft", BK_DO_WORD_DELETE_LEFT, BK_WORD_END, false, false},
+    {"deleteWordLeft", BK_DO_WORD_DELETE_LEFT, BK_WORD_START, false, true},
+    {"deleteWordStartRight", BK_DO_WORD_DELETE_RIGHT, BK_WORD_START, false, false},
+    {"deleteWordEndRight", BK_DO_WORD_DELETE_RIGHT, BK_WORD_END, false, false},
+    {"deleteWordRight", BK_DO_WORD_DELETE_RIGHT, BK_WORD_END, false, true},
+    {"deleteWordPartLeft", BK_DO_WORD_DELETE_LEFT, BK_WORD_PART, false, true},
+    {"deleteWordPartRight", BK_DO_WORD_DELETE_RIGHT, BK_WORD_PART, false, true},
+    {"deleteInsideWord", BK_DO_DELETE_WORD, BK_WORD_START, false, false},
 };
 
 typedef struct cursor_move {
@@ -378,6 +423,16 @@ static bool command_read(
         command->is_continuing = flag_of(record, args, "doColumnSelect");
         return true;
     }
+    for (uint32_t index = 0; index < sizeof(word_commands) / sizeof(word_commands[0]); index += 1) {
+        const word_command *word = &word_commands[index];
+        if (!json_is_text(record, name, word->name)) continue;
+        command->kind = word->kind;
+        command->word = word->word;
+        command->is_selecting = word->is_selecting;
+        command->is_spacing = word->is_spacing;
+        command->is_word_only = has_args && flag_of(record, args, "onlyWord");
+        return true;
+    }
     for (uint32_t index = 0; index < sizeof(command_names) / sizeof(command_names[0]); index += 1) {
         if (!json_is_text(record, name, command_names[index].name)) continue;
         command->kind = command_names[index].kind;
@@ -416,7 +471,7 @@ static void reason_add(const char *kind, const json *record, uint32_t name) {
 static const char *const editor_options[] = {"stickyTabStops", "multiCursorMergeOverlapping",
     "multiCursorLimit", "useTabStops", "autoIndent", "autoClosingBrackets", "autoClosingQuotes",
     "autoClosingComments", "autoClosingOvertype", "autoClosingDelete", "autoSurround",
-    "multiCursorPaste", "emptySelectionClipboard", "overtypeOnPaste"};
+    "multiCursorPaste", "emptySelectionClipboard", "overtypeOnPaste", "wordSeparators"};
 
 static bool editor_options_known(const json *record, uint32_t options) {
     if (is_null(record, options)) return true;
@@ -687,8 +742,14 @@ static void input_mode_step(const json *record, uint32_t step) {
 
 // The options of `editor` and `updateOptions`: the ones that are not there keep their value.
 static void editor_options_read(
-    const json *record, uint32_t options, bk_editor_settings *settings) {
+    const json *record, uint32_t options, bk_editor_settings *settings, char *separators) {
     if (is_null(record, options)) return;
+    const uint32_t words = json_member(record, options, "wordSeparators");
+    if (words != JSON_NONE) {
+        const uint32_t size = json_text(record, words, separators, 127U);
+        TEST_CHECK(size < 127U);
+        settings->word_separators = (bk_name){.text = (const uint8_t *)separators, .size = size};
+    }
     const uint32_t sticky = json_member(record, options, "stickyTabStops");
     if (sticky != JSON_NONE)
         settings->is_sticky_tab_stops = flag_of(record, options, "stickyTabStops");
@@ -725,7 +786,7 @@ static void editor_step(const json *record, uint32_t step) {
     TEST_CHECK(of != NULL);
     bk_editor_settings settings = settings_of(of);
     settings.is_overtyping = is_overtyping;
-    editor_options_read(record, json_item(record, step, 3), &settings);
+    editor_options_read(record, json_item(record, step, 3), &settings, slot->separators);
     editor_open(slot, of, &settings);
 }
 
@@ -876,7 +937,7 @@ static void options_step(const json *record, uint32_t step) {
     name_read(record, at(record, step, 1), name);
     if (name[0] == 'm') return;
     editor_slot *slot = editor_of(record, step);
-    editor_options_read(record, at(record, step, 2), &slot->editor.settings);
+    editor_options_read(record, at(record, step, 2), &slot->editor.settings, slot->separators);
 }
 
 // `ShiftCommand` that a test made: its own options, on the selection that it was given.

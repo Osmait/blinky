@@ -222,6 +222,13 @@ indentation in the text of the command; a line that is off its stops because Ent
 as inside a comment, keeps those spaces. The selection is kept with two anchors, as paste does, but the edits move
 none of them.
 
+### Words
+
+As `WordOperations` and `WordPartOperations` of Monaco: moving by words, deleting them, deleting the word under the
+cursor, and selecting with a double click and a drag. The finders read the letters of the line from the document, one
+at a time, so they need no memory and no line is too long for them. One command reads each line of a cursor a few
+times; the classes of the separators below 128 are a mask of 128 bits, made when the command starts.
+
 ### Composition
 
 An input method writes a letter in steps: `startComposition`, then `compositionType` some times, each one with its text

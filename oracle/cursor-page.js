@@ -192,6 +192,19 @@
 				}
 			}
 		},
+		// Commands that the tests make with `new`: a method of a class that they extend, named by the `id` of each one.
+		commandClass(prototype, key) {
+			const original = prototype[key];
+			prototype[key] = function (...args) {
+				if (!isOn || depth > 0) { return original.apply(this, args); }
+				const editor = editors.get(args[1]);
+				if (editor === undefined) {
+					trace.reasons.add(`${this.id} on an editor made outside the test`);
+					return quiet(() => original.apply(this, args));
+				}
+				return step({ editor, command: this.id }, [args[2] ?? null], () => original.apply(this, args));
+			};
+		},
 		language(prototype, key, name) {
 			const original = prototype[key];
 			prototype[key] = function (...args) { return step({ language: name }, args, a => original.apply(this, a)); };

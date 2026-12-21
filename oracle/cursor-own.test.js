@@ -7,6 +7,10 @@ import { ILanguageService } from '/out/vs/editor/common/languages/language.js';
 import { ILanguageConfigurationService } from '/out/vs/editor/common/languages/languageConfigurationRegistry.js';
 import { createCodeEditorServices, instantiateTestCodeEditor } from '/out/vs/editor/test/browser/testCodeEditor.js';
 import { instantiateTextModel } from '/out/vs/editor/test/common/testTextModel.js';
+import {
+	CursorWordAccessibilityLeft, CursorWordAccessibilityRight, CursorWordLeft, DeleteInsideWord,
+} from '/out/vs/editor/contrib/wordOperations/browser/wordOperations.js';
+import { DeleteWordPartLeft } from '/out/vs/editor/contrib/wordPartOperations/browser/wordPartOperations.js';
 
 const pairs = {
 	brackets: [['(', ')'], ['[', ']'], ['{', '}']],
@@ -27,7 +31,7 @@ function using(text, options, run) {
 	});
 	const model = disposables.add(instantiateTextModel(services, text, 'ownPairs'));
 	const editor = disposables.add(instantiateTestCodeEditor(services, model, options));
-	try { run(editor.getViewModel()); }
+	try { run(editor.getViewModel(), editor, services); }
 	finally {
 		InputMode.setInputMode('insert');
 		disposables.dispose();
@@ -118,6 +122,49 @@ suite('Blinky: composition', () => {
 			view.startComposition();
 			view.compositionType('(', 0, 0, 0, 'keyboard');
 			view.endComposition();
+		});
+	});
+});
+
+// A command of `wordOperations.ts`, as its tests run it.
+function word(services, editor, command, times = 1) {
+	for (let i = 0; i < times; i++) {
+		services.invokeFunction(accessor => command.runEditorCommand ? command.runEditorCommand(accessor, editor, null) : command.run(accessor, editor, null));
+	}
+}
+
+suite('Blinky: words', () => {
+
+	test('a separator of one unit before a word is passed over, one of two units is not', () => {
+		using('foo\u2192bar foo\u{1F600}bar', { wordSeparators: '\u2192\u{1F600}' }, (view, editor, services) => {
+			view.setSelections('test', [new Selection(1, 17, 1, 17)]);
+			word(services, editor, new CursorWordLeft(), 6);
+		});
+	});
+
+	test('the moves for accessibility take the usual separators', () => {
+		using('foo.bar baz(qux)', { wordSeparators: '' }, (view, editor, services) => {
+			view.setSelections('test', [new Selection(1, 1, 1, 1)]);
+			word(services, editor, new CursorWordAccessibilityRight(), 4);
+			word(services, editor, new CursorWordAccessibilityLeft(), 4);
+		});
+	});
+
+	test('deleteInsideWord between blanks deletes them all', () => {
+		using('  a\n b  c ', {}, (view, editor, services) => {
+			view.setSelections('test', [new Selection(1, 2, 1, 2)]);
+			word(services, editor, new DeleteInsideWord());
+			view.setSelections('test', [new Selection(2, 4, 2, 4)]);
+			word(services, editor, new DeleteInsideWord());
+			view.setSelections('test', [new Selection(2, 4, 2, 4)]);
+			word(services, editor, new DeleteInsideWord());
+		});
+	});
+
+	test('deleteWordPartLeft at the start of the text', () => {
+		using('ab', {}, (view, editor, services) => {
+			view.setSelections('test', [new Selection(1, 1, 1, 1)]);
+			try { word(services, editor, new DeleteWordPartLeft()); } catch { /* What Monaco does is recorded. */ }
 		});
 	});
 });

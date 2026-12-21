@@ -51,6 +51,9 @@ CHROMIUM=... node oracle/cursor.mjs VSCODE build/oracle/c-paste.jsonl \
   vs/editor/test/browser/controller/columnSelectionPaste.test vs/editor/test/browser/controller/cursorMoveCommand.test
 CHROMIUM=... node oracle/cursor.mjs VSCODE build/oracle/c-shift.jsonl vs/editor/test/browser/commands/shiftCommand.test
 CHROMIUM=... node oracle/cursor.mjs VSCODE build/oracle/c-own.jsonl own:cursor-own
+CHROMIUM=... node oracle/cursor.mjs VSCODE build/oracle/c-word.jsonl \
+  vs/editor/contrib/wordOperations/test/browser/wordOperations.test \
+  vs/editor/contrib/wordPartOperations/test/browser/wordPartOperations.test
 node oracle/cursor-steps.mjs parity/recorded/cursor.jsonl parity/recorded/cursor-languages.jsonl build/oracle/c-*.jsonl
 node oracle/ledger.mjs VSCODE
 ```

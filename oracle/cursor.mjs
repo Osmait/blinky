@@ -34,6 +34,8 @@ const added = {
 	'vs/editor/common/model/textModel.js': '__cursor.textModel(TextModel.prototype);',
 	'vs/editor/browser/coreCommands.js': '__cursor.commands(CoreNavigationCommands); __cursor.commands(CoreEditingCommands);',
 	'vs/editor/common/languages.js': '__cursor.tokenizers(TokenizationRegistry);',
+	'vs/editor/contrib/wordOperations/browser/wordOperations.js': `__cursor.commandClass(MoveWordCommand.prototype, 'runEditorCommand');
+		__cursor.commandClass(DeleteWordCommand.prototype, 'runEditorCommand'); __cursor.commandClass(DeleteInsideWord.prototype, 'run');`,
 	'vs/editor/common/services/languageService.js': `__cursor.language(LanguageService.prototype, 'registerLanguage', 'register');`,
 	'vs/editor/common/languages/languageConfigurationRegistry.js':
 		`__cursor.language(LanguageConfigurationService.prototype, 'register', 'configure');`,
@@ -117,7 +119,9 @@ if (error) { console.error('page:', error); await browser.close(); process.exit(
 await browser.close();
 server.close();
 
-const missing = Object.keys(added).filter(key => !served.has(key));
+// Modules that only some of the test files load.
+const optional = new Set(['vs/editor/contrib/wordOperations/browser/wordOperations.js']);
+const missing = Object.keys(added).filter(key => !served.has(key) && !optional.has(key));
 if (missing.length > 0) { throw new Error(`Monaco did not load ${missing.join(', ')}`); }
 fs.writeFileSync(output, results.map(line => JSON.stringify(line)).join('\n') + '\n');
 const why = new Map();

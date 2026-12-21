@@ -525,15 +525,27 @@ static bool closing_deletes_at(
     return bk_closed_starts_at(editor, bk_executor_byte(moves->reader, selection.place));
 }
 
-bool bk_closing_deletes(const bk_editor *editor, const bk_moves *moves) {
-    BK_ASSERT(editor->cursors.count > 0);
+// What `isAutoClosingPairDelete` asks before it looks at a selection.
+static bool closing_may_delete(const bk_editor *editor) {
     const bk_editor_settings *settings = &editor->settings;
     BK_ASSERT(settings->delete_closed <= BK_CLOSED_NEVER);
     if (editor->language == BK_INDEX_NONE) return false;
     if (settings->close_brackets == BK_CLOSE_NEVER && settings->close_quotes == BK_CLOSE_NEVER) {
         return false;
     }
-    if (settings->delete_closed == BK_CLOSED_NEVER) return false;
+    return settings->delete_closed != BK_CLOSED_NEVER;
+}
+
+bool bk_closing_deletes_one(
+    const bk_editor *editor, const bk_moves *moves, bk_selection selection) {
+    BK_ASSERT(moves->reader != NULL);
+    BK_ASSERT(editor->cursors.count > 0);
+    return closing_may_delete(editor) && closing_deletes_at(editor, moves, selection);
+}
+
+bool bk_closing_deletes(const bk_editor *editor, const bk_moves *moves) {
+    BK_ASSERT(editor->cursors.count > 0);
+    if (!closing_may_delete(editor)) return false;
     for (uint32_t index = 0; index < editor->cursors.count; index += 1) {
         const bk_selection selection = bk_cursor_selection(&editor->cursors.cursors[index]);
         if (!closing_deletes_at(editor, moves, selection)) return false;
