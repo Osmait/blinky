@@ -64,7 +64,9 @@ bool bk_typing_ends_group(bk_edit_kind last, bk_edit_kind next) {
 // Runs what the executor has, and the cursors go where it says. The kind of the last edit only
 // changes if something was edited.
 bk_done bk_typing_run(bk_editor *editor, bk_edit_kind kind) {
-    BK_ASSERT(editor->executor.commands_count == editor->cursors.count);
+    // One command for each cursor, or fewer, as an action that runs one command for all of them.
+    BK_ASSERT(editor->executor.commands_count > 0);
+    BK_ASSERT(editor->executor.commands_count <= editor->cursors.count);
     BK_ASSERT(kind <= BK_EDIT_TYPING_MORE_SPACE);
     bk_done done = {.result = BK_OK};
     const bool continues = bk_document_group_is_open(editor->document);
@@ -78,8 +80,12 @@ bk_done bk_typing_run(bk_editor *editor, bk_edit_kind kind) {
     if (!continues) bk_undo_open(&editor->undo, content, cursors->cursors, cursors->count);
     bk_cursors_next_start(cursors);
     for (uint32_t index = 0; index < cursors->count; index += 1) {
-        if (editor->executor.commands[index].is_loser) continue;
-        bk_selection after = bk_executor_selection(&editor->executor, index);
+        // A cursor without a command keeps its selection of before, where it was in the text.
+        bk_selection after = bk_cursor_selection(&cursors->cursors[index]);
+        if (index < editor->executor.commands_count) {
+            if (editor->executor.commands[index].is_loser) continue;
+            after = bk_executor_selection(&editor->executor, index);
+        }
         after.anchor = bk_editor_spot_valid(editor, after.anchor);
         after.place = bk_editor_spot_valid(editor, after.place);
         bk_cursors_next_add(cursors, bk_cursor_of(after));

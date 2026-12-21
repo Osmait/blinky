@@ -273,6 +273,7 @@ typedef enum bk_do_kind {
     BK_DO_CASE,              // `editor.action.transformTo*`, by `case_way`.
     BK_DO_LINE_COMMENT,      // The actions of line comments, by `comment_way`.
     BK_DO_BLOCK_COMMENT,     // `editor.action.blockComment`.
+    BK_DO_TRIM_WHITESPACE,   // `editor.action.trimTrailingWhitespace`.
     BK_DO_CURSOR_UNDO,       // `cursorUndo`: the selections before the last move.
     BK_DO_CURSOR_REDO,       // `cursorRedo`.
     BK_DO_UNDO,              // `undo`.
@@ -305,6 +306,7 @@ typedef struct bk_do {
     bool is_down;      // Lines go down, or sort in descending order.
     bk_case_way case_way;
     bk_comment_way comment_way;
+    bool is_auto_save; // `reason: 'auto-save'`: the cursors keep the blanks before them.
 } bk_do;
 
 /// What a command did.

@@ -24,20 +24,28 @@
 
 typedef struct world {
     app_memory memory;
-    bk_languages *languages;
     bk_document *document;
     void *place;
     uint64_t bytes;
     bk_editor editor;
 } world;
 
+// The languages of every test, made once: making them takes longer than a test.
+static app_memory languages_memory;
+static bk_languages *languages;
+
+static bk_languages *languages_of_tests(void) {
+    if (languages != NULL) return languages;
+    const blk_grammar *grammars[] = {blk_grammar_c(), blk_grammar_html()};
+    const blk_allocator allocator = app_allocator(&languages_memory);
+    TEST_CHECK(bk_languages_create(&allocator, grammars, 2, &languages) == BK_OK);
+    return languages;
+}
+
 // An editor of C, which has marks of lines and of blocks, or of HTML, which only has blocks, or of
 // no language with `language` NULL.
 static void world_open(world *self, const char *text, const char *language, uint32_t line_max) {
     self->memory = (app_memory){.allocations = 0};
-    const blk_grammar *grammars[] = {blk_grammar_c(), blk_grammar_html()};
-    const blk_allocator allocator = app_allocator(&self->memory);
-    TEST_CHECK(bk_languages_create(&allocator, grammars, 2, &self->languages) == BK_OK);
     self->document = app_document(&self->memory, text, TEXT_MAX);
     const bk_editor_options options = {.document = self->document,
         .cursors_max = 4,
@@ -68,14 +76,14 @@ static void world_open(world *self, const char *text, const char *language, uint
     bk_arena_seal(&arena);
     if (language == NULL) return;
     const bk_name name = {.text = (const uint8_t *)language, .size = (uint32_t)strlen(language)};
-    bk_editor_language(&self->editor, self->languages, bk_languages_find(self->languages, name));
+    bk_languages *all = languages_of_tests();
+    bk_editor_language(&self->editor, all, bk_languages_find(all, name));
 }
 
 static void world_close(world *self) {
     bk_memory_allow(self->place, self->bytes);
     free(self->place);
     TEST_CHECK(bk_document_destroy(self->document) == BK_OK);
-    bk_languages_destroy(self->languages);
 }
 
 static bk_selection between(uint32_t anchor_line, uint32_t anchor, uint32_t line, uint32_t place) {
@@ -202,5 +210,7 @@ int main(void) {
         TEST_CASE(a_long_line_is_a_limit),
         TEST_CASE(two_toggles_change_nothing),
     };
-    return test_run(cases, sizeof(cases) / sizeof(cases[0]));
+    const int code = test_run(cases, sizeof(cases) / sizeof(cases[0]));
+    if (languages != NULL) bk_languages_destroy(languages);
+    return code;
 }

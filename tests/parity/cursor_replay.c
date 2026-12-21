@@ -554,6 +554,12 @@ static bool command_read(
         command->is_down = line_commands[index].is_down;
         return true;
     }
+    if (json_is_text(record, name, "editor.action.trimTrailingWhitespace")) {
+        command->kind = BK_DO_TRIM_WHITESPACE;
+        const uint32_t why = has_args ? json_member(record, args, "reason") : JSON_NONE;
+        command->is_auto_save = why != JSON_NONE && json_is_text(record, why, "auto-save");
+        return true;
+    }
     if (json_is_text(record, name, "editor.action.blockComment")) {
         command->kind = BK_DO_BLOCK_COMMENT;
         return true;

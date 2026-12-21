@@ -12,7 +12,8 @@ import {
 } from '/out/vs/editor/contrib/wordOperations/browser/wordOperations.js';
 import { DeleteWordPartLeft } from '/out/vs/editor/contrib/wordPartOperations/browser/wordPartOperations.js';
 import {
-	CamelCaseAction, KebabCaseAction, LowerCaseAction, PascalCaseAction, SnakeCaseAction, TitleCaseAction, UpperCaseAction,
+	CamelCaseAction, KebabCaseAction, LowerCaseAction, PascalCaseAction, SnakeCaseAction, TitleCaseAction,
+	TrimTrailingWhitespaceAction, UpperCaseAction,
 } from '/out/vs/editor/contrib/linesOperations/browser/linesOperations.js';
 import { EditorExtensionsRegistry } from '/out/vs/editor/browser/editorExtensions.js';
 import '/out/vs/editor/contrib/comment/browser/comment.js';
@@ -329,6 +330,50 @@ suite('Blinky: cursor undo', () => {
 					if (kind === 'undo') { new CursorUndo().run(null, editor, {}); }
 					if (kind === 'redo') { new CursorRedo().run(null, editor, {}); }
 				}
+			});
+		});
+	}
+});
+
+
+// Lines with blanks at their ends, or only blanks, and cursors on them, some at their ends; for a save, the blanks
+// before each cursor stay.
+function trimCases(count, seed) {
+	let state = seed;
+	const next = limit => {
+		state = (Math.imul(state, 1103515245) + 12345) >>> 0;
+		return (state >>> 8) % limit;
+	};
+	const pieces = ['a', 'é', '😀', ' ', '  ', '\t', ' \t ', 'b c', '\u00a0', '\u3000'];
+	return Array.from({ length: count }, () => {
+		const lines = Array.from({ length: 1 + next(6) }, () => {
+			let line = '';
+			for (let size = next(5); size > 0; size--) { line += pieces[next(pieces.length)]; }
+			return line;
+		});
+		const ends = Array.from({ length: 2 * (1 + next(4)) }, () => [1 + next(lines.length), next(1000)]);
+		return { text: lines.join(['\n', '\r\n'][next(2)]), ends, isSave: next(2) === 0 };
+	});
+}
+
+suite('Blinky: trim', () => {
+	for (const [index, { text, ends, isSave }] of trimCases(80, 17).entries()) {
+		test(`trim ${index}`, () => {
+			using(text, {}, (view, editor, services) => {
+				const model = editor.getModel();
+				// Columns between letters, never inside one, or at the end of the line.
+				const spot = ([line, place]) => {
+					const letters = [...model.getLineContent(line)];
+					const at = place % 3 === 0 ? letters.length : place % (letters.length + 1);
+					return [line, 1 + letters.slice(0, at).join('').length];
+				};
+				const selections = [];
+				for (let at = 0; at < ends.length; at += 2) {
+					selections.push(new Selection(...spot(ends[at]), ...spot(ends[at + 1])));
+				}
+				editor.setSelections(selections);
+				const action = new TrimTrailingWhitespaceAction();
+				services.invokeFunction(accessor => action.run(accessor, editor, isSave ? { reason: 'auto-save' } : {}));
 			});
 		});
 	}

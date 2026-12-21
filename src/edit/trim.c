@@ -1,0 +1,91 @@
+#include "edit/trim.h"
+
+#include "base/assert.h"
+#include "base/units.h"
+#include "edit/cursor.h"
+#include "edit/editor.h"
+#include "edit/executor.h"
+#include "edit/lines.h"
+#include "edit/moves.h"
+#include "edit/typing.h"
+#include "text/blocks.h"
+#include "text/document.h"
+#include "text/edit.h"
+#include "text/positions.h"
+#include "text/reader.h"
+
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+
+#define TRIM_CHUNK 64U
+
+// `strings.lastNonWhitespaceIndex`: past the last byte of the line that is not a space nor a tab,
+// read from its end. Zero for a line of blanks.
+static uint32_t trim_kept_bytes(const bk_reader *reader, bk_line line, uint32_t line_bytes) {
+    const uint32_t start = bk_line_start(reader, line).of[BK_SUM_BYTES];
+    uint8_t chunk[TRIM_CHUNK];
+    uint32_t end = line_bytes;
+    while (end > 0) {
+        const uint32_t size = end < TRIM_CHUNK ? end : TRIM_CHUNK;
+        const uint64_t copied = bk_reader_copy(reader, (bk_byte){start + end - size}, chunk, size);
+        BK_ASSERT(copied == size);
+        for (uint32_t at = size; at > 0; at -= 1) {
+            if (chunk[at - 1U] != ' ' && chunk[at - 1U] != '\t') return end - size + at;
+        }
+        end -= size;
+    }
+    BK_ASSERT(end == 0);
+    return 0;
+}
+
+// `trimTrailingWhitespace`: a delete for each line with blanks at its end, from the last cursor
+// on the line when it is right of them. A cursor at the end of its line keeps them.
+static void trim_lines(bk_editor *editor, const bk_moves *moves, bool is_auto_save) {
+    const bk_reader *reader = moves->reader;
+    const uint32_t *order = is_auto_save ? bk_lines_places_in_order(editor) : NULL;
+    const uint32_t cursors = is_auto_save ? editor->cursors.count : 0U;
+    uint32_t next = 0;
+    const uint32_t count = bk_line_count(reader);
+    BK_ASSERT(count > 0);
+    for (uint32_t index = 0; index < count && !editor->executor.is_over; index += 1) {
+        const bk_line line = {index};
+        const uint32_t line_bytes = bk_moves_line_bytes(moves, line);
+        uint32_t from = 0;
+        bool has_cursor = false;
+        while (next < cursors) {
+            const bk_spot place = bk_cursor_selection(&editor->cursors.cursors[order[next]]).place;
+            BK_ASSERT(place.line.at >= index);
+            if (place.line.at != index) break;
+            // The last one on the line counts.
+            from = place.column;
+            has_cursor = true;
+            next += 1;
+        }
+        // A shortcut, as in Monaco: its delete would be empty, and left out.
+        if (has_cursor && from == line_bytes) continue;
+        if (line_bytes == 0) continue;
+        const uint32_t kept = trim_kept_bytes(reader, line, line_bytes);
+        if (kept == line_bytes) continue;
+        if (kept > from) from = kept;
+        const bk_selection range = {.anchor = {.line = line, .column = from},
+            .place = {.line = line, .column = line_bytes}};
+        bk_executor_add(&editor->executor, reader, range, NULL, 0, false);
+    }
+}
+
+bk_done bk_trim_do(bk_editor *editor, const bk_do *command) {
+    BK_ASSERT(command->kind == BK_DO_TRIM_WHITESPACE);
+    BK_ASSERT(editor->cursors.count > 0);
+    const bk_reader reader = bk_document_reader(editor->document);
+    const bk_moves moves = {.reader = &reader, .tab_size = editor->settings.tab_size};
+    bk_document_group_close(editor->document);
+    bk_executor_start(&editor->executor);
+    // One command, which tracks the first selection, as `editor.getSelection()`.
+    const bk_selection primary = bk_cursor_selection(&editor->cursors.cursors[0]);
+    bk_executor_command(&editor->executor, primary, BK_AFTER_TRACKED);
+    trim_lines(editor, &moves, command->is_auto_save);
+    const bk_done done = bk_typing_run(editor, BK_EDIT_OTHER);
+    bk_document_group_close(editor->document);
+    return done;
+}

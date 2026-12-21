@@ -267,6 +267,14 @@ marks that it writes take a few bytes of `text_bytes_max` for each cursor.
 Monaco decides which cursors lose with its ranges before it brings them into the text: a column 0, or the line after the
 last one, still touches the edit of another cursor. Each edit keeps those places too, in halves of a byte, only for that.
 
+### Trailing whitespace
+
+As `TrimTrailingWhitespaceCommand` of Monaco: one command, which tracks the first selection, with a delete for each line
+that ends in spaces or tabs. It reads each line from its end, 64 bytes at a time, and keeps nothing for it. For a save,
+the places of the cursors are sorted in the room of `cursor_order`, and the last one on each line keeps the blanks
+before it. The other cursors have no command, so they keep their selections of before, as in Monaco. More lines to trim
+than `edits_max` answer `BLK_LIMIT_REACHED` and change nothing.
+
 ### Cases
 
 As `AbstractCaseAction` of Monaco: upper, lower, title, snake, camel, pascal and kebab case of each selection, or of the
@@ -325,6 +333,7 @@ selections before the call are copied to room of `cursors_max` selections, becau
 | Edits or text of one command | Nothing changes. `BLK_LIMIT_REACHED` and how many are missing; the app can make the editor again with more |
 | Cursors of undo | The oldest groups lose them, and their undo moves the cursors by anchors |
 | Cursors of cursor undo | The oldest states go; a state larger than the ring empties the stack |
+| Lines to trim | Over `edits_max`, nothing changes and `BLK_LIMIT_REACHED` |
 | Steps of the line colours | `BLK_NEEDS_TOKENS` with the line |
 | Lines of the line colours | The lines after `lines_max` are plain, and the answer says so |
 | Steps of a pattern of the language | It counts as no match, as in phase 2a |

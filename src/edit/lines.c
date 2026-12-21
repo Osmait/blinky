@@ -222,6 +222,24 @@ static int32_t lines_compare_cursors(void *context, uint32_t a, uint32_t b) {
     return bk_spot_compare(bk_selection_last(&a_selection), bk_selection_last(&b_selection));
 }
 
+// The places of the cursors in order, line and then column.
+static int32_t lines_compare_places(void *context, uint32_t a, uint32_t b) {
+    const bk_editor *editor = context;
+    BK_ASSERT(a < editor->cursors.count);
+    BK_ASSERT(b < editor->cursors.count);
+    return bk_spot_compare(lines_cursor(editor, a).place, lines_cursor(editor, b).place);
+}
+
+const uint32_t *bk_lines_places_in_order(bk_editor *editor) {
+    const uint32_t count = editor->cursors.count;
+    BK_ASSERT(count > 0);
+    uint32_t *order = editor->cursor_order;
+    for (uint32_t at = 0; at < count; at += 1) order[at] = at;
+    lines_sort(order, &order[editor->cursors.count_max], count, lines_compare_places, editor);
+    BK_ASSERT(order[0] < count);
+    return order;
+}
+
 const uint32_t *bk_lines_cursors_in_order(bk_editor *editor) {
     const uint32_t count = editor->cursors.count;
     BK_ASSERT(count > 0);

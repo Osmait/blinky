@@ -18,6 +18,7 @@
 #include "edit/moves.h"
 #include "edit/paste.h"
 #include "edit/shift.h"
+#include "edit/trim.h"
 #include "edit/typing.h"
 #include "edit/undo.h"
 #include "edit/words.h"
@@ -706,6 +707,9 @@ bk_done bk_editor_do(bk_editor *editor, const bk_do *command) {
         done = bk_cases_do(editor, command);
     } else if (command->kind == BK_DO_LINE_COMMENT || command->kind == BK_DO_BLOCK_COMMENT) {
         done = bk_comments_do(editor, command);
+    } else if (command->kind == BK_DO_TRIM_WHITESPACE) {
+        // The cursor goes where its anchors go.
+        done = bk_trim_do(editor, command);
     } else {
         // The anchors would follow every edit of the command for nothing.
         editor_untrack(editor);

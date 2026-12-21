@@ -37,6 +37,7 @@ const sources = [_][]const u8{
     "src/edit/cases.c",
     "src/edit/comments.c",
     "src/edit/cursor_undo.c",
+    "src/edit/trim.c",
     "src/edit/lines.c",
     "src/edit/words.c",
     "src/rules/grammar.c",
