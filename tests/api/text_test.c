@@ -165,6 +165,32 @@ static void chunks_make_the_text(void) {
     TEST_CHECK(blk_document_destroy(document) == BLK_OK);
 }
 
+static void the_indentation_is_guessed(void) {
+    app_memory memory = {.allocations = 0};
+    static const uint8_t text[] = "a\n  b\n    c\n  d\n";
+    const blk_document_options options = {.size = sizeof(options),
+        .allocator = app_allocator(&memory),
+        .text = text,
+        .text_bytes = sizeof(text) - 1U,
+        .text_bytes_max = 4096};
+    blk_document *document = NULL;
+    TEST_CHECK(blk_document_create(&options, &document) == BLK_OK);
+    uint32_t tab_size = 4;
+    uint32_t inserts_spaces = 0;
+    blk_text_guess_indentation(blk_document_text(document), &tab_size, &inserts_spaces);
+    TEST_CHECK(tab_size == 2);
+    TEST_CHECK(inserts_spaces == 1);
+    TEST_CHECK(blk_document_destroy(document) == BLK_OK);
+    // Nothing is indented here, so the usual ones stay.
+    document = sample_open(&memory);
+    tab_size = 3;
+    inserts_spaces = 1;
+    blk_text_guess_indentation(blk_document_text(document), &tab_size, &inserts_spaces);
+    TEST_CHECK(tab_size == 3);
+    TEST_CHECK(inserts_spaces == 1);
+    TEST_CHECK(blk_document_destroy(document) == BLK_OK);
+}
+
 int main(void) {
     static const test_case cases[] = {
         TEST_CASE(every_way_to_say_a_place),
@@ -172,6 +198,7 @@ int main(void) {
         TEST_CASE(a_file_is_written_in_parts),
         TEST_CASE(a_search_finds),
         TEST_CASE(chunks_make_the_text),
+        TEST_CASE(the_indentation_is_guessed),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

@@ -51,7 +51,7 @@
 #define TAB_SIZE_USUAL 4U
 #define TAB_SIZE_MAX 100U // As the option `tabSize` of Monaco.
 #define SETTINGS_ALL 16383U
-#define HOWS_ALL 16383U
+#define HOWS_ALL 32767U
 #define DO_LAST BLK_DO_UNUSUAL_BREAKS
 
 // The numbers of the app are the ones of the core.
@@ -82,7 +82,7 @@ _Static_assert(BLK_CLOSED_NEVER == (uint32_t)BK_CLOSED_NEVER, "the same number")
 _Static_assert(BLK_SURROUND_NEVER == (uint32_t)BK_SURROUND_NEVER, "the same number");
 _Static_assert(BLK_PASTE_FULL == (uint32_t)BK_PASTE_FULL, "the same number");
 _Static_assert(SETTINGS_ALL == 2U * BLK_SETTING_TRIMS_ON_DELETE - 1U, "every setting");
-_Static_assert(HOWS_ALL == 2U * BLK_HOW_COPYING - 1U, "every way a command goes");
+_Static_assert(HOWS_ALL == 2U * BLK_HOW_KEEPING_STRINGS - 1U, "every way a command goes");
 
 // One block of the allocator of the app: this, then the editor.
 typedef struct api_editor {
@@ -591,6 +591,7 @@ static bk_do command_inside(
         .comment_way = (bk_comment_way)command->way,
         .is_auto_save = flag(flags, BLK_HOW_AUTO_SAVE),
         .is_copying = flag(flags, BLK_HOW_COPYING),
+        .is_keeping_strings = flag(flags, BLK_HOW_KEEPING_STRINGS),
         .is_without_tokens = flag(flags, BLK_HOW_WITHOUT_TOKENS),
     };
 }

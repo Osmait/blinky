@@ -18,6 +18,7 @@ JavaScript: it reads what is written in that language.
 | `text.mjs` | Turns what the tests of Monaco about text did into steps, in `parity/recorded/text.jsonl` |
 | `sessions.mjs` | Makes random sessions of edits, undo and markers in its text model, in `parity/recorded/sessions.jsonl` |
 | `supports.mjs` | Writes `parity/recorded/supports.jsonl`: the tests of VS Code about brackets and Enter, with the small language of each |
+| `guess.mjs` | Writes `parity/recorded/guess.jsonl`: the indentation that Monaco guesses for the texts of its tests, and for others made by chance |
 | `columns.mjs` | Writes `parity/recorded/columns.jsonl`: the visible columns of Monaco, in the lines of its tests and lines made by chance |
 | `cursor.mjs` | Runs the tests of Monaco about the cursor in Chromium without a window, and saves each step with the state after it. `cursor-page.js` is what it adds to the page |
 | `cursor-own.test.js` | Cases that the tests of Monaco leave out, written here and run by `cursor.mjs` as if they were its own. They assert nothing: what Monaco does is what gets recorded |
@@ -51,6 +52,7 @@ node oracle/rules.mjs VSCODE DEFINITIONS parity/recorded/rules.jsonl
 node oracle/monarch.mjs VSCODE parity/recorded/monarch.jsonl
 node oracle/supports.mjs VSCODE parity/recorded/supports.jsonl
 node oracle/columns.mjs VSCODE parity/recorded/columns.jsonl 300 1
+node oracle/guess.mjs VSCODE parity/recorded/guess.jsonl 2000 1
 node oracle/snippets.mjs VSCODE parity/recorded/snippets.jsonl
 node oracle/snippet-variables.mjs VSCODE parity/recorded/snippet-variables.jsonl
 CHROMIUM=... node oracle/cursor.mjs VSCODE build/oracle/c-cursor.jsonl vs/editor/test/browser/controller/cursor.test

@@ -351,7 +351,8 @@ last one, still touches the edit of another cursor. Each edit keeps those places
 As `TrimTrailingWhitespaceCommand` of Monaco: one command, which tracks the first selection, with a delete for each line
 that ends in spaces or tabs. It reads each line from its end, 64 bytes at a time, and keeps nothing for it. For a save,
 the places of the cursors are sorted in the room of `cursor_order`, and the last one on each line keeps the blanks
-before it. The other cursors have no command, so they keep their selections of before, as in Monaco. More lines to trim
+before it. Leaving the strings and the regexes asks for the tokens of the lines that end in blanks, and changes nothing
+until all of them are ready. The other cursors have no command, so they keep their selections of before, as in Monaco. More lines to trim
 than `edits_max` answer `BLK_LIMIT_REACHED` and change nothing.
 
 ### Cases

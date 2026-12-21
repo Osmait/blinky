@@ -3,6 +3,9 @@
 #include "base/result.h"
 #include "edit/cursor.h"
 #include "edit/editor.h"
+#include "edit/tokens.h"
+#include "rules/grammar.h"
+#include "rules/language.h"
 #include "test.h"
 #include "text/app.h"
 #include "text/document.h"
@@ -16,7 +19,7 @@
 
 #define TEXT_MAX 512U
 #define LINES_MAX 8U
-#define CURSORS_MAX 4U
+#define CURSORS_MAX 5U
 #define ROUNDS 3000U
 
 typedef struct world {
@@ -173,6 +176,161 @@ static void the_text_is_the_model(void) {
     }
 }
 
+// `remove trailing whitespace`: the columns of the cursors are of Monaco, from one.
+static void the_lines_of_monaco(void) {
+    static const char lines[] =
+        "some text\t\nsome more text\n\t  \neven more text  \nand some mixed\t   \t";
+    static const struct {
+        const char *text;
+        const char *expected;
+        uint32_t cursors[CURSORS_MAX][2];
+        uint32_t count; // Zero for a trim that is not of a save.
+    } rows[] = {
+        {.text = "", .expected = ""},
+        {.text = "text", .expected = "text"},
+        {.text = "text   ", .expected = "text"},
+        {.text = "text\t   ", .expected = "text"},
+        {.text = "\t   ", .expected = ""},
+        {.text = "text\t", .expected = "text"},
+        {.text = lines, .expected = "some text\nsome more text\n\neven more text\nand some mixed"},
+        {.text = "text   ", .expected = "text", .cursors = {{1, 1}, {1, 2}, {1, 3}}, .count = 3},
+        {.text = "text   ", .expected = "text", .cursors = {{1, 1}, {1, 5}}, .count = 2},
+        {.text = "text   ", .expected = "text ", .cursors = {{1, 1}, {1, 5}, {1, 6}}, .count = 3},
+        {.text = lines,
+            .expected = "some text\t\nsome more text\n\t\neven more text\nand some mixed",
+            .cursors = {{1, 11}, {3, 2}, {5, 1}, {4, 1}, {5, 10}},
+            .count = 5},
+    };
+    for (uint32_t row = 0; row < sizeof(rows) / sizeof(rows[0]); row += 1) {
+        world self;
+        world_open(&self, rows[row].text, LINES_MAX);
+        bk_selection selections[CURSORS_MAX];
+        for (uint32_t index = 0; index < rows[row].count; index += 1) {
+            const bk_spot place = {.line = {rows[row].cursors[index][0] - 1U},
+                .column = rows[row].cursors[index][1] - 1U};
+            selections[index] = (bk_selection){.anchor = place, .place = place};
+        }
+        if (rows[row].count > 0) {
+            (void)bk_editor_select(&self.editor, selections, rows[row].count);
+        }
+        const bk_do command = {.kind = BK_DO_TRIM_WHITESPACE, .is_auto_save = rows[row].count > 0};
+        (void)bk_editor_do(&self.editor, &command);
+        const bk_reader reader = bk_document_reader(self.document);
+        app_text_check(&reader, rows[row].expected);
+        world_close(&self);
+    }
+}
+
+// Tokens that the app gives: the line L has the ones from `first[L]`.
+typedef struct colours {
+    bk_token tokens[LINES_MAX * 2U];
+    uint32_t first[LINES_MAX + 1U];
+    uint32_t lines;
+} colours;
+
+static void colours_line(colours *self) {
+    TEST_CHECK(self->lines < LINES_MAX);
+    self->first[self->lines + 1U] = self->first[self->lines];
+    self->lines += 1;
+}
+
+// A token of the last line.
+static void colours_token(colours *self, uint32_t start, bk_code_kind kind) {
+    const uint32_t at = self->first[self->lines];
+    TEST_CHECK(at < LINES_MAX * 2U);
+    self->tokens[at] = (bk_token){.start = start, .language = BK_INDEX_NONE, .kind = kind};
+    self->first[self->lines] = at + 1U;
+}
+
+static void colours_give(const colours *self, world *to) {
+    to->editor.tokens = (bk_tokens){.source = BK_TOKENS_GIVEN,
+        .version = to->document->version,
+        .tokens = self->tokens,
+        .line_first = self->first,
+        .lines_count = self->lines};
+}
+
+// `skips strings and regex if configured`.
+static void strings_keep_their_blanks(void) {
+    static const char text[] = "const a = `  \n  a string  \n`;  ";
+    world self;
+    world_open(&self, text, LINES_MAX);
+    colours all = {.lines = 0};
+    colours_line(&all);
+    colours_token(&all, 0, BK_CODE_PLAIN);
+    colours_token(&all, 10, BK_CODE_STRING);
+    colours_line(&all);
+    colours_token(&all, 0, BK_CODE_STRING);
+    colours_line(&all);
+    colours_token(&all, 0, BK_CODE_STRING);
+    colours_token(&all, 1, BK_CODE_PLAIN);
+    colours_give(&all, &self);
+    const bk_do command = {.kind = BK_DO_TRIM_WHITESPACE, .is_keeping_strings = true};
+    TEST_CHECK(bk_editor_do(&self.editor, &command).result == BK_OK);
+    const bk_reader reader = bk_document_reader(self.document);
+    app_text_check(&reader, "const a = `  \n  a string  \n`;");
+    world_close(&self);
+}
+
+// Lines with tokens by chance, some of them not coloured yet: the command asks for the first one
+// that it needs and changes nothing, or goes without it and leaves its blanks.
+static void strings_are_the_ones_of_the_tokens(void) {
+    static const char *const pieces[] = {"a", " ", "  ", "\t", " \t", "\xC3\xA9", "b", "c "};
+    test_random random = {.state = 11};
+    uint32_t needs = 0;
+    for (uint32_t round = 0; round < ROUNDS; round += 1) {
+        colours all = {.lines = 0};
+        char text[TEXT_MAX] = "";
+        char wanted[TEXT_MAX] = "";
+        uint32_t need = BK_INDEX_NONE;
+        const uint32_t lines = 1U + test_random_next(&random) % LINES_MAX;
+        for (uint32_t line = 0; line < lines; line += 1) {
+            char one[TEXT_MAX] = "";
+            for (uint32_t size = test_random_next(&random) % 5U; size > 0; size -= 1) {
+                text_append(one, pieces[test_random_next(&random) % 8U]);
+            }
+            const uint32_t size = (uint32_t)strlen(one);
+            uint32_t kept = size;
+            while (kept > 0 && (one[kept - 1U] == ' ' || one[kept - 1U] == '\t')) kept -= 1;
+            const bool is_ready = test_random_next(&random) % 6U != 0;
+            const bk_code_kind kinds[2] = {(bk_code_kind)(test_random_next(&random) % 4U),
+                (bk_code_kind)(test_random_next(&random) % 4U)};
+            const uint32_t second = 1U + test_random_next(&random) % 8U;
+            colours_line(&all);
+            if (is_ready) colours_token(&all, 0, kinds[0]);
+            if (is_ready) colours_token(&all, second, kinds[1]);
+            // Monaco looks one letter past the first blank.
+            const bk_code_kind kind = kept + 1U < second ? kinds[0] : kinds[1];
+            const bool is_kept = !is_ready || kind == BK_CODE_STRING || kind == BK_CODE_REGEX;
+            if (kept < size && !is_ready && need == BK_INDEX_NONE) need = line;
+            if (line > 0) text_append(text, "\n");
+            text_append(text, one);
+            if (!is_kept) one[kept] = '\0';
+            if (line > 0) text_append(wanted, "\n");
+            text_append(wanted, one);
+        }
+        world self;
+        world_open(&self, text, LINES_MAX);
+        colours_give(&all, &self);
+        bk_do command = {.kind = BK_DO_TRIM_WHITESPACE, .is_keeping_strings = true};
+        bk_done done = bk_editor_do(&self.editor, &command);
+        if (need != BK_INDEX_NONE) {
+            needs += 1;
+            TEST_CHECK(done.result == BK_NEEDS_TOKENS);
+            TEST_CHECK(done.need.line == need);
+            const bk_reader reader = bk_document_reader(self.document);
+            app_text_check(&reader, text);
+            command.is_without_tokens = true;
+            done = bk_editor_do(&self.editor, &command);
+        }
+        TEST_CHECK(done.result == (strcmp(text, wanted) == 0 ? BK_NOTHING_TO_DO : BK_OK));
+        const bk_reader reader = bk_document_reader(self.document);
+        app_text_check(&reader, wanted);
+        world_close(&self);
+    }
+    TEST_CHECK(needs > ROUNDS / 10U);
+}
+
 // More lines to trim than edits of one command: nothing changes.
 static void too_many_lines_are_a_limit(void) {
     world self;
@@ -240,6 +398,9 @@ static void a_final_break_keeps_the_selection(void) {
 int main(void) {
     static const test_case cases[] = {
         TEST_CASE(the_text_is_the_model),
+        TEST_CASE(the_lines_of_monaco),
+        TEST_CASE(strings_keep_their_blanks),
+        TEST_CASE(strings_are_the_ones_of_the_tokens),
         TEST_CASE(too_many_lines_are_a_limit),
         TEST_CASE(unusual_breaks_go),
         TEST_CASE(a_final_break_keeps_the_selection),

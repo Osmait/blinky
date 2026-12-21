@@ -9,6 +9,7 @@
 #include "text/blocks.h"
 #include "text/breaks.h"
 #include "text/graphemes.h"
+#include "text/guess.h"
 #include "text/positions.h"
 #include "text/reader.h"
 #include "text/saving.h"
@@ -60,6 +61,17 @@ uint32_t blk_text_has_unusual_breaks(const blk_text *text) {
     const bool has = bk_breaks_next(bk_api_reader(text), &at);
     BK_ASSERT(has || at == bk_reader_end(bk_api_reader(text)).of[BK_SUM_BYTES]);
     return has ? 1U : 0U;
+}
+
+void blk_text_guess_indentation(
+    const blk_text *text, uint32_t *tab_size, uint32_t *inserts_spaces) {
+    BK_ASSERT(text != NULL);
+    BK_ASSERT(tab_size != NULL);
+    BK_ASSERT(inserts_spaces != NULL);
+    const bk_guess usual = {.tab_size = *tab_size, .is_inserting_spaces = *inserts_spaces != 0};
+    const bk_guess guess = bk_guess_indentation(bk_api_reader(text), usual);
+    *tab_size = guess.tab_size;
+    *inserts_spaces = guess.is_inserting_spaces ? 1U : 0U;
 }
 
 blk_result blk_text_place(const blk_text *text, uint64_t byte, blk_place *place) {

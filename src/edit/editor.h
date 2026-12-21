@@ -456,8 +456,9 @@ typedef struct bk_do {
     bool is_down;      // Lines go down, or sort in descending order.
     bk_case_way case_way;
     bk_comment_way comment_way;
-    bool is_auto_save; // `reason: 'auto-save'`: the cursors keep the blanks before them.
-    bool is_copying;   // Of BK_DO_DROP: the text also stays where it was.
+    bool is_auto_save;       // `reason: 'auto-save'`: the cursors keep the blanks before them.
+    bool is_copying;         // Of BK_DO_DROP: the text also stays where it was.
+    bool is_keeping_strings; // Of BK_DO_TRIM_WHITESPACE: strings and regexes keep their blanks.
     // Instead of BK_NEEDS_TOKENS, what wanted tokens that are not ready is left out, as Monaco does
     // on a line that it would not colour (`docs/budgets/edit.md`).
     bool is_without_tokens;

@@ -236,6 +236,12 @@ blk_result blk_text_line(
 // it opens a file, and then of what it inserts. BLK_DO_UNUSUAL_BREAKS removes them.
 uint32_t blk_text_has_unusual_breaks(const blk_text *text);
 
+// The indentation that the text already has: the size of a tab, and 1 to insert spaces or 0 for
+// tabs. The app gives the usual ones, and what the text says nothing about stays as it was. An app
+// asks once when it opens a file, before it makes the editor, as `detectIndentation` of Monaco,
+// which also takes the size for `indent_size`. It looks at the first 10,000 lines.
+void blk_text_guess_indentation(const blk_text *text, uint32_t *tab_size, uint32_t *inserts_spaces);
+
 // The units of a column. Monaco uses UTF-16, and a server of the LSP says which one it wants.
 #define BLK_ENCODING_UTF8 0U
 #define BLK_ENCODING_UTF16 1U
@@ -807,6 +813,9 @@ blk_result blk_editor_select(
 // keeps the indentation, and pairs do not close.
 #define BLK_HOW_WITHOUT_TOKENS 4096U
 #define BLK_HOW_COPYING 8192U // BLK_DO_DROP leaves the text also where it was.
+// `files.trimTrailingWhitespaceInRegexAndStrings` when it is false: trimming leaves the blanks at
+// the end of a line in a string or a regex. It needs the tokens of the lines that end in blanks.
+#define BLK_HOW_KEEPING_STRINGS 16384U
 
 // The ways of words.
 #define BLK_WORD_START 0U

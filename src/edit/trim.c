@@ -1,6 +1,7 @@
 #include "edit/trim.h"
 
 #include "base/assert.h"
+#include "base/result.h"
 #include "base/units.h"
 #include "edit/cursor.h"
 #include "edit/editor.h"
@@ -8,7 +9,9 @@
 #include "edit/executor.h"
 #include "edit/lines.h"
 #include "edit/moves.h"
+#include "edit/tokens.h"
 #include "edit/typing.h"
+#include "rules/language.h"
 #include "text/blocks.h"
 #include "text/breaks.h"
 #include "text/document.h"
@@ -41,9 +44,22 @@ static uint32_t trim_kept_bytes(const bk_reader *reader, bk_line line, uint32_t 
     return 0;
 }
 
+// Whether the blanks from `kept` on stay because they are in a string or a regex, or because nobody
+// knows: without tokens, Monaco leaves the line as it is. It looks one letter past the first blank.
+static bool trim_is_string(bk_editor *editor, bk_line line, uint32_t kept) {
+    const bk_token *first = NULL;
+    uint32_t count = 0;
+    if (!bk_tokens_ask_line(&editor->ask, line.at, &first, &count)) return true;
+    BK_ASSERT(count > 0);
+    const uint32_t kind = first[bk_tokens_at(first, count, (int64_t)kept + 1)].kind;
+    BK_ASSERT(kind <= BK_CODE_REGEX);
+    return kind == BK_CODE_STRING || kind == BK_CODE_REGEX;
+}
+
 // `trimTrailingWhitespace`: a delete for each line with blanks at its end, from the last cursor
 // on the line when it is right of them. A cursor at the end of its line keeps them.
-static void trim_lines(bk_editor *editor, const bk_moves *moves, bool is_auto_save) {
+static void trim_lines(bk_editor *editor, const bk_moves *moves, const bk_do *command) {
+    const bool is_auto_save = command->is_auto_save;
     const bk_reader *reader = moves->reader;
     const uint32_t *order = is_auto_save ? bk_lines_places_in_order(editor) : NULL;
     const uint32_t cursors = is_auto_save ? editor->cursors.count : 0U;
@@ -69,6 +85,10 @@ static void trim_lines(bk_editor *editor, const bk_moves *moves, bool is_auto_sa
         if (line_bytes == 0) continue;
         const uint32_t kept = trim_kept_bytes(reader, line, line_bytes);
         if (kept == line_bytes) continue;
+        if (command->is_keeping_strings && trim_is_string(editor, line, kept)) {
+            if (editor->ask.has_need) return;
+            continue;
+        }
         if (kept > from) from = kept;
         const bk_selection range = {.anchor = {.line = line, .column = from},
             .place = {.line = line, .column = line_bytes}};
@@ -81,12 +101,13 @@ bk_done bk_trim_do(bk_editor *editor, const bk_do *command) {
     BK_ASSERT(editor->cursors.count > 0);
     const bk_reader reader = bk_document_reader(editor->document);
     const bk_moves moves = {.reader = &reader, .tab_size = editor->settings.tab_size};
-    bk_document_group_close(editor->document);
     bk_executor_start(&editor->executor);
     // One command, which tracks the first selection, as `editor.getSelection()`.
     const bk_selection primary = bk_cursor_selection(&editor->cursors.cursors[0]);
     bk_executor_command(&editor->executor, primary, BK_AFTER_TRACKED);
-    trim_lines(editor, &moves, command->is_auto_save);
+    trim_lines(editor, &moves, command);
+    if (editor->ask.has_need) return (bk_done){.result = BK_NEEDS_TOKENS};
+    bk_document_group_close(editor->document);
     const bk_done done = bk_typing_run(editor, BK_EDIT_OTHER);
     bk_document_group_close(editor->document);
     return done;

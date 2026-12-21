@@ -28,6 +28,12 @@ For a limit of `T` bytes, which the text and its undo share:
 Everything belongs to the document. It is reserved when it is created, and only `bk_document_reserve` asks for more. What
 was reserved before stays where it was.
 
+## The guess of the indentation
+
+`guessIndentation` of Monaco, which an app asks once when it opens a file. It keeps nothing: about 100 bytes on the
+stack, with the counts of each size from 2 to 8 and the places of the last line that had text. Of each of the first
+10,000 lines it reads the indentation, its last byte and one more letter, never the whole line.
+
 ## Who can wait
 
 Only the writer. A reader never takes a lock and never waits. When it releases its snapshot, it pushes it into a list with
@@ -39,4 +45,5 @@ one atomic exchange, and the writer takes it from there in its next edit.
   knows how much room there must be, so it also notices when an edit is refused without a reason.
   Inputs that it found once stay in `tests/text/document_found.c`, and `edit_test` runs them.
 - `bk_document_check` goes over the tree, the undo and the blocks, and adds up again every number that is kept.
+- The guess of the indentation against the ones that Monaco makes, in its own tests and in texts by chance.
 - A thread that reads snapshots while another one edits, with ThreadSanitizer.

@@ -237,7 +237,7 @@ static void wrong_commands_are_invalid(void) {
     world self;
     world_open(&self, "é");
     TEST_CHECK(run(&self, BLK_DO_UNUSUAL_BREAKS + 1U) == BLK_INVALID);
-    TEST_CHECK(run_with(&self, BLK_DO_LEFT, 2U * BLK_HOW_COPYING, NULL) == BLK_INVALID);
+    TEST_CHECK(run_with(&self, BLK_DO_LEFT, 2U * BLK_HOW_KEEPING_STRINGS, NULL) == BLK_INVALID);
     const blk_editor_command way = {.size = sizeof(way), .kind = BLK_DO_CASE, .way = 7};
     TEST_CHECK(blk_editor_do(self.editor, &way, NULL) == BLK_INVALID);
     const blk_editor_command middle = {.size = sizeof(middle), .kind = BLK_DO_MOVE_TO, .place = 1};

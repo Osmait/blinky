@@ -97,6 +97,7 @@ set(blinky_sources
   src/text/append.c
   src/text/blocks.c
   src/text/breaks.c
+  src/text/guess.c
   src/text/document.c
   src/text/edit.c
   src/text/graphemes.c
