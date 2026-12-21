@@ -460,11 +460,12 @@ static void colours_of_another_document_are_invalid(void) {
     coloured self;
     coloured_open(&self);
     const blk_document_options options = {
-        .size = sizeof(options), .allocator = self.options.allocator, .text_bytes_max = 64};
+        .size = sizeof(options), .allocator = self.options.allocator, .text_bytes_max = 1U << 22U};
     blk_document *other = NULL;
     TEST_CHECK(blk_document_create(&options, &other) == BLK_OK);
     blk_document_colours_options others_options = self.options;
     others_options.document = other;
+    others_options.command_lines = 0; // The usual limits, of a document with room for many lines.
     blk_document_colours *others = NULL;
     TEST_CHECK(blk_document_colours_create(&others_options, &others) == BLK_OK);
     TEST_CHECK(blk_editor_colours_set(self.world.editor, others) == BLK_INVALID);

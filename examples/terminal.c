@@ -32,7 +32,8 @@
 #define TOKENS_MAX 1024U
 #define TYPES_MAX 65536U
 #define TAB_SIZE 4U
-#define GUTTER 7U // The number of a line, and a space.
+#define COLOUR_LINES_WAITED 100000U // That a key may colour before it goes on without tokens.
+#define GUTTER 7U                   // The number of a line, and a space.
 #define GUTTER_BYTES 24U
 #define INPUT_BYTES 65536U
 
@@ -98,7 +99,8 @@ typedef struct app {
     blk_editor *editor;
     blk_languages *languages;
     blk_lexer *lexer;
-    uint32_t language; // BLK_LANGUAGE_UNKNOWN for none.
+    blk_document_colours *colours; // That the commands read. NULL without a language.
+    uint32_t language;             // BLK_LANGUAGE_UNKNOWN for none.
     uint32_t saved_content;
     // The state before each line, good up to `states_good`.
     uint32_t *states;
@@ -194,6 +196,19 @@ static blk_result run(app *self, const blk_editor_command *command) {
     const uint32_t content = content_now(self);
     blk_editor_answer answer = {.size = sizeof(answer)};
     blk_result result = blk_editor_do(self->editor, command, &answer);
+    if (result == BLK_NEEDS_TOKENS) {
+        // The line colours go on, as far as a key may wait, and else the key goes on without them.
+        blk_editor_command again = *command;
+        if (blk_document_colours_run(self->colours, COLOUR_LINES_WAITED) == 0) {
+            again.flags |= BLK_HOW_WITHOUT_TOKENS;
+        }
+        answer = (blk_editor_answer){.size = sizeof(answer)};
+        result = blk_editor_do(self->editor, &again, &answer);
+        if (result == BLK_NEEDS_TOKENS) {
+            again.flags |= BLK_HOW_WITHOUT_TOKENS;
+            result = blk_editor_do(self->editor, &again, &answer);
+        }
+    }
     if (result == BLK_LIMIT_REACHED && answer.missing_bytes > 0) {
         if (blk_document_reserve(self->document, answer.missing_bytes * 2U) == BLK_OK) {
             answer = (blk_editor_answer){.size = sizeof(answer)};
@@ -971,6 +986,14 @@ static void app_open(app *self, const char *path) {
             first_end, &language) == BLK_OK) {
         self->language = language;
         (void)blk_editor_language_set(self->editor, self->languages, language);
+        const blk_document_colours_options line_colours = {.size = sizeof(line_colours),
+            .language = language,
+            .allocator = allocator,
+            .languages = self->languages,
+            .document = self->document};
+        result = blk_document_colours_create(&line_colours, &self->colours);
+        if (result != BLK_OK) fail("cannot make the line colours", result);
+        (void)blk_editor_colours_set(self->editor, self->colours);
         self->states_max = 1024;
         self->states = grow(NULL, self->states_max * sizeof(uint32_t));
         (void)blk_lexer_start(self->lexer, language, &self->states[0]);
@@ -981,6 +1004,7 @@ static void app_open(app *self, const char *path) {
 
 static void app_close(app *self) {
     blk_editor_destroy(self->editor);
+    if (self->colours != NULL) blk_document_colours_destroy(self->colours);
     if (blk_document_destroy(self->document) != BLK_OK) fail("the document is busy", BLK_BUSY);
     blk_lexer_destroy(self->lexer);
     blk_languages_destroy(self->languages);

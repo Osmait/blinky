@@ -485,8 +485,8 @@ static bk_colours_limits colours_limits(const blk_document_colours_options *opti
     BK_ASSERT(colours_options_are_good(options));
     const bk_document *document = bk_api_document(options->document);
     bk_colours_limits limits = bk_colours_limits_usual(document->limits.text_bytes_max);
-    limits.lines_max = usual_or(options->lines_max, limits.lines_max);
-    limits.command_lines = usual_or(options->command_lines, limits.command_lines);
+    if (options->lines_max > 0) limits.lines_max = options->lines_max;
+    if (options->command_lines > 0) limits.command_lines = options->command_lines;
     BK_ASSERT(limits.lines_max > 0);
     return limits;
 }
