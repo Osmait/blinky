@@ -624,7 +624,8 @@ static void reason_add(const char *kind, const json *record, uint32_t name) {
 static const char *const editor_options[] = {"stickyTabStops", "multiCursorMergeOverlapping",
     "multiCursorLimit", "useTabStops", "autoIndent", "autoClosingBrackets", "autoClosingQuotes",
     "autoClosingComments", "autoClosingOvertype", "autoClosingDelete", "autoSurround",
-    "multiCursorPaste", "emptySelectionClipboard", "overtypeOnPaste", "wordSeparators", "comments"};
+    "multiCursorPaste", "emptySelectionClipboard", "overtypeOnPaste", "wordSeparators", "comments",
+    "readOnly"};
 
 static bool editor_options_known(const json *record, uint32_t options) {
     if (is_null(record, options)) return true;
@@ -1002,6 +1003,8 @@ static void editor_options_read(
         settings->multi_paste = json_is_text(record, paste, "full") ? BK_PASTE_FULL
                                                                     : BK_PASTE_SPREAD;
     }
+    if (json_member(record, options, "readOnly") != JSON_NONE)
+        settings->is_read_only = flag_of(record, options, "readOnly");
     const uint32_t lines = json_member(record, options, "emptySelectionClipboard");
     if (lines != JSON_NONE)
         settings->is_cutting_lines = flag_of(record, options, "emptySelectionClipboard");

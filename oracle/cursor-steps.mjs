@@ -52,6 +52,11 @@ const edit = value => {
 // What a call does, as a step. `undefined` is one that this phase does not play.
 const calls = {
 	setSelections: (s, on) => ['select', on, s.args[s.args.length - 1].map(selection)],
+	// `Cursor.restoreState`: each state is a selection; a missing line or column is 1, and a missing start is the position.
+	restoreCursorState: (s, on) => ['select', on, s.args[0].map(state => {
+		const line = state.position?.lineNumber || 1, column = state.position?.column || 1;
+		return [state.selectionStart?.lineNumber || line, state.selectionStart?.column || column, line, column];
+	})],
 	setSelection: (s, on) => ['select', on, [selection(s.args[0])]],
 	setPosition: (s, on) => ['select', on, [[...place(s.args[0]), ...place(s.args[0])]]],
 	type: (s, on) => ['type', on, s.args[0], s.args[1] === 'keyboard'],

@@ -457,6 +457,7 @@ typedef int32_t (*blk_line_compare)(
 #define BLK_SETTING_EMPTY_CUTS_NOTHING 128U // `emptySelectionClipboard` off.
 #define BLK_SETTING_COMMENT_NO_SPACE 256U   // `comments.insertSpace` off.
 #define BLK_SETTING_COMMENT_BLANKS 512U     // `comments.ignoreEmptyLines` off.
+#define BLK_SETTING_READ_ONLY 1024U         // `readOnly`: commands that edit do nothing.
 
 // `autoIndent`.
 #define BLK_INDENT_FULL 0U
@@ -699,7 +700,8 @@ typedef struct blk_editor_command {
     const blk_piece *texts; // `multicursorText`: one for each selection, or NULL.
 } blk_editor_command;
 
-// BLK_NOTHING_TO_DO when there was nothing to do, as undo without a step. `answer` may be NULL.
+// BLK_NOTHING_TO_DO when there was nothing to do, as undo without a step, or a command that edits
+// in a read-only editor. `answer` may be NULL.
 blk_result blk_editor_do(
     blk_editor *editor, const blk_editor_command *command, blk_editor_answer *answer);
 #ifdef __cplusplus

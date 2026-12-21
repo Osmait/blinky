@@ -703,12 +703,15 @@ static bk_done editor_cursor_undo(bk_editor *editor, bool is_redo) {
 bk_done bk_editor_do(bk_editor *editor, const bk_do *command) {
     BK_ASSERT(command->kind <= BK_DO_EDITS);
     BK_ASSERT(editor->cursors.count > 0);
+    // `_executeCursorEdit`: a read-only editor does no command that may edit, not even undo.
+    const bool is_cursor_undo = command->kind == BK_DO_CURSOR_UNDO ||
+                                command->kind == BK_DO_CURSOR_REDO;
+    const bool may_edit = command->kind >= BK_DO_TYPE && !is_cursor_undo;
+    if (editor->settings.is_read_only && may_edit) return (bk_done){.result = BK_NOTHING_TO_DO};
     bk_editor_follow(editor);
     if (editor->anchors_count == 0) editor_track(editor);
     editor_cursors_before(editor);
     bk_done done = {.result = BK_OK};
-    const bool is_cursor_undo = command->kind == BK_DO_CURSOR_UNDO ||
-                                command->kind == BK_DO_CURSOR_REDO;
     if (command->kind <= BK_DO_ONE_CURSOR) {
         done = editor_move(editor, command);
     } else if (is_cursor_undo) {

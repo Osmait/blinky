@@ -168,11 +168,43 @@ static void edits_that_overlap_are_invalid(void) {
     made_close(&self);
 }
 
+// A read-only editor edits nothing, as `_executeCursorEdit`, `executeEdits` and undo of Monaco, but
+// its cursors still move. Each kind of command is tried.
+static void a_read_only_editor_edits_nothing(void) {
+    made self;
+    made_open(&self, "ab\ncd", 8, 8);
+    const bk_do typing = {.kind = BK_DO_TYPE, .text = (const uint8_t *)"x", .text_bytes = 1};
+    TEST_CHECK(bk_editor_do(&self.editor, &typing).result == BK_OK);
+    self.editor.settings.is_read_only = true;
+    const blk_edit star = {.start = 0, .end = 0, .text = (const uint8_t *)"*", .text_bytes = 1};
+    TEST_CHECK(edits(&self, &star, 1, NULL, 0) == BK_NOTHING_TO_DO);
+    for (uint32_t kind = BK_DO_TYPE; kind <= BK_DO_EDITS; kind += 1) {
+        const bool is_move = kind == BK_DO_CURSOR_UNDO || kind == BK_DO_CURSOR_REDO;
+        if (is_move || kind == BK_DO_EDITS) continue;
+        const bk_do command = {.kind = (bk_do_kind)kind,
+            .text = (const uint8_t *)"y",
+            .text_bytes = 1,
+            .count = 1,
+            .edits = &star,
+            .edits_count = 1};
+        TEST_CHECK(bk_editor_do(&self.editor, &command).result == BK_NOTHING_TO_DO);
+        text_is(&self, "xab\ncd");
+    }
+    const bk_do right = {.kind = BK_DO_RIGHT, .count = 1};
+    TEST_CHECK(bk_editor_do(&self.editor, &right).result == BK_OK);
+    TEST_CHECK(selects(&self, 0, at(0, 2), at(0, 2)));
+    self.editor.settings.is_read_only = false;
+    run(&self, BK_DO_UNDO);
+    text_is(&self, "ab\ncd");
+    made_close(&self);
+}
+
 int main(void) {
     static const test_case cases[] = {
         TEST_CASE(the_cursors_follow_the_edits),
         TEST_CASE(the_selections_after_are_given),
         TEST_CASE(edits_that_overlap_are_invalid),
+        TEST_CASE(a_read_only_editor_edits_nothing),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

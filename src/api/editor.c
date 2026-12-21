@@ -34,7 +34,7 @@
 #define SORT_LINES_USUAL 100000U
 #define TAB_SIZE_USUAL 4U
 #define TAB_SIZE_MAX 100U // As the option `tabSize` of Monaco.
-#define SETTINGS_ALL 1023U
+#define SETTINGS_ALL 2047U
 #define HOWS_ALL 4095U
 
 // The numbers of the app are the ones of the core.
@@ -52,7 +52,7 @@ _Static_assert(BLK_CLOSE_NEVER == (uint32_t)BK_CLOSE_NEVER, "the same number");
 _Static_assert(BLK_CLOSED_NEVER == (uint32_t)BK_CLOSED_NEVER, "the same number");
 _Static_assert(BLK_SURROUND_NEVER == (uint32_t)BK_SURROUND_NEVER, "the same number");
 _Static_assert(BLK_PASTE_FULL == (uint32_t)BK_PASTE_FULL, "the same number");
-_Static_assert(SETTINGS_ALL == 2U * BLK_SETTING_COMMENT_BLANKS - 1U, "every setting");
+_Static_assert(SETTINGS_ALL == 2U * BLK_SETTING_READ_ONLY - 1U, "every setting");
 _Static_assert(HOWS_ALL == 2U * BLK_HOW_AUTO_SAVE - 1U, "every way a command goes");
 
 // One block of the allocator of the app: this, then the editor.
@@ -152,6 +152,7 @@ static bk_editor_settings settings_plain(const blk_editor_settings *settings) {
         .is_cutting_lines = !flag(flags, BLK_SETTING_EMPTY_CUTS_NOTHING),
         .is_comment_spaced = !flag(flags, BLK_SETTING_COMMENT_NO_SPACE),
         .is_comment_skipping_blank = !flag(flags, BLK_SETTING_COMMENT_BLANKS),
+        .is_read_only = flag(flags, BLK_SETTING_READ_ONLY),
         .compare = NULL,
         .compare_context = NULL,
     };

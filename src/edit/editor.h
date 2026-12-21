@@ -59,6 +59,7 @@ typedef struct bk_editor_settings {
     bool is_cutting_lines;  // As `emptySelectionClipboard`: an empty selection cuts its line. True.
     bool is_comment_spaced; // As `comments.insertSpace`: a space after the mark of a comment. True.
     bool is_comment_skipping_blank; // As `comments.ignoreEmptyLines`. True.
+    bool is_read_only; // As `readOnly`: commands that edit do nothing, and cursors still move.
     // Of the app, for sorting lines, as `Intl.Collator`. NULL compares code points.
     bk_line_compare compare;
     void *compare_context;

@@ -60,7 +60,7 @@ cursor.test	Editor Controller - Cursor select all	played
 cursor.test	Editor Controller - Cursor no move doesn't trigger event	played
 cursor.test	Editor Controller - Cursor move eventing	played
 cursor.test	Editor Controller - Cursor move in selection mode eventing	played
-cursor.test	Editor Controller - Cursor saveState & restoreState	skip restoreCursorState
+cursor.test	Editor Controller - Cursor saveState & restoreState	played
 cursor.test	Editor Controller - Cursor Independent model edit 1	played
 cursor.test	Editor Controller - Cursor column select 1	played
 cursor.test	Editor Controller - Cursor grapheme breaking	played
@@ -292,7 +292,7 @@ columnSelectionPaste.test	Column selection paste ordinary multiline copies sprea
 columnSelectionPaste.test	Column selection paste missing block metadata still spreads multiline text at a single cursor	played
 columnSelectionPaste.test	Column selection paste preserves ordinary spread pasting without metadata	played
 columnSelectionPaste.test	Column selection paste preserves ordinary full pasting without metadata	played
-columnSelectionPaste.test	Column selection paste does not edit a read-only document	editor option readOnly
+columnSelectionPaste.test	Column selection paste does not edit a read-only document	played
 columnSelectionPaste.test	Column selection paste preserves multi-cursor distribution through undo and redo in block mode	played
 columnSelectionPaste.test	Column selection paste replaces a multiline selection and aligns later rows through undo and redo	played
 columnSelectionPaste.test	Column selection paste preserves CRLF line endings	played

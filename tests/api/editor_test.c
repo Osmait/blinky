@@ -205,7 +205,7 @@ static void wrong_options_are_invalid(void) {
     TEST_CHECK(blk_editor_create(&options, &editor) == BLK_OUT_OF_MEMORY);
     TEST_CHECK(editor == NULL);
 
-    blk_editor_settings settings = {.size = sizeof(settings), .flags = 1024};
+    blk_editor_settings settings = {.size = sizeof(settings), .flags = 2048};
     TEST_CHECK(blk_editor_settings_set(self.editor, &settings) == BLK_INVALID);
     const uint32_t settings_wrong[] = {
         offsetof(blk_editor_settings, auto_indent),
@@ -295,10 +295,11 @@ static void every_setting_reaches_the_core(void) {
     TEST_CHECK(!settings->is_overtyping && settings->is_trimming);
     TEST_CHECK(settings->is_overtyping_paste && settings->is_cutting_lines);
     TEST_CHECK(settings->is_comment_spaced && settings->is_comment_skipping_blank);
+    TEST_CHECK(!settings->is_read_only);
     TEST_CHECK(settings->auto_indent == BK_LEVEL_FULL);
     TEST_CHECK(settings->word_separators.text == NULL && settings->compare == NULL);
     const blk_editor_settings all = {.size = sizeof(all),
-        .flags = 1023,
+        .flags = 2047,
         .tab_size = 2,
         .indent_size = 3,
         .cursors_limit = 5,
@@ -319,6 +320,7 @@ static void every_setting_reaches_the_core(void) {
     TEST_CHECK(settings->is_overtyping && !settings->is_trimming);
     TEST_CHECK(!settings->is_overtyping_paste && !settings->is_cutting_lines);
     TEST_CHECK(!settings->is_comment_spaced && !settings->is_comment_skipping_blank);
+    TEST_CHECK(settings->is_read_only);
     TEST_CHECK(settings->auto_indent == BK_LEVEL_KEEP);
     TEST_CHECK(settings->close_brackets == BK_CLOSE_ALWAYS);
     TEST_CHECK(settings->close_quotes == BK_CLOSE_BEFORE_WHITESPACE);
