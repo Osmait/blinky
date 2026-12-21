@@ -553,7 +553,7 @@ typedef struct blk_editor_options {
     uint32_t snippet_markers_max;
     uint32_t snippet_bytes_max;
     uint32_t snippet_edits_max; // Of `blk_snippet`: 1,024.
-    uint32_t reserved;          // Zero.
+    uint32_t linked_ranges_max; // Of `blk_editor_link`: 1,024.
     blk_editor_settings settings;
 } blk_editor_options;
 
@@ -605,6 +605,35 @@ blk_result blk_editor_find_get(blk_editor *editor, blk_find *find);
 // Copies as many selections as fit, the main one first, and answers how many there are.
 uint32_t blk_editor_selections(
     blk_editor *editor, blk_selection *selections, uint32_t selections_max);
+
+// A part of the text.
+typedef struct blk_range {
+    uint64_t start;
+    uint64_t end;
+} blk_range;
+
+// How many bytes the first word of a text has, wherever it is, or zero if there is none. The text
+// is valid until it returns.
+typedef uint64_t (*blk_first_word)(void *context, const uint8_t *text, uint64_t text_bytes);
+
+// Linked editing: ranges with the same text, as the two names of an HTML tag, that change together.
+// The app asks its language server for them, and gives them here instead of the ones before; none
+// ends it, as Escape does. What this editor writes in the range of the cursor goes to the others,
+// in the same step of undo.
+//
+// `first_word` is for the pattern that the server may send, and lives with `context` as long as the
+// ranges; NULL takes the words of the language. When the range of the cursor is not one word any
+// more, or the cursor leaves it, or there is another cursor, or something does not fit, they end.
+// The app asks again when the cursor moves and there are none, and after any change of the text
+// that was not made in the range of the cursor.
+//
+// BLK_NOTHING_TO_DO if the only cursor is not in one of them, and BLK_LIMIT_REACHED if there are
+// more than `linked_ranges_max` or the document has no room for their anchors: there are none then.
+blk_result blk_editor_link(blk_editor *editor, const blk_range *ranges, uint32_t ranges_count,
+    blk_first_word first_word, void *context);
+
+// Copies as many linked ranges as fit, the one of the cursor first, and answers how many there are.
+uint32_t blk_editor_linked(blk_editor *editor, blk_range *ranges, uint32_t ranges_max);
 
 // A part of what the selections copy. An empty one copies its line, once for all the ones there,
 // with a line break after it that is not in the range, as the last line of a text has none.

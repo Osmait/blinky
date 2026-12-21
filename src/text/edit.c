@@ -352,6 +352,12 @@ void bk_document_group_close(bk_document *document) {
     document->is_group_open = false;
 }
 
+void bk_document_group_open(bk_document *document) {
+    BK_ASSERT(document != NULL);
+    BK_ASSERT(document->history.undo_count <= document->history.redo_end);
+    if (document->history.undo_count > 0) document->is_group_open = true;
+}
+
 bk_result bk_document_newline_set(
     bk_document *document, bool is_pair, bool continues, bk_answer *answer) {
     BK_ASSERT(document != NULL);

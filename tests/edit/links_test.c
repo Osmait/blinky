@@ -1,0 +1,264 @@
+// The tests of `linkedEditing.test.ts` of Monaco, one row for each, and what is only here.
+#include "base/result.h"
+#include "base/units.h"
+#include "blinky.h"
+#include "edit/cursor.h"
+#include "edit/editor.h"
+#include "edit/editor_world.h"
+#include "edit/executor.h"
+#include "edit/links.h"
+#include "test.h"
+#include "text/blocks.h"
+#include "text/document.h"
+#include "text/reader.h"
+
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+#include <string.h>
+
+#define RANGES_MAX EDITOR_WORLD_LINKS
+#define STEPS_MAX 8U
+
+static bool is_letter(uint8_t byte) {
+    return (byte >= 'a' && byte <= 'z') || (byte >= 'A' && byte <= 'Z');
+}
+
+// The first run of letters up to the last one that the test wants, as `/[a-yA-Y]+/`.
+static uint64_t first_word(void *context, const uint8_t *text, uint64_t text_bytes) {
+    const uint8_t last = *(const uint8_t *)context;
+    uint64_t start = 0;
+    while (start < text_bytes && (!is_letter(text[start]) || (text[start] | 32U) > last)) {
+        start += 1;
+    }
+    uint64_t end = start;
+    while (end < text_bytes && is_letter(text[end]) && (text[end] | 32U) <= last) end += 1;
+    return end - start;
+}
+
+// The provider of those tests: every whole word that is the one of the cursor.
+static bk_result provide(editor_world *self, uint8_t *last) {
+    uint8_t text[EDITOR_WORLD_TEXT] = {0};
+    const bk_reader reader = bk_document_reader(self->document);
+    const uint64_t size = bk_reader_end(&reader).of[BK_SUM_BYTES];
+    (void)bk_reader_copy(&reader, (bk_byte){0}, text, size);
+    bk_selection selection = {0};
+    (void)bk_editor_selections(&self->editor, &selection, 1);
+    const uint64_t place = bk_executor_byte(&reader, selection.place);
+    uint64_t start = place;
+    while (start > 0 && is_letter(text[start - 1U])) start -= 1;
+    uint64_t end = place;
+    while (end < size && is_letter(text[end])) end += 1;
+    bk_link ranges[RANGES_MAX] = {{0}};
+    uint32_t count = 0;
+    for (uint64_t at = 0; end > start && at + (end - start) <= size; at += 1) {
+        const uint64_t to = at + (end - start);
+        const bool is_whole = (at == 0 || !is_letter(text[at - 1U])) && !is_letter(text[to]);
+        if (!is_whole || memcmp(&text[at], &text[start], (size_t)(end - start)) != 0) continue;
+        TEST_CHECK(count < RANGES_MAX);
+        ranges[count] = (bk_link){.start = at, .end = to};
+        count += 1;
+    }
+    return bk_links_set(&self->editor, ranges, count, last == NULL ? NULL : first_word, last);
+}
+
+static bk_result run(editor_world *self, bk_do_kind kind, const char *text) {
+    const bk_do command = {.kind = kind,
+        .text = (const uint8_t *)text,
+        .text_bytes = text == NULL ? 0 : (uint32_t)strlen(text),
+        .word = BK_WORD_START,
+        .is_spacing = true,
+        .is_keyboard = kind == BK_DO_TYPE};
+    return bk_editor_do(&self->editor, &command).result;
+}
+
+typedef struct link_step {
+    bk_do_kind kind; // BK_DO_MOVE_TO puts the cursor from `column` to `to`, from 1 as Monaco.
+    uint32_t column;
+    uint32_t to;
+    const char *text;
+} link_step;
+
+typedef struct link_case {
+    const char *name;
+    link_step steps[STEPS_MAX];
+    const char *expected;
+    uint8_t word_last; // Of the pattern of the provider, or zero.
+} link_case;
+
+#define AT(place) {BK_DO_MOVE_TO, place, place, NULL}
+#define SELECT(from, to) {BK_DO_MOVE_TO, from, to, NULL}
+#define TYPE(letters) {BK_DO_TYPE, 1, 1, letters}
+#define PASTE(letters) {BK_DO_PASTE, 1, 1, letters}
+#define RUN(kind) {kind, 1, 1, NULL}
+#define UNDO RUN(BK_DO_UNDO)
+
+static const link_case cases[] = {
+    {"Simple insert - initial", {AT(2), TYPE("i")}, "<iooo></iooo>", 0},
+    {"Simple insert - middle", {AT(3), TYPE("i")}, "<oioo></oioo>", 0},
+    {"Simple insert - end", {AT(5), TYPE("i")}, "<oooi></oooi>", 0},
+    {"Simple insert end - initial", {AT(8), TYPE("i")}, "<iooo></iooo>", 0},
+    {"Simple insert end - middle", {AT(9), TYPE("i")}, "<oioo></oioo>", 0},
+    {"Simple insert end - end", {AT(11), TYPE("i")}, "<oooi></oooi>", 0},
+    {"Simple insert - out of boundary", {AT(1), TYPE("i")}, "i<ooo></ooo>", 0},
+    {"Simple insert - out of boundary 2", {AT(6), TYPE("i")}, "<ooo>i</ooo>", 0},
+    {"Simple insert - out of boundary 3", {AT(7), TYPE("i")}, "<ooo><i/ooo>", 0},
+    {"Simple insert - out of boundary 4", {AT(12), TYPE("i")}, "<ooo></ooo>i", 0},
+    {"Continuous insert", {AT(2), TYPE("i"), TYPE("i")}, "<iiooo></iiooo>", 0},
+    // The two `Quick inserts` of Monaco type before it writes the others; here nothing is between.
+    {"Quick inserts", {AT(2), TYPE("ij"), TYPE("k")}, "<ijkooo></ijkooo>", 0},
+    {"Quick inserts in closing tag", {AT(8), TYPE("ij"), TYPE("k")}, "<ijkooo></ijkooo>", 0},
+    {"Insert - move - insert", {AT(2), TYPE("i"), AT(4), TYPE("i")}, "<ioioo></ioioo>", 0},
+    {"Insert - move - insert outside region", {AT(2), TYPE("i"), AT(7), TYPE("i")},
+        "<iooo>i</iooo>", 0},
+    {"Selection insert - simple", {AT(2), SELECT(2, 3), TYPE("i")}, "<ioo></ioo>", 0},
+    {"Selection insert - whole", {AT(2), SELECT(2, 5), TYPE("i")}, "<i></i>", 0},
+    {"Selection insert - across boundary", {AT(2), SELECT(1, 3), TYPE("i")}, "ioo></oo>", 0},
+    {"Breakout - type space", {AT(5), TYPE(" ")}, "<ooo ></ooo>", 0},
+    {"Breakout - type space then undo", {AT(5), TYPE(" "), UNDO}, "<ooo></ooo>", 0},
+    {"Breakout - type space in middle", {AT(4), TYPE(" ")}, "<oo o></ooo>", 0},
+    {"Breakout - paste content starting with space", {AT(5), PASTE(" i=\"i\"")},
+        "<ooo i=\"i\"></ooo>", 0},
+    {"Breakout - paste content starting with space then undo", {AT(5), PASTE(" i=\"i\""), UNDO},
+        "<ooo></ooo>", 0},
+    {"Breakout - paste content starting with space in middle", {AT(4), PASTE(" i")},
+        "<oo io></ooo>", 0},
+    {"Breakout with stop pattern - insert", {AT(2), TYPE("i")}, "<iooo></iooo>", 'y'},
+    {"Breakout with stop pattern - insert stop char", {AT(2), TYPE("z")}, "<zooo></ooo>", 'y'},
+    {"Breakout with stop pattern - paste char", {AT(2), PASTE("z")}, "<zooo></ooo>", 'y'},
+    {"Breakout with stop pattern - paste string", {AT(2), PASTE("zo")}, "<zoooo></ooo>", 'y'},
+    {"Breakout with stop pattern - insert at end", {AT(5), TYPE("z")}, "<oooz></ooo>", 'y'},
+    {"Breakout with stop pattern - insert stop char, respos", {AT(2), TYPE("i")}, "<iooo></ooo>",
+        'e'},
+    {"Delete - left char", {AT(5), RUN(BK_DO_DELETE_LEFT)}, "<oo></oo>", 0},
+    {"Quick deletes",
+        {AT(5), RUN(BK_DO_DELETE_LEFT), RUN(BK_DO_DELETE_LEFT), RUN(BK_DO_DELETE_LEFT)}, "<></>",
+        0},
+    {"Delete - left char then undo", {AT(5), RUN(BK_DO_DELETE_LEFT), UNDO}, "<ooo></ooo>", 0},
+    {"Delete - left word", {AT(5), RUN(BK_DO_WORD_DELETE_LEFT)}, "<></>", 0},
+    {"Delete - left word then undo", {AT(5), RUN(BK_DO_WORD_DELETE_LEFT), UNDO, UNDO},
+        "<ooo></ooo>", 0},
+    {"Delete - left all then undo twice", {AT(5), RUN(BK_DO_DELETE_ALL_LEFT), UNDO, UNDO},
+        "<ooo></ooo>", 0},
+    {"Delete - selection", {AT(5), SELECT(2, 3), RUN(BK_DO_DELETE_LEFT)}, "<oo></oo>", 0},
+    {"Delete - selection across boundary", {AT(3), SELECT(1, 3), RUN(BK_DO_DELETE_LEFT)},
+        "oo></oo>", 0},
+    {"Undo/redo - simple undo", {AT(2), TYPE("i"), UNDO, UNDO}, "<ooo></ooo>", 0},
+    {"Undo/redo - simple undo/redo", {AT(2), TYPE("i"), UNDO, RUN(BK_DO_REDO)}, "<iooo></iooo>", 0},
+    // Not in Monaco. One undo takes back both, also after a command that closed its group.
+    {"One undo", {AT(2), TYPE("i"), UNDO}, "<ooo></ooo>", 0},
+    {"One undo of a word", {AT(5), RUN(BK_DO_WORD_DELETE_LEFT), UNDO}, "<ooo></ooo>", 0},
+};
+
+static void as_the_tests_of_monaco(void) {
+    for (uint32_t index = 0; index < sizeof(cases) / sizeof(cases[0]); index += 1) {
+        const link_case *one = &cases[index];
+        uint8_t last = one->word_last;
+        editor_world self;
+        editor_world_open(&self, "<ooo></ooo>", 8, 64);
+        for (uint32_t at = 0; at < STEPS_MAX && one->steps[at].column > 0; at += 1) {
+            const link_step *step = &one->steps[at];
+            if (step->kind == BK_DO_MOVE_TO) {
+                editor_world_select(&self, 0, step->column - 1U, 0, step->to - 1U);
+                TEST_CHECK(provide(&self, last == 0 ? NULL : &last) != BK_INVALID);
+            } else {
+                TEST_CHECK(run(&self, step->kind, step->text) != BK_INVALID);
+            }
+        }
+        editor_world_text(&self, one->expected);
+        editor_world_close(&self);
+    }
+}
+
+// `Multiline insert`.
+static void over_two_lines(void) {
+    editor_world self;
+    editor_world_open(&self, "<ooo>\n</ooo>", 8, 64);
+    editor_world_select(&self, 0, 1, 0, 1);
+    TEST_CHECK(provide(&self, NULL) == BK_OK);
+    TEST_CHECK(run(&self, BK_DO_TYPE, "i") == BK_OK);
+    editor_world_text(&self, "<iooo>\n</iooo>");
+    editor_world_check(&self, 0, editor_world_range(0, 2, 0, 2));
+    // A line break in the first one is no word.
+    TEST_CHECK(run(&self, BK_DO_TYPE, "\n") == BK_OK);
+    TEST_CHECK(self.editor.links.count == 0);
+    editor_world_text(&self, "<i\nooo>\n</iooo>");
+    editor_world_close(&self);
+}
+
+// `Edits outside the reference range refresh linked editing`: the ranges stay until the app asks
+// again, and what was written outside goes nowhere.
+static void edits_outside(void) {
+    editor_world self;
+    editor_world_open(&self, "<ooo></ooo>", 8, 64);
+    editor_world_select(&self, 0, 1, 0, 1);
+    TEST_CHECK(provide(&self, NULL) == BK_OK);
+    const blk_edit edit = {
+        .start = 7, .end = 10, .text = (const uint8_t *)"other", .text_bytes = 5};
+    const bk_do edits = {.kind = BK_DO_EDITS, .edits = &edit, .edits_count = 1};
+    TEST_CHECK(bk_editor_do(&self.editor, &edits).result == BK_OK);
+    editor_world_text(&self, "<ooo></other>");
+    TEST_CHECK(self.editor.links.count == 2);
+    TEST_CHECK(provide(&self, NULL) == BK_OK);
+    TEST_CHECK(self.editor.links.count == 1);
+    TEST_CHECK(run(&self, BK_DO_TYPE, "i") == BK_OK);
+    editor_world_text(&self, "<iooo></other>");
+    editor_world_close(&self);
+}
+
+static void ranges_end(void) {
+    editor_world self;
+    editor_world_open(&self, "a b a", 8, 64);
+    const bk_link ranges[] = {{4, 5}, {0, 1}};
+    TEST_CHECK(bk_links_set(&self.editor, ranges, 2, NULL, NULL) == BK_OK);
+    // The one of the cursor goes first.
+    TEST_CHECK(bk_links_range(&self.editor, 0).start == 0);
+    TEST_CHECK(bk_links_range(&self.editor, 1).end == 5);
+    // Another cursor, or out of there.
+    TEST_CHECK(run(&self, BK_DO_RIGHT, NULL) == BK_OK);
+    TEST_CHECK(self.editor.links.count == 2);
+    TEST_CHECK(run(&self, BK_DO_RIGHT, NULL) == BK_OK);
+    TEST_CHECK(self.editor.links.count == 0);
+    TEST_CHECK(bk_links_set(&self.editor, ranges, 2, NULL, NULL) == BK_NOTHING_TO_DO);
+    editor_world_select(&self, 0, 5, 0, 5);
+    TEST_CHECK(bk_links_set(&self.editor, ranges, 2, NULL, NULL) == BK_OK);
+    const bk_selection both[] = {editor_world_range(0, 5, 0, 5), editor_world_range(0, 0, 0, 0)};
+    (void)bk_editor_select(&self.editor, both, 2);
+    TEST_CHECK(self.editor.links.count == 0);
+    TEST_CHECK(bk_links_set(&self.editor, ranges, 2, NULL, NULL) == BK_NOTHING_TO_DO);
+    // More than fit.
+    editor_world_select(&self, 0, 0, 0, 0);
+    bk_link many[RANGES_MAX + 1U] = {{0}};
+    TEST_CHECK(bk_links_set(&self.editor, many, RANGES_MAX + 1U, NULL, NULL) == BK_LIMIT_REACHED);
+    TEST_CHECK(self.editor.links.count == 0);
+    // Two that overlap cannot be written: what was typed stays, and the ranges go.
+    const bk_link over[] = {{0, 1}, {2, 5}, {3, 5}};
+    TEST_CHECK(bk_links_set(&self.editor, over, 3, NULL, NULL) == BK_OK);
+    TEST_CHECK(run(&self, BK_DO_TYPE, "x") == BK_OK);
+    TEST_CHECK(self.editor.links.count == 0);
+    editor_world_text(&self, "xa b a");
+    editor_world_close(&self);
+}
+
+// Letters of several bytes that share some of them, and only what changed is written.
+static void letters_of_several_bytes(void) {
+    editor_world self;
+    editor_world_open(&self, "é è", 8, 64);
+    const bk_link ranges[] = {{0, 2}, {3, 5}};
+    TEST_CHECK(bk_links_set(&self.editor, ranges, 2, NULL, NULL) == BK_OK);
+    TEST_CHECK(run(&self, BK_DO_TYPE, "ñ") == BK_OK);
+    editor_world_text(&self, "ñé ñé");
+    editor_world_check(&self, 0, editor_world_range(0, 2, 0, 2));
+    editor_world_close(&self);
+}
+
+int main(void) {
+    static const test_case tests[] = {
+        TEST_CASE(as_the_tests_of_monaco),
+        TEST_CASE(over_two_lines),
+        TEST_CASE(edits_outside),
+        TEST_CASE(ranges_end),
+        TEST_CASE(letters_of_several_bytes),
+    };
+    return test_run(tests, sizeof(tests) / sizeof(tests[0]));
+}

@@ -9,6 +9,7 @@
 #include "edit/cursors.h"
 #include "edit/editor.h"
 #include "edit/executor.h"
+#include "edit/links.h"
 #include "edit/undo.h"
 #include "text/document.h"
 #include "text/edit.h"
@@ -90,6 +91,7 @@ bk_done bk_edits_apply(bk_editor *editor, bk_edits_ran *ran) {
     // Edits that overlap make the one command lose: Monaco throws, and nothing changes.
     if (editor->executor.commands[0].is_loser) done.result = BK_INVALID;
     if (done.result != BK_OK && done.result != BK_NOTHING_TO_DO) return done;
+    if (editor->document->version != version) bk_links_look(editor);
     // Edits that take nothing out and write nothing are good, and change nothing.
     ran->has_edited = editor->document->version != version;
     // An open group of another editor keeps the selections that it saved, as in Monaco.

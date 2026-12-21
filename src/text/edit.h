@@ -44,6 +44,8 @@ void bk_document_newline_apart(bk_document *document, bool is_pair);
 /// their next edit `continues`.
 bool bk_document_group_is_open(const bk_document *document);
 void bk_document_group_close(bk_document *document);
+/// `popStackElement`: the last group takes edits again, if there is one to undo.
+void bk_document_group_open(bk_document *document);
 
 /// Undo and redo one group. BK_NOTHING_TO_DO if there is none.
 bk_result bk_document_undo(bk_document *document, bk_answer *answer);

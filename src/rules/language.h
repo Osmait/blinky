@@ -24,6 +24,9 @@ typedef struct bk_word {
 bool bk_language_word(
     const bk_language *language, bk_pattern_room *room, bk_name line, uint32_t at, bk_word *word);
 
+/// How many bytes the first word of a text has, wherever it is, or zero if there is none.
+uint32_t bk_language_first_word(const bk_language *language, bk_pattern_room *room, bk_name text);
+
 #define BK_LINE_INDENTS_MORE 1U  // The lines after it.
 #define BK_LINE_INDENTS_LESS 2U  // This one and the ones after it.
 #define BK_LINE_INDENTS_NEXT 4U  // Only the next line.

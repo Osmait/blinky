@@ -30,6 +30,7 @@ void editor_world_open(
         .pattern_marks_words = 256,
         .closed_max = 4,
         .compose_bytes_max = 256,
+        .links_max = EDITOR_WORLD_LINKS,
         .settings = {.tab_size = 4,
             .indent_size = 4,
             .cursors_limit = EDITOR_WORLD_CURSORS,

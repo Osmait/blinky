@@ -140,6 +140,7 @@ function stateOfCursor(file, name, isTemplate) {
 
 // Tests that ask classes of Monaco directly, which the recorder cannot play: written by hand here.
 const byHand = {
+	'editor/contrib/linkedEditing/test/browser/linkedEditing.test.ts': 'By hand in tests/edit/links_test.c',
 	'editor/contrib/indentation/test/browser/indentationLineProcessor.test.ts': 'By hand in tests/edit/indent_test.c',
 	// `snippets.mjs` records every template that these ones parse. The six that parse none are by hand.
 	'editor/contrib/snippet/test/browser/snippetParser.test.ts': 'snippet_replay, and by hand in tests/edit/snippet_*_test.c',
@@ -223,6 +224,7 @@ const done = {
 	insertFinalNewLine: ['src/edit/trim.h', 'trim_test, cursor_replay'],
 	lineSelection: ['src/edit/moves.h', 'moves_test, cursor_replay'],
 	linesOperations: ['src/edit/lines.h', 'lines_test, trim_test, cases_test, cursor_replay'],
+	linkedEditing: ['src/edit/links.h', 'links_test'],
 	multicursor: ['src/edit/occurrences.h', 'occurrences_test, cursor_replay'],
 	snippet: ['src/edit/snippets.h', 'snippets_test, snippet_*_test, snippet_replay, cursor_replay'],
 	unusualLineTerminators: ['src/edit/trim.h', 'breaks_test, trim_test, cursor_replay'],
@@ -256,8 +258,7 @@ const phaseOfOption = {
 		'inlayHints', 'inlineSuggest', 'lightbulb', 'occurrencesHighlightFromAllProviders', 'parameterHints', 'quickSuggestions', 'renameOnType',
 		'snippetSuggestions', 'suggest', 'suggestOnTriggerCharacters', 'suggestSelection', 'tabCompletion'],
 };
-// Every option of 2b is a setting of the editor, or a command that the app gives to the mouse, but these.
-const optionsLeft = ['linkedEditing'];
+// Every option of 2b is a setting of the editor, or something that the app decides to call.
 const optionDifferent = { wordSegmenterLocales: 'Words of languages without spaces: docs/DIVERGENCES.md' };
 const unknownOption = Object.values(phaseOfOption).flat().find(name => !options.includes(name));
 if (unknownOption) { throw new Error(`Monaco has no option ${unknownOption}`); }
@@ -270,7 +271,7 @@ const ledger = {
 	options: options.map(name => {
 		const [phase, state] = placed(Object.keys(phaseOfOption).find(each => phaseOfOption[each].includes(name)) ?? 'app');
 		if (optionDifferent[name]) { return { name, phase, state: 'different', why: optionDifferent[name] }; }
-		if (phase !== '2b' || optionsLeft.includes(name)) { return { name, phase, state }; }
+		if (phase !== '2b') { return { name, phase, state }; }
 		return { name, phase, state: 'ported', here: 'include/blinky.h', tests: 'api_editor_test, cursor_replay' };
 	}),
 	tests: [...groups.values()],

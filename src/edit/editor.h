@@ -10,6 +10,7 @@
 #include "edit/cursor_undo.h"
 #include "edit/cursors.h"
 #include "edit/executor.h"
+#include "edit/links.h"
 #include "edit/moves.h"
 #include "edit/snippet.h"
 #include "edit/tokens.h"
@@ -181,6 +182,7 @@ typedef struct bk_editor_options {
     // Of the text that find or the occurrences of a selection search. Zero leaves them out.
     uint32_t find_bytes_max;
     bk_snippet_limits snippets; // Zero markers leave the snippets out.
+    uint32_t links_max;         // Ranges that change together.
     bk_editor_settings settings;
 } bk_editor_options;
 
@@ -279,6 +281,7 @@ typedef struct bk_editor {
     // and its document is locked. Its range is what the paste wrote.
     bk_selection sequence;
     bk_anchor mark; // `SelectionAnchorController`, while `has_mark`.
+    bk_links links;
     bool has_mark;
     bool is_in_sequence;
     bool has_focus; // Undo gives back the selections it saved, and not the ones of the anchors.

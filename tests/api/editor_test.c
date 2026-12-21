@@ -819,10 +819,52 @@ static void small_commands(void) {
     world_close(&self);
 }
 
+// Up to the first `z`.
+static uint64_t word_without_z(void *context, const uint8_t *text, uint64_t text_bytes) {
+    *(uint32_t *)context += 1U;
+    uint64_t size = 0;
+    while (size < text_bytes && text[size] != 'z') size += 1;
+    return size;
+}
+
+static void linked_ranges(void) {
+    world self;
+    world_open(&self, "<a></a>é");
+    const blk_range ranges[] = {{.start = 5, .end = 6}, {.start = 1, .end = 2}};
+    TEST_CHECK(blk_editor_link(self.editor, ranges, 2, NULL, NULL) == BLK_NOTHING_TO_DO);
+    TEST_CHECK(run(&self, BLK_DO_RIGHT) == BLK_OK);
+    uint32_t calls = 0;
+    TEST_CHECK(blk_editor_link(self.editor, ranges, 2, word_without_z, &calls) == BLK_OK);
+    blk_range linked[2] = {{.start = 99}, {.start = 99}};
+    TEST_CHECK(blk_editor_linked(self.editor, linked, 1) == 2);
+    TEST_CHECK(linked[0].start == 1 && linked[0].end == 2);
+    TEST_CHECK(linked[1].start == 99);
+    TEST_CHECK(run_with(&self, BLK_DO_TYPE, BLK_HOW_KEYBOARD, "b") == BLK_OK);
+    text_is(&self, "<ba></ba>é");
+    TEST_CHECK(blk_editor_linked(self.editor, linked, 2) == 2);
+    TEST_CHECK(linked[1].start == 6 && linked[1].end == 8);
+    TEST_CHECK(calls == 1);
+    TEST_CHECK(run_with(&self, BLK_DO_TYPE, BLK_HOW_KEYBOARD, "z") == BLK_OK);
+    text_is(&self, "<bza></ba>é");
+    TEST_CHECK(blk_editor_linked(self.editor, linked, 2) == 0);
+    TEST_CHECK(run(&self, BLK_DO_UNDO) == BLK_OK);
+    text_is(&self, "<a></a>é");
+    TEST_CHECK(blk_editor_link(self.editor, ranges, 2, NULL, NULL) == BLK_OK);
+    TEST_CHECK(blk_editor_link(self.editor, NULL, 0, NULL, NULL) == BLK_OK);
+    TEST_CHECK(blk_editor_linked(self.editor, NULL, 0) == 0);
+    const blk_range wrong[] = {
+        {.start = 2, .end = 1}, {.start = 8, .end = 9}, {.start = 7, .end = 99}};
+    for (uint32_t index = 0; index < 3; index += 1) {
+        TEST_CHECK(blk_editor_link(self.editor, &wrong[index], 1, NULL, NULL) == BLK_INVALID);
+    }
+    world_close(&self);
+}
+
 int main(void) {
     static const test_case cases[] = {
         TEST_CASE(what_an_app_does_all_day),
         TEST_CASE(small_commands),
+        TEST_CASE(linked_ranges),
         TEST_CASE(cursors_and_paste),
         TEST_CASE(settings_of_the_app),
         TEST_CASE(wrong_options_are_invalid),

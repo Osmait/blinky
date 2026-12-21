@@ -19,6 +19,7 @@
 #define LANGUAGES 3U
 #define STEPS_MAX 200U
 #define HISTORY_MAX 4096U
+#define RANGES_MAX 5U
 
 typedef struct copy {
     uint8_t text[TEXT_BYTES_MAX];
@@ -111,6 +112,13 @@ static void look(world *self) {
     for (uint32_t index = 0; index < parts; index += 1) {
         TEST_CHECK(copied[index].start <= copied[index].end);
         TEST_CHECK(copied[index].end <= self->now.size);
+    }
+    blk_range ranges[RANGES_MAX] = {{0}};
+    const uint32_t linked = blk_editor_linked(self->editor, ranges, RANGES_MAX);
+    TEST_CHECK(linked <= RANGES_MAX);
+    for (uint32_t index = 0; index < linked; index += 1) {
+        TEST_CHECK(ranges[index].start <= ranges[index].end);
+        TEST_CHECK(ranges[index].end <= self->now.size);
     }
     blk_snippet_state state = {.size = sizeof(state)};
     TEST_CHECK(blk_editor_snippet_state(self->editor, &state) == BLK_OK);
@@ -272,8 +280,26 @@ static blk_editor_settings take_settings(world *self) {
         .match_mode = take(self) % 3U};
 }
 
+static void act_link(world *self) {
+    blk_range ranges[RANGES_MAX];
+    const uint32_t count = take(self) % (RANGES_MAX + 1U);
+    // Mostly where there is the same text: from a place on, all the ones like it.
+    const uint64_t first = take_place(self);
+    const uint64_t size = take(self) % 4U;
+    for (uint32_t index = 0; index < count; index += 1) {
+        const uint64_t start = index == 0 ? first : take_place(self);
+        ranges[index] = (blk_range){.start = start, .end = start + size};
+    }
+    const blk_result result = blk_editor_link(self->editor, ranges, count, NULL, NULL);
+    const uint32_t linked = blk_editor_linked(self->editor, NULL, 0);
+    TEST_CHECK(
+        linked == (result == BLK_OK ? count : 0) || result == BLK_INVALID || result == BLK_BUSY);
+    look(self);
+}
+
 static void act_settings(world *self) {
-    const uint32_t kind = take(self) % 4U;
+    const uint32_t kind = take(self) % 5U;
+    if (kind == 4) act_link(self);
     if (kind == 0) blk_editor_focus_set(self->editor, take(self) % 2U);
     if (kind == 1) {
         const blk_editor_settings settings = take_settings(self);
@@ -322,6 +348,8 @@ static void history_walk(world *self, const copy *first) {
     static copy last;
     if (self->is_open) (void)history(self, BLK_DO_SEQUENCE_CANCEL);
     self->is_open = false;
+    // Undo of what was written in a linked range would write in the others.
+    TEST_CHECK(blk_editor_link(self->editor, NULL, 0, NULL, NULL) == BLK_OK);
     blk_editor_settings writable = {.size = sizeof(writable)};
     TEST_CHECK(blk_editor_settings_set(self->editor, &writable) == BLK_OK);
     for (uint32_t step = 0; step < HISTORY_MAX && history(self, BLK_DO_REDO) == BLK_OK;) step += 1;
@@ -375,7 +403,8 @@ static bool world_open(world *self, app_memory *memory) {
         .find_bytes_max = 32,
         .snippet_markers_max = 2U + (take(self) % 128U),
         .snippet_bytes_max = 1U + (take(self) * 4U),
-        .snippet_edits_max = PIECES_MAX};
+        .snippet_edits_max = PIECES_MAX,
+        .linked_ranges_max = RANGES_MAX};
     editor.settings = take_settings(self);
     if (blk_editor_create(&editor, &self->editor) != BLK_OK) {
         TEST_CHECK(blk_document_destroy(self->document) == BLK_OK);

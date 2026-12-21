@@ -19,6 +19,7 @@
 #include "edit/executor.h"
 #include "edit/indentation.h"
 #include "edit/lines.h"
+#include "edit/links.h"
 #include "edit/mark.h"
 #include "edit/moves.h"
 #include "edit/occurrences.h"
@@ -103,6 +104,7 @@ bk_editor bk_editor_create(bk_arena *arena, const bk_editor_options *options) {
         .has_text_focus = false,
         .has_column_select = false,
     };
+    editor.links = bk_links_create(arena, options->links_max);
     editor.snippets = bk_snippets_create(arena, &options->snippets, options->cursors_max);
     bk_occurrences_create(
         arena, options->cursors_max, options->find_bytes_max, &editor.find, &editor.occurrences);
@@ -569,6 +571,7 @@ void bk_editor_leave(bk_editor *editor) {
     bk_closed_clear(editor);
     bk_snippets_end(editor);
     bk_mark_end(editor);
+    bk_links_end(editor);
     editor_untrack(editor);
     BK_ASSERT(editor->closed.count == 0);
     BK_ASSERT(editor->anchors_count == 0);
@@ -676,6 +679,7 @@ static bk_done editor_undo(bk_editor *editor, bool is_redo) {
     bk_done done = {.result = BK_OK};
     done.result = is_redo ? bk_document_redo(editor->document, &done.answer)
                           : bk_document_undo(editor->document, &done.answer);
+    if (done.result == BK_OK) bk_links_look(editor);
     bk_editor_follow(editor);
     return done;
 }
@@ -894,7 +898,7 @@ static bk_done editor_paste_indented(bk_editor *editor, const bk_do *command) {
     return done;
 }
 
-bk_done bk_editor_do(bk_editor *editor, const bk_do *command) {
+static bk_done editor_command(bk_editor *editor, const bk_do *command) {
     BK_ASSERT(command->kind <= BK_DO_EDITS);
     BK_ASSERT(!editor->is_in_sequence || editor->document->is_locked);
     const bool is_end = command->kind == BK_DO_SEQUENCE_CONTINUE ||
@@ -917,6 +921,23 @@ bk_done bk_editor_do(bk_editor *editor, const bk_do *command) {
     return editor_do(editor, command);
 }
 
+// After a command or a selection: what was written in one of the ranges that change together goes
+// to the others.
+static void editor_links(bk_editor *editor, bk_answer *answer) {
+    BK_ASSERT(editor->cursors.count > 0);
+    if (editor->is_in_sequence || !bk_links_follow(editor, answer)) return;
+    BK_ASSERT(editor->cursors.count == 1);
+    bk_editor_settle(editor);
+    bk_occurrences_check(editor);
+    bk_snippets_check(editor);
+}
+
+bk_done bk_editor_do(bk_editor *editor, const bk_do *command) {
+    bk_done done = editor_command(editor, command);
+    editor_links(editor, &done.answer);
+    return done;
+}
+
 bk_done bk_editor_select(bk_editor *editor, const bk_selection *selections, uint32_t count) {
     BK_ASSERT(count > 0);
     if (editor->is_in_sequence) return (bk_done){.result = BK_BUSY, .is_open = true};
@@ -928,11 +949,12 @@ bk_done bk_editor_select(bk_editor *editor, const bk_selection *selections, uint
             bk_editor_spot_valid(editor, selections[index].place), selections[index].place));
         bk_cursors_next_add(&editor->cursors, bk_cursor_of(selections[index]));
     }
-    const bk_done done = bk_editor_take(editor);
+    bk_done done = bk_editor_take(editor);
     bk_editor_settle(editor);
     editor_cursors_after(editor, false);
     bk_occurrences_check(editor);
     bk_snippets_check(editor);
+    editor_links(editor, &done.answer);
     return done;
 }
 
@@ -963,6 +985,7 @@ void bk_editor_language(bk_editor *editor, const bk_languages *languages, uint32
     BK_ASSERT(languages == NULL || language == BK_INDEX_NONE || language < languages->count);
     editor->languages = languages;
     editor->language = language;
+    bk_links_end(editor);
     bk_closed_clear(editor);
     bk_brackets_language(&editor->brackets, languages, language);
 }

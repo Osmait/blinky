@@ -382,6 +382,29 @@ Four small contributions of Monaco, which keep nothing for each cursor.
 - **What ends a text or a line**: a line break at the end, as one tracked command; and the line separators U+2028 and
   U+2029, which Monaco removes. They are found a chunk at a time, and each one is an edit of `edits_max`.
 
+### Ranges that change together
+
+`LinkedEditingContribution` of Monaco: the two names of an HTML tag, or whatever ranges the language server says. The
+app asks it and gives the ranges, and the core does the rest.
+
+- Each range is two anchors of the document, with the sides that grow when typing at its ends. The one of the cursor
+  goes first, and it is the one that the others copy.
+- An edit of the editor tells what it changed (`changes` of the document). If all of it is in the first range, then, at
+  the end of the command, each of the others gets its text: one command with an edit for each, only of what is not the
+  same at the start and at the end, in the same group of undo. Monaco waits for the next turn of its loop; here nothing
+  comes between them.
+- The first range has to be one word, of the language or of a function that the app gives with the ranges, as the
+  server may send a pattern. If it is not, or there is another cursor, or the cursor leaves it, all of them go.
+- The first range is copied in one of the three lines of `line_bytes_max`, and each other one in the next, to compare
+  them.
+
+| What | Size | Who has it |
+| --- | --- | --- |
+| The anchors of the ranges, and the ranges that the app gives | `links_max` × 32 bytes | The editor, from the arena |
+
+Ranges over `links_max`, or without room in the document, are refused whole. The usual `links_max` is 1,024. If the others do not fit in `edits_max`,
+what was typed stays and the ranges go: the app sees that there are none.
+
 ### Composition
 
 An input method writes a letter in steps: `startComposition`, then `compositionType` some times, each one with its text

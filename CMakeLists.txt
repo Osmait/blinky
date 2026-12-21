@@ -76,6 +76,7 @@ set(blinky_sources
   src/edit/cursor_undo.c
   src/edit/trim.c
   src/edit/drop.c
+  src/edit/links.c
   src/edit/mark.c
   src/edit/next_value.c
   src/edit/value.c

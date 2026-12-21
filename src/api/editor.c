@@ -14,6 +14,7 @@
 #include "edit/cursor.h"
 #include "edit/editor.h"
 #include "edit/executor.h"
+#include "edit/links.h"
 #include "edit/occurrences.h"
 #include "edit/paste.h"
 #include "edit/snippet.h"
@@ -45,6 +46,7 @@
 #define SNIPPET_MARKERS_USUAL 65536U
 #define SNIPPET_BYTES_USUAL 1048576U // 1 MiB.
 #define SNIPPET_EDITS_USUAL 1024U
+#define LINKS_USUAL 1024U
 #define SNIPPET_FLAGS_ALL 127U
 #define TAB_SIZE_USUAL 4U
 #define TAB_SIZE_MAX 100U // As the option `tabSize` of Monaco.
@@ -91,6 +93,7 @@ typedef struct api_editor {
     void *compare_context;
     bk_selection *selections; // One for each cursor, to copy them.
     bk_copied *copied;        // The same.
+    bk_link *links;           // One for each linked range.
     bk_name *texts;           // One for each cursor, for a paste.
     bk_snippet_edit *snippet_edits;
     uint32_t snippet_edits_max;
@@ -235,7 +238,7 @@ static bool options_are_good(const blk_editor_options *options) {
     BK_ASSERT(options != NULL);
     if (options->size != sizeof(*options)) return false;
     if (options->document == NULL) return false;
-    if (options->cursors_max >= UINT32_MAX / 4U || options->reserved != 0) return false;
+    if (options->cursors_max >= UINT32_MAX / 4U) return false;
     if (options->allocator.allocate == NULL || options->allocator.release == NULL) return false;
     return settings_are_good(&options->settings);
 }
@@ -263,6 +266,7 @@ static bk_editor_options options_inside(const blk_editor_options *options) {
         .find_bytes_max = usual_or(options->find_bytes_max, FIND_BYTES_USUAL),
         .snippets = {.markers_max = usual_or(options->snippet_markers_max, SNIPPET_MARKERS_USUAL),
             .text_bytes_max = usual_or(options->snippet_bytes_max, SNIPPET_BYTES_USUAL)},
+        .links_max = usual_or(options->linked_ranges_max, LINKS_USUAL),
         .settings = settings_plain(&options->settings),
     };
 }
@@ -276,6 +280,8 @@ static api_editor *api_layout(
     bk_selection *selections = bk_arena_take(
         arena, sizeof(bk_selection) * cursors, alignof(bk_selection));
     bk_copied *copied = bk_arena_take(arena, sizeof(bk_copied) * cursors, alignof(bk_copied));
+    const uint64_t links_max = inside->links_max;
+    bk_link *links = bk_arena_take(arena, sizeof(bk_link) * links_max, alignof(bk_link));
     bk_name *texts = bk_arena_take(arena, sizeof(bk_name) * cursors, alignof(bk_name));
     bk_snippet_edit *snippet_edits = bk_arena_take(
         arena, sizeof(bk_snippet_edit) * snippet_edits_max, alignof(bk_snippet_edit));
@@ -285,6 +291,7 @@ static api_editor *api_layout(
     self->editor = editor;
     self->selections = selections;
     self->copied = copied;
+    self->links = links;
     self->texts = texts;
     self->snippet_edits = snippet_edits;
     self->snippet_edits_max = snippet_edits_max;
@@ -412,6 +419,40 @@ uint32_t blk_editor_selections(
             .cursor = bk_executor_byte(&reader, self->selections[index].place),
         };
     }
+    return count;
+}
+
+blk_result blk_editor_link(blk_editor *editor, const blk_range *ranges, uint32_t ranges_count,
+    blk_first_word first_word, void *context) {
+    api_editor *self = api_of(editor);
+    BK_ASSERT(ranges != NULL || ranges_count == 0);
+    const bk_reader reader = bk_document_reader(self->editor.document);
+    for (uint32_t index = 0; index < ranges_count; index += 1) {
+        const blk_range *range = &ranges[index];
+        if (range->start > range->end) return BLK_INVALID;
+        if (!bk_reader_is_place(&reader, range->start)) return BLK_INVALID;
+        if (!bk_reader_is_place(&reader, range->end)) return BLK_INVALID;
+    }
+    if (self->editor.is_in_sequence) return BLK_BUSY;
+    bk_links_end(&self->editor);
+    if (ranges_count == 0) return BLK_OK;
+    if (ranges_count > self->editor.links.ranges_max) return BLK_LIMIT_REACHED;
+    for (uint32_t index = 0; index < ranges_count; index += 1) {
+        self->links[index] = (bk_link){.start = ranges[index].start, .end = ranges[index].end};
+    }
+    return bk_api_result(
+        bk_links_set(&self->editor, self->links, ranges_count, first_word, context));
+}
+
+uint32_t blk_editor_linked(blk_editor *editor, blk_range *ranges, uint32_t ranges_max) {
+    api_editor *self = api_of(editor);
+    BK_ASSERT(ranges != NULL || ranges_max == 0);
+    const uint32_t count = self->editor.links.count;
+    for (uint32_t index = 0; index < count && index < ranges_max; index += 1) {
+        const bk_link range = bk_links_range(&self->editor, index);
+        ranges[index] = (blk_range){.start = range.start, .end = range.end};
+    }
+    BK_ASSERT(count <= self->editor.links.ranges_max);
     return count;
 }
 

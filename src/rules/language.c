@@ -178,6 +178,18 @@ bool bk_language_word(
     return true;
 }
 
+uint32_t bk_language_first_word(const bk_language *language, bk_pattern_room *room, bk_name text) {
+    BK_ASSERT(text.text != NULL || text.size == 0);
+    BK_ASSERT(language == NULL || language->own.word > 0);
+    uint32_t places[2U * BK_PATTERN_GROUPS_MAX] = {0};
+    if (language == NULL) return word_plain(text, 0, places) ? places[1] - places[0] : 0;
+    const bk_pattern_text where = {.text = text.text, .size_bytes = text.size, .from = 0};
+    room->steps_left = STEPS_MAX;
+    const bk_match_result found = bk_pattern_match(
+        &language->patterns_own[language->own.word - 1U], room, &where, places);
+    return found == BK_MATCH_FOUND ? places[1] - places[0] : 0;
+}
+
 // Indentation ------------------------------------------------------------------------------------
 
 uint32_t bk_language_indent(const bk_language *language, bk_pattern_room *room, bk_name line) {

@@ -9,6 +9,7 @@
 #include "edit/editor.h"
 #include "edit/executor.h"
 #include "edit/indent.h"
+#include "edit/links.h"
 #include "edit/moves.h"
 #include "edit/typing.h"
 #include "edit/undo.h"
@@ -302,6 +303,7 @@ bk_done bk_lines_edits_end(bk_editor *editor, bool is_units) {
     BK_ASSERT(cursors->next_count <= cursors->count_max);
     lines_valid_next(editor, is_units);
     if (done.result == BK_OK) {
+        bk_links_look(editor);
         bk_undo_open(&editor->undo, content, cursors->cursors, cursors->count);
         bk_undo_close(&editor->undo, editor->document->content, cursors->next, cursors->next_count);
     }

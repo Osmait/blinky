@@ -12,6 +12,7 @@
 #include "edit/editor.h"
 #include "edit/executor.h"
 #include "edit/indent.h"
+#include "edit/links.h"
 #include "edit/moves.h"
 #include "edit/tokens.h"
 #include "edit/undo.h"
@@ -95,6 +96,7 @@ bk_done bk_typing_run(bk_editor *editor, bk_edit_kind kind) {
     done.result = bk_executor_run(
         &editor->executor, editor->document, &editor->cursors, continues, &done.answer);
     if (done.result != BK_OK) return done;
+    bk_links_look(editor);
     bk_cursors *cursors = &editor->cursors;
     // An open group of another editor keeps the selections that it saved, as in Monaco.
     const bool is_mine = !continues || bk_undo_is_last(&editor->undo, content);
