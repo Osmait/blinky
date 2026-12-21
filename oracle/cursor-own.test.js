@@ -11,6 +11,9 @@ import {
 	CursorWordAccessibilityLeft, CursorWordAccessibilityRight, CursorWordLeft, DeleteInsideWord,
 } from '/out/vs/editor/contrib/wordOperations/browser/wordOperations.js';
 import { DeleteWordPartLeft } from '/out/vs/editor/contrib/wordPartOperations/browser/wordPartOperations.js';
+import {
+	CamelCaseAction, KebabCaseAction, LowerCaseAction, PascalCaseAction, SnakeCaseAction, TitleCaseAction, UpperCaseAction,
+} from '/out/vs/editor/contrib/linesOperations/browser/linesOperations.js';
 
 const pairs = {
 	brackets: [['(', ')'], ['[', ']'], ['{', '}']],
@@ -168,3 +171,46 @@ suite('Blinky: words', () => {
 		});
 	});
 });
+
+// Texts made by chance with letters whose case is not plain: `ß` is two in upper case, `İ` two in lower case, the sigma
+// is final or not by the letters around it, `ǅ` is a title, `𐐨` is outside the BMP, and `ʰ`, `ͅ` and `ⓐ` have a case
+// and are also skipped around a sigma. They are old enough to be the same in every version of Unicode.
+const casePieces = ['a', 'b', 'Z', 'Q', 'x', 'Y', '_', '-', ' ', '\t', '.', '\'', '9', '1', 'ß', 'Σ', 'σ', 'İ', 'ǅ', '𐐨', '𐐀',
+	'é', 'É', '\n', 'ﬃ', 'ʰ', '\u0345', 'ⓐ', '·', 'ab', 'Ab', 'AB', 'aB'];
+const caseActions = [UpperCaseAction, LowerCaseAction, TitleCaseAction, SnakeCaseAction, CamelCaseAction, PascalCaseAction,
+	KebabCaseAction];
+
+function caseTexts(count, seed) {
+	let state = seed;
+	const next = limit => {
+		state = (Math.imul(state, 1103515245) + 12345) >>> 0;
+		return (state >>> 8) % limit;
+	};
+	return Array.from({ length: count }, () => {
+		let text = '';
+		for (let size = next(16); size > 0; size--) { text += casePieces[next(casePieces.length)]; }
+		return [text, next(1000)];
+	});
+}
+
+suite('Blinky: case', () => {
+	for (const [index, [text, place]] of caseTexts(60, 7).entries()) {
+		test(`case ${index}`, () => {
+			for (const Action of caseActions) {
+				using(text, {}, (view, editor) => {
+					const model = editor.getModel();
+					const last = model.getLineCount();
+					editor.setSelection(new Selection(1, 1, last, model.getLineMaxColumn(last)));
+					new Action().run(null, editor);
+					// An empty selection takes the word around it. It is between two letters, never inside one.
+					const line = 1 + place % last;
+					const letters = [...model.getLineContent(line)];
+					const column = 1 + letters.slice(0, place % (letters.length + 1)).join('').length;
+					editor.setSelection(new Selection(line, column, line, column));
+					new Action().run(null, editor);
+				});
+			}
+		});
+	}
+});
+

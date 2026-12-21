@@ -34,6 +34,7 @@ set(blinky_sources
   src/base/assert.c
   src/base/bytes.c
   src/base/fold.c
+  src/base/letter_case.c
   src/base/grapheme.c
   src/base/pool.c
   src/base/tree.c
@@ -53,6 +54,7 @@ set(blinky_sources
   src/edit/shift.c
   src/edit/typing.c
   src/edit/undo.c
+  src/edit/cases.c
   src/edit/lines.c
   src/edit/words.c
   src/rules/grammar.c

@@ -32,6 +32,22 @@ and comes forward from there. In normal text that place is the previous letter.
 In a text made on purpose that place can be as far as the start. **It looks at 64 KiB at most**, and from there on it
 counts as if the text started there. The answer is always between two letters, and the cursor always moves.
 
+## Cases
+
+`base/letter_case.h` writes a letter in upper or lower case as `toUpperCase` and `toLowerCase` of JavaScript do: the
+simple mappings of `UnicodeData.txt`, and the ones of `SpecialCasing.txt` that have no condition, where one letter may
+become three. It also says the classes that the regular expressions of the case actions ask for (`\p{L}`, `\p{Lu}`,
+`\p{Ll}`, `\p{N}`), and `Cased` and `Case_Ignorable` for the final sigma. The generator writes them to
+`src/base/unicode_cases.h`.
+
+| What | How much | Why |
+| --- | --- | --- |
+| Classes | 29 KB, constant | Three levels of 64, as the graphemes. The middle level counts its blocks in two bytes |
+| Mappings | 28 KB, constant | 1,400 runs of letters at the same distance of their cases, looked for by halves |
+| Letters that become more | 3 KB, constant | 106 of `SpecialCasing.txt`, in order |
+
+`letter_case_test.c` reads the files of Unicode again, in another way, and compares every code point.
+
 ## How it is checked
 
 - All the cases of `GraphemeBreakTest.txt`, which Unicode publishes for this.

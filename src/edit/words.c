@@ -648,6 +648,24 @@ static bk_cursor words_select_drag(const words_line *line, const bk_cursor *curs
     return bk_cursor_moved(cursor, true, (bk_spot){spot.line, column}, 0);
 }
 
+bool bk_words_at(const bk_word_classes *words, bk_spot spot, bk_selection *word) {
+    BK_ASSERT(spot.line.at < bk_line_count(words->moves->reader));
+    BK_ASSERT(word != NULL);
+    const words_line line = words_line_of(words, spot.line);
+    BK_ASSERT(spot.column <= line.size);
+    words_found found;
+    bool has = words_before(&line, spot.column, &found) && found.kind == WORDS_WORD &&
+               found.start <= spot.column && spot.column <= found.end;
+    if (!has) {
+        has = words_after(&line, spot.column, &found) && found.kind == WORDS_WORD &&
+              found.start <= spot.column && spot.column <= found.end;
+    }
+    if (has) {
+        *word = (bk_selection){.anchor = {spot.line, found.start}, .place = {spot.line, found.end}};
+    }
+    return has;
+}
+
 bk_cursor bk_words_select(
     const bk_word_classes *words, const bk_cursor *cursor, bool is_selecting, bk_spot spot) {
     BK_ASSERT(cursor != NULL);

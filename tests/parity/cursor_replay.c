@@ -353,6 +353,17 @@ static const line_command line_commands[] = {
     {"editor.action.transposeLetters", BK_DO_TRANSPOSE_LETTERS, false},
 };
 
+// The actions of `linesOperations.ts` that write in another case.
+static const char *const case_commands[] = {
+    [BK_CASE_UPPER] = "editor.action.transformToUppercase",
+    [BK_CASE_LOWER] = "editor.action.transformToLowercase",
+    [BK_CASE_TITLE] = "editor.action.transformToTitlecase",
+    [BK_CASE_SNAKE] = "editor.action.transformToSnakecase",
+    [BK_CASE_CAMEL] = "editor.action.transformToCamelcase",
+    [BK_CASE_PASCAL] = "editor.action.transformToPascalcase",
+    [BK_CASE_KEBAB] = "editor.action.transformToKebabcase",
+};
+
 typedef struct word_command {
     const char *name;
     bk_do_kind kind;
@@ -470,6 +481,12 @@ static bool command_read(
         if (!json_is_text(record, name, line_commands[index].name)) continue;
         command->kind = line_commands[index].kind;
         command->is_down = line_commands[index].is_down;
+        return true;
+    }
+    for (uint32_t way = 0; way < sizeof(case_commands) / sizeof(case_commands[0]); way += 1) {
+        if (!json_is_text(record, name, case_commands[way])) continue;
+        command->kind = BK_DO_CASE;
+        command->case_way = (bk_case_way)way;
         return true;
     }
     for (uint32_t index = 0; index < sizeof(command_names) / sizeof(command_names[0]); index += 1) {

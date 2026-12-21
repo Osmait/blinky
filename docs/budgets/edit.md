@@ -252,6 +252,17 @@ copied to the room of the rules of the language, so a line longer than `line_byt
 More lines than `sort_lines_max` to sort or to look for duplicates, or a line too long for the compare of the app,
 answer `BLK_LIMIT_REACHED` and change nothing.
 
+### Cases
+
+As `AbstractCaseAction` of Monaco: upper, lower, title, snake, camel, pascal and kebab case of each selection, or of the
+word at an empty one. The regular expressions of each action are steps that read the letters in order, with at most
+three of them at a time; the final sigma looks over letters that are skipped, as ICU does in V8. Each step counts its
+bytes first and then writes them, all in `text_bytes_max`: the text of the selection, then each step. When a selection
+is done, its last text goes where its copy was, and the rest of the room goes back.
+
+So a selection of n bytes takes up to n + the bytes of every step, at once. Kebab case of ASCII takes 5 n. More than
+there is answers `BLK_LIMIT_REACHED` and changes nothing.
+
 ### Composition
 
 An input method writes a letter in steps: `startComposition`, then `compositionType` some times, each one with its text

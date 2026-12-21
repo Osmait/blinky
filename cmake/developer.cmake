@@ -64,6 +64,7 @@ else()
   blinky_test(assert_test tests/base/assert_test.c)
   blinky_test(bytes_test tests/base/bytes_test.c)
   blinky_test(fold_test tests/base/fold_test.c)
+  blinky_test(letter_case_test tests/base/letter_case_test.c)
   set(colours tests/rules/colours.c tests/text/app.c tests/text/document_check.c)
   blinky_test(grammar_data_test tests/rules/grammar_data_test.c ${colours})
   blinky_test(grammar_test tests/rules/grammar_test.c ${colours})
@@ -87,6 +88,7 @@ else()
   blinky_test(brackets_test tests/edit/brackets_test.c tests/text/app.c tests/text/document_check.c)
   blinky_test(closing_test tests/edit/closing_test.c tests/text/app.c tests/text/document_check.c)
   blinky_test(paste_test tests/edit/paste_test.c tests/text/app.c tests/text/document_check.c)
+  blinky_test(cases_test tests/edit/cases_test.c tests/text/app.c tests/text/document_check.c)
   blinky_test(lines_test tests/edit/lines_test.c tests/text/app.c tests/text/document_check.c)
   blinky_test(shift_test tests/edit/shift_test.c tests/text/app.c tests/text/document_check.c)
   blinky_test(compose_test tests/edit/compose_test.c tests/text/app.c tests/text/document_check.c)
@@ -176,14 +178,16 @@ else()
   # The target writes the table. The test says whether somebody forgot to run it.
   set(unicode_table "${PROJECT_SOURCE_DIR}/src/base/unicode_tables.h"
     "${PROJECT_SOURCE_DIR}/src/base/unicode_folds.h"
-    "${PROJECT_SOURCE_DIR}/src/rules/unicode_properties.h")
+    "${PROJECT_SOURCE_DIR}/src/rules/unicode_properties.h"
+    "${PROJECT_SOURCE_DIR}/src/base/unicode_cases.h")
   blinky_program(unicode tools/unicode/main.c)
   add_custom_target(unicode_tables COMMAND unicode "${unicode_folder}" ${unicode_table} VERBATIM)
   add_test(NAME unicode COMMAND unicode --check "${unicode_folder}" ${unicode_table})
   add_test(NAME sample_unicode COMMAND ${CMAKE_COMMAND} -D "EXPECTED=it is not what the files"
     -P "${PROJECT_SOURCE_DIR}/cmake/check_rejected.cmake" -- $<TARGET_FILE:unicode> --check
     "${unicode_folder}" "${PROJECT_SOURCE_DIR}/src/base/grapheme.h"
-    "${PROJECT_SOURCE_DIR}/src/base/grapheme.h" "${PROJECT_SOURCE_DIR}/src/base/grapheme.h")
+    "${PROJECT_SOURCE_DIR}/src/base/grapheme.h" "${PROJECT_SOURCE_DIR}/src/base/grapheme.h"
+    "${PROJECT_SOURCE_DIR}/src/base/grapheme.h")
 endif()
 
 # ------------------------------------------------------------------------- What the library contains

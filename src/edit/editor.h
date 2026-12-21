@@ -172,6 +172,17 @@ typedef enum bk_word_way {
     BK_WORD_PART, // `cursorWordPart*`, `deleteWordPart*`: also inside camelCase and snake_case.
 } bk_word_way;
 
+/// The ways of `editor.action.transformTo*`.
+typedef enum bk_case_way {
+    BK_CASE_UPPER,  // `transformToUppercase`.
+    BK_CASE_LOWER,  // `transformToLowercase`.
+    BK_CASE_TITLE,  // `transformToTitlecase`.
+    BK_CASE_SNAKE,  // `transformToSnakecase`.
+    BK_CASE_CAMEL,  // `transformToCamelcase`.
+    BK_CASE_PASCAL, // `transformToPascalcase`.
+    BK_CASE_KEBAB,  // `transformToKebabcase`.
+} bk_case_way;
+
 typedef enum bk_do_kind {
     BK_DO_MOVE_TO,          // `_moveTo`, `_moveToSelect`: the primary cursor goes to `spot`.
     BK_DO_LAST_MOVE_TO,     // `_lastCursorMoveToSelect`: the one added last selects up to `spot`.
@@ -242,6 +253,7 @@ typedef enum bk_do_kind {
     BK_DO_CARET_LEFT,        // `editor.action.moveCarretLeftAction`: the selected text goes left.
     BK_DO_CARET_RIGHT,       // `editor.action.moveCarretRightAction`.
     BK_DO_TRANSPOSE_LETTERS, // `editor.action.transposeLetters`.
+    BK_DO_CASE,              // `editor.action.transformTo*`, by `case_way`.
     BK_DO_UNDO,              // `undo`.
     BK_DO_REDO,              // `redo`.
 } bk_do_kind;
@@ -270,6 +282,7 @@ typedef struct bk_do {
     bool is_spacing;   // `whitespaceHeuristics`: two blanks or more go before a word.
     bool is_word_only; // `onlyWord`.
     bool is_down;      // Lines go down, or sort in descending order.
+    bk_case_way case_way;
 } bk_do;
 
 /// What a command did.

@@ -1,8 +1,9 @@
-// Usage: `unicode DATA TABLE FOLDS PROPERTIES` reads the files of Unicode in the folder DATA and
-// writes three headers: TABLE, for graphemes; FOLDS, for letters that are the same in another case;
-// and PROPERTIES, for patterns. With `--check` before them it only says whether they are up to
-// date.
+// Usage: `unicode DATA TABLE FOLDS PROPERTIES CASES` reads the files of Unicode in the folder DATA
+// and writes four headers: TABLE, for graphemes; FOLDS, for letters that are the same in another
+// case; PROPERTIES, for patterns; and CASES, for writing letters in another case. With `--check`
+// before them it only says whether they are up to date.
 #include "base/grapheme.h"
+#include "base/letter_case.h"
 
 #include <stdbool.h>
 #include <stddef.h>
@@ -16,6 +17,9 @@
 #define PATH_SIZE_BYTES_MAX 4096U
 #define LINE_SIZE_BYTES_MAX 1024U
 #define TABLE_SIZE_BYTES_MAX (1U << 20U)
+#define SPECIAL_MAX 256U
+#define SPECIAL_LETTERS_MAX 3U
+#define FIELDS_MAX 16U
 
 typedef enum conjunct {
     CONJUNCT_NONE,
@@ -30,7 +34,20 @@ typedef struct point_facts {
     uint8_t conjunct;
     bool is_picture;
     uint16_t properties; // One bit for each one that patterns know.
+    uint8_t case_class;  // The bits of `base/letter_case.h`.
+    uint32_t upper;      // The letter in upper case, or zero if it is itself.
+    uint32_t lower;
 } point_facts;
+
+// A letter that becomes more than one in another case, from `SpecialCasing.txt`.
+typedef struct special {
+    uint32_t point;
+    uint32_t upper[SPECIAL_LETTERS_MAX];
+    uint32_t lower[SPECIAL_LETTERS_MAX];
+} special;
+
+static special specials[SPECIAL_MAX];
+static uint32_t specials_count;
 
 // One value of a property, for the code points from `first` to `last`.
 typedef struct record {
@@ -104,6 +121,120 @@ static void version_check(const char *line) {
     found[length] = '\0';
     if (version[0] == '\0') (void)memcpy(version, found, sizeof(found));
     if (strcmp(version, found) != 0) stop("two versions of Unicode", line);
+}
+
+// The fields of a line split at `;`, without the comment and the spaces before them. Answers how
+// many, or zero for a line without a record.
+static uint32_t fields_split(char *line, char *fields[FIELDS_MAX]) {
+    char *comment = strchr(line, '#');
+    if (comment != NULL) *comment = '\0';
+    if (strchr(line, ';') == NULL) return 0;
+    uint32_t count = 0;
+    char *field = line;
+    while (field != NULL) {
+        if (count == FIELDS_MAX) stop("a line has too many fields", line);
+        char *next = strchr(field, ';');
+        if (next != NULL) *next = '\0';
+        // Spaces after a field stay: the code points are read up to them.
+        field += strspn(field, " \t");
+        fields[count] = field;
+        count += 1;
+        field = next == NULL ? NULL : &next[1];
+    }
+    return count;
+}
+
+// Code points apart by spaces, as `0053 0073`. Answers how many.
+static uint32_t points_parse(const char *text, uint32_t points[SPECIAL_LETTERS_MAX]) {
+    uint32_t count = 0;
+    while (*text != '\0') {
+        char *end = NULL;
+        const unsigned long point = strtoul(text, &end, 16);
+        if (end == text || point >= POINTS) stop("a bad code point", text);
+        if (count == SPECIAL_LETTERS_MAX) stop("too many letters in a case", text);
+        points[count] = (uint32_t)point;
+        count += 1;
+        text = end + strspn(end, " ");
+    }
+    return count;
+}
+
+typedef void (*fields_use)(char *fields[FIELDS_MAX], uint32_t count);
+
+static void fields_visit(const char *folder, const char *name, fields_use use) {
+    char path[PATH_SIZE_BYTES_MAX];
+    const int length = snprintf(path, sizeof(path), "%s/%s", folder, name);
+    if (length < 0 || (size_t)length >= sizeof(path)) stop("the path is too long", folder);
+    FILE *file = fopen(path, "r");
+    if (file == NULL) stop("cannot open", path);
+    char line[LINE_SIZE_BYTES_MAX];
+    uint32_t records = 0;
+    while (fgets(line, sizeof(line), file) != NULL) {
+        if (strchr(line, '\n') == NULL && feof(file) == 0) stop("a line is too long", path);
+        version_check(line);
+        char *fields[FIELDS_MAX];
+        const uint32_t count = fields_split(line, fields);
+        if (count == 0) continue;
+        use(fields, count);
+        records += 1;
+    }
+    if (ferror(file) != 0 || records == 0) stop("cannot read", path);
+    (void)fclose(file);
+}
+
+// The simple mappings: fields 12 and 13 of `UnicodeData.txt`, of one letter to one letter.
+static void use_data(char *fields[FIELDS_MAX], uint32_t count) {
+    if (count < 15U) stop("a line of UnicodeData.txt is short", fields[0]);
+    uint32_t point[SPECIAL_LETTERS_MAX];
+    if (points_parse(fields[0], point) != 1U) stop("a bad code point", fields[0]);
+    uint32_t upper[SPECIAL_LETTERS_MAX];
+    uint32_t lower[SPECIAL_LETTERS_MAX];
+    if (points_parse(fields[12], upper) == 1U) facts[point[0]].upper = upper[0];
+    if (points_parse(fields[13], lower) == 1U) facts[point[0]].lower = lower[0];
+}
+
+// The mappings of `SpecialCasing.txt` that always apply. The ones with a condition depend on the
+// language, but for the final sigma, which `base/letter_case.c` knows.
+static void use_special(char *fields[FIELDS_MAX], uint32_t count) {
+    if (count < 4U) stop("a line of SpecialCasing.txt is short", fields[0]);
+    if (count > 5U || (count == 5U && fields[4][0] != '\0')) return;
+    if (specials_count == SPECIAL_MAX) stop("too many special cases", fields[0]);
+    special *found = &specials[specials_count];
+    *found = (special){.point = 0};
+    uint32_t point[SPECIAL_LETTERS_MAX];
+    if (points_parse(fields[0], point) != 1U) stop("a bad code point", fields[0]);
+    found->point = point[0];
+    (void)points_parse(fields[1], found->lower);
+    (void)points_parse(fields[3], found->upper);
+    specials_count += 1;
+}
+
+static int special_compare(const void *a, const void *b) {
+    const uint32_t a_point = ((const special *)a)->point;
+    const uint32_t b_point = ((const special *)b)->point;
+    if (a_point == b_point) stop("a letter has two special cases", version);
+    return a_point < b_point ? -1 : 1;
+}
+
+static void use_case_property(const record *used) {
+    uint8_t bit = 0;
+    if (strcmp(used->fields[0], "Cased") == 0) bit = BK_LETTER_CASED;
+    if (strcmp(used->fields[0], "Case_Ignorable") == 0) bit = BK_LETTER_CASE_IGNORABLE;
+    for (uint32_t point = used->first; bit != 0 && point <= used->last; point += 1) {
+        facts[point].case_class = (uint8_t)(facts[point].case_class | bit);
+    }
+}
+
+static void use_case_category(const record *used) {
+    const char *category = used->fields[0];
+    uint8_t bits = 0;
+    if (category[0] == 'L') bits |= BK_LETTER_LETTER;
+    if (category[0] == 'N') bits |= BK_LETTER_NUMBER;
+    if (strcmp(category, "Lu") == 0) bits |= BK_LETTER_UPPER;
+    if (strcmp(category, "Ll") == 0) bits |= BK_LETTER_LOWER;
+    for (uint32_t point = used->first; point <= used->last; point += 1) {
+        facts[point].case_class = (uint8_t)(facts[point].case_class | bits);
+    }
 }
 
 typedef void (*record_use)(const record *used);
@@ -305,23 +436,41 @@ static void output_array(
     output_add(to, "\n};\n");
 }
 
-static void output_table(output *to) {
+typedef uint16_t (*value_of)(uint32_t point);
+
+// A table of three levels: blocks of 64 code points, and blocks of 64 of those, the same ones
+// once. `name` is as `grapheme`, for `unicode_grapheme_high` and the others.
+static void output_levels(output *to, const char *name, value_of value) {
     static blocks low;
     static blocks middle;
     static uint16_t middle_all[POINTS / BLOCK];
     static uint16_t high[POINTS / BLOCK / BLOCK];
+    low.count = 0;
+    middle.count = 0;
     for (uint32_t block = 0; block < POINTS / BLOCK; block += 1) {
         uint16_t values[BLOCK];
-        for (uint32_t at = 0; at < BLOCK; at += 1) values[at] = class_of((block * BLOCK) + at);
+        for (uint32_t at = 0; at < BLOCK; at += 1) values[at] = value((block * BLOCK) + at);
         middle_all[block] = block_add(&low, values);
     }
     const uint32_t high_count = sizeof(high) / sizeof(high[0]);
     for (uint32_t block = 0; block < high_count; block += 1) {
         high[block] = block_add(&middle, &middle_all[(size_t)block * BLOCK]);
     }
-    if (low.count > UINT8_MAX + 1U || middle.count > UINT8_MAX + 1U) {
-        stop("the numbers of the blocks do not fit in a byte", version);
-    }
+    // The numbers of the blocks take a byte while they can, and two bytes past that.
+    const char *high_type = middle.count > UINT8_MAX + 1U ? "uint16_t" : "uint8_t";
+    const char *middle_type = low.count > UINT8_MAX + 1U ? "uint16_t" : "uint8_t";
+    char declaration[96];
+    (void)snprintf(
+        declaration, sizeof(declaration), "static const %s unicode_%s_high", high_type, name);
+    output_array(to, declaration, high, high_count);
+    (void)snprintf(
+        declaration, sizeof(declaration), "static const %s unicode_%s_middle", middle_type, name);
+    output_array(to, declaration, middle.values[0], middle.count * BLOCK);
+    (void)snprintf(declaration, sizeof(declaration), "static const uint8_t unicode_%s_low", name);
+    output_array(to, declaration, low.values[0], low.count * BLOCK);
+}
+
+static void output_table(output *to) {
     char part[256];
     (void)snprintf(part, sizeof(part),
         "// Written by `tools/unicode` from the files of Unicode %s in `data/unicode`. Do not edit "
@@ -329,11 +478,79 @@ static void output_table(output *to) {
         "a block of 16.\n// clang-format off\n",
         version);
     output_add(to, part);
-    output_array(to, "static const uint8_t unicode_grapheme_high", high, high_count);
-    output_array(
-        to, "static const uint8_t unicode_grapheme_middle", middle.values[0], middle.count * BLOCK);
-    output_array(to, "static const uint8_t unicode_grapheme_low", low.values[0], low.count * BLOCK);
+    output_levels(to, "grapheme", class_of);
     output_add(to, "// clang-format on\n");
+}
+
+static uint16_t case_class_of(uint32_t point) {
+    return facts[point].case_class;
+}
+
+// Letters in a row, or one yes and one no, at the same distances of their cases.
+typedef struct case_run {
+    uint32_t first;
+    uint32_t last;
+    uint32_t step;
+    uint32_t upper; // Added to a letter it gives its upper case, around zero.
+    uint32_t lower;
+} case_run;
+
+static void output_case_runs(output *to) {
+    char part[256];
+    case_run run = {.first = 0};
+    for (uint32_t point = 0; point <= POINTS; point += 1) {
+        const bool is_end = point == POINTS;
+        const point_facts *fact = &facts[is_end ? 0 : point];
+        if (!is_end && fact->upper == 0 && fact->lower == 0) continue;
+        const uint32_t upper = is_end || fact->upper == 0 ? 0 : fact->upper - point;
+        const uint32_t lower = is_end || fact->lower == 0 ? 0 : fact->lower - point;
+        if (!is_end && run.last > 0) {
+            const uint32_t step = point - run.last;
+            const bool is_next = run.first == run.last ? step <= 2 : step == run.step;
+            if (is_next && upper == run.upper && lower == run.lower) {
+                run.step = step;
+                run.last = point;
+                continue;
+            }
+        }
+        if (run.last > 0) {
+            (void)snprintf(part, sizeof(part), "    {0x%X, 0x%X, %u, %uU, %uU},\n", run.first,
+                run.last, run.step, run.upper, run.lower);
+            output_add(to, part);
+        }
+        run = (case_run){.first = point, .last = point, .step = 1, .upper = upper, .lower = lower};
+    }
+}
+
+static void output_case_specials(output *to) {
+    char part[256];
+    for (uint32_t index = 0; index < specials_count; index += 1) {
+        const special *found = &specials[index];
+        (void)snprintf(part, sizeof(part), "    {0x%X, {0x%X, 0x%X, 0x%X}, {0x%X, 0x%X, 0x%X}},\n",
+            found->point, found->upper[0], found->upper[1], found->upper[2], found->lower[0],
+            found->lower[1], found->lower[2]);
+        output_add(to, part);
+    }
+}
+
+static void output_cases(output *to) {
+    char part[512];
+    (void)snprintf(part, sizeof(part),
+        "// Written by `tools/unicode` from the files of Unicode %s in `data/unicode`. Do not edit "
+        "it.\n#pragma once\n\n#include <stdint.h>\n\n// clang-format off\n",
+        version);
+    output_add(to, part);
+    output_levels(to, "case", case_class_of);
+    output_add(to, "\n// The first one, the last one, how far each one is from the next one, and "
+                   "from its upper and\n// its lower case.\n"
+                   "static const uint32_t unicode_case_runs[][5] = {\n");
+    output_case_runs(to);
+    output_add(to, "};\n\n// The letters that become more than one, then their upper and lower "
+                   "cases, with zeros after.\n"
+                   "static const struct {\n    uint32_t point;\n    uint32_t upper[3];\n"
+                   "    uint32_t lower[3];\n} unicode_case_specials[] = {\n");
+    output_case_specials(to);
+    output_add(to, "};\n// clang-format on\n");
 }
 
 // Letters in a row, or one yes and one no, that are at the same distance of their folds.
@@ -449,25 +666,34 @@ static void table_finish(const char *path, const output *table, bool is_check) {
 }
 
 int main(int argument_count, char **arguments) {
-    const bool is_check = argument_count == 6 && strcmp(arguments[1], "--check") == 0;
-    if (argument_count != 5 && !is_check) {
-        stop("usage", "unicode [--check] DATA TABLE FOLDS PROPERTIES");
+    const bool is_check = argument_count == 7 && strcmp(arguments[1], "--check") == 0;
+    if (argument_count != 6 && !is_check) {
+        stop("usage", "unicode [--check] DATA TABLE FOLDS PROPERTIES CASES");
     }
-    const char *folder = arguments[argument_count - 4];
+    const char *folder = arguments[argument_count - 5];
     file_visit(folder, "GraphemeBreakProperty.txt", use_grapheme);
     file_visit(folder, "DerivedCoreProperties.txt", use_derived);
     file_visit(folder, "emoji-data.txt", use_emoji);
     file_visit(folder, "CaseFolding.txt", use_fold);
     file_visit(folder, "DerivedGeneralCategory.txt", use_category);
     file_visit(folder, "DerivedCoreProperties.txt", use_property);
+    file_visit(folder, "DerivedCoreProperties.txt", use_case_property);
+    file_visit(folder, "DerivedGeneralCategory.txt", use_case_category);
+    fields_visit(folder, "UnicodeData.txt", use_data);
+    fields_visit(folder, "SpecialCasing.txt", use_special);
+    // The file has them by languages, and the library looks for them in order.
+    qsort(specials, specials_count, sizeof(specials[0]), special_compare);
     static output table;
     output_table(&table);
-    table_finish(arguments[argument_count - 3], &table, is_check);
+    table_finish(arguments[argument_count - 4], &table, is_check);
     static output folds;
     output_folds(&folds);
-    table_finish(arguments[argument_count - 2], &folds, is_check);
+    table_finish(arguments[argument_count - 3], &folds, is_check);
     static output ranges;
     output_properties(&ranges);
-    table_finish(arguments[argument_count - 1], &ranges, is_check);
+    table_finish(arguments[argument_count - 2], &ranges, is_check);
+    static output cases;
+    output_cases(&cases);
+    table_finish(arguments[argument_count - 1], &cases, is_check);
     return EXIT_SUCCESS;
 }

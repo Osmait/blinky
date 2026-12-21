@@ -5,6 +5,7 @@
 #include "base/result.h"
 #include "base/units.h"
 #include "edit/brackets.h"
+#include "edit/cases.h"
 #include "edit/closing.h"
 #include "edit/columns.h"
 #include "edit/compose.h"
@@ -623,6 +624,9 @@ bk_done bk_editor_do(bk_editor *editor, const bk_do *command) {
     } else if (command->kind >= BK_DO_COPY_LINES && command->kind <= BK_DO_TRANSPOSE_LETTERS) {
         // Some of these keep the cursors where their anchors go, so the anchors stay.
         done = bk_lines_do(editor, command);
+    } else if (command->kind == BK_DO_CASE) {
+        // The cursors go where their anchors go.
+        done = bk_cases_do(editor, command);
     } else {
         // The anchors would follow every edit of the command for nothing.
         editor_untrack(editor);

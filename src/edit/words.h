@@ -36,6 +36,9 @@ bool bk_words_delete_right(const bk_word_classes *words, bk_spot place, bk_word_
 /// `deleteInsideWord` of an empty selection.
 bk_selection bk_words_delete_inside(const bk_word_classes *words, bk_spot place, bool is_word_only);
 
+/// `getWordAtPosition`: the word of letters that touches `spot` at either end. False if none.
+bool bk_words_at(const bk_word_classes *words, bk_spot spot, bk_selection *word);
+
 /// `WordOperations.word`: a double click at `spot` selects its word; dragging grows the selection
 /// a word at a time.
 bk_cursor bk_words_select(
