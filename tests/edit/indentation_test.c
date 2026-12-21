@@ -12,7 +12,9 @@
 #include "test.h"
 #include "text/app.h"
 #include "text/document.h"
+#include "text/edit.h"
 #include "text/reader.h"
+#include "text/room.h"
 
 #include <stdbool.h>
 #include <stddef.h>
@@ -306,12 +308,140 @@ static void a_paste_waits_for_the_colours(void) {
     ruby_close(&self);
 }
 
+// 100 lines that the colours of a command do not reach, then `tail`. Answers the bytes before it.
+static uint32_t far_text(char *text, const char *tail) {
+    static const char line[] = "x = 1\n";
+    uint32_t at = 0;
+    for (uint32_t index = 0; index < 100U; index += 1) {
+        for (uint32_t letter = 0; letter < 6U; letter += 1) text[at + letter] = line[letter];
+        at += 6;
+    }
+    const size_t bytes = strlen(tail);
+    TEST_CHECK(at + bytes < TEXT_MAX);
+    (void)memcpy(&text[at], tail, bytes + 1U);
+    return at;
+}
+
+static void sequence_check(ruby *self, const char *tail) {
+    static char wanted[TEXT_MAX];
+    (void)far_text(wanted, tail);
+    const bk_reader reader = bk_document_reader(self->world.document);
+    app_text_check(&reader, wanted);
+}
+
+// A paste from the keyboard after `def a`, with `autoIndentOnPaste`.
+static bk_done sequence_paste(ruby *self) {
+    self->world.editor.settings.is_indenting_pastes = true;
+    const bk_selection end = {.anchor = {{101}, 0}, .place = {{101}, 0}};
+    TEST_CHECK(bk_editor_select(&self->world.editor, &end, 1).result == BK_OK);
+    const char pasted[] = "b\n  end";
+    const bk_do paste = {.kind = BK_DO_PASTE,
+        .text = (const uint8_t *)pasted,
+        .text_bytes = sizeof(pasted) - 1U,
+        .is_keyboard = true};
+    const bk_done done = bk_editor_do(&self->world.editor, &paste);
+    // An open sequence has the paste, without its indentation.
+    if (done.is_open) sequence_check(self, "def a\nb\n  end");
+    return done;
+}
+
+// The paste goes in, and its indentation waits for the tokens of the text with it: until then
+// the editor and its document refuse anything else.
+static void a_paste_stays_open_until_its_tokens(void) {
+    static char text[TEXT_MAX];
+    (void)far_text(text, "def a\n");
+    ruby self;
+    ruby_open(&self, text);
+    const bk_done done = sequence_paste(&self);
+    TEST_CHECK(done.result == BK_NEEDS_TOKENS);
+    TEST_CHECK(done.is_open);
+    TEST_CHECK(done.need.line == 101U);
+    const bk_do typed = {.kind = BK_DO_TYPE, .text = (const uint8_t *)"x", .text_bytes = 1};
+    TEST_CHECK(bk_editor_do(&self.world.editor, &typed).result == BK_BUSY);
+    const bk_selection start = {.anchor = {{0}, 0}, .place = {{0}, 0}};
+    TEST_CHECK(bk_editor_select(&self.world.editor, &start, 1).result == BK_BUSY);
+    bk_answer answer;
+    TEST_CHECK(bk_document_undo(self.world.document, &answer) == BK_BUSY);
+    uint32_t lines = 1000;
+    TEST_CHECK(bk_colours_run(&self.colours, &lines));
+    const bk_do go = {.kind = BK_DO_SEQUENCE_CONTINUE};
+    const bk_done continued = bk_editor_do(&self.world.editor, &go);
+    TEST_CHECK(continued.result == BK_OK);
+    TEST_CHECK(!continued.is_open);
+    sequence_check(&self, "def a\n    b\nend");
+    // The indentation and the paste are two groups of undo.
+    const bk_do undo = {.kind = BK_DO_UNDO};
+    TEST_CHECK(bk_editor_do(&self.world.editor, &undo).result == BK_OK);
+    sequence_check(&self, "def a\nb\n  end");
+    TEST_CHECK(bk_editor_do(&self.world.editor, &undo).result == BK_OK);
+    sequence_check(&self, "def a\n");
+    TEST_CHECK(bk_editor_do(&self.world.editor, &go).result == BK_NOTHING_TO_DO);
+    ruby_close(&self);
+}
+
+// Cancelling takes the paste back, and the editor goes on as before it.
+static void cancelling_undoes_the_whole_paste(void) {
+    static char text[TEXT_MAX];
+    (void)far_text(text, "def a\n");
+    ruby self;
+    ruby_open(&self, text);
+    TEST_CHECK(sequence_paste(&self).is_open);
+    const bk_do cancel = {.kind = BK_DO_SEQUENCE_CANCEL};
+    TEST_CHECK(bk_editor_do(&self.world.editor, &cancel).result == BK_OK);
+    sequence_check(&self, "def a\n");
+    TEST_CHECK(!self.world.document->is_locked);
+    bk_selection selection;
+    TEST_CHECK(bk_editor_selections(&self.world.editor, &selection, 1) == 1U);
+    TEST_CHECK(selection.place.line.at == 101U);
+    TEST_CHECK(selection.place.column == 0);
+    // Without tokens it ends at once, and the paste stays as it is.
+    TEST_CHECK(sequence_paste(&self).is_open);
+    const bk_do without = {.kind = BK_DO_SEQUENCE_CONTINUE, .is_without_tokens = true};
+    TEST_CHECK(bk_editor_do(&self.world.editor, &without).result == BK_NOTHING_TO_DO);
+    sequence_check(&self, "def a\nb\n  end");
+    ruby_close(&self);
+}
+
+// G2.5: a sequence that waited writes the same text, and leaves the same cursor, as one whose
+// tokens were ready.
+static void waiting_writes_the_same_text(void) {
+    static char text[TEXT_MAX];
+    (void)far_text(text, "def a\n");
+    ruby ready;
+    ruby_open(&ready, text);
+    uint32_t lines = 1000;
+    TEST_CHECK(bk_colours_run(&ready.colours, &lines));
+    const bk_done done = sequence_paste(&ready);
+    TEST_CHECK(done.result == BK_OK);
+    TEST_CHECK(!done.is_open);
+    sequence_check(&ready, "def a\n    b\nend");
+    ruby waited;
+    ruby_open(&waited, text);
+    TEST_CHECK(sequence_paste(&waited).is_open);
+    lines = 1000;
+    TEST_CHECK(bk_colours_run(&waited.colours, &lines));
+    const bk_do go = {.kind = BK_DO_SEQUENCE_CONTINUE};
+    TEST_CHECK(bk_editor_do(&waited.world.editor, &go).result == BK_OK);
+    sequence_check(&waited, "def a\n    b\nend");
+    bk_selection one;
+    bk_selection two;
+    TEST_CHECK(bk_editor_selections(&ready.world.editor, &one, 1) == 1U);
+    TEST_CHECK(bk_editor_selections(&waited.world.editor, &two, 1) == 1U);
+    TEST_CHECK(bk_spot_is_same(one.anchor, two.anchor));
+    TEST_CHECK(bk_spot_is_same(one.place, two.place));
+    ruby_close(&waited);
+    ruby_close(&ready);
+}
+
 int main(void) {
     static const test_case cases[] = {
         TEST_CASE(the_text_is_the_model),
         TEST_CASE(too_many_lines_are_a_limit),
         TEST_CASE(reindent_waits_for_the_colours),
         TEST_CASE(a_paste_waits_for_the_colours),
+        TEST_CASE(a_paste_stays_open_until_its_tokens),
+        TEST_CASE(cancelling_undoes_the_whole_paste),
+        TEST_CASE(waiting_writes_the_same_text),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

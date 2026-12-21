@@ -198,7 +198,11 @@ static blk_result run(app *self, const blk_editor_command *command) {
     blk_result result = blk_editor_do(self->editor, command, &answer);
     if (result == BLK_NEEDS_TOKENS) {
         // The line colours go on, as far as a key may wait, and else the key goes on without them.
+        // A sequence that stays open, as a paste with its indentation, goes on from where it is.
         blk_editor_command again = *command;
+        if (answer.is_open == 1U) {
+            again = (blk_editor_command){.size = sizeof(again), .kind = BLK_DO_SEQUENCE_CONTINUE};
+        }
         if (blk_document_colours_run(self->colours, COLOUR_LINES_WAITED) == 0) {
             again.flags |= BLK_HOW_WITHOUT_TOKENS;
         }

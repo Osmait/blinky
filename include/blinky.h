@@ -460,6 +460,10 @@ typedef int32_t (*blk_line_compare)(
 #define BLK_SETTING_COMMENT_NO_SPACE 256U   // `comments.insertSpace` off.
 #define BLK_SETTING_COMMENT_BLANKS 512U     // `comments.ignoreEmptyLines` off.
 #define BLK_SETTING_READ_ONLY 1024U         // `readOnly`: commands that edit do nothing.
+// `autoIndentOnPaste`: a paste with BLK_HOW_KEYBOARD is a sequence, the paste and then the
+// indentation of what it wrote, as two groups of undo.
+#define BLK_SETTING_PASTE_INDENTS 2048U
+#define BLK_SETTING_PASTE_STRINGS_KEPT 4096U // `autoIndentOnPasteWithinString` off.
 
 // `autoIndent`.
 #define BLK_INDENT_FULL 0U
@@ -560,7 +564,9 @@ typedef struct blk_editor_answer {
     uint32_t undo_forgotten;   // Of the document, as `blk_answer`.
     uint32_t is_almost_full;
     uint32_t line_needed; // With BLK_NEEDS_TOKENS: the line whose tokens were not ready.
-    uint32_t reserved;    // Zero.
+    // 1 with BLK_NEEDS_TOKENS: the command is a sequence that stays open. Its first part changed
+    // the text, and only BLK_DO_SEQUENCE_CONTINUE or BLK_DO_SEQUENCE_CANCEL end it.
+    uint32_t is_open;
 } blk_editor_answer;
 
 // The selections, which have to be places of the text. `answer` may be NULL.
@@ -651,6 +657,11 @@ blk_result blk_editor_select(
 // By the indentation rules of the language, in one group of undo. BLK_NEEDS_TOKENS as typing.
 #define BLK_DO_REINDENT 79U          // `editor.action.reindentlines`: all the lines.
 #define BLK_DO_REINDENT_SELECTED 80U // `editor.action.reindentselectedlines`.
+// The end of a sequence that answered BLK_NEEDS_TOKENS with `is_open` (D15): the rest of it, now
+// that the tokens are ready or with BLK_HOW_WITHOUT_TOKENS, or undo of all of it. Until then the
+// editor answers BLK_BUSY to any other command, and its document to whatever would change it.
+#define BLK_DO_SEQUENCE_CONTINUE 81U
+#define BLK_DO_SEQUENCE_CANCEL 82U
 
 // How a command goes.
 #define BLK_HOW_SELECTING 1U        // It selects as it moves.

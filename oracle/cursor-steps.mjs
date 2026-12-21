@@ -67,13 +67,15 @@ const calls = {
 	startComposition: (s, on) => ['composing', on, true],
 	// It runs the interceptors only from the keyboard.
 	endComposition: (s, on) => ['composing', on, false, s.args[0] === 'keyboard'],
-	paste: (s, on) => ['paste', on, s.args[0], s.args[1] === true, plain(s.args[2]) ?? null, s.args[4] === true],
+	// The last field says whether `onDidPaste` fires: only `_paste` of the editor from the keyboard.
+	paste: (s, on) => ['paste', on, s.args[0], s.args[1] === true, plain(s.args[2]) ?? null, s.args[4] === true, false],
 	cut: (s, on) => ['cut', on],
 	trigger(s, on) {
 		const [source, what, payload] = plain(s.args);
 		if (what === 'type') { return ['type', on, payload.text, source === 'keyboard']; }
 		if (what === 'paste') {
-			return ['paste', on, payload.text, payload.pasteOnNewLine === true, payload.multicursorText ?? null, payload.isBlock === true];
+			return ['paste', on, payload.text, payload.pasteOnNewLine === true, payload.multicursorText ?? null, payload.isBlock === true,
+				source === 'keyboard'];
 		}
 		return undefined;
 	},

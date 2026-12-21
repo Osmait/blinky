@@ -49,6 +49,9 @@ typedef struct bk_editor_settings {
     // As `autoIndentOnPasteWithinString`: a paste that starts or ends in a string is indented too.
     // True.
     bool is_indenting_pasted_strings;
+    // As `autoIndentOnPaste`: a paste from the keyboard is a sequence, the paste and then the
+    // indentation of what it wrote, each one a group of undo. False.
+    bool is_indenting_pastes;
     // Zero is the usual value of Monaco for each of these.
     bk_auto_close close_brackets;   // As `autoClosingBrackets`.
     bk_auto_close close_quotes;     // As `autoClosingQuotes`.
@@ -175,6 +178,10 @@ typedef struct bk_editor {
     bk_tokens tokens;        // Where commands read the tokens of the text (D15).
     bk_tokens_ask ask;       // Of the command that runs.
     bk_edit_kind last_edit;
+    // A sequence that waits for tokens: until it continues or cancels, the editor does nothing else
+    // and its document is locked. Its range is what the paste wrote.
+    bk_selection sequence;
+    bool is_in_sequence;
     bool has_focus; // Undo gives back the selections it saved, and not the ones of the anchors.
     bool has_column_select; // Since the last command of column selection.
 } bk_editor;
@@ -289,6 +296,10 @@ typedef enum bk_do_kind {
     BK_DO_INDENTATION_TO_TABS,   // `editor.action.indentationToTabs`.
     BK_DO_REINDENT,              // `editor.action.reindentlines`.
     BK_DO_REINDENT_SELECTED,     // `editor.action.reindentselectedlines`.
+    // The end of a sequence that answered BK_NEEDS_TOKENS (D15): what was left of it, now that the
+    // tokens are ready or with `is_without_tokens`, or undo of all of it.
+    BK_DO_SEQUENCE_CONTINUE,
+    BK_DO_SEQUENCE_CANCEL,
     BK_DO_INDENT_PASTED, // `AutoIndentOnPaste.trigger`: of the range in `selections`, which is one.
     BK_DO_EDITS,         // `executeEdits`: `edits` of the app, and then `selections` if any.
 } bk_do_kind;
@@ -338,6 +349,10 @@ typedef struct bk_done {
     // which is a command for each letter, went in before.
     bk_tokens_need need;
     uint32_t text_done;
+    // With BK_NEEDS_TOKENS, the command is a sequence that stays open: the text changed, and only
+    // BK_DO_SEQUENCE_CONTINUE and BK_DO_SEQUENCE_CANCEL go on. With BK_BUSY, the sequence was
+    // already open.
+    bool is_open;
 } bk_done;
 
 bk_editor bk_editor_create(bk_arena *arena, const bk_editor_options *options);
@@ -347,10 +362,13 @@ bk_editor bk_editor_create(bk_arena *arena, const bk_editor_options *options);
 bk_spot bk_editor_spot_valid(const bk_editor *editor, bk_spot spot);
 
 /// Before the editor goes: it gives back to its document the anchors of its cursors and of the
-/// pairs that it closed.
+/// pairs that it closed. A sequence that is open ends as it is, which unlocks the document.
 void bk_editor_leave(bk_editor *editor);
 
-/// Runs a command.
+/// Runs a command. A command that answers BK_NEEDS_TOKENS changed nothing, unless it is a sequence
+/// that stays open (`bk_done.is_open`): then the editor answers BK_BUSY to all but
+/// BK_DO_SEQUENCE_CONTINUE and BK_DO_SEQUENCE_CANCEL, and so does its document to whatever changes
+/// it (D15).
 bk_done bk_editor_do(bk_editor *editor, const bk_do *command);
 
 /// If the document changed and the editor did not do it, the cursors go where their anchors went,

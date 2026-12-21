@@ -108,8 +108,14 @@ without brackets needs none.
 Text typed on the keyboard is one command for each letter, as in Monaco. When a letter needs tokens, the letters before
 it went in, and the answer says how many bytes; the app gives the tokens and types the rest.
 
-A sequence (a paste with indentation, a macro) that needs tokens in the middle stays open in one group of undo, as
-section 4 says. Until it continues or is cancelled, the document only accepts those two.
+A sequence (a paste with indentation, a macro) that needs tokens in the middle stays open, as section 4 says: what it
+did so far stays, the answer says `is_open`, and the editor answers `BLK_BUSY` to everything but
+`BLK_DO_SEQUENCE_CONTINUE` and `BLK_DO_SEQUENCE_CANCEL`. Its document is locked (`bk_document_lock`, one flag), so
+edits, undo, redo and the kind of line break of anyone answer `BLK_BUSY` too. Continuing runs the rest of it; cancelling
+undoes all of it. The editor keeps one flag and the range that the paste wrote. The paste with indentation is the only
+sequence so far, and it keeps the two groups of undo of Monaco: the paste, and then its indentation
+(`pushUndoStop` before and after `trigger`). An editor that goes while its sequence is open leaves the text as it is
+and unlocks its document.
 
 ## The projection
 

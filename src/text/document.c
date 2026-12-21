@@ -203,6 +203,18 @@ bk_result bk_document_destroy(bk_document *document) {
     return BK_OK;
 }
 
+void bk_document_lock(bk_document *document) {
+    BK_ASSERT(document != NULL);
+    BK_ASSERT(!document->is_locked);
+    document->is_locked = true;
+}
+
+void bk_document_unlock(bk_document *document) {
+    BK_ASSERT(document != NULL);
+    BK_ASSERT(document->is_locked);
+    document->is_locked = false;
+}
+
 bk_result bk_document_reserve(bk_document *document, uint64_t text_bytes) {
     BK_ASSERT(document != NULL);
     BK_ASSERT(text_bytes > 0);

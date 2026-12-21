@@ -27,6 +27,7 @@
 #include "edit/undo.h"
 #include "edit/words.h"
 #include "rules/grammar.h"
+#include "rules/language.h"
 #include "rules/pattern_match.h"
 #include "text/anchors.h"
 #include "text/blocks.h"
@@ -529,6 +530,9 @@ static void editor_untrack(bk_editor *editor) {
 
 void bk_editor_leave(bk_editor *editor) {
     BK_ASSERT(editor->document != NULL);
+    // A sequence that is still open ends where it is: the paste stays, without its indentation.
+    if (editor->is_in_sequence) bk_document_unlock(editor->document);
+    editor->is_in_sequence = false;
     BK_ASSERT(editor->closed.count <= editor->closed.count_max);
     bk_closed_clear(editor);
     editor_untrack(editor);
@@ -728,8 +732,9 @@ static bk_done editor_run(bk_editor *editor, const bk_do *command) {
     } else if (command->kind == BK_DO_TRIM_WHITESPACE) {
         // The cursor goes where its anchors go.
         done = bk_trim_do(editor, command);
-    } else if (command->kind >= BK_DO_INDENTATION_TO_SPACES &&
-               command->kind <= BK_DO_INDENT_PASTED) {
+    } else if ((command->kind >= BK_DO_INDENTATION_TO_SPACES &&
+                   command->kind <= BK_DO_REINDENT_SELECTED) ||
+               command->kind == BK_DO_INDENT_PASTED) {
         // The cursor goes where its anchors go.
         done = bk_indentation_do(editor, command);
     } else {
@@ -757,8 +762,10 @@ static bk_done editor_run(bk_editor *editor, const bk_do *command) {
     return done;
 }
 
-bk_done bk_editor_do(bk_editor *editor, const bk_do *command) {
+static bk_done editor_do(bk_editor *editor, const bk_do *command) {
     BK_ASSERT(command->kind <= BK_DO_EDITS);
+    BK_ASSERT(command->kind != BK_DO_SEQUENCE_CONTINUE);
+    BK_ASSERT(command->kind != BK_DO_SEQUENCE_CANCEL);
     BK_ASSERT(editor->cursors.count > 0);
     // `_executeCursorEdit`: a read-only editor does no command that may edit, not even undo.
     const bool is_cursor_undo = command->kind == BK_DO_CURSOR_UNDO ||
@@ -785,8 +792,69 @@ bk_done bk_editor_do(bk_editor *editor, const bk_do *command) {
     return done;
 }
 
+// The indentation of what the paste wrote, the rest of a sequence. Without its tokens, the sequence
+// stays open, and nothing changes the document until it ends.
+static bk_done editor_sequence_go(bk_editor *editor, bool is_without_tokens) {
+    BK_ASSERT(!editor->is_in_sequence);
+    BK_ASSERT(!editor->document->is_locked);
+    const bk_do indent = {.kind = BK_DO_INDENT_PASTED,
+        .selections = &editor->sequence,
+        .selections_count = 1,
+        .is_without_tokens = is_without_tokens};
+    bk_done done = editor_do(editor, &indent);
+    editor->is_in_sequence = done.result == BK_NEEDS_TOKENS;
+    if (editor->is_in_sequence) bk_document_lock(editor->document);
+    done.is_open = editor->is_in_sequence;
+    return done;
+}
+
+// `_paste` from the keyboard with `autoIndentOnPaste`: `onDidPaste` runs `trigger` on the range
+// from the start of the main selection before the paste to its start after it.
+static bk_done editor_paste_indented(bk_editor *editor, const bk_do *command) {
+    BK_ASSERT(command->kind == BK_DO_PASTE);
+    BK_ASSERT(editor->cursors.count > 0);
+    const bk_selection before = bk_cursor_selection(&editor->cursors.cursors[0]);
+    bk_done done = editor_do(editor, command);
+    if (done.result != BK_OK) return done;
+    const bk_selection after = bk_cursor_selection(&editor->cursors.cursors[0]);
+    editor->sequence = (bk_selection){
+        .anchor = bk_selection_first(&before), .place = bk_selection_first(&after)};
+    const bk_done indented = editor_sequence_go(editor, command->is_without_tokens);
+    // What the paste did, and what the memory says after both.
+    done.result = indented.result == BK_NEEDS_TOKENS ? BK_NEEDS_TOKENS : BK_OK;
+    done.need = indented.need;
+    done.is_open = indented.is_open;
+    done.answer.forgotten_records += indented.answer.forgotten_records;
+    done.answer.is_almost_full = indented.answer.is_almost_full;
+    return done;
+}
+
+bk_done bk_editor_do(bk_editor *editor, const bk_do *command) {
+    BK_ASSERT(command->kind <= BK_DO_EDITS);
+    BK_ASSERT(!editor->is_in_sequence || editor->document->is_locked);
+    const bool is_end = command->kind == BK_DO_SEQUENCE_CONTINUE ||
+                        command->kind == BK_DO_SEQUENCE_CANCEL;
+    if (editor->is_in_sequence) {
+        if (!is_end) return (bk_done){.result = BK_BUSY, .is_open = true};
+        bk_document_unlock(editor->document);
+        editor->is_in_sequence = false;
+        if (command->kind == BK_DO_SEQUENCE_CONTINUE) {
+            return editor_sequence_go(editor, command->is_without_tokens);
+        }
+        const bk_do undo = {.kind = BK_DO_UNDO};
+        return editor_do(editor, &undo);
+    }
+    if (is_end) return (bk_done){.result = BK_NOTHING_TO_DO};
+    const bool is_indented = command->kind == BK_DO_PASTE && command->is_keyboard &&
+                             editor->settings.is_indenting_pastes &&
+                             editor->settings.auto_indent == BK_LEVEL_FULL;
+    if (is_indented) return editor_paste_indented(editor, command);
+    return editor_do(editor, command);
+}
+
 bk_done bk_editor_select(bk_editor *editor, const bk_selection *selections, uint32_t count) {
     BK_ASSERT(count > 0);
+    if (editor->is_in_sequence) return (bk_done){.result = BK_BUSY, .is_open = true};
     bk_editor_follow(editor);
     editor_cursors_before(editor);
     bk_cursors_next_start(&editor->cursors);

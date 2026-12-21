@@ -173,6 +173,32 @@ static void a_group_stays_open_until_it_is_closed(void) {
     TEST_CHECK(bk_document_destroy(document) == BK_OK);
 }
 
+// While an editor is in the middle of a sequence, nothing changes the text, and then all goes on.
+static void a_locked_document_changes_nothing(void) {
+    app_memory memory = {.allocations = 0};
+    bk_document *document = app_document(&memory, "abc", 4096);
+    app_edit(document, 0, 0, "X");
+    bk_document_group_close(document);
+    app_edit(document, 4, 4, "Y");
+    const uint64_t version = document->version;
+    bk_document_lock(document);
+    const blk_edit edit = {.start = 0, .end = 1, .text = (const uint8_t *)"Z", .text_bytes = 1};
+    const bk_edit_batch batch = {.edits = &edit, .count = 1};
+    bk_answer answer;
+    TEST_CHECK(bk_document_edit(document, &batch, &answer) == BK_BUSY);
+    TEST_CHECK(bk_document_undo(document, &answer) == BK_BUSY);
+    TEST_CHECK(bk_document_redo(document, &answer) == BK_BUSY);
+    TEST_CHECK(bk_document_newline_set(document, true, false, &answer) == BK_BUSY);
+    TEST_CHECK(document->version == version);
+    TEST_CHECK(!document->newline_is_pair);
+    bk_document_unlock(document);
+    TEST_CHECK(bk_document_undo(document, &answer) == BK_OK);
+    const bk_reader reader = bk_document_reader(document);
+    app_text_check(&reader, "Xabc");
+    TEST_CHECK(bk_document_edit(document, &batch, &answer) == BK_OK);
+    TEST_CHECK(bk_document_destroy(document) == BK_OK);
+}
+
 int main(void) {
     static const test_case cases[] = {
         TEST_CASE(random_commands_equal_the_model),
@@ -183,6 +209,7 @@ int main(void) {
         TEST_CASE(a_line_ending_apart_is_not_undone),
         TEST_CASE(a_command_that_changes_nothing_keeps_the_redo),
         TEST_CASE(a_group_stays_open_until_it_is_closed),
+        TEST_CASE(a_locked_document_changes_nothing),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

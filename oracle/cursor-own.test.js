@@ -490,3 +490,36 @@ suite('Blinky: indentation of a paste', () => {
 		});
 	}
 });
+
+// A paste from the keyboard with `autoIndentOnPaste`, as `_paste` of the editor runs it: the paste,
+// and then `trigger` from `onDidPaste`. The contribution is made first, and the option comes after,
+// since it listens to changes of the options.
+suite('Blinky: paste from the keyboard', () => {
+	for (const [index, { text, pasted, line, place, insertSpaces, tabSize, indentSize }] of pasteCases(60, 29).entries()) {
+		test(`keyboard paste ${index}`, () => {
+			const disposables = new DisposableStore();
+			const services = createCodeEditorServices(disposables);
+			services.invokeFunction(accessor => {
+				disposables.add(accessor.get(ILanguageService).registerLanguage({ id: 'ownPaste' }));
+				disposables.add(accessor.get(ILanguageConfigurationService).register('ownPaste', {
+					brackets: [['{', '}'], ['[', ']'], ['(', ')']],
+					comments: { lineComment: '//', blockComment: ['/*', '*/'] },
+					indentationRules: javascriptIndentationRules,
+				}));
+			});
+			const options = { insertSpaces, tabSize, indentSize, detectIndentation: false };
+			const model = disposables.add(instantiateTextModel(services, text, 'ownPaste', options));
+			const editor = disposables.add(instantiateTestCodeEditor(services, model, { autoIndent: 'full' }));
+			try {
+				editor.registerAndInstantiateContribution(AutoIndentOnPaste.ID, AutoIndentOnPaste);
+				editor.updateOptions({ autoIndentOnPaste: true });
+				const columns = [1, model.getLineFirstNonWhitespaceColumn(line) || model.getLineMaxColumn(line), model.getLineMaxColumn(line)];
+				editor.setSelections([new Selection(line, columns[place], line, columns[place])]);
+				editor.trigger('keyboard', 'paste', { text: pasted, pasteOnNewLine: false, multicursorText: null, mode: null });
+				// Undo of the indentation, and then of the paste: two groups.
+				model.undo();
+				model.undo();
+			} finally { disposables.dispose(); }
+		});
+	}
+});

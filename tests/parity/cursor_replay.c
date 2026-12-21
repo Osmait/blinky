@@ -1053,6 +1053,9 @@ static void editor_options_read(
     if (limit != JSON_NONE) settings->cursors_limit = (uint32_t)number(record, limit);
     const uint32_t indent = json_member(record, options, "autoIndent");
     if (indent != JSON_NONE) settings->auto_indent = auto_indent_of(record, indent);
+    if (json_member(record, options, "autoIndentOnPaste") != JSON_NONE) {
+        settings->is_indenting_pastes = flag_of(record, options, "autoIndentOnPaste");
+    }
     if (json_member(record, options, "autoIndentOnPasteWithinString") != JSON_NONE) {
         settings->is_indenting_pasted_strings = flag_of(
             record, options, "autoIndentOnPasteWithinString");
@@ -1289,6 +1292,7 @@ static void paste_step(const json *record, uint32_t step) {
         .text_bytes = text_bytes,
         .is_whole_line_text = record->nodes[at(record, step, 3)].kind == JSON_TRUE,
         .is_block = record->nodes[at(record, step, 5)].kind == JSON_TRUE,
+        .is_keyboard = record->nodes[at(record, step, 6)].kind == JSON_TRUE,
     };
     const uint32_t list = at(record, step, 4);
     if (!is_null(record, list)) {

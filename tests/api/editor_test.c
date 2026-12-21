@@ -206,7 +206,7 @@ static void wrong_options_are_invalid(void) {
     TEST_CHECK(blk_editor_create(&options, &editor) == BLK_OUT_OF_MEMORY);
     TEST_CHECK(editor == NULL);
 
-    blk_editor_settings settings = {.size = sizeof(settings), .flags = 2048};
+    blk_editor_settings settings = {.size = sizeof(settings), .flags = 8192};
     TEST_CHECK(blk_editor_settings_set(self.editor, &settings) == BLK_INVALID);
     const uint32_t settings_wrong[] = {
         offsetof(blk_editor_settings, auto_indent),
@@ -236,7 +236,7 @@ static void wrong_options_are_invalid(void) {
 static void wrong_commands_are_invalid(void) {
     world self;
     world_open(&self, "é");
-    TEST_CHECK(run(&self, BLK_DO_REINDENT_SELECTED + 1U) == BLK_INVALID);
+    TEST_CHECK(run(&self, BLK_DO_SEQUENCE_CANCEL + 1U) == BLK_INVALID);
     TEST_CHECK(run_with(&self, BLK_DO_LEFT, 8192, NULL) == BLK_INVALID);
     const blk_editor_command way = {.size = sizeof(way), .kind = BLK_DO_CASE, .way = 7};
     TEST_CHECK(blk_editor_do(self.editor, &way, NULL) == BLK_INVALID);
@@ -300,7 +300,7 @@ static void every_setting_reaches_the_core(void) {
     TEST_CHECK(settings->auto_indent == BK_LEVEL_FULL);
     TEST_CHECK(settings->word_separators.text == NULL && settings->compare == NULL);
     const blk_editor_settings all = {.size = sizeof(all),
-        .flags = 2047,
+        .flags = 8191,
         .tab_size = 2,
         .indent_size = 3,
         .cursors_limit = 5,
@@ -455,6 +455,83 @@ static void a_key_goes_on_without_tokens(void) {
     coloured_close(&self);
 }
 
+// The text from byte `from` on.
+static void tail_is(const world *self, uint64_t from, const char *expected) {
+    uint8_t buffer[64];
+    uint64_t size = 0;
+    TEST_CHECK(blk_text_read(blk_document_text(self->document), from, buffer, sizeof(buffer),
+                   &size) == BLK_OK);
+    TEST_CHECK(size == strlen(expected));
+    TEST_CHECK(memcmp(buffer, expected, (size_t)size) == 0);
+}
+
+// Ruby, with colours that do not reach its end in one command, and the cursor after `def a`.
+static uint64_t pasting_open(coloured *self) {
+    static char text[4096];
+    static const char line[] = "a = 1\n";
+    uint32_t at = 0;
+    for (uint32_t index = 0; index < 300U; index += 1) {
+        for (uint32_t letter = 0; letter < 6U; letter += 1) text[at + letter] = line[letter];
+        at += 6;
+    }
+    static const char last[] = "def a\n";
+    for (uint32_t letter = 0; letter < sizeof(last); letter += 1) text[at + letter] = last[letter];
+    const blk_editor_settings settings = {
+        .size = sizeof(settings), .flags = BLK_SETTING_PASTE_INDENTS};
+    world_open_with(&self->world, text, &settings);
+    const blk_grammar *grammars[] = {blk_grammar_ruby()};
+    const blk_allocator allocator = app_allocator(&self->world.memory);
+    TEST_CHECK(blk_languages_create(&allocator, grammars, 1, &self->languages) == BLK_OK);
+    TEST_CHECK(blk_editor_language_set(self->world.editor, self->languages, 0) == BLK_OK);
+    self->options = (blk_document_colours_options){.size = sizeof(blk_document_colours_options),
+        .command_lines = 100,
+        .allocator = allocator,
+        .languages = self->languages,
+        .document = self->world.document};
+    TEST_CHECK(blk_document_colours_create(&self->options, &self->colours) == BLK_OK);
+    TEST_CHECK(blk_editor_colours_set(self->world.editor, self->colours) == BLK_OK);
+    self->end = (uint64_t)at + 6U;
+    const blk_selection place = {.anchor = self->end, .cursor = self->end};
+    TEST_CHECK(blk_editor_select(self->world.editor, &place, 1, NULL) == BLK_OK);
+    TEST_CHECK(
+        run_with(&self->world, BLK_DO_PASTE, BLK_HOW_KEYBOARD, "b\n  end") == BLK_NEEDS_TOKENS);
+    return at;
+}
+
+// A paste with its indentation waits open for the colours of the text with the paste in it: the
+// editor and the document take nothing else until it continues.
+static void a_paste_waits_open(void) {
+    coloured self;
+    const uint64_t at = pasting_open(&self);
+    tail_is(&self.world, at, "def a\nb\n  end");
+    blk_editor_answer answer = {.size = sizeof(answer)};
+    TEST_CHECK(blk_editor_do(self.world.editor, &quote, &answer) == BLK_BUSY);
+    TEST_CHECK(answer.is_open == 1);
+    blk_answer document_answer = {.size = sizeof(document_answer)};
+    TEST_CHECK(blk_document_undo(self.world.document, &document_answer) == BLK_BUSY);
+    TEST_CHECK(blk_document_colours_run(self.colours, 1000) == 1);
+    const blk_editor_command go = {.size = sizeof(go), .kind = BLK_DO_SEQUENCE_CONTINUE};
+    TEST_CHECK(blk_editor_do(self.world.editor, &go, &answer) == BLK_OK);
+    TEST_CHECK(answer.is_open == 0);
+    tail_is(&self.world, at, "def a\n    b\nend");
+    coloured_close(&self);
+}
+
+// An editor that goes in the middle of a sequence leaves the paste, and its document free.
+static void a_sequence_ends_with_its_editor(void) {
+    coloured self;
+    const uint64_t at = pasting_open(&self);
+    TEST_CHECK(blk_editor_colours_set(self.world.editor, NULL) == BLK_OK);
+    blk_editor_destroy(self.world.editor);
+    blk_answer answer = {.size = sizeof(answer)};
+    TEST_CHECK(blk_document_undo(self.world.document, &answer) == BLK_OK);
+    tail_is(&self.world, at, "def a\n");
+    blk_document_colours_destroy(self.colours);
+    blk_languages_destroy(self.languages);
+    TEST_CHECK(blk_document_destroy(self.world.document) == BLK_OK);
+    TEST_CHECK(self.world.memory.alive == 0);
+}
+
 // The colours of another document are not for this editor.
 static void colours_of_another_document_are_invalid(void) {
     coloured self;
@@ -489,6 +566,8 @@ int main(void) {
         TEST_CASE(a_key_waits_for_the_colours),
         TEST_CASE(a_key_goes_on_without_tokens),
         TEST_CASE(colours_of_another_document_are_invalid),
+        TEST_CASE(a_paste_waits_open),
+        TEST_CASE(a_sequence_ends_with_its_editor),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

@@ -36,9 +36,9 @@
 #define SORT_LINES_USUAL 100000U
 #define TAB_SIZE_USUAL 4U
 #define TAB_SIZE_MAX 100U // As the option `tabSize` of Monaco.
-#define SETTINGS_ALL 2047U
+#define SETTINGS_ALL 8191U
 #define HOWS_ALL 8191U
-#define DO_LAST BLK_DO_REINDENT_SELECTED
+#define DO_LAST BLK_DO_SEQUENCE_CANCEL
 
 // The numbers of the app are the ones of the core.
 _Static_assert(BLK_DO_MOVE_TO == (uint32_t)BK_DO_MOVE_TO, "the same number");
@@ -50,7 +50,7 @@ _Static_assert(BLK_DO_CURSOR_UNDO == (uint32_t)BK_DO_CURSOR_UNDO, "the same numb
 _Static_assert(BLK_DO_REDO == (uint32_t)BK_DO_REDO, "the same number");
 _Static_assert(
     BLK_DO_INDENTATION_TO_TABS == (uint32_t)BK_DO_INDENTATION_TO_TABS, "the same number");
-_Static_assert(BLK_DO_REINDENT_SELECTED == (uint32_t)BK_DO_REINDENT_SELECTED, "the same number");
+_Static_assert(BLK_DO_SEQUENCE_CANCEL == (uint32_t)BK_DO_SEQUENCE_CANCEL, "the same number");
 _Static_assert(BLK_WORD_PART == (uint32_t)BK_WORD_PART, "the same number");
 _Static_assert(BLK_CASE_KEBAB == (uint32_t)BK_CASE_KEBAB, "the same number");
 _Static_assert(BLK_COMMENT_REMOVE == (uint32_t)BK_COMMENT_REMOVE, "the same number");
@@ -58,7 +58,7 @@ _Static_assert(BLK_CLOSE_NEVER == (uint32_t)BK_CLOSE_NEVER, "the same number");
 _Static_assert(BLK_CLOSED_NEVER == (uint32_t)BK_CLOSED_NEVER, "the same number");
 _Static_assert(BLK_SURROUND_NEVER == (uint32_t)BK_SURROUND_NEVER, "the same number");
 _Static_assert(BLK_PASTE_FULL == (uint32_t)BK_PASTE_FULL, "the same number");
-_Static_assert(SETTINGS_ALL == 2U * BLK_SETTING_READ_ONLY - 1U, "every setting");
+_Static_assert(SETTINGS_ALL == 2U * BLK_SETTING_PASTE_STRINGS_KEPT - 1U, "every setting");
 _Static_assert(HOWS_ALL == 2U * BLK_HOW_WITHOUT_TOKENS - 1U, "every way a command goes");
 
 // One block of the allocator of the app: this, then the editor.
@@ -159,7 +159,8 @@ static bk_editor_settings settings_plain(const blk_editor_settings *settings) {
         .is_comment_spaced = !flag(flags, BLK_SETTING_COMMENT_NO_SPACE),
         .is_comment_skipping_blank = !flag(flags, BLK_SETTING_COMMENT_BLANKS),
         .is_read_only = flag(flags, BLK_SETTING_READ_ONLY),
-        .is_indenting_pasted_strings = true,
+        .is_indenting_pasted_strings = !flag(flags, BLK_SETTING_PASTE_STRINGS_KEPT),
+        .is_indenting_pastes = flag(flags, BLK_SETTING_PASTE_INDENTS),
         .compare = NULL,
         .compare_context = NULL,
     };
@@ -341,7 +342,7 @@ static blk_result editor_answer_give(const bk_done *done, blk_editor_answer *ans
             .undo_forgotten = done->answer.forgotten_records,
             .is_almost_full = done->answer.is_almost_full ? 1U : 0U,
             .line_needed = done->result == BK_NEEDS_TOKENS ? done->need.line : 0,
-            .reserved = 0,
+            .is_open = done->is_open ? 1U : 0U,
         };
     }
     return bk_api_result(done->result);

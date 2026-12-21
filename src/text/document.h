@@ -106,6 +106,7 @@ struct bk_document {
     bool newline_is_mixed;  // The file had more than one kind.
     bool has_mark;          // The file started with a byte order mark.
     bool is_group_open;     // `text/edit.h` says what it is.
+    bool is_locked;         // An editor is in the middle of a sequence: `bk_document_lock`.
 
     bk_change *changes; // Of the last command.
     uint32_t changes_count;
@@ -136,3 +137,9 @@ uint32_t bk_document_content_next(bk_document *document);
 
 /// All the memory that it asked for.
 uint64_t bk_document_reserved_bytes(const bk_document *document);
+
+/// An editor is in the middle of a sequence, such as a paste and then its indentation, that waits
+/// for tokens of the text in the middle (D15). Until `bk_document_unlock`, edits, undo, redo and
+/// the kind of line break answer BK_BUSY and change nothing.
+void bk_document_lock(bk_document *document);
+void bk_document_unlock(bk_document *document);

@@ -290,6 +290,7 @@ bk_result bk_document_edit(bk_document *document, const bk_edit_batch *batch, bk
     BK_ASSERT(document != NULL);
     BK_ASSERT(answer != NULL);
     *answer = (bk_answer){.missing_bytes = 0};
+    if (document->is_locked) return BK_BUSY;
     uint32_t count = 0;
     uint64_t bytes = 0;
     const bk_result checked = batch_check(document, batch, &count, &bytes);
@@ -347,6 +348,7 @@ bk_result bk_document_newline_set(
     BK_ASSERT(document != NULL);
     BK_ASSERT(answer != NULL);
     *answer = (bk_answer){.missing_bytes = 0};
+    if (document->is_locked) return BK_BUSY;
     if (document->newline_is_pair == is_pair) return BK_OK;
     bk_room_tidy(document, 1);
     bk_history_forget_redo(&document->history);
@@ -440,6 +442,7 @@ bk_result bk_document_undo(bk_document *document, bk_answer *answer) {
     BK_ASSERT(document != NULL);
     BK_ASSERT(answer != NULL);
     *answer = (bk_answer){.missing_bytes = 0};
+    if (document->is_locked) return BK_BUSY;
     bk_history *history = &document->history;
     const uint32_t count = bk_history_undo_group(history);
     if (count == 0) return BK_NOTHING_TO_DO;
@@ -460,6 +463,7 @@ bk_result bk_document_redo(bk_document *document, bk_answer *answer) {
     BK_ASSERT(document != NULL);
     BK_ASSERT(answer != NULL);
     *answer = (bk_answer){.missing_bytes = 0};
+    if (document->is_locked) return BK_BUSY;
     bk_history *history = &document->history;
     const uint32_t count = bk_history_redo_group(history);
     if (count == 0) return BK_NOTHING_TO_DO;
