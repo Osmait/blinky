@@ -15,4 +15,8 @@ writes it from the sources of VS Code and from what the tests here play. `tools/
 A test has the phase of the last thing that it needs. If one searches with a regular expression, it waits for phase 5a,
 also if the rest of it already passes: `text_replay` plays that part today.
 
+The tests of cursors take their state from `parity/recorded/cursor-states.tsv`: what `cursor_replay` did with each one,
+`played` or why it did not play it. The replay fails when that file is not what it plays; `BLINKY_REPLAY_STATES=path`
+writes it again. What waits for wrapping, folds or the lines that are seen is of phase 3.
+
 To see how it goes: `build/check/ledger . parity/ledger.json`.

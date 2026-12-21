@@ -37,6 +37,8 @@ const folders = [
 	[/^editor\/test\/common\/services\/(semantic|findSection|unicode)/, '4'],
 	[/^editor\/test\/common\/services/, 'app'],
 	[/^editor\/test\/common\/(view|viewLayout|viewModel)/, '3'],
+	// The textarea, the clipboard and the mouse of the browser turn keys into commands, which is work of the app (D21).
+	[/^editor\/test\/browser\/controller\/(textAreaState|textAreaInput|clipboardUtils|mouseTarget|nativeEditContextUtils)/, 'app'],
 	[/^editor\/test\/browser\/(commands|controller)/, '2b'],
 	[/^editor\/test\/browser\/(config|viewModel)/, '3'],
 	[/^editor\/(test\/browser|standalone)/, 'app'],
@@ -105,6 +107,32 @@ for (const test of recorded) {
 	add(file, test.title, stateOfText(test));
 }
 
+// What `tests/parity/cursor_replay.c` did with each recorded test of cursors: `played`, or why it did not play it. It
+// checks that this file is what it plays.
+const cursorStates = new Map();
+for (const line of fs.readFileSync(path.join(here, 'parity/recorded/cursor-states.tsv'), 'utf8').trim().split('\n')) {
+	const [base, title, state] = line.split('\t');
+	if (base.startsWith('own:')) { continue; }
+	if (!cursorStates.has(base)) { cursorStates.set(base, []); }
+	cursorStates.get(base).push({ title, state });
+}
+// What waits for the view of phase 3: wrapping, folds and the lines that are seen.
+const viewReasons = /^(cursorMove to viewPort\w+|editor option (wordWrap|wrappingIndent)|skip setHiddenAreas)$/;
+
+// A recorded test has the title of its suites before its name. Undefined if it was not recorded.
+function stateOfCursor(file, name) {
+	const recorded = cursorStates.get(path.basename(file, '.ts'));
+	const mine = recorded?.filter(({ title }) => title === name || title.endsWith(` ${name}`)) ?? [];
+	if (mine.length === 0) { return undefined; }
+	const reasons = mine.map(({ state }) => state).filter(state => state !== 'played');
+	if (reasons.length === 0) { return ['2b', 'ported', undefined]; }
+	if (reasons.includes('editor option wordSegmenterLocales')) {
+		return ['2b', 'different', 'Words of languages without spaces: docs/DIVERGENCES.md'];
+	}
+	if (reasons.every(reason => viewReasons.test(reason))) { return ['3', 'pending', undefined]; }
+	return ['2b', 'pending', undefined];
+}
+
 function placeOf(file, name) {
 	// The pairs are from 2a, and typing decides with them.
 	if (file.endsWith('supports/characterPair.test.ts') && name.startsWith('shouldAutoClosePair')) { return placed('2b'); }
@@ -131,7 +159,7 @@ for (const file of files) {
 	let made = 0;
 	for (const [, name] of text.matchAll(/(?<![\w.])test(?:\.skip)?\(\s*(?:(?:'((?:[^'\\]|\\.)*)'|"((?:[^"\\]|\\.)*)"|`((?:[^`\\]|\\.)*)`)\s*,|(?=\w))/g)
 		.map(m => [m, m[1] ?? m[2] ?? m[3]])) {
-		if (name === undefined) { made++; } else { add(file, name, placeOf(file, name)); }
+		if (name === undefined) { made++; } else { add(file, name, stateOfCursor(file, name) ?? placeOf(file, name)); }
 	}
 	if (made > 0) { add(file, `(${made} more places that make tests with a name of their own)`, placeOf(file, '')); }
 }

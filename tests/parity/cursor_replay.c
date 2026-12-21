@@ -598,6 +598,9 @@ static bool command_read(
 
 // ------------------------------------------------------------------------------- What is missing
 
+// Why the last test that was not played was not.
+static char reason_last[64];
+
 static void reason_add(const char *kind, const json *record, uint32_t name) {
     char text[64] = "";
     uint32_t size = (uint32_t)snprintf(text, sizeof(text), "%s ", kind);
@@ -605,6 +608,7 @@ static void reason_add(const char *kind, const json *record, uint32_t name) {
         size += json_text(record, name, text + size, (uint32_t)sizeof(text) - size - 1U);
     }
     text[size < sizeof(text) ? size : sizeof(text) - 1U] = '\0';
+    (void)memcpy(reason_last, text, sizeof(text));
     for (uint32_t index = 0; index < reasons_count; index += 1) {
         if (strcmp(reasons[index].text, text) != 0) continue;
         reasons[index].tests += 1;
@@ -746,7 +750,12 @@ static bool test_known(const json *record, uint32_t steps) {
         if (json_is_text(record, kind, "command")) {
             bk_do command;
             if (command_read(record, step, NULL, &command)) continue;
-            reason_add("command", record, at(record, step, 2));
+            const uint32_t name = at(record, step, 2);
+            if (json_is_text(record, name, "cursorMove")) {
+                reason_add("cursorMove to", record, json_member(record, at(record, step, 3), "to"));
+                return false;
+            }
+            reason_add("command", record, name);
             return false;
         }
         if (json_is_text(record, kind, "editor")) {
@@ -774,6 +783,10 @@ static bool test_known(const json *record, uint32_t steps) {
             is_known = is_known || json_is_text(record, kind, outcomes[index]);
         }
         if (is_known) continue;
+        if (json_is_text(record, kind, "skip")) {
+            reason_add("skip", record, at(record, step, 1));
+            return false;
+        }
         reason_add("step", record, kind);
         return false;
     }
@@ -1362,13 +1375,33 @@ typedef struct totals {
     uint32_t failed;
 } totals;
 
+// What happened with each test, a line each: its file, its title and `played`, `failed` or why it
+// was not played. `oracle/ledger.mjs` reads it from `parity/recorded/cursor-states.tsv`, which
+// has to be the same.
+static char states[1U << 20U];
+static uint32_t states_bytes;
+
+static void state_add(const json *record, const char *title, const char *state) {
+    char file[128];
+    const uint32_t size = json_text(record, json_member(record, 0, "file"), file, 127);
+    file[size < 127U ? size : 127U] = '\0';
+    const int written = snprintf(
+        &states[states_bytes], sizeof(states) - states_bytes, "%s\t%s\t%s\n", file, title, state);
+    TEST_CHECK(written > 0);
+    TEST_CHECK((uint32_t)written < sizeof(states) - states_bytes);
+    states_bytes += (uint32_t)written;
+}
+
 static void test_play(const json *record, totals *counts) {
     static char title[256];
     const uint32_t size = json_text(record, json_member(record, 0, "title"), title, 255);
     title[size < 255 ? size : 255] = '\0';
     const uint32_t steps = json_member(record, 0, "steps");
     counts->tests += 1;
-    if (!test_known(record, steps)) return;
+    if (!test_known(record, steps)) {
+        state_add(record, title, reason_last);
+        return;
+    }
     self.title = title;
     self.has_failed = false;
     is_overtyping = false;
@@ -1385,6 +1418,30 @@ static void test_play(const json *record, totals *counts) {
     languages_close();
     counts->played += 1;
     if (self.has_failed) counts->failed += 1;
+    state_add(record, title, self.has_failed ? "failed" : "played");
+}
+
+// With BLINKY_REPLAY_STATES, the states go to that file. Without it, the ones of the recorded
+// tests have to be the ones that were written.
+static bool states_check(const char *path) {
+    const char *written = getenv("BLINKY_REPLAY_STATES");
+    if (written != NULL) {
+        FILE *file = fopen(written, "w");
+        TEST_CHECK(file != NULL);
+        TEST_CHECK(fwrite(states, 1, states_bytes, file) == states_bytes);
+        TEST_CHECK(fclose(file) == 0);
+        return true;
+    }
+    if (strcmp(path, TEST_PARITY_FOLDER "/recorded/cursor.jsonl") != 0) return true;
+    static char kept[sizeof(states)];
+    FILE *file = fopen(TEST_PARITY_FOLDER "/recorded/cursor-states.tsv", "r");
+    TEST_CHECK(file != NULL);
+    const size_t kept_bytes = fread(kept, 1, sizeof(kept), file);
+    TEST_CHECK(fclose(file) == 0);
+    if (kept_bytes == states_bytes && memcmp(kept, states, states_bytes) == 0) return true;
+    printf("parity/recorded/cursor-states.tsv is not what was played: write it again with "
+           "BLINKY_REPLAY_STATES\n");
+    return false;
 }
 
 static totals file_play(const char *path) {
@@ -1423,5 +1480,6 @@ int main(int argc, char **argv) {
     spare.count = 0;
     printf("%u tests, %u played, %u failed\n", counts.tests, counts.played, counts.failed);
     if (argc > 2) reasons_print();
-    return counts.failed == 0 ? EXIT_SUCCESS : EXIT_FAILURE;
+    const bool are_states_kept = states_check(path);
+    return counts.failed == 0 && are_states_kept ? EXIT_SUCCESS : EXIT_FAILURE;
 }

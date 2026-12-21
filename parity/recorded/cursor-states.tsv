@@ -1,0 +1,905 @@
+cursor.test	Editor Controller - Cursor cursor initialized	played
+cursor.test	Editor Controller - Cursor no move	played
+cursor.test	Editor Controller - Cursor move	played
+cursor.test	Editor Controller - Cursor move in selection mode	played
+cursor.test	Editor Controller - Cursor move beyond line end	played
+cursor.test	Editor Controller - Cursor move empty line	played
+cursor.test	Editor Controller - Cursor move one char line	played
+cursor.test	Editor Controller - Cursor selection down	played
+cursor.test	Editor Controller - Cursor move and then select	played
+cursor.test	Editor Controller - Cursor move left on top left position	played
+cursor.test	Editor Controller - Cursor move left	played
+cursor.test	Editor Controller - Cursor move left with surrogate pair	played
+cursor.test	Editor Controller - Cursor move left goes to previous row	played
+cursor.test	Editor Controller - Cursor move left selection	played
+cursor.test	Editor Controller - Cursor move right on bottom right position	played
+cursor.test	Editor Controller - Cursor move right	played
+cursor.test	Editor Controller - Cursor move right with surrogate pair	played
+cursor.test	Editor Controller - Cursor move right goes to next row	played
+cursor.test	Editor Controller - Cursor move right selection	played
+cursor.test	Editor Controller - Cursor move down	played
+cursor.test	Editor Controller - Cursor move down with selection	played
+cursor.test	Editor Controller - Cursor move down with tabs	played
+cursor.test	Editor Controller - Cursor move up	played
+cursor.test	Editor Controller - Cursor move up with selection	played
+cursor.test	Editor Controller - Cursor move up and down with tabs	played
+cursor.test	Editor Controller - Cursor move up and down with end of lines starting from a long one	played
+cursor.test	Editor Controller - Cursor issue #44465: cursor position not correct when move	played
+cursor.test	Editor Controller - Cursor issue #144041: Cursor up/down works	editor option wrappingIndent
+cursor.test	Editor Controller - Cursor issue #140195: Cursor up/down makes progress	editor option wrappingIndent
+cursor.test	Editor Controller - Cursor move to beginning of line	played
+cursor.test	Editor Controller - Cursor move to beginning of line from within line	played
+cursor.test	Editor Controller - Cursor move to beginning of line from whitespace at beginning of line	played
+cursor.test	Editor Controller - Cursor move to beginning of line from within line selection	played
+cursor.test	Editor Controller - Cursor move to beginning of line with selection multiline forward	played
+cursor.test	Editor Controller - Cursor move to beginning of line with selection multiline backward	played
+cursor.test	Editor Controller - Cursor move to beginning of line with selection single line forward	played
+cursor.test	Editor Controller - Cursor move to beginning of line with selection single line backward	played
+cursor.test	Editor Controller - Cursor issue #15401: "End" key is behaving weird when text is selected part 1	played
+cursor.test	Editor Controller - Cursor issue #17011: Shift+home/end now go to the end of the selection start's line, not the selection's end	played
+cursor.test	Editor Controller - Cursor move to end of line	played
+cursor.test	Editor Controller - Cursor move to end of line from within line	played
+cursor.test	Editor Controller - Cursor move to end of line from whitespace at end of line	played
+cursor.test	Editor Controller - Cursor move to end of line from within line selection	played
+cursor.test	Editor Controller - Cursor move to end of line with selection multiline forward	played
+cursor.test	Editor Controller - Cursor move to end of line with selection multiline backward	played
+cursor.test	Editor Controller - Cursor move to end of line with selection single line forward	played
+cursor.test	Editor Controller - Cursor move to end of line with selection single line backward	played
+cursor.test	Editor Controller - Cursor issue #15401: "End" key is behaving weird when text is selected part 2	played
+cursor.test	Editor Controller - Cursor move to beginning of buffer	played
+cursor.test	Editor Controller - Cursor move to beginning of buffer from within first line	played
+cursor.test	Editor Controller - Cursor move to beginning of buffer from within another line	played
+cursor.test	Editor Controller - Cursor move to beginning of buffer from within first line selection	played
+cursor.test	Editor Controller - Cursor move to beginning of buffer from within another line selection	played
+cursor.test	Editor Controller - Cursor move to end of buffer	played
+cursor.test	Editor Controller - Cursor move to end of buffer from within last line	played
+cursor.test	Editor Controller - Cursor move to end of buffer from within another line	played
+cursor.test	Editor Controller - Cursor move to end of buffer from within last line selection	played
+cursor.test	Editor Controller - Cursor move to end of buffer from within another line selection	played
+cursor.test	Editor Controller - Cursor select all	played
+cursor.test	Editor Controller - Cursor no move doesn't trigger event	played
+cursor.test	Editor Controller - Cursor move eventing	played
+cursor.test	Editor Controller - Cursor move in selection mode eventing	played
+cursor.test	Editor Controller - Cursor saveState & restoreState	skip restoreCursorState
+cursor.test	Editor Controller - Cursor Independent model edit 1	played
+cursor.test	Editor Controller - Cursor column select 1	played
+cursor.test	Editor Controller - Cursor grapheme breaking	played
+cursor.test	Editor Controller - Cursor issue #4905 - column select is biased to the right	played
+cursor.test	Editor Controller - Cursor issue #20087: column select with mouse	played
+cursor.test	Editor Controller - Cursor issue #20087: column select with keyboard	played
+cursor.test	Editor Controller - Cursor issue #118062: Column selection cannot select first position of a line	played
+cursor.test	Editor Controller - Cursor column select with keyboard	played
+cursor.test	Editor Controller - Cursor setSelection / setPosition with source	played
+cursor.test	Editor Controller issue microsoft/monaco-editor#443: Indentation of a single row deletes selected text in some cases	played
+cursor.test	Editor Controller Bug 9121: Auto indent + undo + redo is funky	played
+cursor.test	Editor Controller issue #23539: Setting model EOL isn't undoable	step newline
+cursor.test	Editor Controller issue #47733: Undo mangles unicode characters	played
+cursor.test	Editor Controller bug #16815:Shift+Tab doesn't go back to tabstop	played
+cursor.test	Editor Controller Bug #18293:[regression][editor] Can't outdent whitespace line	played
+cursor.test	Editor Controller issue #95591: Unindenting moves cursor to beginning of line	played
+cursor.test	Editor Controller Bug #16657: [editor] Tab on empty line of zero indentation moves cursor to position (1,1)	played
+cursor.test	Editor Controller bug #16740: [editor] Cut line doesn't quite cut the last line	played
+cursor.test	Editor Controller issue #128602: When cutting multiple lines (ctrl x), the last line will not be erased	played
+cursor.test	Editor Controller Bug #11476: Double bracket surrounding + undo is broken	played
+cursor.test	Editor Controller issue #206774: SurroundSelectionCommand with empty charAfterSelection should not throw	played
+cursor.test	Editor Controller issue #1140: Backspace stops prematurely	played
+cursor.test	Editor Controller issue #10212: Pasting entire line does not replace selection	played
+cursor.test	Editor Controller issue #74722: Pasting whole line does not replace selection	played
+cursor.test	Editor Controller issue #4996: Multiple cursor paste pastes contents of all cursors	played
+cursor.test	Editor Controller issue #16155: Paste into multiple cursors has edge case when number of lines equals number of cursors - 1	played
+cursor.test	Editor Controller issue #43722: Multiline paste doesn't work anymore	played
+cursor.test	Editor Controller issue #46440: (1) Pasting a multi-line selection pastes entire selection into every insertion point	played
+cursor.test	Editor Controller issue #46440: (2) Pasting a multi-line selection pastes entire selection into every insertion point	played
+cursor.test	Editor Controller issue #256039: paste from multiple cursors with empty selections and multiCursorPaste full	played
+cursor.test	Editor Controller issue #12950: Cannot Double Click To Insert Emoji Using OSX Emoji Panel	played
+cursor.test	Editor Controller issue #3463: pressing tab adds spaces, but not as many as for a tab	played
+cursor.test	Editor Controller issue #4312: trying to type a tab character over a sequence of spaces results in unexpected behaviour	played
+cursor.test	Editor Controller issue #832: word right	played
+cursor.test	Editor Controller issue #33788: Wrong cursor position when double click to select a word	played
+cursor.test	Editor Controller issue #12887: Double-click highlighting separating white space	played
+cursor.test	Editor Controller Double-click on punctuation should select the character, not adjacent space	played
+cursor.test	Editor Controller issue #9675: Undo/Redo adds a stop in between CHN Characters	played
+cursor.test	Editor Controller issue #23983: Calling model.setEOL does not reset cursor position	step newline
+cursor.test	Editor Controller issue #23983: Calling model.setValue() resets cursor position	step newline
+cursor.test	Editor Controller issue #36740: wordwrap creates an extra step / character at the wrapping point	editor option wordWrap
+cursor.test	Editor Controller issue #110376: multiple selections with wordwrap behave differently	editor option wordWrap
+cursor.test	Editor Controller issue #98320: Multi-Cursor, Wrap lines and cursorSelectRight ==> cursors out of sync	editor option wordWrap
+cursor.test	Editor Controller issue #41573 - delete across multiple lines does not shrink the selection when word wraps	editor option wordWrap
+cursor.test	Editor Controller issue #22717: Moving text cursor cause an incorrect position in Chinese	played
+cursor.test	Editor Controller issue #112301: new stickyTabStops feature interferes with word wrap	editor option wordWrap
+cursor.test	Editor Controller issue #46314: ViewModel is out of sync with Model!	played
+cursor.test	Editor Controller issue #37967: problem replacing consecutive characters	played
+cursor.test	Editor Controller issue #15761: Cursor doesn't move in a redo operation	step edits
+cursor.test	Editor Controller issue #42783: API Calls with Undo Leave Cursor in Wrong Position	step edits
+cursor.test	Editor Controller issue #85712: Paste line moves cursor to start of current line rather than start of next line	played
+cursor.test	Editor Controller issue #84897: Left delete behavior in some languages is changed	played
+cursor.test	Editor Controller issue #122914: Left delete behavior in some languages is changed (useTabStops: false)	played
+cursor.test	Editor Controller issue #99629: Emoji modifiers in text treated separately when using backspace	played
+cursor.test	Editor Controller issue #99629: Emoji modifiers in text treated separately when using backspace (ZWJ sequence)	played
+cursor.test	Editor Controller issue #105730: move left behaves differently for multiple cursors	editor option wordWrap
+cursor.test	Editor Controller issue #105730: move right should always skip wrap point	editor option wordWrap
+cursor.test	Editor Controller move right normalizes the cursor to the next wrapped line	editor option wordWrap
+cursor.test	Editor Controller issue #123178: sticky tab in consecutive wrapped lines	editor option wordWrap
+cursor.test	Editor Controller Cursor honors insertSpaces configuration on new line	played
+cursor.test	Editor Controller Cursor honors insertSpaces configuration on tab	played
+cursor.test	Editor Controller Enter auto-indents with insertSpaces setting 1	played
+cursor.test	Editor Controller Enter auto-indents with insertSpaces setting 2	played
+cursor.test	Editor Controller Enter auto-indents with insertSpaces setting 3	played
+cursor.test	Editor Controller issue #148256: Pressing Enter creates line with bad indent with insertSpaces: true	played
+cursor.test	Editor Controller issue #148256: Pressing Enter creates line with bad indent with insertSpaces: false	played
+cursor.test	Editor Controller removeAutoWhitespace off	played
+cursor.test	Editor Controller removeAutoWhitespace on: removes only whitespace the cursor added 1	played
+cursor.test	Editor Controller issue #115033: indent and appendText	played
+cursor.test	Editor Controller removeAutoWhitespace on: removes only whitespace the cursor added 2	played
+cursor.test	Editor Controller removeAutoWhitespace on: test 1	played
+cursor.test	Editor Controller issue #15118: remove auto whitespace when pasting entire line	played
+cursor.test	Editor Controller issue #40695: maintain cursor position when copying lines using ctrl+c, ctrl+v	played
+cursor.test	Editor Controller UseTabStops is off	played
+cursor.test	Editor Controller Backspace removes whitespaces with tab size	played
+cursor.test	Editor Controller PR #5423: Auto indent + undo + redo is funky	played
+cursor.test	Editor Controller issue #90973: Undo brings back model alternative version	played
+cursor.test	Editor Controller Enter honors increaseIndentPattern	played
+cursor.test	Editor Controller Type honors decreaseIndentPattern	played
+cursor.test	Editor Controller Enter honors unIndentedLinePattern	played
+cursor.test	Editor Controller Enter honors indentNextLinePattern	played
+cursor.test	Editor Controller Enter honors indentNextLinePattern 2	played
+cursor.test	Editor Controller Enter honors intential indent	played
+cursor.test	Editor Controller Enter supports selection 1	played
+cursor.test	Editor Controller Enter supports selection 2	played
+cursor.test	Editor Controller Enter honors tabSize and insertSpaces 1	played
+cursor.test	Editor Controller Enter honors tabSize and insertSpaces 2	played
+cursor.test	Editor Controller Enter honors tabSize and insertSpaces 3	played
+cursor.test	Editor Controller Enter supports intentional indentation	played
+cursor.test	Editor Controller Enter should not adjust cursor position when press enter in the middle of a line 1	played
+cursor.test	Editor Controller Enter should not adjust cursor position when press enter in the middle of a line 2	played
+cursor.test	Editor Controller Enter should not adjust cursor position when press enter in the middle of a line 3	played
+cursor.test	Editor Controller Enter should adjust cursor position when press enter in the middle of leading whitespaces 1	played
+cursor.test	Editor Controller Enter should adjust cursor position when press enter in the middle of leading whitespaces 2	played
+cursor.test	Editor Controller Enter should adjust cursor position when press enter in the middle of leading whitespaces 3	played
+cursor.test	Editor Controller Enter should adjust cursor position when press enter in the middle of leading whitespaces 4	played
+cursor.test	Editor Controller Enter should adjust cursor position when press enter in the middle of leading whitespaces 5	played
+cursor.test	Editor Controller issue microsoft/monaco-editor#108 part 1/2: Auto indentation on Enter with selection is half broken	played
+cursor.test	Editor Controller issue microsoft/monaco-editor#108 part 2/2: Auto indentation on Enter with selection is half broken	played
+cursor.test	Editor Controller onEnter works if there are no indentation rules	played
+cursor.test	Editor Controller onEnter works if there are no indentation rules 2	played
+cursor.test	Editor Controller bug #16543: Tab should indent to correct indentation spot immediately	played
+cursor.test	Editor Controller bug #2938 (1): When pressing Tab on white-space only lines, indent straight to the right spot (similar to empty lines)	played
+cursor.test	Editor Controller bug #2938 (2): When pressing Tab on white-space only lines, indent straight to the right spot (similar to empty lines)	played
+cursor.test	Editor Controller bug #2938 (3): When pressing Tab on white-space only lines, indent straight to the right spot (similar to empty lines)	played
+cursor.test	Editor Controller bug #2938 (4): When pressing Tab on white-space only lines, indent straight to the right spot (similar to empty lines)	played
+cursor.test	Editor Controller bug #31015: When pressing Tab on lines and Enter rules are avail, indent straight to the right spotTab	played
+cursor.test	Editor Controller type honors indentation rules: ruby keywords	played
+cursor.test	Editor Controller Auto indent on type: increaseIndentPattern has higher priority than decreaseIndent when inheriting	played
+cursor.test	Editor Controller type honors users indentation adjustment	played
+cursor.test	Editor Controller bug 29972: if a line is line comment, open bracket should not indent next line	played
+cursor.test	Editor Controller issue #38261: TAB key results in bizarre indentation in C++ mode 	played
+cursor.test	Editor Controller issue #57197: indent rules regex should be stateless	played
+cursor.test	Editor Controller typing in json	played
+cursor.test	Editor Controller issue #111128: Multicursor `Enter` issue with indentation	played
+cursor.test	Editor Controller issue #122714: tabSize=1 prevent typing a string matching decreaseIndentPattern in an empty file	played
+cursor.test	Editor Controller issue #125261: closing brackets respect autoIndent none	played
+cursor.test	Editor Controller issue #125261: closing brackets respect autoIndent keep	played
+cursor.test	Editor Controller issue #125261: closing brackets respect autoIndent brackets	played
+cursor.test	Editor Controller issue #125261: closing brackets respect autoIndent advanced	played
+cursor.test	Editor Controller issue #125261: closing brackets respect autoIndent full	played
+cursor.test	Editor Controller issue #125261: changing autoIndent updates closing bracket behavior	step set
+cursor.test	Editor Controller ElectricCharacter - does nothing if no electric char	played
+cursor.test	Editor Controller ElectricCharacter - indents in order to match bracket	played
+cursor.test	Editor Controller ElectricCharacter - unindents in order to match bracket	played
+cursor.test	Editor Controller ElectricCharacter - matches with correct bracket	played
+cursor.test	Editor Controller ElectricCharacter - does nothing if bracket does not match	played
+cursor.test	Editor Controller ElectricCharacter - matches bracket even in line with content	played
+cursor.test	Editor Controller ElectricCharacter - is no-op if bracket is lined up	played
+cursor.test	Editor Controller ElectricCharacter - is no-op if there is non-whitespace text before	played
+cursor.test	Editor Controller ElectricCharacter - is no-op if pairs are all matched before	played
+cursor.test	Editor Controller ElectricCharacter - is no-op if matching bracket is on the same line	played
+cursor.test	Editor Controller ElectricCharacter - is no-op if the line has other content	played
+cursor.test	Editor Controller ElectricCharacter - appends text	played
+cursor.test	Editor Controller ElectricCharacter - appends text 2	played
+cursor.test	Editor Controller ElectricCharacter - issue #23711: Replacing selected text with )]} fails to delete old text with backwards-dragged selection	played
+cursor.test	Editor Controller issue #61070: backtick (`) should auto-close after a word character	played
+cursor.test	Editor Controller autoClosingPairs - open parens: default	played
+cursor.test	Editor Controller autoClosingPairs - open parens: whitespace	played
+cursor.test	Editor Controller autoClosingPairs - open parens disabled/enabled open quotes enabled/disabled	played
+cursor.test	Editor Controller autoClosingPairs - configurable open parens	played
+cursor.test	Editor Controller autoClosingPairs - auto-pairing can be disabled	played
+cursor.test	Editor Controller autoClosingPairs - auto wrapping is configurable	played
+cursor.test	Editor Controller autoClosingPairs - quote	played
+cursor.test	Editor Controller autoClosingPairs - multi-character autoclose	step set
+cursor.test	Editor Controller issue #338693: undo after multi-character autoclose first removes only the auto-closed characters	played
+cursor.test	Editor Controller issue #338693: undo after multi-character autoclose with auto-indentation first removes only the auto-closed characters	played
+cursor.test	Editor Controller autoClosingPairs - beforeText	step set
+cursor.test	Editor Controller autoClosingPairs - beforeText falls back to a shorter pair	played
+cursor.test	Editor Controller autoClosingPairs - beforeText falls back to a shorter pair after composition	played
+cursor.test	Editor Controller autoClosingPairs - doc comments can be turned off	step set
+cursor.test	Editor Controller issue #72177: multi-character autoclose with conflicting patterns	step set
+cursor.test	Editor Controller issue #55314: Do not auto-close when ending with open	played
+cursor.test	Editor Controller issue #27937: Trying to add an item to the front of a list is cumbersome	played
+cursor.test	Editor Controller issue #25658 - Do not auto-close single/double quotes after word characters	played
+cursor.test	Editor Controller issue #37315 - overtypes only those characters that it inserted	played
+cursor.test	Editor Controller issue #37315 - stops overtyping once cursor leaves area	played
+cursor.test	Editor Controller issue #37315 - it overtypes only once	played
+cursor.test	Editor Controller issue #37315 - it can remember multiple auto-closed instances	played
+cursor.test	Editor Controller issue #205598 - retains auto-closed actions created by a reentrant decorations listener	step edits
+cursor.test	Editor Controller issue #118270 - auto closing deletes only those characters that it inserted	played
+cursor.test	Editor Controller issue #78527 - does not close quote on odd count	played
+cursor.test	Editor Controller issue #85983 - editor.autoClosingBrackets: beforeWhitespace is incorrect for Python	played
+cursor.test	Editor Controller issue #78833 - Add config to use old brackets/quotes overtyping	played
+cursor.test	Editor Controller issue #15825: accents on mac US intl keyboard	played
+cursor.test	Editor Controller issue #90016: allow accents on mac US intl keyboard to surround selection	played
+cursor.test	Editor Controller issue #53357: Over typing ignores characters after backslash	played
+cursor.test	Editor Controller issue #84998: Overtyping Brackets doesn't work after backslash	played
+cursor.test	Editor Controller issue #2773: Accents (´`¨^, others?) are inserted in the wrong position (Mac)	played
+cursor.test	Editor Controller issue #26820: auto close quotes when not used as accents	step set
+cursor.test	Editor Controller issue #144690: Quotes do not overtype when using US Intl PC keyboard layout	played
+cursor.test	Editor Controller issue #144693: Typing a quote using US Intl PC keyboard layout always surrounds words	played
+cursor.test	Editor Controller issue #82701: auto close does not execute when IME is canceled via backspace	played
+cursor.test	Editor Controller issue #20891: All cursors should do the same thing	played
+cursor.test	Editor Controller issue #41825: Special handling of quotes in surrounding pairs	played
+cursor.test	Editor Controller All cursors should do the same thing when deleting left	played
+cursor.test	Editor Controller issue #7100: Mouse word selection is strange when non-word character is at the end of line	played
+cursor.test	Editor Controller issue #112039: shift-continuing a double/triple-click and drag selection does not remember its starting mode	played
+cursor.test	Editor Controller issue #158236: Shift click selection does not work on line number indicator	played
+cursor.test	Editor Controller issue #111513: Text gets automatically selected when typing at the same location in another editor	played
+cursor.test	Undo stops there is an undo stop between typing and deleting left	played
+cursor.test	Undo stops there is an undo stop between typing and deleting right	played
+cursor.test	Undo stops there is an undo stop between deleting left and typing	played
+cursor.test	Undo stops there is an undo stop between deleting left and deleting right	played
+cursor.test	Undo stops there is an undo stop between deleting right and typing	played
+cursor.test	Undo stops there is an undo stop between deleting right and deleting left	played
+cursor.test	Undo stops inserts undo stop when typing space	played
+cursor.test	Undo stops can undo typing and EOL change in one undo stop	step newline
+cursor.test	Undo stops issue #93585: Undo multi cursor edit corrupts document	played
+cursor.test	Undo stops there is a single undo stop for consecutive whitespaces	played
+cursor.test	Undo stops there is no undo stop after a single whitespace	played
+cursor.test	Overtype Mode simple type	played
+cursor.test	Overtype Mode multi-line selection type	played
+cursor.test	Overtype Mode simple paste	played
+cursor.test	Overtype Mode multi-line selection paste	played
+cursor.test	Overtype Mode paste multi-line text	played
+cursor.test	Overtype Mode composition type	played
+columnSelectionPaste.test	Column selection paste inserts successive rows from a single cursor	played
+columnSelectionPaste.test	Column selection paste replaces a single-line selection with the first row	played
+columnSelectionPaste.test	Column selection paste uses the start of a reversed selection	played
+columnSelectionPaste.test	Column selection paste replaces an equal-height continuous selection with the first row	played
+columnSelectionPaste.test	Column selection paste replaces a reversed equal-height continuous selection	played
+columnSelectionPaste.test	Column selection paste replaces a full-line selection including its final newline	played
+columnSelectionPaste.test	Column selection paste preserves the suffix when a reversed selection ends at column one	played
+columnSelectionPaste.test	Column selection paste replaces a shorter continuous selection with the first row	played
+columnSelectionPaste.test	Column selection paste replaces a taller continuous selection with the first row	played
+columnSelectionPaste.test	Column selection paste pads short and empty lines to the block column	played
+columnSelectionPaste.test	Column selection paste appends missing rows without moving the existing suffix	played
+columnSelectionPaste.test	Column selection paste appends rows when the cursor is at the end of the file	played
+columnSelectionPaste.test	Column selection paste pastes into an empty document	played
+columnSelectionPaste.test	Column selection paste preserves empty and trailing copied rows	played
+columnSelectionPaste.test	Column selection paste pads short lines for empty and trailing copied rows	played
+columnSelectionPaste.test	Column selection paste appends empty and trailing copied rows	played
+columnSelectionPaste.test	Column selection paste aligns using visible columns across tabs and spaces	played
+columnSelectionPaste.test	Column selection paste pads short lines using the configured tab size	played
+columnSelectionPaste.test	Column selection paste pads using visible widths of graphemes and full-width characters	played
+columnSelectionPaste.test	Column selection paste uses grapheme boundaries and full-width character columns	played
+columnSelectionPaste.test	Column selection paste pads copied rows to the same visible width	played
+columnSelectionPaste.test	Column selection paste uses successive model lines when word wrap is enabled	editor option wordWrap
+columnSelectionPaste.test	Column selection paste does not create cursors or truncate at the multi-cursor limit	played
+columnSelectionPaste.test	Column selection paste distributes matching cursors in document order	played
+columnSelectionPaste.test	Column selection paste distributes matching non-empty selections	played
+columnSelectionPaste.test	Column selection paste repeats the whole text when multiple cursor counts differ	played
+columnSelectionPaste.test	Column selection paste uses normal replacement for multiple destinations including a multiline selection	played
+columnSelectionPaste.test	Column selection paste retains ordinary trailing-newline handling when spreading to multiple cursors	played
+columnSelectionPaste.test	Column selection paste block mode respects multiCursorPaste full for multiple destinations without row metadata	played
+columnSelectionPaste.test	Column selection paste full mode retains single-cursor multiline pasting	played
+columnSelectionPaste.test	Column selection paste full mode retains existing multi-cursor metadata distribution	played
+columnSelectionPaste.test	Column selection paste ordinary multiline copies spread into a rectangle at a single cursor	played
+columnSelectionPaste.test	Column selection paste missing block metadata still spreads multiline text at a single cursor	played
+columnSelectionPaste.test	Column selection paste preserves ordinary spread pasting without metadata	played
+columnSelectionPaste.test	Column selection paste preserves ordinary full pasting without metadata	played
+columnSelectionPaste.test	Column selection paste does not edit a read-only document	editor option readOnly
+columnSelectionPaste.test	Column selection paste preserves multi-cursor distribution through undo and redo in block mode	played
+columnSelectionPaste.test	Column selection paste replaces a multiline selection and aligns later rows through undo and redo	played
+columnSelectionPaste.test	Column selection paste preserves CRLF line endings	step newline
+columnSelectionPaste.test	Column selection paste leaves the cursor after rectangular padding on an empty trailing pasted row	played
+columnSelectionPaste.test	Column selection paste leaves the cursor after padding on an empty trailing pasted row	played
+columnSelectionPaste.test	Column selection paste leaves the cursor after padding on an appended empty row	played
+columnSelectionPaste.test	Column selection paste undo and redo preserve text and the original single selection	played
+columnSelectionPaste.test	Column selection paste changes only the row ranges in one content change	played
+columnSelectionPaste.test	Column selection paste reports pasted ranges for cursors and multiline destination selections	played
+columnSelectionPaste.test	Column selection paste responds to spread, full, and spread configuration transitions	played
+columnSelectionPaste.test	Column selection paste respects overtype and pads short rows	played
+columnSelectionPaste.test	Column selection paste clipboard metadata copy retains rectangular identity through clipboard serialization	played
+columnSelectionPaste.test	Column selection paste clipboard metadata cut retains rectangular identity through clipboard serialization	played
+columnSelectionPaste.test	Column selection paste clipboard metadata copies reversed rectangles in document order	played
+columnSelectionPaste.test	Column selection paste clipboard metadata single-row column copies preserve the single-selection clipboard shape	played
+columnSelectionPaste.test	Column selection paste clipboard metadata aligned ordinary multi-selections are not rectangular copies	played
+columnSelectionPaste.test	Column selection paste clipboard metadata zero-width column selections retain ordinary whole-line copying	played
+columnSelectionPaste.test	Column selection paste clipboard metadata changing the selection clears rectangular identity	played
+columnSelectionPaste.test	Column selection paste clipboard metadata in-memory clipboard fallback retains rectangular identity only for matching text	played
+columnSelectionPaste.test	Column selection paste clipboard metadata pastes a copied rectangle into another editor using serialized metadata	played
+columnSelectionPaste.test	Column selection paste clipboard metadata older clipboard metadata without a block flag uses normal paste	played
+cursorMoveCommand.test	Cursor move command test move left should move to left character	played
+cursorMoveCommand.test	Cursor move command test move left should move to left by n characters	played
+cursorMoveCommand.test	Cursor move command test move left should move to left by half line	played
+cursorMoveCommand.test	Cursor move command test move left moves to previous line	played
+cursorMoveCommand.test	Cursor move command test move right should move to right character	played
+cursorMoveCommand.test	Cursor move command test move right should move to right by n characters	played
+cursorMoveCommand.test	Cursor move command test move right should move to right by half line	played
+cursorMoveCommand.test	Cursor move command test move right moves to next line	played
+cursorMoveCommand.test	Cursor move command test move to first character of line from middle	played
+cursorMoveCommand.test	Cursor move command test move to first character of line from first non white space character	played
+cursorMoveCommand.test	Cursor move command test move to first character of line from first character	played
+cursorMoveCommand.test	Cursor move command test move to first non white space character of line from middle	played
+cursorMoveCommand.test	Cursor move command test move to first non white space character of line from first non white space character	played
+cursorMoveCommand.test	Cursor move command test move to first non white space character of line from first character	played
+cursorMoveCommand.test	Cursor move command test move to end of line from middle	played
+cursorMoveCommand.test	Cursor move command test move to end of line from last non white space character	played
+cursorMoveCommand.test	Cursor move command test move to end of line from line end	played
+cursorMoveCommand.test	Cursor move command test move to last non white space character from middle	played
+cursorMoveCommand.test	Cursor move command test move to last non white space character from last non white space character	played
+cursorMoveCommand.test	Cursor move command test move to last non white space character from line end	played
+cursorMoveCommand.test	Cursor move command test move to center of line not from center	played
+cursorMoveCommand.test	Cursor move command test move to center of line from center	played
+cursorMoveCommand.test	Cursor move command test move to center of line from start	played
+cursorMoveCommand.test	Cursor move command test move to center of line from end	played
+cursorMoveCommand.test	Cursor move command test move up by cursor move command	played
+cursorMoveCommand.test	Cursor move command test move up by model line cursor move command	played
+cursorMoveCommand.test	Cursor move command test move down by model line cursor move command	played
+cursorMoveCommand.test	Cursor move command test move up with selection by cursor move command	played
+cursorMoveCommand.test	Cursor move command test move up and down with tabs by cursor move command	played
+cursorMoveCommand.test	Cursor move command test move up and down with end of lines starting from a long one by cursor move command	played
+cursorMoveCommand.test	Cursor move command test move to view top line moves to first visible line if it is first line	cursorMove to viewPortTop
+cursorMoveCommand.test	Cursor move command test move to view top line moves to top visible line when first line is not visible	cursorMove to viewPortTop
+cursorMoveCommand.test	Cursor move command test move to view top line moves to nth line from top	cursorMove to viewPortTop
+cursorMoveCommand.test	Cursor move command test move to view top line moves to last line if n is greater than last visible line number	cursorMove to viewPortTop
+cursorMoveCommand.test	Cursor move command test move to view center line moves to the center line	cursorMove to viewPortCenter
+cursorMoveCommand.test	Cursor move command test move to view bottom line moves to last visible line if it is last line	cursorMove to viewPortBottom
+cursorMoveCommand.test	Cursor move command test move to view bottom line moves to last visible line when last line is not visible	cursorMove to viewPortBottom
+cursorMoveCommand.test	Cursor move command test move to view bottom line moves to nth line from bottom	cursorMove to viewPortBottom
+cursorMoveCommand.test	Cursor move command test move to view bottom line moves to first line if n is lesser than first visible line number	cursorMove to viewPortBottom
+cursorMoveCommand.test	Cursor move by blankline test move down should move to start of next blank line	played
+cursorMoveCommand.test	Cursor move by blankline test move up should move to start of previous blank line	played
+cursorMoveCommand.test	Cursor move by blankline test move down should skip over whitespace if already on blank line	played
+cursorMoveCommand.test	Cursor move by blankline test move up should skip over whitespace if already on blank line	played
+cursorMoveCommand.test	Cursor move by blankline test move up should go to first column of first line if not empty	played
+cursorMoveCommand.test	Cursor move by blankline test move down should go to first column of last line if not empty	played
+cursorMoveCommand.test	Cursor move by blankline test select down should select to start of next blank line	played
+cursorMoveCommand.test	Cursor move by blankline test select up should select to start of previous blank line	played
+cursorMoveCommand.test	Cursor move command - foldedLine unit move down by foldedLine skips a fold below the cursor	skip setHiddenAreas
+cursorMoveCommand.test	Cursor move command - foldedLine unit move up by foldedLine skips a fold above the cursor	skip setHiddenAreas
+cursorMoveCommand.test	Cursor move command - foldedLine unit move down by foldedLine with count treats each fold as one step	skip setHiddenAreas
+cursorMoveCommand.test	Cursor move command - foldedLine unit move down by foldedLine skips a multi-line fold as one step	skip setHiddenAreas
+cursorMoveCommand.test	Cursor move command - foldedLine unit move down by foldedLine at last line stays at last line	played
+cursorMoveCommand.test	Cursor move command - foldedLine unit move up by foldedLine at first line stays at first line	played
+cursorMoveCommand.test	Cursor move command - foldedLine unit move down by foldedLine with count clamps to last visible line after fold	skip setHiddenAreas
+cursorMoveCommand.test	Cursor move command - foldedLine unit move up by foldedLine with count clamps to first visible line before fold	skip setHiddenAreas
+shiftCommand.test	Editor Commands - ShiftCommand Bug 9503: Shifting without any selection	played
+shiftCommand.test	Editor Commands - ShiftCommand shift on single line selection 1	played
+shiftCommand.test	Editor Commands - ShiftCommand shift on single line selection 2	played
+shiftCommand.test	Editor Commands - ShiftCommand simple shift	played
+shiftCommand.test	Editor Commands - ShiftCommand shifting on two separate lines	played
+shiftCommand.test	Editor Commands - ShiftCommand shifting on two lines	played
+shiftCommand.test	Editor Commands - ShiftCommand shifting on two lines again	played
+shiftCommand.test	Editor Commands - ShiftCommand shifting at end of file	played
+shiftCommand.test	Editor Commands - ShiftCommand issue #1120 TAB should not indent empty lines in a multi-line selection	played
+shiftCommand.test	Editor Commands - ShiftCommand unshift on single line selection 1	played
+shiftCommand.test	Editor Commands - ShiftCommand unshift on single line selection 2	played
+shiftCommand.test	Editor Commands - ShiftCommand simple unshift	played
+shiftCommand.test	Editor Commands - ShiftCommand unshifting on two lines 1	played
+shiftCommand.test	Editor Commands - ShiftCommand unshifting on two lines 2	played
+shiftCommand.test	Editor Commands - ShiftCommand unshifting at the end of the file	played
+shiftCommand.test	Editor Commands - ShiftCommand unshift many times + shift	played
+shiftCommand.test	Editor Commands - ShiftCommand Bug 9119: Unshift from first column doesn't work	played
+shiftCommand.test	Editor Commands - ShiftCommand issue #348: indenting around doc block comments	played
+shiftCommand.test	Editor Commands - ShiftCommand issue #1609: Wrong indentation of block comments	played
+shiftCommand.test	Editor Commands - ShiftCommand issue #1620: a) Line indent doesn't handle leading whitespace properly	played
+shiftCommand.test	Editor Commands - ShiftCommand issue #1620: b) Line indent doesn't handle leading whitespace properly	played
+shiftCommand.test	Editor Commands - ShiftCommand issue #1620: c) Line indent doesn't handle leading whitespace properly	played
+shiftCommand.test	Editor Commands - ShiftCommand issue #1620: d) Line indent doesn't handle leading whitespace properly	played
+shiftCommand.test	Editor Commands - ShiftCommand issue microsoft/monaco-editor#443: Indentation of a single row deletes selected text in some cases	played
+shiftCommand.test	Editor Commands - ShiftCommand bug #16815:Shift+Tab doesn't go back to tabstop	played
+own:cursor-own	Blinky: composition a closing character that a composition writes goes over the one the editor closed	played
+own:cursor-own	Blinky: composition a closing character goes over any, with autoClosingOvertype always	played
+own:cursor-own	Blinky: composition an open bracket that a composition writes closes its pair	played
+own:cursor-own	Blinky: composition a quote that a composition writes over a selection surrounds it, at two cursors	played
+own:cursor-own	Blinky: composition the cursor ends where positionDelta says, inside the text and past it	played
+own:cursor-own	Blinky: composition the units before and after that a composition takes stop at the ends of the line	played
+own:cursor-own	Blinky: composition in overtype, what a composition writes takes the place of what follows, and only there	played
+own:cursor-own	Blinky: composition a composition from a selection over two lines, or not from the keyboard, has no interceptors	played
+own:cursor-own	Blinky: words a separator of one unit before a word is passed over, one of two units is not	played
+own:cursor-own	Blinky: words the moves for accessibility take the usual separators	played
+own:cursor-own	Blinky: words deleteInsideWord between blanks deletes them all	played
+own:cursor-own	Blinky: words deleteWordPartLeft at the start of the text	played
+own:cursor-own	Blinky: case case 0	played
+own:cursor-own	Blinky: case case 1	played
+own:cursor-own	Blinky: case case 2	played
+own:cursor-own	Blinky: case case 3	played
+own:cursor-own	Blinky: case case 4	played
+own:cursor-own	Blinky: case case 5	played
+own:cursor-own	Blinky: case case 6	played
+own:cursor-own	Blinky: case case 7	played
+own:cursor-own	Blinky: case case 8	played
+own:cursor-own	Blinky: case case 9	played
+own:cursor-own	Blinky: case case 10	played
+own:cursor-own	Blinky: case case 11	played
+own:cursor-own	Blinky: case case 12	played
+own:cursor-own	Blinky: case case 13	played
+own:cursor-own	Blinky: case case 14	played
+own:cursor-own	Blinky: case case 15	played
+own:cursor-own	Blinky: case case 16	played
+own:cursor-own	Blinky: case case 17	played
+own:cursor-own	Blinky: case case 18	played
+own:cursor-own	Blinky: case case 19	played
+own:cursor-own	Blinky: case case 20	played
+own:cursor-own	Blinky: case case 21	played
+own:cursor-own	Blinky: case case 22	played
+own:cursor-own	Blinky: case case 23	played
+own:cursor-own	Blinky: case case 24	played
+own:cursor-own	Blinky: case case 25	played
+own:cursor-own	Blinky: case case 26	played
+own:cursor-own	Blinky: case case 27	played
+own:cursor-own	Blinky: case case 28	played
+own:cursor-own	Blinky: case case 29	played
+own:cursor-own	Blinky: case case 30	played
+own:cursor-own	Blinky: case case 31	played
+own:cursor-own	Blinky: case case 32	played
+own:cursor-own	Blinky: case case 33	played
+own:cursor-own	Blinky: case case 34	played
+own:cursor-own	Blinky: case case 35	played
+own:cursor-own	Blinky: case case 36	played
+own:cursor-own	Blinky: case case 37	played
+own:cursor-own	Blinky: case case 38	played
+own:cursor-own	Blinky: case case 39	played
+own:cursor-own	Blinky: case case 40	played
+own:cursor-own	Blinky: case case 41	played
+own:cursor-own	Blinky: case case 42	played
+own:cursor-own	Blinky: case case 43	played
+own:cursor-own	Blinky: case case 44	played
+own:cursor-own	Blinky: case case 45	played
+own:cursor-own	Blinky: case case 46	played
+own:cursor-own	Blinky: case case 47	played
+own:cursor-own	Blinky: case case 48	played
+own:cursor-own	Blinky: case case 49	played
+own:cursor-own	Blinky: case case 50	played
+own:cursor-own	Blinky: case case 51	played
+own:cursor-own	Blinky: case case 52	played
+own:cursor-own	Blinky: case case 53	played
+own:cursor-own	Blinky: case case 54	played
+own:cursor-own	Blinky: case case 55	played
+own:cursor-own	Blinky: case case 56	played
+own:cursor-own	Blinky: case case 57	played
+own:cursor-own	Blinky: case case 58	played
+own:cursor-own	Blinky: case case 59	played
+own:cursor-own	Blinky: comments comments 0	played
+own:cursor-own	Blinky: comments comments 1	played
+own:cursor-own	Blinky: comments comments 2	played
+own:cursor-own	Blinky: comments comments 3	played
+own:cursor-own	Blinky: comments comments 4	played
+own:cursor-own	Blinky: comments comments 5	played
+own:cursor-own	Blinky: comments comments 6	played
+own:cursor-own	Blinky: comments comments 7	played
+own:cursor-own	Blinky: comments comments 8	played
+own:cursor-own	Blinky: comments comments 9	played
+own:cursor-own	Blinky: comments comments 10	played
+own:cursor-own	Blinky: comments comments 11	played
+own:cursor-own	Blinky: comments comments 12	played
+own:cursor-own	Blinky: comments comments 13	played
+own:cursor-own	Blinky: comments comments 14	played
+own:cursor-own	Blinky: comments comments 15	played
+own:cursor-own	Blinky: comments comments 16	played
+own:cursor-own	Blinky: comments comments 17	played
+own:cursor-own	Blinky: comments comments 18	played
+own:cursor-own	Blinky: comments comments 19	played
+own:cursor-own	Blinky: comments comments 20	played
+own:cursor-own	Blinky: comments comments 21	played
+own:cursor-own	Blinky: comments comments 22	played
+own:cursor-own	Blinky: comments comments 23	played
+own:cursor-own	Blinky: comments comments 24	played
+own:cursor-own	Blinky: comments comments 25	played
+own:cursor-own	Blinky: comments comments 26	played
+own:cursor-own	Blinky: comments comments 27	played
+own:cursor-own	Blinky: comments comments 28	played
+own:cursor-own	Blinky: comments comments 29	played
+own:cursor-own	Blinky: comments comments 30	played
+own:cursor-own	Blinky: comments comments 31	played
+own:cursor-own	Blinky: comments comments 32	played
+own:cursor-own	Blinky: comments comments 33	played
+own:cursor-own	Blinky: comments comments 34	played
+own:cursor-own	Blinky: comments comments 35	played
+own:cursor-own	Blinky: comments comments 36	played
+own:cursor-own	Blinky: comments comments 37	played
+own:cursor-own	Blinky: comments comments 38	played
+own:cursor-own	Blinky: comments comments 39	played
+own:cursor-own	Blinky: comments comments 40	played
+own:cursor-own	Blinky: comments comments 41	played
+own:cursor-own	Blinky: comments comments 42	played
+own:cursor-own	Blinky: comments comments 43	played
+own:cursor-own	Blinky: comments comments 44	played
+own:cursor-own	Blinky: comments comments 45	played
+own:cursor-own	Blinky: comments comments 46	played
+own:cursor-own	Blinky: comments comments 47	played
+own:cursor-own	Blinky: comments comments 48	played
+own:cursor-own	Blinky: comments comments 49	played
+own:cursor-own	Blinky: comments comments 50	played
+own:cursor-own	Blinky: comments comments 51	played
+own:cursor-own	Blinky: comments comments 52	played
+own:cursor-own	Blinky: comments comments 53	played
+own:cursor-own	Blinky: comments comments 54	played
+own:cursor-own	Blinky: comments comments 55	played
+own:cursor-own	Blinky: comments comments 56	played
+own:cursor-own	Blinky: comments comments 57	played
+own:cursor-own	Blinky: comments comments 58	played
+own:cursor-own	Blinky: comments comments 59	played
+own:cursor-own	Blinky: comments comments 60	played
+own:cursor-own	Blinky: comments comments 61	played
+own:cursor-own	Blinky: comments comments 62	played
+own:cursor-own	Blinky: comments comments 63	played
+own:cursor-own	Blinky: comments comments 64	played
+own:cursor-own	Blinky: comments comments 65	played
+own:cursor-own	Blinky: comments comments 66	played
+own:cursor-own	Blinky: comments comments 67	played
+own:cursor-own	Blinky: comments comments 68	played
+own:cursor-own	Blinky: comments comments 69	played
+own:cursor-own	Blinky: comments comments 70	played
+own:cursor-own	Blinky: comments comments 71	played
+own:cursor-own	Blinky: comments comments 72	played
+own:cursor-own	Blinky: comments comments 73	played
+own:cursor-own	Blinky: comments comments 74	played
+own:cursor-own	Blinky: comments comments 75	played
+own:cursor-own	Blinky: comments comments 76	played
+own:cursor-own	Blinky: comments comments 77	played
+own:cursor-own	Blinky: comments comments 78	played
+own:cursor-own	Blinky: comments comments 79	played
+own:cursor-own	Blinky: cursor undo cursor undo 0	played
+own:cursor-own	Blinky: cursor undo cursor undo 1	played
+own:cursor-own	Blinky: cursor undo cursor undo 2	played
+own:cursor-own	Blinky: cursor undo cursor undo 3	played
+own:cursor-own	Blinky: cursor undo cursor undo 4	played
+own:cursor-own	Blinky: cursor undo cursor undo 5	played
+own:cursor-own	Blinky: cursor undo cursor undo 6	played
+own:cursor-own	Blinky: cursor undo cursor undo 7	played
+own:cursor-own	Blinky: cursor undo cursor undo 8	played
+own:cursor-own	Blinky: cursor undo cursor undo 9	played
+own:cursor-own	Blinky: cursor undo cursor undo 10	played
+own:cursor-own	Blinky: cursor undo cursor undo 11	played
+own:cursor-own	Blinky: cursor undo cursor undo 12	played
+own:cursor-own	Blinky: cursor undo cursor undo 13	played
+own:cursor-own	Blinky: cursor undo cursor undo 14	played
+own:cursor-own	Blinky: cursor undo cursor undo 15	played
+own:cursor-own	Blinky: cursor undo cursor undo 16	played
+own:cursor-own	Blinky: cursor undo cursor undo 17	played
+own:cursor-own	Blinky: cursor undo cursor undo 18	played
+own:cursor-own	Blinky: cursor undo cursor undo 19	played
+own:cursor-own	Blinky: cursor undo cursor undo 20	played
+own:cursor-own	Blinky: cursor undo cursor undo 21	played
+own:cursor-own	Blinky: cursor undo cursor undo 22	played
+own:cursor-own	Blinky: cursor undo cursor undo 23	played
+own:cursor-own	Blinky: cursor undo cursor undo 24	played
+own:cursor-own	Blinky: cursor undo cursor undo 25	played
+own:cursor-own	Blinky: cursor undo cursor undo 26	played
+own:cursor-own	Blinky: cursor undo cursor undo 27	played
+own:cursor-own	Blinky: cursor undo cursor undo 28	played
+own:cursor-own	Blinky: cursor undo cursor undo 29	played
+own:cursor-own	Blinky: cursor undo cursor undo 30	played
+own:cursor-own	Blinky: cursor undo cursor undo 31	played
+own:cursor-own	Blinky: cursor undo cursor undo 32	played
+own:cursor-own	Blinky: cursor undo cursor undo 33	played
+own:cursor-own	Blinky: cursor undo cursor undo 34	played
+own:cursor-own	Blinky: cursor undo cursor undo 35	played
+own:cursor-own	Blinky: cursor undo cursor undo 36	played
+own:cursor-own	Blinky: cursor undo cursor undo 37	played
+own:cursor-own	Blinky: cursor undo cursor undo 38	played
+own:cursor-own	Blinky: cursor undo cursor undo 39	played
+own:cursor-own	Blinky: cursor undo cursor undo 40	played
+own:cursor-own	Blinky: cursor undo cursor undo 41	played
+own:cursor-own	Blinky: cursor undo cursor undo 42	played
+own:cursor-own	Blinky: cursor undo cursor undo 43	played
+own:cursor-own	Blinky: cursor undo cursor undo 44	played
+own:cursor-own	Blinky: cursor undo cursor undo 45	played
+own:cursor-own	Blinky: cursor undo cursor undo 46	played
+own:cursor-own	Blinky: cursor undo cursor undo 47	played
+own:cursor-own	Blinky: cursor undo cursor undo 48	played
+own:cursor-own	Blinky: cursor undo cursor undo 49	played
+own:cursor-own	Blinky: cursor undo cursor undo 50	played
+own:cursor-own	Blinky: cursor undo cursor undo 51	played
+own:cursor-own	Blinky: cursor undo cursor undo 52	played
+own:cursor-own	Blinky: cursor undo cursor undo 53	played
+own:cursor-own	Blinky: cursor undo cursor undo 54	played
+own:cursor-own	Blinky: cursor undo cursor undo 55	played
+own:cursor-own	Blinky: cursor undo cursor undo 56	played
+own:cursor-own	Blinky: cursor undo cursor undo 57	played
+own:cursor-own	Blinky: cursor undo cursor undo 58	played
+own:cursor-own	Blinky: cursor undo cursor undo 59	played
+own:cursor-own	Blinky: trim trim 0	played
+own:cursor-own	Blinky: trim trim 1	played
+own:cursor-own	Blinky: trim trim 2	played
+own:cursor-own	Blinky: trim trim 3	played
+own:cursor-own	Blinky: trim trim 4	played
+own:cursor-own	Blinky: trim trim 5	played
+own:cursor-own	Blinky: trim trim 6	played
+own:cursor-own	Blinky: trim trim 7	played
+own:cursor-own	Blinky: trim trim 8	played
+own:cursor-own	Blinky: trim trim 9	played
+own:cursor-own	Blinky: trim trim 10	played
+own:cursor-own	Blinky: trim trim 11	played
+own:cursor-own	Blinky: trim trim 12	played
+own:cursor-own	Blinky: trim trim 13	played
+own:cursor-own	Blinky: trim trim 14	played
+own:cursor-own	Blinky: trim trim 15	played
+own:cursor-own	Blinky: trim trim 16	played
+own:cursor-own	Blinky: trim trim 17	played
+own:cursor-own	Blinky: trim trim 18	played
+own:cursor-own	Blinky: trim trim 19	played
+own:cursor-own	Blinky: trim trim 20	played
+own:cursor-own	Blinky: trim trim 21	played
+own:cursor-own	Blinky: trim trim 22	played
+own:cursor-own	Blinky: trim trim 23	played
+own:cursor-own	Blinky: trim trim 24	played
+own:cursor-own	Blinky: trim trim 25	played
+own:cursor-own	Blinky: trim trim 26	played
+own:cursor-own	Blinky: trim trim 27	played
+own:cursor-own	Blinky: trim trim 28	played
+own:cursor-own	Blinky: trim trim 29	played
+own:cursor-own	Blinky: trim trim 30	played
+own:cursor-own	Blinky: trim trim 31	played
+own:cursor-own	Blinky: trim trim 32	played
+own:cursor-own	Blinky: trim trim 33	played
+own:cursor-own	Blinky: trim trim 34	played
+own:cursor-own	Blinky: trim trim 35	played
+own:cursor-own	Blinky: trim trim 36	played
+own:cursor-own	Blinky: trim trim 37	played
+own:cursor-own	Blinky: trim trim 38	played
+own:cursor-own	Blinky: trim trim 39	played
+own:cursor-own	Blinky: trim trim 40	played
+own:cursor-own	Blinky: trim trim 41	played
+own:cursor-own	Blinky: trim trim 42	played
+own:cursor-own	Blinky: trim trim 43	played
+own:cursor-own	Blinky: trim trim 44	played
+own:cursor-own	Blinky: trim trim 45	played
+own:cursor-own	Blinky: trim trim 46	played
+own:cursor-own	Blinky: trim trim 47	played
+own:cursor-own	Blinky: trim trim 48	played
+own:cursor-own	Blinky: trim trim 49	played
+own:cursor-own	Blinky: trim trim 50	played
+own:cursor-own	Blinky: trim trim 51	played
+own:cursor-own	Blinky: trim trim 52	played
+own:cursor-own	Blinky: trim trim 53	played
+own:cursor-own	Blinky: trim trim 54	played
+own:cursor-own	Blinky: trim trim 55	played
+own:cursor-own	Blinky: trim trim 56	played
+own:cursor-own	Blinky: trim trim 57	played
+own:cursor-own	Blinky: trim trim 58	played
+own:cursor-own	Blinky: trim trim 59	played
+own:cursor-own	Blinky: trim trim 60	played
+own:cursor-own	Blinky: trim trim 61	played
+own:cursor-own	Blinky: trim trim 62	played
+own:cursor-own	Blinky: trim trim 63	played
+own:cursor-own	Blinky: trim trim 64	played
+own:cursor-own	Blinky: trim trim 65	played
+own:cursor-own	Blinky: trim trim 66	played
+own:cursor-own	Blinky: trim trim 67	played
+own:cursor-own	Blinky: trim trim 68	played
+own:cursor-own	Blinky: trim trim 69	played
+own:cursor-own	Blinky: trim trim 70	played
+own:cursor-own	Blinky: trim trim 71	played
+own:cursor-own	Blinky: trim trim 72	played
+own:cursor-own	Blinky: trim trim 73	played
+own:cursor-own	Blinky: trim trim 74	played
+own:cursor-own	Blinky: trim trim 75	played
+own:cursor-own	Blinky: trim trim 76	played
+own:cursor-own	Blinky: trim trim 77	played
+own:cursor-own	Blinky: trim trim 78	played
+own:cursor-own	Blinky: trim trim 79	played
+wordOperations.test	WordOperations cursorWordLeft - simple	played
+wordOperations.test	WordOperations cursorWordLeft - with selection	played
+wordOperations.test	WordOperations cursorWordLeft - issue #832	played
+wordOperations.test	WordOperations cursorWordLeft - issue #48046: Word selection doesn't work as usual	played
+wordOperations.test	WordOperations cursorWordLeft - Recognize words	editor option wordSegmenterLocales
+wordOperations.test	WordOperations cursorWordLeft - Does not recognize words	editor option wordSegmenterLocales
+wordOperations.test	WordOperations cursorWordLeft - issue #169904: cursors out of sync	played
+wordOperations.test	WordOperations cursorWordLeftSelect - issue #74369: cursorWordLeft and cursorWordLeftSelect do not behave consistently	played
+wordOperations.test	WordOperations cursorWordStartLeft	played
+wordOperations.test	WordOperations cursorWordStartLeft - issue #51119: regression makes VS compatibility impossible	played
+wordOperations.test	WordOperations issue #51275 - cursorWordStartLeft does not push undo/redo stack element	played
+wordOperations.test	WordOperations cursorWordEndLeft	played
+wordOperations.test	WordOperations cursorWordRight - simple	played
+wordOperations.test	WordOperations cursorWordRight - selection	played
+wordOperations.test	WordOperations cursorWordRight - issue #832	played
+wordOperations.test	WordOperations cursorWordRight - issue #41199	played
+wordOperations.test	WordOperations cursorWordRight - Recognize words	editor option wordSegmenterLocales
+wordOperations.test	WordOperations cursorWordRight - Does not recognize words	editor option wordSegmenterLocales
+wordOperations.test	WordOperations moveWordEndRight	played
+wordOperations.test	WordOperations moveWordStartRight	played
+wordOperations.test	WordOperations issue #51119: cursorWordStartRight regression makes VS compatibility impossible	played
+wordOperations.test	WordOperations issue #64810: cursorWordStartRight skips first word after newline	played
+wordOperations.test	WordOperations cursorWordAccessibilityLeft	played
+wordOperations.test	WordOperations cursorWordAccessibilityRight	played
+wordOperations.test	WordOperations deleteWordLeft for non-empty selection	played
+wordOperations.test	WordOperations deleteWordLeft for cursor at beginning of document	played
+wordOperations.test	WordOperations deleteWordLeft for cursor at end of whitespace	played
+wordOperations.test	WordOperations deleteWordLeft for cursor just behind a word	played
+wordOperations.test	WordOperations deleteWordLeft for cursor inside of a word	played
+wordOperations.test	WordOperations deleteWordRight for non-empty selection	played
+wordOperations.test	WordOperations deleteWordRight for cursor at end of document	played
+wordOperations.test	WordOperations deleteWordRight for cursor at beggining of whitespace	played
+wordOperations.test	WordOperations deleteWordRight for cursor just before a word	played
+wordOperations.test	WordOperations deleteWordRight for cursor inside of a word	played
+wordOperations.test	WordOperations deleteWordLeft - issue #832	played
+wordOperations.test	WordOperations deleteWordStartLeft	played
+wordOperations.test	WordOperations deleteWordEndLeft	played
+wordOperations.test	WordOperations deleteWordLeft - issue #24947	played
+wordOperations.test	WordOperations deleteWordRight - issue #832	played
+wordOperations.test	WordOperations deleteWordRight - issue #3882	played
+wordOperations.test	WordOperations deleteWordStartRight - issue #3882	played
+wordOperations.test	WordOperations deleteWordEndRight - issue #3882	played
+wordOperations.test	WordOperations deleteWordStartRight	played
+wordOperations.test	WordOperations deleteWordEndRight	played
+wordOperations.test	WordOperations deleteWordRight - issue #3882 (1): Ctrl+Delete removing entire line when used at the end of line	played
+wordOperations.test	WordOperations deleteWordLeft - issue #3882 (2): Ctrl+Delete removing entire line when used at the end of line	played
+wordOperations.test	WordOperations deleteWordLeft - issue #91855: Matching (quote, bracket, paren) doesn't get deleted when hitting Ctrl+Backspace	played
+wordOperations.test	WordOperations deleteInsideWord - empty line	played
+wordOperations.test	WordOperations deleteInsideWord - in whitespace 1	played
+wordOperations.test	WordOperations deleteInsideWord - in whitespace 2	played
+wordOperations.test	WordOperations deleteInsideWord - in whitespace 3	played
+wordOperations.test	WordOperations deleteInsideWord - in non-words	played
+wordOperations.test	WordOperations deleteInsideWord - in words 1	played
+wordOperations.test	WordOperations deleteInsideWord - in words 2	played
+wordOperations.test	WordOperations deleteInsideWord - onlyWord: does not delete whitespace before last word	played
+wordOperations.test	WordOperations deleteInsideWord - onlyWord: deletes just the word (leaves double spaces)	played
+wordPartOperations.test	WordPartOperations cursorWordPartLeft - basic	played
+wordPartOperations.test	WordPartOperations cursorWordPartLeft - issue #53899: whitespace	played
+wordPartOperations.test	WordPartOperations cursorWordPartLeft - issue #53899: underscores	played
+wordPartOperations.test	WordPartOperations cursorWordPartRight - basic	played
+wordPartOperations.test	WordPartOperations cursorWordPartRight - issue #53899: whitespace	played
+wordPartOperations.test	WordPartOperations cursorWordPartRight - issue #53899: underscores	played
+wordPartOperations.test	WordPartOperations cursorWordPartRight - issue #53899: second case	played
+wordPartOperations.test	WordPartOperations issue #93239 - cursorWordPartRight	played
+wordPartOperations.test	WordPartOperations issue #93239 - cursorWordPartLeft	played
+wordPartOperations.test	WordPartOperations deleteWordPartLeft - basic	played
+wordPartOperations.test	WordPartOperations deleteWordPartRight - basic	played
+wordPartOperations.test	WordPartOperations issue #158667: cursorWordPartLeft stops at "-" even when "-" is not in word separators	played
+wordPartOperations.test	WordPartOperations issue #158667: cursorWordPartRight stops at "-" even when "-" is not in word separators	played
+wordPartOperations.test	WordPartOperations issue #158667: deleteWordPartLeft stops at "-" even when "-" is not in word separators	played
+wordPartOperations.test	WordPartOperations issue #158667: deleteWordPartRight stops at "-" even when "-" is not in word separators	played
+linesOperations.test	Editor Contrib - Line Operations transpose	played
+linesOperations.test	Editor Contrib - Line Operations toggle case	played
+linesOperations.test	Editor Contrib - Line Operations InsertLineBeforeAction	played
+linesOperations.test	Editor Contrib - Line Operations InsertLineAfterAction	played
+linesOperations.test	Editor Contrib - Line Operations Bug 18276:[editor] Indentation broken when selection is empty	played
+linesOperations.test	Editor Contrib - Line Operations issue #80736: Indenting while the cursor is at the start of a line of text causes the added spaces or tab to be selected	played
+linesOperations.test	Editor Contrib - Line Operations Indenting on empty line should move cursor	played
+linesOperations.test	Editor Contrib - Line Operations issue #62112: Delete line does not work properly when multiple cursors are on line	played
+linesOperations.test	Editor Contrib - Line Operations empty selection in middle of lines	played
+linesOperations.test	Editor Contrib - Line Operations empty selection at top of lines	played
+linesOperations.test	Editor Contrib - Line Operations empty selection at end of lines	played
+linesOperations.test	Editor Contrib - Line Operations with selection in middle of lines	played
+linesOperations.test	Editor Contrib - Line Operations with selection at top of lines	played
+linesOperations.test	Editor Contrib - Line Operations with selection at end of lines	played
+linesOperations.test	Editor Contrib - Line Operations with full line selection in middle of lines	played
+linesOperations.test	Editor Contrib - Line Operations with full line selection at top of lines	played
+linesOperations.test	Editor Contrib - Line Operations with full line selection at end of lines	played
+linesOperations.test	Editor Contrib - Line Operations multicursor 1	played
+linesOperations.test	Editor Contrib - Line Operations SortLinesAscendingAction should sort selected lines in ascending order	played
+linesOperations.test	Editor Contrib - Line Operations SortLinesAscendingAction should sort lines in ascending order	played
+linesOperations.test	Editor Contrib - Line Operations SortLinesAscendingAction should sort multiple selections in ascending order	played
+linesOperations.test	Editor Contrib - Line Operations SortLinesAscendingAction applies to whole document when selection is single line	played
+linesOperations.test	Editor Contrib - Line Operations SortLinesDescendingAction should sort selected lines in descending order	played
+linesOperations.test	Editor Contrib - Line Operations SortLinesDescendingAction should sort multiple selections in descending order	played
+linesOperations.test	Editor Contrib - Line Operations DeleteDuplicateLinesAction should remove duplicate lines within selection	played
+linesOperations.test	Editor Contrib - Line Operations DeleteDuplicateLinesAction should remove duplicate lines	played
+linesOperations.test	Editor Contrib - Line Operations DeleteDuplicateLinesAction should remove duplicate lines in multiple selections	played
+linesOperations.test	Editor Contrib - Line Operations DeleteDuplicateLinesAction applies to whole document when selection is single line	played
+linesOperations.test	Editor Contrib - Line Operations DeleteAllLeftAction should delete to the left of the cursor	played
+linesOperations.test	Editor Contrib - Line Operations DeleteAllLeftAction should jump to the previous line when on first column	played
+linesOperations.test	Editor Contrib - Line Operations DeleteAllLeftAction should keep deleting lines in multi cursor mode	played
+linesOperations.test	Editor Contrib - Line Operations DeleteAllLeftAction should work in multi cursor mode	played
+linesOperations.test	Editor Contrib - Line Operations DeleteAllLeftAction issue #36234: should push undo stop	played
+linesOperations.test	Editor Contrib - Line Operations JoinLinesAction should join lines and insert space if necessary	played
+linesOperations.test	Editor Contrib - Line Operations JoinLinesAction #50471 Join lines at the end of document	played
+linesOperations.test	Editor Contrib - Line Operations JoinLinesAction should work in multi cursor mode	played
+linesOperations.test	Editor Contrib - Line Operations JoinLinesAction should push undo stop	played
+linesOperations.test	Editor Contrib - Line Operations ReverseLinesAction reverses lines	played
+linesOperations.test	Editor Contrib - Line Operations ReverseLinesAction excludes empty last line	played
+linesOperations.test	Editor Contrib - Line Operations ReverseLinesAction updates cursor	played
+linesOperations.test	Editor Contrib - Line Operations ReverseLinesAction preserves cursor on empty last line	played
+linesOperations.test	Editor Contrib - Line Operations ReverseLinesAction does not duplicate a line when another cursor is on the empty last line	played
+linesOperations.test	Editor Contrib - Line Operations ReverseLinesAction is a no-op on an empty document	played
+linesOperations.test	Editor Contrib - Line Operations ReverseLinesAction preserves selected text when selections do not span lines	played
+linesOperations.test	Editor Contrib - Line Operations ReverseLinesAction reverses lines within selection	played
+linesOperations.test	Editor Contrib - Line Operations ReverseLinesAction reverses lines within partial selection	played
+linesOperations.test	Editor Contrib - Line Operations ReverseLinesAction reverses lines with multiple selections	played
+linesOperations.test	Editor Contrib - Line Operations ReverseLinesAction updates selection positions after reversal	played
+linesOperations.test	Editor Contrib - Line Operations ReverseLinesAction applies to whole document when selection is single line	played
+linesOperations.test	Editor Contrib - Line Operations ReverseLinesAction excludes end line when selection ends at column 1	played
+linesOperations.test	Editor Contrib - Line Operations ReverseLinesAction applies to whole document when selection is single line	played
+linesOperations.test	Editor Contrib - Line Operations DeleteAllRightAction should be noop on empty	played
+linesOperations.test	Editor Contrib - Line Operations DeleteAllRightAction should delete selected range	played
+linesOperations.test	Editor Contrib - Line Operations DeleteAllRightAction should delete to the right of the cursor	played
+linesOperations.test	Editor Contrib - Line Operations DeleteAllRightAction should join two lines, if at the end of the line	played
+linesOperations.test	Editor Contrib - Line Operations DeleteAllRightAction should work with multiple cursors	played
+linesOperations.test	Editor Contrib - Line Operations DeleteAllRightAction should work with undo/redo	played
+copyLinesCommand.test	Editor Contrib - Copy Lines Command copy first line down	played
+copyLinesCommand.test	Editor Contrib - Copy Lines Command copy first line up	played
+copyLinesCommand.test	Editor Contrib - Copy Lines Command copy last line down	played
+copyLinesCommand.test	Editor Contrib - Copy Lines Command copy last line up	played
+copyLinesCommand.test	Editor Contrib - Copy Lines Command issue #1322: copy line up	played
+copyLinesCommand.test	Editor Contrib - Copy Lines Command issue #1322: copy last line up	played
+copyLinesCommand.test	Editor Contrib - Copy Lines Command copy many lines up	played
+copyLinesCommand.test	Editor Contrib - Copy Lines Command ignore empty selection	played
+copyLinesCommand.test	Editor Contrib - Duplicate Selection empty selection	played
+copyLinesCommand.test	Editor Contrib - Duplicate Selection with selection	played
+moveLinesCommand.test	Editor Contrib - Move Lines Command move first up / last down disabled	played
+moveLinesCommand.test	Editor Contrib - Move Lines Command move first line down	played
+moveLinesCommand.test	Editor Contrib - Move Lines Command move 2nd line up	played
+moveLinesCommand.test	Editor Contrib - Move Lines Command issue #1322a: move 2nd line up	played
+moveLinesCommand.test	Editor Contrib - Move Lines Command issue #1322b: move last line up	played
+moveLinesCommand.test	Editor Contrib - Move Lines Command issue #1322c: move last line selected up	played
+moveLinesCommand.test	Editor Contrib - Move Lines Command move last line up	played
+moveLinesCommand.test	Editor Contrib - Move Lines Command move 4th line down	played
+moveLinesCommand.test	Editor Contrib - Move Lines Command move multiple lines down	played
+moveLinesCommand.test	Editor Contrib - Move Lines Command invisible selection is ignored	played
+moveLinesCommand.test	Editor contrib - Move Lines Command honors Indentation Rules issue #117255: moving lines preserves a selection ending at the next line	played
+moveLinesCommand.test	Editor contrib - Move Lines Command honors Indentation Rules moving lines preserves a selection ending within removed indentation	played
+moveLinesCommand.test	Editor contrib - Move Lines Command honors Indentation Rules first line indentation adjust to 0	played
+moveLinesCommand.test	Editor contrib - Move Lines Command honors Indentation Rules move lines across block	played
+moveLinesCommand.test	Editor contrib - Move Lines Command honors Indentation Rules move line should still work as before if there is no indentation rules	played
+moveLinesCommand.test	Editor - contrib - Move Lines Command honors onEnter Rules issue #54829. move block across block	played
+sortLinesCommand.test	Editor Contrib - Sort Lines Command no op unless at least two lines selected 1	played
+sortLinesCommand.test	Editor Contrib - Sort Lines Command no op unless at least two lines selected 2	played
+sortLinesCommand.test	Editor Contrib - Sort Lines Command sorting two lines ascending	played
+sortLinesCommand.test	Editor Contrib - Sort Lines Command sorting first 4 lines ascending	played
+sortLinesCommand.test	Editor Contrib - Sort Lines Command sorting all lines ascending	played
+sortLinesCommand.test	Editor Contrib - Sort Lines Command sorting first 4 lines descending	played
+sortLinesCommand.test	Editor Contrib - Sort Lines Command sorting all lines descending	played
+moveCarretCommand.test	Editor Contrib - Move Caret Command move selection to left	played
+moveCarretCommand.test	Editor Contrib - Move Caret Command move selection to right	played
+moveCarretCommand.test	Editor Contrib - Move Caret Command move selection to left - from first column - no change	played
+moveCarretCommand.test	Editor Contrib - Move Caret Command move selection to right - from last column - no change	played
+lineSelection.test	LineSelection 	played
+cursorUndo.test	FindController issue #82535: Edge case with cursorUndo	played
+cursorUndo.test	FindController issue #82535: Edge case with cursorUndo (reverse)	played
+lineCommentCommand.test	Editor Contrib - Line Comment Command comment single line	played
+lineCommentCommand.test	Editor Contrib - Line Comment Command case insensitive	played
+lineCommentCommand.test	Editor Contrib - Line Comment Command comment with token column fixed	played
+lineCommentCommand.test	Editor Contrib - Line Comment Command detects indentation	played
+lineCommentCommand.test	Editor Contrib - Line Comment Command detects mixed indentation	played
+lineCommentCommand.test	Editor Contrib - Line Comment Command ignores whitespace lines	played
+lineCommentCommand.test	Editor Contrib - Line Comment Command removes its own	played
+lineCommentCommand.test	Editor Contrib - Line Comment Command works in only whitespace	played
+lineCommentCommand.test	Editor Contrib - Line Comment Command bug 9697 - whitespace before comment token	played
+lineCommentCommand.test	Editor Contrib - Line Comment Command bug 10162 - line comment before caret	played
+lineCommentCommand.test	Editor Contrib - Line Comment Command comment single line - leading whitespace	played
+lineCommentCommand.test	Editor Contrib - Line Comment Command ignores invisible selection	played
+lineCommentCommand.test	Editor Contrib - Line Comment Command multiple lines	played
+lineCommentCommand.test	Editor Contrib - Line Comment Command multiple modes on multiple lines	played
+lineCommentCommand.test	Editor Contrib - Line Comment Command toggle single line	played
+lineCommentCommand.test	Editor Contrib - Line Comment Command toggle multiple lines	played
+lineCommentCommand.test	Editor Contrib - Line Comment Command issue #5964: Ctrl+/ to create comment when cursor is at the beginning of the line puts the cursor in a strange position	played
+lineCommentCommand.test	Editor Contrib - Line Comment Command issue #35673: Comment hotkeys throws the cursor before the comment	played
+lineCommentCommand.test	Editor Contrib - Line Comment Command issue #2837 "Add Line Comment" fault when blank lines involved	played
+lineCommentCommand.test	Editor Contrib - Line Comment Command issue #47004: Toggle comments shouldn't move cursor	played
+lineCommentCommand.test	Editor Contrib - Line Comment Command insertSpace false	played
+lineCommentCommand.test	Editor Contrib - Line Comment Command insertSpace false does not remove space	played
+lineCommentCommand.test	Editor Contrib - Line Comment Command #352537: comment token ending with a space does not get a second space	played
+lineCommentCommand.test	ignoreEmptyLines false does not ignore whitespace lines	played
+lineCommentCommand.test	ignoreEmptyLines false removes its own	played
+lineCommentCommand.test	ignoreEmptyLines false works in only whitespace	played
+lineCommentCommand.test	ignoreEmptyLines false comments single line	played
+lineCommentCommand.test	ignoreEmptyLines false detects indentation	played
+lineCommentCommand.test	Editor Contrib - Line Comment As Block Comment fall back to block comment command	played
+lineCommentCommand.test	Editor Contrib - Line Comment As Block Comment fall back to block comment command - toggle	played
+lineCommentCommand.test	Editor Contrib - Line Comment As Block Comment bug 9513 - expand single line to uncomment auto block	played
+lineCommentCommand.test	Editor Contrib - Line Comment As Block Comment bug 9691 - always expand selection to line boundaries	played
+lineCommentCommand.test	Editor Contrib - Line Comment As Block Comment 2 no selection => uses indentation	played
+lineCommentCommand.test	Editor Contrib - Line Comment As Block Comment 2 can remove	played
+lineCommentCommand.test	Editor Contrib - Line Comment As Block Comment 2 issue #993: Remove comment does not work consistently in HTML	played
+lineCommentCommand.test	Editor Contrib - Line Comment in mixed modes issue #24047 (part 1): Commenting code in JSX files	played
+blockCommentCommand.test	Editor Contrib - Block Comment Command empty selection wraps itself	played
+blockCommentCommand.test	Editor Contrib - Block Comment Command invisible selection ignored	played
+blockCommentCommand.test	Editor Contrib - Block Comment Command bug9511	played
+blockCommentCommand.test	Editor Contrib - Block Comment Command one line selection	played
+blockCommentCommand.test	Editor Contrib - Block Comment Command one line selection toggle	played
+blockCommentCommand.test	Editor Contrib - Block Comment Command multi line selection	played
+blockCommentCommand.test	Editor Contrib - Block Comment Command multi line selection toggle	played
+blockCommentCommand.test	Editor Contrib - Block Comment Command fuzzy removes	played
+blockCommentCommand.test	Editor Contrib - Block Comment Command bug #30358	played
+blockCommentCommand.test	Editor Contrib - Block Comment Command issue #34618	played
+blockCommentCommand.test	Editor Contrib - Block Comment Command insertSpace false	played
+blockCommentCommand.test	Editor Contrib - Block Comment Command insertSpace false does not remove space	played
