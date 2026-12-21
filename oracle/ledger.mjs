@@ -141,6 +141,8 @@ function stateOfCursor(file, name, isTemplate) {
 // Tests that ask classes of Monaco directly, which the recorder cannot play: written by hand here.
 const byHand = {
 	'editor/contrib/indentation/test/browser/indentationLineProcessor.test.ts': 'By hand in tests/edit/indent_test.c',
+	// `snippets.mjs` records every template that these ones parse. The six that parse none are by hand.
+	'editor/contrib/snippet/test/browser/snippetParser.test.ts': 'snippet_replay, and by hand in tests/edit/snippet_*_test.c',
 };
 
 function placeOf(file, name) {
