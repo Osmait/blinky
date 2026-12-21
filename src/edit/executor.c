@@ -94,6 +94,14 @@ void bk_executor_fix(
     command->last_column = last_column;
 }
 
+void bk_executor_units(bk_executor *executor, uint32_t units) {
+    BK_ASSERT(executor->commands_count > 0);
+    BK_ASSERT(units <= BK_MOVES_FAR);
+    bk_command *command = &executor->commands[executor->commands_count - 1U];
+    BK_ASSERT(command->after == BK_AFTER_TRACKED);
+    command->units = units;
+}
+
 void bk_executor_track(bk_executor *executor, bk_selection selection) {
     BK_ASSERT(executor->commands_count > 0);
     bk_command *command = &executor->commands[executor->commands_count - 1U];
@@ -162,6 +170,8 @@ static void executor_add(bk_executor *executor, const bk_reader *reader, bk_sele
         .end = bk_executor_byte(reader, last),
         .first = first,
         .last = last,
+        .raw_start = (2U * bk_executor_byte(reader, first)) + 1U,
+        .raw_end = (2U * bk_executor_byte(reader, last)) + 1U,
         .text = text,
         .text_bytes = text_bytes,
         .command = executor->commands_count - 1U,
@@ -186,6 +196,19 @@ void bk_executor_add_kept(bk_executor *executor, const bk_reader *reader, bk_sel
     executor_add(executor, reader, range, text, text_bytes, false);
 }
 
+void bk_executor_raw(bk_executor *executor, int32_t start_side, int32_t end_side) {
+    BK_ASSERT(start_side >= -1);
+    BK_ASSERT(start_side <= 1);
+    BK_ASSERT(end_side >= -1);
+    BK_ASSERT(end_side <= 1);
+    if (executor->operations_count == 0) return; // It did not fit.
+    bk_operation *operation = &executor->operations[executor->operations_count - 1U];
+    BK_ASSERT(operation->raw_start == (2U * operation->start) + 1U);
+    BK_ASSERT(operation->raw_end == (2U * operation->end) + 1U);
+    operation->raw_start = (uint64_t)((int64_t)operation->raw_start + start_side);
+    operation->raw_end = (uint64_t)((int64_t)operation->raw_end + end_side);
+}
+
 uint8_t *bk_executor_text(bk_executor *executor, uint32_t bytes) {
     BK_ASSERT(executor->text_used <= executor->text_max);
     if (bytes > executor->text_max - executor->text_used) {
@@ -202,14 +225,19 @@ uint8_t *bk_executor_text(bk_executor *executor, uint32_t bytes) {
 
 // Whether operation `a` goes after `b`: by their ends, then by their starts, and then the one added
 // later. Descending turns the first two around, and the last one stays, as a stable sort of
-// JavaScript keeps them.
+// JavaScript keeps them. Descending is for the losers, so it compares the places of Monaco before
+// they are in the text.
 static bool executor_is_later(const bk_executor *executor, uint32_t a, uint32_t b, bool is_down) {
     BK_ASSERT(a < executor->operations_count);
     BK_ASSERT(b < executor->operations_count);
     const bk_operation *first = &executor->operations[a];
     const bk_operation *second = &executor->operations[b];
-    if (first->end != second->end) return (first->end > second->end) != is_down;
-    if (first->start != second->start) return (first->start > second->start) != is_down;
+    const uint64_t first_end = is_down ? first->raw_end : first->end;
+    const uint64_t second_end = is_down ? second->raw_end : second->end;
+    const uint64_t first_start = is_down ? first->raw_start : first->start;
+    const uint64_t second_start = is_down ? second->raw_start : second->start;
+    if (first_end != second_end) return (first_end > second_end) != is_down;
+    if (first_start != second_start) return (first_start > second_start) != is_down;
     return a > b;
 }
 
@@ -296,7 +324,7 @@ static void executor_losers(bk_executor *executor) {
         }
         const bk_operation *previous = &executor->operations[executor->order[before]];
         const bk_operation *operation = &executor->operations[executor->order[current]];
-        if (previous->start >= operation->end) {
+        if (previous->raw_start >= operation->raw_end) {
             current = executor->after[current];
             continue;
         }
@@ -582,6 +610,19 @@ static void executor_fix(const bk_command *command, bk_spot *first, bk_spot *las
     }
 }
 
+// The units of `bk_executor_units` on a spot of the text after. A line past the text stays as it
+// is: the editor brings it back.
+static bk_spot executor_units(const bk_reader *reader, bk_spot spot, uint32_t units) {
+    BK_ASSERT(units > 0);
+    BK_ASSERT(units <= BK_MOVES_FAR);
+    if (spot.line.at >= bk_line_count(reader)) return spot;
+    const bk_moves moves = {.reader = reader, .tab_size = 1};
+    const uint32_t column = bk_moves_column_of_units(
+        &moves, spot.line, bk_moves_units(&moves, spot) + units);
+    BK_ASSERT(column >= spot.column);
+    return (bk_spot){.line = spot.line, .column = column};
+}
+
 // Where the anchors of `executor_keep` are, as the selection of each command, and they go. The
 // end of a range does not stay before its start.
 static void executor_kept(bk_executor *executor, bk_document *document, bool is_done) {
@@ -612,6 +653,10 @@ static void executor_kept(bk_executor *executor, bk_document *document, bool is_
         if (command->is_start_kept && first.column > start) first.column = start;
         bk_spot last = bk_executor_spot(&reader, places[1]);
         executor_fix(command, &first, &last);
+        if (command->units > 0) {
+            first = executor_units(&reader, first, command->units);
+            last = executor_units(&reader, last, command->units);
+        }
         const bk_selection *tracked = &command->tracked;
         const bool is_forward = bk_spot_compare(tracked->anchor, tracked->place) <= 0;
         command->kept_after = is_forward ? (bk_selection){.anchor = first, .place = last}

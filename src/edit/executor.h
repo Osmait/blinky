@@ -39,6 +39,11 @@ typedef struct bk_operation {
     uint64_t end;
     bk_spot first; // The same places, as spots.
     bk_spot last;
+    // The places that Monaco compares to find the cursors that lose, before it brings its ranges
+    // into the text: twice the bytes and one, less one before the start of a line, or one more
+    // past its end.
+    uint64_t raw_start;
+    uint64_t raw_end;
     const uint8_t *text; // Of the app, until the call returns, or of the executor.
     uint32_t text_bytes;
     uint32_t command;
@@ -69,6 +74,7 @@ typedef struct bk_command {
     uint32_t first_lines;
     uint32_t last_lines;
     uint32_t last_column;
+    uint32_t units; // Then both ends go so many units of UTF-16 right, as `_deltaColumn` does.
 } bk_command;
 
 /// A line that may lose its spaces at the next edit, and what it had before.
@@ -141,6 +147,12 @@ void bk_executor_add_kept(bk_executor *executor, const bk_reader *reader, bk_sel
 void bk_executor_fix(
     bk_executor *executor, uint32_t first_lines, uint32_t last_lines, uint32_t last_column);
 
+/// The last edit was a range of Monaco with a column before the start of its line, -1, or past its
+/// end, 1, at its start and at its end: only the cursors that lose see it.
+void bk_executor_raw(bk_executor *executor, int32_t start_side, int32_t end_side);
+/// For the last command, which tracks: after the moves of `bk_executor_fix`, both ends of its
+/// selection go so many units of UTF-16 right, but not past their lines.
+void bk_executor_units(bk_executor *executor, uint32_t units);
 /// For the last command, which tracks: it follows `selection` and not its selection before.
 void bk_executor_track(bk_executor *executor, bk_selection selection);
 

@@ -8,6 +8,7 @@
 #include "edit/cases.h"
 #include "edit/closing.h"
 #include "edit/columns.h"
+#include "edit/comments.h"
 #include "edit/compose.h"
 #include "edit/cursor.h"
 #include "edit/cursors.h"
@@ -627,6 +628,8 @@ bk_done bk_editor_do(bk_editor *editor, const bk_do *command) {
     } else if (command->kind == BK_DO_CASE) {
         // The cursors go where their anchors go.
         done = bk_cases_do(editor, command);
+    } else if (command->kind == BK_DO_LINE_COMMENT || command->kind == BK_DO_BLOCK_COMMENT) {
+        done = bk_comments_do(editor, command);
     } else {
         // The anchors would follow every edit of the command for nothing.
         editor_untrack(editor);

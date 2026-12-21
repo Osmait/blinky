@@ -14,5 +14,9 @@ bk_done bk_lines_do(bk_editor *editor, const bk_do *command);
 /// go.
 void bk_lines_edits_start(bk_editor *editor);
 
+/// The cursors in the order of their selections, as `Range.compareRangesUsingStarts`, in the first
+/// half of `editor->cursor_order`. The second half is free after it.
+const uint32_t *bk_lines_cursors_in_order(bk_editor *editor);
+
 /// Runs the edits. With `is_units`, the columns of the new cursors count units of UTF-16.
 bk_done bk_lines_edits_end(bk_editor *editor, bool is_units);

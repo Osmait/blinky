@@ -55,7 +55,9 @@ typedef struct bk_editor_settings {
     bk_multi_paste multi_paste; // As `multiCursorPaste`.
     bool is_overtyping_paste;   // As `overtypeOnPaste`: paste in overtype takes the place of text.
                                 // True.
-    bool is_cutting_lines; // As `emptySelectionClipboard`: an empty selection cuts its line. True.
+    bool is_cutting_lines;  // As `emptySelectionClipboard`: an empty selection cuts its line. True.
+    bool is_comment_spaced; // As `comments.insertSpace`: a space after the mark of a comment. True.
+    bool is_comment_skipping_blank; // As `comments.ignoreEmptyLines`. True.
     // Of the app, for sorting lines, as `Intl.Collator`. NULL compares code points.
     bk_line_compare compare;
     void *compare_context;
@@ -183,6 +185,13 @@ typedef enum bk_case_way {
     BK_CASE_KEBAB,  // `transformToKebabcase`.
 } bk_case_way;
 
+/// The ways of the actions of line comments.
+typedef enum bk_comment_way {
+    BK_COMMENT_TOGGLE, // `editor.action.commentLine`.
+    BK_COMMENT_ADD,    // `editor.action.addCommentLine`.
+    BK_COMMENT_REMOVE, // `editor.action.removeCommentLine`.
+} bk_comment_way;
+
 typedef enum bk_do_kind {
     BK_DO_MOVE_TO,          // `_moveTo`, `_moveToSelect`: the primary cursor goes to `spot`.
     BK_DO_LAST_MOVE_TO,     // `_lastCursorMoveToSelect`: the one added last selects up to `spot`.
@@ -254,6 +263,8 @@ typedef enum bk_do_kind {
     BK_DO_CARET_RIGHT,       // `editor.action.moveCarretRightAction`.
     BK_DO_TRANSPOSE_LETTERS, // `editor.action.transposeLetters`.
     BK_DO_CASE,              // `editor.action.transformTo*`, by `case_way`.
+    BK_DO_LINE_COMMENT,      // The actions of line comments, by `comment_way`.
+    BK_DO_BLOCK_COMMENT,     // `editor.action.blockComment`.
     BK_DO_UNDO,              // `undo`.
     BK_DO_REDO,              // `redo`.
 } bk_do_kind;
@@ -283,6 +294,7 @@ typedef struct bk_do {
     bool is_word_only; // `onlyWord`.
     bool is_down;      // Lines go down, or sort in descending order.
     bk_case_way case_way;
+    bk_comment_way comment_way;
 } bk_do;
 
 /// What a command did.

@@ -25,7 +25,7 @@ Everything is reserved when it is made (D6). The app chooses the limits; the def
 | --- | --- | --- |
 | Cursors | `cursors_max` (10,000) × 40 bytes | Each one: where its selection started and its kind (letter, word or line), the place of the cursor, and the columns it wants to keep when it goes up or down (both ends). 10,000 is the limit of Monaco (`multiCursorLimit`) |
 | Anchors | 2 × `cursors_max` in the document | Both ends of each selection follow edits that the editor did not make, as the tracked ranges of Monaco |
-| Edits of one command | `edits_max` (16,384) × 112 bytes | A command over many cursors, or over many lines, as indenting a selection, makes one edit for each. "Commands that edit" says what each one holds |
+| Edits of one command | `edits_max` (16,384) × 168 bytes | A command over many cursors, or over many lines, as indenting a selection, makes one edit for each. "Commands that edit" says what each one holds |
 | Text of one command | `text_bytes_max` (1 MiB) | What a command writes that nobody gave it: indentation, a closing bracket, the lines that move or are copied |
 | Cursors that undo gives back | `undo_cursors_max` (16,384) × 16 bytes | Before and after each group of undo, as the edit stack of Monaco keeps them |
 | Room of the patterns | 1.6 MiB, the one of a lexer | Words, Enter and the rules of indentation run patterns of the language |
@@ -95,10 +95,10 @@ from its end. Then:
 
 | What | How much | Why |
 | --- | --- | --- |
-| Edits | `edits_max` × 56 bytes | The place of each one before and after, its text, and its cursor |
+| Edits | `edits_max` × 96 bytes | The place of each one before and after, its text, and its cursor, and the places that Monaco compares to find the losers before it brings them into the text |
 | Batch for the document | `edits_max` × 40 bytes | What `bk_document_edit` reads |
 | Order | `edits_max` × 16 bytes | Two sorts, and the list of the edits that are left while the losers are taken away |
-| Each cursor | `cursors_max` × 72 bytes | Its selection before, its first edit, how many, its rule, and the two anchors and the selection of a kept range |
+| Each cursor | `cursors_max` × 108 bytes | Its selection before, its first edit, how many, its rule, and the two anchors and the selection of a kept range |
 | Text | `text_bytes_max` | What a command writes that nobody gave it |
 
 Typed text is not copied: the edits point to the bytes that the app gave, which live until the call returns.
@@ -251,6 +251,20 @@ copied to the room of the rules of the language, so a line longer than `line_byt
 
 More lines than `sort_lines_max` to sort or to look for duplicates, or a line too long for the compare of the app,
 answer `BLK_LIMIT_REACHED` and change nothing.
+
+### Comments
+
+As `LineCommentCommand` and `BlockCommentCommand` of Monaco, with the marks of the language of the editor. A line
+comment looks at each line of a selection twice, without keeping anything for it: once to know whether the lines lose
+their marks or get them, and again to write them. It reads only the indentation of a line and the mark after it, through
+the document, 64 bytes at a time, so its lines have no limit.
+
+A block comment looks for its marks in whole lines, the first and the last of the selection, copied into two of the
+three lines of `line_bytes_max` that the editor has. A longer line answers `BLK_LIMIT_REACHED` and changes nothing. The
+marks that it writes take a few bytes of `text_bytes_max` for each cursor.
+
+Monaco decides which cursors lose with its ranges before it brings them into the text: a column 0, or the line after the
+last one, still touches the edit of another cursor. Each edit keeps those places too, in halves of a byte, only for that.
 
 ### Cases
 

@@ -1,0 +1,206 @@
+#include "base/arena.h"
+#include "base/memory.h"
+#include "base/result.h"
+#include "blinky.h"
+#include "blinky_grammars.h"
+#include "edit/cursor.h"
+#include "edit/editor.h"
+#include "rules/grammar.h"
+#include "rules/names.h"
+#include "test.h"
+#include "text/app.h"
+#include "text/document.h"
+#include "text/reader.h"
+
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+#include <stdlib.h>
+#include <string.h>
+
+#define TEXT_MAX 512U
+#define LINES_MAX 6U
+#define ROUNDS 2000U
+
+typedef struct world {
+    app_memory memory;
+    bk_languages *languages;
+    bk_document *document;
+    void *place;
+    uint64_t bytes;
+    bk_editor editor;
+} world;
+
+// An editor of C, which has marks of lines and of blocks, or of HTML, which only has blocks, or of
+// no language with `language` NULL.
+static void world_open(world *self, const char *text, const char *language, uint32_t line_max) {
+    self->memory = (app_memory){.allocations = 0};
+    const blk_grammar *grammars[] = {blk_grammar_c(), blk_grammar_html()};
+    const blk_allocator allocator = app_allocator(&self->memory);
+    TEST_CHECK(bk_languages_create(&allocator, grammars, 2, &self->languages) == BK_OK);
+    self->document = app_document(&self->memory, text, TEXT_MAX);
+    const bk_editor_options options = {.document = self->document,
+        .cursors_max = 4,
+        .edits_max = 32,
+        .text_bytes_max = 64,
+        .undo_groups_max = 8,
+        .undo_selections_max = 16,
+        .line_bytes_max = line_max,
+        .pattern_ways_max = 1024,
+        .pattern_marks_words = 256,
+        .closed_max = 4,
+        .compose_bytes_max = 256,
+        .settings = {.tab_size = 4,
+            .indent_size = 4,
+            .cursors_limit = 4,
+            .page_size = 2,
+            .is_inserting_spaces = true,
+            .is_merging_overlaps = true,
+            .is_comment_spaced = true,
+            .is_comment_skipping_blank = true}};
+    bk_arena arena = bk_arena_measure();
+    (void)bk_editor_create(&arena, &options);
+    self->bytes = arena.used_bytes;
+    self->place = aligned_alloc(64, (size_t)((self->bytes + 63U) / 64U * 64U));
+    TEST_CHECK(self->place != NULL);
+    arena = bk_arena_open(self->place, self->bytes);
+    self->editor = bk_editor_create(&arena, &options);
+    bk_arena_seal(&arena);
+    if (language == NULL) return;
+    const bk_name name = {.text = (const uint8_t *)language, .size = (uint32_t)strlen(language)};
+    bk_editor_language(&self->editor, self->languages, bk_languages_find(self->languages, name));
+}
+
+static void world_close(world *self) {
+    bk_memory_allow(self->place, self->bytes);
+    free(self->place);
+    TEST_CHECK(bk_document_destroy(self->document) == BK_OK);
+    bk_languages_destroy(self->languages);
+}
+
+static bk_selection between(uint32_t anchor_line, uint32_t anchor, uint32_t line, uint32_t place) {
+    return (bk_selection){.anchor = {.line = {anchor_line}, .column = anchor},
+        .place = {.line = {line}, .column = place}};
+}
+
+static bk_result world_do(world *self, bk_selection selection, bk_do_kind kind) {
+    (void)bk_editor_select(&self->editor, &selection, 1);
+    const bk_do command = {.kind = kind, .comment_way = BK_COMMENT_TOGGLE};
+    return bk_editor_do(&self->editor, &command).result;
+}
+
+static void selection_check(const world *self, bk_selection wanted) {
+    const bk_selection have = bk_cursor_selection(&self->editor.cursors.cursors[0]);
+    TEST_CHECK(bk_spot_is_same(have.anchor, wanted.anchor));
+    TEST_CHECK(bk_spot_is_same(have.place, wanted.place));
+}
+
+// The marks go at the column of the least indented line, and the same action takes them away.
+static void line_comments_come_and_go(void) {
+    world wide;
+    world_open(&wide, "int a;\n\n  int b;", "c", 64);
+    const bk_reader reader = bk_document_reader(wide.document);
+    TEST_CHECK(world_do(&wide, between(0, 0, 2, 8), BK_DO_LINE_COMMENT) == BK_OK);
+    app_text_check(&reader, "// int a;\n\n//   int b;");
+    TEST_CHECK(world_do(&wide, between(0, 0, 2, 11), BK_DO_LINE_COMMENT) == BK_OK);
+    app_text_check(&reader, "int a;\n\n  int b;");
+    world_close(&wide);
+}
+
+// Marks of blocks go around a selection and stay out of it, and go again.
+static void block_comments_come_and_go(void) {
+    world wide;
+    world_open(&wide, "abc", "c", 64);
+    const bk_reader reader = bk_document_reader(wide.document);
+    TEST_CHECK(world_do(&wide, between(0, 1, 0, 2), BK_DO_BLOCK_COMMENT) == BK_OK);
+    app_text_check(&reader, "a/* b */c");
+    selection_check(&wide, between(0, 4, 0, 5));
+    TEST_CHECK(world_do(&wide, between(0, 4, 0, 5), BK_DO_BLOCK_COMMENT) == BK_OK);
+    app_text_check(&reader, "abc");
+    selection_check(&wide, between(0, 1, 0, 2));
+    // An empty selection gets both marks, and the cursor goes between them.
+    TEST_CHECK(world_do(&wide, between(0, 3, 0, 3), BK_DO_BLOCK_COMMENT) == BK_OK);
+    app_text_check(&reader, "abc/*  */");
+    selection_check(&wide, between(0, 6, 0, 6));
+    world_close(&wide);
+}
+
+// A language without line comments takes the line in a block, and without a language nothing
+// changes.
+static void without_marks_of_lines(void) {
+    world wide;
+    world_open(&wide, "  x", "html", 64);
+    const bk_reader reader = bk_document_reader(wide.document);
+    TEST_CHECK(world_do(&wide, between(0, 3, 0, 3), BK_DO_LINE_COMMENT) == BK_OK);
+    app_text_check(&reader, "  <!-- x -->");
+    world_close(&wide);
+    world_open(&wide, "  x", NULL, 64);
+    const bk_reader plain = bk_document_reader(wide.document);
+    TEST_CHECK(world_do(&wide, between(0, 3, 0, 3), BK_DO_LINE_COMMENT) == BK_NOTHING_TO_DO);
+    TEST_CHECK(world_do(&wide, between(0, 3, 0, 3), BK_DO_BLOCK_COMMENT) == BK_NOTHING_TO_DO);
+    app_text_check(&plain, "  x");
+    world_close(&wide);
+}
+
+// Marks of blocks are looked for in whole lines, so a line longer than `line_bytes_max` changes
+// nothing.
+static void a_long_line_is_a_limit(void) {
+    world wide;
+    world_open(&wide, "0123456789 0123456789", "html", 16);
+    const bk_reader reader = bk_document_reader(wide.document);
+    TEST_CHECK(world_do(&wide, between(0, 0, 0, 3), BK_DO_LINE_COMMENT) == BK_LIMIT_REACHED);
+    TEST_CHECK(world_do(&wide, between(0, 0, 0, 3), BK_DO_BLOCK_COMMENT) == BK_LIMIT_REACHED);
+    app_text_check(&reader, "0123456789 0123456789");
+    world_close(&wide);
+}
+
+// Random lines without marks: a comment of all of them, and another, leave them as they were, and
+// so does undo.
+static void two_toggles_change_nothing(void) {
+    static const char *const pieces[] = {"a", "b c", " ", "\t", "  ", "x;"};
+    uint32_t state = 7;
+    for (uint32_t round = 0; round < ROUNDS; round += 1) {
+        char text[TEXT_MAX] = "";
+        size_t size = 0;
+        state = (state * 1103515245U) + 12345U;
+        const uint32_t lines = 1U + ((state >> 8U) % LINES_MAX);
+        for (uint32_t line = 0; line < lines; line += 1) {
+            if (line > 0) text[size++] = '\n';
+            state = (state * 1103515245U) + 12345U;
+            for (uint32_t count = (state >> 8U) % 4U; count > 0; count -= 1) {
+                state = (state * 1103515245U) + 12345U;
+                const char *piece = pieces[(state >> 8U) % 6U];
+                const size_t bytes = strlen(piece);
+                if (size + bytes + 2U > TEXT_MAX) abort();
+                (void)memcpy(&text[size], piece, bytes);
+                size += bytes;
+            }
+        }
+        text[size] = '\0';
+        world wide;
+        world_open(&wide, text, "c", 64);
+        const bk_reader reader = bk_document_reader(wide.document);
+        const char *last = strrchr(text, '\n');
+        const size_t last_bytes = last == NULL ? size : size - (size_t)(last - text) - 1U;
+        const bk_selection all = between(0, 0, lines - 1U, (uint32_t)last_bytes);
+        TEST_CHECK(world_do(&wide, all, BK_DO_LINE_COMMENT) == BK_OK);
+        TEST_CHECK(world_do(&wide, all, BK_DO_LINE_COMMENT) == BK_OK);
+        app_text_check(&reader, text);
+        const bk_do undo = {.kind = BK_DO_UNDO};
+        (void)bk_editor_do(&wide.editor, &undo);
+        (void)bk_editor_do(&wide.editor, &undo);
+        app_text_check(&reader, text);
+        world_close(&wide);
+    }
+}
+
+int main(void) {
+    static const test_case cases[] = {
+        TEST_CASE(line_comments_come_and_go),
+        TEST_CASE(block_comments_come_and_go),
+        TEST_CASE(without_marks_of_lines),
+        TEST_CASE(a_long_line_is_a_limit),
+        TEST_CASE(two_toggles_change_nothing),
+    };
+    return test_run(cases, sizeof(cases) / sizeof(cases[0]));
+}

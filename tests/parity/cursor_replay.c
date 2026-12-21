@@ -155,9 +155,68 @@ static void name_read(const json *record, uint32_t node, char *name) {
     name[size] = '\0';
 }
 
+// Blocks that went back, for the next ones of the same size: each test makes documents and editors
+// of megabytes with the same limits, and a block that goes back to the system and comes again
+// takes most of the time under the sanitizers.
+#define SPARE_MAX 16U
+static struct {
+    void *blocks[SPARE_MAX];
+    uint64_t bytes[SPARE_MAX];
+    uint32_t count;
+} spare;
+
+// A block of `bytes` that nobody has written yet, as far as MemorySanitizer knows.
+static void *block_take(uint64_t bytes) {
+    for (uint32_t index = spare.count; index > 0; index -= 1) {
+        if (spare.bytes[index - 1U] != bytes) continue;
+        void *block = spare.blocks[index - 1U];
+        spare.count -= 1;
+        spare.blocks[index - 1U] = spare.blocks[spare.count];
+        spare.bytes[index - 1U] = spare.bytes[spare.count];
+        bk_memory_allow(block, bytes);
+        bk_memory_undefined(block, bytes);
+        return block;
+    }
+    return aligned_alloc(64, (size_t)((bytes + 63U) / 64U * 64U));
+}
+
+static void block_give(void *block, uint64_t bytes) {
+    if (spare.count == SPARE_MAX) {
+        free(block);
+        return;
+    }
+    // Until it comes again, touching it is an error, as in the quarantine of AddressSanitizer.
+    bk_memory_forbid(block, bytes);
+    spare.blocks[spare.count] = block;
+    spare.bytes[spare.count] = bytes;
+    spare.count += 1;
+}
+
+static void *replay_allocate(void *context, uint64_t size_bytes, uint64_t alignment_bytes) {
+    app_memory *memory = context;
+    memory->allocations += 1;
+    memory->alive += 1;
+    TEST_CHECK(alignment_bytes == BK_ARENA_ALIGNMENT_BYTES_MAX);
+    return block_take(size_bytes);
+}
+
+static void replay_release(
+    void *context, void *released, uint64_t size_bytes, uint64_t alignment_bytes) {
+    app_memory *memory = context;
+    TEST_CHECK(memory->alive > 0);
+    TEST_CHECK(alignment_bytes == BK_ARENA_ALIGNMENT_BYTES_MAX);
+    memory->alive -= 1;
+    block_give(released, size_bytes);
+}
+
+static blk_allocator replay_allocator(app_memory *memory) {
+    return (blk_allocator){
+        .context = memory, .allocate = replay_allocate, .release = replay_release};
+}
+
 static bk_document *document_make(const char *text, uint32_t text_bytes, app_memory *memory) {
     const bk_document_options options = {
-        .allocator = app_allocator(memory),
+        .allocator = replay_allocator(memory),
         .limits = {.text_bytes_max = 1U << 20U,
             .undo_records_max = 1000,
             .edits_max = 1U << 14U,
@@ -178,7 +237,7 @@ static void model_close(model *closed) {
 static void editor_close(editor_slot *closed) {
     if (closed->memory != NULL) {
         bk_memory_allow(closed->memory, closed->memory_bytes);
-        free(closed->memory);
+        block_give(closed->memory, closed->memory_bytes);
     }
     *closed = (editor_slot){.name = ""};
 }
@@ -197,6 +256,8 @@ static bk_editor_settings settings_of(const model *of) {
         .auto_indent = BK_LEVEL_FULL,
         .is_overtyping_paste = true,
         .is_cutting_lines = true,
+        .is_comment_spaced = true,
+        .is_comment_skipping_blank = true,
     };
 }
 
@@ -220,7 +281,7 @@ static void editor_open(editor_slot *slot, model *of, const bk_editor_settings *
     bk_arena arena = bk_arena_measure();
     (void)bk_editor_create(&arena, &options);
     slot->memory_bytes = arena.used_bytes;
-    slot->memory = aligned_alloc(64, (size_t)((arena.used_bytes + 63U) / 64U * 64U));
+    slot->memory = block_take(slot->memory_bytes);
     TEST_CHECK(slot->memory != NULL);
     arena = bk_arena_open(slot->memory, slot->memory_bytes);
     slot->editor = bk_editor_create(&arena, &options);
@@ -364,6 +425,13 @@ static const char *const case_commands[] = {
     [BK_CASE_KEBAB] = "editor.action.transformToKebabcase",
 };
 
+// The actions of `comment.ts`.
+static const char *const line_comment_commands[] = {
+    [BK_COMMENT_TOGGLE] = "editor.action.commentLine",
+    [BK_COMMENT_ADD] = "editor.action.addCommentLine",
+    [BK_COMMENT_REMOVE] = "editor.action.removeCommentLine",
+};
+
 typedef struct word_command {
     const char *name;
     bk_do_kind kind;
@@ -483,6 +551,16 @@ static bool command_read(
         command->is_down = line_commands[index].is_down;
         return true;
     }
+    if (json_is_text(record, name, "editor.action.blockComment")) {
+        command->kind = BK_DO_BLOCK_COMMENT;
+        return true;
+    }
+    for (uint32_t way = 0; way < 3U; way += 1) {
+        if (!json_is_text(record, name, line_comment_commands[way])) continue;
+        command->kind = BK_DO_LINE_COMMENT;
+        command->comment_way = (bk_comment_way)way;
+        return true;
+    }
     for (uint32_t way = 0; way < sizeof(case_commands) / sizeof(case_commands[0]); way += 1) {
         if (!json_is_text(record, name, case_commands[way])) continue;
         command->kind = BK_DO_CASE;
@@ -527,7 +605,7 @@ static void reason_add(const char *kind, const json *record, uint32_t name) {
 static const char *const editor_options[] = {"stickyTabStops", "multiCursorMergeOverlapping",
     "multiCursorLimit", "useTabStops", "autoIndent", "autoClosingBrackets", "autoClosingQuotes",
     "autoClosingComments", "autoClosingOvertype", "autoClosingDelete", "autoSurround",
-    "multiCursorPaste", "emptySelectionClipboard", "overtypeOnPaste", "wordSeparators"};
+    "multiCursorPaste", "emptySelectionClipboard", "overtypeOnPaste", "wordSeparators", "comments"};
 
 static bool editor_options_known(const json *record, uint32_t options) {
     if (is_null(record, options)) return true;
@@ -605,6 +683,21 @@ static bool made_read(
     } else if (json_is_text(record, name, "SortLinesCommand")) {
         made.kind = BK_DO_SORT_LINES;
         made.is_down = flag_of(record, fields, "descending");
+    } else if (json_is_text(record, name, "LineCommentCommand")) {
+        // The commands of one selection; `ignoreFirstLine` only comes with more.
+        if (flag_of(record, fields, "ignoreFirstLine")) return false;
+        made.kind = BK_DO_LINE_COMMENT;
+        const int64_t way = number(record, json_member(record, fields, "type"));
+        made.comment_way = (bk_comment_way)way;
+        if (settings != NULL) {
+            settings->indent_size = (uint32_t)number(
+                record, json_member(record, fields, "indentSize"));
+            settings->is_comment_spaced = flag_of(record, fields, "insertSpace");
+            settings->is_comment_skipping_blank = flag_of(record, fields, "ignoreEmptyLines");
+        }
+    } else if (json_is_text(record, name, "BlockCommentCommand")) {
+        made.kind = BK_DO_BLOCK_COMMENT;
+        if (settings != NULL) settings->is_comment_spaced = flag_of(record, fields, "insertSpace");
     } else if (json_is_text(record, name, "MoveCaretCommand")) {
         made.kind = flag_of(record, fields, "isMovingLeft") ? BK_DO_CARET_LEFT : BK_DO_CARET_RIGHT;
     } else {
@@ -692,7 +785,7 @@ static void languages_open(const json *record, uint32_t steps) {
     self.languages = NULL;
     if (count == 0) return;
     self.languages_memory = (app_memory){.allocations = 0};
-    const blk_allocator allocator = app_allocator(&self.languages_memory);
+    const blk_allocator allocator = replay_allocator(&self.languages_memory);
     TEST_CHECK(bk_languages_create(&allocator, registered, count, &self.languages) == BK_OK);
 }
 
@@ -861,6 +954,13 @@ static void editor_options_read(
     const uint32_t lines = json_member(record, options, "emptySelectionClipboard");
     if (lines != JSON_NONE)
         settings->is_cutting_lines = flag_of(record, options, "emptySelectionClipboard");
+    const uint32_t comments = json_member(record, options, "comments");
+    if (comments != JSON_NONE) {
+        if (json_member(record, comments, "insertSpace") != JSON_NONE)
+            settings->is_comment_spaced = flag_of(record, comments, "insertSpace");
+        if (json_member(record, comments, "ignoreEmptyLines") != JSON_NONE)
+            settings->is_comment_skipping_blank = flag_of(record, comments, "ignoreEmptyLines");
+    }
     const uint32_t overtype = json_member(record, options, "overtypeOnPaste");
     if (overtype != JSON_NONE)
         settings->is_overtyping_paste = flag_of(record, options, "overtypeOnPaste");
@@ -1229,6 +1329,11 @@ int main(int argc, char **argv) {
         self.models[index] = (model){.name = ""};
     grammars_load(TEST_PARITY_FOLDER "/recorded/cursor-languages.jsonl");
     const totals counts = file_play(path);
+    for (uint32_t index = 0; index < spare.count; index += 1) {
+        bk_memory_allow(spare.blocks[index], spare.bytes[index]);
+        free(spare.blocks[index]);
+    }
+    spare.count = 0;
     printf("%u tests, %u played, %u failed\n", counts.tests, counts.played, counts.failed);
     if (argc > 2) reasons_print();
     return counts.failed == 0 ? EXIT_SUCCESS : EXIT_FAILURE;

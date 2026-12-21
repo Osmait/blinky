@@ -222,7 +222,7 @@ static int32_t lines_compare_cursors(void *context, uint32_t a, uint32_t b) {
     return bk_spot_compare(bk_selection_last(&a_selection), bk_selection_last(&b_selection));
 }
 
-static const uint32_t *lines_cursors_in_order(bk_editor *editor) {
+const uint32_t *bk_lines_cursors_in_order(bk_editor *editor) {
     const uint32_t count = editor->cursors.count;
     BK_ASSERT(count > 0);
     uint32_t *order = editor->cursor_order;
@@ -395,7 +395,7 @@ static bk_done lines_copy_lines(bk_editor *editor, const bk_moves *moves, bool i
     const uint32_t count = editor->cursors.count;
     BK_ASSERT(count > 0);
     BK_ASSERT(count <= editor->cursors.count_max);
-    const uint32_t *order = lines_cursors_in_order(editor);
+    const uint32_t *order = bk_lines_cursors_in_order(editor);
     // The second half of the order says which cursors copy nothing.
     uint32_t *ignored = &editor->cursor_order[editor->cursors.count_max];
     for (uint32_t at = 0; at < count; at += 1) ignored[at] = 0;
@@ -1139,7 +1139,7 @@ static void lines_edge_cursor(bk_editor *editor, bk_spot spot, bool is_primary, 
 // meet, go; each cursor goes to the start of its range, the one of the primary cursor first.
 static bk_done lines_delete_to_edge(bk_editor *editor, const bk_moves *moves, bool is_right) {
     const uint32_t count = editor->cursors.count;
-    const uint32_t *order = lines_cursors_in_order(editor);
+    const uint32_t *order = bk_lines_cursors_in_order(editor);
     BK_ASSERT(count > 0);
     const bk_selection primary_before = lines_cursor(editor, 0);
     bk_lines_edits_start(editor);
@@ -1187,7 +1187,7 @@ static bk_done lines_delete_to_edge(bk_editor *editor, const bk_moves *moves, bo
 static uint32_t lines_join_groups(bk_editor *editor, bk_selection *primary, bk_selection *groups) {
     const uint32_t count = editor->cursors.count;
     BK_ASSERT(count > 0);
-    const uint32_t *order = lines_cursors_in_order(editor);
+    const uint32_t *order = bk_lines_cursors_in_order(editor);
     uint32_t left = 0;
     bk_selection previous = lines_cursor(editor, order[0]);
     for (uint32_t at = 1; at < count; at += 1) {

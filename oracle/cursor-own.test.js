@@ -14,6 +14,8 @@ import { DeleteWordPartLeft } from '/out/vs/editor/contrib/wordPartOperations/br
 import {
 	CamelCaseAction, KebabCaseAction, LowerCaseAction, PascalCaseAction, SnakeCaseAction, TitleCaseAction, UpperCaseAction,
 } from '/out/vs/editor/contrib/linesOperations/browser/linesOperations.js';
+import { EditorExtensionsRegistry } from '/out/vs/editor/browser/editorExtensions.js';
+import '/out/vs/editor/contrib/comment/browser/comment.js';
 
 const pairs = {
 	brackets: [['(', ')'], ['[', ']'], ['{', '}']],
@@ -209,6 +211,68 @@ suite('Blinky: case', () => {
 					editor.setSelection(new Selection(line, column, line, column));
 					new Action().run(null, editor);
 				});
+			}
+		});
+	}
+});
+
+// Languages with marks of comments: of lines and blocks, of lines at the start and blocks, and of blocks alone.
+const commentLanguages = {
+	ownComments: { comments: { lineComment: '//', blockComment: ['/*', '*/'] } },
+	ownNoIndent: { comments: { lineComment: { comment: '#', noIndent: true }, blockComment: ['<!--', '-->'] } },
+	ownBlocks: { comments: { blockComment: ['<!--', '-->'] } },
+};
+const commentPieces = ['a', 'b c', 'é', '😀', ' ', '  ', '\t', '//', '// ', '/*', '*/', '/* x */', '#', '# ', '<!--', '-->',
+	'<!-- y -->', 'A'];
+const commentActions = ['editor.action.commentLine', 'editor.action.addCommentLine', 'editor.action.removeCommentLine',
+	'editor.action.blockComment'];
+
+function commentCases(count, seed) {
+	let state = seed;
+	const next = limit => {
+		state = (Math.imul(state, 1103515245) + 12345) >>> 0;
+		return (state >>> 8) % limit;
+	};
+	return Array.from({ length: count }, () => {
+		const lines = Array.from({ length: 1 + next(5) }, () => {
+			let line = ['', ' ', '  ', '    ', '\t', ' \t', '\t  '][next(7)];
+			for (let size = next(4); size > 0; size--) { line += commentPieces[next(commentPieces.length)]; }
+			return line;
+		});
+		const ends = Array.from({ length: 2 * (1 + next(3)) }, () => [1 + next(lines.length), next(1000)]);
+		return {
+			text: lines.join('\n'), ends, language: Object.keys(commentLanguages)[next(3)],
+			comments: { insertSpace: next(4) !== 0, ignoreEmptyLines: next(4) !== 0 },
+		};
+	});
+}
+
+suite('Blinky: comments', () => {
+	for (const [index, { text, ends, language, comments }] of commentCases(80, 11).entries()) {
+		test(`comments ${index}`, () => {
+			for (const id of commentActions) {
+				const disposables = new DisposableStore();
+				const services = createCodeEditorServices(disposables);
+				services.invokeFunction(accessor => {
+					disposables.add(accessor.get(ILanguageService).registerLanguage({ id: language }));
+					disposables.add(accessor.get(ILanguageConfigurationService).register(language, commentLanguages[language]));
+				});
+				const model = disposables.add(instantiateTextModel(services, text, language));
+				const editor = disposables.add(instantiateTestCodeEditor(services, model, { comments }));
+				try {
+					// Columns between letters, never inside one.
+					const spot = ([line, place]) => {
+						const letters = [...model.getLineContent(line)];
+						return [line, 1 + letters.slice(0, place % (letters.length + 1)).join('').length];
+					};
+					const selections = [];
+					for (let at = 0; at < ends.length; at += 2) {
+						selections.push(new Selection(...spot(ends[at]), ...spot(ends[at + 1])));
+					}
+					editor.setSelections(selections);
+					const action = EditorExtensionsRegistry.getEditorActions().find(each => each.id === id);
+					services.invokeFunction(accessor => action.run(accessor, editor));
+				} finally { disposables.dispose(); }
 			}
 		});
 	}
