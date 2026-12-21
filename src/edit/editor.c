@@ -729,7 +729,7 @@ static bk_done editor_run(bk_editor *editor, const bk_do *command) {
         // The cursor goes where its anchors go.
         done = bk_trim_do(editor, command);
     } else if (command->kind >= BK_DO_INDENTATION_TO_SPACES &&
-               command->kind <= BK_DO_REINDENT_SELECTED) {
+               command->kind <= BK_DO_INDENT_PASTED) {
         // The cursor goes where its anchors go.
         done = bk_indentation_do(editor, command);
     } else {

@@ -9,10 +9,14 @@
 #include "edit/executor.h"
 #include "edit/indent.h"
 #include "edit/moves.h"
+#include "edit/tokens.h"
 #include "edit/typing.h"
+#include "rules/language.h"
+#include "text/anchors.h"
 #include "text/blocks.h"
 #include "text/document.h"
 #include "text/edit.h"
+#include "text/letters.h"
 #include "text/positions.h"
 #include "text/reader.h"
 
@@ -204,10 +208,189 @@ static bk_done reindent_do(bk_editor *editor, const bk_do *command) {
     return done;
 }
 
+// Indentation of a paste -------------------------------------------------------------------------
+
+// Whether the bytes of a line from `from` up to `to` are whitespace of JavaScript, as `trim`.
+static bool pasted_is_blank(const bk_moves *moves, bk_line line, uint32_t from, uint32_t to) {
+    BK_ASSERT(from <= to);
+    BK_ASSERT(to <= bk_moves_line_bytes(moves, line));
+    const uint32_t start = bk_line_start(moves->reader, line).of[BK_SUM_BYTES];
+    bk_letters letters = bk_letters_open(moves->reader, (bk_byte){start + from});
+    uint32_t point = 0;
+    while (letters.place.at < start + to && bk_letters_next(&letters, &point)) {
+        if (!bk_indent_is_space(point)) return false;
+    }
+    return true;
+}
+
+// `rangeContainsOnlyWhitespaceCharacters`. Between the first line and the last, only spaces and
+// tabs, as `getLineFirstNonWhitespaceColumn`.
+static bool pasted_is_whitespace(const bk_moves *moves, bk_spot first, bk_spot last) {
+    BK_ASSERT(bk_spot_compare(first, last) <= 0);
+    BK_ASSERT(last.line.at < bk_line_count(moves->reader));
+    if (first.line.at == last.line.at) {
+        return pasted_is_blank(moves, first.line, first.column, last.column);
+    }
+    if (!pasted_is_blank(moves, first.line, first.column, bk_moves_line_bytes(moves, first.line))) {
+        return false;
+    }
+    for (uint32_t line = first.line.at + 1U; line < last.line.at; line += 1) {
+        if (bk_moves_first_text(moves, (bk_line){line}) != UINT32_MAX) return false;
+    }
+    return pasted_is_blank(moves, last.line, 0, last.column);
+}
+
+// `getStandardTokenTypeAtPosition` is a string, at `spot`. False if the tokens are not ready.
+static bool pasted_is_string(bk_editor *editor, bk_spot spot, bool *is_string) {
+    const bk_token *tokens = NULL;
+    uint32_t count = 0;
+    if (!bk_tokens_ask_line(&editor->ask, spot.line.at, &tokens, &count)) return false;
+    BK_ASSERT(count > 0);
+    uint32_t index = 0;
+    while (index + 1U < count && tokens[index + 1U].start <= spot.column) index += 1;
+    BK_ASSERT(tokens[index].start <= spot.column || index == 0);
+    *is_string = tokens[index].kind == BK_CODE_STRING;
+    return true;
+}
+
+// The edit of the indentation of a line, as `generateIndent` of `count`, if its text changes.
+static void pasted_line(bk_editor *editor, const bk_moves *moves, uint32_t line, int64_t count) {
+    BK_ASSERT(line < bk_line_count(moves->reader));
+    BK_ASSERT(editor->executor.commands_count == 1U);
+    const uint32_t lead = bk_moves_first_text(moves, (bk_line){line}) == UINT32_MAX
+                              ? bk_moves_line_bytes(moves, (bk_line){line})
+                              : bk_moves_first_text(moves, (bk_line){line});
+    const uint32_t bytes = bk_indent_generate(&editor->settings, count, NULL);
+    uint8_t *text = bk_executor_text(&editor->executor, bytes == 0 ? 1U : bytes);
+    if (text == NULL) return;
+    (void)bk_indent_generate(&editor->settings, count, text);
+    const bk_selection range = {.anchor = {{line}, 0}, .place = {{line}, lead}};
+    bk_executor_add(&editor->executor, moves->reader, range, text, bytes, false);
+    if (bytes == 0) bk_executor_text_less(&editor->executor, 1U);
+}
+
+// The first line of a paste, when only whitespace is before it: the edit of its indentation by the
+// rules, in `edits`. The view has its text after that edit. False if nothing more is done.
+static bool pasted_first(bk_editor *editor, const bk_moves *moves, uint32_t line,
+    bk_indent_view *view, uint32_t *edits) {
+    BK_ASSERT(line < bk_line_count(moves->reader));
+    BK_ASSERT(*edits == 0);
+    const bk_indent_view same = {.line = UINT32_MAX, .shifted_first = 1, .shifted_last = 0};
+    uint32_t good = 0;
+    if (!bk_indent_good_moved(editor, moves, &same, line, &good)) return !editor->ask.has_need;
+    const uint32_t old = bk_indent_count(editor, moves, line);
+    if (good == old) {
+        // The first line was right, and its rules say nothing of the lines after it.
+        uint32_t indents = 0;
+        (void)bk_indent_metadata(editor, moves, line, &indents);
+        return indents != 0 && indents != BK_LINE_INDENTS_NEVER;
+    }
+    pasted_line(editor, moves, line, good);
+    *edits = 1;
+    // The line as it would be, for the rules of the next one.
+    const uint32_t bytes = bk_moves_line_bytes(moves, (bk_line){line});
+    const uint32_t first = bk_moves_first_text(moves, (bk_line){line});
+    const uint32_t lead = first == UINT32_MAX ? bytes : first;
+    const uint32_t indent = bk_indent_generate(&editor->settings, good, NULL);
+    uint8_t *text = bk_executor_text(&editor->executor, indent + bytes - lead + 1U);
+    if (text == NULL) return false;
+    (void)bk_indent_generate(&editor->settings, good, text);
+    const uint32_t start = bk_line_start(moves->reader, (bk_line){line}).of[BK_SUM_BYTES];
+    (void)bk_reader_copy(moves->reader, (bk_byte){start + lead}, &text[indent], bytes - lead);
+    *view = (bk_indent_view){.line = line,
+        .source = line,
+        .text = {.text = text, .size = indent + bytes - lead},
+        .has_text = true,
+        .shifted_first = 1,
+        .shifted_last = 0};
+    return true;
+}
+
+// The lines after the first one go as far as the rules move the first of them that is not blank.
+static void pasted_rest(bk_editor *editor, const bk_moves *moves, uint32_t line, uint32_t last,
+    const bk_indent_view *view) {
+    BK_ASSERT(line <= last);
+    BK_ASSERT(last < bk_line_count(moves->reader));
+    while (line < last && pasted_is_blank(moves, (bk_line){line + 1U}, 0,
+                              bk_moves_line_bytes(moves, (bk_line){line + 1U}))) {
+        line += 1;
+    }
+    if (line == last) return;
+    uint32_t good = 0;
+    if (!bk_indent_good_moved(editor, moves, view, line + 1U, &good)) return;
+    const int64_t offset = (int64_t)good - bk_indent_count(editor, moves, line + 1U);
+    if (offset == 0) return;
+    for (uint32_t at = line + 1U; at <= last && !editor->executor.is_over; at += 1) {
+        pasted_line(editor, moves, at, (int64_t)bk_indent_count(editor, moves, at) + offset);
+    }
+}
+
+// `AutoIndentOnPaste.trigger`, of one cursor: the edits of the indentation of the lines of a range,
+// as `AutoIndentOnPasteCommand`, in one group of undo.
+static bk_done pasted_do(bk_editor *editor, const bk_do *command) {
+    BK_ASSERT(command->selections_count == 1U);
+    BK_ASSERT(command->selections != NULL);
+    if (editor->cursors.count > 1U) return (bk_done){.result = BK_NOTHING_TO_DO};
+    const bk_reader reader = bk_document_reader(editor->document);
+    const bk_moves moves = {.reader = &reader, .tab_size = editor->settings.tab_size};
+    const bk_spot first = bk_selection_first(&command->selections[0]);
+    const bk_spot last = bk_selection_last(&command->selections[0]);
+    if (pasted_is_whitespace(&moves, first, last)) return (bk_done){.result = BK_NOTHING_TO_DO};
+    // `isCheapToTokenize` of its first line: without tokens it does nothing.
+    if (command->is_without_tokens || !bk_indent_has_rules(editor)) {
+        return (bk_done){.result = BK_NOTHING_TO_DO};
+    }
+    bool is_first_string = false;
+    bool is_last_string = false;
+    if (!editor->settings.is_indenting_pasted_strings) {
+        if (!pasted_is_string(editor, first, &is_first_string)) {
+            return (bk_done){.result = BK_NEEDS_TOKENS};
+        }
+        if (!pasted_is_string(editor, last, &is_last_string)) {
+            return (bk_done){.result = BK_NEEDS_TOKENS};
+        }
+        if (is_first_string || is_last_string) return (bk_done){.result = BK_NOTHING_TO_DO};
+    }
+    const bk_token *tokens = NULL;
+    uint32_t count = 0;
+    if (!bk_tokens_ask_line(&editor->ask, first.line.at, &tokens, &count)) {
+        return (bk_done){.result = BK_NEEDS_TOKENS};
+    }
+    bk_executor_start(&editor->executor);
+    const bk_selection primary = bk_cursor_selection(&editor->cursors.cursors[0]);
+    bk_executor_command(&editor->executor, primary, BK_AFTER_TRACKED);
+    bk_indent_view view = {.line = UINT32_MAX, .shifted_first = 1, .shifted_last = 0};
+    uint32_t edits = 0;
+    bool goes_on = true;
+    if (pasted_is_blank(&moves, first.line, 0, first.column)) {
+        goes_on = pasted_first(editor, &moves, first.line.at, &view, &edits);
+    }
+    if (goes_on && !editor->ask.has_need)
+        pasted_rest(editor, &moves, first.line.at, last.line.at, &view);
+    if (editor->ask.has_need) return (bk_done){.result = BK_NEEDS_TOKENS};
+    if (!goes_on) return (bk_done){.result = BK_NOTHING_TO_DO};
+    const bk_command *made = &editor->executor.commands[0];
+    if (made->count == 0 && !editor->executor.is_over) return (bk_done){.result = BK_NOTHING_TO_DO};
+    // One edit next to an empty selection keeps it on the side away from the edit.
+    if (made->count == 1U && bk_spot_is_same(primary.anchor, primary.place)) {
+        const bk_operation *operation = &editor->executor.operations[made->first];
+        if (bk_spot_is_same(operation->first, primary.place)) {
+            bk_executor_track_side(&editor->executor, BK_SIDE_BEFORE);
+        } else if (bk_spot_is_same(operation->last, primary.place)) {
+            bk_executor_track_side(&editor->executor, BK_SIDE_AFTER);
+        }
+    }
+    bk_document_group_close(editor->document);
+    const bk_done done = bk_typing_run(editor, BK_EDIT_OTHER);
+    bk_document_group_close(editor->document);
+    return done;
+}
+
 bk_done bk_indentation_do(bk_editor *editor, const bk_do *command) {
     if (command->kind == BK_DO_REINDENT || command->kind == BK_DO_REINDENT_SELECTED) {
         return reindent_do(editor, command);
     }
+    if (command->kind == BK_DO_INDENT_PASTED) return pasted_do(editor, command);
     const bool to_spaces = command->kind == BK_DO_INDENTATION_TO_SPACES;
     BK_ASSERT(to_spaces || command->kind == BK_DO_INDENTATION_TO_TABS);
     BK_ASSERT(editor->cursors.count > 0);

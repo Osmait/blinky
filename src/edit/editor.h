@@ -46,6 +46,9 @@ typedef struct bk_editor_settings {
     bool is_trimming; // As `trimAutoWhitespace` of the model: the indentation that the editor added
                       // goes when the cursor leaves its line. True.
     bk_indent_level auto_indent; // As `autoIndent`. BK_LEVEL_FULL.
+    // As `autoIndentOnPasteWithinString`: a paste that starts or ends in a string is indented too.
+    // True.
+    bool is_indenting_pasted_strings;
     // Zero is the usual value of Monaco for each of these.
     bk_auto_close close_brackets;   // As `autoClosingBrackets`.
     bk_auto_close close_quotes;     // As `autoClosingQuotes`.
@@ -286,7 +289,8 @@ typedef enum bk_do_kind {
     BK_DO_INDENTATION_TO_TABS,   // `editor.action.indentationToTabs`.
     BK_DO_REINDENT,              // `editor.action.reindentlines`.
     BK_DO_REINDENT_SELECTED,     // `editor.action.reindentselectedlines`.
-    BK_DO_EDITS, // `executeEdits`: `edits` of the app, and then `selections` if any.
+    BK_DO_INDENT_PASTED, // `AutoIndentOnPaste.trigger`: of the range in `selections`, which is one.
+    BK_DO_EDITS,         // `executeEdits`: `edits` of the app, and then `selections` if any.
 } bk_do_kind;
 
 typedef struct bk_do {

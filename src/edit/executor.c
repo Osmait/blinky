@@ -109,6 +109,14 @@ void bk_executor_track(bk_executor *executor, bk_selection selection) {
     command->tracked = selection;
 }
 
+void bk_executor_track_side(bk_executor *executor, bk_side side) {
+    BK_ASSERT(executor->commands_count > 0);
+    bk_command *command = &executor->commands[executor->commands_count - 1U];
+    BK_ASSERT(executor_is_kept(command->after));
+    command->has_empty_side = true;
+    command->empty_side = side;
+}
+
 void bk_executor_give(bk_executor *executor, bk_selection selection) {
     BK_ASSERT(executor->commands_count > 0);
     bk_command *command = &executor->commands[executor->commands_count - 1U];
@@ -590,7 +598,8 @@ static void executor_keep(bk_executor *executor, bk_document *document) {
         bk_side sides[2] = {BK_SIDE_AFTER, BK_SIDE_BEFORE};
         if (bk_spot_is_same(first, last)) {
             const bk_spot end = {first.line, bk_moves_line_bytes(&moves, first.line)};
-            const bk_side side = bk_spot_is_same(first, end) ? BK_SIDE_BEFORE : BK_SIDE_AFTER;
+            bk_side side = bk_spot_is_same(first, end) ? BK_SIDE_BEFORE : BK_SIDE_AFTER;
+            if (command->has_empty_side) side = command->empty_side;
             sides[0] = side;
             sides[1] = side;
         }

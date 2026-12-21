@@ -288,6 +288,7 @@ static bk_editor_settings settings_of(const model *of) {
         .is_inserting_spaces = of->is_inserting_spaces,
         .is_sticky_tab_stops = false,
         .is_merging_overlaps = true,
+        .is_indenting_pasted_strings = true,
         .is_using_tab_stops = true,
         .is_trimming = of->is_trimming,
         .auto_indent = BK_LEVEL_FULL,
@@ -566,6 +567,25 @@ static bool cursor_move_read(const json *record, uint32_t args, bk_do *command) 
 }
 
 // The command of a step, or false if it is not here yet.
+static bk_selection selection_read(const json *record, const bk_editor *editor, uint32_t node) {
+    return (bk_selection){
+        .anchor = spot_of(
+            editor, number(record, at(record, node, 0)), number(record, at(record, node, 1))),
+        .place = spot_of(
+            editor, number(record, at(record, node, 2)), number(record, at(record, node, 3))),
+    };
+}
+
+// `trigger` of `AutoIndentOnPaste`, on a range that lives until the next step.
+static void pasted_read(
+    const json *record, const bk_editor *editor, uint32_t args, bk_do *command) {
+    static bk_selection pasted;
+    command->kind = BK_DO_INDENT_PASTED;
+    if (editor != NULL) pasted = selection_read(record, editor, args);
+    command->selections = &pasted;
+    command->selections_count = 1;
+}
+
 static bool command_read(
     const json *record, uint32_t step, const bk_editor *editor, bk_do *command) {
     const uint32_t name = at(record, step, 2);
@@ -573,6 +593,10 @@ static bool command_read(
     const bool has_args = !is_null(record, args);
     *command = (bk_do){.count = 1};
     if (json_is_text(record, name, "cursorMove")) return cursor_move_read(record, args, command);
+    if (json_is_text(record, name, "autoIndentOnPaste")) {
+        pasted_read(record, editor, args, command);
+        return true;
+    }
     if (json_is_text(record, name, "columnSelect")) {
         command->kind = BK_DO_COLUMN_SELECT;
         if (editor != NULL)
@@ -662,7 +686,7 @@ static const char *const editor_options[] = {"stickyTabStops", "multiCursorMerge
     "multiCursorLimit", "useTabStops", "autoIndent", "autoClosingBrackets", "autoClosingQuotes",
     "autoClosingComments", "autoClosingOvertype", "autoClosingDelete", "autoSurround",
     "multiCursorPaste", "emptySelectionClipboard", "overtypeOnPaste", "wordSeparators", "comments",
-    "readOnly"};
+    "readOnly", "autoIndentOnPaste", "autoIndentOnPasteWithinString"};
 
 static bool editor_options_known(const json *record, uint32_t options) {
     if (is_null(record, options)) return true;
@@ -1029,6 +1053,10 @@ static void editor_options_read(
     if (limit != JSON_NONE) settings->cursors_limit = (uint32_t)number(record, limit);
     const uint32_t indent = json_member(record, options, "autoIndent");
     if (indent != JSON_NONE) settings->auto_indent = auto_indent_of(record, indent);
+    if (json_member(record, options, "autoIndentOnPasteWithinString") != JSON_NONE) {
+        settings->is_indenting_pasted_strings = flag_of(
+            record, options, "autoIndentOnPasteWithinString");
+    }
     const uint32_t stops = json_member(record, options, "useTabStops");
     if (stops != JSON_NONE) settings->is_using_tab_stops = flag_of(record, options, "useTabStops");
     closing_options(record, options, settings);
@@ -1074,15 +1102,6 @@ static editor_slot *editor_of(const json *record, uint32_t step) {
     editor_slot *slot = editor_named(name);
     TEST_CHECK(slot != NULL);
     return slot;
-}
-
-static bk_selection selection_read(const json *record, const bk_editor *editor, uint32_t node) {
-    return (bk_selection){
-        .anchor = spot_of(
-            editor, number(record, at(record, node, 0)), number(record, at(record, node, 1))),
-        .place = spot_of(
-            editor, number(record, at(record, node, 2)), number(record, at(record, node, 3))),
-    };
 }
 
 // The edits of a step, in the order of their places, as Monaco takes them in any order. Their texts

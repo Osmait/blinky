@@ -68,6 +68,10 @@ typedef struct bk_command {
     bk_selection tracked; // What BK_AFTER_KEPT and BK_AFTER_TRACKED follow: `before`, or another.
     bk_selection kept_after; // Also the one of BK_AFTER_GIVEN.
     bool is_start_kept;      // `_selectionStartColumnStaysPut`: the start goes no further right.
+    // `trackPreviousOnEmpty` of `trackSelection`: the side of an empty selection, instead of after
+    // the text unless it is at the end of its line.
+    bool has_empty_side;
+    bk_side empty_side;
     // What `computeCursorState` of a few commands does to the selection that they track: its
     // first end goes so many lines down, to their start, and so does its last end. Then the
     // last end goes to `last_column` if it is not BK_EXECUTOR_NO_COLUMN, and the selection is
@@ -159,6 +163,9 @@ void bk_executor_units(bk_executor *executor, uint32_t units);
 void bk_executor_moves_anchors(bk_executor *executor);
 /// For the last command, which tracks: it follows `selection` and not its selection before.
 void bk_executor_track(bk_executor *executor, bk_selection selection);
+
+/// For the last command, which tracks its selection: the side that it keeps if it is empty.
+void bk_executor_track_side(bk_executor *executor, bk_side side);
 
 /// The last command ends with `selection`, of the text after, if it edits.
 void bk_executor_give(bk_executor *executor, bk_selection selection);

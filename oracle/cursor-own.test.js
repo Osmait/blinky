@@ -17,7 +17,8 @@ import {
 } from '/out/vs/editor/contrib/linesOperations/browser/linesOperations.js';
 import { EditorExtensionsRegistry } from '/out/vs/editor/browser/editorExtensions.js';
 import '/out/vs/editor/contrib/comment/browser/comment.js';
-import '/out/vs/editor/contrib/indentation/browser/indentation.js';
+import { AutoIndentOnPaste } from '/out/vs/editor/contrib/indentation/browser/indentation.js';
+import { Range } from '/out/vs/editor/common/core/range.js';
 import { javascriptIndentationRules } from '/out/vs/editor/test/common/modes/supports/indentationRules.js';
 import { CoreEditingCommands, CoreNavigationCommands } from '/out/vs/editor/browser/coreCommands.js';
 import { CursorRedo, CursorUndo, CursorUndoRedoController } from '/out/vs/editor/contrib/cursorUndo/browser/cursorUndo.js';
@@ -432,6 +433,59 @@ suite('Blinky: reindent', () => {
 					// The edits of two selections that overlap: Monaco refuses them, and the step says that it threw.
 					if (!String(error).includes('Overlapping ranges')) { throw error; }
 				}
+			} finally { disposables.dispose(); }
+		});
+	}
+});
+
+// A paste of a few lines of code with any indentation, at the start of a line, in its indentation or
+// after its text, and then `trigger` of `AutoIndentOnPaste` on what it wrote, as `onDidPaste` does.
+function pasteCases(count, seed) {
+	let state = seed;
+	const next = limit => {
+		state = (Math.imul(state, 1103515245) + 12345) >>> 0;
+		return (state >>> 8) % limit;
+	};
+	const codes = ['function f() {', '}', 'if (a)', 'x;', '', 'a = [', '];', 'g(', ');', 'b', '/*', ' * c', ' */', '// {',
+		'y = () =>', 'z', '} else {', 'w = { k: 1 }', 'for (;;) {', '})'];
+	const blanks = ['', '', ' ', '  ', '    ', '\t', '\t ', '\t\t'];
+	const lines = count => Array.from({ length: count }, () => blanks[next(blanks.length)] + codes[next(codes.length)]);
+	return Array.from({ length: count }, () => {
+		const text = lines(1 + next(8));
+		return {
+			text: text.join('\n'), pasted: lines(1 + next(5)).join('\n') + (next(4) === 0 ? '\n' : ''),
+			line: 1 + next(text.length), place: next(3), insertSpaces: next(2) === 0, tabSize: [2, 4, 8][next(3)],
+			indentSize: [2, 4][next(2)], withinString: next(4) !== 0,
+		};
+	});
+}
+
+suite('Blinky: indentation of a paste', () => {
+	for (const [index, { text, pasted, line, place, insertSpaces, tabSize, indentSize, withinString }] of pasteCases(150, 23).entries()) {
+		test(`paste ${index}`, () => {
+			const disposables = new DisposableStore();
+			const services = createCodeEditorServices(disposables);
+			services.invokeFunction(accessor => {
+				disposables.add(accessor.get(ILanguageService).registerLanguage({ id: 'ownPaste' }));
+				disposables.add(accessor.get(ILanguageConfigurationService).register('ownPaste', {
+					brackets: [['{', '}'], ['[', ']'], ['(', ')']],
+					comments: { lineComment: '//', blockComment: ['/*', '*/'] },
+					indentationRules: javascriptIndentationRules,
+				}));
+			});
+			const options = { insertSpaces, tabSize, indentSize, detectIndentation: false };
+			const model = disposables.add(instantiateTextModel(services, text, 'ownPaste', options));
+			const editor = disposables.add(instantiateTestCodeEditor(services, model, {
+				autoIndent: 'full', autoIndentOnPasteWithinString: withinString,
+			}));
+			try {
+				const controller = editor.registerAndInstantiateContribution(AutoIndentOnPaste.ID, AutoIndentOnPaste);
+				const columns = [1, model.getLineFirstNonWhitespaceColumn(line) || model.getLineMaxColumn(line), model.getLineMaxColumn(line)];
+				editor.setSelections([new Selection(line, columns[place], line, columns[place])]);
+				const start = editor.getSelection().getStartPosition();
+				editor.getViewModel().paste(pasted, false, undefined, 'keyboard');
+				const end = editor.getSelection().getStartPosition();
+				controller.trigger(new Range(start.lineNumber, start.column, end.lineNumber, end.column));
 			} finally { disposables.dispose(); }
 		});
 	}

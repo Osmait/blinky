@@ -159,6 +159,7 @@ static bk_editor_settings settings_plain(const blk_editor_settings *settings) {
         .is_comment_spaced = !flag(flags, BLK_SETTING_COMMENT_NO_SPACE),
         .is_comment_skipping_blank = !flag(flags, BLK_SETTING_COMMENT_BLANKS),
         .is_read_only = flag(flags, BLK_SETTING_READ_ONLY),
+        .is_indenting_pasted_strings = true,
         .compare = NULL,
         .compare_context = NULL,
     };

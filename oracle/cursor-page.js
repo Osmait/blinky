@@ -292,6 +292,19 @@
 				return step({ editor, command: this.id }, [args[2] ?? null], () => original.apply(this, args));
 			};
 		},
+		// A method of a contribution of an editor, such as `trigger` of `AutoIndentOnPaste`.
+		contribution(prototype, key, id) {
+			const original = prototype[key];
+			prototype[key] = function (...args) {
+				if (!isOn || depth > 0) { return original.apply(this, args); }
+				const editor = editors.get(this.editor);
+				if (editor === undefined) {
+					trace.reasons.add(`${id} on an editor made outside the test`);
+					return quiet(() => original.apply(this, args));
+				}
+				return step({ editor, command: id }, [args[0] ?? null], () => original.apply(this, args));
+			};
+		},
 		language(prototype, key, name) {
 			const original = prototype[key];
 			prototype[key] = function (...args) { return step({ language: name }, args, a => original.apply(this, a)); };

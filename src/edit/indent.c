@@ -1024,6 +1024,32 @@ static uint32_t indent_count_of(const bk_editor_settings *settings, indent_space
     return space.spaces + (space.tabs * settings->tab_size);
 }
 
+uint32_t bk_indent_generate(const bk_editor_settings *settings, int64_t count, uint8_t *to) {
+    const uint32_t tab_size = settings->tab_size;
+    BK_ASSERT(tab_size > 0);
+    const uint32_t columns = count < 0 ? 0U : (uint32_t)count;
+    const uint32_t tabs = settings->is_inserting_spaces ? 0U : columns / tab_size;
+    const uint32_t spaces = columns - (tabs * tab_size);
+    if (to != NULL) {
+        for (uint32_t at = 0; at < tabs; at += 1) to[at] = '\t';
+        for (uint32_t at = 0; at < spaces; at += 1) to[tabs + at] = ' ';
+    }
+    BK_ASSERT(tabs + spaces <= columns);
+    return tabs + spaces;
+}
+
+bool bk_indent_metadata(
+    bk_editor *editor, const bk_moves *moves, uint32_t line, uint32_t *indents) {
+    BK_ASSERT(editor->indent_view == NULL);
+    BK_ASSERT(line < bk_line_count(moves->reader));
+    BK_ASSERT(bk_indent_has_rules(editor));
+    *indents = 0;
+    bk_name text;
+    if (!indent_line(editor, moves, (bk_line){line}, INDENT_START, &text)) return false;
+    *indents = indent_rules_of(editor, text);
+    return true;
+}
+
 bool bk_indent_has_rules(const bk_editor *editor) {
     BK_ASSERT(editor->language == BK_INDEX_NONE || editor->languages != NULL);
     BK_ASSERT(editor->settings.tab_size > 0);
@@ -1069,7 +1095,9 @@ static bool indent_good_by_enter_of(bk_editor *editor, const bk_moves *moves,
     const indent_inherit *inherit, uint32_t line, bool is_less, indent_space *space) {
     BK_ASSERT(inherit->line < line);
     BK_ASSERT(editor->languages != NULL);
-    for (uint32_t between = inherit->line + 1U; between < line; between += 1) {
+    // Monaco looks from the line that it inherits from, which has text, up to the one before the
+    // line above: with a line in between, the rules of Enter never apply.
+    for (uint32_t between = inherit->line; between + 1U < line; between += 1) {
         bk_name text;
         if (!indent_text_of(editor, moves, INDENT_NO_CUT, between, &text)) return false;
         if (!indent_is_blank(text)) return false;

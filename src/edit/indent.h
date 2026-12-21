@@ -68,6 +68,14 @@ bool bk_indent_good_moved(bk_editor *editor, const bk_moves *moves, const bk_ind
 bool bk_indent_enter_change(
     bk_editor *editor, const bk_moves *moves, uint32_t line, uint32_t enter_line, int32_t *change);
 
+/// `generateIndent`: so many columns as tabs and spaces, as the settings want, none if `count` is
+/// below zero. Writes them to `to` if it is not NULL. Answers how many bytes.
+uint32_t bk_indent_generate(const bk_editor_settings *settings, int64_t count, uint8_t *to);
+
+/// `getIndentMetadata`: what the rules say of the text of a line as it is, `BK_LINE_INDENTS_*`.
+/// False if it is longer than `line_bytes_max`.
+bool bk_indent_metadata(bk_editor *editor, const bk_moves *moves, uint32_t line, uint32_t *indents);
+
 /// Whether the language of the editor has `indentationRules`.
 bool bk_indent_has_rules(const bk_editor *editor);
 

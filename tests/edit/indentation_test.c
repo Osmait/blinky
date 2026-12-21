@@ -265,11 +265,53 @@ static void reindent_waits_for_the_colours(void) {
     ruby_close(&self);
 }
 
+// A paste far from what the colours know waits for them, and changes nothing until then.
+static void a_paste_waits_for_the_colours(void) {
+    static char text[TEXT_MAX];
+    static const char line[] = "x = 1\n";
+    uint32_t at = 0;
+    for (uint32_t index = 0; index < 100U; index += 1) {
+        for (uint32_t letter = 0; letter < 6U; letter += 1) text[at + letter] = line[letter];
+        at += 6;
+    }
+    static const char last[] = "def a\nb\n  end";
+    for (uint32_t letter = 0; letter < sizeof(last); letter += 1) text[at + letter] = last[letter];
+    ruby self;
+    ruby_open(&self, text);
+    const bk_selection pasted = {.anchor = {{101}, 0}, .place = {{102}, 5}};
+    const bk_do command = {
+        .kind = BK_DO_INDENT_PASTED, .selections = &pasted, .selections_count = 1};
+    const uint32_t content = self.world.document->content;
+    TEST_CHECK(bk_editor_do(&self.world.editor, &command).result == BK_NEEDS_TOKENS);
+    TEST_CHECK(self.world.document->content == content);
+    uint32_t lines = 1000;
+    TEST_CHECK(bk_colours_run(&self.colours, &lines));
+    TEST_CHECK(bk_editor_do(&self.world.editor, &command).result == BK_OK);
+    static char wanted[TEXT_MAX];
+    (void)memcpy(wanted, text, at);
+    static const char indented[] = "def a\n    b\nend";
+    (void)memcpy(&wanted[at], indented, sizeof(indented));
+    const bk_reader reader = bk_document_reader(self.world.document);
+    app_text_check(&reader, wanted);
+    const bk_do undo = {.kind = BK_DO_UNDO};
+    TEST_CHECK(bk_editor_do(&self.world.editor, &undo).result == BK_OK);
+    const bk_reader undone = bk_document_reader(self.world.document);
+    app_text_check(&undone, text);
+    // Without tokens, as on a line that Monaco would not colour, it does nothing.
+    const bk_do without = {.kind = BK_DO_INDENT_PASTED,
+        .selections = &pasted,
+        .selections_count = 1,
+        .is_without_tokens = true};
+    TEST_CHECK(bk_editor_do(&self.world.editor, &without).result == BK_NOTHING_TO_DO);
+    ruby_close(&self);
+}
+
 int main(void) {
     static const test_case cases[] = {
         TEST_CASE(the_text_is_the_model),
         TEST_CASE(too_many_lines_are_a_limit),
         TEST_CASE(reindent_waits_for_the_colours),
+        TEST_CASE(a_paste_waits_for_the_colours),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

@@ -513,22 +513,6 @@ static void lines_move_plain(
     lines_add(editor, moves, lines_range(end, end), text, bytes + 1U);
 }
 
-// `generateIndent`: so many columns as tabs and spaces, as the settings want. Writes them to `to`
-// if it is not NULL. Answers how many bytes.
-static uint32_t lines_indent_text(const bk_editor *editor, int64_t count, uint8_t *to) {
-    const uint32_t tab_size = editor->settings.tab_size;
-    BK_ASSERT(tab_size > 0);
-    const uint32_t columns = count < 0 ? 0U : (uint32_t)count;
-    const uint32_t tabs = editor->settings.is_inserting_spaces ? 0U : columns / tab_size;
-    const uint32_t spaces = columns - (tabs * tab_size);
-    if (to != NULL) {
-        for (uint32_t at = 0; at < tabs; at += 1) to[at] = '\t';
-        for (uint32_t at = 0; at < spaces; at += 1) to[tabs + at] = ' ';
-    }
-    BK_ASSERT(tabs + spaces <= columns);
-    return tabs + spaces;
-}
-
 // The bytes of spaces and tabs at the start of a line, as `getLeadingWhitespace`.
 static uint32_t lines_lead(const bk_moves *moves, uint32_t line) {
     BK_ASSERT(line < lines_count(moves));
@@ -574,10 +558,10 @@ static bool lines_indent_block(
     for (uint32_t line = first; line <= last.line.at; line += 1U) {
         const uint32_t lead = lines_lead(moves, line);
         const int64_t count = (int64_t)bk_indent_count(editor, moves, line) + offset;
-        const uint32_t bytes = lines_indent_text(editor, count, NULL);
+        const uint32_t bytes = bk_indent_generate(&editor->settings, count, NULL);
         uint8_t *text = bk_executor_text(&editor->executor, bytes);
         if (text == NULL) return false;
-        (void)lines_indent_text(editor, count, text);
+        (void)bk_indent_generate(&editor->settings, count, text);
         if (bytes == lead && lines_is_text(moves, lines_start(moves, line), text, bytes)) {
             bk_executor_text_less(&editor->executor, bytes);
             continue;
@@ -605,13 +589,13 @@ static bk_name lines_reindented(
             skip = letters.place.at - (uint32_t)start;
         }
     }
-    const uint32_t indent = count < 0 ? 0U : lines_indent_text(editor, count, NULL);
+    const uint32_t indent = count < 0 ? 0U : bk_indent_generate(&editor->settings, count, NULL);
     const uint32_t size = indent + bytes - skip + 1U;
     BK_ASSERT(size > indent);
     uint8_t *text = bk_executor_text(&editor->executor, size);
     if (text == NULL) return (bk_name){.text = NULL, .size = 0};
     const uint32_t from = is_down ? 0U : 1U;
-    if (count >= 0) (void)lines_indent_text(editor, count, &text[from]);
+    if (count >= 0) (void)bk_indent_generate(&editor->settings, count, &text[from]);
     lines_copy(moves, start + skip, start + bytes, &text[from + indent]);
     text[is_down ? size - 1U : 0U] = '\n';
     BK_ASSERT(skip <= bytes);
