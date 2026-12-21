@@ -1,0 +1,269 @@
+// The line colours of a document (D15), against a slow model: line colours opened again over the
+// same text, which colour every line from the first one.
+#include "edit/colours.h"
+
+#include "base/arena.h"
+#include "base/memory.h"
+#include "base/result.h"
+#include "blinky.h"
+#include "blinky_grammars.h"
+#include "edit/tokens.h"
+#include "rules/grammar.h"
+#include "rules/language.h"
+#include "rules/names.h"
+#include "test.h"
+#include "text/app.h"
+#include "text/blocks.h"
+#include "text/document.h"
+#include "text/edit.h"
+#include "text/positions.h"
+#include "text/reader.h"
+#include "text/room.h"
+
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+#include <stdlib.h>
+#include <string.h>
+
+#define TEXT_MAX 8192U
+#define TOKENS_MAX 64U
+
+typedef struct world {
+    app_memory memory;
+    bk_languages *languages;
+    bk_document *document;
+    uint32_t language;
+    void *place;
+    uint64_t bytes;
+    bk_colours colours;
+    bk_colours model;
+    bk_token copy[TOKENS_MAX];
+    uint64_t random;
+} world;
+
+static void world_open(world *self, const char *text, uint32_t lines_max) {
+    *self = (world){.memory = {.allocations = 0}, .random = 0x9E3779B97F4A7C15ULL};
+    const blk_grammar *grammars[] = {blk_grammar_typescript()};
+    const blk_allocator allocator = app_allocator(&self->memory);
+    TEST_CHECK(bk_languages_create(&allocator, grammars, 1, &self->languages) == BK_OK);
+    self->document = app_document(&self->memory, text, TEXT_MAX);
+    const bk_name name = {.text = (const uint8_t *)"typescript", .size = 10};
+    self->language = bk_languages_find(self->languages, name);
+    TEST_CHECK(self->language != BK_INDEX_NONE);
+    const bk_colours_limits limits = {
+        .lines_max = lines_max, .tokens_max = TOKENS_MAX, .command_lines = 1000};
+    bk_arena arena = bk_arena_measure();
+    (void)bk_colours_create(&arena, self->languages, &limits);
+    (void)bk_colours_create(&arena, self->languages, &limits);
+    self->bytes = arena.used_bytes;
+    self->place = aligned_alloc(64, (size_t)((self->bytes + 63U) / 64U * 64U));
+    TEST_CHECK(self->place != NULL);
+    arena = bk_arena_open(self->place, self->bytes);
+    self->colours = bk_colours_create(&arena, self->languages, &limits);
+    self->model = bk_colours_create(&arena, self->languages, &limits);
+    bk_arena_seal(&arena);
+    bk_colours_open(&self->colours, self->document, self->language);
+}
+
+static void world_close(world *self) {
+    bk_memory_allow(self->place, self->bytes);
+    free(self->place);
+    TEST_CHECK(bk_document_destroy(self->document) == BK_OK);
+    bk_languages_destroy(self->languages);
+}
+
+static uint32_t world_lines(const world *self) {
+    const bk_reader reader = bk_document_reader(self->document);
+    return bk_line_count(&reader);
+}
+
+// Every line has the tokens of the model, which colours the text from its start.
+static void world_check(world *self) {
+    bk_colours_open(&self->model, self->document, self->language);
+    const uint32_t lines = world_lines(self);
+    for (uint32_t line = 0; line < lines; line += 1) {
+        const bk_token *first = NULL;
+        uint32_t count = 0;
+        uint32_t steps = UINT32_MAX;
+        TEST_CHECK(bk_colours_line(&self->model, line, &steps, &first, &count));
+        TEST_CHECK(count > 0 && count <= TOKENS_MAX);
+        for (uint32_t index = 0; index < count; index += 1) self->copy[index] = first[index];
+        steps = UINT32_MAX;
+        TEST_CHECK(bk_colours_line(&self->colours, line, &steps, &first, &count));
+        for (uint32_t index = 0; index < count; index += 1) {
+            TEST_CHECK(first[index].start == self->copy[index].start);
+            TEST_CHECK(first[index].kind == self->copy[index].kind);
+            TEST_CHECK(first[index].language == self->copy[index].language);
+            TEST_CHECK(first[index].has_brackets);
+        }
+    }
+    uint32_t steps = UINT32_MAX;
+    TEST_CHECK(bk_colours_run(&self->colours, &steps));
+}
+
+// A change, as a key makes it: it may forget the oldest undo.
+static void world_edit(world *self, const blk_edit *edits, uint32_t count) {
+    const bk_edit_batch batch = {.edits = edits, .count = count, .forgets = true};
+    bk_answer answer;
+    TEST_CHECK(bk_document_edit(self->document, &batch, &answer) == BK_OK);
+}
+
+static uint32_t world_random(world *self, uint32_t below) {
+    TEST_CHECK(below > 0);
+    self->random ^= self->random << 13U;
+    self->random ^= self->random >> 7U;
+    self->random ^= self->random << 17U;
+    return (uint32_t)(self->random % below);
+}
+
+// The kind of code of each token, as `toStandardTokenType` reads the name of its type.
+static void tokens_have_their_kind(void) {
+    world self;
+    world_open(&self, "let a = 'x'; // b\n/a+/g.test(\"c\")", 64);
+    const bk_token *first = NULL;
+    uint32_t count = 0;
+    uint32_t steps = 10;
+    TEST_CHECK(bk_colours_line(&self.colours, 0, &steps, &first, &count));
+    TEST_CHECK(steps == 10); // The first line has a right state before it.
+    bool has_string = false;
+    bool has_comment = false;
+    for (uint32_t index = 0; index < count; index += 1) {
+        has_string = has_string || (first[index].kind == BK_CODE_STRING && first[index].start == 8);
+        has_comment = has_comment || first[index].kind == BK_CODE_COMMENT;
+        TEST_CHECK(first[index].language == self.language);
+    }
+    TEST_CHECK(has_string && has_comment);
+    TEST_CHECK(bk_colours_line(&self.colours, 1, &steps, &first, &count));
+    TEST_CHECK(steps == 9);
+    TEST_CHECK(first[0].kind == BK_CODE_REGEX);
+    world_close(&self);
+}
+
+// A letter inserted takes the kind of code that it would have there: after a quote that opens, a
+// string.
+static void a_letter_inserted_has_its_kind(void) {
+    world self;
+    world_open(&self, "a = '", 64);
+    uint32_t kind = BK_CODE_PLAIN;
+    uint32_t steps = 1;
+    const bk_tokens_need in_string = {.line = 0, .column = 5, .letter = 'x'};
+    TEST_CHECK(bk_colours_inserting(&self.colours, &in_string, &steps, &kind));
+    TEST_CHECK(kind == BK_CODE_STRING);
+    const bk_tokens_need plain = {.line = 0, .column = 2, .letter = 'x'};
+    TEST_CHECK(bk_colours_inserting(&self.colours, &plain, &steps, &kind));
+    TEST_CHECK(kind == BK_CODE_PLAIN);
+    world_close(&self);
+}
+
+// A command colours the lines up to the one that it reads, as many as it may. An edit that leaves
+// the state after its line as it was keeps the lines after it right; one that opens a comment does
+// not.
+static void an_edit_keeps_what_it_does_not_change(void) {
+    world self;
+    static char text[2048];
+    uint32_t at = 0;
+    for (uint32_t line = 0; line < 100; line += 1) {
+        memcpy(&text[at], "let a = 1;\n", 11);
+        at += 11;
+    }
+    text[at] = '\0';
+    world_open(&self, text, 256);
+    const bk_token *first = NULL;
+    uint32_t count = 0;
+    uint32_t steps = 50;
+    TEST_CHECK(!bk_colours_line(&self.colours, 99, &steps, &first, &count));
+    TEST_CHECK(steps == 0);
+    steps = 100;
+    TEST_CHECK(bk_colours_run(&self.colours, &steps));
+    TEST_CHECK(steps == 49);
+    const blk_edit same = {.start = 55, .end = 56, .text = (const uint8_t *)"b", .text_bytes = 1};
+    world_edit(&self, &same, 1);
+    steps = 1;
+    TEST_CHECK(bk_colours_line(&self.colours, 99, &steps, &first, &count));
+    TEST_CHECK(steps == 0);
+    const blk_edit comment = {
+        .start = 55, .end = 55, .text = (const uint8_t *)"/*", .text_bytes = 2};
+    world_edit(&self, &comment, 1);
+    steps = 10;
+    TEST_CHECK(!bk_colours_line(&self.colours, 99, &steps, &first, &count));
+    world_check(&self);
+    world_close(&self);
+}
+
+// More lines than the room: the ones after it are plain.
+static void lines_after_the_room_are_plain(void) {
+    world self;
+    world_open(&self, "'a\n'b\n'c\n'd", 3);
+    const bk_token *first = NULL;
+    uint32_t count = 0;
+    uint32_t steps = 10;
+    TEST_CHECK(bk_colours_line(&self.colours, 1, &steps, &first, &count));
+    TEST_CHECK(first[0].kind == BK_CODE_STRING);
+    TEST_CHECK(bk_colours_line(&self.colours, 2, &steps, &first, &count));
+    TEST_CHECK(count == 1 && first[0].kind == BK_CODE_PLAIN);
+    TEST_CHECK(bk_colours_run(&self.colours, &steps));
+    world_close(&self);
+}
+
+// Random edits, undo and redo, with lines coloured a few at a time in between: every line ends with
+// the tokens of the model.
+static void random_edits_equal_the_model(void) {
+    static const char *const pieces[] = {
+        "a", " ", "\n", "/*", "*/", "'", "\"", "`", "//", "{", "}", "x\ny\n", "${", "/a/"};
+    const uint32_t pieces_count = sizeof(pieces) / sizeof(pieces[0]);
+    world self;
+    world_open(&self, "let a = 1;\nlet b = '2';\n", 40);
+    for (uint32_t round = 0; round < 2000; round += 1) {
+        const bk_reader reader = bk_document_reader(self.document);
+        const uint32_t bytes = bk_reader_end(&reader).of[BK_SUM_BYTES];
+        const uint32_t choice = world_random(&self, 10);
+        if (choice == 0) {
+            bk_answer answer;
+            const bk_result undone = bk_document_undo(self.document, &answer);
+            TEST_CHECK(undone == BK_OK || undone == BK_NOTHING_TO_DO);
+        } else if (choice == 1) {
+            bk_answer answer;
+            const bk_result redone = bk_document_redo(self.document, &answer);
+            TEST_CHECK(redone == BK_OK || redone == BK_NOTHING_TO_DO);
+        } else if (bytes < TEXT_MAX / 4U) {
+            const uint32_t start = world_random(&self, bytes + 1U);
+            const uint32_t end = start + world_random(&self, bytes - start + 1U) / 4U;
+            const char *piece = pieces[world_random(&self, pieces_count)];
+            blk_edit edits[2] = {{.start = start,
+                .end = end,
+                .text = (const uint8_t *)piece,
+                .text_bytes = strlen(piece)}};
+            uint32_t count = 1;
+            if (end < bytes && choice == 2) {
+                edits[1] = (blk_edit){
+                    .start = bytes, .end = bytes, .text = (const uint8_t *)"\n'", .text_bytes = 2};
+                count = 2;
+            }
+            world_edit(&self, edits, count);
+        }
+        uint32_t steps = world_random(&self, 4);
+        if (choice % 2U == 0) {
+            (void)bk_colours_run(&self.colours, &steps);
+        } else {
+            const bk_token *first = NULL;
+            uint32_t count = 0;
+            (void)bk_colours_line(
+                &self.colours, world_random(&self, world_lines(&self)), &steps, &first, &count);
+        }
+        if (round % 50U == 49U) world_check(&self);
+    }
+    world_check(&self);
+    world_close(&self);
+}
+
+int main(void) {
+    static const test_case cases[] = {
+        TEST_CASE(tokens_have_their_kind),
+        TEST_CASE(a_letter_inserted_has_its_kind),
+        TEST_CASE(an_edit_keeps_what_it_does_not_change),
+        TEST_CASE(lines_after_the_room_are_plain),
+        TEST_CASE(random_edits_equal_the_model),
+    };
+    return test_run(cases, sizeof(cases) / sizeof(cases[0]));
+}

@@ -1,6 +1,7 @@
 #include "edit/tokens.h"
 
 #include "base/assert.h"
+#include "edit/colours.h"
 #include "rules/grammar.h"
 #include "rules/language.h"
 #include "text/document.h"
@@ -15,6 +16,7 @@ bool bk_tokens_line(const bk_tokens *tokens, uint64_t version, uint32_t line,
     BK_ASSERT(count != NULL);
     *first = NULL;
     *count = 0;
+    BK_ASSERT(tokens->source != BK_TOKENS_COLOURS);
     if (tokens->source == BK_TOKENS_NONE) return true;
     BK_ASSERT(tokens->source == BK_TOKENS_GIVEN);
     if (tokens->version != version || line >= tokens->lines_count) return false;
@@ -89,11 +91,23 @@ const bk_token *bk_tokens_plain(void) {
     return &tokens_plain;
 }
 
+// The tokens of a line from the source that it has.
+static bool tokens_line_of(
+    bk_tokens_ask *ask, uint32_t line, const bk_token **first, uint32_t *count) {
+    const bk_tokens *tokens = ask->tokens;
+    if (tokens->source != BK_TOKENS_COLOURS) {
+        return bk_tokens_line(tokens, ask->document->version, line, first, count);
+    }
+    BK_ASSERT(tokens->colours != NULL);
+    BK_ASSERT(tokens->colours->document == ask->document);
+    return bk_colours_line(tokens->colours, line, &ask->lines, first, count);
+}
+
 bool bk_tokens_ask_line(
     bk_tokens_ask *ask, uint32_t line, const bk_token **first, uint32_t *count) {
     BK_ASSERT(ask->tokens != NULL);
     BK_ASSERT(ask->document != NULL);
-    if (!bk_tokens_line(ask->tokens, ask->document->version, line, first, count)) {
+    if (!tokens_line_of(ask, line, first, count)) {
         if (ask->is_without_tokens) return false;
         return tokens_missing(ask, (bk_tokens_need){.line = line});
     }
@@ -107,7 +121,12 @@ bool bk_tokens_ask_line(
 bool bk_tokens_ask_inserting(bk_tokens_ask *ask, bk_tokens_need need, uint32_t *kind) {
     BK_ASSERT(ask->tokens != NULL);
     BK_ASSERT(need.letter != 0);
-    if (bk_tokens_inserting(ask->tokens, ask->document->version, &need, kind)) return true;
+    const bk_tokens *tokens = ask->tokens;
+    if (tokens->source == BK_TOKENS_COLOURS) {
+        if (bk_colours_inserting(tokens->colours, &need, &ask->lines, kind)) return true;
+    } else if (bk_tokens_inserting(tokens, ask->document->version, &need, kind)) {
+        return true;
+    }
     if (ask->is_without_tokens) return false;
     return tokens_missing(ask, need);
 }
@@ -117,6 +136,10 @@ bool bk_tokens_ask_complete(const bk_tokens_ask *ask) {
     BK_ASSERT(ask->document != NULL);
     const bk_tokens *tokens = ask->tokens;
     if (tokens->source == BK_TOKENS_NONE) return true;
+    if (tokens->source == BK_TOKENS_COLOURS) {
+        bk_colours_follow(tokens->colours);
+        return bk_colours_is_complete(tokens->colours);
+    }
     return tokens->is_complete && tokens->version == ask->document->version;
 }
 

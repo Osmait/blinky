@@ -5,9 +5,11 @@
 #include "base/arena.h"
 #include "base/memory.h"
 #include "base/result.h"
+#include "base/units.h"
 #include "blinky.h"
 #include "blinky_grammars.h"
 #include "edit/closing.h"
+#include "edit/colours.h"
 #include "edit/cursor.h"
 #include "edit/editor.h"
 #include "rules/grammar.h"
@@ -15,9 +17,12 @@
 #include "rules/names.h"
 #include "test.h"
 #include "text/app.h"
+#include "text/blocks.h"
 #include "text/document.h"
 #include "text/edit.h"
+#include "text/positions.h"
 #include "text/reader.h"
+#include "text/room.h"
 
 #include <stdbool.h>
 #include <stddef.h>
@@ -25,7 +30,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#define TEXT_MAX 256U
+#define TEXT_MAX 8192U
 
 // A token starts at its byte and holds the ones up to the next. A byte before the line is in the
 // first one, as `findTokenIndexAtOffset(-1)`.
@@ -362,6 +367,69 @@ static void a_bracket_in_a_string_indents_nothing(void) {
     world_close(&self);
 }
 
+// With the line colours of the document, a command colours the lines up to its own, as many as it
+// may. When that is not enough it changes nothing; the app colours more, and it goes on as it would
+// have with every line ready. A quote inside a comment that the colours find does not close.
+static void the_line_colours_colour_inside_a_command(void) {
+    static char text[4096];
+    static const char line_text[] = "a = 1;\n";
+    uint32_t at = 0;
+    for (uint32_t line = 0; line < 300; line += 1) {
+        for (uint32_t index = 0; index < 7U; index += 1) text[at + index] = line_text[index];
+        at += 7;
+    }
+    static const char last[] = "b = ";
+    for (uint32_t index = 0; index < sizeof(last); index += 1) text[at + index] = last[index];
+    world self;
+    world_open(&self, text);
+    const bk_colours_limits limits = {.lines_max = 400, .tokens_max = 64, .command_lines = 100};
+    bk_arena arena = bk_arena_measure();
+    (void)bk_colours_create(&arena, self.languages, &limits);
+    const uint64_t bytes = arena.used_bytes;
+    void *place = aligned_alloc(64, (size_t)((bytes + 63U) / 64U * 64U));
+    TEST_CHECK(place != NULL);
+    arena = bk_arena_open(place, bytes);
+    bk_colours colours = bk_colours_create(&arena, self.languages, &limits);
+    bk_arena_seal(&arena);
+    bk_colours_open(&colours, self.document, self.editor.language);
+    self.editor.tokens = (bk_tokens){.source = BK_TOKENS_COLOURS, .colours = &colours};
+    const bk_selection end = {
+        .anchor = {.line = {300}, .column = 4}, .place = {.line = {300}, .column = 4}};
+    (void)bk_editor_select(&self.editor, &end, 1);
+    const uint32_t content = self.document->content;
+    // Each call colours 100 more lines.
+    for (uint32_t round = 0; round < 2; round += 1) {
+        const bk_done done = world_type(&self, "'", false);
+        TEST_CHECK(done.result == BK_NEEDS_TOKENS && done.need.line == 300);
+        TEST_CHECK(self.document->content == content);
+    }
+    TEST_CHECK(world_type(&self, "'", false).result == BK_OK);
+    const bk_selection after = bk_cursor_selection(&self.editor.cursors.cursors[0]);
+    TEST_CHECK(after.place.column == 5);
+    const bk_reader reader = bk_document_reader(self.document);
+    TEST_CHECK(bk_line_end(&reader, (bk_line){300}).of[BK_SUM_BYTES] -
+                   bk_line_start(&reader, (bk_line){300}).of[BK_SUM_BYTES] ==
+               6);
+    const blk_edit comment = {.start = 0, .end = 0, .text = (const uint8_t *)"/*", .text_bytes = 2};
+    const bk_edit_batch batch = {.edits = &comment, .count = 1, .forgets = true};
+    bk_answer answer;
+    TEST_CHECK(bk_document_edit(self.document, &batch, &answer) == BK_OK);
+    uint32_t lines = 1000;
+    TEST_CHECK(bk_colours_run(&colours, &lines));
+    const bk_selection above = {
+        .anchor = {.line = {299}, .column = 6}, .place = {.line = {299}, .column = 6}};
+    (void)bk_editor_select(&self.editor, &above, 1);
+    TEST_CHECK(world_type(&self, "'", false).result == BK_OK);
+    const bk_reader commented = bk_document_reader(self.document);
+    TEST_CHECK(bk_line_end(&commented, (bk_line){299}).of[BK_SUM_BYTES] -
+                   bk_line_start(&commented, (bk_line){299}).of[BK_SUM_BYTES] ==
+               7);
+    self.editor.tokens = (bk_tokens){.source = BK_TOKENS_NONE};
+    bk_memory_allow(place, bytes);
+    free(place);
+    world_close(&self);
+}
+
 int main(void) {
     static const test_case cases[] = {
         TEST_CASE(a_token_holds_the_bytes_up_to_the_next),
@@ -374,6 +442,7 @@ int main(void) {
         TEST_CASE(an_electric_bracket_reads_tokens),
         TEST_CASE(enter_waits_for_its_line),
         TEST_CASE(a_bracket_in_a_string_indents_nothing),
+        TEST_CASE(the_line_colours_colour_inside_a_command),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

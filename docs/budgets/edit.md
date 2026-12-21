@@ -38,9 +38,17 @@ small commands can ask for much less.
 
 | What | How much | Why |
 | --- | --- | --- |
-| The state before each line | `lines_max` × 4 bytes | D11: the state is kept for the whole file, so a command knows the tokens of any line without colouring from the start |
-| Up to where it is right | 8 bytes | An edit moves it up to its first line. Lines after it keep their old state until they are coloured again, and they are used only when the state before them is the same as before |
+| The state before each line | `lines_max` × 4 bytes | D11: the state is kept for the whole file, so a command knows the tokens of any line without colouring from the start. One more than the lines: the last is the state after the text |
+| Up to where it is right | 16 bytes | An edit moves it up to its first line. The lines after the edit keep their old states, one range of them, until they are coloured again: when the line before the range ends in the state that the range starts with, the whole range is right again, as in Monaco |
+| A copy of a line | 60,000 bytes | The lexer reads a line in one piece. A longer one has no colours, as in Monaco |
+| The tokens of one line | `tokens_max` (1,024) × 28 bytes | As the lexer gives them, and as a command reads them. More are cut: the last one goes to the end of the line |
 | A lexer | 1.6 MiB | Phase 2a |
+
+A command that reads a line whose state before it is right colours it again, which costs no step: only the lines that
+move the right states down cost one, and a command may colour `command_lines` (1,000) of them. Until the bracket tree
+of phase 4, a question about brackets colours every line before its place again. When the lexer has no room for a new
+state, it forgets the ones that no line uses, and if that is not enough the line has no colours and the next one starts
+in the same state, as a line that is too long.
 
 `lines_max` by default is one line for each 8 bytes of the document. In the real code of phase 2a the states took at
 most 0.13 times the text. A file with more lines keeps colours up to `lines_max`, and the answer says so, so that the

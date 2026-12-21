@@ -7,6 +7,7 @@
 #include "edit/brackets.h"
 #include "edit/cases.h"
 #include "edit/closing.h"
+#include "edit/colours.h"
 #include "edit/columns.h"
 #include "edit/comments.h"
 #include "edit/compose.h"
@@ -762,9 +763,12 @@ bk_done bk_editor_do(bk_editor *editor, const bk_do *command) {
     bk_editor_follow(editor);
     if (editor->anchors_count == 0) editor_track(editor);
     editor_cursors_before(editor);
+    const bk_colours *colours = editor->tokens.colours;
+    const bool has_colours = editor->tokens.source == BK_TOKENS_COLOURS;
     editor->ask = (bk_tokens_ask){.tokens = &editor->tokens,
         .document = editor->document,
-        .is_without_tokens = command->is_without_tokens};
+        .is_without_tokens = command->is_without_tokens,
+        .lines = has_colours ? colours->limits.command_lines : 0};
     bk_done done = editor_run(editor, command);
     // A command that needs tokens stops before it changes anything.
     BK_ASSERT(editor->ask.has_need == (done.result == BK_NEEDS_TOKENS));

@@ -9,6 +9,8 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+typedef struct bk_colours bk_colours;
+
 /// From here to the next one, or to the end of the line.
 typedef struct bk_token {
     uint32_t start;    // A byte of the line.
@@ -18,8 +20,9 @@ typedef struct bk_token {
 } bk_token;
 
 typedef enum bk_tokens_source {
-    BK_TOKENS_NONE,  // A plain text: every token is plain.
-    BK_TOKENS_GIVEN, // The app, or a recorded test, gives them.
+    BK_TOKENS_NONE,    // A plain text: every token is plain.
+    BK_TOKENS_GIVEN,   // The app, or a recorded test, gives them.
+    BK_TOKENS_COLOURS, // The line colours of the document colour them inside the command.
 } bk_tokens_source;
 
 /// What a command needs: the tokens of a line, or the kind of code that a letter would have if it
@@ -40,6 +43,7 @@ typedef struct bk_tokens_inserted {
 /// are of the app, and live until it changes them.
 typedef struct bk_tokens {
     bk_tokens_source source;
+    bk_colours *colours; // Of the document of the editor, with `BK_TOKENS_COLOURS`.
     uint64_t version;
     const bk_token *tokens;     // Of every line, one after another.
     const uint32_t *line_first; // `lines_count + 1`: line L has the ones from `line_first[L]`.
@@ -56,6 +60,7 @@ typedef struct bk_tokens_ask {
     const bk_tokens *tokens;
     const bk_document *document;
     bool is_without_tokens; // A line that is not ready is one that Monaco would not colour.
+    uint32_t lines;         // That the line colours may still colour in this command.
     bool has_need;          // Something was not ready, and the command changes nothing.
     bk_tokens_need need;    // The first thing.
 } bk_tokens_ask;

@@ -1,0 +1,71 @@
+// The line colours of a document (D15): the state of Monarch before each line, and up to where it
+// is right, so that a command colours a line of the text as it is now. `docs/budgets/edit.md` says
+// what it holds.
+#pragma once
+
+#include "base/arena.h"
+#include "blinky.h"
+#include "edit/tokens.h"
+#include "rules/language.h"
+#include "rules/lexer.h"
+#include "text/document.h"
+
+#include <stdbool.h>
+#include <stdint.h>
+
+#define BK_COLOURS_TOKENS_USUAL 1024U
+#define BK_COLOURS_COMMAND_LINES_USUAL 1000U
+
+typedef struct bk_colours_limits {
+    uint32_t lines_max;     // States: one for each line, and the one after the text.
+    uint32_t tokens_max;    // Of one line.
+    uint32_t command_lines; // That one command may colour to move the right states down.
+} bk_colours_limits;
+
+struct bk_colours {
+    bk_lexer lexer;
+    bk_colours_limits limits;
+    const bk_document *document; // NULL until it is opened.
+    uint64_t version;            // Of the document, when it last followed it.
+    uint32_t language;           // `BK_INDEX_NONE`: a plain text.
+    uint32_t lines_count;        // Of the text followed.
+    uint32_t *states;            // Before each line.
+    uint32_t known;              // The states before the lines up to here are right.
+    // Old states after an edit: they are right if the state before `kept_from` comes out the same.
+    uint32_t kept_from;
+    uint32_t kept_to;
+    uint8_t *line;
+    blk_token *raw;
+    bk_token *tokens;
+};
+
+/// Over an arena that measures it only counts. The languages have to live longer.
+bk_colours bk_colours_create(
+    bk_arena *arena, const bk_languages *languages, const bk_colours_limits *limits);
+
+/// The usual limits for a document of so many bytes: one line for each 8 bytes, and 1,000 more.
+bk_colours_limits bk_colours_limits_usual(uint64_t text_bytes);
+
+/// Starts again over a document in a language, or `BK_INDEX_NONE`. Nothing is right but the start.
+void bk_colours_open(bk_colours *colours, const bk_document *document, uint32_t language);
+
+/// Moves the states with the changes of the document: the ones of its last command, or all of them
+/// if it missed one.
+void bk_colours_follow(bk_colours *colours);
+
+/// Colours up to `*lines` lines after the right ones, and takes them from `*lines`. Whether every
+/// line is right, as `hasAccurateTokensForLine` of the last one.
+bool bk_colours_run(bk_colours *colours, uint32_t *lines);
+
+/// Whether every line is right.
+bool bk_colours_is_complete(const bk_colours *colours);
+
+/// The tokens of a line, at least one, valid until the next call. It may colour the lines before
+/// it, up to `*lines` of them. False if that is not enough.
+bool bk_colours_line(
+    bk_colours *colours, uint32_t line, uint32_t *lines, const bk_token **first, uint32_t *count);
+
+/// `getTokenTypeIfInsertingCharacter`: the kind of code of a letter inserted at a byte of a line.
+/// False as `bk_colours_line`.
+bool bk_colours_inserting(
+    bk_colours *colours, const bk_tokens_need *need, uint32_t *lines, uint32_t *kind);
