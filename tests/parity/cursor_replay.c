@@ -585,6 +585,9 @@ static bool made_read(
         made.is_down = flag_of(record, fields, "isMovingDown");
         const int64_t level = number(record, json_member(record, fields, "autoIndent"));
         if (settings != NULL) settings->auto_indent = level_of[level];
+    } else if (json_is_text(record, name, "SortLinesCommand")) {
+        made.kind = BK_DO_SORT_LINES;
+        made.is_down = flag_of(record, fields, "descending");
     } else if (json_is_text(record, name, "MoveCaretCommand")) {
         made.kind = flag_of(record, fields, "isMovingLeft") ? BK_DO_CARET_LEFT : BK_DO_CARET_RIGHT;
     } else {
@@ -1040,8 +1043,14 @@ static void made_step(const json *record, uint32_t step) {
     const uint32_t fields = at(record, step, 3);
     const bk_selection selection = selection_read(
         record, &slot->editor, json_member(record, fields, "selection"));
+    // `SortLinesCommand` alone sorts nothing in fewer than two lines, where its action sorts the
+    // whole text. With two or more, they are the same: what they write is the same, also when it
+    // is the text as it was.
+    const bk_spot last = bk_selection_last(&selection);
+    const uint32_t end = last.column == 0 && last.line.at > 0 ? last.line.at - 1U : last.line.at;
+    const bool is_sorting = bk_selection_first(&selection).line.at < end;
     (void)bk_editor_select(&slot->editor, &selection, 1);
-    (void)bk_editor_do(&slot->editor, &command);
+    if (command.kind != BK_DO_SORT_LINES || is_sorting) (void)bk_editor_do(&slot->editor, &command);
     slot->editor.settings = kept;
 }
 
