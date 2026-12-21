@@ -27,13 +27,14 @@ Everything is reserved when it is made (D6). The app chooses the limits; the def
 | Anchors | 2 × `cursors_max` in the document | Both ends of each selection follow edits that the editor did not make, as the tracked ranges of Monaco |
 | Edits of one command | `edits_max` (16,384) × 168 bytes | A command over many cursors, or over many lines, as indenting a selection, makes one edit for each. "Commands that edit" says what each one holds |
 | Text of one command | `text_bytes_max` (1 MiB) | What a command writes that nobody gave it: indentation, a closing bracket, the lines that move or are copied |
-| Cursors that undo gives back | `undo_cursors_max` (16,384) × 16 bytes | Before and after each group of undo, as the edit stack of Monaco keeps them |
+| Cursors that undo gives back | `undo_selections_max` (16,384) × 16 bytes | Before and after each group of undo, as the edit stack of Monaco keeps them |
 | Cursors that cursor undo gives back | 2 × `cursor_undo_selections_max` × 16 bytes, and `cursors_max` × 16 | The two stacks of `cursorUndo` and `cursorRedo`, and the selections before the last call. Zero leaves them out |
 | Room of the patterns | 1.6 MiB, the one of a lexer | Words, Enter and the rules of indentation run patterns of the language |
 | Occurrences | 4 × `find_bytes_max` (64 KiB), and `cursors_max` × 16 bytes | What find searches, what the occurrences of a selection search (`MultiCursorSession`), room to compare the texts of two selections, and the selections that the occurrences set last. Zero leaves them out |
 
-With the defaults, about 2.9 MiB, of which the system only gives what is touched. An editor with few cursors and
-small commands can ask for much less.
+With the defaults, 18.4 MiB, of which the system only gives what is touched: 7.5 of the snippets (`snippets.md`), 4.2
+that grow with `cursors_max`, 2.6 of the edits, 1 of the text of a command, 0.8 of `sort_lines_max` (100,000), 0.5 of
+cursor undo, 0.3 of undo and 0.3 of `line_bytes_max`. An editor with 100 cursors and small commands takes 1.4 MiB.
 
 ## Memory of the line colours
 
@@ -106,8 +107,9 @@ as the regular expression of `getBracketRegExp` finds them, go from its strings,
 `'{'` opens no block. A line without any bracket is the same after that, so its tokens are not asked for: typing in a line
 without brackets needs none.
 
-Text typed on the keyboard is one command for each letter, as in Monaco. When a letter needs tokens, the letters before
-it went in, and the answer says how many bytes; the app gives the tokens and types the rest.
+Text typed on the keyboard is one command for each letter, as in Monaco. When a letter needs tokens, or
+does not fit, the letters before it went in, and the answer says how many bytes; the app gives the tokens and types the
+rest.
 
 A sequence (a paste with indentation, a macro) that needs tokens in the middle stays open, as section 4 says: what it
 did so far stays, the answer says `is_open`, and the editor answers `BLK_BUSY` to everything but

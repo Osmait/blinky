@@ -156,8 +156,7 @@ static bool variable_given(bk_snippet_room *room, bk_name text, bk_slice *value)
     return true;
 }
 
-// Text of the document. False if it does not fit.
-static bool variable_copy(
+bool bk_snippet_copy(
     bk_snippet_room *room, const bk_reader *reader, uint64_t start, uint64_t end, bk_slice *value) {
     BK_ASSERT(start <= end);
     BK_ASSERT(end <= UINT32_MAX);
@@ -461,9 +460,7 @@ static bk_slice variable_indent(const variable_ask *ask, bk_slice line) {
     return (bk_slice){.start = indent.start + start, .bytes = variable_blanks(last)};
 }
 
-// Text of the document with the line breaks that it has outside, and something after each one.
-static bk_slice variable_indented(
-    bk_snippet_room *room, bk_slice value, bk_slice more, bool is_pair) {
+bk_slice bk_snippet_indented(bk_snippet_room *room, bk_slice value, bk_slice more, bool is_pair) {
     const bk_name text = bk_slice_name(room, value);
     const bk_name indent = bk_slice_name(room, more);
     bk_slice made = value;
@@ -506,9 +503,9 @@ static bool variable_selected(const variable_ask *ask, const bk_reader *reader, 
     const uint64_t end = bk_executor_byte(reader, last);
     BK_ASSERT(start <= end);
     if (start == end) return false;
-    if (first.line.at == last.line.at) return variable_copy(room, reader, start, end, value);
+    if (first.line.at == last.line.at) return bk_snippet_copy(room, reader, start, end, value);
     bk_slice line = {.start = 0};
-    if (!variable_copy(room, reader, start - first.column, start, &line)) return false;
+    if (!bk_snippet_copy(room, reader, start - first.column, start, &line)) return false;
     line.bytes = variable_blanks(bk_slice_name(room, line));
     bk_slice indent = variable_indent(ask, line);
     const bk_name mine = bk_slice_name(room, indent);
@@ -517,9 +514,9 @@ static bool variable_selected(const variable_ask *ask, const bk_reader *reader, 
     while (same < mine.size && same < old.size && mine.text[same] == old.text[same]) same += 1U;
     indent.start += same;
     indent.bytes -= same;
-    if (!variable_copy(room, reader, start, end, value)) return false;
+    if (!bk_snippet_copy(room, reader, start, end, value)) return false;
     const bool is_pair = ask->place->editor->document->newline_is_pair;
-    *value = variable_indented(room, *value, indent, is_pair);
+    *value = bk_snippet_indented(room, *value, indent, is_pair);
     BK_ASSERT(value->bytes > 0);
     return true;
 }
@@ -587,7 +584,7 @@ static bool variable_of_text(const variable_ask *ask, variable_kind kind, bk_sli
     const uint64_t start = bk_executor_byte(&reader, (bk_spot){.line = at.line, .column = 0});
     const uint32_t bytes = bk_moves_line_bytes(&moves, at.line);
     BK_ASSERT(at.column <= bytes);
-    if (!variable_copy(ask->room, &reader, start, start + bytes, value)) return false;
+    if (!bk_snippet_copy(ask->room, &reader, start, start + bytes, value)) return false;
     return kind == VARIABLE_LINE || variable_word(ask, *value, at.column, value);
 }
 

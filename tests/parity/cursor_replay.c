@@ -13,6 +13,11 @@
 #include "edit/executor.h"
 #include "edit/moves.h"
 #include "edit/occurrences.h"
+#include "edit/snippet.h"
+#include "edit/snippet_insert.h"
+#include "edit/snippet_session.h"
+#include "edit/snippet_variables.h"
+#include "edit/snippets.h"
 #include "edit/tokens.h"
 #include "json.h"
 #include "parity/grammar_record.h"
@@ -43,6 +48,7 @@
 #define EDITORS_MAX 8U
 #define CURSORS_MAX 10000U
 #define EDITS_MAX 64U
+#define MARKERS_MAX 4096U
 #define TOKENS_MAX 4096U
 #define TOKEN_LINES_MAX 1024U
 #define INSERTED_MAX 16U
@@ -266,7 +272,7 @@ static bk_document *document_make(const char *text, uint32_t text_bytes, app_mem
         .limits = {.text_bytes_max = 1U << 20U,
             .undo_records_max = 1000,
             .edits_max = 1U << 14U,
-            .anchors_max = 2U * CURSORS_MAX},
+            .anchors_max = (2U * CURSORS_MAX) + (2U * MARKERS_MAX)},
         .text = (const uint8_t *)text,
         .text_bytes = text_bytes,
     };
@@ -325,6 +331,7 @@ static void editor_open(editor_slot *slot, model *of, const bk_editor_settings *
         .sort_lines_max = SORT_LINES_MAX,
         .cursor_undo_selections_max = 4U * CURSORS_MAX,
         .find_bytes_max = TEXT_BYTES_MAX,
+        .snippets = {.markers_max = MARKERS_MAX, .text_bytes_max = TEXT_BYTES_MAX},
         .settings = *settings,
     };
     bk_arena arena = bk_arena_measure();
@@ -727,7 +734,8 @@ static bool editor_options_known(const json *record, uint32_t options) {
     return true;
 }
 
-static const char *const model_options[] = {"tabSize", "indentSize", "insertSpaces"};
+static const char *const model_options[] = {
+    "tabSize", "indentSize", "insertSpaces", "trimAutoWhitespace"};
 
 // `updateOptions` of a model with the options that the step `indentation` carries, or of an
 // editor with the ones it knows.
@@ -740,7 +748,7 @@ static bool options_known(const json *record, uint32_t step) {
     uint32_t key = options + 1U;
     for (uint32_t index = 0; index < object->count; index += 1) {
         bool is_known = false;
-        for (uint32_t known = 0; known < 3U; known += 1) {
+        for (uint32_t known = 0; known < 4U; known += 1) {
             is_known = is_known || json_is_text(record, key, model_options[known]);
         }
         // A number: `indentSize: "tabSize"` follows the tab, which the step does not say.
@@ -759,7 +767,7 @@ static bool options_known(const json *record, uint32_t step) {
 static const char *const outcomes[] = {"text", "newline_is", "indentation", "language_is",
     "language", "cursors", "model", "dispose", "select", "type", "undo", "redo", "input_mode",
     "paste", "cut", "shift", "composing", "compose", "model_edits", "set", "newline", "edits",
-    "threw", "find", "text_focus", "focus", "contribute"};
+    "threw", "find", "text_focus", "focus", "contribute", "snippet", "session"};
 
 // `EditorAutoIndentStrategy`, in its order.
 static const bk_indent_level level_of[] = {
@@ -820,7 +828,8 @@ static bool made_read(
 // The steps that say what Monaco has, and do nothing.
 static bool step_is_state(const json *record, uint32_t kind) {
     static const char *const states[] = {"text", "tokens", "line_tokens", "complete", "far",
-        "inserted", "cursors", "newline_is", "indentation", "language_is", "colours", "find_is"};
+        "inserted", "cursors", "newline_is", "indentation", "language_is", "colours", "find_is",
+        "snippet_is", "session_is"};
     for (uint32_t index = 0; index < sizeof(states) / sizeof(states[0]); index += 1) {
         if (json_is_text(record, kind, states[index])) return true;
     }
@@ -942,16 +951,32 @@ static void language_is_step(const json *record, uint32_t step) {
 }
 
 // The text of a model must be what Monaco's events made of it.
+static void text_show(const char *name, const uint8_t *text, uint32_t size) {
+    (void)fprintf(stderr, "    %s [", name);
+    for (uint32_t at = 0; at < size; at += 1) {
+        if (text[at] == '\n') {
+            (void)fprintf(stderr, "\\n");
+        } else if (text[at] == '\t') {
+            (void)fprintf(stderr, "\\t");
+        } else {
+            (void)fputc(text[at], stderr);
+        }
+    }
+    (void)fprintf(stderr, "]\n");
+}
+
 static void text_check(const model *of) {
     static uint8_t text[TEXT_BYTES_MAX];
     const bk_reader reader = bk_document_reader(of->document);
     const uint64_t size = bk_reader_copy(&reader, (bk_byte){0}, text, TEXT_BYTES_MAX);
     if (size != of->expected_bytes || memcmp(text, of->expected, (size_t)size) != 0) {
+        const bool is_first = !self.has_failed;
         fail("the text");
         // To look at a failure: both texts.
-        if (getenv("BLINKY_REPLAY_SHOW") != NULL) {
-            (void)fprintf(stderr, "    want [%.*s]\n    have [%.*s]\n", (int)of->expected_bytes,
-                of->expected, (int)size, (const char *)text);
+        if (is_first && getenv("BLINKY_REPLAY_SHOW") != NULL) {
+            (void)fflush(stdout);
+            text_show("want", (const uint8_t *)of->expected, of->expected_bytes);
+            text_show("have", text, (uint32_t)size);
         }
     }
 }
@@ -1268,11 +1293,9 @@ static void dispose_step(const json *record, uint32_t step) {
         model_close(closed);
         return;
     }
-    // A model that was disposed already: Monaco does nothing.
-    if (name[0] == 'm') return;
+    // A model that was disposed already, or an editor that was left without one: nothing to do.
     editor_slot *slot = editor_named(name);
-    TEST_CHECK(slot != NULL);
-    editor_close(slot);
+    if (slot != NULL) editor_close(slot);
 }
 
 static void model_step(const json *record, uint32_t step) {
@@ -1492,6 +1515,20 @@ static void newline_step(const json *record, uint32_t step) {
     TEST_CHECK(bk_document_newline_set(of->document, is_pair, continues, &answer) == BK_OK);
 }
 
+// How the lines of a text end: a new one is made so, and later it has to be the same.
+static void newline_is_step(const json *record, uint32_t step) {
+    char name[8];
+    name_read(record, at(record, step, 1), name);
+    model *of = model_named(name);
+    TEST_CHECK(of != NULL);
+    const bool is_pair = record->nodes[at(record, step, 2)].kind == JSON_TRUE;
+    if (of->is_new) {
+        bk_document_newline_apart(of->document, is_pair);
+    } else if (of->document->newline_is_pair != is_pair) {
+        fail("how lines end");
+    }
+}
+
 static void model_undo_step(const json *record, uint32_t step, bool is_redo) {
     char name[8];
     name_read(record, at(record, step, 1), name);
@@ -1501,6 +1538,11 @@ static void model_undo_step(const json *record, uint32_t step, bool is_redo) {
     const bk_result result = is_redo ? bk_document_redo(of->document, &answer)
                                      : bk_document_undo(of->document, &answer);
     TEST_CHECK(result == BK_OK || result == BK_NOTHING_TO_DO);
+    // The editors of Monaco hear of each change when it happens.
+    for (uint32_t index = 0; index < EDITORS_MAX; index += 1) {
+        editor_slot *slot = &self.editors[index];
+        if (slot->memory != NULL && slot->model == of) bk_editor_follow(&slot->editor);
+    }
 }
 
 // The tokens of one line, at `first`. Answers how many.
@@ -1719,6 +1761,193 @@ static void focus_step(const json *record, uint32_t step, bool is_text) {
     }
 }
 
+// The template or the edits of a snippet, and its options.
+static bk_snippet_insert insert_read(
+    const json *record, uint32_t step, const bk_editor *editor, bk_snippet_values *values) {
+    static char texts[TEXT_BYTES_MAX];
+    static bk_snippet_edit edits[EDITS_MAX];
+    static char clipboard[TEXT_BYTES_MAX];
+    const uint32_t what = at(record, step, 3);
+    bk_snippet_insert insert = {
+        .units_before = (uint32_t)number(record, at(record, step, 4)),
+        .units_after = (uint32_t)number(record, at(record, step, 5)),
+        .is_keeping_blanks = !flag_at(record, step, 6),
+        .is_joined_to_last = !flag_at(record, step, 7),
+        .is_joined_to_next = !flag_at(record, step, 8),
+        .values = values,
+    };
+    const uint32_t copied = at(record, step, 9);
+    if (!is_null(record, copied)) {
+        const uint32_t size = json_text(record, copied, clipboard, TEXT_BYTES_MAX);
+        values->clipboard = (bk_name){.text = (const uint8_t *)clipboard, .size = size};
+    }
+    if (record->nodes[what].kind == JSON_STRING) {
+        const uint32_t size = json_text(record, what, texts, TEXT_BYTES_MAX);
+        TEST_CHECK(size < TEXT_BYTES_MAX);
+        insert.text = (bk_name){.text = (const uint8_t *)texts, .size = size};
+        return insert;
+    }
+    insert.edits = edits;
+    uint32_t used = 0;
+    items each = items_of(record, what);
+    for (uint32_t item = items_next(record, &each); item != JSON_NONE;
+        item = items_next(record, &each)) {
+        TEST_CHECK(insert.edits_count < EDITS_MAX);
+        const uint32_t size = json_text(
+            record, at(record, item, 4), &texts[used], TEXT_BYTES_MAX - used);
+        TEST_CHECK(used + size < TEXT_BYTES_MAX);
+        bk_snippet_edit *edit = &edits[insert.edits_count];
+        *edit = (bk_snippet_edit){.range = selection_read(record, editor, item),
+            .text = {.text = (const uint8_t *)&texts[used], .size = size}};
+        const uint32_t keeps = at(record, item, 5);
+        if (!is_null(record, keeps)) {
+            edit->blanks = flag_at(record, item, 5) ? BK_BLANKS_KEPT : BK_BLANKS_ADJUSTED;
+        }
+        insert.edits_count += 1;
+        used += size;
+    }
+    return insert;
+}
+
+// A call of `SnippetController2`.
+static void snippet_step(const json *record, uint32_t step) {
+    char name[8];
+    name_read(record, at(record, step, 1), name);
+    editor_slot *slot = editor_named(name);
+    const uint32_t what = at(record, step, 2);
+    // The tests end their model before their controller.
+    if (slot == NULL || slot->model->document == NULL) return;
+    if (json_is_text(record, what, "dispose")) {
+        bk_snippets_end(&slot->editor);
+        return;
+    }
+    // `cancel(true)` leaves the first selection also without a snippet, which its key does not do.
+    if (json_is_text(record, what, "cancel") && flag_at(record, step, 3) &&
+        !bk_snippets_state(&slot->editor).is_open) {
+        (void)bk_editor_selections(&slot->editor, selections, CURSORS_MAX);
+        (void)bk_editor_select(&slot->editor, selections, 1);
+        return;
+    }
+    if (json_is_text(record, what, "cancel") && !flag_at(record, step, 3)) {
+        bk_snippets_end(&slot->editor);
+        return;
+    }
+    static const char *const names[] = {"next", "prev", "finish", "cancel"};
+    static const bk_do_kind kinds[] = {
+        BK_DO_SNIPPET_NEXT, BK_DO_SNIPPET_PREVIOUS, BK_DO_SNIPPET_FINISH, BK_DO_SNIPPET_LEAVE};
+    bk_do command = {.kind = BK_DO_SNIPPET};
+    bk_snippet_values values = {.has_time = false};
+    bk_snippet_insert insert = {.values = &values};
+    for (uint32_t index = 0; index < 4U; index += 1) {
+        if (json_is_text(record, what, names[index])) command.kind = kinds[index];
+    }
+    if (command.kind == BK_DO_SNIPPET) {
+        insert = insert_read(record, step, &slot->editor, &values);
+        command.snippet = &insert;
+    }
+    play_do(&slot->editor, &command);
+}
+
+// A call of a `SnippetSession` without its controller, which would end it. The cursors are followed
+// as after a command.
+static void session_step(const json *record, uint32_t step) {
+    const uint32_t what = at(record, step, 2);
+    if (json_is_text(record, what, "dispose")) {
+        char name[8];
+        name_read(record, at(record, step, 1), name);
+        editor_slot *ended = editor_named(name); // The editor may have gone first.
+        if (ended != NULL) bk_snippet_session_end(&ended->editor);
+        return;
+    }
+    bk_editor *editor = &editor_of(record, step)->editor;
+    bk_editor_follow(editor);
+    editor->ask = (bk_tokens_ask){.tokens = &editor->tokens, .document = editor->document};
+    bk_snippet_values values = {.has_time = false};
+    bk_done done = {.result = BK_OK};
+    bool is_in = true;
+    if (json_is_text(record, what, "insert") || json_is_text(record, what, "merge")) {
+        bk_snippet_insert insert = insert_read(record, step, editor, &values);
+        insert.is_joined_to_last = true; // The undo stops are of the controller.
+        insert.is_joined_to_next = true;
+        if (json_is_text(record, what, "insert")) {
+            bk_snippet_session_end(editor);
+            done = bk_snippet_session_start(editor, &insert, &is_in);
+        } else {
+            done = bk_snippet_session_merge(editor, &insert, &is_in);
+        }
+    } else {
+        done = bk_snippet_session_move(editor, json_is_text(record, what, "next"));
+    }
+    if (done.result != BK_OK || !is_in) fail("a session that could not go on");
+    self.last = done.result;
+    bk_editor_settle(editor);
+}
+
+// The choice of the active place: its options and its range, or null.
+static void choice_check(const json *record, uint32_t node, const bk_editor *editor,
+    uint32_t choice, bk_snippet_range range) {
+    static char text[TEXT_BYTES_MAX];
+    if (is_null(record, node) != (choice == BK_MARKER_NONE)) {
+        fail("whether there is a choice");
+        return;
+    }
+    if (choice == BK_MARKER_NONE) return;
+    const bk_snippet_room *room = &editor->snippets.room;
+    const uint32_t options = at(record, node, 0);
+    bool is_same = room->markers[choice].count == record->nodes[options].count;
+    uint32_t cell = room->markers[choice].first;
+    items each = items_of(record, options);
+    for (uint32_t item = items_next(record, &each); is_same && item != JSON_NONE;
+        item = items_next(record, &each)) {
+        const uint32_t size = json_text(record, item, text, TEXT_BYTES_MAX);
+        const bk_name option = bk_slice_name(room, room->markers[room->cells[cell].marker].text);
+        is_same = option.size == size && memcmp(option.text, text, size) == 0;
+        cell = room->cells[cell].next;
+    }
+    if (!is_same) fail("the options of the choice");
+    const bk_reader reader = bk_document_reader(editor->document);
+    const bk_selection expected = selection_read(record, editor, at(record, node, 1));
+    if (bk_executor_byte(&reader, expected.anchor) != range.start ||
+        bk_executor_byte(&reader, expected.place) != range.end) {
+        fail("the range of the choice");
+    }
+}
+
+// The context keys of the controller.
+static void snippet_is_step(const json *record, uint32_t step) {
+    editor_slot *slot = editor_of(record, step);
+    bk_editor_follow(&slot->editor);
+    const bk_snippet_state state = bk_snippets_state(&slot->editor);
+    if (flag_at(record, step, 2) != state.is_open) fail("whether there is a snippet");
+    if (flag_at(record, step, 3) != state.has_previous) fail("whether there is a place before");
+    if (flag_at(record, step, 4) != state.has_next) fail("whether there is a place after");
+    choice_check(record, at(record, step, 5), &slot->editor, state.choice, state.choice_range);
+}
+
+// What a session says of itself.
+static void session_is_step(const json *record, uint32_t step) {
+    editor_slot *slot = editor_of(record, step);
+    const bk_snippets *snippets = &slot->editor.snippets;
+    if (snippets->ones_count == 0) {
+        fail("a session that is not here");
+        return;
+    }
+    const bool has_places = bk_snippet_session_has_places(snippets);
+    if (flag_at(record, step, 2) != has_places) fail("whether the snippet has places");
+    if (flag_at(record, step, 3) != bk_snippet_session_is_first(snippets)) fail("the first place");
+    if (flag_at(record, step, 4) != bk_snippet_session_is_last(snippets)) fail("the last place");
+    if (flag_at(record, step, 5) != bk_snippet_session_is_within(&slot->editor)) {
+        fail("whether the selections are in the places");
+    }
+    const uint32_t choice = bk_snippet_session_choice(snippets);
+    bk_snippet_range range = {.start = 0, .end = 0};
+    if (choice != BK_MARKER_NONE) {
+        range = bk_snippet_stop_range(
+            slot->editor.document, &snippets->stops[snippets->ones[0].active_from]);
+    }
+    choice_check(record, at(record, step, 6), &slot->editor, choice, range);
+}
+
 static void find_act(const json *record, uint32_t step, uint32_t kind) {
     if (json_is_text(record, kind, "find")) {
         find_step(record, step);
@@ -1730,16 +1959,27 @@ static void find_act(const json *record, uint32_t step, uint32_t kind) {
         editor_slot *slot = editor_of(record, step);
         slot->is_find_loading = json_is_text(
             record, at(record, step, 2), "editor.contrib.findController");
+    } else if (json_is_text(record, kind, "snippet")) {
+        snippet_step(record, step);
+    } else if (json_is_text(record, kind, "session")) {
+        session_step(record, step);
+    } else if (json_is_text(record, kind, "snippet_is")) {
+        snippet_is_step(record, step);
+    } else if (json_is_text(record, kind, "session_is")) {
+        session_is_step(record, step);
     }
 }
 
 static void step_act(const json *record, uint32_t step, uint32_t kind) {
     const bool is_text = json_is_text(record, kind, "text");
-    if (!is_text && !json_is_text(record, kind, "indentation")) {
+    const bool is_newline = json_is_text(record, kind, "newline_is");
+    if (!is_text && !is_newline && !json_is_text(record, kind, "indentation")) {
         for (uint32_t index = 0; index < MODELS_MAX; index += 1) self.models[index].is_new = false;
     }
     if (is_text) {
         text_step(record, step);
+    } else if (is_newline) {
+        newline_is_step(record, step);
     } else if (json_is_text(record, kind, "indentation")) {
         indentation_step(record, step);
     } else if (json_is_text(record, kind, "model")) {
@@ -1795,6 +2035,27 @@ static void step_act(const json *record, uint32_t step, uint32_t kind) {
     }
 }
 
+// With BLINKY_REPLAY_TRACE: the cursors of each editor after a step, and what it keeps.
+static void step_trace(void) {
+    for (uint32_t at = 0; at < EDITORS_MAX; at += 1) {
+        editor_slot *slot = &self.editors[at];
+        if (slot->memory == NULL) continue;
+        bk_editor *editor = &slot->editor;
+        const uint32_t count = bk_editor_selections(editor, selections, CURSORS_MAX);
+        printf("  after %u, %s, snippets %u, closed %u:", self.step, slot->name,
+            editor->snippets.ones_count, editor->closed.count);
+        for (uint32_t index = 0; index < count; index += 1) {
+            int64_t got[4];
+            spot_write(editor, selections[index].anchor, &got[0], &got[1]);
+            spot_write(editor, selections[index].place, &got[2], &got[3]);
+            printf(" [%lld, %lld, %lld, %lld]", (long long)got[0], (long long)got[1],
+                (long long)got[2], (long long)got[3]);
+        }
+        printf("\n");
+        (void)fflush(stdout); // What was played stays when a check stops it.
+    }
+}
+
 static void step_play(const json *record, uint32_t step) {
     const uint32_t kind = at(record, step, 0);
     const bool is_state = step_is_state(record, kind);
@@ -1805,6 +2066,7 @@ static void step_play(const json *record, uint32_t step) {
     if (json_is_text(record, kind, "far")) far_step(record, step);
     if (json_is_text(record, kind, "inserted")) inserted_step(record, step);
     step_act(record, step, kind);
+    if (getenv("BLINKY_REPLAY_TRACE") != NULL) step_trace();
     // The answers and the lines read were for that step.
     if (!is_state) self.is_far = false;
     for (uint32_t index = 0; index < MODELS_MAX && !is_state; index += 1) {
@@ -1926,7 +2188,10 @@ int main(int argc, char **argv) {
     const char *path = argc > 1 ? argv[1] : TEST_PARITY_FOLDER "/recorded/cursor.jsonl";
     for (uint32_t index = 0; index < MODELS_MAX; index += 1)
         self.models[index] = (model){.name = ""};
-    grammars_load(TEST_PARITY_FOLDER "/recorded/cursor-languages.jsonl");
+    // Another recording comes with its own languages.
+    const char *languages = getenv("BLINKY_REPLAY_LANGUAGES");
+    grammars_load(
+        languages != NULL ? languages : TEST_PARITY_FOLDER "/recorded/cursor-languages.jsonl");
     const totals counts = file_play(path);
     for (uint32_t index = 0; index < spare.count; index += 1) {
         bk_memory_allow(spare.blocks[index], spare.bytes[index]);

@@ -235,7 +235,7 @@ static void wrong_options_are_invalid(void) {
 static void wrong_commands_are_invalid(void) {
     world self;
     world_open(&self, "é");
-    TEST_CHECK(run(&self, BLK_DO_SELECT_MATCHES + 1U) == BLK_INVALID);
+    TEST_CHECK(run(&self, BLK_DO_SNIPPET_LEAVE + 1U) == BLK_INVALID);
     TEST_CHECK(run_with(&self, BLK_DO_LEFT, 8192, NULL) == BLK_INVALID);
     const blk_editor_command way = {.size = sizeof(way), .kind = BLK_DO_CASE, .way = 7};
     TEST_CHECK(blk_editor_do(self.editor, &way, NULL) == BLK_INVALID);
@@ -534,7 +534,6 @@ static void a_sequence_ends_with_its_editor(void) {
     TEST_CHECK(self.world.memory.alive == 0);
 }
 
-// The colours of another document are not for this editor.
 // Ctrl+D from a caret: the word, then the next one, and find shows the options of the session.
 // Changing the case of find ends it, and find looks as it is again.
 static void occurrences_and_find(void) {
@@ -573,6 +572,7 @@ static void occurrences_and_find(void) {
     world_close(&self);
 }
 
+// The colours of another document are not for this editor.
 static void colours_of_another_document_are_invalid(void) {
     coloured self;
     coloured_open(&self);
@@ -593,6 +593,188 @@ static void colours_of_another_document_are_invalid(void) {
     coloured_close(&self);
 }
 
+static blk_snippet snippet_of(const char *text) {
+    return (blk_snippet){
+        .size = sizeof(blk_snippet),
+        .text = {.text = letters(text), .text_bytes = strlen(text)},
+    };
+}
+
+static blk_snippet_state state_of(const world *self) {
+    blk_snippet_state state = {.size = sizeof(state)};
+    TEST_CHECK(blk_editor_snippet_state(self->editor, &state) == BLK_OK);
+    return state;
+}
+
+static void a_snippet_goes_in(void) {
+    world self;
+    world_open(&self, "()");
+    TEST_CHECK(run(&self, BLK_DO_SNIPPET_NEXT) == BLK_NOTHING_TO_DO);
+    blk_snippet snippet = snippet_of("${1|one,two|} $TM_FILENAME $CLIPBOARD$0;");
+    snippet.path = (blk_piece){.text = letters("/a/b.c"), .text_bytes = 6};
+    TEST_CHECK(blk_editor_snippet(self.editor, &snippet, NULL) == BLK_OK);
+    text_is(&self, "one b.c ;()");
+    selects(&self, 0, 3);
+    blk_snippet_state state = state_of(&self);
+    TEST_CHECK(state.is_open == 1 && state.has_previous == 0 && state.has_next == 1);
+    TEST_CHECK(state.options_count == 2 && state.choice_start == 0 && state.choice_end == 3);
+    blk_piece option = {.text = NULL};
+    TEST_CHECK(blk_editor_snippet_option(self.editor, 1, &option) == BLK_OK);
+    TEST_CHECK(option.text_bytes == 3 && memcmp(option.text, "two", 3) == 0);
+    TEST_CHECK(blk_editor_snippet_option(self.editor, 2, &option) == BLK_INVALID);
+    TEST_CHECK(run(&self, BLK_DO_SNIPPET_NEXT) == BLK_OK);
+    selects(&self, 8, 8);
+    state = state_of(&self);
+    TEST_CHECK(state.is_open == 0 && state.options_count == 0);
+    TEST_CHECK(blk_editor_snippet_option(self.editor, 0, &option) == BLK_INVALID);
+    world_close(&self);
+}
+
+static void a_snippet_of_edits(void) {
+    world self;
+    world_open(&self, "foo(1)");
+    const blk_snippet_edit edits[] = {
+        {.start = 4, .end = 5, .text = {.text = letters("$1"), .text_bytes = 2}},
+        {.start = 0, .end = 0, .text = {.text = letters("let ${1:x};"), .text_bytes = 11}},
+    };
+    blk_snippet snippet = {.size = sizeof(snippet), .edits = edits, .edits_count = 2};
+    TEST_CHECK(blk_editor_snippet(self.editor, &snippet, NULL) == BLK_OK);
+    text_is(&self, "let x;foo(x)");
+    TEST_CHECK(run_with(&self, BLK_DO_TYPE, 0, "yz") == BLK_OK);
+    text_is(&self, "let yz;foo(yz)");
+    snippet.edits_count = 0;
+    TEST_CHECK(blk_editor_snippet(self.editor, &snippet, NULL) == BLK_NOTHING_TO_DO);
+    world_close(&self);
+}
+
+// There may be many more matches than cursors: the answer counts the ones that have none.
+static void more_matches_than_cursors(void) {
+    world self;
+    char text[5U * CURSORS_MAX];
+    for (uint32_t at = 0; at < sizeof(text); at += 1) text[at] = at % 2U == 0 ? 'a' : ' ';
+    text[sizeof(text) - 1U] = '\0';
+    world_open(&self, text);
+    blk_editor_answer answer = {.size = sizeof(answer)};
+    const blk_editor_command all = {.size = sizeof(all), .kind = BLK_DO_SELECT_MATCHES};
+    TEST_CHECK(blk_editor_do(self.editor, &all, &answer) == BLK_OK);
+    blk_selection selections[CURSORS_MAX];
+    TEST_CHECK(blk_editor_selections(self.editor, selections, CURSORS_MAX) == CURSORS_MAX);
+    TEST_CHECK(answer.cursors_left_out == (sizeof(text) / 2U) - CURSORS_MAX);
+    world_close(&self);
+}
+
+// Each letter of the keyboard is a command: the ones that fit stay, and the answer counts them.
+static void letters_that_do_not_fit(void) {
+    world self = {.memory = {.allocations = 0}};
+    const blk_document_options document = {
+        .size = sizeof(document), .allocator = app_allocator(&self.memory), .text_bytes_max = 6};
+    TEST_CHECK(blk_document_create(&document, &self.document) == BLK_OK);
+    const blk_editor_options options = options_of(&self);
+    TEST_CHECK(blk_editor_create(&options, &self.editor) == BLK_OK);
+    blk_editor_command type = {.size = sizeof(type),
+        .kind = BLK_DO_TYPE,
+        .flags = BLK_HOW_KEYBOARD,
+        .text = letters("ab\xC3\xA9"
+                        "cdef"),
+        .text_bytes = 8};
+    blk_editor_answer answer = {.size = sizeof(answer)};
+    TEST_CHECK(blk_editor_do(self.editor, &type, &answer) == BLK_LIMIT_REACHED);
+    TEST_CHECK(answer.text_done == 6);
+    text_is(&self, "ab\xC3\xA9"
+                   "cd");
+    type.flags = 0;
+    TEST_CHECK(blk_editor_do(self.editor, &type, &answer) == BLK_LIMIT_REACHED);
+    TEST_CHECK(answer.text_done == 0);
+    text_is(&self, "ab\xC3\xA9"
+                   "cd");
+    world_close(&self);
+}
+
+// Cursors that copy nothing need an edit too, and when it does not fit nothing is done.
+static void edits_that_do_not_fit(void) {
+    world self = {.memory = {.allocations = 0}};
+    const blk_document_options document = {.size = sizeof(document),
+        .allocator = app_allocator(&self.memory),
+        .text = letters("abc"),
+        .text_bytes = 3,
+        .text_bytes_max = 64};
+    TEST_CHECK(blk_document_create(&document, &self.document) == BLK_OK);
+    blk_editor_options options = options_of(&self);
+    options.edits_max = 1;
+    TEST_CHECK(blk_editor_create(&options, &self.editor) == BLK_OK);
+    const blk_selection three[] = {{0, 0}, {1, 1}, {3, 3}};
+    TEST_CHECK(blk_editor_select(self.editor, three, 3, NULL) == BLK_OK);
+    TEST_CHECK(run_with(&self, BLK_DO_COPY_LINES, BLK_HOW_DOWN, NULL) == BLK_LIMIT_REACHED);
+    text_is(&self, "abc");
+    world_close(&self);
+}
+
+// A text that is not UTF-8 is refused by every call that takes one.
+static void what_is_not_utf8_is_invalid(void) {
+    world self;
+    world_open(&self, "a");
+    const blk_piece wrong = {.text = letters("\x80"), .text_bytes = 1};
+    TEST_CHECK(run_with(&self, BLK_DO_TYPE, 0, "\x80") == BLK_INVALID);
+    TEST_CHECK(run_with(&self, BLK_DO_TYPE, BLK_HOW_KEYBOARD, "b\xC3") == BLK_INVALID);
+    const blk_editor_command paste = {.size = sizeof(paste),
+        .kind = BLK_DO_PASTE,
+        .text = letters("b"),
+        .text_bytes = 1,
+        .texts = &wrong,
+        .texts_count = 1};
+    TEST_CHECK(blk_editor_do(self.editor, &paste, NULL) == BLK_INVALID);
+    const blk_find find = {.size = sizeof(find),
+        .fields = BLK_FIND_TEXT,
+        .text = wrong.text,
+        .text_bytes = wrong.text_bytes};
+    TEST_CHECK(blk_editor_find_set(self.editor, &find) == BLK_INVALID);
+    const blk_editor_settings settings = {.size = sizeof(settings),
+        .word_separators = wrong.text,
+        .word_separators_bytes = wrong.text_bytes};
+    TEST_CHECK(blk_editor_settings_set(self.editor, &settings) == BLK_INVALID);
+    blk_snippet snippet = snippet_of("\x80");
+    TEST_CHECK(blk_editor_snippet(self.editor, &snippet, NULL) == BLK_INVALID);
+    snippet = snippet_of("$CLIPBOARD");
+    snippet.clipboard = wrong;
+    TEST_CHECK(blk_editor_snippet(self.editor, &snippet, NULL) == BLK_INVALID);
+    text_is(&self, "a");
+    world_close(&self);
+}
+
+static void a_wrong_snippet_changes_nothing(void) {
+    world self;
+    world_open(&self, "é");
+    blk_snippet snippet = snippet_of("x");
+    snippet.size -= 1U;
+    TEST_CHECK(blk_editor_snippet(self.editor, &snippet, NULL) == BLK_INVALID);
+    snippet = snippet_of("x");
+    snippet.flags = 2U * BLK_SNIPPET_WITHOUT_TOKENS;
+    TEST_CHECK(blk_editor_snippet(self.editor, &snippet, NULL) == BLK_INVALID);
+    snippet = snippet_of("x");
+    snippet.offset_minutes = 1441;
+    TEST_CHECK(blk_editor_snippet(self.editor, &snippet, NULL) == BLK_INVALID);
+    snippet = snippet_of("x");
+    snippet.time_ms = INT64_MIN;
+    TEST_CHECK(blk_editor_snippet(self.editor, &snippet, NULL) == BLK_INVALID);
+    snippet = snippet_of("x");
+    snippet.clipboard.text_bytes = 1;
+    TEST_CHECK(blk_editor_snippet(self.editor, &snippet, NULL) == BLK_INVALID);
+    const blk_piece text = {.text = letters("x"), .text_bytes = 1};
+    const blk_snippet_edit wrong[] = {
+        {.start = 0, .end = 1, .text = text}, // Half of a letter.
+        {.start = 2, .end = 0, .text = text},
+        {.start = 0, .end = 2, .text = text, .blanks = 3},
+        {.start = 0, .end = 2, .text = text, .reserved = 1},
+    };
+    for (uint32_t index = 0; index < 4; index += 1) {
+        snippet = (blk_snippet){.size = sizeof(snippet), .edits = &wrong[index], .edits_count = 1};
+        TEST_CHECK(blk_editor_snippet(self.editor, &snippet, NULL) == BLK_INVALID);
+    }
+    text_is(&self, "é");
+    TEST_CHECK(state_of(&self).is_open == 0);
+    world_close(&self);
+}
+
 int main(void) {
     static const test_case cases[] = {
         TEST_CASE(what_an_app_does_all_day),
@@ -609,6 +791,13 @@ int main(void) {
         TEST_CASE(a_paste_waits_open),
         TEST_CASE(a_sequence_ends_with_its_editor),
         TEST_CASE(occurrences_and_find),
+        TEST_CASE(a_snippet_goes_in),
+        TEST_CASE(a_snippet_of_edits),
+        TEST_CASE(a_wrong_snippet_changes_nothing),
+        TEST_CASE(what_is_not_utf8_is_invalid),
+        TEST_CASE(letters_that_do_not_fit),
+        TEST_CASE(edits_that_do_not_fit),
+        TEST_CASE(more_matches_than_cursors),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

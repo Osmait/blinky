@@ -191,6 +191,15 @@ static uint64_t edit_text_bytes(
     return edit->text_bytes - (line_ends_at(document, done, edit->end) ? 1U : 0U);
 }
 
+void bk_edits_clean(const bk_document *document, blk_edit *edits, uint32_t count) {
+    BK_ASSERT(document != NULL);
+    BK_ASSERT(edits != NULL || count == 0);
+    const edit_line_end nothing_done = {.byte = UINT64_MAX};
+    for (uint32_t index = 0; index < count; index += 1) {
+        edits[index].text_bytes = edit_text_bytes(document, &edits[index], &nothing_done);
+    }
+}
+
 // Looks at everything that comes from outside. Answers how many edits change something, and how
 // many bytes they write.
 static bk_result batch_check(
@@ -209,7 +218,7 @@ static bk_result batch_check(
         if (edit->end > edit->start && !bk_reader_is_place(&reader, edit->end)) return BK_INVALID;
         if (edit->text_bytes > UINT32_MAX) return BK_LIMIT_REACHED;
         blk_edit clean = *edit;
-        clean.text_bytes = edit_text_bytes(document, edit, &nothing_done);
+        if (!batch->is_clean) clean.text_bytes = edit_text_bytes(document, edit, &nothing_done);
         const bk_source source = bk_source_open(clean.text, clean.text_bytes);
         if (!source.is_valid) return BK_INVALID;
         end_before = edit->end;
@@ -315,7 +324,7 @@ bk_result bk_document_edit(bk_document *document, const bk_edit_batch *batch, bk
     edit_line_end done = {.byte = UINT64_MAX};
     for (uint32_t step = batch->count; step > 0; step -= 1) {
         blk_edit edit = batch->edits[step - 1U];
-        edit.text_bytes = edit_text_bytes(document, &edit, &done);
+        if (!batch->is_clean) edit.text_bytes = edit_text_bytes(document, &edit, &done);
         if (edit_is_empty(&edit)) continue;
         if (step > 1 && document->newline_is_pair) {
             done.is_line_end = line_ends_at(document, &done, edit.start);

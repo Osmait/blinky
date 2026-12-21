@@ -148,7 +148,15 @@ const byHand = {
 		'snippet_variables_replay, and by hand in tests/edit/snippet_variables_test.c and path_name_test.c',
 };
 
+// One test that is not as the others of its file.
+const byName = {
+	'snippets, nested sessions': ['2b', 'different', 'An editor has one session: docs/DIVERGENCES.md'],
+	'snippets, next does not throw when placeholder decorations are missing':
+		['2b', 'own', 'Only the session removes the anchors of its places'],
+};
+
 function placeOf(file, name) {
+	if (byName[name]) { return byName[name]; }
 	if (byHand[file]) { return ['2b', 'ported', byHand[file]]; }
 	// The pairs are from 2a, and typing decides with them.
 	if (file.endsWith('supports/characterPair.test.ts') && name.startsWith('shouldAutoClosePair')) { return placed('2b'); }
@@ -167,6 +175,8 @@ function* tests(folder) {
 		}
 	}
 }
+// A test that Monaco left in a comment.
+const isComment = (text, at) => /^\s*\/\//.test(text.slice(text.lastIndexOf('\n', at) + 1, at));
 const files = [...tests('editor'), ...tests('platform/undoRedo'), 'base/test/common/filters.test.ts',
 	'base/test/common/fuzzyScorer.test.ts', 'base/test/common/diff/diff.test.ts'].sort();
 for (const file of files) {
@@ -174,11 +184,11 @@ for (const file of files) {
 	const text = fs.readFileSync(path.join(source, file), 'utf8');
 	let made = 0;
 	for (const [, name, isSkipped, isTemplate] of text.matchAll(/(?<![\w.])test(\.skip)?\(\s*(?:(?:'((?:[^'\\]|\\.)*)'|"((?:[^"\\]|\\.)*)"|`((?:[^`\\]|\\.)*)`)\s*,|(?=\w))/g)
-		.map(m => [m, m[2] ?? m[3] ?? m[4], m[1] !== undefined, m[4] !== undefined])) {
+		.map(m => [m, (m[2] ?? m[3] ?? m[4])?.replace(/\\(['"`\\])/g, '$1'), m[1] !== undefined || isComment(text, m.index), m[4] !== undefined])) {
 		if (name === undefined) { made++; continue; }
 		// Monaco does not run it either: a row of its own, neither ported nor pending (the owner, 2026-12-21).
 		const [phase] = placeOf(file, name);
-		add(file, name, isSkipped && phase !== '-' ? [phase, 'skipped', 'test.skip in Monaco'] : stateOfCursor(file, name, isTemplate) ?? placeOf(file, name));
+		add(file, name, isSkipped && phase !== '-' ? [phase, 'skipped', 'Monaco does not run it'] : stateOfCursor(file, name, isTemplate) ?? placeOf(file, name));
 	}
 	if (made > 0) { add(file, `(${made} more places that make tests with a name of their own)`, placeOf(file, '')); }
 }

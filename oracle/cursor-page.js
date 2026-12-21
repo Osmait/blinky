@@ -11,10 +11,11 @@
 	let models, editors, views, trace, last, lastPlain;
 	let tokenizers;            // languages that have their own colours in this test
 	let highlighted;           // how many times each find controller was asked to show its options
+	let snippets, sessions;    // the snippet controller of each editor, and the snippet session that a test made for it
 	const commandNames = new Map(); // command -> its id, or its name in the list of Monaco
 
 	const reset = () => {
-		models = new Map(); editors = new Map(); views = new Map(); tokenizers = new Set(); highlighted = new Map(); last = lastPlain = undefined;
+		models = new Map(); editors = new Map(); views = new Map(); tokenizers = new Set(); highlighted = new Map(); snippets = new Map(); sessions = new Map(); last = lastPlain = undefined;
 		trace = { steps: [], reasons: new Set() };
 	};
 	reset();
@@ -116,6 +117,21 @@
 					all.editors[id].find = [state.searchString, state.isRevealed, state.actualIsRegex, state.actualWholeWord,
 						state.actualMatchCase, state.isRegex, state.wholeWord, state.matchCase, highlighted.get(find) ?? 0];
 				}
+				if (all.editors[id].closed) { continue; }
+				// The context keys of a snippet controller, or what a session that a test made says of itself.
+				const controller = snippets.get(editor), session = sessions.get(editor);
+				if (controller) {
+					// After undo of the whole snippet, Monaco says that it is in one until the selection changes again: its
+					// event comes before the version goes back. Here it ends then.
+					const isUndone = controller._modelVersionId === model.getAlternativeVersionId();
+					const isIn = controller._inSnippet.get() === true && !isUndone;
+					all.editors[id].snippet = [isIn, isIn && controller._hasPrevTabstop.get() === true, isIn && controller._hasNextTabstop.get() === true,
+						choiceOf(isIn ? controller._session : undefined)];
+				}
+				if (session) {
+					all.editors[id].session = [session.hasPlaceholder, session.isAtFirstPlaceholder, session.isAtLastPlaceholder,
+						session.isSelectionWithinPlaceholders(), choiceOf(session)];
+				}
 			}
 			return JSON.stringify(all);
 		});
@@ -142,7 +158,11 @@
 		read = [];
 		reading = { versions: new Map([...models.keys()].filter(m => !m.isDisposed()).map(m => [m, m.getVersionId()])), lines: new Set() };
 		depth++;
-		try { answer = run(args); }
+		try {
+			answer = run(args);
+			// A new text leaves nothing of a session.
+			if (entry.call === 'setValue') { sessions.clear(); }
+		}
 		catch (error) { failed = String(error?.message ?? error); }
 		finally { depth--; reading = null; }
 		if (answer && typeof answer.then === 'function') { trace.reasons.add(`${entry.call ?? entry.command} answered later`); }
@@ -155,6 +175,10 @@
 		trace.steps.push(after);
 		if (failed !== undefined) { throw new Error(failed); }
 		return answer;
+	}
+	function choiceOf(session) {
+		const active = session?.activeChoice;
+		return active ? [active.choice.options.map(option => option.value), named.Range(active.range)] : null;
 	}
 	const findOf = editor => editor.getContribution?.('editor.contrib.findController') ?? null;
 	const idOf = (map, object) => map.has(object) ? map.get(object) : undefined;
@@ -287,6 +311,38 @@
 				return original.apply(this, args);
 			};
 		},
+		snippets(prototype) {
+			for (const key of ['insert', 'apply', 'next', 'prev', 'finish', 'cancel', 'dispose']) {
+				const original = prototype[key];
+				prototype[key] = function (...args) {
+					if (!isOn || depth > 0 || !editors.has(this._editor)) { return original.apply(this, args); }
+					return step({ editor: editors.get(this._editor), call: 'snippet', what: key }, args, a => {
+						const answer = original.apply(this, a);
+						snippets.set(this._editor, this);
+						if (key === 'dispose') { snippets.delete(this._editor); }
+						return answer;
+					});
+				};
+			}
+		},
+		// A session without a controller, as the tests of `SnippetSession` make it. Its template and options come with its
+		// `insert`.
+		sessions(prototype) {
+			for (const key of ['insert', 'next', 'prev', 'merge', 'dispose']) {
+				const original = prototype[key];
+				prototype[key] = function (...args) {
+					if (!isOn || depth > 0 || !editors.has(this._editor)) { return original.apply(this, args); }
+					if (key !== 'insert' && sessions.get(this._editor) !== this) { trace.reasons.add('two sessions in one editor'); }
+					const given = key === 'insert' ? [this._template, this._options] : args;
+					return step({ editor: editors.get(this._editor), call: 'session', what: key }, given, () => {
+						const answer = original.apply(this, args);
+						sessions.set(this._editor, this);
+						if (key === 'dispose') { sessions.delete(this._editor); }
+						return answer;
+					});
+				};
+			}
+		},
 		textModel(prototype) {
 			hookMethods(prototype, ['setValue', 'undo', 'redo', 'applyEdits', 'pushEditOperations', 'setEOL', 'pushEOL',
 				'updateOptions', 'pushStackElement', 'popStackElement', 'detectIndentation', 'setLanguage', 'dispose'], onModel);
@@ -362,6 +418,10 @@
 					return made;
 				};
 			}
+		},
+		// An error that a listener threw. Monaco goes on, but in a state that its code does not expect.
+		unexpected(error) {
+			if (isOn) { trace.reasons.add(`a listener threw: ${error?.message ?? error}`); }
 		},
 		// Insert or overtype, for all the editors.
 		inputMode(mode) {

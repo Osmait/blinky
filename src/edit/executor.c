@@ -6,6 +6,7 @@
 #include "base/tree_nodes.h"
 #include "base/units.h"
 #include "edit/cursor.h"
+#include "edit/cursors.h"
 #include "edit/moves.h"
 #include "text/anchors.h"
 #include "text/blocks.h"
@@ -138,6 +139,13 @@ void bk_executor_keep_start(bk_executor *executor) {
     command->is_start_kept = true;
 }
 
+void bk_executor_keep_direction(bk_executor *executor) {
+    BK_ASSERT(executor->commands_count > 0);
+    bk_command *command = &executor->commands[executor->commands_count - 1U];
+    BK_ASSERT(command->after == BK_AFTER_TRACKED);
+    command->is_direction_kept = true;
+}
+
 void bk_executor_select_less(bk_executor *executor, uint32_t bytes) {
     BK_ASSERT(executor->commands_count > 0);
     BK_ASSERT(bytes <= INT32_MAX);
@@ -209,7 +217,8 @@ void bk_executor_raw(bk_executor *executor, int32_t start_side, int32_t end_side
     BK_ASSERT(start_side <= 1);
     BK_ASSERT(end_side >= -1);
     BK_ASSERT(end_side <= 1);
-    if (executor->operations_count == 0) return; // It did not fit.
+    if (executor->is_over) return; // It may be the one that did not fit.
+    BK_ASSERT(executor->operations_count > 0);
     bk_operation *operation = &executor->operations[executor->operations_count - 1U];
     BK_ASSERT(operation->raw_start == (2U * operation->start) + 1U);
     BK_ASSERT(operation->raw_end == (2U * operation->end) + 1U);
@@ -405,6 +414,7 @@ static void executor_new_places(
     int64_t moved = 0;
     for (uint32_t position = 0; position < count; position += 1) {
         bk_operation *operation = &executor->operations[executor->order[position]];
+        operation->text_bytes = (uint32_t)executor->edits[position].text_bytes;
         const bk_source source = bk_source_open(operation->text, operation->text_bytes);
         const uint64_t written = bk_source_count(&source);
         const uint64_t start = (uint64_t)((int64_t)operation->start + moved);
@@ -436,13 +446,14 @@ static uint32_t executor_first_reaching(
 }
 
 // `editsAreNearCursors`: every cursor has an edit on one of its lines.
-static bool executor_is_near(const bk_executor *executor, uint32_t count) {
+static bool executor_is_near(
+    const bk_executor *executor, const bk_cursors *cursors, uint32_t count) {
     BK_ASSERT(count <= executor->operations_count);
-    BK_ASSERT(executor->commands_count > 0);
-    for (uint32_t index = 0; index < executor->commands_count; index += 1) {
-        const bk_selection *before = &executor->commands[index].before;
-        const uint32_t top = bk_selection_first(before).line.at;
-        const uint32_t bottom = bk_selection_last(before).line.at;
+    BK_ASSERT(cursors->count > 0);
+    for (uint32_t index = 0; index < cursors->count; index += 1) {
+        const bk_selection before = bk_cursor_selection(&cursors->cursors[index]);
+        const uint32_t top = bk_selection_first(&before).line.at;
+        const uint32_t bottom = bk_selection_last(&before).line.at;
         const uint32_t found = executor_first_reaching(executor, count, top);
         if (found == count) return false;
         if (executor->operations[executor->order[found]].first.line.at > bottom) return false;
@@ -473,10 +484,11 @@ static bool executor_may_trim(
 
 // The lines that the last edit indented lose their spaces now, if this edit is near the cursors
 // and does not touch them. Answers how many edits there are then.
-static uint32_t executor_trim(bk_executor *executor, const bk_reader *reader, uint32_t count) {
+static uint32_t executor_trim(
+    bk_executor *executor, const bk_cursors *cursors, const bk_reader *reader, uint32_t count) {
     BK_ASSERT(executor->trim_count <= executor->trim_max);
     BK_ASSERT(count != EXECUTOR_NONE);
-    if (!executor_is_near(executor, count)) return count;
+    if (!executor_is_near(executor, cursors, count)) return count;
     const bk_moves moves = {.reader = reader};
     const uint32_t commands_end = executor->operations_count;
     for (uint32_t index = 0; index < executor->trim_count; index += 1) {
@@ -674,15 +686,17 @@ static void executor_kept(bk_executor *executor, bk_document *document, bool is_
             first = executor_units(&reader, first, command->units);
             last = executor_units(&reader, last, command->units);
         }
-        const bk_selection *tracked = &command->tracked;
+        const bk_selection *tracked = command->is_direction_kept ? &command->before
+                                                                 : &command->tracked;
         const bool is_forward = bk_spot_compare(tracked->anchor, tracked->place) <= 0;
         command->kept_after = is_forward ? (bk_selection){.anchor = first, .place = last}
                                          : (bk_selection){.anchor = last, .place = first};
     }
 }
 
-bk_result bk_executor_run(
-    bk_executor *executor, bk_document *document, bool continues, bk_answer *answer) {
+bk_result bk_executor_run(bk_executor *executor, bk_document *document, const bk_cursors *cursors,
+    bool continues, bk_answer *answer) {
+    BK_ASSERT(cursors->count > 0);
     BK_ASSERT(document != NULL);
     BK_ASSERT(answer != NULL);
     *answer = (bk_answer){.missing_bytes = 0};
@@ -695,14 +709,16 @@ bk_result bk_executor_run(
     const bk_reader reader = bk_document_reader(document);
     const bool has_trims = executor->is_trimming && executor->trim_count > 0 &&
                            executor->trim_version == document->version;
-    if (has_trims) count = executor_trim(executor, &reader, count);
+    if (has_trims) count = executor_trim(executor, cursors, &reader, count);
     executor->trim_count = 0;
     if (count == EXECUTOR_NONE) return BK_INVALID;
     if (executor->is_trimming) executor_old_lines(executor, &reader, count);
     if (executor->is_over) return BK_LIMIT_REACHED;
+    bk_edits_clean(document, executor->edits, count);
     const bk_edit_batch batch = {
         .edits = executor->edits,
         .count = count,
+        .is_clean = true,
         .continues = continues,
         .forgets = true,
     };
@@ -721,9 +737,7 @@ bk_selection bk_executor_selection(const bk_executor *executor, uint32_t command
     BK_ASSERT(command < executor->commands_count);
     const bk_command *done = &executor->commands[command];
     BK_ASSERT(!done->is_loser);
-    // A command without edits keeps the selection before, even where other edits moved it, as
-    // `_innerExecuteCommands` does.
-    if (done->count == 0) return done->before;
+    BK_ASSERT(done->count > 0);
     if (executor_is_kept(done->after) || done->after == BK_AFTER_GIVEN) return done->kept_after;
     const bk_operation *first = &executor->operations[done->first];
     bk_selection selection = {.anchor = first->new_end, .place = first->new_end};

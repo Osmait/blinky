@@ -37,8 +37,12 @@ static bool edits_add(bk_editor *editor, const bk_do *command) {
             if (!is_good) return false;
             const bk_selection range = {.anchor = bk_executor_spot(&reader, one->start),
                 .place = bk_executor_spot(&reader, one->end)};
+            const uint32_t count = executor->operations_count;
             bk_executor_add(executor, &reader, range, one->text, (uint32_t)one->text_bytes, false);
-            if ((one->flags & BLK_EDIT_MOVES_ANCHORS) != 0) bk_executor_moves_anchors(executor);
+            // One that changes nothing is left out, and the one before it keeps its own flags.
+            const bool is_added = executor->operations_count > count;
+            const bool moves = (one->flags & BLK_EDIT_MOVES_ANCHORS) != 0;
+            if (is_added && moves) bk_executor_moves_anchors(executor);
         }
     }
     BK_ASSERT(executor->commands_count == editor->cursors.count);
@@ -72,32 +76,52 @@ bk_done bk_edits_do(bk_editor *editor, const bk_do *command) {
     return bk_edits_run(editor, command);
 }
 
-bk_done bk_edits_run(bk_editor *editor, const bk_do *command) {
-    BK_ASSERT(editor->executor.commands_count == editor->cursors.count);
-    BK_ASSERT(command->selections != NULL || command->selections_count == 0);
+bk_done bk_edits_apply(bk_editor *editor, bk_edits_ran *ran) {
+    BK_ASSERT(editor->executor.commands_count > 0);
+    BK_ASSERT(editor->cursors.count > 0);
+    *ran = (bk_edits_ran){.has_edited = false};
     bk_done done = {.result = BK_INVALID};
     const bool continues = bk_document_group_is_open(editor->document);
     const uint32_t content = editor->document->content;
+    const uint64_t version = editor->document->version;
     editor->executor.is_trimming = editor->settings.is_trimming;
-    done.result = bk_executor_run(&editor->executor, editor->document, continues, &done.answer);
+    done.result = bk_executor_run(
+        &editor->executor, editor->document, &editor->cursors, continues, &done.answer);
     // Edits that overlap make the one command lose: Monaco throws, and nothing changes.
     if (editor->executor.commands[0].is_loser) done.result = BK_INVALID;
     if (done.result != BK_OK && done.result != BK_NOTHING_TO_DO) return done;
-    const bool has_edited = done.result == BK_OK;
+    // Edits that take nothing out and write nothing are good, and change nothing.
+    ran->has_edited = editor->document->version != version;
     // An open group of another editor keeps the selections that it saved, as in Monaco.
-    const bool is_mine = has_edited && (!continues || bk_undo_is_last(&editor->undo, content));
-    bk_cursors *cursors = &editor->cursors;
-    if (has_edited && !continues) {
-        bk_undo_open(&editor->undo, content, cursors->cursors, cursors->count);
+    ran->is_mine = ran->has_edited && (!continues || bk_undo_is_last(&editor->undo, content));
+    if (ran->has_edited && !continues) {
+        bk_undo_open(&editor->undo, content, editor->cursors.cursors, editor->cursors.count);
     }
-    edits_next(editor, command, has_edited);
-    if (is_mine && command->selections_count > 0) {
+    if (ran->is_mine) bk_undo_close_unknown(&editor->undo, editor->document->content);
+    if (ran->has_edited) editor->last_edit = BK_EDIT_OTHER;
+    return done;
+}
+
+void bk_edits_take(bk_editor *editor, const bk_edits_ran *ran, bk_done *done) {
+    bk_cursors *cursors = &editor->cursors;
+    BK_ASSERT(cursors->next_count > 0);
+    BK_ASSERT(done->result == BK_OK || done->result == BK_NOTHING_TO_DO);
+    if (ran->is_mine) {
         bk_undo_close(&editor->undo, editor->document->content, cursors->next, cursors->next_count);
-    } else if (is_mine) {
-        bk_undo_close_unknown(&editor->undo, editor->document->content);
     }
     const bk_done taken = bk_editor_take(editor);
-    done.cursors_left_out = taken.cursors_left_out;
-    if (has_edited) editor->last_edit = BK_EDIT_OTHER;
+    done->cursors_left_out = taken.cursors_left_out;
+}
+
+bk_done bk_edits_run(bk_editor *editor, const bk_do *command) {
+    BK_ASSERT(editor->executor.commands_count == editor->cursors.count);
+    BK_ASSERT(command->selections != NULL || command->selections_count == 0);
+    bk_edits_ran ran;
+    bk_done done = bk_edits_apply(editor, &ran);
+    if (done.result != BK_OK && done.result != BK_NOTHING_TO_DO) return done;
+    edits_next(editor, command, ran.has_edited);
+    // Where the anchors go is not known to undo.
+    if (command->selections_count == 0) ran.is_mine = false;
+    bk_edits_take(editor, &ran, &done);
     return done;
 }

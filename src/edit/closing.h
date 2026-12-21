@@ -53,6 +53,7 @@ typedef struct bk_closed {
     uint32_t count;
     uint32_t count_max;
     uint32_t group_next;
+    bool is_last_new; // The next check leaves the last group alone.
 } bk_closed;
 
 bk_closed bk_closed_create(bk_arena *arena, uint32_t count_max);
@@ -93,10 +94,14 @@ bool bk_closing_deletes_one(const bk_editor *editor, const bk_moves *moves, bk_s
 /// `bk_closing_deletes` said yes.
 bk_selection bk_closing_delete_range(const bk_editor *editor, const bk_moves *moves, bk_spot place);
 
+/// `autoClosingPairsCloseSingleChar`: what opens the only pair of one letter on each side that
+/// closes with this one. False if there are none, or more.
+bool bk_closing_open_of(const bk_editor *editor, bk_name typed, bk_name *open);
+
 /// `_pushAutoClosedAction`: one group of closed characters, each one with `close_bytes` before
-/// `ends[index]` and its pair with `open_bytes` more. Without room for it, nothing is kept.
+/// `ends[index]` and its pair with `opens[index]` more. Without room for it, nothing is kept.
 void bk_closed_add(bk_editor *editor, const bk_reader *reader, const bk_spot *ends, uint32_t count,
-    uint32_t open_bytes, uint32_t close_bytes);
+    const uint32_t *opens, uint32_t close_bytes);
 
 /// `_validateAutoClosedActions`: the groups whose ranges no longer hold the selections go.
 void bk_closed_check(bk_editor *editor);

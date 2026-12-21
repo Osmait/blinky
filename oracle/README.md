@@ -21,6 +21,8 @@ JavaScript: it reads what is written in that language.
 | `columns.mjs` | Writes `parity/recorded/columns.jsonl`: the visible columns of Monaco, in the lines of its tests and lines made by chance |
 | `cursor.mjs` | Runs the tests of Monaco about the cursor in Chromium without a window, and saves each step with the state after it. `cursor-page.js` is what it adds to the page |
 | `cursor-own.test.js` | Cases that the tests of Monaco leave out, written here and run by `cursor.mjs` as if they were its own. They assert nothing: what Monaco does is what gets recorded |
+| `lines-own.test.js` | The commands about lines, and typing and pasting any line break, over texts and selections made by chance, in the same way. Its seed is the third number too: `own:lines-own?0/1/7` |
+| `snippet-own.test.js` | Sessions of snippets made by chance, and a few small ones, in the same way. `own:snippet-own?PART/PARTS/SEED` runs one part, so that several can run at once, and another seed makes other sessions |
 | `cursor-steps.mjs` | Turns what `cursor.mjs` saved into steps, in `parity/recorded/cursor.jsonl`, and the languages of the tests into `cursor-languages.jsonl` |
 | `snippets.mjs` | Writes `parity/recorded/snippets.jsonl`: the trees that Monaco makes of the snippets of its tests, and of others made by chance |
 | `snippet-variables.mjs` | Writes `parity/recorded/snippet-variables.jsonl`: what Monaco puts in the variables of a snippet, and the names in paths |
@@ -67,6 +69,14 @@ CHROMIUM=... node oracle/cursor.mjs VSCODE build/oracle/c-indent.jsonl \
   vs/editor/contrib/indentation/test/browser/indentation.test
 CHROMIUM=... node oracle/cursor.mjs VSCODE build/oracle/c-multi.jsonl \
   vs/editor/contrib/multicursor/test/browser/multicursor.test
+CHROMIUM=... node oracle/cursor.mjs VSCODE build/oracle/c-snippet-session.jsonl \
+  vs/editor/contrib/snippet/test/browser/snippetSession.test
+CHROMIUM=... node oracle/cursor.mjs VSCODE build/oracle/c-snippet-controller.jsonl \
+  vs/editor/contrib/snippet/test/browser/snippetController2.test
+CHROMIUM=... node oracle/cursor.mjs VSCODE build/oracle/c-snippet-old.jsonl \
+  vs/editor/contrib/snippet/test/browser/snippetController2.old.test
+CHROMIUM=... node oracle/cursor.mjs VSCODE build/oracle/c-snippet-own-0.jsonl own:snippet-own?0/6 # And 1 to 5.
+CHROMIUM=... node oracle/cursor.mjs VSCODE build/oracle/c-lines-own.jsonl own:lines-own
 node oracle/cursor-steps.mjs parity/recorded/cursor.jsonl parity/recorded/cursor-languages.jsonl build/oracle/c-*.jsonl
 node oracle/ledger.mjs VSCODE
 ```

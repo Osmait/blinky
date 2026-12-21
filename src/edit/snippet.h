@@ -62,7 +62,7 @@ typedef struct bk_marker {
     uint32_t last;      // The one of its last child.
     uint32_t count;     // Of children.
     uint32_t transform; // Of a placeholder or a variable, or `BK_MARKER_NONE`.
-    uint32_t chain;     // The next placeholder that waits for a text.
+    uint32_t chain;     // The next placeholder that waits for a text. In a session, its stop.
     uint8_t kind;
     uint8_t shape;   // Of a format, or the flags of a transform.
     bool is_default; // Its children are the text of others.
@@ -109,6 +109,17 @@ bk_snippet_room bk_snippet_room_create(bk_arena *arena, const bk_snippet_limits 
 
 /// Forgets every tree.
 void bk_snippet_room_clear(bk_snippet_room *room);
+
+/// How much of the room is used, to go back to it: what was added since then is forgotten, and so
+/// is the reason. Nothing that was there before may have changed.
+typedef struct bk_snippet_mark {
+    uint32_t markers;
+    uint32_t cells;
+    uint32_t text;
+} bk_snippet_mark;
+
+bk_snippet_mark bk_snippet_room_mark(const bk_snippet_room *room);
+void bk_snippet_room_back(bk_snippet_room *room, bk_snippet_mark mark);
 
 /// Keeps the first reason.
 void bk_snippet_fail(bk_snippet_room *room, bk_result reason);

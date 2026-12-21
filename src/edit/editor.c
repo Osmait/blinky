@@ -22,6 +22,8 @@
 #include "edit/occurrences.h"
 #include "edit/paste.h"
 #include "edit/shift.h"
+#include "edit/snippet_session.h"
+#include "edit/snippets.h"
 #include "edit/tokens.h"
 #include "edit/trim.h"
 #include "edit/typing.h"
@@ -98,12 +100,20 @@ bk_editor bk_editor_create(bk_arena *arena, const bk_editor_options *options) {
         .has_text_focus = false,
         .has_column_select = false,
     };
+    editor.snippets = bk_snippets_create(arena, &options->snippets, options->cursors_max);
     bk_occurrences_create(
         arena, options->cursors_max, options->find_bytes_max, &editor.find, &editor.occurrences);
     // The cursor follows edits from its start, as the tracked range of a cursor of Monaco. Only
     // the measure of an arena has no document to place it in.
     if (!bk_arena_is_measuring(arena)) editor_track(&editor);
     return editor;
+}
+
+void bk_editor_settle(bk_editor *editor) {
+    BK_ASSERT(editor->cursors.count > 0);
+    bk_closed_check(editor);
+    editor_track(editor);
+    BK_ASSERT(editor->anchors_count == 0 || editor->anchors_count == 2U * editor->cursors.count);
 }
 
 static bk_moves editor_moves(const bk_editor *editor, const bk_reader *reader) {
@@ -131,6 +141,21 @@ bk_spot bk_editor_spot_valid(const bk_editor *editor, bk_spot spot) {
     // A letter of UTF-8 has at most four bytes, so its start is at most three before.
     while (!bk_reader_is_place(&reader, (uint64_t)start + spot.column)) spot.column -= 1;
     BK_ASSERT(spot.column < bytes);
+    return spot;
+}
+
+bk_spot bk_editor_spot_of_units(const bk_editor *editor, bk_spot spot) {
+    BK_ASSERT(editor->document != NULL);
+    const bk_reader reader = bk_document_reader(editor->document);
+    const bk_moves moves = editor_moves(editor, &reader);
+    const uint32_t count = bk_line_count(&reader);
+    BK_ASSERT(count > 0);
+    if (spot.line.at < count) {
+        spot.column = bk_moves_column_of_units(&moves, spot.line, spot.column);
+    } else {
+        spot.line.at = count - 1U;
+        spot.column = bk_moves_line_bytes(&moves, spot.line);
+    }
     return spot;
 }
 
@@ -539,6 +564,7 @@ void bk_editor_leave(bk_editor *editor) {
     editor->is_in_sequence = false;
     BK_ASSERT(editor->closed.count <= editor->closed.count_max);
     bk_closed_clear(editor);
+    bk_snippets_end(editor);
     editor_untrack(editor);
     BK_ASSERT(editor->closed.count == 0);
     BK_ASSERT(editor->anchors_count == 0);
@@ -634,8 +660,8 @@ void bk_editor_follow(bk_editor *editor) {
     }
     (void)bk_editor_take(editor);
     editor->last_edit = BK_EDIT_OTHER;
-    bk_closed_check(editor);
-    editor_track(editor);
+    bk_editor_settle(editor);
+    bk_snippets_check(editor);
 }
 
 // Commands ---------------------------------------------------------------------------------------
@@ -720,6 +746,8 @@ static bk_done editor_run(bk_editor *editor, const bk_do *command) {
         done = editor_move(editor, command);
     } else if (command->kind >= BK_DO_ADD_NEXT_MATCH && command->kind <= BK_DO_SELECT_MATCHES) {
         done = bk_occurrences_do(editor, command);
+    } else if (command->kind >= BK_DO_SNIPPET_NEXT && command->kind <= BK_DO_SNIPPET) {
+        done = bk_snippets_do(editor, command);
     } else if (is_cursor_undo) {
         done = editor_cursor_undo(editor, command->kind == BK_DO_CURSOR_REDO);
     } else if (command->kind == BK_DO_UNDO || command->kind == BK_DO_REDO) {
@@ -778,7 +806,11 @@ static bk_done editor_do(bk_editor *editor, const bk_do *command) {
                                 command->kind == BK_DO_CURSOR_REDO;
     const bool is_occurrences = command->kind >= BK_DO_ADD_NEXT_MATCH &&
                                 command->kind <= BK_DO_SELECT_MATCHES;
-    const bool may_edit = command->kind >= BK_DO_TYPE && !is_cursor_undo && !is_occurrences;
+    // Going to another place of a snippet moves the cursors, and only its transforms edit.
+    const bool is_snippet_move = command->kind >= BK_DO_SNIPPET_NEXT &&
+                                 command->kind <= BK_DO_SNIPPET_LEAVE;
+    const bool may_edit = command->kind >= BK_DO_TYPE && !is_cursor_undo && !is_occurrences &&
+                          !is_snippet_move;
     if (editor->settings.is_read_only && may_edit) return (bk_done){.result = BK_NOTHING_TO_DO};
     bk_editor_follow(editor);
     if (editor->anchors_count == 0) editor_track(editor);
@@ -794,11 +826,11 @@ static bk_done editor_do(bk_editor *editor, const bk_do *command) {
     BK_ASSERT(editor->ask.has_need == (done.result == BK_NEEDS_TOKENS));
     if (editor->ask.has_need) done.need = editor->ask.need;
     editor->ask = (bk_tokens_ask){.tokens = &editor->tokens, .document = editor->document};
-    bk_closed_check(editor);
-    editor_track(editor);
+    bk_editor_settle(editor);
     editor_cursors_after(editor, is_cursor_undo);
     // The occurrences set their own selections; anything else that changes them ends their session.
     if (!is_occurrences) bk_occurrences_check(editor);
+    bk_snippets_check(editor);
     return done;
 }
 
@@ -874,10 +906,10 @@ bk_done bk_editor_select(bk_editor *editor, const bk_selection *selections, uint
         bk_cursors_next_add(&editor->cursors, bk_cursor_of(selections[index]));
     }
     const bk_done done = bk_editor_take(editor);
-    bk_closed_check(editor);
-    editor_track(editor);
+    bk_editor_settle(editor);
     editor_cursors_after(editor, false);
     bk_occurrences_check(editor);
+    bk_snippets_check(editor);
     return done;
 }
 

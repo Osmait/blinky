@@ -5,6 +5,7 @@
 #include "edit/editor.h"
 #include "rules/language.h"
 #include "test.h"
+#include "text/anchors.h"
 #include "text/app.h"
 #include "text/document.h"
 #include "text/reader.h"
@@ -201,12 +202,30 @@ static void a_read_only_editor_edits_nothing(void) {
     made_close(&self);
 }
 
+// An edit that changes nothing is left out, and the edit before it does not take its flags.
+static void an_empty_edit_moves_no_anchors(void) {
+    made self;
+    made_open(&self, "abc", 8, 8);
+    bk_anchor anchor;
+    TEST_CHECK(bk_anchor_add(self.document, 1, BK_SIDE_BEFORE, &anchor) == BK_OK);
+    const blk_edit list[] = {
+        {.start = 1, .end = 1, .text = (const uint8_t *)"x", .text_bytes = 1},
+        {.start = 2, .end = 2, .flags = BLK_EDIT_MOVES_ANCHORS},
+    };
+    TEST_CHECK(edits(&self, list, 2, NULL, 0) == BK_OK);
+    text_is(&self, "axbc");
+    TEST_CHECK(bk_anchor_place(self.document, anchor).at == 1);
+    bk_anchor_remove(self.document, anchor);
+    made_close(&self);
+}
+
 int main(void) {
     static const test_case cases[] = {
         TEST_CASE(the_cursors_follow_the_edits),
         TEST_CASE(the_selections_after_are_given),
         TEST_CASE(edits_that_overlap_are_invalid),
         TEST_CASE(a_read_only_editor_edits_nothing),
+        TEST_CASE(an_empty_edit_moves_no_anchors),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

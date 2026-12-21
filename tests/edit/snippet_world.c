@@ -31,6 +31,7 @@ void snippet_world_open(snippet_world *self, const char *text) {
         .pattern_marks_words = 1024,
         .closed_max = 4,
         .compose_bytes_max = 256,
+        .snippets = {.markers_max = 512, .text_bytes_max = 16384},
         .settings = {.tab_size = 4,
             .indent_size = 4,
             .cursors_limit = CURSORS_MAX,

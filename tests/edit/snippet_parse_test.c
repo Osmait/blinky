@@ -129,6 +129,9 @@ static void other_regexes(void) {
     (void)bk_snippet_parse(room, snippet_name("${1/a/b/v}"), plain);
     TEST_CHECK(room->result == BK_UNSUPPORTED);
     bk_snippet_room_clear(room);
+    (void)bk_snippet_parse(room, snippet_name("${1/[a--b]/x/v}"), plain);
+    TEST_CHECK(room->result == BK_UNSUPPORTED);
+    bk_snippet_room_clear(room);
     const uint32_t root = bk_snippet_parse(room, snippet_name("${1/(/b/}"), plain);
     TEST_CHECK(snippet_is(room, root, "${1/(/b/}"));
 }

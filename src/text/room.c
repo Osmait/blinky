@@ -272,7 +272,7 @@ static bool room_recover(room_search *search) {
     return bk_recovery_start(document, !room_has_nodes(search));
 }
 
-static bk_result room_refuse(const room_search *search) {
+static bk_result room_refuse(room_search *search) {
     const bk_document *document = search->document;
     const uint64_t live = document->blocks.live_bytes;
     const uint64_t limit = document->limits.text_bytes_max;
@@ -282,6 +282,12 @@ static bk_result room_refuse(const room_search *search) {
         missing = live + search->room->text_bytes - limit;
     } else if (search->room->text_bytes > missing) {
         missing = search->room->text_bytes;
+    }
+    // Undo of many edits in a small text needs few bytes and many nodes.
+    if (!room_has_nodes(search)) {
+        const uint64_t nodes = search->nodes - document->nodes.count_free;
+        const uint64_t bytes = nodes * BK_DOCUMENT_NODE_BYTES;
+        if (bytes > missing) missing = bytes;
     }
     BK_ASSERT(missing > 0);
     search->answer->missing_bytes = missing;

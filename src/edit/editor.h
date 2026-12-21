@@ -11,6 +11,7 @@
 #include "edit/cursors.h"
 #include "edit/executor.h"
 #include "edit/moves.h"
+#include "edit/snippet.h"
 #include "edit/tokens.h"
 #include "edit/undo.h"
 #include "rules/grammar.h"
@@ -68,6 +69,46 @@ typedef struct bk_occurrences {
     bool has_first;
     bool ends_on_focus; // The setting was not `findOptions` when it started.
 } bk_occurrences;
+
+/// A placeholder that a snippet follows. When it is not the active one it never grows, and if it
+/// is empty its end may stay before its start: it is then at its start.
+typedef struct bk_snippet_stop {
+    bk_anchor first;
+    bk_anchor last;
+    uint32_t marker;
+    uint32_t snippet; // Its number in `ones`.
+    uint32_t order;   // Where it is in the tree, among all of them.
+    bool is_growing;  // What is typed at its ends goes inside.
+    bool is_marked;   // Of a change that goes on.
+} bk_snippet_stop;
+
+/// `OneSnippet`: the one of a cursor.
+typedef struct bk_snippet_one {
+    uint32_t root;
+    uint32_t places;     // Placeholders in its tree.
+    bk_slice text;       // All that it writes.
+    bk_slice leading;    // The whitespace of the line where it went.
+    uint32_t stops_from; // Its stops: by number, the final one last.
+    uint32_t stops_to;
+    uint32_t active_from; // The ones of the active number, or none before the first move.
+    uint32_t active_to;
+} bk_snippet_one;
+
+/// `SnippetController2` and its `SnippetSession`. `docs/budgets/snippets.md` has its rules.
+typedef struct bk_snippets {
+    bk_snippet_room room; // Without markers, this editor has no snippets.
+    bk_snippet_stop *stops;
+    bk_snippet_one *ones;
+    uint64_t *ranges;  // One for each cursor.
+    bk_selection *set; // One for each cursor: the selections that it saw last.
+    uint32_t stops_count;
+    uint32_t ones_count;
+    uint32_t ones_max;
+    uint32_t set_count;
+    uint32_t content; // Of the document, before it started.
+    bool is_open;
+    bool must_look; // Although the selections did not change.
+} bk_snippets;
 
 /// `multiCursorPaste`: a text with a line for each cursor gives each one its line, or all of it.
 typedef enum bk_multi_paste {
@@ -136,6 +177,7 @@ typedef struct bk_editor_options {
     uint32_t cursor_undo_selections_max;
     // Of the text that find or the occurrences of a selection search. Zero leaves them out.
     uint32_t find_bytes_max;
+    bk_snippet_limits snippets; // Zero markers leave the snippets out.
     bk_editor_settings settings;
 } bk_editor_options;
 
@@ -198,6 +240,7 @@ typedef struct bk_editor {
     bk_document *document;
     bk_find find;
     bk_occurrences occurrences;
+    bk_snippets snippets;
     bk_editor_settings settings;
     bk_cursors cursors;
     bk_column_select column_select;
@@ -357,9 +400,16 @@ typedef enum bk_do_kind {
     BK_DO_MOVE_NEXT_MATCH,     // `editor.action.moveSelectionToNextFindMatch`.
     BK_DO_MOVE_PREVIOUS_MATCH, // `editor.action.moveSelectionToPreviousFindMatch`.
     BK_DO_SELECT_MATCHES,      // `editor.action.selectHighlights`.
+    BK_DO_SNIPPET_NEXT,        // `next` of `SnippetController2`.
+    BK_DO_SNIPPET_PREVIOUS,    // `prev`. At the first place, it is selected again.
+    BK_DO_SNIPPET_FINISH,      // `finish`: next until the last one.
+    BK_DO_SNIPPET_LEAVE,       // `cancel(true)`: it ends, and only the primary cursor stays.
+    BK_DO_SNIPPET,             // `insert` or `apply` of `SnippetController2`: `snippet`.
     BK_DO_INDENT_PASTED, // `AutoIndentOnPaste.trigger`: of the range in `selections`, which is one.
     BK_DO_EDITS,         // `executeEdits`: `edits` of the app, and then `selections` if any.
 } bk_do_kind;
+
+typedef struct bk_snippet_insert bk_snippet_insert;
 
 typedef struct bk_do {
     bk_do_kind kind;
@@ -395,6 +445,7 @@ typedef struct bk_do {
     uint32_t edits_count;
     const bk_selection *selections; // After them, or NULL to follow their anchors.
     uint32_t selections_count;
+    const bk_snippet_insert *snippet;
 } bk_do;
 
 /// What a command did.
@@ -402,9 +453,9 @@ typedef struct bk_done {
     uint32_t cursors_left_out; // Over the limit of cursors.
     bk_result result;          // Of the edit: BK_NOTHING_TO_DO if there was none.
     bk_answer answer;          // Of the document, as `bk_document_edit` gives it.
-    // With BK_NEEDS_TOKENS: what is missing, and how many bytes of a text typed on the keyboard,
-    // which is a command for each letter, went in before.
-    bk_tokens_need need;
+    bk_tokens_need need;       // With BK_NEEDS_TOKENS: what is missing.
+    // A text typed on the keyboard is a command for each letter. If one is refused, how many bytes
+    // went in before it.
     uint32_t text_done;
     // With BK_NEEDS_TOKENS, the command is a sequence that stays open: the text changed, and only
     // BK_DO_SEQUENCE_CONTINUE and BK_DO_SEQUENCE_CANCEL go on. With BK_BUSY, the sequence was
@@ -418,6 +469,10 @@ bk_editor bk_editor_create(bk_arena *arena, const bk_editor_options *options);
 /// The closest spot inside of the text: lines and columns past the end go to the end, and the
 /// middle of a letter to its start.
 bk_spot bk_editor_spot_valid(const bk_editor *editor, bk_spot spot);
+
+/// The same for a spot whose column is in units of UTF-16, as Monaco keeps one of a line that may
+/// be another one by then.
+bk_spot bk_editor_spot_of_units(const bk_editor *editor, bk_spot spot);
 
 /// Before the editor goes: it gives back to its document the anchors of its cursors and of the
 /// pairs that it closed. A sequence that is open ends as it is, which unlocks the document.
@@ -453,6 +508,10 @@ void bk_editor_language(bk_editor *editor, const bk_languages *languages, uint32
 
 /// The new cursors of `editor->cursors` become the cursors, joined, as `setStates` of Monaco.
 bk_done bk_editor_take(bk_editor *editor);
+
+/// After something moved the cursors: the pairs that they left are forgotten, and the document
+/// follows the new places. `bk_editor_do` does it at its end.
+void bk_editor_settle(bk_editor *editor);
 
 /// Puts the cursors on these selections, which have to be valid, as `setSelections` of Monaco.
 bk_done bk_editor_select(bk_editor *editor, const bk_selection *selections, uint32_t count);

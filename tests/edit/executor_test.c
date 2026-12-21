@@ -5,6 +5,7 @@
 #include "base/result.h"
 #include "base/units.h"
 #include "edit/cursor.h"
+#include "edit/cursors.h"
 #include "test.h"
 #include "text/app.h"
 #include "text/document.h"
@@ -186,10 +187,11 @@ static void trial_check(const trial *self, bk_executor *executor) {
     text[self->text_bytes] = '\0';
     bk_document *document = app_document(&memory, text, 4096);
     const bk_reader before = bk_document_reader(document);
+    const bk_spot zero = {.line = {0}, .column = 0};
+    const bk_selection nothing = {.anchor = zero, .place = zero};
     bk_executor_start(executor);
     for (uint32_t command = 0; command < self->commands; command += 1) {
-        const bk_spot zero = {.line = {0}, .column = 0};
-        bk_executor_command(executor, (bk_selection){.anchor = zero, .place = zero}, BK_AFTER_END);
+        bk_executor_command(executor, nothing, BK_AFTER_END);
         for (uint32_t index = 0; index < self->count; index += 1) {
             const operation *added = &self->operations[index];
             if (added->command != command) continue;
@@ -200,7 +202,9 @@ static void trial_check(const trial *self, bk_executor *executor) {
         }
     }
     bk_answer answer;
-    TEST_CHECK(bk_executor_run(executor, document, false, &answer) == wanted.result);
+    bk_cursor start = bk_cursor_of(nothing);
+    const bk_cursors cursors = {.cursors = &start, .count = 1, .count_max = 1};
+    TEST_CHECK(bk_executor_run(executor, document, &cursors, false, &answer) == wanted.result);
     static char now[TEXT_BYTES_MAX * 2U + 1U];
     wanted.text[wanted.text_bytes] = '\0';
     const bk_reader after = bk_document_reader(document);
@@ -208,15 +212,13 @@ static void trial_check(const trial *self, bk_executor *executor) {
     now[size] = '\0';
     TEST_CHECK(strcmp(now, wanted.text) == 0);
     if (wanted.result == BK_OK) {
-        const bk_spot nowhere = {.line = {0}, .column = 0};
         for (uint32_t command = 0; command < self->commands; command += 1) {
             TEST_CHECK(executor->commands[command].is_loser == wanted.is_loser[command]);
-            if (wanted.is_loser[command]) continue;
-            const bk_selection selection = bk_executor_selection(executor, command);
             const uint32_t first = self->firsts[command];
-            const uint64_t end = bk_executor_byte(&after, selection.place);
-            TEST_CHECK(first == UINT32_MAX ? bk_spot_is_same(selection.place, nowhere)
-                                           : end == wanted.ends[first]);
+            TEST_CHECK((first == UINT32_MAX) == (executor->commands[command].count == 0));
+            if (wanted.is_loser[command] || first == UINT32_MAX) continue;
+            const bk_selection selection = bk_executor_selection(executor, command);
+            TEST_CHECK(bk_executor_byte(&after, selection.place) == wanted.ends[first]);
         }
     }
     TEST_CHECK(bk_document_destroy(document) == BK_OK);
@@ -265,7 +267,10 @@ static void what_does_not_fit_does_nothing(void) {
     app_memory app = {.allocations = 0};
     bk_document *document = app_document(&app, "abc", 4096);
     bk_answer answer;
-    TEST_CHECK(bk_executor_run(&executor, document, false, &answer) == BK_LIMIT_REACHED);
+    const bk_spot zero = {.line = {0}, .column = 0};
+    bk_cursor start = bk_cursor_of((bk_selection){.anchor = zero, .place = zero});
+    const bk_cursors cursors = {.cursors = &start, .count = 1, .count_max = 1};
+    TEST_CHECK(bk_executor_run(&executor, document, &cursors, false, &answer) == BK_LIMIT_REACHED);
     TEST_CHECK(bk_document_destroy(document) == BK_OK);
     bk_memory_allow(memory, executor_bytes);
     free(memory);

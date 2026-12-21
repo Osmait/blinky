@@ -4,6 +4,7 @@
 // Usage: node oracle/cursor.mjs VSCODE OUTPUT [TEST_FILE...]
 //
 // A TEST_FILE that starts with `own:` is one of ours in this folder, such as `own:cursor-own` for `cursor-own.test.js`.
+// `own:snippet-own?2/6` is the third part of six, for a file that looks at its address: the parts run at the same time.
 //
 // VSCODE is a compiled copy at the commit of PLAN.md. Nothing in it changes: the hooks are added while it is served. A
 // file that has a copy ending in `.original` is served from that copy.
@@ -28,6 +29,7 @@ const added = {
 	'vs/editor/test/common/testTextModel.js': 'instantiateTextModel = __cursor.model(instantiateTextModel);',
 	'vs/editor/test/browser/testCodeEditor.js':
 		'instantiateTestCodeEditor = __cursor.editor(instantiateTestCodeEditor); __cursor.testEditor(TestCodeEditor.prototype);',
+	'vs/base/common/errors.js': 'errorHandler.setUnexpectedErrorHandler(error => __cursor.unexpected(error));',
 	'vs/editor/common/viewModel/viewModelImpl.js': '__cursor.viewModel(ViewModel.prototype);',
 	'vs/editor/common/inputMode.js': '__cursor.inputMode(InputMode);',
 	'vs/editor/browser/widget/codeEditor/codeEditorWidget.js': '__cursor.editorWidget(CodeEditorWidget.prototype);',
@@ -49,6 +51,8 @@ const added = {
 		+ `__cursor.commandClass(InsertCursorAbove.prototype, 'run'); __cursor.commandClass(InsertCursorBelow.prototype, 'run');`,
 	'vs/editor/contrib/find/browser/findState.js': '__cursor.findState(FindReplaceState.prototype);',
 	'vs/editor/contrib/find/browser/findController.js': '__cursor.findController(CommonFindController.prototype);',
+	'vs/editor/contrib/snippet/browser/snippetController2.js': '__cursor.snippets(SnippetController2.prototype);',
+	'vs/editor/contrib/snippet/browser/snippetSession.js': '__cursor.sessions(SnippetSession.prototype);',
 	'vs/editor/common/services/languageService.js': `__cursor.language(LanguageService.prototype, 'registerLanguage', 'register');`,
 	'vs/editor/common/languages/languageConfigurationRegistry.js':
 		`__cursor.language(LanguageConfigurationService.prototype, 'register', 'configure');`,
@@ -79,6 +83,7 @@ teardown(function () {
 	const test = this.currentTest;
 	let suite = test.parent;
 	while (!suite.parent.root) { suite = suite.parent; }
+	console.log('done', test.fullTitle());
 	results.push({ file: suite.oracleFile, title: test.fullTitle(), ...__cursor.stop(test.state === 'passed') });
 	if (results.length % 25 === 0) { console.log('tests', results.length); }
 });
@@ -87,7 +92,8 @@ for (const file of files) {
 	console.log('load', file);
 	const before = mocha.suite.suites.length;
 	mocha.suite.emit('pre-require', globalThis, file, mocha);
-	await import(file.startsWith('own:') ? '/oracle/' + file.slice(4) + '.test.js' : '/out/' + file + '.js');
+	const [name, part] = file.split('?');
+	await import(file.startsWith('own:') ? '/oracle/' + name.slice(4) + '.test.js' + (part ? '?' + part : '') : '/out/' + file + '.js');
 	for (const suite of mocha.suite.suites.slice(before)) { suite.oracleFile = file; }
 }
 mocha.run(failures => window.__done(JSON.stringify({ failures, results })));
@@ -121,8 +127,18 @@ if (process.env.ORACLE_DEBUG) { tab.on('console', message => console.error('cons
 const done = new Promise(resolve => tab.exposeFunction('__done', resolve));
 // A page that never ends must not keep the machine busy.
 const seconds = Number(process.env.ORACLE_SECONDS ?? 600);
+const debug = process.env.ORACLE_DEBUG ? await tab.context().newCDPSession(tab) : undefined;
+await debug?.send('Debugger.enable');
 setTimeout(async () => {
 	console.error(`gave up after ${seconds} s`);
+	if (debug) {
+		// Where the page is.
+		const paused = new Promise(resolve => debug.once('Debugger.paused', resolve));
+		await debug.send('Debugger.pause');
+		for (const { functionName, url, location } of (await paused).callFrames.slice(0, 14)) {
+			console.error(`  ${functionName} ${url.split('/').pop()}:${location.lineNumber + 1}`);
+		}
+	}
 	await browser.close().catch(() => {});
 	process.exit(2);
 }, seconds * 1000).unref();

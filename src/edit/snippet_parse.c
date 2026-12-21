@@ -279,8 +279,10 @@ static bool parser_regex(parser *self, bk_slice source, uint8_t flags) {
     const bk_name text = bk_slice_name(self->room, source);
     const bk_pattern_error error = bk_pattern_compile(
         &self->room->shop, text.text, text.size, bk_snippet_regex_flags(flags), &made);
-    if (error == BK_PATTERN_WRONG) return false;
-    if (error != BK_PATTERN_GOOD || (flags & BK_REGEX_SETS) != 0) {
+    // With `v`, what is wrong here may be good for JavaScript.
+    const bool has_sets = (flags & BK_REGEX_SETS) != 0;
+    if (error == BK_PATTERN_WRONG && !has_sets) return false;
+    if (error != BK_PATTERN_GOOD || has_sets) {
         bk_snippet_fail(self->room, BK_UNSUPPORTED);
     }
     return self->room->result == BK_OK;
@@ -483,8 +485,11 @@ static bk_snippet_default *default_find(bk_snippet_room *room, uint64_t index) {
 }
 
 // Finds the first text of each number, and answers a chain of the placeholders without their own.
-static uint32_t defaults_collect(bk_snippet_room *room, uint32_t root) {
+// The ones from before `old` that have a text keep it: Monaco copies it again, and gives other
+// values to the variables of a text that was written already.
+static uint32_t defaults_collect(bk_snippet_room *room, uint32_t root, uint32_t old) {
     BK_ASSERT(room->markers[root].kind == BK_MARKER_ROOT);
+    BK_ASSERT(old <= room->markers_count);
     room->defaults_count = 0;
     uint32_t first = BK_MARKER_NONE;
     uint32_t last = BK_MARKER_NONE;
@@ -505,6 +510,7 @@ static uint32_t defaults_collect(bk_snippet_room *room, uint32_t root) {
             room->defaults_count += 1U;
             continue;
         }
+        if (at < old && marker->count > 0) continue;
         if (last == BK_MARKER_NONE) {
             first = at;
         } else {
@@ -575,6 +581,7 @@ uint32_t bk_snippet_parse_after(bk_snippet_room *room, uint32_t root, bk_name so
     BK_ASSERT(room->markers[root].kind == BK_MARKER_ROOT || room->result != BK_OK);
     BK_ASSERT(source.text != NULL || source.size == 0);
     const uint32_t before = room->markers[root].count;
+    const uint32_t old = room->markers_count;
     BK_ASSERT(room->markers[root].parent == BK_MARKER_NONE);
     const bk_slice kept = bk_snippet_put(room, source);
     if (room->result != BK_OK) return before;
@@ -582,7 +589,7 @@ uint32_t bk_snippet_parse_after(bk_snippet_room *room, uint32_t root, bk_name so
     parser self = {.room = room, .source = bk_slice_name(room, kept), .source_start = kept.start};
     parser_run(&self, root);
     if (room->result != BK_OK) return before;
-    uint32_t waiting = defaults_collect(room, root);
+    uint32_t waiting = defaults_collect(room, root, old);
     while (waiting != BK_MARKER_NONE && room->result == BK_OK) {
         const uint32_t next = room->markers[waiting].chain;
         fill_run(room, waiting);

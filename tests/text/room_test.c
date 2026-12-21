@@ -51,6 +51,36 @@ static void a_full_document_says_what_is_missing(void) {
     TEST_CHECK(bk_document_destroy(document) == BK_OK);
 }
 
+// Undo of a group with many edits in a small text needs nodes and not bytes. What the answer says
+// is enough for it.
+static void what_is_missing_is_enough_for_undo(void) {
+    app_memory memory = {.allocations = 0};
+    bk_document *document = app_document(&memory, "", 1024);
+    for (uint32_t key = 0; key < 40; key += 1) {
+        // Two cursors that write, one in the middle and one at the end.
+        const blk_edit edits[] = {
+            {.start = key, .end = key, .text = (const uint8_t *)"a", .text_bytes = 1},
+            {.start = 2ULL * key,
+                .end = 2ULL * key,
+                .text = (const uint8_t *)"b",
+                .text_bytes = 1}};
+        const bk_edit_batch batch = {
+            .edits = edits, .count = 2, .forgets = true, .continues = key > 0};
+        bk_answer answer;
+        TEST_CHECK(bk_document_edit(document, &batch, &answer) == BK_OK);
+        TEST_CHECK(answer.forgotten_records == 0);
+    }
+    bk_answer answer;
+    TEST_CHECK(bk_document_undo(document, &answer) == BK_LIMIT_REACHED);
+    TEST_CHECK(answer.missing_bytes > 0);
+    TEST_CHECK(bk_document_reserve(document, answer.missing_bytes) == BK_OK);
+    TEST_CHECK(bk_document_undo(document, &answer) == BK_OK);
+    const bk_reader reader = bk_document_reader(document);
+    app_text_check(&reader, "");
+    document_check(document);
+    TEST_CHECK(bk_document_destroy(document) == BK_OK);
+}
+
 static void a_snapshot_that_nobody_releases_stops_the_edits(void) {
     app_memory memory = {.allocations = 0};
     bk_document *document = app_document(&memory, "abc", 4096);
@@ -111,6 +141,7 @@ static void a_batch_next_to_a_snapshot_has_nodes_or_is_refused(void) {
 int main(void) {
     static const test_case cases[] = {
         TEST_CASE(a_full_document_says_what_is_missing),
+        TEST_CASE(what_is_missing_is_enough_for_undo),
         TEST_CASE(a_batch_next_to_a_snapshot_has_nodes_or_is_refused),
         TEST_CASE(a_snapshot_that_nobody_releases_stops_the_edits),
     };

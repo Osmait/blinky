@@ -20,6 +20,8 @@
 
 #define BK_SNAPSHOTS_MAX 16U
 #define BK_DOCUMENT_REGIONS_MAX 16U
+/// A reserve of so many bytes brings a node with it, besides a few that come with any reserve.
+#define BK_DOCUMENT_NODE_BYTES 3584U
 #define BK_UNDO_RECORDS_MAX (1U << 26U)
 #define BK_EDITS_MAX (1U << 20U)
 #define BK_ANCHORS_MAX (1U << 20U)

@@ -6,6 +6,7 @@
 #include "base/arena.h"
 #include "base/result.h"
 #include "edit/cursor.h"
+#include "edit/cursors.h"
 #include "text/anchors.h"
 #include "text/document.h"
 #include "text/reader.h"
@@ -68,6 +69,7 @@ typedef struct bk_command {
     bk_selection tracked; // What BK_AFTER_KEPT and BK_AFTER_TRACKED follow: `before`, or another.
     bk_selection kept_after; // Also the one of BK_AFTER_GIVEN.
     bool is_start_kept;      // `_selectionStartColumnStaysPut`: the start goes no further right.
+    bool is_direction_kept;  // `_selectionDirection`: as `before`, even if `tracked` is empty.
     // `trackPreviousOnEmpty` of `trackSelection`: the side of an empty selection, instead of after
     // the text unless it is at the end of its line.
     bool has_empty_side;
@@ -130,6 +132,10 @@ void bk_executor_command(bk_executor *executor, bk_selection before, bk_after af
 /// of where it started.
 void bk_executor_keep_start(bk_executor *executor);
 
+/// `_selectionDirection` of `CopyLinesCommand` for the last command, which tracks: its selection
+/// goes forward or backward as the one before did, even if what it tracks is empty.
+void bk_executor_keep_direction(bk_executor *executor);
+
 /// The last cursor goes after its first edit, and so many lines and bytes from there.
 /// For the last command, with BK_AFTER_SELECTS: the selection ends so many bytes before the end of
 /// its edit.
@@ -176,13 +182,14 @@ void bk_executor_text_less(bk_executor *executor, uint32_t bytes);
 /// Room for text that the command makes. NULL if there is none, and then nothing will be done.
 uint8_t *bk_executor_text(bk_executor *executor, uint32_t bytes);
 
-/// Edits the document. BK_NOTHING_TO_DO if there is nothing to do, or if the first cursor lost,
-/// as Monaco ignores the whole command then. BK_LIMIT_REACHED if something did not fit here, or
-/// what the document answers.
-bk_result bk_executor_run(
-    bk_executor *executor, bk_document *document, bool continues, bk_answer *answer);
+/// Edits the document, with the cursors as they are before. BK_NOTHING_TO_DO if there is nothing to
+/// do, or if the first cursor lost, as Monaco ignores the whole command then. BK_LIMIT_REACHED if
+/// something did not fit here, or what the document answers.
+bk_result bk_executor_run(bk_executor *executor, bk_document *document, const bk_cursors *cursors,
+    bool continues, bk_answer *answer);
 
-/// After running: the selection of a cursor that did not lose. It may be outside of the text.
+/// After running: the selection of a command that did not lose and has edits. It may be outside of
+/// the text.
 bk_selection bk_executor_selection(const bk_executor *executor, uint32_t command);
 
 /// After running: where the last edit of a cursor that did not lose ends, and false if it has none.

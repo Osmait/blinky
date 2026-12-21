@@ -4,12 +4,12 @@ Phase 2b. A snippet is a text with places to fill (`for ${1:i} in $2 {$0}`), as 
 language of TextMate, with choices, variables and transforms. LSP sends its completions in it.
 
 Four parts, each one checked against Monaco: the tree of a template (`snippet_parse.c`), what a transform writes
-(`snippet_change.c`), what the variables are worth (`snippet_variables.c`), and, still to come, the session, which
-follows the places while they are filled.
+(`snippet_change.c`), what the variables are worth (`snippet_variables.c`), and the session, which follows the places
+while they are filled (`snippet_insert.c`, `snippet_session.c` and `snippets.c`).
 
 ## Memory
 
-The editor will own all of it, reserved when it is made (D6). One room serves a session: every template that is inserted
+The editor owns all of it, reserved when it is made (D6). One room serves a session: every template that is inserted
 adds to it, and it is empty again when the session ends.
 
 | What | How much | Why |
@@ -18,11 +18,23 @@ adds to it, and it is empty again when the session ends.
 | Cells | 2 × `snippet_markers_max` × 8 bytes | The lists of children. A marker is in one list, or in two while the placeholders without a text take the one of another |
 | Text | `snippet_bytes_max` | The templates, what the variables were, and what the transforms wrote. It only grows |
 | Defaults | 1,024 × 16 bytes | The first placeholder with a text for each number |
+| Stops | `snippet_markers_max` × 32 bytes | A placeholder that the session follows: two anchors, its marker, and its snippet. At most every marker is one |
+| Snippets | 2 × `cursors_max` × 40 bytes | One for each cursor: its tree, where its text starts, its stops and the active ones. Twice, because a snippet that goes inside another has one for each cursor until they are joined |
+| Selections | `cursors_max` × 16 bytes | The ones that the session saw last: it looks at them again only when they change |
+| Ranges | `cursors_max` × 8 bytes | The places of one number, to compare them with the selections |
+| Edits of the app | `snippet_edits_max` (1,024) × 40 bytes | The edits of one snippet, with their places as lines and columns |
 | Workshop of patterns | 128 KB | A transform has a regular expression. It is compiled when it is used and never kept, so a session holds none |
 
 A template that does not fit answers `BLK_LIMIT_REACHED`, and nothing changes. So does one that grows without end, as
 `${1:$2$2}${2:$3$3}…`, which doubles at each step and freezes Monaco, and one that takes more than a number of steps.
 Placeholders inside placeholders have no limit but the room.
+
+By default `snippet_markers_max` is 65,536 and `snippet_bytes_max` is 1 MiB, about 7.5 MiB with the rest: 10,000
+cursors, the limit of Monaco, with a snippet of six markers. The system only gives what is touched. The core with no
+markers has no snippets and takes nothing for them; an app that uses none asks for a few.
+
+The stops also take two anchors each from `anchors_max` of the document. An insertion that would not have them answers
+`BLK_LIMIT_REACHED` before it changes anything.
 
 ## The tree
 
@@ -62,3 +74,45 @@ The ones of a transform run in our engine (ADR 0006). What is wrong for JavaScri
 in Monaco. What JavaScript has and the engine does not (the flag `v`, some properties of Unicode) answers
 `BLK_UNSUPPORTED`, and nothing changes: writing something else than Monaco would be worse. The copy of a transform
 keeps only the flags `g` and `i`, as `Transform.clone`.
+
+## The session
+
+`SnippetSession` and `SnippetController2` of Monaco, in three files:
+
+- **`snippet_insert.c`** makes the edits: for each cursor, or for each edit that the app gives, it reads the template,
+  gives it the indentation of its line, and puts the variables. Nothing changes in the text yet, so here is where
+  everything that may fail does.
+- **`snippet_session.c`** follows the places. The active ones grow when something is typed at their ends, the others do
+  not. Going to the next number runs the transforms of the one that is left. A snippet inside another takes the place
+  of the active placeholders.
+- **`snippets.c`** says when it starts and when it ends: at the last place, when a selection leaves the active places,
+  when undo goes back to before it, or when the app asks. It looks after each command that changes the selections.
+
+**What Monaco follows with a decoration are two anchors.** One that never grows and is empty goes after what is typed
+there, and its end stays behind: the range is then empty at its start, as Monaco leaves it. When it becomes active both
+anchors go to that place.
+
+**The order of the stops** is by snippet, then by number with the final one last, and then as they are in the tree. The
+active ones are a range of that list, so typing does not look for them. A snippet that goes inside another sorts the
+list again.
+
+**When something does not fit while moving,** the transform that did not fit is left out, the session goes on, and the
+command answers why. An insertion is all or nothing.
+
+Differences with Monaco, which are errors there:
+
+- A value with other line breaks than the text (a clipboard with `\r\n` in a text with `\n`) moves the places after
+  it one letter for each break, and so does a line break inside of a place of an edit in a text with `\r\n`. Here they
+  are right.
+- Two edits that share a number, the first one without a text (`$1` and `${1:foo}`): Monaco gives a text to the first
+  one after it has made its edit, and then writes the end of both in the second. Here each one writes its own.
+- Reading an edit, Monaco copies again the text of the places in the edits before it, and gives other values to the
+  variables there, when that text was already written. Here what an edit wrote does not change.
+- When a snippet goes inside of another and that runs a transform, Monaco keeps the transform in the group of undo
+  before the snippet itself, and undo leaves another text. Here undo gives back the text there was.
+- After undo of the whole snippet, Monaco goes on until the selection changes again, and the next place may write a
+  transform in a text that has no snippet. Here it ends with the undo.
+- Two selections that touch and are not in the order of the text swap the places of what they wrote. Here each cursor
+  goes to its own.
+- Two cursors whose snippets have different places, because a variable had a text for one of them only: Monaco throws
+  after it has edited, and the session goes. Here each one keeps its places.

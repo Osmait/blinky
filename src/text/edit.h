@@ -18,7 +18,13 @@ typedef struct bk_edit_batch {
     uint32_t tag;   // Of the app. Undo gives it back, so it can undo the same in other documents.
     bool continues; // It is undone together with the one before it.
     bool forgets;   // It may forget the oldest undo to have room, as a key has to.
+    bool is_clean;  // `bk_edits_clean` has seen them.
 } bk_edit_batch;
+
+/// A carriage return before the end of a line is half of a break of two bytes, as servers of the
+/// LSP send it, and not one more line: it leaves those texts, for who needs to know before what
+/// each edit writes.
+void bk_edits_clean(const bk_document *document, blk_edit *edits, uint32_t count);
 
 /// All the places are the ones of the text before the command. The last edit is done first, so in
 /// `changes` every place is right at its moment.

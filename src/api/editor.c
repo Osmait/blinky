@@ -8,12 +8,17 @@
 #include "base/assert.h"
 #include "base/memory.h"
 #include "base/result.h"
+#include "base/utf8.h"
 #include "edit/closing.h"
 #include "edit/colours.h"
 #include "edit/cursor.h"
 #include "edit/editor.h"
 #include "edit/executor.h"
 #include "edit/occurrences.h"
+#include "edit/snippet.h"
+#include "edit/snippet_insert.h"
+#include "edit/snippet_variables.h"
+#include "edit/snippets.h"
 #include "edit/tokens.h"
 #include "rules/grammar.h"
 #include "rules/language.h"
@@ -36,11 +41,15 @@
 #define CLOSED_USUAL 1024U
 #define SORT_LINES_USUAL 100000U
 #define FIND_BYTES_USUAL 16384U
+#define SNIPPET_MARKERS_USUAL 65536U
+#define SNIPPET_BYTES_USUAL 1048576U // 1 MiB.
+#define SNIPPET_EDITS_USUAL 1024U
+#define SNIPPET_FLAGS_ALL 127U
 #define TAB_SIZE_USUAL 4U
 #define TAB_SIZE_MAX 100U // As the option `tabSize` of Monaco.
 #define SETTINGS_ALL 8191U
 #define HOWS_ALL 8191U
-#define DO_LAST BLK_DO_SELECT_MATCHES
+#define DO_LAST BLK_DO_SNIPPET_LEAVE
 
 // The numbers of the app are the ones of the core.
 _Static_assert(BLK_DO_MOVE_TO == (uint32_t)BK_DO_MOVE_TO, "the same number");
@@ -55,6 +64,10 @@ _Static_assert(
 _Static_assert(BLK_DO_SEQUENCE_CANCEL == (uint32_t)BK_DO_SEQUENCE_CANCEL, "the same number");
 _Static_assert(BLK_DO_ADD_NEXT_MATCH == (uint32_t)BK_DO_ADD_NEXT_MATCH, "the same number");
 _Static_assert(BLK_DO_SELECT_MATCHES == (uint32_t)BK_DO_SELECT_MATCHES, "the same number");
+_Static_assert(BLK_DO_SNIPPET_LEAVE == (uint32_t)BK_DO_SNIPPET_LEAVE, "the same number");
+_Static_assert(BLK_BLANKS_KEPT == (uint32_t)BK_BLANKS_KEPT, "the same number");
+_Static_assert(
+    SNIPPET_FLAGS_ALL == 2U * BLK_SNIPPET_WITHOUT_TOKENS - 1U, "every way a snippet goes");
 _Static_assert(BLK_MATCH_ANY_CASE == (uint32_t)BK_MATCH_ANY_CASE, "the same number");
 _Static_assert(BLK_FIND_MATCHING_CASE == BK_FIND_MATCHING_CASE, "the same number");
 _Static_assert(BLK_WORD_PART == (uint32_t)BK_WORD_PART, "the same number");
@@ -76,6 +89,8 @@ typedef struct api_editor {
     void *compare_context;
     bk_selection *selections; // One for each cursor, to copy them.
     bk_name *texts;           // One for each cursor, for a paste.
+    bk_snippet_edit *snippet_edits;
+    uint32_t snippet_edits_max;
     uint32_t cursors_max;
 } api_editor;
 
@@ -103,6 +118,20 @@ static int32_t api_compare(void *context, bk_name a, bk_name b) {
     return self->compare(self->compare_context, a.text, a.size, b.text, b.size);
 }
 
+// A text of the app: whole letters, and not too long to count.
+static bool text_is_good(const uint8_t *text, uint64_t text_bytes) {
+    BK_ASSERT(BLK_INVALID != BLK_OK);
+    if (text == NULL) return text_bytes == 0;
+    if (text_bytes > UINT32_MAX) return false;
+    BK_ASSERT(text != NULL);
+    return bk_utf8_is_valid(text, text_bytes);
+}
+
+static bool piece_is_good(const blk_piece *piece) {
+    BK_ASSERT(piece != NULL);
+    return text_is_good(piece->text, piece->text_bytes);
+}
+
 static bool settings_are_good(const blk_editor_settings *settings) {
     BK_ASSERT(settings != NULL);
     if (settings->size != sizeof(*settings)) return false;
@@ -117,9 +146,8 @@ static bool settings_are_good(const blk_editor_settings *settings) {
     if (settings->surround > BLK_SURROUND_NEVER) return false;
     if (settings->multi_paste > BLK_PASTE_FULL) return false;
     if (settings->match_mode > BLK_MATCH_ANY_CASE || settings->reserved != 0) return false;
-    if (settings->word_separators == NULL && settings->word_separators_bytes > 0) return false;
     BK_ASSERT(settings->flags <= SETTINGS_ALL);
-    return settings->word_separators_bytes <= UINT32_MAX;
+    return text_is_good(settings->word_separators, settings->word_separators_bytes);
 }
 
 static bool flag(uint32_t flags, uint32_t one) {
@@ -203,7 +231,7 @@ static bool options_are_good(const blk_editor_options *options) {
     BK_ASSERT(options != NULL);
     if (options->size != sizeof(*options)) return false;
     if (options->document == NULL) return false;
-    if (options->cursors_max >= UINT32_MAX / 4U) return false;
+    if (options->cursors_max >= UINT32_MAX / 4U || options->reserved != 0) return false;
     if (options->allocator.allocate == NULL || options->allocator.release == NULL) return false;
     return settings_are_good(&options->settings);
 }
@@ -229,24 +257,31 @@ static bk_editor_options options_inside(const blk_editor_options *options) {
         .cursor_undo_selections_max = usual_or(
             options->cursor_undo_selections_max, SELECTIONS_USUAL),
         .find_bytes_max = usual_or(options->find_bytes_max, FIND_BYTES_USUAL),
+        .snippets = {.markers_max = usual_or(options->snippet_markers_max, SNIPPET_MARKERS_USUAL),
+            .text_bytes_max = usual_or(options->snippet_bytes_max, SNIPPET_BYTES_USUAL)},
         .settings = settings_plain(&options->settings),
     };
 }
 
 // The same layout when it measures and when it makes.
-static api_editor *api_layout(bk_arena *arena, const bk_editor_options *inside) {
+static api_editor *api_layout(
+    bk_arena *arena, const bk_editor_options *inside, uint32_t snippet_edits_max) {
     BK_ASSERT(inside->cursors_max > 0);
     api_editor *self = bk_arena_take(arena, sizeof(api_editor), alignof(api_editor));
     const uint64_t cursors = inside->cursors_max;
     bk_selection *selections = bk_arena_take(
         arena, sizeof(bk_selection) * cursors, alignof(bk_selection));
     bk_name *texts = bk_arena_take(arena, sizeof(bk_name) * cursors, alignof(bk_name));
+    bk_snippet_edit *snippet_edits = bk_arena_take(
+        arena, sizeof(bk_snippet_edit) * snippet_edits_max, alignof(bk_snippet_edit));
     const bk_editor editor = bk_editor_create(arena, inside);
     if (bk_arena_is_measuring(arena)) return NULL;
     BK_ASSERT(self != NULL);
     self->editor = editor;
     self->selections = selections;
     self->texts = texts;
+    self->snippet_edits = snippet_edits;
+    self->snippet_edits_max = snippet_edits_max;
     self->cursors_max = inside->cursors_max;
     return self;
 }
@@ -256,15 +291,16 @@ blk_result blk_editor_create(const blk_editor_options *options, blk_editor **edi
     BK_ASSERT(editor != NULL);
     if (!options_are_good(options)) return BLK_INVALID;
     const bk_editor_options inside = options_inside(options);
+    const uint32_t edits_max = usual_or(options->snippet_edits_max, SNIPPET_EDITS_USUAL);
     bk_arena arena = bk_arena_measure();
-    (void)api_layout(&arena, &inside);
+    (void)api_layout(&arena, &inside, edits_max);
     const uint64_t size_bytes = arena.used_bytes;
     if (size_bytes > SIZE_MAX) return BLK_OUT_OF_MEMORY;
     void *memory = options->allocator.allocate(
         options->allocator.context, size_bytes, BK_ARENA_ALIGNMENT_BYTES_MAX);
     if (memory == NULL) return BLK_OUT_OF_MEMORY;
     arena = bk_arena_open(memory, size_bytes);
-    api_editor *self = api_layout(&arena, &inside);
+    api_editor *self = api_layout(&arena, &inside, edits_max);
     bk_arena_seal(&arena);
     BK_ASSERT((void *)self == memory);
     self->allocator = options->allocator;
@@ -318,6 +354,7 @@ blk_result blk_editor_find_set(blk_editor *editor, const blk_find *find) {
                          find->is_matching_case <= 1U;
     if (!is_good) return BLK_INVALID;
     if (find->text_bytes > UINT32_MAX) return BLK_LIMIT_REACHED;
+    if (!text_is_good(find->text, find->text_bytes)) return BLK_INVALID;
     const bk_find_change change = {.fields = find->fields,
         .text = {.text = find->text, .size = (uint32_t)find->text_bytes},
         .is_revealed = find->is_revealed != 0,
@@ -332,6 +369,7 @@ blk_result blk_editor_find_get(blk_editor *editor, blk_find *find) {
     BK_ASSERT(find != NULL);
     if (find->size != sizeof(*find)) return BLK_INVALID;
     const bk_find *inside = &self->editor.find;
+    BK_ASSERT(inside->text != NULL || inside->text_bytes == 0);
     *find = (blk_find){.size = sizeof(*find),
         .fields = BK_FIND_ALL,
         .text_bytes = inside->text_bytes,
@@ -390,6 +428,7 @@ static blk_result editor_answer_give(const bk_done *done, blk_editor_answer *ans
             .line_needed = done->result == BK_NEEDS_TOKENS ? done->need.line : 0,
             .is_open = done->is_open ? 1U : 0U,
             .is_showing_find_options = done->is_showing_find_options ? 1U : 0U,
+            .text_done = done->text_done,
         };
     }
     return bk_api_result(done->result);
@@ -439,13 +478,10 @@ static bool command_is_good(const blk_editor_command *command) {
     if (command->size != sizeof(*command)) return false;
     if (command->kind > DO_LAST || (command->flags & ~HOWS_ALL) != 0) return false;
     if (command->way >= ways_of(command->kind)) return false;
-    if (command->text == NULL && command->text_bytes > 0) return false;
-    if (command->text_bytes > UINT32_MAX) return false;
+    if (!text_is_good(command->text, command->text_bytes)) return false;
     if (command->texts == NULL && command->texts_count > 0) return false;
     for (uint32_t index = 0; index < command->texts_count; index += 1) {
-        const blk_piece *piece = &command->texts[index];
-        if (piece->text == NULL && piece->text_bytes > 0) return false;
-        if (piece->text_bytes > UINT32_MAX) return false;
+        if (!piece_is_good(&command->texts[index])) return false;
     }
     BK_ASSERT(command->kind <= DO_LAST);
     return true;
@@ -502,8 +538,133 @@ blk_result blk_editor_do(
     if (!spot_of(&reader, command->place, &spot)) return BLK_INVALID;
     const bk_do inside = command_inside(self, command, spot);
     const bk_done done = bk_editor_do(&self->editor, &inside);
-    BK_ASSERT(done.cursors_left_out < self->cursors_max);
+    // Any number of cursors may be left out: a text has more matches than an editor has cursors.
+    BK_ASSERT(self->editor.cursors.count <= self->cursors_max);
     return editor_answer_give(&done, answer);
+}
+
+// Snippets ---------------------------------------------------------------------------------------
+
+static bk_name piece_inside(const blk_piece *piece) {
+    BK_ASSERT(piece_is_good(piece));
+    BK_ASSERT(piece->text_bytes <= UINT32_MAX);
+    return (bk_name){.text = piece->text, .size = (uint32_t)piece->text_bytes};
+}
+
+static bool snippet_is_good(const blk_snippet *snippet) {
+    BK_ASSERT(snippet != NULL);
+    BK_ASSERT(BK_SNIPPET_OFFSET_MAX < INT32_MAX);
+    if (snippet->size != sizeof(*snippet)) return false;
+    if ((snippet->flags & ~SNIPPET_FLAGS_ALL) != 0) return false;
+    if (snippet->edits == NULL && snippet->edits_count > 0) return false;
+    if (snippet->edits != NULL && snippet->text.text_bytes > 0) return false;
+    if (snippet->offset_minutes < -BK_SNIPPET_OFFSET_MAX) return false;
+    if (snippet->offset_minutes > BK_SNIPPET_OFFSET_MAX) return false;
+    if (snippet->time_ms < -BK_SNIPPET_TIME_MAX) return false;
+    if (snippet->time_ms > BK_SNIPPET_TIME_MAX) return false;
+    if (!piece_is_good(&snippet->text) || !piece_is_good(&snippet->path)) return false;
+    if (!piece_is_good(&snippet->relative_path)) return false;
+    if (!piece_is_good(&snippet->workspace_name)) return false;
+    if (!piece_is_good(&snippet->workspace_folder)) return false;
+    return piece_is_good(&snippet->clipboard) && piece_is_good(&snippet->timezone);
+}
+
+// The edits of the app, as the core has them. False if one is not of the text.
+static bool snippet_edits_read(api_editor *self, const blk_snippet *snippet) {
+    BK_ASSERT(snippet->edits_count <= self->snippet_edits_max);
+    BK_ASSERT(snippet->edits != NULL || snippet->edits_count == 0);
+    const bk_reader reader = bk_document_reader(self->editor.document);
+    for (uint32_t index = 0; index < snippet->edits_count; index += 1) {
+        const blk_snippet_edit *edit = &snippet->edits[index];
+        bk_snippet_edit *inside = &self->snippet_edits[index];
+        if (edit->blanks > BLK_BLANKS_KEPT || edit->reserved != 0) return false;
+        if (edit->start > edit->end || !piece_is_good(&edit->text)) return false;
+        if (!spot_of(&reader, edit->start, &inside->range.anchor)) return false;
+        if (!spot_of(&reader, edit->end, &inside->range.place)) return false;
+        inside->text = piece_inside(&edit->text);
+        inside->blanks = (bk_snippet_blanks)edit->blanks;
+    }
+    return true;
+}
+
+blk_result blk_editor_snippet(
+    blk_editor *editor, const blk_snippet *snippet, blk_editor_answer *answer) {
+    api_editor *self = api_of(editor);
+    BK_ASSERT(snippet != NULL);
+    if (!snippet_is_good(snippet) || !editor_answer_is_good(answer)) return BLK_INVALID;
+    if (snippet->edits != NULL && snippet->edits_count == 0) return BLK_NOTHING_TO_DO;
+    if (snippet->edits_count > self->snippet_edits_max) return BLK_LIMIT_REACHED;
+    if (!snippet_edits_read(self, snippet)) return BLK_INVALID;
+    const uint32_t flags = snippet->flags;
+    bk_snippet_values values = {
+        .path = piece_inside(&snippet->path),
+        .relative_path = piece_inside(&snippet->relative_path),
+        .workspace_name = piece_inside(&snippet->workspace_name),
+        .workspace_folder = piece_inside(&snippet->workspace_folder),
+        .clipboard = piece_inside(&snippet->clipboard),
+        .timezone = piece_inside(&snippet->timezone),
+        .time_ms = snippet->time_ms,
+        .random = {snippet->random_first, snippet->random_second},
+        .offset_minutes = snippet->offset_minutes,
+        .has_time = flag(flags, BLK_SNIPPET_HAS_TIME),
+        .has_random = flag(flags, BLK_SNIPPET_HAS_RANDOM),
+        .is_windows = flag(flags, BLK_SNIPPET_WINDOWS_PATHS),
+    };
+    const bk_snippet_insert insert = {
+        .text = piece_inside(&snippet->text),
+        .edits = snippet->edits == NULL ? NULL : self->snippet_edits,
+        .edits_count = snippet->edits_count,
+        .units_before = snippet->units_before,
+        .units_after = snippet->units_after,
+        .is_keeping_blanks = flag(flags, BLK_SNIPPET_KEEPING_BLANKS),
+        .is_joined_to_last = flag(flags, BLK_SNIPPET_JOINED_TO_LAST),
+        .is_joined_to_next = flag(flags, BLK_SNIPPET_JOINED_TO_NEXT),
+        .values = &values,
+    };
+    BK_ASSERT(insert.edits_count <= self->snippet_edits_max);
+    const bk_do inside = {.kind = BK_DO_SNIPPET,
+        .snippet = &insert,
+        .is_without_tokens = flag(flags, BLK_SNIPPET_WITHOUT_TOKENS)};
+    const bk_done done = bk_editor_do(&self->editor, &inside);
+    return editor_answer_give(&done, answer);
+}
+
+blk_result blk_editor_snippet_state(blk_editor *editor, blk_snippet_state *state) {
+    _Static_assert(sizeof(blk_snippet_state) == 40, "a hole would go to the app without a value");
+    api_editor *self = api_of(editor);
+    BK_ASSERT(state != NULL);
+    if (state->size != sizeof(*state)) return BLK_INVALID;
+    bk_editor_follow(&self->editor);
+    const bk_snippet_state inside = bk_snippets_state(&self->editor);
+    const bool has_choice = inside.choice != BK_MARKER_NONE;
+    BK_ASSERT(inside.is_open || !has_choice);
+    *state = (blk_snippet_state){
+        .size = sizeof(*state),
+        .is_open = inside.is_open ? 1U : 0U,
+        .has_previous = inside.has_previous ? 1U : 0U,
+        .has_next = inside.has_next ? 1U : 0U,
+        .options_count = has_choice ? self->editor.snippets.room.markers[inside.choice].count : 0,
+        .choice_start = inside.choice_range.start,
+        .choice_end = inside.choice_range.end,
+    };
+    return BLK_OK;
+}
+
+blk_result blk_editor_snippet_option(blk_editor *editor, uint32_t index, blk_piece *option) {
+    api_editor *self = api_of(editor);
+    BK_ASSERT(option != NULL);
+    bk_editor_follow(&self->editor);
+    const bk_snippet_state state = bk_snippets_state(&self->editor);
+    const bk_snippet_room *room = &self->editor.snippets.room;
+    if (state.choice == BK_MARKER_NONE) return BLK_INVALID;
+    const bk_marker *choice = &room->markers[state.choice];
+    if (index >= choice->count) return BLK_INVALID;
+    uint32_t cell = choice->first;
+    for (uint32_t before = 0; before < index; before += 1) cell = room->cells[cell].next;
+    BK_ASSERT(cell != BK_MARKER_NONE);
+    const bk_name text = bk_slice_name(room, room->markers[room->cells[cell].marker].text);
+    *option = (blk_piece){.text = text.text, .text_bytes = text.size};
+    return BLK_OK;
 }
 
 // The colours of the lines ---------------------------------------------------------------------

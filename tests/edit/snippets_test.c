@@ -1,0 +1,269 @@
+// The snippet of an editor from the outside: what it writes, where the cursors go and when it ends.
+// The tests of Monaco play in `tests/parity/cursor_replay.c`.
+#include "edit/snippets.h"
+
+#include "base/result.h"
+#include "base/units.h"
+#include "edit/cursor.h"
+#include "edit/editor.h"
+#include "edit/snippet.h"
+#include "edit/snippet_insert.h"
+#include "edit/snippet_variables.h"
+#include "edit/snippet_world.h"
+#include "rules/names.h"
+#include "test.h"
+#include "text/document.h"
+#include "text/reader.h"
+
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+#include <string.h>
+
+static snippet_world world;
+static bk_snippet_values values;
+
+static bk_name name_of(const char *text) {
+    return (bk_name){.text = (const uint8_t *)text, .size = (uint32_t)strlen(text)};
+}
+
+static bk_selection range_of(uint32_t line, uint32_t from, uint32_t to) {
+    return (bk_selection){
+        .anchor = {.line = {line}, .column = from}, .place = {.line = {line}, .column = to}};
+}
+
+static bk_result insert(const char *text) {
+    const bk_snippet_insert one = {.text = name_of(text), .values = &values};
+    const bk_do command = {.kind = BK_DO_SNIPPET, .snippet = &one};
+    return bk_editor_do(&world.editor, &command).result;
+}
+
+static bk_result run(bk_do_kind kind) {
+    const bk_do command = {.kind = kind};
+    return bk_editor_do(&world.editor, &command).result;
+}
+
+static void type(const char *text) {
+    const bk_name name = name_of(text);
+    const bk_do command = {.kind = BK_DO_TYPE, .text = name.text, .text_bytes = name.size};
+    TEST_CHECK(bk_editor_do(&world.editor, &command).result == BK_OK);
+}
+
+static void check_text(const char *text) {
+    uint8_t found[1024];
+    const bk_reader reader = bk_document_reader(world.document);
+    const uint64_t bytes = bk_reader_copy(&reader, (bk_byte){0}, found, sizeof(found));
+    TEST_CHECK(bytes == strlen(text));
+    TEST_CHECK(memcmp(found, text, (size_t)bytes) == 0);
+}
+
+static void check_cursor(uint32_t index, bk_selection expected) {
+    bk_selection found[16];
+    const uint32_t count = bk_editor_selections(&world.editor, found, 16);
+    TEST_CHECK(index < count);
+    TEST_CHECK(bk_spot_is_same(found[index].anchor, expected.anchor));
+    TEST_CHECK(bk_spot_is_same(found[index].place, expected.place));
+}
+
+static bool is_open(void) {
+    return bk_snippets_state(&world.editor).is_open;
+}
+
+static void places_of_one_number_change_together(void) {
+    snippet_world_open(&world, "");
+    TEST_CHECK(insert("for (${1:i}; $1 < ${2:n}; $1++) { $0 }") == BK_OK);
+    check_text("for (i; i < n; i++) {  }");
+    TEST_CHECK(is_open());
+    type("at");
+    check_text("for (at; at < n; at++) {  }");
+    TEST_CHECK(run(BK_DO_SNIPPET_NEXT) == BK_OK);
+    check_cursor(0, range_of(0, 14, 15));
+    type("9");
+    TEST_CHECK(run(BK_DO_SNIPPET_PREVIOUS) == BK_OK);
+    check_cursor(0, range_of(0, 5, 7));
+    check_cursor(2, range_of(0, 17, 19));
+    TEST_CHECK(run(BK_DO_SNIPPET_FINISH) == BK_OK);
+    TEST_CHECK(!is_open());
+    check_cursor(0, range_of(0, 25, 25));
+    TEST_CHECK(run(BK_DO_SNIPPET_NEXT) == BK_NOTHING_TO_DO);
+    snippet_world_close(&world);
+}
+
+static void it_ends_when_the_cursor_leaves(void) {
+    snippet_world_open(&world, "ab");
+    TEST_CHECK(insert("[${1:x}]${2:y}$0") == BK_OK);
+    TEST_CHECK(is_open());
+    const bk_selection away = range_of(0, 5, 5);
+    (void)bk_editor_select(&world.editor, &away, 1);
+    TEST_CHECK(!is_open());
+    // Its anchors went back: only the two of the cursor are left.
+    TEST_CHECK(world.document->anchors.count_used == 2);
+    snippet_world_close(&world);
+}
+
+static void undo_ends_it(void) {
+    snippet_world_open(&world, "ab");
+    const bk_selection at = range_of(0, 1, 1);
+    (void)bk_editor_select(&world.editor, &at, 1);
+    bk_editor_focus(&world.editor, true);
+    TEST_CHECK(insert("[$1]$0") == BK_OK);
+    check_text("a[]b");
+    TEST_CHECK(run(BK_DO_UNDO) == BK_OK);
+    check_text("ab");
+    check_cursor(0, at);
+    TEST_CHECK(!is_open());
+    TEST_CHECK(run(BK_DO_REDO) == BK_OK);
+    check_cursor(0, range_of(0, 2, 2));
+    TEST_CHECK(!is_open());
+    snippet_world_close(&world);
+}
+
+static void leaving_keeps_the_primary_cursor(void) {
+    snippet_world_open(&world, "");
+    TEST_CHECK(insert("$1-$1-$1.$0") == BK_OK);
+    TEST_CHECK(world.editor.cursors.count == 3);
+    TEST_CHECK(run(BK_DO_SNIPPET_LEAVE) == BK_OK);
+    TEST_CHECK(world.editor.cursors.count == 1);
+    check_cursor(0, range_of(0, 0, 0));
+    TEST_CHECK(!is_open());
+    snippet_world_close(&world);
+}
+
+static void a_snippet_goes_inside_of_another(void) {
+    snippet_world_open(&world, "");
+    TEST_CHECK(insert("f(${1:a}, ${2:b})$0") == BK_OK);
+    TEST_CHECK(insert("g(${1:x}, ${2:y})$0") == BK_OK);
+    check_text("f(g(x, y), b)");
+    check_cursor(0, range_of(0, 4, 5));
+    TEST_CHECK(run(BK_DO_SNIPPET_NEXT) == BK_OK);
+    check_cursor(0, range_of(0, 7, 8));
+    TEST_CHECK(run(BK_DO_SNIPPET_NEXT) == BK_OK);
+    check_cursor(0, range_of(0, 9, 9));
+    TEST_CHECK(run(BK_DO_SNIPPET_NEXT) == BK_OK);
+    check_cursor(0, range_of(0, 11, 12));
+    TEST_CHECK(is_open());
+    TEST_CHECK(run(BK_DO_SNIPPET_NEXT) == BK_OK);
+    TEST_CHECK(!is_open());
+    snippet_world_close(&world);
+}
+
+static void leaving_a_place_transforms_it(void) {
+    snippet_world_open(&world, "");
+    TEST_CHECK(insert("${1:name} ${1/(.*)/${1:/upcase}/}.$2$0") == BK_OK);
+    type("ab");
+    check_text("ab ab.");
+    TEST_CHECK(run(BK_DO_SNIPPET_NEXT) == BK_OK);
+    check_text("ab AB.");
+    check_cursor(0, range_of(0, 6, 6));
+    snippet_world_close(&world);
+}
+
+static void the_choice_of_a_place(void) {
+    snippet_world_open(&world, "");
+    TEST_CHECK(insert("x${1|one,two|} $0") == BK_OK);
+    check_text("xone ");
+    const bk_snippet_state state = bk_snippets_state(&world.editor);
+    TEST_CHECK(state.is_open && state.has_next && !state.has_previous);
+    TEST_CHECK(state.choice != BK_MARKER_NONE);
+    TEST_CHECK(world.editor.snippets.room.markers[state.choice].count == 2);
+    TEST_CHECK(state.choice_range.start == 1);
+    TEST_CHECK(state.choice_range.end == 4);
+    snippet_world_close(&world);
+}
+
+// Two edits that share a number, and only the second one has a text: each one writes its own.
+static void edits_are_one_snippet(void) {
+    snippet_world_open(&world, "aa\nbb\ncc");
+    const bk_snippet_edit edits[] = {
+        {.range = range_of(2, 0, 2), .text = name_of("<${1:foo}>$0")},
+        {.range = range_of(0, 1, 2), .text = name_of("($1)")},
+    };
+    const bk_snippet_insert both = {.edits = edits, .edits_count = 2, .values = &values};
+    const bk_do command = {.kind = BK_DO_SNIPPET, .snippet = &both};
+    TEST_CHECK(bk_editor_do(&world.editor, &command).result == BK_OK);
+    check_text("a(foo)\nbb\n<foo>");
+    TEST_CHECK(world.editor.cursors.count == 2);
+    check_cursor(0, range_of(0, 2, 5));
+    check_cursor(1, range_of(2, 1, 4));
+    type("z");
+    check_text("a(z)\nbb\n<z>");
+    snippet_world_close(&world);
+}
+
+static void edits_that_overlap_change_nothing(void) {
+    snippet_world_open(&world, "abcd");
+    const bk_snippet_edit edits[] = {
+        {.range = range_of(0, 0, 3), .text = name_of("$1x")},
+        {.range = range_of(0, 2, 4), .text = name_of("$1y")},
+    };
+    const bk_snippet_insert both = {.edits = edits, .edits_count = 2, .values = &values};
+    const bk_do command = {.kind = BK_DO_SNIPPET, .snippet = &both};
+    TEST_CHECK(bk_editor_do(&world.editor, &command).result == BK_INVALID);
+    check_text("abcd");
+    TEST_CHECK(!is_open());
+    snippet_world_close(&world);
+}
+
+// A template that is too large changes nothing, not even the snippet that was open.
+static void what_does_not_fit_changes_nothing(void) {
+    static char large[4096];
+    for (uint32_t at = 0; at + 1U < sizeof(large); at += 1) large[at] = at % 2U == 0 ? '$' : '1';
+    large[sizeof(large) - 1U] = '\0';
+    snippet_world_open(&world, "");
+    TEST_CHECK(insert("a${1:b}c$0") == BK_OK);
+    const uint32_t anchors = world.document->anchors.count_used;
+    TEST_CHECK(insert(large) == BK_LIMIT_REACHED);
+    check_text("abc");
+    TEST_CHECK(is_open());
+    TEST_CHECK(world.document->anchors.count_used == anchors);
+    TEST_CHECK(insert("${1:d}!$0") == BK_OK);
+    check_text("ad!c");
+    snippet_world_close(&world);
+}
+
+// A regular expression that the engine does not run is told now, and not when leaving the place.
+static void an_unknown_transform_changes_nothing(void) {
+    snippet_world_open(&world, "ab");
+    TEST_CHECK(insert("${1/[a--b]/x/v}$0") == BK_UNSUPPORTED);
+    check_text("ab");
+    TEST_CHECK(!is_open());
+    snippet_world_close(&world);
+}
+
+static void each_line_gets_the_indentation(void) {
+    snippet_world_open(&world, "  ab");
+    const bk_selection at = range_of(0, 4, 4);
+    (void)bk_editor_select(&world.editor, &at, 1);
+    TEST_CHECK(insert("{\r\n\t$1\r\n}$0") == BK_OK);
+    // The tab of the template goes to the next stop of the tabs, as `normalizeIndentation` says.
+    check_text("  ab{\n    \n  }");
+    check_cursor(0, range_of(1, 4, 4));
+    snippet_world_close(&world);
+}
+
+static void a_reader_only_editor_takes_none(void) {
+    snippet_world_open(&world, "ab");
+    world.editor.settings.is_read_only = true;
+    TEST_CHECK(insert("$1x$0") == BK_NOTHING_TO_DO);
+    check_text("ab");
+    snippet_world_close(&world);
+}
+
+int main(void) {
+    const test_case cases[] = {
+        TEST_CASE(places_of_one_number_change_together),
+        TEST_CASE(it_ends_when_the_cursor_leaves),
+        TEST_CASE(undo_ends_it),
+        TEST_CASE(leaving_keeps_the_primary_cursor),
+        TEST_CASE(a_snippet_goes_inside_of_another),
+        TEST_CASE(leaving_a_place_transforms_it),
+        TEST_CASE(the_choice_of_a_place),
+        TEST_CASE(edits_are_one_snippet),
+        TEST_CASE(edits_that_overlap_change_nothing),
+        TEST_CASE(what_does_not_fit_changes_nothing),
+        TEST_CASE(an_unknown_transform_changes_nothing),
+        TEST_CASE(each_line_gets_the_indentation),
+        TEST_CASE(a_reader_only_editor_takes_none),
+    };
+    return test_run(cases, sizeof(cases) / sizeof(cases[0]));
+}

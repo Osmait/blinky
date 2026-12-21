@@ -54,6 +54,23 @@ void bk_snippet_room_clear(bk_snippet_room *room) {
     room->result = BK_OK;
 }
 
+bk_snippet_mark bk_snippet_room_mark(const bk_snippet_room *room) {
+    BK_ASSERT(room->markers_count > MARKER_LOST);
+    BK_ASSERT(room->result == BK_OK);
+    return (bk_snippet_mark){
+        .markers = room->markers_count, .cells = room->cells_count, .text = room->text_count};
+}
+
+void bk_snippet_room_back(bk_snippet_room *room, bk_snippet_mark mark) {
+    BK_ASSERT(mark.markers <= room->markers_count);
+    BK_ASSERT(mark.cells <= room->cells_count);
+    BK_ASSERT(mark.text <= room->text_count);
+    room->markers_count = mark.markers;
+    room->cells_count = mark.cells;
+    room->text_count = mark.text;
+    room->result = BK_OK;
+}
+
 void bk_snippet_fail(bk_snippet_room *room, bk_result reason) {
     BK_ASSERT(reason != BK_OK);
     BK_ASSERT(room->markers != NULL);

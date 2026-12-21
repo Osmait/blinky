@@ -542,6 +542,12 @@ typedef struct blk_editor_options {
     uint32_t sort_lines_max;      // That sorting lines looks at: 100,000.
     uint32_t cursor_undo_selections_max; // Of `cursorUndo` and of `cursorRedo`: 16,384.
     uint32_t find_bytes_max;             // Of the text that find or the occurrences search: 16 KiB.
+    // Of a snippet, with all of its cursors and the ones inside of it: 65,536 texts, places and
+    // variables, and 1 MiB of their text. Each place needs two anchors of the document.
+    uint32_t snippet_markers_max;
+    uint32_t snippet_bytes_max;
+    uint32_t snippet_edits_max; // Of `blk_snippet`: 1,024.
+    uint32_t reserved;          // Zero.
     blk_editor_settings settings;
 } blk_editor_options;
 
@@ -607,7 +613,9 @@ typedef struct blk_editor_answer {
     uint32_t is_open;
     // 1 when the find widget should show its options a moment (`highlightFindOptions`).
     uint32_t is_showing_find_options;
-    uint32_t reserved;
+    // BLK_DO_TYPE with BLK_HOW_KEYBOARD is one command for each letter. If one is refused, the
+    // bytes of the letters before it, which went in: the app types the rest, or not.
+    uint32_t text_done;
 } blk_editor_answer;
 
 // The selections, which have to be places of the text. `answer` may be NULL.
@@ -710,6 +718,11 @@ blk_result blk_editor_select(
 #define BLK_DO_MOVE_NEXT_MATCH 85U     // `editor.action.moveSelectionToNextFindMatch`.
 #define BLK_DO_MOVE_PREVIOUS_MATCH 86U // `editor.action.moveSelectionToPreviousFindMatch`.
 #define BLK_DO_SELECT_MATCHES 87U      // `editor.action.selectHighlights`.
+// The snippet that `blk_editor_snippet` left open. BLK_NOTHING_TO_DO if there is none.
+#define BLK_DO_SNIPPET_NEXT 88U     // `jumpToNextSnippetPlaceholder`.
+#define BLK_DO_SNIPPET_PREVIOUS 89U // `jumpToPrevSnippetPlaceholder`.
+#define BLK_DO_SNIPPET_FINISH 90U   // `SnippetController2.finish`: to the last place.
+#define BLK_DO_SNIPPET_LEAVE 91U    // `leaveSnippet`: only the main cursor stays.
 
 // How a command goes.
 #define BLK_HOW_SELECTING 1U        // It selects as it moves.
@@ -773,11 +786,85 @@ typedef struct blk_editor_command {
 } blk_editor_command;
 
 // BLK_NOTHING_TO_DO when there was nothing to do, as undo without a step, or a command that edits
-// in a read-only editor. BLK_NEEDS_TOKENS, and nothing changed, when the tokens of a line that it
-// reads are not ready: the app colours more lines and calls it again, or calls it with
-// BLK_HOW_WITHOUT_TOKENS. `answer` may be NULL.
+// in a read-only editor. BLK_INVALID when the edits of two cursors overlap, as when two of them
+// reverse the same lines. BLK_NEEDS_TOKENS when the tokens of a line that it reads are not ready:
+// the app colours more lines and calls it again, or calls it with BLK_HOW_WITHOUT_TOKENS. Any
+// result but BLK_OK changed nothing, except what `is_open` and `text_done` say. `answer` may be
+// NULL.
 blk_result blk_editor_do(
     blk_editor *editor, const blk_editor_command *command, blk_editor_answer *answer);
+
+// How a snippet goes in.
+#define BLK_SNIPPET_KEEPING_BLANKS 1U  // Not `adjustWhitespace`: its lines are not indented.
+#define BLK_SNIPPET_JOINED_TO_LAST 2U  // Not `undoStopBefore`.
+#define BLK_SNIPPET_JOINED_TO_NEXT 4U  // Not `undoStopAfter`.
+#define BLK_SNIPPET_HAS_TIME 8U        // `time_ms` and `offset_minutes` are known.
+#define BLK_SNIPPET_HAS_RANDOM 16U     // `random_first` and `random_second` are.
+#define BLK_SNIPPET_WINDOWS_PATHS 32U  // The paths have `\` and letters of drives.
+#define BLK_SNIPPET_WITHOUT_TOKENS 64U // As BLK_HOW_WITHOUT_TOKENS.
+
+// `keepWhitespace` of an edit.
+#define BLK_BLANKS_USUAL 0U // As the snippet.
+#define BLK_BLANKS_ADJUSTED 1U
+#define BLK_BLANKS_KEPT 2U
+
+// `ISnippetEdit`: a template in place of a range.
+typedef struct blk_snippet_edit {
+    uint64_t start;
+    uint64_t end;
+    blk_piece text;
+    uint32_t blanks;   // BLK_BLANKS_...
+    uint32_t reserved; // Zero.
+} blk_snippet_edit;
+
+// A template of VS Code and TextMate for every cursor, or edits that are one snippet together
+// (`SnippetController2.insert` and `apply`). What only the app knows is for its variables: a piece
+// without a text is not known, and its variable is worth what the template has inside of it.
+typedef struct blk_snippet {
+    uint32_t size;  // sizeof(blk_snippet)
+    uint32_t flags; // BLK_SNIPPET_...
+    blk_piece text;
+    const blk_snippet_edit *edits; // NULL for `text`.
+    uint32_t edits_count;
+    uint32_t units_before;  // `overwriteBefore` of each cursor, in units of UTF-16.
+    uint32_t units_after;   // `overwriteAfter`.
+    int32_t offset_minutes; // From the local time to UTC, as `getTimezoneOffset`.
+    int64_t time_ms;        // Since 1970, in UTC.
+    uint64_t random_first;  // Any two numbers, others for each snippet: `RANDOM` and `UUID`.
+    uint64_t random_second;
+    blk_piece path;             // `TM_FILEPATH`, and the names in it.
+    blk_piece relative_path;    // `RELATIVE_FILEPATH`.
+    blk_piece workspace_name;   // `WORKSPACE_NAME`.
+    blk_piece workspace_folder; // `WORKSPACE_FOLDER`.
+    blk_piece clipboard;        // `CLIPBOARD`.
+    blk_piece timezone;         // `CURRENT_TIMEZONE_NAME`.
+} blk_snippet;
+
+// Writes a snippet and goes to its first place. It stays open until the last place, until a
+// selection leaves the places, until undo takes it out, or until BLK_DO_SNIPPET_LEAVE. A template
+// goes inside of the snippet that is open. BLK_INVALID if two edits overlap; BLK_UNSUPPORTED for a
+// pattern that only JavaScript has; and BLK_LIMIT_REACHED if it does not fit. Nothing changes then.
+// `answer` may be NULL.
+blk_result blk_editor_snippet(
+    blk_editor *editor, const blk_snippet *snippet, blk_editor_answer *answer);
+
+// The snippet that is open: `inSnippetMode`, `hasPrevTabstop` and `hasNextTabstop` of Monaco, and
+// the choice at its active place, if it has options.
+typedef struct blk_snippet_state {
+    uint32_t size; // sizeof(blk_snippet_state)
+    uint32_t is_open;
+    uint32_t has_previous;
+    uint32_t has_next;
+    uint32_t options_count;
+    uint32_t reserved;
+    uint64_t choice_start;
+    uint64_t choice_end;
+} blk_snippet_state;
+
+blk_result blk_editor_snippet_state(blk_editor *editor, blk_snippet_state *state);
+
+// One option of that choice. Its text is valid until the editor changes.
+blk_result blk_editor_snippet_option(blk_editor *editor, uint32_t index, blk_piece *option);
 
 // The colours of the lines of a document, for the commands that read tokens: the state of Monarch
 // before each line, and up to which line it is right. It follows the edits of its document, and

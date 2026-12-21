@@ -12,6 +12,7 @@
 #include "edit/editor.h"
 #include "edit/snippet.h"
 #include "rules/names.h"
+#include "text/reader.h"
 
 #include <stdbool.h>
 #include <stdint.h>
@@ -45,6 +46,13 @@ typedef struct bk_snippet_place {
     uint32_t index; // Of its cursor, or of its edit.
     uint32_t count; // Of all of them.
 } bk_snippet_place;
+
+/// Text of the document, in the room. False if it does not fit.
+bool bk_snippet_copy(
+    bk_snippet_room *room, const bk_reader *reader, uint64_t start, uint64_t end, bk_slice *value);
+
+/// Text of the document with the line breaks that it has outside, and something after each one.
+bk_slice bk_snippet_indented(bk_snippet_room *room, bk_slice value, bk_slice more, bool is_pair);
 
 /// `Variable.resolve`: the text of a variable is its value, transformed. Without one, it stays. If
 /// it needs tokens that are not ready, the ask of the editor has the need.

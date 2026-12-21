@@ -38,6 +38,7 @@ set(blinky_sources
   src/base/letter_case.c
   src/base/grapheme.c
   src/base/pool.c
+  src/base/sort.c
   src/base/tree.c
   src/base/tree_nodes.c
   src/base/utf8.c
@@ -65,9 +66,12 @@ set(blinky_sources
   src/edit/cases.c
   src/edit/snippet.c
   src/edit/snippet_change.c
+  src/edit/snippet_insert.c
   src/edit/snippet_parse.c
+  src/edit/snippet_session.c
   src/edit/snippet_template.c
   src/edit/snippet_variables.c
+  src/edit/snippets.c
   src/edit/comments.c
   src/edit/cursor_undo.c
   src/edit/trim.c

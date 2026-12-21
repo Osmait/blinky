@@ -52,7 +52,7 @@ static document_plan document_plan_make(
     const uint32_t text_blocks = ((uint32_t)text_bytes / room) + 1U;
     const uint32_t spare = (text_blocks / 32U) + 3U;
     BK_ASSERT(edits_max <= BK_EDITS_MAX);
-    const uint32_t nodes = ((uint32_t)text_bytes / 256U / 14U) + NODES_LEAST +
+    const uint32_t nodes = ((uint32_t)text_bytes / BK_DOCUMENT_NODE_BYTES) + NODES_LEAST +
                            (NODES_PER_EDIT * edits_max);
     const uint32_t rest = nodes % BK_TREE_CHUNK_NODES;
     return (document_plan){

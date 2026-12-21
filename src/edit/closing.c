@@ -500,6 +500,24 @@ static bool closing_closes_with(const bk_editor *editor, bk_name typed) {
     return false;
 }
 
+bool bk_closing_open_of(const bk_editor *editor, bk_name typed, bk_name *open) {
+    BK_ASSERT(closing_is_one_unit(typed));
+    BK_ASSERT(open != NULL);
+    if (editor->language == BK_INDEX_NONE) return false;
+    const bk_language *language = closing_language(editor);
+    uint32_t count = 0;
+    for (uint32_t index = 0; index < language->pairs_count; index += 1) {
+        const bk_pair *pair = &language->pairs[index];
+        if (pair->kind != BK_PAIR_CLOSING) continue;
+        const bk_name close = closing_text(editor, pair->close);
+        const bk_name text = closing_text(editor, pair->open);
+        if (closing_units(text) != 1U || !closing_is_same(close, typed)) continue;
+        *open = text;
+        count += 1U;
+    }
+    return count == 1U;
+}
+
 // The letter after a cursor is the typed one, without a backslash before a quote, and it was
 // closed by the editor if the setting asks.
 static bool closing_overtypes_at(
@@ -792,7 +810,7 @@ static bool closing_add_one(bk_editor *editor, const bk_reader *reader, bk_spot 
 }
 
 void bk_closed_add(bk_editor *editor, const bk_reader *reader, const bk_spot *ends, uint32_t count,
-    uint32_t open_bytes, uint32_t close_bytes) {
+    const uint32_t *opens, uint32_t close_bytes) {
     bk_closed *closed = &editor->closed;
     BK_ASSERT(count > 0);
     BK_ASSERT(closed->count <= closed->count_max);
@@ -805,7 +823,7 @@ void bk_closed_add(bk_editor *editor, const bk_reader *reader, const bk_spot *en
     closed->group_next += 1;
     for (uint32_t index = 0; index < count; index += 1) {
         bk_closed_one *one = &closed->ones[closed->count];
-        if (!closing_add_one(editor, reader, ends[index], open_bytes, close_bytes, one)) {
+        if (!closing_add_one(editor, reader, ends[index], opens[index], close_bytes, one)) {
             closing_drop(editor, from, closed->count);
             return;
         }
@@ -851,12 +869,14 @@ void bk_closed_check(bk_editor *editor) {
     uint32_t from = 0;
     while (from < closed->count) {
         const uint32_t to = closing_group_end(closed, from);
-        if (closing_is_valid(editor, &reader, from, to)) {
+        const bool is_new = closed->is_last_new && to == closed->count;
+        if (is_new || closing_is_valid(editor, &reader, from, to)) {
             from = to;
         } else {
             closing_drop(editor, from, to);
         }
     }
+    closed->is_last_new = false;
 }
 
 bool bk_closed_starts_at(const bk_editor *editor, uint64_t byte) {

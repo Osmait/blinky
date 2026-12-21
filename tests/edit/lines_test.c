@@ -7,6 +7,7 @@
 #include "test.h"
 #include "text/app.h"
 #include "text/document.h"
+#include "text/edit.h"
 #include "text/reader.h"
 
 #include <stdbool.h>
@@ -344,6 +345,13 @@ static void letters_and_edges(void) {
     TEST_CHECK(world_do(&wide, on(0, 0, 0, 0), BK_DO_LINE_AFTER, false) == BK_OK);
     world_check(&wide, "b\n");
     world_check_selection(&wide, on(1, 0, 1, 0));
+    world_close(&wide);
+    // At the end of a line, its last letter and the line break. With `\r\n` Monaco turns the two
+    // halves of the break around too, and leaves one more line.
+    world_open(&wide, "ab\ncd", 0, NULL);
+    bk_document_newline_apart(wide.document, true);
+    TEST_CHECK(world_do(&wide, on(0, 2, 0, 2), BK_DO_TRANSPOSE, false) == BK_OK);
+    world_check(&wide, "a\nbcd");
     world_close(&wide);
     // A letter outside the BMP moves whole, where Monaco moves one unit of UTF-16.
     world_open(&wide,

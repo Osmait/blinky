@@ -64,6 +64,24 @@ bool bk_typing_ends_group(bk_edit_kind last, bk_edit_kind next) {
 
 // Runs what the executor has, and the cursors go where it says. The kind of the last edit only
 // changes if something was edited.
+// The cursors that will keep their selection of before, in units of UTF-16, where the text may be
+// another one by then. They wait in the places of the next cursors.
+static void typing_keep(bk_editor *editor) {
+    bk_cursors *cursors = &editor->cursors;
+    BK_ASSERT(cursors->count > 0);
+    BK_ASSERT(cursors->count <= cursors->count_max);
+    const bk_reader reader = bk_document_reader(editor->document);
+    const bk_moves moves = {.reader = &reader, .tab_size = 1};
+    for (uint32_t index = 0; index < cursors->count; index += 1) {
+        const bk_executor *executor = &editor->executor;
+        if (index < executor->commands_count && executor->commands[index].count > 0) continue;
+        bk_selection kept = bk_cursor_selection(&cursors->cursors[index]);
+        kept.anchor.column = bk_moves_units(&moves, kept.anchor);
+        kept.place.column = bk_moves_units(&moves, kept.place);
+        cursors->next[index] = bk_cursor_of(kept);
+    }
+}
+
 bk_done bk_typing_run(bk_editor *editor, bk_edit_kind kind) {
     // One command for each cursor, or fewer, as an action that runs one command for all of them.
     BK_ASSERT(editor->executor.commands_count > 0);
@@ -73,7 +91,9 @@ bk_done bk_typing_run(bk_editor *editor, bk_edit_kind kind) {
     const bool continues = bk_document_group_is_open(editor->document);
     const uint32_t content = editor->document->content;
     editor->executor.is_trimming = editor->settings.is_trimming;
-    done.result = bk_executor_run(&editor->executor, editor->document, continues, &done.answer);
+    typing_keep(editor);
+    done.result = bk_executor_run(
+        &editor->executor, editor->document, &editor->cursors, continues, &done.answer);
     if (done.result != BK_OK) return done;
     bk_cursors *cursors = &editor->cursors;
     // An open group of another editor keeps the selections that it saved, as in Monaco.
@@ -81,14 +101,21 @@ bk_done bk_typing_run(bk_editor *editor, bk_edit_kind kind) {
     if (!continues) bk_undo_open(&editor->undo, content, cursors->cursors, cursors->count);
     bk_cursors_next_start(cursors);
     for (uint32_t index = 0; index < cursors->count; index += 1) {
-        // A cursor without a command keeps its selection of before, where it was in the text.
-        bk_selection after = bk_cursor_selection(&cursors->cursors[index]);
-        if (index < editor->executor.commands_count) {
-            if (editor->executor.commands[index].is_loser) continue;
+        // A cursor without a command, or with one that has no edits, keeps its selection of before,
+        // even where other edits moved it, as `_innerExecuteCommands` does. The commands may be in
+        // another order than the cursors, so it may be the one of another command, as in Monaco.
+        const bool has_command = index < editor->executor.commands_count;
+        if (has_command && editor->executor.commands[index].is_loser) continue;
+        bk_selection after;
+        if (has_command && editor->executor.commands[index].count > 0) {
             after = bk_executor_selection(&editor->executor, index);
+            after.anchor = bk_editor_spot_valid(editor, after.anchor);
+            after.place = bk_editor_spot_valid(editor, after.place);
+        } else {
+            after = bk_cursor_selection(&cursors->next[index]);
+            after.anchor = bk_editor_spot_of_units(editor, after.anchor);
+            after.place = bk_editor_spot_of_units(editor, after.place);
         }
-        after.anchor = bk_editor_spot_valid(editor, after.anchor);
-        after.place = bk_editor_spot_valid(editor, after.place);
         bk_cursors_next_add(cursors, bk_cursor_of(after));
     }
     if (is_mine) {
@@ -202,9 +229,12 @@ static void typing_closed(bk_editor *editor, uint32_t typed_bytes, uint32_t clos
         if (!bk_executor_end(&editor->executor, index, &end)) continue;
         if (end.column < typed_bytes + close_bytes) continue;
         ends[count] = end;
+        editor->cursor_order[count] = typed_bytes;
         count += 1;
     }
-    if (count > 0) bk_closed_add(editor, &reader, ends, count, typed_bytes, close_bytes);
+    if (count > 0) {
+        bk_closed_add(editor, &reader, ends, count, editor->cursor_order, close_bytes);
+    }
 }
 
 // `TypeWithAutoClosingCommand` at each cursor: the letter if it is not there yet, and what closes
@@ -255,6 +285,15 @@ static bool typing_is_after_typed(
     return true;
 }
 
+// What an edit did, and then another one that may have been refused: undo forgot what both say.
+static void typing_and_then(bk_done *done, const bk_done *after) {
+    BK_ASSERT(done->result == BK_OK);
+    BK_ASSERT(done != after);
+    const uint32_t forgotten = done->answer.forgotten_records + after->answer.forgotten_records;
+    if (after->result == BK_OK) *done = *after;
+    done->answer.forgotten_records = forgotten;
+}
+
 static bk_done typing_close_after(
     bk_editor *editor, bk_name typed, bk_name close, uint64_t version, uint32_t cursors) {
     BK_ASSERT(typed.size > 0);
@@ -293,7 +332,7 @@ static bk_done typing_close(bk_editor *editor, bk_name typed, const bk_closing *
         done = bk_typing_run(editor, BK_EDIT_TYPING_OTHER);
         if (done.result == BK_OK) {
             const bk_done after = typing_close_after(editor, typed, close, version, cursors);
-            if (after.result == BK_OK) done = after;
+            typing_and_then(&done, &after);
         }
     }
     return done;
@@ -454,7 +493,7 @@ static bool typing_auto_indent(bk_editor *editor, bk_name typed, bk_done *done) 
     if (has_closing && !has_stop) typing_closed(editor, typed.size, close.size);
     if (has_closing && has_stop) {
         const bk_done after = typing_close_after(editor, typed, close, version, cursors);
-        if (after.result == BK_OK) *done = after;
+        typing_and_then(done, &after);
     }
     return true;
 }
@@ -573,12 +612,16 @@ static bk_done typing_keyboard(bk_editor *editor, const uint8_t *text, uint32_t 
         const bk_name typed = {.text = &text[at], .size = bytes};
         const bk_done one = is_enter ? typing_enter(editor) : typing_letter(editor, typed);
         done.cursors_left_out += one.cursors_left_out;
+        const uint32_t forgotten = done.answer.forgotten_records + one.answer.forgotten_records;
         if (one.result != BK_NOTHING_TO_DO) {
             done.result = one.result;
             done.answer = one.answer;
         }
-        if (one.result == BK_NEEDS_TOKENS) done.text_done = at;
-        if (one.result != BK_OK && one.result != BK_NOTHING_TO_DO) return done;
+        done.answer.forgotten_records = forgotten;
+        if (one.result != BK_OK && one.result != BK_NOTHING_TO_DO) {
+            done.text_done = at;
+            return done;
+        }
         at += bytes;
     }
     return done;

@@ -77,6 +77,7 @@ const calls = {
 			return ['paste', on, payload.text, payload.pasteOnNewLine === true, payload.multicursorText ?? null, payload.isBlock === true,
 				source === 'keyboard'];
 		}
+		if (what === 'cut') { return ['cut', on]; }
 		// A command of the editor by its id, as `trigger` runs it.
 		if (typeof what === 'string' && !what.includes('.')) { return ['command', on, what, payload ?? null]; }
 		return undefined;
@@ -102,13 +103,28 @@ const calls = {
 		return ['shift', on, isUnshift === true, options, shift.selection];
 	},
 	dispose: (s, on) => ['dispose', on],
+	// An editor of Blinky always has a document: without one, it is closed.
+	setModel: (s, on) => s.args[0] === null ? ['dispose', on] : undefined,
 	// The state of find changes, as the find widget changes it: only the fields that the test gives.
 	find: (s, on) => ['find', on, plain(s.args[0])],
+	// What a controller of snippets does, or a session without one: the template or the edits, and the options.
+	snippet: (s, on) => ['snippet', on, s.what, ...snippet(s)],
+	session: (s, on) => ['session', on, s.what, ...snippet(s)],
 	setHasTextFocus: (s, on) => ['text_focus', on, s.args[0] === true],
 	setHasFocus: (s, on) => ['focus', on, s.args[0] === true],
 	// A contribution that a test makes. The highlights of a selection are decorations, which come later.
 	contribute: (s, on) => s.args[0] === 'editor.contrib.selectionHighlighter' ? undefined : ['contribute', on, s.args[0]],
 };
+
+function snippet(s) {
+	const [first, options] = plain(s.args);
+	if (s.what === 'cancel') { return [first === true]; }
+	if (!['insert', 'apply', 'merge'].includes(s.what)) { return []; }
+	const given = options ?? {};
+	const what = Array.isArray(first) ? first.map(one => [...one.range, one.template, one.keepWhitespace ?? null]) : first;
+	return [what, given.overwriteBefore ?? 0, given.overwriteAfter ?? 0, given.adjustWhitespace ?? true, given.undoStopBefore ?? true,
+		given.undoStopAfter ?? true, given.clipboardText ?? null];
+}
 
 function stepOf(s, ids) {
 	if (s.make === 'model') {
@@ -154,6 +170,11 @@ function told(state, before) {
 		}
 		if (editor.find && JSON.stringify(old?.find) !== JSON.stringify(editor.find)) {
 			steps.push(['find_is', `e${id}`, ...editor.find]);
+		}
+		for (const key of ['snippet', 'session']) {
+			if (editor[key] && JSON.stringify(old?.[key]) !== JSON.stringify(editor[key])) {
+				steps.push([`${key}_is`, `e${id}`, ...editor[key]]);
+			}
 		}
 	});
 	return steps;
