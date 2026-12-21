@@ -13,6 +13,7 @@
 #include "edit/executor.h"
 #include "edit/indent.h"
 #include "edit/moves.h"
+#include "edit/tokens.h"
 #include "edit/undo.h"
 #include "rules/grammar.h"
 #include "rules/language.h"
@@ -167,13 +168,15 @@ void bk_typing_enter_one(bk_editor *editor, const bk_moves *moves, bk_selection 
 static bk_done typing_enter(bk_editor *editor) {
     BK_ASSERT(editor->cursors.count > 0);
     BK_ASSERT(editor->settings.tab_size > 0);
-    bk_document_group_close(editor->document);
     const bk_reader reader = bk_document_reader(editor->document);
     const bk_moves moves = {.reader = &reader, .tab_size = editor->settings.tab_size};
     bk_executor_start(&editor->executor);
     for (uint32_t index = 0; index < editor->cursors.count; index += 1) {
         bk_typing_enter_one(editor, &moves, bk_cursor_selection(&editor->cursors.cursors[index]));
     }
+    // Tokens that are not ready stop it before anything changes, the group of undo too.
+    if (editor->ask.has_need) return (bk_done){.result = BK_NEEDS_TOKENS};
+    bk_document_group_close(editor->document);
     return bk_typing_run(editor, BK_EDIT_TYPING_OTHER);
 }
 
@@ -390,6 +393,12 @@ static bool typing_is_indenting(
         bk_indent_typing plan;
         if (!bk_indent_typed(editor, moves, selection, typed, has_pair, &plan)) return false;
     }
+    // `_isAutoIndentType`: a line that Monaco would not colour is not indented again. Its tokens
+    // are asked for only when it would be.
+    for (uint32_t index = 0; index < editor->cursors.count; index += 1) {
+        const bk_selection selection = bk_cursor_selection(&editor->cursors.cursors[index]);
+        if (!bk_tokens_ask_ready(&editor->ask, bk_selection_last(&selection).line.at)) return false;
+    }
     return true;
 }
 
@@ -400,7 +409,12 @@ static bool typing_auto_indent(bk_editor *editor, bk_name typed, bk_done *done) 
     const bk_reader reader = bk_document_reader(editor->document);
     const bk_moves moves = typing_moves(editor, &reader);
     const bool has_pair = bk_closing_opens_with(editor, typed);
-    if (!typing_is_indenting(editor, &moves, typed, has_pair)) return false;
+    const bool is_indenting = typing_is_indenting(editor, &moves, typed, has_pair);
+    if (editor->ask.has_need) {
+        *done = (bk_done){.result = BK_NEEDS_TOKENS};
+        return true;
+    }
+    if (!is_indenting) return false;
     bk_closing closing = {.pair = NULL};
     bk_name close = {.text = typed.text, .size = 0};
     bool has_closing = bk_closing_pair(editor, &moves, typed, false, &closing);

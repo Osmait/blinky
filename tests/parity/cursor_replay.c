@@ -45,6 +45,7 @@
 #define TOKENS_MAX 4096U
 #define TOKEN_LINES_MAX 1024U
 #define INSERTED_MAX 16U
+#define READ_MAX 64U
 #define REASONS_MAX 128U
 
 typedef struct model {
@@ -60,8 +61,16 @@ typedef struct model {
     bool is_trimming;
     uint32_t language; // Of the languages of the test.
     // The tokens of a tokenizer of the test, as Monaco had them before the step that plays, and
-    // what that step asked about letters inserted (D15).
+    // what that step asked about letters inserted (D15). Lines that the step read, which it may
+    // have coloured itself, take the place of the ones kept.
     bool has_tokens;
+    bool is_complete;     // As the last `tokens` says.
+    bool is_complete_now; // As the step that comes next asked.
+    bool has_complete_now;
+    uint32_t tokens_lines; // The lines of the last `tokens`.
+    uint32_t read_lines[READ_MAX];
+    uint32_t read_nodes[READ_MAX];
+    uint32_t read_count;
     bk_token tokens[TOKENS_MAX];
     uint32_t line_first[TOKEN_LINES_MAX + 1U];
     uint32_t lines_count;
@@ -90,6 +99,7 @@ typedef struct play {
     const char *title;
     uint32_t step; // From zero.
     bool has_failed;
+    bool is_far; // The step that comes next has a line that Monaco would not colour.
     model models[MODELS_MAX];
     editor_slot editors[EDITORS_MAX];
 } play;
@@ -148,9 +158,13 @@ static void fail(const char *what) {
     self.has_failed = true;
 }
 
-// A command of a step: Monaco had every token that it needed, so it never needs more here.
+// A command of a step: Monaco had every token that it needed, so it never needs more here. A line
+// that Monaco would not colour is one that the app does not colour either: the command goes
+// without it.
 static void play_do(bk_editor *editor, const bk_do *command) {
-    const bk_done done = bk_editor_do(editor, command);
+    bk_do with = *command;
+    with.is_without_tokens = with.is_without_tokens || self.is_far;
+    const bk_done done = bk_editor_do(editor, &with);
     if (done.result == BK_NEEDS_TOKENS) fail("tokens that Monaco did not need");
 }
 
@@ -749,8 +763,8 @@ static bool made_read(
 // Whether every step of the test can be played here.
 // The steps that say what Monaco has, and do nothing.
 static bool step_is_state(const json *record, uint32_t kind) {
-    static const char *const states[] = {"text", "tokens", "inserted", "cursors", "newline_is",
-        "indentation", "language_is", "colours"};
+    static const char *const states[] = {"text", "tokens", "line_tokens", "complete", "far",
+        "inserted", "cursors", "newline_is", "indentation", "language_is", "colours"};
     for (uint32_t index = 0; index < sizeof(states) / sizeof(states[0]); index += 1) {
         if (json_is_text(record, kind, states[index])) return true;
     }
@@ -1205,6 +1219,9 @@ static void model_step(const json *record, uint32_t step) {
     opened->is_inserting_spaces = true;
     opened->language = language_named(record, at(record, step, 3));
     opened->has_tokens = false;
+    opened->tokens_lines = JSON_NONE;
+    opened->has_complete_now = false;
+    opened->read_count = 0;
     opened->inserted_count = 0;
     const uint32_t options = json_item(record, step, 4);
     const uint32_t trimming = is_null(record, options)
@@ -1402,6 +1419,49 @@ static void model_undo_step(const json *record, uint32_t step, bool is_redo) {
     TEST_CHECK(result == BK_OK || result == BK_NOTHING_TO_DO);
 }
 
+// The tokens of one line, at `first`. Answers how many.
+static uint32_t tokens_line_read(
+    const json *record, model *of, uint32_t line, uint32_t list, uint32_t first) {
+    uint32_t count = first;
+    items tokens = items_of(record, list);
+    for (uint32_t token = items_next(record, &tokens); token != JSON_NONE;
+        token = items_next(record, &tokens)) {
+        TEST_CHECK(count < TOKENS_MAX);
+        const int64_t units = number(record, at(record, token, 0));
+        const int64_t kind = number(record, at(record, token, 1));
+        TEST_CHECK(kind >= 0 && kind <= (int64_t)BK_CODE_REGEX);
+        of->tokens[count] = (bk_token){
+            .start = spot_in(of->document, (int64_t)line + 1, units + 1).column,
+            .language = language_named(record, at(record, token, 2)),
+            .kind = (uint32_t)kind,
+            .has_brackets = record->nodes[at(record, token, 3)].kind == JSON_TRUE,
+        };
+        count += 1;
+    }
+    return count - first;
+}
+
+// The arrays of a model, from its last `tokens` and the lines that the step read.
+static void tokens_build(const json *record, model *of) {
+    uint32_t count = 0;
+    uint32_t line = 0;
+    items lines = items_of(record, of->tokens_lines);
+    for (uint32_t list = items_next(record, &lines); list != JSON_NONE;
+        list = items_next(record, &lines)) {
+        TEST_CHECK(line < TOKEN_LINES_MAX);
+        uint32_t chosen = list;
+        for (uint32_t index = 0; index < of->read_count; index += 1) {
+            if (of->read_lines[index] == line) chosen = of->read_nodes[index];
+        }
+        of->line_first[line] = count;
+        // A line that is too far to colour has no tokens: they are not ready.
+        if (chosen != JSON_NONE) count += tokens_line_read(record, of, line, chosen, count);
+        line += 1;
+    }
+    of->line_first[line] = count;
+    of->lines_count = line;
+}
+
 // `tokens`: the lines of a model, each as [start, type, language, has brackets], in units of UTF-16
 // of the text as it is now. `StandardTokenType` has the numbers of `bk_code_kind`.
 static void tokens_step(const json *record, uint32_t step) {
@@ -1409,33 +1469,51 @@ static void tokens_step(const json *record, uint32_t step) {
     name_read(record, at(record, step, 1), name);
     model *of = model_named(name);
     TEST_CHECK(of != NULL);
-    uint32_t count = 0;
-    uint32_t line = 0;
-    items lines = items_of(record, at(record, step, 2));
-    for (uint32_t list = items_next(record, &lines); list != JSON_NONE;
-        list = items_next(record, &lines)) {
-        TEST_CHECK(line < TOKEN_LINES_MAX);
-        of->line_first[line] = count;
-        items tokens = items_of(record, list);
-        for (uint32_t token = items_next(record, &tokens); token != JSON_NONE;
-            token = items_next(record, &tokens)) {
-            TEST_CHECK(count < TOKENS_MAX);
-            const int64_t units = number(record, at(record, token, 0));
-            const int64_t kind = number(record, at(record, token, 1));
-            TEST_CHECK(kind >= 0 && kind <= (int64_t)BK_CODE_REGEX);
-            of->tokens[count] = (bk_token){
-                .start = spot_in(of->document, (int64_t)line + 1, units + 1).column,
-                .language = language_named(record, at(record, token, 2)),
-                .kind = (uint32_t)kind,
-                .has_brackets = record->nodes[at(record, token, 3)].kind == JSON_TRUE,
-            };
-            count += 1;
-        }
-        line += 1;
-    }
-    of->line_first[line] = count;
-    of->lines_count = line;
+    of->tokens_lines = at(record, step, 2);
+    of->is_complete = record->nodes[at(record, step, 3)].kind == JSON_TRUE;
     of->has_tokens = true;
+    tokens_build(record, of);
+}
+
+// `complete`: whether the last line was right when the step that comes next asked.
+static void complete_step(const json *record, uint32_t step) {
+    char name[8];
+    name_read(record, at(record, step, 1), name);
+    model *of = model_named(name);
+    TEST_CHECK(of != NULL && of->has_tokens);
+    of->is_complete_now = record->nodes[at(record, step, 2)].kind == JSON_TRUE;
+    of->has_complete_now = true;
+}
+
+// `line_tokens`: the tokens of a line as the step that comes next read them.
+static void line_tokens_step(const json *record, uint32_t step) {
+    char name[8];
+    name_read(record, at(record, step, 1), name);
+    model *of = model_named(name);
+    TEST_CHECK(of != NULL && of->has_tokens);
+    TEST_CHECK(of->read_count < READ_MAX);
+    const int64_t line = number(record, at(record, step, 2));
+    TEST_CHECK(line >= 1 && line <= (int64_t)of->lines_count);
+    of->read_lines[of->read_count] = (uint32_t)(line - 1);
+    of->read_nodes[of->read_count] = at(record, step, 3);
+    of->read_count += 1;
+    tokens_build(record, of);
+}
+
+// `far`: a line that the step that comes next would not colour, as `isCheapToTokenize` said.
+static void far_step(const json *record, uint32_t step) {
+    char name[8];
+    name_read(record, at(record, step, 1), name);
+    model *of = model_named(name);
+    TEST_CHECK(of != NULL && of->has_tokens);
+    TEST_CHECK(of->read_count < READ_MAX);
+    const int64_t line = number(record, at(record, step, 2));
+    TEST_CHECK(line >= 1 && line <= (int64_t)of->lines_count);
+    of->read_lines[of->read_count] = (uint32_t)(line - 1);
+    of->read_nodes[of->read_count] = JSON_NONE;
+    of->read_count += 1;
+    self.is_far = true;
+    tokens_build(record, of);
 }
 
 // `inserted`: what `getTokenTypeIfInsertingCharacter` answered in the step that comes next.
@@ -1480,6 +1558,7 @@ static void tokens_give(void) {
             .lines_count = of->lines_count,
             .inserted = of->inserted,
             .inserted_count = of->inserted_count,
+            .is_complete = of->has_complete_now ? of->is_complete_now : of->is_complete,
         };
     }
 }
@@ -1546,11 +1625,20 @@ static void step_play(const json *record, uint32_t step) {
     const bool is_state = step_is_state(record, kind);
     if (!is_state) tokens_give();
     if (json_is_text(record, kind, "tokens")) tokens_step(record, step);
+    if (json_is_text(record, kind, "line_tokens")) line_tokens_step(record, step);
+    if (json_is_text(record, kind, "complete")) complete_step(record, step);
+    if (json_is_text(record, kind, "far")) far_step(record, step);
     if (json_is_text(record, kind, "inserted")) inserted_step(record, step);
     step_act(record, step, kind);
-    // The answers were for that step.
+    // The answers and the lines read were for that step.
+    if (!is_state) self.is_far = false;
     for (uint32_t index = 0; index < MODELS_MAX && !is_state; index += 1) {
-        self.models[index].inserted_count = 0;
+        model *of = &self.models[index];
+        of->inserted_count = 0;
+        of->has_complete_now = false;
+        if (of->read_count == 0) continue;
+        of->read_count = 0;
+        tokens_build(record, of);
     }
 }
 

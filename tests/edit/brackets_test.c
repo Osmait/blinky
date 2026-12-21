@@ -304,25 +304,27 @@ static void deep_brackets_are_text(void) {
 
 // Only plain tokens with `containsBalancedBrackets` have brackets, as the tokenizer of the bracket
 // tree reads them, and a bracket is inside one token. Lines whose tokens are not ready stop the
-// question, which says what it needs.
+// question, which says what it needs. A closing bracket after a place waits until every line is
+// right, and does not ask.
 static void brackets_only_in_plain_tokens(void) {
     world self;
     world_open(&self, 64, "plaintext");
     // `{` `"}"` `}`, then a line of a language whose tokens have no brackets.
     bk_document *document = app_document(&self.memory, "{ \"}\" }\n}", TEXT_MAX);
     const bk_reader reader = bk_document_reader(document);
-    const bk_token all[4] = {
+    bk_token all[4] = {
         {.start = 0, .kind = BK_CODE_PLAIN, .has_brackets = true},
         {.start = 2, .kind = BK_CODE_STRING, .has_brackets = true},
         {.start = 5, .kind = BK_CODE_PLAIN, .has_brackets = true},
         {.start = 0, .kind = BK_CODE_PLAIN, .has_brackets = false},
     };
     const uint32_t first[3] = {0, 3, 4};
-    const bk_tokens given = {.source = BK_TOKENS_GIVEN,
+    bk_tokens given = {.source = BK_TOKENS_GIVEN,
         .version = document->version,
         .tokens = all,
         .line_first = first,
-        .lines_count = 2};
+        .lines_count = 2,
+        .is_complete = true};
     bk_tokens_ask ask = {.tokens = &given, .document = document};
     const uint32_t open = name_of(&self, "{");
     const uint32_t close = name_of(&self, "}");
@@ -332,18 +334,19 @@ static void brackets_only_in_plain_tokens(void) {
     TEST_CHECK(opened == 0);
     // The `}` of the last line is text too.
     TEST_CHECK(!bk_brackets_unmatched_after(&self.brackets, &reader, &ask, open, 0));
-    TEST_CHECK(!ask.has_need);
-    // Without the tokens of the last line, the question stops and says so.
-    const bk_tokens fewer = {.source = BK_TOKENS_GIVEN,
-        .version = document->version,
-        .tokens = all,
-        .line_first = first,
-        .lines_count = 1};
-    ask = (bk_tokens_ask){.tokens = &fewer, .document = document};
+    // With brackets, it closes nothing; until the tokens are complete, nothing is unmatched.
+    all[3].has_brackets = true;
+    TEST_CHECK(bk_brackets_unmatched_after(&self.brackets, &reader, &ask, open, 0));
+    given.is_complete = false;
     TEST_CHECK(!bk_brackets_unmatched_after(&self.brackets, &reader, &ask, open, 0));
+    TEST_CHECK(!ask.has_need);
+    // Without the tokens of the last line, a pair stops there and says so.
+    given.lines_count = 1;
+    TEST_CHECK(!bk_brackets_open_of(&self.brackets, &reader, &ask, close, 8, &opened));
     TEST_CHECK(ask.has_need && ask.need.line == 1 && ask.need.letter == 0);
     // Without tokens, the same line is plain, and its `}` closes nothing.
-    ask = (bk_tokens_ask){.tokens = &fewer, .document = document, .is_without_tokens = true};
+    given.is_complete = true;
+    ask = (bk_tokens_ask){.tokens = &given, .document = document, .is_without_tokens = true};
     TEST_CHECK(bk_brackets_unmatched_after(&self.brackets, &reader, &ask, open, 0));
     TEST_CHECK(!ask.has_need);
     TEST_CHECK(bk_document_destroy(document) == BK_OK);

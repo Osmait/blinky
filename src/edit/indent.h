@@ -24,6 +24,8 @@ typedef struct bk_indent_plan {
 } bk_indent_plan;
 
 /// For one cursor. It may copy lines into the editor, and match the rules of its language there.
+/// A line whose tokens are not ready keeps its indentation, as one that Monaco would not colour:
+/// the ask has the need, unless the command goes without them.
 bk_indent_plan bk_indent_enter(bk_editor *editor, const bk_moves *moves, bk_selection range);
 
 /// What typing a letter does to the indentation of its line, as `AutoIndentOperation`.

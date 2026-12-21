@@ -58,6 +58,6 @@ bool bk_brackets_open_of(bk_brackets *brackets, const bk_reader *reader, bk_toke
     uint32_t close, uint64_t place, uint64_t *open);
 
 /// `hasUnmatchedClosingBracketAfter`: whether a closing bracket that nothing opens, and that could
-/// close `open`, starts at `place` or after. False also when tokens are not ready, as above.
+/// close `open`, starts at `place` or after. False until every line has its tokens, as Monaco.
 bool bk_brackets_unmatched_after(bk_brackets *brackets, const bk_reader *reader, bk_tokens_ask *ask,
     uint32_t open, uint64_t place);

@@ -1,6 +1,7 @@
 #include "edit/shift.h"
 
 #include "base/assert.h"
+#include "base/result.h"
 #include "base/units.h"
 #include "base/utf8.h"
 #include "edit/columns.h"
@@ -9,6 +10,7 @@
 #include "edit/executor.h"
 #include "edit/indent.h"
 #include "edit/moves.h"
+#include "edit/tokens.h"
 #include "edit/typing.h"
 #include "rules/grammar.h"
 #include "rules/language.h"
@@ -111,6 +113,8 @@ static uint32_t shift_extra(const shift *self, bk_line line, uint32_t blank, uin
     const bk_editor_settings *settings = &self->editor->settings;
     const uint32_t shown = bk_columns_visible(self->moves->reader, line, blank, settings->tab_size);
     if (shown % settings->indent_size == 0) return 0;
+    // `isCheapToTokenize` of the line above, which Monaco would not colour.
+    if (!bk_tokens_ask_ready(&self->editor->ask, line.at - 1U)) return 0;
     bk_enter enter;
     if (!bk_indent_enter_after(self->editor, self->moves, (bk_line){line.at - 1U}, &enter)) {
         return 0;
@@ -293,7 +297,10 @@ static void shift_tab(bk_editor *editor, const bk_moves *moves, bk_selection sel
     BK_ASSERT(first.line.at <= last.line.at);
     BK_ASSERT(editor->executor.commands_count < editor->cursors.count);
     if (bk_selection_is_empty(&selection)) {
-        if (shift_is_blank(moves, first.line) && shift_tab_blank(editor, moves, selection)) return;
+        // `isCheapToTokenize`: a line that Monaco would not colour goes to the next stop.
+        const bool is_blank = shift_is_blank(moves, first.line);
+        const bool is_ready = is_blank && bk_tokens_ask_ready(&editor->ask, first.line.at);
+        if (is_ready && shift_tab_blank(editor, moves, selection)) return;
         shift_jump(editor, moves, selection, true);
         return;
     }
@@ -311,7 +318,6 @@ bk_done bk_shift_do(bk_editor *editor, const bk_do *command) {
     BK_ASSERT(editor->cursors.count > 0);
     const bk_reader reader = bk_document_reader(editor->document);
     const bk_moves moves = {.reader = &reader, .tab_size = editor->settings.tab_size};
-    bk_document_group_close(editor->document);
     bk_executor_start(&editor->executor);
     for (uint32_t index = 0; index < editor->cursors.count; index += 1) {
         const bk_selection selection = bk_cursor_selection(&editor->cursors.cursors[index]);
@@ -321,6 +327,9 @@ bk_done bk_shift_do(bk_editor *editor, const bk_do *command) {
             shift_lines(editor, &moves, selection, command->kind == BK_DO_OUTDENT);
         }
     }
+    // Tokens that are not ready stop it before anything changes, the group of undo too.
+    if (editor->ask.has_need) return (bk_done){.result = BK_NEEDS_TOKENS};
+    bk_document_group_close(editor->document);
     const bk_done done = bk_typing_run(editor, BK_EDIT_OTHER);
     bk_document_group_close(editor->document);
     return done;

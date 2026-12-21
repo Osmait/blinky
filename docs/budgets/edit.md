@@ -63,14 +63,19 @@ The editor reads them through one interface, with three sources:
 
 It is one struct with its kind, and not a table of functions (`src/edit/tokens.h`). When the limit of steps is not
 enough, the command changes nothing and answers `BLK_NEEDS_TOKENS` with what it needs. The app runs more steps of the
-line colours, and calls again, or calls with `is_without_tokens`, which treats what is not ready as plain. Both are
-saved in recordings, so a recorded session writes the same text when it is played (G2.5).
+line colours, and calls again, or calls with `is_without_tokens`. Then a line that is not ready is what Monaco calls a
+line that is not cheap to colour (`isCheapToTokenize`): what wanted its tokens is left out, as Monaco leaves it out.
+Enter keeps the indentation of the line, a pair does not close, a letter does not indent its line again, an electric
+bracket does nothing, and Tab on a blank line goes to the next stop. The bracket tree and comments, which Monaco asks
+without that question, read such a line as plain. Both choices are saved in recordings, so a recorded session writes the
+same text when it is played (G2.5): the recorder writes `far` for a line that Monaco said is not cheap, and the replay
+plays that step without tokens.
 
 A command needs one of two things:
 
 | Need | Asked by |
 | --- | --- |
-| The tokens of a line as it is now | `shouldAutoClose`: the token of the letter before the place where a pair opens. The pairs of brackets, for a pair that closes and for a bracket typed that changes the indentation: each line from the start of the text up to where the answer is known. Comments: the language at the start of each selection |
+| The tokens of a line as it is now | `shouldAutoClose`: the token of the letter before the place where a pair opens. The pairs of brackets, for a pair that closes and for a bracket typed that changes the indentation: each line from the start of the text up to where the answer is known. Comments: the language at the start of each selection. The rules of indentation and of Enter: each line that they read and has a bracket, as below. And the line of the cursor, as `isCheapToTokenize`, when Enter, a letter that indents, or an electric bracket would do something else than on a line that is not cheap |
 | The kind of code of a letter inserted at a column, as `getTokenTypeIfInsertingCharacter` | Whether a quote ends a string: a neutral letter of the pair goes there |
 
 Given tokens cost the core nothing: they are arrays of the app, for one version of the document, with the tokens of
@@ -82,6 +87,11 @@ The bracket tree of Monaco only finds brackets inside plain tokens that have `co
 never crosses the end of a token. Until the tree of phase 4, each question about brackets reads the text from its start,
 so it asks for the tokens of every line before the place. The questions of one command go through one `bk_tokens_ask`,
 which keeps the first need; a command that has one stops before it changes anything, also the group of undo.
+
+The rules of indentation and of Enter read a line as `IndentationLineProcessor` gives it: the brackets of the language,
+as the regular expression of `getBracketRegExp` finds them, go from its strings, comments and regular expressions. So
+`'{'` opens no block. A line without any bracket is the same after that, so its tokens are not asked for: typing in a line
+without brackets needs none.
 
 Text typed on the keyboard is one command for each letter, as in Monaco. When a letter needs tokens, the letters before
 it went in, and the answer says how many bytes; the app gives the tokens and types the rest.

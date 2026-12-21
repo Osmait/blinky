@@ -302,7 +302,13 @@ static bool brackets_line(brackets_scan *scan) {
     scan->from = 0;
     scan->end = 0;
     scan->text = (bk_name){.text = scan->brackets->line, .size = 0};
-    if (!bk_tokens_ask_line(scan->ask, line.at, &scan->tokens, &scan->tokens_count)) return false;
+    // The tree of Monaco reads the tokens that a line has, also its default ones: only a command
+    // that waits for them stops here.
+    if (!bk_tokens_ask_line(scan->ask, line.at, &scan->tokens, &scan->tokens_count)) {
+        if (!scan->ask->is_without_tokens) return false;
+        scan->tokens = bk_tokens_plain();
+        scan->tokens_count = 1;
+    }
     scan->has_line = true;
     if (bytes > scan->brackets->line_bytes_max) return true;
     const bk_byte place = {start.of[BK_SUM_BYTES]};
@@ -463,6 +469,8 @@ bool bk_brackets_unmatched_after(bk_brackets *brackets, const bk_reader *reader,
     BK_ASSERT(open != BK_NAME_NONE);
     BK_ASSERT(place <= bk_reader_end(reader).of[BK_SUM_BYTES]);
     if (brackets->texts_count == 0 || !brackets_has_text(brackets, open, false)) return false;
+    // Monaco waits until the tokens of the last line are right, and does not ask for them.
+    if (!bk_tokens_ask_complete(ask)) return false;
     brackets_scan scan = brackets_scan_open(brackets, reader, ask);
     uint32_t depth = 0;
     brackets_token token;

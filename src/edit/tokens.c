@@ -22,6 +22,8 @@ bool bk_tokens_line(const bk_tokens *tokens, uint64_t version, uint32_t line,
     const uint32_t start = tokens->line_first[line];
     const uint32_t end = tokens->line_first[line + 1U];
     BK_ASSERT(start <= end);
+    // A line has one token at least: one without any is not coloured yet.
+    if (start == end) return false;
     *first = start == end ? NULL : &tokens->tokens[start];
     *count = end - start;
     for (uint32_t index = 1; index < *count; index += 1) {
@@ -81,15 +83,21 @@ static bool tokens_missing(bk_tokens_ask *ask, bk_tokens_need need) {
     return false;
 }
 
+const bk_token *bk_tokens_plain(void) {
+    BK_ASSERT(tokens_plain.kind == BK_CODE_PLAIN);
+    BK_ASSERT(tokens_plain.has_brackets);
+    return &tokens_plain;
+}
+
 bool bk_tokens_ask_line(
     bk_tokens_ask *ask, uint32_t line, const bk_token **first, uint32_t *count) {
     BK_ASSERT(ask->tokens != NULL);
     BK_ASSERT(ask->document != NULL);
-    const bool is_ready = bk_tokens_line(ask->tokens, ask->document->version, line, first, count);
-    if (!is_ready && !ask->is_without_tokens) {
+    if (!bk_tokens_line(ask->tokens, ask->document->version, line, first, count)) {
+        if (ask->is_without_tokens) return false;
         return tokens_missing(ask, (bk_tokens_need){.line = line});
     }
-    if (!is_ready || *count == 0) {
+    if (*count == 0) {
         *first = &tokens_plain;
         *count = 1;
     }
@@ -100,7 +108,23 @@ bool bk_tokens_ask_inserting(bk_tokens_ask *ask, bk_tokens_need need, uint32_t *
     BK_ASSERT(ask->tokens != NULL);
     BK_ASSERT(need.letter != 0);
     if (bk_tokens_inserting(ask->tokens, ask->document->version, &need, kind)) return true;
-    if (!ask->is_without_tokens) return tokens_missing(ask, need);
-    *kind = BK_CODE_PLAIN;
-    return true;
+    if (ask->is_without_tokens) return false;
+    return tokens_missing(ask, need);
+}
+
+bool bk_tokens_ask_complete(const bk_tokens_ask *ask) {
+    BK_ASSERT(ask->tokens != NULL);
+    BK_ASSERT(ask->document != NULL);
+    const bk_tokens *tokens = ask->tokens;
+    if (tokens->source == BK_TOKENS_NONE) return true;
+    return tokens->is_complete && tokens->version == ask->document->version;
+}
+
+bool bk_tokens_ask_ready(bk_tokens_ask *ask, uint32_t line) {
+    BK_ASSERT(ask->tokens != NULL);
+    const bk_token *first = NULL;
+    uint32_t count = 0;
+    const bool is_ready = bk_tokens_ask_line(ask, line, &first, &count);
+    BK_ASSERT(!is_ready || count > 0);
+    return is_ready;
 }

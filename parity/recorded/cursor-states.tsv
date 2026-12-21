@@ -906,3 +906,48 @@ blockCommentCommand.test	Editor Contrib - Block Comment Command bug #30358	playe
 blockCommentCommand.test	Editor Contrib - Block Comment Command issue #34618	played
 blockCommentCommand.test	Editor Contrib - Block Comment Command insertSpace false	played
 blockCommentCommand.test	Editor Contrib - Block Comment Command insertSpace false does not remove space	played
+indentation.test	Auto Indent On Paste - TypeScript/JavaScript issue #119225: Do not add extra leading space when pasting JSDoc	played
+indentation.test	Auto Indent On Paste - TypeScript/JavaScript issue #167299: Blank line removes indent	played
+indentation.test	Auto Indent On Paste - TypeScript/JavaScript issue #29803: do not indent when pasting text with only one line	played
+indentation.test	Auto Indent On Paste - TypeScript/JavaScript issue #29753: incorrect indentation after comment	played
+indentation.test	Auto Indent On Paste - TypeScript/JavaScript issue #29753: incorrect indentation of header comment	played
+indentation.test	Auto Indent On Paste - TypeScript/JavaScript issue #209859: do not do change indentation when pasted inside of a string	played
+indentation.test	Auto Indent On Type - TypeScript/JavaScript issue #208215: indent after arrow function	played
+indentation.test	Auto Indent On Type - TypeScript/JavaScript issue #208215: indent after arrow function 2	played
+indentation.test	Auto Indent On Type - TypeScript/JavaScript issue #116843: indent after arrow function	played
+indentation.test	Auto Indent On Type - TypeScript/JavaScript issue #29755: do not add indentation on enter if indentation is already valid	played
+indentation.test	Auto Indent On Type - TypeScript/JavaScript issue #36090	played
+indentation.test	Auto Indent On Type - TypeScript/JavaScript issue #115304: indent block comment onEnter	played
+indentation.test	Auto Indent On Type - TypeScript/JavaScript issue #43244: indent when lambda arrow function is detected, outdent when end is reached	played
+indentation.test	Auto Indent On Type - TypeScript/JavaScript issue #43244: incorrect indentation after if/for/while without braces	played
+indentation.test	Auto Indent On Type - TypeScript/JavaScript issue #208232: incorrect indentation inside of comments	played
+indentation.test	Auto Indent On Type - TypeScript/JavaScript issue #209802: allman style braces in JavaScript	played
+indentation.test	Auto Indent On Type - TypeScript/JavaScript issue #225916: surrounding with brackets works after arrow function	played
+indentation.test	Auto Indent On Type - TypeScript/JavaScript closing brace after braceless if followed by another statement keeps block indentation	played
+indentation.test	Auto Indent On Type - Ruby issue #198350: in or when incorrectly match non keywords for Ruby	played
+indentation.test	Auto Indent On Type - PHP issue #199050: should not indent after { detected in a string	played
+indentation.test	Auto Indent On Type - Visual Basic issue #118932: no indentation in visual basic files	played
+indentation.test	Auto Indent On Type - Visual Basic issue #118932: indent after Module declaration	played
+indentation.test	Auto Indent On Type - Visual Basic issue #118932: indent after Sub declaration	played
+indentation.test	Auto Indent On Type - Visual Basic issue #118932: dedent on End Sub	played
+indentation.test	Auto Indent On Type - Visual Basic issue #118932: dedent on End Module	played
+indentation.test	Auto Indent On Type - Visual Basic issue #118932: indent after Function declaration	played
+indentation.test	Auto Indent On Type - Visual Basic issue #118932: dedent on End Function	played
+indentation.test	Auto Indent On Type - Visual Basic issue #118932: indent after If Then	played
+indentation.test	Auto Indent On Type - Visual Basic issue #118932: indent after ElseIf Then	played
+indentation.test	Auto Indent On Type - Visual Basic issue #118932: dedent and indent on Else	played
+indentation.test	Auto Indent On Type - Visual Basic issue #118932: indent after While	played
+indentation.test	Auto Indent On Type - Visual Basic issue #118932: dedent on End While	played
+indentation.test	Auto Indent On Type - Visual Basic issue #118932: indent after For	played
+indentation.test	Auto Indent On Type - Visual Basic issue #118932: dedent on Next	played
+indentation.test	Auto Indent On Type - Visual Basic issue #118932: indent after Do	played
+indentation.test	Auto Indent On Type - Visual Basic issue #118932: dedent on Loop	played
+indentation.test	Auto Indent On Type - Visual Basic issue #118932: indent after Select Case	played
+indentation.test	Auto Indent On Type - Visual Basic issue #118932: dedent on End Select	played
+indentation.test	Auto Indent On Type - Visual Basic issue #118932: indent after Try	played
+indentation.test	Auto Indent On Type - Visual Basic issue #118932: dedent and indent on Catch	played
+indentation.test	Auto Indent On Type - Visual Basic issue #118932: dedent and indent on Finally	played
+indentation.test	Auto Indent On Type - Visual Basic issue #118932: dedent on End Try	played
+indentation.test	Auto Indent On Type - Visual Basic issue #118932: indent after Class	played
+indentation.test	Auto Indent On Type - Visual Basic issue #118932: dedent on End Class	played
+indentation.test	Auto Indent On Type - Visual Basic issue #118932: full program indentation flow	played

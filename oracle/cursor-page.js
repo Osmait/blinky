@@ -6,12 +6,14 @@
 	let isOn = false, depth = 0;
 	let listening = 0;         // inside a listener of a model that the test added
 	let asked = [];            // what the step that runs asked the tokens
-	let models, editors, views, trace, last;
+	let read = [];             // the lines whose tokens it read, as they were before it
+	let reading = null;        // while a step runs: the version of each model when it started, and the lines read
+	let models, editors, views, trace, last, lastPlain;
 	let tokenizers;            // languages that have their own colours in this test
 	const commandNames = new Map(); // command -> its id, or its name in the list of Monaco
 
 	const reset = () => {
-		models = new Map(); editors = new Map(); views = new Map(); tokenizers = new Set(); last = undefined;
+		models = new Map(); editors = new Map(); views = new Map(); tokenizers = new Set(); last = lastPlain = undefined;
 		trace = { steps: [], reasons: new Set() };
 	};
 	reset();
@@ -64,23 +66,23 @@
 
 	// ---------------------------------------------------------------------------------------------- State
 
-	function tokensOf(model) {
-		const count = model.getLineCount();
-		model.tokenization.forceTokenization(count);
-		const lines = [];
-		for (let line = 1; line <= count; line++) {
-			const tokens = model.tokenization.getLineTokens(line);
-			const list = [];
-			for (let index = 0; index < tokens.getCount(); index++) {
-				// The last: `containsBalancedBrackets`, whether the bracket tree looks for brackets in it.
-				list.push([tokens.getStartOffset(index), tokens.getStandardTokenType(index), tokens.getLanguageId(index),
-					(tokens.getMetadata(index) & 1024) !== 0]);
-			}
-			lines.push(list);
+	function listOf(tokens) {
+		const list = [];
+		for (let index = 0; index < tokens.getCount(); index++) {
+			// The last: `containsBalancedBrackets`, whether the bracket tree looks for brackets in it.
+			list.push([tokens.getStartOffset(index), tokens.getStandardTokenType(index), tokens.getLanguageId(index),
+				(tokens.getMetadata(index) & 1024) !== 0]);
 		}
+		return list;
+	}
+	// The tokens that the model keeps, without colouring more: a line that is not coloured yet has the default ones, as
+	// Monaco sees it. A tokenizer of a test may count its calls, and colouring here would move its lines.
+	function tokensOf(model) {
+		const lines = [];
+		for (let line = 1; line <= model.getLineCount(); line++) { lines.push(listOf(model.tokenization.getLineTokens(line))); }
 		return lines;
 	}
-	function state() {
+	function state(withColours = true) {
 		return quiet(() => {
 			const all = { models: [], editors: [] };
 			for (const [model, id] of models) {
@@ -90,7 +92,11 @@
 					text: model.getValue(1), eol: model.getEOL() === '\r\n' ? 'crlf' : 'lf', language: model.getLanguageId(),
 					options: [options.tabSize, options.indentSize, options.insertSpaces, options.trimAutoWhitespace],
 				};
-				if (tokenizers.has(one.language)) { one.tokens = tokensOf(model); }
+				if (withColours && tokenizers.has(one.language)) {
+					one.tokens = tokensOf(model);
+					// Whether the last line is right: until then, Monaco finds no closing bracket unmatched.
+					one.complete = model.tokenization.hasAccurateTokensForLine(model.getLineCount());
+				}
 				all.models[id] = one;
 			}
 			for (const [editor, id] of editors) {
@@ -108,7 +114,11 @@
 
 	function step(entry, args, run) {
 		if (!isOn || depth > 0) { return run(args); }
-		if (last !== undefined && state() !== last) { trace.reasons.add(`the state changed outside a step, before ${JSON.stringify(entry).slice(0, 80)}`); }
+		if (last !== undefined && state() !== last) {
+			// Monaco colours in the background when the page is idle: that is a step of its own, which only colours.
+			if (state(false) === lastPlain) { trace.steps.push({ language: 'background', args: [], state: last = state() }); }
+			else { trace.reasons.add(`the state changed outside a step, before ${JSON.stringify(entry).slice(0, 80)}`); }
+		}
 		let data;
 		try { data = { ...entry, args: args.map(x => encode(x)) }; }
 		catch (error) {
@@ -118,15 +128,19 @@
 		}
 		let answer, failed;
 		asked = [];
+		read = [];
+		reading = { versions: new Map([...models.keys()].filter(m => !m.isDisposed()).map(m => [m, m.getVersionId()])), lines: new Set() };
 		depth++;
 		try { answer = run(args); }
 		catch (error) { failed = String(error?.message ?? error); }
-		finally { depth--; }
+		finally { depth--; reading = null; }
 		if (answer && typeof answer.then === 'function') { trace.reasons.add(`${entry.call ?? entry.command} answered later`); }
 		const after = { ...data };
 		if (failed !== undefined) { after.threw = failed; }
 		if (asked.length > 0) { after.asked = asked; }
+		if (read.length > 0) { after.read = read; }
 		after.state = last = state();
+		lastPlain = state(false);
 		trace.steps.push(after);
 		if (failed !== undefined) { throw new Error(failed); }
 		return answer;
@@ -168,6 +182,49 @@
 					const type = inserting.call(this, line, column, character);
 					if (isOn && depth > 0) { asked.push([models.get(model), line, column, character, type]); }
 					return type;
+				};
+				// A test that colours lines itself: a step that only changes the colours.
+				for (const key of ['forceTokenization', 'tokenizeIfCheap']) {
+					const colour = part[key];
+					part[key] = function (...a) {
+						return step({ model: models.get(model), call: key }, a, b => colour.apply(this, b));
+					};
+				}
+				// What a step asks, before it changes the text, about the last line being right.
+				const accurate = part.hasAccurateTokensForLine;
+				part.hasAccurateTokensForLine = function (line) {
+					const answer = accurate.call(this, line);
+					const key = `${models.get(model)}:complete`;
+					const isBefore = reading !== null && reading.versions.get(model) === model.getVersionId();
+					if (isOn && isBefore && tokenizers.has(model.getLanguageId()) && line === model.getLineCount() && !reading.lines.has(key)) {
+						reading.lines.add(key);
+						read.push([models.get(model), 0, answer]);
+					}
+					return answer;
+				};
+				// A line that a step would not colour, as it is too far from the coloured ones: what wanted it is left out.
+				const cheap = part.isCheapToTokenize;
+				part.isCheapToTokenize = function (line) {
+					const answer = cheap.call(this, line);
+					const key = `${models.get(model)}:${line}:cheap`;
+					const isBefore = reading !== null && reading.versions.get(model) === model.getVersionId();
+					if (isOn && isBefore && !answer && tokenizers.has(model.getLanguageId()) && !reading.lines.has(key)) {
+						reading.lines.add(key);
+						read.push([models.get(model), line, null]);
+					}
+					return answer;
+				};
+				// The tokens of a line that a step reads before it changes the text, which it may have coloured itself.
+				const lineTokens = part.getLineTokens;
+				part.getLineTokens = function (line) {
+					const tokens = lineTokens.call(this, line);
+					const key = `${models.get(model)}:${line}`;
+					const isBefore = reading !== null && reading.versions.get(model) === model.getVersionId();
+					if (isOn && isBefore && tokenizers.has(model.getLanguageId()) && !reading.lines.has(key)) {
+						reading.lines.add(key);
+						read.push([models.get(model), line, listOf(tokens)]);
+					}
+					return tokens;
 				};
 				const decorations = model.onDidChangeDecorations;
 				model.onDidChangeDecorations = (listener, ...rest) => decorations(

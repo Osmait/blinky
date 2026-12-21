@@ -59,6 +59,8 @@ CHROMIUM=... node oracle/cursor.mjs VSCODE build/oracle/c-contrib.jsonl \
   vs/editor/contrib/caretOperations/test/browser/moveCarretCommand.test \
   vs/editor/contrib/lineSelection/test/browser/lineSelection.test vs/editor/contrib/cursorUndo/test/browser/cursorUndo.test \
   vs/editor/contrib/comment/test/browser/{lineCommentCommand,blockCommentCommand}.test
+CHROMIUM=... node oracle/cursor.mjs VSCODE build/oracle/c-indent.jsonl \
+  vs/editor/contrib/indentation/test/browser/indentation.test
 node oracle/cursor-steps.mjs parity/recorded/cursor.jsonl parity/recorded/cursor-languages.jsonl build/oracle/c-*.jsonl
 node oracle/ledger.mjs VSCODE
 ```

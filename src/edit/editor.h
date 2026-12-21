@@ -311,9 +311,11 @@ typedef struct bk_do {
     bool is_down;      // Lines go down, or sort in descending order.
     bk_case_way case_way;
     bk_comment_way comment_way;
-    bool is_auto_save;      // `reason: 'auto-save'`: the cursors keep the blanks before them.
-    bool is_without_tokens; // Tokens that are not ready are plain, instead of BK_NEEDS_TOKENS.
-    const blk_edit *edits;  // Of BK_DO_EDITS: places of the text before, in any order.
+    bool is_auto_save; // `reason: 'auto-save'`: the cursors keep the blanks before them.
+    // Instead of BK_NEEDS_TOKENS, what wanted tokens that are not ready is left out, as Monaco does
+    // on a line that it would not colour (`docs/budgets/edit.md`).
+    bool is_without_tokens;
+    const blk_edit *edits; // Of BK_DO_EDITS: places of the text before, in any order.
     uint32_t edits_count;
     const bk_selection *selections; // After them, or NULL to follow their anchors.
     uint32_t selections_count;

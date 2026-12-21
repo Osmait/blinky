@@ -46,26 +46,41 @@ typedef struct bk_tokens {
     uint32_t lines_count;       // The lines from here on are not ready.
     const bk_tokens_inserted *inserted;
     uint32_t inserted_count;
+    // Every line has the tokens of the text as it is now, also the ones that a source colours
+    // later. Until then, a closing bracket after a place is never unmatched, as in Monaco.
+    bool is_complete;
 } bk_tokens;
 
 /// A question of a command that reads tokens: where, and what it found missing.
 typedef struct bk_tokens_ask {
     const bk_tokens *tokens;
     const bk_document *document;
-    bool is_without_tokens; // What is not ready is plain.
+    bool is_without_tokens; // A line that is not ready is one that Monaco would not colour.
     bool has_need;          // Something was not ready, and the command changes nothing.
     bk_tokens_need need;    // The first thing.
 } bk_tokens_ask;
 
-/// The tokens of a line of the text as it is now, at least one: a line that a source does not
-/// colour is one plain token, as Monaco's default tokens. False if they are not ready, and then
-/// the ask has the need, unless it goes without tokens.
+/// The tokens of a line of the text as it is now, at least one: without a source of colours, one
+/// plain token. False if they are not ready, as Monaco's `isCheapToTokenize`: then the ask has the
+/// need, unless it goes without tokens, and what wanted them is left out, as in Monaco.
 bool bk_tokens_ask_line(bk_tokens_ask *ask, uint32_t line, const bk_token **first, uint32_t *count);
+
+/// Whether the tokens of a line are ready, as `bk_tokens_ask_line`, for a command that only goes
+/// on when they are.
+bool bk_tokens_ask_ready(bk_tokens_ask *ask, uint32_t line);
+
+/// Monaco's default tokens of a line that is not coloured: one plain token with brackets.
+const bk_token *bk_tokens_plain(void);
+
+/// Whether the tokens of every line are those of the text as it is now: a text without a source
+/// of colours always is.
+bool bk_tokens_ask_complete(const bk_tokens_ask *ask);
 
 /// The kind of code of a letter inserted, as `bk_tokens_ask_line` answers.
 bool bk_tokens_ask_inserting(bk_tokens_ask *ask, bk_tokens_need need, uint32_t *kind);
 
-/// The tokens of a line of a document of `version`. False if they are not ready.
+/// The tokens of a line of a document of `version`. False if they are not ready: a given line with
+/// no tokens is not coloured yet.
 bool bk_tokens_line(const bk_tokens *tokens, uint64_t version, uint32_t line,
     const bk_token **first, uint32_t *count);
 

@@ -9,6 +9,7 @@
 #include "edit/editor.h"
 #include "edit/executor.h"
 #include "edit/moves.h"
+#include "edit/tokens.h"
 #include "rules/grammar.h"
 #include "rules/language.h"
 #include "rules/names.h"
@@ -213,6 +214,138 @@ static bool indent_line(
     return true;
 }
 
+// Whether `\w` of JavaScript has a byte.
+static bool indent_is_word_byte(uint8_t byte) {
+    BK_ASSERT(byte != '\n');
+    const bool is_letter = (byte >= 'a' && byte <= 'z') || (byte >= 'A' && byte <= 'Z');
+    return is_letter || (byte >= '0' && byte <= '9') || byte == '_';
+}
+
+// `\b` between `at - 1` and `at` of a text.
+static bool indent_is_boundary(bk_name text, uint32_t at) {
+    BK_ASSERT(at <= text.size);
+    BK_ASSERT(text.text != NULL);
+    const bool is_word_before = at > 0 && indent_is_word_byte(text.text[at - 1U]);
+    const bool is_word_after = at < text.size && indent_is_word_byte(text.text[at]);
+    return is_word_before != is_word_after;
+}
+
+// Whether a text of a bracket is at `at` of a piece, as an alternative of `createBracketOrRegExp`
+// matches it: without looking at capitals, and between word boundaries if it is all words.
+static bool indent_is_bracket_at(bk_name piece, uint32_t at, bk_name bracket) {
+    BK_ASSERT(at < piece.size);
+    BK_ASSERT(bracket.size > 0);
+    if (bracket.size > piece.size - at) return false;
+    const bk_name there = {.text = &piece.text[at], .size = bracket.size};
+    if (!bk_brackets_is_same_text(there, bracket)) return false;
+    bool is_word = true;
+    for (uint32_t index = 0; index < bracket.size; index += 1) {
+        const uint8_t byte = bracket.text[index];
+        is_word = is_word && (byte == ' ' || indent_is_word_byte(byte));
+    }
+    if (!is_word) return true;
+    return indent_is_boundary(piece, at) && indent_is_boundary(piece, at + bracket.size);
+}
+
+// The size of the bracket at `at` of a piece, as the first alternative of `getBracketRegExp`
+// that is there: the texts that open, of `brackets` and then of `colorizedBracketPairs`, and then
+// those that close. 0 if there is none.
+static uint32_t indent_bracket_at(
+    const bk_editor *editor, const bk_language *language, bk_name piece, uint32_t at) {
+    BK_ASSERT(at < piece.size);
+    BK_ASSERT(language->pairs != NULL || language->pairs_count == 0);
+    static const uint32_t kinds[2] = {BK_PAIR_BRACKET, BK_PAIR_COLORED};
+    for (uint32_t turn = 0; turn < 4U; turn += 1) {
+        const bool is_close = turn >= 2U;
+        for (uint32_t index = 0; index < language->pairs_count; index += 1) {
+            const bk_pair *pair = &language->pairs[index];
+            if (pair->kind != kinds[turn % 2U]) continue;
+            const bk_name open = bk_names_at(&editor->languages->names, pair->open);
+            const bk_name close = bk_names_at(&editor->languages->names, pair->close);
+            if (open.size == 0 || close.size == 0) continue; // `filterValidBrackets`.
+            const bk_name text = is_close ? close : open;
+            if (indent_is_bracket_at(piece, at, text)) return text.size;
+        }
+    }
+    return 0;
+}
+
+// Takes the brackets out of a piece of a copy, which ends up at `write`: the new end.
+static uint32_t indent_strip(const bk_editor *editor, const bk_language *language, uint8_t *to,
+    uint32_t start, uint32_t end, uint32_t write) {
+    BK_ASSERT(write <= start);
+    BK_ASSERT(start <= end);
+    // What is written is never after what is read: a byte before `at` is the one read.
+    const bk_name piece = {.text = &to[start], .size = end - start};
+    uint32_t at = 0;
+    while (at < piece.size) {
+        const uint32_t bracket = indent_bracket_at(editor, language, piece, at);
+        if (bracket > 0) {
+            at += bracket;
+            continue;
+        }
+        to[write] = piece.text[at];
+        write += 1;
+        at += 1;
+    }
+    BK_ASSERT(write <= end);
+    return write;
+}
+
+// Whether a copy has a bracket of the language of the editor anywhere: without one, no token can
+// change it.
+static bool indent_has_bracket(const bk_editor *editor, bk_name copy) {
+    BK_ASSERT(editor->language < editor->languages->count);
+    BK_ASSERT(copy.text != NULL || copy.size == 0);
+    const bk_language *language = &editor->languages->languages[editor->language];
+    for (uint32_t at = 0; at < copy.size; at += 1) {
+        if (indent_bracket_at(editor, language, copy, at) > 0) return true;
+    }
+    return false;
+}
+
+// `getProcessedTokens`: the brackets of the language go from the parts of a copy of a line that
+// are strings, comments or regular expressions. The copy has the bytes of line `line` from `from`.
+// Its tokens are read only when it has a bracket. False if they are not ready: then the ask has the
+// need, unless the command goes without them, and then the copy stays as it is.
+static bool indent_process(bk_editor *editor, bk_line line, uint32_t from, bk_name *copy) {
+    BK_ASSERT(editor->language != BK_INDEX_NONE);
+    BK_ASSERT(copy->text >= editor->lines);
+    BK_ASSERT(copy->text + copy->size <= editor->lines + (3ULL * editor->line_bytes_max));
+    if (indent_is_given(editor, line) || !indent_has_bracket(editor, *copy)) return true;
+    const bk_token *tokens = NULL;
+    uint32_t count = 0;
+    if (!bk_tokens_ask_line(&editor->ask, indent_source(editor, line).at, &tokens, &count)) {
+        return editor->ask.is_without_tokens;
+    }
+    uint8_t *to = &editor->lines[copy->text - editor->lines];
+    const uint32_t first = bk_tokens_at(tokens, count, from);
+    const uint32_t language = tokens[first].language == BK_INDEX_NONE ? editor->language
+                                                                      : tokens[first].language;
+    BK_ASSERT(language < editor->languages->count);
+    const bk_language *about = &editor->languages->languages[language];
+    uint32_t write = 0;
+    for (uint32_t index = first; index < count; index += 1) {
+        const uint32_t start = tokens[index].start > from ? tokens[index].start - from : 0;
+        if (start >= copy->size) break;
+        uint32_t end = copy->size;
+        if (index + 1U < count && tokens[index + 1U].start - from < end) {
+            end = tokens[index + 1U].start - from;
+        }
+        const uint32_t kind = tokens[index].kind;
+        if (kind == BK_CODE_STRING || kind == BK_CODE_COMMENT || kind == BK_CODE_REGEX) {
+            write = indent_strip(editor, about, to, start, end, write);
+            continue;
+        }
+        for (uint32_t at = start; at < end; at += 1) {
+            to[write] = to[at];
+            write += 1;
+        }
+    }
+    copy->size = write;
+    return true;
+}
+
 // The rest of `_enter` once the language said what to do, as `getEnterAction` builds it. Only
 // Enter takes a level away for `IndentAction.Outdent`: `is_enter`.
 static void indent_by_action(const bk_editor *editor, const bk_moves *moves, bk_spot first,
@@ -256,11 +389,15 @@ static bool indent_enter_of(
     }
     if (!indent_line(editor, moves, first.line, INDENT_START, &start)) return false;
     if (!indent_line(editor, moves, last.line, INDENT_END, &end)) return false;
-    const bk_enter_text text = {
+    // `IndentationContextProcessor`: the three texts without the brackets of strings and comments.
+    bk_enter_text text = {
         .previous = previous,
         .before = {.text = start.text, .size = first.column},
         .after = {.text = &end.text[last.column], .size = end.size - last.column},
     };
+    if (first.line.at > 0 && !indent_process(editor, above, 0, &text.previous)) return false;
+    if (!indent_process(editor, first.line, 0, &text.before)) return false;
+    if (!indent_process(editor, last.line, last.column, &text.after)) return false;
     return bk_language_enter(editor->languages, editor->language, &editor->room, &text,
         editor->settings.auto_indent, enter);
 }
@@ -332,6 +469,19 @@ static bool indent_text_of(
     return true;
 }
 
+// `ProcessedIndentRulesSupport`: what the rules say of a line as `indent_text_of` has it, without
+// the brackets of its strings and comments. False if it is too long, or its tokens are not ready.
+static bool indent_rules_at(
+    bk_editor *editor, const bk_moves *moves, bk_spot cut, uint32_t line, uint32_t *indents) {
+    BK_ASSERT(line < bk_line_count(moves->reader));
+    BK_ASSERT(indents != NULL);
+    bk_name text;
+    if (!indent_text_of(editor, moves, cut, line, &text)) return false;
+    if (!indent_process(editor, (bk_line){line}, 0, &text)) return false;
+    *indents = indent_rules_of(editor, text);
+    return true;
+}
+
 // The whitespace at the start of a line, as the rules see the line.
 static indent_space indent_lead(
     const bk_editor *editor, const bk_moves *moves, bk_spot cut, uint32_t line) {
@@ -352,8 +502,12 @@ static bool indent_valid_above(
     for (uint32_t line = below; line > 0; line -= 1) {
         bk_name text;
         if (!indent_text_of(editor, moves, cut, line - 1U, &text)) return false;
+        // Monaco reads the text of a line as it is, but the one that is cut as it is processed.
+        bool is_blank = indent_is_blank(text);
+        if (!indent_process(editor, (bk_line){line - 1U}, 0, &text)) return false;
+        if (line - 1U == cut.line.at) is_blank = indent_is_blank(text);
         const bool is_ignored = (indent_rules_of(editor, text) & BK_LINE_INDENTS_NEVER) != 0;
-        if (is_ignored || indent_is_blank(text)) continue;
+        if (is_ignored || is_blank) continue;
         *found = line - 1U;
         return true;
     }
@@ -369,9 +523,9 @@ static bool indent_next_stop(
     BK_ASSERT(stop != NULL);
     *stop = 0;
     for (uint32_t line = from; line > 0; line -= 1) {
-        bk_name text;
-        if (!indent_text_of(editor, moves, cut, line - 1U, &text)) return false;
-        if ((indent_rules_of(editor, text) & BK_LINE_INDENTS_NEXT) != 0) continue;
+        uint32_t indents = 0;
+        if (!indent_rules_at(editor, moves, cut, line - 1U, &indents)) return false;
+        if ((indents & BK_LINE_INDENTS_NEXT) != 0) continue;
         *stop = line;
         break;
     }
@@ -385,9 +539,8 @@ static bool indent_after_next(
     BK_ASSERT(found > 0);
     BK_ASSERT(found < bk_line_count(moves->reader));
     *taken = BK_INDEX_NONE;
-    bk_name text;
-    if (!indent_text_of(editor, moves, cut, found - 1U, &text)) return false;
-    const uint32_t indents = indent_rules_of(editor, text);
+    uint32_t indents = 0;
+    if (!indent_rules_at(editor, moves, cut, found - 1U, &indents)) return false;
     const uint32_t more_or_less = BK_LINE_INDENTS_MORE | BK_LINE_INDENTS_LESS;
     if ((indents & more_or_less) != 0 || (indents & BK_LINE_INDENTS_NEXT) == 0) return true;
     return indent_next_stop(editor, moves, cut, found - 1U, taken);
@@ -400,9 +553,8 @@ static bool indent_up_from(bk_editor *editor, const bk_moves *moves, bk_spot cut
     BK_ASSERT(found < bk_line_count(moves->reader));
     BK_ASSERT(inherit != NULL);
     for (uint32_t line = found + 1U; line > 0; line -= 1) {
-        bk_name text;
-        if (!indent_text_of(editor, moves, cut, line - 1U, &text)) return false;
-        const uint32_t indents = indent_rules_of(editor, text);
+        uint32_t indents = 0;
+        if (!indent_rules_at(editor, moves, cut, line - 1U, &indents)) return false;
         const indent_space lead = indent_lead(editor, moves, cut, line - 1U);
         if ((indents & BK_LINE_INDENTS_MORE) != 0) {
             *inherit = (indent_inherit){
@@ -431,9 +583,8 @@ static bool indent_inherit_found(bk_editor *editor, const bk_moves *moves, bk_sp
     uint32_t found, bool honors, indent_inherit *inherit) {
     BK_ASSERT(found < bk_line_count(moves->reader));
     BK_ASSERT(inherit != NULL);
-    bk_name text;
-    if (!indent_text_of(editor, moves, cut, found, &text)) return false;
-    const uint32_t indents = indent_rules_of(editor, text);
+    uint32_t indents = 0;
+    if (!indent_rules_at(editor, moves, cut, found, &indents)) return false;
     const indent_space lead = indent_lead(editor, moves, cut, found);
     if ((indents & (BK_LINE_INDENTS_MORE | BK_LINE_INDENTS_NEXT)) != 0) {
         *inherit = (indent_inherit){.has_one = true, .is_more = true, .space = lead, .line = found};
@@ -498,7 +649,8 @@ static bool indent_by_indents(
                                 : inherit.space;
         bk_name end;
         if (!indent_line(editor, moves, last.line, INDENT_END, &end)) return false;
-        const bk_name rest = {.text = &end.text[last.column], .size = end.size - last.column};
+        bk_name rest = {.text = &end.text[last.column], .size = end.size - last.column};
+        if (!indent_process(editor, last.line, last.column, &rest)) return false;
         if ((indent_rules_of(editor, rest) & BK_LINE_INDENTS_LESS) != 0) {
             after = indent_shift(&editor->settings, after, true);
         }
@@ -523,12 +675,26 @@ static bool indent_by_indents(
     return true;
 }
 
-bk_indent_plan bk_indent_enter(bk_editor *editor, const bk_moves *moves, bk_selection range) {
+static bool indent_plan_is_same(const bk_indent_plan *one, const bk_indent_plan *other) {
+    BK_ASSERT(one->rest.text != NULL || one->rest.size == 0);
+    BK_ASSERT(other->rest.text != NULL || other->rest.size == 0);
+    if (!bk_spot_is_same(one->range.anchor, other->range.anchor)) return false;
+    if (!bk_spot_is_same(one->range.place, other->range.place)) return false;
+    if (one->rest.size != other->rest.size) return false;
+    for (uint32_t at = 0; at < one->rest.size; at += 1) {
+        if (one->rest.text[at] != other->rest.text[at]) return false;
+    }
+    return one->width == other->width && one->second == other->second &&
+           one->after == other->after && one->lines == other->lines && one->bytes == other->bytes;
+}
+
+static void indent_enter_into(
+    bk_editor *editor, const bk_moves *moves, bk_selection range, bk_indent_plan *plan) {
     BK_ASSERT(editor->settings.auto_indent <= BK_LEVEL_FULL);
     BK_ASSERT(moves->reader != NULL);
     const bk_spot first = bk_selection_first(&range);
     const bk_spot last = bk_selection_last(&range);
-    bk_indent_plan plan = {
+    *plan = (bk_indent_plan){
         .range = {.anchor = first, .place = last},
         .width = 0,
         .rest = {.text = NULL, .size = 0},
@@ -536,14 +702,27 @@ bk_indent_plan bk_indent_enter(bk_editor *editor, const bk_moves *moves, bk_sele
         .after = BK_AFTER_END,
     };
     const bk_indent_level level = editor->settings.auto_indent;
-    if (level == BK_LEVEL_NONE) return plan;
+    if (level == BK_LEVEL_NONE) return;
     const uint32_t blank = indent_blank(editor, moves, first.line);
-    plan.width = indent_space_of(
+    plan->width = indent_space_of(
         editor, moves, first.line, blank < first.column ? blank : first.column)
-                     .indent;
-    if (level == BK_LEVEL_KEEP || editor->language == BK_INDEX_NONE) return plan;
-    if (indent_by_rules(editor, moves, first, last, &plan)) return plan;
-    if (level == BK_LEVEL_FULL) (void)indent_by_indents(editor, moves, first, last, &plan);
+                      .indent;
+    if (level == BK_LEVEL_KEEP || editor->language == BK_INDEX_NONE) return;
+    bk_indent_plan ruled = *plan;
+    if (!indent_by_rules(editor, moves, first, last, &ruled) && level == BK_LEVEL_FULL) {
+        (void)indent_by_indents(editor, moves, first, last, &ruled);
+    }
+    // `isCheapToTokenize`: a line that Monaco would not colour keeps its indentation. Its tokens
+    // are asked for only when the rules say something else.
+    if (indent_plan_is_same(&ruled, plan)) return;
+    if (bk_tokens_ask_ready(&editor->ask, first.line.at)) *plan = ruled;
+}
+
+bk_indent_plan bk_indent_enter(bk_editor *editor, const bk_moves *moves, bk_selection range) {
+    BK_ASSERT(editor->settings.auto_indent <= BK_LEVEL_FULL);
+    BK_ASSERT(moves->reader != NULL);
+    bk_indent_plan plan;
+    indent_enter_into(editor, moves, range, &plan);
     return plan;
 }
 
@@ -563,19 +742,23 @@ static bool indent_around_of(bk_editor *editor, const bk_moves *moves, bk_spot f
     bk_name end;
     if (!indent_line(editor, moves, first.line, INDENT_START, &start)) return false;
     if (!indent_line(editor, moves, last.line, INDENT_END, &end)) return false;
-    const uint32_t after = end.size - last.column;
-    if ((uint64_t)first.column + typed.size + after > editor->line_bytes_max) return false;
+    // `IndentationContextProcessor`: the texts before and after without the brackets of strings
+    // and comments.
+    bk_name before = {.text = start.text, .size = first.column};
+    bk_name after = {.text = &end.text[last.column], .size = end.size - last.column};
+    if (!indent_process(editor, first.line, 0, &before)) return false;
+    if (!indent_process(editor, last.line, last.column, &after)) return false;
+    if ((uint64_t)before.size + typed.size + after.size > editor->line_bytes_max) return false;
     uint8_t *joined = &editor->lines[(uint64_t)INDENT_PREVIOUS * editor->line_bytes_max];
-    for (uint32_t at = 0; at < first.column; at += 1) joined[at] = start.text[at];
-    for (uint32_t at = 0; at < after; at += 1)
-        joined[first.column + at] = end.text[last.column + at];
-    const bk_name without = {.text = joined, .size = first.column + after};
+    for (uint32_t at = 0; at < before.size; at += 1) joined[at] = before.text[at];
+    for (uint32_t at = 0; at < after.size; at += 1) joined[before.size + at] = after.text[at];
+    const bk_name without = {.text = joined, .size = before.size + after.size};
     around->without = indent_rules_of(editor, without);
     around->is_blank = indent_is_blank(without);
-    for (uint32_t at = after; at > 0; at -= 1) {
-        joined[first.column + typed.size + at - 1U] = joined[first.column + at - 1U];
+    for (uint32_t at = after.size; at > 0; at -= 1) {
+        joined[before.size + typed.size + at - 1U] = joined[before.size + at - 1U];
     }
-    for (uint32_t at = 0; at < typed.size; at += 1) joined[first.column + at] = typed.text[at];
+    for (uint32_t at = 0; at < typed.size; at += 1) joined[before.size + at] = typed.text[at];
     around->with = indent_rules_of(
         editor, (bk_name){.text = joined, .size = without.size + typed.size});
     return true;
@@ -641,22 +824,6 @@ bool bk_indent_typed(bk_editor *editor, const bk_moves *moves, bk_selection sele
         .keep_to = is_blank ? 0 : (text < first.column ? first.column : text),
     };
     return true;
-}
-
-// Whether `\w` of JavaScript has a byte.
-static bool indent_is_word_byte(uint8_t byte) {
-    BK_ASSERT(byte != '\n');
-    const bool is_letter = (byte >= 'a' && byte <= 'z') || (byte >= 'A' && byte <= 'Z');
-    return is_letter || (byte >= '0' && byte <= '9') || byte == '_';
-}
-
-// `\b` between `at - 1` and `at` of a text.
-static bool indent_is_boundary(bk_name text, uint32_t at) {
-    BK_ASSERT(at <= text.size);
-    BK_ASSERT(text.text != NULL);
-    const bool is_word_before = at > 0 && indent_is_word_byte(text.text[at - 1U]);
-    const bool is_word_after = at < text.size && indent_is_word_byte(text.text[at]);
-    return is_word_before != is_word_after;
 }
 
 // `findPrevBracketInRange` with the reversed pattern of `RichEditBrackets`: the bracket that ends
@@ -776,6 +943,8 @@ bool bk_indent_electric(bk_editor *editor, const bk_moves *moves, bk_spot place,
     }
     const bk_spot opened = bk_executor_spot(moves->reader, open);
     if (opened.line.at == place.line.at) return false;
+    // A line that Monaco would not colour gets no electric bracket.
+    if (!bk_tokens_ask_ready(&editor->ask, place.line.at)) return false;
     const uint32_t text = bk_moves_first_text(moves, place.line);
     const uint32_t from = text == UINT32_MAX ? place.column : text;
     *typing = (bk_indent_typing){
@@ -930,9 +1099,9 @@ static bool indent_good_moved(
     indent_inherit inherit;
     if (!indent_inherit_of(editor, moves, INDENT_NO_CUT, line, true, &inherit)) return false;
     if (!inherit.has_one) return false;
-    bk_name text;
-    if (!indent_text_of(editor, moves, INDENT_NO_CUT, line, &text)) return false;
-    const bool is_less = (indent_rules_of(editor, text) & BK_LINE_INDENTS_LESS) != 0;
+    uint32_t indents = 0;
+    if (!indent_rules_at(editor, moves, INDENT_NO_CUT, line, &indents)) return false;
+    const bool is_less = (indents & BK_LINE_INDENTS_LESS) != 0;
     const bool has_line = inherit.line != BK_INDEX_NONE;
     if (has_line && indent_good_by_enter_of(editor, moves, &inherit, line, is_less, space)) {
         return true;

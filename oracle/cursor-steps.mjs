@@ -7,8 +7,11 @@
 //
 // Every step is an array: its name, the model or editor, and what went in. After it come the steps that say what is
 // there now, only when it changed: `text`, as what is different from before; `cursors`, every selection; and `tokens`,
-// the colours of each line when the language has its own. Lines and columns count from one, and columns are units of
-// UTF-16, as in Monaco. What phase 2b does not have is a `skip` with its name, so that it can be counted.
+// the colours of each line when the language has its own, as Monaco keeps them without colouring more. Before a step
+// come what it asked: `inserted`, the kind of a letter inserted, and `line_tokens`, a line that it read before changing
+// the text, which it may have coloured itself, `far`, a line that it would not colour, as `isCheapToTokenize`, and
+// `complete`, whether the last line was right. Lines and columns count from one, and columns are units of UTF-16, as in
+// Monaco. What phase 2b does not have is a `skip` with its name, so that it can be counted.
 import fs from 'node:fs';
 import { convert } from './convert.mjs';
 import { difference } from './lib.mjs';
@@ -128,8 +131,9 @@ function told(state, before) {
 		if (old?.eol !== model.eol) { steps.push(['newline_is', `m${id}`, model.eol === 'crlf']); }
 		if (JSON.stringify(old?.options) !== JSON.stringify(model.options)) { steps.push(['indentation', `m${id}`, ...model.options]); }
 		if (old?.language !== model.language) { steps.push(['language_is', `m${id}`, model.language]); }
-		if (model.tokens && JSON.stringify(old?.tokens) !== JSON.stringify(model.tokens)) {
-			steps.push(['tokens', `m${id}`, model.tokens]);
+		const isNew = JSON.stringify(old?.tokens) !== JSON.stringify(model.tokens) || old?.complete !== model.complete;
+		if (model.tokens && isNew) {
+			steps.push(['tokens', `m${id}`, model.tokens, model.complete]);
 		}
 	});
 	state.editors.forEach((editor, id) => {
@@ -153,10 +157,26 @@ for (const input of inputs) {
 		const steps = [];
 		for (const s of recorded.steps) {
 			const step = stepOf(s, ids);
-			if (step === undefined && (s.language === 'register' || s.language === 'uncolours')) { continue; }
+			// Steps that only change the colours: what they leave is told, before the next one.
+			const colours = ['register', 'uncolours', 'background'].includes(s.language) || ['forceTokenization', 'tokenizeIfCheap'].includes(s.call);
+			if (step === undefined && colours) {
+				const state = JSON.parse(s.state);
+				steps.push(...told(state, before));
+				before = state;
+				continue;
+			}
 			// The answers that the step had from the tokens, about letters inserted, go before it.
 			for (const [model, line, column, character, type] of s.asked ?? []) {
 				steps.push(['inserted', ids.model(model), line, column, character, type]);
+			}
+			// And the tokens of the lines that it read, which it may have coloured itself.
+			// Line 0 is whether the last line was right, when it asked, and no tokens a line that it would not colour.
+			for (const [model, line, tokens] of s.read ?? []) {
+				if (line === 0) {
+					steps.push(['complete', ids.model(model), tokens]);
+				} else {
+					steps.push(tokens === null ? ['far', ids.model(model), line] : ['line_tokens', ids.model(model), line, tokens]);
+				}
 			}
 			if (step === undefined) {
 				const name = s.call ?? s.command ?? s.make ?? s.language;

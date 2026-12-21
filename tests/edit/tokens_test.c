@@ -45,7 +45,8 @@ static void a_token_holds_the_bytes_up_to_the_next(void) {
     TEST_CHECK(bk_tokens_at(line, 1, 100) == 0);
 }
 
-// Given tokens are of one version, and of the lines that they have.
+// Given tokens are of one version, and of the lines that they have: a line with none is not
+// coloured yet.
 static void given_tokens_are_of_one_version(void) {
     const bk_token all[2] = {{.start = 0}, {.start = 2, .kind = BK_CODE_COMMENT}};
     const uint32_t first[3] = {0, 2, 2};
@@ -61,7 +62,7 @@ static void given_tokens_are_of_one_version(void) {
     const bk_token *line = NULL;
     uint32_t count = 0;
     TEST_CHECK(bk_tokens_line(&tokens, 7, 0, &line, &count) && count == 2 && line == all);
-    TEST_CHECK(bk_tokens_line(&tokens, 7, 1, &line, &count) && count == 0);
+    TEST_CHECK(!bk_tokens_line(&tokens, 7, 1, &line, &count));
     TEST_CHECK(!bk_tokens_line(&tokens, 7, 2, &line, &count));
     TEST_CHECK(!bk_tokens_line(&tokens, 8, 0, &line, &count));
     uint32_t kind = BK_CODE_PLAIN;
@@ -232,13 +233,14 @@ static void a_quote_in_a_string_does_not_close(void) {
     world_close(&self);
 }
 
-// Without tokens, what is not ready is plain, and nothing is asked.
-static void without_tokens_what_is_missing_is_plain(void) {
+// Without tokens, nothing is asked, and what wanted them is left out, as Monaco leaves it out on a
+// line that it would not colour: the quote does not close.
+static void without_tokens_what_wanted_them_is_left_out(void) {
     world self;
     world_open(&self, "a = ");
     world_end(&self, 4);
     TEST_CHECK(world_type(&self, "'", true).result == BK_OK);
-    world_check(&self, "a = ''", 5);
+    world_check(&self, "a = '", 5);
     world_close(&self);
 }
 
@@ -318,16 +320,60 @@ static void an_electric_bracket_reads_tokens(void) {
     world_close(&self);
 }
 
+static bk_done world_enter(world *self, bool is_without_tokens) {
+    return world_type(self, "\n", is_without_tokens);
+}
+
+// Enter asks for the tokens of its line before it changes anything, the group of undo too. Without
+// them it keeps the indentation of the line, as Monaco on a line that it would not colour.
+static void enter_waits_for_its_line(void) {
+    world self;
+    world_open(&self, "  a = {");
+    world_end(&self, 7);
+    TEST_CHECK(world_type(&self, " ", true).result == BK_OK);
+    const uint32_t content = self.document->content;
+    const bool was_open = bk_document_group_is_open(self.document);
+    const bk_done done = world_enter(&self, false);
+    TEST_CHECK(done.result == BK_NEEDS_TOKENS && done.need.line == 0 && done.need.letter == 0);
+    TEST_CHECK(self.document->content == content);
+    TEST_CHECK(bk_document_group_is_open(self.document) == was_open);
+    TEST_CHECK(world_enter(&self, true).result == BK_OK);
+    world_check(&self, "  a = { \n  ", 2);
+    world_close(&self);
+}
+
+// `IndentationLineProcessor`: the rules of the language read a line without the brackets of its
+// strings, comments and regular expressions. A bracket that a string has indents nothing.
+static void a_bracket_in_a_string_indents_nothing(void) {
+    const bk_token plain = {.start = 0, .language = BK_INDEX_NONE, .kind = BK_CODE_PLAIN};
+    const bk_token string[2] = {plain, {.start = 4, .kind = BK_CODE_STRING}};
+    world self;
+    world_open(&self, "a = {");
+    world_end(&self, 5);
+    world_tokens(&self, string, 2);
+    TEST_CHECK(world_enter(&self, false).result == BK_OK);
+    world_check(&self, "a = {\n", 0);
+    world_close(&self);
+    world_open(&self, "a = {");
+    world_end(&self, 5);
+    world_tokens(&self, &plain, 1);
+    TEST_CHECK(world_enter(&self, false).result == BK_OK);
+    world_check(&self, "a = {\n    ", 4);
+    world_close(&self);
+}
+
 int main(void) {
     static const test_case cases[] = {
         TEST_CASE(a_token_holds_the_bytes_up_to_the_next),
         TEST_CASE(given_tokens_are_of_one_version),
         TEST_CASE(a_quote_asks_and_then_closes),
         TEST_CASE(a_quote_in_a_string_does_not_close),
-        TEST_CASE(without_tokens_what_is_missing_is_plain),
+        TEST_CASE(without_tokens_what_wanted_them_is_left_out),
         TEST_CASE(the_letters_before_went_in),
         TEST_CASE(a_comment_waits_for_its_tokens),
         TEST_CASE(an_electric_bracket_reads_tokens),
+        TEST_CASE(enter_waits_for_its_line),
+        TEST_CASE(a_bracket_in_a_string_indents_nothing),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

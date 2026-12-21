@@ -441,7 +441,9 @@ static bool closing_closes_at(
         const uint32_t unit = closing_unit_of(closing_point_before(line, before), true);
         if (closing_is_word_unit(editor, unit)) return false;
     }
-    // Plain tokens let every pair close, so only a pair kept out of some code asks for them.
+    // `isCheapToTokenize`: a line that Monaco would not colour closes no pair. Plain tokens let
+    // every pair close, so only a pair kept out of some code reads them.
+    if (!bk_tokens_ask_ready(&editor->ask, place.line.at)) return false;
     if (ask->pair->not_in == 0) return true;
     return closing_tokens_allow(editor, ask->pair, (bk_spot){place.line, before});
 }

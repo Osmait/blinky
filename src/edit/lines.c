@@ -321,15 +321,18 @@ bk_done bk_lines_edits_end(bk_editor *editor, bool is_units) {
 static bk_done lines_commands_end(bk_editor *editor, bool has_last_stop) {
     BK_ASSERT(editor->executor.commands_count == editor->cursors.count);
     BK_ASSERT(editor->cursors.count > 0);
+    // A command that needs tokens stops before it changes anything, the stop of undo too.
+    if (editor->ask.has_need) return (bk_done){.result = BK_NEEDS_TOKENS};
+    bk_document_group_close(editor->document);
     const bk_done done = bk_typing_run(editor, BK_EDIT_OTHER);
     if (has_last_stop) bk_document_group_close(editor->document);
     return done;
 }
 
+// The stop of undo before the commands comes at their end, once none needs tokens.
 static void lines_commands_start(bk_editor *editor) {
     BK_ASSERT(editor->cursors.count > 0);
     BK_ASSERT(editor->document != NULL);
-    bk_document_group_close(editor->document);
     bk_executor_start(&editor->executor);
 }
 
