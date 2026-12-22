@@ -11,15 +11,18 @@
 #include "text/marks.h"
 #include "text/positions.h"
 #include "text/reader.h"
+#include "view/heights.h"
 #include "view/hints.h"
 #include "view/line_rows.h"
 #include "view/line_walk.h"
 #include "view/projection.h"
 #include "view/spans.h"
+#include "view/vertical.h"
 #include "view/wrapping.h"
 
 #include <stdalign.h>
 #include <stdbool.h>
+#include <stddef.h>
 #include <stdint.h>
 #include <string.h>
 
@@ -28,6 +31,9 @@
 #define MODEL_ROWS_MAX 8192U
 #define MODEL_HINTS_MAX 12U
 #define MODEL_MEMORY_BYTES (1U << 20U)
+#define MODEL_ZONES_MAX 10U
+#define MODEL_TALL_MAX 6U
+#define MODEL_BOXES_MAX (MODEL_ROWS_MAX + MODEL_ZONES_MAX)
 #define NARROW 16U
 
 typedef struct source {
@@ -35,6 +41,24 @@ typedef struct source {
     uint32_t count;
     uint32_t at;
 } source;
+
+typedef struct model_zone {
+    bk_mark mark;
+    bk_zone_options options;
+    uint32_t turn;
+} model_zone;
+
+typedef struct model_tall {
+    bk_mark mark;
+    uint32_t parts;
+} model_tall;
+
+// Everything that is seen, from the top.
+typedef struct model_box {
+    bk_box box;
+    uint32_t row;  // Of the view. In a zone, the next one.
+    uint32_t zone; // Its place in the list of the model, or `BK_NO_ZONE`.
+} model_box;
 
 typedef struct model {
     app_memory memory;
@@ -47,6 +71,13 @@ typedef struct model {
     uint32_t first_row[MODEL_LINES_MAX + 1U];
     bk_mark hints[MODEL_HINTS_MAX];
     uint32_t hints_count;
+    model_zone zones[MODEL_ZONES_MAX];
+    uint32_t zones_count;
+    model_tall tall[MODEL_TALL_MAX];
+    uint32_t tall_count;
+    uint32_t turns;
+    uint32_t row_height;
+    uint32_t boxes_count;
 } model;
 
 // The rows of a line, all of them.
@@ -60,6 +91,7 @@ typedef struct model_line {
 static alignas(BK_ARENA_ALIGNMENT_BYTES_MAX) uint8_t memory_of_projection[MODEL_MEMORY_BYTES];
 static bk_wrapping_cut cuts[MODEL_ROWS_MAX];
 static bk_row_hint row_hints[MODEL_HINTS_MAX];
+static model_box boxes[MODEL_BOXES_MAX];
 
 static uint32_t source_take(source *from, uint32_t limit) {
     TEST_CHECK(limit > 0);
@@ -191,6 +223,159 @@ static void row_check(model *self, source *from, bool is_measured) {
     TEST_CHECK(stop.at == expected.at);
 }
 
+static void box_add(model *self, uint32_t height, uint32_t row, uint32_t zone) {
+    TEST_CHECK(self->boxes_count < MODEL_BOXES_MAX);
+    uint64_t top = 0;
+    if (self->boxes_count > 0) {
+        const bk_box *before = &boxes[self->boxes_count - 1U].box;
+        top = before->top + before->height;
+    }
+    boxes[self->boxes_count] = (model_box){
+        .box = {.top = top, .height = height}, .row = row, .zone = zone};
+    self->boxes_count += 1;
+}
+
+static uint32_t parts_height(const model *self, uint32_t parts) {
+    const uint64_t height = (((uint64_t)parts * self->row_height) + (BK_ROW_PARTS / 2U)) /
+                            BK_ROW_PARTS;
+    return (uint32_t)height;
+}
+
+static bool zone_is_seen(const model *self, const model_zone *zone, const model_line *own,
+    uint32_t line, uint32_t place) {
+    if (zone->options.is_in_hidden) return true;
+    const bool is_next = place == own->end && line + 1U < self->lines;
+    return !self->is_hidden[is_next ? line + 1U : line];
+}
+
+// The zones that go after a row of a line, or the ones before everything if there is no line. The
+// smallest one that was not added yet, each time.
+static void zones_add(
+    model *self, const model_line *own, uint32_t line, uint32_t row, uint32_t row_next) {
+    bool is_added[MODEL_ZONES_MAX] = {false};
+    for (uint32_t turn = 0; turn < self->zones_count; turn += 1) {
+        uint32_t best = BK_NO_ZONE;
+        for (uint32_t index = 0; index < self->zones_count; index += 1) {
+            const model_zone *zone = &self->zones[index];
+            const uint32_t place =
+                bk_marks_range(&self->projection.heights.zones, zone->mark).start;
+            if (is_added[index] || zone->options.is_first != (own == NULL)) continue;
+            if (own != NULL) {
+                if (place < own->start || place > own->end) continue;
+                const bk_affinity affinity = (bk_affinity)zone->options.affinity;
+                const uint32_t at =
+                    bk_line_rows_place(&own->rows, place - own->start, affinity).row;
+                if (!self->is_hidden[line] && at != row) continue;
+            }
+            if (best == BK_NO_ZONE) {
+                best = index;
+                continue;
+            }
+            const model_zone *other = &self->zones[best];
+            const bool is_equal = zone->options.ordinal == other->options.ordinal;
+            if (is_equal ? zone->turn < other->turn
+                         : zone->options.ordinal < other->options.ordinal) {
+                best = index;
+            }
+        }
+        if (best == BK_NO_ZONE) return;
+        is_added[best] = true;
+        const model_zone *zone = &self->zones[best];
+        const uint32_t place = bk_marks_range(&self->projection.heights.zones, zone->mark).start;
+        uint32_t height = zone->options.height;
+        if (zone->options.is_in_rows) height = parts_height(self, height);
+        if (own != NULL && !zone_is_seen(self, zone, own, line, place)) height = 0;
+        box_add(self, height, row_next, best);
+    }
+}
+
+static uint32_t row_height_of(const model *self, const model_line *own, uint32_t row) {
+    uint32_t height = 0;
+    for (uint32_t index = 0; index < self->tall_count; index += 1) {
+        const model_tall *tall = &self->tall[index];
+        const bk_mark_range range = bk_marks_range(&self->projection.heights.tall, tall->mark);
+        if (range.end < own->start || range.start > own->end) continue;
+        const bk_affinity left = range.start == range.end ? BK_AFFINITY_LEFT : BK_AFFINITY_RIGHT;
+        uint32_t first = 0;
+        uint32_t last = own->rows.rows_count - 1U;
+        if (range.start > own->start) {
+            first = bk_line_rows_place(&own->rows, range.start - own->start, left).row;
+        }
+        if (range.end < own->end) {
+            last = bk_line_rows_place(&own->rows, range.end - own->start, BK_AFFINITY_LEFT).row;
+        }
+        const uint32_t parts = parts_height(self, tall->parts);
+        if (row >= first && row <= last && parts > height) height = parts;
+    }
+    return height > 0 ? height : self->row_height;
+}
+
+static void boxes_fill(model *self) {
+    self->boxes_count = 0;
+    zones_add(self, NULL, 0, 0, 0);
+    uint32_t row = 0;
+    for (uint32_t line = 0; line < self->lines; line += 1) {
+        const model_line own = line_read(self, line);
+        if (self->is_hidden[line]) {
+            zones_add(self, &own, line, 0, row);
+            continue;
+        }
+        for (uint32_t index = 0; index < own.rows.rows_count; index += 1) {
+            box_add(self, row_height_of(self, &own, index), row, BK_NO_ZONE);
+            row += 1;
+            zones_add(self, &own, line, index, row);
+        }
+    }
+}
+
+static bool box_is_equal(const bk_box *left, const bk_box *right) {
+    return left->top == right->top && left->height == right->height;
+}
+
+// What is at a height, found by going over everything.
+static void height_check(model *self, uint64_t height) {
+    const bk_vertical_spot spot = bk_vertical_at(&self->projection, height);
+    const uint32_t row_last = bk_projection_rows(&self->projection) - 1U;
+    uint32_t at = 0;
+    while (at < self->boxes_count && boxes[at].box.top + boxes[at].box.height <= height) at += 1;
+    if (at == self->boxes_count) {
+        TEST_CHECK(spot.row == row_last && spot.zone == BK_NO_ZONE);
+        return;
+    }
+    const model_box *expected = &boxes[at];
+    TEST_CHECK(box_is_equal(&spot.box, &expected->box));
+    TEST_CHECK(spot.row == (expected->row < row_last ? expected->row : row_last));
+    const uint32_t zone = expected->zone == BK_NO_ZONE ? BK_NO_ZONE
+                                                       : self->zones[expected->zone].mark.index;
+    TEST_CHECK(spot.zone == zone);
+}
+
+static void heights_check(model *self, source *from) {
+    boxes_fill(self);
+    TEST_CHECK(self->boxes_count > 0);
+    TEST_CHECK(self->boxes_count <= MODEL_BOXES_MAX);
+    const model_box *last = &boxes[self->boxes_count - 1U];
+    const uint64_t total = last->box.top + last->box.height;
+    TEST_CHECK(bk_vertical_height(&self->projection) == total);
+    const model_box *any = &boxes[source_take(from, self->boxes_count)];
+    bk_box box;
+    if (any->zone == BK_NO_ZONE) {
+        box = bk_vertical_row(&self->projection, any->row);
+    } else {
+        box = bk_vertical_zone(&self->projection, self->zones[any->zone].mark);
+    }
+    TEST_CHECK(box_is_equal(&box, &any->box));
+    for (uint32_t index = 0; index < self->boxes_count; index += 1) {
+        if (boxes[index].zone == BK_NO_ZONE) continue;
+        box = bk_vertical_zone(&self->projection, self->zones[boxes[index].zone].mark);
+        TEST_CHECK(box_is_equal(&box, &boxes[index].box));
+        height_check(self, boxes[index].box.top);
+    }
+    height_check(self, any->box.top);
+    height_check(self, any->box.top + any->box.height - (any->box.height > 0 ? 1U : 0U));
+    height_check(self, (uint64_t)source_take(from, 65535) * total / 65000U);
+}
+
 static void model_check(model *self, source *from) {
     const bk_spans *spans = &self->projection.spans;
     TEST_CHECK(bk_spans_total(spans).lines == self->lines);
@@ -211,7 +396,18 @@ static void model_check(model *self, source *from) {
         TEST_CHECK(turns <= self->lines);
         is_measured = true;
     }
-    if (is_measured) rows_count(self);
+    if (is_measured) {
+        rows_count(self);
+        heights_check(self, from);
+    } else {
+        // A guess, but one that agrees with itself.
+        const uint64_t height = (uint64_t)source_take(from, 65535) * 8U;
+        const bk_vertical_spot spot = bk_vertical_at(&self->projection, height);
+        if (spot.zone == BK_NO_ZONE) {
+            const bk_box box = bk_vertical_row(&self->projection, spot.row);
+            TEST_CHECK(box_is_equal(&box, &spot.box));
+        }
+    }
     for (uint32_t turn = 0; turn < 3; turn += 1) {
         place_check(self, from, is_measured);
         row_check(self, from, is_measured);
@@ -261,7 +457,7 @@ static void lines_hide(model *self, source *from, bool is_hidden) {
     uint32_t count = source_take(from, 9);
     if (count > self->lines - line) count = self->lines - line;
     if (!is_hidden) {
-        bk_projection_show(&self->projection, (bk_line){line}, count);
+        TEST_CHECK(bk_projection_show(&self->projection, (bk_line){line}, count) == BK_OK);
         memset(&self->is_hidden[line], 0, count);
         return;
     }
@@ -304,7 +500,63 @@ static void hint_change(model *self, source *from) {
     self->hints_count += 1;
 }
 
+static void zone_change(model *self, source *from) {
+    const uint32_t action = source_take(from, 6);
+    if (self->zones_count == MODEL_ZONES_MAX || (action < 2 && self->zones_count > 0)) {
+        const uint32_t index = source_take(from, self->zones_count);
+        bk_vertical_zone_remove(&self->projection, self->zones[index].mark);
+        self->zones_count -= 1;
+        self->zones[index] = self->zones[self->zones_count];
+        return;
+    }
+    const uint32_t height = source_take(from, 90);
+    if (action == 2 && self->zones_count > 0) {
+        model_zone *zone = &self->zones[source_take(from, self->zones_count)];
+        zone->options.height = zone->options.is_in_rows ? height * (BK_ROW_PARTS / 16U) : height;
+        TEST_CHECK(
+            bk_vertical_zone_change(&self->projection, zone->mark, zone->options.height) == BK_OK);
+        return;
+    }
+    model_zone *zone = &self->zones[self->zones_count];
+    *zone = (model_zone){.turn = self->turns,
+        .options = {.place = letter_take(self, from),
+            .height = height,
+            .ordinal = (int32_t)source_take(from, 3) - 1,
+            .is_in_rows = source_take(from, 3) == 0,
+            .is_first = source_take(from, 6) == 0,
+            .is_in_hidden = source_take(from, 3) == 0}};
+    const bk_affinity affinity = affinity_take(from);
+    zone->options.affinity = (uint8_t)affinity;
+    if (zone->options.is_in_rows) zone->options.height = height * (BK_ROW_PARTS / 16U);
+    TEST_CHECK(bk_vertical_zone_add(&self->projection, &zone->options, &zone->mark) == BK_OK);
+    self->turns += 1;
+    self->zones_count += 1;
+}
+
+static void tall_change(model *self, source *from) {
+    if (self->tall_count == MODEL_TALL_MAX || (self->tall_count > 0 && source_take(from, 3) == 0)) {
+        const uint32_t index = source_take(from, self->tall_count);
+        bk_vertical_tall_remove(&self->projection, self->tall[index].mark);
+        self->tall_count -= 1;
+        self->tall[index] = self->tall[self->tall_count];
+        return;
+    }
+    model_tall *tall = &self->tall[self->tall_count];
+    tall->parts = (1U + source_take(from, 60)) * (BK_ROW_PARTS / 16U);
+    const uint32_t one = letter_take(self, from);
+    const uint32_t other = source_take(from, 3) == 0 ? one : letter_take(self, from);
+    const bk_mark_range range = {
+        .start = one < other ? one : other, .end = one < other ? other : one};
+    TEST_CHECK(bk_vertical_tall_add(&self->projection, range, tall->parts, &tall->mark) == BK_OK);
+    self->tall_count += 1;
+}
+
 static void rules_change(model *self, source *from) {
+    if (source_take(from, 2) == 0) {
+        self->row_height = 18U + source_take(from, 6);
+        bk_vertical_row_height_set(&self->projection, self->row_height);
+        return;
+    }
     self->rules.row_width = (uint64_t)source_take(from, 30) * NARROW;
     const uint32_t indent = source_take(from, BK_WRAPPING_INDENT_DEEP + 1U);
     self->rules.indent = (bk_wrapping_indent)indent;
@@ -322,12 +574,17 @@ void projection_model_run(const uint8_t *actions, uint32_t action_bytes) {
                    (const uint8_t *)" \t})];,", 7) == BK_OK);
     self.document = app_document(&self.memory, "", 65536);
     bk_arena arena = bk_arena_open(memory_of_projection, sizeof(memory_of_projection));
-    const bk_projection_limits limits = {
-        .spans_max = 600, .hints_max = MODEL_HINTS_MAX, .hint_text_max = 1024};
+    const bk_projection_limits limits = {.spans_max = 700,
+        .zones_max = MODEL_ZONES_MAX,
+        .tall_max = MODEL_TALL_MAX,
+        .hints_max = MODEL_HINTS_MAX,
+        .hint_text_max = 1024};
     self.projection = bk_projection_create(&arena, &limits);
     TEST_CHECK(bk_projection_attach(&self.projection, self.document, &self.rules) == BK_OK);
+    self.row_height = 20;
+    bk_vertical_row_height_set(&self.projection, self.row_height);
     while (from.at < action_bytes) {
-        const uint32_t action = source_take(&from, 10);
+        const uint32_t action = source_take(&from, 15);
         if (action < 5) {
             text_change(&self, &from);
         } else if (action == 5) {
@@ -336,6 +593,10 @@ void projection_model_run(const uint8_t *actions, uint32_t action_bytes) {
             lines_hide(&self, &from, false);
         } else if (action < 9) {
             hint_change(&self, &from);
+        } else if (action < 12) {
+            zone_change(&self, &from);
+        } else if (action < 14) {
+            tall_change(&self, &from);
         } else {
             rules_change(&self, &from);
         }

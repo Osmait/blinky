@@ -41,8 +41,10 @@ typedef struct bk_span {
 typedef struct bk_spans {
     bk_tree_nodes nodes;
     uint32_t root;
-    uint32_t epoch;     // One more with each width. A span of another epoch is a guess.
-    uint32_t keep_line; // What is on the screen: it is the last to be joined.
+    uint32_t spans_max;
+    uint32_t alone_count; // The spans that are never joined: hidden, or with extras.
+    uint32_t epoch;       // One more with each width. A span of another epoch is a guess.
+    uint32_t keep_line;   // What is on the screen: it is the last to be joined.
     uint32_t keep_lines;
     uint32_t sweep_line;  // Where the next ones will be joined to make room.
     uint32_t sweep_count; // How many times they were.
@@ -51,6 +53,10 @@ typedef struct bk_spans {
 /// `spans_max` is at least twice the hidden ranges and the lines with extras that there may be, and
 /// one more for each `BK_SPAN_LINES_MAX` lines. What is over it remembers how the lines wrap.
 bk_spans bk_spans_create(bk_arena *arena, uint32_t spans_max);
+
+/// Whether so many spans more may be hidden or have extras. Who does not ask, and needs more than
+/// there are, stops the program.
+bool bk_spans_has_room(const bk_spans *spans, uint32_t alone_more);
 
 /// All the lines of a document, without measuring. Forgets what there was.
 void bk_spans_open(bk_spans *spans, uint32_t lines);
@@ -76,6 +82,9 @@ typedef struct bk_spans_measure {
 
 /// How many rows some lines have now. They keep their extras.
 void bk_spans_measured(bk_spans *spans, const bk_spans_measure *measure);
+
+/// The rows of one line that is seen, and its extras.
+void bk_spans_line_set(bk_spans *spans, uint32_t line, uint32_t rows, bk_span_extra extra);
 
 /// The extras of one line, hidden or not. Zeros if it has none.
 void bk_spans_extra_set(bk_spans *spans, uint32_t line, bk_span_extra extra);

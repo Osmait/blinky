@@ -1,0 +1,54 @@
+// The height of everything in a view: rows, zones and the space before and after them. In pixels
+// from the top, as the `LinesLayout` of Monaco. While there are lines that nobody measured, what is
+// after them is a guess.
+#pragma once
+
+#include "base/result.h"
+#include "base/units.h"
+#include "text/marks.h"
+#include "view/heights.h"
+#include "view/projection.h"
+
+#include <stdint.h>
+
+#define BK_NO_ZONE UINT32_MAX
+
+/// Something with a height.
+typedef struct bk_box {
+    uint64_t top;
+    uint32_t height;
+} bk_box;
+
+/// What is at a height. In a zone, the row is the one after it.
+typedef struct bk_vertical_spot {
+    uint32_t row;
+    uint32_t zone; // Its index, or `BK_NO_ZONE`.
+    bk_box box;    // Of the zone, or else of the row.
+} bk_vertical_spot;
+
+/// Of a normal row. Everything that is in rows changes with it.
+void bk_vertical_row_height_set(bk_projection *projection, uint32_t row_height);
+
+/// The same as `bk_heights_zone_add` and `bk_heights_tall_add`. The place is one of the text.
+bk_result bk_vertical_zone_add(
+    bk_projection *projection, const bk_zone_options *options, bk_mark *added);
+void bk_vertical_zone_remove(bk_projection *projection, bk_mark zone);
+/// Another height. `BK_INVALID` if it is too high.
+bk_result bk_vertical_zone_change(bk_projection *projection, bk_mark zone, uint32_t height);
+bk_result bk_vertical_tall_add(
+    bk_projection *projection, bk_mark_range range, uint32_t parts, bk_mark *added);
+void bk_vertical_tall_remove(bk_projection *projection, bk_mark tall);
+
+/// Of all the rows and zones.
+uint64_t bk_vertical_height(const bk_projection *projection);
+
+/// Where a row is. It measures its line.
+bk_box bk_vertical_row(bk_projection *projection, uint32_t row);
+/// Where a zone is. Its height is zero if it is not seen.
+bk_box bk_vertical_zone(bk_projection *projection, bk_mark zone);
+/// What is at a height. Past the end, the last row.
+bk_vertical_spot bk_vertical_at(bk_projection *projection, uint64_t height);
+
+/// For the projection: some lines changed, and what they have over their rows is looked at again.
+void bk_vertical_refresh(bk_projection *projection, bk_line line, uint32_t lines);
+void bk_vertical_line_measure(bk_projection *projection, bk_line line);

@@ -13,6 +13,8 @@ Each one only knows the ones before it, and each one is checked against the test
 | Wrapping (`wrapping.c`) | Where a line is cut into rows | `monospaceLineBreaksComputer.ts` |
 | Hints (`hints.c`) | Text that is seen and is not in the document, over marks that follow it | `LineInjectedText` |
 | One walk (`line_walk.c`) | Reads a line of the document with its hints, and cuts it with the wrapping | `ILineBreaksComputer` |
+| Heights (`heights.c`) | Zones between rows, and rows with a height of their own, over marks that follow the text | `ViewZones`, `LineHeightsManager` |
+| Vertical (`vertical.c`) | How high everything is: from a row or a zone to its top, and from a height to what is there | `linesLayout.ts` |
 | Projection (`projection.c`) | Joins them: from a place of the text to a row and back, with hidden lines | `ViewModelLinesFromProjectedModel` |
 | One line (`line_rows.c`) | From a place of the text to a row of its line and back, with the text of the hints in the middle | `modelLineProjectionData.ts` |
 | Spans (`spans.c`) | How many rows each line has, from a line to its first row and back, and heights. It only counts | `viewModelLines.ts`, `linesLayout.ts` |
@@ -129,3 +131,15 @@ written yet.
 
 Lines are measured when somebody looks at them, or by steps of 8 KiB of text. Until then their rows are a guess, so a
 number of row may change without an edit. What the view keeps is a place of the text.
+
+## Heights
+
+| What | How much |
+| --- | --- |
+| A zone | 40 bytes of its mark, 24 of its own, and 12 for when somebody looks at its line |
+| A range of tall rows | 40 bytes of its mark, and 40 for when somebody looks at one of its lines |
+| A line with any of them | It is alone in its span, so it costs up to two of them |
+
+A height is a whole number of pixels, up to 65,535, and all of them together fit in 32 bits. Zones always have theirs.
+Tall rows take spans, and a range may have any number of lines: when the spans end, the rest of its lines are as the
+others. Hiding lines says `BK_LIMIT_REACHED` before that, because the spans that the zones may need are kept for them.

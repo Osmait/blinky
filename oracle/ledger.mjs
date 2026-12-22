@@ -180,6 +180,10 @@ const byName = [
 	['core/cursorColumns.test.ts', /^(visibleColumnFromColumn|columnFromVisibleColumn)$/, '2b', 'ported', 'columns_test, with parity/recorded/columns.jsonl'],
 	['viewModel/lineBreakData.test.ts', /./, '3', 'ported', 'line_rows_test, with parity/recorded/line-rows.jsonl'],
 	['viewModel/monospaceLineBreaksComputer.test.ts', /./, '3', 'ported', 'wrapping_test, with parity/recorded/wrapping.jsonl'],
+	['viewLayout/linesLayout.test.ts', /getLinesViewportData|getCentered|Padding/, '3', 'pending'], // What is on the screen.
+	['viewLayout/linesLayout.test.ts', /./, '3', 'ported', 'vertical_test, with parity/recorded/layout.jsonl'],
+	['viewLayout/lineHeights.test.ts', /^(default|can (?!remove)|handles overlapping|overlapping|accumulates)/, '3', 'ported', 'vertical_test, with parity/recorded/layout.jsonl'],
+	['viewLayout/lineHeights.test.ts', /./, '3', 'own', 'The ranges are marks that follow the text, and nothing waits for a commit: projection_test'],
 	['model/intervalTree.test.ts', /^force delta overflow$/, '3', 'own', 'The distances may wrap around, and nothing has to be made again'],
 	['model/intervalTree.test.ts', /./, '3', 'ported', 'marks_test, with parity/recorded/marks.jsonl and a model'],
 	['core/cursorColumns.test.ts', /more places/, '2b', 'ported', 'By hand in tests/edit/columns_test.c'],

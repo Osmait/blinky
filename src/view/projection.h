@@ -10,6 +10,7 @@
 #include "base/units.h"
 #include "text/marks.h"
 #include "text/reader.h"
+#include "view/heights.h"
 #include "view/hints.h"
 #include "view/line_rows.h"
 #include "view/line_walk.h"
@@ -26,6 +27,8 @@ typedef struct bk_document bk_document;
 
 typedef struct bk_projection_limits {
     uint32_t spans_max; // `bk_spans_create` says what for.
+    uint32_t zones_max;
+    uint32_t tall_max; // Ranges with a height of their own.
     uint32_t hints_max;
     uint32_t hint_text_max; // Bytes of all the hints together.
 } bk_projection_limits;
@@ -47,8 +50,10 @@ typedef struct bk_projection {
     bk_document *document;
     bk_spans spans;
     bk_hints hints;
+    bk_heights heights;
     bk_line_rules rules;
-    uint32_t measured; // Every line before it was measured.
+    uint32_t row_height; // Pixels.
+    uint32_t measured;   // Every line before it was measured.
     bk_projection_line line;
     bk_wrapping_cut *cuts;  // Of `line`.
     bk_row_hint *row_hints; // Of `line`.
@@ -88,9 +93,9 @@ bool bk_projection_step(bk_projection *projection);
 uint32_t bk_projection_rows(const bk_projection *projection);
 
 /// Hides or shows some lines. At least one line is always seen: `BK_INVALID`, and nothing happens,
-/// if it would hide the last one.
+/// if it would hide the last one. `BK_LIMIT_REACHED` if there would be too many ranges.
 bk_result bk_projection_hide(bk_projection *projection, bk_line line, uint32_t lines);
-void bk_projection_show(bk_projection *projection, bk_line line, uint32_t lines);
+bk_result bk_projection_show(bk_projection *projection, bk_line line, uint32_t lines);
 bool bk_projection_is_seen(const bk_projection *projection, bk_line line);
 
 /// The same as `bk_hints_add` and `bk_hints_remove`.
@@ -112,3 +117,14 @@ bk_view_place bk_projection_stop(
 
 /// What a row is. If its line was a guess, it is measured, and the answer may be a row close to it.
 bk_view_row bk_projection_row(bk_projection *projection, uint32_t row);
+
+/// The rows of one line that is seen, for `vertical.h`. The first one reads the line.
+uint32_t bk_projection_line_rows(bk_projection *projection, bk_line line);
+/// The row of the line that has a byte of the text, which is in the line.
+uint32_t bk_projection_line_row(
+    bk_projection *projection, bk_line line, bk_byte place, bk_affinity affinity);
+/// Whether there is room for one more line that is not as the others. What the zones may need when
+/// the text changes is kept for them.
+bool bk_projection_has_room(const bk_projection *projection);
+/// A line is going to leave its span, and then nobody knows the rows of each of the others.
+void bk_projection_unmeasure(bk_projection *projection, bk_line line);

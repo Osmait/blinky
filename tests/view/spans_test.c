@@ -168,6 +168,27 @@ static void measure_what_is_hidden(void) {
     bk_spans_measured(&spans, &(bk_spans_measure){.line = 3, .lines = 1, .rows = 1});
 }
 
+static void hidden_ranges_until_there_is_no_room(void) {
+    const uint32_t spans_max = 1000;
+    bk_spans spans = spans_open(spans_max, 10000);
+    uint32_t count = 0;
+    while (bk_spans_has_room(&spans, 1)) {
+        bk_spans_hide(&spans, (count * 4U) + 1U, 2);
+        count += 1;
+        TEST_CHECK(spans.alone_count == count);
+    }
+    TEST_CHECK(count == (spans_max / 2U) - 1U);
+    // What is between them is measured, and joined when there is no room.
+    for (uint32_t line = 0; line < 2000; line += 4) {
+        if (bk_spans_at_line(&spans, line).kind == BK_SPAN_HIDDEN) continue;
+        bk_spans_measured(&spans, &(bk_spans_measure){.line = line, .lines = 1, .rows = 2});
+    }
+    bk_spans_check(&spans);
+    bk_spans_show(&spans, 0, 100);
+    TEST_CHECK(bk_spans_has_room(&spans, 25));
+    TEST_CHECK(!bk_spans_has_room(&spans, 26));
+}
+
 static void find_a_row_past_the_end(void) {
     const bk_spans spans = spans_open(64, 10);
     (void)bk_spans_at_row(&spans, 10);
@@ -187,6 +208,7 @@ int main(void) {
         TEST_CASE(few_rows_go_together),
         TEST_CASE(another_width_makes_a_guess_of_all),
         TEST_CASE(rows_and_heights_with_extras),
+        TEST_CASE(hidden_ranges_until_there_is_no_room),
         TEST_CASE(misuse_stops_the_program),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));

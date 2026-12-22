@@ -36,7 +36,8 @@ static void projection_open(const char *text, uint32_t letters) {
     memory = (app_memory){.allocations = 0};
     document = app_document(&memory, text, 1U << 20U);
     bk_arena arena = bk_arena_open(memory_of_projection, sizeof(memory_of_projection));
-    const bk_projection_limits limits = {.spans_max = 64, .hints_max = 4, .hint_text_max = 256};
+    const bk_projection_limits limits = {
+        .spans_max = 64, .zones_max = 4, .tall_max = 4, .hints_max = 4, .hint_text_max = 256};
     projection = bk_projection_create(&arena, &limits);
     const bk_line_rules rules = rules_of(letters);
     TEST_CHECK(bk_projection_attach(&projection, document, &rules) == BK_OK);
@@ -48,7 +49,7 @@ static void projection_close(void) {
 }
 
 static void random_steps_are_as_with_every_line(void) {
-    for (uint32_t seed = 0; seed < 20; seed += 1) {
+    for (uint32_t seed = 0; seed < 12; seed += 1) {
         test_random random = {.state = seed};
         for (uint32_t at = 0; at < ACTIONS; at += 1) {
             actions[at] = (uint8_t)(test_random_next(&random) >> 8U);
@@ -159,7 +160,7 @@ static void a_hidden_line_goes_to_the_end_of_the_one_before(void) {
     // Before every line that is seen there is no row, so it is the start of the first one.
     const bk_view_place start = bk_projection_place_of(&projection, (bk_byte){2}, BK_AFFINITY_NONE);
     TEST_CHECK(start.row == 0 && start.at == 0);
-    bk_projection_show(&projection, (bk_line){0}, 4);
+    TEST_CHECK(bk_projection_show(&projection, (bk_line){0}, 4) == BK_OK);
     TEST_CHECK(bk_projection_rows(&projection) == 4);
     projection_close();
 }

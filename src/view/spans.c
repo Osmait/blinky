@@ -152,6 +152,27 @@ static bk_tree_found spans_find(const bk_spans *spans, uint32_t line) {
     return bk_tree_find(&spans->nodes, spans->root, &goal);
 }
 
+static bool item_is_alone(const bk_tree_item *item) {
+    BK_ASSERT(item->sums.of[SUM_LINES] > 0);
+    return item->slot >> KIND_SHIFT == BK_SPAN_HIDDEN || item_has_extra(item);
+}
+
+// How many of the spans of a tree are never joined.
+static uint32_t tree_alone_count(const bk_spans *spans, uint32_t tree) {
+    const uint32_t lines = bk_tree_total(&spans->nodes, tree).of[SUM_LINES];
+    BK_ASSERT(lines > 0);
+    uint32_t count = 0;
+    uint32_t line = 0;
+    while (line < lines) {
+        const bk_tree_goal goal = {.sum = SUM_LINES, .target = line};
+        const bk_tree_found found = bk_tree_find(&spans->nodes, tree, &goal);
+        if (item_is_alone(&found.item)) count += 1;
+        line += found.item.sums.of[SUM_LINES];
+    }
+    BK_ASSERT(line == lines);
+    return count;
+}
+
 // Whole spans change for one, or for nothing.
 static void spans_put(
     bk_spans *spans, const bk_tree_sums *start, const bk_tree_sums *end, const bk_tree_item *item) {
@@ -163,7 +184,18 @@ static void spans_put(
         .start = *start, .end = *end, .item = item, .tree = BK_TREE_NONE};
     bk_tree_run removed;
     const uint32_t tree = bk_tree_replace(&spans->nodes, &spans->root, &change, &removed);
-    if (tree != BK_TREE_NONE) bk_tree_release(&spans->nodes, tree);
+    uint32_t count = 0;
+    if (tree != BK_TREE_NONE) {
+        count = tree_alone_count(spans, tree);
+        bk_tree_release(&spans->nodes, tree);
+    } else {
+        for (uint32_t at = 0; at < removed.count; at += 1) {
+            if (item_is_alone(&removed.items[at])) count += 1;
+        }
+    }
+    BK_ASSERT(count <= spans->alone_count);
+    spans->alone_count -= count;
+    if (item != NULL && item_is_alone(item)) spans->alone_count += 1;
     bk_tree_nodes_reclaim(&spans->nodes, UINT32_MAX);
 }
 
@@ -293,7 +325,8 @@ static void spans_make_room(bk_spans *spans) {
 bk_spans bk_spans_create(bk_arena *arena, uint32_t spans_max) {
     BK_ASSERT(spans_max > 0);
     BK_ASSERT(spans_max <= BK_SPANS_MAX);
-    bk_spans spans = {.nodes = bk_tree_nodes_empty(), .root = BK_TREE_NONE, .epoch = 1};
+    bk_spans spans = {
+        .nodes = bk_tree_nodes_empty(), .root = BK_TREE_NONE, .spans_max = spans_max, .epoch = 1};
     // The room for a change grows with the levels of the tree.
     uint32_t levels = 1;
     for (uint32_t left = spans_max; left > NODE_SPANS_MIN; left /= NODE_SPANS_MIN) levels += 1;
@@ -326,10 +359,20 @@ void bk_spans_open(bk_spans *spans, uint32_t lines) {
     if (spans->root != BK_TREE_NONE) bk_tree_release(&spans->nodes, spans->root);
     bk_tree_nodes_reclaim(&spans->nodes, UINT32_MAX);
     spans->root = BK_TREE_NONE;
+    spans->alone_count = 0;
     spans->keep_line = 0;
     spans->keep_lines = 0;
     spans->sweep_line = 0;
     spans_insert(spans, 0, lines, BK_SPAN_GUESS);
+}
+
+bool bk_spans_has_room(const bk_spans *spans, uint32_t alone_more) {
+    BK_ASSERT(alone_more <= BK_SPANS_MAX);
+    BK_ASSERT(spans->alone_count <= BK_SPANS_MAX);
+    // There may be another span between each two of them.
+    const uint32_t alone = 2U * (spans->alone_count + alone_more);
+    const uint32_t lines = bk_tree_total(&spans->nodes, spans->root).of[SUM_LINES];
+    return alone + (lines / BK_SPAN_LINES_MAX) + 1U <= spans->spans_max;
 }
 
 bk_span bk_spans_total(const bk_spans *spans) {
@@ -425,6 +468,17 @@ static bk_tree_item span_one_line(const bk_spans *spans, const bk_span *span) {
     item.sums.of[SUM_EXTRA_ROWS] = span->extra.rows;
     item.sums.of[SUM_EXTRA_HEIGHT] = span->extra.height;
     return item;
+}
+
+void bk_spans_line_set(bk_spans *spans, uint32_t line, uint32_t rows, bk_span_extra extra) {
+    BK_ASSERT(extra.rows <= rows);
+    BK_ASSERT(extra.rows == 0 || extra.height > 0);
+    spans_make_room(spans);
+    BK_ASSERT(bk_spans_at_line(spans, line).kind != BK_SPAN_HIDDEN);
+    bk_tree_item item = span_item(spans, BK_SPAN_EVEN, 1, rows);
+    item.sums.of[SUM_EXTRA_ROWS] = extra.rows;
+    item.sums.of[SUM_EXTRA_HEIGHT] = extra.height;
+    spans_replace(spans, line, line + 1U, &item);
 }
 
 void bk_spans_extra_set(bk_spans *spans, uint32_t line, bk_span_extra extra) {
@@ -534,4 +588,5 @@ void bk_spans_check(const bk_spans *spans) {
         line += span.lines;
     }
     BK_ASSERT(line == total.of[SUM_LINES]);
+    BK_ASSERT(spans->alone_count == tree_alone_count(spans, spans->root));
 }

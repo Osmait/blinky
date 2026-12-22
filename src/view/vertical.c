@@ -1,0 +1,576 @@
+#include "view/vertical.h"
+
+#include "base/assert.h"
+#include "base/result.h"
+#include "base/tree_nodes.h"
+#include "base/units.h"
+#include "text/blocks.h"
+#include "text/document.h"
+#include "text/marks.h"
+#include "text/positions.h"
+#include "text/reader.h"
+#include "view/heights.h"
+#include "view/line_rows.h"
+#include "view/projection.h"
+#include "view/spans.h"
+
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+
+// What the zones may add up to always fits, so the tall rows stop before the rest.
+#define TALL_SUM_MAX (UINT32_MAX - (BK_ZONES_MAX * BK_HEIGHT_MAX))
+// Each time that a guess is measured, what is at a height may be another line.
+#define AT_TRIES 8U
+
+// What a line has --------------------------------------------------------------------------------
+
+typedef struct line_ends {
+    uint32_t start;
+    uint32_t end;
+} line_ends;
+
+static line_ends ends_of(const bk_reader *reader, uint32_t line) {
+    const bk_line own = {line};
+    const line_ends ends = {.start = bk_line_start(reader, own).of[BK_SUM_BYTES],
+        .end = bk_line_end(reader, own).of[BK_SUM_BYTES]};
+    BK_ASSERT(ends.start <= ends.end);
+    BK_ASSERT(line < bk_line_count(reader));
+    return ends;
+}
+
+static uint32_t line_of(const bk_projection *projection, uint32_t byte) {
+    BK_ASSERT(projection->document != NULL);
+    const bk_reader reader = bk_document_reader(projection->document);
+    BK_ASSERT(byte <= bk_reader_end(&reader).of[BK_SUM_BYTES]);
+    return bk_reader_place(&reader, (bk_byte){byte}).of[BK_SUM_BREAKS];
+}
+
+// A zone at the end of a line is seen if the next line is. So one under a line whose block is
+// folded is not, and one after the last line of the block is.
+static bool zone_is_seen(
+    const bk_projection *projection, uint32_t index, uint32_t line, bool is_line_end) {
+    BK_ASSERT(index < projection->heights.zones.count_max);
+    if (projection->heights.entries[index].is_in_hidden) return true;
+    const uint32_t lines = bk_spans_total(&projection->spans).lines;
+    BK_ASSERT(line < lines);
+    const uint32_t after = is_line_end && line + 1U < lines ? line + 1U : line;
+    return bk_projection_is_seen(projection, (bk_line){after});
+}
+
+static void line_zones_load(bk_projection *projection, uint32_t line, line_ends ends) {
+    bk_heights *heights = &projection->heights;
+    BK_ASSERT(heights->zones_count == 0);
+    BK_ASSERT(ends.start <= ends.end);
+    if (heights->zones.count == 0) return;
+    const bool has_rows = bk_projection_is_seen(projection, (bk_line){line});
+    bk_marks_walk walk = bk_marks_search(
+        &heights->zones, (bk_mark_range){.start = ends.start, .end = ends.end});
+    bk_mark_found found;
+    while (bk_marks_next(&heights->zones, &walk, &found)) {
+        const uint32_t index = found.mark.index;
+        const bk_zone_entry *entry = &heights->entries[index];
+        if (entry->is_first) continue;
+        const uint32_t place = found.range.start;
+        bk_line_zone zone = {.index = index};
+        if (has_rows) {
+            zone.row = bk_projection_line_row(
+                projection, (bk_line){line}, (bk_byte){place}, (bk_affinity)entry->affinity);
+        }
+        if (zone_is_seen(projection, index, line, place == ends.end)) {
+            zone.height = bk_heights_of_zone(heights, index, projection->row_height);
+        }
+        bk_heights_line_zone(heights, &zone);
+    }
+}
+
+static void line_tall_load(bk_projection *projection, uint32_t line, line_ends ends) {
+    bk_heights *heights = &projection->heights;
+    BK_ASSERT(heights->tall_count == 0);
+    BK_ASSERT(ends.start <= ends.end);
+    if (heights->tall.count == 0) return;
+    const bk_line own = {line};
+    const uint32_t row_last = bk_projection_line_rows(projection, own) - 1U;
+    bk_marks_walk walk = bk_marks_search(
+        &heights->tall, (bk_mark_range){.start = ends.start, .end = ends.end});
+    bk_mark_found found;
+    while (bk_marks_next(&heights->tall, &walk, &found)) {
+        const bk_mark_range range = found.range;
+        const bool is_empty = range.start == range.end;
+        const uint32_t height = bk_heights_of_parts(found.value, projection->row_height);
+        bk_tall_rows rows = {.last = row_last, .height = height > 0 ? height : 1U};
+        if (range.start > ends.start) {
+            rows.first = bk_projection_line_row(projection, own, (bk_byte){range.start},
+                is_empty ? BK_AFFINITY_LEFT : BK_AFFINITY_RIGHT);
+        }
+        if (range.end < ends.end) {
+            rows.last = bk_projection_line_row(
+                projection, own, (bk_byte){range.end}, BK_AFFINITY_LEFT);
+        }
+        bk_heights_line_tall(heights, &rows);
+    }
+}
+
+// Leaves in `heights` what a line has.
+static void line_marks_load(bk_projection *projection, uint32_t line, bool has_tall) {
+    BK_ASSERT(projection->document != NULL);
+    BK_ASSERT(line < bk_spans_total(&projection->spans).lines);
+    const bk_reader reader = bk_document_reader(projection->document);
+    const line_ends ends = ends_of(&reader, line);
+    bk_heights_line_start(&projection->heights);
+    line_zones_load(projection, line, ends);
+    if (has_tall) line_tall_load(projection, line, ends);
+    bk_heights_line_end(&projection->heights);
+}
+
+// The zones before the first row, as if they were of a line.
+static void first_zones_load(bk_projection *projection) {
+    bk_heights *heights = &projection->heights;
+    bk_heights_line_start(heights);
+    bk_marks_walk walk = bk_marks_search(&heights->zones, (bk_mark_range){.start = 0});
+    bk_mark_found found;
+    while (bk_marks_next(&heights->zones, &walk, &found)) {
+        const uint32_t index = found.mark.index;
+        if (!heights->entries[index].is_first) continue;
+        const bk_line_zone zone = {
+            .index = index, .height = bk_heights_of_zone(heights, index, projection->row_height)};
+        bk_heights_line_zone(heights, &zone);
+    }
+    bk_heights_line_end(heights);
+    BK_ASSERT(heights->tall_count == 0);
+    BK_ASSERT(heights->zones_count <= heights->zones.count);
+}
+
+static uint32_t zones_height(const bk_heights *heights) {
+    BK_ASSERT(heights->zones_count <= BK_ZONES_MAX);
+    uint32_t height = 0;
+    for (uint32_t at = 0; at < heights->zones_count; at += 1) {
+        BK_ASSERT(heights->line_zones[at].height <= BK_HEIGHT_MAX);
+        height += heights->line_zones[at].height;
+    }
+    return height;
+}
+
+// Keeping it in the spans ------------------------------------------------------------------------
+
+static bool extra_is_some(bk_span_extra extra) {
+    BK_ASSERT(extra.rows == 0 || extra.height > 0);
+    return extra.height > 0;
+}
+
+static void line_refresh(bk_projection *projection, uint32_t line, bool is_measuring) {
+    bk_spans *spans = &projection->spans;
+    const bk_span before = bk_spans_at_line(spans, line);
+    BK_ASSERT(before.line <= line);
+    const bool has_rows = before.kind != BK_SPAN_HIDDEN;
+    const bool has_extra = extra_is_some(before.extra);
+    line_marks_load(projection, line, has_rows);
+    const bk_heights *heights = &projection->heights;
+    bk_span_extra extra = {.height = zones_height(heights)};
+    // Without room, the rows are as the others.
+    const bk_tall_sum tall = bk_heights_line_before(heights, UINT32_MAX);
+    const uint64_t sum = bk_spans_total(spans).extra.height - before.extra.height +
+                         (uint64_t)extra.height;
+    const bool has_room = has_extra || bk_projection_has_room(projection);
+    if (tall.rows > 0 && has_room && sum + tall.height <= TALL_SUM_MAX) {
+        extra.rows = tall.rows;
+        extra.height += (uint32_t)tall.height;
+    }
+    BK_ASSERT(extra.height >= extra.rows);
+    if (has_rows && (is_measuring || extra.rows > 0)) {
+        const uint32_t rows = bk_projection_line_rows(projection, (bk_line){line});
+        bk_projection_unmeasure(projection, (bk_line){line});
+        bk_spans_line_set(spans, line, rows, extra);
+    } else if (has_extra || extra_is_some(extra)) {
+        bk_projection_unmeasure(projection, (bk_line){line});
+        bk_spans_extra_set(spans, line, extra);
+    }
+}
+
+void bk_vertical_line_measure(bk_projection *projection, bk_line line) {
+    BK_ASSERT(projection->document != NULL);
+    BK_ASSERT(bk_projection_is_seen(projection, line));
+    line_refresh(projection, line.at, true);
+}
+
+static void zones_refresh(bk_projection *projection, uint32_t first, uint32_t last) {
+    const bk_marks *zones = &projection->heights.zones;
+    BK_ASSERT(first <= last);
+    BK_ASSERT(zones->count > 0);
+    const bk_reader reader = bk_document_reader(projection->document);
+    const bk_mark_range range = {
+        .start = ends_of(&reader, first).start, .end = ends_of(&reader, last).end};
+    bk_marks_walk walk = bk_marks_search(zones, range);
+    bk_mark_found found;
+    uint32_t next = first;
+    while (bk_marks_next(zones, &walk, &found)) {
+        const uint32_t line = line_of(projection, found.range.start);
+        // They come in order, so the ones of a line are together.
+        if (line < next || projection->heights.entries[found.mark.index].is_first) continue;
+        line_refresh(projection, line, false);
+        next = line + 1U;
+    }
+}
+
+static void tall_refresh(bk_projection *projection, uint32_t first, uint32_t last) {
+    const bk_marks *tall = &projection->heights.tall;
+    BK_ASSERT(first <= last);
+    BK_ASSERT(tall->count > 0);
+    const bk_reader reader = bk_document_reader(projection->document);
+    const bk_mark_range range = {
+        .start = ends_of(&reader, first).start, .end = ends_of(&reader, last).end};
+    bk_marks_walk walk = bk_marks_search(tall, range);
+    bk_mark_found found;
+    uint32_t next = first;
+    while (bk_marks_next(tall, &walk, &found)) {
+        const uint32_t line_first = line_of(projection, found.range.start);
+        const uint32_t line_last = line_of(projection, found.range.end);
+        if (line_first > next) next = line_first;
+        while (next <= line_last && next <= last) {
+            const bk_span span = bk_spans_at_line(&projection->spans, next);
+            if (span.kind == BK_SPAN_HIDDEN) {
+                next = span.line + span.lines;
+                continue;
+            }
+            const bool is_done = span.extra.rows > 0;
+            if (!is_done && !bk_projection_has_room(projection)) return;
+            if (!is_done) line_refresh(projection, next, false);
+            next += 1;
+        }
+    }
+}
+
+void bk_vertical_refresh(bk_projection *projection, bk_line line, uint32_t lines) {
+    BK_ASSERT(lines > 0);
+    BK_ASSERT(lines <= bk_spans_total(&projection->spans).lines - line.at);
+    const bk_heights *heights = &projection->heights;
+    const uint32_t end = line.at + lines;
+    // First, what is there and may not be any more.
+    uint32_t next = line.at;
+    const bool has_extra = extra_is_some(bk_spans_total(&projection->spans).extra);
+    while (has_extra && next < end) {
+        const bk_span span = bk_spans_at_line(&projection->spans, next);
+        if (extra_is_some(span.extra)) line_refresh(projection, next, false);
+        next = span.line + span.lines;
+    }
+    if (heights->zones.count > 0) zones_refresh(projection, line.at, end - 1U);
+    if (heights->tall.count > 0) tall_refresh(projection, line.at, end - 1U);
+}
+
+// What the app adds ------------------------------------------------------------------------------
+
+static void first_refresh(bk_projection *projection) {
+    BK_ASSERT(projection->document != NULL);
+    BK_ASSERT(projection->row_height > 0);
+    first_zones_load(projection);
+    projection->heights.first_height = zones_height(&projection->heights);
+}
+
+void bk_vertical_row_height_set(bk_projection *projection, uint32_t row_height) {
+    BK_ASSERT(row_height > 0);
+    BK_ASSERT(row_height <= BK_HEIGHT_MAX);
+    if (projection->row_height == row_height) return;
+    projection->row_height = row_height;
+    first_refresh(projection);
+    bk_vertical_refresh(projection, (bk_line){0}, bk_spans_total(&projection->spans).lines);
+}
+
+static void zone_refresh(bk_projection *projection, uint32_t place, bool is_first) {
+    BK_ASSERT(projection->document != NULL);
+    BK_ASSERT(!is_first || place == 0);
+    if (is_first) {
+        first_refresh(projection);
+    } else {
+        bk_vertical_refresh(projection, (bk_line){line_of(projection, place)}, 1);
+    }
+}
+
+bk_result bk_vertical_zone_add(
+    bk_projection *projection, const bk_zone_options *options, bk_mark *added) {
+    BK_ASSERT(projection->document != NULL);
+    BK_ASSERT(added != NULL);
+    bk_zone_options own = *options;
+    if (own.is_first) own.place = 0;
+    const bk_reader reader = bk_document_reader(projection->document);
+    if (!bk_reader_is_place(&reader, own.place)) return BK_INVALID;
+    const bk_result result = bk_heights_zone_add(&projection->heights, &own, added);
+    if (result == BK_OK) zone_refresh(projection, own.place, own.is_first);
+    return result;
+}
+
+void bk_vertical_zone_remove(bk_projection *projection, bk_mark zone) {
+    BK_ASSERT(projection->document != NULL);
+    BK_ASSERT(bk_marks_is_used(&projection->heights.zones, zone));
+    const uint32_t place = bk_marks_range(&projection->heights.zones, zone).start;
+    const bool is_first = projection->heights.entries[zone.index].is_first;
+    bk_heights_zone_remove(&projection->heights, zone);
+    zone_refresh(projection, place, is_first);
+}
+
+bk_result bk_vertical_zone_change(bk_projection *projection, bk_mark zone, uint32_t height) {
+    BK_ASSERT(projection->document != NULL);
+    BK_ASSERT(bk_marks_is_used(&projection->heights.zones, zone));
+    bk_zone_entry *entry = &projection->heights.entries[zone.index];
+    if (height > (entry->is_in_rows ? BK_ROW_PARTS_MAX : BK_HEIGHT_MAX)) return BK_INVALID;
+    entry->height = height;
+    const uint32_t place = bk_marks_range(&projection->heights.zones, zone).start;
+    zone_refresh(projection, place, entry->is_first);
+    return BK_OK;
+}
+
+static void range_refresh(bk_projection *projection, bk_mark_range range) {
+    BK_ASSERT(range.start <= range.end);
+    const uint32_t first = line_of(projection, range.start);
+    const uint32_t last = line_of(projection, range.end);
+    BK_ASSERT(first <= last);
+    bk_vertical_refresh(projection, (bk_line){first}, last - first + 1U);
+}
+
+bk_result bk_vertical_tall_add(
+    bk_projection *projection, bk_mark_range range, uint32_t parts, bk_mark *added) {
+    BK_ASSERT(projection->document != NULL);
+    BK_ASSERT(range.start <= range.end);
+    const bk_reader reader = bk_document_reader(projection->document);
+    const bool is_start_place = bk_reader_is_place(&reader, range.start);
+    if (!is_start_place || !bk_reader_is_place(&reader, range.end)) return BK_INVALID;
+    const bk_result result = bk_heights_tall_add(&projection->heights, range, parts, added);
+    if (result == BK_OK) range_refresh(projection, range);
+    return result;
+}
+
+void bk_vertical_tall_remove(bk_projection *projection, bk_mark tall) {
+    BK_ASSERT(projection->document != NULL);
+    BK_ASSERT(bk_marks_is_used(&projection->heights.tall, tall));
+    const bk_mark_range range = bk_marks_range(&projection->heights.tall, tall);
+    bk_marks_remove(&projection->heights.tall, tall);
+    range_refresh(projection, range);
+}
+
+// Where things are -------------------------------------------------------------------------------
+
+uint64_t bk_vertical_height(const bk_projection *projection) {
+    const bk_span total = bk_spans_total(&projection->spans);
+    BK_ASSERT(total.rows > 0);
+    BK_ASSERT(projection->row_height > 0);
+    return projection->heights.first_height +
+           bk_spans_height(total.rows, total.extra, projection->row_height);
+}
+
+static uint64_t span_top(const bk_projection *projection, const bk_span *span) {
+    BK_ASSERT(span->lines > 0);
+    BK_ASSERT(span->extra_before.rows <= span->row);
+    return projection->heights.first_height +
+           bk_spans_height(span->row, span->extra_before, projection->row_height);
+}
+
+// Of the rows of the line in `heights` before one, without its zones.
+static uint64_t rows_height(const bk_projection *projection, uint32_t row) {
+    const bk_tall_sum tall = bk_heights_line_before(&projection->heights, row);
+    BK_ASSERT(tall.rows <= row);
+    BK_ASSERT(projection->row_height > 0);
+    return ((uint64_t)(row - tall.rows) * projection->row_height) + tall.height;
+}
+
+// Of the zones of the line in `heights` that go before one of its rows.
+static uint32_t zones_before(const bk_heights *heights, uint32_t row) {
+    uint32_t height = 0;
+    BK_ASSERT(heights->zones_count <= heights->zones.count);
+    for (uint32_t at = 0; at < heights->zones_count; at += 1) {
+        const bk_line_zone *zone = &heights->line_zones[at];
+        BK_ASSERT(zone->height <= BK_HEIGHT_MAX);
+        if (zone->row >= row) break;
+        height += zone->height;
+    }
+    return height;
+}
+
+// The box of a row of the line in `heights`, whose top is known.
+static bk_box row_box(const bk_projection *projection, uint64_t top, uint32_t row) {
+    BK_ASSERT(row < UINT32_MAX);
+    const uint64_t before = rows_height(projection, row);
+    const uint64_t height = rows_height(projection, row + 1U) - before;
+    BK_ASSERT(height > 0);
+    BK_ASSERT(height <= BK_HEIGHT_MAX);
+    return (bk_box){
+        .top = top + before + zones_before(&projection->heights, row), .height = (uint32_t)height};
+}
+
+// A row and its box. If its line was a guess, it may be a row close to it.
+static bk_vertical_spot spot_row(bk_projection *projection, uint32_t row) {
+    BK_ASSERT(row < bk_projection_rows(projection));
+    const bk_view_row own = bk_projection_row(projection, row);
+    const bk_span span = bk_spans_at_line(&projection->spans, own.line);
+    BK_ASSERT(own.row >= span.row);
+    const uint64_t top = span_top(projection, &span);
+    if (!extra_is_some(span.extra)) {
+        const uint64_t before = (uint64_t)(own.row - span.row) * projection->row_height;
+        const bk_box box = {.top = top + before, .height = projection->row_height};
+        return (bk_vertical_spot){.row = own.row, .zone = BK_NO_ZONE, .box = box};
+    }
+    line_marks_load(projection, own.line, span.extra.rows > 0);
+    return (bk_vertical_spot){
+        .row = own.row, .zone = BK_NO_ZONE, .box = row_box(projection, top, own.row_in_line)};
+}
+
+bk_box bk_vertical_row(bk_projection *projection, uint32_t row) {
+    BK_ASSERT(projection->document != NULL);
+    BK_ASSERT(row < bk_projection_rows(projection));
+    return spot_row(projection, row).box;
+}
+
+// Where a line starts, measured if it is seen, and leaves what it has in `heights`.
+static uint64_t line_open(bk_projection *projection, uint32_t line) {
+    BK_ASSERT(line < bk_spans_total(&projection->spans).lines);
+    const bk_reader reader = bk_document_reader(projection->document);
+    const bool has_rows = bk_projection_is_seen(projection, (bk_line){line});
+    uint32_t row = 0;
+    if (has_rows) {
+        const bk_byte start = {ends_of(&reader, line).start};
+        row = bk_projection_place_of(projection, start, BK_AFFINITY_LEFT_OF_HINT).row;
+    }
+    const bk_span span = bk_spans_at_line(&projection->spans, line);
+    line_marks_load(projection, line, span.extra.rows > 0);
+    if (!has_rows) return span_top(projection, &span);
+    BK_ASSERT(row >= span.row);
+    return span_top(projection, &span) + ((uint64_t)(row - span.row) * projection->row_height);
+}
+
+bk_box bk_vertical_zone(bk_projection *projection, bk_mark zone) {
+    const bk_heights *heights = &projection->heights;
+    BK_ASSERT(bk_marks_is_used(&heights->zones, zone));
+    uint64_t top = 0;
+    bool has_rows = false;
+    if (heights->entries[zone.index].is_first) {
+        first_zones_load(projection);
+    } else {
+        const uint32_t line = line_of(projection, bk_marks_range(&heights->zones, zone).start);
+        has_rows = bk_projection_is_seen(projection, (bk_line){line});
+        top = line_open(projection, line);
+    }
+    uint32_t at = 0;
+    while (heights->line_zones[at].index != zone.index) {
+        top += heights->line_zones[at].height;
+        at += 1;
+        BK_ASSERT(at < heights->zones_count);
+    }
+    const bk_line_zone *own = &heights->line_zones[at];
+    if (has_rows) top += rows_height(projection, own->row + 1U);
+    return (bk_box){.top = top, .height = own->height};
+}
+
+// How many whole rows of the line in `heights` are in a height, from none to `rows`, by halves.
+static uint32_t rows_in(const bk_projection *projection, uint64_t height, uint32_t rows) {
+    BK_ASSERT(rows > 0);
+    uint32_t low = 0;
+    uint32_t high = rows;
+    while (low < high) {
+        const uint32_t middle = high - ((high - low) / 2U);
+        if (rows_height(projection, middle) <= height) {
+            low = middle;
+        } else {
+            high = middle - 1U;
+        }
+    }
+    BK_ASSERT(low <= rows);
+    return low;
+}
+
+// The first zone of the ones in `heights` that ends after a height, if there are no rows.
+static uint32_t zone_in(const bk_heights *heights, uint64_t height, uint64_t *top) {
+    BK_ASSERT(heights->zones_count > 0);
+    uint64_t before = 0;
+    uint32_t at = 0;
+    while (before + heights->line_zones[at].height <= height) {
+        before += heights->line_zones[at].height;
+        at += 1;
+        BK_ASSERT(at < heights->zones_count);
+    }
+    *top = before;
+    return at;
+}
+
+static bk_vertical_spot spot_last(bk_projection *projection) {
+    const uint32_t rows = bk_projection_rows(projection);
+    BK_ASSERT(rows > 0);
+    const bk_vertical_spot spot = spot_row(projection, rows - 1U);
+    BK_ASSERT(spot.box.height > 0);
+    return spot;
+}
+
+static bk_vertical_spot spot_zone(
+    const bk_projection *projection, uint32_t zone, uint64_t top, uint32_t row) {
+    const uint32_t rows = bk_projection_rows(projection);
+    BK_ASSERT(zone < projection->heights.zones_count);
+    const bk_line_zone *own = &projection->heights.line_zones[zone];
+    BK_ASSERT(own->height > 0);
+    return (bk_vertical_spot){.row = row < rows ? row : rows - 1U,
+        .zone = own->index,
+        .box = {.top = top, .height = own->height}};
+}
+
+// Inside of a line with zones or tall rows. `inside` is from its top.
+static bk_vertical_spot spot_in_line(
+    bk_projection *projection, const bk_span *span, uint64_t inside) {
+    const bk_heights *heights = &projection->heights;
+    BK_ASSERT(span->lines == 1);
+    BK_ASSERT(inside < span->extra.height + ((uint64_t)span->rows * projection->row_height));
+    const uint64_t top = span_top(projection, span);
+    line_marks_load(projection, span->line, span->extra.rows > 0);
+    uint64_t zones = 0; // The height of the ones before.
+    for (uint32_t at = 0; at < heights->zones_count; at += 1) {
+        const bk_line_zone *zone = &heights->line_zones[at];
+        const uint32_t row_end = span->rows > 0 ? zone->row + 1U : 0;
+        const uint64_t before = rows_height(projection, row_end) + zones;
+        if (inside < before) break;
+        if (inside < before + zone->height) {
+            return spot_zone(projection, at, top + before, span->row + row_end);
+        }
+        zones += zone->height;
+    }
+    const uint32_t row = rows_in(projection, inside - zones, span->rows);
+    return spot_row(projection, span->row + (row < span->rows ? row : span->rows - 1U));
+}
+
+// The span at a height, after measuring what may be there.
+static bk_span span_measured_at(bk_projection *projection, uint64_t height) {
+    const uint32_t row_height = projection->row_height;
+    BK_ASSERT(height >= projection->heights.first_height);
+    const uint64_t inside = height - projection->heights.first_height;
+    bk_span span = bk_spans_at_height(&projection->spans, inside, row_height);
+    for (uint32_t turn = 0; turn < AT_TRIES && span.kind != BK_SPAN_HIDDEN; turn += 1) {
+        bk_heights_line_start(&projection->heights);
+        const uint64_t own = height - span_top(projection, &span);
+        const uint32_t rows = rows_in(projection, own, span.rows);
+        const uint32_t row = span.row + (rows < span.rows ? rows : span.rows - 1U);
+        (void)bk_projection_row(projection, row);
+        const uint32_t line = span.line;
+        const uint32_t lines = span.lines;
+        const bk_spans *spans = &projection->spans;
+        const bk_span total = bk_spans_total(spans);
+        if (inside >= bk_spans_height(total.rows, total.extra, row_height)) break;
+        span = bk_spans_at_height(spans, inside, row_height);
+        if (span.kind != BK_SPAN_GUESS && span.line == line && span.lines == lines) break;
+    }
+    BK_ASSERT(span.lines > 0);
+    return span;
+}
+
+bk_vertical_spot bk_vertical_at(bk_projection *projection, uint64_t height) {
+    BK_ASSERT(projection->document != NULL);
+    if (height < projection->heights.first_height) {
+        first_zones_load(projection);
+        uint64_t top = 0;
+        const uint32_t zone = zone_in(&projection->heights, height, &top);
+        return spot_zone(projection, zone, top, 0);
+    }
+    if (height >= bk_vertical_height(projection)) return spot_last(projection);
+    const bk_span span = span_measured_at(projection, height);
+    // What was measured may have made everything shorter.
+    if (height >= bk_vertical_height(projection)) return spot_last(projection);
+    const uint64_t inside = height - span_top(projection, &span);
+    if (extra_is_some(span.extra)) return spot_in_line(projection, &span, inside);
+    bk_heights_line_start(&projection->heights);
+    BK_ASSERT(span.rows > 0);
+    const uint32_t row = rows_in(projection, inside, span.rows);
+    return spot_row(projection, span.row + (row < span.rows ? row : span.rows - 1U));
+}
