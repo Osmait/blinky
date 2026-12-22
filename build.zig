@@ -63,6 +63,7 @@ const sources = [_][]const u8{
     "src/edit/lines.c",
     "src/edit/word_at.c",
     "src/edit/words.c",
+    "src/view/line_rows.c",
     "src/view/wrapping.c",
     "src/rules/grammar.c",
     "src/rules/grammar_data.c",

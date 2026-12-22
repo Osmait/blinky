@@ -268,11 +268,25 @@ static void too_many_letters_are_refused(void) {
     TEST_CHECK(bk_wrapping_letters_set(&letters, text, bytes + 2U, NULL, 0) == BK_LIMIT_REACHED);
 }
 
+// The stop of a tab after a width that does not fit in 32 bits.
+static void a_tab_in_a_very_long_line(void) {
+    const bk_wrapping_widths widths = {
+        .narrow = NARROW, .wide = 2U * NARROW, .control = NARROW, .tab_size = 7};
+    const uint64_t tab = 7ULL * NARROW;
+    const uint64_t starts[] = {0, 1000, UINT32_MAX, 1ULL << 40U, UINT64_MAX / 4U};
+    for (uint32_t at = 0; at < sizeof(starts) / sizeof(starts[0]); at += 1) {
+        for (uint64_t width = starts[at]; width < starts[at] + (2U * tab); width += 777) {
+            TEST_CHECK(bk_wrapping_letter_width(&widths, '\t', width) == tab - (width % tab));
+        }
+    }
+}
+
 int main(void) {
     static const test_case cases[] = {
         TEST_CASE(the_cuts_of_monaco),
         TEST_CASE(the_classes_of_letters),
         TEST_CASE(too_many_letters_are_refused),
+        TEST_CASE(a_tab_in_a_very_long_line),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

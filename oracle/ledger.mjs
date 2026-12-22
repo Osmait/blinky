@@ -178,6 +178,7 @@ const byName = [
 	['core/lineRange.test.ts', /./, '5a', 'pending'], // Only the difference of two texts has sets of lines.
 	['core/cursorColumns.test.ts', /^toStatusbarColumn$/, 'app'], // The column that the status bar shows.
 	['core/cursorColumns.test.ts', /^(visibleColumnFromColumn|columnFromVisibleColumn)$/, '2b', 'ported', 'columns_test, with parity/recorded/columns.jsonl'],
+	['viewModel/lineBreakData.test.ts', /./, '3', 'ported', 'line_rows_test, with parity/recorded/line-rows.jsonl'],
 	['viewModel/monospaceLineBreaksComputer.test.ts', /./, '3', 'ported', 'wrapping_test, with parity/recorded/wrapping.jsonl'],
 	['core/cursorColumns.test.ts', /more places/, '2b', 'ported', 'By hand in tests/edit/columns_test.c'],
 	['core/textEdit.test.ts', /surrogate pairs? on the same line|^insertion of|^multiline replacement/, '2b', 'ported', 'By hand in tests/text/edit_test.c'],

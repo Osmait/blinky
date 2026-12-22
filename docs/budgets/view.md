@@ -11,7 +11,7 @@ Each one only knows the ones before it, and each one is checked against the test
 | Part | What it answers | In Monaco |
 | --- | --- | --- |
 | Wrapping (`wrapping.c`) | Where a line is cut into rows | `monospaceLineBreaksComputer.ts` |
-| One line | From a place of the text to a row of its line and back, with the text of the hints in the middle | `modelLineProjectionData.ts` |
+| One line (`line_rows.c`) | From a place of the text to a row of its line and back, with the text of the hints in the middle | `modelLineProjectionData.ts` |
 | Projection | From a line to its first row and back, with folds and lines that nobody measured yet | `viewModelLines.ts` |
 | Heights | Zones between lines, and rows of another height | `linesLayout.ts`, `lineHeights.ts` |
 | Decorations | What marks a part of the text, and follows it | `intervalTree.ts` |
@@ -40,3 +40,18 @@ Two things are as in Monaco, and look strange:
 
 Monaco has a second way, that starts from the cuts of another width and moves them. Its tests ask that both give the
 same, and it is only for speed. Here there is one.
+
+## One line
+
+`line_rows.c` owns nothing. It reads two sorted lists, the hints of the line and the ends of its rows, and finds every
+answer by halves. Monaco goes over all the hints of the line each time, which a line with 10,000 of them would feel at
+each cursor.
+
+| What | How much |
+| --- | --- |
+| A hint of a line | 16 bytes: where it is, the bytes of the ones before it, its own, and where the cursor stops |
+| The end of a row | 16 bytes: its byte, and the visible width there |
+
+A cut is in two places at once, the end of a row and the start of the next one, and so is a hint. An **affinity** says
+which one: the cursor goes left of it when it moves left. Monaco counts the blanks at the start of a wrapped row as
+columns where the cursor cannot be; here they are not places, only a width.

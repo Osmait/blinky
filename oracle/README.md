@@ -28,6 +28,7 @@ JavaScript: it reads what is written in that language.
 | `snippet-own.test.js` | Sessions of snippets made by chance, and a few small ones, in the same way. `own:snippet-own?PART/PARTS/SEED` runs one part, so that several can run at once, and another seed makes other sessions |
 | `cursor-steps.mjs` | Turns what `cursor.mjs` saved into steps, in `parity/recorded/cursor.jsonl`, and the languages of the tests into `cursor-languages.jsonl` |
 | `wrapping.mjs` | Writes `parity/recorded/wrapping.jsonl`: where Monaco cuts the long lines of its tests, and others made by chance with hints and every option |
+| `line-rows.mjs` | Writes `parity/recorded/line-rows.jsonl`: which row each place of a line is in, and back, around cuts and hints |
 | `snippets.mjs` | Writes `parity/recorded/snippets.jsonl`: the trees that Monaco makes of the snippets of its tests, and of others made by chance |
 | `snippet-variables.mjs` | Writes `parity/recorded/snippet-variables.jsonl`: what Monaco puts in the variables of a snippet, and the names in paths |
 | `lib.mjs` | What all of them need |
@@ -57,6 +58,7 @@ node oracle/columns.mjs VSCODE parity/recorded/columns.jsonl 300 1
 node oracle/guess.mjs VSCODE parity/recorded/guess.jsonl 2000 1
 node oracle/snippets.mjs VSCODE parity/recorded/snippets.jsonl
 node oracle/wrapping.mjs VSCODE parity/recorded/wrapping.jsonl
+node oracle/line-rows.mjs VSCODE parity/recorded/line-rows.jsonl
 node oracle/snippet-variables.mjs VSCODE parity/recorded/snippet-variables.jsonl
 CHROMIUM=... node oracle/cursor.mjs VSCODE build/oracle/c-cursor.jsonl vs/editor/test/browser/controller/cursor.test
 CHROMIUM=... node oracle/cursor.mjs VSCODE build/oracle/c-side.jsonl vs/editor/test/browser/commands/sideEditing.test

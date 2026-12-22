@@ -97,6 +97,21 @@ bk_wrapping_class bk_wrapping_class_of(const bk_wrapping_letters *letters, uint3
     return (bk_wrapping_class)(letters->others[at] & CLASS_MASK);
 }
 
+// `width % tab`. A computer of 32 bits has no instruction for it, and the function that compilers
+// put instead comes from outside the library. Only a line of millions of letters gets to the loop.
+static uint32_t wrapping_tab_rest(uint64_t width, uint32_t tab) {
+    BK_ASSERT(tab > 0);
+    BK_ASSERT(tab <= BK_WRAPPING_WIDTH_MAX);
+    if (width <= UINT32_MAX) return (uint32_t)width % tab;
+    uint32_t rest = 0;
+    for (uint32_t bit = 64; bit > 0; bit -= 1) {
+        rest = (rest * 2U) + (uint32_t)((width >> (bit - 1U)) & 1U);
+        if (rest >= tab) rest -= tab;
+    }
+    BK_ASSERT(rest < tab);
+    return rest;
+}
+
 uint32_t bk_wrapping_letter_width(
     const bk_wrapping_widths *widths, uint32_t point, uint64_t visible) {
     BK_ASSERT(widths->narrow > 0);
@@ -104,7 +119,7 @@ uint32_t bk_wrapping_letter_width(
     if (point == '\t') {
         BK_ASSERT(widths->tab_size <= BK_WRAPPING_WIDTH_MAX / widths->narrow);
         const uint32_t tab = widths->narrow * widths->tab_size;
-        return tab - (uint32_t)(visible % tab);
+        return tab - wrapping_tab_rest(visible, tab);
     }
     if (point < ' ') return widths->control;
     if (point > 0xFFFFU) return widths->narrow * 2U;
