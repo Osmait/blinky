@@ -337,6 +337,9 @@ void bk_projection_detach(bk_projection *projection) {
     bk_marks_detach(&projection->heights.tall, projection->document);
     bk_marks_detach(&projection->heights.zones, projection->document);
     bk_marks_detach(&projection->hints.marks, projection->document);
+    // They were of its text.
+    bk_heights_clear(&projection->heights);
+    bk_hints_clear(&projection->hints);
     projection->document = NULL;
 }
 

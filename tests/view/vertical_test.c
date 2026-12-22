@@ -9,6 +9,7 @@
 #include "text/document.h"
 #include "text/marks.h"
 #include "view/heights.h"
+#include "view/hints.h"
 #include "view/line_walk.h"
 #include "view/projection.h"
 #include "view/spans.h"
@@ -337,6 +338,27 @@ static void show_a_line_of_a_hidden_range_without_room(void) {
     projection_close();
 }
 
+// What was added was of the other text.
+static void another_document(void) {
+    projection_open("one\ntwo", 0, 256);
+    bk_vertical_row_height_set(&projection, 10);
+    bk_mark added;
+    const bk_zone_options zone = {.height = 50, .min_width = 90, .is_first = true};
+    TEST_CHECK(bk_vertical_zone_add(&projection, &zone, &added) == BK_OK);
+    const bk_mark_range range = {.start = 4, .end = 4};
+    TEST_CHECK(bk_vertical_tall_add(&projection, range, BK_ROW_PARTS * 3U, &added) == BK_OK);
+    const bk_hint_options hint = {.text = (const uint8_t *)"abc", .text_bytes = 3};
+    TEST_CHECK(bk_projection_hint_add(&projection, &hint, &added) == BK_OK);
+    TEST_CHECK(bk_vertical_height(&projection) == 90);
+    const bk_line_rules rules = projection.rules;
+    bk_projection_detach(&projection);
+    TEST_CHECK(bk_projection_attach(&projection, document, &rules) == BK_OK);
+    TEST_CHECK(bk_vertical_height(&projection) == 20);
+    TEST_CHECK(bk_projection_row(&projection, 0).bytes == 3);
+    TEST_CHECK(projection.heights.zones_width == 0);
+    projection_close();
+}
+
 static void what_is_too_high_is_refused(void) {
     projection_open("\xE4\xBD\xA0", 0, 256);
     bk_mark added;
@@ -365,6 +387,7 @@ int main(void) {
         TEST_CASE(a_height_that_goes_away),
         TEST_CASE(zones_when_every_line_is_seen_again),
         TEST_CASE(show_a_line_of_a_hidden_range_without_room),
+        TEST_CASE(another_document),
         TEST_CASE(what_is_too_high_is_refused),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));

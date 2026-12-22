@@ -79,7 +79,8 @@ typedef struct bk_view_row {
 bk_projection bk_projection_create(bk_arena *arena, const bk_projection_limits *limits);
 
 /// From now on it follows a document, until `bk_projection_detach`. Its address cannot change
-/// meanwhile. `BK_LIMIT_REACHED` if too many objects follow it.
+/// meanwhile. `BK_LIMIT_REACHED` if too many objects follow it. Leaving it also drops its hints and
+/// what has a height.
 bk_result bk_projection_attach(
     bk_projection *projection, bk_document *document, const bk_line_rules *rules);
 void bk_projection_detach(bk_projection *projection);

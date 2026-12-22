@@ -16,10 +16,9 @@ Each one only knows the ones before it, and each one is checked against the test
 | Heights (`heights.c`) | Zones between rows, and rows with a height of their own, over marks that follow the text | `ViewZones`, `LineHeightsManager` |
 | Vertical (`vertical.c`) | How high everything is: from a row or a zone to its top, and from a height to what is there | `linesLayout.ts` |
 | Projection (`projection.c`) | Joins them: from a place of the text to a row and back, with hidden lines | `ViewModelLinesFromProjectedModel` |
+| Scroll (`scroll.c`) | Which rows are on the screen, and how to move it until something is seen | `viewLayout.ts`, `viewLines.ts` |
 | One line (`line_rows.c`) | From a place of the text to a row of its line and back, with the text of the hints in the middle | `modelLineProjectionData.ts` |
 | Spans (`spans.c`) | How many rows each line has, from a line to its first row and back, and heights. It only counts | `viewModelLines.ts`, `linesLayout.ts` |
-| Projection | What a line says: it measures the lines, with folds and hints, in steps | `viewModelLines.ts` |
-| Heights | Zones between lines, and rows of another height | `linesLayout.ts`, `lineHeights.ts` |
 | Decorations | What marks a part of the text, over the marks that follow it (`marks.md`) | `intervalTree.ts` |
 | Rows | The parts of each row with their colours and marks, and which rows changed | `viewLineRenderer.ts` |
 
@@ -143,3 +142,12 @@ number of row may change without an edit. What the view keeps is a place of the 
 A height is a whole number of pixels, up to 65,535, and all of them together fit in 32 bits. Zones always have theirs.
 Tall rows take spans, and a range may have any number of lines: when the spans end, the rest of its lines are as the
 others. Hiding lines says `BK_LIMIT_REACHED` before that, because the spans that the zones may need are kept for them.
+
+## Scroll
+
+One mark and a few numbers. The mark is the start of the first row on the screen, with the pixels from it to the top of
+the screen. So nothing moves when the lines above are measured, change, or wrap in another way. Monaco keeps the
+height, and corrects it in the cases that it knows.
+
+Asking what is on the screen measures those rows. Measuring may move what is there, and then it looks again: each turn
+measures at least one line, and there are no more of them than pixels on the screen.

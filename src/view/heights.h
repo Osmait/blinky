@@ -73,10 +73,12 @@ typedef struct bk_heights {
     uint32_t tall_count;
     uint32_t parts_count;
     uint32_t first_height; // Of the zones before the first row.
+    uint32_t zones_width;  // The `min_width` of the widest one.
     uint64_t turns;
 } bk_heights;
 
 bk_heights bk_heights_create(bk_arena *arena, uint32_t zones_max, uint32_t tall_max);
+void bk_heights_clear(bk_heights *heights);
 
 /// `BK_LIMIT_REACHED` if there is no room, and `BK_INVALID` if it is too high.
 bk_result bk_heights_zone_add(bk_heights *heights, const bk_zone_options *options, bk_mark *added);

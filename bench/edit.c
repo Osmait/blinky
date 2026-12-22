@@ -48,14 +48,22 @@ static void text_read(bench *self, const char *path, uint32_t size_mib) {
     TEST_CHECK(file != NULL);
     self->text = malloc((size_t)self->text_bytes);
     TEST_CHECK(self->text != NULL);
-    const uint64_t size = fread(self->text, 1, (size_t)self->text_bytes, file);
+    uint64_t size = fread(self->text, 1, (size_t)self->text_bytes, file);
     TEST_CHECK(size > 0);
     TEST_CHECK(fclose(file) == 0);
     TEST_CHECK(size <= self->text_bytes);
+    // As the document keeps it: without `\r`, and without half a letter at the end.
+    uint64_t kept = 0;
+    for (uint64_t at = 0; at < size; at += 1) {
+        self->text[kept] = self->text[at];
+        kept += self->text[at] == '\r' ? 0U : 1U;
+    }
+    size = kept;
     for (uint64_t at = size; at < self->text_bytes; at += size) {
         const uint64_t left = self->text_bytes - at;
         (void)memcpy(&self->text[at], self->text, (size_t)(size < left ? size : left));
     }
+    while ((self->text[self->text_bytes - 1U] & 0x80U) != 0) self->text_bytes -= 1;
 }
 
 static void bench_open(bench *self, const char *language) {
@@ -94,17 +102,24 @@ static void colours_finish(bench *self) {
     }
 }
 
-// Cursors at places by chance, each at the end of a line or before a letter of ASCII.
+// Cursors at places by chance, each before a letter. The text is always the one of the file here.
 static void cursors_put(bench *self, uint32_t count) {
     static blk_selection places[CURSORS_MANY];
     TEST_CHECK(count <= CURSORS_MANY);
     for (uint32_t index = 0; index < count; index += 1) {
-        const uint64_t place = (((uint64_t)test_random_next(&self->random) << 20U) +
-                                   test_random_next(&self->random)) %
-                               self->text_bytes;
+        uint64_t place = (((uint64_t)test_random_next(&self->random) << 20U) +
+                             test_random_next(&self->random)) %
+                         self->text_bytes;
+        while (place > 0 && (self->text[place] & 0xC0U) == 0x80U) place -= 1;
         places[index] = (blk_selection){.anchor = place, .cursor = place};
     }
     TEST_CHECK(blk_editor_select(self->editor, places, count, NULL) == BLK_OK);
+}
+
+static uint64_t text_version(const bench *self) {
+    blk_document_info info = {.size = sizeof(info)};
+    TEST_CHECK(blk_document_info_get(self->document, &info) == BLK_OK);
+    return info.version;
 }
 
 typedef struct scenario {
@@ -128,18 +143,24 @@ static void bench_scenario(bench *self, const scenario *one) {
     const blk_editor_command undo = {.size = sizeof(undo), .kind = BLK_DO_UNDO};
     const bool is_edit = one->kind != BLK_DO_WORD_RIGHT && one->kind != BLK_DO_DOWN;
     uint32_t late = 0;
+    uint32_t idle = 0; // As moving down the last line.
     for (uint32_t index = 0; index < samples; index += 1) {
         cursors_put(self, one->cursors);
+        const uint64_t version = text_version(self);
         const uint64_t start = report_now();
         const blk_result result = blk_editor_do(self->editor, &command, NULL);
         report_add(report_now() - start);
         late += result == BLK_NEEDS_TOKENS ? 1U : 0U;
-        if (is_edit && result == BLK_OK) {
+        const bool has_changed = text_version(self) != version;
+        idle += is_edit && !has_changed ? 1U : 0U;
+        if (has_changed) {
+            TEST_CHECK(result == BLK_OK);
             TEST_CHECK(blk_editor_do(self->editor, &undo, NULL) == BLK_OK);
         }
         colours_finish(self);
     }
     report_times(&self->about, one->name);
+    if (idle > 0) report_value(&self->about, "commands that changed nothing", idle);
     if (late > 0) report_value(&self->about, "commands that waited for colours", late);
 }
 

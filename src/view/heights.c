@@ -37,6 +37,7 @@ bk_result bk_heights_zone_add(bk_heights *heights, const bk_zone_options *option
     if (options->height > (options->is_in_rows ? BK_ROW_PARTS_MAX : BK_HEIGHT_MAX)) {
         return BK_INVALID;
     }
+    if (options->min_width > BK_HEIGHT_MAX) return BK_INVALID;
     // A zone at the end of a line stays there when the line grows, and is not of the new one.
     const bk_mark_options mark = {
         .range = {.start = options->place, .end = options->place}, .value = options->value};
@@ -53,6 +54,7 @@ bk_result bk_heights_zone_add(bk_heights *heights, const bk_zone_options *option
         .is_in_hidden = options->is_in_hidden,
     };
     heights->turns += 1;
+    if (heights->zones_width < options->min_width) heights->zones_width = options->min_width;
     return BK_OK;
 }
 
@@ -60,6 +62,15 @@ void bk_heights_zone_remove(bk_heights *heights, bk_mark zone) {
     BK_ASSERT(bk_marks_is_used(&heights->zones, zone));
     BK_ASSERT(heights->zones.count > 0);
     bk_marks_remove(&heights->zones, zone);
+    if (heights->entries[zone.index].min_width < heights->zones_width) return;
+    // It was the widest one.
+    heights->zones_width = 0;
+    bk_marks_walk walk = bk_marks_search(&heights->zones, (bk_mark_range){.end = UINT32_MAX});
+    bk_mark_found found;
+    while (bk_marks_next(&heights->zones, &walk, &found)) {
+        const uint32_t width = heights->entries[found.mark.index].min_width;
+        if (heights->zones_width < width) heights->zones_width = width;
+    }
 }
 
 bk_result bk_heights_tall_add(
@@ -84,6 +95,15 @@ uint32_t bk_heights_of_zone(const bk_heights *heights, uint32_t index, uint32_t 
     BK_ASSERT(entry->is_in_rows || entry->height <= BK_HEIGHT_MAX);
     if (!entry->is_in_rows) return entry->height;
     return bk_heights_of_parts(entry->height, row_height);
+}
+
+void bk_heights_clear(bk_heights *heights) {
+    bk_marks_clear(&heights->zones);
+    bk_marks_clear(&heights->tall);
+    heights->first_height = 0;
+    heights->zones_width = 0;
+    BK_ASSERT(heights->zones.count == 0);
+    BK_ASSERT(heights->tall.count == 0);
 }
 
 // One line ---------------------------------------------------------------------------------------
