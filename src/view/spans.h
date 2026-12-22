@@ -1,0 +1,98 @@
+// How many rows the lines have: one tree of spans of lines (ADR 0003). It only counts. What a line
+// says, and why it is hidden, is known by who calls. `docs/budgets/view.md` says what it costs.
+#pragma once
+
+#include "base/arena.h"
+#include "base/tree_nodes.h"
+
+#include <stdbool.h>
+#include <stdint.h>
+
+/// A longer one becomes several. The bits above it say what the span is.
+#define BK_SPAN_LINES_MAX 65535U
+/// Lines that wrap in their own way go together up to here, so finding a row reads few of them.
+#define BK_SPAN_MIXED_LINES_MAX 32U
+#define BK_SPAN_MIXED_ROWS_MAX 64U
+#define BK_SPANS_MAX (1U << 24U)
+
+typedef enum bk_span_kind {
+    BK_SPAN_HIDDEN, // Its lines have no rows.
+    BK_SPAN_EVEN,   // All its lines have the same rows.
+    BK_SPAN_TOTAL,  // Only the rows of all together are known. It may have many lines.
+    BK_SPAN_GUESS,  // Nobody measured it, or it was with another width.
+} bk_span_kind;
+
+/// What a line has that is not a normal row. A line with this is alone in its span.
+typedef struct bk_span_extra {
+    uint32_t rows;   // How many of its rows have a height of their own.
+    uint32_t height; // Of those rows and of its zones.
+} bk_span_extra;
+
+typedef struct bk_span {
+    uint32_t line;
+    uint32_t lines;
+    uint32_t row; // The first one, counted from the first line.
+    uint32_t rows;
+    bk_span_extra extra_before; // Of all the lines before.
+    bk_span_extra extra;
+    bk_span_kind kind;
+} bk_span;
+
+typedef struct bk_spans {
+    bk_tree_nodes nodes;
+    uint32_t root;
+    uint32_t epoch;     // One more with each width. A span of another epoch is a guess.
+    uint32_t keep_line; // What is on the screen: it is the last to be joined.
+    uint32_t keep_lines;
+    uint32_t sweep_line;  // Where the next ones will be joined to make room.
+    uint32_t sweep_count; // How many times they were.
+} bk_spans;
+
+/// `spans_max` is at least twice the hidden ranges and the lines with extras that there may be, and
+/// one more for each `BK_SPAN_LINES_MAX` lines. What is over it remembers how the lines wrap.
+bk_spans bk_spans_create(bk_arena *arena, uint32_t spans_max);
+
+/// All the lines of a document, without measuring. Forgets what there was.
+void bk_spans_open(bk_spans *spans, uint32_t lines);
+
+/// As one span from the first line. Its kind says nothing.
+bk_span bk_spans_total(const bk_spans *spans);
+
+bk_span bk_spans_at_line(const bk_spans *spans, uint32_t line);
+/// The one that has a row, which is less than the total.
+bk_span bk_spans_at_row(const bk_spans *spans, uint32_t row);
+/// The one at a height, which is less than the total, if a normal row is `row_height`.
+bk_span bk_spans_at_height(const bk_spans *spans, uint64_t height, uint32_t row_height);
+
+/// The height of so many rows with their extras.
+uint64_t bk_spans_height(uint32_t rows, bk_span_extra extra, uint32_t row_height);
+
+typedef struct bk_spans_measure {
+    uint32_t line;
+    uint32_t lines; // None of them is hidden, and one with extras goes alone.
+    uint32_t rows;
+    bool is_even;
+} bk_spans_measure;
+
+/// How many rows some lines have now. They keep their extras.
+void bk_spans_measured(bk_spans *spans, const bk_spans_measure *measure);
+
+/// The extras of one line, hidden or not. Zeros if it has none.
+void bk_spans_extra_set(bk_spans *spans, uint32_t line, bk_span_extra extra);
+
+/// `line` is another one, and after it `removed` lines become `added` new ones, which are hidden if
+/// it is. `line` keeps its extras.
+void bk_spans_lines_change(bk_spans *spans, uint32_t line, uint32_t removed, uint32_t added);
+
+/// The lines that change lose their extras.
+void bk_spans_hide(bk_spans *spans, uint32_t line, uint32_t lines);
+void bk_spans_show(bk_spans *spans, uint32_t line, uint32_t lines);
+
+/// Every line may have other rows: another width, font or tab. It does not go over them.
+void bk_spans_stale(bk_spans *spans);
+
+/// What is on the screen.
+void bk_spans_keep(bk_spans *spans, uint32_t line, uint32_t lines);
+
+/// Goes over all of it, and stops the program if something is wrong. For the tests.
+void bk_spans_check(const bk_spans *spans);
