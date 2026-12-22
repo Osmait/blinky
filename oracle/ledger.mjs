@@ -198,6 +198,8 @@ const byName = [
 	['viewLayout/viewLineRenderer.test.ts', /^ws-(faux-indent|monospace)$/, '3', 'own', 'The indent of a row is a number of columns, and not text'],
 	['viewLayout/viewLineRenderer.test.ts', /^(ws-|simple$|two-tokens$|two parts$|empty line$|uses part type$|unsorted-deco$)/, '3', 'ported', 'row_pieces_test, with parity/recorded/rows.jsonl'],
 	['viewLayout/viewLineRenderer.test.ts', /^issue-(18616|19207|11485|32436|30133|37208|37401|118759|38935|136622|38123|91936|119416|116939|124038)$/, '3', 'ported', 'row_pieces_test, with parity/recorded/rows.jsonl'],
+	['viewModel/glyphLanesModel.test.ts', /./, '3', 'ported', 'By hand in tests/view/lanes_test.c'],
+	['view/overviewZoneManager.test.ts', /./, '3', 'ported', 'By hand in tests/view/ruler_test.c'],
 	['viewModel/viewModelDecorations.test.ts', /^scrolling reads/, '3', 'own', 'Nothing is kept between two searches: the marks are in a tree'],
 	['viewModel/viewModelDecorations.test.ts', /./, '3', 'ported', 'row_marks_test and frame_test, with parity/recorded/frames.jsonl and a model'],
 	['viewModel/inlineDecorations.test.ts', /cache/, '3', 'own', 'Where a decoration is in a row is computed each time'],

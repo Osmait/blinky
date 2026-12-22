@@ -182,6 +182,8 @@ static void a_zone_is_seen_if_the_next_line_is(void) {
     TEST_CHECK(zone_height(always) == 7);
     TEST_CHECK(bk_vertical_height(&projection) == 33);
     TEST_CHECK(bk_vertical_row(&projection, 1).top == 23);
+    TEST_CHECK(bk_vertical_line_at(&projection, 9).at == 0);
+    TEST_CHECK(bk_vertical_line_at(&projection, 15).at == 3);
     TEST_CHECK(bk_projection_show(&projection, (bk_line){1}, 2) == BK_OK);
     TEST_CHECK(bk_vertical_height(&projection) == 58);
     projection_close();
@@ -292,6 +294,38 @@ static void a_height_in_a_guess(void) {
 }
 
 // Measuring makes everything shorter than the height that was asked.
+// Lines of two rows each, and then another width: until they are measured again they are where they
+// were.
+static void lines_that_nobody_measured(void) {
+    projection_open("aaaaaa\naaaaaa\naaaaaa\naaaaaa\naaaaaa", 4, 128);
+    bk_vertical_row_height_set(&projection, 10);
+    bk_box box;
+    TEST_CHECK(bk_vertical_guess(&projection, (bk_line){3}, &box));
+    TEST_CHECK(box.top == 30);
+    TEST_CHECK(box.height == 10);
+    while (bk_projection_step(&projection)) continue;
+    TEST_CHECK(!bk_vertical_guess(&projection, (bk_line){3}, &box));
+    TEST_CHECK(bk_vertical_line_at(&projection, 59).at == 2);
+    TEST_CHECK(bk_vertical_line_at(&projection, 60).at == 3);
+    bk_line_rules rules = projection.rules;
+    rules.row_width = (uint64_t)5 * NARROW;
+    bk_projection_rules_set(&projection, &rules);
+    const bk_zone_options zone = {.is_first = true, .height = 7};
+    bk_mark added;
+    TEST_CHECK(bk_vertical_zone_add(&projection, &zone, &added) == BK_OK);
+    const uint64_t measures = projection.measures;
+    TEST_CHECK(bk_vertical_guess(&projection, (bk_line){3}, &box));
+    TEST_CHECK(box.top == 67);
+    TEST_CHECK(box.height == 20);
+    TEST_CHECK(bk_vertical_line_at(&projection, 0).at == 0);
+    TEST_CHECK(bk_vertical_line_at(&projection, 66).at == 2);
+    TEST_CHECK(bk_vertical_line_at(&projection, 67).at == 3);
+    TEST_CHECK(bk_vertical_line_at(&projection, 86).at == 3);
+    TEST_CHECK(bk_vertical_line_at(&projection, 1000).at == 4);
+    TEST_CHECK(projection.measures == measures);
+    projection_close();
+}
+
 static void a_height_that_goes_away(void) {
     projection_open("aaaabbbb\naaaabbbb\naaaabbbb", 2, 256);
     bk_vertical_row_height_set(&projection, 10);
@@ -384,6 +418,7 @@ int main(void) {
         TEST_CASE(tall_lines_until_there_is_no_room),
         TEST_CASE(tall_rows_of_one_line),
         TEST_CASE(a_height_in_a_guess),
+        TEST_CASE(lines_that_nobody_measured),
         TEST_CASE(a_height_that_goes_away),
         TEST_CASE(zones_when_every_line_is_seen_again),
         TEST_CASE(show_a_line_of_a_hidden_range_without_room),

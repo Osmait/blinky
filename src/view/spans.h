@@ -70,6 +70,9 @@ bk_span bk_spans_at_row(const bk_spans *spans, uint32_t row);
 /// The one at a height, which is less than the total, if a normal row is `row_height`.
 bk_span bk_spans_at_height(const bk_spans *spans, uint64_t height, uint32_t row_height);
 
+/// Whether the rows before a line inside of a span that is seen are found by reading few lines.
+bool bk_span_is_known(const bk_span *span);
+
 /// The height of so many rows with their extras.
 uint64_t bk_spans_height(uint32_t rows, bk_span_extra extra, uint32_t row_height);
 

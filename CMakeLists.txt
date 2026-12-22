@@ -38,6 +38,7 @@ set(blinky_sources
   src/base/letter_case.c
   src/base/grapheme.c
   src/base/pool.c
+  src/base/divide.c
   src/base/sort.c
   src/base/tree.c
   src/base/tree_nodes.c
@@ -86,6 +87,7 @@ set(blinky_sources
   src/view/heights.c
   src/view/hints.c
   src/view/cursor_rows.c
+  src/view/lanes.c
   src/view/line_rows.c
   src/view/line_walk.c
   src/view/projection.c
@@ -94,6 +96,7 @@ set(blinky_sources
   src/view/row_pieces.c
   src/view/row_marks.c
   src/view/row_text.c
+  src/view/ruler.c
   src/view/frame.c
   src/view/spans.c
   src/view/vertical.c

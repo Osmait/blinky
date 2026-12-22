@@ -25,6 +25,8 @@ Each one only knows the ones before it, and each one is checked against the test
 | Rows (`row_pieces.c`) | Cuts the letters of a row into the pieces that it is painted with | `viewLineRenderer.ts` |
 | Letters of a row (`row_text.c`) | The letters of a row with its hints, and the colour of each one | `modelLineProjection.ts` |
 | Marks of a row (`row_marks.c`) | Which decorations and selections a row has, and where | `viewModelDecorations.ts` |
+| Ruler (`ruler.c`) | Where the decorations are in the ruler next to the scroll bar, joined in the fewest marks | `decorationsOverviewRuler.ts`, `overviewZoneManager.ts` |
+| Lanes (`lanes.c`) | How many glyphs are side by side in the margin | `glyphLanesModel.ts` |
 | Frame (`frame.c`) | Everything that is on the screen, and which rows changed since the last time | `viewModelImpl.ts`, `viewLines.ts` |
 
 ## Wrapping
@@ -222,3 +224,24 @@ does not count, nor the cursors and the selections. The app may keep what it dre
 A frame colours a number of lines that the app chooses. If that is not enough, the rows below have the colours of the
 state that they had before the edit, or none if they never had one, and the frame says that it is **late**: the next
 ones go on. What does not fit is counted in `left_out`, and a row that lost letters says so.
+
+## Ruler and lanes
+
+Neither keeps anything. The app asks when the version of the decorations or the height of everything changed, and gives
+the list where the marks go.
+
+**The ruler** goes over its decorations in the order of the text. A search may leave 100,000 of them, and a ruler has a
+thousand pixels, so almost all of them are painted over another one. After each mark it finds the place of the text
+where its last pixel ends, and every decoration of the same look before it is left out by comparing two numbers. Only the
+others ask where their rows are: about two for each pixel and look.
+
+| What | How much |
+| --- | --- |
+| A mark | 20 bytes, in the list of the app |
+| The last mark of each look and lane | 16 bytes × 16, on the stack. With more looks at the same time some marks are not joined |
+
+Nothing is measured for it. In a line that nobody measured, a mark is where the line would be if it was as the ones
+around it, as the scroll bar has it. When the lines are measured the height of everything changes, and the app asks again.
+
+**The lanes** come from one walk by where each decoration starts. The most lanes together are always at the start of one
+of them, so the end of the last one of each lane is all that it has to know: 8 numbers. Monaco keeps 3 bits for each line.

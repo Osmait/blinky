@@ -401,6 +401,13 @@ bk_span bk_spans_at_row(const bk_spans *spans, uint32_t row) {
     return span_of(spans, &found.item, &found.before);
 }
 
+bool bk_span_is_known(const bk_span *span) {
+    BK_ASSERT(span->lines > 0);
+    BK_ASSERT(span->kind != BK_SPAN_HIDDEN);
+    if (span->kind == BK_SPAN_EVEN) return true;
+    return span->kind == BK_SPAN_TOTAL && span->lines <= BK_SPAN_MIXED_LINES_MAX;
+}
+
 uint64_t bk_spans_height(uint32_t rows, bk_span_extra extra, uint32_t row_height) {
     BK_ASSERT(extra.rows <= rows);
     BK_ASSERT(row_height > 0);

@@ -1,6 +1,7 @@
 #include "view/vertical.h"
 
 #include "base/assert.h"
+#include "base/divide.h"
 #include "base/result.h"
 #include "base/tree_nodes.h"
 #include "base/units.h"
@@ -573,4 +574,57 @@ bk_vertical_spot bk_vertical_at(bk_projection *projection, uint64_t height) {
     BK_ASSERT(span.rows > 0);
     const uint32_t row = rows_in(projection, inside, span.rows);
     return spot_row(projection, span.row + (row < span.rows ? row : span.rows - 1U));
+}
+
+// Without measuring ------------------------------------------------------------------------------
+
+// The rows of the first lines of a span, as if all of them had the same.
+static uint32_t rows_of(const bk_span *span, uint32_t lines) {
+    BK_ASSERT(span->lines > 0);
+    BK_ASSERT(lines <= span->lines);
+    if (span->rows == span->lines) return lines;
+    return (uint32_t)bk_divide((uint64_t)span->rows * lines, span->lines).whole;
+}
+
+bool bk_vertical_guess(const bk_projection *projection, bk_line line, bk_box *box) {
+    const bk_span span = bk_spans_at_line(&projection->spans, line.at);
+    BK_ASSERT(span.kind != BK_SPAN_HIDDEN);
+    BK_ASSERT(box != NULL);
+    if (bk_span_is_known(&span)) return false;
+    const uint32_t before = line.at - span.line;
+    const uint32_t first = rows_of(&span, before);
+    const uint32_t rows = rows_of(&span, before + 1U) - first;
+    box->top = span_top(projection, &span) + ((uint64_t)first * projection->row_height);
+    box->height = (rows > 0 ? rows : 1U) * projection->row_height;
+    BK_ASSERT(box->height > 0);
+    BK_ASSERT(box->top < bk_vertical_height(projection));
+    return true;
+}
+
+bk_line bk_vertical_line_at(const bk_projection *projection, uint64_t height) {
+    const uint64_t first_height = projection->heights.first_height;
+    const uint64_t total = bk_vertical_height(projection);
+    BK_ASSERT(total > first_height);
+    uint64_t inside = height > first_height ? height - first_height : 0;
+    if (height >= total) inside = total - first_height - 1U;
+    const bk_span span = bk_spans_at_height(&projection->spans, inside, projection->row_height);
+    if (span.kind == BK_SPAN_HIDDEN) {
+        // A zone of a hidden line.
+        const uint32_t after = bk_projection_line_seen(projection, span.line, false);
+        if (after != UINT32_MAX) return (bk_line){after};
+        return (bk_line){bk_projection_line_seen(projection, span.line, true)};
+    }
+    const uint64_t own = first_height + inside - span_top(projection, &span);
+    uint32_t low = 0;
+    uint32_t high = span.lines - 1U;
+    while (low < high) {
+        const uint32_t middle = high - ((high - low) / 2U);
+        if ((uint64_t)rows_of(&span, middle) * projection->row_height <= own) {
+            low = middle;
+        } else {
+            high = middle - 1U;
+        }
+    }
+    BK_ASSERT(low < span.lines);
+    return (bk_line){span.line + low};
 }

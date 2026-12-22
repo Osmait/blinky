@@ -101,8 +101,16 @@ static uint32_t lines_measure(bk_projection *projection, uint32_t line) {
         bk_vertical_line_measure(projection, (bk_line){line});
         return line + 1U;
     }
-    const bk_reader reader = bk_document_reader(projection->document);
     const uint32_t end = span.line + span.lines;
+    if (projection->rules.row_width == 0) {
+        // Nothing wraps, so nothing has to be read.
+        const bk_spans_measure all = {
+            .line = span.line, .lines = span.lines, .rows = span.lines, .is_even = true};
+        bk_projection_unmeasure(projection, (bk_line){line});
+        bk_spans_measured(&projection->spans, &all);
+        return end;
+    }
+    const bk_reader reader = bk_document_reader(projection->document);
     bk_spans_measure measure = {.line = line, .is_even = true};
     uint32_t bytes = 0;
     uint32_t each = 0;
@@ -127,14 +135,6 @@ static uint32_t lines_measure(bk_projection *projection, uint32_t line) {
     return line + measure.lines;
 }
 
-// Whether finding a line inside of a span reads few others.
-static bool span_is_known(const bk_span *span) {
-    BK_ASSERT(span->lines > 0);
-    BK_ASSERT(span->kind != BK_SPAN_HIDDEN);
-    if (span->kind == BK_SPAN_EVEN) return true;
-    return span->kind == BK_SPAN_TOTAL && span->lines <= BK_SPAN_MIXED_LINES_MAX;
-}
-
 static uint32_t line_rows_count(bk_projection *projection, uint32_t line) {
     BK_ASSERT(projection->document != NULL);
     const bk_reader reader = bk_document_reader(projection->document);
@@ -147,11 +147,11 @@ static uint32_t line_rows_count(bk_projection *projection, uint32_t line) {
 // The first row of a line that is seen, and measures it if nobody did.
 static uint32_t line_row(bk_projection *projection, uint32_t line) {
     bk_span span = bk_spans_at_line(&projection->spans, line);
-    if (!span_is_known(&span)) {
+    if (!bk_span_is_known(&span)) {
         (void)lines_measure(projection, line);
         span = bk_spans_at_line(&projection->spans, line);
     }
-    BK_ASSERT(span_is_known(&span));
+    BK_ASSERT(bk_span_is_known(&span));
     if (span.kind == BK_SPAN_EVEN)
         return span.row + ((line - span.line) * (span.rows / span.lines));
     uint32_t row = span.row;
@@ -681,7 +681,7 @@ static seen_row row_find(bk_projection *projection, uint32_t row) {
         return (seen_row){
             .row = row, .line = span.line + (inside / each), .row_in_line = inside % each};
     }
-    if (span_is_known(&span)) {
+    if (bk_span_is_known(&span)) {
         bk_projection_found *found = &projection->found;
         const bool is_near = found->is_valid && found->measures == projection->measures &&
                              found->hides == projection->hides && found->row <= row &&

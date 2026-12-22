@@ -1,6 +1,7 @@
 #include "edit/snippet_variables.h"
 
 #include "base/assert.h"
+#include "base/divide.h"
 #include "base/memory.h"
 #include "base/result.h"
 #include "base/units.h"
@@ -172,23 +173,6 @@ bool bk_snippet_copy(
 
 // Numbers ----------------------------------------------------------------------------------------
 
-// A bit at a time: dividing 64 bits in a machine of 32 calls a function that is not of the library.
-static uint64_t variable_divide(uint64_t number, uint32_t by, uint32_t *rest) {
-    BK_ASSERT(by > 0);
-    BK_ASSERT(by <= INT32_MAX);
-    uint64_t whole = 0;
-    uint32_t left = 0;
-    for (uint32_t bit = 64; bit > 0; bit -= 1U) {
-        left = (left << 1U) | (uint32_t)((number >> (bit - 1U)) & 1U);
-        whole <<= 1U;
-        if (left < by) continue;
-        left -= by;
-        whole |= 1U;
-    }
-    *rest = left;
-    return whole;
-}
-
 // In base ten, with zeros before it up to `width`. The sign goes first.
 static bk_slice variable_number(bk_snippet_room *room, int64_t number, uint32_t width) {
     uint8_t digits[DIGITS_MAX];
@@ -197,10 +181,10 @@ static bk_slice variable_number(bk_snippet_room *room, int64_t number, uint32_t 
     uint64_t left = (uint64_t)(number < 0 ? -number : number);
     uint32_t at = DIGITS_MAX;
     while (left > 0 || at == DIGITS_MAX || DIGITS_MAX - at < width) {
-        uint32_t digit = 0;
-        left = variable_divide(left, 10, &digit);
+        const bk_divided divided = bk_divide(left, 10);
+        left = divided.whole;
         at -= 1U;
-        digits[at] = (uint8_t)('0' + digit);
+        digits[at] = (uint8_t)('0' + divided.rest);
     }
     if (number < 0) {
         BK_ASSERT(at > 0);
@@ -238,9 +222,9 @@ static bool variable_random_text(const variable_ask *ask, variable_kind kind, bk
     uint64_t bits = variable_random(&values->random[0]);
     if (kind != VARIABLE_UUID) {
         for (uint32_t at = 0; at < 6; at += 1U) {
-            uint32_t digit = 0;
-            bits = variable_divide(bits, kind == VARIABLE_RANDOM ? 10U : 16U, &digit);
-            text[at] = variable_hex(digit);
+            const bk_divided divided = bk_divide(bits, kind == VARIABLE_RANDOM ? 10U : 16U);
+            bits = divided.whole;
+            text[at] = variable_hex(divided.rest);
         }
         *value = bk_snippet_put(ask->room, (bk_name){.text = text, .size = 6});
         return true;
@@ -271,10 +255,10 @@ typedef struct variable_date {
 static int64_t floor_divide(int64_t number, uint32_t by) {
     BK_ASSERT(by > 0);
     BK_ASSERT(number > INT64_MIN);
-    uint32_t rest = 0;
-    if (number >= 0) return (int64_t)variable_divide((uint64_t)number, by, &rest);
-    const int64_t whole = (int64_t)variable_divide((uint64_t)-number, by, &rest);
-    return rest > 0 ? -whole - 1 : -whole;
+    if (number >= 0) return (int64_t)bk_divide((uint64_t)number, by).whole;
+    const bk_divided divided = bk_divide((uint64_t)-number, by);
+    const int64_t whole = (int64_t)divided.whole;
+    return divided.rest > 0 ? -whole - 1 : -whole;
 }
 
 // The calendar of `Date`, in the zone of the app. The year starts in March, so the day that some

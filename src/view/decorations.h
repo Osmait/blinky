@@ -35,7 +35,8 @@ typedef struct bk_document bk_document;
 #define BK_DECORATION_HIDE_IN_STRING (1U << 4U)
 #define BK_DECORATION_IS_PROBLEM (1U << 5U) // An error or a warning, which a view may leave out.
 #define BK_DECORATION_IS_FONT (1U << 6U)    // Another font, which a view may leave out too.
-#define BK_DECORATION_FLAGS ((1U << 7U) - 1U)
+#define BK_DECORATION_KEEPS_LANE (1U << 7U) // Every line has the lane of its glyph.
+#define BK_DECORATION_FLAGS ((1U << 8U) - 1U)
 
 typedef struct bk_decoration {
     uint32_t look;  // Of the app: how it is painted.
