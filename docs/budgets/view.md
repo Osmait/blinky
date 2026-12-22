@@ -11,6 +11,8 @@ Each one only knows the ones before it, and each one is checked against the test
 | Part | What it answers | In Monaco |
 | --- | --- | --- |
 | Wrapping (`wrapping.c`) | Where a line is cut into rows | `monospaceLineBreaksComputer.ts` |
+| Hints (`hints.c`) | Text that is seen and is not in the document, over marks that follow it | `LineInjectedText` |
+| One walk (`line_walk.c`) | Reads a line of the document with its hints, and cuts it with the wrapping | `ILineBreaksComputer` |
 | One line (`line_rows.c`) | From a place of the text to a row of its line and back, with the text of the hints in the middle | `modelLineProjectionData.ts` |
 | Spans (`spans.c`) | How many rows each line has, from a line to its first row and back, and heights. It only counts | `viewModelLines.ts`, `linesLayout.ts` |
 | Projection | What a line says: it measures the lines, with folds and hints, in steps | `viewModelLines.ts` |
@@ -56,6 +58,25 @@ each cursor.
 A cut is in two places at once, the end of a row and the start of the next one, and so is a hint. An **affinity** says
 which one: the cursor goes left of it when it moves left. Monaco counts the blanks at the start of a wrapped row as
 columns where the cursor cannot be; here they are not places, only a width.
+
+## Hints
+
+The text of all of them is in one block, one after the other, with 8 bytes before each one that say whose it is. When
+it is full, what was removed is squeezed out, which costs as much as copying all of it.
+
+| What | How much |
+| --- | --- |
+| A hint | 40 bytes of its mark, 24 of its own, and 8 to find the ones of a line in order |
+| Its text | Its bytes, up to a multiple of 8, and 8 more |
+
+In one place, the ones that go before a mark are seen first, and then the one that came first, as in Monaco. One that is
+as wide as the app says is never cut, also without letters.
+
+## One walk
+
+The state of a walk is 80 bytes and owns nothing, so it can be copied to go on from there. Most lines fit in one row,
+and that is known without walking them: a letter never takes more than a narrow one for each of its bytes, except a tab
+and the other control letters, which are counted.
 
 ## Spans of lines
 

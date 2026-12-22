@@ -1,0 +1,57 @@
+// Goes over one line, with the text of its hints in the middle, and says where each of its rows
+// ends. It keeps no text: a walk is copied to go on later from there, so a very long line can be
+// measured in steps, or from the middle.
+#pragma once
+
+#include "text/reader.h"
+#include "view/hints.h"
+#include "view/wrapping.h"
+
+#include <stdbool.h>
+#include <stdint.h>
+
+/// How the lines of a view wrap.
+typedef struct bk_line_rules {
+    bk_wrapping_letters letters;
+    bk_wrapping_widths widths;
+    bk_wrapping_indent indent;
+    uint64_t row_width; // Zero if lines never wrap.
+    bool is_keeping_words;
+    bool is_cutting_escaped;
+} bk_line_rules;
+
+/// A line, and what is needed to read it. It is valid until the text or the hints change.
+typedef struct bk_line_source {
+    const bk_line_rules *rules;
+    const bk_reader *reader;
+    const bk_hints *hints;
+    const bk_hint_place *places; // The hints of the line, in order.
+    uint32_t places_count;
+    uint32_t start; // Bytes of the text. The end is without the line break.
+    uint32_t end;
+    uint32_t hint_bytes; // Of all its hints.
+    bk_wrapping_options wrapping;
+} bk_line_source;
+
+typedef struct bk_line_walk {
+    bk_wrapping wrapping;
+    uint32_t text_at; // The next letter, in the line without hints.
+    uint32_t hint;    // The next one.
+    uint32_t hint_at; // How much of it is behind.
+    uint32_t at;      // The byte of the line with its hints.
+} bk_line_walk;
+
+/// Looks at how the line starts. `hints` finds the ones of the line, and they stay in the source.
+bk_line_source bk_line_source_open(
+    const bk_line_rules *rules, const bk_reader *reader, bk_hints *hints, bk_line line);
+
+/// Whether the line has one row for sure. It costs much less than a walk, and most lines have it.
+bool bk_line_is_one_row(const bk_line_source *source);
+
+bk_line_walk bk_line_walk_begin(const bk_line_source *source);
+
+/// Goes to the end of the next row, or false if the line ends before: the rest is the last row. It
+/// is also false after `letters_max` letters, and then `is_over` says that there are more.
+bool bk_line_walk_next(
+    const bk_line_source *source, bk_line_walk *walk, uint32_t letters_max, bk_wrapping_cut *cut);
+bool bk_line_walk_is_over(const bk_line_source *source, const bk_line_walk *walk);
