@@ -27,12 +27,19 @@ bool bk_columns_is_emoji(uint32_t point) {
     return is_emoji;
 }
 
+bool bk_columns_is_full_width(uint32_t point) {
+    BK_ASSERT(point <= 0x10FFFFU);
+    const bool is_full = (point >= 0x2E80U && point <= 0xD7AFU) ||
+                         (point >= 0xF900U && point <= 0xFAFFU) ||
+                         (point >= 0xFF01U && point <= 0xFF5EU) ||
+                         (point >= 0xFFE0U && point <= 0xFFE6U);
+    if (is_full) BK_ASSERT(point > 0xFFU);
+    return is_full;
+}
+
 bool bk_columns_is_wide(uint32_t point) {
     BK_ASSERT(point <= 0x10FFFFU);
-    const bool is_east_asian = (point >= 0x2E80U && point <= 0xD7AFU) ||
-                               (point >= 0xF900U && point <= 0xFAFFU) ||
-                               (point >= 0xFF01U && point <= 0xFF5EU) ||
-                               (point >= 0xFFE0U && point <= 0xFFE6U);
+    const bool is_east_asian = bk_columns_is_full_width(point);
     const bool is_emoji = bk_columns_is_emoji(point);
     if (is_east_asian) BK_ASSERT(!is_emoji);
     return is_east_asian || is_emoji;

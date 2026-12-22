@@ -11,6 +11,9 @@
 /// `isEmojiImprecise` of Monaco: most emoji, and some letters that are not.
 bool bk_columns_is_emoji(uint32_t point);
 
+/// `isFullWidthCharacter` of Monaco: a wide letter of East Asia. An emoji is not one.
+bool bk_columns_is_full_width(uint32_t point);
+
 /// Whether a letter takes two columns: of East Asia, and most emoji. The ranges of Monaco, not the
 /// ones of Unicode.
 bool bk_columns_is_wide(uint32_t point);
