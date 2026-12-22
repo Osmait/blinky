@@ -13,6 +13,7 @@ Each one only knows the ones before it, and each one is checked against the test
 | Wrapping (`wrapping.c`) | Where a line is cut into rows | `monospaceLineBreaksComputer.ts` |
 | Hints (`hints.c`) | Text that is seen and is not in the document, over marks that follow it | `LineInjectedText` |
 | One walk (`line_walk.c`) | Reads a line of the document with its hints, and cuts it with the wrapping | `ILineBreaksComputer` |
+| Projection (`projection.c`) | Joins them: from a place of the text to a row and back, with hidden lines | `ViewModelLinesFromProjectedModel` |
 | One line (`line_rows.c`) | From a place of the text to a row of its line and back, with the text of the hints in the middle | `modelLineProjectionData.ts` |
 | Spans (`spans.c`) | How many rows each line has, from a line to its first row and back, and heights. It only counts | `viewModelLines.ts`, `linesLayout.ts` |
 | Projection | What a line says: it measures the lines, with folds and hints, in steps | `viewModelLines.ts` |
@@ -112,3 +113,19 @@ A new width adds one to the epoch. The number has 14 bits, and after 16,383 widt
 
 It is checked against an array of lines, with so few nodes that it has to make room all the time, in a test and in a
 fuzzer.
+
+## Projection
+
+It owns the spans, the hints and the rows of one line: the last one that somebody looked at.
+
+| What | How much |
+| --- | --- |
+| The rows of a line | 256 of them, of 16 bytes each |
+| The hints of a line | 16 bytes for each hint that there may be in the document |
+
+A line may have more than 256 rows. Then only the ones around what was asked are kept, and going to others reads the
+line from its start: it costs as much as the line is long. The list of places to go on from, one for each 4 KiB, is not
+written yet.
+
+Lines are measured when somebody looks at them, or by steps of 8 KiB of text. Until then their rows are a guess, so a
+number of row may change without an edit. What the view keeps is a place of the text.

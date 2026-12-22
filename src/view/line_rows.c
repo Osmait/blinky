@@ -7,7 +7,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-// Inside of this file, `joined` is a byte of the line with its hints.
+// `joined` is a byte of the line with its hints.
 
 static uint32_t rows_start(const bk_line_rows *rows, uint32_t row) {
     BK_ASSERT(rows->rows_count > 0);
@@ -94,18 +94,30 @@ static uint32_t joined_at(const bk_line_rows *rows, bk_row_place place) {
     return rows_start(rows, place.row) + place.at;
 }
 
-bk_row_place bk_line_rows_place(const bk_line_rows *rows, uint32_t at, bk_affinity affinity) {
+uint32_t bk_line_rows_join(const bk_line_rows *rows, uint32_t at, bk_affinity affinity) {
     BK_ASSERT(affinity <= BK_AFFINITY_RIGHT_OF_HINT);
-    BK_ASSERT(rows->rows_count > 0);
     const uint32_t hints = hints_before(rows, at, affinity == BK_AFFINITY_RIGHT);
     uint32_t added = 0;
     if (hints > 0) added = rows->hints[hints - 1U].before + rows->hints[hints - 1U].bytes;
     BK_ASSERT(at <= UINT32_MAX - added);
-    return joined_place(rows, at + added, affinity);
+    return at + added;
+}
+
+bk_row_place bk_line_rows_place(const bk_line_rows *rows, uint32_t at, bk_affinity affinity) {
+    BK_ASSERT(rows->rows_count > 0);
+    BK_ASSERT(at <= rows->cuts[rows->rows_count - 1U].at);
+    return joined_place(rows, bk_line_rows_join(rows, at, affinity), affinity);
 }
 
 uint32_t bk_line_rows_text_at(const bk_line_rows *rows, bk_row_place place) {
     const uint32_t joined = joined_at(rows, place);
+    const uint32_t at = bk_line_rows_split(rows, joined);
+    BK_ASSERT(at <= joined);
+    return at;
+}
+
+uint32_t bk_line_rows_split(const bk_line_rows *rows, uint32_t joined) {
+    BK_ASSERT(rows->hints != NULL || rows->hints_count == 0);
     const uint32_t hint = hints_ending_after(rows, joined);
     BK_ASSERT(hint <= rows->hints_count);
     if (hint < rows->hints_count && hint_start(rows, hint) <= joined) return rows->hints[hint].at;
@@ -117,7 +129,11 @@ uint32_t bk_line_rows_text_at(const bk_line_rows *rows, bk_row_place place) {
 
 uint32_t bk_line_rows_hint(const bk_line_rows *rows, bk_row_place place) {
     BK_ASSERT(place.row < rows->rows_count);
-    const uint32_t joined = joined_at(rows, place);
+    return bk_line_rows_hint_at(rows, joined_at(rows, place));
+}
+
+uint32_t bk_line_rows_hint_at(const bk_line_rows *rows, uint32_t joined) {
+    BK_ASSERT(rows->hints != NULL || rows->hints_count == 0);
     const uint32_t hint = hints_ending_after(rows, joined);
     BK_ASSERT(hint <= rows->hints_count);
     if (hint == rows->hints_count || hint_start(rows, hint) > joined) return BK_LINE_ROWS_NO_HINT;
@@ -150,6 +166,7 @@ static uint32_t hint_stop(const bk_line_rows *rows, uint32_t hint, uint32_t join
         result -= before->bytes;
         if (hint_stops_left(before)) break;
     }
+    BK_ASSERT(result <= joined);
     return result;
 }
 
@@ -167,16 +184,22 @@ static uint32_t hint_leave(
     return hint_start(rows, hints_before(rows, at, false));
 }
 
+uint32_t bk_line_rows_leave(const bk_line_rows *rows, uint32_t joined, bk_affinity affinity) {
+    BK_ASSERT(affinity <= BK_AFFINITY_RIGHT_OF_HINT);
+    const uint32_t hint = bk_line_rows_hint_at(rows, joined);
+    if (hint == BK_LINE_ROWS_NO_HINT) return joined;
+    BK_ASSERT(hint < rows->hints_count);
+    BK_ASSERT(joined <= hint_end(rows, hint));
+    return hint_leave(rows, hint, joined, affinity);
+}
+
 bk_row_place bk_line_rows_stop(const bk_line_rows *rows, bk_row_place place, bk_affinity affinity) {
     BK_ASSERT(affinity <= BK_AFFINITY_RIGHT_OF_HINT);
     BK_ASSERT(place.row < rows->rows_count);
     BK_ASSERT(place.at <= bk_line_rows_bytes(rows, place.row));
-    const uint32_t hint = bk_line_rows_hint(rows, place);
-    if (hint != BK_LINE_ROWS_NO_HINT) {
-        const uint32_t joined = joined_at(rows, place);
-        const uint32_t left = hint_leave(rows, hint, joined, affinity);
-        if (left != joined) return joined_place(rows, left, affinity);
-    }
+    const uint32_t joined = joined_at(rows, place);
+    const uint32_t left = bk_line_rows_leave(rows, joined, affinity);
+    if (left != joined) return joined_place(rows, left, affinity);
     if (affinity == BK_AFFINITY_LEFT && place.row > 0 && place.at == 0) {
         const uint32_t row = place.row - 1U;
         return (bk_row_place){.row = row, .at = bk_line_rows_bytes(rows, row)};

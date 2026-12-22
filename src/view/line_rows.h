@@ -64,3 +64,10 @@ bk_row_place bk_line_rows_stop(const bk_line_rows *rows, bk_row_place place, bk_
 
 /// The hint at a place, also at its ends, or `BK_LINE_ROWS_NO_HINT`.
 uint32_t bk_line_rows_hint(const bk_line_rows *rows, bk_row_place place);
+
+/// The same without rows, for whoever finds them in another way: `joined` is a byte of the line
+/// with its hints, and only the hints of `rows` are read.
+uint32_t bk_line_rows_join(const bk_line_rows *rows, uint32_t at, bk_affinity affinity);
+uint32_t bk_line_rows_split(const bk_line_rows *rows, uint32_t joined);
+uint32_t bk_line_rows_hint_at(const bk_line_rows *rows, uint32_t joined);
+uint32_t bk_line_rows_leave(const bk_line_rows *rows, uint32_t joined, bk_affinity affinity);

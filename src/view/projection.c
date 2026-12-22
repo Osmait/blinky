@@ -1,0 +1,544 @@
+#include "view/projection.h"
+
+#include "base/arena.h"
+#include "base/assert.h"
+#include "base/result.h"
+#include "base/tree_nodes.h"
+#include "base/units.h"
+#include "text/blocks.h"
+#include "text/change.h"
+#include "text/document.h"
+#include "text/followers.h"
+#include "text/marks.h"
+#include "text/positions.h"
+#include "text/reader.h"
+#include "view/hints.h"
+#include "view/line_rows.h"
+#include "view/line_walk.h"
+#include "view/spans.h"
+#include "view/wrapping.h"
+
+#include <stdalign.h>
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+
+// One step of measuring reads up to so many bytes, and one line more.
+#define STEP_BYTES 8192U
+
+// Measuring --------------------------------------------------------------------------------------
+
+static uint32_t source_rows(const bk_line_source *source) {
+    BK_ASSERT(source->start <= source->end);
+    if (bk_line_is_one_row(source)) return 1;
+    bk_line_walk walk = bk_line_walk_begin(source);
+    uint32_t rows = 1;
+    bk_wrapping_cut cut;
+    while (bk_line_walk_next(source, &walk, UINT32_MAX, &cut)) rows += 1;
+    BK_ASSERT(bk_line_walk_is_over(source, &walk));
+    return rows;
+}
+
+// Some lines from one on that are seen, up to the end of its span. Gives the next one.
+static uint32_t lines_measure(bk_projection *projection, uint32_t line) {
+    const bk_span span = bk_spans_at_line(&projection->spans, line);
+    BK_ASSERT(span.kind != BK_SPAN_HIDDEN);
+    const bk_reader reader = bk_document_reader(projection->document);
+    const uint32_t end = span.line + span.lines;
+    bk_spans_measure measure = {.line = line, .is_even = true};
+    uint32_t bytes = 0;
+    uint32_t each = 0;
+    while (line + measure.lines < end && bytes < STEP_BYTES) {
+        const bk_line_source source = bk_line_source_open(
+            &projection->rules, &reader, &projection->hints, (bk_line){line + measure.lines});
+        const uint32_t rows = source_rows(&source);
+        if (measure.lines == 0) each = rows;
+        const bool is_even = measure.is_even && rows == each;
+        const bool is_small = measure.lines < BK_SPAN_MIXED_LINES_MAX &&
+                              measure.rows + rows <= BK_SPAN_MIXED_ROWS_MAX;
+        // The lines before it are even, or are already as many as may go together.
+        if (measure.lines > 0 && !is_even && !is_small) break;
+        measure.is_even = is_even;
+        measure.rows += rows;
+        measure.lines += 1;
+        bytes += source.end - source.start + source.hint_bytes + 1U;
+    }
+    BK_ASSERT(measure.lines > 0);
+    bk_spans_measured(&projection->spans, &measure);
+    return line + measure.lines;
+}
+
+// Whether finding a line inside of a span reads few others.
+static bool span_is_known(const bk_span *span) {
+    BK_ASSERT(span->lines > 0);
+    BK_ASSERT(span->kind != BK_SPAN_HIDDEN);
+    if (span->kind == BK_SPAN_EVEN) return true;
+    return span->kind == BK_SPAN_TOTAL && span->lines <= BK_SPAN_MIXED_LINES_MAX;
+}
+
+static uint32_t line_rows_count(bk_projection *projection, uint32_t line) {
+    BK_ASSERT(projection->document != NULL);
+    const bk_reader reader = bk_document_reader(projection->document);
+    const bk_line_source source = bk_line_source_open(
+        &projection->rules, &reader, &projection->hints, (bk_line){line});
+    BK_ASSERT(source.start <= source.end);
+    return source_rows(&source);
+}
+
+// The first row of a line that is seen, and measures it if nobody did.
+static uint32_t line_row(bk_projection *projection, uint32_t line) {
+    bk_span span = bk_spans_at_line(&projection->spans, line);
+    if (!span_is_known(&span)) {
+        (void)lines_measure(projection, line);
+        span = bk_spans_at_line(&projection->spans, line);
+    }
+    BK_ASSERT(span_is_known(&span));
+    if (span.kind == BK_SPAN_EVEN)
+        return span.row + ((line - span.line) * (span.rows / span.lines));
+    uint32_t row = span.row;
+    for (uint32_t before = span.line; before < line; before += 1) {
+        row += line_rows_count(projection, before);
+    }
+    BK_ASSERT(row < span.row + span.rows);
+    return row;
+}
+
+// One line ---------------------------------------------------------------------------------------
+
+static void line_hints_load(bk_projection *projection, const bk_line_source *source) {
+    BK_ASSERT(source->places_count <= projection->hints.marks.count_max);
+    uint32_t before = 0;
+    for (uint32_t index = 0; index < source->places_count; index += 1) {
+        const bk_hint_place place = source->places[index];
+        const bk_hint_entry *entry = bk_hints_entry(source->hints, place.index);
+        projection->row_hints[index] = (bk_row_hint){.at = place.at - source->start,
+            .before = before,
+            .bytes = entry->bytes,
+            .stops = (bk_hint_stops)entry->stops};
+        before += entry->bytes;
+    }
+    BK_ASSERT(before == source->hint_bytes);
+}
+
+// What somebody looks for in a line: one of its rows, or a byte with its hints.
+typedef struct line_goal {
+    uint32_t row;
+    uint32_t joined;
+    bk_affinity affinity; // Where two rows meet, a byte is in the second one unless it is left.
+    bool is_row;
+} line_goal;
+
+static bool line_has(const bk_projection_line *own, const bk_wrapping_cut *cuts, line_goal goal) {
+    const uint32_t count = own->rows.rows_count;
+    BK_ASSERT(count <= BK_PROJECTION_ROWS);
+    BK_ASSERT(goal.affinity <= BK_AFFINITY_RIGHT_OF_HINT);
+    if (count == 0) return false;
+    if (goal.is_row) return goal.row >= own->first && goal.row - own->first < count;
+    const uint32_t end = cuts[count - 1U].at;
+    const bool is_left = goal.affinity == BK_AFFINITY_LEFT;
+    if (goal.joined < own->joined || goal.joined > end) return false;
+    if (goal.joined == own->joined && is_left && own->first > 0) return false;
+    return goal.joined < end || is_left || own->has_end;
+}
+
+static void line_cut_add(bk_projection *projection, uint32_t at) {
+    bk_projection_line *own = &projection->line;
+    BK_ASSERT(!own->has_end);
+    if (own->rows.rows_count == BK_PROJECTION_ROWS) {
+        own->first += BK_PROJECTION_ROWS;
+        own->joined = projection->cuts[BK_PROJECTION_ROWS - 1U].at;
+        own->rows.rows_count = 0;
+    }
+    BK_ASSERT(at >= own->joined);
+    projection->cuts[own->rows.rows_count] = (bk_wrapping_cut){.at = at};
+    own->rows.rows_count += 1;
+}
+
+// Leaves in `line` the rows that have what somebody looks for, which exists.
+static void line_load(bk_projection *projection, uint32_t line, line_goal goal) {
+    bk_projection_line *own = &projection->line;
+    if (own->is_valid && own->line == line && line_has(own, projection->cuts, goal)) return;
+    const bk_reader reader = bk_document_reader(projection->document);
+    const bk_line_source source = bk_line_source_open(
+        &projection->rules, &reader, &projection->hints, (bk_line){line});
+    line_hints_load(projection, &source);
+    *own = (bk_projection_line){
+        .is_valid = true,
+        .line = line,
+        .start = source.start,
+        .end = source.end,
+        .start_width = source.wrapping.start_width,
+        .rows = {.hints = projection->row_hints,
+            .cuts = projection->cuts,
+            .hints_count = source.places_count},
+    };
+    bool is_over = bk_line_is_one_row(&source);
+    bk_line_walk walk = {.at = 0};
+    if (!is_over) walk = bk_line_walk_begin(&source);
+    bk_wrapping_cut cut;
+    while (!is_over) {
+        // Full, and with what was asked: the rest of the line is not read.
+        const bool is_full = own->rows.rows_count == BK_PROJECTION_ROWS;
+        if (is_full && line_has(own, projection->cuts, goal)) return;
+        is_over = !bk_line_walk_next(&source, &walk, UINT32_MAX, &cut);
+        if (!is_over) line_cut_add(projection, cut.at);
+    }
+    line_cut_add(projection, source.end - source.start + source.hint_bytes);
+    own->has_end = true;
+    BK_ASSERT(line_has(own, projection->cuts, goal));
+}
+
+// Where the row starts in its line with hints. It is one of the ones in `line`.
+static uint32_t line_row_start(const bk_projection_line *own, uint32_t row) {
+    BK_ASSERT(own->is_valid);
+    BK_ASSERT(row >= own->first);
+    const uint32_t index = row - own->first;
+    BK_ASSERT(index < own->rows.rows_count);
+    return index == 0 ? own->joined : own->rows.cuts[index - 1U].at;
+}
+
+static uint32_t line_row_end(const bk_projection_line *own, uint32_t row) {
+    BK_ASSERT(own->is_valid);
+    BK_ASSERT(row >= own->first);
+    BK_ASSERT(row - own->first < own->rows.rows_count);
+    return own->rows.cuts[row - own->first].at;
+}
+
+// The row of a byte of the line with its hints, and where it is in it.
+static bk_row_place line_place_of(
+    bk_projection *projection, uint32_t line, uint32_t joined, bk_affinity affinity) {
+    const line_goal goal = {.joined = joined, .affinity = affinity};
+    line_load(projection, line, goal);
+    const bk_projection_line *own = &projection->line;
+    BK_ASSERT(own->line == line);
+    uint32_t low = 0;
+    uint32_t high = own->rows.rows_count - 1U;
+    while (low < high) {
+        const uint32_t middle = low + ((high - low) / 2U);
+        const uint32_t end = own->rows.cuts[middle].at;
+        if (end < joined || (end == joined && affinity != BK_AFFINITY_LEFT)) {
+            low = middle + 1U;
+        } else {
+            high = middle;
+        }
+    }
+    const uint32_t row = own->first + low;
+    BK_ASSERT(joined >= line_row_start(own, row));
+    return (bk_row_place){.row = row, .at = joined - line_row_start(own, row)};
+}
+
+// The object -------------------------------------------------------------------------------------
+
+bk_projection bk_projection_create(bk_arena *arena, const bk_projection_limits *limits) {
+    BK_ASSERT(limits->spans_max > 0);
+    BK_ASSERT(limits->hints_max <= BK_MARKS_MAX);
+    return (bk_projection){
+        .spans = bk_spans_create(arena, limits->spans_max),
+        .hints = bk_hints_create(arena, limits->hints_max, limits->hint_text_max),
+        .cuts = bk_arena_take(
+            arena, sizeof(bk_wrapping_cut) * BK_PROJECTION_ROWS, alignof(bk_wrapping_cut)),
+        .row_hints = bk_arena_take(
+            arena, (uint64_t)sizeof(bk_row_hint) * limits->hints_max, alignof(bk_row_hint)),
+    };
+}
+
+static void projection_forget(bk_projection *projection, uint32_t line) {
+    BK_ASSERT(projection->document != NULL);
+    projection->line.is_valid = false;
+    // Its span may start before it, and it was cut.
+    const uint32_t start = bk_spans_at_line(&projection->spans, line).line;
+    BK_ASSERT(start <= line);
+    if (projection->measured > start) projection->measured = start;
+}
+
+static void projection_leave(
+    void *context, const bk_reader *reader, const bk_change *change, bool moves_all) {
+    bk_projection *projection = context;
+    BK_ASSERT(reader != NULL);
+    BK_ASSERT(change->start.of[BK_SUM_BREAKS] < bk_spans_total(&projection->spans).lines);
+    (void)moves_all;
+    projection_forget(projection, change->start.of[BK_SUM_BREAKS]);
+}
+
+static void projection_follow(void *context, const bk_reader *reader, const bk_change *change) {
+    bk_projection *projection = context;
+    const uint32_t line = change->start.of[BK_SUM_BREAKS];
+    const uint32_t removed = change->end_old.of[BK_SUM_BREAKS] - line;
+    const uint32_t added = change->end_new.of[BK_SUM_BREAKS] - line;
+    BK_ASSERT(!projection->line.is_valid);
+    bk_spans_lines_change(&projection->spans, line, removed, added);
+    BK_ASSERT(bk_spans_total(&projection->spans).lines == bk_line_count(reader));
+    // The only lines that were seen may be the ones that went away.
+    if (bk_spans_total(&projection->spans).rows == 0) {
+        bk_projection_show(projection, (bk_line){0}, bk_line_count(reader));
+    }
+}
+
+bk_result bk_projection_attach(
+    bk_projection *projection, bk_document *document, const bk_line_rules *rules) {
+    BK_ASSERT(projection->document == NULL);
+    BK_ASSERT(rules->widths.narrow > 0);
+    // The hints go first: when the lines are looked at, they are already in their new place.
+    bk_result result = bk_marks_attach(&projection->hints.marks, document);
+    if (result != BK_OK) return result;
+    const bk_follower follower = {
+        .context = projection, .leave = projection_leave, .follow = projection_follow};
+    result = bk_followers_add(document, &follower);
+    if (result != BK_OK) {
+        bk_marks_detach(&projection->hints.marks, document);
+        return result;
+    }
+    projection->document = document;
+    projection->rules = *rules;
+    const bk_reader reader = bk_document_reader(document);
+    bk_spans_open(&projection->spans, bk_line_count(&reader));
+    projection->measured = 0;
+    projection->line.is_valid = false;
+    return BK_OK;
+}
+
+void bk_projection_detach(bk_projection *projection) {
+    BK_ASSERT(projection != NULL);
+    BK_ASSERT(projection->document != NULL);
+    bk_followers_remove(projection->document, projection);
+    bk_marks_detach(&projection->hints.marks, projection->document);
+    projection->document = NULL;
+}
+
+void bk_projection_rules_set(bk_projection *projection, const bk_line_rules *rules) {
+    BK_ASSERT(projection->document != NULL);
+    BK_ASSERT(rules->widths.narrow > 0);
+    projection->rules = *rules;
+    projection->measured = 0;
+    projection->line.is_valid = false;
+    bk_spans_stale(&projection->spans);
+}
+
+bool bk_projection_step(bk_projection *projection) {
+    BK_ASSERT(projection->document != NULL);
+    const uint32_t lines = bk_spans_total(&projection->spans).lines;
+    BK_ASSERT(projection->measured <= lines);
+    // Spans that are known cost little, but there may be many.
+    for (uint32_t skipped = 0; skipped < 64 && projection->measured < lines; skipped += 1) {
+        const bk_span span = bk_spans_at_line(&projection->spans, projection->measured);
+        if (span.kind == BK_SPAN_GUESS) {
+            projection->measured = lines_measure(projection, projection->measured);
+            break;
+        }
+        projection->measured = span.line + span.lines;
+    }
+    return projection->measured < lines;
+}
+
+uint32_t bk_projection_rows(const bk_projection *projection) {
+    const bk_span total = bk_spans_total(&projection->spans);
+    BK_ASSERT(total.rows > 0);
+    BK_ASSERT(total.lines > 0);
+    return total.rows;
+}
+
+// Hidden lines -----------------------------------------------------------------------------------
+
+bool bk_projection_is_seen(const bk_projection *projection, bk_line line) {
+    BK_ASSERT(projection->document != NULL);
+    BK_ASSERT(line.at < bk_spans_total(&projection->spans).lines);
+    return bk_spans_at_line(&projection->spans, line.at).kind != BK_SPAN_HIDDEN;
+}
+
+bk_result bk_projection_hide(bk_projection *projection, bk_line line, uint32_t lines) {
+    const uint32_t total = bk_spans_total(&projection->spans).lines;
+    BK_ASSERT(line.at < total);
+    BK_ASSERT(lines <= total - line.at);
+    if (lines == 0) return BK_OK;
+    // Rows of the lines before and after the ones that go.
+    const bk_span first = bk_spans_at_line(&projection->spans, line.at);
+    const uint32_t end = line.at + lines;
+    bool is_some_seen = first.row > 0 || (first.kind != BK_SPAN_HIDDEN && first.line < line.at);
+    if (!is_some_seen && end < total) {
+        const bk_span last = bk_spans_at_line(&projection->spans, end);
+        const uint32_t rows = bk_spans_total(&projection->spans).rows;
+        is_some_seen = last.kind != BK_SPAN_HIDDEN || last.row < rows;
+    }
+    if (!is_some_seen) return BK_INVALID;
+    projection_forget(projection, line.at);
+    bk_spans_hide(&projection->spans, line.at, lines);
+    return BK_OK;
+}
+
+void bk_projection_show(bk_projection *projection, bk_line line, uint32_t lines) {
+    BK_ASSERT(line.at < bk_spans_total(&projection->spans).lines);
+    BK_ASSERT(lines <= bk_spans_total(&projection->spans).lines - line.at);
+    if (lines == 0) return;
+    projection_forget(projection, line.at);
+    bk_spans_show(&projection->spans, line.at, lines);
+}
+
+// Hints ------------------------------------------------------------------------------------------
+
+// The lines that a hint is in, or was: where its mark starts or ends.
+static void hint_forget(bk_projection *projection, bk_mark hint) {
+    const bk_mark_range range = bk_marks_range(&projection->hints.marks, hint);
+    const bool is_after = bk_hints_entry(&projection->hints, hint.index)->is_after;
+    const bk_reader reader = bk_document_reader(projection->document);
+    const bk_byte place = {is_after ? range.end : range.start};
+    const uint32_t line = bk_reader_place(&reader, place).of[BK_SUM_BREAKS];
+    BK_ASSERT(line < bk_spans_total(&projection->spans).lines);
+    projection_forget(projection, line);
+    bk_spans_lines_change(&projection->spans, line, 0, 0);
+    BK_ASSERT(!projection->line.is_valid);
+}
+
+bk_result bk_projection_hint_add(
+    bk_projection *projection, const bk_hint_options *options, bk_mark *added) {
+    BK_ASSERT(projection->document != NULL);
+    BK_ASSERT(options != NULL);
+    const bk_result result = bk_hints_add(&projection->hints, options, added);
+    if (result == BK_OK) hint_forget(projection, *added);
+    return result;
+}
+
+void bk_projection_hint_remove(bk_projection *projection, bk_mark hint) {
+    BK_ASSERT(projection->document != NULL);
+    BK_ASSERT(bk_marks_is_used(&projection->hints.marks, hint));
+    hint_forget(projection, hint);
+    bk_hints_remove(&projection->hints, hint);
+}
+
+// Places -----------------------------------------------------------------------------------------
+
+// The last line that is seen before a hidden one, or `UINT32_MAX`.
+static uint32_t line_seen_before(const bk_projection *projection, uint32_t line) {
+    uint32_t end = line + 1U;
+    while (end > 0) {
+        const bk_span span = bk_spans_at_line(&projection->spans, end - 1U);
+        BK_ASSERT(span.line < end);
+        if (span.kind != BK_SPAN_HIDDEN) return end - 1U;
+        end = span.line;
+    }
+    BK_ASSERT(end == 0);
+    return UINT32_MAX;
+}
+
+bk_view_place bk_projection_place_of(
+    bk_projection *projection, bk_byte place, bk_affinity affinity) {
+    BK_ASSERT(projection->document != NULL);
+    BK_ASSERT(affinity <= BK_AFFINITY_RIGHT_OF_HINT);
+    const bk_reader reader = bk_document_reader(projection->document);
+    const uint32_t line = bk_reader_place(&reader, place).of[BK_SUM_BREAKS];
+    const uint32_t seen = line_seen_before(projection, line);
+    // Everything before is hidden too. Monaco goes to its first row, whatever it has.
+    if (seen == UINT32_MAX) return (bk_view_place){.row = 0, .at = 0};
+    const bk_projection_line *own = &projection->line;
+    // Any of its rows has all the hints.
+    if (!own->is_valid || own->line != seen) {
+        line_load(projection, seen, (line_goal){.is_row = true, .row = 0});
+    }
+    // After it there is only its line break, or the lines that are hidden.
+    const uint32_t byte = place.at < own->end ? place.at : own->end;
+    BK_ASSERT(byte >= own->start);
+    const uint32_t joined = bk_line_rows_join(&own->rows, byte - own->start, affinity);
+    const bk_row_place found = line_place_of(projection, seen, joined, affinity);
+    return (bk_view_place){.row = line_row(projection, seen) + found.row, .at = found.at};
+}
+
+typedef struct seen_row {
+    uint32_t row; // Of the view.
+    uint32_t line;
+    uint32_t row_in_line;
+} seen_row;
+
+// As far in the lines as `row` is in the rows.
+static uint32_t line_guess(uint32_t row, uint32_t rows, uint32_t lines) {
+    BK_ASSERT(row < rows);
+    BK_ASSERT(lines > 0);
+    BK_ASSERT(lines <= BK_SPAN_LINES_MAX);
+    if (rows == lines) return row;
+    // With 16 bits the product fits. It is a guess, so what is lost does not matter.
+    while (rows > UINT16_MAX) {
+        rows /= 2U;
+        row /= 2U;
+    }
+    const uint32_t line = row * lines / rows;
+    return line < lines ? line : lines - 1U;
+}
+
+// The line of a row. If it is in a guess, the line that may have it is measured, and the answer is
+// the row of that line that is closest.
+static seen_row row_find(bk_projection *projection, uint32_t row) {
+    BK_ASSERT(row < bk_projection_rows(projection));
+    bk_span span = bk_spans_at_row(&projection->spans, row);
+    BK_ASSERT(span.kind != BK_SPAN_HIDDEN);
+    if (span.kind == BK_SPAN_EVEN) {
+        const uint32_t each = span.rows / span.lines;
+        const uint32_t inside = row - span.row;
+        return (seen_row){
+            .row = row, .line = span.line + (inside / each), .row_in_line = inside % each};
+    }
+    if (span_is_known(&span)) {
+        uint32_t line = span.line;
+        uint32_t first = span.row;
+        uint32_t rows = line_rows_count(projection, line);
+        while (first + rows <= row) {
+            first += rows;
+            line += 1;
+            BK_ASSERT(line < span.line + span.lines);
+            rows = line_rows_count(projection, line);
+        }
+        return (seen_row){.row = row, .line = line, .row_in_line = row - first};
+    }
+    const uint32_t line = span.line + line_guess(row - span.row, span.rows, span.lines);
+    const uint32_t first = line_row(projection, line);
+    const uint32_t rows = line_rows_count(projection, line);
+    uint32_t in_line = row > first ? row - first : 0;
+    if (in_line >= rows) in_line = rows - 1U;
+    return (seen_row){.row = first + in_line, .line = line, .row_in_line = in_line};
+}
+
+bk_view_row bk_projection_row(bk_projection *projection, uint32_t row) {
+    const seen_row found = row_find(projection, row);
+    line_load(projection, found.line, (line_goal){.is_row = true, .row = found.row_in_line});
+    const bk_projection_line *own = &projection->line;
+    BK_ASSERT(own->line == found.line);
+    const uint32_t start = line_row_start(own, found.row_in_line);
+    const uint32_t end = line_row_end(own, found.row_in_line);
+    BK_ASSERT(start <= end);
+    const uint32_t row_last = own->first + own->rows.rows_count - 1U;
+    return (bk_view_row){
+        .row = found.row,
+        .line = found.line,
+        .row_in_line = found.row_in_line,
+        .bytes = end - start,
+        .start_width = found.row_in_line > 0 ? own->start_width : 0,
+        .is_last = own->has_end && found.row_in_line == row_last,
+    };
+}
+
+bk_byte bk_projection_text_at(bk_projection *projection, bk_view_place place) {
+    const bk_view_row row = bk_projection_row(projection, place.row);
+    const bk_projection_line *own = &projection->line;
+    BK_ASSERT(own->line == row.line);
+    const uint32_t at = place.at < row.bytes ? place.at : row.bytes;
+    const uint32_t joined = line_row_start(own, row.row_in_line) + at;
+    const uint32_t byte = bk_line_rows_split(&own->rows, joined);
+    BK_ASSERT(byte <= own->end - own->start);
+    return (bk_byte){own->start + byte};
+}
+
+bk_view_place bk_projection_stop(
+    bk_projection *projection, bk_view_place place, bk_affinity affinity) {
+    BK_ASSERT(affinity <= BK_AFFINITY_RIGHT_OF_HINT);
+    const bk_view_row row = bk_projection_row(projection, place.row);
+    const bk_projection_line *own = &projection->line;
+    BK_ASSERT(own->line == row.line);
+    const uint32_t first = row.row - row.row_in_line;
+    const uint32_t at = place.at < row.bytes ? place.at : row.bytes;
+    const uint32_t joined = line_row_start(own, row.row_in_line) + at;
+    const uint32_t left = bk_line_rows_leave(&own->rows, joined, affinity);
+    const bool is_start = affinity == BK_AFFINITY_LEFT && at == 0 && row.row_in_line > 0;
+    const bool is_end = affinity == BK_AFFINITY_RIGHT && at == row.bytes && !row.is_last;
+    if (left == joined && !is_start && !is_end) {
+        return (bk_view_place){.row = row.row, .at = at};
+    }
+    const bk_row_place found = line_place_of(projection, row.line, left, affinity);
+    return (bk_view_place){.row = first + found.row, .at = found.at};
+}

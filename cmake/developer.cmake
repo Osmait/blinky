@@ -54,6 +54,8 @@ elseif(BLK_SANITIZERS MATCHES "fuzzer")
   blinky_fuzzer(pattern_fuzz tests/rules/pattern_fuzz.c tests/rules/workshop.c)
   blinky_fuzzer(pool_fuzz tests/base/pool_fuzz.c tests/base/pool_model.c)
   blinky_fuzzer(snippet_fuzz tests/edit/snippet_fuzz.c tests/edit/snippet_room.c)
+  blinky_fuzzer(projection_fuzz tests/view/projection_fuzz.c tests/view/projection_model.c
+    tests/text/app.c tests/text/document_check.c)
   blinky_fuzzer(spans_fuzz tests/view/spans_fuzz.c tests/view/spans_model.c)
   blinky_fuzzer(tree_fuzz tests/base/tree_fuzz.c tests/base/tree_model.c)
   blinky_fuzzer(document_fuzz tests/text/document_fuzz.c tests/text/document_model.c
@@ -128,6 +130,8 @@ else()
   blinky_test(line_walk_test tests/view/line_walk_test.c tools/json/json.c tests/text/app.c
     tests/text/document_check.c)
   target_include_directories(line_walk_test PRIVATE tools/json)
+  blinky_test(projection_test tests/view/projection_test.c tests/view/projection_model.c
+    tests/text/app.c tests/text/document_check.c)
   blinky_test(spans_test tests/view/spans_test.c tests/view/spans_model.c)
   blinky_test(wrapping_test tests/view/wrapping_test.c tools/json/json.c)
   target_include_directories(wrapping_test PRIVATE tools/json)

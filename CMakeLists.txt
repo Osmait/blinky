@@ -86,6 +86,7 @@ set(blinky_sources
   src/view/hints.c
   src/view/line_rows.c
   src/view/line_walk.c
+  src/view/projection.c
   src/view/spans.c
   src/view/wrapping.c
   src/rules/grammar.c

@@ -1,0 +1,114 @@
+// From the text to the rows of a view and back, with hidden lines, hints and wrapping in one place
+// (D7). It follows its document, and measures the lines when somebody looks at them, or in steps.
+//
+// A row counts from the first one of the text. While there are lines above that nobody measured,
+// its number is a guess, so what stays on the screen is a place of the text and never a row.
+#pragma once
+
+#include "base/arena.h"
+#include "base/result.h"
+#include "base/units.h"
+#include "text/marks.h"
+#include "text/reader.h"
+#include "view/hints.h"
+#include "view/line_rows.h"
+#include "view/line_walk.h"
+#include "view/spans.h"
+#include "view/wrapping.h"
+
+#include <stdbool.h>
+#include <stdint.h>
+
+typedef struct bk_document bk_document;
+
+/// The rows of a line that are looked at together. A line may have any number of them.
+#define BK_PROJECTION_ROWS 256U
+
+typedef struct bk_projection_limits {
+    uint32_t spans_max; // `bk_spans_create` says what for.
+    uint32_t hints_max;
+    uint32_t hint_text_max; // Bytes of all the hints together.
+} bk_projection_limits;
+
+/// Some rows of the line that somebody looked at last.
+typedef struct bk_projection_line {
+    bool is_valid;
+    bool has_end; // The last row that is here is the last one of the line.
+    uint32_t line;
+    uint32_t first; // The first row that is here.
+    uint32_t start; // Bytes of the text, without the line break.
+    uint32_t end;
+    uint32_t joined;      // Where the first row starts, in the line with its hints.
+    uint64_t start_width; // Where the rows after the first one of the line start.
+    bk_line_rows rows;    // All the hints of the line, and the ends of the rows that are here.
+} bk_projection_line;
+
+typedef struct bk_projection {
+    bk_document *document;
+    bk_spans spans;
+    bk_hints hints;
+    bk_line_rules rules;
+    uint32_t measured; // Every line before it was measured.
+    bk_projection_line line;
+    bk_wrapping_cut *cuts;  // Of `line`.
+    bk_row_hint *row_hints; // Of `line`.
+} bk_projection;
+
+/// A row, and a byte of it, counting the letters of its hints.
+typedef struct bk_view_place {
+    uint32_t row;
+    uint32_t at;
+} bk_view_place;
+
+/// What a row is.
+typedef struct bk_view_row {
+    uint32_t row;
+    uint32_t line;
+    uint32_t row_in_line;
+    uint32_t bytes;       // With its hints.
+    uint64_t start_width; // The blanks before it, if it is not the first one of its line.
+    bool is_last;         // Of its line.
+} bk_view_row;
+
+/// It starts with every line as one row. The arena gives all its memory.
+bk_projection bk_projection_create(bk_arena *arena, const bk_projection_limits *limits);
+
+/// From now on it follows a document, until `bk_projection_detach`. Its address cannot change
+/// meanwhile. `BK_LIMIT_REACHED` if too many objects follow it.
+bk_result bk_projection_attach(
+    bk_projection *projection, bk_document *document, const bk_line_rules *rules);
+void bk_projection_detach(bk_projection *projection);
+
+/// Another width, font or tab. Every line has to be measured again, but not now.
+void bk_projection_rules_set(bk_projection *projection, const bk_line_rules *rules);
+
+/// Measures some lines that nobody measured, from the first one. False if there are none left.
+bool bk_projection_step(bk_projection *projection);
+
+uint32_t bk_projection_rows(const bk_projection *projection);
+
+/// Hides or shows some lines. At least one line is always seen: `BK_INVALID`, and nothing happens,
+/// if it would hide the last one.
+bk_result bk_projection_hide(bk_projection *projection, bk_line line, uint32_t lines);
+void bk_projection_show(bk_projection *projection, bk_line line, uint32_t lines);
+bool bk_projection_is_seen(const bk_projection *projection, bk_line line);
+
+/// The same as `bk_hints_add` and `bk_hints_remove`.
+bk_result bk_projection_hint_add(
+    bk_projection *projection, const bk_hint_options *options, bk_mark *added);
+void bk_projection_hint_remove(bk_projection *projection, bk_mark hint);
+
+/// The row that has a byte of the text. In a hidden line, the end of the line that is seen before
+/// it, or the start of the first one that is seen.
+bk_view_place bk_projection_place_of(
+    bk_projection *projection, bk_byte place, bk_affinity affinity);
+
+/// The byte of the text at a place of a row. Past its end, its last one.
+bk_byte bk_projection_text_at(bk_projection *projection, bk_view_place place);
+
+/// The place where the cursor stops if it wants to be at this one: `normalizePosition`.
+bk_view_place bk_projection_stop(
+    bk_projection *projection, bk_view_place place, bk_affinity affinity);
+
+/// What a row is. If its line was a guess, it is measured, and the answer may be a row close to it.
+bk_view_row bk_projection_row(bk_projection *projection, uint32_t row);
