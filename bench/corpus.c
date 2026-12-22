@@ -104,6 +104,12 @@ corpus corpus_read(const char *path, uint32_t size_bytes) {
     return self;
 }
 
+uint32_t corpus_place(const corpus *self, uint32_t byte) {
+    uint32_t place = byte;
+    while (place > 0 && (self->text[place] & 0xC0U) == 0x80U) place -= 1;
+    return place;
+}
+
 void corpus_destroy(corpus *self) {
     free(self->text);
     *self = (corpus){.text = NULL};

@@ -13,4 +13,7 @@ corpus corpus_create(const char *kind, uint32_t size_bytes);
 
 /// The first bytes of a file, which has to have them, without half a letter at the end.
 corpus corpus_read(const char *path, uint32_t size_bytes);
+
+/// The start of the letter that has a byte.
+uint32_t corpus_place(const corpus *self, uint32_t byte);
 void corpus_destroy(corpus *self);

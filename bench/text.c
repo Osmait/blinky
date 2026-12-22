@@ -11,6 +11,7 @@
 #include "base/units.h"
 #include "corpus.h"
 #include "report.h"
+#include "session.h"
 #include "test.h"
 #include "text/blocks.h"
 #include "text/document.h"
@@ -32,7 +33,6 @@
 #define MIB (1U << 20U)
 #define KEYS 100000U
 #define LOOKUPS 50000U
-#define SESSION_EDITS 50000U
 #define OPENINGS 5U
 #define PASTE_BYTES (1U << 14U)
 
@@ -92,25 +92,15 @@ static void bench_open(bench *self) {
 }
 
 static uint32_t below(bench *self, uint32_t limit) {
-    return limit == 0 ? 0 : test_random_next(&self->random) % limit;
+    return session_below(&self->random, limit);
 }
 
 static uint32_t text_bytes(const bench *self) {
-    const bk_reader reader = bk_document_reader(self->document);
-    return bk_reader_end(&reader).of[BK_SUM_BYTES];
+    return session_text_bytes(self->document);
 }
 
 static uint32_t place_before(const bench *self, uint32_t byte) {
-    const bk_reader reader = bk_document_reader(self->document);
-    uint32_t place = byte;
-    while (!bk_reader_is_place(&reader, place)) place -= 1;
-    return place;
-}
-
-static uint32_t corpus_place(const corpus *text, uint32_t byte) {
-    uint32_t place = byte;
-    while (place > 0 && (text->text[place] & 0xC0U) == 0x80U) place -= 1;
-    return place;
+    return session_place_before(self->document, byte);
 }
 
 // Nobody measures it. It may forget undo.
@@ -207,34 +197,9 @@ typedef enum key_around {
     AROUND_RECOVERY, // Only keys while memory is being recovered.
 } key_around;
 
-typedef struct key_place {
-    uint32_t byte;
-    bool jumps; // Each key is in another place.
-} key_place;
-
-static const char *const letters[] = {"e", " ", "\xE4\xB8\xAD", "t", "\n", "\xF0\x9F\x98\x80"};
-
-// One in eight removes a letter.
-static blk_edit key_next(bench *self, key_place *place, uint32_t turn) {
-    if (place->jumps || turn % 256U == 0) {
-        place->byte = place_before(self, below(self, text_bytes(self)));
-    }
-    if (turn % 8U == 7U && place->byte > 0) {
-        const uint32_t end = place->byte;
-        place->byte = place_before(self, end - 1U);
-        return (blk_edit){.start = place->byte, .end = end};
-    }
-    const char *letter = letters[turn % 6U];
-    const uint32_t start = place->byte;
-    place->byte += (uint32_t)strlen(letter);
-    return (blk_edit){.start = start,
-        .end = start,
-        .text = (const uint8_t *)letter,
-        .text_bytes = strlen(letter)};
-}
-
 static void bench_keys(bench *self, key_around around, bool jumps, const char *name) {
-    key_place place = {.byte = 0, .jumps = jumps};
+    session keys = {
+        .text = &self->text, .document = self->document, .random = &self->random, .jumps = jumps};
     bk_snapshot *held = NULL;
     uint32_t refused = 0;
     const uint32_t count = around == AROUND_RECOVERY ? KEYS / 4U : KEYS;
@@ -247,7 +212,7 @@ static void bench_keys(bench *self, key_around around, bool jumps, const char *n
                 TEST_CHECK(replaced < 100000U);
             }
         }
-        const blk_edit edit = key_next(self, &place, turn);
+        const blk_edit edit = session_key(&keys, turn);
         const bk_edit_batch batch = {
             .edits = &edit, .count = 1, .continues = !jumps && turn % 20U != 0, .forgets = true};
         bk_answer answer;
@@ -274,31 +239,18 @@ static void bench_keys(bench *self, key_around around, bool jumps, const char *n
     report_times(&self->about, name);
 }
 
-// What a person does in a long day: mostly keys, some words removed, and a paste now and then.
 static void bench_session(bench *self) {
-    key_place place = {.byte = 0, .jumps = false};
+    session day = {.text = &self->text, .document = self->document, .random = &self->random};
     for (uint32_t turn = 0; turn < SESSION_EDITS; turn += 1) {
-        blk_edit edit = key_next(self, &place, turn);
-        if (turn % 16U == 15U) {
-            const uint32_t size = below(self, turn % 256U == 255U ? 4096U : 32U);
-            const uint32_t from = corpus_place(
-                &self->text, below(self, self->text.size_bytes - size));
-            edit.start = place_before(self, below(self, text_bytes(self) - 64U));
-            edit.end = place_before(self, (uint32_t)edit.start + below(self, 64U));
-            edit.text = self->text.text + from;
-            const uint32_t to = corpus_place(&self->text, from + size);
-            edit.text_bytes = to - from;
-            place.byte = (uint32_t)edit.start + to - from;
-        }
+        const blk_edit edit = session_edit(&day, turn);
         const bk_edit_batch batch = {
-            .edits = &edit, .count = 1, .continues = turn % 4U != 0, .forgets = true};
+            .edits = &edit, .count = 1, .continues = session_continues(turn), .forgets = true};
         bk_answer answer;
         const uint64_t start = report_now();
         const bk_result result = bk_document_edit(self->document, &batch, &answer);
         report_add(report_now() - start);
         TEST_CHECK(result == BK_OK);
-        // The text has `\r\n` in the corpus and `\n` inside, so the place may have moved.
-        place.byte = place_before(self, place.byte < text_bytes(self) ? place.byte : 0);
+        session_follow(&day);
     }
     report_times(&self->about, "edit of the session");
     report_value(&self->about, "nodes in use",
