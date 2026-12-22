@@ -157,6 +157,16 @@ const hasEmptyUndo = (editor, services) => services.get(IUndoRedoService).getEle
 	.some(({ _data: data }) => (data instanceof ArrayBuffer ? SingleModelEditStackData.deserialize(data) : data)
 		.changes.every(change => change.oldText === change.newText));
 
+// Such a command still trims in Monaco the blank line that Enter left. With nothing else done, the same row is what it shows:
+// the session is not recorded.
+const trimmed = model => {
+	const lines = model.getLinesContent();
+	for (const line of model._trimAutoWhitespaceLines ?? []) {
+		if (/^\s*$/.test(lines[line - 1] ?? '')) { lines[line - 1] = ''; }
+	}
+	return lines.join('\n');
+};
+
 const steps = {
 	type(editor, next) {
 		// A letter in each step: the recorder knows which tokens a step read until it changes the text.
@@ -244,7 +254,9 @@ function session(next) {
 		for (let count = 6 + next(12); count > 0; count--) {
 			colourAll(editor);
 			const name = of(next, often);
+			const before = model.getLinesContent().join('\n'), wanted = trimmed(model);
 			steps[name](editor, next, services);
+			if (wanted !== before && model.getLinesContent().join('\n') === wanted) { throw new Error('It only trimmed'); }
 			if (hasEmptyUndo(editor, services)) { break; }
 		}
 	} finally {

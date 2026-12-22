@@ -24,6 +24,7 @@ JavaScript: it reads what is written in that language.
 | `cursor-own.test.js` | Cases that the tests of Monaco leave out, written here and run by `cursor.mjs` as if they were its own. They assert nothing: what Monaco does is what gets recorded |
 | `lines-own.test.js` | The commands about lines, and typing and pasting any line break, over texts and selections made by chance, in the same way. Its seed is the third number too: `own:lines-own?0/1/7` |
 | `small-own.test.js` | The small commands, in the same way: dropping text, the next value, the anchor of a selection, the ends of lines and of the text, and the options of deleting and cutting. `own:small-own?0/1/7` |
+| `mix-own.test.js` | Whole sessions of editing made by chance, in the same way: typing, moving, words, the clipboard, compositions, undo and the actions, mixed, in a language with colours. `own:mix-own?PART/PARTS/SEED/HOW_MANY` |
 | `snippet-own.test.js` | Sessions of snippets made by chance, and a few small ones, in the same way. `own:snippet-own?PART/PARTS/SEED` runs one part, so that several can run at once, and another seed makes other sessions |
 | `cursor-steps.mjs` | Turns what `cursor.mjs` saved into steps, in `parity/recorded/cursor.jsonl`, and the languages of the tests into `cursor-languages.jsonl` |
 | `snippets.mjs` | Writes `parity/recorded/snippets.jsonl`: the trees that Monaco makes of the snippets of its tests, and of others made by chance |
@@ -85,6 +86,17 @@ CHROMIUM=... node oracle/cursor.mjs VSCODE build/oracle/c-small-own.jsonl own:sm
 node oracle/cursor-steps.mjs parity/recorded/cursor.jsonl parity/recorded/cursor-languages.jsonl build/oracle/c-*.jsonl
 node oracle/ledger.mjs VSCODE
 ```
+
+Any number of sessions of editing comes from other seeds of `own:mix-own`, in batches that are played and thrown away:
+
+```sh
+CHROMIUM=... node oracle/cursor.mjs VSCODE more.jsonl "own:mix-own?0/1/20000003/1600"
+node oracle/cursor-steps.mjs more-steps.jsonl more-languages.jsonl more.jsonl
+BLINKY_REPLAY_LANGUAGES=more-languages.jsonl build/gcc/cursor_replay more-steps.jsonl
+```
+
+The 21st of December of 2026, 116,571 of them (G2.2) had 2 that differ, both by the row of `docs/DIVERGENCES.md` about a
+command that changes nothing, which the generator leaves out since then.
 
 ## More sessions
 

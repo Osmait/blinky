@@ -397,7 +397,7 @@ static void cancelling_undoes_the_whole_paste(void) {
     // Without tokens it ends at once, and the paste stays as it is.
     TEST_CHECK(sequence_paste(&self).is_open);
     const bk_do without = {.kind = BK_DO_SEQUENCE_CONTINUE, .is_without_tokens = true};
-    TEST_CHECK(bk_editor_do(&self.world.editor, &without).result == BK_NOTHING_TO_DO);
+    TEST_CHECK(bk_editor_do(&self.world.editor, &without).result == BK_OK);
     sequence_check(&self, "def a\nb\n  end");
     ruby_close(&self);
 }

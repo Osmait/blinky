@@ -919,7 +919,10 @@ static bk_done editor_command(bk_editor *editor, const bk_do *command) {
         bk_document_unlock(editor->document);
         editor->is_in_sequence = false;
         if (command->kind == BK_DO_SEQUENCE_CONTINUE) {
-            return editor_sequence_go(editor, command->is_without_tokens);
+            bk_done done = editor_sequence_go(editor, command->is_without_tokens);
+            // As when it does not wait: the first part changed the text, whatever the rest did.
+            if (done.result != BK_NEEDS_TOKENS) done.result = BK_OK;
+            return done;
         }
         const bk_do undo = {.kind = BK_DO_UNDO};
         return editor_do(editor, &undo);

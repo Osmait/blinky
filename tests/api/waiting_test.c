@@ -1,0 +1,273 @@
+// What a command that waits for tokens writes (G2.5), only with `blinky.h`. Two editors get the
+// same commands, made by chance: one colours as many lines as a command wants, and the other has a
+// line for each. The second waits, colours a little more and goes on, or gives the command up. Both
+// must have the same text and the same selections after each command.
+#define BLK_UNSTABLE
+#include "blinky.h"
+
+#include "blinky_grammars.h"
+#include "test.h"
+#include "text/app.h"
+
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+#include <string.h>
+
+#define SESSIONS 400U
+#define COMMANDS 40U
+#define TEXT_MAX 16384U
+#define CURSORS_MAX 8U
+
+typedef struct world {
+    app_memory memory;
+    blk_document *document;
+    blk_editor *editor;
+    blk_languages *languages;
+    blk_document_colours *colours;
+} world;
+
+typedef struct counts {
+    uint32_t waits;
+    uint32_t continued; // Sequences.
+    uint32_t cancelled;
+    uint32_t given_up; // Commands that had changed nothing.
+} counts;
+
+static const char *const lines[] = {"function f() {\n", "}\n", "  if (a) {\n", "/* a\n", " */\n",
+    "x = 'a';\n", "`t\n", "\n", "    y;\n", "g(\n", ");\n", "\tdef a\n", "end\n", "# {\n",
+    "while x do\n", "\"q\"\n"};
+static const char *const typed[] = {
+    "a", " ", "\n", "\n", "{", "}", "(", ")", "'", "\"", "`", "/", "*", "end", "[", "]", ";", "#"};
+static const char *const pasted[] = {"b\n  end", "{\n x\n}", "  a\n    b\n", "x", "}\n}\n",
+    "if (a)\nb;\n", "\n\n", "def b\nc\nend\n", "/*\n{\n*/\n"};
+
+#define PICK(random, list) ((list)[test_random_next(random) % (sizeof(list) / sizeof((list)[0]))])
+
+static void world_open(world *self, const char *text, const blk_editor_settings *settings,
+    const blk_grammar *grammar, uint32_t command_lines) {
+    self->memory = (app_memory){.allocations = 0};
+    const blk_allocator allocator = app_allocator(&self->memory);
+    const blk_document_options document = {.size = sizeof(document),
+        .allocator = allocator,
+        .text = (const uint8_t *)text,
+        .text_bytes = strlen(text),
+        .text_bytes_max = TEXT_MAX};
+    TEST_CHECK(blk_document_create(&document, &self->document) == BLK_OK);
+    const blk_editor_options options = {.size = sizeof(options),
+        .cursors_max = CURSORS_MAX,
+        .allocator = allocator,
+        .document = self->document,
+        .edits_max = 256,
+        .text_bytes_max = 4096,
+        .undo_groups_max = 64,
+        .undo_selections_max = 512,
+        .line_bytes_max = 512,
+        .sort_lines_max = 64,
+        .find_bytes_max = 64,
+        .settings = *settings};
+    TEST_CHECK(blk_editor_create(&options, &self->editor) == BLK_OK);
+    blk_editor_focus_set(self->editor, 1); // Undo brings its selections back only with the focus.
+    TEST_CHECK(blk_languages_create(&allocator, &grammar, 1, &self->languages) == BLK_OK);
+    TEST_CHECK(blk_editor_language_set(self->editor, self->languages, 0) == BLK_OK);
+    const blk_document_colours_options colours = {.size = sizeof(colours),
+        .command_lines = command_lines,
+        .allocator = allocator,
+        .languages = self->languages,
+        .document = self->document};
+    TEST_CHECK(blk_document_colours_create(&colours, &self->colours) == BLK_OK);
+    TEST_CHECK(blk_editor_colours_set(self->editor, self->colours) == BLK_OK);
+}
+
+static void world_close(world *self) {
+    TEST_CHECK(blk_editor_colours_set(self->editor, NULL) == BLK_OK);
+    blk_document_colours_destroy(self->colours);
+    TEST_CHECK(blk_editor_language_set(self->editor, NULL, BLK_LANGUAGE_UNKNOWN) == BLK_OK);
+    blk_languages_destroy(self->languages);
+    blk_editor_destroy(self->editor);
+    TEST_CHECK(blk_document_destroy(self->document) == BLK_OK);
+    TEST_CHECK(self->memory.alive == 0);
+}
+
+// What a person sees of an editor.
+typedef struct seen {
+    uint8_t text[TEXT_MAX + 1U];
+    uint64_t text_bytes;
+    blk_selection selections[CURSORS_MAX];
+    uint64_t selections_count;
+} seen;
+
+static void see(const world *self, seen *what) {
+    TEST_CHECK(blk_text_read(blk_document_text(self->document), 0, what->text, sizeof(what->text),
+                   &what->text_bytes) == BLK_OK);
+    what->selections_count = blk_editor_selections(self->editor, what->selections, CURSORS_MAX);
+    TEST_CHECK(what->selections_count <= CURSORS_MAX);
+}
+
+static bool is_same(const seen *a, const seen *b) {
+    if (a->text_bytes != b->text_bytes || a->selections_count != b->selections_count) return false;
+    if (memcmp(a->text, b->text, (size_t)a->text_bytes) != 0) return false;
+    for (uint64_t index = 0; index < a->selections_count; index += 1) {
+        if (a->selections[index].anchor != b->selections[index].anchor) return false;
+        if (a->selections[index].cursor != b->selections[index].cursor) return false;
+    }
+    return true;
+}
+
+static blk_editor_command command_of(uint32_t kind, uint32_t flags, const char *text) {
+    return (blk_editor_command){.size = sizeof(blk_editor_command),
+        .kind = kind,
+        .flags = flags,
+        .text = (const uint8_t *)text,
+        .text_bytes = text == NULL ? 0 : strlen(text)};
+}
+
+static blk_editor_command command_next(test_random *random) {
+    static const uint32_t others[] = {BLK_DO_DELETE_LEFT, BLK_DO_DELETE_RIGHT, BLK_DO_UNDO,
+        BLK_DO_UNDO, BLK_DO_REDO, BLK_DO_TAB, BLK_DO_OUTDENT, BLK_DO_UP, BLK_DO_DOWN, BLK_DO_END,
+        BLK_DO_LINE_COMMENT, BLK_DO_BLOCK_COMMENT, BLK_DO_MOVE_LINES, BLK_DO_REINDENT,
+        BLK_DO_REINDENT_SELECTED, BLK_DO_CUT, BLK_DO_TRIM_WHITESPACE};
+    const uint32_t kind = test_random_next(random) % 10U;
+    if (kind < 4U) return command_of(BLK_DO_TYPE, BLK_HOW_KEYBOARD, PICK(random, typed));
+    if (kind < 7U) return command_of(BLK_DO_PASTE, BLK_HOW_KEYBOARD, PICK(random, pasted));
+    const uint32_t other = PICK(random, others);
+    const uint32_t flags = other == BLK_DO_TRIM_WHITESPACE
+                               ? BLK_HOW_KEEPING_STRINGS
+                               : test_random_next(random) % 2U * BLK_HOW_DOWN;
+    return command_of(
+        other, other == BLK_DO_MOVE_LINES || other == BLK_DO_TRIM_WHITESPACE ? flags : 0, NULL);
+}
+
+// How a command ended in the editor that waits.
+typedef enum ending {
+    ENDING_DONE,
+    ENDING_CANCELLED, // A sequence, which had changed the text.
+    ENDING_GIVEN_UP,  // It had changed nothing.
+} ending;
+
+// A command in the editor that waits, until it ends.
+static ending waiting_do(
+    world *self, blk_editor_command command, test_random *random, blk_result *result, counts *all) {
+    static seen before;
+    static seen now;
+    see(self, &before);
+    bool is_whole = true; // None of its letters went in yet.
+    while (true) {
+        blk_editor_answer answer = {.size = sizeof(answer)};
+        *result = blk_editor_do(self->editor, &command, &answer);
+        if (*result != BLK_NEEDS_TOKENS) return ENDING_DONE;
+        all->waits += 1;
+        const bool is_open = answer.is_open == 1;
+        if (answer.text_done > 0) is_whole = false;
+        if (command.kind == BLK_DO_TYPE) {
+            command.text += answer.text_done;
+            command.text_bytes -= answer.text_done;
+        }
+        see(self, &now);
+        TEST_CHECK(is_open || !is_whole || is_same(&before, &now));
+        const bool is_giving_up = test_random_next(random) % 8U == 0;
+        if (is_giving_up && is_open) {
+            const blk_editor_command cancel = command_of(BLK_DO_SEQUENCE_CANCEL, 0, NULL);
+            TEST_CHECK(blk_editor_do(self->editor, &cancel, &answer) == BLK_OK);
+            TEST_CHECK(answer.is_open == 0);
+            see(self, &now);
+            TEST_CHECK(is_same(&before, &now));
+            all->cancelled += 1;
+            return ENDING_CANCELLED;
+        }
+        if (is_giving_up && is_whole) {
+            all->given_up += 1;
+            return ENDING_GIVEN_UP;
+        }
+        (void)blk_document_colours_run(self->colours, 1U + test_random_next(random) % 3U);
+        if (is_open) {
+            command = command_of(BLK_DO_SEQUENCE_CONTINUE, 0, NULL);
+            all->continued += 1;
+        }
+    }
+}
+
+// What a cancelled sequence does in the editor that did it whole: the paste is one group of undo
+// and its indentation is another, if there was any. Then a letter in both, so that neither has
+// something to redo.
+static void cancel_ready(world *ready, world *late) {
+    static seen of_ready;
+    static seen of_late;
+    see(late, &of_late);
+    const blk_editor_command undo = command_of(BLK_DO_UNDO, 0, NULL);
+    TEST_CHECK(blk_editor_do(ready->editor, &undo, NULL) == BLK_OK);
+    see(ready, &of_ready);
+    if (!is_same(&of_ready, &of_late)) {
+        TEST_CHECK(blk_editor_do(ready->editor, &undo, NULL) == BLK_OK);
+    }
+    const blk_editor_command letter = command_of(BLK_DO_TYPE, 0, "x");
+    TEST_CHECK(blk_editor_do(ready->editor, &letter, NULL) == BLK_OK);
+    TEST_CHECK(blk_editor_do(late->editor, &letter, NULL) == BLK_OK);
+}
+
+static void session(uint32_t seed, counts *all) {
+    static world ready;
+    static world late;
+    static seen of_ready;
+    static seen of_late;
+    test_random random = {.state = seed};
+    char text[1024] = "";
+    size_t bytes = 0;
+    const uint32_t count = 3U + test_random_next(&random) % 20U;
+    for (uint32_t line = 0; line < count; line += 1) {
+        const char *next = PICK(&random, lines);
+        memcpy(&text[bytes], next, strlen(next) + 1U);
+        bytes += strlen(next);
+    }
+    const blk_editor_settings settings = {.size = sizeof(settings),
+        .flags = BLK_SETTING_PASTE_INDENTS |
+                 (test_random_next(&random) % 3U == 0 ? BLK_SETTING_TABS : 0U)};
+    const blk_grammar *grammar = test_random_next(&random) % 2U == 0 ? blk_grammar_ruby()
+                                                                     : blk_grammar_typescript();
+    world_open(&ready, text, &settings, grammar, 100000);
+    world_open(&late, text, &settings, grammar, 1);
+    for (uint32_t index = 0; index < COMMANDS; index += 1) {
+        if (test_random_next(&random) % 3U == 0) {
+            see(&ready, &of_ready);
+            // Every letter here is a byte.
+            const uint64_t anchor = test_random_next(&random) % (of_ready.text_bytes + 1U);
+            const uint64_t cursor = test_random_next(&random) % (of_ready.text_bytes + 1U);
+            const blk_selection place = {
+                .anchor = test_random_next(&random) % 3U == 0 ? anchor : cursor, .cursor = cursor};
+            TEST_CHECK(blk_editor_select(ready.editor, &place, 1, NULL) == BLK_OK);
+            TEST_CHECK(blk_editor_select(late.editor, &place, 1, NULL) == BLK_OK);
+        }
+        const blk_editor_command command = command_next(&random);
+        blk_result result = BLK_OK;
+        const ending how = waiting_do(&late, command, &random, &result, all);
+        if (how != ENDING_GIVEN_UP) {
+            const blk_result wanted = blk_editor_do(ready.editor, &command, NULL);
+            TEST_CHECK(wanted != BLK_NEEDS_TOKENS);
+            TEST_CHECK(how == ENDING_CANCELLED || result == wanted);
+        }
+        if (how == ENDING_CANCELLED) cancel_ready(&ready, &late);
+        see(&ready, &of_ready);
+        see(&late, &of_late);
+        TEST_CHECK(is_same(&of_ready, &of_late));
+        if (of_ready.text_bytes > TEXT_MAX / 4U) break;
+    }
+    world_close(&late);
+    world_close(&ready);
+}
+
+static void a_command_that_waits_writes_the_same(void) {
+    counts all = {.waits = 0};
+    for (uint32_t seed = 1; seed <= SESSIONS; seed += 1) session(seed, &all);
+    // The sessions got to each way of waiting.
+    TEST_CHECK(all.waits > SESSIONS);
+    TEST_CHECK(all.continued > 100U);
+    TEST_CHECK(all.cancelled > 20U);
+    TEST_CHECK(all.given_up > 100U);
+}
+
+int main(void) {
+    static const test_case cases[] = {
+        TEST_CASE(a_command_that_waits_writes_the_same),
+    };
+    return test_run(cases, sizeof(cases) / sizeof(cases[0]));
+}

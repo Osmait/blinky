@@ -169,13 +169,86 @@ static void fail(const char *what) {
     self.has_failed = true;
 }
 
+// The tokens that a command has asked for, when they come one line at a time (G2.5).
+typedef struct waiting {
+    bool is_on;
+    uint32_t waits; // Of every test.
+    bool is_shown[TOKEN_LINES_MAX];
+    bk_token tokens[TOKENS_MAX];
+    uint32_t line_first[TOKEN_LINES_MAX + 1U];
+    bk_tokens_inserted inserted[INSERTED_MAX];
+    uint32_t inserted_count;
+} waiting;
+
+static waiting waits;
+
+// The tokens of `all` that were asked for.
+static bk_tokens waiting_tokens(const bk_tokens *all) {
+    uint32_t count = 0;
+    for (uint32_t line = 0; line < all->lines_count; line += 1) {
+        waits.line_first[line] = count;
+        if (!waits.is_shown[line]) continue;
+        for (uint32_t at = all->line_first[line]; at < all->line_first[line + 1U]; at += 1) {
+            waits.tokens[count] = all->tokens[at];
+            count += 1;
+        }
+    }
+    waits.line_first[all->lines_count] = count;
+    bk_tokens some = *all;
+    some.tokens = waits.tokens;
+    some.line_first = waits.line_first;
+    some.inserted = waits.inserted;
+    some.inserted_count = waits.inserted_count;
+    return some;
+}
+
+// Gives what a command needs. False if the test does not have it.
+static bool waiting_show(const bk_tokens *all, const bk_tokens_need *need) {
+    if (need->letter != 0) {
+        uint32_t kind = 0;
+        if (!bk_tokens_inserting(all, all->version, need, &kind)) return false;
+        TEST_CHECK(waits.inserted_count < INSERTED_MAX);
+        waits.inserted[waits.inserted_count] = (bk_tokens_inserted){.need = *need, .kind = kind};
+        waits.inserted_count += 1;
+        return true;
+    }
+    if (need->line >= all->lines_count) return false;
+    if (all->line_first[need->line] == all->line_first[need->line + 1U]) return false;
+    TEST_CHECK(!waits.is_shown[need->line]); // It does not ask twice.
+    waits.is_shown[need->line] = true;
+    return true;
+}
+
+// A command with no token ready, which gets each one when it asks for it. Until it has them all it
+// changes nothing.
+static bk_done waiting_do(bk_editor *editor, const bk_do *command) {
+    const bk_tokens all = editor->tokens;
+    const bool is_waiting = waits.is_on && all.source == BK_TOKENS_GIVEN &&
+                            all.version == editor->document->version && !command->is_without_tokens;
+    if (!is_waiting) return bk_editor_do(editor, command);
+    for (uint32_t line = 0; line < TOKEN_LINES_MAX; line += 1) waits.is_shown[line] = false;
+    waits.inserted_count = 0;
+    while (true) {
+        editor->tokens = waiting_tokens(&all);
+        const uint64_t version = editor->document->version;
+        const bool was_open = bk_document_group_is_open(editor->document);
+        const bk_done done = bk_editor_do(editor, command);
+        editor->tokens = all;
+        if (done.result != BK_NEEDS_TOKENS) return done;
+        TEST_CHECK(editor->document->version == version);
+        TEST_CHECK(bk_document_group_is_open(editor->document) == was_open);
+        if (!waiting_show(&all, &done.need)) return done;
+        waits.waits += 1;
+    }
+}
+
 // A command of a step: Monaco had every token that it needed, so it never needs more here. A line
 // that Monaco would not colour is one that the app does not colour either: the command goes
 // without it.
 static void play_do(bk_editor *editor, const bk_do *command) {
     bk_do with = *command;
     with.is_without_tokens = with.is_without_tokens || self.is_far;
-    const bk_done done = bk_editor_do(editor, &with);
+    const bk_done done = waiting_do(editor, &with);
     if (done.result == BK_NEEDS_TOKENS) {
         const bool is_first = !self.has_failed;
         fail("tokens that Monaco did not need");
@@ -2232,6 +2305,7 @@ int main(int argc, char **argv) {
     const char *languages = getenv("BLINKY_REPLAY_LANGUAGES");
     grammars_load(
         languages != NULL ? languages : TEST_PARITY_FOLDER "/recorded/cursor-languages.jsonl");
+    waits.is_on = getenv("BLINKY_REPLAY_WAITING") != NULL;
     const totals counts = file_play(path);
     for (uint32_t index = 0; index < spare.count; index += 1) {
         bk_memory_allow(spare.blocks[index], spare.bytes[index]);
@@ -2239,6 +2313,8 @@ int main(int argc, char **argv) {
     }
     spare.count = 0;
     printf("%u tests, %u played, %u failed\n", counts.tests, counts.played, counts.failed);
+    if (waits.is_on) printf("%u waits for tokens\n", waits.waits);
+    TEST_CHECK(!waits.is_on || waits.waits > 0);
     if (argc > 2) reasons_print();
     const bool are_states_kept = states_check(path);
     return counts.failed == 0 && are_states_kept ? EXIT_SUCCESS : EXIT_FAILURE;

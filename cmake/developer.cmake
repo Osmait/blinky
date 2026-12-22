@@ -62,6 +62,8 @@ else()
   blinky_test(api_document_test tests/api/document_test.c tests/text/app.c)
   blinky_test(api_editor_test tests/api/editor_test.c tests/text/app.c)
   target_link_libraries(api_editor_test PRIVATE blinky_grammars)
+  blinky_test(api_waiting_test tests/api/waiting_test.c tests/text/app.c)
+  target_link_libraries(api_waiting_test PRIVATE blinky_grammars)
   # The terminal example, as an app that uses only `blinky.h`.
   add_executable(blinky_terminal examples/terminal.c)
   target_link_libraries(blinky_terminal PRIVATE blinky_grammars blinky_warnings)
@@ -194,6 +196,10 @@ else()
   blinky_test(cursor_replay tests/parity/cursor_replay.c tests/parity/grammar_record.c
     tools/json/json.c ${app})
   target_include_directories(cursor_replay PRIVATE tools/json)
+  # The same tests, with each line of tokens given only when a command asks for it.
+  add_test(NAME cursor_replay_waiting COMMAND cursor_replay)
+  set_tests_properties(cursor_replay_waiting PROPERTIES TIMEOUT 60
+    ENVIRONMENT "BLINKY_REPLAY_WAITING=1;${sanitizer_environment}")
   blinky_test(snippet_replay tests/parity/snippet_replay.c tests/edit/snippet_room.c
     tools/json/json.c)
   target_include_directories(snippet_replay PRIVATE tools/json)

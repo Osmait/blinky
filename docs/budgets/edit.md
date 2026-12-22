@@ -493,7 +493,9 @@ with the same numbers, and the ways of words, cases and comments in one field.
   ledger says so.
 - **Random sessions** (G2.2): 100,000 sessions of commands, without wrapping nor folds, recorded in Monaco and played
   here.
-- **`BLK_NEEDS_TOKENS`** (G2.5): every recorded session is also played with the line colours given a few steps at a
-  time, continuing or cancelling at random, and must write the same text.
+- **`BLK_NEEDS_TOKENS`** (G2.5): every recorded session is also played with each line of tokens given only when a
+  command asks for it (`cursor_replay_waiting`), and must write the same text. And `tests/api/waiting_test.c` gives two
+  editors the same commands by chance: one has its line colours ready, and the other gets a few lines at a time, and
+  continues or cancels at random. Both must have the same text and selections.
 - **A fuzzer** of commands over one editor, which checks after each one that the cursors are sorted, inside the text,
   on the start of a grapheme, and do not overlap, and that nothing was allocated.
