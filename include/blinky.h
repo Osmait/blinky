@@ -1101,7 +1101,7 @@ typedef struct blk_view blk_view;
 
 // `wordWrap`, and its overrides.
 #define BLK_WRAP_OFF 0U
-#define BLK_WRAP_ON 1U      // At the width of the view.
+#define BLK_WRAP_ON 1U      // At the width of the view, without its bar and two pixels more.
 #define BLK_WRAP_COLUMN 2U  // At `wrap_column`.
 #define BLK_WRAP_BOUNDED 3U // At the first of the two.
 #define BLK_WRAP_INHERIT 4U // Only of an override: as the one before it.
@@ -1157,12 +1157,12 @@ typedef struct blk_view_settings {
     uint32_t bar_height;    // And of the horizontal one.
     uint32_t columns_after; // `scrollBeyondLastColumn`: 4.
     uint32_t rows_around;   // `cursorSurroundingLines`.
+    uint32_t reveal_left;   // Pixels seen on the left of what is revealed: 30, as in Monaco.
     uint32_t reveal_right;  // `revealHorizontalRightPadding`: 15.
     uint32_t whitespace;    // BLK_WHITESPACE_...
     uint32_t row_bytes_max; // `stopRenderingLineAfter`, in bytes. Zero is the most there may be.
     uint32_t colour_lines;  // That a frame may colour before it is late: 1,000.
-    uint32_t owner;    // Of the decorations that it paints, with the ones of zero. Zero is all.
-    uint32_t reserved; // Zero.
+    uint32_t owner; // Of the decorations that it paints, with the ones of zero. Zero is all.
     // `wordWrapBreakBeforeCharacters` and `wordWrapBreakAfterCharacters`. NULL for the ones of
     // Monaco. They are copied.
     blk_piece break_before;

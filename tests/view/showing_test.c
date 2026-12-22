@@ -74,7 +74,8 @@ static bool show(const bk_showing *showing) {
 }
 
 static bool show_one(bk_selection selection) {
-    const bk_showing showing = {.selections = &selection, .count = 1, .space_right = 15};
+    const bk_showing showing = {
+        .selections = &selection, .count = 1, .space_left = 30, .space_right = 15};
     return show(&showing);
 }
 
@@ -116,7 +117,8 @@ static void many_cursors(void) {
     view_open(long_line, 0, false);
     bk_selection cursors[3] = {
         selection_of(1, 25, 25), selection_of(1, 22, 24), selection_of(1, 30, 30)};
-    bk_showing showing = {.selections = cursors, .count = 3, .is_cursors = true, .space_right = 15};
+    bk_showing showing = {
+        .selections = cursors, .count = 3, .is_cursors = true, .space_left = 30, .space_right = 15};
     TEST_CHECK(show(&showing));
     TEST_CHECK(bk_scroll_left(&scroll) == 115);
     // From the first one to the last one they do not fit.

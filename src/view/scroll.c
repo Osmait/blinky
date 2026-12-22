@@ -14,8 +14,6 @@
 #include <stddef.h>
 #include <stdint.h>
 
-// What is added to both sides of some columns, so that what is next to them is seen too.
-#define COLUMNS_SPACE 30U
 // Monaco computes with fractions: a half, a fifth, and the middle of two halves. All of them are
 // whole numbers in parts of a pixel as these.
 #define PARTS 20
@@ -399,12 +397,13 @@ void bk_scroll_reveal(bk_scroll *scroll, const bk_scroll_target *target) {
 void bk_scroll_reveal_columns(bk_scroll *scroll, const bk_scroll_columns *columns) {
     BK_ASSERT(columns->start <= columns->end);
     BK_ASSERT(columns->end <= UINT32_MAX / 4U);
+    BK_ASSERT(columns->space_left <= BK_HEIGHT_MAX);
     BK_ASSERT(columns->space_right <= BK_HEIGHT_MAX);
     const bk_scroll_options *options = &scroll->options;
     uint32_t start = columns->start;
     uint32_t end = columns->end;
     if (!columns->is_minimal) {
-        start = start > COLUMNS_SPACE ? start - COLUMNS_SPACE : 0;
+        start = start > columns->space_left ? start - columns->space_left : 0;
         end += columns->space_right;
     }
     if (columns->is_cursors && end - start > options->width) return;

@@ -93,6 +93,7 @@ static void step_do(const json *record, uint32_t step) {
     } else if (strcmp(does, "columns") == 0) {
         const bk_scroll_columns columns = {.start = first,
             .end = number(record, step, 2),
+            .space_left = 30,
             .space_right = number(record, step, 3),
             .is_cursors = number(record, step, 4) == 1,
             .is_minimal = number(record, step, 5) == 1};
@@ -461,10 +462,29 @@ static void nothing_is_wider_than_what_wraps(void) {
     const bk_scroll_options options = {.width = 100, .height = 30, .is_cut_at_width = true};
     view_open("aaaabbbb", 4, &options);
     bk_scroll_widest_set(&scroll, 90);
-    const bk_scroll_columns columns = {.start = 95, .end = 95, .space_right = 15};
+    const bk_scroll_columns columns = {.start = 95, .end = 95, .space_left = 30, .space_right = 15};
     bk_scroll_reveal_columns(&scroll, &columns);
     TEST_CHECK(bk_scroll_width(&scroll) == 100);
     TEST_CHECK(bk_scroll_left(&scroll) == 0);
+    view_close();
+}
+
+// The rest of a view of cells: with one of them before the cursor, and not the 30 of a screen.
+static void the_space_before_the_columns(void) {
+    const bk_scroll_options options = {.width = 17, .height = 30};
+    view_open("aaaabbbb", 0, &options);
+    bk_scroll_columns columns = {.start = 27, .end = 27, .space_left = 1, .space_right = 1};
+    bk_scroll_reveal_columns(&scroll, &columns);
+    TEST_CHECK(bk_scroll_left(&scroll) == 11);
+    // To the left, it goes so that the space is seen too.
+    columns.start = 5;
+    columns.end = 5;
+    bk_scroll_reveal_columns(&scroll, &columns);
+    TEST_CHECK(bk_scroll_left(&scroll) == 4);
+    // What does not fit with its space is seen from there.
+    columns = (bk_scroll_columns){.start = 27, .end = 27, .space_left = 20};
+    bk_scroll_reveal_columns(&scroll, &columns);
+    TEST_CHECK(bk_scroll_left(&scroll) == 7);
     view_close();
 }
 
@@ -472,6 +492,7 @@ int main(void) {
     static const test_case cases[] = {
         TEST_CASE(the_screens_of_monaco),
         TEST_CASE(nothing_moves_while_lines_are_measured),
+        TEST_CASE(the_space_before_the_columns),
         TEST_CASE(the_end_is_the_end),
         TEST_CASE(what_changes_above_moves_nothing),
         TEST_CASE(another_width_keeps_the_text),

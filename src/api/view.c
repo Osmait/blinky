@@ -99,6 +99,7 @@ void blk_view_settings_usual(blk_view_settings *settings) {
         .wrap_column = 80,
         .wrap_indent = BLK_WRAP_INDENT_SAME,
         .columns_after = 4,
+        .reveal_left = 30,
         .reveal_right = 15,
         .whitespace = BLK_WHITESPACE_SELECTED,
         .colour_lines = COLOUR_LINES_USUAL};
@@ -119,7 +120,8 @@ static bool pixels_are_good(const blk_view_settings *settings) {
     BK_ASSERT(settings->size == sizeof(*settings));
     const uint32_t pixels[] = {settings->width, settings->height, settings->row_height,
         settings->space_top, settings->space_bottom, settings->bar_width, settings->bar_height,
-        settings->rows_around, settings->reveal_right, settings->columns_after};
+        settings->rows_around, settings->reveal_left, settings->reveal_right,
+        settings->columns_after};
     for (uint32_t at = 0; at < sizeof(pixels) / sizeof(pixels[0]); at += 1) {
         if (pixels[at] > BK_HEIGHT_MAX) return false;
     }
@@ -130,7 +132,7 @@ static bool view_settings_are_good(const blk_view_settings *settings, uint32_t r
     BK_ASSERT(settings != NULL);
     BK_ASSERT(row_bytes_max > 0);
     if (settings->size != sizeof(*settings) || settings->flags > VIEW_FLAGS_ALL) return false;
-    if (settings->reserved != 0 || settings->row_bytes_max > row_bytes_max) return false;
+    if (settings->row_bytes_max > row_bytes_max) return false;
     if (settings->wrap > BLK_WRAP_BOUNDED) return false;
     if (settings->wrap_override_first > BLK_WRAP_INHERIT) return false;
     if (settings->wrap_override_last > BLK_WRAP_INHERIT) return false;
@@ -540,6 +542,7 @@ static bool wanted_show(api_view *self) {
     const uint32_t count = bk_api_view_selections(self);
     bk_showing showing = {.count = 1,
         .kind = wanted->kind,
+        .space_left = self->settings.reveal_left,
         .space_right = self->settings.reveal_right,
         .is_minimal = wanted->is_minimal,
         .is_mouse = wanted->is_mouse,

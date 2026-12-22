@@ -1,6 +1,7 @@
 // A code editor in a terminal, in one file, with only `blinky.h`: what an app does with Blinky.
 //
 //     blinky_terminal FILE
+//     blinky_terminal --show COLUMNSxROWS FILE
 //
 // Ctrl+S saves and Ctrl+Q quits. The keys of the editor are the usual ones: the arrows with Shift
 // select, with Ctrl they go by words, Alt+Up and Alt+Down move lines, Ctrl+Alt+Up and Ctrl+Alt+Down
@@ -9,14 +10,20 @@
 // back to the cursors before, Ctrl+D adds the next match of the selection or of the word, and
 // Escape leaves one cursor.
 //
-// Lines do not wrap: the view goes sideways. Without a terminal it reads the keys from its input
-// and draws nothing, which is how its test drives it.
+// Lines wrap, and Alt+Z changes it. Without a terminal it reads the keys from its input and draws
+// nothing, or with `--show` it prints the last screen without colours. That is how its test drives
+// it.
+
+// `wcwidth` is only there with this name, which POSIX gives, and any other name would do nothing.
+// NOLINTNEXTLINE(bugprone-reserved-*,cert-dcl*,readability-identifier-naming)
+#define _XOPEN_SOURCE 700
 #define BLK_UNSTABLE
 #include "blinky.h"
 #include "blinky_grammars.h"
 
 #include <errno.h>
 #include <fcntl.h>
+#include <locale.h>
 #include <poll.h>
 #include <stdbool.h>
 #include <stdint.h>
@@ -27,11 +34,10 @@
 #include <sys/stat.h>
 #include <termios.h>
 #include <unistd.h>
+#include <wchar.h>
 
 #define CURSORS_MAX 1024U
 #define GRAMMARS_MAX 128U
-#define TOKENS_MAX 1024U
-#define TYPES_MAX 65536U
 #define TAB_SIZE 4U
 #define COLOUR_LINES_WAITED 100000U // That a key may colour before it goes on without tokens.
 #define GUTTER 7U                   // The number of a line, and a space.
@@ -99,25 +105,19 @@ typedef struct app {
     blk_document *document;
     blk_editor *editor;
     blk_languages *languages;
-    blk_lexer *lexer;
-    blk_document_colours *colours; // That the commands read. NULL without a language.
-    uint32_t language;             // BLK_LANGUAGE_UNKNOWN for none.
+    blk_document_colours *colours; // NULL without a language.
+    blk_view *view;
     uint32_t saved_content;
-    // The state before each line, good up to `states_good`.
-    uint32_t *states;
-    uint64_t states_max;
-    uint64_t states_good;
-    uint8_t type_colours[TYPES_MAX]; // One of `colours`, plus one. Zero is not known yet.
     blk_selection selections[CURSORS_MAX];
     uint32_t selections_count;
-    // The view.
+    // The screen.
     bool is_terminal;
+    bool is_shown; // Without a terminal, at the end.
+    bool is_wrapping;
+    bool is_late; // Some colours are not there yet.
     uint32_t rows;
     uint32_t columns;
-    uint64_t top;  // The first line on the screen.
-    uint64_t left; // The first column.
     bytes screen;
-    bytes line;
     char message[128];
     // The clipboard of the app: one piece for each cursor that copied.
     bytes clipboard;
@@ -134,12 +134,10 @@ typedef struct app {
     bytes paste;
 } app;
 
+static void widths_give(app *self);
+
 static const blk_text *app_text(const app *self) {
     return blk_document_text(self->document);
-}
-
-static uint64_t line_count(const app *self) {
-    return blk_text_end(app_text(self)).line + 1U;
 }
 
 static uint64_t line_of(const app *self, uint64_t byte) {
@@ -152,36 +150,9 @@ static void line_range(const app *self, uint64_t line, uint64_t *start, uint64_t
     if (blk_text_line(app_text(self), line, start, end) != BLK_OK) *start = *end = 0;
 }
 
-// Reads a whole line into `self->line`.
-static void line_read(app *self, uint64_t line) {
-    uint64_t start = 0;
-    uint64_t end = 0;
-    line_range(self, line, &start, &end);
-    self->line.count = 0;
-    while (start < end) {
-        const uint8_t *letters = NULL;
-        uint64_t count = 0;
-        if (blk_text_chunk(app_text(self), start, &letters, &count) != BLK_OK || count == 0) break;
-        if (count > end - start) count = end - start;
-        bytes_put(&self->line, letters, count);
-        start += count;
-    }
-}
-
 static void selections_read(app *self) {
     self->selections_count = blk_editor_selections(self->editor, self->selections, CURSORS_MAX);
     if (self->selections_count > CURSORS_MAX) self->selections_count = CURSORS_MAX;
-}
-
-static uint64_t selections_first_line(app *self) {
-    uint64_t first = UINT64_MAX;
-    for (uint32_t index = 0; index < self->selections_count; index += 1) {
-        const blk_selection *one = &self->selections[index];
-        const uint64_t start = one->anchor < one->cursor ? one->anchor : one->cursor;
-        const uint64_t line = line_of(self, start);
-        if (line < first) first = line;
-    }
-    return first;
 }
 
 static uint32_t content_now(const app *self) {
@@ -190,13 +161,22 @@ static uint32_t content_now(const app *self) {
     return info.content;
 }
 
-// Runs a command. The lines from the first one of a cursor, before or after, need colours again.
+// Runs a command, and gives the widths that it needs to know where a cursor goes.
+static blk_result run_once(
+    app *self, const blk_editor_command *command, blk_editor_answer *answer) {
+    *answer = (blk_editor_answer){.size = sizeof(*answer)};
+    blk_result result = blk_editor_do(self->editor, command, answer);
+    while (result == BLK_NEEDS_WIDTHS) {
+        widths_give(self);
+        result = blk_editor_do(self->editor, command, answer);
+    }
+    return result;
+}
+
 static blk_result run(app *self, const blk_editor_command *command) {
-    selections_read(self);
-    uint64_t first = selections_first_line(self);
     const uint32_t content = content_now(self);
-    blk_editor_answer answer = {.size = sizeof(answer)};
-    blk_result result = blk_editor_do(self->editor, command, &answer);
+    blk_editor_answer answer;
+    blk_result result = run_once(self, command, &answer);
     if (result == BLK_NEEDS_TOKENS) {
         // The line colours go on, as far as a key may wait, and else the key goes on without them.
         // A sequence that stays open, as a paste with its indentation, goes on from where it is.
@@ -207,30 +187,22 @@ static blk_result run(app *self, const blk_editor_command *command) {
         if (blk_document_colours_run(self->colours, COLOUR_LINES_WAITED) == 0) {
             again.flags |= BLK_HOW_WITHOUT_TOKENS;
         }
-        answer = (blk_editor_answer){.size = sizeof(answer)};
-        result = blk_editor_do(self->editor, &again, &answer);
+        result = run_once(self, &again, &answer);
         if (result == BLK_NEEDS_TOKENS) {
             again.flags |= BLK_HOW_WITHOUT_TOKENS;
-            result = blk_editor_do(self->editor, &again, &answer);
+            result = run_once(self, &again, &answer);
         }
     }
     if (result == BLK_LIMIT_REACHED && answer.missing_bytes > 0) {
         if (blk_document_reserve(self->document, answer.missing_bytes * 2U) == BLK_OK) {
-            answer = (blk_editor_answer){.size = sizeof(answer)};
-            result = blk_editor_do(self->editor, command, &answer);
+            result = run_once(self, command, &answer);
         }
     }
-    if (result == BLK_LIMIT_REACHED)
+    if (result == BLK_LIMIT_REACHED) {
         (void)snprintf(self->message, sizeof(self->message), "Too much");
-    selections_read(self);
-    const uint64_t after = selections_first_line(self);
-    if (after < first) first = after;
-    if (content_now(self) != content) {
-        // A line that changed may change the state at the end of the one before it.
-        const uint64_t from = first > 0 ? first - 1U : 0;
-        if (from < self->states_good) self->states_good = from;
-        self->quit_asked = false;
     }
+    selections_read(self);
+    if (content_now(self) != content) self->quit_asked = false;
     return result;
 }
 
@@ -281,6 +253,7 @@ static const colour colours[] = {
 };
 #define COLOURS_COUNT (sizeof(colours) / sizeof(colours[0]))
 #define TEXT_COLOUR "38;2;205;214;244"
+#define NUMBER_COLOUR "38;2;88;91;112"
 
 // The one of `colours` whose start is the longest start of the name of a type, plus one, or past
 // the end for none.
@@ -298,221 +271,244 @@ static uint8_t colour_find(const uint8_t *name, uint64_t name_bytes) {
     return found;
 }
 
-static const char *colour_of(app *self, uint32_t type) {
-    if (type >= TYPES_MAX) return TEXT_COLOUR;
-    if (self->type_colours[type] == 0) {
-        const uint8_t *name = NULL;
-        uint64_t name_bytes = 0;
-        const bool has_name = blk_lexer_type(self->lexer, type, &name, &name_bytes) == BLK_OK;
-        self->type_colours[type] = has_name ? colour_find(name, name_bytes) : COLOURS_COUNT + 1U;
+static const char *colour_of(const app *self, uint32_t type) {
+    const uint8_t *name = NULL;
+    uint64_t name_bytes = 0;
+    if (type == BLK_PIECE_NO_TYPE || self->colours == NULL) return TEXT_COLOUR;
+    if (blk_document_colours_type(self->colours, type, &name, &name_bytes) != BLK_OK) {
+        return TEXT_COLOUR;
     }
-    const uint8_t index = self->type_colours[type];
+    const uint8_t index = colour_find(name, name_bytes);
     return index <= COLOURS_COUNT ? colours[index - 1U].ansi : TEXT_COLOUR;
 }
 
-// Colours the line in `self->line`, from `state`, and answers the state after it.
-static uint32_t line_colour(app *self, uint32_t state, blk_token *tokens, uint32_t *count) {
-    blk_line_colours line = {.size = sizeof(line),
-        .state = state,
-        .text_bytes = self->line.count,
-        .text = self->line.data,
-        .tokens = tokens,
-        .tokens_max = TOKENS_MAX};
-    if (blk_lexer_line(self->lexer, &line) != BLK_OK) {
-        // No room for more states: the lexer starts again, and so do the lines.
-        blk_lexer_clear(self->lexer);
-        memset(self->type_colours, 0, sizeof(self->type_colours));
-        self->states_good = 0;
-        (void)blk_lexer_start(self->lexer, self->language, &self->states[0]);
-        *count = 0;
-        return state;
-    }
-    *count = line.tokens_count;
-    return line.state;
+// Letters ----------------------------------------------------------------------------------------
+
+// Goes over the characters of some letters, and says how many cells each one adds. What is joined
+// to the one before adds none, which is what most terminals do.
+typedef struct cells {
+    bool is_joined; // After U+200D.
+    bool is_flag;   // After the first half of a flag.
+} cells;
+
+static uint32_t cells_next(cells *self, const uint8_t *text, uint64_t text_bytes, uint32_t *size) {
+    const uint8_t first = text[0];
+    uint32_t count = 1;
+    if (first >= 0xC0U) count = first >= 0xF0U ? 4 : first >= 0xE0U ? 3 : 2;
+    if (count > text_bytes) count = (uint32_t)text_bytes;
+    uint32_t point = count == 1 ? first : first & (0x7FU >> count);
+    for (uint32_t at = 1; at < count; at += 1) point = (point << 6U) | (text[at] & 0x3FU);
+    *size = count;
+    const bool is_half = point >= 0x1F1E6U && point <= 0x1F1FFU;
+    const bool is_tone = point >= 0x1F3FBU && point <= 0x1F3FFU;
+    const bool adds_none = self->is_joined || is_tone || (is_half && self->is_flag);
+    self->is_joined = point == 0x200DU;
+    self->is_flag = is_half && !self->is_flag;
+    if (adds_none) return 0;
+    if (is_half) return 2;
+    const int width = wcwidth((int)point);
+    return width > 0 ? (uint32_t)width : 0;
 }
 
-// The state before a line, colouring the ones above it that changed.
-static uint32_t state_before(app *self, uint64_t line) {
-    if (line + 2U > self->states_max) {
-        self->states_max = (line + 2U) * 2U;
-        self->states = grow(self->states, self->states_max * sizeof(uint32_t));
-    }
-    static blk_token tokens[TOKENS_MAX];
-    for (uint32_t tries = 0; self->states_good < line && tries < 2U;) {
-        const uint64_t at = self->states_good;
-        line_read(self, at);
-        uint32_t count = 0;
-        const uint32_t after = line_colour(self, self->states[at], tokens, &count);
-        if (self->states_good != at) {
-            tries += 1U;
-            continue;
+// Gives the view the letters whose width it asked for.
+static void widths_give(app *self) {
+    blk_letter_width letters[64];
+    uint32_t count = blk_view_widths_missing(self->view, letters, 64);
+    if (count == 0) blk_view_widths_clear(self->view); // There was no room for more.
+    if (count > 64) count = 64;
+    for (uint32_t index = 0; index < count; index += 1) {
+        blk_letter_width *letter = &letters[index];
+        cells walk = {.is_joined = false};
+        letter->width = 0;
+        for (uint32_t at = 0; at < letter->text_bytes;) {
+            uint32_t size = 0;
+            letter->width += cells_next(&walk, &letter->text[at], letter->text_bytes - at, &size);
+            at += size;
         }
-        self->states[at + 1U] = after;
-        self->states_good = at + 1U;
     }
-    return self->states[line < self->states_good ? line : self->states_good];
+    (void)blk_view_widths_set(self->view, letters, count);
 }
 
 // Drawing ----------------------------------------------------------------------------------------
 
+// A cell is a pixel of the view, and a row is one too.
+static void view_settings_give(app *self) {
+    blk_view_settings settings;
+    blk_view_settings_usual(&settings);
+    settings.flags |= BLK_VIEW_MEASURES_LETTERS;
+    settings.width = self->columns > GUTTER + 1U ? self->columns - GUTTER : 1U;
+    if (self->is_wrapping) settings.width += 2U; // That the view leaves free, as Monaco does.
+    settings.height = self->rows - 1U;
+    settings.row_height = 1;
+    settings.narrow = 1;
+    settings.wide = 2;
+    settings.control = 1;
+    settings.wrap = self->is_wrapping ? BLK_WRAP_ON : BLK_WRAP_OFF;
+    settings.columns_after = 1;
+    settings.reveal_left = 1;
+    settings.reveal_right = 1;
+    (void)blk_view_settings_set(self->view, &settings);
+}
+
 static void screen_size(app *self) {
     struct winsize size;
+    uint32_t rows = self->rows;
+    uint32_t columns = self->columns;
     if (self->is_terminal && ioctl(STDOUT_FILENO, TIOCGWINSZ, &size) == 0 && size.ws_row > 2U) {
-        self->rows = size.ws_row;
-        self->columns = size.ws_col;
-    } else {
-        self->rows = 24;
-        self->columns = 80;
+        rows = size.ws_row;
+        columns = size.ws_col;
     }
+    if (rows == self->rows && columns == self->columns) return;
+    self->rows = rows;
+    self->columns = columns;
+    view_settings_give(self);
 }
 
-// The column on the screen after a letter of a line.
-static uint64_t column_after(uint64_t column, uint8_t letter) {
-    if (letter == '\t') return (column / TAB_SIZE + 1U) * TAB_SIZE;
-    if ((letter & 0xC0U) == 0x80U) return column; // Inside of a letter.
-    return column + 1U;
-}
-
-static uint64_t column_of(app *self, uint64_t byte) {
-    const uint64_t line = line_of(self, byte);
-    uint64_t start = 0;
-    uint64_t end = 0;
-    line_range(self, line, &start, &end);
-    line_read(self, line);
-    uint64_t column = 0;
-    for (uint64_t at = 0; at < byte - start && at < self->line.count; at += 1) {
-        column = column_after(column, self->line.data[at]);
-    }
-    return column;
-}
-
-// The place of a column of a line on the screen.
-static uint64_t place_of(app *self, uint64_t line, uint64_t wanted) {
-    if (line >= line_count(self)) return blk_text_end(app_text(self)).byte;
-    uint64_t start = 0;
-    uint64_t end = 0;
-    line_range(self, line, &start, &end);
-    line_read(self, line);
-    uint64_t column = 0;
-    uint64_t at = 0;
-    while (at < self->line.count) {
-        const uint64_t next = column_after(column, self->line.data[at]);
-        if (next > wanted && (self->line.data[at] & 0xC0U) != 0x80U) break;
-        column = next;
-        at += 1;
-    }
-    while (at < self->line.count && (self->line.data[at] & 0xC0U) == 0x80U) at += 1;
-    return start + at;
-}
-
-static void view_follow(app *self) {
-    const uint64_t cursor = self->selections[0].cursor;
-    const uint64_t line = line_of(self, cursor);
-    const uint64_t height = self->rows - 1U;
-    if (line < self->top) self->top = line;
-    if (line >= self->top + height) self->top = line - height + 1U;
-    const uint64_t column = column_of(self, cursor);
-    const uint64_t width = self->columns > GUTTER + 1U ? self->columns - GUTTER : 1U;
-    if (column < self->left) self->left = column;
-    if (column >= self->left + width) self->left = column - width + 1U;
-}
-
-// Whether a byte is selected, and whether a cursor other than the first is on it.
-static void marks_of(const app *self, uint64_t byte, bool *is_selected, bool *is_cursor) {
-    *is_selected = false;
-    *is_cursor = false;
-    for (uint32_t index = 0; index < self->selections_count; index += 1) {
-        const blk_selection *one = &self->selections[index];
-        const uint64_t start = one->anchor < one->cursor ? one->anchor : one->cursor;
-        const uint64_t end = one->anchor < one->cursor ? one->cursor : one->anchor;
-        if (start <= byte && byte < end) *is_selected = true;
-        if (index > 0 && one->cursor == byte) *is_cursor = true;
-    }
+static void draw_code(app *self, const char *code) {
+    if (self->is_terminal) bytes_text(&self->screen, code);
 }
 
 static void draw_style(app *self, const char *ansi, bool is_selected, bool is_cursor) {
-    bytes_text(&self->screen, "\x1b[0;");
-    bytes_text(&self->screen, ansi);
-    if (is_selected) bytes_text(&self->screen, ";48;2;69;71;90");
-    if (is_cursor) bytes_text(&self->screen, ";7");
-    bytes_text(&self->screen, "m");
+    draw_code(self, "\x1b[0;");
+    draw_code(self, ansi);
+    if (is_selected) draw_code(self, ";48;2;69;71;90");
+    if (is_cursor) draw_code(self, ";7");
+    draw_code(self, "m");
 }
 
-static void draw_line(app *self, uint64_t line) {
-    static blk_token tokens[TOKENS_MAX];
-    uint32_t count = 0;
-    uint64_t start = 0;
-    uint64_t end = 0;
-    if (self->lexer != NULL && self->language != BLK_LANGUAGE_UNKNOWN) {
-        const uint32_t state = state_before(self, line);
-        line_read(self, line);
-        (void)line_colour(self, state, tokens, &count);
-    } else {
-        line_read(self, line);
+static void screen_write(const app *self) {
+    for (uint64_t written = 0; written < self->screen.count;) {
+        const ssize_t now = write(
+            STDOUT_FILENO, &self->screen.data[written], (size_t)(self->screen.count - written));
+        if (now <= 0 && errno != EINTR) break;
+        if (now > 0) written += (uint64_t)now;
     }
-    line_range(self, line, &start, &end);
-    uint64_t column = 0;
-    uint32_t token = 0;
-    const uint64_t width = self->columns - GUTTER;
-    for (uint64_t at = 0; at <= self->line.count && column < self->left + width; at += 1) {
-        while (token + 1U < count && tokens[token + 1U].start <= at) token += 1U;
+}
+
+// The row that is being drawn. The columns count from the start of the row.
+typedef struct drawing {
+    const blk_frame *frame;
+    uint32_t row;
+    uint64_t column;
+    uint64_t first; // The first column on the screen, and the one after the last.
+    uint64_t end;
+    uint64_t cursor; // Where the main cursor is, or UINT64_MAX.
+} drawing;
+
+// Whether a byte is selected, and whether a cursor other than the first is on it.
+static void marks_of(drawing *now, uint32_t at, bool *is_selected, bool *is_cursor) {
+    const blk_frame *frame = now->frame;
+    const blk_frame_row *row = &frame->rows[now->row];
+    *is_selected = false;
+    *is_cursor = false;
+    for (uint32_t index = 0; index < frame->selections_count; index += 1) {
+        const blk_frame_selection *one = &frame->selections[index];
+        if (one->row != now->row) continue;
+        if (one->range.start <= at && at < one->range.end) *is_selected = true;
+        // The line break is selected too.
+        const bool goes_on = (one->row_flags & BLK_ROW_ENDS) == 0;
+        const bool is_last = (row->flags & BLK_FRAME_ROW_IS_LAST) != 0;
+        if (at == row->bytes && goes_on && is_last) *is_selected = true;
+    }
+    for (uint32_t index = 0; index < frame->cursors_count; index += 1) {
+        const blk_frame_cursor *one = &frame->cursors[index];
+        if (one->row != now->row || one->at != at) continue;
+        if (one->selection == 0) {
+            now->cursor = now->column;
+        } else {
+            *is_cursor = true;
+        }
+    }
+}
+
+// Writes letters that take so many cells. One that is cut by a side of the screen is blank.
+static void draw_cells(
+    app *self, drawing *now, const uint8_t *text, uint32_t size, uint32_t count) {
+    const uint64_t end = now->column + count;
+    if (now->column >= now->first && end <= now->end) {
+        bytes_put(&self->screen, text, size);
+    } else {
+        for (uint64_t at = now->column; at < end; at += 1) {
+            if (at >= now->first && at < now->end) bytes_text(&self->screen, " ");
+        }
+    }
+    now->column = end;
+}
+
+static void draw_tab(app *self, drawing *now, bool is_shown) {
+    const blk_frame_row *row = &now->frame->rows[now->row];
+    const uint64_t visible = row->width_before + now->column - row->start_width;
+    const uint64_t count = TAB_SIZE - (visible % TAB_SIZE);
+    for (uint64_t at = 0; at < count; at += 1) {
+        const char *shown = is_shown && at == 0 ? "\xE2\x86\x92" : " "; // An arrow.
+        draw_cells(self, now, (const uint8_t *)shown, (uint32_t)strlen(shown), 1);
+    }
+}
+
+static void draw_piece(app *self, drawing *now, const blk_row_piece *piece) {
+    const blk_frame_row *row = &now->frame->rows[now->row];
+    const uint8_t *text = &now->frame->text[row->text];
+    const bool is_blanks = (piece->flags & BLK_PIECE_BLANKS) != 0;
+    const char *ansi = is_blanks ? NUMBER_COLOUR : colour_of(self, piece->token);
+    cells walk = {.is_joined = false};
+    for (uint32_t at = piece->range.start; at < piece->range.end;) {
         bool is_selected = false;
         bool is_cursor = false;
-        marks_of(self, start + at, &is_selected, &is_cursor);
-        const char *ansi = count > 0 ? colour_of(self, tokens[token].type) : TEXT_COLOUR;
-        if (at == self->line.count) {
-            // After the end, a cursor or the line break of a selection.
-            if ((is_cursor || is_selected) && column >= self->left) {
-                draw_style(self, ansi, is_selected, is_cursor);
-                bytes_text(&self->screen, " ");
-            }
-            break;
-        }
-        const uint8_t letter = self->line.data[at];
-        const uint64_t next = column_after(column, letter);
+        marks_of(now, at, &is_selected, &is_cursor);
+        if (now->column >= now->end) return;
         draw_style(self, ansi, is_selected, is_cursor);
-        if (letter == '\t') {
-            for (uint64_t one = column; one < next; one += 1) {
-                if (one >= self->left && one < self->left + width) bytes_text(&self->screen, " ");
-            }
-        } else if (column >= self->left) {
-            const uint8_t shown = letter < 0x20U || letter == 0x7FU ? (uint8_t)'?' : letter;
-            bytes_put(&self->screen, &shown, 1);
+        uint32_t size = 1;
+        if (text[at] == '\t') {
+            draw_tab(self, now, is_blanks);
+        } else if (text[at] == ' ' && is_blanks) {
+            draw_cells(self, now, (const uint8_t *)"\xC2\xB7", 2, 1); // A dot in the middle.
+        } else if (text[at] < 0x20U || text[at] == 0x7FU) {
+            draw_cells(self, now, (const uint8_t *)"?", 1, 1);
+        } else {
+            const uint32_t count = cells_next(&walk, &text[at], piece->range.end - at, &size);
+            draw_cells(self, now, &text[at], size, count);
         }
-        column = next;
+        at += size;
     }
 }
 
-static void draw(app *self) {
-    if (!self->is_terminal) return;
-    screen_size(self);
-    selections_read(self);
-    view_follow(self);
-    self->screen.count = 0;
-    bytes_text(&self->screen, "\x1b[?25l\x1b[H");
-    const uint64_t lines = line_count(self);
-    for (uint32_t row = 0; row + 1U < self->rows; row += 1) {
-        const uint64_t line = self->top + row;
-        bytes_text(&self->screen, "\x1b[0;38;2;88;91;112m");
-        if (line < lines) {
-            char number[GUTTER_BYTES];
-            const unsigned long long shown = line + 1U;
-            (void)snprintf(number, sizeof(number), "%6llu ", shown);
-            bytes_text(&self->screen, number);
-            draw_line(self, line);
-        }
-        bytes_text(&self->screen, "\x1b[0m\x1b[K\r\n");
+static void draw_row(app *self, drawing *now) {
+    const blk_frame_row *row = &now->frame->rows[now->row];
+    char number[GUTTER_BYTES] = "       ";
+    if (row->row_in_line == 0) (void)snprintf(number, sizeof(number), "%6u ", row->line + 1U);
+    draw_style(self, NUMBER_COLOUR, false, false);
+    bytes_text(&self->screen, number);
+    now->column = 0;
+    for (uint64_t blank = 0; blank < row->start_width; blank += 1) {
+        draw_cells(self, now, (const uint8_t *)" ", 1, 1);
     }
-    // The line of state.
-    const uint64_t cursor = self->selections[0].cursor;
+    for (uint32_t index = 0; index < row->pieces_count; index += 1) {
+        draw_piece(self, now, &now->frame->pieces[row->pieces + index]);
+    }
+    // After the end, a cursor or the line break of a selection.
+    bool is_selected = false;
+    bool is_cursor = false;
+    marks_of(now, row->bytes, &is_selected, &is_cursor);
+    if (is_selected || is_cursor) {
+        draw_style(self, TEXT_COLOUR, is_selected, is_cursor);
+        draw_cells(self, now, (const uint8_t *)" ", 1, 1);
+    }
+}
+
+static void draw_state(app *self) {
     blk_place place = {.byte = 0};
-    (void)blk_text_place(app_text(self), cursor, &place);
-    bytes_text(&self->screen, "\x1b[0;48;2;49;50;68;38;2;205;214;244m ");
+    blk_place start = {.byte = 0};
+    uint64_t line_start = 0;
+    uint64_t line_end = 0;
+    (void)blk_text_place(app_text(self), self->selections[0].cursor, &place);
+    line_range(self, place.line, &line_start, &line_end);
+    (void)blk_text_place(app_text(self), line_start, &start);
+    draw_code(self, "\x1b[0;48;2;49;50;68;38;2;205;214;244m ");
     bytes_text(&self->screen, self->path);
     bytes_text(&self->screen, content_now(self) != self->saved_content ? " +  " : "    ");
     bytes_number(&self->screen, place.line + 1U);
     bytes_text(&self->screen, ":");
-    bytes_number(&self->screen, place.unit + 1U);
+    bytes_number(&self->screen, place.unit - start.unit + 1U);
     if (self->selections_count > 1U) {
         bytes_text(&self->screen, "  ");
         bytes_number(&self->screen, self->selections_count);
@@ -520,21 +516,50 @@ static void draw(app *self) {
     }
     bytes_text(&self->screen, "  ");
     bytes_text(&self->screen, self->message);
-    bytes_text(&self->screen, "\x1b[K\x1b[0m");
-    // The terminal shows the first cursor.
-    const uint64_t row = line_of(self, cursor) - self->top + 1U;
-    const uint64_t column = column_of(self, cursor) - self->left + GUTTER + 1U;
-    bytes_text(&self->screen, "\x1b[");
-    bytes_number(&self->screen, row);
-    bytes_text(&self->screen, ";");
-    bytes_number(&self->screen, column);
-    bytes_text(&self->screen, "H\x1b[?25h");
-    for (uint64_t written = 0; written < self->screen.count;) {
-        const ssize_t now = write(
-            STDOUT_FILENO, &self->screen.data[written], (size_t)(self->screen.count - written));
-        if (now <= 0 && errno != EINTR) break;
-        if (now > 0) written += (uint64_t)now;
+    draw_code(self, "\x1b[K\x1b[0m");
+}
+
+static void draw(app *self) {
+    screen_size(self);
+    selections_read(self);
+    blk_frame frame = {.size = sizeof(frame)};
+    blk_result result = blk_view_frame(self->view, &frame);
+    while (result == BLK_NEEDS_WIDTHS) {
+        widths_give(self);
+        result = blk_view_frame(self->view, &frame);
     }
+    if (result != BLK_OK) return;
+    self->is_late = frame.is_late != 0;
+    self->screen.count = 0;
+    draw_code(self, "\x1b[?25l\x1b[H");
+    uint64_t cursor_row = UINT64_MAX;
+    uint64_t cursor_column = 0;
+    drawing now = {.frame = &frame,
+        .first = frame.scroll_left,
+        .end = (uint64_t)frame.scroll_left +
+               (self->columns > GUTTER ? self->columns - GUTTER : 1U)};
+    for (uint32_t index = 0; index + 1U < self->rows; index += 1) {
+        now.row = index;
+        now.cursor = UINT64_MAX;
+        if (index < frame.rows_count) draw_row(self, &now);
+        if (now.cursor >= now.first && now.cursor <= now.end) {
+            cursor_row = index;
+            cursor_column = now.cursor - now.first;
+        }
+        draw_code(self, "\x1b[0m\x1b[K\r");
+        bytes_text(&self->screen, "\n");
+    }
+    draw_state(self);
+    if (!self->is_terminal) return;
+    // The terminal shows the first cursor, if it is on the screen.
+    if (cursor_row != UINT64_MAX) {
+        bytes_text(&self->screen, "\x1b[");
+        bytes_number(&self->screen, cursor_row + 1U);
+        bytes_text(&self->screen, ";");
+        bytes_number(&self->screen, cursor_column + GUTTER + 1U);
+        bytes_text(&self->screen, "H\x1b[?25h");
+    }
+    screen_write(self);
 }
 
 // Files ------------------------------------------------------------------------------------------
@@ -695,7 +720,6 @@ static void key_arrow(app *self, uint8_t final, uint32_t mods) {
 
 static void key_tilde(app *self, uint32_t code, uint32_t mods) {
     const uint32_t selecting = (mods & MOD_SHIFT) != 0 ? BLK_HOW_SELECTING : 0U;
-    const uint32_t page = self->rows > 2U ? self->rows - 2U : 1U;
     if (code == 1 || code == 7) run_kind(self, BLK_DO_HOME, selecting);
     if (code == 4 || code == 8) run_kind(self, BLK_DO_END, selecting);
     if (code == 3) {
@@ -705,23 +729,25 @@ static void key_tilde(app *self, uint32_t code, uint32_t mods) {
             run_kind(self, BLK_DO_DELETE_RIGHT, 0);
         }
     }
-    if (code == 5 || code == 6) {
-        const blk_editor_command command = {.size = sizeof(command),
-            .kind = code == 5 ? BLK_DO_UP : BLK_DO_DOWN,
-            .flags = selecting,
-            .count = page};
-        (void)run(self, &command);
-        if (code == 5) self->top = self->top > page ? self->top - page : 0;
-        if (code == 6) self->top += page;
-    }
+    if (code == 5) run_kind(self, BLK_DO_UP, selecting | BLK_HOW_PAGED);
+    if (code == 6) run_kind(self, BLK_DO_DOWN, selecting | BLK_HOW_PAGED);
     if (code == 200) self->is_pasting = true;
+}
+
+static void wheel(app *self, bool is_up) {
+    blk_view_info info = {.size = sizeof(info)};
+    while (blk_view_info_get(self->view, &info) == BLK_NEEDS_WIDTHS) widths_give(self);
+    const uint64_t before = info.scroll_top > 3U ? info.scroll_top - 3U : 0;
+    const uint64_t top = is_up ? before : info.scroll_top + 3U;
+    while (blk_view_scroll_set(self->view, top, info.scroll_left) == BLK_NEEDS_WIDTHS) {
+        widths_give(self);
+    }
 }
 
 // A click, a drag or the wheel, as `ESC [ < button ; x ; y M`.
 static void key_mouse(app *self, uint32_t button, uint32_t x, uint32_t y, bool is_press) {
     if (button == 64U || button == 65U) {
-        if (button == 64U) self->top = self->top > 3U ? self->top - 3U : 0;
-        if (button == 65U && self->top + 3U < line_count(self)) self->top += 3U;
+        wheel(self, button == 64U);
         return;
     }
     if ((button & 3U) != 0 || y < 1U || y >= self->rows) return;
@@ -729,13 +755,16 @@ static void key_mouse(app *self, uint32_t button, uint32_t x, uint32_t y, bool i
         self->is_dragging = false;
         return;
     }
-    const uint64_t line = self->top + y - 1U;
-    const uint64_t column = x > GUTTER ? x - GUTTER - 1U + self->left : self->left;
-    const uint64_t place = place_of(self, line, column);
+    const int32_t left = x > GUTTER ? (int32_t)(x - GUTTER - 1U) : 0;
+    blk_view_hit hit = {.size = sizeof(hit)};
+    while (blk_view_hit_get(self->view, left, (int32_t)(y - 1U), &hit) == BLK_NEEDS_WIDTHS) {
+        widths_give(self);
+    }
     const bool is_drag = (button & 32U) != 0;
     const bool is_alt = (button & 8U) != 0;
     const bool is_shift = (button & 4U) != 0;
-    blk_editor_command command = {.size = sizeof(command), .kind = BLK_DO_MOVE_TO, .place = place};
+    blk_editor_command command = {
+        .size = sizeof(command), .kind = BLK_DO_MOVE_TO, .place = hit.place, .aside = hit.aside};
     if (is_alt && !is_drag) command.kind = BLK_DO_CREATE_CURSOR;
     if (is_drag && self->is_dragging) command.kind = BLK_DO_LAST_MOVE_TO;
     if (is_shift || is_drag) command.flags = BLK_HOW_SELECTING;
@@ -887,7 +916,11 @@ static uint64_t key(app *self, const uint8_t *in, uint64_t count, bool is_last) 
             }
             return size;
         }
-        return 2; // Alt with a letter: nothing.
+        if (in[1] == 'z') {
+            self->is_wrapping = !self->is_wrapping;
+            view_settings_give(self);
+        }
+        return 2; // Alt with another letter: nothing.
     }
     if (first < 0x20U || first == 0x7FU) {
         key_control(self, first);
@@ -942,10 +975,10 @@ static void terminal_raw(void) {
     (void)write(STDOUT_FILENO, enter, sizeof(enter) - 1U);
 }
 
-// Whether more keys come soon, so that a sequence cut in two reads is not taken for Escape.
-static bool keys_wait(void) {
+// Whether more keys come before some time.
+static bool keys_wait(int milliseconds) {
     struct pollfd input = {.fd = STDIN_FILENO, .events = POLLIN};
-    return poll(&input, 1, 30) > 0;
+    return poll(&input, 1, milliseconds) > 0;
 }
 
 // Starting ---------------------------------------------------------------------------------------
@@ -955,11 +988,52 @@ _Noreturn static void fail(const char *what, blk_result result) {
     exit(1);
 }
 
-static void app_open(app *self, const char *path) {
-    *self = (app){.path = path, .language = BLK_LANGUAGE_UNKNOWN};
+// The language of the file, and the colours of its lines.
+static void language_open(app *self, const bytes *text) {
+    const blk_grammar *grammars[GRAMMARS_MAX];
+    const uint32_t count = blk_grammars_all(grammars, GRAMMARS_MAX);
+    blk_result result = blk_languages_create(&allocator, grammars, count, &self->languages);
+    if (result != BLK_OK) fail("cannot make the languages", result);
+    blk_lexer *lexer = NULL;
+    result = blk_lexer_create(&allocator, self->languages, &lexer);
+    if (result != BLK_OK) fail("cannot make the lexer", result);
+    uint64_t first_end = 0;
+    while (first_end < text->count && text->data[first_end] != '\n') first_end += 1;
+    uint32_t language = BLK_LANGUAGE_UNKNOWN;
+    result = blk_lexer_language_of_file(
+        lexer, (const uint8_t *)self->path, strlen(self->path), text->data, first_end, &language);
+    blk_lexer_destroy(lexer);
+    if (result != BLK_OK) return;
+    (void)blk_editor_language_set(self->editor, self->languages, language);
+    const blk_document_colours_options line_colours = {.size = sizeof(line_colours),
+        .language = language,
+        .allocator = allocator,
+        .languages = self->languages,
+        .document = self->document};
+    result = blk_document_colours_create(&line_colours, &self->colours);
+    if (result != BLK_OK) fail("cannot make the line colours", result);
+    (void)blk_editor_colours_set(self->editor, self->colours);
+}
+
+static void view_open(app *self) {
+    blk_view_options options = {
+        .size = sizeof(options), .allocator = allocator, .editor = self->editor};
+    blk_view_settings_usual(&options.settings);
+    options.settings.width = 1;
+    options.settings.height = 1;
+    options.settings.row_height = 1;
+    options.settings.narrow = 1;
+    options.settings.wide = 2;
+    options.settings.control = 1;
+    const blk_result result = blk_view_create(&options, &self->view);
+    if (result != BLK_OK) fail("cannot make the view", result);
+    view_settings_give(self);
+}
+
+static void app_open(app *self) {
     bytes text = {.data = NULL};
-    if (!file_read(path, &text)) {
-        (void)fprintf(stderr, "blinky_terminal: cannot read %s: %s\n", path, strerror(errno));
+    if (!file_read(self->path, &text)) {
+        (void)fprintf(stderr, "blinky_terminal: cannot read %s: %s\n", self->path, strerror(errno));
         exit(1);
     }
     const blk_document_options document = {.size = sizeof(document),
@@ -981,59 +1055,66 @@ static void app_open(app *self, const char *path) {
     result = blk_editor_create(&options, &self->editor);
     if (result != BLK_OK) fail("cannot make the editor", result);
     blk_editor_focus_set(self->editor, 1);
-    const blk_grammar *grammars[GRAMMARS_MAX];
-    const uint32_t count = blk_grammars_all(grammars, GRAMMARS_MAX);
-    result = blk_languages_create(&allocator, grammars, count, &self->languages);
-    if (result != BLK_OK) fail("cannot make the languages", result);
-    result = blk_lexer_create(&allocator, self->languages, &self->lexer);
-    if (result != BLK_OK) fail("cannot make the lexer", result);
-    uint64_t first_end = 0;
-    while (first_end < text.count && text.data[first_end] != '\n') first_end += 1;
-    uint32_t language = BLK_LANGUAGE_UNKNOWN;
-    if (blk_lexer_language_of_file(self->lexer, (const uint8_t *)path, strlen(path), text.data,
-            first_end, &language) == BLK_OK) {
-        self->language = language;
-        (void)blk_editor_language_set(self->editor, self->languages, language);
-        const blk_document_colours_options line_colours = {.size = sizeof(line_colours),
-            .language = language,
-            .allocator = allocator,
-            .languages = self->languages,
-            .document = self->document};
-        result = blk_document_colours_create(&line_colours, &self->colours);
-        if (result != BLK_OK) fail("cannot make the line colours", result);
-        (void)blk_editor_colours_set(self->editor, self->colours);
-        self->states_max = 1024;
-        self->states = grow(NULL, self->states_max * sizeof(uint32_t));
-        (void)blk_lexer_start(self->lexer, language, &self->states[0]);
-    }
+    language_open(self, &text);
     free(text.data);
+    view_open(self);
     selections_read(self);
 }
 
 static void app_close(app *self) {
+    blk_view_destroy(self->view);
     blk_editor_destroy(self->editor);
     if (self->colours != NULL) blk_document_colours_destroy(self->colours);
     if (blk_document_destroy(self->document) != BLK_OK) fail("the document is busy", BLK_BUSY);
-    blk_lexer_destroy(self->lexer);
     blk_languages_destroy(self->languages);
-    free(self->states);
     free(self->screen.data);
-    free(self->line.data);
     free(self->clipboard.data);
     free(self->paste.data);
 }
 
+// While nobody writes: the colours that are late, and the lines that nobody saw. Whether there is
+// something new to draw.
+static bool rest(app *self) {
+    while (!keys_wait(0)) {
+        if (self->is_late) return true;
+        if (blk_view_step(self->view) == 1U) return false;
+        blk_letter_width letter;
+        if (blk_view_widths_missing(self->view, &letter, 1) > 0) widths_give(self);
+    }
+    return false;
+}
+
+static bool arguments_read(app *self, int count, char **arguments) {
+    *self = (app){.rows = 24, .columns = 80, .is_wrapping = true};
+    if (count == 4 && strcmp(arguments[1], "--show") == 0) {
+        char *rest_of = NULL;
+        const unsigned long columns = strtoul(arguments[2], &rest_of, 10);
+        const unsigned long rows = *rest_of == 'x' ? strtoul(&rest_of[1], NULL, 10) : 0;
+        if (columns < 10 || columns > 1000 || rows < 3 || rows > 500) return false;
+        self->is_shown = true;
+        self->columns = (uint32_t)columns;
+        self->rows = (uint32_t)rows;
+    } else if (count != 2) {
+        return false;
+    }
+    self->path = arguments[count - 1];
+    return true;
+}
+
 int main(int count, char **arguments) {
-    if (count != 2) {
-        (void)fprintf(stderr, "usage: blinky_terminal FILE\n");
+    static app self;
+    if (!arguments_read(&self, count, arguments)) {
+        (void)fprintf(stderr, "usage: blinky_terminal [--show COLUMNSxROWS] FILE\n");
         return 2;
     }
-    static app self;
-    app_open(&self, arguments[1]);
-    self.is_terminal = isatty(STDIN_FILENO) != 0 && isatty(STDOUT_FILENO) != 0;
+    // For the width of the letters.
+    if (setlocale(LC_CTYPE, "C.UTF-8") == NULL) (void)setlocale(LC_CTYPE, "");
+    app_open(&self);
+    self.is_terminal = !self.is_shown && isatty(STDIN_FILENO) != 0 && isatty(STDOUT_FILENO) != 0;
     if (self.is_terminal) terminal_raw();
-    draw(&self);
+    if (self.is_terminal || self.is_shown) draw(&self);
     while (!self.is_quitting) {
+        while (self.is_terminal && rest(&self)) draw(&self);
         const ssize_t got = read(
             STDIN_FILENO, &self.input[self.input_count], (size_t)(INPUT_BYTES - self.input_count));
         if (got < 0 && errno == EINTR) continue;
@@ -1043,8 +1124,15 @@ int main(int count, char **arguments) {
         }
         self.input_count += (uint64_t)got;
         self.message[0] = '\0';
-        keys(&self, !self.is_terminal || !keys_wait());
+        keys(&self, false);
+        // What is left is a sequence that is not whole, or Escape alone.
+        if (self.input_count > 0 && !(self.is_terminal && keys_wait(30))) keys(&self, true);
+        if (self.is_terminal) draw(&self);
+    }
+    if (self.is_shown) {
         draw(&self);
+        bytes_text(&self.screen, "\n");
+        screen_write(&self);
     }
     app_close(&self);
     return 0;

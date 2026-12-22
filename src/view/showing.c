@@ -162,7 +162,8 @@ void bk_showing_do(
         bk_scroll_left_set(scroll, 0);
         return;
     }
-    bk_scroll_columns columns = {.space_right = showing->space_right,
+    bk_scroll_columns columns = {.space_left = showing->space_left,
+        .space_right = showing->space_right,
         .is_cursors = showing->is_cursors,
         .is_minimal = showing->is_minimal};
     if (columns_find(&work, showing, &columns)) bk_scroll_reveal_columns(scroll, &columns);

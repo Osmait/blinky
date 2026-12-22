@@ -21,6 +21,7 @@ typedef struct bk_showing {
     uint32_t count;
     uint32_t aside; // Of the only one, if it is empty: on which side of a cut it is.
     bk_scroll_kind kind;
+    uint32_t space_left;
     uint32_t space_right; // `revealHorizontalRightPadding`, in pixels.
     bool is_cursors;      // All of them, and if they do not fit nothing moves. Or else, only one.
     bool is_minimal;

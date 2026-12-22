@@ -71,6 +71,7 @@ typedef struct bk_scroll_target {
 typedef struct bk_scroll_columns {
     uint32_t start;
     uint32_t end;
+    uint32_t space_left;  // `HORIZONTAL_EXTRA_PX`, which is 30.
     uint32_t space_right; // `revealHorizontalRightPadding`.
     bool is_cursors;
     bool is_minimal;
