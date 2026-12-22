@@ -143,9 +143,13 @@ static uint32_t part_text_start(const bk_long_line *own, uint32_t part) {
 // How many guesses fit after a part, so that none is too close to the next one.
 static uint32_t part_room(const bk_long_line *own, uint32_t part) {
     const bool has_next = part + 1U < own->count;
-    const uint32_t next = has_next ? part_text_start(own, part + 1U) : own->text_bytes;
     BK_ASSERT(own->part_bytes > 0);
     BK_ASSERT(own->texts[part] <= own->text_bytes);
+    // Where the next one starts is not after its letter. Almost always that is enough, and nobody
+    // reads all the walks for a key.
+    const uint32_t end = has_next ? own->texts[part + 1U] : own->text_bytes;
+    if (end <= own->texts[part] || (end - own->texts[part]) / 3U < own->part_bytes) return 0;
+    const uint32_t next = has_next ? part_text_start(own, part + 1U) : own->text_bytes;
     if (next <= own->texts[part]) return 0;
     const uint32_t fit = (next - own->texts[part]) / own->part_bytes;
     return fit < 3 ? 0 : fit - 1U;

@@ -183,6 +183,28 @@ static void a_line_that_grows(void) {
     line_close();
 }
 
+// A part is cut when there are three in it, and not with one letter less.
+static void a_part_that_grows(void) {
+    static char more[TEXT_BYTES + 1U];
+    for (uint32_t missing = 0; missing < 2; missing += 1) {
+        words_write();
+        text[3000] = 0;
+        bk_long_line *own = line_open(16);
+        (void)steps_until_right(own);
+        const uint32_t count = own->count;
+        const uint32_t rest = own->text_bytes - own->texts[count - 1U];
+        TEST_CHECK(rest < 2U * PART_BYTES);
+        const uint32_t added = (3U * PART_BYTES) - missing - rest;
+        memset(more, 'y', added);
+        more[added] = 0;
+        line_edit(own->text_bytes, 0, more);
+        (void)steps_until_right(own);
+        TEST_CHECK(own->count == (missing == 0 ? count + 2U : count));
+        line_check(own);
+        line_close();
+    }
+}
+
 // Somebody looks at the end of a line that nobody read. Only what is there is read.
 static void a_part_in_the_middle(void) {
     for (uint32_t at = 0; at < TEXT_BYTES; at += 3) memcpy(&text[at], "\xE5\xAD\x97", 3);
@@ -240,6 +262,7 @@ int main(void) {
         TEST_CASE(without_words_it_goes_on_in_steps),
         TEST_CASE(a_tab_after_an_edit),
         TEST_CASE(a_line_that_grows),
+        TEST_CASE(a_part_that_grows),
         TEST_CASE(a_part_in_the_middle),
         TEST_CASE(lines_that_move),
         TEST_CASE(misuse_stops_the_program),
