@@ -24,6 +24,7 @@
 #include <stdalign.h>
 #include <stdbool.h>
 #include <stdint.h>
+#include <stdlib.h>
 #include <string.h>
 
 #define ACTIONS 6000U
@@ -61,8 +62,18 @@ static void projection_close(void) {
 }
 
 static void random_steps_are_as_with_every_line(void) {
+    // It is most of the time of this program, so CMake runs it in parts, each with some seeds.
+    uint32_t part = 0;
+    uint32_t parts = 1;
+    const char *asked = getenv("BLINKY_TEST_PART");
+    if (asked != NULL) {
+        TEST_CHECK(asked[0] >= '0' && asked[0] < asked[2]);
+        TEST_CHECK(asked[1] == '/' && asked[2] <= '9' && asked[3] == 0);
+        part = (uint32_t)(asked[0] - '0');
+        parts = (uint32_t)(asked[2] - '0');
+    }
     // In each six of them there are all the kinds of long lines.
-    for (uint32_t seed = 0; seed < 36; seed += 1) {
+    for (uint32_t seed = 36U * part / parts; seed < 36U * (part + 1U) / parts; seed += 1) {
         test_random random = {.state = seed};
         for (uint32_t at = 0; at < ACTIONS; at += 1) {
             actions[at] = (uint8_t)(test_random_next(&random) >> 8U);
