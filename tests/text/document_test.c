@@ -117,6 +117,9 @@ static void the_line_ending_is_the_one_of_the_majority(void) {
         {"a\r\nb\nc", false, true, false},
         {"a\r\nb\nc\r\n", true, true, false},
         {"a\rb", true, true, false},
+        {"a\r\nb\nc\nd", false, true, false},
+        {"a\r\nb\r\nc\nd", true, true, false},
+        {"Hello,\r\ndear friend\nHow\rare\r\nyou?", true, true, false},
         {"\xEF\xBB\xBF"
          "a\r\n",
             true, false, true},

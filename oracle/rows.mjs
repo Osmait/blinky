@@ -6,11 +6,27 @@
 // boundary, 2 the selected ones, 3 the ones at the end, 4 all), whether control characters are, whether its line goes on
 // in another row, the selected ranges, and the marks: start, end, look and kind (0 the letters, 1 before, 2 after, 4 only
 // width). `pieces` has where each one ends, its token, or -1 for blanks and -2 for a control character, and its looks.
-// Places are units of UTF-16, and the texts have a letter of three bytes and one of four too.
+// Places are units of UTF-16, and the texts have a letter of three bytes and one of four too. The rows of the tests of
+// Monaco come last, and `test` says which one.
 import fs from 'node:fs';
+import { registerHooks } from 'node:module';
 import { monaco, random as seeded } from './lib.mjs';
 
 const [vscode, output] = process.argv.slice(2);
+// The rows of the tests of Monaco, with the parts that they have before the ones that only HTML needs: pieces that are
+// not too long, and the cells of letters of East Asia.
+registerHooks({
+	load(url, context, next) {
+		const loaded = next(url, context);
+		if (!url.endsWith('/common/viewLayout/viewLineRenderer.js')) { return loaded; }
+		const before = '  if (!input.containsRTL) {\n    tokens = splitLargeTokens(';
+		const source = String(loaded.source);
+		if (source.split(before).length !== 2) { throw new Error('viewLineRenderer.js is not as expected'); }
+		const start = 'function resolveRenderLineInput(input) {\n';
+		if (source.split(start).length !== 2) { throw new Error('viewLineRenderer.js is not as expected'); }
+		return { ...loaded, source: source.replace(before, `  globalThis.rowCut?.(input, len, tokens);\n${before}`).replace(start, `${start}  globalThis.rowStart?.(input);\n`) };
+	},
+});
 const { RenderLineInput, renderViewLine2 } = await monaco(vscode, 'common/viewLayout/viewLineRenderer.js');
 const { LineDecoration } = await monaco(vscode, 'common/viewLayout/lineDecorations.js');
 const { OffsetRange } = await monaco(vscode, 'common/core/ranges/offsetRange.js');
@@ -73,5 +89,58 @@ for (let turn = 0; turn < 4000; turn++) {
 	}
 	out.push({ text, tokens, blanks, control, more, selected: selected ?? [], marks, pieces: text || marks.length ? joined : [] });
 }
+
+const chance = out.length;
+let test = '';
+// With other fonts each blank or each tab is a part of its own, only to give it a width in HTML. And some tests do not say
+// that their text has more than ASCII.
+globalThis.rowStart = input => {
+	input.useMonospaceOptimizations = true;
+	input.renderSpaceWidth = input.spaceWidth;
+	input.isBasicASCII = /^[\t\n\r\x20-\x7E]*$/.test(input.lineContent);
+};
+globalThis.rowCut = (input, len, parts) => {
+	if (input.fauxIndentLength > 0) { return; } // Our indent is not text.
+	if (test === 'issue-99589') { return; } // Blanks between letters of right to left: `docs/DIVERGENCES.md`.
+	const text = input.lineContent.slice(0, len), ends = [];
+	for (let i = 0; i < input.lineTokens.getCount(); i++) {
+		const end = Math.min(input.lineTokens.getEndOffset(i), len);
+		if (end > (ends.at(-1) ?? 0)) { ends.push(end); }
+	}
+	// Tokens that do not reach the end of the row: the last one does here.
+	if (ends.at(-1) !== len) { ends.pop(); ends.push(len); }
+	const looks = [...new Set(input.lineDecorations.map(x => x.className))];
+	const cut = parts.map(({ endIndex, type }) => {
+		const names = type.split(' ');
+		const kind = names.includes('mtkw') || names.includes('mtkz') ? -1 : names.includes('mtkcontrol') ? -2 : names.some(x => /^mtk\d+$/.test(x))
+			? ends.findIndex(end => end >= endIndex) : -1;
+		return [endIndex, kind, looks.flatMap((look, at) => look.split(' ').every(x => names.includes(x)) ? [at] : [])];
+	});
+	// A last space that is not shown is a piece like the one before it, as above.
+	const pieces = cut.filter(([, kind, look], i) => {
+		const after = cut[i + 1];
+		return !(after && i === cut.length - 2 && kind >= 0 && kind === after[1] && String(look) === String(after[2]) && after[0] === cut[i][0] + 1 && text.endsWith(' '));
+	});
+	// One of the kind 3 only says that the letters may be wider, and one before or after a place has no letters in the
+	// editor, but some tests give it some: then it is painted over them. None starts or ends in the middle of a letter.
+	const inside = at => at > 0 && at < text.length && text.charCodeAt(at) >> 10 === 0x37;
+	const marks = input.lineDecorations.map(x => {
+		const a = x.startColumn - 1 - inside(x.startColumn - 1), b = x.endColumn - 1 + inside(x.endColumn - 1);
+		return [a, b, looks.indexOf(x.className), x.type === 3 || a < b ? 0 : x.type];
+	});
+	out.push({
+		test, text, tokens: ends, blanks: input.renderWhitespace, control: input.renderControlCharacters,
+		more: input.continuesWithWrappedLine || len < input.lineContent.length,
+		selected: (input.selectionsOnLine ?? []).map(x => [x.start, x.endExclusive]), marks, pieces,
+	});
+};
+globalThis.suite = (name, body) => body();
+globalThis.setup = globalThis.teardown = globalThis.suiteSetup = globalThis.suiteTeardown = () => { };
+const bodies = [];
+globalThis.test = (name, body) => { bodies.push([name, body]); };
+globalThis.test.skip = globalThis.suite.skip = () => { };
+await monaco(vscode, 'test/common/viewLayout/viewLineRenderer.test.js');
+// The ones that compare with a file end there, after painting.
+for (const [name, body] of bodies) { test = name; try { await body(); } catch { } }
 fs.writeFileSync(output, out.map(x => JSON.stringify(x)).join('\n') + '\n');
-console.log(`${out.length} rows, ${out.reduce((sum, x) => sum + x.pieces.length, 0)} pieces`);
+console.log(`${out.length} rows, ${out.length - chance} of the tests, ${out.reduce((sum, x) => sum + x.pieces.length, 0)} pieces`);

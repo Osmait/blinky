@@ -3998,3 +3998,112 @@
 {"text":"b  ‮ <a\u0001<","tokens":[1,2,10],"blanks":0,"control":true,"more":false,"selected":[],"marks":[[10,10,0,4],[4,7,1,0]],"pieces":[[1,0,[]],[2,1,[]],[3,2,[]],[4,-2,[]],[5,-2,[1]],[7,2,[1]],[8,2,[]],[9,-2,[]],[10,2,[]],[10,-1,[0]]]}
 {"text":"acb a<a","tokens":[3,4,6,8],"blanks":4,"control":true,"more":false,"selected":[],"marks":[[5,5,0,1],[2,2,1,4],[8,8,2,1],[2,2,3,2]],"pieces":[[2,0,[]],[2,0,[1]],[2,0,[3]],[3,0,[]],[4,-2,[]],[5,-1,[]],[5,2,[0]],[6,2,[]],[8,3,[]],[8,-1,[2]]]}
 {"text":" a 😀 你ba b","tokens":[11],"blanks":3,"control":false,"more":true,"selected":[],"marks":[[0,0,0,2]],"pieces":[[0,0,[0]],[11,0,[]]]}
+{"test":"replaces spaces","text":" ","tokens":[1],"blanks":0,"control":false,"more":false,"selected":[],"marks":[],"pieces":[[1,0,[]]]}
+{"test":"replaces spaces","text":"  ","tokens":[2],"blanks":0,"control":false,"more":false,"selected":[],"marks":[],"pieces":[[2,0,[]]]}
+{"test":"replaces spaces","text":"a  b","tokens":[4],"blanks":0,"control":false,"more":false,"selected":[],"marks":[],"pieces":[[4,0,[]]]}
+{"test":"escapes HTML markup","text":"a<b","tokens":[3],"blanks":0,"control":false,"more":false,"selected":[],"marks":[],"pieces":[[3,0,[]]]}
+{"test":"escapes HTML markup","text":"a>b","tokens":[3],"blanks":0,"control":false,"more":false,"selected":[],"marks":[],"pieces":[[3,0,[]]]}
+{"test":"escapes HTML markup","text":"a&b","tokens":[3],"blanks":0,"control":false,"more":false,"selected":[],"marks":[],"pieces":[[3,0,[]]]}
+{"test":"replaces some bad characters","text":"a\u0000b","tokens":[3],"blanks":0,"control":false,"more":false,"selected":[],"marks":[],"pieces":[[3,0,[]]]}
+{"test":"replaces some bad characters","text":"a﻿b","tokens":[3],"blanks":0,"control":false,"more":false,"selected":[],"marks":[],"pieces":[[3,0,[]]]}
+{"test":"replaces some bad characters","text":"a b","tokens":[3],"blanks":0,"control":false,"more":false,"selected":[],"marks":[],"pieces":[[3,0,[]]]}
+{"test":"handles tabs","text":"\t","tokens":[1],"blanks":0,"control":false,"more":false,"selected":[],"marks":[],"pieces":[[1,0,[]]]}
+{"test":"handles tabs","text":"x\t","tokens":[2],"blanks":0,"control":false,"more":false,"selected":[],"marks":[],"pieces":[[2,0,[]]]}
+{"test":"handles tabs","text":"xx\t","tokens":[3],"blanks":0,"control":false,"more":false,"selected":[],"marks":[],"pieces":[[3,0,[]]]}
+{"test":"handles tabs","text":"xxx\t","tokens":[4],"blanks":0,"control":false,"more":false,"selected":[],"marks":[],"pieces":[[4,0,[]]]}
+{"test":"handles tabs","text":"xxxx\t","tokens":[5],"blanks":0,"control":false,"more":false,"selected":[],"marks":[],"pieces":[[5,0,[]]]}
+{"test":"uses part type","text":"x","tokens":[1],"blanks":0,"control":false,"more":false,"selected":[],"marks":[],"pieces":[[1,0,[]]]}
+{"test":"uses part type","text":"x","tokens":[1],"blanks":0,"control":false,"more":false,"selected":[],"marks":[],"pieces":[[1,0,[]]]}
+{"test":"uses part type","text":"x","tokens":[1],"blanks":0,"control":false,"more":false,"selected":[],"marks":[],"pieces":[[1,0,[]]]}
+{"test":"two parts","text":"xy","tokens":[1,2],"blanks":0,"control":false,"more":false,"selected":[],"marks":[],"pieces":[[1,0,[]],[2,1,[]]]}
+{"test":"two parts","text":"xyz","tokens":[1,3],"blanks":0,"control":false,"more":false,"selected":[],"marks":[],"pieces":[[1,0,[]],[3,1,[]]]}
+{"test":"two parts","text":"xyz","tokens":[2,3],"blanks":0,"control":false,"more":false,"selected":[],"marks":[],"pieces":[[2,0,[]],[3,1,[]]]}
+{"test":"overflow","text":"Hello ","tokens":[1,2,3,4,5,6],"blanks":1,"control":false,"more":true,"selected":[],"marks":[],"pieces":[[1,0,[]],[2,1,[]],[3,2,[]],[4,3,[]],[5,4,[]],[6,5,[]]]}
+{"test":"typical","text":"\t    export class Game { // http://test.com     ","tokens":[5,11,12,17,18,22,23,24,25,28,43,48],"blanks":1,"control":false,"more":false,"selected":[],"marks":[],"pieces":[[5,-1,[]],[11,1,[]],[12,2,[]],[17,3,[]],[18,4,[]],[22,5,[]],[23,6,[]],[24,7,[]],[25,8,[]],[28,9,[]],[43,10,[]],[48,-1,[]]]}
+{"test":"issue-2255-1","text":"\t\t\tcursorStyle:\t\t\t\t\t\t(prevOpts.cursorStyle !== newOpts.cursorStyle),","tokens":[3,15,21,22,43,45,46,66,67,68],"blanks":0,"control":false,"more":false,"selected":[],"marks":[],"pieces":[[3,0,[]],[15,1,[]],[21,2,[]],[22,3,[]],[43,4,[]],[45,5,[]],[46,6,[]],[66,7,[]],[67,8,[]],[68,9,[]]]}
+{"test":"issue-2255-2","text":" \t\t\tcursorStyle:\t\t\t\t\t\t(prevOpts.cursorStyle !== newOpts.cursorStyle),","tokens":[4,16,22,23,44,46,47,67,68,69],"blanks":0,"control":false,"more":false,"selected":[],"marks":[],"pieces":[[4,0,[]],[16,1,[]],[22,2,[]],[23,3,[]],[44,4,[]],[46,5,[]],[47,6,[]],[67,7,[]],[68,8,[]],[69,9,[]]]}
+{"test":"issue-91178","text":"//just a comment","tokens":[16],"blanks":0,"control":false,"more":false,"selected":[],"marks":[[12,12,0,1],[12,12,1,2]],"pieces":[[12,0,[]],[12,0,[0]],[12,0,[1]],[16,0,[]]]}
+{"test":"monaco-280","text":"var קודמות = \"מיותר קודמות צ'ט של, אם לשון העברית שינויים ויש, אם\";","tokens":[3,13,66,67],"blanks":0,"control":false,"more":false,"selected":[],"marks":[],"pieces":[[3,0,[]],[13,1,[]],[66,2,[]],[67,3,[]]]}
+{"test":"issue-137036","text":"<option value=\"العربية\">العربية</option>","tokens":[1,7,8,13,14,23,24,31,33,39,40],"blanks":0,"control":false,"more":false,"selected":[],"marks":[],"pieces":[[1,0,[]],[7,1,[]],[8,2,[]],[13,3,[]],[14,4,[]],[23,5,[]],[24,6,[]],[31,7,[]],[33,8,[]],[39,9,[]],[40,10,[]]]}
+{"test":"issue-260239","text":"<p class=\"myclass\" title=\"العربي\">نشاط التدويل!</p>","tokens":[1,2,3,8,9,10,17,18,19,24,25,26,32,33,34,47,48,49,50,51],"blanks":0,"control":false,"more":false,"selected":[],"marks":[],"pieces":[[1,0,[]],[2,1,[]],[3,2,[]],[8,3,[]],[9,4,[]],[10,5,[]],[17,6,[]],[18,7,[]],[19,8,[]],[24,9,[]],[25,10,[]],[26,11,[]],[32,12,[]],[33,13,[]],[34,14,[]],[47,15,[]],[48,16,[]],[49,17,[]],[50,18,[]],[51,19,[]]]}
+{"test":"issue-274604","text":"test.com##a:-abp-contains(إ)","tokens":[28],"blanks":0,"control":false,"more":false,"selected":[],"marks":[],"pieces":[[28,0,[]]]}
+{"test":"issue-277693","text":"نام کاربر: ${user.firstName}","tokens":[9,11,13,17,18,27,28],"blanks":0,"control":false,"more":false,"selected":[],"marks":[],"pieces":[[9,0,[]],[11,1,[]],[13,2,[]],[17,3,[]],[18,4,[]],[27,5,[]],[28,6,[]]]}
+{"test":"issue-6885","text":"This is just a long line that contains very inter","tokens":[49],"blanks":0,"control":false,"more":false,"selected":[],"marks":[],"pieces":[[49,0,[]]]}
+{"test":"issue-6885","text":"This is just a long line that contains very intere","tokens":[50],"blanks":0,"control":false,"more":false,"selected":[],"marks":[],"pieces":[[50,0,[]]]}
+{"test":"issue-6885","text":"This is just a long line that contains very interes","tokens":[51],"blanks":0,"control":false,"more":false,"selected":[],"marks":[],"pieces":[[51,0,[]]]}
+{"test":"issue-6885","text":"This is just a long line that contains very interesting text. This is just a long line that contain","tokens":[99],"blanks":0,"control":false,"more":false,"selected":[],"marks":[],"pieces":[[99,0,[]]]}
+{"test":"issue-6885","text":"This is just a long line that contains very interesting text. This is just a long line that contains","tokens":[100],"blanks":0,"control":false,"more":false,"selected":[],"marks":[],"pieces":[[100,0,[]]]}
+{"test":"issue-6885","text":"This is just a long line that contains very interesting text. This is just a long line that contains ","tokens":[101],"blanks":0,"control":false,"more":false,"selected":[],"marks":[],"pieces":[[101,0,[]]]}
+{"test":"issue-21476","text":"This is just a long line that contains very interesting text. This is just a long line that contains ","tokens":[101],"blanks":0,"control":false,"more":false,"selected":[],"marks":[],"pieces":[[101,0,[]]]}
+{"test":"issue-20624","text":"a𠮷𠮷𠮷𠮷𠮷𠮷𠮷𠮷𠮷𠮷𠮷𠮷𠮷𠮷𠮷𠮷𠮷𠮷𠮷𠮷𠮷𠮷𠮷𠮷𠮷𠮷𠮷𠮷𠮷𠮷𠮷𠮷𠮷𠮷𠮷𠮷𠮷𠮷𠮷𠮷𠮷𠮷𠮷𠮷𠮷𠮷𠮷𠮷𠮷𠮷𠮷𠮷𠮷𠮷𠮷𠮷𠮷𠮷𠮷𠮷𠮷𠮷𠮷𠮷𠮷𠮷𠮷𠮷𠮷𠮷𠮷𠮷𠮷𠮷𠮷𠮷𠮷𠮷𠮷𠮷𠮷𠮷𠮷𠮷𠮷𠮷𠮷𠮷𠮷𠮷𠮷𠮷𠮷𠮷𠮷𠮷𠮷𠮷𠮷𠮷𠮷𠮷𠮷𠮷𠮷𠮷𠮷𠮷𠮷𠮷𠮷𠮷𠮷𠮷𠮷𠮷𠮷𠮷𠮷𠮷","tokens":[241],"blanks":0,"control":false,"more":false,"selected":[],"marks":[],"pieces":[[241,0,[]]]}
+{"test":"issue-6885-rtl","text":"את גרמנית בהתייחסות שמו, שנתי המשפט אל חפש, אם כתב אחרים ולחבר. של התוכן אודות בויקיפדיה כלל, של עזרה כימיה היא. על עמוד יוצרים מיתולוגיה סדר, אם שכל שתפו לעברית שינויים, אם שאלות אנגלית עזה. שמות בקלות מה סדר.","tokens":[210],"blanks":0,"control":false,"more":false,"selected":[],"marks":[],"pieces":[[210,0,[]]]}
+{"test":"issue-95685","text":"var ftext = [ \"Und\", \"dann\", \"eines\"];","tokens":[38],"blanks":0,"control":false,"more":false,"selected":[],"marks":[],"pieces":[[38,0,[]]]}
+{"test":"issue-18616","text":"https://microsoft.com","tokens":[21],"blanks":0,"control":false,"more":false,"selected":[],"marks":[[0,21,0,0]],"pieces":[[21,0,[0]]]}
+{"test":"issue-19207","text":"'let url = `http://***/_api/web/lists/GetByTitle(\\'Teambuildingaanvragen\\')/items`;'","tokens":[49,51,72,74,84],"blanks":0,"control":false,"more":false,"selected":[],"marks":[[12,50,0,0]],"pieces":[[12,0,[]],[49,0,[0]],[50,1,[0]],[51,1,[]],[72,2,[]],[74,3,[]],[84,4,[]]]}
+{"test":"simple","text":"Hello world!","tokens":[12],"blanks":0,"control":false,"more":false,"selected":[],"marks":[],"pieces":[[12,0,[]]]}
+{"test":"two-tokens","text":"Hello world!","tokens":[6,12],"blanks":0,"control":false,"more":false,"selected":[],"marks":[],"pieces":[[6,0,[]],[12,1,[]]]}
+{"test":"ws-4-leading","text":"    Hello world!    ","tokens":[4,6,20],"blanks":1,"control":false,"more":false,"selected":[],"marks":[],"pieces":[[4,-1,[]],[6,1,[]],[16,2,[]],[20,-1,[]]]}
+{"test":"ws-8-leading","text":"        Hello world!        ","tokens":[8,10,28],"blanks":1,"control":false,"more":false,"selected":[],"marks":[],"pieces":[[8,-1,[]],[10,1,[]],[20,2,[]],[28,-1,[]]]}
+{"test":"ws-2-tabs","text":"\t\tHello world!\t","tokens":[2,4,15],"blanks":1,"control":false,"more":false,"selected":[],"marks":[],"pieces":[[2,-1,[]],[4,1,[]],[14,2,[]],[15,-1,[]]]}
+{"test":"ws-mixed","text":"  \t\t  Hello world! \t  \t   \t    ","tokens":[6,8,31],"blanks":1,"control":false,"more":false,"selected":[],"marks":[],"pieces":[[6,-1,[]],[8,1,[]],[18,2,[]],[31,-1,[]]]}
+{"test":"ws-middle","text":"it  it it  it","tokens":[6,7,13],"blanks":1,"control":false,"more":false,"selected":[],"marks":[],"pieces":[[2,0,[]],[4,-1,[]],[6,0,[]],[7,1,[]],[9,2,[]],[11,-1,[]],[13,2,[]]]}
+{"test":"ws-all-middle","text":" Hello world!\t","tokens":[4,6,14],"blanks":4,"control":false,"more":false,"selected":[],"marks":[],"pieces":[[1,-1,[]],[4,0,[]],[6,1,[]],[7,-1,[]],[13,2,[]],[14,-1,[]]]}
+{"test":"ws-sel-none","text":" Hello world!\t","tokens":[4,6,14],"blanks":2,"control":false,"more":false,"selected":[],"marks":[],"pieces":[[4,0,[]],[6,1,[]],[14,2,[]]]}
+{"test":"ws-sel-whole","text":" Hello world!\t","tokens":[4,6,14],"blanks":2,"control":false,"more":false,"selected":[[0,14]],"marks":[],"pieces":[[1,-1,[]],[4,0,[]],[6,1,[]],[7,-1,[]],[13,2,[]],[14,-1,[]]]}
+{"test":"ws-sel-partial","text":" Hello world!\t","tokens":[4,6,14],"blanks":2,"control":false,"more":false,"selected":[[0,5]],"marks":[],"pieces":[[1,-1,[]],[4,0,[]],[6,1,[]],[14,2,[]]]}
+{"test":"ws-sel-multiple","text":" Hello world!\t","tokens":[4,6,14],"blanks":2,"control":false,"more":false,"selected":[[0,5],[9,14]],"marks":[],"pieces":[[1,-1,[]],[4,0,[]],[6,1,[]],[13,2,[]],[14,-1,[]]]}
+{"test":"ws-sel-unsorted","text":" Hello world!\t","tokens":[4,6,14],"blanks":2,"control":false,"more":false,"selected":[[0,5],[9,14]],"marks":[],"pieces":[[1,-1,[]],[4,0,[]],[6,1,[]],[13,2,[]],[14,-1,[]]]}
+{"test":"ws-sel-adjacent","text":" * S","tokens":[4],"blanks":2,"control":false,"more":false,"selected":[[0,1],[1,2],[2,3]],"marks":[],"pieces":[[1,-1,[]],[2,0,[]],[3,-1,[]],[4,0,[]]]}
+{"test":"ws-trail-no-trail","text":" Hello world!","tokens":[4,6,13],"blanks":3,"control":false,"more":false,"selected":[],"marks":[],"pieces":[[4,0,[]],[6,1,[]],[13,2,[]]]}
+{"test":"ws-trail-with-trail","text":" Hello world! \t","tokens":[4,6,15],"blanks":3,"control":false,"more":false,"selected":[],"marks":[],"pieces":[[4,0,[]],[6,1,[]],[13,2,[]],[15,-1,[]]]}
+{"test":"ws-trail-8-8","text":"        Hello world!        ","tokens":[8,10,28],"blanks":3,"control":false,"more":false,"selected":[],"marks":[],"pieces":[[8,0,[]],[10,1,[]],[20,2,[]],[28,-1,[]]]}
+{"test":"ws-trail-only","text":" \t ","tokens":[2,3],"blanks":3,"control":false,"more":false,"selected":[],"marks":[],"pieces":[[3,-1,[]]]}
+{"test":"unsorted-deco","text":"Hello world","tokens":[11],"blanks":0,"control":false,"more":false,"selected":[],"marks":[[0,2,0,0],[1,7,1,0],[4,6,2,0]],"pieces":[[1,0,[0]],[2,0,[0,1]],[4,0,[1]],[6,0,[1,2]],[7,0,[1]],[11,0,[]]]}
+{"test":"issue-11485","text":"\tbla","tokens":[4],"blanks":4,"control":false,"more":false,"selected":[],"marks":[[0,1,0,0]],"pieces":[[1,-1,[0]],[4,0,[]]]}
+{"test":"issue-32436","text":"\tbla","tokens":[4],"blanks":4,"control":false,"more":false,"selected":[],"marks":[[1,2,0,0]],"pieces":[[1,-1,[]],[2,0,[0]],[4,0,[]]]}
+{"test":"issue-37208","text":"  1. 🙏","tokens":[7],"blanks":0,"control":false,"more":false,"selected":[],"marks":[[5,7,0,0]],"pieces":[[5,0,[]],[7,0,[0]]]}
+{"test":"issue-38935","text":"\t}","tokens":[2],"blanks":0,"control":false,"more":false,"selected":[],"marks":[[2,2,0,1],[2,2,1,2]],"pieces":[[2,0,[]],[2,-1,[0]],[2,-1,[1]]]}
+{"test":"issue-136622","text":"some text £","tokens":[11],"blanks":0,"control":true,"more":false,"selected":[],"marks":[[4,4,0,2],[5,5,1,1]],"pieces":[[4,0,[]],[4,0,[0]],[5,0,[]],[5,0,[1]],[11,0,[]]]}
+{"test":"issue-22832-1","text":"asd = \"擦\"\t\t#asd","tokens":[15],"blanks":0,"control":false,"more":false,"selected":[],"marks":[],"pieces":[[15,0,[]]]}
+{"test":"issue-22832-2","text":"asd = \"擦\"\t\t#asd","tokens":[15],"blanks":4,"control":false,"more":false,"selected":[],"marks":[],"pieces":[[3,0,[]],[4,-1,[]],[5,0,[]],[6,-1,[]],[9,0,[]],[11,-1,[]],[15,0,[]]]}
+{"test":"issue-22352-1","text":"12345689012345678901234568901234567890123456890abába","tokens":[53],"blanks":0,"control":false,"more":false,"selected":[],"marks":[],"pieces":[[53,0,[]]]}
+{"test":"issue-22352-2","text":" JoyShareல் பின்தொடர்ந்து, விடீயோ, ஜோக்குகள், அனிமேசன், நகைச்சுவை படங்கள் மற்றும் செய்திகளை பெறுவீர்","tokens":[100],"blanks":0,"control":false,"more":false,"selected":[],"marks":[],"pieces":[[100,0,[]]]}
+{"test":"issue-42700","text":" वो ऐसा क्या है जो हमारे अंदर भी है और बाहर भी है। जिसकी वजह से हम सब हैं। जिसने इस सृष्टि की रचना की है।","tokens":[105],"blanks":0,"control":false,"more":false,"selected":[],"marks":[],"pieces":[[105,0,[]]]}
+{"test":"issue-38123","text":"This is a long line which never uses more than two spaces. ","tokens":[59],"blanks":1,"control":false,"more":true,"selected":[],"marks":[],"pieces":[[59,0,[]]]}
+{"test":"issue-33525-1","text":"append data to append data to append data to append data to append data to append data to append data to append data to append data to append data to append data to append data to append data to","tokens":[194],"blanks":0,"control":false,"more":false,"selected":[],"marks":[],"pieces":[[194,0,[]]]}
+{"test":"issue-33525-2","text":"appenddatatoappenddatatoappenddatatoappenddatatoappenddatatoappenddatatoappenddatatoappenddatatoappenddatatoappenddatatoappenddatatoappenddatatoappenddatato","tokens":[156],"blanks":0,"control":false,"more":false,"selected":[],"marks":[],"pieces":[[156,0,[]]]}
+{"test":"issue-91936","text":"                    else if ($s = 08) then '\\b'","tokens":[20,24,25,27,28,29,31,32,33,34,36,37,38,42,43,47],"blanks":2,"control":false,"more":false,"selected":[[0,47]],"marks":[],"pieces":[[20,-1,[]],[24,1,[]],[25,-1,[]],[27,3,[]],[28,-1,[]],[29,5,[]],[31,6,[]],[32,-1,[]],[33,8,[]],[34,-1,[]],[36,10,[]],[37,11,[]],[38,-1,[]],[42,13,[]],[43,-1,[]],[47,15,[]]]}
+{"test":"issue-119416","text":"[] [\u0000]","tokens":[7],"blanks":0,"control":true,"more":false,"selected":[],"marks":[],"pieces":[[1,0,[]],[2,-2,[]],[5,0,[]],[6,-2,[]],[7,0,[]]]}
+{"test":"issue-116939","text":"transferBalance(5678,‮6776,4321‬,\"USD\");","tokens":[40],"blanks":0,"control":true,"more":false,"selected":[],"marks":[],"pieces":[[21,0,[]],[22,-2,[]],[31,0,[]],[32,-2,[]],[40,0,[]]]}
+{"test":"issue-124038","text":"    if","tokens":[4,6],"blanks":4,"control":false,"more":false,"selected":[],"marks":[[6,6,0,1],[6,6,1,2],[6,6,2,2]],"pieces":[[4,-1,[]],[6,1,[]],[6,-1,[0]],[6,-1,[1]],[6,-1,[2]]]}
+{"test":"getColumnOfLinePartOffset 1 - simple text","text":"hello world","tokens":[11],"blanks":0,"control":false,"more":false,"selected":[],"marks":[],"pieces":[[11,0,[]]]}
+{"test":"getColumnOfLinePartOffset 2 - regular JS","text":"var x = 3;","tokens":[3,4,5,8,9,10],"blanks":0,"control":false,"more":false,"selected":[],"marks":[],"pieces":[[3,0,[]],[4,1,[]],[5,2,[]],[8,3,[]],[9,4,[]],[10,5,[]]]}
+{"test":"getColumnOfLinePartOffset 3 - tab with tab size 6","text":"\t","tokens":[1],"blanks":0,"control":false,"more":false,"selected":[],"marks":[],"pieces":[[1,0,[]]]}
+{"test":"getColumnOfLinePartOffset 4 - once indented line, tab size 4","text":"\tfunction","tokens":[1,9],"blanks":0,"control":false,"more":false,"selected":[],"marks":[],"pieces":[[1,0,[]],[9,1,[]]]}
+{"test":"getColumnOfLinePartOffset 5 - twice indented line, tab size 4","text":"\t\tfunction","tokens":[2,10],"blanks":0,"control":false,"more":false,"selected":[],"marks":[],"pieces":[[2,0,[]],[10,1,[]]]}
+{"test":"a lone full-width character is centered in two cells","text":"漢","tokens":[1],"blanks":0,"control":false,"more":false,"selected":[],"marks":[],"pieces":[[1,0,[]]]}
+{"test":"every full-width character of a run gets its own cell","text":"漢字","tokens":[2],"blanks":0,"control":false,"more":false,"selected":[],"marks":[],"pieces":[[2,0,[]]]}
+{"test":"narrow characters around a full-width character stay in shared parts","text":"ab漢cd","tokens":[5],"blanks":0,"control":false,"more":false,"selected":[],"marks":[],"pieces":[[5,0,[]]]}
+{"test":"a full-width character at either end of the line is centered","text":"漢a漢","tokens":[3],"blanks":0,"control":false,"more":false,"selected":[],"marks":[],"pieces":[[3,0,[]]]}
+{"test":"full-width forms of ASCII characters are centered","text":"Ａ１！","tokens":[3],"blanks":0,"control":false,"more":false,"selected":[],"marks":[],"pieces":[[3,0,[]]]}
+{"test":"CJK punctuation is centered","text":"あ、い。","tokens":[4],"blanks":0,"control":false,"more":false,"selected":[],"marks":[],"pieces":[[4,0,[]]]}
+{"test":"Hangul Jamo outside the shared full-width classification is left alone","text":"ᄀ","tokens":[1],"blanks":0,"control":false,"more":false,"selected":[],"marks":[],"pieces":[[1,0,[]]]}
+{"test":"half-width katakana is left alone","text":"ｱｲｳ","tokens":[3],"blanks":0,"control":false,"more":false,"selected":[],"marks":[],"pieces":[[3,0,[]]]}
+{"test":"non-ASCII narrow characters are left alone","text":"Ünïcödé","tokens":[7],"blanks":0,"control":false,"more":false,"selected":[],"marks":[],"pieces":[[7,0,[]]]}
+{"test":"characters included by the shared full-width classification are centered","text":"ꔀ","tokens":[1],"blanks":0,"control":false,"more":false,"selected":[],"marks":[],"pieces":[[1,0,[]]]}
+{"test":"the cell width follows the space width","text":"漢","tokens":[1],"blanks":0,"control":false,"more":false,"selected":[],"marks":[],"pieces":[[1,0,[]]]}
+{"test":"nothing changes when the setting is off","text":"ab漢cd","tokens":[5],"blanks":0,"control":false,"more":false,"selected":[],"marks":[],"pieces":[[5,0,[]]]}
+{"test":"basic ASCII lines are untouched","text":"abcd","tokens":[4],"blanks":0,"control":false,"more":false,"selected":[],"marks":[],"pieces":[[4,0,[]]]}
+{"test":"RTL parts preserve bidi isolation without centering","text":"漢عربى","tokens":[5],"blanks":0,"control":false,"more":false,"selected":[],"marks":[],"pieces":[[5,0,[]]]}
+{"test":"a full-width character carrying a combining mark is centered by code point","text":"あ́い","tokens":[3],"blanks":0,"control":false,"more":false,"selected":[],"marks":[],"pieces":[[3,0,[]]]}
+{"test":"a full-width character followed by a variation selector is centered by code point","text":"神︀社","tokens":[3],"blanks":0,"control":false,"more":false,"selected":[],"marks":[],"pieces":[[3,0,[]]]}
+{"test":"characters outside the shared full-width classification are not centered","text":"𠀋漢","tokens":[3],"blanks":0,"control":false,"more":false,"selected":[],"marks":[],"pieces":[[3,0,[]]]}
+{"test":"supplementary characters with variation selectors are left intact","text":"𠀋︀","tokens":[3],"blanks":0,"control":false,"more":false,"selected":[],"marks":[],"pieces":[[3,0,[]]]}
+{"test":"emoji modifier and ZWJ sequences are left intact","text":"👩🏽","tokens":[4],"blanks":0,"control":false,"more":false,"selected":[],"marks":[],"pieces":[[4,0,[]]]}
+{"test":"emoji modifier and ZWJ sequences are left intact","text":"👩‍💻","tokens":[5],"blanks":0,"control":false,"more":false,"selected":[],"marks":[],"pieces":[[5,0,[]]]}
+{"test":"token boundaries are preserved","text":"ab漢cd","tokens":[3,5],"blanks":0,"control":false,"more":false,"selected":[],"marks":[],"pieces":[[3,0,[]],[5,1,[]]]}
+{"test":"a token boundary in the middle of a run of full-width characters is preserved","text":"漢字","tokens":[1,2],"blanks":0,"control":false,"more":false,"selected":[],"marks":[],"pieces":[[1,0,[]],[2,1,[]]]}
+{"test":"inline decorations are preserved","text":"a漢b","tokens":[3],"blanks":0,"control":false,"more":false,"selected":[],"marks":[[0,3,0,0]],"pieces":[[3,0,[0]]]}
+{"test":"rendered whitespace next to a full-width character is preserved","text":"  漢","tokens":[3],"blanks":4,"control":false,"more":false,"selected":[],"marks":[],"pieces":[[2,-1,[]],[3,0,[]]]}
+{"test":"stopRenderingLineAfter truncates before centering","text":"漢字","tokens":[2],"blanks":0,"control":false,"more":true,"selected":[],"marks":[],"pieces":[[2,0,[]]]}
+{"test":"the character mapping is unaffected by the extra parts","text":"a漢b","tokens":[3],"blanks":0,"control":false,"more":false,"selected":[],"marks":[],"pieces":[[3,0,[]]]}

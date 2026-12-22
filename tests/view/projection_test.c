@@ -6,8 +6,12 @@
 #include "base/units.h"
 #include "test.h"
 #include "text/app.h"
+#include "text/blocks.h"
 #include "text/document.h"
+#include "text/edit.h"
 #include "text/marks.h"
+#include "text/reader.h"
+#include "text/room.h"
 #include "view/hints.h"
 #include "view/line_walk.h"
 #include "view/projection_model.h"
@@ -178,6 +182,126 @@ static void the_lines_that_are_left_are_seen(void) {
     app_edit(document, 2, 18, "");
     TEST_CHECK(bk_projection_is_seen(&projection, (bk_line){0}));
     TEST_CHECK(bk_projection_rows(&projection) == 1);
+    projection_close();
+}
+
+typedef struct hidden_edit {
+    uint32_t start;
+    uint32_t end;
+    const char *text; // NULL to undo.
+} hidden_edit;
+
+typedef struct hidden_case {
+    const char *name; // Of the test of `viewModelImpl.test.ts`.
+    const char *text;
+    uint32_t hidden[5][2]; // The first line, and how many.
+    hidden_edit edits[3];
+    uint32_t hidden_count;
+    uint32_t edits_count;
+    uint32_t rows; // Before the edits, and after them. Zero if Monaco only wants some.
+    uint32_t rows_after;
+} hidden_case;
+
+#define FOOBAR "    foobar: function() {\n        this.foobar();\n    },\n"
+
+static const hidden_case hidden_cases[] = {
+    {"issue #40926", "foo = {\n" FOOBAR FOOBAR FOOBAR "}", {{2, 1}, {5, 1}, {8, 1}},
+        {{172, 172, "\n    "}, {117, 117, "\n    "}, {62, 62, "\n    "}}, 3, 3, 8, 11},
+    {"issue #21073", "", {{0}}, {{0, 0, "0\n1\n2\n3\n4\n5\n6\n7\n8\n9"}}, 0, 1, 1, 10},
+    {"issue #44805: a newer model", "", {{0}},
+        {{0, 0, "\ninsert1\ninsert2\ninsert3"}, {0, 0, NULL}}, 0, 2, 1, 1},
+    {"replacing the only visible line", "line1\nline2\nline3", {{0, 1}, {2, 1}},
+        {{6, 11, "new content"}}, 2, 1, 1, 0},
+    {"the only visible line is the last one", "line1\nline2\nline3", {{0, 2}}, {{11, 17, ""}}, 1, 1,
+        1, 0},
+    {"the only visible line is in the middle", "line1\nline2\nline3\nline4\nline5",
+        {{0, 2}, {3, 2}}, {{11, 18, ""}}, 2, 1, 1, 0},
+    {"between two hidden areas", "line1\nline2\nline3\nline4\nline5\nline6\nline7\nline8",
+        {{0, 5}, {6, 2}}, {{30, 46, ""}}, 2, 1, 1, 0},
+    {"multiple visible lines", "hidden1\nhidden2\nvisible1\nvisible2\nhidden3\nhidden4",
+        {{0, 2}, {4, 2}}, {{15, 34, ""}}, 2, 1, 2, 0},
+    {"hidden areas from multiple sources", "0\n1\n2\n3\n4\n5\n6\n7\n8\n9",
+        {{0, 8}, {1, 2}, {4, 2}, {7, 2}}, {{0}}, 4, 0, 1, 1},
+    {"tab size change", "line1\nline2\nline3", {{0, 2}},
+        {{6, 6, "x\n"}, {8, 8, "y\n"}, {10, 21, ""}}, 1, 3, 1, 0},
+    {"issue #3662", "int main() {\n\tprintf(\"Hello\");\n}\nint main() {\n\tprintf(\"Hello\");\n}",
+        {{0, 3}, {4, 2}}, {{0}}, 2, 0, 1, 1},
+};
+
+// Every place of the text is in some row, and every place of a row is in a line that is seen.
+static void rows_check(void) {
+    const uint32_t rows = bk_projection_rows(&projection);
+    TEST_CHECK(rows > 0);
+    const bk_reader reader = bk_document_reader(document);
+    const uint32_t bytes = bk_reader_end(&reader).of[BK_SUM_BYTES];
+    for (uint32_t byte = 0; byte <= bytes; byte += 1) {
+        const bk_view_place place = bk_projection_place_of(
+            &projection, (bk_byte){byte}, BK_AFFINITY_NONE);
+        TEST_CHECK(place.row < rows);
+        const bk_view_row row = bk_projection_row(&projection, place.row);
+        TEST_CHECK(place.at <= row.bytes);
+        TEST_CHECK(bk_projection_is_seen(&projection, (bk_line){row.line}));
+    }
+    for (uint32_t index = 0; index < rows; index += 1) {
+        const bk_view_row row = bk_projection_row(&projection, index);
+        for (uint32_t at = 0; at <= row.bytes; at += 1) {
+            const bk_view_place place = {.row = index, .at = at};
+            const bk_byte byte = bk_projection_text_at(&projection, place);
+            const bk_view_place back = bk_projection_place_of(&projection, byte, BK_AFFINITY_NONE);
+            TEST_CHECK(back.row == index && back.at == at);
+        }
+    }
+}
+
+static void hidden_lines_as_in_monaco(void) {
+    for (uint32_t index = 0; index < sizeof(hidden_cases) / sizeof(hidden_cases[0]); index += 1) {
+        const hidden_case *one = &hidden_cases[index];
+        projection_open(one->text, 0);
+        for (uint32_t area = 0; area < one->hidden_count; area += 1) {
+            const uint32_t *lines = one->hidden[area];
+            TEST_CHECK(bk_projection_hide(&projection, (bk_line){lines[0]}, lines[1]) == BK_OK);
+        }
+        TEST_CHECK(bk_projection_rows(&projection) == one->rows);
+        for (uint32_t edit = 0; edit < one->edits_count; edit += 1) {
+            const hidden_edit *change = &one->edits[edit];
+            bk_answer answer;
+            if (change->text != NULL) {
+                app_edit(document, change->start, change->end, change->text);
+            } else {
+                TEST_CHECK(bk_document_undo(document, &answer) == BK_OK);
+            }
+            rows_check();
+        }
+        const uint32_t rows = bk_projection_rows(&projection);
+        TEST_CHECK(one->rows_after == 0 || rows == one->rows_after);
+        bk_line_rules rules = rules_of(0);
+        rules.widths.tab_size = 8;
+        bk_projection_rules_set(&projection, &rules);
+        TEST_CHECK(bk_projection_rows(&projection) == rows);
+        rows_check();
+        projection_close();
+    }
+}
+
+// `normalizePosition with multiple touching injected text`: "just so", "bar", "bz", "me text".
+static void a_cursor_between_two_hints(void) {
+    projection_open("just some text", 0);
+    static const char *const texts[] = {"bar", "bz"};
+    for (uint32_t index = 0; index < 2; index += 1) {
+        const bk_hint_options hint = {.mark = {.range = {.start = 7, .end = 7}},
+            .text = (const uint8_t *)texts[index],
+            .text_bytes = (uint32_t)strlen(texts[index])};
+        bk_mark added;
+        TEST_CHECK(bk_projection_hint_add(&projection, &hint, &added) == BK_OK);
+    }
+    static const uint32_t places[] = {7, 8, 10, 11, 12};
+    static const uint32_t stops[] = {7, 7, 10, 10, 12};
+    for (uint32_t index = 0; index < 5; index += 1) {
+        const bk_view_place place = {.row = 0, .at = places[index]};
+        TEST_CHECK(bk_projection_stop(&projection, place, BK_AFFINITY_NONE).at == stops[index]);
+        TEST_CHECK(bk_projection_stop(&projection, place, BK_AFFINITY_LEFT).at == 7);
+        TEST_CHECK(bk_projection_stop(&projection, place, BK_AFFINITY_RIGHT).at == 12);
+    }
     projection_close();
 }
 
@@ -385,6 +509,8 @@ int main(void) {
         TEST_CASE(what_was_joined_is_measured_again),
         TEST_CASE(a_hidden_line_goes_to_the_end_of_the_one_before),
         TEST_CASE(the_lines_that_are_left_are_seen),
+        TEST_CASE(hidden_lines_as_in_monaco),
+        TEST_CASE(a_cursor_between_two_hints),
         TEST_CASE(widths_come_from_the_app),
         TEST_CASE(a_width_that_cannot_be),
         TEST_CASE(rough_lines_that_are_far),

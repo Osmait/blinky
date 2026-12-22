@@ -153,6 +153,8 @@ const byHand = {
 const edits = 'Edits are a list with places here, and not a class: the document applies them and undo gives back the text';
 const state = 'The app compares the version of the document and the selections, which it can ask for, and the scroll is its own';
 const listener = 'Nobody hears about a change in the middle of it, so nobody can make another one there';
+const changes = 'Nobody hears about a change: the projection reads the edits of the document, and its model checks the rows after them';
+const letters = 'Nobody keeps what letters a text may have: each row is read when it is cut';
 const byName = [
 	['editorState.test.ts', /./, '2b', 'own', state],
 	['snippetSession.test.ts', /^snippets, nested sessions$/, '2b', 'different', 'An editor has one session: docs/DIVERGENCES.md'],
@@ -198,6 +200,35 @@ const byName = [
 	['viewLayout/viewLineRenderer.test.ts', /^ws-(faux-indent|monospace)$/, '3', 'own', 'The indent of a row is a number of columns, and not text'],
 	['viewLayout/viewLineRenderer.test.ts', /^(ws-|simple$|two-tokens$|two parts$|empty line$|uses part type$|unsorted-deco$)/, '3', 'ported', 'row_pieces_test, with parity/recorded/rows.jsonl'],
 	['viewLayout/viewLineRenderer.test.ts', /^issue-(18616|19207|11485|32436|30133|37208|37401|118759|38935|136622|38123|91936|119416|116939|124038)$/, '3', 'ported', 'row_pieces_test, with parity/recorded/rows.jsonl'],
+	['viewLayout/viewLineRenderer.test.ts', /^issue-99589$/, '3', 'different', 'A blank between letters of right to left is shown: docs/DIVERGENCES.md'],
+	['viewLayout/viewLineRenderer.test.ts', /^(issue-6885(-rtl)?|issue-21476|issue-20624|issue-33525-[12])$/, '3', 'own', 'Only HTML needs that a long piece is cut in parts'],
+	['viewLayout/viewLineRenderer.test.ts', /^(replaces some bad characters|issue-95685)$/, '3', 'own', 'The app writes the letters, and chooses what it paints for each one'],
+	['viewLayout/viewLineRenderer.test.ts', /^handles tabs$/, '3', 'ported', 'wrapping_test and line_walk_test: a tab is as wide as what is left to its stop'],
+	['viewLayout/viewLineRenderer.test.ts', /^getColumnOfLinePartOffset/, '3', 'own', 'There are no parts of HTML: the place of a pixel comes from the widths'],
+	['viewLayout/viewLineRenderer.test.ts', /^(overflow|typical|issue-)/, '3', 'ported', 'row_pieces_test, with parity/recorded/rows.jsonl'],
+	['viewLayout/viewLineRenderer.test.ts', /./, '3', 'own', 'The app gives the width of each letter, and paints it where it wants in it'],
+	['viewModel/modelLineProjection.test.ts', /^SplitLine$/, '3', 'ported', 'line_rows_test, with parity/recorded/line-rows.jsonl'],
+	['viewModel/modelLineProjection.test.ts', /^Invalid line numbers$/, '3', 'own', 'To ask for a row that is not there is a mistake of who calls, and an assertion says it'],
+	['viewModel/modelLineProjection.test.ts', /^issue #3662$/, '3', 'ported', 'By hand in tests/view/projection_test.c'],
+	['viewModel/modelLineProjection.test.ts', /./, '3', 'ported', 'row_text_test, with parity/recorded/frames.jsonl'],
+	['viewModel/viewModelImpl.test.ts', /getPlainTextToCopy/, '3', 'ported', 'By hand in tests/edit/paste_test.c'],
+	['viewModel/viewModelImpl.test.ts', /^issue #22688/, '3', 'own', 'The app writes the clipboard, with the line break that it wants'],
+	['viewModel/viewModelImpl.test.ts', /^view models react first/, '3', 'own', listener],
+	['viewModel/viewModelImpl.test.ts', /^issue #193262/, '3', 'own', 'Places are bytes of a row, and nobody walks over the end of one with a number of columns'],
+	['viewModel/viewModelImpl.test.ts', /./, '3', 'ported', 'By hand in tests/view/projection_test.c'],
+	['model/annotations.test.ts', /./, '3', 'own', 'What belongs to a part of the text is a mark, which edits move: marks_test has a model'],
+	['model/modelInjectedText.test.ts', /./, '3', 'own', changes],
+	['model/model.test.ts', /eventing$/, '3', 'own', changes],
+	['model/textModel.test.ts', /mightContainRTL|containsRTL|Non Basic ASCII/, '3', 'own', letters],
+	['model/textModel.test.ts', /(one line text|multiline text)$/, '3', 'ported', 'By hand in tests/text/document_test.c'],
+	['model/editableTextModel.test.ts', /mightContain/, '3', 'own', letters],
+	['linesTextBuffer/linesTextBufferBuilder.test.ts', /RTL|ASCII/, '3', 'own', letters],
+	['linesTextBuffer/linesTextBufferBuilder.test.ts', /./, '3', 'ported', 'By hand in tests/text/document_test.c'],
+	// The app has the settings of the person, with their names and their old names, and measures its fonts and its window.
+	['config/editorConfiguration.test.ts', /^wordWrap (?!compat)/, '3', 'pending'],
+	['config/editorConfiguration.test.ts', /./, 'app'],
+	['config/editorLayoutProvider.test.ts', /./, 'app'],
+	['config/fontMeasurements.test.ts', /./, 'app'],
 	['viewModel/glyphLanesModel.test.ts', /./, '3', 'ported', 'By hand in tests/view/lanes_test.c'],
 	['view/overviewZoneManager.test.ts', /./, '3', 'ported', 'By hand in tests/view/ruler_test.c'],
 	['viewModel/viewModelDecorations.test.ts', /^scrolling reads/, '3', 'own', 'Nothing is kept between two searches: the marks are in a tree'],

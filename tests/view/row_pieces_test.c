@@ -11,9 +11,9 @@
 #include <stdio.h>
 #include <string.h>
 
-#define RECORD_BYTES_MAX 8192U
+#define RECORD_BYTES_MAX 16384U
 #define NODES_MAX 2048U
-#define TEXT_MAX 256U
+#define TEXT_MAX 4096U
 #define LIST_MAX 64U
 
 static alignas(BK_ARENA_ALIGNMENT_BYTES_MAX) uint8_t memory_of_pieces[65536];
@@ -33,9 +33,11 @@ static int64_t number(const json *record, uint32_t list, uint32_t index) {
     return value;
 }
 
+static uint32_t text_bytes; // Of the row. One of them has a zero in it.
+
 // From a unit of UTF-16 to a byte.
 static uint32_t byte_of(const char *text, int64_t units) {
-    const uint32_t bytes = (uint32_t)strlen(text);
+    const uint32_t bytes = text_bytes;
     uint32_t at = 0;
     int64_t left = units;
     while (left > 0) {
@@ -86,13 +88,14 @@ static void piece_check(
 static void record_check(bk_row_pieces *pieces, const json *record) {
     static char text[TEXT_MAX];
     memset(text, 0, sizeof(text));
-    TEST_CHECK(json_text(record, json_member(record, 0, "text"), text, sizeof(text)) < TEXT_MAX);
+    text_bytes = json_text(record, json_member(record, 0, "text"), text, sizeof(text));
+    TEST_CHECK(text_bytes < TEXT_MAX);
     uint32_t tokens[LIST_MAX] = {0};
     bk_row_range selected[LIST_MAX] = {{.start = 0}};
     int64_t blanks = 0;
     TEST_CHECK(json_integer(record, json_member(record, 0, "blanks"), &blanks));
     bk_row_text row = {.text = (const uint8_t *)text,
-        .bytes = (uint32_t)strlen(text),
+        .bytes = text_bytes,
         .tokens = tokens,
         .selected = selected,
         .blanks = (bk_blanks)blanks,
@@ -155,7 +158,7 @@ static void the_rows_of_monaco(void) {
         count += 1;
     }
     TEST_CHECK(fclose(file) == 0);
-    TEST_CHECK(count == 4000);
+    TEST_CHECK(count == 4109);
 }
 
 static bk_row_mark mark_text(uint32_t start, uint32_t end, uint32_t look, int32_t order) {
