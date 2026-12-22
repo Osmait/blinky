@@ -201,14 +201,19 @@ static void a_zone_in_a_line_that_gets_shorter(void) {
     projection_close();
 }
 
+// Over what is there, without a zero after it.
+static void letter_put(char *place, const char *letter) {
+    for (uint32_t at = 0; letter[at] != 0; at += 1) place[at] = letter[at];
+}
+
 // The last part of a line was looked at when it was a guess, and the zone is in the part before.
 // Looking for the zone counts that part, which leaves the last one for later with as many rows as
 // it had. So the row at the end is asked for again, though the line has the same rows.
 static void a_zone_that_counts_the_part_before(void) {
     static char text[2136];
     memset(text, 'x', sizeof(text) - 1U);
-    memcpy(&text[105], "\xE4\xBD\xA0", 3);
-    memcpy(&text[1621], "\xE4\xBD\xA0", 3);
+    letter_put(&text[105], "\xE4\xBD\xA0");
+    letter_put(&text[1621], "\xE4\xBD\xA0");
     text[2081] = '\t';
     for (uint32_t steps = 0; steps < 9; steps += 1) {
         long_open(text, 3);
@@ -561,7 +566,7 @@ static void even_measure(void) {
 static void a_letter_longer_than_a_part(void) {
     static char text[3001];
     memset(text, 'x', sizeof(text) - 1U);
-    for (uint32_t at = 802; at < 2002; at += 2) memcpy(&text[at], "\xCC\x81", 2);
+    for (uint32_t at = 802; at < 2002; at += 2) letter_put(&text[at], "\xCC\x81");
     for (uint32_t steps = 0; steps < 8; steps += 1) {
         long_open(text, 9);
         bk_arena arena = bk_arena_open(memory_of_widths, sizeof(memory_of_widths));

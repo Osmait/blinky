@@ -21,6 +21,7 @@
 #include "text/reader.h"
 #include "view/decorations.h"
 #include "view/frame_model.h"
+#include "view/line_walk.h"
 #include "view/projection.h"
 #include "view/recorded_rows.h"
 #include "view/row_marks.h"
@@ -270,12 +271,13 @@ static void a_guess_gives_its_place_to_the_right_width(void) {
     static view self;
     static char text[2049];
     for (uint32_t at = 0; at < 2048; at += 1) text[at] = at % 8U == 7 ? ' ' : 'x';
-    memcpy(text, "\xC3\xA9", 2);
+    text[0] = '\xC3';
+    text[1] = '\xA9';
     const uint32_t row = 140;
     text[(row * 8U) + 3U] = '\t';
     view_open(&self, text, &limits_usual);
     bk_line_rules rules = self.projection.rules;
-    const uint32_t narrow = rules.widths.narrow;
+    const uint64_t narrow = rules.widths.narrow;
     rules.row_width = 12U * narrow;
     TEST_CHECK(bk_wrapping_letters_set(
                    &rules.letters, (const uint8_t *)"(", 1, (const uint8_t *)" ", 1) == BK_OK);
@@ -295,7 +297,7 @@ static void a_guess_gives_its_place_to_the_right_width(void) {
 }
 
 static uint32_t below(test_random *random, uint32_t count) {
-    return (uint32_t)((test_random_next(random) >> 8U) % count);
+    return (test_random_next(random) >> 8U) % count;
 }
 
 // Finding a cursor may count a part of its line that was a guess, and then the rows that are
@@ -320,7 +322,8 @@ static void a_guess_moves_no_row_of_the_same_frame(void) {
         for (uint32_t edit = 0; edit < 8; edit += 1) {
             const uint32_t place = 1U + below(&random, 300);
             app_edit(self.document, place, place + (edit % 2U), edit % 3U == 0 ? "\t" : "xx");
-            if (edit % 4U == 0) bk_scroll_top_set(&self.scroll, below(&random, 80) * ROW_HEIGHT);
+            if (edit % 4U == 0)
+                bk_scroll_top_set(&self.scroll, (uint64_t)below(&random, 80) * ROW_HEIGHT);
             const uint32_t aside = below(&random, 3);
             self.selection.place = (bk_spot){.line = {1}, .column = below(&random, 500)};
             self.selection.anchor = self.selection.place;

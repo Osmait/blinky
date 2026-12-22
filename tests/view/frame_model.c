@@ -25,7 +25,6 @@
 #include "view/heights.h"
 #include "view/hints.h"
 #include "view/line_walk.h"
-#include "view/long_lines.h"
 #include "view/model_counts.h"
 #include "view/model_fonts.h"
 #include "view/projection.h"
