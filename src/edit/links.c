@@ -119,9 +119,10 @@ void bk_links_look(bk_editor *editor) {
     if (self->count == 0) return;
     const bk_document *document = editor->document;
     const bk_link first = bk_links_range(editor, 0);
-    bool is_inside = document->changes_count > 0;
+    bool is_inside = document->changes_count > document->changes_first;
     // `intersectRanges`: the range as it is now, and what each edit took out. Touching is enough.
-    for (uint32_t index = 0; is_inside && index < document->changes_count; index += 1) {
+    const uint32_t from = document->changes_first;
+    for (uint32_t index = from; is_inside && index < document->changes_count; index += 1) {
         const bk_change *change = &document->changes[index];
         BK_ASSERT(change->start.of[BK_SUM_BYTES] <= change->end_old.of[BK_SUM_BYTES]);
         is_inside = change->start.of[BK_SUM_BYTES] <= first.end &&

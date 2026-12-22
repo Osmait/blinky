@@ -8,6 +8,8 @@
 #include "base/assert.h"
 #include "base/divide.h"
 #include "base/units.h"
+#include "edit/cursor.h"
+#include "edit/executor.h"
 #include "edit/rows.h"
 #include "text/document.h"
 #include "text/marks.h"
@@ -17,6 +19,7 @@
 #include "view/heights.h"
 #include "view/lanes.h"
 #include "view/projection.h"
+#include "view/reader_page.h"
 #include "view/row_marks.h"
 #include "view/row_pieces.h"
 #include "view/row_text.h"
@@ -222,6 +225,32 @@ blk_result blk_view_box_get(blk_view *view, uint64_t place, uint32_t aside, blk_
         .height = found.height,
         .row = row.row};
     BK_ASSERT(box->height > 0);
+    return BLK_OK;
+}
+
+blk_result blk_view_reader_page(blk_view *view, uint32_t rows, blk_reader_page *page) {
+    api_view *self = bk_api_view(view);
+    BK_ASSERT(page != NULL);
+    if (page->size != sizeof(*page) || rows == 0) return BLK_INVALID;
+    if (!bk_api_view_settle(self)) return BLK_NEEDS_WIDTHS;
+    (void)bk_api_view_selections(self);
+    const bk_reader reader = bk_document_reader(self->projection.document);
+    const bk_selection *own = &self->selections[0];
+    const uint32_t anchor = (uint32_t)bk_executor_byte(&reader, own->anchor);
+    const uint32_t cursor = (uint32_t)bk_executor_byte(&reader, own->place);
+    const bk_mark_range selection = {
+        .start = anchor < cursor ? anchor : cursor, .end = anchor < cursor ? cursor : anchor};
+    const bk_reader_page found = bk_reader_page_of(&self->projection, selection, rows);
+    if (bk_projection_is_rough(&self->projection)) return BLK_NEEDS_WIDTHS;
+    *page = (blk_reader_page){.size = sizeof(*page),
+        .rows_before = found.rows_before,
+        .start = found.text.start,
+        .end = found.text.end,
+        .selection = {.anchor = anchor, .cursor = cursor},
+        .skipped_start = found.skipped.start,
+        .skipped_end = found.skipped.end,
+        .is_last_line_empty = found.is_last_line_empty ? 1U : 0U};
+    BK_ASSERT(page->start <= page->end);
     return BLK_OK;
 }
 

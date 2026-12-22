@@ -84,6 +84,7 @@ const sources = [_][]const u8{
     "src/view/row_text.c",
     "src/view/ruler.c",
     "src/view/frame.c",
+    "src/view/reader_page.c",
     "src/view/showing.c",
     "src/view/spans.c",
     "src/view/vertical.c",

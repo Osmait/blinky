@@ -164,8 +164,11 @@ typedef struct blk_place {
     uint64_t unit;  // Of UTF-16.
 } blk_place;
 
-// What the last command did. The places of each change are the ones of its own moment, so they can
-// be applied one after the other.
+// What the last command did, of the document or of an editor, which may make several edits. The
+// places of each change are the ones of its own moment, so they can be applied one after the other.
+// The text that one adds may go away in a later one: what is left of it is in the text at the end.
+// If there are more than `edits_max`, some are told as one that covers them. A command that changed
+// nothing leaves the ones from before: the `version` of the document says it.
 typedef struct blk_change {
     blk_place start;
     blk_place end_old;
@@ -1369,6 +1372,29 @@ typedef struct blk_view_box {
 } blk_view_box;
 
 blk_result blk_view_box_get(blk_view *view, uint64_t place, uint32_t aside, blk_view_box *box);
+
+// What a screen reader has around the main cursor, as `SimplePagedScreenReaderStrategy` of Monaco:
+// the page of rows where its selection starts and the one where it ends. The app reads the text
+// from the document, and speaks to the system. What each command added or removed is in
+// `blk_document_changes`, and a snapshot from before it still has what is not there any more.
+typedef struct blk_reader_page {
+    uint32_t size;        // sizeof(blk_reader_page)
+    uint32_t rows_before; // In the page, before the row where the selection starts.
+    uint64_t start;       // Of the text of the page.
+    uint64_t end;
+    blk_selection selection; // The main one. It is inside.
+    // The pages in the middle of a long selection, which Monaco changes for three dots. Two equal
+    // places if there is nothing to skip.
+    uint64_t skipped_start;
+    uint64_t skipped_end;
+    // 1 when the selection ends in an empty last line. A reader is there only if the app gives it
+    // one line break more, after the text.
+    uint32_t is_last_line_empty;
+    uint32_t reserved;
+} blk_reader_page;
+
+// `rows` is `accessibilityPageSize`, which is 10 in Monaco. BLK_INVALID if it is zero.
+blk_result blk_view_reader_page(blk_view *view, uint32_t rows, blk_reader_page *page);
 
 // Frames ------------------------------------------------------------------------------------------
 

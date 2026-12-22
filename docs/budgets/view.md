@@ -305,3 +305,13 @@ that show it.
 A frame has no copies: the lists of the app are the ones of the core, and they are valid until the next frame. When a
 width is missing the call says so and nothing moves, so the app gives the widths and asks again. What a command wanted
 to show waits for them, and only the last one counts.
+
+### What a screen reader hears
+
+`blk_view_reader_page` keeps nothing. It says which parts of the text are the page around the main cursor, and the app
+reads them. It counts rows, so with lines that nobody measured a page may start at another place later, and the
+selection is always inside.
+
+What each command adds or removes is in `blk_document_changes`. A command of the editor may make many edits, as typing
+several letters or pasting and then indenting, and the document keeps the changes of them all until the next command:
+one more change of memory than before, for the edits that no longer fit, which are told as one that covers them.

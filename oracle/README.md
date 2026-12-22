@@ -31,6 +31,7 @@ JavaScript: it reads what is written in that language.
 | `line-rows.mjs` | Writes `parity/recorded/line-rows.jsonl`: which row each place of a line is in, and back, around cuts and hints |
 | `scroll.mjs` | Writes `parity/recorded/scroll.jsonl`: which rows are on the screen after each thing that moves it |
 | `decorations.mjs` | Writes `parity/recorded/decorations.jsonl`: which decorations a text has after random steps |
+| `reader.mjs` | Writes `parity/recorded/reader.jsonl`: the page of text that a screen reader gets |
 | `rows.mjs` | Writes `parity/recorded/rows.jsonl`: the parts that each row is painted with |
 | `frames.mjs` | Writes `parity/recorded/frames.jsonl`: what the view of Monaco paints in each row, with wrapping, hidden lines, hints, decorations and selections |
 | `view-sessions.mjs` | Writes `parity/recorded/view-sessions.jsonl`: where the cursors go in random sessions with wrapping, hidden lines and hints |
@@ -68,6 +69,7 @@ node oracle/wrapping.mjs VSCODE parity/recorded/wrapping.jsonl
 node oracle/line-rows.mjs VSCODE parity/recorded/line-rows.jsonl
 node oracle/scroll.mjs VSCODE parity/recorded/scroll.jsonl
 node oracle/decorations.mjs VSCODE parity/recorded/decorations.jsonl
+node oracle/reader.mjs VSCODE parity/recorded/reader.jsonl
 node oracle/rows.mjs VSCODE parity/recorded/rows.jsonl
 node oracle/frames.mjs VSCODE parity/recorded/frames.jsonl
 node oracle/view-sessions.mjs VSCODE parity/recorded/view-sessions.jsonl 400

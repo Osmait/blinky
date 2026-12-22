@@ -112,8 +112,13 @@ struct bk_document {
     bool is_group_open;     // `text/edit.h` says what it is.
     bool is_locked;         // An editor is in the middle of a sequence: `bk_document_lock`.
 
-    bk_change *changes; // Of the last command.
+    // Of the last command. If it made several edits (`bk_document_gather`), the ones of the last
+    // edit start at `changes_first`, and the ones before may be told as one that covers them.
+    bk_change *changes; // One more than `edits_max`, for that one.
     uint32_t changes_count;
+    uint32_t changes_first;
+    bool is_gathering; // A command is not over.
+    bool is_gathered;  // It has some edit already.
 
     bk_reader shown; // What the app is reading, until the next change.
     uint64_t age;    // In snapshots taken.

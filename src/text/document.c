@@ -89,7 +89,7 @@ static void document_layout(
     document->history = bk_history_create(arena, limits->undo_records_max);
     document->anchors = bk_anchors_create(arena, limits->anchors_max);
     document->changes = bk_arena_take(
-        arena, (uint64_t)sizeof(bk_change) * limits->edits_max, alignof(bk_change));
+        arena, (uint64_t)sizeof(bk_change) * (limits->edits_max + UINT64_C(1)), alignof(bk_change));
     document->nodes = bk_tree_nodes_empty();
     document->blocks = bk_blocks_empty(plan.block_log2);
     bk_tree_nodes_add(&document->nodes, arena, plan.nodes);

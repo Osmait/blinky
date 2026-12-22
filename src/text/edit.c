@@ -56,27 +56,61 @@ static bk_change change_join(const bk_change *first, const bk_change *second) {
     return joined;
 }
 
+// Some changes in a row, at least one, as one.
+static bk_change changes_join(const bk_change *changes, uint32_t count) {
+    BK_ASSERT(changes != NULL);
+    BK_ASSERT(count > 0);
+    bk_change joined = changes[0];
+    for (uint32_t index = 1; index < count; index += 1) {
+        joined = change_join(&joined, &changes[index]);
+    }
+    return joined;
+}
+
+// The ones of the last edit are never joined with the ones before: who follows the text knows the
+// others already.
 static void change_add(bk_document *document, const bk_change *change) {
     const uint32_t count_max = document->limits.edits_max;
-    BK_ASSERT(document->changes_count <= count_max);
+    bk_change *changes = document->changes;
+    BK_ASSERT(document->changes_first <= document->changes_count);
+    BK_ASSERT(document->changes_count - document->changes_first <= count_max);
     BK_ASSERT(change->start.of[BK_SUM_BYTES] <= change->end_old.of[BK_SUM_BYTES]);
-    if (document->changes_count == count_max) {
-        for (uint32_t index = 1; index < count_max; index += 1) {
-            document->changes[0] = change_join(&document->changes[0], &document->changes[index]);
+    if (document->changes_count == count_max + 1U && document->changes_first > 1) {
+        const uint32_t first = document->changes_first;
+        changes[0] = changes_join(changes, first);
+        for (uint32_t index = first; index < document->changes_count; index += 1) {
+            changes[index - first + 1U] = changes[index];
         }
-        document->changes[0] = change_join(&document->changes[0], change);
-        document->changes_count = 1;
+        document->changes_count -= first - 1U;
+        document->changes_first = 1;
+    }
+    if (document->changes_count - document->changes_first == count_max) {
+        const uint32_t first = document->changes_first;
+        const bk_change joined = changes_join(&changes[first], count_max);
+        changes[first] = change_join(&joined, change);
+        document->changes_count = first + 1U;
         return;
     }
-    document->changes[document->changes_count] = *change;
+    changes[document->changes_count] = *change;
     document->changes_count += 1;
+    BK_ASSERT(document->changes_count <= count_max + 1U);
 }
 
 static void change_begin(bk_document *document) {
     BK_ASSERT(document->changes != NULL);
     BK_ASSERT(document->version < UINT64_MAX);
-    document->changes_count = 0;
+    BK_ASSERT(document->is_gathering || !document->is_gathered);
+    if (!document->is_gathered) document->changes_count = 0;
+    document->changes_first = document->changes_count;
+    document->is_gathered = document->is_gathering;
     document->version += 1;
+}
+
+void bk_document_gather(bk_document *document, bool is_gathering) {
+    BK_ASSERT(document->changes != NULL);
+    BK_ASSERT(document->is_gathering != is_gathering);
+    document->is_gathering = is_gathering;
+    document->is_gathered = false;
 }
 
 // Records ----------------------------------------------------------------------------------------

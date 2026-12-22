@@ -141,7 +141,8 @@ void bk_colours_follow(bk_colours *colours) {
     const bk_reader reader = bk_document_reader(document);
     const bool is_next = document->version == colours->version + 1U;
     if (is_next) {
-        for (uint32_t index = 0; index < document->changes_count; index += 1) {
+        for (uint32_t index = document->changes_first; index < document->changes_count;
+            index += 1) {
             const bk_change *change = &document->changes[index];
             colours_change(colours, change->start.of[BK_SUM_BREAKS],
                 change->end_old.of[BK_SUM_BREAKS], change->end_new.of[BK_SUM_BREAKS]);

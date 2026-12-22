@@ -178,6 +178,7 @@ const byName = [
 	['core/lineRange.test.ts', /./, '5a', 'pending'], // Only the difference of two texts has sets of lines.
 	['core/cursorColumns.test.ts', /^toStatusbarColumn$/, 'app'], // The column that the status bar shows.
 	['core/cursorColumns.test.ts', /^(visibleColumnFromColumn|columnFromVisibleColumn)$/, '2b', 'ported', 'columns_test, with parity/recorded/columns.jsonl'],
+	['controller/textAreaState.test.ts', /^(simple|multiline|page)$/, '3', 'ported', 'reader_page_test, with parity/recorded/reader.jsonl'],
 	['viewModel/lineBreakData.test.ts', /./, '3', 'ported', 'line_rows_test, with parity/recorded/line-rows.jsonl'],
 	['viewModel/monospaceLineBreaksComputer.test.ts', /./, '3', 'ported', 'wrapping_test, with parity/recorded/wrapping.jsonl'],
 	['viewLayout/linesLayout.test.ts', /getLinesViewportData|getCentered|Padding/, '3', 'ported', 'scroll_test, with parity/recorded/scroll.jsonl'],
@@ -388,8 +389,8 @@ const ledger = {
 	options: options.map(name => {
 		const [phase, state] = placed(Object.keys(phaseOfOption).find(each => phaseOfOption[each].includes(name)) ?? 'app');
 		if (optionDifferent[name]) { return { name, phase, state: 'different', why: optionDifferent[name] }; }
-		if (phase === '3' && name !== 'accessibilityPageSize') {
-			return { name, phase, state: 'ported', here: 'include/blinky.h', tests: 'api_view_test, api_view_frame_test, wrap_column_test, scroll_test' };
+		if (phase === '3') {
+			return { name, phase, state: 'ported', here: 'include/blinky.h', tests: name === 'accessibilityPageSize' ? 'reader_page_test, api_reader_test' : 'api_view_test, api_view_frame_test, wrap_column_test, scroll_test' };
 		}
 		if (phase !== '2b') { return { name, phase, state }; }
 		return { name, phase, state: 'ported', here: 'include/blinky.h', tests: 'api_editor_test, cursor_replay' };

@@ -3,8 +3,11 @@
 #include "blinky.h"
 
 #include "base/result.h"
+#include "base/units.h"
 #include "test.h"
 #include "text/app.h"
+#include "text/blocks.h"
+#include "text/change.h"
 #include "text/document.h"
 #include "text/document_check.h"
 #include "text/document_found.h"
@@ -27,6 +30,80 @@ static void random_commands_equal_the_model(void) {
             actions[index] = (uint8_t)test_random_next(&random);
         }
         document_model_run(actions, ACTION_BYTES);
+    }
+}
+
+static uint32_t text_write(const bk_document *document, char *text) {
+    const bk_reader reader = bk_document_reader(document);
+    const uint32_t bytes = bk_reader_end(&reader).of[BK_SUM_BYTES];
+    TEST_CHECK(bytes < 256);
+    TEST_CHECK(bk_reader_copy(&reader, (bk_byte){0}, (uint8_t *)text, bytes) == bytes);
+    text[bytes] = 0;
+    return bytes;
+}
+
+// The text of before with every change in it is the one of now, but for the letters that some
+// change wrote.
+static void gathered_check(const bk_document *document, const char *before, char *now) {
+    static char text[256];
+    uint32_t bytes = (uint32_t)strlen(before);
+    memcpy(text, before, (size_t)bytes + 1U);
+    for (uint32_t index = 0; index < document->changes_count; index += 1) {
+        const bk_change *change = &document->changes[index];
+        const uint32_t start = change->start.of[BK_SUM_BYTES];
+        const uint32_t end = change->end_old.of[BK_SUM_BYTES];
+        const uint32_t added = change->end_new.of[BK_SUM_BYTES] - start;
+        TEST_CHECK(start <= end && end <= bytes);
+        TEST_CHECK(bytes - end + start + added < sizeof(text));
+        memmove(&text[start + added], &text[end], bytes - end);
+        memset(&text[start], '?', added);
+        bytes = bytes - end + start + added;
+    }
+    TEST_CHECK(text_write(document, now) == bytes);
+    for (uint32_t at = 0; at < bytes; at += 1) TEST_CHECK(text[at] == '?' || text[at] == now[at]);
+}
+
+// Some edits of one command, told as the ones before the last, which may be joined, and the last.
+// Whatever they are, what is outside of them is the same text at both sides.
+static void several_edits_are_one_command(void) {
+    app_memory memory = {.allocations = 0};
+    test_random random = {.state = 7};
+    static char texts[2][256];
+    for (uint32_t turn = 0; turn < 3000; turn += 1) {
+        const bk_document_options options = {.allocator = app_allocator(&memory),
+            .limits = {.text_bytes_max = 4096,
+                .undo_records_max = 64,
+                .edits_max = 1U + turn % 4U,
+                .anchors_max = 1},
+            .text = (const uint8_t *)"0123456789abcdefghij",
+            .text_bytes = 20};
+        bk_document *document = NULL;
+        TEST_CHECK(bk_document_create(&options, &document) == BK_OK);
+        app_edit(document, 3, 4, "before");
+        text_write(document, texts[0]);
+        bk_document_gather(document, true);
+        const uint32_t edits = 1U + test_random_next(&random) % 9U;
+        uint32_t bytes = 0;
+        for (uint32_t edit = 0; edit < edits; edit += 1) {
+            bytes = text_write(document, texts[1]);
+            const uint32_t start = test_random_next(&random) % (bytes + 1U);
+            const uint32_t rest = bytes - start < 4U ? bytes - start : 4U;
+            const uint32_t end = start + test_random_next(&random) % (rest + 1U);
+            app_edit(document, start, end, edit % 2U == 0 ? "XY" : "Z");
+            // The last one is alone, for who follows each edit.
+            TEST_CHECK(document->changes_count == document->changes_first + 1U);
+            const bk_change *last = &document->changes[document->changes_first];
+            TEST_CHECK(last->start.of[BK_SUM_BYTES] == start);
+            TEST_CHECK(last->end_old.of[BK_SUM_BYTES] == end);
+        }
+        bk_document_gather(document, false);
+        TEST_CHECK(document->changes_count <= options.limits.edits_max + 1U);
+        if (edits <= options.limits.edits_max) TEST_CHECK(document->changes_count == edits);
+        gathered_check(document, texts[0], texts[1]);
+        // The next command starts again.
+        app_edit(document, 0, 0, "Q");
+        TEST_CHECK(document->changes_count == 1 && document->changes_first == 0);
+        TEST_CHECK(bk_document_destroy(document) == BK_OK);
     }
 }
 
@@ -243,6 +320,7 @@ int main(void) {
     static const test_case cases[] = {
         TEST_CASE(random_commands_equal_the_model),
         TEST_CASE(inputs_the_fuzzer_found_equal_the_model),
+        TEST_CASE(several_edits_are_one_command),
         TEST_CASE(keys_that_delete_whole_pieces_make_one_record),
         TEST_CASE(neighbours_in_memory_are_not_neighbours_in_the_text),
         TEST_CASE(a_line_ending_is_undone_with_the_edit_before_it),

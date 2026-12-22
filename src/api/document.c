@@ -178,7 +178,7 @@ uint32_t blk_document_changes(
     const blk_document *document, blk_change *changes, uint32_t changes_max) {
     BK_ASSERT(document != NULL);
     const bk_document *inside = bk_api_document_const(document);
-    BK_ASSERT(inside->changes_count <= inside->limits.edits_max);
+    BK_ASSERT(inside->changes_count <= inside->limits.edits_max + 1U);
     const uint32_t count = inside->changes_count;
     if (changes == NULL) return count;
     BK_ASSERT(inside->changes != NULL);

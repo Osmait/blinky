@@ -30,6 +30,10 @@ void bk_edits_clean(const bk_document *document, blk_edit *edits, uint32_t count
 /// `changes` every place is right at its moment.
 bk_result bk_document_edit(bk_document *document, const bk_edit_batch *batch, bk_answer *answer);
 
+/// Until it is called again with false, `changes` keeps the ones of every edit, each one at its own
+/// moment, as one command that makes several. From `changes_first` they are the ones of the last.
+void bk_document_gather(bk_document *document, bool is_gathering);
+
 /// Changes what is written at the end of each line when saving. It can be undone, with the command
 /// before it if it `continues`.
 bk_result bk_document_newline_set(

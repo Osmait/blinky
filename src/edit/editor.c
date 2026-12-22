@@ -1317,8 +1317,11 @@ static void editor_links(bk_editor *editor, bk_answer *answer) {
 }
 
 bk_done bk_editor_do(bk_editor *editor, const bk_do *command) {
+    // It may take several edits, and whoever asks what changed wants all of them.
+    bk_document_gather(editor->document, true);
     bk_done done = editor_command(editor, command);
     editor_links(editor, &done.answer);
+    bk_document_gather(editor->document, false);
     return done;
 }
 
