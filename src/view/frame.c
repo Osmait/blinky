@@ -468,6 +468,8 @@ static bool row_can_stay(const frame_work *work, const bk_view_row *view, const 
     // A line without edits is cut at the same places, unless it is a long one with rows that were
     // a guess until now.
     if (old_memory->joined != view->joined) return false;
+    // Its tabs may be wider when there is something else before it.
+    if (old->width_before != view->width_before) return false;
     if ((old->flags & BK_FRAME_ROW_IS_LAST) != (row->flags & BK_FRAME_ROW_IS_LAST)) return false;
     if (old_memory->has_selection || memory->has_selection) return false;
     if (old_memory->is_painted != memory->is_painted) return false;

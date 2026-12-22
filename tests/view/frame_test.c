@@ -21,7 +21,6 @@
 #include "text/reader.h"
 #include "view/decorations.h"
 #include "view/frame_model.h"
-#include "view/line_walk.h"
 #include "view/projection.h"
 #include "view/recorded_rows.h"
 #include "view/row_marks.h"
@@ -261,6 +260,37 @@ static void a_guess_gives_its_place_to_the_right_rows(void) {
         }
     }
     TEST_CHECK(was_moved);
+    view_close(&self);
+}
+
+// Each row is a word of eight bytes, and the first one has a letter of two. So the rows of the
+// guess are cut at the right places, but there is one column less before them, and a tab in one of
+// them is wider than it was.
+static void a_guess_gives_its_place_to_the_right_width(void) {
+    static view self;
+    static char text[2049];
+    for (uint32_t at = 0; at < 2048; at += 1) text[at] = at % 8U == 7 ? ' ' : 'x';
+    memcpy(text, "\xC3\xA9", 2);
+    const uint32_t row = 140;
+    text[(row * 8U) + 3U] = '\t';
+    view_open(&self, text, &limits_usual);
+    bk_line_rules rules = self.projection.rules;
+    const uint32_t narrow = rules.widths.narrow;
+    rules.row_width = 12U * narrow;
+    TEST_CHECK(bk_wrapping_letters_set(
+                   &rules.letters, (const uint8_t *)"(", 1, (const uint8_t *)" ", 1) == BK_OK);
+    bk_projection_rules_set(&self.projection, &rules);
+    while (bk_projection_step(&self.projection)) continue;
+    TEST_CHECK(bk_projection_rows(&self.projection) == 256);
+    // The number of rows that there were is the guess for another width.
+    rules.row_width += 1;
+    bk_projection_rules_set(&self.projection, &rules);
+    bk_scroll_top_set(&self.scroll, (uint64_t)row * ROW_HEIGHT);
+    const bk_frame_row *first = view_frame(&self)->rows;
+    TEST_CHECK(first->row == row && first->bytes == 8 && first->width == 8U * narrow);
+    while (bk_projection_step(&self.projection)) continue;
+    first = view_frame(&self)->rows;
+    TEST_CHECK(first->row == row && first->bytes == 8 && first->width == 9U * narrow);
     view_close(&self);
 }
 
@@ -505,6 +535,7 @@ int main(void) {
         TEST_CASE(what_has_no_room_is_told_again),
         TEST_CASE(a_frame_waits_for_the_widths),
         TEST_CASE(a_guess_gives_its_place_to_the_right_rows),
+        TEST_CASE(a_guess_gives_its_place_to_the_right_width),
         TEST_CASE(rows_that_move_with_the_screen_are_the_same),
         TEST_CASE(colours_come_when_there_is_time),
         TEST_CASE(what_is_not_painted_over_comments),
