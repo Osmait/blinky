@@ -233,3 +233,19 @@ uint64_t bk_utf8_find_byte(const uint8_t *text, uint64_t size_bytes, uint8_t byt
     BK_ASSERT(at <= size_bytes);
     return at;
 }
+
+uint32_t bk_utf8_plain_bytes(const uint8_t *text, uint32_t size_bytes, uint8_t lowest) {
+    BK_ASSERT(text != NULL || size_bytes == 0);
+    BK_ASSERT(lowest <= '~');
+    uint32_t at = 0;
+    for (; size_bytes - at >= VECTOR_BYTES; at += VECTOR_BYTES) {
+        const utf8_bytes loaded = utf8_load(&text[at]);
+        // With sign, the bytes of longer letters are the lowest ones.
+        const utf8_bytes low = (utf8_bytes)((utf8_signed)loaded < (utf8_signed)utf8_fill(lowest));
+        if (utf8_is_any(low | (utf8_bytes)(loaded == utf8_fill(0x7F)))) break;
+    }
+    BK_ASSERT(at <= size_bytes);
+    while (at < size_bytes && text[at] >= lowest && text[at] <= '~') at += 1;
+    BK_ASSERT(at <= size_bytes);
+    return at;
+}

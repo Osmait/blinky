@@ -269,9 +269,8 @@ static uint32_t run_room(const bk_wrapping *wrapping, const bk_wrapping_run *run
 
 static uint32_t run_count(const bk_wrapping *wrapping, const bk_wrapping_run *run) {
     const uint32_t count_max = run_room(wrapping, run);
-    uint32_t count = 0;
     BK_ASSERT(count_max <= run->count);
-    while (count < count_max && run->text[count] >= ' ' && run->text[count] <= '~') count += 1;
+    const uint32_t count = bk_utf8_plain_bytes(run->text, count_max, ' ');
     BK_ASSERT(count <= count_max);
     return count;
 }

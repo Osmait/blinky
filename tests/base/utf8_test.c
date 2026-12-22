@@ -186,6 +186,26 @@ static void a_byte_is_found_in_any_place(void) {
     }
 }
 
+// Every byte in every place, with every lowest letter that somebody uses, and cut at any size.
+static void plain_letters_end_at_any_other(void) {
+    static const uint8_t lowests[] = {' ', '!', 'x'};
+    uint8_t text[52];
+    for (uint32_t round = 0; round < sizeof(lowests); round += 1) {
+        const uint8_t lowest = lowests[round];
+        for (uint32_t byte = 0; byte < 256; byte += 1) {
+            const bool is_plain = byte >= lowest && byte <= '~';
+            for (uint32_t at = 0; at < sizeof(text); at += 1) {
+                (void)memset(text, at % 2U == 0 ? '~' : lowest, sizeof(text));
+                text[at] = (uint8_t)byte;
+                const uint32_t expected = is_plain ? sizeof(text) : at;
+                TEST_CHECK(bk_utf8_plain_bytes(text, sizeof(text), lowest) == expected);
+                TEST_CHECK(bk_utf8_plain_bytes(text, at, lowest) == at);
+            }
+        }
+    }
+    TEST_CHECK(bk_utf8_plain_bytes(NULL, 0, ' ') == 0);
+}
+
 static void point_of_half_a_letter(void) {
     (void)bk_utf8_point((const uint8_t *)"\x80\x80\x80\x80");
 }
@@ -203,6 +223,7 @@ int main(void) {
         TEST_CASE(a_letter_gives_its_point),
         TEST_CASE(a_bad_letter_is_as_long_as_its_good_start),
         TEST_CASE(a_byte_is_found_in_any_place),
+        TEST_CASE(plain_letters_end_at_any_other),
         TEST_CASE(misuse_stops_the_program),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));

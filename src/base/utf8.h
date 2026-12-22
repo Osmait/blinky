@@ -37,3 +37,7 @@ uint32_t bk_utf8_point(const uint8_t *text);
 
 /// Where `byte` is for the first time, or `size_bytes`.
 uint64_t bk_utf8_find_byte(const uint8_t *text, uint64_t size_bytes, uint8_t byte);
+
+/// How many of the first bytes go from `lowest` to `~`: letters of ASCII that can be seen, and
+/// spaces if `lowest` is one.
+uint32_t bk_utf8_plain_bytes(const uint8_t *text, uint32_t size_bytes, uint8_t lowest);
