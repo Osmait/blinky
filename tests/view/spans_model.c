@@ -244,7 +244,21 @@ static void model_step(model *self, source *from) {
     } else if (action == 30) {
         const uint32_t line = source_take(from, self->count);
         bk_spans_keep(&self->spans, line, 60);
-    } else if (source_take(from, 8) == 0) {
+    } else if (source_take(from, 4) == 0) {
+        const uint32_t line = source_take(from, self->count);
+        const uint32_t count = 1U + source_take(from, self->count - line);
+        // The ones that share a span with them may be forgotten too.
+        const bk_span first = bk_spans_at_line(&self->spans, line);
+        const bk_span last = bk_spans_at_line(&self->spans, line + count - 1U);
+        for (uint32_t index = first.line; index < last.line + last.lines; index += 1) {
+            lines[index].is_known = false;
+        }
+        bk_spans_lines_stale(&self->spans, line, count);
+        for (uint32_t index = line; index < line + count; index += 1) {
+            const bk_span span = bk_spans_at_line(&self->spans, index);
+            TEST_CHECK(span.kind == BK_SPAN_HIDDEN || span.kind == BK_SPAN_GUESS);
+        }
+    } else if (source_take(from, 6) == 0) {
         for (uint32_t index = 0; index < self->count; index += 1) lines[index].is_known = false;
         bk_spans_stale(&self->spans);
     }

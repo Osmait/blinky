@@ -15,6 +15,7 @@ Each one only knows the ones before it, and each one is checked against the test
 | One walk (`line_walk.c`) | Reads a line of the document with its hints, and cuts it with the wrapping | `ILineBreaksComputer` |
 | Heights (`heights.c`) | Zones between rows, and rows with a height of their own, over marks that follow the text | `ViewZones`, `LineHeightsManager` |
 | Vertical (`vertical.c`) | How high everything is: from a row or a zone to its top, and from a height to what is there | `linesLayout.ts` |
+| Widths (`widths.c`) | How wide the app says that each letter is, and which ones it did not say | The browser |
 | Projection (`projection.c`) | Joins them: from a place of the text to a row and back, with hidden lines | `ViewModelLinesFromProjectedModel` |
 | Scroll (`scroll.c`) | Which rows are on the screen, and how to move it until something is seen | `viewLayout.ts`, `viewLines.ts` |
 | One line (`line_rows.c`) | From a place of the text to a row of its line and back, with the text of the hints in the middle | `modelLineProjectionData.ts` |
@@ -48,6 +49,27 @@ Two things are as in Monaco, and look strange:
 
 Monaco has a second way, that starts from the cuts of another width and moves them. Its tests ask that both give the
 same, and it is only for speed. Here there is one.
+
+## Widths of the app
+
+D8. Without them, a letter is narrow, wide or a control one. With them, the app says how wide each **grapheme** is in each
+kind of font, and a grapheme is never cut in two. A tab, a space and the control letters stay as they are.
+
+| What | How much |
+| --- | --- |
+| A letter in a kind of font | 40 bytes, with its text in it: up to 32 bytes. A longer one, as a letter with many accents, is as wide as its start |
+| Where to find it | 4 bytes × 2 to 4, in a table that is at most half full |
+| The letters of ASCII | 2 KiB: straight to their place, as almost all of a program is that |
+
+With the 4,096 of the default, 210 KiB. Who asks for a width that is not there gets the one of a letter without fonts, and
+the letter goes to the list of the ones that are missing. So one operation finds many of them, and not one each time.
+
+**The projection remembers which lines were measured like that**, from the first to the last. While there are some, it is
+*rough*: who made the operation throws the result away and answers `BLK_NEEDS_WIDTHS`. When the widths come, those lines
+are guesses again. When the text changes, too.
+
+If there is no room for another letter, it stays with the width of a letter without fonts and is counted in `left_out`. It
+is not missing, or the app and the core would ask each other for ever.
 
 ## One line
 

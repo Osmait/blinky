@@ -15,6 +15,7 @@
 #include "view/line_rows.h"
 #include "view/line_walk.h"
 #include "view/spans.h"
+#include "view/widths.h"
 #include "view/wrapping.h"
 
 #include <stdbool.h>
@@ -55,7 +56,9 @@ typedef struct bk_projection {
     bk_line_rules rules;
     uint32_t row_height; // Pixels.
     uint32_t measured;   // Every line before it was measured.
-    uint64_t version;    // It goes up when the hints or the rules change, and not with the text.
+    uint32_t rough_line; // The lines measured with a letter whose width was missing.
+    uint32_t rough_lines;
+    uint64_t version; // It goes up when the hints or the rules change, and not with the text.
     bk_projection_line line;
     bk_wrapping_cut *cuts;  // Of `line`.
     bk_row_hint *row_hints; // Of `line`.
@@ -92,7 +95,18 @@ void bk_projection_detach(bk_projection *projection);
 /// Another width, font or tab. Every line has to be measured again, but not now.
 void bk_projection_rules_set(bk_projection *projection, const bk_line_rules *rules);
 
-/// Measures some lines that nobody measured, from the first one. False if there are none left.
+/// Whether some line was measured without knowing how wide a letter of it is. What was answered
+/// since then is of no use: the app gives the widths that are missing, and asks again.
+bool bk_projection_is_rough(const bk_projection *projection);
+
+/// The width of some letters. The rules have the widths of the app. If it does not end well, the
+/// letters before the one that fails have theirs. Another width for a letter that had one measures
+/// every line again, so for another font it is better to clear them and set the rules.
+bk_result bk_projection_widths_set(
+    bk_projection *projection, const bk_letter_width *letters, uint32_t letters_count);
+
+/// Measures some lines that nobody measured, from the first one. False if there are none left. If
+/// widths are missing it does nothing.
 bool bk_projection_step(bk_projection *projection);
 
 uint32_t bk_projection_rows(const bk_projection *projection);

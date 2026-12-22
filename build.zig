@@ -76,6 +76,7 @@ const sources = [_][]const u8{
     "src/view/frame.c",
     "src/view/spans.c",
     "src/view/vertical.c",
+    "src/view/widths.c",
     "src/view/wrapping.c",
     "src/rules/grammar.c",
     "src/rules/grammar_data.c",

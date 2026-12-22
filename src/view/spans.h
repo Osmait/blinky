@@ -100,6 +100,9 @@ void bk_spans_show(bk_spans *spans, uint32_t line, uint32_t lines);
 /// Every line may have other rows: another width, font or tab. It does not go over them.
 void bk_spans_stale(bk_spans *spans);
 
+/// The same for some lines, and the ones that share a span with them.
+void bk_spans_lines_stale(bk_spans *spans, uint32_t line, uint32_t lines);
+
 /// What is on the screen.
 void bk_spans_keep(bk_spans *spans, uint32_t line, uint32_t lines);
 

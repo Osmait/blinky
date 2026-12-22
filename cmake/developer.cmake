@@ -157,6 +157,7 @@ else()
   target_include_directories(frame_test PRIVATE tools/json)
   target_link_libraries(frame_test PRIVATE blinky_grammars)
   blinky_test(spans_test tests/view/spans_test.c tests/view/spans_model.c)
+  blinky_test(widths_test tests/view/widths_test.c)
   blinky_test(wrapping_test tests/view/wrapping_test.c tools/json/json.c)
   target_include_directories(wrapping_test PRIVATE tools/json)
   blinky_test(line_rows_test tests/view/line_rows_test.c tools/json/json.c)
@@ -240,15 +241,15 @@ else()
   blinky_program(cursor_replay tests/parity/cursor_replay.c tests/parity/grammar_record.c
     tools/json/json.c ${app} tests/test.c)
   target_include_directories(cursor_replay PRIVATE tools/json)
-  # They are the slowest tests, so each one plays a quarter of the file. The ones with `waiting` give
+  # They are the slowest tests, so each one plays an eighth of the file. The ones with `waiting` give
   # each line of tokens only when a command asks for it.
-  foreach(part RANGE 3)
+  foreach(part RANGE 7)
     add_test(NAME cursor_replay_${part} COMMAND cursor_replay)
     set_tests_properties(cursor_replay_${part} PROPERTIES TIMEOUT 60
-      ENVIRONMENT "BLINKY_REPLAY_PART=${part}/4;${sanitizer_environment}")
+      ENVIRONMENT "BLINKY_REPLAY_PART=${part}/8;${sanitizer_environment}")
     add_test(NAME cursor_replay_waiting_${part} COMMAND cursor_replay)
     set_tests_properties(cursor_replay_waiting_${part} PROPERTIES TIMEOUT 60
-      ENVIRONMENT "BLINKY_REPLAY_PART=${part}/4;BLINKY_REPLAY_WAITING=1;${sanitizer_environment}")
+      ENVIRONMENT "BLINKY_REPLAY_PART=${part}/8;BLINKY_REPLAY_WAITING=1;${sanitizer_environment}")
   endforeach()
   blinky_test(snippet_replay tests/parity/snippet_replay.c tests/edit/snippet_room.c
     tools/json/json.c)

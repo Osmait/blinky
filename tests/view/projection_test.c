@@ -10,6 +10,7 @@
 #include "view/line_walk.h"
 #include "view/projection_model.h"
 #include "view/spans.h"
+#include "view/widths.h"
 
 #include <stdalign.h>
 #include <stdbool.h>
@@ -22,7 +23,9 @@
 
 static uint8_t actions[ACTIONS];
 static alignas(BK_ARENA_ALIGNMENT_BYTES_MAX) uint8_t memory_of_projection[1U << 20U];
+static alignas(BK_ARENA_ALIGNMENT_BYTES_MAX) uint8_t memory_of_widths[65536];
 static app_memory memory;
+static bk_widths letter_widths;
 static bk_document *document;
 static bk_projection projection;
 
@@ -176,6 +179,99 @@ static void the_lines_that_are_left_are_seen(void) {
     projection_close();
 }
 
+static bk_letter_width letter_of(const char *text, uint32_t width) {
+    bk_letter_width letter = {.width = width, .bytes = (uint8_t)strlen(text)};
+    memcpy(letter.text, text, letter.bytes);
+    return letter;
+}
+
+static void fonts_open(const char *text, uint32_t row_width, uint32_t letters_max) {
+    projection_open(text, 0);
+    bk_arena arena = bk_arena_open(memory_of_widths, sizeof(memory_of_widths));
+    letter_widths = bk_widths_create(&arena, letters_max);
+    bk_line_rules rules = rules_of(0);
+    rules.row_width = row_width;
+    rules.letter_widths = &letter_widths;
+    bk_projection_rules_set(&projection, &rules);
+}
+
+static uint32_t rows_all(void) {
+    while (bk_projection_step(&projection)) TEST_CHECK(!bk_projection_is_rough(&projection));
+    TEST_CHECK(!bk_projection_is_rough(&projection));
+    return bk_projection_rows(&projection);
+}
+
+static void widths_come_from_the_app(void) {
+    fonts_open("aaaa\nbbbb\naaaa\nbbbb", 100, 4);
+    // It stops at the first lines, and says all that is missing in them.
+    (void)bk_projection_step(&projection);
+    TEST_CHECK(bk_projection_is_rough(&projection));
+    TEST_CHECK(letter_widths.missing_count == 2);
+    const bk_letter_width letters[] = {letter_of("a", 25), letter_of("b", 50)};
+    TEST_CHECK(bk_projection_widths_set(&projection, letters, 2) == BK_OK);
+    TEST_CHECK(rows_all() == 6);
+    // Another width for one that had it.
+    const bk_letter_width others[] = {letter_of("a", 26), letter_of("b", 50)};
+    const uint64_t version = projection.version;
+    TEST_CHECK(bk_projection_widths_set(&projection, others, 2) == BK_OK);
+    TEST_CHECK(projection.version != version);
+    TEST_CHECK(rows_all() == 8);
+    // Only the line of the text that is there now is measured again.
+    app_edit(document, 5, 9, "\xC3\xB1");
+    (void)bk_projection_line_rows(&projection, (bk_line){1});
+    TEST_CHECK(bk_projection_is_rough(&projection));
+    app_edit(document, 5, 7, "a");
+    TEST_CHECK(!bk_projection_is_rough(&projection));
+    TEST_CHECK(rows_all() == 7);
+    // With other rules nothing that was measured counts.
+    app_edit(document, 0, 1, "\xC3\xB1");
+    (void)bk_projection_line_rows(&projection, (bk_line){0});
+    TEST_CHECK(bk_projection_is_rough(&projection));
+    const bk_line_rules rules = rules_of(1);
+    bk_projection_rules_set(&projection, &rules);
+    TEST_CHECK(!bk_projection_is_rough(&projection));
+    TEST_CHECK(rows_all() == 13);
+    projection_close();
+}
+
+static void a_width_that_cannot_be(void) {
+    fonts_open("ab", 100, 2);
+    bk_letter_width letters[] = {letter_of("a", 100), letter_of("bb", 1), letter_of("b", 1)};
+    TEST_CHECK(bk_projection_widths_set(&projection, letters, 3) == BK_INVALID);
+    letters[1] = letter_of("c", 1);
+    letters[1].font = BK_FONTS;
+    TEST_CHECK(bk_projection_widths_set(&projection, letters, 3) == BK_INVALID);
+    letters[1].font = BK_FONT_BOLD;
+    // The last one has no room, so it is as wide as without fonts, and nobody asks for it.
+    TEST_CHECK(bk_projection_widths_set(&projection, letters, 3) == BK_LIMIT_REACHED);
+    TEST_CHECK(rows_all() == 2);
+    TEST_CHECK(letter_widths.left_out > 0);
+    projection_close();
+}
+
+// From the first to the last there are too many lines to go over them.
+static void rough_lines_far(uint32_t first, uint32_t second) {
+    static char text[60001];
+    lines_write(text, sizeof(text), 6);
+    text[0] = 'a';
+    text[59990] = 'b';
+    fonts_open(text, 100, 8);
+    const bk_letter_width x = letter_of("x", 10);
+    TEST_CHECK(bk_projection_widths_set(&projection, &x, 1) == BK_OK);
+    (void)bk_projection_place_of(&projection, (bk_byte){first}, BK_AFFINITY_NONE);
+    (void)bk_projection_place_of(&projection, (bk_byte){second}, BK_AFFINITY_NONE);
+    TEST_CHECK(letter_widths.missing_count == 2);
+    const bk_letter_width letters[] = {letter_of("a", 90), letter_of("b", 90)};
+    TEST_CHECK(bk_projection_widths_set(&projection, letters, 2) == BK_OK);
+    TEST_CHECK(rows_all() == 10004);
+    projection_close();
+}
+
+static void rough_lines_that_are_far(void) {
+    rough_lines_far(0, 59990);
+    rough_lines_far(59990, 0);
+}
+
 static void ask_for_a_row_that_is_not_there(void) {
     projection_open("one", 0);
     (void)bk_projection_row(&projection, 1);
@@ -193,6 +289,9 @@ int main(void) {
         TEST_CASE(what_was_joined_is_measured_again),
         TEST_CASE(a_hidden_line_goes_to_the_end_of_the_one_before),
         TEST_CASE(the_lines_that_are_left_are_seen),
+        TEST_CASE(widths_come_from_the_app),
+        TEST_CASE(a_width_that_cannot_be),
+        TEST_CASE(rough_lines_that_are_far),
         TEST_CASE(misuse_stops_the_program),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));

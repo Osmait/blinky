@@ -18,6 +18,7 @@
 #include "view/line_walk.h"
 #include "view/spans.h"
 #include "view/vertical.h"
+#include "view/widths.h"
 #include "view/wrapping.h"
 
 #include <stdalign.h>
@@ -28,9 +29,41 @@
 // One step of measuring reads up to so many bytes, and one line more.
 #define STEP_BYTES 8192U
 
+// With more lines between the first and the last one without some width, all of them are measured
+// again.
+#define ROUGH_LINES_MAX 4096U
+
 // Measuring --------------------------------------------------------------------------------------
 
-static uint32_t source_rows(const bk_line_source *source) {
+static void rough_add(bk_projection *projection, uint32_t line) {
+    const uint32_t start = projection->rough_line;
+    const uint32_t end = start + projection->rough_lines;
+    BK_ASSERT(end >= start);
+    BK_ASSERT(line < bk_spans_total(&projection->spans).lines);
+    const bool is_first = projection->rough_lines == 0;
+    const uint32_t start_new = is_first || line < start ? line : start;
+    const uint32_t end_new = is_first || line >= end ? line + 1U : end;
+    projection->rough_line = start_new;
+    projection->rough_lines = end_new - start_new;
+}
+
+// From now on they are a guess.
+static void rough_forget(bk_projection *projection) {
+    if (projection->rough_lines == 0) return;
+    BK_ASSERT(projection->document != NULL);
+    projection->line.is_valid = false;
+    bk_projection_unmeasure(projection, (bk_line){projection->rough_line});
+    if (projection->rough_lines > ROUGH_LINES_MAX) {
+        bk_spans_stale(&projection->spans);
+        projection->measured = 0;
+    } else {
+        bk_spans_lines_stale(&projection->spans, projection->rough_line, projection->rough_lines);
+    }
+    projection->rough_lines = 0;
+}
+
+static uint32_t source_rows(
+    bk_projection *projection, const bk_line_source *source, uint32_t line) {
     BK_ASSERT(source->start <= source->end);
     if (bk_line_is_one_row(source)) return 1;
     bk_line_walk walk = bk_line_walk_begin(source);
@@ -38,6 +71,7 @@ static uint32_t source_rows(const bk_line_source *source) {
     bk_wrapping_cut cut;
     while (bk_line_walk_next(source, &walk, UINT32_MAX, &cut)) rows += 1;
     BK_ASSERT(bk_line_walk_is_over(source, &walk));
+    if (walk.is_rough) rough_add(projection, line);
     return rows;
 }
 
@@ -65,7 +99,7 @@ static uint32_t lines_measure(bk_projection *projection, uint32_t line) {
     while (line + measure.lines < end && bytes < STEP_BYTES) {
         const bk_line_source source = bk_line_source_open(
             &projection->rules, &reader, &projection->hints, (bk_line){line + measure.lines});
-        const uint32_t rows = source_rows(&source);
+        const uint32_t rows = source_rows(projection, &source, line + measure.lines);
         if (measure.lines == 0) each = rows;
         const bool is_even = measure.is_even && rows == each;
         const bool is_small = measure.lines < BK_SPAN_MIXED_LINES_MAX &&
@@ -97,7 +131,7 @@ static uint32_t line_rows_count(bk_projection *projection, uint32_t line) {
     const bk_line_source source = bk_line_source_open(
         &projection->rules, &reader, &projection->hints, (bk_line){line});
     BK_ASSERT(source.start <= source.end);
-    return source_rows(&source);
+    return source_rows(projection, &source, line);
 }
 
 // The first row of a line that is seen, and measures it if nobody did.
@@ -202,10 +236,12 @@ static void line_load(bk_projection *projection, uint32_t line, line_goal goal) 
     while (!is_over) {
         // Full, and with what was asked: the rest of the line is not read.
         const bool is_full = own->rows.rows_count == BK_PROJECTION_ROWS;
-        if (is_full && line_has(own, projection->cuts, goal)) return;
+        if (is_full && line_has(own, projection->cuts, goal)) break;
         is_over = !bk_line_walk_next(&source, &walk, UINT32_MAX, &cut);
         if (!is_over) line_cut_add(projection, cut);
     }
+    if (walk.is_rough) rough_add(projection, line);
+    if (!is_over) return;
     const uint32_t bytes = source.end - source.start + source.hint_bytes;
     line_cut_add(projection, (bk_wrapping_cut){.at = bytes});
     own->has_end = true;
@@ -281,6 +317,7 @@ static void projection_leave(
     BK_ASSERT(reader != NULL);
     BK_ASSERT(change->start.of[BK_SUM_BREAKS] < bk_spans_total(&projection->spans).lines);
     (void)moves_all;
+    rough_forget(projection);
     projection_forget(projection, change->start.of[BK_SUM_BREAKS]);
 }
 
@@ -329,6 +366,7 @@ bk_result bk_projection_attach(
     const bk_reader reader = bk_document_reader(document);
     bk_spans_open(&projection->spans, bk_line_count(&reader));
     projection->measured = 0;
+    projection->rough_lines = 0;
     projection->line.is_valid = false;
     return BK_OK;
 }
@@ -352,14 +390,49 @@ void bk_projection_rules_set(bk_projection *projection, const bk_line_rules *rul
     projection->rules = *rules;
     projection->version += 1;
     projection->measured = 0;
+    projection->rough_lines = 0;
     projection->line.is_valid = false;
     bk_spans_stale(&projection->spans);
+}
+
+bool bk_projection_is_rough(const bk_projection *projection) {
+    BK_ASSERT(projection->document != NULL);
+    BK_ASSERT(projection->rough_lines == 0 || projection->rules.letter_widths != NULL);
+    return projection->rough_lines > 0;
+}
+
+bk_result bk_projection_widths_set(
+    bk_projection *projection, const bk_letter_width *letters, uint32_t letters_count) {
+    BK_ASSERT(projection->document != NULL);
+    BK_ASSERT(projection->rules.letter_widths != NULL);
+    bk_result result = BK_OK;
+    bool has_other = false;
+    for (uint32_t at = 0; at < letters_count && result == BK_OK; at += 1) {
+        const bk_letter_width *letter = &letters[at];
+        if (letter->font >= BK_FONTS || letter->bytes > BK_WIDTH_TEXT_BYTES) {
+            result = BK_INVALID;
+            continue;
+        }
+        bool is_other = false;
+        result = bk_widths_set(projection->rules.letter_widths, (bk_font)letter->font, letter->text,
+            letter->bytes, letter->width, &is_other);
+        has_other = has_other || is_other;
+    }
+    rough_forget(projection);
+    projection->version += 1;
+    projection->line.is_valid = false;
+    if (has_other) {
+        projection->measured = 0;
+        bk_spans_stale(&projection->spans);
+    }
+    return result;
 }
 
 bool bk_projection_step(bk_projection *projection) {
     BK_ASSERT(projection->document != NULL);
     const uint32_t lines = bk_spans_total(&projection->spans).lines;
     BK_ASSERT(projection->measured <= lines);
+    if (projection->rough_lines > 0) return true;
     // Spans that are known cost little, but there may be many.
     for (uint32_t skipped = 0; skipped < 64 && projection->measured < lines; skipped += 1) {
         const bk_span span = bk_spans_at_line(&projection->spans, projection->measured);

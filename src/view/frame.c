@@ -668,6 +668,8 @@ static const bk_frame *frame_give(bk_frames *frames, const bk_frame_source *sour
     bk_frame_source used = *source;
     uint64_t epoch = epoch_of(used.colours);
     frame_make(frames, &used, keeps);
+    // The other times it looks at the same rows.
+    if (bk_projection_is_rough(source->scroll->projection)) return NULL;
     if (epoch_of(used.colours) != epoch) {
         // The colours needed room, so the types of the first rows may be of others now.
         epoch = epoch_of(used.colours);

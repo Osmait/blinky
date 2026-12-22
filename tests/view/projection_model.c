@@ -18,6 +18,7 @@
 #include "view/projection.h"
 #include "view/spans.h"
 #include "view/vertical.h"
+#include "view/widths.h"
 #include "view/wrapping.h"
 
 #include <stdalign.h>
@@ -35,6 +36,7 @@
 #define MODEL_TALL_MAX 6U
 #define MODEL_BOXES_MAX (MODEL_ROWS_MAX + MODEL_ZONES_MAX)
 #define NARROW 16U
+#define MODEL_LETTERS_MAX 700U
 
 typedef struct source {
     const uint8_t *bytes;
@@ -65,6 +67,8 @@ typedef struct model {
     bk_document *document;
     bk_projection projection;
     bk_line_rules rules;
+    bk_widths widths; // What the app said of its fonts, when it has them.
+    uint32_t fonts;
     uint32_t bytes;
     uint32_t lines;
     bool is_hidden[MODEL_LINES_MAX];
@@ -93,6 +97,8 @@ static bk_wrapping_cut cuts[MODEL_ROWS_MAX];
 static bk_row_hint row_hints[MODEL_HINTS_MAX];
 static model_box boxes[MODEL_BOXES_MAX];
 
+static alignas(BK_ARENA_ALIGNMENT_BYTES_MAX) uint8_t memory_of_widths[1U << 17U];
+
 static uint32_t source_take(source *from, uint32_t limit) {
     TEST_CHECK(limit > 0);
     uint32_t value = 0;
@@ -109,6 +115,38 @@ static bk_affinity affinity_take(source *from) {
     return (bk_affinity)value;
 }
 
+// How wide the fonts of the app are.
+static uint32_t font_width(uint32_t fonts, const bk_letter_width *letter) {
+    uint32_t hash = fonts;
+    for (uint32_t at = 0; at < letter->bytes; at += 1) hash = (hash * 31U) + letter->text[at];
+    return (hash >> 2U) % (3U * NARROW);
+}
+
+// The app gives the widths that are missing, some at once. False if nothing is missing, so what the
+// projection said is right.
+static bool widths_give(model *self) {
+    if (!bk_projection_is_rough(&self->projection)) return false;
+    TEST_CHECK(self->widths.missing_count > 0);
+    TEST_CHECK(self->widths.left_out == 0);
+    // It waits for them.
+    const uint32_t measured = self->projection.measured;
+    TEST_CHECK(bk_projection_step(&self->projection));
+    TEST_CHECK(self->projection.measured == measured);
+    static bk_letter_width given[64];
+    uint32_t count = 0;
+    const bk_letter_width *letter = bk_widths_missing(&self->widths, NULL);
+    while (letter != NULL && count < 64) {
+        given[count] = *letter;
+        given[count].width = font_width(self->fonts, letter);
+        count += 1;
+        letter = bk_widths_missing(&self->widths, letter);
+    }
+    TEST_CHECK(bk_projection_widths_set(&self->projection, given, count) == BK_OK);
+    TEST_CHECK(!bk_projection_is_rough(&self->projection));
+    bk_spans_check(&self->projection.spans);
+    return true;
+}
+
 // A byte that is not inside of a letter.
 static uint32_t letter_take(const model *self, source *from) {
     const bk_reader reader = bk_document_reader(self->document);
@@ -119,6 +157,10 @@ static uint32_t letter_take(const model *self, source *from) {
 
 static model_line line_read(model *self, uint32_t line) {
     const bk_reader reader = bk_document_reader(self->document);
+    while (self->rules.letter_widths != NULL && !self->is_hidden[line]) {
+        (void)bk_projection_line_rows(&self->projection, (bk_line){line});
+        if (!widths_give(self)) break;
+    }
     const bk_line_source from = bk_line_source_open(
         &self->rules, &reader, &self->projection.hints, (bk_line){line});
     uint32_t before = 0;
@@ -172,8 +214,10 @@ static void place_check(model *self, source *from, bool is_measured) {
     const uint32_t byte = letter_take(self, from);
     const bk_affinity affinity = affinity_take(from);
     const uint32_t line = bk_reader_place(&reader, (bk_byte){byte}).of[BK_SUM_BREAKS];
-    const bk_view_place place = bk_projection_place_of(
-        &self->projection, (bk_byte){byte}, affinity);
+    bk_view_place place;
+    do {
+        place = bk_projection_place_of(&self->projection, (bk_byte){byte}, affinity);
+    } while (widths_give(self));
     uint32_t seen = line;
     while (seen > 0 && self->is_hidden[seen]) seen -= 1;
     if (self->is_hidden[seen]) {
@@ -196,9 +240,15 @@ static void place_check(model *self, source *from, bool is_measured) {
 }
 
 static void row_check(model *self, source *from, bool is_measured) {
-    const uint32_t rows = bk_projection_rows(&self->projection);
-    const uint32_t asked = source_take(from, rows);
-    const bk_view_row row = bk_projection_row(&self->projection, asked);
+    const uint32_t part = source_take(from, 65535);
+    uint32_t rows = 0;
+    uint32_t asked = 0;
+    bk_view_row row;
+    do {
+        rows = bk_projection_rows(&self->projection);
+        asked = part % rows;
+        row = bk_projection_row(&self->projection, asked);
+    } while (widths_give(self));
     TEST_CHECK(!self->is_hidden[row.line]);
     if (is_measured) {
         TEST_CHECK(rows == self->first_row[self->lines]);
@@ -388,12 +438,17 @@ static void model_check(model *self, source *from) {
     bool is_measured = false;
     for (uint32_t step = 0; step < steps && !is_measured; step += 1) {
         is_measured = !bk_projection_step(&self->projection);
+        if (widths_give(self)) is_measured = false;
     }
     // One of each two times, all of it.
     if (source_take(from, 2) == 0) {
         uint32_t turns = 0;
-        while (bk_projection_step(&self->projection)) turns += 1;
+        while (bk_projection_step(&self->projection)) turns += widths_give(self) ? 0U : 1U;
         TEST_CHECK(turns <= self->lines);
+        // The last lines may have been the ones with letters without a width.
+        while (widths_give(self)) {
+            while (bk_projection_step(&self->projection)) (void)widths_give(self);
+        }
         is_measured = true;
     }
     if (is_measured) {
@@ -402,9 +457,13 @@ static void model_check(model *self, source *from) {
     } else {
         // A guess, but one that agrees with itself.
         const uint64_t height = (uint64_t)source_take(from, 65535) * 8U;
-        const bk_vertical_spot spot = bk_vertical_at(&self->projection, height);
+        bk_vertical_spot spot;
+        bk_box box;
+        do {
+            spot = bk_vertical_at(&self->projection, height);
+            if (spot.zone == BK_NO_ZONE) box = bk_vertical_row(&self->projection, spot.row);
+        } while (widths_give(self));
         if (spot.zone == BK_NO_ZONE) {
-            const bk_box box = bk_vertical_row(&self->projection, spot.row);
             TEST_CHECK(box_is_equal(&box, &spot.box));
         }
     }
@@ -417,13 +476,13 @@ static void model_check(model *self, source *from) {
 static void text_change(model *self, source *from) {
     static const char *const words[] = {"", "a", "word and ", "\n", "one\ntwo\n\n", "\t  if (x) ",
         "\xE4\xBD\xA0\xE5\xA5\xBD", "\r\n", "long_name_that_is_cut_somewhere_in_the_middle",
-        "\n    a\n    b\n"};
+        "\n    a\n    b\n", "\xF0\x9F\x91\xA9\xE2\x80\x8D\xF0\x9F\x91\xA7", "\xCC\x81"};
     static char text[1024];
-    const uint32_t kind = source_take(from, 14);
-    const char *word = kind < 10 ? words[kind] : text;
-    if (kind >= 10) {
+    const uint32_t kind = source_take(from, 16);
+    const char *word = kind < 12 ? words[kind] : text;
+    if (kind >= 12) {
         // More rows than the ones that are looked at together.
-        memset(text, kind == 13 ? ' ' : 'x', sizeof(text) - 1U);
+        memset(text, kind == 15 ? ' ' : 'x', sizeof(text) - 1U);
         text[sizeof(text) - 1U] = 0;
     }
     const uint32_t start = letter_take(self, from);
@@ -552,6 +611,14 @@ static void tall_change(model *self, source *from) {
 }
 
 static void rules_change(model *self, source *from) {
+    if (source_take(from, 4) == 0) {
+        // Other fonts, or none.
+        self->fonts = source_take(from, 200);
+        bk_widths_clear(&self->widths);
+        self->rules.letter_widths = self->fonts < 40 ? NULL : &self->widths;
+        bk_projection_rules_set(&self->projection, &self->rules);
+        return;
+    }
     if (source_take(from, 2) == 0) {
         self->row_height = 18U + source_take(from, 6);
         bk_vertical_row_height_set(&self->projection, self->row_height);
@@ -581,6 +648,8 @@ void projection_model_run(const uint8_t *actions, uint32_t action_bytes) {
         .hint_text_max = 1024};
     self.projection = bk_projection_create(&arena, &limits);
     TEST_CHECK(bk_projection_attach(&self.projection, self.document, &self.rules) == BK_OK);
+    bk_arena arena_widths = bk_arena_open(memory_of_widths, sizeof(memory_of_widths));
+    self.widths = bk_widths_create(&arena_widths, MODEL_LETTERS_MAX);
     self.row_height = 20;
     bk_vertical_row_height_set(&self.projection, self.row_height);
     while (from.at < action_bytes) {

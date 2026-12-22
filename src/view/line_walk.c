@@ -1,6 +1,8 @@
 #include "view/line_walk.h"
 
 #include "base/assert.h"
+#include "base/grapheme.h"
+#include "base/memory.h"
 #include "base/tree_nodes.h"
 #include "base/units.h"
 #include "base/utf8.h"
@@ -9,6 +11,7 @@
 #include "text/positions.h"
 #include "text/reader.h"
 #include "view/hints.h"
+#include "view/widths.h"
 #include "view/wrapping.h"
 
 #include <stdbool.h>
@@ -130,12 +133,44 @@ bk_line_source bk_line_source_open(
     return source;
 }
 
+// The same with the widths of the app: only for a line of ASCII, when all of it is known.
+static bool measured_is_one_row(const bk_line_source *source) {
+    const bk_line_rules *rules = source->rules;
+    const uint32_t widest = bk_widths_plain_widest(rules->letter_widths, BK_FONT_NORMAL);
+    BK_ASSERT(source->start <= source->end);
+    if (source->start == source->end) return true;
+    if (widest == 0) return false;
+    const uint64_t letter = widest > rules->widths.narrow ? widest : rules->widths.narrow;
+    const uint64_t tab = (uint64_t)rules->widths.narrow * rules->widths.tab_size;
+    const uint64_t control = tab > rules->widths.control ? tab : rules->widths.control;
+    uint64_t width = (source->end - source->start) * letter;
+    if (width > rules->row_width) return false;
+    uint32_t at = source->start;
+    while (at < source->end) {
+        const bk_chunk chunk = bk_reader_chunk_after(source->reader, (bk_byte){at});
+        const uint32_t left = source->end - at;
+        const uint32_t part = chunk.size_bytes < left ? chunk.size_bytes : left;
+        BK_ASSERT(part > 0);
+        uint32_t controls = 0;
+        uint32_t others = 0;
+        for (uint32_t index = 0; index < part; index += 1) {
+            controls += chunk.text[index] < ' ';
+            others += chunk.text[index] >= 0x7FU;
+        }
+        if (others > 0) return false;
+        width += controls * control;
+        at += part;
+    }
+    return width <= rules->row_width;
+}
+
 bool bk_line_is_one_row(const bk_line_source *source) {
     const bk_line_rules *rules = source->rules;
     const uint32_t bytes = source->end - source->start;
     BK_ASSERT(source->start <= source->end);
     if (rules->row_width == 0) return true;
     if (source->places_count > 0 || source->wrapping.is_cutting_escaped) return false;
+    if (rules->letter_widths != NULL) return measured_is_one_row(source);
     // A letter that is wide has three bytes at least, and an emoji four. So a byte is never more
     // than a narrow letter, unless it is a tab or another control letter.
     const uint64_t narrow = rules->widths.narrow;
@@ -171,6 +206,127 @@ bool bk_line_walk_is_over(const bk_line_source *source, const bk_line_walk *walk
     return walk->hint == source->places_count && walk->text_at == source->end - source->start;
 }
 
+// One letter as a person sees it, with the widths of the app.
+typedef struct measured_letter {
+    uint32_t point; // The first one.
+    uint32_t bytes;
+    uint32_t width;
+} measured_letter;
+
+// The bytes of the letter that starts a text. If it is all of the text, it may go on after it.
+static uint32_t measured_bytes(const uint8_t *text, uint32_t text_bytes) {
+    BK_ASSERT(text_bytes > 0);
+    if (text_bytes > 1 && text[0] >= ' ' && (text[0] | text[1]) < 0x7FU) return 1;
+    bk_grapheme state = {.last = 0};
+    uint32_t at = 0;
+    while (at < text_bytes) {
+        const bool is_other = bk_grapheme_next(&state, bk_utf8_point(&text[at]));
+        if (at > 0 && is_other) break;
+        at += bk_utf8_letter_bytes(&text[at], text_bytes - at);
+    }
+    BK_ASSERT(at <= text_bytes);
+    return at;
+}
+
+// `text` has all of the letter, or as much as counts.
+static uint32_t measured_width(const bk_line_rules *rules, const uint8_t *text, uint32_t text_bytes,
+    uint64_t visible, bool *is_rough) {
+    const uint32_t point = bk_utf8_point(text);
+    BK_ASSERT(rules->letter_widths != NULL);
+    BK_ASSERT(text_bytes > 0);
+    const bool is_blank = point == ' ' && text_bytes == 1;
+    if (point >= ' ' && !is_blank) {
+        uint32_t width = 0;
+        const bk_width_state state = bk_widths_find(
+            rules->letter_widths, BK_FONT_NORMAL, text, text_bytes, &width);
+        if (state == BK_WIDTH_KNOWN) return width;
+        if (state == BK_WIDTH_MISSING) *is_rough = true;
+    }
+    return bk_wrapping_letter_width(&rules->widths, point, visible);
+}
+
+uint64_t bk_line_text_width(const bk_line_rules *rules, const uint8_t *text, uint32_t text_bytes,
+    uint64_t visible, bool *is_rough) {
+    BK_ASSERT(text != NULL || text_bytes == 0);
+    BK_ASSERT(rules->widths.narrow > 0);
+    uint64_t width = visible;
+    uint32_t at = 0;
+    while (at < text_bytes) {
+        const uint8_t *letter = &text[at];
+        const uint32_t left = text_bytes - at;
+        if (rules->letter_widths == NULL) {
+            width += bk_wrapping_letter_width(&rules->widths, bk_utf8_point(letter), width);
+            at += bk_utf8_letter_bytes(letter, left);
+        } else {
+            const uint32_t bytes = measured_bytes(letter, left);
+            width += measured_width(rules, letter, bytes, width, is_rough);
+            at += bytes;
+        }
+    }
+    return width - visible;
+}
+
+// A letter of the text that is in several pieces. It ends before `stop` at the latest.
+static measured_letter measured_read(
+    const bk_line_source *source, uint32_t from, uint32_t stop, uint64_t visible, bool *is_rough) {
+    uint8_t text[BK_WIDTH_TEXT_BYTES + 4U]; // The first ones, and one more code point.
+    uint32_t kept = 0;
+    bk_grapheme state = {.last = 0};
+    uint32_t at = from;
+    bool is_over = false;
+    BK_ASSERT(from < stop);
+    BK_ASSERT(stop <= source->end);
+    while (at < stop && !is_over) {
+        const bk_chunk chunk = bk_reader_chunk_after(source->reader, (bk_byte){at});
+        uint32_t index = 0;
+        while (index < chunk.size_bytes && at < stop && !is_over) {
+            const uint8_t *letter = &chunk.text[index];
+            is_over = bk_grapheme_next(&state, bk_utf8_point(letter)) && at > from;
+            if (is_over) continue;
+            const uint32_t bytes = bk_utf8_letter_bytes(letter, chunk.size_bytes - index);
+            if (kept <= BK_WIDTH_TEXT_BYTES) {
+                bk_memory_copy(&text[kept], letter, bytes);
+                kept += bytes;
+            }
+            index += bytes;
+            at += bytes;
+        }
+    }
+    return (measured_letter){.point = bk_utf8_point(text),
+        .bytes = at - from,
+        .width = measured_width(source->rules, text, kept, visible, is_rough)};
+}
+
+// As `walk_letters`, with the widths of the app. `stop` is where the letters of the text end, or
+// zero if the chunk has all of them.
+static bool walk_measured(const bk_line_source *source, bk_line_walk *walk, bk_chunk chunk,
+    uint32_t stop, uint32_t *letters, bk_wrapping_cut *cut) {
+    BK_ASSERT(chunk.size_bytes > 0);
+    BK_ASSERT(*letters > 0);
+    uint32_t at = 0;
+    bool has_cut = false;
+    const uint32_t from = source->start + walk->text_at;
+    while (at < chunk.size_bytes && *letters > 0 && !has_cut) {
+        const uint8_t *text = &chunk.text[at];
+        const uint64_t visible = walk->wrapping.visible;
+        measured_letter letter = {.bytes = measured_bytes(text, chunk.size_bytes - at)};
+        if (at + letter.bytes == chunk.size_bytes && from + chunk.size_bytes < stop) {
+            letter = measured_read(source, from + at, stop, visible, &walk->is_rough);
+        } else {
+            letter.point = bk_utf8_point(text);
+            letter.width = measured_width(
+                source->rules, text, letter.bytes, visible, &walk->is_rough);
+        }
+        const bk_wrapping_piece piece = {
+            .at = walk->at, .point = letter.point, .visible = letter.width, .width = letter.width};
+        has_cut = bk_wrapping_add(&walk->wrapping, &source->wrapping, &piece, cut);
+        at += letter.bytes;
+        walk->at += letter.bytes;
+        *letters -= 1;
+    }
+    return has_cut;
+}
+
 // Letters in a row, as many as `*letters` at most. True if a row ends, and then it stops there.
 static bool walk_letters(const bk_line_source *source, bk_line_walk *walk, bk_chunk chunk,
     uint32_t *letters, bk_wrapping_cut *cut) {
@@ -202,16 +358,10 @@ static bool walk_fixed_hint(const bk_line_source *source, bk_line_walk *walk,
     walk->hint += 1;
     // Nothing comes after it, so there is nothing to cut.
     if (entry->bytes == 0 && bk_line_walk_is_over(source, walk)) return false;
-    const uint64_t visible_before = walk->wrapping.visible;
-    uint64_t visible = visible_before;
-    uint32_t at = 0;
-    while (at < entry->bytes) {
-        visible += bk_wrapping_letter_width(
-            &source->rules->widths, bk_utf8_point(&text[at]), visible);
-        at += bk_utf8_letter_bytes(&text[at], entry->bytes - at);
-    }
+    const uint64_t visible = bk_line_text_width(
+        source->rules, text, entry->bytes, walk->wrapping.visible, &walk->is_rough);
     const bk_wrapping_piece piece = {
-        .at = walk->at, .visible = (uint32_t)(visible - visible_before), .width = entry->width};
+        .at = walk->at, .visible = (uint32_t)visible, .width = entry->width};
     walk->at += entry->bytes;
     return bk_wrapping_add(&walk->wrapping, &source->wrapping, &piece, cut);
 }
@@ -230,7 +380,9 @@ static bool walk_hint(
     const bk_chunk chunk = {
         .text = &text[walk->hint_at], .size_bytes = entry->bytes - walk->hint_at};
     const uint32_t before = walk->at;
-    const bool has_cut = walk_letters(source, walk, chunk, letters, cut);
+    const bool has_cut = source->rules->letter_widths == NULL
+                             ? walk_letters(source, walk, chunk, letters, cut)
+                             : walk_measured(source, walk, chunk, 0, letters, cut);
     walk->hint_at += walk->at - before;
     if (walk->hint_at == entry->bytes) {
         walk->hint += 1;
@@ -258,7 +410,9 @@ bool bk_line_walk_next(
         const uint32_t left = stop - walk->text_at;
         if (chunk.size_bytes > left) chunk.size_bytes = left;
         const uint32_t before = walk->at;
-        has_cut = walk_letters(source, walk, chunk, &letters, cut);
+        has_cut = source->rules->letter_widths == NULL
+                      ? walk_letters(source, walk, chunk, &letters, cut)
+                      : walk_measured(source, walk, chunk, source->start + stop, &letters, cut);
         walk->text_at += walk->at - before;
     }
     return has_cut;

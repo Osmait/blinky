@@ -155,7 +155,8 @@ void bk_frames_detach(bk_frames *frames);
 
 void bk_frames_options_set(bk_frames *frames, const bk_frame_options *options);
 
-/// Makes the next frame, which is valid until this is called again.
+/// Makes the next frame, which is valid until this is called again. NULL if the width of some
+/// letter is missing (`bk_projection_is_rough`): then the last one is still valid.
 const bk_frame *bk_frames_next(bk_frames *frames, const bk_frame_source *source);
 
 /// The same from nothing: no row is taken from the last frame. The stamps say which ones changed,

@@ -567,6 +567,23 @@ void bk_spans_stale(bk_spans *spans) {
     }
 }
 
+void bk_spans_lines_stale(bk_spans *spans, uint32_t line, uint32_t lines) {
+    BK_ASSERT(lines > 0);
+    BK_ASSERT(lines <= bk_tree_total(&spans->nodes, spans->root).of[SUM_LINES] - line);
+    const uint32_t end = line + lines;
+    uint32_t next = line;
+    while (next < end) {
+        spans_make_room(spans);
+        const bk_span span = bk_spans_at_line(spans, next);
+        next = span.line + span.lines;
+        if (span.kind != BK_SPAN_EVEN && span.kind != BK_SPAN_TOTAL) continue;
+        bk_tree_item item = span_item(spans, BK_SPAN_GUESS, span.lines, span.rows);
+        item.sums.of[SUM_EXTRA_ROWS] = span.extra.rows;
+        item.sums.of[SUM_EXTRA_HEIGHT] = span.extra.height;
+        spans_replace(spans, span.line, next, &item);
+    }
+}
+
 void bk_spans_keep(bk_spans *spans, uint32_t line, uint32_t lines) {
     BK_ASSERT(spans->root != BK_TREE_NONE);
     BK_ASSERT(lines <= UINT32_MAX - line);

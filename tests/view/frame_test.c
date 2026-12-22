@@ -28,9 +28,11 @@
 #include "view/row_pieces.h"
 #include "view/scroll.h"
 #include "view/vertical.h"
+#include "view/widths.h"
 
 #include <stdalign.h>
 #include <stdbool.h>
+#include <stddef.h>
 #include <stdint.h>
 #include <string.h>
 
@@ -55,6 +57,7 @@ typedef struct view {
 
 static uint8_t actions[ACTIONS];
 static alignas(BK_ARENA_ALIGNMENT_BYTES_MAX) uint8_t memory_of_view[4U << 20U];
+static alignas(BK_ARENA_ALIGNMENT_BYTES_MAX) uint8_t memory_of_widths[16384];
 
 static const bk_frame_limits limits_usual = {
     .pieces = {.items_max = 1000, .looks_max = 1000, .marks_max = 64},
@@ -168,6 +171,30 @@ static void only_what_changes_has_another_stamp(void) {
     TEST_CHECK(frame->rows_count == 5);
     TEST_CHECK(is_same(&self, frame, 1, 1));
     for (uint32_t row = 2; row < 5; row += 1) TEST_CHECK(is_same(&self, frame, row, row + 2U));
+    view_close(&self);
+}
+
+// Without the width of a letter there is no frame, and the last one is still there.
+static void a_frame_waits_for_the_widths(void) {
+    static view self;
+    view_open(&self, "aaaa\naaaa", &limits_usual);
+    bk_arena arena = bk_arena_open(memory_of_widths, sizeof(memory_of_widths));
+    bk_widths letter_widths = bk_widths_create(&arena, 64);
+    const bk_frame *last = view_frame(&self);
+    TEST_CHECK(last->rows_count == 2);
+    stamps_keep(&self, last);
+    bk_line_rules rules = self.projection.rules;
+    rules.row_width = 100;
+    rules.letter_widths = &letter_widths;
+    bk_projection_rules_set(&self.projection, &rules);
+    TEST_CHECK(view_frame(&self) == NULL);
+    TEST_CHECK(view_frame(&self) == NULL);
+    TEST_CHECK(last->rows_count == 2 && is_same(&self, last, 1, 1));
+    const bk_letter_width letter = {.text = "a", .bytes = 1, .width = 50};
+    TEST_CHECK(bk_projection_widths_set(&self.projection, &letter, 1) == BK_OK);
+    const bk_frame *frame = view_frame(&self);
+    TEST_CHECK(frame != NULL && frame != last);
+    TEST_CHECK(frame->rows_count == 4);
     view_close(&self);
 }
 
@@ -409,6 +436,7 @@ int main(void) {
         TEST_CASE(random_steps_are_as_made_from_nothing),
         TEST_CASE(the_looks_of_monaco),
         TEST_CASE(only_what_changes_has_another_stamp),
+        TEST_CASE(a_frame_waits_for_the_widths),
         TEST_CASE(rows_that_move_with_the_screen_are_the_same),
         TEST_CASE(colours_come_when_there_is_time),
         TEST_CASE(what_is_not_painted_over_comments),
