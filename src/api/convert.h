@@ -19,4 +19,10 @@ bk_document *bk_api_document(blk_document *document);
 const bk_document *bk_api_document_const(const blk_document *document);
 const bk_reader *bk_api_reader(const blk_text *text);
 
+/// A text of the app: whole letters, and not too long to count.
+bool bk_api_text_is_good(const uint8_t *text, uint64_t text_bytes);
+
+/// A part of a document: it does not start or end inside of a letter.
+bool bk_api_range_is_good(const bk_document *document, uint64_t start, uint64_t end);
+
 blk_place bk_api_place(const bk_tree_sums *sums);

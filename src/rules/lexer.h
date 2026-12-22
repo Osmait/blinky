@@ -105,6 +105,8 @@ uint32_t bk_lexer_start(bk_lexer *lexer, uint32_t language);
 
 /// The text of a type of a token, or of the name of a state.
 bk_name bk_lexer_name(const bk_lexer *lexer, uint32_t id);
+/// Whether there is one with this number.
+bool bk_lexer_name_is_used(const bk_lexer *lexer, uint32_t id);
 uint32_t bk_lexer_name_find(const bk_lexer *lexer, bk_name name);
 uint32_t bk_lexer_name_add(bk_lexer *lexer, bk_name name);
 

@@ -3,6 +3,10 @@
 // which finds it with a number.
 #pragma once
 
+// The app has some of these types too.
+#define BLK_UNSTABLE
+#include "blinky.h"
+
 #include "base/arena.h"
 #include "base/result.h"
 #include "text/marks.h"
@@ -38,14 +42,7 @@ typedef struct bk_document bk_document;
 #define BK_DECORATION_KEEPS_LANE (1U << 7U) // Every line has the lane of its glyph.
 #define BK_DECORATION_FLAGS ((1U << 8U) - 1U)
 
-typedef struct bk_decoration {
-    uint32_t look;  // Of the app: how it is painted.
-    uint32_t owner; // Zero is everybody.
-    int32_t order;  // `zIndex`: the higher ones are painted over the others.
-    uint16_t paint; // BK_PAINT_...
-    uint8_t flags;  // BK_DECORATION_...
-    uint8_t lane;   // Of the glyphs or of the ruler. Of the app.
-} bk_decoration;
+typedef blk_decoration bk_decoration;
 
 typedef struct bk_decoration_options {
     bk_mark_range range;

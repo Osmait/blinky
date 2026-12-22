@@ -83,8 +83,11 @@ for (let turn = 0; turn < 300; turn++) {
 				: { type: 'range', lineNumber: 1, startColumn: 1, endColumn: 1, minimalReveal: said[5] === 1 };
 			const found = view._computeScrollLeftToRevealCore(request, () => ({ startX: start, endX: end }), () => false);
 			if (found) {
-				widest = Math.max(widest, found.maxHorizontalOffset);
-				layout.setMaxLineWidth(widest);
+				// As `renderText` of `ViewLines`: what wraps at the width of the view gets no wider.
+				if (!options[10]) {
+					widest = Math.max(widest, found.maxHorizontalOffset);
+					layout.setMaxLineWidth(widest);
+				}
 				layout.setScrollPosition({ scrollLeft: found.scrollLeft }, IMMEDIATE);
 			}
 		} else {

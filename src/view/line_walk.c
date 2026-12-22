@@ -226,8 +226,7 @@ typedef struct measured_letter {
     uint32_t width;
 } measured_letter;
 
-// The bytes of the letter that starts a text. If it is all of the text, it may go on after it.
-static uint32_t measured_bytes(const uint8_t *text, uint32_t text_bytes) {
+uint32_t bk_line_letter_bytes(const uint8_t *text, uint32_t text_bytes) {
     BK_ASSERT(text_bytes > 0);
     if (text_bytes > 1 && text[0] >= ' ' && (text[0] | text[1]) < 0x7FU) return 1;
     bk_grapheme state = {.last = 0};
@@ -271,7 +270,7 @@ uint64_t bk_line_text_width(const bk_line_rules *rules, const uint8_t *text, uin
             width += bk_wrapping_letter_width(&rules->widths, bk_utf8_point(letter), width);
             at += bk_utf8_letter_bytes(letter, left);
         } else {
-            const uint32_t bytes = measured_bytes(letter, left);
+            const uint32_t bytes = bk_line_letter_bytes(letter, left);
             width += measured_width(rules, letter, bytes, width, is_rough);
             at += bytes;
         }
@@ -322,7 +321,7 @@ static bool walk_measured(const bk_line_source *source, bk_line_walk *walk, bk_c
     while (at < chunk.size_bytes && *letters > 0 && !has_cut) {
         const uint8_t *text = &chunk.text[at];
         const uint64_t visible = walk->wrapping.visible;
-        measured_letter letter = {.bytes = measured_bytes(text, chunk.size_bytes - at)};
+        measured_letter letter = {.bytes = bk_line_letter_bytes(text, chunk.size_bytes - at)};
         if (at + letter.bytes == chunk.size_bytes && from + chunk.size_bytes < stop) {
             letter = measured_read(source, from + at, stop, visible, &walk->is_rough);
         } else {

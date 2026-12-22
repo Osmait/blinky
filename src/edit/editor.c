@@ -814,6 +814,14 @@ static void editor_measure(bk_editor *editor, const editor_moving *moving, uint3
     }
 }
 
+// The lines of so many pages. No document has more than the most that it gives.
+static uint32_t editor_pages(uint32_t count, uint32_t page_size) {
+    BK_ASSERT(page_size > 0);
+    const uint64_t lines = (uint64_t)(count == 0 ? 1U : count) * page_size;
+    BK_ASSERT(lines >= page_size);
+    return lines > UINT32_MAX ? UINT32_MAX : (uint32_t)lines;
+}
+
 // More than enough to look around any text, twice as far each time.
 #define EDITOR_MEASURES_MAX 34U
 
@@ -827,6 +835,9 @@ static bk_done editor_move(bk_editor *editor, const bk_do *command) {
     if (!bk_spot_is_same(moving.command.spot, command->spot)) moving.command.aside = 0;
     const bk_do_kind kind = command->kind;
     BK_ASSERT(editor_is_move(kind));
+    if (command->is_paged && (kind == BK_DO_UP || kind == BK_DO_DOWN)) {
+        moving.command.count = editor_pages(command->count, editor->settings.page_size);
+    }
     if (kind == BK_DO_WORD_LEFT || kind == BK_DO_WORD_RIGHT) {
         bk_document_group_close(editor->document);
         return bk_words_move(editor, &moving.text, &moving.command);

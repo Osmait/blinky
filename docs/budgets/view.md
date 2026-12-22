@@ -22,6 +22,8 @@ Each one only knows the ones before it, and each one is checked against the test
 | One line (`line_rows.c`) | From a place of the text to a row of its line and back, with the text of the hints in the middle | `modelLineProjectionData.ts` |
 | Spans (`spans.c`) | How many rows each line has, from a line to its first row and back, and heights. It only counts | `viewModelLines.ts`, `linesLayout.ts` |
 | Decorations | What marks a part of the text, over the marks that follow it (`marks.md`) | `intervalTree.ts` |
+| The wrapping column (`wrap_column.c`) | At which column lines wrap, from the options and the width of the screen | `EditorWrappingInfoComputer` |
+| Showing (`showing.c`) | What the screen has to move to show, in both directions: it joins the scroll and the letters of the row | `viewLines.ts` |
 | Rows (`row_pieces.c`) | Cuts the letters of a row into the pieces that it is painted with | `viewLineRenderer.ts` |
 | Letters of a row (`row_text.c`) | The letters of a row with its hints, and the colour of each one | `modelLineProjection.ts` |
 | Marks of a row (`row_marks.c`) | Which decorations and selections a row has, and where | `viewModelDecorations.ts` |
@@ -241,12 +243,12 @@ are two of them, and each one has room for:
 
 | What | How much |
 | --- | --- |
-| A row | 80 bytes, and 20 more to know whether it changed |
+| A row | 88 bytes, and 20 more to know whether it changed |
 | The letters of the rows | What the app says, for all the rows together |
 | A decoration in a row | 28 bytes |
 | The part of a selection that is in a row | 20 bytes |
 | A cursor | 12 bytes |
-| A zone | 16 bytes |
+| A zone | 24 bytes |
 
 The pieces are as above. The colours and the selections of the row that is being made have room once.
 
@@ -279,3 +281,23 @@ around it, as the scroll bar has it. When the lines are measured the height of e
 
 **The lanes** come from one walk by where each decoration starts. The most lanes together are always at the start of one
 of them, so the end of the last one of each lane is all that it has to know: 8 numbers. Monaco keeps 3 bits for each line.
+
+## The view of an app
+
+`blk_view` (`src/api/view.c`) is one block of the allocator of the app, and it owns everything of this page but the
+decorations. It belongs to one editor, and an editor has one view: the editor asks it for its rows, and tells it what
+each command wants to show. It is destroyed before its editor.
+
+| What | How much |
+| --- | --- |
+| A view with the usual limits | 17.3 MB. Every limit is an option |
+| The selections of a frame | 20 bytes for each cursor that there may be |
+| The letters of the row that somebody asks about | The most of a row that is painted |
+| `blk_decorations` | 96 bytes, and 56 for each decoration that there may be |
+
+`blk_decorations` is another object because it belongs to the document. Whoever makes it destroys it, after the views
+that show it.
+
+A frame has no copies: the lists of the app are the ones of the core, and they are valid until the next frame. When a
+width is missing the call says so and nothing moves, so the app gives the widths and asks again. What a command wanted
+to show waits for them, and only the last one counts.

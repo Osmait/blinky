@@ -29,6 +29,26 @@ uint32_t bk_row_text_copy(
 bk_chunk bk_row_text_chunk(
     const bk_projection *projection, const bk_view_row *row, uint32_t at, bool is_after);
 
+/// The letters of a row that `bk_row_text_copy` gave, to know where each one is on the screen. What
+/// is measured is from the start of the text of the view, so it has `start_width` in it, and in the
+/// units of the rules.
+typedef struct bk_row_letters {
+    const bk_projection *projection;
+    const bk_view_row *row;
+    const uint8_t *text;
+    uint32_t bytes;
+} bk_row_letters;
+
+/// Where the letter that has a byte starts, or where the last one ends. A hint without letters goes
+/// after its place. `is_rough` is set if some width is missing, and then the app is asked for it.
+uint64_t bk_row_width_before(const bk_row_letters *letters, uint32_t at, bool *is_rough);
+
+/// Where all of it ends, also what has no letters.
+uint64_t bk_row_width(const bk_row_letters *letters, bool *is_rough);
+
+/// The place between two letters that is closest to a width.
+uint32_t bk_row_at_width(const bk_row_letters *letters, uint64_t width, bool *is_rough);
+
 /// From the tokens of the line to the ones of the first `bytes` of the row. When there is no room
 /// for more, the last one goes on.
 void bk_row_text_tokens(const bk_projection *projection, const bk_view_row *row,

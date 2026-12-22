@@ -225,7 +225,7 @@ const byName = [
 	['linesTextBuffer/linesTextBufferBuilder.test.ts', /RTL|ASCII/, '3', 'own', letters],
 	['linesTextBuffer/linesTextBufferBuilder.test.ts', /./, '3', 'ported', 'By hand in tests/text/document_test.c'],
 	// The app has the settings of the person, with their names and their old names, and measures its fonts and its window.
-	['config/editorConfiguration.test.ts', /^wordWrap (?!compat)/, '3', 'pending'],
+	['config/editorConfiguration.test.ts', /^wordWrap (?!compat)/, '3', 'ported', 'By hand in tests/view/wrap_column_test.c'],
 	['config/editorConfiguration.test.ts', /./, 'app'],
 	['config/editorLayoutProvider.test.ts', /./, 'app'],
 	['config/fontMeasurements.test.ts', /./, 'app'],
@@ -244,6 +244,7 @@ const byName = [
 	['core/stringEdit.test.ts', /[Rr]ebase|concurrent|^case/, '5b', 'pending'], // Completions in the line move their edits.
 	['core/stringEdit.test.ts', /./, '2b', 'own', edits],
 
+	['anchorSelect.test.ts', /reveals the anchor/, '3', 'ported', 'By hand in tests/edit/reveals_test.c'],
 	['multicursor.test.ts', /^a selection session does not survive replacing/, '2b', 'own', 'An editor has one document all its life'],
 	['multicursor.test.ts', /^Find regex select-all/, '5a', 'pending'],
 	['multicursor.test.ts', /highlight/i, '4', 'pending'],
@@ -338,6 +339,7 @@ const done = {
 	lineSelection: ['src/edit/moves.h', 'moves_test, cursor_replay'],
 	linesOperations: ['src/edit/lines.h', 'lines_test, trim_test, cases_test, cursor_replay'],
 	linkedEditing: ['src/edit/links.h', 'links_test'],
+	longLinesHelper: ['include/blinky.h', 'api_view_frame_test'],
 	multicursor: ['src/edit/occurrences.h', 'occurrences_test, cursor_replay'],
 	snippet: ['src/edit/snippets.h', 'snippets_test, snippet_*_test, snippet_replay, cursor_replay'],
 	unusualLineTerminators: ['src/edit/trim.h', 'breaks_test, trim_test, cursor_replay'],
@@ -359,8 +361,8 @@ const phaseOfOption = {
 		'dragAndDrop', 'emptySelectionClipboard', 'linkedEditing', 'multiCursorLimit', 'multiCursorMergeOverlapping', 'multiCursorPaste',
 		'overtypeOnPaste', 'readOnly', 'selectedTextMatchMode', 'stickyTabStops', 'trimWhitespaceOnDelete', 'unusualLineTerminators',
 		'useTabStops', 'wordSegmenterLocales', 'wordSeparators'],
-	'3': ['accessibilityPageSize', 'allowVariableLineHeights', 'cursorSurroundingLines', 'cursorSurroundingLinesStyle',
-		'effectiveFullwidthCharacterWidth', 'fullwidthCharacterWidth', 'lineHeight', 'lineNumbers', 'padding', 'renderControlCharacters',
+	'3': ['accessibilityPageSize', 'cursorSurroundingLines', 'cursorSurroundingLinesStyle',
+		'effectiveFullwidthCharacterWidth', 'fullwidthCharacterWidth', 'lineHeight', 'padding', 'renderControlCharacters',
 		'renderFinalNewline', 'renderWhitespace', 'revealHorizontalRightPadding', 'scrollBeyondLastColumn', 'scrollBeyondLastLine',
 		'stopRenderingLineAfter', 'wordBreak', 'wordWrap', 'wordWrapBreakAfterCharacters', 'wordWrapBreakBeforeCharacters', 'wordWrapColumn',
 		'wordWrapOverride1', 'wordWrapOverride2', 'wrapOnEscapedLineFeeds', 'wrappingIndent', 'wrappingInfo', 'wrappingStrategy'],
@@ -372,7 +374,8 @@ const phaseOfOption = {
 		'inlayHints', 'inlineSuggest', 'lightbulb', 'occurrencesHighlightFromAllProviders', 'parameterHints', 'quickSuggestions', 'renameOnType',
 		'snippetSuggestions', 'suggest', 'suggestOnTriggerCharacters', 'suggestSelection', 'tabCompletion'],
 };
-// Every option of 2b is a setting of the editor, or something that the app decides to call.
+// Every option of 2b is a setting of the editor, or something that the app decides to call, and the ones of 3 are settings of the view.
+// The app writes the numbers of the lines, and decides whether to add rows with their own height.
 const optionDifferent = { wordSegmenterLocales: 'Words of languages without spaces: docs/DIVERGENCES.md' };
 const unknownOption = Object.values(phaseOfOption).flat().find(name => !options.includes(name));
 if (unknownOption) { throw new Error(`Monaco has no option ${unknownOption}`); }
@@ -385,6 +388,9 @@ const ledger = {
 	options: options.map(name => {
 		const [phase, state] = placed(Object.keys(phaseOfOption).find(each => phaseOfOption[each].includes(name)) ?? 'app');
 		if (optionDifferent[name]) { return { name, phase, state: 'different', why: optionDifferent[name] }; }
+		if (phase === '3' && name !== 'accessibilityPageSize') {
+			return { name, phase, state: 'ported', here: 'include/blinky.h', tests: 'api_view_test, api_view_frame_test, wrap_column_test, scroll_test' };
+		}
 		if (phase !== '2b') { return { name, phase, state }; }
 		return { name, phase, state: 'ported', here: 'include/blinky.h', tests: 'api_editor_test, cursor_replay' };
 	}),

@@ -1,0 +1,429 @@
+// An app that does anything with a view, with small limits. Whatever it asks for may be refused,
+// but a frame is always whole: its rows have their letters, its pieces cover them, and what is
+// under a pixel is a place of the text. If some width is missing, giving the ones that it asks for
+// is always enough.
+#define BLK_UNSTABLE
+#include "blinky.h"
+
+#include "blinky_grammars.h"
+#include "test.h"
+#include "text/app.h"
+
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+#include <string.h>
+
+#define CURSORS_MAX 6U
+#define MARKS_MAX 8U
+#define ROWS_MAX 24U
+#define STEPS_MAX 150U
+#define TURNS_MAX 4096U
+#define LETTERS_MAX 64U
+
+typedef struct world {
+    const uint8_t *data;
+    size_t left;
+    blk_document *document;
+    blk_editor *editor;
+    blk_view *view;
+    blk_decorations *decorations;
+    blk_document_colours *colours;
+    blk_view_settings settings;
+    blk_mark marks[MARKS_MAX]; // Of anything: most calls refuse the ones of others.
+} world;
+
+static uint32_t take(world *self) {
+    if (self->left == 0) return 0;
+    self->left -= 1;
+    self->data += 1;
+    return self->data[-1];
+}
+
+static const char *const words[] = {"\n", "\n\n\n", "\t", "    ", "{", "}", "a", "word ",
+    "const a = 1;\n", "\xE4\xBD\xA0\xE5\xA5\xBD", "\xF0\x9F\x98\x80", "e\xCC\x81", "\x01", "/* x",
+    "\xD7\x90\xD7\x91", "a long line that has to wrap, with some words\n", "\xC2\xA0", ","};
+
+static blk_piece take_word(world *self) {
+    const char *word = words[take(self) % (sizeof(words) / sizeof(words[0]))];
+    return (blk_piece){.text = (const uint8_t *)word, .text_bytes = strlen(word)};
+}
+
+// Mostly a place of the text, and sometimes the middle of a letter or anywhere.
+static uint64_t take_place(world *self) {
+    const uint64_t any = ((uint64_t)take(self) << 8U) | take(self);
+    if (any >= 0xFFF0) return UINT64_MAX - (any & 15U);
+    const uint64_t end = blk_text_end(blk_document_text(self->document)).byte;
+    uint64_t place = any % (end + 1U);
+    blk_place found;
+    if (any >= 0xFF00) return place;
+    while (blk_text_place(blk_document_text(self->document), place, &found) != BLK_OK) place -= 1;
+    return place;
+}
+
+static void place_check(const world *self, uint64_t place) {
+    blk_place found;
+    TEST_CHECK(blk_text_place(blk_document_text(self->document), place, &found) == BLK_OK);
+}
+
+// Gives some of the widths that are missing: a letter has always the same one.
+static void widths_give(world *self) {
+    blk_letter_width letters[4];
+    const uint32_t missing = blk_view_widths_missing(self->view, letters, 4);
+    if (missing == 0) {
+        blk_view_widths_clear(self->view);
+        return;
+    }
+    const uint32_t count = missing < 4 ? missing : 4;
+    for (uint32_t index = 0; index < count; index += 1) {
+        TEST_CHECK(letters[index].text_bytes > 0);
+        letters[index].width = 1U + (letters[index].text[letters[index].text_bytes - 1U] % 30U);
+    }
+    TEST_CHECK(blk_view_widths_set(self->view, letters, count) == BLK_OK);
+}
+
+static void row_check(const blk_frame *frame, uint32_t index) {
+    const blk_frame_row *row = &frame->rows[index];
+    TEST_CHECK(row->text <= frame->text_bytes && row->bytes <= frame->text_bytes - row->text);
+    TEST_CHECK(row->height > 0);
+    if (index > 0) {
+        TEST_CHECK(row->row == row[-1].row + 1U);
+        TEST_CHECK(row->top >= row[-1].top + row[-1].height);
+    }
+    TEST_CHECK(row->pieces + row->pieces_count <= frame->pieces_count);
+    uint32_t at = 0;
+    for (uint32_t each = 0; each < row->pieces_count; each += 1) {
+        const blk_row_piece *piece = &frame->pieces[row->pieces + each];
+        TEST_CHECK(piece->range.start == at);
+        TEST_CHECK(piece->range.end >= at);
+        TEST_CHECK(piece->looks + piece->looks_count <= frame->looks_count);
+        at = piece->range.end;
+    }
+    if (frame->left_out == 0) TEST_CHECK(at == row->bytes);
+    TEST_CHECK(row->decorations + row->decorations_count <= frame->decorations_count);
+}
+
+static void frame_check(const blk_frame *frame) {
+    TEST_CHECK(frame->rows_count <= ROWS_MAX);
+    for (uint32_t index = 0; index < frame->rows_count; index += 1) row_check(frame, index);
+    for (uint32_t index = 0; index < frame->cursors_count; index += 1) {
+        const blk_frame_cursor *cursor = &frame->cursors[index];
+        TEST_CHECK(cursor->selection < CURSORS_MAX && cursor->row < frame->rows_count);
+    }
+    for (uint32_t index = 0; index < frame->selections_count; index += 1) {
+        const blk_frame_selection *part = &frame->selections[index];
+        TEST_CHECK(part->selection < CURSORS_MAX && part->row < frame->rows_count);
+        TEST_CHECK(part->range.start <= part->range.end);
+    }
+    for (uint32_t index = 0; index < frame->zones_count; index += 1) {
+        TEST_CHECK(frame->zones[index].height > 0);
+    }
+}
+
+// Asks for a frame until there is one.
+static blk_frame frame_get(world *self) {
+    blk_frame frame = {.size = sizeof(frame)};
+    for (uint32_t turn = 0; turn < TURNS_MAX; turn += 1) {
+        const blk_result result = blk_view_frame(self->view, &frame);
+        if (result == BLK_OK) return frame;
+        TEST_CHECK(result == BLK_NEEDS_WIDTHS);
+        TEST_CHECK((self->settings.flags & BLK_VIEW_MEASURES_LETTERS) != 0);
+        widths_give(self);
+    }
+    TEST_CHECK(false);
+    return frame;
+}
+
+static void look(world *self) {
+    static uint64_t stamps[ROWS_MAX];
+    blk_frame frame = frame_get(self);
+    frame_check(&frame);
+    const uint32_t count = frame.rows_count;
+    for (uint32_t index = 0; index < count; index += 1) stamps[index] = frame.rows[index].stamp;
+    const bool is_whole = frame.left_out == 0 && frame.is_late == 0;
+    const uint64_t top = frame.scroll_top;
+    // Nothing happened, so nothing has to be painted again.
+    frame = frame_get(self);
+    TEST_CHECK(frame.scroll_top == top);
+    TEST_CHECK(frame.rows_count == count);
+    for (uint32_t index = 0; index < count && is_whole; index += 1) {
+        TEST_CHECK(frame.rows[index].stamp == stamps[index]);
+    }
+    blk_view_info info = {.size = sizeof(info)};
+    if (blk_view_info_get(self->view, &info) != BLK_OK) return;
+    TEST_CHECK(info.scroll_top == top);
+    TEST_CHECK(info.height >= info.scroll_top + self->settings.height);
+    TEST_CHECK(info.width >= info.scroll_left + self->settings.width);
+}
+
+static void act_command(world *self) {
+    static const uint32_t common[] = {BLK_DO_TYPE, BLK_DO_DOWN, BLK_DO_DOWN + 1U, BLK_DO_END,
+        BLK_DO_BOTTOM, BLK_DO_TOP, BLK_DO_UNDO, BLK_DO_REDO};
+    const uint32_t which = take(self);
+    const uint32_t kind = which < 160 ? common[which % 8U] : which % (BLK_DO_UNUSUAL_BREAKS + 1U);
+    const blk_piece text = take_word(self);
+    const blk_editor_command command = {.size = sizeof(command),
+        .kind = kind,
+        .flags = take(self) % 16U,
+        .count = take(self) % 8U,
+        .place = take_place(self),
+        .aside = take(self) % 6U,
+        .text = text.text,
+        .text_bytes = text.text_bytes};
+    const blk_document_info before = {.size = sizeof(before)};
+    blk_document_info now = before;
+    TEST_CHECK(blk_document_info_get(self->document, &now) == BLK_OK);
+    const uint64_t version = now.version;
+    const blk_result result = blk_editor_do(self->editor, &command, NULL);
+    if (result != BLK_NEEDS_WIDTHS) return;
+    TEST_CHECK(blk_document_info_get(self->document, &now) == BLK_OK);
+    TEST_CHECK(now.version == version);
+}
+
+static void act_select(world *self) {
+    blk_selection selections[CURSORS_MAX];
+    const uint32_t count = 1U + (take(self) % CURSORS_MAX);
+    for (uint32_t index = 0; index < count; index += 1) {
+        selections[index] = (blk_selection){.anchor = take_place(self), .cursor = take_place(self)};
+    }
+    (void)blk_editor_select(self->editor, selections, count, NULL);
+}
+
+// The app changes the document without the editor.
+static void act_beside(world *self) {
+    const uint64_t one = take_place(self);
+    const uint64_t other = (take(self) & 1U) == 0 ? one : take_place(self);
+    const blk_piece text = take_word(self);
+    const blk_edit edit = {.start = one < other ? one : other,
+        .end = one < other ? other : one,
+        .text = text.text,
+        .text_bytes = text.text_bytes};
+    const blk_command command = {.size = sizeof(command), .edits = &edit, .count = 1};
+    const uint32_t kind = take(self) % 3U;
+    if (kind == 0) (void)blk_document_undo(self->document, NULL);
+    if (kind == 1) (void)blk_document_redo(self->document, NULL);
+    if (kind == 2) (void)blk_document_edit(self->document, &command, NULL);
+}
+
+static void act_item(world *self) {
+    blk_mark *mark = &self->marks[take(self) % MARKS_MAX];
+    const uint64_t start = take_place(self);
+    const uint64_t end = (take(self) & 1U) == 0 ? start : take_place(self);
+    const uint32_t kind = take(self) % 9U;
+    if (kind == 0) (void)blk_view_hint_remove(self->view, *mark);
+    if (kind == 1) (void)blk_view_zone_remove(self->view, *mark);
+    if (kind == 2) (void)blk_view_tall_remove(self->view, *mark);
+    if (kind == 3) (void)blk_decorations_remove(self->decorations, *mark);
+    if (kind == 4) (void)blk_view_zone_change(self->view, *mark, take(self));
+    if (kind == 5) {
+        const blk_hint hint = {.size = sizeof(hint),
+            .marks = take(self) % 8U,
+            .start = start,
+            .end = end,
+            .is_after = take(self) % 2U,
+            .stops = take(self) % 4U,
+            .width = take(self) % 40U,
+            .text = take_word(self)};
+        (void)blk_view_hint_add(self->view, &hint, mark);
+    }
+    if (kind == 6) {
+        const blk_zone zone = {.size = sizeof(zone),
+            .flags = take(self) % 16U,
+            .place = start,
+            .height = take(self) * 7U,
+            .min_width = take(self),
+            .ordinal = (int32_t)(take(self) % 4U) - 2};
+        (void)blk_view_zone_add(self->view, &zone, mark);
+    }
+    if (kind == 7) {
+        const uint32_t height = (1U + (take(self) % 4U)) * (BLK_ROW_PARTS / 2U);
+        (void)blk_view_tall_add(self->view, start, end, height, mark);
+    }
+    if (kind == 8) {
+        const blk_decoration_options options = {.size = sizeof(options),
+            .marks = take(self) % 8U,
+            .start = start,
+            .end = end,
+            .decoration = {.look = take(self),
+                .owner = take(self) % 3U,
+                .paint = (uint16_t)((take(self) << 4U) ^ take(self)),
+                .flags = (uint8_t)take(self),
+                .lane = (uint8_t)(take(self) % 9U)}};
+        (void)blk_decorations_add(self->decorations, &options, mark);
+    }
+}
+
+static void act_lines(world *self) {
+    const uint32_t line = take(self) % 32U;
+    const uint32_t lines = take(self) % 16U;
+    const bool is_hiding = take(self) % 3U != 0;
+    const blk_result result = is_hiding ? blk_view_lines_hide(self->view, line, lines)
+                                        : blk_view_lines_show(self->view, line, lines);
+    TEST_CHECK(result == BLK_OK || result == BLK_INVALID || result == BLK_LIMIT_REACHED);
+}
+
+static blk_view_settings take_settings(world *self) {
+    blk_view_settings settings;
+    blk_view_settings_usual(&settings);
+    settings.flags = ((take(self) << 8U) | take(self)) % 1024U;
+    settings.width = take(self) * 2U;
+    settings.height = take(self) % 200U;
+    settings.row_height = 9U + (take(self) % 4U);
+    settings.units = 1U + (take(self) % 8U);
+    settings.narrow = 1U + (take(self) % 16U);
+    settings.wide = settings.narrow * 2U;
+    settings.control = settings.narrow;
+    settings.wrap = take(self) % 4U;
+    settings.wrap_override_first = take(self) % 5U;
+    settings.wrap_override_last = BLK_WRAP_INHERIT;
+    settings.wrap_column = take(self) % 40U;
+    settings.wrap_indent = take(self) % 4U;
+    settings.space_top = take(self) % 20U;
+    settings.space_bottom = take(self) % 20U;
+    settings.bar_width = take(self) % 12U;
+    settings.bar_height = take(self) % 12U;
+    settings.rows_around = take(self) % 6U;
+    settings.whitespace = take(self) % 5U;
+    settings.row_bytes_max = take(self) % 64U;
+    settings.colour_lines = take(self) % 8U;
+    settings.owner = take(self) % 3U;
+    return settings;
+}
+
+static void act_view(world *self) {
+    const uint32_t kind = take(self) % 7U;
+    if (kind == 0) {
+        const blk_view_settings settings = take_settings(self);
+        TEST_CHECK(blk_view_settings_set(self->view, &settings) == BLK_OK);
+        self->settings = settings;
+    }
+    if (kind == 1) (void)blk_view_scroll_set(self->view, (uint64_t)take(self) * 9U, take(self));
+    if (kind == 2) {
+        const uint64_t start = take_place(self);
+        (void)blk_view_reveal(
+            self->view, start, take_place(self), take(self) % 8U, take(self) % 9U);
+    }
+    if (kind == 3) (void)blk_view_step(self->view);
+    if (kind == 4) blk_view_widest_add(self->view, take(self) * 5U);
+    if (kind == 5) blk_view_widths_clear(self->view);
+    if (kind == 6) {
+        blk_decorations *decorations = take(self) % 4U == 0 ? NULL : self->decorations;
+        TEST_CHECK(blk_view_decorations_set(self->view, decorations) == BLK_OK);
+    }
+}
+
+// What is under a pixel is a place, and its box is on its row.
+static void act_hit(world *self) {
+    const int32_t x = (int32_t)(take(self) * 3U) - 60;
+    const int32_t y = (int32_t)take(self) - 30;
+    blk_view_hit hit = {.size = sizeof(hit)};
+    if (blk_view_hit_get(self->view, x, y, &hit) != BLK_OK) return;
+    place_check(self, hit.place);
+    blk_view_box box = {.size = sizeof(box)};
+    if (blk_view_box_get(self->view, hit.place, hit.aside, &box) != BLK_OK) return;
+    TEST_CHECK(box.row == hit.row);
+    blk_ruler_mark marks[4];
+    (void)blk_view_ruler(self->view, take(self), take(self), marks, 4);
+    uint32_t always = 0;
+    TEST_CHECK(blk_view_lanes(self->view, &always) >= 1);
+    (void)blk_view_lanes_at(self->view, take(self), always);
+}
+
+// They never change, so every run has the same ones.
+static const blk_languages *languages_get(void) {
+    static app_memory memory;
+    static blk_languages *languages;
+    if (languages == NULL) {
+        const blk_allocator allocator = app_allocator(&memory);
+        const blk_grammar *const grammars[] = {blk_grammar_typescript()};
+        TEST_CHECK(blk_languages_create(&allocator, grammars, 1, &languages) == BLK_OK);
+    }
+    return languages;
+}
+
+static void world_open(world *self, app_memory *memory) {
+    const blk_allocator allocator = app_allocator(memory);
+    static const char text[] = "one\n\ttwo three four\n\nif (a) {\n  b();\n}\nfive six\n";
+    const blk_document_options document = {.size = sizeof(document),
+        .allocator = allocator,
+        .text = (const uint8_t *)text,
+        .text_bytes = take(self) % sizeof(text),
+        .text_bytes_max = 8192};
+    TEST_CHECK(blk_document_create(&document, &self->document) == BLK_OK);
+    const blk_editor_options editor = {.size = sizeof(editor),
+        .cursors_max = CURSORS_MAX,
+        .allocator = allocator,
+        .document = self->document,
+        .edits_max = 256,
+        .text_bytes_max = 4096,
+        .undo_groups_max = 16,
+        .undo_selections_max = 64,
+        .line_bytes_max = 1024,
+        .closed_max = 8,
+        .sort_lines_max = 64,
+        .settings = {.size = sizeof(blk_editor_settings)}};
+    TEST_CHECK(blk_editor_create(&editor, &self->editor) == BLK_OK);
+    blk_editor_focus_set(self->editor, 1);
+    TEST_CHECK(blk_decorations_create(&allocator, self->document, MARKS_MAX, &self->decorations) ==
+               BLK_OK);
+    const uint32_t shape = take(self);
+    if ((shape & 1U) != 0) {
+        const blk_document_colours_options colours = {.size = sizeof(colours),
+            .command_lines = 4,
+            .allocator = allocator,
+            .languages = languages_get(),
+            .document = self->document};
+        TEST_CHECK(blk_document_colours_create(&colours, &self->colours) == BLK_OK);
+        TEST_CHECK(blk_editor_colours_set(self->editor, self->colours) == BLK_OK);
+    }
+    self->settings = take_settings(self);
+    const bool is_small = (shape & 2U) != 0;
+    const blk_view_options view = {.size = sizeof(view),
+        .spans_max = 256,
+        .zones_max = 8,
+        .tall_max = 4,
+        .hints_max = 8,
+        .hint_bytes_max = 256,
+        .letters_max = LETTERS_MAX,
+        .rows_max = is_small ? 6U : ROWS_MAX,
+        .text_bytes_max = is_small ? 128U : 4096U,
+        .row_bytes_max = 64,
+        .pieces_max = is_small ? 16U : 1024U,
+        .tokens_max = 64,
+        .decorations_max = is_small ? 4U : 256U,
+        .selections_max = 128,
+        .allocator = allocator,
+        .editor = self->editor,
+        .settings = self->settings};
+    TEST_CHECK(blk_view_create(&view, &self->view) == BLK_OK);
+}
+
+// libFuzzer calls it from another file, so it cannot be static.
+// NOLINTNEXTLINE(misc-use-internal-linkage)
+int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size_bytes);
+
+int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size_bytes) {
+    static world self;
+    self = (world){.data = data, .left = size_bytes};
+    app_memory memory = {.allocations = 0};
+    world_open(&self, &memory);
+    for (uint32_t step = 0; step < STEPS_MAX && self.left > 0; step += 1) {
+        const uint32_t what = take(&self) % 16U;
+        if (what < 5) act_command(&self);
+        if (what == 5) act_select(&self);
+        if (what == 6 || what == 7) act_beside(&self);
+        if (what >= 8 && what < 11) act_item(&self);
+        if (what == 11) act_lines(&self);
+        if (what == 12) act_view(&self);
+        if (what == 13) act_hit(&self);
+        if (what >= 14) look(&self);
+    }
+    look(&self);
+    blk_view_destroy(self.view);
+    blk_editor_destroy(self.editor);
+    if (self.colours != NULL) blk_document_colours_destroy(self.colours);
+    blk_decorations_destroy(self.decorations);
+    TEST_CHECK(blk_document_destroy(self.document) == BLK_OK);
+    TEST_CHECK(memory.alive == 0);
+    return 0;
+}

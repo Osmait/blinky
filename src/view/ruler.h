@@ -2,6 +2,10 @@
 // with `BK_PAINT_RULER` are. It keeps nothing. In Monaco, `DecorationsOverviewRuler`.
 #pragma once
 
+// The app has some of these types too.
+#define BLK_UNSTABLE
+#include "blinky.h"
+
 #include "text/marks.h"
 #include "view/decorations.h"
 #include "view/scroll.h"
@@ -14,17 +18,9 @@ typedef struct bk_ruler_options {
 } bk_ruler_options;
 
 /// Pixels of the ruler.
-typedef struct bk_ruler_part {
-    uint32_t from;
-    uint32_t to;
-} bk_ruler_part;
+typedef blk_ruler_part bk_ruler_part;
 
-typedef struct bk_ruler_mark {
-    bk_ruler_part part;
-    uint32_t look;
-    int32_t order;
-    uint8_t lane;
-} bk_ruler_mark;
+typedef blk_ruler_mark bk_ruler_mark;
 
 /// Where something is, from one height to another of the ones that `bk_scroll_height` counts.
 /// `total` is all of it.

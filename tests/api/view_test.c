@@ -1,0 +1,329 @@
+// The object of a view, with only `blinky.h`: its settings, what a command leaves on the screen,
+// scrolling and the widths of the letters.
+#define BLK_UNSTABLE
+#include "blinky.h"
+
+#include "api/view_world.h"
+#include "test.h"
+#include "text/app.h"
+
+#include <stddef.h>
+#include <stdint.h>
+#include <string.h>
+
+#define LINE_BYTES UINT64_C(4) // Of `view_world_lines`.
+
+static void it_is_made_once(void) {
+    view_world self;
+    view_world_open(&self, "one\ntwo", NULL);
+    const blk_view_options options = view_world_options(&self);
+    blk_view *other = NULL;
+    TEST_CHECK(blk_view_create(&options, &other) == BLK_BUSY);
+    TEST_CHECK(other == NULL);
+    blk_view_destroy(self.view);
+    TEST_CHECK(self.memory.alive == 2);
+    // Without memory there is no view, and the editor is as it was.
+    self.memory.fails_at = self.memory.allocations + 1U;
+    TEST_CHECK(blk_view_create(&options, &other) == BLK_OUT_OF_MEMORY);
+    self.memory.fails_at = 0;
+    TEST_CHECK(view_world_run(&self, BLK_DO_DOWN, NULL) == BLK_OK);
+    TEST_CHECK(blk_view_create(&options, &self.view) == BLK_OK);
+    view_world_close(&self);
+}
+
+static void refused(view_world *self, const blk_view_options *options) {
+    blk_view *other = NULL;
+    TEST_CHECK(blk_view_create(options, &other) == BLK_INVALID);
+    TEST_CHECK(other == NULL);
+    TEST_CHECK(self->memory.alive == 2);
+}
+
+static void what_is_refused(void) {
+    view_world self;
+    view_world_open(&self, "one", NULL);
+    blk_view_destroy(self.view);
+    blk_view_options options = view_world_options(&self);
+    options.size -= 1U;
+    refused(&self, &options);
+    options = view_world_options(&self);
+    options.settings.size = 0;
+    refused(&self, &options);
+    options = view_world_options(&self);
+    options.settings.row_height = 0;
+    refused(&self, &options);
+    options = view_world_options(&self);
+    options.settings.control = 0;
+    refused(&self, &options);
+    options = view_world_options(&self);
+    options.settings.units = 1025;
+    refused(&self, &options);
+    options = view_world_options(&self);
+    options.settings.wrap = BLK_WRAP_INHERIT;
+    refused(&self, &options);
+    options = view_world_options(&self);
+    options.settings.width = 65536;
+    refused(&self, &options);
+    options = view_world_options(&self);
+    options.settings.flags = 1024;
+    refused(&self, &options);
+    options = view_world_options(&self);
+    options.settings.break_after = (blk_piece){.text = (const uint8_t *)"\xFF", .text_bytes = 1};
+    refused(&self, &options);
+    // Not enough for the zones and the longest text.
+    options = view_world_options(&self);
+    options.spans_max = 64;
+    refused(&self, &options);
+    options = view_world_options(&self);
+    options.editor = NULL;
+    refused(&self, &options);
+    options = view_world_options(&self);
+    TEST_CHECK(blk_view_create(&options, &self.view) == BLK_OK);
+    view_world_close(&self);
+}
+
+static void other_settings(void) {
+    view_world self;
+    view_world_open(&self, "aaaa bbbb cccc dddd eeee", NULL);
+    TEST_CHECK(view_world_info(&self).rows_count == 1);
+    TEST_CHECK(view_world_info(&self).wrap_column == 0);
+    blk_view_settings settings = view_world_settings();
+    settings.wrap = BLK_WRAP_ON;
+    TEST_CHECK(blk_view_settings_set(self.view, &settings) == BLK_OK);
+    blk_view_info info = view_world_info(&self);
+    TEST_CHECK(info.rows_count == 2);
+    TEST_CHECK(info.is_wrapping_at_width == 1);
+    TEST_CHECK(info.wrap_column > 0 && info.wrap_column <= info.columns_seen);
+    settings.wrap = BLK_WRAP_COLUMN;
+    settings.wrap_column = 5;
+    TEST_CHECK(blk_view_settings_set(self.view, &settings) == BLK_OK);
+    info = view_world_info(&self);
+    TEST_CHECK(info.wrap_column == 5);
+    TEST_CHECK(info.is_wrapping_at_width == 0);
+    TEST_CHECK(info.rows_count == 5);
+    settings.row_height = 0;
+    TEST_CHECK(blk_view_settings_set(self.view, &settings) == BLK_INVALID);
+    TEST_CHECK(view_world_info(&self).rows_count == 5);
+    // A row ends after a space, unless the app has other letters for it.
+    settings = view_world_settings();
+    settings.wrap = BLK_WRAP_COLUMN;
+    settings.wrap_column = 6;
+    TEST_CHECK(blk_view_settings_set(self.view, &settings) == BLK_OK);
+    blk_frame frame = view_world_frame(&self);
+    view_world_row_is(&frame, 0, "aaaa ");
+    settings.break_after = (blk_piece){.text = (const uint8_t *)"x", .text_bytes = 1};
+    TEST_CHECK(blk_view_settings_set(self.view, &settings) == BLK_OK);
+    frame = view_world_frame(&self);
+    view_world_row_is(&frame, 0, "aaaa b");
+    view_world_close(&self);
+}
+
+static void a_tab_of_the_editor(void) {
+    view_world self;
+    view_world_open(&self, "\tx", NULL);
+    blk_view_box box = {.size = sizeof(box)};
+    TEST_CHECK(blk_view_box_get(self.view, 1, 0, &box) == BLK_OK);
+    TEST_CHECK(box.left == 4U * WORLD_COLUMN);
+    const blk_editor_settings settings = {.size = sizeof(settings), .tab_size = 8};
+    TEST_CHECK(blk_editor_settings_set(self.editor, &settings) == BLK_OK);
+    TEST_CHECK(blk_view_box_get(self.view, 1, 0, &box) == BLK_OK);
+    TEST_CHECK(box.left == 8U * WORLD_COLUMN);
+    view_world_close(&self);
+}
+
+// Every command leaves its cursor on the screen with a row below it, also an undo of the app.
+static void what_a_command_shows(void) {
+    view_world self;
+    view_world_open(&self, view_world_lines(100), NULL);
+    TEST_CHECK(view_world_info(&self).scroll_top == 0);
+    blk_editor_focus_set(self.editor, 1); // Undo gives the cursors back to who writes.
+    TEST_CHECK(view_world_run(&self, BLK_DO_BOTTOM, NULL) == BLK_OK);
+    TEST_CHECK(view_world_info(&self).scroll_top == 96U * WORLD_ROW);
+    TEST_CHECK(view_world_run(&self, BLK_DO_TYPE, "x") == BLK_OK);
+    TEST_CHECK(blk_view_scroll_set(self.view, 0, 0) == BLK_OK);
+    TEST_CHECK(view_world_info(&self).scroll_top == 0);
+    TEST_CHECK(view_world_run(&self, BLK_DO_TYPE, "y") == BLK_OK);
+    TEST_CHECK(view_world_info(&self).scroll_top == 96U * WORLD_ROW);
+    TEST_CHECK(view_world_run(&self, BLK_DO_TOP, NULL) == BLK_OK);
+    TEST_CHECK(view_world_info(&self).scroll_top == 0);
+    TEST_CHECK(blk_document_undo(self.document, NULL) == BLK_OK);
+    TEST_CHECK(view_world_info(&self).scroll_top == 96U * WORLD_ROW);
+    view_world_close(&self);
+}
+
+static blk_result page_down(view_world *self) {
+    const blk_editor_command command = {
+        .size = sizeof(command), .kind = BLK_DO_DOWN, .flags = BLK_HOW_PAGED};
+    return blk_editor_do(self->editor, &command, NULL);
+}
+
+static void a_page_is_what_is_seen(void) {
+    view_world self;
+    view_world_open(&self, view_world_lines(50), NULL);
+    TEST_CHECK(view_world_info(&self).page_size == 3);
+    TEST_CHECK(page_down(&self) == BLK_OK);
+    blk_selection one;
+    TEST_CHECK(blk_editor_selections(self.editor, &one, 1) == 1);
+    TEST_CHECK(one.cursor == 3U * LINE_BYTES);
+    blk_view_settings settings = view_world_settings();
+    settings.height = 10U * WORLD_ROW;
+    TEST_CHECK(blk_view_settings_set(self.view, &settings) == BLK_OK);
+    TEST_CHECK(page_down(&self) == BLK_OK);
+    TEST_CHECK(blk_editor_selections(self.editor, &one, 1) == 1);
+    TEST_CHECK(one.cursor == 11U * LINE_BYTES);
+    // The one of the editor goes first.
+    const blk_editor_settings own = {.size = sizeof(own), .page_size = 1};
+    TEST_CHECK(blk_editor_settings_set(self.editor, &own) == BLK_OK);
+    TEST_CHECK(page_down(&self) == BLK_OK);
+    TEST_CHECK(blk_editor_selections(self.editor, &one, 1) == 1);
+    TEST_CHECK(one.cursor == 12U * LINE_BYTES);
+    view_world_close(&self);
+}
+
+static void what_the_app_shows(void) {
+    view_world self;
+    view_world_open(&self, view_world_lines(100), NULL);
+    const uint64_t place = 50U * LINE_BYTES;
+    TEST_CHECK(blk_view_reveal(self.view, place, place, BLK_REVEAL_TOP, 0) == BLK_OK);
+    TEST_CHECK(view_world_info(&self).scroll_top == 50U * WORLD_ROW);
+    TEST_CHECK(blk_view_reveal(self.view, place, place, BLK_REVEAL_CENTER, 0) == BLK_OK);
+    const uint64_t top = view_world_info(&self).scroll_top;
+    TEST_CHECK(top > 46U * WORLD_ROW && top < 50U * WORLD_ROW);
+    TEST_CHECK(blk_view_reveal(self.view, 1, 0, 0, 0) == BLK_INVALID);
+    TEST_CHECK(blk_view_reveal(self.view, 0, 5000, 0, 0) == BLK_INVALID);
+    TEST_CHECK(blk_view_reveal(self.view, 0, 0, 7, 0) == BLK_INVALID);
+    TEST_CHECK(blk_view_reveal(self.view, 0, 0, 0, 8) == BLK_INVALID);
+    TEST_CHECK(blk_view_scroll_set(self.view, UINT64_MAX, UINT64_MAX) == BLK_OK);
+    TEST_CHECK(view_world_info(&self).scroll_top == 99U * WORLD_ROW);
+    TEST_CHECK(view_world_info(&self).scroll_left == 0);
+    view_world_close(&self);
+}
+
+static blk_letter_width letter_of(const char *text, uint32_t width) {
+    blk_letter_width letter = {.text_bytes = (uint32_t)strlen(text), .width = width};
+    TEST_CHECK(letter.text_bytes <= sizeof(letter.text));
+    memcpy(letter.text, text, letter.text_bytes);
+    return letter;
+}
+
+// Gives every letter that is missing its width, `i` narrower than the others, until there is a
+// frame.
+static blk_frame frame_measured(view_world *self) {
+    blk_frame frame = {.size = sizeof(frame)};
+    for (uint32_t turn = 0; turn < 32; turn += 1) {
+        const blk_result result = blk_view_frame(self->view, &frame);
+        if (result == BLK_OK) return frame;
+        TEST_CHECK(result == BLK_NEEDS_WIDTHS);
+        blk_letter_width letters[8];
+        const uint32_t missing = blk_view_widths_missing(self->view, letters, 8);
+        TEST_CHECK(missing > 0);
+        const uint32_t count = missing < 8 ? missing : 8;
+        for (uint32_t at = 0; at < count; at += 1) {
+            TEST_CHECK(letters[at].text_bytes == 1);
+            letters[at].width = letters[at].text[0] == 'i' ? 4 : 12;
+        }
+        TEST_CHECK(blk_view_widths_set(self->view, letters, count) == BLK_OK);
+    }
+    TEST_CHECK(false);
+    return frame;
+}
+
+static void letters_of_the_app(void) {
+    view_world self;
+    blk_view_settings settings = view_world_settings();
+    settings.flags |= BLK_VIEW_MEASURES_LETTERS;
+    view_world_open(&self, "iiii\nmmmm", &settings);
+    blk_frame frame = {.size = sizeof(frame)};
+    TEST_CHECK(blk_view_frame(self.view, &frame) == BLK_NEEDS_WIDTHS);
+    TEST_CHECK(frame.rows == NULL);
+    TEST_CHECK(blk_view_widths_missing(self.view, NULL, 0) > 0);
+    frame = frame_measured(&self);
+    TEST_CHECK(blk_view_widths_missing(self.view, NULL, 0) == 0);
+    TEST_CHECK(frame.rows[0].width == 16);
+    TEST_CHECK(frame.rows[1].width == 48);
+    TEST_CHECK(view_world_info(&self).width == 40);
+    const blk_letter_width wide = letter_of("m", 400);
+    TEST_CHECK(blk_view_widths_set(self.view, &wide, 1) == BLK_OK);
+    frame = view_world_frame(&self);
+    TEST_CHECK(frame.rows[1].width == 1600);
+    TEST_CHECK(view_world_info(&self).width == 400);
+    // Another font: it asks for all of them again.
+    blk_view_widths_clear(self.view);
+    TEST_CHECK(blk_view_frame(self.view, &frame) == BLK_NEEDS_WIDTHS);
+    frame = frame_measured(&self);
+    TEST_CHECK(frame.rows[1].width == 48);
+    view_world_close(&self);
+}
+
+static void letters_that_are_refused(void) {
+    view_world self;
+    view_world_open(&self, "a", NULL);
+    blk_letter_width letter = letter_of("a", 9);
+    TEST_CHECK(blk_view_widths_set(self.view, &letter, 1) == BLK_UNSUPPORTED);
+    blk_view_settings settings = view_world_settings();
+    settings.flags |= BLK_VIEW_MEASURES_LETTERS;
+    TEST_CHECK(blk_view_settings_set(self.view, &settings) == BLK_OK);
+    // The ones before the one that is refused have theirs.
+    blk_letter_width two[2] = {letter, letter_of("\t", 9)};
+    TEST_CHECK(blk_view_widths_set(self.view, two, 2) == BLK_INVALID);
+    TEST_CHECK(view_world_frame(&self).rows[0].width == 9);
+    two[0].width = 10;
+    two[1].text_bytes = 33;
+    TEST_CHECK(blk_view_widths_set(self.view, two, 2) == BLK_INVALID);
+    TEST_CHECK(view_world_frame(&self).rows[0].width == 10);
+    letter.font = 4;
+    TEST_CHECK(blk_view_widths_set(self.view, &letter, 1) == BLK_INVALID);
+    view_world_close(&self);
+}
+
+// Without a width, a command does nothing and a reveal waits.
+static void what_waits_for_a_width(void) {
+    view_world self;
+    blk_view_settings settings = view_world_settings();
+    settings.flags |= BLK_VIEW_MEASURES_LETTERS;
+    settings.wrap = BLK_WRAP_ON;
+    view_world_open(&self, view_world_lines(100), &settings);
+    (void)frame_measured(&self);
+    blk_view_widths_clear(self.view);
+    const uint64_t place = 80U * LINE_BYTES;
+    TEST_CHECK(blk_view_reveal(self.view, place, place, BLK_REVEAL_TOP, 0) == BLK_NEEDS_WIDTHS);
+    TEST_CHECK(blk_view_scroll_set(self.view, 0, 0) == BLK_NEEDS_WIDTHS);
+    TEST_CHECK(blk_view_reveal(self.view, place, place, BLK_REVEAL_TOP, 0) == BLK_NEEDS_WIDTHS);
+    blk_view_info info = {.size = sizeof(info)};
+    TEST_CHECK(blk_view_info_get(self.view, &info) == BLK_NEEDS_WIDTHS);
+    const blk_frame frame = frame_measured(&self);
+    TEST_CHECK(frame.scroll_top == 80U * WORLD_ROW);
+    view_world_row_is(&frame, 0, "080");
+    view_world_close(&self);
+}
+
+static void what_nobody_saw_is_measured(void) {
+    view_world self;
+    blk_view_settings settings = view_world_settings();
+    settings.wrap = BLK_WRAP_COLUMN;
+    settings.wrap_column = 2;
+    view_world_open(&self, view_world_lines(400), &settings);
+    uint32_t steps = 0;
+    while (blk_view_step(self.view) == 0) {
+        steps += 1;
+        TEST_CHECK(steps < 1000);
+    }
+    TEST_CHECK(view_world_info(&self).rows_count == 800);
+    view_world_close(&self);
+}
+
+int main(void) {
+    static const test_case cases[] = {
+        TEST_CASE(it_is_made_once),
+        TEST_CASE(what_is_refused),
+        TEST_CASE(other_settings),
+        TEST_CASE(a_tab_of_the_editor),
+        TEST_CASE(what_a_command_shows),
+        TEST_CASE(a_page_is_what_is_seen),
+        TEST_CASE(what_the_app_shows),
+        TEST_CASE(letters_of_the_app),
+        TEST_CASE(letters_that_are_refused),
+        TEST_CASE(what_waits_for_a_width),
+        TEST_CASE(what_nobody_saw_is_measured),
+    };
+    return test_run(cases, sizeof(cases) / sizeof(cases[0]));
+}

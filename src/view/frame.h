@@ -7,6 +7,10 @@
 // the app keeps what it drew for each stamp.
 #pragma once
 
+// The app has some of these types too.
+#define BLK_UNSTABLE
+#include "blinky.h"
+
 #include "base/arena.h"
 #include "base/result.h"
 #include "edit/colours.h"
@@ -28,44 +32,16 @@
 #define BK_FRAME_ROW_IS_LATE (1U << 2U) // It has no colours yet.
 // It has letters with a look that may be wider or narrower: BK_DECORATION_MOVES_LETTERS.
 #define BK_FRAME_ROW_MOVES_LETTERS (1U << 3U)
+#define BK_FRAME_ROW_IS_FINAL (1U << 4U) // The empty line after the last line break.
 
-typedef struct bk_frame_row {
-    uint64_t stamp; // Not of its place: a row that only moves keeps it.
-    uint64_t top;   // Pixels from the start of everything, as the scroll.
-    uint32_t height;
-    uint32_t row;
-    uint32_t line;
-    uint32_t row_in_line;
-    uint64_t start_width;  // The blanks before it, if it is not the first one of its line.
-    uint64_t width_before; // The visible width of its line before it, for the tabs.
-    uint32_t text;         // Where its letters start in the text of the frame.
-    uint32_t bytes;
-    uint32_t pieces;
-    uint32_t pieces_count;
-    uint32_t decorations;
-    uint32_t decorations_count;
-    uint32_t flags; // BK_FRAME_ROW_...
-} bk_frame_row;
+typedef blk_frame_row bk_frame_row;
 
-typedef struct bk_frame_zone {
-    uint32_t zone; // The index of its mark.
-    uint32_t height;
-    uint64_t top;
-} bk_frame_zone;
+typedef blk_frame_zone bk_frame_zone;
 
 /// The part of a selection that is in a row.
-typedef struct bk_frame_selection {
-    uint32_t selection; // Which one of the ones that were given.
-    uint32_t row;       // Of `rows`.
-    bk_row_range range;
-    uint32_t row_flags; // BK_ROW_STARTS and BK_ROW_ENDS. Without the second one it goes on.
-} bk_frame_selection;
+typedef blk_frame_selection bk_frame_selection;
 
-typedef struct bk_frame_cursor {
-    uint32_t selection;
-    uint32_t row; // Of `rows`.
-    uint32_t at;  // A byte of the row.
-} bk_frame_cursor;
+typedef blk_frame_cursor bk_frame_cursor;
 
 /// In a piece, `token` is the type of its colour, or `BK_INDEX_NONE`. The app has to find its name
 /// before the text changes, because the lexer may give the number to another one.
@@ -86,7 +62,8 @@ typedef struct bk_frame {
     uint32_t cursors_count;
     // Things that did not fit. Letters are never lost without BK_FRAME_ROW_IS_CUT.
     uint32_t left_out;
-    bool is_late; // Some colours are not the right ones yet: the next frames go on.
+    uint64_t widest; // The `width` of the widest row.
+    bool is_late;    // Some colours are not the right ones yet: the next frames go on.
 } bk_frame;
 
 typedef struct bk_frame_limits {
@@ -115,7 +92,10 @@ typedef struct bk_frame_source {
     bk_colours *colours;
     const bk_selection *selections;
     uint32_t selections_count;
-    bk_affinity affinity; // Of the cursors, where two rows meet.
+    // Of each selection: on which side of a cut or of a hint its cursor is, as
+    // `bk_projection_aside`. With zero, or without them, `affinity` says it.
+    const uint32_t *asides;
+    bk_affinity affinity;
 } bk_frame_source;
 
 /// What is known of a row that was painted. Its line follows the text.
@@ -156,7 +136,7 @@ void bk_frames_detach(bk_frames *frames);
 void bk_frames_options_set(bk_frames *frames, const bk_frame_options *options);
 
 /// Makes the next frame, which is valid until this is called again. NULL if the width of some
-/// letter is missing (`bk_projection_is_rough`): then the last one is still valid.
+/// letter is missing, also in a row that does not wrap: then the last one is still valid.
 const bk_frame *bk_frames_next(bk_frames *frames, const bk_frame_source *source);
 
 /// The same from nothing: no row is taken from the last frame. The stamps say which ones changed,

@@ -84,6 +84,7 @@ typedef struct model {
     uint32_t marks_count;
     uint32_t looks; // Each decoration has its own, so it can be found.
     bk_selection selections[MODEL_SELECTIONS_MAX];
+    uint32_t asides[MODEL_SELECTIONS_MAX];
     uint32_t selections_count;
     bk_affinity affinity;
     bool is_plain;
@@ -94,6 +95,7 @@ typedef struct model_hint {
     uint32_t at;
     uint32_t bytes;
     uint32_t look;
+    uint32_t width;
 } model_hint;
 
 typedef struct model_line {
@@ -161,6 +163,7 @@ static void line_read(model *self, uint32_t line) {
             const bk_hint_entry *entry = bk_hints_entry(&self->projection.hints, index);
             line_now.hints[line_now.hints_count] = (model_hint){.at = line_now.count,
                 .bytes = entry->bytes,
+                .width = entry->width,
                 .look = self->projection.hints.marks.nodes[index].value};
             line_now.hints_count += 1;
             for (uint32_t byte = 0; byte < entry->bytes; byte += 1) {
@@ -256,6 +259,19 @@ static void row_hints_check(
         const bool is_before = hint->at < end || (hint->at == end && has_end);
         TEST_CHECK(is_found == (hint->at >= view->joined && is_before));
     }
+}
+
+// Where all of it ends, letter by letter, unless a hint has a width of its own.
+static void row_width_check(
+    const model *self, const bk_frame *frame, const bk_frame_row *row, const bk_view_row *view) {
+    for (uint32_t index = 0; index < line_now.hints_count; index += 1) {
+        if (line_now.hints[index].width > 0) return;
+    }
+    bool is_rough = false;
+    const uint64_t end = bk_line_text_width(&self->projection.rules, &frame->text[row->text],
+        row->bytes, view->width_before, &is_rough);
+    TEST_CHECK(!is_rough);
+    TEST_CHECK(row->width == view->start_width + end);
 }
 
 static void row_letters_check(
@@ -405,6 +421,7 @@ static bool rows_are_same(
     const bk_frame *left, const bk_frame_row *a, const bk_frame *right, const bk_frame_row *b) {
     if (a->bytes != b->bytes || a->flags != b->flags || a->height != b->height) return false;
     if (a->start_width != b->start_width || a->width_before != b->width_before) return false;
+    if (a->width != b->width) return false;
     if (a->pieces_count != b->pieces_count) return false;
     if (a->decorations_count != b->decorations_count) return false;
     if (memcmp(&left->text[a->text], &right->text[b->text], a->bytes) != 0) return false;
@@ -437,8 +454,11 @@ static void cursors_check(model *self, const bk_frame *frame) {
     for (uint32_t index = 0; index < self->selections_count; index += 1) {
         const bk_spot place = self->selections[index].place;
         const uint32_t byte = bk_line_start(&reader, place.line).of[BK_SUM_BYTES] + place.column;
-        const bk_view_place at = bk_projection_place_of(
-            &self->projection, (bk_byte){byte}, self->affinity);
+        const uint32_t aside = self->asides[index];
+        const bk_view_place at = aside > 0 ? bk_projection_place_aside(
+                                                 &self->projection, (bk_byte){byte}, aside)
+                                           : bk_projection_place_of(&self->projection,
+                                                 (bk_byte){byte}, self->affinity);
         const bk_view_row view = bk_projection_row(&self->projection, at.row);
         uint32_t row = 0;
         for (; row < frame->rows_count; row += 1) {
@@ -516,7 +536,10 @@ static void screen_check(model *self, const bk_frame *frame, bool is_measured) {
         const bool is_here = box.height > 0 && top < bottom && top + box.height > frame->window.top;
         uint32_t found = 0;
         for (uint32_t each = 0; each < frame->zones_count; each += 1) {
-            if (frame->zones[each].zone != self->zones[index].index) continue;
+            if (frame->zones[each].zone.index != self->zones[index].index) continue;
+            TEST_CHECK(frame->zones[each].zone.age == self->zones[index].age);
+            TEST_CHECK(frame->zones[each].look ==
+                       bk_marks_value(&self->projection.heights.zones, self->zones[index]));
             found += 1;
             TEST_CHECK(frame->zones[each].top == top);
             TEST_CHECK(frame->zones[each].height == box.height);
@@ -571,6 +594,7 @@ static uint64_t model_check(model *self, bool is_measured) {
         .colours = self->is_plain ? NULL : &self->colours,
         .selections = self->selections,
         .selections_count = self->selections_count,
+        .asides = self->asides,
         .affinity = self->affinity};
     const bk_frame *frame = bk_frames_next(&self->frames, &from);
     TEST_CHECK(frame->left_out == 0);
@@ -581,6 +605,7 @@ static uint64_t model_check(model *self, bool is_measured) {
     }
     screen_check(self, frame, is_measured);
     bk_colours_open(&self->slow, self->document, self->language);
+    bool is_widest_there = false;
     for (uint32_t index = 0; index < frame->rows_count; index += 1) {
         const bk_frame_row *row = &frame->rows[index];
         const bk_view_row view = views[index];
@@ -588,6 +613,11 @@ static uint64_t model_check(model *self, bool is_measured) {
         line_read(self, view.line);
         tokens_read(self, view.line);
         row_letters_check(self, frame, row, &view);
+        row_width_check(self, frame, row, &view);
+        TEST_CHECK(row->width <= frame->widest);
+        is_widest_there = is_widest_there || row->width == frame->widest;
+        const bool is_final = view.line == self->lines - 1U && line_now.start == line_now.end;
+        TEST_CHECK(is_final == ((row->flags & BK_FRAME_ROW_IS_FINAL) != 0));
         row_hints_check(frame, row, &view);
         for (uint32_t each = 1; each < row->decorations_count; each += 1) {
             const bk_row_decoration *found = &frame->decorations[row->decorations + each];
@@ -598,6 +628,7 @@ static uint64_t model_check(model *self, bool is_measured) {
             row_decoration_check(self, frame, row, &view, self->marks[mark]);
         }
     }
+    TEST_CHECK(is_widest_there || (frame->rows_count == 0 && frame->widest == 0));
     cursors_check(self, frame);
     // With few steps, the second one has better colours.
     if (self->options.colour_lines == UINT32_MAX) {
@@ -776,6 +807,8 @@ static void selections_change(model *self, source *from) {
         const bool is_empty = source_take(from, 3) == 0;
         self->selections[index] = (bk_selection){
             .anchor = anchor, .place = is_empty ? anchor : spot_take(self, from)};
+        const bool has_aside = source_take(from, 3) == 0;
+        self->asides[index] = has_aside ? source_take(from, 8) : 0;
     }
     const uint32_t affinity = source_take(from, BK_AFFINITY_RIGHT_OF_HINT + 1U);
     self->affinity = (bk_affinity)affinity;

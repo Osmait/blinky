@@ -4,11 +4,11 @@
 #include "blinky.h"
 
 #include "api/convert.h"
+#include "api/objects.h"
 #include "base/arena.h"
 #include "base/assert.h"
 #include "base/memory.h"
 #include "base/result.h"
-#include "base/utf8.h"
 #include "edit/closing.h"
 #include "edit/colours.h"
 #include "edit/cursor.h"
@@ -29,6 +29,7 @@
 #include "rules/names.h"
 #include "text/document.h"
 #include "text/reader.h"
+#include "view/scroll.h"
 
 #include <stdalign.h>
 #include <stdbool.h>
@@ -97,8 +98,11 @@ typedef struct api_editor {
     bk_link *links;           // One for each linked range.
     bk_name *texts;           // One for each cursor, for a paste.
     bk_snippet_edit *snippet_edits;
+    blk_view *view; // Or NULL.
     uint32_t snippet_edits_max;
     uint32_t cursors_max;
+    uint32_t page_asked; // Of its settings. Zero is the one of its view.
+    uint32_t page_seen;
 } api_editor;
 
 static api_editor *api_of(blk_editor *editor) {
@@ -125,18 +129,9 @@ static int32_t api_compare(void *context, bk_name a, bk_name b) {
     return self->compare(self->compare_context, a.text, a.size, b.text, b.size);
 }
 
-// A text of the app: whole letters, and not too long to count.
-static bool text_is_good(const uint8_t *text, uint64_t text_bytes) {
-    BK_ASSERT(BLK_INVALID != BLK_OK);
-    if (text == NULL) return text_bytes == 0;
-    if (text_bytes > UINT32_MAX) return false;
-    BK_ASSERT(text != NULL);
-    return bk_utf8_is_valid(text, text_bytes);
-}
-
 static bool piece_is_good(const blk_piece *piece) {
     BK_ASSERT(piece != NULL);
-    return text_is_good(piece->text, piece->text_bytes);
+    return bk_api_text_is_good(piece->text, piece->text_bytes);
 }
 
 static bool settings_are_good(const blk_editor_settings *settings) {
@@ -154,7 +149,7 @@ static bool settings_are_good(const blk_editor_settings *settings) {
     if (settings->multi_paste > BLK_PASTE_FULL) return false;
     if (settings->match_mode > BLK_MATCH_ANY_CASE || settings->reserved != 0) return false;
     BK_ASSERT(settings->flags <= SETTINGS_ALL);
-    return text_is_good(settings->word_separators, settings->word_separators_bytes);
+    return bk_api_text_is_good(settings->word_separators, settings->word_separators_bytes);
 }
 
 static bool flag(uint32_t flags, uint32_t one) {
@@ -223,14 +218,46 @@ static bk_editor_settings settings_inside(api_editor *self, const blk_editor_set
     return inside;
 }
 
+static void page_set(api_editor *self) {
+    const uint32_t seen = self->view == NULL ? 0 : self->page_seen;
+    const uint32_t page = self->page_asked > 0 ? self->page_asked : seen;
+    BK_ASSERT(self->view != NULL || seen == 0);
+    self->editor.settings.page_size = page > 0 ? page : 1U;
+    BK_ASSERT(self->editor.settings.page_size > 0);
+}
+
 blk_result blk_editor_settings_set(blk_editor *editor, const blk_editor_settings *settings) {
     api_editor *self = api_of(editor);
     BK_ASSERT(settings != NULL);
     if (!settings_are_good(settings)) return BLK_INVALID;
     const bk_editor_settings inside = settings_inside(self, settings);
     bk_editor_settings_set(&self->editor, &inside);
+    self->page_asked = settings->page_size;
+    page_set(self);
+    if (self->view != NULL) bk_api_view_refresh(self->view);
     BK_ASSERT(self->editor.settings.tab_size > 0);
     return BLK_OK;
+}
+
+bk_editor *bk_api_editor(blk_editor *editor) {
+    api_editor *self = api_of(editor);
+    BK_ASSERT(self->editor.document != NULL);
+    return &self->editor;
+}
+
+blk_view *bk_api_editor_view(blk_editor *editor) {
+    const api_editor *self = api_of(editor);
+    BK_ASSERT(self->editor.document != NULL);
+    return self->view;
+}
+
+void bk_api_editor_view_set(blk_editor *editor, blk_view *view, uint32_t page_size) {
+    api_editor *self = api_of(editor);
+    BK_ASSERT(view == NULL || page_size > 0);
+    BK_ASSERT(self->view == NULL || view == NULL || self->view == view);
+    self->view = view;
+    self->page_seen = page_size;
+    page_set(self);
 }
 
 // Making and destroying --------------------------------------------------------------------------
@@ -297,6 +324,8 @@ static api_editor *api_layout(
     self->snippet_edits = snippet_edits;
     self->snippet_edits_max = snippet_edits_max;
     self->cursors_max = inside->cursors_max;
+    self->view = NULL;
+    self->page_seen = 0;
     return self;
 }
 
@@ -320,6 +349,7 @@ blk_result blk_editor_create(const blk_editor_options *options, blk_editor **edi
     self->allocator = options->allocator;
     self->size_bytes = size_bytes;
     self->editor.settings = settings_inside(self, &options->settings);
+    self->page_asked = options->settings.page_size;
     *editor = (blk_editor *)self;
     return BLK_OK;
 }
@@ -329,6 +359,7 @@ void blk_editor_destroy(blk_editor *editor) {
     const blk_allocator allocator = self->allocator;
     const uint64_t size_bytes = self->size_bytes;
     BK_ASSERT(size_bytes >= sizeof(*self));
+    BK_ASSERT(self->view == NULL); // The view goes first.
     bk_editor_leave(&self->editor);
     BK_ASSERT(self->editor.anchors_count == 0);
     bk_memory_allow(self, size_bytes);
@@ -368,7 +399,7 @@ blk_result blk_editor_find_set(blk_editor *editor, const blk_find *find) {
                          find->is_matching_case <= 1U;
     if (!is_good) return BLK_INVALID;
     if (find->text_bytes > UINT32_MAX) return BLK_LIMIT_REACHED;
-    if (!text_is_good(find->text, find->text_bytes)) return BLK_INVALID;
+    if (!bk_api_text_is_good(find->text, find->text_bytes)) return BLK_INVALID;
     const bk_find_change change = {.fields = find->fields,
         .text = {.text = find->text, .size = (uint32_t)find->text_bytes},
         .is_revealed = find->is_revealed != 0,
@@ -526,7 +557,10 @@ blk_result blk_editor_select(blk_editor *editor, const blk_selection *selections
         if (!spot_of(&reader, selections[index].anchor, &inside->anchor)) return BLK_INVALID;
         if (!spot_of(&reader, selections[index].cursor, &inside->place)) return BLK_INVALID;
     }
+    bk_scroll_state before = {.place = 0};
+    if (self->view != NULL) before = bk_api_view_before(self->view);
     bk_done done = bk_editor_select(&self->editor, self->selections, count);
+    if (self->view != NULL) bk_api_view_after(self->view, &before, &done);
     BK_ASSERT(done.cursors_left_out < count);
     // Selecting edits nothing: only the cursors change.
     done.result = BK_OK;
@@ -558,13 +592,25 @@ static bool command_is_good(const blk_editor_command *command) {
     if (command->size != sizeof(*command)) return false;
     if (command->kind > DO_LAST || (command->flags & ~HOWS_ALL) != 0) return false;
     if (command->way >= ways_of(command->kind)) return false;
-    if (!text_is_good(command->text, command->text_bytes)) return false;
+    if (!bk_api_text_is_good(command->text, command->text_bytes)) return false;
     if (command->texts == NULL && command->texts_count > 0) return false;
+    if (command->reserved != 0) return false;
     for (uint32_t index = 0; index < command->texts_count; index += 1) {
         if (!piece_is_good(&command->texts[index])) return false;
     }
     BK_ASSERT(command->kind <= DO_LAST);
     return true;
+}
+
+// Runs a command, and its view shows what it leaves on the screen.
+static bk_done command_run(api_editor *self, const bk_do *command) {
+    BK_ASSERT(command->kind <= BK_DO_EDITS);
+    if (self->view == NULL) return bk_editor_do(&self->editor, command);
+    const bk_scroll_state before = bk_api_view_before(self->view);
+    const bk_done done = bk_editor_do(&self->editor, command);
+    bk_api_view_after(self->view, &before, &done);
+    BK_ASSERT(self->view != NULL);
+    return done;
 }
 
 static bk_do command_inside(
@@ -583,6 +629,7 @@ static bk_do command_inside(
         .count = command->count,
         .spot = spot,
         .from = from,
+        .aside = command->aside,
         .visible = command->visible,
         .is_selecting = flag(flags, BLK_HOW_SELECTING),
         .is_sticky = flag(flags, BLK_HOW_STICKY),
@@ -623,7 +670,7 @@ blk_result blk_editor_do(
     bk_spot from = {.line = {0}, .column = 0};
     if (!spot_of(&reader, command->from, &from)) return BLK_INVALID;
     const bk_do inside = command_inside(self, command, spot, from);
-    const bk_done done = bk_editor_do(&self->editor, &inside);
+    const bk_done done = command_run(self, &inside);
     // Any number of cursors may be left out: a text has more matches than an editor has cursors.
     BK_ASSERT(self->editor.cursors.count <= self->cursors_max);
     return editor_answer_give(&done, answer);
@@ -711,7 +758,7 @@ blk_result blk_editor_snippet(
     const bk_do inside = {.kind = BK_DO_SNIPPET,
         .snippet = &insert,
         .is_without_tokens = flag(flags, BLK_SNIPPET_WITHOUT_TOKENS)};
-    const bk_done done = bk_editor_do(&self->editor, &inside);
+    const bk_done done = command_run(self, &inside);
     return editor_answer_give(&done, answer);
 }
 
@@ -875,5 +922,18 @@ blk_result blk_editor_colours_set(blk_editor *editor, blk_document_colours *colo
     if (made->colours.document != self->editor.document) return BLK_INVALID;
     self->editor.tokens = (bk_tokens){.source = BK_TOKENS_COLOURS, .colours = &made->colours};
     BK_ASSERT(self->editor.tokens.colours->document == self->editor.document);
+    return BLK_OK;
+}
+
+blk_result blk_document_colours_type(const blk_document_colours *colours, uint32_t type,
+    const uint8_t **name, uint64_t *name_bytes) {
+    BK_ASSERT(colours != NULL);
+    BK_ASSERT(name != NULL);
+    BK_ASSERT(name_bytes != NULL);
+    const bk_lexer *lexer = &((const api_colours *)colours)->colours.lexer;
+    if (!bk_lexer_name_is_used(lexer, type)) return BLK_INVALID;
+    const bk_name found = bk_lexer_name(lexer, type);
+    *name = found.text;
+    *name_bytes = found.size;
     return BLK_OK;
 }

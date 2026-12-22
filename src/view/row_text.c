@@ -10,10 +10,12 @@
 #include "text/reader.h"
 #include "view/hints.h"
 #include "view/line_rows.h"
+#include "view/line_walk.h"
 #include "view/projection.h"
 #include "view/row_pieces.h"
 
 #include <stdbool.h>
+#include <stddef.h>
 #include <stdint.h>
 
 // Goes over a part of the line with its hints: some letters of the text, a hint, and so on.
@@ -161,6 +163,148 @@ bk_chunk bk_row_text_chunk(
     }
     BK_ASSERT(chunk.size_bytes > 0);
     return chunk;
+}
+
+// Widths -----------------------------------------------------------------------------------------
+
+typedef struct widths_walk {
+    const bk_row_letters *own;
+    uint64_t visible; // For the tabs, which do not know how wide the app made a hint.
+    uint64_t width;
+    uint32_t at;
+    uint32_t hint;     // The first one that nobody has started.
+    uint32_t hint_end; // Of the one before, in the row.
+    bool is_rough;
+} widths_walk;
+
+// Some letters that are together: one, or a hint that is as wide as the app said.
+typedef struct width_part {
+    uint32_t start;
+    uint32_t end;
+    uint64_t left;
+    uint64_t right;
+} width_part;
+
+static widths_walk widths_open(const bk_row_letters *letters) {
+    const bk_view_row *row = letters->row;
+    const bk_line_rows *rows = &letters->projection->line.rows;
+    BK_ASSERT(letters->projection->line.line == row->line);
+    BK_ASSERT(letters->bytes <= row->bytes);
+    widths_walk walk = {.own = letters,
+        .visible = row->width_before,
+        .width = row->start_width,
+        .hint = hint_first(rows, row->joined)};
+    if (walk.hint == rows->hints_count) return walk;
+    const bk_row_hint *hint = &rows->hints[walk.hint];
+    if (hint->at + hint->before >= row->joined) return walk;
+    // The row starts at its end, or in the middle of it.
+    walk.hint_end = row_hint_end(hint) - row->joined;
+    walk.hint += 1;
+    return walk;
+}
+
+// Goes over a hint that has its own width, if there is one at this place.
+static bool widths_hint(widths_walk *walk, width_part *part) {
+    const bk_row_letters *own = walk->own;
+    const bk_line_rows *rows = &own->projection->line.rows;
+    BK_ASSERT(walk->at <= own->bytes);
+    if (walk->hint == rows->hints_count) return false;
+    const bk_row_hint *hint = &rows->hints[walk->hint];
+    BK_ASSERT(hint->at + hint->before >= own->row->joined + walk->at);
+    if (hint->at + hint->before > own->row->joined + walk->at) return false;
+    walk->hint += 1;
+    walk->hint_end = walk->at + hint->bytes;
+    const uint32_t width = bk_hints_entry(&own->projection->hints, hint->index)->width;
+    if (width == 0) return false;
+    if (hint->bytes > 0) {
+        const uint8_t *text = bk_hints_text(&own->projection->hints, hint->index);
+        walk->visible += bk_line_text_width(
+            &own->projection->rules, text, hint->bytes, walk->visible, &walk->is_rough);
+    }
+    // The part of it that was cut has the same width.
+    if (walk->hint_end > own->bytes) walk->hint_end = own->bytes;
+    *part = (width_part){.start = walk->at,
+        .end = walk->hint_end,
+        .left = walk->width,
+        .right = walk->width + width};
+    walk->at = part->end;
+    walk->width = part->right;
+    return true;
+}
+
+// Where the letters that are together end: at the next hint, or at the end of this one.
+static uint32_t widths_stop(const widths_walk *walk) {
+    const bk_row_letters *own = walk->own;
+    const bk_line_rows *rows = &own->projection->line.rows;
+    uint32_t stop = own->bytes;
+    if (walk->hint < rows->hints_count) {
+        const bk_row_hint *hint = &rows->hints[walk->hint];
+        const uint32_t start = hint->at + hint->before - own->row->joined;
+        if (start < stop) stop = start;
+    }
+    if (walk->hint_end > walk->at && walk->hint_end < stop) stop = walk->hint_end;
+    BK_ASSERT(stop > walk->at);
+    BK_ASSERT(stop <= own->bytes);
+    return stop;
+}
+
+static bool widths_next(widths_walk *walk, width_part *part) {
+    const bk_row_letters *own = walk->own;
+    const bool is_end = walk->at == own->bytes;
+    // Where two rows meet, a hint without letters is in the second one.
+    if (is_end && (own->bytes < own->row->bytes || !own->row->is_last)) return false;
+    if (widths_hint(walk, part)) return true;
+    if (is_end) return false;
+    const uint8_t *text = &own->text[walk->at];
+    const uint32_t bytes = bk_line_letter_bytes(text, widths_stop(walk) - walk->at);
+    const uint64_t width = bk_line_text_width(
+        &own->projection->rules, text, bytes, walk->visible, &walk->is_rough);
+    BK_ASSERT(bytes > 0);
+    *part = (width_part){.start = walk->at,
+        .end = walk->at + bytes,
+        .left = walk->width,
+        .right = walk->width + width};
+    walk->at += bytes;
+    walk->visible += width;
+    walk->width += width;
+    return true;
+}
+
+uint64_t bk_row_width_before(const bk_row_letters *letters, uint32_t at, bool *is_rough) {
+    BK_ASSERT(at <= letters->row->bytes);
+    BK_ASSERT(is_rough != NULL);
+    widths_walk walk = widths_open(letters);
+    width_part part;
+    uint64_t width = walk.width;
+    while (walk.at < at && widths_next(&walk, &part)) {
+        width = part.end > at ? part.left : part.right;
+    }
+    *is_rough = *is_rough || walk.is_rough;
+    return width;
+}
+
+uint64_t bk_row_width(const bk_row_letters *letters, bool *is_rough) {
+    BK_ASSERT(letters->text != NULL || letters->bytes == 0);
+    BK_ASSERT(is_rough != NULL);
+    widths_walk walk = widths_open(letters);
+    width_part part;
+    while (widths_next(&walk, &part)) BK_ASSERT(part.left <= part.right);
+    *is_rough = *is_rough || walk.is_rough;
+    return walk.width;
+}
+
+uint32_t bk_row_at_width(const bk_row_letters *letters, uint64_t width, bool *is_rough) {
+    BK_ASSERT(letters->text != NULL || letters->bytes == 0);
+    BK_ASSERT(is_rough != NULL);
+    widths_walk walk = widths_open(letters);
+    width_part part;
+    uint32_t at = 0;
+    while (walk.width < width && widths_next(&walk, &part)) {
+        const bool is_left = width < part.right && width - part.left < part.right - width;
+        at = is_left ? part.start : part.end;
+    }
+    *is_rough = *is_rough || walk.is_rough;
+    return at;
 }
 
 // Colours ----------------------------------------------------------------------------------------

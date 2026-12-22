@@ -144,15 +144,21 @@ static uint64_t top_max(const bk_scroll *scroll) {
     return height - scroll->options.height;
 }
 
-// Of the row that a place of the text is in, from the start of everything. It measures its line.
-static bk_box place_box(const bk_scroll *scroll, uint32_t place) {
-    const bk_view_place found = bk_projection_place_of(
-        scroll->projection, (bk_byte){place}, BK_AFFINITY_RIGHT);
-    bk_box box = bk_vertical_row(scroll->projection, found.row);
+static bk_box row_box_of(const bk_scroll *scroll, uint32_t row) {
+    bk_box box = bk_vertical_row(scroll->projection, row);
     BK_ASSERT(box.height > 0);
     BK_ASSERT(box.top < TOP_MAX);
     box.top += scroll->options.space_top;
     return box;
+}
+
+// Of the row that a place of the text is in, from the start of everything. It measures its line.
+static bk_box place_box(const bk_scroll *scroll, uint32_t place) {
+    BK_ASSERT(scroll->projection != NULL);
+    const bk_view_place found = bk_projection_place_of(
+        scroll->projection, (bk_byte){place}, BK_AFFINITY_RIGHT);
+    BK_ASSERT(found.row < bk_projection_rows(scroll->projection));
+    return row_box_of(scroll, found.row);
 }
 
 // As it was asked, which may be before the start or past the end.
@@ -206,16 +212,28 @@ void bk_scroll_top_set(bk_scroll *scroll, uint64_t top) {
     row_keep(scroll, row, asked);
 }
 
+bk_scroll_state bk_scroll_state_get(const bk_scroll *scroll) {
+    BK_ASSERT(scroll->projection != NULL);
+    BK_ASSERT(scroll->marks.count == 1);
+    return (bk_scroll_state){.place = bk_marks_range(&scroll->marks, scroll->mark).start,
+        .from_row = scroll->from_row,
+        .left = scroll->left,
+        .widest = scroll->widest,
+        .is_at_start = scroll->is_at_start};
+}
+
+void bk_scroll_state_set(bk_scroll *scroll, const bk_scroll_state *state) {
+    BK_ASSERT(scroll->projection != NULL);
+    BK_ASSERT(state->widest <= UINT32_MAX / 2U);
+    top_mark_set(scroll, state->place);
+    scroll->from_row = state->from_row;
+    scroll->left = state->left;
+    scroll->widest = state->widest;
+    scroll->is_at_start = state->is_at_start;
+}
+
 // The window
 // ---------------------------------------------------------------------------------------
-
-static bk_box row_box_of(const bk_scroll *scroll, uint32_t row) {
-    bk_box box = bk_vertical_row(scroll->projection, row);
-    BK_ASSERT(box.height > 0);
-    BK_ASSERT(box.top < TOP_MAX);
-    box.top += scroll->options.space_top;
-    return box;
-}
 
 // Going down from a row that is measured, nothing that was seen moves.
 static bk_scroll_window window_from(const bk_scroll *scroll, uint64_t top, uint32_t first) {
@@ -338,14 +356,31 @@ static void space_add(const bk_scroll *scroll, const bk_scroll_target *target, s
     if (!target->is_minimal && is_down) box->end += row_height;
 }
 
+// Where a part of the text starts, and where it ends. Where two rows meet it is not in the one
+// that it does not touch.
+static bk_box target_box(const bk_scroll *scroll, const bk_scroll_target *target, bool is_end) {
+    const bk_mark_range range = target->range;
+    BK_ASSERT(range.start <= range.end);
+    BK_ASSERT(target->aside == 0 || range.start == range.end);
+    const bk_byte place = {is_end ? range.end : range.start};
+    if (target->aside != 0) {
+        const bk_view_place found = bk_projection_place_aside(
+            scroll->projection, place, target->aside);
+        return row_box_of(scroll, found.row);
+    }
+    if (!is_end || range.start == range.end) return place_box(scroll, place.at);
+    const bk_view_place found = bk_projection_place_of(scroll->projection, place, BK_AFFINITY_LEFT);
+    return row_box_of(scroll, found.row);
+}
+
 void bk_scroll_reveal(bk_scroll *scroll, const bk_scroll_target *target) {
     BK_ASSERT(scroll->projection != NULL);
     BK_ASSERT(target->range.start <= target->range.end);
     const bk_mark_range range = target->range;
     // Now what is seen is measured, and then what will be.
     (void)bk_scroll_window_get(scroll);
-    const bk_box first = place_box(scroll, range.start);
-    const bk_box last = place_box(scroll, range.end);
+    const bk_box first = target_box(scroll, target, false);
+    const bk_box last = target_box(scroll, target, true);
     const uint64_t view = bk_scroll_top(scroll);
     BK_ASSERT(first.top <= last.top);
     scroll_box box = {
@@ -382,7 +417,8 @@ void bk_scroll_reveal_columns(bk_scroll *scroll, const bk_scroll_columns *column
         .end = (int64_t)end * PARTS,
     };
     const int64_t left = nearest_of(&box, BK_SCROLL_NEAREST).top;
-    // Nobody painted it yet, so nobody knows that there is something so wide.
-    if (scroll->widest < end) scroll->widest = end;
+    // Nobody painted it yet, so nobody knows that there is something so wide. If rows wrap at the
+    // width of the view there is nothing after it.
+    if (!options->is_cut_at_width && scroll->widest < end) scroll->widest = end;
     bk_scroll_left_set(scroll, left > 0 ? (uint64_t)left : 0);
 }

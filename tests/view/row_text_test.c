@@ -4,6 +4,7 @@
 #include "base/arena.h"
 #include "json.h"
 #include "test.h"
+#include "view/line_walk.h"
 #include "view/projection.h"
 #include "view/recorded_rows.h"
 #include "view/row_pieces.h"
@@ -73,9 +74,50 @@ static void the_rows_of_monaco(void) {
     TEST_CHECK(rows_all > 2000);
 }
 
+// Each width, against adding the letters one by one with the widths that Monaco recorded: the ones
+// of a row together are what its line has before the next one.
+static void the_widths_of_the_rows(void) {
+    static uint8_t text[ROW_MAX];
+    recorded_open(&recorded);
+    uint32_t places = 0;
+    while (recorded_next(&recorded)) {
+        bk_projection *projection = &recorded.projection;
+        const uint32_t count = bk_projection_rows(projection);
+        for (uint32_t index = 0; index < count; index += 1) {
+            uint64_t next = 0;
+            bk_view_row row = bk_projection_row(projection, index);
+            if (!row.is_last) next = bk_projection_row(projection, index + 1U).width_before;
+            row = bk_projection_row(projection, index);
+            const uint32_t bytes = bk_row_text_copy(projection, &row, text, ROW_MAX);
+            const bk_row_letters letters = {
+                .projection = projection, .row = &row, .text = text, .bytes = bytes};
+            bool is_rough = false;
+            TEST_CHECK(bk_row_width_before(&letters, 0, &is_rough) == row.start_width);
+            const uint64_t width = bk_row_width(&letters, &is_rough);
+            if (!row.is_last && projection->hints.marks.count == 0) {
+                TEST_CHECK(width == row.start_width + next - row.width_before);
+            }
+            uint64_t last = row.start_width;
+            uint32_t at = 0;
+            while (at < bytes) {
+                at += bk_line_letter_bytes(&text[at], bytes - at);
+                const uint64_t before = bk_row_width_before(&letters, at, &is_rough);
+                TEST_CHECK(before >= last && before <= width);
+                const uint32_t found = bk_row_at_width(&letters, before, &is_rough);
+                TEST_CHECK(bk_row_width_before(&letters, found, &is_rough) == before);
+                last = before;
+                places += 1;
+            }
+            TEST_CHECK(!is_rough);
+        }
+    }
+    TEST_CHECK(places > 18000);
+}
+
 int main(void) {
     static const test_case cases[] = {
         TEST_CASE(the_rows_of_monaco),
+        TEST_CASE(the_widths_of_the_rows),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

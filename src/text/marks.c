@@ -478,6 +478,13 @@ void bk_marks_clear(bk_marks *marks) {
     BK_ASSERT(marks->free_first == NONE || marks->free_first == 0);
 }
 
+bk_mark bk_marks_at(const bk_marks *marks, uint32_t index) {
+    BK_ASSERT(index < marks->count_top);
+    const bk_mark mark = {.index = index, .age = marks->nodes[index].age};
+    BK_ASSERT(bk_marks_is_used(marks, mark));
+    return mark;
+}
+
 bool bk_marks_is_used(const bk_marks *marks, bk_mark mark) {
     BK_ASSERT(marks != NULL);
     BK_ASSERT(marks->count_top <= marks->count_max);

@@ -5,6 +5,10 @@
 // An object of these follows one document (`bk_marks_attach`) from any thread that writes in it.
 #pragma once
 
+// The app has some of these types too.
+#define BLK_UNSTABLE
+#include "blinky.h"
+
 #include "base/arena.h"
 #include "base/result.h"
 #include "text/change.h"
@@ -25,10 +29,7 @@ typedef struct bk_document bk_document;
 #define BK_MARK_FLAGS 7U
 
 /// Two numbers that whoever adds it keeps. Using one that was removed stops the program.
-typedef struct bk_mark {
-    uint32_t index;
-    uint32_t age;
-} bk_mark;
+typedef blk_mark bk_mark;
 
 typedef struct bk_mark_range {
     uint32_t start; // Bytes of the text.
@@ -93,6 +94,9 @@ void bk_marks_remove(bk_marks *marks, bk_mark mark);
 /// Another range, and all the rest. It is still the same mark.
 void bk_marks_change(bk_marks *marks, bk_mark mark, const bk_mark_options *options);
 void bk_marks_clear(bk_marks *marks);
+
+/// The one that has an index now, which is in use.
+bk_mark bk_marks_at(const bk_marks *marks, uint32_t index);
 
 /// Whether it was added and not removed.
 bool bk_marks_is_used(const bk_marks *marks, bk_mark mark);

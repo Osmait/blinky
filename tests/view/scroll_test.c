@@ -336,7 +336,10 @@ static void what_is_revealed_is_seen(void) {
         const bool is_end = window.last + 1U == bk_projection_rows(&projection);
         if (is_top && !is_end) TEST_CHECK(row_of(start) == window.first);
         if (!is_top && window.first > 0 && window.first != row_of(start)) {
-            TEST_CHECK(row_of(end) == window.last);
+            // A range that ends where two rows meet has nothing in the second one.
+            const bk_affinity side = start < end ? BK_AFFINITY_LEFT : BK_AFFINITY_RIGHT;
+            const bk_view_place last = bk_projection_place_of(&projection, (bk_byte){end}, side);
+            TEST_CHECK(last.row == window.last);
         }
         // Now something close, without looking at the screen before.
         const uint32_t near = start + (test_random_next(&random) % 400U);
@@ -417,6 +420,54 @@ static void the_widest_zone(void) {
     view_close();
 }
 
+// A place where two rows meet is in the one that `aside` says, and a range ends in the first one.
+static void the_side_of_a_cut(void) {
+    const bk_scroll_options options = {.width = 100, .height = 10};
+    view_open("aaaabbbbccccdddd", 4, &options);
+    bk_scroll_target target = {.range = {.start = 8, .end = 8}, .is_minimal = true};
+    bk_scroll_reveal(&scroll, &target);
+    TEST_CHECK(bk_scroll_top(&scroll) == 20);
+    target.aside = bk_projection_aside(&projection, (bk_view_place){.row = 1, .at = 4});
+    TEST_CHECK(target.aside != 0);
+    bk_scroll_reveal(&scroll, &target);
+    TEST_CHECK(bk_scroll_top(&scroll) == 10);
+    bk_scroll_top_set(&scroll, 30);
+    const bk_scroll_target range = {.range = {.start = 5, .end = 8}, .is_minimal = true};
+    bk_scroll_reveal(&scroll, &range);
+    TEST_CHECK(bk_scroll_top(&scroll) == 10);
+    view_close();
+}
+
+static void it_goes_back(void) {
+    const bk_scroll_options options = {.width = 100, .height = 30};
+    view_open("aaaabbbbccccddddeeeeffff", 4, &options);
+    bk_scroll_top_set(&scroll, 23);
+    bk_scroll_widest_set(&scroll, 500);
+    bk_scroll_left_set(&scroll, 70);
+    const bk_scroll_state state = bk_scroll_state_get(&scroll);
+    bk_scroll_top_set(&scroll, 0);
+    bk_scroll_left_set(&scroll, 0);
+    bk_scroll_widest_set(&scroll, 0);
+    bk_scroll_state_set(&scroll, &state);
+    TEST_CHECK(bk_scroll_top(&scroll) == 23);
+    TEST_CHECK(bk_scroll_left(&scroll) == 70);
+    TEST_CHECK(bk_scroll_width(&scroll) == 500);
+    seen_check((seen_first){.place = 8, .above = 3});
+    view_close();
+}
+
+// When rows wrap at the width of the view, the room after a cursor widens nothing.
+static void nothing_is_wider_than_what_wraps(void) {
+    const bk_scroll_options options = {.width = 100, .height = 30, .is_cut_at_width = true};
+    view_open("aaaabbbb", 4, &options);
+    bk_scroll_widest_set(&scroll, 90);
+    const bk_scroll_columns columns = {.start = 95, .end = 95, .space_right = 15};
+    bk_scroll_reveal_columns(&scroll, &columns);
+    TEST_CHECK(bk_scroll_width(&scroll) == 100);
+    TEST_CHECK(bk_scroll_left(&scroll) == 0);
+    view_close();
+}
+
 int main(void) {
     static const test_case cases[] = {
         TEST_CASE(the_screens_of_monaco),
@@ -429,6 +480,9 @@ int main(void) {
         TEST_CASE(a_row_in_the_middle_of_a_line_stays),
         TEST_CASE(a_tall_row_is_all_seen),
         TEST_CASE(the_widest_zone),
+        TEST_CASE(the_side_of_a_cut),
+        TEST_CASE(it_goes_back),
+        TEST_CASE(nothing_is_wider_than_what_wraps),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

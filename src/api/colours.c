@@ -198,10 +198,7 @@ blk_result blk_lexer_type(
     const bk_lexer *inside = &((const api_lexer *)lexer)->lexer;
     BK_ASSERT(name != NULL);
     BK_ASSERT(name_bytes != NULL);
-    const uint32_t first = inside->names.id_first;
-    const uint32_t end = type < first ? inside->languages->names.count_top
-                                      : first + inside->names.count_top;
-    if (type >= end) return BLK_INVALID;
+    if (!bk_lexer_name_is_used(inside, type)) return BLK_INVALID;
     const bk_name found = bk_lexer_name(inside, type);
     *name = found.text;
     *name_bytes = found.size;

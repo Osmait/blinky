@@ -5,6 +5,7 @@
 #include "base/memory.h"
 #include "base/result.h"
 #include "base/sort.h"
+#include "base/units.h"
 #include "edit/colours.h"
 #include "edit/cursor.h"
 #include "edit/rows.h"
@@ -13,8 +14,10 @@
 #include "rules/language.h"
 #include "text/blocks.h"
 #include "text/change.h"
+#include "text/document.h"
 #include "text/followers.h"
 #include "text/marks.h"
+#include "text/positions.h"
 #include "text/reader.h"
 #include "view/decorations.h"
 #include "view/heights.h"
@@ -156,8 +159,10 @@ typedef struct frame_work {
     uint32_t lines_left;  // To colour.
     uint32_t seen_count;  // Selections in some of the rows.
     uint32_t tokens_line; // The line that `tokens` are of.
+    uint32_t line_final;  // The last one of the text.
     const bk_token *tokens;
     uint32_t tokens_count;
+    bool is_rough; // The width of some row is not known.
 } frame_work;
 
 // The row of the last frame that was at the same place, or `NO_ROW`.
@@ -194,11 +199,20 @@ static void selections_open(frame_work *work, uint32_t line_first, uint32_t line
 }
 
 static bool cursor_in_row(
-    const frame_work *work, const bk_view_row *view, bk_spot place, uint32_t *at) {
+    const frame_work *work, const bk_view_row *view, uint32_t selection, uint32_t *at) {
+    const bk_spot place = work->source->selections[selection].place;
     const bk_projection_line *own = &work->projection->line;
     BK_ASSERT(own->line == view->line);
     if (place.line.at != view->line) return false;
     BK_ASSERT(place.column <= own->end - own->start);
+    const uint32_t aside = work->source->asides == NULL ? 0 : work->source->asides[selection];
+    if (aside != 0) {
+        const bk_byte byte = {own->start + place.column};
+        const bk_view_place found = bk_projection_place_aside(work->projection, byte, aside);
+        BK_ASSERT(own->line == view->line);
+        *at = found.at;
+        return found.row == view->row;
+    }
     const bk_affinity affinity = work->source->affinity;
     const uint32_t joined = bk_line_rows_join(&own->rows, place.column, affinity);
     const uint32_t end = view->joined + view->bytes;
@@ -237,7 +251,7 @@ static uint32_t row_selections_add(frame_work *work, const bk_view_row *view) {
         const uint32_t which = work->frames->seen[index];
         const bk_selection *selection = &work->source->selections[which];
         uint32_t at = 0;
-        if (cursor_in_row(work, view, selection->place, &at)) {
+        if (cursor_in_row(work, view, which, &at)) {
             BK_ASSERT(to->cursors_count < count_max);
             to->cursors[to->cursors_count] = (bk_frame_cursor){
                 .selection = which, .row = to->rows_count, .at = at};
@@ -411,6 +425,9 @@ static void row_make(frame_work *work, const bk_view_row *view, bk_frame_row *ro
         .is_control_shown = frames->options.is_control_shown,
         .has_more = !view->is_last || (row->flags & BK_FRAME_ROW_IS_CUT) != 0};
     row->pieces_count = bk_row_pieces_add(&to->pieces, &text);
+    const bk_row_letters letters = {
+        .projection = work->projection, .row = view, .text = text.text, .bytes = row->bytes};
+    row->width = bk_row_width(&letters, &work->is_rough);
     for (uint32_t index = 0; index < row->pieces_count; index += 1) {
         bk_row_piece *piece = &to->pieces.items[row->pieces + index];
         if (piece->token != BK_PIECE_NO_TOKEN) piece->token = tokens->types[piece->token];
@@ -472,7 +489,8 @@ static void row_stay(const frame_work *work, bk_frame_row *row) {
     BK_ASSERT(old->decorations_count == row->decorations_count);
     BK_ASSERT(row->text == to->text_bytes);
     row->bytes = old->bytes;
-    row->flags = old->flags;
+    row->width = old->width;
+    row->flags = old->flags & ~BK_FRAME_ROW_IS_FINAL;
     row->pieces_count = old->pieces_count;
     bk_memory_copy(&to->text[row->text], &work->from->text[old->text], old->bytes);
     bk_row_pieces_copy(&to->pieces, &work->from->pieces, old->pieces, old->pieces_count);
@@ -490,7 +508,7 @@ static bool row_is_same(const frame_work *work, const bk_frame_row *row, const b
     BK_ASSERT(old->text + old->bytes <= work->frames->limits.text_max);
     if (row->bytes != old->bytes || row->flags != old->flags) return false;
     if (row->height != old->height || row->start_width != old->start_width) return false;
-    if (row->width_before != old->width_before) return false;
+    if (row->width_before != old->width_before || row->width != old->width) return false;
     if (row->pieces_count != old->pieces_count) return false;
     if (row->decorations_count != old->decorations_count) return false;
     if (!bk_memory_is_equal(&to->text[row->text], &from->text[old->text], row->bytes)) return false;
@@ -552,6 +570,10 @@ static void row_add(frame_work *work, uint32_t number, bk_box box) {
     } else {
         row_make(work, &view, &row, &memory, selected);
     }
+    const bk_projection_line *own = &work->projection->line;
+    BK_ASSERT(own->line == view.line);
+    if (own->start == own->end && view.line == work->line_final) row.flags |= BK_FRAME_ROW_IS_FINAL;
+    if (row.width > to->widest) to->widest = row.width;
     to->text_bytes += row.bytes;
     const bool has_old = old != NO_ROW && work->has_stamps;
     if (has_old && row_is_same(work, &row, &work->from->rows[old])) {
@@ -585,8 +607,12 @@ static void screen_walk(frame_work *work) {
         if (spot.zone == BK_NO_ZONE) {
             row_add(work, spot.row, box);
         } else if (to->zones_count < work->frames->limits.zones_max) {
-            to->zones[to->zones_count] = (bk_frame_zone){
-                .zone = spot.zone, .height = box.height, .top = box.top};
+            const bk_marks *zones = &work->projection->heights.zones;
+            const bk_mark zone = bk_marks_at(zones, spot.zone);
+            to->zones[to->zones_count] = (bk_frame_zone){.zone = zone,
+                .look = bk_marks_value(zones, zone),
+                .height = box.height,
+                .top = box.top};
             to->zones_count += 1;
         } else {
             to->left_out += 1;
@@ -622,6 +648,7 @@ static void frame_clear(bk_frame *frame) {
     frame->selections_count = 0;
     frame->cursors_count = 0;
     frame->left_out = 0;
+    frame->widest = 0;
     frame->is_late = false;
 }
 
@@ -632,11 +659,12 @@ static uint64_t epoch_of(const bk_colours *colours) {
     return colours->epoch;
 }
 
-// Makes the next frame, without giving it.
-static void frame_make(bk_frames *frames, const bk_frame_source *source, bool keeps) {
+// Makes the next frame, without giving it. False if the width of some letter is missing.
+static bool frame_make(bk_frames *frames, const bk_frame_source *source, bool keeps) {
     bk_projection *projection = source->scroll->projection;
     BK_ASSERT(frames->document != NULL);
     BK_ASSERT(projection->document == frames->document);
+    const bk_reader reader = bk_document_reader(frames->document);
     const uint32_t next = 1U - frames->current;
     bk_frame *to = &frames->frames[next];
     frame_clear(to);
@@ -654,13 +682,17 @@ static void frame_make(bk_frames *frames, const bk_frame_source *source, bool ke
         .to = to,
         .to_memory = frames->memory[next],
         .has_stamps = is_as_before,
-        .keeps = keeps && is_as_before && projection->version == frames->version,
+        // A row that did not fit is made again, so it is told again.
+        .keeps = keeps && is_as_before && projection->version == frames->version &&
+                 frames->frames[frames->current].left_out == 0,
         .lines_left = frames->options.colour_lines,
-        .tokens_line = NO_LINE};
+        .tokens_line = NO_LINE,
+        .line_final = bk_line_count(&reader) - 1U};
     frames->tokens.left_out = 0;
     selections_open(&work, line_first, line_last);
     screen_rows(&work);
     to->left_out += to->pieces.left_out + frames->tokens.left_out;
+    return !work.is_rough && !bk_projection_is_rough(projection);
 }
 
 static const bk_frame *frame_give(bk_frames *frames, const bk_frame_source *source, bool keeps) {
@@ -668,17 +700,16 @@ static const bk_frame *frame_give(bk_frames *frames, const bk_frame_source *sour
     BK_ASSERT(source->scroll->projection != NULL);
     bk_frame_source used = *source;
     uint64_t epoch = epoch_of(used.colours);
-    frame_make(frames, &used, keeps);
-    // The other times it looks at the same rows.
-    if (bk_projection_is_rough(source->scroll->projection)) return NULL;
+    if (!frame_make(frames, &used, keeps)) return NULL;
     if (epoch_of(used.colours) != epoch) {
         // The colours needed room, so the types of the first rows may be of others now.
         epoch = epoch_of(used.colours);
-        frame_make(frames, &used, false);
+        // It looks at the same rows, so no width is missing, here and below.
+        (void)frame_make(frames, &used, false);
         if (epoch_of(used.colours) != epoch) {
             // One screen has more types than there is room for.
             used.colours = NULL;
-            frame_make(frames, &used, false);
+            (void)frame_make(frames, &used, false);
             const uint32_t next = 1U - frames->current;
             bk_frame *to = &frames->frames[next];
             to->left_out += 1;

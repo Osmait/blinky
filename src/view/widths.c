@@ -32,7 +32,7 @@ bk_widths bk_widths_create(bk_arena *arena, uint32_t letters_max) {
         .table_mask = table_count - 1U,
         .letters_max = letters_max,
     };
-    bk_widths_clear(&widths);
+    if (!bk_arena_is_measuring(arena)) bk_widths_clear(&widths);
     return widths;
 }
 

@@ -174,6 +174,23 @@ static void only_what_changes_has_another_stamp(void) {
     view_close(&self);
 }
 
+// A row without room for its pieces is not kept as if it had none.
+static void what_has_no_room_is_told_again(void) {
+    static view self;
+    bk_frame_limits limits = limits_usual;
+    limits.pieces.items_max = 2;
+    view_open(&self, "a\nb\nc", &limits);
+    for (uint32_t time = 0; time < 3; time += 1) {
+        const bk_frame *frame = view_frame(&self);
+        TEST_CHECK(frame->rows_count == 3);
+        TEST_CHECK(frame->rows[2].pieces_count == 0);
+        TEST_CHECK(frame->left_out == 1);
+        TEST_CHECK(time == 0 || is_same(&self, frame, 2, 2));
+        stamps_keep(&self, frame);
+    }
+    view_close(&self);
+}
+
 // Without the width of a letter there is no frame, and the last one is still there.
 static void a_frame_waits_for_the_widths(void) {
     static view self;
@@ -436,6 +453,7 @@ int main(void) {
         TEST_CASE(random_steps_are_as_made_from_nothing),
         TEST_CASE(the_looks_of_monaco),
         TEST_CASE(only_what_changes_has_another_stamp),
+        TEST_CASE(what_has_no_room_is_told_again),
         TEST_CASE(a_frame_waits_for_the_widths),
         TEST_CASE(rows_that_move_with_the_screen_are_the_same),
         TEST_CASE(colours_come_when_there_is_time),

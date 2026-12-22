@@ -92,6 +92,9 @@ typedef struct bk_wrapping_piece {
 bk_result bk_wrapping_letters_set(bk_wrapping_letters *letters, const uint8_t *before,
     uint32_t before_bytes, const uint8_t *after, uint32_t after_bytes);
 
+/// The text that Monaco has for a class, which is BK_WRAPPING_BEFORE or BK_WRAPPING_AFTER.
+const uint8_t *bk_wrapping_letters_usual(bk_wrapping_class kind, uint32_t *bytes);
+
 /// What a letter of the line allows.
 bk_wrapping_class bk_wrapping_class_of(const bk_wrapping_letters *letters, uint32_t point);
 

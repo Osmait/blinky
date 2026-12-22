@@ -460,7 +460,7 @@ typedef struct bk_do {
     uint32_t visible; // The visible column of the mouse, for column selection.
     bool is_selecting;
     bool is_sticky;
-    bool is_paged;
+    bool is_paged; // Up and down, also of columns: `count` pages, or one.
     bool is_whole_line;
     bool is_continuing;      // Column selection goes on from the last one.
     bool is_keyboard;        // The text was typed, so Enter, brackets and quotes do more.

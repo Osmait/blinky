@@ -71,6 +71,22 @@ static bk_result wrapping_letters_add(bk_wrapping_letters *letters, const uint8_
     return BK_OK;
 }
 
+// `wordWrapBreakBeforeCharacters` and `wordWrapBreakAfterCharacters`, as Monaco has them.
+static const char letters_before[] = "([{‘“〈《「『【〔（［｛｢£¥＄￡￥+＋";
+static const char letters_after[] = " \t})]?|/&.,;¢°′″‰℃、。｡､￠，．：；"
+                                    "？！％・･ゝゞヽヾーァィゥェォッャュョ"
+                                    "ヮヵヶぁぃぅぇぉっゃゅょゎゕゖㇰㇱㇲㇳ"
+                                    "ㇴㇵㇶㇷㇸㇹㇺㇻㇼㇽㇾㇿ々〻ｧｨｩｪｫ"
+                                    "ｬｭｮｯｰ”〉》」』】〕）］｝｣";
+
+const uint8_t *bk_wrapping_letters_usual(bk_wrapping_class kind, uint32_t *bytes) {
+    BK_ASSERT(kind == BK_WRAPPING_BEFORE || kind == BK_WRAPPING_AFTER);
+    BK_ASSERT(bytes != NULL);
+    const bool is_before = kind == BK_WRAPPING_BEFORE;
+    *bytes = is_before ? sizeof(letters_before) - 1U : sizeof(letters_after) - 1U;
+    return (const uint8_t *)(is_before ? letters_before : letters_after);
+}
+
 bk_result bk_wrapping_letters_set(bk_wrapping_letters *letters, const uint8_t *before,
     uint32_t before_bytes, const uint8_t *after, uint32_t after_bytes) {
     BK_ASSERT(letters != NULL);

@@ -5,11 +5,14 @@
 #include "base/assert.h"
 #include "base/result.h"
 #include "base/tree_nodes.h"
+#include "base/utf8.h"
 #include "text/blocks.h"
 #include "text/document.h"
 #include "text/reader.h"
 
+#include <stdbool.h>
 #include <stddef.h>
+#include <stdint.h>
 
 _Static_assert(BLK_OK == (blk_result)BK_OK, "the same number");
 _Static_assert(BLK_LIMIT_REACHED == (blk_result)BK_LIMIT_REACHED, "the same number");
@@ -21,10 +24,11 @@ _Static_assert(BLK_OUT_OF_MEMORY == (blk_result)BK_OUT_OF_MEMORY, "the same numb
 _Static_assert(BLK_BUSY == (blk_result)BK_BUSY, "the same number");
 _Static_assert(BLK_NEEDS_TOKENS == (blk_result)BK_NEEDS_TOKENS, "the same number");
 _Static_assert(BLK_UNSUPPORTED == (blk_result)BK_UNSUPPORTED, "the same number");
+_Static_assert(BLK_NEEDS_WIDTHS == (blk_result)BK_NEEDS_WIDTHS, "the same number");
 
 blk_result bk_api_result(bk_result result) {
     BK_ASSERT(result <= BK_OK);
-    BK_ASSERT(result >= BK_UNSUPPORTED);
+    BK_ASSERT(result >= BK_NEEDS_WIDTHS);
     return (blk_result)result;
 }
 
@@ -58,4 +62,21 @@ blk_place bk_api_place(const bk_tree_sums *sums) {
         .point = sums->of[BK_SUM_POINTS],
         .unit = sums->of[BK_SUM_UNITS],
     };
+}
+
+bool bk_api_text_is_good(const uint8_t *text, uint64_t text_bytes) {
+    if (text == NULL) return text_bytes == 0;
+    if (text_bytes > UINT32_MAX) return false;
+    BK_ASSERT(text != NULL);
+    return bk_utf8_is_valid(text, text_bytes);
+}
+
+bool bk_api_range_is_good(const bk_document *document, uint64_t start, uint64_t end) {
+    BK_ASSERT(document != NULL);
+    const bk_reader reader = bk_document_reader(document);
+    const uint64_t bytes = bk_reader_end(&reader).of[BK_SUM_BYTES];
+    if (start > end || end > bytes) return false;
+    BK_ASSERT(start <= UINT32_MAX);
+    BK_ASSERT(end <= UINT32_MAX);
+    return bk_reader_is_place(&reader, start) && bk_reader_is_place(&reader, end);
 }

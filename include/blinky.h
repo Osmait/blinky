@@ -42,6 +42,8 @@ typedef int32_t blk_result;
 // The command needs what a later version brings, as the regular expressions of find. Nothing
 // changed.
 #define BLK_UNSUPPORTED (-8)
+// A view needs the width of some letters, which the app has. Nothing changed.
+#define BLK_NEEDS_WIDTHS (-9)
 
 // Memory ------------------------------------------------------------------------------------------
 
@@ -519,7 +521,7 @@ typedef struct blk_editor_settings {
     uint32_t tab_size;       // Zero is 4.
     uint32_t indent_size;    // Zero is the size of a tab.
     uint32_t cursors_limit;  // `multiCursorLimit`. Zero is 10,000.
-    uint32_t page_size;      // Lines that a page moves. Zero is one.
+    uint32_t page_size;      // Lines that a page moves. Zero is the one of its view, or one.
     uint32_t auto_indent;    // BLK_INDENT_...
     uint32_t close_brackets; // BLK_CLOSE_...
     uint32_t close_quotes;
@@ -804,7 +806,7 @@ blk_result blk_editor_select(
 // How a command goes.
 #define BLK_HOW_SELECTING 1U        // It selects as it moves.
 #define BLK_HOW_STICKY 2U           // BLK_DO_END keeps the cursor at the ends of the lines.
-#define BLK_HOW_PAGED 4U            // By pages.
+#define BLK_HOW_PAGED 4U            // Up and down go by pages.
 #define BLK_HOW_WHOLE_LINE 8U       // BLK_DO_CREATE_CURSOR selects a line.
 #define BLK_HOW_CONTINUING 16U      // Column selection goes on from the last one.
 #define BLK_HOW_KEYBOARD 32U        // Typed, so Enter, brackets and quotes do more.
@@ -863,6 +865,8 @@ typedef struct blk_editor_command {
     uint32_t units_before;  // `replacePrevCharCnt` of a composition, in units of UTF-16.
     uint32_t units_after;   // `replaceNextCharCnt`.
     int32_t units_moved;    // `positionDelta`: where the cursor ends, from the end of the text.
+    uint32_t aside;         // Of `place`, as `blk_view_hit` gives it. Zero without a view.
+    uint32_t reserved;      // Zero.
     const uint8_t *text;    // It may be NULL if it has no bytes.
     const blk_piece *texts; // `multicursorText`: one for each selection, or NULL.
 } blk_editor_command;
@@ -981,6 +985,532 @@ uint32_t blk_document_colours_run(blk_document_colours *colours, uint32_t lines)
 
 // The colours that the commands of an editor read, of the same document. NULL for none.
 blk_result blk_editor_colours_set(blk_editor *editor, blk_document_colours *colours);
+
+// The type of a token of a frame, as `keyword.js`, which says its colour. It is valid until the
+// next frame.
+blk_result blk_document_colours_type(
+    const blk_document_colours *colours, uint32_t type, const uint8_t **name, uint64_t *name_bytes);
+
+// Decorations -------------------------------------------------------------------------------------
+
+// Two numbers of something that was added: a decoration, a hint, a zone. One that was removed is
+// never the same as another one.
+typedef struct blk_mark {
+    uint32_t index;
+    uint32_t age;
+} blk_mark;
+
+// What a mark does when something is written just at its ends. Without these, both ends stay before
+// it: the mark grows at its start. `stickiness` of Monaco.
+#define BLK_MARK_START_AFTER 1U // Its start goes after the new text.
+#define BLK_MARK_END_AFTER 2U   // Its end goes after it, so the mark grows.
+#define BLK_MARK_COLLAPSES 4U   // When all of it is replaced, it stays empty.
+
+// What a decoration paints. In Monaco each of these is the name of a class.
+#define BLK_PAINT_TEXT 1U         // The letters: `inlineClassName`.
+#define BLK_PAINT_BACK 2U         // A box behind or over them: `className`.
+#define BLK_PAINT_BLOCK 4U        // One box for all its rows: `blockClassName`.
+#define BLK_PAINT_BEFORE 8U       // Something before it: `beforeContentClassName`.
+#define BLK_PAINT_AFTER 16U       // `afterContentClassName`.
+#define BLK_PAINT_GLYPH 32U       // `glyphMarginClassName`.
+#define BLK_PAINT_LINES 64U       // Between the numbers and the text: `linesDecorations...`.
+#define BLK_PAINT_FIRST_LINE 128U // The same, only in its first line.
+#define BLK_PAINT_MARGIN 256U     // `marginClassName`.
+#define BLK_PAINT_NUMBER 512U     // `lineNumberClassName`.
+#define BLK_PAINT_RULER 1024U     // `overviewRuler`.
+#define BLK_PAINT_MINIMAP 2048U
+
+#define BLK_DECORATION_WHOLE_LINE 1U
+#define BLK_DECORATION_SHOW_EMPTY 2U // `showIfCollapsed`.
+// Its letters may be wider or narrower than the others, so only the app knows where they are.
+#define BLK_DECORATION_MOVES_LETTERS 4U
+#define BLK_DECORATION_HIDE_IN_COMMENT 8U
+#define BLK_DECORATION_HIDE_IN_STRING 16U
+#define BLK_DECORATION_IS_PROBLEM 32U  // An error or a warning, which a view may leave out.
+#define BLK_DECORATION_IS_FONT 64U     // Another font, which a view may leave out too.
+#define BLK_DECORATION_KEEPS_LANE 128U // Every line has the lane of its glyph.
+
+// How something that marks the text is painted. `look` is a number of the app, which knows what
+// colour or picture it is.
+typedef struct blk_decoration {
+    uint32_t look;
+    uint32_t owner; // The number of a view, or zero for all of them.
+    int32_t order;  // `zIndex`: the higher ones are painted over the others.
+    uint16_t paint; // BLK_PAINT_...
+    uint8_t flags;  // BLK_DECORATION_...
+    uint8_t lane;   // Of a glyph, less than 8, or of the ruler.
+} blk_decoration;
+
+typedef struct blk_decoration_options {
+    uint32_t size;  // sizeof(blk_decoration_options)
+    uint32_t marks; // BLK_MARK_...
+    uint64_t start; // Places of the text.
+    uint64_t end;
+    blk_decoration decoration;
+} blk_decoration_options;
+
+// What marks a document: errors, results of a search, breakpoints. Each one follows the text. The
+// views of the document share it.
+typedef struct blk_decorations blk_decorations;
+
+// **Allocates**, once, 56 bytes for each one that there may be. The document lives longer.
+blk_result blk_decorations_create(const blk_allocator *allocator, blk_document *document,
+    uint32_t count_max, blk_decorations **decorations);
+
+// The views that use them leave them first.
+void blk_decorations_destroy(blk_decorations *decorations);
+
+// BLK_LIMIT_REACHED if there are already `count_max`.
+blk_result blk_decorations_add(
+    blk_decorations *decorations, const blk_decoration_options *options, blk_mark *added);
+
+// Another place, or another look. BLK_NOTHING_TO_DO if it was removed.
+blk_result blk_decorations_change(
+    blk_decorations *decorations, blk_mark decoration, const blk_decoration_options *options);
+blk_result blk_decorations_remove(blk_decorations *decorations, blk_mark decoration);
+
+// Removes the ones of an owner.
+void blk_decorations_clear(blk_decorations *decorations, uint32_t owner);
+
+// Where one is now. BLK_NOTHING_TO_DO if it was removed.
+blk_result blk_decorations_get(
+    const blk_decorations *decorations, blk_mark decoration, blk_decoration_options *options);
+
+typedef struct blk_decoration_found {
+    blk_mark mark;
+    uint64_t start;
+    uint64_t end;
+    blk_decoration decoration;
+} blk_decoration_found;
+
+// The ones that touch a range, also with an end, by where they start: copies as many as fit, and
+// answers how many there are.
+uint32_t blk_decorations_find(const blk_decorations *decorations, uint64_t start, uint64_t end,
+    blk_decoration_found *found, uint32_t found_max);
+
+// Views -------------------------------------------------------------------------------------------
+
+// What an editor shows: its rows with wrapping, hidden lines, hints and zones, and which of them
+// are on the screen. After each command of the editor, the view moves until what Monaco would show
+// is seen. Pixels are of the app, and what is wider or narrower than one is in units, a part of a
+// pixel that the app chooses.
+//
+// While lines above the screen were not measured, the number of a row and heights are a guess. What
+// stays on the screen is the text, so nothing moves when they are measured.
+typedef struct blk_view blk_view;
+
+// `wordWrap`, and its overrides.
+#define BLK_WRAP_OFF 0U
+#define BLK_WRAP_ON 1U      // At the width of the view.
+#define BLK_WRAP_COLUMN 2U  // At `wrap_column`.
+#define BLK_WRAP_BOUNDED 3U // At the first of the two.
+#define BLK_WRAP_INHERIT 4U // Only of an override: as the one before it.
+
+// `wrappingIndent`: how far the rows after the first one start.
+#define BLK_WRAP_INDENT_NONE 0U
+#define BLK_WRAP_INDENT_SAME 1U // As the line.
+#define BLK_WRAP_INDENT_ONE 2U  // One tab more.
+#define BLK_WRAP_INDENT_DEEP 3U // Two tabs more.
+
+// `renderWhitespace`.
+#define BLK_WHITESPACE_NONE 0U
+#define BLK_WHITESPACE_BOUNDARY 1U // All, but for a single space between two words.
+#define BLK_WHITESPACE_SELECTED 2U
+#define BLK_WHITESPACE_TRAILING 3U
+#define BLK_WHITESPACE_ALL 4U
+
+// The app gives the width of each letter (`blk_view_widths_set`). Without it all of them are
+// `narrow`, `wide` or `control`, as with `wrappingStrategy: simple`.
+#define BLK_VIEW_MEASURES_LETTERS 1U
+#define BLK_VIEW_KEEPS_WORDS 2U         // `wordBreak: keepAll`: Han and Kana are not cut.
+#define BLK_VIEW_CUTS_ESCAPED 4U        // `wrapOnEscapedLineFeeds`.
+#define BLK_VIEW_WRAP_INDICATOR 8U      // `wordWrapIndicator`: the last column is for it.
+#define BLK_VIEW_PAST_LAST_LINE 16U     // `scrollBeyondLastLine`.
+#define BLK_VIEW_ROWS_AROUND_ALWAYS 32U // `cursorSurroundingLinesStyle: all`.
+#define BLK_VIEW_SHOWS_CONTROL 64U      // `renderControlCharacters`.
+#define BLK_VIEW_HIDES_PROBLEMS 128U    // `renderValidationDecorations` off.
+#define BLK_VIEW_HIDES_FONTS 256U       // Decorations with BLK_DECORATION_IS_FONT.
+// A screen reader reads a text that is almost all long lines: they wrap, unless an override says
+// something.
+#define BLK_VIEW_IS_FOR_LONG_LINES 512U
+
+// `blk_view_settings_usual` gives the ones of Monaco. The app gives the size of the screen, and the
+// ones of a row and of the letters, which cannot be zero.
+typedef struct blk_view_settings {
+    uint32_t size;       // sizeof(blk_view_settings)
+    uint32_t flags;      // BLK_VIEW_...
+    uint32_t width;      // Pixels of the text: `contentWidth`. All of the pixels, up to 65,535.
+    uint32_t height;     // Of the screen.
+    uint32_t row_height; // `lineHeight`. Not zero.
+    uint32_t units;      // In a pixel, up to 1,024.
+    uint32_t narrow;     // Units of a letter of ASCII, the width of a column. Not zero.
+    uint32_t wide;       // Units of a letter of East Asia: `fullwidthCharacterWidth`.
+    uint32_t control;    // Units of a control character that is shown.
+    uint32_t wrap;       // BLK_WRAP_...
+    uint32_t wrap_override_first; // `wordWrapOverride1`.
+    uint32_t wrap_override_last;  // `wordWrapOverride2`, which goes over the other one.
+    uint32_t wrap_column;         // `wordWrapColumn`: 80.
+    uint32_t wrap_indent;         // BLK_WRAP_INDENT_...
+    uint32_t space_top;           // `padding.top`, in pixels.
+    uint32_t space_bottom;
+    uint32_t bar_width;     // Pixels of the vertical bar over the text.
+    uint32_t bar_height;    // And of the horizontal one.
+    uint32_t columns_after; // `scrollBeyondLastColumn`: 4.
+    uint32_t rows_around;   // `cursorSurroundingLines`.
+    uint32_t reveal_right;  // `revealHorizontalRightPadding`: 15.
+    uint32_t whitespace;    // BLK_WHITESPACE_...
+    uint32_t row_bytes_max; // `stopRenderingLineAfter`, in bytes. Zero is the most there may be.
+    uint32_t colour_lines;  // That a frame may colour before it is late: 1,000.
+    uint32_t owner;    // Of the decorations that it paints, with the ones of zero. Zero is all.
+    uint32_t reserved; // Zero.
+    // `wordWrapBreakBeforeCharacters` and `wordWrapBreakAfterCharacters`. NULL for the ones of
+    // Monaco. They are copied.
+    blk_piece break_before;
+    blk_piece break_after;
+} blk_view_settings;
+
+void blk_view_settings_usual(blk_view_settings *settings);
+
+// Each limit is reserved when the view is made. Zero is the usual one.
+typedef struct blk_view_options {
+    uint32_t size; // sizeof(blk_view_options)
+    // Parts of the text whose lines wrap in another way: 73,728, which is enough for any text. At
+    // least four for each zone, and one for each 65,535 bytes that the document may ever have.
+    uint32_t spans_max;
+    uint32_t zones_max;       // 1,024.
+    uint32_t tall_max;        // Ranges of rows with their own height: 1,024.
+    uint32_t hints_max;       // 16,384.
+    uint32_t hint_bytes_max;  // Of all of the hints together: 1 MiB.
+    uint32_t letters_max;     // Whose width the app gives: 16,384.
+    uint32_t rows_max;        // On the screen: 512.
+    uint32_t text_bytes_max;  // Of all the rows on the screen: 512 KiB.
+    uint32_t row_bytes_max;   // The most that `row_bytes_max` of the settings may be: 10,000.
+    uint32_t pieces_max;      // Of all the rows on the screen: 32,768.
+    uint32_t tokens_max;      // Of one row: 4,096.
+    uint32_t decorations_max; // Parts of them in rows on the screen: 16,384.
+    uint32_t selections_max;  // The same: 10,000.
+    blk_allocator allocator;
+    blk_editor *editor; // It has one view at most.
+    blk_view_settings settings;
+} blk_view_options;
+
+// **Allocates**, once. BLK_BUSY if the editor has a view, and BLK_LIMIT_REACHED if too many objects
+// follow its document.
+blk_result blk_view_create(const blk_view_options *options, blk_view **view);
+
+// Before its editor.
+void blk_view_destroy(blk_view *view);
+
+// Another size, another font or another option. The text that was on the screen stays there.
+blk_result blk_view_settings_set(blk_view *view, const blk_view_settings *settings);
+
+// The decorations of its document that it paints, or NULL for none.
+blk_result blk_view_decorations_set(blk_view *view, blk_decorations *decorations);
+
+typedef struct blk_view_info {
+    uint32_t size;                 // sizeof(blk_view_info)
+    uint32_t rows_count;           // Of all the text.
+    uint64_t height;               // Pixels of all of it: `scrollHeight`.
+    uint64_t scroll_top;           // Where the screen starts.
+    uint32_t width;                // `scrollWidth`.
+    uint32_t scroll_left;          // Pixels to the left of the screen.
+    uint32_t columns_seen;         // `viewportColumn`.
+    uint32_t wrap_column;          // `wrappingColumn`, or zero if lines never wrap.
+    uint32_t is_wrapping_at_width; // `isViewportWrapping`.
+    uint32_t page_size;            // The rows of a page. The editor has it if its own is zero.
+    uint32_t zones_width;          // The `min_width` of the widest zone.
+    uint32_t reserved;
+} blk_view_info;
+
+// BLK_NEEDS_WIDTHS if some letter has no width.
+blk_result blk_view_info_get(blk_view *view, blk_view_info *info);
+
+// Measures some of the lines that nobody saw, when the app has nothing to do. 1 when all of them
+// are measured, and heights are not a guess any more. It does nothing while a width is missing.
+uint32_t blk_view_step(blk_view *view);
+
+// A letter as a person sees it, in a kind of font.
+#define BLK_FONT_NORMAL 0U
+#define BLK_FONT_BOLD 1U
+#define BLK_FONT_ITALIC 2U
+#define BLK_FONT_BOLD_ITALIC 3U
+
+typedef struct blk_letter_width {
+    uint8_t text[32]; // Only the first bytes of a longer one.
+    uint32_t text_bytes;
+    uint32_t font;  // BLK_FONT_...
+    uint32_t width; // Units.
+    uint32_t reserved;
+} blk_letter_width;
+
+// The letters whose width something needed after BLK_NEEDS_WIDTHS: copies as many as fit, and
+// answers how many there are. If there are none, there was no room for more, and
+// `blk_view_widths_clear` forgets the ones that are not on the screen any more.
+uint32_t blk_view_widths_missing(
+    const blk_view *view, blk_letter_width *letters, uint32_t letters_max);
+
+// The width of some letters, also of ones that nobody asked for. BLK_UNSUPPORTED without
+// BLK_VIEW_MEASURES_LETTERS, BLK_INVALID if one is not a letter, or is a tab or another control
+// character, and BLK_LIMIT_REACHED if there are too many: the ones before it have theirs.
+blk_result blk_view_widths_set(
+    blk_view *view, const blk_letter_width *letters, uint32_t letters_count);
+
+// Forgets all of them: another font.
+void blk_view_widths_clear(blk_view *view);
+
+// Moves the screen. Past the end is the end. BLK_NEEDS_WIDTHS if some width is missing.
+blk_result blk_view_scroll_set(blk_view *view, uint64_t top, uint64_t left);
+
+// After a frame: a row that the app painted is so wide, in pixels, because it has letters with a
+// look of their own (BLK_FRAME_ROW_MOVES_LETTERS). The view knows the others.
+void blk_view_widest_add(blk_view *view, uint32_t width);
+
+// Where something is left. The ones that say OUTSIDE do nothing if it is already seen.
+#define BLK_REVEAL_NEAREST 0U
+#define BLK_REVEAL_CENTER 1U
+#define BLK_REVEAL_CENTER_OUTSIDE 2U
+#define BLK_REVEAL_TOP 3U
+#define BLK_REVEAL_BOTTOM 4U
+#define BLK_REVEAL_NEAR_TOP 5U
+#define BLK_REVEAL_NEAR_TOP_OUTSIDE 6U
+
+#define BLK_REVEAL_IS_MINIMAL 1U  // Without rows around it.
+#define BLK_REVEAL_IS_MOUSE 2U    // The person is looking at it already.
+#define BLK_REVEAL_IS_VERTICAL 4U // Nothing moves sideways.
+
+// Moves the screen until a part of the text is seen. BLK_NEEDS_WIDTHS if the place is not known
+// yet: the frame that has them shows it.
+blk_result blk_view_reveal(
+    blk_view *view, uint64_t start, uint64_t end, uint32_t kind, uint32_t flags);
+
+// Hides or shows lines. BLK_INVALID if none would be seen, and BLK_LIMIT_REACHED if there would be
+// too many ranges.
+blk_result blk_view_lines_hide(blk_view *view, uint32_t line, uint32_t lines);
+blk_result blk_view_lines_show(blk_view *view, uint32_t line, uint32_t lines);
+
+// On which side of a hint the cursor may stop: `InjectedTextCursorStops`.
+#define BLK_STOPS_BOTH 0U
+#define BLK_STOPS_RIGHT 1U
+#define BLK_STOPS_LEFT 2U
+#define BLK_STOPS_NONE 3U
+
+// Text that is seen in a line and is not in the document: an inlay hint, a ghost text.
+typedef struct blk_hint {
+    uint32_t size;  // sizeof(blk_hint)
+    uint32_t marks; // BLK_MARK_...
+    uint64_t start; // Places of the text.
+    uint64_t end;
+    uint32_t is_after; // It goes at the end of the range, and not at its start.
+    uint32_t stops;    // BLK_STOPS_...
+    uint32_t look;     // Of the app: how it is painted.
+    uint32_t width;    // Units, or zero if it is as wide as its letters. Without letters, not zero.
+    blk_piece text;    // Of one line, up to 65,535 bytes. It is copied.
+} blk_hint;
+
+blk_result blk_view_hint_add(blk_view *view, const blk_hint *hint, blk_mark *added);
+// BLK_NOTHING_TO_DO if it was removed, also in the ones below.
+blk_result blk_view_hint_remove(blk_view *view, blk_mark hint);
+
+// A height in rows is in parts of this: one row and a half is `BLK_ROW_PARTS * 3 / 2`.
+#define BLK_ROW_PARTS 65536U
+
+#define BLK_ZONE_IN_ROWS 1U   // `height` is in parts of a row, and not in pixels.
+#define BLK_ZONE_IS_FIRST 2U  // Before the first row, and `place` says nothing.
+#define BLK_ZONE_IN_HIDDEN 4U // It is seen where lines are hidden too.
+#define BLK_ZONE_AT_LEFT 8U   // Where two rows meet at its place, it goes after the first one.
+
+// Room between two rows, which the app fills with what it wants: `IViewZone`.
+typedef struct blk_zone {
+    uint32_t size;  // sizeof(blk_zone)
+    uint32_t flags; // BLK_ZONE_...
+    uint64_t place; // It goes after the row that has this place of the text.
+    uint32_t height;
+    uint32_t min_width; // Pixels.
+    int32_t ordinal;    // After one row, the smaller ones go first. Or else, the ones added before.
+    uint32_t look;      // Of the app.
+} blk_zone;
+
+blk_result blk_view_zone_add(blk_view *view, const blk_zone *zone, blk_mark *added);
+// Another height, as the one that it had: in pixels or in parts of a row.
+blk_result blk_view_zone_change(blk_view *view, blk_mark zone, uint32_t height);
+blk_result blk_view_zone_remove(blk_view *view, blk_mark zone);
+
+// The rows of a range have this height, in parts of a row: `lineHeight` of a decoration. If a row
+// has several, the highest one.
+blk_result blk_view_tall_add(
+    blk_view *view, uint64_t start, uint64_t end, uint32_t height, blk_mark *added);
+blk_result blk_view_tall_remove(blk_view *view, blk_mark tall);
+
+// What is under a pixel.
+typedef struct blk_view_hit {
+    uint32_t size;    // sizeof(blk_view_hit)
+    uint32_t aside;   // For the commands of the mouse, with `place`.
+    uint64_t place;   // The closest one of the text.
+    uint32_t visible; // The visible column, for column selection.
+    uint32_t row;
+    uint32_t line;
+    uint32_t is_past_row; // It is after the last letter of the row.
+    uint32_t is_past_end; // Below the last row.
+    uint32_t is_in_zone;  // `zone` is there, and `place` is of the row after it.
+    blk_mark zone;
+} blk_view_hit;
+
+// Pixels from the top left corner of the screen, which may be outside of it.
+blk_result blk_view_hit_get(blk_view *view, int32_t x, int32_t y, blk_view_hit *hit);
+
+// Where a place of the text is, in pixels from the start of everything. `aside` is zero for the
+// usual side of a cut, or the one of a cursor or of a hit.
+typedef struct blk_view_box {
+    uint32_t size; // sizeof(blk_view_box)
+    uint32_t left;
+    uint64_t top;
+    uint32_t height;
+    uint32_t row;
+} blk_view_box;
+
+blk_result blk_view_box_get(blk_view *view, uint64_t place, uint32_t aside, blk_view_box *box);
+
+// Frames ------------------------------------------------------------------------------------------
+
+// Bytes of a row.
+typedef struct blk_row_range {
+    uint32_t start;
+    uint32_t end;
+} blk_row_range;
+
+#define BLK_FRAME_ROW_IS_LAST 1U // Of its line.
+#define BLK_FRAME_ROW_IS_CUT 2U  // It has more letters, which are not here.
+#define BLK_FRAME_ROW_IS_LATE 4U // It has no colours yet.
+// It has letters with BLK_DECORATION_MOVES_LETTERS, so where they are is what the app paints.
+#define BLK_FRAME_ROW_MOVES_LETTERS 8U
+// The empty line after the last line break, whose number `renderFinalNewline` may hide.
+#define BLK_FRAME_ROW_IS_FINAL 16U
+
+typedef struct blk_frame_row {
+    uint64_t stamp; // Another number only if what is painted in the row changed.
+    uint64_t top;   // Pixels from the start of everything, as `scroll_top`.
+    uint32_t height;
+    uint32_t row;
+    uint32_t line;
+    uint32_t row_in_line;  // The number of its line is only in the first one.
+    uint64_t start_width;  // Units of the blanks before it, if it is not the first one of its line.
+    uint64_t width_before; // The visible width of its line before it, in units, for the tabs.
+    uint64_t width;        // Units from the start of the text to its end, with the blanks before.
+    uint32_t text;         // Where its letters start in `text` of the frame.
+    uint32_t bytes;
+    uint32_t pieces; // The first one, in `pieces` of the frame.
+    uint32_t pieces_count;
+    uint32_t decorations; // The same, the ones that are painted first at the start.
+    uint32_t decorations_count;
+    uint32_t flags; // BLK_FRAME_ROW_...
+    uint32_t reserved;
+} blk_frame_row;
+
+#define BLK_PIECE_BLANKS 1U  // Blanks that are shown.
+#define BLK_PIECE_CONTROL 2U // A control character that is shown.
+// It has no letters, and its looks say what goes before a place, after it, or in the room there.
+#define BLK_PIECE_BEFORE 4U
+#define BLK_PIECE_AFTER 8U
+#define BLK_PIECE_WIDTH 16U
+#define BLK_PIECE_NO_TYPE 4294967295U
+
+// Some letters of a row that are painted in one way.
+typedef struct blk_row_piece {
+    blk_row_range range;
+    uint32_t token; // The type of its colour (`blk_document_colours_type`), or BLK_PIECE_NO_TYPE.
+    uint32_t flags; // BLK_PIECE_...
+    uint32_t looks; // The first one, in `looks` of the frame.
+    uint32_t looks_count;
+} blk_row_piece;
+
+#define BLK_ROW_STARTS 1U // It starts in this row, and not in one before.
+#define BLK_ROW_ENDS 2U
+// Its flags say that it is not painted over a comment or a string, and it is over one.
+#define BLK_ROW_IS_HIDDEN 4U
+
+// The part of a decoration that is in a row.
+typedef struct blk_row_decoration {
+    blk_row_range range;
+    blk_decoration decoration;
+    uint32_t row_flags; // BLK_ROW_...
+} blk_row_decoration;
+
+typedef struct blk_frame_zone {
+    blk_mark zone;
+    uint32_t look;
+    uint32_t height;
+    uint64_t top; // As the one of a row.
+} blk_frame_zone;
+
+// The part of a selection that is in a row.
+typedef struct blk_frame_selection {
+    uint32_t selection; // As `blk_editor_selections` gives them: the main one is zero.
+    uint32_t row;       // Of `rows` of the frame.
+    blk_row_range range;
+    uint32_t row_flags; // BLK_ROW_STARTS and BLK_ROW_ENDS. Without the second one it goes on.
+} blk_frame_selection;
+
+typedef struct blk_frame_cursor {
+    uint32_t selection;
+    uint32_t row; // Of `rows` of the frame.
+    uint32_t at;  // A byte of the row.
+} blk_frame_cursor;
+
+// What is on the screen. All of it is valid until the next frame, whatever happens to the text.
+typedef struct blk_frame {
+    uint32_t size;       // sizeof(blk_frame)
+    uint32_t left_out;   // Things that did not fit. Letters are lost only in a row that is cut.
+    uint64_t scroll_top; // Pixels.
+    uint32_t scroll_left;
+    uint32_t is_late; // Some colours are not the right ones yet: the next frames go on.
+    uint32_t rows_count;
+    uint32_t text_bytes;
+    uint32_t pieces_count;
+    uint32_t looks_count;
+    uint32_t decorations_count;
+    uint32_t zones_count;
+    uint32_t selections_count;
+    uint32_t cursors_count;
+    const blk_frame_row *rows;
+    const uint8_t *text; // The letters of the rows, with their hints.
+    const blk_row_piece *pieces;
+    const uint32_t *looks;
+    const blk_row_decoration *decorations;
+    const blk_frame_zone *zones;
+    const blk_frame_selection *selections;
+    const blk_frame_cursor *cursors;
+} blk_frame;
+
+// Makes the next frame. A row that did not change is not made again, and keeps its stamp.
+// BLK_NEEDS_WIDTHS if some letter has no width: the last frame is still valid then, and the app
+// gives the ones that are missing and asks again.
+blk_result blk_view_frame(blk_view *view, blk_frame *frame);
+
+// Pixels of a ruler.
+typedef struct blk_ruler_part {
+    uint32_t from;
+    uint32_t to;
+} blk_ruler_part;
+
+typedef struct blk_ruler_mark {
+    blk_ruler_part part;
+    uint32_t look;
+    int32_t order;
+    uint32_t lane;
+} blk_ruler_mark;
+
+// All the text in the pixels next to the scroll bar, with a mark where the decorations with
+// BLK_PAINT_RULER are, the ones that are painted first at the start. A mark has `height_min` pixels
+// at least, which is not zero. Copies as many as fit, and answers how many there are. It changes
+// with the decorations and with the height of everything.
+uint32_t blk_view_ruler(const blk_view *view, uint32_t height, uint32_t height_min,
+    blk_ruler_mark *marks, uint32_t marks_max);
+
+// How many glyphs are side by side in the margin of some line, one at least, and in `always` a bit
+// for each lane that every line has.
+uint32_t blk_view_lanes(const blk_view *view, uint32_t *always);
+// A bit for each lane of a line. Zero is the one in the center.
+uint32_t blk_view_lanes_at(const blk_view *view, uint32_t line, uint32_t always);
 #ifdef __cplusplus
 }
 #endif

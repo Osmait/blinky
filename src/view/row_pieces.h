@@ -3,6 +3,10 @@
 // Monaco does before it writes HTML, and it only looks at what is given.
 #pragma once
 
+// The app has some of these types too.
+#define BLK_UNSTABLE
+#include "blinky.h"
+
 #include "base/arena.h"
 
 #include <stdbool.h>
@@ -18,10 +22,7 @@ typedef enum bk_blanks {
 } bk_blanks;
 
 /// Bytes of the row.
-typedef struct bk_row_range {
-    uint32_t start;
-    uint32_t end;
-} bk_row_range;
+typedef blk_row_range bk_row_range;
 
 /// What a mark does to the row. In this order, the ones in one place.
 typedef enum bk_row_mark_kind {
@@ -57,13 +58,8 @@ typedef struct bk_row_text {
 #define BK_PIECE_WIDTH (1U << 4U)
 #define BK_PIECE_NO_TOKEN UINT32_MAX
 
-typedef struct bk_row_piece {
-    bk_row_range range;
-    uint32_t token; // Which one it is, or `BK_PIECE_NO_TOKEN`: blanks and what is after the end.
-    uint32_t flags; // BK_PIECE_...
-    uint32_t looks; // The first one in `looks` of the pieces.
-    uint32_t looks_count;
-} bk_row_piece;
+/// `token` is which one it is, or `BK_PIECE_NO_TOKEN`: blanks and what is after the end.
+typedef blk_row_piece bk_row_piece;
 
 /// Memory for the pieces of some rows, one after another.
 typedef struct bk_row_pieces {

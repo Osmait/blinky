@@ -64,6 +64,7 @@ typedef struct bk_scroll_target {
     bool is_cursors; // From the first cursor to the last one. If they do not fit, nothing moves.
     bool is_minimal; // Without rows around it.
     bool is_mouse;   // The person is looking at it already.
+    uint32_t aside;  // Of an empty range: on which side of a cut it is, as `bk_projection_aside`.
 } bk_scroll_target;
 
 /// Pixels from the start of a row.
@@ -96,6 +97,19 @@ uint64_t bk_scroll_top(bk_scroll *scroll);
 void bk_scroll_top_set(bk_scroll *scroll, uint64_t top);
 uint32_t bk_scroll_left(const bk_scroll *scroll);
 void bk_scroll_left_set(bk_scroll *scroll, uint64_t left);
+
+/// What stays on the screen, to go back to it if something could not be shown after all. The text
+/// is the same meanwhile.
+typedef struct bk_scroll_state {
+    uint32_t place;
+    int64_t from_row;
+    uint64_t left;
+    uint32_t widest;
+    bool is_at_start;
+} bk_scroll_state;
+
+bk_scroll_state bk_scroll_state_get(const bk_scroll *scroll);
+void bk_scroll_state_set(bk_scroll *scroll, const bk_scroll_state *state);
 
 /// The rows on the screen, all of them measured.
 bk_scroll_window bk_scroll_window_get(bk_scroll *scroll);

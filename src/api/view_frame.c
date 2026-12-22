@@ -1,0 +1,265 @@
+// The part of `blinky.h` about what a view paints: its frames, where a place of the text is on the
+// screen and what is under a pixel, the ruler and the lanes of the margin.
+#define BLK_UNSTABLE
+#include "blinky.h"
+
+#include "api/convert.h"
+#include "api/view.h"
+#include "base/assert.h"
+#include "base/divide.h"
+#include "base/units.h"
+#include "edit/rows.h"
+#include "text/document.h"
+#include "text/marks.h"
+#include "text/positions.h"
+#include "text/reader.h"
+#include "view/frame.h"
+#include "view/heights.h"
+#include "view/lanes.h"
+#include "view/projection.h"
+#include "view/row_marks.h"
+#include "view/row_pieces.h"
+#include "view/row_text.h"
+#include "view/ruler.h"
+#include "view/scroll.h"
+#include "view/showing.h"
+#include "view/vertical.h"
+
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+
+_Static_assert(BLK_FRAME_ROW_IS_LAST == BK_FRAME_ROW_IS_LAST, "the same number");
+_Static_assert(BLK_FRAME_ROW_IS_CUT == BK_FRAME_ROW_IS_CUT, "the same number");
+_Static_assert(BLK_FRAME_ROW_IS_LATE == BK_FRAME_ROW_IS_LATE, "the same number");
+_Static_assert(BLK_FRAME_ROW_MOVES_LETTERS == BK_FRAME_ROW_MOVES_LETTERS, "the same number");
+_Static_assert(BLK_FRAME_ROW_IS_FINAL == BK_FRAME_ROW_IS_FINAL, "the same number");
+_Static_assert(BLK_PIECE_BLANKS == BK_PIECE_BLANKS, "the same number");
+_Static_assert(BLK_PIECE_CONTROL == BK_PIECE_CONTROL, "the same number");
+_Static_assert(BLK_PIECE_BEFORE == BK_PIECE_BEFORE, "the same number");
+_Static_assert(BLK_PIECE_AFTER == BK_PIECE_AFTER, "the same number");
+_Static_assert(BLK_PIECE_WIDTH == BK_PIECE_WIDTH, "the same number");
+_Static_assert(BLK_PIECE_NO_TYPE == BK_PIECE_NO_TOKEN, "the same number");
+_Static_assert(BLK_ROW_STARTS == BK_ROW_STARTS, "the same number");
+_Static_assert(BLK_ROW_ENDS == BK_ROW_ENDS, "the same number");
+_Static_assert(BLK_ROW_IS_HIDDEN == BK_ROW_IS_HIDDEN, "the same number");
+
+// The widest row only grows, unless all of them were painted, as `ViewLines` of Monaco does.
+static void widest_take(api_view *self, const bk_frame *made) {
+    const uint32_t units = self->settings.units;
+    BK_ASSERT(units > 0);
+    BK_ASSERT(made->widest <= UINT64_MAX - units);
+    const uint64_t pixels = bk_divide(made->widest + units - 1U, units).whole;
+    const uint32_t widest = pixels < UINT32_MAX / 2U ? (uint32_t)pixels : UINT32_MAX / 2U;
+    const uint32_t rows = bk_projection_rows(&self->projection);
+    const bool is_all = made->rows_count == rows;
+    if (is_all || widest > self->scroll.widest) bk_scroll_widest_set(&self->scroll, widest);
+}
+
+static void api_frame_fill(api_view *self, const bk_frame *made, blk_frame *frame) {
+    BK_ASSERT(made != NULL);
+    BK_ASSERT(frame != NULL);
+    *frame = (blk_frame){.size = sizeof(*frame),
+        .left_out = made->left_out,
+        .scroll_top = made->window.top,
+        .scroll_left = bk_scroll_left(&self->scroll),
+        .is_late = made->is_late ? 1U : 0U,
+        .rows_count = made->rows_count,
+        .text_bytes = made->text_bytes,
+        .pieces_count = made->pieces.items_count,
+        .looks_count = made->pieces.looks_count,
+        .decorations_count = made->decorations_count,
+        .zones_count = made->zones_count,
+        .selections_count = made->selections_count,
+        .cursors_count = made->cursors_count,
+        .rows = made->rows,
+        .text = made->text,
+        .pieces = made->pieces.items,
+        .looks = made->pieces.looks,
+        .decorations = made->decorations,
+        .zones = made->zones,
+        .selections = made->selections,
+        .cursors = made->cursors};
+}
+
+// The next frame, or NULL if some width is missing.
+static const bk_frame *api_frame_make(api_view *self, const bk_frame_source *source) {
+    BK_ASSERT(source->scroll == &self->scroll);
+    const bk_frame *made = bk_frames_next(&self->frames, source);
+    if (made == NULL) return NULL;
+    widest_take(self, made);
+    BK_ASSERT(!bk_projection_is_rough(&self->projection));
+    // A wider row brings the bar of below, and then the end of the text is at another height.
+    if (bk_scroll_top(&self->scroll) == made->window.top) return made;
+    made = bk_frames_next(&self->frames, source);
+    if (made != NULL) widest_take(self, made);
+    return made;
+}
+
+blk_result blk_view_frame(blk_view *view, blk_frame *frame) {
+    api_view *self = bk_api_view(view);
+    BK_ASSERT(frame != NULL);
+    if (frame->size != sizeof(*frame)) return BLK_INVALID;
+    if (!bk_api_view_settle(self)) return BLK_NEEDS_WIDTHS;
+    const bk_scroll_state before = bk_scroll_state_get(&self->scroll);
+    const uint32_t count = bk_api_view_selections(self);
+    const bk_frame_source source = {.scroll = &self->scroll,
+        .decorations = self->decorations,
+        .colours = self->editor->tokens.colours,
+        .selections = self->selections,
+        .selections_count = count,
+        .asides = self->asides,
+        .affinity = BK_AFFINITY_NONE};
+    const bk_frame *made = api_frame_make(self, &source);
+    if (made == NULL) {
+        bk_scroll_state_set(&self->scroll, &before);
+        return BLK_NEEDS_WIDTHS;
+    }
+    api_frame_fill(self, made, frame);
+    BK_ASSERT(frame->size == sizeof(*frame));
+    return BLK_OK;
+}
+
+blk_result blk_view_info_get(blk_view *view, blk_view_info *info) {
+    api_view *self = bk_api_view(view);
+    BK_ASSERT(info != NULL);
+    if (info->size != sizeof(*info)) return BLK_INVALID;
+    if (!bk_api_view_settle(self)) return BLK_NEEDS_WIDTHS;
+    // What is seen is measured first, so it is not a guess here.
+    const uint64_t top = bk_scroll_window_get(&self->scroll).top;
+    if (bk_projection_is_rough(&self->projection)) return BLK_NEEDS_WIDTHS;
+    *info = (blk_view_info){.size = sizeof(*info),
+        .rows_count = bk_projection_rows(&self->projection),
+        .height = bk_scroll_height(&self->scroll),
+        .scroll_top = top,
+        .width = bk_scroll_width(&self->scroll),
+        .scroll_left = bk_scroll_left(&self->scroll),
+        .columns_seen = self->wrap.columns_seen,
+        .wrap_column = self->wrap.column,
+        .is_wrapping_at_width = self->wrap.is_at_width ? 1U : 0U,
+        .page_size = self->page_size,
+        .zones_width = self->projection.heights.zones_width};
+    BK_ASSERT(info->rows_count > 0);
+    return BLK_OK;
+}
+
+// Places -----------------------------------------------------------------------------------------
+
+// The letters of a row, which are valid until somebody asks for another one.
+static bk_row_letters api_row_letters(api_view *self, const bk_view_row *row) {
+    BK_ASSERT(self->projection.line.line == row->line);
+    const uint32_t bytes = bk_row_text_copy(
+        &self->projection, row, self->row_text, self->row_bytes_max);
+    BK_ASSERT(bytes <= row->bytes);
+    return (bk_row_letters){
+        .projection = &self->projection, .row = row, .text = self->row_text, .bytes = bytes};
+}
+
+// A pixel of the screen, from the start of everything.
+static uint64_t pixel_of(uint64_t scrolled, int32_t pixel) {
+    BK_ASSERT(scrolled <= INT64_MAX / 2);
+    const int64_t at = (int64_t)scrolled + pixel;
+    BK_ASSERT(at <= INT64_MAX / 2 + INT32_MAX);
+    return at < 0 ? 0 : (uint64_t)at;
+}
+
+blk_result blk_view_hit_get(blk_view *view, int32_t x, int32_t y, blk_view_hit *hit) {
+    api_view *self = bk_api_view(view);
+    BK_ASSERT(hit != NULL);
+    BK_ASSERT(self->settings.narrow > 0);
+    if (hit->size != sizeof(*hit)) return BLK_INVALID;
+    if (!bk_api_view_settle(self)) return BLK_NEEDS_WIDTHS;
+    bk_projection *projection = &self->projection;
+    const uint64_t down = pixel_of(bk_scroll_top(&self->scroll), y);
+    const uint32_t space = self->settings.space_top;
+    const uint64_t height = down > space ? down - space : 0;
+    const bk_vertical_spot spot = bk_vertical_at(projection, height);
+    const bk_view_row row = bk_projection_row(projection, spot.row);
+    const bk_row_letters letters = api_row_letters(self, &row);
+    const uint64_t width = pixel_of(bk_scroll_left(&self->scroll), x) * self->settings.units;
+    bool is_rough = false;
+    const uint32_t at = bk_row_at_width(&letters, width, &is_rough);
+    const uint64_t row_width = bk_row_width(&letters, &is_rough);
+    const bk_view_place stop = bk_projection_stop(
+        projection, (bk_view_place){.row = row.row, .at = at}, BK_AFFINITY_NONE);
+    const bk_byte place = bk_projection_text_at(projection, stop);
+    const uint32_t aside = bk_projection_aside(projection, stop);
+    if (is_rough || bk_projection_is_rough(projection)) return BLK_NEEDS_WIDTHS;
+    const uint32_t narrow = self->settings.narrow;
+    const uint64_t visible = bk_divide(width + (narrow / 2U), narrow).whole;
+    *hit = (blk_view_hit){.size = sizeof(*hit),
+        .aside = aside,
+        .place = place.at,
+        .visible = visible < UINT32_MAX ? (uint32_t)visible : UINT32_MAX,
+        .row = stop.row,
+        .line = row.line,
+        .is_past_row = width > row_width ? 1U : 0U,
+        .is_past_end = height >= bk_vertical_height(projection) ? 1U : 0U,
+        .is_in_zone = spot.zone == BK_NO_ZONE ? 0U : 1U};
+    if (hit->is_in_zone == 1U) hit->zone = bk_marks_at(&projection->heights.zones, spot.zone);
+    return BLK_OK;
+}
+
+blk_result blk_view_box_get(blk_view *view, uint64_t place, uint32_t aside, blk_view_box *box) {
+    api_view *self = bk_api_view(view);
+    BK_ASSERT(box != NULL);
+    if (box->size != sizeof(*box)) return BLK_INVALID;
+    bk_projection *projection = &self->projection;
+    if (!bk_api_range_is_good(projection->document, place, place)) return BLK_INVALID;
+    if (!bk_api_view_settle(self)) return BLK_NEEDS_WIDTHS;
+    const bk_byte byte = {(uint32_t)place};
+    const bk_view_place seen = bk_projection_place_aside(projection, byte, aside);
+    const bk_view_row row = bk_projection_row(projection, seen.row);
+    const bk_row_letters letters = api_row_letters(self, &row);
+    bool is_rough = false;
+    const uint32_t at = seen.at < letters.bytes ? seen.at : letters.bytes;
+    const uint64_t width = bk_row_width_before(&letters, at, &is_rough);
+    const bk_box found = bk_vertical_row(projection, row.row);
+    if (is_rough || bk_projection_is_rough(projection)) return BLK_NEEDS_WIDTHS;
+    *box = (blk_view_box){.size = sizeof(*box),
+        .left = bk_pixels_of(width, self->settings.units),
+        .top = found.top + self->settings.space_top,
+        .height = found.height,
+        .row = row.row};
+    BK_ASSERT(box->height > 0);
+    return BLK_OK;
+}
+
+// The ruler and the margin -----------------------------------------------------------------------
+
+uint32_t blk_view_ruler(const blk_view *view, uint32_t height, uint32_t height_min,
+    blk_ruler_mark *marks, uint32_t marks_max) {
+    const api_view *self = bk_api_view_const(view);
+    BK_ASSERT(marks != NULL || marks_max == 0);
+    if (self->decorations == NULL || height == 0) return 0;
+    const uint32_t pixels = height < BK_HEIGHT_MAX ? height : BK_HEIGHT_MAX;
+    const uint32_t least = height_min > 0 ? height_min : 1U;
+    const bk_ruler_options options = {
+        .height = pixels, .height_min = least < pixels ? least : pixels};
+    BK_ASSERT(options.height_min > 0);
+    return bk_ruler_marks(
+        &self->scroll, &options, self->decorations, &self->frames.options.filter, marks, marks_max);
+}
+
+uint32_t blk_view_lanes(const blk_view *view, uint32_t *always) {
+    const api_view *self = bk_api_view_const(view);
+    BK_ASSERT(always != NULL);
+    *always = 0;
+    if (self->decorations == NULL) return 1;
+    const bk_reader reader = bk_document_reader(self->projection.document);
+    const bk_lanes lanes = bk_lanes_of(self->decorations, &reader, &self->frames.options.filter);
+    BK_ASSERT(lanes.count > 0);
+    *always = lanes.always;
+    return lanes.count;
+}
+
+uint32_t blk_view_lanes_at(const blk_view *view, uint32_t line, uint32_t always) {
+    const api_view *self = bk_api_view_const(view);
+    if (self->decorations == NULL) return always;
+    const bk_reader reader = bk_document_reader(self->projection.document);
+    BK_ASSERT(bk_line_count(&reader) > 0);
+    BK_ASSERT(self->frames.document == self->projection.document);
+    if (line >= bk_line_count(&reader)) return 0;
+    return bk_lanes_at(
+        self->decorations, &reader, (bk_line){line}, &self->frames.options.filter, always);
+}

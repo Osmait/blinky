@@ -2,6 +2,10 @@
 // at hand: the one of the last `bk_projection_row`.
 #pragma once
 
+// The app has some of these types too.
+#define BLK_UNSTABLE
+#include "blinky.h"
+
 #include "text/marks.h"
 #include "view/decorations.h"
 #include "view/projection.h"
@@ -16,11 +20,7 @@
 #define BK_ROW_IS_HIDDEN (1U << 2U)
 
 /// A decoration, or a part of it.
-typedef struct bk_row_decoration {
-    bk_row_range range;
-    bk_decoration decoration;
-    uint32_t row_flags; // BK_ROW_...
-} bk_row_decoration;
+typedef blk_row_decoration bk_row_decoration;
 
 /// A part of the text in the row, or false if it has nothing there. Where two rows meet, it starts
 /// in the second one and ends in the first one, and if it is empty it is in the second one.

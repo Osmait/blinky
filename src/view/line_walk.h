@@ -57,6 +57,10 @@ bk_line_walk bk_line_walk_begin(const bk_line_source *source);
 /// As if a row started before a letter of the text, and before the hints that are there.
 bk_line_walk bk_line_walk_from(const bk_line_source *source, uint32_t text_at, uint64_t visible);
 
+/// The bytes of the letter that starts a text, as a person sees it. If it is all of the text, it
+/// may go on after it.
+uint32_t bk_line_letter_bytes(const uint8_t *text, uint32_t text_bytes);
+
 /// How wide some letters are from a visible width on, and whether some width is missing.
 uint64_t bk_line_text_width(const bk_line_rules *rules, const uint8_t *text, uint32_t text_bytes,
     uint64_t visible, bool *is_rough);
