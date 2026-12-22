@@ -1,6 +1,6 @@
 .{
     .name = .blinky,
-    .version = "0.2.0",
+    .version = "0.3.0",
     .fingerprint = 0x38bb0e9f54879ab,
     .minimum_zig_version = "0.17.1",
     .dependencies = .{},

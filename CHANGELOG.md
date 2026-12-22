@@ -2,6 +2,22 @@
 
 Versions 0.x may break the API. Each one says how to move to it.
 
+## 0.3: editing
+
+Everything new is under `BLK_UNSTABLE`: define it before `blinky.h` to use it. It may change until 1.0.
+
+- `blk_editor`: up to 10,000 cursors over a document, with the behaviour of Monaco. One call, `blk_editor_do`, has all
+  of its commands: moving and selecting, by letters, words, lines and columns; typing with brackets and quotes that
+  close, and indentation; deleting, copying and pasting; lines, comments and cases; and undo, which gives the cursors
+  back.
+- `blk_editor_snippet`: the templates of VS Code, with places, choices, variables and transforms.
+- `blk_editor_link`: ranges that change together, as the two names of an HTML tag.
+- `blk_document_colours`: the colours that commands read. A command that needs a line without colours answers
+  `BLK_NEEDS_TOKENS`: the app colours more lines and does it again.
+- `examples/terminal.c`: an editor for the terminal in one file.
+
+Nothing of 0.2 changed.
+
 ## 0.2: rules and Monarch
 
 - `blk_languages`: the languages of an app, made once from their grammars and shared by every document and thread.
