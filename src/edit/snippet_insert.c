@@ -176,7 +176,8 @@ static bk_slice insert_leading(const insertion *self, bk_spot place) {
     BK_ASSERT(bytes <= place.column);
     bk_slice leading = {.start = 0};
     (void)bk_snippet_copy(self->room, self->moves->reader, start, start + bytes, &leading);
-    BK_ASSERT(leading.bytes == bytes);
+    // What does not fit stops the whole snippet later.
+    BK_ASSERT(leading.bytes == bytes || self->room->result != BK_OK);
     return leading;
 }
 

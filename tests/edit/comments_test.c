@@ -273,6 +273,30 @@ static void lines_with_marks_and_without(void) {
     world_close(&wide);
 }
 
+// Between the marks of `/* */`, Monaco counts the one space for both, and one unit more goes at
+// each side. Here it is a whole letter, or none when half of it would go at the end.
+static void a_space_of_both_marks(void) {
+    static const struct {
+        const char *text;
+        uint32_t place;
+        const char *left;
+    } rows[] = {
+        {"a/* */b", 3, " "},
+        {"\xC3\xA9/* */\xC3\xB1", 4, " "},
+        {"x\xF0\x9F\x98\x80/* */\xF0\x9F\x98\x80y", 7, "x \xF0\x9F\x98\x80y"},
+        {"/* */", 2, " "},
+    };
+    for (uint32_t row = 0; row < sizeof(rows) / sizeof(rows[0]); row += 1) {
+        world wide;
+        world_open(&wide, rows[row].text, "c", 64);
+        const bk_selection place = between(0, rows[row].place, 0, rows[row].place);
+        TEST_CHECK(world_do(&wide, place, BK_DO_BLOCK_COMMENT) == BK_OK);
+        const bk_reader reader = bk_document_reader(wide.document);
+        app_text_check(&reader, rows[row].left);
+        world_close(&wide);
+    }
+}
+
 int main(void) {
     static const test_case cases[] = {
         TEST_CASE(line_comments_come_and_go),
@@ -282,6 +306,7 @@ int main(void) {
         TEST_CASE(two_toggles_change_nothing),
         TEST_CASE(the_marks_of_lines_are_aligned),
         TEST_CASE(lines_with_marks_and_without),
+        TEST_CASE(a_space_of_both_marks),
     };
     const int code = test_run(cases, sizeof(cases) / sizeof(cases[0]));
     if (languages != NULL) bk_languages_destroy(languages);

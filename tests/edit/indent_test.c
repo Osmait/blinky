@@ -405,6 +405,43 @@ static void edits_of_the_app_leave_the_added_indentation(void) {
     processed_close(&self);
 }
 
+// With its brackets gone, the whitespace after one that starts a comment is of the indentation.
+static void a_bracket_of_a_comment_leaves_its_whitespace(void) {
+    static const char *const expected[] = {"  {   a\n     ", "  {   a\n    "};
+    for (uint32_t is_plain = 0; is_plain < 2; is_plain += 1) {
+        processed self;
+        processed_open(&self, "  {   a");
+        const uint32_t kinds[][2] = {{0, is_plain == 1 ? BK_CODE_PLAIN : BK_CODE_COMMENT}};
+        const uint32_t one[] = {1};
+        processed_tokens(&self, kinds, one, 1);
+        const bk_do end = {.kind = BK_DO_LINE_END};
+        (void)bk_editor_do(&self.editor, &end);
+        processed_type(&self, "\n");
+        self.reader = bk_document_reader(self.document);
+        app_text_check(&self.reader, expected[is_plain]);
+        processed_close(&self);
+    }
+}
+
+// A line that moves is read with the brackets of its comment gone, also where the rules get its
+// text with a new indentation: `if (a)` of a comment does not indent the line after it.
+static void a_moved_line_of_a_comment_indents_nothing(void) {
+    static const char *const expected[] = {"if (a)\nx;", "if (a)\n    x;"};
+    for (uint32_t is_plain = 0; is_plain < 2; is_plain += 1) {
+        processed self;
+        processed_open(&self, "x;\nif (a)");
+        const uint32_t kinds[][2] = {
+            {0, BK_CODE_PLAIN}, {0, is_plain == 1 ? BK_CODE_PLAIN : BK_CODE_COMMENT}};
+        const uint32_t ones[] = {1, 1};
+        processed_tokens(&self, kinds, ones, 2);
+        const bk_do down = {.kind = BK_DO_MOVE_LINES, .is_down = true};
+        TEST_CHECK(bk_editor_do(&self.editor, &down).result == BK_OK);
+        self.reader = bk_document_reader(self.document);
+        app_text_check(&self.reader, expected[is_plain]);
+        processed_close(&self);
+    }
+}
+
 int main(void) {
     static const test_case cases[] = {
         TEST_CASE(indentation_as_the_settings_want),
@@ -414,6 +451,8 @@ int main(void) {
         TEST_CASE(rules_read_lines_without_those_brackets),
         TEST_CASE(the_indentation_is_normalized),
         TEST_CASE(edits_of_the_app_leave_the_added_indentation),
+        TEST_CASE(a_bracket_of_a_comment_leaves_its_whitespace),
+        TEST_CASE(a_moved_line_of_a_comment_indents_nothing),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

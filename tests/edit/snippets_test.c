@@ -232,6 +232,20 @@ static void what_does_not_fit_changes_nothing(void) {
     snippet_world_close(&world);
 }
 
+// Not even the whitespace of its line fits.
+static void a_tiny_room_changes_nothing(void) {
+    snippet_world_open(&world, "    <p>");
+    const bk_selection place = range_of(0, 4, 4);
+    (void)bk_editor_select(&world.editor, &place, 1);
+    const uint32_t text_max = world.editor.snippets.room.text_max;
+    world.editor.snippets.room.text_max = 1;
+    TEST_CHECK(insert("") == BK_LIMIT_REACHED);
+    world.editor.snippets.room.text_max = text_max;
+    check_text("    <p>");
+    TEST_CHECK(insert("$0") == BK_OK);
+    snippet_world_close(&world);
+}
+
 // A regular expression that the engine does not run is told now, and not when leaving the place.
 static void an_unknown_transform_changes_nothing(void) {
     snippet_world_open(&world, "ab");
@@ -292,6 +306,25 @@ static void the_pair_of_a_completion_is_closed(void) {
     bk_languages_destroy(languages);
 }
 
+// Leaving a place whose text grew past the room of snippets: its transform is left out.
+static void a_transform_that_does_not_fit_is_left_out(void) {
+    snippet_world_open(&world, "");
+    TEST_CHECK(insert("<${1:a}|${1/(a)/${1:/upcase}/g}>$0") == BK_OK);
+    static char large[65];
+    for (uint32_t at = 0; at + 1U < sizeof(large); at += 1) large[at] = 'a';
+    uint32_t typed = 0;
+    while (typed < world.editor.snippets.room.text_max) {
+        type(large);
+        typed += (uint32_t)sizeof(large) - 1U;
+    }
+    const uint64_t version = world.document->version;
+    // The cursor moves, and the answer says what was left out.
+    TEST_CHECK(run(BK_DO_SNIPPET_NEXT) == BK_LIMIT_REACHED);
+    TEST_CHECK(world.document->version == version);
+    TEST_CHECK(!is_open());
+    snippet_world_close(&world);
+}
+
 int main(void) {
     const test_case cases[] = {
         TEST_CASE(places_of_one_number_change_together),
@@ -308,6 +341,8 @@ int main(void) {
         TEST_CASE(each_line_gets_the_indentation),
         TEST_CASE(a_reader_only_editor_takes_none),
         TEST_CASE(the_pair_of_a_completion_is_closed),
+        TEST_CASE(a_transform_that_does_not_fit_is_left_out),
+        TEST_CASE(a_tiny_room_changes_nothing),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

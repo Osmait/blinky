@@ -712,11 +712,12 @@ static bool words_delete_one(const bk_editor *editor, const bk_word_classes *wor
     const bk_spot place = selection.place;
     BK_ASSERT(command->kind == BK_DO_WORD_DELETE_LEFT || command->kind == BK_DO_WORD_DELETE_RIGHT);
     const bk_word_way way = command->word == BK_WORD_END ? BK_WORD_END : BK_WORD_START;
-    if (bk_closing_deletes_one(editor, words->moves, selection)) {
-        *range = bk_closing_delete_range(editor, words->moves, place);
-        return true;
-    }
     if (command->kind == BK_DO_WORD_DELETE_LEFT) {
+        // The pair that the editor has just closed goes, only to this side.
+        if (bk_closing_deletes_one(editor, words->moves, selection)) {
+            *range = bk_closing_delete_range(editor, words->moves, place);
+            return true;
+        }
         return bk_words_delete_left(words, place, way, command->is_spacing, range);
     }
     return bk_words_delete_right(words, place, way, command->is_spacing, range);

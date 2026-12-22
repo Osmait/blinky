@@ -160,10 +160,11 @@ bool bk_snippet_copy(
     BK_ASSERT(start <= end);
     BK_ASSERT(end <= UINT32_MAX);
     const uint32_t bytes = (uint32_t)(end - start);
-    *value = (bk_slice){.start = room->text_count, .bytes = bytes};
+    *value = (bk_slice){.start = room->text_count, .bytes = 0};
     if (bytes == 0) return true;
     uint8_t *to = bk_snippet_reserve(room, bytes);
     if (to == NULL) return false;
+    value->bytes = bytes;
     const uint64_t copied = bk_reader_copy(reader, (bk_byte){(uint32_t)start}, to, bytes);
     BK_ASSERT(copied == bytes);
     return true;

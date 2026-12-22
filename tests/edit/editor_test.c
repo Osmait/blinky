@@ -292,6 +292,39 @@ static void a_read_only_editor_does_not_undo(void) {
     made_close(&self);
 }
 
+// `deleteRight` goes to where `cursorRight` goes: with `stickyTabStops`, over a whole stop.
+static void delete_right_goes_over_a_stop(void) {
+    made self;
+    made_open(&self, "      x", 4, 4);
+    self.editor.settings.is_sticky_tab_stops = true;
+    run(&self, BK_DO_DELETE_RIGHT);
+    text_is(&self, "  x");
+    run(&self, BK_DO_DELETE_RIGHT);
+    text_is(&self, " x");
+    self.editor.settings.is_sticky_tab_stops = false;
+    run(&self, BK_DO_DELETE_RIGHT);
+    text_is(&self, "x");
+    made_close(&self);
+}
+
+// `trimWhitespaceOnDelete`: a line break goes with the blanks after it, if both lines have text.
+static void delete_right_trims_the_next_line(void) {
+    made self;
+    made_open(&self, "a\n    b\n    \nc\n\n  d", 4, 4);
+    self.editor.settings.is_trimming_on_delete = true;
+    run(&self, BK_DO_LINE_END);
+    run(&self, BK_DO_DELETE_RIGHT);
+    text_is(&self, "ab\n    \nc\n\n  d");
+    run(&self, BK_DO_LINE_END);
+    run(&self, BK_DO_DELETE_RIGHT); // The next one has only blanks.
+    text_is(&self, "ab    \nc\n\n  d");
+    const bk_selection blank = {at(2, 0), at(2, 0)};
+    (void)bk_editor_select(&self.editor, &blank, 1);
+    run(&self, BK_DO_DELETE_RIGHT); // This one has none.
+    text_is(&self, "ab    \nc\n  d");
+    made_close(&self);
+}
+
 int main(void) {
     static const test_case cases[] = {
         TEST_CASE(spots_from_outside_are_made_valid),
@@ -304,6 +337,8 @@ int main(void) {
         TEST_CASE(enter_and_the_whitespace_it_leaves),
         TEST_CASE(undo_goes_through_the_edits_of_others),
         TEST_CASE(a_read_only_editor_does_not_undo),
+        TEST_CASE(delete_right_goes_over_a_stop),
+        TEST_CASE(delete_right_trims_the_next_line),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

@@ -53,7 +53,7 @@ bool bk_brackets_is_same_text(bk_name one, bk_name other);
 
 /// `findMatchingBracketUp`: the start of the open bracket that a closing text closes, of the last
 /// pair that has `place` inside or at an end. False if there is none, or if the tokens of a line
-/// before it are not ready: then the ask has the need. Only brackets in plain tokens count.
+/// up to its own are not ready: then the ask has the need. Only brackets in plain tokens count.
 bool bk_brackets_open_of(bk_brackets *brackets, const bk_reader *reader, bk_tokens_ask *ask,
     uint32_t close, uint64_t place, uint64_t *open);
 

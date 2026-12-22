@@ -14,6 +14,7 @@
 #include "rules/language.h"
 #include "rules/names.h"
 #include "text/blocks.h"
+#include "text/document.h"
 #include "text/letters.h"
 #include "text/positions.h"
 #include "text/reader.h"
@@ -304,6 +305,26 @@ static bool indent_has_bracket(const bk_editor *editor, bk_name copy) {
     return false;
 }
 
+// A line that the view gives a text of its own: the tokens of the virtual model of Monaco are the
+// ones of the line that it comes from, and the rules read the text of those. The copy gets it.
+// False if it is too long.
+static bool indent_given_source(
+    const bk_editor *editor, bk_line line, uint32_t from, bk_name *copy) {
+    BK_ASSERT(from == 0); // The view is only for whole lines.
+    BK_ASSERT(copy->text >= editor->lines);
+    const bk_reader reader = bk_document_reader(editor->document);
+    const bk_moves moves = {.reader = &reader, .tab_size = editor->settings.tab_size};
+    const bk_line source = indent_source(editor, line);
+    const uint32_t bytes = bk_moves_line_bytes(&moves, source);
+    if (bytes > editor->line_bytes_max) return false;
+    const bk_byte start = {bk_line_start(&reader, source).of[BK_SUM_BYTES]};
+    uint8_t *to = &editor->lines[copy->text - editor->lines];
+    const uint64_t copied = bk_reader_copy(&reader, start, to, bytes);
+    BK_ASSERT(copied == bytes);
+    copy->size = bytes;
+    return true;
+}
+
 // `getProcessedTokens`: the brackets of the language go from the parts of a copy of a line that
 // are strings, comments or regular expressions. The copy has the bytes of line `line` from `from`.
 // Its tokens are read only when it has a bracket. False if they are not ready: then the ask has the
@@ -312,7 +333,9 @@ static bool indent_process(bk_editor *editor, bk_line line, uint32_t from, bk_na
     BK_ASSERT(editor->language != BK_INDEX_NONE);
     BK_ASSERT(copy->text >= editor->lines);
     BK_ASSERT(copy->text + copy->size <= editor->lines + (3ULL * editor->line_bytes_max));
-    if (indent_is_given(editor, line) || !indent_has_bracket(editor, *copy)) return true;
+    if (indent_is_given(editor, line) && !indent_given_source(editor, line, from, copy))
+        return false;
+    if (!indent_has_bracket(editor, *copy)) return true;
     const bk_token *tokens = NULL;
     uint32_t count = 0;
     if (!bk_tokens_ask_line(&editor->ask, indent_source(editor, line).at, &tokens, &count)) {
@@ -482,14 +505,28 @@ static bool indent_rules_at(
     return true;
 }
 
-// The whitespace at the start of a line, as the rules see the line.
+// The whitespace at the start of a line, as the rules see the line. The virtual model of Monaco has
+// the line that is cut without the brackets of its comments: in `{  a` of one, what follows the
+// bracket is whitespace of the start too.
 static indent_space indent_lead(
-    const bk_editor *editor, const bk_moves *moves, bk_spot cut, uint32_t line) {
+    bk_editor *editor, const bk_moves *moves, bk_spot cut, uint32_t line) {
     BK_ASSERT(line < bk_line_count(moves->reader));
     const uint32_t blank = indent_blank(editor, moves, (bk_line){line});
-    const uint32_t bytes = line == cut.line.at && cut.column < blank ? cut.column : blank;
-    BK_ASSERT(bytes <= blank);
-    return indent_space_of(editor, moves, (bk_line){line}, bytes);
+    if (line != cut.line.at) return indent_space_of(editor, moves, (bk_line){line}, blank);
+    bk_name text;
+    const bool has_text = indent_text_of(editor, moves, cut, line, &text) &&
+                          indent_process(editor, (bk_line){line}, 0, &text);
+    if (!has_text) {
+        const uint32_t bytes = cut.column < blank ? cut.column : blank;
+        return indent_space_of(editor, moves, (bk_line){line}, bytes);
+    }
+    BK_ASSERT(text.size <= cut.column);
+    indent_space space = {.shown = 0};
+    for (uint32_t at = 0; at < text.size; at += 1) {
+        if (text.text[at] != ' ' && text.text[at] != '\t') break;
+        space = indent_space_add(&editor->settings, space, text.text[at]);
+    }
+    return space;
 }
 
 // `getPrecedingValidLine`: the first line above `below` that is neither blank nor ignored. False if
@@ -539,8 +576,10 @@ static bool indent_after_next(
     BK_ASSERT(found > 0);
     BK_ASSERT(found < bk_line_count(moves->reader));
     *taken = BK_INDEX_NONE;
-    uint32_t indents = 0;
-    if (!indent_rules_at(editor, moves, cut, found - 1U, &indents)) return false;
+    // Only here Monaco reads the text of a line as it is, with the brackets of its strings.
+    bk_name text;
+    if (!indent_text_of(editor, moves, cut, found - 1U, &text)) return false;
+    const uint32_t indents = indent_rules_of(editor, text);
     const uint32_t more_or_less = BK_LINE_INDENTS_MORE | BK_LINE_INDENTS_LESS;
     if ((indents & more_or_less) != 0 || (indents & BK_LINE_INDENTS_NEXT) == 0) return true;
     return indent_next_stop(editor, moves, cut, found - 1U, taken);
@@ -943,8 +982,13 @@ bool bk_indent_electric(bk_editor *editor, const bk_moves *moves, bk_spot place,
     }
     const bk_spot opened = bk_executor_spot(moves->reader, open);
     if (opened.line.at == place.line.at) return false;
-    // A line that Monaco would not colour gets no electric bracket.
-    if (!bk_tokens_ask_ready(&editor->ask, place.line.at)) return false;
+    // `ignoreBracketsInToken`: the place is in a string, a comment or a regular expression.
+    // A line that Monaco would not colour gets no electric bracket either.
+    const bk_token *tokens = NULL;
+    uint32_t count = 0;
+    if (!bk_tokens_ask_line(&editor->ask, place.line.at, &tokens, &count)) return false;
+    const uint32_t kind = tokens[bk_tokens_at(tokens, count, place.column)].kind;
+    if (kind == BK_CODE_STRING || kind == BK_CODE_COMMENT || kind == BK_CODE_REGEX) return false;
     const uint32_t text = bk_moves_first_text(moves, place.line);
     const uint32_t from = text == UINT32_MAX ? place.column : text;
     *typing = (bk_indent_typing){

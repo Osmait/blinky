@@ -142,6 +142,26 @@ static int32_t comment_side(const bk_moves *moves, comment_place *place) {
     return 0;
 }
 
+// `/* */` with the cursor inside gives its one space to both marks, and Monaco takes one unit of
+// what is at each side too. Here that is a byte, maybe inside of a letter: the edit goes to its
+// start, or to its end when it takes the whole letter. Half a letter is not a place.
+static void comment_letter(const bk_moves *moves, comment_place *place, bool is_end) {
+    const uint32_t bytes = bk_moves_line_bytes(moves, (bk_line){place->line});
+    BK_ASSERT(place->column >= 0);
+    BK_ASSERT(place->column <= bytes);
+    if (place->column == bytes) return;
+    const uint64_t start = bk_line_start(moves->reader, (bk_line){place->line}).of[BK_SUM_BYTES];
+    uint32_t back = 0;
+    while (!bk_reader_is_place(moves->reader, start + (uint64_t)place->column - back)) back += 1U;
+    if (back == 0) return;
+    uint32_t size = back + 1U;
+    while (!bk_reader_is_place(moves->reader, start + (uint64_t)place->column - back + size)) {
+        size += 1U;
+    }
+    BK_ASSERT(size <= 4U);
+    place->column += (is_end && size < 4U ? (int64_t)size : 0) - (int64_t)back;
+}
+
 // An edit of the range of Monaco between two places, which it puts in order. One that is empty in
 // the text, but not before, still counts.
 static void comment_edit(bk_editor *editor, const bk_moves *moves, comment_place a, comment_place b,
@@ -154,6 +174,8 @@ static void comment_edit(bk_editor *editor, const bk_moves *moves, comment_place
     if (!comment_is_before(first, last) && bytes == 0) return;
     const int32_t start_side = comment_side(moves, &first);
     const int32_t end_side = comment_side(moves, &last);
+    comment_letter(moves, &first, false);
+    comment_letter(moves, &last, true);
     const uint32_t count = editor->executor.operations_count;
     const bk_selection range = comment_range(comment_spot(first.line, (uint32_t)first.column),
         comment_spot(last.line, (uint32_t)last.column));

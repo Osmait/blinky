@@ -293,10 +293,7 @@ static bool brackets_line(brackets_scan *scan) {
     const bk_line line = {scan->line};
     scan->line += 1;
     const bk_tree_sums start = bk_line_start(scan->reader, line);
-    const uint64_t end = scan->line < scan->lines
-                             ? bk_line_start(scan->reader, (bk_line){scan->line}).of[BK_SUM_BYTES] -
-                                   1U
-                             : bk_reader_end(scan->reader).of[BK_SUM_BYTES];
+    const uint64_t end = bk_line_end(scan->reader, line).of[BK_SUM_BYTES];
     const uint64_t bytes = end - start.of[BK_SUM_BYTES];
     scan->line_start = start.of[BK_SUM_BYTES];
     scan->from = 0;
@@ -438,6 +435,10 @@ bool bk_brackets_open_of(bk_brackets *brackets, const bk_reader *reader, bk_toke
     BK_ASSERT(place <= bk_reader_end(reader).of[BK_SUM_BYTES]);
     if (brackets->texts_count == 0 || !brackets_has_text(brackets, close, true)) return false;
     brackets_scan scan = brackets_scan_open(brackets, reader, ask);
+    // Every bracket after the line of `place` starts after it, and its tokens may not be ready.
+    const bk_tree_sums sums = bk_reader_place(reader, (bk_byte){(uint32_t)place});
+    BK_ASSERT(sums.of[BK_SUM_BREAKS] < scan.lines);
+    scan.lines = (uint32_t)sums.of[BK_SUM_BREAKS] + 1U;
     uint32_t depth = 0;
     uint64_t best = UINT64_MAX;
     brackets_token token;
@@ -457,6 +458,7 @@ bool bk_brackets_open_of(bk_brackets *brackets, const bk_reader *reader, bk_toke
         brackets_consider(brackets, closed, token.end, close, place, &best);
         depth = closed;
     }
+    if (ask->has_need) return false;
     for (uint32_t index = 0; index < depth; index += 1) {
         brackets_consider(brackets, index, UINT64_MAX, close, place, &best);
     }

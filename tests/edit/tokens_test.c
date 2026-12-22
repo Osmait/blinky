@@ -323,6 +323,14 @@ static void an_electric_bracket_reads_tokens(void) {
     const bk_reader moved = bk_document_reader(self.document);
     app_text_check(&moved, "{\n}");
     world_close(&self);
+    // Inside of a string it is not electric.
+    world_open(&self, "{\n    ");
+    (void)bk_editor_select(&self.editor, &end, 1);
+    world_lines(&self, &plain, &string);
+    TEST_CHECK(world_type(&self, "}", false).result == BK_OK);
+    const bk_reader kept = bk_document_reader(self.document);
+    app_text_check(&kept, "{\n    }");
+    world_close(&self);
 }
 
 static bk_done world_enter(world *self, bool is_without_tokens) {
@@ -531,6 +539,27 @@ static void only_closing_brackets_are_electric(void) {
     }
 }
 
+// `deleteWordLeft` takes the pair that the editor has just closed, and `deleteWordRight` does not.
+static void a_word_to_the_right_leaves_its_bracket(void) {
+    for (uint32_t is_left = 0; is_left < 2; is_left += 1) {
+        world self;
+        world_open(&self, " ab");
+        self.editor.settings.close_brackets = BK_CLOSE_ALWAYS;
+        self.editor.settings.delete_closed = BK_CLOSED_AUTO;
+        const bk_token plain = {.start = 0};
+        world_tokens(&self, &plain, 1);
+        world_inserted(&self, 0, BK_CODE_PLAIN);
+        TEST_CHECK(world_type(&self, "{", false).result == BK_OK);
+        world_check(&self, "{} ab", 1);
+        const bk_do command = {
+            .kind = is_left == 1 ? BK_DO_WORD_DELETE_LEFT : BK_DO_WORD_DELETE_RIGHT,
+            .word = BK_WORD_START};
+        TEST_CHECK(bk_editor_do(&self.editor, &command).result == BK_OK);
+        world_check(&self, is_left == 1 ? " ab" : "{ab", is_left == 1 ? 0 : 1);
+        world_close(&self);
+    }
+}
+
 int main(void) {
     static const test_case cases[] = {
         TEST_CASE(a_token_holds_the_bytes_up_to_the_next),
@@ -547,6 +576,7 @@ int main(void) {
         TEST_CASE(a_pair_closes_out_of_its_kinds),
         TEST_CASE(a_pair_closes_at_each_place),
         TEST_CASE(only_closing_brackets_are_electric),
+        TEST_CASE(a_word_to_the_right_leaves_its_bracket),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

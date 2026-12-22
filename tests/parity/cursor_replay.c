@@ -176,7 +176,14 @@ static void play_do(bk_editor *editor, const bk_do *command) {
     bk_do with = *command;
     with.is_without_tokens = with.is_without_tokens || self.is_far;
     const bk_done done = bk_editor_do(editor, &with);
-    if (done.result == BK_NEEDS_TOKENS) fail("tokens that Monaco did not need");
+    if (done.result == BK_NEEDS_TOKENS) {
+        const bool is_first = !self.has_failed;
+        fail("tokens that Monaco did not need");
+        if (is_first && getenv("BLINKY_REPLAY_SHOW") != NULL) {
+            printf("    line %u column %u letter %u, command %u\n", done.need.line,
+                done.need.column, done.need.letter, (uint32_t)command->kind);
+        }
+    }
     // What a later phase brings: the test is not played, and what comes after says nothing.
     if (done.result == BK_UNSUPPORTED) self.is_unsupported = true;
     for (uint32_t index = 0; index < EDITORS_MAX && done.is_showing_find_options; index += 1) {

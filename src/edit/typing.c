@@ -713,7 +713,8 @@ static bk_selection typing_left_range(
 // `getDeleteRightRange`: up to where `deleteRight` deletes from an empty selection. With
 // `trimWhitespaceOnDelete`, from the end of a line with text to the text of the next one.
 static bk_spot typing_right_end(const bk_editor *editor, const bk_moves *moves, bk_spot place) {
-    bk_spot end = bk_moves_right_spot(moves, place);
+    const bk_cursor cursor = bk_cursor_of((bk_selection){.anchor = place, .place = place});
+    bk_spot end = bk_moves_right(moves, &cursor, false, 1).place;
     BK_ASSERT(bk_spot_compare(place, end) <= 0);
     BK_ASSERT(end.line.at <= place.line.at + 1U);
     if (!editor->settings.is_trimming_on_delete || end.line.at == place.line.at) return end;
@@ -729,7 +730,9 @@ static bk_done typing_delete(bk_editor *editor, bool is_left) {
     BK_ASSERT(editor->cursors.count > 0);
     BK_ASSERT(editor->settings.tab_size > 0);
     const bk_reader reader = bk_document_reader(editor->document);
-    const bk_moves moves = {.reader = &reader, .tab_size = editor->settings.tab_size};
+    const bk_moves moves = {.reader = &reader,
+        .tab_size = editor->settings.tab_size,
+        .is_sticky_tab_stops = editor->settings.is_sticky_tab_stops};
     const bk_edit_kind kind = is_left ? BK_EDIT_DELETING_LEFT : BK_EDIT_DELETING_RIGHT;
     // Between the two letters of a pair that the editor closed, both go, in a group of their own.
     const bool is_pair = is_left && bk_closing_deletes(editor, &moves);

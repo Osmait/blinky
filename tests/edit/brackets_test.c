@@ -353,6 +353,33 @@ static void brackets_only_in_plain_tokens(void) {
     world_close(&self);
 }
 
+// Only the lines up to the one of the place are read: the ones after it need no tokens. And if one
+// of those is not ready there is no answer, though a bracket before it may be the one.
+static void open_brackets_need_the_lines_before(void) {
+    world self;
+    world_open(&self, 64, "plaintext");
+    bk_document *document = app_document(&self.memory, "{\n}\nx", TEXT_MAX);
+    const bk_reader reader = bk_document_reader(document);
+    const bk_token all[3] = {{.has_brackets = true}, {.has_brackets = true}, {.start = 0}};
+    const uint32_t first[4] = {0, 1, 2, 3};
+    bk_tokens given = {.source = BK_TOKENS_GIVEN,
+        .version = document->version,
+        .tokens = all,
+        .line_first = first,
+        .lines_count = 2};
+    const uint32_t close = name_of(&self, "}");
+    bk_tokens_ask ask = {.tokens = &given, .document = document};
+    uint64_t open = UINT64_MAX;
+    TEST_CHECK(bk_brackets_open_of(&self.brackets, &reader, &ask, close, 3, &open));
+    TEST_CHECK(open == 0);
+    TEST_CHECK(!ask.has_need);
+    given.lines_count = 1;
+    TEST_CHECK(!bk_brackets_open_of(&self.brackets, &reader, &ask, close, 3, &open));
+    TEST_CHECK(ask.has_need && ask.need.line == 1);
+    TEST_CHECK(bk_document_destroy(document) == BK_OK);
+    world_close(&self);
+}
+
 int main(void) {
     static const test_case cases[] = {
         TEST_CASE(texts_are_the_same_without_capitals),
@@ -361,6 +388,7 @@ int main(void) {
         TEST_CASE(brackets_as_the_model_has_them),
         TEST_CASE(deep_brackets_are_text),
         TEST_CASE(brackets_only_in_plain_tokens),
+        TEST_CASE(open_brackets_need_the_lines_before),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }
