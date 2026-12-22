@@ -151,3 +151,23 @@ height, and corrects it in the cases that it knows.
 
 Asking what is on the screen measures those rows. Measuring may move what is there, and then it looks again: each turn
 measures at least one line, and there are no more of them than pixels on the screen.
+
+## Decorations
+
+| What | How much |
+| --- | --- |
+| A decoration | 40 bytes of its mark, and 16 of its own |
+
+The app says how many there may be. One more is `BK_LIMIT_REACHED`, and changes nothing. How a decoration looks is a
+number of the app: the core knows where it is, what it paints, and which one goes over another.
+
+## The pieces of a row
+
+| What | How much |
+| --- | --- |
+| A piece | 24 bytes |
+| A look of a piece | 4 bytes |
+| A mark over the row that somebody is adding | 24 bytes, and 4 more while its row is cut |
+
+They belong to the view, which cuts again only the rows that change. When there is no room for more pieces, the last one
+goes to the end of its row, so no letter is lost. What did not fit is counted.

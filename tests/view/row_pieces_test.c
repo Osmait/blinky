@@ -1,0 +1,260 @@
+#include "view/row_pieces.h"
+
+#include "base/arena.h"
+#include "base/utf8.h"
+#include "json.h"
+#include "test.h"
+
+#include <stdalign.h>
+#include <stdbool.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
+
+#define RECORD_BYTES_MAX 8192U
+#define NODES_MAX 2048U
+#define TEXT_MAX 256U
+#define LIST_MAX 64U
+
+static alignas(BK_ARENA_ALIGNMENT_BYTES_MAX) uint8_t memory_of_pieces[65536];
+static char record_text[RECORD_BYTES_MAX];
+static json_node nodes[NODES_MAX];
+
+static bk_row_pieces pieces_open(uint32_t items, uint32_t looks, uint32_t marks) {
+    bk_arena arena = bk_arena_open(memory_of_pieces, sizeof(memory_of_pieces));
+    const bk_row_pieces_limits limits = {
+        .items_max = items, .looks_max = looks, .marks_max = marks};
+    return bk_row_pieces_create(&arena, &limits);
+}
+
+static int64_t number(const json *record, uint32_t list, uint32_t index) {
+    int64_t value = 0;
+    TEST_CHECK(json_integer(record, json_item(record, list, index), &value));
+    return value;
+}
+
+// From a unit of UTF-16 to a byte.
+static uint32_t byte_of(const char *text, int64_t units) {
+    const uint32_t bytes = (uint32_t)strlen(text);
+    uint32_t at = 0;
+    int64_t left = units;
+    while (left > 0) {
+        TEST_CHECK(at < bytes);
+        const uint32_t letter = bk_utf8_letter_bytes((const uint8_t *)&text[at], bytes - at);
+        left -= letter == 4 ? 2 : 1;
+        at += letter;
+    }
+    TEST_CHECK(left == 0);
+    return at;
+}
+
+static bool flag_of(const json *record, const char *key) {
+    return nodes[json_member(record, 0, key)].kind == JSON_TRUE;
+}
+
+// The kinds of `InlineDecorationType`.
+static bk_row_mark_kind kind_of(int64_t kind) {
+    if (kind == 1) return BK_ROW_MARK_BEFORE;
+    if (kind == 2) return BK_ROW_MARK_AFTER;
+    return kind == 4 ? BK_ROW_MARK_WIDTH : BK_ROW_MARK_TEXT;
+}
+
+static void piece_check(
+    const bk_row_pieces *pieces, const bk_row_piece *piece, const json *record, uint32_t expected) {
+    const int64_t token = number(record, expected, 1);
+    if (token == -2) {
+        TEST_CHECK((piece->flags & BK_PIECE_CONTROL) != 0);
+    } else if (token == -1) {
+        TEST_CHECK(piece->token == BK_PIECE_NO_TOKEN);
+    } else {
+        TEST_CHECK((piece->flags & (BK_PIECE_CONTROL | BK_PIECE_BLANKS)) == 0);
+        TEST_CHECK(piece->token == (uint32_t)token);
+    }
+    const uint32_t looks = json_item(record, expected, 2);
+    uint32_t count = 0;
+    for (; json_item(record, looks, count) != JSON_NONE; count += 1) {
+        bool is_there = false;
+        for (uint32_t index = 0; index < piece->looks_count; index += 1) {
+            is_there = is_there || pieces->looks[piece->looks + index] ==
+                                       (uint32_t)number(record, looks, count);
+        }
+        TEST_CHECK(is_there);
+    }
+    TEST_CHECK(count == piece->looks_count);
+}
+
+static void record_check(bk_row_pieces *pieces, const json *record) {
+    static char text[TEXT_MAX];
+    memset(text, 0, sizeof(text));
+    TEST_CHECK(json_text(record, json_member(record, 0, "text"), text, sizeof(text)) < TEXT_MAX);
+    uint32_t tokens[LIST_MAX] = {0};
+    bk_row_range selected[LIST_MAX] = {{.start = 0}};
+    int64_t blanks = 0;
+    TEST_CHECK(json_integer(record, json_member(record, 0, "blanks"), &blanks));
+    bk_row_text row = {.text = (const uint8_t *)text,
+        .bytes = (uint32_t)strlen(text),
+        .tokens = tokens,
+        .selected = selected,
+        .blanks = (bk_blanks)blanks,
+        .is_control_shown = flag_of(record, "control"),
+        .has_more = flag_of(record, "more")};
+    uint32_t list = json_member(record, 0, "tokens");
+    for (; json_item(record, list, row.tokens_count) != JSON_NONE; row.tokens_count += 1) {
+        TEST_CHECK(row.tokens_count < LIST_MAX);
+        tokens[row.tokens_count] = byte_of(text, number(record, list, row.tokens_count));
+    }
+    list = json_member(record, 0, "selected");
+    for (; json_item(record, list, row.selected_count) != JSON_NONE; row.selected_count += 1) {
+        TEST_CHECK(row.selected_count < LIST_MAX);
+        const uint32_t item = json_item(record, list, row.selected_count);
+        selected[row.selected_count] = (bk_row_range){
+            .start = byte_of(text, number(record, item, 0)),
+            .end = byte_of(text, number(record, item, 1))};
+    }
+    list = json_member(record, 0, "marks");
+    for (uint32_t index = 0; json_item(record, list, index) != JSON_NONE; index += 1) {
+        const uint32_t item = json_item(record, list, index);
+        const bk_row_mark mark = {.range = {.start = byte_of(text, number(record, item, 0)),
+                                      .end = byte_of(text, number(record, item, 1))},
+            .look = (uint32_t)number(record, item, 2),
+            .kind = kind_of(number(record, item, 3))};
+        bk_row_pieces_mark(pieces, &mark);
+    }
+    const uint32_t first = pieces->items_count;
+    const uint32_t count = bk_row_pieces_add(pieces, &row);
+    list = json_member(record, 0, "pieces");
+    uint32_t start = 0;
+    for (uint32_t index = 0; index < count; index += 1) {
+        const bk_row_piece *piece = &pieces->items[first + index];
+        const uint32_t item = json_item(record, list, index);
+        TEST_CHECK(item != JSON_NONE);
+        TEST_CHECK(piece->range.start == start);
+        TEST_CHECK(piece->range.end == byte_of(text, number(record, item, 0)));
+        piece_check(pieces, piece, record, item);
+        start = piece->range.end;
+    }
+    TEST_CHECK(start == row.bytes);
+    TEST_CHECK(json_item(record, list, count) == JSON_NONE);
+}
+
+static void the_rows_of_monaco(void) {
+    FILE *file = fopen(TEST_PARITY_FOLDER "/recorded/rows.jsonl", "r");
+    TEST_CHECK(file != NULL);
+    bk_row_pieces pieces = pieces_open(512, 1024, 16);
+    uint32_t count = 0;
+    while (fgets(record_text, sizeof(record_text), file) != NULL) {
+        json record = {.text = record_text,
+            .text_bytes = (uint32_t)strlen(record_text),
+            .nodes = nodes,
+            .nodes_max = NODES_MAX};
+        TEST_CHECK(json_parse(&record));
+        // Some rows together, as in a screen.
+        if (count % 4U == 0) bk_row_pieces_clear(&pieces);
+        record_check(&pieces, &record);
+        TEST_CHECK(pieces.left_out == 0);
+        count += 1;
+    }
+    TEST_CHECK(fclose(file) == 0);
+    TEST_CHECK(count == 4000);
+}
+
+static bk_row_mark mark_text(uint32_t start, uint32_t end, uint32_t look, int32_t order) {
+    return (bk_row_mark){.range = {.start = start, .end = end},
+        .look = look,
+        .order = order,
+        .kind = BK_ROW_MARK_TEXT};
+}
+
+static void looks_go_by_their_order(void) {
+    bk_row_pieces pieces = pieces_open(8, 8, 4);
+    static const uint32_t tokens[] = {6};
+    const bk_row_text row = {
+        .text = (const uint8_t *)"abcdef", .bytes = 6, .tokens = tokens, .tokens_count = 1};
+    const bk_row_mark marks[] = {mark_text(0, 6, 10, 5), mark_text(1, 4, 11, -5),
+        mark_text(2, 3, 12, 0), mark_text(2, 6, 13, 0)};
+    for (uint32_t index = 0; index < 4; index += 1) bk_row_pieces_mark(&pieces, &marks[index]);
+    TEST_CHECK(bk_row_pieces_add(&pieces, &row) == 5);
+    TEST_CHECK(pieces.items[2].looks_count == 4);
+    static const uint32_t expected[] = {11, 12, 13, 10};
+    for (uint32_t index = 0; index < 4; index += 1) {
+        TEST_CHECK(pieces.looks[pieces.items[2].looks + index] == expected[index]);
+    }
+    // Seven looks in the first three pieces, so of the five of the others only one has room.
+    TEST_CHECK(pieces.items[3].looks_count == 1);
+    TEST_CHECK(pieces.left_out == 4);
+    TEST_CHECK(pieces.items[4].looks_count == 0);
+}
+
+static void what_does_not_fit_loses_no_letters(void) {
+    bk_row_pieces pieces = pieces_open(3, 8, 2);
+    static const uint32_t tokens[] = {1, 2, 3, 4, 5, 6};
+    const bk_row_text row = {
+        .text = (const uint8_t *)"abcdef", .bytes = 6, .tokens = tokens, .tokens_count = 6};
+    TEST_CHECK(bk_row_pieces_add(&pieces, &row) == 3);
+    TEST_CHECK(pieces.items[2].range.end == 6);
+    TEST_CHECK(pieces.left_out == 3);
+    // Not even one for this row, and the row before it does not take its letters.
+    static const uint32_t longer_tokens[] = {8};
+    const bk_row_text longer = {.text = (const uint8_t *)"abcdefgh",
+        .bytes = 8,
+        .tokens = longer_tokens,
+        .tokens_count = 1};
+    TEST_CHECK(bk_row_pieces_add(&pieces, &longer) == 0);
+    TEST_CHECK(pieces.items[2].range.end == 6);
+    bk_row_pieces_clear(&pieces);
+    TEST_CHECK(pieces.left_out == 0);
+    const bk_row_mark mark = mark_text(0, 6, 1, 0);
+    for (uint32_t index = 0; index < 3; index += 1) bk_row_pieces_mark(&pieces, &mark);
+    TEST_CHECK(pieces.left_out == 1);
+    const bk_row_mark empty = mark_text(3, 3, 1, 0);
+    bk_row_pieces_mark(&pieces, &empty);
+    TEST_CHECK(pieces.left_out == 1);
+}
+
+static uint32_t letter_write(uint32_t point, uint8_t letter[4]) {
+    TEST_CHECK(point < 0x10000U);
+    if (point < 0x80U) {
+        letter[0] = (uint8_t)point;
+        return 1;
+    }
+    const uint8_t last = (uint8_t)(0x80U | (point & 0x3FU));
+    if (point < 0x800U) {
+        letter[0] = (uint8_t)(0xC0U | (point >> 6U));
+        letter[1] = last;
+        return 2;
+    }
+    letter[0] = (uint8_t)(0xE0U | (point >> 12U));
+    letter[1] = (uint8_t)(0x80U | ((point >> 6U) & 0x3FU));
+    letter[2] = last;
+    return 3;
+}
+
+// The ones that turn the text around can make a code look like another.
+static void letters_that_hide_code_are_shown(void) {
+    static const uint32_t points[] = {0x061C, 0x200E, 0x200F, 0x202A, 0x202E, 0x2066, 0x2069, 0x01,
+        0x1F, 0x7F, // Shown.
+        0x061B, 0x200D, 0x2010, 0x2029, 0x202F, 0x2065, 0x206A, '\t', '~'};
+    bk_row_pieces pieces = pieces_open(4, 4, 4);
+    for (uint32_t index = 0; index < sizeof(points) / sizeof(points[0]); index += 1) {
+        uint8_t letter[4] = {0};
+        const uint32_t tokens[] = {letter_write(points[index], letter)};
+        const bk_row_text row = {.text = letter,
+            .bytes = tokens[0],
+            .tokens = tokens,
+            .tokens_count = 1,
+            .is_control_shown = true};
+        bk_row_pieces_clear(&pieces);
+        TEST_CHECK(bk_row_pieces_add(&pieces, &row) == 1);
+        TEST_CHECK(pieces.items[0].flags == (index < 10U ? BK_PIECE_CONTROL : 0U));
+    }
+}
+
+int main(void) {
+    static const test_case cases[] = {
+        TEST_CASE(the_rows_of_monaco),
+        TEST_CASE(looks_go_by_their_order),
+        TEST_CASE(what_does_not_fit_loses_no_letters),
+        TEST_CASE(letters_that_hide_code_are_shown),
+    };
+    return test_run(cases, sizeof(cases) / sizeof(cases[0]));
+}

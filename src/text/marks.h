@@ -90,6 +90,8 @@ void bk_marks_detach(bk_marks *marks, bk_document *document);
 /// `BK_LIMIT_REACHED` if there are already `count_max`.
 bk_result bk_marks_add(bk_marks *marks, const bk_mark_options *options, bk_mark *added);
 void bk_marks_remove(bk_marks *marks, bk_mark mark);
+/// Another range, and all the rest. It is still the same mark.
+void bk_marks_change(bk_marks *marks, bk_mark mark, const bk_mark_options *options);
 void bk_marks_clear(bk_marks *marks);
 
 /// Whether it was added and not removed.

@@ -132,6 +132,11 @@ else()
   blinky_test(scroll_test tests/view/scroll_test.c tools/json/json.c tests/text/app.c
     tests/text/document_check.c)
   target_include_directories(scroll_test PRIVATE tools/json)
+  blinky_test(decorations_test tests/view/decorations_test.c tools/json/json.c tests/text/app.c
+    tests/text/document_check.c)
+  target_include_directories(decorations_test PRIVATE tools/json)
+  blinky_test(row_pieces_test tests/view/row_pieces_test.c tools/json/json.c)
+  target_include_directories(row_pieces_test PRIVATE tools/json)
   blinky_test(heights_test tests/view/heights_test.c)
   blinky_test(hints_test tests/view/hints_test.c tests/text/app.c tests/text/document_check.c)
   blinky_test(line_walk_test tests/view/line_walk_test.c tools/json/json.c tests/text/app.c

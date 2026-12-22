@@ -449,6 +449,20 @@ void bk_marks_remove(bk_marks *marks, bk_mark mark) {
     marks->count -= 1;
 }
 
+void bk_marks_change(bk_marks *marks, bk_mark mark, const bk_mark_options *options) {
+    BK_ASSERT(options->range.start <= options->range.end);
+    BK_ASSERT((options->flags & ~BK_MARK_FLAGS) == 0);
+    BK_ASSERT(marks->touched == NONE);
+    const uint32_t index = mark_index(marks, mark);
+    marks_take_out(marks, index);
+    bk_mark_node *node = mark_at(marks, index);
+    node->start = options->range.start;
+    node->end = options->range.end;
+    node->value = options->value;
+    node->flags = options->flags;
+    marks_insert(marks, index);
+}
+
 void bk_marks_clear(bk_marks *marks) {
     BK_ASSERT(marks->touched == NONE);
     marks->free_first = NONE;

@@ -153,6 +153,22 @@ static void model_add(model *self, source *from) {
     self->count += 1;
 }
 
+static void model_change(model *self, source *from) {
+    if (self->count == 0) return;
+    model_mark *mark = &self->list[source_take(from, self->count)];
+    const uint32_t start = model_place(self, from, 0, UINT8_MAX);
+    const uint32_t end = model_place(self, from, start, 2U * MODEL_NEAR_BYTES);
+    self->values += 1;
+    const bk_mark_options options = {.range = {.start = start, .end = end},
+        .flags = source_take(from, BK_MARK_FLAGS + 1U),
+        .value = self->values};
+    bk_marks_change(&self->marks, mark->mark, &options);
+    mark->start = model_units(self, start);
+    mark->end = model_units(self, end);
+    mark->flags = options.flags;
+    mark->value = options.value;
+}
+
 static void model_remove(model *self, source *from) {
     if (self->count == 0) return;
     const uint32_t index = source_take(from, self->count);
@@ -234,6 +250,8 @@ static void model_step(model *self, source *from) {
         if (bk_document_undo(self->document, &answer) == BK_OK) model_follow(self, false);
     } else if (action < 19) {
         if (bk_document_redo(self->document, &answer) == BK_OK) model_follow(self, false);
+    } else if (action < 21) {
+        model_change(self, from);
     } else {
         model_edit(self, from);
     }

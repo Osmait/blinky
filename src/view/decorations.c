@@ -1,0 +1,117 @@
+#include "view/decorations.h"
+
+#include "base/arena.h"
+#include "base/assert.h"
+#include "base/result.h"
+#include "text/marks.h"
+
+#include <stdalign.h>
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+
+bk_decorations bk_decorations_create(bk_arena *arena, uint32_t count_max) {
+    BK_ASSERT(arena != NULL);
+    BK_ASSERT(count_max <= BK_MARKS_MAX);
+    return (bk_decorations){
+        .marks = bk_marks_create(arena, count_max),
+        .entries = bk_arena_take(
+            arena, (uint64_t)count_max * sizeof(bk_decoration), alignof(bk_decoration)),
+    };
+}
+
+bk_result bk_decorations_attach(bk_decorations *decorations, bk_document *document) {
+    BK_ASSERT(document != NULL);
+    BK_ASSERT(decorations->marks.count == 0);
+    return bk_marks_attach(&decorations->marks, document);
+}
+
+void bk_decorations_detach(bk_decorations *decorations, bk_document *document) {
+    BK_ASSERT(document != NULL);
+    bk_marks_detach(&decorations->marks, document);
+    bk_marks_clear(&decorations->marks);
+    decorations->version += 1;
+    BK_ASSERT(decorations->marks.count == 0);
+}
+
+static bk_mark_options mark_options(const bk_decoration_options *options) {
+    const bk_decoration *decoration = &options->decoration;
+    BK_ASSERT((decoration->paint & ~BK_PAINT_ALL) == 0);
+    BK_ASSERT((decoration->flags & ~BK_DECORATION_FLAGS) == 0);
+    return (bk_mark_options){.range = options->range, .flags = options->marks};
+}
+
+bk_result bk_decorations_add(
+    bk_decorations *decorations, const bk_decoration_options *options, bk_mark *added) {
+    BK_ASSERT(added != NULL);
+    const bk_mark_options mark = mark_options(options);
+    const bk_result result = bk_marks_add(&decorations->marks, &mark, added);
+    if (result != BK_OK) return result;
+    BK_ASSERT(added->index < decorations->marks.count_max);
+    decorations->entries[added->index] = options->decoration;
+    decorations->version += 1;
+    return BK_OK;
+}
+
+void bk_decorations_remove(bk_decorations *decorations, bk_mark decoration) {
+    BK_ASSERT(bk_marks_is_used(&decorations->marks, decoration));
+    BK_ASSERT(decorations->version < UINT64_MAX);
+    bk_marks_remove(&decorations->marks, decoration);
+    decorations->version += 1;
+}
+
+void bk_decorations_change(
+    bk_decorations *decorations, bk_mark decoration, const bk_decoration_options *options) {
+    BK_ASSERT(bk_marks_is_used(&decorations->marks, decoration));
+    BK_ASSERT(decorations->version < UINT64_MAX);
+    const bk_mark_options mark = mark_options(options);
+    bk_marks_change(&decorations->marks, decoration, &mark);
+    decorations->entries[decoration.index] = options->decoration;
+    decorations->version += 1;
+}
+
+void bk_decorations_clear(bk_decorations *decorations, uint32_t owner) {
+    bk_marks *marks = &decorations->marks;
+    BK_ASSERT(marks->count_top <= marks->count_max);
+    BK_ASSERT(decorations->version < UINT64_MAX);
+    for (uint32_t index = 0; index < marks->count_top; index += 1) {
+        const bk_mark mark = {.index = index, .age = marks->nodes[index].age};
+        if (!bk_marks_is_used(marks, mark)) continue;
+        if (decorations->entries[index].owner == owner) bk_marks_remove(marks, mark);
+    }
+    decorations->version += 1;
+}
+
+bk_decoration bk_decorations_get(const bk_decorations *decorations, bk_mark decoration) {
+    BK_ASSERT(bk_marks_is_used(&decorations->marks, decoration));
+    BK_ASSERT(decoration.index < decorations->marks.count_max);
+    return decorations->entries[decoration.index];
+}
+
+bk_decorations_walk bk_decorations_search(
+    const bk_decorations *decorations, bk_mark_range range, const bk_decorations_filter *filter) {
+    BK_ASSERT((filter->paint & ~BK_PAINT_ALL) == 0);
+    BK_ASSERT((filter->without & ~BK_DECORATION_FLAGS) == 0);
+    return (bk_decorations_walk){
+        .marks = bk_marks_search(&decorations->marks, range), .filter = *filter};
+}
+
+bool bk_decorations_next(
+    const bk_decorations *decorations, bk_decorations_walk *walk, bk_decoration_found *found) {
+    const bk_decorations_filter *filter = &walk->filter;
+    bk_mark_found mark;
+    while (bk_marks_next(&decorations->marks, &walk->marks, &mark)) {
+        BK_ASSERT(mark.mark.index < decorations->marks.count_max);
+        const bk_decoration *entry = &decorations->entries[mark.mark.index];
+        const bool is_of_another = filter->owner != 0 && entry->owner != 0 &&
+                                   entry->owner != filter->owner;
+        if (is_of_another) continue;
+        if ((entry->paint & filter->paint) == 0) continue;
+        if ((entry->flags & filter->without) != 0) continue;
+        *found = (bk_decoration_found){
+            .mark = mark.mark, .range = mark.range, .decoration = *entry};
+        BK_ASSERT(found->range.start <= found->range.end);
+        return true;
+    }
+    return false;
+}

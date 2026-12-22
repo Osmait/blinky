@@ -89,6 +89,8 @@ set(blinky_sources
   src/view/line_walk.c
   src/view/projection.c
   src/view/scroll.c
+  src/view/decorations.c
+  src/view/row_pieces.c
   src/view/spans.c
   src/view/vertical.c
   src/view/wrapping.c
