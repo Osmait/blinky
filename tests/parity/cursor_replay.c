@@ -13,6 +13,7 @@
 #include "edit/executor.h"
 #include "edit/moves.h"
 #include "edit/occurrences.h"
+#include "edit/reveals.h"
 #include "edit/snippet.h"
 #include "edit/snippet_insert.h"
 #include "edit/snippet_session.h"
@@ -104,6 +105,9 @@ typedef struct editor_slot {
     uint32_t highlights;  // How many times a command asked find to show its options.
     bool is_find_loading; // Find was made, and the app gives it what it saved.
     replay_view view;     // Every editor has one, so all the tests go by its rows.
+    uint32_t cursors;     // The last list of the test with its cursors, or JSON_NONE.
+    bool is_selected;     // The last step put its selections.
+    bk_reveal shown;      // What the last step left on the screen, until a step says what it is.
 } editor_slot;
 
 typedef struct reason {
@@ -270,8 +274,11 @@ static void play_do(bk_editor *editor, const bk_do *command) {
     }
     // What a later phase brings: the test is not played, and what comes after says nothing.
     if (done.result == BK_UNSUPPORTED) self.is_unsupported = true;
-    for (uint32_t index = 0; index < EDITORS_MAX && done.is_showing_find_options; index += 1) {
-        if (&self.editors[index].editor == editor) self.editors[index].highlights += 1;
+    for (uint32_t index = 0; index < EDITORS_MAX; index += 1) {
+        editor_slot *slot = &self.editors[index];
+        if (&slot->editor != editor) continue;
+        if (done.is_showing_find_options) slot->highlights += 1;
+        slot->shown = done.reveal;
     }
     self.last = done.result;
 }
@@ -920,7 +927,7 @@ static const char *const outcomes[] = {"text", "newline_is", "indentation", "lan
     "language", "cursors", "model", "dispose", "select", "type", "undo", "redo", "input_mode",
     "paste", "cut", "shift", "composing", "compose", "model_edits", "set", "newline", "edits",
     "threw", "find", "text_focus", "focus", "contribute", "snippet", "session", "hide", "screen",
-    "hints"};
+    "hints", "reveals"};
 
 // `EditorAutoIndentStrategy`, in its order.
 static const bk_indent_level level_of[] = {
@@ -982,7 +989,7 @@ static bool made_read(
 static bool step_is_state(const json *record, uint32_t kind) {
     static const char *const states[] = {"text", "tokens", "line_tokens", "complete", "far",
         "inserted", "cursors", "newline_is", "indentation", "language_is", "colours", "find_is",
-        "snippet_is", "session_is"};
+        "snippet_is", "session_is", "reveals"};
     for (uint32_t index = 0; index < sizeof(states) / sizeof(states[0]); index += 1) {
         if (json_is_text(record, kind, states[index])) return true;
     }
@@ -1118,18 +1125,25 @@ static void text_show(const char *name, const uint8_t *text, uint32_t size) {
     (void)fprintf(stderr, "]\n");
 }
 
-static void text_check(const model *of) {
-    static uint8_t text[TEXT_BYTES_MAX];
+static uint8_t seen[TEXT_BYTES_MAX]; // Of the last model that was looked at.
+static uint64_t seen_bytes;
+
+// Whether the text is the one that the test said last.
+static bool text_is(const model *of) {
     const bk_reader reader = bk_document_reader(of->document);
-    const uint64_t size = bk_reader_copy(&reader, (bk_byte){0}, text, TEXT_BYTES_MAX);
-    if (size != of->expected_bytes || memcmp(text, of->expected, (size_t)size) != 0) {
+    seen_bytes = bk_reader_copy(&reader, (bk_byte){0}, seen, TEXT_BYTES_MAX);
+    return seen_bytes == of->expected_bytes && memcmp(seen, of->expected, (size_t)seen_bytes) == 0;
+}
+
+static void text_check(const model *of) {
+    if (!text_is(of)) {
         const bool is_first = !self.has_failed;
         fail("the text");
         // To look at a failure: both texts.
         if (is_first && getenv("BLINKY_REPLAY_SHOW") != NULL) {
             (void)fflush(stdout);
             text_show("want", (const uint8_t *)of->expected, of->expected_bytes);
-            text_show("have", text, (uint32_t)size);
+            text_show("have", seen, (uint32_t)seen_bytes);
         }
     }
 }
@@ -1388,6 +1402,7 @@ static void editor_step(const json *record, uint32_t step) {
                            json_member(record, options, "hasTextFocus") == JSON_NONE ||
                            flag_of(record, options, "hasTextFocus");
     slot->highlights = 0;
+    slot->cursors = JSON_NONE;
     bk_editor_text_focus(&slot->editor, has_focus);
     bk_editor_focus(&slot->editor, has_focus);
 }
@@ -1480,11 +1495,11 @@ static void select_step(const json *record, uint32_t step) {
         count += 1;
     }
     if (count > 0) (void)bk_editor_select(&slot->editor, selections, count);
+    slot->is_selected = true;
 }
 
-static void cursors_step(const json *record, uint32_t step) {
-    editor_slot *slot = editor_of(record, step);
-    const uint32_t list = at(record, step, 2);
+static void cursors_check(const json *record, editor_slot *slot) {
+    const uint32_t list = slot->cursors;
     const uint32_t count = bk_editor_selections(&slot->editor, selections, CURSORS_MAX);
     if (count != record->nodes[list].count) {
         fail("how many cursors");
@@ -1506,6 +1521,104 @@ static void cursors_step(const json *record, uint32_t step) {
             return;
         }
         index += 1;
+    }
+}
+
+// What is shown -----------------------------------------------------------------------------------
+
+// The cursor that is above the others, or below.
+static bk_selection cursor_most(uint32_t count, bool is_top) {
+    bk_selection most = selections[0];
+    for (uint32_t index = 1; index < count; index += 1) {
+        const int32_t order = bk_spot_compare(selections[index].place, most.place);
+        if (is_top ? order < 0 : order > 0) most = selections[index];
+    }
+    return most;
+}
+
+static bool range_is(
+    const json *record, uint32_t item, const bk_editor *editor, bk_spot first, bk_spot last) {
+    int64_t got[4];
+    spot_write(editor, first, &got[0], &got[1]);
+    spot_write(editor, last, &got[2], &got[3]);
+    for (uint32_t part = 0; part < 4; part += 1) {
+        if (got[part] != number(record, at(record, item, part))) return false;
+    }
+    return true;
+}
+
+// `reveals`: without space around it, where, also sideways, whether it is a list of selections, and
+// the list.
+static bool reveal_is(const json *record, uint32_t step, editor_slot *slot) {
+    const bk_reveal *shown = &slot->shown;
+    if (shown->what == BK_REVEAL_NOTHING) return false;
+    if (flag_at(record, step, 2) != shown->is_minimal) return false;
+    if (number(record, at(record, step, 3)) != (shown->is_centered ? 2 : 0)) return false;
+    if (flag_at(record, step, 4) == shown->is_vertical) return false;
+    const uint32_t count = bk_editor_selections(&slot->editor, selections, CURSORS_MAX);
+    const uint32_t list = at(record, step, 6);
+    const bool is_all = shown->what == BK_REVEAL_CURSORS && count > 1;
+    if (flag_at(record, step, 5) != is_all) return false;
+    if (record->nodes[list].count != (is_all ? count : 1U)) return false;
+    for (uint32_t index = 0; is_all && index < count; index += 1) {
+        const bk_selection *one = &selections[index];
+        if (!range_is(record, at(record, list, index), &slot->editor, bk_selection_first(one),
+                bk_selection_last(one))) {
+            return false;
+        }
+    }
+    if (is_all) return true;
+    bk_selection one = selections[0];
+    if (shown->what == BK_REVEAL_TOP) one = cursor_most(count, true);
+    if (shown->what == BK_REVEAL_BOTTOM) one = cursor_most(count, false);
+    if (shown->what == BK_REVEAL_RANGE) one = shown->range;
+    if (shown->what != BK_REVEAL_RANGE) one.anchor = one.place;
+    return range_is(record, at(record, list, 0), &slot->editor, bk_selection_first(&one),
+        bk_selection_last(&one));
+}
+
+static void cursors_step(const json *record, uint32_t step) {
+    editor_slot *slot = editor_of(record, step);
+    slot->cursors = at(record, step, 2);
+    cursors_check(record, slot);
+}
+
+// The record only says what changes, so before another step everything is as it said last.
+static void same_check(const json *record) {
+    for (uint32_t index = 0; index < MODELS_MAX && !self.has_failed; index += 1) {
+        model *of = &self.models[index];
+        if (of->document != NULL && !of->is_new) text_check(of);
+    }
+    for (uint32_t index = 0; index < EDITORS_MAX && !self.has_failed; index += 1) {
+        editor_slot *slot = &self.editors[index];
+        const bool is_on = slot->memory != NULL && slot->model->document != NULL;
+        if (!is_on || slot->cursors == JSON_NONE) continue;
+        bk_editor_follow(&slot->editor);
+        cursors_check(record, slot);
+    }
+}
+
+static void reveals_step(const json *record, uint32_t step) {
+    editor_slot *slot = editor_of(record, step);
+    // `restoreState` is a selection and then a call to show it, which are two calls of the app
+    // here.
+    if (slot->is_selected) slot->shown.what = BK_REVEAL_CURSORS;
+    const bool is_right = reveal_is(record, step, slot);
+    if (!is_right && !self.has_failed && getenv("BLINKY_REPLAY_SHOW") != NULL) {
+        printf("shows %u, minimal %d, centered %d\n", (uint32_t)slot->shown.what,
+            slot->shown.is_minimal, slot->shown.is_centered);
+    }
+    if (!is_right) fail("what is shown");
+    slot->shown = (bk_reveal){.what = BK_REVEAL_NOTHING};
+}
+
+// Before another step: the last one showed nothing that Monaco did not.
+static void reveals_end(void) {
+    for (uint32_t index = 0; index < EDITORS_MAX; index += 1) {
+        editor_slot *slot = &self.editors[index];
+        slot->is_selected = false;
+        if (slot->shown.what != BK_REVEAL_NOTHING) fail("something is shown");
+        slot->shown = (bk_reveal){.what = BK_REVEAL_NOTHING};
     }
 }
 
@@ -1768,7 +1881,14 @@ static void model_undo_step(const json *record, uint32_t step, bool is_redo) {
     // The editors of Monaco hear of each change when it happens.
     for (uint32_t index = 0; index < EDITORS_MAX; index += 1) {
         editor_slot *slot = &self.editors[index];
-        if (slot->memory != NULL && slot->model == of) bk_editor_follow(&slot->editor);
+        if (slot->memory == NULL || slot->model != of) continue;
+        bk_editor_follow(&slot->editor);
+        if (slot->editor.is_restored) slot->shown.what = BK_REVEAL_CURSORS;
+        slot->editor.is_restored = false;
+        // Monaco does nothing when the whole group leaves the text as it is (`DIVERGENCES.md`).
+        if (result != BK_OK || !text_is(of)) continue;
+        slot->shown.what = BK_REVEAL_NOTHING;
+        slot->cursors = JSON_NONE;
     }
 }
 
@@ -2107,6 +2227,7 @@ static void session_step(const json *record, uint32_t step) {
     }
     if (done.result != BK_OK || !is_in) fail("a session that could not go on");
     self.last = done.result;
+    editor_of(record, step)->shown = done.reveal;
     bk_editor_settle(editor);
 }
 
@@ -2292,6 +2413,8 @@ static void step_trace(void) {
 static void step_play(const json *record, uint32_t step) {
     const uint32_t kind = at(record, step, 0);
     const bool is_state = step_is_state(record, kind);
+    if (!is_state) reveals_end();
+    if (!is_state) same_check(record);
     if (!is_state) tokens_give();
     for (uint32_t index = 0; index < EDITORS_MAX && !is_state; index += 1) {
         editor_slot *slot = &self.editors[index];
@@ -2302,6 +2425,7 @@ static void step_play(const json *record, uint32_t step) {
     if (json_is_text(record, kind, "complete")) complete_step(record, step);
     if (json_is_text(record, kind, "far")) far_step(record, step);
     if (json_is_text(record, kind, "inserted")) inserted_step(record, step);
+    if (json_is_text(record, kind, "reveals")) reveals_step(record, step);
     step_act(record, step, kind);
     if (getenv("BLINKY_REPLAY_TRACE") != NULL) step_trace();
     // The answers and the lines read were for that step.
@@ -2384,6 +2508,8 @@ static void test_play(const json *record, totals *counts) {
         step_play(record, step);
         self.step += 1;
     }
+    reveals_end();
+    same_check(record);
     for (uint32_t index = 0; index < EDITORS_MAX; index += 1) editor_close(&self.editors[index]);
     for (uint32_t index = 0; index < MODELS_MAX; index += 1) model_close(&self.models[index]);
     languages_close();

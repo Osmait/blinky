@@ -23,6 +23,7 @@
 #include "edit/moves.h"
 #include "edit/occurrences.h"
 #include "edit/paste.h"
+#include "edit/reveals.h"
 #include "edit/rows.h"
 #include "edit/shift.h"
 #include "edit/snippet_session.h"
@@ -92,11 +93,8 @@ bk_editor bk_editor_create(bk_arena *arena, const bk_editor_options *options) {
             arena, sizeof(uint32_t) * 2U * (uint64_t)options->cursors_max, alignof(uint32_t)),
         .cursor_undo = bk_cursor_stack_create(arena, options->cursor_undo_selections_max),
         .cursor_redo = bk_cursor_stack_create(arena, options->cursor_undo_selections_max),
-        .cursor_before = options->cursor_undo_selections_max == 0
-                             ? NULL
-                             : bk_arena_take(arena,
-                                   sizeof(bk_selection) * (uint64_t)options->cursors_max,
-                                   alignof(bk_selection)),
+        .cursor_before = bk_arena_take(
+            arena, sizeof(bk_selection) * (uint64_t)options->cursors_max, alignof(bk_selection)),
         .cursor_before_count = 0,
         .cursor_version = options->document->version,
         .last_edit = BK_EDIT_OTHER,
@@ -958,6 +956,31 @@ bk_selection bk_editor_followed(const bk_editor *editor, const bk_reader *reader
     return editor_follow_one(editor, reader, index);
 }
 
+// Whether these selections, which are of undo, are the ones that it has.
+static bool editor_has(const bk_editor *editor, const bk_selection *selections, uint32_t count) {
+    BK_ASSERT(selections != NULL);
+    BK_ASSERT(count > 0);
+    bool is_same = count == editor->cursors.count;
+    for (uint32_t index = 0; is_same && index < count; index += 1) {
+        const bk_cursor cursor = bk_cursor_of(selections[index]);
+        is_same = bk_cursor_is_same(&cursor, &editor->cursors.cursors[index]);
+    }
+    return is_same;
+}
+
+// An edit of the app, or another line ending, went into the last group of this editor: undo of it
+// still gives back the selections before.
+static void editor_group_follow(bk_editor *editor) {
+    const uint32_t content = editor->document->content;
+    BK_ASSERT(editor->version != editor->document->version);
+    if (content == editor->content || !bk_undo_is_last(&editor->undo, editor->content)) return;
+    uint32_t before = content;
+    if (!bk_document_group_content(editor->document, &before)) return;
+    BK_ASSERT(before != content);
+    if (!bk_undo_is_opened_at(&editor->undo, before)) return;
+    bk_undo_close_unknown(&editor->undo, content);
+}
+
 void bk_editor_follow(bk_editor *editor) {
     BK_ASSERT(editor->cursors.count > 0);
     BK_ASSERT(editor->anchors_count == 0 || editor->anchors_count == 2U * editor->cursors.count);
@@ -971,10 +994,12 @@ void bk_editor_follow(bk_editor *editor) {
         saved = bk_undo_find(&editor->undo, editor->content, editor->document->content, &count);
     }
     if (saved != NULL) {
+        editor->is_restored = editor->is_restored || !editor_has(editor, saved, count);
         for (uint32_t index = 0; index < count; index += 1) {
             bk_cursors_next_add(&editor->cursors, bk_cursor_of(saved[index]));
         }
     } else {
+        editor_group_follow(editor);
         for (uint32_t index = 0; index < editor->cursors.count; index += 1) {
             const bk_selection followed = editor_follow_one(editor, &reader, index);
             bk_cursors_next_add(&editor->cursors, bk_cursor_of(followed));
@@ -996,14 +1021,16 @@ static bk_done editor_undo(bk_editor *editor, bool is_redo) {
                           : bk_document_undo(editor->document, &done.answer);
     bk_tokens_follow(&editor->tokens);
     if (done.result == BK_OK) bk_links_look(editor);
+    editor->is_restored = false;
     bk_editor_follow(editor);
+    if (editor->is_restored) done.reveal.what = BK_REVEAL_CURSORS;
+    editor->is_restored = false;
     return done;
 }
 
 // `CursorUndoRedoController`, before a call that may change the cursors: an edit since the last
 // call empties its stacks, and the selections now are kept.
 static void editor_cursors_before(bk_editor *editor) {
-    if (editor->cursor_before == NULL) return;
     BK_ASSERT(editor->cursors.count <= editor->cursors.count_max);
     if (editor->document->version != editor->cursor_version) {
         bk_cursor_stack_clear(&editor->cursor_undo);
@@ -1016,10 +1043,23 @@ static void editor_cursors_before(bk_editor *editor) {
     editor->cursor_before_count = editor->cursors.count;
 }
 
+// Whether the selections are the ones of before that call.
+static bool editor_cursors_are_same(const bk_editor *editor) {
+    BK_ASSERT(editor->cursors.count > 0);
+    BK_ASSERT(editor->cursor_before_count > 0);
+    bool is_same = editor->cursors.count == editor->cursor_before_count;
+    for (uint32_t index = 0; is_same && index < editor->cursors.count; index += 1) {
+        const bk_selection now = bk_cursor_selection(&editor->cursors.cursors[index]);
+        const bk_selection *before = &editor->cursor_before[index];
+        is_same = bk_spot_is_same(now.anchor, before->anchor) &&
+                  bk_spot_is_same(now.place, before->place);
+    }
+    return is_same;
+}
+
 // After that call: if it edited, the stacks are emptied; else, if the selections changed, the ones
 // before go on the stack of undo, unless they are on top already, and the stack of redo empties.
-static void editor_cursors_after(bk_editor *editor, bool is_undoing) {
-    if (editor->cursor_before == NULL) return;
+static void editor_cursors_after(bk_editor *editor, bool is_undoing, bool is_same) {
     BK_ASSERT(editor->cursor_before_count > 0);
     if (editor->document->version != editor->cursor_version) {
         bk_cursor_stack_clear(&editor->cursor_undo);
@@ -1028,13 +1068,6 @@ static void editor_cursors_after(bk_editor *editor, bool is_undoing) {
         return;
     }
     if (is_undoing) return;
-    bool is_same = editor->cursors.count == editor->cursor_before_count;
-    for (uint32_t index = 0; is_same && index < editor->cursors.count; index += 1) {
-        const bk_selection now = bk_cursor_selection(&editor->cursors.cursors[index]);
-        const bk_selection *before = &editor->cursor_before[index];
-        is_same = bk_spot_is_same(now.anchor, before->anchor) &&
-                  bk_spot_is_same(now.place, before->place);
-    }
     if (is_same) return;
     const uint32_t count = editor->cursor_before_count;
     if (bk_cursor_stack_top_is(&editor->cursor_undo, editor->cursor_before, count)) return;
@@ -1164,13 +1197,22 @@ static bk_done editor_do(bk_editor *editor, const bk_do *command) {
         .document = editor->document,
         .is_without_tokens = command->is_without_tokens,
         .lines = has_colours ? colours->limits.command_lines : 0};
+    const uint64_t version = editor->document->version;
     bk_done done = editor_run(editor, command);
     // A command that needs tokens stops before it changes anything.
     BK_ASSERT(editor->ask.has_need == (done.result == BK_NEEDS_TOKENS));
     if (editor->ask.has_need) done.need = editor->ask.need;
     editor->ask = (bk_tokens_ask){.tokens = &editor->tokens, .document = editor->document};
     bk_editor_settle(editor);
-    editor_cursors_after(editor, is_cursor_undo);
+    const bool is_same = editor_cursors_are_same(editor);
+    editor_cursors_after(editor, is_cursor_undo, is_same);
+    // Undo, the occurrences and the snippets know what they show.
+    const bool is_told = command->kind == BK_DO_UNDO || command->kind == BK_DO_REDO ||
+                         command->kind == BK_DO_SNIPPET || is_occurrences || is_snippet_move;
+    if (!is_told && done.result == BK_OK) {
+        const bool is_changed = !is_same || editor->document->version != version;
+        done.reveal = bk_reveal_after(editor, command, is_changed);
+    }
     // The occurrences set their own selections; anything else that changes them ends their session.
     if (!is_occurrences) bk_occurrences_check(editor);
     bk_snippets_check(editor);
@@ -1220,6 +1262,7 @@ static bk_done editor_paste_indented(bk_editor *editor, const bk_do *command) {
     done.result = indented.result == BK_NEEDS_TOKENS ? BK_NEEDS_TOKENS : BK_OK;
     done.need = indented.need;
     done.is_open = indented.is_open;
+    if (indented.reveal.what != BK_REVEAL_NOTHING) done.reveal = indented.reveal;
     done.answer.forgotten_records += indented.answer.forgotten_records;
     done.answer.is_almost_full = indented.answer.is_almost_full;
     return done;
@@ -1281,7 +1324,7 @@ bk_done bk_editor_select(bk_editor *editor, const bk_selection *selections, uint
     }
     bk_done done = bk_editor_take(editor);
     bk_editor_settle(editor);
-    editor_cursors_after(editor, false);
+    editor_cursors_after(editor, false, editor_cursors_are_same(editor));
     bk_occurrences_check(editor);
     bk_snippets_check(editor);
     editor_links(editor, &done.answer);

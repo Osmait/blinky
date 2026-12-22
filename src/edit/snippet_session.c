@@ -10,6 +10,7 @@
 #include "edit/editor.h"
 #include "edit/edits.h"
 #include "edit/executor.h"
+#include "edit/reveals.h"
 #include "edit/snippet.h"
 #include "edit/snippet_change.h"
 #include "edit/snippet_insert.h"
@@ -510,8 +511,12 @@ bk_done bk_snippet_session_move(bk_editor *editor, bool is_forward) {
     editor->snippets.room.patterns = &editor->room;
     session_move_all(editor, is_forward ? SESSION_FORWARD : SESSION_BACK, &done);
     if (editor->cursors.next_count == 0) return done;
+    // The first place, before the ones that touch become one.
+    const bk_spot first = editor->cursors.next[0].place;
     const bk_done taken = bk_editor_take(editor);
     done.cursors_left_out = taken.cursors_left_out;
+    done.reveal = (bk_reveal){
+        .what = BK_REVEAL_RANGE, .range = {.anchor = first, .place = first}, .is_centered = true};
     return done;
 }
 
@@ -670,6 +675,10 @@ bk_done bk_snippet_session_start(bk_editor *editor, const bk_snippet_insert *ins
     }
     if (bk_snippet_session_has_places(self)) session_move_all(editor, SESSION_FORWARD, &done);
     session_take(editor, &ran, &done);
+    // `revealRange` of the first selection.
+    const bk_selection main = bk_cursor_selection(&editor->cursors.cursors[0]);
+    done.reveal = (bk_reveal){.what = BK_REVEAL_RANGE,
+        .range = {.anchor = bk_selection_first(&main), .place = bk_selection_last(&main)}};
     return done;
 }
 

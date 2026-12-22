@@ -28,7 +28,7 @@ Everything is reserved when it is made (D6). The app chooses the limits; the def
 | Edits of one command | `edits_max` (16,384) × 168 bytes | A command over many cursors, or over many lines, as indenting a selection, makes one edit for each. "Commands that edit" says what each one holds |
 | Text of one command | `text_bytes_max` (1 MiB) | What a command writes that nobody gave it: indentation, a closing bracket, the lines that move or are copied |
 | Cursors that undo gives back | `undo_selections_max` (16,384) × 16 bytes | Before and after each group of undo, as the edit stack of Monaco keeps them |
-| Cursors that cursor undo gives back | 2 × `cursor_undo_selections_max` × 16 bytes, and `cursors_max` × 16 | The two stacks of `cursorUndo` and `cursorRedo`, and the selections before the last call. Zero leaves them out |
+| Cursors that cursor undo gives back | 2 × `cursor_undo_selections_max` × 16 bytes, and `cursors_max` × 16 | The two stacks of `cursorUndo` and `cursorRedo`, and the selections before the last call, which also say if a command has something to show. Zero leaves the stacks out |
 | Room of the patterns | 1.6 MiB, the one of a lexer | Words, Enter and the rules of indentation run patterns of the language |
 | Occurrences | 4 × `find_bytes_max` (64 KiB), and `cursors_max` × 16 bytes | What find searches, what the occurrences of a selection search (`MultiCursorSession`), room to compare the texts of two selections, and the selections that the occurrences set last. Zero leaves them out |
 

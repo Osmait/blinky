@@ -44,6 +44,9 @@ void bk_undo_open(bk_undo *undo, uint32_t content_before, const bk_cursor *curso
 /// Whether the last group opened ends with this content, so the next edit can be part of it.
 bool bk_undo_is_last(const bk_undo *undo, uint32_t content_after);
 
+/// Whether the last group opened started with this content.
+bool bk_undo_is_opened_at(const bk_undo *undo, uint32_t content_before);
+
 /// The selections after the last group, now that its content is this one.
 void bk_undo_close(bk_undo *undo, uint32_t content_after, const bk_cursor *cursors, uint32_t count);
 

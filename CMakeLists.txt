@@ -60,6 +60,7 @@ set(blinky_sources
   src/edit/moves.c
   src/edit/paste.c
   src/edit/path_name.c
+  src/edit/reveals.c
   src/edit/shift.c
   src/edit/typing.c
   src/edit/undo.c

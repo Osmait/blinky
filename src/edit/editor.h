@@ -12,6 +12,7 @@
 #include "edit/executor.h"
 #include "edit/links.h"
 #include "edit/moves.h"
+#include "edit/reveals.h"
 #include "edit/rows.h"
 #include "edit/snippet.h"
 #include "edit/tokens.h"
@@ -292,6 +293,9 @@ typedef struct bk_editor {
     bool has_focus; // Undo gives back the selections it saved, and not the ones of the anchors.
     bool has_text_focus; // `hasTextFocus`: find, and not the editor, has what occurrences search.
     bool has_column_select; // Since the last command of column selection.
+    // Undo gave back selections that were not the ones it had: `onModelContentChanged` shows them.
+    // Who shows them puts it back.
+    bool is_restored;
 } bk_editor;
 
 /// What a command does. Each one is a command of Monaco, which the comment names.
@@ -502,6 +506,7 @@ typedef struct bk_done {
     // already open.
     bool is_open;
     bool is_showing_find_options; // `highlightFindOptions`: the find widget shows its options.
+    bk_reveal reveal;             // What the view leaves on the screen.
 } bk_done;
 
 bk_editor bk_editor_create(bk_arena *arena, const bk_editor_options *options);

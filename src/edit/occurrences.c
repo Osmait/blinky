@@ -12,6 +12,7 @@
 #include "edit/editor.h"
 #include "edit/executor.h"
 #include "edit/moves.h"
+#include "edit/reveals.h"
 #include "edit/words.h"
 #include "rules/names.h"
 #include "text/blocks.h"
@@ -646,6 +647,7 @@ static bk_done occurrences_run(const occurrences_text *text, bk_do_kind kind) {
     bk_selection found;
     if (occurrences_get(text, is_next, &done, &found)) {
         done.cursors_left_out = occurrences_add(editor, found, is_moving).cursors_left_out;
+        done.reveal = (bk_reveal){.what = BK_REVEAL_RANGE, .range = found, .is_centered = true};
     }
     return done;
 }

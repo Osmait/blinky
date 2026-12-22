@@ -10,8 +10,9 @@
 // the colours of each line when the language has its own, as Monaco keeps them without colouring more. Before a step
 // come what it asked: `inserted`, the kind of a letter inserted, and `line_tokens`, a line that it read before changing
 // the text, which it may have coloured itself, `far`, a line that it would not colour, as `isCheapToTokenize`, and
-// `complete`, whether the last line was right. Lines and columns count from one, and columns are units of UTF-16, as in
-// Monaco. What the core does not have yet is a `skip` with its name, so that it can be counted.
+// `complete`, whether the last line was right. After it, `reveals` is what it asked the view to show: without the rows
+// around it, where to leave it, also sideways, whether they are the selections of some cursors, and the places. Lines and
+// columns count from one, and columns are units of UTF-16, as in Monaco. What the core does not have yet is a `skip` with its name, so that it can be counted.
 import fs from 'node:fs';
 import { convert } from './convert.mjs';
 import { difference } from './lib.mjs';
@@ -224,6 +225,9 @@ for (const input of inputs) {
 				steps.push(step);
 			}
 			if (s.threw !== undefined) { steps.push(['threw', s.threw]); }
+			// What it showed at its end. What it showed before, as each letter of a text typed, is not seen by anybody.
+			const last = new Map((s.revealed ?? []).map(([editor, ...rest]) => [editor, rest]));
+			for (const [editor, rest] of last) { steps.push(['reveals', ids.editor(editor), ...rest]); }
 			const state = JSON.parse(s.state);
 			steps.push(...told(state, before));
 			before = state;

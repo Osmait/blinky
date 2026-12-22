@@ -47,6 +47,10 @@ void bk_document_group_close(bk_document *document);
 /// `popStackElement`: the last group takes edits again, if there is one to undo.
 void bk_document_group_open(bk_document *document);
 
+/// The number of the content that undo of the last group gives back. False if there is none. It
+/// goes over the edits of the group.
+bool bk_document_group_content(const bk_document *document, uint32_t *content);
+
 /// Undo and redo one group. BK_NOTHING_TO_DO if there is none.
 bk_result bk_document_undo(bk_document *document, bk_answer *answer);
 bk_result bk_document_redo(bk_document *document, bk_answer *answer);

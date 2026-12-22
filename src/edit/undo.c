@@ -84,6 +84,14 @@ bool bk_undo_is_last(const bk_undo *undo, uint32_t content_after) {
     return last->content_after == content_after;
 }
 
+bool bk_undo_is_opened_at(const bk_undo *undo, uint32_t content_before) {
+    BK_ASSERT(undo->groups_count <= undo->groups_max);
+    if (undo->groups_count == 0) return false;
+    const bk_undo_group *last = &undo->groups[undo->groups_last];
+    BK_ASSERT(last->before_count > 0);
+    return last->content_before == content_before;
+}
+
 void bk_undo_close(
     bk_undo *undo, uint32_t content_after, const bk_cursor *cursors, uint32_t count) {
     BK_ASSERT(undo->groups_count > 0);

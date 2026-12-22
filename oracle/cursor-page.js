@@ -7,6 +7,7 @@
 	let listening = 0;         // inside a listener of a model that the test added
 	let asked = [];            // what the step that runs asked the tokens
 	let read = [];             // the lines whose tokens it read, as they were before it
+	let revealed = [];         // what the step that runs asked the views to show
 	let reading = null;        // while a step runs: the version of each model when it started, and the lines read
 	let models, editors, views, trace, last, lastPlain;
 	let tokenizers;            // languages that have their own colours in this test
@@ -156,6 +157,7 @@
 		let answer, failed;
 		asked = [];
 		read = [];
+		revealed = [];
 		reading = { versions: new Map([...models.keys()].filter(m => !m.isDisposed()).map(m => [m, m.getVersionId()])), lines: new Set() };
 		depth++;
 		try {
@@ -170,6 +172,7 @@
 		if (failed !== undefined) { after.threw = failed; }
 		if (asked.length > 0) { after.asked = asked; }
 		if (read.length > 0) { after.read = read; }
+		if (revealed.length > 0) { after.revealed = revealed; }
 		after.state = last = state();
 		lastPlain = state(false);
 		trace.steps.push(after);
@@ -275,7 +278,18 @@
 			return step({ make: 'editor', id: editors.size }, [args[1], options], () => {
 				const editor = original.apply(this, args);
 				editors.set(editor, editors.size);
-				views.set(editor.getViewModel(), editors.get(editor));
+				const view = editor.getViewModel();
+				views.set(view, editors.get(editor));
+				// What the view is asked to show: the only thing that a command says about the screen. As places of the
+				// text, and whether it is a range or the selections of some cursors.
+				const placed = range => named.Range(view.coordinatesConverter.convertViewRangeToModelRange(range));
+				view?.addViewEventHandler({ handleEvents(events) {
+					for (const e of events) {
+						if (!isOn || e.constructor.name !== 'ViewRevealRangeRequestEvent') { continue; }
+						const asked = quiet(() => e.selections ? e.selections.map(placed) : [placed(e.range)]);
+						revealed.push([editors.get(editor), e.minimalReveal, e.verticalType, e.revealHorizontal, e.selections !== null, asked]);
+					}
+				} });
 				return editor;
 			});
 		},

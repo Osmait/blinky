@@ -243,7 +243,7 @@ const byName = [
 	['core/textEdit.test.ts', /./, '5b', 'pending'], // `removeCommonPrefixAndSuffix`: completions in the line.
 	['core/stringEdit.test.ts', /[Rr]ebase|concurrent|^case/, '5b', 'pending'], // Completions in the line move their edits.
 	['core/stringEdit.test.ts', /./, '2b', 'own', edits],
-	['anchorSelect.test.ts', /reveals the anchor$/, '3', 'pending'], // What scrolls to a place.
+
 	['multicursor.test.ts', /^a selection session does not survive replacing/, '2b', 'own', 'An editor has one document all its life'],
 	['multicursor.test.ts', /^Find regex select-all/, '5a', 'pending'],
 	['multicursor.test.ts', /highlight/i, '4', 'pending'],

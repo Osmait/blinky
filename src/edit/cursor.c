@@ -74,6 +74,15 @@ bool bk_cursor_has_selection(const bk_cursor *cursor) {
     return !bk_spot_is_same(cursor->start_first, cursor->start_last);
 }
 
+bool bk_cursor_is_same(const bk_cursor *a, const bk_cursor *b) {
+    BK_ASSERT(a != NULL);
+    BK_ASSERT(b != NULL);
+    if (a->start_kind != b->start_kind || a->leftover != b->leftover) return false;
+    if (a->start_leftover != b->start_leftover) return false;
+    return bk_spot_is_same(a->start_first, b->start_first) &&
+           bk_spot_is_same(a->start_last, b->start_last) && bk_spot_is_same(a->place, b->place);
+}
+
 bk_cursor bk_cursor_moved(
     const bk_cursor *cursor, bool is_selecting, bk_spot spot, int32_t leftover) {
     BK_ASSERT(cursor != NULL);

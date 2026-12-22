@@ -362,6 +362,16 @@ void bk_document_group_open(bk_document *document) {
     if (document->history.undo_count > 0) document->is_group_open = true;
 }
 
+bool bk_document_group_content(const bk_document *document, uint32_t *content) {
+    BK_ASSERT(content != NULL);
+    const bk_history *history = &document->history;
+    const uint32_t count = bk_history_undo_group(history);
+    BK_ASSERT(count <= history->undo_count);
+    if (count == 0) return false;
+    *content = bk_history_at(history, history->undo_count - count)->content;
+    return true;
+}
+
 bk_result bk_document_newline_set(
     bk_document *document, bool is_pair, bool continues, bk_answer *answer) {
     BK_ASSERT(document != NULL);

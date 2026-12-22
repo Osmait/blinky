@@ -62,6 +62,9 @@ bk_selection bk_cursor_selection(const bk_cursor *cursor);
 /// Whether it selects something, also when it started with a range and came back to it.
 bool bk_cursor_has_selection(const bk_cursor *cursor);
 
+/// `SingleCursorState.equals`: also what it started with, and the columns that it wants to keep.
+bool bk_cursor_is_same(const bk_cursor *a, const bk_cursor *b);
+
 /// The cursor at another spot. Selecting keeps where it started; otherwise it starts there again.
 bk_cursor bk_cursor_moved(
     const bk_cursor *cursor, bool is_selecting, bk_spot spot, int32_t leftover);

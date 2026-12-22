@@ -5,6 +5,7 @@
 #include "edit/cursor.h"
 #include "edit/cursors.h"
 #include "edit/editor.h"
+#include "edit/reveals.h"
 #include "edit/snippet.h"
 #include "edit/snippet_insert.h"
 #include "edit/snippet_session.h"
@@ -107,6 +108,7 @@ bk_done bk_snippets_do(bk_editor *editor, const bk_do *command) {
         const bk_done moved = bk_snippet_session_move(
             editor, command->kind != BK_DO_SNIPPET_PREVIOUS);
         if (moved.result != BK_OK) done = moved;
+        if (moved.reveal.what != BK_REVEAL_NOTHING) done.reveal = moved.reveal;
         snippets_update(editor);
     }
     return done;
