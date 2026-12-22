@@ -77,6 +77,8 @@ static uint32_t tree_child(
         position += sums[child];
         child += 1;
     }
+    // Nothing is on the left of the first one.
+    if (child == 0) return child;
     const bk_tree_sums left = bk_tree_node_before(node, child);
     *before = bk_tree_sums_add(before, &left);
     return child;
