@@ -427,10 +427,10 @@ bk_box bk_vertical_row(bk_projection *projection, uint32_t row) {
     BK_ASSERT(row < bk_projection_rows(projection));
     // Looking for the zones of its line may count more of it. Each turn but the last one does.
     while (true) {
-        const uint64_t measures = projection->measures;
+        const uint64_t version = bk_projection_seen_version(projection);
         const uint32_t rows = bk_projection_rows(projection);
         const bk_box box = spot_row(projection, row < rows ? row : rows - 1U).box;
-        if (projection->measures == measures) return box;
+        if (bk_projection_seen_version(projection) == version) return box;
     }
 }
 
@@ -479,9 +479,9 @@ bk_box bk_vertical_zone(bk_projection *projection, bk_mark zone) {
     BK_ASSERT(bk_marks_is_used(&projection->heights.zones, zone));
     // As in `bk_vertical_row`.
     while (true) {
-        const uint64_t measures = projection->measures;
+        const uint64_t version = bk_projection_seen_version(projection);
         const bk_box box = zone_box(projection, zone);
-        if (projection->measures == measures) return box;
+        if (bk_projection_seen_version(projection) == version) return box;
     }
 }
 
@@ -610,10 +610,10 @@ bk_vertical_spot bk_vertical_at(bk_projection *projection, uint64_t height) {
     BK_ASSERT(projection->document != NULL);
     // What is measured may move what is there. Each turn but the last one measures something.
     while (true) {
-        const uint64_t measures = projection->measures;
+        const uint64_t version = bk_projection_seen_version(projection);
         const bk_vertical_spot spot = spot_at(projection, height);
-        if (projection->measures == measures) return spot;
-        BK_ASSERT(projection->measures > measures);
+        if (bk_projection_seen_version(projection) == version) return spot;
+        BK_ASSERT(bk_projection_seen_version(projection) > version);
     }
 }
 

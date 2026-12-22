@@ -626,21 +626,16 @@ static uint64_t frame_mix(const bk_frame *frame) {
     return mix;
 }
 
-// Another number when some row of the projection may be another one, or have another number.
-static uint64_t guesses_version(const model *self) {
-    return self->projection.measures + self->projection.moves;
-}
-
 // The same frame made from nothing. False if some rows of a long line that were a guess were
 // counted meanwhile: then the two frames may be cut at other places.
 static bool again_check(model *self, const bk_frame *frame, const bk_frame_source *from) {
     // With few steps, the second one has better colours.
     if (self->options.colour_lines != UINT32_MAX) return true;
     const uint64_t epoch = self->colours.epoch;
-    const uint64_t version = guesses_version(self);
+    const uint64_t version = bk_projection_seen_version(&self->projection);
     const bk_frame *again = bk_frames_again(&self->again, from);
     TEST_CHECK(again != NULL || self->has_guesses);
-    if (guesses_version(self) != version || again == NULL) {
+    if (bk_projection_seen_version(&self->projection) != version || again == NULL) {
         TEST_CHECK(self->has_guesses);
         return false;
     }

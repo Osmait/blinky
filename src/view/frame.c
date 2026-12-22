@@ -597,13 +597,6 @@ static void row_add(frame_work *work, uint32_t number, bk_box box) {
 
 // The screen -------------------------------------------------------------------------------------
 
-// Another number when some row that was seen may be another one now.
-static uint64_t moves_version(const bk_projection *projection) {
-    BK_ASSERT(projection->document != NULL);
-    BK_ASSERT(projection->measures <= UINT64_MAX - projection->moves);
-    return projection->measures + projection->moves;
-}
-
 // With zones or tall rows, each thing says where the next one is.
 static void screen_walk(frame_work *work) {
     const bk_scroll *scroll = work->source->scroll;
@@ -618,7 +611,7 @@ static void screen_walk(frame_work *work) {
         const bk_box box = {.top = spot.box.top + space, .height = spot.box.height};
         if (spot.box.top + spot.box.height <= at) {
             // There are less rows than when it started, and all of them are made again.
-            BK_ASSERT(moves_version(work->projection) != work->version);
+            BK_ASSERT(bk_projection_seen_version(work->projection) != work->version);
             return;
         }
         at = spot.box.top + spot.box.height;
@@ -712,9 +705,9 @@ static bool frame_make(
         .line_final = bk_line_count(&reader) - 1U};
     frames->tokens.left_out = 0;
     selections_open(&work, line_first, line_last);
-    work.version = moves_version(projection);
+    work.version = bk_projection_seen_version(projection);
     screen_rows(&work);
-    *is_settled = moves_version(projection) == work.version;
+    *is_settled = bk_projection_seen_version(projection) == work.version;
     to->left_out += to->pieces.left_out + frames->tokens.left_out;
     return !work.is_rough && !bk_projection_is_rough(projection);
 }

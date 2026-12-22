@@ -201,6 +201,31 @@ static void a_zone_in_a_line_that_gets_shorter(void) {
     projection_close();
 }
 
+// The last part of a line was looked at when it was a guess, and the zone is in the part before.
+// Looking for the zone counts that part, which leaves the last one for later with as many rows as
+// it had. So the row at the end is asked for again, though the line has the same rows.
+static void a_zone_that_counts_the_part_before(void) {
+    static char text[2136];
+    memset(text, 'x', sizeof(text) - 1U);
+    memcpy(&text[105], "\xE4\xBD\xA0", 3);
+    memcpy(&text[1621], "\xE4\xBD\xA0", 3);
+    text[2081] = '\t';
+    for (uint32_t steps = 0; steps < 9; steps += 1) {
+        long_open(text, 3);
+        bk_vertical_row_height_set(&projection, 10);
+        bk_mark zone;
+        const bk_zone_options options = {.place = 1553, .height = 15};
+        TEST_CHECK(bk_vertical_zone_add(&projection, &options, &zone) == BK_OK);
+        (void)bk_projection_place_of(&projection, (bk_byte){2101}, BK_AFFINITY_NONE);
+        for (uint32_t step = 0; step < steps; step += 1) (void)bk_projection_step(&projection);
+        const bk_vertical_spot spot = bk_vertical_at(&projection, 1U << 20U);
+        TEST_CHECK(spot.zone == BK_NO_ZONE && spot.row < bk_projection_rows(&projection));
+        const bk_box box = bk_vertical_row(&projection, spot.row);
+        TEST_CHECK(box.top == spot.box.top && box.height == spot.box.height);
+        projection_close();
+    }
+}
+
 // Only some of its rows are kept, so going far reads it again and stays right.
 static void a_very_long_line(void) {
     static char text[LONG_BYTES + 1U];
@@ -740,6 +765,7 @@ int main(void) {
         TEST_CASE(many_long_lines),
         TEST_CASE(the_first_row_is_left_out),
         TEST_CASE(a_zone_in_a_line_that_gets_shorter),
+        TEST_CASE(a_zone_that_counts_the_part_before),
         TEST_CASE(lines_are_measured_when_somebody_looks),
         TEST_CASE(what_was_joined_is_measured_again),
         TEST_CASE(a_hidden_line_goes_to_the_end_of_the_one_before),

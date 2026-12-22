@@ -637,6 +637,12 @@ void bk_projection_rules_set(bk_projection *projection, const bk_line_rules *rul
     bk_spans_stale(&projection->spans);
 }
 
+uint64_t bk_projection_seen_version(const bk_projection *projection) {
+    BK_ASSERT(projection->document != NULL);
+    BK_ASSERT(projection->measures <= UINT64_MAX - projection->moves);
+    return projection->measures + projection->moves;
+}
+
 bool bk_projection_is_rough(const bk_projection *projection) {
     BK_ASSERT(projection->document != NULL);
     BK_ASSERT(projection->rough_lines == 0 || projection->rules.letter_widths != NULL);

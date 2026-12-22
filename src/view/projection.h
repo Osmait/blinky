@@ -113,6 +113,10 @@ void bk_projection_detach(bk_projection *projection);
 /// Another width, font or tab. Every line has to be measured again, but not now.
 void bk_projection_rules_set(bk_projection *projection, const bk_line_rules *rules);
 
+/// Another number when some row that was seen may be another one now. The rows of a long line may
+/// be others when there are as many as before, and that is not in `measures`.
+uint64_t bk_projection_seen_version(const bk_projection *projection);
+
 /// Whether some line was measured without knowing how wide a letter of it is. What was answered
 /// since then is of no use: the app gives the widths that are missing, and asks again.
 bool bk_projection_is_rough(const bk_projection *projection);
