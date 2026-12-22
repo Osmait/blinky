@@ -327,7 +327,11 @@ else()
   # What Monaco is measured with, for `oracle/speed`.
   blinky_program(monaco_data bench/monaco.c bench/corpus.c bench/session.c tests/test.c)
   add_test(NAME monaco_data COMMAND monaco_data crlf 65536 0 edited marks)
-  set_tests_properties(text_bench colour_bench edit_bench monaco_data PROPERTIES TIMEOUT 60
+  blinky_program(view_bench bench/view.c bench/corpus.c bench/report.c tests/text/app.c tests/test.c)
+  add_test(NAME view_bench COMMAND view_bench full mixed 1 app 1)
+  add_test(NAME view_bench_line COMMAND view_bench whole han_line 1 plain 1)
+  set_tests_properties(text_bench colour_bench edit_bench monaco_data view_bench view_bench_line
+    PROPERTIES TIMEOUT 60
     ENVIRONMENT "${sanitizer_environment}")
 
   blinky_program(tidy tools/tidy/main.c tools/tidy/rules.c tools/tidy/samples.c tools/tidy/scan.c)
