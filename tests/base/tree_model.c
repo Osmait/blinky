@@ -84,6 +84,7 @@ static void version_check(const bk_tree_nodes *nodes, const version *expected) {
     bk_tree_check(nodes, expected->root);
     const bk_tree_sums total = bk_tree_total(nodes, expected->root);
     TEST_CHECK(total.of[0] == expected->count);
+    TEST_CHECK(bk_tree_size(nodes, expected->root) == expected->count);
     TEST_CHECK((expected->root == BK_TREE_NONE) == (expected->count == 0));
     bk_tree_sums before = {.of = {0}};
     while (before.of[0] < expected->count) {

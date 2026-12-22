@@ -17,9 +17,16 @@ bk_tree_sums bk_reader_end(const bk_reader *reader) {
     return bk_tree_total(reader->nodes, reader->root);
 }
 
+// Reading looks at it all the time, and needs no other sum.
+static uint32_t reader_bytes(const bk_reader *reader) {
+    BK_ASSERT(reader->nodes != NULL);
+    _Static_assert(BK_SUM_BYTES == 0, "the size of an item is its bytes");
+    return bk_tree_size(reader->nodes, reader->root);
+}
+
 bk_chunk bk_reader_chunk_after(const bk_reader *reader, bk_byte place) {
     const uint32_t byte = place.at;
-    const uint32_t size_bytes = bk_reader_end(reader).of[BK_SUM_BYTES];
+    const uint32_t size_bytes = reader_bytes(reader);
     BK_ASSERT(byte <= size_bytes);
     if (byte == size_bytes) return (bk_chunk){.text = NULL, .size_bytes = 0};
     const bk_tree_spot spot = bk_tree_find_spot(reader->nodes, reader->root, byte, false);
@@ -33,7 +40,7 @@ bk_chunk bk_reader_chunk_after(const bk_reader *reader, bk_byte place) {
 
 bk_chunk bk_reader_chunk_before(const bk_reader *reader, bk_byte place) {
     const uint32_t byte = place.at;
-    BK_ASSERT(byte <= bk_reader_end(reader).of[BK_SUM_BYTES]);
+    BK_ASSERT(byte <= reader_bytes(reader));
     if (byte == 0) return (bk_chunk){.text = NULL, .size_bytes = 0};
     const bk_tree_spot spot = bk_tree_find_spot(reader->nodes, reader->root, byte, true);
     BK_ASSERT(spot.start < byte);
@@ -46,7 +53,7 @@ bk_chunk bk_reader_chunk_before(const bk_reader *reader, bk_byte place) {
 
 bool bk_reader_is_place(const bk_reader *reader, uint64_t byte) {
     BK_ASSERT(reader->nodes != NULL);
-    const uint32_t size_bytes = bk_reader_end(reader).of[BK_SUM_BYTES];
+    const uint32_t size_bytes = reader_bytes(reader);
     if (byte > size_bytes) return false;
     if (byte == 0 || byte == size_bytes) return true;
     const bk_tree_spot spot = bk_tree_find_spot(reader->nodes, reader->root, (uint32_t)byte, false);
@@ -57,7 +64,7 @@ bool bk_reader_is_place(const bk_reader *reader, uint64_t byte) {
 
 bk_tree_sums bk_reader_place(const bk_reader *reader, bk_byte place) {
     const uint32_t byte = place.at;
-    BK_ASSERT(byte <= bk_reader_end(reader).of[BK_SUM_BYTES]);
+    BK_ASSERT(byte <= reader_bytes(reader));
     if (byte == 0) return (bk_tree_sums){.of = {0}};
     const bk_tree_goal goal = {.sum = BK_SUM_BYTES, .target = byte, .ends_inside = true};
     const bk_tree_found found = bk_tree_find(reader->nodes, reader->root, &goal);
@@ -87,7 +94,7 @@ bk_tree_sums bk_reader_locate(const bk_reader *reader, uint32_t sum, uint32_t go
 uint64_t bk_reader_copy(const bk_reader *reader, bk_byte place, uint8_t *to, uint64_t to_bytes) {
     const uint32_t byte = place.at;
     BK_ASSERT(to != NULL || to_bytes == 0);
-    const uint32_t size_bytes = bk_reader_end(reader).of[BK_SUM_BYTES];
+    const uint32_t size_bytes = reader_bytes(reader);
     BK_ASSERT(byte <= size_bytes);
     const uint32_t rest_bytes = size_bytes - byte;
     const uint32_t wanted_bytes = to_bytes < rest_bytes ? (uint32_t)to_bytes : rest_bytes;

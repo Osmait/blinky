@@ -57,6 +57,12 @@ bk_tree_sums bk_tree_total(const bk_tree_nodes *nodes, uint32_t root) {
     return bk_tree_node_total(bk_tree_node_at(nodes, root));
 }
 
+uint32_t bk_tree_size(const bk_tree_nodes *nodes, uint32_t root) {
+    BK_ASSERT(nodes != NULL);
+    if (root == BK_TREE_NONE) return 0;
+    return bk_tree_node_size(bk_tree_node_at(nodes, root));
+}
+
 // Which child has the goal inside. Adds to `before` what the ones on its left have.
 static uint32_t tree_child(
     const bk_tree_node *node, const bk_tree_goal *goal, bk_tree_sums *before) {

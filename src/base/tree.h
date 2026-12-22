@@ -45,6 +45,9 @@ bk_tree_sums bk_tree_sums_subtract(const bk_tree_sums *whole, const bk_tree_sums
 
 bk_tree_sums bk_tree_total(const bk_tree_nodes *nodes, uint32_t root);
 
+/// Only the first sum of the total, with much less work.
+uint32_t bk_tree_size(const bk_tree_nodes *nodes, uint32_t root);
+
 /// The tree is not empty. A target after the end finds the last item.
 bk_tree_found bk_tree_find(const bk_tree_nodes *nodes, uint32_t root, const bk_tree_goal *goal);
 

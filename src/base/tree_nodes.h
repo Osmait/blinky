@@ -81,3 +81,6 @@ void bk_tree_node_item_set(bk_tree_node *node, uint32_t at, const bk_tree_item *
 /// What the items on the left of one have.
 bk_tree_sums bk_tree_node_before(const bk_tree_node *node, uint32_t at);
 bk_tree_sums bk_tree_node_total(const bk_tree_node *node);
+
+/// Only the first sum of the total, with much less work.
+uint32_t bk_tree_node_size(const bk_tree_node *node);

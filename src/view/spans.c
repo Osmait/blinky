@@ -148,8 +148,9 @@ static bool item_join(const bk_spans *spans, bk_tree_item *item, const bk_tree_i
 // The tree ---------------------------------------------------------------------------------------
 
 static bk_tree_found spans_find(const bk_spans *spans, uint32_t line) {
+    _Static_assert(SUM_LINES == 0, "the size of a span is its lines");
     BK_ASSERT(spans->root != BK_TREE_NONE);
-    BK_ASSERT(line < bk_tree_total(&spans->nodes, spans->root).of[SUM_LINES]);
+    BK_ASSERT(line < bk_tree_size(&spans->nodes, spans->root));
     const bk_tree_goal goal = {.sum = SUM_LINES, .target = line};
     return bk_tree_find(&spans->nodes, spans->root, &goal);
 }
