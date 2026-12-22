@@ -410,8 +410,14 @@ static void part_link(bk_long_line *own, const bk_line_source *source, uint32_t 
     const bool is_there = end > next && own->starts[end - 1U] == start &&
                           !part_is(own, end - 1U, BK_LONG_PART_GUESS);
     if (end > next + 1U) parts_remove(own, next, end - 1U);
+    // A letter may be longer than a part. The guesses in it are before the next letter of this
+    // walk, and who looks for the part of an edit needs the texts in order.
+    end = next + 1U;
+    while (end < own->count && own->texts[end] < walk->text_at) end += 1;
+    const bool has_inside = end > next + 1U;
+    parts_remove(own, next + 1U, end);
     bool is_same = false;
-    if (is_there) {
+    if (is_there && !has_inside) {
         const bk_line_walk before = bk_long_line_walk(own, source, next);
         const uint64_t wider = walk->wrapping.row_visible - before.wrapping.row_visible;
         is_same = walk_is_same(&before, walk) && widths_move(own, source, next, wider);

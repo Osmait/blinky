@@ -520,6 +520,44 @@ static uint32_t rows_all(void) {
     return bk_projection_rows(&projection);
 }
 
+// Measures all of it, with every letter as wide as another one.
+static void even_measure(void) {
+    while (bk_projection_step(&projection)) {
+        const bk_letter_width *missing = bk_widths_missing(&letter_widths, NULL);
+        if (missing == NULL) continue;
+        bk_letter_width letter = *missing;
+        letter.width = NARROW;
+        TEST_CHECK(bk_projection_widths_set(&projection, &letter, 1) == BK_OK);
+    }
+}
+
+// A row starts with a letter that has accents enough for four parts. The walk of its part has read
+// all of it, so an edit in the middle of the letter is a change of that part.
+static void a_letter_longer_than_a_part(void) {
+    static char text[3001];
+    memset(text, 'x', sizeof(text) - 1U);
+    for (uint32_t at = 802; at < 2002; at += 2) memcpy(&text[at], "\xCC\x81", 2);
+    for (uint32_t steps = 0; steps < 8; steps += 1) {
+        long_open(text, 9);
+        bk_arena arena = bk_arena_open(memory_of_widths, sizeof(memory_of_widths));
+        letter_widths = bk_widths_create(&arena, 8);
+        bk_line_rules rules = rules_of(9);
+        rules.letter_widths = &letter_widths;
+        bk_projection_rules_set(&projection, &rules);
+        even_measure();
+        bk_projection_rules_set(&projection, &rules);
+        for (uint32_t step = 0; step < steps; step += 1) (void)bk_projection_step(&projection);
+        app_edit(document, 1402, 1404, "yz");
+        even_measure();
+        const uint32_t rows = bk_projection_rows(&projection);
+        const uint32_t start = bk_projection_row(&projection, rows - 2U).joined;
+        bk_projection_rules_set(&projection, &rules);
+        TEST_CHECK(rows_all() == rows);
+        TEST_CHECK(bk_projection_row(&projection, rows - 2U).joined == start);
+        projection_close();
+    }
+}
+
 static void widths_come_from_the_app(void) {
     fonts_open("aaaa\nbbbb\naaaa\nbbbb", 100, 4);
     // It stops at the first lines, and says all that is missing in them.
@@ -708,6 +746,7 @@ int main(void) {
         TEST_CASE(the_lines_that_are_left_are_seen),
         TEST_CASE(hidden_lines_as_in_monaco),
         TEST_CASE(a_cursor_between_two_hints),
+        TEST_CASE(a_letter_longer_than_a_part),
         TEST_CASE(widths_come_from_the_app),
         TEST_CASE(a_width_that_cannot_be),
         TEST_CASE(rough_lines_that_are_far),
