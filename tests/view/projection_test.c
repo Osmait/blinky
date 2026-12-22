@@ -15,6 +15,7 @@
 #include "view/heights.h"
 #include "view/hints.h"
 #include "view/line_walk.h"
+#include "view/long_lines.h"
 #include "view/projection_model.h"
 #include "view/spans.h"
 #include "view/vertical.h"
@@ -184,6 +185,72 @@ static void a_very_long_line(void) {
         TEST_CHECK(left.row == (asked[index] == 0 ? 0 : asked[index] - 1U));
         TEST_CHECK(left.at == (asked[index] == 0 ? 0U : 10U));
     }
+    projection_close();
+}
+
+static bk_projection other;
+
+// What is known of a long line, and the rows of it that are loaded.
+static void long_line_compare(void) {
+    const bk_long_line *left = &projection.long_lines.lines[0];
+    const bk_long_line *right = &other.long_lines.lines[0];
+    TEST_CHECK(left->count == right->count);
+    TEST_CHECK(left->rows == right->rows);
+    TEST_CHECK(left->exact == right->exact);
+    for (uint32_t part = 0; part < left->count; part += 1) {
+        TEST_CHECK(left->starts[part] == right->starts[part]);
+        TEST_CHECK(left->rows_of[part] == right->rows_of[part]);
+        TEST_CHECK(left->flags[part] == right->flags[part]);
+    }
+    TEST_CHECK(bk_projection_rows(&projection) == bk_projection_rows(&other));
+    TEST_CHECK(projection.measures == other.measures);
+    TEST_CHECK(projection.line.first == other.line.first);
+    TEST_CHECK(projection.line.rows.rows_count == other.line.rows.rows_count);
+}
+
+// Who looks for a place does not load the first row if it is of no use. It is as if it did.
+static void the_first_row_is_left_out(void) {
+    static alignas(BK_ARENA_ALIGNMENT_BYTES_MAX) uint8_t memory_of_other[1U << 20U];
+    static char text[LONG_BYTES + 1U];
+    test_random random = {.state = 5};
+    for (uint32_t at = 0; at < LONG_BYTES; at += 1) {
+        text[at] = test_random_next(&random) % 6U == 0 ? ' ' : 'x';
+    }
+    memory = (app_memory){.allocations = 0};
+    document = app_document(&memory, text, 1U << 20U);
+    const bk_projection_limits limits = {.spans_max = 64,
+        .zones_max = 4,
+        .tall_max = 4,
+        .hints_max = 4,
+        .hint_text_max = 256,
+        .long_lines = {.parts_max = 256,
+            .part_bytes = 512,
+            .line_bytes = 1000,
+            .exact_bytes = 2000,
+            .step_rows = 32}};
+    bk_arena arena = bk_arena_open(memory_of_projection, sizeof(memory_of_projection));
+    projection = bk_projection_create(&arena, &limits);
+    arena = bk_arena_open(memory_of_other, sizeof(memory_of_other));
+    other = bk_projection_create(&arena, &limits);
+    const bk_line_rules rules = rules_of(20);
+    TEST_CHECK(bk_projection_attach(&projection, document, &rules) == BK_OK);
+    TEST_CHECK(bk_projection_attach(&other, document, &rules) == BK_OK);
+    for (uint32_t turn = 0; turn < 60; turn += 1) {
+        // Often where the rows that go with the first one end.
+        const uint32_t near = turn % 3U == 0 ? LONG_BYTES : 4000U;
+        const bk_byte byte = {test_random_next(&random) % near};
+        const bk_affinity affinity = (bk_affinity)(turn % 5U % 4U);
+        app_edit(document, byte.at, byte.at + (turn % 3U), turn % 2U == 0 ? "x" : "wo d");
+        (void)bk_projection_place_of(&other, (bk_byte){0}, BK_AFFINITY_NONE);
+        const bk_view_place expected = bk_projection_place_of(&other, byte, affinity);
+        const bk_view_place found = bk_projection_place_of(&projection, byte, affinity);
+        TEST_CHECK(found.row == expected.row);
+        TEST_CHECK(found.at == expected.at);
+        long_line_compare();
+        if (turn % 7U != 0) continue;
+        TEST_CHECK(bk_projection_step(&projection) == bk_projection_step(&other));
+    }
+    bk_projection_detach(&other);
     projection_close();
 }
 
@@ -591,6 +658,7 @@ int main(void) {
         TEST_CASE(a_change_before_what_was_found),
         TEST_CASE(a_very_long_line),
         TEST_CASE(many_long_lines),
+        TEST_CASE(the_first_row_is_left_out),
         TEST_CASE(lines_are_measured_when_somebody_looks),
         TEST_CASE(what_was_joined_is_measured_again),
         TEST_CASE(a_hidden_line_goes_to_the_end_of_the_one_before),

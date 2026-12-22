@@ -188,6 +188,10 @@ So in a line of more than 64 KiB the cuts on the screen may move once, when the 
 in ADR 0003. Shorter ones are always walked whole, so what is seen of them is exact at once. In both, the number of a row
 may change without an edit, as with lines that nobody measured.
 
+Who looks for a place of the text needs the hints of its line, and any row has them. The first one is loaded for that
+only if the place is close to it, or if its part is not counted yet. So in a line of code that is exact, a key and the
+next frame read the part of the edit and the ones on the screen, and nothing else.
+
 Tabs are as wide as what is left to the next stop, so an edit before them moves what comes after until the next tab. If a
 line has tabs after the edit and what changed is not a number of stops, the walk goes on until it is.
 

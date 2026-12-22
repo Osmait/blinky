@@ -288,18 +288,22 @@ static void line_hints_load(bk_projection *projection, const bk_line_source *sou
     BK_ASSERT(before == source->hint_bytes);
 }
 
-// What somebody looks for in a line: one of its rows, or a byte with its hints.
+// What somebody looks for in a line: one of its rows, or a byte with its hints. Or a byte of the
+// text, while nobody knows the hints.
 typedef struct line_goal {
     uint32_t row;
     uint32_t joined;
+    uint32_t text;
     bk_affinity affinity; // Where two rows meet, a byte is in the second one unless it is left.
     bool is_row;
+    bool is_text;
 } line_goal;
 
 static bool line_has(const bk_projection_line *own, const bk_wrapping_cut *cuts, line_goal goal) {
     const uint32_t count = own->rows.rows_count;
     BK_ASSERT(count <= BK_PROJECTION_ROWS);
     BK_ASSERT(goal.affinity <= BK_AFFINITY_RIGHT_OF_HINT);
+    BK_ASSERT(!goal.is_text);
     if (count == 0) return false;
     if (goal.is_row) return goal.row >= own->first && goal.row - own->first < count;
     const uint32_t end = cuts[count - 1U].at;
@@ -377,6 +381,36 @@ static void long_load(
     }
 }
 
+// Whether a byte of the text is after everything that is loaded with the first row, when the parts
+// there are counted. Then loading that row would change nothing, and what it leaves is of no use.
+static bool text_is_far(const bk_long_line *parts, uint32_t at) {
+    BK_ASSERT(parts->count > 0);
+    BK_ASSERT(at <= parts->text_bytes);
+    uint32_t rows = 0;
+    uint32_t part = 0;
+    while (part < parts->count && rows <= ROWS_AFTER) {
+        if ((parts->flags[part] & BK_LONG_PART_COUNTED) == 0) break;
+        rows += parts->rows_of[part];
+        part += 1;
+    }
+    if (part == 0 || part == parts->count) return false;
+    // A part is counted up to where the next one starts.
+    BK_ASSERT((parts->flags[part] & BK_LONG_PART_LOOSE) == 0);
+    return at > parts->starts[part];
+}
+
+// Where a byte of the text is, now that the hints are known. In a long line it is the first row, if
+// that one has to be looked at before.
+static line_goal text_goal(
+    const bk_projection_line *own, const bk_long_line *parts, line_goal goal) {
+    BK_ASSERT(goal.is_text);
+    BK_ASSERT(goal.text >= own->start);
+    const uint32_t at = (goal.text < own->end ? goal.text : own->end) - own->start;
+    if (parts != NULL && !text_is_far(parts, at)) return (line_goal){.is_row = true, .row = 0};
+    const uint32_t joined = bk_line_rows_join(&own->rows, at, goal.affinity);
+    return (line_goal){.joined = joined, .affinity = goal.affinity};
+}
+
 void bk_projection_line_finish(bk_projection *projection, bk_line line) {
     BK_ASSERT(projection->document != NULL);
     BK_ASSERT(bk_projection_is_seen(projection, line));
@@ -413,6 +447,7 @@ static void line_load(bk_projection *projection, uint32_t line, line_goal goal) 
             .cuts = projection->cuts,
             .hints_count = source.places_count},
     };
+    if (goal.is_text) goal = text_goal(own, parts, goal);
     if (parts != NULL) {
         long_load(projection, &source, parts, goal);
         return;
@@ -843,7 +878,8 @@ static bk_row_place line_text_place(
     const bk_projection_line *own = &projection->line;
     // Any of its rows has all the hints.
     if (!own->is_valid || own->line != line) {
-        line_load(projection, line, (line_goal){.is_row = true, .row = 0});
+        line_load(
+            projection, line, (line_goal){.is_text = true, .text = byte, .affinity = affinity});
     }
     BK_ASSERT(byte >= own->start);
     const uint32_t at = (byte < own->end ? byte : own->end) - own->start;
