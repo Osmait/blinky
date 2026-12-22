@@ -1,3 +1,4 @@
+#include "edit/rows.h"
 #include "view/projection.h"
 
 #include "base/arena.h"
@@ -6,7 +7,8 @@
 #include "test.h"
 #include "text/app.h"
 #include "text/document.h"
-#include "view/line_rows.h"
+#include "text/marks.h"
+#include "view/hints.h"
 #include "view/line_walk.h"
 #include "view/projection_model.h"
 #include "view/spans.h"
@@ -272,6 +274,100 @@ static void rough_lines_that_are_far(void) {
     rough_lines_far(59990, 0);
 }
 
+// Every place of every row goes to a byte of the text with its side, and back.
+static void a_side_is_kept_with_its_place(void) {
+    projection_open("aaaa bbbb cccc", 5);
+    const bk_hint_options hint = {
+        .mark = {.range = {.start = 7, .end = 7}}, .text = (const uint8_t *)"int", .text_bytes = 3};
+    bk_mark added;
+    TEST_CHECK(bk_projection_hint_add(&projection, &hint, &added) == BK_OK);
+    TEST_CHECK(bk_projection_row(&projection, 0).bytes == 5);
+    // Now that its line is measured.
+    const uint32_t rows = bk_projection_rows(&projection);
+    uint32_t sides = 0;
+    for (uint32_t index = 0; index < bk_projection_rows(&projection); index += 1) {
+        const bk_view_row row = bk_projection_row(&projection, index);
+        for (uint32_t at = 0; at <= row.bytes; at += 1) {
+            const bk_view_place place = {.row = index, .at = at};
+            const bk_byte byte = bk_projection_text_at(&projection, place);
+            const uint32_t aside = bk_projection_aside(&projection, place);
+            const bk_view_place back = bk_projection_place_aside(&projection, byte, aside);
+            TEST_CHECK(back.row == index && back.at == at);
+            const bk_view_place usual = bk_projection_place_of(&projection, byte, BK_AFFINITY_NONE);
+            TEST_CHECK((aside == 0) == (usual.row == index && usual.at == at));
+            sides += aside == 0 ? 0U : 1U;
+        }
+    }
+    TEST_CHECK(rows >= 3 && sides >= 5);
+    // Without the hint, its sides are of no use.
+    bk_projection_hint_remove(&projection, added);
+    const bk_view_place usual = bk_projection_place_of(&projection, (bk_byte){7}, BK_AFFINITY_NONE);
+    for (uint32_t aside = 2; aside < 40; aside += 1) {
+        const bk_view_place place = bk_projection_place_aside(&projection, (bk_byte){7}, aside);
+        TEST_CHECK(place.row == usual.row && place.at == usual.at);
+    }
+    projection_close();
+}
+
+static void the_closest_line_that_is_seen(void) {
+    projection_open("0\n1\n2\n3\n4", 0);
+    TEST_CHECK(bk_projection_hide(&projection, (bk_line){0}, 2) == BK_OK);
+    TEST_CHECK(bk_projection_hide(&projection, (bk_line){3}, 1) == BK_OK);
+    static const uint32_t down[] = {2, 2, 2, 4, 4};
+    static const uint32_t up[] = {UINT32_MAX, UINT32_MAX, 2, 2, 4};
+    for (uint32_t line = 0; line < 5; line += 1) {
+        TEST_CHECK(bk_projection_line_seen(&projection, line, false) == down[line]);
+        TEST_CHECK(bk_projection_line_seen(&projection, line, true) == up[line]);
+    }
+    TEST_CHECK(bk_projection_hide(&projection, (bk_line){4}, 1) == BK_OK);
+    TEST_CHECK(bk_projection_line_seen(&projection, 3, false) == UINT32_MAX);
+    projection_close();
+}
+
+// It measures a few KiB at a time, so some more than the lines around, but not the whole text.
+static void only_the_lines_around_are_measured(void) {
+    static char text[80001];
+    lines_write(text, sizeof(text), 8);
+    projection_open(text, 4);
+    TEST_CHECK(bk_projection_rows(&projection) == 10001);
+    const uint64_t measures = projection.measures;
+    bk_projection_measure(&projection, (bk_line){5000}, 3);
+    TEST_CHECK(projection.measures > measures);
+    const uint32_t rows = bk_projection_rows(&projection);
+    TEST_CHECK(rows >= 10001 + 7);
+    TEST_CHECK(rows <= 10001 + 2048);
+    // What is around is known now, so asking again measures nothing.
+    const uint64_t again = projection.measures;
+    bk_projection_measure(&projection, (bk_line){5000}, 3);
+    TEST_CHECK(projection.measures == again);
+    for (uint32_t line = 4997; line <= 5003; line += 1) {
+        TEST_CHECK(bk_projection_line_rows(&projection, (bk_line){line}) == 2);
+    }
+    TEST_CHECK(projection.measures == again);
+    bk_projection_measure(&projection, (bk_line){0}, UINT32_MAX);
+    TEST_CHECK(bk_projection_rows(&projection) == 20001);
+    projection_close();
+}
+
+// The lines around are the ones that are seen: a fold in between does not count.
+static void hidden_lines_are_not_around(void) {
+    static char text[80001];
+    lines_write(text, sizeof(text), 8);
+    projection_open(text, 4);
+    TEST_CHECK(bk_projection_hide(&projection, (bk_line){2000}, 3000) == BK_OK);
+    TEST_CHECK(bk_projection_hide(&projection, (bk_line){5001}, 3000) == BK_OK);
+    bk_projection_measure(&projection, (bk_line){5000}, 3);
+    const uint64_t measures = projection.measures;
+    static const uint32_t around[] = {1997, 1998, 1999, 5000, 8001, 8002, 8003};
+    for (uint32_t at = 0; at < 7; at += 1) {
+        const bk_byte start = {around[at] * 8U};
+        const bk_view_place place = bk_projection_place_of(&projection, start, BK_AFFINITY_NONE);
+        TEST_CHECK(bk_projection_row(&projection, place.row).line == around[at]);
+    }
+    TEST_CHECK(projection.measures == measures);
+    projection_close();
+}
+
 static void ask_for_a_row_that_is_not_there(void) {
     projection_open("one", 0);
     (void)bk_projection_row(&projection, 1);
@@ -292,6 +388,10 @@ int main(void) {
         TEST_CASE(widths_come_from_the_app),
         TEST_CASE(a_width_that_cannot_be),
         TEST_CASE(rough_lines_that_are_far),
+        TEST_CASE(a_side_is_kept_with_its_place),
+        TEST_CASE(the_closest_line_that_is_seen),
+        TEST_CASE(only_the_lines_around_are_measured),
+        TEST_CASE(hidden_lines_are_not_around),
         TEST_CASE(misuse_stops_the_program),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));

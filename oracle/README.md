@@ -33,6 +33,7 @@ JavaScript: it reads what is written in that language.
 | `decorations.mjs` | Writes `parity/recorded/decorations.jsonl`: which decorations a text has after random steps |
 | `rows.mjs` | Writes `parity/recorded/rows.jsonl`: the parts that each row is painted with |
 | `frames.mjs` | Writes `parity/recorded/frames.jsonl`: what the view of Monaco paints in each row, with wrapping, hidden lines, hints, decorations and selections |
+| `view-sessions.mjs` | Writes `parity/recorded/view-sessions.jsonl`: where the cursors go in random sessions with wrapping, hidden lines and hints |
 | `page.mjs` | A page that is not there, for the parts of Monaco that need one to load |
 | `marks.mjs` | Writes `parity/recorded/marks.jsonl`: where a decoration goes with an edit, for every small case |
 | `snippets.mjs` | Writes `parity/recorded/snippets.jsonl`: the trees that Monaco makes of the snippets of its tests, and of others made by chance |
@@ -69,6 +70,7 @@ node oracle/scroll.mjs VSCODE parity/recorded/scroll.jsonl
 node oracle/decorations.mjs VSCODE parity/recorded/decorations.jsonl
 node oracle/rows.mjs VSCODE parity/recorded/rows.jsonl
 node oracle/frames.mjs VSCODE parity/recorded/frames.jsonl
+node oracle/view-sessions.mjs VSCODE parity/recorded/view-sessions.jsonl 400
 node oracle/marks.mjs VSCODE parity/recorded/marks.jsonl
 node oracle/snippet-variables.mjs VSCODE parity/recorded/snippet-variables.jsonl
 CHROMIUM=... node oracle/cursor.mjs VSCODE build/oracle/c-cursor.jsonl vs/editor/test/browser/controller/cursor.test

@@ -6,7 +6,9 @@
 #include "test.h"
 #include "text/app.h"
 #include "text/document.h"
+#include "text/letters.h"
 #include "text/reader.h"
+#include "text/spelled.h"
 
 #include <stdint.h>
 #include <stdio.h>
@@ -102,6 +104,26 @@ static void other_lines_count_from_their_start(void) {
     TEST_CHECK(bk_document_destroy(document) == BK_OK);
 }
 
+// In a row of a view, the blanks before it count for its tabs, and are not one of its bytes.
+static void a_text_with_blanks_before_it(void) {
+    static const char text[] = "a\t\xE6\xBC\xA2z";
+    static const uint32_t visible[] = {3, 4, 8, 10, 11};
+    static const uint32_t bytes[] = {0, 1, 2, 5, 6};
+    const bk_letters start = bk_letters_open_text(spelled_source(text), 7, (bk_byte){0});
+    for (uint32_t at = 0; at < 5; at += 1) {
+        TEST_CHECK(bk_columns_visible_at(&start, bytes[at], 3, 4) == visible[at]);
+        TEST_CHECK(bk_columns_find_at(&start, 6, 3, visible[at], 4) == bytes[at]);
+    }
+    // Before its first letter, its start; and nothing past its bytes.
+    TEST_CHECK(bk_columns_find_at(&start, 6, 3, 0, 4) == 0);
+    TEST_CHECK(bk_columns_find_at(&start, 6, 3, 100, 4) == 6);
+    TEST_CHECK(bk_columns_find_at(&start, 2, 3, 100, 4) == 2);
+    // In the middle of the tab and of the wide letter: the closest, and the one before if both are.
+    TEST_CHECK(bk_columns_find_at(&start, 6, 3, 6, 4) == 1);
+    TEST_CHECK(bk_columns_find_at(&start, 6, 3, 7, 4) == 2);
+    TEST_CHECK(bk_columns_find_at(&start, 6, 3, 9, 4) == 2);
+}
+
 static void tab_stops(void) {
     TEST_CHECK(bk_columns_tab_after(0, 4) == 4);
     TEST_CHECK(bk_columns_tab_after(3, 4) == 4);
@@ -142,6 +164,7 @@ int main(void) {
     static const test_case cases[] = {
         TEST_CASE(the_columns_of_monaco),
         TEST_CASE(other_lines_count_from_their_start),
+        TEST_CASE(a_text_with_blanks_before_it),
         TEST_CASE(tab_stops),
         TEST_CASE(the_tab_stops_of_monaco),
     };

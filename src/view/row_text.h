@@ -3,9 +3,11 @@
 #pragma once
 
 #include "edit/tokens.h"
+#include "text/reader.h"
 #include "view/projection.h"
 #include "view/row_pieces.h"
 
+#include <stdbool.h>
 #include <stdint.h>
 
 /// The colours of one row: where each one ends, in bytes of the row, and its type. Hints have
@@ -21,6 +23,11 @@ typedef struct bk_row_tokens {
 /// Copies the first bytes of the row, only whole letters, and gives how many.
 uint32_t bk_row_text_copy(
     const bk_projection *projection, const bk_view_row *row, uint8_t *to, uint32_t to_bytes);
+
+/// Some letters of the row after a byte of it, or before it, as `bk_reader_chunk_after`. None at
+/// its end, or at its start.
+bk_chunk bk_row_text_chunk(
+    const bk_projection *projection, const bk_view_row *row, uint32_t at, bool is_after);
 
 /// From the tokens of the line to the ones of the first `bytes` of the row. When there is no room
 /// for more, the last one goes on.

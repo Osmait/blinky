@@ -21,4 +21,7 @@ typedef enum bk_result {
     /// The command needs something that a later phase brings, as the regular expressions of find.
     /// Nothing changed.
     BK_UNSUPPORTED = -8,
+    /// A command that goes by the rows of a view needs the width of some letters, which the app
+    /// has. Nothing changed (D8).
+    BK_NEEDS_WIDTHS = -9,
 } bk_result;

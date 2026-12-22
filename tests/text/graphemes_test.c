@@ -7,7 +7,9 @@
 #include "test.h"
 #include "text/app.h"
 #include "text/document.h"
+#include "text/letters.h"
 #include "text/reader.h"
+#include "text/spelled.h"
 
 #include <stdbool.h>
 #include <stddef.h>
@@ -44,6 +46,7 @@ static void places_check(const bk_document *document, const char *text) {
     static bool starts[(LETTERS * 4U) + 1U];
     simple_starts((const uint8_t *)text, size, starts);
     const bk_reader reader = bk_document_reader(document);
+    const bk_letters_source *source = spelled_source(text);
     uint32_t last = 0;
     uint32_t last_before = 0; // The one before `last`.
     for (uint32_t byte = 0; byte <= size; byte += 1) {
@@ -56,6 +59,12 @@ static void places_check(const bk_document *document, const char *text) {
         TEST_CHECK(bk_grapheme_start(&reader, (bk_byte){byte}).at == last);
         const uint32_t expected = starts[byte] ? last_before : last;
         TEST_CHECK(bk_grapheme_before(&reader, (bk_byte){byte}).at == expected);
+        // The same for a text that is not of a document.
+        const bk_letters here = bk_letters_open_text(source, 7, (bk_byte){byte});
+        TEST_CHECK(bk_grapheme_start_at(&here).at == last);
+        TEST_CHECK(bk_grapheme_before_at(&here).at == expected);
+        const uint32_t after = bk_grapheme_after(&reader, (bk_byte){byte}).at;
+        TEST_CHECK(bk_grapheme_after_at(&here).at == after);
     }
     TEST_CHECK(bk_grapheme_after(&reader, (bk_byte){size}).at == size);
 }

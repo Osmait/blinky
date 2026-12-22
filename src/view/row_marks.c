@@ -3,6 +3,7 @@
 #include "base/assert.h"
 #include "base/sort.h"
 #include "base/units.h"
+#include "edit/rows.h"
 #include "text/blocks.h"
 #include "text/document.h"
 #include "text/marks.h"

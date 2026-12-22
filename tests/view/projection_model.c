@@ -4,6 +4,7 @@
 #include "base/result.h"
 #include "base/tree_nodes.h"
 #include "base/units.h"
+#include "edit/rows.h"
 #include "test.h"
 #include "text/app.h"
 #include "text/blocks.h"

@@ -1,3 +1,4 @@
+#include "edit/rows.h"
 #include "view/line_rows.h"
 
 #include "json.h"

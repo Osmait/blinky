@@ -17,6 +17,7 @@ Each one only knows the ones before it, and each one is checked against the test
 | Vertical (`vertical.c`) | How high everything is: from a row or a zone to its top, and from a height to what is there | `linesLayout.ts` |
 | Widths (`widths.c`) | How wide the app says that each letter is, and which ones it did not say | The browser |
 | Projection (`projection.c`) | Joins them: from a place of the text to a row and back, with hidden lines | `ViewModelLinesFromProjectedModel` |
+| Rows for the cursor (`cursor_rows.c`) | The rows of the projection as the commands of the editor ask for them (`edit.md`, "The projection"). It keeps nothing: the projection remembers the last line that it found by its row, 40 bytes, because the next row that somebody asks for is close to it | `coordinatesConverter`, `ICursorSimpleModel` |
 | Scroll (`scroll.c`) | Which rows are on the screen, and how to move it until something is seen | `viewLayout.ts`, `viewLines.ts` |
 | One line (`line_rows.c`) | From a place of the text to a row of its line and back, with the text of the hints in the middle | `modelLineProjectionData.ts` |
 | Spans (`spans.c`) | How many rows each line has, from a line to its first row and back, and heights. It only counts | `viewModelLines.ts`, `linesLayout.ts` |

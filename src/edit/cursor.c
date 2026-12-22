@@ -81,6 +81,9 @@ bk_cursor bk_cursor_moved(
     if (is_selecting) {
         bk_cursor moved = *cursor;
         moved.place = spot;
+        moved.first_aside = 0;
+        moved.last_aside = 0;
+        moved.aside = 0;
         moved.leftover = leftover;
         return moved;
     }

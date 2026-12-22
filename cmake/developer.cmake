@@ -56,6 +56,8 @@ elseif(BLK_SANITIZERS MATCHES "fuzzer")
   blinky_fuzzer(snippet_fuzz tests/edit/snippet_fuzz.c tests/edit/snippet_room.c)
   blinky_fuzzer(projection_fuzz tests/view/projection_fuzz.c tests/view/projection_model.c
     tests/text/app.c tests/text/document_check.c)
+  blinky_fuzzer(cursor_rows_fuzz tests/view/cursor_rows_fuzz.c tests/view/cursor_rows_model.c
+    tests/text/app.c tests/text/document_check.c)
   blinky_fuzzer(frame_fuzz tests/view/frame_fuzz.c tests/view/frame_model.c tests/text/app.c
     tests/text/document_check.c)
   target_link_libraries(frame_fuzz PRIVATE blinky_grammars)
@@ -95,7 +97,7 @@ else()
   blinky_test(tree_nodes_test tests/base/tree_nodes_test.c)
   blinky_test(tree_test tests/base/tree_test.c tests/base/tree_model.c)
   blinky_test(utf8_test tests/base/utf8_test.c)
-  blinky_test(columns_test tests/edit/columns_test.c tests/text/app.c tests/text/document_check.c
+  blinky_test(columns_test tests/edit/columns_test.c tests/text/spelled.c tests/text/app.c tests/text/document_check.c
     tools/json/json.c)
   target_include_directories(columns_test PRIVATE tools/json)
   blinky_test(cursor_test tests/edit/cursor_test.c)
@@ -160,6 +162,9 @@ else()
   blinky_test(widths_test tests/view/widths_test.c)
   blinky_test(wrapping_test tests/view/wrapping_test.c tools/json/json.c)
   target_include_directories(wrapping_test PRIVATE tools/json)
+  blinky_test(cursor_rows_test tests/view/cursor_rows_test.c tests/view/cursor_rows_model.c tools/json/json.c tests/text/app.c
+    tests/text/document_check.c)
+  target_include_directories(cursor_rows_test PRIVATE tools/json)
   blinky_test(line_rows_test tests/view/line_rows_test.c tools/json/json.c)
   target_include_directories(line_rows_test PRIVATE tools/json)
   blinky_test(words_test tests/edit/words_test.c tests/text/app.c tests/text/document_check.c)
@@ -196,7 +201,7 @@ else()
   blinky_test(edit_test tests/text/edit_test.c tests/text/document_model.c
     tests/text/document_found.c ${app})
   blinky_test(followers_test tests/text/followers_test.c ${app})
-  blinky_test(graphemes_test tests/text/graphemes_test.c ${app})
+  blinky_test(graphemes_test tests/text/graphemes_test.c tests/text/spelled.c ${app})
   blinky_test(history_test tests/text/history_test.c)
   blinky_test(language_test tests/rules/language_test.c tests/parity/grammar_record.c tools/json/json.c
     ${colours})
@@ -210,7 +215,7 @@ else()
           hostile_test)
     target_link_libraries(${name} PRIVATE blinky_grammars)
   endforeach()
-  blinky_test(letters_test tests/text/letters_test.c ${app})
+  blinky_test(letters_test tests/text/letters_test.c tests/text/spelled.c ${app})
   blinky_test(marks_test tests/text/marks_test.c tests/text/marks_model.c tests/text/marker.c
     tools/json/json.c ${app})
   target_include_directories(marks_test PRIVATE tools/json)

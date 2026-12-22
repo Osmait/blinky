@@ -123,6 +123,46 @@ uint32_t bk_row_text_copy(
     return bytes == row->bytes ? bytes : letters_whole(to, bytes);
 }
 
+bk_chunk bk_row_text_chunk(
+    const bk_projection *projection, const bk_view_row *row, uint32_t at, bool is_after) {
+    const bk_projection_line *own = &projection->line;
+    BK_ASSERT(own->is_valid);
+    BK_ASSERT(own->line == row->line);
+    if (at >= row->bytes && is_after) return (bk_chunk){.size_bytes = 0};
+    if (at == 0 && !is_after) return (bk_chunk){.size_bytes = 0};
+    if (at > row->bytes) at = row->bytes;
+    // The part that has the byte after the place, or the one before.
+    const uint32_t byte = is_after ? at : at - 1U;
+    parts_walk walk = parts_open(&own->rows, row->joined + byte, row->bytes - byte);
+    row_part part;
+    const bool has_part = parts_next(&walk, &part);
+    BK_ASSERT(has_part);
+    const bool is_hint = part.hint != BK_LINE_ROWS_NO_HINT;
+    if (is_after && is_hint) {
+        const uint8_t *text = &bk_hints_text(&projection->hints, part.hint)[part.from];
+        return (bk_chunk){.text = text, .size_bytes = part.bytes};
+    }
+    // Before: from where the part starts, or the row.
+    uint32_t back = part.from + 1U;
+    if (!is_hint && walk.hint > 0) back -= own->rows.hints[walk.hint - 1U].at;
+    if (back > at) back = at;
+    if (is_hint) {
+        const uint8_t *text = bk_hints_text(&projection->hints, part.hint);
+        return (bk_chunk){.text = &text[part.from + 1U - back], .size_bytes = back};
+    }
+    const bk_reader reader = bk_document_reader(projection->document);
+    const bk_byte place = {own->start + part.from + (is_after ? 0 : 1U)};
+    bk_chunk chunk = is_after ? bk_reader_chunk_after(&reader, place)
+                              : bk_reader_chunk_before(&reader, place);
+    const uint32_t most = is_after ? part.bytes : back;
+    if (chunk.size_bytes > most) {
+        if (!is_after) chunk.text += chunk.size_bytes - most;
+        chunk.size_bytes = most;
+    }
+    BK_ASSERT(chunk.size_bytes > 0);
+    return chunk;
+}
+
 // Colours ----------------------------------------------------------------------------------------
 
 static void token_add(bk_row_tokens *to, uint32_t end, uint32_t type) {

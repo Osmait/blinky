@@ -12,6 +12,7 @@
 #include "edit/executor.h"
 #include "edit/links.h"
 #include "edit/moves.h"
+#include "edit/rows.h"
 #include "edit/snippet.h"
 #include "edit/tokens.h"
 #include "edit/undo.h"
@@ -199,8 +200,10 @@ typedef enum bk_edit_kind {
 
 /// What column selection remembers between two of its commands, in visible columns.
 typedef struct bk_column_select {
-    bk_line from_line;
-    bk_line to_line;
+    bk_spot from; // The start of the row where it starts, which may be inside of a hint.
+    bk_spot to;
+    uint32_t from_aside;
+    uint32_t to_aside;
     uint32_t from_visible;
     uint32_t to_visible;
 } bk_column_select;
@@ -243,12 +246,14 @@ typedef struct bk_indent_view {
 
 typedef struct bk_editor {
     bk_document *document;
+    const bk_rows *rows; // Of its view, or NULL if a line is a row.
     bk_find find;
     bk_occurrences occurrences;
     bk_snippets snippets;
     bk_editor_settings settings;
     bk_cursors cursors;
     bk_column_select column_select;
+    uint64_t column_version; // Of the rows, when it was made. With other rows it is of no use.
     bk_executor executor;
     bk_anchor *anchors;     // Both ends of each selection, as the tracked ranges of Monaco.
     uint32_t anchors_count; // Two for each cursor while the app has the editor, else zero.
@@ -316,6 +321,13 @@ typedef enum bk_comment_way {
     BK_COMMENT_ADD,    // `editor.action.addCommentLine`.
     BK_COMMENT_REMOVE, // `editor.action.removeCommentLine`.
 } bk_comment_way;
+
+/// What a move counts: `CursorMove.Unit`. Without a view, a row is a line.
+typedef enum bk_move_by {
+    BK_BY_ROW,  // `wrappedLine`.
+    BK_BY_LINE, // `line`, or `useLogicalLine`: a line of the text, also a hidden one.
+    BK_BY_FOLD, // `foldedLine`: up and down, a line of the text that is seen.
+} bk_move_by;
 
 typedef enum bk_do_kind {
     BK_DO_MOVE_TO,          // `_moveTo`, `_moveToSelect`: the primary cursor goes to `spot`.
@@ -422,7 +434,12 @@ typedef enum bk_do_kind {
     BK_DO_VALUE_NEXT,          // `editor.action.inPlaceReplace.down`.
     BK_DO_FINAL_BREAK,         // `editor.action.insertFinalNewLine`.
     BK_DO_UNUSUAL_BREAKS,      // `removeUnusualLineTerminators`.
-    BK_DO_SNIPPET,             // `insert` or `apply` of `SnippetController2`: `snippet`.
+    // Without a view there is no screen, and nothing moves.
+    BK_DO_SCREEN_TOP,    // `cursorMove` to `viewPortTop`: the first line on the screen, or `count`.
+    BK_DO_SCREEN_CENTER, // `cursorMove` to `viewPortCenter`.
+    BK_DO_SCREEN_BOTTOM, // `cursorMove` to `viewPortBottom`: the last one, or `count` from it.
+    BK_DO_SCREEN_INSIDE, // `cursorMove` to `viewPortIfOutside`.
+    BK_DO_SNIPPET,       // `insert` or `apply` of `SnippetController2`: `snippet`.
     BK_DO_INDENT_PASTED, // `AutoIndentOnPaste.trigger`: of the range in `selections`, which is one.
     BK_DO_EDITS,         // `executeEdits`: `edits` of the app, and then `selections` if any.
 } bk_do_kind;
@@ -431,8 +448,10 @@ typedef struct bk_snippet_insert bk_snippet_insert;
 
 typedef struct bk_do {
     bk_do_kind kind;
-    uint32_t count;   // Of units or lines. Zero is one.
+    uint32_t count; // Of units or lines. Zero is one.
+    bk_move_by by;
     bk_spot spot;     // Where the mouse is.
+    uint32_t aside;   // On which side of a cut or a hint, as a view says it (`rows.h`).
     bk_spot from;     // Of BK_DO_DROP: where the drag started.
     uint32_t visible; // The visible column of the mouse, for column selection.
     bool is_selecting;
@@ -486,6 +505,10 @@ typedef struct bk_done {
 } bk_done;
 
 bk_editor bk_editor_create(bk_arena *arena, const bk_editor_options *options);
+
+/// From now on the commands go by the rows of a view, which last as long as the editor uses them.
+/// NULL when it has none: a line is a row.
+void bk_editor_rows_set(bk_editor *editor, const bk_rows *rows);
 
 /// The closest spot inside of the text: lines and columns past the end go to the end, and the
 /// middle of a letter to its start.

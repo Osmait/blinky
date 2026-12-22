@@ -23,7 +23,7 @@ Everything is reserved when it is made (D6). The app chooses the limits; the def
 
 | What | How much | Why |
 | --- | --- | --- |
-| Cursors | `cursors_max` (10,000) × 40 bytes | Each one: where its selection started and its kind (letter, word or line), the place of the cursor, and the columns it wants to keep when it goes up or down (both ends). 10,000 is the limit of Monaco (`multiCursorLimit`) |
+| Cursors | `cursors_max` (10,000) × 48 bytes | Each one: where its selection started and its kind (letter, word or line), the place of the cursor, the columns it wants to keep when it goes up or down (both ends), and on which side of a cut or a hint it is. 10,000 is the limit of Monaco (`multiCursorLimit`) |
 | Anchors | 2 × `cursors_max` in the document | Both ends of each selection follow edits that the editor did not make, as the tracked ranges of Monaco |
 | Edits of one command | `edits_max` (16,384) × 168 bytes | A command over many cursors, or over many lines, as indenting a selection, makes one edit for each. "Commands that edit" says what each one holds |
 | Text of one command | `text_bytes_max` (1 MiB) | What a command writes that nobody gave it: indentation, a closing bracket, the lines that move or are copied |
@@ -32,7 +32,7 @@ Everything is reserved when it is made (D6). The app chooses the limits; the def
 | Room of the patterns | 1.6 MiB, the one of a lexer | Words, Enter and the rules of indentation run patterns of the language |
 | Occurrences | 4 × `find_bytes_max` (64 KiB), and `cursors_max` × 16 bytes | What find searches, what the occurrences of a selection search (`MultiCursorSession`), room to compare the texts of two selections, and the selections that the occurrences set last. Zero leaves them out |
 
-With the defaults, 18.6 MiB, of which the system only gives what is touched: 7.5 of the snippets (`snippets.md`), 4.4
+With the defaults, 18.8 MiB, of which the system only gives what is touched: 7.5 of the snippets (`snippets.md`), 4.6
 that grow with `cursors_max`, 2.6 of the edits, 1 of the text of a command, 0.8 of `sort_lines_max` (100,000), 0.5 of
 cursor undo, 0.3 of undo and 0.3 of `line_bytes_max`. An editor with 100 cursors and small commands takes 1.4 MiB.
 
@@ -151,8 +151,29 @@ can do it.
 ## The projection
 
 The editor moves the cursor in the coordinates of the view, as Monaco does: up and down count visible columns of the
-view, and home goes to the start of the row. In 2b the projection is the same as the text. It is already one struct
-that every move goes through, so phase 3 adds wrapping, folds and injected text without changing the commands (D7).
+view, and home goes to the start of the row. Every move goes through one struct, `bk_moves`, which reads either the
+lines of the text or the rows of a view. The view fills an interface with its rows (`rows.h`), so this layer does not
+know it (D7). Without a view, each line is a row.
+
+**A cursor belongs to the text.** Monaco keeps two states for each cursor, one of the text and one of the view, and has
+to keep them equal. Here there is one. A command that goes by rows changes it to rows, moves it, and changes it back.
+The text does not say everything: a place where a line is cut is at the end of a row and at the start of the next one,
+and a hint has two sides. What is missing is the `aside` of each place, 4 bytes: how many bytes of hints are between
+the place where it is usually seen and where it is, and whether it is at the end of a row. It counts from its line, so
+it is still right when the rows above change. Any move that goes by the text makes it zero, as Monaco does.
+
+**The number of a row is a guess** until somebody measures the lines before it. A command measures the lines around
+each cursor first, and runs. If it had to look at one more line, the numbers after it moved, so it runs again with
+twice as many lines around. Its answer goes to a list apart, and the cursors only take it at the end. When the app has
+not said how wide some letter is, the answer is `BK_NEEDS_WIDTHS` and nothing changes.
+
+Which commands go by rows is what Monaco does:
+
+| Go by | Commands |
+| --- | --- |
+| Rows | Left, right, half a line, up and down, blank lines, the ones inside of a row, column selection, more cursors above and below |
+| Either | Up, down, blank lines and more cursors, by rows or by lines (`by`); home and end, which go to the line on the second time |
+| Lines | Top, bottom, words, select all, expand line, and everything that edits |
 
 ## Places
 
@@ -477,7 +498,7 @@ destroyed before its document.
 | The app | The document, the languages, the separators of words, and the text of each command | The editor is destroyed, or the call returns for the text of a command |
 | The editor | Its block, its anchors in the document | It is destroyed |
 
-What an editor takes is at the start of this page: 18.6 MiB with the usual limits, and 1.4 MiB with small ones. Its
+What an editor takes is at the start of this page: 18.8 MiB with the usual limits, and 1.4 MiB with small ones. Its
 anchors are two of the document for each cursor: a cursor past the room of anchors of the document still works, but
 does not follow the edits of others.
 

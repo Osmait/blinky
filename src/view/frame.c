@@ -7,6 +7,7 @@
 #include "base/sort.h"
 #include "edit/colours.h"
 #include "edit/cursor.h"
+#include "edit/rows.h"
 #include "edit/tokens.h"
 #include "rules/grammar.h"
 #include "rules/language.h"

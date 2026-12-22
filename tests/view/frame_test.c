@@ -1,3 +1,4 @@
+#include "edit/rows.h"
 #include "view/frame.h"
 
 #include "base/arena.h"
@@ -20,7 +21,6 @@
 #include "text/reader.h"
 #include "view/decorations.h"
 #include "view/frame_model.h"
-#include "view/line_rows.h"
 #include "view/line_walk.h"
 #include "view/projection.h"
 #include "view/recorded_rows.h"

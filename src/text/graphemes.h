@@ -2,6 +2,7 @@
 #pragma once
 
 #include "base/units.h"
+#include "text/letters.h"
 #include "text/reader.h"
 
 /// In a text made on purpose, the letters before may matter up to its start. From so many bytes on
@@ -16,3 +17,8 @@ bk_byte bk_grapheme_after(const bk_reader *reader, bk_byte place);
 
 /// Where the cursor goes to the left. At the start, it stays.
 bk_byte bk_grapheme_before(const bk_reader *reader, bk_byte place);
+
+/// The same three from where some letters are, for a text that is not the one of a document.
+bk_byte bk_grapheme_start_at(const bk_letters *place);
+bk_byte bk_grapheme_after_at(const bk_letters *place);
+bk_byte bk_grapheme_before_at(const bk_letters *place);

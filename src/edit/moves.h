@@ -1,10 +1,12 @@
 // How one cursor moves over the text: by letters, by lines, to the ends of a line or of the text,
-// and to blank lines. The same as `MoveOperations` of Monaco. The projection of 2b is the same as
-// the text, so the lines of the view are the lines of the document (D7).
+// and to blank lines. The same as `MoveOperations` of Monaco. It goes over the lines of the
+// document or over the rows of a view, as Monaco does with its model and its view model (D7).
 #pragma once
 
 #include "base/units.h"
 #include "edit/cursor.h"
+#include "edit/rows.h"
+#include "text/letters.h"
 #include "text/reader.h"
 
 #include <stdbool.h>
@@ -16,9 +18,27 @@
 /// What a move reads. Valid as long as its reader.
 typedef struct bk_moves {
     const bk_reader *reader;
+    const bk_rows *rows; // If it is not NULL, a line is a row, and a column a byte of it.
     uint32_t tab_size;
     bool is_sticky_tab_stops; // Spaces of indentation move as if they were tabs.
 } bk_moves;
+
+uint32_t bk_moves_line_count(const bk_moves *moves);
+/// Whether a line is one of them. A row always is: when a line is measured for the first time there
+/// may be fewer rows than when somebody counted them. Past the last one, it reads the last one, and
+/// the command runs again.
+bool bk_moves_is_line(const bk_moves *moves, bk_line line);
+
+/// The letters of a line, from one of its bytes. Their place counts from `bk_moves_base`.
+bk_letters bk_moves_letters(const bk_moves *moves, bk_spot spot);
+uint32_t bk_moves_base(const bk_moves *moves, bk_line line);
+
+/// The visible columns before a row that is not in the text. Zero for a line.
+uint32_t bk_moves_blanks(const bk_moves *moves, bk_line line);
+
+/// The visible column of a spot, and the byte of a line that is closest to one.
+uint32_t bk_moves_visible(const bk_moves *moves, bk_spot spot);
+uint32_t bk_moves_find(const bk_moves *moves, bk_line line, uint32_t visible);
 
 /// Bytes of a line, without its break.
 uint32_t bk_moves_line_bytes(const bk_moves *moves, bk_line line);
@@ -83,3 +103,12 @@ bk_cursor bk_moves_end(
 /// To the start or the end of the text.
 bk_cursor bk_moves_top(const bk_moves *moves, const bk_cursor *cursor, bool is_selecting);
 bk_cursor bk_moves_bottom(const bk_moves *moves, const bk_cursor *cursor, bool is_selecting);
+
+/// A cursor of the text as one of the rows, and back. Without rows, the same one.
+bk_cursor bk_moves_to_rows(const bk_moves *moves, const bk_cursor *cursor);
+bk_cursor bk_moves_to_text(const bk_moves *moves, const bk_cursor *cursor);
+
+/// What the first column of a row has left when a hint is there. For Monaco that column is before
+/// the blanks of the row, and not after them. When it finds no text in a row, it is even one
+/// before.
+int32_t bk_moves_first_leftover(const bk_moves *moves, bk_line line, uint32_t before);

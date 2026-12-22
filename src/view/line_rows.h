@@ -6,6 +6,7 @@
 // Monaco: the cursor is never there.
 #pragma once
 
+#include "edit/rows.h"
 #include "view/wrapping.h"
 
 #include <stdbool.h>
@@ -29,15 +30,6 @@ typedef struct bk_row_hint {
     bk_hint_stops stops;
     uint32_t index; // In the hints of the view, for who wants its text.
 } bk_row_hint;
-
-/// To which side a place goes when it may be in two: at a cut or at a hint. `PositionAffinity`.
-typedef enum bk_affinity {
-    BK_AFFINITY_NONE,
-    BK_AFFINITY_LEFT,
-    BK_AFFINITY_RIGHT,
-    BK_AFFINITY_LEFT_OF_HINT, // Only at a hint.
-    BK_AFFINITY_RIGHT_OF_HINT,
-} bk_affinity;
 
 typedef struct bk_line_rows {
     const bk_row_hint *hints;    // In order.

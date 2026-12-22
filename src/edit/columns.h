@@ -3,6 +3,7 @@
 #pragma once
 
 #include "base/units.h"
+#include "text/letters.h"
 #include "text/reader.h"
 
 #include <stdbool.h>
@@ -31,6 +32,13 @@ uint32_t bk_columns_visible_after(
 /// close.
 uint32_t bk_columns_find(
     const bk_reader *reader, bk_line line, uint32_t visible, uint32_t tab_size);
+
+/// The same two for a text that starts where some letters are, with some blanks before it that are
+/// not in it, as a row of a view. A byte past its end counts as its end.
+uint32_t bk_columns_visible_at(
+    const bk_letters *start, uint32_t column, uint32_t blanks, uint32_t tab_size);
+uint32_t bk_columns_find_at(
+    const bk_letters *start, uint32_t bytes, uint32_t blanks, uint32_t visible, uint32_t tab_size);
 
 /// The next stop of a tab after a visible column, also when it is already on one.
 uint32_t bk_columns_tab_after(uint32_t visible, uint32_t tab_size);

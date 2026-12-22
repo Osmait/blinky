@@ -4,9 +4,9 @@
 #include "base/assert.h"
 #include "base/result.h"
 #include "base/units.h"
+#include "edit/rows.h"
 #include "text/marks.h"
 #include "view/heights.h"
-#include "view/line_rows.h"
 #include "view/projection.h"
 #include "view/vertical.h"
 

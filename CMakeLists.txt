@@ -85,6 +85,7 @@ set(blinky_sources
   src/edit/words.c
   src/view/heights.c
   src/view/hints.c
+  src/view/cursor_rows.c
   src/view/line_rows.c
   src/view/line_walk.c
   src/view/projection.c

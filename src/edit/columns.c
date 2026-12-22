@@ -105,61 +105,82 @@ static columns_line columns_line_of(const bk_reader *reader, bk_line line) {
     return bounds;
 }
 
-uint32_t bk_columns_visible(
-    const bk_reader *reader, bk_line line, uint32_t column, uint32_t tab_size) {
-    BK_ASSERT(tab_size > 0);
-    BK_ASSERT(line.at < bk_line_count(reader));
-    const columns_line bounds = columns_line_of(reader, line);
-    const uint32_t stop = column < bounds.end - bounds.start ? bounds.start + column : bounds.end;
-    bk_letters letters = bk_letters_open(reader, (bk_byte){bounds.start});
+// The blanks before a text decide whether its first letter starts a grapheme.
+static bk_grapheme columns_state(uint32_t blanks) {
+    BK_ASSERT(blanks < UINT32_MAX);
     bk_grapheme state = {.has_last = false};
-    uint32_t visible = 0;
+    if (blanks > 0) (void)bk_grapheme_next(&state, ' ');
+    BK_ASSERT(state.has_last == (blanks > 0));
+    return state;
+}
+
+uint32_t bk_columns_visible_at(
+    const bk_letters *start, uint32_t column, uint32_t blanks, uint32_t tab_size) {
+    BK_ASSERT(tab_size > 0);
+    BK_ASSERT(column <= UINT32_MAX - start->place.at);
+    bk_letters letters = *start;
+    bk_grapheme state = columns_state(blanks);
+    uint32_t visible = blanks;
     // A grapheme counts if it starts before the place, as Monaco counts the letters before it.
-    while (letters.place.at < stop) {
-        const uint32_t before = letters.place.at;
+    while (letters.place.at - start->place.at < column) {
+        const bool is_first = letters.place.at == start->place.at && blanks == 0;
         uint32_t point = 0;
-        const bool has_point = bk_letters_next(&letters, &point);
-        BK_ASSERT(has_point);
-        if (bk_grapheme_next(&state, point) || before == bounds.start) {
+        if (!bk_letters_next(&letters, &point)) break;
+        if (bk_grapheme_next(&state, point) || is_first) {
             visible = columns_next(point, visible, tab_size);
         }
     }
     return visible;
 }
 
-uint32_t bk_columns_find(
-    const bk_reader *reader, bk_line line, uint32_t visible, uint32_t tab_size) {
+uint32_t bk_columns_visible(
+    const bk_reader *reader, bk_line line, uint32_t column, uint32_t tab_size) {
     BK_ASSERT(tab_size > 0);
     BK_ASSERT(line.at < bk_line_count(reader));
-    if (visible == 0) return 0;
     const columns_line bounds = columns_line_of(reader, line);
-    const uint32_t line_start = bounds.start;
-    uint32_t before_visible = 0;
+    const uint32_t bytes = bounds.end - bounds.start;
+    const bk_letters letters = bk_letters_open(reader, (bk_byte){bounds.start});
+    return bk_columns_visible_at(&letters, column < bytes ? column : bytes, 0, tab_size);
+}
+
+uint32_t bk_columns_find_at(
+    const bk_letters *start, uint32_t bytes, uint32_t blanks, uint32_t visible, uint32_t tab_size) {
+    BK_ASSERT(tab_size > 0);
+    BK_ASSERT(bytes <= UINT32_MAX - start->place.at);
+    if (visible <= blanks) return 0;
+    uint32_t before_visible = blanks;
     uint32_t before_column = 0;
-    bk_grapheme state = {.has_last = false};
-    bk_letters letters = bk_letters_open(reader, (bk_byte){bounds.start});
+    bk_grapheme state = columns_state(blanks);
+    bk_letters letters = *start;
     uint32_t pending_point = 0;
     bool has_pending = false;
-    while (letters.place.at <= bounds.end) {
-        const uint32_t at = letters.place.at;
+    while (letters.place.at - start->place.at <= bytes) {
+        const uint32_t column = letters.place.at - start->place.at;
         uint32_t point = 0;
-        const bool has_point = at < bounds.end && bk_letters_next(&letters, &point);
+        const bool has_point = column < bytes && bk_letters_next(&letters, &point);
         const bool is_break = !has_point || bk_grapheme_next(&state, point);
         if (has_pending && is_break) {
             const uint32_t after_visible = columns_next(pending_point, before_visible, tab_size);
-            const uint32_t after_column = at - line_start;
             if (after_visible >= visible) {
                 const bool is_after = after_visible - visible < visible - before_visible;
-                return is_after ? after_column : before_column;
+                return is_after ? column : before_column;
             }
             before_visible = after_visible;
-            before_column = after_column;
+            before_column = column;
             has_pending = false;
         }
         if (!has_point) break;
         if (!has_pending) pending_point = point;
         has_pending = true;
     }
-    BK_ASSERT(bounds.end >= line_start);
-    return bounds.end - line_start;
+    return bytes;
+}
+
+uint32_t bk_columns_find(
+    const bk_reader *reader, bk_line line, uint32_t visible, uint32_t tab_size) {
+    BK_ASSERT(tab_size > 0);
+    BK_ASSERT(line.at < bk_line_count(reader));
+    const columns_line bounds = columns_line_of(reader, line);
+    const bk_letters letters = bk_letters_open(reader, (bk_byte){bounds.start});
+    return bk_columns_find_at(&letters, bounds.end - bounds.start, 0, visible, tab_size);
 }

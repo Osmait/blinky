@@ -48,6 +48,17 @@ typedef struct bk_projection_line {
     bk_line_rows rows;    // All the hints of the line, and the ends of the rows that are here.
 } bk_projection_line;
 
+/// The last line whose rows were counted to find a row. Commands and the screen go row by row, and
+/// the next one is close to it.
+typedef struct bk_projection_found {
+    bool is_valid;
+    uint32_t line;
+    uint32_t row; // The first one of the line.
+    uint32_t rows;
+    uint64_t measures; // Of the projection, and `hides`: with others the rows moved.
+    uint64_t hides;
+} bk_projection_found;
+
 typedef struct bk_projection {
     bk_document *document;
     bk_spans spans;
@@ -58,8 +69,11 @@ typedef struct bk_projection {
     uint32_t measured;   // Every line before it was measured.
     uint32_t rough_line; // The lines measured with a letter whose width was missing.
     uint32_t rough_lines;
-    uint64_t version; // It goes up when the hints or the rules change, and not with the text.
+    uint64_t version;  // It goes up when the hints or the rules change, and not with the text.
+    uint64_t hides;    // It goes up when lines are hidden or seen again.
+    uint64_t measures; // It goes up when some lines are measured: the rows after them may move.
     bk_projection_line line;
+    bk_projection_found found;
     bk_wrapping_cut *cuts;  // Of `line`.
     bk_row_hint *row_hints; // Of `line`.
 } bk_projection;
@@ -130,6 +144,12 @@ bk_view_place bk_projection_place_of(
 /// The byte of the text at a place of a row. Past its end, its last one.
 bk_byte bk_projection_text_at(bk_projection *projection, bk_view_place place);
 
+/// On which side of a cut or of a hint a place is, for who keeps only the byte of the text. Zero is
+/// the side of `bk_projection_place_of` without an affinity.
+uint32_t bk_projection_aside(bk_projection *projection, bk_view_place place);
+/// The place of a byte on that side, or on the usual one if there is no such side any more.
+bk_view_place bk_projection_place_aside(bk_projection *projection, bk_byte place, uint32_t aside);
+
 /// The place where the cursor stops if it wants to be at this one: `normalizePosition`.
 bk_view_place bk_projection_stop(
     bk_projection *projection, bk_view_place place, bk_affinity affinity);
@@ -137,6 +157,12 @@ bk_view_place bk_projection_stop(
 /// What a row is. If its line was a guess, it is measured, and the answer may be a row close to it.
 /// `line` has its line until somebody asks for another one.
 bk_view_row bk_projection_row(bk_projection *projection, uint32_t row);
+
+/// The closest line that is seen, from one on to the end or to the start, or `UINT32_MAX`.
+uint32_t bk_projection_line_seen(const bk_projection *projection, uint32_t line, bool is_up);
+
+/// Measures the lines around one that nobody measured, so many that are seen to each side.
+void bk_projection_measure(bk_projection *projection, bk_line line, uint32_t around);
 
 /// The rows of one line that is seen, for `vertical.h`. The first one reads the line.
 uint32_t bk_projection_line_rows(bk_projection *projection, bk_line line);

@@ -4,8 +4,8 @@
 #include "base/assert.h"
 #include "base/result.h"
 #include "base/sort.h"
+#include "edit/rows.h"
 #include "text/marks.h"
-#include "view/line_rows.h"
 
 #include <stdalign.h>
 #include <stdbool.h>

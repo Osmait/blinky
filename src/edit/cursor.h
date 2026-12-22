@@ -34,6 +34,11 @@ typedef struct bk_cursor {
     int32_t start_leftover; // Visible columns past `start_first` that it wants to keep.
     int32_t leftover;       // The same for `place`. Below zero when a tab took it further.
     bk_start_kind start_kind;
+    // In a view, on which side of a cut or of a hint each one is (`rows.h`). Zero is the usual one,
+    // and where it goes whenever the text moves it.
+    uint32_t first_aside;
+    uint32_t last_aside;
+    uint32_t aside;
 } bk_cursor;
 
 /// Below zero if `a` is before `b`, zero if they are the same, above zero if it is after.

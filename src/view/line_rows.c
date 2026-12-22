@@ -1,6 +1,7 @@
 #include "view/line_rows.h"
 
 #include "base/assert.h"
+#include "edit/rows.h"
 #include "view/wrapping.h"
 
 #include <stdbool.h>

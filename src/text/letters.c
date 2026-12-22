@@ -15,6 +15,28 @@ bk_letters bk_letters_open(const bk_reader *reader, bk_byte place) {
     return (bk_letters){.reader = reader, .chunk_start = place.at, .place = place};
 }
 
+bk_letters bk_letters_open_text(const bk_letters_source *source, uint32_t text, bk_byte place) {
+    BK_ASSERT(source != NULL);
+    BK_ASSERT(source->chunk != NULL);
+    for (uint32_t step = 1; step < BK_UTF8_LETTER_BYTES_MAX; step += 1) {
+        const bk_chunk chunk = source->chunk(source->context, text, place.at, true);
+        if (chunk.size_bytes == 0 || !bk_utf8_is_tail(chunk.text[0])) break;
+        place.at -= 1;
+    }
+    return (bk_letters){.source = source, .text = text, .chunk_start = place.at, .place = place};
+}
+
+static bk_chunk letters_chunk(const bk_letters *letters, bool is_after) {
+    BK_ASSERT((letters->reader == NULL) != (letters->source == NULL));
+    BK_ASSERT(letters->reader == NULL || letters->text == 0);
+    if (letters->source != NULL) {
+        return letters->source->chunk(
+            letters->source->context, letters->text, letters->place.at, is_after);
+    }
+    if (is_after) return bk_reader_chunk_after(letters->reader, letters->place);
+    return bk_reader_chunk_before(letters->reader, letters->place);
+}
+
 // `bk_utf8_point` reads four bytes, and the piece may end before.
 static uint32_t letters_point(const uint8_t *text, uint32_t rest_bytes) {
     const uint32_t size_bytes = bk_utf8_letter_bytes(text, rest_bytes);
@@ -29,7 +51,7 @@ bool bk_letters_next(bk_letters *letters, uint32_t *point) {
     BK_ASSERT(letters->place.at >= letters->chunk_start);
     BK_ASSERT(letters->place.at - letters->chunk_start <= letters->chunk_bytes);
     if (letters->place.at - letters->chunk_start == letters->chunk_bytes) {
-        const bk_chunk chunk = bk_reader_chunk_after(letters->reader, letters->place);
+        const bk_chunk chunk = letters_chunk(letters, true);
         if (chunk.size_bytes == 0) return false;
         letters->chunk = chunk.text;
         letters->chunk_start = letters->place.at;
@@ -52,7 +74,7 @@ bool bk_letters_back(bk_letters *letters, uint32_t *point) {
     BK_ASSERT(letters->place.at >= letters->chunk_start);
     BK_ASSERT(letters->place.at - letters->chunk_start <= letters->chunk_bytes);
     if (letters->place.at == letters->chunk_start) {
-        const bk_chunk chunk = bk_reader_chunk_before(letters->reader, letters->place);
+        const bk_chunk chunk = letters_chunk(letters, false);
         if (chunk.size_bytes == 0) return false;
         BK_ASSERT(chunk.size_bytes <= letters->place.at);
         letters->chunk = chunk.text;

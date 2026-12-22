@@ -1,3 +1,4 @@
+#include "edit/rows.h"
 #include "view/scroll.h"
 
 #include "base/arena.h"
@@ -9,7 +10,6 @@
 #include "text/document.h"
 #include "text/marks.h"
 #include "view/heights.h"
-#include "view/line_rows.h"
 #include "view/line_walk.h"
 #include "view/projection.h"
 #include "view/vertical.h"
