@@ -17,7 +17,7 @@ reads another one.
 
 An edit looks at every anchor once, so it costs about 1 ns for each one in use. They are not sorted on purpose: the ones
 of an app are tens or hundreds. The thousands of places that come with diagnostics, search results and colours are
-decorations, which have their own tree in phase 3. If anchors are still slow then, they can move to it.
+marks, which have their own tree (`marks.md`). If anchors are ever slow, they can move to it.
 
 ## How one moves
 

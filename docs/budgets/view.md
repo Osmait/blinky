@@ -14,7 +14,7 @@ Each one only knows the ones before it, and each one is checked against the test
 | One line (`line_rows.c`) | From a place of the text to a row of its line and back, with the text of the hints in the middle | `modelLineProjectionData.ts` |
 | Projection | From a line to its first row and back, with folds and lines that nobody measured yet | `viewModelLines.ts` |
 | Heights | Zones between lines, and rows of another height | `linesLayout.ts`, `lineHeights.ts` |
-| Decorations | What marks a part of the text, and follows it | `intervalTree.ts` |
+| Decorations | What marks a part of the text, over the marks that follow it (`marks.md`) | `intervalTree.ts` |
 | Rows | The parts of each row with their colours and marks, and which rows changed | `viewLineRenderer.ts` |
 
 ## Wrapping

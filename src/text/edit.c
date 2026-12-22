@@ -12,6 +12,7 @@
 #include "text/blocks.h"
 #include "text/change.h"
 #include "text/document.h"
+#include "text/followers.h"
 #include "text/history.h"
 #include "text/reader.h"
 #include "text/recovery.h"
@@ -257,9 +258,12 @@ static bk_change edit_apply(bk_document *document, const blk_edit *edit, edit_re
         tree_change.tree = BK_TREE_NONE;
         bk_tree_node_empty(&document->nodes, added);
     }
-    bk_anchors_leave(document, &change, (edit->flags & BLK_EDIT_MOVES_ANCHORS) != 0);
+    const bool moves_all = (edit->flags & BLK_EDIT_MOVES_ANCHORS) != 0;
+    bk_anchors_leave(document, &change, moves_all);
+    bk_followers_leave(document, &change, moves_all);
     removed->tree = bk_tree_replace(&document->nodes, &document->root, &tree_change, &removed->run);
     bk_anchors_follow(document, &change);
+    bk_followers_follow(document, &change);
     bk_recovery_follow(document, &change);
     change_add(document, &change);
     return change;
@@ -436,10 +440,12 @@ static void record_swap(bk_document *document, uint32_t index) {
     change.end_new = bk_tree_sums_add(&change.start, &entering);
     edit_removed removed;
     bk_anchors_leave(document, &change, false);
+    bk_followers_leave(document, &change, false);
     removed.tree = bk_tree_replace(&document->nodes, &document->root, &tree_change, &removed.run);
     record->inserted_bytes = record->removed_bytes;
     record_keep(document, record, &removed);
     bk_anchors_follow(document, &change);
+    bk_followers_follow(document, &change);
     bk_recovery_follow_record(document, index, &change);
     change_add(document, &change);
 }

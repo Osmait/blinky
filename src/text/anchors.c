@@ -93,30 +93,51 @@ bk_byte bk_anchor_place(const bk_document *document, bk_anchor anchor) {
     return (bk_byte){slot->byte};
 }
 
-// The ones inside of what is removed, or at its end, keep how far from the start they were.
+uint32_t bk_anchor_leave(const bk_anchor_move *move, bk_byte place, bk_side side) {
+    const bk_change *change = move->change;
+    const uint32_t start = change->start.of[BK_SUM_BYTES];
+    const uint32_t end_old = change->end_old.of[BK_SUM_BYTES];
+    BK_ASSERT(place.at >= start);
+    BK_ASSERT(place.at <= end_old);
+    const uint32_t units = change->end_new.of[BK_SUM_UNITS] - change->start.of[BK_SUM_UNITS];
+    if (move->moves_all) return units;
+    if (place.at == start) {
+        const bool stays = end_old > start || side == BK_SIDE_BEFORE;
+        return stays ? 0 : units;
+    }
+    if (place.at == end_old && side == BK_SIDE_AFTER) return units;
+    // Inside of what is removed, or at its end, it keeps how far from the start it was.
+    const bk_tree_sums sums = bk_reader_place(move->reader, place);
+    const uint32_t inside = sums.of[BK_SUM_UNITS] - change->start.of[BK_SUM_UNITS];
+    BK_ASSERT(inside > 0);
+    return inside < units ? inside : units;
+}
+
+bk_byte bk_anchor_follow(const bk_reader *reader, const bk_change *change, uint32_t units) {
+    const bk_unit unit = {change->start.of[BK_SUM_UNITS] + units};
+    BK_ASSERT(unit.at <= change->end_new.of[BK_SUM_UNITS]);
+    BK_ASSERT(change->start.of[BK_SUM_BYTES] <= change->end_new.of[BK_SUM_BYTES]);
+    // Most of them go to one of both ends, and those are known.
+    if (units == 0) return (bk_byte){change->start.of[BK_SUM_BYTES]};
+    if (unit.at == change->end_new.of[BK_SUM_UNITS]) {
+        return (bk_byte){change->end_new.of[BK_SUM_BYTES]};
+    }
+    return (bk_byte){bk_unit_find(reader, unit).of[BK_SUM_BYTES]};
+}
+
 void bk_anchors_leave(bk_document *document, const bk_change *change, bool moves_all) {
     const bk_anchors *anchors = &document->anchors;
     const uint32_t start = change->start.of[BK_SUM_BYTES];
     const uint32_t end_old = change->end_old.of[BK_SUM_BYTES];
-    const uint32_t inserted_units = change->end_new.of[BK_SUM_UNITS] -
-                                    change->start.of[BK_SUM_UNITS];
     BK_ASSERT(start <= end_old);
     BK_ASSERT(anchors->count_used <= anchors->count_top);
     if (anchors->count_used == 0) return;
     const bk_reader reader = bk_document_reader(document);
+    const bk_anchor_move move = {.reader = &reader, .change = change, .moves_all = moves_all};
     for (uint32_t index = 0; index < anchors->count_top; index += 1) {
         bk_anchor_slot *slot = &anchors->slots[index];
         if (slot->byte < start || slot->byte > end_old || !slot_is_used(slot)) continue;
-        uint32_t units = inserted_units;
-        if (slot->byte == start) {
-            const bool stays = end_old > start || slot->side == BK_SIDE_BEFORE;
-            if (stays && !moves_all) units = 0;
-        } else if (!moves_all && (slot->byte < end_old || slot->side == BK_SIDE_BEFORE)) {
-            const bk_tree_sums place = bk_reader_place(&reader, (bk_byte){slot->byte});
-            const uint32_t inside = place.of[BK_SUM_UNITS] - change->start.of[BK_SUM_UNITS];
-            if (inside < units) units = inside;
-        }
-        slot->byte = units;
+        slot->byte = bk_anchor_leave(&move, (bk_byte){slot->byte}, (bk_side)slot->side);
         slot->is_inside = true;
     }
 }
@@ -134,16 +155,7 @@ void bk_anchors_follow(bk_document *document, const bk_change *change) {
         if (!slot_is_used(slot)) continue;
         if (slot->is_inside) {
             slot->is_inside = false;
-            const bk_unit unit = {change->start.of[BK_SUM_UNITS] + slot->byte};
-            BK_ASSERT(unit.at <= change->end_new.of[BK_SUM_UNITS]);
-            // Most of them go to one of both ends, and those are known.
-            if (slot->byte == 0) {
-                slot->byte = change->start.of[BK_SUM_BYTES];
-            } else if (unit.at == change->end_new.of[BK_SUM_UNITS]) {
-                slot->byte = end_new;
-            } else {
-                slot->byte = bk_unit_find(&reader, unit).of[BK_SUM_BYTES];
-            }
+            slot->byte = bk_anchor_follow(&reader, change, slot->byte).at;
         } else if (slot->byte > end_old) {
             slot->byte = slot->byte - end_old + end_new;
         }

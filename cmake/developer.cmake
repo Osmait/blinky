@@ -49,6 +49,8 @@ elseif(BLK_SANITIZERS MATCHES "fuzzer")
   blinky_fuzzer(lexer_fuzz tests/rules/lexer_fuzz.c tests/rules/colours.c tests/text/app.c
     tests/text/document_check.c)
   target_link_libraries(lexer_fuzz PRIVATE blinky_grammars)
+  blinky_fuzzer(marks_fuzz tests/text/marks_fuzz.c tests/text/marks_model.c tests/text/marker.c
+    tests/text/app.c)
   blinky_fuzzer(pattern_fuzz tests/rules/pattern_fuzz.c tests/rules/workshop.c)
   blinky_fuzzer(pool_fuzz tests/base/pool_fuzz.c tests/base/pool_model.c)
   blinky_fuzzer(snippet_fuzz tests/edit/snippet_fuzz.c tests/edit/snippet_room.c)
@@ -152,12 +154,13 @@ else()
   blinky_test(undo_test tests/edit/undo_test.c)
   blinky_test(cursor_undo_test tests/edit/cursor_undo_test.c)
   set(app tests/text/app.c tests/text/document_check.c)
-  blinky_test(anchors_test tests/text/anchors_test.c ${app})
+  blinky_test(anchors_test tests/text/anchors_test.c tests/text/marker.c ${app})
   blinky_test(append_test tests/text/append_test.c ${app})
   blinky_test(blocks_test tests/text/blocks_test.c)
   blinky_test(document_test tests/text/document_test.c ${app})
   blinky_test(edit_test tests/text/edit_test.c tests/text/document_model.c
     tests/text/document_found.c ${app})
+  blinky_test(followers_test tests/text/followers_test.c ${app})
   blinky_test(graphemes_test tests/text/graphemes_test.c ${app})
   blinky_test(history_test tests/text/history_test.c)
   blinky_test(language_test tests/rules/language_test.c tests/parity/grammar_record.c tools/json/json.c
@@ -173,6 +176,9 @@ else()
     target_link_libraries(${name} PRIVATE blinky_grammars)
   endforeach()
   blinky_test(letters_test tests/text/letters_test.c ${app})
+  blinky_test(marks_test tests/text/marks_test.c tests/text/marks_model.c tests/text/marker.c
+    tools/json/json.c ${app})
+  target_include_directories(marks_test PRIVATE tools/json)
   blinky_test(names_test tests/rules/names_test.c)
   blinky_test(pattern_build_test tests/rules/pattern_build_test.c tests/rules/workshop.c)
   blinky_test(pattern_match_test tests/rules/pattern_match_test.c tests/rules/workshop.c
@@ -197,13 +203,19 @@ else()
     tools/json/json.c ${colours})
   target_include_directories(monarch_replay PRIVATE tools/json)
   target_link_libraries(monarch_replay PRIVATE blinky_grammars)
-  blinky_test(cursor_replay tests/parity/cursor_replay.c tests/parity/grammar_record.c
-    tools/json/json.c ${app})
+  blinky_program(cursor_replay tests/parity/cursor_replay.c tests/parity/grammar_record.c
+    tools/json/json.c ${app} tests/test.c)
   target_include_directories(cursor_replay PRIVATE tools/json)
-  # The same tests, with each line of tokens given only when a command asks for it.
-  add_test(NAME cursor_replay_waiting COMMAND cursor_replay)
-  set_tests_properties(cursor_replay_waiting PROPERTIES TIMEOUT 60
-    ENVIRONMENT "BLINKY_REPLAY_WAITING=1;${sanitizer_environment}")
+  # They are the slowest tests, so each one plays a quarter of the file. The ones with `waiting` give
+  # each line of tokens only when a command asks for it.
+  foreach(part RANGE 3)
+    add_test(NAME cursor_replay_${part} COMMAND cursor_replay)
+    set_tests_properties(cursor_replay_${part} PROPERTIES TIMEOUT 60
+      ENVIRONMENT "BLINKY_REPLAY_PART=${part}/4;${sanitizer_environment}")
+    add_test(NAME cursor_replay_waiting_${part} COMMAND cursor_replay)
+    set_tests_properties(cursor_replay_waiting_${part} PROPERTIES TIMEOUT 60
+      ENVIRONMENT "BLINKY_REPLAY_PART=${part}/4;BLINKY_REPLAY_WAITING=1;${sanitizer_environment}")
+  endforeach()
   blinky_test(snippet_replay tests/parity/snippet_replay.c tests/edit/snippet_room.c
     tools/json/json.c)
   target_include_directories(snippet_replay PRIVATE tools/json)

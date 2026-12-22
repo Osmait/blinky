@@ -6,6 +6,7 @@
 #include "base/result.h"
 #include "base/units.h"
 #include "text/change.h"
+#include "text/reader.h"
 
 #include <stdbool.h>
 #include <stdint.h>
@@ -50,6 +51,20 @@ void bk_anchor_remove(bk_document *document, bk_anchor anchor);
 
 /// Always a place of the text as it is now.
 bk_byte bk_anchor_place(const bk_document *document, bk_anchor anchor);
+
+/// A change for one place that it touches.
+typedef struct bk_anchor_move {
+    const bk_reader *reader; // Of the old text.
+    const bk_change *change;
+    bool moves_all; // To the end of the new text.
+} bk_anchor_move;
+
+/// How many units of UTF-16 after the start of the change a place will be, if it is not before the
+/// change nor after it. The rules are in `docs/budgets/anchors.md`.
+uint32_t bk_anchor_leave(const bk_anchor_move *move, bk_byte place, bk_side side);
+
+/// The place of the new text with so many units after the start of the change.
+bk_byte bk_anchor_follow(const bk_reader *reader, const bk_change *change, uint32_t units);
 
 /// One change of the text. `leave` goes before it, while the old text can be read, and `follow`
 /// after it. With `moves_all`, the ones that touch it go to the end of the new text.

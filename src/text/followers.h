@@ -1,0 +1,36 @@
+// Objects of the layers above that follow every change of a document, whoever makes it: an editor,
+// the app, undo. Each one says what to do, because the text does not know what they are (D15).
+#pragma once
+
+#include "base/result.h"
+#include "text/change.h"
+#include "text/reader.h"
+
+#include <stdbool.h>
+#include <stdint.h>
+
+typedef struct bk_document bk_document;
+
+/// Four editors with two views each, and what every one of them has.
+#define BK_FOLLOWERS_MAX 32U
+
+typedef struct bk_follower {
+    void *context; // It is also its name.
+    /// Before each change, while the old text can be read. `moves_all`: BLK_EDIT_MOVES_ANCHORS.
+    void (*leave)(void *context, const bk_reader *reader, const bk_change *change, bool moves_all);
+    /// After it, with the new text.
+    void (*follow)(void *context, const bk_reader *reader, const bk_change *change);
+} bk_follower;
+
+typedef struct bk_followers {
+    bk_follower of[BK_FOLLOWERS_MAX];
+    uint32_t count;
+} bk_followers;
+
+/// Adds one, which lives until it is removed. They are called in the order that they came.
+/// `BK_LIMIT_REACHED` if there are `BK_FOLLOWERS_MAX`.
+bk_result bk_followers_add(bk_document *document, const bk_follower *follower);
+void bk_followers_remove(bk_document *document, const void *context);
+
+void bk_followers_leave(bk_document *document, const bk_change *change, bool moves_all);
+void bk_followers_follow(bk_document *document, const bk_change *change);

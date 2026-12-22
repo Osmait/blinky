@@ -2194,7 +2194,27 @@ static void step_play(const json *record, uint32_t step) {
 
 // ------------------------------------------------------------------------------------------ Files
 
+// Several programs may play the file, each one a part of it: with BLINKY_REPLAY_PART as `1/4`, the
+// tests 1, 5, 9...
+typedef struct replay_part {
+    uint32_t first;
+    uint32_t parts;
+} replay_part;
+
+static replay_part part_read(void) {
+    const char *written = getenv("BLINKY_REPLAY_PART");
+    if (written == NULL) return (replay_part){.first = 0, .parts = 1};
+    TEST_CHECK(strlen(written) == 3);
+    TEST_CHECK(written[1] == '/');
+    const replay_part part = {
+        .first = (uint32_t)(written[0] - '0'), .parts = (uint32_t)(written[2] - '0')};
+    TEST_CHECK(part.parts > 0 && part.parts < 10);
+    TEST_CHECK(part.first < part.parts);
+    return part;
+}
+
 typedef struct totals {
+    uint32_t lines; // Of the file, also the ones of other parts.
     uint32_t tests;
     uint32_t played;
     uint32_t failed;
@@ -2253,7 +2273,7 @@ static void test_play(const json *record, totals *counts) {
 
 // With BLINKY_REPLAY_STATES, the states go to that file. Without it, the ones of the recorded
 // tests have to be the ones that were written.
-static bool states_check(const char *path) {
+static bool states_check(const char *path, replay_part part, uint32_t lines) {
     const char *written = getenv("BLINKY_REPLAY_STATES");
     if (written != NULL) {
         FILE *file = fopen(written, "w");
@@ -2263,22 +2283,37 @@ static bool states_check(const char *path) {
         return true;
     }
     if (strcmp(path, TEST_PARITY_FOLDER "/recorded/cursor.jsonl") != 0) return true;
-    static char kept[sizeof(states)];
     FILE *file = fopen(TEST_PARITY_FOLDER "/recorded/cursor-states.tsv", "r");
     TEST_CHECK(file != NULL);
-    const size_t kept_bytes = fread(kept, 1, sizeof(kept), file);
+    static char kept[1024];
+    uint32_t kept_lines = 0;
+    uint32_t same_bytes = 0;
+    bool is_same = true;
+    while (fgets(kept, sizeof(kept), file) != NULL) {
+        const uint32_t size = (uint32_t)strlen(kept);
+        TEST_CHECK(kept[size - 1U] == '\n');
+        const bool is_mine = kept_lines % part.parts == part.first;
+        kept_lines += 1;
+        if (!is_mine) continue;
+        is_same = is_same && size <= states_bytes - same_bytes &&
+                  memcmp(kept, &states[same_bytes], size) == 0;
+        if (is_same) same_bytes += size;
+    }
     TEST_CHECK(fclose(file) == 0);
-    if (kept_bytes == states_bytes && memcmp(kept, states, states_bytes) == 0) return true;
+    if (is_same && same_bytes == states_bytes && kept_lines == lines) return true;
     printf("parity/recorded/cursor-states.tsv is not what was played: write it again with "
            "BLINKY_REPLAY_STATES\n");
     return false;
 }
 
-static totals file_play(const char *path) {
+static totals file_play(const char *path, replay_part part) {
     FILE *file = fopen(path, "r");
     TEST_CHECK(file != NULL);
     totals counts = {0};
     while (fgets(record_text, sizeof(record_text), file) != NULL) {
+        const bool is_mine = counts.lines % part.parts == part.first;
+        counts.lines += 1;
+        if (!is_mine) continue;
         json record = {.text = record_text,
             .text_bytes = (uint32_t)strlen(record_text),
             .nodes = nodes,
@@ -2306,7 +2341,8 @@ int main(int argc, char **argv) {
     grammars_load(
         languages != NULL ? languages : TEST_PARITY_FOLDER "/recorded/cursor-languages.jsonl");
     waits.is_on = getenv("BLINKY_REPLAY_WAITING") != NULL;
-    const totals counts = file_play(path);
+    const replay_part part = part_read();
+    const totals counts = file_play(path, part);
     for (uint32_t index = 0; index < spare.count; index += 1) {
         bk_memory_allow(spare.blocks[index], spare.bytes[index]);
         free(spare.blocks[index]);
@@ -2316,6 +2352,6 @@ int main(int argc, char **argv) {
     if (waits.is_on) printf("%u waits for tokens\n", waits.waits);
     TEST_CHECK(!waits.is_on || waits.waits > 0);
     if (argc > 2) reasons_print();
-    const bool are_states_kept = states_check(path);
+    const bool are_states_kept = states_check(path, part, counts.lines);
     return counts.failed == 0 && are_states_kept ? EXIT_SUCCESS : EXIT_FAILURE;
 }

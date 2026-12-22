@@ -1,0 +1,118 @@
+#include "text/followers.h"
+
+#include "base/result.h"
+#include "base/tree_nodes.h"
+#include "test.h"
+#include "text/app.h"
+#include "text/blocks.h"
+#include "text/change.h"
+#include "text/document.h"
+#include "text/edit.h"
+#include "text/reader.h"
+#include "text/room.h"
+
+#include <stdbool.h>
+#include <stdint.h>
+
+typedef struct listener {
+    uint32_t *turn; // Shared, to know who was first.
+    uint32_t turn_last;
+    uint32_t leaves;
+    uint32_t follows;
+    uint32_t bytes_before;
+    uint32_t bytes_after;
+} listener;
+
+static void listener_leave(
+    void *context, const bk_reader *reader, const bk_change *change, bool moves_all) {
+    listener *self = context;
+    TEST_CHECK(self->leaves == self->follows);
+    TEST_CHECK(!moves_all);
+    self->leaves += 1;
+    self->bytes_before = bk_reader_end(reader).of[BK_SUM_BYTES];
+    TEST_CHECK(change->end_old.of[BK_SUM_BYTES] <= self->bytes_before);
+}
+
+static void listener_follow(void *context, const bk_reader *reader, const bk_change *change) {
+    listener *self = context;
+    self->follows += 1;
+    TEST_CHECK(self->leaves == self->follows);
+    self->bytes_after = bk_reader_end(reader).of[BK_SUM_BYTES];
+    TEST_CHECK(change->end_new.of[BK_SUM_BYTES] <= self->bytes_after);
+    *self->turn += 1;
+    self->turn_last = *self->turn;
+}
+
+static bk_follower follower_of(listener *context) {
+    return (bk_follower){.context = context, .leave = listener_leave, .follow = listener_follow};
+}
+
+static void every_change_is_heard_before_and_after(void) {
+    app_memory memory = {.allocations = 0};
+    bk_document *document = app_document(&memory, "abcd", 4096);
+    uint32_t turn = 0;
+    listener first = {.turn = &turn};
+    listener second = {.turn = &turn};
+    const bk_follower followers[] = {follower_of(&first), follower_of(&second)};
+    TEST_CHECK(bk_followers_add(document, &followers[0]) == BK_OK);
+    TEST_CHECK(bk_followers_add(document, &followers[1]) == BK_OK);
+
+    app_edit(document, 1, 3, "xyz");
+    TEST_CHECK(first.follows == 1);
+    TEST_CHECK(first.bytes_before == 4);
+    TEST_CHECK(first.bytes_after == 5);
+    TEST_CHECK(first.turn_last == 1);
+    TEST_CHECK(second.turn_last == 2);
+
+    bk_answer answer;
+    TEST_CHECK(bk_document_undo(document, &answer) == BK_OK);
+    TEST_CHECK(first.follows == 2);
+    TEST_CHECK(first.bytes_before == 5);
+    TEST_CHECK(first.bytes_after == 4);
+
+    bk_followers_remove(document, &first);
+    TEST_CHECK(bk_document_redo(document, &answer) == BK_OK);
+    TEST_CHECK(first.follows == 2);
+    TEST_CHECK(second.follows == 3);
+    bk_followers_remove(document, &second);
+    TEST_CHECK(bk_document_destroy(document) == BK_OK);
+}
+
+static void there_is_a_limit(void) {
+    app_memory memory = {.allocations = 0};
+    bk_document *document = app_document(&memory, "abcd", 4096);
+    uint32_t turn = 0;
+    listener listeners[BK_FOLLOWERS_MAX + 1U] = {{.turn = &turn}};
+    for (uint32_t index = 0; index <= BK_FOLLOWERS_MAX; index += 1) {
+        const bk_follower follower = follower_of(&listeners[index]);
+        const bk_result expected = index < BK_FOLLOWERS_MAX ? BK_OK : BK_LIMIT_REACHED;
+        TEST_CHECK(bk_followers_add(document, &follower) == expected);
+    }
+    bk_followers_remove(document, &listeners[7]);
+    const bk_follower last = follower_of(&listeners[BK_FOLLOWERS_MAX]);
+    TEST_CHECK(bk_followers_add(document, &last) == BK_OK);
+    TEST_CHECK(bk_document_destroy(document) == BK_OK);
+}
+
+static void add_the_same_twice(void) {
+    app_memory memory = {.allocations = 0};
+    bk_document *document = app_document(&memory, "abcd", 4096);
+    uint32_t turn = 0;
+    listener context = {.turn = &turn};
+    const bk_follower follower = follower_of(&context);
+    TEST_CHECK(bk_followers_add(document, &follower) == BK_OK);
+    TEST_CHECK(bk_followers_add(document, &follower) == BK_OK);
+}
+
+static void misuse_stops_the_program(void) {
+    TEST_CHECK_ASSERTS(add_the_same_twice, "followers->of[index].context != follower->context");
+}
+
+int main(void) {
+    static const test_case cases[] = {
+        TEST_CASE(every_change_is_heard_before_and_after),
+        TEST_CASE(there_is_a_limit),
+        TEST_CASE(misuse_stops_the_program),
+    };
+    return test_run(cases, sizeof(cases) / sizeof(cases[0]));
+}

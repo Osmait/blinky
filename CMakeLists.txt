@@ -103,9 +103,11 @@ set(blinky_sources
   src/text/guess.c
   src/text/document.c
   src/text/edit.c
+  src/text/followers.c
   src/text/graphemes.c
   src/text/history.c
   src/text/letters.c
+  src/text/marks.c
   src/text/positions.c
   src/text/reader.c
   src/text/recovery.c

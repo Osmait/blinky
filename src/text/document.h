@@ -11,6 +11,7 @@
 #include "text/anchors.h"
 #include "text/blocks.h"
 #include "text/change.h"
+#include "text/followers.h"
 #include "text/history.h"
 #include "text/reader.h"
 
@@ -97,6 +98,7 @@ struct bk_document {
     bk_blocks blocks;
     bk_history history;
     bk_anchors anchors;
+    bk_followers followers;
     bk_recovery recovery;
     bk_dying dying;
     uint32_t root;

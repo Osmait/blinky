@@ -11,7 +11,7 @@ the list in `tools/tidy/rules.c` (`unknown_layer`).
 | Layer | What it knows |
 | --- | --- |
 | `base` | Memory, trees, Unicode, assertions |
-| `text` | Piece tree, snapshots, positions, undo, anchors |
+| `text` | Piece tree, snapshots, positions, undo, anchors, marks |
 | `rules` | Regex, Monarch, and what each language says about pairs, comments and indentation |
 | `edit` | Cursors, typing, commands, snippets |
 | `language` | Tokens of the file, brackets, folds, guides |
