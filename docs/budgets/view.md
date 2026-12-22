@@ -264,6 +264,9 @@ has the same decorations and the same state of the colours. Or else it makes the
 was there. A row has a **stamp**, which is another number only when what is painted in it is something else. Where it is
 does not count, nor the cursors and the selections. The app may keep what it drew for each stamp.
 
+A row of a long line that was a guess may be cut at another place without an edit, when the right cuts come. Then it is
+made again as if its line had changed.
+
 A frame colours a number of lines that the app chooses. If that is not enough, the rows below have the colours of the
 state that they had before the edit, or none if they never had one, and the frame says that it is **late**: the next
 ones go on. What does not fit is counted in `left_out`, and a row that lost letters says so.

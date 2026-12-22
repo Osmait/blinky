@@ -464,15 +464,17 @@ static bool row_can_stay(const frame_work *work, const bk_view_row *view, const 
     BK_ASSERT(old_memory->line == view->line);
     BK_ASSERT(old_memory->row_in_line == view->row_in_line);
     if (old_memory->is_dirty) return false;
-    // The same line with the same rules is cut at the same places.
-    BK_ASSERT(old_memory->joined == view->joined);
     BK_ASSERT(old->start_width == view->start_width);
+    // A line without edits is cut at the same places, unless it is a long one with rows that were
+    // a guess until now.
+    if (old_memory->joined != view->joined) return false;
+    if ((old->flags & BK_FRAME_ROW_IS_LAST) != (row->flags & BK_FRAME_ROW_IS_LAST)) return false;
     if (old_memory->has_selection || memory->has_selection) return false;
     if (old_memory->is_painted != memory->is_painted) return false;
     if (old_memory->state != memory->state) return false;
     // How much of it there is may depend on the room that is left.
     if ((old->flags & BK_FRAME_ROW_IS_CUT) != 0) return false;
-    BK_ASSERT(old->bytes == view->bytes);
+    if (old->bytes != view->bytes) return false;
     if (old->decorations_count != row->decorations_count) return false;
     if (old->bytes > work->frames->limits.text_max - work->to->text_bytes) return false;
     if (!bk_row_pieces_has_room(

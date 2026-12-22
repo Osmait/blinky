@@ -29,6 +29,7 @@
 #include "view/scroll.h"
 #include "view/vertical.h"
 #include "view/widths.h"
+#include "view/wrapping.h"
 
 #include <stdalign.h>
 #include <stdbool.h>
@@ -75,8 +76,17 @@ static void view_open(view *self, const char *text, const bk_frame_limits *limit
     TEST_CHECK(bk_languages_create(&allocator, grammars, 1, &self->languages) == BK_OK);
     const bk_name name = {.text = (const uint8_t *)"typescript", .size = 10};
     bk_arena arena = bk_arena_open(memory_of_view, sizeof(memory_of_view));
-    const bk_projection_limits projection = {
-        .spans_max = 64, .zones_max = 4, .tall_max = 2, .hints_max = 4, .hint_text_max = 256};
+    const bk_projection_limits projection = {.spans_max = 64,
+        .zones_max = 4,
+        .tall_max = 2,
+        .hints_max = 4,
+        .hint_text_max = 256,
+        // Only the test with a long line has one of these.
+        .long_lines = {.parts_max = 64,
+            .part_bytes = 64,
+            .line_bytes = 128,
+            .exact_bytes = 256,
+            .step_rows = 4}};
     self->projection = bk_projection_create(&arena, &projection);
     self->scroll = bk_scroll_create(&arena);
     self->decorations = bk_decorations_create(&arena, 16);
@@ -212,6 +222,45 @@ static void a_frame_waits_for_the_widths(void) {
     const bk_frame *frame = view_frame(&self);
     TEST_CHECK(frame != NULL && frame != last);
     TEST_CHECK(frame->rows_count == 4);
+    view_close(&self);
+}
+
+// The rows of a long line that nobody walked are a guess, and the right ones come without an edit.
+static void a_guess_gives_its_place_to_the_right_rows(void) {
+    static view self;
+    static char text[2101];
+    for (uint32_t at = 0; at < 2100; at += 1)
+        text[at] = at % 7U == 6 ? ' ' : (char)('a' + at % 26U);
+    view_open(&self, text, &limits_usual);
+    bk_line_rules rules = self.projection.rules;
+    rules.row_width = 100;
+    TEST_CHECK(bk_wrapping_letters_set(
+                   &rules.letters, (const uint8_t *)"(", 1, (const uint8_t *)" ", 1) == BK_OK);
+    bk_projection_rules_set(&self.projection, &rules);
+    const bk_view_place place = bk_projection_place_of(
+        &self.projection, (bk_byte){1100}, BK_AFFINITY_NONE);
+    bk_scroll_top_set(&self.scroll, (uint64_t)place.row * ROW_HEIGHT);
+    bool was_moved = false;
+    bool is_going_on = true;
+    while (is_going_on) {
+        const bk_frame *frame = view_frame(&self);
+        TEST_CHECK(frame->rows_count == 10);
+        for (uint32_t index = 0; index < frame->rows_count; index += 1) {
+            const bk_frame_row *row = &frame->rows[index];
+            const uint32_t start = bk_projection_row(&self.projection, row->row).joined;
+            TEST_CHECK(memcmp(&frame->text[row->text], &text[start], row->bytes) == 0);
+            was_moved = was_moved || start % 7U != 0;
+        }
+        is_going_on = bk_projection_step(&self.projection);
+        if (is_going_on) continue;
+        // Now each row has a word.
+        frame = view_frame(&self);
+        for (uint32_t index = 0; index < frame->rows_count; index += 1) {
+            const bk_frame_row *row = &frame->rows[index];
+            TEST_CHECK(row->bytes == 7 && frame->text[row->text + 6U] == ' ');
+        }
+    }
+    TEST_CHECK(was_moved);
     view_close(&self);
 }
 
@@ -455,6 +504,7 @@ int main(void) {
         TEST_CASE(only_what_changes_has_another_stamp),
         TEST_CASE(what_has_no_room_is_told_again),
         TEST_CASE(a_frame_waits_for_the_widths),
+        TEST_CASE(a_guess_gives_its_place_to_the_right_rows),
         TEST_CASE(rows_that_move_with_the_screen_are_the_same),
         TEST_CASE(colours_come_when_there_is_time),
         TEST_CASE(what_is_not_painted_over_comments),
