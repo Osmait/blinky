@@ -84,7 +84,7 @@ function memoryWrite() {
 	console.log('\n### Memory with everything on\n');
 	console.log('In use is the heap of JavaScript with its arrays, after collecting the garbage, without what the same page takes with');
 	console.log('an empty document. The process also has the code of Chromium and what it paints.\n');
-	console.log('| Text | Limits | In use | Of the text | With 10,000 decorations | Reserved | Process | Peak of the process | Monaco does less |');
+	console.log('| Text | Limits | In use | Of the text | With 10,000 decorations | Reserved | Process | Peak while opening | Monaco does less |');
 	console.log('| --- | --- | --- | --- | --- | --- | --- | --- | --- |');
 	for (const row of unique(own.map(run => `${rowOf(run)} | ${run.limits}`))) {
 		const here = own.filter(run => `${rowOf(run)} | ${run.limits}` === row);
@@ -92,7 +92,7 @@ function memoryWrite() {
 		console.log(`| ${row} | ${[
 			size(middle(one => one.opened.used - one.empty.used)), `${middle((one, run) => (one.opened.used - one.empty.used) / run.bytes).toFixed(1)}×`,
 			size(middle(one => one.full.used - one.empty.used)), size(middle(one => one.full.reserved - one.empty.reserved)),
-			size(middle(one => one.full.process.pss - one.empty.process.pss)), size(middle(one => one.full.process.peak - one.empty.process.resident)),
+			size(middle(one => one.full.process.pss - one.empty.process.pss)), size(middle(one => one.opened.process.peak - one.empty.process.resident)),
 			unique(here.flatMap(run => less(run))).join(', ')].join(' | ')} |`);
 	}
 }

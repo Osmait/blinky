@@ -180,7 +180,7 @@ and the memory is read. After that the file is opened, with all its colours, fol
 | In use | After collecting: the objects of JavaScript, what Chromium keeps for the page, and the arrays out of the heap, in the page and in the worker. **Less the empty editor** |
 | Reserved | The same with the parts of the heap that are free |
 | Process | The memory of the process of the page (PSS), less the empty editor. Also code that was compiled, and what is painted |
-| Peak | The most that the process had (`VmHWM`), counted from the moment before the file arrived. It has the bytes of the file and the garbage |
+| Peak | The most that the process had (`VmHWM`) from the moment before the file arrived until it was open with everything, less the empty editor. It has the bytes of the file and the garbage. The one with decorations is only in the JSON: this harness puts them many times |
 | Chromium | All its processes, from the group of the system. It is only in the JSON |
 
 Monaco has no old versions (snapshots) to hold, so that figure of point 4 does not exist for it. What Blinky has to count is what
