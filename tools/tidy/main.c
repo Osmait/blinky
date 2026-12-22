@@ -69,12 +69,19 @@ static void entry_check(
     tidy_file_check(report, &(tidy_file){.path = path, .text = text});
 }
 
+// What Zig leaves beside the `build.zig` of an example: packages of others, and its cache. Git does
+// not have them.
+static bool is_of_zig(const char *name) {
+    return strcmp(name, "zig-pkg") == 0 || strcmp(name, ".zig-cache") == 0;
+}
+
 static void folder_check(
     tidy_report *report, folder_stack *stack, const char *folder, const repository *whole) {
     DIR *entries = opendir(folder);
     if (entries == NULL) stop("cannot open", folder);
     for (const struct dirent *entry = readdir(entries); entry != NULL; entry = readdir(entries)) {
         if (strcmp(entry->d_name, ".") == 0 || strcmp(entry->d_name, "..") == 0) continue;
+        if (is_of_zig(entry->d_name)) continue;
         char path[TIDY_PATH_SIZE_BYTES_MAX];
         const int length = snprintf(path, sizeof(path), "%s/%s", folder, entry->d_name);
         if (length < 0 || (size_t)length >= sizeof(path)) stop("path too long", entry->d_name);

@@ -5,3 +5,6 @@
 # Settings of one machine.
 /CMakeUserPresets.json
 /.claude/
+# What Zig leaves beside the `build.zig` of an example.
+/examples/*/zig-pkg/
+/examples/*/.zig-cache/

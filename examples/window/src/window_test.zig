@@ -1,0 +1,165 @@
+//! The window without a screen: what somebody does, and what the graphics card would draw.
+const std = @import("std");
+const gpuzi = @import("gpuzi");
+const main = @import("main.zig");
+const Model = @import("model.zig").Model;
+
+const Stage = struct {
+    model: Model,
+    ui: gpuzi.Ui,
+    app: gpuzi.testing.HeadlessApp,
+    time_ns: u64,
+
+    fn open(stage: *Stage, path: []const u8, text: []const u8) !void {
+        const gpa = std.testing.allocator;
+        stage.model = .{};
+        stage.time_ns = 1;
+        try stage.model.open(path, text);
+        stage.ui = try .init(gpa, main.ui_options);
+        const code = try stage.ui.create(main.Code, .{ .data = .{ .model = &stage.model } });
+        stage.ui.show(code);
+        stage.ui.ask_focus(code, main.Code.list_key);
+        stage.app = try .init(gpa, .{});
+        try stage.run(&.{});
+    }
+
+    fn close(stage: *Stage) void {
+        stage.app.deinit(std.testing.allocator);
+        stage.ui.deinit(std.testing.allocator);
+        stage.model.close();
+    }
+
+    /// Each run is a window of its own, which has the focus only after `focus_gained`. In one of the
+    /// empty moments after each input it draws what changed.
+    fn run(stage: *Stage, inputs: []const gpuzi.testing.Input) !void {
+        var moments: [64]gpuzi.testing.Moment = undefined;
+        var count_of: u32 = 0;
+        for (0..inputs.len + 1) |index| {
+            const input = if (index == 0) .focus_gained else inputs[index - 1];
+            for (0..6) |later| {
+                stage.time_ns += std.time.ns_per_ms;
+                moments[count_of] = .{ .time_ns = stage.time_ns };
+                if (later == 1) moments[count_of].event = .{ .input = input };
+                count_of += 1;
+            }
+        }
+        try stage.app.run(stage.ui.view(), moments[0..count_of]);
+    }
+
+    fn count(stage: *const Stage, kind: gpuzi.testing.PrimitiveKind) u32 {
+        var found: u32 = 0;
+        for (stage.app.shown()) |shape| found += @intFromBool(shape.kind == kind);
+        return found;
+    }
+
+    fn press(stage: *Stage, comptime name: []const u8) !void {
+        const key: gpuzi.testing.Key = @fromBackingInt(1);
+        const stroke = gpuzi.testing.stroke(name);
+        try stage.run(&.{
+            .{ .modifiers_changed = stroke.modifiers },
+            .{ .key_pressed = .{ .key = key, .stroke = stroke } },
+            .{ .key_released = key },
+        });
+    }
+
+    fn write(stage: *Stage, text: []const u8) !void {
+        const key: gpuzi.testing.Key = @fromBackingInt(1);
+        try stage.run(&.{
+            .{ .key_pressed = .{ .key = key, .text = gpuzi.testing.KeyText.of(text).? } },
+            .{ .key_released = key },
+        });
+    }
+
+    fn has_caret(stage: *const Stage) bool {
+        for (stage.app.shown()) |shape| {
+            if (std.meta.eql(shape.color, main.caret_color)) return true;
+        }
+        return false;
+    }
+
+    /// How many colours the letters have.
+    fn colors(stage: *const Stage) u32 {
+        var seen: [32]gpuzi.Color = undefined;
+        var found: u32 = 0;
+        for (stage.app.shown()) |shape| {
+            if (shape.kind != .letter) continue;
+            for (seen[0..found]) |one| {
+                if (std.meta.eql(one, shape.color)) break;
+            } else {
+                seen[found] = shape.color;
+                found += 1;
+            }
+        }
+        return found;
+    }
+
+    fn letter_x(stage: *const Stage, index: u32) f32 {
+        var found: u32 = 0;
+        for (stage.app.shown()) |shape| {
+            if (shape.kind != .letter) continue;
+            if (found == index) return shape.bounds[0];
+            found += 1;
+        }
+        unreachable;
+    }
+};
+
+test "a file in colours" {
+    var stage: Stage = undefined;
+    try stage.open("a.c", "int main(void) {\n\treturn 42; // 中文\n}\n");
+    defer stage.close();
+    // Four numbers of lines, and the letters without the blanks.
+    try std.testing.expectEqual(4 + 13 + 13 + 1, stage.count(.letter));
+    try std.testing.expect(stage.colors() >= 5);
+}
+
+test "what is typed is seen" {
+    var stage: Stage = undefined;
+    try stage.open("a.txt", "b");
+    defer stage.close();
+    try std.testing.expectEqual(2, stage.count(.letter));
+    try stage.write("xyz");
+    try std.testing.expectEqual(5, stage.count(.letter));
+}
+
+test "each letter is where the font puts it" {
+    var stage: Stage = undefined;
+    // The letters after the tab, the Chinese ones and the emoji are in texts of their own.
+    try stage.open("a.txt", "0\t0000中文0👍0");
+    defer stage.close();
+    const letter = stage.model.letter;
+    try std.testing.expect(letter > 5);
+    // The first one is the number of the line. The same letter is drawn at the same distance.
+    const start = stage.letter_x(1);
+    try std.testing.expectApproxEqAbs(start + 4 * letter, stage.letter_x(2), 0.51);
+    try std.testing.expectApproxEqAbs(start + 7 * letter, stage.letter_x(5), 0.51);
+}
+
+test "a click puts the cursor, and shift selects" {
+    var stage: Stage = undefined;
+    try stage.open("a.txt", "one\ntwo\nthree\n");
+    defer stage.close();
+    const letter = stage.model.letter;
+    const at: gpuzi.testing.Point = .{ .x = main.gutter + 2.1 * letter, .y = 22 + 11 };
+    try stage.run(&.{ .{ .pointer_entered = at }, .{ .button_pressed = .left }, .{ .button_released = .left } });
+    try std.testing.expectEqual(6, stage.model.selected()[0].cursor);
+    try stage.press("shift+left");
+    try stage.press("shift+left");
+    const main_one = stage.model.selected()[0];
+    try std.testing.expectEqual(6, main_one.anchor);
+    try std.testing.expectEqual(4, main_one.cursor);
+}
+
+test "a long file is only drawn where it is seen" {
+    const gpa = std.testing.allocator;
+    const text = try gpa.alloc(u8, 200_000);
+    defer gpa.free(text);
+    for (text, 0..) |*byte, index| byte.* = if (index % 20 == 19) '\n' else 'x';
+    var stage: Stage = undefined;
+    try stage.open("a.txt", text);
+    defer stage.close();
+    try std.testing.expect(stage.count(.letter) < 2_000);
+    try stage.press("ctrl+end");
+    try std.testing.expectEqual(10_000, stage.model.cursor_row());
+    try std.testing.expect(stage.has_caret());
+}

@@ -16,7 +16,7 @@ Under `BLK_UNSTABLE` too.
 - `blk_decorations`: marks over the text, for its letters, whole lines, the margin and the ruler.
 - `blk_view_reader_page`: the text around the cursor, for a screen reader.
 - The cursors of an editor with a view go by its rows, and a page is what is seen.
-- `examples/terminal.c` shows wrapped lines, over a view.
+- `examples/terminal.c` shows wrapped lines, over a view. `examples/window/` is a window with a real font, over gpuzi.
 
 Fixed:
 

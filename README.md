@@ -6,7 +6,7 @@ gives it commands and memory, and gets back the rows to paint.
 **It is not finished.** What exists is the text, a document with undo, snapshots, positions, markers and search; the
 colours and rules of 95 languages; editing, with many cursors, snippets and the commands of Monaco; and a view, with the
 rows to paint, wrapping and scrolling, which is not in a version yet. Folds and the tree of brackets come next.
-`examples/terminal.c` is an editor to try it. The license is MIT.
+`examples/terminal.c` is an editor to try it, and `examples/window/` one in a window. The license is MIT.
 
 - [PLAN.md](PLAN.md): what is built, in which order, and when each phase is done.
 - [CHANGELOG.md](CHANGELOG.md): what each version adds, and how to move to it.

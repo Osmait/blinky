@@ -418,6 +418,8 @@ file(GLOB_RECURSE formatted CONFIGURE_DEPENDS "${PROJECT_SOURCE_DIR}/src/*.[ch]"
   "${PROJECT_SOURCE_DIR}/tests/*.[ch]" "${PROJECT_SOURCE_DIR}/tools/*.[ch]"
   "${PROJECT_SOURCE_DIR}/examples/*.[ch]"
   "${PROJECT_SOURCE_DIR}/bench/*.[ch]")
+# The packages that Zig leaves in an example are of others.
+list(FILTER formatted EXCLUDE REGEX "/examples/[^/]+/(zig-pkg|\\.zig-cache)/")
 list(REMOVE_ITEM formatted "${PROJECT_SOURCE_DIR}/tests/samples/format.c")
 add_custom_target(format COMMAND ${CLANG_FORMAT} -i ${formatted} VERBATIM)
 add_test(NAME format COMMAND ${CLANG_FORMAT} --dry-run --Werror ${formatted})
