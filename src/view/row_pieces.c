@@ -135,6 +135,19 @@ static bool letter_is_control(const uint8_t *text) {
     return (point >= 0x202AU && point <= 0x202EU) || (point >= 0x2066U && point <= 0x2069U);
 }
 
+// How many bytes from `at` on have the colour that ends at `token_end`, and nothing in them that is
+// shown in another way. It may be less than there are: the others are looked at one by one.
+static uint32_t letters_plain(const bk_row_text *row, uint32_t at, uint32_t token_end) {
+    BK_ASSERT(at < row->bytes);
+    BK_ASSERT(token_end <= row->bytes);
+    if (token_end <= at) return 0;
+    const bool is_blank_shown = row->blanks != BK_BLANKS_NONE &&
+                                (row->blanks != BK_BLANKS_SELECTED || row->selected_count > 0);
+    const bool is_whole = token_end == row->bytes || !bk_utf8_is_tail(row->text[token_end]);
+    if (!is_blank_shown && !row->is_control_shown && is_whole) return token_end - at;
+    return bk_utf8_plain_bytes(&row->text[at], token_end - at, is_blank_shown ? '!' : ' ');
+}
+
 // The next piece from `at`, only by the colours, the blanks and the control characters.
 static bk_row_piece piece_next(row_letters *letters, uint32_t at) {
     const bk_row_text *row = letters->row;
@@ -145,6 +158,12 @@ static bk_row_piece piece_next(row_letters *letters, uint32_t at) {
     const uint32_t token_end = row->tokens[letters->token];
     while (piece.range.end < row->bytes) {
         const uint32_t next = piece.range.end;
+        const uint32_t plain = piece.flags == 0 ? letters_plain(row, next, token_end) : 0;
+        if (plain > 0) {
+            piece.range.end += plain;
+            letters->was_blank = false;
+            continue;
+        }
         const bool is_first = next == at;
         const bool is_blank = blank_is_shown(letters, next);
         if (is_first && is_blank) piece.flags = BK_PIECE_BLANKS;

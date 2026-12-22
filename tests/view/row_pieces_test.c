@@ -252,12 +252,41 @@ static void letters_that_hide_code_are_shown(void) {
     }
 }
 
+// With nothing to show, the letters of a colour go together. A blank that is not selected neither.
+static void letters_that_look_as_the_others(void) {
+    bk_row_pieces pieces = pieces_open(8, 8, 4);
+    static const uint8_t text[] = "a \x01\tb \xE5\xAD\x97 cdefghijklmnopqr\x7Fst";
+    const uint32_t bytes = sizeof(text) - 1U;
+    const uint32_t tokens[] = {3, bytes};
+    bk_row_text row = {.text = text, .bytes = bytes, .tokens = tokens, .tokens_count = 2};
+    TEST_CHECK(bk_row_pieces_add(&pieces, &row) == 2);
+    TEST_CHECK(pieces.items[0].range.end == 3);
+    TEST_CHECK(pieces.items[1].range.end == bytes);
+    bk_row_pieces_clear(&pieces);
+    row.blanks = BK_BLANKS_SELECTED;
+    TEST_CHECK(bk_row_pieces_add(&pieces, &row) == 2);
+    // Only the last space of the three.
+    static const bk_row_range selected[] = {{.start = 6, .end = 11}};
+    row.selected = selected;
+    row.selected_count = 1;
+    bk_row_pieces_clear(&pieces);
+    TEST_CHECK(bk_row_pieces_add(&pieces, &row) == 4);
+    TEST_CHECK(pieces.items[2].range.start == 9);
+    TEST_CHECK(pieces.items[2].flags == BK_PIECE_BLANKS);
+    // A colour that ends inside a letter does not cut it, and nobody sees where it ends.
+    const uint32_t inside[] = {8, bytes};
+    row = (bk_row_text){.text = text, .bytes = bytes, .tokens = inside, .tokens_count = 2};
+    bk_row_pieces_clear(&pieces);
+    TEST_CHECK(bk_row_pieces_add(&pieces, &row) == 1);
+}
+
 int main(void) {
     static const test_case cases[] = {
         TEST_CASE(the_rows_of_monaco),
         TEST_CASE(looks_go_by_their_order),
         TEST_CASE(what_does_not_fit_loses_no_letters),
         TEST_CASE(letters_that_hide_code_are_shown),
+        TEST_CASE(letters_that_look_as_the_others),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }
