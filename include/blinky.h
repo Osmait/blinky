@@ -949,8 +949,10 @@ blk_result blk_editor_snippet_state(blk_editor *editor, blk_snippet_state *state
 blk_result blk_editor_snippet_option(blk_editor *editor, uint32_t index, blk_piece *option);
 
 // The colours of the lines of a document, for the commands that read tokens: the state of Monarch
-// before each line, and up to which line it is right. It follows the edits of its document, and
-// the editors of that document share it. Without it, a command reads no tokens.
+// before each line, and up to which line it is right. The editors of that document share it, and it
+// follows what they do. An app that changes the document without an editor calls
+// `blk_document_colours_run` after each change, also with zero lines: when it misses one, every
+// line is coloured again. Without colours, a command reads no tokens.
 typedef struct blk_document_colours blk_document_colours;
 
 typedef struct blk_document_colours_options {

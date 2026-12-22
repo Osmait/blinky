@@ -32,7 +32,7 @@ Everything is reserved when it is made (D6). The app chooses the limits; the def
 | Room of the patterns | 1.6 MiB, the one of a lexer | Words, Enter and the rules of indentation run patterns of the language |
 | Occurrences | 4 × `find_bytes_max` (64 KiB), and `cursors_max` × 16 bytes | What find searches, what the occurrences of a selection search (`MultiCursorSession`), room to compare the texts of two selections, and the selections that the occurrences set last. Zero leaves them out |
 
-With the defaults, 18.4 MiB, of which the system only gives what is touched: 7.5 of the snippets (`snippets.md`), 4.2
+With the defaults, 18.6 MiB, of which the system only gives what is touched: 7.5 of the snippets (`snippets.md`), 4.4
 that grow with `cursors_max`, 2.6 of the edits, 1 of the text of a command, 0.8 of `sort_lines_max` (100,000), 0.5 of
 cursor undo, 0.3 of undo and 0.3 of `line_bytes_max`. An editor with 100 cursors and small commands takes 1.4 MiB.
 
@@ -56,8 +56,9 @@ in the same state, as a line that is too long.
 2a the states took at most 0.13 times the text. The lines after `lines_max` are plain.
 
 The app owns them: `blk_document_colours` is made once for each document, with its own allocation, and the editors of
-that document share it (`blk_editor_colours_set`). It follows the edits of the document by its version: when it missed
-one, it is right again only from the start. It lives longer than the editors that use it, and shorter than its
+that document share it (`blk_editor_colours_set`). It
+follows the edits of the document by its version, and an editor makes it follow each of its changes: when it misses one,
+as when an app changes the document twice by itself, it is right again only from the start. It lives longer than the editors that use it, and shorter than its
 document and its languages.
 
 ## Tokens inside a command (D15)
@@ -476,9 +477,8 @@ destroyed before its document.
 | The app | The document, the languages, the separators of words, and the text of each command | The editor is destroyed, or the call returns for the text of a command |
 | The editor | Its block, its anchors in the document | It is destroyed |
 
-With the usual limits an editor takes 9.4 MiB, most of it room for the text that one command writes, the
-lines that it sorts and the selections that undo keeps; with `cursors_max` 64 it is 6.4 MiB. Its anchors are
-two of the document for each cursor: a cursor past the room of anchors of the document still works, but
+What an editor takes is at the start of this page: 18.6 MiB with the usual limits, and 1.4 MiB with small ones. Its
+anchors are two of the document for each cursor: a cursor past the room of anchors of the document still works, but
 does not follow the edits of others.
 
 Places are bytes of the text, as everywhere in the API, and the editor turns them into lines and bytes of a line. A
@@ -496,6 +496,10 @@ with the same numbers, and the ways of words, cases and comments in one field.
 - **`BLK_NEEDS_TOKENS`** (G2.5): every recorded session is also played with each line of tokens given only when a
   command asks for it (`cursor_replay_waiting`), and must write the same text. And `tests/api/waiting_test.c` gives two
   editors the same commands by chance: one has its line colours ready, and the other gets a few lines at a time, and
-  continues or cancels at random. Both must have the same text and selections.
+  continues or cancels at random. Both must have the same text and selections. One
+  thing depends on colours that a command does not ask for: an opening bracket does not close itself when the text
+  after it has a closing one too many, and Monaco only looks for that once **every** line has its colours
+  (`hasUnmatchedClosingBracketAfter`). Before that it closes, here too. The test types those brackets with every line
+  coloured.
 - **A fuzzer** of commands over one editor, which checks after each one that the cursors are sorted, inside the text,
   on the start of a grapheme, and do not overlap, and that nothing was allocated.

@@ -84,6 +84,9 @@ bool bk_tokens_ask_complete(const bk_tokens_ask *ask);
 /// The kind of code of a letter inserted, as `bk_tokens_ask_line` answers.
 bool bk_tokens_ask_inserting(bk_tokens_ask *ask, bk_tokens_need need, uint32_t *kind);
 
+/// After each change of the document: line colours that miss one start again from the first line.
+void bk_tokens_follow(const bk_tokens *tokens);
+
 /// The tokens of a line of a document of `version`. False if they are not ready: a given line with
 /// no tokens is not coloured yet.
 bool bk_tokens_line(const bk_tokens *tokens, uint64_t version, uint32_t line,

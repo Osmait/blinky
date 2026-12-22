@@ -468,6 +468,26 @@ static void tail_is(const world *self, uint64_t from, const char *expected) {
     TEST_CHECK(memcmp(buffer, expected, (size_t)size) == 0);
 }
 
+// Two keys with no colours between them, or a key and its undo, leave the other lines right: only
+// theirs are coloured again.
+static void two_keys_keep_the_colours_of_the_rest(void) {
+    static coloured self;
+    coloured_open(&self);
+    TEST_CHECK(blk_document_colours_run(self.colours, 1000) == 1);
+    const blk_selection start = {.anchor = 0, .cursor = 0};
+    TEST_CHECK(blk_editor_select(self.world.editor, &start, 1, NULL) == BLK_OK);
+    const blk_editor_command letter = {
+        .size = sizeof(letter), .kind = BLK_DO_TYPE, .text = (const uint8_t *)"a", .text_bytes = 1};
+    TEST_CHECK(blk_editor_do(self.world.editor, &letter, NULL) == BLK_OK);
+    TEST_CHECK(blk_editor_do(self.world.editor, &letter, NULL) == BLK_OK);
+    TEST_CHECK(blk_document_colours_run(self.colours, 2) == 1);
+    TEST_CHECK(blk_editor_do(self.world.editor, &letter, NULL) == BLK_OK);
+    const blk_editor_command undo = {.size = sizeof(undo), .kind = BLK_DO_UNDO};
+    TEST_CHECK(blk_editor_do(self.world.editor, &undo, NULL) == BLK_OK);
+    TEST_CHECK(blk_document_colours_run(self.colours, 2) == 1);
+    coloured_close(&self);
+}
+
 // Ruby, with colours that do not reach its end in one command, and the cursor after `def a`.
 static uint64_t pasting_open(coloured *self) {
     static char text[4096];
@@ -900,6 +920,7 @@ int main(void) {
         TEST_CASE(every_setting_reaches_the_core),
         TEST_CASE(every_way_reaches_the_core),
         TEST_CASE(a_key_waits_for_the_colours),
+        TEST_CASE(two_keys_keep_the_colours_of_the_rest),
         TEST_CASE(a_key_goes_on_without_tokens),
         TEST_CASE(colours_of_another_document_are_invalid),
         TEST_CASE(a_paste_waits_open),

@@ -1,7 +1,7 @@
 // What a command that waits for tokens writes (G2.5), only with `blinky.h`. Two editors get the
-// same commands, made by chance: one colours as many lines as a command wants, and the other has a
-// line for each. The second waits, colours a little more and goes on, or gives the command up. Both
-// must have the same text and the same selections after each command.
+// same commands, made by chance: one has the colours of every line before each command, and the
+// other may colour one line in each. The second waits, colours a little more and goes on, or gives
+// the command up. Both must have the same text and the same selections after each command.
 #define BLK_UNSTABLE
 #include "blinky.h"
 
@@ -138,6 +138,16 @@ static blk_editor_command command_next(test_random *random) {
         other, other == BLK_DO_MOVE_LINES || other == BLK_DO_TRIM_WHITESPACE ? flags : 0, NULL);
 }
 
+static void colours_finish(world *self) {
+    TEST_CHECK(blk_document_colours_run(self->colours, UINT32_MAX) == 1);
+}
+
+static bool is_opening(const blk_editor_command *command) {
+    if (command->kind != BLK_DO_TYPE) return false;
+    TEST_CHECK(command->text_bytes == 1 || command->text_bytes == 3);
+    return strchr("([{", command->text[0]) != NULL;
+}
+
 // How a command ended in the editor that waits.
 typedef enum ending {
     ENDING_DONE,
@@ -238,6 +248,11 @@ static void session(uint32_t seed, counts *all) {
             TEST_CHECK(blk_editor_select(late.editor, &place, 1, NULL) == BLK_OK);
         }
         const blk_editor_command command = command_next(&random);
+        colours_finish(&ready);
+        // An opening bracket closes itself unless the text after it has one too many, and Monaco
+        // only looks for that when every line has its colours: it does not wait for them
+        // (`hasUnmatchedClosingBracketAfter`). It is the one thing that depends on it.
+        if (is_opening(&command)) colours_finish(&late);
         blk_result result = BLK_OK;
         const ending how = waiting_do(&late, command, &random, &result, all);
         if (how != ENDING_GIVEN_UP) {

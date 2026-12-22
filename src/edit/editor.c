@@ -679,6 +679,7 @@ static bk_done editor_undo(bk_editor *editor, bool is_redo) {
     bk_done done = {.result = BK_OK};
     done.result = is_redo ? bk_document_redo(editor->document, &done.answer)
                           : bk_document_undo(editor->document, &done.answer);
+    bk_tokens_follow(&editor->tokens);
     if (done.result == BK_OK) bk_links_look(editor);
     bk_editor_follow(editor);
     return done;

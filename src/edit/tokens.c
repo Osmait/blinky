@@ -10,6 +10,12 @@
 #include <stddef.h>
 #include <stdint.h>
 
+void bk_tokens_follow(const bk_tokens *tokens) {
+    BK_ASSERT(tokens != NULL);
+    BK_ASSERT(tokens->source != BK_TOKENS_COLOURS || tokens->colours != NULL);
+    if (tokens->source == BK_TOKENS_COLOURS) bk_colours_follow(tokens->colours);
+}
+
 bool bk_tokens_line(const bk_tokens *tokens, uint64_t version, uint32_t line,
     const bk_token **first, uint32_t *count) {
     BK_ASSERT(first != NULL);

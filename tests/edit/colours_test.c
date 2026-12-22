@@ -243,7 +243,9 @@ static void random_edits_equal_the_model(void) {
             world_edit(&self, edits, count);
         }
         uint32_t steps = world_random(&self, 4);
-        if (choice % 2U == 0) {
+        if (round % 3U != 0) {
+            bk_colours_follow(&self.colours); // Another change comes before any line is coloured.
+        } else if (choice % 2U == 0) {
             (void)bk_colours_run(&self.colours, &steps);
         } else {
             const bk_token *first = NULL;

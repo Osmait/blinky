@@ -16,6 +16,7 @@
 #include "text/reader.h"
 
 #include "blinky.h"
+#include "edit/tokens.h"
 
 #include <stdbool.h>
 #include <stddef.h>
@@ -88,6 +89,7 @@ bk_done bk_edits_apply(bk_editor *editor, bk_edits_ran *ran) {
     editor->executor.is_trimming = editor->settings.is_trimming;
     done.result = bk_executor_run(
         &editor->executor, editor->document, &editor->cursors, continues, &done.answer);
+    bk_tokens_follow(&editor->tokens);
     // Edits that overlap make the one command lose: Monaco throws, and nothing changes.
     if (editor->executor.commands[0].is_loser) done.result = BK_INVALID;
     if (done.result != BK_OK && done.result != BK_NOTHING_TO_DO) return done;

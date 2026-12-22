@@ -11,6 +11,7 @@
 #include "edit/indent.h"
 #include "edit/links.h"
 #include "edit/moves.h"
+#include "edit/tokens.h"
 #include "edit/typing.h"
 #include "edit/undo.h"
 #include "rules/language.h"
@@ -287,6 +288,7 @@ bk_done bk_lines_edits_end(bk_editor *editor, bool is_units) {
     editor->executor.is_trimming = editor->settings.is_trimming;
     done.result = bk_executor_run(
         &editor->executor, editor->document, &editor->cursors, false, &done.answer);
+    bk_tokens_follow(&editor->tokens);
     // Every edit is of the last command: when two of them overlap it loses against itself, and
     // Monaco throws.
     const bk_command *edits = &editor->executor.commands[editor->executor.commands_count - 1U];

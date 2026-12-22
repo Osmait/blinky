@@ -1,0 +1,212 @@
+// How long a command of the editor takes, with the colours of its document up to date, as an app
+// that uses only `blinky.h`. The protocol is the one of section 10 of PLAN.md.
+//
+// Usage: edit_bench LANGUAGE MIB FILE PERCENT
+//
+// The file is repeated up to that size, and PERCENT of the samples are taken. One process is one
+// run. Five are needed, pinned to one core, while the computer does nothing else.
+// `docs/benchmarks/` has the results.
+#define BLK_UNSTABLE
+#include "blinky.h"
+
+#include "blinky_grammars.h"
+#include "report.h"
+#include "test.h"
+#include "text/app.h"
+
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#define MIB (1U << 20U)
+#define SAMPLES 5000U
+#define SAMPLES_SOME 500U
+#define SAMPLES_FEW 50U // Of what looks at the whole text, or has many cursors.
+#define CURSORS_MANY 1000U
+#define COLOUR_LINES 100U
+#define GRAMMARS_MAX 128U
+
+typedef struct bench {
+    report_about about;
+    app_memory memory;
+    uint8_t *text;
+    uint64_t text_bytes;
+    blk_document *document;
+    blk_editor *editor;
+    blk_languages *languages;
+    blk_document_colours *colours;
+    test_random random;
+    uint32_t percent;
+} bench;
+
+static void text_read(bench *self, const char *path, uint32_t size_mib) {
+    self->text_bytes = (uint64_t)size_mib * MIB;
+    FILE *file = fopen(path, "rb");
+    TEST_CHECK(file != NULL);
+    self->text = malloc((size_t)self->text_bytes);
+    TEST_CHECK(self->text != NULL);
+    const uint64_t size = fread(self->text, 1, (size_t)self->text_bytes, file);
+    TEST_CHECK(size > 0);
+    TEST_CHECK(fclose(file) == 0);
+    TEST_CHECK(size <= self->text_bytes);
+    for (uint64_t at = size; at < self->text_bytes; at += size) {
+        const uint64_t left = self->text_bytes - at;
+        (void)memcpy(&self->text[at], self->text, (size_t)(size < left ? size : left));
+    }
+}
+
+static void bench_open(bench *self, const char *language) {
+    const blk_allocator allocator = app_allocator(&self->memory);
+    const blk_document_options document = {.size = sizeof(document),
+        .allocator = allocator,
+        .text = self->text,
+        .text_bytes = self->text_bytes,
+        .text_bytes_max = self->text_bytes + (16ULL * MIB)};
+    TEST_CHECK(blk_document_create(&document, &self->document) == BLK_OK);
+    const blk_editor_options editor = {.size = sizeof(editor),
+        .allocator = allocator,
+        .document = self->document,
+        .settings = {.size = sizeof(blk_editor_settings)}};
+    TEST_CHECK(blk_editor_create(&editor, &self->editor) == BLK_OK);
+    const blk_grammar *grammars[GRAMMARS_MAX];
+    const uint32_t count = blk_grammars_all(grammars, GRAMMARS_MAX);
+    TEST_CHECK(count <= GRAMMARS_MAX);
+    TEST_CHECK(blk_languages_create(&allocator, grammars, count, &self->languages) == BLK_OK);
+    uint32_t found = BLK_LANGUAGE_UNKNOWN;
+    TEST_CHECK(blk_language_find(
+                   self->languages, (const uint8_t *)language, strlen(language), &found) == BLK_OK);
+    TEST_CHECK(blk_editor_language_set(self->editor, self->languages, found) == BLK_OK);
+    const blk_document_colours_options colours = {.size = sizeof(colours),
+        .language = found,
+        .allocator = allocator,
+        .languages = self->languages,
+        .document = self->document};
+    TEST_CHECK(blk_document_colours_create(&colours, &self->colours) == BLK_OK);
+    TEST_CHECK(blk_editor_colours_set(self->editor, self->colours) == BLK_OK);
+    blk_editor_focus_set(self->editor, 1);
+}
+
+static void colours_finish(bench *self) {
+    while (blk_document_colours_run(self->colours, 1U << 20U) == 0) {
+    }
+}
+
+// Cursors at places by chance, each at the end of a line or before a letter of ASCII.
+static void cursors_put(bench *self, uint32_t count) {
+    static blk_selection places[CURSORS_MANY];
+    TEST_CHECK(count <= CURSORS_MANY);
+    for (uint32_t index = 0; index < count; index += 1) {
+        const uint64_t place = (((uint64_t)test_random_next(&self->random) << 20U) +
+                                   test_random_next(&self->random)) %
+                               self->text_bytes;
+        places[index] = (blk_selection){.anchor = place, .cursor = place};
+    }
+    TEST_CHECK(blk_editor_select(self->editor, places, count, NULL) == BLK_OK);
+}
+
+typedef struct scenario {
+    const char *name;
+    uint32_t kind;
+    uint32_t flags;
+    const char *text;
+    uint32_t cursors;
+    uint32_t samples;
+} scenario;
+
+// The command at a place by chance, and then undo, so that the text does not change. The colours
+// that it leaves late are brought up to date apart, as an app does between two frames.
+static void bench_scenario(bench *self, const scenario *one) {
+    const uint32_t samples = ((one->samples * self->percent) + 99U) / 100U;
+    const blk_editor_command command = {.size = sizeof(command),
+        .kind = one->kind,
+        .flags = one->flags,
+        .text = (const uint8_t *)one->text,
+        .text_bytes = one->text == NULL ? 0 : strlen(one->text)};
+    const blk_editor_command undo = {.size = sizeof(undo), .kind = BLK_DO_UNDO};
+    const bool is_edit = one->kind != BLK_DO_WORD_RIGHT && one->kind != BLK_DO_DOWN;
+    uint32_t late = 0;
+    for (uint32_t index = 0; index < samples; index += 1) {
+        cursors_put(self, one->cursors);
+        const uint64_t start = report_now();
+        const blk_result result = blk_editor_do(self->editor, &command, NULL);
+        report_add(report_now() - start);
+        late += result == BLK_NEEDS_TOKENS ? 1U : 0U;
+        if (is_edit && result == BLK_OK) {
+            TEST_CHECK(blk_editor_do(self->editor, &undo, NULL) == BLK_OK);
+        }
+        colours_finish(self);
+    }
+    report_times(&self->about, one->name);
+    if (late > 0) report_value(&self->about, "commands that waited for colours", late);
+}
+
+// A letter after a letter in one place, as a person types, with the colours after each.
+static void bench_typing(bench *self) {
+    static const char word[] = "value = other(1);\n";
+    cursors_put(self, 1);
+    for (uint32_t index = 0; index < SAMPLES * self->percent / 100U; index += 1) {
+        const blk_editor_command command = {.size = sizeof(command),
+            .kind = BLK_DO_TYPE,
+            .flags = BLK_HOW_KEYBOARD,
+            .text = (const uint8_t *)&word[index % (sizeof(word) - 1U)],
+            .text_bytes = 1};
+        const uint64_t start = report_now();
+        TEST_CHECK(blk_editor_do(self->editor, &command, NULL) == BLK_OK);
+        (void)blk_document_colours_run(self->colours, COLOUR_LINES);
+        report_add(report_now() - start);
+    }
+    report_times(&self->about, "a key while typing, and the colours of 100 lines");
+}
+
+int main(int argc, char **argv) {
+    static const scenario scenarios[] = {
+        {"a letter", BLK_DO_TYPE, BLK_HOW_KEYBOARD, "a", 1, SAMPLES},
+        {"a bracket that closes", BLK_DO_TYPE, BLK_HOW_KEYBOARD, "(", 1, SAMPLES_FEW},
+        {"an electric bracket", BLK_DO_TYPE, BLK_HOW_KEYBOARD, "}", 1, SAMPLES_SOME},
+        {"a quote", BLK_DO_TYPE, BLK_HOW_KEYBOARD, "\"", 1, SAMPLES},
+        {"Enter", BLK_DO_TYPE, BLK_HOW_KEYBOARD, "\n", 1, SAMPLES},
+        {"Backspace", BLK_DO_DELETE_LEFT, 0, NULL, 1, SAMPLES},
+        {"Tab", BLK_DO_TAB, 0, NULL, 1, SAMPLES},
+        {"a paste of ten lines", BLK_DO_PASTE, BLK_HOW_KEYBOARD, "1\n2\n3\n4\n5\n6\n7\n8\n9\n10\n",
+            1, SAMPLES},
+        {"a word to the right", BLK_DO_WORD_RIGHT, 0, NULL, 1, SAMPLES},
+        {"a line down", BLK_DO_DOWN, 0, NULL, 1, SAMPLES},
+        {"a comment of the line", BLK_DO_LINE_COMMENT, 0, NULL, 1, SAMPLES},
+        {"a line that moves", BLK_DO_MOVE_LINES, BLK_HOW_DOWN, NULL, 1, SAMPLES},
+        {"a letter with 1,000 cursors", BLK_DO_TYPE, BLK_HOW_KEYBOARD, "a", CURSORS_MANY,
+            SAMPLES_FEW},
+        {"Enter with 1,000 cursors", BLK_DO_TYPE, BLK_HOW_KEYBOARD, "\n", CURSORS_MANY,
+            SAMPLES_FEW},
+        {"a line down with 1,000 cursors", BLK_DO_DOWN, 0, NULL, CURSORS_MANY, SAMPLES_FEW},
+    };
+    TEST_CHECK(argc == 5);
+    const uint32_t size_mib = (uint32_t)strtoul(argv[2], NULL, 10);
+    TEST_CHECK(size_mib > 0);
+    TEST_CHECK(size_mib <= 1024);
+    static bench self;
+    self.about = (report_about){.kind = argv[1], .size_mib = size_mib, .state = "new"};
+    self.random.state = 7;
+    self.percent = (uint32_t)strtoul(argv[4], NULL, 10);
+    TEST_CHECK(self.percent > 0);
+    TEST_CHECK(self.percent <= 100);
+    text_read(&self, argv[3], size_mib);
+    bench_open(&self, argv[1]);
+    colours_finish(&self);
+    const uint32_t allocations = self.memory.allocations;
+    for (uint32_t index = 0; index < sizeof(scenarios) / sizeof(scenarios[0]); index += 1) {
+        bench_scenario(&self, &scenarios[index]);
+    }
+    bench_typing(&self);
+    report_value(&self.about, "allocations after creation", self.memory.allocations - allocations);
+    TEST_CHECK(blk_editor_colours_set(self.editor, NULL) == BLK_OK);
+    blk_document_colours_destroy(self.colours);
+    TEST_CHECK(blk_editor_language_set(self.editor, NULL, BLK_LANGUAGE_UNKNOWN) == BLK_OK);
+    blk_languages_destroy(self.languages);
+    blk_editor_destroy(self.editor);
+    TEST_CHECK(blk_document_destroy(self.document) == BLK_OK);
+    free(self.text);
+    return 0;
+}

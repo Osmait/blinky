@@ -95,6 +95,7 @@ bk_done bk_typing_run(bk_editor *editor, bk_edit_kind kind) {
     typing_keep(editor);
     done.result = bk_executor_run(
         &editor->executor, editor->document, &editor->cursors, continues, &done.answer);
+    bk_tokens_follow(&editor->tokens);
     if (done.result != BK_OK) return done;
     bk_links_look(editor);
     bk_cursors *cursors = &editor->cursors;

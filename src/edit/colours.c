@@ -89,7 +89,7 @@ static void colours_move(bk_colours *colours, uint32_t from, uint32_t to, uint32
     BK_ASSERT(end <= colours->limits.lines_max);
     const uint32_t max = colours->limits.lines_max;
     uint32_t count = end - from;
-    if (to >= max) return;
+    if (to == from || to >= max) return; // Most keys do not change how many lines there are.
     if (count > max - to) count = max - to;
     uint32_t *states = colours->states;
     if (to < from) {

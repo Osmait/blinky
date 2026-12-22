@@ -229,7 +229,10 @@ else()
   blinky_program(colour_bench bench/colour.c bench/report.c ${colours} tests/test.c)
   target_link_libraries(colour_bench PRIVATE blinky_grammars)
   add_test(NAME colour_bench COMMAND colour_bench c 1 "${PROJECT_SOURCE_DIR}/bench/colour.c")
-  set_tests_properties(text_bench colour_bench PROPERTIES TIMEOUT 60
+  blinky_program(edit_bench bench/edit.c bench/report.c tests/text/app.c tests/test.c)
+  target_link_libraries(edit_bench PRIVATE blinky_grammars)
+  add_test(NAME edit_bench COMMAND edit_bench c 1 "${PROJECT_SOURCE_DIR}/bench/colour.c" 1)
+  set_tests_properties(text_bench colour_bench edit_bench PROPERTIES TIMEOUT 60
     ENVIRONMENT "${sanitizer_environment}")
 
   blinky_program(tidy tools/tidy/main.c tools/tidy/rules.c tools/tidy/samples.c tools/tidy/scan.c)

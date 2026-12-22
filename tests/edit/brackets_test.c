@@ -286,6 +286,31 @@ static void brackets_as_the_model_has_them(void) {
     world_close(&self);
 }
 
+// Monaco has no tree of brackets for a text of more letters than the limit: nothing is unmatched.
+static void a_huge_text_has_nothing_unmatched(void) {
+    world self;
+    world_open(&self, 128, "plaintext");
+    const uint32_t size = BK_BRACKETS_UNITS_MAX;
+    char *chars = malloc((size_t)size + 2U);
+    TEST_CHECK(chars != NULL);
+    for (uint32_t at = 0; at < size; at += 1) chars[at] = at % 100U == 99U ? '\n' : 'x';
+    chars[0] = '}';
+    chars[size] = '\0';
+    for (uint32_t more = 0; more < 2U; more += 1) {
+        bk_document *document = app_document(&self.memory, chars, (uint64_t)size + 1U);
+        const bk_reader reader = bk_document_reader(document);
+        bk_tokens_ask ask = {.tokens = &tokens_none, .document = document};
+        const uint32_t open = name_of(&self, "{");
+        TEST_CHECK(
+            bk_brackets_unmatched_after(&self.brackets, &reader, &ask, open, 0) == (more == 0));
+        TEST_CHECK(bk_document_destroy(document) == BK_OK);
+        chars[size] = 'x';
+        chars[size + 1U] = '\0';
+    }
+    free(chars);
+    world_close(&self);
+}
+
 // Deeper than the stack: an open bracket there is text, and its close closes one above.
 static void deep_brackets_are_text(void) {
     world self;
@@ -386,6 +411,7 @@ int main(void) {
         TEST_CASE(texts_of_a_language),
         TEST_CASE(brackets_of_words),
         TEST_CASE(brackets_as_the_model_has_them),
+        TEST_CASE(a_huge_text_has_nothing_unmatched),
         TEST_CASE(deep_brackets_are_text),
         TEST_CASE(brackets_only_in_plain_tokens),
         TEST_CASE(open_brackets_need_the_lines_before),

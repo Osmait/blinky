@@ -471,6 +471,7 @@ bool bk_brackets_unmatched_after(bk_brackets *brackets, const bk_reader *reader,
     BK_ASSERT(open != BK_NAME_NONE);
     BK_ASSERT(place <= bk_reader_end(reader).of[BK_SUM_BYTES]);
     if (brackets->texts_count == 0 || !brackets_has_text(brackets, open, false)) return false;
+    if (bk_reader_end(reader).of[BK_SUM_UNITS] > BK_BRACKETS_UNITS_MAX) return false;
     // Monaco waits until the tokens of the last line are right, and does not ask for them.
     if (!bk_tokens_ask_complete(ask)) return false;
     brackets_scan scan = brackets_scan_open(brackets, reader, ask);

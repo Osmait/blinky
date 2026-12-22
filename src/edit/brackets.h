@@ -12,8 +12,9 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-#define BK_BRACKETS_DEPTH_MAX 150U // Monaco reads an open bracket deeper than that as text.
-#define BK_BRACKETS_TEXTS_MAX 128U // Of one language. More than that are not brackets here.
+#define BK_BRACKETS_DEPTH_MAX 150U     // Monaco reads an open bracket deeper than that as text.
+#define BK_BRACKETS_UNITS_MAX 5000000U // Of a text: `canBuildAST` of Monaco.
+#define BK_BRACKETS_TEXTS_MAX 128U     // Of one language. More than that are not brackets here.
 
 typedef struct bk_bracket_text {
     uint32_t name;
