@@ -491,8 +491,8 @@ with every feature on (1 ms).
 The owner asked for better performance than Monaco, so it is a goal and not a hope [G4.4].
 
 - **No scenario of E6 is slower** than Monaco, at p50 or p99.
-- **Opening, a key and a scroll step are at least 2× faster** at p99 in the file of 52,000 lines. The 2× is a
-  proposal, and the owner confirms it before E6 runs (O8).
+- **Opening, a key and a scroll step are at least 2× faster** at p99 in the file of 52,000 lines. The owner
+  confirmed the 2× on December 22, 2026, before E6 ran (O8).
 - The same functions are on in both, and only the model and the view are counted. Painting is measured apart.
 - Until E6 exists, nobody can say that this is faster.
 
@@ -566,7 +566,7 @@ After phase 0:
 | O11 | Source of colours and line endings | Monarch first, and `\n` inside (D11, D19). Accepted on December 19 | Done |
 | O6 | Replacing Monaco in the web version of atomis | Not before 1.0; decide with the WASM package of phase 8 | Phase 8 |
 | O7 | What happens to libeditor | Decide after G7.3, with the experience of real use | End of phase 7 |
-| O8 | How much faster than Monaco | 2× at p99 in opening, a key and scroll | E6 |
+| O8 | How much faster than Monaco | **Decided on December 22, 2026: 2× at p99 in opening, a key and scroll**, in the file of 52,000 lines, and no scenario slower. Monaco was not measured yet | Done |
 | O9 | Notebooks of LSP after 1.0 | Yes: none of the planned apps has them | Phase 5 |
 | O10 | What to do if 1.5× the text is not enough | Only if E2 fails in that. The 1.5× is a proposal without a measurement behind | After E2 |
 

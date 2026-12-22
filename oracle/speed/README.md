@@ -2,8 +2,8 @@
 
 This is the harness of E6 in `PLAN.md`: section 7 asks the question, section 10 has the protocol, and G4.4 has the goals.
 
-**It has not run yet.** The owner has to confirm the goal first (O8), so that nobody chooses it after seeing the figures.
-Until then `run.mjs` only accepts `--small`, and the table of that says that it is not a result.
+**It has not run yet.** The owner confirmed the goal on December 22, 2026 (O8), before seeing any figure. `--confirmed` says so,
+and `--small` only shows that it works: its table says that it is not a result.
 
 `PLAN.md` does not say where E6 goes. It is here because `tidy` accepts JavaScript only in `oracle/`, and because the rest of
 what runs Monaco is here too. The part in C is in `bench/`, with the one of Blinky.
@@ -198,7 +198,7 @@ it must be that much longer in that half, and the ones that have nothing to do w
 
 Each one has what the harness does until it is answered.
 
-1. **O8.** Is it 2× at p99 for opening, a key and a scroll step? `--confirmed` waits for this.
+1. **O8.** Is it 2× at p99 for opening, a key and a scroll step? **Yes**, on December 22, 2026.
 2. **Which file is the one of 52,000 lines?** No document says it. *Now: the first 52,000 lines of the text of code.*
 3. **Which time is compared?** `work` leaves out the painting of Chromium, but Monaco writes its page inside of `frame`, and Blinky
    writes none: it gives pieces. That part cannot be taken out without changing Monaco. *Now: `work`.*
