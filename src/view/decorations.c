@@ -30,8 +30,14 @@ void bk_decorations_detach(bk_decorations *decorations, bk_document *document) {
     BK_ASSERT(document != NULL);
     bk_marks_detach(&decorations->marks, document);
     bk_marks_clear(&decorations->marks);
+    decorations->whole_count = 0;
     decorations->version += 1;
     BK_ASSERT(decorations->marks.count == 0);
+}
+
+static uint32_t whole_one(const bk_decoration *decoration) {
+    BK_ASSERT((decoration->flags & ~BK_DECORATION_FLAGS) == 0);
+    return (decoration->flags & BK_DECORATION_WHOLE_LINE) != 0 ? 1U : 0U;
 }
 
 static bk_mark_options mark_options(const bk_decoration_options *options) {
@@ -49,6 +55,7 @@ bk_result bk_decorations_add(
     if (result != BK_OK) return result;
     BK_ASSERT(added->index < decorations->marks.count_max);
     decorations->entries[added->index] = options->decoration;
+    decorations->whole_count += whole_one(&options->decoration);
     decorations->version += 1;
     return BK_OK;
 }
@@ -57,6 +64,8 @@ void bk_decorations_remove(bk_decorations *decorations, bk_mark decoration) {
     BK_ASSERT(bk_marks_is_used(&decorations->marks, decoration));
     BK_ASSERT(decorations->version < UINT64_MAX);
     bk_marks_remove(&decorations->marks, decoration);
+    decorations->whole_count -= whole_one(&decorations->entries[decoration.index]);
+    BK_ASSERT(decorations->whole_count <= decorations->marks.count);
     decorations->version += 1;
 }
 
@@ -66,6 +75,8 @@ void bk_decorations_change(
     BK_ASSERT(decorations->version < UINT64_MAX);
     const bk_mark_options mark = mark_options(options);
     bk_marks_change(&decorations->marks, decoration, &mark);
+    decorations->whole_count -= whole_one(&decorations->entries[decoration.index]);
+    decorations->whole_count += whole_one(&options->decoration);
     decorations->entries[decoration.index] = options->decoration;
     decorations->version += 1;
 }
@@ -77,7 +88,7 @@ void bk_decorations_clear(bk_decorations *decorations, uint32_t owner) {
     for (uint32_t index = 0; index < marks->count_top; index += 1) {
         const bk_mark mark = {.index = index, .age = marks->nodes[index].age};
         if (!bk_marks_is_used(marks, mark)) continue;
-        if (decorations->entries[index].owner == owner) bk_marks_remove(marks, mark);
+        if (decorations->entries[index].owner == owner) bk_decorations_remove(decorations, mark);
     }
     decorations->version += 1;
 }

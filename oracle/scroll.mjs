@@ -9,25 +9,8 @@
 // the ones that are whole, and the one in the middle. The code that reveals a range is in a part that paints, so here
 // it runs with a page that is not there.
 import fs from 'node:fs';
-import { registerHooks } from 'node:module';
+import './page.mjs';
 import { monaco, random as seeded } from './lib.mjs';
-
-registerHooks({
-	load(url, context, next) {
-		return url.endsWith('.css') ? { format: 'module', source: '', shortCircuit: true } : next(url, context);
-	},
-});
-// Calling it, making one and reading from it give another one.
-const page = new Proxy(function () { }, {
-	get: (_, key) => key === Symbol.toPrimitive ? () => '' : key === Symbol.iterator ? undefined : page,
-	apply: () => page, construct: () => page, has: () => true, set: () => true,
-});
-globalThis.window = new Proxy(globalThis, { get: (target, key) => key in target ? target[key] : page });
-for (const name of ['document', 'matchMedia', 'location', 'HTMLElement', 'Element', 'Node', 'MutationObserver',
-	'ResizeObserver', 'requestAnimationFrame', 'getComputedStyle', 'UIEvent', 'MouseEvent', 'KeyboardEvent',
-	'DocumentFragment', 'customElements']) {
-	if (!(name in globalThis)) { globalThis[name] = page; }
-}
 
 const [vscode, output] = process.argv.slice(2);
 const { ViewLayout } = await monaco(vscode, 'common/viewLayout/viewLayout.js');

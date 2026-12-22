@@ -31,6 +31,7 @@ struct bk_colours {
     uint32_t lines_count;        // Of the text followed.
     uint32_t *states;            // Before each line.
     uint32_t known;              // The states before the lines up to here are right.
+    uint64_t epoch;              // It goes up when a number may be given to another state or type.
     // Old states after an edit: they are right if the state before `kept_from` comes out the same.
     uint32_t kept_from;
     uint32_t kept_to;
@@ -64,6 +65,21 @@ bool bk_colours_is_complete(const bk_colours *colours);
 /// it, up to `*lines` of them. False if that is not enough.
 bool bk_colours_line(
     bk_colours *colours, uint32_t line, uint32_t *lines, const bk_token **first, uint32_t *count);
+
+/// The same to paint it: if that is not enough, with the state that it had before the last edits.
+/// False if it never had one.
+bool bk_colours_show(
+    bk_colours *colours, uint32_t line, uint32_t *lines, const bk_token **first, uint32_t *count);
+
+typedef enum bk_colours_sure {
+    BK_COLOURS_UNKNOWN = 0,
+    BK_COLOURS_OLD, // It was right before the last edits, and it may still be.
+    BK_COLOURS_RIGHT,
+} bk_colours_sure;
+
+/// The state before a line, and how sure it is. With the same text, `epoch` and state, a line has
+/// the same tokens.
+bk_colours_sure bk_colours_state(bk_colours *colours, uint32_t line, uint32_t *state);
 
 /// `getTokenTypeIfInsertingCharacter`: the kind of code of a letter inserted at a byte of a line.
 /// False as `bk_colours_line`.

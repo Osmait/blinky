@@ -43,7 +43,7 @@ cursor undo, 0.3 of undo and 0.3 of `line_bytes_max`. An editor with 100 cursors
 | The state before each line | `lines_max` × 4 bytes | D11: the state is kept for the whole file, so a command knows the tokens of any line without colouring from the start. One more than the lines: the last is the state after the text |
 | Up to where it is right | 16 bytes | An edit moves it up to its first line. The lines after the edit keep their old states, one range of them, until they are coloured again: when the line before the range ends in the state that the range starts with, the whole range is right again, as in Monaco |
 | A copy of a line | 60,000 bytes | The lexer reads a line in one piece. A longer one has no colours, as in Monaco |
-| The tokens of one line | `tokens_max` (1,024) × 28 bytes | As the lexer gives them, and as a command reads them. More are cut: the last one goes to the end of the line |
+| The tokens of one line | `tokens_max` (1,024) × 32 bytes | As the lexer gives them, and as a command reads them. More are cut: the last one goes to the end of the line |
 | A lexer | 1.6 MiB | Phase 2a |
 
 A command that reads a line whose state before it is right colours it again, which costs no step: only the lines that

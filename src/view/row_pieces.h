@@ -95,3 +95,14 @@ void bk_row_pieces_mark(bk_row_pieces *pieces, const bk_row_mark *mark);
 /// Adds the pieces of a row with those marks, and gives how many. If there is no room for all, the
 /// last one goes to the end of the row.
 uint32_t bk_row_pieces_add(bk_row_pieces *pieces, const bk_row_text *row);
+
+/// Whether there is room for some pieces that are together in another one.
+bool bk_row_pieces_has_room(
+    const bk_row_pieces *pieces, const bk_row_pieces *from, uint32_t first, uint32_t count);
+/// Adds them, if there is.
+void bk_row_pieces_copy(
+    bk_row_pieces *pieces, const bk_row_pieces *from, uint32_t first, uint32_t count);
+
+/// Whether the last `count` pieces of `pieces` are the same as some of another one.
+bool bk_row_pieces_are_same(
+    const bk_row_pieces *pieces, const bk_row_pieces *other, uint32_t first, uint32_t count);

@@ -77,6 +77,7 @@ void bk_colours_open(bk_colours *colours, const bk_document *document, uint32_t 
     const uint32_t start = bk_lexer_start(&colours->lexer, language);
     BK_ASSERT(start != BK_LEXER_NONE); // A lexer that was cleared has room for it.
     colours->states[0] = start;
+    colours->epoch += 1;
     colours->known = 1;
 }
 
@@ -161,6 +162,7 @@ void bk_colours_follow(bk_colours *colours) {
 static void colours_room(bk_colours *colours) {
     BK_ASSERT(colours->known <= colours->limits.lines_max);
     BK_ASSERT(colours->kept_to <= colours->limits.lines_max);
+    colours->epoch += 1;
     bk_lexer_keep_open(&colours->lexer);
     for (uint32_t line = 0; line < colours->known; line += 1) {
         bk_lexer_keep_state(&colours->lexer, colours->states[line]);
@@ -189,7 +191,8 @@ static bk_line_colours colours_text(bk_colours *colours, uint32_t state, bk_line
 
 // A line of the text, from the state before it.
 static bk_line_colours colours_of(bk_colours *colours, uint32_t line) {
-    BK_ASSERT(line < colours->known);
+    BK_ASSERT(line < colours->known || line >= colours->kept_from);
+    BK_ASSERT(line < colours->known || line < colours->kept_to);
     BK_ASSERT(line < colours->lines_count);
     const bk_reader reader = bk_document_reader(colours->document);
     const uint32_t start = bk_line_start(&reader, (bk_line){line}).of[BK_SUM_BYTES];
@@ -302,18 +305,43 @@ static uint32_t colours_tokens(bk_colours *colours, const bk_line_colours *made)
             .start = index == 0 ? 0 : raw->start,
             .language = raw->language < languages ? raw->language : BK_INDEX_NONE,
             .kind = colours_kind(bk_lexer_name(&colours->lexer, raw->type)),
+            .type = raw->type,
             .has_brackets = true,
         };
     }
     if (count > 0) return count;
-    colours->tokens[0] = (bk_token){
-        .start = 0, .language = colours->language, .kind = BK_CODE_PLAIN, .has_brackets = true};
+    colours->tokens[0] = (bk_token){.start = 0,
+        .language = colours->language,
+        .kind = BK_CODE_PLAIN,
+        .type = BK_INDEX_NONE,
+        .has_brackets = true};
     return 1;
 }
 
 // A line that is not coloured: one plain token, as Monaco's default tokens.
-static const bk_token colours_plain = {
-    .start = 0, .language = BK_INDEX_NONE, .kind = BK_CODE_PLAIN, .has_brackets = true};
+static const bk_token colours_plain = {.start = 0,
+    .language = BK_INDEX_NONE,
+    .kind = BK_CODE_PLAIN,
+    .type = BK_INDEX_NONE,
+    .has_brackets = true};
+
+static bool colours_is_plain(const bk_colours *colours, uint32_t line) {
+    BK_ASSERT(colours->document != NULL);
+    BK_ASSERT(line < colours->lines_count);
+    return colours->language == BK_INDEX_NONE || line + 1U >= colours->limits.lines_max;
+}
+
+bk_colours_sure bk_colours_state(bk_colours *colours, uint32_t line, uint32_t *state) {
+    BK_ASSERT(state != NULL);
+    bk_colours_follow(colours);
+    *state = 0;
+    // These lines are plain, and always the same.
+    if (colours_is_plain(colours, line)) return BK_COLOURS_RIGHT;
+    const bool is_kept = line >= colours->kept_from && line < colours->kept_to;
+    if (line >= colours->known && !is_kept) return BK_COLOURS_UNKNOWN;
+    *state = colours->states[line];
+    return line < colours->known ? BK_COLOURS_RIGHT : BK_COLOURS_OLD;
+}
 
 bool bk_colours_line(
     bk_colours *colours, uint32_t line, uint32_t *lines, const bk_token **first, uint32_t *count) {
@@ -321,8 +349,7 @@ bool bk_colours_line(
     BK_ASSERT(count != NULL);
     BK_ASSERT(lines != NULL);
     bk_colours_follow(colours);
-    BK_ASSERT(line < colours->lines_count);
-    if (colours->language == BK_INDEX_NONE || line + 1U >= colours->limits.lines_max) {
+    if (colours_is_plain(colours, line)) {
         *first = &colours_plain;
         *count = 1;
         return true;
@@ -331,6 +358,19 @@ bool bk_colours_line(
     const bk_line_colours made = colours_of(colours, line);
     *count = colours_tokens(colours, &made);
     *first = colours->tokens;
+    return true;
+}
+
+bool bk_colours_show(
+    bk_colours *colours, uint32_t line, uint32_t *lines, const bk_token **first, uint32_t *count) {
+    if (bk_colours_line(colours, line, lines, first, count)) return true;
+    uint32_t state = 0;
+    BK_ASSERT(*lines == 0);
+    if (bk_colours_state(colours, line, &state) == BK_COLOURS_UNKNOWN) return false;
+    const bk_line_colours made = colours_of(colours, line);
+    *count = colours_tokens(colours, &made);
+    *first = colours->tokens;
+    BK_ASSERT(*count > 0);
     return true;
 }
 

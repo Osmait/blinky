@@ -63,3 +63,5 @@ uint32_t bk_hints_find(bk_hints *hints, bk_mark_range range, const bk_hint_place
 /// What one of them says. Its text is valid until a hint is added.
 const bk_hint_entry *bk_hints_entry(const bk_hints *hints, uint32_t index);
 const uint8_t *bk_hints_text(const bk_hints *hints, uint32_t index);
+/// The `value` of its mark: how the app paints it.
+uint32_t bk_hints_look(const bk_hints *hints, uint32_t index);

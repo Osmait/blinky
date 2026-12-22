@@ -1,0 +1,419 @@
+#include "view/frame.h"
+
+#include "base/arena.h"
+#include "base/result.h"
+#include "base/units.h"
+#include "blinky.h"
+#include "blinky_grammars.h"
+#include "edit/colours.h"
+#include "edit/cursor.h"
+#include "edit/tokens.h"
+#include "json.h"
+#include "rules/grammar.h"
+#include "rules/lexer.h"
+#include "rules/names.h"
+#include "test.h"
+#include "text/app.h"
+#include "text/blocks.h"
+#include "text/document.h"
+#include "text/marks.h"
+#include "text/reader.h"
+#include "view/decorations.h"
+#include "view/frame_model.h"
+#include "view/line_rows.h"
+#include "view/line_walk.h"
+#include "view/projection.h"
+#include "view/recorded_rows.h"
+#include "view/row_marks.h"
+#include "view/row_pieces.h"
+#include "view/scroll.h"
+#include "view/vertical.h"
+
+#include <stdalign.h>
+#include <stdbool.h>
+#include <stdint.h>
+#include <string.h>
+
+#define ACTIONS 6000U
+#define ROW_HEIGHT 20U
+#define ROWS_MAX 32U
+
+typedef struct view {
+    app_memory memory;
+    bk_languages *languages;
+    bk_document *document;
+    bk_projection projection;
+    bk_scroll scroll;
+    bk_decorations decorations;
+    bk_colours colours;
+    bk_frames frames;
+    bk_frame_options options;
+    bk_selection selection;
+    uint64_t stamps[ROWS_MAX]; // Of the last frame.
+    uint32_t stamps_count;
+} view;
+
+static uint8_t actions[ACTIONS];
+static alignas(BK_ARENA_ALIGNMENT_BYTES_MAX) uint8_t memory_of_view[4U << 20U];
+
+static const bk_frame_limits limits_usual = {
+    .pieces = {.items_max = 1000, .looks_max = 1000, .marks_max = 64},
+    .rows_max = ROWS_MAX,
+    .text_max = 4096,
+    .decorations_max = 64,
+    .zones_max = 2,
+    .selections_max = 8,
+    .tokens_max = 256};
+
+static void view_open(view *self, const char *text, const bk_frame_limits *limits) {
+    *self = (view){.options = {.row_bytes_max = 1000, .colour_lines = UINT32_MAX}};
+    const blk_grammar *grammars[] = {blk_grammar_typescript()};
+    const blk_allocator allocator = app_allocator(&self->memory);
+    TEST_CHECK(bk_languages_create(&allocator, grammars, 1, &self->languages) == BK_OK);
+    const bk_name name = {.text = (const uint8_t *)"typescript", .size = 10};
+    bk_arena arena = bk_arena_open(memory_of_view, sizeof(memory_of_view));
+    const bk_projection_limits projection = {
+        .spans_max = 64, .zones_max = 4, .tall_max = 2, .hints_max = 4, .hint_text_max = 256};
+    self->projection = bk_projection_create(&arena, &projection);
+    self->scroll = bk_scroll_create(&arena);
+    self->decorations = bk_decorations_create(&arena, 16);
+    const bk_colours_limits colours = {.lines_max = 200, .tokens_max = 256, .command_lines = 1000};
+    self->colours = bk_colours_create(&arena, self->languages, &colours);
+    self->frames = bk_frames_create(&arena, limits);
+    bk_arena_seal(&arena);
+    self->document = app_document(&self->memory, text, 65536);
+    const bk_line_rules rules = {
+        .widths = {.narrow = 10, .wide = 20, .control = 10, .tab_size = 4}};
+    TEST_CHECK(bk_projection_attach(&self->projection, self->document, &rules) == BK_OK);
+    bk_vertical_row_height_set(&self->projection, ROW_HEIGHT);
+    const bk_scroll_options screen = {.width = 1000, .height = 10U * ROW_HEIGHT};
+    TEST_CHECK(bk_scroll_attach(&self->scroll, &self->projection, &screen) == BK_OK);
+    TEST_CHECK(bk_decorations_attach(&self->decorations, self->document) == BK_OK);
+    bk_colours_open(&self->colours, self->document, bk_languages_find(self->languages, name));
+    TEST_CHECK(bk_frames_attach(&self->frames, self->document, &self->options) == BK_OK);
+}
+
+static void view_close(view *self) {
+    bk_frames_detach(&self->frames);
+    bk_decorations_detach(&self->decorations, self->document);
+    bk_scroll_detach(&self->scroll);
+    bk_projection_detach(&self->projection);
+    TEST_CHECK(bk_document_destroy(self->document) == BK_OK);
+    bk_languages_destroy(self->languages);
+}
+
+static const bk_frame *view_frame(view *self) {
+    const bk_frame_source source = {.scroll = &self->scroll,
+        .decorations = &self->decorations,
+        .colours = &self->colours,
+        .selections = &self->selection,
+        .selections_count = 1,
+        .affinity = BK_AFFINITY_RIGHT};
+    return bk_frames_next(&self->frames, &source);
+}
+
+static void stamps_keep(view *self, const bk_frame *frame) {
+    TEST_CHECK(frame->rows_count <= ROWS_MAX);
+    self->stamps_count = frame->rows_count;
+    for (uint32_t row = 0; row < frame->rows_count; row += 1) {
+        self->stamps[row] = frame->rows[row].stamp;
+    }
+}
+
+// Whether a row of the frame is as one of the frame before.
+static bool is_same(const view *self, const bk_frame *frame, uint32_t row, uint32_t before) {
+    TEST_CHECK(row < frame->rows_count);
+    TEST_CHECK(before < self->stamps_count);
+    return frame->rows[row].stamp == self->stamps[before];
+}
+
+static uint32_t row_type(const bk_frame *frame, uint32_t row) {
+    TEST_CHECK(frame->rows[row].pieces_count > 0);
+    return frame->pieces.items[frame->rows[row].pieces].token;
+}
+
+static void random_steps_are_as_made_from_nothing(void) {
+    for (uint32_t seed = 0; seed < 12; seed += 1) {
+        test_random random = {.state = seed};
+        for (uint32_t at = 0; at < ACTIONS; at += 1) {
+            actions[at] = (uint8_t)(test_random_next(&random) >> 8U);
+        }
+        frame_model_run(actions, ACTIONS);
+    }
+}
+
+static void only_what_changes_has_another_stamp(void) {
+    static view self;
+    view_open(&self, "let a;\nlet b;\n\nlet c;\nlet d;\nlet e;", &limits_usual);
+    stamps_keep(&self, view_frame(&self));
+    const bk_frame *frame = view_frame(&self);
+    for (uint32_t row = 0; row < 6; row += 1) TEST_CHECK(is_same(&self, frame, row, row));
+    // A letter.
+    app_edit(self.document, 11, 12, "x");
+    frame = view_frame(&self);
+    for (uint32_t row = 0; row < 6; row += 1) {
+        TEST_CHECK(is_same(&self, frame, row, row) == (row != 1));
+    }
+    stamps_keep(&self, frame);
+    // A line break at the end of a line: only the new row is another one.
+    app_edit(self.document, 13, 13, "\n");
+    frame = view_frame(&self);
+    TEST_CHECK(frame->rows_count == 7);
+    TEST_CHECK(is_same(&self, frame, 1, 1));
+    for (uint32_t row = 3; row < 7; row += 1) TEST_CHECK(is_same(&self, frame, row, row - 1U));
+    stamps_keep(&self, frame);
+    // Without two lines, the ones below only move, and nothing is seen in the one that is left.
+    app_edit(self.document, 13, 15, "");
+    frame = view_frame(&self);
+    TEST_CHECK(frame->rows_count == 5);
+    TEST_CHECK(is_same(&self, frame, 1, 1));
+    for (uint32_t row = 2; row < 5; row += 1) TEST_CHECK(is_same(&self, frame, row, row + 2U));
+    view_close(&self);
+}
+
+static void rows_that_move_with_the_screen_are_the_same(void) {
+    static view self;
+    view_open(&self, "0\n1\n2\n3\n4\n5\n6\n7\n8\n9\n10\n11\n12\n13\n14", &limits_usual);
+    stamps_keep(&self, view_frame(&self));
+    TEST_CHECK(self.stamps_count == 10);
+    bk_scroll_top_set(&self.scroll, (uint64_t)3U * ROW_HEIGHT);
+    const bk_frame *frame = view_frame(&self);
+    TEST_CHECK(frame->rows_count == 10);
+    for (uint32_t row = 0; row < 7; row += 1) TEST_CHECK(is_same(&self, frame, row, row + 3U));
+    // The cursor is not a part of its row.
+    stamps_keep(&self, frame);
+    self.selection.place = (bk_spot){.line = {4}, .column = 1};
+    frame = view_frame(&self);
+    TEST_CHECK(frame->cursors_count == 1);
+    TEST_CHECK(frame->cursors[0].row == 1 && frame->cursors[0].at == 1);
+    for (uint32_t row = 0; row < 10; row += 1) TEST_CHECK(is_same(&self, frame, row, row));
+    view_close(&self);
+}
+
+static void colours_come_when_there_is_time(void) {
+    static view self;
+    view_open(&self, "let a;\nlet b;\nlet c;", &limits_usual);
+    self.options.colour_lines = 1;
+    bk_frames_options_set(&self.frames, &self.options);
+    const bk_frame *frame = view_frame(&self);
+    TEST_CHECK(frame->is_late);
+    const uint32_t keyword = row_type(frame, 0);
+    TEST_CHECK(keyword != BK_INDEX_NONE);
+    TEST_CHECK(row_type(frame, 1) == keyword);
+    TEST_CHECK((frame->rows[1].flags & BK_FRAME_ROW_IS_LATE) == 0);
+    TEST_CHECK((frame->rows[2].flags & BK_FRAME_ROW_IS_LATE) != 0);
+    TEST_CHECK(row_type(frame, 2) == BK_INDEX_NONE);
+    frame = view_frame(&self);
+    TEST_CHECK(!frame->is_late);
+    TEST_CHECK((frame->rows[2].flags & BK_FRAME_ROW_IS_LATE) == 0);
+    TEST_CHECK(row_type(frame, 2) == keyword);
+    // After an edit above, the rows have the colours that they had until the right ones are known.
+    stamps_keep(&self, frame);
+    app_edit(self.document, 0, 0, "/*");
+    self.options.colour_lines = 0;
+    self.frames.options.colour_lines = 0;
+    frame = view_frame(&self);
+    TEST_CHECK(frame->is_late);
+    TEST_CHECK(row_type(frame, 0) != keyword);
+    TEST_CHECK(is_same(&self, frame, 1, 1) && is_same(&self, frame, 2, 2));
+    self.frames.options.colour_lines = 100;
+    frame = view_frame(&self);
+    TEST_CHECK(!frame->is_late);
+    TEST_CHECK(row_type(frame, 2) == row_type(frame, 0));
+    view_close(&self);
+}
+
+static bool is_hidden_over(view *self, uint32_t start, uint32_t end, uint32_t flags) {
+    const bk_decoration_options options = {.range = {.start = start, .end = end},
+        .decoration = {.look = 7, .paint = BK_PAINT_TEXT, .flags = (uint8_t)flags}};
+    bk_mark added;
+    TEST_CHECK(bk_decorations_add(&self->decorations, &options, &added) == BK_OK);
+    const bk_frame *frame = view_frame(self);
+    TEST_CHECK(frame->decorations_count == 1);
+    const bool is_hidden = (frame->decorations[0].row_flags & BK_ROW_IS_HIDDEN) != 0;
+    bk_decorations_remove(&self->decorations, added);
+    return is_hidden;
+}
+
+static void what_is_not_painted_over_comments(void) {
+    static view self;
+    view_open(&self, "a /* b */ 'c' d", &limits_usual);
+    TEST_CHECK(is_hidden_over(&self, 3, 5, BK_DECORATION_HIDE_IN_COMMENT));
+    // From the start of the comment, what is before it has nothing to say.
+    TEST_CHECK(is_hidden_over(&self, 2, 5, BK_DECORATION_HIDE_IN_COMMENT));
+    TEST_CHECK(!is_hidden_over(&self, 1, 5, BK_DECORATION_HIDE_IN_COMMENT));
+    TEST_CHECK(!is_hidden_over(&self, 3, 5, BK_DECORATION_HIDE_IN_STRING));
+    TEST_CHECK(is_hidden_over(&self, 10, 12, BK_DECORATION_HIDE_IN_STRING));
+    TEST_CHECK(!is_hidden_over(&self, 3, 5, 0));
+    view_close(&self);
+}
+
+static void what_does_not_fit_is_counted(void) {
+    static view self;
+    bk_frame_limits limits = limits_usual;
+    limits.rows_max = 3;
+    limits.text_max = 14;
+    limits.decorations_max = 1;
+    view_open(&self, "let a;\nlet b;\nlet c;\nlet d;", &limits);
+    const bk_decoration_options options = {
+        .range = {.start = 0, .end = 3}, .decoration = {.look = 7, .paint = BK_PAINT_BACK}};
+    bk_mark added;
+    TEST_CHECK(bk_decorations_add(&self.decorations, &options, &added) == BK_OK);
+    TEST_CHECK(bk_decorations_add(&self.decorations, &options, &added) == BK_OK);
+    const bk_frame *frame = view_frame(&self);
+    TEST_CHECK(frame->rows_count == 3);
+    TEST_CHECK(frame->decorations_count == 1);
+    TEST_CHECK(frame->rows[2].bytes == 2);
+    TEST_CHECK((frame->rows[2].flags & BK_FRAME_ROW_IS_CUT) != 0);
+    // A row, the letters of another one, and a decoration.
+    TEST_CHECK(frame->left_out == 3);
+    // The row that had no room may have it now.
+    stamps_keep(&self, frame);
+    app_edit(self.document, 0, 4, "");
+    frame = view_frame(&self);
+    TEST_CHECK(frame->rows[2].bytes == 6);
+    TEST_CHECK((frame->rows[2].flags & BK_FRAME_ROW_IS_CUT) == 0);
+    view_close(&self);
+}
+
+// The lexer forgets the states that nobody has when it needs their room.
+static void colours_that_need_room(void) {
+    static const char *const nested = "`${\n`${\n`${\n`${\n`${\n`${\nlet a;";
+    static view self;
+    view_open(&self, "let a;", &limits_usual);
+    app_edit(self.document, 0, 0, nested);
+    const bk_frame *frame = view_frame(&self);
+    const uint32_t keyword = row_type(frame, 6);
+    TEST_CHECK(keyword != BK_INDEX_NONE);
+    bk_lexer_table *states = &self.colours.lexer.lines_table;
+    states->count_max = states->count_top;
+    const uint64_t epoch = self.colours.epoch;
+    app_edit(self.document, 0, 30, "/*\nb*/let a;\n`${{\nlet a;");
+    frame = view_frame(&self);
+    TEST_CHECK(self.colours.epoch > epoch);
+    TEST_CHECK(!frame->is_late && frame->left_out == 0);
+    TEST_CHECK(row_type(frame, 3) == keyword);
+    view_close(&self);
+
+    // If the screen alone needs more, it has no colours, but it has its letters.
+    view_open(&self, "let a;", &limits_usual);
+    states->count_max = 2;
+    app_edit(self.document, 0, 0, nested);
+    frame = view_frame(&self);
+    TEST_CHECK(frame->is_late && frame->left_out > 0);
+    TEST_CHECK(frame->rows_count == 7);
+    for (uint32_t row = 0; row < 7; row += 1) {
+        TEST_CHECK((frame->rows[row].flags & BK_FRAME_ROW_IS_LATE) != 0);
+        TEST_CHECK(row_type(frame, row) == BK_INDEX_NONE);
+    }
+    TEST_CHECK(memcmp(&frame->text[frame->rows[6].text], "let a;", 6) == 0);
+    view_close(&self);
+}
+
+// Whether a decoration starts in hidden lines, or all of it is there if it takes whole lines.
+// Monaco paints it in the line above.
+static bool is_start_hidden(const recorded_rows *recorded, uint32_t look) {
+    if (look >= recorded->decorations_count) return false;
+    const uint32_t list = recorded_member(recorded, 0, "decorations");
+    const uint32_t item = json_item(&recorded->record, list, look);
+    const bool is_whole = (recorded_number(recorded, item, 2) & RECORDED_WHOLE) != 0;
+    const bk_reader reader = bk_document_reader(recorded->document);
+    const bk_byte start = {recorded_number(recorded, item, 0)};
+    const bk_byte end = {recorded_number(recorded, item, is_whole ? 1 : 0)};
+    const uint32_t last = bk_reader_place(&reader, end).of[BK_SUM_BREAKS];
+    for (uint32_t line = bk_reader_place(&reader, start).of[BK_SUM_BREAKS]; line <= last;
+        line += 1) {
+        if (bk_projection_is_seen(&recorded->projection, (bk_line){line})) return false;
+    }
+    return true;
+}
+
+static bool piece_has(const bk_frame *frame, const bk_row_piece *piece, uint32_t look) {
+    for (uint32_t index = 0; index < piece->looks_count; index += 1) {
+        if (frame->pieces.looks[piece->looks + index] == look) return true;
+    }
+    return false;
+}
+
+// Whether the list of Monaco has a look over a byte of the row, or a mark of a kind at it.
+static bool list_has(
+    const recorded_rows *recorded, uint32_t list, uint32_t look, uint32_t kind, uint32_t at) {
+    for (uint32_t index = 0; json_item(&recorded->record, list, index) != JSON_NONE; index += 1) {
+        const uint32_t item = json_item(&recorded->record, list, index);
+        if (recorded_number(recorded, item, 2) != look) continue;
+        if (recorded_number(recorded, item, 3) != kind) continue;
+        const uint32_t start = recorded_number(recorded, item, 0);
+        const uint32_t end = recorded_number(recorded, item, 1);
+        if (kind == 0 ? at >= start && at < end : at == start) return true;
+    }
+    return false;
+}
+
+static void row_looks_check(
+    const recorded_rows *recorded, const bk_frame *frame, uint32_t row, uint32_t list) {
+    static const uint32_t flags[] = {0, BK_PIECE_BEFORE, BK_PIECE_AFTER, 0, BK_PIECE_WIDTH};
+    const bk_frame_row *own = &frame->rows[row];
+    for (uint32_t look = 0; look < recorded->decorations_count + 4U; look += 1) {
+        if (is_start_hidden(recorded, look)) continue;
+        for (uint32_t at = 0; at <= own->bytes; at += 1) {
+            bool is_over = false;
+            bool has[5] = {false};
+            for (uint32_t index = 0; index < own->pieces_count; index += 1) {
+                const bk_row_piece *piece = &frame->pieces.items[own->pieces + index];
+                if (!piece_has(frame, piece, look)) continue;
+                const uint32_t start = piece->range.start;
+                const uint32_t end = piece->range.end;
+                if (at >= start && at < end) is_over = true;
+                if ((piece->flags & BK_PIECE_AFTER) != 0 && at == end) has[2] = true;
+                if ((piece->flags & BK_PIECE_BEFORE) != 0 && at == start) has[1] = true;
+                if ((piece->flags & BK_PIECE_WIDTH) != 0 && at == start) has[4] = true;
+            }
+            for (uint32_t kind = 1; kind < 5; kind += 1) {
+                if (flags[kind] == 0) continue;
+                if (list_has(recorded, list, look, kind, at)) TEST_CHECK(has[kind]);
+            }
+            if (list_has(recorded, list, look, 0, at)) TEST_CHECK(is_over);
+            const bool is_mark = has[1] || has[2] || has[4];
+            if (is_over && !is_mark) TEST_CHECK(list_has(recorded, list, look, 0, at));
+        }
+    }
+}
+
+static void the_looks_of_monaco(void) {
+    static recorded_rows recorded;
+    recorded_open(&recorded);
+    while (recorded_next(&recorded)) {
+        bk_arena arena = bk_arena_open(memory_of_view, sizeof(memory_of_view));
+        bk_scroll scroll = bk_scroll_create(&arena);
+        bk_frames frames = bk_frames_create(&arena, &limits_usual);
+        const bk_scroll_options screen = {.width = 1000, .height = 30U * ROW_HEIGHT};
+        bk_vertical_row_height_set(&recorded.projection, ROW_HEIGHT);
+        TEST_CHECK(bk_scroll_attach(&scroll, &recorded.projection, &screen) == BK_OK);
+        const bk_frame_options options = {.row_bytes_max = 1000};
+        TEST_CHECK(bk_frames_attach(&frames, recorded.document, &options) == BK_OK);
+        const bk_frame_source source = {.scroll = &scroll, .decorations = &recorded.decorations};
+        const bk_frame *frame = bk_frames_next(&frames, &source);
+        TEST_CHECK(frame->left_out == 0 && !frame->is_late);
+        const uint32_t rows = recorded_member(&recorded, 0, "rows");
+        for (uint32_t row = 0; row < frame->rows_count; row += 1) {
+            const uint32_t item = json_item(&recorded.record, rows, row);
+            row_looks_check(&recorded, frame, row, recorded_member(&recorded, item, "inline"));
+        }
+        bk_frames_detach(&frames);
+        bk_scroll_detach(&scroll);
+    }
+}
+
+int main(void) {
+    static const test_case cases[] = {
+        TEST_CASE(random_steps_are_as_made_from_nothing),
+        TEST_CASE(the_looks_of_monaco),
+        TEST_CASE(only_what_changes_has_another_stamp),
+        TEST_CASE(rows_that_move_with_the_screen_are_the_same),
+        TEST_CASE(colours_come_when_there_is_time),
+        TEST_CASE(what_is_not_painted_over_comments),
+        TEST_CASE(what_does_not_fit_is_counted),
+        TEST_CASE(colours_that_need_room),
+    };
+    return test_run(cases, sizeof(cases) / sizeof(cases[0]));
+}

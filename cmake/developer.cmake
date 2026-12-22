@@ -56,6 +56,9 @@ elseif(BLK_SANITIZERS MATCHES "fuzzer")
   blinky_fuzzer(snippet_fuzz tests/edit/snippet_fuzz.c tests/edit/snippet_room.c)
   blinky_fuzzer(projection_fuzz tests/view/projection_fuzz.c tests/view/projection_model.c
     tests/text/app.c tests/text/document_check.c)
+  blinky_fuzzer(frame_fuzz tests/view/frame_fuzz.c tests/view/frame_model.c tests/text/app.c
+    tests/text/document_check.c)
+  target_link_libraries(frame_fuzz PRIVATE blinky_grammars)
   blinky_fuzzer(spans_fuzz tests/view/spans_fuzz.c tests/view/spans_model.c)
   blinky_fuzzer(tree_fuzz tests/base/tree_fuzz.c tests/base/tree_model.c)
   blinky_fuzzer(document_fuzz tests/text/document_fuzz.c tests/text/document_model.c
@@ -144,6 +147,15 @@ else()
   target_include_directories(line_walk_test PRIVATE tools/json)
   blinky_test(projection_test tests/view/projection_test.c tests/view/projection_model.c
     tests/text/app.c tests/text/document_check.c)
+  set(recorded tests/view/recorded_rows.c tools/json/json.c tests/text/app.c
+    tests/text/document_check.c)
+  blinky_test(row_text_test tests/view/row_text_test.c ${recorded})
+  target_include_directories(row_text_test PRIVATE tools/json)
+  blinky_test(row_marks_test tests/view/row_marks_test.c ${recorded})
+  target_include_directories(row_marks_test PRIVATE tools/json)
+  blinky_test(frame_test tests/view/frame_test.c tests/view/frame_model.c ${recorded})
+  target_include_directories(frame_test PRIVATE tools/json)
+  target_link_libraries(frame_test PRIVATE blinky_grammars)
   blinky_test(spans_test tests/view/spans_test.c tests/view/spans_model.c)
   blinky_test(wrapping_test tests/view/wrapping_test.c tools/json/json.c)
   target_include_directories(wrapping_test PRIVATE tools/json)

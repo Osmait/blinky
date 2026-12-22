@@ -199,3 +199,9 @@ const uint8_t *bk_hints_text(const bk_hints *hints, uint32_t index) {
     BK_ASSERT(entry->at + entry->bytes <= hints->text_end);
     return &hints->text[entry->at];
 }
+
+uint32_t bk_hints_look(const bk_hints *hints, uint32_t index) {
+    BK_ASSERT(index < hints->marks.count_top);
+    BK_ASSERT(hints->marks.nodes[index].age % 2U == 1);
+    return hints->marks.nodes[index].value;
+}

@@ -395,3 +395,57 @@ uint32_t bk_row_pieces_add(bk_row_pieces *pieces, const bk_row_text *row) {
     BK_ASSERT(pieces->items_count >= first);
     return pieces->items_count - first;
 }
+
+// Of a frame to the next one
+// -------------------------------------------------------------------------
+
+bool bk_row_pieces_has_room(
+    const bk_row_pieces *pieces, const bk_row_pieces *from, uint32_t first, uint32_t count) {
+    BK_ASSERT(pieces != from);
+    BK_ASSERT(first + count <= from->items_count);
+    if (count == 0) return true;
+    if (count > pieces->items_max - pieces->items_count) return false;
+    uint32_t looks = 0;
+    for (uint32_t index = 0; index < count; index += 1) {
+        looks += from->items[first + index].looks_count;
+    }
+    return looks <= pieces->looks_max - pieces->looks_count;
+}
+
+void bk_row_pieces_copy(
+    bk_row_pieces *pieces, const bk_row_pieces *from, uint32_t first, uint32_t count) {
+    BK_ASSERT(bk_row_pieces_has_room(pieces, from, first, count));
+    for (uint32_t index = 0; index < count; index += 1) {
+        bk_row_piece piece = from->items[first + index];
+        const uint32_t *looks = &from->looks[piece.looks];
+        piece.looks = pieces->looks_count;
+        for (uint32_t look = 0; look < piece.looks_count; look += 1) {
+            pieces->looks[pieces->looks_count + look] = looks[look];
+        }
+        pieces->looks_count += piece.looks_count;
+        pieces->items[pieces->items_count] = piece;
+        pieces->items_count += 1;
+    }
+    BK_ASSERT(pieces->looks_count <= pieces->looks_max);
+}
+
+bool bk_row_pieces_are_same(
+    const bk_row_pieces *pieces, const bk_row_pieces *other, uint32_t first, uint32_t count) {
+    BK_ASSERT(count <= pieces->items_count);
+    BK_ASSERT(first + count <= other->items_count);
+    const uint32_t own_first = pieces->items_count - count;
+    for (uint32_t index = 0; index < count; index += 1) {
+        const bk_row_piece *left = &pieces->items[own_first + index];
+        const bk_row_piece *right = &other->items[first + index];
+        if (left->range.start != right->range.start) return false;
+        if (left->range.end != right->range.end) return false;
+        if (left->token != right->token || left->flags != right->flags) return false;
+        if (left->looks_count != right->looks_count) return false;
+        for (uint32_t look = 0; look < left->looks_count; look += 1) {
+            if (pieces->looks[left->looks + look] != other->looks[right->looks + look]) {
+                return false;
+            }
+        }
+    }
+    return true;
+}

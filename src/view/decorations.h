@@ -56,6 +56,7 @@ typedef struct bk_decorations {
     bk_marks marks;
     bk_decoration *entries; // One for each mark, with its index.
     uint64_t version;       // It goes up when one is added, changed or removed.
+    uint32_t whole_count;   // The ones with BK_DECORATION_WHOLE_LINE.
 } bk_decorations;
 
 /// Which ones somebody wants.

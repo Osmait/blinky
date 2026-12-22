@@ -1,0 +1,206 @@
+#include "view/row_text.h"
+
+#include "base/assert.h"
+#include "base/memory.h"
+#include "base/units.h"
+#include "base/utf8.h"
+#include "edit/tokens.h"
+#include "rules/grammar.h"
+#include "text/document.h"
+#include "text/reader.h"
+#include "view/hints.h"
+#include "view/line_rows.h"
+#include "view/projection.h"
+#include "view/row_pieces.h"
+
+#include <stdbool.h>
+#include <stdint.h>
+
+// Goes over a part of the line with its hints: some letters of the text, a hint, and so on.
+typedef struct parts_walk {
+    const bk_line_rows *rows;
+    uint32_t at; // In the line with its hints.
+    uint32_t end;
+    uint32_t hint; // The first one that ends after `at`.
+} parts_walk;
+
+typedef struct row_part {
+    uint32_t bytes;
+    uint32_t hint; // `UINT32_MAX` if they are letters of the text.
+    uint32_t from; // The byte of the hint, or of the line without hints.
+} row_part;
+
+static uint32_t row_hint_end(const bk_row_hint *hint) {
+    BK_ASSERT(hint->bytes <= BK_HINT_BYTES_MAX);
+    BK_ASSERT(hint->before <= UINT32_MAX - hint->at - hint->bytes);
+    return hint->at + hint->before + hint->bytes;
+}
+
+// The first hint that ends at `at` or after it.
+static uint32_t hint_first(const bk_line_rows *rows, uint32_t at) {
+    uint32_t low = 0;
+    uint32_t high = rows->hints_count;
+    while (low < high) {
+        const uint32_t middle = low + ((high - low) / 2U);
+        if (row_hint_end(&rows->hints[middle]) < at) {
+            low = middle + 1U;
+        } else {
+            high = middle;
+        }
+    }
+    BK_ASSERT(low <= rows->hints_count);
+    BK_ASSERT(low == 0 || row_hint_end(&rows->hints[low - 1U]) < at);
+    return low;
+}
+
+static parts_walk parts_open(const bk_line_rows *rows, uint32_t at, uint32_t bytes) {
+    BK_ASSERT(rows->rows_count > 0);
+    BK_ASSERT(bytes <= UINT32_MAX - at);
+    return (parts_walk){.rows = rows, .at = at, .end = at + bytes, .hint = hint_first(rows, at)};
+}
+
+static bool parts_next(parts_walk *walk, row_part *part) {
+    const bk_line_rows *rows = walk->rows;
+    BK_ASSERT(walk->at <= walk->end);
+    if (walk->at == walk->end) return false;
+    while (walk->hint < rows->hints_count && row_hint_end(&rows->hints[walk->hint]) <= walk->at) {
+        walk->hint += 1;
+    }
+    uint32_t before = 0; // Of all the hints that are behind.
+    if (walk->hint > 0) {
+        const bk_row_hint *last = &rows->hints[walk->hint - 1U];
+        before = last->before + last->bytes;
+    }
+    uint32_t end = walk->end;
+    *part = (row_part){.hint = BK_LINE_ROWS_NO_HINT, .from = walk->at - before};
+    if (walk->hint < rows->hints_count) {
+        const bk_row_hint *hint = &rows->hints[walk->hint];
+        const uint32_t start = hint->at + hint->before;
+        const bool is_inside = start <= walk->at;
+        const uint32_t stop = is_inside ? row_hint_end(hint) : start;
+        if (is_inside) *part = (row_part){.hint = hint->index, .from = walk->at - start};
+        if (stop < end) end = stop;
+    }
+    part->bytes = end - walk->at;
+    BK_ASSERT(part->bytes > 0);
+    walk->at = end;
+    return true;
+}
+
+// Without the start of a letter that did not fit.
+static uint32_t letters_whole(const uint8_t *text, uint32_t bytes) {
+    uint32_t start = bytes;
+    while (start > 0 && bk_utf8_is_tail(text[start - 1U])) start -= 1;
+    BK_ASSERT(bytes - start < BK_UTF8_LETTER_BYTES_MAX);
+    if (start == 0) return 0;
+    const uint32_t letter = bk_utf8_letter_bytes(&text[start - 1U], bytes - start + 1U);
+    BK_ASSERT(letter <= BK_UTF8_LETTER_BYTES_MAX);
+    return letter == 0 ? start - 1U : bytes;
+}
+
+uint32_t bk_row_text_copy(
+    const bk_projection *projection, const bk_view_row *row, uint8_t *to, uint32_t to_bytes) {
+    const bk_projection_line *own = &projection->line;
+    BK_ASSERT(own->is_valid);
+    BK_ASSERT(own->line == row->line);
+    const bk_reader reader = bk_document_reader(projection->document);
+    const uint32_t bytes = row->bytes < to_bytes ? row->bytes : to_bytes;
+    parts_walk walk = parts_open(&own->rows, row->joined, bytes);
+    row_part part;
+    uint32_t copied = 0;
+    while (parts_next(&walk, &part)) {
+        if (part.hint == BK_LINE_ROWS_NO_HINT) {
+            const bk_byte place = {own->start + part.from};
+            const uint64_t done = bk_reader_copy(&reader, place, &to[copied], part.bytes);
+            BK_ASSERT(done == part.bytes);
+        } else {
+            const uint8_t *text = bk_hints_text(&projection->hints, part.hint);
+            bk_memory_copy(&to[copied], &text[part.from], part.bytes);
+        }
+        copied += part.bytes;
+    }
+    BK_ASSERT(copied == bytes);
+    return bytes == row->bytes ? bytes : letters_whole(to, bytes);
+}
+
+// Colours ----------------------------------------------------------------------------------------
+
+static void token_add(bk_row_tokens *to, uint32_t end, uint32_t type) {
+    BK_ASSERT(to->count_max > 0);
+    BK_ASSERT(to->count == 0 || to->ends[to->count - 1U] < end);
+    if (to->count == to->count_max) {
+        to->ends[to->count - 1U] = end;
+        to->left_out += 1;
+        return;
+    }
+    to->ends[to->count] = end;
+    to->types[to->count] = type;
+    to->count += 1;
+}
+
+// The token of the line that has a byte.
+static uint32_t token_at(const bk_token *tokens, uint32_t tokens_count, uint32_t byte) {
+    BK_ASSERT(tokens_count > 0);
+    BK_ASSERT(tokens[0].start == 0);
+    uint32_t low = 0;
+    uint32_t high = tokens_count - 1U;
+    while (low < high) {
+        const uint32_t middle = low + ((high - low + 1U) / 2U);
+        if (tokens[middle].start <= byte) {
+            low = middle;
+        } else {
+            high = middle - 1U;
+        }
+    }
+    return low;
+}
+
+void bk_row_text_tokens(const bk_projection *projection, const bk_view_row *row,
+    const bk_token *tokens, uint32_t tokens_count, uint32_t bytes, bk_row_tokens *to) {
+    BK_ASSERT(projection->line.line == row->line);
+    BK_ASSERT(bytes <= row->bytes);
+    to->count = 0;
+    parts_walk walk = parts_open(&projection->line.rows, row->joined, bytes);
+    row_part part;
+    uint32_t at = 0;
+    while (parts_next(&walk, &part)) {
+        if (part.hint != BK_LINE_ROWS_NO_HINT) {
+            token_add(to, at + part.bytes, BK_INDEX_NONE);
+            at += part.bytes;
+            continue;
+        }
+        const uint32_t end = part.from + part.bytes;
+        uint32_t token = token_at(tokens, tokens_count, part.from);
+        for (; token + 1U < tokens_count && tokens[token + 1U].start < end; token += 1) {
+            token_add(to, at + tokens[token + 1U].start - part.from, tokens[token].type);
+        }
+        token_add(to, at + part.bytes, tokens[token].type);
+        at += part.bytes;
+    }
+    BK_ASSERT(at == bytes);
+}
+
+// Hints ------------------------------------------------------------------------------------------
+
+void bk_row_text_hints(
+    const bk_projection *projection, const bk_view_row *row, uint32_t bytes, bk_row_pieces *to) {
+    const bk_line_rows *rows = &projection->line.rows;
+    BK_ASSERT(projection->line.line == row->line);
+    BK_ASSERT(bytes <= row->bytes);
+    const uint32_t row_end = row->joined + bytes;
+    const bool has_end = row->is_last && bytes == row->bytes;
+    for (uint32_t at = hint_first(rows, row->joined); at < rows->hints_count; at += 1) {
+        const bk_row_hint *hint = &rows->hints[at];
+        const uint32_t start = hint->at + hint->before;
+        // Where two rows meet, the one that has no letters is in the second one.
+        if (start > row_end || (start == row_end && !has_end)) break;
+        const uint32_t end = row_hint_end(hint);
+        const bool is_empty = hint->bytes == 0;
+        bk_row_mark mark = {.look = bk_hints_look(&projection->hints, hint->index),
+            .order = INT32_MIN,
+            .kind = is_empty ? BK_ROW_MARK_WIDTH : BK_ROW_MARK_TEXT};
+        mark.range.start = start > row->joined ? start - row->joined : 0;
+        mark.range.end = (end < row_end ? end : row_end) - row->joined;
+        bk_row_pieces_mark(to, &mark);
+    }
+}

@@ -29,6 +29,11 @@ JavaScript: it reads what is written in that language.
 | `cursor-steps.mjs` | Turns what `cursor.mjs` saved into steps, in `parity/recorded/cursor.jsonl`, and the languages of the tests into `cursor-languages.jsonl` |
 | `wrapping.mjs` | Writes `parity/recorded/wrapping.jsonl`: where Monaco cuts the long lines of its tests, and others made by chance with hints and every option |
 | `line-rows.mjs` | Writes `parity/recorded/line-rows.jsonl`: which row each place of a line is in, and back, around cuts and hints |
+| `scroll.mjs` | Writes `parity/recorded/scroll.jsonl`: which rows are on the screen after each thing that moves it |
+| `decorations.mjs` | Writes `parity/recorded/decorations.jsonl`: which decorations a text has after random steps |
+| `rows.mjs` | Writes `parity/recorded/rows.jsonl`: the parts that each row is painted with |
+| `frames.mjs` | Writes `parity/recorded/frames.jsonl`: what the view of Monaco paints in each row, with wrapping, hidden lines, hints, decorations and selections |
+| `page.mjs` | A page that is not there, for the parts of Monaco that need one to load |
 | `marks.mjs` | Writes `parity/recorded/marks.jsonl`: where a decoration goes with an edit, for every small case |
 | `snippets.mjs` | Writes `parity/recorded/snippets.jsonl`: the trees that Monaco makes of the snippets of its tests, and of others made by chance |
 | `snippet-variables.mjs` | Writes `parity/recorded/snippet-variables.jsonl`: what Monaco puts in the variables of a snippet, and the names in paths |
@@ -60,6 +65,10 @@ node oracle/guess.mjs VSCODE parity/recorded/guess.jsonl 2000 1
 node oracle/snippets.mjs VSCODE parity/recorded/snippets.jsonl
 node oracle/wrapping.mjs VSCODE parity/recorded/wrapping.jsonl
 node oracle/line-rows.mjs VSCODE parity/recorded/line-rows.jsonl
+node oracle/scroll.mjs VSCODE parity/recorded/scroll.jsonl
+node oracle/decorations.mjs VSCODE parity/recorded/decorations.jsonl
+node oracle/rows.mjs VSCODE parity/recorded/rows.jsonl
+node oracle/frames.mjs VSCODE parity/recorded/frames.jsonl
 node oracle/marks.mjs VSCODE parity/recorded/marks.jsonl
 node oracle/snippet-variables.mjs VSCODE parity/recorded/snippet-variables.jsonl
 CHROMIUM=... node oracle/cursor.mjs VSCODE build/oracle/c-cursor.jsonl vs/editor/test/browser/controller/cursor.test

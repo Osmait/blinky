@@ -129,7 +129,8 @@ static void line_hints_load(bk_projection *projection, const bk_line_source *sou
         projection->row_hints[index] = (bk_row_hint){.at = place.at - source->start,
             .before = before,
             .bytes = entry->bytes,
-            .stops = (bk_hint_stops)entry->stops};
+            .stops = (bk_hint_stops)entry->stops,
+            .index = place.index};
         before += entry->bytes;
     }
     BK_ASSERT(before == source->hint_bytes);
@@ -156,16 +157,17 @@ static bool line_has(const bk_projection_line *own, const bk_wrapping_cut *cuts,
     return goal.joined < end || is_left || own->has_end;
 }
 
-static void line_cut_add(bk_projection *projection, uint32_t at) {
+static void line_cut_add(bk_projection *projection, bk_wrapping_cut cut) {
     bk_projection_line *own = &projection->line;
     BK_ASSERT(!own->has_end);
     if (own->rows.rows_count == BK_PROJECTION_ROWS) {
         own->first += BK_PROJECTION_ROWS;
         own->joined = projection->cuts[BK_PROJECTION_ROWS - 1U].at;
+        own->width = projection->cuts[BK_PROJECTION_ROWS - 1U].width;
         own->rows.rows_count = 0;
     }
-    BK_ASSERT(at >= own->joined);
-    projection->cuts[own->rows.rows_count] = (bk_wrapping_cut){.at = at};
+    BK_ASSERT(cut.at >= own->joined);
+    projection->cuts[own->rows.rows_count] = cut;
     own->rows.rows_count += 1;
 }
 
@@ -202,9 +204,10 @@ static void line_load(bk_projection *projection, uint32_t line, line_goal goal) 
         const bool is_full = own->rows.rows_count == BK_PROJECTION_ROWS;
         if (is_full && line_has(own, projection->cuts, goal)) return;
         is_over = !bk_line_walk_next(&source, &walk, UINT32_MAX, &cut);
-        if (!is_over) line_cut_add(projection, cut.at);
+        if (!is_over) line_cut_add(projection, cut);
     }
-    line_cut_add(projection, source.end - source.start + source.hint_bytes);
+    const uint32_t bytes = source.end - source.start + source.hint_bytes;
+    line_cut_add(projection, (bk_wrapping_cut){.at = bytes});
     own->has_end = true;
     BK_ASSERT(line_has(own, projection->cuts, goal));
 }
@@ -347,6 +350,7 @@ void bk_projection_rules_set(bk_projection *projection, const bk_line_rules *rul
     BK_ASSERT(projection->document != NULL);
     BK_ASSERT(rules->widths.narrow > 0);
     projection->rules = *rules;
+    projection->version += 1;
     projection->measured = 0;
     projection->line.is_valid = false;
     bk_spans_stale(&projection->spans);
@@ -446,6 +450,7 @@ static void hint_forget(bk_projection *projection, bk_mark hint) {
     const bk_byte place = {is_after ? range.end : range.start};
     const uint32_t line = bk_reader_place(&reader, place).of[BK_SUM_BREAKS];
     BK_ASSERT(line < bk_spans_total(&projection->spans).lines);
+    projection->version += 1;
     projection_forget(projection, line);
     bk_spans_lines_change(&projection->spans, line, 0, 0);
     BK_ASSERT(!projection->line.is_valid);
@@ -579,11 +584,14 @@ bk_view_row bk_projection_row(bk_projection *projection, uint32_t row) {
     const uint32_t end = line_row_end(own, found.row_in_line);
     BK_ASSERT(start <= end);
     const uint32_t row_last = own->first + own->rows.rows_count - 1U;
+    const uint32_t index = found.row_in_line - own->first;
     return (bk_view_row){
         .row = found.row,
         .line = found.line,
         .row_in_line = found.row_in_line,
+        .joined = start,
         .bytes = end - start,
+        .width_before = index == 0 ? own->width : own->rows.cuts[index - 1U].width,
         .start_width = found.row_in_line > 0 ? own->start_width : 0,
         .is_last = own->has_end && found.row_in_line == row_last,
     };

@@ -20,7 +20,10 @@ Each one only knows the ones before it, and each one is checked against the test
 | One line (`line_rows.c`) | From a place of the text to a row of its line and back, with the text of the hints in the middle | `modelLineProjectionData.ts` |
 | Spans (`spans.c`) | How many rows each line has, from a line to its first row and back, and heights. It only counts | `viewModelLines.ts`, `linesLayout.ts` |
 | Decorations | What marks a part of the text, over the marks that follow it (`marks.md`) | `intervalTree.ts` |
-| Rows | The parts of each row with their colours and marks, and which rows changed | `viewLineRenderer.ts` |
+| Rows (`row_pieces.c`) | Cuts the letters of a row into the pieces that it is painted with | `viewLineRenderer.ts` |
+| Letters of a row (`row_text.c`) | The letters of a row with its hints, and the colour of each one | `modelLineProjection.ts` |
+| Marks of a row (`row_marks.c`) | Which decorations and selections a row has, and where | `viewModelDecorations.ts` |
+| Frame (`frame.c`) | Everything that is on the screen, and which rows changed since the last time | `viewModelImpl.ts`, `viewLines.ts` |
 
 ## Wrapping
 
@@ -167,7 +170,32 @@ number of the app: the core knows where it is, what it paints, and which one goe
 | --- | --- |
 | A piece | 24 bytes |
 | A look of a piece | 4 bytes |
-| A mark over the row that somebody is adding | 24 bytes, and 4 more while its row is cut |
+| A mark over the row that somebody is adding | 20 bytes, and 4 more while its row is cut |
 
 They belong to the view, which cuts again only the rows that change. When there is no room for more pieces, the last one
 goes to the end of its row, so no letter is lost. What did not fit is counted.
+
+## The frame
+
+What the app paints, and it does not change until the app asks for the next one, whatever happens to the text. So there
+are two of them, and each one has room for:
+
+| What | How much |
+| --- | --- |
+| A row | 80 bytes, and 20 more to know whether it changed |
+| The letters of the rows | What the app says, for all the rows together |
+| A decoration in a row | 28 bytes |
+| The part of a selection that is in a row | 20 bytes |
+| A cursor | 12 bytes |
+| A zone | 16 bytes |
+
+The pieces are as above. The colours and the selections of the row that is being made have room once.
+
+The next frame looks at each row on the screen. It copies the row from the last frame if its line did not change, and it
+has the same decorations and the same state of the colours. Or else it makes the row, and compares it with the one that
+was there. A row has a **stamp**, which is another number only when what is painted in it is something else. Where it is
+does not count, nor the cursors and the selections. The app may keep what it drew for each stamp.
+
+A frame colours a number of lines that the app chooses. If that is not enough, the rows below have the colours of the
+state that they had before the edit, or none if they never had one, and the frame says that it is **late**: the next
+ones go on. What does not fit is counted in `left_out`, and a row that lost letters says so.

@@ -16,6 +16,7 @@ typedef struct bk_token {
     uint32_t start;    // A byte of the line.
     uint32_t language; // As the languages number them, or `BK_INDEX_NONE` for the one of the text.
     uint32_t kind;     // A `bk_code_kind`.
+    uint32_t type;     // Its name for the lexer, which says its colour. Commands do not read it.
     bool has_brackets; // `containsBalancedBrackets`: its brackets are brackets, if it is plain.
 } bk_token;
 

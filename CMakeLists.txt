@@ -91,6 +91,9 @@ set(blinky_sources
   src/view/scroll.c
   src/view/decorations.c
   src/view/row_pieces.c
+  src/view/row_marks.c
+  src/view/row_text.c
+  src/view/frame.c
   src/view/spans.c
   src/view/vertical.c
   src/view/wrapping.c

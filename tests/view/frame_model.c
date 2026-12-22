@@ -1,0 +1,917 @@
+#include "view/frame_model.h"
+
+#include "base/arena.h"
+#include "base/result.h"
+#include "base/units.h"
+#include "blinky.h"
+#include "blinky_grammars.h"
+#include "edit/colours.h"
+#include "edit/cursor.h"
+#include "edit/tokens.h"
+#include "rules/grammar.h"
+#include "rules/language.h"
+#include "rules/lexer.h"
+#include "rules/names.h"
+#include "test.h"
+#include "text/app.h"
+#include "text/blocks.h"
+#include "text/document.h"
+#include "text/marks.h"
+#include "text/positions.h"
+#include "text/reader.h"
+#include "view/decorations.h"
+#include "view/frame.h"
+#include "view/heights.h"
+#include "view/hints.h"
+#include "view/line_rows.h"
+#include "view/line_walk.h"
+#include "view/projection.h"
+#include "view/row_marks.h"
+#include "view/row_pieces.h"
+#include "view/scroll.h"
+#include "view/vertical.h"
+#include "view/wrapping.h"
+
+#include <stdalign.h>
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+#include <string.h>
+
+#define MODEL_TEXT_MAX 2500U
+#define MODEL_LINES_MAX 400U
+#define MODEL_HINTS_MAX 8U
+#define MODEL_ZONES_MAX 4U
+#define MODEL_TALL_MAX 2U
+#define MODEL_DECORATIONS_MAX 12U
+#define MODEL_SELECTIONS_MAX 4U
+#define MODEL_ROWS_MAX 64U
+#define MODEL_JOINED_MAX (MODEL_TEXT_MAX + (MODEL_HINTS_MAX * 32U))
+#define MODEL_MEMORY_BYTES (6U << 20U)
+#define NARROW 16U
+#define ROW_HEIGHT 20U
+
+typedef struct source {
+    const uint8_t *bytes;
+    uint32_t count;
+    uint32_t at;
+} source;
+
+typedef struct model {
+    app_memory memory;
+    bk_languages *languages;
+    bk_document *document;
+    bk_projection projection;
+    bk_scroll scroll;
+    bk_decorations decorations;
+    bk_colours colours;
+    bk_colours slow; // It colours the text from its start each time.
+    bk_frames frames;
+    bk_frames again; // It never uses a row twice.
+    bk_line_rules rules;
+    bk_scroll_options screen;
+    bk_frame_options options;
+    uint32_t language;
+    uint32_t bytes;
+    uint32_t lines;
+    bk_mark hints[MODEL_HINTS_MAX];
+    uint32_t hints_count;
+    bk_mark zones[MODEL_ZONES_MAX];
+    uint32_t zones_count;
+    bk_mark tall[MODEL_TALL_MAX];
+    uint32_t tall_count;
+    bk_mark marks[MODEL_DECORATIONS_MAX];
+    uint32_t marks_count;
+    uint32_t looks; // Each decoration has its own, so it can be found.
+    bk_selection selections[MODEL_SELECTIONS_MAX];
+    uint32_t selections_count;
+    bk_affinity affinity;
+    bool is_plain;
+} model;
+
+// A line with its hints, letter by letter.
+typedef struct model_hint {
+    uint32_t at;
+    uint32_t bytes;
+    uint32_t look;
+} model_hint;
+
+typedef struct model_line {
+    model_hint hints[MODEL_HINTS_MAX];
+    uint32_t hints_count;
+    uint32_t start;
+    uint32_t end;
+    uint32_t count;
+    uint8_t text[MODEL_JOINED_MAX];
+    uint32_t from[MODEL_JOINED_MAX]; // The byte of the text, or `UINT32_MAX` in a hint.
+} model_line;
+
+static alignas(BK_ARENA_ALIGNMENT_BYTES_MAX) uint8_t memory_of_model[MODEL_MEMORY_BYTES];
+static model_line line_now;
+static bk_token tokens_of_line[MODEL_TEXT_MAX + 1U];
+static uint32_t tokens_of_line_count;
+
+static uint32_t source_take(source *from, uint32_t limit) {
+    TEST_CHECK(limit > 0);
+    uint32_t value = 0;
+    for (uint32_t step = 0; step < 2; step += 1) {
+        const uint8_t byte = from->at < from->count ? from->bytes[from->at] : 0;
+        value = (value << 8U) | byte;
+        from->at += 1;
+    }
+    return value % limit;
+}
+
+static uint32_t letter_take(const model *self, source *from) {
+    const bk_reader reader = bk_document_reader(self->document);
+    uint32_t byte = source_take(from, self->bytes + 1U);
+    while (!bk_reader_is_place(&reader, byte)) byte -= 1;
+    return byte;
+}
+
+static bk_mark_range range_take(const model *self, source *from) {
+    const uint32_t one = letter_take(self, from);
+    const uint32_t kind = source_take(from, 4);
+    uint32_t other = one;
+    if (kind == 1) other = letter_take(self, from);
+    if (kind > 1) {
+        const bk_reader reader = bk_document_reader(self->document);
+        other = one + source_take(from, 12);
+        if (other > self->bytes) other = self->bytes;
+        while (!bk_reader_is_place(&reader, other)) other -= 1;
+    }
+    return (bk_mark_range){.start = one < other ? one : other, .end = one < other ? other : one};
+}
+
+// The slow answers -------------------------------------------------------------------------------
+
+static void line_read(model *self, uint32_t line) {
+    const bk_reader reader = bk_document_reader(self->document);
+    line_now.start = bk_line_start(&reader, (bk_line){line}).of[BK_SUM_BYTES];
+    line_now.end = bk_line_end(&reader, (bk_line){line}).of[BK_SUM_BYTES];
+    line_now.count = 0;
+    line_now.hints_count = 0;
+    const bk_hint_place *places = NULL;
+    const bk_mark_range range = {.start = line_now.start, .end = line_now.end};
+    const uint32_t places_count = bk_hints_find(&self->projection.hints, range, &places);
+    uint32_t place = 0;
+    for (uint32_t at = line_now.start; at <= line_now.end; at += 1) {
+        for (; place < places_count && places[place].at == at; place += 1) {
+            const uint32_t index = places[place].index;
+            const bk_hint_entry *entry = bk_hints_entry(&self->projection.hints, index);
+            line_now.hints[line_now.hints_count] = (model_hint){.at = line_now.count,
+                .bytes = entry->bytes,
+                .look = self->projection.hints.marks.nodes[index].value};
+            line_now.hints_count += 1;
+            for (uint32_t byte = 0; byte < entry->bytes; byte += 1) {
+                TEST_CHECK(line_now.count < MODEL_JOINED_MAX);
+                line_now.text[line_now.count] = bk_hints_text(&self->projection.hints, index)[byte];
+                line_now.from[line_now.count] = UINT32_MAX;
+                line_now.count += 1;
+            }
+        }
+        if (at == line_now.end) break;
+        TEST_CHECK(line_now.count < MODEL_JOINED_MAX);
+        TEST_CHECK(bk_reader_copy(&reader, (bk_byte){at}, &line_now.text[line_now.count], 1) == 1);
+        line_now.from[line_now.count] = at;
+        line_now.count += 1;
+    }
+    TEST_CHECK(place == places_count);
+}
+
+static void tokens_read(model *self, uint32_t line) {
+    const bk_token *first = NULL;
+    uint32_t steps = UINT32_MAX;
+    TEST_CHECK(bk_colours_line(&self->slow, line, &steps, &first, &tokens_of_line_count));
+    TEST_CHECK(tokens_of_line_count <= MODEL_TEXT_MAX);
+    memcpy(tokens_of_line, first, tokens_of_line_count * sizeof(bk_token));
+}
+
+static const bk_token *token_of(uint32_t column) {
+    uint32_t index = 0;
+    while (index + 1U < tokens_of_line_count && tokens_of_line[index + 1U].start <= column) {
+        index += 1;
+    }
+    return &tokens_of_line[index];
+}
+
+static bool type_is_same(const model *self, uint32_t type, uint32_t slow) {
+    if (type == BK_INDEX_NONE || slow == BK_INDEX_NONE) return type == slow;
+    const bk_name left = bk_lexer_name(&self->colours.lexer, type);
+    const bk_name right = bk_lexer_name(&self->slow.lexer, slow);
+    return left.size == right.size && memcmp(left.text, right.text, left.size) == 0;
+}
+
+// Where a byte of the line is with its hints: after the ones that are there, or before them.
+static uint32_t joined_after(uint32_t byte) {
+    uint32_t at = 0;
+    while (at < line_now.count && line_now.from[at] != byte) at += 1;
+    return at;
+}
+
+static uint32_t joined_before(uint32_t byte) {
+    return byte == line_now.start ? 0 : joined_after(byte - 1U) + 1U;
+}
+
+// The checks of one row --------------------------------------------------------------------------
+
+static bool piece_has_look(const bk_frame *frame, const bk_row_piece *piece, uint32_t look) {
+    for (uint32_t index = 0; index < piece->looks_count; index += 1) {
+        if (frame->pieces.looks[piece->looks + index] == look) return true;
+    }
+    return false;
+}
+
+static bool is_in_selection(const model *self, uint32_t line, uint32_t column) {
+    const bk_spot spot = {.line = {line}, .column = column};
+    for (uint32_t index = 0; index < self->selections_count; index += 1) {
+        const bk_spot first = bk_selection_first(&self->selections[index]);
+        const bk_spot last = bk_selection_last(&self->selections[index]);
+        if (bk_spot_compare(first, spot) <= 0 && bk_spot_compare(spot, last) < 0) return true;
+    }
+    return false;
+}
+
+static void row_hints_check(
+    const bk_frame *frame, const bk_frame_row *row, const bk_view_row *view) {
+    const uint32_t end = view->joined + row->bytes;
+    for (uint32_t index = 0; index < line_now.hints_count; index += 1) {
+        const model_hint *hint = &line_now.hints[index];
+        bool is_found = false;
+        for (uint32_t each = 0; each < row->pieces_count; each += 1) {
+            const bk_row_piece *piece = &frame->pieces.items[row->pieces + each];
+            const uint32_t at = view->joined + piece->range.start;
+            const bool has_look = piece_has_look(frame, piece, hint->look);
+            const bool is_width = (piece->flags & BK_PIECE_WIDTH) != 0;
+            if (hint->bytes == 0) {
+                if (!has_look) continue;
+                TEST_CHECK(is_width && at == hint->at);
+                is_found = true;
+            } else if (piece->range.start < piece->range.end) {
+                TEST_CHECK(has_look == (at >= hint->at && at < hint->at + hint->bytes));
+            }
+        }
+        if (hint->bytes > 0) continue;
+        const bool has_end = view->is_last && row->bytes == view->bytes;
+        const bool is_before = hint->at < end || (hint->at == end && has_end);
+        TEST_CHECK(is_found == (hint->at >= view->joined && is_before));
+    }
+}
+
+static void row_letters_check(
+    const model *self, const bk_frame *frame, const bk_frame_row *row, const bk_view_row *view) {
+    TEST_CHECK(row->bytes <= view->bytes);
+    TEST_CHECK(row->bytes <= self->options.row_bytes_max);
+    const bool is_cut = row->bytes < view->bytes;
+    TEST_CHECK(is_cut == ((row->flags & BK_FRAME_ROW_IS_CUT) != 0));
+    // Only a letter that does not fit makes it shorter than it could be.
+    if (is_cut) TEST_CHECK(row->bytes + 4U > self->options.row_bytes_max);
+    TEST_CHECK(memcmp(&frame->text[row->text], &line_now.text[view->joined], row->bytes) == 0);
+    TEST_CHECK(view->is_last == ((row->flags & BK_FRAME_ROW_IS_LAST) != 0));
+    TEST_CHECK(row->start_width == view->start_width);
+    TEST_CHECK(row->width_before == view->width_before);
+
+    const bool is_late = (row->flags & BK_FRAME_ROW_IS_LATE) != 0;
+    if (self->options.colour_lines == UINT32_MAX) TEST_CHECK(!is_late);
+    // When nobody knows the state of the line, it may have the colours of the one that it had.
+    const bool is_known = self->is_plain || view->line < self->colours.known;
+    if (is_late) TEST_CHECK(!is_known);
+    if (!is_known) TEST_CHECK(frame->is_late);
+    uint32_t at = 0;
+    for (uint32_t index = 0; index < row->pieces_count; index += 1) {
+        const bk_row_piece *piece = &frame->pieces.items[row->pieces + index];
+        TEST_CHECK(piece->range.start == at);
+        for (; at < piece->range.end; at += 1) {
+            const uint32_t from = line_now.from[view->joined + at];
+            const bool is_blank = (piece->flags & BK_PIECE_BLANKS) != 0;
+            if (from == UINT32_MAX || is_late || is_blank) {
+                TEST_CHECK(piece->token == BK_INDEX_NONE);
+            } else if (is_known) {
+                const bk_token *token = token_of(from - line_now.start);
+                TEST_CHECK(self->is_plain || type_is_same(self, piece->token, token->type));
+                if (self->is_plain) TEST_CHECK(piece->token == BK_INDEX_NONE);
+            }
+        }
+    }
+    TEST_CHECK(at == row->bytes);
+    if (self->options.blanks != BK_BLANKS_SELECTED) return;
+    for (uint32_t index = 0; index < row->pieces_count; index += 1) {
+        const bk_row_piece *piece = &frame->pieces.items[row->pieces + index];
+        for (at = piece->range.start; at < piece->range.end; at += 1) {
+            const uint32_t from = line_now.from[view->joined + at];
+            if (from == UINT32_MAX || frame->text[row->text + at] != ' ') continue;
+            const bool is_blank = (piece->flags & BK_PIECE_BLANKS) != 0;
+            TEST_CHECK(is_blank == is_in_selection(self, view->line, from - line_now.start));
+        }
+    }
+}
+
+// Whether a decoration has all of its letters over one kind of code.
+static bool code_is(bk_mark_range range, uint32_t kind) {
+    if (range.start < line_now.start) range.start = line_now.start;
+    if (range.end > line_now.end) range.end = line_now.end;
+    TEST_CHECK(range.start <= range.end);
+    for (uint32_t at = range.start; at <= range.end; at += 1) {
+        if (token_of(at - line_now.start)->kind != kind) return false;
+    }
+    return true;
+}
+
+// The part of a range that is in a row, letter by letter, and whether it starts or ends there.
+static void row_part_check(const model *self, const bk_view_row *view, bk_mark_range range,
+    const bk_row_decoration *found) {
+    const uint32_t end = view->joined + view->bytes;
+    const bool is_empty = range.start == range.end;
+    const bool has_start = range.start >= line_now.start && range.start <= line_now.end;
+    const bool has_end = range.end >= line_now.start && range.end <= line_now.end;
+    if (range.start > line_now.end || range.end < line_now.start) {
+        TEST_CHECK(found == NULL);
+        return;
+    }
+    const uint32_t from = has_start ? joined_after(range.start) : 0;
+    uint32_t to = has_end ? joined_before(range.end) : line_now.count;
+    if (is_empty) to = from;
+    // Something without letters is where its start is.
+    const bool is_after = from > end || (from == end && !view->is_last);
+    const bool is_before = to < view->joined || (to == view->joined && view->row_in_line > 0);
+    const bool is_here = is_empty ? !is_after && from >= view->joined : !is_after && !is_before;
+    TEST_CHECK((found != NULL) == is_here);
+    if (!is_here) return;
+    TEST_CHECK(found->range.start == (from > view->joined ? from - view->joined : 0));
+    TEST_CHECK(found->range.end == (to < end ? to : end) - view->joined);
+    TEST_CHECK(((found->row_flags & BK_ROW_STARTS) != 0) == (has_start && from >= view->joined));
+    // What ends in hidden lines ends with the line that is seen before them.
+    bool ends_here = has_end && to <= end;
+    if (!has_end && view->is_last) {
+        const bk_reader reader = bk_document_reader(self->document);
+        const uint32_t last = bk_reader_place(&reader, (bk_byte){range.end}).of[BK_SUM_BREAKS];
+        ends_here = last > view->line;
+        for (uint32_t line = view->line + 1U; line <= last; line += 1) {
+            if (bk_projection_is_seen(&self->projection, (bk_line){line})) ends_here = false;
+        }
+    }
+    TEST_CHECK(((found->row_flags & BK_ROW_ENDS) != 0) == ends_here);
+}
+
+static void row_decoration_check(const model *self, const bk_frame *frame, const bk_frame_row *row,
+    const bk_view_row *view, bk_mark mark) {
+    const bk_decoration decoration = bk_decorations_get(&self->decorations, mark);
+    const bk_mark_range range = bk_marks_range(&self->decorations.marks, mark);
+    const bk_row_decoration *found = NULL;
+    for (uint32_t index = 0; index < row->decorations_count; index += 1) {
+        const bk_row_decoration *each = &frame->decorations[row->decorations + index];
+        if (each->decoration.look != decoration.look) continue;
+        TEST_CHECK(found == NULL);
+        found = each;
+    }
+    const bool is_in_line = range.start <= line_now.end && range.end >= line_now.start;
+    if ((decoration.flags & BK_DECORATION_WHOLE_LINE) != 0) {
+        TEST_CHECK((found != NULL) == is_in_line);
+        if (found == NULL) return;
+        TEST_CHECK(found->range.start == 0 && found->range.end == view->bytes);
+        return;
+    }
+    row_part_check(self, view, range, found);
+    if (found != NULL) TEST_CHECK(is_in_line && found->range.end <= view->bytes);
+    const bool is_text = (decoration.paint & BK_PAINT_TEXT) != 0;
+    uint32_t piece = row->pieces;
+    for (uint32_t at = 0; at < view->bytes; at += 1) {
+        const uint32_t from = line_now.from[view->joined + at];
+        if (from == UINT32_MAX) continue;
+        const bool is_over = from >= range.start && from < range.end;
+        const bool is_found = found != NULL && at >= found->range.start && at < found->range.end;
+        TEST_CHECK(is_over == is_found);
+        if (at >= row->bytes || !is_text) continue;
+        while (frame->pieces.items[piece].range.end <= at) piece += 1;
+        const bool is_hidden = found != NULL && (found->row_flags & BK_ROW_IS_HIDDEN) != 0;
+        const bool is_painted = piece_has_look(frame, &frame->pieces.items[piece], decoration.look);
+        TEST_CHECK(is_painted == (is_over && !is_hidden));
+    }
+    if (found == NULL) return;
+    const bool is_known = self->options.colour_lines == UINT32_MAX && !self->is_plain;
+    const uint32_t kind = (decoration.flags & BK_DECORATION_HIDE_IN_COMMENT) != 0 ? BK_CODE_COMMENT
+                                                                                  : BK_CODE_STRING;
+    const uint32_t hides = BK_DECORATION_HIDE_IN_COMMENT | BK_DECORATION_HIDE_IN_STRING;
+    // In one row, the part of it is all of it.
+    const bool is_one = view->row_in_line == 0 && view->is_last;
+    if (is_known && is_one && (decoration.flags & hides) != 0 &&
+        (decoration.flags & hides) != hides) {
+        const bool is_hidden = (found->row_flags & BK_ROW_IS_HIDDEN) != 0;
+        TEST_CHECK(is_hidden == code_is(range, kind));
+    }
+}
+
+static bool rows_are_same(
+    const bk_frame *left, const bk_frame_row *a, const bk_frame *right, const bk_frame_row *b) {
+    if (a->bytes != b->bytes || a->flags != b->flags || a->height != b->height) return false;
+    if (a->start_width != b->start_width || a->width_before != b->width_before) return false;
+    if (a->pieces_count != b->pieces_count) return false;
+    if (a->decorations_count != b->decorations_count) return false;
+    if (memcmp(&left->text[a->text], &right->text[b->text], a->bytes) != 0) return false;
+    for (uint32_t index = 0; index < a->pieces_count; index += 1) {
+        const bk_row_piece *one = &left->pieces.items[a->pieces + index];
+        const bk_row_piece *two = &right->pieces.items[b->pieces + index];
+        if (one->range.end != two->range.end || one->token != two->token) return false;
+        if (one->flags != two->flags || one->looks_count != two->looks_count) return false;
+        const uint32_t *looks_one = &left->pieces.looks[one->looks];
+        const uint32_t *looks_two = &right->pieces.looks[two->looks];
+        if (memcmp(looks_one, looks_two, one->looks_count * sizeof(uint32_t)) != 0) return false;
+    }
+    for (uint32_t index = 0; index < a->decorations_count; index += 1) {
+        const bk_row_decoration *one = &left->decorations[a->decorations + index];
+        const bk_row_decoration *two = &right->decorations[b->decorations + index];
+        if (one->range.start != two->range.start || one->range.end != two->range.end) return false;
+        if (one->row_flags != two->row_flags) return false;
+        if (one->decoration.look != two->decoration.look) return false;
+        if (one->decoration.order != two->decoration.order) return false;
+    }
+    return true;
+}
+
+// The checks of a frame --------------------------------------------------------------------------
+
+// A cursor is once on the screen if its row is, and the byte of its row is its place. It may
+// measure lines above the screen, and then its rows have other numbers.
+static void cursors_check(model *self, const bk_frame *frame) {
+    const bk_reader reader = bk_document_reader(self->document);
+    for (uint32_t index = 0; index < self->selections_count; index += 1) {
+        const bk_spot place = self->selections[index].place;
+        const uint32_t byte = bk_line_start(&reader, place.line).of[BK_SUM_BYTES] + place.column;
+        const bk_view_place at = bk_projection_place_of(
+            &self->projection, (bk_byte){byte}, self->affinity);
+        const bk_view_row view = bk_projection_row(&self->projection, at.row);
+        uint32_t row = 0;
+        for (; row < frame->rows_count; row += 1) {
+            const bk_frame_row *each = &frame->rows[row];
+            if (each->line == view.line && each->row_in_line == view.row_in_line) break;
+        }
+        const bool is_here = row < frame->rows_count &&
+                             bk_projection_is_seen(&self->projection, place.line);
+        uint32_t found = 0;
+        for (uint32_t cursor = 0; cursor < frame->cursors_count; cursor += 1) {
+            const bk_frame_cursor *each = &frame->cursors[cursor];
+            if (each->selection != index) continue;
+            found += 1;
+            TEST_CHECK(each->row == row);
+            TEST_CHECK(each->at == at.at);
+        }
+        TEST_CHECK(found == (is_here ? 1U : 0U));
+    }
+}
+
+static void row_selections_check(
+    const model *self, const bk_frame *frame, uint32_t row, const bk_view_row *view) {
+    for (uint32_t index = 0; index < self->selections_count; index += 1) {
+        const bk_spot first = bk_selection_first(&self->selections[index]);
+        const bk_spot last = bk_selection_last(&self->selections[index]);
+        const bk_frame_selection *found = NULL;
+        for (uint32_t each = 0; each < frame->selections_count; each += 1) {
+            if (frame->selections[each].row != row) continue;
+            if (frame->selections[each].selection != index) continue;
+            TEST_CHECK(found == NULL);
+            found = &frame->selections[each];
+        }
+        for (uint32_t at = 0; at < view->bytes; at += 1) {
+            const uint32_t from = line_now.from[view->joined + at];
+            if (from == UINT32_MAX) continue;
+            const bk_spot spot = {.line = {view->line}, .column = from - line_now.start};
+            const bool is_over = bk_spot_compare(first, spot) <= 0 &&
+                                 bk_spot_compare(spot, last) < 0;
+            const bool is_found = found != NULL && at >= found->range.start &&
+                                  at < found->range.end;
+            TEST_CHECK(is_over == is_found);
+        }
+    }
+}
+
+// While there are lines that nobody measured, asking for a row outside of the screen may move the
+// others, so then only the ones on the screen are checked.
+static void screen_check(model *self, const bk_frame *frame, bool is_measured) {
+    const uint64_t bottom = frame->window.top + self->screen.height;
+    const uint32_t rows = bk_projection_rows(&self->projection);
+    for (uint32_t index = 0; index < frame->rows_count; index += 1) {
+        const bk_frame_row *row = &frame->rows[index];
+        if (index > 0) TEST_CHECK(row->row == row[-1].row + 1U);
+        const bk_box box = bk_vertical_row(&self->projection, row->row);
+        TEST_CHECK(box.top + self->screen.space_top == row->top);
+        TEST_CHECK(box.height == row->height);
+    }
+    if (!is_measured) return;
+    if (frame->rows_count > 0) {
+        const bk_frame_row *first = frame->rows;
+        const bk_frame_row *last = &frame->rows[frame->rows_count - 1U];
+        TEST_CHECK(first->row <= frame->window.first || frame->zones_count > 0);
+        if (first->row > 0) {
+            const bk_box box = bk_vertical_row(&self->projection, first->row - 1U);
+            TEST_CHECK(box.top + box.height + self->screen.space_top <= frame->window.top);
+        }
+        if (last->row + 1U < rows) {
+            const bk_box box = bk_vertical_row(&self->projection, last->row + 1U);
+            TEST_CHECK(box.top + self->screen.space_top >= bottom);
+        }
+    }
+    for (uint32_t index = 0; index < self->zones_count; index += 1) {
+        const bk_box box = bk_vertical_zone(&self->projection, self->zones[index]);
+        const uint64_t top = box.top + self->screen.space_top;
+        const bool is_here = box.height > 0 && top < bottom && top + box.height > frame->window.top;
+        uint32_t found = 0;
+        for (uint32_t each = 0; each < frame->zones_count; each += 1) {
+            if (frame->zones[each].zone != self->zones[index].index) continue;
+            found += 1;
+            TEST_CHECK(frame->zones[each].top == top);
+            TEST_CHECK(frame->zones[each].height == box.height);
+        }
+        TEST_CHECK(found == (is_here ? 1U : 0U));
+    }
+}
+
+// The two frames that `frames` has: the last one and the one before, which nobody has changed yet.
+static void stamps_check(const model *self, const bk_frame *frame) {
+    const bk_frame *before = &self->frames.frames[1U - self->frames.current];
+    TEST_CHECK(before != frame);
+    for (uint32_t index = 0; index < frame->rows_count; index += 1) {
+        const bk_frame_row *row = &frame->rows[index];
+        if (index > 0) TEST_CHECK(row->stamp != row[-1].stamp);
+        for (uint32_t old = 0; old < before->rows_count; old += 1) {
+            if (before->rows[old].stamp != row->stamp) continue;
+            TEST_CHECK(rows_are_same(frame, row, before, &before->rows[old]));
+        }
+    }
+}
+
+static uint64_t bytes_mix(uint64_t mix, const void *memory, uint64_t bytes) {
+    const uint8_t *from = memory;
+    for (uint64_t at = 0; at < bytes; at += 1) mix = (mix ^ from[at]) * 0x100000001B3ULL;
+    return mix;
+}
+
+// A number that changes if the frame does.
+static uint64_t frame_mix(const bk_frame *frame) {
+    uint64_t mix = 0xCBF29CE484222325ULL;
+    mix = bytes_mix(mix, frame->text, frame->text_bytes);
+    for (uint32_t index = 0; index < frame->rows_count; index += 1) {
+        mix = bytes_mix(mix, &frame->rows[index].stamp, sizeof(uint64_t));
+        mix = bytes_mix(mix, &frame->rows[index].line, sizeof(uint32_t));
+    }
+    for (uint32_t index = 0; index < frame->pieces.items_count; index += 1) {
+        mix = bytes_mix(mix, &frame->pieces.items[index].range, sizeof(bk_row_range));
+    }
+    for (uint32_t index = 0; index < frame->decorations_count; index += 1) {
+        mix = bytes_mix(mix, &frame->decorations[index].range, sizeof(bk_row_range));
+    }
+    return mix;
+}
+
+static uint64_t model_check(model *self, bool is_measured) {
+    static bk_view_row views[MODEL_ROWS_MAX];
+    while (is_measured && bk_projection_step(&self->projection)) {
+    }
+    const bk_frame_source from = {.scroll = &self->scroll,
+        .decorations = &self->decorations,
+        .colours = self->is_plain ? NULL : &self->colours,
+        .selections = self->selections,
+        .selections_count = self->selections_count,
+        .affinity = self->affinity};
+    const bk_frame *frame = bk_frames_next(&self->frames, &from);
+    TEST_CHECK(frame->left_out == 0);
+    stamps_check(self, frame);
+    TEST_CHECK(frame->rows_count <= MODEL_ROWS_MAX);
+    for (uint32_t index = 0; index < frame->rows_count; index += 1) {
+        views[index] = bk_projection_row(&self->projection, frame->rows[index].row);
+    }
+    screen_check(self, frame, is_measured);
+    bk_colours_open(&self->slow, self->document, self->language);
+    for (uint32_t index = 0; index < frame->rows_count; index += 1) {
+        const bk_frame_row *row = &frame->rows[index];
+        const bk_view_row view = views[index];
+        TEST_CHECK(view.line == row->line && view.row_in_line == row->row_in_line);
+        line_read(self, view.line);
+        tokens_read(self, view.line);
+        row_letters_check(self, frame, row, &view);
+        row_hints_check(frame, row, &view);
+        for (uint32_t each = 1; each < row->decorations_count; each += 1) {
+            const bk_row_decoration *found = &frame->decorations[row->decorations + each];
+            TEST_CHECK(found[-1].decoration.order <= found->decoration.order);
+        }
+        row_selections_check(self, frame, index, &view);
+        for (uint32_t mark = 0; mark < self->marks_count; mark += 1) {
+            row_decoration_check(self, frame, row, &view, self->marks[mark]);
+        }
+    }
+    cursors_check(self, frame);
+    // With few steps, the second one has better colours.
+    if (self->options.colour_lines == UINT32_MAX) {
+        const uint64_t epoch = self->colours.epoch;
+        const bk_frame *again = bk_frames_again(&self->again, &from);
+        TEST_CHECK(again->rows_count == frame->rows_count);
+        TEST_CHECK(again->left_out == 0);
+        for (uint32_t index = 0; index < frame->rows_count; index += 1) {
+            if (self->colours.epoch != epoch) break;
+            TEST_CHECK(rows_are_same(frame, &frame->rows[index], again, &again->rows[index]));
+        }
+    }
+    return frame_mix(frame);
+}
+
+// What happens -----------------------------------------------------------------------------------
+
+static void selections_fit(model *self) {
+    const bk_reader reader = bk_document_reader(self->document);
+    for (uint32_t index = 0; index < self->selections_count; index += 1) {
+        bk_spot *spots[] = {&self->selections[index].anchor, &self->selections[index].place};
+        for (uint32_t side = 0; side < 2; side += 1) {
+            bk_spot *spot = spots[side];
+            if (spot->line.at >= self->lines) spot->line.at = self->lines - 1U;
+            const uint32_t start = bk_line_start(&reader, spot->line).of[BK_SUM_BYTES];
+            const uint32_t end = bk_line_end(&reader, spot->line).of[BK_SUM_BYTES];
+            if (spot->column > end - start) spot->column = end - start;
+            while (!bk_reader_is_place(&reader, start + spot->column)) spot->column -= 1;
+        }
+    }
+}
+
+static void text_change(model *self, source *from) {
+    static const char *const words[] = {"", "a", "word and ", "\n", "one\ntwo\n\n", "\t  if (x) ",
+        "\xE4\xBD\xA0\xE5\xA5\xBD", "\r\n", "/* ", " */", "// note", "'text'", "`",
+        "\n    a\n    b\n", "const value = call(other, 12);\n", "\x01 \xC2\xA0  "};
+    const char *word = words[source_take(from, sizeof(words) / sizeof(words[0]))];
+    const uint32_t start = letter_take(self, from);
+    uint32_t bytes = source_take(from, 6) == 0 ? source_take(from, 300) : source_take(from, 4);
+    if (bytes > self->bytes - start) bytes = self->bytes - start;
+    if (self->bytes - bytes + strlen(word) > MODEL_TEXT_MAX) word = "";
+    if (self->lines + 8U > MODEL_LINES_MAX) word = "";
+    const bk_reader before = bk_document_reader(self->document);
+    while (!bk_reader_is_place(&before, start + bytes)) bytes -= 1;
+    app_edit(self->document, start, start + bytes, word);
+    const bk_reader after = bk_document_reader(self->document);
+    self->lines = bk_line_count(&after);
+    self->bytes = bk_reader_end(&after).of[BK_SUM_BYTES];
+    selections_fit(self);
+}
+
+static void hint_change(model *self, source *from) {
+    static const char *const words[] = {"", ": int", "a long hint with words ", "x"};
+    if (self->hints_count == MODEL_HINTS_MAX || source_take(from, 3) == 0) {
+        if (self->hints_count == 0) return;
+        const uint32_t index = source_take(from, self->hints_count);
+        bk_projection_hint_remove(&self->projection, self->hints[index]);
+        self->hints_count -= 1;
+        self->hints[index] = self->hints[self->hints_count];
+        return;
+    }
+    const char *word = words[source_take(from, 4)];
+    const bk_mark_range range = range_take(self, from);
+    self->looks += 1;
+    const bk_hint_options options = {
+        .mark = {.range = range, .value = 100000U + self->looks},
+        .is_after = source_take(from, 2) == 0,
+        .text = (const uint8_t *)word,
+        .text_bytes = (uint32_t)strlen(word),
+        .width = word[0] == 0 ? 3U * NARROW : 0,
+    };
+    bk_mark *added = &self->hints[self->hints_count];
+    TEST_CHECK(bk_projection_hint_add(&self->projection, &options, added) == BK_OK);
+    self->hints_count += 1;
+}
+
+static void zone_change(model *self, source *from) {
+    if (self->zones_count == MODEL_ZONES_MAX || source_take(from, 2) == 0) {
+        if (self->zones_count == 0) return;
+        const uint32_t index = source_take(from, self->zones_count);
+        bk_vertical_zone_remove(&self->projection, self->zones[index]);
+        self->zones_count -= 1;
+        self->zones[index] = self->zones[self->zones_count];
+        return;
+    }
+    const bk_zone_options options = {.place = letter_take(self, from),
+        .height = source_take(from, 90),
+        .is_first = source_take(from, 6) == 0};
+    bk_mark *added = &self->zones[self->zones_count];
+    TEST_CHECK(bk_vertical_zone_add(&self->projection, &options, added) == BK_OK);
+    self->zones_count += 1;
+}
+
+static void decoration_change(model *self, source *from) {
+    const uint32_t action = source_take(from, 5);
+    if (self->marks_count == MODEL_DECORATIONS_MAX || (action == 0 && self->marks_count > 0)) {
+        const uint32_t index = source_take(from, self->marks_count);
+        bk_decorations_remove(&self->decorations, self->marks[index]);
+        self->marks_count -= 1;
+        self->marks[index] = self->marks[self->marks_count];
+        return;
+    }
+    self->looks += 1;
+    const uint32_t paint = 1U + source_take(from, BK_PAINT_ALL);
+    const uint32_t flags = source_take(from, 2) == 0 ? source_take(from, 32) : 0;
+    const uint32_t order = source_take(from, 5);
+    const bk_decoration_options options = {.range = range_take(self, from),
+        .marks = source_take(from, BK_MARK_FLAGS + 1U),
+        .decoration = {.look = self->looks,
+            .order = (int32_t)order - 2,
+            .paint = (uint16_t)paint,
+            .flags = (uint8_t)flags}};
+    if (action == 1 && self->marks_count > 0) {
+        const uint32_t index = source_take(from, self->marks_count);
+        bk_decorations_change(&self->decorations, self->marks[index], &options);
+        return;
+    }
+    bk_mark *added = &self->marks[self->marks_count];
+    TEST_CHECK(bk_decorations_add(&self->decorations, &options, added) == BK_OK);
+    self->marks_count += 1;
+}
+
+// Only one thing of a decoration, so that what was painted is almost the same.
+static void decoration_touch(model *self, source *from) {
+    if (self->marks_count == 0) return;
+    const bk_mark mark = self->marks[source_take(from, self->marks_count)];
+    const uint32_t what = source_take(from, 3);
+    bk_decoration_options options = {.range = bk_marks_range(&self->decorations.marks, mark),
+        .decoration = bk_decorations_get(&self->decorations, mark)};
+    self->looks += 1;
+    if (what == 0) options.decoration.look = self->looks;
+    if (what == 1) options.decoration.order += 1;
+    if (what == 2) options.decoration.paint ^= BK_PAINT_TEXT | BK_PAINT_BACK;
+    if (options.decoration.paint == 0) options.decoration.paint = BK_PAINT_BACK;
+    bk_decorations_change(&self->decorations, mark, &options);
+}
+
+static void tall_change(model *self, source *from) {
+    if (self->tall_count == MODEL_TALL_MAX) {
+        self->tall_count -= 1;
+        bk_vertical_tall_remove(&self->projection, self->tall[self->tall_count]);
+        return;
+    }
+    const uint32_t parts = (8U + source_take(from, 40)) * (BK_ROW_PARTS / 16U);
+    bk_mark *added = &self->tall[self->tall_count];
+    const bk_mark_range range = range_take(self, from);
+    TEST_CHECK(bk_vertical_tall_add(&self->projection, range, parts, added) == BK_OK);
+    self->tall_count += 1;
+}
+
+static void lines_change(model *self, source *from) {
+    const uint32_t line = source_take(from, self->lines);
+    uint32_t count = source_take(from, 9);
+    if (count > self->lines - line) count = self->lines - line;
+    if (source_take(from, 2) == 0) {
+        TEST_CHECK(bk_projection_show(&self->projection, (bk_line){line}, count) == BK_OK);
+        return;
+    }
+    const bk_result result = bk_projection_hide(&self->projection, (bk_line){line}, count);
+    TEST_CHECK(result == BK_OK || result == BK_INVALID);
+}
+
+static bk_spot spot_take(const model *self, source *from) {
+    const bk_reader reader = bk_document_reader(self->document);
+    const uint32_t byte = letter_take(self, from);
+    const uint32_t line = bk_reader_place(&reader, (bk_byte){byte}).of[BK_SUM_BREAKS];
+    const uint32_t start = bk_line_start(&reader, (bk_line){line}).of[BK_SUM_BYTES];
+    const uint32_t end = bk_line_end(&reader, (bk_line){line}).of[BK_SUM_BYTES];
+    return (bk_spot){.line = {line}, .column = (byte < end ? byte : end) - start};
+}
+
+static void selections_change(model *self, source *from) {
+    self->selections_count = source_take(from, MODEL_SELECTIONS_MAX + 1U);
+    for (uint32_t index = 0; index < self->selections_count; index += 1) {
+        const bk_spot anchor = spot_take(self, from);
+        const bool is_empty = source_take(from, 3) == 0;
+        self->selections[index] = (bk_selection){
+            .anchor = anchor, .place = is_empty ? anchor : spot_take(self, from)};
+    }
+    const uint32_t affinity = source_take(from, BK_AFFINITY_RIGHT_OF_HINT + 1U);
+    self->affinity = (bk_affinity)affinity;
+}
+
+static void options_change(model *self, source *from) {
+    const uint32_t what = source_take(from, 5);
+    if (what == 0) {
+        self->rules.row_width = (uint64_t)source_take(from, 40) * NARROW;
+        bk_projection_rules_set(&self->projection, &self->rules);
+    } else if (what == 1) {
+        self->screen.height = 40U + source_take(from, 400);
+        self->screen.space_top = source_take(from, 3) == 0 ? source_take(from, 50) : 0;
+        bk_scroll_options_set(&self->scroll, &self->screen);
+    } else if (what == 2) {
+        self->is_plain = !self->is_plain;
+    } else {
+        const uint32_t blanks = source_take(from, BK_BLANKS_ALL + 1U);
+        self->options.blanks = (bk_blanks)blanks;
+        self->options.is_control_shown = source_take(from, 2) == 0;
+        self->options.row_bytes_max = source_take(from, 3) == 0 ? 5U + source_take(from, 30)
+                                                                : 10000;
+        self->options.colour_lines = source_take(from, 3) == 0 ? source_take(from, 4) : UINT32_MAX;
+        bk_frames_options_set(&self->frames, &self->options);
+        bk_frames_options_set(&self->again, &self->options);
+    }
+}
+
+static void action_run(model *self, source *from) {
+    const uint32_t action = source_take(from, 27);
+    if (action < 9) {
+        text_change(self, from);
+    } else if (action < 12) {
+        decoration_change(self, from);
+    } else if (action < 14) {
+        selections_change(self, from);
+    } else if (action < 16) {
+        hint_change(self, from);
+    } else if (action == 16) {
+        lines_change(self, from);
+    } else if (action == 17) {
+        zone_change(self, from);
+    } else if (action == 18) {
+        options_change(self, from);
+    } else if (action == 19) {
+        (void)bk_projection_step(&self->projection);
+    } else if (action == 20) {
+        uint32_t steps = source_take(from, 60);
+        (void)bk_colours_run(&self->colours, &steps);
+    } else if (action < 23) {
+        decoration_touch(self, from);
+    } else if (action == 23) {
+        tall_change(self, from);
+    } else if (action < 26) {
+        bk_scroll_top_set(&self->scroll, bk_scroll_top(&self->scroll) + source_take(from, 90));
+    } else {
+        const uint64_t top = bk_scroll_top(&self->scroll);
+        const uint32_t up = source_take(from, 300);
+        bk_scroll_top_set(&self->scroll, top > up ? top - up : 0);
+    }
+}
+
+static void model_create(model *self) {
+    const blk_grammar *grammars[] = {blk_grammar_typescript()};
+    const blk_allocator allocator = app_allocator(&self->memory);
+    TEST_CHECK(bk_languages_create(&allocator, grammars, 1, &self->languages) == BK_OK);
+    const bk_name name = {.text = (const uint8_t *)"typescript", .size = 10};
+    self->language = bk_languages_find(self->languages, name);
+    TEST_CHECK(self->language != BK_INDEX_NONE);
+    bk_arena arena = bk_arena_open(memory_of_model, sizeof(memory_of_model));
+    const bk_projection_limits limits = {.spans_max = 900,
+        .zones_max = MODEL_ZONES_MAX,
+        .tall_max = MODEL_TALL_MAX,
+        .hints_max = MODEL_HINTS_MAX,
+        .hint_text_max = 1024};
+    self->projection = bk_projection_create(&arena, &limits);
+    self->scroll = bk_scroll_create(&arena);
+    self->decorations = bk_decorations_create(&arena, MODEL_DECORATIONS_MAX);
+    const bk_colours_limits colours = {
+        .lines_max = MODEL_LINES_MAX + 1U, .tokens_max = MODEL_TEXT_MAX, .command_lines = 1000};
+    self->colours = bk_colours_create(&arena, self->languages, &colours);
+    self->slow = bk_colours_create(&arena, self->languages, &colours);
+    const bk_frame_limits frame = {
+        .pieces = {.items_max = 6000, .looks_max = 20000, .marks_max = 64},
+        .rows_max = MODEL_ROWS_MAX,
+        .text_max = 8192,
+        .decorations_max = 64U * MODEL_DECORATIONS_MAX,
+        .zones_max = MODEL_ZONES_MAX,
+        .selections_max = 64U * MODEL_SELECTIONS_MAX,
+        .tokens_max = 3000};
+    self->frames = bk_frames_create(&arena, &frame);
+    self->again = bk_frames_create(&arena, &frame);
+    bk_arena_seal(&arena);
+}
+
+static void model_open(model *self, bool is_wrapping) {
+    *self = (model){.lines = 1,
+        .rules = {
+            .widths = {.narrow = NARROW, .wide = 2U * NARROW, .control = NARROW, .tab_size = 4},
+            .row_width = is_wrapping ? 20U * NARROW : 0}};
+    TEST_CHECK(bk_wrapping_letters_set(&self->rules.letters, (const uint8_t *)"([{", 3,
+                   (const uint8_t *)" \t})];,", 7) == BK_OK);
+    model_create(self);
+    self->document = app_document(&self->memory, "", 65536);
+    TEST_CHECK(bk_projection_attach(&self->projection, self->document, &self->rules) == BK_OK);
+    bk_vertical_row_height_set(&self->projection, ROW_HEIGHT);
+    self->screen = (bk_scroll_options){.width = 400, .height = 210};
+    TEST_CHECK(bk_scroll_attach(&self->scroll, &self->projection, &self->screen) == BK_OK);
+    TEST_CHECK(bk_decorations_attach(&self->decorations, self->document) == BK_OK);
+    bk_colours_open(&self->colours, self->document, self->language);
+    self->options = (bk_frame_options){.row_bytes_max = 10000, .colour_lines = UINT32_MAX};
+    TEST_CHECK(bk_frames_attach(&self->frames, self->document, &self->options) == BK_OK);
+    TEST_CHECK(bk_frames_attach(&self->again, self->document, &self->options) == BK_OK);
+}
+
+static void model_close(model *self) {
+    bk_frames_detach(&self->again);
+    bk_frames_detach(&self->frames);
+    bk_decorations_detach(&self->decorations, self->document);
+    bk_scroll_detach(&self->scroll);
+    bk_projection_detach(&self->projection);
+    TEST_CHECK(bk_document_destroy(self->document) == BK_OK);
+    bk_languages_destroy(self->languages);
+}
+
+void frame_model_run(const uint8_t *actions, uint32_t action_bytes) {
+    static model self;
+    source from = {.bytes = actions, .count = action_bytes};
+    model_open(&self, source_take(&from, 3) > 0);
+    uint64_t mix = model_check(&self, false);
+    while (from.at < action_bytes) {
+        const uint32_t count = 1U + source_take(&from, 3);
+        for (uint32_t turn = 0; turn < count; turn += 1) action_run(&self, &from);
+        // Whatever happened, the frame that the app has is the same.
+        TEST_CHECK(frame_mix(&self.frames.frames[self.frames.current]) == mix);
+        mix = model_check(&self, source_take(&from, 2) == 0);
+    }
+    model_close(&self);
+}

@@ -27,6 +27,7 @@ typedef struct bk_row_hint {
     uint32_t before; // The bytes of the hints of the line before it.
     uint32_t bytes;
     bk_hint_stops stops;
+    uint32_t index; // In the hints of the view, for who wants its text.
 } bk_row_hint;
 
 /// To which side a place goes when it may be in two: at a cut or at a hint. `PositionAffinity`.

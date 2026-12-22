@@ -42,6 +42,7 @@ typedef struct bk_projection_line {
     uint32_t start; // Bytes of the text, without the line break.
     uint32_t end;
     uint32_t joined;      // Where the first row starts, in the line with its hints.
+    uint64_t width;       // The visible width of the line before it.
     uint64_t start_width; // Where the rows after the first one of the line start.
     bk_line_rows rows;    // All the hints of the line, and the ends of the rows that are here.
 } bk_projection_line;
@@ -54,6 +55,7 @@ typedef struct bk_projection {
     bk_line_rules rules;
     uint32_t row_height; // Pixels.
     uint32_t measured;   // Every line before it was measured.
+    uint64_t version;    // It goes up when the hints or the rules change, and not with the text.
     bk_projection_line line;
     bk_wrapping_cut *cuts;  // Of `line`.
     bk_row_hint *row_hints; // Of `line`.
@@ -67,12 +69,14 @@ typedef struct bk_view_place {
 
 /// What a row is.
 typedef struct bk_view_row {
+    uint64_t start_width;  // The blanks before it, if it is not the first one of its line.
+    uint64_t width_before; // The visible width of its line before it: the tabs go on from there.
     uint32_t row;
     uint32_t line;
     uint32_t row_in_line;
-    uint32_t bytes;       // With its hints.
-    uint64_t start_width; // The blanks before it, if it is not the first one of its line.
-    bool is_last;         // Of its line.
+    uint32_t joined; // Where it starts, in the line with its hints.
+    uint32_t bytes;  // With its hints.
+    bool is_last;    // Of its line.
 } bk_view_row;
 
 /// It starts with every line as one row. The arena gives all its memory.
@@ -117,6 +121,7 @@ bk_view_place bk_projection_stop(
     bk_projection *projection, bk_view_place place, bk_affinity affinity);
 
 /// What a row is. If its line was a guess, it is measured, and the answer may be a row close to it.
+/// `line` has its line until somebody asks for another one.
 bk_view_row bk_projection_row(bk_projection *projection, uint32_t row);
 
 /// The rows of one line that is seen, for `vertical.h`. The first one reads the line.
