@@ -123,6 +123,7 @@ static bk_long_line *long_touch(
     BK_ASSERT(projection->rules.row_width > 0);
     if (!bk_long_lines_has(lines, source)) return NULL;
     bk_long_line *own = bk_long_lines_find(lines, line);
+    const bool is_there = own != NULL;
     if (own != NULL && !bk_long_line_is_of(own, source)) {
         bk_long_line_clear(own);
         own = NULL;
@@ -136,7 +137,11 @@ static bk_long_line *long_touch(
     const uint32_t rows_max = long_rows_max(projection, source, line);
     const uint64_t version = own->version;
     if (rows_max == UINT32_MAX || own->is_edited) bk_long_line_step(own, source, rows_max);
-    if (own->version != version) line_forget(projection);
+    if (own->version != version) {
+        line_forget(projection);
+        // One that comes back has no guess here, or it is counted when somebody looks at its rows.
+        if (is_there) projection->moves += 1;
+    }
     if (bk_long_line_is_rough(own)) rough_add(projection, line);
     return own;
 }
@@ -343,7 +348,9 @@ static void long_load(
         .joined = goal.joined,
         .is_row = goal.is_row,
         .is_left = goal.affinity == BK_AFFINITY_LEFT};
+    const uint64_t version = parts->version;
     uint32_t part = bk_long_line_part(parts, source, &there);
+    if (parts->version != version) projection->moves += 1;
     long_publish(projection, parts);
     if (bk_long_line_is_rough(parts)) rough_add(projection, own->line);
     if (goal.is_row && goal.row >= parts->rows) goal.row = parts->rows - 1U;
@@ -421,6 +428,7 @@ void bk_projection_line_finish(bk_projection *projection, bk_line line) {
     bk_long_line *own = long_touch(projection, &source, line.at);
     if (own == NULL || bk_long_line_is_exact(own)) return;
     bk_long_line_step(own, &source, UINT32_MAX);
+    projection->moves += 1;
     line_forget(projection);
     if (bk_long_line_is_rough(own)) rough_add(projection, line.at);
     long_publish(projection, own);
@@ -684,6 +692,7 @@ static bool long_step(bk_projection *projection) {
             return true;
         }
         bk_long_line_step(own, &source, long_rows_max(projection, &source, own->line));
+        projection->moves += 1;
         if (bk_long_line_is_rough(own)) rough_add(projection, own->line);
         long_publish(projection, own);
         return true;

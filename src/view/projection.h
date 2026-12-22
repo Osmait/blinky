@@ -75,6 +75,7 @@ typedef struct bk_projection {
     uint64_t version;  // It goes up when the hints or the rules change, and not with the text.
     uint64_t hides;    // It goes up when lines are hidden or seen again.
     uint64_t measures; // It goes up when some lines are measured: the rows after them may move.
+    uint64_t moves;    // It goes up when some rows of a long line that were a guess are counted.
     bk_projection_line line;
     bk_projection_found found;
     bk_wrapping_cut *cuts;  // Of `line`.

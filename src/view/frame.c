@@ -36,6 +36,8 @@
 
 #define NO_ROW UINT32_MAX
 #define NO_LINE UINT32_MAX
+// The times that the rows are made for one frame while some of them move.
+#define TURNS_MAX 4U
 
 // The object -------------------------------------------------------------------------------------
 
@@ -162,7 +164,8 @@ typedef struct frame_work {
     uint32_t line_final;  // The last one of the text.
     const bk_token *tokens;
     uint32_t tokens_count;
-    bool is_rough; // The width of some row is not known.
+    uint64_t version; // Of the rows, when the first one was made.
+    bool is_rough;    // The width of some row is not known.
 } frame_work;
 
 // The row of the last frame that was at the same place, or `NO_ROW`.
@@ -594,6 +597,13 @@ static void row_add(frame_work *work, uint32_t number, bk_box box) {
 
 // The screen -------------------------------------------------------------------------------------
 
+// Another number when some row that was seen may be another one now.
+static uint64_t moves_version(const bk_projection *projection) {
+    BK_ASSERT(projection->document != NULL);
+    BK_ASSERT(projection->measures <= UINT64_MAX - projection->moves);
+    return projection->measures + projection->moves;
+}
+
 // With zones or tall rows, each thing says where the next one is.
 static void screen_walk(frame_work *work) {
     const bk_scroll *scroll = work->source->scroll;
@@ -606,7 +616,11 @@ static void screen_walk(frame_work *work) {
     while (at < height && at + space < bottom) {
         const bk_vertical_spot spot = bk_vertical_at(work->projection, at);
         const bk_box box = {.top = spot.box.top + space, .height = spot.box.height};
-        BK_ASSERT(spot.box.top + spot.box.height > at);
+        if (spot.box.top + spot.box.height <= at) {
+            // There are less rows than when it started, and all of them are made again.
+            BK_ASSERT(moves_version(work->projection) != work->version);
+            return;
+        }
         at = spot.box.top + spot.box.height;
         if (spot.zone == BK_NO_ZONE) {
             row_add(work, spot.row, box);
@@ -636,6 +650,8 @@ static void screen_rows(frame_work *work) {
     }
     const uint32_t space = work->source->scroll->options.space_top;
     for (uint32_t row = window->first; row <= window->last; row += 1) {
+        // As above.
+        if (row >= bk_projection_rows(work->projection)) return;
         const bk_box box = {.top = space + ((uint64_t)row * height), .height = height};
         row_add(work, row, box);
     }
@@ -663,8 +679,10 @@ static uint64_t epoch_of(const bk_colours *colours) {
     return colours->epoch;
 }
 
-// Makes the next frame, without giving it. False if the width of some letter is missing.
-static bool frame_make(bk_frames *frames, const bk_frame_source *source, bool keeps) {
+// Makes the next frame, without giving it. False if the width of some letter is missing. The rows
+// are settled if none of them moved while it was made.
+static bool frame_make(
+    bk_frames *frames, const bk_frame_source *source, bool keeps, bool *is_settled) {
     bk_projection *projection = source->scroll->projection;
     BK_ASSERT(frames->document != NULL);
     BK_ASSERT(projection->document == frames->document);
@@ -694,9 +712,24 @@ static bool frame_make(bk_frames *frames, const bk_frame_source *source, bool ke
         .line_final = bk_line_count(&reader) - 1U};
     frames->tokens.left_out = 0;
     selections_open(&work, line_first, line_last);
+    work.version = moves_version(projection);
     screen_rows(&work);
+    *is_settled = moves_version(projection) == work.version;
     to->left_out += to->pieces.left_out + frames->tokens.left_out;
     return !work.is_rough && !bk_projection_is_rough(projection);
+}
+
+// Finding a cursor may count a part of a long line that was a guess, and then the rows that are
+// already made may not be the right ones. So all of them are made again. What is on the screen is
+// counted by then, unless it has more long lines than are kept, and then a guess is what there is.
+static bool frame_make_settled(bk_frames *frames, const bk_frame_source *source, bool keeps) {
+    BK_ASSERT(frames->current <= 1);
+    bool is_settled = false;
+    bool is_whole = true;
+    for (uint32_t turn = 0; turn < TURNS_MAX && is_whole && !is_settled; turn += 1) {
+        is_whole = frame_make(frames, source, keeps, &is_settled);
+    }
+    return is_whole;
 }
 
 static const bk_frame *frame_give(bk_frames *frames, const bk_frame_source *source, bool keeps) {
@@ -704,16 +737,16 @@ static const bk_frame *frame_give(bk_frames *frames, const bk_frame_source *sour
     BK_ASSERT(source->scroll->projection != NULL);
     bk_frame_source used = *source;
     uint64_t epoch = epoch_of(used.colours);
-    if (!frame_make(frames, &used, keeps)) return NULL;
+    if (!frame_make_settled(frames, &used, keeps)) return NULL;
     if (epoch_of(used.colours) != epoch) {
         // The colours needed room, so the types of the first rows may be of others now.
         epoch = epoch_of(used.colours);
         // It looks at the same rows, so no width is missing, here and below.
-        (void)frame_make(frames, &used, false);
+        (void)frame_make_settled(frames, &used, false);
         if (epoch_of(used.colours) != epoch) {
             // One screen has more types than there is room for.
             used.colours = NULL;
-            (void)frame_make(frames, &used, false);
+            (void)frame_make_settled(frames, &used, false);
             const uint32_t next = 1U - frames->current;
             bk_frame *to = &frames->frames[next];
             to->left_out += 1;

@@ -267,6 +267,9 @@ does not count, nor the cursors and the selections. The app may keep what it dre
 A row of a long line that was a guess may be cut at another place without an edit, when the right cuts come. Then it is
 made again as if its line had changed.
 
+Finding a cursor in one of those lines may count some of it while the frame is made, and then all the rows are made
+again, at most four times.
+
 A frame colours a number of lines that the app chooses. If that is not enough, the rows below have the colours of the
 state that they had before the edit, or none if they never had one, and the frame says that it is **late**: the next
 ones go on. What does not fit is counted in `left_out`, and a row that lost letters says so.

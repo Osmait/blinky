@@ -483,15 +483,6 @@ static model_cursor cursor_find(model *self, uint32_t selection) {
     return found;
 }
 
-// Another number when some row of a long line may be another one, because it is counted now.
-static uint64_t long_version(const model *self) {
-    uint64_t version = 0;
-    for (uint32_t index = 0; index < BK_LONG_LINES; index += 1) {
-        version += self->projection.long_lines.lines[index].version;
-    }
-    return version;
-}
-
 // A cursor is once on the screen if its row is, and the byte of its row is its place. It may
 // measure lines above the screen, and then its rows have other numbers.
 static bool cursor_is_right(
@@ -516,11 +507,11 @@ static bool cursor_is_right(
 // False if looking for some cursor counted rows of a long line that were a guess, and it is not
 // where the frame has it, which is made with the ones from before.
 static bool cursors_check(model *self, const bk_frame *frame) {
-    const uint64_t version = long_version(self);
+    const uint64_t moves = self->projection.moves;
     for (uint32_t index = 0; index < self->selections_count; index += 1) {
         const model_cursor now = cursor_find(self, index);
         if (cursor_is_right(self, frame, index, &now)) continue;
-        TEST_CHECK(self->has_guesses && long_version(self) != version);
+        TEST_CHECK(self->has_guesses && self->projection.moves != moves);
         return false;
     }
     return true;
@@ -637,7 +628,7 @@ static uint64_t frame_mix(const bk_frame *frame) {
 
 // Another number when some row of the projection may be another one, or have another number.
 static uint64_t guesses_version(const model *self) {
-    return self->projection.measures + long_version(self);
+    return self->projection.measures + self->projection.moves;
 }
 
 // The same frame made from nothing. False if some rows of a long line that were a guess were

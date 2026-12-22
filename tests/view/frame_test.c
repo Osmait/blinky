@@ -294,6 +294,52 @@ static void a_guess_gives_its_place_to_the_right_width(void) {
     view_close(&self);
 }
 
+static uint32_t below(test_random *random, uint32_t count) {
+    return (uint32_t)((test_random_next(random) >> 8U) % count);
+}
+
+// Finding a cursor may count a part of its line that was a guess, and then the rows that are
+// already made are other ones. The frame has all of them as they are after it.
+static void a_guess_moves_no_row_of_the_same_frame(void) {
+    static view self;
+    static char text[601];
+    test_random random = {.state = 5};
+    for (uint32_t turn = 0; turn < 100; turn += 1) {
+        for (uint32_t at = 0; at < 600; at += 1) text[at] = below(&random, 8) == 0 ? '\t' : 'x';
+        text[0] = '\n';
+        view_open(&self, text, &limits_usual);
+        bk_line_rules rules = self.projection.rules;
+        rules.row_width = 100;
+        bk_projection_rules_set(&self.projection, &rules);
+        // Without heights of their own the rows are found in another way.
+        bk_mark tall;
+        const bk_mark_range range = {.start = 0, .end = 0};
+        if (turn % 2U == 0) {
+            TEST_CHECK(bk_vertical_tall_add(&self.projection, range, 2, &tall) == BK_OK);
+        }
+        for (uint32_t edit = 0; edit < 8; edit += 1) {
+            const uint32_t place = 1U + below(&random, 300);
+            app_edit(self.document, place, place + (edit % 2U), edit % 3U == 0 ? "\t" : "xx");
+            if (edit % 4U == 0) bk_scroll_top_set(&self.scroll, below(&random, 80) * ROW_HEIGHT);
+            const uint32_t aside = below(&random, 3);
+            self.selection.place = (bk_spot){.line = {1}, .column = below(&random, 500)};
+            self.selection.anchor = self.selection.place;
+            const bk_frame_source source = {.scroll = &self.scroll,
+                .selections = &self.selection,
+                .asides = &aside,
+                .selections_count = 1};
+            const bk_frame *frame = bk_frames_next(&self.frames, &source);
+            TEST_CHECK(frame->rows_count > 0);
+            for (uint32_t index = 0; index < frame->rows_count; index += 1) {
+                const bk_frame_row *row = &frame->rows[index];
+                const bk_view_row now = bk_projection_row(&self.projection, row->row);
+                TEST_CHECK(row->width_before == now.width_before && row->bytes == now.bytes);
+            }
+        }
+        view_close(&self);
+    }
+}
+
 static void rows_that_move_with_the_screen_are_the_same(void) {
     static view self;
     view_open(&self, "0\n1\n2\n3\n4\n5\n6\n7\n8\n9\n10\n11\n12\n13\n14", &limits_usual);
@@ -536,6 +582,7 @@ int main(void) {
         TEST_CASE(a_frame_waits_for_the_widths),
         TEST_CASE(a_guess_gives_its_place_to_the_right_rows),
         TEST_CASE(a_guess_gives_its_place_to_the_right_width),
+        TEST_CASE(a_guess_moves_no_row_of_the_same_frame),
         TEST_CASE(rows_that_move_with_the_screen_are_the_same),
         TEST_CASE(colours_come_when_there_is_time),
         TEST_CASE(what_is_not_painted_over_comments),
