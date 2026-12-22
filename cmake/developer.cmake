@@ -243,7 +243,7 @@ else()
     tools/json/json.c ${colours})
   target_include_directories(monarch_replay PRIVATE tools/json)
   target_link_libraries(monarch_replay PRIVATE blinky_grammars)
-  blinky_program(cursor_replay tests/parity/cursor_replay.c tests/parity/grammar_record.c
+  blinky_program(cursor_replay tests/parity/cursor_replay.c tests/parity/replay_view.c tests/parity/grammar_record.c
     tools/json/json.c ${app} tests/test.c)
   target_include_directories(cursor_replay PRIVATE tools/json)
   # They are the slowest tests, so each one plays an eighth of the file. The ones with `waiting` give

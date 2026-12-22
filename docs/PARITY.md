@@ -17,6 +17,6 @@ also if the rest of it already passes: `text_replay` plays that part today.
 
 The tests of cursors take their state from `parity/recorded/cursor-states.tsv`: what `cursor_replay` did with each one,
 `played` or why it did not play it. The replay fails when that file is not what it plays; `BLINKY_REPLAY_STATES=path`
-writes it again. What waits for wrapping, folds or the lines that are seen is of phase 3.
+writes it again. The ones with wrapping, folds, hints or a screen say `played by rows`, and they are of phase 3.
 
 To see how it goes: `build/check/ledger . parity/ledger.json`.

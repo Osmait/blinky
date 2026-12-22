@@ -21,18 +21,26 @@
 #include "edit/tokens.h"
 #include "json.h"
 #include "parity/grammar_record.h"
+#include "parity/replay_view.h"
 #include "rules/grammar.h"
 #include "rules/language.h"
 #include "rules/lexer.h"
 #include "rules/names.h"
 #include "test.h"
 #include "text/app.h"
+#include "text/blocks.h"
 #include "text/document.h"
 #include "text/edit.h"
+#include "text/marks.h"
 #include "text/positions.h"
 #include "text/reader.h"
 #include "text/room.h"
+#include "view/hints.h"
+#include "view/line_rows.h"
+#include "view/projection.h"
+#include "view/wrapping.h"
 
+#include <stdalign.h>
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
@@ -54,6 +62,7 @@
 #define INSERTED_MAX 16U
 #define READ_MAX 64U
 #define REASONS_MAX 128U
+#define AREAS_MAX 8U
 
 typedef struct model {
     char name[8];
@@ -94,6 +103,7 @@ typedef struct editor_slot {
     char separators[128]; // `wordSeparators`, for as long as the editor is open.
     uint32_t highlights;  // How many times a command asked find to show its options.
     bool is_find_loading; // Find was made, and the app gives it what it saved.
+    replay_view view;     // Every editor has one, so all the tests go by its rows.
 } editor_slot;
 
 typedef struct reason {
@@ -109,6 +119,7 @@ typedef struct play {
     uint32_t step; // From zero.
     bool has_failed;
     bool is_unsupported; // A command needs what a later phase brings.
+    bool is_by_rows;     // Its rows are not just its lines, or it says what the screen has.
     bool is_far;         // The step that comes next has a line that Monaco would not colour.
     bk_result last;      // What the last command answered.
     model models[MODELS_MAX];
@@ -362,11 +373,16 @@ static bk_document *document_make(const char *text, uint32_t text_bytes, app_mem
 }
 
 static void model_close(model *closed) {
+    for (uint32_t index = 0; index < EDITORS_MAX; index += 1) {
+        editor_slot *slot = &self.editors[index];
+        if (slot->model == closed) replay_view_close(&slot->view);
+    }
     if (closed->document != NULL) TEST_CHECK(bk_document_destroy(closed->document) == BK_OK);
     *closed = (model){.name = ""};
 }
 
 static void editor_close(editor_slot *closed) {
+    replay_view_close(&closed->view);
     if (closed->memory != NULL) {
         bk_memory_allow(closed->memory, closed->memory_bytes);
         block_give(closed->memory, closed->memory_bytes);
@@ -425,6 +441,10 @@ static void editor_open(editor_slot *slot, model *of, const bk_editor_settings *
     bk_editor_focus(&slot->editor, true); // The editors of the tests of Monaco have it.
     bk_editor_language(&slot->editor, self.languages, of->language);
     slot->model = of;
+    static alignas(BK_ARENA_ALIGNMENT_BYTES_MAX) uint8_t views[EDITORS_MAX][REPLAY_VIEW_BYTES];
+    replay_view_open(
+        &slot->view, of->document, settings->tab_size, views[(size_t)(slot - self.editors)]);
+    replay_view_follow(&slot->view, &slot->editor);
 }
 
 // ---------------------------------------------------------------------------------------- Places
@@ -645,6 +665,10 @@ static const cursor_move cursor_moves[] = {
     {"wrappedLineColumnCenter", BK_DO_ROW_CENTER},
     {"wrappedLineEnd", BK_DO_ROW_END},
     {"wrappedLineLastNonWhitespaceCharacter", BK_DO_ROW_LAST_TEXT},
+    {"viewPortTop", BK_DO_SCREEN_TOP},
+    {"viewPortCenter", BK_DO_SCREEN_CENTER},
+    {"viewPortBottom", BK_DO_SCREEN_BOTTOM},
+    {"viewPortIfOutside", BK_DO_SCREEN_INSIDE},
 };
 
 static bool flag_of(const json *record, uint32_t object, const char *key) {
@@ -666,6 +690,9 @@ static bool cursor_move_read(const json *record, uint32_t args, bk_do *command) 
     command->count = is_null(record, value) ? 1U : (uint32_t)number(record, value);
     if (command->count == 0) command->count = 1;
     command->is_selecting = flag_of(record, args, "select");
+    command->by = BK_BY_LINE;
+    if (!is_null(record, by) && json_is_text(record, by, "wrappedLine")) command->by = BK_BY_ROW;
+    if (!is_null(record, by) && json_is_text(record, by, "foldedLine")) command->by = BK_BY_FOLD;
     for (uint32_t index = 0; index < sizeof(cursor_moves) / sizeof(cursor_moves[0]); index += 1) {
         if (strcmp(cursor_moves[index].to, to) != 0) continue;
         command->kind = cursor_moves[index].kind;
@@ -717,6 +744,32 @@ static bool small_read(
     if (json_is_text(record, name, "blinky.value")) {
         const bool is_next = flag_of(record, args, "isNext");
         command->kind = is_next ? BK_DO_VALUE_NEXT : BK_DO_VALUE_PREVIOUS;
+        return true;
+    }
+    return false;
+}
+
+// The commands that have only a name, and perhaps a place.
+static bool command_named(
+    const json *record, uint32_t name, uint32_t args, const bk_editor *editor, bk_do *command) {
+    const bool has_args = !is_null(record, args);
+    for (uint32_t index = 0; index < sizeof(command_names) / sizeof(command_names[0]); index += 1) {
+        if (!json_is_text(record, name, command_names[index].name)) continue;
+        command->kind = command_names[index].kind;
+        command->is_selecting = command_names[index].is_selecting;
+        const uint32_t position = has_args ? json_member(record, args, "position") : JSON_NONE;
+        if (editor != NULL && position != JSON_NONE) {
+            command->spot = spot_read(record, editor, position);
+        }
+        command->is_sticky = flag_of(record, args, "sticky");
+        command->is_whole_line = flag_of(record, args, "wholeLine");
+        if (command->kind == BK_DO_ADD_UP || command->kind == BK_DO_ADD_DOWN) {
+            // `logicalLine` is true unless it says false.
+            const uint32_t logical = has_args ? json_member(record, args, "logicalLine")
+                                              : JSON_NONE;
+            const bool is_line = logical == JSON_NONE || record->nodes[logical].kind == JSON_TRUE;
+            command->by = is_line ? BK_BY_LINE : BK_BY_ROW;
+        }
         return true;
     }
     return false;
@@ -780,19 +833,7 @@ static bool command_read(
         command->case_way = (bk_case_way)way;
         return true;
     }
-    for (uint32_t index = 0; index < sizeof(command_names) / sizeof(command_names[0]); index += 1) {
-        if (!json_is_text(record, name, command_names[index].name)) continue;
-        command->kind = command_names[index].kind;
-        command->is_selecting = command_names[index].is_selecting;
-        const uint32_t position = has_args ? json_member(record, args, "position") : JSON_NONE;
-        if (editor != NULL && position != JSON_NONE) {
-            command->spot = spot_read(record, editor, position);
-        }
-        command->is_sticky = flag_of(record, args, "sticky");
-        command->is_whole_line = flag_of(record, args, "wholeLine");
-        return true;
-    }
-    return false;
+    return command_named(record, name, args, editor, command);
 }
 
 // ------------------------------------------------------------------------------- What is missing
@@ -824,7 +865,7 @@ static const char *const editor_options[] = {"stickyTabStops", "multiCursorMerge
     "autoClosingComments", "autoClosingOvertype", "autoClosingDelete", "autoSurround",
     "multiCursorPaste", "emptySelectionClipboard", "overtypeOnPaste", "wordSeparators", "comments",
     "readOnly", "autoIndentOnPaste", "autoIndentOnPasteWithinString", "selectedTextMatchMode",
-    "hasTextFocus", "trimWhitespaceOnDelete"};
+    "hasTextFocus", "trimWhitespaceOnDelete", "wordWrap", "wordWrapColumn", "wrappingIndent"};
 
 static bool editor_options_known(const json *record, uint32_t options) {
     if (is_null(record, options)) return true;
@@ -878,7 +919,8 @@ static bool options_known(const json *record, uint32_t step) {
 static const char *const outcomes[] = {"text", "newline_is", "indentation", "language_is",
     "language", "cursors", "model", "dispose", "select", "type", "undo", "redo", "input_mode",
     "paste", "cut", "shift", "composing", "compose", "model_edits", "set", "newline", "edits",
-    "threw", "find", "text_focus", "focus", "contribute", "snippet", "session"};
+    "threw", "find", "text_focus", "focus", "contribute", "snippet", "session", "hide", "screen",
+    "hints"};
 
 // `EditorAutoIndentStrategy`, in its order.
 static const bk_indent_level level_of[] = {
@@ -1249,6 +1291,84 @@ static void editor_options_read(
     }
 }
 
+static editor_slot *editor_of(const json *record, uint32_t step) {
+    char name[8];
+    name_read(record, at(record, step, 1), name);
+    editor_slot *slot = editor_named(name);
+    TEST_CHECK(slot != NULL);
+    return slot;
+}
+
+// `wordWrap`, which is always `wordWrapColumn` or `off` in the tests.
+static void wrap_options(const json *record, uint32_t options, replay_view *view) {
+    static const char *const indents[] = {"none", "same", "indent", "deepIndent"};
+    if (is_null(record, options)) return;
+    const uint32_t wrap = json_member(record, options, "wordWrap");
+    if (wrap == JSON_NONE) return;
+    const bool is_on = json_is_text(record, wrap, "wordWrapColumn");
+    TEST_CHECK(is_on || json_is_text(record, wrap, "off"));
+    const uint32_t column = json_member(record, options, "wordWrapColumn");
+    TEST_CHECK(!is_on || column != JSON_NONE);
+    const uint32_t indent = json_member(record, options, "wrappingIndent");
+    bk_wrapping_indent found = BK_WRAPPING_INDENT_SAME;
+    for (uint32_t index = 0; index < 4U && indent != JSON_NONE; index += 1) {
+        if (json_is_text(record, indent, indents[index])) found = (bk_wrapping_indent)index;
+    }
+    self.is_by_rows = self.is_by_rows || is_on;
+    replay_view_wrap(view, is_on ? (uint32_t)number(record, column) : 0, found);
+}
+
+static void hide_step(const json *record, uint32_t step) {
+    uint32_t lines[2U * AREAS_MAX];
+    uint32_t count = 0;
+    items each = items_of(record, at(record, step, 2));
+    for (uint32_t area = items_next(record, &each); area != JSON_NONE;
+        area = items_next(record, &each)) {
+        TEST_CHECK(count < AREAS_MAX);
+        lines[(size_t)2 * count] = (uint32_t)number(record, at(record, area, 0));
+        lines[((size_t)2 * count) + 1U] = (uint32_t)number(record, at(record, area, 1));
+        count += 1;
+    }
+    replay_view_hide(&editor_of(record, step)->view, lines, count);
+    self.is_by_rows = true;
+}
+
+// All the text that is added to the rows, with decorations: it takes the place of what was there.
+static void hints_step(const json *record, uint32_t step) {
+    self.is_by_rows = true;
+    static char text[1024];
+    editor_slot *slot = editor_of(record, step);
+    items each = items_of(record, at(record, step, 2));
+    for (uint32_t hint = items_next(record, &each); hint != JSON_NONE;
+        hint = items_next(record, &each)) {
+        const bk_spot spot = spot_of(&slot->editor, number(record, at(record, hint, 0)),
+            number(record, at(record, hint, 1)));
+        const uint32_t size = json_text(record, at(record, hint, 3), text, sizeof(text));
+        TEST_CHECK(size > 0 && size < sizeof(text));
+        const uint32_t stops = (uint32_t)number(record, at(record, hint, 4));
+        TEST_CHECK(stops <= BK_HINT_STOPS_NONE);
+        const bk_reader reader = bk_document_reader(slot->model->document);
+        const uint32_t at_byte = bk_line_start(&reader, spot.line).of[BK_SUM_BYTES] + spot.column;
+        const bk_hint_options options = {
+            .mark = {.range = {.start = at_byte, .end = at_byte}, .flags = BK_MARK_END_AFTER},
+            .is_after = record->nodes[at(record, hint, 2)].kind == JSON_TRUE,
+            .stops = (bk_hint_stops)stops,
+            .text = (const uint8_t *)text,
+            .text_bytes = size};
+        bk_mark added;
+        TEST_CHECK(bk_projection_hint_add(&slot->view.projection, &options, &added) == BK_OK);
+    }
+}
+
+// The rows on the screen for the command that comes next.
+static void screen_step(const json *record, uint32_t step) {
+    replay_view *view = &editor_of(record, step)->view;
+    view->screen_first = (uint32_t)number(record, at(record, step, 2)) - 1U;
+    view->screen_last = (uint32_t)number(record, at(record, step, 3)) - 1U;
+    TEST_CHECK(view->screen_first <= view->screen_last);
+    self.is_by_rows = true;
+}
+
 static void editor_step(const json *record, uint32_t step) {
     editor_slot *slot = editor_named("");
     TEST_CHECK(slot != NULL);
@@ -1261,6 +1381,7 @@ static void editor_step(const json *record, uint32_t step) {
     settings.is_overtyping = is_overtyping;
     editor_options_read(record, json_item(record, step, 3), &settings, slot->separators);
     editor_open(slot, of, &settings);
+    wrap_options(record, json_item(record, step, 3), &slot->view);
     // `hasTextFocus` is true unless the test says otherwise.
     const uint32_t options = json_item(record, step, 3);
     const bool has_focus = is_null(record, options) ||
@@ -1269,14 +1390,6 @@ static void editor_step(const json *record, uint32_t step) {
     slot->highlights = 0;
     bk_editor_text_focus(&slot->editor, has_focus);
     bk_editor_focus(&slot->editor, has_focus);
-}
-
-static editor_slot *editor_of(const json *record, uint32_t step) {
-    char name[8];
-    name_read(record, at(record, step, 1), name);
-    editor_slot *slot = editor_named(name);
-    TEST_CHECK(slot != NULL);
-    return slot;
 }
 
 // The edits of a step, in the order of their places, as Monaco takes them in any order. Their texts
@@ -1494,6 +1607,7 @@ static void options_step(const json *record, uint32_t step) {
     bk_editor_settings settings = slot->editor.settings;
     editor_options_read(record, at(record, step, 2), &settings, slot->separators);
     bk_editor_settings_set(&slot->editor, &settings);
+    wrap_options(record, at(record, step, 2), &slot->view);
 }
 
 // `ShiftCommand` that a test made: its own options, on the selection that it was given.
@@ -2104,6 +2218,12 @@ static void step_act(const json *record, uint32_t step, uint32_t kind) {
         bk_do command;
         TEST_CHECK(command_read(record, step, &slot->editor, &command));
         play_do(&slot->editor, &command);
+    } else if (json_is_text(record, kind, "hide")) {
+        hide_step(record, step);
+    } else if (json_is_text(record, kind, "screen")) {
+        screen_step(record, step);
+    } else if (json_is_text(record, kind, "hints")) {
+        hints_step(record, step);
     } else if (json_is_text(record, kind, "input_mode")) {
         input_mode_step(record, step);
     } else if (json_is_text(record, kind, "type")) {
@@ -2173,6 +2293,10 @@ static void step_play(const json *record, uint32_t step) {
     const uint32_t kind = at(record, step, 0);
     const bool is_state = step_is_state(record, kind);
     if (!is_state) tokens_give();
+    for (uint32_t index = 0; index < EDITORS_MAX && !is_state; index += 1) {
+        editor_slot *slot = &self.editors[index];
+        if (slot->view.is_open) replay_view_follow(&slot->view, &slot->editor);
+    }
     if (json_is_text(record, kind, "tokens")) tokens_step(record, step);
     if (json_is_text(record, kind, "line_tokens")) line_tokens_step(record, step);
     if (json_is_text(record, kind, "complete")) complete_step(record, step);
@@ -2250,6 +2374,7 @@ static void test_play(const json *record, totals *counts) {
     self.title = title;
     self.has_failed = false;
     self.is_unsupported = false;
+    self.is_by_rows = false;
     is_overtyping = false;
     self.step = 0;
     languages_open(record, steps);
@@ -2268,7 +2393,10 @@ static void test_play(const json *record, totals *counts) {
     }
     counts->played += 1;
     if (self.has_failed) counts->failed += 1;
-    state_add(record, title, self.has_failed ? "failed" : "played");
+    state_add(record, title,
+        self.has_failed   ? "failed"
+        : self.is_by_rows ? "played by rows"
+                          : "played");
 }
 
 // With BLINKY_REPLAY_STATES, the states go to that file. Without it, the ones of the recorded

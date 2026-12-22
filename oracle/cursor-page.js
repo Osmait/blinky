@@ -285,6 +285,23 @@
 		editorWidget: prototype => hookMethods(prototype, ['setSelection', 'setSelections', 'setPosition', 'trigger', 'executeEdits',
 			'executeCommand', 'executeCommands', 'updateOptions', 'setModel', 'pushUndoStop', 'popUndoStop', 'restoreViewState', 'dispose'], onEditor),
 		testEditor(prototype) {
+			// The text that a test adds with a decoration: what there is after it, as the function that adds it is no data.
+			const change = prototype.changeDecorations;
+			prototype.changeDecorations = function (...args) {
+				if (!isOn || depth > 0 || !editors.has(this)) { return change.apply(this, args); }
+				const hints = [];
+				return step({ editor: editors.get(this), call: 'hints', hints }, [], () => {
+					const answer = change.apply(this, args);
+					for (const { range, options } of this.getModel().getInjectedTextDecorations()) {
+						for (const [key, isAfter] of [['before', false], ['after', true]]) {
+							if (!options[key]) { continue; }
+							const [line, column] = isAfter ? [range.endLineNumber, range.endColumn] : [range.startLineNumber, range.startColumn];
+							hints.push([line, column, isAfter, options[key].content, options[key].cursorStops ?? 0]);
+						}
+					}
+					return answer;
+				});
+			};
 			hookMethods(prototype, ['runCommand', 'setHasTextFocus'], onEditor);
 			// A contribution that a test makes: a step with its id, as its class is no data.
 			const original = prototype.registerAndInstantiateContribution;
@@ -366,7 +383,10 @@
 							trace.reasons.add(`${command.id} on an editor made outside the test`);
 							return quiet(() => original.apply(this, args));
 						}
-						return step({ editor, command: commandNames.get(command) }, [key === 'runEditorCommand' ? args[2] : args[1]], () => original.apply(this, args));
+						// The rows on the screen, for the commands that go by it. A test says which ones they are.
+						const seen = String(args[1]?.to).startsWith('viewPort') ? quiet(() => args[0].getCompletelyVisibleViewRange()) : undefined;
+						const screen = seen && [seen.startLineNumber, seen.endLineNumber];
+						return step({ editor, command: commandNames.get(command), screen }, [key === 'runEditorCommand' ? args[2] : args[1]], () => original.apply(this, args));
 					};
 				}
 			}

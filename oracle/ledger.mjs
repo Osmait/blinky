@@ -108,9 +108,6 @@ for (const line of fs.readFileSync(path.join(here, 'parity/recorded/cursor-state
 	if (!cursorStates.has(base)) { cursorStates.set(base, []); }
 	cursorStates.get(base).push({ title, state });
 }
-// What waits for the view of phase 3: wrapping, folds and the lines that are seen.
-const viewReasons = /^(cursorMove to viewPort\w+|editor option (wordWrap|wrappingIndent)|skip setHiddenAreas)$/;
-
 // A recorded test has the title of its suites before its name. Undefined if it was not recorded.
 function stateOfCursor(file, name, isTemplate) {
 	const recorded = cursorStates.get(path.basename(file, '.ts'));
@@ -125,12 +122,13 @@ function stateOfCursor(file, name, isTemplate) {
 
 function stateOfPlayed(mine) {
 	if (mine.length === 0) { return undefined; }
-	const reasons = mine.map(({ state }) => state).filter(state => state !== 'played');
-	if (reasons.length === 0) { return ['2b', 'ported', undefined]; }
+	const reasons = mine.map(({ state }) => state).filter(state => !state.startsWith('played'));
+	// The ones with wrapping, folds, hints or a screen came with the view of phase 3.
+	const isByRows = mine.some(({ state }) => state === 'played by rows');
+	if (reasons.length === 0) { return [isByRows ? '3' : '2b', 'ported', undefined]; }
 	if (reasons.includes('editor option wordSegmenterLocales')) {
 		return ['2b', 'different', 'Words of languages without spaces: docs/DIVERGENCES.md'];
 	}
-	if (reasons.every(reason => viewReasons.test(reason))) { return ['3', 'pending', undefined]; }
 	if (reasons.every(reason => reason.endsWith('(5a)'))) { return ['5a', 'pending', undefined]; }
 	return ['2b', 'pending', undefined];
 }

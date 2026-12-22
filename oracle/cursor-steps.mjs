@@ -11,7 +11,7 @@
 // come what it asked: `inserted`, the kind of a letter inserted, and `line_tokens`, a line that it read before changing
 // the text, which it may have coloured itself, `far`, a line that it would not colour, as `isCheapToTokenize`, and
 // `complete`, whether the last line was right. Lines and columns count from one, and columns are units of UTF-16, as in
-// Monaco. What phase 2b does not have is a `skip` with its name, so that it can be counted.
+// Monaco. What the core does not have yet is a `skip` with its name, so that it can be counted.
 import fs from 'node:fs';
 import { convert } from './convert.mjs';
 import { difference } from './lib.mjs';
@@ -110,6 +110,9 @@ const calls = {
 	// What a controller of snippets does, or a session without one: the template or the edits, and the options.
 	snippet: (s, on) => ['snippet', on, s.what, ...snippet(s)],
 	session: (s, on) => ['session', on, s.what, ...snippet(s)],
+	// The lines that are hidden, from one to another.
+	setHiddenAreas: (s, on) => ['hide', on, s.args[0].map(area => [area.Range[0], area.Range[2]])],
+	hints: (s, on) => ['hints', on, s.hints],
 	setHasTextFocus: (s, on) => ['text_focus', on, s.args[0] === true],
 	setHasFocus: (s, on) => ['focus', on, s.args[0] === true],
 	// A contribution that a test makes. The highlights of a selection are decorations, which come later.
@@ -212,6 +215,7 @@ for (const input of inputs) {
 					steps.push(tokens === null ? ['far', ids.model(model), line] : ['line_tokens', ids.model(model), line, tokens]);
 				}
 			}
+			if (s.screen) { steps.push(['screen', ids.editor(s.editor), ...s.screen]); }
 			if (step === undefined) {
 				const name = s.call ?? s.command ?? s.make ?? s.language;
 				skipped.set(name, (skipped.get(name) ?? 0) + 1);

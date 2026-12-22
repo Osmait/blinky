@@ -25,8 +25,8 @@ cursor.test	Editor Controller - Cursor move up with selection	played
 cursor.test	Editor Controller - Cursor move up and down with tabs	played
 cursor.test	Editor Controller - Cursor move up and down with end of lines starting from a long one	played
 cursor.test	Editor Controller - Cursor issue #44465: cursor position not correct when move	played
-cursor.test	Editor Controller - Cursor issue #144041: Cursor up/down works	editor option wrappingIndent
-cursor.test	Editor Controller - Cursor issue #140195: Cursor up/down makes progress	editor option wrappingIndent
+cursor.test	Editor Controller - Cursor issue #144041: Cursor up/down works	played by rows
+cursor.test	Editor Controller - Cursor issue #140195: Cursor up/down makes progress	played by rows
 cursor.test	Editor Controller - Cursor move to beginning of line	played
 cursor.test	Editor Controller - Cursor move to beginning of line from within line	played
 cursor.test	Editor Controller - Cursor move to beginning of line from whitespace at beginning of line	played
@@ -101,12 +101,12 @@ cursor.test	Editor Controller Double-click on punctuation should select the char
 cursor.test	Editor Controller issue #9675: Undo/Redo adds a stop in between CHN Characters	played
 cursor.test	Editor Controller issue #23983: Calling model.setEOL does not reset cursor position	played
 cursor.test	Editor Controller issue #23983: Calling model.setValue() resets cursor position	played
-cursor.test	Editor Controller issue #36740: wordwrap creates an extra step / character at the wrapping point	editor option wordWrap
-cursor.test	Editor Controller issue #110376: multiple selections with wordwrap behave differently	editor option wordWrap
-cursor.test	Editor Controller issue #98320: Multi-Cursor, Wrap lines and cursorSelectRight ==> cursors out of sync	editor option wordWrap
-cursor.test	Editor Controller issue #41573 - delete across multiple lines does not shrink the selection when word wraps	editor option wordWrap
+cursor.test	Editor Controller issue #36740: wordwrap creates an extra step / character at the wrapping point	played by rows
+cursor.test	Editor Controller issue #110376: multiple selections with wordwrap behave differently	played by rows
+cursor.test	Editor Controller issue #98320: Multi-Cursor, Wrap lines and cursorSelectRight ==> cursors out of sync	played by rows
+cursor.test	Editor Controller issue #41573 - delete across multiple lines does not shrink the selection when word wraps	played by rows
 cursor.test	Editor Controller issue #22717: Moving text cursor cause an incorrect position in Chinese	played
-cursor.test	Editor Controller issue #112301: new stickyTabStops feature interferes with word wrap	editor option wordWrap
+cursor.test	Editor Controller issue #112301: new stickyTabStops feature interferes with word wrap	played by rows
 cursor.test	Editor Controller issue #46314: ViewModel is out of sync with Model!	played
 cursor.test	Editor Controller issue #37967: problem replacing consecutive characters	played
 cursor.test	Editor Controller issue #15761: Cursor doesn't move in a redo operation	played
@@ -116,10 +116,10 @@ cursor.test	Editor Controller issue #84897: Left delete behavior in some languag
 cursor.test	Editor Controller issue #122914: Left delete behavior in some languages is changed (useTabStops: false)	played
 cursor.test	Editor Controller issue #99629: Emoji modifiers in text treated separately when using backspace	played
 cursor.test	Editor Controller issue #99629: Emoji modifiers in text treated separately when using backspace (ZWJ sequence)	played
-cursor.test	Editor Controller issue #105730: move left behaves differently for multiple cursors	editor option wordWrap
-cursor.test	Editor Controller issue #105730: move right should always skip wrap point	editor option wordWrap
-cursor.test	Editor Controller move right normalizes the cursor to the next wrapped line	editor option wordWrap
-cursor.test	Editor Controller issue #123178: sticky tab in consecutive wrapped lines	editor option wordWrap
+cursor.test	Editor Controller issue #105730: move left behaves differently for multiple cursors	played by rows
+cursor.test	Editor Controller issue #105730: move right should always skip wrap point	played by rows
+cursor.test	Editor Controller move right normalizes the cursor to the next wrapped line	played by rows
+cursor.test	Editor Controller issue #123178: sticky tab in consecutive wrapped lines	played by rows
 cursor.test	Editor Controller Cursor honors insertSpaces configuration on new line	played
 cursor.test	Editor Controller Cursor honors insertSpaces configuration on tab	played
 cursor.test	Editor Controller Enter auto-indents with insertSpaces setting 1	played
@@ -349,7 +349,7 @@ columnSelectionPaste.test	Column selection paste pads short lines using the conf
 columnSelectionPaste.test	Column selection paste pads using visible widths of graphemes and full-width characters	played
 columnSelectionPaste.test	Column selection paste uses grapheme boundaries and full-width character columns	played
 columnSelectionPaste.test	Column selection paste pads copied rows to the same visible width	played
-columnSelectionPaste.test	Column selection paste uses successive model lines when word wrap is enabled	editor option wordWrap
+columnSelectionPaste.test	Column selection paste uses successive model lines when word wrap is enabled	played by rows
 columnSelectionPaste.test	Column selection paste does not create cursors or truncate at the multi-cursor limit	played
 columnSelectionPaste.test	Column selection paste distributes matching cursors in document order	played
 columnSelectionPaste.test	Column selection paste distributes matching non-empty selections	played
@@ -415,15 +415,15 @@ cursorMoveCommand.test	Cursor move command test move down by model line cursor m
 cursorMoveCommand.test	Cursor move command test move up with selection by cursor move command	played
 cursorMoveCommand.test	Cursor move command test move up and down with tabs by cursor move command	played
 cursorMoveCommand.test	Cursor move command test move up and down with end of lines starting from a long one by cursor move command	played
-cursorMoveCommand.test	Cursor move command test move to view top line moves to first visible line if it is first line	cursorMove to viewPortTop
-cursorMoveCommand.test	Cursor move command test move to view top line moves to top visible line when first line is not visible	cursorMove to viewPortTop
-cursorMoveCommand.test	Cursor move command test move to view top line moves to nth line from top	cursorMove to viewPortTop
-cursorMoveCommand.test	Cursor move command test move to view top line moves to last line if n is greater than last visible line number	cursorMove to viewPortTop
-cursorMoveCommand.test	Cursor move command test move to view center line moves to the center line	cursorMove to viewPortCenter
-cursorMoveCommand.test	Cursor move command test move to view bottom line moves to last visible line if it is last line	cursorMove to viewPortBottom
-cursorMoveCommand.test	Cursor move command test move to view bottom line moves to last visible line when last line is not visible	cursorMove to viewPortBottom
-cursorMoveCommand.test	Cursor move command test move to view bottom line moves to nth line from bottom	cursorMove to viewPortBottom
-cursorMoveCommand.test	Cursor move command test move to view bottom line moves to first line if n is lesser than first visible line number	cursorMove to viewPortBottom
+cursorMoveCommand.test	Cursor move command test move to view top line moves to first visible line if it is first line	played by rows
+cursorMoveCommand.test	Cursor move command test move to view top line moves to top visible line when first line is not visible	played by rows
+cursorMoveCommand.test	Cursor move command test move to view top line moves to nth line from top	played by rows
+cursorMoveCommand.test	Cursor move command test move to view top line moves to last line if n is greater than last visible line number	played by rows
+cursorMoveCommand.test	Cursor move command test move to view center line moves to the center line	played by rows
+cursorMoveCommand.test	Cursor move command test move to view bottom line moves to last visible line if it is last line	played by rows
+cursorMoveCommand.test	Cursor move command test move to view bottom line moves to last visible line when last line is not visible	played by rows
+cursorMoveCommand.test	Cursor move command test move to view bottom line moves to nth line from bottom	played by rows
+cursorMoveCommand.test	Cursor move command test move to view bottom line moves to first line if n is lesser than first visible line number	played by rows
 cursorMoveCommand.test	Cursor move by blankline test move down should move to start of next blank line	played
 cursorMoveCommand.test	Cursor move by blankline test move up should move to start of previous blank line	played
 cursorMoveCommand.test	Cursor move by blankline test move down should skip over whitespace if already on blank line	played
@@ -432,14 +432,14 @@ cursorMoveCommand.test	Cursor move by blankline test move up should go to first 
 cursorMoveCommand.test	Cursor move by blankline test move down should go to first column of last line if not empty	played
 cursorMoveCommand.test	Cursor move by blankline test select down should select to start of next blank line	played
 cursorMoveCommand.test	Cursor move by blankline test select up should select to start of previous blank line	played
-cursorMoveCommand.test	Cursor move command - foldedLine unit move down by foldedLine skips a fold below the cursor	skip setHiddenAreas
-cursorMoveCommand.test	Cursor move command - foldedLine unit move up by foldedLine skips a fold above the cursor	skip setHiddenAreas
-cursorMoveCommand.test	Cursor move command - foldedLine unit move down by foldedLine with count treats each fold as one step	skip setHiddenAreas
-cursorMoveCommand.test	Cursor move command - foldedLine unit move down by foldedLine skips a multi-line fold as one step	skip setHiddenAreas
+cursorMoveCommand.test	Cursor move command - foldedLine unit move down by foldedLine skips a fold below the cursor	played by rows
+cursorMoveCommand.test	Cursor move command - foldedLine unit move up by foldedLine skips a fold above the cursor	played by rows
+cursorMoveCommand.test	Cursor move command - foldedLine unit move down by foldedLine with count treats each fold as one step	played by rows
+cursorMoveCommand.test	Cursor move command - foldedLine unit move down by foldedLine skips a multi-line fold as one step	played by rows
 cursorMoveCommand.test	Cursor move command - foldedLine unit move down by foldedLine at last line stays at last line	played
 cursorMoveCommand.test	Cursor move command - foldedLine unit move up by foldedLine at first line stays at first line	played
-cursorMoveCommand.test	Cursor move command - foldedLine unit move down by foldedLine with count clamps to last visible line after fold	skip setHiddenAreas
-cursorMoveCommand.test	Cursor move command - foldedLine unit move up by foldedLine with count clamps to first visible line before fold	skip setHiddenAreas
+cursorMoveCommand.test	Cursor move command - foldedLine unit move down by foldedLine with count clamps to last visible line after fold	played by rows
+cursorMoveCommand.test	Cursor move command - foldedLine unit move up by foldedLine with count clamps to first visible line before fold	played by rows
 shiftCommand.test	Editor Commands - ShiftCommand Bug 9503: Shifting without any selection	played
 shiftCommand.test	Editor Commands - ShiftCommand shift on single line selection 1	played
 shiftCommand.test	Editor Commands - ShiftCommand shift on single line selection 2	played
@@ -1708,7 +1708,7 @@ indentation.test	Auto Indent On Type - Visual Basic issue #118932: dedent on End
 indentation.test	Auto Indent On Type - Visual Basic issue #118932: indent after Class	played
 indentation.test	Auto Indent On Type - Visual Basic issue #118932: dedent on End Class	played
 indentation.test	Auto Indent On Type - Visual Basic issue #118932: full program indentation flow	played
-multicursor.test	Multicursor issue #26393: Multiple cursors + Word wrap	editor option wordWrap
+multicursor.test	Multicursor issue #26393: Multiple cursors + Word wrap	played by rows
 multicursor.test	Multicursor issue #2205: Multi-cursor pastes in reverse order	played
 multicursor.test	Multicursor issue #1336: Insert cursor below on last line adds a cursor to the end of the current line	played
 multicursor.test	Multicursor selection issue #8817: Cursor position changes when you cancel multicursor	played
