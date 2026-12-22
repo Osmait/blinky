@@ -555,7 +555,11 @@ static bk_vertical_spot spot_in_line(
         zones += zone->height;
     }
     const uint32_t row = rows_in(projection, inside - zones, span->rows);
-    return spot_row(projection, span->row + (row < span->rows ? row : span->rows - 1U));
+    const uint32_t found = span->row + (row < span->rows ? row : span->rows - 1U);
+    // Looking for the zones may count more of a long line, and then it may have less rows than its
+    // span. Whoever asks goes again, as something was measured.
+    const uint32_t rows = bk_projection_rows(projection);
+    return spot_row(projection, found < rows ? found : rows - 1U);
 }
 
 // The span at a height, after measuring what may be there.

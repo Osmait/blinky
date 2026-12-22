@@ -132,11 +132,8 @@ static void a_change_before_what_was_found(void) {
     projection_close();
 }
 
-// Two of them are looked at in turns, with more others than the ones that are known together.
-static void many_long_lines(void) {
-    static char text[LONG_BYTES + 1U];
-    const uint32_t line_bytes = LONG_BYTES / 10U;
-    lines_write(text, sizeof(text), line_bytes);
+// A document with long lines, in parts of 256 bytes, whose rows are a guess until steps count them.
+static void long_open(const char *text, uint32_t letters) {
     memory = (app_memory){.allocations = 0};
     document = app_document(&memory, text, 1U << 20U);
     bk_arena arena = bk_arena_open(memory_of_projection, sizeof(memory_of_projection));
@@ -151,8 +148,16 @@ static void many_long_lines(void) {
             .exact_bytes = 2000,
             .step_rows = 32}};
     projection = bk_projection_create(&arena, &limits);
-    const bk_line_rules rules = rules_of(7);
+    const bk_line_rules rules = rules_of(letters);
     TEST_CHECK(bk_projection_attach(&projection, document, &rules) == BK_OK);
+}
+
+// Two of them are looked at in turns, with more others than the ones that are known together.
+static void many_long_lines(void) {
+    static char text[LONG_BYTES + 1U];
+    const uint32_t line_bytes = LONG_BYTES / 10U;
+    lines_write(text, sizeof(text), line_bytes);
+    long_open(text, 7);
     for (uint32_t turn = 0; turn < 40; turn += 1) {
         const uint32_t byte = ((turn * 7U) % 10U * line_bytes) + (turn * 211U);
         const bk_view_place place = bk_projection_place_of(
@@ -167,6 +172,32 @@ static void many_long_lines(void) {
     // After the last line break there is one more line, which is empty.
     const uint32_t rows = (10U * ((line_bytes - 1U + 6U) / 7U)) + 1U;
     TEST_CHECK(bk_projection_rows(&projection) == rows);
+    projection_close();
+}
+
+// With another width, looking for the zone of a line counts some of its rows, and then there are
+// less of them than when somebody asked for a height.
+static void a_zone_in_a_line_that_gets_shorter(void) {
+    static char text[2501];
+    memset(text, 'x', sizeof(text) - 1U);
+    long_open(text, 5);
+    bk_vertical_row_height_set(&projection, 10);
+    bk_mark zone;
+    const bk_zone_options options = {.place = 700, .height = 15};
+    TEST_CHECK(bk_vertical_zone_add(&projection, &options, &zone) == BK_OK);
+    const bk_line_rules narrow = rules_of(5);
+    const bk_line_rules wide = rules_of(20);
+    for (uint32_t row = 0; row < 500; row += 25) {
+        bk_projection_rules_set(&projection, &narrow);
+        while (bk_projection_step(&projection)) continue;
+        TEST_CHECK(bk_projection_rows(&projection) == 500);
+        bk_projection_rules_set(&projection, &wide);
+        const bk_vertical_spot spot = bk_vertical_at(&projection, row * 10ULL);
+        TEST_CHECK(spot.row < bk_projection_rows(&projection));
+        if (spot.zone != BK_NO_ZONE) continue;
+        const bk_box box = bk_vertical_row(&projection, spot.row);
+        TEST_CHECK(box.top == spot.box.top && box.height == spot.box.height);
+    }
     projection_close();
 }
 
@@ -670,6 +701,7 @@ int main(void) {
         TEST_CASE(a_very_long_line),
         TEST_CASE(many_long_lines),
         TEST_CASE(the_first_row_is_left_out),
+        TEST_CASE(a_zone_in_a_line_that_gets_shorter),
         TEST_CASE(lines_are_measured_when_somebody_looks),
         TEST_CASE(what_was_joined_is_measured_again),
         TEST_CASE(a_hidden_line_goes_to_the_end_of_the_one_before),
