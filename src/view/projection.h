@@ -14,6 +14,7 @@
 #include "view/hints.h"
 #include "view/line_rows.h"
 #include "view/line_walk.h"
+#include "view/long_lines.h"
 #include "view/spans.h"
 #include "view/widths.h"
 #include "view/wrapping.h"
@@ -32,6 +33,7 @@ typedef struct bk_projection_limits {
     uint32_t tall_max; // Ranges with a height of their own.
     uint32_t hints_max;
     uint32_t hint_text_max; // Bytes of all the hints together.
+    bk_long_limits long_lines;
 } bk_projection_limits;
 
 /// Some rows of the line that somebody looked at last.
@@ -64,6 +66,7 @@ typedef struct bk_projection {
     bk_spans spans;
     bk_hints hints;
     bk_heights heights;
+    bk_long_lines long_lines;
     bk_line_rules rules;
     uint32_t row_height; // Pixels.
     uint32_t measured;   // Every line before it was measured.
@@ -166,6 +169,9 @@ void bk_projection_measure(bk_projection *projection, bk_line line, uint32_t aro
 
 /// The rows of one line that is seen, for `vertical.h`. The first one reads the line.
 uint32_t bk_projection_line_rows(bk_projection *projection, bk_line line);
+
+/// Reads all of a line that is seen, if some of its rows are a guess.
+void bk_projection_line_finish(bk_projection *projection, bk_line line);
 /// The row of the line that has a byte of the text, which is in the line.
 uint32_t bk_projection_line_row(
     bk_projection *projection, bk_line line, bk_byte place, bk_affinity affinity);

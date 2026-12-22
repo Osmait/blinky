@@ -200,6 +200,19 @@ bk_line_walk bk_line_walk_begin(const bk_line_source *source) {
     return (bk_line_walk){.wrapping = bk_wrapping_begin(&source->wrapping)};
 }
 
+bk_line_walk bk_line_walk_from(const bk_line_source *source, uint32_t text_at, uint64_t visible) {
+    BK_ASSERT(text_at <= source->end - source->start);
+    BK_ASSERT(source->rules->row_width > 0);
+    bk_line_walk walk = {.text_at = text_at, .at = text_at};
+    while (walk.hint < source->places_count &&
+           source->places[walk.hint].at - source->start < text_at) {
+        walk.at += bk_hints_entry(source->hints, source->places[walk.hint].index)->bytes;
+        walk.hint += 1;
+    }
+    walk.wrapping = bk_wrapping_begin_at(&source->wrapping, walk.at, visible);
+    return walk;
+}
+
 bool bk_line_walk_is_over(const bk_line_source *source, const bk_line_walk *walk) {
     BK_ASSERT(walk->hint <= source->places_count);
     BK_ASSERT(walk->text_at <= source->end - source->start);
@@ -320,11 +333,33 @@ static bool walk_measured(const bk_line_source *source, bk_line_walk *walk, bk_c
         const bk_wrapping_piece piece = {
             .at = walk->at, .point = letter.point, .visible = letter.width, .width = letter.width};
         has_cut = bk_wrapping_add(&walk->wrapping, &source->wrapping, &piece, cut);
+        walk->has_tabs = walk->has_tabs || letter.point == '\t';
         at += letter.bytes;
         walk->at += letter.bytes;
         *letters -= 1;
     }
     return has_cut;
+}
+
+// The plain letters that a text starts with, all at once. Gives their bytes, or zero.
+static uint32_t walk_run(const bk_line_source *source, bk_line_walk *walk, const uint8_t *text,
+    uint32_t text_bytes, uint32_t *letters) {
+    BK_ASSERT(text_bytes > 0);
+    BK_ASSERT(*letters > 0);
+    const bool is_han = text[0] >= 0xE4U && text[0] <= 0xE9U;
+    if (text[0] >= 0x7FU && !is_han) return 0;
+    const uint32_t size = is_han ? BK_WRAPPING_HAN_BYTES : 1U;
+    const uint32_t count = text_bytes / size;
+    const bk_wrapping_widths *widths = &source->rules->widths;
+    const bk_wrapping_run run = {.text = text,
+        .count = count < *letters ? count : *letters,
+        .at = walk->at,
+        .width = is_han ? widths->wide : widths->narrow};
+    const uint32_t taken = is_han ? bk_wrapping_add_han(&walk->wrapping, &source->wrapping, &run)
+                                  : bk_wrapping_add_run(&walk->wrapping, &source->wrapping, &run);
+    *letters -= taken;
+    walk->at += taken * size;
+    return taken * size;
 }
 
 // Letters in a row, as many as `*letters` at most. True if a row ends, and then it stops there.
@@ -336,13 +371,20 @@ static bool walk_letters(const bk_line_source *source, bk_line_walk *walk, bk_ch
     bool has_cut = false;
     while (at < chunk.size_bytes && *letters > 0 && !has_cut) {
         const uint8_t *text = &chunk.text[at];
+        const uint32_t left = chunk.size_bytes - at;
+        const uint32_t taken = walk_run(source, walk, text, left, letters);
+        if (taken > 0) {
+            at += taken;
+            continue;
+        }
         const uint32_t point = bk_utf8_point(text);
         const uint32_t width = bk_wrapping_letter_width(
             &source->rules->widths, point, walk->wrapping.visible);
+        walk->has_tabs = walk->has_tabs || point == '\t';
         const bk_wrapping_piece piece = {
             .at = walk->at, .point = point, .visible = width, .width = width};
         has_cut = bk_wrapping_add(&walk->wrapping, &source->wrapping, &piece, cut);
-        const uint32_t bytes = bk_utf8_letter_bytes(text, chunk.size_bytes - at);
+        const uint32_t bytes = bk_utf8_letter_bytes(text, left);
         at += bytes;
         walk->at += bytes;
         *letters -= 1;
@@ -356,6 +398,7 @@ static bool walk_fixed_hint(const bk_line_source *source, bk_line_walk *walk,
     BK_ASSERT(entry->width > 0);
     BK_ASSERT(walk->hint_at == 0);
     walk->hint += 1;
+    walk->has_tabs = walk->has_tabs || entry->bytes > 0;
     // Nothing comes after it, so there is nothing to cut.
     if (entry->bytes == 0 && bk_line_walk_is_over(source, walk)) return false;
     const uint64_t visible = bk_line_text_width(

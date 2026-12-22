@@ -16,6 +16,7 @@
 #include "view/hints.h"
 #include "view/line_rows.h"
 #include "view/line_walk.h"
+#include "view/long_lines.h"
 #include "view/projection.h"
 #include "view/spans.h"
 #include "view/vertical.h"
@@ -83,6 +84,7 @@ typedef struct model {
     uint32_t turns;
     uint32_t row_height;
     uint32_t boxes_count;
+    bk_long_limits long_limits;
 } model;
 
 // The rows of a line, all of them.
@@ -156,14 +158,38 @@ static uint32_t letter_take(const model *self, source *from) {
     return byte;
 }
 
+// Whether the rows of some lines may be a guess for some time.
+static bool has_guesses(const model *self) {
+    return self->long_limits.parts_max > 0 && self->long_limits.exact_bytes < MODEL_TEXT_MAX;
+}
+
+// The widths that the walk of the model misses. The projection may have not got to them yet.
+static void widths_give_all(model *self, const bk_line_source *line) {
+    if (line->rules->letter_widths == NULL || line->rules->row_width == 0) return;
+    bool is_rough = true;
+    while (is_rough) {
+        bk_line_walk walk = bk_line_walk_begin(line);
+        bk_wrapping_cut cut;
+        while (bk_line_walk_next(line, &walk, UINT32_MAX, &cut)) continue;
+        is_rough = walk.is_rough;
+        const bk_letter_width *letter = bk_widths_missing(&self->widths, NULL);
+        if (letter == NULL) continue;
+        bk_letter_width given = *letter;
+        given.width = font_width(self->fonts, letter);
+        TEST_CHECK(bk_projection_widths_set(&self->projection, &given, 1) == BK_OK);
+    }
+}
+
 static model_line line_read(model *self, uint32_t line) {
     const bk_reader reader = bk_document_reader(self->document);
-    while (self->rules.letter_widths != NULL && !self->is_hidden[line]) {
+    const bool is_asking = self->rules.letter_widths != NULL && !has_guesses(self);
+    while (is_asking && !self->is_hidden[line]) {
         (void)bk_projection_line_rows(&self->projection, (bk_line){line});
         if (!widths_give(self)) break;
     }
     const bk_line_source from = bk_line_source_open(
         &self->rules, &reader, &self->projection.hints, (bk_line){line});
+    if (!is_asking) widths_give_all(self, &from);
     uint32_t before = 0;
     for (uint32_t index = 0; index < from.places_count; index += 1) {
         const bk_hint_entry *entry = bk_hints_entry(from.hints, from.places[index].index);
@@ -193,6 +219,68 @@ static model_line line_read(model *self, uint32_t line) {
     };
 }
 
+// Whether the rows of a line are the right ones, and not a guess. With `is_open`, looking at it
+// does not open it either, so another one does not have to leave.
+static bool line_is_right(model *self, uint32_t line, bool is_open) {
+    if (!has_guesses(self) || self->is_hidden[line]) return true;
+    const bk_reader reader = bk_document_reader(self->document);
+    bk_projection *projection = &self->projection;
+    const bk_line_source from = bk_line_source_open(
+        &self->rules, &reader, &projection->hints, (bk_line){line});
+    if (self->rules.row_width == 0) return true;
+    const uint32_t bytes = from.end - from.start + from.hint_bytes;
+    if (bytes < self->long_limits.line_bytes) return true;
+    if (bytes <= self->long_limits.exact_bytes && !is_open) return true;
+    for (uint32_t index = 0; index < BK_LONG_LINES; index += 1) {
+        const bk_long_line *own = &projection->long_lines.lines[index];
+        if (own->used == 0 || own->line != line) continue;
+        return bk_long_line_is_exact(own) && bk_long_line_is_of(own, &from);
+    }
+    return false;
+}
+
+static bool lines_are_right(model *self) {
+    for (uint32_t line = 0; line < self->lines; line += 1) {
+        if (!line_is_right(self, line, true)) return false;
+    }
+    return true;
+}
+
+// What a long line says that is right has to be so at any time, and the rest has to be in order.
+static void long_line_check(model *self, const bk_long_line *own) {
+    TEST_CHECK(own->line < self->lines);
+    TEST_CHECK(own->count > 0 && own->count <= own->count_max);
+    TEST_CHECK(own->exact <= own->count);
+    uint32_t rows = 0;
+    for (uint32_t part = 0; part < own->count; part += 1) {
+        rows += own->rows_of[part];
+        TEST_CHECK(own->rows_of[part] > 0);
+        if (part > 0) TEST_CHECK(own->starts[part] > own->starts[part - 1U]);
+    }
+    TEST_CHECK(own->rows == rows);
+    const bk_reader reader = bk_document_reader(self->document);
+    const bk_line_source from = bk_line_source_open(
+        &self->rules, &reader, &self->projection.hints, (bk_line){own->line});
+    TEST_CHECK(own->text_bytes == from.end - from.start);
+    if (self->rules.row_width == 0 || !bk_long_line_is_of(own, &from)) return;
+    const model_line line = line_read(self, own->line);
+    uint32_t row = 0;
+    for (uint32_t part = 0; part < own->exact; part += 1) {
+        TEST_CHECK(own->starts[part] == (row == 0 ? 0 : line.rows.cuts[row - 1U].at));
+        TEST_CHECK(own->widths[part] == (row == 0 ? 0 : line.rows.cuts[row - 1U].width));
+        row += own->rows_of[part];
+        TEST_CHECK(row <= line.rows.rows_count);
+    }
+    if (own->exact == own->count) TEST_CHECK(row == line.rows.rows_count);
+}
+
+static void long_lines_check(model *self) {
+    for (uint32_t index = 0; index < BK_LONG_LINES; index += 1) {
+        const bk_long_line *own = &self->projection.long_lines.lines[index];
+        if (own->used > 0) long_line_check(self, own);
+    }
+}
+
 // The first row of each line, and at the end how many there are.
 static void rows_count(model *self) {
     uint32_t rows = 0;
@@ -216,11 +304,12 @@ static void place_check(model *self, source *from, bool is_measured) {
     const bk_affinity affinity = affinity_take(from);
     const uint32_t line = bk_reader_place(&reader, (bk_byte){byte}).of[BK_SUM_BREAKS];
     bk_view_place place;
+    uint32_t seen = line;
+    while (seen > 0 && self->is_hidden[seen]) seen -= 1;
+    const bool is_right = line_is_right(self, seen, false);
     do {
         place = bk_projection_place_of(&self->projection, (bk_byte){byte}, affinity);
     } while (widths_give(self));
-    uint32_t seen = line;
-    while (seen > 0 && self->is_hidden[seen]) seen -= 1;
     if (self->is_hidden[seen]) {
         TEST_CHECK(place.row == 0 && place.at == 0);
         return;
@@ -231,12 +320,17 @@ static void place_check(model *self, source *from, bool is_measured) {
     uint32_t at = own.end;
     if (seen == line && byte < own.end) at = byte;
     const bk_row_place expected = bk_line_rows_place(&own.rows, at - own.start, affinity);
-    TEST_CHECK(place.at == expected.at);
+    if (is_right) TEST_CHECK(place.at == expected.at);
     if (is_measured) TEST_CHECK(place.row == first + expected.row);
     // What it answers is a row that is there, also if there are guesses before it.
     const bk_view_row row = bk_projection_row(&self->projection, place.row);
     TEST_CHECK(row.row == place.row);
     TEST_CHECK(row.line == seen);
+    TEST_CHECK(place.at <= row.bytes);
+    if (!is_right) {
+        TEST_CHECK(bk_projection_text_at(&self->projection, place).at == at);
+        return;
+    }
     TEST_CHECK(row.row_in_line == expected.row);
 }
 
@@ -251,6 +345,13 @@ static void row_check(model *self, source *from, bool is_measured) {
         row = bk_projection_row(&self->projection, asked);
     } while (widths_give(self));
     TEST_CHECK(!self->is_hidden[row.line]);
+    if (!line_is_right(self, row.line, false)) {
+        // The same row again, now that it is counted.
+        const bk_view_row again = bk_projection_row(&self->projection, row.row);
+        TEST_CHECK(again.line == row.line && again.bytes == row.bytes);
+        TEST_CHECK(again.row_in_line == row.row_in_line && again.is_last == row.is_last);
+        return;
+    }
     if (is_measured) {
         TEST_CHECK(rows == self->first_row[self->lines]);
         TEST_CHECK(row.row == asked);
@@ -444,14 +545,21 @@ static void model_check(model *self, source *from) {
     // One of each two times, all of it.
     if (source_take(from, 2) == 0) {
         uint32_t turns = 0;
-        while (bk_projection_step(&self->projection)) turns += widths_give(self) ? 0U : 1U;
-        TEST_CHECK(turns <= self->lines);
+        while (bk_projection_step(&self->projection)) turns = widths_give(self) ? 0U : turns + 1U;
+        // Each one has a line, or some rows of a long one.
+        uint32_t turns_max = self->lines;
+        if (self->long_limits.parts_max > 0) turns_max += self->lines + BK_LONG_LINES;
+        if (has_guesses(self)) turns_max += 4U * self->bytes;
+        TEST_CHECK(turns <= turns_max);
         // The last lines may have been the ones with letters without a width.
         while (widths_give(self)) {
             while (bk_projection_step(&self->projection)) (void)widths_give(self);
         }
         is_measured = true;
     }
+    long_lines_check(self);
+    // With too many long lines, some of them are a guess again when somebody looks at others.
+    is_measured = is_measured && lines_are_right(self);
     if (is_measured) {
         rows_count(self);
         heights_check(self, from);
@@ -472,6 +580,7 @@ static void model_check(model *self, source *from) {
         place_check(self, from, is_measured);
         row_check(self, from, is_measured);
     }
+    long_lines_check(self);
 }
 
 static void text_change(model *self, source *from) {
@@ -642,11 +751,21 @@ void projection_model_run(const uint8_t *actions, uint32_t action_bytes) {
                    (const uint8_t *)" \t})];,", 7) == BK_OK);
     self.document = app_document(&self.memory, "", 65536);
     bk_arena arena = bk_arena_open(memory_of_projection, sizeof(memory_of_projection));
+    // Without long lines, with all of their rows right at once, and going on in steps.
+    const uint32_t kind = source_take(&from, 6);
+    if (kind > 1) {
+        self.long_limits = (bk_long_limits){.parts_max = kind % 2U == 0 ? 8 : 64,
+            .part_bytes = 16,
+            .line_bytes = 24,
+            .exact_bytes = kind < 4 ? MODEL_TEXT_MAX * 2U : 64,
+            .step_rows = 3};
+    }
     const bk_projection_limits limits = {.spans_max = 700,
         .zones_max = MODEL_ZONES_MAX,
         .tall_max = MODEL_TALL_MAX,
         .hints_max = MODEL_HINTS_MAX,
-        .hint_text_max = 1024};
+        .hint_text_max = 1024,
+        .long_lines = self.long_limits};
     self.projection = bk_projection_create(&arena, &limits);
     TEST_CHECK(bk_projection_attach(&self.projection, self.document, &self.rules) == BK_OK);
     bk_arena arena_widths = bk_arena_open(memory_of_widths, sizeof(memory_of_widths));

@@ -70,6 +70,7 @@ const sources = [_][]const u8{
     "src/view/lanes.c",
     "src/view/line_rows.c",
     "src/view/line_walk.c",
+    "src/view/long_lines.c",
     "src/view/projection.c",
     "src/view/scroll.c",
     "src/view/decorations.c",

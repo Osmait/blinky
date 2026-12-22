@@ -18,7 +18,8 @@
 typedef enum bk_span_kind {
     BK_SPAN_HIDDEN, // Its lines have no rows.
     BK_SPAN_EVEN,   // All its lines have the same rows.
-    BK_SPAN_TOTAL,  // Only the rows of all together are known. It may have many lines.
+    BK_SPAN_TOTAL,  // Only the rows of all together are known. It may have many lines. If it has
+                    // one, its rows may change, and it is not joined with others.
     BK_SPAN_GUESS,  // Nobody measured it, or it was with another width.
 } bk_span_kind;
 
@@ -80,7 +81,7 @@ typedef struct bk_spans_measure {
     uint32_t line;
     uint32_t lines; // None of them is hidden, and one with extras goes alone.
     uint32_t rows;
-    bool is_even;
+    bool is_even; // One line that is not even stays apart, as its rows may change.
 } bk_spans_measure;
 
 /// How many rows some lines have now. They keep their extras.

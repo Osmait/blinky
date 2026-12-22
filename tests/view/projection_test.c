@@ -12,10 +12,12 @@
 #include "text/marks.h"
 #include "text/reader.h"
 #include "text/room.h"
+#include "view/heights.h"
 #include "view/hints.h"
 #include "view/line_walk.h"
 #include "view/projection_model.h"
 #include "view/spans.h"
+#include "view/vertical.h"
 #include "view/widths.h"
 
 #include <stdalign.h>
@@ -58,13 +60,102 @@ static void projection_close(void) {
 }
 
 static void random_steps_are_as_with_every_line(void) {
-    for (uint32_t seed = 0; seed < 12; seed += 1) {
+    // In each six of them there are all the kinds of long lines.
+    for (uint32_t seed = 0; seed < 36; seed += 1) {
         test_random random = {.state = seed};
         for (uint32_t at = 0; at < ACTIONS; at += 1) {
             actions[at] = (uint8_t)(test_random_next(&random) >> 8U);
         }
+        actions[0] = 0;
+        actions[1] = (uint8_t)(seed % 6U);
         projection_model_run(actions, ACTIONS);
     }
+}
+
+// Lines of so many bytes with their line break, and an empty one.
+static void lines_write(char *text, uint32_t text_bytes, uint32_t line_bytes) {
+    memset(text, 'x', text_bytes);
+    for (uint32_t at = line_bytes; at < text_bytes; at += line_bytes) text[at - 1U] = '\n';
+    text[text_bytes - 1U] = 0;
+}
+
+// The second row of the last line, found from the row that has it.
+static void last_line_check(void) {
+    const bk_byte byte = {713};
+    const bk_view_place place = bk_projection_place_of(&projection, byte, BK_AFFINITY_NONE);
+    const bk_view_row row = bk_projection_row(&projection, place.row);
+    TEST_CHECK(row.line == 4);
+    TEST_CHECK(row.row_in_line == 1);
+    TEST_CHECK(bk_projection_text_at(&projection, place).at == byte.at);
+}
+
+// What was found for a row is kept, and has to be forgotten when the lines before it change.
+static void a_change_before_what_was_found(void) {
+    static char text[1024];
+    memset(text, 'x', sizeof(text) - 1U);
+    // Of 40 rows, 1, 30, 1 and 2, so the first two share a span, and the others another one.
+    static const uint32_t ends[] = {399, 401, 700, 702};
+    for (uint32_t at = 0; at < 4; at += 1) text[ends[at]] = '\n';
+    text[720] = 0;
+    projection_open(text, 10);
+    bk_vertical_row_height_set(&projection, 20);
+    while (bk_projection_step(&projection)) continue;
+    TEST_CHECK(bk_projection_row(&projection, 72).line == 4);
+    // A zone takes its line out of the span, and the rows of both are a guess.
+    bk_mark zone;
+    const bk_zone_options options = {.place = 400, .height = 10};
+    TEST_CHECK(bk_vertical_zone_add(&projection, &options, &zone) == BK_OK);
+    last_line_check();
+    projection_close();
+
+    // The first line was not measured, and a height of its own measures it.
+    projection_open(text, 10);
+    bk_vertical_row_height_set(&projection, 20);
+    (void)bk_projection_place_of(&projection, (bk_byte){402}, BK_AFFINITY_NONE);
+    last_line_check();
+    bk_mark tall;
+    const bk_mark_range range = {.start = 0, .end = 5};
+    TEST_CHECK(bk_vertical_tall_add(&projection, range, BK_ROW_PARTS * 2U, &tall) == BK_OK);
+    last_line_check();
+    projection_close();
+}
+
+// Two of them are looked at in turns, with more others than the ones that are known together.
+static void many_long_lines(void) {
+    static char text[LONG_BYTES + 1U];
+    const uint32_t line_bytes = LONG_BYTES / 10U;
+    lines_write(text, sizeof(text), line_bytes);
+    memory = (app_memory){.allocations = 0};
+    document = app_document(&memory, text, 1U << 20U);
+    bk_arena arena = bk_arena_open(memory_of_projection, sizeof(memory_of_projection));
+    const bk_projection_limits limits = {.spans_max = 64,
+        .zones_max = 4,
+        .tall_max = 4,
+        .hints_max = 4,
+        .hint_text_max = 256,
+        .long_lines = {.parts_max = 64,
+            .part_bytes = 256,
+            .line_bytes = 1000,
+            .exact_bytes = 2000,
+            .step_rows = 32}};
+    projection = bk_projection_create(&arena, &limits);
+    const bk_line_rules rules = rules_of(7);
+    TEST_CHECK(bk_projection_attach(&projection, document, &rules) == BK_OK);
+    for (uint32_t turn = 0; turn < 40; turn += 1) {
+        const uint32_t byte = ((turn * 7U) % 10U * line_bytes) + (turn * 211U);
+        const bk_view_place place = bk_projection_place_of(
+            &projection, (bk_byte){byte}, BK_AFFINITY_NONE);
+        TEST_CHECK(bk_projection_text_at(&projection, place).at == byte);
+        // An edit in it, and then somebody looks at another one before it is right.
+        if (turn % 3U == 0) app_edit(document, byte, byte, "word ");
+        if (turn % 3U == 0) app_edit(document, byte, byte + 5U, "");
+        (void)bk_projection_step(&projection);
+    }
+    while (bk_projection_step(&projection)) continue;
+    // After the last line break there is one more line, which is empty.
+    const uint32_t rows = (10U * ((line_bytes - 1U + 6U) / 7U)) + 1U;
+    TEST_CHECK(bk_projection_rows(&projection) == rows);
+    projection_close();
 }
 
 // Only some of its rows are kept, so going far reads it again and stays right.
@@ -94,13 +185,6 @@ static void a_very_long_line(void) {
         TEST_CHECK(left.at == (asked[index] == 0 ? 0U : 10U));
     }
     projection_close();
-}
-
-// Lines of so many bytes with their line break, and an empty one.
-static void lines_write(char *text, uint32_t text_bytes, uint32_t line_bytes) {
-    memset(text, 'x', text_bytes);
-    for (uint32_t at = line_bytes; at < text_bytes; at += line_bytes) text[at - 1U] = '\n';
-    text[text_bytes - 1U] = 0;
 }
 
 static void lines_are_measured_when_somebody_looks(void) {
@@ -504,7 +588,9 @@ static void misuse_stops_the_program(void) {
 int main(void) {
     static const test_case cases[] = {
         TEST_CASE(random_steps_are_as_with_every_line),
+        TEST_CASE(a_change_before_what_was_found),
         TEST_CASE(a_very_long_line),
+        TEST_CASE(many_long_lines),
         TEST_CASE(lines_are_measured_when_somebody_looks),
         TEST_CASE(what_was_joined_is_measured_again),
         TEST_CASE(a_hidden_line_goes_to_the_end_of_the_one_before),

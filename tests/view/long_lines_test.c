@@ -1,0 +1,248 @@
+#include "view/long_lines.h"
+
+#include "base/arena.h"
+#include "base/result.h"
+#include "base/units.h"
+#include "test.h"
+#include "text/app.h"
+#include "text/document.h"
+#include "text/reader.h"
+#include "view/hints.h"
+#include "view/line_walk.h"
+#include "view/wrapping.h"
+
+#include <stdalign.h>
+#include <stdbool.h>
+#include <stdint.h>
+#include <string.h>
+
+// The model of `projection_test.c` changes these lines in every way. Here is what they cost, which
+// is why they are in parts, and the cases that it seldom gets to.
+
+#define TEXT_BYTES 60000U
+#define NARROW 16U
+#define PART_BYTES 1024U
+
+static alignas(BK_ARENA_ALIGNMENT_BYTES_MAX) uint8_t memory_of_lines[1U << 20U];
+static char text[TEXT_BYTES + 1U];
+static app_memory memory;
+static bk_document *document;
+static bk_long_lines lines;
+static bk_line_rules rules;
+static bk_hints hints;
+static bk_reader reader;
+
+static bk_line_source source_open(void) {
+    reader = bk_document_reader(document);
+    return bk_line_source_open(&rules, &reader, &hints, (bk_line){0});
+}
+
+static bk_long_line *line_open(uint32_t parts_max) {
+    memory = (app_memory){.allocations = 0};
+    document = app_document(&memory, text, 1U << 20U);
+    bk_arena arena = bk_arena_open(memory_of_lines, sizeof(memory_of_lines));
+    const bk_long_limits limits = {.parts_max = parts_max,
+        .part_bytes = PART_BYTES,
+        .line_bytes = 2048,
+        .exact_bytes = 4096,
+        .step_rows = 32};
+    lines = bk_long_lines_create(&arena, &limits);
+    hints = bk_hints_create(&arena, 4, 256);
+    rules = (bk_line_rules){
+        .widths = {.narrow = NARROW, .wide = 2U * NARROW, .control = NARROW, .tab_size = 4},
+        .row_width = 80ULL * NARROW};
+    TEST_CHECK(bk_wrapping_letters_set(
+                   &rules.letters, (const uint8_t *)"(", 1, (const uint8_t *)" ,;\t", 4) == BK_OK);
+    const bk_line_source source = source_open();
+    TEST_CHECK(bk_long_lines_has(&lines, &source));
+    bk_long_line *own = bk_long_lines_oldest(&lines);
+    bk_long_lines_open(&lines, own, &source, 0, 0);
+    return own;
+}
+
+static void line_close(void) {
+    TEST_CHECK(bk_document_destroy(document) == BK_OK);
+}
+
+// An edit that adds or removes letters of the only line.
+static void line_edit(uint32_t at, uint32_t removed, const char *added) {
+    const bk_long_change change = {
+        .start = at, .end_old = at + removed, .end_new = at + (uint32_t)strlen(added)};
+    app_edit(document, at, at + removed, added);
+    bk_long_lines_change(&lines, &change);
+}
+
+// Every part against a walk of all the line.
+static void line_check(const bk_long_line *own) {
+    const bk_line_source source = source_open();
+    TEST_CHECK(bk_long_line_is_exact(own));
+    TEST_CHECK(own->text_bytes == source.end - source.start);
+    bk_line_walk walk = bk_line_walk_begin(&source);
+    bk_wrapping_cut cut = {.at = 0};
+    uint32_t rows = 0;
+    uint32_t part = 0;
+    do {
+        if (part < own->count && own->starts[part] == cut.at) {
+            TEST_CHECK(own->widths[part] == cut.width);
+            TEST_CHECK(bk_long_line_rows_before(own, part) == rows);
+            part += 1;
+        }
+        rows += 1;
+    } while (bk_line_walk_next(&source, &walk, UINT32_MAX, &cut));
+    TEST_CHECK(part == own->count);
+    TEST_CHECK(own->rows == rows);
+}
+
+static uint32_t steps_until_right(bk_long_line *own) {
+    const bk_line_source source = source_open();
+    uint32_t steps = 0;
+    do {
+        bk_long_line_step(own, &source, 1);
+        steps += 1;
+    } while (!bk_long_line_is_exact(own));
+    return steps;
+}
+
+static void words_write(void) {
+    test_random random = {.state = 7};
+    for (uint32_t at = 0; at < TEXT_BYTES; at += 1) {
+        const uint32_t kind = test_random_next(&random) % 6U;
+        text[at] = kind == 0 ? ' ' : (char)('a' + kind);
+    }
+    text[TEXT_BYTES] = 0;
+}
+
+// Between words the rows after an edit are soon the same ones, and the others are not read.
+static void an_edit_reads_only_what_is_close(void) {
+    words_write();
+    bk_long_line *own = line_open(256);
+    TEST_CHECK(steps_until_right(own) == own->count);
+    line_check(own);
+    test_random random = {.state = 3};
+    uint32_t steps = 0;
+    for (uint32_t turn = 0; turn < 200; turn += 1) {
+        const uint32_t at = test_random_next(&random) % (TEXT_BYTES - 8U);
+        static const char *const words[] = {"x", "word ", "", " a b"};
+        line_edit(at, turn % 5U, words[turn % 4U]);
+        steps += steps_until_right(own);
+        line_check(own);
+    }
+    // One part, and sometimes a few more.
+    TEST_CHECK(steps < 200U * 4U);
+    line_close();
+}
+
+// Without words every row after an edit is another one, and a step only has some of them.
+static void without_words_it_goes_on_in_steps(void) {
+    memset(text, 'x', TEXT_BYTES);
+    text[TEXT_BYTES] = 0;
+    bk_long_line *own = line_open(256);
+    (void)steps_until_right(own);
+    line_check(own);
+    TEST_CHECK(own->rows == TEXT_BYTES / 80U);
+    line_edit(100, 0, "x");
+    TEST_CHECK(!bk_long_line_is_exact(own));
+    // The ones that are far start where they did, so they are only one letter away.
+    TEST_CHECK(own->starts[own->count - 1U] % 80U == 1);
+    TEST_CHECK(steps_until_right(own) > own->count / 2U);
+    line_check(own);
+    line_close();
+}
+
+// A tab after an edit is not as wide as before, but the next one of the line starts where it did.
+static void a_tab_after_an_edit(void) {
+    words_write();
+    for (uint32_t at = 5000; at < TEXT_BYTES; at += 5000) text[at] = '\t';
+    bk_long_line *own = line_open(256);
+    (void)steps_until_right(own);
+    for (uint32_t turn = 0; turn < 12; turn += 1) {
+        line_edit(1000U + (turn * 4000U), 0, "xyz  ");
+        (void)steps_until_right(own);
+        line_check(own);
+    }
+    line_close();
+}
+
+// Text that comes in one time is cut in parts too, which are longer when there is no more room.
+static void a_line_that_grows(void) {
+    words_write();
+    text[3000] = 0;
+    bk_long_line *own = line_open(16);
+    (void)steps_until_right(own);
+    static char more[TEXT_BYTES + 1U];
+    memset(more, 'y', TEXT_BYTES);
+    for (uint32_t at = 7; at < TEXT_BYTES; at += 8) more[at] = ' ';
+    line_edit(1500, 0, more);
+    (void)steps_until_right(own);
+    TEST_CHECK(own->part_bytes > PART_BYTES);
+    TEST_CHECK(own->count > 4 && own->count <= 16);
+    line_check(own);
+    line_edit(1000, TEXT_BYTES, "");
+    (void)steps_until_right(own);
+    line_check(own);
+    line_close();
+}
+
+// Somebody looks at the end of a line that nobody read. Only what is there is read.
+static void a_part_in_the_middle(void) {
+    for (uint32_t at = 0; at < TEXT_BYTES; at += 3) memcpy(&text[at], "\xE5\xAD\x97", 3);
+    text[TEXT_BYTES] = 0;
+    bk_long_line *own = line_open(256);
+    const bk_line_source source = source_open();
+    const bk_long_goal goal = {.joined = 30000};
+    const uint32_t part = bk_long_line_part(own, &source, &goal);
+    TEST_CHECK(own->starts[part] <= 30000 && own->starts[part] > 30000U - (2U * PART_BYTES));
+    TEST_CHECK(own->starts[part] % 3U == 0);
+    TEST_CHECK((own->flags[part] & BK_LONG_PART_COUNTED) != 0);
+    TEST_CHECK(own->exact == 0);
+    const bk_line_walk walk = bk_long_line_walk(own, &source, part);
+    TEST_CHECK(walk.wrapping.row_start == own->starts[part]);
+    // A row past the end is the last one.
+    const bk_long_goal last = {.row = UINT32_MAX, .is_row = true};
+    TEST_CHECK(bk_long_line_part(own, &source, &last) == own->count - 1U);
+    (void)steps_until_right(own);
+    line_check(own);
+    line_close();
+}
+
+static void lines_that_move(void) {
+    words_write();
+    bk_long_line *own = line_open(256);
+    own->line = 10;
+    bk_long_lines_change(&lines, &(bk_long_change){.line = 3, .lines_added = 4});
+    TEST_CHECK(own->line == 14);
+    bk_long_lines_change(&lines, &(bk_long_change){.line = 2, .lines_removed = 5});
+    TEST_CHECK(own->line == 9);
+    bk_long_lines_change(&lines, &(bk_long_change){.line = 10, .lines_removed = 5});
+    TEST_CHECK(bk_long_lines_find(&lines, 9) == own);
+    TEST_CHECK(bk_long_lines_find(&lines, 14) == NULL);
+    // It is cut in two.
+    bk_long_lines_change(&lines, &(bk_long_change){.line = 9, .lines_added = 1});
+    TEST_CHECK(bk_long_lines_find(&lines, 9) == NULL);
+    line_close();
+}
+
+static void ask_for_rows_of_an_edited_line(void) {
+    words_write();
+    bk_long_line *own = line_open(256);
+    line_edit(10, 0, "x");
+    const bk_line_source source = source_open();
+    (void)bk_long_line_part(own, &source, &(bk_long_goal){.row = 0, .is_row = true});
+}
+
+static void misuse_stops_the_program(void) {
+    TEST_CHECK_ASSERTS(ask_for_rows_of_an_edited_line, "!own->is_edited");
+}
+
+int main(void) {
+    static const test_case cases[] = {
+        TEST_CASE(an_edit_reads_only_what_is_close),
+        TEST_CASE(without_words_it_goes_on_in_steps),
+        TEST_CASE(a_tab_after_an_edit),
+        TEST_CASE(a_line_that_grows),
+        TEST_CASE(a_part_in_the_middle),
+        TEST_CASE(lines_that_move),
+        TEST_CASE(misuse_stops_the_program),
+    };
+    return test_run(cases, sizeof(cases) / sizeof(cases[0]));
+}

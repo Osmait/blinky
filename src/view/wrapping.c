@@ -143,13 +143,24 @@ bk_wrapping bk_wrapping_begin(const bk_wrapping_options *options) {
     return (bk_wrapping){.row_end = options->row_width, .last_class = BK_WRAPPING_NONE};
 }
 
+bk_wrapping bk_wrapping_begin_at(
+    const bk_wrapping_options *options, uint32_t at, uint64_t visible) {
+    BK_ASSERT(options->letters != NULL);
+    BK_ASSERT(options->start_width <= options->row_width);
+    return (bk_wrapping){.visible = visible,
+        .width = visible,
+        .row_visible = visible,
+        .row_end = visible + options->row_width - options->start_width,
+        .row_start = at,
+        .last_class = BK_WRAPPING_NONE};
+}
+
 // Kinsoku Shori: no row starts with what closes, as a period, nor ends with what opens.
-static bool wrapping_is_good(const bk_wrapping *wrapping, const bk_wrapping_options *options,
+static bool wrapping_is_good(const bk_wrapping_options *options, bk_wrapping_class last,
     uint32_t point, bk_wrapping_class kind) {
-    BK_ASSERT(wrapping->last_class <= BK_WRAPPING_IDEOGRAPHIC);
+    BK_ASSERT(last <= BK_WRAPPING_IDEOGRAPHIC);
     BK_ASSERT(kind <= BK_WRAPPING_IDEOGRAPHIC);
     if (point == ' ') return false;
-    const bk_wrapping_class last = wrapping->last_class;
     if (last == BK_WRAPPING_AFTER && kind != BK_WRAPPING_AFTER) return true;
     if (last != BK_WRAPPING_BEFORE && kind == BK_WRAPPING_BEFORE) return true;
     if (options->is_keeping_words) return false;
@@ -199,7 +210,7 @@ bool bk_wrapping_add(bk_wrapping *wrapping, const bk_wrapping_options *options,
                                        ? BK_WRAPPING_NONE
                                        : bk_wrapping_class_of(options->letters, piece->point);
     const bool is_escaped = options->is_cutting_escaped && wrapping_is_escaped(wrapping);
-    if (is_escaped || wrapping_is_good(wrapping, options, piece->point, kind)) {
+    if (is_escaped || wrapping_is_good(options, wrapping->last_class, piece->point, kind)) {
         wrapping_good_set(wrapping, piece->at);
     }
     const uint64_t width = wrapping->width + piece->width;
@@ -213,16 +224,112 @@ bool bk_wrapping_add(bk_wrapping *wrapping, const bk_wrapping_options *options,
     if (is_cut) {
         *cut = (bk_wrapping_cut){.at = wrapping->good, .width = wrapping->good_visible};
         wrapping->row_start = wrapping->good;
+        wrapping->row_visible = wrapping->good_visible;
         wrapping->row_end = wrapping->good_width + rest_width;
         wrapping->good = 0;
     }
     // A hint without letters is not in the text that Monaco looks at.
     if (piece->point != 0 || piece->visible != 0) {
-        wrapping_escape_add(wrapping, piece->at, piece->point);
+        if (options->is_cutting_escaped) wrapping_escape_add(wrapping, piece->at, piece->point);
         wrapping->last = piece->point;
     }
     wrapping->visible += piece->visible;
     wrapping->width = width;
     wrapping->last_class = kind;
     return is_cut;
+}
+
+// How many of the first letters fit in the row and can be in a run.
+// The letters of a run that the row has room for.
+static uint32_t run_room(const bk_wrapping *wrapping, const bk_wrapping_run *run) {
+    BK_ASSERT(run->width > 0);
+    BK_ASSERT(run->text != NULL);
+    // After a hint that is wider than the row.
+    if (wrapping->width >= wrapping->row_end) return 0;
+    const uint64_t room = wrapping->row_end - wrapping->width;
+    const uint32_t fit = (room < UINT32_MAX ? (uint32_t)room : UINT32_MAX) / run->width;
+    return fit < run->count ? fit : run->count;
+}
+
+static uint32_t run_count(const bk_wrapping *wrapping, const bk_wrapping_run *run) {
+    const uint32_t count_max = run_room(wrapping, run);
+    uint32_t count = 0;
+    BK_ASSERT(count_max <= run->count);
+    while (count < count_max && run->text[count] >= ' ' && run->text[count] <= '~') count += 1;
+    BK_ASSERT(count <= count_max);
+    return count;
+}
+
+uint32_t bk_wrapping_add_run(
+    bk_wrapping *wrapping, const bk_wrapping_options *options, const bk_wrapping_run *run) {
+    BK_ASSERT(run->at >= wrapping->row_start);
+    if (options->is_cutting_escaped) return 0;
+    const uint32_t count = run_count(wrapping, run);
+    if (count == 0) return 0;
+    BK_ASSERT(count <= run->count);
+    const uint8_t *low = options->letters->low;
+    // Only the last place where the row may end matters, and it is almost always close.
+    uint32_t good = count;
+    while (good > 0) {
+        const uint32_t index = good - 1U;
+        const uint8_t letter = run->text[index];
+        const bk_wrapping_class last = index == 0 ? wrapping->last_class
+                                                  : (bk_wrapping_class)low[run->text[index - 1U]];
+        if (wrapping_is_good(options, last, letter, (bk_wrapping_class)low[letter])) break;
+        good -= 1;
+    }
+    if (good > 0) {
+        const uint64_t before = (uint64_t)(good - 1U) * run->width;
+        wrapping->good = run->at + good - 1U;
+        wrapping->good_visible = wrapping->visible + before;
+        wrapping->good_width = wrapping->width + before;
+    }
+    const uint64_t width = (uint64_t)count * run->width;
+    wrapping->visible += width;
+    wrapping->width += width;
+    wrapping->last = run->text[count - 1U];
+    wrapping->last_class = (bk_wrapping_class)low[wrapping->last];
+    return count;
+}
+
+static bool han_is(const uint8_t *text) {
+    BK_ASSERT(text != NULL);
+    BK_ASSERT(BK_WRAPPING_HAN_BYTES == 3U);
+    // U+4E00 is E4 B8 80, and U+9FFF is E9 BF BF.
+    return text[0] == 0xE4U ? text[1] >= 0xB8U : text[0] > 0xE4U && text[0] <= 0xE9U;
+}
+
+uint32_t bk_wrapping_add_han(
+    bk_wrapping *wrapping, const bk_wrapping_options *options, const bk_wrapping_run *run) {
+    BK_ASSERT(run->at >= wrapping->row_start);
+    if (options->is_cutting_escaped) return 0;
+    const uint32_t count_max = run_room(wrapping, run);
+    const uint8_t *next = run->text;
+    uint32_t count = 0;
+    while (count < count_max && han_is(next)) {
+        count += 1;
+        next += BK_WRAPPING_HAN_BYTES;
+    }
+    if (count == 0) return 0;
+    BK_ASSERT(count <= run->count);
+    const uint32_t point = bk_utf8_point(next - BK_WRAPPING_HAN_BYTES);
+    BK_ASSERT(bk_wrapping_class_of(options->letters, point) == BK_WRAPPING_IDEOGRAPHIC);
+    // A row may end between any two of them, unless they are kept as words.
+    uint32_t good = options->is_keeping_words ? 1U : count;
+    if (good == 1 && !wrapping_is_good(options, wrapping->last_class, bk_utf8_point(run->text),
+                         BK_WRAPPING_IDEOGRAPHIC)) {
+        good = 0;
+    }
+    if (good > 0) {
+        const uint64_t before = (uint64_t)(good - 1U) * run->width;
+        wrapping->good = run->at + ((good - 1U) * BK_WRAPPING_HAN_BYTES);
+        wrapping->good_visible = wrapping->visible + before;
+        wrapping->good_width = wrapping->width + before;
+    }
+    const uint64_t width = (uint64_t)count * run->width;
+    wrapping->visible += width;
+    wrapping->width += width;
+    wrapping->last = point;
+    wrapping->last_class = BK_WRAPPING_IDEOGRAPHIC;
+    return count;
 }

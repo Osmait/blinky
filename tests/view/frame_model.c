@@ -850,7 +850,13 @@ static void model_create(model *self) {
         .zones_max = MODEL_ZONES_MAX,
         .tall_max = MODEL_TALL_MAX,
         .hints_max = MODEL_HINTS_MAX,
-        .hint_text_max = 1024};
+        .hint_text_max = 1024,
+        // Lines in parts, with all of them always right.
+        .long_lines = {.parts_max = 16,
+            .part_bytes = 32,
+            .line_bytes = 48,
+            .exact_bytes = 1U << 20U,
+            .step_rows = 8}};
     self->projection = bk_projection_create(&arena, &limits);
     self->scroll = bk_scroll_create(&arena);
     self->decorations = bk_decorations_create(&arena, MODEL_DECORATIONS_MAX);

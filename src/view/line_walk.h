@@ -42,6 +42,7 @@ typedef struct bk_line_walk {
     uint32_t hint_at; // How much of it is behind.
     uint32_t at;      // The byte of the line with its hints.
     bool is_rough;    // The app did not say how wide some letter is.
+    bool has_tabs;    // Something behind may be as wide as what is left to a stop.
 } bk_line_walk;
 
 /// Looks at how the line starts. `hints` finds the ones of the line, and they stay in the source.
@@ -52,6 +53,9 @@ bk_line_source bk_line_source_open(
 bool bk_line_is_one_row(const bk_line_source *source);
 
 bk_line_walk bk_line_walk_begin(const bk_line_source *source);
+
+/// As if a row started before a letter of the text, and before the hints that are there.
+bk_line_walk bk_line_walk_from(const bk_line_source *source, uint32_t text_at, uint64_t visible);
 
 /// How wide some letters are from a visible width on, and whether some width is missing.
 uint64_t bk_line_text_width(const bk_line_rules *rules, const uint8_t *text, uint32_t text_bytes,

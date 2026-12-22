@@ -281,12 +281,107 @@ static void a_tab_in_a_very_long_line(void) {
     }
 }
 
+static bool is_same_state(const bk_wrapping *a, const bk_wrapping *b) {
+    return a->visible == b->visible && a->width == b->width && a->row_end == b->row_end &&
+           a->row_start == b->row_start && a->row_visible == b->row_visible && a->good == b->good &&
+           (a->good == 0 ||
+               (a->good_visible == b->good_visible && a->good_width == b->good_width)) &&
+           a->last == b->last && a->last_class == b->last_class;
+}
+
+typedef struct run_case {
+    uint8_t text[600];
+    uint32_t bytes;
+    bk_wrapping_options options;
+} run_case;
+
+// Letters of ASCII or of Han, or both, with others in the middle.
+static run_case run_case_make(uint32_t seed) {
+    static const char *const others[] = {"a", "b", "c", " ", "(", ",", ".", ")", "\\", "n", "\t",
+        "\x01", "~", "{", "\"", "\xc3\xa9", "\xe4\xb7\xbf", "\xe3\x80\x82", "\xe3\x81\x82",
+        "\xea\x80\x80", "\xf0\x9f\x98\x80"};
+    static const char *const han[] = {"\xe4\xb8\x80", "\xe9\xbf\xbf", "\xe5\xad\x97"};
+    test_random random = {.state = seed};
+    run_case own = {.bytes = 0};
+    const uint32_t kinds = seed % 2U == 0 ? 6U : (uint32_t)(sizeof(others) / sizeof(others[0]));
+    const uint32_t han_part = seed / 2U % 3U * 48U;
+    while (own.bytes + 4U <= sizeof(own.text)) {
+        const bool is_han = test_random_next(&random) % 100U < han_part;
+        const uint32_t which = test_random_next(&random);
+        const char *letter = is_han ? han[which % 3U] : others[which % kinds];
+        while (*letter != '\0') {
+            own.text[own.bytes] = (uint8_t)*letter;
+            own.bytes += 1;
+            letter += 1;
+        }
+    }
+    own.options = (bk_wrapping_options){.letters = &letters,
+        .row_width = 14ULL + (test_random_next(&random) % 280U),
+        .is_keeping_words = seed % 5U == 0};
+    return own;
+}
+
+// Adds the same letters in both ways, and gives their bytes.
+static uint32_t run_add(const run_case *own, bk_wrapping *one, bk_wrapping *many, uint32_t at) {
+    const uint8_t *text = &own->text[at];
+    const bool is_han = *text >= 0xE4U && *text <= 0xE9U;
+    const uint32_t size = is_han ? BK_WRAPPING_HAN_BYTES : 1U;
+    const uint32_t width = is_han ? 14U : 7U;
+    const bk_wrapping_run run = {
+        .text = text, .count = (own->bytes - at) / size, .at = at, .width = width};
+    const uint32_t taken = is_han ? bk_wrapping_add_han(many, &own->options, &run)
+                                  : bk_wrapping_add_run(many, &own->options, &run);
+    TEST_CHECK(taken <= run.count);
+    for (uint32_t index = 0; index < taken; index += 1) {
+        bk_wrapping_cut cut;
+        const bk_wrapping_piece piece = {.at = at + (index * size),
+            .point = bk_utf8_point(&text[(size_t)index * size]),
+            .visible = width,
+            .width = width};
+        TEST_CHECK(!bk_wrapping_add(one, &own->options, &piece, &cut));
+    }
+    return taken * size;
+}
+
+static void a_run_is_as_one_by_one(void) {
+    TEST_CHECK(bk_wrapping_letters_set(&letters, (const uint8_t *)"({", 2,
+                   (const uint8_t *)" ,.)}\xe3\x80\x82", 8) == BK_OK);
+    const bk_wrapping_widths widths = {.narrow = 7, .wide = 14, .control = 7, .tab_size = 4};
+    uint32_t in_runs = 0;
+    for (uint32_t seed = 0; seed < 3000; seed += 1) {
+        const run_case own = run_case_make(seed);
+        bk_wrapping one = bk_wrapping_begin(&own.options);
+        bk_wrapping many = one;
+        uint32_t at = 0;
+        while (at < own.bytes) {
+            const uint32_t taken = run_add(&own, &one, &many, at);
+            in_runs += taken;
+            at += taken;
+            TEST_CHECK(is_same_state(&one, &many));
+            if (at == own.bytes) break;
+            const uint32_t point = bk_utf8_point(&own.text[at]);
+            const uint32_t width = bk_wrapping_letter_width(&widths, point, one.visible);
+            const bk_wrapping_piece piece = {
+                .at = at, .point = point, .visible = width, .width = width};
+            bk_wrapping_cut cut = {.at = 0};
+            bk_wrapping_cut other = {.at = 0};
+            const bool is_cut = bk_wrapping_add(&one, &own.options, &piece, &cut);
+            TEST_CHECK(bk_wrapping_add(&many, &own.options, &piece, &other) == is_cut);
+            TEST_CHECK(other.at == cut.at);
+            TEST_CHECK(other.width == cut.width);
+            at += bk_utf8_letter_bytes(&own.text[at], own.bytes - at);
+        }
+    }
+    TEST_CHECK(in_runs > 1000000);
+}
+
 int main(void) {
     static const test_case cases[] = {
         TEST_CASE(the_cuts_of_monaco),
         TEST_CASE(the_classes_of_letters),
         TEST_CASE(too_many_letters_are_refused),
         TEST_CASE(a_tab_in_a_very_long_line),
+        TEST_CASE(a_run_is_as_one_by_one),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

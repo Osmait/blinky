@@ -65,11 +65,12 @@ typedef struct bk_wrapping_cut {
 
 /// Where a line is. It is copied to go on later from there.
 typedef struct bk_wrapping {
-    uint64_t visible;   // The visible width of what there was.
-    uint64_t width;     // The same with the hints as wide as the app says.
-    uint64_t row_end;   // The width where the row is full.
-    uint32_t row_start; // The last cut.
-    uint32_t good;      // The last place where the row may end, or zero.
+    uint64_t visible;     // The visible width of what there was.
+    uint64_t width;       // The same with the hints as wide as the app says.
+    uint64_t row_end;     // The width where the row is full.
+    uint64_t row_visible; // The visible width before the row.
+    uint32_t row_start;   // The last cut.
+    uint32_t good;        // The last place where the row may end, or zero.
     uint64_t good_visible;
     uint64_t good_width;
     uint32_t last; // The letter before, or zero.
@@ -106,8 +107,33 @@ uint64_t bk_wrapping_start_width(const bk_wrapping_widths *widths, bk_wrapping_i
 /// Before the first letter of a line.
 bk_wrapping bk_wrapping_begin(const bk_wrapping_options *options);
 
+/// As if a row that is not the first one started at a place, after a visible width.
+bk_wrapping bk_wrapping_begin_at(const bk_wrapping_options *options, uint32_t at, uint64_t visible);
+
 /// Adds what comes next, and says whether a row ends before it or earlier. At most one ends each
 /// time. The rest of the line is the last row. A hint without letters at the end of a line is not
 /// added: nothing comes after it.
 bool bk_wrapping_add(bk_wrapping *wrapping, const bk_wrapping_options *options,
     const bk_wrapping_piece *piece, bk_wrapping_cut *cut);
+
+/// Some letters that are together, from a place of the line on, and are as wide as each other.
+typedef struct bk_wrapping_run {
+    const uint8_t *text;
+    uint32_t count;
+    uint32_t at;
+    uint32_t width; // Of each one.
+} bk_wrapping_run;
+
+/// Adds the first ones that fit in the row and are letters of ASCII that can be seen, or spaces,
+/// and gives how many. It is the same as adding them one by one, but no row ends in them. None if
+/// the line is also cut after what is escaped.
+uint32_t bk_wrapping_add_run(
+    bk_wrapping *wrapping, const bk_wrapping_options *options, const bk_wrapping_run *run);
+
+/// The bytes of each letter of `bk_wrapping_add_han`.
+#define BK_WRAPPING_HAN_BYTES 3U
+
+/// The same for the most common letters of Han, from U+4E00 to U+9FFF. The text ends where a letter
+/// does, and `count` is still in letters: the ones that there is room for in the text.
+uint32_t bk_wrapping_add_han(
+    bk_wrapping *wrapping, const bk_wrapping_options *options, const bk_wrapping_run *run);

@@ -98,8 +98,17 @@ static bk_spot spot_next(model *self) {
 
 static void view_open(model *self, model_view *view, uint8_t *memory) {
     bk_arena arena = bk_arena_open(memory, VIEW_BYTES);
-    const bk_projection_limits limits = {
-        .spans_max = 512, .zones_max = 2, .tall_max = 2, .hints_max = 8, .hint_text_max = 512};
+    const bk_projection_limits limits = {.spans_max = 512,
+        .zones_max = 2,
+        .tall_max = 2,
+        .hints_max = 8,
+        .hint_text_max = 512,
+        // Lines in parts, with all of them always right.
+        .long_lines = {.parts_max = 16,
+            .part_bytes = 32,
+            .line_bytes = 48,
+            .exact_bytes = 1U << 20U,
+            .step_rows = 8}};
     view->projection = bk_projection_create(&arena, &limits);
     view->scroll = bk_scroll_create(&arena);
     TEST_CHECK(bk_projection_attach(&view->projection, self->document, &self->rules) == BK_OK);

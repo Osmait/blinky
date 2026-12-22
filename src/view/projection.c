@@ -17,6 +17,7 @@
 #include "view/hints.h"
 #include "view/line_rows.h"
 #include "view/line_walk.h"
+#include "view/long_lines.h"
 #include "view/spans.h"
 #include "view/vertical.h"
 #include "view/widths.h"
@@ -33,6 +34,10 @@
 // With more lines between the first and the last one without some width, all of them are measured
 // again.
 #define ROUGH_LINES_MAX 4096U
+
+// The rows after what somebody looks for that are loaded with it: a screen, so that the ones that
+// ask for its rows one by one do not load each part.
+#define ROWS_AFTER 64U
 
 // Measuring --------------------------------------------------------------------------------------
 
@@ -68,13 +73,109 @@ static void rough_forget(bk_projection *projection) {
     } else {
         bk_spans_lines_stale(&projection->spans, projection->rough_line, projection->rough_lines);
     }
+    for (uint32_t index = 0; index < BK_LONG_LINES; index += 1) {
+        bk_long_line *own = &projection->long_lines.lines[index];
+        if (own->used > 0) bk_long_line_rough_forget(own);
+    }
     projection->rough_lines = 0;
+}
+
+// The rows of a line, if somebody measured it alone. Zero if nobody did.
+static uint32_t long_rows_before(const bk_projection *projection, uint32_t line) {
+    const bk_span span = bk_spans_at_line(&projection->spans, line);
+    BK_ASSERT(span.lines > 0);
+    BK_ASSERT(span.kind != BK_SPAN_HIDDEN);
+    return span.kind == BK_SPAN_EVEN || span.lines == 1 ? span.rows / span.lines : 0;
+}
+
+// Another line takes the place of this one. If it was not right yet, somebody has to measure it
+// from its start again.
+static void long_leave(bk_projection *projection, bk_long_line *own) {
+    BK_ASSERT(projection->document != NULL);
+    if (own->used == 0) return;
+    const uint32_t line = own->line;
+    BK_ASSERT(line < bk_spans_total(&projection->spans).lines);
+    const bool is_right = bk_long_line_is_exact(own);
+    bk_long_line_clear(own);
+    if (is_right || !bk_projection_is_seen(projection, (bk_line){line})) return;
+    bk_projection_unmeasure(projection, (bk_line){line});
+    bk_spans_lines_stale(&projection->spans, line, 1);
+}
+
+// The rows of a long line to walk at once. All of them, if it is not so long. The ones with a
+// height of their own are counted, so they have to be right too.
+static uint32_t long_rows_max(
+    const bk_projection *projection, const bk_line_source *source, uint32_t line) {
+    const bk_long_limits *limits = &projection->long_lines.limits;
+    const uint32_t bytes = source->end - source->start + source->hint_bytes;
+    BK_ASSERT(source->start <= source->end);
+    BK_ASSERT(limits->step_rows > 0);
+    if (bytes <= limits->exact_bytes) return UINT32_MAX;
+    const bool is_tall = bk_spans_at_line(&projection->spans, line).extra.rows > 0;
+    return is_tall ? UINT32_MAX : limits->step_rows;
+}
+
+// The parts of a line, or NULL if it is not long. What an edit changed is walked, or a part of it.
+static bk_long_line *long_touch(
+    bk_projection *projection, const bk_line_source *source, uint32_t line) {
+    bk_long_lines *lines = &projection->long_lines;
+    BK_ASSERT(source->start <= source->end);
+    BK_ASSERT(projection->rules.row_width > 0);
+    if (!bk_long_lines_has(lines, source)) return NULL;
+    bk_long_line *own = bk_long_lines_find(lines, line);
+    if (own != NULL && !bk_long_line_is_of(own, source)) {
+        bk_long_line_clear(own);
+        own = NULL;
+    }
+    if (own == NULL) {
+        own = bk_long_lines_oldest(lines);
+        long_leave(projection, own);
+        bk_long_lines_open(lines, own, source, line, long_rows_before(projection, line));
+        line_forget(projection);
+    }
+    const uint32_t rows_max = long_rows_max(projection, source, line);
+    const uint64_t version = own->version;
+    if (rows_max == UINT32_MAX || own->is_edited) bk_long_line_step(own, source, rows_max);
+    if (own->version != version) line_forget(projection);
+    if (bk_long_line_is_rough(own)) rough_add(projection, line);
+    return own;
+}
+
+// The rows of a long line are other ones now, so the ones after it move.
+static void long_publish(bk_projection *projection, const bk_long_line *own) {
+    const bk_span span = bk_spans_at_line(&projection->spans, own->line);
+    BK_ASSERT(own->used > 0);
+    BK_ASSERT(own->rows > 0);
+    if (span.kind == BK_SPAN_HIDDEN || span.kind == BK_SPAN_GUESS) return;
+    BK_ASSERT(span.lines == 1);
+    if (span.rows == own->rows) return;
+    projection->measures += 1;
+    const bk_spans_measure measure = {.line = own->line, .lines = 1, .rows = own->rows};
+    bk_spans_measured(&projection->spans, &measure);
+}
+
+static bool long_is_late(const bk_projection *projection, const bk_long_line *own) {
+    BK_ASSERT(projection->document != NULL);
+    if (own->used == 0 || bk_long_line_is_exact(own)) return false;
+    BK_ASSERT(own->line < bk_spans_total(&projection->spans).lines);
+    return bk_projection_is_seen(projection, (bk_line){own->line});
+}
+
+static bool long_lines_are_late(const bk_projection *projection) {
+    BK_ASSERT(projection->document != NULL);
+    BK_ASSERT(projection->rough_lines == 0);
+    for (uint32_t index = 0; index < BK_LONG_LINES; index += 1) {
+        if (long_is_late(projection, &projection->long_lines.lines[index])) return true;
+    }
+    return false;
 }
 
 static uint32_t source_rows(
     bk_projection *projection, const bk_line_source *source, uint32_t line) {
     BK_ASSERT(source->start <= source->end);
     if (bk_line_is_one_row(source)) return 1;
+    const bk_long_line *own = long_touch(projection, source, line);
+    if (own != NULL) return own->rows;
     bk_line_walk walk = bk_line_walk_begin(source);
     uint32_t rows = 1;
     bk_wrapping_cut cut;
@@ -117,6 +218,9 @@ static uint32_t lines_measure(bk_projection *projection, uint32_t line) {
     while (line + measure.lines < end && bytes < STEP_BYTES) {
         const bk_line_source source = bk_line_source_open(
             &projection->rules, &reader, &projection->hints, (bk_line){line + measure.lines});
+        // Its rows may be other ones later, so it goes alone.
+        const bool is_long = bk_long_lines_has(&projection->long_lines, &source);
+        if (is_long && measure.lines > 0) break;
         const uint32_t rows = source_rows(projection, &source, line + measure.lines);
         if (measure.lines == 0) each = rows;
         const bool is_even = measure.is_even && rows == each;
@@ -128,6 +232,10 @@ static uint32_t lines_measure(bk_projection *projection, uint32_t line) {
         measure.rows += rows;
         measure.lines += 1;
         bytes += source.end - source.start + source.hint_bytes + 1U;
+        if (is_long) {
+            measure.is_even = false;
+            break;
+        }
     }
     BK_ASSERT(measure.lines > 0);
     bk_projection_unmeasure(projection, (bk_line){line});
@@ -221,13 +329,79 @@ uint32_t bk_projection_line_rows(bk_projection *projection, bk_line line) {
     return line_rows_count(projection, line.at);
 }
 
-// Leaves in `line` the rows that have what somebody looks for, which exists.
+// The rows of a long line from the part that has what somebody looks for. They go on in the next
+// parts while they are counted. The last row of a part ends where the next one starts, right or
+// not.
+static void long_load(
+    bk_projection *projection, const bk_line_source *source, bk_long_line *parts, line_goal goal) {
+    bk_projection_line *own = &projection->line;
+    const bk_long_goal there = {.row = goal.row,
+        .joined = goal.joined,
+        .is_row = goal.is_row,
+        .is_left = goal.affinity == BK_AFFINITY_LEFT};
+    uint32_t part = bk_long_line_part(parts, source, &there);
+    long_publish(projection, parts);
+    if (bk_long_line_is_rough(parts)) rough_add(projection, own->line);
+    if (goal.is_row && goal.row >= parts->rows) goal.row = parts->rows - 1U;
+    own->first = bk_long_line_rows_before(parts, part);
+    own->joined = parts->starts[part];
+    own->width = parts->widths[part];
+    const uint32_t bytes = source->end - source->start + source->hint_bytes;
+    while (true) {
+        bk_line_walk walk = bk_long_line_walk(parts, source, part);
+        const uint32_t next = part + 1U;
+        const bool is_last = next == parts->count;
+        const bk_wrapping_cut last = {.at = is_last ? bytes : parts->starts[next],
+            .width = is_last ? 0 : parts->widths[next]};
+        bk_wrapping_cut cut = {.at = 0};
+        bool is_over = false;
+        // The last row may be empty: with only a hint that has no letters.
+        while (!is_over && (is_last || cut.at < last.at)) {
+            const bool is_full = own->rows.rows_count == BK_PROJECTION_ROWS;
+            if (is_full && line_has(own, projection->cuts, goal)) return;
+            is_over = !bk_line_walk_next(source, &walk, UINT32_MAX, &cut);
+            if (is_over || (!is_last && cut.at > last.at)) cut = last;
+            line_cut_add(projection, cut);
+        }
+        own->has_end = is_last;
+        BK_ASSERT(line_has(own, projection->cuts, goal));
+        if (is_last || (parts->flags[next] & BK_LONG_PART_COUNTED) == 0) return;
+        const bk_wrapping_cut *cuts = projection->cuts;
+        const uint32_t count = own->rows.rows_count;
+        if (count > ROWS_AFTER) {
+            const bool is_enough = goal.is_row ? own->first + count - goal.row > ROWS_AFTER
+                                               : cuts[count - ROWS_AFTER].at > goal.joined;
+            if (is_enough) return;
+        }
+        part = next;
+    }
+}
+
+void bk_projection_line_finish(bk_projection *projection, bk_line line) {
+    BK_ASSERT(projection->document != NULL);
+    BK_ASSERT(bk_projection_is_seen(projection, line));
+    const bk_reader reader = bk_document_reader(projection->document);
+    const bk_line_source source = bk_line_source_open(
+        &projection->rules, &reader, &projection->hints, line);
+    if (bk_line_is_one_row(&source)) return;
+    bk_long_line *own = long_touch(projection, &source, line.at);
+    if (own == NULL || bk_long_line_is_exact(own)) return;
+    bk_long_line_step(own, &source, UINT32_MAX);
+    line_forget(projection);
+    if (bk_long_line_is_rough(own)) rough_add(projection, line.at);
+    long_publish(projection, own);
+}
+
+// Leaves in `line` the rows that have what somebody looks for. If it is a row of a long line that
+// is not there any more, now that it is counted, the last one.
 static void line_load(bk_projection *projection, uint32_t line, line_goal goal) {
     bk_projection_line *own = &projection->line;
     if (own->is_valid && own->line == line && line_has(own, projection->cuts, goal)) return;
     const bk_reader reader = bk_document_reader(projection->document);
     const bk_line_source source = bk_line_source_open(
         &projection->rules, &reader, &projection->hints, (bk_line){line});
+    const bool is_one_row = bk_line_is_one_row(&source);
+    bk_long_line *parts = is_one_row ? NULL : long_touch(projection, &source, line);
     line_hints_load(projection, &source);
     *own = (bk_projection_line){
         .is_valid = true,
@@ -239,7 +413,11 @@ static void line_load(bk_projection *projection, uint32_t line, line_goal goal) 
             .cuts = projection->cuts,
             .hints_count = source.places_count},
     };
-    bool is_over = bk_line_is_one_row(&source);
+    if (parts != NULL) {
+        long_load(projection, &source, parts, goal);
+        return;
+    }
+    bool is_over = is_one_row;
     bk_line_walk walk = {.at = 0};
     if (!is_over) walk = bk_line_walk_begin(&source);
     bk_wrapping_cut cut;
@@ -307,6 +485,7 @@ bk_projection bk_projection_create(bk_arena *arena, const bk_projection_limits *
         .spans = bk_spans_create(arena, limits->spans_max),
         .hints = bk_hints_create(arena, limits->hints_max, limits->hint_text_max),
         .heights = bk_heights_create(arena, limits->zones_max, limits->tall_max),
+        .long_lines = bk_long_lines_create(arena, &limits->long_lines),
         .row_height = 1,
         .cuts = bk_arena_take(
             arena, sizeof(bk_wrapping_cut) * BK_PROJECTION_ROWS, alignof(bk_wrapping_cut)),
@@ -337,6 +516,14 @@ static void projection_follow(void *context, const bk_reader *reader, const bk_c
     const uint32_t removed = change->end_old.of[BK_SUM_BREAKS] - line;
     const uint32_t added = change->end_new.of[BK_SUM_BREAKS] - line;
     BK_ASSERT(!projection->line.is_valid);
+    const uint32_t start = bk_line_start(reader, (bk_line){line}).of[BK_SUM_BYTES];
+    const bk_long_change edit = {.line = line,
+        .lines_removed = removed,
+        .lines_added = added,
+        .start = change->start.of[BK_SUM_BYTES] - start,
+        .end_old = change->end_old.of[BK_SUM_BYTES] - start,
+        .end_new = change->end_new.of[BK_SUM_BYTES] - start};
+    bk_long_lines_change(&projection->long_lines, &edit);
     bk_spans_lines_change(&projection->spans, line, removed, added);
     const uint32_t lines = bk_line_count(reader);
     BK_ASSERT(bk_spans_total(&projection->spans).lines == lines);
@@ -375,6 +562,7 @@ bk_result bk_projection_attach(
     projection->rules = *rules;
     const bk_reader reader = bk_document_reader(document);
     bk_spans_open(&projection->spans, bk_line_count(&reader));
+    bk_long_lines_clear(&projection->long_lines);
     projection->measured = 0;
     projection->rough_lines = 0;
     line_forget(projection);
@@ -402,6 +590,7 @@ void bk_projection_rules_set(bk_projection *projection, const bk_line_rules *rul
     projection->measured = 0;
     projection->rough_lines = 0;
     line_forget(projection);
+    bk_long_lines_clear(&projection->long_lines);
     bk_spans_stale(&projection->spans);
 }
 
@@ -433,9 +622,38 @@ bk_result bk_projection_widths_set(
     line_forget(projection);
     if (has_other) {
         projection->measured = 0;
+        bk_long_lines_clear(&projection->long_lines);
         bk_spans_stale(&projection->spans);
     }
     return result;
+}
+
+// Some rows of a long line that is not right yet. False if there is none.
+static bool long_step(bk_projection *projection) {
+    BK_ASSERT(projection->document != NULL);
+    BK_ASSERT(projection->rough_lines == 0);
+    const bk_reader reader = bk_document_reader(projection->document);
+    for (uint32_t index = 0; index < BK_LONG_LINES; index += 1) {
+        bk_long_line *own = &projection->long_lines.lines[index];
+        if (!long_is_late(projection, own)) continue;
+        const bk_line line = {own->line};
+        const bk_line_source source = bk_line_source_open(
+            &projection->rules, &reader, &projection->hints, line);
+        line_forget(projection);
+        const bool is_long = !bk_line_is_one_row(&source) &&
+                             bk_long_lines_has(&projection->long_lines, &source) &&
+                             bk_long_line_is_of(own, &source);
+        if (!is_long) {
+            // An edit made it another line, and nobody looked at it since then.
+            bk_long_line_clear(own);
+            return true;
+        }
+        bk_long_line_step(own, &source, long_rows_max(projection, &source, own->line));
+        if (bk_long_line_is_rough(own)) rough_add(projection, own->line);
+        long_publish(projection, own);
+        return true;
+    }
+    return false;
 }
 
 bool bk_projection_step(bk_projection *projection) {
@@ -443,16 +661,20 @@ bool bk_projection_step(bk_projection *projection) {
     const uint32_t lines = bk_spans_total(&projection->spans).lines;
     BK_ASSERT(projection->measured <= lines);
     if (projection->rough_lines > 0) return true;
+    if (long_step(projection)) return true;
     // Spans that are known cost little, but there may be many.
     for (uint32_t skipped = 0; skipped < 64 && projection->measured < lines; skipped += 1) {
         const bk_span span = bk_spans_at_line(&projection->spans, projection->measured);
         if (span.kind == BK_SPAN_GUESS) {
-            projection->measured = lines_measure(projection, projection->measured);
+            const uint32_t next = lines_measure(projection, projection->measured);
+            // If it is lower, a long line that was not right yet had to leave.
+            if (projection->measured >= span.line) projection->measured = next;
             break;
         }
         projection->measured = span.line + span.lines;
     }
-    return projection->measured < lines;
+    if (projection->measured < lines || projection->rough_lines > 0) return true;
+    return long_lines_are_late(projection);
 }
 
 uint32_t bk_projection_rows(const bk_projection *projection) {
@@ -537,6 +759,8 @@ static void hint_forget(bk_projection *projection, bk_mark hint) {
     BK_ASSERT(line < bk_spans_total(&projection->spans).lines);
     projection->version += 1;
     projection_forget(projection, line);
+    bk_long_line *own = bk_long_lines_find(&projection->long_lines, line);
+    if (own != NULL) bk_long_line_clear(own);
     bk_spans_lines_change(&projection->spans, line, 0, 0);
     BK_ASSERT(!projection->line.is_valid);
 }
@@ -644,8 +868,10 @@ bk_view_place bk_projection_place_of(
     const uint32_t seen = line_seen_before(projection, line);
     // Everything before is hidden too. Monaco goes to its first row, whatever it has.
     if (seen == UINT32_MAX) return (bk_view_place){.row = 0, .at = 0};
+    // First what is before it, as that may count the rows of the line again.
+    const uint32_t first = line_row(projection, seen);
     const bk_row_place found = line_text_place(projection, seen, place.at, affinity);
-    return (bk_view_place){.row = line_row(projection, seen) + found.row, .at = found.at};
+    return (bk_view_place){.row = first + found.row, .at = found.at};
 }
 
 typedef struct seen_row {
@@ -675,7 +901,7 @@ static seen_row row_find(bk_projection *projection, uint32_t row) {
     BK_ASSERT(row < bk_projection_rows(projection));
     bk_span span = bk_spans_at_row(&projection->spans, row);
     BK_ASSERT(span.kind != BK_SPAN_HIDDEN);
-    if (span.kind == BK_SPAN_EVEN) {
+    if (span.kind == BK_SPAN_EVEN || (span.kind == BK_SPAN_TOTAL && span.lines == 1)) {
         const uint32_t each = span.rows / span.lines;
         const uint32_t inside = row - span.row;
         return (seen_row){
@@ -712,10 +938,17 @@ static seen_row row_find(bk_projection *projection, uint32_t row) {
 }
 
 bk_view_row bk_projection_row(bk_projection *projection, uint32_t row) {
-    const seen_row found = row_find(projection, row);
+    seen_row found = row_find(projection, row);
     line_load(projection, found.line, (line_goal){.is_row = true, .row = found.row_in_line});
     const bk_projection_line *own = &projection->line;
     BK_ASSERT(own->line == found.line);
+    const uint32_t rows_end = own->first + own->rows.rows_count;
+    if (found.row_in_line >= rows_end) {
+        // Now that its part is counted, its line has less rows.
+        BK_ASSERT(own->has_end);
+        found.row -= found.row_in_line - (rows_end - 1U);
+        found.row_in_line = rows_end - 1U;
+    }
     const uint32_t start = line_row_start(own, found.row_in_line);
     const uint32_t end = line_row_end(own, found.row_in_line);
     BK_ASSERT(start <= end);

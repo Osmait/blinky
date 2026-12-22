@@ -152,12 +152,46 @@ It owns the spans, the hints and the rows of one line: the last one that somebod
 | The rows of a line | 256 of them, of 16 bytes each |
 | The hints of a line | 16 bytes for each hint that there may be in the document |
 
-A line may have more than 256 rows. Then only the ones around what was asked are kept, and going to others reads the
-line from its start: it costs as much as the line is long. The list of places to go on from, one for each 4 KiB, is not
-written yet.
+A line may have more than 256 rows. Then only the ones around what was asked are kept, and the next section says where
+the walk to others starts.
 
 Lines are measured when somebody looks at them, or by steps of 8 KiB of text. Until then their rows are a guess, so a
 number of row may change without an edit. What the view keeps is a place of the text.
+
+## Long lines
+
+`long_lines.c` cuts a line of 8 KiB or more in **parts** of about 4 KiB. Each one starts where a row starts, with a copy
+of the walk there, and knows how many rows it has. It belongs to the projection, which has the last four long lines that
+somebody looked at.
+
+| What | How much |
+| --- | --- |
+| A part | 117 bytes: its walk, where it starts, its rows, and what is known of it |
+| A line | 4,096 parts. With more than 8 MiB, each part is longer |
+| The four of them | 1.8 MiB |
+
+Two things may be known of a part. It is **counted** if its rows are right for where it starts and where the next one
+does. It is **linked** if it starts where the walk of the one before ends, in the same state. A line is **exact** when
+all its parts are both.
+
+- **After an edit** the part with the edit is not counted, and the next one is not linked. The others only move. The walk
+  goes on from the part of the edit, and when it gets to the start of the next one in the same state, the rest of the
+  line is right without reading it. In code that is almost always the next part.
+- **Where it never meets**, as in Chinese without spaces, each letter moves every cut after it. The walk stops after some
+  rows, and the rest goes on in the steps of the projection. Until then, the rows of the rest start where they did.
+- **A line that nobody walked**, or with another width, starts with parts that are a guess: every 4 KiB, wherever that is.
+  Who looks at one of them sees its rows as if one started there.
+
+So in a line of more than 64 KiB the cuts on the screen may move once, when the right ones come. E1 saw it too, and it is
+in ADR 0003. Shorter ones are always walked whole, so what is seen of them is exact at once. In both, the number of a row
+may change without an edit, as with lines that nobody measured.
+
+Tabs are as wide as what is left to the next stop, so an edit before them moves what comes after until the next tab. If a
+line has tabs after the edit and what changed is not a number of stops, the walk goes on until it is.
+
+A line with rows of their own height is always walked whole, however long it is: how many of its rows are tall is kept.
+
+It is checked against a walk of the whole line, with parts of a few letters, in a test and in a fuzzer.
 
 ## Heights
 

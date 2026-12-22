@@ -150,6 +150,8 @@ else()
   blinky_test(line_walk_test tests/view/line_walk_test.c tools/json/json.c tests/text/app.c
     tests/text/document_check.c)
   target_include_directories(line_walk_test PRIVATE tools/json)
+  blinky_test(long_lines_test tests/view/long_lines_test.c tests/text/app.c
+    tests/text/document_check.c)
   blinky_test(projection_test tests/view/projection_test.c tests/view/projection_model.c
     tests/text/app.c tests/text/document_check.c)
   set(recorded tests/view/recorded_rows.c tools/json/json.c tests/text/app.c

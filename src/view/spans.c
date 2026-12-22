@@ -132,6 +132,8 @@ static bool item_join(const bk_spans *spans, bk_tree_item *item, const bk_tree_i
     const bool is_known = kind == BK_SPAN_EVEN || kind == BK_SPAN_TOTAL;
     const bool is_known_next = kind_next == BK_SPAN_EVEN || kind_next == BK_SPAN_TOTAL;
     if (!is_known || !is_known_next) return false;
+    if (kind == BK_SPAN_TOTAL && item->sums.of[SUM_LINES] == 1) return false;
+    if (kind_next == BK_SPAN_TOTAL && next->sums.of[SUM_LINES] == 1) return false;
     const bool are_even = kind == BK_SPAN_EVEN && kind_next == BK_SPAN_EVEN;
     const uint32_t each = item->sums.of[SUM_ROWS] / item->sums.of[SUM_LINES];
     if (are_even && each == next->sums.of[SUM_ROWS] / next->sums.of[SUM_LINES]) {
@@ -288,7 +290,8 @@ static uint32_t spans_sweep(bk_spans *spans, uint32_t line, bool is_keeping) {
         if (is_alone) return next;
         if (count == 0) start = found.before;
         end = bk_tree_sums_add(&found.before, &found.item.sums);
-        is_known = is_known && span.kind != BK_SPAN_GUESS;
+        const bool is_apart = span.kind == BK_SPAN_TOTAL && span.lines == 1;
+        is_known = is_known && span.kind != BK_SPAN_GUESS && !is_apart;
         lines += span.lines;
         rows += span.rows;
         count += 1;
@@ -482,7 +485,7 @@ void bk_spans_line_set(bk_spans *spans, uint32_t line, uint32_t rows, bk_span_ex
     BK_ASSERT(extra.rows == 0 || extra.height > 0);
     spans_make_room(spans);
     BK_ASSERT(bk_spans_at_line(spans, line).kind != BK_SPAN_HIDDEN);
-    bk_tree_item item = span_item(spans, BK_SPAN_EVEN, 1, rows);
+    bk_tree_item item = span_item(spans, BK_SPAN_TOTAL, 1, rows);
     item.sums.of[SUM_EXTRA_ROWS] = extra.rows;
     item.sums.of[SUM_EXTRA_HEIGHT] = extra.height;
     spans_replace(spans, line, line + 1U, &item);
