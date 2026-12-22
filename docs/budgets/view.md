@@ -220,6 +220,9 @@ height, and corrects it in the cases that it knows.
 Asking what is on the screen measures those rows. Measuring may move what is there, and then it looks again: each turn
 measures at least one line, and there are no more of them than pixels on the screen.
 
+Before something is revealed, as many lines as rows fit on the screen are measured to each side of it. If not, a place
+with a guess above it could look so close to the start that the screen stays there, and be far below.
+
 ## Decorations
 
 | What | How much |

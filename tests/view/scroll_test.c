@@ -314,6 +314,30 @@ static uint32_t row_of(uint32_t place) {
     return bk_projection_place_of(&projection, (bk_byte){place}, BK_AFFINITY_RIGHT).row;
 }
 
+// What is before it was one row for each line, until somebody looked. The center would then be
+// before the start, and the screen stayed there without what was asked.
+static void what_is_close_to_the_start_is_seen(void) {
+    static char text[(200U * 51U) + 1U];
+    memset(text, 'x', sizeof(text) - 1U);
+    for (uint32_t at = 50; at < sizeof(text) - 1U; at += 51U) text[at] = '\n';
+    const bk_scroll_options options = {.width = 100, .height = 100};
+    for (uint32_t kind = BK_SCROLL_NEAREST; kind <= BK_SCROLL_NEAR_TOP_OUTSIDE; kind += 1) {
+        for (uint32_t line = 0; line < 12; line += 1) {
+            view_open(text, 10, &options);
+            bk_scroll_top_set(&scroll, UINT32_MAX);
+            const uint32_t place = line * 51U;
+            const bk_scroll_target target = {
+                .range = {.start = place, .end = place}, .kind = (bk_scroll_kind)kind};
+            bk_scroll_reveal(&scroll, &target);
+            const bk_scroll_window window = bk_scroll_window_get(&scroll);
+            TEST_CHECK(window.first_whole <= line * 5U);
+            TEST_CHECK(line * 5U <= window.last_whole);
+            TEST_CHECK(scroll.is_at_start == (window.top == 0));
+            view_close();
+        }
+    }
+}
+
 // Nobody measured what is between the screen and the place, nor between both ends of a range.
 static void what_is_revealed_is_seen(void) {
     const bk_scroll_options options = {.width = 100, .height = 200};
@@ -496,6 +520,7 @@ int main(void) {
         TEST_CASE(the_end_is_the_end),
         TEST_CASE(what_changes_above_moves_nothing),
         TEST_CASE(another_width_keeps_the_text),
+        TEST_CASE(what_is_close_to_the_start_is_seen),
         TEST_CASE(what_is_revealed_is_seen),
         TEST_CASE(what_stays_is_what_is_seen_first),
         TEST_CASE(a_row_in_the_middle_of_a_line_stays),

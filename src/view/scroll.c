@@ -5,7 +5,10 @@
 #include "base/result.h"
 #include "base/units.h"
 #include "edit/rows.h"
+#include "text/blocks.h"
+#include "text/document.h"
 #include "text/marks.h"
+#include "text/reader.h"
 #include "view/heights.h"
 #include "view/projection.h"
 #include "view/vertical.h"
@@ -371,12 +374,27 @@ static bk_box target_box(const bk_scroll *scroll, const bk_scroll_target *target
     return row_box_of(scroll, found.row);
 }
 
+// The rows that may be on the screen with a place. While they are a guess, the place may look so
+// close to the start that nothing has to move, and be far from it.
+static void around_measure(const bk_scroll *scroll, uint32_t place) {
+    bk_projection *projection = scroll->projection;
+    BK_ASSERT(projection->row_height > 0);
+    BK_ASSERT(scroll->options.height <= BK_HEIGHT_MAX);
+    const bk_reader reader = bk_document_reader(projection->document);
+    const uint32_t line = bk_reader_place(&reader, (bk_byte){place}).of[BK_SUM_BREAKS];
+    // Each line that is seen has some row.
+    const uint32_t rows = (scroll->options.height / projection->row_height) + 1U;
+    bk_projection_measure(projection, (bk_line){line}, rows);
+}
+
 void bk_scroll_reveal(bk_scroll *scroll, const bk_scroll_target *target) {
     BK_ASSERT(scroll->projection != NULL);
     BK_ASSERT(target->range.start <= target->range.end);
     const bk_mark_range range = target->range;
     // Now what is seen is measured, and then what will be.
     (void)bk_scroll_window_get(scroll);
+    around_measure(scroll, range.start);
+    around_measure(scroll, range.end);
     const bk_box first = target_box(scroll, target, false);
     const bk_box last = target_box(scroll, target, true);
     const uint64_t view = bk_scroll_top(scroll);
