@@ -57,10 +57,11 @@ elseif(BLK_SANITIZERS MATCHES "fuzzer")
   blinky_fuzzer(pool_fuzz tests/base/pool_fuzz.c tests/base/pool_model.c)
   blinky_fuzzer(snippet_fuzz tests/edit/snippet_fuzz.c tests/edit/snippet_room.c)
   blinky_fuzzer(projection_fuzz tests/view/projection_fuzz.c tests/view/projection_model.c
-    tests/text/app.c tests/text/document_check.c)
+    tests/view/model_counts.c tests/view/model_fonts.c tests/text/app.c tests/text/document_check.c)
   blinky_fuzzer(cursor_rows_fuzz tests/view/cursor_rows_fuzz.c tests/view/cursor_rows_model.c
-    tests/text/app.c tests/text/document_check.c)
-  blinky_fuzzer(frame_fuzz tests/view/frame_fuzz.c tests/view/frame_model.c tests/text/app.c
+    tests/view/model_counts.c tests/text/app.c tests/text/document_check.c)
+  blinky_fuzzer(frame_fuzz tests/view/frame_fuzz.c tests/view/frame_model.c
+    tests/view/model_counts.c tests/view/model_fonts.c tests/text/app.c
     tests/text/document_check.c)
   target_link_libraries(frame_fuzz PRIVATE blinky_grammars)
   blinky_fuzzer(spans_fuzz tests/view/spans_fuzz.c tests/view/spans_model.c)
@@ -165,7 +166,8 @@ else()
   blinky_test(long_lines_test tests/view/long_lines_test.c tests/text/app.c
     tests/text/document_check.c)
   blinky_program(projection_test tests/view/projection_test.c tests/view/projection_model.c
-    tests/text/app.c tests/text/document_check.c tests/test.c)
+    tests/view/model_counts.c tests/view/model_fonts.c tests/text/app.c
+    tests/text/document_check.c tests/test.c)
   # Its random sessions take long, so each one runs a fourth of them.
   foreach(part RANGE 3)
     add_test(NAME projection_test_${part} COMMAND projection_test)
@@ -178,7 +180,8 @@ else()
   target_include_directories(row_text_test PRIVATE tools/json)
   blinky_test(row_marks_test tests/view/row_marks_test.c ${recorded})
   target_include_directories(row_marks_test PRIVATE tools/json)
-  blinky_test(frame_test tests/view/frame_test.c tests/view/frame_model.c ${recorded})
+  blinky_test(frame_test tests/view/frame_test.c tests/view/frame_model.c
+    tests/view/model_counts.c tests/view/model_fonts.c ${recorded})
   target_include_directories(frame_test PRIVATE tools/json)
   target_link_libraries(frame_test PRIVATE blinky_grammars)
   blinky_test(spans_test tests/view/spans_test.c tests/view/spans_model.c)
@@ -189,9 +192,15 @@ else()
   blinky_test(showing_test tests/view/showing_test.c tests/text/app.c)
   blinky_test(wrapping_test tests/view/wrapping_test.c tools/json/json.c)
   target_include_directories(wrapping_test PRIVATE tools/json)
-  blinky_test(cursor_rows_test tests/view/cursor_rows_test.c tests/view/cursor_rows_model.c tools/json/json.c tests/text/app.c
+  blinky_test(cursor_rows_test tests/view/cursor_rows_test.c tests/view/cursor_rows_model.c
+    tests/view/model_counts.c tools/json/json.c tests/text/app.c
     tests/text/document_check.c)
   target_include_directories(cursor_rows_test PRIVATE tools/json)
+  # Nobody runs it here: the 10 million steps of G3.2 take many minutes. Its first lines say how.
+  blinky_program(view_steps tests/view/view_steps.c tests/view/projection_model.c
+    tests/view/cursor_rows_model.c tests/view/frame_model.c tests/view/model_counts.c
+    tests/view/model_fonts.c tests/text/app.c tests/text/document_check.c tests/test.c)
+  target_link_libraries(view_steps PRIVATE blinky_grammars)
   blinky_test(line_rows_test tests/view/line_rows_test.c tools/json/json.c)
   target_include_directories(line_rows_test PRIVATE tools/json)
   blinky_test(words_test tests/edit/words_test.c tests/text/app.c tests/text/document_check.c)

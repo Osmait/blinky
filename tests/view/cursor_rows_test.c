@@ -621,7 +621,7 @@ static void random_steps_need_no_measures(void) {
         for (uint32_t at = 0; at < ACTIONS; at += 1) {
             actions[at] = (uint8_t)(test_random_next(&random) >> 8U);
         }
-        cursor_rows_model_run(actions, ACTIONS);
+        cursor_rows_model_run(actions, ACTIONS, NULL);
     }
 }
 

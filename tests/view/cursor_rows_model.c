@@ -19,6 +19,7 @@
 #include "view/hints.h"
 #include "view/line_rows.h"
 #include "view/line_walk.h"
+#include "view/model_counts.h"
 #include "view/projection.h"
 #include "view/scroll.h"
 #include "view/vertical.h"
@@ -53,6 +54,7 @@ typedef struct model {
     const uint8_t *actions;
     uint32_t action_bytes;
     uint32_t at;
+    model_counts *counts;
 } model;
 
 static alignas(BK_ARENA_ALIGNMENT_BYTES_MAX) uint8_t memory_of_views[2][VIEW_BYTES];
@@ -182,6 +184,7 @@ static void check(model *self) {
         place_check(&self->known, cursor->start_last, cursor->last_aside);
         place_check(&self->known, cursor->place, cursor->aside);
     }
+    model_counts_add(self->counts, "compared: cursors", known->count);
 }
 
 static void hint_next(model *self) {
@@ -307,9 +310,35 @@ static const char *text_long(void) {
     return text;
 }
 
-void cursor_rows_model_run(const uint8_t *actions, uint32_t action_bytes) {
+static void action_run(model *self) {
+    const uint32_t kind = byte_next(self) % 32U;
+    const char *name = "action: a command of the editor";
+    if (kind == 0) {
+        name = "action: another width or indent";
+        rules_next(self);
+        bk_projection_rules_set(&self->known.projection, &self->rules);
+        bk_projection_rules_set(&self->lazy.projection, &self->rules);
+    } else if (kind == 1) {
+        name = "action: a hint";
+        hint_next(self);
+    } else if (kind == 2) {
+        name = "action: lines hidden or seen again";
+        hide_next(self);
+    } else if (kind == 3) {
+        name = "action: another place on the screen";
+        scroll_next(self);
+    } else if (kind < 7) {
+        name = "action: other text";
+        edit_next(self);
+    } else {
+        command_next(self);
+    }
+    model_counts_add(self->counts, name, 1);
+}
+
+void cursor_rows_model_run(const uint8_t *actions, uint32_t action_bytes, model_counts *counts) {
     static model self;
-    self = (model){.actions = actions, .action_bytes = action_bytes};
+    self = (model){.actions = actions, .action_bytes = action_bytes, .counts = counts};
     const bool is_long = (byte_next(&self) & 1U) != 0;
     const char *text = is_long ? text_long() : "word word\n\tlong_name\n\n  a b";
     self.document = app_document(&self.memory, text, 1U << 20U);
@@ -325,22 +354,8 @@ void cursor_rows_model_run(const uint8_t *actions, uint32_t action_bytes) {
     view_open(&self, &self.known, memory_of_views[0]);
     view_open(&self, &self.lazy, memory_of_views[1]);
     while (self.at < action_bytes) {
-        const uint32_t kind = byte_next(&self) % 32U;
-        if (kind == 0) {
-            rules_next(&self);
-            bk_projection_rules_set(&self.known.projection, &self.rules);
-            bk_projection_rules_set(&self.lazy.projection, &self.rules);
-        } else if (kind == 1) {
-            hint_next(&self);
-        } else if (kind == 2) {
-            hide_next(&self);
-        } else if (kind == 3) {
-            scroll_next(&self);
-        } else if (kind < 7) {
-            edit_next(&self);
-        } else {
-            command_next(&self);
-        }
+        model_counts_step(counts);
+        action_run(&self);
         check(&self);
     }
     view_close(&self.lazy);

@@ -141,7 +141,7 @@ static void random_steps_are_as_made_from_nothing(void) {
         for (uint32_t at = 0; at < ACTIONS; at += 1) {
             actions[at] = (uint8_t)(test_random_next(&random) >> 8U);
         }
-        frame_model_run(actions, ACTIONS);
+        frame_model_run(actions, ACTIONS, NULL);
     }
 }
 

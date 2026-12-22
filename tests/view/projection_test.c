@@ -80,7 +80,7 @@ static void random_steps_are_as_with_every_line(void) {
         }
         actions[0] = 0;
         actions[1] = (uint8_t)(seed % 6U);
-        projection_model_run(actions, ACTIONS);
+        projection_model_run(actions, ACTIONS, NULL);
     }
 }
 

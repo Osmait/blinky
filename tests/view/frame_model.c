@@ -25,11 +25,15 @@
 #include "view/heights.h"
 #include "view/hints.h"
 #include "view/line_walk.h"
+#include "view/long_lines.h"
+#include "view/model_counts.h"
+#include "view/model_fonts.h"
 #include "view/projection.h"
 #include "view/row_marks.h"
 #include "view/row_pieces.h"
 #include "view/scroll.h"
 #include "view/vertical.h"
+#include "view/widths.h"
 #include "view/wrapping.h"
 
 #include <stdalign.h>
@@ -48,7 +52,8 @@
 #define MODEL_ROWS_MAX 64U
 #define MODEL_JOINED_MAX (MODEL_TEXT_MAX + (MODEL_HINTS_MAX * 32U))
 #define MODEL_MEMORY_BYTES (6U << 20U)
-#define NARROW 16U
+#define MODEL_LETTERS_MAX 700U
+#define NARROW MODEL_NARROW
 #define ROW_HEIGHT 20U
 
 typedef struct source {
@@ -69,6 +74,8 @@ typedef struct model {
     bk_frames frames;
     bk_frames again; // It never uses a row twice.
     bk_line_rules rules;
+    bk_widths widths; // What the app said of its fonts, when it has them.
+    uint32_t fonts;
     bk_scroll_options screen;
     bk_frame_options options;
     uint32_t language;
@@ -88,6 +95,8 @@ typedef struct model {
     uint32_t selections_count;
     bk_affinity affinity;
     bool is_plain;
+    bool has_guesses; // The rows of a long line are not the right ones at once.
+    model_counts *counts;
 } model;
 
 // A line with its hints, letter by letter.
@@ -349,7 +358,10 @@ static void row_part_check(const model *self, const bk_view_row *view, bk_mark_r
     if (is_empty) to = from;
     // Something without letters is where its start is.
     const bool is_after = from > end || (from == end && !view->is_last);
-    const bool is_before = to < view->joined || (to == view->joined && view->row_in_line > 0);
+    // What goes on after the line has its last row too, also if there are no letters in it: only a
+    // hint that is as wide as the app says.
+    const bool is_over = has_end && to == view->joined && view->row_in_line > 0;
+    const bool is_before = to < view->joined || is_over;
     const bool is_here = is_empty ? !is_after && from >= view->joined : !is_after && !is_before;
     TEST_CHECK((found != NULL) == is_here);
     if (!is_here) return;
@@ -441,42 +453,77 @@ static bool rows_are_same(
         if (one->row_flags != two->row_flags) return false;
         if (one->decoration.look != two->decoration.look) return false;
         if (one->decoration.order != two->decoration.order) return false;
+        if (one->decoration.owner != two->decoration.owner) return false;
+        if (one->decoration.paint != two->decoration.paint) return false;
+        if (one->decoration.flags != two->decoration.flags) return false;
+        if (one->decoration.lane != two->decoration.lane) return false;
     }
     return true;
 }
 
 // The checks of a frame --------------------------------------------------------------------------
 
+typedef struct model_cursor {
+    bk_view_place at;
+    bk_view_row view;
+} model_cursor;
+
+static model_cursor cursor_find(model *self, uint32_t selection) {
+    const bk_reader reader = bk_document_reader(self->document);
+    const bk_spot place = self->selections[selection].place;
+    const uint32_t start = bk_line_start(&reader, place.line).of[BK_SUM_BYTES];
+    const bk_byte byte = {start + place.column};
+    const uint32_t aside = self->asides[selection];
+    model_cursor found;
+    do {
+        found.at = aside > 0 ? bk_projection_place_aside(&self->projection, byte, aside)
+                             : bk_projection_place_of(&self->projection, byte, self->affinity);
+        found.view = bk_projection_row(&self->projection, found.at.row);
+    } while (model_fonts_give(&self->projection, self->fonts));
+    return found;
+}
+
+// Another number when some row of a long line may be another one, because it is counted now.
+static uint64_t long_version(const model *self) {
+    uint64_t version = 0;
+    for (uint32_t index = 0; index < BK_LONG_LINES; index += 1) {
+        version += self->projection.long_lines.lines[index].version;
+    }
+    return version;
+}
+
 // A cursor is once on the screen if its row is, and the byte of its row is its place. It may
 // measure lines above the screen, and then its rows have other numbers.
-static void cursors_check(model *self, const bk_frame *frame) {
-    const bk_reader reader = bk_document_reader(self->document);
-    for (uint32_t index = 0; index < self->selections_count; index += 1) {
-        const bk_spot place = self->selections[index].place;
-        const uint32_t byte = bk_line_start(&reader, place.line).of[BK_SUM_BYTES] + place.column;
-        const uint32_t aside = self->asides[index];
-        const bk_view_place at = aside > 0 ? bk_projection_place_aside(
-                                                 &self->projection, (bk_byte){byte}, aside)
-                                           : bk_projection_place_of(&self->projection,
-                                                 (bk_byte){byte}, self->affinity);
-        const bk_view_row view = bk_projection_row(&self->projection, at.row);
-        uint32_t row = 0;
-        for (; row < frame->rows_count; row += 1) {
-            const bk_frame_row *each = &frame->rows[row];
-            if (each->line == view.line && each->row_in_line == view.row_in_line) break;
-        }
-        const bool is_here = row < frame->rows_count &&
-                             bk_projection_is_seen(&self->projection, place.line);
-        uint32_t found = 0;
-        for (uint32_t cursor = 0; cursor < frame->cursors_count; cursor += 1) {
-            const bk_frame_cursor *each = &frame->cursors[cursor];
-            if (each->selection != index) continue;
-            found += 1;
-            TEST_CHECK(each->row == row);
-            TEST_CHECK(each->at == at.at);
-        }
-        TEST_CHECK(found == (is_here ? 1U : 0U));
+static bool cursor_is_right(
+    const model *self, const bk_frame *frame, uint32_t selection, const model_cursor *now) {
+    uint32_t row = 0;
+    for (; row < frame->rows_count; row += 1) {
+        const bk_frame_row *each = &frame->rows[row];
+        if (each->line == now->view.line && each->row_in_line == now->view.row_in_line) break;
     }
+    const bool is_here = row < frame->rows_count && bk_projection_is_seen(&self->projection,
+                                                        self->selections[selection].place.line);
+    uint32_t found = 0;
+    for (uint32_t cursor = 0; cursor < frame->cursors_count; cursor += 1) {
+        const bk_frame_cursor *each = &frame->cursors[cursor];
+        if (each->selection != selection) continue;
+        found += 1;
+        if (each->row != row || each->at != now->at.at) return false;
+    }
+    return found == (is_here ? 1U : 0U);
+}
+
+// False if looking for some cursor counted rows of a long line that were a guess, and it is not
+// where the frame has it, which is made with the ones from before.
+static bool cursors_check(model *self, const bk_frame *frame) {
+    const uint64_t version = long_version(self);
+    for (uint32_t index = 0; index < self->selections_count; index += 1) {
+        const model_cursor now = cursor_find(self, index);
+        if (cursor_is_right(self, frame, index, &now)) continue;
+        TEST_CHECK(self->has_guesses && long_version(self) != version);
+        return false;
+    }
+    return true;
 }
 
 static void row_selections_check(
@@ -552,14 +599,17 @@ static void screen_check(model *self, const bk_frame *frame, bool is_measured) {
 static void stamps_check(const model *self, const bk_frame *frame) {
     const bk_frame *before = &self->frames.frames[1U - self->frames.current];
     TEST_CHECK(before != frame);
+    uint64_t kept = 0;
     for (uint32_t index = 0; index < frame->rows_count; index += 1) {
         const bk_frame_row *row = &frame->rows[index];
         if (index > 0) TEST_CHECK(row->stamp != row[-1].stamp);
         for (uint32_t old = 0; old < before->rows_count; old += 1) {
             if (before->rows[old].stamp != row->stamp) continue;
             TEST_CHECK(rows_are_same(frame, row, before, &before->rows[old]));
+            kept += 1;
         }
     }
+    model_counts_add(self->counts, "compared: rows with their stamp of the frame before", kept);
 }
 
 static uint64_t bytes_mix(uint64_t mix, const void *memory, uint64_t bytes) {
@@ -585,9 +635,66 @@ static uint64_t frame_mix(const bk_frame *frame) {
     return mix;
 }
 
-static uint64_t model_check(model *self, bool is_measured) {
+// Another number when some row of the projection may be another one, or have another number.
+static uint64_t guesses_version(const model *self) {
+    return self->projection.measures + long_version(self);
+}
+
+// The same frame made from nothing. False if some rows of a long line that were a guess were
+// counted meanwhile: then the two frames may be cut at other places.
+static bool again_check(model *self, const bk_frame *frame, const bk_frame_source *from) {
+    // With few steps, the second one has better colours.
+    if (self->options.colour_lines != UINT32_MAX) return true;
+    const uint64_t epoch = self->colours.epoch;
+    const uint64_t version = guesses_version(self);
+    const bk_frame *again = bk_frames_again(&self->again, from);
+    TEST_CHECK(again != NULL || self->has_guesses);
+    if (guesses_version(self) != version || again == NULL) {
+        TEST_CHECK(self->has_guesses);
+        return false;
+    }
+    // There is so much room that the types have the same numbers.
+    TEST_CHECK(self->colours.epoch == epoch);
+    TEST_CHECK(again->left_out == 0 && again->is_late == frame->is_late);
+    TEST_CHECK(again->window.top == frame->window.top);
+    TEST_CHECK(again->widest == frame->widest);
+    TEST_CHECK(again->rows_count == frame->rows_count);
+    TEST_CHECK(again->zones_count == frame->zones_count);
+    TEST_CHECK(again->selections_count == frame->selections_count);
+    TEST_CHECK(again->cursors_count == frame->cursors_count);
+    for (uint32_t index = 0; index < frame->rows_count; index += 1) {
+        const bk_frame_row *one = &frame->rows[index];
+        const bk_frame_row *other = &again->rows[index];
+        TEST_CHECK(one->row == other->row && one->top == other->top);
+        TEST_CHECK(one->line == other->line && one->row_in_line == other->row_in_line);
+        TEST_CHECK(rows_are_same(frame, one, again, other));
+    }
+    model_counts_rebuilt(self->counts);
+    model_counts_add(self->counts, "compared: rows made from nothing", frame->rows_count);
+    return true;
+}
+
+// The next frame. The app gives the widths that are missing, and until then it has the last one.
+static const bk_frame *frame_next(model *self, const bk_frame_source *from) {
+    const bk_frame *last = &self->frames.frames[self->frames.current];
+    const uint64_t mix = frame_mix(last);
+    const bk_frame *frame = bk_frames_next(&self->frames, from);
+    while (frame == NULL) {
+        TEST_CHECK(last == &self->frames.frames[self->frames.current]);
+        TEST_CHECK(frame_mix(last) == mix);
+        TEST_CHECK(model_fonts_give(&self->projection, self->fonts));
+        frame = bk_frames_next(&self->frames, from);
+        model_counts_add(self->counts, "compared: frames that waited for widths", 1);
+    }
+    TEST_CHECK(frame->left_out == 0);
+    return frame;
+}
+
+// The next frame, against everything. False if it has to be done again for the cursors.
+static bool frame_check(model *self, bool is_measured) {
     static bk_view_row views[MODEL_ROWS_MAX];
     while (is_measured && bk_projection_step(&self->projection)) {
+        (void)model_fonts_give(&self->projection, self->fonts);
     }
     const bk_frame_source from = {.scroll = &self->scroll,
         .decorations = &self->decorations,
@@ -596,8 +703,16 @@ static uint64_t model_check(model *self, bool is_measured) {
         .selections_count = self->selections_count,
         .asides = self->asides,
         .affinity = self->affinity};
-    const bk_frame *frame = bk_frames_next(&self->frames, &from);
-    TEST_CHECK(frame->left_out == 0);
+    const bk_frame *frame = frame_next(self, &from);
+    uint32_t turns = 0;
+    while (!again_check(self, frame, &from)) {
+        // Each turn but the last one counts a part of a line.
+        turns += 1;
+        TEST_CHECK(turns <= MODEL_ROWS_MAX);
+        frame = frame_next(self, &from);
+        model_counts_add(
+            self->counts, "not compared: frames before all of their rows were counted", 1);
+    }
     stamps_check(self, frame);
     TEST_CHECK(frame->rows_count <= MODEL_ROWS_MAX);
     for (uint32_t index = 0; index < frame->rows_count; index += 1) {
@@ -629,19 +744,20 @@ static uint64_t model_check(model *self, bool is_measured) {
         }
     }
     TEST_CHECK(is_widest_there || (frame->rows_count == 0 && frame->widest == 0));
-    cursors_check(self, frame);
-    // With few steps, the second one has better colours.
-    if (self->options.colour_lines == UINT32_MAX) {
-        const uint64_t epoch = self->colours.epoch;
-        const bk_frame *again = bk_frames_again(&self->again, &from);
-        TEST_CHECK(again->rows_count == frame->rows_count);
-        TEST_CHECK(again->left_out == 0);
-        for (uint32_t index = 0; index < frame->rows_count; index += 1) {
-            if (self->colours.epoch != epoch) break;
-            TEST_CHECK(rows_are_same(frame, &frame->rows[index], again, &again->rows[index]));
-        }
+    model_counts_add(
+        self->counts, "compared: rows with the text, letter by letter", frame->rows_count);
+    return cursors_check(self, frame);
+}
+
+static uint64_t model_check(model *self, bool is_measured) {
+    uint32_t turns = 0;
+    while (!frame_check(self, is_measured)) {
+        turns += 1;
+        TEST_CHECK(turns <= MODEL_ROWS_MAX);
+        model_counts_add(self->counts,
+            "not compared: cursors of frames before all of their rows were counted", 1);
     }
-    return frame_mix(frame);
+    return frame_mix(&self->frames.frames[self->frames.current]);
 }
 
 // What happens -----------------------------------------------------------------------------------
@@ -815,8 +931,14 @@ static void selections_change(model *self, source *from) {
 }
 
 static void options_change(model *self, source *from) {
-    const uint32_t what = source_take(from, 5);
-    if (what == 0) {
+    const uint32_t what = source_take(from, 6);
+    if (what == 5) {
+        // Other fonts, or none.
+        self->fonts = source_take(from, 200);
+        bk_widths_clear(&self->widths);
+        self->rules.letter_widths = self->fonts < 80 ? NULL : &self->widths;
+        bk_projection_rules_set(&self->projection, &self->rules);
+    } else if (what == 0) {
         self->rules.row_width = (uint64_t)source_take(from, 40) * NARROW;
         bk_projection_rules_set(&self->projection, &self->rules);
     } else if (what == 1) {
@@ -839,36 +961,51 @@ static void options_change(model *self, source *from) {
 
 static void action_run(model *self, source *from) {
     const uint32_t action = source_take(from, 27);
+    const char *name = NULL;
     if (action < 9) {
+        name = "action: other text";
         text_change(self, from);
     } else if (action < 12) {
+        name = "action: another decoration";
         decoration_change(self, from);
     } else if (action < 14) {
+        name = "action: other selections";
         selections_change(self, from);
     } else if (action < 16) {
+        name = "action: a hint";
         hint_change(self, from);
     } else if (action == 16) {
+        name = "action: lines hidden or seen again";
         lines_change(self, from);
     } else if (action == 17) {
+        name = "action: a zone";
         zone_change(self, from);
     } else if (action == 18) {
+        name = "action: another width, screen or option";
         options_change(self, from);
     } else if (action == 19) {
+        name = "action: lines measured";
         (void)bk_projection_step(&self->projection);
     } else if (action == 20) {
+        name = "action: lines coloured";
         uint32_t steps = source_take(from, 60);
         (void)bk_colours_run(&self->colours, &steps);
     } else if (action < 23) {
+        name = "action: one thing of a decoration";
         decoration_touch(self, from);
     } else if (action == 23) {
+        name = "action: tall rows";
         tall_change(self, from);
     } else if (action < 26) {
+        name = "action: the screen goes down";
         bk_scroll_top_set(&self->scroll, bk_scroll_top(&self->scroll) + source_take(from, 90));
     } else {
+        name = "action: the screen goes up";
         const uint64_t top = bk_scroll_top(&self->scroll);
         const uint32_t up = source_take(from, 300);
         bk_scroll_top_set(&self->scroll, top > up ? top - up : 0);
     }
+    model_counts_add(self->counts, name, 1);
 }
 
 static void model_create(model *self) {
@@ -884,12 +1021,12 @@ static void model_create(model *self) {
         .tall_max = MODEL_TALL_MAX,
         .hints_max = MODEL_HINTS_MAX,
         .hint_text_max = 1024,
-        // Lines in parts, with all of them always right.
+        // Lines in parts, with all of them always right, or with guesses that go on in steps.
         .long_lines = {.parts_max = 16,
             .part_bytes = 32,
             .line_bytes = 48,
-            .exact_bytes = 1U << 20U,
-            .step_rows = 8}};
+            .exact_bytes = self->has_guesses ? 64U : 1U << 20U,
+            .step_rows = 3}};
     self->projection = bk_projection_create(&arena, &limits);
     self->scroll = bk_scroll_create(&arena);
     self->decorations = bk_decorations_create(&arena, MODEL_DECORATIONS_MAX);
@@ -907,11 +1044,13 @@ static void model_create(model *self) {
         .tokens_max = 3000};
     self->frames = bk_frames_create(&arena, &frame);
     self->again = bk_frames_create(&arena, &frame);
+    self->widths = bk_widths_create(&arena, MODEL_LETTERS_MAX);
     bk_arena_seal(&arena);
 }
 
-static void model_open(model *self, bool is_wrapping) {
+static void model_open(model *self, bool is_wrapping, bool has_guesses) {
     *self = (model){.lines = 1,
+        .has_guesses = has_guesses,
         .rules = {
             .widths = {.narrow = NARROW, .wide = 2U * NARROW, .control = NARROW, .tab_size = 4},
             .row_width = is_wrapping ? 20U * NARROW : 0}};
@@ -940,12 +1079,15 @@ static void model_close(model *self) {
     bk_languages_destroy(self->languages);
 }
 
-void frame_model_run(const uint8_t *actions, uint32_t action_bytes) {
+void frame_model_run(const uint8_t *actions, uint32_t action_bytes, model_counts *counts) {
     static model self;
     source from = {.bytes = actions, .count = action_bytes};
-    model_open(&self, source_take(&from, 3) > 0);
+    const bool is_wrapping = source_take(&from, 3) > 0;
+    model_open(&self, is_wrapping, source_take(&from, 2) == 0);
+    self.counts = counts;
     uint64_t mix = model_check(&self, false);
     while (from.at < action_bytes) {
+        model_counts_step(counts);
         const uint32_t count = 1U + source_take(&from, 3);
         for (uint32_t turn = 0; turn < count; turn += 1) action_run(&self, &from);
         // Whatever happened, the frame that the app has is the same.

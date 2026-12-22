@@ -11,6 +11,6 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size_bytes);
 
 int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size_bytes) {
     if (size_bytes > ACTION_BYTES_MAX) return -1;
-    projection_model_run(data, (uint32_t)size_bytes);
+    projection_model_run(data, (uint32_t)size_bytes, NULL);
     return 0;
 }

@@ -17,6 +17,8 @@
 #include "view/line_rows.h"
 #include "view/line_walk.h"
 #include "view/long_lines.h"
+#include "view/model_counts.h"
+#include "view/model_fonts.h"
 #include "view/projection.h"
 #include "view/spans.h"
 #include "view/vertical.h"
@@ -37,7 +39,7 @@
 #define MODEL_ZONES_MAX 10U
 #define MODEL_TALL_MAX 6U
 #define MODEL_BOXES_MAX (MODEL_ROWS_MAX + MODEL_ZONES_MAX)
-#define NARROW 16U
+#define NARROW MODEL_NARROW
 #define MODEL_LETTERS_MAX 700U
 
 typedef struct source {
@@ -85,6 +87,7 @@ typedef struct model {
     uint32_t row_height;
     uint32_t boxes_count;
     bk_long_limits long_limits;
+    model_counts *counts;
 } model;
 
 // The rows of a line, all of them.
@@ -118,36 +121,8 @@ static bk_affinity affinity_take(source *from) {
     return (bk_affinity)value;
 }
 
-// How wide the fonts of the app are.
-static uint32_t font_width(uint32_t fonts, const bk_letter_width *letter) {
-    uint32_t hash = fonts;
-    for (uint32_t at = 0; at < letter->bytes; at += 1) hash = (hash * 31U) + letter->text[at];
-    return (hash >> 2U) % (3U * NARROW);
-}
-
-// The app gives the widths that are missing, some at once. False if nothing is missing, so what the
-// projection said is right.
 static bool widths_give(model *self) {
-    if (!bk_projection_is_rough(&self->projection)) return false;
-    TEST_CHECK(self->widths.missing_count > 0);
-    TEST_CHECK(self->widths.left_out == 0);
-    // It waits for them.
-    const uint32_t measured = self->projection.measured;
-    TEST_CHECK(bk_projection_step(&self->projection));
-    TEST_CHECK(self->projection.measured == measured);
-    static bk_letter_width given[64];
-    uint32_t count = 0;
-    const bk_letter_width *letter = bk_widths_missing(&self->widths, NULL);
-    while (letter != NULL && count < 64) {
-        given[count] = *letter;
-        given[count].width = font_width(self->fonts, letter);
-        count += 1;
-        letter = bk_widths_missing(&self->widths, letter);
-    }
-    TEST_CHECK(bk_projection_widths_set(&self->projection, given, count) == BK_OK);
-    TEST_CHECK(!bk_projection_is_rough(&self->projection));
-    bk_spans_check(&self->projection.spans);
-    return true;
+    return model_fonts_give(&self->projection, self->fonts);
 }
 
 // A byte that is not inside of a letter.
@@ -175,7 +150,7 @@ static void widths_give_all(model *self, const bk_line_source *line) {
         const bk_letter_width *letter = bk_widths_missing(&self->widths, NULL);
         if (letter == NULL) continue;
         bk_letter_width given = *letter;
-        given.width = font_width(self->fonts, letter);
+        given.width = model_fonts_width(self->fonts, letter);
         TEST_CHECK(bk_projection_widths_set(&self->projection, &given, 1) == BK_OK);
     }
 }
@@ -563,6 +538,10 @@ static void model_check(model *self, source *from) {
     if (is_measured) {
         rows_count(self);
         heights_check(self, from);
+        model_counts_rebuilt(self->counts);
+        model_counts_add(self->counts, "compared: lines, all of the view", self->lines);
+        model_counts_add(
+            self->counts, "compared: rows, all of the view", self->first_row[self->lines]);
     } else {
         // A guess, but one that agrees with itself.
         const uint64_t height = (uint64_t)source_take(from, 65535) * 8U;
@@ -741,9 +720,37 @@ static void rules_change(model *self, source *from) {
     bk_projection_rules_set(&self->projection, &self->rules);
 }
 
-void projection_model_run(const uint8_t *actions, uint32_t action_bytes) {
+static void action_run(model *self, source *from) {
+    const uint32_t action = source_take(from, 15);
+    const char *name = "action: other text";
+    if (action < 5) {
+        text_change(self, from);
+    } else if (action == 5) {
+        name = "action: lines hidden";
+        lines_hide(self, from, true);
+    } else if (action == 6) {
+        name = "action: lines seen again";
+        lines_hide(self, from, false);
+    } else if (action < 9) {
+        name = "action: a hint";
+        hint_change(self, from);
+    } else if (action < 12) {
+        name = "action: a zone";
+        zone_change(self, from);
+    } else if (action < 14) {
+        name = "action: tall rows";
+        tall_change(self, from);
+    } else {
+        name = "action: another width, indent, font or height";
+        rules_change(self, from);
+    }
+    model_counts_add(self->counts, name, 1);
+}
+
+void projection_model_run(const uint8_t *actions, uint32_t action_bytes, model_counts *counts) {
     static model self;
     self = (model){.lines = 1,
+        .counts = counts,
         .rules = {
             .widths = {.narrow = NARROW, .wide = 2U * NARROW, .control = NARROW, .tab_size = 4}}};
     source from = {.bytes = actions, .count = action_bytes};
@@ -773,22 +780,8 @@ void projection_model_run(const uint8_t *actions, uint32_t action_bytes) {
     self.row_height = 20;
     bk_vertical_row_height_set(&self.projection, self.row_height);
     while (from.at < action_bytes) {
-        const uint32_t action = source_take(&from, 15);
-        if (action < 5) {
-            text_change(&self, &from);
-        } else if (action == 5) {
-            lines_hide(&self, &from, true);
-        } else if (action == 6) {
-            lines_hide(&self, &from, false);
-        } else if (action < 9) {
-            hint_change(&self, &from);
-        } else if (action < 12) {
-            zone_change(&self, &from);
-        } else if (action < 14) {
-            tall_change(&self, &from);
-        } else {
-            rules_change(&self, &from);
-        }
+        model_counts_step(counts);
+        action_run(&self, &from);
         model_check(&self, &from);
     }
     bk_projection_detach(&self.projection);
