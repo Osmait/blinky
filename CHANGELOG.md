@@ -2,6 +2,31 @@
 
 Versions 0.x may break the API. Each one says how to move to it.
 
+## 0.4: the view (not out yet)
+
+Under `BLK_UNSTABLE` too.
+
+- `blk_view`: what an app needs to show an editor, in pixels of the app. Wrapping with every option of Monaco, hidden
+  lines, hints between the letters, zones between the lines and rows with their own height; scrolling, what a command
+  wants to show, and what is under a pixel.
+- `blk_view_frame`: the rows to paint, each one cut in pieces with their colour, with the selections and the cursors.
+  Nothing is copied, and a row that did not change keeps its stamp.
+- The widths of the letters come from the app. If some are missing, the call answers `BLK_NEEDS_WIDTHS`: the app gives
+  them and asks again. With one width for every letter, nobody asks.
+- `blk_decorations`: marks over the text, for its letters, whole lines, the margin and the ruler.
+- `blk_view_reader_page`: the text around the cursor, for a screen reader.
+- The cursors of an editor with a view go by its rows, and a page is what is seen.
+- `examples/terminal.c` shows wrapped lines, over a view.
+
+Fixed:
+
+- `blk_document_changes` told only the last edit of a command of an editor that makes several, as typing some letters.
+  It tells all of them.
+- Undo gave back other selections if the app had changed the line ending after typing.
+
+To move from 0.3, build again: `blk_editor_command` has two fields more. They are zero without a view. Who read the
+changes after each command and kept `edits_max` of them needs room for one more.
+
 ## 0.3: editing
 
 Everything new is under `BLK_UNSTABLE`: define it before `blinky.h` to use it. It may change until 1.0.
