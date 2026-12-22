@@ -187,12 +187,25 @@ static void the_widest_is_known_when_all_are(void) {
     TEST_CHECK(bk_widths_plain_widest(&widths, BK_FONT_ITALIC) == 0);
 }
 
+// As every object, over an arena that only counts first.
+static void it_asks_for_what_it_uses(void) {
+    bk_arena measured = bk_arena_measure();
+    (void)bk_widths_create(&measured, 100);
+    TEST_CHECK(measured.used_bytes > 0);
+    TEST_CHECK(measured.used_bytes <= sizeof(memory_of_widths));
+    bk_arena arena = bk_arena_open(memory_of_widths, measured.used_bytes);
+    const bk_widths widths = bk_widths_create(&arena, 100);
+    TEST_CHECK(arena.used_bytes == measured.used_bytes);
+    TEST_CHECK(widths.letters_max == 100);
+}
+
 int main(void) {
     static const test_case cases[] = {
         TEST_CASE(random_steps_are_as_in_a_list),
         TEST_CASE(only_one_letter_has_a_width),
         TEST_CASE(a_long_letter_is_as_its_start),
         TEST_CASE(the_widest_is_known_when_all_are),
+        TEST_CASE(it_asks_for_what_it_uses),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }
