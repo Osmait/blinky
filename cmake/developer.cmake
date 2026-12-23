@@ -316,6 +316,14 @@ else()
     tests/parity/session_replay.c tests/parity/replay.c tools/json/json.c ${app})
   target_include_directories(text_replay PRIVATE tools/json)
 
+  blinky_program(diff_replay tests/parity/diff_replay.c tools/json/json.c ${diffs} tests/test.c)
+  target_include_directories(diff_replay PRIVATE tools/json)
+  foreach(part RANGE 3)
+    add_test(NAME diff_replay_${part} COMMAND diff_replay)
+    set_tests_properties(diff_replay_${part} PROPERTIES TIMEOUT 60
+      ENVIRONMENT "BLINKY_REPLAY_PART=${part}/4;${sanitizer_environment}")
+  endforeach()
+
   # What is done of Monaco, and a file that breaks each rule about it.
   blinky_program(ledger tools/ledger/main.c tools/json/json.c)
   target_include_directories(ledger PRIVATE tools/json)
