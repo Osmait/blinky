@@ -79,6 +79,16 @@ typedef struct bk_bracket_state {
     bool is_lost; // Too many kinds had nothing to close. It is not read again until it changes.
 } bk_bracket_state;
 
+/// Which brackets are open before a key, kept for the next question. It is so until a bracket
+/// before that key changes.
+typedef struct bk_bracket_near {
+    uint32_t key;    // Zero for none.
+    uint32_t before; // The key of the last item before it, or zero.
+    uint32_t depth;
+    uint32_t keys[BK_BRACKETS_DEPTH_MAX];
+    uint16_t kinds[BK_BRACKETS_DEPTH_MAX];
+} bk_bracket_near;
+
 /// A run of a rest while it is made, and where it comes from.
 typedef struct bk_bracket_draft {
     uint16_t kind;
@@ -102,7 +112,8 @@ typedef struct bk_bracket_tree {
     uint32_t root;
     uint32_t levels; // With the one of the leaves.
     uint32_t size;   // The last key, or zero without items.
-    bool is_cut;     // The last leaves went, because there was no room. Its owner reads it.
+    bk_bracket_near near;
+    bool is_cut; // The last leaves went, because there was no room. Its owner reads it.
 } bk_bracket_tree;
 
 /// A node, and its level: 0 for the root.

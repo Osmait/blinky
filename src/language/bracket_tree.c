@@ -111,6 +111,7 @@ void bk_bracket_tree_clear(bk_bracket_tree *tree) {
     tree->states_free = 0;
     tree->levels = 1;
     tree->size = 0;
+    tree->near.key = 0;
     tree->is_cut = false;
     tree->root = bracket_tree_take(tree);
     tree->nodes[tree->root].lead = BK_BRACKET_LEAD_NONE;
@@ -529,6 +530,7 @@ static void bracket_tree_remove(bk_bracket_tree *tree, bk_bracket_path *path, ui
 bk_bracket_edit bk_bracket_tree_begin(bk_bracket_tree *tree, uint32_t key_first, uint32_t end_old) {
     BK_ASSERT(key_first > 0);
     BK_ASSERT(key_first <= end_old);
+    if (key_first < tree->near.key) tree->near.key = 0;
     const bk_bracket_path path = bk_bracket_tree_seek(tree, key_first);
     return (bk_bracket_edit){
         .tree = tree, .path = path, .key = path.before, .key_old = path.before, .end_old = end_old};

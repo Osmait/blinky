@@ -48,6 +48,10 @@ typedef struct bk_bracket_step {
 /// Before the first item. The tree does not change while it goes, and its rests are there.
 bk_bracket_walk bk_bracket_walk_start(bk_bracket_tree *tree);
 
+/// Before the first item with this key or a later one. While they are close, one question after
+/// another starts where the one before did, and not at the start of the text.
+bk_bracket_walk bk_bracket_walk_start_near(bk_bracket_tree *tree, uint32_t key);
+
 /// Goes on up to the goal. False if it got to the end first.
 bool bk_bracket_walk_to(bk_bracket_walk *walk, const bk_bracket_goal *goal);
 

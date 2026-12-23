@@ -69,10 +69,9 @@ static bk_brackets_answer typing_open_of(
     const uint32_t line = bk_reader_place(question->reader, (bk_byte){place}).of[BK_SUM_BREAKS];
     if (line >= pairs->lines_known || !typing_is_right(pairs, line)) return BK_BRACKETS_UNKNOWN;
     const bk_bracket_kind *close = bk_bracket_kind_at(pairs->languages, question->kind);
-    bk_bracket_walk walk = bk_bracket_walk_start(&pairs->tree);
     // A pair that ended before may still end at the place: only the last brackets before it.
     const uint32_t near = place + 1U > pairs->text_max ? place + 1U - pairs->text_max : 1U;
-    (void)bk_bracket_walk_to(&walk, &(bk_bracket_goal){.key = near});
+    bk_bracket_walk walk = bk_bracket_walk_start_near(&pairs->tree, near);
     uint32_t best = 0;
     while (!walk.is_end) {
         const bk_bracket_step step = bk_bracket_walk_step(&walk);
@@ -104,10 +103,9 @@ static bk_brackets_answer typing_unmatched_after(
     if (!typing_is_same(pairs, question)) return BK_BRACKETS_UNKNOWN;
     if (!bk_bracket_pairs_is_complete(pairs)) return BK_BRACKETS_UNKNOWN;
     BK_ASSERT(question->place < UINT32_MAX);
-    bk_bracket_walk walk = bk_bracket_walk_start(&pairs->tree);
-    const bk_bracket_goal place = {.key = (uint32_t)question->place + 1U};
     BK_ASSERT(pairs->lines_known == pairs->lines);
-    if (!bk_bracket_walk_to(&walk, &place)) return BK_BRACKETS_NO;
+    bk_bracket_walk walk = bk_bracket_walk_start_near(&pairs->tree, (uint32_t)question->place + 1U);
+    if (walk.is_end) return BK_BRACKETS_NO;
     const bk_bracket_goal goal = {
         .key = UINT32_MAX, .unexpected = bk_bracket_kind_at(pairs->languages, question->kind)};
     BK_ASSERT(!goal.unexpected->is_close);

@@ -113,6 +113,38 @@ static void check_walk(bool with_keys) {
     }
 }
 
+// A question near the one before, or anywhere: it is as if it went from the start of the text.
+static void check_near(uint32_t *place) {
+    const uint32_t any = 1U + (test_random_next(&self.random) % (self.size + 2U));
+    *place = test_random_next(&self.random) % 4U == 0
+                 ? any
+                 : *place + (test_random_next(&self.random) % 40U);
+    if (*place > self.size + 2U) *place = any;
+    const bk_bracket_goal goal = {.key = *place};
+    bk_bracket_walk expected = bk_bracket_walk_start(&self.tree);
+    (void)bk_bracket_walk_to(&expected, &goal);
+    const bk_bracket_walk walk = bk_bracket_walk_start_near(&self.tree, *place);
+    TEST_CHECK(walk.is_end == expected.is_end);
+    TEST_CHECK(walk.path.before == expected.path.before);
+    TEST_CHECK(walk.depth == expected.depth);
+    for (uint32_t index = 0; index < walk.depth; index += 1) {
+        TEST_CHECK(walk.opens[index].kind == expected.opens[index].kind);
+        TEST_CHECK(bk_bracket_left_key(&walk, index) == bk_bracket_left_key(&expected, index));
+    }
+}
+
+static void walks_near_the_one_before(void) {
+    for (uint64_t seed = 1; seed <= 6; seed += 1) {
+        bracket_items_open(&self, ITEMS_MAX * 2U, seed * 977U);
+        uint32_t place = 1;
+        for (uint32_t step = 0; step < 600U; step += 1) {
+            bracket_items_step(&self);
+            for (uint32_t walk = 0; walk < 3U; walk += 1) check_near(&place);
+        }
+        bracket_items_close(&self);
+    }
+}
+
 static void walks_as_the_list(void) {
     for (uint64_t seed = 1; seed <= 6; seed += 1) {
         bracket_items_open(&self, ITEMS_MAX * 2U, seed * 131U);
@@ -188,6 +220,7 @@ static void a_walk_looks_at_little(void) {
 int main(void) {
     static const test_case cases[] = {
         TEST_CASE(walks_as_the_list),
+        TEST_CASE(walks_near_the_one_before),
         TEST_CASE(walks_over_nested_ones),
         TEST_CASE(a_walk_looks_at_little),
     };

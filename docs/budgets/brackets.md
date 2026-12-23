@@ -53,6 +53,7 @@ reads all the brackets once, and the next ones a few nodes, unless the edit chan
 | A line | `line_bytes_max` (64 KiB) | A line is copied to look for its brackets. A longer one has none, as in the editor |
 | What the languages say | 56 bytes for each text of brackets, and 40 for each language | Which ones open, which ones close them, and with which letters they start |
 | The stack of a walk | 150 × 16 bytes, three times | The brackets that are open |
+| The last question | 912 bytes | The brackets that were open there. A key and its frame ask several times near the same place, and only the first one walks from the start. An edit before it forgets it |
 | Lines that wait to be read again | 64 × 8 bytes | With more ranges, the two that are closest are one |
 | The selections of a command | `cursors_max` × 16 bytes, one for each editor | They are worked out before the first one changes |
 

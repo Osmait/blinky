@@ -13,6 +13,7 @@
 #include <stdint.h>
 
 #define WALK_NODE_NONE UINT32_MAX
+#define WALK_STEPS_NEAR 200U // Two leaves. With more, the next question starts from this one.
 
 bk_bracket_walk bk_bracket_walk_start(bk_bracket_tree *tree) {
     BK_ASSERT(tree->levels > 0);
@@ -24,6 +25,52 @@ bk_bracket_walk bk_bracket_walk_start(bk_bracket_tree *tree) {
     walk.steps = 0;
     walk.path = bk_bracket_tree_seek(tree, 1U);
     walk.is_end = bk_bracket_path_is_end(tree, &walk.path);
+    return walk;
+}
+
+// From where the last question was, or from the start if some bracket before it changed.
+static bk_bracket_walk walk_resume(bk_bracket_tree *tree) {
+    const bk_bracket_near *near = &tree->near;
+    BK_ASSERT(near->key > 0);
+    BK_ASSERT(near->depth <= BK_BRACKETS_DEPTH_MAX);
+    const bk_bracket_path path = bk_bracket_tree_seek(tree, near->key);
+    // Without room, the last items of the tree go.
+    if (path.before != near->before) return bk_bracket_walk_start(tree);
+    bk_bracket_rest_settle(tree);
+    bk_bracket_walk walk;
+    walk.tree = tree;
+    walk.depth = near->depth;
+    walk.steps = 0;
+    walk.path = path;
+    walk.is_end = bk_bracket_path_is_end(tree, &path);
+    for (uint32_t index = 0; index < near->depth; index += 1) {
+        walk.opens[index] = (bk_bracket_left){
+            .node = WALK_NODE_NONE, .before = near->keys[index], .kind = near->kinds[index]};
+    }
+    return walk;
+}
+
+static void walk_keep(const bk_bracket_walk *walk, uint32_t key) {
+    bk_bracket_near *near = &walk->tree->near;
+    BK_ASSERT(key > walk->path.before);
+    BK_ASSERT(walk->depth <= BK_BRACKETS_DEPTH_MAX);
+    near->key = key;
+    near->before = walk->path.before;
+    near->depth = walk->depth;
+    for (uint32_t index = 0; index < walk->depth; index += 1) {
+        near->keys[index] = bk_bracket_left_key(walk, index);
+        near->kinds[index] = walk->opens[index].kind;
+    }
+}
+
+bk_bracket_walk bk_bracket_walk_start_near(bk_bracket_tree *tree, uint32_t key) {
+    BK_ASSERT(key > 0);
+    BK_ASSERT(tree->levels > 0);
+    const bool is_after = tree->near.key > 0 && tree->near.key <= key;
+    bk_bracket_walk walk = is_after ? walk_resume(tree) : bk_bracket_walk_start(tree);
+    (void)bk_bracket_walk_to(&walk, &(bk_bracket_goal){.key = key});
+    // A screen asks for its start and for the cursor: the first one has to stay.
+    if (!is_after || walk.steps > WALK_STEPS_NEAR) walk_keep(&walk, key);
     return walk;
 }
 

@@ -34,12 +34,10 @@ static bk_bracket_at find_at(const bk_bracket_pairs *pairs, uint32_t key, uint32
 static bk_bracket_walk find_near(bk_bracket_pairs *pairs, uint32_t byte) {
     BK_ASSERT(byte < UINT32_MAX);
     bk_bracket_pairs_ready(pairs);
-    bk_bracket_walk walk = bk_bracket_walk_start(&pairs->tree);
     const uint32_t key = byte + 1U;
     BK_ASSERT(pairs->text_max > 0);
-    const bk_bracket_goal goal = {.key = key > pairs->text_max ? key - pairs->text_max : 1U};
-    (void)bk_bracket_walk_to(&walk, &goal);
-    return walk;
+    const uint32_t near = key > pairs->text_max ? key - pairs->text_max : 1U;
+    return bk_bracket_walk_start_near(&pairs->tree, near);
 }
 
 // How many of the first open brackets have the same text as a kind.
@@ -464,8 +462,7 @@ bool bk_bracket_find_previous(bk_bracket_pairs *pairs, uint32_t place, bk_bracke
         BK_ASSERT(before < key_last);
         bool is_found = false;
         if (leaf->height > 0 || bk_bracket_rest_count(leaf) > 0) {
-            bk_bracket_walk walk = bk_bracket_walk_start(&pairs->tree);
-            (void)bk_bracket_walk_to(&walk, &(bk_bracket_goal){.key = before + 1U});
+            bk_bracket_walk walk = bk_bracket_walk_start_near(&pairs->tree, before + 1U);
             while (!walk.is_end) {
                 const bk_bracket_step step = bk_bracket_walk_step(&walk);
                 if (step.key > key_last) break;
