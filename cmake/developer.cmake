@@ -244,6 +244,8 @@ else()
   blinky_test(diff_words_test tests/features/diff_words_test.c ${world})
   blinky_test(diff_refine_test tests/features/diff_refine_test.c ${world})
   target_link_libraries(diff_join_test PRIVATE m) # Its formula is compared with `pow`.
+  blinky_test(fuzzy_test tests/features/fuzzy_test.c)
+  blinky_test(fuzzy_text_test tests/features/fuzzy_text_test.c)
   blinky_test(vertical_test tests/view/vertical_test.c tools/json/json.c tests/text/app.c
     tests/text/document_check.c)
   target_include_directories(vertical_test PRIVATE tools/json)
@@ -430,6 +432,8 @@ else()
   target_include_directories(replace_replay PRIVATE tools/json)
   blinky_test(finding_replay tests/parity/finding_replay.c tools/json/json.c ${app})
   target_include_directories(finding_replay PRIVATE tools/json)
+  blinky_test(fuzzy_replay tests/parity/fuzzy_replay.c tools/json/json.c)
+  target_include_directories(fuzzy_replay PRIVATE tools/json)
 
   # What is done of Monaco, and a file that breaks each rule about it.
   blinky_program(ledger tools/ledger/main.c tools/json/json.c)
