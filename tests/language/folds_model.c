@@ -1053,8 +1053,14 @@ static void model_options(folds_model *self, folds_source *from) {
     if (chosen_option == 5) options.opens_after_end = !options.opens_after_end;
     if (chosen_option > 5) {
         const uint32_t language = pick(from, 3);
-        self->rules = heads_rules(language, 1U + pick(from, 8));
+        const bk_indents_rules rules = heads_rules(language, 1U + pick(from, 8));
+        const bool is_same = rules.languages == self->rules.languages &&
+                             rules.language == self->rules.language &&
+                             rules.tab_size == self->rules.tab_size;
+        self->rules = rules;
         bk_indents_rules_set(&self->indents, &self->rules);
+        // With the same ones nothing happens, as in Monaco.
+        if (is_same) return;
         self->is_stale = true;
         self->has_given = false;
         return;
