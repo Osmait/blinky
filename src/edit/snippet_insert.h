@@ -49,6 +49,12 @@ bk_result bk_snippet_from_cursors(
 /// BK_INVALID if two of them overlap.
 bk_result bk_snippet_from_edits(bk_editor *editor, const bk_snippet_insert *insert);
 
+/// What it would write at the first cursor and what it would write over, and nothing changes. A
+/// variable has only its text by default, as in what Monaco shows of a proposal. BK_LIMIT_REACHED
+/// if there is no room, and `bytes` has what the text needs if it is only the one of the caller.
+bk_result bk_snippet_preview(bk_editor *editor, const bk_snippet_insert *insert,
+    bk_selection *range, uint8_t *text, uint32_t text_bytes_max, uint32_t *bytes);
+
 /// `normalizeIndentation` of some whitespace of the room and a line, at the end of the text of the
 /// room.
 void bk_snippet_put_line(

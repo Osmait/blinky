@@ -3,6 +3,7 @@
 #pragma once
 
 #include "base/result.h"
+#include "edit/cursor.h"
 #include "edit/editor.h"
 #include "edit/snippet_variables.h"
 #include "features/completion_list.h"
@@ -44,6 +45,12 @@ typedef struct bk_completion_accepted {
 /// does not call `bk_completion_did` after it.
 bk_completion_accepted bk_completion_accept_one(
     bk_completion *self, const bk_completion_accept *accept);
+
+/// What accepting one would write over and write at the main cursor, without its other edits, to
+/// show it before. Nothing changes. BK_LIMIT_REACHED if it does not fit, and `bytes` has what it
+/// needs if it is only the room of the caller.
+bk_result bk_completion_preview(bk_completion *self, const bk_completion_accept *accept,
+    bk_selection *range, uint8_t *text, uint32_t text_bytes_max, uint32_t *bytes);
 
 /// Before a text is typed. With `commits`, the letters that accept the one that is selected
 /// (`commitCharacters`), it answers whether the app has to accept it first, with `is_commit`.

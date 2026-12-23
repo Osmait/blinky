@@ -89,6 +89,17 @@ bk_suggestion_edit bk_suggestions_edit(const bk_suggestions *self, uint32_t at);
 bool bk_suggestions_is_visible(
     const bk_suggestions *self, const bk_reader *reader, uint32_t at, bk_byte cursor);
 
+/// `singleTextRemoveCommonPrefix`: an edit without what the text has already at its start, looking
+/// only up to `end`.
+bk_suggestion_edit bk_suggestion_unprefix(
+    const bk_reader *reader, const bk_suggestion_edit *edit, bk_byte end);
+
+/// `_computeAugmentation`: the first one that goes on from what accepting a proposal of a list
+/// would write, which comes without what the text has already. It answers where it is in the list,
+/// with what it writes without that too, or BK_INDEX_NONE.
+uint32_t bk_suggestions_behind(const bk_suggestions *self, const bk_reader *reader,
+    const bk_suggestion_edit *proposal, bk_suggestion_edit *edit);
+
 typedef struct bk_suggestions_seen {
     uint32_t at;    // In the list, or BK_INDEX_NONE if there is none.
     uint32_t index; // Among the ones that can be seen.

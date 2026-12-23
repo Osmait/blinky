@@ -19,4 +19,7 @@ The tests of cursors take their state from `parity/recorded/cursor-states.tsv`: 
 `played` or why it did not play it. The replay fails when that file is not what it plays; `BLINKY_REPLAY_STATES=path`
 writes it again. The ones with wrapping, folds, hints or a screen say `played by rows`, and they are of phase 3.
 
+`parity/lsp.json` has the methods of the Language Server Protocol, from the official package of version 3.18.
+`oracle/lsp.mjs` writes it, with `modules/lsp/methods.h`.
+
 To see how it goes: `build/check/ledger . parity/ledger.json`.

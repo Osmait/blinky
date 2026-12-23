@@ -2468,6 +2468,14 @@ typedef struct blk_completion_accepted {
 blk_result blk_completion_accept_one(blk_completion *completion,
     const blk_completion_accept *accept, blk_completion_accepted *accepted);
 
+// What accepting one would write at the main cursor, without its other edits, to show it before.
+// The variables of a snippet have only their text by default. `flags` is zero or
+// BLK_ACCEPT_OTHER_MODE. The text goes to `text`, and `edit` says the rest. BLK_LIMIT_REACHED if it
+// does not fit, and `edit->text_bytes` is what it needs, or zero if it is the editor who has no
+// room.
+blk_result blk_completion_preview(blk_completion *completion, uint32_t at, uint32_t flags,
+    uint8_t *text, uint64_t text_bytes_max, blk_edit *edit);
+
 // Which one takes the place of the last one that was accepted with BLK_ACCEPT_WITH_OTHERS.
 blk_result blk_completion_other(blk_completion *completion, uint32_t is_next, uint32_t *at);
 
@@ -2689,11 +2697,13 @@ typedef struct blk_suggestions_options {
     uint32_t size; // sizeof(blk_suggestions_options)
     uint32_t mode;
     blk_allocator allocator;
-    blk_editor *editor;      // It lives longer.
-    uint32_t count_max;      // 64.
-    uint32_t text_bytes_max; // Of all of them: 256 KiB.
-    uint32_t parts_max;      // Of one of them: 256.
-    uint32_t reserved;       // Zero.
+    blk_editor *editor;          // It lives longer.
+    uint32_t count_max;          // 64.
+    uint32_t text_bytes_max;     // Of all of them: 256 KiB.
+    uint32_t parts_max;          // Of one of them: 256.
+    uint32_t edits_max;          // Of `others`, when one is accepted: 64.
+    uint32_t proposal_bytes_max; // Of the text of `blk_suggestions_behind`: 16 KiB.
+    uint32_t reserved;           // Zero.
 } blk_suggestions_options;
 
 // **Allocates**, once. A zero in a limit is the number that its comment says. BLK_LIMIT_REACHED if
@@ -2705,7 +2715,7 @@ void blk_suggestions_destroy(blk_suggestions *suggestions);
 typedef struct blk_suggestion {
     uint64_t start; // What it replaces, of the text as it is now.
     uint64_t end;
-    blk_piece text;    // Copied.
+    blk_piece text;    // Copied. Its line breaks are only `\n`.
     uint32_t id;       // Never the one of another list. Not UINT32_MAX.
     uint32_t reserved; // Zero.
 } blk_suggestion;
@@ -2720,8 +2730,10 @@ blk_result blk_suggestions_set(
     blk_suggestions *suggestions, const blk_suggestion *list, uint32_t count, uint32_t flags);
 
 typedef struct blk_ghost_part {
-    uint64_t place; // Of the document.
-    blk_piece text; // Until the next call about these suggestions or their document.
+    uint64_t place;      // Of the document.
+    blk_piece text;      // Until the next call about these suggestions or their document.
+    uint32_t is_further; // With `blk_suggestions_behind`: more than its proposal would write.
+    uint32_t reserved;
 } blk_ghost_part;
 
 typedef struct blk_suggestions_state {
@@ -2742,14 +2754,86 @@ blk_result blk_suggestions_state_get(
 // The next one or the one before, around the ends.
 void blk_suggestions_select(blk_suggestions *suggestions, uint32_t is_next);
 
+// While a list of proposals is open, only a suggestion that goes on from what the proposal that is
+// selected would write is seen, and that is what is accepted (`suggestWidgetInlineCompletions`).
+// `blk_completion_preview` says what it would write. With `is_preview`, the proposal is seen also
+// alone (`suggest.preview`), and accepting it is of its list. `mode` is `suggest.previewMode`.
+//
+// The app says it again after each change of the text or of the list, and NULL when it closes.
+// After a change nothing is seen until then. BLK_LIMIT_REACHED if its text does not fit, and then
+// nothing is seen either.
+blk_result blk_suggestions_behind(
+    blk_suggestions *suggestions, const blk_edit *proposal, uint32_t mode, uint32_t is_preview);
+
 #define BLK_SUGGESTIONS_ALL 0U
 #define BLK_SUGGESTIONS_WORD 1U // The next word of it.
 #define BLK_SUGGESTIONS_LINE 2U
 
 // Writes it at every cursor with the same text around it, and the other cursors go away. All of it
 // clears the list. In one group of undo. BLK_NOTHING_TO_DO if none is painted.
-blk_result blk_suggestions_accept(
-    blk_suggestions *suggestions, uint32_t part, blk_editor_answer *answer);
+//
+// `others` are its `additionalTextEdits`, such as an import, in the text as it is now. They are
+// written only if nothing of it is left. BLK_INVALID, and nothing changes, if one of them overlaps.
+blk_result blk_suggestions_accept(blk_suggestions *suggestions, uint32_t part,
+    const blk_edit *others, uint32_t others_count, blk_editor_answer *answer);
+
+// Suggested edits ---------------------------------------------------------------------------------
+
+// An edit that a source suggests anywhere in the text, that may take out what is there: the inline
+// edits of Monaco. It is cut in the pieces that really change, which follow what is typed. Doing a
+// part of one by hand leaves the rest of it. Any other change that touches a piece drops them all,
+// and so do 20 commands without any of it. The app asks its sources, and paints.
+typedef struct blk_next_edit blk_next_edit;
+
+typedef struct blk_next_edit_options {
+    uint32_t size;     // sizeof(blk_next_edit_options)
+    uint32_t reserved; // Zero.
+    blk_allocator allocator;
+    blk_editor *editor;      // It lives longer.
+    uint32_t pieces_max;     // 256.
+    uint32_t text_bytes_max; // Of what it takes out, and of what it writes: 64 KiB.
+    uint32_t lines_max;      // The same: 2,048.
+    uint32_t reserved_more;  // Zero.
+} blk_next_edit_options;
+
+// **Allocates**, three times. A zero in a limit is the number that its comment says.
+// BLK_LIMIT_REACHED if too many objects follow the document.
+blk_result blk_next_edit_create(const blk_next_edit_options *options, blk_next_edit **next_edit);
+void blk_next_edit_destroy(blk_next_edit *next_edit);
+
+// In the place of the one that there was. NULL only clears it. BLK_NOTHING_TO_DO if it changes
+// nothing, and BLK_LIMIT_REACHED if it does not fit. In both cases there is none.
+blk_result blk_next_edit_set(blk_next_edit *next_edit, const blk_suggestion *edit);
+
+typedef struct blk_next_edit_state {
+    uint32_t size;          // sizeof(blk_next_edit_state)
+    uint32_t pieces_count;  // Zero without an edit.
+    const blk_edit *pieces; // In order. Until the next call about it or about its document.
+    uint32_t is_near;       // The main cursor is in its lines, or in the line before or after them.
+    uint32_t is_typed;      // The last command did a part of it.
+} blk_next_edit_state;
+
+blk_result blk_next_edit_state_get(blk_next_edit *next_edit, blk_next_edit_state *state);
+
+// Writes all the pieces, in one group of undo, and leaves one cursor after the last one.
+blk_result blk_next_edit_accept(blk_next_edit *next_edit, blk_editor_answer *answer);
+
+typedef struct blk_rename_guess {
+    uint32_t size; // sizeof(blk_rename_guess)
+    uint32_t names_count;
+    uint64_t place;     // Of the old name, to ask a server for the rename.
+    blk_piece name_old; // The texts and the edits live until the next call about this object.
+    blk_piece name_new;
+    const blk_edit *names;  // The places of the edit where the name changes.
+    const blk_edit *others; // What else it does.
+    uint32_t others_count;
+    uint32_t reserved;
+} blk_rename_guess;
+
+// Whether an edit is really another name for something, as `renameSymbolProcessor` of Monaco. It
+// needs the colours of its lines. BLK_NOTHING_TO_DO if it is not.
+blk_result blk_next_edit_rename(
+    blk_next_edit *next_edit, const blk_suggestion *edit, blk_rename_guess *guess);
 
 // Echoes ------------------------------------------------------------------------------------------
 

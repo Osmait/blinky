@@ -40,6 +40,10 @@ typedef struct bk_accept_edits {
     bool is_whole; // Nothing of it is left to write.
 } bk_accept_edits;
 
+/// Fills `ends` and `order` for its edits. With `is_trimmed`, each one goes before what was the
+/// same already at the end of its edit.
+void bk_suggestion_ends(const bk_reader *reader, bk_accept_edits *accepted, bool is_trimmed);
+
 /// False if nothing of it is painted, and then nothing is accepted.
 bool bk_suggestion_accept(const bk_reader *reader, const bk_accept_question *question,
     bk_letter_diff *diff, bk_ghost_parts *parts, bk_accept_edits *accepted);

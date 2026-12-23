@@ -1,0 +1,119 @@
+#include "lsp/json.h"
+
+#include "test.h"
+
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+#include <string.h>
+
+#define NODES_MAX 1000U
+#define TEXT_BYTES_MAX 4096U
+
+static bk_json_node nodes[NODES_MAX];
+static uint8_t text[TEXT_BYTES_MAX];
+
+static bk_json json_from(const char *from) {
+    const uint32_t bytes = (uint32_t)strlen(from);
+    TEST_CHECK(bytes <= TEXT_BYTES_MAX);
+    for (uint32_t at = 0; at < bytes; at += 1) text[at] = (uint8_t)from[at];
+    return (bk_json){.text = text, .text_bytes = bytes, .nodes = nodes, .nodes_max = NODES_MAX};
+}
+
+static void what_is_json_and_what_is_not(void) {
+    static const char *const good[] = {"0", "-0", "1.5e+3", "1E9", " [ ] ", "{}", "[1,[2,[]],{}]",
+        "{\"a\":{\"b\":[null,true,false]}}", "\"\\u00f1\\\\\\\"\"", "\"\"", "[[],[]]", "\n1\t",
+        "\"\x7F\"", "{\"a\":1,\"a\":2}"};
+    static const char *const bad[] = {"", " ", "01", "1.", ".5", "-", "1e", "+1", "[1,]", "[,1]",
+        "[1 2]", "{\"a\"}", "{\"a\":}", "{\"a\":1,}", "{a:1}", "{1:1}", "\"", "\"\\x\"",
+        "\"\\u12g4\"", "\"\n\"", "tru", "nul", "[", "]", "[}", "{]", "1 1", "[1]]", "'a'", "\"\\",
+        "\"\\ud800\\u12\"", "\"\xFF\"", "\"\xC3\"", "\"\xED\xA0\x80\"", "12345678\n\"1234567"};
+    for (uint32_t index = 0; index < sizeof(good) / sizeof(good[0]); index += 1) {
+        bk_json value = json_from(good[index]);
+        TEST_CHECK(bk_json_read(&value) == BK_JSON_OK);
+        TEST_CHECK(value.nodes[0].next == value.nodes_count);
+    }
+    for (uint32_t index = 0; index < sizeof(bad) / sizeof(bad[0]); index += 1) {
+        bk_json value = json_from(bad[index]);
+        TEST_CHECK(bk_json_read(&value) == BK_JSON_WRONG);
+    }
+}
+
+static void strings_lose_their_escapes(void) {
+    static const struct {
+        const char *json;
+        const char *text;
+    } list[] = {
+        {"\"plain letters, more than eight\"", "plain letters, more than eight"},
+        {"\"\\b\\f\\n\\r\\t\\/\\\\\\\"\"", "\b\f\n\r\t/\\\""},
+        {"\"a\\u00f1b\\u20ACc\"", "a\xC3\xB1"
+                                  "b\xE2\x82\xAC"
+                                  "c"},
+        {"\"\\ud83d\\ude00!\"", "\xF0\x9F\x98\x80!"},
+        // Halves that are alone, and one before a letter that is not its other half.
+        {"\"\\ude00\"", "\xEF\xBF\xBD"},
+        {"\"\\ud83dx\"", "\xEF\xBF\xBDx"},
+        {"\"\\ud83d\\n\"", "\xEF\xBF\xBD\n"},
+        {"\"\\ud83d\\u0041\"", "\xEF\xBF\xBD"
+                               "A"},
+        {"\"\\ud83d\\ud83d\\ude00\"", "\xEF\xBF\xBD\xF0\x9F\x98\x80"},
+        {"\"12345678901234\\n12345678901234\xC3\xB1\"", "12345678901234\n12345678901234\xC3\xB1"},
+    };
+    for (uint32_t index = 0; index < sizeof(list) / sizeof(list[0]); index += 1) {
+        bk_json value = json_from(list[index].json);
+        TEST_CHECK(bk_json_read(&value) == BK_JSON_OK);
+        TEST_CHECK(nodes[0].count == strlen(list[index].text));
+        TEST_CHECK(bk_json_is_text(&value, 0, list[index].text));
+    }
+    // A key with escapes is the same key.
+    bk_json value = json_from("{\"m\\u0065thod\":\"a\\u0000b\"}");
+    TEST_CHECK(bk_json_read(&value) == BK_JSON_OK);
+    const uint32_t method = bk_json_member(&value, 0, "method");
+    TEST_CHECK(method != BK_JSON_NONE && nodes[method].count == 3);
+    TEST_CHECK(!bk_json_is_text(&value, method, "a"));
+}
+
+// As the ranges of `selectionRange`, each one inside of its parent.
+static void very_deep(void) {
+    char deep[1601];
+    for (size_t depth = 799; depth <= 800; depth += 1) {
+        (void)memset(deep, '[', depth);
+        (void)memset(&deep[depth], ']', depth);
+        deep[2U * depth] = '\0';
+        bk_json value = json_from(deep);
+        value.nodes_max = 799;
+        TEST_CHECK(bk_json_read(&value) == (depth == 799 ? BK_JSON_OK : BK_JSON_LARGE));
+    }
+}
+
+static void values_are_found(void) {
+    bk_json value = json_from("{\"one\":[10,[20,21],-30],\"two\":{\"one\":1.5},\"three\":\"x\","
+                              "\"max\":9223372036854775807,\"none\":[],\"two\":3}");
+    TEST_CHECK(bk_json_read(&value) == BK_JSON_OK);
+    int64_t number = 0;
+    uint32_t item = bk_json_first(&value, bk_json_member(&value, 0, "one"));
+    TEST_CHECK(bk_json_integer(&value, item, &number) && number == 10);
+    item = nodes[item].next;
+    TEST_CHECK(bk_json_is(&value, item, BK_JSON_ARRAY) && nodes[item].count == 2);
+    item = nodes[item].next;
+    TEST_CHECK(bk_json_integer(&value, item, &number) && number == -30);
+    const uint32_t two = bk_json_member(&value, 0, "two");
+    TEST_CHECK(!bk_json_integer(&value, bk_json_member(&value, two, "one"), &number));
+    TEST_CHECK(bk_json_is_text(&value, bk_json_member(&value, 0, "three"), "x"));
+    TEST_CHECK(!bk_json_integer(&value, bk_json_member(&value, 0, "max"), &number));
+    TEST_CHECK(bk_json_first(&value, bk_json_member(&value, 0, "none")) == BK_JSON_NONE);
+    // What is not there has nothing inside.
+    const uint32_t nothing = bk_json_member(&value, bk_json_member(&value, 0, "four"), "one");
+    TEST_CHECK(nothing == BK_JSON_NONE && bk_json_first(&value, nothing) == BK_JSON_NONE);
+    TEST_CHECK(!bk_json_is_text(&value, nothing, ""));
+}
+
+int main(void) {
+    static const test_case cases[] = {
+        TEST_CASE(what_is_json_and_what_is_not),
+        TEST_CASE(strings_lose_their_escapes),
+        TEST_CASE(very_deep),
+        TEST_CASE(values_are_found),
+    };
+    return test_run(cases, sizeof(cases) / sizeof(cases[0]));
+}

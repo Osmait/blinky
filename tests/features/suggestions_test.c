@@ -335,6 +335,76 @@ static void whole_lines(void) {
     scene_close();
 }
 
+// `removeCommonPrefixAndSuffix`: "preserves surrogate pairs around the changed text".
+static void whole_letters(void) {
+    scene_open("\xF0\x9F\x98\x80"
+               "abc\xF0\x9D\x84\x9E",
+        0);
+    const bk_reader reader = bk_document_reader(own.document);
+    const char *text = "\xF0\x9F\x98\x80"
+                       "axc\xF0\x9D\x84\x9E";
+    const bk_suggestion_edit edit = {
+        .start = {0}, .end = {11}, .text = {.text = (const uint8_t *)text, .size = 11}};
+    const bk_suggestion_edit small = bk_suggestion_trim(&reader, &edit);
+    TEST_CHECK(small.start.at == 5 && small.end.at == 6);
+    TEST_CHECK(small.text.size == 1 && small.text.text[0] == 'x');
+    scene_close();
+}
+
+// `matchesSubString` of `filters.test.ts`, which only `inlineCompletionIsVisible` uses in the
+// editor: the letters after the cursor are in what is suggested, in order.
+static void letters_after_the_cursor(void) {
+    static const struct {
+        const char *there;
+        const char *wanted;
+        bool agrees;
+    } list[] = {{"cmm", "cancelAnimationFrame()", true}, {"abc", "abcabc", true},
+        {"abc", "aaabbbccc", true}, {"abc", "acb", false},
+        {"aaaaaaaaaaaaaaaaaaaax", "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa", false}};
+    for (uint32_t index = 0; index < sizeof(list) / sizeof(list[0]); index += 1) {
+        scene_open(list[index].there, 0);
+        const bk_reader reader = bk_document_reader(own.document);
+        const bk_suggestion_edit edit = {.start = {0},
+            .end = {(uint32_t)strlen(list[index].there)},
+            .text = {.text = (const uint8_t *)list[index].wanted,
+                .size = (uint32_t)strlen(list[index].wanted)}};
+        TEST_CHECK(bk_suggestion_agrees(&reader, &edit, (bk_byte){0}) == list[index].agrees);
+        scene_close();
+    }
+}
+
+static uint32_t behind(uint32_t start, uint32_t end, const char *proposal, const char *expected) {
+    const bk_reader reader = bk_document_reader(own.document);
+    const bk_suggestion_edit whole = {.start = {start},
+        .end = {end},
+        .text = {.text = (const uint8_t *)proposal, .size = (uint32_t)strlen(proposal)}};
+    const bk_suggestion_edit edit = bk_suggestion_unprefix(&reader, &whole, whole.end);
+    bk_suggestion_edit found = edit;
+    const uint32_t at = bk_suggestions_behind(&own.list, &reader, &edit, &found);
+    if (at == BK_INDEX_NONE) return at;
+    TEST_CHECK(found.text.size == strlen(expected));
+    TEST_CHECK(memcmp(found.text.text, expected, found.text.size) == 0);
+    return at;
+}
+
+// `_computeAugmentation`.
+static void behind_a_list(void) {
+    static const char *const texts[] = {"foobar", "foobiz(1)", "foobiz(2)"};
+    scene_open("foo;", 3);
+    answer(false, texts, 3, 3);
+    TEST_CHECK(behind(0, 3, "foobiz", "biz(1)") == 1);
+    TEST_CHECK(behind(0, 3, "foobuz", "") == BK_INDEX_NONE);
+    // It writes over more than the suggestions do.
+    TEST_CHECK(behind(0, 4, "foobiz", "") == BK_INDEX_NONE);
+    // The text has all of the proposal already.
+    TEST_CHECK(behind(0, 3, "foo", "bar") == 0);
+    // The one that the person chose is before the others.
+    own.list.selected = own.list.items[2].id;
+    TEST_CHECK(behind(0, 3, "foobiz", "biz(2)") == 2);
+    TEST_CHECK(behind(0, 3, "foobar", "bar") == 0);
+    scene_close();
+}
+
 // It has room for three, and for 256 bytes.
 static void too_many(void) {
     static const char *const texts[] = {"foo1", "foo2", "foo3"};
@@ -358,6 +428,9 @@ static void too_many(void) {
 int main(void) {
     static const test_case cases[] = {
         TEST_CASE(typing_agrees),
+        TEST_CASE(whole_letters),
+        TEST_CASE(letters_after_the_cursor),
+        TEST_CASE(behind_a_list),
         TEST_CASE(deleting),
         TEST_CASE(next_and_previous),
         TEST_CASE(chosen_stays),

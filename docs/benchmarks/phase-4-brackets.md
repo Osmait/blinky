@@ -17,6 +17,8 @@ program. Microseconds, p50 / p99.
 | The brackets of 60 lines, with their levels | 6.1 / 13 | 9.1 / 17 | 6.1 / 58 |
 | The guides of 60 lines, of every pair | 85 / 164 | 111 / 301 | 126 / 308 |
 
+Since `9b1119a`, measured the same way that day, the guides read less of the text: 78 / 152 in 1 MiB of TypeScript.
+
 The worst `}` in 100 MiB took 10 ms in TypeScript and 5 ms in C. Opening 100 MiB takes 3.6 s
 of colours alone and 5.0 s with the brackets in TypeScript, and 3.2 and 4.5 s in C. It is done in small steps, and not
 before the first frame. The tree uses 24.6 and 12.0 MiB, and reserves 134.7. Nothing is allocated after the creation.

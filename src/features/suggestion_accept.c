@@ -102,8 +102,7 @@ static bk_spot spot_past(bk_spot spot, const uint8_t *text, uint32_t bytes) {
     return spot;
 }
 
-// Each cursor goes after what it wrote, without what was the same at the end of it.
-static void ends_find(const bk_reader *reader, bk_accept_edits *accepted) {
+void bk_suggestion_ends(const bk_reader *reader, bk_accept_edits *accepted, bool is_trimmed) {
     BK_ASSERT(accepted->count > 0);
     BK_ASSERT(accepted->order != NULL);
     for (uint32_t index = 0; index < accepted->count; index += 1) accepted->order[index] = index;
@@ -120,7 +119,8 @@ static void ends_find(const bk_reader *reader, bk_accept_edits *accepted) {
                                 start.column >= last_old.column;
         start.column = is_in_line ? start.column - last_old.column + last_new.column : start.column;
         start.line.at = start.line.at - last_old.line.at + last_new.line.at;
-        const uint32_t cut = own.start.at - edit->start.at + own.text.size;
+        const uint32_t part = own.start.at - edit->start.at + own.text.size;
+        const uint32_t cut = is_trimmed ? part : edit->text.size;
         accepted->ends[accepted->order[index]] = spot_past(start, edit->text.text, cut);
         last_new = spot_past(start, edit->text.text, edit->text.size);
         last_old = spot_find(reader, edit->end);
@@ -157,6 +157,6 @@ bool bk_suggestion_accept(const bk_reader *reader, const bk_accept_question *que
         if (is_whole && !is_painted(reader, question, next, index, diff, parts)) continue;
         accepted->count += 1;
     }
-    ends_find(reader, accepted);
+    bk_suggestion_ends(reader, accepted, true);
     return true;
 }

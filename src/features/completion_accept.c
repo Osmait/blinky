@@ -332,6 +332,21 @@ static void accept_after(bk_completion *self, const bk_completion_accept *accept
     }
 }
 
+bk_result bk_completion_preview(bk_completion *self, const bk_completion_accept *accept,
+    bk_selection *range, uint8_t *text, uint32_t text_bytes_max, uint32_t *bytes) {
+    BK_ASSERT(accept->at < self->model.shown_count);
+    const uint32_t item = bk_completion_model_item(&self->model, accept->at);
+    const bk_completion_item *one = &self->list.items[item];
+    *bytes = 0;
+    if (one->insert_bytes > self->insert_bytes_max) return BK_LIMIT_REACHED;
+    bk_snippet_insert insert = {
+        .is_keeping_blanks = (one->flags & BK_COMPLETION_KEEPS_BLANKS) != 0};
+    accept_range(self, accept, one, &insert);
+    insert.text = accept_text(self, item);
+    BK_ASSERT(insert.edits == NULL);
+    return bk_snippet_preview(self->editor, &insert, range, text, text_bytes_max, bytes);
+}
+
 bk_completion_accepted bk_completion_accept_one(
     bk_completion *self, const bk_completion_accept *accept) {
     bk_document *document = self->editor->document;

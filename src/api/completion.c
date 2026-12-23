@@ -10,6 +10,8 @@
 #include "base/memory.h"
 #include "base/result.h"
 #include "base/tree_nodes.h"
+#include "base/units.h"
+#include "edit/cursor.h"
 #include "edit/editor.h"
 #include "edit/snippet_variables.h"
 #include "edit/tokens.h"
@@ -670,6 +672,36 @@ blk_result blk_completion_accept_one(blk_completion *completion,
     }
     BK_ASSERT(self->inside.selected == BK_INDEX_NONE || self->inside.model.shown_count > 0);
     return bk_api_result(done.done.result);
+}
+
+static uint64_t completion_byte(const bk_reader *reader, bk_spot spot) {
+    const bk_line_bytes line = bk_reader_line(reader, spot.line);
+    BK_ASSERT(line.start <= line.end);
+    BK_ASSERT(spot.column <= line.end - line.start);
+    return (uint64_t)line.start + spot.column;
+}
+
+blk_result blk_completion_preview(blk_completion *completion, uint32_t at, uint32_t flags,
+    uint8_t *text, uint64_t text_bytes_max, blk_edit *edit) {
+    api_completion *self = completion_of(completion);
+    BK_ASSERT(edit != NULL);
+    if ((flags & ~BLK_ACCEPT_OTHER_MODE) != 0) return BLK_INVALID;
+    if (text == NULL && text_bytes_max > 0) return BLK_INVALID;
+    if (self->inside.editor->is_in_sequence) return BLK_BUSY;
+    if (at >= shown_count(&self->inside)) return BLK_INVALID;
+    const uint32_t room = text_bytes_max < UINT32_MAX ? (uint32_t)text_bytes_max : UINT32_MAX;
+    bk_selection range = {.anchor = {.column = 0}};
+    uint32_t bytes = 0;
+    const bk_completion_accept accept = {.at = at, .is_other_mode = flags != 0};
+    const bk_result result = bk_completion_preview(
+        &self->inside, &accept, &range, text, room, &bytes);
+    *edit = (blk_edit){.text = text, .text_bytes = bytes};
+    if (result != BK_OK) return bk_api_result(result);
+    const bk_reader reader = bk_document_reader(self->inside.editor->document);
+    edit->start = completion_byte(&reader, range.anchor);
+    edit->end = completion_byte(&reader, range.place);
+    BK_ASSERT(edit->start <= edit->end);
+    return BLK_OK;
 }
 
 blk_result blk_completion_other(blk_completion *completion, uint32_t is_next, uint32_t *at) {

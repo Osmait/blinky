@@ -386,6 +386,50 @@ bk_result bk_snippet_from_cursors(
     return insert_result(&self);
 }
 
+// The insertion of one snippet at the first cursor, up to its text in the room.
+static uint32_t preview_tree(insertion *self, bk_selection *range) {
+    const bk_snippet_insert *insert = self->insert;
+    const bk_selection selection = bk_cursor_selection(&self->editor->cursors.cursors[0]);
+    const bk_spot place = selection.place;
+    BK_ASSERT(insert->edits == NULL);
+    self->before = insert_text_between(
+        self, insert_units(self->moves, place, insert->units_before, false), place);
+    self->after = insert_text_between(
+        self, place, insert_units(self->moves, place, insert->units_after, true));
+    *range = insert_range(self, selection);
+    const bk_name source = bk_slice_name(self->room, insert_clean(self->room, insert->text));
+    if (self->room->result != BK_OK) return 0;
+    const uint32_t root = bk_snippet_parse(
+        self->room, source, (bk_snippet_final){.is_inserted = true});
+    if (self->room->result != BK_OK || insert->is_keeping_blanks) return root;
+    insert_adjust(self, root, insert_leading(self, range->anchor), false, 0);
+    BK_ASSERT(self->editor->cursors.count > 0);
+    return root;
+}
+
+bk_result bk_snippet_preview(bk_editor *editor, const bk_snippet_insert *insert,
+    bk_selection *range, uint8_t *text, uint32_t text_bytes_max, uint32_t *bytes) {
+    bk_snippet_room *room = &editor->snippets.room;
+    const bk_reader reader = bk_document_reader(editor->document);
+    const bk_moves moves = {.reader = &reader, .tab_size = editor->settings.tab_size};
+    BK_ASSERT(text != NULL || text_bytes_max == 0);
+    BK_ASSERT(room->result == BK_OK);
+    const bk_snippet_mark mark = bk_snippet_room_mark(room);
+    insertion self = {.editor = editor, .room = room, .insert = insert, .moves = &moves};
+    const uint32_t root = preview_tree(&self, range);
+    bk_result result = room->result;
+    *bytes = 0;
+    if (result == BK_OK) {
+        *bytes = bk_snippet_write(room, root, NULL);
+        const bool fits = *bytes <= text_bytes_max;
+        if (fits && *bytes > 0) (void)bk_snippet_write(room, root, text);
+        result = fits ? BK_OK : BK_LIMIT_REACHED;
+    }
+    bk_snippet_room_back(room, mark);
+    BK_ASSERT(room->result == BK_OK);
+    return result;
+}
+
 // From edits -------------------------------------------------------------------------------------
 
 // The room of the executor for its own order is free until it runs, so the order of the edits goes

@@ -156,6 +156,7 @@ const byHand = {
 
 // Tests that are not as the others of their file: the end of its path, a pattern for the names, and where they are.
 const edits = 'Edits are a list with places here, and not a class: the document applies them and undo gives back the text';
+const followed = 'No edit is joined to another one: everything follows each change of the document (D15)';
 const state = 'The app compares the version of the document and the selections, which it can ask for, and the scroll is its own';
 const listener = 'Nobody hears about a change in the middle of it, so nobody can make another one there';
 const changes = 'Nobody hears about a change: the projection reads the edits of the document, and its model checks the rows after them';
@@ -209,7 +210,20 @@ const byName = [
 	['getSecondaryEdits.test.ts', /./, '5b', 'ported', 'By hand in tests/features/suggestion_accept_test.c, and suggestions_replay'],
 	// When to ask, and whom.
 	['inlineCompletions.test.ts', /telemetry|^Does not trigger|automatically|debounced|race|^Do not reuse cache|^Change hint/, 'app'],
-	['inlineCompletions.test.ts', /^Additional Text Edits$|accepting undo/, '5b', 'pending'],
+	['inlineCompletions.test.ts', /^Additional Text Edits$|accepting undo/, '5b', 'ported', 'By hand in tests/api/suggestions_test.c'],
+	['suggestWidgetModel.test.ts', /./, '5b', 'ported', 'By hand in tests/api/suggestions_test.c'],
+	['renameSymbolProcessor.test.ts', /./, '5b', 'ported', 'By hand in tests/features/rename_guess_test.c'],
+	['inlineEdits.test.ts', /Inline Edit$|^Inline Edit (Is|Stays)/, '5b', 'ported', 'By hand in tests/api/next_edit_test.c'],
+	// How they are painted, their menus and their telemetry.
+	['inlineEdits.test.ts', /./, 'app'],
+	['inlineEditsDeletionView.test.ts', /./, 'app'],
+	['inlineCompletions/test/browser/layout.test.ts', /./, 'app'],
+	['longDistanceWidgetPlacement.test.ts', /./, 'app'],
+	['inlineCompletions/test/browser/scrollToReveal.test.ts', /./, 'app'],
+	['ghostTextView.test.ts', /./, 'app'],
+	['inlineCompletions/test/browser/graph.test.ts', /./, 'app'],
+	['editKind.test.ts', /./, 'app'],
+	['suggestInlineCompletions.test.ts', /./, 'app'], // A source of suggestions, and the app has its sources.
 	['inlineCompletions.test.ts', /./, '5b', 'ported', 'By hand in tests/features/suggestions_test.c'],
 	['diffing/fixtures.test.ts', /-legacy$/, '5a', 'different',
 		'The algorithm before the one of now. The owner left it out on December 22, 2026: docs/DIVERGENCES.md'],
@@ -296,7 +310,7 @@ const byName = [
 	['core/cursorColumns.test.ts', /more places/, '2b', 'ported', 'By hand in tests/edit/columns_test.c'],
 	// What a person types in a list of the app to find a file or a symbol. The suggestions use `filters.ts`.
 	['common/fuzzyScorer.test.ts', /./, 'app'],
-	['common/filters.test.ts', /^matchesSubString/, '5b', 'pending'], // Completions in the line.
+	['common/filters.test.ts', /^matchesSubString/, '5b', 'ported', 'By hand in tests/features/suggestions_test.c: only the suggestions use it in the editor'],
 	['common/filters.test.ts', /^(or|empty queries|matches|PrefixFilter|CamelCaseFilter|WordFilter)/, 'app'],
 	['common/filters.test.ts', /./, '5b', 'ported', 'fuzzy_replay, with parity/recorded/fuzzy.jsonl, and by hand in tests/features/fuzzy_test.c'],
 	['suggest/test/browser/completionModel.test.ts', /#153026/, '5b', 'ported', 'By hand in tests/features/completion_session_test.c'],
@@ -314,8 +328,9 @@ const byName = [
 	['suggest/test/browser/suggestWidgetColors.test.ts', /./, 'app'],
 	['core/textEdit.test.ts', /surrogate pairs? on the same line|^insertion of|^multiline replacement/, '2b', 'ported', 'By hand in tests/text/edit_test.c'],
 	['core/textEdit.test.ts', /^(test \$|brute-force)/, '2b', 'ported', 'edit_test, where random edits are undone as in a simple model'],
-	['core/textEdit.test.ts', /./, '5b', 'pending'], // `removeCommonPrefixAndSuffix`: completions in the line.
-	['core/stringEdit.test.ts', /[Rr]ebase|concurrent|^case/, '5b', 'pending'], // Completions in the line move their edits.
+	['core/textEdit.test.ts', /^preserves surrogate pairs/, '5b', 'ported', 'By hand in tests/features/suggestions_test.c'],
+	['core/textEdit.test.ts', /./, '5b', 'own', followed],
+	['core/stringEdit.test.ts', /[Rr]ebase|concurrent|^case/, '5b', 'own', followed],
 	['core/stringEdit.test.ts', /./, '2b', 'own', edits],
 
 	['anchorSelect.test.ts', /reveals the anchor/, '3', 'ported', 'By hand in tests/edit/reveals_test.c'],
@@ -487,6 +502,7 @@ const done = {
 	documentSymbols: ['src/features/outline.h', 'outline_test, api_outline_test'],
 	gotoError: ['src/features/problems.h', 'problems_test, api_outline_test'],
 	parameterHints: ['src/features/signatures.h', 'signatures_test, api_signatures_test'],
+	inlineCompletions: ['src/features/suggestions.h', 'suggestions_test, suggestion_accept_test, ghost_text_test, next_edit_test, rename_guess_test, api_suggestions_test, api_next_edit_test, suggestions_replay, ghosts_replay'],
 	codeAction: ['src/features/actions.h', 'actions_test, api_actions_test'],
 	gotoSymbol: ['src/features/references.h', 'references_test, api_actions_test'],
 	rename: ['include/blinky.h', 'api_hinting_test, api_document_test, links_test'],
@@ -521,8 +537,8 @@ const phaseOfOption = {
 		'foldingMaximumRegions', 'foldingStrategy', 'guides', 'links', 'matchBrackets', 'occurrencesHighlight', 'selectionHighlight',
 		'selectionHighlightMaxLength', 'selectionHighlightMultiline', 'smartSelect', 'stickyScroll', 'unfoldOnClickAfterEndOfLine', 'unicodeHighlighting'],
 	'5a': ['find'],
-	'5b': ['acceptSuggestionOnCommitCharacter', 'acceptSuggestionOnEnter', 'codeLens', 'formatOnPaste', 'formatOnType', 'gotoLocation',
-		'inlayHints', 'inlineSuggest', 'lightbulb', 'occurrencesHighlightFromAllProviders', 'parameterHints', 'quickSuggestions', 'renameOnType',
+	'5b': ['acceptSuggestionOnCommitCharacter', 'acceptSuggestionOnEnter', 'codeLens', 'formatOnPaste', 'formatOnType',
+		'inlayHints', 'inlineSuggest', 'parameterHints', 'quickSuggestions', 'renameOnType',
 		'snippetSuggestions', 'suggest', 'suggestOnTriggerCharacters', 'suggestSelection', 'tabCompletion'],
 };
 // Every option of 2b is a setting of the editor, or something that the app decides to call, and the ones of 3 are settings of the view.
@@ -542,6 +558,8 @@ for (const name of ['formatOnPaste', 'formatOnType']) { optionDone[name] = ['src
 optionDone.inlayHints = ['src/features/hint_labels.h', 'hint_labels_test, hint_place_test, near_test, api_hinting_test'];
 optionDone.codeLens = ['src/view/near.h', 'near_test, api_hinting_test'];
 optionDone.parameterHints = ['src/features/signatures.h', 'signatures_test, api_signatures_test'];
+optionDone.renameOnType = ['src/edit/links.h', 'links_test'];
+optionDone.inlineSuggest = ['src/features/suggestions.h', 'suggestions_test, api_suggestions_test, api_next_edit_test, suggestions_replay'];
 optionDone.links = ['src/language/addresses.h', 'addresses_test, api_scan_test'];
 optionDone.doubleClickSelectsBlock = ['src/language/block_at.h', 'block_at_test'];
 optionDone.smartSelect = ['src/language/grow.h', 'grow_test, api_growing_test'];

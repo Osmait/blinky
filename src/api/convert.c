@@ -71,6 +71,14 @@ bool bk_api_text_is_good(const uint8_t *text, uint64_t text_bytes) {
     return bk_utf8_is_valid(text, text_bytes);
 }
 
+bool bk_api_text_is_inside(const uint8_t *text, uint64_t text_bytes) {
+    if (!bk_api_text_is_good(text, text_bytes)) return false;
+    if (text_bytes == 0) return true;
+    BK_ASSERT(text != NULL);
+    BK_ASSERT(text_bytes <= UINT32_MAX);
+    return bk_utf8_find_byte(text, text_bytes, '\r') == text_bytes;
+}
+
 bool bk_api_range_is_good(const bk_document *document, uint64_t start, uint64_t end) {
     BK_ASSERT(document != NULL);
     const bk_reader reader = bk_document_reader(document);

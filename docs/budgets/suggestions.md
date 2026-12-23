@@ -8,6 +8,9 @@ asks its sources, and paints. The core says which one is seen, which letters are
 | Ghost text (`ghost_text.c`) | The letters that are not there yet, and their places | `computeGhostText.ts` |
 | List (`suggestions.c`) | The suggestions follow each edit. Which ones agree with what is typed, and which one is seen | `inlineSuggestionItem.ts`, `inlineCompletionIsVisible.ts`, `InlineCompletionsState` |
 | Accepting (`suggestion_accept.c`) | All of it, a word or a line, with every cursor | `inlineCompletionsModel.ts` |
+| Behind a list (`suggestions.c`) | The suggestion that goes on from the proposal that is selected in a list | `_computeAugmentation` |
+| Edits anywhere (`next_edit.c`, `edit_piece.c`) | An edit cut in the pieces that change, which follow what is typed | `InlineEditItem`, `SingleUpdatedNextEdit` |
+| Renames (`rename_guess.c`) | Whether an edit is another name for something | `renameSymbolProcessor.ts` |
 
 ## Memory
 
@@ -18,6 +21,9 @@ All of it comes once, with the list.
 | The list | 40 for each suggestion, and the bytes of their texts |
 | The comparison | 8 for each letter of 5,000 on each side, and 8 for each one of the square of the rounds (`smaller-edits.md`) |
 | The parts that are painted | 16 for each one |
+| The proposal of a list | The text that it may have, 16 KiB |
+| An edit anywhere, in an object of its own | Two small documents for what goes out and what comes in, a comparison of both (`diff.md`), and for each piece 32 bytes, and 92 more to give it to the app and to accept it |
+| The guess of a rename, with that object | 20 KB for the letters of 5,000 bytes on each side, twice, and their comparison |
 
 **What does not fit.** A suggestion that has no room in the list is refused, and the app may give fewer. More than 5,000
 letters on one side are not painted, as in Monaco. A comparison that needs more rounds, or a ghost text with more parts, is
@@ -31,6 +37,21 @@ suggestion agrees with the text while the person types it. It is seen while all 
 - it starts at the line and column where it started when it came;
 - the cursor is in the line where its first new letter is;
 - what is before the cursor is the start of what it writes, and what is after it has its letters in the rest, in any case.
+
+## An edit anywhere
+
+It is made once from the comparison of what goes out with what comes in, with its changes as small as whole words. Each piece
+keeps its text and how much of its start and of its end the text has already, so it is painted as a whole word and still
+knows what is left of it. After each change of the document, a piece does one of these:
+
+- letters that go in where it writes, and that are the next ones of it, are taken out of what is left;
+- the same with letters that go out of what it takes out;
+- a change before it moves it, and one after it does nothing;
+- any other change that touches it drops all of the edit, and so do 20 commands without any part of it.
+
+A piece with nothing left goes away. Accepting writes all of them in one command.
+
+Two parts of the comparison that touch are one piece. In Monaco they are two, and doing one of them drops all of the edit.
 
 ## What is not as in Monaco
 

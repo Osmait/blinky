@@ -24,7 +24,11 @@ Under `BLK_UNSTABLE` too.
 - `blk_folds`: the folds of an editor, from the indentation and the marks of its language or from the ranges of a language
   server, with every command of Monaco. The view hides the lines, and an app may save what is folded. They need a
   `blk_document_indents`, which the editors of a document share. The app gives both of them some steps when it is idle.
-- `blk_suggestions`: text that a source suggests, seen inside of the text, and accepted whole, by words or by lines.
+- `blk_suggestions`: text that a source suggests, seen inside of the text, and accepted whole, by words or by lines, with its
+  other edits. While a list of proposals is open, `blk_suggestions_behind` shows only what goes on from its proposal.
+- `blk_completion_preview`: what accepting a proposal would write, to show it before.
+- `blk_next_edit`: an edit that a source suggests anywhere in the text, in the pieces that really change. They follow what
+  is typed, and all of them are accepted at once. `blk_next_edit_rename` says if it is another name for something.
 - `blk_symbols_at`, `blk_symbols_mark`, `blk_problems_next`: where the cursor is among the symbols of a text, which ones have problems, and the next problem.
 - `blk_references_sort`, `blk_references_nearest`, `blk_references_next`: going through the references of a symbol.
 - `blk_actions_choose`: which of the actions of the servers are shown and in what order, and which lamp.

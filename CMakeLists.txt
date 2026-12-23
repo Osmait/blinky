@@ -34,6 +34,7 @@ set(blinky_sources
   src/api/signatures.c
   src/api/actions.c
   src/api/formatting.c
+  src/api/next_edit.c
   src/api/hinting.c
   src/api/outline.c
   src/api/smaller.c
@@ -149,6 +150,9 @@ set(blinky_sources
   src/features/actions.c
   src/features/formatting.c
   src/features/hint_labels.c
+  src/features/edit_piece.c
+  src/features/next_edit.c
+  src/features/rename_guess.c
   src/features/trigger_letters.c
   src/features/problems.c
   src/features/references.c
@@ -305,6 +309,7 @@ if(BLK_DEVELOPER)
   include(cmake/developer.cmake)
 endif()
 
+include(cmake/lsp.cmake)
 if(BLK_TREE_SITTER_FOLDER)
   include(cmake/treesitter.cmake)
 endif()

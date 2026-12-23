@@ -82,8 +82,8 @@ static void what_an_app_does(void) {
     suggestions_open(&self, "foo");
     TEST_CHECK(state_of(&self, 0).count == 0);
     TEST_CHECK(state_of(&self, 0).id == UINT32_MAX);
-    TEST_CHECK(
-        blk_suggestions_accept(self.suggestions, BLK_SUGGESTIONS_ALL, NULL) == BLK_NOTHING_TO_DO);
+    TEST_CHECK(blk_suggestions_accept(self.suggestions, BLK_SUGGESTIONS_ALL, NULL, 0, NULL) ==
+               BLK_NOTHING_TO_DO);
     const blk_suggestion list[] = {{.start = 0, .end = 3, .text = piece("foobar baz"), .id = 1},
         {.start = 0, .end = 3, .text = piece("foobiz"), .id = 2},
         {.start = 0, .end = 3, .text = piece("other"), .id = 3}};
@@ -97,10 +97,12 @@ static void what_an_app_does(void) {
     blk_suggestions_select(self.suggestions, 0);
     type(&self, "b");
     paints(&self, 0, 4, "ar baz");
-    TEST_CHECK(blk_suggestions_accept(self.suggestions, BLK_SUGGESTIONS_WORD, NULL) == BLK_OK);
+    TEST_CHECK(
+        blk_suggestions_accept(self.suggestions, BLK_SUGGESTIONS_WORD, NULL, 0, NULL) == BLK_OK);
     text_is(&self, "foobar");
     paints(&self, 0, 6, " baz");
-    TEST_CHECK(blk_suggestions_accept(self.suggestions, BLK_SUGGESTIONS_ALL, NULL) == BLK_OK);
+    TEST_CHECK(
+        blk_suggestions_accept(self.suggestions, BLK_SUGGESTIONS_ALL, NULL, 0, NULL) == BLK_OK);
     text_is(&self, "foobar baz");
     TEST_CHECK(state_of(&self, 0).count == 0);
     // Each one that is accepted is a group of undo of its own.
@@ -123,7 +125,8 @@ static void several_cursors(void) {
     paints(&self, 2, 11, " {\n}");
     blk_suggestions_state state = {.size = sizeof(state)};
     TEST_CHECK(blk_suggestions_state_get(self.suggestions, 3, &state) == BLK_INVALID);
-    TEST_CHECK(blk_suggestions_accept(self.suggestions, BLK_SUGGESTIONS_ALL, NULL) == BLK_OK);
+    TEST_CHECK(
+        blk_suggestions_accept(self.suggestions, BLK_SUGGESTIONS_ALL, NULL, 0, NULL) == BLK_OK);
     text_is(&self, "foo {\n}\nfoo {\n}\nbar {\n}");
     blk_selection after[3];
     TEST_CHECK(blk_editor_selections(self.world.editor, after, 3) == 3);
@@ -143,7 +146,7 @@ static void what_is_refused(void) {
     options.mode = 0;
     options.count_max = UINT32_MAX;
     TEST_CHECK(blk_suggestions_create(&options, &other) == BLK_LIMIT_REACHED);
-    TEST_CHECK(blk_suggestions_accept(self.suggestions, 3, NULL) == BLK_INVALID);
+    TEST_CHECK(blk_suggestions_accept(self.suggestions, 3, NULL, 0, NULL) == BLK_INVALID);
     TEST_CHECK(blk_suggestions_set(self.suggestions, NULL, 1, 0) == BLK_INVALID);
     TEST_CHECK(blk_suggestions_set(self.suggestions, NULL, 0, 2) == BLK_INVALID);
     const blk_suggestion good = {.start = 0, .end = 3, .text = piece("f\xC3\xA9x"), .id = 1};
@@ -152,11 +155,151 @@ static void what_is_refused(void) {
     const blk_suggestion wrong[] = {{.start = 0, .end = 2, .text = piece("x"), .id = 1},
         {.start = 0, .end = 4, .text = piece("x"), .id = 1},
         {.start = 0, .end = 3, .text = piece("\xC3"), .id = 1},
-        {.start = 0, .end = 3, .text = piece("x"), .id = UINT32_MAX}};
-    for (uint32_t index = 0; index < 4; index += 1) {
+        {.start = 0, .end = 3, .text = piece("x"), .id = UINT32_MAX},
+        {.start = 0, .end = 3, .text = piece("x\r\n"), .id = 1}};
+    for (uint32_t index = 0; index < 5; index += 1) {
         TEST_CHECK(blk_suggestions_set(self.suggestions, &wrong[index], 1, 0) == BLK_INVALID);
         paints(&self, 0, 3, "x");
     }
+    suggestions_close(&self);
+}
+
+static blk_edit replace(uint64_t start, uint64_t end, const char *text) {
+    return (blk_edit){
+        .start = start, .end = end, .text = (const uint8_t *)text, .text_bytes = strlen(text)};
+}
+
+static blk_result behind(suggestions_world *self, const blk_edit *proposal, uint32_t is_preview) {
+    return blk_suggestions_behind(
+        self->suggestions, proposal, BLK_SUGGESTIONS_SUBWORD_SMART, is_preview);
+}
+
+// `suggestWidgetModel.test.ts`.
+static void a_proposal_alone(void) {
+    static suggestions_world self;
+    suggestions_open(&self, "h");
+    const blk_edit hello = replace(0, 1, "hello");
+    TEST_CHECK(behind(&self, &hello, 1) == BLK_OK);
+    paints(&self, 0, 1, "ello");
+    TEST_CHECK(state_of(&self, 0).id == UINT32_MAX);
+    // Its list accepts it.
+    TEST_CHECK(blk_suggestions_accept(self.suggestions, BLK_SUGGESTIONS_ALL, NULL, 0, NULL) ==
+               BLK_NOTHING_TO_DO);
+    type(&self, "ello.");
+    TEST_CHECK(state_of(&self, 0).parts_count == 0);
+    const blk_edit next = replace(6, 6, "hello");
+    TEST_CHECK(behind(&self, &next, 1) == BLK_OK);
+    paints(&self, 0, 6, "hello");
+    TEST_CHECK(behind(&self, &next, 0) == BLK_OK);
+    TEST_CHECK(state_of(&self, 0).parts_count == 0);
+    TEST_CHECK(behind(&self, NULL, 0) == BLK_OK);
+    TEST_CHECK(state_of(&self, 0).parts_count == 0);
+    suggestions_close(&self);
+}
+
+static void one_that_does_not_agree(void) {
+    static suggestions_world self;
+    suggestions_open(&self, "h");
+    const blk_suggestion there = {.start = 0, .end = 1, .text = piece("hi there"), .id = 1};
+    TEST_CHECK(blk_suggestions_set(self.suggestions, &there, 1, 0) == BLK_OK);
+    paints(&self, 0, 1, "i there");
+    const blk_edit hello = replace(0, 1, "hello");
+    TEST_CHECK(behind(&self, &hello, 0) == BLK_OK);
+    TEST_CHECK(state_of(&self, 0).parts_count == 0);
+    TEST_CHECK(state_of(&self, 0).id == UINT32_MAX);
+    // The list closes.
+    TEST_CHECK(behind(&self, NULL, 0) == BLK_OK);
+    paints(&self, 0, 1, "i there");
+    suggestions_close(&self);
+}
+
+static void one_that_goes_on(void) {
+    static suggestions_world self;
+    suggestions_open(&self, "h");
+    const blk_suggestion list[] = {{.start = 0, .end = 1, .text = piece("hi there"), .id = 1},
+        {.start = 0, .end = 1, .text = piece("hello(world)"), .id = 2},
+        {.start = 0, .end = 1, .text = piece("hello, you"), .id = 3}};
+    TEST_CHECK(blk_suggestions_set(self.suggestions, list, 3, 0) == BLK_OK);
+    const blk_edit hello = replace(0, 1, "hello");
+    TEST_CHECK(behind(&self, &hello, 0) == BLK_OK);
+    const blk_suggestions_state state = state_of(&self, 0);
+    TEST_CHECK(state.id == 2 && state.count == 1 && state.index == 0);
+    TEST_CHECK(state.parts_count == 2);
+    TEST_CHECK(state.parts[0].place == 1 && state.parts[0].is_further == 0);
+    TEST_CHECK(state.parts[0].text.text_bytes == 4);
+    TEST_CHECK(memcmp(state.parts[0].text.text, "ello", 4) == 0);
+    TEST_CHECK(state.parts[1].place == 1 && state.parts[1].is_further == 1);
+    TEST_CHECK(state.parts[1].text.text_bytes == 7);
+    TEST_CHECK(memcmp(state.parts[1].text.text, "(world)", 7) == 0);
+    TEST_CHECK(
+        blk_suggestions_accept(self.suggestions, BLK_SUGGESTIONS_ALL, NULL, 0, NULL) == BLK_OK);
+    text_is(&self, "hello(world)");
+    TEST_CHECK(state_of(&self, 0).count == 0);
+    suggestions_close(&self);
+}
+
+// `inlineCompletions.test.ts`, "Additional Text Edits", and where the cursors go.
+static void other_edits(void) {
+    static suggestions_world self;
+    suggestions_open(&self, "a\nfoo\nfoo b");
+    const blk_selection cursors[] = {{5, 5}, {9, 9}};
+    TEST_CHECK(blk_editor_select(self.world.editor, cursors, 2, NULL) == BLK_OK);
+    const blk_suggestion bar = {.start = 2, .end = 5, .text = piece("foobar"), .id = 1};
+    TEST_CHECK(blk_suggestions_set(self.suggestions, &bar, 1, 0) == BLK_OK);
+    const blk_edit wrong = replace(3, 4, "x");
+    TEST_CHECK(blk_suggestions_accept(self.suggestions, BLK_SUGGESTIONS_ALL, &wrong, 1, NULL) ==
+               BLK_INVALID);
+    text_is(&self, "a\nfoo\nfoo b");
+    paints(&self, 0, 5, "bar");
+    const blk_edit others[] = {replace(10, 11, "c"), replace(0, 1, "use x\nuse y\nz")};
+    TEST_CHECK(
+        blk_suggestions_accept(self.suggestions, BLK_SUGGESTIONS_ALL, others, 2, NULL) == BLK_OK);
+    text_is(&self, "use x\nuse y\nz\nfoobar\nfoobar c");
+    blk_selection after[3];
+    TEST_CHECK(blk_editor_selections(self.world.editor, after, 3) == 2);
+    TEST_CHECK(after[0].cursor == 20 && after[0].anchor == 20);
+    TEST_CHECK(after[1].cursor == 27 && after[1].anchor == 27);
+    command(&self, BLK_DO_UNDO);
+    text_is(&self, "a\nfoo\nfoo b");
+    suggestions_close(&self);
+}
+
+// A word of it writes nothing else, but the last word does.
+static void other_edits_at_the_end(void) {
+    static suggestions_world self;
+    suggestions_open(&self, "x\nfoo");
+    const blk_suggestion bar = {.start = 2, .end = 5, .text = piece("foo bar"), .id = 1};
+    TEST_CHECK(blk_suggestions_set(self.suggestions, &bar, 1, 0) == BLK_OK);
+    const blk_edit import = replace(0, 0, "use ");
+    TEST_CHECK(
+        blk_suggestions_accept(self.suggestions, BLK_SUGGESTIONS_WORD, &import, 1, NULL) == BLK_OK);
+    // The blanks before a word are accepted first.
+    text_is(&self, "x\nfoo ");
+    TEST_CHECK(
+        blk_suggestions_accept(self.suggestions, BLK_SUGGESTIONS_WORD, &import, 1, NULL) == BLK_OK);
+    text_is(&self, "use x\nfoo bar");
+    suggestions_close(&self);
+}
+
+// "when accepting undo": what was accepted comes back as it was.
+static void undo_of_a_word(void) {
+    static suggestions_world self;
+    suggestions_open(&self, "foo");
+    const blk_suggestion all = {.start = 0, .end = 3, .text = piece("foo bar baz"), .id = 1};
+    TEST_CHECK(blk_suggestions_set(self.suggestions, &all, 1, 0) == BLK_OK);
+    TEST_CHECK(
+        blk_suggestions_accept(self.suggestions, BLK_SUGGESTIONS_WORD, NULL, 0, NULL) == BLK_OK);
+    paints(&self, 0, 4, "bar baz");
+    command(&self, BLK_DO_UNDO);
+    text_is(&self, "foo");
+    paints(&self, 0, 3, " bar baz");
+    // The app asks again, and the one that was seen stays.
+    const blk_suggestion again = {.start = 0, .end = 3, .text = piece("foo other"), .id = 2};
+    TEST_CHECK(blk_suggestions_set(self.suggestions, &again, 1, BLK_SUGGESTIONS_KEEP) == BLK_OK);
+    paints(&self, 0, 3, " bar baz");
+    command(&self, BLK_DO_REDO);
+    text_is(&self, "foo ");
+    paints(&self, 0, 4, "bar baz");
     suggestions_close(&self);
 }
 
@@ -165,6 +308,12 @@ int main(void) {
         TEST_CASE(what_an_app_does),
         TEST_CASE(several_cursors),
         TEST_CASE(what_is_refused),
+        TEST_CASE(a_proposal_alone),
+        TEST_CASE(one_that_does_not_agree),
+        TEST_CASE(one_that_goes_on),
+        TEST_CASE(other_edits),
+        TEST_CASE(other_edits_at_the_end),
+        TEST_CASE(undo_of_a_word),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

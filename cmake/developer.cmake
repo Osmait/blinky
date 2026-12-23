@@ -129,6 +129,7 @@ else()
   blinky_test(api_outline_test tests/api/outline_test.c)
   blinky_test(api_hinting_test tests/api/hinting_test.c tests/api/view_world.c tests/text/app.c)
   blinky_test(api_formatting_test tests/api/formatting_test.c tests/api/view_world.c tests/text/app.c)
+  blinky_test(api_next_edit_test tests/api/next_edit_test.c tests/api/view_world.c tests/text/app.c)
   blinky_test(api_actions_test tests/api/actions_test.c tests/api/view_world.c tests/text/app.c)
   blinky_test(api_headings_test tests/api/headings_test.c tests/text/app.c)
   target_link_libraries(api_headings_test PRIVATE blinky_grammars)
@@ -273,6 +274,10 @@ else()
   blinky_test(references_test tests/features/references_test.c)
   blinky_test(formatting_test tests/features/formatting_test.c)
   blinky_test(hint_labels_test tests/features/hint_labels_test.c)
+  blinky_test(edit_piece_test tests/features/edit_piece_test.c tests/text/app.c)
+  blinky_test(next_edit_test tests/features/next_edit_test.c tests/text/app.c)
+  blinky_test(rename_guess_test tests/features/rename_guess_test.c tests/edit/snippet_world.c
+    tests/text/app.c)
   blinky_test(trigger_letters_test tests/features/trigger_letters_test.c)
   blinky_test(actions_test tests/features/actions_test.c tests/text/app.c)
   blinky_test(headings_test tests/features/headings_test.c tests/rules/workshop.c
@@ -727,6 +732,11 @@ foreach(file IN LISTS formatted)
     endif()
     continue()
   endif()
+  if(path MATCHES "^(modules|tests)/lsp/.*\\.c$")
+    add_test(NAME "lint ${path}" COMMAND ${CLANG_TIDY} --quiet "${file}" --
+      ${lint_flags} "-I${PROJECT_SOURCE_DIR}/modules")
+    continue()
+  endif()
   if(path MATCHES "\\.c$" AND NOT path MATCHES "^tests/(samples|outside)/")
     add_test(NAME "lint ${path}" COMMAND ${CLANG_TIDY} --quiet "${file}" -- ${lint_flags})
   endif()
@@ -741,6 +751,15 @@ endforeach()
 file(WRITE "${joined}" "${text}")
 add_test(NAME recursion COMMAND ${CLANG_TIDY} --quiet "--checks=-*,misc-no-recursion"
   "--header-filter=.*" "${joined}" -- ${lint_flags})
+# A module goes with the core, so its names cannot be the ones of the core either.
+file(GLOB lsp_files CONFIGURE_DEPENDS "${PROJECT_SOURCE_DIR}/modules/lsp/*.c")
+foreach(file IN LISTS lsp_files)
+  string(APPEND text "#include \"${file}\"\n")
+endforeach()
+file(WRITE "${PROJECT_BINARY_DIR}/joined_lsp.c" "${text}")
+add_test(NAME recursion_lsp COMMAND ${CLANG_TIDY} --quiet "--checks=-*,misc-no-recursion"
+  "--header-filter=.*" "${PROJECT_BINARY_DIR}/joined_lsp.c" -- ${lint_flags}
+  "-I${PROJECT_SOURCE_DIR}/modules")
 
 # Each rule of the compiler and of clang-tidy, against a file that breaks it.
 function(blinky_sample name expected)

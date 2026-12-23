@@ -16,6 +16,7 @@
 
 #include <stdbool.h>
 #include <stdint.h>
+#include <string.h>
 
 static completion_world world;
 static bk_completion *const session = &world.completion;
@@ -334,6 +335,39 @@ static void an_import_further_in_the_line(void) {
 
 // What Monaco has no test for --------------------------------------------------------------------
 
+// What is shown of the one that is selected, and that nothing changes.
+static void previews(bool is_other_mode, uint32_t start, uint32_t end, const char *expected) {
+    uint8_t text[256];
+    uint32_t bytes = 0;
+    bk_selection range = {.anchor = {.column = 0}};
+    const uint64_t version = world.document->version;
+    const bk_completion_accept accept = {.is_other_mode = is_other_mode};
+    const bk_result result = bk_completion_preview(
+        session, &accept, &range, text, sizeof(text), &bytes);
+    TEST_CHECK(result == BK_OK);
+    TEST_CHECK(range.anchor.column == start && range.place.column == end);
+    TEST_CHECK(bytes == strlen(expected));
+    TEST_CHECK(memcmp(text, expected, bytes) == 0);
+    TEST_CHECK(world.document->version == version);
+    if (bytes == 0) return;
+    // Without room it says how much it needs.
+    uint32_t needed = 0;
+    TEST_CHECK(bk_completion_preview(session, &accept, &range, text, bytes - 1U, &needed) ==
+               BK_LIMIT_REACHED);
+    TEST_CHECK(needed == bytes);
+}
+
+static void a_snippet_before_it_is_accepted(void) {
+    session_open("  fo", 0, 4);
+    bk_completion_proposal text = propose("foo", "if (${1:x}) {\n\t$0\n}$TM_FILENAME${NO:y}");
+    text.is_snippet = true;
+    ask(&text, 1);
+    previews(false, 2, 4, "if (x) {\n    \n  }y");
+    accept();
+    completion_world_text(&world, "  if (x) {\n    \n  }y");
+    session_close();
+}
+
 static void insert_or_replace(void) {
     // Typing after the proposals were asked moves what there is after the cursor.
     static const char *const wanted[] = {"foobaroo", "foobar"};
@@ -345,6 +379,7 @@ static void insert_or_replace(void) {
         completion_world_type(&world, "o");
         completion_world_text(&world, "fooo");
         const bool is_other = index % 2U == 1;
+        previews(is_other, 0, (index >= 2) != is_other ? 4 : 2, "foobar");
         (void)accept_with((bk_completion_accept){.at = 0, .is_other_mode = is_other});
         const bool is_replacing = (index >= 2) != is_other;
         completion_world_text(&world, wanted[is_replacing ? 1 : 0]);
@@ -356,6 +391,7 @@ static void what_is_not_a_snippet_is_written_as_it_is(void) {
     session_open("", 0, 0);
     const bk_completion_proposal text = propose("x", "a$1}\\b${2:c}");
     ask(&text, 1);
+    previews(false, 0, 0, "a$1}\\b${2:c}");
     accept();
     completion_world_text(&world, "a$1}\\b${2:c}");
     session_close();
@@ -368,6 +404,7 @@ static void lines_with_the_indentation_of_the_cursor(void) {
         bk_completion_proposal text = propose("x", "a\nb");
         text.is_keeping_blanks = index == 1;
         ask(&text, 1);
+        previews(false, 2, 2, &wanted[index][2]);
         accept();
         completion_world_text(&world, wanted[index]);
         session_close();
@@ -643,6 +680,7 @@ static void the_edits_go_back(void) {
 int main(void) {
     static const test_case cases[] = {
         TEST_CASE(other_edits_before_it),
+        TEST_CASE(a_snippet_before_it_is_accepted),
         TEST_CASE(other_edits_that_are_there),
         TEST_CASE(other_edits_that_come_late),
         TEST_CASE(typing_before_they_come),

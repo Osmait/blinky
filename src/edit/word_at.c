@@ -79,3 +79,48 @@ bk_result bk_word_at_spot(bk_editor *editor, bk_spot spot, bk_word *word) {
     editor->ask = (bk_tokens_ask){.tokens = &editor->tokens, .document = editor->document};
     return has_word ? BK_OK : BK_NOTHING_TO_DO;
 }
+
+// The tokens of a line that are ready, or the plain ones.
+static const bk_token *tokens_ready(bk_editor *editor, bk_line line, uint32_t *count) {
+    const bk_token *tokens = NULL;
+    BK_ASSERT(count != NULL);
+    editor->ask = (bk_tokens_ask){
+        .tokens = &editor->tokens, .document = editor->document, .is_without_tokens = true};
+    if (!bk_tokens_ask_line(&editor->ask, line.at, &tokens, count)) {
+        tokens = bk_tokens_plain();
+        *count = 1;
+    }
+    editor->ask = (bk_tokens_ask){.tokens = &editor->tokens, .document = editor->document};
+    BK_ASSERT(*count > 0);
+    return tokens;
+}
+
+bk_word bk_token_at_spot(bk_editor *editor, bk_spot spot, uint32_t *kind) {
+    const bk_reader reader = bk_document_reader(editor->document);
+    const bk_line_bytes bytes = bk_reader_line(&reader, spot.line);
+    uint32_t count = 0;
+    const bk_token *tokens = tokens_ready(editor, spot.line, &count);
+    BK_ASSERT(spot.column <= bytes.end - bytes.start);
+    const uint32_t index = bk_tokens_at(tokens, count, spot.column);
+    BK_ASSERT(index < count);
+    *kind = tokens[index].kind;
+    const bool is_last = index + 1U == count;
+    return (bk_word){.start = index == 0 ? 0 : tokens[index].start,
+        .end = is_last ? bytes.end - bytes.start : tokens[index + 1U].start};
+}
+
+bool bk_word_is_whole(bk_editor *editor, bk_spot spot, bk_name text) {
+    BK_ASSERT(text.text != NULL);
+    BK_ASSERT(text.size > 0);
+    const bk_language *rules = NULL;
+    if (editor->languages != NULL && editor->language != BK_INDEX_NONE) {
+        uint32_t count = 0;
+        const bk_token *tokens = tokens_ready(editor, spot.line, &count);
+        const uint32_t own = tokens[bk_tokens_at(tokens, count, spot.column)].language;
+        const uint32_t language = own == BK_INDEX_NONE ? editor->language : own;
+        rules = &editor->languages->languages[language];
+    }
+    bk_word word = {.start = 0, .end = 0};
+    if (!bk_language_word_next(rules, &editor->room, text, 0, &word)) return false;
+    return word.start == 0 && word.end == text.size;
+}

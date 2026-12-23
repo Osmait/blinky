@@ -23,9 +23,10 @@ does that with the projection and the tokens (D15).
 
 ## Beside the core
 
-`modules/` has what an app may leave out, each one a library with its own header in `include/`. A module uses `blinky.h` as
-an app does. There is one, `treesitter`, for finer colours in small files (`docs/budgets/tree-sitter.md`). It is built
-only if `BLK_TREE_SITTER_FOLDER` says where its sources are.
+`modules/` has what an app may leave out, each one a library with its own header in `include/`. A module uses
+`blinky.h` as an app does. `treesitter` has finer colours for small files (`docs/budgets/tree-sitter.md`), and is
+built only if `BLK_TREE_SITTER_FOLDER` says where its sources are. `lsp` speaks with a language server
+(`docs/budgets/lsp.md`), and is not finished.
 
 ## A module
 
@@ -37,6 +38,6 @@ only if `BLK_TREE_SITTER_FOLDER` says where its sources are.
 
 ## What the library may touch
 
-After each build, `cmake/check_symbols.cmake` looks inside the library. It may only need `memcpy`, `memmove`,
-`memset` and `memcmp`, everything it shows starts with `blk_` and is in `blinky.h`, or with `bk_`, and its only state shared by the process is the
-handler of assertions.
+After each build, `cmake/check_symbols.cmake` looks inside the library. It may only need `memcpy`, `memmove`, `memset`
+and `memcmp`, everything it shows starts with `blk_` and is in `blinky.h`, or with `bk_`, and its only state shared by
+the process is the handler of assertions.

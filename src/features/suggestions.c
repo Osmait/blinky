@@ -435,3 +435,47 @@ bool bk_suggestions_add(
     self->text_bytes += edit->text.size;
     return true;
 }
+
+// Behind a list ----------------------------------------------------------------------------------
+
+bk_suggestion_edit bk_suggestion_unprefix(
+    const bk_reader *reader, const bk_suggestion_edit *edit, bk_byte end) {
+    BK_ASSERT(edit->start.at <= edit->end.at);
+    BK_ASSERT(end.at <= bk_reader_end(reader).of[BK_SUM_BYTES]);
+    if (edit->start.at > end.at || edit->text.size == 0) return *edit;
+    const bk_byte until = edit->end.at < end.at ? edit->end : end;
+    const uint32_t cut = bk_ghost_prefix(
+        reader, edit->start, until, edit->text.text, edit->text.size);
+    BK_ASSERT(cut <= edit->text.size);
+    return (bk_suggestion_edit){.start = {edit->start.at + cut},
+        .end = edit->end,
+        .text = {.text = &edit->text.text[cut], .size = edit->text.size - cut}};
+}
+
+// `singleTextEditAugments`.
+static bool edit_goes_on(const bk_suggestion_edit *edit, const bk_suggestion_edit *from) {
+    BK_ASSERT(edit->start.at <= edit->end.at);
+    BK_ASSERT(from->start.at <= from->end.at);
+    if (edit->start.at != from->start.at || edit->end.at < from->end.at) return false;
+    if (edit->text.size < from->text.size) return false;
+    if (from->text.size == 0) return true;
+    return bk_memory_is_equal(edit->text.text, from->text.text, from->text.size);
+}
+
+uint32_t bk_suggestions_behind(const bk_suggestions *self, const bk_reader *reader,
+    const bk_suggestion_edit *proposal, bk_suggestion_edit *edit) {
+    uint32_t found = BK_INDEX_NONE;
+    BK_ASSERT(proposal->start.at <= proposal->end.at);
+    BK_ASSERT(self->count <= self->limits.count);
+    for (uint32_t index = 0; index < self->count; index += 1) {
+        const bk_suggestion_edit whole = bk_suggestions_edit(self, index);
+        const bk_suggestion_edit left = bk_suggestion_unprefix(reader, &whole, proposal->end);
+        if (!edit_goes_on(&left, proposal)) continue;
+        // The one that the person chose is before the others.
+        const bool is_chosen = self->items[index].id == self->selected;
+        if (found != BK_INDEX_NONE && !is_chosen) continue;
+        found = index;
+        *edit = left;
+    }
+    return found;
+}
