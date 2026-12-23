@@ -14,6 +14,7 @@
 #include "text/followers.h"
 
 #include <stdbool.h>
+#include <stddef.h>
 #include <stdint.h>
 
 static bracket_world self;

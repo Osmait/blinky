@@ -108,12 +108,22 @@ static void model_make(model *self, bk_arena *arena, const model_options *option
 
 static void model_given(model *self);
 
-static void model_open(model *self, source *from) {
-    self->memory = (app_memory){.allocations = 0};
+// One time for every run: a fuzzer has thousands of them, and to read six grammars takes longer
+// than all the rest. Nobody changes them.
+static bk_languages *model_languages(void) {
+    static app_memory memory;
+    static bk_languages *languages;
+    if (languages != NULL) return languages;
     const blk_grammar *grammars[] = {blk_grammar_plaintext(), blk_grammar_typescript(),
         blk_grammar_html(), blk_grammar_vb(), blk_grammar_javascript(), blk_grammar_css()};
-    const blk_allocator allocator = app_allocator(&self->memory);
-    TEST_CHECK(bk_languages_create(&allocator, grammars, 6, &self->languages) == BK_OK);
+    const blk_allocator allocator = app_allocator(&memory);
+    TEST_CHECK(bk_languages_create(&allocator, grammars, 6, &languages) == BK_OK);
+    return languages;
+}
+
+static void model_open(model *self, source *from) {
+    self->memory = (app_memory){.allocations = 0};
+    self->languages = model_languages();
     self->document = app_document(&self->memory, "", MODEL_TEXT_MAX * 4U);
     self->language = source_take(from, 4);
     const uint32_t sizes[] = {MODEL_TEXT_MAX, MODEL_TEXT_MAX, MODEL_TEXT_MAX, 60};
@@ -151,7 +161,6 @@ static void model_close(model *self) {
     bk_memory_allow(self->place, self->place_bytes);
     free(self->place);
     TEST_CHECK(bk_document_destroy(self->document) == BK_OK);
-    bk_languages_destroy(self->languages);
     TEST_CHECK(self->memory.alive == 0);
 }
 

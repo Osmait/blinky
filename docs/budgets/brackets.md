@@ -24,7 +24,7 @@ that one stay without closing. If there is none, it is unexpected. A bracket ope
   something that was open before the node, and then the `(` is gone when `)` comes. So all three stay in the rest.
 - Each node knows how many brackets it opens at once. If with the ones that are already open they may be more than 150,
   its rest is not played, and the walk goes into the node.
-- A rest has room for 77 runs of the same bracket. A node with more has none, and the walk goes into it.
+- A rest has room for 78 runs of the same bracket. A node with more has none, and the walk goes into it.
 
 So a question takes a time that grows as a logarithm while the brackets that nothing matches are few near each other.
 **It does not when they are not**: a text of `[0, 1)` and `(a]` by the thousand, or one with more than 150 brackets open
@@ -40,6 +40,8 @@ takes in the worst text that we found.
 | A line | `line_bytes_max` (64 KiB) | A line is copied to look for its brackets. A longer one has none, as in the editor |
 | What the languages say | 56 bytes for each text of brackets, and 40 for each language | Which ones open, which ones close them, and with which letters they start |
 | The stack of a walk | 150 × 16 bytes, three times | The brackets that are open |
+| Lines that wait to be read again | 64 × 8 bytes | With more ranges, the two that are closest are one |
+| The selections of a command | `cursors_max` × 32 bytes, one for each editor | They are worked out before the first one changes |
 
 Real code has from 2 to 6 brackets in each 100 bytes. After the first reading the leaves are full, and then they are
 between half full and full:
@@ -77,7 +79,10 @@ there reads the text, as before phase 4, and writes the same.
   is not a bracket changes no rest.
 
 The first reading goes in steps of lines (`bk_bracket_pairs_run`), before the colours: a plain line costs much less than
-one with colours.
+one with colours. When the colours come, a line that has the same brackets with them is only compared.
+
+The app runs the colours first, and then `bk_bracket_pairs_run`. If it only runs the second one after an edit, the lines
+below it have the brackets of their old colours until the colours come.
 
 ## Guides
 
@@ -101,5 +106,6 @@ reads again the lines of that leaf.
 - `edit/brackets.c`, which reads the text from its start, against random edits with and without colours.
 - A model that keeps the parser of Monaco as it is, with lists and recursion replaced by a stack, for everything else.
   It also feeds a fuzzer.
-- `bk_bracket_tree_check` goes over the whole tree: sizes, how full each node is, and each rest against one made again.
+- `bracket_tree_test.c` goes over the whole tree after each step: sizes, how full each node is, and each rest against one
+  made again. `bracket_walk_test.c` counts the items and nodes that a question looks at.
 - `parity/recorded/brackets.jsonl`, with what Monaco answers in its own tests and in sessions made by chance.

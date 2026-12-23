@@ -130,15 +130,46 @@ static const bk_token *pairs_tokens(const bk_bracket_pairs *pairs, uint32_t line
     return bk_tokens_plain();
 }
 
-// Some lines while their brackets go into the tree.
+// Some lines while their brackets go into the tree, or while they are compared with it.
 typedef struct pairs_scan {
     bk_bracket_pairs *pairs;
     const bk_reader *reader;
     bk_bracket_edit edit;
-    uint32_t lead; // Of the lines read since the last bracket.
+    bk_bracket_path path; // If it compares: the next item of the tree.
+    uint32_t lead;        // Of the lines read since the last bracket.
+    bool is_comparing;
 } pairs_scan;
 
-// Puts the brackets of a line with its tokens. False without room.
+// The next bracket of the tree, which may be an item without one, or zero at its end.
+static uint32_t pairs_path_kind(pairs_scan *scan, uint32_t *key) {
+    const bk_bracket_tree *tree = &scan->pairs->tree;
+    BK_ASSERT(scan->is_comparing);
+    while (!bk_bracket_path_is_end(tree, &scan->path)) {
+        const uint32_t at = scan->path.at[tree->levels - 1U];
+        const uint32_t item = bk_bracket_path_leaf(tree, &scan->path)->of.leaf.items[at];
+        *key = scan->path.before + bk_bracket_item_gap(item);
+        if (bk_bracket_item_kind(item) != BK_BRACKET_NONE) return bk_bracket_item_kind(item);
+        bk_bracket_path_next(tree, &scan->path);
+    }
+    return BK_BRACKET_NONE;
+}
+
+// Puts a bracket. False without room, or if it is not the one that the tree has.
+static bool pairs_put(pairs_scan *scan, uint32_t key, uint32_t kind) {
+    BK_ASSERT(kind != BK_BRACKET_NONE);
+    if (scan->is_comparing) {
+        uint32_t there = 0;
+        if (pairs_path_kind(scan, &there) != kind || there != key) return false;
+        bk_bracket_path_next(&scan->pairs->tree, &scan->path);
+        return true;
+    }
+    const bk_bracket_put put = {.key = key, .kind = kind, .lead = scan->lead};
+    if (!bk_bracket_tree_put(&scan->edit, &put)) return false;
+    scan->lead = BK_BRACKET_LEAD_NONE;
+    return true;
+}
+
+// Puts the brackets of a line with its tokens. False as `pairs_put`.
 static bool pairs_put_line(
     pairs_scan *scan, bk_line_bytes bytes, const bk_token *tokens, uint32_t count) {
     bk_bracket_pairs *pairs = scan->pairs;
@@ -161,13 +192,24 @@ static bool pairs_put_line(
             uint32_t start = 0;
             const uint32_t kind = bk_bracket_next(pairs->languages, language, &part, &start);
             if (kind == BK_BRACKET_NONE) break;
-            const bk_bracket_put put = {
-                .key = bytes.start + start + 1U, .kind = kind, .lead = scan->lead};
-            if (!bk_bracket_tree_put(&scan->edit, &put)) return false;
-            scan->lead = BK_BRACKET_LEAD_NONE;
+            if (!pairs_put(scan, bytes.start + start + 1U, kind)) return false;
         }
     }
     return true;
+}
+
+// Whether a known line has in the tree the brackets that it has with these tokens. Most lines do
+// when they get their first colours, and to look is much faster than to change the tree.
+static bool pairs_is_same(
+    bk_bracket_pairs *pairs, uint32_t line, const bk_token *tokens, uint32_t count) {
+    BK_ASSERT(line < pairs->lines_known);
+    const bk_reader reader = pairs_reader(pairs);
+    const bk_line_bytes bytes = bk_reader_line(&reader, (bk_line){line});
+    pairs_scan scan = {.pairs = pairs, .reader = &reader, .is_comparing = true};
+    scan.path = bk_bracket_tree_seek(&pairs->tree, bytes.start + 1U);
+    if (!pairs_put_line(&scan, bytes, tokens, count)) return false;
+    uint32_t key = 0;
+    return pairs_path_kind(&scan, &key) == BK_BRACKET_NONE || key > bytes.end;
 }
 
 // Reads some known lines again, with `given` tokens if there are any.
@@ -355,6 +397,7 @@ static void pairs_coloured(void *context, uint32_t line, const bk_token *tokens,
     BK_ASSERT(count > 0);
     if (pairs->language == BK_INDEX_NONE) return;
     if (line < pairs->lines_known) {
+        if (pairs_is_same(pairs, line, tokens, count)) return;
         pairs_read(pairs, (bk_bracket_lines){.first = line, .last = line}, tokens, count);
     } else if (line == pairs->lines_known && !pairs->is_full) {
         pairs_append(pairs, 1, tokens, count);

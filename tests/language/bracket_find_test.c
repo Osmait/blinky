@@ -3,6 +3,7 @@
 #include "language/bracket_model.h"
 #include "test.h"
 
+#include <stddef.h>
 #include <stdint.h>
 #include <stdlib.h>
 

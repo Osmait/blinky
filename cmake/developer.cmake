@@ -449,6 +449,13 @@ else()
   blinky_program(edit_bench bench/edit.c bench/report.c tests/text/app.c tests/test.c)
   target_link_libraries(edit_bench PRIVATE blinky_grammars)
   add_test(NAME edit_bench COMMAND edit_bench c 1 "${PROJECT_SOURCE_DIR}/bench/colour.c" 1)
+  blinky_program(brackets_bench bench/brackets.c bench/report.c ${colours} tests/test.c)
+  target_link_libraries(brackets_bench PRIVATE blinky_grammars)
+  add_test(NAME brackets_bench COMMAND brackets_bench c 1 "${PROJECT_SOURCE_DIR}/bench/colour.c" 1)
+  add_test(NAME brackets_bench_loose COMMAND brackets_bench c 1 loose 1)
+  set_tests_properties(brackets_bench brackets_bench_loose
+    PROPERTIES TIMEOUT 60
+    ENVIRONMENT "${sanitizer_environment}")
   # What Monaco is measured with, for `oracle/speed`.
   blinky_program(monaco_data bench/monaco.c bench/corpus.c bench/session.c tests/test.c)
   add_test(NAME monaco_data COMMAND monaco_data crlf 65536 0 edited marks)

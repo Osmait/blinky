@@ -14,6 +14,7 @@
 #include "text/reader.h"
 
 #include <stdbool.h>
+#include <stddef.h>
 #include <stdint.h>
 
 // Whether the brackets are the ones that the tokens of a command say, once the lines that wait are

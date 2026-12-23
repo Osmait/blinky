@@ -47,8 +47,10 @@ cursor undo, 0.3 of undo and 0.3 of `line_bytes_max`. An editor with 100 cursors
 | A lexer | 1.6 MiB | Phase 2a |
 
 A command that reads a line whose state before it is right colours it again, which costs no step: only the lines that
-move the right states down cost one, and a command may colour `command_lines` (1,000) of them. Until the bracket tree
-of phase 4, a question about brackets colours every line before its place again. When the lexer has no room for a new
+move the right states down cost one, and a command may colour `command_lines` (1,000) of them. A question
+about brackets asks the bracket tree of the document (`docs/budgets/brackets.md`); without one, it colours every line
+before its place again. One listener hears the tokens of each line as they are made, so that the tree does not colour
+it twice. When the lexer has no room for a new
 state, it forgets the ones that no line uses, and if that is not enough the line has no colours and the next one starts
 in the same state, as a line that is too long.
 
@@ -99,8 +101,8 @@ another version, is not ready. A pair with no `notIn` closes in every kind of co
 a source does not colour is one plain token whose brackets are brackets, as the default tokens of Monaco.
 
 The bracket tree of Monaco only finds brackets inside plain tokens that have `containsBalancedBrackets`, and a bracket
-never crosses the end of a token. Until the tree of phase 4, each question about brackets reads the text from its start,
-so it asks for the tokens of every line before the place. The questions of one command go through one `bk_tokens_ask`,
+never crosses the end of a token. Without the bracket tree, each question about brackets reads the text from its
+start, so it asks for the tokens of every line before the place. The questions of one command go through one `bk_tokens_ask`,
 which keeps the first need; a command that has one stops before it changes anything, also the group of undo.
 
 The rules of indentation and of Enter read a line as `IndentationLineProcessor` gives it: the brackets of the language,
@@ -263,8 +265,9 @@ command. The ones that read the indentation rules share the code of Enter (`inde
 
 **Brackets.** Closing a bracket asks whether a closing bracket that nothing opens comes later
 (`hasUnmatchedClosingBracketAfter`), and an electric bracket asks for the bracket it closes (`findMatchingBracketUp`).
-Monaco keeps a tree of pairs for that; the tree of this editor comes in phase 4. Until then each question reads the
-text from its start, with a stack, and the parser of Monaco gives the same pairs: a closer that no open bracket accepts
+Monaco keeps a tree of pairs for that. Here `brackets.h` declares the two questions, and the tree of `language` answers
+them (`docs/budgets/brackets.md`). Without it, or where it does not reach, each question reads the text from its start,
+with a stack, and gives the same pairs: a closer that no open bracket accepts
 is unexpected, and one that closes an outer bracket leaves the inner ones open. Only plain tokens have brackets, and
 without a source of tokens every token is plain.
 
@@ -275,8 +278,8 @@ without a source of tokens every token is plain.
 | Groups of pairs | 128 × 4 bytes | Where each pair of `brackets` is, and its group, while the language is set |
 | A copy of a line | `line_bytes_max` bytes | The scan reads one line at a time |
 
-That reading takes time in proportion to the text, once for each letter that closes or opens a bracket. Phase 4 makes
-it logarithmic, and until then the benchmarks of typing do not count brackets.
+That reading takes time in proportion to the text, once for each letter that closes or opens a bracket. With the tree it
+grows as a logarithm.
 
 **What the editor closed.** Monaco remembers the characters that it wrote to close a pair, and where that pair is, so
 that typing the same character again goes over it, and deleting the open one takes both. Each of those is a range that
