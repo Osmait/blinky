@@ -11,6 +11,7 @@
 #include "edit/snippet_world.h"
 #include "edit/tokens.h"
 #include "rules/grammar.h"
+#include "rules/names.h"
 #include "test.h"
 #include "text/app.h"
 #include "text/document.h"
@@ -97,6 +98,36 @@ static void files_and_workspaces(void) {
         const uint32_t other = resolve(room, &place, "$WORKSPACE_NAME $WORKSPACE_FOLDER");
         TEST_CHECK(snippet_is(room, other, "work /"));
     }
+    snippet_world_close(&world);
+}
+
+// `TM_SELECTED_TEXT` of what the user typed over, that each cursor has its own.
+static void what_was_typed_over(void) {
+    const bk_name typed[] = {snippet_name("one\n  two"), snippet_name(""), snippet_name("three")};
+    static const char *const wanted[] = {"<one\n  two>", "<>", "<three>", "<none>"};
+    snippet_world world;
+    snippet_world_open(&world, "  ab");
+    bk_snippet_values values = {.typed = typed, .typed_count = 3};
+    for (uint32_t index = 0; index < 4; index += 1) {
+        const bk_snippet_place place = {.editor = &world.editor,
+            .values = &values,
+            .selection = between(0, 2, 0, 2),
+            .index = index,
+            .count = 4};
+        bk_snippet_room *room = snippet_room_open(ROOM_USUAL);
+        const uint32_t root = resolve(room, &place, "<${TM_SELECTED_TEXT:none}>");
+        TEST_CHECK(snippet_is(room, root, wanted[index]));
+    }
+    // Many lines take the indentation of the variable that the line does not have.
+    bk_snippet_place place = {
+        .editor = &world.editor, .values = &values, .selection = between(0, 2, 0, 2), .count = 1};
+    bk_snippet_room *room = snippet_room_open(ROOM_USUAL);
+    TEST_CHECK(
+        snippet_is(room, resolve(room, &place, "    $TM_SELECTED_TEXT"), "    one\n    two"));
+    // What is selected goes first.
+    place.selection = between(0, 2, 0, 4);
+    room = snippet_room_open(ROOM_USUAL);
+    TEST_CHECK(snippet_is(room, resolve(room, &place, "$TM_SELECTED_TEXT"), "ab"));
     snippet_world_close(&world);
 }
 
@@ -298,6 +329,7 @@ int main(void) {
     static const test_case cases[] = {
         TEST_CASE(nothing_of_the_app),
         TEST_CASE(files_and_workspaces),
+        TEST_CASE(what_was_typed_over),
         TEST_CASE(random_ones_have_their_shape),
         TEST_CASE(comments_of_a_language),
         TEST_CASE(words_of_two_languages),

@@ -4,8 +4,8 @@
 // The core knows the text and its cursors. The rest, such as the time or the name of the file,
 // comes from the app, which gives it with the snippet.
 //
-// The texts that the user typed over, which Monaco uses when nothing is selected, belong to the
-// suggestions, and are not here.
+// The texts that the user typed over, which Monaco uses when nothing is selected, come from the
+// suggestions with the rest.
 #pragma once
 
 #include "edit/cursor.h"
@@ -32,6 +32,9 @@ typedef struct bk_snippet_values {
     bool has_time;
     bool has_random;
     bool is_windows; // The path has `\` and letters of drives.
+    // What each cursor typed over, for `TM_SELECTED_TEXT` without a selection. Of the suggestions.
+    const bk_name *typed;
+    uint32_t typed_count;
 } bk_snippet_values;
 
 /// The furthest from 1970 that a time of JavaScript goes, and more than any zone is from UTC.

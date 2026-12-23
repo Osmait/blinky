@@ -478,16 +478,36 @@ bk_slice bk_snippet_indented(bk_snippet_room *room, bk_slice value, bk_slice mor
     return made;
 }
 
+// The text of `TM_SELECTED_TEXT`: the one that is selected, or else what the user typed over.
+static bool variable_selection(const variable_ask *ask, const bk_reader *reader, bk_slice *value) {
+    const bk_selection *selection = &ask->place->selection;
+    const uint64_t start = bk_executor_byte(reader, bk_selection_first(selection));
+    const uint64_t end = bk_executor_byte(reader, bk_selection_last(selection));
+    const bk_snippet_values *values = ask->place->values;
+    BK_ASSERT(start <= end);
+    if (start < end) return bk_snippet_copy(ask->room, reader, start, end, value);
+    BK_ASSERT(values->typed != NULL || values->typed_count == 0);
+    if (ask->place->index >= values->typed_count) return false;
+    const bk_name typed = values->typed[ask->place->index];
+    if (typed.size > 0) return variable_given(ask->room, typed, value);
+    // Another cursor had a selection and this one did not: it typed over an empty text.
+    *value = (bk_slice){.start = 0};
+    return true;
+}
+
 // `TM_SELECTED_TEXT`: a text of many lines takes the indentation that the snippet adds.
 static bool variable_selected(const variable_ask *ask, const bk_reader *reader, bk_slice *value) {
     bk_snippet_room *room = ask->room;
     const bk_spot first = bk_selection_first(&ask->place->selection);
-    const bk_spot last = bk_selection_last(&ask->place->selection);
     const uint64_t start = bk_executor_byte(reader, first);
-    const uint64_t end = bk_executor_byte(reader, last);
-    BK_ASSERT(start <= end);
-    if (start == end) return false;
-    if (first.line.at == last.line.at) return bk_snippet_copy(room, reader, start, end, value);
+    BK_ASSERT(first.column <= start);
+    bk_slice text = {.start = 0};
+    if (!variable_selection(ask, reader, &text)) return false;
+    const bk_name name = bk_slice_name(room, text);
+    if (bk_utf8_find_byte(name.text, name.size, '\n') == name.size) {
+        *value = text;
+        return true;
+    }
     bk_slice line = {.start = 0};
     if (!bk_snippet_copy(room, reader, start - first.column, start, &line)) return false;
     line.bytes = variable_blanks(bk_slice_name(room, line));
@@ -498,9 +518,8 @@ static bool variable_selected(const variable_ask *ask, const bk_reader *reader, 
     while (same < mine.size && same < old.size && mine.text[same] == old.text[same]) same += 1U;
     indent.start += same;
     indent.bytes -= same;
-    if (!bk_snippet_copy(room, reader, start, end, value)) return false;
     const bool is_pair = ask->place->editor->document->newline_is_pair;
-    *value = bk_snippet_indented(room, *value, indent, is_pair);
+    *value = bk_snippet_indented(room, text, indent, is_pair);
     BK_ASSERT(value->bytes > 0);
     return true;
 }
