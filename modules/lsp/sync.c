@@ -17,17 +17,23 @@
 #include <stddef.h>
 #include <stdint.h>
 
-bk_lsp_sync bk_lsp_sync_create(bk_arena *arena, uint32_t documents_max) {
+bk_lsp_sync bk_lsp_sync_create(bk_arena *arena, uint32_t documents_max, uint32_t notebooks_max) {
     const uint64_t bytes = documents_max * (uint64_t)sizeof(bk_lsp_document);
+    const uint64_t notebooks_bytes = notebooks_max * (uint64_t)sizeof(bk_lsp_notebook);
     BK_ASSERT(documents_max > 0);
-    BK_ASSERT(bytes > 0);
+    BK_ASSERT(notebooks_max > 0);
     const bk_lsp_sync self = {.documents = bk_arena_take(arena, bytes, alignof(bk_lsp_document)),
+        .notebooks = bk_arena_take(arena, notebooks_bytes, alignof(bk_lsp_notebook)),
         .changes = bk_arena_take(
             arena, BK_LSP_CHANGES_MAX * sizeof(blk_change), alignof(blk_change)),
         .pieces = bk_arena_take(
             arena, BK_LSP_CHANGES_MAX * sizeof(bk_lsp_piece), alignof(bk_lsp_piece)),
-        .documents_max = documents_max};
-    if (!bk_arena_is_measuring(arena)) bk_memory_zero(self.documents, bytes);
+        .documents_max = documents_max,
+        .notebooks_max = notebooks_max};
+    if (!bk_arena_is_measuring(arena)) {
+        bk_memory_zero(self.documents, bytes);
+        bk_memory_zero(self.notebooks, notebooks_bytes);
+    }
     return self;
 }
 
@@ -57,6 +63,17 @@ bk_lsp_document *bk_lsp_sync_get(const bk_lsp_sync *self, uint32_t number) {
     return NULL;
 }
 
+bk_lsp_notebook *bk_lsp_sync_notebook(const bk_lsp_sync *self, uint32_t number) {
+    BK_ASSERT(self->notebooks != NULL);
+    BK_ASSERT(self->notebooks_max > 0);
+    if (number == 0) return NULL;
+    for (uint32_t index = 0; index < self->notebooks_max; index += 1) {
+        bk_lsp_notebook *one = &self->notebooks[index];
+        if (one->number == number && !one->is_closed) return one;
+    }
+    return NULL;
+}
+
 static uint8_t address_digit(uint8_t letter) {
     const uint8_t lower = letter | 0x20U;
     if (letter >= '0' && letter <= '9') return letter - (uint8_t)'0';
@@ -79,7 +96,7 @@ static uint8_t address_letter(blk_piece address, uint64_t *at) {
     return (uint8_t)((high * 16U) + low);
 }
 
-static bool address_is_same(blk_piece one, blk_piece other) {
+bool bk_lsp_sync_is_same(blk_piece one, blk_piece other) {
     uint64_t at = 0;
     uint64_t there = 0;
     while (at < one.text_bytes && there < other.text_bytes) {
@@ -98,7 +115,7 @@ static const bk_lsp_document *sync_find(
         const bk_lsp_document *one = &self->documents[index];
         if (one->number == 0 || (one->document == NULL && !and_closed)) continue;
         const blk_piece own = {.text = one->address, .text_bytes = one->address_bytes};
-        if (address_is_same(own, address)) return one;
+        if (bk_lsp_sync_is_same(own, address)) return one;
     }
     return NULL;
 }
@@ -137,17 +154,32 @@ static void write_whole(bk_lsp_write *write, blk_document *document) {
     write_letters(write, text, 0, blk_text_end(text).byte);
 }
 
-void bk_lsp_sync_address(bk_lsp_write *write, const bk_lsp_document *one, bool has_version) {
+static void write_name(bk_lsp_write *write, const bk_lsp_document *one, bool has_version) {
     BK_ASSERT(write->is_open);
-    BK_ASSERT(one->number > 0);
-    bk_lsp_write_key(write, "textDocument");
-    bk_lsp_write_mark(write, '{');
+    BK_ASSERT(one->address_bytes > 0);
     bk_lsp_write_key(write, "uri");
     bk_lsp_write_text(write, one->address, one->address_bytes);
     if (has_version) {
         bk_lsp_write_key(write, "version");
         bk_lsp_write_integer(write, one->version);
     }
+}
+
+void bk_lsp_sync_address(bk_lsp_write *write, const bk_lsp_document *one, bool has_version) {
+    BK_ASSERT(write->is_open);
+    BK_ASSERT(one->number > 0);
+    bk_lsp_write_key(write, "textDocument");
+    bk_lsp_write_mark(write, '{');
+    write_name(write, one, has_version);
+}
+
+void bk_lsp_sync_item(bk_lsp_write *write, const bk_lsp_document *one) {
+    BK_ASSERT(write->is_open);
+    BK_ASSERT(one->document != NULL);
+    write_name(write, one, true);
+    bk_lsp_write_key(write, "languageId");
+    bk_lsp_write_text(write, one->language, one->language_bytes);
+    write_whole(write, one->document);
 }
 
 void bk_lsp_sync_place(
@@ -172,10 +204,9 @@ static bool sync_open_say(bk_lsp_client *client, const bk_lsp_document *one) {
     const bk_result opened = bk_lsp_client_tell(client, BLK_LSP_TEXT_DOCUMENT_DID_OPEN);
     BK_ASSERT(opened == BK_OK);
     bk_lsp_write_mark(write, '{');
-    bk_lsp_sync_address(write, one, true);
-    bk_lsp_write_key(write, "languageId");
-    bk_lsp_write_text(write, one->language, one->language_bytes);
-    write_whole(write, one->document);
+    bk_lsp_write_key(write, "textDocument");
+    bk_lsp_write_mark(write, '{');
+    bk_lsp_sync_item(write, one);
     bk_lsp_write_mark(write, '}');
     bk_lsp_write_mark(write, '}');
     return bk_lsp_client_told(client) == BK_OK;
@@ -192,36 +223,82 @@ static bool sync_close_say(bk_lsp_client *client, const bk_lsp_document *one) {
     return bk_lsp_client_told(client) == BK_OK;
 }
 
-// Up to where `didChange` has its list of changes, and its end.
-static void change_open(bk_lsp_client *client, const bk_lsp_document *one) {
-    BK_ASSERT(one->is_told);
-    BK_ASSERT(one->document != NULL);
-    const bk_result opened = bk_lsp_client_tell(client, BLK_LSP_TEXT_DOCUMENT_DID_CHANGE);
-    BK_ASSERT(opened == BK_OK);
-    bk_lsp_write_mark(&client->write, '{');
-    bk_lsp_sync_address(&client->write, one, true);
-    bk_lsp_write_mark(&client->write, '}');
-    bk_lsp_write_key(&client->write, "contentChanges");
-    bk_lsp_write_mark(&client->write, '[');
+// Whether the server has a cell inside of its notebook, or will: then a change of its text is one
+// of the notebook.
+static bool sync_is_inside(const bk_lsp_client *client, const bk_lsp_document *one) {
+    BK_ASSERT(one->number > 0);
+    BK_ASSERT(!one->is_alone || one->notebook > 0);
+    if (one->notebook == 0 || one->is_alone) return false;
+    return one->is_told || bk_lsp_offers_has(&client->offers, BLK_LSP_NOTEBOOK_DOCUMENT_DID_OPEN);
 }
 
-static bool change_close(bk_lsp_client *client) {
+// Up to where a change has its list of changes, and its end.
+static void change_open(
+    const bk_lsp_sync *self, bk_lsp_client *client, const bk_lsp_document *one) {
+    bk_lsp_write *write = &client->write;
+    const bool is_inside = sync_is_inside(client, one);
+    BK_ASSERT(one->is_told);
+    const bk_result opened = bk_lsp_client_tell(client,
+        is_inside ? BLK_LSP_NOTEBOOK_DOCUMENT_DID_CHANGE : BLK_LSP_TEXT_DOCUMENT_DID_CHANGE);
+    BK_ASSERT(opened == BK_OK);
+    bk_lsp_write_mark(write, '{');
+    if (!is_inside) {
+        bk_lsp_sync_address(write, one, true);
+        bk_lsp_write_mark(write, '}');
+        bk_lsp_write_key(write, "contentChanges");
+        bk_lsp_write_mark(write, '[');
+        return;
+    }
+    bk_lsp_notebook *notebook = bk_lsp_sync_notebook(self, one->notebook);
+    BK_ASSERT(notebook != NULL);
+    BK_ASSERT(notebook->version < INT32_MAX);
+    notebook->version += 1;
+    bk_lsp_write_key(write, "notebookDocument");
+    bk_lsp_write_mark(write, '{');
+    bk_lsp_write_key(write, "uri");
+    bk_lsp_write_text(write, notebook->address, notebook->address_bytes);
+    bk_lsp_write_key(write, "version");
+    bk_lsp_write_integer(write, notebook->version);
+    bk_lsp_write_mark(write, '}');
+    bk_lsp_write_key(write, "change");
+    bk_lsp_write_mark(write, '{');
+    bk_lsp_write_key(write, "cells");
+    bk_lsp_write_mark(write, '{');
+    bk_lsp_write_key(write, "textContent");
+    bk_lsp_write_mark(write, '[');
+    bk_lsp_write_mark(write, '{');
+    bk_lsp_write_key(write, "document");
+    bk_lsp_write_mark(write, '{');
+    write_name(write, one, true);
+    bk_lsp_write_mark(write, '}');
+    bk_lsp_write_key(write, "changes");
+    bk_lsp_write_mark(write, '[');
+}
+
+static bool change_close(bk_lsp_client *client, const bk_lsp_document *one) {
     BK_ASSERT(client->write.is_open);
     bk_lsp_write_mark(&client->write, ']');
+    if (sync_is_inside(client, one)) {
+        bk_lsp_write_mark(&client->write, '}');
+        bk_lsp_write_mark(&client->write, ']');
+        bk_lsp_write_mark(&client->write, '}');
+        bk_lsp_write_mark(&client->write, '}');
+    }
     bk_lsp_write_mark(&client->write, '}');
     const bk_result told = bk_lsp_client_told(client);
     BK_ASSERT(told == BK_OK || told == BK_LIMIT_REACHED);
     return told == BK_OK;
 }
 
-static bool sync_whole_say(bk_lsp_client *client, const bk_lsp_document *one) {
+static bool sync_whole_say(
+    const bk_lsp_sync *self, bk_lsp_client *client, const bk_lsp_document *one) {
     BK_ASSERT(one->is_told);
     BK_ASSERT(one->document != NULL);
-    change_open(client, one);
+    change_open(self, client, one);
     bk_lsp_write_mark(&client->write, '{');
     write_whole(&client->write, one->document);
     bk_lsp_write_mark(&client->write, '}');
-    return change_close(client);
+    return change_close(client, one);
 }
 
 // What is different since the snapshot. False if nobody knows: there are too many changes, or the
@@ -247,13 +324,13 @@ static bool sync_pieces(
     return bytes == blk_text_end(blk_document_text(one->document)).byte;
 }
 
-static bool sync_pieces_say(
-    bk_lsp_client *client, const bk_lsp_document *one, const bk_lsp_pieces *pieces) {
+static bool sync_pieces_say(const bk_lsp_sync *self, bk_lsp_client *client,
+    const bk_lsp_document *one, const bk_lsp_pieces *pieces) {
     const blk_text *before = blk_snapshot_text(one->before);
     const blk_text *text = blk_document_text(one->document);
     bk_lsp_write *write = &client->write;
     BK_ASSERT(pieces->count > 0);
-    change_open(client, one);
+    change_open(self, client, one);
     for (uint32_t index = pieces->count; index > 0; index -= 1) {
         const bk_lsp_piece *piece = &pieces->list[index - 1U];
         bk_lsp_write_mark(write, '{');
@@ -267,17 +344,17 @@ static bool sync_pieces_say(
         bk_lsp_write_mark(write, '}');
     }
     BK_ASSERT(write->is_open);
-    return change_close(client);
+    return change_close(client, one);
 }
 
 // Keeping it up to date --------------------------------------------------------------------------
 
-// The server has the text of now. The next command needs it if only its changes go.
-static void sync_done(bk_lsp_client *client, bk_lsp_document *one) {
+// The next command needs the text of now if only its changes go. In a notebook they always do.
+void bk_lsp_sync_done(const bk_lsp_client *client, bk_lsp_document *one) {
     BK_ASSERT(one->document != NULL);
     sync_release(one);
     one->is_late = false;
-    if (client->offers.sync != BK_LSP_SYNC_CHANGES) return;
+    if (!sync_is_inside(client, one) && client->offers.sync != BK_LSP_SYNC_CHANGES) return;
     // Without one, all of the text goes the next time.
     if (blk_snapshot_take(one->document, &one->before) != BLK_OK) one->before = NULL;
     BK_ASSERT(!one->is_late);
@@ -289,6 +366,13 @@ static bool sync_has(const bk_lsp_client *client, uint32_t method) {
     return client->life == BK_LSP_READY && bk_lsp_offers_has(&client->offers, method);
 }
 
+static uint32_t sync_method(const bk_lsp_client *client, const bk_lsp_document *one) {
+    BK_ASSERT(one->number > 0);
+    BK_ASSERT(client->life <= BK_LSP_LOST);
+    return sync_is_inside(client, one) ? BLK_LSP_NOTEBOOK_DOCUMENT_DID_CHANGE
+                                       : BLK_LSP_TEXT_DOCUMENT_DID_CHANGE;
+}
+
 // Whether there may be room for all of a text, so that nobody writes some MB for nothing.
 static bool sync_has_room(const bk_lsp_client *client, const bk_lsp_document *one) {
     uint32_t pending = 0;
@@ -298,9 +382,24 @@ static bool sync_has_room(const bk_lsp_client *client, const bk_lsp_document *on
     return blk_text_end(blk_document_text(one->document)).byte < client->write.bytes_max - pending;
 }
 
-// Says all that the server does not know of one document. False if there is no room.
-static bool sync_tell(bk_lsp_client *client, bk_lsp_document *one) {
+// Says all of the text if the server did not get its last changes. False if there is no room.
+static bool sync_late_tell(bk_lsp_sync *self, bk_lsp_client *client, bk_lsp_document *one) {
+    BK_ASSERT(one->is_told);
+    BK_ASSERT(one->document != NULL);
+    if (!one->is_late) return true;
+    if (!sync_has(client, sync_method(client, one))) return true;
+    if (!sync_has_room(client, one) || !sync_whole_say(self, client, one)) return false;
+    bk_lsp_sync_done(client, one);
+    return true;
+}
+
+bool bk_lsp_sync_tell(bk_lsp_sync *self, bk_lsp_client *client, bk_lsp_document *one) {
     BK_ASSERT(one->number > 0);
+    if (sync_is_inside(client, one)) {
+        // Its notebook opens and closes it.
+        if (one->document == NULL || !one->is_told) return true;
+        return sync_late_tell(self, client, one);
+    }
     if (one->document == NULL) {
         BK_ASSERT(one->is_told);
         if (sync_has(client, BLK_LSP_TEXT_DOCUMENT_DID_CLOSE)) {
@@ -318,34 +417,56 @@ static bool sync_tell(bk_lsp_client *client, bk_lsp_document *one) {
             return false;
         }
         one->is_told = true;
-        sync_done(client, one);
+        one->is_alone = one->notebook > 0;
+        bk_lsp_sync_done(client, one);
         return true;
     }
-    if (!one->is_late) return true;
-    if (!sync_has(client, BLK_LSP_TEXT_DOCUMENT_DID_CHANGE)) return true;
-    if (!sync_has_room(client, one) || !sync_whole_say(client, one)) return false;
-    sync_done(client, one);
+    return sync_late_tell(self, client, one);
+}
+
+bool bk_lsp_sync_close_alone(bk_lsp_client *client, bk_lsp_document *one) {
+    BK_ASSERT(one->is_alone);
+    BK_ASSERT(one->is_told);
+    if (sync_has(client, BLK_LSP_TEXT_DOCUMENT_DID_CLOSE) && !sync_close_say(client, one)) {
+        return false;
+    }
+    sync_release(one);
+    one->is_told = false;
+    one->is_alone = false;
+    one->is_late = false;
     return true;
 }
 
-void bk_lsp_sync_flush(bk_lsp_sync *self, bk_lsp_client *client) {
+void bk_lsp_sync_drop(bk_lsp_document *one) {
+    BK_ASSERT(one->document != NULL);
+    sync_release(one);
+    one->document = NULL;
+    BK_ASSERT(one->number > 0);
+}
+
+bool bk_lsp_sync_is_here(const bk_lsp_sync *self, const bk_lsp_document *one) {
+    BK_ASSERT(one->number > 0);
+    if (!one->is_told || one->is_late) return false;
+    if (one->notebook == 0 || one->is_alone) return true;
+    const bk_lsp_notebook *notebook = bk_lsp_sync_notebook(self, one->notebook);
+    BK_ASSERT(notebook != NULL);
+    return !notebook->is_late;
+}
+
+void bk_lsp_sync_flush(bk_lsp_sync *self, bk_lsp_client *client, bool are_closed) {
     BK_ASSERT(self->documents != NULL);
     BK_ASSERT(!client->write.is_open);
     for (uint32_t index = 0; index < self->documents_max; index += 1) {
         bk_lsp_document *one = &self->documents[index];
-        // A closed one goes first, so that its address may be opened again after it.
-        if (one->number > 0 && one->document == NULL) (void)sync_tell(client, one);
-    }
-    for (uint32_t index = 0; index < self->documents_max; index += 1) {
-        bk_lsp_document *one = &self->documents[index];
-        if (one->number > 0 && one->document != NULL) (void)sync_tell(client, one);
+        if (one->number == 0 || (one->document == NULL) != are_closed) continue;
+        (void)bk_lsp_sync_tell(self, client, one);
     }
 }
 
-bk_result bk_lsp_sync_open(bk_lsp_sync *self, bk_lsp_client *client, blk_document *document,
-    blk_piece address, blk_piece language, uint32_t *number) {
+bk_result bk_lsp_sync_add(bk_lsp_sync *self, blk_document *document, blk_piece address,
+    blk_piece language, bk_lsp_document **added) {
     BK_ASSERT(document != NULL);
-    BK_ASSERT(number != NULL);
+    BK_ASSERT(added != NULL);
     if (address.text_bytes == 0) return BK_INVALID;
     if (address.text_bytes > BK_LSP_ADDRESS_BYTES_MAX) return BK_LIMIT_REACHED;
     if (language.text_bytes > BK_LSP_LANGUAGE_BYTES_MAX) return BK_LIMIT_REACHED;
@@ -365,9 +486,20 @@ bk_result bk_lsp_sync_open(bk_lsp_sync *self, bk_lsp_client *client, blk_documen
     if (language.text_bytes > 0) {
         bk_memory_copy(one->language, language.text, language.text_bytes);
     }
+    *added = one;
+    return BK_OK;
+}
+
+bk_result bk_lsp_sync_open(bk_lsp_sync *self, bk_lsp_client *client, blk_document *document,
+    blk_piece address, blk_piece language, uint32_t *number) {
+    bk_lsp_document *one = NULL;
+    BK_ASSERT(document != NULL);
+    BK_ASSERT(number != NULL);
+    const bk_result added = bk_lsp_sync_add(self, document, address, language, &one);
+    if (added != BK_OK) return added;
     *number = one->number;
     // Without room now, it goes later.
-    (void)sync_tell(client, one);
+    (void)bk_lsp_sync_tell(self, client, one);
     return BK_OK;
 }
 
@@ -377,28 +509,30 @@ bk_result bk_lsp_sync_changed(bk_lsp_sync *self, bk_lsp_client *client, uint32_t
     if (one == NULL) return BK_INVALID;
     BK_ASSERT(one->version < INT32_MAX);
     one->version += 1;
-    if (!one->is_told || !sync_has(client, BLK_LSP_TEXT_DOCUMENT_DID_CHANGE)) {
+    if (!one->is_told || !sync_has(client, sync_method(client, one))) {
         // The server may take changes later, so it gets all the text then.
         if (one->is_told) one->is_late = true;
         sync_release(one);
-        return sync_tell(client, one) ? BK_OK : BK_LIMIT_REACHED;
+        return bk_lsp_sync_tell(self, client, one) ? BK_OK : BK_LIMIT_REACHED;
     }
     bk_lsp_pieces pieces = {.list = self->pieces, .list_max = BK_LSP_CHANGES_MAX};
     // Without pieces the command wrote what there was.
     if (!one->is_late && one->before != NULL && sync_pieces(self, one, &pieces) &&
-        (pieces.count == 0 || sync_pieces_say(client, one, &pieces))) {
-        sync_done(client, one);
+        (pieces.count == 0 || sync_pieces_say(self, client, one, &pieces))) {
+        bk_lsp_sync_done(client, one);
         return BK_OK;
     }
     one->is_late = true;
     sync_release(one);
-    return sync_tell(client, one) ? BK_OK : BK_LIMIT_REACHED;
+    return bk_lsp_sync_tell(self, client, one) ? BK_OK : BK_LIMIT_REACHED;
 }
 
 bk_result bk_lsp_sync_saved(bk_lsp_sync *self, bk_lsp_client *client, uint32_t number) {
     const bk_lsp_document *one = bk_lsp_sync_get(self, number);
     if (one == NULL) return BK_INVALID;
     if (!one->is_told || !sync_has(client, BLK_LSP_TEXT_DOCUMENT_DID_SAVE)) return BK_OK;
+    // A notebook is saved whole.
+    if (sync_is_inside(client, one)) return BK_OK;
     if (one->is_late) return BK_LIMIT_REACHED;
     const bk_result opened = bk_lsp_client_tell(client, BLK_LSP_TEXT_DOCUMENT_DID_SAVE);
     BK_ASSERT(opened == BK_OK);
@@ -415,12 +549,11 @@ void bk_lsp_sync_forget(bk_lsp_sync *self, bk_lsp_client *client, uint32_t numbe
     bk_lsp_document *one = bk_lsp_sync_get(self, number);
     BK_ASSERT(!client->write.is_open);
     if (one == NULL) return;
-    sync_release(one);
-    one->document = NULL;
-    BK_ASSERT(one->number == number);
+    bk_lsp_sync_drop(one);
+    BK_ASSERT(one->notebook == 0);
     if (!one->is_told || client->life > BK_LSP_READY) {
         one->number = 0;
         return;
     }
-    (void)sync_tell(client, one);
+    (void)bk_lsp_sync_tell(self, client, one);
 }

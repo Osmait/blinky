@@ -6,11 +6,13 @@
 #include "blinky_lsp.h"
 #include "lsp/client.h"
 #include "lsp/method.h"
+#include "lsp/notebooks.h"
 #include "lsp/objects.h"
 #include "lsp/question.h"
 #include "lsp/sync.h"
 #include "lsp/write.h"
 
+#include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
 
@@ -36,7 +38,54 @@ blk_result blk_lsp_document_saved(blk_lsp *lsp, uint32_t document) {
 
 void blk_lsp_document_close(blk_lsp *lsp, uint32_t document) {
     BK_ASSERT(lsp != NULL);
-    bk_lsp_sync_forget(&lsp->sync, &lsp->client, document);
+    const bk_lsp_document *one = bk_lsp_sync_get(&lsp->sync, document);
+    if (one != NULL && one->notebook > 0) {
+        bk_lsp_notebooks_forget(&lsp->sync, &lsp->client, one);
+    } else {
+        bk_lsp_sync_forget(&lsp->sync, &lsp->client, document);
+    }
+}
+
+static bool cells_are_good(const blk_lsp_cell *cells, uint32_t count) {
+    BK_ASSERT(count <= UINT32_MAX);
+    if (cells == NULL) return count == 0;
+    for (uint32_t index = 0; index < count; index += 1) {
+        const blk_lsp_cell *one = &cells[index];
+        if (one->document == NULL) return false;
+        if (one->kind != BLK_LSP_CELL_TEXT && one->kind != BLK_LSP_CELL_CODE) return false;
+        if (!bk_lsp_is_text(one->address) || !bk_lsp_is_text(one->language)) return false;
+    }
+    BK_ASSERT(cells != NULL);
+    return true;
+}
+
+blk_result blk_lsp_notebook_open(
+    blk_lsp *lsp, const blk_lsp_notebook *notebook, uint32_t *notebook_number) {
+    BK_ASSERT(lsp != NULL);
+    BK_ASSERT(notebook_number != NULL);
+    if (notebook == NULL || notebook->size != sizeof(*notebook)) return BLK_INVALID;
+    if (!bk_lsp_is_text(notebook->address) || !bk_lsp_is_text(notebook->type)) return BLK_INVALID;
+    if (!cells_are_good(notebook->cells, notebook->cells_count)) return BLK_INVALID;
+    return bk_lsp_result(
+        bk_lsp_notebooks_open(&lsp->sync, &lsp->client, notebook, notebook_number));
+}
+
+blk_result blk_lsp_notebook_changed(blk_lsp *lsp, const blk_lsp_cells_change *change) {
+    BK_ASSERT(lsp != NULL);
+    BK_ASSERT(lsp->sync.notebooks_max > 0);
+    if (change == NULL || change->size != sizeof(*change)) return BLK_INVALID;
+    if (!cells_are_good(change->cells, change->cells_count)) return BLK_INVALID;
+    return bk_lsp_result(bk_lsp_notebooks_changed(&lsp->sync, &lsp->client, change));
+}
+
+blk_result blk_lsp_notebook_saved(blk_lsp *lsp, uint32_t notebook) {
+    BK_ASSERT(lsp != NULL);
+    return bk_lsp_result(bk_lsp_notebooks_saved(&lsp->sync, &lsp->client, notebook));
+}
+
+void blk_lsp_notebook_close(blk_lsp *lsp, uint32_t notebook) {
+    BK_ASSERT(lsp != NULL);
+    bk_lsp_notebooks_close(&lsp->sync, &lsp->client, notebook);
 }
 
 uint32_t blk_lsp_document_find(const blk_lsp *lsp, blk_piece address) {
@@ -58,7 +107,7 @@ blk_result blk_lsp_question_ask(blk_lsp *lsp, const blk_lsp_question *question, 
     const bk_lsp_document *document = bk_lsp_sync_get(&lsp->sync, question->document);
     if (has_document != (document != NULL)) return BLK_INVALID;
     // The server has another text, and what it answers would be of that one.
-    if (has_document && (document->is_late || !document->is_told)) return BLK_LIMIT_REACHED;
+    if (has_document && !bk_lsp_sync_is_here(&lsp->sync, document)) return BLK_LIMIT_REACHED;
     const bool is_request = bk_lsp_method_get(method)->is_request;
     if (is_request != (request != NULL)) return BLK_INVALID;
     bk_lsp_client *client = &lsp->client;

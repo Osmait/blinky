@@ -57,6 +57,8 @@ Under `BLK_UNSTABLE` too.
 - `blinky_lsp`, a library of its own with `blinky_lsp.h`: a client of language servers. It keeps the text of each document
   equal in the server, asks with places of the text, and reads the answers as what the core takes. The app starts the
   server and moves its bytes. `blk_lsp_selector_score` and `blk_lsp_pattern_has` say which documents and files a server wants.
+- `blk_lsp_notebook_open` and the ones after it: notebooks, whose cells are documents as any other one. A server gets the
+  notebooks and the cells that it wants, and one that knows nothing of them gets each cell as a document.
 - In Zig, the module `blinky_lsp`, and the option `unstable` for the names that may still change.
 - `blk_echoes`: the places that are equal to the selection, or to the word at the cursor, or that a language server says.
   They are found a part in each call, and a view paints them without a copy.
@@ -73,6 +75,11 @@ Fixed:
 - `blk_folds_get` stopped the program between an edit that leaves a fold with one line and the next steps.
 - `blk_formatting_did` stopped it after a paste with several cursors, and `blk_signatures_answer` with an active signature
   that is not there.
+- `BLK_DO_DELETE_ALL_LEFT` and `BLK_DO_DELETE_ALL_RIGHT` stopped the program with as many cursors as `cursors_max` if the
+  first of them was the last of the text.
+- `undo_forgotten` did not count what the transforms of a snippet made undo forget.
+- With several long lines on the screen, the ones of more than 64 KiB were counted from a guess again and again.
+- `blk_lsp_document_changed` and others stopped the program if less than the head of a message was free in what goes out.
 - `blk_document_changes` told only the last edit of a command of an editor that makes several, as typing some letters.
   It tells all of them.
 - Undo gave back other selections if the app had changed the line ending after typing.

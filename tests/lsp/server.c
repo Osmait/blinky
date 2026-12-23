@@ -126,3 +126,48 @@ void server_start(server *self, const char *capabilities) {
     TEST_CHECK(server_event(self).kind == BLK_LSP_READY);
     server_expect(self, "initialized");
 }
+
+// Where a position is, counted as the server does, from the start and letter by letter.
+static uint32_t server_place(const server *self, uint32_t node, uint32_t encoding,
+    const uint8_t *text, uint32_t bytes_count) {
+    int64_t line = 0;
+    int64_t column = 0;
+    TEST_CHECK(bk_json_integer(&self->json, bk_json_member(&self->json, node, "line"), &line));
+    TEST_CHECK(
+        bk_json_integer(&self->json, bk_json_member(&self->json, node, "character"), &column));
+    uint32_t at = 0;
+    for (; line > 0; line -= 1) {
+        while (at < bytes_count && text[at] != '\n') at += 1;
+        TEST_CHECK(at < bytes_count);
+        at += 1;
+    }
+    while (column > 0) {
+        TEST_CHECK(at < bytes_count && text[at] != '\n');
+        const uint8_t first = text[at];
+        const uint32_t bytes = first < 0x80U ? 1U
+                                             : (first < 0xE0U ? 2U : (first < 0xF0U ? 3U : 4U));
+        column -= encoding == BLK_ENCODING_UTF8
+                      ? (int64_t)bytes
+                      : (encoding == BLK_ENCODING_UTF16 && bytes == 4 ? 2 : 1);
+        at += bytes;
+    }
+    TEST_CHECK(column == 0);
+    return at;
+}
+
+void server_edit(const server *self, uint32_t change, uint32_t encoding, uint8_t *text,
+    uint32_t *bytes, uint32_t bytes_max) {
+    const bk_json *json = &self->json;
+    const bk_json_node *fresh = &json->nodes[bk_json_member(json, change, "text")];
+    const uint32_t range = bk_json_member(json, change, "range");
+    uint32_t start = 0;
+    uint32_t end = *bytes;
+    if (range != BK_JSON_NONE) {
+        start = server_place(self, bk_json_member(json, range, "start"), encoding, text, *bytes);
+        end = server_place(self, bk_json_member(json, range, "end"), encoding, text, *bytes);
+    }
+    TEST_CHECK(start <= end && *bytes - end + start + fresh->count <= bytes_max);
+    (void)memmove(&text[start + fresh->count], &text[end], *bytes - end);
+    (void)memcpy(&text[start], &json->text[fresh->start], fresh->count);
+    *bytes = *bytes - end + start + fresh->count;
+}

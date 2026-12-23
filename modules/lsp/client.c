@@ -140,7 +140,8 @@ bk_result bk_lsp_client_tell(bk_lsp_client *self, uint32_t method) {
 
 bk_result bk_lsp_client_told(bk_lsp_client *self) {
     BK_ASSERT(self->write.is_open);
-    BK_ASSERT(!self->write.needs_comma || self->write.at > self->write.head);
+    // Without room not even its head may be there.
+    BK_ASSERT(self->write.is_full || self->write.at > self->write.head);
     return client_close(self);
 }
 

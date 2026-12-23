@@ -5,6 +5,7 @@
 #include "blinky.h"
 #include "blinky_lsp.h"
 #include "lsp/capabilities.h"
+#include "lsp/filter.h"
 #include "lsp/json.h"
 #include "lsp/method.h"
 #include "lsp/write.h"
@@ -34,7 +35,7 @@ static bk_json read_json(const char *body) {
     return json;
 }
 
-static _Alignas(BK_ARENA_ALIGNMENT_BYTES_MAX) uint8_t memory[4096];
+static _Alignas(BK_ARENA_ALIGNMENT_BYTES_MAX) uint8_t memory[65536];
 
 static bk_lsp_offers offers_of(const char *capabilities, bool is_good) {
     bk_arena arena = bk_arena_open(memory, sizeof(memory));
@@ -130,6 +131,71 @@ static void what_it_has(void) {
     }
 }
 
+static bk_lsp_wanted wants(const bk_lsp_offers *self, const char *type, const char *language) {
+    static const char address[] = "file:///a/b.nb";
+    bk_lsp_address read;
+    TEST_CHECK(bk_lsp_address_read(
+        &read, (blk_piece){.text = (const uint8_t *)address, .text_bytes = sizeof(address) - 1U}));
+    return bk_lsp_offers_wants(self, &read,
+        (blk_piece){.text = (const uint8_t *)type, .text_bytes = strlen(type)},
+        (blk_piece){.text = (const uint8_t *)language, .text_bytes = strlen(language)});
+}
+
+static bool choice_add(bk_lsp_offers *self, const char *id, const char *options) {
+    static char params[BK_LSP_CHOICE_BYTES_MAX * 2U];
+    const int32_t bytes = snprintf(params, sizeof(params),
+        "{'registrations':[{'id':'%s','method':'notebookDocument/sync','registerOptions':%s}]}", id,
+        options);
+    TEST_CHECK(bytes > 0 && (size_t)bytes < sizeof(params));
+    const bk_json json = read_json(params);
+    return bk_lsp_offers_add(self, &json, 0);
+}
+
+// Which notebooks a server wants, and that no choice stays when its registration goes.
+static void which_notebooks(void) {
+    bk_lsp_offers self = offers_of("{'notebookDocumentSync':{'notebookSelector':["
+                                   "{'notebook':{'notebookType':'a'},'cells':[{'language':'c'}]},"
+                                   "{'notebook':'b'},7,{},{'notebook':8}]}}",
+        true);
+    TEST_CHECK(bk_lsp_offers_has(&self, BLK_LSP_NOTEBOOK_DOCUMENT_DID_OPEN));
+    TEST_CHECK(bk_lsp_offers_has(&self, BLK_LSP_NOTEBOOK_DOCUMENT_DID_CHANGE));
+    TEST_CHECK(!bk_lsp_offers_has(&self, BLK_LSP_NOTEBOOK_DOCUMENT_DID_SAVE));
+    TEST_CHECK(wants(&self, "a", "c") == BK_LSP_WANTED_CELL);
+    TEST_CHECK(wants(&self, "a", "d") == BK_LSP_WANTED_NOTEBOOK);
+    TEST_CHECK(wants(&self, "a", "") == BK_LSP_WANTED_NOTEBOOK);
+    TEST_CHECK(wants(&self, "b", "d") == BK_LSP_WANTED_CELL);
+    TEST_CHECK(wants(&self, "b", "") == BK_LSP_WANTED_CELL);
+    TEST_CHECK(wants(&self, "e", "c") == BK_LSP_WANTED_NOT);
+    // One of its methods alone does not say which notebooks.
+    bk_json json = read_json("{'registrations':[{'id':'x','method':'notebookDocument/didOpen'}]}");
+    TEST_CHECK(bk_lsp_offers_add(&self, &json, 0) && self.registrations_count == 0);
+    // There are three places left, and what does not fit is refused.
+    static char large[BK_LSP_CHOICE_BYTES_MAX + 64U];
+    (void)snprintf(large, sizeof(large), "{'notebookSelector':[{'notebook':'%0*u'}]}",
+        (int32_t)BK_LSP_CHOICE_BYTES_MAX, 0U);
+    for (uint32_t round = 0; round < 5; round += 1) {
+        TEST_CHECK(choice_add(&self, "1", "{'notebookSelector':[{'notebook':'e'}],'save':true}"));
+        TEST_CHECK(!choice_add(&self, "2", large));
+        TEST_CHECK(!choice_add(&self, "2", "{}"));
+        TEST_CHECK(choice_add(&self, "2", "{'notebookSelector':[]}"));
+        TEST_CHECK(choice_add(&self, "3", "{'notebookSelector':[]}"));
+        TEST_CHECK(!choice_add(&self, "4", "{'notebookSelector':[]}"));
+        TEST_CHECK(bk_lsp_offers_has(&self, BLK_LSP_NOTEBOOK_DOCUMENT_DID_SAVE));
+        TEST_CHECK(wants(&self, "e", "c") == BK_LSP_WANTED_CELL);
+        json = read_json("{'unregisterations':[{'id':'1'},{'id':'2'},{'id':'3'}]}");
+        TEST_CHECK(bk_lsp_offers_remove(&self, &json, 0));
+        TEST_CHECK(!bk_lsp_offers_has(&self, BLK_LSP_NOTEBOOK_DOCUMENT_DID_SAVE));
+        TEST_CHECK(wants(&self, "e", "c") == BK_LSP_WANTED_NOT);
+    }
+    // If one of several is wrong, none is there, and their places are free.
+    json = read_json("{'registrations':[{'id':'1','method':'notebookDocument/sync',"
+                     "'registerOptions':{'notebookSelector':[]}},{'id':7}]}");
+    for (uint32_t round = 0; round < 5; round += 1) {
+        TEST_CHECK(!bk_lsp_offers_add(&self, &json, 0) && self.registrations_count == 0);
+    }
+    TEST_CHECK(choice_add(&self, "1", "{'notebookSelector':[]}"));
+}
+
 // Follows a path with points.
 static uint32_t follow(const bk_json *json, uint32_t node, const char *path) {
     char key[96];
@@ -148,15 +214,7 @@ static uint32_t follow(const bk_json *json, uint32_t node, const char *path) {
     return node;
 }
 
-// The client says that it can do all that the list of the protocol asks for, but for these.
-static bool is_left_out(const char *path) {
-    static const char *const out[] = {"notebookDocument", "notebookDocument.synchronization"};
-    for (uint32_t index = 0; index < sizeof(out) / sizeof(out[0]); index += 1) {
-        if (strcmp(path, out[index]) == 0) return true;
-    }
-    return false;
-}
-
+// The client says that it can do all that the list of the protocol asks for.
 static void what_the_client_can_do(void) {
     static uint8_t out[TEXT_BYTES_MAX];
     static uint8_t list[TEXT_BYTES_MAX];
@@ -191,7 +249,7 @@ static void what_the_client_can_do(void) {
         char path[96] = {0};
         TEST_CHECK(json.nodes[client].count < sizeof(path));
         (void)memcpy(path, &list[json.nodes[client].start], json.nodes[client].count);
-        if (is_left_out(path) || follow(&own, 0, path) != BK_JSON_NONE) continue;
+        if (follow(&own, 0, path) != BK_JSON_NONE) continue;
         (void)fprintf(stderr, "the client does not say %s\n", path);
         missing += 1;
     }
@@ -204,6 +262,7 @@ int main(void) {
         TEST_CASE(how_it_wants_the_changes),
         TEST_CASE(what_it_counts_in),
         TEST_CASE(what_it_has),
+        TEST_CASE(which_notebooks),
         TEST_CASE(what_the_client_can_do),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));

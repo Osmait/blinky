@@ -1,8 +1,8 @@
 # Language servers
 
 Phase 5c, the module `lsp` (D12). It is a library of its own, `blinky_lsp`, with its header `include/blinky_lsp.h`. It speaks
-version 3.18 of the protocol with one server. `parity/lsp.json` has its 95 methods, who does each one, and its test. The
-4 of the notebooks are not done (O9).
+version 3.18 of the protocol with one server. `parity/lsp.json` has its 95 methods, all of them done, who does each one,
+and its test.
 
 It never reads or writes by itself: bytes in, bytes out. The app starts the server and moves the bytes, and it has the
 clock: it cancels what takes too long. So it works over a process, over a WebSocket and in a test that repeats itself.
@@ -57,7 +57,7 @@ is of no use, but for the colours, the proposals and the problems: the core move
 
 ## Notebooks
 
-A sketch: the 4 methods are not done yet. A notebook is an address, a type as `jupyter-notebook`, and a list of cells in
+A notebook is an address, a type as `jupyter-notebook`, and a list of cells in
 order. Each cell is a document as any other one, with its number, so every question about its text works as it does today.
 What a document has besides is its notebook, its place in it, and its kind: text to read or code.
 
@@ -76,12 +76,18 @@ What a document has besides is its notebook, its place in it, and its kind: text
 
 - **A server chooses** by the type and the address of a notebook, and by the language of a cell. A cell that it does not
   want is not sent, and the places that it gets do not count it.
-- **A server that knows nothing of notebooks** gets each cell as a document of its own, as the protocol says.
-- **Without room for a change**, the notebook is marked and nobody asks about its cells. Once there is, it is closed and
-  opened again, whole.
-- **A choice that does not fit** in its room is refused if it is registered later. At the start, it counts as none.
-- The model for its test is a server that keeps its own list of cells and texts from what it is told. After each step, with
-  any order of commands, both lists are the same.
+- **A server that knows nothing of notebooks** gets each cell as a document of its own. If it says later that it wants
+  notebooks, those documents are closed, and the notebook is opened with its cells.
+- **Without room for a change of a text**, all the text of that cell goes later, as with any document. Without room for a
+  change of the cells, the notebook is marked and nobody asks about any of them. Once there is room, it is closed and
+  opened again, whole. The server still has the cells that went, so they keep their places until it is told.
+- **A choice that does not fit** in its room, of 4 KiB of text or 256 values, is refused if it is registered later. At the
+  start, it counts as none.
+- **A cell that moves** goes in one change and comes in another. In one alone it would open and close the same address, and
+  servers do not agree on what comes first.
+- **What is optional is not sent**: `metadata` and `executionSummary`, of the notebook and of its cells.
+- The test has a server that keeps its own list of cells and texts from what it is told. After each step, both lists are the
+  same. `lsp_notebooks_fuzz` does the same with a server that reads late and changes its mind.
 
 ## What was found with real servers
 

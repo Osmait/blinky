@@ -38,7 +38,8 @@ for (const [method, from] of [['$/cancelRequest', 'both'], ['$/progress', 'both'
 // What is done, and who does it: the module alone, the core with what the module gives it, or the app with a value.
 // `tests/lsp/protocol_test.c` goes over all of them, and fails if this list says another thing.
 const layers = {
-	module: `$/cancelRequest client/registerCapability client/unregisterCapability exit initialize initialized shutdown
+	module: `$/cancelRequest client/registerCapability client/unregisterCapability exit initialize initialized
+		notebookDocument/didChange notebookDocument/didClose notebookDocument/didOpen notebookDocument/didSave shutdown
 		textDocument/didChange textDocument/didClose textDocument/didOpen textDocument/didSave textDocument/willSave
 		window/workDoneProgress/create`,
 	core: `callHierarchy/incomingCalls callHierarchy/outgoingCalls codeAction/resolve inlayHint/resolve textDocument/codeAction

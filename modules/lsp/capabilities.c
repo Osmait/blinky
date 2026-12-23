@@ -307,6 +307,9 @@ void bk_lsp_capabilities_write(bk_lsp_write *write) {
         say_feature_alone(write, alone[index]);
     }
     say_close(write);
+    say_open(write, "notebookDocument");
+    say_feature_alone(write, "synchronization");
+    say_close(write);
     bk_lsp_write_mark(write, '}');
     BK_ASSERT(write->needs_comma);
 }

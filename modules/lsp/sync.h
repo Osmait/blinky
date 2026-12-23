@@ -16,6 +16,7 @@
 
 #define BK_LSP_ADDRESS_BYTES_MAX 2048U
 #define BK_LSP_LANGUAGE_BYTES_MAX 64U
+#define BK_LSP_CELL_NONE UINT32_MAX
 #define BK_LSP_CHANGES_MAX 1024U // Of one command. With more, all the text goes.
 
 typedef struct bk_lsp_document {
@@ -25,28 +26,57 @@ typedef struct bk_lsp_document {
     uint32_t version;       // It goes up with each command.
     uint32_t address_bytes;
     uint32_t language_bytes;
-    bool is_told; // The server has it open.
-    bool is_late; // It did not get the last changes, so all of the text goes when there is room.
+    uint32_t notebook; // The one that it is a cell of, or zero.
+    uint32_t next;     // The place of the next cell, or BK_LSP_CELL_NONE.
+    uint32_t kind;     // BLK_LSP_CELL_...
+    bool is_told;      // The server has it open.
+    bool is_late;   // It did not get the last changes, so all of the text goes when there is room.
+    bool is_wanted; // The server asked for cells as this one.
+    bool is_alone;  // A cell that the server has as a document, as it knows of no notebooks.
     uint8_t language[BK_LSP_LANGUAGE_BYTES_MAX];
     uint8_t address[BK_LSP_ADDRESS_BYTES_MAX];
-    uint8_t reserved[6];
 } bk_lsp_document;
+
+/// What happens to them is in `notebooks.h`.
+typedef struct bk_lsp_notebook {
+    uint32_t number;  // Zero if the place is free. No document has the same one.
+    uint32_t version; // It goes up with each change, also of the text of a cell.
+    uint32_t first;   // The place of its first cell, or BK_LSP_CELL_NONE.
+    uint32_t cells_count;
+    uint32_t address_bytes;
+    uint32_t type_bytes;
+    bool is_told;
+    bool is_late;   // The server has other cells. It is closed and opened again when there is room.
+    bool is_closed; // Here. Then only the server has to know.
+    bool is_wanted;
+    uint8_t type[BK_LSP_LANGUAGE_BYTES_MAX];
+    uint8_t address[BK_LSP_ADDRESS_BYTES_MAX];
+} bk_lsp_notebook;
 
 typedef struct bk_lsp_sync {
     bk_lsp_document *documents;
+    bk_lsp_notebook *notebooks;
     blk_change *changes;
     bk_lsp_piece *pieces;
     uint32_t documents_max;
+    uint32_t notebooks_max;
     uint32_t number_last;
+    uint32_t reserved;
 } bk_lsp_sync;
 
-bk_lsp_sync bk_lsp_sync_create(bk_arena *arena, uint32_t documents_max);
+bk_lsp_sync bk_lsp_sync_create(bk_arena *arena, uint32_t documents_max, uint32_t notebooks_max);
 
 /// Releases every snapshot.
 void bk_lsp_sync_close(bk_lsp_sync *self);
 
 /// The document with a number, or NULL.
 bk_lsp_document *bk_lsp_sync_get(const bk_lsp_sync *self, uint32_t number);
+
+/// The notebook with a number, or NULL.
+bk_lsp_notebook *bk_lsp_sync_notebook(const bk_lsp_sync *self, uint32_t number);
+
+/// Whether two addresses are the same one.
+bool bk_lsp_sync_is_same(blk_piece one, blk_piece other);
 
 /// The one with an address, or NULL. Servers write some letters as `%3A` and others do not.
 const bk_lsp_document *bk_lsp_sync_find(const bk_lsp_sync *self, blk_piece address);
@@ -55,6 +85,25 @@ const bk_lsp_document *bk_lsp_sync_find(const bk_lsp_sync *self, blk_piece addre
 /// names are too long. The server knows it now, or when it is ready.
 bk_result bk_lsp_sync_open(bk_lsp_sync *self, bk_lsp_client *client, blk_document *document,
     blk_piece address, blk_piece language, uint32_t *number);
+
+/// The same without telling anybody.
+bk_result bk_lsp_sync_add(bk_lsp_sync *self, blk_document *document, blk_piece address,
+    blk_piece language, bk_lsp_document **added);
+
+/// Its document goes away. Its place is taken until the server knows it.
+void bk_lsp_sync_drop(bk_lsp_document *one);
+
+/// Says all that the server does not know of one document. False if there is no room.
+bool bk_lsp_sync_tell(bk_lsp_sync *self, bk_lsp_client *client, bk_lsp_document *one);
+
+/// The server has the text of now.
+void bk_lsp_sync_done(const bk_lsp_client *client, bk_lsp_document *one);
+
+/// A cell will go with its notebook, and not alone any more. False if there is no room.
+bool bk_lsp_sync_close_alone(bk_lsp_client *client, bk_lsp_document *one);
+
+/// Whether the server has the text of now, and the cells around it.
+bool bk_lsp_sync_is_here(const bk_lsp_sync *self, const bk_lsp_document *one);
 
 /// After each command, undo or redo. BK_LIMIT_REACHED if the changes did not fit: the text goes
 /// later.
@@ -65,12 +114,15 @@ bk_result bk_lsp_sync_saved(bk_lsp_sync *self, bk_lsp_client *client, uint32_t n
 /// The document may go away when this returns.
 void bk_lsp_sync_forget(bk_lsp_sync *self, bk_lsp_client *client, uint32_t number);
 
-/// Says everything that waited for the server, or for room.
-void bk_lsp_sync_flush(bk_lsp_sync *self, bk_lsp_client *client);
+/// Says what waited for the server, or for room, of the documents that are closed or of the others.
+void bk_lsp_sync_flush(bk_lsp_sync *self, bk_lsp_client *client, bool are_closed);
 
 /// Writes `textDocument` with its address, and with its version for what changes it. The object is
 /// still open.
 void bk_lsp_sync_address(bk_lsp_write *write, const bk_lsp_document *one, bool has_version);
+
+/// Writes the keys of `TextDocumentItem`, with all of the text.
+void bk_lsp_sync_item(bk_lsp_write *write, const bk_lsp_document *one);
 
 /// Writes a position, with its key if it has one. `byte` is a place of the text.
 void bk_lsp_sync_place(

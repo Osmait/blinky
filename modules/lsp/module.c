@@ -10,6 +10,7 @@
 #include "lsp/client.h"
 #include "lsp/json.h"
 #include "lsp/method.h"
+#include "lsp/notebooks.h"
 #include "lsp/objects.h"
 #include "lsp/offers.h"
 #include "lsp/sync.h"
@@ -38,11 +39,12 @@ static uint32_t lsp_or(uint32_t value, uint32_t instead) {
     return chosen;
 }
 
-static blk_lsp *lsp_layout(bk_arena *arena, const bk_lsp_limits *limits, uint32_t documents_max) {
+static blk_lsp *lsp_layout(
+    bk_arena *arena, const bk_lsp_limits *limits, uint32_t documents_max, uint32_t notebooks_max) {
     BK_ASSERT(limits->message_bytes >= sizeof(bk_json_node));
     blk_lsp *self = bk_arena_take(arena, sizeof(blk_lsp), alignof(blk_lsp));
     const bk_lsp_client client = bk_lsp_client_create(arena, limits);
-    const bk_lsp_sync sync = bk_lsp_sync_create(arena, documents_max);
+    const bk_lsp_sync sync = bk_lsp_sync_create(arena, documents_max, notebooks_max);
     if (bk_arena_is_measuring(arena)) return NULL;
     BK_ASSERT(self != NULL);
     self->client = client;
@@ -68,8 +70,9 @@ blk_result blk_lsp_create(const blk_lsp_options *options, blk_lsp **lsp) {
     if (limits.registrations > REQUESTS_MAX) return BLK_INVALID;
     bk_arena arena = bk_arena_measure();
     const uint32_t documents_max = lsp_or(options->documents_max, 256);
-    if (documents_max > REQUESTS_MAX) return BLK_INVALID;
-    (void)lsp_layout(&arena, &limits, documents_max);
+    const uint32_t notebooks_max = lsp_or(options->notebooks_max, 16);
+    if (documents_max > REQUESTS_MAX || notebooks_max > REQUESTS_MAX) return BLK_INVALID;
+    (void)lsp_layout(&arena, &limits, documents_max, notebooks_max);
     const uint64_t size_bytes = arena.used_bytes;
     if (size_bytes > SIZE_MAX) return BLK_OUT_OF_MEMORY;
     const blk_allocator *allocator = &options->allocator;
@@ -77,7 +80,7 @@ blk_result blk_lsp_create(const blk_lsp_options *options, blk_lsp **lsp) {
         allocator->context, size_bytes, BK_ARENA_ALIGNMENT_BYTES_MAX);
     if (memory == NULL) return BLK_OUT_OF_MEMORY;
     arena = bk_arena_open(memory, size_bytes);
-    blk_lsp *self = lsp_layout(&arena, &limits, documents_max);
+    blk_lsp *self = lsp_layout(&arena, &limits, documents_max, notebooks_max);
     bk_arena_seal(&arena);
     self->allocator = *allocator;
     self->size_bytes = size_bytes;
@@ -110,7 +113,7 @@ blk_result blk_lsp_sent(blk_lsp *lsp, uint32_t bytes) {
     if (bytes > pending) return BLK_INVALID;
     bk_lsp_write_sent(&lsp->client.write, bytes);
     // There is more room for what did not fit.
-    bk_lsp_sync_flush(&lsp->sync, &lsp->client);
+    bk_lsp_notebooks_flush(&lsp->sync, &lsp->client);
     return BLK_OK;
 }
 
@@ -152,8 +155,12 @@ blk_result blk_lsp_read(blk_lsp *lsp, const uint8_t *bytes, uint64_t bytes_count
     lsp_event_document(lsp, event);
     // What the server can do is something else now, so it may want to know the documents.
     const bool is_other = event->method == BLK_LSP_INITIALIZE ||
-                          event->method == BLK_LSP_CLIENT_REGISTER_CAPABILITY;
-    if (is_other) bk_lsp_sync_flush(&lsp->sync, &lsp->client);
+                          event->method == BLK_LSP_CLIENT_REGISTER_CAPABILITY ||
+                          event->method == BLK_LSP_CLIENT_UNREGISTER_CAPABILITY;
+    if (is_other) {
+        bk_lsp_notebooks_offered(&lsp->sync, &lsp->client);
+        bk_lsp_notebooks_flush(&lsp->sync, &lsp->client);
+    }
     return BLK_OK;
 }
 

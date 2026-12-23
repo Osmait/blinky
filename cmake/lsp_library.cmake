@@ -4,12 +4,14 @@ set(lsp_sources
   modules/lsp/capabilities.c
   modules/lsp/client.c
   modules/lsp/documents.c
+  modules/lsp/filter.c
   modules/lsp/frame.c
   modules/lsp/glance.c
   modules/lsp/glob.c
   modules/lsp/json.c
   modules/lsp/method.c
   modules/lsp/module.c
+  modules/lsp/notebooks.c
   modules/lsp/objects.c
   modules/lsp/offers.c
   modules/lsp/pieces.c

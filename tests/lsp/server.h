@@ -49,3 +49,7 @@ blk_lsp_event server_event(server *self);
 
 /// Starts the client, and answers it with these capabilities.
 void server_start(server *self, const char *capabilities);
+
+/// Does a change of the last message in a text, whole or with its place.
+void server_edit(const server *self, uint32_t change, uint32_t encoding, uint8_t *text,
+    uint32_t *bytes, uint32_t bytes_max);

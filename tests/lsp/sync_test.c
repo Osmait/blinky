@@ -11,6 +11,7 @@
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
+#include <stdio.h>
 
 #include <string.h>
 
@@ -46,49 +47,6 @@ static void edit_one(blk_document *document, uint64_t start, uint64_t end, const
     TEST_CHECK(blk_document_edit(document, &command, NULL) == BLK_OK);
 }
 
-// Where a position is, counted as the server does, from the start and letter by letter.
-static uint32_t their_place(uint32_t node, uint32_t encoding) {
-    int64_t line = 0;
-    int64_t column = 0;
-    TEST_CHECK(bk_json_integer(&world.json, bk_json_member(&world.json, node, "line"), &line));
-    TEST_CHECK(
-        bk_json_integer(&world.json, bk_json_member(&world.json, node, "character"), &column));
-    uint32_t at = 0;
-    for (; line > 0; line -= 1) {
-        while (at < theirs_bytes && theirs[at] != '\n') at += 1;
-        TEST_CHECK(at < theirs_bytes);
-        at += 1;
-    }
-    while (column > 0) {
-        TEST_CHECK(at < theirs_bytes && theirs[at] != '\n');
-        const uint8_t first = theirs[at];
-        const uint32_t bytes = first < 0x80U ? 1U
-                                             : (first < 0xE0U ? 2U : (first < 0xF0U ? 3U : 4U));
-        column -= encoding == BLK_ENCODING_UTF8
-                      ? (int64_t)bytes
-                      : (encoding == BLK_ENCODING_UTF16 && bytes == 4 ? 2 : 1);
-        at += bytes;
-    }
-    TEST_CHECK(column == 0);
-    return at;
-}
-
-static void their_change(uint32_t change, uint32_t encoding) {
-    const bk_json *json = &world.json;
-    const bk_json_node *text = &json->nodes[bk_json_member(json, change, "text")];
-    const uint32_t range = bk_json_member(json, change, "range");
-    uint32_t start = 0;
-    uint32_t end = theirs_bytes;
-    if (range != BK_JSON_NONE) {
-        start = their_place(bk_json_member(json, range, "start"), encoding);
-        end = their_place(bk_json_member(json, range, "end"), encoding);
-    }
-    TEST_CHECK(start <= end && theirs_bytes - end + start + text->count <= TEXT_MAX);
-    (void)memmove(&theirs[start + text->count], &theirs[end], theirs_bytes - end);
-    (void)memcpy(&theirs[start], &json->text[text->start], text->count);
-    theirs_bytes = theirs_bytes - end + start + text->count;
-}
-
 // Reads everything that the client said. How many changes were with their places.
 static uint32_t their_read(uint32_t encoding) {
     uint32_t small = 0;
@@ -100,7 +58,8 @@ static uint32_t their_read(uint32_t encoding) {
             theirs_is_open = true;
             theirs_bytes = 0;
             theirs_version = server_number(&world, "params.textDocument.version");
-            their_change(server_at(&world, "params.textDocument"), encoding);
+            server_edit(&world, server_at(&world, "params.textDocument"), encoding, theirs,
+                &theirs_bytes, TEXT_MAX);
         } else if (bk_json_is_text(json, method, "textDocument/didClose")) {
             TEST_CHECK(theirs_is_open);
             theirs_is_open = false;
@@ -113,7 +72,7 @@ static uint32_t their_read(uint32_t encoding) {
             uint32_t node = bk_json_first(json, list);
             for (uint32_t index = 0; index < json->nodes[list].count; index += 1) {
                 if (bk_json_member(json, node, "range") != BK_JSON_NONE) small += 1;
-                their_change(node, encoding);
+                server_edit(&world, node, encoding, theirs, &theirs_bytes, TEXT_MAX);
                 node = json->nodes[node].next;
             }
         }
@@ -263,6 +222,38 @@ static void without_room(void) {
     end(document, number);
 }
 
+// Whatever room is left, from none to that of a whole message, the text goes now or later.
+static void every_room_left(void) {
+    static char params[SERVER_BYTES_MAX];
+    uint32_t late = 0;
+    for (uint32_t left = 0; left < 260; left += 1) {
+        begin("{'textDocumentSync':2}");
+        blk_document *document = document_new("a\n");
+        uint32_t number = 0;
+        TEST_CHECK(blk_lsp_document_open(
+                       world.lsp, document, piece("file:///a"), piece("c"), &number) == BLK_OK);
+        (void)their_read(BLK_ENCODING_UTF16);
+        // One message that takes all the others. The first one says how much they need.
+        (void)snprintf(params, sizeof(params), "{\"value\":\"%05u\"}", 0U);
+        TEST_CHECK(blk_lsp_tell(world.lsp, BLK_LSP_SET_TRACE, piece(params)) == BLK_OK);
+        uint32_t bytes = 0;
+        (void)blk_lsp_pending(world.lsp, &bytes);
+        const uint32_t rest = SERVER_BYTES_MAX - (2U * bytes) - left - 3U;
+        (void)snprintf(params, sizeof(params), "{\"value\":\"%0*u\"}", (int32_t)rest, 0U);
+        TEST_CHECK(blk_lsp_tell(world.lsp, BLK_LSP_SET_TRACE, piece(params)) == BLK_OK);
+        (void)blk_lsp_pending(world.lsp, &bytes);
+        TEST_CHECK(bytes <= SERVER_BYTES_MAX - left && bytes + left + 8U > SERVER_BYTES_MAX);
+        edit_one(document, 0, 1, "b");
+        const blk_result said = blk_lsp_document_changed(world.lsp, number);
+        TEST_CHECK(said == BLK_OK || said == BLK_LIMIT_REACHED);
+        late += said == BLK_OK ? 0U : 1U;
+        (void)their_read(BLK_ENCODING_UTF16);
+        TEST_CHECK(is_same(document));
+        end(document, number);
+    }
+    TEST_CHECK(late > 100 && late < 260);
+}
+
 static void opened_early_and_twice(void) {
     server_open(&world, 0, 0);
     theirs_is_open = false;
@@ -343,6 +334,7 @@ int main(void) {
     static const test_case cases[] = {
         TEST_CASE(always_the_same),
         TEST_CASE(without_room),
+        TEST_CASE(every_room_left),
         TEST_CASE(opened_early_and_twice),
         TEST_CASE(registered_later),
         TEST_CASE(saved),

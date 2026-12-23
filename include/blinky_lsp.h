@@ -27,8 +27,8 @@ typedef struct blk_lsp_options {
     uint32_t out_bytes_max; // That wait to be sent. Zero is 4 MiB, and 16 KiB is the least.
     uint32_t requests_max;  // That wait, on each side. Zero is 256.
     uint32_t registrations_max; // What a server adds to what it can do. Zero is 256.
-    uint32_t documents_max;     // Open at once: 2.2 KiB each. Zero is 256.
-    uint32_t reserved;
+    uint32_t documents_max;     // Open at once, with the cells: 2.2 KiB each. Zero is 256.
+    uint32_t notebooks_max;     // The same, and it is 2.2 KiB each too. Zero is 16.
     blk_allocator allocator;
 } blk_lsp_options;
 
@@ -142,6 +142,56 @@ void blk_lsp_document_close(blk_lsp *lsp, uint32_t document);
 
 // The number of an address that a server says, or zero if it is not open.
 uint32_t blk_lsp_document_find(const blk_lsp *lsp, blk_piece address);
+
+// Notebooks ---------------------------------------------------------------------------------------
+
+// Each cell is a document as the ones above, with its number, for all that is asked about it and
+// for `blk_lsp_document_changed`. What a server gets is what it wants: some notebooks, and in them
+// the cells of some languages. One that knows nothing of notebooks gets each cell as a document.
+#define BLK_LSP_CELL_TEXT 1U // To read, as `markdown`.
+#define BLK_LSP_CELL_CODE 2U
+
+typedef struct blk_lsp_cell {
+    blk_document *document;
+    blk_piece address; // Of its own, as `cell:/a/b.ipynb#1`.
+    blk_piece language;
+    uint32_t kind;   // BLK_LSP_CELL_...
+    uint32_t number; // It is written here.
+} blk_lsp_cell;
+
+typedef struct blk_lsp_notebook {
+    uint32_t size; // sizeof(blk_lsp_notebook)
+    uint32_t cells_count;
+    blk_lsp_cell *cells;
+    blk_piece address;
+    blk_piece type; // As `jupyter-notebook`.
+} blk_lsp_notebook;
+
+// `*notebook_number` is never used again. BLK_INVALID if one of the addresses is open, and
+// BLK_LIMIT_REACHED if there are too many. Then nothing changed.
+blk_result blk_lsp_notebook_open(
+    blk_lsp *lsp, const blk_lsp_notebook *notebook, uint32_t *notebook_number);
+
+typedef struct blk_lsp_cells_change {
+    uint32_t size; // sizeof(blk_lsp_cells_change)
+    uint32_t notebook;
+    uint32_t first;   // The place of the first cell that goes, or where the new ones come.
+    uint32_t removed; // How many go. Their numbers are of no use any more.
+    blk_lsp_cell *cells;
+    uint32_t cells_count;
+    uint32_t reserved;
+} blk_lsp_cells_change;
+
+// Some cells go, and others come in their place. A cell that moves goes in one call and comes in
+// another. As `blk_lsp_notebook_open`. If there is no room to say it, the notebook is opened again
+// once there is, and until then nobody asks about its cells.
+blk_result blk_lsp_notebook_changed(blk_lsp *lsp, const blk_lsp_cells_change *change);
+
+// After the app wrote the file.
+blk_result blk_lsp_notebook_saved(blk_lsp *lsp, uint32_t notebook);
+
+// With all of its cells. `blk_lsp_document_close` takes one of them out.
+void blk_lsp_notebook_close(blk_lsp *lsp, uint32_t notebook);
 
 // Asking ------------------------------------------------------------------------------------------
 
@@ -356,6 +406,10 @@ uint32_t blk_lsp_pattern_has(const blk_lsp_answer *from, blk_piece address);
 // language, its scheme or its pattern, 5 if it takes any, and 0 if it is not for it. A server
 // registers each method with one, and null is every document of that server.
 uint32_t blk_lsp_selector_score(const blk_lsp_answer *from, blk_piece address, blk_piece language);
+
+// The same for a cell of a notebook, which some selectors name.
+uint32_t blk_lsp_selector_score_cell(const blk_lsp_answer *from, blk_piece address,
+    blk_piece language, blk_piece notebook, blk_piece type);
 
 // Methods -----------------------------------------------------------------------------------------
 

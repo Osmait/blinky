@@ -1,5 +1,5 @@
 // Which documents and files a server is asked about. The questions with their answer are the ones
-// of `languageSelector.test.ts` of Monaco, but for the notebooks, which Blinky does not have.
+// of `languageSelector.test.ts` of Monaco.
 #define BLK_UNSTABLE
 #include "blinky.h"
 #include "blinky_lsp.h"
@@ -96,6 +96,50 @@ static void as_monaco(void) {
     server_close(&world);
 }
 
+static void cell_is(const char *selector, const char *address, const char *language,
+    const char *notebook, const char *type, uint32_t expected) {
+    const blk_lsp_answer from = {.lsp = world.lsp, .value = say(selector)};
+    const uint32_t score = blk_lsp_selector_score_cell(
+        &from, piece(address), piece(language), piece(notebook), piece(type));
+    if (score != expected) (void)fprintf(stderr, "%s and %s: %u\n", selector, address, score);
+    TEST_CHECK(score == expected);
+}
+
+#define CELL                                                                                       \
+    "vscode-notebook-cell:///my/file.js#blabla", "javascript", "file:///my/file.js", "fooBook"
+#define PYTHON                                                                                     \
+    "vscode-notebook-cell:///some/path/file.py", "python", "file:///some/path/file.py", "jupyter"
+#define LOST "'scheme':'vscode-notebook-cell','pattern':'/some/path/file.py','language':'python'"
+
+static void cells(void) {
+    server_open(&world, 0, 0);
+    server_start(&world, "{}");
+    // score, notebookType
+    cell_is("'javascript'", "vscode-notebook-cell:///my/file.js#blabla", "javascript", "", "", 10);
+    cell_is("'javascript'", CELL, 10);
+    cell_is("{'notebookType':'fooBook'}", CELL, 10);
+    cell_is("{'notebookType':'fooBook','language':'javascript','scheme':'file'}", CELL, 10);
+    cell_is("{'notebookType':'fooBook','language':'*'}", CELL, 10);
+    cell_is("{'notebookType':'*','language':'*'}", CELL, 5);
+    cell_is("{'notebookType':'*','language':'javascript'}", CELL, 10);
+    // Snippet choices lost #149363
+    cell_is("{" LOST "}", PYTHON, 10);
+    cell_is("{" LOST ",'notebookType':'jupyter'}", PYTHON, 0);
+    // As the protocol writes them.
+    cell_is("{'notebook':'fooBook','language':'javascript'}", CELL, 10);
+    cell_is("{'notebook':'fooBook'}", CELL, 10);
+    cell_is("{'notebook':'*'}", CELL, 5);
+    cell_is("{'notebook':'other','language':'javascript'}", CELL, 0);
+    cell_is("{'notebook':'fooBook','language':'python'}", CELL, 0);
+    cell_is("[{'notebook':{'notebookType':'fooBook','scheme':'file'}}]", CELL, 10);
+    cell_is("{'notebook':{'scheme':'vscode-notebook-cell'}}", CELL, 0);
+    cell_is("{'notebook':{'pattern':'**/*.js'},'language':'javascript'}", CELL, 10);
+    cell_is("{'notebook':{'pattern':'**/*.py'},'language':'javascript'}", CELL, 0);
+    cell_is("{'notebook':{}}", CELL, 0);
+    cell_is("{'notebook':'fooBook'}", "vscode-notebook-cell:///a", "b", "no address", "fooBook", 0);
+    server_close(&world);
+}
+
 static void has(const char *pattern, const char *address, uint32_t expected) {
     const blk_lsp_answer from = {.lsp = world.lsp, .value = say(pattern)};
     const uint32_t found = blk_lsp_pattern_has(&from, piece(address));
@@ -136,6 +180,7 @@ static void files(void) {
 int main(void) {
     static const test_case cases[] = {
         TEST_CASE(as_monaco),
+        TEST_CASE(cells),
         TEST_CASE(files),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));

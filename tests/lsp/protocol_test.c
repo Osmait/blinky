@@ -191,6 +191,10 @@ static const row said[] = {
     "'textDocumentSync':{'openClose':true,'change':2,'save':true,'willSave':true,"                 \
     "'willSaveWaitUntil':true}"
 
+static blk_piece piece(const char *text) {
+    return (blk_piece){.text = (const uint8_t *)text, .text_bytes = strlen(text)};
+}
+
 static void begin(const char *capabilities) {
     server_open(&world, 0, 0);
     server_start(&world, capabilities);
@@ -434,7 +438,8 @@ static void a_life(void) {
     expect(BLK_LSP_INITIALIZED);
     blk_lsp_destroy(world.lsp);
 
-    begin("{'hoverProvider':true," SYNC "}");
+    begin("{'hoverProvider':true," SYNC
+          ",'notebookDocumentSync':{'notebookSelector':[{'notebook':'*'}],'save':true}}");
     expect(BLK_LSP_TEXT_DOCUMENT_DID_OPEN);
     const blk_edit edit = {.start = 0, .end = 1};
     const blk_command command = {.size = sizeof(command), .edits = &edit, .count = 1};
@@ -455,6 +460,23 @@ static void a_life(void) {
     expect(BLK_LSP_CANCEL_REQUEST);
     blk_lsp_document_close(world.lsp, number);
     expect(BLK_LSP_TEXT_DOCUMENT_DID_CLOSE);
+    blk_lsp_cell cell = {.document = document,
+        .address = piece("cell:a"),
+        .language = piece("c"),
+        .kind = BLK_LSP_CELL_CODE};
+    const blk_lsp_notebook notebook = {.size = sizeof(notebook),
+        .cells_count = 1,
+        .cells = &cell,
+        .address = piece("file:///b.nb"),
+        .type = piece("jupyter")};
+    TEST_CHECK(blk_lsp_notebook_open(world.lsp, &notebook, &number) == BLK_OK);
+    expect(BLK_LSP_NOTEBOOK_DOCUMENT_DID_OPEN);
+    blk_lsp_document_close(world.lsp, cell.number);
+    expect(BLK_LSP_NOTEBOOK_DOCUMENT_DID_CHANGE);
+    TEST_CHECK(blk_lsp_notebook_saved(world.lsp, number) == BLK_OK);
+    expect(BLK_LSP_NOTEBOOK_DOCUMENT_DID_SAVE);
+    blk_lsp_notebook_close(world.lsp, number);
+    expect(BLK_LSP_NOTEBOOK_DOCUMENT_DID_CLOSE);
     TEST_CHECK(blk_lsp_stop_server(world.lsp) == BLK_OK);
     expect(BLK_LSP_SHUTDOWN);
     say(NULL, (int32_t)server_number(&world, "id"), "result", "null");
@@ -465,8 +487,7 @@ static void a_life(void) {
     TEST_CHECK(world.memory.alive == 0);
 }
 
-// The table of the repository says the same as this program. Only the four methods of the notebooks
-// are left.
+// The table of the repository says the same as this program, and nothing is left.
 static void as_the_table_says(void) {
     static uint8_t text[1U << 16U];
     static bk_json_node nodes[8192];
@@ -480,18 +501,15 @@ static void as_the_table_says(void) {
     const uint32_t methods = bk_json_member(&json, 0, "methods");
     TEST_CHECK(json.nodes[methods].count == BK_LSP_METHODS_COUNT);
     uint32_t line = bk_json_first(&json, methods);
-    uint32_t left = 0;
     for (uint32_t method = 0; method < BK_LSP_METHODS_COUNT; method += 1) {
         const char *name = bk_lsp_method_get(method)->name;
         TEST_CHECK(bk_json_is_text(&json, bk_json_member(&json, line, "method"), name));
         const bool is_done = bk_json_is_text(&json, bk_json_member(&json, line, "state"), "done");
         if (is_done != is_seen[method]) (void)fprintf(stderr, "%s\n", name);
         TEST_CHECK(is_done == is_seen[method]);
-        TEST_CHECK(is_done || strncmp(name, "notebookDocument/", 17) == 0);
-        left += is_done ? 0U : 1U;
+        TEST_CHECK(is_done);
         line = json.nodes[line].next;
     }
-    TEST_CHECK(left == 4);
 }
 
 int main(void) {

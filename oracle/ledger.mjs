@@ -366,8 +366,6 @@ const byName = [
 		'A request that fails is another event than an empty answer: when_to_ask_for_colours_again of tests/lsp/question_test.c'],
 	['semanticTokens/test/browser/viewportSemanticTokens.test.ts', /./, 'app'],
 	['modes/languageSelector.test.ts', /hasAccessToAllModels|selectLanguageIds/, 'app'], // Of the extensions of VS Code.
-	// With the notebooks of the protocol, which wait for the owner (O9).
-	['modes/languageSelector.test.ts', /^score, notebookType|#149363/, '5c'],
 	['modes/languageSelector.test.ts', /./, '5c', 'ported', 'By hand in tests/lsp/selector_test.c'],
 	['semanticTokens/test/browser/documentSemanticTokens.test.ts', /^theme|through a theme/, 'app'],
 	['semanticTokens/test/browser/documentSemanticTokens.test.ts', /./, '5c'],

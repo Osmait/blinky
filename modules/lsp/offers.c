@@ -6,8 +6,10 @@
 #include "base/memory.h"
 #include "blinky.h"
 #include "blinky_lsp.h"
+#include "lsp/filter.h"
 #include "lsp/json.h"
 #include "lsp/method.h"
+#include "lsp/write.h"
 
 #include <stdalign.h>
 #include <stdbool.h>
@@ -18,8 +20,12 @@ bk_lsp_offers bk_lsp_offers_create(bk_arena *arena, uint32_t registrations_max) 
     BK_ASSERT(arena != NULL);
     BK_ASSERT(registrations_max > 0);
     const uint64_t bytes = registrations_max * (uint64_t)sizeof(bk_lsp_registration);
+    const uint64_t choices_bytes = BK_LSP_CHOICES_MAX * sizeof(bk_lsp_choice);
+    bk_lsp_choice *choices = bk_arena_take(arena, choices_bytes, alignof(bk_lsp_choice));
+    if (!bk_arena_is_measuring(arena)) bk_memory_zero(choices, choices_bytes);
     return (bk_lsp_offers){
         .registrations = bk_arena_take(arena, bytes, alignof(bk_lsp_registration)),
+        .choices = choices,
         .registrations_max = registrations_max,
         .encoding = BLK_ENCODING_UTF16};
 }
@@ -62,11 +68,7 @@ static const char *offers_path(uint32_t method) {
     case BLK_LSP_TYPE_HIERARCHY_SUBTYPES:
     case BLK_LSP_TYPE_HIERARCHY_SUPERTYPES:
         return "typeHierarchyProvider";
-    case BLK_LSP_NOTEBOOK_DOCUMENT_DID_CHANGE:
-    case BLK_LSP_NOTEBOOK_DOCUMENT_DID_CLOSE:
-    case BLK_LSP_NOTEBOOK_DOCUMENT_DID_OPEN:
-    case BLK_LSP_NOTEBOOK_DOCUMENT_DID_SAVE:
-        return "notebookDocumentSync";
+
     // No server has it when it starts: it registers what it wants to watch.
     case BLK_LSP_WORKSPACE_DID_CHANGE_WATCHED_FILES:
         return "workspace.didChangeWatchedFiles";
@@ -105,6 +107,45 @@ static void offers_read_sync(bk_lsp_offers *self, const bk_json *json, uint32_t 
     BK_ASSERT(!self->wants_text_saved || has[BLK_LSP_TEXT_DOCUMENT_DID_SAVE]);
 }
 
+static bool offers_is_notebook(uint32_t method) {
+    BK_ASSERT(method < BK_LSP_METHODS_COUNT);
+    return method == BLK_LSP_NOTEBOOK_DOCUMENT_DID_OPEN ||
+           method == BLK_LSP_NOTEBOOK_DOCUMENT_DID_CHANGE ||
+           method == BLK_LSP_NOTEBOOK_DOCUMENT_DID_SAVE ||
+           method == BLK_LSP_NOTEBOOK_DOCUMENT_DID_CLOSE;
+}
+
+// Keeps `NotebookDocumentSyncOptions`, as the message where they are goes away. Its number from 1,
+// or 0 if they do not fit or make no sense.
+static uint32_t offers_choose(bk_lsp_offers *self, const bk_json *json, uint32_t options) {
+    const uint32_t list = bk_json_member(json, options, "notebookSelector");
+    uint32_t index = 0;
+    BK_ASSERT(self->choices != NULL);
+    if (!bk_json_is(json, list, BK_JSON_ARRAY)) return 0;
+    while (index < BK_LSP_CHOICES_MAX && self->choices[index].is_used) index += 1;
+    if (index == BK_LSP_CHOICES_MAX) return 0;
+    bk_lsp_choice *one = &self->choices[index];
+    bk_lsp_write write = bk_lsp_write_plain(one->text, BK_LSP_CHOICE_BYTES_MAX);
+    bk_lsp_write_value(&write, json, options);
+    if (write.is_full) return 0;
+    one->json = (bk_json){.text = one->text,
+        .nodes = one->nodes,
+        .text_bytes = write.at,
+        .nodes_max = BK_LSP_CHOICE_NODES_MAX};
+    if (bk_json_read(&one->json) != BK_JSON_OK) return 0;
+    one->is_used = true;
+    one->wants_saved = bk_json_is(&one->json, bk_json_member(&one->json, 0, "save"), BK_JSON_TRUE);
+    BK_ASSERT(index < BK_LSP_CHOICES_MAX);
+    return index + 1U;
+}
+
+static void offers_unchoose(bk_lsp_offers *self, uint32_t choice) {
+    BK_ASSERT(choice <= BK_LSP_CHOICES_MAX);
+    if (choice == 0) return;
+    BK_ASSERT(self->choices[choice - 1U].is_used);
+    self->choices[choice - 1U].is_used = false;
+}
+
 bool bk_lsp_offers_start(bk_lsp_offers *self, const bk_json *json, uint32_t capabilities) {
     BK_ASSERT(self->registrations != NULL);
     BK_ASSERT(json != NULL);
@@ -116,6 +157,10 @@ bool bk_lsp_offers_start(bk_lsp_offers *self, const bk_json *json, uint32_t capa
                             offers_is_there(json, offers_follow(json, capabilities, path));
     }
     offers_read_sync(self, json, capabilities);
+    for (uint32_t index = 0; index < BK_LSP_CHOICES_MAX; index += 1) {
+        self->choices[index].is_used = false;
+    }
+    (void)offers_choose(self, json, bk_json_member(json, capabilities, "notebookDocumentSync"));
     const uint32_t encoding = bk_json_member(json, capabilities, "positionEncoding");
     self->encoding = BLK_ENCODING_UTF16;
     if (!offers_is_there(json, encoding)) return true;
@@ -145,6 +190,8 @@ static bool offers_add_one(bk_lsp_offers *self, const bk_json *json, uint32_t no
     if (!bk_json_is(json, name, BK_JSON_STRING)) return false;
     const bk_json_node *text = &json->nodes[name];
     uint32_t method = bk_lsp_method_find(&json->text[text->start], text->count);
+    // Without the notebooks that it wants, one of theirs says nothing.
+    if (method < BK_LSP_METHODS_COUNT && offers_is_notebook(method)) return true;
     // Two names that are no methods: they stand for all of theirs.
     if (bk_json_is_text(json, name, "textDocument/semanticTokens")) {
         method = BLK_LSP_TEXT_DOCUMENT_SEMANTIC_TOKENS_FULL;
@@ -156,8 +203,13 @@ static bool offers_add_one(bk_lsp_offers *self, const bk_json *json, uint32_t no
     if (from->count > BK_LSP_REGISTRATION_BYTES_MAX) return false;
     if (self->registrations_count == self->registrations_max) return false;
     BK_ASSERT(method < BK_LSP_METHODS_COUNT);
+    uint32_t choice = 0;
+    if (method == BLK_LSP_NOTEBOOK_DOCUMENT_DID_OPEN) {
+        choice = offers_choose(self, json, bk_json_member(json, node, "registerOptions"));
+        if (choice == 0) return false;
+    }
     bk_lsp_registration *one = &self->registrations[self->registrations_count];
-    *one = (bk_lsp_registration){.method = method, .id_bytes = from->count};
+    *one = (bk_lsp_registration){.method = method, .choice = choice, .id_bytes = from->count};
     bk_memory_copy(one->id, &json->text[from->start], from->count);
     self->registrations_count += 1;
     if (method == BLK_LSP_TEXT_DOCUMENT_DID_CHANGE) {
@@ -175,6 +227,9 @@ bool bk_lsp_offers_add(bk_lsp_offers *self, const bk_json *json, uint32_t params
     uint32_t node = bk_json_first(json, list);
     for (uint32_t index = 0; index < json->nodes[list].count; index += 1) {
         if (!offers_add_one(self, json, node)) {
+            for (uint32_t at = before; at < self->registrations_count; at += 1) {
+                offers_unchoose(self, self->registrations[at].choice);
+            }
             self->registrations_count = before;
             return false;
         }
@@ -199,6 +254,7 @@ bool bk_lsp_offers_remove(bk_lsp_offers *self, const bk_json *json, uint32_t par
             continue;
         }
         BK_ASSERT(at < self->registrations_count);
+        offers_unchoose(self, self->registrations[at].choice);
         self->registrations_count -= 1;
         const uint64_t after = self->registrations_count - at;
         bk_memory_move(&self->registrations[at], &self->registrations[at + 1U],
@@ -211,9 +267,47 @@ bool bk_lsp_offers_remove(bk_lsp_offers *self, const bk_json *json, uint32_t par
 bool bk_lsp_offers_has(const bk_lsp_offers *self, uint32_t method) {
     BK_ASSERT(method < BK_LSP_METHODS_COUNT);
     BK_ASSERT(self->registrations_count <= self->registrations_max);
+    if (offers_is_notebook(method)) {
+        for (uint32_t index = 0; index < BK_LSP_CHOICES_MAX; index += 1) {
+            const bk_lsp_choice *one = &self->choices[index];
+            if (!one->is_used) continue;
+            if (method != BLK_LSP_NOTEBOOK_DOCUMENT_DID_SAVE || one->wants_saved) return true;
+        }
+        return false;
+    }
     if (self->has[method] || offers_path(method)[0] == '\0') return true;
     for (uint32_t index = 0; index < self->registrations_count; index += 1) {
         if (self->registrations[index].method == method) return true;
+    }
+    return false;
+}
+
+bk_lsp_wanted bk_lsp_offers_wants(
+    const bk_lsp_offers *self, const bk_lsp_address *notebook, blk_piece type, blk_piece language) {
+    bk_lsp_wanted best = BK_LSP_WANTED_NOT;
+    BK_ASSERT(self->choices != NULL);
+    BK_ASSERT(notebook != NULL);
+    for (uint32_t index = 0; index < BK_LSP_CHOICES_MAX; index += 1) {
+        const bk_lsp_choice *one = &self->choices[index];
+        if (!one->is_used) continue;
+        const bk_lsp_wanted wanted = bk_lsp_filter_notebook(
+            &one->json, 0, notebook, type, language);
+        if (wanted > best) best = wanted;
+    }
+    return best;
+}
+
+bool bk_lsp_offers_wants_saved(
+    const bk_lsp_offers *self, const bk_lsp_address *notebook, blk_piece type) {
+    const blk_piece none = {.text = NULL};
+    BK_ASSERT(self->choices != NULL);
+    BK_ASSERT(notebook != NULL);
+    for (uint32_t index = 0; index < BK_LSP_CHOICES_MAX; index += 1) {
+        const bk_lsp_choice *one = &self->choices[index];
+        if (!one->is_used || !one->wants_saved) continue;
+        if (bk_lsp_filter_notebook(&one->json, 0, notebook, type, none) != BK_LSP_WANTED_NOT) {
+            return true;
+        }
     }
     return false;
 }
