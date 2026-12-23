@@ -84,6 +84,42 @@ static void what_an_app_does_all_day(void) {
     TEST_CHECK(memory.alive == 0);
 }
 
+// A rename: the same number in every document, and one is edited later (G5.6).
+static void an_edit_of_several_documents(void) {
+    app_memory memory = {.allocations = 0};
+    blk_document *documents[3];
+    uint32_t tag = 0;
+    for (uint32_t index = 0; index < 3; index += 1) {
+        documents[index] = document_open(&memory, "old = 1");
+        TEST_CHECK(blk_document_undo_tag(documents[index], 0, &tag) == BLK_NOTHING_TO_DO);
+        TEST_CHECK(document_write(documents[index], 0, 3, "name", NULL) == BLK_OK);
+        TEST_CHECK(blk_document_undo_tag(documents[index], 0, &tag) == BLK_OK);
+        TEST_CHECK(tag == 9);
+        TEST_CHECK(blk_document_undo_tag(documents[index], 1, &tag) == BLK_NOTHING_TO_DO);
+    }
+    TEST_CHECK(blk_document_undo_tag(documents[0], 2, &tag) == BLK_INVALID);
+    const blk_edit edit = {.start = 0, .end = 1};
+    const blk_command command = {.size = sizeof(command), .edits = &edit, .count = 1};
+    TEST_CHECK(blk_document_edit(documents[2], &command, NULL) == BLK_OK);
+    for (uint32_t index = 0; index < 3; index += 1) {
+        TEST_CHECK(blk_document_undo_tag(documents[index], 0, &tag) == BLK_OK);
+        TEST_CHECK(tag == (index == 2 ? 0U : 9U));
+        if (tag == 9U) TEST_CHECK(blk_document_undo(documents[index], NULL) == BLK_OK);
+    }
+    text_is(blk_document_text(documents[0]), "old = 1");
+    text_is(blk_document_text(documents[1]), "old = 1");
+    text_is(blk_document_text(documents[2]), "ame = 1");
+    TEST_CHECK(blk_document_undo_tag(documents[0], 1, &tag) == BLK_OK);
+    TEST_CHECK(tag == 9);
+    TEST_CHECK(blk_document_undo(documents[2], NULL) == BLK_OK);
+    TEST_CHECK(blk_document_undo_tag(documents[2], 0, &tag) == BLK_OK);
+    TEST_CHECK(tag == 9);
+    for (uint32_t index = 0; index < 3; index += 1) {
+        TEST_CHECK(blk_document_destroy(documents[index]) == BLK_OK);
+    }
+    TEST_CHECK(memory.alive == 0);
+}
+
 static void a_snapshot_does_not_change(void) {
     app_memory memory = {.allocations = 0};
     blk_document *document = document_open(&memory, "before");
@@ -175,6 +211,7 @@ static void misuse_stops_the_program(void) {
 int main(void) {
     static const test_case cases[] = {
         TEST_CASE(what_an_app_does_all_day),
+        TEST_CASE(an_edit_of_several_documents),
         TEST_CASE(a_snapshot_does_not_change),
         TEST_CASE(a_full_document_says_how_much_to_reserve),
         TEST_CASE(what_is_not_known_is_refused),

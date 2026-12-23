@@ -41,6 +41,10 @@ JavaScript: it reads what is written in that language.
 | `view-sessions.mjs` | Writes `parity/recorded/view-sessions.jsonl`: where the cursors go in random sessions with wrapping, hidden lines and hints |
 | `brackets.mjs` | Writes `parity/recorded/brackets.jsonl`: which brackets a text has, their pairs, levels and guides, and the commands about them, in the tests of Monaco and in random sessions of edits |
 | `given.mjs` | Writes `parity/recorded/given.jsonl`: semantic tokens through edits and answers made by chance, in the store of Monaco, and the colours of a line with them |
+| `letters.mjs` | Writes `parity/recorded/letters.jsonl`: what changes between two short texts made by chance, letter by letter |
+| `smaller.mjs` | Writes `parity/recorded/smaller.jsonl`: the smaller edits that Monaco makes from the ones of a formatter |
+| `suggestions.mjs` | Writes `parity/recorded/suggestions.jsonl`: which suggestions are seen, and what the other cursors write |
+| `ghosts.mjs` | Writes `parity/recorded/ghosts.jsonl`: the ghost text of suggestions made by chance |
 | `headings.mjs` | Writes `parity/recorded/headings.jsonl`: the headings that Monaco finds in texts made by chance |
 | `written.mjs` | Writes `parity/recorded/written.jsonl`: the addresses, the colours and the letters that look like others that Monaco finds in texts made by chance, and how it writes a colour |
 | `lookalikes.mjs` | Writes `src/language/lookalike_tables.h` from the data of Monaco |

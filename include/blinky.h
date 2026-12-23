@@ -156,6 +156,12 @@ blk_result blk_document_newline_set(
 blk_result blk_document_undo(blk_document *document, blk_answer *answer);
 blk_result blk_document_redo(blk_document *document, blk_answer *answer);
 
+// The `tag` of what undo would take out now, or of what redo would put back. An edit of several
+// documents has the same one in all of them: while each one says it, all can be undone, each one
+// with its own undo or with the one of its editor. If one says another, it was edited later, and
+// only the other ones can. BLK_NOTHING_TO_DO if there is nothing.
+blk_result blk_document_undo_tag(const blk_document *document, uint32_t is_redo, uint32_t *tag);
+
 // A place, counted in every way.
 typedef struct blk_place {
     uint64_t byte;
@@ -2470,6 +2476,164 @@ blk_result blk_completion_other(blk_completion *completion, uint32_t is_next, ui
 blk_result blk_completion_late_edits(
     blk_completion *completion, const blk_unit_edit *edits, uint32_t edits_count);
 
+// Signatures --------------------------------------------------------------------------------------
+
+// When the signatures of a function are asked, seen and closed while its arguments are written, as
+// `parameterHints` of Monaco. The app has their texts and paints them: here is only how many there
+// are and which one is seen.
+//
+// The core asks nobody and has no clock. After anything that the editor does, the app reads
+// `blk_signatures_state`. If there is a request, it asks its source and gives the answer. While
+// `is_waiting`, it calls `blk_signatures_tick` after a delay, which is 120 ms in Monaco and starts
+// again each time that `turn` changes.
+typedef struct blk_signatures blk_signatures;
+
+#define BLK_SIGNATURES_AUTOMATIC 1U // `parameterHints.enabled`: a letter asks for them.
+#define BLK_SIGNATURES_CYCLE 2U     // `parameterHints.cycle`. Monaco has both.
+
+typedef struct blk_signatures_options {
+    uint32_t size; // sizeof(blk_signatures_options)
+    uint32_t flags;
+    blk_allocator allocator;
+    blk_editor *editor; // It lives longer.
+} blk_signatures_options;
+
+// **Allocates**, once: less than 1 KiB. From then on they know what the editor does. BLK_BUSY if it
+// has them already.
+blk_result blk_signatures_create(
+    const blk_signatures_options *options, blk_signatures **signatures);
+void blk_signatures_destroy(blk_signatures *signatures);
+
+// Without BLK_SIGNATURES_AUTOMATIC they are closed.
+blk_result blk_signatures_flags_set(blk_signatures *signatures, uint32_t flags);
+
+// The letters that open them, and the ones that only ask again: `triggerCharacters` and
+// `retriggerCharacters`. They are closed. BLK_LIMIT_REACHED, and nothing changes, if there are more
+// than 64 of them.
+blk_result blk_signatures_letters_set(
+    blk_signatures *signatures, blk_piece letters, blk_piece again);
+
+// The text or the cursors changed, and it was not a call of this editor.
+void blk_signatures_follow(blk_signatures *signatures);
+
+void blk_signatures_tick(blk_signatures *signatures);
+
+// `editor.action.triggerParameterHints`.
+void blk_signatures_ask(blk_signatures *signatures);
+
+// As Escape, or when the editor loses the focus.
+void blk_signatures_cancel(blk_signatures *signatures);
+
+#define BLK_SIGNATURES_INVOKED 1U // `SignatureHelpTriggerKind`, as in LSP.
+#define BLK_SIGNATURES_LETTER 2U
+#define BLK_SIGNATURES_CHANGE 3U // The text or the cursor.
+
+typedef struct blk_signatures_state {
+    uint32_t size;  // sizeof(blk_signatures_state)
+    uint32_t seen;  // The request that the ones that are seen answered. Zero if there are none.
+    uint32_t count; // Of them.
+    uint32_t active;
+    uint32_t is_waiting; // For `blk_signatures_tick`.
+    uint32_t turn;
+    // What the app is asked. All zero if it is nothing. The source is told which ones are seen.
+    uint32_t request;  // It only goes up. Another one, or none, takes its place at any time.
+    uint32_t cause;    // BLK_SIGNATURES_INVOKED, or one of the ones after it.
+    uint32_t letter;   // With BLK_SIGNATURES_LETTER: a code point.
+    uint32_t is_again; // `isRetrigger`.
+    uint32_t line;
+    uint32_t unit; // Of UTF-16, in the line.
+} blk_signatures_state;
+
+blk_result blk_signatures_state_get(blk_signatures *signatures, blk_signatures_state *state);
+
+// How many there are, and which one is the best. None, or an error of the source, closes them.
+// BLK_NOTHING_TO_DO if nobody waits for it any more, and then the app forgets those texts.
+blk_result blk_signatures_answer(
+    blk_signatures *signatures, uint32_t request, uint32_t count, uint32_t active);
+
+// `showNextParameterHint` and `showPrevParameterHint`.
+void blk_signatures_select(blk_signatures *signatures, uint32_t is_next);
+
+// Suggestions -------------------------------------------------------------------------------------
+
+// Text that a source suggests, seen inside of the text before it is accepted: `inlineSuggest` of
+// Monaco. The app asks its sources and paints. Here is which one is seen, which letters are painted
+// and where, and what accepting it writes.
+//
+// The app asks when the text or the cursor changes, after a delay, and gives all the answers
+// together. The ones that there are follow each edit of the document, whoever makes it.
+typedef struct blk_suggestions blk_suggestions;
+
+#define BLK_SUGGESTIONS_PREFIX 0U // `mode`: only at the end of what it replaces.
+#define BLK_SUGGESTIONS_SUBWORD 1U
+#define BLK_SUGGESTIONS_SUBWORD_SMART 2U // The one of Monaco: not before the cursor.
+
+typedef struct blk_suggestions_options {
+    uint32_t size; // sizeof(blk_suggestions_options)
+    uint32_t mode;
+    blk_allocator allocator;
+    blk_editor *editor;      // It lives longer.
+    uint32_t count_max;      // 64.
+    uint32_t text_bytes_max; // Of all of them: 256 KiB.
+    uint32_t parts_max;      // Of one of them: 256.
+    uint32_t reserved;       // Zero.
+} blk_suggestions_options;
+
+// **Allocates**, once. A zero in a limit is the number that its comment says. BLK_LIMIT_REACHED if
+// too many objects follow the document.
+blk_result blk_suggestions_create(
+    const blk_suggestions_options *options, blk_suggestions **suggestions);
+void blk_suggestions_destroy(blk_suggestions *suggestions);
+
+typedef struct blk_suggestion {
+    uint64_t start; // What it replaces, of the text as it is now.
+    uint64_t end;
+    blk_piece text;    // Copied.
+    uint32_t id;       // Never the one of another list. Not UINT32_MAX.
+    uint32_t reserved; // Zero.
+} blk_suggestion;
+
+// The one that is seen stays first if it is still good. Monaco does it after undo, redo or a part
+// that was accepted, when the person asks, and with a source that is stable.
+#define BLK_SUGGESTIONS_KEEP 1U
+
+// A new list, in the place of the one that there was. None clears it. BLK_INVALID, and nothing
+// changes, if a place or a text is wrong. BLK_LIMIT_REACHED if some of the last ones did not fit.
+blk_result blk_suggestions_set(
+    blk_suggestions *suggestions, const blk_suggestion *list, uint32_t count, uint32_t flags);
+
+typedef struct blk_ghost_part {
+    uint64_t place; // Of the document.
+    blk_piece text; // Until the next call about these suggestions or their document.
+} blk_ghost_part;
+
+typedef struct blk_suggestions_state {
+    uint32_t size;        // sizeof(blk_suggestions_state)
+    uint32_t count;       // The ones that can be seen now. Zero if there are none.
+    uint32_t index;       // Of the one that is seen, among those.
+    uint32_t id;          // UINT32_MAX without one.
+    uint32_t parts_count; // Zero if it cannot be painted so.
+    uint32_t reserved;
+    const blk_ghost_part *parts; // Until the next call about these suggestions or their document.
+} blk_suggestions_state;
+
+// What is seen at one of the cursors of the editor. The first one is the main one, and the other
+// ones have what `blk_suggestions_accept` would write there.
+blk_result blk_suggestions_state_get(
+    blk_suggestions *suggestions, uint32_t cursor, blk_suggestions_state *state);
+
+// The next one or the one before, around the ends.
+void blk_suggestions_select(blk_suggestions *suggestions, uint32_t is_next);
+
+#define BLK_SUGGESTIONS_ALL 0U
+#define BLK_SUGGESTIONS_WORD 1U // The next word of it.
+#define BLK_SUGGESTIONS_LINE 2U
+
+// Writes it at every cursor with the same text around it, and the other cursors go away. All of it
+// clears the list. In one group of undo. BLK_NOTHING_TO_DO if none is painted.
+blk_result blk_suggestions_accept(
+    blk_suggestions *suggestions, uint32_t part, blk_editor_answer *answer);
+
 // Echoes ------------------------------------------------------------------------------------------
 
 // Marks the places of a text that are the same as what is selected, or as the word at the cursor.
@@ -2546,6 +2710,213 @@ blk_result blk_echoes_go(blk_echoes *echoes, uint32_t is_back);
 // and the ones of the word are two objects; the ones of 1 are over the others. They are in its
 // frames and in its ruler as decorations, while they are open over the editor of the view.
 blk_result blk_view_echoes_set(blk_view *view, uint32_t place, blk_echoes *echoes);
+
+// The difference of two texts ---------------------------------------------------------------------
+
+// What changed from one text to another: lines, the parts of them, and lines that went to another
+// place. The same answer as the diff editor of Monaco (`diffAlgorithm: advanced`).
+//
+// It is made once, for texts up to some size, and compares any number of pairs, one after another.
+// It works in steps, and another thread may do it: nobody else touches the object meanwhile, and
+// the texts are the ones of two snapshots.
+typedef struct blk_diff blk_diff;
+
+typedef struct blk_diff_options {
+    uint32_t size;           // sizeof(blk_diff_options)
+    uint32_t lines_max;      // Of each text, up to 2^28.
+    uint64_t text_bytes_max; // Of each text. A longer one has an answer that may say less.
+    blk_allocator allocator;
+} blk_diff_options;
+
+// **Allocates**, once: 1.5 MiB for 1,000 lines of 40 bytes, and 23 MiB for 100,000.
+blk_result blk_diff_create(const blk_diff_options *options, blk_diff **diff);
+void blk_diff_destroy(blk_diff *diff);
+
+#define BLK_DIFF_IGNORES_BLANKS 1U // `ignoreTrimWhitespace`: the ones at the ends of the lines.
+#define BLK_DIFF_WORD_PARTS 2U     // `extendToSubwords`: `foo` in `fooBar` changes whole.
+#define BLK_DIFF_MOVES 4U          // `experimental.showMoves`.
+
+typedef struct blk_diff_question {
+    uint32_t size;  // sizeof(blk_diff_question)
+    uint32_t flags; // BLK_DIFF_...
+    const blk_text *original;
+    const blk_text *modified;
+    // When to stop looking for a better answer, as Monaco does after `maxComputationTime`: here it
+    // is a number of comparisons, and the same texts always have the same answer. Zero for never.
+    uint64_t steps_max;
+} blk_diff_question;
+
+// Starts with two texts, which stay as they are until the end, and forgets the answer before.
+// BLK_LIMIT_REACHED if one has more lines than `lines_max`.
+blk_result blk_diff_open(blk_diff *diff, const blk_diff_question *question);
+
+// Looks at more or less so many letters or lines. 1 if there is an answer, and 0 if it needs more.
+uint32_t blk_diff_run(blk_diff *diff, uint32_t work);
+
+typedef struct blk_diff_info {
+    uint32_t size; // sizeof(blk_diff_info)
+    uint32_t changes_count;
+    uint32_t moves_count;
+    uint32_t is_late;     // The steps ended: some changes are larger than they should.
+    uint32_t is_coarse;   // The same, because there was no room for the detail.
+    uint32_t lacks_moves; // There may be more moves: the steps ended, or there was no room.
+} blk_diff_info;
+
+// The answer. With its changes the first text is the second one, whatever these numbers say.
+// BLK_BUSY until `blk_diff_run` says 1, and BLK_INVALID if there are no texts.
+blk_result blk_diff_info_get(const blk_diff *diff, blk_diff_info *info);
+
+// Lines from `start` up to the one before `end`, from 0. If both are the same, the change goes
+// before that line.
+typedef struct blk_diff_lines {
+    blk_range original;
+    blk_range modified;
+} blk_diff_lines;
+
+typedef struct blk_diff_change {
+    blk_diff_lines lines;
+    uint32_t parts_first; // In the list of `blk_diff_parts`.
+    uint32_t parts_count;
+} blk_diff_change;
+
+// Bytes of each text.
+typedef struct blk_diff_part {
+    blk_range original;
+    blk_range modified;
+} blk_diff_part;
+
+// Lines that went to another place, and what changed in them on the way.
+typedef struct blk_diff_move {
+    blk_diff_lines lines;
+    uint32_t changes_first; // In the list of `blk_diff_changes`, after the ones of the texts.
+    uint32_t changes_count;
+} blk_diff_move;
+
+// Copy as many as fit, from one of them on, and say how many. The changes are in the order of the
+// text, `changes_count` of them, and after them come the ones that are inside of a move.
+uint32_t blk_diff_changes(
+    const blk_diff *diff, uint32_t first, blk_diff_change *changes, uint32_t changes_max);
+uint32_t blk_diff_parts(
+    const blk_diff *diff, uint32_t first, blk_diff_part *parts, uint32_t parts_max);
+uint32_t blk_diff_moves(
+    const blk_diff *diff, uint32_t first, blk_diff_move *moves, uint32_t moves_max);
+
+// Smaller edits -----------------------------------------------------------------------------------
+
+// Makes the edits of a formatter as small as they can be, as `computeMoreMinimalEdits` of Monaco.
+// Many answer with the whole text again: with that, marks and cursors go to its end and undo keeps
+// all of it. What is left here goes to `blk_document_edit`, in one command.
+//
+// The text of the document does not change here. One object is for one thread at a time.
+typedef struct blk_smaller blk_smaller;
+
+typedef struct blk_smaller_options {
+    uint32_t size; // sizeof(blk_smaller_options)
+    // Of what goes out and of what comes in, in one edit: 100,000. A larger edit stays as it is,
+    // unless it changes nothing.
+    uint32_t letters_max;
+    blk_allocator allocator;
+    uint32_t edits_max;      // Given, and left: 16,384.
+    uint32_t text_bytes_max; // Of all that the ones that are left write: 1 MiB.
+    // How much of a comparison is remembered: 1,447, with 8 bytes for each one of its square. With
+    // less, two texts that share little may get another answer than in Monaco, as short.
+    uint32_t rounds_max;
+    uint32_t reserved; // Zero.
+} blk_smaller_options;
+
+// **Allocates**, once. A zero in a limit is the number that its comment says: 24 MiB with all.
+blk_result blk_smaller_create(const blk_smaller_options *options, blk_smaller **smaller);
+void blk_smaller_destroy(blk_smaller *smaller);
+
+// Where there is a choice, a change goes where a person would say.
+#define BLK_SMALLER_PRETTY 1U
+
+typedef struct blk_smaller_question {
+    uint32_t size; // sizeof(blk_smaller_question)
+    uint32_t flags;
+    // In any order, with the places of the text as it is now, and without two over the same text.
+    // Monaco formats with BLK_EDIT_MOVES_ANCHORS in all of them, which the smaller ones keep.
+    const blk_edit *edits;
+    uint32_t count;
+    uint32_t reserved;  // Zero.
+    uint64_t steps_max; // How many letters it may look at in each edit. Zero for no limit.
+} blk_smaller_question;
+
+typedef struct blk_smaller_answer {
+    uint32_t size;  // sizeof(blk_smaller_answer)
+    uint32_t count; // Zero if nothing changes.
+    // In order. They last until the next run, and as long as the texts that the app gave.
+    const blk_edit *edits;
+    uint32_t is_coarse; // 1 if some edit stayed as it was, for want of memory or of steps.
+    uint32_t reserved;
+} blk_smaller_answer;
+
+// BLK_INVALID if a document would not take the edits, or if a text is not UTF-8.
+blk_result blk_smaller_run(blk_smaller *smaller, const blk_document *document,
+    const blk_smaller_question *question, blk_smaller_answer *answer);
+
+// Symbols and problems ----------------------------------------------------------------------------
+
+// A symbol of a text, as the server of its language gives them. The list has each one before the
+// ones inside of it, and the app keeps their names. These functions **do not allocate**, and only
+// look at the lists that they are given.
+typedef struct blk_symbol {
+    uint64_t start; // Of all of it, and not of its name.
+    uint64_t end;
+    uint32_t depth; // Zero for the ones that are in no other.
+    // What `blk_symbols_mark` writes.
+    uint32_t parent;   // UINT32_MAX for the ones that are in no other.
+    uint32_t marks;    // The problems that are in it and not in one inside of it.
+    uint32_t severity; // The worst one in it or inside of it. Zero if there are none.
+} blk_symbol;
+
+// The deepest one with a place inside, or at an end: where the cursor is. UINT32_MAX in `found` if
+// there is none.
+blk_result blk_symbols_at(
+    const blk_symbol *symbols, uint32_t count, uint64_t place, uint32_t *found);
+
+// A problem of the text, to say which symbols have some.
+typedef struct blk_outline_mark {
+    uint64_t start;
+    uint64_t end;
+    uint64_t reach;    // Written: up to where this one and the ones before it go.
+    uint32_t severity; // The larger, the worse. Not zero.
+    uint32_t symbol;   // Written: the one that it stays in, or UINT32_MAX.
+} blk_outline_mark;
+
+// Says which problems each symbol has. The problems are in order, by where they start and then by
+// where they end; BLK_INVALID if they are not, or if a symbol is more than one deeper than the one
+// before.
+blk_result blk_symbols_mark(
+    blk_symbol *symbols, uint32_t count, blk_outline_mark *marks, uint32_t marks_count);
+
+typedef struct blk_problem {
+    uint64_t start; // An empty one is easier to find with the range of its word: blk_editor_word.
+    uint64_t end;
+    uint32_t file;     // The app numbers its files, in the order to go through them.
+    uint32_t severity; // The larger, the worse.
+    uint32_t id;       // Of the app.
+    uint32_t reserved; // Zero.
+} blk_problem;
+
+#define BLK_PROBLEMS_BY_PLACE 0U
+#define BLK_PROBLEMS_BY_SEVERITY 1U // The worst first, in each file.
+
+// Puts them in the order to go through them. BLK_INVALID if one ends before it starts.
+blk_result blk_problems_sort(blk_problem *problems, uint32_t count, uint32_t order);
+
+typedef struct blk_problems_question {
+    uint64_t place;    // Of the cursor.
+    uint32_t file;     // Of the cursor.
+    uint32_t current;  // The one that is shown, or UINT32_MAX.
+    uint32_t is_next;  // 1 for the next one, and 0 for the one before.
+    uint32_t reserved; // Zero.
+} blk_problems_question;
+
+// The next problem or the one before, going around, or the nearest to the cursor if none is shown.
+// BLK_NOTHING_TO_DO if there are none.
+blk_result blk_problems_next(const blk_problem *problems, uint32_t count,
+    const blk_problems_question *question, uint32_t *next);
 
 // Headings ----------------------------------------------------------------------------------------
 

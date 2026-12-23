@@ -86,6 +86,7 @@ elseif(BLK_SANITIZERS MATCHES "fuzzer")
     tests/rules/workshop.c tests/rules/pieces.c tests/text/app.c)
   blinky_fuzzer(matches_fuzz tests/features/matches_fuzz.c tests/features/matches_model.c
     tests/text/app.c)
+  blinky_fuzzer(letters_fuzz tests/features/letters_fuzz.c tests/features/letters_model.c)
   blinky_fuzzer(spans_fuzz tests/view/spans_fuzz.c tests/view/spans_model.c)
   blinky_fuzzer(tree_fuzz tests/base/tree_fuzz.c tests/base/tree_model.c)
   blinky_fuzzer(document_fuzz tests/text/document_fuzz.c tests/text/document_model.c
@@ -112,6 +113,7 @@ else()
   blinky_test(api_colours_test tests/api/colours_test.c tests/text/app.c)
   target_link_libraries(api_colours_test PRIVATE blinky_grammars)
   blinky_test(api_completion_test tests/api/completion_test.c tests/api/view_world.c tests/text/app.c)
+  blinky_test(api_signatures_test tests/api/signatures_test.c tests/api/view_world.c tests/text/app.c)
   blinky_test(api_picks_test tests/api/picks_test.c tests/text/app.c)
   blinky_test(api_convert_test tests/api/convert_test.c)
   blinky_test(api_decorations_test tests/api/decorations_test.c tests/api/view_world.c
@@ -121,6 +123,10 @@ else()
   target_link_libraries(api_editor_test PRIVATE blinky_grammars)
   blinky_test(api_given_test tests/api/given_test.c tests/api/view_world.c tests/text/app.c)
   blinky_test(api_finding_test tests/api/finding_test.c tests/api/view_world.c tests/text/app.c)
+  blinky_test(api_diff_test tests/api/diff_test.c tests/text/app.c)
+  blinky_test(api_suggestions_test tests/api/suggestions_test.c tests/api/view_world.c tests/text/app.c)
+  blinky_test(api_smaller_test tests/api/smaller_test.c tests/text/app.c)
+  blinky_test(api_outline_test tests/api/outline_test.c)
   blinky_test(api_headings_test tests/api/headings_test.c tests/text/app.c)
   target_link_libraries(api_headings_test PRIVATE blinky_grammars)
   blinky_test(api_echoes_test tests/api/echoes_test.c tests/api/view_world.c tests/text/app.c)
@@ -259,8 +265,13 @@ else()
   set(diffs tests/features/diff_check.c tests/text/app.c)
   blinky_test(find_test tests/features/find_test.c tests/features/find_model.c
     tests/rules/workshop.c tests/rules/pieces.c tests/text/app.c)
+  blinky_test(outline_test tests/features/outline_test.c)
+  blinky_test(problems_test tests/features/problems_test.c)
   blinky_test(headings_test tests/features/headings_test.c tests/rules/workshop.c
     tests/text/app.c)
+  blinky_test(ghost_text_test tests/features/ghost_text_test.c tests/text/app.c)
+  blinky_test(letter_diff_test tests/features/letter_diff_test.c tests/features/letters_model.c)
+  blinky_test(smaller_edits_test tests/features/smaller_edits_test.c tests/text/app.c)
   blinky_test(matches_test tests/features/matches_test.c tests/features/matches_model.c
     tests/text/app.c)
   blinky_test(finding_test tests/features/finding_test.c tests/edit/editor_world.c
@@ -296,6 +307,7 @@ else()
     tests/features/completion_world.c tests/text/app.c)
   blinky_test(completion_typed_test tests/features/completion_typed_test.c
     tests/features/completion_world.c tests/text/app.c)
+  blinky_test(signatures_test tests/features/signatures_test.c)
   blinky_test(completion_session_test tests/features/completion_session_test.c
     tests/features/completion_world.c tests/text/app.c)
   blinky_test(completion_accept_test tests/features/completion_accept_test.c
@@ -503,6 +515,16 @@ else()
   blinky_test(headings_replay tests/parity/headings_replay.c tests/rules/workshop.c
     tools/json/json.c tests/text/app.c)
   target_include_directories(headings_replay PRIVATE tools/json)
+  blinky_test(suggestion_accept_test tests/features/suggestion_accept_test.c tests/text/app.c)
+  blinky_test(suggestions_test tests/features/suggestions_test.c tests/text/app.c)
+  blinky_test(suggestions_replay tests/parity/suggestions_replay.c tools/json/json.c tests/text/app.c)
+  target_include_directories(suggestions_replay PRIVATE tools/json)
+  blinky_test(ghosts_replay tests/parity/ghosts_replay.c tools/json/json.c tests/text/app.c)
+  target_include_directories(ghosts_replay PRIVATE tools/json)
+  blinky_test(letters_replay tests/parity/letters_replay.c tools/json/json.c)
+  target_include_directories(letters_replay PRIVATE tools/json)
+  blinky_test(smaller_replay tests/parity/smaller_replay.c tools/json/json.c tests/text/app.c)
+  target_include_directories(smaller_replay PRIVATE tools/json)
   blinky_test(replace_replay tests/parity/replace_replay.c tests/rules/pieces.c
     tools/json/json.c ${app})
   target_include_directories(replace_replay PRIVATE tools/json)
@@ -665,7 +687,7 @@ endif()
 find_program(CLANG_TIDY clang-tidy REQUIRED)
 find_program(CLANG_FORMAT clang-format REQUIRED)
 file(GLOB_RECURSE formatted CONFIGURE_DEPENDS "${PROJECT_SOURCE_DIR}/src/*.[ch]"
-  "${PROJECT_SOURCE_DIR}/include/*.h"
+  "${PROJECT_SOURCE_DIR}/include/*.h" "${PROJECT_SOURCE_DIR}/modules/*.[ch]"
   "${PROJECT_SOURCE_DIR}/tests/*.[ch]" "${PROJECT_SOURCE_DIR}/tools/*.[ch]"
   "${PROJECT_SOURCE_DIR}/examples/*.[ch]"
   "${PROJECT_SOURCE_DIR}/bench/*.[ch]")
@@ -680,8 +702,21 @@ set(lint_flags -std=c11 "-I${PROJECT_SOURCE_DIR}/include" "-I${PROJECT_SOURCE_DI
   "-I${PROJECT_SOURCE_DIR}/tools/tidy" "-I${PROJECT_SOURCE_DIR}/tools/json" -D_POSIX_C_SOURCE=200809L
   "-DTEST_UNICODE_FOLDER=\"${unicode_folder}\"" "-DTEST_PARITY_FOLDER=\"${parity_folder}\""
   "-DTEST_SOURCE_FOLDER=\"${PROJECT_SOURCE_DIR}\"")
+# These include what is not in git, so they are only read if it is there.
+set(module_flags -DBLK_TS_NAMES "-I${PROJECT_SOURCE_DIR}/modules" -include
+  "${PROJECT_SOURCE_DIR}/modules/treesitter/names.h" "-DBLK_TS_LANGUAGE=c"
+  "-DTEST_QUERIES_FOLDER=\"${PROJECT_SOURCE_DIR}/modules/treesitter/queries\""
+  -isystem "${BLK_TREE_SITTER_FOLDER}/exact/lib/include"
+  -isystem "${BLK_TREE_SITTER_FOLDER}/exact/lib/src")
 foreach(file IN LISTS formatted)
   file(RELATIVE_PATH path "${PROJECT_SOURCE_DIR}" "${file}")
+  if(path MATCHES "^((modules|tests)/treesitter/.*|bench/treesitter)\\.c$")
+    if(BLK_TREE_SITTER_FOLDER)
+      add_test(NAME "lint ${path}" COMMAND ${CLANG_TIDY} --quiet "${file}" --
+        ${lint_flags} ${module_flags})
+    endif()
+    continue()
+  endif()
   if(path MATCHES "\\.c$" AND NOT path MATCHES "^tests/(samples|outside)/")
     add_test(NAME "lint ${path}" COMMAND ${CLANG_TIDY} --quiet "${file}" -- ${lint_flags})
   endif()

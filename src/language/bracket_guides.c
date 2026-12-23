@@ -154,6 +154,26 @@ static void guides_pair(guides_work *work, const bk_bracket_pair *pair, bool is_
     guides_add(work, model);
 }
 
+// The closest pair around a place, if it is closed. The start of its open bracket, or
+// `BK_INDEX_NONE`.
+static uint32_t guides_active(
+    bk_bracket_pairs *pairs, uint32_t place, bk_bracket_range range, bk_bracket_found_pairs *room) {
+    BK_ASSERT(range.start <= range.end);
+    BK_ASSERT(room->count <= room->max);
+    if (place < range.start || place > range.end || room->has_more) {
+        bk_bracket_pair around = {.is_closed = false};
+        const bool is_found = bk_bracket_find_around(pairs, place, &around);
+        return is_found && around.is_closed ? around.open.start : BK_INDEX_NONE;
+    }
+    // Every pair around a place of the range is one of its pairs, and the closest one starts last.
+    for (uint32_t index = room->count; index > 0; index -= 1) {
+        const bk_bracket_pair *pair = &room->pairs[index - 1U];
+        if (pair->open.start >= place || pair->end <= place) continue;
+        return pair->is_closed ? pair->open.start : BK_INDEX_NONE;
+    }
+    return BK_INDEX_NONE;
+}
+
 void bk_bracket_guides(bk_bracket_pairs *pairs, const bk_bracket_guides_options *options,
     bk_bracket_found_pairs *room, bk_bracket_found_guides *found) {
     BK_ASSERT(options->line_first <= options->line_last);
@@ -167,14 +187,14 @@ void bk_bracket_guides(bk_bracket_pairs *pairs, const bk_bracket_guides_options 
         .start = bk_reader_line(&work.reader, (bk_line){options->line_first}).start,
         .end = bk_reader_line(&work.reader, (bk_line){options->line_last}).end};
     bk_bracket_find_pairs(pairs, range, room);
-    bk_bracket_pair active = {.is_closed = false};
+    uint32_t active = BK_INDEX_NONE;
     if (options->active != BK_INDEX_NONE) {
-        (void)bk_bracket_find_around(pairs, options->active, &active);
+        active = guides_active(pairs, options->active, range, room);
     }
     for (uint32_t index = 0; index < room->count; index += 1) {
         const bk_bracket_pair *pair = &room->pairs[index];
         if (!pair->is_closed) continue;
-        const bool is_active = active.is_closed && active.open.start == pair->open.start;
+        const bool is_active = active == pair->open.start;
         if (is_active || options->has_inactive) guides_pair(&work, pair, is_active);
     }
     if (room->has_more) found->has_more = true;

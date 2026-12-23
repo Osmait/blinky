@@ -9,6 +9,7 @@
 #include "base/assert.h"
 #include "base/memory.h"
 #include "base/result.h"
+#include "base/utf8.h"
 #include "edit/brackets.h"
 #include "edit/closing.h"
 #include "edit/cursor.h"
@@ -34,6 +35,7 @@
 #include "rules/lexer.h"
 #include "rules/names.h"
 #include "text/document.h"
+#include "text/edit.h"
 #include "text/reader.h"
 #include "view/scroll.h"
 
@@ -95,6 +97,13 @@ _Static_assert(BLK_PASTE_FULL == (uint32_t)BK_PASTE_FULL, "the same number");
 _Static_assert(SETTINGS_ALL == 2U * BLK_SETTING_TRIMS_ON_DELETE - 1U, "every setting");
 _Static_assert(HOWS_ALL == 2U * BLK_HOW_KEEPING_STRINGS - 1U, "every way a command goes");
 
+// What a command is for the objects that look at the editor.
+typedef struct event_told {
+    bk_completion_event event;
+    uint32_t typed_last; // The last letter that the keyboard typed, or zero.
+    bool is_mouse;
+} event_told;
+
 // One block of the allocator of the app: this, then the editor.
 typedef struct api_editor {
     bk_editor editor;
@@ -112,13 +121,14 @@ typedef struct api_editor {
     blk_document_indents *indents; // Or NULL.
     blk_folds *folds;              // Or NULL.
     blk_completion *completion;    // Or NULL.
+    blk_signatures *signatures;    // Or NULL.
     bk_grow *growing;              // Or NULL.
     bk_grow_options grow_options;
     uint32_t snippet_edits_max;
     uint32_t cursors_max;
     uint32_t page_asked; // Of its settings. Zero is the one of its view.
     uint32_t page_seen;
-    bk_completion_event event; // Of the sequence that is open.
+    event_told event; // Of the sequence that is open.
     bool is_event_kept;
 } api_editor;
 
@@ -351,9 +361,10 @@ static api_editor *api_layout(
     self->indents = NULL;
     self->folds = NULL;
     self->completion = NULL;
+    self->signatures = NULL;
     self->growing = NULL;
     self->grow_options = (bk_grow_options){.has_lines = false};
-    self->event = BK_COMPLETION_EVENT_OTHER;
+    self->event = (event_told){.event = BK_COMPLETION_EVENT_OTHER};
     self->is_event_kept = false;
     self->page_seen = 0;
     return self;
@@ -391,6 +402,7 @@ void blk_editor_destroy(blk_editor *editor) {
     BK_ASSERT(size_bytes >= sizeof(*self));
     BK_ASSERT(self->view == NULL); // The view goes first.
     BK_ASSERT(self->completion == NULL);
+    BK_ASSERT(self->signatures == NULL);
     BK_ASSERT(self->folds == NULL);
     bk_editor_leave(&self->editor);
     BK_ASSERT(self->editor.anchors_count == 0);
@@ -476,6 +488,21 @@ void bk_api_editor_completion_set(blk_editor *editor, blk_completion *completion
     self->completion = completion;
     self->is_event_kept = false;
     BK_ASSERT(self->completion == completion);
+}
+
+blk_signatures *bk_api_editor_signatures(blk_editor *editor) {
+    const api_editor *self = api_of(editor);
+    BK_ASSERT(self->editor.document != NULL);
+    BK_ASSERT(self->cursors_max > 0);
+    return self->signatures;
+}
+
+void bk_api_editor_signatures_set(blk_editor *editor, blk_signatures *signatures) {
+    api_editor *self = api_of(editor);
+    BK_ASSERT((self->signatures == NULL) != (signatures == NULL));
+    self->signatures = signatures;
+    if (self->completion == NULL) self->is_event_kept = false;
+    BK_ASSERT(self->signatures == signatures);
 }
 
 bk_bracket_pairs *bk_api_editor_brackets(blk_editor *editor) {
@@ -697,21 +724,55 @@ static bk_completion_event completion_event(const blk_editor_command *command) {
     return is_move ? BK_COMPLETION_EVENT_MOVED : BK_COMPLETION_EVENT_OTHER;
 }
 
-// Tells the proposals what a command did. One that stays open tells it at its end.
-static void completion_tell(api_editor *self, bk_completion_event event, const bk_done *done) {
+static bool command_is_of_mouse(uint32_t kind) {
+    BK_ASSERT(kind <= DO_LAST);
+    switch (kind) {
+    case BLK_DO_MOVE_TO:
+    case BLK_DO_LAST_MOVE_TO:
+    case BLK_DO_LINE_SELECT:
+    case BLK_DO_LAST_LINE_SELECT:
+    case BLK_DO_COLUMN_SELECT:
+    case BLK_DO_CREATE_CURSOR:
+    case BLK_DO_WORD_SELECT:
+    case BLK_DO_LAST_WORD_SELECT:
+        return true;
+    default:
+        return false;
+    }
+}
+
+static event_told event_of(const blk_editor_command *command) {
+    BK_ASSERT(command != NULL);
+    BK_ASSERT(command->text_bytes <= UINT32_MAX);
+    event_told told = {
+        .event = completion_event(command), .is_mouse = command_is_of_mouse(command->kind)};
+    const bool is_typed = command->kind == BLK_DO_TYPE && flag(command->flags, BLK_HOW_KEYBOARD);
+    if (!is_typed || command->text_bytes == 0) return told;
+    uint64_t start = command->text_bytes - 1U;
+    while (start > 0 && bk_utf8_is_tail(command->text[start])) start -= 1;
+    told.typed_last = bk_utf8_point(&command->text[start]);
+    return told;
+}
+
+// Tells the objects that look at the editor what a command did. One that stays open tells it at
+// its end.
+static void editor_tell(api_editor *self, event_told told, const bk_done *done) {
     BK_ASSERT(done != NULL);
-    BK_ASSERT(event <= BK_COMPLETION_EVENT_EDITED);
-    if (self->completion == NULL) return;
+    BK_ASSERT(told.event <= BK_COMPLETION_EVENT_EDITED);
+    if (self->completion == NULL && self->signatures == NULL) return;
     if (self->editor.is_in_sequence) {
-        if (!self->is_event_kept) self->event = event;
+        if (!self->is_event_kept) self->event = told;
         self->is_event_kept = true;
         return;
     }
-    const bk_completion_event kept = self->is_event_kept ? self->event : event;
+    const event_told kept = self->is_event_kept ? self->event : told;
     self->is_event_kept = false;
     // It has to be asked again, and nothing happened yet.
     const bool is_waiting = done->result == BK_NEEDS_TOKENS || done->result == BK_NEEDS_WIDTHS;
-    if (!is_waiting || done->text_done > 0) bk_api_completion_did(self->completion, kept);
+    if (is_waiting && done->text_done == 0) return;
+    if (self->completion != NULL) bk_api_completion_did(self->completion, kept.event);
+    if (self->signatures == NULL) return;
+    bk_api_signatures_did(self->signatures, kept.is_mouse, kept.typed_last);
 }
 
 blk_result blk_editor_select(blk_editor *editor, const blk_selection *selections, uint32_t count,
@@ -733,7 +794,7 @@ blk_result blk_editor_select(blk_editor *editor, const blk_selection *selections
     BK_ASSERT(done.cursors_left_out < count);
     // Selecting edits nothing: only the cursors change.
     done.result = BK_OK;
-    completion_tell(self, BK_COMPLETION_EVENT_OTHER, &done);
+    editor_tell(self, (event_told){.event = BK_COMPLETION_EVENT_OTHER}, &done);
     return editor_answer_give(&done, answer);
 }
 
@@ -876,8 +937,8 @@ blk_result blk_editor_do(
     if (!spot_of(&reader, command->place, &spot)) return BLK_INVALID;
     bk_spot from = {.line = {0}, .column = 0};
     if (!spot_of(&reader, command->from, &from)) return BLK_INVALID;
-    const bk_completion_event event = completion_event(command);
-    if (self->completion != NULL && event == BK_COMPLETION_EVENT_TYPED) {
+    const event_told told = event_of(command);
+    if (self->completion != NULL && told.event == BK_COMPLETION_EVENT_TYPED) {
         const bk_name text = {.text = command->text, .size = (uint32_t)command->text_bytes};
         bk_api_completion_type(self->completion, text);
     }
@@ -892,7 +953,20 @@ blk_result blk_editor_do(
     }
     // Any number of cursors may be left out: a text has more matches than an editor has cursors.
     BK_ASSERT(self->editor.cursors.count <= self->cursors_max);
-    completion_tell(self, event, &done);
+    editor_tell(self, told, &done);
+    return editor_answer_give(&done, answer);
+}
+
+blk_result bk_api_editor_edits(
+    blk_editor *editor, const bk_do *command, blk_editor_answer *answer) {
+    api_editor *self = api_of(editor);
+    BK_ASSERT(command->kind == BK_DO_EDITS);
+    BK_ASSERT(editor_answer_is_good(answer));
+    if (self->editor.is_in_sequence) return BLK_BUSY;
+    bk_document_group_close(self->editor.document);
+    const command_asked asked = {.command = command};
+    const bk_done done = command_run(self, &asked);
+    editor_tell(self, (event_told){.event = BK_COMPLETION_EVENT_OTHER}, &done);
     return editor_answer_give(&done, answer);
 }
 
@@ -987,7 +1061,7 @@ blk_result blk_editor_snippet(
         .is_without_tokens = flag(flags, BLK_SNIPPET_WITHOUT_TOKENS)};
     const command_asked asked = {.command = &inside};
     const bk_done done = command_run(self, &asked);
-    completion_tell(self, BK_COMPLETION_EVENT_OTHER, &done);
+    editor_tell(self, (event_told){.event = BK_COMPLETION_EVENT_OTHER}, &done);
     return editor_answer_give(&done, answer);
 }
 

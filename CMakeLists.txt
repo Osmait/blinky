@@ -9,6 +9,7 @@ option(BLK_WARNINGS_AS_ERRORS "Stop at any warning. Only for the compilers of ou
 option(BLK_DEVELOPER "Build the tests and the tools" ${PROJECT_IS_TOP_LEVEL})
 option(BLK_LINT "Run clang-tidy on every file, and check the format and the rules" OFF)
 set(BLK_SANITIZERS "" CACHE STRING "For example, address,undefined")
+set(BLK_TREE_SITTER_FOLDER "" CACHE PATH "The sources of tree-sitter, to build its module")
 
 set(CMAKE_C_STANDARD 11)
 set(CMAKE_C_STANDARD_REQUIRED ON)
@@ -30,6 +31,10 @@ set(blinky_sources
   src/api/decorations.c
   src/api/given.c
   src/api/server_tokens.c
+  src/api/signatures.c
+  src/api/outline.c
+  src/api/smaller.c
+  src/api/suggestions.c
   src/api/document.c
   src/api/brackets.c
   src/api/completion.c
@@ -46,6 +51,7 @@ set(blinky_sources
   src/api/folds.c
   src/api/indents.c
   src/api/view_items.c
+  src/api/diff.c
   src/api/echoes.c
   src/api/headings.c
   src/api/growing.c
@@ -133,10 +139,18 @@ set(blinky_sources
   src/features/find.c
   src/features/finding.c
   src/features/finding_seed.c
+  src/features/ghost_text.c
   src/features/headings.c
+  src/features/outline.c
+  src/features/problems.c
+  src/features/letter_diff.c
   src/features/matches.c
   src/features/query.c
   src/features/replace.c
+  src/features/signatures.c
+  src/features/smaller_edits.c
+  src/features/suggestion_accept.c
+  src/features/suggestions.c
   src/features/diff_align.c
   src/features/diff_join.c
   src/features/diff_lines.c
@@ -279,4 +293,8 @@ endif()
 if(BLK_DEVELOPER)
   enable_testing()
   include(cmake/developer.cmake)
+endif()
+
+if(BLK_TREE_SITTER_FOLDER)
+  include(cmake/treesitter.cmake)
 endif()

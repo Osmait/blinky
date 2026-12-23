@@ -1,0 +1,372 @@
+// `inlineCompletions.test.ts` of Monaco: what is seen after each thing that the person does.
+#include "features/suggestions.h"
+
+#include "base/arena.h"
+#include "base/result.h"
+#include "base/units.h"
+#include "edit/cursor.h"
+#include "features/ghost_text.h"
+#include "features/letter_diff.h"
+#include "features/suggestion_accept.h"
+#include "rules/grammar.h"
+#include "rules/names.h"
+#include "rules/pattern_match.h"
+#include "test.h"
+#include "text/app.h"
+#include "text/change.h"
+#include "text/document.h"
+#include "text/followers.h"
+#include "text/reader.h"
+
+#include <stdalign.h>
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
+
+#define MEMORY_BYTES (8U << 20U)
+#define PARTS_MAX 32U
+#define CURSORS_MAX 4U
+
+// A document, its suggestions, and some cursors that go to the end of what they write.
+typedef struct scene {
+    app_memory app;
+    bk_document *document;
+    bk_suggestions list;
+    bk_letter_diff diff;
+    bk_byte cursors[CURSORS_MAX];
+    uint32_t cursors_count;
+} scene;
+
+static scene own;
+static bk_pattern_room patterns;
+
+static void scene_leave(
+    void *context, const bk_reader *reader, const bk_change *change, bool moves_all) {
+    (void)context;
+    (void)reader;
+    (void)change;
+    (void)moves_all;
+}
+
+static void scene_follow(void *context, const bk_reader *reader, const bk_change *change) {
+    bk_suggestions_follow(context, reader, change);
+}
+
+static void scene_open(const char *text, uint32_t cursor) {
+    static alignas(BK_ARENA_ALIGNMENT_BYTES_MAX) uint8_t memory[MEMORY_BYTES];
+    bk_arena arena = bk_arena_open(memory, sizeof(memory));
+    const bk_suggestions_limits limits = {.count = 3, .text_bytes = 256};
+    const bk_letter_diff_limits letters = {.letters_max = BK_GHOST_LETTERS_MAX, .rounds_max = 100};
+    own = (scene){.cursors = {{cursor}}, .cursors_count = 1};
+    own.document = app_document(&own.app, text, 65536);
+    own.list = bk_suggestions_create(&arena, &limits);
+    own.diff = bk_letter_diff_create(&arena, &letters);
+    const bk_follower follower = {
+        .context = &own.list, .leave = scene_leave, .follow = scene_follow};
+    TEST_CHECK(bk_followers_add(own.document, &follower) == BK_OK);
+}
+
+static void scene_close(void) {
+    bk_followers_remove(own.document, &own.list);
+    TEST_CHECK(bk_document_destroy(own.document) == BK_OK);
+}
+
+static void type(const char *text) {
+    const uint32_t at = own.cursors[0].at;
+    app_edit(own.document, at, at, text);
+    own.cursors[0].at = at + (uint32_t)strlen(text);
+}
+
+static void answer(bool is_kept, const char *const *texts, uint32_t count, uint32_t end) {
+    static uint32_t last_id;
+    const bk_reader reader = bk_document_reader(own.document);
+    bk_suggestions_start(&own.list, &reader, own.cursors[0], is_kept);
+    for (uint32_t index = 0; index < count; index += 1) {
+        const bk_name text = {
+            .text = (const uint8_t *)texts[index], .size = (uint32_t)strlen(texts[index])};
+        const bk_suggestion_edit edit = {.start = {0}, .end = {end}, .text = text};
+        last_id += 1;
+        TEST_CHECK(bk_suggestions_add(&own.list, &reader, &edit, last_id));
+    }
+}
+
+static void answer_one(bool is_kept, const char *text, uint32_t end) {
+    answer(is_kept, &text, 1, end);
+}
+
+// The text, with the letters that are painted between brackets.
+static void sees(const char *expected) {
+    char text[512];
+    char written[1024] = "";
+    const bk_reader reader = bk_document_reader(own.document);
+    const uint64_t size = bk_reader_copy(&reader, (bk_byte){0}, (uint8_t *)text, sizeof(text) - 1U);
+    text[size] = 0;
+    bk_ghost_part list[PARTS_MAX];
+    bk_ghost_parts parts = {.parts = list, .max = PARTS_MAX};
+    const bk_suggestions_seen seen = bk_suggestions_look(&own.list, &reader, own.cursors[0]);
+    uint32_t at = 0;
+    if (seen.at != BK_INDEX_NONE) {
+        const bk_suggestion_edit edit = bk_suggestions_edit(&own.list, seen.at);
+        const bk_ghost_question question = {.start = edit.start,
+            .end = edit.end,
+            .text = edit.text.text,
+            .text_bytes = edit.text.size,
+            .cursor = own.cursors[0].at,
+            .mode = BK_GHOST_SUBWORD_SMART};
+        if (!bk_ghost_text(&reader, &question, &own.diff, &parts)) parts.count = 0;
+        for (uint32_t index = 0; index < parts.count; index += 1) {
+            char piece[600];
+            (void)snprintf(piece, sizeof(piece), "%.*s[%.*s]", (int)(list[index].place.at - at),
+                &text[at], (int)(list[index].end - list[index].start),
+                (const char *)&edit.text.text[list[index].start]);
+            test_text_add(written, sizeof(written), piece);
+            at = list[index].place.at;
+        }
+    }
+    test_text_add(written, sizeof(written), &text[at]);
+    if (strcmp(written, expected) != 0) (void)fprintf(stderr, "%s, not %s\n", written, expected);
+    TEST_CHECK(strcmp(written, expected) == 0);
+}
+
+static bool accept(bk_accept_part part) {
+    bk_suggestion_edit edits[CURSORS_MAX];
+    bk_spot ends[CURSORS_MAX];
+    uint32_t order[CURSORS_MAX];
+    char text[CURSORS_MAX][300];
+    bk_ghost_part list[PARTS_MAX];
+    bk_ghost_parts parts = {.parts = list, .max = PARTS_MAX};
+    bk_accept_edits accepted = {.edits = edits, .ends = ends, .order = order};
+    const bk_reader reader = bk_document_reader(own.document);
+    const bk_suggestions_seen seen = bk_suggestions_look(&own.list, &reader, own.cursors[0]);
+    if (seen.at == BK_INDEX_NONE) return false;
+    const bk_suggestion_edit edit = bk_suggestions_edit(&own.list, seen.at);
+    const bk_accept_question question = {.edit = &edit,
+        .cursors = own.cursors,
+        .cursors_count = own.cursors_count,
+        .mode = BK_GHOST_SUBWORD_SMART,
+        .part = part,
+        .patterns = &patterns};
+    if (!bk_suggestion_accept(&reader, &question, &own.diff, &parts, &accepted)) return false;
+    for (uint32_t index = 0; index < accepted.count; index += 1) {
+        (void)snprintf(text[index], sizeof(text[index]), "%.*s", (int)edits[index].text.size,
+            (const char *)edits[index].text.text);
+    }
+    // From the last one to the first one, so no edit moves another one.
+    for (uint32_t left = accepted.count; left > 0; left -= 1) {
+        const uint32_t last = order[left - 1U];
+        app_edit(own.document, edits[last].start.at, edits[last].end.at, text[last]);
+    }
+    const bk_reader after = bk_document_reader(own.document);
+    for (uint32_t index = 0; index < accepted.count; index += 1) {
+        own.cursors[index].at = bk_reader_line(&after, ends[index].line).start + ends[index].column;
+    }
+    own.cursors_count = accepted.count;
+    return true;
+}
+
+// "Ghost text is updated automatically", "Typing agrees" and "Support forward instability".
+static void typing_agrees(void) {
+    scene_open("foo", 3);
+    answer_one(false, "foobar", 3);
+    sees("foo[bar]");
+    type("b");
+    sees("foob[ar]");
+    type("i");
+    sees("foobi");
+    answer_one(false, "foobizz", 5);
+    sees("foobi[zz]");
+    scene_close();
+}
+
+// "Support backward instability".
+static void deleting(void) {
+    scene_open("fooba", 5);
+    answer_one(false, "foobar", 5);
+    sees("fooba[r]");
+    app_edit(own.document, 4, 5, "");
+    own.cursors[0].at = 4;
+    sees("foob[ar]");
+    answer_one(false, "foobaz", 4);
+    sees("foob[az]");
+    scene_close();
+}
+
+// "Next/previous".
+static void next_and_previous(void) {
+    static const char *const texts[] = {"foobar1", "foobizz2", "foobuzz3"};
+    static const char *const seen[] = {"foo[bizz2]", "foo[buzz3]", "foo[bar1]"};
+    static const char *const back[] = {"foo[buzz3]", "foo[bizz2]", "foo[bar1]"};
+    scene_open("foo", 3);
+    answer_one(false, "foobar1", 3);
+    answer(true, texts, 3, 3);
+    TEST_CHECK(own.list.count == 3);
+    sees("foo[bar1]");
+    const bk_reader reader = bk_document_reader(own.document);
+    for (uint32_t index = 0; index < 3; index += 1) {
+        bk_suggestions_select(&own.list, &reader, own.cursors[0], true);
+        sees(seen[index]);
+    }
+    for (uint32_t index = 0; index < 3; index += 1) {
+        bk_suggestions_select(&own.list, &reader, own.cursors[0], false);
+        sees(back[index]);
+    }
+    scene_close();
+}
+
+// Monaco goes back to the first one after a key.
+static void chosen_stays(void) {
+    static const char *const texts[] = {"foobar", "foobiz", "foobuz"};
+    scene_open("foo", 3);
+    answer(false, texts, 3, 3);
+    const bk_reader reader = bk_document_reader(own.document);
+    bk_suggestions_select(&own.list, &reader, own.cursors[0], true);
+    sees("foo[biz]");
+    type("b");
+    sees("foob[iz]");
+    type("u");
+    sees("foobu[z]");
+    scene_close();
+}
+
+// "when accepting word by word" and "Push item to preserve to front".
+static void kept(void) {
+    static const char *const texts[] = {"foobar1", "foobar"};
+    scene_open("f", 1);
+    answer_one(false, "foo bar", 1);
+    TEST_CHECK(accept(BK_ACCEPT_WORD));
+    sees("foo[ bar]");
+    answer_one(true, "foo baz", 3);
+    TEST_CHECK(own.list.count == 2);
+    sees("foo[ bar]");
+    answer_one(false, "foo baz", 3);
+    sees("foo[ baz]");
+    scene_close();
+    scene_open("foo", 3);
+    answer_one(false, "foobar", 3);
+    answer(true, texts, 2, 3);
+    TEST_CHECK(own.list.count == 2);
+    sees("foo[bar]");
+    scene_close();
+}
+
+// "Unindent whitespace", "Unindent tab" and "No unindent after indentation".
+static void indentation(void) {
+    scene_open("  ", 2);
+    const bk_suggestion_edit edit = {
+        .start = {1}, .end = {2}, .text = {.text = (const uint8_t *)"foo", .size = 3}};
+    bk_reader reader = bk_document_reader(own.document);
+    TEST_CHECK(bk_suggestions_add(&own.list, &reader, &edit, 1000));
+    sees("  [foo]");
+    TEST_CHECK(accept(BK_ACCEPT_ALL));
+    reader = bk_document_reader(own.document);
+    app_text_check(&reader, " foo");
+    TEST_CHECK(own.cursors[0].at == 4);
+    scene_close();
+    scene_open("buzz  ", 6);
+    const bk_suggestion_edit after = {
+        .start = {5}, .end = {6}, .text = {.text = (const uint8_t *)"foo", .size = 3}};
+    reader = bk_document_reader(own.document);
+    TEST_CHECK(bk_suggestions_add(&own.list, &reader, &after, 1001));
+    sees("buzz  ");
+    TEST_CHECK(!accept(BK_ACCEPT_ALL));
+    scene_close();
+}
+
+typedef struct cursors_case {
+    const char *text;
+    uint32_t cursors[2];
+    const char *suggestion;
+    uint32_t end;
+    uint32_t words; // How many are accepted, or zero for all of it.
+    const char *expected;
+} cursors_case;
+
+// "Multi Cursor Support".
+static void several_cursors(void) {
+    static const cursors_case list[] = {
+        {"console\nconsole\n", {7, 15}, "console.log(\"hello\");", 7, 0,
+            "console.log(\"hello\");\nconsole.log(\"hello\");\n"},
+        {"console.log()\nconsole.log\n", {11, 25}, "console.log(\"hello\");", 13, 0,
+            "console.log(\"hello\");\nconsole.log\n"},
+        {"console.log()\nconsole.warn\n", {11, 26}, "console.log(\"hello\");", 13, 0,
+            "console.log(\"hello\");\nconsole.warn\n"},
+        {"let\nlet\n", {3, 7}, "let a = 'some word'; ", 3, 2, "let a\nlet a\n"},
+        {"for ()\nfor \n", {4, 11}, "for (let i = 0; i < 10; i++) {", 6, 3, "for (let i)\nfor \n"},
+        {"console.log()\nconsole.warnnnn\n", {11, 29},
+            "console.log(\"hello\" + \" \" + \"world\");", 13, 4,
+            "console.log(\"hello\" + )\nconsole.warnnnn\n"},
+    };
+    for (uint32_t index = 0; index < sizeof(list) / sizeof(list[0]); index += 1) {
+        const cursors_case *one = &list[index];
+        scene_open(one->text, one->cursors[0]);
+        own.cursors[1].at = one->cursors[1];
+        own.cursors_count = 2;
+        answer_one(false, one->suggestion, one->end);
+        if (one->words == 0) TEST_CHECK(accept(BK_ACCEPT_ALL));
+        for (uint32_t word = 0; word < one->words; word += 1) TEST_CHECK(accept(BK_ACCEPT_WORD));
+        const bk_reader reader = bk_document_reader(own.document);
+        app_text_check(&reader, one->expected);
+        scene_close();
+    }
+}
+
+static void by_lines(void) {
+    scene_open("a", 1);
+    answer_one(false, "a {\n\tb\n}", 1);
+    TEST_CHECK(accept(BK_ACCEPT_LINE));
+    sees("a {\n[\tb\n}]");
+    TEST_CHECK(accept(BK_ACCEPT_LINE));
+    sees("a {\n\tb\n[}]");
+    TEST_CHECK(accept(BK_ACCEPT_LINE));
+    sees("a {\n\tb\n}");
+    scene_close();
+}
+
+// `reshapeMultiLineInsertion`: the lines before a line are painted after the one above.
+static void whole_lines(void) {
+    scene_open("a\nb", 1);
+    const bk_reader reader = bk_document_reader(own.document);
+    const bk_suggestion_edit edit = {
+        .start = {2}, .end = {2}, .text = {.text = (const uint8_t *)"x\ny\n", .size = 4}};
+    TEST_CHECK(bk_suggestions_add(&own.list, &reader, &edit, 1002));
+    sees("a[\nx\ny]\nb");
+    scene_close();
+}
+
+// It has room for three, and for 256 bytes.
+static void too_many(void) {
+    static const char *const texts[] = {"foo1", "foo2", "foo3"};
+    char large[258];
+    scene_open("foo", 3);
+    answer(false, texts, 3, 3);
+    const bk_reader reader = bk_document_reader(own.document);
+    bk_suggestion_edit edit = {
+        .start = {0}, .end = {3}, .text = {.text = (const uint8_t *)"foo4", .size = 4}};
+    TEST_CHECK(!bk_suggestions_add(&own.list, &reader, &edit, 1003));
+    TEST_CHECK(own.list.count == 3);
+    for (uint32_t index = 0; index < sizeof(large); index += 1) large[index] = 'a';
+    bk_suggestions_clear(&own.list);
+    edit.text = (bk_name){.text = (const uint8_t *)large, .size = 257};
+    TEST_CHECK(!bk_suggestions_add(&own.list, &reader, &edit, 1004));
+    edit.text.size = 256;
+    TEST_CHECK(bk_suggestions_add(&own.list, &reader, &edit, 1005));
+    scene_close();
+}
+
+int main(void) {
+    static const test_case cases[] = {
+        TEST_CASE(typing_agrees),
+        TEST_CASE(deleting),
+        TEST_CASE(next_and_previous),
+        TEST_CASE(chosen_stays),
+        TEST_CASE(kept),
+        TEST_CASE(indentation),
+        TEST_CASE(several_cursors),
+        TEST_CASE(by_lines),
+        TEST_CASE(whole_lines),
+        TEST_CASE(too_many),
+    };
+    return test_run(cases, sizeof(cases) / sizeof(cases[0]));
+}

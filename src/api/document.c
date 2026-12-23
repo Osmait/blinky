@@ -164,6 +164,23 @@ blk_result blk_document_undo(blk_document *document, blk_answer *answer) {
     return answer_give(result, &given, answer);
 }
 
+blk_result blk_document_undo_tag(const blk_document *document, uint32_t is_redo, uint32_t *tag) {
+    BK_ASSERT(document != NULL);
+    BK_ASSERT(tag != NULL);
+    if (is_redo > 1U) return BLK_INVALID;
+    const bk_history *history = &((const bk_document *)document)->history;
+    uint32_t first = history->undo_count;
+    if (is_redo != 0) {
+        if (bk_history_redo_group(history) == 0) return BLK_NOTHING_TO_DO;
+    } else {
+        const uint32_t count = bk_history_undo_group(history);
+        if (count == 0) return BLK_NOTHING_TO_DO;
+        first -= count;
+    }
+    *tag = bk_history_at(history, first)->tag;
+    return BLK_OK;
+}
+
 blk_result blk_document_redo(blk_document *document, blk_answer *answer) {
     BK_ASSERT(document != NULL);
     bk_document *inside = bk_api_document(document);

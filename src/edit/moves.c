@@ -56,10 +56,9 @@ static bk_line moves_last_line(const bk_moves *moves) {
 uint32_t bk_moves_line_bytes(const bk_moves *moves, bk_line line) {
     BK_ASSERT(moves->reader != NULL);
     if (moves->rows != NULL) return moves_row(moves, line).bytes;
-    const uint32_t start = bk_moves_base(moves, line);
-    const uint32_t end = bk_line_end(moves->reader, line).of[BK_SUM_BYTES];
-    BK_ASSERT(start <= end);
-    return end - start;
+    const bk_line_bytes bytes = bk_reader_line(moves->reader, line);
+    BK_ASSERT(bytes.start <= bytes.end);
+    return bytes.end - bytes.start;
 }
 
 uint32_t bk_moves_blanks(const bk_moves *moves, bk_line line) {
@@ -445,6 +444,12 @@ static bk_moves_vertical moves_same_column(
     const bk_moves *moves, bk_spot from, int32_t leftover, uint32_t lines) {
     const bk_line line = {from.line.at + lines};
     BK_ASSERT(bk_moves_is_line(moves, line));
+    if (lines == 0 && moves->rows == NULL) {
+        // The same place. Counting its units and finding it again takes most of the time of a line
+        // down.
+        BK_ASSERT(moves_is_spot(moves, from));
+        return (bk_moves_vertical){.spot = from, .leftover = leftover};
+    }
     const uint32_t units = bk_moves_blanks(moves, from.line) + bk_moves_units(moves, from);
     const uint32_t blanks = bk_moves_blanks(moves, line);
     if (units < blanks) {

@@ -191,7 +191,20 @@ const byName = [
 	['find/test/browser/replacePattern.test.ts', /./, '5a', 'ported', 'By hand in tests/features/replace_test.c, and replace_replay'],
 	['diff/diffComputer.test.ts', /./, '5a', 'different',
 		'The algorithm before the one of now. The owner left it out on December 22, 2026: docs/DIVERGENCES.md'],
-	['base/test/common/diff/diff.test.ts', /./, '5b', 'pending'], // Between two words: ghost text and the edits of a formatter.
+	['base/test/common/diff/diff.test.ts', /predicate/, '5b', 'own', 'Nobody is called: a number of steps says when to stop'],
+	['base/test/common/diff/diff.test.ts', /./, '5b', 'ported', 'letters_replay, with parity/recorded/letters.jsonl, and by hand in tests/features/letter_diff_test.c'],
+	['outlineModel.test.ts', /updateMarker/, '5b', 'ported', 'By hand in tests/features/outline_test.c, which has a model'],
+	['outlineModel.test.ts', /^OutlineModel#create/, 'app'], // The app asks its servers, and keeps what they say.
+	['parameterHintsModel.test.ts', /multiple providers/, 'app'], // The app asks its servers and chooses.
+	['parameterHintsModel.test.ts', /./, '5b', 'ported', 'By hand in tests/features/signatures_test.c'],
+	['undoRedoService.test.ts', /^(simple single|multi) resource/, '5b', 'ported', 'By hand in tests/api/document_test.c'],
+	['undoRedoService.test.ts', /./, '5b', 'own', 'Each text has its own undo, and a tag says which edits of several texts go together'],
+	['computeGhostText.test.ts', /./, '5b', 'ported', 'By hand in tests/features/ghost_text_test.c, and ghosts_replay'],
+	['getSecondaryEdits.test.ts', /./, '5b', 'ported', 'By hand in tests/features/suggestion_accept_test.c, and suggestions_replay'],
+	// When to ask, and whom.
+	['inlineCompletions.test.ts', /telemetry|^Does not trigger|automatically|debounced|race|^Do not reuse cache|^Change hint/, 'app'],
+	['inlineCompletions.test.ts', /^Additional Text Edits$|accepting undo/, '5b', 'pending'],
+	['inlineCompletions.test.ts', /./, '5b', 'ported', 'By hand in tests/features/suggestions_test.c'],
 	['diffing/fixtures.test.ts', /-legacy$/, '5a', 'different',
 		'The algorithm before the one of now. The owner left it out on December 22, 2026: docs/DIVERGENCES.md'],
 	['diffing/fixtures.test.ts', /^(test|\$\{folder\}-advanced)$/, '5a', 'ported', 'diff_replay, with parity/recorded/diff.jsonl'],
@@ -465,6 +478,9 @@ const done = {
 	multicursor: ['src/edit/occurrences.h', 'occurrences_test, cursor_replay'],
 	suggest: ['src/features/completion.h', 'completion_test, completion_*_test, completion_replay, completion_near_replay, completion_session_replay, completion_fuzz'],
 	snippet: ['src/edit/snippets.h', 'snippets_test, snippet_*_test, snippet_replay, cursor_replay'],
+	documentSymbols: ['src/features/outline.h', 'outline_test, api_outline_test'],
+	gotoError: ['src/features/problems.h', 'problems_test, api_outline_test'],
+	parameterHints: ['src/features/signatures.h', 'signatures_test, api_signatures_test'],
 	unusualLineTerminators: ['src/edit/trim.h', 'breaks_test, trim_test, cursor_replay'],
 	wordOperations: ['src/edit/words.h', 'words_test, cursor_replay'],
 	wordPartOperations: ['src/edit/words.h', 'words_test, cursor_replay'],
@@ -510,6 +526,7 @@ for (const name of ['colorDecorators', 'colorDecoratorsLimit', 'defaultColorDeco
 for (const name of ['occurrencesHighlight', 'selectionHighlight', 'selectionHighlightMaxLength', 'selectionHighlightMultiline']) {
 	optionDone[name] = ['src/features/echoes.h', 'echoes_test, api_echoes_test'];
 }
+optionDone.parameterHints = ['src/features/signatures.h', 'signatures_test, api_signatures_test'];
 optionDone.links = ['src/language/addresses.h', 'addresses_test, api_scan_test'];
 optionDone.doubleClickSelectsBlock = ['src/language/block_at.h', 'block_at_test'];
 optionDone.smartSelect = ['src/language/grow.h', 'grow_test, api_growing_test'];

@@ -21,6 +21,7 @@
 #include "view/projection.h"
 #include "view/scroll.h"
 
+#include <stdbool.h>
 #include <stdint.h>
 
 /// What an app calls the colours of a document: one, with the memory that it asked for.
@@ -65,6 +66,16 @@ bk_completion_picks *bk_api_picks(blk_picks *picks);
 /// The editor did something, or is going to type a text from the keyboard.
 void bk_api_completion_did(blk_completion *completion, bk_completion_event event);
 void bk_api_completion_type(blk_completion *completion, bk_name text);
+
+/// Runs edits of the core in a group of undo of their own, as a command of the app: the view and
+/// the objects of the editor know it.
+blk_result bk_api_editor_edits(blk_editor *editor, const bk_do *command, blk_editor_answer *answer);
+
+/// The signatures of an editor, or NULL. They are told what it did: `typed_last` is the last letter
+/// of a text from the keyboard, or zero.
+blk_signatures *bk_api_editor_signatures(blk_editor *editor);
+void bk_api_editor_signatures_set(blk_editor *editor, blk_signatures *signatures);
+void bk_api_signatures_did(blk_signatures *signatures, bool is_mouse, uint32_t typed_last);
 
 /// Whether what the app says of a snippet is right, and what is there for its variables.
 bool bk_api_snippet_is_good(const blk_snippet *snippet);

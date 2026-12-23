@@ -4,7 +4,6 @@
 #include "base/grapheme.h"
 #include "base/units.h"
 #include "base/utf8.h"
-#include "text/blocks.h"
 #include "text/letters.h"
 #include "text/positions.h"
 #include "text/reader.h"
@@ -97,10 +96,9 @@ typedef struct columns_line {
 
 static columns_line columns_line_of(const bk_reader *reader, bk_line line) {
     BK_ASSERT(line.at < bk_line_count(reader));
-    const columns_line bounds = {
-        .start = bk_line_start(reader, line).of[BK_SUM_BYTES],
-        .end = bk_line_end(reader, line).of[BK_SUM_BYTES],
-    };
+    // One search in the tree, and not one for each end.
+    const bk_line_bytes bytes = bk_reader_line(reader, line);
+    const columns_line bounds = {.start = bytes.start, .end = bytes.end};
     BK_ASSERT(bounds.start <= bounds.end);
     return bounds;
 }

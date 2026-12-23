@@ -1,6 +1,6 @@
 // How long the view takes: a key and its frame, a move of the cursor, a click, and the first frame
 // after another width. The protocol is the one of section 10 of PLAN.md, and what is measured is
-// what E1 measured (`docs/adr/0003-the-view-is-one-tree-of-spans.md`).
+// what E1 measured (`docs/adr/0003-view-as-spans-of-lines.md`).
 //
 // Usage: view_bench SCENE KIND SIZE WIDTHS PERCENT
 //
