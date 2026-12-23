@@ -64,6 +64,8 @@ elseif(BLK_SANITIZERS MATCHES "fuzzer")
     tests/view/model_counts.c tests/view/model_fonts.c tests/text/app.c
     tests/text/document_check.c)
   target_link_libraries(frame_fuzz PRIVATE blinky_grammars)
+  blinky_fuzzer(diff_fuzz tests/features/diff_fuzz.c tests/features/diff_model.c
+    tests/features/diff_check.c tests/text/app.c)
   blinky_fuzzer(spans_fuzz tests/view/spans_fuzz.c tests/view/spans_model.c)
   blinky_fuzzer(tree_fuzz tests/base/tree_fuzz.c tests/base/tree_model.c)
   blinky_fuzzer(document_fuzz tests/text/document_fuzz.c tests/text/document_model.c
