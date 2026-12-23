@@ -39,7 +39,7 @@ keep libeditor as a reference. Its measurements still answer, or correct, part o
 | tree-sitter colours each key in under 1 ms | *libeditor*: reparsing 1 MiB of C takes 3.3 ms p50, and 10 MiB takes 43 ms | Parsing never runs inside a key. The key shifts old colours and the parse follows |
 | Give tree-sitter an allocator with a limit | tree-sitter does not handle a failed allocation: by default it ends the process. Its allocator is one for the whole process, and it only asks the app every 100 operations. In libeditor, a text of 14 bytes made it grow to 17 GB | Checking between steps is not enough. E7 tests a block of memory that is dropped whole |
 | tree-sitter is the main source of colours, also in large files | **Its tree takes 19× the text in C and 25× in TypeScript**, measured for this plan with 10 MiB. A file of 100 MiB would need more than 2 GB | Monarch, the one Monaco uses, is the main source. tree-sitter is an option for finer colours in small files (D11) |
-| Regex is an optional module | The language rules of Monaco need it: in 56 language files of VS Code, at least 60 lines use lookahead. What a person writes in find needs more: backreferences, lookbehind and `\p{…}` | Two engines behind one interface (D17) |
+| Regex is an optional module of another project | The language rules of Monaco need it: in 56 language files of VS Code, at least 60 lines use lookahead. What a person writes in find needs more: backreferences, lookbehind and `\p{…}` | One engine of our own for everything (D17) |
 | gpuzi lacks undo and IME | Both landed in `main` on December 19 | Two gaps remain: several styles per text, and overlays |
 
 **The hard part is the view, not the text.** libeditor left folds, text inside a line and zones between lines
@@ -76,7 +76,7 @@ it after that. Whether to archive it is decided later, by the owner (O7).
                                         |
  API:       one C header per module · opaque handles · allocator of the app
                                         |
- Modules:   lsp        vim        treesitter        pcre2          <- optional, each one a library
+ Modules:   lsp        vim        treesitter                       <- optional, each one a library
                                         |
  Core:      features   find, completion model, diff, hints, outline
             view       projection, decorations, rows, scroll, render state
@@ -109,7 +109,7 @@ Each layer includes only the ones below. CI checks the includes.
 | D14 | **The core gives what a screen reader needs**: the text around the cursor, the selection, the line, and what each edit added or removed. The app speaks to the system | Monaco supports screen readers, and adding it later touches every command |
 | D15 | **`edit` is written from the first day against two interfaces**: a projection, which at first changes nothing, and a source of tokens. A command decides with the tokens of the text **as it is now**, and Monarch brings the line up to date inside it, with a limit of steps. If that is not enough, it answers `BLK_NEEDS_TOKENS` with the line. The app runs more steps and continues, or asks to go on without tokens. **It never waits for tree-sitter nor uses its answer** | In Monaco the cursor moves in coordinates of the view, and closing pairs, Enter and indentation ask for tokens. The same keys must write the same text, so what is missing is never decided in silence. What the app chooses is saved in recordings |
 | D16 | **Offsets take 32 bits inside and 64 in the API.** A document has 4 GiB at most | Nodes are smaller, tree-sitter also uses 32, and the API does not break if that changes |
-| D17 | **Two regex engines behind one interface.** Ours is for the language rules and Monarch, with lookahead, lookbehind, backreferences and `\p{…}`. It tries options with an explicit stack, and marks the places that already failed. That is usually linear, but **nobody promises it: what is promised is a limit of steps for the whole line**. PCRE2, as an optional module, is for what a person searches | Backreferences cannot be done in linear time, and the rules of Ruby, HTML and LaTeX in VS Code use them. In HTML they compare the name of a tag, so the pattern cannot become a list. Without the module, find accepts literals and the patterns of our engine. What differs from JavaScript goes to `docs/DIVERGENCES.md` |
+| D17 | **One regex engine, and it is ours**: for the language rules, for Monarch, and for what a person searches, with lookahead, lookbehind, backreferences and `\p{…}`. It tries options with an explicit stack, and marks the places that already failed. That is usually linear, but **nobody promises it: what is promised is a limit of steps for the whole line**. Until December 22 find was going to use PCRE2, and the owner preferred no dependency ([0012](docs/adr/0012-find-with-our-engine.md)) | Backreferences cannot be done in linear time, and the rules of Ruby, HTML and LaTeX in VS Code use them. In HTML they compare the name of a tag, so the pattern cannot become a list. What differs from JavaScript goes to `docs/DIVERGENCES.md` |
 | D18 | **tree-sitter is a private copy, with its names prefixed** | Its allocator is one for the whole process. This way an app that already uses tree-sitter keeps its own |
 | D19 | **Inside there is only `\n`.** When loading, `\r\n`, `\r` and mixed files become `\n`. The document remembers its kind, the one of the majority, and saving writes it back. The app is told if the file was mixed | Monaco also counts the three as line breaks and leaves one kind for each file. The tree gets simpler, and a mixed file is saved with one kind, as VS Code does |
 | D20 | **Version 1.0 is for Linux with gcc and clang, and for WASM.** The rest of the code avoids what MSVC lacks, but nobody promises it | Those are the apps that exist. MSVC and macOS wait for somebody who needs them |
@@ -171,7 +171,7 @@ they take, and that is where the milliseconds of this plan are checked.
 | Widths of letters | The cache has a fixed size and the oldest ones leave. It always has room for one screen, so a frame can never ask for ever |
 | Steps of the patterns in one line | Monarch leaves that line without colours, the next one goes on from the same state, and a counter tells the app. A language rule counts as no match |
 | Patterns that Monarch makes while it colours | Raw strings in C++ and Rust need one for each delimiter, and more than 20 grammars do something similar. They live in a cache of fixed size, and the oldest one leaves |
-| Memory of tree-sitter | Its block is dropped. The document keeps the colours it had, which move with the text, and Monarch replaces them. It is not tried again in each key: only when the app asks, or when the file has half the size |
+| Memory of tree-sitter | Its block is dropped. The document keeps the colours it had, which move with the text, and Monarch replaces them. **If a key filled it, it is tried once more from zero**, without the old tree, as the owner decided on December 22. After that it is not tried again in each key: only when the app asks, or when the file has half the size |
 | A message of LSP that is too long | It is dropped, and its request ends with an error |
 
 ## 5. TigerStyle from the first commit
@@ -249,7 +249,7 @@ An assertion leaves a hot loop only with a measurement and a comment in place.
   the one that turns its grammars into data.
 - **That has a cost:** the generators of Unicode tables of libeditor are in Zig and must be written again, and
   the ledgers need a small JSON reader, which the `lsp` module uses later.
-- **Dependencies are a closed list:** tree-sitter with its grammars, and PCRE2, each one in its optional module.
+- **Dependencies are a closed list:** tree-sitter with its grammars, in its optional module.
   The core itself has none. The grammars of Monarch are data.
 - **`defer` does not exist.** With T1 there is almost nothing to release: a function checks everything first,
   and then changes the state without being able to fail.
@@ -412,7 +412,7 @@ with an example to play with. Before each one, its sketch is written [T21]. T1 t
 | **2b · Editing → 0.3** | Cursors, typing, auto-closing, commands, snippets, the interfaces of projection and tokens, and a terminal example without wrapping, in one C file | Monaco's cursor tests without wrapping or folds pass, or are listed as different [G2.1]; 100,000 recorded sessions of that kind equal Monaco [G2.2]; a command or a sequence that answered `BLK_NEEDS_TOKENS` writes, when it continues, the same text as with every token ready, and cancelling a sequence leaves the text as it was [G2.5]; the owner opens, edits and saves a coloured file in the terminal example [G2.7] |
 | **3 · View → 0.4** | Projection, decorations, scroll, rows, dirty rows, and the terminal example with wrapping | The frame meets its goals [G3.1]; patching the rows equals rebuilding them over 10 million random steps [G3.2]; **the owner edits real files with the terminal example for a week** [G3.3]; a simulated screen reader hears the right text after every command [G3.4]; the rest of the cursor tests and 100,000 sessions with wrapping, folds and hints equal Monaco [G3.5]; **a coloured file is seen with real fonts**: in gpuzi if E8 passes, or else in a small graphic example [G3.6] |
 | **4 · Language → 0.5** | E7 and E6 first. Tokens of the whole file, tree-sitter as an option, bracket tree, folds, indentation, guides, sticky scroll, semantic tokens | tree-sitter colours the 8 languages up to its size, and a table says where it disagrees with Monarch about comments and strings [G4.1]; a key in a file of 52,000 lines with all of it on stays ≤ 1 ms p99 [G4.2]; the terminal example shows colours and folds [G4.3]; the goals against Monaco are met [G4.4]; the sessions of folds, brackets and guides equal Monaco [G4.5] |
-| **5a · Find and diff → 0.6** | Find and replace, with the PCRE2 module, and diff | Monaco's 58 diff fixtures pass [G5.1]; the sessions of find and replace equal Monaco [G5.4] |
+| **5a · Find and diff → 0.6** | Find and replace, with our own regex engine, and diff | Monaco's 58 diff fixtures pass [G5.1]; the sessions of find and replace equal Monaco [G5.4] |
 | **5b · Completion and hints → 0.7** | Models of completion, hints, ghost text, code actions, rename and symbols, filled by the app | With the same proposals, the order and what is inserted equal Monaco [G5.5]; an edit of several documents is undone in all of them [G5.6] |
 | **5c · LSP → 0.8** | The `lsp` module | Every row of `lsp.json` for 1.0 passes its tests against a simulated server [G5.2]; what zls, clangd and rust-analyzer offer also works against them [G5.3] |
 | **6 · gpuzi → 0.9** | `gpuzi-code`: keyboard, mouse, selection, IME, completion, hover, find | The owner edits this project with it for a week [G6.1]; ≤ 1 ms p99 of CPU in the core per frame [G6.2] |
@@ -530,7 +530,7 @@ The owner asked for better performance than Monaco, so it is a goal and not a ho
 | Monarch colours are poorer than those of tree-sitter | The owner does not like them in G3.3 | tree-sitter for small files, and semantic tokens of LSP on top |
 | Everything rests on our regex engine | E4, in what it accepts or in speed | The table of section 7 |
 | Few tests of Monaco can be saved as data | E3 | The owner decides how many are written by hand, before phase 1 |
-| PCRE2 and JavaScript disagree | The table of E4 | Each difference in `docs/DIVERGENCES.md`, with its test |
+| Our engine and JavaScript disagree in find | What V8 answers, over random patterns and texts | Each difference in `docs/DIVERGENCES.md`, with its test |
 | A person types and the document is full | The simulator sees a key refused for a reason that is not in section 4 | The rule of section 4, with its room for recovery apart |
 | Parity never ends | Rows without a state | The ledger and the list of what waits until after 1.0 |
 | Monaco keeps changing | The pin is a year old | Move it once per version at most |
@@ -564,7 +564,7 @@ After phase 0:
 | O2 | Name and prefix | **Decided on December 20, 2026: Blinky, with `blk_`** | First public header |
 | O3 | License | **Decided on December 20, 2026: MIT**, with Microsoft's MIT notice for what is ported | First commit |
 | O4 | Who writes the code | The assistant writes and explains each phase, as in gpuzi | Phase 0 |
-| O5 | Regex engine | Ours for the language rules, if E4 passes; PCRE2 as an optional module for find. Accepted on December 19 | Done |
+| O5 | Regex engine | Ours for everything. On December 19 it was going to be PCRE2 for find, and on December 22 the owner chose no dependency | Done |
 | O11 | Source of colours and line endings | Monarch first, and `\n` inside (D11, D19). Accepted on December 19 | Done |
 | O6 | Replacing Monaco in the web version of atomis | Not before 1.0; decide with the WASM package of phase 8 | Phase 8 |
 | O7 | What happens to libeditor | Decide after G7.3, with the experience of real use | End of phase 7 |
@@ -579,7 +579,6 @@ After phase 0:
   that has nothing to do with the design.
 - The test counts are a text search, not a run. The research says 181 options and a quick count gives 179;
   the ledger will settle it.
-- PCRE2 in `wasm32` without libc. Inside a fixed block it works, as E4 saw.
 - Whether the names of tree-sitter and its grammars can be prefixed without changing their code. That is E7.
 - Whether tree-sitter can be abandoned in the middle of a parse without leaving anything broken, and whether
   that is possible in WASM. That is E7.

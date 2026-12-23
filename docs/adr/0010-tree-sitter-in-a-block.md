@@ -1,6 +1,6 @@
 # 0010: tree-sitter runs in a block of memory that is dropped whole
 
-- Status: proposed on December 22, 2026
+- Status: accepted on December 22, 2026, with one more try from zero after a key that fills the block
 - Plan: E7, D11, D16, D18, sections 4 and 10
 - Code: `e7/` in the branch `e7-tree-sitter`, made from `phase-0`. `make -C e7 check SIZES=sizes` repeats everything
 
@@ -139,10 +139,12 @@ work, and the block is what protects.
 - **STYLE.md forbids `setjmp`**, so this module needs a written exception. The private copy also has one pointer for
   each thread, which is not part of any object.
 
-**For the owner to decide:** the rule of section 4 is hard when an edit fills the block, because then the old tree is in
-it too. With files of the size of the limit and one key near the start, 75 of 400 keys filled the block, most of them in
-Python, C and JavaScript. **72 of those 75 texts fit from zero**, without the old tree. So one more try from zero, right
-after, would keep tree-sitter in almost all of them. With the rule as it is, such a key turns it off until the app asks.
+**What the owner decided:** the rule of section 4 was hard when an edit fills the block, because then the old tree is
+in it too. With files of the size of the limit and one key near the start, 75 of 400 keys filled the block, most of
+them in Python, C and JavaScript. **72 of those 75 texts fit from zero**, without the old tree. So one more try from
+zero, right after, keeps tree-sitter in almost all of them. The owner accepted it on December 22, and section 4 says
+so now. The experiment measured that those texts fit, but it did not build the second try: phase 4 does, with its
+test.
 
 ## What it does not say
 

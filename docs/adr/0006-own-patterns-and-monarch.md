@@ -2,6 +2,7 @@
 
 - Status: accepted on December 19, 2026
 - Plan: E4, D11, D17, O5, sections 6 and 7
+- Changed by [0012](0012-find-with-our-engine.md): find uses our engine too, and there is no PCRE2
 - Code: `e4/` in the branch `phase-0`
 
 ## Context
