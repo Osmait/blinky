@@ -11,12 +11,23 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+/// What a closing bracket did not find: none of the first `clear` open ones is of its pairs. With
+/// many that nothing closes, each one would look at all the stack again.
+typedef struct bk_bracket_miss {
+    uint32_t kind; // `BK_BRACKET_NONE` for none.
+    uint32_t clear;
+} bk_bracket_miss;
+
+#define BK_BRACKET_MISSES 4U
+
 typedef struct bk_bracket_walk {
     bk_bracket_tree *tree; // It only changes what it keeps for the next question.
     // Where an open one is stays in the rest of a node until somebody asks. Without a node,
     // `before` is its key.
     bk_bracket_left opens[BK_BRACKETS_DEPTH_MAX];
     uint32_t depth;
+    bk_bracket_miss misses[BK_BRACKET_MISSES];
+    uint32_t misses_next; // The one that the next new kind takes.
     bk_bracket_path path; // The next item.
     bool is_end;          // There are no more.
     uint32_t steps;       // How many items and nodes it looked at. The tests hold it.
@@ -56,7 +67,7 @@ bk_bracket_walk bk_bracket_walk_start_near(bk_bracket_tree *tree, uint32_t key);
 bool bk_bracket_walk_to(bk_bracket_walk *walk, const bk_bracket_goal *goal);
 
 /// What the next item is. There is one.
-bk_bracket_step bk_bracket_walk_step(const bk_bracket_walk *walk);
+bk_bracket_step bk_bracket_walk_step(bk_bracket_walk *walk);
 
 /// Goes over the next item, which is `step`.
 void bk_bracket_walk_over(bk_bracket_walk *walk, const bk_bracket_step *step);

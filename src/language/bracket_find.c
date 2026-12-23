@@ -310,11 +310,7 @@ void bk_bracket_find_marks(bk_bracket_pairs *pairs, bk_bracket_range range, bool
     found->count = 0;
     found->has_more = false;
     if (pairs->language == BK_INDEX_NONE) return;
-    find_marks marks;
-    marks.pairs = pairs;
-    marks.found = found;
-    marks.only_coloured = only_coloured;
-    marks.depth = 0;
+    find_marks marks = {.pairs = pairs, .found = found, .only_coloured = only_coloured, .depth = 0};
     bk_bracket_walk walk = find_near(pairs, range.start);
     for (uint32_t index = 0; index < walk.depth; index += 1) find_marks_push(&marks, &walk, index);
     uint32_t open_end = 0; // Where the last bracket that opens a pair ends.

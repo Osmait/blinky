@@ -112,16 +112,14 @@ static bk_grapheme columns_state(uint32_t blanks) {
     return state;
 }
 
-uint32_t bk_columns_visible_at(
-    const bk_letters *start, uint32_t column, uint32_t blanks, uint32_t tab_size) {
+// Goes on from `visible` up to a place. A grapheme counts if it starts before the place, as Monaco
+// counts the letters before it.
+static uint32_t columns_go(
+    bk_letters letters, uint32_t end, bk_grapheme state, uint32_t visible, uint32_t tab_size) {
     BK_ASSERT(tab_size > 0);
-    BK_ASSERT(column <= UINT32_MAX - start->place.at);
-    bk_letters letters = *start;
-    bk_grapheme state = columns_state(blanks);
-    uint32_t visible = blanks;
-    // A grapheme counts if it starts before the place, as Monaco counts the letters before it.
-    while (letters.place.at - start->place.at < column) {
-        const bool is_first = letters.place.at == start->place.at && blanks == 0;
+    BK_ASSERT(letters.place.at <= end);
+    while (letters.place.at < end) {
+        const bool is_first = !state.has_last;
         uint32_t point = 0;
         if (!bk_letters_next(&letters, &point)) break;
         if (bk_grapheme_next(&state, point) || is_first) {
@@ -131,14 +129,56 @@ uint32_t bk_columns_visible_at(
     return visible;
 }
 
+uint32_t bk_columns_visible_at(
+    const bk_letters *start, uint32_t column, uint32_t blanks, uint32_t tab_size) {
+    BK_ASSERT(tab_size > 0);
+    BK_ASSERT(column <= UINT32_MAX - start->place.at);
+    return columns_go(*start, start->place.at + column, columns_state(blanks), blanks, tab_size);
+}
+
+// The letters of ASCII at the start of a line, which are most of the code: each one is a grapheme.
+typedef struct columns_plain {
+    uint32_t end; // The first byte that is something else, or the end.
+    uint32_t visible;
+    uint8_t last;
+} columns_plain;
+
+static columns_plain columns_plain_of(
+    const bk_reader *reader, uint32_t start, uint32_t end, uint32_t tab_size) {
+    BK_ASSERT(start <= end);
+    BK_ASSERT(tab_size > 0);
+    columns_plain plain = {.end = start, .visible = 0, .last = 0};
+    while (plain.end < end) {
+        const bk_chunk chunk = bk_reader_chunk_after(reader, (bk_byte){plain.end});
+        BK_ASSERT(chunk.size_bytes > 0);
+        const uint32_t left = end - plain.end;
+        const uint32_t size = left < chunk.size_bytes ? left : chunk.size_bytes;
+        for (uint32_t index = 0; index < size; index += 1) {
+            const uint8_t letter = chunk.text[index];
+            const bool is_tab = letter == '\t';
+            if (!is_tab && (letter < ' ' || letter > '~')) return plain;
+            plain.visible = is_tab ? bk_columns_tab_after(plain.visible, tab_size)
+                                   : plain.visible + 1U;
+            plain.last = letter;
+            plain.end += 1;
+        }
+    }
+    return plain;
+}
+
 uint32_t bk_columns_visible(
     const bk_reader *reader, bk_line line, uint32_t column, uint32_t tab_size) {
     BK_ASSERT(tab_size > 0);
     BK_ASSERT(line.at < bk_line_count(reader));
     const columns_line bounds = columns_line_of(reader, line);
     const uint32_t bytes = bounds.end - bounds.start;
-    const bk_letters letters = bk_letters_open(reader, (bk_byte){bounds.start});
-    return bk_columns_visible_at(&letters, column < bytes ? column : bytes, 0, tab_size);
+    const uint32_t end = bounds.start + (column < bytes ? column : bytes);
+    const columns_plain plain = columns_plain_of(reader, bounds.start, end, tab_size);
+    if (plain.end == end) return plain.visible;
+    bk_grapheme state = {.has_last = false};
+    if (plain.end > bounds.start) (void)bk_grapheme_next(&state, plain.last);
+    const bk_letters letters = bk_letters_open(reader, (bk_byte){plain.end});
+    return columns_go(letters, end, state, plain.visible, tab_size);
 }
 
 uint32_t bk_columns_find_at(

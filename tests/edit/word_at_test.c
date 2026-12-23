@@ -105,6 +105,54 @@ static void words_around_an_emoji(void) {
     bk_languages_destroy(languages);
 }
 
+static void token_check(snippet_world *world, bk_spot spot, bk_token expected, uint32_t end) {
+    uint32_t kind = 99;
+    const bk_word token = bk_token_at_spot(&world->editor, spot, &kind);
+    TEST_CHECK(token.start == expected.start && token.end == end);
+    TEST_CHECK(kind == expected.kind);
+    TEST_CHECK(!world->editor.ask.has_need);
+}
+
+// Each place has the token that starts there or before it, and the language of that token says
+// what a word is: `-` is a letter for CSS and not for C.
+static void tokens_and_whole_words(void) {
+    app_memory memory = {.allocations = 0};
+    bk_languages *languages = languages_open(&memory);
+    snippet_world world;
+    snippet_world_open(&world, "ab 'c' d-e\nlast");
+    const uint32_t c = bk_languages_find(languages, name_of("c"));
+    const uint32_t css = bk_languages_find(languages, name_of("css"));
+    const bk_token tokens[] = {{.start = 0, .language = c},
+        {.start = 3, .language = c, .kind = BK_CODE_STRING}, {.start = 6, .language = css}};
+    const uint32_t line_first[] = {0, 3};
+    // Without a language, a text has one token in each line and the words of Monaco.
+    token_check(&world, (bk_spot){.column = 4}, (bk_token){.start = 0}, 10);
+    token_check(&world, (bk_spot){.line = {1}, .column = 4}, (bk_token){.start = 0}, 4);
+    TEST_CHECK(bk_word_is_whole(&world.editor, (bk_spot){.column = 0}, name_of("one")));
+    TEST_CHECK(!bk_word_is_whole(&world.editor, (bk_spot){.column = 0}, name_of("one two")));
+    TEST_CHECK(!bk_word_is_whole(&world.editor, (bk_spot){.column = 0}, name_of(" one")));
+    TEST_CHECK(!bk_word_is_whole(&world.editor, (bk_spot){.column = 0}, name_of("()")));
+    bk_editor_language(&world.editor, languages, c);
+    world.editor.tokens = (bk_tokens){.source = BK_TOKENS_GIVEN,
+        .version = world.document->version,
+        .tokens = tokens,
+        .line_first = line_first,
+        .lines_count = 1};
+    for (uint32_t column = 0; column <= 10U; column += 1) {
+        const uint32_t index = column < 3U ? 0U : column < 6U ? 1U : 2U;
+        const bk_spot spot = {.column = column};
+        token_check(&world, spot, tokens[index], index == 2U ? 10U : tokens[index + 1U].start);
+        TEST_CHECK(bk_word_is_whole(&world.editor, spot, name_of("d_e")));
+        TEST_CHECK(bk_word_is_whole(&world.editor, spot, name_of("d-e")) == (index == 2U));
+    }
+    // Tokens of another version are not ready, and nobody asks for them.
+    world.editor.tokens.version += 1;
+    token_check(&world, (bk_spot){.column = 8}, (bk_token){.start = 0}, 10);
+    TEST_CHECK(!bk_word_is_whole(&world.editor, (bk_spot){.column = 8}, name_of("d-e")));
+    snippet_world_close(&world);
+    bk_languages_destroy(languages);
+}
+
 static void a_long_line_is_a_limit(void) {
     snippet_world world;
     snippet_world_open(&world, "one two");
@@ -122,6 +170,7 @@ int main(void) {
         TEST_CASE(words_of_a_plain_text),
         TEST_CASE(words_where_two_languages_meet),
         TEST_CASE(words_around_an_emoji),
+        TEST_CASE(tokens_and_whole_words),
         TEST_CASE(a_long_line_is_a_limit),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
