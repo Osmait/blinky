@@ -14,6 +14,7 @@
 #include "rules/bracket_kinds.h"
 #include "rules/grammar.h"
 #include "rules/language.h"
+#include "rules/lexer.h"
 #include "text/blocks.h"
 #include "text/change.h"
 #include "text/document.h"
@@ -317,6 +318,8 @@ static void pairs_follow(void *context, const bk_reader *reader, const bk_change
     const uint32_t start = change->start.of[BK_SUM_BREAKS];
     const uint32_t end_old = change->end_old.of[BK_SUM_BREAKS];
     const uint32_t end_new = change->end_new.of[BK_SUM_BREAKS];
+    BK_ASSERT(start <= end_old);
+    BK_ASSERT(start <= end_new);
     BK_ASSERT(end_old < pairs->lines);
     pairs->lines = pairs->lines - end_old + end_new;
     BK_ASSERT(pairs->lines == bk_line_count(reader));
@@ -426,9 +429,11 @@ void bk_bracket_pairs_given(bk_bracket_pairs *pairs, uint32_t line_first, uint32
 
 // The last line with a right state got it from the one before, and nobody told its tokens yet.
 static void pairs_freshen(bk_bracket_pairs *pairs) {
+    BK_ASSERT(pairs->tokens != NULL);
     if (pairs->tokens->source != BK_TOKENS_COLOURS) return;
     bk_colours *colours = pairs->tokens->colours;
     bk_colours_follow(colours);
+    BK_ASSERT(colours->document == pairs->document);
     if (colours->known == 0) return;
     const uint32_t line = colours->known - 1U;
     if (line >= pairs->lines_known) return;
@@ -488,6 +493,7 @@ bool bk_bracket_pairs_run(bk_bracket_pairs *pairs, uint32_t *lines) {
         if (count > *lines) count = *lines;
         pairs_append(pairs, count, NULL, 0);
         *lines -= count;
+        BK_ASSERT(pairs->lines_known <= pairs->lines);
         bk_bracket_rest_settle(&pairs->tree);
     }
     return bk_bracket_pairs_is_complete(pairs);

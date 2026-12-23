@@ -159,6 +159,7 @@ const state = 'The app compares the version of the document and the selections, 
 const listener = 'Nobody hears about a change in the middle of it, so nobody can make another one there';
 const changes = 'Nobody hears about a change: the projection reads the edits of the document, and its model checks the rows after them';
 const letters = 'Nobody keeps what letters a text may have: each row is read when it is cut';
+const brackets = 'brackets_replay, with parity/recorded/brackets.jsonl';
 const byName = [
 	['editorState.test.ts', /./, '2b', 'own', state],
 	['snippetSession.test.ts', /^snippets, nested sessions$/, '2b', 'different', 'An editor has one session: docs/DIVERGENCES.md'],
@@ -249,6 +250,16 @@ const byName = [
 	['model/editableTextModel.test.ts', /mightContain/, '3', 'own', letters],
 	['linesTextBuffer/linesTextBufferBuilder.test.ts', /RTL|ASCII/, '3', 'own', letters],
 	['linesTextBuffer/linesTextBufferBuilder.test.ts', /./, '3', 'ported', 'By hand in tests/text/document_test.c'],
+	['bracketPairColorizer/getBracketPairsInRange.test.ts', /./, '4', 'ported', brackets],
+	['bracketPairColorizer/beforeEditPositionMapper.test.ts', /./, '4', 'own', 'The tree keeps distances between brackets, and an edit changes two of them: bracket_tree_test has a model'],
+	['bracketPairColorizer/combineTextEditInfos.test.ts', /./, '4', 'own', 'Each edit goes to the tree when it is made: bracket_find_test makes them by chance'],
+	['bracketPairColorizer/concat23Trees.test.ts', /./, '4', 'own', 'It is a B+ tree: bracket_tree_test has a model'],
+	['bracketPairColorizer/length.test.ts', /./, '4', 'own', 'A length is a number of bytes'],
+	['bracketPairColorizer/smallImmutableSet.test.ts', /./, '4', 'own', 'A set of kinds is one bit for each one: bracket_kinds_test'],
+	['bracketPairColorizer/brackets.test.ts', /./, '4', 'own', 'Brackets are found without regular expressions: bracket_kinds_test, and brackets_test has a model'],
+	['bracketPairColorizer/tokenizer.test.ts', /./, '4', 'own', 'Brackets are found without regular expressions: bracket_kinds_test, and brackets_test has a model'],
+	['model/textModelWithTokens.test.ts', /^bracket|^issue #(95843|88075|11856)|editor#133/, '4', 'ported', brackets],
+	['bracketMatching.test.ts', /./, '4', 'ported', brackets],
 	// The app has the settings of the person, with their names and their old names, and measures its fonts and its window.
 	['config/editorConfiguration.test.ts', /^wordWrap (?!compat)/, '3', 'ported', 'By hand in tests/view/wrap_column_test.c'],
 	['config/editorConfiguration.test.ts', /./, 'app'],
@@ -374,6 +385,7 @@ const mine = [ // What is here and is not a folder of `contrib`, with its tests.
 // The folders of `contrib` and the options that are here, with where they are and what checks them.
 const done = {
 	anchorSelect: ['src/edit/mark.h', 'mark_test, cursor_replay'],
+	bracketMatching: ['src/language/bracket_match.h', 'bracket_match_test, brackets_replay'],
 	caretOperations: ['src/edit/lines.h', 'lines_test, cursor_replay'],
 	clipboard: ['src/edit/paste.h', 'paste_test, cursor_replay'],
 	comment: ['src/edit/comments.h', 'comments_test, cursor_replay'],
@@ -429,6 +441,11 @@ const optionDone = Object.fromEntries(['folding', 'foldingImportsByDefault', 'fo
 	'unfoldOnClickAfterEndOfLine'].map(name => [name, ['src/language/folds.h', 'folds_test, folds_replay']]));
 optionDone.find = ['include/blinky.h', 'api_finding_test, finding_seed_test, finding_replay'];
 const optionDifferent = { wordSegmenterLocales: 'Words of languages without spaces: docs/DIVERGENCES.md' };
+// `guides` waits for the ones of indentation.
+const optionsOfFour = {
+	bracketPairColorization: ['src/language/bracket_find.h', 'bracket_find_test, brackets_replay'],
+	matchBrackets: ['src/language/bracket_match.h', 'bracket_match_test, brackets_replay'],
+};
 const unknownOption = Object.values(phaseOfOption).flat().find(name => !options.includes(name));
 if (unknownOption) { throw new Error(`Monaco has no option ${unknownOption}`); }
 
@@ -440,6 +457,7 @@ const ledger = {
 	options: options.map(name => {
 		const [phase, state] = placed(Object.keys(phaseOfOption).find(each => phaseOfOption[each].includes(name)) ?? 'app');
 		if (optionDifferent[name]) { return { name, phase, state: 'different', why: optionDifferent[name] }; }
+		if (optionsOfFour[name]) { return { name, phase, state: 'ported', here: optionsOfFour[name][0], tests: optionsOfFour[name][1] }; }
 		if (optionDone[name]) { return { name, phase, state: 'ported', here: optionDone[name][0], tests: optionDone[name][1] }; }
 		if (phase === '3') {
 			return { name, phase, state: 'ported', here: 'include/blinky.h', tests: name === 'accessibilityPageSize' ? 'reader_page_test, api_reader_test' : 'api_view_test, api_view_frame_test, wrap_column_test, scroll_test' };

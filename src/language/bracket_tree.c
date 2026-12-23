@@ -97,6 +97,8 @@ const bk_bracket_node *bk_bracket_path_leaf(
 
 // Only the last leaf has an end to be at: in the others, the next item is in the next leaf.
 bool bk_bracket_path_is_end(const bk_bracket_tree *tree, const bk_bracket_path *path) {
+    BK_ASSERT(tree->levels > 0);
+    BK_ASSERT(tree->levels <= BK_BRACKET_LEVELS_MAX);
     const uint32_t at = path->at[tree->levels - 1U];
     const bk_bracket_node *leaf = bk_bracket_path_leaf(tree, path);
     BK_ASSERT(at <= leaf->count);
@@ -181,6 +183,8 @@ static void bracket_tree_grow(bk_bracket_tree *tree, const bk_bracket_path *path
 static void bracket_tree_gap(bk_bracket_tree *tree, const bk_bracket_path *path, uint32_t gap) {
     BK_ASSERT(gap > 0);
     BK_ASSERT(gap <= BK_BRACKET_GAP_MAX);
+    BK_ASSERT(tree->levels > 0);
+    BK_ASSERT(tree->levels <= BK_BRACKET_LEVELS_MAX);
     const uint32_t last = tree->levels - 1U;
     uint32_t *item = &tree->nodes[path->nodes[last]].of.leaf.items[path->at[last]];
     const uint32_t before = bk_bracket_item_gap(*item);
@@ -338,6 +342,27 @@ static void bracket_tree_insert(
 
 // Taking them out --------------------------------------------------------------------------------
 
+// The first ones of a node go to the end of the one before it, up to `goal` there.
+static void bracket_tree_move_back(bk_bracket_tree *tree, bool is_leaf, bk_bracket_node *one,
+    bk_bracket_node *other, uint32_t goal) {
+    BK_ASSERT(one->count <= goal);
+    BK_ASSERT(goal - one->count <= other->count);
+    // The other one is written again from a copy, with those that stay.
+    const uint32_t back = other->count - (goal - one->count);
+    bk_bracket_node both = *other;
+    for (uint32_t index = 0; index < goal - one->count; index += 1) {
+        if (is_leaf) {
+            one->of.leaf.items[one->count + index] = both.of.leaf.items[index];
+        } else {
+            one->of.branch.children[one->count + index] = both.of.branch.children[index];
+            one->of.branch.sizes[one->count + index] = both.of.branch.sizes[index];
+        }
+    }
+    one->count = (uint8_t)goal;
+    other->count = 0;
+    bracket_tree_move(tree, is_leaf, other, &both, back);
+}
+
 // A node with too few takes some from the one beside it, or both become one.
 static void bracket_tree_join(bk_bracket_tree *tree, bk_bracket_path *path, uint32_t level) {
     BK_ASSERT(level > 0);
@@ -361,20 +386,7 @@ static void bracket_tree_join(bk_bracket_tree *tree, bk_bracket_path *path, uint
         if (one->count > goal) {
             bracket_tree_move(tree, is_leaf, other, one, one->count - goal);
         } else {
-            // The first ones of the other go to the end of this one: all of them, and some back.
-            const uint32_t back = other->count - (goal - one->count);
-            bk_bracket_node both = *other;
-            for (uint32_t index = 0; index < goal - one->count; index += 1) {
-                if (is_leaf) {
-                    one->of.leaf.items[one->count + index] = both.of.leaf.items[index];
-                } else {
-                    one->of.branch.children[one->count + index] = both.of.branch.children[index];
-                    one->of.branch.sizes[one->count + index] = both.of.branch.sizes[index];
-                }
-            }
-            one->count = (uint8_t)goal;
-            other->count = 0;
-            bracket_tree_move(tree, is_leaf, other, &both, back);
+            bracket_tree_move_back(tree, is_leaf, one, other, goal);
         }
         parent->of.branch.sizes[left + 1U] = bracket_tree_sum(other, is_leaf);
         parent->of.branch.sizes[left] = size - parent->of.branch.sizes[left + 1U];
@@ -478,6 +490,8 @@ static bool bracket_tree_room(bk_bracket_edit *edit) {
         if (left > tree->levels) return true;
         bk_bracket_path last = bk_bracket_tree_seek(tree, UINT32_MAX);
         BK_ASSERT(bk_bracket_path_is_end(tree, &last));
+        BK_ASSERT(tree->levels > 0);
+        BK_ASSERT(tree->levels <= BK_BRACKET_LEVELS_MAX);
         const uint32_t level = tree->levels - 1U;
         tree->is_cut = true;
         if (last.nodes[level] == edit->path.nodes[level]) return false;

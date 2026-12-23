@@ -1,0 +1,185 @@
+#include "language/bracket_pairs.h"
+
+#include "base/result.h"
+#include "blinky.h"
+#include "edit/colours.h"
+#include "edit/tokens.h"
+#include "language/bracket_find.h"
+#include "language/bracket_world.h"
+#include "rules/grammar.h"
+#include "rules/language.h"
+#include "test.h"
+#include "text/app.h"
+#include "text/document.h"
+#include "text/followers.h"
+
+#include <stdbool.h>
+#include <stdint.h>
+
+static bracket_world self;
+
+// 1,000 lines with a pair in each one.
+static const char *many_lines(void) {
+    static char text[6000];
+    static const char line[] = "f();\n";
+    for (uint32_t at = 0; at < 5000U; at += 1) text[at] = line[at % 5U];
+    return text;
+}
+
+static void one_for_each_ten_bytes(void) {
+    TEST_CHECK(bk_bracket_pairs_usual(0) == 1000U);
+    TEST_CHECK(bk_bracket_pairs_usual(1000000U) == 101000U);
+    TEST_CHECK(bk_bracket_pairs_usual(UINT32_MAX) > bk_bracket_pairs_usual(1U << 30U));
+}
+
+static void it_reads_so_many_lines_as_it_is_told(void) {
+    bracket_world_open(&self, many_lines(), 3000);
+    TEST_CHECK(self.pairs.lines_known == 0);
+    TEST_CHECK(bracket_world_count(&self) == 0);
+    uint32_t lines = 300;
+    TEST_CHECK(!bk_bracket_pairs_run(&self.pairs, &lines));
+    TEST_CHECK(lines == 0);
+    TEST_CHECK(self.pairs.lines_known == 300U);
+    TEST_CHECK(bracket_world_count(&self) == 600U);
+    lines = 5000;
+    TEST_CHECK(bk_bracket_pairs_run(&self.pairs, &lines));
+    TEST_CHECK(lines == 5000U - 701U);
+    TEST_CHECK(bracket_world_count(&self) == 2000U);
+    bracket_world_close(&self);
+}
+
+// The colours tell it the lines that they go over, and it has nothing left to read.
+static void the_colours_bring_the_lines(void) {
+    bracket_world_open(&self, many_lines(), 3000);
+    uint32_t lines = 400;
+    TEST_CHECK(!bk_colours_run(&self.colours, &lines));
+    TEST_CHECK(self.pairs.lines_known == 400U);
+    TEST_CHECK(bracket_world_count(&self) == 800U);
+    // Below a comment that opens, the colours are others, and so are the brackets.
+    TEST_CHECK(bracket_world_run(&self));
+    app_edit(self.document, 500, 500, "/*");
+    TEST_CHECK(bracket_world_run(&self));
+    TEST_CHECK(bracket_world_count(&self) == 200U);
+    app_edit(self.document, 1002, 1002, "*/");
+    TEST_CHECK(bracket_world_run(&self));
+    TEST_CHECK(bracket_world_count(&self) == 1800U);
+    bracket_world_close(&self);
+}
+
+// Without room the last lines are not known, and they come back when there is.
+static void without_room_the_last_lines_wait(void) {
+    bracket_world_open(&self, many_lines(), 200);
+    TEST_CHECK(!bracket_world_run(&self));
+    TEST_CHECK(self.pairs.is_full);
+    const uint32_t known = self.pairs.lines_known;
+    TEST_CHECK(known >= 100U && known < 1000U);
+    TEST_CHECK(bracket_world_count(&self) == known * 2U);
+    // An open bracket whose pair may be further is not said to be unexpected.
+    app_edit(self.document, 0, 0, "{");
+    bk_bracket_mark mark;
+    bk_bracket_found_marks found = {.marks = &mark, .max = 1};
+    bk_bracket_find_marks(&self.pairs, (bk_bracket_range){.start = 0, .end = 1}, true, &found);
+    TEST_CHECK(found.count == 1 && !mark.is_unexpected);
+    app_edit(self.document, 1, 4901, "");
+    TEST_CHECK(bracket_world_run(&self));
+    TEST_CHECK(!self.pairs.is_full);
+    TEST_CHECK(bracket_world_count(&self) == 41U);
+    bk_bracket_find_marks(&self.pairs, (bk_bracket_range){.start = 0, .end = 1}, true, &found);
+    TEST_CHECK(found.count == 1 && mark.is_unexpected);
+    bracket_world_close(&self);
+}
+
+// More changes far from each other than it keeps: some lines in the middle are read for nothing.
+static void many_changes_before_a_question(void) {
+    bracket_world_open(&self, many_lines(), 3000);
+    TEST_CHECK(bracket_world_run(&self));
+    for (uint32_t line = 999; line > 9U; line -= 10U) {
+        app_edit(self.document, (line * 5U) + 1U, (line * 5U) + 2U, "");
+        TEST_CHECK(self.pairs.pending_count <= BK_BRACKET_PENDING_MAX);
+    }
+    TEST_CHECK(self.pairs.pending_count == BK_BRACKET_PENDING_MAX);
+    bk_bracket_pairs_ready(&self.pairs);
+    TEST_CHECK(self.pairs.pending_count == 0);
+    TEST_CHECK(bracket_world_count(&self) == 1901U);
+    bracket_world_close(&self);
+}
+
+static void another_language_or_none(void) {
+    bracket_world_open(&self, many_lines(), 3000);
+    TEST_CHECK(bracket_world_run(&self));
+    bk_bracket_pairs_reset(&self.pairs, BK_INDEX_NONE, &self.editor.tokens);
+    TEST_CHECK(bk_bracket_pairs_is_complete(&self.pairs));
+    TEST_CHECK(bracket_world_count(&self) == 0);
+    app_edit(self.document, 0, 0, "(");
+    TEST_CHECK(bracket_world_run(&self));
+    TEST_CHECK(bracket_world_count(&self) == 0);
+    bk_bracket_pairs_reset(&self.pairs, 0, &self.editor.tokens);
+    TEST_CHECK(!bk_bracket_pairs_is_complete(&self.pairs));
+    TEST_CHECK(bracket_world_run(&self));
+    TEST_CHECK(bracket_world_count(&self) == 2001U);
+    bracket_world_close(&self);
+}
+
+// The app says which lines have others. Until it does after an edit, no other line is read.
+static void given_tokens_wait_for_the_app(void) {
+    bracket_world_open(&self, "()\n()\n()", 100);
+    static const uint32_t line_first[] = {0, 1, 2, 3};
+    bk_token given[3];
+    for (uint32_t line = 0; line < 3U; line += 1) given[line] = *bk_tokens_plain();
+    bk_tokens tokens = {.source = BK_TOKENS_GIVEN,
+        .version = self.document->version,
+        .tokens = given,
+        .line_first = line_first,
+        .lines_count = 3,
+        .is_complete = true};
+    bk_bracket_pairs_reset(&self.pairs, 0, &tokens);
+    TEST_CHECK(bracket_world_run(&self));
+    TEST_CHECK(bracket_world_count(&self) == 6U);
+    given[1].kind = BK_CODE_STRING;
+    bk_bracket_pairs_given(&self.pairs, 1, 1);
+    TEST_CHECK(bracket_world_count(&self) == 4U);
+    // The line of the edit is plain until there are tokens of the text as it is now.
+    given[0].kind = BK_CODE_COMMENT;
+    app_edit(self.document, 0, 0, "(");
+    TEST_CHECK(!bracket_world_run(&self));
+    TEST_CHECK(bracket_world_count(&self) == 5U);
+    tokens.version = self.document->version;
+    bk_bracket_pairs_given(&self.pairs, 2, 2);
+    TEST_CHECK(bracket_world_run(&self));
+    TEST_CHECK(bracket_world_count(&self) == 2U);
+    bracket_world_close(&self);
+}
+
+static void a_document_has_so_many_followers(void) {
+    bracket_world_open(&self, "()", 100);
+    static bk_bracket_pairs more[BK_FOLLOWERS_MAX];
+    const bk_bracket_text_of of = {
+        .document = self.document, .language = 0, .tokens = &self.editor.tokens, .tab_size = 4};
+    uint32_t count = 0;
+    bk_result result = BK_OK;
+    for (; result == BK_OK; count += 1) {
+        TEST_CHECK(count < BK_FOLLOWERS_MAX);
+        more[count] = self.pairs;
+        more[count].document = NULL;
+        result = bk_bracket_pairs_open(&more[count], &of);
+    }
+    TEST_CHECK(result == BK_LIMIT_REACHED);
+    for (uint32_t index = 0; index + 1U < count; index += 1) {
+        bk_bracket_pairs_close(&more[index]);
+    }
+    bracket_world_close(&self);
+}
+
+int main(void) {
+    const test_case cases[] = {
+        TEST_CASE(one_for_each_ten_bytes),
+        TEST_CASE(it_reads_so_many_lines_as_it_is_told),
+        TEST_CASE(the_colours_bring_the_lines),
+        TEST_CASE(without_room_the_last_lines_wait),
+        TEST_CASE(many_changes_before_a_question),
+        TEST_CASE(another_language_or_none),
+        TEST_CASE(given_tokens_wait_for_the_app),
+        TEST_CASE(a_document_has_so_many_followers),
+    };
+    return test_run(cases, sizeof(cases) / sizeof(cases[0]));
+}

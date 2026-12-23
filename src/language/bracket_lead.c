@@ -4,6 +4,7 @@
 #include "base/tree_nodes.h"
 #include "base/units.h"
 #include "language/bracket_tree.h"
+#include "text/blocks.h"
 #include "text/positions.h"
 #include "text/reader.h"
 
@@ -99,6 +100,27 @@ static uint32_t lead_node(
     }
 }
 
+// The greatest node on the way to a key that has all its lines from this key on and none after the
+// last one, and its level. If there is none, its last leaf, which may have more.
+static uint32_t lead_fit(const bk_bracket_tree *tree, const bk_bracket_path *path, uint32_t key,
+    uint32_t key_last, lead_level *found) {
+    BK_ASSERT(tree->levels > 0);
+    BK_ASSERT(key <= key_last);
+    uint32_t level = 0;
+    *found = (lead_level){.node = path->nodes[0], .before = 0, .size = tree->size};
+    while (level + 1U < tree->levels &&
+           (found->before + 1U < key || found->before + found->size > key_last)) {
+        const bk_bracket_branch *branch = &tree->nodes[path->nodes[level]].of.branch;
+        for (uint32_t child = 0; child < path->at[level]; child += 1) {
+            found->before += branch->sizes[child];
+        }
+        found->size = branch->sizes[path->at[level]];
+        level += 1;
+        found->node = path->nodes[level];
+    }
+    return level;
+}
+
 uint32_t bk_bracket_lead_between(bk_bracket_tree *tree, const bk_bracket_lead_text *text,
     uint32_t key_first, uint32_t key_last) {
     BK_ASSERT(key_first > 0);
@@ -112,26 +134,12 @@ uint32_t bk_bracket_lead_between(bk_bracket_tree *tree, const bk_bracket_lead_te
         if (bk_bracket_path_is_end(tree, &path)) {
             lead = lead_read(text, key, key_last); // After the last bracket no node knows.
         } else {
-            // The greatest node that has all its lines from this key on, and none after the last.
-            uint32_t before = 0;
-            uint32_t level = 0;
-            uint32_t size = tree->size;
-            while (level + 1U < tree->levels && (before + 1U < key || before + size > key_last)) {
-                const bk_bracket_branch *branch = &tree->nodes[path.nodes[level]].of.branch;
-                for (uint32_t child = 0; child < path.at[level]; child += 1) {
-                    before += branch->sizes[child];
-                }
-                size = branch->sizes[path.at[level]];
-                level += 1;
-            }
-            if (before + 1U < key || before + size > key_last) {
-                if (before + size < key_last) end = before + size;
-                lead = lead_read(text, key, end);
-            } else {
-                end = before + size;
-                lead = lead_node(tree, text, level,
-                    (lead_level){.node = path.nodes[level], .before = before, .size = size});
-            }
+            lead_level fit;
+            const uint32_t level = lead_fit(tree, &path, key, key_last, &fit);
+            const uint32_t fit_last = fit.before + fit.size;
+            if (fit_last < key_last) end = fit_last;
+            const bool is_whole = fit.before + 1U >= key && fit_last <= key_last;
+            lead = is_whole ? lead_node(tree, text, level, fit) : lead_read(text, key, end);
         }
         BK_ASSERT(end >= key);
         if (lead < least) least = lead;

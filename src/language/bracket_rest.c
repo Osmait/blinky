@@ -1,6 +1,7 @@
 #include "language/bracket_rest.h"
 
 #include "base/assert.h"
+#include "edit/brackets.h"
 #include "language/bracket_tree.h"
 #include "rules/bracket_kinds.h"
 

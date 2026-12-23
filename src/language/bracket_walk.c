@@ -1,6 +1,7 @@
 #include "language/bracket_walk.h"
 
 #include "base/assert.h"
+#include "edit/brackets.h"
 #include "language/bracket_rest.h"
 #include "language/bracket_tree.h"
 #include "rules/bracket_kinds.h"
@@ -49,6 +50,8 @@ static uint32_t walk_closed(
 bk_bracket_step bk_bracket_walk_step(const bk_bracket_walk *walk) {
     BK_ASSERT(!walk->is_end);
     const bk_bracket_tree *tree = walk->tree;
+    BK_ASSERT(tree->levels > 0);
+    BK_ASSERT(tree->levels <= BK_BRACKET_LEVELS_MAX);
     const uint32_t item =
         bk_bracket_path_leaf(tree, &walk->path)->of.leaf.items[walk->path.at[tree->levels - 1U]];
     bk_bracket_step step = {.role = BK_BRACKET_TEXT,

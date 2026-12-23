@@ -2,7 +2,6 @@
 
 #include "language/bracket_items.h"
 #include "language/bracket_tree.h"
-#include "rules/bracket_kinds.h"
 #include "test.h"
 
 #include <stdbool.h>

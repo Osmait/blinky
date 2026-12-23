@@ -2,12 +2,14 @@
 
 #include "base/assert.h"
 #include "base/tree_nodes.h"
+#include "edit/brackets.h"
 #include "language/bracket_pairs.h"
 #include "language/bracket_rest.h"
 #include "language/bracket_tree.h"
 #include "language/bracket_walk.h"
 #include "rules/bracket_kinds.h"
 #include "rules/grammar.h"
+#include "text/blocks.h"
 #include "text/document.h"
 #include "text/reader.h"
 
@@ -280,6 +282,7 @@ static void find_marks_step(
     BK_ASSERT(!marks->found->has_more);
     if (step->role == BK_BRACKET_CLOSES) {
         find_marks_unclosed(marks, step);
+        BK_ASSERT(step->closed < BK_BRACKETS_DEPTH_MAX);
         if (is_inside && marks->levels[step->closed].has_colour) {
             const bk_bracket_mark mark = find_marks_of(marks, walk, step, step->closed);
             (void)find_marks_add(marks, &mark);
@@ -320,10 +323,14 @@ void bk_bracket_find_marks(bk_bracket_pairs *pairs, bk_bracket_range range, bool
     while (!walk.is_end && !found->has_more) {
         const bk_bracket_step step = bk_bracket_walk_step(&walk);
         // Monaco stops at the first thing that gets to the end of the range, but not at a bracket
-        // that opens: what comes just after that one is there too.
+        // that opens: what comes just after that one is there too, unless it closes a pair around
+        // it.
         const uint32_t start = step.key - 1U;
         if (start > range.end) break;
-        if (start == range.end && start > 0 && open_end != start) break;
+        if (start == range.end && start > 0) {
+            if (open_end != start) break;
+            if (step.role == BK_BRACKET_CLOSES && step.closed + 1U < walk.depth) break;
+        }
         const uint32_t end = step.kind == BK_BRACKET_NONE ? start
                                                           : find_at(pairs, step.key, step.kind).end;
         find_marks_step(&marks, &walk, &step, end >= range.start);

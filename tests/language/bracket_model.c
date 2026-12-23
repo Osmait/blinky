@@ -19,6 +19,7 @@
 #include "rules/language.h"
 #include "test.h"
 #include "text/app.h"
+#include "text/blocks.h"
 #include "text/document.h"
 #include "text/edit.h"
 #include "text/positions.h"
@@ -318,6 +319,8 @@ static void model_check_marks(model *self, bk_bracket_range range, bool only_col
             const model_bracket *before = index > 0 ? &self->list[index - 1U] : NULL;
             if (before == NULL || before->is_close || before->is_text) break;
             if (before->at.end != range.end) break;
+            // The closing bracket of a pair around that one also closes it, where the range ends.
+            if (own->is_close && own->other != MODEL_NONE && own->other + 1U != index) break;
         }
         const uint32_t open = own->is_close ? own->other : index;
         uint32_t level = 0;
@@ -717,7 +720,8 @@ void bracket_model_run(const uint8_t *bytes, uint32_t count) {
         if (action < 5U) model_edit(&self, &from);
         if (action == 5U) {
             bk_answer answer;
-            (void)bk_document_undo(self.document, &answer);
+            const bk_result result = bk_document_undo(self.document, &answer);
+            TEST_CHECK(result == BK_OK || result == BK_NOTHING_TO_DO);
         }
         if (action == 6U) {
             uint32_t lines = source_take(&from, 40);

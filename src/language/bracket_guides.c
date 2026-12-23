@@ -8,7 +8,9 @@
 #include "language/bracket_find.h"
 #include "language/bracket_lead.h"
 #include "language/bracket_pairs.h"
+#include "language/bracket_tree.h"
 #include "rules/grammar.h"
+#include "text/blocks.h"
 #include "text/document.h"
 #include "text/positions.h"
 #include "text/reader.h"
@@ -26,6 +28,7 @@ typedef struct guides_work {
 
 static void guides_add(guides_work *work, bk_bracket_guide guide) {
     bk_bracket_found_guides *found = work->found;
+    BK_ASSERT(found->count <= found->max);
     BK_ASSERT(guide.line >= work->options->line_first);
     BK_ASSERT(guide.line <= work->options->line_last);
     if (found->count == found->max) {
@@ -87,6 +90,7 @@ static void guides_tall(
     const uint32_t open_line = bk_reader_place(&work->reader, (bk_byte){open}).of[BK_SUM_BREAKS];
     const uint32_t close_line = bk_reader_place(&work->reader, (bk_byte){close}).of[BK_SUM_BREAKS];
     BK_ASSERT(open_line < close_line);
+    BK_ASSERT(first <= last);
     const uint32_t open_visible = guides_visible(work, open_line, open);
     const uint32_t close_visible = guides_visible(work, close_line, close);
     const uint32_t lead = guides_lead(work, open_line + 1U, close_line);
@@ -174,6 +178,7 @@ void bk_bracket_guides(bk_bracket_pairs *pairs, const bk_bracket_guides_options 
         if (is_active || options->has_inactive) guides_pair(&work, pair, is_active);
     }
     if (room->has_more) found->has_more = true;
+    BK_ASSERT(found->count <= found->max);
     const bk_sort_by by = {.is_after = guides_is_after, .swap = guides_swap, .context = found};
     bk_sort(&by, found->count);
 }

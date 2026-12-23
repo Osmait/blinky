@@ -1,5 +1,6 @@
 #include "language/bracket_walk.h"
 
+#include "edit/brackets.h"
 #include "language/bracket_items.h"
 #include "language/bracket_rest.h"
 #include "language/bracket_tree.h"

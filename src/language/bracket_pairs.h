@@ -84,6 +84,8 @@ void bk_bracket_pairs_tab_size(bk_bracket_pairs *pairs, uint32_t tab_size);
 void bk_bracket_pairs_given(bk_bracket_pairs *pairs, uint32_t line_first, uint32_t line_last);
 
 /// Reads up to `*lines` lines more, and takes them from `*lines`. Whether all of them are known.
+/// The line colours tell what changed after an edit while they run: until then, the lines below it
+/// have the brackets of their old colours, as in Monaco.
 /// If there is no room for the next one, it stays there until the text loses some brackets.
 bool bk_bracket_pairs_run(bk_bracket_pairs *pairs, uint32_t *lines);
 

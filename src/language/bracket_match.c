@@ -1,0 +1,208 @@
+#include "language/bracket_match.h"
+
+#include "base/arena.h"
+#include "base/assert.h"
+#include "base/result.h"
+#include "base/tree_nodes.h"
+#include "base/units.h"
+#include "blinky.h"
+#include "edit/colours.h"
+#include "edit/cursor.h"
+#include "edit/cursors.h"
+#include "edit/editor.h"
+#include "edit/reveals.h"
+#include "edit/tokens.h"
+#include "language/bracket_find.h"
+#include "language/bracket_pairs.h"
+#include "rules/grammar.h"
+#include "text/blocks.h"
+#include "text/document.h"
+#include "text/edit.h"
+#include "text/positions.h"
+#include "text/reader.h"
+
+#include <stdalign.h>
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+
+bk_bracket_match bk_bracket_match_create(bk_arena *arena, uint32_t cursors_max) {
+    BK_ASSERT(cursors_max > 0);
+    BK_ASSERT(arena != NULL);
+    return (bk_bracket_match){
+        .selections = bk_arena_take(
+            arena, sizeof(bk_selection) * (uint64_t)cursors_max, alignof(bk_selection)),
+        .count_max = cursors_max,
+    };
+}
+
+// The byte of the text of a spot, which is one of it.
+static uint32_t match_byte(const bk_document *document, bk_spot spot) {
+    const bk_reader reader = bk_document_reader(document);
+    BK_ASSERT(spot.line.at < bk_line_count(&reader));
+    const bk_line_bytes line = bk_reader_line(&reader, spot.line);
+    BK_ASSERT(spot.column <= line.end - line.start);
+    return line.start + spot.column;
+}
+
+static bk_spot match_spot(const bk_document *document, uint32_t byte) {
+    const bk_reader reader = bk_document_reader(document);
+    const bk_line line = {bk_reader_place(&reader, (bk_byte){byte}).of[BK_SUM_BREAKS]};
+    const uint32_t start = bk_line_start(&reader, line).of[BK_SUM_BYTES];
+    BK_ASSERT(start <= byte);
+    return (bk_spot){.line = line, .column = byte - start};
+}
+
+static bool match_is_on(bk_bracket_at at, uint32_t place) {
+    BK_ASSERT(at.start < at.end);
+    BK_ASSERT(place < UINT32_MAX);
+    return at.start <= place && place <= at.end;
+}
+
+// Where a cursor jumps to.
+static uint32_t match_jump(bk_bracket_pairs *pairs, uint32_t place) {
+    BK_ASSERT(pairs->document != NULL);
+    bk_bracket_pair pair;
+    if (bk_bracket_find_match(pairs, place, &pair)) {
+        BK_ASSERT(match_is_on(pair.open, place) || match_is_on(pair.close, place));
+        return match_is_on(pair.close, place) ? pair.open.start : pair.close.start;
+    }
+    if (bk_bracket_find_enclosing(pairs, place, &pair)) return pair.close.start;
+    bk_bracket_at next;
+    return bk_bracket_find_next(pairs, place, &next) ? next.start : place;
+}
+
+// The pair that a cursor selects. False if there is none.
+static bool match_pair(
+    bk_bracket_pairs *pairs, uint32_t place, bool looks_ahead, bk_bracket_pair *pair) {
+    BK_ASSERT(pairs->document != NULL);
+    BK_ASSERT(pair != NULL);
+    if (bk_bracket_find_match(pairs, place, pair)) return true;
+    if (bk_bracket_find_enclosing(pairs, place, pair)) return true;
+    bk_bracket_at next;
+    if (!looks_ahead || !bk_bracket_find_next(pairs, place, &next)) return false;
+    return bk_bracket_find_match(pairs, next.start, pair);
+}
+
+static bool match_select(
+    bk_bracket_pairs *pairs, uint32_t place, bool has_brackets, bk_selection *selection) {
+    bk_bracket_pair pair;
+    if (!match_pair(pairs, place, true, &pair)) return false;
+    BK_ASSERT(pair.is_closed);
+    BK_ASSERT(pair.open.end <= pair.close.start);
+    const uint32_t from = has_brackets ? pair.open.start : pair.open.end;
+    const uint32_t to = has_brackets ? pair.close.end : pair.close.start;
+    // From the closing bracket, it selects backwards.
+    const bool is_back = match_is_on(pair.close, place);
+    selection->anchor = match_spot(pairs->document, is_back ? to : from);
+    selection->place = match_spot(pairs->document, is_back ? from : to);
+    return true;
+}
+
+// The lines that change colour after an edit have their brackets again. Monaco would look with the
+// old tokens in their new places, which are not kept here.
+static void match_colour(bk_bracket_pairs *pairs, uint32_t *lines) {
+    BK_ASSERT(pairs->tokens != NULL);
+    BK_ASSERT(lines != NULL);
+    if (pairs->tokens->source != BK_TOKENS_COLOURS || pairs->language == BK_INDEX_NONE) return;
+    (void)bk_colours_run(pairs->tokens->colours, lines);
+}
+
+// Takes out the pair of each cursor, one after the other, each one in its own group of undo. As in
+// Monaco, a cursor looks where it was before the first of them.
+static bk_done match_remove(
+    const bk_bracket_match *match, bk_bracket_pairs *pairs, bk_editor *editor, uint32_t count) {
+    BK_ASSERT(count > 0);
+    BK_ASSERT(count <= match->count_max);
+    bk_done done = {.result = BK_NOTHING_TO_DO};
+    // The columns are units of UTF-16 here, because the lines may be others by then.
+    for (uint32_t index = 0; index < count; index += 1) {
+        const bk_reader reader = bk_document_reader(editor->document);
+        const bk_tree_sums place = bk_reader_place(
+            &reader, (bk_byte){match_byte(editor->document, match->selections[index].place)});
+        match->selections[index].place.column =
+            bk_position_of(&reader, &place, BK_ENCODING_UTF16).column;
+    }
+    uint32_t lines = BK_COLOURS_COMMAND_LINES_USUAL;
+    for (uint32_t index = 0; index < count; index += 1) {
+        match_colour(pairs, &lines);
+        const bk_spot spot = bk_editor_spot_of_units(editor, match->selections[index].place);
+        bk_bracket_pair pair;
+        if (!match_pair(pairs, match_byte(editor->document, spot), false, &pair)) continue;
+        const blk_edit edits[2] = {{.start = pair.open.start, .end = pair.open.end},
+            {.start = pair.close.start, .end = pair.close.end}};
+        bk_document_group_close(editor->document);
+        const bk_do command = {.kind = BK_DO_EDITS, .edits = edits, .edits_count = 2};
+        done = bk_editor_do(editor, &command);
+        if (done.result != BK_OK) break;
+        bk_document_group_close(editor->document);
+    }
+    return done;
+}
+
+bk_done bk_bracket_match_do(
+    bk_bracket_match *match, bk_bracket_pairs *pairs, bk_editor *editor, bk_bracket_do what) {
+    BK_ASSERT(pairs->document == editor->document);
+    BK_ASSERT(match->count_max > 0);
+    BK_ASSERT(what <= BK_BRACKET_REMOVE);
+    if (editor->is_in_sequence) return (bk_done){.result = BK_BUSY, .is_open = true};
+    uint32_t lines = UINT32_MAX;
+    (void)bk_bracket_pairs_run(pairs, &lines);
+    const uint32_t count = bk_editor_selections(editor, match->selections, match->count_max);
+    if (count > match->count_max) return (bk_done){.result = BK_LIMIT_REACHED};
+    if (what == BK_BRACKET_REMOVE && editor->settings.is_read_only) {
+        return (bk_done){.result = BK_NOTHING_TO_DO};
+    }
+    if (what == BK_BRACKET_REMOVE) return match_remove(match, pairs, editor, count);
+    uint32_t kept = 0;
+    for (uint32_t index = 0; index < count; index += 1) {
+        const bk_spot first = bk_selection_first(&match->selections[index]);
+        const uint32_t place = match_byte(editor->document, first);
+        bk_selection selection;
+        if (what == BK_BRACKET_JUMP) {
+            selection.place = match_spot(editor->document, match_jump(pairs, place));
+            selection.anchor = selection.place;
+        } else if (!match_select(pairs, place, what == BK_BRACKET_SELECT, &selection)) {
+            continue;
+        }
+        match->selections[kept] = selection;
+        kept += 1;
+    }
+    if (kept == 0) return (bk_done){.result = BK_NOTHING_TO_DO};
+    const bk_selection revealed = match->selections[0];
+    bk_done done = bk_editor_select(editor, match->selections, kept);
+    done.reveal = (bk_reveal){.what = BK_REVEAL_RANGE, .range = revealed};
+    return done;
+}
+
+uint32_t bk_bracket_match_show(bk_bracket_pairs *pairs, const bk_editor *editor,
+    bk_bracket_show show, bk_bracket_shown *shown) {
+    BK_ASSERT(pairs->document == editor->document);
+    BK_ASSERT(shown != NULL);
+    const bk_cursors *cursors = &editor->cursors;
+    if (show == BK_BRACKET_SHOW_NEVER || cursors->count > BK_BRACKET_SHOWN_MAX) return 0;
+    uint32_t places[BK_BRACKET_SHOWN_MAX];
+    uint32_t count = 0;
+    for (uint32_t index = 0; index < cursors->count; index += 1) {
+        const bk_selection selection = bk_cursor_selection(&cursors->cursors[index]);
+        if (!bk_selection_is_empty(&selection)) continue;
+        const uint32_t place = match_byte(editor->document, selection.place);
+        uint32_t at = count;
+        for (; at > 0 && places[at - 1U] > place; at -= 1) places[at] = places[at - 1U];
+        places[at] = place;
+        count += 1;
+    }
+    uint32_t found = 0;
+    for (uint32_t index = 0; index < count; index += 1) {
+        bk_bracket_pair pair;
+        const bool is_beside = bk_bracket_find_match(pairs, places[index], &pair);
+        if (!is_beside) {
+            if (show != BK_BRACKET_SHOW_ALWAYS) continue;
+            if (!bk_bracket_find_enclosing(pairs, places[index], &pair)) continue;
+        }
+        shown[found] = (bk_bracket_shown){
+            .open = pair.open, .close = pair.close, .has_ruler = is_beside};
+        found += 1;
+    }
+    return found;
+}

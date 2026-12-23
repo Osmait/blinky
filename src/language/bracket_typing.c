@@ -9,6 +9,7 @@
 #include "language/bracket_walk.h"
 #include "rules/bracket_kinds.h"
 #include "rules/grammar.h"
+#include "text/blocks.h"
 #include "text/document.h"
 #include "text/reader.h"
 
@@ -104,6 +105,7 @@ static bk_brackets_answer typing_unmatched_after(
     BK_ASSERT(question->place < UINT32_MAX);
     bk_bracket_walk walk = bk_bracket_walk_start(&pairs->tree);
     const bk_bracket_goal place = {.key = (uint32_t)question->place + 1U};
+    BK_ASSERT(pairs->lines_known == pairs->lines);
     if (!bk_bracket_walk_to(&walk, &place)) return BK_BRACKETS_NO;
     const bk_bracket_goal goal = {
         .key = UINT32_MAX, .unexpected = bk_bracket_kind_at(pairs->languages, question->kind)};

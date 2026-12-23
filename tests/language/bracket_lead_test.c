@@ -1,0 +1,94 @@
+#include "language/bracket_lead.h"
+
+#include "base/tree_nodes.h"
+#include "base/units.h"
+#include "language/bracket_pairs.h"
+#include "language/bracket_tree.h"
+#include "language/bracket_world.h"
+#include "test.h"
+#include "text/app.h"
+#include "text/blocks.h"
+#include "text/document.h"
+#include "text/positions.h"
+#include "text/reader.h"
+
+#include <stdint.h>
+#include <string.h>
+
+static bracket_world self;
+
+static uint32_t lead_of(uint32_t line, uint32_t tab_size) {
+    const bk_reader reader = bk_document_reader(self.document);
+    return bk_bracket_lead_line(&reader, bk_reader_line(&reader, (bk_line){line}), tab_size);
+}
+
+static void spaces_and_tabs(void) {
+    bracket_world_open(&self, "a\n  a\n\ta\n   \ta\n \t \ta\n\n  \t\n", 10);
+    const uint32_t expected[2][5] = {{0, 2, 4, 4, 8}, {0, 2, 3, 6, 6}};
+    for (uint32_t line = 0; line < 5U; line += 1) {
+        TEST_CHECK(lead_of(line, 4) == expected[0][line]);
+        TEST_CHECK(lead_of(line, 3) == expected[1][line]);
+    }
+    // Lines without a letter have none.
+    TEST_CHECK(lead_of(5, 4) == BK_BRACKET_LEAD_NONE);
+    TEST_CHECK(lead_of(6, 4) == BK_BRACKET_LEAD_NONE);
+    TEST_CHECK(lead_of(7, 4) == BK_BRACKET_LEAD_NONE);
+    bracket_world_close(&self);
+}
+
+// The lines between two of them, read one by one.
+static void lead_check(uint32_t first, uint32_t last) {
+    const bk_reader reader = bk_document_reader(self.document);
+    const bk_bracket_lead_text text = {.reader = &reader, .tab_size = self.pairs.tab_size};
+    uint32_t least = BK_BRACKET_LEAD_NONE;
+    for (uint32_t line = first; line <= last; line += 1) {
+        const uint32_t lead = lead_of(line, self.pairs.tab_size);
+        if (lead < least) least = lead;
+    }
+    const uint32_t from = bk_line_start(&reader, (bk_line){first}).of[BK_SUM_BYTES] + 1U;
+    const uint32_t to = bk_line_start(&reader, (bk_line){last}).of[BK_SUM_BYTES] + 1U;
+    TEST_CHECK(bk_bracket_lead_between(&self.pairs.tree, &text, from, to) == least);
+}
+
+static void every_range_as_line_by_line(void) {
+    static char text[200000];
+    test_random random = {.state = 5};
+    uint32_t size = 0;
+    for (uint32_t line = 0; line < 5000U; line += 1) {
+        const uint32_t base = (line / 500U % 2U) * 20U;
+        const uint32_t spaces = base + (test_random_next(&random) % 9U);
+        for (uint32_t index = 0; index < spaces; index += 1) text[size + index] = ' ';
+        size += spaces;
+        // Some stretches have no brackets, and some lines are blank.
+        const char *rest = line / 700U % 2U == 0 ? "f(x);" : "word";
+        if (test_random_next(&random) % 6U == 0) rest = "";
+        const uint32_t rest_bytes = (uint32_t)strlen(rest);
+        memcpy(&text[size], rest, rest_bytes);
+        size += rest_bytes;
+        text[size] = '\n';
+        size += 1;
+    }
+    text[size] = 0;
+    bracket_world_open(&self, text, 20000);
+    for (uint32_t round = 0; round < 40U; round += 1) {
+        TEST_CHECK(bracket_world_run(&self));
+        for (uint32_t each = 0; each < 30U; each += 1) {
+            const uint32_t first = test_random_next(&random) % self.pairs.lines;
+            const uint32_t left = self.pairs.lines - first;
+            lead_check(first, first + (test_random_next(&random) % left));
+        }
+        lead_check(0, self.pairs.lines - 1U);
+        TEST_CHECK(self.pairs.tree.nodes[self.pairs.tree.root].lead != BK_BRACKET_LEAD_UNKNOWN);
+        const bk_reader reader = bk_document_reader(self.document);
+        const uint32_t at = test_random_next(&random) % bk_reader_end(&reader).of[BK_SUM_BYTES];
+        const char *const texts[] = {"(\n  ", "", "\n{", "   ", "\n x"};
+        if (round % 5U == 4U) bk_bracket_pairs_tab_size(&self.pairs, 1U + (round % 7U));
+        app_edit(self.document, at, at + (round % 3U), texts[round % 5U]);
+    }
+    bracket_world_close(&self);
+}
+
+int main(void) {
+    const test_case cases[] = {TEST_CASE(spaces_and_tabs), TEST_CASE(every_range_as_line_by_line)};
+    return test_run(cases, sizeof(cases) / sizeof(cases[0]));
+}
