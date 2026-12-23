@@ -1,0 +1,309 @@
+#include "view/folding.h"
+
+#include "base/arena.h"
+#include "base/result.h"
+#include "base/units.h"
+#include "language/fold_commands.h"
+#include "language/fold_ranges.h"
+#include "language/folds.h"
+#include "language/folds_world.h"
+#include "language/heads.h"
+#include "test.h"
+#include "text/app.h"
+#include "text/blocks.h"
+#include "text/document.h"
+#include "text/positions.h"
+#include "text/reader.h"
+#include "view/line_walk.h"
+#include "view/projection.h"
+
+#include <stdalign.h>
+#include <stdbool.h>
+#include <stdint.h>
+#include <string.h>
+
+#define LINES_MAX 4096U
+#define RANGES_MAX 60U
+
+static alignas(BK_ARENA_ALIGNMENT_BYTES_MAX) uint8_t memory_of_view[1U << 20U];
+static folds_world world;
+static bk_projection projection;
+static bk_folding folding;
+
+static void view_open(const char *text, uint32_t language, uint32_t spans_max) {
+    const folds_world_options options = {
+        .lines_max = LINES_MAX, .limit = 40, .kept_max = RANGES_MAX - 40U, .language = language};
+    folds_world_open(&world, text, &options);
+    bk_arena arena = bk_arena_open(memory_of_view, sizeof(memory_of_view));
+    const bk_projection_limits limits = {.spans_max = spans_max,
+        .zones_max = 4,
+        .tall_max = 4,
+        .hints_max = 4,
+        .hint_text_max = 256};
+    const bk_line_rules rules = {
+        .widths = {.narrow = 8, .wide = 16, .control = 8, .tab_size = 4}, .row_width = 800};
+    projection = bk_projection_create(&arena, &limits);
+    folding = bk_folding_create(&arena, RANGES_MAX);
+    TEST_CHECK(bk_projection_attach(&projection, world.document, &rules) == BK_OK);
+    TEST_CHECK(bk_folding_attach(&folding, &projection, &world.folds) == BK_OK);
+}
+
+static uint32_t view_lines(void) {
+    const bk_reader reader = bk_document_reader(world.document);
+    return bk_line_count(&reader);
+}
+
+static void view_close(void) {
+    bk_folding_detach(&folding);
+    for (uint32_t line = 0; line < view_lines(); line += 1) {
+        TEST_CHECK(bk_projection_is_seen(&projection, (bk_line){line}));
+    }
+    bk_projection_detach(&projection);
+    folds_world_close(&world);
+    bk_arena arena = bk_arena_open(memory_of_view, sizeof(memory_of_view));
+    bk_arena_close(&arena);
+}
+
+static bool fold_at(uint32_t line) {
+    const bk_fold_lines lines = {.of = &line, .count = 1};
+    return bk_folds_fold(&world.folds, &lines);
+}
+
+// The numbers of the lines that are hidden, one after another.
+static void view_check(const char *expected) {
+    char line[256] = "";
+    uint32_t size = 0;
+    const uint32_t lines = view_lines();
+    for (uint32_t at = 0; at < lines; at += 1) {
+        if (bk_projection_is_seen(&projection, (bk_line){at})) continue;
+        TEST_CHECK(size + 4U < sizeof(line));
+        TEST_CHECK(at < 10);
+        line[size] = (char)('0' + at);
+        size += 1;
+        line[size] = 0;
+    }
+    TEST_CHECK(strcmp(line, expected) == 0);
+}
+
+static void test_the_view_hides_what_is_folded(void) {
+    view_open("a\n b\n  c\n d\ne\n f\ng", HEADS_PLAIN, 64);
+    folds_world_settle(&world);
+    TEST_CHECK(!bk_folding_apply(&folding));
+    TEST_CHECK(fold_at(2));
+    TEST_CHECK(bk_folding_apply(&folding));
+    view_check("2");
+    TEST_CHECK(!bk_folding_apply(&folding));
+    TEST_CHECK(fold_at(0));
+    TEST_CHECK(fold_at(4));
+    TEST_CHECK(bk_folding_apply(&folding));
+    view_check("1235");
+    // A place that is hidden goes to the end of what is seen above, and another one stays.
+    TEST_CHECK(bk_folding_place(&folding, (bk_byte){4}).at == 1);
+    TEST_CHECK(bk_folding_place(&folding, (bk_byte){1}).at == 1);
+    TEST_CHECK(bk_folding_place(&folding, (bk_byte){0}).at == 0);
+    // Only some lines are seen again.
+    const uint32_t line = 2;
+    const bk_fold_lines lines = {.of = &line, .count = 1};
+    TEST_CHECK(bk_folds_reveal(&world.folds, &lines));
+    TEST_CHECK(bk_folding_apply(&folding));
+    view_check("5");
+    view_close();
+}
+
+static void test_the_edits_move_what_is_hidden(void) {
+    view_open("a\n b\n c\nd\n e\nf", HEADS_PLAIN, 64);
+    folds_world_settle(&world);
+    TEST_CHECK(fold_at(0));
+    TEST_CHECK(fold_at(3));
+    TEST_CHECK(bk_folding_apply(&folding));
+    view_check("124");
+    app_edit(world.document, 0, 0, "\n");
+    view_check("235");
+    // The same lines, but in another place, and the selections have to be looked at.
+    folds_world_settle(&world);
+    TEST_CHECK(bk_folding_apply(&folding));
+    TEST_CHECK(!bk_folding_apply(&folding));
+    view_check("235");
+    // A letter does not hide other lines.
+    app_edit(world.document, 0, 0, "x");
+    folds_world_settle(&world);
+    TEST_CHECK(!bk_folding_apply(&folding));
+    view_close();
+}
+
+static void test_a_text_always_has_a_line_that_is_seen(void) {
+    view_open("a\n b\n c", HEADS_PLAIN, 64);
+    folds_world_settle(&world);
+    TEST_CHECK(fold_at(0));
+    TEST_CHECK(bk_folding_apply(&folding));
+    view_check("12");
+    // The range does not go down with its first line, and another part of the program hides it.
+    TEST_CHECK(bk_projection_show(&projection, (bk_line){1}, 2) == BK_OK);
+    TEST_CHECK(bk_projection_hide(&projection, (bk_line){0}, 1) == BK_OK);
+    folding.version += 1;
+    folding.count = 0;
+    TEST_CHECK(bk_folding_apply(&folding));
+    TEST_CHECK(folding.left_out == 1);
+    view_check("0");
+    // With the first line it can be hidden, once the folds change.
+    TEST_CHECK(bk_projection_show(&projection, (bk_line){0}, 1) == BK_OK);
+    bk_folds_touch(&world.folds);
+    TEST_CHECK(bk_folding_apply(&folding));
+    TEST_CHECK(folding.left_out == 0);
+    view_check("12");
+    view_close();
+}
+
+static void test_the_last_line_that_is_seen_goes_away(void) {
+    view_open("a\n b\n c\nd", HEADS_PLAIN, 64);
+    folds_world_settle(&world);
+    TEST_CHECK(fold_at(0));
+    TEST_CHECK(bk_folding_apply(&folding));
+    TEST_CHECK(bk_projection_hide(&projection, (bk_line){0}, 1) == BK_OK);
+    view_check("012");
+    // The projection shows all of them, and the next change hides the ones of the fold again.
+    app_edit(world.document, 7, 9, "");
+    view_check("");
+    bk_folds_touch(&world.folds);
+    TEST_CHECK(bk_folding_apply(&folding));
+    view_check("12");
+    view_close();
+}
+
+static void test_the_ranges_may_cross_after_an_edit(void) {
+    view_open("a\n b\nc\n d\ne", HEADS_PLAIN, 64);
+    folds_world_settle(&world);
+    TEST_CHECK(fold_at(0));
+    TEST_CHECK(fold_at(2));
+    TEST_CHECK(bk_folding_apply(&folding));
+    view_check("13");
+    // The second one starts where the first one ends, and both grow with what is written there.
+    app_edit(world.document, 4, 6, "");
+    app_edit(world.document, 4, 4, "\n\n");
+    folds_world_check(&world, "0-3+ 1-4+");
+    bk_folds_touch(&world.folds);
+    TEST_CHECK(bk_folding_apply(&folding));
+    view_check("1234");
+    TEST_CHECK(folding.count == 1);
+    view_close();
+}
+
+typedef struct view_model {
+    bk_fold_hidden fired[RANGES_MAX]; // What Monaco had the last time that it said something.
+    uint32_t count;
+    bool has_line_changes;
+} view_model;
+
+// `updateHiddenRanges` says something if the ranges are not the same, or if lines moved.
+static void model_apply(view_model *model) {
+    static bool hidden[LINES_MAX];
+    bk_fold_hidden next[RANGES_MAX];
+    uint32_t count = 0;
+    const uint32_t lines = view_lines();
+    memset(hidden, 0, sizeof(hidden));
+    const uint64_t version = folding.version;
+    const bool is_first = !folding.is_applied;
+    const bk_fold_list *shown = &world.folds.shown;
+    for (uint32_t index = 0; index < shown->count; index += 1) {
+        const bk_fold_range fold = bk_fold_list_at(shown, index);
+        if (!fold.is_collapsed) continue;
+        for (uint32_t line = fold.start_line + 1U; line <= fold.end_line; line += 1) {
+            hidden[line] = true;
+        }
+    }
+    uint32_t at = 0;
+    while (count < RANGES_MAX && bk_folds_hidden_next(&world.folds, &at, &next[count])) count += 1;
+    bool says = model->has_line_changes || count != model->count;
+    for (uint32_t index = 0; index < count && !says; index += 1) {
+        says = next[index].first != model->fired[index].first ||
+               next[index].last != model->fired[index].last;
+    }
+    // Until the folds change, what an edit adds is seen or not as the line that it is in.
+    const bool is_new = is_first || world.folds.version != version;
+    says = says && is_new;
+    TEST_CHECK(bk_folding_apply(&folding) == says);
+    TEST_CHECK(folding.left_out == 0);
+    for (uint32_t line = 0; line < lines && is_new; line += 1) {
+        TEST_CHECK(bk_projection_is_seen(&projection, (bk_line){line}) == !hidden[line]);
+    }
+    if (!says) return;
+    model->has_line_changes = false;
+    model->count = count;
+    memcpy(model->fired, next, sizeof(next));
+}
+
+static uint32_t pick(test_random *random, uint32_t limit) {
+    TEST_CHECK(limit > 0);
+    return (test_random_next(random) >> 8U) % limit;
+}
+
+static void model_edit(view_model *model, test_random *random) {
+    static const char *const texts[] = {"", "", "x", "\n", "\n  a", "\n\n", "a\n  b\n    c\n"};
+    const bk_reader reader = bk_document_reader(world.document);
+    const uint32_t size = bk_reader_end(&reader).of[BK_SUM_BYTES];
+    const uint32_t start = pick(random, size + 1U);
+    const uint32_t kind = pick(random, 12);
+    uint32_t bytes = kind < 4 ? pick(random, 16) : 0;
+    if (kind == 4) bytes = pick(random, size + 1U);
+    const uint32_t end = start + bytes < size ? start + bytes : size;
+    const char *text = texts[pick(random, 7)];
+    const uint32_t first = bk_reader_place(&reader, (bk_byte){start}).of[BK_SUM_BREAKS];
+    const uint32_t last = bk_reader_place(&reader, (bk_byte){end}).of[BK_SUM_BREAKS];
+    if (model->count > 0 && (first != last || strchr(text, '\n') != NULL)) {
+        model->has_line_changes = true;
+    }
+    app_edit(world.document, start, end, text);
+}
+
+static void model_command(test_random *random) {
+    const uint32_t line = pick(random, view_lines());
+    const bk_fold_lines lines = {.of = &line, .count = 1};
+    switch (pick(random, 5)) {
+    case 0:
+        (void)bk_folds_toggle(&world.folds, 1, &lines);
+        break;
+    case 1:
+        (void)bk_folds_set_down(&world.folds, false, BK_FOLD_LEVELS_ALL, &lines);
+        break;
+    case 2:
+        (void)bk_folds_reveal(&world.folds, &lines);
+        break;
+    default:
+        (void)bk_folds_fold(&world.folds, &lines);
+        break;
+    }
+}
+
+static void test_any_edits_and_folds_hide_what_monaco_hides(void) {
+    test_random random = {.state = 77};
+    for (uint32_t round = 0; round < 200; round += 1) {
+        view_open("a\n  b\n    c\n  d\n\ne\n  f\n  g\nh\n", pick(&random, 3), 512);
+        view_model model = {.count = 0};
+        for (uint32_t step = 0; step < 200; step += 1) {
+            const uint32_t action = pick(&random, 8);
+            if (action < 3) model_edit(&model, &random);
+            if (action == 3 || action == 4) model_command(&random);
+            if (action > 4) folds_world_settle(&world);
+            // Several things may happen before the view knows of them.
+            if (pick(&random, 3) > 0) model_apply(&model);
+            const bk_reader reader = bk_document_reader(world.document);
+            if (bk_line_count(&reader) > 200) {
+                model.has_line_changes = model.count > 0;
+                app_edit(world.document, 0, bk_reader_end(&reader).of[BK_SUM_BYTES], "a\n b\n c");
+            }
+        }
+        view_close();
+    }
+}
+
+int main(void) {
+    static const test_case cases[] = {
+        TEST_CASE(test_the_view_hides_what_is_folded),
+        TEST_CASE(test_the_edits_move_what_is_hidden),
+        TEST_CASE(test_a_text_always_has_a_line_that_is_seen),
+        TEST_CASE(test_the_last_line_that_is_seen_goes_away),
+        TEST_CASE(test_the_ranges_may_cross_after_an_edit),
+        TEST_CASE(test_any_edits_and_folds_hide_what_monaco_hides),
+    };
+    return test_run(cases, sizeof(cases) / sizeof(cases[0]));
+}

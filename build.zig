@@ -89,6 +89,7 @@ const sources = [_][]const u8{
     "src/language/folds.c",
     "src/language/guides.c",
     "src/language/indents.c",
+    "src/view/folding.c",
     "src/view/heights.c",
     "src/view/hints.c",
     "src/view/cursor_rows.c",
