@@ -53,7 +53,7 @@ static bk_spot match_spot(const bk_document *document, uint32_t byte) {
     return (bk_spot){.line = line, .column = byte - start};
 }
 
-static bool match_is_on(bk_bracket_at at, uint32_t place) {
+static bool bracket_is_on(bk_bracket_at at, uint32_t place) {
     BK_ASSERT(at.start < at.end);
     BK_ASSERT(place < UINT32_MAX);
     return at.start <= place && place <= at.end;
@@ -64,8 +64,8 @@ static uint32_t match_jump(bk_bracket_pairs *pairs, uint32_t place) {
     BK_ASSERT(pairs->document != NULL);
     bk_bracket_pair pair;
     if (bk_bracket_find_match(pairs, place, &pair)) {
-        BK_ASSERT(match_is_on(pair.open, place) || match_is_on(pair.close, place));
-        return match_is_on(pair.close, place) ? pair.open.start : pair.close.start;
+        BK_ASSERT(bracket_is_on(pair.open, place) || bracket_is_on(pair.close, place));
+        return bracket_is_on(pair.close, place) ? pair.open.start : pair.close.start;
     }
     if (bk_bracket_find_enclosing(pairs, place, &pair)) return pair.close.start;
     bk_bracket_at next;
@@ -93,7 +93,7 @@ static bool match_select(
     const uint32_t from = has_brackets ? pair.open.start : pair.open.end;
     const uint32_t to = has_brackets ? pair.close.end : pair.close.start;
     // From the closing bracket, it selects backwards.
-    const bool is_back = match_is_on(pair.close, place);
+    const bool is_back = bracket_is_on(pair.close, place);
     selection->anchor = match_spot(pairs->document, is_back ? to : from);
     selection->place = match_spot(pairs->document, is_back ? from : to);
     return true;
