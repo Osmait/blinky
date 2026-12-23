@@ -440,6 +440,15 @@ static void pairs_freshen(bk_bracket_pairs *pairs) {
     pairs_read(pairs, (bk_bracket_lines){.first = line, .last = line}, NULL, 0);
 }
 
+// Given tokens are of one version of the text. After an edit, its lines are plain and go on waiting
+// until the app gives the ones of the text as it is now.
+static bool pairs_is_told(const bk_bracket_pairs *pairs) {
+    BK_ASSERT(pairs->tokens != NULL);
+    if (pairs->tokens->source != BK_TOKENS_GIVEN) return true;
+    BK_ASSERT(pairs->version_told <= pairs->document->version);
+    return pairs->tokens->version == pairs->document->version;
+}
+
 void bk_bracket_pairs_ready(bk_bracket_pairs *pairs) {
     BK_ASSERT(pairs->document != NULL);
     BK_ASSERT(pairs->pending_count <= BK_BRACKET_PENDING_MAX);
@@ -448,9 +457,11 @@ void bk_bracket_pairs_ready(bk_bracket_pairs *pairs) {
         return;
     }
     // From the last one: if there is no room, the lines after it are not known any more.
-    while (pairs->pending_count > 0) {
-        const bk_bracket_lines lines = pairs->pending[pairs->pending_count - 1U];
-        pairs->pending_count -= 1;
+    const bool is_told = pairs_is_told(pairs);
+    for (uint32_t index = pairs->pending_count; index > 0; index -= 1) {
+        if (index > pairs->pending_count) continue;
+        const bk_bracket_lines lines = pairs->pending[index - 1U];
+        if (is_told) pairs->pending_count = index - 1U;
         pairs_read(pairs, lines, NULL, 0);
     }
     pairs_freshen(pairs);
@@ -470,6 +481,7 @@ bool bk_bracket_pairs_run(bk_bracket_pairs *pairs, uint32_t *lines) {
     const bk_bracket_tree *tree = &pairs->tree;
     const uint32_t left = tree->nodes_max - tree->nodes_top + tree->nodes_free;
     if (left > tree->nodes_max / 8U + BK_BRACKET_LEVELS_MAX) pairs->is_full = false;
+    if (!pairs_is_told(pairs)) return false;
     while (!bk_bracket_pairs_is_complete(pairs) && *lines > 0 && !pairs->is_full) {
         uint32_t count = pairs->lines - pairs->lines_known;
         if (count > PAIRS_STEP_LINES) count = PAIRS_STEP_LINES;

@@ -407,6 +407,37 @@ bool bk_bracket_find_enclosing(bk_bracket_pairs *pairs, uint32_t place, bk_brack
     return true;
 }
 
+bool bk_bracket_find_around(bk_bracket_pairs *pairs, uint32_t place, bk_bracket_pair *found) {
+    BK_ASSERT(place <= find_text_end(pairs));
+    BK_ASSERT(found != NULL);
+    if (pairs->language == BK_INDEX_NONE) return false;
+    bk_bracket_walk walk = find_near(pairs, place);
+    bk_bracket_step step;
+    while (!walk.is_end) {
+        step = bk_bracket_walk_step(&walk);
+        if (step.key > place) break;
+        const bool closes = step.role == BK_BRACKET_CLOSES;
+        if (closes && find_at(pairs, step.key, step.kind).end > place) {
+            *found = find_pair(pairs, &walk, step.closed);
+            find_end(pairs, &step, step.closed, found);
+            return true;
+        }
+        bk_bracket_walk_over(&walk, &step);
+    }
+    if (walk.depth == 0) return false;
+    const uint32_t last = walk.depth - 1U;
+    if (!find_closer(&walk, last, &step)) {
+        *found = find_pair(pairs, &walk, last);
+        found->end = find_text_end(pairs);
+        return found->end > place;
+    }
+    // Without a closing one it ends where the one around it closes, which may be the place.
+    const uint32_t index = step.key - 1U > place ? last : step.closed;
+    *found = find_pair(pairs, &walk, index);
+    find_end(pairs, &step, index, found);
+    return true;
+}
+
 bool bk_bracket_find_previous(bk_bracket_pairs *pairs, uint32_t place, bk_bracket_at *found) {
     BK_ASSERT(place <= find_text_end(pairs));
     BK_ASSERT(found != NULL);

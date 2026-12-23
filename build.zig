@@ -77,6 +77,7 @@ const sources = [_][]const u8{
     "src/language/bracket_pairs.c",
     "src/language/bracket_typing.c",
     "src/language/bracket_find.c",
+    "src/language/bracket_guides.c",
     "src/features/diff.c",
     "src/features/find.c",
     "src/features/finding.c",

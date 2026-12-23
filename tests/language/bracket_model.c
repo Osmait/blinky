@@ -11,6 +11,7 @@
 #include "edit/colours.h"
 #include "edit/tokens.h"
 #include "language/bracket_find.h"
+#include "language/bracket_guides.h"
 #include "language/bracket_pairs.h"
 #include "language/bracket_tree.h"
 #include "rules/bracket_kinds.h"
@@ -34,6 +35,7 @@
 #define MODEL_TOKENS_MAX 20000U
 #define MODEL_FOUND_MAX 40U
 #define MODEL_DEPTH_MAX 150U
+#define MODEL_GUIDES_MAX 20000U
 #define MODEL_NONE UINT32_MAX
 
 typedef struct model_bracket {
@@ -411,6 +413,166 @@ static void model_check_place(model *self, uint32_t place) {
     if (next != MODEL_NONE) TEST_CHECK(model_is_same(&at, &self->list[next].at));
 }
 
+// Lines ------------------------------------------------------------------------------------------
+
+static uint32_t model_line(const model *self, uint32_t byte) {
+    uint32_t line = 0;
+    for (uint32_t at = 0; at < byte; at += 1) line += self->text[at] == '\n' ? 1U : 0U;
+    return line;
+}
+
+static uint32_t model_line_start(const model *self, uint32_t line) {
+    uint32_t start = 0;
+    for (; line > 0; start += 1) line -= self->text[start] == '\n' ? 1U : 0U;
+    return start;
+}
+
+// The visible column of a byte, from 1, or MODEL_NONE for the first letter of a blank line.
+static uint32_t model_visible(const model *self, uint32_t line, uint32_t byte) {
+    uint32_t visible = 0;
+    for (uint32_t at = model_line_start(self, line); at < byte; at += 1) {
+        const uint8_t letter = self->text[at];
+        if (byte == MODEL_NONE && letter == '\n') return MODEL_NONE;
+        if (byte == MODEL_NONE && letter != ' ' && letter != '\t') return visible + 1U;
+        if (letter == '\t') {
+            visible += self->pairs.tab_size - (visible % self->pairs.tab_size);
+        } else if (letter < 0x80U || letter >= 0xC0U) {
+            visible += 1;
+        }
+    }
+    return visible + 1U;
+}
+
+typedef struct model_guides {
+    bk_bracket_guide list[MODEL_GUIDES_MAX];
+    uint32_t count;
+} model_guides;
+
+// Adds one after the ones of its line whose column is not greater.
+static void model_guides_add(model_guides *guides, bk_bracket_guide guide) {
+    TEST_CHECK(guides->count < MODEL_GUIDES_MAX);
+    uint32_t at = guides->count;
+    for (; at > 0; at -= 1) {
+        const bk_bracket_guide *before = &guides->list[at - 1U];
+        if (before->line < guide.line) break;
+        if (before->line == guide.line && before->visible <= guide.visible) break;
+        guides->list[at] = guides->list[at - 1U];
+    }
+    guides->list[at] = guide;
+    guides->count += 1;
+}
+
+// `getLinesBracketGuides` as it is written.
+static void model_guides_pair(const model *self, const bk_bracket_guides_options *options,
+    uint32_t open, uint32_t active, model_guides *guides) {
+    const model_bracket *own = &self->list[open];
+    if (own->other == MODEL_NONE || (open != active && !options->has_inactive)) return;
+    const model_bracket *close = &self->list[own->other];
+    const uint32_t start = model_line(self, own->at.start);
+    const uint32_t end = model_line(self, close->at.start);
+    uint32_t level = 0;
+    uint32_t same = 0;
+    model_levels(self, open, false, &level, &same);
+    const bk_bracket_guide model = {.from = BK_INDEX_NONE,
+        .to = BK_INDEX_NONE,
+        .after = BK_INDEX_NONE,
+        .before = BK_INDEX_NONE,
+        .level = options->by_kind ? same : level,
+        .is_active = options->highlights_active && open == active};
+    const bool is_across = options->across == BK_BRACKET_ACROSS_ALL ||
+                           (options->across == BK_BRACKET_ACROSS_ACTIVE && open == active);
+    bk_bracket_guide guide = model;
+    guide.is_across = true;
+    if (start == end) {
+        guide.line = start;
+        guide.from = own->at.end;
+        guide.to = close->at.start;
+        if (is_across) model_guides_add(guides, guide);
+        return;
+    }
+    const uint32_t start_visible = model_visible(self, start, own->at.start);
+    const uint32_t end_visible = model_visible(self, end, close->at.start);
+    uint32_t visible = start_visible < end_visible ? start_visible : end_visible;
+    for (uint32_t line = start + 1U; line <= end; line += 1) {
+        const uint32_t lead = model_visible(self, line, MODEL_NONE);
+        if (lead < visible) visible = lead;
+    }
+    const bool has_text = model_visible(self, end, MODEL_NONE) < end_visible;
+    const uint32_t last = end < options->line_last ? end : options->line_last;
+    for (uint32_t line = options->line_first; line < last + (has_text ? 1U : 0U); line += 1) {
+        if (line < start) continue;
+        bk_bracket_guide down = model;
+        down.line = line;
+        down.visible = visible;
+        if (line == start) down.after = own->at.start;
+        if (line == end) down.before = close->at.start;
+        model_guides_add(guides, down);
+    }
+    if (!is_across) return;
+    guide.visible = visible;
+    guide.line = start;
+    guide.to = own->at.start;
+    if (start >= options->line_first && start_visible > visible) model_guides_add(guides, guide);
+    guide.line = end;
+    guide.to = close->at.start;
+    guide.is_top = !has_text;
+    if (end <= options->line_last && end_visible > visible) model_guides_add(guides, guide);
+}
+
+static void model_check_guides(model *self, source *from, uint32_t place) {
+    static bk_bracket_pair pairs[MODEL_TEXT_MAX];
+    static bk_bracket_guide guides[MODEL_GUIDES_MAX];
+    static model_guides expected;
+    const bk_reader reader = bk_document_reader(self->document);
+    const uint32_t lines = bk_line_count(&reader);
+    const uint32_t first = source_place(from, lines);
+    const uint32_t more = source_take(from, 30);
+    const bk_bracket_across across[] = {
+        BK_BRACKET_ACROSS_NONE, BK_BRACKET_ACROSS_ACTIVE, BK_BRACKET_ACROSS_ALL};
+    const bk_bracket_guides_options options = {.line_first = first,
+        .line_last = first + more < lines ? first + more : lines - 1U,
+        .active = source_take(from, 4) == 0 ? BK_INDEX_NONE : place,
+        .has_inactive = source_take(from, 4) != 0,
+        .highlights_active = source_take(from, 2) == 0,
+        .across = across[source_take(from, 3)],
+        .by_kind = source_take(from, 2) == 0};
+    uint32_t active = MODEL_NONE;
+    for (uint32_t index = 0; index < self->count && options.active != BK_INDEX_NONE; index += 1) {
+        const model_bracket *own = &self->list[index];
+        if (own->is_text || own->is_close) continue;
+        if (own->at.start < place && place < own->end) active = index;
+    }
+    bk_bracket_pair around;
+    if (options.active != BK_INDEX_NONE) {
+        const bool is_around = bk_bracket_find_around(&self->pairs, place, &around);
+        TEST_CHECK(is_around == (active != MODEL_NONE));
+        if (is_around) model_check_pair(self, &around, active);
+    }
+    const uint32_t start = model_line_start(self, options.line_first);
+    uint32_t end = model_line_start(self, options.line_last);
+    while (self->text[end] != '\n') end += 1;
+    expected.count = 0;
+    for (uint32_t index = 0; index < self->count; index += 1) {
+        const model_bracket *own = &self->list[index];
+        if (own->is_text || own->is_close || own->at.start > end || own->end < start) continue;
+        model_guides_pair(self, &options, index, active, &expected);
+    }
+    bk_bracket_found_pairs room = {.pairs = pairs, .max = MODEL_TEXT_MAX};
+    bk_bracket_found_guides found = {.guides = guides, .max = MODEL_GUIDES_MAX};
+    bk_bracket_guides(&self->pairs, &options, &room, &found);
+    TEST_CHECK(!found.has_more);
+    TEST_CHECK(found.count == expected.count);
+    for (uint32_t index = 0; index < found.count; index += 1) {
+        const bk_bracket_guide *one = &guides[index];
+        const bk_bracket_guide *other = &expected.list[index];
+        TEST_CHECK(one->line == other->line && one->visible == other->visible);
+        TEST_CHECK(one->from == other->from && one->to == other->to);
+        TEST_CHECK(one->after == other->after && one->before == other->before);
+        TEST_CHECK(one->level == other->level && one->is_active == other->is_active);
+        TEST_CHECK(one->is_across == other->is_across && one->is_top == other->is_top);
+    }
+}
+
 // The questions of typing, with the tree and without it, at any moment.
 static void model_check_typing(model *self, uint32_t place, uint32_t which) {
     const bk_reader reader = bk_document_reader(self->document);
@@ -509,6 +671,7 @@ static void model_check_items(const model *self) {
 
 // Everything is known: each question has the answer of the model.
 static void model_check(model *self, source *from) {
+    if (self->tokens.version != self->document->version) model_told(self, from);
     uint32_t lines = UINT32_MAX;
     if (self->tokens.source == BK_TOKENS_COLOURS) {
         TEST_CHECK(bk_colours_run(&self->colours, &lines));
@@ -534,6 +697,7 @@ static void model_check(model *self, source *from) {
         model_check_marks(self, range, question != 1U);
         model_check_pairs(self, range);
         model_check_place(self, start);
+        if (question == 0) model_check_guides(self, from, start);
         if (self->count == 0) continue;
         // And beside some bracket.
         const model_bracket *near = &self->list[source_place(from, self->count)];
@@ -561,7 +725,11 @@ void bracket_model_run(const uint8_t *bytes, uint32_t count) {
             lines = source_take(&from, 40);
             (void)bk_colours_run(&self.colours, &lines);
         }
-        if (action != 7U || self.tokens.source == BK_TOKENS_GIVEN) model_told(&self, &from);
+        if (action == 7U) {
+            bk_bracket_pairs_ready(&self.pairs);
+            bk_bracket_pairs_tab_size(&self.pairs, 1U + source_take(&from, 8));
+        }
+        if (action != 7U) model_told(&self, &from);
         model_check_typing(&self, source_place(&from, UINT32_MAX), source_take(&from, 256));
         if (action >= 8U) model_check(&self, &from);
     }

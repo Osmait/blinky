@@ -76,6 +76,9 @@ bool bk_bracket_find_match(bk_bracket_pairs *pairs, uint32_t place, bk_bracket_p
 /// first bracket, or at the end of its last one, a place is out.
 bool bk_bracket_find_enclosing(bk_bracket_pairs *pairs, uint32_t place, bk_bracket_pair *found);
 
+/// The closest pair with the place inside, as before, also if nothing closes it.
+bool bk_bracket_find_around(bk_bracket_pairs *pairs, uint32_t place, bk_bracket_pair *found);
+
 /// `findPrevBracket`: the last bracket that starts before a place and that opens or closes a pair.
 bool bk_bracket_find_previous(bk_bracket_pairs *pairs, uint32_t place, bk_bracket_at *found);
 

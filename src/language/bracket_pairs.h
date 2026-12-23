@@ -79,7 +79,8 @@ void bk_bracket_pairs_reset(bk_bracket_pairs *pairs, uint32_t language, const bk
 void bk_bracket_pairs_tab_size(bk_bracket_pairs *pairs, uint32_t tab_size);
 
 /// With given tokens: they are those of the text as it is now, and these lines have others. The
-/// ones that an edit touched are read again without being told.
+/// ones that an edit touched are read again without being told. Until then, those are plain, and no
+/// line more is read.
 void bk_bracket_pairs_given(bk_bracket_pairs *pairs, uint32_t line_first, uint32_t line_last);
 
 /// Reads up to `*lines` lines more, and takes them from `*lines`. Whether all of them are known.
