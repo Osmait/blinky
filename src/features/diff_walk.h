@@ -1,0 +1,45 @@
+// The changes between two long sides, with the algorithm of Myers: how far each diagonal gets with
+// one change more in each round. Its memory grows with the changes and not with the sides.
+#pragma once
+
+#include "base/arena.h"
+#include "features/diff_side.h"
+#include "features/diff_table.h"
+
+#include <stdint.h>
+
+/// Things in a row that are the same in both sides, and the ones before them.
+typedef struct bk_diff_snake {
+    uint32_t of[BK_DIFF_SIDES];
+    uint32_t count;
+    uint32_t before; // Zero if none, and one more than its place if not. The next free one too.
+    uint32_t users;  // Diagonals and snakes that have it before them.
+} bk_diff_snake;
+
+typedef struct bk_diff_walk {
+    // For each diagonal, from zero up and from -1 down: how far it gets in the first side, and its
+    // last snake.
+    uint32_t *reach[2];
+    uint32_t *paths[2];
+    uint32_t known[2]; // How many of each are written.
+    bk_diff_snake *snakes;
+    uint32_t items_max;
+    uint32_t snakes_max;
+    uint32_t snakes_used;
+    uint32_t snake_free;
+    uint32_t round;
+    // The diagonals of this round, from two to two, and the one that is next.
+    int32_t low;
+    int32_t high;
+    int32_t next;
+} bk_diff_walk;
+
+/// For sides of up to `items_max`.
+bk_diff_walk bk_diff_walk_create(bk_arena *arena, uint32_t items_max, uint32_t snakes_max);
+
+/// Starts with two sides, which are not empty.
+void bk_diff_walk_open(bk_diff_walk *walk, const bk_diff_side *sides, bk_diff_steps *steps);
+
+/// Goes on with the same sides, some diagonals in each call, and at the end writes the changes.
+bk_diff_answer bk_diff_walk_run(bk_diff_walk *walk, const bk_diff_side *sides, bk_diff_steps *steps,
+    uint32_t *work, bk_diff_list *found);

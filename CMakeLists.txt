@@ -89,6 +89,16 @@ set(blinky_sources
   src/edit/lines.c
   src/edit/word_at.c
   src/edit/words.c
+  src/features/diff_align.c
+  src/features/diff_join.c
+  src/features/diff_lines.c
+  src/features/diff_refine.c
+  src/features/diff_shift.c
+  src/features/diff_side.c
+  src/features/diff_slice.c
+  src/features/diff_table.c
+  src/features/diff_walk.c
+  src/features/diff_words.c
   src/view/heights.c
   src/view/hints.c
   src/view/cursor_rows.c
@@ -152,6 +162,15 @@ target_compile_options(blinky PRIVATE
   -fno-common
   # Assertions show the path from the root, and not the folders of whoever compiled it.
   "-fmacro-prefix-map=${PROJECT_SOURCE_DIR}/=")
+
+# The difference of two texts adds numbers with a point, and the last bit decides. Each operation has
+# to round once and to 64 bits, which the old unit of x86 of 32 bits does not do.
+set(exact_numbers -ffp-contract=off)
+if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|AMD64|i.86)$" AND CMAKE_SIZEOF_VOID_P EQUAL 4)
+  list(APPEND exact_numbers -msse2 -mfpmath=sse)
+endif()
+set_source_files_properties(src/features/diff_table.c src/features/diff_join.c
+  PROPERTIES COMPILE_OPTIONS "${exact_numbers}")
 
 # The grammars of Monaco, written by `oracle/grammars-write.mjs`. They are apart, because an app may
 # want none, or only some.

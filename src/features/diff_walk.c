@@ -1,0 +1,265 @@
+#include "features/diff_walk.h"
+
+#include "base/arena.h"
+#include "base/assert.h"
+#include "base/memory.h"
+#include "features/diff_side.h"
+#include "features/diff_table.h"
+
+#include <stdalign.h>
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+
+// How many diagonals Monaco has room for at first. It doubles when one more is written. One that
+// is read outside is not a number there, and the diagonal that reads it starts again from zero, so
+// its answer is not always the shortest. It happens with sides of 9, 19, 39... items.
+#define WALK_KNOWN_FIRST 10U
+#define WALK_ITEMS_MAX (1U << 29U)
+
+typedef struct walk_place {
+    uint32_t sign;
+    uint32_t at;
+} walk_place;
+
+static walk_place walk_find(const bk_diff_walk *walk, int32_t diagonal) {
+    const walk_place place = diagonal < 0
+                                 ? (walk_place){.sign = 1, .at = (uint32_t)(-(diagonal + 1))}
+                                 : (walk_place){.sign = 0, .at = (uint32_t)diagonal};
+    BK_ASSERT(place.at < walk->items_max + 2U);
+    BK_ASSERT(place.sign < 2U);
+    return place;
+}
+
+bk_diff_walk bk_diff_walk_create(bk_arena *arena, uint32_t items_max, uint32_t snakes_max) {
+    BK_ASSERT(items_max > 0);
+    BK_ASSERT(items_max <= WALK_ITEMS_MAX);
+    BK_ASSERT(snakes_max > 0);
+    bk_diff_walk walk = {.items_max = items_max, .snakes_max = snakes_max};
+    const uint64_t size_bytes = ((uint64_t)items_max + 2U) * sizeof(uint32_t);
+    for (uint32_t sign = 0; sign < 2U; sign += 1) {
+        walk.reach[sign] = bk_arena_take(arena, size_bytes, alignof(uint32_t));
+        walk.paths[sign] = bk_arena_take(arena, size_bytes, alignof(uint32_t));
+    }
+    walk.snakes = bk_arena_take(
+        arena, (uint64_t)snakes_max * sizeof(bk_diff_snake), alignof(bk_diff_snake));
+    return walk;
+}
+
+// Snakes
+// --------------------------------------------------------------------------------------------
+
+// Zero if there is no room.
+static uint32_t snake_take(bk_diff_walk *walk, const bk_diff_snake *snake) {
+    uint32_t taken = walk->snake_free;
+    BK_ASSERT(snake->count > 0);
+    if (taken != 0) {
+        walk->snake_free = walk->snakes[taken - 1U].before;
+    } else {
+        if (walk->snakes_used == walk->snakes_max) return 0;
+        walk->snakes_used += 1;
+        taken = walk->snakes_used;
+    }
+    walk->snakes[taken - 1U] = *snake;
+    if (snake->before != 0) walk->snakes[snake->before - 1U].users += 1;
+    BK_ASSERT(taken <= walk->snakes_max);
+    return taken;
+}
+
+// One user less. The ones that nobody uses any more are free again.
+static void snake_drop(bk_diff_walk *walk, uint32_t dropped) {
+    uint32_t place = dropped;
+    for (uint32_t step = 0; step < walk->snakes_max && place != 0; step += 1) {
+        bk_diff_snake *snake = &walk->snakes[place - 1U];
+        BK_ASSERT(place <= walk->snakes_used);
+        BK_ASSERT(snake->users > 0);
+        snake->users -= 1;
+        if (snake->users > 0) return;
+        const uint32_t before = snake->before;
+        snake->before = walk->snake_free;
+        walk->snake_free = place;
+        place = before;
+    }
+}
+
+// Diagonals
+// -----------------------------------------------------------------------------------------
+
+static void walk_set(bk_diff_walk *walk, int32_t diagonal, uint32_t reach, uint32_t path) {
+    const walk_place place = walk_find(walk, diagonal);
+    const uint32_t known = walk->known[place.sign];
+    if (place.at >= known) {
+        BK_ASSERT(place.at < 2U * known); // They grow one by one.
+        walk->known[place.sign] = 2U * known;
+        const uint32_t room = walk->items_max + 2U;
+        const uint32_t end = 2U * known < room ? 2U * known : room;
+        const uint64_t size_bytes = (uint64_t)(end - known) * sizeof(uint32_t);
+        bk_memory_zero(&walk->reach[place.sign][known], size_bytes);
+        bk_memory_zero(&walk->paths[place.sign][known], size_bytes);
+    }
+    const uint32_t dropped = walk->paths[place.sign][place.at];
+    if (path != 0) walk->snakes[path - 1U].users += 1;
+    walk->reach[place.sign][place.at] = reach;
+    walk->paths[place.sign][place.at] = path;
+    BK_ASSERT(path <= walk->snakes_used);
+    if (dropped != 0) snake_drop(walk, dropped);
+}
+
+// How far a diagonal got. False if Monaco has no number there.
+static bool walk_reach(const bk_diff_walk *walk, int32_t diagonal, int64_t *reach) {
+    const walk_place place = walk_find(walk, diagonal);
+    BK_ASSERT(walk->known[place.sign] >= WALK_KNOWN_FIRST);
+    *reach = 0;
+    if (place.at >= walk->known[place.sign]) return false;
+    *reach = walk->reach[place.sign][place.at];
+    BK_ASSERT(*reach <= walk->items_max);
+    return true;
+}
+
+static uint32_t walk_path(const bk_diff_walk *walk, int32_t diagonal) {
+    const walk_place place = walk_find(walk, diagonal);
+    BK_ASSERT(place.at < walk->items_max + 2U);
+    if (place.at >= walk->known[place.sign]) return 0;
+    const uint32_t path = walk->paths[place.sign][place.at];
+    BK_ASSERT(path <= walk->snakes_used);
+    return path;
+}
+
+// Goes over what is the same from a place, and says how much it is. The steps count what was
+// compared.
+static uint32_t walk_slide(const bk_diff_side *sides, uint32_t at_first, int64_t at_second,
+    bk_diff_steps *steps, uint32_t *work) {
+    uint32_t count = 0;
+    BK_ASSERT(at_first <= sides[0].count);
+    BK_ASSERT(at_second <= sides[1].count);
+    if (at_second < 0) {
+        // Outside, where nothing is the same.
+        steps->waiting += at_first < sides[0].count ? 1U : 0U;
+        return 0;
+    }
+    const uint32_t second = (uint32_t)at_second;
+    while (at_first + count < sides[0].count && second + count < sides[1].count) {
+        steps->waiting += 1;
+        if (!bk_diff_is_same(&sides[0], at_first + count, &sides[1], second + count)) break;
+        count += 1;
+    }
+    (void)bk_diff_work_take(work, count + 1U);
+    return count;
+}
+
+void bk_diff_walk_open(bk_diff_walk *walk, const bk_diff_side *sides, bk_diff_steps *steps) {
+    BK_ASSERT(sides[0].count > 0);
+    BK_ASSERT(sides[1].count > 0);
+    BK_ASSERT(sides[0].count <= walk->items_max);
+    BK_ASSERT(sides[1].count <= walk->items_max);
+    walk->snakes_used = 0;
+    walk->snake_free = 0;
+    walk->round = 0;
+    walk->low = 0;
+    walk->high = 0;
+    walk->next = 1;
+    const uint32_t room = walk->items_max + 2U;
+    const uint32_t first = WALK_KNOWN_FIRST < room ? WALK_KNOWN_FIRST : room;
+    for (uint32_t sign = 0; sign < 2U; sign += 1) {
+        walk->known[sign] = WALK_KNOWN_FIRST;
+        bk_memory_zero(walk->reach[sign], (uint64_t)first * sizeof(uint32_t));
+        bk_memory_zero(walk->paths[sign], (uint64_t)first * sizeof(uint32_t));
+    }
+    uint32_t work = UINT32_MAX;
+    const uint32_t count = walk_slide(sides, 0, 0, steps, &work);
+    if (count == 0) return;
+    walk_set(walk, 0, count, snake_take(walk, &(bk_diff_snake){.count = count}));
+}
+
+static bool walk_round(bk_diff_walk *walk, const bk_diff_side *sides, bk_diff_steps *steps) {
+    walk->round += 1;
+    const uint32_t odd = walk->round % 2U;
+    const uint32_t up = sides[0].count + odd;
+    const uint32_t down = sides[1].count + odd;
+    walk->low = -(int32_t)(walk->round < down ? walk->round : down);
+    walk->high = (int32_t)(walk->round < up ? walk->round : up);
+    walk->next = walk->low;
+    BK_ASSERT(walk->low < 0);
+    BK_ASSERT(walk->high > 0);
+    const uint32_t diagonals = (uint32_t)(walk->high - walk->low);
+    return bk_diff_steps_take(steps, (uint64_t)(diagonals / 2U) + 2U);
+}
+
+// One diagonal, one change farther. BK_DIFF_FOUND if it gets to the end of both sides.
+static bk_diff_answer walk_diagonal(
+    bk_diff_walk *walk, const bk_diff_side *sides, bk_diff_steps *steps, uint32_t *work) {
+    const int32_t diagonal = walk->next;
+    BK_ASSERT(diagonal >= walk->low);
+    BK_ASSERT(diagonal <= walk->high);
+    int64_t above = -1;
+    int64_t left = -1;
+    bool is_known = true;
+    if (diagonal != walk->high) is_known = walk_reach(walk, diagonal + 1, &above);
+    if (diagonal != walk->low) {
+        is_known = walk_reach(walk, diagonal - 1, &left) && is_known;
+        left += 1;
+    }
+    const int64_t farthest = above > left ? above : left;
+    const uint32_t first = farthest < sides[0].count ? (uint32_t)farthest : sides[0].count;
+    if (!is_known) {
+        walk_set(walk, diagonal, 0, walk_path(walk, diagonal - 1));
+        return BK_DIFF_MORE;
+    }
+    const int64_t second = (int64_t)first - diagonal;
+    if (second > sides[1].count) return BK_DIFF_MORE; // It gives nothing, and stays as it was.
+    const uint32_t count = walk_slide(sides, first, second, steps, work);
+    uint32_t path = walk_path(walk, first == above ? diagonal + 1 : diagonal - 1);
+    if (count > 0) {
+        const bk_diff_snake snake = {
+            .of = {first, (uint32_t)second}, .count = count, .before = path};
+        path = snake_take(walk, &snake);
+        if (path == 0) return BK_DIFF_FULL;
+    }
+    walk_set(walk, diagonal, first + count, path);
+    if (first + count != sides[0].count) return BK_DIFF_MORE;
+    return second + count == sides[1].count ? BK_DIFF_FOUND : BK_DIFF_MORE;
+}
+
+// The changes are what is between the snakes, from the last one to the first one.
+static bool walk_collect(
+    const bk_diff_walk *walk, const bk_diff_side *sides, uint32_t last, bk_diff_list *found) {
+    bk_diff_pair gap = bk_diff_pair_whole(sides);
+    uint32_t path = last;
+    bool is_first = false;
+    found->count = 0;
+    for (uint32_t step = 0; step <= walk->snakes_max && !is_first; step += 1) {
+        const bk_diff_snake *snake = path != 0 ? &walk->snakes[path - 1U] : NULL;
+        is_first = snake == NULL;
+        gap.of[0].start = snake != NULL ? snake->of[0] + snake->count : 0;
+        gap.of[1].start = snake != NULL ? snake->of[1] + snake->count : 0;
+        const bool has_gap = !bk_diff_range_is_empty(gap.of[0]) ||
+                             !bk_diff_range_is_empty(gap.of[1]);
+        if (has_gap && !bk_diff_list_add(found, &gap)) return false;
+        if (snake == NULL) break;
+        gap.of[0].end = snake->of[0];
+        gap.of[1].end = snake->of[1];
+        path = snake->before;
+    }
+    BK_ASSERT(is_first);
+    BK_ASSERT(path == 0);
+    bk_diff_list_reverse(found);
+    return true;
+}
+
+bk_diff_answer bk_diff_walk_run(bk_diff_walk *walk, const bk_diff_side *sides, bk_diff_steps *steps,
+    uint32_t *work, bk_diff_list *found) {
+    BK_ASSERT(sides[0].count <= walk->items_max);
+    BK_ASSERT(sides[1].count <= walk->items_max);
+    while (*work > 0) {
+        if (walk->next > walk->high && !walk_round(walk, sides, steps)) return BK_DIFF_LATE;
+        const bk_diff_answer answer = walk_diagonal(walk, sides, steps, work);
+        if (answer == BK_DIFF_FOUND) {
+            const uint32_t last = walk_path(walk, walk->next);
+            return walk_collect(walk, sides, last, found) ? BK_DIFF_FOUND : BK_DIFF_FULL;
+        }
+        if (answer != BK_DIFF_MORE) return answer;
+        walk->next += 2;
+        (void)bk_diff_work_take(work, 1);
+    }
+    return BK_DIFF_MORE;
+}
