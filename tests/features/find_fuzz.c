@@ -18,6 +18,7 @@
 #include <string.h>
 
 #define CALLS_MAX 200000U
+#define SLOW_STEPS 2000000U // Of one line: `LINE_STEPS_MAX` of `find.c`.
 
 // libFuzzer calls it from another file, so it cannot be static.
 // NOLINTNEXTLINE(misc-use-internal-linkage)
@@ -69,12 +70,19 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size_bytes) {
     for (uint32_t call = 0; call < CALLS_MAX && state != BK_SEARCH_END; call += 1) {
         state = bk_finder_next(&find, 1U + (data[2] * 8U), &match);
         if (state != BK_SEARCH_FOUND) continue;
+        // It left a line that took too long, and then it goes on with the matches of the next ones.
+        const uint32_t start = match.start.at - put.pieces_start;
+        while (find.lines_left > 0 && count < model.count && model.starts[count] < start)
+            count += 1;
         TEST_CHECK(count < model.count);
         TEST_CHECK(match.start.at - put.pieces_start == model.starts[count]);
         TEST_CHECK(match.end.at - put.pieces_start == model.ends[count]);
         count += 1;
     }
+    if (find.lines_left > 0) {
+        TEST_CHECK(find.run.steps >= SLOW_STEPS);
+        return 0;
+    }
     TEST_CHECK(state != BK_SEARCH_END || count == model.count);
-    TEST_CHECK(find.lines_left == 0);
     return 0;
 }

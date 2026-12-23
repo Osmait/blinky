@@ -137,6 +137,41 @@ static void what_an_edit_leaves_until_the_steps(void) {
     world_close(&self);
 }
 
+// Until the steps, edits may leave them in another order, and then an app has to look at all. The
+// first edit joins some lines, and the second one writes others in their place.
+static void what_edits_put_out_of_order(void) {
+    static folds_world self;
+    static const uint8_t breaks[] = "\n\n\n";
+    const uint64_t bytes = sizeof(text) - 1U;
+    const uint32_t inner = 1; // It is folded, and the one around it is not.
+    const blk_folds_command fold_it = {
+        .size = sizeof(fold_it), .kind = BLK_FOLDS_DO_FOLD, .lines = &inner, .lines_count = 1};
+    uint32_t moved = 0;
+    for (uint64_t pair = 0; pair < bytes * bytes; pair += 1) {
+        const blk_edit edits[] = {{.start = pair / bytes, .end = pair % bytes},
+            {.start = pair / bytes, .end = pair / bytes, .text = breaks, .text_bytes = 3}};
+        if (edits[0].start > edits[0].end) continue;
+        world_open(&self, text, 0);
+        (void)steps_run(self.folds);
+        TEST_CHECK(blk_folds_do(self.folds, &fold_it) == BLK_OK);
+        for (uint32_t index = 0; index < 2; index += 1) {
+            const blk_command command = {
+                .size = sizeof(command), .edits = &edits[index], .count = 1};
+            (void)blk_document_edit(self.world.document, &command, NULL);
+        }
+        uint32_t last = 0;
+        for (uint32_t at = 0; at < info_of(&self).count; at += 1) {
+            blk_fold fold;
+            TEST_CHECK(blk_folds_get(self.folds, at, &fold) == BLK_OK);
+            TEST_CHECK(blk_folds_from(self.folds, fold.start_line) <= at);
+            moved += fold.start_line < last ? 1U : 0U;
+            last = fold.start_line;
+        }
+        world_close(&self);
+    }
+    TEST_CHECK(moved > 0);
+}
+
 static void a_view_that_comes_and_goes(void) {
     static folds_world self;
     world_open(&self, text, 0);
@@ -279,6 +314,28 @@ static void clicks(void) {
     world_close(&self);
 }
 
+// Going to a fold that is inside of a folded one opens what hides it.
+static void nobody_goes_where_nothing_is_seen(void) {
+    static folds_world self;
+    uint32_t opened = 0;
+    for (uint32_t kind = BLK_FOLDS_DO_GO_PARENT; kind <= BLK_FOLDS_DO_GO_NEXT; kind += 1) {
+        world_open(&self, text, 0);
+        (void)steps_run(self.folds);
+        const uint64_t bytes = blk_text_end(blk_document_text(self.world.document)).byte;
+        for (uint64_t byte = 0; byte <= bytes; byte += 1) {
+            view_world_cursor(&self.world, byte);
+            (void)run(&self, BLK_FOLDS_DO_FOLD_ALL, 0);
+            (void)blk_folds_reveal(self.folds); // Where it starts.
+            const uint64_t before = info_of(&self).version;
+            if (run(&self, kind, 0) != BLK_OK) continue;
+            opened += info_of(&self).version != before ? 1U : 0U;
+            TEST_CHECK(blk_folds_reveal(self.folds) == BLK_NOTHING_TO_DO);
+        }
+        world_close(&self);
+    }
+    TEST_CHECK(opened > 0);
+}
+
 static void what_is_wrong(void) {
     static folds_world self;
     world_open(&self, text, 0);
@@ -330,11 +387,13 @@ int main(void) {
     static const test_case cases[] = {
         TEST_CASE(what_folds_goes_out_of_the_view),
         TEST_CASE(what_an_edit_leaves_until_the_steps),
+        TEST_CASE(what_edits_put_out_of_order),
         TEST_CASE(a_view_that_comes_and_goes),
         TEST_CASE(edits_and_steps),
         TEST_CASE(ranges_of_the_app),
         TEST_CASE(where_the_cursor_goes),
         TEST_CASE(clicks),
+        TEST_CASE(nobody_goes_where_nothing_is_seen),
         TEST_CASE(what_is_wrong),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));

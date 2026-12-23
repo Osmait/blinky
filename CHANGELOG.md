@@ -77,6 +77,9 @@ Fixed:
   that is not there.
 - `BLK_DO_DELETE_ALL_LEFT` and `BLK_DO_DELETE_ALL_RIGHT` stopped the program with as many cursors as `cursors_max` if the
   first of them was the last of the text.
+- `BLK_FOLDS_DO_GO_PREVIOUS` could leave the cursor in a line that a fold hides. It opens that fold now.
+- `blk_folds_from` could skip some folds between an edit and the next steps, when the edits left them out of order. It
+  answers zero then.
 - `undo_forgotten` did not count what the transforms of a snippet made undo forget.
 - With several long lines on the screen, the ones of more than 64 KiB were counted from a guess again and again.
 - `blk_lsp_document_changed` and others stopped the program if less than the head of a message was free in what goes out.

@@ -2050,7 +2050,8 @@ void blk_folds_forget_given(blk_folds *folds);
 #define BLK_FOLDS_DO_TOGGLE_IMPORTS 13U
 #define BLK_FOLDS_DO_MAKE 14U        // From what is selected: `createFoldingRangeFromSelection`.
 #define BLK_FOLDS_DO_REMOVE_MADE 15U // `removeManualFoldingRanges`. After it there are steps left.
-#define BLK_FOLDS_DO_GO_PARENT 16U   // The cursor goes where another one starts.
+// The cursor goes where another one starts, and what hides that line opens.
+#define BLK_FOLDS_DO_GO_PARENT 16U
 #define BLK_FOLDS_DO_GO_PREVIOUS 17U
 #define BLK_FOLDS_DO_GO_NEXT 18U
 
@@ -2115,10 +2116,10 @@ typedef struct blk_fold {
 
 // They are in order of their first line, and no two have the same one. Each one hides some line.
 // Only while `is_stale` they are as an edit left them: one may have a single line, which hides
-// nothing, or start where another one does.
+// nothing, start where another one does, or be after one that starts later.
 blk_result blk_folds_get(const blk_folds *folds, uint32_t at, blk_fold *fold);
 // The number of the first one that starts at a line or after it, or how many there are. For the
-// arrows of the rows on the screen.
+// arrows of the rows on the screen. It is zero if an edit left them out of order.
 uint32_t blk_folds_from(const blk_folds *folds, uint32_t line);
 
 // One that is folded or was made by hand, to keep it from one session to the next.

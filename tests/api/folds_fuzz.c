@@ -88,7 +88,7 @@ static uint32_t lines_of(const world *self) {
 }
 
 // What an app may read at any moment, also between an edit and the steps that look for the folds
-// again. An edit may leave one with a single line, and two that start in the same one.
+// again. An edit may leave one with a single line, and some that are not in order any more.
 static void folds_check(world *self) {
     const blk_folds_info info = info_of(self);
     const uint32_t lines = lines_of(self);
@@ -97,7 +97,7 @@ static void folds_check(world *self) {
         blk_fold fold;
         TEST_CHECK(blk_folds_get(self->folds, at, &fold) == BLK_OK);
         TEST_CHECK(fold.start_line <= fold.end_line && fold.end_line < lines);
-        TEST_CHECK(fold.start_line >= last);
+        TEST_CHECK(info.is_stale == 1 || at == 0 || fold.start_line > last);
         TEST_CHECK(info.is_stale == 1 || fold.start_line < fold.end_line);
         const uint32_t from = blk_folds_from(self->folds, fold.start_line);
         TEST_CHECK(from <= at && (info.is_stale == 1 || from == at));

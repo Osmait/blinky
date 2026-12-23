@@ -376,6 +376,9 @@ static blk_result folds_go(api_folds *self, uint32_t kind) {
     if (line == BK_FOLD_NONE) return BLK_NOTHING_TO_DO;
     BK_ASSERT(line <= bk_reader_end(&reader).of[BK_SUM_BREAKS]);
     folds_cursor_go(self, line);
+    // Monaco opens it a moment later, because the cursor moved.
+    const bk_fold_lines there = {.of = &line, .count = 1};
+    (void)bk_folds_reveal(&self->folds, &there);
     return BLK_OK;
 }
 
@@ -526,7 +529,9 @@ blk_result blk_folds_get(const blk_folds *folds, uint32_t at, blk_fold *fold) {
 
 uint32_t blk_folds_from(const blk_folds *folds, uint32_t line) {
     const api_folds *self = folds_of_const(folds);
-    const uint32_t from = bk_fold_list_from(&self->folds.shown, line);
+    // An edit may have changed their order, until the steps look for them again.
+    const bool is_ordered = self->folds.is_ordered;
+    const uint32_t from = is_ordered ? bk_fold_list_from(&self->folds.shown, line) : 0;
     BK_ASSERT(from <= self->folds.shown.count);
     BK_ASSERT(self->folds.shown.count <= self->folds.shown.count_max);
     return from;
