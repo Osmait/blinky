@@ -129,7 +129,8 @@ not decorations: the tree is asked for a stretch of the text, and the rows take 
 | Of each row that a frame keeps | 16 bytes: a number made of its brackets and their looks, and the version |
 
 The first question of a frame is for one row, and each one after it for twice as much text, up to 16 KiB more. So a key
-asks for its line, and a new screen needs few questions.
+asks for its line, and a new screen needs few questions. If some bracket changed since the last frame, every row asks, so
+the first question is already for 4 KiB. When the rows of a frame are made again, the last answer is still there.
 
 The tree has a **version**, which goes up when some bracket or its pair may be another one, and not when they only
 move. A row whose line did not change has the same brackets while the version is the same, and nobody asks. If it

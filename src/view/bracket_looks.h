@@ -48,7 +48,11 @@ typedef struct bk_bracket_row {
 
 bk_bracket_seen bk_bracket_seen_create(bk_arena *arena);
 
-/// Before the rows of a frame. Nothing is asked yet.
+/// Before a frame, whose text may be another one.
+void bk_bracket_seen_forget(bk_bracket_seen *seen);
+
+/// Before the rows of a frame, each time that they are made. Nothing is asked yet. If they are made
+/// again, the last answer is still there.
 void bk_bracket_seen_open(bk_bracket_seen *seen, const bk_bracket_looks *looks);
 
 /// The looks of the brackets of a row and where they are, as one number. Two rows with the same

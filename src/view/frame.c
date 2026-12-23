@@ -1022,6 +1022,7 @@ static bool frame_make(
 // counted by then, unless it has more long lines than are kept, and then a guess is what there is.
 static bool frame_make_settled(bk_frames *frames, const bk_frame_source *source, bool keeps) {
     BK_ASSERT(frames->current <= 1);
+    bk_bracket_seen_forget(&frames->brackets);
     bool is_settled = false;
     bool is_whole = true;
     for (uint32_t turn = 0; turn < TURNS_MAX && is_whole && !is_settled; turn += 1) {

@@ -134,10 +134,44 @@ static void one_question_for_many_rows(void) {
     looks_close(&self);
 }
 
+#define SCREEN_ROWS 60U
+
+// How many questions a frame of the first rows makes.
+static uint32_t screen_asks(looks_world *self) {
+    const bk_bracket_looks looks = self->seen.looks;
+    bk_bracket_seen_open(&self->seen, &looks);
+    for (uint32_t row = 0; row < SCREEN_ROWS; row += 1) (void)row_number(self, row);
+    return self->seen.asks;
+}
+
+static void few_questions_after_a_change(void) {
+    static looks_world self;
+    static char text[(SCREEN_ROWS * 40U) + 1U];
+    static const char line[] = "    value = one(two[3], four + five);  \n";
+    for (uint32_t index = 0; index < SCREEN_ROWS * 40U; index += 1) text[index] = line[index % 40U];
+    looks_open(&self, text);
+    bk_bracket_seen_forget(&self.seen);
+    // Nothing changed: maybe only one row asks, so each question is small.
+    TEST_CHECK(screen_asks(&self) > 1);
+    const uint64_t version = self.pairs.version;
+    const uint64_t last = row_number(&self, SCREEN_ROWS - 1U);
+    app_edit(self.document, 0, 0, "(");
+    bk_bracket_pairs_ready(&self.pairs);
+    TEST_CHECK(self.pairs.version != version);
+    bk_bracket_seen_forget(&self.seen);
+    TEST_CHECK(screen_asks(&self) == 1);
+    TEST_CHECK(row_number(&self, SCREEN_ROWS - 1U) != last);
+    // The rows of the same frame are made again.
+    TEST_CHECK(screen_asks(&self) == 0);
+    TEST_CHECK(row_number(&self, SCREEN_ROWS - 1U) != last);
+    looks_close(&self);
+}
+
 int main(void) {
     static const test_case cases[] = {
         TEST_CASE(more_than_one_question),
         TEST_CASE(one_question_for_many_rows),
+        TEST_CASE(few_questions_after_a_change),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

@@ -26,5 +26,7 @@ A step is what the app does before it paints: the command, the frame, and the gu
 What changed between the two: a closing bracket without its pair does not look at all the open ones again, and the visible
 column of a place after letters of ASCII is counted without looking for graphemes.
 
-With 10,000 decorations a key still goes over 1 ms in the worst 1 of 100. The goal does not speak of them, but it is the
-first thing to look at here.
+With 10,000 decorations a key still goes over 1 ms in the worst 1 of 100. The goal does not speak of them, and they are not
+the reason: those are the new lines and the brackets typed in one of the five places. The text is made of words by chance,
+with more brackets that open than brackets that close. So there are often 150 of them open, which is the most that count,
+and then no part of the tree can be played at once: finding where a pair closes goes over its brackets one by one.

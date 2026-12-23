@@ -19,6 +19,7 @@
 #include <stdint.h>
 
 #define SEEN_AHEAD_FIRST 512U
+#define SEEN_AHEAD_SCREEN 4096U // Of code, about the 60 rows of a screen.
 #define SEEN_AHEAD_MAX 16384U
 #define SEEN_MIX 0x9E3779B97F4A7C15U
 
@@ -29,18 +30,25 @@ bk_bracket_seen bk_bracket_seen_create(bk_arena *arena) {
     return (bk_bracket_seen){.marks = bk_arena_take(arena, size_bytes, alignof(bk_bracket_mark))};
 }
 
-void bk_bracket_seen_open(bk_bracket_seen *seen, const bk_bracket_looks *looks) {
-    BK_ASSERT(looks->pairs != NULL);
-    BK_ASSERT(looks->looks_count > 0);
-    seen->looks = *looks;
+void bk_bracket_seen_forget(bk_bracket_seen *seen) {
+    BK_ASSERT(seen->marks != NULL);
+    BK_ASSERT(seen->next <= seen->count);
     seen->count = 0;
     seen->next = 0;
     seen->start = 0;
     seen->end = 0;
-    seen->ahead = 0;
+}
+
+void bk_bracket_seen_open(bk_bracket_seen *seen, const bk_bracket_looks *looks) {
+    BK_ASSERT(looks->pairs != NULL);
+    BK_ASSERT(looks->looks_count > 0);
+    seen->looks = *looks;
+    seen->next = 0;
     seen->asks = 0;
+    if (seen->end > 0) return;
+    // If some bracket changed, every row asks, and each question looks for where the pairs close.
+    seen->ahead = seen->version == looks->pairs->version ? 0 : SEEN_AHEAD_SCREEN;
     seen->version = looks->pairs->version;
-    BK_ASSERT(seen->marks != NULL);
 }
 
 // Asks for the brackets from a place on. The rows of one line that changed ask for no more than
