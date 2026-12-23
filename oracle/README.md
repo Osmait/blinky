@@ -151,6 +151,8 @@ build/gcc/brackets_replay brackets.jsonl
 The 22nd of December of 2026, 35,500 sessions with 3,950,000 answers had no difference (seeds 2001 to 37500), and
 neither had the 2,000 multiples of 20 up to 40000, which are the ones with brackets too deep.
 
+And any number of pairs of texts for the difference, from any seed:
+
 ```sh
 node oracle/diff.mjs VSCODE pairs.jsonl 100000 10000000
 build/gcc/diff_replay pairs.jsonl

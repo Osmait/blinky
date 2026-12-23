@@ -440,12 +440,9 @@ const phaseOfOption = {
 const optionDone = Object.fromEntries(['folding', 'foldingImportsByDefault', 'foldingMaximumRegions', 'foldingStrategy',
 	'unfoldOnClickAfterEndOfLine'].map(name => [name, ['src/language/folds.h', 'folds_test, folds_replay']]));
 optionDone.find = ['include/blinky.h', 'api_finding_test, finding_seed_test, finding_replay'];
+optionDone.bracketPairColorization = ['src/language/bracket_find.h', 'bracket_find_test, brackets_replay'];
+optionDone.matchBrackets = ['src/language/bracket_match.h', 'bracket_match_test, brackets_replay'];
 const optionDifferent = { wordSegmenterLocales: 'Words of languages without spaces: docs/DIVERGENCES.md' };
-// `guides` waits for the ones of indentation.
-const optionsOfFour = {
-	bracketPairColorization: ['src/language/bracket_find.h', 'bracket_find_test, brackets_replay'],
-	matchBrackets: ['src/language/bracket_match.h', 'bracket_match_test, brackets_replay'],
-};
 const unknownOption = Object.values(phaseOfOption).flat().find(name => !options.includes(name));
 if (unknownOption) { throw new Error(`Monaco has no option ${unknownOption}`); }
 
@@ -457,7 +454,6 @@ const ledger = {
 	options: options.map(name => {
 		const [phase, state] = placed(Object.keys(phaseOfOption).find(each => phaseOfOption[each].includes(name)) ?? 'app');
 		if (optionDifferent[name]) { return { name, phase, state: 'different', why: optionDifferent[name] }; }
-		if (optionsOfFour[name]) { return { name, phase, state: 'ported', here: optionsOfFour[name][0], tests: optionsOfFour[name][1] }; }
 		if (optionDone[name]) { return { name, phase, state: 'ported', here: optionDone[name][0], tests: optionDone[name][1] }; }
 		if (phase === '3') {
 			return { name, phase, state: 'ported', here: 'include/blinky.h', tests: name === 'accessibilityPageSize' ? 'reader_page_test, api_reader_test' : 'api_view_test, api_view_frame_test, wrap_column_test, scroll_test' };
