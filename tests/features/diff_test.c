@@ -116,8 +116,7 @@ static void when_the_steps_end(void) {
     diff_texts_close(&texts);
 }
 
-// Limits
-// ---------------------------------------------------------------------------------------------
+// Limits -----------------------------------------------------------------------------------------
 
 static void more_lines_than_it_has_room_for(void) {
     bk_diff_limits limits = small_limits();
@@ -213,8 +212,7 @@ static void how_much_memory_it_takes(void) {
     }
 }
 
-// The checks of the tests
-// ---------------------------------------------------------------------------------------------
+// The checks of the tests ------------------------------------------------------------------------
 
 static bool check_accepts(const diff_pair *pair, const bk_diff_result *result) {
     TEST_CHECK(fflush(NULL) == 0);

@@ -30,8 +30,7 @@
 
 static const char *file_name = FILE_NAME;
 
-// Texts
-// ---------------------------------------------------------------------------------------------
+// Texts ------------------------------------------------------------------------------------------
 
 // A text as Monaco sees it, in units of UTF-16, to know where its places are in bytes.
 typedef struct units_text {
@@ -95,8 +94,7 @@ static void units_read(units_text *text, const json *record, const char *key) {
     text->letters[text->units] = '\n';
 }
 
-// What is expected
-// -----------------------------------------------------------------------------------
+// What is expected -------------------------------------------------------------------------------
 
 // A part as Monaco has it: where it starts and ends in each text, in units.
 typedef struct units_part {
@@ -287,8 +285,7 @@ static uint32_t parts_read(const json *record, uint32_t list, bool is_trimmed) {
     return count;
 }
 
-// Runs
-// ----------------------------------------------------------------------------------------------
+// Runs -------------------------------------------------------------------------------------------
 
 typedef struct played {
     const json *record;

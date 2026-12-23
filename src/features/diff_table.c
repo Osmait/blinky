@@ -52,8 +52,7 @@ bool bk_diff_table_fits(const bk_diff_side *sides) {
     return items < (sides[0].letters != NULL ? BK_DIFF_TABLE_LETTERS : BK_DIFF_TABLE_LINES);
 }
 
-// Worth
-// ---------------------------------------------------------------------------------------------
+// Worth ------------------------------------------------------------------------------------------
 
 typedef union table_bits {
     double number;
@@ -112,8 +111,7 @@ double bk_diff_table_worth(uint32_t units) {
     return worth;
 }
 
-// Cells
-// ---------------------------------------------------------------------------------------------
+// Cells ------------------------------------------------------------------------------------------
 
 static uint32_t table_way(const bk_diff_table *table, uint32_t cell) {
     const uint32_t way = ((uint32_t)table->ways[cell / 4U] >> (2U * (cell % 4U))) & 3U;

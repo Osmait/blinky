@@ -31,8 +31,7 @@ static uint64_t join_items(const bk_diff_pair *pair) {
     return (uint64_t)bk_diff_range_count(pair->of[0]) + bk_diff_range_count(pair->of[1]);
 }
 
-// Lines
-// ---------------------------------------------------------------------------------------------
+// Lines ------------------------------------------------------------------------------------------
 
 static bool join_wants_lines(
     const bk_diff_side *side, const bk_diff_pair *before, const bk_diff_pair *after) {
@@ -69,8 +68,7 @@ void bk_diff_join_lines(const bk_diff_side *sides, bk_diff_list *list) {
     }
 }
 
-// Letters
-// -------------------------------------------------------------------------------------------
+// Letters ----------------------------------------------------------------------------------------
 
 void bk_diff_join_near(bk_diff_list *list) {
     uint32_t kept = list->count > 0 ? 1U : 0U;

@@ -60,8 +60,7 @@ void bk_diff_refine_open(bk_diff_refine *refine, bk_diff_align *align, const bk_
     bk_diff_align_open(align, sides, true, steps);
 }
 
-// Places
-// --------------------------------------------------------------------------------------------
+// Places -----------------------------------------------------------------------------------------
 
 // Which lines a change is about. If it goes from the end of a line, that line stays, and if it goes
 // up to the start of one, that one stays too.
@@ -141,8 +140,7 @@ static bk_diff_detail refine_coarse(const bk_diff_refine *refine) {
     return refine_detail(starts, ends);
 }
 
-// Stages
-// --------------------------------------------------------------------------------------------
+// Stages -----------------------------------------------------------------------------------------
 
 static void refine_copy_raw(bk_diff_refine *refine, const bk_diff_list *from) {
     BK_ASSERT(from != &refine->extra);

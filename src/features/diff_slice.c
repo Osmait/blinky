@@ -56,8 +56,7 @@ bk_diff_side bk_diff_slice_side(const bk_diff_slice *slice) {
     return (bk_diff_side){.letters = slice->letters, .count = slice->count};
 }
 
-// Reading
-// -------------------------------------------------------------------------------------------
+// Reading ----------------------------------------------------------------------------------------
 
 static uint32_t slice_line_units(const bk_diff_slice *slice, uint32_t line) {
     BK_ASSERT(line < slice->text->count);
@@ -160,8 +159,7 @@ bool bk_diff_slice_open(bk_diff_slice *slice, const bk_diff_text *text, bk_diff_
     return true;
 }
 
-// Lines and words
-// -----------------------------------------------------------------------------------
+// Lines and words --------------------------------------------------------------------------------
 
 uint32_t bk_diff_slice_line(const bk_diff_slice *slice, uint32_t unit) {
     BK_ASSERT(slice->lines_count > 0);
@@ -222,8 +220,7 @@ bool bk_diff_slice_word(
     return true;
 }
 
-// Places
-// --------------------------------------------------------------------------------------------
+// Places -----------------------------------------------------------------------------------------
 
 void bk_diff_slice_rewind(bk_diff_slice *slice) {
     BK_ASSERT(slice->text != NULL);

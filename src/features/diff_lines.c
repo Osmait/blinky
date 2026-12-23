@@ -96,8 +96,7 @@ bk_diff_side bk_diff_text_side(const bk_diff_text *text) {
     return (bk_diff_side){.lines = text->lines, .count = text->count};
 }
 
-// Equal lines
-// ---------------------------------------------------------------------------------------
+// Equal lines ------------------------------------------------------------------------------------
 
 static bool text_is_equal(const bk_reader *first, uint32_t at_first, const bk_reader *second,
     uint32_t at_second, uint32_t size_bytes) {
@@ -162,8 +161,7 @@ static uint32_t lines_number(
     return 0;
 }
 
-// Reading
-// -------------------------------------------------------------------------------------------
+// Reading ----------------------------------------------------------------------------------------
 
 static void line_end(bk_diff_lines *lines) {
     bk_diff_text *text = &lines->texts[lines->side];

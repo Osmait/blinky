@@ -28,8 +28,7 @@
 #define MOVE_COMMON_MIN 10U // It needs more.
 #define MOVE_WORK_LINE 8U   // To look at a line, in letters.
 
-// Memory
-// --------------------------------------------------------------------------------------------
+// Memory -----------------------------------------------------------------------------------------
 
 static uint32_t moves_heads(uint32_t lines_max) {
     uint32_t heads = 8;
@@ -154,8 +153,7 @@ static bool moves_add(bk_diff_moves *moves, const bk_diff_pair *lines) {
     return true;
 }
 
-// Whole changes
-// -------------------------------------------------------------------------------------
+// Whole changes ----------------------------------------------------------------------------------
 
 // Whether a change only takes away some lines of a side.
 static bool change_is_alone(const bk_diff_change *change, uint32_t side) {
@@ -340,8 +338,7 @@ static void moves_run_alone(bk_diff_moves *moves, bk_diff_steps *steps, uint32_t
     }
 }
 
-// Three lines
-// ---------------------------------------------------------------------------------------
+// Three lines ------------------------------------------------------------------------------------
 
 static uint32_t three_hash(const bk_diff_line *lines) {
     uint64_t hash = 0;
@@ -497,8 +494,7 @@ static void moves_match(bk_diff_moves *moves, bk_diff_steps *steps, uint32_t *wo
     if (!is_used && !bk_diff_steps_take(steps, 1)) moves_forget_mappings(moves);
 }
 
-// The order of the moves
-// ------------------------------------------------------------------------------
+// The order of the moves -------------------------------------------------------------------------
 
 static bool move_is_after(const void *context, uint32_t first, uint32_t second) {
     const bk_diff_move *moves = context;
@@ -569,8 +565,7 @@ static void moves_select(bk_diff_moves *moves, uint32_t *work) {
     moves->index += 1;
 }
 
-// Lines around a move
-// -------------------------------------------------------------------------------
+// Lines around a move ----------------------------------------------------------------------------
 
 // The last change that starts before `line` in a side, of the ones that are not all of a move, or
 // one that is not there.
@@ -744,8 +739,7 @@ static void moves_grow(bk_diff_moves *moves, bk_diff_refine *refine, bk_diff_ali
     }
 }
 
-// The end
-// ------------------------------------------------------------------------------------------------
+// The end ----------------------------------------------------------------------------------------
 
 static bool move_goes_on(const bk_diff_move *last, const bk_diff_move *move) {
     uint32_t apart = 0;

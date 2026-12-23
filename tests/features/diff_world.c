@@ -83,8 +83,7 @@ void world_sides(const diff_world *world, bk_diff_side *sides) {
     sides[1] = bk_diff_slice_side(&world->slices[1]);
 }
 
-// Lists
-// ---------------------------------------------------------------------------------------------
+// Lists ------------------------------------------------------------------------------------------
 
 static uint32_t number_read(const char **from, char after) {
     char *end = NULL;

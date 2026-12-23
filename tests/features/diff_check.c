@@ -41,8 +41,7 @@ void diff_room_close(diff_room *room) {
     room->memory = NULL;
 }
 
-// Texts
-// ---------------------------------------------------------------------------------------------
+// Texts ------------------------------------------------------------------------------------------
 
 // The next letter that is no blank, or the end. The line breaks are blanks too.
 static uint32_t next_mark(const char *text, uint32_t at, uint32_t end) {
@@ -211,8 +210,7 @@ bk_diff_result diff_run(diff_room *room, const diff_pair *pair, uint32_t work) {
     return result;
 }
 
-// Texts of a test
-// ---------------------------------------------------------------------------------------------
+// Texts of a test --------------------------------------------------------------------------------
 
 diff_texts diff_texts_open(const char *original, const char *modified) {
     diff_texts texts = {
@@ -279,8 +277,7 @@ void diff_written_check(
     if (strcmp(to.text, written) != 0) test_fail(to.text, file, line);
 }
 
-// Copies
-// --------------------------------------------------------------------------------------------
+// Copies -----------------------------------------------------------------------------------------
 
 static uint32_t result_changes(const bk_diff_result *result) {
     uint32_t count = result->changes_count;

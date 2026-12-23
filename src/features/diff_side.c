@@ -6,8 +6,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-// Work
-// ----------------------------------------------------------------------------------------------
+// Work -------------------------------------------------------------------------------------------
 
 bool bk_diff_steps_take(bk_diff_steps *steps, uint64_t count) {
     BK_ASSERT(steps != NULL);
@@ -33,8 +32,7 @@ bool bk_diff_work_take(uint32_t *work, uint32_t count) {
     return *work > 0;
 }
 
-// Ranges
-// --------------------------------------------------------------------------------------------
+// Ranges -----------------------------------------------------------------------------------------
 
 uint32_t bk_diff_range_count(bk_diff_range range) {
     BK_ASSERT(range.start <= range.end);
@@ -103,8 +101,7 @@ void bk_diff_list_reverse(bk_diff_list *list) {
     }
 }
 
-// Items
-// ---------------------------------------------------------------------------------------------
+// Items ------------------------------------------------------------------------------------------
 
 bool bk_diff_is_same(
     const bk_diff_side *first, uint32_t at_first, const bk_diff_side *second, uint32_t at_second) {
@@ -145,8 +142,7 @@ bool bk_diff_letter_is_of_word(uint32_t letter) {
     return bk_diff_letter_is_capital(letter) || (letter >= '0' && letter <= '9');
 }
 
-// Where to cut
-// --------------------------------------------------------------------------------------
+// Where to cut -----------------------------------------------------------------------------------
 
 typedef enum side_class {
     SIDE_SMALL = 0,

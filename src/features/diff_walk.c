@@ -46,8 +46,7 @@ bk_diff_walk bk_diff_walk_create(bk_arena *arena, uint32_t items_max, uint32_t s
     return walk;
 }
 
-// Snakes
-// --------------------------------------------------------------------------------------------
+// Snakes -----------------------------------------------------------------------------------------
 
 // Zero if there is no room.
 static uint32_t snake_take(bk_diff_walk *walk, const bk_diff_snake *snake) {
@@ -82,8 +81,7 @@ static void snake_drop(bk_diff_walk *walk, uint32_t dropped) {
     }
 }
 
-// Diagonals
-// -----------------------------------------------------------------------------------------
+// Diagonals --------------------------------------------------------------------------------------
 
 static void walk_set(bk_diff_walk *walk, int32_t diagonal, uint32_t reach, uint32_t path) {
     const walk_place place = walk_find(walk, diagonal);

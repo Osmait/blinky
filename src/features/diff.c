@@ -148,8 +148,7 @@ bk_diff_result bk_diff_get(const bk_diff *diff) {
         .lacks_moves = diff->lacks_moves};
 }
 
-// Parts
-// ---------------------------------------------------------------------------------------------
+// Parts ------------------------------------------------------------------------------------------
 
 static bool lines_touch(const bk_diff_pair *first, const bk_diff_pair *second) {
     BK_ASSERT(first->of[0].start <= first->of[0].end);
@@ -250,8 +249,7 @@ static void diff_add_raw(bk_diff *diff, const bk_diff_detail *detail) {
     diff->raw_count += 1;
 }
 
-// Lines
-// ---------------------------------------------------------------------------------------------
+// Lines ------------------------------------------------------------------------------------------
 
 static bool text_is_empty(const bk_diff_text *text) {
     BK_ASSERT(text->count > 0);
@@ -349,8 +347,7 @@ static void diff_run_next(bk_diff *diff) {
     diff->stage = BK_DIFF_STAGE_MOVES;
 }
 
-// Letters
-// -------------------------------------------------------------------------------------------
+// Letters ----------------------------------------------------------------------------------------
 
 static void diff_run_letters(bk_diff *diff, uint32_t *work) {
     bk_diff_detail found = {0};
