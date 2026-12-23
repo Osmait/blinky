@@ -274,6 +274,24 @@ const byName = [
 	['viewModel/inlineDecorations.test.ts', /[Aa]ffectsLetterSpacing|affectsFont/, '3', 'own', 'A flag of the decoration, that its row has too: frame_test'],
 	['viewModel/inlineDecorations.test.ts', /./, '3', 'ported', 'row_text_test, row_marks_test and frame_test, with parity/recorded/frames.jsonl'],
 	['core/cursorColumns.test.ts', /more places/, '2b', 'ported', 'By hand in tests/edit/columns_test.c'],
+	// What a person types in a list of the app to find a file or a symbol. The suggestions use `filters.ts`.
+	['common/fuzzyScorer.test.ts', /./, 'app'],
+	['common/filters.test.ts', /^matchesSubString/, '5b', 'pending'], // Completions in the line.
+	['common/filters.test.ts', /^(or|empty queries|matches|PrefixFilter|CamelCaseFilter|WordFilter)/, 'app'],
+	['common/filters.test.ts', /./, '5b', 'ported', 'fuzzy_replay, with parity/recorded/fuzzy.jsonl, and by hand in tests/features/fuzzy_test.c'],
+	['suggest/test/browser/completionModel.test.ts', /#153026/, '5b', 'ported', 'By hand in tests/features/completion_session_test.c'],
+	['suggest/test/browser/completionModel.test.ts', /./, '5b', 'ported', 'completion_replay, with parity/recorded/completion.jsonl'],
+	['suggest/test/browser/suggestMemory.test.ts', /./, '5b', 'ported', 'completion_replay, with parity/recorded/completion.jsonl, and by hand in tests/features/completion_picks_test.c'],
+	['suggest/test/browser/wordDistance.test.ts', /./, '5b', 'ported', 'completion_near_replay, with parity/recorded/completion-near.jsonl'],
+	['suggest/test/browser/suggest.test.ts', /#97650/, '5b', 'ported', 'By hand in tests/features/completion_list_test.c'],
+	['suggest/test/browser/suggest.test.ts', /./, '5b', 'ported', 'By hand in tests/features/completion_session_test.c'],
+	['suggest/test/browser/suggestModel.test.ts', /mid-wait/, '5b', 'own', 'Nobody waits inside of the core: the app calls it after the delay, and says whether there is ghost text'],
+	['suggest/test/browser/suggestModel.test.ts', /shouldAutoTrigger/, '5b', 'ported', 'By hand in tests/features/completion_place_test.c'],
+	['suggest/test/browser/suggestModel.test.ts', /#39893/, '5b', 'ported', 'By hand in tests/features/completion_accept_test.c'],
+	['suggest/test/browser/suggestModel.test.ts', /./, '5b', 'ported', 'By hand in tests/features/completion_session_test.c'],
+	['suggest/test/browser/suggestController.test.ts', /./, '5b', 'ported', 'By hand in tests/features/completion_accept_test.c'],
+	['suggest/test/browser/suggestWidget.test.ts', /./, 'app'], // How wide it is, and its colours.
+	['suggest/test/browser/suggestWidgetColors.test.ts', /./, 'app'],
 	['core/textEdit.test.ts', /surrogate pairs? on the same line|^insertion of|^multiline replacement/, '2b', 'ported', 'By hand in tests/text/edit_test.c'],
 	['core/textEdit.test.ts', /^(test \$|brute-force)/, '2b', 'ported', 'edit_test, where random edits are undone as in a simple model'],
 	['core/textEdit.test.ts', /./, '5b', 'pending'], // `removeCommonPrefixAndSuffix`: completions in the line.
@@ -379,6 +397,7 @@ const mine = [ // What is here and is not a folder of `contrib`, with its tests.
 	['words, indentation, Enter and pairs of each language', 'src/rules/language.h', 'language_test', '2a'],
 	['search with regular expressions', 'src/features/find.h', 'find_test, pattern_hint_test, find_replay, text_replay, find_fuzz', '5a'],
 	['the box of find and replace', 'src/features/finding.h', 'finding_test, matches_test, replace_test, finding_replay, replace_replay, matches_fuzz', '5a'],
+	['fuzzy filter', 'src/features/fuzzy.h', 'fuzzy_test, fuzzy_text_test, fuzzy_replay', '5b'],
 	['difference of two texts', 'src/features/diff.h', 'diff_test, diff_*_test, diff_replay, diff_fuzz', '5a'],
 ].map(([name, where, checks, phase = '1']) => ({ name, phase, state: name === 'graphemes' ? 'different' : 'ported', here: where, tests: checks,
 	why: name === 'graphemes' ? 'UAX #29 whole: docs/DIVERGENCES.md' : undefined }));
@@ -401,6 +420,7 @@ const done = {
 	linkedEditing: ['src/edit/links.h', 'links_test'],
 	longLinesHelper: ['include/blinky.h', 'api_view_frame_test'],
 	multicursor: ['src/edit/occurrences.h', 'occurrences_test, cursor_replay'],
+	suggest: ['src/features/completion.h', 'completion_test, completion_*_test, completion_replay, completion_near_replay, completion_session_replay, completion_fuzz'],
 	snippet: ['src/edit/snippets.h', 'snippets_test, snippet_*_test, snippet_replay, cursor_replay'],
 	unusualLineTerminators: ['src/edit/trim.h', 'breaks_test, trim_test, cursor_replay'],
 	wordOperations: ['src/edit/words.h', 'words_test, cursor_replay'],
@@ -443,6 +463,8 @@ optionDone.find = ['include/blinky.h', 'api_finding_test, finding_seed_test, fin
 optionDone.bracketPairColorization = ['src/language/bracket_find.h', 'bracket_find_test, brackets_replay'];
 optionDone.matchBrackets = ['src/language/bracket_match.h', 'bracket_match_test, brackets_replay, api_view_brackets_test'];
 const optionDifferent = { wordSegmenterLocales: 'Words of languages without spaces: docs/DIVERGENCES.md' };
+const optionsOfSuggest = ['acceptSuggestionOnCommitCharacter', 'acceptSuggestionOnEnter', 'quickSuggestions', 'snippetSuggestions', 'suggest',
+	'suggestOnTriggerCharacters', 'suggestSelection', 'tabCompletion'];
 const unknownOption = Object.values(phaseOfOption).flat().find(name => !options.includes(name));
 if (unknownOption) { throw new Error(`Monaco has no option ${unknownOption}`); }
 
@@ -457,6 +479,9 @@ const ledger = {
 		if (optionDone[name]) { return { name, phase, state: 'ported', here: optionDone[name][0], tests: optionDone[name][1] }; }
 		if (phase === '3') {
 			return { name, phase, state: 'ported', here: 'include/blinky.h', tests: name === 'accessibilityPageSize' ? 'reader_page_test, api_reader_test' : 'api_view_test, api_view_frame_test, wrap_column_test, scroll_test' };
+		}
+		if (optionsOfSuggest.includes(name)) {
+			return { name, phase, state: 'ported', here: 'src/features/completion_session.h', tests: 'completion_session_test, completion_accept_test, completion_session_replay' };
 		}
 		if (phase !== '2b') { return { name, phase, state }; }
 		return { name, phase, state: 'ported', here: 'include/blinky.h', tests: 'api_editor_test, cursor_replay' };
