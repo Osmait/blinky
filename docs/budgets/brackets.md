@@ -28,6 +28,9 @@ that one stay without closing. If there is none, it is unexpected. A bracket ope
 
 So a question takes a time that grows as a logarithm while the brackets that nothing matches are few near each other.
 
+A closing bracket that finds nothing has looked at all the open ones. So a walk remembers, for the last four kinds that
+found nothing, how many of the first open ones are not theirs, and the next one of that kind looks only at the others.
+
 ## When it cannot
 
 In a text of `[0, 1)` and `(a]` by the thousand, or with more than 150 brackets open at once, no branch near the root has
