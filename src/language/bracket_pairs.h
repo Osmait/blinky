@@ -1,0 +1,92 @@
+// The brackets of a document, up to date after each edit and each change of its tokens: which ones
+// there are, in the tree of `bracket_tree.h`. `bracket_find.h`, `bracket_guides.h` and the typing
+// of `edit` ask them. `docs/budgets/brackets.md` says what it holds.
+//
+// The app makes one for each document and gives it to the editors of that document. It follows the
+// text by itself, and the line colours tell it the tokens that they find.
+#pragma once
+
+#include "base/arena.h"
+#include "base/result.h"
+#include "edit/brackets.h"
+#include "edit/colours.h"
+#include "edit/tokens.h"
+#include "language/bracket_tree.h"
+#include "rules/grammar.h"
+#include "text/document.h"
+#include "text/reader.h"
+
+#include <stdbool.h>
+#include <stdint.h>
+
+// Ranges of lines that wait to be read again. With more, the two that are closest are one.
+#define BK_BRACKET_PENDING_MAX 64U
+
+typedef struct bk_bracket_lines {
+    uint32_t first;
+    uint32_t last;
+} bk_bracket_lines;
+
+typedef struct bk_bracket_pairs {
+    bk_bracket_tree tree;
+    const bk_languages *languages;
+    uint32_t text_max;       // Of the brackets of any language, in bytes.
+    uint32_t language;       // `BK_INDEX_NONE`: the text has no brackets.
+    bk_document *document;   // NULL until it is opened.
+    const bk_tokens *tokens; // Where the tokens of its lines come from.
+    uint64_t version_told;   // Of the given tokens, when the app said which ones changed.
+    uint32_t tab_size;
+    uint32_t lines;       // Of the text.
+    uint32_t lines_known; // The first ones, whose brackets are in the tree or waiting.
+    bool is_full;         // The next line has no room.
+    uint32_t lead_tail;   // The least indentation of the known lines after the last item.
+    bk_bracket_lines pending[BK_BRACKET_PENDING_MAX]; // In order.
+    uint32_t pending_count;
+    // The line of the right colours that was read again last, and with which ones.
+    uint32_t fresh_line;
+    uint64_t fresh_epoch;
+    uint64_t fresh_version;
+    uint8_t *line;
+    bk_brackets_index index; // For `bk_brackets_index_set` of each editor.
+    bk_colours_listener listener;
+} bk_bracket_pairs;
+
+/// Over an arena that measures it only counts. `brackets_max` brackets always have room. The
+/// languages have to live longer.
+bk_bracket_pairs bk_bracket_pairs_create(
+    bk_arena *arena, const bk_languages *languages, uint32_t brackets_max);
+
+/// One for each 10 bytes of the text, and 1,000 more.
+uint32_t bk_bracket_pairs_usual(uint64_t text_bytes);
+
+typedef struct bk_bracket_text_of {
+    bk_document *document;
+    uint32_t language;       // Or `BK_INDEX_NONE`.
+    const bk_tokens *tokens; // Of the document. They live until it is closed.
+    uint32_t tab_size;
+} bk_bracket_text_of;
+
+/// Starts to follow a document, without any line known. It does not move from now on. False if the
+/// document has too many followers.
+bk_result bk_bracket_pairs_open(bk_bracket_pairs *pairs, const bk_bracket_text_of *text);
+
+/// Before the document or its colours are destroyed.
+void bk_bracket_pairs_close(bk_bracket_pairs *pairs);
+
+/// Another language, or other tokens for every line. No line is known.
+void bk_bracket_pairs_reset(bk_bracket_pairs *pairs, uint32_t language, const bk_tokens *tokens);
+
+void bk_bracket_pairs_tab_size(bk_bracket_pairs *pairs, uint32_t tab_size);
+
+/// With given tokens: they are those of the text as it is now, and these lines have others. The
+/// ones that an edit touched are read again without being told.
+void bk_bracket_pairs_given(bk_bracket_pairs *pairs, uint32_t line_first, uint32_t line_last);
+
+/// Reads up to `*lines` lines more, and takes them from `*lines`. Whether all of them are known.
+/// If there is no room for the next one, it stays there until the text loses some brackets.
+bool bk_bracket_pairs_run(bk_bracket_pairs *pairs, uint32_t *lines);
+
+/// Every question does it first: the lines that wait are read.
+void bk_bracket_pairs_ready(bk_bracket_pairs *pairs);
+
+bool bk_bracket_pairs_is_complete(const bk_bracket_pairs *pairs);

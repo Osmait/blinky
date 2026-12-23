@@ -25,7 +25,7 @@ bk_bracket_walk bk_bracket_walk_start(bk_bracket_tree *tree) {
     return walk;
 }
 
-uint32_t bk_bracket_open_key(const bk_bracket_walk *walk, uint32_t index) {
+uint32_t bk_bracket_left_key(const bk_bracket_walk *walk, uint32_t index) {
     BK_ASSERT(index < walk->depth);
     const bk_bracket_left *open = &walk->opens[index];
     BK_ASSERT(open->kind != BK_BRACKET_NONE);

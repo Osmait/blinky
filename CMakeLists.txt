@@ -93,6 +93,10 @@ set(blinky_sources
   src/language/bracket_tree.c
   src/language/bracket_rest.c
   src/language/bracket_walk.c
+  src/language/bracket_lead.c
+  src/language/bracket_pairs.c
+  src/language/bracket_typing.c
+  src/language/bracket_find.c
   src/features/diff.c
   src/features/find.c
   src/features/finding.c

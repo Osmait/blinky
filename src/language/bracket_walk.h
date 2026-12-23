@@ -58,4 +58,4 @@ bk_bracket_step bk_bracket_walk_step(const bk_bracket_walk *walk);
 void bk_bracket_walk_over(bk_bracket_walk *walk, const bk_bracket_step *step);
 
 /// The key of an open bracket.
-uint32_t bk_bracket_open_key(const bk_bracket_walk *walk, uint32_t index);
+uint32_t bk_bracket_left_key(const bk_bracket_walk *walk, uint32_t index);

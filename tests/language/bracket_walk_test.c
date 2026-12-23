@@ -64,7 +64,7 @@ static void check_same(const bk_bracket_walk *walk, const slow *expected, bool w
     TEST_CHECK(walk->depth == expected->depth);
     for (uint32_t index = 0; index < walk->depth; index += 1) {
         TEST_CHECK(walk->opens[index].kind == expected->kinds[index]);
-        if (with_keys) TEST_CHECK(bk_bracket_open_key(walk, index) == expected->keys[index]);
+        if (with_keys) TEST_CHECK(bk_bracket_left_key(walk, index) == expected->keys[index]);
     }
 }
 
