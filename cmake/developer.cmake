@@ -361,6 +361,10 @@ else()
   blinky_test(find_replay tests/parity/find_replay.c tests/rules/workshop.c tests/rules/pieces.c
     tools/json/json.c ${app})
   target_include_directories(find_replay PRIVATE tools/json)
+  blinky_test(folds_replay tests/parity/folds_replay.c tests/language/folds_world.c
+    tools/json/json.c ${folds})
+  target_include_directories(folds_replay PRIVATE tools/json)
+  target_link_libraries(folds_replay PRIVATE blinky_grammars)
 
   # What is done of Monaco, and a file that breaks each rule about it.
   blinky_program(ledger tools/ledger/main.c tools/json/json.c)

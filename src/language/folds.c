@@ -354,12 +354,18 @@ bk_result bk_folds_give(bk_folds *folds, uint64_t version, bk_fold_given *ranges
     return BK_OK;
 }
 
-void bk_folds_forget_given(bk_folds *folds) {
+static void folds_look_again(bk_folds *folds) {
     BK_ASSERT(folds->document != NULL);
     BK_ASSERT(folds->options.limit > 0);
     folds->none_version = VERSION_NONE;
     if (folds->origin == BK_FOLDS_GIVEN) folds->origin = BK_FOLDS_NOWHERE;
     folds->is_stale = folds->options.is_enabled;
+}
+
+void bk_folds_forget_given(bk_folds *folds) {
+    // Nobody looks at them.
+    if (!folds->options.uses_given) return;
+    folds_look_again(folds);
 }
 
 // Hidden lines -----------------------------------------------------------------------------------
@@ -468,6 +474,6 @@ void bk_folds_options_set(bk_folds *folds, const bk_folds_options *options) {
         folds_clear(folds);
     } else if (old.uses_given != options->uses_given) {
         folds->is_scanning = false;
-        bk_folds_forget_given(folds);
+        folds_look_again(folds);
     }
 }

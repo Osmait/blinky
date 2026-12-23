@@ -54,7 +54,7 @@ typedef struct bk_indents_limits {
 
 typedef struct bk_indents_rules {
     const bk_languages *languages; // They have to live as long as this. NULL if there are none.
-    uint32_t language;             // `BK_INDEX_NONE` for a plain text.
+    uint32_t language;             // `BK_INDEX_NONE` if it has none.
     uint32_t tab_size;             // At least 1.
 } bk_indents_rules;
 

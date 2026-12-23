@@ -131,7 +131,7 @@ static uint32_t lines_at(const bk_fold_lines *lines, uint32_t at) {
 bool bk_folds_fold(bk_folds *folds, const bk_fold_lines *lines) {
     const bk_fold_list *shown = &folds->shown;
     BK_ASSERT(folds->document != NULL);
-    BK_ASSERT(lines->count > 0);
+    BK_ASSERT(lines->of != NULL || lines->count == 0);
     for (uint32_t at = 0; at < lines->count; at += 1) {
         uint32_t index = bk_fold_list_find(shown, lines_at(lines, at));
         // Who came from below went on, or found an open one.
@@ -221,7 +221,7 @@ static void see_related(bk_folds *folds, uint32_t index) {
 bool bk_folds_set_rest(bk_folds *folds, bool collapses, const bk_fold_lines *lines) {
     const bk_fold_list *shown = &folds->shown;
     BK_ASSERT(folds->document != NULL);
-    BK_ASSERT(lines->count > 0);
+    BK_ASSERT(lines->of != NULL || lines->count == 0);
     for (uint32_t at = 0; at < lines->count; at += 1) {
         const uint32_t index = bk_fold_list_find(shown, lines_at(lines, at));
         if (index != BK_FOLD_NONE && !shown_see(folds, index)) see_related(folds, index);

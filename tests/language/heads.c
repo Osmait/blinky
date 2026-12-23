@@ -19,6 +19,7 @@
 #include <string.h>
 
 #define TEXT_BYTES_MAX (1U << 17U)
+#define WORDS_INDEX 2U // In the list of languages.
 
 static uint8_t text_now[TEXT_BYTES_MAX];
 static app_memory languages_memory;
@@ -26,9 +27,10 @@ static bk_languages *languages;
 
 const bk_languages *heads_languages(void) {
     if (languages != NULL) return languages;
-    const blk_grammar *const grammars[] = {blk_grammar_csharp(), blk_grammar_python()};
+    const blk_grammar *const grammars[] = {
+        blk_grammar_csharp(), blk_grammar_python(), blk_grammar_plaintext()};
     const blk_allocator allocator = app_allocator(&languages_memory);
-    TEST_CHECK(bk_languages_create(&allocator, grammars, 2, &languages) == BK_OK);
+    TEST_CHECK(bk_languages_create(&allocator, grammars, 3, &languages) == BK_OK);
     return languages;
 }
 
@@ -36,8 +38,10 @@ bk_indents_rules heads_rules(uint32_t language, uint32_t tab_size) {
     if (language == HEADS_PLAIN) {
         return (bk_indents_rules){.language = BK_INDEX_NONE, .tab_size = tab_size};
     }
-    return (bk_indents_rules){
-        .languages = heads_languages(), .language = language, .tab_size = tab_size};
+    TEST_CHECK(language <= HEADS_WORDS);
+    return (bk_indents_rules){.languages = heads_languages(),
+        .language = language == HEADS_WORDS ? WORDS_INDEX : language,
+        .tab_size = tab_size};
 }
 
 const uint8_t *heads_text(const bk_document *document, uint32_t *size) {
@@ -67,10 +71,11 @@ static bk_head head_slowly(const bk_indents_rules *rules, const uint8_t *text, u
     }
     if (at == size) return (bk_head){.kind = BK_HEAD_BLANK};
     bk_head head = {.kind = BK_HEAD_TEXT, .depth = depth};
-    if (rules->languages != NULL && starts_with(&text[at], size - at, "#region")) {
+    const bool has_marks = rules->languages != NULL && rules->language != WORDS_INDEX;
+    if (has_marks && starts_with(&text[at], size - at, "#region")) {
         head.kind = BK_HEAD_OPENS;
     }
-    if (rules->languages != NULL && starts_with(&text[at], size - at, "#endregion")) {
+    if (has_marks && starts_with(&text[at], size - at, "#endregion")) {
         head.kind = BK_HEAD_CLOSES;
     }
     return head;

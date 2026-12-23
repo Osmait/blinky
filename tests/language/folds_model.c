@@ -1012,6 +1012,12 @@ static void model_settle(folds_model *self, folds_source *from, const bk_fold_li
         TEST_CHECK(bk_folds_step(&self->folds, lines) == BK_FOLDS_DONE);
         if (pick(from, 2) == 0) return;
     }
+    if (!self->is_stale && !self->options.uses_given) {
+        // Nobody looks at the ranges of the app, so it does not matter that there are others.
+        bk_folds_forget_given(&self->folds);
+        TEST_CHECK(bk_folds_step(&self->folds, lines) == BK_FOLDS_DONE);
+        return;
+    }
     if (self->is_stale && self->has_given && self->options.uses_given && pick(from, 2) == 0) {
         // The ranges that the app gave are still good.
         TEST_CHECK(bk_folds_step(&self->folds, lines) == BK_FOLDS_DONE);

@@ -1,5 +1,6 @@
-// How each line of a text starts, reading all of it, and the two languages that the tests of folds
-// use: C# and Python, which has the same marks and gives blank lines to what is above them.
+// How each line of a text starts, reading all of it, and the languages that the tests of folds use:
+// C#, Python, which has the same marks and gives blank lines to what is above them, and the one of
+// a text without code, which gives them too and has no marks.
 #pragma once
 
 #include "language/indents.h"
@@ -11,8 +12,9 @@
 #define HEADS_CSHARP 0U
 #define HEADS_PYTHON 1U
 #define HEADS_PLAIN 2U // None at all.
+#define HEADS_WORDS 3U // `plaintext`.
 
-/// Both languages. They stay until the end of the program.
+/// The three languages. They stay until the end of the program.
 const bk_languages *heads_languages(void);
 
 bk_indents_rules heads_rules(uint32_t language, uint32_t tab_size);
