@@ -22,8 +22,9 @@ memory on its own, so it was never going to be used here.
 ## What is missing
 
 - `\p{…}` with every property of JavaScript. Today it has the five that the grammars use. The categories can be made from
-  `data/unicode`. The scripts, such as `\p{Script=Greek}`, need `Scripts.txt` and `ScriptExtensions.txt`, which are not in
-  the repository.
+  `data/unicode`. The scripts, such as `\p{Script=Greek}`, need `Scripts.txt` and `ScriptExtensions.txt`, which are
+  in the repository since the same day. The second one says `Grek` and not `Greek`, and JavaScript takes both, so the
+  short names are needed too.
 - `(?i:…)`, and letters without case outside of ASCII, also in a backreference.
 - A match that goes over the pieces of the text, and over many lines.
 

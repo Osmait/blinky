@@ -176,7 +176,8 @@ const byName = [
 	['supports/richEditBrackets.test.ts', /./, '2b', 'own', 'Brackets are found without regular expressions: brackets_test has a model of them'],
 	['core/range.test.ts', /./, '2b', 'own', 'A range is two offsets here, and a selection two places'],
 	['core/lineRange.test.ts', /./, '5a', 'own', 'Lines are two numbers, and a set of them has a bit for each line: diff_moves_test'],
-	['diffing/fixtures.test.ts', /-legacy$/, '5a', 'pending'], // The old algorithm is not here.
+	['diffing/fixtures.test.ts', /-legacy$/, '5a', 'different',
+		'The algorithm before the one of now. The owner left it out on December 22, 2026: docs/DIVERGENCES.md'],
 	['diffing/fixtures.test.ts', /^(test|\$\{folder\}-advanced)$/, '5a', 'ported', 'diff_replay, with parity/recorded/diff.jsonl'],
 	['diffing/fixtures.test.ts', /^all diff algorithms/, '5a', 'ported',
 		'diff_replay checks every answer. The package @vscode/diff, which is the same algorithm again, is not here'],

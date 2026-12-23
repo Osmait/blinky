@@ -269,7 +269,8 @@ about 1,970 in `test` and 1,100 in `contrib`, counted by searching for calls to 
    of Monaco, with its reason). CI fails if
    a row of a closed phase is missing or pending. **Moving a row to *after 1.0* needs the approval of the
    owner**, with its date and reason in the row. It also covers what the editor uses from outside
-   `src/vs/editor`: the undo service, the fuzzy filter of completion, the old diff and the graphemes. [G-L]
+   `src/vs/editor`: the undo service, the fuzzy filter of completion, the diff of `base/common` that ghost text uses, and the
+   graphemes. The old algorithm of the diff editor (`legacy`) is out, as the owner decided on December 22. [G-L]
 3. **Oracle.** A tool runs Monaco, feeds it random sessions and saves what it answers as JSON, **with the tokens
    of each line**. The C tests give the core those same tokens, so a difference in editing is never
    confused with one in Monarch, which has its own tests. They replay without Node or a browser. This finds what
