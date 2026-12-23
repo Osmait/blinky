@@ -389,6 +389,9 @@ else()
   blinky_program(find_bench bench/find.c bench/report.c tests/rules/workshop.c tests/text/app.c
     tests/test.c)
   add_test(NAME find_bench COMMAND find_bench "${PROJECT_SOURCE_DIR}/bench/find.c" 1)
+  blinky_program(folds_bench bench/folds.c bench/report.c tests/text/app.c tests/test.c)
+  target_link_libraries(folds_bench PRIVATE blinky_grammars)
+  add_test(NAME folds_bench COMMAND folds_bench c 1 "${PROJECT_SOURCE_DIR}/bench/colour.c" 1)
   blinky_program(edit_bench bench/edit.c bench/report.c tests/text/app.c tests/test.c)
   target_link_libraries(edit_bench PRIVATE blinky_grammars)
   add_test(NAME edit_bench COMMAND edit_bench c 1 "${PROJECT_SOURCE_DIR}/bench/colour.c" 1)
@@ -398,7 +401,8 @@ else()
   blinky_program(view_bench bench/view.c bench/corpus.c bench/report.c tests/text/app.c tests/test.c)
   add_test(NAME view_bench COMMAND view_bench full mixed 1 app 1)
   add_test(NAME view_bench_line COMMAND view_bench whole han_line 1 plain 1)
-  set_tests_properties(text_bench colour_bench edit_bench monaco_data view_bench view_bench_line
+  set_tests_properties(text_bench colour_bench edit_bench folds_bench monaco_data view_bench
+    view_bench_line
     PROPERTIES TIMEOUT 60
     ENVIRONMENT "${sanitizer_environment}")
 

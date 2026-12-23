@@ -67,16 +67,18 @@ of the ranges after it.
 | The tree over the pages | 500 bytes for each 8 pages at most | The same |
 | The ranges | 45 bytes for each one that there may be, and 31 more for each one of the limit | `bk_folds`, one for each editor |
 | The depths that are open | 12 KiB | The same |
-| What a view hides | 8 bytes for each range | `bk_folding`, one for each view |
+| What a view hides | 16 bytes for each range: what it hid before, and what it hides now | `bk_folding`, one for each view |
 
-With lines of 36 bytes, as the ones of code, and the limit of Monaco (5,000 ranges) with room for 1,000 made by hand:
+With the code of `src/`, which has lines of 44 bytes, and the limit of Monaco (5,000 ranges) with room for 1,000 made by
+hand, `bench/folds.c` counts:
 
 | | 1 MiB | 10 MiB | 100 MiB |
 | --- | --- | --- | --- |
-| Lines | 29,000 | 290,000 | 2,900,000 |
-| How they start, reserved | 0.15 MiB | 1.2 MiB | 12 MiB |
-| How they start, touched | 0.08 MiB | 0.6 MiB | 6 MiB |
-| Ranges | 0.4 MiB | 0.4 MiB | 0.4 MiB |
+| Lines | 23,800 | 238,000 | 2,378,000 |
+| How they start, reserved, with room for 10,000 lines more | 0.22 MiB | 1.06 MiB | 9.5 MiB |
+| Of that, the pages in use after reading everything | 0.05 MiB | 0.46 MiB | 4.5 MiB |
+| Ranges | 0.44 MiB | 0.44 MiB | 0.44 MiB |
+| What a view hides | 0.09 MiB | 0.09 MiB | 0.09 MiB |
 
 Everything is reserved when each object is created. The app chooses how many lines and how many ranges.
 
@@ -90,17 +92,41 @@ The text never notices, and the answers say what is missing:
 | The limit of ranges | The deepest ones are left out, as in Monaco, and the answer says how many there were |
 | The ranges made by hand, or that stay folded without a range of their own | The last ones are left out, and are counted |
 | The depths, 1,024 | What is deeper has no folds |
+| The lines that a guide may read, 1,024, while the text is not known | It is as far as is known, and the answer says so |
 
 ## Time
 
 A key that does not change how its line starts: a search in the tree and the blanks of one line. Enter: the same, half a
-page moved, and the numbers of the ranges below. The rest are steps of the app. `bench/folds.c` measures all of them.
+page moved, and the numbers of the ranges below. The rest are steps of the app. A mark that starts with `^`, as nearly
+all of them, is only looked for at the start of the line.
+
+`bench/folds.c` measures all of them. These figures are provisional: the median of five runs, the 22nd of December of
+2026, while other work was using the computer.
+
+| p99 | 1 MiB | 10 MiB | 100 MiB |
+| --- | --- | --- | --- |
+| A letter in the text alone | 1.4 us | 1.4 us | 1.6 us |
+| A letter, with the folds and what a view hides | 5.2 us | 5.7 us | 6.6 us |
+| A blank before a line | 6.1 us | 6.6 us | 8.0 us |
+| Enter | 12 us | 12 us | 13 us |
+| Enter, with everything folded | 17 us | 23 us | 20 us |
+| The guides of 100 lines, and the active one | 3.1 us | 3.1 us | 4.2 us |
+| A step that reads 1,024 lines | 0.21 ms | 0.20 ms | 0.20 ms |
+| A step that finds ranges in 16,384 lines | 0.09 ms | 0.10 ms | 0.10 ms |
+| All the steps that read, once | 4.6 ms | 40 ms | 425 ms |
+| All the steps that find ranges, after each change | 0.2 ms | 1.2 ms | 13 ms |
+| Folding all of them, and hiding it (p50) | 3.1 ms | 12 ms | 12 ms |
+
+The last one is 5,000 changes of the projection, one for each range. If it has to be faster, the projection needs a way to
+hide many ranges at once.
 
 ## How it is checked
 
 - `indents`: against a list that reads every line of the text again, with random edits, in a test and in a fuzzer.
 - `folds`: against a model that keeps places of the text and finds the ranges as Monaco writes it, with all the ranges in
   a list, in a test and in a fuzzer.
+- `guides`: against the loops of Monaco, over all the lines.
+- `view/folding`: against the lines that a fold hides, one by one, with random edits.
 - `oracle/folds.mjs` runs the controller, the model and the actions of Monaco with random texts, languages, edits,
   commands and selections. Some sessions are in `parity/recorded/folds.jsonl`, with the tests of Monaco, and any other
   number of them can be played and thrown away.
