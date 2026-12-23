@@ -108,12 +108,46 @@ state(find_none.txt "one" "${find}two" "Find two   No results   Aa ab .* AB")
 state(find_wrong.txt "one" "${find}${escape}r(" "Find (   Wrong pattern   Aa ab [.*] AB")
 # Escape closes it, with the cursor at the match.
 state(find_close.txt "one two" "${find}two${escape}" "${FOLDER}/find_close.txt    1:8")
+# Escape and then Alt with a letter come together when the example was busy: they are still two keys.
+drive(find_escapes.txt "one two" "${find}two${escape}${escape}fx${save}${quit}" "one x")
 # Replace one, all of them with a pattern, and undo all of it at once.
 drive(replace.txt "a b a b" "${replace}x${tab}b${tab}${enter}${enter}${save}${quit}" "a x a x")
 drive(replace_all.txt "a1 b22\nc333" "${find}${escape}r([a-z])(\\d+)${tab}$2$1${escape}a${save}${quit}" "1a 22b\n333c")
 drive(replace_undo.txt "a1 b22" "${find}${escape}r\\d+${tab}x${escape}a${undo}${save}${quit}" "a1 b22")
+# Going from find to replace keeps what was written, and not the match that is selected.
+drive(replace_keeps.txt "two tao\ntwo" "${find}${escape}rt.o${replace}x${escape}a${save}${quit}" "x x\nx")
 # Every match gets a cursor. Then the keys are of the text again.
 drive(find_all.txt "a b a b" "${find}b${escape}${enter}x${save}${quit}" "a x a x")
+elseif(PART STREQUAL "saving")
+# The file that a link names is the one that changes, and the link stays.
+file(MAKE_DIRECTORY "${FOLDER}/real")
+file(WRITE "${FOLDER}/real/linked.txt" "a")
+file(REMOVE "${FOLDER}/link.txt")
+file(CREATE_LINK "real/linked.txt" "${FOLDER}/link.txt" SYMBOLIC)
+drive(link.txt "a" "b${save}${quit}" "ba")
+if(NOT IS_SYMLINK "${FOLDER}/link.txt")
+  message(FATAL_ERROR "link.txt: saving put a file in the place of the link")
+endif()
+# A file that cannot be written stays as it is, and the example says why. Its permissions stay too.
+set(file "${FOLDER}/kept.txt")
+file(REMOVE "${file}")
+file(WRITE "${file}" "a")
+file(CHMOD "${file}" PERMISSIONS OWNER_READ)
+file(WRITE "${file}.keys" "b${save}")
+execute_process(COMMAND "${PROGRAM}" --show 200x5 "${file}" INPUT_FILE "${file}.keys"
+  OUTPUT_VARIABLE screen RESULT_VARIABLE result TIMEOUT 20)
+file(READ "${file}" saved)
+if(NOT result EQUAL 0 OR NOT saved STREQUAL "a" OR NOT screen MATCHES "Cannot save: ")
+  message(FATAL_ERROR "kept.txt: it has \"${saved}\", and the screen is\n${screen}")
+endif()
+drive(private.txt "a" "b${save}${quit}" "ba")
+file(CHMOD "${FOLDER}/private.txt" PERMISSIONS OWNER_READ OWNER_WRITE)
+execute_process(COMMAND "${PROGRAM}" "${FOLDER}/private.txt" INPUT_FILE "${FOLDER}/private.txt.keys"
+  OUTPUT_QUIET COMMAND_ERROR_IS_FATAL ANY)
+execute_process(COMMAND ls -l "${FOLDER}/private.txt" OUTPUT_VARIABLE listed COMMAND_ERROR_IS_FATAL ANY)
+if(NOT listed MATCHES "^-rw------- ")
+  message(FATAL_ERROR "private.txt: others can read it now: ${listed}")
+endif()
 elseif(PART STREQUAL "helping")
   # The server of `tests/lsp/pretend_server.c`, which always says the same.
   set(server --server "${SERVER}")

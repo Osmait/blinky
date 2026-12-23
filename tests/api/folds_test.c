@@ -114,6 +114,29 @@ static void what_folds_goes_out_of_the_view(void) {
     world_close(&self);
 }
 
+// An app paints between an edit and the steps that look for the folds again.
+static void what_an_edit_leaves_until_the_steps(void) {
+    static folds_world self;
+    world_open(&self, text, 0);
+    (void)steps_run(self.folds);
+    // Lines 1 to 3 are one now, so their fold has one line and hides none.
+    const blk_edit edit = {.start = 4, .end = 11};
+    const blk_command command = {.size = sizeof(command), .edits = &edit, .count = 1};
+    TEST_CHECK(blk_document_edit(self.world.document, &command, NULL) == BLK_OK);
+    TEST_CHECK(info_of(&self).is_stale == 1);
+    blk_fold fold;
+    TEST_CHECK(blk_folds_get(self.folds, 1, &fold) == BLK_OK);
+    TEST_CHECK(fold.start_line == 1 && fold.end_line == 1);
+    TEST_CHECK(blk_folds_get(self.folds, 0, &fold) == BLK_OK);
+    TEST_CHECK(fold.start_line == 0 && fold.end_line == 2);
+    (void)steps_run(self.folds);
+    for (uint32_t at = 0; at < info_of(&self).count; at += 1) {
+        TEST_CHECK(blk_folds_get(self.folds, at, &fold) == BLK_OK);
+        TEST_CHECK(fold.start_line < fold.end_line);
+    }
+    world_close(&self);
+}
+
 static void a_view_that_comes_and_goes(void) {
     static folds_world self;
     world_open(&self, text, 0);
@@ -306,6 +329,7 @@ static void what_is_wrong(void) {
 int main(void) {
     static const test_case cases[] = {
         TEST_CASE(what_folds_goes_out_of_the_view),
+        TEST_CASE(what_an_edit_leaves_until_the_steps),
         TEST_CASE(a_view_that_comes_and_goes),
         TEST_CASE(edits_and_steps),
         TEST_CASE(ranges_of_the_app),

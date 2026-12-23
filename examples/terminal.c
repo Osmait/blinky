@@ -456,10 +456,11 @@ static void folds_run(app *self, uint32_t kind) {
     (void)blk_folds_do(self->folds, &command);
 }
 
-// The fold that starts in a line. False if there is none.
+// The fold that starts in a line. False if there is none, or if an edit left it with only that one.
 static bool fold_of(const app *self, uint32_t line, blk_fold *fold) {
     const uint32_t at = blk_folds_from(self->folds, line);
-    return blk_folds_get(self->folds, at, fold) == BLK_OK && fold->start_line == line;
+    if (blk_folds_get(self->folds, at, fold) != BLK_OK) return false;
+    return fold->start_line == line && fold->end_line > line;
 }
 
 // Find and replace -------------------------------------------------------------------------------
@@ -612,7 +613,8 @@ static void find_alt(app *self, uint8_t letter) {
 static bool find_control(app *self, uint8_t key) {
     find_box *box = &self->find;
     if (key == 0x06 || key == 0x12) {
-        find_open(self, key == 0x12 ? 1U : 0U, true);
+        // As in Monaco, going on to replace keeps what the box has.
+        find_open(self, key == 0x12 ? 1U : 0U, key == 0x06 || !box->is_open);
         return true;
     }
     if (!box->is_open) return false;
@@ -1609,34 +1611,55 @@ static bool file_read(const char *path, bytes *into) {
     return true;
 }
 
-// Writes beside the file, and then puts it in its place.
-static void file_save(app *self) {
-    char temporary[4096];
-    (void)snprintf(temporary, sizeof(temporary), "%s.blinky-save", self->path);
-    const int file = open(temporary, O_WRONLY | O_CREAT | O_TRUNC, 0644);
-    if (file < 0) {
-        (void)snprintf(self->message, sizeof(self->message), "Cannot save: %s", strerror(errno));
-        return;
-    }
-    blk_document_info info = {.size = sizeof(info)};
-    (void)blk_document_info_get(self->document, &info);
+static bool text_write(const app *self, int file, const blk_document_info *info) {
     blk_save save = {.size = sizeof(save),
-        .newline = info.newline,
-        .flags = info.has_mark != 0 ? BLK_SAVE_MARK : 0U};
+        .newline = info->newline,
+        .flags = info->has_mark != 0 ? BLK_SAVE_MARK : 0U};
     static uint8_t buffer[65536];
-    bool is_good = true;
     for (;;) {
         uint64_t count = 0;
         if (blk_text_save(app_text(self), &save, buffer, sizeof(buffer), &count) != BLK_OK) break;
-        if (count == 0) break;
-        if (write(file, buffer, (size_t)count) != (ssize_t)count) is_good = false;
+        if (count == 0) return true;
+        if (write(file, buffer, (size_t)count) != (ssize_t)count) break;
     }
-    if (close(file) != 0) is_good = false;
+    return false;
+}
+
+// Writes beside the file, and then puts it in its place. That would also take the place of a file
+// that nobody may write, so it asks before.
+static bool file_replace(const app *self, const char *path, const blk_document_info *info) {
+    char temporary[4096];
+    const int length = snprintf(temporary, sizeof(temporary), "%s.blinky-save", path);
+    if (length < 0 || (size_t)length >= sizeof(temporary)) {
+        errno = ENAMETOOLONG;
+        return false;
+    }
     struct stat old;
-    if (is_good && stat(self->path, &old) == 0) (void)chmod(temporary, old.st_mode & 07777U);
-    if (!is_good || rename(temporary, self->path) != 0) {
-        (void)snprintf(self->message, sizeof(self->message), "Cannot save: %s", strerror(errno));
-        (void)unlink(temporary);
+    const bool is_new = stat(path, &old) != 0;
+    if (!is_new && access(path, W_OK) != 0) return false;
+    // Nobody else reads it until it has the permissions of the old one.
+    const int file = open(temporary, O_WRONLY | O_CREAT | O_TRUNC, is_new ? 0666 : 0600);
+    if (file < 0) return false;
+    bool is_good = text_write(self, file, info);
+    if (is_good && !is_new) is_good = fchmod(file, old.st_mode & 07777U) == 0;
+    if (close(file) != 0) is_good = false;
+    if (is_good && rename(temporary, path) == 0) return true;
+    const int error = errno;
+    (void)unlink(temporary);
+    errno = error;
+    return false;
+}
+
+static void file_save(app *self) {
+    blk_document_info info = {.size = sizeof(info)};
+    (void)blk_document_info_get(self->document, &info);
+    // The file that a link names, and not the link. There is none when the file is new.
+    char *real = realpath(self->path, NULL);
+    const bool is_good = file_replace(self, real != NULL ? real : self->path, &info);
+    const int error = errno;
+    free(real);
+    if (!is_good) {
+        (void)snprintf(self->message, sizeof(self->message), "Cannot save: %s", strerror(error));
         return;
     }
     self->saved_content = info.content;
@@ -2031,8 +2054,8 @@ static uint64_t key(app *self, const uint8_t *in, uint64_t count, bool is_last) 
     if (self->is_pasting) return key_pasted(self, in, count, is_last);
     const uint8_t first = in[0];
     if (first == 0x1BU) {
-        if (count == 1U) {
-            if (!is_last) return 0;
+        if (count == 1U && !is_last) return 0;
+        if (count == 1U || in[1] == 0x1BU) { // Another escape starts the next key.
             key_escape(self);
             return 1;
         }

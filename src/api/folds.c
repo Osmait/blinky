@@ -513,7 +513,9 @@ blk_result blk_folds_get(const blk_folds *folds, uint32_t at, blk_fold *fold) {
     BK_ASSERT(fold != NULL);
     if (at >= self->folds.shown.count) return BLK_INVALID;
     const bk_fold_range range = bk_fold_list_at(&self->folds.shown, at);
-    BK_ASSERT(range.start_line < range.end_line);
+    // An edit may have left it with one line, until the steps look for them again.
+    BK_ASSERT(range.start_line <= range.end_line);
+    BK_ASSERT(range.start_line < range.end_line || self->folds.is_stale);
     *fold = (blk_fold){.start_line = range.start_line,
         .end_line = range.end_line,
         .kind = range.kind,

@@ -87,6 +87,26 @@ static uint32_t lines_of(const world *self) {
     return (uint32_t)lines;
 }
 
+// What an app may read at any moment, also between an edit and the steps that look for the folds
+// again. An edit may leave one with a single line, and two that start in the same one.
+static void folds_check(world *self) {
+    const blk_folds_info info = info_of(self);
+    const uint32_t lines = lines_of(self);
+    uint32_t last = 0;
+    for (uint32_t at = 0; at < info.count; at += 1) {
+        blk_fold fold;
+        TEST_CHECK(blk_folds_get(self->folds, at, &fold) == BLK_OK);
+        TEST_CHECK(fold.start_line <= fold.end_line && fold.end_line < lines);
+        TEST_CHECK(fold.start_line >= last);
+        TEST_CHECK(info.is_stale == 1 || fold.start_line < fold.end_line);
+        const uint32_t from = blk_folds_from(self->folds, fold.start_line);
+        TEST_CHECK(from <= at && (info.is_stale == 1 || from == at));
+        last = fold.start_line;
+    }
+    blk_fold none;
+    TEST_CHECK(blk_folds_get(self->folds, info.count, &none) == BLK_INVALID);
+}
+
 // The lines that are hidden, from the ranges that are folded.
 static void hidden_check(world *self) {
     static bool hidden[LINES_MAX];
@@ -447,6 +467,7 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
         if (which == 10) act_view(&self);
         if (which == 11) act_rules(&self);
         if (which >= 12) act_text(&self);
+        folds_check(&self);
     }
     world_close(&self);
     TEST_CHECK(memory.alive == 0);

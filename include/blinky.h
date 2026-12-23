@@ -2113,7 +2113,9 @@ typedef struct blk_fold {
     uint32_t is_collapsed;
 } blk_fold;
 
-// They are in order of their first line, and no two have the same one.
+// They are in order of their first line, and no two have the same one. Each one hides some line.
+// Only while `is_stale` they are as an edit left them: one may have a single line, which hides
+// nothing, or start where another one does.
 blk_result blk_folds_get(const blk_folds *folds, uint32_t at, blk_fold *fold);
 // The number of the first one that starts at a line or after it, or how many there are. For the
 // arrows of the rows on the screen.
