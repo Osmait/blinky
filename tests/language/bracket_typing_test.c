@@ -89,7 +89,34 @@ static void what_it_does_not_know(void) {
     bracket_world_close(&self);
 }
 
+// The tokens of the app are of now, but it did not say yet which lines have others.
+static void given_tokens_that_nobody_told(void) {
+    bracket_world_open(&self, "()", 100);
+    static const bk_token plain = {
+        .start = 0, .language = 0, .kind = BK_CODE_PLAIN, .has_brackets = true};
+    static const uint32_t line_first[2] = {0, 1};
+    self.editor.tokens = (bk_tokens){.source = BK_TOKENS_GIVEN,
+        .version = self.document->version,
+        .tokens = &plain,
+        .line_first = line_first,
+        .lines_count = 1,
+        .is_complete = true};
+    bk_bracket_pairs_reset(&self.pairs, 0, &self.editor.tokens);
+    TEST_CHECK(bracket_world_run(&self));
+    uint64_t open = 99;
+    TEST_CHECK(open_of(")", 1, &open) == BK_BRACKETS_YES && open == 0);
+    app_edit(self.document, 1, 1, " ");
+    self.editor.tokens.version = self.document->version;
+    TEST_CHECK(open_of(")", 1, &open) == BK_BRACKETS_UNKNOWN);
+    TEST_CHECK(unmatched_after("(", 0) == BK_BRACKETS_UNKNOWN);
+    bk_bracket_pairs_given(&self.pairs, 0, 0);
+    TEST_CHECK(open_of(")", 1, &open) == BK_BRACKETS_YES && open == 0);
+    TEST_CHECK(unmatched_after("(", 0) == BK_BRACKETS_NO);
+    bracket_world_close(&self);
+}
+
 int main(void) {
-    const test_case cases[] = {TEST_CASE(what_typing_asks), TEST_CASE(what_it_does_not_know)};
+    const test_case cases[] = {TEST_CASE(what_typing_asks), TEST_CASE(what_it_does_not_know),
+        TEST_CASE(given_tokens_that_nobody_told)};
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

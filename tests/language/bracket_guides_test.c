@@ -8,6 +8,7 @@
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
+#include <string.h>
 
 static bracket_world self;
 
@@ -109,6 +110,32 @@ static void a_pair_in_one_line(void) {
     bracket_world_close(&self);
 }
 
+// The lines inside of the pair start with tabs, and there are so many that the tree remembers their
+// indentation.
+static void another_tab_size(void) {
+    static char text[2000];
+    static const char ends[] = "            {\n";
+    static const char line[] = "\t()\n";
+    memcpy(text, ends, sizeof(ends) - 1U);
+    uint32_t size = sizeof(ends) - 1U;
+    for (uint32_t index = 0; index < 300U; index += 1) {
+        memcpy(&text[size], line, sizeof(line) - 1U);
+        size += sizeof(line) - 1U;
+    }
+    memcpy(&text[size], "            }", 14);
+    bracket_world_open(&self, text, 1000);
+    TEST_CHECK(bracket_world_run(&self));
+    bk_bracket_guides_options options = all;
+    options.line_last = 1;
+    options.across = BK_BRACKET_ACROSS_NONE;
+    const expected_guide four = {0, 5, false, false, false};
+    guides_are(&options, &four, 1);
+    bk_bracket_pairs_tab_size(&self.pairs, 8);
+    const expected_guide eight = {0, 9, false, false, false};
+    guides_are(&options, &eight, 1);
+    bracket_world_close(&self);
+}
+
 static void without_room_it_says_so(void) {
     open_text("{\n{\n{\n}\n}\n}");
     bk_bracket_pair pairs[3];
@@ -131,6 +158,7 @@ static void without_room_it_says_so(void) {
 
 int main(void) {
     const test_case cases[] = {TEST_CASE(the_shapes_of_a_pair), TEST_CASE(only_the_active_one),
-        TEST_CASE(a_pair_in_one_line), TEST_CASE(without_room_it_says_so)};
+        TEST_CASE(a_pair_in_one_line), TEST_CASE(another_tab_size),
+        TEST_CASE(without_room_it_says_so)};
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

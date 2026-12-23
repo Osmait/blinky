@@ -124,11 +124,45 @@ static void removing_with_two_cursors(void) {
 
 // What the first one takes out makes a comment of the rest, and the second one sees it.
 static void removing_what_changes_the_colours(void) {
-    open_text("/(*) (b)");
-    const bk_selection two[] = {{at(1), at(1)}, {at(8), at(8)}};
+    open_text("/(*)\n(b)");
+    const bk_spot below = {.line = {1}, .column = 3};
+    const bk_selection two[] = {{at(1), at(1)}, {below, below}};
     TEST_CHECK(bk_editor_select(&self.editor, two, 2).result == BK_OK);
     TEST_CHECK(run(BK_BRACKET_REMOVE).result == BK_OK);
-    text_is("/* (b)");
+    text_is("/*\n(b)");
+    bracket_world_close(&self);
+}
+
+static void type_letter(const char *letter) {
+    const bk_do type = {
+        .kind = BK_DO_TYPE, .is_keyboard = true, .text = (const uint8_t *)letter, .text_bytes = 1};
+    TEST_CHECK(bk_editor_do(&self.editor, &type).result == BK_OK);
+}
+
+// What was typed before it and after it is not of its group of undo.
+static void removing_has_its_own_undo(void) {
+    open_text("((a))");
+    put(2, 2);
+    type_letter("x");
+    TEST_CHECK(run(BK_BRACKET_REMOVE).result == BK_OK);
+    TEST_CHECK(run(BK_BRACKET_REMOVE).result == BK_OK);
+    type_letter("y");
+    text_is("xya");
+    const char *const before[] = {"xa", "(xa)", "((xa))", "((a))"};
+    for (uint32_t index = 0; index < 4U; index += 1) {
+        const bk_do undo = {.kind = BK_DO_UNDO};
+        TEST_CHECK(bk_editor_do(&self.editor, &undo).result == BK_OK);
+        text_is(before[index]);
+    }
+    // An edit of the app just after it goes to a group of its own too.
+    TEST_CHECK(run(BK_BRACKET_REMOVE).result == BK_OK);
+    const blk_edit edit = {.start = 0, .end = 0, .text = (const uint8_t *)"z", .text_bytes = 1};
+    const bk_do edits = {.kind = BK_DO_EDITS, .edits = &edit, .edits_count = 1};
+    TEST_CHECK(bk_editor_do(&self.editor, &edits).result == BK_OK);
+    text_is("z(a)");
+    const bk_do undo = {.kind = BK_DO_UNDO};
+    TEST_CHECK(bk_editor_do(&self.editor, &undo).result == BK_OK);
+    text_is("(a)");
     bracket_world_close(&self);
 }
 
@@ -185,6 +219,6 @@ static void with_many_cursors(void) {
 int main(void) {
     const test_case cases[] = {TEST_CASE(jumping), TEST_CASE(selecting), TEST_CASE(removing),
         TEST_CASE(removing_with_two_cursors), TEST_CASE(removing_what_changes_the_colours),
-        TEST_CASE(showing), TEST_CASE(with_many_cursors)};
+        TEST_CASE(removing_has_its_own_undo), TEST_CASE(showing), TEST_CASE(with_many_cursors)};
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

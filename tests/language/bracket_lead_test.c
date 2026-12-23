@@ -88,7 +88,33 @@ static void every_range_as_line_by_line(void) {
     bracket_world_close(&self);
 }
 
+// The nodes that are whole inside of a range answer without reading their lines: with a text where
+// only the lines of the middle are others, the answer is still what the tree knew.
+static void only_the_ends_are_read(void) {
+    static char text[40000];
+    uint32_t size = 0;
+    for (uint32_t line = 0; line < 2000U; line += 1) {
+        memcpy(&text[size], "      (a)\n", 10);
+        size += 10U;
+    }
+    bracket_world_open(&self, text, 8000);
+    TEST_CHECK(bracket_world_run(&self));
+    lead_check(0, 1999);
+    for (uint32_t line = 300; line < 1700U; line += 1) memcpy(&text[line * 10U], "a", 1);
+    app_memory memory = {.allocations = 0};
+    bk_document *other = app_document(&memory, text, 100000);
+    const bk_reader reader = bk_document_reader(other);
+    const bk_bracket_lead_text read = {.reader = &reader, .tab_size = 4};
+    for (uint32_t line = 1; line < 200U; line += 1) {
+        TEST_CHECK(bk_bracket_lead_between(
+                       &self.pairs.tree, &read, (line * 10U) + 1U, 19901U - (line * 10U)) == 6);
+    }
+    TEST_CHECK(bk_document_destroy(other) == BK_OK);
+    bracket_world_close(&self);
+}
+
 int main(void) {
-    const test_case cases[] = {TEST_CASE(spaces_and_tabs), TEST_CASE(every_range_as_line_by_line)};
+    const test_case cases[] = {TEST_CASE(spaces_and_tabs), TEST_CASE(every_range_as_line_by_line),
+        TEST_CASE(only_the_ends_are_read)};
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }
