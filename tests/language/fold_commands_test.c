@@ -81,6 +81,18 @@ static void test_what_has_no_room_is_said(void) {
     folds_world_close(&world);
 }
 
+// Monaco reads past its last range there, and goes to the first line.
+static void test_nothing_comes_after_the_last_range(void) {
+    folds_world world;
+    folds_world_open(&world, "a\n b\n  c\n d\ne", &usual);
+    folds_world_settle(&world);
+    folds_world_check(&world, "0-3 1-2");
+    TEST_CHECK(bk_folds_next_line(&world.folds, 0) == BK_FOLD_NONE);
+    TEST_CHECK(bk_folds_next_line(&world.folds, 1) == BK_FOLD_NONE);
+    TEST_CHECK(bk_folds_next_line(&world.folds, 2) == BK_FOLD_NONE);
+    folds_world_close(&world);
+}
+
 static void test_without_folds_nothing_happens(void) {
     folds_world world;
     folds_world_open(&world, text, &usual);
@@ -113,6 +125,7 @@ int main(void) {
         TEST_CASE(test_the_smallest_open_one_folds),
         TEST_CASE(test_a_range_by_hand_wins),
         TEST_CASE(test_what_has_no_room_is_said),
+        TEST_CASE(test_nothing_comes_after_the_last_range),
         TEST_CASE(test_without_folds_nothing_happens),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));

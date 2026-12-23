@@ -263,6 +263,17 @@ const byName = [
 	['multicursor.test.ts', /^a selection session does not survive replacing/, '2b', 'own', 'An editor has one document all its life'],
 	['multicursor.test.ts', /^Find regex select-all/, '5a', 'pending'],
 	['multicursor.test.ts', /highlight/i, '4', 'pending'],
+
+	['indentRangeProvider.test.ts', /^Markers with stateful flags$/, '4', 'own',
+		'A pattern has no state here, and each language says whether its marks have capitals'],
+	['folding/test/browser/indentRangeProvider.test.ts', /./, '4', 'ported', 'By hand in tests/language/fold_monaco_test.c'],
+	['folding/test/browser/indentFold.test.ts', /./, '4', 'ported', 'By hand in tests/language/fold_monaco_test.c'],
+	['folding/test/browser/syntaxFold.test.ts', /./, '4', 'ported', 'By hand in tests/language/fold_monaco_test.c'],
+	['folding/test/browser/foldingRanges.test.ts', /./, '4', 'ported', 'By hand in tests/language/fold_monaco_test.c'],
+	['folding/test/browser/foldingModel.test.ts', /./, '4', 'ported', 'By hand in tests/language/fold_monaco_test.c'],
+	['folding/test/browser/hiddenRangeModel.test.ts', /./, '4', 'ported', 'By hand in tests/language/fold_monaco_test.c'],
+	['model/textModelWithTokens.test.ts', /^(getLineIndentGuide |tweaks - |issue #(8425|8952|11892|12398|49173)\b)/, '4', 'ported',
+		'By hand in tests/language/guides_monaco_test.c'],
 ];
 
 function placeByName(file, name) {
@@ -356,6 +367,7 @@ const done = {
 	clipboard: ['src/edit/paste.h', 'paste_test, cursor_replay'],
 	comment: ['src/edit/comments.h', 'comments_test, cursor_replay'],
 	cursorUndo: ['src/edit/cursor_undo.h', 'cursor_undo_test, cursor_replay'],
+	folding: ['src/language/folds.h', 'fold*_test, folding_test, folds_replay'],
 	dnd: ['src/edit/drop.h', 'drop_test, cursor_replay'],
 	inPlaceReplace: ['src/edit/value.h', 'value_test, next_value_test, cursor_replay'],
 	indentation: ['src/edit/indentation.h', 'indentation_test, indent_test, cursor_replay'],
@@ -392,7 +404,7 @@ const phaseOfOption = {
 		'wordWrapOverride1', 'wordWrapOverride2', 'wrapOnEscapedLineFeeds', 'wrappingIndent', 'wrappingInfo', 'wrappingStrategy'],
 	'4': ['bracketPairColorization', 'colorDecorators', 'colorDecoratorsLimit', 'defaultColorDecorators', 'doubleClickSelectsBlock', 'folding', 'foldingImportsByDefault',
 		'foldingMaximumRegions', 'foldingStrategy', 'guides', 'links', 'matchBrackets', 'occurrencesHighlight', 'selectionHighlight',
-		'selectionHighlightMaxLength', 'selectionHighlightMultiline', 'smartSelect', 'stickyScroll', 'unicodeHighlighting'],
+		'selectionHighlightMaxLength', 'selectionHighlightMultiline', 'smartSelect', 'stickyScroll', 'unfoldOnClickAfterEndOfLine', 'unicodeHighlighting'],
 	'5a': ['find'],
 	'5b': ['acceptSuggestionOnCommitCharacter', 'acceptSuggestionOnEnter', 'codeLens', 'formatOnPaste', 'formatOnType', 'gotoLocation',
 		'inlayHints', 'inlineSuggest', 'lightbulb', 'occurrencesHighlightFromAllProviders', 'parameterHints', 'quickSuggestions', 'renameOnType',
@@ -400,6 +412,9 @@ const phaseOfOption = {
 };
 // Every option of 2b is a setting of the editor, or something that the app decides to call, and the ones of 3 are settings of the view.
 // The app writes the numbers of the lines, and decides whether to add rows with their own height.
+// The ones of phase 4 that are here.
+const optionDone = Object.fromEntries(['folding', 'foldingImportsByDefault', 'foldingMaximumRegions', 'foldingStrategy',
+	'unfoldOnClickAfterEndOfLine'].map(name => [name, ['src/language/folds.h', 'folds_test, folds_replay']]));
 const optionDifferent = { wordSegmenterLocales: 'Words of languages without spaces: docs/DIVERGENCES.md' };
 const unknownOption = Object.values(phaseOfOption).flat().find(name => !options.includes(name));
 if (unknownOption) { throw new Error(`Monaco has no option ${unknownOption}`); }
@@ -412,6 +427,7 @@ const ledger = {
 	options: options.map(name => {
 		const [phase, state] = placed(Object.keys(phaseOfOption).find(each => phaseOfOption[each].includes(name)) ?? 'app');
 		if (optionDifferent[name]) { return { name, phase, state: 'different', why: optionDifferent[name] }; }
+		if (optionDone[name]) { return { name, phase, state: 'ported', here: optionDone[name][0], tests: optionDone[name][1] }; }
 		if (phase === '3') {
 			return { name, phase, state: 'ported', here: 'include/blinky.h', tests: name === 'accessibilityPageSize' ? 'reader_page_test, api_reader_test' : 'api_view_test, api_view_frame_test, wrap_column_test, scroll_test' };
 		}
