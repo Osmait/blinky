@@ -20,6 +20,7 @@ what runs Monaco is here too. The part in C is in `bench/`, with the one of Blin
 | `find.mjs` | Apart from the rest: how fast V8 finds a pattern, for `bench/find.c` |
 | `server.mjs` | Gives the page Monaco as it was compiled, the grammar and the data |
 | `../../bench/monaco.c` | Writes the texts, the edits and the places that Blinky is measured with |
+| `../../bench/scenarios.c` | The same scenarios with Blinky, through its public API |
 
 ```sh
 export CHROMIUM=$(ls ~/.cache/ms-playwright/chromium_headless_shell-1255/*/chrome-headless-shell)
@@ -223,7 +224,9 @@ Each one has what the harness does until it is answered.
 
 ## What it does not say
 
-- Nothing about Blinky. Its side needs a program with the same scenarios, when its view, folds and brackets are ready.
+- What Blinky takes. That is `bench/scenarios.c`, with the same texts, places and steps. Of the functions above it does not have
+  yet the sticky scroll, the links, the marks of Unicode, the colour boxes, and the words and selections like this one. Its
+  figures have to say so while they are missing. It gives a frame and paints nothing.
 - Nothing about the Monaco that people install, which is joined in one file with shorter names. It should run the same once it is
   loaded, and loading it is not measured. Nobody has checked it.
 - Nothing about a screen: this Chromium has no window, and it paints with the processor.

@@ -213,13 +213,6 @@ uint32_t bk_bracket_kind_of(const bk_languages *languages, uint32_t language, ui
     return bracket_kinds_find(kinds, &kinds->lists[language], name);
 }
 
-bool bk_bracket_closes(const bk_bracket_kind *close, const bk_bracket_kind *open) {
-    BK_ASSERT(close->is_close);
-    BK_ASSERT(open->index < BK_BRACKET_KINDS_MAX);
-    if (close->language != open->language) return false;
-    return ((close->opens[open->index / 64U] >> (open->index % 64U)) & 1U) != 0;
-}
-
 bool bk_bracket_closes_coloured(const bk_bracket_kind *close, const bk_bracket_kind *open) {
     BK_ASSERT(close->is_close);
     BK_ASSERT(open->index < BK_BRACKET_KINDS_MAX);

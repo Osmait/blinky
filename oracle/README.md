@@ -40,6 +40,9 @@ JavaScript: it reads what is written in that language.
 | `frames.mjs` | Writes `parity/recorded/frames.jsonl`: what the view of Monaco paints in each row, with wrapping, hidden lines, hints, decorations and selections |
 | `view-sessions.mjs` | Writes `parity/recorded/view-sessions.jsonl`: where the cursors go in random sessions with wrapping, hidden lines and hints |
 | `brackets.mjs` | Writes `parity/recorded/brackets.jsonl`: which brackets a text has, their pairs, levels and guides, and the commands about them, in the tests of Monaco and in random sessions of edits |
+| `given.mjs` | Writes `parity/recorded/given.jsonl`: semantic tokens through edits and answers made by chance, in the store of Monaco, and the colours of a line with them |
+| `written.mjs` | Writes `parity/recorded/written.jsonl`: the addresses, the colours and the letters that look like others that Monaco finds in texts made by chance, and how it writes a colour |
+| `lookalikes.mjs` | Writes `src/language/lookalike_tables.h` from the data of Monaco |
 | `folds.mjs` | Writes `parity/recorded/folds.jsonl`: what folds, which lines are hidden and where the guides are, in random sessions of edits, commands, clicks and options with the editor of Monaco |
 | `speed/` | How fast Monaco is and how much memory it takes, with the data of Blinky (E6). It records nothing, and has its own [README](speed/README.md) |
 | `page.mjs` | A page that is not there, for the parts of Monaco that need one to load |

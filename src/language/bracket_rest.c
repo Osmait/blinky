@@ -130,6 +130,11 @@ static bool rest_write(const rest_draft *draft, bk_bracket_node *node) {
 static void rest_of(bk_bracket_tree *tree, uint32_t index, uint32_t level) {
     bk_bracket_node *node = &tree->nodes[index];
     BK_ASSERT(!node->is_rest_known);
+    // Its brackets changed, so what it did with the ones before it is not true any more.
+    if (node->state > 0) {
+        tree->states[node->state - 1U].is_known = false;
+        tree->states[node->state - 1U].is_lost = false;
+    }
     rest_draft draft = {.tree = tree};
     bool has_rest = true;
     if (level + 1U == tree->levels) {

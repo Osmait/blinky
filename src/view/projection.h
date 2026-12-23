@@ -48,6 +48,7 @@ typedef struct bk_projection_line {
     uint64_t width;       // The visible width of the line before it.
     uint64_t start_width; // Where the rows after the first one of the line start.
     bk_line_rows rows;    // All the hints of the line, and the ends of the rows that are here.
+    bool is_long;         // It is cut in parts.
 } bk_projection_line;
 
 /// The last line whose rows were counted to find a row. Commands and the screen go row by row, and

@@ -17,6 +17,7 @@ Everything here that others made, with its version and its license. Nothing ente
 | The fixtures of VS Code about the difference of two texts, with what they expect, and lines of them | `parity/recorded/diff.jsonl` | the commit below | MIT |
 | What the tests of VS Code about suggestions do and expect | `parity/recorded/fuzzy.jsonl`, `parity/recorded/completion.jsonl`, `parity/recorded/completion-near.jsonl` | the commit below | MIT |
 | The logarithm of FDLIBM | `table_logarithm` in `src/features/diff_table.c` | 5.3 | The notice below |
+| The letters that look like one of ASCII in each language, and the ones that are not seen, as VS Code has them | `src/language/lookalike_tables.h` | the commit below | MIT |
 | What the tests of VS Code about text do and expect | `parity/recorded/` | `efda38e70c05a91a89e6d8261990aa2463b935bd` | MIT |
 
 ## Unicode License V3

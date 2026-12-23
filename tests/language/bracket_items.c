@@ -5,6 +5,7 @@
 #include "base/result.h"
 #include "blinky.h"
 #include "blinky_grammars.h"
+#include "edit/brackets.h"
 #include "language/bracket_rest.h"
 #include "language/bracket_tree.h"
 #include "rules/bracket_kinds.h"
@@ -191,6 +192,67 @@ static void items_check_rest(const bracket_items *self, const bk_bracket_node *n
     TEST_CHECK(at == rest.count);
 }
 
+// A kind that opens and that nothing in `unmet` closes, for the brackets that a branch only looked
+// at to find that it could not close them.
+static uint32_t items_kind_below(const bracket_items *self, const bk_bracket_state *state) {
+    for (uint32_t kind = 1; kind < self->languages->bracket_kinds.count; kind += 1) {
+        const bk_bracket_kind *open = bk_bracket_kind_at(self->languages, kind);
+        bool is_good = !open->is_close;
+        for (uint32_t index = 0; index < state->unmet_count && is_good; index += 1) {
+            const bk_bracket_kind *close = bk_bracket_kind_at(self->languages, state->unmet[index]);
+            is_good = !bk_bracket_closes(close, open);
+        }
+        if (is_good) return kind;
+    }
+    TEST_CHECK(false);
+    return BK_BRACKET_NONE;
+}
+
+// What a branch did, against its items one by one. `before` is the last key before it.
+static void items_check_state(const bracket_items *self, const bk_bracket_node *node,
+    uint32_t before, uint32_t first, uint32_t last) {
+    if (!node->is_rest_known || node->state == 0) return;
+    const bk_bracket_state *state = &self->tree.states[node->state - 1U];
+    if (!state->is_known) return;
+    uint32_t kinds[BK_BRACKETS_DEPTH_MAX];
+    uint32_t keys[BK_BRACKETS_DEPTH_MAX] = {0};
+    uint32_t depth = state->depth;
+    TEST_CHECK(depth <= BK_BRACKETS_DEPTH_MAX && state->looked <= depth);
+    const uint32_t below = depth - state->looked;
+    const uint32_t filler = below > 0 ? items_kind_below(self, state) : BK_BRACKET_NONE;
+    for (uint32_t index = 0; index < depth; index += 1) {
+        kinds[index] = index < below ? filler : state->looked_kinds[index - below];
+    }
+    uint32_t low = depth;
+    for (uint32_t index = first; index < last; index += 1) {
+        const bracket_item item = self->list[index];
+        const bk_bracket_kind *own = bk_bracket_kind_at(self->languages, item.kind);
+        if (!own->is_close) {
+            TEST_CHECK(depth < BK_BRACKETS_DEPTH_MAX || state->is_full);
+            if (depth == BK_BRACKETS_DEPTH_MAX) continue;
+            kinds[depth] = item.kind;
+            keys[depth] = item.key;
+            depth += 1;
+            TEST_CHECK(depth <= state->depth + state->height);
+            continue;
+        }
+        uint32_t at = depth;
+        while (at > 0 &&
+               !bk_bracket_closes(own, bk_bracket_kind_at(self->languages, kinds[at - 1U]))) {
+            at -= 1;
+        }
+        if (at == 0) continue;
+        depth = at - 1U;
+        if (depth < low) low = depth;
+    }
+    TEST_CHECK(low == below);
+    TEST_CHECK(depth == below + state->left);
+    for (uint32_t index = 0; index < state->left; index += 1) {
+        TEST_CHECK(kinds[below + index] == state->left_kinds[index]);
+        TEST_CHECK(keys[below + index] == before + state->left_keys[index]);
+    }
+}
+
 static void items_check_leaf(
     const bracket_items *self, const bk_bracket_node *leaf, items_walk *walk) {
     const uint32_t first = walk->index;
@@ -222,6 +284,7 @@ void bracket_items_check(bracket_items *self) {
     items_walk walk = {.key = 0};
     items_level levels[BK_BRACKET_LEVELS_MAX] = {{.node = tree->root, .is_last = true}};
     uint32_t level = 0;
+    uint32_t states = 0;
     walk.nodes = 1;
     for (bool is_done = false; !is_done;) {
         items_level *own = &levels[level];
@@ -252,6 +315,8 @@ void bracket_items_check(bracket_items *self) {
                 continue;
             }
             items_check_rest(self, node, false, own->first, walk.index);
+            items_check_state(self, node, own->key, own->first, walk.index);
+            if (node->state > 0) states += 1;
         }
         is_done = level == 0;
         if (!is_done) level -= 1;
@@ -259,4 +324,9 @@ void bracket_items_check(bracket_items *self) {
     TEST_CHECK(walk.index == self->count);
     TEST_CHECK(walk.key == tree->size);
     TEST_CHECK(walk.nodes == tree->nodes_top - tree->nodes_free);
+    uint32_t states_free = 0;
+    for (uint32_t at = tree->states_free; at > 0; at = tree->states[at - 1U].depth) {
+        states_free += 1;
+    }
+    TEST_CHECK(states == tree->states_top - states_free);
 }

@@ -8,6 +8,7 @@
 #include "edit/editor.h"
 #include "edit/reveals.h"
 #include "language/bracket_match.h"
+#include "language/given_tokens.h"
 #include "text/marks.h"
 #include "view/bracket_looks.h"
 #include "view/cursor_rows.h"
@@ -52,7 +53,8 @@ typedef struct api_view {
     blk_editor *owner;
     bk_editor *editor; // The same one.
     const bk_decorations *decorations;
-    const blk_finding *finding; // Or NULL.
+    const bk_given *given[BK_GIVEN_LAYERS]; // Or NULL.
+    const blk_finding *finding;             // Or NULL.
     blk_bracket_looks bracket_looks;
     api_bracket_shows shows;
     blk_view_settings settings; // Without its texts.

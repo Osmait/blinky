@@ -11,6 +11,7 @@
 #include "edit/rows.h"
 #include "edit/tokens.h"
 #include "language/bracket_pairs.h"
+#include "language/given_tokens.h"
 #include "rules/grammar.h"
 #include "rules/language.h"
 #include "text/blocks.h"
@@ -30,6 +31,7 @@
 #include "view/row_pieces.h"
 #include "view/row_text.h"
 #include "view/scroll.h"
+#include "view/spans.h"
 #include "view/vertical.h"
 
 #include <stdalign.h>
@@ -38,6 +40,7 @@
 #include <stdint.h>
 
 #define NO_ROW UINT32_MAX
+#define NEAR_LINES 64U // As many as may be hidden between two rows that are still looked for.
 #define NO_LINE UINT32_MAX
 // The times that the rows are made for one frame while some of them move.
 #define TURNS_MAX 4U
@@ -78,8 +81,17 @@ bk_frames bk_frames_create(bk_arena *arena, const bk_frame_limits *limits) {
     frames.tokens = (bk_row_tokens){
         .ends = bk_arena_take(arena, tokens * sizeof(uint32_t), alignof(uint32_t)),
         .types = bk_arena_take(arena, tokens * sizeof(uint32_t), alignof(uint32_t)),
+        .values = bk_arena_take(arena, tokens * sizeof(bk_given_values), alignof(bk_given_values)),
         .count_max = limits->tokens_max,
     };
+    for (uint32_t index = 0; index < 2; index += 1) {
+        frames.merged[index] = (bk_given_merged){
+            .tokens = bk_arena_take(arena, tokens * sizeof(bk_token), alignof(bk_token)),
+            .values = bk_arena_take(
+                arena, tokens * sizeof(bk_given_values), alignof(bk_given_values)),
+            .max = limits->tokens_max,
+        };
+    }
     const uint64_t selections = limits->selections_max;
     frames.selected = bk_arena_take(
         arena, selections * sizeof(bk_row_range), alignof(bk_row_range));
@@ -105,6 +117,8 @@ static void frames_follow(void *context, const bk_reader *reader, const bk_chang
     const uint32_t last_old = change->end_old.of[BK_SUM_BREAKS];
     const uint32_t last_new = change->end_new.of[BK_SUM_BREAKS];
     BK_ASSERT(first <= last_old);
+    // It may be less than nothing, and then the sum goes around.
+    const uint32_t bytes_more = change->end_new.of[BK_SUM_BYTES] - change->end_old.of[BK_SUM_BYTES];
     bk_frame_memory *memory = frames->memory[frames->current];
     // From the end, because most changes are above some rows or below all of them.
     for (uint32_t index = frames->frames[frames->current].rows_count; index > 0; index -= 1) {
@@ -112,6 +126,8 @@ static void frames_follow(void *context, const bk_reader *reader, const bk_chang
         if (row->line < first) break;
         if (row->line > last_old) {
             row->line = row->line - last_old + last_new;
+            row->start += bytes_more;
+            row->end += bytes_more;
             continue;
         }
         // The end of the last line is now in another one. What was in the middle is no more.
@@ -149,6 +165,8 @@ void bk_frames_options_set(bk_frames *frames, const bk_frame_options *options) {
     frames->is_stale = true;
 }
 
+_Static_assert(BLK_GIVEN_LAYERS == BK_GIVEN_LAYERS, "the same number");
+
 // One frame --------------------------------------------------------------------------------------
 
 typedef struct frame_work {
@@ -159,11 +177,13 @@ typedef struct frame_work {
     const bk_frame_memory *from_memory;
     bk_frame *to;
     bk_frame_memory *to_memory;
-    uint32_t old;         // The next row of `from` that may be the same.
-    bool has_stamps;      // Whether the types there are still the same ones.
-    bool keeps;           // Whether rows may be taken from there.
-    uint32_t lines_left;  // To colour.
-    uint32_t seen_count;  // Selections in some of the rows.
+    uint32_t old;        // The next row of `from` that may be the same.
+    bool has_stamps;     // Whether the types there are still the same ones.
+    bool keeps;          // Whether rows may be taken from there.
+    uint32_t lines_left; // To colour.
+    uint32_t seen_count; // Selections in some of the rows.
+    uint32_t seen_first; // The lines that they have.
+    uint32_t seen_last;
     uint32_t tokens_line; // The line that `tokens` are of.
     uint32_t line_final;  // The last one of the text.
     bk_layers layers;     // What marks the text.
@@ -171,19 +191,23 @@ typedef struct frame_work {
     bool knows_brackets;  // The rows of `from` have the numbers of those looks.
     const bk_token *tokens;
     uint32_t tokens_count;
-    uint64_t version; // Of the rows, when the first one was made.
-    bool is_rough;    // The width of some row is not known.
+    uint64_t version;  // Of the rows, when the first one was made.
+    bk_view_row last;  // The last row that was made or taken.
+    uint32_t span_end; // The row after the ones that are known to be together, or zero.
+    uint32_t span_row; // The first one of them, which starts a line.
+    uint32_t span_line;
+    bool is_rough; // The width of some row is not known.
 } frame_work;
 
 // The row of the last frame that was at the same place, or `NO_ROW`.
-static uint32_t old_find(frame_work *work, const bk_view_row *view) {
+static uint32_t old_find(frame_work *work, uint32_t line, uint32_t row_in_line) {
     BK_ASSERT(work->old <= work->from->rows_count);
-    BK_ASSERT(view->line != NO_LINE);
+    BK_ASSERT(line != NO_LINE);
     for (; work->old < work->from->rows_count; work->old += 1) {
         const bk_frame_memory *memory = &work->from_memory[work->old];
-        if (memory->line > view->line) break;
-        if (memory->line < view->line || memory->row_in_line < view->row_in_line) continue;
-        return memory->row_in_line == view->row_in_line ? work->old : NO_ROW;
+        if (memory->line > line) break;
+        if (memory->line < line || memory->row_in_line < row_in_line) continue;
+        return memory->row_in_line == row_in_line ? work->old : NO_ROW;
     }
     return NO_ROW;
 }
@@ -205,6 +229,10 @@ static void selections_open(frame_work *work, uint32_t line_first, uint32_t line
         }
         work->frames->seen[work->seen_count] = index;
         work->seen_count += 1;
+        const uint32_t first = bk_selection_first(selection).line.at;
+        const uint32_t last = bk_selection_last(selection).line.at;
+        if (first < work->seen_first) work->seen_first = first;
+        if (last > work->seen_last) work->seen_last = last;
     }
 }
 
@@ -314,6 +342,34 @@ static bool tokens_load(frame_work *work, uint32_t line) {
     work->tokens_line = line;
     BK_ASSERT(work->tokens_count > 0);
     return true;
+}
+
+// The tokens of a row, with what each layer gave over them.
+static bk_line_tokens row_tokens(
+    const frame_work *work, const bk_view_row *view, uint32_t bytes, const bk_line_tokens *line) {
+    bk_frames *frames = work->frames;
+    BK_ASSERT(line->count > 0);
+    BK_ASSERT(work->projection->line.line == view->line);
+    bk_line_tokens made = *line;
+    const bk_given *const *all = work->source->given;
+    const bool has_first = all[0] != NULL && all[0]->shown.count > 0;
+    const bool has_second = all[1] != NULL && all[1]->shown.count > 0;
+    if (!has_first && !has_second) return made;
+    const bk_row_range range = bk_row_text_range(work->projection, view, bytes);
+    for (uint32_t layer = 0; layer < BK_GIVEN_LAYERS; layer += 1) {
+        const bk_given *given = work->source->given[layer];
+        if (given == NULL || given->shown.count == 0) continue;
+        const bk_given_line part = {.start = work->projection->line.start,
+            .first = range.start,
+            .end = range.end,
+            .tokens = made.tokens,
+            .values = made.values,
+            .count = made.count};
+        bk_given_merged *to = &frames->merged[layer];
+        bk_given_merge(given, &part, layer, to);
+        made = (bk_line_tokens){.tokens = to->tokens, .values = to->values, .count = to->count};
+    }
+    return made;
 }
 
 // The state of the colours of a row. If the right one needs more work than there is left, the one
@@ -447,8 +503,10 @@ static void row_make(frame_work *work, const bk_view_row *view, bk_frame_row *ro
     }
     if (!has_tokens) row->flags |= BK_FRAME_ROW_IS_LATE;
     bk_row_tokens *tokens = &work->frames->tokens;
-    bk_row_text_tokens(work->projection, view, has_tokens ? work->tokens : &plain,
-        has_tokens ? work->tokens_count : 1U, row->bytes, tokens);
+    const bk_line_tokens line = {.tokens = has_tokens ? work->tokens : &plain,
+        .count = has_tokens ? work->tokens_count : 1U};
+    const bk_line_tokens over = row_tokens(work, view, row->bytes, &line);
+    bk_row_text_tokens(work->projection, view, &over, row->bytes, tokens);
     bk_row_text_hints(work->projection, view, row->bytes, &to->pieces);
     for (uint32_t index = 0; index < row->decorations_count; index += 1) {
         bk_row_decoration *found = &to->decorations[row->decorations + index];
@@ -476,7 +534,12 @@ static void row_make(frame_work *work, const bk_view_row *view, bk_frame_row *ro
     row->width = bk_row_width(&letters, &work->is_rough);
     for (uint32_t index = 0; index < row->pieces_count; index += 1) {
         bk_row_piece *piece = &to->pieces.items[row->pieces + index];
-        if (piece->token != BK_PIECE_NO_TOKEN) piece->token = tokens->types[piece->token];
+        const bool has_token = piece->token != BK_PIECE_NO_TOKEN;
+        for (uint32_t layer = 0; layer < BK_GIVEN_LAYERS; layer += 1) {
+            piece->given[layer] = has_token ? tokens->values[piece->token].of[layer]
+                                            : BK_GIVEN_NONE;
+        }
+        if (has_token) piece->token = tokens->types[piece->token];
     }
 }
 
@@ -588,6 +651,113 @@ static void row_decorations_add(frame_work *work, const bk_view_row *view, bk_fr
     BK_ASSERT(to->decorations_count <= work->frames->limits.decorations_max);
 }
 
+// Which line has a row, if that comes from the row before it and from the lines that are known to
+// be together. Nothing is read from the text.
+static bool row_is_next(frame_work *work, uint32_t number, uint32_t *line, uint32_t *row_in_line) {
+    const bk_view_row *last = &work->last;
+    if (work->to->rows_count == 0 || number != last->row + 1U) return false;
+    // After a jump nothing of the last frame is near, and this would only take time.
+    if (work->old >= work->from->rows_count) return false;
+    if (work->from_memory[work->old].line > last->line + NEAR_LINES) return false;
+    if (number >= work->span_end) {
+        const bk_spans *spans = &work->projection->spans;
+        if (number >= bk_spans_total(spans).rows) return false;
+        const bk_span span = bk_spans_at_row(spans, number);
+        if (!bk_span_is_known(&span)) return false;
+        work->span_end = span.row + span.rows;
+        work->span_row = span.row;
+        work->span_line = span.line;
+    }
+    BK_ASSERT(number < work->span_end);
+    BK_ASSERT(number >= work->span_row);
+    *row_in_line = last->is_last ? 0 : last->row_in_line + 1U;
+    *line = last->is_last ? last->line + 1U : last->line;
+    // Some lines before it may be hidden.
+    if (number == work->span_row) *line = work->span_line;
+    return number != work->span_row || last->is_last;
+}
+
+// Whether nothing marks a line, without looking for where.
+static bool line_is_unmarked(const frame_work *work, const bk_frame_memory *memory) {
+    BK_ASSERT(memory->start <= memory->end);
+    const bk_layers *layers = &work->layers;
+    if (layers->decorations == NULL && layers->count == 0) return true;
+    const bk_mark_range range = {.start = memory->start, .end = memory->end};
+    BK_ASSERT(layers->count <= BK_LAYERS_MAX);
+    bk_layers_walk walk = bk_layers_search(range, layers->filter.paint);
+    bk_layers_found found;
+    return !bk_layers_next(layers, &walk, &found);
+}
+
+// Whether a row of the last frame can be taken without looking at its line: most of them, in most
+// of the frames.
+static bool row_is_untouched(const frame_work *work, uint32_t old) {
+    const bk_frame_memory *memory = &work->from_memory[old];
+    const bk_frame_row *row = &work->from->rows[old];
+    BK_ASSERT(work->keeps);
+    BK_ASSERT(old < work->from->rows_count);
+    if (memory->is_dirty || memory->is_long || memory->has_selection) return false;
+    if (memory->line >= work->seen_first && memory->line <= work->seen_last) return false;
+    if ((row->flags & BK_FRAME_ROW_IS_CUT) != 0 || row->decorations_count > 0) return false;
+    if (row->bytes > work->frames->limits.text_max - work->to->text_bytes) return false;
+    // It may have looks that nobody asks for now.
+    if (!work->has_brackets && memory->brackets != 0) return false;
+    if (work->has_brackets) {
+        if (!work->knows_brackets) return false;
+        if (memory->brackets_version != work->source->brackets->pairs->version) return false;
+    }
+    if (!bk_row_pieces_has_room(
+            &work->to->pieces, &work->from->pieces, row->pieces, row->pieces_count)) {
+        return false;
+    }
+    return line_is_unmarked(work, memory);
+}
+
+// A row of the last frame as it was. False if it has to be looked at.
+static bool row_take(frame_work *work, uint32_t number, bk_box box) {
+    uint32_t line = 0;
+    uint32_t row_in_line = 0;
+    if (!work->keeps || !row_is_next(work, number, &line, &row_in_line)) return false;
+    const uint32_t old = old_find(work, line, row_in_line);
+    if (old == NO_ROW || !row_is_untouched(work, old)) return false;
+    bk_frame_memory memory = work->from_memory[old];
+    memory.state = 0;
+    memory.is_painted = false;
+    row_state(work, &memory);
+    const bk_frame_memory *before = &work->from_memory[old];
+    if (memory.state != before->state || memory.is_painted != before->is_painted) return false;
+    // Its colours may have found other brackets.
+    if (work->has_brackets && memory.brackets_version != work->source->brackets->pairs->version) {
+        return false;
+    }
+    bk_frame *to = work->to;
+    const bk_frame_row *from = &work->from->rows[old];
+    bk_frame_row row = *from;
+    row.top = box.top;
+    row.height = box.height;
+    row.row = number;
+    row.line = line;
+    row.text = to->text_bytes;
+    row.pieces = to->pieces.items_count;
+    row.decorations = to->decorations_count;
+    row_stay(work, &row);
+    if (memory.start == memory.end && line == work->line_final) row.flags |= BK_FRAME_ROW_IS_FINAL;
+    if (row.flags != from->flags || row.height != from->height) {
+        work->frames->stamps += 1;
+        row.stamp = work->frames->stamps;
+    }
+    if (row.width > to->widest) to->widest = row.width;
+    to->text_bytes += row.bytes;
+    work->to_memory[to->rows_count] = memory;
+    to->rows[to->rows_count] = row;
+    to->rows_count += 1;
+    work->last = (bk_view_row){.row = number,
+        .line = line,
+        .row_in_line = row_in_line,
+        .is_last = (row.flags & BK_FRAME_ROW_IS_LAST) != 0};
+    return true;
+}
+
 static void row_add(frame_work *work, uint32_t number, bk_box box) {
     bk_frames *frames = work->frames;
     bk_frame *to = work->to;
@@ -595,6 +765,7 @@ static void row_add(frame_work *work, uint32_t number, bk_box box) {
         to->left_out += 1;
         return;
     }
+    if (row_take(work, number, box)) return;
     const bk_view_row view = bk_projection_row(work->projection, number);
     BK_ASSERT(view.row == number);
     bk_frame_row row = {.top = box.top,
@@ -609,7 +780,7 @@ static void row_add(frame_work *work, uint32_t number, bk_box box) {
         .flags = view.is_last ? BK_FRAME_ROW_IS_LAST : 0U};
     const uint32_t selected = row_selections_add(work, &view);
     row_decorations_add(work, &view, &row);
-    const uint32_t old = old_find(work, &view);
+    const uint32_t old = old_find(work, view.line, view.row_in_line);
     bk_frame_memory memory = {.line = view.line,
         .row_in_line = view.row_in_line,
         .joined = view.joined,
@@ -623,6 +794,9 @@ static void row_add(frame_work *work, uint32_t number, bk_box box) {
     }
     const bk_projection_line *own = &work->projection->line;
     BK_ASSERT(own->line == view.line);
+    memory.start = own->start;
+    memory.end = own->end;
+    memory.is_long = own->is_long;
     if (own->start == own->end && view.line == work->line_final) row.flags |= BK_FRAME_ROW_IS_FINAL;
     if (row.width > to->widest) to->widest = row.width;
     to->text_bytes += row.bytes;
@@ -636,6 +810,8 @@ static void row_add(frame_work *work, uint32_t number, bk_box box) {
     work->to_memory[to->rows_count] = memory;
     to->rows[to->rows_count] = row;
     to->rows_count += 1;
+    work->last = view;
+    work->span_end = 0; // What was measured may have changed them.
     BK_ASSERT(to->text_bytes <= frames->limits.text_max);
 }
 
@@ -649,9 +825,10 @@ static void screen_walk(frame_work *work) {
     const uint64_t bottom = to->window.top + scroll->options.height;
     const uint64_t height = bk_vertical_height(work->projection);
     uint64_t at = to->window.top > space ? to->window.top - space : 0;
+    bk_span span = {.lines = 0};
     BK_ASSERT(height > 0);
     while (at < height && at + space < bottom) {
-        const bk_vertical_spot spot = bk_vertical_at(work->projection, at);
+        const bk_vertical_spot spot = bk_vertical_at_near(work->projection, at, &span);
         const bk_box box = {.top = spot.box.top + space, .height = spot.box.height};
         if (spot.box.top + spot.box.height <= at) {
             // There are less rows than when it started, and all of them are made again.
@@ -707,6 +884,19 @@ static void frame_clear(bk_frame *frame) {
     frame->left_out = 0;
     frame->widest = 0;
     frame->is_late = false;
+}
+
+// Whether the layers have what they had for the last frame, but for what the edits moved.
+static bool given_is_same(const bk_frames *frames, const bk_frame_source *source) {
+    BK_ASSERT(frames->document != NULL);
+    for (uint32_t layer = 0; layer < BK_GIVEN_LAYERS; layer += 1) {
+        const bk_given *given = source->given[layer];
+        if (given != frames->given[layer]) return false;
+        if (given == NULL) continue;
+        BK_ASSERT(given->document == frames->document);
+        if (given->version != frames->given_versions[layer]) return false;
+    }
+    return true;
 }
 
 static uint64_t epoch_of(const bk_colours *colours) {
@@ -781,15 +971,19 @@ static bool frame_make(
         .to_memory = frames->memory[next],
         .has_stamps = is_as_before,
         // A row that did not fit is made again, so it is told again.
-        .keeps = keeps && is_as_before && projection->version == frames->version &&
+        .keeps = keeps && is_as_before && given_is_same(frames, source) &&
+                 projection->version == frames->version &&
                  frames->frames[frames->current].left_out == 0,
         .lines_left = frames->options.colour_lines,
         .tokens_line = NO_LINE,
+        .seen_first = UINT32_MAX,
         .line_final = bk_line_count(&reader) - 1U,
         .layers = layers_of(frames, source),
         .has_brackets = source->brackets != NULL,
         .knows_brackets = bracket_looks_are_same(source->brackets, &frames->bracket_looks)};
     frames->tokens.left_out = 0;
+    frames->merged[0].left_out = 0;
+    frames->merged[1].left_out = 0;
     selections_open(&work, line_first, line_last);
     work.version = bk_projection_seen_version(projection);
     if (work.has_brackets) brackets_open(frames, source->brackets);
@@ -797,6 +991,7 @@ static bool frame_make(
     if (work.has_brackets) brackets_close(frames, to);
     *is_settled = bk_projection_seen_version(projection) == work.version;
     to->left_out += to->pieces.left_out + frames->tokens.left_out;
+    to->left_out += frames->merged[0].left_out + frames->merged[1].left_out;
     return !work.is_rough && !bk_projection_is_rough(projection);
 }
 
@@ -840,6 +1035,10 @@ static const bk_frame *frame_give(bk_frames *frames, const bk_frame_source *sour
     frames->version = source->scroll->projection->version;
     frames->colours = used.colours;
     frames->epoch = epoch_of(used.colours);
+    for (uint32_t layer = 0; layer < BK_GIVEN_LAYERS; layer += 1) {
+        frames->given[layer] = used.given[layer];
+        frames->given_versions[layer] = used.given[layer] != NULL ? used.given[layer]->version : 0;
+    }
     static const bk_bracket_looks no_looks = {.pairs = NULL};
     frames->bracket_looks = used.brackets != NULL ? *used.brackets : no_looks;
     frames->is_stale = false;

@@ -12,7 +12,7 @@
 #include <stdint.h>
 
 typedef struct bk_bracket_walk {
-    const bk_bracket_tree *tree;
+    bk_bracket_tree *tree; // It only changes what it keeps for the next question.
     // Where an open one is stays in the rest of a node until somebody asks. Without a node,
     // `before` is its key.
     bk_bracket_left opens[BK_BRACKETS_DEPTH_MAX];

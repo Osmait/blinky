@@ -5,6 +5,7 @@
 #include "base/units.h"
 #include "base/utf8.h"
 #include "edit/tokens.h"
+#include "language/given_tokens.h"
 #include "rules/grammar.h"
 #include "text/document.h"
 #include "text/reader.h"
@@ -314,7 +315,10 @@ uint32_t bk_row_at_width(const bk_row_letters *letters, uint64_t width, bool *is
 
 // Colours ----------------------------------------------------------------------------------------
 
-static void token_add(bk_row_tokens *to, uint32_t end, uint32_t type) {
+static const bk_given_values no_values = {.of = {BK_GIVEN_NONE, BK_GIVEN_NONE}};
+
+static void token_add(
+    bk_row_tokens *to, uint32_t end, uint32_t type, const bk_given_values *values) {
     BK_ASSERT(to->count_max > 0);
     BK_ASSERT(to->count == 0 || to->ends[to->count - 1U] < end);
     if (to->count == to->count_max) {
@@ -324,7 +328,16 @@ static void token_add(bk_row_tokens *to, uint32_t end, uint32_t type) {
     }
     to->ends[to->count] = end;
     to->types[to->count] = type;
+    to->values[to->count] = values == NULL ? no_values : *values;
     to->count += 1;
+}
+
+static void line_token_add(
+    bk_row_tokens *to, uint32_t end, const bk_line_tokens *line, uint32_t token) {
+    BK_ASSERT(token < line->count);
+    BK_ASSERT(end > 0);
+    token_add(
+        to, end, line->tokens[token].type, line->values == NULL ? NULL : &line->values[token]);
 }
 
 // The token of the line that has a byte.
@@ -344,8 +357,25 @@ static uint32_t token_at(const bk_token *tokens, uint32_t tokens_count, uint32_t
     return low;
 }
 
+bk_row_range bk_row_text_range(
+    const bk_projection *projection, const bk_view_row *row, uint32_t bytes) {
+    BK_ASSERT(projection->line.line == row->line);
+    BK_ASSERT(bytes <= row->bytes);
+    bk_row_range range = {.start = 0};
+    parts_walk walk = parts_open(&projection->line.rows, row->joined, bytes);
+    row_part part;
+    bool is_first = true;
+    while (parts_next(&walk, &part)) {
+        if (part.hint != BK_LINE_ROWS_NO_HINT) continue;
+        if (is_first) range.start = part.from;
+        is_first = false;
+        range.end = part.from + part.bytes;
+    }
+    return range;
+}
+
 void bk_row_text_tokens(const bk_projection *projection, const bk_view_row *row,
-    const bk_token *tokens, uint32_t tokens_count, uint32_t bytes, bk_row_tokens *to) {
+    const bk_line_tokens *line, uint32_t bytes, bk_row_tokens *to) {
     BK_ASSERT(projection->line.line == row->line);
     BK_ASSERT(bytes <= row->bytes);
     to->count = 0;
@@ -354,16 +384,16 @@ void bk_row_text_tokens(const bk_projection *projection, const bk_view_row *row,
     uint32_t at = 0;
     while (parts_next(&walk, &part)) {
         if (part.hint != BK_LINE_ROWS_NO_HINT) {
-            token_add(to, at + part.bytes, BK_INDEX_NONE);
+            token_add(to, at + part.bytes, BK_INDEX_NONE, NULL);
             at += part.bytes;
             continue;
         }
         const uint32_t end = part.from + part.bytes;
-        uint32_t token = token_at(tokens, tokens_count, part.from);
-        for (; token + 1U < tokens_count && tokens[token + 1U].start < end; token += 1) {
-            token_add(to, at + tokens[token + 1U].start - part.from, tokens[token].type);
+        uint32_t token = token_at(line->tokens, line->count, part.from);
+        for (; token + 1U < line->count && line->tokens[token + 1U].start < end; token += 1) {
+            line_token_add(to, at + line->tokens[token + 1U].start - part.from, line, token);
         }
-        token_add(to, at + part.bytes, tokens[token].type);
+        line_token_add(to, at + part.bytes, line, token);
         at += part.bytes;
     }
     BK_ASSERT(at == bytes);

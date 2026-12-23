@@ -3,6 +3,7 @@
 #pragma once
 
 #include "base/arena.h"
+#include "base/assert.h"
 #include "rules/names.h"
 
 #include <stdbool.h>
@@ -60,8 +61,14 @@ const bk_bracket_kind *bk_bracket_kind_at(const bk_languages *languages, uint32_
 /// The kind of a text of a language, with its capitals. `BK_BRACKET_NONE` if it is not a bracket.
 uint32_t bk_bracket_kind_of(const bk_languages *languages, uint32_t language, uint32_t name);
 
-/// Whether one kind closes the other: `closes`, and `closesColorized`.
-bool bk_bracket_closes(const bk_bracket_kind *close, const bk_bracket_kind *open);
+/// Whether one kind closes the other: `closes`, and `closesColorized`. The first one is asked for
+/// each open bracket around a closing one.
+static inline bool bk_bracket_closes(const bk_bracket_kind *close, const bk_bracket_kind *open) {
+    BK_ASSERT(close->is_close);
+    BK_ASSERT(open->index < BK_BRACKET_KINDS_MAX);
+    if (close->language != open->language) return false;
+    return ((close->opens[open->index / 64U] >> (open->index % 64U)) & 1U) != 0;
+}
 bool bk_bracket_closes_coloured(const bk_bracket_kind *close, const bk_bracket_kind *open);
 
 /// Whether two texts are the same as `toLowerCase` of JavaScript makes them. Only ASCII letters

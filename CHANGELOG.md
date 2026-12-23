@@ -28,6 +28,12 @@ Under `BLK_UNSTABLE` too.
 - `blk_completion`: the proposals of an editor, with when to ask for them, which ones match and in what order, which one
   is selected and what accepting it does, all as Monaco. The app asks its language servers and paints the list. Whatever
   they answer is checked. `blk_picks` remembers what was accepted, for all the editors, and an app may save it.
+- `blk_server_tokens_read` and `blk_server_tokens_change`: what a language server answers, as tokens for `blk_given`.
+- A frame reads less of the text, and the brackets after a key are found without reading from the start of the file: each
+  part of their tree keeps what it leaves open.
+- `blk_given`: tokens that the app gives, as the semantic ones of a language server or the ones of another parser. They
+  follow the text, an answer may come late, and they go over the colours in two layers. `given` of `blk_row_piece` says
+  what each layer gave.
 - `examples/terminal.c` shows wrapped lines, folds and guides, over a view. `examples/window/` is a window with a real
   font, over gpuzi.
 

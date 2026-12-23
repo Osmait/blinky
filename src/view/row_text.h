@@ -3,6 +3,7 @@
 #pragma once
 
 #include "edit/tokens.h"
+#include "language/given_tokens.h"
 #include "text/reader.h"
 #include "view/projection.h"
 #include "view/row_pieces.h"
@@ -10,11 +11,12 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-/// The colours of one row: where each one ends, in bytes of the row, and its type. Hints have
-/// `BK_INDEX_NONE`, because they are no code.
+/// The colours of one row: where each one ends, in bytes of the row, its type, and what was given
+/// over it. Hints have `BK_INDEX_NONE`, because they are no code.
 typedef struct bk_row_tokens {
     uint32_t *ends;
     uint32_t *types;
+    bk_given_values *values;
     uint32_t count_max;
     uint32_t count;
     uint32_t left_out;
@@ -49,10 +51,22 @@ uint64_t bk_row_width(const bk_row_letters *letters, bool *is_rough);
 /// The place between two letters that is closest to a width.
 uint32_t bk_row_at_width(const bk_row_letters *letters, uint64_t width, bool *is_rough);
 
+/// The bytes of the line, without hints, that the first `bytes` of the row have. Empty if they are
+/// only hints.
+bk_row_range bk_row_text_range(
+    const bk_projection *projection, const bk_view_row *row, uint32_t bytes);
+
+/// The tokens of a line, or at least of what a row has of it.
+typedef struct bk_line_tokens {
+    const bk_token *tokens;
+    const bk_given_values *values; // Or NULL, if nobody gave any.
+    uint32_t count;
+} bk_line_tokens;
+
 /// From the tokens of the line to the ones of the first `bytes` of the row. When there is no room
 /// for more, the last one goes on.
 void bk_row_text_tokens(const bk_projection *projection, const bk_view_row *row,
-    const bk_token *tokens, uint32_t tokens_count, uint32_t bytes, bk_row_tokens *to);
+    const bk_line_tokens *line, uint32_t bytes, bk_row_tokens *to);
 
 /// Adds how the hints of the row look, which is the `value` of each one: their letters, or their
 /// room if they have none.

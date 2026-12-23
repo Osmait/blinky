@@ -8,6 +8,8 @@ const sources = [_][]const u8{
     "src/api/colours.c",
     "src/api/convert.c",
     "src/api/decorations.c",
+    "src/api/given.c",
+    "src/api/server_tokens.c",
     "src/api/document.c",
     "src/api/brackets.c",
     "src/api/completion.c",
@@ -80,6 +82,7 @@ const sources = [_][]const u8{
     "src/edit/words.c",
     "src/language/bracket_tree.c",
     "src/language/bracket_rest.c",
+    "src/language/bracket_state.c",
     "src/language/bracket_walk.c",
     "src/language/bracket_lead.c",
     "src/language/bracket_pairs.c",
@@ -99,6 +102,7 @@ const sources = [_][]const u8{
     "src/features/completion_text.c",
     "src/features/completion_typed.c",
     "src/features/diff.c",
+    "src/features/echoes.c",
     "src/features/find.c",
     "src/features/finding.c",
     "src/features/finding_seed.c",
@@ -122,6 +126,15 @@ const sources = [_][]const u8{
     "src/language/fold_scan.c",
     "src/language/folds.c",
     "src/language/guides.c",
+    "src/language/given_tokens.c",
+    "src/language/grow.c",
+    "src/language/grow_ranges.c",
+    "src/language/addresses.c",
+    "src/language/lookalikes.c",
+    "src/language/server_tokens.c",
+    "src/language/tint_forms.c",
+    "src/language/tints.c",
+    "src/language/tint_write.c",
     "src/language/indents.c",
     "src/view/folding.c",
     "src/features/fuzzy.c",
@@ -147,6 +160,7 @@ const sources = [_][]const u8{
     "src/view/reader_page.c",
     "src/view/showing.c",
     "src/view/spans.c",
+    "src/view/sticky.c",
     "src/view/vertical.c",
     "src/view/widths.c",
     "src/view/wrap_column.c",
@@ -299,7 +313,11 @@ pub fn build(b: *std.Build) void {
     core.addIncludePath(b.path("src"));
     core.addIncludePath(b.path("include"));
     // The assertions are in every build, also in this one.
-    core.addCSourceFiles(.{ .files = &sources, .flags = &.{ "-std=c11", "-fno-common" } });
+    core.addCSourceFiles(.{
+        .files = &sources,
+        // The last bit of a number decides in some files: `CMakeLists.txt` says which ones.
+        .flags = &.{ "-std=c11", "-fno-common", "-ffp-contract=off" },
+    });
     const library = b.addLibrary(.{ .name = "blinky", .root_module = core });
     module.linkLibrary(library);
     b.installArtifact(library);

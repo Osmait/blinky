@@ -12,6 +12,7 @@
 #include "features/completion_picks.h"
 #include "features/completion_session.h"
 #include "language/bracket_pairs.h"
+#include "language/given_tokens.h"
 #include "language/indents.h"
 #include "view/decorations.h"
 #include "view/layers.h"
@@ -92,6 +93,9 @@ void bk_api_view_reveal_main(blk_view *view);
 /// The decorations inside of the ones of the app, or NULL if they are of another document.
 const bk_decorations *bk_api_decorations(
     const blk_decorations *decorations, const bk_document *document);
+
+/// The same with given tokens.
+const bk_given *bk_api_given(const blk_given *given, const bk_document *document);
 
 #define API_FINDING_LAYERS_MAX 4U
 #define API_BRACKET_LAYERS_MAX 2U

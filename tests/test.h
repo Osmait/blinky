@@ -1,6 +1,7 @@
 // The smallest test library that does the job. Each test file is one program.
 #pragma once
 
+#include <stddef.h>
 #include <stdint.h>
 
 typedef struct test_case {
@@ -22,6 +23,9 @@ void test_check_asserts(void (*run)(void), const char *condition, const char *fi
 
 /// Runs every case and returns what `main` must return. The process gets a limit of memory first.
 int test_run(const test_case *cases, uint32_t case_count);
+
+/// Puts `more` after `text`, which has room for `text_max` bytes with its last zero.
+void test_text_add(char *text, size_t text_max, const char *more);
 
 /// Numbers that look random and are the same in every run with the same seed.
 typedef struct test_random {

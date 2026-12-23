@@ -38,11 +38,16 @@ bk_bracket_tree bk_bracket_tree_create(
     BK_ASSERT(languages != NULL);
     BK_ASSERT(items_max > 0);
     const uint32_t nodes_max = bracket_tree_nodes(items_max);
+    // The ones that are no leaf. There are more nodes than leaves can be.
+    const uint32_t states_max = nodes_max - (items_max / TREE_LEAF_MIN);
     const uint64_t drafts = (uint64_t)BK_BRACKET_BRANCH_MAX * BK_BRACKET_LEAF_MAX;
     return (bk_bracket_tree){
         .languages = languages,
         .nodes = bk_arena_take(arena, (uint64_t)sizeof(bk_bracket_node) * nodes_max, 64U),
         .draft = bk_arena_take(arena, sizeof(bk_bracket_draft) * drafts, alignof(bk_bracket_draft)),
+        .states = bk_arena_take(
+            arena, (uint64_t)sizeof(bk_bracket_state) * states_max, alignof(bk_bracket_state)),
+        .states_max = states_max,
         .nodes_max = nodes_max,
     };
 }
@@ -63,12 +68,35 @@ static uint32_t bracket_tree_take(bk_bracket_tree *tree) {
     tree->nodes[node].count = 0;
     tree->nodes[node].is_rest_known = false;
     tree->nodes[node].lead = BK_BRACKET_LEAD_UNKNOWN;
+    tree->nodes[node].state = 0;
     return node;
+}
+
+void bk_bracket_tree_state_take(bk_bracket_tree *tree, uint32_t node) {
+    BK_ASSERT(node < tree->nodes_top);
+    BK_ASSERT(tree->nodes[node].state == 0);
+    uint32_t place = tree->states_free;
+    if (place > 0) {
+        tree->states_free = tree->states[place - 1U].depth;
+    } else {
+        if (tree->states_top == tree->states_max) return;
+        tree->states_top += 1;
+        place = tree->states_top;
+    }
+    tree->states[place - 1U].is_known = false;
+    tree->states[place - 1U].is_lost = false;
+    tree->nodes[node].state = place;
 }
 
 static void bracket_tree_give(bk_bracket_tree *tree, uint32_t node) {
     BK_ASSERT(node < tree->nodes_top);
     BK_ASSERT(tree->nodes_free < tree->nodes_top);
+    const uint32_t state = tree->nodes[node].state;
+    if (state > 0) {
+        tree->states[state - 1U].depth = tree->states_free;
+        tree->states_free = state;
+        tree->nodes[node].state = 0;
+    }
     tree->nodes[node].lead = tree->free_first;
     tree->free_first = node;
     tree->nodes_free += 1;
@@ -79,6 +107,8 @@ void bk_bracket_tree_clear(bk_bracket_tree *tree) {
     BK_ASSERT(tree->nodes_max > 0);
     tree->nodes_top = 0;
     tree->nodes_free = 0;
+    tree->states_top = 0;
+    tree->states_free = 0;
     tree->levels = 1;
     tree->size = 0;
     tree->is_cut = false;
@@ -180,6 +210,26 @@ static void bracket_tree_grow(bk_bracket_tree *tree, const bk_bracket_path *path
     tree->size += more;
 }
 
+// An item moves away from the one before it, and what is after it goes with it. The branches above
+// it say where their open brackets are from their start.
+static void bracket_tree_move_states(
+    bk_bracket_tree *tree, const bk_bracket_path *path, uint32_t key, uint32_t more) {
+    BK_ASSERT(key > path->before);
+    BK_ASSERT(path->nodes[0] == tree->root);
+    uint32_t start = 0;
+    for (uint32_t level = 0; level + 1U < tree->levels; level += 1) {
+        const bk_bracket_node *node = &tree->nodes[path->nodes[level]];
+        bk_bracket_state *state = node->state > 0 ? &tree->states[node->state - 1U] : NULL;
+        const uint32_t left = state != NULL && state->is_known ? state->left : 0;
+        for (uint32_t index = 0; index < left; index += 1) {
+            if (state->left_keys[index] >= key - start) state->left_keys[index] += more;
+        }
+        for (uint32_t child = 0; child < path->at[level]; child += 1) {
+            start += node->of.branch.sizes[child];
+        }
+    }
+}
+
 static void bracket_tree_gap(bk_bracket_tree *tree, const bk_bracket_path *path, uint32_t gap) {
     BK_ASSERT(gap > 0);
     BK_ASSERT(gap <= BK_BRACKET_GAP_MAX);
@@ -190,6 +240,7 @@ static void bracket_tree_gap(bk_bracket_tree *tree, const bk_bracket_path *path,
     const uint32_t before = bk_bracket_item_gap(*item);
     if (before == gap) return;
     *item = (*item - before) | gap;
+    bracket_tree_move_states(tree, path, path->before + before, gap - before);
     bracket_tree_grow(tree, path, gap - before);
 }
 
@@ -393,7 +444,9 @@ static void bracket_tree_join(bk_bracket_tree *tree, bk_bracket_path *path, uint
         return;
     }
     bracket_tree_move(tree, is_leaf, other, one, one->count);
+    const uint32_t state = one->state;
     *one = *other;
+    one->state = state;
     parent->of.branch.sizes[left] = size;
     bracket_tree_child_remove(parent, left + 1U);
     bracket_tree_give(tree, right_node);

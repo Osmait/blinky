@@ -11,6 +11,7 @@
 #include "edit/tokens.h"
 #include "language/bracket_find.h"
 #include "language/bracket_pairs.h"
+#include "language/given_tokens.h"
 #include "rules/grammar.h"
 #include "rules/language.h"
 #include "rules/lexer.h"
@@ -60,6 +61,7 @@
 #define BRACKET_LOOK 500000U
 #define BRACKET_LOOK_UNEXPECTED 499999U
 #define ROW_HEIGHT 20U
+#define MODEL_GIVEN_MAX 200U
 
 typedef struct source {
     const uint8_t *bytes;
@@ -80,6 +82,9 @@ typedef struct model {
     bk_tokens tokens;
     bk_bracket_looks brackets;
     bool has_brackets;
+    bk_given given[BK_GIVEN_LAYERS]; // `given_tokens_test` has its own model of them.
+    bool has_given[BK_GIVEN_LAYERS];
+    uint32_t given_values; // Each token has its own.
     bk_frames frames;
     bk_frames again; // It never uses a row twice.
     bk_line_rules rules;
@@ -292,6 +297,28 @@ static void row_width_check(
     TEST_CHECK(row->width == view->start_width + end);
 }
 
+// What the layers say of a byte of the text. A letter is not cut: it has what its first byte has.
+static bool given_is_right(const model *self, const bk_row_piece *piece, uint32_t byte) {
+    while (byte != UINT32_MAX && (line_now.text[joined_after(byte)] & 0xC0U) == 0x80U) {
+        byte -= 1;
+    }
+    for (uint32_t layer = 0; layer < BK_GIVEN_LAYERS; layer += 1) {
+        uint32_t expected = BK_GIVEN_NONE;
+        if (self->has_given[layer] && byte != UINT32_MAX) {
+            const bk_given *given = &self->given[layer];
+            bk_given_walk walk = bk_given_search(
+                given, (bk_mark_range){.start = byte, .end = byte + 1U});
+            bk_given_token token;
+            if (bk_given_next(given, &walk, &token)) expected = token.value;
+        }
+        if (piece->given[layer] != expected) return false;
+        if (expected != BK_GIVEN_NONE) {
+            model_counts_add(self->counts, "compared: letters with a given token", 1);
+        }
+    }
+    return true;
+}
+
 static void row_letters_check(
     const model *self, const bk_frame *frame, const bk_frame_row *row, const bk_view_row *view) {
     TEST_CHECK(row->bytes <= view->bytes);
@@ -318,6 +345,7 @@ static void row_letters_check(
         for (; at < piece->range.end; at += 1) {
             const uint32_t from = line_now.from[view->joined + at];
             const bool is_blank = (piece->flags & BK_PIECE_BLANKS) != 0;
+            TEST_CHECK(given_is_right(self, piece, is_blank ? UINT32_MAX : from));
             if (from == UINT32_MAX || is_late || is_blank) {
                 TEST_CHECK(piece->token == BK_INDEX_NONE);
             } else if (is_known) {
@@ -494,6 +522,7 @@ static bool rows_are_same(
         const bk_row_piece *two = &right->pieces.items[b->pieces + index];
         if (one->range.end != two->range.end || one->token != two->token) return false;
         if (one->flags != two->flags || one->looks_count != two->looks_count) return false;
+        if (memcmp(one->given, two->given, sizeof(one->given)) != 0) return false;
         const uint32_t *looks_one = &left->pieces.looks[one->looks];
         const uint32_t *looks_two = &right->pieces.looks[two->looks];
         if (memcmp(looks_one, looks_two, one->looks_count * sizeof(uint32_t)) != 0) return false;
@@ -737,6 +766,8 @@ static bool frame_check(model *self, bool is_measured) {
     const bk_frame_source from = {.scroll = &self->scroll,
         .decorations = &self->decorations,
         .colours = self->is_plain ? NULL : &self->colours,
+        .given = {self->has_given[0] ? &self->given[0] : NULL,
+            self->has_given[1] ? &self->given[1] : NULL},
         .brackets = self->has_brackets ? &self->brackets : NULL,
         .selections = self->selections,
         .selections_count = self->selections_count,
@@ -1017,8 +1048,37 @@ static void brackets_change(model *self, source *from) {
     self->brackets.by_kind = lines % 2U == 0;
 }
 
+// Some tokens, in a part of the text or in all of it. A layer may also come or go.
+static void given_change(model *self, source *from) {
+    const uint32_t layer = source_take(from, BK_GIVEN_LAYERS);
+    bk_given *given = &self->given[layer];
+    const uint32_t what = source_take(from, 12);
+    if (what == 0) {
+        bk_given_clear(given);
+    } else if (what == 1) {
+        self->has_given[layer] = !self->has_given[layer];
+    }
+    if (what <= 1) return;
+    static bk_given_token tokens[MODEL_GIVEN_MAX];
+    const bk_mark_range range = range_take(self, from);
+    bk_given_answer answer = {.version = self->document->version, .range = range, .tokens = tokens};
+    uint32_t at = range.start;
+    const uint32_t step = 1U + source_take(from, 12);
+    while (at < range.end && answer.count < MODEL_GIVEN_MAX) {
+        const uint32_t start = at + source_take(from, step);
+        const uint32_t end = start + 1U + source_take(from, step);
+        self->given_values += 1;
+        tokens[answer.count] = (bk_given_token){
+            .start = start, .end = end, .value = self->given_values};
+        answer.count += 1;
+        at = end;
+    }
+    uint32_t left_out = 0;
+    TEST_CHECK(bk_given_set(given, &answer, &left_out) == BK_OK);
+}
+
 static void action_run(model *self, source *from) {
-    const uint32_t action = source_take(from, 28);
+    const uint32_t action = source_take(from, 31);
     const char *name = NULL;
     if (action < 9) {
         name = "action: other text";
@@ -1060,6 +1120,9 @@ static void action_run(model *self, source *from) {
     } else if (action == 26) {
         name = "action: brackets read, or with other looks";
         brackets_change(self, from);
+    } else if (action > 27) {
+        name = "action: given tokens";
+        given_change(self, from);
     } else {
         name = "action: the screen goes up";
         const uint64_t top = bk_scroll_top(&self->scroll);
@@ -1107,6 +1170,9 @@ static void model_create(model *self) {
     self->frames = bk_frames_create(&arena, &frame);
     self->again = bk_frames_create(&arena, &frame);
     self->widths = bk_widths_create(&arena, MODEL_LETTERS_MAX);
+    // One layer has comments of many lines, as the ones of tree-sitter.
+    self->given[0] = bk_given_create(&arena, 4U * MODEL_GIVEN_MAX, true);
+    self->given[1] = bk_given_create(&arena, 4U * MODEL_GIVEN_MAX, false);
     bk_arena_seal(&arena);
 }
 
@@ -1132,6 +1198,10 @@ static void model_open(model *self, bool is_wrapping, bool has_guesses) {
         .tokens = &self->tokens,
         .tab_size = 4};
     TEST_CHECK(bk_bracket_pairs_open(&self->pairs, &text) == BK_OK);
+    for (uint32_t layer = 0; layer < BK_GIVEN_LAYERS; layer += 1) {
+        TEST_CHECK(bk_given_attach(&self->given[layer], self->document) == BK_OK);
+        self->has_given[layer] = true;
+    }
     self->has_brackets = true;
     self->brackets = (bk_bracket_looks){.pairs = &self->pairs,
         .look_first = BRACKET_LOOK,
@@ -1147,6 +1217,9 @@ static void model_close(model *self) {
     bk_bracket_pairs_close(&self->pairs);
     bk_frames_detach(&self->again);
     bk_frames_detach(&self->frames);
+    for (uint32_t layer = 0; layer < BK_GIVEN_LAYERS; layer += 1) {
+        bk_given_detach(&self->given[layer]);
+    }
     bk_decorations_detach(&self->decorations, self->document);
     bk_scroll_detach(&self->scroll);
     bk_projection_detach(&self->projection);

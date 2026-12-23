@@ -432,11 +432,11 @@ static bk_result occurrences_start_selection(const occurrences_text *text) {
     return BK_OK;
 }
 
-// `_beginSessionIfNeeded`. BK_NOTHING_TO_DO if there is no word at the caret.
-static bk_result occurrences_start(const occurrences_text *text) {
+// `MultiCursorSession.create`. BK_NOTHING_TO_DO if there is no word at the caret.
+static bk_result occurrences_make(const occurrences_text *text) {
     bk_editor *editor = text->editor;
     bk_occurrences *self = &editor->occurrences;
-    if (self->is_open) return BK_OK;
+    BK_ASSERT(!self->is_open);
     BK_ASSERT(!self->has_first);
     if (occurrences_is_find(editor)) {
         bk_memory_copy(self->text, editor->find.text, editor->find.text_bytes);
@@ -452,6 +452,17 @@ static bk_result occurrences_start(const occurrences_text *text) {
             return result;
         }
     }
+    BK_ASSERT(self->text_bytes > 0);
+    return BK_OK;
+}
+
+// `_beginSessionIfNeeded`.
+static bk_result occurrences_start(const occurrences_text *text) {
+    bk_editor *editor = text->editor;
+    bk_occurrences *self = &editor->occurrences;
+    if (self->is_open) return BK_OK;
+    const bk_result result = occurrences_make(text);
+    if (result != BK_OK) return result;
     BK_ASSERT(self->text_bytes > 0);
     self->is_open = true;
     self->ends_on_focus = editor->settings.match_mode != BK_MATCH_FIND;
@@ -650,6 +661,64 @@ static bk_done occurrences_run(const occurrences_text *text, bk_do_kind kind) {
         done.reveal = (bk_reveal){.what = BK_REVEAL_RANGE, .range = found, .is_centered = true};
     }
     return done;
+}
+
+// Whether the box of find marks the same matches already.
+static bool occurrences_are_shown(const bk_editor *editor) {
+    const bk_occurrences *self = &editor->occurrences;
+    const bk_find *find = &editor->find;
+    BK_ASSERT(self->text_bytes > 0);
+    BK_ASSERT(find->text != NULL);
+    if (!find->is_revealed || bk_find_is_regex(find)) return false;
+    if (self->is_matching_case != bk_find_is_matching_case(find)) return false;
+    if (self->is_whole_word != bk_find_is_whole_word(find)) return false;
+    if (self->is_matching_case) {
+        return self->text_bytes == find->text_bytes &&
+               bk_memory_is_equal(self->text, find->text, self->text_bytes);
+    }
+    return bk_case_is_same_lower((bk_name){.text = self->text, .size = self->text_bytes},
+        (bk_name){.text = find->text, .size = find->text_bytes});
+}
+
+static bool occurrences_are_blanks(const bk_occurrences *self) {
+    BK_ASSERT(self->text_bytes > 0);
+    BK_ASSERT(self->text_bytes <= self->bytes_max);
+    for (uint32_t at = 0; at < self->text_bytes; at += 1) {
+        if (self->text[at] != ' ' && self->text[at] != '\t') return false;
+    }
+    return true;
+}
+
+bk_result bk_occurrences_seek(bk_editor *editor, bk_occurrences_sought *sought) {
+    BK_ASSERT(sought != NULL);
+    bk_occurrences *self = &editor->occurrences;
+    if (self->bytes_max == 0) return BK_LIMIT_REACHED;
+    bk_occurrences_check(editor);
+    bool has_first = self->has_first;
+    if (!self->is_open) {
+        occurrences_text text;
+        occurrences_text_open(&text, editor);
+        bool is_same = true;
+        if (editor->cursors.count > 1) {
+            const bk_result compared = occurrences_same(
+                &text, bk_find_is_matching_case(&editor->find), &is_same);
+            if (compared != BK_OK) return compared;
+        }
+        if (!is_same) return BK_NOTHING_TO_DO;
+        const bk_result made = occurrences_make(&text);
+        if (made != BK_OK) return made;
+        // Nothing has started.
+        has_first = self->has_first;
+        self->has_first = false;
+    }
+    BK_ASSERT(self->text_bytes > 0);
+    // With an empty selection, the words of the language are marked and not these.
+    if (has_first || occurrences_are_blanks(self)) return BK_NOTHING_TO_DO;
+    if (occurrences_are_shown(editor)) return BK_NOTHING_TO_DO;
+    *sought = (bk_occurrences_sought){.text = {.text = self->text, .size = self->text_bytes},
+        .is_whole_word = self->is_whole_word,
+        .is_matching_case = self->is_matching_case};
+    return BK_OK;
 }
 
 bk_done bk_occurrences_do(bk_editor *editor, const bk_do *command) {

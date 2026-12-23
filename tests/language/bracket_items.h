@@ -44,5 +44,6 @@ void bracket_items_change(
 /// A random change, of any size.
 void bracket_items_step(bracket_items *self);
 
-/// Goes over the whole tree: how full it is, its sums, its rests, and its items against the list.
+/// Goes over the whole tree: how full it is, its sums, its rests, what its branches keep, and its
+/// items against the list.
 void bracket_items_check(bracket_items *self);

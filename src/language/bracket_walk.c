@@ -3,6 +3,7 @@
 #include "base/assert.h"
 #include "edit/brackets.h"
 #include "language/bracket_rest.h"
+#include "language/bracket_state.h"
 #include "language/bracket_tree.h"
 #include "rules/bracket_kinds.h"
 #include "rules/grammar.h"
@@ -39,10 +40,9 @@ static uint32_t walk_closed(
     const bk_bracket_walk *walk, uint32_t depth, const bk_bracket_kind *close) {
     BK_ASSERT(depth <= BK_BRACKETS_DEPTH_MAX);
     BK_ASSERT(close->is_close);
-    const bk_languages *languages = walk->tree->languages;
+    const bk_bracket_kind *kinds = walk->tree->languages->bracket_kinds.kinds;
     for (uint32_t index = depth; index > 0; index -= 1) {
-        const uint32_t kind = walk->opens[index - 1U].kind;
-        if (bk_bracket_closes(close, bk_bracket_kind_at(languages, kind))) return index - 1U;
+        if (bk_bracket_closes(close, &kinds[walk->opens[index - 1U].kind])) return index - 1U;
     }
     return BK_INDEX_NONE;
 }
@@ -106,14 +106,13 @@ typedef struct walk_try {
 // A run of closing brackets. False if one of them is what the walk looks for.
 static bool walk_try_close(
     const bk_bracket_walk *walk, const bk_bracket_goal *goal, bk_bracket_run run, walk_try *made) {
-    const bk_languages *languages = walk->tree->languages;
-    const bk_bracket_kind *close = bk_bracket_kind_at(languages, run.kind);
+    const bk_bracket_kind *kinds = walk->tree->languages->bracket_kinds.kinds;
+    const bk_bracket_kind *close = &kinds[run.kind];
     BK_ASSERT(close->is_close);
     BK_ASSERT(run.count > 0);
     for (uint32_t left = run.count; left > 0; left -= 1) {
         uint32_t index = made->count;
-        while (index > 0 && !bk_bracket_closes(close,
-                                bk_bracket_kind_at(languages, made->fresh[index - 1U].kind))) {
+        while (index > 0 && !bk_bracket_closes(close, &kinds[made->fresh[index - 1U].kind])) {
             index -= 1;
         }
         if (index > 0) {
@@ -131,15 +130,15 @@ static bool walk_try_close(
     return true;
 }
 
-// Plays the rest of a child of the last branch of a way instead of its brackets. False if it
-// cannot, or if what the walk looks for is inside: then nothing changed.
+// Plays the rest of a child of the last branch of a way instead of its brackets. False if what the
+// walk looks for is inside: then nothing changed.
 static bool walk_play(
     bk_bracket_walk *walk, const bk_bracket_goal *goal, uint32_t index, uint32_t level) {
     const bk_bracket_node *node = &walk->tree->nodes[index];
     BK_ASSERT(node->is_rest_known);
     BK_ASSERT(level < walk->tree->levels);
     walk->steps += 1;
-    if (walk->depth + node->height > BK_BRACKETS_DEPTH_MAX) return false;
+    BK_ASSERT(walk->depth + node->height <= BK_BRACKETS_DEPTH_MAX);
     if (goal->is_paired && node->height > 0) return false;
     walk_try made;
     made.kept = walk->depth;
@@ -166,6 +165,33 @@ static bool walk_play(
         walk->opens[made.kept + open] = made.fresh[open];
     }
     walk->depth = made.kept + made.count;
+    return true;
+}
+
+// The same for a branch whose rest cannot be played: with what it does to the brackets that are
+// open now. False if it is not known either.
+static bool walk_state(
+    bk_bracket_walk *walk, const bk_bracket_goal *goal, uint32_t index, uint32_t level) {
+    BK_ASSERT(level < walk->tree->levels);
+    BK_ASSERT(goal->floor <= walk->depth);
+    if (level + 1U == walk->tree->levels) return false;
+    const bk_bracket_state *state = bk_bracket_state_of(
+        walk->tree, (bk_bracket_child){.node = index, .level = level}, walk->opens, walk->depth);
+    walk->steps += 1;
+    if (state == NULL) return false;
+    const uint32_t kept = walk->depth - state->looked;
+    if (kept < goal->floor) return false;
+    if (goal->is_paired && (state->looked > 0 || state->height > 0)) return false;
+    const bk_bracket_kind *kinds = walk->tree->languages->bracket_kinds.kinds;
+    for (uint32_t unmet = 0; unmet < state->unmet_count && goal->unexpected != NULL; unmet += 1) {
+        if (bk_bracket_closes(&kinds[state->unmet[unmet]], goal->unexpected)) return false;
+    }
+    for (uint32_t open = 0; open < state->left; open += 1) {
+        walk->opens[kept + open] = (bk_bracket_left){.node = WALK_NODE_NONE,
+            .before = walk->path.before + state->left_keys[open],
+            .kind = state->left_kinds[open]};
+    }
+    walk->depth = kept + state->left;
     return true;
 }
 
@@ -202,7 +228,11 @@ static bool walk_node(bk_bracket_walk *walk, const bk_bracket_goal *goal) {
         const bk_bracket_branch *above = &tree->nodes[path->nodes[level - 1U]].of.branch;
         const uint32_t size = above->sizes[path->at[level - 1U]];
         if (size >= goal->key - path->before) continue; // Its last item is the goal or after it.
-        if (!walk_play(walk, goal, path->nodes[level], level)) continue;
+        const uint32_t height = tree->nodes[path->nodes[level]].height;
+        const bool has_rest = walk->depth + height <= BK_BRACKETS_DEPTH_MAX;
+        const bool is_over = has_rest ? walk_play(walk, goal, path->nodes[level], level)
+                                      : walk_state(walk, goal, path->nodes[level], level);
+        if (!is_over) continue;
         walk_skip(walk, level, size);
         return true;
     }

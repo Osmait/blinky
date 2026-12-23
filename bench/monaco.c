@@ -9,10 +9,9 @@
 // - `text`: the bytes of the file, before any edit.
 // - `edits`: what the edits are, as JSON. Lines and columns count from zero, in UTF-16.
 // - `end`: the text of the document in that state, with `\n` between its lines. A harness compares
-// it
-//   with the one of its own editor, so nobody measures another text.
+//   it with the one of its own editor, so nobody measures another text.
 // - `places`: 2,000 places by chance, as JSON. The last number of each is a part of one, for a
-// scroll.
+//   scroll.
 // - `marks`: two lists of 10,000 pieces of one line, as JSON, for decorations.
 #include "blinky.h"
 
@@ -20,6 +19,7 @@
 #include "base/tree_nodes.h"
 #include "base/units.h"
 #include "corpus.h"
+#include "data.h"
 #include "session.h"
 #include "test.h"
 #include "text/document.h"
@@ -36,10 +36,6 @@
 #include <string.h>
 
 #define MIB (1U << 20U)
-#define PLACES 2000U
-#define MARKS 10000U
-#define MARK_UNITS_MAX 20U
-#define SHARE 1000000U
 
 static void *data_allocate(void *context, uint64_t size_bytes, uint64_t alignment_bytes) {
     (void)context;
@@ -55,19 +51,6 @@ static void data_release(
     (void)size_bytes;
     (void)alignment_bytes;
     free(memory);
-}
-
-static void lines_cut(corpus *text, uint32_t lines) {
-    uint32_t found = 1;
-    for (uint32_t at = 0; at < text->size_bytes; at += 1) {
-        if (text->text[at] != '\n') continue;
-        if (found == lines) {
-            text->size_bytes = at > 0 && text->text[at - 1U] == '\r' ? at - 1U : at;
-            return;
-        }
-        found += 1;
-    }
-    TEST_CHECK(found == lines);
 }
 
 static void string_write(const uint8_t *text, uint64_t text_bytes) {
@@ -131,44 +114,30 @@ static void document_write(const bk_document *document) {
 }
 
 static void places_write(const bk_document *document) {
-    test_random random = {.state = 11};
+    static data_place places[DATA_PLACES];
+    data_places(document, places);
     (void)putchar('[');
-    for (uint32_t index = 0; index < PLACES; index += 1) {
-        const uint32_t byte = session_place_before(
-            document, session_below(&random, session_text_bytes(document)));
-        const uint32_t share = session_below(&random, SHARE);
-        const bk_position place = position_of(document, byte);
-        (void)printf("%s[%u,%u,%u,%.6f]", index == 0 ? "" : ",", place.line.at, place.column, byte,
-            (double)share / SHARE);
+    for (uint32_t index = 0; index < DATA_PLACES; index += 1) {
+        const bk_position place = position_of(document, places[index].byte);
+        (void)printf("%s[%u,%u,%u,%.6f]", index == 0 ? "" : ",", place.line.at, place.column,
+            places[index].byte, (double)places[index].share / DATA_SHARE);
     }
     (void)printf("]\n");
 }
 
-// A line without letters has no piece to decorate, so another place is taken.
 static void marks_write(const bk_document *document) {
-    test_random random = {.state = 13};
-    const bk_reader reader = bk_document_reader(document);
+    static data_mark marks[DATA_MARKS * 2U];
+    data_marks(document, marks);
     (void)putchar('[');
-    for (uint32_t list = 0; list < 2; list += 1) {
-        (void)printf("%s[", list == 0 ? "" : ",");
-        uint32_t count = 0;
-        for (uint32_t turn = 0; count < MARKS; turn += 1) {
-            TEST_CHECK(turn < MARKS * 100U);
-            const uint32_t byte = session_place_before(
-                document, session_below(&random, session_text_bytes(document)));
-            const uint32_t units = 1U + session_below(&random, MARK_UNITS_MAX);
-            const bk_position start = position_of(document, byte);
-            const bk_position goal = {.line = start.line, .column = start.column + units};
-            const bk_tree_sums end = bk_position_find(&reader, goal, BK_ENCODING_UTF16);
-            const bk_position last = bk_position_of(&reader, &end, BK_ENCODING_UTF16);
-            if (last.column <= start.column) continue;
-            (void)printf("%s[%u,%u,%u]", count == 0 ? "" : ",", start.line.at, start.column,
-                last.column - start.column);
-            count += 1;
-        }
-        (void)putchar(']');
+    for (uint32_t index = 0; index < DATA_MARKS * 2U; index += 1) {
+        const bk_position start = position_of(document, marks[index].start);
+        const bk_position end = position_of(document, marks[index].end);
+        TEST_CHECK(start.line.at == end.line.at);
+        if (index % DATA_MARKS == 0) (void)printf("%s[", index == 0 ? "" : "],");
+        (void)printf("%s[%u,%u,%u]", index % DATA_MARKS == 0 ? "" : ",", start.line.at,
+            start.column, end.column - start.column);
     }
-    (void)printf("]\n");
+    (void)printf("]]\n");
 }
 
 int main(int argc, char **argv) {
@@ -181,7 +150,7 @@ int main(int argc, char **argv) {
     TEST_CHECK(size_bytes >= 4096);
     TEST_CHECK(size_bytes <= 1024U * MIB);
     corpus text = corpus_create(argv[1], size_bytes);
-    if (lines > 0) lines_cut(&text, lines);
+    data_lines_cut(&text, lines);
     if (strcmp(what, "text") == 0) {
         const size_t written = fwrite(text.text, 1, text.size_bytes, stdout);
         TEST_CHECK(written == text.size_bytes);

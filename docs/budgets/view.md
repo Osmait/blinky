@@ -273,6 +273,15 @@ does not count, nor the cursors and the selections. The app may keep what it dre
 A row of a long line that was a guess may be cut at another place without an edit, when the right cuts come. Then it is
 made again as if its line had changed.
 
+Most rows are **taken as they were**, without looking at their line. Each row keeps which line it is of, which one of
+its rows, and where the line starts and ends, and an edit moves those numbers. The line of the next row is known from
+the row before it and the span that both are in, so nothing is read from the text. A row is looked at if its line
+changed, has a selection or some mark, or is cut in parts; if it was cut short; or if its colours or its brackets may be
+others. After a jump of the screen no old row is near, and nobody looks for them.
+
+In the same way, who goes down the screen keeps the span where it is, and who goes over the lines keeps the leaf of the
+tree: from one span to the next there is no search from the root.
+
 Finding a cursor in one of those lines may count some of it while the frame is made, and then all the rows are made
 again, at most four times.
 

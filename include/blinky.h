@@ -1023,7 +1023,7 @@ typedef struct blk_document_brackets_options {
     uint32_t reserved;
 } blk_document_brackets_options;
 
-// **Allocates**, once, up to 12 bytes for each one of `brackets_max`. BLK_BUSY if the colours have
+// **Allocates**, once, up to 14 bytes for each one of `brackets_max`. BLK_BUSY if the colours have
 // others, and BLK_LIMIT_REACHED if too many objects follow the document.
 blk_result blk_document_brackets_create(
     const blk_document_brackets_options *options, blk_document_brackets **brackets);
@@ -1111,6 +1111,95 @@ typedef struct blk_mark {
 #define BLK_DECORATION_IS_PROBLEM 32U  // An error or a warning, which a view may leave out.
 #define BLK_DECORATION_IS_FONT 64U     // Another font, which a view may leave out too.
 #define BLK_DECORATION_KEEPS_LANE 128U // Every line has the lane of its glyph.
+
+#define BLK_GIVEN_LAYERS 2U // One over another, in one view.
+
+// A token that the app gives: the semantic tokens of a language server, or the ones of another
+// parser. The value is a number of the app, which knows what colour it is, but not
+// BLK_PIECE_NO_TYPE.
+typedef struct blk_given_token {
+    uint32_t start; // Bytes of the text.
+    uint32_t end;
+    uint32_t value;
+} blk_given_token;
+
+// What somebody says of a part of a document, which may have changed since it was asked.
+typedef struct blk_given_answer {
+    uint32_t size;    // sizeof(blk_given_answer)
+    uint32_t count;   // Of the tokens.
+    uint64_t version; // Of the document that it is about.
+    uint64_t start;   // The part of that text. The tokens that were there are forgotten.
+    uint64_t end;
+    const blk_given_token *tokens; // By where they start. What is over the one before is cut.
+} blk_given_answer;
+
+#define BLK_GIVEN_KEEPS_LINES 1U // A token may go on in the next lines, as a comment does.
+
+// Tokens that go over the colours of a document. Each one follows the text, and the views of the
+// document share them.
+typedef struct blk_given blk_given;
+
+// **Allocates**, once, 25 bytes for each token that there may be, and 16 KiB. The document lives
+// longer. `flags` are BLK_GIVEN_... BLK_LIMIT_REACHED if too many objects follow the document.
+blk_result blk_given_create(const blk_allocator *allocator, blk_document *document,
+    uint32_t count_max, uint32_t flags, blk_given **given);
+
+// The views that use them leave them first.
+void blk_given_destroy(blk_given *given);
+
+// Puts an answer in the place of what there was. An answer that comes late goes through the edits
+// that it missed. BLK_INVALID if there were more than 256 of them, or if the tokens are not in
+// order: then nothing changes, and the app asks again. `*left_out` is how many did not fit.
+blk_result blk_given_set(blk_given *given, const blk_given_answer *answer, uint32_t *left_out);
+
+// Forgets all of them.
+void blk_given_clear(blk_given *given);
+
+// The number of the app for a type of a language server and its modifiers, one in each bit, or
+// BLK_PIECE_NO_TYPE if it paints nothing for them. Then it is as if that token had not come.
+typedef uint32_t (*blk_server_value)(void *context, uint32_t type, uint32_t modifiers);
+
+// `SemanticTokens` of the LSP: five numbers for each token.
+typedef struct blk_server_tokens {
+    uint32_t size;     // sizeof(blk_server_tokens)
+    uint32_t encoding; // BLK_ENCODING_..., what the server counts its columns in.
+    const uint32_t *numbers;
+    uint32_t count; // Of numbers.
+    uint32_t reserved;
+    blk_server_value value_of;
+    void *context;
+} blk_server_tokens;
+
+// Writes the tokens that a server means, for `blk_given_set`. `text` is the one that it was asked
+// about, so an app takes a snapshot when it asks. `tokens` has room for `count / 5` of them.
+// `*wrong` is how many made no sense, and are left out: before the one that came before, over it,
+// or where there are no letters. Any thread.
+blk_result blk_server_tokens_read(const blk_text *text, const blk_server_tokens *said,
+    blk_given_token *tokens, uint32_t *tokens_count, uint32_t *wrong);
+
+// `SemanticTokensEdit` of the LSP: some numbers instead of others.
+typedef struct blk_server_edit {
+    uint32_t start; // In the numbers of the answer before.
+    uint32_t removed;
+    const uint32_t *numbers;
+    uint32_t count;
+    uint32_t reserved;
+} blk_server_edit;
+
+typedef struct blk_server_change {
+    uint32_t size; // sizeof(blk_server_change)
+    uint32_t count;
+    const uint32_t *numbers;      // Of the answer before. The app keeps them.
+    const blk_server_edit *edits; // In order.
+    uint32_t edits_count;
+    uint32_t reserved;
+} blk_server_change;
+
+// Writes the numbers of the new answer in another place. BLK_INVALID if the edits are not of the
+// answer before, and BLK_LIMIT_REACHED if there are more than `max`: then the app asks for all of
+// them again. Any thread.
+blk_result blk_server_tokens_change(
+    const blk_server_change *change, uint32_t *numbers, uint32_t max, uint32_t *count);
 
 // How something that marks the text is painted. `look` is a number of the app, which knows what
 // colour or picture it is.
@@ -1290,6 +1379,10 @@ blk_result blk_view_settings_set(blk_view *view, const blk_view_settings *settin
 
 // The decorations of its document that it paints, or NULL for none.
 blk_result blk_view_decorations_set(blk_view *view, blk_decorations *decorations);
+
+// The tokens of its document that go over its colours, or NULL for none. The ones of a layer go
+// over the ones of the layers before, and each piece of a row says what every layer gave.
+blk_result blk_view_given_set(blk_view *view, uint32_t layer, const blk_given *given);
 
 #define BLK_BRACKETS_SHOW_NEVER 0U  // `matchBrackets`.
 #define BLK_BRACKETS_SHOW_NEAR 1U   // The pair of the bracket beside a cursor.
@@ -1591,6 +1684,8 @@ typedef struct blk_row_piece {
     uint32_t flags; // BLK_PIECE_...
     uint32_t looks; // The first one, in `looks` of the frame.
     uint32_t looks_count;
+    // What each layer of given tokens says of it, or BLK_PIECE_NO_TYPE (`blk_view_given_set`).
+    uint32_t given[BLK_GIVEN_LAYERS];
 } blk_row_piece;
 
 #define BLK_ROW_STARTS 1U // It starts in this row, and not in one before.

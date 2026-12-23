@@ -15,6 +15,7 @@
 #include "base/result.h"
 #include "edit/colours.h"
 #include "edit/cursor.h"
+#include "language/given_tokens.h"
 #include "text/marks.h"
 #include "view/bracket_looks.h"
 #include "view/decorations.h"
@@ -95,7 +96,8 @@ typedef struct bk_frame_source {
     uint32_t layers_count;  // Up to `BK_LAYERS_MAX`.
     uint32_t selections_count;
     bk_colours *colours;
-    const bk_bracket_looks *brackets; // Or NULL.
+    const bk_given *given[BK_GIVEN_LAYERS]; // Each one goes over the ones before. Or NULL.
+    const bk_bracket_looks *brackets;       // Or NULL.
     const bk_selection *selections;
     // Of each selection: on which side of a cut or of a hint its cursor is, as
     // `bk_projection_aside`. With zero, or without them, `affinity` says it.
@@ -107,6 +109,8 @@ typedef struct bk_frame_source {
 typedef struct bk_frame_memory {
     uint32_t line;
     uint32_t row_in_line;
+    uint32_t start; // Of its line, in bytes of the text.
+    uint32_t end;
     uint32_t joined;
     uint32_t state;            // Of the colours before its line.
     uint64_t brackets;         // `bk_bracket_seen_number`, or zero.
@@ -114,6 +118,7 @@ typedef struct bk_frame_memory {
     bool is_dirty;             // Its text changed.
     bool is_painted;           // It has the colours of its state.
     bool has_selection;
+    bool is_long; // A line that is cut in parts: its rows may change without an edit.
 } bk_frame_memory;
 
 typedef struct bk_frames {
@@ -123,8 +128,9 @@ typedef struct bk_frames {
     bk_frame_limits limits;
     bk_frame_options options;
     bk_row_tokens tokens;
-    bk_row_range *selected; // Of the row that is being made.
-    uint32_t *seen;         // The selections that some row may have.
+    bk_given_merged merged[2]; // The tokens of a row with one layer, and with the next one.
+    bk_row_range *selected;    // Of the row that is being made.
+    uint32_t *seen;            // The selections that some row may have.
     bk_bracket_seen brackets;
     uint64_t brackets_version;      // Before the frame that is being made.
     bk_bracket_looks bracket_looks; // Of the current frame.
@@ -133,6 +139,8 @@ typedef struct bk_frames {
     uint64_t version;               // Of the projection, when the current frame was made.
     uint64_t epoch;                 // Of the colours.
     const bk_colours *colours;
+    const bk_given *given[BK_GIVEN_LAYERS]; // As they were then.
+    uint64_t given_versions[BK_GIVEN_LAYERS];
     bool is_stale; // No row may be used again.
 } bk_frames;
 

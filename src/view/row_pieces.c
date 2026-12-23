@@ -170,7 +170,8 @@ static bk_row_piece piece_next(row_letters *letters, uint32_t at) {
         const bool was_blank = piece.flags == BK_PIECE_BLANKS;
         if (is_blank != was_blank) break;
         // Blanks together are one piece, whatever their colours are.
-        if (!is_blank && next == token_end) break;
+        // A token of the app may end inside of a letter, which is not cut.
+        if (!is_blank && next >= token_end) break;
         const bool is_control = row->is_control_shown && letter_is_control(&row->text[next]);
         if (is_control && !is_first) break;
         piece.range.end += bk_utf8_letter_bytes(&row->text[next], row->bytes - next);
@@ -459,6 +460,7 @@ bool bk_row_pieces_are_same(
         if (left->range.start != right->range.start) return false;
         if (left->range.end != right->range.end) return false;
         if (left->token != right->token || left->flags != right->flags) return false;
+        if (left->given[0] != right->given[0] || left->given[1] != right->given[1]) return false;
         if (left->looks_count != right->looks_count) return false;
         for (uint32_t look = 0; look < left->looks_count; look += 1) {
             if (pieces->looks[left->looks + look] != other->looks[right->looks + look]) {

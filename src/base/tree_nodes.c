@@ -227,15 +227,20 @@ bk_tree_sums bk_tree_node_total(const bk_tree_node *node) {
     return total;
 }
 
-uint32_t bk_tree_node_size(const bk_tree_node *node) {
-    BK_ASSERT(node->count > 0);
+uint32_t bk_tree_node_sum(const bk_tree_node *node, uint32_t sum) {
     BK_ASSERT(node->count <= BK_TREE_NODE_ITEMS_MAX);
+    BK_ASSERT(sum < BK_TREE_SUMS);
     const uint32_t *masks = &node_masks[BK_TREE_NODE_ITEMS_MAX - node->count];
     node_lanes added = {0};
     for (uint32_t lane = 0; lane < BK_TREE_NODE_ITEMS_MAX; lane += NODE_LANES) {
-        added += node_load(&node->sums[0][lane]) & node_load(&masks[lane]);
+        added += node_load(&node->sums[sum][lane]) & node_load(&masks[lane]);
     }
-    const uint32_t size = added[0] + added[1] + added[2] + added[3];
+    return added[0] + added[1] + added[2] + added[3];
+}
+
+uint32_t bk_tree_node_size(const bk_tree_node *node) {
+    BK_ASSERT(node->count > 0);
+    const uint32_t size = bk_tree_node_sum(node, 0);
     BK_ASSERT(size > 0);
     return size;
 }

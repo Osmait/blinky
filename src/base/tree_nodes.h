@@ -84,3 +84,5 @@ bk_tree_sums bk_tree_node_total(const bk_tree_node *node);
 
 /// Only the first sum of the total, with much less work.
 uint32_t bk_tree_node_size(const bk_tree_node *node);
+/// The same for another sum, which may be zero.
+uint32_t bk_tree_node_sum(const bk_tree_node *node, uint32_t sum);

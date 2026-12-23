@@ -90,6 +90,31 @@ static void span_check(const bk_span *span, uint32_t line, bool forgets) {
     }
 }
 
+static void near_check(const model *self, uint32_t line, bk_spans_near *near) {
+    const bk_span span = bk_spans_at_line(&self->spans, line);
+    const bk_span other = bk_spans_near_line(&self->spans, line, near);
+    TEST_CHECK(other.line == span.line);
+    TEST_CHECK(other.lines == span.lines);
+    TEST_CHECK(other.row == span.row);
+    TEST_CHECK(other.rows == span.rows);
+    TEST_CHECK(other.kind == span.kind);
+    TEST_CHECK(other.extra.rows == span.extra.rows);
+    TEST_CHECK(other.extra.height == span.extra.height);
+    TEST_CHECK(other.extra_before.rows == span.extra_before.rows);
+    TEST_CHECK(other.extra_before.height == span.extra_before.height);
+}
+
+// Down, up, and in jumps, from a line that is another one after each change.
+static void model_near(const model *self) {
+    bk_spans_near near = {.line_end = 0};
+    TEST_CHECK(self->count > 0);
+    const uint32_t first = bk_spans_rows(&self->spans) * 31U % self->count;
+    const uint32_t end = self->count - first < 32U ? self->count : first + 32U;
+    for (uint32_t line = first; line < end; line += 1) near_check(self, line, &near);
+    for (uint32_t line = end; line > first; line -= 1) near_check(self, line - 1U, &near);
+    for (uint32_t at = 0; at < 16; at += 1) near_check(self, at * 7919U % self->count, &near);
+}
+
 static void model_check(model *self) {
     bk_spans_check(&self->spans);
     // To make room, it may forget lines that nobody touched.
@@ -110,9 +135,11 @@ static void model_check(model *self) {
         before.extra.height += span.extra.height;
         line += span.lines;
     }
+    model_near(self);
     const bk_span total = bk_spans_total(&self->spans);
     TEST_CHECK(total.lines == self->count);
     TEST_CHECK(total.rows == before.rows);
+    TEST_CHECK(bk_spans_rows(&self->spans) == before.rows);
     TEST_CHECK(total.extra.rows == before.extra.rows);
     TEST_CHECK(total.extra.height == before.extra.height);
 }

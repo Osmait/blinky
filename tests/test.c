@@ -71,6 +71,13 @@ int test_run(const test_case *cases, uint32_t case_count) {
     return EXIT_SUCCESS;
 }
 
+void test_text_add(char *text, size_t text_max, const char *more) {
+    const size_t size = strlen(text);
+    const size_t more_size = strlen(more);
+    TEST_CHECK(size + more_size < text_max);
+    (void)memcpy(&text[size], more, more_size + 1U);
+}
+
 uint32_t test_random_next(test_random *random) {
     // SplitMix64. Any seed works, also zero.
     random->state += 0x9E3779B97F4A7C15U;

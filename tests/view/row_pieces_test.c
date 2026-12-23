@@ -273,11 +273,31 @@ static void letters_that_look_as_the_others(void) {
     TEST_CHECK(bk_row_pieces_add(&pieces, &row) == 4);
     TEST_CHECK(pieces.items[2].range.start == 9);
     TEST_CHECK(pieces.items[2].flags == BK_PIECE_BLANKS);
-    // A colour that ends inside a letter does not cut it, and nobody sees where it ends.
+    // A colour that ends inside a letter does not cut it, and the next one starts after it.
     const uint32_t inside[] = {8, bytes};
     row = (bk_row_text){.text = text, .bytes = bytes, .tokens = inside, .tokens_count = 2};
     bk_row_pieces_clear(&pieces);
-    TEST_CHECK(bk_row_pieces_add(&pieces, &row) == 1);
+    TEST_CHECK(bk_row_pieces_add(&pieces, &row) == 2);
+    TEST_CHECK(pieces.items[0].range.end == 9);
+    TEST_CHECK(pieces.items[1].token == 1);
+}
+
+// What a language server says may end inside of a letter. The letter has the token of its start,
+// and the next one goes on after it.
+static void a_token_that_ends_inside_of_a_letter(void) {
+    bk_row_pieces pieces = pieces_open(8, 8, 8);
+    static const uint32_t ends[] = {2, 4, 5};
+    const bk_row_text row = {.text = (const uint8_t *)"\xe4\xbd\xa0"
+                                                      "ab",
+        .bytes = 5,
+        .tokens = ends,
+        .tokens_count = 3};
+    TEST_CHECK(bk_row_pieces_add(&pieces, &row) == 3);
+    static const uint32_t piece_ends[] = {3, 4, 5};
+    for (uint32_t index = 0; index < 3; index += 1) {
+        TEST_CHECK(pieces.items[index].range.end == piece_ends[index]);
+        TEST_CHECK(pieces.items[index].token == index);
+    }
 }
 
 int main(void) {
@@ -287,6 +307,7 @@ int main(void) {
         TEST_CASE(what_does_not_fit_loses_no_letters),
         TEST_CASE(letters_that_hide_code_are_shown),
         TEST_CASE(letters_that_look_as_the_others),
+        TEST_CASE(a_token_that_ends_inside_of_a_letter),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

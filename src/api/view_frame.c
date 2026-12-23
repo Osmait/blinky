@@ -116,6 +116,7 @@ blk_result blk_view_frame(blk_view *view, blk_frame *frame) {
         .layers = layers.layers,
         .layers_count = layers.count,
         .colours = self->editor->tokens.colours,
+        .given = {self->given[0], self->given[1]},
         .brackets = has_looks ? &looks : NULL,
         .selections = self->selections,
         .selections_count = count,

@@ -65,11 +65,27 @@ void bk_spans_open(bk_spans *spans, uint32_t lines);
 /// As one span from the first line. Its kind says nothing.
 bk_span bk_spans_total(const bk_spans *spans);
 
+/// Only the rows of the total, with much less work.
+uint32_t bk_spans_rows(const bk_spans *spans);
+
 bk_span bk_spans_at_line(const bk_spans *spans, uint32_t line);
 /// The one that has a row, which is less than the total.
 bk_span bk_spans_at_row(const bk_spans *spans, uint32_t row);
 /// The one at a height, which is less than the total, if a normal row is `row_height`.
 bk_span bk_spans_at_height(const bk_spans *spans, uint64_t height, uint32_t row_height);
+
+/// Where the last span was, for who goes over the ones that are together. It starts with zeros, and
+/// starts again when the spans change.
+typedef struct bk_spans_near {
+    const bk_tree_node *leaf;
+    uint32_t line; // The lines of the leaf.
+    uint32_t line_end;
+    uint32_t at; // The last span in it, and everything before.
+    bk_tree_sums before;
+} bk_spans_near;
+
+/// The same as `bk_spans_at_line`, and much less work if the line is close to the last one.
+bk_span bk_spans_near_line(const bk_spans *spans, uint32_t line, bk_spans_near *near);
 
 /// Whether the rows before a line inside of a span that is seen are found by reading few lines.
 bool bk_span_is_known(const bk_span *span);

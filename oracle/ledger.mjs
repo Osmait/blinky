@@ -305,6 +305,16 @@ const byName = [
 
 	['indentRangeProvider.test.ts', /^Markers with stateful flags$/, '4', 'own',
 		'A pattern has no state here, and each language says whether its marks have capitals'],
+	['services/semanticTokensProviderStyling.test.ts', /./, '4', 'ported', 'By hand in tests/language/server_tokens_test.c'],
+	['services/semanticTokensDto.test.ts', /./, 'app'], // How two processes of VS Code send them.
+	['semanticTokens/test/browser/documentSemanticTokens.test.ts', /#149412/, '4', 'ported', 'By hand in tests/language/server_tokens_test.c'],
+	['semanticTokens/test/browser/documentSemanticTokens.test.ts', /#322571|without a previous result/, '4', 'own', 'The app asks again if a change is not of the answer before: server_tokens_test'],
+	// When to ask, and whom: with the sessions of the LSP.
+	['semanticTokens/test/browser/documentSemanticTokens.test.ts', /^theme|through a theme/, 'app'],
+	['semanticTokens/test/browser', /./, '5c'],
+	['model/tokensStore.test.ts', /nullLanguage/, '4', 'own', 'The language of a word does not come from its semantic tokens'],
+	['model/tokensStore.test.ts', /backward endOffsets/, '4', 'own', 'No token is over another one: given_tokens_test has a model'],
+	['model/tokensStore.test.ts', /./, '4', 'ported', 'By hand in tests/language/given_tokens_test.c, and given_replay'],
 	['folding/test/browser/indentRangeProvider.test.ts', /./, '4', 'ported', 'By hand in tests/language/fold_monaco_test.c'],
 	['folding/test/browser/indentFold.test.ts', /./, '4', 'ported', 'By hand in tests/language/fold_monaco_test.c'],
 	['folding/test/browser/syntaxFold.test.ts', /./, '4', 'ported', 'By hand in tests/language/fold_monaco_test.c'],

@@ -13,6 +13,7 @@
 #define EDITOR_WORLD_CURSORS 4U
 #define EDITOR_WORLD_LINE 64U
 #define EDITOR_WORLD_LINKS 8U
+#define EDITOR_WORLD_FIND 32U
 
 typedef struct editor_world {
     app_memory memory;

@@ -52,6 +52,9 @@ bk_box bk_vertical_row_near(bk_projection *projection, uint32_t row, bk_span *sp
 bk_box bk_vertical_zone(bk_projection *projection, bk_mark zone);
 /// What is at a height. Past the end, the last row.
 bk_vertical_spot bk_vertical_at(bk_projection *projection, uint64_t height);
+/// The same for who goes down. `span` is as in `bk_vertical_row_near`, and what is measured after
+/// it does not move it.
+bk_vertical_spot bk_vertical_at_near(bk_projection *projection, uint64_t height, bk_span *span);
 
 /// Where a line that is seen would be, without measuring it: all its rows, by how many lines there
 /// are before it. False if it was measured, and then `bk_vertical_row` knows better.

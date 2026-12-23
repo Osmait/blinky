@@ -147,6 +147,13 @@ static bool item_join(const bk_spans *spans, bk_tree_item *item, const bk_tree_i
 
 // The tree ---------------------------------------------------------------------------------------
 
+uint32_t bk_spans_rows(const bk_spans *spans) {
+    BK_ASSERT(spans->root != BK_TREE_NONE);
+    const bk_tree_node *node = bk_tree_node_at(&spans->nodes, spans->root);
+    BK_ASSERT(node->count > 0);
+    return bk_tree_node_sum(node, SUM_ROWS);
+}
+
 static bk_tree_found spans_find(const bk_spans *spans, uint32_t line) {
     _Static_assert(SUM_LINES == 0, "the size of a span is its lines");
     BK_ASSERT(spans->root != BK_TREE_NONE);
@@ -396,9 +403,33 @@ bk_span bk_spans_at_line(const bk_spans *spans, uint32_t line) {
     return span_of(spans, &found.item, &found.before);
 }
 
+bk_span bk_spans_near_line(const bk_spans *spans, uint32_t line, bk_spans_near *near) {
+    BK_ASSERT(spans->root != BK_TREE_NONE);
+    BK_ASSERT(line < bk_tree_size(&spans->nodes, spans->root));
+    if (line < near->line || line >= near->line_end) {
+        near->leaf = bk_tree_leaf(&spans->nodes, spans->root, line, &near->before);
+        near->line = near->before.of[SUM_LINES];
+        near->line_end = near->line + bk_tree_node_size(near->leaf);
+        near->at = 0;
+    }
+    BK_ASSERT(line < near->line_end);
+    bk_tree_item item = bk_tree_node_item(near->leaf, near->at);
+    while (line < near->before.of[SUM_LINES]) {
+        near->at -= 1;
+        item = bk_tree_node_item(near->leaf, near->at);
+        near->before = bk_tree_sums_subtract(&near->before, &item.sums);
+    }
+    while (line - near->before.of[SUM_LINES] >= item.sums.of[SUM_LINES]) {
+        near->before = bk_tree_sums_add(&near->before, &item.sums);
+        near->at += 1;
+        item = bk_tree_node_item(near->leaf, near->at);
+    }
+    return span_of(spans, &item, &near->before);
+}
+
 bk_span bk_spans_at_row(const bk_spans *spans, uint32_t row) {
     BK_ASSERT(spans->root != BK_TREE_NONE);
-    BK_ASSERT(row < bk_tree_total(&spans->nodes, spans->root).of[SUM_ROWS]);
+    BK_ASSERT(row < bk_spans_rows(spans));
     const bk_tree_goal goal = {.sum = SUM_ROWS, .target = row};
     const bk_tree_found found = bk_tree_find(&spans->nodes, spans->root, &goal);
     BK_ASSERT(row - found.before.of[SUM_ROWS] < found.item.sums.of[SUM_ROWS]);

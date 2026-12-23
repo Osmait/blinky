@@ -45,6 +45,18 @@ bool bk_find_is_matching_case(const bk_find *find);
 /// answers BK_LIMIT_REACHED, and a regular expression of find BK_UNSUPPORTED until phase 5a.
 bk_done bk_occurrences_do(bk_editor *editor, const bk_do *command);
 
+/// What the occurrences of the selection are, for whoever marks them.
+typedef struct bk_occurrences_sought {
+    bk_name text; // Until the next command.
+    bool is_whole_word;
+    bool is_matching_case;
+} bk_occurrences_sought;
+
+/// What a session would search for now, or what the open one does: the first half of
+/// `SelectionHighlighter._createState`. BK_NOTHING_TO_DO if nothing is selected, if the cursors do
+/// not select the same text, if it is all blanks, or if find marks the same matches.
+bk_result bk_occurrences_seek(bk_editor *editor, bk_occurrences_sought *sought);
+
 /// After any other call that may move the cursors: the session ends if they are not the ones that
 /// it set, as `onDidChangeCursorSelection` ends it.
 void bk_occurrences_check(bk_editor *editor);

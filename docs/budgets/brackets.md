@@ -24,12 +24,24 @@ that one stay without closing. If there is none, it is unexpected. A bracket ope
   something that was open before the node, and then the `(` is gone when `)` comes. So all three stay in the rest.
 - Each node knows how many brackets it opens at once. If with the ones that are already open they may be more than 150,
   its rest is not played, and the walk goes into the node.
-- A rest has room for 78 runs of the same bracket. A node with more has none, and the walk goes into it.
+- A rest has room for 77 runs of the same bracket. A node with more has none, and the walk goes into it.
 
 So a question takes a time that grows as a logarithm while the brackets that nothing matches are few near each other.
-**It does not when they are not**: a text of `[0, 1)` and `(a]` by the thousand, or one with more than 150 brackets open
-at once, is read item by item. That is 4 bytes for each bracket and not the text, and `docs/benchmarks/` says how long it
-takes in the worst text that we found.
+
+## When it cannot
+
+In a text of `[0, 1)` and `(a]` by the thousand, or with more than 150 brackets open at once, no branch near the root has
+a rest. There a branch keeps **what it did** the last time that it was read (`src/language/bracket_state.c`): how many of
+the open brackets it closed, which ones it left open, and which closing ones had nothing to close. After other brackets
+it does the same if:
+
+- the last ones, as many as it closed, are the same;
+- none of the others is one that it looked for and did not find;
+- nothing gets deeper than 150. If something was too deep, the depth has to be the same too.
+
+If not, it is read again, and the branches below it that would do the same are not. An edit moves the open brackets that
+are after it in the branches above it, and only a bracket that comes or goes makes them forget. So the first question
+reads all the brackets once, and the next ones a few nodes, unless the edit changes what is open in the rest of the text.
 
 ## Memory
 
@@ -37,6 +49,7 @@ takes in the worst text that we found.
 | --- | --- | --- |
 | A node | 512 bytes | In a leaf 100 items of 4 bytes, and 100 bytes that say which ones are in its rest. Above, 24 nodes with their sizes, and the rest |
 | All of them | `brackets_max` × 11.2 bytes at the worst | Each node but the last ones is at least half full |
+| What a branch did | 1,256 bytes, `brackets_max` × 2.3 bytes at the worst | Up to 150 brackets that it closed, and 150 that it left. Only the branches without a rest touch theirs |
 | A line | `line_bytes_max` (64 KiB) | A line is copied to look for its brackets. A longer one has none, as in the editor |
 | What the languages say | 56 bytes for each text of brackets, and 40 for each language | Which ones open, which ones close them, and with which letters they start |
 | The stack of a walk | 150 × 16 bytes, three times | The brackets that are open |
@@ -48,9 +61,9 @@ between half full and full:
 
 | Text | Brackets at 4 in 100 | Just opened | Worst after edits | Reserved (1 in 10) |
 | --- | --- | --- | --- | --- |
-| 1 MiB | 42,000 | 0.2 MiB | 0.5 MiB | 1.1 MiB |
-| 10 MiB | 420,000 | 2.1 MiB | 4.5 MiB | 11 MiB |
-| 100 MiB | 4,200,000 | 21 MiB | 45 MiB | 112 MiB |
+| 1 MiB | 42,000 | 0.2 MiB | 0.5 MiB | 1.3 MiB |
+| 10 MiB | 420,000 | 2.1 MiB | 4.5 MiB | 13 MiB |
+| 100 MiB | 4,200,000 | 21 MiB | 45 MiB | 135 MiB |
 
 The system only gives the pages that are touched, and a node that nobody used was never touched.
 
@@ -129,8 +142,9 @@ go in the ruler, and the others.
 - `edit/brackets.c`, which reads the text from its start, against random edits with and without colours.
 - A model that keeps the parser of Monaco as it is, with lists and recursion replaced by a stack, for everything else.
   It also feeds a fuzzer.
-- `bracket_tree_test.c` goes over the whole tree after each step: sizes, how full each node is, and each rest against one
-  made again. `bracket_walk_test.c` counts the items and nodes that a question looks at.
+- `bracket_tree_test.c` goes over the whole tree after each step: sizes, how full each node is, each rest against one made
+  again, and what each branch did against its brackets one by one. `bracket_walk_test.c` and `bracket_state_test.c` count
+  the items and nodes that a question looks at.
 - `frame_model.c` compares the look of each letter of a frame with its bracket in the text, and a frame that keeps rows
   with one made from nothing.
 - `parity/recorded/brackets.jsonl`, with what Monaco answers in its own tests and in sessions made by chance.

@@ -20,6 +20,7 @@
 #include "edit/reveals.h"
 #include "language/bracket_find.h"
 #include "language/bracket_guides.h"
+#include "language/given_tokens.h"
 #include "text/document.h"
 #include "text/marks.h"
 #include "text/reader.h"
@@ -423,6 +424,7 @@ static api_view *view_layout(bk_arena *arena, const view_limits *limits) {
     self->frames = frames;
     self->widths = widths;
     self->decorations = NULL;
+    for (uint32_t layer = 0; layer < BK_GIVEN_LAYERS; layer += 1) self->given[layer] = NULL;
     self->finding = NULL;
     self->bracket_looks = (blk_bracket_looks){.shows = BLK_BRACKETS_SHOW_NEVER};
     self->wanted = (api_wanted){.what = BK_REVEAL_NOTHING};
@@ -555,6 +557,20 @@ blk_result blk_view_decorations_set(blk_view *view, blk_decorations *decorations
     }
     self->decorations = inside;
     BK_ASSERT((self->decorations == NULL) == (decorations == NULL));
+    return BLK_OK;
+}
+
+blk_result blk_view_given_set(blk_view *view, uint32_t layer, const blk_given *given) {
+    api_view *self = bk_api_view(view);
+    if (layer >= BK_GIVEN_LAYERS) return BLK_INVALID;
+    const bk_given *inside = NULL;
+    if (given != NULL) {
+        inside = bk_api_given(given, self->projection.document);
+        if (inside == NULL) return BLK_INVALID;
+    }
+    self->given[layer] = inside;
+    BK_ASSERT(self->projection.document != NULL);
+    BK_ASSERT((self->given[layer] == NULL) == (given == NULL));
     return BLK_OK;
 }
 

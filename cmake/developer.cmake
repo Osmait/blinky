@@ -70,6 +70,8 @@ elseif(BLK_SANITIZERS MATCHES "fuzzer")
   blinky_fuzzer(folds_fuzz tests/language/folds_fuzz.c tests/language/folds_model.c
     tests/language/heads.c tests/text/marker.c tests/text/app.c)
   target_link_libraries(folds_fuzz PRIVATE blinky_grammars)
+  blinky_fuzzer(given_fuzz tests/language/given_fuzz.c tests/language/given_model.c
+    tests/text/app.c)
   blinky_fuzzer(indents_fuzz tests/language/indents_fuzz.c tests/language/indents_model.c
     tests/language/heads.c tests/text/app.c)
   target_link_libraries(indents_fuzz PRIVATE blinky_grammars)
@@ -117,12 +119,15 @@ else()
   blinky_test(api_document_test tests/api/document_test.c tests/text/app.c)
   blinky_test(api_editor_test tests/api/editor_test.c tests/text/app.c)
   target_link_libraries(api_editor_test PRIVATE blinky_grammars)
+  blinky_test(api_given_test tests/api/given_test.c tests/api/view_world.c tests/text/app.c)
   blinky_test(api_finding_test tests/api/finding_test.c tests/api/view_world.c tests/text/app.c)
   blinky_test(api_view_test tests/api/view_test.c tests/api/view_world.c tests/text/app.c)
   blinky_test(api_view_frame_test tests/api/view_frame_test.c tests/api/view_world.c
     tests/text/app.c)
   target_link_libraries(api_view_frame_test PRIVATE blinky_grammars)
   blinky_test(api_reader_test tests/api/reader_test.c tests/api/view_world.c tests/text/app.c)
+  blinky_test(api_server_tokens_test tests/api/server_tokens_test.c tests/api/view_world.c
+    tests/text/app.c)
   blinky_test(api_view_items_test tests/api/view_items_test.c tests/api/view_world.c
     tests/text/app.c)
   blinky_test(api_waiting_test tests/api/waiting_test.c tests/text/app.c)
@@ -181,6 +186,9 @@ else()
   blinky_test(folds_test tests/language/folds_test.c tests/language/folds_model.c
     tests/language/folds_world.c tests/text/marker.c ${folds})
   target_link_libraries(folds_test PRIVATE blinky_grammars)
+  blinky_test(server_tokens_test tests/language/server_tokens_test.c tests/text/app.c)
+  blinky_test(given_tokens_test tests/language/given_tokens_test.c tests/language/given_model.c
+    tests/text/app.c)
   blinky_test(guides_test tests/language/guides_test.c ${folds})
   target_link_libraries(guides_test PRIVATE blinky_grammars)
   blinky_test(guides_monaco_test tests/language/guides_monaco_test.c tests/language/folds_world.c
@@ -195,6 +203,8 @@ else()
   target_link_libraries(bracket_tree_test PRIVATE blinky_grammars)
   blinky_test(bracket_rest_test tests/language/bracket_rest_test.c ${bracket_items})
   target_link_libraries(bracket_rest_test PRIVATE blinky_grammars)
+  blinky_test(bracket_state_test tests/language/bracket_state_test.c ${bracket_items})
+  target_link_libraries(bracket_state_test PRIVATE blinky_grammars)
   blinky_test(bracket_walk_test tests/language/bracket_walk_test.c ${bracket_items})
   target_link_libraries(bracket_walk_test PRIVATE blinky_grammars)
   # Small cases, over an editor.
@@ -209,6 +219,10 @@ else()
   target_link_libraries(bracket_guides_test PRIVATE blinky_grammars)
   blinky_test(bracket_match_test tests/language/bracket_match_test.c ${bracket_world})
   target_link_libraries(bracket_match_test PRIVATE blinky_grammars)
+  blinky_test(grow_ranges_test tests/language/grow_ranges_test.c ${bracket_world})
+  target_link_libraries(grow_ranges_test PRIVATE blinky_grammars)
+  blinky_test(grow_test tests/language/grow_test.c ${bracket_world})
+  target_link_libraries(grow_test PRIVATE blinky_grammars)
   blinky_test(bracket_find_test tests/language/bracket_find_test.c tests/language/bracket_model.c
     tests/text/app.c tests/text/document_check.c)
   target_link_libraries(bracket_find_test PRIVATE blinky_grammars)
@@ -240,6 +254,7 @@ else()
     tests/text/app.c)
   blinky_test(finding_test tests/features/finding_test.c tests/edit/editor_world.c
     tests/text/app.c)
+  blinky_test(echoes_test tests/features/echoes_test.c tests/edit/editor_world.c tests/text/app.c)
   blinky_test(finding_seed_test tests/features/finding_seed_test.c tests/edit/editor_world.c
     tests/text/app.c)
   blinky_test(query_test tests/features/query_test.c tests/rules/workshop.c tests/rules/pieces.c
@@ -281,6 +296,12 @@ else()
   blinky_test(vertical_test tests/view/vertical_test.c tools/json/json.c tests/text/app.c
     tests/text/document_check.c)
   target_include_directories(vertical_test PRIVATE tools/json)
+  blinky_test(addresses_test tests/language/addresses_test.c tests/text/app.c)
+  blinky_test(lookalikes_test tests/language/lookalikes_test.c tests/text/app.c)
+  blinky_test(tints_test tests/language/tints_test.c tests/text/app.c)
+  blinky_test(tint_forms_test tests/language/tint_forms_test.c)
+  blinky_test(tint_write_test tests/language/tint_write_test.c)
+  blinky_test(sticky_test tests/view/sticky_test.c tests/text/app.c)
   blinky_test(scroll_test tests/view/scroll_test.c tools/json/json.c tests/text/app.c
     tests/text/document_check.c)
   target_include_directories(scroll_test PRIVATE tools/json)
@@ -464,6 +485,10 @@ else()
     tools/json/json.c ${folds})
   target_include_directories(folds_replay PRIVATE tools/json)
   target_link_libraries(folds_replay PRIVATE blinky_grammars)
+  blinky_test(given_replay tests/parity/given_replay.c tools/json/json.c tests/text/app.c)
+  target_include_directories(given_replay PRIVATE tools/json)
+  blinky_test(written_replay tests/parity/written_replay.c tools/json/json.c tests/text/app.c)
+  target_include_directories(written_replay PRIVATE tools/json)
   blinky_test(replace_replay tests/parity/replace_replay.c tests/rules/pieces.c
     tools/json/json.c ${app})
   target_include_directories(replace_replay PRIVATE tools/json)
@@ -517,13 +542,18 @@ else()
     tests/text/app.c tests/test.c)
   add_test(NAME completion_bench COMMAND completion_bench 1000 1)
   # What Monaco is measured with, for `oracle/speed`.
-  blinky_program(monaco_data bench/monaco.c bench/corpus.c bench/session.c tests/test.c)
+  blinky_program(monaco_data bench/monaco.c bench/data.c bench/corpus.c bench/session.c tests/test.c)
   add_test(NAME monaco_data COMMAND monaco_data crlf 65536 0 edited marks)
+  blinky_program(scenarios bench/scenarios.c bench/data.c bench/corpus.c bench/session.c
+    bench/report.c tests/test.c)
+  target_link_libraries(scenarios PRIVATE blinky_grammars)
+  add_test(NAME scenarios COMMAND scenarios code 300l new on 1)
+  add_test(NAME scenarios_edited COMMAND scenarios crlf 1m edited off 1)
   blinky_program(view_bench bench/view.c bench/corpus.c bench/report.c tests/text/app.c tests/test.c)
   add_test(NAME view_bench COMMAND view_bench full mixed 1 app 1)
   add_test(NAME view_bench_line COMMAND view_bench whole han_line 1 plain 1)
   set_tests_properties(text_bench colour_bench edit_bench folds_bench completion_bench monaco_data
-    view_bench view_bench_line
+    scenarios scenarios_edited view_bench view_bench_line
     PROPERTIES TIMEOUT 60
     ENVIRONMENT "${sanitizer_environment}")
 

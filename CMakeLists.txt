@@ -28,6 +28,8 @@ set(blinky_sources
   src/api/colours.c
   src/api/convert.c
   src/api/decorations.c
+  src/api/given.c
+  src/api/server_tokens.c
   src/api/document.c
   src/api/brackets.c
   src/api/completion.c
@@ -100,6 +102,7 @@ set(blinky_sources
   src/edit/words.c
   src/language/bracket_tree.c
   src/language/bracket_rest.c
+  src/language/bracket_state.c
   src/language/bracket_walk.c
   src/language/bracket_lead.c
   src/language/bracket_pairs.c
@@ -119,6 +122,7 @@ set(blinky_sources
   src/features/completion_text.c
   src/features/completion_typed.c
   src/features/diff.c
+  src/features/echoes.c
   src/features/find.c
   src/features/finding.c
   src/features/finding_seed.c
@@ -142,6 +146,15 @@ set(blinky_sources
   src/language/fold_scan.c
   src/language/folds.c
   src/language/guides.c
+  src/language/given_tokens.c
+  src/language/grow.c
+  src/language/grow_ranges.c
+  src/language/addresses.c
+  src/language/lookalikes.c
+  src/language/server_tokens.c
+  src/language/tint_forms.c
+  src/language/tints.c
+  src/language/tint_write.c
   src/language/indents.c
   src/view/folding.c
   src/features/fuzzy.c
@@ -167,6 +180,7 @@ set(blinky_sources
   src/view/reader_page.c
   src/view/showing.c
   src/view/spans.c
+  src/view/sticky.c
   src/view/vertical.c
   src/view/widths.c
   src/view/wrap_column.c
@@ -215,13 +229,15 @@ target_compile_options(blinky PRIVATE
   # Assertions show the path from the root, and not the folders of whoever compiled it.
   "-fmacro-prefix-map=${PROJECT_SOURCE_DIR}/=")
 
-# The difference of two texts adds numbers with a point, and the last bit decides. Each operation has
-# to round once and to 64 bits, which the old unit of x86 of 32 bits does not do.
+# The difference of two texts adds numbers with a point, and so do the colours that are written in a
+# text. The last bit decides: each operation has to round once and to 64 bits, which the old unit of
+# x86 of 32 bits does not do.
 set(exact_numbers -ffp-contract=off)
 if(CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|AMD64|i.86)$" AND CMAKE_SIZEOF_VOID_P EQUAL 4)
   list(APPEND exact_numbers -msse2 -mfpmath=sse)
 endif()
 set_source_files_properties(src/features/diff_table.c src/features/diff_join.c
+  src/language/tints.c src/language/tint_forms.c src/language/tint_write.c
   PROPERTIES COMPILE_OPTIONS "${exact_numbers}")
 
 # The grammars of Monaco, written by `oracle/grammars-write.mjs`. They are apart, because an app may

@@ -8,6 +8,7 @@
 #pragma once
 
 #include "base/arena.h"
+#include "edit/brackets.h"
 #include "rules/grammar.h"
 
 #include <stdbool.h>
@@ -16,10 +17,11 @@
 #define BK_BRACKET_NODE_BYTES 512U
 #define BK_BRACKET_LEAF_MAX 100U
 #define BK_BRACKET_BRANCH_MAX 24U
-#define BK_BRACKET_RUNS_MAX 78U
+#define BK_BRACKET_RUNS_MAX 77U
 #define BK_BRACKET_LEVELS_MAX 9U
 #define BK_BRACKET_GAP_MAX 4095U
 #define BK_BRACKET_ITEMS_MAX (1U << 28U)
+#define BK_BRACKET_UNMET_MAX 16U
 #define BK_BRACKET_REST_NONE UINT8_MAX // It is too long, or too deep, and nobody plays it.
 
 /// The least indentation of some lines, when all of them are blank, and when nobody knows it.
@@ -53,11 +55,29 @@ typedef struct bk_bracket_node {
     // The least indentation of the lines that start after the last key before it, up to its last
     // one, or BK_BRACKET_LEAD_NONE or BK_BRACKET_LEAD_UNKNOWN.
     uint32_t lead;
+    uint32_t state; // Of a branch: its place in `states` plus one, or zero.
     union {
         bk_bracket_leaf leaf;
         bk_bracket_branch branch;
     } of;
 } bk_bracket_node;
+
+/// What a branch did to the open brackets that it was read with (`bracket_state.h`): it closed the
+/// last `looked` ones, and it left others open.
+typedef struct bk_bracket_state {
+    uint32_t depth;  // How many were open.
+    uint32_t height; // At most how many more were open at once.
+    uint32_t looked;
+    uint32_t left;
+    uint32_t unmet_count;
+    uint32_t left_keys[BK_BRACKETS_DEPTH_MAX]; // From the last key before the branch.
+    uint16_t left_kinds[BK_BRACKETS_DEPTH_MAX];
+    uint16_t looked_kinds[BK_BRACKETS_DEPTH_MAX];
+    uint16_t unmet[BK_BRACKET_UNMET_MAX]; // The kinds that had nothing to close.
+    bool is_known;
+    bool is_full; // Some bracket was text, because it was too deep.
+    bool is_lost; // Too many kinds had nothing to close. It is not read again until it changes.
+} bk_bracket_state;
 
 /// A run of a rest while it is made, and where it comes from.
 typedef struct bk_bracket_draft {
@@ -71,6 +91,10 @@ typedef struct bk_bracket_tree {
     const bk_languages *languages;
     bk_bracket_node *nodes;
     bk_bracket_draft *draft;
+    bk_bracket_state *states; // One for each branch that a question reads without its rest.
+    uint32_t states_max;
+    uint32_t states_top;  // From this one on, nobody has used them.
+    uint32_t states_free; // The first one that is free, plus one, and `depth` says the next.
     uint32_t nodes_max;
     uint32_t nodes_top; // From this one on, nobody has used them.
     uint32_t nodes_free;
@@ -80,6 +104,12 @@ typedef struct bk_bracket_tree {
     uint32_t size;   // The last key, or zero without items.
     bool is_cut;     // The last leaves went, because there was no room. Its owner reads it.
 } bk_bracket_tree;
+
+/// A node, and its level: 0 for the root.
+typedef struct bk_bracket_child {
+    uint32_t node;
+    uint32_t level;
+} bk_bracket_child;
 
 /// The way to an item, or to the end of the last leaf.
 typedef struct bk_bracket_path {
@@ -134,6 +164,9 @@ void bk_bracket_path_next(const bk_bracket_tree *tree, bk_bracket_path *path);
 const bk_bracket_node *bk_bracket_path_leaf(
     const bk_bracket_tree *tree, const bk_bracket_path *path);
 bool bk_bracket_path_is_end(const bk_bracket_tree *tree, const bk_bracket_path *path);
+
+/// Gives a branch a place in `states`, if there is one left.
+void bk_bracket_tree_state_take(bk_bracket_tree *tree, uint32_t node);
 
 /// The lines that start between two keys, both included, may have another indentation.
 void bk_bracket_tree_forget_leads(bk_bracket_tree *tree, uint32_t first, uint32_t last);
