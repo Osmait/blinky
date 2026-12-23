@@ -106,6 +106,8 @@ static void finding_take(bk_finding *self, const bk_match *match) {
     const bk_selection selection = {.anchor = bk_executor_spot(&reader, match->start.at),
         .place = bk_executor_spot(&reader, match->end.at)};
     self->result = bk_editor_select(self->editor, &selection, 1).result;
+    self->reveal = *match;
+    self->is_revealing = true;
     BK_ASSERT(self->current == BK_MATCHES_NONE || self->current < self->count);
 }
 
@@ -191,13 +193,20 @@ static void finding_hunt(bk_finding *self, bk_match_place place) {
 }
 
 // `_moveToNextMatch` and `_moveToPrevMatch`. With all the matches in the list, they are there.
+// `canNavigateBack` and `canNavigateForward`.
+bool bk_finding_can_go(const bk_finding *self, bool is_back) {
+    BK_ASSERT(self->editor != NULL);
+    BK_ASSERT(self->at <= self->count);
+    if (self->asked.is_looping || self->count >= self->options.matches_max) return true;
+    return is_back ? self->at != 1U : self->at < self->count;
+}
+
 static void finding_go(bk_finding *self, bk_match_place place) {
     const bool is_back = self->command == BK_FINDING_PREVIOUS;
     const bool is_over = self->count >= self->options.matches_max;
-    const bool is_last = is_back ? self->at == 1U : self->at >= self->count;
     BK_ASSERT(self->count == bk_matches_count(&self->matches));
     BK_ASSERT(self->job == BK_FINDING_IDLE);
-    if (!self->asked.is_looping && !is_over && is_last) {
+    if (!bk_finding_can_go(self, is_back)) {
         // There is nowhere to go: the first one is taken again, or the last one.
         finding_take_at(self, is_back ? bk_matches_after(&self->matches, place)
                                       : bk_matches_before(&self->matches, place));
@@ -789,6 +798,7 @@ bk_result bk_finding_open(bk_finding *self, bk_editor *editor) {
     self->job = BK_FINDING_IDLE;
     self->result = BK_OK;
     self->snapshot = NULL;
+    self->is_revealing = false;
     self->at = 0;
     self->count = 0;
     finding_compile(self);

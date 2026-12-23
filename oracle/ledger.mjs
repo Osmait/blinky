@@ -181,7 +181,15 @@ const byName = [
 	['core/range.test.ts', /./, '2b', 'own', 'A range is two offsets here, and a selection two places'],
 	['core/lineRange.test.ts', /./, '5a', 'own', 'Lines are two numbers, and a set of them has a bit for each line: diff_moves_test'],
 	['find/test/browser/findModel.test.ts', /./, '5a', 'ported', 'finding_replay, with parity/recorded/finding.jsonl'],
+	['find/test/browser/find.test.ts', /^large match sets/, '5a', 'own', 'All the matches have one look, however many there are: api_finding_test'],
+	['find/test/browser/find.test.ts', /./, '5a', 'ported', 'By hand in tests/features/finding_seed_test.c'],
+	// The box, the clipboard of the system and what is remembered from one day to another are of the app.
+	['find/test/browser/findController.test.ts', /clipboard|closeOnResult|#41027|#151311|^(matchCase|wholeWord|toggling options is saved)$/, 'app'],
+	['find/test/browser/findController.test.ts', /./, '5a', 'ported', 'By hand in tests/api/finding_test.c and tests/features/finding_seed_test.c'],
 	['find/test/browser/replacePattern.test.ts', /./, '5a', 'ported', 'By hand in tests/features/replace_test.c, and replace_replay'],
+	['diff/diffComputer.test.ts', /./, '5a', 'different',
+		'The algorithm before the one of now. The owner left it out on December 22, 2026: docs/DIVERGENCES.md'],
+	['base/test/common/diff/diff.test.ts', /./, '5b', 'pending'], // Between two words: ghost text and the edits of a formatter.
 	['diffing/fixtures.test.ts', /-legacy$/, '5a', 'different',
 		'The algorithm before the one of now. The owner left it out on December 22, 2026: docs/DIVERGENCES.md'],
 	['diffing/fixtures.test.ts', /^(test|\$\{folder\}-advanced)$/, '5a', 'ported', 'diff_replay, with parity/recorded/diff.jsonl'],
@@ -263,7 +271,7 @@ const byName = [
 
 	['anchorSelect.test.ts', /reveals the anchor/, '3', 'ported', 'By hand in tests/edit/reveals_test.c'],
 	['multicursor.test.ts', /^a selection session does not survive replacing/, '2b', 'own', 'An editor has one document all its life'],
-	['multicursor.test.ts', /^Find regex select-all/, '5a', 'pending'],
+	['multicursor.test.ts', /^Find regex select-all|^Find-focused regex select all|^issue #5400/, '5a', 'ported', 'By hand in tests/api/finding_test.c'],
 	['multicursor.test.ts', /highlight/i, '4', 'pending'],
 
 	['indentRangeProvider.test.ts', /^Markers with stateful flags$/, '4', 'own',
@@ -370,6 +378,7 @@ const done = {
 	clipboard: ['src/edit/paste.h', 'paste_test, cursor_replay'],
 	comment: ['src/edit/comments.h', 'comments_test, cursor_replay'],
 	cursorUndo: ['src/edit/cursor_undo.h', 'cursor_undo_test, cursor_replay'],
+	find: ['include/blinky.h', 'api_finding_test, finding_replay, replace_replay, find_replay'],
 	folding: ['src/language/folds.h', 'fold*_test, folding_test, folds_replay'],
 	dnd: ['src/edit/drop.h', 'drop_test, cursor_replay'],
 	inPlaceReplace: ['src/edit/value.h', 'value_test, next_value_test, cursor_replay'],
@@ -418,6 +427,7 @@ const phaseOfOption = {
 // The ones of phase 4 that are here.
 const optionDone = Object.fromEntries(['folding', 'foldingImportsByDefault', 'foldingMaximumRegions', 'foldingStrategy',
 	'unfoldOnClickAfterEndOfLine'].map(name => [name, ['src/language/folds.h', 'folds_test, folds_replay']]));
+optionDone.find = ['include/blinky.h', 'api_finding_test, finding_seed_test, finding_replay'];
 const optionDifferent = { wordSegmenterLocales: 'Words of languages without spaces: docs/DIVERGENCES.md' };
 const unknownOption = Object.values(phaseOfOption).flat().find(name => !options.includes(name));
 if (unknownOption) { throw new Error(`Monaco has no option ${unknownOption}`); }

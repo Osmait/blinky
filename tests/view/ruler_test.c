@@ -9,6 +9,7 @@
 #include "text/marks.h"
 #include "view/decorations.h"
 #include "view/heights.h"
+#include "view/layers.h"
 #include "view/line_walk.h"
 #include "view/projection.h"
 #include "view/scroll.h"
@@ -30,7 +31,7 @@ static bk_projection projection;
 static bk_scroll scroll;
 static bk_decorations decorations;
 static bk_ruler_mark marks[MARKS_MAX];
-static const bk_decorations_filter everybody = {.owner = 0};
+static const bk_layers everything = {.decorations = &decorations};
 
 static void view_open(const char *text, uint32_t letters, uint32_t space_top) {
     memory = (app_memory){.allocations = 0};
@@ -117,7 +118,7 @@ static void marks_are_joined(void) {
     mark_add(4, 4, 5, 1, 2);
     mark_add(18, 18, 5, 1, 1);
     const bk_ruler_options options = {.height = 100, .height_min = 2};
-    TEST_CHECK(bk_ruler_marks(&scroll, &options, &decorations, &everybody, marks, 8) == 4);
+    TEST_CHECK(bk_ruler_marks(&scroll, &options, &everything, marks, 8) == 4);
     TEST_CHECK(marks[0].look == 6);
     TEST_CHECK(marks[0].part.from == 20);
     TEST_CHECK(marks[0].part.to == 30);
@@ -129,12 +130,29 @@ static void marks_are_joined(void) {
     TEST_CHECK(marks[2].part.to == 100);
     TEST_CHECK(marks[3].lane == 2);
     // It says how many there are when they do not fit.
-    TEST_CHECK(bk_ruler_marks(&scroll, &options, &decorations, &everybody, marks, 1) == 4);
-    TEST_CHECK(bk_ruler_marks(&scroll, &options, &decorations, &everybody, NULL, 0) >= 4);
+    TEST_CHECK(bk_ruler_marks(&scroll, &options, &everything, marks, 1) == 4);
+    TEST_CHECK(bk_ruler_marks(&scroll, &options, &everything, NULL, 0) >= 4);
     const bk_ruler_part cursor = bk_ruler_range(
         &scroll, &options, (bk_mark_range){.start = 10, .end = 10});
     TEST_CHECK(cursor.from == 50);
     TEST_CHECK(cursor.to == 60);
+    view_close();
+}
+
+// A layer starts again at the top, also with the look of the decorations.
+static void layers_go_one_after_another(void) {
+    view_open("a\na\na\na\na\na\na\na\na\na", 0, 0);
+    mark_add(18, 18, 5, 0, 0);
+    const bk_decoration look = {.look = 5, .paint = BK_PAINT_RULER};
+    const bk_layers both = {.decorations = &decorations,
+        .layers = {{.range = {.start = 2, .end = 2}, .look = look},
+            {.range = {.start = 6, .end = 6}, .look = look}},
+        .count = 2};
+    const bk_ruler_options options = {.height = 100, .height_min = 2};
+    TEST_CHECK(bk_ruler_marks(&scroll, &options, &both, marks, 8) == 3);
+    TEST_CHECK(marks[0].part.from == 10 && marks[0].part.to == 20);
+    TEST_CHECK(marks[1].part.from == 30 && marks[1].part.to == 40);
+    TEST_CHECK(marks[2].part.from == 90 && marks[2].part.to == 100);
     view_close();
 }
 
@@ -145,8 +163,7 @@ static void many_looks(void) {
         for (uint32_t look = 0; look < 20; look += 1) mark_add(2U * line, 2U * line, look, 0, 0);
     }
     const bk_ruler_options options = {.height = 100, .height_min = 2};
-    const uint32_t count = bk_ruler_marks(
-        &scroll, &options, &decorations, &everybody, marks, MARKS_MAX);
+    const uint32_t count = bk_ruler_marks(&scroll, &options, &everything, marks, MARKS_MAX);
     TEST_CHECK(count >= 20);
     TEST_CHECK(count <= 40);
     for (uint32_t look = 0; look < 20; look += 1) {
@@ -187,8 +204,7 @@ static uint32_t marks_slow(
 
 static void slow_check(const bk_ruler_options *options) {
     static bk_ruler_mark slow[MARKS_MAX];
-    const uint32_t count = bk_ruler_marks(
-        &scroll, options, &decorations, &everybody, marks, MARKS_MAX);
+    const uint32_t count = bk_ruler_marks(&scroll, options, &everything, marks, MARKS_MAX);
     TEST_CHECK(count <= MARKS_MAX);
     uint32_t at = 0;
     for (uint32_t look = 0; look < 3; look += 1) {
@@ -278,6 +294,7 @@ int main(void) {
         TEST_CASE(pixel_ratio_2_dom_height_300),
         TEST_CASE(what_is_short_is_made_higher),
         TEST_CASE(marks_are_joined),
+        TEST_CASE(layers_go_one_after_another),
         TEST_CASE(many_looks),
         TEST_CASE(any_decorations),
     };

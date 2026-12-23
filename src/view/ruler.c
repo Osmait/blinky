@@ -12,6 +12,7 @@
 #include "text/reader.h"
 #include "view/decorations.h"
 #include "view/heights.h"
+#include "view/layers.h"
 #include "view/projection.h"
 #include "view/scroll.h"
 #include "view/vertical.h"
@@ -175,18 +176,19 @@ static void ruler_swap(void *context, uint32_t a, uint32_t b) {
 }
 
 uint32_t bk_ruler_marks(const bk_scroll *scroll, const bk_ruler_options *options,
-    const bk_decorations *decorations, const bk_decorations_filter *filter, bk_ruler_mark *found,
-    uint32_t found_max) {
+    const bk_layers *layers, bk_ruler_mark *found, uint32_t found_max) {
     BK_ASSERT(scroll->projection != NULL);
     BK_ASSERT(found_max == 0 || found != NULL);
-    bk_decorations_filter ruler = *filter;
-    ruler.paint = BK_PAINT_RULER;
     const bk_mark_range all = {.start = 0, .end = UINT32_MAX};
-    bk_decorations_walk walk = bk_decorations_search(decorations, all, &ruler);
+    bk_layers_walk walk = bk_layers_search(all, BK_PAINT_RULER);
     ruler_looks looks = {.count = 0};
+    uint32_t layer = 0;
     uint32_t count = 0;
-    bk_decoration_found each;
-    while (bk_decorations_next(decorations, &walk, &each)) {
+    bk_layers_found each;
+    while (bk_layers_next(layers, &walk, &each)) {
+        // Each layer starts again at the top, so its marks are not after the ones of the last one.
+        if (each.layer != layer) looks = (ruler_looks){.count = 0};
+        layer = each.layer;
         const bk_decoration *decoration = &each.decoration;
         ruler_look *last = look_find(&looks, decoration);
         if (last != NULL && each.range.end < last->covered) continue;

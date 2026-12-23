@@ -10,6 +10,7 @@
 #include "text/positions.h"
 #include "text/reader.h"
 #include "view/decorations.h"
+#include "view/layers.h"
 #include "view/line_rows.h"
 #include "view/projection.h"
 #include "view/row_pieces.h"
@@ -153,20 +154,19 @@ static bk_mark_range row_text_range(const bk_projection *projection, const bk_vi
 }
 
 uint32_t bk_row_decorations_find(const bk_projection *projection, const bk_view_row *row,
-    const bk_decorations *decorations, const bk_decorations_filter *filter,
-    bk_row_decoration *found, uint32_t found_max) {
+    const bk_layers *layers, bk_row_decoration *found, uint32_t found_max) {
     const bk_projection_line *own = &projection->line;
     BK_ASSERT(own->is_valid);
     BK_ASSERT(own->line == row->line);
     // One that takes whole lines may only touch another row of this one.
     const bool is_part = row->row_in_line > 0 || !row->is_last;
-    const bool is_line = is_part && decorations->whole_count > 0;
+    const bool is_line = is_part && bk_layers_have_lines(layers);
     const bk_mark_range line = {.start = own->start, .end = own->end};
-    bk_decorations_walk walk = bk_decorations_search(
-        decorations, is_line ? line : row_text_range(projection, row), filter);
-    bk_decoration_found each;
+    bk_layers_walk walk = bk_layers_search(
+        is_line ? line : row_text_range(projection, row), layers->filter.paint);
+    bk_layers_found each;
     uint32_t count = 0;
-    while (bk_decorations_next(decorations, &walk, &each)) {
+    while (bk_layers_next(layers, &walk, &each)) {
         bk_row_decoration one = {.decoration = each.decoration};
         const bool is_whole = (each.decoration.flags & BK_DECORATION_WHOLE_LINE) != 0;
         const bool is_here = is_whole ? whole_range_of(projection, row, each.range, &one)

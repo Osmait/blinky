@@ -38,6 +38,8 @@ bool bk_matches_add(bk_matches *self, const bk_match *match);
 void bk_matches_show(bk_matches *self);
 
 uint32_t bk_matches_count(const bk_matches *self);
+/// The marks of the ones that are seen. The index of each one is its number.
+const bk_marks *bk_matches_marks(const bk_matches *self);
 bk_match bk_matches_at(const bk_matches *self, uint32_t index);
 
 /// The last one that ends before a place or at it, or the last of all. `BK_MATCHES_NONE` only if

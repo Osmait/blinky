@@ -25,6 +25,7 @@
 #include "view/decorations.h"
 #include "view/frame.h"
 #include "view/heights.h"
+#include "view/layers.h"
 #include "view/line_walk.h"
 #include "view/projection.h"
 #include "view/row_pieces.h"
@@ -407,6 +408,7 @@ static api_view *view_layout(bk_arena *arena, const view_limits *limits) {
     self->frames = frames;
     self->widths = widths;
     self->decorations = NULL;
+    self->finding = NULL;
     self->wanted = (api_wanted){.what = BK_REVEAL_NOTHING};
     self->selections = selections;
     self->asides = asides;
@@ -489,6 +491,23 @@ void blk_view_destroy(blk_view *view) {
     BK_ASSERT(self->projection.document == NULL);
     bk_memory_allow(self, size_bytes);
     allocator.release(allocator.context, self, size_bytes, BK_ARENA_ALIGNMENT_BYTES_MAX);
+}
+
+void blk_view_finding_set(blk_view *view, blk_finding *finding) {
+    api_view *self = bk_api_view(view);
+    BK_ASSERT(self->editor != NULL);
+    self->finding = finding;
+    BK_ASSERT(self->projection.document != NULL);
+}
+
+bk_layers bk_api_view_layers(const api_view *self) {
+    bk_layers layers = {.decorations = self->decorations, .filter = self->frames.options.filter};
+    BK_ASSERT(self->editor != NULL);
+    if (self->finding != NULL) {
+        layers.count = bk_api_finding_layers(self->finding, self->editor, layers.layers);
+    }
+    BK_ASSERT(layers.count <= BK_LAYERS_MAX);
+    return layers;
 }
 
 blk_result blk_view_decorations_set(blk_view *view, blk_decorations *decorations) {

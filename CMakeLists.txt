@@ -30,6 +30,7 @@ set(blinky_sources
   src/api/decorations.c
   src/api/document.c
   src/api/editor.c
+  src/api/finding.c
   src/api/layout.c
   src/api/text.c
   src/api/view.c
@@ -92,6 +93,7 @@ set(blinky_sources
   src/features/diff.c
   src/features/find.c
   src/features/finding.c
+  src/features/finding_seed.c
   src/features/matches.c
   src/features/query.c
   src/features/replace.c
@@ -118,6 +120,7 @@ set(blinky_sources
   src/view/hints.c
   src/view/cursor_rows.c
   src/view/lanes.c
+  src/view/layers.c
   src/view/line_rows.c
   src/view/line_walk.c
   src/view/long_lines.c

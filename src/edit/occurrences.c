@@ -604,7 +604,7 @@ static bk_done occurrences_all(const occurrences_text *text, bk_done done) {
     return done;
 }
 
-// Whether select all is for the regular expression of find, which comes with phase 5a.
+// Whether select all is for the regular expression of find, which its box does.
 static bool occurrences_is_find_regex(const bk_editor *editor) {
     BK_ASSERT(editor->find.text_bytes <= editor->occurrences.bytes_max);
     BK_ASSERT(editor->settings.match_mode <= BK_MATCH_ANY_CASE);

@@ -21,6 +21,7 @@
 #include "text/reader.h"
 #include "view/decorations.h"
 #include "view/heights.h"
+#include "view/layers.h"
 #include "view/line_rows.h"
 #include "view/projection.h"
 #include "view/row_marks.h"
@@ -162,6 +163,7 @@ typedef struct frame_work {
     uint32_t seen_count;  // Selections in some of the rows.
     uint32_t tokens_line; // The line that `tokens` are of.
     uint32_t line_final;  // The last one of the text.
+    bk_layers layers;     // What marks the text.
     const bk_token *tokens;
     uint32_t tokens_count;
     uint64_t version; // Of the rows, when the first one was made.
@@ -535,10 +537,9 @@ static void row_decorations_add(frame_work *work, const bk_view_row *view, bk_fr
     const uint32_t room = work->frames->limits.decorations_max - to->decorations_count;
     BK_ASSERT(room <= work->frames->limits.decorations_max);
     row->decorations = to->decorations_count;
-    if (work->source->decorations == NULL) return;
-    const uint32_t count = bk_row_decorations_find(work->projection, view,
-        work->source->decorations, &work->frames->options.filter,
-        &to->decorations[to->decorations_count], room);
+    if (work->layers.decorations == NULL && work->layers.count == 0) return;
+    const uint32_t count = bk_row_decorations_find(
+        work->projection, view, &work->layers, &to->decorations[to->decorations_count], room);
     row->decorations_count = count < room ? count : room;
     to->decorations_count += row->decorations_count;
     to->left_out += count - row->decorations_count;
@@ -672,6 +673,18 @@ static uint64_t epoch_of(const bk_colours *colours) {
     return colours->epoch;
 }
 
+static bk_layers layers_of(const bk_frames *frames, const bk_frame_source *source) {
+    BK_ASSERT(source->layers_count <= BK_LAYERS_MAX);
+    BK_ASSERT(source->layers != NULL || source->layers_count == 0);
+    bk_layers layers = {.decorations = source->decorations,
+        .filter = frames->options.filter,
+        .count = source->layers_count};
+    for (uint32_t index = 0; index < layers.count; index += 1) {
+        layers.layers[index] = source->layers[index];
+    }
+    return layers;
+}
+
 // Makes the next frame, without giving it. False if the width of some letter is missing. The rows
 // are settled if none of them moved while it was made.
 static bool frame_make(
@@ -702,7 +715,8 @@ static bool frame_make(
                  frames->frames[frames->current].left_out == 0,
         .lines_left = frames->options.colour_lines,
         .tokens_line = NO_LINE,
-        .line_final = bk_line_count(&reader) - 1U};
+        .line_final = bk_line_count(&reader) - 1U,
+        .layers = layers_of(frames, source)};
     frames->tokens.left_out = 0;
     selections_open(&work, line_first, line_last);
     work.version = bk_projection_seen_version(projection);

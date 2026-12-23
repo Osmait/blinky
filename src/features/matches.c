@@ -71,6 +71,13 @@ uint32_t bk_matches_count(const bk_matches *self) {
     return self->sets[self->shown].count;
 }
 
+const bk_marks *bk_matches_marks(const bk_matches *self) {
+    BK_ASSERT(self->shown < 2);
+    const bk_marks *marks = &self->sets[self->shown];
+    BK_ASSERT(marks->count <= marks->count_max);
+    return marks;
+}
+
 bk_match bk_matches_at(const bk_matches *self, uint32_t index) {
     const bk_marks *marks = &self->sets[self->shown];
     BK_ASSERT(index < marks->count);

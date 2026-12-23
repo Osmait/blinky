@@ -10,6 +10,7 @@
 #include "view/cursor_rows.h"
 #include "view/decorations.h"
 #include "view/frame.h"
+#include "view/layers.h"
 #include "view/projection.h"
 #include "view/scroll.h"
 #include "view/showing.h"
@@ -41,6 +42,7 @@ typedef struct api_view {
     blk_editor *owner;
     bk_editor *editor; // The same one.
     const bk_decorations *decorations;
+    const blk_finding *finding; // Or NULL.
     blk_view_settings settings; // Without its texts.
     bk_wrap_found wrap;
     api_wanted wanted;
@@ -61,5 +63,8 @@ bool bk_api_view_settle(api_view *self);
 
 /// The selections of the editor, with the side of each cursor. Gives how many.
 uint32_t bk_api_view_selections(api_view *self);
+
+/// Everything that marks its text.
+bk_layers bk_api_view_layers(const api_view *self);
 
 bk_row_room bk_api_view_room(const api_view *self);

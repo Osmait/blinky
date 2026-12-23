@@ -9,6 +9,7 @@
 #include "text/marks.h"
 #include "text/reader.h"
 #include "view/decorations.h"
+#include "view/layers.h"
 #include "view/projection.h"
 #include "view/recorded_rows.h"
 
@@ -64,9 +65,10 @@ static void part_check(
 
 static void decorations_check(const bk_view_row *row) {
     bk_row_decoration found[RECORDED_DECORATIONS_MAX];
-    const bk_decorations_filter filter = {.paint = BK_PAINT_ALL};
+    const bk_layers layers = {
+        .decorations = &recorded.decorations, .filter = {.paint = BK_PAINT_ALL}};
     const uint32_t count = bk_row_decorations_find(
-        &recorded.projection, row, &recorded.decorations, &filter, found, RECORDED_DECORATIONS_MAX);
+        &recorded.projection, row, &layers, found, RECORDED_DECORATIONS_MAX);
     TEST_CHECK(count <= RECORDED_DECORATIONS_MAX);
     const uint32_t parts = recorded_member(&recorded, 0, "parts");
     const uint32_t decorations = recorded_member(&recorded, 0, "decorations");

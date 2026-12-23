@@ -7,6 +7,7 @@
 
 #include "edit/editor.h"
 #include "view/decorations.h"
+#include "view/layers.h"
 #include "view/scroll.h"
 
 #include <stdint.h>
@@ -29,3 +30,8 @@ void bk_api_view_refresh(blk_view *view);
 /// The decorations inside of the ones of the app, or NULL if they are of another document.
 const bk_decorations *bk_api_decorations(
     const blk_decorations *decorations, const bk_document *document);
+
+/// What a box of find marks in the text of an editor. There is room for `BK_LAYERS_MAX`, and it
+/// gives how many there are: none if the box is not open there.
+uint32_t bk_api_finding_layers(
+    const blk_finding *finding, const bk_editor *editor, bk_layer *layers);

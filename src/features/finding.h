@@ -91,6 +91,9 @@ typedef struct bk_finding {
     uint32_t lines_left; // Where the pattern takes too long.
     bk_pattern_error error;
     bk_marks scopes; // Only there, if there is any.
+    // The match that the editor selected and nobody has shown yet. Whoever shows it says so.
+    bk_match reveal;
+    bool is_revealing;
     // Where the next search while somebody writes starts. A column may not exist any more.
     bk_position start;
     bool is_moving; // `cursorMoveOnType`: the cursor goes to the first match. True.
@@ -147,6 +150,9 @@ bk_result bk_finding_scopes_set(
 /// Starts a command. `BK_BUSY` while there is something else to finish. `index` is of
 /// `BK_FINDING_GO`.
 bk_result bk_finding_do(bk_finding *self, bk_finding_command command, uint32_t index);
+
+/// Whether there is a next match to go to, or one before.
+bool bk_finding_can_go(const bk_finding *self, bool is_back);
 
 /// The cursor moved by itself, or the text changed: the next search while somebody writes starts
 /// from there. The commands of the box do not count.

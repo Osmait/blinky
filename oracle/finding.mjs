@@ -129,6 +129,10 @@ class Session {
 		if (this.isOnlyText) { this.isOver = step.only_text = true; }
 		this.known = now;
 		this.record.steps.push(step);
+		// An end of a scope may stay between the halves of a letter, and here it is before the letter: what is typed there
+		// goes to the other side of it.
+		const ends = (this.find._decorations.getFindScopes() ?? []).flatMap(range => [range.getStartPosition(), range.getEndPosition()]);
+		if (ends.some(end => !this.model.validatePosition(end).equals(end))) { this.isOver = true; }
 	}
 
 	writeChange(moves) {

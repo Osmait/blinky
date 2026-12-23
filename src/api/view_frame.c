@@ -18,6 +18,7 @@
 #include "view/frame.h"
 #include "view/heights.h"
 #include "view/lanes.h"
+#include "view/layers.h"
 #include "view/projection.h"
 #include "view/reader_page.h"
 #include "view/row_marks.h"
@@ -106,8 +107,11 @@ blk_result blk_view_frame(blk_view *view, blk_frame *frame) {
     if (!bk_api_view_settle(self)) return BLK_NEEDS_WIDTHS;
     const bk_scroll_state before = bk_scroll_state_get(&self->scroll);
     const uint32_t count = bk_api_view_selections(self);
+    const bk_layers layers = bk_api_view_layers(self);
     const bk_frame_source source = {.scroll = &self->scroll,
         .decorations = self->decorations,
+        .layers = layers.layers,
+        .layers_count = layers.count,
         .colours = self->editor->tokens.colours,
         .selections = self->selections,
         .selections_count = count,
@@ -260,14 +264,14 @@ uint32_t blk_view_ruler(const blk_view *view, uint32_t height, uint32_t height_m
     blk_ruler_mark *marks, uint32_t marks_max) {
     const api_view *self = bk_api_view_const(view);
     BK_ASSERT(marks != NULL || marks_max == 0);
-    if (self->decorations == NULL || height == 0) return 0;
+    if (height == 0) return 0;
     const uint32_t pixels = height < BK_HEIGHT_MAX ? height : BK_HEIGHT_MAX;
     const uint32_t least = height_min > 0 ? height_min : 1U;
     const bk_ruler_options options = {
         .height = pixels, .height_min = least < pixels ? least : pixels};
     BK_ASSERT(options.height_min > 0);
-    return bk_ruler_marks(
-        &self->scroll, &options, self->decorations, &self->frames.options.filter, marks, marks_max);
+    const bk_layers layers = bk_api_view_layers(self);
+    return bk_ruler_marks(&self->scroll, &options, &layers, marks, marks_max);
 }
 
 uint32_t blk_view_lanes(const blk_view *view, uint32_t *always) {

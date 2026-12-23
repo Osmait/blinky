@@ -784,7 +784,9 @@ blk_result blk_editor_select(
 #define BLK_DO_ADD_PREVIOUS_MATCH 84U  // `editor.action.addSelectionToPreviousFindMatch`.
 #define BLK_DO_MOVE_NEXT_MATCH 85U     // `editor.action.moveSelectionToNextFindMatch`.
 #define BLK_DO_MOVE_PREVIOUS_MATCH 86U // `editor.action.moveSelectionToPreviousFindMatch`.
-#define BLK_DO_SELECT_MATCHES 87U      // `editor.action.selectHighlights`.
+// `editor.action.selectHighlights`. BLK_UNSUPPORTED if it is for a find with a pattern: then the
+// box of find does it, with BLK_FINDING_SELECT_ALL.
+#define BLK_DO_SELECT_MATCHES 87U
 // The snippet that `blk_editor_snippet` left open. BLK_NOTHING_TO_DO if there is none.
 #define BLK_DO_SNIPPET_NEXT 88U     // `jumpToNextSnippetPlaceholder`.
 #define BLK_DO_SNIPPET_PREVIOUS 89U // `jumpToPrevSnippetPlaceholder`.
@@ -1537,6 +1539,146 @@ uint32_t blk_view_ruler(const blk_view *view, uint32_t height, uint32_t height_m
 uint32_t blk_view_lanes(const blk_view *view, uint32_t *always);
 // A bit for each lane of a line. Zero is the one in the center.
 uint32_t blk_view_lanes_at(const blk_view *view, uint32_t line, uint32_t always);
+
+// Find and replace --------------------------------------------------------------------------------
+
+// The box of find over an editor: what it searches, the matches, and the commands of its buttons.
+// One box is enough for all the editors of an app, because it goes from one to another.
+//
+// Nothing looks at all the text in one call. What a command starts goes on in `blk_finding_step`,
+// which the app calls in each frame until there is nothing left. While a search goes on, the old
+// matches are still there.
+typedef struct blk_finding blk_finding;
+
+// How each part is painted. One with no `paint` is not, and a glyph in the margin is not for them.
+typedef struct blk_finding_looks {
+    blk_decoration match;
+    blk_decoration current;      // The one that the editor selected.
+    blk_decoration current_line; // Its lines, usually with BLK_DECORATION_WHOLE_LINE.
+    blk_decoration scope;        // Each part where it searches, if it is not all the text.
+} blk_finding_looks;
+
+// Zero is the usual limit.
+typedef struct blk_finding_options {
+    uint32_t size;           // sizeof(blk_finding_options)
+    uint32_t text_bytes_max; // Of what is searched, and of what is written instead: 16 KiB.
+    blk_allocator allocator;
+    uint32_t matches_max;       // That it shows of each part where it searches: 19,999.
+    uint32_t shown_max;         // Of all the parts together, and not less than the one above.
+    uint32_t scopes_max;        // Parts where it searches: 64.
+    uint32_t edits_max;         // Of one step that replaces all, not above the editor's: 16,384.
+    uint32_t written_bytes_max; // That one step writes, or one match: 1 MiB.
+    uint32_t selections_max;    // Of selecting all: 10,000.
+    blk_finding_looks looks;
+} blk_finding_options;
+
+// **Allocates**, once. It is closed.
+blk_result blk_finding_create(const blk_finding_options *options, blk_finding **finding);
+
+// It is closed first if it is open. The views that show it leave it before.
+void blk_finding_destroy(blk_finding *finding);
+
+// Goes over an editor, which lives until the box is closed. It searches nothing yet.
+// BLK_NOTHING_TO_DO if it is already open, BLK_INVALID if `edits_max` is more than the one of the
+// editor, and BLK_LIMIT_REACHED if too many objects follow the document.
+blk_result blk_finding_open(blk_finding *finding, blk_editor *editor);
+
+// Forgets the matches and the parts where it searches. What was replaced already stays.
+void blk_finding_close(blk_finding *finding);
+
+#define BLK_FINDING_REGEX 1U // The text is a pattern of JavaScript, with the flags `gmu`.
+#define BLK_FINDING_WHOLE_WORD 2U
+#define BLK_FINDING_MATCHING_CASE 4U
+#define BLK_FINDING_KEEPING_CASE 8U // `preserveCase`: what is written has the case of the match.
+#define BLK_FINDING_LOOPING 16U     // After the last match comes the first one.
+#define BLK_FINDING_MOVING 32U      // If it searches again, the cursor goes to the first match.
+
+typedef struct blk_finding_asked {
+    uint32_t size;  // sizeof(blk_finding_asked)
+    uint32_t flags; // BLK_FINDING_...
+    blk_piece text; // With `\n` in each line break.
+    blk_piece replacement;
+} blk_finding_asked;
+
+// What is written in the box now. It searches again only if that may find something else.
+// BLK_LIMIT_REACHED if a text is too long, and BLK_BUSY while all is replaced.
+blk_result blk_finding_change(blk_finding *finding, const blk_finding_asked *asked);
+
+// Searches only in these parts, or in all the text with none. `flags` is BLK_FINDING_MOVING or
+// zero, as below. A part of several lines takes them whole, without the last one if it ends where
+// that one starts.
+blk_result blk_finding_scopes_set(
+    blk_finding *finding, const blk_range *scopes, uint32_t count, uint32_t flags);
+
+// An empty selection does not count, and a line break alone does not take its line. So does the
+// button of Monaco, and not `autoFindInSelection`.
+#define BLK_FINDING_TRIMMED 64U
+
+// Searches only in the selections. BLK_NOTHING_TO_DO if they are empty.
+blk_result blk_finding_scopes_take(blk_finding *finding, uint32_t flags);
+
+#define BLK_SEED_MULTIPLE 1U   // Also a selection of several lines.
+#define BLK_SEED_ONLY_TAKEN 2U // Nothing for a cursor alone. Or else, the word where it is.
+#define BLK_SEED_REGEX 4U      // For a box with BLK_FINDING_REGEX: a pattern of that same text.
+
+// Copies what a box takes from the first selection when it opens, and says how long it is.
+// BLK_NOTHING_TO_DO if there is nothing, and BLK_LIMIT_REACHED if it does not fit.
+blk_result blk_editor_seed(
+    blk_editor *editor, uint32_t flags, uint8_t *text, uint32_t text_max, uint32_t *text_bytes);
+
+#define BLK_FINDING_SEARCH 0U // Again, some time after an edit. Monaco waits 100 ms.
+#define BLK_FINDING_NEXT 1U
+#define BLK_FINDING_PREVIOUS 2U
+#define BLK_FINDING_GO 3U // To a match by its number, from zero.
+#define BLK_FINDING_REPLACE 4U
+#define BLK_FINDING_REPLACE_ALL 5U // Nobody else edits the document until it ends.
+#define BLK_FINDING_SELECT_ALL 6U
+
+// Starts a command, and `index` is only of BLK_FINDING_GO. BLK_BUSY if there is something else to
+// finish, and BLK_NOTHING_TO_DO if the editor is read only.
+blk_result blk_finding_do(blk_finding *finding, uint32_t command, uint32_t index);
+
+// The app calls it after a command of the editor that was not of the box: the next search while
+// somebody writes in it starts from the cursor. BLK_BUSY while all is replaced.
+blk_result blk_finding_moved(blk_finding *finding);
+
+// Goes on, looking at more or less so many bytes. 1 when there is nothing left.
+uint32_t blk_finding_step(blk_finding *finding, uint32_t work);
+
+#define BLK_FINDING_IS_CUT 1U // There are more matches than the ones that it shows.
+#define BLK_FINDING_CAN_GO_NEXT 2U
+#define BLK_FINDING_CAN_GO_BACK 4U
+#define BLK_FINDING_HAS_SCOPES 8U
+#define BLK_FINDING_IS_BUSY 16U // There are steps left.
+
+#define BLK_PATTERN_GOOD 0U
+#define BLK_PATTERN_WRONG 1U     // JavaScript does not take it either.
+#define BLK_PATTERN_UNKNOWN 2U   // JavaScript takes it, and this does not.
+#define BLK_PATTERN_TOO_LARGE 3U // It has no room.
+
+typedef struct blk_finding_state {
+    uint32_t size;       // sizeof(blk_finding_state)
+    uint32_t flags;      // BLK_FINDING_IS_CUT and the ones after it.
+    uint32_t count;      // Matches.
+    uint32_t at;         // The number of the one where the cursor is, from one. Zero is none.
+    uint32_t pattern;    // BLK_PATTERN_...
+    uint32_t lines_left; // Lines without an answer, because the pattern takes too long there.
+    uint32_t left_out;   // Matches that did not fit when all were selected.
+    // How the last command ended: BLK_LIMIT_REACHED if something had no room, or BLK_BUSY if
+    // somebody edited before it did.
+    blk_result result;
+} blk_finding_state;
+
+// BLK_NOTHING_TO_DO while it is closed.
+blk_result blk_finding_get(const blk_finding *finding, blk_finding_state *state);
+
+// Where a match is now, by its number from zero. BLK_NOTHING_TO_DO if there is no such match.
+blk_result blk_finding_match(const blk_finding *finding, uint32_t index, blk_range *match);
+
+// The box whose matches a view paints, or NULL for none. They are in its frames and in its ruler as
+// decorations, while the box is open over the editor of the view.
+void blk_view_finding_set(blk_view *view, blk_finding *finding);
+
 #ifdef __cplusplus
 }
 #endif

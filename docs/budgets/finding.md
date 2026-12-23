@@ -12,6 +12,7 @@ all, and selecting them. `find.md` is about how a pattern is found, and `search.
 | The matches | Two sets of marks (`marks.md`). One is seen, and a search fills the other one (`src/features/matches.h`) |
 | The replacement | What goes in the place of a match, already read (`src/features/replace.h`) |
 | The parts | Marks where it searches, if it is not all the text |
+| The seed | What the box takes from the selections when it opens: the text, and the parts (`src/features/finding_seed.h`) |
 | The job | What is being done, a part in each call: a search, the next match, replacing all or selecting all |
 
 **Nothing goes over the text in one call.** The app calls `bk_finding_step` a few times in each frame. While a search goes
@@ -25,6 +26,13 @@ the middle of a search starts it again. While all is being replaced the document
 
 **Replacing all searches in a snapshot.** Its edits go to the document in rounds, all of them in one group of undo. The
 places of a round move by what the rounds before wrote.
+
+**A view paints the matches without a copy of them.** They are a layer (`src/view/layers.h`): marks of somebody else that
+have one look. A frame and the ruler read the layers after the decorations of the app, so the matches cost nothing out of
+the screen. The app says how the matches, the one of now, its line and the parts look, when it makes the box.
+
+**The match of now is shown by the view of the editor**, in the center if it was not seen. The box says which one it is, and
+the API gives it to the view, because `features` knows nothing of views.
 
 ## Memory
 
@@ -49,5 +57,7 @@ with as many changes as `edits_max`, so the app chooses how long it is.
 
 - What Monaco does in random sessions, step by step: `oracle/finding.mjs` and `finding_replay` [G5.4]. What it writes in the
   place of a match: `oracle/replace.mjs` and `replace_replay`.
+- What the box takes from the selections, and what the view paints: `finding_seed_test`, `layers_test` and
+  `api_finding_test`, with the tests of the controller of Monaco that are about the text.
 - The matches against a list: `matches_test` and `matches_fuzz`.
 - What Monaco does not have, such as rounds, limits and edits in the middle of a job: `finding_test`.

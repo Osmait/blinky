@@ -7,7 +7,7 @@
 #include "blinky.h"
 
 #include "text/marks.h"
-#include "view/decorations.h"
+#include "view/layers.h"
 #include "view/projection.h"
 #include "view/row_pieces.h"
 
@@ -27,8 +27,7 @@ typedef blk_row_decoration bk_row_decoration;
 bool bk_row_range_of(const bk_projection *projection, const bk_view_row *row, bk_mark_range range,
     bk_row_decoration *found);
 
-/// The decorations of the row, the ones that are painted first at the start. Gives how many there
-/// are, which may be more than there is room for.
+/// What marks the row, the ones that are painted first at the start. Gives how many there are,
+/// which may be more than there is room for.
 uint32_t bk_row_decorations_find(const bk_projection *projection, const bk_view_row *row,
-    const bk_decorations *decorations, const bk_decorations_filter *filter,
-    bk_row_decoration *found, uint32_t found_max);
+    const bk_layers *layers, bk_row_decoration *found, uint32_t found_max);

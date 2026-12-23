@@ -16,6 +16,8 @@ Under `BLK_UNSTABLE` too.
 - `blk_decorations`: marks over the text, for its letters, whole lines, the margin and the ruler.
 - `blk_view_reader_page`: the text around the cursor, for a screen reader.
 - The cursors of an editor with a view go by its rows, and a page is what is seen.
+- `blk_finding`: the box of find and replace, with patterns of JavaScript, as the one of Monaco. It works a part in each
+  call, one box goes from one editor to another, and a view paints its matches without a copy.
 - `examples/terminal.c` shows wrapped lines, over a view. `examples/window/` is a window with a real font, over gpuzi.
 
 Fixed:

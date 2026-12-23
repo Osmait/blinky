@@ -17,6 +17,7 @@
 #include "edit/cursor.h"
 #include "text/marks.h"
 #include "view/decorations.h"
+#include "view/layers.h"
 #include "view/line_rows.h"
 #include "view/projection.h"
 #include "view/row_marks.h"
@@ -85,13 +86,15 @@ typedef struct bk_frame_options {
     bool is_control_shown;
 } bk_frame_options;
 
-/// What it paints. The decorations and the colours may be NULL.
+/// What it paints. The decorations and the colours may be NULL, and there may be no layers.
 typedef struct bk_frame_source {
     bk_scroll *scroll;
     const bk_decorations *decorations;
+    const bk_layer *layers; // Besides the decorations.
+    uint32_t layers_count;  // Up to `BK_LAYERS_MAX`.
+    uint32_t selections_count;
     bk_colours *colours;
     const bk_selection *selections;
-    uint32_t selections_count;
     // Of each selection: on which side of a cut or of a hint its cursor is, as
     // `bk_projection_aside`. With zero, or without them, `affinity` says it.
     const uint32_t *asides;
