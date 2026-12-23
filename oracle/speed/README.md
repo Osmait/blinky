@@ -2,7 +2,8 @@
 
 This is the harness of E6 in `PLAN.md`: section 7 asks the question, section 10 has the protocol, and G4.4 has the goals.
 
-**It has not run yet.** The owner confirmed the goal on December 22, 2026 (O8), before seeing any figure. `--confirmed` says so,
+**It ran with the file of 52,000 lines** on December 23, 2026: `docs/benchmarks/phase-4-monaco.md`. The other 2,520 runs have not.
+The owner confirmed the goal the day before (O8), before seeing any figure. `--confirmed` says so,
 and `--small` only shows that it works: its table says that it is not a result.
 
 `PLAN.md` does not say where E6 goes. It is here because `tidy` accepts JavaScript only in `oracle/`, and because the rest of
@@ -226,8 +227,8 @@ Each one has what the harness does until it is answered.
 ## What it does not say
 
 - What Blinky takes. That is `bench/scenarios.c`, with the same texts, places and steps. Of the functions above it does not have
-  yet the sticky scroll, the links, the marks of Unicode, the colour boxes, and the words and selections like this one. Its
-  figures have to say so while they are missing. It gives a frame and paints nothing.
+  yet the links, the marks of Unicode, the colour boxes, and the words and selections like this one, and the sticky scroll is only
+  in a scenario of its own. Its figures have to say so while they are missing. It gives a frame and paints nothing.
 - Nothing about the Monaco that people install, which is joined in one file with shorter names. It should run the same once it is
   loaded, and loading it is not measured. Nobody has checked it.
 - Nothing about a screen: this Chromium has no window, and it paints with the processor.

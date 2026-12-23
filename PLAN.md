@@ -497,7 +497,8 @@ The owner asked for better performance than Monaco, so it is a goal and not a ho
 - **Opening, a key and a scroll step are at least 2× faster** at p99 in the file of 52,000 lines. The owner
   confirmed the 2× on December 22, 2026, before E6 ran (O8).
 - The same functions are on in both, and only the model and the view are counted. Painting is measured apart.
-- Until E6 exists, nobody can say that this is faster.
+- Until E6 exists, nobody can say that this is faster. On December 23, 2026 it ran with the file of 52,000 lines: both goals are
+  met there (`docs/benchmarks/phase-4-monaco.md`). The other texts have not run.
 
 ### Protocol
 
