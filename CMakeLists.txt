@@ -139,6 +139,7 @@ set(blinky_sources
   src/view/widths.c
   src/view/wrap_column.c
   src/view/wrapping.c
+  src/rules/bracket_kinds.c
   src/rules/grammar.c
   src/rules/grammar_data.c
   src/rules/language.c

@@ -6,6 +6,7 @@
 #include "blinky.h"
 #include "blinky_grammars.h"
 #include "edit/tokens.h"
+#include "rules/bracket_kinds.h"
 #include "rules/grammar.h"
 #include "rules/language.h"
 #include "rules/names.h"
@@ -68,44 +69,12 @@ static bk_name text_of(const world *self, uint32_t name) {
     return bk_names_at(&self->languages->names, name);
 }
 
-static bk_name text(const char *chars) {
-    return (bk_name){.text = (const uint8_t *)chars, .size = (uint32_t)strlen(chars)};
-}
-
-// `toLowerCase` of the ASCII letters, and nothing else.
-static void texts_are_the_same_without_capitals(void) {
-    TEST_CHECK(bk_brackets_is_same_text(text("End If"), text("end if")));
-    TEST_CHECK(bk_brackets_is_same_text(text(""), text("")));
-    TEST_CHECK(!bk_brackets_is_same_text(text("end"), text("end if")));
-    TEST_CHECK(!bk_brackets_is_same_text(text("\xc3\x89"), text("\xc3\xa9")));
-    TEST_CHECK(!bk_brackets_is_same_text(text("["), text("{")));
-}
-
-// The texts of Visual Basic go from the greatest to the smallest, as the pattern of Monaco has
-// them. Those of letters need a word boundary, and `RichEditBrackets` has each text once.
-static void texts_of_a_language(void) {
+// `RichEditBrackets` has each text once, without looking at capitals.
+static void texts_for_electric_letters(void) {
     world self;
     world_open(&self, 64, "vb");
     const bk_brackets *brackets = &self.brackets;
-    TEST_CHECK(brackets->texts_count > 8);
-    for (uint32_t index = 1; index < brackets->texts_count; index += 1) {
-        const bk_name before = text_of(&self, brackets->texts[index - 1U].name);
-        const bk_name after = text_of(&self, brackets->texts[index].name);
-        const uint32_t size = before.size < after.size ? before.size : after.size;
-        const int order = memcmp(before.text, after.text, size);
-        TEST_CHECK(order > 0 || (order == 0 && before.size > after.size));
-    }
-    bool has_end_if = false;
-    for (uint32_t index = 0; index < brackets->texts_count; index += 1) {
-        const bk_bracket_text *each = &brackets->texts[index];
-        const bk_name name = text_of(&self, each->name);
-        if (bk_brackets_is_same_text(name, text("end if"))) {
-            has_end_if = true;
-            TEST_CHECK(each->is_close && each->is_word);
-        }
-        if (bk_brackets_is_same_text(name, text("<"))) TEST_CHECK(!each->is_word);
-    }
-    TEST_CHECK(has_end_if);
+    TEST_CHECK(brackets->rich_count > 8);
     for (uint32_t one = 0; one < brackets->rich_count; one += 1) {
         for (uint32_t other = one + 1U; other < brackets->rich_count; other += 1) {
             TEST_CHECK(!bk_brackets_is_same_text(text_of(&self, brackets->rich[one].name),
@@ -129,8 +98,8 @@ static bool open_of(
     return found;
 }
 
-// Words need a boundary on each side, and a match with other capitals is no bracket: the rest of
-// its line has none either.
+// Words need a boundary on each side. Capitals do not matter, as `getToken` of Monaco reads the
+// text in lower case.
 static void brackets_of_words(void) {
     world self;
     world_open(&self, 64, "vb");
@@ -140,8 +109,10 @@ static void brackets_of_words(void) {
     TEST_CHECK(open_of(&self, "if a\n  if b\n  end if\nend if", "end if", 21, &open));
     TEST_CHECK(open == 0);
     TEST_CHECK(!open_of(&self, "gif\nend if", "end if", 4, &open));
-    TEST_CHECK(!open_of(&self, "If a\nend if", "end if", 5, &open));
-    TEST_CHECK(open_of(&self, "If a if\nend if", "end if", 8, &open) == false);
+    TEST_CHECK(open_of(&self, "If a\nEnd IF", "end if", 5, &open));
+    TEST_CHECK(open == 0);
+    TEST_CHECK(open_of(&self, "If a if\nend if", "end if", 8, &open));
+    TEST_CHECK(open == 5);
     world_close(&self);
 }
 
@@ -338,10 +309,10 @@ static void brackets_only_in_plain_tokens(void) {
     bk_document *document = app_document(&self.memory, "{ \"}\" }\n}", TEXT_MAX);
     const bk_reader reader = bk_document_reader(document);
     bk_token all[4] = {
-        {.start = 0, .kind = BK_CODE_PLAIN, .has_brackets = true},
-        {.start = 2, .kind = BK_CODE_STRING, .has_brackets = true},
-        {.start = 5, .kind = BK_CODE_PLAIN, .has_brackets = true},
-        {.start = 0, .kind = BK_CODE_PLAIN, .has_brackets = false},
+        {.language = BK_INDEX_NONE, .has_brackets = true},
+        {.start = 2, .language = BK_INDEX_NONE, .kind = BK_CODE_STRING, .has_brackets = true},
+        {.start = 5, .language = BK_INDEX_NONE, .has_brackets = true},
+        {.language = BK_INDEX_NONE, .has_brackets = false},
     };
     const uint32_t first[3] = {0, 3, 4};
     bk_tokens given = {.source = BK_TOKENS_GIVEN,
@@ -378,6 +349,42 @@ static void brackets_only_in_plain_tokens(void) {
     world_close(&self);
 }
 
+// Each token has the brackets of its own language, and one closes only what its language opened.
+static void brackets_of_each_language(void) {
+    world self;
+    world_open(&self, 64, "plaintext");
+    const uint32_t vb = bk_languages_find(
+        self.languages, (bk_name){.text = (const uint8_t *)"vb", .size = 2});
+    bk_document *document = app_document(&self.memory, "( if ( end if )", TEXT_MAX);
+    const bk_reader reader = bk_document_reader(document);
+    bk_token all[3] = {{.language = BK_INDEX_NONE, .has_brackets = true},
+        {.start = 1, .language = vb, .has_brackets = true},
+        {.start = 13, .language = BK_INDEX_NONE, .has_brackets = true}};
+    const uint32_t first[2] = {0, 3};
+    const bk_tokens given = {.source = BK_TOKENS_GIVEN,
+        .version = document->version,
+        .tokens = all,
+        .line_first = first,
+        .lines_count = 1,
+        .is_complete = true};
+    bk_tokens_ask ask = {.tokens = &given, .document = document};
+    bk_brackets *brackets = &self.brackets;
+    uint64_t open = 0;
+    // `end if` is a bracket only where the language is Visual Basic.
+    const uint32_t end_if = name_of(&self, "end if");
+    TEST_CHECK(!bk_brackets_open_of(brackets, &reader, &ask, end_if, 0, &open));
+    TEST_CHECK(bk_brackets_open_of(brackets, &reader, &ask, end_if, 7, &open));
+    TEST_CHECK(open == 2);
+    // The last `)` closes the first `(`, and not the one of the other language.
+    const uint32_t close = name_of(&self, ")");
+    TEST_CHECK(bk_brackets_open_of(brackets, &reader, &ask, close, 14, &open));
+    TEST_CHECK(open == 0);
+    TEST_CHECK(bk_brackets_open_of(brackets, &reader, &ask, close, 6, &open));
+    TEST_CHECK(open == 5);
+    TEST_CHECK(bk_document_destroy(document) == BK_OK);
+    world_close(&self);
+}
+
 // Only the lines up to the one of the place are read: the ones after it need no tokens. And if one
 // of those is not ready there is no answer, though a bracket before it may be the one.
 static void open_brackets_need_the_lines_before(void) {
@@ -385,7 +392,8 @@ static void open_brackets_need_the_lines_before(void) {
     world_open(&self, 64, "plaintext");
     bk_document *document = app_document(&self.memory, "{\n}\nx", TEXT_MAX);
     const bk_reader reader = bk_document_reader(document);
-    const bk_token all[3] = {{.has_brackets = true}, {.has_brackets = true}, {.start = 0}};
+    const bk_token all[3] = {{.language = BK_INDEX_NONE, .has_brackets = true},
+        {.language = BK_INDEX_NONE, .has_brackets = true}, {.language = BK_INDEX_NONE}};
     const uint32_t first[4] = {0, 1, 2, 3};
     bk_tokens given = {.source = BK_TOKENS_GIVEN,
         .version = document->version,
@@ -407,13 +415,13 @@ static void open_brackets_need_the_lines_before(void) {
 
 int main(void) {
     static const test_case cases[] = {
-        TEST_CASE(texts_are_the_same_without_capitals),
-        TEST_CASE(texts_of_a_language),
+        TEST_CASE(texts_for_electric_letters),
         TEST_CASE(brackets_of_words),
         TEST_CASE(brackets_as_the_model_has_them),
         TEST_CASE(a_huge_text_has_nothing_unmatched),
         TEST_CASE(deep_brackets_are_text),
         TEST_CASE(brackets_only_in_plain_tokens),
+        TEST_CASE(brackets_of_each_language),
         TEST_CASE(open_brackets_need_the_lines_before),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));

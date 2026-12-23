@@ -6,6 +6,7 @@
 #include "base/assert.h"
 #include "base/memory.h"
 #include "base/result.h"
+#include "rules/bracket_kinds.h"
 #include "rules/grammar_data.h"
 #include "rules/names.h"
 #include "rules/pattern.h"
@@ -355,6 +356,7 @@ static void language_load(loader *self, bk_arena *arena, bk_language *language) 
 typedef struct names_room {
     uint32_t count;
     uint32_t bytes;
+    uint32_t bracket_kinds;
 } names_room;
 
 // Runs twice, to count and to share out. The first time, `made` is only used to work.
@@ -366,6 +368,7 @@ static bk_result languages_layout(loader *self, bk_arena *arena, bk_languages *m
     made->names = bk_names_create(arena, room.count, room.bytes, 0);
     made->languages = bk_arena_take(
         arena, (uint64_t)sizeof(bk_language) * made->count, alignof(bk_language));
+    made->bracket_kinds = bk_bracket_kinds_create(arena, room.bracket_kinds, made->count);
     if (!is_measuring) bk_names_clear(&made->names);
     self->names = &made->names;
     for (uint32_t index = 0; index < made->count; index += 1) {
@@ -373,7 +376,9 @@ static bk_result languages_layout(loader *self, bk_arena *arena, bk_languages *m
         bk_language language;
         language_load(self, arena, &language);
         if (self->is_bad) return BK_INVALID;
-        if (!is_measuring) made->languages[index] = language;
+        if (is_measuring) continue;
+        made->languages[index] = language;
+        bk_bracket_kinds_add(&made->bracket_kinds, &made->names, &language, index);
     }
     return BK_OK;
 }
@@ -389,6 +394,8 @@ static bk_result languages_fill(loader *self, const blk_allocator *allocator,
         room.count += self->data.head.strings_count;
         room.bytes += (uint32_t)self->data.grammar->text_bytes +
                       (self->data.head.strings_count * BK_NAME_HEAD_BYTES);
+        const bk_pair *pairs = (const bk_pair *)(const void *)self->data.tables[BK_TABLE_PAIRS];
+        room.bracket_kinds += bk_bracket_kinds_room(pairs, self->data.head.counts[BK_TABLE_PAIRS]);
     }
     bk_arena arena = bk_arena_measure();
     (void)bk_arena_take(&arena, sizeof(bk_languages), alignof(bk_languages));

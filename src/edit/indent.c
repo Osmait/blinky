@@ -10,6 +10,7 @@
 #include "edit/executor.h"
 #include "edit/moves.h"
 #include "edit/tokens.h"
+#include "rules/bracket_kinds.h"
 #include "rules/grammar.h"
 #include "rules/language.h"
 #include "rules/names.h"
