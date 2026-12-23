@@ -2,6 +2,9 @@
 //
 // Usage: completion_near_replay [FILE]
 #include "base/arena.h"
+#include "base/result.h"
+#include "base/tree_nodes.h"
+#include "base/units.h"
 #include "features/completion_list.h"
 #include "features/completion_near.h"
 #include "json.h"

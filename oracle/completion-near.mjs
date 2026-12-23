@@ -21,6 +21,9 @@ const { ILanguageService } = await monaco(vscode, 'common/languages/language.js'
 const { DisposableStore } = await monaco(vscode, '../base/common/lifecycle.js');
 const { URI } = await monaco(vscode, '../base/common/uri.js');
 
+// It gives up after some milliseconds, and then a slow computer gets another answer.
+BracketSelectionRangeProvider._maxDuration = Infinity;
+
 const lines = [];
 const labels = ['a', 'aa', 'ab', 'foo', 'bar', 'é', '12', '1.5', 'x1', 'if', 'foo-bar', 'Foo', '0x1F', ''];
 
