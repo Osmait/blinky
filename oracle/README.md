@@ -40,6 +40,7 @@ JavaScript: it reads what is written in that language.
 | `marks.mjs` | Writes `parity/recorded/marks.jsonl`: where a decoration goes with an edit, for every small case |
 | `snippets.mjs` | Writes `parity/recorded/snippets.jsonl`: the trees that Monaco makes of the snippets of its tests, and of others made by chance |
 | `snippet-variables.mjs` | Writes `parity/recorded/snippet-variables.jsonl`: what Monaco puts in the variables of a snippet, and the names in paths |
+| `diff.mjs` | Writes `parity/recorded/diff.jsonl`: what the default diff of Monaco answers for its 58 fixtures, the texts of its unit tests, and others made by chance |
 | `lib.mjs` | What all of them need |
 
 `tests/parity/` plays the steps. A call that this core does not have yet is a `skip` with its name. A test that cannot be
@@ -75,6 +76,7 @@ node oracle/rows.mjs VSCODE parity/recorded/rows.jsonl
 node oracle/frames.mjs VSCODE parity/recorded/frames.jsonl
 node oracle/view-sessions.mjs VSCODE parity/recorded/view-sessions.jsonl 400
 node oracle/marks.mjs VSCODE parity/recorded/marks.jsonl
+node oracle/diff.mjs VSCODE parity/recorded/diff.jsonl
 node oracle/snippet-variables.mjs VSCODE parity/recorded/snippet-variables.jsonl
 CHROMIUM=... node oracle/cursor.mjs VSCODE build/oracle/c-cursor.jsonl vs/editor/test/browser/controller/cursor.test
 CHROMIUM=... node oracle/cursor.mjs VSCODE build/oracle/c-side.jsonl vs/editor/test/browser/commands/sideEditing.test
@@ -127,6 +129,13 @@ node oracle/sessions.mjs VSCODE more.jsonl 1000 20001
 build/gcc/text_replay more.jsonl
 node oracle/monarch.mjs VSCODE grammars.jsonl 900 11
 build/gcc/monarch_replay grammars.jsonl
+```
+
+And any number of pairs of texts for the difference, from any seed:
+
+```sh
+node oracle/diff.mjs VSCODE pairs.jsonl 100000 10000000
+build/gcc/diff_replay pairs.jsonl
 ```
 
 The 20th of December of 2026, 12,000 sessions with 970,000 steps had no difference, nor 3,433 grammars. They avoid the cases of

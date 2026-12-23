@@ -14,6 +14,8 @@ Everything here that others made, with its version and its license. Nothing ente
 | The tests of VS Code about brackets and Enter, with their small languages | `parity/recorded/supports.jsonl` | the commit below | MIT |
 | Visible columns of the lines of the tests of VS Code | `parity/recorded/columns.jsonl` | the commit below | MIT |
 | What the tests of VS Code about the cursor do and expect, and their small languages | `parity/recorded/cursor.jsonl`, `parity/recorded/cursor-languages.jsonl` | the commit below | MIT |
+| The fixtures of VS Code about the difference of two texts, with what they expect, and lines of them | `parity/recorded/diff.jsonl` | the commit below | MIT |
+| The logarithm of FDLIBM | `table_logarithm` in `src/features/diff_table.c` | 5.3 | The notice below |
 | What the tests of VS Code about text do and expect | `parity/recorded/` | `efda38e70c05a91a89e6d8261990aa2463b935bd` | MIT |
 
 ## Unicode License V3
@@ -58,6 +60,17 @@ Except as contained in this notice, the name of a copyright holder shall
 not be used in advertising or otherwise to promote the sale, use or other
 dealings in these Data Files or Software without prior written
 authorization of the copyright holder.
+```
+
+## FDLIBM
+
+```text
+Copyright (C) 1993 by Sun Microsystems, Inc. All rights reserved.
+
+Developed at SunSoft, a Sun Microsystems, Inc. business.
+Permission to use, copy, modify, and distribute this
+software is freely granted, provided that this notice
+is preserved.
 ```
 
 ## VS Code
