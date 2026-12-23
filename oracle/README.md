@@ -29,6 +29,7 @@ JavaScript: it reads what is written in that language.
 | `small-own.test.js` | The small commands, in the same way: dropping text, the next value, the anchor of a selection, the ends of lines and of the text, and the options of deleting and cutting. `own:small-own?0/1/7` |
 | `mix-own.test.js` | Whole sessions of editing made by chance, in the same way: typing, moving, words, the clipboard, compositions, undo and the actions, mixed, in a language with colours. `own:mix-own?PART/PARTS/SEED/HOW_MANY` |
 | `snippet-own.test.js` | Sessions of snippets made by chance, and a few small ones, in the same way. `own:snippet-own?PART/PARTS/SEED` runs one part, so that several can run at once, and another seed makes other sessions |
+| `completion-own.test.js` | Sessions of suggestions made by chance, in the same way: typing, moving, answers of three sources, accepting, undo and snippets, with every option. It writes `parity/recorded/completion-sessions.jsonl` as `tests/parity/completion_session_replay.c` reads it. `own:completion-own?PART/PARTS/SEED/HOW_MANY`. A session ends before a step that Blinky does in another way, and `over` says why (`docs/DIVERGENCES.md`) |
 | `cursor-steps.mjs` | Turns what `cursor.mjs` saved into steps, in `parity/recorded/cursor.jsonl`, and the languages of the tests into `cursor-languages.jsonl` |
 | `wrapping.mjs` | Writes `parity/recorded/wrapping.jsonl`: where Monaco cuts the long lines of its tests, and others made by chance with hints and every option |
 | `line-rows.mjs` | Writes `parity/recorded/line-rows.jsonl`: which row each place of a line is in, and back, around cuts and hints |
@@ -92,6 +93,7 @@ node oracle/brackets.mjs VSCODE parity/recorded/brackets.jsonl
 node oracle/diff.mjs VSCODE parity/recorded/diff.jsonl
 node oracle/completion.mjs VSCODE parity/recorded/completion.jsonl
 node oracle/completion-near.mjs VSCODE parity/recorded/completion-near.jsonl
+CHROMIUM=... node oracle/cursor.mjs VSCODE parity/recorded/completion-sessions.jsonl 'own:completion-own?0/1/1/300'
 node oracle/fuzzy.mjs VSCODE parity/recorded/fuzzy.jsonl
 node oracle/snippet-variables.mjs VSCODE parity/recorded/snippet-variables.jsonl
 CHROMIUM=... node oracle/cursor.mjs VSCODE build/oracle/c-cursor.jsonl vs/editor/test/browser/controller/cursor.test

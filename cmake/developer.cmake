@@ -456,6 +456,9 @@ else()
   blinky_test(completion_near_replay tests/parity/completion_near_replay.c tests/text/app.c
     tools/json/json.c)
   target_include_directories(completion_near_replay PRIVATE tools/json)
+  blinky_test(completion_session_replay tests/parity/completion_session_replay.c
+    tests/features/completion_world.c tests/text/app.c tools/json/json.c)
+  target_include_directories(completion_session_replay PRIVATE tools/json)
   blinky_test(completion_replay tests/parity/completion_replay.c tools/json/json.c)
   target_include_directories(completion_replay PRIVATE tools/json)
   blinky_test(fuzzy_replay tests/parity/fuzzy_replay.c tools/json/json.c)
