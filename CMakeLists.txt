@@ -107,6 +107,7 @@ set(blinky_sources
   src/language/fold_ranges.c
   src/language/fold_scan.c
   src/language/folds.c
+  src/language/guides.c
   src/language/indents.c
   src/view/heights.c
   src/view/hints.c

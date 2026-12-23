@@ -148,6 +148,8 @@ else()
   blinky_test(folds_test tests/language/folds_test.c tests/language/folds_model.c
     tests/language/folds_world.c tests/text/marker.c ${folds})
   target_link_libraries(folds_test PRIVATE blinky_grammars)
+  blinky_test(guides_test tests/language/guides_test.c ${folds})
+  target_link_libraries(guides_test PRIVATE blinky_grammars)
   blinky_test(indents_test tests/language/indents_test.c tests/language/indents_model.c ${folds})
   target_link_libraries(indents_test PRIVATE blinky_grammars)
   blinky_test(typing_test tests/edit/typing_test.c tests/text/app.c tests/text/document_check.c)
