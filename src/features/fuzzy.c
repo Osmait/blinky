@@ -20,11 +20,9 @@
 #define FUZZY_SWAP_LETTERS_MAX 7 // Only the first ones are swapped.
 
 // What a letter of a word is.
-enum {
-    FUZZY_CAPITAL = 1,   // It is another one in lower case.
-    FUZZY_SEPARATOR = 2, // As `isSeparatorAtPos`.
-    FUZZY_BLANK = 4,
-};
+#define FUZZY_CAPITAL (1U << 0U)   // It is another one in lower case.
+#define FUZZY_SEPARATOR (1U << 1U) // As `isSeparatorAtPos`.
+#define FUZZY_BLANK (1U << 2U)
 
 // Where the best way to a cell comes from: the cell before in both, or one or two to the left.
 enum {
@@ -185,16 +183,12 @@ static int32_t fuzzy_letter(fuzzy_match *match, uint32_t at, uint32_t to, bool i
     const bool is_first = at == match->pattern_start;
     int32_t score = 1;
     // A place where a word may start.
-    bool is_gap = is_capital || is_after;
-    if (to == at - match->pattern_start) {
+    const bool is_gap = is_capital || is_after;
+    const bool is_start = to == at - match->pattern_start;
+    if (is_start || (is_capital && (before & FUZZY_CAPITAL) == 0)) {
         score = is_same ? 7 : 5;
-    } else if (is_capital && (before & FUZZY_CAPITAL) == 0) {
-        score = is_same ? 7 : 5;
-    } else if ((mark & FUZZY_SEPARATOR) != 0 && (before & FUZZY_SEPARATOR) == 0) {
+    } else if (is_after || ((mark & FUZZY_SEPARATOR) != 0 && (before & FUZZY_SEPARATOR) == 0)) {
         score = 5;
-    } else if (is_after) {
-        score = 5;
-        is_gap = true;
     }
     if (is_first && score > 1) match->is_strong = true;
     if (is_first) {
@@ -207,6 +201,28 @@ static int32_t fuzzy_letter(fuzzy_match *match, uint32_t at, uint32_t to, bool i
     // As if there were a gap after the word, or the last letter would be better than others.
     if (to + 1U == match->word_end) score -= is_gap ? 3 : FUZZY_GAP;
     return score;
+}
+
+// The best way to a column of a row that comes from one or two to the left. What is the same goes
+// to the left, so that it matches as early as it can.
+static uint8_t fuzzy_from_left(
+    const int16_t *scores, const uint8_t *lengths, bool has_two, int32_t *best) {
+    BK_ASSERT(scores != NULL);
+    BK_ASSERT(lengths != NULL);
+    uint8_t step = FUZZY_BOTH;
+    const int32_t left = scores[1] - (lengths[1] > 0 ? FUZZY_GAP : 0);
+    if (left >= *best) {
+        *best = left;
+        step = FUZZY_LEFT;
+    }
+    if (has_two && lengths[1] > 0) {
+        const int32_t twice = scores[0] - (lengths[0] > 0 ? FUZZY_GAP : 0);
+        if (twice >= *best) {
+            *best = twice;
+            step = FUZZY_LEFT_TWICE;
+        }
+    }
+    return step;
 }
 
 // One letter of the pattern against the ones of the word that it may match, and then up to where
@@ -231,21 +247,9 @@ static void fuzzy_row(fuzzy_match *match, uint32_t at) {
             best = fuzzy_letter(match, at, to, lengths_up[column - 1U] == 0) +
                    scores_up[column - 1U];
         }
-        // What is the same goes to the left, so that it matches as early as it can.
         if (to > first) {
-            const int32_t left = scores[column - 1U] - (lengths[column - 1U] > 0 ? FUZZY_GAP : 0);
-            if (left >= best) {
-                best = left;
-                step = FUZZY_LEFT;
-            }
-            if (to > first + 1U && lengths[column - 1U] > 0) {
-                const int32_t twice = scores[column - 2U] -
-                                      (lengths[column - 2U] > 0 ? FUZZY_GAP : 0);
-                if (twice >= best) {
-                    best = twice;
-                    step = FUZZY_LEFT_TWICE;
-                }
-            }
+            step = fuzzy_from_left(
+                &scores[column - 2U], &lengths[column - 2U], to > first + 1U, &best);
         }
         scores[column] = (int16_t)best;
         steps[column] = step;

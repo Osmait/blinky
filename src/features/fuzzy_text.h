@@ -5,6 +5,7 @@
 // unit `i` of the other. Monaco compares them anyway, so they are kept as they come.
 #pragma once
 
+#include "base/assert.h"
 #include "rules/names.h"
 
 #include <stdbool.h>
@@ -14,6 +15,13 @@
 #define BK_FUZZY_LETTERS_MAX 128U
 /// The ones that are kept: one more, which may be the second half of a letter, or its first one.
 #define BK_FUZZY_UNITS_MAX 130U
+
+/// A letter of ASCII in lower case.
+static inline uint8_t bk_fuzzy_byte_lower(uint8_t byte) {
+    BK_ASSERT(byte < 0x80U);
+    const bool is_capital = byte >= 'A' && byte <= 'Z';
+    return is_capital ? (uint8_t)(byte + ('a' - 'A')) : byte;
+}
 
 typedef struct bk_fuzzy_text {
     uint16_t units[BK_FUZZY_UNITS_MAX];

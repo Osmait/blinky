@@ -5,6 +5,7 @@
 #include "features/completion_list.h"
 #include "features/completion_model.h"
 #include "features/completion_picks.h"
+#include "features/completion_text.h"
 #include "features/fuzzy_text.h"
 #include "json.h"
 #include "rules/grammar.h"
@@ -71,7 +72,7 @@ static void item_add(replay *state, const json *record, uint32_t item, uint32_t 
     const uint32_t start = column_of(record, item, 8);
     // As many sources as fit: the tests of Monaco make one for each item.
     const bk_completion_add add = {.source = (uint32_t)number_of(record, item, 5) % SOURCES,
-        .is_incomplete = (flags & 1) != 0,
+        .is_incomplete = ((uint32_t)flags & 1U) != 0,
         .place = place,
         .word_start = place,
         .word_end = place};
@@ -83,7 +84,7 @@ static void item_add(replay *state, const json *record, uint32_t item, uint32_t 
         .range_insert = {.start = start, .end = column_of(record, item, 9)},
         .range_replace = {.start = start, .end = column_of(record, item, 10)},
         .has_range = true,
-        .is_preselected = (flags & 2) != 0,
+        .is_preselected = ((uint32_t)flags & 2U) != 0,
         .id = id};
     TEST_CHECK(bk_completion_list_add(&state->list, &add, &proposal));
 }
@@ -135,11 +136,9 @@ static bool saved_are_same(replay *state, const json *record, uint32_t saved, bo
         for (uint32_t index = 0; index < count; index += 1) {
             if (has_order && index != at) continue;
             const bk_completion_pick own = bk_completion_picks_at(picks, index);
-            is_found = is_found ||
-                       (own.kind == number_of(record, pick, 1) && own.key.size == key.size &&
-                           memcmp(own.key.text, key.text, key.size) == 0 &&
-                           own.insert.size == insert.size &&
-                           memcmp(own.insert.text, insert.text, insert.size) == 0);
+            is_found = is_found || (own.kind == number_of(record, pick, 1) &&
+                                       bk_completion_text_is_same(own.key, key) &&
+                                       bk_completion_text_is_same(own.insert, insert));
         }
         if (!is_found) return false;
     }

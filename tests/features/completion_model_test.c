@@ -5,6 +5,7 @@
 #include "features/completion_list.h"
 #include "features/completion_model_slow.h"
 #include "features/completion_text.h"
+#include "features/fuzzy_text.h"
 #include "rules/names.h"
 #include "test.h"
 
@@ -83,6 +84,13 @@ static void with_too_many_no_letters_are_swapped(void) {
     start(true);
     filter("lgo");
     TEST_CHECK(model.shown_count == 2000);
+    // One that is not valid counts too, while all of them are looked at.
+    const bk_completion_proposal invalid = {.id = 1};
+    TEST_CHECK(bk_completion_list_add(&list, &(bk_completion_add){.source = 0}, &invalid));
+    start(true);
+    filter("lgo");
+    TEST_CHECK(model.shown_count == 0);
+    list.invalid_count = 0;
     add("log", NULL);
     start(true);
     filter("lgo");

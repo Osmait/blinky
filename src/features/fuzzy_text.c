@@ -3,7 +3,6 @@
 #include "base/assert.h"
 #include "base/letter_case.h"
 #include "base/memory.h"
-#include "base/utf8.h"
 #include "edit/case_text.h"
 #include "rules/names.h"
 
@@ -26,12 +25,6 @@ static uint32_t text_put(uint16_t *units, uint32_t count, uint32_t point) {
         units[count++] = (uint16_t)(TEXT_LOW + ((point - TEXT_POINT_WIDE) & 0x3FFU));
     }
     return count;
-}
-
-static uint8_t text_ascii_lower(uint8_t byte) {
-    BK_ASSERT(byte < 0x80U);
-    const bool is_capital = byte >= 'A' && byte <= 'Z';
-    return is_capital ? (uint8_t)(byte + ('a' - 'A')) : byte;
 }
 
 static bool text_is_ascii(const uint8_t *bytes, uint32_t count) {
@@ -60,7 +53,7 @@ void bk_fuzzy_read(bk_fuzzy_text *text, bk_name from) {
     if (text->is_ascii) {
         for (uint32_t at = 0; at < most; at += 1U) {
             text->units[at] = from.text[at];
-            text->lower[at] = text_ascii_lower(from.text[at]);
+            text->lower[at] = bk_fuzzy_byte_lower(from.text[at]);
         }
         text->count = most;
         text->lower_count = most;
@@ -176,7 +169,7 @@ uint64_t bk_fuzzy_letters(bk_name from) {
     BK_ASSERT(from.text != NULL || from.size == 0);
     for (uint32_t at = 0; at < from.size;) {
         if (from.text[at] < 0x80U) {
-            bits |= text_bit(text_ascii_lower(from.text[at]));
+            bits |= text_bit(bk_fuzzy_byte_lower(from.text[at]));
             at += 1U;
             continue;
         }

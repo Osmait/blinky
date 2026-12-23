@@ -3,7 +3,6 @@
 #include "features/completion_list.h"
 
 #include "base/arena.h"
-#include "features/completion_text.h"
 #include "rules/names.h"
 #include "test.h"
 

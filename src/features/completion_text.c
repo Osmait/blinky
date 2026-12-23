@@ -5,6 +5,7 @@
 #include "base/memory.h"
 #include "base/utf8.h"
 #include "edit/case_text.h"
+#include "features/fuzzy_text.h"
 #include "rules/names.h"
 #include "rules/pattern_set.h"
 
@@ -79,6 +80,8 @@ static bool text_lower_next(text_lower *lower, uint32_t *letter) {
         lower->next = 0;
         lower->at = after;
     }
+    BK_ASSERT(lower->next < lower->count);
+    BK_ASSERT(lower->count <= BK_LETTER_CASE_MAX);
     *letter = lower->letters[lower->next];
     lower->next += 1U;
     return true;
@@ -100,10 +103,26 @@ static bool text_is_same_lower(bk_name a, bk_name b, uint32_t start) {
     }
 }
 
-static uint8_t text_ascii_lower(uint8_t byte) {
-    BK_ASSERT(byte < 0x80U);
-    const bool is_capital = byte >= 'A' && byte <= 'Z';
-    return is_capital ? (uint8_t)(byte + ('a' - 'A')) : byte;
+uint32_t bk_completion_text_lower(bk_name text, uint8_t *to, uint32_t to_max) {
+    uint32_t at = 0;
+    BK_ASSERT(text.text != NULL || text.size == 0);
+    BK_ASSERT(to != NULL || to_max == 0);
+    // Most of them are of ASCII, and there are as many as proposals.
+    if (text.size <= to_max) {
+        while (at < text.size && text.text[at] < 0x80U) {
+            to[at] = bk_fuzzy_byte_lower(text.text[at]);
+            at += 1U;
+        }
+    }
+    if (at == text.size) return text.size;
+    bk_case_out out = {.to = NULL};
+    bk_case_lower(&out, text, 0, text.size, NULL, 0);
+    const uint32_t size = out.size;
+    if (size > to_max) return size;
+    out = (bk_case_out){.to = to};
+    bk_case_lower(&out, text, 0, text.size, NULL, 0);
+    BK_ASSERT(out.size == size);
+    return size;
 }
 
 bool bk_completion_text_is_alike(bk_name a, bk_name b) {
@@ -115,7 +134,7 @@ bool bk_completion_text_is_alike(bk_name a, bk_name b) {
         const uint8_t right = b.text[at];
         if (left == right) continue;
         if (left < 0x80U && right < 0x80U) {
-            if (text_ascii_lower(left) != text_ascii_lower(right)) return false;
+            if (bk_fuzzy_byte_lower(left) != bk_fuzzy_byte_lower(right)) return false;
             continue;
         }
         // From here on Monaco lowers what is left of both, from the first unit that is not the

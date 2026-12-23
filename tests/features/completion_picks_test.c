@@ -140,6 +140,17 @@ static void the_last_one_of_the_same_score(void) {
     TEST_CHECK(bk_completion_picks_select(&picks, &place, &model) == 0);
     place = (bk_completion_pick_place){.language = name("d")};
     TEST_CHECK(bk_completion_picks_select(&picks, &place, &model) == 0);
+    // The ones that were saved are as old as each other, and the first one that is seen wins.
+    open(BK_COMPLETION_SELECT_RECENT);
+    (void)add("a", "a");
+    (void)add("b", "b");
+    (void)add("c", "c");
+    show();
+    const bk_completion_pick saved[] = {
+        {.key = name("c/c"), .insert = name("c")}, {.key = name("c/b"), .insert = name("b")}};
+    bk_completion_picks_restore(&picks, &saved[0]);
+    bk_completion_picks_restore(&picks, &saved[1]);
+    TEST_CHECK(bk_completion_picks_select(&picks, &place, &model) == 1);
     // The one that is found with the same label inserts another thing.
     open(BK_COMPLETION_SELECT_RECENT);
     accept(add("b", "b"));

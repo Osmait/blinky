@@ -76,22 +76,20 @@ typedef struct bk_completion_proposal {
     uint32_t id; // Of the app.
     bool has_range;
     bool is_snippet; // `InsertAsSnippet`.
-    bool
-        is_keeping_blanks; // `KeepWhitespace`: its lines are not indented as the one of the cursor.
-    bool is_preselected;   // `preselect`.
+    /// `KeepWhitespace`: its lines are not indented as the one of the cursor.
+    bool is_keeping_blanks;
+    bool is_preselected; // `preselect`.
     bool is_deprecated;
     bool has_edits; // `additionalTextEdits`, that the app gives when it is accepted.
 } bk_completion_proposal;
 
-enum {
-    BK_COMPLETION_IS_SNIPPET = 1,
-    BK_COMPLETION_KEEPS_BLANKS = 2,
-    BK_COMPLETION_IS_PRESELECTED = 4,
-    BK_COMPLETION_HAS_EDITS = 8,
-    BK_COMPLETION_HAS_FILTER = 16,
-    BK_COMPLETION_IS_ALIKE = 32, // Its filter text and its label only change the case.
-    BK_COMPLETION_IS_INCOMPLETE = 64,
-};
+#define BK_COMPLETION_IS_SNIPPET (1U << 0U)
+#define BK_COMPLETION_KEEPS_BLANKS (1U << 1U)
+#define BK_COMPLETION_IS_PRESELECTED (1U << 2U)
+#define BK_COMPLETION_HAS_EDITS (1U << 3U)
+#define BK_COMPLETION_HAS_FILTER (1U << 4U)
+#define BK_COMPLETION_IS_ALIKE (1U << 5U) // Its filter text and its label only change the case.
+#define BK_COMPLETION_IS_INCOMPLETE (1U << 6U)
 
 /// A proposal as it is kept. Its texts are one after another, from the label on.
 typedef struct bk_completion_item {

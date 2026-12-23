@@ -3,7 +3,6 @@
 #include "base/arena.h"
 #include "base/assert.h"
 #include "base/memory.h"
-#include "edit/case_text.h"
 #include "features/completion_order.h"
 #include "features/completion_text.h"
 #include "features/fuzzy_text.h"
@@ -100,21 +99,18 @@ static uint32_t list_put(list_room *room, bk_name text) {
 // The text in lower case, which is the one that is ordered.
 static uint32_t list_put_lower(list_room *room, bk_name text, uint32_t *bytes) {
     bk_completion_list *list = room->list;
-    bk_case_out out = {.to = NULL};
+    const uint32_t at = list->texts_used;
+    const uint32_t free = list->texts_max - at;
     BK_ASSERT(text.size > 0);
-    bk_case_lower(&out, text, 0, text.size, NULL, 0);
-    *bytes = out.size;
-    BK_ASSERT(list->texts_used <= list->texts_max);
-    if (out.size > list->texts_max - list->texts_used) {
+    BK_ASSERT(at <= list->texts_max);
+    *bytes = bk_completion_text_lower(text, &list->texts[at], free);
+    if (*bytes > free) {
         room->is_full = true;
         return 0;
     }
-    const uint32_t at = list->texts_used;
-    out = (bk_case_out){.to = &list->texts[at]};
-    bk_case_lower(&out, text, 0, text.size, NULL, 0);
-    const bk_name lower = {.text = &list->texts[at], .size = out.size};
+    const bk_name lower = {.text = &list->texts[at], .size = *bytes};
     if (bk_completion_text_is_same(lower, room->label)) return room->label_at;
-    list->texts_used += out.size;
+    list->texts_used += *bytes;
     return at;
 }
 

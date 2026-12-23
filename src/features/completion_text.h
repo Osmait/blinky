@@ -18,6 +18,10 @@ bool bk_completion_text_is_same(bk_name a, bk_name b);
 /// Whether `compareIgnoreCase` of Monaco says that they are the same.
 bool bk_completion_text_is_alike(bk_name a, bk_name b);
 
+/// Writes a text in lower case, as `toLowerCase`, and says how many bytes it has. If it does not
+/// fit in `to_max`, what is there is not of use.
+uint32_t bk_completion_text_lower(bk_name text, uint8_t *to, uint32_t to_max);
+
 /// Whether `Number` of JavaScript reads it as a number.
 bool bk_completion_text_is_number(bk_name text);
 

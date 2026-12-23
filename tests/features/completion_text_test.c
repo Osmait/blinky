@@ -54,6 +54,22 @@ static void texts_that_only_change_the_case(void) {
     alike("\U00010400", "\U00010428", false);
 }
 
+static void a_text_in_lower_case(void) {
+    static const char *const texts[][2] = {{"", ""}, {"fooBar_Z[@`{", "foobar_z[@`{"},
+        {"\u00C9A", "\u00E9a"}, {"A\u0130", "ai\u0307"}, {"A\u039F\u03A3", "a\u03BF\u03C2"}};
+    for (uint32_t index = 0; index < sizeof(texts) / sizeof(texts[0]); index += 1) {
+        const bk_name wanted = name(texts[index][1]);
+        uint8_t made[32] = {0};
+        for (uint32_t room = 0; room < 16; room += 1) {
+            memset(made, 0xFF, sizeof(made));
+            TEST_CHECK(bk_completion_text_lower(name(texts[index][0]), made, room) == wanted.size);
+            TEST_CHECK(made[room] == 0xFF);
+        }
+        const bk_name lower = {.text = made, .size = wanted.size};
+        TEST_CHECK(bk_completion_text_is_same(lower, wanted));
+    }
+}
+
 static void what_is_a_number(void) {
     static const char *const numbers[] = {"", " ", "0", "12", "1.", ".5", "1.5e10", "1e+5", "-3",
         "+3", "0x1F", "0b10", "0o17", "0XaB", "Infinity", "-Infinity", " 7\t"};
@@ -92,6 +108,7 @@ int main(void) {
     static const test_case cases[] = {
         TEST_CASE(texts_go_by_units),
         TEST_CASE(texts_that_only_change_the_case),
+        TEST_CASE(a_text_in_lower_case),
         TEST_CASE(what_is_a_number),
         TEST_CASE(units_from_the_end),
         TEST_CASE(the_same_text),

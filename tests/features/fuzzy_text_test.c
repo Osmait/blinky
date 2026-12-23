@@ -63,7 +63,8 @@ static void what_was_cut_still_counts(void) {
     // The sigma is the last letter that is kept, and the one after it decides what it is.
     char text[2U * BK_FUZZY_UNITS_MAX] = {0};
     memset(text, 'a', BK_FUZZY_UNITS_MAX - 1U);
-    memcpy(&text[BK_FUZZY_UNITS_MAX - 1U], "\u03A3", 2);
+    text[BK_FUZZY_UNITS_MAX - 1U] = '\xCE';
+    text[BK_FUZZY_UNITS_MAX] = '\xA3';
     TEST_CHECK(read(text).lower[BK_FUZZY_UNITS_MAX - 1U] == 0x3C2);
     text[BK_FUZZY_UNITS_MAX + 1U] = 'b';
     bk_fuzzy_text cut = read(text);
