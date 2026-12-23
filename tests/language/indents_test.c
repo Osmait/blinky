@@ -1,12 +1,15 @@
 #include "language/indents.h"
 
 #include "blinky.h"
+#include "blinky_grammars.h"
 
 #include "base/arena.h"
 #include "base/result.h"
 #include "base/units.h"
 #include "language/heads.h"
 #include "language/indents_model.h"
+#include "rules/grammar.h"
+#include "rules/pattern.h"
 #include "test.h"
 #include "text/app.h"
 #include "text/document.h"
@@ -123,6 +126,53 @@ static void test_the_mark_of_a_very_long_line_is_not_seen(void) {
     TEST_CHECK(bk_document_destroy(document) == BK_OK);
 }
 
+// C#, but the mark that opens a region has a letter before it, and is not at the start of the line.
+static bk_languages *languages_with_a_mark_inside(app_memory *memory) {
+    static uint8_t text[1U << 15U];
+    static const char mark[] = "^\\s*#region\\b";
+    blk_grammar grammar = *blk_grammar_csharp();
+    TEST_CHECK(grammar.text_bytes <= sizeof(text));
+    uint32_t found = 0;
+    for (uint32_t at = 0; at < grammar.text_bytes; at += 1) {
+        text[at] = grammar.text[at];
+        if (at + sizeof(mark) > grammar.text_bytes) continue;
+        if (memcmp(&grammar.text[at], mark, sizeof(mark) - 1U) != 0) continue;
+        text[at] = '.';
+        found += 1;
+    }
+    TEST_CHECK(found == 1);
+    grammar.text = text;
+    const blk_grammar *const pointer = &grammar;
+    const blk_allocator allocator = app_allocator(memory);
+    bk_languages *languages = NULL;
+    TEST_CHECK(bk_languages_create(&allocator, &pointer, 1, &languages) == BK_OK);
+    return languages;
+}
+
+static void test_a_mark_may_be_inside_of_the_line(void) {
+    app_memory memory = {.allocations = 0};
+    bk_languages *languages = languages_with_a_mark_inside(&memory);
+    bk_document *document = app_document(
+        &memory, "ab #region\n#region\n  #endregion #region\n #region", 4096);
+    bk_indents indents = indents_open();
+    const bk_indents_rules rules = {.languages = languages, .tab_size = 4};
+    TEST_CHECK(bk_indents_attach(&indents, document, &rules) == BK_OK);
+    head_check(&indents, 0, BK_HEAD_OPENS, 0);
+    head_check(&indents, 1, BK_HEAD_TEXT, 0);
+    // The first one of the line wins.
+    head_check(&indents, 2, BK_HEAD_CLOSES, 2);
+    head_check(&indents, 3, BK_HEAD_OPENS, 1);
+    // With other flags Monaco cannot look for both at once, and the one that opens wins.
+    const bk_language *language = bk_indents_language(&indents);
+    language->own_sources[language->own.fold_close - 1U].flags = BK_PATTERN_IGNORES_CASE;
+    bk_indents_rules_set(&indents, &rules);
+    head_check(&indents, 0, BK_HEAD_OPENS, 0);
+    head_check(&indents, 2, BK_HEAD_OPENS, 2);
+    bk_indents_detach(&indents);
+    TEST_CHECK(bk_document_destroy(document) == BK_OK);
+    bk_languages_destroy(languages);
+}
+
 static void test_any_edits_leave_what_the_text_says(void) {
     test_random random = {.state = 11};
     for (uint32_t seed = 0; seed < SEEDS; seed += 1) {
@@ -139,6 +189,7 @@ int main(void) {
         TEST_CASE(test_a_letter_after_the_blanks_changes_nothing),
         TEST_CASE(test_a_line_with_too_many_blanks_has_text),
         TEST_CASE(test_the_mark_of_a_very_long_line_is_not_seen),
+        TEST_CASE(test_a_mark_may_be_inside_of_the_line),
         TEST_CASE(test_any_edits_leave_what_the_text_says),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));

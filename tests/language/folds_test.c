@@ -77,6 +77,25 @@ static void test_a_range_without_lines_keeps_its_place(void) {
     folds_world_close(&world);
 }
 
+static void test_two_ranges_that_cross_go_on_moving(void) {
+    folds_world world;
+    folds_world_open(&world, "a\n b\nc\n d\ne", &usual);
+    folds_world_settle(&world);
+    const uint32_t starts[] = {0, 2};
+    const bk_fold_lines lines = {.of = starts, .count = 2};
+    TEST_CHECK(bk_folds_fold(&world.folds, &lines));
+    folds_world_check(&world, "0-1+ 2-3+");
+    // The end of the first one and the start of the other one are in the same place.
+    app_edit(world.document, 4, 6, "");
+    folds_world_check(&world, "0-1+ 1-2+");
+    // What is folded takes what is written at its ends, so now one is in the middle of the other.
+    app_edit(world.document, 4, 4, "\n");
+    folds_world_check(&world, "0-2+ 1-3+");
+    app_edit(world.document, 5, 5, "\n");
+    folds_world_check(&world, "0-3+ 1-4+");
+    folds_world_close(&world);
+}
+
 static void test_only_the_lines_that_fit_have_folds(void) {
     folds_world world;
     folds_world_options few = usual;
@@ -155,6 +174,7 @@ int main(void) {
     static const test_case cases[] = {
         TEST_CASE(test_the_new_ranges_keep_what_was_folded),
         TEST_CASE(test_a_range_without_lines_keeps_its_place),
+        TEST_CASE(test_two_ranges_that_cross_go_on_moving),
         TEST_CASE(test_only_the_lines_that_fit_have_folds),
         TEST_CASE(test_a_text_with_more_than_the_limit),
         TEST_CASE(test_the_app_is_asked_for_each_version),
