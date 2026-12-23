@@ -28,7 +28,6 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
-#include <unistd.h>
 
 #define MIB (1U << 20U)
 #define KEYS 100000U
@@ -61,17 +60,6 @@ static void bench_release(
     (void)size_bytes;
     (void)alignment_bytes;
     free(memory);
-}
-
-static uint64_t resident_bytes(void) {
-    FILE *file = fopen("/proc/self/statm", "r");
-    TEST_CHECK(file != NULL);
-    char line[128] = "";
-    TEST_CHECK(fgets(line, sizeof(line), file) != NULL);
-    TEST_CHECK(fclose(file) == 0);
-    const char *second = strchr(line, ' ');
-    TEST_CHECK(second != NULL);
-    return strtoull(second, NULL, 10) * (uint64_t)sysconf(_SC_PAGESIZE);
 }
 
 static void bench_open(bench *self) {
@@ -118,9 +106,9 @@ static void replace_some(bench *self, uint32_t size_bytes) {
 }
 
 static void bench_opening(bench *self) {
-    const uint64_t resident_before = resident_bytes();
+    const uint64_t resident_before = report_resident_bytes();
     bench_open(self);
-    const uint64_t used_bytes = resident_bytes() - resident_before;
+    const uint64_t used_bytes = report_resident_bytes() - resident_before;
     const uint64_t reserved_bytes = bk_document_reserved_bytes(self->document);
     const double text_size = self->text.size_bytes;
     report_value(&self->about, "memory in use / text", (double)used_bytes / text_size);

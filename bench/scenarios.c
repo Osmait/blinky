@@ -98,20 +98,6 @@ static void app_release(
     free(memory);
 }
 
-// Bytes of this process that are in memory. The pages that nobody touched are not.
-static uint64_t resident_bytes(void) {
-    FILE *file = fopen("/proc/self/statm", "re");
-    TEST_CHECK(file != NULL);
-    char line[128] = {0};
-    const char *read = fgets(line, sizeof(line), file);
-    TEST_CHECK(read != NULL);
-    const int closed = fclose(file);
-    TEST_CHECK(closed == 0);
-    char *next = NULL;
-    (void)strtoull(line, &next, 10);
-    return strtoull(next, NULL, 10) * 4096U;
-}
-
 // The app ----------------------------------------------------------------------------------------
 
 static void edits_make(app *self) {
@@ -434,7 +420,7 @@ static void open_run(app *self) {
 }
 
 static void memory_report(const app *self, const char *name, uint64_t before) {
-    const uint64_t now = resident_bytes();
+    const uint64_t now = report_resident_bytes();
     const double text = self->text.size_bytes;
     char full[80];
     TEST_CHECK(snprintf(full, sizeof(full), "memory in use%s, MiB", name) > 0);
@@ -522,7 +508,7 @@ static void everything_run(app *self, uint32_t bursts) {
 
 static void app_run(app *self) {
     if (strcmp(self->about.state, "new") == 0) open_run(self);
-    const uint64_t before = resident_bytes();
+    const uint64_t before = report_resident_bytes();
     document_open(self);
     if (strcmp(self->about.state, "new") != 0) edits_make(self);
     data_places(bk_api_document(self->document), self->places);

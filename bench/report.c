@@ -7,6 +7,13 @@
 #include <stdlib.h>
 #include <time.h>
 
+#ifdef __APPLE__
+#include <mach/mach.h>
+#else
+#include <string.h>
+#include <unistd.h>
+#endif
+
 static uint32_t samples[REPORT_SAMPLES_MAX];
 static uint32_t samples_count;
 
@@ -47,4 +54,22 @@ void report_value(const report_about *about, const char *name, double value) {
     (void)printf(
         "value\t%s\t%u\t%s\t%s\t%.4f\n", about->kind, about->size_mib, about->state, name, value);
     (void)fflush(stdout);
+}
+
+uint64_t report_resident_bytes(void) {
+#ifdef __APPLE__
+    struct mach_task_basic_info info;
+    mach_msg_type_number_t count = MACH_TASK_BASIC_INFO_COUNT;
+    TEST_CHECK(task_info(mach_task_self(), MACH_TASK_BASIC_INFO, (task_info_t)&info, &count) == 0);
+    return info.resident_size;
+#else
+    FILE *file = fopen("/proc/self/statm", "re");
+    TEST_CHECK(file != NULL);
+    char line[128] = "";
+    TEST_CHECK(fgets(line, sizeof(line), file) != NULL);
+    TEST_CHECK(fclose(file) == 0);
+    const char *second = strchr(line, ' ');
+    TEST_CHECK(second != NULL);
+    return strtoull(second, NULL, 10) * (uint64_t)sysconf(_SC_PAGESIZE);
+#endif
 }

@@ -22,3 +22,6 @@ void report_times(const report_about *about, const char *name);
 
 /// Writes `value  KIND  MIB  STATE  NAME  VALUE`.
 void report_value(const report_about *about, const char *name, double value);
+
+/// Bytes of this process that are in memory. The pages that nobody touched are not.
+uint64_t report_resident_bytes(void);

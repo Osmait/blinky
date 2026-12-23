@@ -8,6 +8,7 @@
 set(needed_allowed
   memcmp memcpy memmove memset # D1 of PLAN.md: copying and comparing use the platform.
   __stack_chk_fail _GLOBAL_OFFSET_TABLE_ # What a compiler adds by itself.
+  bzero __stack_chk_guard # How clang writes a `memset` with zeros, and that same check, in macOS.
   __stack_chk_fail_local # The same check of the stack, with the name that gcc gives it in 32 bits.
   __stack_pointer __linear_memory __indirect_function_table)
 set(state_allowed assert_state)
@@ -31,6 +32,13 @@ foreach(line IN LISTS lines)
   endif()
   set(name "${CMAKE_MATCH_1}")
   set(type "${CMAKE_MATCH_2}")
+  # In macOS every name of C starts with one more `_`, and the others are labels of the assembler.
+  if(CMAKE_HOST_SYSTEM_NAME STREQUAL "Darwin")
+    if(NOT name MATCHES "^_")
+      continue()
+    endif()
+    string(SUBSTRING "${name}" 1 -1 name)
+  endif()
   if(type STREQUAL "U")
     list(APPEND needed "${name}")
     continue()

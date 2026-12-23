@@ -51,9 +51,10 @@ void test_check_asserts(void (*run)(void), const char *condition, const char *fi
     if (WEXITSTATUS(status) != TEST_ASSERT_EXPECTED) test_fail(condition, file, line);
 }
 
-// Sanitizers reserve terabytes of addresses, so CMake limits those builds with their own options.
+// Sanitizers reserve terabytes of addresses, so CMake limits those builds with their own options. A
+// process of macOS starts with more addresses than the limit, and then the system refuses it.
 static void test_limit_memory(void) {
-#ifndef TEST_SANITIZED
+#if !defined(TEST_SANITIZED) && !defined(__APPLE__)
     const rlim_t size_bytes_max = (rlim_t)1 << 30U;
     const struct rlimit limit = {.rlim_cur = size_bytes_max, .rlim_max = size_bytes_max};
     TEST_CHECK(setrlimit(RLIMIT_AS, &limit) == 0);

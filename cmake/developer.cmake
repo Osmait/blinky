@@ -16,7 +16,9 @@ set(parity_folder "${PROJECT_SOURCE_DIR}/parity")
 function(blinky_program name)
   add_executable(${name} ${ARGN})
   target_include_directories(${name} PRIVATE src tests)
+  # Without the second one, macOS hides MAP_ANONYMOUS and others.
   target_compile_definitions(${name} PRIVATE _POSIX_C_SOURCE=200809L
+    $<$<PLATFORM_ID:Darwin>:_DARWIN_C_SOURCE>
     "TEST_UNICODE_FOLDER=\"${unicode_folder}\"" "TEST_PARITY_FOLDER=\"${parity_folder}\""
     "TEST_SOURCE_FOLDER=\"${PROJECT_SOURCE_DIR}\"")
   if(BLK_SANITIZERS)
