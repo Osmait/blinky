@@ -260,23 +260,23 @@ typedef struct lines_walk {
     uint32_t chunk_start;
 } lines_walk;
 
-static void walk_load(lines_walk *walk) {
+static void lines_walk_load(lines_walk *walk) {
     BK_ASSERT(walk->bytes.start <= walk->bytes.end);
     walk->chunk_start = walk->bytes.start;
     walk->chunk = bk_reader_chunk_after(walk->reader, (bk_byte){walk->bytes.start});
 }
 
-static lines_walk walk_open(const bk_reader *reader, uint32_t line) {
+static lines_walk lines_walk_open(const bk_reader *reader, uint32_t line) {
     BK_ASSERT(reader != NULL);
     BK_ASSERT(line < bk_line_count(reader));
     lines_walk walk = {
         .reader = reader, .line = line, .bytes = bk_reader_line(reader, (bk_line){line})};
-    walk_load(&walk);
+    lines_walk_load(&walk);
     return walk;
 }
 
 // The next line, which has to exist.
-static void walk_next(lines_walk *walk) {
+static void lines_walk_next(lines_walk *walk) {
     const uint32_t start = walk->bytes.end + 1U;
     const uint32_t chunk_end = walk->chunk_start + walk->chunk.size_bytes;
     BK_ASSERT(start > walk->bytes.start);
@@ -293,7 +293,7 @@ static void walk_next(lines_walk *walk) {
     }
     walk->bytes = bk_reader_line_next(walk->reader, (bk_line){walk->line}, walk->bytes);
     BK_ASSERT(walk->bytes.start == start);
-    if (start >= chunk_end) walk_load(walk);
+    if (start >= chunk_end) lines_walk_load(walk);
 }
 
 // Most marks start with `^`, and then the rest of the line has nothing to say.
@@ -374,10 +374,10 @@ static uint32_t indents_read(
     bk_indents *indents, const bk_reader *reader, uint32_t line, uint32_t lines) {
     BK_ASSERT(lines > 0);
     BK_ASSERT(lines <= PAGE);
-    lines_walk walk = walk_open(reader, line);
+    lines_walk walk = lines_walk_open(reader, line);
     uint32_t bytes = 0;
     for (uint32_t at = 0; at < lines; at += 1) {
-        if (at > 0) walk_next(&walk);
+        if (at > 0) lines_walk_next(&walk);
         indents->fresh[(2U * PAGE) + at] = line_head(indents, &walk);
         const uint32_t size = walk.bytes.end - walk.bytes.start;
         bytes += size < indents->line_bytes_max ? size : indents->line_bytes_max;
@@ -577,7 +577,7 @@ bk_head bk_indents_at(bk_indents *indents, const bk_reader *reader, bk_line line
         const bk_heads heads = bk_indents_around(indents, line.at);
         return bk_head_of(heads.of[line.at - heads.line]);
     }
-    const lines_walk walk = walk_open(reader, line.at);
+    const lines_walk walk = lines_walk_open(reader, line.at);
     return bk_head_of(line_head(indents, &walk));
 }
 
