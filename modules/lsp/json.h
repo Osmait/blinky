@@ -22,7 +22,8 @@ typedef enum bk_json_kind {
 
 /// What is inside comes just after its node. In an object, each key is a string before its value.
 typedef struct bk_json_node {
-    uint32_t start; // In the text. In a string, after the quote.
+    uint32_t start; // In the text. In a string, after the quote. In an array or an object, the one
+                    // around it, or BK_JSON_NONE.
     uint32_t count; // Bytes of a string or a number, items of an array, or keys of an object.
     uint32_t next;  // The node after this one and everything inside.
     bk_json_kind kind;

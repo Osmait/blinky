@@ -2,6 +2,7 @@
 
 #include "base/assert.h"
 #include "base/memory.h"
+#include "lsp/json.h"
 
 #include <stdbool.h>
 #include <stddef.h>
@@ -11,13 +12,21 @@
 
 static const char head_name[] = "Content-Length: ";
 #define HEAD_NAME_BYTES ((uint32_t)sizeof(head_name) - 1U)
-#define HEAD_DIGITS 10U // All of them, with zeros in front, so that its size does not change.
+#define HEAD_DIGITS                                                                                \
+    10U // The most that a length takes. The body goes back over the ones it did not.
 #define HEAD_BYTES (HEAD_NAME_BYTES + HEAD_DIGITS + 4U)
 
 bk_lsp_write bk_lsp_write_create(uint8_t *bytes, uint32_t bytes_max) {
     BK_ASSERT(bytes != NULL);
     BK_ASSERT(bytes_max > HEAD_BYTES);
     return (bk_lsp_write){.bytes = bytes, .bytes_max = bytes_max};
+}
+
+bk_lsp_write bk_lsp_write_plain(uint8_t *bytes, uint32_t bytes_max) {
+    BK_ASSERT(bytes != NULL || bytes_max == 0);
+    const bk_lsp_write self = {.bytes = bytes, .bytes_max = bytes_max, .is_open = true};
+    BK_ASSERT(self.is_open);
+    return self;
 }
 
 static void write_bytes(bk_lsp_write *self, const void *bytes, uint64_t count) {
@@ -68,14 +77,28 @@ bool bk_lsp_write_end(bk_lsp_write *self) {
         return false;
     }
     BK_ASSERT(self->head == self->end + HEAD_BYTES);
-    uint32_t left = self->at - self->head;
-    for (uint32_t digit = HEAD_DIGITS; digit > 0; digit -= 1) {
-        self->bytes[self->end + HEAD_NAME_BYTES + digit - 1U] = (uint8_t)('0' + (left % 10U));
+    const uint32_t body_bytes = self->at - self->head;
+    uint32_t digits = 1;
+    for (uint32_t left = body_bytes / 10U; left > 0; left /= 10U) digits += 1;
+    BK_ASSERT(digits <= HEAD_DIGITS);
+    uint8_t *head = &self->bytes[self->end + HEAD_NAME_BYTES];
+    uint32_t left = body_bytes;
+    for (uint32_t digit = digits; digit > 0; digit -= 1) {
+        head[digit - 1U] = (uint8_t)('0' + (left % 10U));
         left /= 10U;
     }
-    BK_ASSERT(left == 0);
+    // With the empty line. Servers do not agree on zeros or blanks before the number.
+    bk_memory_move(&head[digits], &head[HEAD_DIGITS], body_bytes + 4U);
+    self->at -= HEAD_DIGITS - digits;
     self->end = self->at;
     return true;
+}
+
+void bk_lsp_write_cancel(bk_lsp_write *self) {
+    BK_ASSERT(self->is_open);
+    self->is_open = false;
+    self->at = self->end;
+    BK_ASSERT(self->end <= self->bytes_max);
 }
 
 void bk_lsp_write_mark(bk_lsp_write *self, char mark) {
@@ -201,6 +224,52 @@ void bk_lsp_write_raw(bk_lsp_write *self, const uint8_t *json, uint64_t bytes) {
 void bk_lsp_write_bool(bk_lsp_write *self, bool value) {
     write_comma(self);
     write_bytes(self, value ? "true" : "false", value ? 4U : 5U);
+}
+
+// Whatever has nothing inside.
+static void write_leaf(bk_lsp_write *self, const bk_json *json, const bk_json_node *node) {
+    BK_ASSERT(node->kind < BK_JSON_ARRAY);
+    BK_ASSERT(self->is_open);
+    if (node->kind == BK_JSON_STRING) {
+        bk_lsp_write_text(self, &json->text[node->start], node->count);
+    } else if (node->kind == BK_JSON_NUMBER) {
+        bk_lsp_write_raw(self, &json->text[node->start], node->count);
+    } else if (node->kind == BK_JSON_NULL) {
+        bk_lsp_write_raw(self, (const uint8_t *)"null", 4);
+    } else {
+        bk_lsp_write_bool(self, node->kind == BK_JSON_TRUE);
+    }
+}
+
+void bk_lsp_write_value(bk_lsp_write *self, const bk_json *json, uint32_t node) {
+    BK_ASSERT(node < json->nodes_count);
+    const uint32_t end = json->nodes[node].next;
+    BK_ASSERT(end <= json->nodes_count);
+    uint32_t group = BK_JSON_NONE; // The one that is open.
+    bool is_value = false;         // A key was written, and its value comes.
+    for (uint32_t at = node; at < end && !self->is_full; at += 1) {
+        const bk_json_node *one = &json->nodes[at];
+        // In an object, keys and values take turns, and a key is never the last one.
+        const bool is_object = group != BK_JSON_NONE && json->nodes[group].kind == BK_JSON_OBJECT;
+        if (is_object && !is_value) {
+            write_leaf(self, json, one);
+            write_letter(self, ':');
+            self->needs_comma = false;
+            is_value = true;
+            continue;
+        }
+        is_value = false;
+        if (one->kind < BK_JSON_ARRAY) {
+            write_leaf(self, json, one);
+        } else {
+            bk_lsp_write_mark(self, one->kind == BK_JSON_ARRAY ? '[' : '{');
+            group = at;
+        }
+        while (group != BK_JSON_NONE && json->nodes[group].next == at + 1U) {
+            bk_lsp_write_mark(self, json->nodes[group].kind == BK_JSON_ARRAY ? ']' : '}');
+            group = group == node ? BK_JSON_NONE : json->nodes[group].start;
+        }
+    }
 }
 
 const uint8_t *bk_lsp_write_pending(const bk_lsp_write *self, uint32_t *bytes) {

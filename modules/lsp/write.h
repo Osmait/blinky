@@ -5,6 +5,8 @@
 // all of it and says so. What is written between both never has to look.
 #pragma once
 
+#include "lsp/json.h"
+
 #include <stdbool.h>
 #include <stdint.h>
 
@@ -22,10 +24,17 @@ typedef struct bk_lsp_write {
 
 bk_lsp_write bk_lsp_write_create(uint8_t *bytes, uint32_t bytes_max);
 
+/// One that is open already and has no head, for JSON that is no message. `at` is how much it
+/// wrote.
+bk_lsp_write bk_lsp_write_plain(uint8_t *bytes, uint32_t bytes_max);
+
 void bk_lsp_write_begin(bk_lsp_write *self);
 
 /// False if it did not fit, and then nothing of it is there.
 bool bk_lsp_write_end(bk_lsp_write *self);
+
+/// Takes out what was written since `bk_lsp_write_begin`.
+void bk_lsp_write_cancel(bk_lsp_write *self);
 
 /// `{`, `}`, `[` or `]`. Commas are written alone.
 void bk_lsp_write_mark(bk_lsp_write *self, char mark);
@@ -47,6 +56,9 @@ void bk_lsp_write_integer(bk_lsp_write *self, int64_t value);
 /// `true`, `false`, `null`, or JSON that somebody wrote already.
 void bk_lsp_write_raw(bk_lsp_write *self, const uint8_t *json, uint64_t bytes);
 void bk_lsp_write_bool(bk_lsp_write *self, bool value);
+
+/// A value that was read, with all that it has inside.
+void bk_lsp_write_value(bk_lsp_write *self, const bk_json *json, uint32_t node);
 
 /// What waits to be sent. It is valid until something else is written.
 const uint8_t *bk_lsp_write_pending(const bk_lsp_write *self, uint32_t *bytes);

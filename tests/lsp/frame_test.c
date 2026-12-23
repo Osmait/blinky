@@ -104,10 +104,30 @@ static uint32_t stream_write(test_random *random, uint32_t *count) {
 static void body_check(const bk_lsp_frame *frame, bk_lsp_framed framed, uint32_t index) {
     const bool is_long = lengths[index] > BODY_BYTES_MAX;
     TEST_CHECK(framed == (is_long ? BK_LSP_FRAMED_SKIPPED : BK_LSP_FRAMED_MESSAGE));
-    TEST_CHECK(frame->body_bytes == (is_long ? BK_LSP_HEAD_BYTES : lengths[index]));
+    TEST_CHECK(frame->body_bytes == (is_long ? 0 : lengths[index]));
     for (uint32_t at = 0; at < frame->body_bytes; at += 1) {
         if (frame->body[at] != (uint8_t)(index + at)) TEST_CHECK(false);
     }
+}
+
+// The number is found also when it is at the end of a message that does not fit.
+static void whose_is_it(void) {
+    static char text[BODY_BYTES_MAX + 200U];
+    (void)memset(text, 'a', sizeof(text));
+    const int32_t head = snprintf(
+        text, 100, "Content-Length: %u\r\n\r\n{\"result\":\"", BODY_BYTES_MAX + 40U);
+    TEST_CHECK(head > 0);
+    const uint32_t start = (uint32_t)(strstr(text, "{") - text);
+    text[head] = 'a';
+    const uint32_t end = start + BODY_BYTES_MAX + 40U;
+    static const char tail[] = "\",\"id\":42}";
+    for (uint32_t at = 0; at < 10; at += 1) text[end - 10U + at] = tail[at];
+    bk_lsp_frame frame = bk_lsp_frame_create(body, BODY_BYTES_MAX);
+    uint32_t taken = 0;
+    const bk_lsp_framed framed = bk_lsp_frame_read(&frame, (const uint8_t *)text, end, &taken);
+    TEST_CHECK(framed == BK_LSP_FRAMED_SKIPPED && taken == end);
+    TEST_CHECK(frame.glance.id_bytes == 2 && memcmp(frame.glance.id, "42", 2) == 0);
+    TEST_CHECK(!frame.glance.has_method);
 }
 
 // The same messages come out, however the bytes are cut.
@@ -145,6 +165,7 @@ int main(void) {
         TEST_CASE(one_message),
         TEST_CASE(other_headers),
         TEST_CASE(broken),
+        TEST_CASE(whose_is_it),
         TEST_CASE(cut_anywhere),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));

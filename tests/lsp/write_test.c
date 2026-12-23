@@ -46,8 +46,12 @@ static void one_message(void) {
     const uint8_t *pending = bk_lsp_write_pending(&self, &bytes);
     const uint32_t body_bytes = sizeof(body) - 1U;
     const uint32_t head_bytes = bytes - body_bytes;
+    // Its length is written with its digits and nothing else. clangd reads one that starts with a
+    // zero as octal, and rust-analyzer does not understand more than one blank.
+    static const char head[] = "Content-Length: 123\r\n\r\n";
+    TEST_CHECK(head_bytes == sizeof(head) - 1U);
+    TEST_CHECK(memcmp(pending, head, sizeof(head) - 1U) == 0);
     TEST_CHECK(bytes > body_bytes && memcmp(&pending[head_bytes], body, body_bytes) == 0);
-    TEST_CHECK(memcmp(&pending[head_bytes - 4U], "\r\n\r\n", 4) == 0);
 }
 
 static bool message(bk_lsp_write *self, uint32_t number, uint32_t letters) {

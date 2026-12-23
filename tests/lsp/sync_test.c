@@ -1,0 +1,351 @@
+// The text that a server makes from what the client tells it is always the one of the document.
+#define BLK_UNSTABLE
+#include "blinky.h"
+#include "blinky_lsp.h"
+#include "lsp/json.h"
+#include "lsp/server.h"
+
+#include "test.h"
+#include "text/app.h"
+
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+
+#include <string.h>
+
+#define TEXT_MAX 32768U
+#define EDITS_MAX 40U
+
+static server world;
+static uint8_t theirs[TEXT_MAX]; // The text of the server.
+static uint32_t theirs_bytes;
+static bool theirs_is_open;
+static int64_t theirs_version;
+
+static blk_piece piece(const char *text) {
+    return (blk_piece){.text = (const uint8_t *)text, .text_bytes = strlen(text)};
+}
+
+static blk_document *document_new(const char *text) {
+    const blk_allocator allocator = app_allocator(&world.memory);
+    const blk_document_options options = {.size = sizeof(options),
+        .allocator = allocator,
+        .text = (const uint8_t *)text,
+        .text_bytes = strlen(text),
+        .text_bytes_max = 1U << 20U};
+    blk_document *document = NULL;
+    TEST_CHECK(blk_document_create(&options, &document) == BLK_OK);
+    return document;
+}
+
+static void edit_one(blk_document *document, uint64_t start, uint64_t end, const char *text) {
+    const blk_edit edit = {
+        .start = start, .end = end, .text = (const uint8_t *)text, .text_bytes = strlen(text)};
+    const blk_command command = {.size = sizeof(command), .edits = &edit, .count = 1};
+    TEST_CHECK(blk_document_edit(document, &command, NULL) == BLK_OK);
+}
+
+// Where a position is, counted as the server does, from the start and letter by letter.
+static uint32_t their_place(uint32_t node, uint32_t encoding) {
+    int64_t line = 0;
+    int64_t column = 0;
+    TEST_CHECK(bk_json_integer(&world.json, bk_json_member(&world.json, node, "line"), &line));
+    TEST_CHECK(
+        bk_json_integer(&world.json, bk_json_member(&world.json, node, "character"), &column));
+    uint32_t at = 0;
+    for (; line > 0; line -= 1) {
+        while (at < theirs_bytes && theirs[at] != '\n') at += 1;
+        TEST_CHECK(at < theirs_bytes);
+        at += 1;
+    }
+    while (column > 0) {
+        TEST_CHECK(at < theirs_bytes && theirs[at] != '\n');
+        const uint8_t first = theirs[at];
+        const uint32_t bytes = first < 0x80U ? 1U
+                                             : (first < 0xE0U ? 2U : (first < 0xF0U ? 3U : 4U));
+        column -= encoding == BLK_ENCODING_UTF8
+                      ? (int64_t)bytes
+                      : (encoding == BLK_ENCODING_UTF16 && bytes == 4 ? 2 : 1);
+        at += bytes;
+    }
+    TEST_CHECK(column == 0);
+    return at;
+}
+
+static void their_change(uint32_t change, uint32_t encoding) {
+    const bk_json *json = &world.json;
+    const bk_json_node *text = &json->nodes[bk_json_member(json, change, "text")];
+    const uint32_t range = bk_json_member(json, change, "range");
+    uint32_t start = 0;
+    uint32_t end = theirs_bytes;
+    if (range != BK_JSON_NONE) {
+        start = their_place(bk_json_member(json, range, "start"), encoding);
+        end = their_place(bk_json_member(json, range, "end"), encoding);
+    }
+    TEST_CHECK(start <= end && theirs_bytes - end + start + text->count <= TEXT_MAX);
+    (void)memmove(&theirs[start + text->count], &theirs[end], theirs_bytes - end);
+    (void)memcpy(&theirs[start], &json->text[text->start], text->count);
+    theirs_bytes = theirs_bytes - end + start + text->count;
+}
+
+// Reads everything that the client said. How many changes were with their places.
+static uint32_t their_read(uint32_t encoding) {
+    uint32_t small = 0;
+    while (server_next(&world)) {
+        const bk_json *json = &world.json;
+        const uint32_t method = server_at(&world, "method");
+        if (bk_json_is_text(json, method, "textDocument/didOpen")) {
+            TEST_CHECK(!theirs_is_open);
+            theirs_is_open = true;
+            theirs_bytes = 0;
+            theirs_version = server_number(&world, "params.textDocument.version");
+            their_change(server_at(&world, "params.textDocument"), encoding);
+        } else if (bk_json_is_text(json, method, "textDocument/didClose")) {
+            TEST_CHECK(theirs_is_open);
+            theirs_is_open = false;
+        } else if (bk_json_is_text(json, method, "textDocument/didChange")) {
+            TEST_CHECK(theirs_is_open);
+            const int64_t version = server_number(&world, "params.textDocument.version");
+            TEST_CHECK(version > theirs_version);
+            theirs_version = version;
+            const uint32_t list = server_at(&world, "params.contentChanges");
+            uint32_t node = bk_json_first(json, list);
+            for (uint32_t index = 0; index < json->nodes[list].count; index += 1) {
+                if (bk_json_member(json, node, "range") != BK_JSON_NONE) small += 1;
+                their_change(node, encoding);
+                node = json->nodes[node].next;
+            }
+        }
+    }
+    return small;
+}
+
+static bool is_same(blk_document *document) {
+    static uint8_t ours[TEXT_MAX];
+    uint64_t copied = 0;
+    const blk_text *text = blk_document_text(document);
+    TEST_CHECK(blk_text_read(text, 0, ours, sizeof(ours), &copied) == BLK_OK);
+    return copied == theirs_bytes && memcmp(ours, theirs, theirs_bytes) == 0;
+}
+
+// The start of the letter where a byte is.
+static uint64_t letter_at(const blk_text *text, uint64_t byte) {
+    blk_place place = {.byte = 0};
+    while (blk_text_place(text, byte, &place) != BLK_OK) byte -= 1;
+    return byte;
+}
+
+// A command with several edits, or undo, or redo. Whether it changed anything.
+static bool any_command(blk_document *document, test_random *random, uint32_t text_max) {
+    static const char *const words[] = {"", "a", "\n", "\xC3\xB1", "\xF0\x9F\x98\x80", "x\ny\n",
+        "\xE4\xB8\xAD\xE6\x96\x87", "\"\\\t"};
+    const uint32_t pick = test_random_next(random) % 10U;
+    if (pick == 0) return blk_document_undo(document, NULL) == BLK_OK;
+    if (pick == 1) return blk_document_redo(document, NULL) == BLK_OK;
+    const blk_text *text = blk_document_text(document);
+    const uint64_t bytes = blk_text_end(text).byte;
+    blk_edit edits[EDITS_MAX];
+    uint32_t count = 0;
+    uint64_t at = 0;
+    const uint32_t wanted = 1U + (test_random_next(random) % (pick < 6 ? 2U : EDITS_MAX));
+    while (count < wanted && at <= bytes) {
+        const uint32_t step = (uint32_t)(bytes / wanted) + 2U;
+        const uint64_t start = letter_at(text, at + (test_random_next(random) % step));
+        const uint64_t room = bytes > start ? bytes - start : 0;
+        if (start < at || start > bytes) break;
+        const uint64_t end = letter_at(text, start + (test_random_next(random) % 6U) % (room + 1U));
+        const char *word = bytes > text_max ? "" : words[test_random_next(random) % 8U];
+        edits[count] = (blk_edit){
+            .start = start, .end = end, .text = (const uint8_t *)word, .text_bytes = strlen(word)};
+        count += 1;
+        at = end + 1U;
+    }
+    if (count == 0) return false;
+    const blk_command command = {.size = sizeof(command), .edits = edits, .count = count};
+    blk_document_info before = {.size = sizeof(before)};
+    blk_document_info after = {.size = sizeof(after)};
+    TEST_CHECK(blk_document_info_get(document, &before) == BLK_OK);
+    TEST_CHECK(blk_document_edit(document, &command, NULL) == BLK_OK);
+    TEST_CHECK(blk_document_info_get(document, &after) == BLK_OK);
+    return before.version != after.version;
+}
+
+static void begin(const char *capabilities) {
+    server_open(&world, 0, 0);
+    theirs_is_open = false;
+    theirs_bytes = 0;
+    server_start(&world, capabilities);
+}
+
+static void end(blk_document *document, uint32_t number) {
+    blk_lsp_document_close(world.lsp, number);
+    TEST_CHECK(blk_document_destroy(document) == BLK_OK);
+    (void)their_read(BLK_ENCODING_UTF8);
+    TEST_CHECK(!theirs_is_open);
+    TEST_CHECK(world.memory.alive == 1);
+    blk_lsp_destroy(world.lsp);
+}
+
+static void always_the_same(void) {
+    static const struct {
+        const char *capabilities;
+        uint32_t encoding;
+        bool is_whole;
+    } servers[] = {
+        {"{'textDocumentSync':2}", BLK_ENCODING_UTF16, false},
+        {"{'textDocumentSync':{'openClose':true,'change':2},'positionEncoding':'utf-8'}",
+            BLK_ENCODING_UTF8, false},
+        {"{'textDocumentSync':2,'positionEncoding':'utf-32'}", BLK_ENCODING_UTF32, false},
+        {"{'textDocumentSync':1}", BLK_ENCODING_UTF16, true},
+    };
+    test_random random = {.state = 91};
+    for (uint32_t round = 0; round < 24; round += 1) {
+        const uint32_t kind = round % 4U;
+        begin(servers[kind].capabilities);
+        blk_document *document = document_new("one\ntwo \xC3\xB1 three\n\xF0\x9F\x98\x80\n");
+        uint32_t number = 0;
+        TEST_CHECK(blk_lsp_document_open(
+                       world.lsp, document, piece("file:///a"), piece("c"), &number) == BLK_OK);
+        uint32_t small = 0;
+        uint32_t commands = 0;
+        for (uint32_t turn = 0; turn < 300; turn += 1) {
+            if (any_command(document, &random, 1500)) {
+                TEST_CHECK(blk_lsp_document_changed(world.lsp, number) == BLK_OK);
+                commands += 1;
+            }
+            // Several messages may wait.
+            if (test_random_next(&random) % 3U == 0) continue;
+            small += their_read(servers[kind].encoding);
+            TEST_CHECK(theirs_is_open && is_same(document));
+        }
+        small += their_read(servers[kind].encoding);
+        TEST_CHECK(is_same(document));
+        TEST_CHECK(commands > 200);
+        TEST_CHECK(servers[kind].is_whole ? small == 0 : small > commands);
+        end(document, number);
+    }
+}
+
+// Without room the last text goes later, and nobody asks about the one of before.
+static void without_room(void) {
+    begin("{'textDocumentSync':2,'hoverProvider':true}");
+    static char big[20000];
+    (void)memset(big, 'a', sizeof(big) - 1U);
+    blk_document *document = document_new(big);
+    uint32_t number = 0;
+    TEST_CHECK(blk_lsp_document_open(
+                   world.lsp, document, piece("file:///a"), piece("c"), &number) == BLK_OK);
+    const blk_lsp_question question = {
+        .size = sizeof(question), .method = BLK_LSP_TEXT_DOCUMENT_HOVER, .document = number};
+    test_random random = {.state = 92};
+    uint32_t late = 0;
+    for (uint32_t turn = 0; turn < 3000; turn += 1) {
+        static const char letters[] = "0123456789012345678901234567890";
+        const bool is_new = turn % 2U == 0;
+        edit_one(document, 5, is_new ? 5 : 5 + sizeof(letters) - 1U, is_new ? letters : "");
+        const blk_result said = blk_lsp_document_changed(world.lsp, number);
+        uint32_t request = 0;
+        const blk_result asked = blk_lsp_question_ask(world.lsp, &question, &request);
+        if (said == BLK_LIMIT_REACHED) {
+            late += 1;
+            TEST_CHECK(asked == BLK_LIMIT_REACHED);
+            TEST_CHECK(blk_lsp_document_saved(world.lsp, number) == BLK_LIMIT_REACHED);
+        } else {
+            TEST_CHECK(said == BLK_OK);
+        }
+        if (asked == BLK_OK) TEST_CHECK(blk_lsp_cancel(world.lsp, request) == BLK_OK);
+        if (test_random_next(&random) % 600U != 0) continue;
+        (void)their_read(BLK_ENCODING_UTF16);
+        TEST_CHECK(is_same(document));
+    }
+    TEST_CHECK(late > 100);
+    end(document, number);
+}
+
+static void opened_early_and_twice(void) {
+    server_open(&world, 0, 0);
+    theirs_is_open = false;
+    blk_document *document = document_new("a\n");
+    blk_lsp *lsp = world.lsp;
+    uint32_t number = 0;
+    uint32_t other = 0;
+    const blk_piece c = piece("c");
+    TEST_CHECK(blk_lsp_document_open(lsp, document, piece("file:///a%3Ab"), c, &number) == BLK_OK);
+    TEST_CHECK(
+        blk_lsp_document_open(lsp, document, piece("file:///a:b"), c, &other) == BLK_INVALID);
+    TEST_CHECK(blk_lsp_document_open(lsp, document, piece(""), c, &other) == BLK_INVALID);
+    TEST_CHECK(blk_lsp_document_find(lsp, piece("file:///a%3ab")) == number);
+    TEST_CHECK(blk_lsp_document_find(lsp, piece("file:///a%3")) == 0);
+    TEST_CHECK(blk_lsp_document_find(lsp, piece("file:///a%3Abc")) == 0);
+    // It changes before the server is ready, and the server gets the last text.
+    edit_one(document, 0, 1, "zz");
+    TEST_CHECK(blk_lsp_document_changed(lsp, number) == BLK_OK);
+    const blk_lsp_start start = {.size = sizeof(start)};
+    TEST_CHECK(blk_lsp_start_server(lsp, &start) == BLK_OK);
+    server_expect(&world, "initialize");
+    server_say(&world, "{'id':1,'result':{'capabilities':{'textDocumentSync':2}}}");
+    TEST_CHECK(server_event(&world).kind == BLK_LSP_READY);
+    (void)their_read(BLK_ENCODING_UTF16);
+    TEST_CHECK(theirs_is_open && is_same(document) && theirs_version == 2);
+    // Closed and open again, with a number of its own.
+    blk_lsp_document_close(lsp, number);
+    TEST_CHECK(blk_lsp_document_changed(lsp, number) == BLK_INVALID);
+    TEST_CHECK(blk_lsp_document_open(lsp, document, piece("file:///a:b"), c, &other) == BLK_OK);
+    TEST_CHECK(other != number);
+    (void)their_read(BLK_ENCODING_UTF16);
+    TEST_CHECK(theirs_is_open && is_same(document));
+    end(document, other);
+}
+
+// A server that says later what it wants to know.
+static void registered_later(void) {
+    begin("{}");
+    blk_document *document = document_new("a\n");
+    uint32_t number = 0;
+    TEST_CHECK(blk_lsp_document_open(
+                   world.lsp, document, piece("file:///a"), piece("c"), &number) == BLK_OK);
+    edit_one(document, 0, 1, "b");
+    TEST_CHECK(blk_lsp_document_changed(world.lsp, number) == BLK_OK);
+    TEST_CHECK(!server_next(&world));
+    server_say(&world, "{'id':1,'method':'client/registerCapability','params':{'registrations':["
+                       "{'id':'1','method':'textDocument/didOpen'},"
+                       "{'id':'2','method':'textDocument/didClose'},"
+                       "{'id':'3','method':'textDocument/didChange','registerOptions':"
+                       "{'syncKind':2}}]}}");
+    TEST_CHECK(server_event(&world).kind == BLK_LSP_TOLD);
+    TEST_CHECK(their_read(BLK_ENCODING_UTF16) == 0);
+    TEST_CHECK(theirs_is_open && is_same(document));
+    edit_one(document, 1, 1, "c");
+    TEST_CHECK(blk_lsp_document_changed(world.lsp, number) == BLK_OK);
+    TEST_CHECK(their_read(BLK_ENCODING_UTF16) == 1);
+    TEST_CHECK(is_same(document));
+    end(document, number);
+}
+
+static void saved(void) {
+    begin("{'textDocumentSync':{'openClose':true,'change':2,'save':{'includeText':true}}}");
+    blk_document *document = document_new("a\"\n");
+    uint32_t number = 0;
+    TEST_CHECK(blk_lsp_document_open(
+                   world.lsp, document, piece("file:///a"), piece("c"), &number) == BLK_OK);
+    TEST_CHECK(blk_lsp_document_saved(world.lsp, number) == BLK_OK);
+    server_expect(&world, "textDocument/didOpen");
+    TEST_CHECK(
+        bk_json_is_text(&world.json, server_at(&world, "params.textDocument.languageId"), "c"));
+    theirs_is_open = true;
+    server_expect(&world, "textDocument/didSave");
+    TEST_CHECK(bk_json_is_text(&world.json, server_at(&world, "params.text"), "a\"\n"));
+    end(document, number);
+}
+
+int main(void) {
+    static const test_case cases[] = {
+        TEST_CASE(always_the_same),
+        TEST_CASE(without_room),
+        TEST_CASE(opened_early_and_twice),
+        TEST_CASE(registered_later),
+        TEST_CASE(saved),
+    };
+    return test_run(cases, sizeof(cases) / sizeof(cases[0]));
+}

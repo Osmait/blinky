@@ -1,5 +1,5 @@
 // Writes `parity/lsp.json`: every method of the Language Server Protocol, from the official package. And
-// `modules/lsp/methods.h`, with their names and what a server says to have them.
+// `modules/lsp/methods.h` and the constants of `include/blinky_lsp.h`, with their names and what a server says to have them.
 //
 // Usage: node oracle/lsp.mjs FOLDER, where FOLDER is `vscode-languageserver-protocol` 3.18.
 import fs from 'node:fs';
@@ -61,4 +61,7 @@ fs.writeFileSync(path.join(here, 'modules/lsp/methods.h'), `// Written by oracle
 ${list.map(row => `    BK_LSP_METHOD(${constant(row.method)}, \\\n        "${row.method}", ${row.kind === 'request'}, ${from[row.from]}, \\\n        "${row.server ?? ''}")`).join(' \\\n')}
 // clang-format on
 `);
+const header = path.join(here, 'include/blinky_lsp.h');
+const [before, after] = [/^[^]*\/\/ methods: start\n/, /\/\/ methods: end\n[^]*$/].map(part => fs.readFileSync(header, 'utf8').match(part)[0]);
+fs.writeFileSync(header, before + list.map((row, index) => `#define ${constant(row.method)} ${index}U`).map((line, index) => (line + ` // ${list[index].method}`).length > 100 ? line + '\n' : line + ` // ${list[index].method}\n`).join('') + after);
 console.log(`${list.length} methods, ${list.filter(row => row.state === 'done').length} done`);

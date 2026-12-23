@@ -2,6 +2,7 @@
 
 #include "base/assert.h"
 #include "base/memory.h"
+#include "lsp/glance.h"
 
 #include <stdbool.h>
 #include <stddef.h>
@@ -12,7 +13,7 @@
 
 bk_lsp_frame bk_lsp_frame_create(uint8_t *body, uint32_t body_bytes_max) {
     BK_ASSERT(body != NULL);
-    BK_ASSERT(body_bytes_max >= BK_LSP_HEAD_BYTES);
+    BK_ASSERT(body_bytes_max > 0);
     return (bk_lsp_frame){.body = body, .body_bytes_max = body_bytes_max};
 }
 
@@ -117,12 +118,12 @@ bk_lsp_framed bk_lsp_frame_read(
     const bool is_long = self->length > self->body_bytes_max;
     const uint64_t left = self->length - self->seen;
     const uint32_t count = left < bytes_count - at ? (uint32_t)left : bytes_count - at;
-    const uint32_t kept_max = is_long ? BK_LSP_HEAD_BYTES : (uint32_t)self->length;
-    BK_ASSERT(self->body_bytes <= kept_max);
-    const uint32_t room = kept_max - self->body_bytes;
-    const uint32_t kept = count < room ? count : room;
-    if (kept > 0) bk_memory_copy(&self->body[self->body_bytes], &bytes[at], kept);
-    self->body_bytes += kept;
+    if (is_long) {
+        bk_lsp_glance_read(&self->glance, count > 0 ? &bytes[at] : NULL, count);
+    } else if (count > 0) {
+        bk_memory_copy(&self->body[self->body_bytes], &bytes[at], count);
+        self->body_bytes += count;
+    }
     self->seen += count;
     *taken = at + count;
     if (self->seen < self->length) return BK_LSP_FRAMED_MORE;

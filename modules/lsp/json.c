@@ -241,6 +241,7 @@ static bool reader_value(json_reader *self) {
     if (node == NULL) return false;
     BK_ASSERT(self->open == BK_JSON_NONE || self->open < index);
     node->next = self->open;
+    node->start = self->open;
     self->open = index;
     self->at += 1;
     return true;
