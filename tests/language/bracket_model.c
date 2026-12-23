@@ -485,7 +485,7 @@ static void model_guides_pair(const model *self, const bk_bracket_guides_options
     uint32_t level = 0;
     uint32_t same = 0;
     model_levels(self, open, false, &level, &same);
-    const bk_bracket_guide model = {.from = BK_INDEX_NONE,
+    const bk_bracket_guide plain = {.from = BK_INDEX_NONE,
         .to = BK_INDEX_NONE,
         .after = BK_INDEX_NONE,
         .before = BK_INDEX_NONE,
@@ -493,7 +493,7 @@ static void model_guides_pair(const model *self, const bk_bracket_guides_options
         .is_active = options->highlights_active && open == active};
     const bool is_across = options->across == BK_BRACKET_ACROSS_ALL ||
                            (options->across == BK_BRACKET_ACROSS_ACTIVE && open == active);
-    bk_bracket_guide guide = model;
+    bk_bracket_guide guide = plain;
     guide.is_across = true;
     if (start == end) {
         guide.line = start;
@@ -513,7 +513,7 @@ static void model_guides_pair(const model *self, const bk_bracket_guides_options
     const uint32_t last = end < options->line_last ? end : options->line_last;
     for (uint32_t line = options->line_first; line < last + (has_text ? 1U : 0U); line += 1) {
         if (line < start) continue;
-        bk_bracket_guide down = model;
+        bk_bracket_guide down = plain;
         down.line = line;
         down.visible = visible;
         if (line == start) down.after = own->at.start;

@@ -41,7 +41,7 @@ takes in the worst text that we found.
 | What the languages say | 56 bytes for each text of brackets, and 40 for each language | Which ones open, which ones close them, and with which letters they start |
 | The stack of a walk | 150 × 16 bytes, three times | The brackets that are open |
 | Lines that wait to be read again | 64 × 8 bytes | With more ranges, the two that are closest are one |
-| The selections of a command | `cursors_max` × 32 bytes, one for each editor | They are worked out before the first one changes |
+| The selections of a command | `cursors_max` × 16 bytes, one for each editor | They are worked out before the first one changes |
 
 Real code has from 2 to 6 brackets in each 100 bytes. After the first reading the leaves are full, and then they are
 between half full and full:
