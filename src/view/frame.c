@@ -472,19 +472,22 @@ static void row_brackets(
     if (seen->asks != asks) work->tokens_line = NO_LINE;
 }
 
-static void row_brackets_mark(frame_work *work, const bk_view_row *view, uint32_t bytes) {
+// Its number is the one of what is painted. Between the first one and this one, the brackets may be
+// others: a question gives colours to more lines.
+static void row_brackets_mark(
+    frame_work *work, const bk_view_row *view, uint32_t bytes, bk_frame_memory *memory) {
     BK_ASSERT(work->has_brackets);
     BK_ASSERT(bytes <= view->bytes);
     bk_bracket_seen *seen = &work->frames->brackets;
     const bk_bracket_row row = {.projection = work->projection, .row = view, .bytes = bytes};
     const uint32_t asks = seen->asks;
-    bk_bracket_seen_mark(seen, &row, &work->to->pieces);
+    memory->brackets = bk_bracket_seen_mark(seen, &row, &work->to->pieces);
     if (seen->asks != asks) work->tokens_line = NO_LINE;
 }
 
 // Makes the letters and the pieces of a row. Its decorations are the last ones of the frame.
 static void row_make(frame_work *work, const bk_view_row *view, bk_frame_row *row,
-    const bk_frame_memory *memory, uint32_t selected) {
+    bk_frame_memory *memory, uint32_t selected) {
     bk_frame *to = work->to;
     const bk_frames *frames = work->frames;
     const uint32_t room = frames->limits.text_max - to->text_bytes;
@@ -494,7 +497,7 @@ static void row_make(frame_work *work, const bk_view_row *view, bk_frame_row *ro
     BK_ASSERT(row->bytes <= view->bytes);
     if (row->bytes < view->bytes) row->flags |= BK_FRAME_ROW_IS_CUT;
     if (row->bytes < view->bytes && room < bytes_max) to->left_out += 1;
-    if (work->has_brackets) row_brackets_mark(work, view, row->bytes);
+    if (work->has_brackets) row_brackets_mark(work, view, row->bytes, memory);
     static const bk_token plain = {.type = BK_INDEX_NONE};
     const bool has_tokens = memory->is_painted;
     if (has_tokens) {

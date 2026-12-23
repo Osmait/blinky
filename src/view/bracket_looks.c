@@ -149,26 +149,34 @@ static uint64_t seen_mix(uint64_t number, uint32_t value) {
     return mixed ^ (mixed >> 29U);
 }
 
+static uint64_t seen_mix_mark(uint64_t number, const bk_row_mark *mark) {
+    BK_ASSERT(mark->range.start <= mark->range.end);
+    BK_ASSERT(mark->kind == BK_ROW_MARK_TEXT);
+    return seen_mix(seen_mix(seen_mix(number, mark->range.start), mark->range.end), mark->look);
+}
+
 uint64_t bk_bracket_seen_number(bk_bracket_seen *seen, const bk_bracket_row *row) {
     BK_ASSERT(seen->looks.pairs != NULL);
     BK_ASSERT(row->row != NULL);
     seen_walk walk = seen_walk_open(row);
     uint64_t number = SEEN_MIX;
     bk_row_mark mark;
-    while (seen_walk_next(seen, &walk, &mark)) {
-        number = seen_mix(number, mark.range.start);
-        number = seen_mix(number, mark.range.end);
-        number = seen_mix(number, mark.look);
-    }
+    while (seen_walk_next(seen, &walk, &mark)) number = seen_mix_mark(number, &mark);
     BK_ASSERT(walk.at == walk.end);
     return number;
 }
 
-void bk_bracket_seen_mark(bk_bracket_seen *seen, const bk_bracket_row *row, bk_row_pieces *pieces) {
+uint64_t bk_bracket_seen_mark(
+    bk_bracket_seen *seen, const bk_bracket_row *row, bk_row_pieces *pieces) {
     BK_ASSERT(seen->looks.pairs != NULL);
     BK_ASSERT(row->row != NULL);
     seen_walk walk = seen_walk_open(row);
+    uint64_t number = SEEN_MIX;
     bk_row_mark mark;
-    while (seen_walk_next(seen, &walk, &mark)) bk_row_pieces_mark(pieces, &mark);
+    while (seen_walk_next(seen, &walk, &mark)) {
+        number = seen_mix_mark(number, &mark);
+        bk_row_pieces_mark(pieces, &mark);
+    }
     BK_ASSERT(walk.at == walk.end);
+    return number;
 }

@@ -385,7 +385,7 @@ else()
   target_include_directories(row_marks_test PRIVATE tools/json)
   blinky_test(bracket_looks_test tests/view/bracket_looks_test.c tests/text/app.c)
   target_link_libraries(bracket_looks_test PRIVATE blinky_grammars)
-  blinky_test(frame_test tests/view/frame_test.c tests/view/frame_model.c
+  blinky_test(frame_test tests/view/frame_test.c tests/view/frame_found.c tests/view/frame_model.c
     tests/view/model_counts.c tests/view/model_fonts.c ${recorded})
   target_include_directories(frame_test PRIVATE tools/json)
   target_link_libraries(frame_test PRIVATE blinky_grammars)

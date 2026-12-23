@@ -20,6 +20,7 @@
 #include "text/marks.h"
 #include "text/reader.h"
 #include "view/decorations.h"
+#include "view/frame_found.h"
 #include "view/frame_model.h"
 #include "view/line_walk.h"
 #include "view/projection.h"
@@ -152,6 +153,14 @@ static void random_steps_are_as_made_from_nothing(void) {
             actions[at] = (uint8_t)(test_random_next(&random) >> 8U);
         }
         frame_model_run(actions, ACTIONS, NULL);
+    }
+}
+
+// What the fuzzer found once stays fixed.
+static void inputs_the_fuzzer_found_are_as_made_from_nothing(void) {
+    for (uint32_t index = 0; index < FRAME_FOUND_COUNT; index += 1) {
+        const frame_found *found = &frame_found_inputs[index];
+        frame_model_run(found->bytes, found->size, NULL);
     }
 }
 
@@ -579,6 +588,7 @@ static void the_looks_of_monaco(void) {
 int main(void) {
     static const test_case cases[] = {
         TEST_CASE(random_steps_are_as_made_from_nothing),
+        TEST_CASE(inputs_the_fuzzer_found_are_as_made_from_nothing),
         TEST_CASE(the_looks_of_monaco),
         TEST_CASE(only_what_changes_has_another_stamp),
         TEST_CASE(what_has_no_room_is_told_again),

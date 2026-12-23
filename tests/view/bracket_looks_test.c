@@ -84,7 +84,8 @@ static uint32_t row_marks_get(looks_world *self, uint32_t row, uint32_t bytes_ma
         .row = &view,
         .bytes = view.bytes < bytes_max ? view.bytes : bytes_max};
     bk_row_pieces_clear(&self->pieces);
-    bk_bracket_seen_mark(&self->seen, &own, &self->pieces);
+    const uint64_t number = bk_bracket_seen_mark(&self->seen, &own, &self->pieces);
+    TEST_CHECK(number == bk_bracket_seen_number(&self->seen, &own));
     TEST_CHECK(self->pieces.left_out == 0);
     return self->pieces.marks_count;
 }

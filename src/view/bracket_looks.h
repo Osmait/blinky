@@ -59,5 +59,7 @@ void bk_bracket_seen_open(bk_bracket_seen *seen, const bk_bracket_looks *looks);
 /// letters and the same number are painted the same.
 uint64_t bk_bracket_seen_number(bk_bracket_seen *seen, const bk_bracket_row *row);
 
-/// Adds them to the marks of the next row of `pieces`.
-void bk_bracket_seen_mark(bk_bracket_seen *seen, const bk_bracket_row *row, bk_row_pieces *pieces);
+/// Adds them to the marks of the next row of `pieces`. Gives the number of what it added, which is
+/// not the one of before if the brackets changed since then.
+uint64_t bk_bracket_seen_mark(
+    bk_bracket_seen *seen, const bk_bracket_row *row, bk_row_pieces *pieces);
