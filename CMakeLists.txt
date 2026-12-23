@@ -89,9 +89,11 @@ set(blinky_sources
   src/edit/lines.c
   src/edit/word_at.c
   src/edit/words.c
+  src/features/diff.c
   src/features/diff_align.c
   src/features/diff_join.c
   src/features/diff_lines.c
+  src/features/diff_moves.c
   src/features/diff_refine.c
   src/features/diff_shift.c
   src/features/diff_side.c
