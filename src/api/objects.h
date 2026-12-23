@@ -5,14 +5,17 @@
 #define BLK_UNSTABLE
 #include "blinky.h"
 
+#include "base/result.h"
 #include "edit/colours.h"
 #include "edit/editor.h"
 #include "edit/snippet_variables.h"
 #include "features/completion_picks.h"
 #include "features/completion_session.h"
 #include "language/bracket_pairs.h"
+#include "language/indents.h"
 #include "view/decorations.h"
 #include "view/layers.h"
+#include "view/projection.h"
 #include "view/scroll.h"
 
 #include <stdint.h>
@@ -31,6 +34,20 @@ bk_editor *bk_api_editor(blk_editor *editor);
 
 /// The brackets inside of the ones of the app.
 bk_bracket_pairs *bk_api_brackets(blk_document_brackets *brackets);
+
+/// How each line starts, inside of what the app has. And another tab for it.
+bk_indents *bk_api_indents(blk_document_indents *indents);
+void bk_api_indents_tab_set(blk_document_indents *indents, uint32_t tab_size);
+
+/// The one that an editor uses, or NULL.
+bk_indents *bk_api_editor_indents(blk_editor *editor);
+
+/// The folds of an editor, or NULL.
+blk_folds *bk_api_editor_folds(blk_editor *editor);
+void bk_api_editor_folds_set(blk_editor *editor, blk_folds *folds);
+
+/// From now on they hide the lines of this view. NULL for none.
+bk_result bk_api_folds_view_set(blk_folds *folds, blk_view *view);
 
 /// The proposals of an editor, or NULL.
 blk_completion *bk_api_editor_completion(blk_editor *editor);
@@ -65,6 +82,12 @@ void bk_api_view_forget(blk_view *view);
 
 /// The settings of the editor are others.
 void bk_api_view_refresh(blk_view *view);
+
+/// The rows of a view, for what hides them.
+bk_projection *bk_api_view_projection(blk_view *view);
+
+/// The place where the main selection starts is seen, in the middle if it was outside.
+void bk_api_view_reveal_main(blk_view *view);
 
 /// The decorations inside of the ones of the app, or NULL if they are of another document.
 const bk_decorations *bk_api_decorations(

@@ -602,8 +602,8 @@ uint32_t bk_folds_save(const bk_folds *folds, bk_fold_saved *saved, uint32_t max
             saved[count] = (bk_fold_saved){.start_line = fold.start_line,
                 .end_line = fold.end_line,
                 .checksum = range_checksum(&reader, fold.start_line, fold.end_line),
-                .source = fold.source,
-                .is_collapsed = fold.is_collapsed};
+                .source = (uint32_t)fold.source,
+                .is_collapsed = fold.is_collapsed ? 1U : 0U};
         }
         count += 1;
     }
@@ -639,8 +639,8 @@ bk_result bk_folds_restore(
         }
         const bk_fold_range fold = {.start_line = one->start_line,
             .end_line = one->end_line,
-            .source = one->source,
-            .is_collapsed = one->is_collapsed};
+            .source = (bk_fold_source)one->source,
+            .is_collapsed = one->is_collapsed != 0};
         bk_fold_list_add(kept, &fold);
     }
     const bk_result result = kept_merge(folds);

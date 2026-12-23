@@ -819,7 +819,7 @@ static void model_restore(folds_model *self, folds_source *from) {
         const bk_fold_saved *one = &saved_list[at];
         const slow_range range = {.start = one->start_line,
             .end = one->end_line,
-            .source = one->source,
+            .source = (bk_fold_source)one->source,
             .is_collapsed = one->is_collapsed};
         if (at > 0 && one->start_line < saved_list[at - 1U].start_line) is_ordered = false;
         if (range.end >= lines) continue;

@@ -15,6 +15,7 @@
 #include "view/frame.h"
 #include "view/layers.h"
 #include "view/projection.h"
+#include "view/row_guides.h"
 #include "view/scroll.h"
 #include "view/showing.h"
 #include "view/widths.h"
@@ -60,6 +61,7 @@ typedef struct api_view {
     bk_selection *selections; // One for each cursor.
     uint32_t *asides;         // The same.
     uint8_t *row_text;        // The letters of one row.
+    bk_row_guides_room guides_room;
     uint32_t cursors_max;
     uint32_t row_bytes_max;
     uint32_t page_size;

@@ -59,7 +59,7 @@ drive(undo.txt "a" "b${undo}c${quit}${quit}" "a")
 drive(match.txt "foo bar foo" "${next_match}${next_match}x${save}${quit}" "x bar x")
 # A line that wraps goes on under its own indentation, and a wide letter takes two cells.
 show(wrap.txt "one\n  two three four five\n你好世界你好世界你好\nend" ""
-  "     1 one\n     2   two three four \n         five\n     3 你好世界你好世界\n       你好\n     4 end")
+  "     1▾one\n     2 │ two three four \n       │ five\n     3 你好世界你好世界\n       你好\n     4 end")
 # Down goes by rows. Alt+Z leaves each line in one row, and the screen goes sideways.
 show(rows.txt "a b c d e f g h i j k l m n\nz" "${escape}[B!" "     1 a b c d e f g h \n       !i j k l m n\n     2 z")
 show(sideways.txt "a b c d e f g h i j k l m n\nz" "${escape}z${escape}[F"
@@ -67,3 +67,11 @@ show(sideways.txt "a b c d e f g h i j k l m n\nz" "${escape}z${escape}[F"
 # The screen follows the cursor, and a page is what is seen.
 show(page.txt "1\n2\n3\n4\n5\n6\n7\n8\n9\n10\n11\n12" "${escape}[6~${escape}[6~x"
   "     6 6\n     7 7\n     8 8\n     9 9\n    10 10\n    11 x11\n    12 12")
+# Alt+F folds what is around the cursor, which goes out of it, and typing there goes on. Blank lines have guides too.
+show(fold.c "int f(void) {\n    a();\n\n    b();\n}\nint c;" "${escape}[B${escape}f"
+  "     1▸int f(void) { ⋯\n     5 }\n     6 int c;")
+show(open.c "int f(void) {\n    a();\n\n    b();\n}\nint c;" "${escape}[B${escape}f${escape}jx"
+  "     1▾int f(void) {x\n     2 │   a();\n     3 │\n     4 │   b();\n     5 }\n     6 int c;")
+# A click on the arrow, and another one.
+show(click.c "int f(void) {\n    a();\n}\nint c;" "${escape}[<0;7;1M${escape}[<0;7;1m"
+  "     1▸int f(void) { ⋯\n     3 }\n     4 int c;")

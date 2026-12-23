@@ -40,6 +40,9 @@ set(blinky_sources
   src/api/view.c
   src/api/view_brackets.c
   src/api/view_frame.c
+  src/api/view_guides.c
+  src/api/folds.c
+  src/api/indents.c
   src/api/view_items.c
   src/base/arena.c
   src/base/assert.c
@@ -156,6 +159,7 @@ set(blinky_sources
   src/view/scroll.c
   src/view/decorations.c
   src/view/row_pieces.c
+  src/view/row_guides.c
   src/view/row_marks.c
   src/view/row_text.c
   src/view/ruler.c

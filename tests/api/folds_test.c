@@ -1,0 +1,317 @@
+// The folds of an editor and what they hide in its view, as an app sees them.
+#define BLK_UNSTABLE
+#include "blinky.h"
+
+#include "api/objects.h"
+#include "api/view_world.h"
+#include "edit/editor.h"
+#include "test.h"
+#include "text/app.h"
+
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+
+typedef struct folds_world {
+    view_world world;
+    blk_document_indents *indents;
+    blk_folds *folds;
+} folds_world;
+
+// Lines:                    0  1   2    3    4   5  6  7   8
+static const char text[] = "a\n b\n  c\n  d\n e\nf\ng\n h\ni";
+
+static blk_folds_options options_usual(folds_world *self) {
+    return (blk_folds_options){.size = sizeof(blk_folds_options),
+        .allocator = app_allocator(&self->world.memory),
+        .editor = self->world.editor};
+}
+
+static uint32_t steps_run(blk_folds *folds) {
+    uint32_t state = BLK_FOLDS_MORE;
+    for (uint32_t step = 0; step < 100 && state == BLK_FOLDS_MORE; step += 1) {
+        TEST_CHECK(blk_folds_step(folds, &state) == BLK_OK);
+    }
+    TEST_CHECK(state != BLK_FOLDS_MORE);
+    return state;
+}
+
+static void world_open(folds_world *self, const char *of, uint32_t flags) {
+    view_world_open(&self->world, of, NULL);
+    const blk_document_indents_options indents = {.size = sizeof(indents),
+        .language = BLK_LANGUAGE_UNKNOWN,
+        .allocator = app_allocator(&self->world.memory),
+        .document = self->world.document};
+    TEST_CHECK(blk_document_indents_create(&indents, &self->indents) == BLK_OK);
+    blk_folds_options options = options_usual(self);
+    options.flags = flags;
+    TEST_CHECK(blk_folds_create(&options, &self->folds) == BLK_INVALID);
+    TEST_CHECK(blk_editor_indents_set(self->world.editor, self->indents) == BLK_OK);
+    TEST_CHECK(blk_folds_create(&options, &self->folds) == BLK_OK);
+}
+
+static void world_close(folds_world *self) {
+    if (self->folds != NULL) blk_folds_destroy(self->folds);
+    TEST_CHECK(blk_editor_indents_set(self->world.editor, NULL) == BLK_OK);
+    blk_document_indents_destroy(self->indents);
+    view_world_close(&self->world);
+}
+
+static blk_result run(folds_world *self, uint32_t kind, uint32_t levels) {
+    const blk_folds_command command = {.size = sizeof(command), .kind = kind, .levels = levels};
+    return blk_folds_do(self->folds, &command);
+}
+
+static uint32_t rows_count(folds_world *self) {
+    return view_world_info(&self->world).rows_count;
+}
+
+static uint64_t cursor_at(folds_world *self) {
+    blk_selection one;
+    TEST_CHECK(blk_editor_selections(self->world.editor, &one, 1) == 1);
+    return one.cursor;
+}
+
+static blk_folds_info info_of(const folds_world *self) {
+    blk_folds_info info = {.size = sizeof(info)};
+    TEST_CHECK(blk_folds_info_get(self->folds, &info) == BLK_OK);
+    return info;
+}
+
+static uint64_t version_of(const folds_world *self) {
+    blk_document_info info = {.size = sizeof(info)};
+    TEST_CHECK(blk_document_info_get(self->world.document, &info) == BLK_OK);
+    return info.version;
+}
+
+static void what_folds_goes_out_of_the_view(void) {
+    static folds_world self;
+    world_open(&self, text, 0);
+    TEST_CHECK(info_of(&self).is_stale == 1);
+    TEST_CHECK(run(&self, BLK_FOLDS_DO_FOLD_ALL, 0) == BLK_BUSY);
+    TEST_CHECK(steps_run(self.folds) == BLK_FOLDS_DONE);
+    TEST_CHECK(info_of(&self).is_stale == 0 && info_of(&self).count == 3);
+    blk_fold fold;
+    TEST_CHECK(blk_folds_get(self.folds, 0, &fold) == BLK_OK);
+    TEST_CHECK(fold.start_line == 0 && fold.end_line == 4);
+    TEST_CHECK(blk_folds_get(self.folds, 1, &fold) == BLK_OK);
+    TEST_CHECK(fold.start_line == 1 && fold.end_line == 3 && fold.is_collapsed == 0);
+    TEST_CHECK(blk_folds_get(self.folds, 3, &fold) == BLK_INVALID);
+    TEST_CHECK(blk_folds_from(self.folds, 0) == 0 && blk_folds_from(self.folds, 2) == 2);
+    TEST_CHECK(blk_folds_from(self.folds, 7) == 3);
+    // The cursor in `c` goes to the end of the line that is seen.
+    view_world_cursor(&self.world, 7);
+    TEST_CHECK(run(&self, BLK_FOLDS_DO_FOLD, 0) == BLK_OK);
+    TEST_CHECK(rows_count(&self) == 7 && cursor_at(&self) == 4);
+    TEST_CHECK(run(&self, BLK_FOLDS_DO_FOLD_ALL, 0) == BLK_OK);
+    TEST_CHECK(run(&self, BLK_FOLDS_DO_FOLD_ALL, 0) == BLK_NOTHING_TO_DO);
+    TEST_CHECK(rows_count(&self) == 4 && cursor_at(&self) == 1);
+    const blk_frame frame = view_world_frame(&self.world);
+    view_world_row_is(&frame, 0, "a");
+    view_world_row_is(&frame, 1, "f");
+    TEST_CHECK(run(&self, BLK_FOLDS_DO_UNFOLD_ALL, 0) == BLK_OK);
+    TEST_CHECK(rows_count(&self) == 9);
+    world_close(&self);
+}
+
+static void a_view_that_comes_and_goes(void) {
+    static folds_world self;
+    world_open(&self, text, 0);
+    (void)steps_run(self.folds);
+    TEST_CHECK(run(&self, BLK_FOLDS_DO_FOLD_ALL, 0) == BLK_OK);
+    blk_view_destroy(self.world.view);
+    TEST_CHECK(run(&self, BLK_FOLDS_DO_UNFOLD_ALL, 0) == BLK_OK);
+    TEST_CHECK(run(&self, BLK_FOLDS_DO_FOLD_ALL, 0) == BLK_OK);
+    const blk_view_options options = view_world_options(&self.world);
+    TEST_CHECK(blk_view_create(&options, &self.world.view) == BLK_OK);
+    TEST_CHECK(rows_count(&self) == 4);
+    TEST_CHECK(blk_editor_indents_set(self.world.editor, NULL) == BLK_BUSY);
+    const blk_folds_options again = options_usual(&self);
+    blk_folds *other = NULL;
+    TEST_CHECK(blk_folds_create(&again, &other) == BLK_BUSY);
+    // Without them, everything is seen.
+    blk_folds_destroy(self.folds);
+    self.folds = NULL;
+    TEST_CHECK(rows_count(&self) == 9);
+    world_close(&self);
+}
+
+static void edits_and_steps(void) {
+    static folds_world self;
+    world_open(&self, text, 0);
+    (void)steps_run(self.folds);
+    TEST_CHECK(run(&self, BLK_FOLDS_DO_FOLD_ALL, 0) == BLK_OK);
+    view_world_cursor(&self.world, 0);
+    TEST_CHECK(view_world_run(&self.world, BLK_DO_TYPE, "\n") == BLK_OK);
+    TEST_CHECK(rows_count(&self) == 5);
+    TEST_CHECK(info_of(&self).is_stale == 1);
+    TEST_CHECK(run(&self, BLK_FOLDS_DO_UNFOLD_ALL, 0) == BLK_BUSY);
+    (void)steps_run(self.folds);
+    blk_fold fold;
+    TEST_CHECK(blk_folds_get(self.folds, 0, &fold) == BLK_OK);
+    TEST_CHECK(fold.start_line == 1 && fold.end_line == 5 && fold.is_collapsed == 1);
+    // While a command is open, nobody changes the lines that are seen.
+    bk_api_editor(self.world.editor)->is_in_sequence = true;
+    uint32_t state = 0;
+    TEST_CHECK(blk_folds_step(self.folds, &state) == BLK_BUSY);
+    TEST_CHECK(run(&self, BLK_FOLDS_DO_UNFOLD_ALL, 0) == BLK_BUSY);
+    TEST_CHECK(blk_folds_settings_set(self.folds, BLK_FOLDS_OFF, 0) == BLK_BUSY);
+    TEST_CHECK(blk_folds_reveal(self.folds) == BLK_BUSY);
+    bk_api_editor(self.world.editor)->is_in_sequence = false;
+    TEST_CHECK(blk_folds_settings_set(self.folds, BLK_FOLDS_OFF, 0) == BLK_OK);
+    TEST_CHECK(rows_count(&self) == 10 && info_of(&self).count == 0);
+    TEST_CHECK(blk_folds_settings_set(self.folds, 16, 0) == BLK_INVALID);
+    TEST_CHECK(blk_folds_settings_set(self.folds, 0, 5001) == BLK_INVALID);
+    world_close(&self);
+}
+
+static void ranges_of_the_app(void) {
+    static folds_world self;
+    world_open(&self, text, BLK_FOLDS_HAS_RANGES);
+    TEST_CHECK(steps_run(self.folds) == BLK_FOLDS_NEEDS_RANGES);
+    const uint64_t version = version_of(&self);
+    blk_fold_given ranges[] = {{.start_line = 5, .end_line = 8, .kind = BLK_FOLD_OWN + 1U},
+        {.start_line = 1, .end_line = 2, .kind = BLK_FOLD_COMMENT}};
+    TEST_CHECK(blk_folds_give(self.folds, version + 1U, ranges, 2) == BLK_NOTHING_TO_DO);
+    TEST_CHECK(blk_folds_give(self.folds, version, NULL, 1) == BLK_INVALID);
+    ranges[0].kind = 256;
+    TEST_CHECK(blk_folds_give(self.folds, version, ranges, 2) == BLK_INVALID);
+    ranges[0].kind = BLK_FOLD_OWN + 1U;
+    TEST_CHECK(blk_folds_give(self.folds, version, ranges, 2) == BLK_OK);
+    TEST_CHECK(steps_run(self.folds) == BLK_FOLDS_DONE);
+    blk_fold fold;
+    TEST_CHECK(blk_folds_get(self.folds, 1, &fold) == BLK_OK);
+    TEST_CHECK(fold.start_line == 5 && fold.kind == BLK_FOLD_OWN + 1U);
+    TEST_CHECK(run(&self, BLK_FOLDS_DO_FOLD_COMMENTS, 0) == BLK_OK);
+    TEST_CHECK(rows_count(&self) == 8);
+    blk_folds_forget_given(self.folds);
+    TEST_CHECK(steps_run(self.folds) == BLK_FOLDS_NEEDS_RANGES);
+    TEST_CHECK(blk_folds_give(self.folds, version, NULL, 0) == BLK_OK);
+    TEST_CHECK(steps_run(self.folds) == BLK_FOLDS_DONE);
+    TEST_CHECK(blk_folds_get(self.folds, 0, &fold) == BLK_OK && fold.start_line == 0);
+    TEST_CHECK(blk_folds_settings_set(self.folds, 0, 0) == BLK_OK);
+    TEST_CHECK(blk_folds_give(self.folds, version, ranges, 2) == BLK_INVALID);
+    world_close(&self);
+}
+
+static void where_the_cursor_goes(void) {
+    static folds_world self;
+    world_open(&self, text, 0);
+    (void)steps_run(self.folds);
+    view_world_cursor(&self.world, 11); // In `d`.
+    TEST_CHECK(run(&self, BLK_FOLDS_DO_GO_PARENT, 0) == BLK_OK);
+    TEST_CHECK(cursor_at(&self) == 2);
+    TEST_CHECK(run(&self, BLK_FOLDS_DO_GO_NEXT, 0) == BLK_NOTHING_TO_DO); // Not inside of `a`.
+    TEST_CHECK(run(&self, BLK_FOLDS_DO_GO_PARENT, 0) == BLK_OK);
+    TEST_CHECK(run(&self, BLK_FOLDS_DO_GO_NEXT, 0) == BLK_OK);
+    TEST_CHECK(cursor_at(&self) == 18);
+    TEST_CHECK(run(&self, BLK_FOLDS_DO_GO_NEXT, 0) == BLK_NOTHING_TO_DO);
+    TEST_CHECK(run(&self, BLK_FOLDS_DO_GO_PREVIOUS, 0) == BLK_OK);
+    // From the lines 5 and 6 on.
+    const blk_selection some = {.anchor = 20, .cursor = 16};
+    TEST_CHECK(blk_editor_select(self.world.editor, &some, 1, NULL) == BLK_OK);
+    TEST_CHECK(run(&self, BLK_FOLDS_DO_MAKE, 0) == BLK_OK);
+    const uint32_t at = blk_folds_from(self.folds, 5);
+    blk_fold fold;
+    TEST_CHECK(blk_folds_get(self.folds, at, &fold) == BLK_OK);
+    TEST_CHECK(fold.start_line == 5 && fold.source == BLK_FOLD_MADE && fold.is_collapsed == 1);
+    TEST_CHECK(cursor_at(&self) == 16);
+    blk_fold_saved saved[2];
+    TEST_CHECK(blk_folds_save(self.folds, saved, 2) == 1 && saved[0].source == BLK_FOLD_MADE);
+    TEST_CHECK(run(&self, BLK_FOLDS_DO_REMOVE_MADE, 0) == BLK_OK);
+    TEST_CHECK(run(&self, BLK_FOLDS_DO_REMOVE_MADE, 0) == BLK_BUSY); // Others may be found there.
+    (void)steps_run(self.folds);
+    // As in Monaco, they are found again even if there were none to remove.
+    TEST_CHECK(run(&self, BLK_FOLDS_DO_REMOVE_MADE, 0) == BLK_OK);
+    (void)steps_run(self.folds);
+    TEST_CHECK(blk_folds_save(self.folds, NULL, 0) == 0);
+    TEST_CHECK(blk_folds_restore(self.folds, saved, 1, 0) == BLK_OK);
+    TEST_CHECK(blk_folds_get(self.folds, blk_folds_from(self.folds, 5), &fold) == BLK_OK);
+    TEST_CHECK(fold.start_line == 5 && fold.is_collapsed == 1);
+    saved[0].source = 3;
+    TEST_CHECK(blk_folds_restore(self.folds, saved, 1, 0) == BLK_INVALID);
+    world_close(&self);
+}
+
+static void clicks(void) {
+    static folds_world self;
+    world_open(&self, text, 0);
+    (void)steps_run(self.folds);
+    blk_folds_press press = {.size = sizeof(press), .line = 1};
+    TEST_CHECK(blk_folds_press_do(self.folds, &press) == BLK_OK);
+    TEST_CHECK(rows_count(&self) == 7);
+    press.where = BLK_FOLDS_PRESS_AFTER; // Without its flag it does nothing.
+    TEST_CHECK(blk_folds_press_do(self.folds, &press) == BLK_NOTHING_TO_DO);
+    press.where = BLK_FOLDS_PRESS_END;
+    TEST_CHECK(blk_folds_press_do(self.folds, &press) == BLK_OK);
+    TEST_CHECK(rows_count(&self) == 9);
+    press.where = 3;
+    TEST_CHECK(blk_folds_press_do(self.folds, &press) == BLK_INVALID);
+    // Someone puts the cursor in a line that is hidden.
+    TEST_CHECK(run(&self, BLK_FOLDS_DO_FOLD_ALL, 0) == BLK_OK);
+    view_world_cursor(&self.world, 7);
+    TEST_CHECK(blk_folds_reveal(self.folds) == BLK_OK);
+    TEST_CHECK(blk_folds_reveal(self.folds) == BLK_NOTHING_TO_DO);
+    TEST_CHECK(rows_count(&self) == 8 && cursor_at(&self) == 7);
+    world_close(&self);
+}
+
+static void what_is_wrong(void) {
+    static folds_world self;
+    world_open(&self, text, 0);
+    (void)steps_run(self.folds);
+    const uint32_t backwards[] = {3, 1};
+    blk_folds_command command = {
+        .size = sizeof(command), .kind = BLK_FOLDS_DO_FOLD, .lines = backwards, .lines_count = 2};
+    TEST_CHECK(blk_folds_do(self.folds, &command) == BLK_INVALID);
+    command.lines = NULL;
+    TEST_CHECK(blk_folds_do(self.folds, &command) == BLK_INVALID);
+    command.lines_count = 0;
+    command.kind = BLK_FOLDS_DO_GO_NEXT + 1U;
+    TEST_CHECK(blk_folds_do(self.folds, &command) == BLK_INVALID);
+    // The first line that is not in the text, and the last number.
+    const uint32_t after = (uint32_t)blk_text_end(blk_document_text(self.world.document)).line + 1U;
+    const uint32_t missing[] = {after, UINT32_MAX};
+    for (uint32_t at = 0; at < 2; at += 1) {
+        command = (blk_folds_command){.size = sizeof(command),
+            .kind = BLK_FOLDS_DO_TOGGLE,
+            .lines = &missing[at],
+            .lines_count = 1};
+        TEST_CHECK(blk_folds_do(self.folds, &command) == BLK_INVALID);
+        const blk_folds_press press = {.size = sizeof(press), .line = missing[at]};
+        TEST_CHECK(blk_folds_press_do(self.folds, &press) == BLK_INVALID);
+    }
+    blk_folds_destroy(self.folds);
+    self.folds = NULL;
+    const blk_folds_options good = options_usual(&self);
+    blk_folds_options wrong[7];
+    for (uint32_t at = 0; at < 7; at += 1) {
+        wrong[at] = good;
+    }
+    wrong[0].size -= 1;
+    wrong[1].flags = 16;
+    wrong[2].editor = NULL;
+    wrong[3].limit = 65001;
+    wrong[4].limit_max = 100; // Less than the usual limit.
+    wrong[5].kept_max = 65000;
+    wrong[6].allocator.release = NULL;
+    blk_folds *folds = NULL;
+    for (uint32_t at = 0; at < 7; at += 1) {
+        TEST_CHECK(blk_folds_create(&wrong[at], &folds) == BLK_INVALID);
+    }
+    TEST_CHECK(folds == NULL);
+    world_close(&self);
+}
+
+int main(void) {
+    static const test_case cases[] = {
+        TEST_CASE(what_folds_goes_out_of_the_view),
+        TEST_CASE(a_view_that_comes_and_goes),
+        TEST_CASE(edits_and_steps),
+        TEST_CASE(ranges_of_the_app),
+        TEST_CASE(where_the_cursor_goes),
+        TEST_CASE(clicks),
+        TEST_CASE(what_is_wrong),
+    };
+    return test_run(cases, sizeof(cases) / sizeof(cases[0]));
+}

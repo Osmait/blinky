@@ -94,6 +94,22 @@ The text never notices, and the answers say what is missing:
 | The depths, 1,024 | What is deeper has no folds |
 | The lines that a guide may read, 1,024, while the text is not known | It is as far as is known, and the answer says so |
 
+## For an app
+
+`src/api/indents.c` has the lines of a document, which all its editors share, and `src/api/folds.c` the folds of an
+editor. They look for the view of the editor by themselves, and hide its lines. A line that is not in the text, or a
+command before the steps end, is refused and changes nothing. `folds_api_fuzz` is an app that folds, edits, gives ranges
+as a server would, and has a view that comes and goes. After each command it compares what the view hides with what is
+folded, and no cursor that was seen can be hidden.
+
+`src/api/view_guides.c` gives the guides of some rows, over `src/view/row_guides.h`: the ones of the indentation and the
+ones of the pairs of brackets, in the order of their columns, and only one in each column. It writes them where the app
+says. A view reserves what it needs to find them when it is created: a level for each row, and `guides_max` guides of
+pairs. If there are more, the answer says so.
+
+`oracle/guides.mjs` runs the overlay of Monaco with random texts, with lines that wrap, hints and hidden lines, and
+`guides_replay` compares every guide: its row, its column, its width, its colour and if it is active.
+
 ## Time
 
 A key that does not change how its line starts: a search in the tree and the blanks of one line. Enter: the same, half a

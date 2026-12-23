@@ -10,9 +10,10 @@
 // back to the cursors before, Ctrl+D adds the next match of the selection or of the word, and
 // Escape leaves one cursor.
 //
-// Lines wrap, and Alt+Z changes it. Without a terminal it reads the keys from its input and draws
-// nothing, or with `--show` it prints the last screen without colours. That is how its test drives
-// it.
+// Lines wrap, and Alt+Z changes it. Alt+F folds what is around the cursor or opens it, Alt+0 folds
+// everything, Alt+J opens everything, and so does a click on the arrow next to a number. Without a
+// terminal it reads the keys from its input and draws nothing, or with `--show` it prints the last
+// screen without colours. That is how its test drives it.
 
 // `wcwidth` is only there with this name, which POSIX gives, and any other name would do nothing.
 // NOLINTNEXTLINE(bugprone-reserved-*,cert-dcl*,readability-identifier-naming)
@@ -40,9 +41,10 @@
 #define GRAMMARS_MAX 128U
 #define TAB_SIZE 4U
 #define COLOUR_LINES_WAITED 100000U // That a key may colour before it goes on without tokens.
-#define GUTTER 7U                   // The number of a line, and a space.
+#define GUTTER 7U                   // The number of a line, and the arrow of a fold.
 #define GUTTER_BYTES 24U
 #define INPUT_BYTES 65536U
+#define GUIDES_MAX 4096U
 
 // Memory -----------------------------------------------------------------------------------------
 
@@ -106,7 +108,10 @@ typedef struct app {
     blk_editor *editor;
     blk_languages *languages;
     blk_document_colours *colours; // NULL without a language.
+    blk_document_indents *indents;
+    blk_folds *folds;
     blk_view *view;
+    uint32_t language;
     uint32_t saved_content;
     blk_selection selections[CURSORS_MAX];
     uint32_t selections_count;
@@ -118,6 +123,8 @@ typedef struct app {
     uint32_t rows;
     uint32_t columns;
     bytes screen;
+    blk_guide guides[GUIDES_MAX]; // The ones of the last frame.
+    uint32_t guides_count;
     char message[128];
     // The clipboard of the app: one piece for each cursor that copied.
     bytes clipboard;
@@ -254,6 +261,7 @@ static const colour colours[] = {
 #define COLOURS_COUNT (sizeof(colours) / sizeof(colours[0]))
 #define TEXT_COLOUR "38;2;205;214;244"
 #define NUMBER_COLOUR "38;2;88;91;112"
+#define GUIDE_COLOUR "38;2;69;71;90"
 
 // The one of `colours` whose start is the longest start of the name of a type, plus one, or past
 // the end for none.
@@ -329,6 +337,32 @@ static void widths_give(app *self) {
     (void)blk_view_widths_set(self->view, letters, count);
 }
 
+// Folds ------------------------------------------------------------------------------------------
+
+// Whether there are steps left. The ranges are found again after an edit, a part each time.
+static bool folds_step(app *self) {
+    uint32_t state = BLK_FOLDS_DONE;
+    return blk_folds_step(self->folds, &state) == BLK_OK && state == BLK_FOLDS_MORE;
+}
+
+static bool folds_are_stale(const app *self) {
+    blk_folds_info info = {.size = sizeof(info)};
+    (void)blk_folds_info_get(self->folds, &info);
+    return info.is_stale == 1;
+}
+
+static void folds_run(app *self, uint32_t kind) {
+    while (folds_step(self)) continue;
+    const blk_folds_command command = {.size = sizeof(command), .kind = kind};
+    (void)blk_folds_do(self->folds, &command);
+}
+
+// The fold that starts in a line. False if there is none.
+static bool fold_of(const app *self, uint32_t line, blk_fold *fold) {
+    const uint32_t at = blk_folds_from(self->folds, line);
+    return blk_folds_get(self->folds, at, fold) == BLK_OK && fold->start_line == line;
+}
+
 // Drawing ----------------------------------------------------------------------------------------
 
 // A cell is a pixel of the view, and a row is one too.
@@ -393,6 +427,8 @@ typedef struct drawing {
     uint64_t first; // The first column on the screen, and the one after the last.
     uint64_t end;
     uint64_t cursor; // Where the main cursor is, or UINT64_MAX.
+    uint32_t guide;  // The first one of the row, and the one after its last one.
+    uint32_t guide_end;
 } drawing;
 
 // Whether a byte is selected, and whether a cursor other than the first is on it.
@@ -435,13 +471,29 @@ static void draw_cells(
     now->column = end;
 }
 
-static void draw_tab(app *self, drawing *now, bool is_shown) {
+// A cell without a letter, which may have a guide.
+static void draw_blank(
+    app *self, drawing *now, const char *ansi, bool is_selected, bool is_cursor) {
+    const char *shown = " ";
+    for (uint32_t index = now->guide; index < now->guide_end; index += 1) {
+        if (self->guides[index].x != now->column) continue;
+        shown = "\xE2\x94\x82"; // A line down.
+        ansi = self->guides[index].is_active == 1 ? NUMBER_COLOUR : GUIDE_COLOUR;
+    }
+    draw_style(self, ansi, is_selected, is_cursor);
+    draw_cells(self, now, (const uint8_t *)shown, (uint32_t)strlen(shown), 1);
+}
+
+static void draw_tab(app *self, drawing *now, bool is_shown, bool is_selected, bool is_cursor) {
     const blk_frame_row *row = &now->frame->rows[now->row];
     const uint64_t visible = row->width_before + now->column - row->start_width;
     const uint64_t count = TAB_SIZE - (visible % TAB_SIZE);
     for (uint64_t at = 0; at < count; at += 1) {
-        const char *shown = is_shown && at == 0 ? "\xE2\x86\x92" : " "; // An arrow.
-        draw_cells(self, now, (const uint8_t *)shown, (uint32_t)strlen(shown), 1);
+        if (is_shown && at == 0) {
+            draw_cells(self, now, (const uint8_t *)"\xE2\x86\x92", 3, 1); // An arrow.
+        } else {
+            draw_blank(self, now, NUMBER_COLOUR, is_selected, is_cursor);
+        }
     }
 }
 
@@ -459,7 +511,9 @@ static void draw_piece(app *self, drawing *now, const blk_row_piece *piece) {
         draw_style(self, ansi, is_selected, is_cursor);
         uint32_t size = 1;
         if (text[at] == '\t') {
-            draw_tab(self, now, is_blanks);
+            draw_tab(self, now, is_blanks, is_selected, is_cursor);
+        } else if (text[at] == ' ' && !is_blanks) {
+            draw_blank(self, now, ansi, is_selected, is_cursor);
         } else if (text[at] == ' ' && is_blanks) {
             draw_cells(self, now, (const uint8_t *)"\xC2\xB7", 2, 1); // A dot in the middle.
         } else if (text[at] < 0x20U || text[at] == 0x7FU) {
@@ -475,12 +529,21 @@ static void draw_piece(app *self, drawing *now, const blk_row_piece *piece) {
 static void draw_row(app *self, drawing *now) {
     const blk_frame_row *row = &now->frame->rows[now->row];
     char number[GUTTER_BYTES] = "       ";
-    if (row->row_in_line == 0) (void)snprintf(number, sizeof(number), "%6u ", row->line + 1U);
+    blk_fold fold = {.is_collapsed = 0};
+    const bool has_fold = fold_of(self, row->line, &fold);
+    if (row->row_in_line == 0) {
+        const char *arrow = fold.is_collapsed == 1 ? "\xE2\x96\xB8" : "\xE2\x96\xBE";
+        (void)snprintf(number, sizeof(number), "%6u%s", row->line + 1U, has_fold ? arrow : " ");
+    }
+    now->guide = now->guide_end;
+    while (now->guide_end < self->guides_count && self->guides[now->guide_end].row <= row->row) {
+        now->guide_end += 1;
+    }
     draw_style(self, NUMBER_COLOUR, false, false);
     bytes_text(&self->screen, number);
     now->column = 0;
     for (uint64_t blank = 0; blank < row->start_width; blank += 1) {
-        draw_cells(self, now, (const uint8_t *)" ", 1, 1);
+        draw_blank(self, now, TEXT_COLOUR, false, false);
     }
     for (uint32_t index = 0; index < row->pieces_count; index += 1) {
         draw_piece(self, now, &now->frame->pieces[row->pieces + index]);
@@ -490,8 +553,16 @@ static void draw_row(app *self, drawing *now) {
     bool is_cursor = false;
     marks_of(now, row->bytes, &is_selected, &is_cursor);
     if (is_selected || is_cursor) {
-        draw_style(self, TEXT_COLOUR, is_selected, is_cursor);
+        draw_blank(self, now, TEXT_COLOUR, is_selected, is_cursor);
+    }
+    if (has_fold && fold.is_collapsed == 1 && (row->flags & BLK_FRAME_ROW_IS_LAST) != 0) {
+        draw_style(self, NUMBER_COLOUR, false, false);
         draw_cells(self, now, (const uint8_t *)" ", 1, 1);
+        draw_cells(self, now, (const uint8_t *)"\xE2\x8B\xAF", 3, 1); // What is hidden.
+    }
+    // A line that is blank has the guides of the ones around it.
+    while (now->guide < now->guide_end && self->guides[now->guide_end - 1U].x >= now->column) {
+        draw_blank(self, now, TEXT_COLOUR, false, false);
     }
 }
 
@@ -519,6 +590,19 @@ static void draw_state(app *self) {
     draw_code(self, "\x1b[K\x1b[0m");
 }
 
+// The guides of the rows of a frame.
+static void guides_read(app *self, const blk_frame *frame) {
+    self->guides_count = 0;
+    if (frame->rows_count == 0) return;
+    blk_guides guides = {.size = sizeof(guides),
+        .flags = BLK_GUIDES_INDENTS | BLK_GUIDES_LIGHT_INDENT,
+        .row_first = frame->rows[0].row,
+        .rows_count = frame->rows_count,
+        .guides = self->guides,
+        .guides_max = GUIDES_MAX};
+    if (blk_view_guides(self->view, &guides) == BLK_OK) self->guides_count = guides.guides_count;
+}
+
 static void draw(app *self) {
     screen_size(self);
     selections_read(self);
@@ -530,6 +614,7 @@ static void draw(app *self) {
     }
     if (result != BLK_OK) return;
     self->is_late = frame.is_late != 0;
+    guides_read(self, &frame);
     self->screen.count = 0;
     draw_code(self, "\x1b[?25l\x1b[H");
     uint64_t cursor_row = UINT64_MAX;
@@ -755,6 +840,7 @@ static void key_mouse(app *self, uint32_t button, uint32_t x, uint32_t y, bool i
         self->is_dragging = false;
         return;
     }
+    const bool is_gutter = x <= GUTTER;
     const int32_t left = x > GUTTER ? (int32_t)(x - GUTTER - 1U) : 0;
     blk_view_hit hit = {.size = sizeof(hit)};
     while (blk_view_hit_get(self->view, left, (int32_t)(y - 1U), &hit) == BLK_NEEDS_WIDTHS) {
@@ -763,6 +849,18 @@ static void key_mouse(app *self, uint32_t button, uint32_t x, uint32_t y, bool i
     const bool is_drag = (button & 32U) != 0;
     const bool is_alt = (button & 8U) != 0;
     const bool is_shift = (button & 4U) != 0;
+    blk_fold fold;
+    const uint32_t line = (uint32_t)line_of(self, hit.place);
+    while (is_gutter && folds_step(self)) continue;
+    if (is_gutter && !is_drag && fold_of(self, line, &fold)) {
+        const blk_folds_press press = {.size = sizeof(press),
+            .line = line,
+            .where = BLK_FOLDS_PRESS_ICON,
+            .is_around = is_alt ? 1U : 0U,
+            .is_recursive = is_shift ? 1U : 0U};
+        (void)blk_folds_press_do(self->folds, &press);
+        return;
+    }
     blk_editor_command command = {
         .size = sizeof(command), .kind = BLK_DO_MOVE_TO, .place = hit.place, .aside = hit.aside};
     if (is_alt && !is_drag) command.kind = BLK_DO_CREATE_CURSOR;
@@ -920,6 +1018,9 @@ static uint64_t key(app *self, const uint8_t *in, uint64_t count, bool is_last) 
             self->is_wrapping = !self->is_wrapping;
             view_settings_give(self);
         }
+        if (in[1] == 'f') folds_run(self, BLK_FOLDS_DO_TOGGLE);
+        if (in[1] == '0') folds_run(self, BLK_FOLDS_DO_FOLD_ALL);
+        if (in[1] == 'j') folds_run(self, BLK_FOLDS_DO_UNFOLD_ALL);
         return 2; // Alt with another letter: nothing.
     }
     if (first < 0x20U || first == 0x7FU) {
@@ -948,6 +1049,8 @@ static void keys(app *self, bool is_last) {
     }
     memmove(self->input, &self->input[at], (size_t)(self->input_count - at));
     self->input_count -= at;
+    // A command may leave a cursor in something that is folded, as undo does.
+    (void)blk_folds_reveal(self->folds);
 }
 
 // The terminal -----------------------------------------------------------------------------------
@@ -999,20 +1102,36 @@ static void language_open(app *self, const bytes *text) {
     if (result != BLK_OK) fail("cannot make the lexer", result);
     uint64_t first_end = 0;
     while (first_end < text->count && text->data[first_end] != '\n') first_end += 1;
-    uint32_t language = BLK_LANGUAGE_UNKNOWN;
-    result = blk_lexer_language_of_file(
-        lexer, (const uint8_t *)self->path, strlen(self->path), text->data, first_end, &language);
+    self->language = BLK_LANGUAGE_UNKNOWN;
+    result = blk_lexer_language_of_file(lexer, (const uint8_t *)self->path, strlen(self->path),
+        text->data, first_end, &self->language);
     blk_lexer_destroy(lexer);
     if (result != BLK_OK) return;
-    (void)blk_editor_language_set(self->editor, self->languages, language);
+    (void)blk_editor_language_set(self->editor, self->languages, self->language);
     const blk_document_colours_options line_colours = {.size = sizeof(line_colours),
-        .language = language,
+        .language = self->language,
         .allocator = allocator,
         .languages = self->languages,
         .document = self->document};
     result = blk_document_colours_create(&line_colours, &self->colours);
     if (result != BLK_OK) fail("cannot make the line colours", result);
     (void)blk_editor_colours_set(self->editor, self->colours);
+}
+
+// How each line starts, for the guides and the folds.
+static void folds_open(app *self) {
+    const blk_document_indents_options indents = {.size = sizeof(indents),
+        .language = self->language,
+        .allocator = allocator,
+        .document = self->document,
+        .languages = self->languages};
+    blk_result result = blk_document_indents_create(&indents, &self->indents);
+    if (result != BLK_OK) fail("cannot make the indentation", result);
+    (void)blk_editor_indents_set(self->editor, self->indents);
+    const blk_folds_options options = {
+        .size = sizeof(options), .allocator = allocator, .editor = self->editor};
+    result = blk_folds_create(&options, &self->folds);
+    if (result != BLK_OK) fail("cannot make the folds", result);
 }
 
 static void view_open(app *self) {
@@ -1057,13 +1176,16 @@ static void app_open(app *self) {
     blk_editor_focus_set(self->editor, 1);
     language_open(self, &text);
     free(text.data);
+    folds_open(self);
     view_open(self);
     selections_read(self);
 }
 
 static void app_close(app *self) {
+    blk_folds_destroy(self->folds);
     blk_view_destroy(self->view);
     blk_editor_destroy(self->editor);
+    blk_document_indents_destroy(self->indents);
     if (self->colours != NULL) blk_document_colours_destroy(self->colours);
     if (blk_document_destroy(self->document) != BLK_OK) fail("the document is busy", BLK_BUSY);
     blk_languages_destroy(self->languages);
@@ -1072,11 +1194,16 @@ static void app_close(app *self) {
     free(self->paste.data);
 }
 
-// While nobody writes: the colours that are late, and the lines that nobody saw. Whether there is
-// something new to draw.
+// While nobody writes: the colours that are late, the folds after an edit, and the lines that
+// nobody saw. Whether there is something new to draw.
 static bool rest(app *self) {
     while (!keys_wait(0)) {
         if (self->is_late) return true;
+        if (folds_are_stale(self)) {
+            if (folds_step(self)) continue;
+            (void)blk_folds_reveal(self->folds);
+            return true;
+        }
         if (blk_view_step(self->view) == 1U) return false;
         blk_letter_width letter;
         if (blk_view_widths_missing(self->view, &letter, 1) > 0) widths_give(self);
@@ -1130,6 +1257,7 @@ int main(int count, char **arguments) {
         if (self.is_terminal) draw(&self);
     }
     if (self.is_shown) {
+        while (folds_step(&self)) continue;
         draw(&self);
         bytes_text(&self.screen, "\n");
         screen_write(&self);

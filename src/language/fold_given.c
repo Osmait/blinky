@@ -11,11 +11,11 @@
 static bool given_is_after(const void *context, uint32_t a, uint32_t b) {
     const bk_fold_given *ranges = context;
     BK_ASSERT(ranges != NULL);
-    BK_ASSERT(a != b || ranges[a].room == ranges[b].room);
+    BK_ASSERT(a != b || ranges[a].reserved == ranges[b].reserved);
     if (ranges[a].start_line != ranges[b].start_line) {
         return ranges[a].start_line > ranges[b].start_line;
     }
-    return ranges[a].room > ranges[b].room;
+    return ranges[a].reserved > ranges[b].reserved;
 }
 
 static void given_swap(void *context, uint32_t a, uint32_t b) {
@@ -35,7 +35,7 @@ static uint32_t given_sort(bk_fold_given *ranges, uint32_t count, uint32_t lines
         const bk_fold_given range = ranges[at];
         if (range.end_line <= range.start_line || range.end_line >= lines) continue;
         ranges[good] = range;
-        ranges[good].room = good;
+        ranges[good].reserved = good;
         if (good > 0 && ranges[good - 1U].start_line > range.start_line) is_sorted = false;
         good += 1;
     }
@@ -52,14 +52,14 @@ typedef struct given_walk {
     uint32_t level;
 } given_walk;
 
-// False if it is not one more: another one starts in the same line. `room` keeps what each one is
-// inside of.
+// False if it is not one more: another one starts in the same line. `reserved` keeps what each one
+// is inside of.
 static bool given_enter(given_walk *walk, uint32_t at) {
     bk_fold_given *ranges = walk->ranges;
     bk_fold_given *range = &ranges[at];
     if (walk->top == BK_FOLD_NONE) {
         BK_ASSERT(walk->level == 0);
-        range->room = BK_FOLD_NONE;
+        range->reserved = BK_FOLD_NONE;
         walk->top = at;
         return true;
     }
@@ -67,7 +67,7 @@ static bool given_enter(given_walk *walk, uint32_t at) {
     const bk_fold_given *top = &ranges[walk->top];
     if (range->start_line <= top->start_line) return false;
     if (range->end_line <= top->end_line) {
-        range->room = walk->top;
+        range->reserved = walk->top;
         walk->top = at;
         walk->level += 1;
         return true;
@@ -76,11 +76,11 @@ static bool given_enter(given_walk *walk, uint32_t at) {
     if (range->start_line <= top->end_line) return true;
     uint32_t around = walk->top;
     while (around != BK_FOLD_NONE && ranges[around].end_line < range->start_line) {
-        around = ranges[around].room;
+        around = ranges[around].reserved;
         if (around != BK_FOLD_NONE) walk->level -= 1;
     }
     if (around != BK_FOLD_NONE) walk->level += 1;
-    range->room = around;
+    range->reserved = around;
     walk->top = at;
     return true;
 }

@@ -21,10 +21,15 @@ Under `BLK_UNSTABLE` too.
 - `blk_document_brackets`: the brackets of a document and their pairs. An editor with them never reads the text from its
   start to find one, and has the commands to jump, select and remove. A view paints each pair by how deep it is, and
   the pair of the cursor.
+- `blk_folds`: the folds of an editor, from the indentation and the marks of its language or from the ranges of a language
+  server, with every command of Monaco. The view hides the lines, and an app may save what is folded. They need a
+  `blk_document_indents`, which the editors of a document share. The app gives both of them some steps when it is idle.
+- `blk_view_guides`: the lines that go down the indentation and from a bracket to its pair, for some rows of a view.
 - `blk_completion`: the proposals of an editor, with when to ask for them, which ones match and in what order, which one
   is selected and what accepting it does, all as Monaco. The app asks its language servers and paints the list. Whatever
   they answer is checked. `blk_picks` remembers what was accepted, for all the editors, and an app may save it.
-- `examples/terminal.c` shows wrapped lines, over a view. `examples/window/` is a window with a real font, over gpuzi.
+- `examples/terminal.c` shows wrapped lines, folds and guides, over a view. `examples/window/` is a window with a real
+  font, over gpuzi.
 
 Fixed:
 

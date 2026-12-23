@@ -18,6 +18,8 @@
 #include "edit/editor.h"
 #include "edit/executor.h"
 #include "edit/reveals.h"
+#include "language/bracket_find.h"
+#include "language/bracket_guides.h"
 #include "text/document.h"
 #include "text/marks.h"
 #include "text/reader.h"
@@ -28,6 +30,7 @@
 #include "view/layers.h"
 #include "view/line_walk.h"
 #include "view/projection.h"
+#include "view/row_guides.h"
 #include "view/row_pieces.h"
 #include "view/scroll.h"
 #include "view/showing.h"
@@ -56,6 +59,7 @@
 #define DECORATIONS_USUAL 16384U
 #define SELECTIONS_SEEN_USUAL 10000U
 #define COLOUR_LINES_USUAL 1000U
+#define GUIDES_USUAL 4096U
 // No limit of the app may be higher, so that no size overflows.
 #define VIEW_LIMIT_MAX (1U << 24U)
 #define UNITS_MAX 1024U
@@ -321,6 +325,7 @@ typedef struct view_limits {
     uint32_t letters_max;
     uint32_t cursors_max;
     uint32_t row_bytes_max;
+    uint32_t guides_max;
 } view_limits;
 
 static uint32_t view_limit_or(uint32_t limit, uint32_t usual) {
@@ -355,7 +360,8 @@ static view_limits limits_of(const blk_view_options *options, const bk_editor *e
             .tokens_max = view_limit_or(options->tokens_max, TOKENS_USUAL)},
         .letters_max = view_limit_or(options->letters_max, LETTERS_USUAL),
         .cursors_max = editor->cursors.count_max,
-        .row_bytes_max = view_limit_or(options->row_bytes_max, ROW_BYTES_USUAL)};
+        .row_bytes_max = view_limit_or(options->row_bytes_max, ROW_BYTES_USUAL),
+        .guides_max = view_limit_or(options->guides_max, GUIDES_USUAL)};
 }
 
 static bool view_limits_are_good(const view_limits *limits, const bk_document *document) {
@@ -365,7 +371,8 @@ static bool view_limits_are_good(const view_limits *limits, const bk_document *d
     const bk_frame_limits *frames = &limits->frames;
     const uint32_t all[] = {projection->spans_max, projection->tall_max, projection->hints_max,
         projection->hint_text_max, frames->pieces.items_max, frames->rows_max, frames->text_max,
-        frames->decorations_max, frames->selections_max, frames->tokens_max, limits->row_bytes_max};
+        frames->decorations_max, frames->selections_max, frames->tokens_max, limits->row_bytes_max,
+        limits->guides_max};
     for (uint32_t at = 0; at < sizeof(all) / sizeof(all[0]); at += 1) {
         if (all[at] > VIEW_LIMIT_MAX) return false;
     }
@@ -381,6 +388,7 @@ static bool view_options_are_good(const blk_view_options *options) {
     BK_ASSERT(options != NULL);
     BK_ASSERT(VIEW_LIMIT_MAX <= BK_SPANS_MAX);
     if (options->size != sizeof(*options) || options->editor == NULL) return false;
+    if (options->reserved != 0) return false;
     if (options->allocator.allocate == NULL || options->allocator.release == NULL) return false;
     const uint32_t row_bytes_max = view_limit_or(options->row_bytes_max, ROW_BYTES_USUAL);
     if (!view_settings_are_good(&options->settings, row_bytes_max)) return false;
@@ -398,6 +406,13 @@ static api_view *view_layout(bk_arena *arena, const view_limits *limits) {
         arena, sizeof(bk_selection) * cursors, alignof(bk_selection));
     uint32_t *asides = bk_arena_take(arena, sizeof(uint32_t) * cursors, alignof(uint32_t));
     uint8_t *row_text = bk_arena_take(arena, limits->row_bytes_max, 1);
+    const uint64_t guides = limits->guides_max;
+    bk_bracket_pair *pairs = bk_arena_take(
+        arena, sizeof(bk_bracket_pair) * guides, alignof(bk_bracket_pair));
+    bk_bracket_guide *pair_guides = bk_arena_take(
+        arena, sizeof(bk_bracket_guide) * guides, alignof(bk_bracket_guide));
+    uint16_t *levels = bk_arena_take(
+        arena, sizeof(uint16_t) * limits->frames.rows_max, alignof(uint16_t));
     const bk_projection projection = bk_projection_create(arena, &limits->projection);
     const bk_scroll scroll = bk_scroll_create(arena);
     const bk_frames frames = bk_frames_create(arena, &limits->frames);
@@ -414,6 +429,12 @@ static api_view *view_layout(bk_arena *arena, const view_limits *limits) {
     self->selections = selections;
     self->asides = asides;
     self->row_text = row_text;
+    self->guides_room = (bk_row_guides_room){.pairs = {.pairs = pairs, .max = limits->guides_max},
+        .brackets = {.guides = pair_guides, .max = limits->guides_max},
+        .levels = levels,
+        .levels_max = limits->frames.rows_max,
+        .text = row_text,
+        .text_bytes_max = limits->row_bytes_max};
     self->cursors_max = limits->cursors_max;
     self->row_bytes_max = limits->row_bytes_max;
     return self;
@@ -475,6 +496,14 @@ blk_result blk_view_create(const blk_view_options *options, blk_view **view) {
     settings_take(self, &options->settings);
     bk_cursor_rows_open(&self->rows, &self->projection, &self->scroll);
     bk_editor_rows_set(editor, &self->rows.rows);
+    blk_folds *folds = bk_api_editor_folds(self->owner);
+    if (folds != NULL) {
+        result = bk_api_folds_view_set(folds, (blk_view *)self);
+        if (result != BK_OK) {
+            blk_view_destroy((blk_view *)self);
+            return bk_api_result(result);
+        }
+    }
     *view = (blk_view *)self;
     return BLK_OK;
 }
@@ -485,6 +514,11 @@ void blk_view_destroy(blk_view *view) {
     const uint64_t size_bytes = self->size_bytes;
     BK_ASSERT(size_bytes >= sizeof(*self));
     bk_editor_rows_set(self->editor, NULL);
+    blk_folds *folds = bk_api_editor_folds(self->owner);
+    if (folds != NULL) {
+        const bk_result result = bk_api_folds_view_set(folds, NULL);
+        BK_ASSERT(result == BK_OK);
+    }
     bk_api_editor_view_set(self->owner, NULL, 0);
     bk_frames_detach(&self->frames);
     bk_scroll_detach(&self->scroll);
@@ -638,6 +672,29 @@ void bk_api_view_after(blk_view *view, const bk_scroll_state *before, const bk_d
         .is_mouse = reveal->is_minimal,
         .is_vertical = reveal->is_vertical};
     (void)bk_api_view_settle(self); // Or else, the next frame shows it.
+}
+
+bk_projection *bk_api_view_projection(blk_view *view) {
+    api_view *self = bk_api_view(view);
+    BK_ASSERT(self->projection.document != NULL);
+    BK_ASSERT(self->projection.document == self->editor->document);
+    return &self->projection;
+}
+
+void bk_api_view_reveal_main(blk_view *view) {
+    api_view *self = bk_api_view(view);
+    const uint32_t count = bk_editor_selections(self->editor, self->selections, self->cursors_max);
+    BK_ASSERT(count > 0);
+    const bk_selection *one = &self->selections[0];
+    const bool is_forward = one->anchor.line.at < one->place.line.at ||
+                            (one->anchor.line.at == one->place.line.at &&
+                                one->anchor.column <= one->place.column);
+    const bk_spot start = is_forward ? one->anchor : one->place;
+    self->wanted = (api_wanted){.what = BK_REVEAL_RANGE,
+        .range = {.anchor = start, .place = start},
+        .kind = BK_SCROLL_CENTER_OUTSIDE};
+    (void)bk_api_view_settle(self); // Or else, the next frame shows it.
+    BK_ASSERT(self->editor->document == self->projection.document);
 }
 
 blk_result blk_view_reveal(

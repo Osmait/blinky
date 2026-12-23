@@ -5,6 +5,9 @@
 // open say whether something changed.
 #pragma once
 
+#define BLK_UNSTABLE
+#include "blinky.h"
+
 #include "base/result.h"
 #include "language/fold_ranges.h"
 #include "language/folds.h"
@@ -88,13 +91,7 @@ bk_result bk_folds_make(
 void bk_folds_remove_made(bk_folds *folds, const bk_fold_selection *selections, uint32_t count);
 
 /// A range as it is kept from one session to the next: `CollapseMemento` of Monaco.
-typedef struct bk_fold_saved {
-    uint32_t start_line;
-    uint32_t end_line;
-    int32_t checksum; // Of its second line and its last one, or 0 if nobody knows it.
-    bk_fold_source source;
-    bool is_collapsed;
-} bk_fold_saved;
+typedef blk_fold_saved bk_fold_saved;
 
 /// The folded ranges and the ones made by hand. Answers how many there are, and writes up to `max`.
 uint32_t bk_folds_save(const bk_folds *folds, bk_fold_saved *saved, uint32_t max);

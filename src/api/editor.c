@@ -103,9 +103,11 @@ typedef struct api_editor {
     bk_link *links;           // One for each linked range.
     bk_name *texts;           // One for each cursor, for a paste.
     bk_snippet_edit *snippet_edits;
-    blk_view *view;             // Or NULL.
-    bk_bracket_pairs *brackets; // Or NULL.
-    blk_completion *completion; // Or NULL.
+    blk_view *view;                // Or NULL.
+    bk_bracket_pairs *brackets;    // Or NULL.
+    blk_document_indents *indents; // Or NULL.
+    blk_folds *folds;              // Or NULL.
+    blk_completion *completion;    // Or NULL.
     uint32_t snippet_edits_max;
     uint32_t cursors_max;
     uint32_t page_asked; // Of its settings. Zero is the one of its view.
@@ -244,6 +246,7 @@ blk_result blk_editor_settings_set(blk_editor *editor, const blk_editor_settings
     self->page_asked = settings->page_size;
     page_set(self);
     if (self->brackets != NULL) bk_bracket_pairs_tab_size(self->brackets, inside.tab_size);
+    if (self->indents != NULL) bk_api_indents_tab_set(self->indents, inside.tab_size);
     if (self->view != NULL) bk_api_view_refresh(self->view);
     BK_ASSERT(self->editor.settings.tab_size > 0);
     return BLK_OK;
@@ -339,6 +342,8 @@ static api_editor *api_layout(
     self->cursors_max = inside->cursors_max;
     self->view = NULL;
     self->brackets = NULL;
+    self->indents = NULL;
+    self->folds = NULL;
     self->completion = NULL;
     self->event = BK_COMPLETION_EVENT_OTHER;
     self->is_event_kept = false;
@@ -378,6 +383,7 @@ void blk_editor_destroy(blk_editor *editor) {
     BK_ASSERT(size_bytes >= sizeof(*self));
     BK_ASSERT(self->view == NULL); // The view goes first.
     BK_ASSERT(self->completion == NULL);
+    BK_ASSERT(self->folds == NULL);
     bk_editor_leave(&self->editor);
     BK_ASSERT(self->editor.anchors_count == 0);
     bk_memory_allow(self, size_bytes);
@@ -398,6 +404,42 @@ blk_result blk_editor_language_set(
     bk_editor_language(&self->editor, inside, language);
     BK_ASSERT(self->editor.language == language);
     return BLK_OK;
+}
+
+blk_result blk_editor_indents_set(blk_editor *editor, blk_document_indents *indents) {
+    api_editor *self = api_of(editor);
+    if (self->folds != NULL && indents != self->indents) return BLK_BUSY;
+    BK_ASSERT(self->editor.document != NULL);
+    if (indents != NULL) {
+        if (bk_api_indents(indents)->document != self->editor.document) return BLK_INVALID;
+        bk_api_indents_tab_set(indents, self->editor.settings.tab_size);
+    }
+    self->indents = indents;
+    BK_ASSERT(self->folds == NULL || self->indents != NULL);
+    return BLK_OK;
+}
+
+bk_indents *bk_api_editor_indents(blk_editor *editor) {
+    api_editor *self = api_of(editor);
+    if (self->indents == NULL) return NULL;
+    bk_indents *inside = bk_api_indents(self->indents);
+    BK_ASSERT(inside->document == self->editor.document);
+    BK_ASSERT(inside->rules.tab_size > 0);
+    return inside;
+}
+
+blk_folds *bk_api_editor_folds(blk_editor *editor) {
+    api_editor *self = api_of(editor);
+    BK_ASSERT(self->folds == NULL || self->indents != NULL);
+    BK_ASSERT(self->editor.document != NULL);
+    return self->folds;
+}
+
+void bk_api_editor_folds_set(blk_editor *editor, blk_folds *folds) {
+    api_editor *self = api_of(editor);
+    BK_ASSERT((folds == NULL) != (self->folds == NULL));
+    BK_ASSERT(self->indents != NULL);
+    self->folds = folds;
 }
 
 blk_result blk_editor_brackets_set(blk_editor *editor, blk_document_brackets *brackets) {

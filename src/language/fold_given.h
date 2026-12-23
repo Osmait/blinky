@@ -2,6 +2,9 @@
 // `sanitizeRanges` of Monaco.
 #pragma once
 
+#define BLK_UNSTABLE
+#include "blinky.h"
+
 #include "language/fold_ranges.h"
 
 #include <stdint.h>
@@ -9,12 +12,8 @@
 /// Monaco counts the ranges of each level up to this one, without it.
 #define BK_FOLD_LEVELS_COUNTED 30U
 
-typedef struct bk_fold_given {
-    uint32_t start_line;
-    uint32_t end_line; // The last one. Without more lines than the first one, it is left out.
-    uint32_t room;     // Of the core, which writes in it.
-    uint8_t kind;
-} bk_fold_given;
+/// `kind` is up to `UINT8_MAX`.
+typedef blk_fold_given bk_fold_given;
 
 /// Puts them in order, in their own place: of two that start in the same line, the first one of the
 /// app stays. `lines` are the ones of the text, and `limit` how many can be. Answers how many there

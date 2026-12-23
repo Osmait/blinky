@@ -87,6 +87,9 @@ typedef enum bk_folds_state {
 /// that something of `selected` is inside of open, unless they are as they were.
 bk_folds_state bk_folds_step(bk_folds *folds, const bk_fold_lines *selected);
 
+/// Whether the next step has nothing to do: the ranges are the ones of the text as it is now.
+bool bk_folds_is_ready(const bk_folds *folds);
+
 /// The ranges of the app for one version of the document, which are put in order in their own
 /// place. With NULL there are none, and the indentation says them. `BK_INVALID` if the document has
 /// another version now.

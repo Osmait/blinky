@@ -103,7 +103,7 @@
 		{"name":"automaticLayout","phase":"-","state":"app"},
 		{"name":"autoSurround","phase":"2b","state":"ported","here":"include/blinky.h","tests":"api_editor_test, cursor_replay"},
 		{"name":"bracketPairColorization","phase":"4","state":"ported","here":"src/language/bracket_find.h","tests":"bracket_find_test, brackets_replay"},
-		{"name":"guides","phase":"4","state":"pending"},
+		{"name":"guides","phase":"4","state":"ported","here":"src/view/row_guides.h","tests":"row_guides_test, guides_replay, api_view_guides_test"},
 		{"name":"codeLens","phase":"5b","state":"pending"},
 		{"name":"codeLensFontFamily","phase":"-","state":"app"},
 		{"name":"codeLensFontSize","phase":"-","state":"app"},

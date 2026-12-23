@@ -461,6 +461,7 @@ const optionDone = Object.fromEntries(['folding', 'foldingImportsByDefault', 'fo
 	'unfoldOnClickAfterEndOfLine'].map(name => [name, ['src/language/folds.h', 'folds_test, folds_replay']]));
 optionDone.find = ['include/blinky.h', 'api_finding_test, finding_seed_test, finding_replay'];
 optionDone.bracketPairColorization = ['src/language/bracket_find.h', 'bracket_find_test, brackets_replay'];
+optionDone.guides = ['src/view/row_guides.h', 'row_guides_test, guides_replay, api_view_guides_test'];
 optionDone.matchBrackets = ['src/language/bracket_match.h', 'bracket_match_test, brackets_replay, api_view_brackets_test'];
 const optionDifferent = { wordSegmenterLocales: 'Words of languages without spaces: docs/DIVERGENCES.md' };
 const optionsOfSuggest = ['acceptSuggestionOnCommitCharacter', 'acceptSuggestionOnEnter', 'quickSuggestions', 'snippetSuggestions', 'suggest',

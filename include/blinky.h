@@ -1271,6 +1271,8 @@ typedef struct blk_view_options {
     uint32_t tokens_max;      // Of one row: 4,096.
     uint32_t decorations_max; // Parts of them in rows on the screen: 16,384.
     uint32_t selections_max;  // The same: 10,000.
+    uint32_t guides_max;      // Of the pairs of brackets that `blk_view_guides` looks at: 4,096.
+    uint32_t reserved;
     blk_allocator allocator;
     blk_editor *editor; // It has one view at most.
     blk_view_settings settings;
@@ -1328,6 +1330,47 @@ typedef struct blk_view_info {
 
 // BLK_NEEDS_WIDTHS if some letter has no width.
 blk_result blk_view_info_get(blk_view *view, blk_view_info *info);
+
+// The guides of a view: `editor.guides`.
+#define BLK_GUIDES_INDENTS 1U        // `indentation`, with `blk_editor_indents_set`.
+#define BLK_GUIDES_PAIRS 2U          // `bracketPairs`, with `blk_editor_brackets_set`.
+#define BLK_GUIDES_PAIR_ACTIVE 4U    // The same, only the pair around the cursor: `active`.
+#define BLK_GUIDES_ACROSS 8U         // `bracketPairsHorizontal`, of the ones that are painted.
+#define BLK_GUIDES_ACROSS_ACTIVE 16U // The same, only of the pair around the cursor.
+#define BLK_GUIDES_LIGHT_PAIR 32U    // `highlightActiveBracketPair`.
+#define BLK_GUIDES_LIGHT_INDENT 64U  // `highlightActiveIndentation`.
+#define BLK_GUIDES_LIGHT_BOTH 128U   // Also where there are guides of pairs: `always`.
+#define BLK_GUIDES_BY_KIND 256U      // `independentColorPoolPerBracketType`.
+
+#define BLK_GUIDE_INDENT 0U
+#define BLK_GUIDE_PAIR 1U   // Down, on its left side.
+#define BLK_GUIDE_TOP 2U    // Across, at the top of the row.
+#define BLK_GUIDE_BOTTOM 3U // Across, at its bottom.
+
+typedef struct blk_guide {
+    uint32_t row;
+    uint32_t kind;  // BLK_GUIDE_...
+    uint32_t level; // From zero, for its colour. The one of a pair is the one of its brackets.
+    uint32_t is_active;
+    uint64_t x;     // Units from the start of the text.
+    uint64_t width; // Of one across. The others have the width of a column.
+} blk_guide;
+
+typedef struct blk_guides {
+    uint32_t size;       // sizeof(blk_guides)
+    uint32_t flags;      // BLK_GUIDES_INDENTS and the ones after it.
+    uint32_t row_first;  // The ones of the last frame, or other ones. Past the end, the last one.
+    uint32_t rows_count; // Up to `rows_max` of the view.
+    blk_guide *guides;   // Where they go: by row, and from the left to the right.
+    uint32_t guides_max;
+    // What it answers.
+    uint32_t guides_count;
+    uint32_t has_more; // Some did not fit.
+    uint32_t is_guess; // Some lines around were not read yet, and there may be others.
+} blk_guides;
+
+// BLK_NEEDS_WIDTHS as `blk_view_frame`.
+blk_result blk_view_guides(blk_view *view, blk_guides *guides);
 
 // Measures some of the lines that nobody saw, when the app has nothing to do. 1 when all of them
 // are measured, and heights are not a guess any more. It does nothing while a width is missing.
@@ -1777,6 +1820,208 @@ blk_result blk_finding_match(const blk_finding *finding, uint32_t index, blk_ran
 // The box whose matches a view paints, or NULL for none. They are in its frames and in its ruler as
 // decorations, while the box is open over the editor of the view.
 void blk_view_finding_set(blk_view *view, blk_finding *finding);
+
+// Folds ------------------------------------------------------------------------------------------
+
+// How each line of a document starts: how deep it is, and whether it has anything else. Folds and
+// guides need nothing else of the text. One is enough for all the editors of a document.
+typedef struct blk_document_indents blk_document_indents;
+
+typedef struct blk_document_indents_options {
+    uint32_t size;           // sizeof(blk_document_indents_options)
+    uint32_t lines_max;      // The ones after them have no folds. Zero is one for each 16 bytes of
+                             // the longest text that the document may have, and 1,024 more.
+    uint32_t line_bytes_max; // A longer line is not looked at for `#region`. Zero is 16 KiB.
+    uint32_t language;       // Of `languages`, or BLK_LANGUAGE_UNKNOWN.
+    blk_allocator allocator;
+    blk_document *document;         // It lives longer.
+    const blk_languages *languages; // The same. For its regions, and whether blank lines belong to
+                                    // what is above them. Or NULL.
+    uint64_t reserved;
+} blk_document_indents_options;
+
+// **Allocates**, once: four bytes for each line. It reads nothing yet.
+blk_result blk_document_indents_create(
+    const blk_document_indents_options *options, blk_document_indents **indents);
+// After the editors that use it.
+void blk_document_indents_destroy(blk_document_indents *indents);
+
+// Reads up to so many lines more, and at least 1,024. One if there are none left. An edit reads
+// what it touches, so later there is nearly always nothing to do.
+uint32_t blk_document_indents_run(blk_document_indents *indents, uint32_t lines);
+
+// Another language of the same ones.
+blk_result blk_document_indents_language_set(blk_document_indents *indents, uint32_t language);
+
+// The folds and the guides of an editor use them. NULL for none, which is not possible while the
+// editor has folds. The tab of the editor is theirs too.
+blk_result blk_editor_indents_set(blk_editor *editor, blk_document_indents *indents);
+
+// What can be folded in an editor, and what is folded: `FoldingController`. If the editor has a
+// view, it hides the lines, and the selections go out of them.
+typedef struct blk_folds blk_folds;
+
+#define BLK_FOLDS_OFF 1U             // Without `folding`: there are none.
+#define BLK_FOLDS_HAS_RANGES 2U      // The app gives them, as a server does. `foldingStrategy`.
+#define BLK_FOLDS_FOLDS_IMPORTS 4U   // `foldingImportsByDefault`.
+#define BLK_FOLDS_OPENS_AFTER_END 8U // `unfoldOnClickAfterEndOfLine`.
+
+typedef struct blk_folds_options {
+    uint32_t size;      // sizeof(blk_folds_options)
+    uint32_t flags;     // BLK_FOLDS_OFF and the ones after it.
+    uint32_t limit;     // `foldingMaximumRegions`. Zero is 5,000.
+    uint32_t limit_max; // What `limit` may be later. Zero is the same. Up to 65,000.
+    uint32_t kept_max;  // Besides them, the ones made by hand or that nobody finds now. Zero is
+                        // 500, and with `limit_max` they are up to 65,534.
+    uint32_t reserved;
+    blk_allocator allocator;
+    blk_editor *editor; // It lives longer, and it has `blk_editor_indents_set`.
+} blk_folds_options;
+
+// **Allocates**, once. BLK_BUSY if the editor has them, BLK_INVALID if it has no indentation.
+blk_result blk_folds_create(const blk_folds_options *options, blk_folds **folds);
+// Everything that was folded opens. Before the editor, and before or after its view.
+void blk_folds_destroy(blk_folds *folds);
+
+// With another limit, or when they are turned off or on, all of them are forgotten, as in Monaco.
+blk_result blk_folds_settings_set(blk_folds *folds, uint32_t flags, uint32_t limit);
+
+#define BLK_FOLDS_DONE 0U         // Until the text changes.
+#define BLK_FOLDS_MORE 1U         // There are more steps.
+#define BLK_FOLDS_NEEDS_RANGES 2U // `blk_folds_give`, for the text as it is now.
+
+// A part of the work after an edit, less than a millisecond. Until the last one, the folds move
+// with the text. BLK_BUSY while a command of the editor is open.
+blk_result blk_folds_step(blk_folds *folds, uint32_t *state);
+
+#define BLK_FOLD_PLAIN 0U // Nobody knows what it is.
+#define BLK_FOLD_COMMENT 1U
+#define BLK_FOLD_IMPORTS 2U
+#define BLK_FOLD_REGION 3U
+#define BLK_FOLD_OWN 4U // From here to 255, of the app.
+
+typedef struct blk_fold_given {
+    uint32_t start_line;
+    uint32_t end_line; // The last one. Without more lines than the first one, it is left out.
+    uint32_t reserved; // The core writes here.
+    uint32_t kind;     // BLK_FOLD_PLAIN, or one of the ones after it.
+} blk_fold_given;
+
+// The ranges for one version of the document, which are put in order where they are. With NULL the
+// app has none, and then the indentation says them. BLK_NOTHING_TO_DO if the document has another
+// version now: the next step asks again.
+blk_result blk_folds_give(
+    blk_folds *folds, uint64_t document_version, blk_fold_given *ranges, uint32_t count);
+
+// The app has other ranges for the same text: the next step asks for them.
+void blk_folds_forget_given(blk_folds *folds);
+
+#define BLK_FOLDS_ALL_LEVELS UINT32_MAX
+
+// The commands of `folding.ts`. `levels` is only of the ones that say it, and zero is the usual.
+#define BLK_FOLDS_DO_FOLD                                                                          \
+    0U                             // With `levels`, that many inside. Without them, the closest
+                                   // one that is open.
+#define BLK_FOLDS_DO_UNFOLD 1U     // `levels`: 1.
+#define BLK_FOLDS_DO_FOLD_UP 2U    // `levels` of the ones around: 1.
+#define BLK_FOLDS_DO_UNFOLD_UP 3U  // The same.
+#define BLK_FOLDS_DO_TOGGLE 4U     // `levels`: 1.
+#define BLK_FOLDS_DO_FOLD_LEVEL 5U // The ones of one level, `levels`: 1. Not around the lines.
+#define BLK_FOLDS_DO_FOLD_ALL 6U
+#define BLK_FOLDS_DO_UNFOLD_ALL 7U
+#define BLK_FOLDS_DO_FOLD_REST 8U   // `foldAllExcept`.
+#define BLK_FOLDS_DO_UNFOLD_REST 9U // `unfoldAllExcept`.
+#define BLK_FOLDS_DO_FOLD_COMMENTS 10U
+#define BLK_FOLDS_DO_FOLD_REGIONS 11U
+#define BLK_FOLDS_DO_UNFOLD_REGIONS 12U
+#define BLK_FOLDS_DO_TOGGLE_IMPORTS 13U
+#define BLK_FOLDS_DO_MAKE 14U        // From what is selected: `createFoldingRangeFromSelection`.
+#define BLK_FOLDS_DO_REMOVE_MADE 15U // `removeManualFoldingRanges`. After it there are steps left.
+#define BLK_FOLDS_DO_GO_PARENT 16U   // The cursor goes where another one starts.
+#define BLK_FOLDS_DO_GO_PREVIOUS 17U
+#define BLK_FOLDS_DO_GO_NEXT 18U
+
+typedef struct blk_folds_command {
+    uint32_t size;         // sizeof(blk_folds_command)
+    uint32_t kind;         // BLK_FOLDS_DO_...
+    uint32_t levels;       // Or BLK_FOLDS_ALL_LEVELS, for the recursive ones.
+    uint32_t lines_count;  // Zero for the lines where the selections start.
+    const uint32_t *lines; // In order, and all of them in the text.
+} blk_folds_command;
+
+// BLK_BUSY if there are steps left, or while a command of the editor is open: the app ends them
+// and asks again. BLK_NOTHING_TO_DO if everything was already so. BLK_LIMIT_REACHED if some range
+// made by hand had no room. After it, the main selection is seen.
+blk_result blk_folds_do(blk_folds *folds, const blk_folds_command *command);
+
+// A click with the mouse, on the arrow of a line or after its text.
+#define BLK_FOLDS_PRESS_ICON 0U
+#define BLK_FOLDS_PRESS_END 1U   // After the last letter, and just there.
+#define BLK_FOLDS_PRESS_AFTER 2U // Further away, where there is nothing.
+
+typedef struct blk_folds_press {
+    uint32_t size; // sizeof(blk_folds_press)
+    uint32_t line;
+    uint32_t where;        // BLK_FOLDS_PRESS_...
+    uint32_t is_around;    // With Alt: the ones that are not around it nor inside of it.
+    uint32_t is_recursive; // With Shift, or with the middle button.
+} blk_folds_press;
+
+// It answers as `blk_folds_do`.
+blk_result blk_folds_press_do(blk_folds *folds, const blk_folds_press *press);
+
+// Opens what hides the place where some selection starts. Monaco does it 200 ms after the cursors
+// moved.
+blk_result blk_folds_reveal(blk_folds *folds);
+
+typedef struct blk_folds_info {
+    uint32_t size;               // sizeof(blk_folds_info)
+    uint32_t count;              // Ranges that there are.
+    uint32_t found;              // How many there would be without a limit.
+    uint32_t left_out;           // Of the ones that were kept: they had no room.
+    uint32_t hidden_left_out;    // Ranges that the view could not hide or show.
+    uint32_t is_stale;           // There are steps left.
+    uint32_t has_folded_imports; // BLK_FOLDS_FOLDS_IMPORTS did it already. It does it once.
+    uint32_t reserved;
+    uint64_t version; // It goes up when something that is shown changes, but for an edit.
+} blk_folds_info;
+
+blk_result blk_folds_info_get(const blk_folds *folds, blk_folds_info *info);
+
+#define BLK_FOLD_FOUND 0U     // From the indentation, or from the app.
+#define BLK_FOLD_MADE 1U      // By hand.
+#define BLK_FOLD_RECOVERED 2U // It was folded, and nobody finds it now.
+
+typedef struct blk_fold {
+    uint32_t start_line; // It is always seen.
+    uint32_t end_line;   // The last one that it hides.
+    uint32_t kind;       // BLK_FOLD_PLAIN, or one of the ones after it.
+    uint32_t source;     // BLK_FOLD_FOUND, or one of the ones after it.
+    uint32_t is_collapsed;
+} blk_fold;
+
+// They are in order of their first line, and no two have the same one.
+blk_result blk_folds_get(const blk_folds *folds, uint32_t at, blk_fold *fold);
+// The number of the first one that starts at a line or after it, or how many there are. For the
+// arrows of the rows on the screen.
+uint32_t blk_folds_from(const blk_folds *folds, uint32_t line);
+
+// One that is folded or was made by hand, to keep it from one session to the next.
+typedef struct blk_fold_saved {
+    uint32_t start_line;
+    uint32_t end_line;
+    int32_t checksum; // Of its second line and its last one, or 0 if nobody knows it.
+    uint32_t source;
+    uint32_t is_collapsed;
+} blk_fold_saved;
+
+// It answers how many there are, and writes as many as fit.
+uint32_t blk_folds_save(const blk_folds *folds, blk_fold_saved *saved, uint32_t saved_max);
+// Puts them back in order, if their lines are still the same ones. No cursor moves.
+// `has_folded_imports` is what the information said when they were saved. BLK_LIMIT_REACHED if some
+// had no room.
+blk_result blk_folds_restore(
+    blk_folds *folds, const blk_fold_saved *saved, uint32_t count, uint32_t has_folded_imports);
 
 // Completion --------------------------------------------------------------------------------------
 
