@@ -12,7 +12,9 @@
 #include "features/completion_picks.h"
 #include "features/completion_session.h"
 #include "language/bracket_pairs.h"
+#include "language/fold_ranges.h"
 #include "language/given_tokens.h"
+#include "language/grow.h"
 #include "language/indents.h"
 #include "view/decorations.h"
 #include "view/layers.h"
@@ -47,6 +49,9 @@ bk_indents *bk_api_editor_indents(blk_editor *editor);
 blk_folds *bk_api_editor_folds(blk_editor *editor);
 void bk_api_editor_folds_set(blk_editor *editor, blk_folds *folds);
 
+/// The ones that there are, without following the text first.
+const bk_fold_list *bk_api_folds_shown(const blk_folds *folds);
+
 /// From now on they hide the lines of this view. NULL for none.
 bk_result bk_api_folds_view_set(blk_folds *folds, blk_view *view);
 
@@ -64,6 +69,9 @@ void bk_api_completion_type(blk_completion *completion, bk_name text);
 /// Whether what the app says of a snippet is right, and what is there for its variables.
 bool bk_api_snippet_is_good(const blk_snippet *snippet);
 bk_snippet_values bk_api_snippet_values(const blk_snippet *snippet);
+
+/// What remembers how the selections of an editor grew. From now on it starts again.
+bk_grow *bk_api_growing(blk_growing *growing);
 
 /// The brackets that an editor uses, or NULL.
 bk_bracket_pairs *bk_api_editor_brackets(blk_editor *editor);
@@ -99,9 +107,17 @@ const bk_given *bk_api_given(const blk_given *given, const bk_document *document
 
 #define API_FINDING_LAYERS_MAX 4U
 #define API_BRACKET_LAYERS_MAX 2U
-_Static_assert(API_FINDING_LAYERS_MAX + API_BRACKET_LAYERS_MAX <= BK_LAYERS_MAX, "all of them fit");
+#define API_ECHO_LAYERS_MAX 3U
+#define API_ECHO_PLACES 2U // Of the selection, and of the word.
+_Static_assert(
+    API_FINDING_LAYERS_MAX + API_BRACKET_LAYERS_MAX + (API_ECHO_LAYERS_MAX * API_ECHO_PLACES) <=
+        BK_LAYERS_MAX,
+    "all of them fit");
 
 /// What a box of find marks in the text of an editor. There is room for `API_FINDING_LAYERS_MAX`,
 /// and it gives how many there are: none if the box is not open there.
 uint32_t bk_api_finding_layers(
     const blk_finding *finding, const bk_editor *editor, bk_layer *layers);
+
+/// The same with what is equal to the selection or to the word: up to `API_ECHO_LAYERS_MAX`.
+uint32_t bk_api_echo_layers(blk_echoes *echoes, const bk_editor *editor, bk_layer *layers);

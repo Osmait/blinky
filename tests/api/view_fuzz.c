@@ -30,6 +30,11 @@ typedef struct world {
     blk_decorations *decorations;
     blk_document_colours *colours;
     blk_document_brackets *brackets;
+    blk_echoes *echoes[2]; // Of the selection, and of the word.
+    blk_document_indents *indents;
+    blk_folds *folds;
+    blk_growing *growing;
+    blk_sticky *sticky;
     blk_view_settings settings;
     blk_mark marks[MARKS_MAX]; // Of anything: most calls refuse the ones of others.
 } world;
@@ -157,11 +162,30 @@ static void look(world *self) {
     TEST_CHECK(info.width >= info.scroll_left + self->settings.width);
 }
 
+// The lines that stay at the top, which are painted as any other.
+static void look_at_top(world *self) {
+    uint32_t ends[BLK_STICKY_MAX];
+    blk_frame frame = {.size = sizeof(frame)};
+    blk_result result = BLK_NEEDS_WIDTHS;
+    for (uint32_t turn = 0; turn < TURNS_MAX && result == BLK_NEEDS_WIDTHS; turn += 1) {
+        result = blk_sticky_frame(self->sticky, &frame, ends);
+        if (result == BLK_NEEDS_WIDTHS) widths_give(self);
+    }
+    TEST_CHECK(result == BLK_OK);
+    TEST_CHECK(frame.rows_count <= 4U);
+    TEST_CHECK(frame.selections_count == 0 && frame.cursors_count == 0);
+    const uint64_t lines = blk_text_end(blk_document_text(self->document)).line + 1U;
+    for (uint32_t index = 0; index < frame.rows_count; index += 1) {
+        TEST_CHECK(ends[index] < lines);
+        if (index > 0) TEST_CHECK(ends[index] <= ends[index - 1U]);
+    }
+}
+
 static void act_command(world *self) {
     static const uint32_t common[] = {BLK_DO_TYPE, BLK_DO_DOWN, BLK_DO_DOWN + 1U, BLK_DO_END,
         BLK_DO_BOTTOM, BLK_DO_TOP, BLK_DO_UNDO, BLK_DO_REDO};
     const uint32_t which = take(self);
-    const uint32_t kind = which < 160 ? common[which % 8U] : which % (BLK_DO_BRACKET_REMOVE + 1U);
+    const uint32_t kind = which < 160 ? common[which % 8U] : which % (BLK_DO_SHRINK + 1U);
     const blk_piece text = take_word(self);
     const blk_editor_command command = {.size = sizeof(command),
         .kind = kind,
@@ -342,6 +366,52 @@ static void act_brackets(world *self) {
     }
 }
 
+static void echoes_check(world *self, blk_echoes *echoes) {
+    blk_echo found[8];
+    const uint32_t count = blk_echoes_find(echoes, take_place(self), UINT64_MAX, found, 8);
+    for (uint32_t index = 0; index < count && index < 8U; index += 1) {
+        place_check(self, found[index].range.start);
+        place_check(self, found[index].range.end);
+        TEST_CHECK(found[index].range.start <= found[index].range.end);
+        if (index > 0) TEST_CHECK(found[index].range.start >= found[index - 1U].range.end);
+    }
+}
+
+static void act_echoes(world *self) {
+    const uint32_t place = take(self) % 2U;
+    blk_echoes *echoes = self->echoes[place];
+    const uint32_t kind = take(self) % 8U;
+    if (kind == 0) (void)blk_echoes_of_selection(echoes, take(self) % 2U, take(self) % 32U);
+    if (kind == 1) (void)blk_echoes_of_word(echoes);
+    if (kind == 2) (void)blk_echoes_step(echoes, take(self) * 16U);
+    if (kind == 3) echoes_check(self, echoes);
+    if (kind == 4) (void)blk_echoes_go(echoes, take(self) % 2U);
+    if (kind == 5) blk_echoes_clear(echoes);
+    if (kind == 6) {
+        blk_echo given[2] = {{.kind = take(self) % 4U}, {.kind = take(self) % 3U}};
+        for (uint32_t index = 0; index < 2U; index += 1) {
+            given[index].range.start = take_place(self);
+            given[index].range.end = take_place(self);
+        }
+        (void)blk_echoes_give(echoes, given, 1U + (take(self) % 2U));
+    }
+    if (kind == 7) {
+        blk_echoes *shown = take(self) % 4U == 0 ? NULL : echoes;
+        TEST_CHECK(blk_view_echoes_set(self->view, place, shown) == BLK_OK);
+    }
+}
+
+static void act_folds(world *self) {
+    uint32_t state = 0;
+    if (take(self) % 2U == 0) {
+        TEST_CHECK(blk_folds_step(self->folds, &state) == BLK_OK);
+        return;
+    }
+    const blk_folds_command command = {
+        .size = sizeof(command), .kind = take(self) % 19U, .levels = take(self) % 4U};
+    (void)blk_folds_do(self->folds, &command);
+}
+
 // What is under a pixel is a place, and its box is on its row.
 static void act_hit(world *self) {
     const int32_t x = (int32_t)(take(self) * 3U) - 60;
@@ -435,6 +505,48 @@ static void world_open(world *self, app_memory *memory) {
     TEST_CHECK(blk_view_create(&view, &self->view) == BLK_OK);
 }
 
+// What goes with the editor and its view.
+static void parts_open(world *self, app_memory *memory) {
+    const blk_allocator allocator = app_allocator(memory);
+    for (uint32_t place = 0; place < 2U; place += 1) {
+        const blk_echoes_options echoes = {.size = sizeof(echoes),
+            .text_bytes_max = 256,
+            .matches_max = 16,
+            .allocator = allocator,
+            .looks = {{.look = 50, .paint = BLK_PAINT_BACK | BLK_PAINT_RULER},
+                {.look = 51, .paint = BLK_PAINT_BACK}, {.look = 52, .paint = BLK_PAINT_BACK}}};
+        TEST_CHECK(blk_echoes_create(&echoes, &self->echoes[place]) == BLK_OK);
+        TEST_CHECK(blk_echoes_open(self->echoes[place], self->editor) == BLK_OK);
+    }
+    TEST_CHECK(blk_growing_create(&allocator, CURSORS_MAX, &self->growing) == BLK_OK);
+    TEST_CHECK(blk_editor_growing_set(self->editor, self->growing, take(self) % 4U) == BLK_OK);
+    const blk_document_indents_options indents = {.size = sizeof(indents),
+        .language = BLK_LANGUAGE_UNKNOWN,
+        .allocator = allocator,
+        .document = self->document};
+    TEST_CHECK(blk_document_indents_create(&indents, &self->indents) == BLK_OK);
+    TEST_CHECK(blk_editor_indents_set(self->editor, self->indents) == BLK_OK);
+    const blk_folds_options folds = {
+        .size = sizeof(folds), .limit = 64, .allocator = allocator, .editor = self->editor};
+    TEST_CHECK(blk_folds_create(&folds, &self->folds) == BLK_OK);
+    const blk_sticky_options sticky = {
+        .size = sizeof(sticky), .lines_max = 4, .allocator = allocator, .view = self->view};
+    TEST_CHECK(blk_sticky_create(&sticky, &self->sticky) == BLK_OK);
+}
+
+static void parts_close(world *self) {
+    blk_sticky_destroy(self->sticky);
+    for (uint32_t place = 0; place < 2U; place += 1) {
+        TEST_CHECK(blk_view_echoes_set(self->view, place, NULL) == BLK_OK);
+        blk_echoes_destroy(self->echoes[place]);
+    }
+    blk_folds_destroy(self->folds);
+    TEST_CHECK(blk_editor_indents_set(self->editor, NULL) == BLK_OK);
+    blk_document_indents_destroy(self->indents);
+    TEST_CHECK(blk_editor_growing_set(self->editor, NULL, 0) == BLK_OK);
+    blk_growing_destroy(self->growing);
+}
+
 // libFuzzer calls it from another file, so it cannot be static.
 // NOLINTNEXTLINE(misc-use-internal-linkage)
 int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size_bytes);
@@ -444,8 +556,9 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size_bytes) {
     self = (world){.data = data, .left = size_bytes};
     app_memory memory = {.allocations = 0};
     world_open(&self, &memory);
+    parts_open(&self, &memory);
     for (uint32_t step = 0; step < STEPS_MAX && self.left > 0; step += 1) {
-        const uint32_t what = take(&self) % 18U;
+        const uint32_t what = take(&self) % 22U;
         if (what < 5) act_command(&self);
         if (what == 5) act_select(&self);
         if (what == 6 || what == 7) act_beside(&self);
@@ -454,9 +567,14 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size_bytes) {
         if (what == 12) act_view(&self);
         if (what == 13) act_hit(&self);
         if (what == 14 || what == 15) act_brackets(&self);
-        if (what >= 16) look(&self);
+        if (what == 16 || what == 17) look(&self);
+        if (what == 18 || what == 19) act_echoes(&self);
+        if (what == 20) look_at_top(&self);
+        if (what == 21) act_folds(&self);
     }
     look(&self);
+    look_at_top(&self);
+    parts_close(&self);
     blk_view_destroy(self.view);
     blk_editor_destroy(self.editor);
     blk_document_brackets_destroy(self.brackets);

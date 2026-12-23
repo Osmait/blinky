@@ -301,7 +301,19 @@ const byName = [
 	['anchorSelect.test.ts', /reveals the anchor/, '3', 'ported', 'By hand in tests/edit/reveals_test.c'],
 	['multicursor.test.ts', /^a selection session does not survive replacing/, '2b', 'own', 'An editor has one document all its life'],
 	['multicursor.test.ts', /^Find regex select-all|^Find-focused regex select all|^issue #5400/, '5a', 'ported', 'By hand in tests/api/finding_test.c'],
-	['multicursor.test.ts', /highlight/i, '4', 'pending'],
+	['multicursor.test.ts', /highlight/i, '4', 'ported', 'By hand in tests/features/echoes_test.c'],
+	['wordHighlighter.test.ts', /./, 'app'], // The app asks its servers and joins what they say: blk_echoes_give
+	['colorPicker/test/browser/colorDetector.test.ts', /./, 'app'], // The app paints a colour beside its text: blk_scan_next says where
+	['colorPicker/test/browser/colorPickerPointerMonitor.test.ts', /./, 'app'], // The picker is of the app
+	['colorPicker/test/browser/defaultDocumentColorProvider.test.ts', /./, '4', 'ported', 'By hand in tests/language/tint_write_test.c'],
+	['colorPicker/test/browser/hoverColorPicker.test.ts', /./, 'app'], // The picker is of the app
+	['languages/defaultDocumentColorsComputer.test.ts', /./, '4', 'ported', 'By hand in tests/language/tints_test.c'],
+	['modes/linkComputer.test.ts', /Null model/, '4', 'own', 'There is always a text'],
+	['modes/linkComputer.test.ts', /./, '4', 'ported', 'By hand in tests/language/addresses_test.c'],
+	['services/unicodeTextModelHighlighter.test.ts', /./, '4', 'ported', 'By hand in tests/language/lookalikes_test.c'],
+	['smartSelect.test.ts', /./, '4', 'ported', 'By hand in tests/language/grow_ranges_test.c'],
+	['stickyScroll.test.ts', /#350683/, 'app'], // The app asks its servers for the symbols
+	['stickyScroll.test.ts', /./, '4', 'ported', 'By hand in tests/view/sticky_test.c'],
 
 	['indentRangeProvider.test.ts', /^Markers with stateful flags$/, '4', 'own',
 		'A pattern has no state here, and each language says whether its marks have capitals'],
@@ -421,6 +433,13 @@ const done = {
 	cursorUndo: ['src/edit/cursor_undo.h', 'cursor_undo_test, cursor_replay'],
 	find: ['include/blinky.h', 'api_finding_test, finding_replay, replace_replay, find_replay'],
 	folding: ['src/language/folds.h', 'fold*_test, folding_test, folds_replay'],
+	colorPicker: ['src/language/tints.h', 'tints_test, tint_forms_test, tint_write_test, api_scan_test, written_replay'],
+	links: ['src/language/addresses.h', 'addresses_test, api_scan_test, written_replay'],
+	semanticTokens: ['src/language/server_tokens.h', 'server_tokens_test, given_tokens_test, given_replay, api_given_test'],
+	smartSelect: ['src/language/grow.h', 'grow_ranges_test, grow_test, api_growing_test'],
+	stickyScroll: ['src/view/sticky.h', 'sticky_test, api_sticky_test'],
+	unicodeHighlighter: ['src/language/lookalikes.h', 'lookalikes_test, api_scan_test, written_replay'],
+	wordHighlighter: ['src/features/echoes.h', 'echoes_test, api_echoes_test'],
 	dnd: ['src/edit/drop.h', 'drop_test, cursor_replay'],
 	inPlaceReplace: ['src/edit/value.h', 'value_test, next_value_test, cursor_replay'],
 	indentation: ['src/edit/indentation.h', 'indentation_test, indent_test, cursor_replay'],
@@ -473,6 +492,14 @@ optionDone.find = ['include/blinky.h', 'api_finding_test, finding_seed_test, fin
 optionDone.bracketPairColorization = ['src/language/bracket_find.h', 'bracket_find_test, brackets_replay'];
 optionDone.guides = ['src/view/row_guides.h', 'row_guides_test, guides_replay, api_view_guides_test'];
 optionDone.matchBrackets = ['src/language/bracket_match.h', 'bracket_match_test, brackets_replay, api_view_brackets_test'];
+for (const name of ['colorDecorators', 'colorDecoratorsLimit', 'defaultColorDecorators']) { optionDone[name] = ['src/language/tints.h', 'tints_test, api_scan_test']; }
+for (const name of ['occurrencesHighlight', 'selectionHighlight', 'selectionHighlightMaxLength', 'selectionHighlightMultiline']) {
+	optionDone[name] = ['src/features/echoes.h', 'echoes_test, api_echoes_test'];
+}
+optionDone.links = ['src/language/addresses.h', 'addresses_test, api_scan_test'];
+optionDone.smartSelect = ['src/language/grow.h', 'grow_test, api_growing_test'];
+optionDone.stickyScroll = ['src/view/sticky.h', 'sticky_test, api_sticky_test'];
+optionDone.unicodeHighlighting = ['src/language/lookalikes.h', 'lookalikes_test, api_scan_test'];
 const optionDifferent = { wordSegmenterLocales: 'Words of languages without spaces: docs/DIVERGENCES.md' };
 const optionsOfSuggest = ['acceptSuggestionOnCommitCharacter', 'acceptSuggestionOnEnter', 'quickSuggestions', 'snippetSuggestions', 'suggest',
 	'suggestOnTriggerCharacters', 'suggestSelection', 'tabCompletion'];

@@ -28,6 +28,7 @@ Each one only knows the ones before it, and each one is checked against the test
 | Letters of a row (`row_text.c`) | The letters of a row with its hints, and the colour of each one | `modelLineProjection.ts` |
 | Marks of a row (`row_marks.c`) | Which decorations and selections a row has, and where | `viewModelDecorations.ts` |
 | Ruler (`ruler.c`) | Where the decorations are in the ruler next to the scroll bar, joined in the fewest marks | `decorationsOverviewRuler.ts`, `overviewZoneManager.ts` |
+| Lines at the top (`sticky.c`) | Which lines stay at the top, and where each one goes | `stickyScrollController.ts` |
 | Lanes (`lanes.c`) | How many glyphs are side by side in the margin | `glyphLanesModel.ts` |
 | Frame (`frame.c`) | Everything that is on the screen, and which rows changed since the last time | `viewModelImpl.ts`, `viewLines.ts` |
 
@@ -288,6 +289,21 @@ again, at most four times.
 A frame colours a number of lines that the app chooses. If that is not enough, the rows below have the colours of the
 state that they had before the edit, or none if they never had one, and the frame says that it is **late**: the next
 ones go on. What does not fit is counted in `left_out`, and a row that lost letters says so.
+
+## The lines that stay at the top
+
+While what a line starts is under the top of the screen, the line stays there: `StickyScrollController`. `sticky.c` finds
+them for one position of the screen, from the outside in, by asking the list of folds which one is around the line that
+is just under the ones that it has. Monaco goes over all the candidates. Nothing is kept between two frames.
+
+They are painted by another `bk_frames`, which is told which rows and where, so they have the same pieces, colours and
+stamps as any other row. An app that wants them makes a `blk_sticky`, and who does not pays nothing.
+
+| What | How much | Why |
+| --- | --- | --- |
+| Rows | 20, twice | `maxLineCount` is at most 20 |
+| Letters, pieces and decorations | An eighth of what the view has, twice | The view has room for 512 rows |
+| Tokens of a row | As the view | One row may be as long as any other |
 
 ## Ruler and lanes
 

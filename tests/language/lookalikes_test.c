@@ -109,6 +109,12 @@ static void what_one_letter_is(void) {
     TEST_CHECK(bk_lookalike_language("r", 1) == 0);
     TEST_CHECK(bk_lookalike_language("rus", 3) == 0);
     TEST_CHECK(bk_lookalike_language("pt-BR", 5) != 0);
+    // Each one has a name, and the name says which one it is.
+    for (uint32_t bits = bk_lookalike_languages(); bits != 0; bits &= bits - 1U) {
+        const uint32_t language = bits & (~bits + 1U);
+        const char *name = bk_lookalike_language_name(language);
+        TEST_CHECK(bk_lookalike_language(name, (uint32_t)strlen(name)) == language);
+    }
 }
 
 // A word is only known up to some bytes, and nothing breaks at the ends of what is looked at.

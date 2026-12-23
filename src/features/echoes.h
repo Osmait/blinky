@@ -81,16 +81,21 @@ void bk_echoes_clear(bk_echoes *self);
 /// Goes on searching, looking at so many bytes, more or less. False if there is nothing left.
 bool bk_echoes_step(bk_echoes *self, uint32_t work);
 
+/// Looks where the cursors are now, for the two below.
+void bk_echoes_look(bk_echoes *self);
+/// Whether a mark is seen: not if it is selected. `match` is where it is.
+bool bk_echoes_shows(const bk_echoes *self, bk_match match);
+bk_echo_kind bk_echoes_kind(const bk_echoes *self, uint32_t index);
+
 /// The marks that touch a part of the text, in order. The editor cannot change meanwhile.
 typedef struct bk_echoes_walk {
     const bk_echoes *echoes;
     uint32_t index;
-    uint32_t end;    // Of the text to look at.
-    uint32_t cursor; // The first one, in the order of the text, that is not before the mark.
+    uint32_t end; // Of the text to look at.
     bool is_done;
 } bk_echoes_walk;
 
-bk_echoes_walk bk_echoes_walk_open(const bk_echoes *self, bk_match part);
+bk_echoes_walk bk_echoes_walk_open(bk_echoes *self, bk_match part);
 bool bk_echoes_walk_next(bk_echoes_walk *walk, bk_echo *echo);
 
 /// `editor.action.wordHighlight.next` and `prev`: the cursor goes to the start of another mark,

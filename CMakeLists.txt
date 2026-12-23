@@ -46,6 +46,10 @@ set(blinky_sources
   src/api/folds.c
   src/api/indents.c
   src/api/view_items.c
+  src/api/echoes.c
+  src/api/growing.c
+  src/api/scan.c
+  src/api/sticky.c
   src/base/arena.c
   src/base/assert.c
   src/base/bytes.c

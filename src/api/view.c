@@ -426,6 +426,7 @@ static api_view *view_layout(bk_arena *arena, const view_limits *limits) {
     self->decorations = NULL;
     for (uint32_t layer = 0; layer < BK_GIVEN_LAYERS; layer += 1) self->given[layer] = NULL;
     self->finding = NULL;
+    for (uint32_t place = 0; place < API_ECHO_PLACES; place += 1) self->echoes[place] = NULL;
     self->bracket_looks = (blk_bracket_looks){.shows = BLK_BRACKETS_SHOW_NEVER};
     self->wanted = (api_wanted){.what = BK_REVEAL_NOTHING};
     self->selections = selections;
@@ -438,6 +439,7 @@ static api_view *view_layout(bk_arena *arena, const view_limits *limits) {
         .text = row_text,
         .text_bytes_max = limits->row_bytes_max};
     self->cursors_max = limits->cursors_max;
+    self->forgets = 0;
     self->row_bytes_max = limits->row_bytes_max;
     return self;
 }
@@ -537,11 +539,27 @@ void blk_view_finding_set(blk_view *view, blk_finding *finding) {
     BK_ASSERT(self->projection.document != NULL);
 }
 
+blk_result blk_view_echoes_set(blk_view *view, uint32_t place, blk_echoes *echoes) {
+    api_view *self = bk_api_view(view);
+    BK_ASSERT(self->editor != NULL);
+    if (place >= API_ECHO_PLACES) return BLK_INVALID;
+    self->echoes[place] = echoes;
+    BK_ASSERT(self->projection.document != NULL);
+    return BLK_OK;
+}
+
+// The ones that go over the others are after them.
 bk_layers bk_api_view_layers(api_view *self) {
     bk_layers layers = {.decorations = self->decorations, .filter = self->frames.options.filter};
     BK_ASSERT(self->editor != NULL);
+    for (uint32_t place = 0; place < API_ECHO_PLACES; place += 1) {
+        blk_echoes *echoes = self->echoes[place];
+        if (echoes == NULL) continue;
+        layers.count += bk_api_echo_layers(echoes, self->editor, &layers.layers[layers.count]);
+    }
     if (self->finding != NULL) {
-        layers.count = bk_api_finding_layers(self->finding, self->editor, layers.layers);
+        layers.count += bk_api_finding_layers(
+            self->finding, self->editor, &layers.layers[layers.count]);
     }
     layers.count += bk_api_view_bracket_layers(self, &layers.layers[layers.count]);
     BK_ASSERT(layers.count <= BK_LAYERS_MAX);

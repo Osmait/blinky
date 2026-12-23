@@ -73,6 +73,13 @@ static const api_folds *folds_of_const(const blk_folds *folds) {
     return same;
 }
 
+const bk_fold_list *bk_api_folds_shown(const blk_folds *folds) {
+    const api_folds *self = folds_of_const(folds);
+    BK_ASSERT(self->editor != NULL);
+    BK_ASSERT(self->folds.document != NULL);
+    return &self->folds.shown;
+}
+
 static bk_folds_options folds_options_inside(uint32_t flags, uint32_t limit) {
     BK_ASSERT((flags & ~FOLDS_FLAGS_ALL) == 0);
     BK_ASSERT(limit > 0);

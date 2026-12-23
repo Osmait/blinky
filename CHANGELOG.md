@@ -34,6 +34,12 @@ Under `BLK_UNSTABLE` too.
 - `blk_given`: tokens that the app gives, as the semantic ones of a language server or the ones of another parser. They
   follow the text, an answer may come late, and they go over the colours in two layers. `given` of `blk_row_piece` says
   what each layer gave.
+- `blk_echoes`: the places that are equal to the selection, or to the word at the cursor, or that a language server says.
+  They are found a part in each call, and a view paints them without a copy.
+- `blk_growing`, with the commands to grow the selections and to shrink them by the same steps.
+- `blk_scan`: the links of a text, its colours, and the letters that look like others or are not seen. `blk_tint_write`
+  writes a colour in its three forms.
+- `blk_sticky`: the lines that stay at the top of a view while what they start is under them.
 - `examples/terminal.c` shows wrapped lines, folds and guides, over a view. `examples/window/` is a window with a real
   font, over gpuzi.
 

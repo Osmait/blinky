@@ -9,17 +9,24 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-#define BK_LAYERS_MAX 6U
+#define BK_LAYERS_MAX 12U
 #define BK_LAYERS_NO_MARK UINT32_MAX
+
+/// Whether a layer has one of its marks now.
+typedef bool (*bk_layer_shows)(
+    const void *owner, uint32_t kind, uint32_t index, bk_mark_range range);
 
 /// Marks with one look, or some ranges, or only one range if there are none of both.
 typedef struct bk_layer {
     const bk_marks *marks;       // Or NULL.
     const bk_mark_range *ranges; // Without marks, by their start. All are looked at. Or NULL.
     uint32_t ranges_count;
-    bk_mark_range range; // Without them.
-    uint32_t left_out;   // The index of a mark that another layer has, or `BK_LAYERS_NO_MARK`.
-    bk_decoration look;  // It paints nothing if `paint` is zero.
+    bk_mark_range range;  // Without them.
+    uint32_t left_out;    // The index of a mark that another layer has, or `BK_LAYERS_NO_MARK`.
+    bk_layer_shows shows; // Asked for each mark that is seen, with these two. Or NULL, for all.
+    const void *owner;
+    uint32_t kind;
+    bk_decoration look; // It paints nothing if `paint` is zero.
 } bk_layer;
 
 typedef struct bk_layers {

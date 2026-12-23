@@ -60,6 +60,10 @@ typedef enum bk_lookalikes_state {
 
 /// The bit of a language, as `es` or `pt-BR`, or zero if there is nothing special for it.
 uint32_t bk_lookalike_language(const char *name, uint32_t name_bytes);
+/// The bits of all of them.
+uint32_t bk_lookalike_languages(void);
+/// The name of a language, by its bit.
+const char *bk_lookalike_language_name(uint32_t language);
 
 /// What one letter is by itself: `computeUnicodeHighlightReason`. `like` is zero if it is not an
 /// ambiguous one.

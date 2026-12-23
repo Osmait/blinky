@@ -89,8 +89,16 @@ typedef struct bk_frame_options {
 } bk_frame_options;
 
 /// What it paints. The decorations and the colours may be NULL, and there may be no layers.
+/// A row that is painted wherever it is asked, and not where it is.
+typedef struct bk_frame_pick {
+    uint64_t top;
+    uint32_t row;
+} bk_frame_pick;
+
 typedef struct bk_frame_source {
     bk_scroll *scroll;
+    const bk_frame_pick *picks; // From above to below: these rows, and not the ones that are seen.
+    uint32_t picks_count;       // Zero for the ones that are seen.
     const bk_decorations *decorations;
     const bk_layer *layers; // Besides the decorations.
     uint32_t layers_count;  // Up to `BK_LAYERS_MAX`.

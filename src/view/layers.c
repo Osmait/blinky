@@ -47,6 +47,10 @@ static bool layer_next(const bk_layer *layer, bk_layers_walk *walk, bk_mark_rang
     bk_mark_found found;
     while (bk_marks_next(layer->marks, &walk->marks, &found)) {
         if (found.mark.index == layer->left_out) continue;
+        if (layer->shows != NULL &&
+            !layer->shows(layer->owner, layer->kind, found.mark.index, found.range)) {
+            continue;
+        }
         *range = found.range;
         BK_ASSERT(range->start <= range->end);
         return true;

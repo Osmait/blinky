@@ -1,0 +1,145 @@
+// The lines that stay at the top of a view, with only `blinky.h`.
+#define BLK_UNSTABLE
+#include "blinky.h"
+
+#include "api/view_world.h"
+#include "test.h"
+#include "text/app.h"
+
+#include <stddef.h>
+#include <stdint.h>
+
+typedef struct sticky_world {
+    view_world world;
+    blk_document_indents *indents;
+    blk_folds *folds;
+    blk_sticky *sticky;
+} sticky_world;
+
+// Lines:                    0  1   2    3    4   5   6  7  8  9  10
+static const char text[] = "a\n b\n  c\n  d\n  e\n f\n g\nh\ni\nj\nk";
+
+static blk_sticky_options options_usual(sticky_world *self) {
+    return (blk_sticky_options){.size = sizeof(blk_sticky_options),
+        .allocator = app_allocator(&self->world.memory),
+        .view = self->world.view};
+}
+
+static void world_open(sticky_world *self) {
+    blk_view_settings settings = view_world_settings();
+    settings.height = (uint32_t)(8U * WORLD_ROW); // Two lines are a quarter.
+    view_world_open(&self->world, text, &settings);
+    const blk_document_indents_options indents = {.size = sizeof(indents),
+        .language = BLK_LANGUAGE_UNKNOWN,
+        .allocator = app_allocator(&self->world.memory),
+        .document = self->world.document};
+    TEST_CHECK(blk_document_indents_create(&indents, &self->indents) == BLK_OK);
+    TEST_CHECK(blk_editor_indents_set(self->world.editor, self->indents) == BLK_OK);
+    const blk_folds_options folds = {.size = sizeof(folds),
+        .allocator = app_allocator(&self->world.memory),
+        .editor = self->world.editor};
+    TEST_CHECK(blk_folds_create(&folds, &self->folds) == BLK_OK);
+    uint32_t state = BLK_FOLDS_MORE;
+    for (uint32_t step = 0; step < 100U && state == BLK_FOLDS_MORE; step += 1) {
+        TEST_CHECK(blk_folds_step(self->folds, &state) == BLK_OK);
+    }
+    const blk_sticky_options options = options_usual(self);
+    TEST_CHECK(blk_sticky_create(&options, &self->sticky) == BLK_OK);
+}
+
+static void world_close(sticky_world *self) {
+    blk_sticky_destroy(self->sticky);
+    if (self->folds != NULL) blk_folds_destroy(self->folds);
+    TEST_CHECK(blk_editor_indents_set(self->world.editor, NULL) == BLK_OK);
+    blk_document_indents_destroy(self->indents);
+    view_world_close(&self->world);
+}
+
+static blk_frame lines_at(sticky_world *self, uint64_t top, uint32_t *ends) {
+    TEST_CHECK(blk_view_scroll_set(self->world.view, top, 0) == BLK_OK);
+    const blk_frame seen = view_world_frame(&self->world);
+    TEST_CHECK(seen.scroll_top == top);
+    blk_frame frame = {.size = sizeof(frame)};
+    TEST_CHECK(blk_sticky_frame(self->sticky, &frame, ends) == BLK_OK);
+    TEST_CHECK(frame.scroll_top == top);
+    TEST_CHECK(frame.left_out == 0);
+    return frame;
+}
+
+static void they_go_over_the_view(void) {
+    static sticky_world self;
+    world_open(&self);
+    uint32_t ends[BLK_STICKY_MAX];
+    TEST_CHECK(lines_at(&self, 0, ends).rows_count == 0);
+    // Line 2 is the first one that is seen, and it is inside of `a` and of `b`.
+    blk_frame frame = lines_at(&self, 2U * WORLD_ROW, ends);
+    TEST_CHECK(frame.rows_count == 2);
+    view_world_row_is(&frame, 0, "a");
+    view_world_row_is(&frame, 1, " b");
+    TEST_CHECK(frame.rows[0].top == 2U * WORLD_ROW);
+    TEST_CHECK(frame.rows[1].top == 3U * WORLD_ROW);
+    TEST_CHECK(ends[0] == 6);
+    TEST_CHECK(ends[1] == 4);
+    TEST_CHECK(frame.cursors_count == 0);
+    // They are the same ones a little below: nothing has to be painted again.
+    const uint64_t stamp = frame.rows[1].stamp;
+    frame = lines_at(&self, (2U * WORLD_ROW) + 5U, ends);
+    TEST_CHECK(frame.rows_count == 2);
+    TEST_CHECK(frame.rows[1].stamp == stamp);
+    // `b` ends in line 4, which is going out: it goes up.
+    frame = lines_at(&self, (3U * WORLD_ROW) + 4U, NULL);
+    TEST_CHECK(frame.rows_count == 2);
+    TEST_CHECK(frame.rows[1].top == 4U * WORLD_ROW);
+    world_close(&self);
+}
+
+static void they_follow_the_text_and_the_folds(void) {
+    static sticky_world self;
+    world_open(&self);
+    TEST_CHECK(lines_at(&self, 2U * WORLD_ROW, NULL).rows_count == 2);
+    const blk_edit edit = {.start = 1, .end = 1, .text = (const uint8_t *)"!", .text_bytes = 1};
+    const blk_command command = {.size = sizeof(command), .edits = &edit, .count = 1};
+    TEST_CHECK(blk_document_edit(self.world.document, &command, NULL) == BLK_OK);
+    const blk_frame frame = lines_at(&self, 2U * WORLD_ROW, NULL);
+    view_world_row_is(&frame, 0, "a!");
+    // Without folds there are none.
+    blk_folds_destroy(self.folds);
+    self.folds = NULL;
+    TEST_CHECK(lines_at(&self, 2U * WORLD_ROW, NULL).rows_count == 0);
+    world_close(&self);
+}
+
+static void what_is_asked_is_checked(void) {
+    static sticky_world self;
+    world_open(&self);
+    blk_sticky *other = NULL;
+    blk_sticky_options options = options_usual(&self);
+    options.lines_max = BLK_STICKY_MAX + 1U;
+    TEST_CHECK(blk_sticky_create(&options, &other) == BLK_INVALID);
+    options = options_usual(&self);
+    options.view = NULL;
+    TEST_CHECK(blk_sticky_create(&options, &other) == BLK_INVALID);
+    options = options_usual(&self);
+    self.world.memory.fails_at = self.world.memory.allocations + 1U;
+    TEST_CHECK(blk_sticky_create(&options, &other) == BLK_OUT_OF_MEMORY);
+    self.world.memory.fails_at = 0;
+    options.lines_max = 1;
+    TEST_CHECK(blk_sticky_create(&options, &other) == BLK_OK);
+    blk_frame frame = {.size = 1};
+    TEST_CHECK(blk_sticky_frame(other, &frame, NULL) == BLK_INVALID);
+    TEST_CHECK(lines_at(&self, 2U * WORLD_ROW, NULL).rows_count == 2);
+    frame.size = sizeof(frame);
+    TEST_CHECK(blk_sticky_frame(other, &frame, NULL) == BLK_OK);
+    TEST_CHECK(frame.rows_count == 1);
+    blk_sticky_destroy(other);
+    world_close(&self);
+}
+
+int main(void) {
+    static const test_case cases[] = {
+        TEST_CASE(they_go_over_the_view),
+        TEST_CASE(they_follow_the_text_and_the_folds),
+        TEST_CASE(what_is_asked_is_checked),
+    };
+    return test_run(cases, sizeof(cases) / sizeof(cases[0]));
+}

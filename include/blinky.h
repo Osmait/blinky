@@ -814,6 +814,9 @@ blk_result blk_editor_select(
 #define BLK_DO_BRACKET_SELECT 103U        // `editor.action.selectToBracket`.
 #define BLK_DO_BRACKET_SELECT_INSIDE 104U // The same without the brackets.
 #define BLK_DO_BRACKET_REMOVE 105U        // `editor.action.removeBrackets`: both of the pair.
+// These need `blk_editor_growing_set`, and without it there is nothing to do.
+#define BLK_DO_GROW 106U   // `editor.action.smartSelect.expand`.
+#define BLK_DO_SHRINK 107U // `editor.action.smartSelect.shrink`.
 
 // How a command goes.
 #define BLK_HOW_SELECTING 1U        // It selects as it moves.
@@ -2460,6 +2463,206 @@ blk_result blk_completion_other(blk_completion *completion, uint32_t is_next, ui
 // them, and then they are of no use.
 blk_result blk_completion_late_edits(
     blk_completion *completion, const blk_unit_edit *edits, uint32_t edits_count);
+
+// Echoes ------------------------------------------------------------------------------------------
+
+// Marks the places of a text that are the same as what is selected, or as the word at the cursor.
+// An app has one object for each of both. The ones of the word may come from a language server.
+//
+// As with `blk_finding`, nothing looks at all the text in one call: `blk_echoes_step` goes on. A
+// file of any size may have them.
+typedef struct blk_echoes blk_echoes;
+
+#define BLK_ECHO_TEXT 0U // `DocumentHighlightKind`.
+#define BLK_ECHO_READ 1U
+#define BLK_ECHO_WRITE 2U
+#define BLK_ECHO_KINDS 3U
+
+typedef struct blk_echoes_options {
+    uint32_t size;           // sizeof(blk_echoes_options)
+    uint32_t text_bytes_max; // Of what is searched. Zero is 16 KiB.
+    uint32_t matches_max;    // Zero is 999: the first ones, as in Monaco.
+    uint32_t reserved;       // Zero.
+    blk_allocator allocator;
+    blk_decoration looks[BLK_ECHO_KINDS]; // Of each kind. One with no `paint` is not painted.
+} blk_echoes_options;
+
+// **Allocates**, once. They are closed.
+blk_result blk_echoes_create(const blk_echoes_options *options, blk_echoes **echoes);
+
+// They are closed first if they are open. The views that show them leave them before.
+void blk_echoes_destroy(blk_echoes *echoes);
+
+// Goes over an editor, which lives until they are closed. There are no marks yet.
+// BLK_NOTHING_TO_DO if they are already open, and BLK_LIMIT_REACHED if too many objects follow the
+// document.
+blk_result blk_echoes_open(blk_echoes *echoes, blk_editor *editor);
+void blk_echoes_close(blk_echoes *echoes);
+
+#define BLK_ECHOES_SEVERAL_LINES 1U // `selectionHighlightMultiline`.
+
+// Marks what is equal to the selection. The app calls it after each command, also one of the box of
+// find. `units_max` is `selectionHighlightMaxLength`, or zero for any. After an edit the old marks
+// stay until the new ones are ready; and if the selection is of another text, they go at once.
+// BLK_LIMIT_REACHED if that text is too long: then there are none.
+blk_result blk_echoes_of_selection(blk_echoes *echoes, uint32_t flags, uint32_t units_max);
+
+// Marks the word at the cursor, whole and with its case. While the cursor is on one of the marks
+// they stay. The app calls it some time after a person moves the cursor, and `blk_echoes_clear`
+// after an edit or if something else moves it: so does Monaco.
+blk_result blk_echoes_of_word(blk_echoes *echoes);
+
+typedef struct blk_echo {
+    blk_range range;
+    uint32_t kind; // BLK_ECHO_...
+    uint32_t reserved;
+} blk_echo;
+
+// Marks these, which come from a language server, for the text as it is now. BLK_INVALID, and
+// nothing changes, if they are not in order or if a place is not one of the text.
+blk_result blk_echoes_give(blk_echoes *echoes, const blk_echo *given, uint32_t count);
+
+void blk_echoes_clear(blk_echoes *echoes);
+
+// Goes on, looking at more or less so many bytes. 1 when there is nothing left.
+uint32_t blk_echoes_step(blk_echoes *echoes, uint32_t work);
+
+// The marks that touch a range, by where they start: copies as many as fit, and answers how many
+// there are. The ones that are selected are not marked.
+uint32_t blk_echoes_find(
+    blk_echoes *echoes, uint64_t start, uint64_t end, blk_echo *found, uint32_t found_max);
+
+// `editor.action.wordHighlight.next` and `prev`: the cursor goes to another mark, and after the
+// last one comes the first one. BLK_NOTHING_TO_DO if there are none.
+blk_result blk_echoes_go(blk_echoes *echoes, uint32_t is_back);
+
+// The marks that a view paints, or NULL for none. `place` is 0 or 1, as the ones of the selection
+// and the ones of the word are two objects; the ones of 1 are over the others. They are in its
+// frames and in its ruler as decorations, while they are open over the editor of the view.
+blk_result blk_view_echoes_set(blk_view *view, uint32_t place, blk_echoes *echoes);
+
+// What is written in a text -----------------------------------------------------------------------
+
+// Reads a text and finds what an editor marks in it. It allocates nothing and keeps no text, so
+// another thread may do it over a snapshot. Nothing of this goes from one line to the next one:
+// after an edit, only the lines that changed are read again.
+#define BLK_SCAN_ADDRESSES 0U  // `https://...`: `LinkComputer`.
+#define BLK_SCAN_TINTS 1U      // Colours, as `#ff8800` or `hsl(30, 100%, 50%)`.
+#define BLK_SCAN_LOOKALIKES 2U // Letters that are not what they seem: `unicodeHighlight`.
+
+#define BLK_LOOKALIKE_FOREIGN 1U   // It is not of ASCII: `nonBasicASCII`.
+#define BLK_LOOKALIKE_INVISIBLE 2U // It is not seen: `invisibleCharacters`.
+#define BLK_LOOKALIKE_AMBIGUOUS 4U // It looks like one of ASCII: `ambiguousCharacters`.
+
+#define BLK_LOOKALIKE_ALLOWED_MAX 256U
+
+typedef struct blk_lookalike_options {
+    uint32_t size;      // sizeof(blk_lookalike_options)
+    uint32_t kinds;     // BLK_LOOKALIKE_..., what is looked for.
+    uint32_t languages; // `allowedLocales`: what `blk_lookalike_language` says of each one, joined.
+    uint32_t allowed_count;
+    const uint32_t *allowed; // `allowedCharacters`, in order and once each.
+} blk_lookalike_options;
+
+// The bit of a language, as `es` or `pt-BR`. Zero if nothing is known of it.
+uint32_t blk_lookalike_language(const char *name, uint64_t name_bytes);
+
+// In which other languages an ambiguous letter would be a usual one: their bits.
+uint32_t blk_lookalike_usual_in(const blk_lookalike_options *options, uint32_t letter);
+
+// The name of a language by its bit, or NULL.
+const char *blk_lookalike_language_name(uint32_t language);
+
+typedef struct blk_tint {
+    uint8_t red;
+    uint8_t green;
+    uint8_t blue;
+    uint8_t reserved;
+    uint32_t alpha; // In thousandths: 1,000 is a whole colour.
+} blk_tint;
+
+// Where a scan is. The app keeps it, and only reads or writes it with these calls.
+typedef struct blk_scan {
+    uint32_t size; // sizeof(blk_scan)
+    uint32_t what; // BLK_SCAN_...
+    uint32_t inside[8];
+} blk_scan;
+
+typedef struct blk_scan_found {
+    blk_range range;
+    blk_tint tint;       // Of BLK_SCAN_TINTS.
+    uint32_t lookalike;  // Of BLK_SCAN_LOOKALIKES: BLK_LOOKALIKE_...
+    uint32_t looks_like; // The letter of ASCII, if it is an ambiguous one.
+} blk_scan_found;
+
+// From the start of a line. `options` is only for BLK_SCAN_LOOKALIKES, and lives as long as the
+// scan does.
+blk_result blk_scan_open(const blk_text *text, uint32_t what, uint64_t line, blk_scan *scan);
+
+// Finds the next one before a place, which is where a line starts or the end of the text.
+// BLK_NOTHING_TO_DO if there are no more. It reads up to `*bytes` bytes, which goes down with what
+// it read: BLK_BUSY if they were not enough, and the next call goes on. BLK_INVALID if the scan is
+// not of this text.
+blk_result blk_scan_next(const blk_text *text, blk_scan *scan, const blk_lookalike_options *options,
+    uint64_t to, uint64_t *bytes, blk_scan_found *found);
+
+#define BLK_TINT_RGB 0U // `rgb(255, 136, 0)`, or `rgba` if it is not whole.
+#define BLK_TINT_HSL 1U
+#define BLK_TINT_HEX 2U
+#define BLK_TINT_TEXT_MAX 32U
+
+// Writes a colour in one of the forms, without a zero at the end. `*text_bytes` is how many it has.
+blk_result blk_tint_write(
+    const blk_tint *tint, uint32_t form, uint8_t text[BLK_TINT_TEXT_MAX], uint32_t *text_bytes);
+
+// Growing the selection ---------------------------------------------------------------------------
+
+// Remembers how the selections of an editor grew, so that they shrink by the same steps:
+// `SmartSelectController`. One is enough for all the editors of an app.
+typedef struct blk_growing blk_growing;
+
+#define BLK_GROW_LINES 1U    // `selectLeadingAndTrailingWhitespace` of `smartSelect`.
+#define BLK_GROW_SUBWORDS 2U // `selectSubwords`.
+
+// **Allocates**, once. `cursors_max` is the most that any of the editors has.
+blk_result blk_growing_create(
+    const blk_allocator *allocator, uint32_t cursors_max, blk_growing **growing);
+void blk_growing_destroy(blk_growing *growing);
+
+// The one that BLK_DO_GROW and BLK_DO_SHRINK of an editor use, or NULL for none. It starts again
+// from the selections that there are. They look at the brackets of `blk_editor_brackets_set` too.
+// NULL before it is destroyed. BLK_INVALID if it is for fewer cursors than the editor may have.
+blk_result blk_editor_growing_set(blk_editor *editor, blk_growing *growing, uint32_t flags);
+
+// The lines that stay at the top ------------------------------------------------------------------
+
+// The lines that stay at the top of a view while what they start is under them: `stickyScroll`.
+// They are the first lines of the folds of its editor, so without `blk_folds` there are none.
+//
+// What a command shows may be under them. As Monaco does, the app sets `rows_around` of the view
+// to at least `lines_max`.
+typedef struct blk_sticky blk_sticky;
+
+#define BLK_STICKY_MAX 20U
+
+typedef struct blk_sticky_options {
+    uint32_t size;      // sizeof(blk_sticky_options)
+    uint32_t lines_max; // `maxLineCount`: zero is 5. They take a quarter of the
+                        // screen at most.
+    blk_allocator allocator;
+    blk_view *view; // It lives longer.
+} blk_sticky_options;
+
+// **Allocates**, once. BLK_LIMIT_REACHED if too many objects follow the document.
+blk_result blk_sticky_create(const blk_sticky_options *options, blk_sticky **sticky);
+void blk_sticky_destroy(blk_sticky *sticky);
+
+// These lines, for the last frame of the view: one row for each one, from the outside in, with no
+// selections. They go over the ones of the view, and each one over the ones after it: the last one
+// goes up while what it starts ends. `end_lines` may be NULL, or have room for BLK_STICKY_MAX: the
+// last line of what each one starts. What it gives is valid until the next one, and
+// BLK_NEEDS_WIDTHS is as in `blk_view_frame`.
+blk_result blk_sticky_frame(blk_sticky *sticky, blk_frame *frame, uint32_t *end_lines);
 
 #ifdef __cplusplus
 }

@@ -50,6 +50,7 @@ void bk_api_view_forget(blk_view *view) {
     BK_ASSERT(self->frames.document != NULL);
     // Other brackets at the same address may have the number of the last ones.
     self->frames.is_stale = true;
+    self->forgets += 1;
     BK_ASSERT(self->editor != NULL);
 }
 

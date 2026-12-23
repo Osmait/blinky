@@ -39,6 +39,22 @@ uint32_t bk_lookalike_language(const char *name, uint32_t name_bytes) {
     return 0;
 }
 
+uint32_t bk_lookalike_languages(void) {
+    // The first one is not a language.
+    const uint32_t all = (1U << LANGUAGES_COUNT) - 1U;
+    BK_ASSERT(LANGUAGES_COUNT > 1U);
+    BK_ASSERT(LANGUAGES_COUNT <= 16U);
+    return all & ~1U;
+}
+
+const char *bk_lookalike_language_name(uint32_t language) {
+    BK_ASSERT(language != 0);
+    BK_ASSERT((language & bk_lookalike_languages()) == language);
+    uint32_t index = 0;
+    while ((language >> index) != 1U) index += 1;
+    return lookalike_languages[index];
+}
+
 // The one of ASCII that a letter looks like in all of these languages, or zero.
 static uint32_t like_of(uint32_t point, uint32_t languages) {
     BK_ASSERT(point <= 0x10FFFFU);

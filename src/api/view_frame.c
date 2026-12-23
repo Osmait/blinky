@@ -15,7 +15,6 @@
 #include "text/marks.h"
 #include "text/positions.h"
 #include "text/reader.h"
-#include "view/bracket_looks.h"
 #include "view/frame.h"
 #include "view/heights.h"
 #include "view/lanes.h"
@@ -61,7 +60,7 @@ static void widest_take(api_view *self, const bk_frame *made) {
     if (is_all || widest > self->scroll.widest) bk_scroll_widest_set(&self->scroll, widest);
 }
 
-static void api_frame_fill(api_view *self, const bk_frame *made, blk_frame *frame) {
+void bk_api_frame_fill(api_view *self, const bk_frame *made, blk_frame *frame) {
     BK_ASSERT(made != NULL);
     BK_ASSERT(frame != NULL);
     *frame = (blk_frame){.size = sizeof(*frame),
@@ -101,6 +100,21 @@ static const bk_frame *api_frame_make(api_view *self, const bk_frame_source *sou
     return made;
 }
 
+bk_frame_source bk_api_frame_source(api_view *self, api_frame_parts *parts) {
+    BK_ASSERT(parts != NULL);
+    BK_ASSERT(self->editor != NULL);
+    parts->layers = bk_api_view_layers(self);
+    const bool has_looks = bk_api_view_bracket_looks(self, &parts->looks);
+    return (bk_frame_source){.scroll = &self->scroll,
+        .decorations = self->decorations,
+        .layers = parts->layers.layers,
+        .layers_count = parts->layers.count,
+        .colours = self->editor->tokens.colours,
+        .given = {self->given[0], self->given[1]},
+        .brackets = has_looks ? &parts->looks : NULL,
+        .affinity = BK_AFFINITY_NONE};
+}
+
 blk_result blk_view_frame(blk_view *view, blk_frame *frame) {
     api_view *self = bk_api_view(view);
     BK_ASSERT(frame != NULL);
@@ -108,26 +122,17 @@ blk_result blk_view_frame(blk_view *view, blk_frame *frame) {
     if (!bk_api_view_settle(self)) return BLK_NEEDS_WIDTHS;
     const bk_scroll_state before = bk_scroll_state_get(&self->scroll);
     const uint32_t count = bk_api_view_selections(self);
-    const bk_layers layers = bk_api_view_layers(self);
-    bk_bracket_looks looks;
-    const bool has_looks = bk_api_view_bracket_looks(self, &looks);
-    const bk_frame_source source = {.scroll = &self->scroll,
-        .decorations = self->decorations,
-        .layers = layers.layers,
-        .layers_count = layers.count,
-        .colours = self->editor->tokens.colours,
-        .given = {self->given[0], self->given[1]},
-        .brackets = has_looks ? &looks : NULL,
-        .selections = self->selections,
-        .selections_count = count,
-        .asides = self->asides,
-        .affinity = BK_AFFINITY_NONE};
+    api_frame_parts parts;
+    bk_frame_source source = bk_api_frame_source(self, &parts);
+    source.selections = self->selections;
+    source.selections_count = count;
+    source.asides = self->asides;
     const bk_frame *made = api_frame_make(self, &source);
     if (made == NULL) {
         bk_scroll_state_set(&self->scroll, &before);
         return BLK_NEEDS_WIDTHS;
     }
-    api_frame_fill(self, made, frame);
+    bk_api_frame_fill(self, made, frame);
     BK_ASSERT(frame->size == sizeof(*frame));
     return BLK_OK;
 }

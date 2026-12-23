@@ -4,6 +4,7 @@
 #define BLK_UNSTABLE
 #include "blinky.h"
 
+#include "api/objects.h"
 #include "edit/cursor.h"
 #include "edit/editor.h"
 #include "edit/reveals.h"
@@ -55,6 +56,7 @@ typedef struct api_view {
     const bk_decorations *decorations;
     const bk_given *given[BK_GIVEN_LAYERS]; // Or NULL.
     const blk_finding *finding;             // Or NULL.
+    blk_echoes *echoes[API_ECHO_PLACES];    // Or NULL.
     blk_bracket_looks bracket_looks;
     api_bracket_shows shows;
     blk_view_settings settings; // Without its texts.
@@ -67,7 +69,20 @@ typedef struct api_view {
     uint32_t cursors_max;
     uint32_t row_bytes_max;
     uint32_t page_size;
+    uint32_t forgets; // How many times all of its rows had to be painted again.
 } api_view;
+
+/// What the source of a frame reads, which lives as long as it does.
+typedef struct api_frame_parts {
+    bk_layers layers;
+    bk_bracket_looks looks;
+} api_frame_parts;
+
+/// What is painted, without the selections.
+bk_frame_source bk_api_frame_source(api_view *self, api_frame_parts *parts);
+
+/// A frame as the app sees it.
+void bk_api_frame_fill(api_view *self, const bk_frame *made, blk_frame *frame);
 
 api_view *bk_api_view(blk_view *view);
 const api_view *bk_api_view_const(const blk_view *view);

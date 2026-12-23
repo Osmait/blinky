@@ -263,44 +263,52 @@ static bk_match echo_selected(const bk_echoes *self, const bk_reader *reader, ui
     return echo_range(reader, &cursors->cursors[cursors->order[order]]);
 }
 
-bk_echoes_walk bk_echoes_walk_open(const bk_echoes *self, bk_match part) {
+void bk_echoes_look(bk_echoes *self) {
     BK_ASSERT(self->editor != NULL);
-    BK_ASSERT(part.start.at <= part.end.at);
-    const uint32_t index = bk_matches_touching(&self->matches, &part);
-    bk_echoes_walk walk = {
-        .echoes = self, .index = index, .end = part.end.at, .is_done = index == BK_MATCHES_NONE};
-    if (walk.is_done || !self->is_apart) return walk;
+    BK_ASSERT(self->editor->cursors.count > 0);
+    if (!self->is_apart || bk_matches_count(&self->matches) == 0) return;
     bk_editor_follow(self->editor);
     bk_cursors_order(&self->editor->cursors);
+}
+
+// A mark is not seen if it is a selection, or if it goes into the one that comes after it (issues
+// #64 and #512).
+bool bk_echoes_shows(const bk_echoes *self, bk_match match) {
+    BK_ASSERT(self->editor != NULL);
+    if (!self->is_apart) return true;
     const bk_reader reader = bk_document_reader(self->editor->document);
-    const bk_match match = bk_matches_at(&self->matches, index);
-    uint32_t last = self->editor->cursors.count;
-    while (walk.cursor < last) {
-        const uint32_t middle = walk.cursor + ((last - walk.cursor) / 2U);
+    const uint32_t count = self->editor->cursors.count;
+    uint32_t first = 0;
+    uint32_t last = count;
+    while (first < last) {
+        const uint32_t middle = first + ((last - first) / 2U);
         const bk_match selected = echo_selected(self, &reader, middle);
         if (echo_compare(&match, &selected) > 0) {
-            walk.cursor = middle + 1U;
+            first = middle + 1U;
         } else {
             last = middle;
         }
     }
-    return walk;
+    BK_ASSERT(first <= count);
+    if (first == count) return true;
+    const bk_match selected = echo_selected(self, &reader, first);
+    if (echo_compare(&match, &selected) == 0) return false;
+    return selected.start.at == selected.end.at || match.end.at <= selected.start.at;
 }
 
-// Whether it is a selection, or goes into the one that comes after it (issues #64 and #512).
-static bool echo_is_selected(bk_echoes_walk *walk, const bk_match *match) {
-    const bk_echoes *self = walk->echoes;
-    BK_ASSERT(self->is_apart);
-    BK_ASSERT(walk->cursor <= self->editor->cursors.count);
-    const bk_reader reader = bk_document_reader(self->editor->document);
-    for (; walk->cursor < self->editor->cursors.count; walk->cursor += 1) {
-        const bk_match selected = echo_selected(self, &reader, walk->cursor);
-        const int32_t compared = echo_compare(match, &selected);
-        if (compared > 0) continue;
-        if (compared == 0) return true;
-        return selected.start.at < selected.end.at && match->end.at > selected.start.at;
-    }
-    return false;
+bk_echo_kind bk_echoes_kind(const bk_echoes *self, uint32_t index) {
+    BK_ASSERT(index < bk_matches_count(&self->matches));
+    BK_ASSERT(index < self->limits.matches_max);
+    return self->is_given ? (bk_echo_kind)self->kinds[index] : BK_ECHO_TEXT;
+}
+
+bk_echoes_walk bk_echoes_walk_open(bk_echoes *self, bk_match part) {
+    BK_ASSERT(self->editor != NULL);
+    BK_ASSERT(part.start.at <= part.end.at);
+    bk_echoes_look(self);
+    const uint32_t index = bk_matches_touching(&self->matches, &part);
+    return (bk_echoes_walk){
+        .echoes = self, .index = index, .end = part.end.at, .is_done = index == BK_MATCHES_NONE};
 }
 
 bool bk_echoes_walk_next(bk_echoes_walk *walk, bk_echo *echo) {
@@ -314,9 +322,8 @@ bool bk_echoes_walk_next(bk_echoes_walk *walk, bk_echo *echo) {
         const bk_match match = bk_matches_at(&self->matches, index);
         if (match.start.at > walk->end) break;
         walk->index += 1;
-        if (self->is_apart && echo_is_selected(walk, &match)) continue;
-        *echo = (bk_echo){.match = match, .kind = BK_ECHO_TEXT};
-        if (self->is_given) echo->kind = (bk_echo_kind)self->kinds[index];
+        if (!bk_echoes_shows(self, match)) continue;
+        *echo = (bk_echo){.match = match, .kind = bk_echoes_kind(self, index)};
         return true;
     }
     walk->is_done = true;

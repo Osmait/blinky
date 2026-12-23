@@ -26,6 +26,8 @@
 #include "features/completion_session.h"
 #include "language/bracket_match.h"
 #include "language/bracket_pairs.h"
+#include "language/grow.h"
+#include "language/grow_ranges.h"
 #include "rules/grammar.h"
 #include "rules/language.h"
 #include "rules/lexer.h"
@@ -57,7 +59,8 @@
 #define TAB_SIZE_MAX 100U // As the option `tabSize` of Monaco.
 #define SETTINGS_ALL 16383U
 #define HOWS_ALL 32767U
-#define DO_LAST BLK_DO_BRACKET_REMOVE
+#define DO_LAST BLK_DO_SHRINK
+#define GROWS_ALL (BLK_GROW_LINES | BLK_GROW_SUBWORDS)
 
 // The numbers of the app are the ones of the core.
 _Static_assert(BLK_DO_MOVE_TO == (uint32_t)BK_DO_MOVE_TO, "the same number");
@@ -108,6 +111,8 @@ typedef struct api_editor {
     blk_document_indents *indents; // Or NULL.
     blk_folds *folds;              // Or NULL.
     blk_completion *completion;    // Or NULL.
+    bk_grow *growing;              // Or NULL.
+    bk_grow_options grow_options;
     uint32_t snippet_edits_max;
     uint32_t cursors_max;
     uint32_t page_asked; // Of its settings. Zero is the one of its view.
@@ -345,6 +350,8 @@ static api_editor *api_layout(
     self->indents = NULL;
     self->folds = NULL;
     self->completion = NULL;
+    self->growing = NULL;
+    self->grow_options = (bk_grow_options){.has_lines = false};
     self->event = BK_COMPLETION_EVENT_OTHER;
     self->is_event_kept = false;
     self->page_seen = 0;
@@ -714,6 +721,19 @@ blk_result blk_editor_select(blk_editor *editor, const blk_selection *selections
     return editor_answer_give(&done, answer);
 }
 
+blk_result blk_editor_growing_set(blk_editor *editor, blk_growing *growing, uint32_t flags) {
+    api_editor *self = api_of(editor);
+    if ((flags & ~GROWS_ALL) != 0) return BLK_INVALID;
+    bk_grow *inside = growing == NULL ? NULL : bk_api_growing(growing);
+    if (inside != NULL && inside->count_max < self->cursors_max) return BLK_INVALID;
+    self->growing = inside;
+    self->grow_options = (bk_grow_options){
+        .has_lines = flag(flags, BLK_GROW_LINES), .has_subwords = flag(flags, BLK_GROW_SUBWORDS)};
+    BK_ASSERT((self->growing == NULL) == (growing == NULL));
+    BK_ASSERT(inside == NULL || inside->count == 0);
+    return BLK_OK;
+}
+
 // Commands ---------------------------------------------------------------------------------------
 
 // The ways of words, cases and comments, by the command.
@@ -749,21 +769,28 @@ static bool command_is_good(const blk_editor_command *command) {
     return true;
 }
 
-// One of the commands of the brackets, or one of the core.
+// One of the commands of the core, of the brackets, or the ones that grow and shrink.
 typedef struct command_asked {
-    const bk_do *command; // Or NULL.
-    bk_bracket_do brackets;
+    const bk_do *command; // Of the core, or NULL.
+    uint32_t kind;        // Without it: BLK_DO_...
 } command_asked;
 
 static bk_done command_do(api_editor *self, const command_asked *asked) {
-    BK_ASSERT(asked->brackets <= BK_BRACKET_REMOVE);
+    BK_ASSERT(asked->kind <= DO_LAST);
     if (asked->command != NULL) {
         BK_ASSERT(asked->command->kind <= BK_DO_REPLACE_MATCHES);
         return bk_editor_do(&self->editor, asked->command);
     }
+    BK_ASSERT(asked->kind >= BLK_DO_BRACKET_JUMP);
+    if (asked->kind >= BLK_DO_GROW) {
+        if (self->growing == NULL) return (bk_done){.result = BK_NOTHING_TO_DO};
+        return bk_grow_do(self->growing, self->brackets, &self->editor, self->grow_options,
+            asked->kind == BLK_DO_GROW);
+    }
     if (self->brackets == NULL) return (bk_done){.result = BK_NOTHING_TO_DO};
     bk_bracket_match match = {.selections = self->selections, .count_max = self->cursors_max};
-    return bk_bracket_match_do(&match, self->brackets, &self->editor, asked->brackets);
+    const bk_bracket_do which = (bk_bracket_do)(asked->kind - BLK_DO_BRACKET_JUMP);
+    return bk_bracket_match_do(&match, self->brackets, &self->editor, which);
 }
 
 // Runs a command, and its view shows what it leaves on the screen.
@@ -840,8 +867,7 @@ blk_result blk_editor_do(
     }
     bk_done done;
     if (command->kind >= BLK_DO_BRACKET_JUMP) {
-        const uint32_t which = command->kind - BLK_DO_BRACKET_JUMP;
-        const command_asked asked = {.brackets = (bk_bracket_do)which};
+        const command_asked asked = {.kind = command->kind};
         done = command_run(self, &asked);
     } else {
         const bk_do inside = command_inside(self, command, spot, from);

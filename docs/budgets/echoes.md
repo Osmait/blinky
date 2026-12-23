@@ -14,6 +14,12 @@ file of any size may be searched, and there is no limit of time inside of a fram
 large files. While a new search goes on after an edit, the marks of before stay and follow the text. If what is selected
 is another text, they go at once, as they would be of something else.
 
+## How a view paints them
+
+Without a copy, as the matches of find: they are layers over the marks (`view/layers.h`), one for each kind. A layer asks
+for each mark that a row has whether it is seen, so a mark that is selected goes away in the same frame as the cursor
+moves, and nothing goes over all of them.
+
 ## Memory
 
 For each object, with the limits that the app says:

@@ -141,7 +141,7 @@ static void the_commands(void) {
     TEST_CHECK(view_world_run(&self.world, BLK_DO_BRACKET_REMOVE, NULL) == BLK_OK);
     const blk_frame frame = view_world_frame(&self.world);
     view_world_row_is(&frame, 0, "f(a, b);");
-    TEST_CHECK(view_world_run(&self.world, BLK_DO_BRACKET_REMOVE + 1U, NULL) == BLK_INVALID);
+    TEST_CHECK(view_world_run(&self.world, BLK_DO_SHRINK + 1U, NULL) == BLK_INVALID);
     // Without brackets there is nothing to do.
     TEST_CHECK(blk_editor_brackets_set(self.world.editor, NULL) == BLK_OK);
     TEST_CHECK(view_world_run(&self.world, BLK_DO_BRACKET_JUMP, NULL) == BLK_NOTHING_TO_DO);

@@ -852,6 +852,20 @@ static void screen_walk(frame_work *work) {
     }
 }
 
+static void picked_rows(frame_work *work) {
+    const bk_frame_source *source = work->source;
+    BK_ASSERT(source->picks != NULL);
+    BK_ASSERT(source->picks_count > 0);
+    for (uint32_t index = 0; index < source->picks_count; index += 1) {
+        const bk_frame_pick *pick = &source->picks[index];
+        BK_ASSERT(index == 0 || pick->row > source->picks[index - 1U].row);
+        // As below: there may be less rows than when it started.
+        if (pick->row >= bk_projection_rows(work->projection)) return;
+        const uint32_t height = work->projection->row_height;
+        row_add(work, pick->row, (bk_box){.top = pick->top, .height = height});
+    }
+}
+
 static void screen_rows(frame_work *work) {
     const bk_scroll_window *window = &work->to->window;
     const bk_heights *heights = &work->projection->heights;
@@ -957,6 +971,10 @@ static bool frame_make(
     bk_frame *to = &frames->frames[next];
     frame_clear(to);
     to->window = bk_scroll_window_get(source->scroll);
+    if (source->picks_count > 0) {
+        to->window.first = source->picks[0].row;
+        to->window.last = source->picks[source->picks_count - 1U].row;
+    }
     const uint32_t line_first = bk_projection_row(projection, to->window.first).line;
     const uint32_t line_last = bk_projection_row(projection, to->window.last).line;
     const bool is_same_colours = source->colours == frames->colours &&
@@ -987,7 +1005,11 @@ static bool frame_make(
     selections_open(&work, line_first, line_last);
     work.version = bk_projection_seen_version(projection);
     if (work.has_brackets) brackets_open(frames, source->brackets);
-    screen_rows(&work);
+    if (source->picks_count > 0) {
+        picked_rows(&work);
+    } else {
+        screen_rows(&work);
+    }
     if (work.has_brackets) brackets_close(frames, to);
     *is_settled = bk_projection_seen_version(projection) == work.version;
     to->left_out += to->pieces.left_out + frames->tokens.left_out;
