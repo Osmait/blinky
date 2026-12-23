@@ -12,6 +12,7 @@
 #include "rules/names.h"
 #include "rules/pattern.h"
 #include "rules/pattern_match.h"
+#include "text/blocks.h"
 #include "text/change.h"
 #include "text/document.h"
 #include "text/followers.h"
@@ -180,7 +181,7 @@ static uint32_t change_pages(const indents_change *change) {
 
 // The lines go in pages as equal as they can be, and each one has more than half of a page, unless
 // there is only one.
-static void change_write(bk_indents *indents, const indents_change *change) {
+static void indents_write(bk_indents *indents, const indents_change *change) {
     const uint32_t count = change->to - change->from;
     const uint32_t pages = change_pages(change);
     BK_ASSERT(change->end.of[SUM_LINES] <= indents->known);
@@ -237,7 +238,7 @@ static void indents_replace(bk_indents *indents, uint32_t line, uint32_t removed
     const uint32_t count = change.to - change.from;
     const uint32_t last = pages == 0 ? 0 : count - (count * (pages - 1U) / pages);
     change_take_after(indents, &change, PAGE - last);
-    change_write(indents, &change);
+    indents_write(indents, &change);
     indents->version += 1;
 }
 
@@ -297,7 +298,7 @@ static void walk_next(lines_walk *walk) {
 
 // Where a pattern of the language starts in a line, or `NONE`.
 static uint32_t mark_find(bk_indents *indents, uint32_t pattern, bk_name line) {
-    const bk_language *language = indents->rules.language;
+    const bk_language *language = bk_indents_language(indents);
     BK_ASSERT(pattern <= language->own_patterns_count);
     BK_ASSERT(pattern > 0);
     uint32_t places[2U * BK_PATTERN_GROUPS_MAX];
@@ -311,7 +312,7 @@ static uint32_t mark_find(bk_indents *indents, uint32_t pattern, bk_name line) {
 // `computeRanges` looks for both marks at once, and the first one of the line says what it is. If
 // the patterns have different flags it cannot, and the one that opens comes before.
 static bk_head_kind line_kind(bk_indents *indents, bk_name line) {
-    const bk_language *language = indents->rules.language;
+    const bk_language *language = bk_indents_language(indents);
     if (language == NULL || line.size > indents->line_bytes_max) return BK_HEAD_TEXT;
     const bk_own_rules *own = &language->own;
     BK_ASSERT((own->fold_open == 0) == (own->fold_close == 0));
@@ -360,7 +361,7 @@ static uint16_t line_head(bk_indents *indents, const lines_walk *walk) {
 }
 
 // How many of `lines` lines went to `fresh`, after `STEP_BYTES` no more.
-static uint32_t lines_read(
+static uint32_t indents_read(
     bk_indents *indents, const bk_reader *reader, uint32_t line, uint32_t lines) {
     BK_ASSERT(lines > 0);
     BK_ASSERT(lines <= PAGE);
@@ -414,7 +415,7 @@ static void indents_follow(void *context, const bk_reader *reader, const bk_chan
     BK_ASSERT(added > 0);
     // What would take long, or would leave a hole, is for the steps.
     const bool is_cut = removed > indents->known - line || added > PAGE;
-    if (is_cut || lines_read(indents, reader, line, added) < added) {
+    if (is_cut || indents_read(indents, reader, line, added) < added) {
         indents_cut(indents, line);
         return;
     }
@@ -483,17 +484,23 @@ void bk_indents_rules_set(bk_indents *indents, const bk_indents_rules *rules) {
     BK_ASSERT(rules->tab_size > 0);
     BK_ASSERT(rules->tab_size <= BK_HEAD_DEPTH_MAX);
     const bk_indents_rules *old = &indents->rules;
-    if (old->language == rules->language && old->tab_size == rules->tab_size) return;
+    const bool is_same = old->languages == rules->languages && old->language == rules->language;
+    if (is_same && old->tab_size == rules->tab_size) return;
     indents->rules = *rules;
     indents_cut(indents, 0);
     indents->version += 1;
 }
 
-bool bk_indents_is_done(const bk_indents *indents) {
+bool bk_indents_is_whole(const bk_indents *indents) {
     BK_ASSERT(indents->document != NULL);
     BK_ASSERT(indents->known <= indents->lines_max);
     const bk_reader reader = bk_document_reader(indents->document);
-    return indents->known == indents->lines_max || indents->known == bk_line_count(&reader);
+    return indents->known == bk_line_count(&reader);
+}
+
+bool bk_indents_is_done(const bk_indents *indents) {
+    BK_ASSERT(indents->known <= indents->lines_max);
+    return indents->known == indents->lines_max || bk_indents_is_whole(indents);
 }
 
 bool bk_indents_step(bk_indents *indents) {
@@ -509,7 +516,7 @@ bool bk_indents_step(bk_indents *indents) {
         if (last < PAGE) lines = PAGE - last;
     }
     if (lines > end - indents->known) lines = end - indents->known;
-    const uint32_t read = lines_read(indents, &reader, indents->known, lines);
+    const uint32_t read = indents_read(indents, &reader, indents->known, lines);
     BK_ASSERT(read > 0);
     indents_replace(indents, indents->known, 0, read);
     return true;
@@ -521,6 +528,28 @@ bk_head bk_head_of(uint16_t kept) {
     const uint32_t kind = (uint32_t)kept >> KIND_SHIFT;
     BK_ASSERT(kind <= (uint32_t)BK_HEAD_CLOSES);
     return (bk_head){.kind = (bk_head_kind)kind, .depth = kept & BK_HEAD_DEPTH_MAX};
+}
+
+const bk_language *bk_indents_language(const bk_indents *indents) {
+    const bk_indents_rules *rules = &indents->rules;
+    if (rules->languages == NULL || rules->language == BK_INDEX_NONE) return NULL;
+    BK_ASSERT(rules->language < rules->languages->count);
+    BK_ASSERT(rules->tab_size > 0);
+    return &rules->languages->languages[rules->language];
+}
+
+bool bk_indents_text(bk_indents *indents, const bk_reader *reader, bk_line line, bk_name *text) {
+    const bk_line_bytes bytes = bk_reader_line(reader, line);
+    const uint32_t size = bytes.end - bytes.start;
+    BK_ASSERT(bytes.start <= bytes.end);
+    if (size > indents->line_bytes_max) return false;
+    const bk_chunk chunk = bk_reader_chunk_after(reader, (bk_byte){bytes.start});
+    *text = (bk_name){.text = chunk.text, .size = size};
+    if (chunk.size_bytes >= size) return true;
+    const uint64_t copied = bk_reader_copy(reader, (bk_byte){bytes.start}, indents->line, size);
+    BK_ASSERT(copied == size);
+    text->text = indents->line;
+    return true;
 }
 
 bk_heads bk_indents_around(const bk_indents *indents, uint32_t line) {

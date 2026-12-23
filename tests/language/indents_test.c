@@ -50,7 +50,7 @@ static void test_each_line_is_as_deep_as_its_blanks(void) {
     app_memory memory = {.allocations = 0};
     bk_document *document = app_document(&memory, "a\n  b\n \tc\n\t d\n   \n\n#region", 4096);
     bk_indents indents = indents_open();
-    const bk_indents_rules rules = {.language = NULL, .tab_size = 4};
+    const bk_indents_rules rules = {.tab_size = 4};
     TEST_CHECK(bk_indents_attach(&indents, document, &rules) == BK_OK);
     // The same before the lines are known and after it.
     for (uint32_t round = 0; round < 2; round += 1) {
@@ -71,7 +71,7 @@ static void test_a_letter_after_the_blanks_changes_nothing(void) {
     app_memory memory = {.allocations = 0};
     bk_document *document = app_document(&memory, "a\n  b\n", 4096);
     bk_indents indents = indents_open();
-    const bk_indents_rules rules = {.language = NULL, .tab_size = 4};
+    const bk_indents_rules rules = {.tab_size = 4};
     TEST_CHECK(bk_indents_attach(&indents, document, &rules) == BK_OK);
     while (bk_indents_step(&indents)) continue;
     const uint64_t version = indents.version;
@@ -89,7 +89,7 @@ static void test_a_line_with_too_many_blanks_has_text(void) {
     memset(long_text, ' ', sizeof(long_text) - 1U);
     bk_document *document = app_document(&memory, long_text, 1U << 20U);
     bk_indents indents = indents_open();
-    const bk_indents_rules rules = {.language = NULL, .tab_size = 4};
+    const bk_indents_rules rules = {.tab_size = 4};
     TEST_CHECK(bk_indents_attach(&indents, document, &rules) == BK_OK);
     head_check(&indents, 0, BK_HEAD_TEXT, BK_HEAD_DEPTH_MAX);
     // With as many as are looked at, it is blank.

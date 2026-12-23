@@ -5,15 +5,15 @@
 #include "base/arena.h"
 #include "base/result.h"
 #include "base/units.h"
-#include "blinky_grammars.h"
+#include "language/heads.h"
 #include "language/indents.h"
-#include "rules/grammar.h"
 #include "test.h"
 #include "text/app.h"
+#include "text/blocks.h"
 #include "text/document.h"
 #include "text/edit.h"
-#include "text/positions.h"
 #include "text/reader.h"
+#include "text/room.h"
 
 #include <stdalign.h>
 #include <stdbool.h>
@@ -31,8 +31,7 @@
 typedef struct indents_model {
     bk_document *document;
     bk_indents indents;
-    bool has_marks; // The language says what a region is.
-    uint32_t tab_size;
+    bk_indents_rules rules;
 } indents_model;
 
 typedef struct indents_source {
@@ -42,88 +41,39 @@ typedef struct indents_source {
 } indents_source;
 
 static alignas(BK_ARENA_ALIGNMENT_BYTES_MAX) uint8_t memory_of_indents[MEMORY_BYTES];
-static uint8_t text_now[TEXT_BYTES_MAX];
 static bk_head expected[TEXT_LINES_MAX];
 static char text_many[MANY_BYTES];
 static uint32_t many_starts[MANY_LINES + 1U];
-static app_memory languages_memory; // They stay until the end of the program.
-static bk_languages *languages;
 
 static uint32_t take(indents_source *from, uint32_t limit) {
+    TEST_CHECK(limit > 0);
     const uint8_t byte = from->at < from->count ? from->bytes[from->at] : 0;
     from->at += 1;
     return byte % limit;
 }
 
 static uint32_t take_wide(indents_source *from, uint32_t limit) {
+    TEST_CHECK(limit > 0);
     const uint32_t high = take(from, 256);
     return ((high << 8U) | take(from, 256)) % limit;
 }
 
 // Many lines that start in many ways, to be written at once.
 static void many_open(void) {
-    const blk_grammar *const grammars[] = {blk_grammar_csharp(), blk_grammar_python()};
-    const blk_allocator allocator = app_allocator(&languages_memory);
-    TEST_CHECK(bk_languages_create(&allocator, grammars, 2, &languages) == BK_OK);
     static const char *const lines[] = {
         "a\n", "\n", "    b\n", "\tc\n", "  \n", " #region\n", "#endregion\n", "  \td e\n", "\n"};
     uint32_t bytes = 0;
     for (uint32_t line = 0; line < MANY_LINES; line += 1) {
         // A long run of blank ones, longer than a page.
         const bool is_empty = line > 500 && line < 1800;
-        const char *text = is_empty ? "\n" : lines[(line * line + (line / 7U)) % 9U];
+        const char *text = is_empty ? "\n" : lines[((line * line) + (line / 7U)) % 9U];
+        const uint32_t text_bytes = (uint32_t)strlen(text);
         many_starts[line] = bytes;
-        TEST_CHECK(bytes + strlen(text) < MANY_BYTES);
-        memcpy(&text_many[bytes], text, strlen(text));
-        bytes += (uint32_t)strlen(text);
+        TEST_CHECK(bytes + text_bytes < MANY_BYTES);
+        for (uint32_t at = 0; at < text_bytes; at += 1) text_many[bytes + at] = text[at];
+        bytes += text_bytes;
     }
     many_starts[MANY_LINES] = bytes;
-}
-
-static bool starts_with(const uint8_t *text, uint32_t size, const char *word) {
-    const uint32_t length = (uint32_t)strlen(word);
-    if (size < length || memcmp(text, word, length) != 0) return false;
-    if (size == length) return true;
-    const uint8_t next = text[length];
-    const uint8_t low = next | 0x20U;
-    return !((low >= 'a' && low <= 'z') || (next >= '0' && next <= '9') || next == '_');
-}
-
-// `computeIndentLevel`, and the marks of `csharp`: `^\s*#region\b` and `^\s*#endregion\b`.
-static bk_head head_slowly(const indents_model *self, const uint8_t *text, uint32_t size) {
-    uint32_t depth = 0;
-    uint32_t at = 0;
-    while (at < size && (text[at] == ' ' || text[at] == '\t')) {
-        depth += 1;
-        while (text[at] == '\t' && depth % self->tab_size != 0) depth += 1;
-        at += 1;
-    }
-    if (at == size) return (bk_head){.kind = BK_HEAD_BLANK};
-    bk_head head = {.kind = BK_HEAD_TEXT, .depth = depth};
-    if (self->has_marks && starts_with(&text[at], size - at, "#region")) {
-        head.kind = BK_HEAD_OPENS;
-    }
-    if (self->has_marks && starts_with(&text[at], size - at, "#endregion")) {
-        head.kind = BK_HEAD_CLOSES;
-    }
-    return head;
-}
-
-static uint32_t text_read(const indents_model *self) {
-    const bk_reader reader = bk_document_reader(self->document);
-    const uint32_t size = (uint32_t)bk_reader_copy(
-        &reader, (bk_byte){0}, text_now, sizeof(text_now));
-    uint32_t lines = 0;
-    uint32_t start = 0;
-    for (uint32_t at = 0; at <= size; at += 1) {
-        if (at < size && text_now[at] != '\n') continue;
-        TEST_CHECK(lines < TEXT_LINES_MAX);
-        expected[lines] = head_slowly(self, &text_now[start], at - start);
-        lines += 1;
-        start = at + 1U;
-    }
-    TEST_CHECK(lines == bk_line_count(&reader));
-    return lines;
 }
 
 static void neighbours_check(const indents_model *self, uint32_t line) {
@@ -140,7 +90,7 @@ static void neighbours_check(const indents_model *self, uint32_t line) {
 }
 
 static void model_check(indents_model *self, indents_source *from) {
-    const uint32_t lines = text_read(self);
+    const uint32_t lines = heads_read(self->document, &self->rules, expected, TEXT_LINES_MAX);
     const bk_indents *indents = &self->indents;
     bk_indents_check(indents);
     TEST_CHECK(indents->known <= lines);
@@ -201,11 +151,9 @@ static void model_edit(indents_model *self, indents_source *from) {
 }
 
 static bk_indents_rules rules_take(indents_model *self, indents_source *from) {
-    const uint32_t chosen = take(from, 3);
-    self->has_marks = chosen < languages->count; // Both have the same marks.
-    self->tab_size = 1U + take(from, 8);
-    return (bk_indents_rules){.language = self->has_marks ? &languages->languages[chosen] : NULL,
-        .tab_size = self->tab_size};
+    const uint32_t language = take(from, 3);
+    self->rules = heads_rules(language, 1U + take(from, 8));
+    return self->rules;
 }
 
 static void model_step(indents_model *self, indents_source *from) {
@@ -217,9 +165,11 @@ static void model_step(indents_model *self, indents_source *from) {
     } else if (action < 11) {
         while (bk_indents_step(&self->indents)) continue;
     } else if (action < 14) {
-        (void)bk_document_undo(self->document, &answer);
+        const bk_result result = bk_document_undo(self->document, &answer);
+        TEST_CHECK(result == BK_OK || result == BK_NOTHING_TO_DO);
     } else if (action < 16) {
-        (void)bk_document_redo(self->document, &answer);
+        const bk_result result = bk_document_redo(self->document, &answer);
+        TEST_CHECK(result == BK_OK || result == BK_NOTHING_TO_DO);
     } else if (action == 16) {
         const bk_indents_rules rules = rules_take(self, from);
         bk_indents_rules_set(&self->indents, &rules);

@@ -10,6 +10,7 @@
 #include "base/tree_nodes.h"
 #include "base/units.h"
 #include "rules/grammar.h"
+#include "rules/names.h"
 #include "rules/pattern_match.h"
 #include "text/reader.h"
 
@@ -52,8 +53,9 @@ typedef struct bk_indents_limits {
 } bk_indents_limits;
 
 typedef struct bk_indents_rules {
-    const bk_language *language; // It has to live as long as this. NULL if there is none.
-    uint32_t tab_size;           // At least 1.
+    const bk_languages *languages; // They have to live as long as this. NULL if there are none.
+    uint32_t language;             // `BK_INDEX_NONE` for a plain text.
+    uint32_t tab_size;             // At least 1.
 } bk_indents_rules;
 
 typedef struct bk_indents {
@@ -94,10 +96,20 @@ bool bk_indents_step(bk_indents *indents);
 /// Whether the steps have nothing else to do. Some lines may not be known: they do not fit.
 bool bk_indents_is_done(const bk_indents *indents);
 
+/// Whether every line of the text is known.
+bool bk_indents_is_whole(const bk_indents *indents);
+
 bk_head bk_head_of(uint16_t kept);
 
 /// How a line of the text starts, which is read if it is not known.
 bk_head bk_indents_at(bk_indents *indents, const bk_reader *reader, bk_line line);
+
+/// The language of the text, or NULL.
+const bk_language *bk_indents_language(const bk_indents *indents);
+
+/// The letters of a line, valid until the next call or the next change. False if there are more
+/// than `line_bytes_max`.
+bool bk_indents_text(bk_indents *indents, const bk_reader *reader, bk_line line, bk_name *text);
 
 /// The known lines that are together with one of them.
 bk_heads bk_indents_around(const bk_indents *indents, uint32_t line);
