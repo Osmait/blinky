@@ -15,6 +15,7 @@
 #include "text/marks.h"
 #include "text/positions.h"
 #include "text/reader.h"
+#include "view/bracket_looks.h"
 #include "view/frame.h"
 #include "view/heights.h"
 #include "view/lanes.h"
@@ -108,11 +109,14 @@ blk_result blk_view_frame(blk_view *view, blk_frame *frame) {
     const bk_scroll_state before = bk_scroll_state_get(&self->scroll);
     const uint32_t count = bk_api_view_selections(self);
     const bk_layers layers = bk_api_view_layers(self);
+    bk_bracket_looks looks;
+    const bool has_looks = bk_api_view_bracket_looks(self, &looks);
     const bk_frame_source source = {.scroll = &self->scroll,
         .decorations = self->decorations,
         .layers = layers.layers,
         .layers_count = layers.count,
         .colours = self->editor->tokens.colours,
+        .brackets = has_looks ? &looks : NULL,
         .selections = self->selections,
         .selections_count = count,
         .asides = self->asides,
@@ -260,9 +264,9 @@ blk_result blk_view_reader_page(blk_view *view, uint32_t rows, blk_reader_page *
 
 // The ruler and the margin -----------------------------------------------------------------------
 
-uint32_t blk_view_ruler(const blk_view *view, uint32_t height, uint32_t height_min,
-    blk_ruler_mark *marks, uint32_t marks_max) {
-    const api_view *self = bk_api_view_const(view);
+uint32_t blk_view_ruler(blk_view *view, uint32_t height, uint32_t height_min, blk_ruler_mark *marks,
+    uint32_t marks_max) {
+    api_view *self = bk_api_view(view);
     BK_ASSERT(marks != NULL || marks_max == 0);
     if (height == 0) return 0;
     const uint32_t pixels = height < BK_HEIGHT_MAX ? height : BK_HEIGHT_MAX;

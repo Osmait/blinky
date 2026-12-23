@@ -808,6 +808,13 @@ blk_result blk_editor_select(
 #define BLK_DO_FINAL_BREAK 100U    // `editor.action.insertFinalNewLine`.
 #define BLK_DO_UNUSUAL_BREAKS 101U // `removeUnusualLineTerminators`: U+2028 and U+2029 go.
 
+// These read the brackets of `blk_editor_brackets_set`, and without them there is nothing to do.
+// Lines that nobody read yet are read first.
+#define BLK_DO_BRACKET_JUMP 102U          // `editor.action.jumpToBracket`: to the other one.
+#define BLK_DO_BRACKET_SELECT 103U        // `editor.action.selectToBracket`.
+#define BLK_DO_BRACKET_SELECT_INSIDE 104U // The same without the brackets.
+#define BLK_DO_BRACKET_REMOVE 105U        // `editor.action.removeBrackets`: both of the pair.
+
 // How a command goes.
 #define BLK_HOW_SELECTING 1U        // It selects as it moves.
 #define BLK_HOW_STICKY 2U           // BLK_DO_END keeps the cursor at the ends of the lines.
@@ -995,6 +1002,76 @@ blk_result blk_editor_colours_set(blk_editor *editor, blk_document_colours *colo
 // next frame.
 blk_result blk_document_colours_type(
     const blk_document_colours *colours, uint32_t type, const uint8_t **name, uint64_t *name_bytes);
+
+// Brackets ----------------------------------------------------------------------------------------
+
+// The brackets of a document, and which ones are pairs. The editors and the views of that document
+// share them. With them, what is typed never reads the text from its start to find a bracket, and
+// a view can paint each pair by how deep it is.
+typedef struct blk_document_brackets blk_document_brackets;
+
+typedef struct blk_document_brackets_options {
+    uint32_t size;         // sizeof(blk_document_brackets_options)
+    uint32_t brackets_max; // Zero is one for each 10 bytes of room, and 1,000.
+    blk_allocator allocator;
+    // The ones in strings and comments are not brackets, and the language is the one of the
+    // colours. They live longer, and only one object reads them. Or NULL.
+    blk_document_colours *colours;
+    const blk_languages *languages; // Without colours. They live longer.
+    blk_document *document;         // It lives longer.
+    uint32_t language;              // Without colours. Or BLK_LANGUAGE_UNKNOWN: it has none.
+    uint32_t reserved;
+} blk_document_brackets_options;
+
+// **Allocates**, once, up to 12 bytes for each one of `brackets_max`. BLK_BUSY if the colours have
+// others, and BLK_LIMIT_REACHED if too many objects follow the document.
+blk_result blk_document_brackets_create(
+    const blk_document_brackets_options *options, blk_document_brackets **brackets);
+
+// The editors that use them leave them first.
+void blk_document_brackets_destroy(blk_document_brackets *brackets);
+
+// Reads up to `lines` lines more. 1 when there is nothing left to read. It is called after each
+// change of the text and after `blk_document_colours_run`, and a first time before the colours: a
+// line without them is read much faster, and then its colours correct it.
+uint32_t blk_document_brackets_run(blk_document_brackets *brackets, uint32_t lines);
+
+typedef struct blk_document_brackets_info {
+    uint32_t size;        // sizeof(blk_document_brackets_info)
+    uint32_t lines_known; // The brackets of these lines, the first ones, are known.
+    uint64_t version;     // It goes up when some bracket or some pair may be another one.
+    uint32_t is_full;     // 1 if the ones of the next lines have no room.
+    uint32_t reserved;
+} blk_document_brackets_info;
+
+blk_result blk_document_brackets_info_get(
+    const blk_document_brackets *brackets, blk_document_brackets_info *info);
+
+typedef struct blk_bracket_pair {
+    blk_range open;
+    blk_range close;     // Empty, at `end`, if nothing closes it.
+    uint64_t end;        // Where the pair ends: with no closing one, with the pair around it.
+    uint32_t level;      // How many pairs are around it.
+    uint32_t level_same; // How many of those open with the same text.
+    uint32_t is_closed;
+    uint32_t reserved;
+} blk_bracket_pair;
+
+#define BLK_BRACKET_BESIDE 0U    // `matchBracket`: one of its brackets is at the place.
+#define BLK_BRACKET_ENCLOSING 1U // `findEnclosingBrackets`: the closest closed one around it.
+#define BLK_BRACKET_AROUND 2U    // The closest one around it, also if nothing closes it.
+
+// A pair of a place. BLK_NOTHING_TO_DO if there is none in the lines that are known.
+blk_result blk_document_brackets_pair(
+    blk_document_brackets *brackets, uint32_t how, uint64_t place, blk_bracket_pair *pair);
+
+// The bracket of the text after a place, or before it if `is_back`. As the one above.
+blk_result blk_document_brackets_next(
+    blk_document_brackets *brackets, uint64_t place, uint32_t is_back, blk_range *bracket);
+
+// The brackets of its document that an editor uses, or NULL for none. Its `tabSize` is the one of
+// their guides. NULL before they are destroyed.
+blk_result blk_editor_brackets_set(blk_editor *editor, blk_document_brackets *brackets);
 
 // Decorations -------------------------------------------------------------------------------------
 
@@ -1211,6 +1288,28 @@ blk_result blk_view_settings_set(blk_view *view, const blk_view_settings *settin
 
 // The decorations of its document that it paints, or NULL for none.
 blk_result blk_view_decorations_set(blk_view *view, blk_decorations *decorations);
+
+#define BLK_BRACKETS_SHOW_NEVER 0U  // `matchBrackets`.
+#define BLK_BRACKETS_SHOW_NEAR 1U   // The pair of the bracket beside a cursor.
+#define BLK_BRACKETS_SHOW_ALWAYS 2U // Without one, also the pair around it.
+
+// How the brackets of the editor are painted.
+typedef struct blk_bracket_looks {
+    uint32_t size;  // sizeof(blk_bracket_looks)
+    uint32_t shows; // BLK_BRACKETS_SHOW_..., only while the editor has the focus.
+    // Of both brackets of those pairs. If it paints the ruler, only the ones beside a cursor do.
+    blk_decoration match;
+    // `bracketPairColorization`: the letters of a pair have the look `look_first` plus how many
+    // pairs are around it, and after `looks_count` it starts again. Zero looks for none.
+    uint32_t look_first;
+    uint32_t looks_count;
+    uint32_t look_unexpected; // Of one without its pair, if there are looks.
+    int32_t order;            // As the one of a decoration.
+    uint32_t is_by_kind;      // `independentColorPoolPerBracketType`.
+} blk_bracket_looks;
+
+// The looks of the brackets of `blk_editor_brackets_set`, or NULL for none.
+blk_result blk_view_brackets_set(blk_view *view, const blk_bracket_looks *looks);
 
 typedef struct blk_view_info {
     uint32_t size;                 // sizeof(blk_view_info)
@@ -1531,8 +1630,8 @@ typedef struct blk_ruler_mark {
 // BLK_PAINT_RULER are, the ones that are painted first at the start. A mark has `height_min` pixels
 // at least, which is not zero. Copies as many as fit, and answers how many there are. It changes
 // with the decorations and with the height of everything.
-uint32_t blk_view_ruler(const blk_view *view, uint32_t height, uint32_t height_min,
-    blk_ruler_mark *marks, uint32_t marks_max);
+uint32_t blk_view_ruler(blk_view *view, uint32_t height, uint32_t height_min, blk_ruler_mark *marks,
+    uint32_t marks_max);
 
 // How many glyphs are side by side in the margin of some line, one at least, and in `always` a bit
 // for each lane that every line has.

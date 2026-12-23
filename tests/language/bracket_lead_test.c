@@ -111,8 +111,49 @@ static void only_the_ends_are_read(void) {
     bracket_world_close(&self);
 }
 
+// An edit of blanks changes no bracket, and the nodes forget what they knew of its lines.
+static void blanks_change_the_least(void) {
+    static const char line_text[] = "      (a)\n";
+    static char text[20001];
+    for (uint32_t at = 0; at < 20000U; at += 1) text[at] = line_text[at % 10U];
+    bracket_world_open(&self, text, 8000);
+    TEST_CHECK(bracket_world_run(&self));
+    lead_check(0, 1999);
+    for (uint32_t round = 0; round < 40U; round += 1) {
+        const uint32_t at = 10000U + (round * 990U % 9000U);
+        const uint64_t version = self.pairs.version;
+        app_edit(self.document, at, at + 5U, "");
+        if (round % 2U == 0) TEST_CHECK(bracket_world_run(&self));
+        bk_bracket_pairs_ready(&self.pairs);
+        lead_check(0, 1999);
+        app_edit(self.document, at, at, "     ");
+        if (round % 2U == 0) TEST_CHECK(bracket_world_run(&self));
+        bk_bracket_pairs_ready(&self.pairs);
+        lead_check(0, 1999);
+        TEST_CHECK(self.pairs.version == version);
+    }
+    bracket_world_close(&self);
+}
+
+// The same after the last bracket that is known, before the next one is read.
+static void blanks_after_the_last_bracket(void) {
+    bracket_world_open(&self, "        (\n      a\n      a\n      a\n      )\n      a", 100);
+    uint32_t lines = 3;
+    TEST_CHECK(!bk_bracket_pairs_run(&self.pairs, &lines));
+    TEST_CHECK(self.pairs.lines_known == 3U);
+    lead_check(0, 2);
+    app_edit(self.document, 10, 14, "");
+    bk_bracket_pairs_ready(&self.pairs);
+    lead_check(0, 2);
+    TEST_CHECK(bracket_world_run(&self));
+    lead_check(0, 5);
+    TEST_CHECK(lead_of(1, 4) == 2U);
+    bracket_world_close(&self);
+}
+
 int main(void) {
     const test_case cases[] = {TEST_CASE(spaces_and_tabs), TEST_CASE(every_range_as_line_by_line),
-        TEST_CASE(only_the_ends_are_read)};
+        TEST_CASE(only_the_ends_are_read), TEST_CASE(blanks_change_the_least),
+        TEST_CASE(blanks_after_the_last_bracket)};
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

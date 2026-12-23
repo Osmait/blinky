@@ -46,6 +46,8 @@ typedef struct bk_bracket_pairs {
     uint32_t fresh_line;
     uint64_t fresh_epoch;
     uint64_t fresh_version;
+    // It goes up when some bracket, or its pair, may be another one. Not when they only move.
+    uint64_t version;
     uint8_t *line;
     bk_brackets_index index; // For `bk_brackets_index_set` of each editor.
     bk_colours_listener listener;

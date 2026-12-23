@@ -68,6 +68,10 @@ typedef struct model {
     uint32_t size;
     model_bracket list[MODEL_TEXT_MAX];
     uint32_t count;
+    // What the brackets were when somebody looked at them last.
+    uint64_t version;
+    uint32_t version_hash;
+    bool has_version;
 } model;
 
 typedef struct source {
@@ -122,6 +126,7 @@ static bk_languages *model_languages(void) {
 }
 
 static void model_open(model *self, source *from) {
+    self->has_version = false;
     self->memory = (app_memory){.allocations = 0};
     self->languages = model_languages();
     self->document = app_document(&self->memory, "", MODEL_TEXT_MAX * 4U);
@@ -681,6 +686,27 @@ static void model_check_items(const model *self) {
     TEST_CHECK(index == self->count);
 }
 
+static uint32_t model_mix(uint32_t hash, uint32_t value) {
+    return (hash ^ value) * 16777619U;
+}
+
+// With the same version, there are the same brackets with the same pairs, wherever they are.
+static void model_check_version(model *self) {
+    uint32_t hash = model_mix(2166136261U, self->count);
+    hash = model_mix(hash, bk_bracket_pairs_is_complete(&self->pairs) ? 1U : 0U);
+    for (uint32_t index = 0; index < self->count; index += 1) {
+        const model_bracket *own = &self->list[index];
+        hash = model_mix(hash, own->at.kind);
+        hash = model_mix(hash, own->other);
+        hash = model_mix(hash, own->is_close ? 1U : 0U);
+    }
+    const uint64_t version = self->pairs.version;
+    if (self->has_version && version == self->version) TEST_CHECK(hash == self->version_hash);
+    self->version = version;
+    self->version_hash = hash;
+    self->has_version = true;
+}
+
 // Everything is known: each question has the answer of the model.
 static void model_check(model *self, source *from) {
     if (self->tokens.version != self->document->version) model_told(self, from);
@@ -697,6 +723,7 @@ static void model_check(model *self, source *from) {
     model_parse(self);
     bk_bracket_pairs_ready(&self->pairs);
     model_check_items(self);
+    model_check_version(self);
     if (!is_complete) return;
     for (uint32_t question = 0; question < 3U; question += 1) {
         const uint32_t start = source_place(from, self->size + 1U);

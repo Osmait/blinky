@@ -61,6 +61,24 @@ static uint32_t found_starts(const bk_layers *layers, bk_mark_range range, uint3
     return starts;
 }
 
+static void ranges_without_marks(void) {
+    layers_open();
+    static const bk_mark_range ranges[] = {{0, 1}, {2, 3}, {6, 9}};
+    const bk_layers layers = {.decorations = &decorations,
+        .layers = {{.ranges = ranges,
+                       .ranges_count = 3,
+                       .left_out = BK_LAYERS_NO_MARK,
+                       .look = {.look = 2, .paint = BK_PAINT_BACK}},
+            {.range = {.start = 3, .end = 5}, .look = {.look = 3, .paint = BK_PAINT_BACK}}},
+        .count = 2};
+    const bk_mark_range all = {.start = 0, .end = 10};
+    TEST_CHECK(found_starts(&layers, all, BK_PAINT_BACK) == 80263);
+    TEST_CHECK(found_starts(&layers, (bk_mark_range){.start = 1, .end = 3}, BK_PAINT_BACK) == 23);
+    TEST_CHECK(found_starts(&layers, (bk_mark_range){.start = 9, .end = 9}, BK_PAINT_BACK) == 86);
+    TEST_CHECK(found_starts(&layers, all, BK_PAINT_RULER) == 0);
+    layers_close();
+}
+
 static void one_after_another(void) {
     layers_open();
     const bk_mark_range all = {.start = 0, .end = 10};
@@ -131,6 +149,7 @@ static void whole_lines(void) {
 
 int main(void) {
     static const test_case cases[] = {
+        TEST_CASE(ranges_without_marks),
         TEST_CASE(one_after_another),
         TEST_CASE(without_decorations),
         TEST_CASE(some_are_left_out),

@@ -161,7 +161,7 @@
 		{"name":"linkedEditing","phase":"2b","state":"ported","here":"include/blinky.h","tests":"api_editor_test, cursor_replay"},
 		{"name":"links","phase":"4","state":"pending"},
 		{"name":"markdownImages","phase":"-","state":"app"},
-		{"name":"matchBrackets","phase":"4","state":"ported","here":"src/language/bracket_match.h","tests":"bracket_match_test, brackets_replay"},
+		{"name":"matchBrackets","phase":"4","state":"ported","here":"src/language/bracket_match.h","tests":"bracket_match_test, brackets_replay, api_view_brackets_test"},
 		{"name":"minimap","phase":"-","state":"app"},
 		{"name":"mouseStyle","phase":"-","state":"app"},
 		{"name":"mouseWheelScrollSensitivity","phase":"-","state":"app"},

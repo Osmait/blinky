@@ -29,6 +29,7 @@
 #define PAIRS_USUAL_BYTES 10U
 #define PAIRS_USUAL_MORE 1000U
 #define PAIRS_STEP_LINES 256U  // That go into the tree at once.
+#define PAIRS_SAME_LINES 16U   // Of an edit, that are compared before they are read again.
 #define PAIRS_LEAD_BYTES 2048U // Of lines without brackets. Less than what a gap can be.
 
 uint32_t bk_bracket_pairs_usual(uint64_t text_bytes) {
@@ -79,6 +80,7 @@ static void pairs_forget(bk_bracket_pairs *pairs, const bk_reader *reader, uint3
     BK_ASSERT(line <= pairs->lines_known);
     bk_bracket_tree_cut(&pairs->tree, pairs_key(reader, line, pairs->lines));
     pairs->tree.is_cut = false;
+    pairs->version += 1;
     pairs->lines_known = line;
     pairs->lead_tail = line == 0 ? BK_BRACKET_LEAD_NONE : BK_BRACKET_LEAD_UNKNOWN;
     uint32_t count = 0;
@@ -212,6 +214,26 @@ static bool pairs_is_same(
     return pairs_path_kind(&scan, &key) == BK_BRACKET_NONE || key > bytes.end;
 }
 
+// After an edit: whether its lines have the brackets that the tree has there, which moved with the
+// text. Most letters are no bracket.
+static bool pairs_are_same(bk_bracket_pairs *pairs, bk_bracket_lines lines) {
+    BK_ASSERT(lines.first <= lines.last);
+    BK_ASSERT(lines.last < pairs->lines_known);
+    if (lines.last - lines.first >= PAIRS_SAME_LINES) return false;
+    for (uint32_t line = lines.first; line <= lines.last; line += 1) {
+        uint32_t count = 0;
+        const bk_token *tokens = pairs_tokens(pairs, line, &count);
+        if (!pairs_is_same(pairs, line, tokens, count)) return false;
+    }
+    // Only their indentation may be another one.
+    const bk_reader reader = pairs_reader(pairs);
+    const uint32_t key = pairs_key(&reader, lines.first, pairs->lines);
+    const uint32_t end = pairs_key(&reader, lines.last + 1U, pairs->lines);
+    if (end > pairs->tree.size) pairs->lead_tail = BK_BRACKET_LEAD_UNKNOWN;
+    bk_bracket_tree_forget_leads(&pairs->tree, key, end);
+    return true;
+}
+
 // Reads some known lines again, with `given` tokens if there are any.
 static void pairs_read(
     bk_bracket_pairs *pairs, bk_bracket_lines lines, const bk_token *given, uint32_t given_count) {
@@ -220,6 +242,7 @@ static void pairs_read(
     const bk_reader reader = pairs_reader(pairs);
     const uint32_t key = pairs_key(&reader, lines.first, pairs->lines);
     const uint32_t end = pairs_key(&reader, lines.last + 1U, pairs->lines);
+    pairs->version += 1;
     // Nobody looks at their indentation here: the tree forgets it.
     pairs_scan scan = {.pairs = pairs, .reader = &reader, .lead = BK_BRACKET_LEAD_UNKNOWN};
     if (end > pairs->tree.size) pairs->lead_tail = BK_BRACKET_LEAD_UNKNOWN;
@@ -251,6 +274,7 @@ static void pairs_append(
     const bk_reader reader = pairs_reader(pairs);
     const uint32_t first = pairs->lines_known;
     const uint32_t key = pairs_key(&reader, first, pairs->lines);
+    pairs->version += 1;
     pairs_scan scan = {.pairs = pairs, .reader = &reader, .lead = pairs->lead_tail};
     scan.edit = bk_bracket_tree_begin(&pairs->tree, key, key);
     bk_line_bytes bytes = bk_reader_line(&reader, (bk_line){first});
@@ -355,6 +379,17 @@ static void pairs_leave(
     (void)moves_all; // Brackets are where the text says, and never at a side of it.
 }
 
+// Whether the tree has some bracket with a key from one on and before another.
+static bool pairs_has_some(bk_bracket_pairs *pairs, uint32_t key_first, uint32_t key_end) {
+    BK_ASSERT(key_first > 0);
+    BK_ASSERT(key_first <= key_end);
+    if (key_first == key_end) return false;
+    pairs_scan scan = {.pairs = pairs, .is_comparing = true};
+    scan.path = bk_bracket_tree_seek(&pairs->tree, key_first);
+    uint32_t key = 0;
+    return pairs_path_kind(&scan, &key) != BK_BRACKET_NONE && key < key_end;
+}
+
 static void pairs_follow(void *context, const bk_reader *reader, const bk_change *change) {
     bk_bracket_pairs *pairs = context;
     const uint32_t start = change->start.of[BK_SUM_BREAKS];
@@ -375,6 +410,8 @@ static void pairs_follow(void *context, const bk_reader *reader, const bk_change
     pairs->lines_known = pairs->lines_known - end_old + end_new;
     pairs_pending_move(pairs, start, end_old, end_new);
     const uint32_t byte = change->start.of[BK_SUM_BYTES];
+    if (pairs_has_some(pairs, byte + 1U, change->end_old.of[BK_SUM_BYTES] + 1U))
+        pairs->version += 1;
     bk_bracket_edit edit = bk_bracket_tree_begin(
         &pairs->tree, byte + 1U, change->end_old.of[BK_SUM_BYTES] + 1U);
     const bool has_room = bk_bracket_tree_end(&edit, change->end_new.of[BK_SUM_BYTES] + 1U);
@@ -420,6 +457,7 @@ void bk_bracket_pairs_reset(bk_bracket_pairs *pairs, uint32_t language, const bk
     pairs->lines = bk_line_count(&reader);
     pairs->lines_known = 0;
     pairs->is_full = false;
+    pairs->version += 1;
     pairs->lead_tail = BK_BRACKET_LEAD_NONE;
     pairs->pending_count = 0;
     pairs->fresh_line = BK_INDEX_NONE;
@@ -485,7 +523,8 @@ static void pairs_freshen(bk_bracket_pairs *pairs) {
     pairs->fresh_line = line;
     pairs->fresh_epoch = colours->epoch;
     pairs->fresh_version = colours->version;
-    pairs_read(pairs, (bk_bracket_lines){.first = line, .last = line}, NULL, 0);
+    const bk_bracket_lines lines = {.first = line, .last = line};
+    if (!pairs_are_same(pairs, lines)) pairs_read(pairs, lines, NULL, 0);
 }
 
 // Given tokens are of one version of the text. After an edit, its lines are plain and go on waiting
@@ -510,7 +549,7 @@ void bk_bracket_pairs_ready(bk_bracket_pairs *pairs) {
         if (index > pairs->pending_count) continue;
         const bk_bracket_lines lines = pairs->pending[index - 1U];
         if (is_told) pairs->pending_count = index - 1U;
-        pairs_read(pairs, lines, NULL, 0);
+        if (!pairs_are_same(pairs, lines)) pairs_read(pairs, lines, NULL, 0);
     }
     pairs_freshen(pairs);
 }

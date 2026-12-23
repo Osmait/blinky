@@ -16,6 +16,7 @@
 #include "edit/colours.h"
 #include "edit/cursor.h"
 #include "text/marks.h"
+#include "view/bracket_looks.h"
 #include "view/decorations.h"
 #include "view/layers.h"
 #include "view/line_rows.h"
@@ -94,6 +95,7 @@ typedef struct bk_frame_source {
     uint32_t layers_count;  // Up to `BK_LAYERS_MAX`.
     uint32_t selections_count;
     bk_colours *colours;
+    const bk_bracket_looks *brackets; // Or NULL.
     const bk_selection *selections;
     // Of each selection: on which side of a cut or of a hint its cursor is, as
     // `bk_projection_aside`. With zero, or without them, `affinity` says it.
@@ -106,9 +108,11 @@ typedef struct bk_frame_memory {
     uint32_t line;
     uint32_t row_in_line;
     uint32_t joined;
-    uint32_t state;  // Of the colours before its line.
-    bool is_dirty;   // Its text changed.
-    bool is_painted; // It has the colours of its state.
+    uint32_t state;            // Of the colours before its line.
+    uint64_t brackets;         // `bk_bracket_seen_number`, or zero.
+    uint64_t brackets_version; // Of them all, when that was found.
+    bool is_dirty;             // Its text changed.
+    bool is_painted;           // It has the colours of its state.
     bool has_selection;
 } bk_frame_memory;
 
@@ -121,10 +125,13 @@ typedef struct bk_frames {
     bk_row_tokens tokens;
     bk_row_range *selected; // Of the row that is being made.
     uint32_t *seen;         // The selections that some row may have.
-    uint32_t current;       // The frame that the app has.
-    uint64_t stamps;        // The last one given.
-    uint64_t version;       // Of the projection, when the current frame was made.
-    uint64_t epoch;         // Of the colours.
+    bk_bracket_seen brackets;
+    uint64_t brackets_version;      // Before the frame that is being made.
+    bk_bracket_looks bracket_looks; // Of the current frame.
+    uint32_t current;               // The frame that the app has.
+    uint64_t stamps;                // The last one given.
+    uint64_t version;               // Of the projection, when the current frame was made.
+    uint64_t epoch;                 // Of the colours.
     const bk_colours *colours;
     bool is_stale; // No row may be used again.
 } bk_frames;

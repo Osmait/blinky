@@ -390,6 +390,6 @@ uint32_t bk_api_finding_layers(
     count += 1;
     layers[count] = (bk_layer){.range = range, .look = self->looks.current};
     count += 1;
-    BK_ASSERT(count == BK_LAYERS_MAX);
+    BK_ASSERT(count == API_FINDING_LAYERS_MAX);
     return count;
 }

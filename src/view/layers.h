@@ -9,15 +9,17 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-#define BK_LAYERS_MAX 4U
+#define BK_LAYERS_MAX 6U
 #define BK_LAYERS_NO_MARK UINT32_MAX
 
-/// Marks with one look, or only one range if there are none.
+/// Marks with one look, or some ranges, or only one range if there are none of both.
 typedef struct bk_layer {
-    const bk_marks *marks; // Or NULL.
-    bk_mark_range range;   // Without marks.
-    uint32_t left_out;     // The index of a mark that another layer has, or `BK_LAYERS_NO_MARK`.
-    bk_decoration look;    // It paints nothing if `paint` is zero.
+    const bk_marks *marks;       // Or NULL.
+    const bk_mark_range *ranges; // Without marks, by their start. All are looked at. Or NULL.
+    uint32_t ranges_count;
+    bk_mark_range range; // Without them.
+    uint32_t left_out;   // The index of a mark that another layer has, or `BK_LAYERS_NO_MARK`.
+    bk_decoration look;  // It paints nothing if `paint` is zero.
 } bk_layer;
 
 typedef struct bk_layers {
@@ -33,7 +35,8 @@ typedef struct bk_layers_walk {
     // The decorations are zero, and the first layer is one. The ones of each go by where they
     // start.
     uint32_t layer;
-    bool is_open; // The search of `layer` has started.
+    bool is_open;  // The search of `layer` has started.
+    uint32_t next; // Of the ranges of a layer.
     bk_decorations_walk decorations;
     bk_marks_walk marks;
 } bk_layers_walk;

@@ -409,6 +409,7 @@ static api_view *view_layout(bk_arena *arena, const view_limits *limits) {
     self->widths = widths;
     self->decorations = NULL;
     self->finding = NULL;
+    self->bracket_looks = (blk_bracket_looks){.shows = BLK_BRACKETS_SHOW_NEVER};
     self->wanted = (api_wanted){.what = BK_REVEAL_NOTHING};
     self->selections = selections;
     self->asides = asides;
@@ -500,12 +501,13 @@ void blk_view_finding_set(blk_view *view, blk_finding *finding) {
     BK_ASSERT(self->projection.document != NULL);
 }
 
-bk_layers bk_api_view_layers(const api_view *self) {
+bk_layers bk_api_view_layers(api_view *self) {
     bk_layers layers = {.decorations = self->decorations, .filter = self->frames.options.filter};
     BK_ASSERT(self->editor != NULL);
     if (self->finding != NULL) {
         layers.count = bk_api_finding_layers(self->finding, self->editor, layers.layers);
     }
+    layers.count += bk_api_view_bracket_layers(self, &layers.layers[layers.count]);
     BK_ASSERT(layers.count <= BK_LAYERS_MAX);
     return layers;
 }

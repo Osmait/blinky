@@ -151,6 +151,57 @@ static void given_tokens_wait_for_the_app(void) {
     bracket_world_close(&self);
 }
 
+static uint64_t version_after(uint32_t start, uint32_t end, const char *text) {
+    app_edit(self.document, start, end, text);
+    TEST_CHECK(bracket_world_run(&self));
+    return self.pairs.version;
+}
+
+// Whoever paints the brackets looks at them again only if one of them may be another one.
+static void the_version_is_of_the_brackets(void) {
+    bracket_world_open(&self, "f(a);\n{ b }\n", 100);
+    TEST_CHECK(bracket_world_run(&self));
+    const uint64_t first = self.pairs.version;
+    TEST_CHECK(version_after(2, 2, "xyz") == first);
+    TEST_CHECK(version_after(2, 5, "") == first);
+    TEST_CHECK(version_after(0, 0, "\n\n  ") == first);
+    TEST_CHECK(version_after(0, 4, "") == first);
+    const uint64_t added = version_after(2, 2, "(");
+    TEST_CHECK(added > first);
+    const uint64_t gone = version_after(2, 3, "");
+    TEST_CHECK(gone > added);
+    // The colours take one out of the brackets, and give it back.
+    const uint64_t comment = version_after(0, 0, "//");
+    TEST_CHECK(comment > gone);
+    TEST_CHECK(version_after(0, 2, "") > comment);
+    TEST_CHECK(bracket_world_count(&self) == 4U);
+    bracket_world_close(&self);
+}
+
+// Also when some lines come or go, before anybody reads others.
+static void the_version_is_of_the_known_lines(void) {
+    bracket_world_open(&self, many_lines(), 3000);
+    uint32_t lines = 300;
+    TEST_CHECK(!bk_bracket_pairs_run(&self.pairs, &lines));
+    uint64_t version = self.pairs.version;
+    // A letter in a line that is known, with the state of the colours known only up to there.
+    app_edit(self.document, 500, 500, "x");
+    bk_bracket_pairs_ready(&self.pairs);
+    TEST_CHECK(self.pairs.version == version);
+    lines = 100;
+    TEST_CHECK(!bk_bracket_pairs_run(&self.pairs, &lines));
+    TEST_CHECK(self.pairs.version > version);
+    version = self.pairs.version;
+    // From a known line to one that is not.
+    app_edit(self.document, 1001, 4001, "");
+    TEST_CHECK(self.pairs.lines_known == 200U);
+    TEST_CHECK(self.pairs.version > version);
+    version = self.pairs.version;
+    bk_bracket_pairs_reset(&self.pairs, BK_INDEX_NONE, &self.editor.tokens);
+    TEST_CHECK(self.pairs.version > version);
+    bracket_world_close(&self);
+}
+
 static void a_document_has_so_many_followers(void) {
     bracket_world_open(&self, "()", 100);
     static bk_bracket_pairs more[BK_FOLLOWERS_MAX];
@@ -180,6 +231,8 @@ int main(void) {
         TEST_CASE(many_changes_before_a_question),
         TEST_CASE(another_language_or_none),
         TEST_CASE(given_tokens_wait_for_the_app),
+        TEST_CASE(the_version_is_of_the_brackets),
+        TEST_CASE(the_version_is_of_the_known_lines),
         TEST_CASE(a_document_has_so_many_followers),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));

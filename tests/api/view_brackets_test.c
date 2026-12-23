@@ -1,0 +1,144 @@
+// How a view paints the brackets of its editor, as an app sees it.
+#define BLK_UNSTABLE
+#include "blinky.h"
+
+#include "api/brackets_world.h"
+#include "api/view_world.h"
+#include "test.h"
+
+#include <stddef.h>
+#include <stdint.h>
+
+#define LOOK_FIRST 40U
+#define LOOK_UNEXPECTED 77U
+#define LOOK_MATCH 90U
+
+static blk_bracket_looks looks_usual(void) {
+    return (blk_bracket_looks){.size = sizeof(blk_bracket_looks),
+        .shows = BLK_BRACKETS_SHOW_ALWAYS,
+        .match = {.look = LOOK_MATCH, .paint = BLK_PAINT_BACK | BLK_PAINT_RULER},
+        .look_first = LOOK_FIRST,
+        .looks_count = 3,
+        .look_unexpected = LOOK_UNEXPECTED};
+}
+
+// The look of the letters of a row at a byte, or zero.
+static uint32_t look_at(const blk_frame *frame, uint32_t row, uint32_t at) {
+    TEST_CHECK(row < frame->rows_count);
+    const blk_frame_row *own = &frame->rows[row];
+    for (uint32_t index = 0; index < own->pieces_count; index += 1) {
+        const blk_row_piece *piece = &frame->pieces[own->pieces + index];
+        if (at < piece->range.start || at >= piece->range.end) continue;
+        TEST_CHECK(piece->looks_count <= 1);
+        return piece->looks_count == 0 ? 0 : frame->looks[piece->looks];
+    }
+    return 0;
+}
+
+// The places of the row where a pair is shown, as the digits of a number.
+static uint32_t shown_at(const blk_frame *frame, uint32_t row) {
+    TEST_CHECK(row < frame->rows_count);
+    const blk_frame_row *own = &frame->rows[row];
+    uint32_t places = 0;
+    for (uint32_t index = 0; index < own->decorations_count; index += 1) {
+        const blk_row_decoration *one = &frame->decorations[own->decorations + index];
+        if (one->decoration.look != LOOK_MATCH) continue;
+        TEST_CHECK(one->range.end == one->range.start + 1U && one->range.start < 10U);
+        places = (places * 10U) + one->range.start;
+    }
+    return places;
+}
+
+static void how_they_are_painted(void) {
+    static brackets_world self;
+    self = (brackets_world){.brackets = NULL};
+    brackets_world_open(&self, "([{(\n))");
+    blk_frame frame = view_world_frame(&self.world);
+    TEST_CHECK(look_at(&frame, 0, 0) == 0);
+    blk_bracket_looks looks = looks_usual();
+    TEST_CHECK(blk_view_brackets_set(self.world.view, &looks) == BLK_OK);
+    frame = view_world_frame(&self.world);
+    TEST_CHECK(look_at(&frame, 0, 3) == LOOK_FIRST); // The fourth one starts again.
+    TEST_CHECK(look_at(&frame, 1, 0) == LOOK_FIRST);
+    const uint32_t outer = look_at(&frame, 1, 1);
+    TEST_CHECK(outer == look_at(&frame, 0, 0));
+    // One more in the first line changes the ones of the second one.
+    view_world_cursor(&self.world, 0);
+    TEST_CHECK(view_world_run(&self.world, BLK_DO_TYPE, "x(") == BLK_OK);
+    brackets_world_run(&self);
+    frame = view_world_frame(&self.world);
+    TEST_CHECK(look_at(&frame, 1, 0) == LOOK_FIRST + 1U);
+    looks.looks_count = 0;
+    TEST_CHECK(blk_view_brackets_set(self.world.view, &looks) == BLK_OK);
+    frame = view_world_frame(&self.world);
+    TEST_CHECK(look_at(&frame, 1, 0) == 0);
+    brackets_world_close(&self);
+}
+
+static void looks_that_are_wrong(void) {
+    static brackets_world self;
+    self = (brackets_world){.brackets = NULL};
+    brackets_world_open(&self, "()");
+    const blk_bracket_looks good = looks_usual();
+    blk_bracket_looks looks = good;
+    looks.size -= 1U;
+    TEST_CHECK(blk_view_brackets_set(self.world.view, &looks) == BLK_INVALID);
+    looks = good;
+    looks.shows = BLK_BRACKETS_SHOW_ALWAYS + 1U;
+    TEST_CHECK(blk_view_brackets_set(self.world.view, &looks) == BLK_INVALID);
+    looks = good;
+    looks.is_by_kind = 2;
+    TEST_CHECK(blk_view_brackets_set(self.world.view, &looks) == BLK_INVALID);
+    looks = good;
+    looks.look_first = UINT32_MAX - 1U;
+    TEST_CHECK(blk_view_brackets_set(self.world.view, &looks) == BLK_INVALID);
+    looks = good;
+    looks.match.paint |= BLK_PAINT_GLYPH;
+    TEST_CHECK(blk_view_brackets_set(self.world.view, &looks) == BLK_INVALID);
+    TEST_CHECK(blk_view_brackets_set(self.world.view, NULL) == BLK_OK);
+    brackets_world_close(&self);
+}
+
+static void the_pair_that_is_shown(void) {
+    static brackets_world self;
+    self = (brackets_world){.brackets = NULL};
+    brackets_world_open(&self, "(a[b]c)");
+    blk_bracket_looks looks = looks_usual();
+    looks.looks_count = 0;
+    blk_view *view = self.world.view;
+    TEST_CHECK(blk_view_brackets_set(view, &looks) == BLK_OK);
+    view_world_cursor(&self.world, 2);
+    blk_frame frame = view_world_frame(&self.world);
+    TEST_CHECK(shown_at(&frame, 0) == 24);
+    blk_ruler_mark marks[4];
+    TEST_CHECK(blk_view_ruler(view, 100, 2, marks, 4) >= 1);
+    // With no bracket beside the cursor it is the pair around it, which is not in the ruler.
+    TEST_CHECK(view_world_run(&self.world, BLK_DO_TYPE, "xy") == BLK_OK);
+    brackets_world_run(&self);
+    view_world_cursor(&self.world, 3);
+    frame = view_world_frame(&self.world);
+    TEST_CHECK(shown_at(&frame, 0) == 8);
+    TEST_CHECK(blk_view_ruler(view, 100, 2, marks, 4) == 0);
+    looks.shows = BLK_BRACKETS_SHOW_NEAR;
+    TEST_CHECK(blk_view_brackets_set(view, &looks) == BLK_OK);
+    frame = view_world_frame(&self.world);
+    TEST_CHECK(shown_at(&frame, 0) == 0);
+    // Two cursors beside the same pair show it once, and without the focus nothing is.
+    const blk_selection two[] = {{.anchor = 4, .cursor = 4}, {.anchor = 7, .cursor = 7}};
+    TEST_CHECK(blk_editor_select(self.world.editor, two, 2, NULL) == BLK_OK);
+    frame = view_world_frame(&self.world);
+    TEST_CHECK(shown_at(&frame, 0) == 46);
+    blk_editor_focus_set(self.world.editor, 0);
+    frame = view_world_frame(&self.world);
+    TEST_CHECK(shown_at(&frame, 0) == 0);
+    brackets_world_close(&self);
+}
+
+int main(void) {
+    static const test_case cases[] = {
+        TEST_CASE(how_they_are_painted),
+        TEST_CASE(looks_that_are_wrong),
+        TEST_CASE(the_pair_that_is_shown),
+    };
+    return test_run(cases, sizeof(cases) / sizeof(cases[0]));
+}

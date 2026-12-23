@@ -18,6 +18,9 @@ Under `BLK_UNSTABLE` too.
 - The cursors of an editor with a view go by its rows, and a page is what is seen.
 - `blk_finding`: the box of find and replace, with patterns of JavaScript, as the one of Monaco. It works a part in each
   call, one box goes from one editor to another, and a view paints its matches without a copy.
+- `blk_document_brackets`: the brackets of a document and their pairs. An editor with them never reads the text from its
+  start to find one, and has the commands to jump, select and remove. A view paints each pair by how deep it is, and
+  the pair of the cursor.
 - `examples/terminal.c` shows wrapped lines, over a view. `examples/window/` is a window with a real font, over gpuzi.
 
 Fixed:

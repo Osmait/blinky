@@ -28,6 +28,16 @@ static bool layer_is_seen(const bk_layers *layers, const bk_layer *layer, uint32
 static bool layer_next(const bk_layer *layer, bk_layers_walk *walk, bk_mark_range *range) {
     const bool is_first = !walk->is_open;
     walk->is_open = true;
+    if (layer->marks == NULL && layer->ranges != NULL) {
+        if (is_first) walk->next = 0;
+        while (walk->next < layer->ranges_count) {
+            *range = layer->ranges[walk->next];
+            BK_ASSERT(range->start <= range->end);
+            walk->next += 1;
+            if (range->start <= walk->range.end && range->end >= walk->range.start) return true;
+        }
+        return false;
+    }
     if (layer->marks == NULL) {
         BK_ASSERT(layer->range.start <= layer->range.end);
         *range = layer->range;

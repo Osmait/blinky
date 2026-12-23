@@ -441,7 +441,7 @@ const optionDone = Object.fromEntries(['folding', 'foldingImportsByDefault', 'fo
 	'unfoldOnClickAfterEndOfLine'].map(name => [name, ['src/language/folds.h', 'folds_test, folds_replay']]));
 optionDone.find = ['include/blinky.h', 'api_finding_test, finding_seed_test, finding_replay'];
 optionDone.bracketPairColorization = ['src/language/bracket_find.h', 'bracket_find_test, brackets_replay'];
-optionDone.matchBrackets = ['src/language/bracket_match.h', 'bracket_match_test, brackets_replay'];
+optionDone.matchBrackets = ['src/language/bracket_match.h', 'bracket_match_test, brackets_replay, api_view_brackets_test'];
 const optionDifferent = { wordSegmenterLocales: 'Words of languages without spaces: docs/DIVERGENCES.md' };
 const unknownOption = Object.values(phaseOfOption).flat().find(name => !options.includes(name));
 if (unknownOption) { throw new Error(`Monaco has no option ${unknownOption}`); }

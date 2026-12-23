@@ -9,8 +9,8 @@
 #include "base/assert.h"
 #include "base/memory.h"
 #include "base/result.h"
+#include "edit/brackets.h"
 #include "edit/closing.h"
-#include "edit/colours.h"
 #include "edit/cursor.h"
 #include "edit/editor.h"
 #include "edit/executor.h"
@@ -23,6 +23,8 @@
 #include "edit/snippets.h"
 #include "edit/tokens.h"
 #include "edit/word_at.h"
+#include "language/bracket_match.h"
+#include "language/bracket_pairs.h"
 #include "rules/grammar.h"
 #include "rules/language.h"
 #include "rules/lexer.h"
@@ -54,7 +56,7 @@
 #define TAB_SIZE_MAX 100U // As the option `tabSize` of Monaco.
 #define SETTINGS_ALL 16383U
 #define HOWS_ALL 32767U
-#define DO_LAST BLK_DO_UNUSUAL_BREAKS
+#define DO_LAST BLK_DO_BRACKET_REMOVE
 
 // The numbers of the app are the ones of the core.
 _Static_assert(BLK_DO_MOVE_TO == (uint32_t)BK_DO_MOVE_TO, "the same number");
@@ -71,6 +73,8 @@ _Static_assert(BLK_DO_ADD_NEXT_MATCH == (uint32_t)BK_DO_ADD_NEXT_MATCH, "the sam
 _Static_assert(BLK_DO_SELECT_MATCHES == (uint32_t)BK_DO_SELECT_MATCHES, "the same number");
 _Static_assert(BLK_DO_SNIPPET_LEAVE == (uint32_t)BK_DO_SNIPPET_LEAVE, "the same number");
 _Static_assert(BLK_DO_UNUSUAL_BREAKS == (uint32_t)BK_DO_UNUSUAL_BREAKS, "the same number");
+_Static_assert(BLK_DO_BRACKET_REMOVE - BLK_DO_BRACKET_JUMP == (uint32_t)BK_BRACKET_REMOVE,
+    "in the same order");
 _Static_assert(BLK_BLANKS_KEPT == (uint32_t)BK_BLANKS_KEPT, "the same number");
 _Static_assert(
     SNIPPET_FLAGS_ALL == 2U * BLK_SNIPPET_WITHOUT_TOKENS - 1U, "every way a snippet goes");
@@ -98,7 +102,8 @@ typedef struct api_editor {
     bk_link *links;           // One for each linked range.
     bk_name *texts;           // One for each cursor, for a paste.
     bk_snippet_edit *snippet_edits;
-    blk_view *view; // Or NULL.
+    blk_view *view;             // Or NULL.
+    bk_bracket_pairs *brackets; // Or NULL.
     uint32_t snippet_edits_max;
     uint32_t cursors_max;
     uint32_t page_asked; // Of its settings. Zero is the one of its view.
@@ -234,6 +239,7 @@ blk_result blk_editor_settings_set(blk_editor *editor, const blk_editor_settings
     bk_editor_settings_set(&self->editor, &inside);
     self->page_asked = settings->page_size;
     page_set(self);
+    if (self->brackets != NULL) bk_bracket_pairs_tab_size(self->brackets, inside.tab_size);
     if (self->view != NULL) bk_api_view_refresh(self->view);
     BK_ASSERT(self->editor.settings.tab_size > 0);
     return BLK_OK;
@@ -242,12 +248,14 @@ blk_result blk_editor_settings_set(blk_editor *editor, const blk_editor_settings
 bk_editor *bk_api_editor(blk_editor *editor) {
     api_editor *self = api_of(editor);
     BK_ASSERT(self->editor.document != NULL);
+    BK_ASSERT(self->cursors_max > 0);
     return &self->editor;
 }
 
 blk_view *bk_api_editor_view(blk_editor *editor) {
     const api_editor *self = api_of(editor);
     BK_ASSERT(self->editor.document != NULL);
+    BK_ASSERT(self->view != NULL || self->page_seen == 0);
     return self->view;
 }
 
@@ -268,6 +276,7 @@ static bool options_are_good(const blk_editor_options *options) {
     if (options->document == NULL) return false;
     if (options->cursors_max >= UINT32_MAX / 4U) return false;
     if (options->allocator.allocate == NULL || options->allocator.release == NULL) return false;
+    BK_ASSERT(options->allocator.allocate != NULL);
     return settings_are_good(&options->settings);
 }
 
@@ -325,6 +334,7 @@ static api_editor *api_layout(
     self->snippet_edits_max = snippet_edits_max;
     self->cursors_max = inside->cursors_max;
     self->view = NULL;
+    self->brackets = NULL;
     self->page_seen = 0;
     return self;
 }
@@ -382,12 +392,33 @@ blk_result blk_editor_language_set(
     return BLK_OK;
 }
 
+blk_result blk_editor_brackets_set(blk_editor *editor, blk_document_brackets *brackets) {
+    api_editor *self = api_of(editor);
+    bk_bracket_pairs *pairs = brackets == NULL ? NULL : bk_api_brackets(brackets);
+    if (pairs != NULL && pairs->document != self->editor.document) return BLK_INVALID;
+    self->brackets = pairs;
+    BK_ASSERT(pairs == NULL || pairs->tokens != NULL);
+    bk_brackets_index_set(&self->editor.brackets, pairs == NULL ? NULL : &pairs->index);
+    if (pairs != NULL) bk_bracket_pairs_tab_size(pairs, self->editor.settings.tab_size);
+    if (self->view != NULL) bk_api_view_forget(self->view);
+    BK_ASSERT((self->brackets == NULL) == (brackets == NULL));
+    return BLK_OK;
+}
+
+bk_bracket_pairs *bk_api_editor_brackets(blk_editor *editor) {
+    api_editor *self = api_of(editor);
+    BK_ASSERT(self->cursors_max > 0);
+    BK_ASSERT(self->brackets == NULL || self->brackets->document == self->editor.document);
+    return self->brackets;
+}
+
 void blk_editor_focus_set(blk_editor *editor, uint32_t has_focus) {
     api_editor *self = api_of(editor);
     BK_ASSERT(has_focus <= 1U);
     // An app has one focus: the one that find reads, and the one whose events end the occurrences.
     bk_editor_text_focus(&self->editor, has_focus != 0);
     bk_editor_focus(&self->editor, has_focus != 0);
+    BK_ASSERT(self->editor.has_focus == (has_focus != 0));
 }
 
 blk_result blk_editor_find_set(blk_editor *editor, const blk_find *find) {
@@ -602,12 +633,29 @@ static bool command_is_good(const blk_editor_command *command) {
     return true;
 }
 
+// One of the commands of the brackets, or one of the core.
+typedef struct command_asked {
+    const bk_do *command; // Or NULL.
+    bk_bracket_do brackets;
+} command_asked;
+
+static bk_done command_do(api_editor *self, const command_asked *asked) {
+    BK_ASSERT(asked->brackets <= BK_BRACKET_REMOVE);
+    if (asked->command != NULL) {
+        BK_ASSERT(asked->command->kind <= BK_DO_REPLACE_MATCHES);
+        return bk_editor_do(&self->editor, asked->command);
+    }
+    if (self->brackets == NULL) return (bk_done){.result = BK_NOTHING_TO_DO};
+    bk_bracket_match match = {.selections = self->selections, .count_max = self->cursors_max};
+    return bk_bracket_match_do(&match, self->brackets, &self->editor, asked->brackets);
+}
+
 // Runs a command, and its view shows what it leaves on the screen.
-static bk_done command_run(api_editor *self, const bk_do *command) {
-    BK_ASSERT(command->kind <= BK_DO_REPLACE_MATCHES);
-    if (self->view == NULL) return bk_editor_do(&self->editor, command);
+static bk_done command_run(api_editor *self, const command_asked *command) {
+    BK_ASSERT(self->cursors_max > 0);
+    if (self->view == NULL) return command_do(self, command);
     const bk_scroll_state before = bk_api_view_before(self->view);
-    const bk_done done = bk_editor_do(&self->editor, command);
+    const bk_done done = command_do(self, command);
     bk_api_view_after(self->view, &before, &done);
     BK_ASSERT(self->view != NULL);
     return done;
@@ -669,8 +717,16 @@ blk_result blk_editor_do(
     if (!spot_of(&reader, command->place, &spot)) return BLK_INVALID;
     bk_spot from = {.line = {0}, .column = 0};
     if (!spot_of(&reader, command->from, &from)) return BLK_INVALID;
-    const bk_do inside = command_inside(self, command, spot, from);
-    const bk_done done = command_run(self, &inside);
+    bk_done done;
+    if (command->kind >= BLK_DO_BRACKET_JUMP) {
+        const uint32_t which = command->kind - BLK_DO_BRACKET_JUMP;
+        const command_asked asked = {.brackets = (bk_bracket_do)which};
+        done = command_run(self, &asked);
+    } else {
+        const bk_do inside = command_inside(self, command, spot, from);
+        const command_asked asked = {.command = &inside};
+        done = command_run(self, &asked);
+    }
     // Any number of cursors may be left out: a text has more matches than an editor has cursors.
     BK_ASSERT(self->editor.cursors.count <= self->cursors_max);
     return editor_answer_give(&done, answer);
@@ -758,7 +814,8 @@ blk_result blk_editor_snippet(
     const bk_do inside = {.kind = BK_DO_SNIPPET,
         .snippet = &insert,
         .is_without_tokens = flag(flags, BLK_SNIPPET_WITHOUT_TOKENS)};
-    const bk_done done = command_run(self, &inside);
+    const command_asked asked = {.command = &inside};
+    const bk_done done = command_run(self, &asked);
     return editor_answer_give(&done, answer);
 }
 
@@ -797,143 +854,5 @@ blk_result blk_editor_snippet_option(blk_editor *editor, uint32_t index, blk_pie
     BK_ASSERT(cell != BK_MARKER_NONE);
     const bk_name text = bk_slice_name(room, room->markers[room->cells[cell].marker].text);
     *option = (blk_piece){.text = text.text, .text_bytes = text.size};
-    return BLK_OK;
-}
-
-// The colours of the lines ---------------------------------------------------------------------
-
-// What an app calls the colours of a document: one, with the memory that it asked for.
-typedef struct api_colours {
-    blk_allocator allocator;
-    uint64_t memory_bytes;
-    bk_colours colours;
-} api_colours;
-
-static api_colours *api_colours_of(blk_document_colours *colours) {
-    BK_ASSERT(colours != NULL);
-    api_colours *same = (api_colours *)colours;
-    BK_ASSERT(same->memory_bytes > sizeof(*same));
-    BK_ASSERT(same->colours.document != NULL);
-    return same;
-}
-
-static bool colours_options_are_good(const blk_document_colours_options *options) {
-    BK_ASSERT(options != NULL);
-    if (options->size != sizeof(*options)) return false;
-    if (options->allocator.allocate == NULL || options->allocator.release == NULL) return false;
-    if (options->languages == NULL || options->document == NULL) return false;
-    const bk_languages *languages = (const bk_languages *)options->languages;
-    BK_ASSERT(languages->count > 0);
-    BK_ASSERT(options->size == sizeof(*options));
-    return options->language == BLK_LANGUAGE_UNKNOWN || options->language < languages->count;
-}
-
-static bk_colours_limits colours_limits(const blk_document_colours_options *options) {
-    BK_ASSERT(colours_options_are_good(options));
-    const bk_document *document = bk_api_document(options->document);
-    bk_colours_limits limits = bk_colours_limits_usual(document->limits.text_bytes_max);
-    if (options->lines_max > 0) limits.lines_max = options->lines_max;
-    if (options->command_lines > 0) limits.command_lines = options->command_lines;
-    BK_ASSERT(limits.lines_max > 0);
-    return limits;
-}
-
-// The same layout when it measures and when it makes.
-static api_colours *api_colours_layout(
-    bk_arena *arena, const bk_languages *languages, const bk_colours_limits *limits) {
-    api_colours *made = bk_arena_take(arena, sizeof(api_colours), alignof(api_colours));
-    const bk_colours colours = bk_colours_create(arena, languages, limits);
-    BK_ASSERT(arena->used_bytes > sizeof(api_colours));
-    BK_ASSERT((made == NULL) == bk_arena_is_measuring(arena));
-    if (made != NULL) made->colours = colours;
-    return made;
-}
-
-static uint32_t colours_language(uint32_t language) {
-    BK_ASSERT(BLK_LANGUAGE_UNKNOWN != BK_INDEX_NONE);
-    const uint32_t inside = language == BLK_LANGUAGE_UNKNOWN ? BK_INDEX_NONE : language;
-    BK_ASSERT(inside < BLK_LANGUAGE_UNKNOWN || inside == BK_INDEX_NONE);
-    return inside;
-}
-
-blk_result blk_document_colours_create(
-    const blk_document_colours_options *options, blk_document_colours **colours) {
-    BK_ASSERT(options != NULL);
-    BK_ASSERT(colours != NULL);
-    if (!colours_options_are_good(options)) return BLK_INVALID;
-    const bk_colours_limits limits = colours_limits(options);
-    const bk_languages *languages = (const bk_languages *)options->languages;
-    bk_arena arena = bk_arena_measure();
-    (void)api_colours_layout(&arena, languages, &limits);
-    const uint64_t size_bytes = arena.used_bytes;
-    if (size_bytes > SIZE_MAX) return BLK_OUT_OF_MEMORY;
-    void *memory = options->allocator.allocate(
-        options->allocator.context, size_bytes, BK_ARENA_ALIGNMENT_BYTES_MAX);
-    if (memory == NULL) return BLK_OUT_OF_MEMORY;
-    arena = bk_arena_open(memory, size_bytes);
-    api_colours *made = api_colours_layout(&arena, languages, &limits);
-    bk_arena_seal(&arena);
-    BK_ASSERT((void *)made == memory);
-    made->allocator = options->allocator;
-    made->memory_bytes = size_bytes;
-    bk_colours_open(
-        &made->colours, bk_api_document(options->document), colours_language(options->language));
-    BK_ASSERT(made->colours.document == bk_api_document(options->document));
-    *colours = (blk_document_colours *)made;
-    return BLK_OK;
-}
-
-void blk_document_colours_destroy(blk_document_colours *colours) {
-    const api_colours *made = api_colours_of(colours);
-    const blk_allocator allocator = made->allocator;
-    const uint64_t size_bytes = made->memory_bytes;
-    BK_ASSERT(size_bytes > sizeof(api_colours));
-    bk_memory_allow(colours, size_bytes);
-    allocator.release(allocator.context, colours, size_bytes, BK_ARENA_ALIGNMENT_BYTES_MAX);
-}
-
-blk_result blk_document_colours_language_set(blk_document_colours *colours, uint32_t language) {
-    api_colours *made = api_colours_of(colours);
-    const uint32_t count = made->colours.lexer.languages->count;
-    BK_ASSERT(count > 0);
-    if (language != BLK_LANGUAGE_UNKNOWN && language >= count) return BLK_INVALID;
-    bk_colours_open(&made->colours, made->colours.document, colours_language(language));
-    BK_ASSERT(made->colours.language == colours_language(language));
-    return BLK_OK;
-}
-
-uint32_t blk_document_colours_run(blk_document_colours *colours, uint32_t lines) {
-    api_colours *made = api_colours_of(colours);
-    BK_ASSERT(made->colours.limits.lines_max > 0);
-    uint32_t left = lines;
-    const bool is_complete = bk_colours_run(&made->colours, &left);
-    BK_ASSERT(left <= lines);
-    return is_complete ? 1U : 0U;
-}
-
-blk_result blk_editor_colours_set(blk_editor *editor, blk_document_colours *colours) {
-    api_editor *self = api_of(editor);
-    if (colours == NULL) {
-        self->editor.tokens = (bk_tokens){.source = BK_TOKENS_NONE};
-        BK_ASSERT(self->editor.tokens.colours == NULL);
-        return BLK_OK;
-    }
-    api_colours *made = api_colours_of(colours);
-    if (made->colours.document != self->editor.document) return BLK_INVALID;
-    self->editor.tokens = (bk_tokens){.source = BK_TOKENS_COLOURS, .colours = &made->colours};
-    BK_ASSERT(self->editor.tokens.colours->document == self->editor.document);
-    return BLK_OK;
-}
-
-blk_result blk_document_colours_type(const blk_document_colours *colours, uint32_t type,
-    const uint8_t **name, uint64_t *name_bytes) {
-    BK_ASSERT(colours != NULL);
-    BK_ASSERT(name != NULL);
-    BK_ASSERT(name_bytes != NULL);
-    const bk_lexer *lexer = &((const api_colours *)colours)->colours.lexer;
-    if (!bk_lexer_name_is_used(lexer, type)) return BLK_INVALID;
-    const bk_name found = bk_lexer_name(lexer, type);
-    *name = found.text;
-    *name_bytes = found.size;
     return BLK_OK;
 }

@@ -29,6 +29,7 @@ typedef struct world {
     blk_view *view;
     blk_decorations *decorations;
     blk_document_colours *colours;
+    blk_document_brackets *brackets;
     blk_view_settings settings;
     blk_mark marks[MARKS_MAX]; // Of anything: most calls refuse the ones of others.
 } world;
@@ -40,7 +41,7 @@ static uint32_t take(world *self) {
     return self->data[-1];
 }
 
-static const char *const words[] = {"\n", "\n\n\n", "\t", "    ", "{", "}", "a", "word ",
+static const char *const words[] = {"\n", "\n\n\n", "\t", "    ", "{", "}", "([", ")", "a", "word ",
     "const a = 1;\n", "\xE4\xBD\xA0\xE5\xA5\xBD", "\xF0\x9F\x98\x80", "e\xCC\x81", "\x01", "/* x",
     "\xD7\x90\xD7\x91", "a long line that has to wrap, with some words\n", "\xC2\xA0", ","};
 
@@ -160,7 +161,7 @@ static void act_command(world *self) {
     static const uint32_t common[] = {BLK_DO_TYPE, BLK_DO_DOWN, BLK_DO_DOWN + 1U, BLK_DO_END,
         BLK_DO_BOTTOM, BLK_DO_TOP, BLK_DO_UNDO, BLK_DO_REDO};
     const uint32_t which = take(self);
-    const uint32_t kind = which < 160 ? common[which % 8U] : which % (BLK_DO_UNUSUAL_BREAKS + 1U);
+    const uint32_t kind = which < 160 ? common[which % 8U] : which % (BLK_DO_BRACKET_REMOVE + 1U);
     const blk_piece text = take_word(self);
     const blk_editor_command command = {.size = sizeof(command),
         .kind = kind,
@@ -312,6 +313,35 @@ static void act_view(world *self) {
     }
 }
 
+static void act_brackets(world *self) {
+    const uint32_t kind = take(self) % 4U;
+    blk_bracket_pair pair;
+    if (kind == 0) {
+        const blk_bracket_looks looks = {.size = sizeof(looks),
+            .shows = take(self) % 3U,
+            .match = {.look = 9, .paint = BLK_PAINT_BACK | BLK_PAINT_RULER},
+            .look_first = 20,
+            .looks_count = take(self) % 4U,
+            .look_unexpected = 30,
+            .is_by_kind = take(self) % 2U};
+        TEST_CHECK(blk_view_brackets_set(self->view, &looks) == BLK_OK);
+    }
+    if (kind == 1) (void)blk_document_brackets_run(self->brackets, take(self));
+    if (kind == 2) {
+        const uint64_t place = take_place(self);
+        if (blk_document_brackets_pair(self->brackets, take(self) % 3U, place, &pair) != BLK_OK) {
+            return;
+        }
+        place_check(self, pair.open.start);
+        place_check(self, pair.end);
+        TEST_CHECK(pair.open.end <= pair.close.start && pair.close.end == pair.end);
+    }
+    if (kind == 3) {
+        blk_document_brackets *brackets = take(self) % 4U == 0 ? NULL : self->brackets;
+        TEST_CHECK(blk_editor_brackets_set(self->editor, brackets) == BLK_OK);
+    }
+}
+
 // What is under a pixel is a place, and its box is on its row.
 static void act_hit(world *self) {
     const int32_t x = (int32_t)(take(self) * 3U) - 60;
@@ -376,6 +406,13 @@ static void world_open(world *self, app_memory *memory) {
         TEST_CHECK(blk_document_colours_create(&colours, &self->colours) == BLK_OK);
         TEST_CHECK(blk_editor_colours_set(self->editor, self->colours) == BLK_OK);
     }
+    const blk_document_brackets_options brackets = {.size = sizeof(brackets),
+        .brackets_max = 64,
+        .allocator = allocator,
+        .colours = self->colours,
+        .languages = languages_get(),
+        .document = self->document};
+    TEST_CHECK(blk_document_brackets_create(&brackets, &self->brackets) == BLK_OK);
     self->settings = take_settings(self);
     const bool is_small = (shape & 2U) != 0;
     const blk_view_options view = {.size = sizeof(view),
@@ -408,7 +445,7 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size_bytes) {
     app_memory memory = {.allocations = 0};
     world_open(&self, &memory);
     for (uint32_t step = 0; step < STEPS_MAX && self.left > 0; step += 1) {
-        const uint32_t what = take(&self) % 16U;
+        const uint32_t what = take(&self) % 18U;
         if (what < 5) act_command(&self);
         if (what == 5) act_select(&self);
         if (what == 6 || what == 7) act_beside(&self);
@@ -416,11 +453,13 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size_bytes) {
         if (what == 11) act_lines(&self);
         if (what == 12) act_view(&self);
         if (what == 13) act_hit(&self);
-        if (what >= 14) look(&self);
+        if (what == 14 || what == 15) act_brackets(&self);
+        if (what >= 16) look(&self);
     }
     look(&self);
     blk_view_destroy(self.view);
     blk_editor_destroy(self.editor);
+    blk_document_brackets_destroy(self.brackets);
     if (self.colours != NULL) blk_document_colours_destroy(self.colours);
     blk_decorations_destroy(self.decorations);
     TEST_CHECK(blk_document_destroy(self.document) == BLK_OK);

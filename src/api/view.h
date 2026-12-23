@@ -7,6 +7,9 @@
 #include "edit/cursor.h"
 #include "edit/editor.h"
 #include "edit/reveals.h"
+#include "language/bracket_match.h"
+#include "text/marks.h"
+#include "view/bracket_looks.h"
 #include "view/cursor_rows.h"
 #include "view/decorations.h"
 #include "view/frame.h"
@@ -30,6 +33,12 @@ typedef struct api_wanted {
     bool is_vertical;
 } api_wanted;
 
+/// Room for the brackets that are shown for the cursors.
+typedef struct api_bracket_shows {
+    bk_bracket_shown shown[BK_BRACKET_SHOWN_MAX];
+    bk_mark_range ranges[2][2U * BK_BRACKET_SHOWN_MAX]; // The ones beside a cursor are the second.
+} api_bracket_shows;
+
 /// One block of the allocator of the app: this, then its parts.
 typedef struct api_view {
     bk_projection projection;
@@ -43,6 +52,8 @@ typedef struct api_view {
     bk_editor *editor; // The same one.
     const bk_decorations *decorations;
     const blk_finding *finding; // Or NULL.
+    blk_bracket_looks bracket_looks;
+    api_bracket_shows shows;
     blk_view_settings settings; // Without its texts.
     bk_wrap_found wrap;
     api_wanted wanted;
@@ -65,6 +76,12 @@ bool bk_api_view_settle(api_view *self);
 uint32_t bk_api_view_selections(api_view *self);
 
 /// Everything that marks its text.
-bk_layers bk_api_view_layers(const api_view *self);
+bk_layers bk_api_view_layers(api_view *self);
+
+/// The layers of the brackets that are shown, up to `API_BRACKET_LAYERS_MAX`. How many.
+uint32_t bk_api_view_bracket_layers(api_view *self, bk_layer *layers);
+
+/// The looks of the brackets. False if they have none.
+bool bk_api_view_bracket_looks(const api_view *self, bk_bracket_looks *looks);
 
 bk_row_room bk_api_view_room(const api_view *self);

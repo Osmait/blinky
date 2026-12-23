@@ -10,6 +10,7 @@
 #include "edit/cursor.h"
 #include "edit/rows.h"
 #include "edit/tokens.h"
+#include "language/bracket_pairs.h"
 #include "rules/grammar.h"
 #include "rules/language.h"
 #include "text/blocks.h"
@@ -19,6 +20,7 @@
 #include "text/marks.h"
 #include "text/positions.h"
 #include "text/reader.h"
+#include "view/bracket_looks.h"
 #include "view/decorations.h"
 #include "view/heights.h"
 #include "view/layers.h"
@@ -82,6 +84,7 @@ bk_frames bk_frames_create(bk_arena *arena, const bk_frame_limits *limits) {
     frames.selected = bk_arena_take(
         arena, selections * sizeof(bk_row_range), alignof(bk_row_range));
     frames.seen = bk_arena_take(arena, selections * sizeof(uint32_t), alignof(uint32_t));
+    frames.brackets = bk_bracket_seen_create(arena);
     BK_ASSERT(frames.frames[0].rows_count == 0);
     return frames;
 }
@@ -164,6 +167,8 @@ typedef struct frame_work {
     uint32_t tokens_line; // The line that `tokens` are of.
     uint32_t line_final;  // The last one of the text.
     bk_layers layers;     // What marks the text.
+    bool has_brackets;    // With looks of their own.
+    bool knows_brackets;  // The rows of `from` have the numbers of those looks.
     const bk_token *tokens;
     uint32_t tokens_count;
     uint64_t version; // Of the rows, when the first one was made.
@@ -386,6 +391,41 @@ static void decoration_mark(bk_row_pieces *pieces, const bk_row_decoration *foun
     }
 }
 
+// The brackets of a row, if they have looks. The ones of the last frame are the same if nothing
+// changed in the tree: most of the times nobody asks it.
+static void row_brackets(
+    frame_work *work, const bk_view_row *view, uint32_t old, bk_frame_memory *memory) {
+    BK_ASSERT(memory->line == view->line);
+    BK_ASSERT(memory->brackets == 0);
+    if (!work->has_brackets) return;
+    bk_bracket_seen *seen = &work->frames->brackets;
+    memory->brackets_version = seen->looks.pairs->version;
+    if (old != NO_ROW && work->keeps && work->knows_brackets) {
+        const bk_frame_memory *before = &work->from_memory[old];
+        if (!before->is_dirty && before->brackets_version == memory->brackets_version) {
+            memory->brackets = before->brackets;
+            return;
+        }
+    }
+    const uint32_t bytes_max = work->frames->options.row_bytes_max;
+    const bk_bracket_row row = {.projection = work->projection,
+        .row = view,
+        .bytes = view->bytes < bytes_max ? view->bytes : bytes_max};
+    const uint32_t asks = seen->asks;
+    memory->brackets = bk_bracket_seen_number(seen, &row);
+    if (seen->asks != asks) work->tokens_line = NO_LINE;
+}
+
+static void row_brackets_mark(frame_work *work, const bk_view_row *view, uint32_t bytes) {
+    BK_ASSERT(work->has_brackets);
+    BK_ASSERT(bytes <= view->bytes);
+    bk_bracket_seen *seen = &work->frames->brackets;
+    const bk_bracket_row row = {.projection = work->projection, .row = view, .bytes = bytes};
+    const uint32_t asks = seen->asks;
+    bk_bracket_seen_mark(seen, &row, &work->to->pieces);
+    if (seen->asks != asks) work->tokens_line = NO_LINE;
+}
+
 // Makes the letters and the pieces of a row. Its decorations are the last ones of the frame.
 static void row_make(frame_work *work, const bk_view_row *view, bk_frame_row *row,
     const bk_frame_memory *memory, uint32_t selected) {
@@ -398,6 +438,7 @@ static void row_make(frame_work *work, const bk_view_row *view, bk_frame_row *ro
     BK_ASSERT(row->bytes <= view->bytes);
     if (row->bytes < view->bytes) row->flags |= BK_FRAME_ROW_IS_CUT;
     if (row->bytes < view->bytes && room < bytes_max) to->left_out += 1;
+    if (work->has_brackets) row_brackets_mark(work, view, row->bytes);
     static const bk_token plain = {.type = BK_INDEX_NONE};
     const bool has_tokens = memory->is_painted;
     if (has_tokens) {
@@ -479,6 +520,7 @@ static bool row_can_stay(const frame_work *work, const bk_view_row *view, const 
     if (old_memory->has_selection || memory->has_selection) return false;
     if (old_memory->is_painted != memory->is_painted) return false;
     if (old_memory->state != memory->state) return false;
+    if (old_memory->brackets != memory->brackets) return false;
     // How much of it there is may depend on the room that is left.
     if ((old->flags & BK_FRAME_ROW_IS_CUT) != 0) return false;
     if (old->bytes != view->bytes) return false;
@@ -573,6 +615,7 @@ static void row_add(frame_work *work, uint32_t number, bk_box box) {
         .joined = view.joined,
         .has_selection = selected > 0 && frames->options.blanks == BK_BLANKS_SELECTED};
     row_state(work, &memory);
+    row_brackets(work, &view, old, &memory);
     if (old != NO_ROW && row_can_stay(work, &view, &row, &memory)) {
         row_stay(work, &row);
     } else {
@@ -685,6 +728,33 @@ static bk_layers layers_of(const bk_frames *frames, const bk_frame_source *sourc
     return layers;
 }
 
+static bool bracket_looks_are_same(const bk_bracket_looks *left, const bk_bracket_looks *right) {
+    BK_ASSERT(right != NULL);
+    if (left == NULL || right->pairs != left->pairs) return false;
+    BK_ASSERT(right->looks_count > 0);
+    return left->look_first == right->look_first && left->looks_count == right->looks_count &&
+           left->look_unexpected == right->look_unexpected && left->order == right->order &&
+           left->by_kind == right->by_kind;
+}
+
+static void brackets_open(bk_frames *frames, const bk_bracket_looks *looks) {
+    BK_ASSERT(looks->pairs != NULL);
+    BK_ASSERT(looks->pairs->document == frames->document);
+    bk_bracket_pairs_ready(looks->pairs);
+    frames->brackets_version = looks->pairs->version;
+    bk_bracket_seen_open(&frames->brackets, looks);
+}
+
+// The colours of a row may take brackets out of a comment, after the rows above were made. Then the
+// next frame has the right ones.
+static void brackets_close(const bk_frames *frames, bk_frame *to) {
+    bk_bracket_pairs *pairs = frames->brackets.looks.pairs;
+    BK_ASSERT(pairs != NULL);
+    BK_ASSERT(pairs->version >= frames->brackets_version);
+    bk_bracket_pairs_ready(pairs);
+    if (pairs->version != frames->brackets_version) to->is_late = true;
+}
+
 // Makes the next frame, without giving it. False if the width of some letter is missing. The rows
 // are settled if none of them moved while it was made.
 static bool frame_make(
@@ -716,11 +786,15 @@ static bool frame_make(
         .lines_left = frames->options.colour_lines,
         .tokens_line = NO_LINE,
         .line_final = bk_line_count(&reader) - 1U,
-        .layers = layers_of(frames, source)};
+        .layers = layers_of(frames, source),
+        .has_brackets = source->brackets != NULL,
+        .knows_brackets = bracket_looks_are_same(source->brackets, &frames->bracket_looks)};
     frames->tokens.left_out = 0;
     selections_open(&work, line_first, line_last);
     work.version = bk_projection_seen_version(projection);
+    if (work.has_brackets) brackets_open(frames, source->brackets);
     screen_rows(&work);
+    if (work.has_brackets) brackets_close(frames, to);
     *is_settled = bk_projection_seen_version(projection) == work.version;
     to->left_out += to->pieces.left_out + frames->tokens.left_out;
     return !work.is_rough && !bk_projection_is_rough(projection);
@@ -766,6 +840,8 @@ static const bk_frame *frame_give(bk_frames *frames, const bk_frame_source *sour
     frames->version = source->scroll->projection->version;
     frames->colours = used.colours;
     frames->epoch = epoch_of(used.colours);
+    static const bk_bracket_looks no_looks = {.pairs = NULL};
+    frames->bracket_looks = used.brackets != NULL ? *used.brackets : no_looks;
     frames->is_stale = false;
     frames->current = 1U - frames->current;
     return &frames->frames[frames->current];

@@ -9,6 +9,8 @@
 #include "edit/cursor.h"
 #include "edit/rows.h"
 #include "edit/tokens.h"
+#include "language/bracket_find.h"
+#include "language/bracket_pairs.h"
 #include "rules/grammar.h"
 #include "rules/language.h"
 #include "rules/lexer.h"
@@ -20,6 +22,7 @@
 #include "text/marks.h"
 #include "text/positions.h"
 #include "text/reader.h"
+#include "view/bracket_looks.h"
 #include "view/decorations.h"
 #include "view/frame.h"
 #include "view/heights.h"
@@ -53,6 +56,9 @@
 #define MODEL_MEMORY_BYTES (6U << 20U)
 #define MODEL_LETTERS_MAX 700U
 #define NARROW MODEL_NARROW
+// No decoration has these.
+#define BRACKET_LOOK 500000U
+#define BRACKET_LOOK_UNEXPECTED 499999U
 #define ROW_HEIGHT 20U
 
 typedef struct source {
@@ -69,7 +75,11 @@ typedef struct model {
     bk_scroll scroll;
     bk_decorations decorations;
     bk_colours colours;
-    bk_colours slow; // It colours the text from its start each time.
+    bk_colours slow;        // It colours the text from its start each time.
+    bk_bracket_pairs pairs; // `bracket_find_test` has its own model of them.
+    bk_tokens tokens;
+    bk_bracket_looks brackets;
+    bool has_brackets;
     bk_frames frames;
     bk_frames again; // It never uses a row twice.
     bk_line_rules rules;
@@ -328,6 +338,49 @@ static void row_letters_check(
             TEST_CHECK(is_blank == is_in_selection(self, view->line, from - line_now.start));
         }
     }
+}
+
+static bk_bracket_mark brackets_now[MODEL_TEXT_MAX];
+static uint32_t brackets_now_count;
+
+static void brackets_read(model *self) {
+    bk_bracket_found_marks found = {.marks = brackets_now, .max = MODEL_TEXT_MAX};
+    const bk_bracket_range all = {.start = 0, .end = self->bytes};
+    bk_bracket_find_marks(&self->pairs, all, true, &found);
+    TEST_CHECK(!found.has_more);
+    brackets_now_count = self->has_brackets ? found.count : 0;
+}
+
+// The look that the bracket at a byte of the text gives it, or `UINT32_MAX`.
+static uint32_t bracket_look(const model *self, uint32_t byte) {
+    for (uint32_t index = 0; index < brackets_now_count; index += 1) {
+        const bk_bracket_mark *mark = &brackets_now[index];
+        if (byte < mark->at.start || byte >= mark->at.end) continue;
+        if (mark->is_unexpected) return BRACKET_LOOK_UNEXPECTED;
+        const uint32_t level = self->brackets.by_kind ? mark->level_same : (uint32_t)mark->level;
+        return BRACKET_LOOK + (level % self->brackets.looks_count);
+    }
+    return UINT32_MAX;
+}
+
+static void row_brackets_check(
+    const model *self, const bk_frame *frame, const bk_frame_row *row, const bk_view_row *view) {
+    uint32_t count = 0;
+    for (uint32_t index = 0; index < row->pieces_count; index += 1) {
+        const bk_row_piece *piece = &frame->pieces.items[row->pieces + index];
+        for (uint32_t at = piece->range.start; at < piece->range.end; at += 1) {
+            const uint32_t from = line_now.from[view->joined + at];
+            const uint32_t look = from == UINT32_MAX ? from : bracket_look(self, from);
+            if (look != UINT32_MAX) count += 1;
+            TEST_CHECK(piece_has_look(frame, piece, BRACKET_LOOK_UNEXPECTED) ==
+                       (look == BRACKET_LOOK_UNEXPECTED));
+            for (uint32_t each = 0; each < 8U; each += 1) {
+                const uint32_t one = BRACKET_LOOK + each;
+                TEST_CHECK(piece_has_look(frame, piece, one) == (look == one));
+            }
+        }
+    }
+    model_counts_add(self->counts, "compared: brackets with their look", count);
 }
 
 // Whether a decoration has all of its letters over one kind of code.
@@ -684,11 +737,17 @@ static bool frame_check(model *self, bool is_measured) {
     const bk_frame_source from = {.scroll = &self->scroll,
         .decorations = &self->decorations,
         .colours = self->is_plain ? NULL : &self->colours,
+        .brackets = self->has_brackets ? &self->brackets : NULL,
         .selections = self->selections,
         .selections_count = self->selections_count,
         .asides = self->asides,
         .affinity = self->affinity};
     const bk_frame *frame = frame_next(self, &from);
+    if (self->has_brackets && self->pairs.version != self->frames.brackets_version) {
+        // Its colours found other brackets, and it says that the next one is needed.
+        TEST_CHECK(frame->is_late);
+        return false;
+    }
     uint32_t turns = 0;
     while (!again_check(self, frame, &from)) {
         // Each turn but the last one counts a part of a line.
@@ -705,6 +764,7 @@ static bool frame_check(model *self, bool is_measured) {
     }
     screen_check(self, frame, is_measured);
     bk_colours_open(&self->slow, self->document, self->language);
+    brackets_read(self);
     bool is_widest_there = false;
     for (uint32_t index = 0; index < frame->rows_count; index += 1) {
         const bk_frame_row *row = &frame->rows[index];
@@ -713,6 +773,7 @@ static bool frame_check(model *self, bool is_measured) {
         line_read(self, view.line);
         tokens_read(self, view.line);
         row_letters_check(self, frame, row, &view);
+        row_brackets_check(self, frame, row, &view);
         row_width_check(self, frame, row, &view);
         TEST_CHECK(row->width <= frame->widest);
         is_widest_there = is_widest_there || row->width == frame->widest;
@@ -740,7 +801,7 @@ static uint64_t model_check(model *self, bool is_measured) {
         turns += 1;
         TEST_CHECK(turns <= MODEL_ROWS_MAX);
         model_counts_add(self->counts,
-            "not compared: cursors of frames before all of their rows were counted", 1);
+            "not compared: frames before all of their rows or brackets were known", 1);
     }
     return frame_mix(&self->frames.frames[self->frames.current]);
 }
@@ -765,7 +826,8 @@ static void selections_fit(model *self) {
 static void text_change(model *self, source *from) {
     static const char *const words[] = {"", "a", "word and ", "\n", "one\ntwo\n\n", "\t  if (x) ",
         "\xE4\xBD\xA0\xE5\xA5\xBD", "\r\n", "/* ", " */", "// note", "'text'", "`",
-        "\n    a\n    b\n", "const value = call(other, 12);\n", "\x01 \xC2\xA0  "};
+        "\n    a\n    b\n", "const value = call(other, 12);\n", "\x01 \xC2\xA0  ", "{\n", "}", "([",
+        ")"};
     const char *word = words[source_take(from, sizeof(words) / sizeof(words[0]))];
     const uint32_t start = letter_take(self, from);
     uint32_t bytes = source_take(from, 6) == 0 ? source_take(from, 300) : source_take(from, 4);
@@ -944,8 +1006,19 @@ static void options_change(model *self, source *from) {
     }
 }
 
+static void brackets_change(model *self, source *from) {
+    uint32_t lines = source_take(from, 200);
+    if (source_take(from, 2) == 0) {
+        (void)bk_bracket_pairs_run(&self->pairs, &lines);
+        return;
+    }
+    self->has_brackets = lines > 50U;
+    self->brackets.looks_count = 1U + (lines % 6U);
+    self->brackets.by_kind = lines % 2U == 0;
+}
+
 static void action_run(model *self, source *from) {
-    const uint32_t action = source_take(from, 27);
+    const uint32_t action = source_take(from, 28);
     const char *name = NULL;
     if (action < 9) {
         name = "action: other text";
@@ -984,6 +1057,9 @@ static void action_run(model *self, source *from) {
     } else if (action < 26) {
         name = "action: the screen goes down";
         bk_scroll_top_set(&self->scroll, bk_scroll_top(&self->scroll) + source_take(from, 90));
+    } else if (action == 26) {
+        name = "action: brackets read, or with other looks";
+        brackets_change(self, from);
     } else {
         name = "action: the screen goes up";
         const uint64_t top = bk_scroll_top(&self->scroll);
@@ -1019,6 +1095,7 @@ static void model_create(model *self) {
         .lines_max = MODEL_LINES_MAX + 1U, .tokens_max = MODEL_TEXT_MAX, .command_lines = 1000};
     self->colours = bk_colours_create(&arena, self->languages, &colours);
     self->slow = bk_colours_create(&arena, self->languages, &colours);
+    self->pairs = bk_bracket_pairs_create(&arena, self->languages, MODEL_TEXT_MAX);
     const bk_frame_limits frame = {
         .pieces = {.items_max = 6000, .looks_max = 20000, .marks_max = 64},
         .rows_max = MODEL_ROWS_MAX,
@@ -1049,12 +1126,25 @@ static void model_open(model *self, bool is_wrapping, bool has_guesses) {
     TEST_CHECK(bk_scroll_attach(&self->scroll, &self->projection, &self->screen) == BK_OK);
     TEST_CHECK(bk_decorations_attach(&self->decorations, self->document) == BK_OK);
     bk_colours_open(&self->colours, self->document, self->language);
+    self->tokens = (bk_tokens){.source = BK_TOKENS_COLOURS, .colours = &self->colours};
+    const bk_bracket_text_of text = {.document = self->document,
+        .language = self->language,
+        .tokens = &self->tokens,
+        .tab_size = 4};
+    TEST_CHECK(bk_bracket_pairs_open(&self->pairs, &text) == BK_OK);
+    self->has_brackets = true;
+    self->brackets = (bk_bracket_looks){.pairs = &self->pairs,
+        .look_first = BRACKET_LOOK,
+        .look_unexpected = BRACKET_LOOK_UNEXPECTED,
+        .looks_count = 3,
+        .order = 5};
     self->options = (bk_frame_options){.row_bytes_max = 10000, .colour_lines = UINT32_MAX};
     TEST_CHECK(bk_frames_attach(&self->frames, self->document, &self->options) == BK_OK);
     TEST_CHECK(bk_frames_attach(&self->again, self->document, &self->options) == BK_OK);
 }
 
 static void model_close(model *self) {
+    bk_bracket_pairs_close(&self->pairs);
     bk_frames_detach(&self->again);
     bk_frames_detach(&self->frames);
     bk_decorations_detach(&self->decorations, self->document);

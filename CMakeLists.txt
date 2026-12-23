@@ -29,11 +29,14 @@ set(blinky_sources
   src/api/convert.c
   src/api/decorations.c
   src/api/document.c
+  src/api/brackets.c
+  src/api/document_colours.c
   src/api/editor.c
   src/api/finding.c
   src/api/layout.c
   src/api/text.c
   src/api/view.c
+  src/api/view_brackets.c
   src/api/view_frame.c
   src/api/view_items.c
   src/base/arena.c
@@ -129,6 +132,7 @@ set(blinky_sources
   src/view/hints.c
   src/view/cursor_rows.c
   src/view/lanes.c
+  src/view/bracket_looks.c
   src/view/layers.c
   src/view/line_rows.c
   src/view/line_walk.c

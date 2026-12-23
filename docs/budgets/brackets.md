@@ -101,6 +101,29 @@ reads again the lines of that leaf.
 | The brackets of a screen with their level | k + log n, and log n more for each one that closes out of it |
 | The pairs around a screen | (k + d) · log n |
 
+## In a frame
+
+`src/view/bracket_looks.c`. One bracket gives another colour to all the ones below, so the brackets of the screen are
+not decorations: the tree is asked for a stretch of the text, and the rows take theirs from it.
+
+| What | How much |
+| --- | --- |
+| The brackets of a stretch | 256 of them, once for a view |
+| Of each row that a frame keeps | 16 bytes: a number made of its brackets and their looks, and the version |
+
+The first question of a frame is for one row, and each one after it for twice as much text, up to 16 KiB more. So a key
+asks for its line, and a new screen needs few questions.
+
+The tree has a **version**, which goes up when some bracket or its pair may be another one, and not when they only
+move. A row whose line did not change has the same brackets while the version is the same, and nobody asks. If it
+changed, the number of the row says whether they are still the same.
+
+A question may read some lines again, and that uses the memory of the colours. So the frame asks for the colours of its
+line again after it. If the brackets that a frame painted changed before it ended, the frame says that it is late.
+
+The pairs of the cursors, `matchBrackets`, are up to 100, as two layers of ranges: the ones beside a cursor, which also
+go in the ruler, and the others.
+
 ## How it is checked
 
 - `edit/brackets.c`, which reads the text from its start, against random edits with and without colours.
@@ -108,4 +131,6 @@ reads again the lines of that leaf.
   It also feeds a fuzzer.
 - `bracket_tree_test.c` goes over the whole tree after each step: sizes, how full each node is, and each rest against one
   made again. `bracket_walk_test.c` counts the items and nodes that a question looks at.
+- `frame_model.c` compares the look of each letter of a frame with its bracket in the text, and a frame that keeps rows
+  with one made from nothing.
 - `parity/recorded/brackets.jsonl`, with what Monaco answers in its own tests and in sessions made by chance.
