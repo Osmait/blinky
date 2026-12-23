@@ -91,6 +91,56 @@ bk_tree_sums bk_reader_locate(const bk_reader *reader, uint32_t sum, uint32_t go
     return bk_tree_sums_add(&found.before, &part);
 }
 
+// Most lines end close to where they start, and then the tree is not needed again.
+#define LINE_LOOKED_BYTES 512U
+
+// Of a line that starts there. `rest` is some of the text after it.
+static bk_line_bytes line_from(
+    const bk_reader *reader, bk_line line, uint32_t start, const bk_chunk *rest) {
+    if (line.at == bk_reader_end(reader).of[BK_SUM_BREAKS]) {
+        return (bk_line_bytes){.start = start, .end = reader_bytes(reader)};
+    }
+    BK_ASSERT(rest->size_bytes > 0);
+    const uint32_t looked = rest->size_bytes < LINE_LOOKED_BYTES ? rest->size_bytes
+                                                                 : LINE_LOOKED_BYTES;
+    const uint32_t bytes = (uint32_t)bk_utf8_find_byte(rest->text, looked, '\n');
+    if (bytes < looked) return (bk_line_bytes){.start = start, .end = start + bytes};
+    const uint32_t next = bk_reader_locate(reader, BK_SUM_BREAKS, line.at + 1U).of[BK_SUM_BYTES];
+    BK_ASSERT(next > start);
+    return (bk_line_bytes){.start = start, .end = next - 1U};
+}
+
+bk_line_bytes bk_reader_line_next(const bk_reader *reader, bk_line line, bk_line_bytes before) {
+    BK_ASSERT(line.at > 0);
+    BK_ASSERT(before.start <= before.end);
+    BK_ASSERT(before.end < reader_bytes(reader));
+    const uint32_t start = before.end + 1U;
+    const bk_chunk rest = bk_reader_chunk_after(reader, (bk_byte){start});
+    return line_from(reader, line, start, &rest);
+}
+
+bk_line_bytes bk_reader_line(const bk_reader *reader, bk_line line) {
+    BK_ASSERT(line.at <= bk_reader_end(reader).of[BK_SUM_BREAKS]);
+    uint32_t start = 0;
+    if (line.at > 0) {
+        const bk_tree_goal goal = {.sum = BK_SUM_BREAKS, .target = line.at, .ends_inside = true};
+        const bk_tree_found found = bk_tree_find(reader->nodes, reader->root, &goal);
+        const uint32_t breaks = line.at - found.before.of[BK_SUM_BREAKS];
+        const uint32_t inside = bk_block_locate(
+            &reader->places, &found.item, BK_SUM_BREAKS, breaks);
+        start = found.before.of[BK_SUM_BYTES] + inside;
+        const uint32_t bytes = found.item.sums.of[BK_SUM_BYTES] - inside;
+        if (bytes > 0) {
+            const uint8_t *text = bk_block_letters(&reader->places, found.item.slot + inside);
+            const bk_chunk rest = {.text = text, .size_bytes = bytes};
+            return line_from(reader, line, start, &rest);
+        }
+    }
+    const bk_chunk rest = bk_reader_chunk_after(reader, (bk_byte){start});
+    BK_ASSERT(start <= reader_bytes(reader));
+    return line_from(reader, line, start, &rest);
+}
+
 uint64_t bk_reader_copy(const bk_reader *reader, bk_byte place, uint8_t *to, uint64_t to_bytes) {
     const uint32_t byte = place.at;
     BK_ASSERT(to != NULL || to_bytes == 0);

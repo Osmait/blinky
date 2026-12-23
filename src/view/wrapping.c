@@ -307,6 +307,44 @@ uint32_t bk_wrapping_add_run(
     return count;
 }
 
+uint32_t bk_wrapping_add_plain(
+    bk_wrapping *wrapping, const bk_wrapping_options *options, const bk_wrapping_plain *run) {
+    BK_ASSERT(run->at >= wrapping->row_start);
+    BK_ASSERT(run->widths != NULL);
+    if (options->is_cutting_escaped) return 0;
+    const uint8_t *low = options->letters->low;
+    bk_wrapping_class last = wrapping->last_class;
+    uint64_t added = 0;
+    uint32_t good = 0; // The last place where the row may end, plus one.
+    uint64_t good_added = 0;
+    uint32_t count = 0;
+    while (count + 1U < run->count) {
+        const uint8_t letter = run->text[count];
+        if (letter < ' ' || letter >= 0x7FU || run->text[count + 1U] >= 0x80U) break;
+        const uint32_t width = letter == ' ' ? run->space : run->widths[letter];
+        if (width == UINT32_MAX || wrapping->width + added + width > wrapping->row_end) break;
+        const bk_wrapping_class kind = (bk_wrapping_class)low[letter];
+        if (wrapping_is_good(options, last, letter, kind)) {
+            good = count + 1U;
+            good_added = added;
+        }
+        added += width;
+        last = kind;
+        count += 1;
+    }
+    if (count == 0) return 0;
+    if (good > 0) {
+        wrapping->good = run->at + good - 1U;
+        wrapping->good_visible = wrapping->visible + good_added;
+        wrapping->good_width = wrapping->width + good_added;
+    }
+    wrapping->visible += added;
+    wrapping->width += added;
+    wrapping->last = run->text[count - 1U];
+    wrapping->last_class = last;
+    return count;
+}
+
 static bool han_is(const uint8_t *text) {
     BK_ASSERT(text != NULL);
     BK_ASSERT(BK_WRAPPING_HAN_BYTES == 3U);

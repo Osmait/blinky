@@ -2,6 +2,7 @@
 #include "view/projection.h"
 
 #include "base/arena.h"
+#include "base/memory.h"
 #include "base/result.h"
 #include "base/units.h"
 #include "test.h"
@@ -762,6 +763,35 @@ static void misuse_stops_the_program(void) {
     TEST_CHECK_ASSERTS(ask_for_a_row_that_is_not_there, "row < bk_projection_rows(projection)");
 }
 
+// The rows that were counted are kept by line, and each of these changes some of them.
+static void counted_rows_are_forgotten(void) {
+    projection_open("one\nabcdefghijkl\nthree\nabcdef\n", 5);
+    while (bk_projection_step(&projection)) continue;
+    TEST_CHECK(rows_all() == 1 + 3 + 1 + 2 + 1);
+    // The same lines, one of them longer, and then a line more before the others.
+    app_edit(document, 6, 6, "-----");
+    TEST_CHECK(rows_all() == 1 + 4 + 1 + 2 + 1);
+    app_edit(document, 0, 0, "abcdefg\n");
+    TEST_CHECK(rows_all() == 2 + 1 + 4 + 1 + 2 + 1);
+    app_edit(document, 0, 8, "");
+    TEST_CHECK(rows_all() == 1 + 4 + 1 + 2 + 1);
+    const bk_line_rules wider = rules_of(10);
+    bk_projection_rules_set(&projection, &wider);
+    TEST_CHECK(rows_all() == 1 + 2 + 1 + 1 + 1);
+    projection_close();
+}
+
+// What was in the memory before does not matter.
+static void the_memory_may_have_anything(void) {
+    static char text[600];
+    lines_write(text, sizeof(text), 2);
+    bk_memory_allow(memory_of_projection, sizeof(memory_of_projection));
+    memset(memory_of_projection, 0xFF, sizeof(memory_of_projection));
+    projection_open(text, 5);
+    TEST_CHECK(rows_all() == 300);
+    projection_close();
+}
+
 int main(void) {
     static const test_case cases[] = {
         TEST_CASE(random_steps_are_as_with_every_line),
@@ -773,6 +803,8 @@ int main(void) {
         TEST_CASE(a_zone_that_counts_the_part_before),
         TEST_CASE(lines_are_measured_when_somebody_looks),
         TEST_CASE(what_was_joined_is_measured_again),
+        TEST_CASE(counted_rows_are_forgotten),
+        TEST_CASE(the_memory_may_have_anything),
         TEST_CASE(a_hidden_line_goes_to_the_end_of_the_one_before),
         TEST_CASE(the_lines_that_are_left_are_seen),
         TEST_CASE(hidden_lines_as_in_monaco),

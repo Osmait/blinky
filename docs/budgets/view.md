@@ -64,9 +64,10 @@ kind of font, and a grapheme is never cut in two. A tab, a space and the control
 | --- | --- |
 | A letter in a kind of font | 40 bytes, with its text in it: up to 32 bytes. A longer one, as a letter with many accents, is as wide as its start |
 | Where to find it | 4 bytes × 2 to 4, in a table that is at most half full |
-| The letters of ASCII | 2 KiB: straight to their place, as almost all of a program is that |
+| The letters of ASCII | 4 KiB: straight to their place and to their width, as almost all of a program is that |
+| The letters of Han | 2.6 KiB: one bit for each one from U+4E00 to U+9FFF that is as wide as the first one that was known. In most fonts that is all of them |
 
-With the 4,096 of the default, 210 KiB. Who asks for a width that is not there gets the one of a letter without fonts, and
+With the 16,384 of the default, 775 KiB. Who asks for a width that is not there gets the one of a letter without fonts, and
 the letter goes to the list of the ones that are missing. So one operation finds many of them, and not one each time.
 
 **The projection remembers which lines were measured like that**, from the first to the last. While there are some, it is
@@ -153,6 +154,11 @@ It owns the spans, the hints and the rows of one line: the last one that somebod
 | --- | --- |
 | The rows of a line | 256 of them, of 16 bytes each |
 | The hints of a line | 16 bytes for each hint that there may be in the document |
+| The rows of the last lines that were counted | 7 KiB: 128 lines of 56 bytes, with how many rows each one has and where they end if they are 4 or less |
+
+A key changes one line, but its frame asks for all of the ones on the screen. So the lines that did not change are not
+read again to know their rows. A line is kept in the place of its number modulo 128, and it is forgotten when its text,
+its hints or the rules change, and when it gets another number.
 
 A line may have more than 256 rows. Then only the ones around what was asked are kept, and the next section says where
 the walk to others starts.

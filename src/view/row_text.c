@@ -288,6 +288,11 @@ uint64_t bk_row_width(const bk_row_letters *letters, bool *is_rough) {
     BK_ASSERT(is_rough != NULL);
     widths_walk walk = widths_open(letters);
     width_part part;
+    if (letters->projection->line.rows.hints_count == 0) {
+        // Nothing else is between the letters, so all of them are measured at once.
+        return walk.width + bk_line_text_width(&letters->projection->rules, letters->text,
+                                letters->bytes, walk.visible, is_rough);
+    }
     while (widths_next(&walk, &part)) BK_ASSERT(part.left <= part.right);
     *is_rough = *is_rough || walk.is_rough;
     return walk.width;

@@ -410,6 +410,42 @@ static void what_is_too_high_is_refused(void) {
     projection_close();
 }
 
+// Going row by row, forwards, backwards and anywhere, against asking for each one alone.
+static void rows_that_are_near_are_the_same(void) {
+    static char text[4096];
+    test_random random = {.state = 9};
+    for (uint32_t at = 0; at < sizeof(text) - 1U; at += 1) {
+        text[at] = test_random_next(&random) % 30U == 0 ? '\n' : 'x';
+    }
+    text[sizeof(text) - 1U] = 0;
+    projection_open(text, 10, 64);
+    bk_vertical_row_height_set(&projection, 20);
+    for (uint32_t turn = 0; turn < 12; turn += 1) {
+        const uint32_t rows = bk_projection_rows(&projection);
+        bk_span span = {.lines = 0};
+        for (uint32_t step = 0; step < 2U * rows; step += 1) {
+            const uint32_t row = step < rows      ? step
+                                 : turn % 2U == 0 ? (2U * rows) - 1U - step
+                                                  : test_random_next(&random) % rows;
+            if (row >= bk_projection_rows(&projection)) continue;
+            const bk_box near = bk_vertical_row_near(&projection, row, &span);
+            const bk_box alone = bk_vertical_row(&projection, row);
+            TEST_CHECK(near.top == alone.top);
+            TEST_CHECK(near.height == alone.height);
+        }
+        bk_mark mark;
+        const uint32_t place = test_random_next(&random) % 4000U;
+        if (turn % 3U == 0) {
+            const bk_mark_range range = {.start = place, .end = place + 9U};
+            TEST_CHECK(bk_vertical_tall_add(&projection, range, BK_ROW_PARTS * 2U, &mark) == BK_OK);
+        } else {
+            const bk_zone_options options = {.place = place, .height = 7U + turn};
+            TEST_CHECK(bk_vertical_zone_add(&projection, &options, &mark) == BK_OK);
+        }
+    }
+    projection_close();
+}
+
 int main(void) {
     static const test_case cases[] = {
         TEST_CASE(the_heights_of_monaco),
@@ -424,6 +460,7 @@ int main(void) {
         TEST_CASE(show_a_line_of_a_hidden_range_without_room),
         TEST_CASE(another_document),
         TEST_CASE(what_is_too_high_is_refused),
+        TEST_CASE(rows_that_are_near_are_the_same),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

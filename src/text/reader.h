@@ -23,6 +23,11 @@ typedef struct bk_chunk {
     uint32_t size_bytes; // Zero at the end.
 } bk_chunk;
 
+typedef struct bk_line_bytes {
+    uint32_t start;
+    uint32_t end;
+} bk_line_bytes;
+
 /// The place after the last letter.
 bk_tree_sums bk_reader_end(const bk_reader *reader);
 
@@ -41,6 +46,12 @@ bk_tree_sums bk_reader_place(const bk_reader *reader, bk_byte place);
 
 /// The last place with up to `goal` of one sum before it. With breaks, where the line starts.
 bk_tree_sums bk_reader_locate(const bk_reader *reader, uint32_t sum, uint32_t goal);
+
+/// The bytes of a line, without its break. It costs less than locating where it starts and ends.
+bk_line_bytes bk_reader_line(const bk_reader *reader, bk_line line);
+
+/// The same for the line after one that is there, which costs less still.
+bk_line_bytes bk_reader_line_next(const bk_reader *reader, bk_line line, bk_line_bytes before);
 
 /// Copies from a byte as much as fits, and answers how much. It may cut the last letter.
 uint64_t bk_reader_copy(const bk_reader *reader, bk_byte place, uint8_t *to, uint64_t to_bytes);

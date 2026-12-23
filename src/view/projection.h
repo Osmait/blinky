@@ -61,6 +61,27 @@ typedef struct bk_projection_found {
     uint64_t hides;
 } bk_projection_found;
 
+/// How many lines the projection remembers the rows of: some more than the ones of a screen. One
+/// takes the place of another whose number ends the same.
+#define BK_PROJECTION_COUNTED 128U
+
+/// Up to so many rows, a counted line also remembers where they end.
+#define BK_PROJECTION_COUNTED_ROWS 4U
+
+/// The rows of a line that somebody counted. A long line is not here, as it has its parts.
+typedef struct bk_projection_counted {
+    uint32_t line;
+    uint32_t rows;                                         // Zero if there is none.
+    bk_wrapping_cut cuts[BK_PROJECTION_COUNTED_ROWS - 1U]; // The last row ends with the line.
+} bk_projection_counted;
+
+/// Where the last line that was read is. The next one starts after its break.
+typedef struct bk_projection_read {
+    bool is_valid;
+    uint32_t line;
+    bk_line_bytes bytes;
+} bk_projection_read;
+
 typedef struct bk_projection {
     bk_document *document;
     bk_spans spans;
@@ -78,6 +99,8 @@ typedef struct bk_projection {
     uint64_t moves;    // It goes up when some rows of a long line that were a guess are counted.
     bk_projection_line line;
     bk_projection_found found;
+    bk_projection_read read;
+    bk_projection_counted *counted;
     bk_wrapping_cut *cuts;  // Of `line`.
     bk_row_hint *row_hints; // Of `line`.
 } bk_projection;

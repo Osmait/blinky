@@ -405,6 +405,25 @@ static bk_box row_box(const bk_projection *projection, uint64_t top, uint32_t ro
         .top = top + before + zones_before(&projection->heights, row), .height = (uint32_t)height};
 }
 
+// Lines that were measured and have nothing else: where their rows are is known without reading
+// them. A line alone may be a long one, whose rows are counted when somebody looks at them.
+static bool span_is_plain(const bk_span *span) {
+    BK_ASSERT(span->lines > 0);
+    BK_ASSERT(span->kind != BK_SPAN_EVEN || span->rows >= span->lines);
+    if (extra_is_some(span->extra) || !bk_span_is_known(span)) return false;
+    return span->kind == BK_SPAN_EVEN || span->lines > 1;
+}
+
+static bk_vertical_spot spot_plain(
+    const bk_projection *projection, const bk_span *span, uint32_t row) {
+    BK_ASSERT(row >= span->row);
+    BK_ASSERT(row - span->row < span->rows);
+    const uint64_t before = (uint64_t)(row - span->row) * projection->row_height;
+    const bk_box box = {
+        .top = span_top(projection, span) + before, .height = projection->row_height};
+    return (bk_vertical_spot){.row = row, .zone = BK_NO_ZONE, .box = box};
+}
+
 // A row and its box. If its line was a guess, it may be a row close to it.
 static bk_vertical_spot spot_row(bk_projection *projection, uint32_t row) {
     BK_ASSERT(row < bk_projection_rows(projection));
@@ -425,6 +444,18 @@ static bk_vertical_spot spot_row(bk_projection *projection, uint32_t row) {
 bk_box bk_vertical_row(bk_projection *projection, uint32_t row) {
     BK_ASSERT(projection->document != NULL);
     BK_ASSERT(row < bk_projection_rows(projection));
+    bk_span span = {.lines = 0};
+    return bk_vertical_row_near(projection, row, &span);
+}
+
+bk_box bk_vertical_row_near(bk_projection *projection, uint32_t row, bk_span *span) {
+    BK_ASSERT(projection->document != NULL);
+    BK_ASSERT(row < bk_projection_rows(projection));
+    const bool is_near = row >= span->row && row - span->row < span->rows;
+    if (!is_near) *span = bk_spans_at_row(&projection->spans, row);
+    if (span_is_plain(span)) return spot_plain(projection, span, row).box;
+    // Reading it may change its span.
+    span->rows = 0;
     // Looking for the zones of its line may count more of it. Each turn but the last one does.
     while (true) {
         const uint64_t version = bk_projection_seen_version(projection);
@@ -568,6 +599,7 @@ static bk_span span_measured_at(bk_projection *projection, uint64_t height) {
     BK_ASSERT(height >= projection->heights.first_height);
     const uint64_t inside = height - projection->heights.first_height;
     bk_span span = bk_spans_at_height(&projection->spans, inside, row_height);
+    if (span_is_plain(&span)) return span;
     for (uint32_t turn = 0; turn < AT_TRIES && span.kind != BK_SPAN_HIDDEN; turn += 1) {
         bk_heights_line_start(&projection->heights);
         const uint64_t own = height - span_top(projection, &span);
@@ -602,8 +634,9 @@ static bk_vertical_spot spot_at(bk_projection *projection, uint64_t height) {
     if (extra_is_some(span.extra)) return spot_in_line(projection, &span, inside);
     bk_heights_line_start(&projection->heights);
     BK_ASSERT(span.rows > 0);
-    const uint32_t row = rows_in(projection, inside, span.rows);
-    return spot_row(projection, span.row + (row < span.rows ? row : span.rows - 1U));
+    const uint32_t inside_row = rows_in(projection, inside, span.rows);
+    const uint32_t row = span.row + (inside_row < span.rows ? inside_row : span.rows - 1U);
+    return span_is_plain(&span) ? spot_plain(projection, &span, row) : spot_row(projection, row);
 }
 
 bk_vertical_spot bk_vertical_at(bk_projection *projection, uint64_t height) {

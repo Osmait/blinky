@@ -49,6 +49,10 @@ typedef struct bk_line_walk {
 bk_line_source bk_line_source_open(
     const bk_line_rules *rules, const bk_reader *reader, bk_hints *hints, bk_line line);
 
+/// The same for who knows where the line is.
+bk_line_source bk_line_source_at(
+    const bk_line_rules *rules, const bk_reader *reader, bk_hints *hints, bk_line_bytes bytes);
+
 /// Whether the line has one row for sure. It costs much less than a walk, and most lines have it.
 bool bk_line_is_one_row(const bk_line_source *source);
 

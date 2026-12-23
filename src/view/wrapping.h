@@ -133,6 +133,20 @@ typedef struct bk_wrapping_run {
 uint32_t bk_wrapping_add_run(
     bk_wrapping *wrapping, const bk_wrapping_options *options, const bk_wrapping_run *run);
 
+/// Some letters of ASCII that are together, each one with its width.
+typedef struct bk_wrapping_plain {
+    const uint8_t *text;
+    const uint32_t *widths; // Of the 128 letters. The run ends before one with `UINT32_MAX`.
+    uint32_t space;         // How wide a space is.
+    uint32_t count;
+    uint32_t at;
+} bk_wrapping_plain;
+
+/// As `bk_wrapping_add_run`, for them. The run also ends before the last letter, and before one
+/// with something after it that is not of ASCII: it may be an accent.
+uint32_t bk_wrapping_add_plain(
+    bk_wrapping *wrapping, const bk_wrapping_options *options, const bk_wrapping_plain *run);
+
 /// The bytes of each letter of `bk_wrapping_add_han`.
 #define BK_WRAPPING_HAN_BYTES 3U
 

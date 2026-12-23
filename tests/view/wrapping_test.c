@@ -375,6 +375,56 @@ static void a_run_is_as_one_by_one(void) {
     TEST_CHECK(in_runs > 1000000);
 }
 
+// Each letter of ASCII with a width of its own, some with none, and some that are not known.
+static void a_run_with_widths_is_as_one_by_one(void) {
+    TEST_CHECK(bk_wrapping_letters_set(&letters, (const uint8_t *)"({", 2,
+                   (const uint8_t *)" ,.)}\xe3\x80\x82", 8) == BK_OK);
+    uint32_t widths[128];
+    for (uint32_t letter = 0; letter < 128; letter += 1) {
+        widths[letter] = letter % 11U == 0 ? 0 : 3U + (letter % 9U);
+    }
+    widths['~'] = UINT32_MAX;
+    uint32_t in_runs = 0;
+    for (uint32_t seed = 0; seed < 3000; seed += 1) {
+        const run_case own = run_case_make(seed);
+        bk_wrapping one = bk_wrapping_begin(&own.options);
+        bk_wrapping many = one;
+        uint32_t at = 0;
+        while (at < own.bytes) {
+            const bk_wrapping_plain run = {.text = &own.text[at],
+                .widths = widths,
+                .space = 7,
+                .count = own.bytes - at,
+                .at = at};
+            const uint32_t taken = bk_wrapping_add_plain(&many, &own.options, &run);
+            in_runs += taken;
+            const uint32_t stop = at + taken;
+            bk_wrapping_cut cut = {.at = 0};
+            bk_wrapping_cut other = {.at = 0};
+            for (; at < stop; at += 1) {
+                const uint8_t letter = own.text[at];
+                TEST_CHECK(letter >= ' ' && letter < '~');
+                TEST_CHECK(own.text[at + 1U] < 0x80U);
+                const uint32_t width = letter == ' ' ? 7U : widths[letter];
+                const bk_wrapping_piece piece = {
+                    .at = at, .point = letter, .visible = width, .width = width};
+                TEST_CHECK(!bk_wrapping_add(&one, &own.options, &piece, &cut));
+            }
+            TEST_CHECK(is_same_state(&one, &many));
+            const uint32_t point = bk_utf8_point(&own.text[at]);
+            const bool is_plain = point > ' ' && point < '~';
+            const uint32_t width = is_plain ? widths[point] : 7U;
+            const bk_wrapping_piece piece = {
+                .at = at, .point = point, .visible = width, .width = width};
+            const bool is_cut = bk_wrapping_add(&one, &own.options, &piece, &cut);
+            TEST_CHECK(bk_wrapping_add(&many, &own.options, &piece, &other) == is_cut);
+            TEST_CHECK(other.at == cut.at);
+            at += bk_utf8_letter_bytes(&own.text[at], own.bytes - at);
+        }
+    }
+    TEST_CHECK(in_runs > 300000);
+}
+
 int main(void) {
     static const test_case cases[] = {
         TEST_CASE(the_cuts_of_monaco),
@@ -382,6 +432,7 @@ int main(void) {
         TEST_CASE(too_many_letters_are_refused),
         TEST_CASE(a_tab_in_a_very_long_line),
         TEST_CASE(a_run_is_as_one_by_one),
+        TEST_CASE(a_run_with_widths_is_as_one_by_one),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

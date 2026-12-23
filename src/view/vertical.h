@@ -44,6 +44,10 @@ uint64_t bk_vertical_height(const bk_projection *projection);
 
 /// Where a row is. It measures its line.
 bk_box bk_vertical_row(bk_projection *projection, uint32_t row);
+
+/// The same for who goes row by row. `span` remembers where the last one was, and starts with
+/// zeros.
+bk_box bk_vertical_row_near(bk_projection *projection, uint32_t row, bk_span *span);
 /// Where a zone is. Its height is zero if it is not seen.
 bk_box bk_vertical_zone(bk_projection *projection, bk_mark zone);
 /// What is at a height. Past the end, the last row.

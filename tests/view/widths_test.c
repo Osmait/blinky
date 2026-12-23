@@ -199,6 +199,79 @@ static void it_asks_for_what_it_uses(void) {
     TEST_CHECK(widths.letters_max == 100);
 }
 
+static void han_make(uint32_t point, uint8_t *text) {
+    text[0] = (uint8_t)(0xE0U | (point >> 12U));
+    text[1] = (uint8_t)(0x80U | ((point >> 6U) & 0x3FU));
+    text[2] = (uint8_t)(0x80U | (point & 0x3FU));
+}
+
+// All of them as wide as the first one, but one of each 50, and some that are not known.
+static void letters_of_han_are_found_together(void) {
+    static alignas(BK_ARENA_ALIGNMENT_BYTES_MAX) uint8_t memory_of_han[1U << 20U];
+    bk_arena arena = bk_arena_open(memory_of_han, sizeof(memory_of_han));
+    bk_widths widths = bk_widths_create(&arena, 8000);
+    static uint8_t text[3U * 3000U];
+    test_random random = {.state = 5};
+    bool is_other = false;
+    for (uint32_t turn = 0; turn < 3; turn += 1) {
+        for (uint32_t index = 0; index < 3000; index += 1) {
+            // A bit before the first one and after the last one, too.
+            const uint32_t point = 0x4DF0U + (test_random_next(&random) % 0x5230U);
+            uint8_t *letter = &text[(size_t)index * 3U];
+            han_make(point, letter);
+            const uint32_t width = index % 50U == 49U ? 21U + turn : 20U;
+            if (index % 70U != 69U) {
+                TEST_CHECK(
+                    bk_widths_set(&widths, BK_FONT_NORMAL, letter, 3, width, &is_other) == BK_OK);
+            }
+        }
+        uint32_t together = 0;
+        for (uint32_t index = 0; index < 3000; index += 1) {
+            uint32_t each = 0;
+            const uint32_t left = 3U * (3000U - index);
+            const uint32_t count = bk_widths_han_run(
+                &widths, &text[(size_t)index * 3U], left, 40, &each);
+            TEST_CHECK(count <= 40);
+            TEST_CHECK(index + count < 3000);
+            together += count;
+            for (uint32_t next = index; next < index + count; next += 1) {
+                uint32_t width = 0;
+                TEST_CHECK(bk_widths_find(&widths, BK_FONT_NORMAL, &text[(size_t)next * 3U], 3,
+                               &width) == BK_WIDTH_KNOWN);
+                TEST_CHECK(width == each);
+            }
+        }
+        TEST_CHECK(together > 10000);
+    }
+    // In bold they are other ones, and after another font nothing is known.
+    uint32_t each = 0;
+    bk_widths_clear(&widths);
+    TEST_CHECK(bk_widths_han_run(&widths, text, sizeof(text), 9, &each) == 0);
+    han_make(0x5B57, text);
+    han_make(0x5B57, &text[3]);
+    TEST_CHECK(bk_widths_set(&widths, BK_FONT_BOLD, text, 3, 30, &is_other) == BK_OK);
+    TEST_CHECK(bk_widths_han_run(&widths, text, 6, 9, &each) == 0);
+    TEST_CHECK(bk_widths_set(&widths, BK_FONT_NORMAL, text, 3, 25, &is_other) == BK_OK);
+    TEST_CHECK(bk_widths_han_run(&widths, text, 6, 9, &each) == 1);
+    TEST_CHECK(each == 25);
+    TEST_CHECK(bk_widths_set(&widths, BK_FONT_NORMAL, text, 3, 26, &is_other) == BK_OK);
+    TEST_CHECK(bk_widths_han_run(&widths, text, 6, 9, &each) == 0);
+}
+
+static void the_letters_of_ascii_are_in_a_table(void) {
+    bk_widths widths = widths_open(200);
+    bool is_other = false;
+    for (uint32_t letter = 0; letter < 128; letter += 1) {
+        TEST_CHECK(bk_widths_plain(&widths, BK_FONT_ITALIC)[letter] == BK_WIDTH_UNKNOWN);
+    }
+    TEST_CHECK(width_set(&widths, BK_FONT_ITALIC, "a", 5, &is_other) == BK_OK);
+    TEST_CHECK(width_set(&widths, BK_FONT_ITALIC, "a\xCC\x81", 9, &is_other) == BK_OK);
+    TEST_CHECK(bk_widths_plain(&widths, BK_FONT_ITALIC)['a'] == 5);
+    TEST_CHECK(bk_widths_plain(&widths, BK_FONT_NORMAL)['a'] == BK_WIDTH_UNKNOWN);
+    bk_widths_clear(&widths);
+    TEST_CHECK(bk_widths_plain(&widths, BK_FONT_ITALIC)['a'] == BK_WIDTH_UNKNOWN);
+}
+
 int main(void) {
     static const test_case cases[] = {
         TEST_CASE(random_steps_are_as_in_a_list),
@@ -206,6 +279,8 @@ int main(void) {
         TEST_CASE(a_long_letter_is_as_its_start),
         TEST_CASE(the_widest_is_known_when_all_are),
         TEST_CASE(it_asks_for_what_it_uses),
+        TEST_CASE(letters_of_han_are_found_together),
+        TEST_CASE(the_letters_of_ascii_are_in_a_table),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

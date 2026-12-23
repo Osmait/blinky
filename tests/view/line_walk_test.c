@@ -378,6 +378,72 @@ static void one_row_is_known_with_fonts(void) {
     }
 }
 
+// The width of one letter as the app gave it, or as it is without fonts.
+static uint64_t one_width(const bk_line_rules *own, const uint8_t *text, uint32_t bytes,
+    uint64_t visible, bool *is_rough) {
+    const uint32_t point = bk_utf8_point(text);
+    if (point >= ' ' && (point != ' ' || bytes > 1)) {
+        uint32_t width = 0;
+        const bk_width_state state = bk_widths_find(
+            own->letter_widths, BK_FONT_NORMAL, text, bytes, &width);
+        if (state == BK_WIDTH_KNOWN) return width;
+        *is_rough = *is_rough || state == BK_WIDTH_MISSING;
+    }
+    return bk_wrapping_letter_width(&own->widths, point, visible);
+}
+
+// Letters that go together are measured at once, but not the ones that join with what follows.
+static void a_text_is_as_wide_as_its_letters(void) {
+    static const char *const parts[] = {"a", "b", " ", "~", "\t", "\x01", "\x7F", "\xCC\x81",
+        "\xE5\xAD\x97", "\xE4\xB8\x80", "\xE9\xBF\xBF", "\xE4\xB7\xBF", "\xF0\x9F\x98\x80"};
+    const uint32_t kinds = sizeof(parts) / sizeof(parts[0]);
+    bk_line_rules own = simple_rules(10);
+    own.letter_widths = &letter_widths;
+    test_random random = {.state = 3};
+    for (uint32_t seed = 0; seed < 4000; seed += 1) {
+        bk_arena arena = bk_arena_open(memory_of_widths, sizeof(memory_of_widths));
+        letter_widths = bk_widths_create(&arena, 400);
+        bool is_other = false;
+        for (uint32_t kind = 0; kind < kinds; kind += 1) {
+            const uint8_t *letter = (const uint8_t *)parts[kind];
+            if (letter[0] <= ' ' || test_random_next(&random) % 6U == 0) continue;
+            const uint32_t width = letter[0] >= 0xE4U && seed % 2U == 0 ? 20U : 5U + kind;
+            TEST_CHECK(bk_widths_set(&letter_widths, BK_FONT_NORMAL, letter,
+                           (uint32_t)strlen(parts[kind]), width, &is_other) == BK_OK);
+        }
+        uint8_t text[200];
+        uint32_t bytes = 0;
+        const uint32_t some = 1U + (test_random_next(&random) % kinds);
+        while (bytes + 4U <= sizeof(text)) {
+            const char *part = parts[test_random_next(&random) % some];
+            for (; *part != 0; part += 1) {
+                text[bytes] = (uint8_t)*part;
+                bytes += 1;
+            }
+        }
+        bool is_rough = false;
+        bool is_rough_too = false;
+        const uint64_t before = seed % 90U;
+        const uint64_t width = bk_line_text_width(&own, text, bytes, before, &is_rough);
+        uint64_t sum = before;
+        uint32_t start = 0;
+        while (start < bytes) {
+            bk_grapheme state = {.last = 0};
+            uint32_t end = start;
+            while (end < bytes) {
+                const bool is_next = bk_grapheme_next(&state, bk_utf8_point(&text[end]));
+                if (end > start && is_next) break;
+                end += bk_utf8_letter_bytes(&text[end], bytes - end);
+            }
+            TEST_CHECK(bk_line_letter_bytes(&text[start], bytes - start) == end - start);
+            sum += one_width(&own, &text[start], end - start, sum, &is_rough_too);
+            start = end;
+        }
+        TEST_CHECK(before + width == sum);
+        TEST_CHECK(is_rough == is_rough_too);
+    }
+}
+
 int main(void) {
     static const test_case cases[] = {
         TEST_CASE(the_rows_of_monaco),
@@ -385,6 +451,7 @@ int main(void) {
         TEST_CASE(a_line_of_blanks_has_no_indentation),
         TEST_CASE(a_letter_is_never_cut),
         TEST_CASE(one_row_is_known_with_fonts),
+        TEST_CASE(a_text_is_as_wide_as_its_letters),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

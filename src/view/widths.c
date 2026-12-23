@@ -17,6 +17,9 @@
 #define PLAIN_FIRST 0x21U // The space is not one of them.
 #define PLAIN_LAST 0x7EU
 #define PLAIN_COUNT (PLAIN_LAST - PLAIN_FIRST + 1U)
+#define HAN_FIRST 0x4E00U
+#define HAN_COUNT 0x5200U
+#define HAN_WORDS (HAN_COUNT / 32U)
 
 bk_widths bk_widths_create(bk_arena *arena, uint32_t letters_max) {
     BK_ASSERT(letters_max > 0);
@@ -29,6 +32,9 @@ bk_widths bk_widths_create(bk_arena *arena, uint32_t letters_max) {
         .table = bk_arena_take(arena, (uint64_t)sizeof(uint32_t) * table_count, alignof(uint32_t)),
         .low = bk_arena_take(
             arena, sizeof(uint32_t) * LOW_LETTERS * (uint64_t)BK_FONTS, alignof(uint32_t)),
+        .plain = bk_arena_take(
+            arena, sizeof(uint32_t) * LOW_LETTERS * (uint64_t)BK_FONTS, alignof(uint32_t)),
+        .han = bk_arena_take(arena, sizeof(uint32_t) * (uint64_t)HAN_WORDS, alignof(uint32_t)),
         .table_mask = table_count - 1U,
         .letters_max = letters_max,
     };
@@ -41,6 +47,12 @@ void bk_widths_clear(bk_widths *widths) {
     BK_ASSERT(((widths->table_mask + 1U) & widths->table_mask) == 0);
     bk_memory_zero(widths->table, ((uint64_t)widths->table_mask + 1U) * sizeof(uint32_t));
     bk_memory_zero(widths->low, sizeof(uint32_t) * LOW_LETTERS * (uint64_t)BK_FONTS);
+    for (uint32_t at = 0; at < LOW_LETTERS * BK_FONTS; at += 1) {
+        widths->plain[at] = BK_WIDTH_UNKNOWN;
+    }
+    bk_memory_zero(widths->han, sizeof(uint32_t) * (uint64_t)HAN_WORDS);
+    widths->has_han = false;
+    widths->han_width = 0;
     widths->letters_count = 0;
     widths->missing_count = 0;
     widths->left_out = 0;
@@ -128,6 +140,52 @@ static bool text_is_measured(const uint8_t *text, uint32_t text_bytes) {
     return true;
 }
 
+bool bk_widths_is_han(const uint8_t *text) {
+    BK_ASSERT(text != NULL);
+    // U+4E00 is E4 B8 80, and U+9FFF is E9 BF BF.
+    return text[0] == 0xE4U ? text[1] >= 0xB8U : text[0] > 0xE4U && text[0] <= 0xE9U;
+}
+
+static uint32_t han_index(const uint8_t *text) {
+    BK_ASSERT(bk_widths_is_han(text));
+    const uint32_t point = ((text[0] & 0x0FU) << 12U) | ((text[1] & 0x3FU) << 6U) |
+                           (text[2] & 0x3FU);
+    BK_ASSERT(point - HAN_FIRST < HAN_COUNT);
+    return point - HAN_FIRST;
+}
+
+static void han_set(bk_widths *widths, const uint8_t *text, uint32_t width) {
+    BK_ASSERT(widths->han != NULL);
+    BK_ASSERT(width <= BK_WRAPPING_WIDTH_MAX);
+    if (!widths->has_han) widths->han_width = width;
+    widths->has_han = true;
+    const uint32_t index = han_index(text);
+    const uint32_t bit = 1U << (index % 32U);
+    if (width == widths->han_width) {
+        widths->han[index / 32U] |= bit;
+    } else {
+        widths->han[index / 32U] &= ~bit;
+    }
+}
+
+uint32_t bk_widths_han_run(const bk_widths *widths, const uint8_t *text, uint32_t text_bytes,
+    uint32_t letters_max, uint32_t *width) {
+    BK_ASSERT(widths->han != NULL);
+    BK_ASSERT(width != NULL);
+    uint32_t count = 0;
+    uint32_t at = 0;
+    while (count < letters_max && text_bytes - at >= 2U * BK_WIDTHS_HAN_BYTES) {
+        if (!bk_widths_is_han(&text[at])) break;
+        if (!bk_widths_is_han(&text[at + BK_WIDTHS_HAN_BYTES])) break;
+        const uint32_t index = han_index(&text[at]);
+        if ((widths->han[index / 32U] & (1U << (index % 32U))) == 0) break;
+        count += 1;
+        at += BK_WIDTHS_HAN_BYTES;
+    }
+    *width = widths->han_width;
+    return count;
+}
+
 bk_result bk_widths_set(bk_widths *widths, bk_font font, const uint8_t *text, uint32_t text_bytes,
     uint32_t width, bool *is_other) {
     BK_ASSERT(font < BK_FONTS);
@@ -146,7 +204,12 @@ bk_result bk_widths_set(bk_widths *widths, bk_font font, const uint8_t *text, ui
     }
     letter->is_known = true;
     letter->width = width;
-    if (bytes == 1 && width > widths->plain_widest[font]) widths->plain_widest[font] = width;
+    const bool is_han = bytes == BK_WIDTHS_HAN_BYTES && bk_widths_is_han(text);
+    if (is_han && font == BK_FONT_NORMAL) han_set(widths, text, width);
+    if (bytes == 1) {
+        widths->plain[((uint32_t)font * LOW_LETTERS) + text[0]] = width;
+        if (width > widths->plain_widest[font]) widths->plain_widest[font] = width;
+    }
     return BK_OK;
 }
 
@@ -157,6 +220,12 @@ const bk_letter_width *bk_widths_missing(const bk_widths *widths, const bk_lette
     BK_ASSERT(at <= widths->letters_count);
     while (at < widths->letters_count && widths->letters[at].is_known) at += 1;
     return at < widths->letters_count ? &widths->letters[at] : NULL;
+}
+
+const uint32_t *bk_widths_plain(const bk_widths *widths, bk_font font) {
+    BK_ASSERT(font < BK_FONTS);
+    BK_ASSERT(widths->plain != NULL);
+    return &widths->plain[(uint64_t)font * LOW_LETTERS];
 }
 
 uint32_t bk_widths_plain_widest(const bk_widths *widths, bk_font font) {

@@ -11,6 +11,7 @@
 #include "text/reader.h"
 #include "view/heights.h"
 #include "view/projection.h"
+#include "view/spans.h"
 #include "view/vertical.h"
 
 #include <stdbool.h>
@@ -145,12 +146,19 @@ static uint64_t top_max(const bk_scroll *scroll) {
     return height - scroll->options.height;
 }
 
-static bk_box row_box_of(const bk_scroll *scroll, uint32_t row) {
-    bk_box box = bk_vertical_row(scroll->projection, row);
+static bk_box row_box_near(const bk_scroll *scroll, uint32_t row, bk_span *span) {
+    bk_box box = bk_vertical_row_near(scroll->projection, row, span);
     BK_ASSERT(box.height > 0);
     BK_ASSERT(box.top < TOP_MAX);
     box.top += scroll->options.space_top;
     return box;
+}
+
+static bk_box row_box_of(const bk_scroll *scroll, uint32_t row) {
+    bk_span span = {.lines = 0};
+    BK_ASSERT(scroll->projection != NULL);
+    BK_ASSERT(row < bk_projection_rows(scroll->projection));
+    return row_box_near(scroll, row, &span);
 }
 
 // Of the row that a place of the text is in, from the start of everything. It measures its line.
@@ -240,14 +248,16 @@ void bk_scroll_state_set(bk_scroll *scroll, const bk_scroll_state *state) {
 static bk_scroll_window window_from(const bk_scroll *scroll, uint64_t top, uint32_t first) {
     const uint64_t bottom = top + scroll->options.height;
     const uint64_t middle = top + (scroll->options.height / 2U);
-    bk_box box = row_box_of(scroll, first);
+    // Only rows after the last one are asked for, and measuring them does not move it.
+    bk_span span = {.lines = 0};
+    bk_box box = row_box_near(scroll, first, &span);
     bk_scroll_window window = {.top = top, .first = first, .last = first, .first_whole = first};
     const bool is_first_cut = box.top < top;
     bool has_center = box.top + box.height > middle;
     window.center = first;
     // Each row has some height, so there are no more of them than pixels.
     while (window.last + 1U < bk_projection_rows(scroll->projection)) {
-        const bk_box next = row_box_of(scroll, window.last + 1U);
+        const bk_box next = row_box_near(scroll, window.last + 1U, &span);
         BK_ASSERT(next.top >= box.top + box.height);
         if (next.top >= bottom) break;
         box = next;

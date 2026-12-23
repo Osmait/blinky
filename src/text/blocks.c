@@ -306,6 +306,18 @@ static uint32_t block_mark_before(
     return at > start ? at : start;
 }
 
+// After so many breaks more from `at`, which are there.
+static uint32_t block_breaks_skip(
+    const bk_block_place *place, uint32_t at, uint32_t end, uint32_t breaks) {
+    BK_ASSERT(at <= end);
+    BK_ASSERT(breaks <= end - at);
+    for (uint32_t skipped = 0; skipped < breaks; skipped += 1) {
+        at += (uint32_t)bk_utf8_find_byte(&place->text[at], end - at, '\n') + 1U;
+        BK_ASSERT(at <= end);
+    }
+    return at;
+}
+
 uint32_t bk_block_locate(
     const bk_block_places *places, const bk_tree_item *piece, uint32_t sum, uint32_t goal) {
     BK_ASSERT(goal <= piece->sums.of[sum]);
@@ -316,6 +328,14 @@ uint32_t bk_block_locate(
     const uint32_t end = start + piece->sums.of[BK_SUM_BYTES];
     const uint32_t target = goal + block_sums_before(place, start).of[sum];
     uint32_t at = block_mark_before(place, start, end, sum, target);
+    if (sum == BK_SUM_BREAKS) {
+        // Finding lines is most of what a screen asks, and no other sum is needed for it.
+        const uint32_t breaks = at == start
+                                    ? goal
+                                    : target -
+                                          mark_sum(&place->marks[at / BK_BLOCK_MARK_BYTES], sum);
+        return block_breaks_skip(place, at, end, breaks) - start;
+    }
     uint32_t reached = block_sums_before(place, at).of[sum];
     while (end - at > LOCATE_STEP_BYTES) {
         const bk_utf8_counts part = bk_utf8_count(&place->text[at], LOCATE_STEP_BYTES);
@@ -332,7 +352,6 @@ uint32_t bk_block_locate(
         if (reached + counts_sum(&letter, sum) > target) break;
         reached += counts_sum(&letter, sum);
         at += letter_bytes;
-        if (sum == BK_SUM_BREAKS && reached == target) break;
     }
     return at - start;
 }
