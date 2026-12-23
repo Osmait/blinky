@@ -1,0 +1,88 @@
+# The difference of two texts
+
+Phase 5a. What changed from one text to another: lines, the parts of them, and lines that went to another place. It is
+the default diff of Monaco (`defaultLinesDiffComputer`), and G5.1 asks for the same answer in its 58 fixtures.
+
+## Parts
+
+Each one only knows the ones before it.
+
+| Part | What it does | In Monaco |
+| --- | --- | --- |
+| Sides (`diff_side.c`) | What the others share: a list of lines or of letters, the changes between two of them, and how much work is left | `diffAlgorithm.ts`, `lineSequence.ts` |
+| Lines (`diff_lines.c`) | Reads both texts once, and gives equal lines the same number | `perfectHashes` |
+| Slice (`diff_slice.c`) | The letters of some lines, in units of UTF-16 | `linesSliceCharSequence.ts` |
+| Table (`diff_table.c`) | The changes of two short sides: less than 1,700 lines together, or 500 letters | `dynamicProgrammingDiffing.ts` |
+| Walk (`diff_walk.c`) | The changes of two long ones | `myersDiffAlgorithm.ts` |
+| Align (`diff_align.c`) | Chooses one of those two, in memory that is used again | |
+| Shift (`diff_shift.c`), join (`diff_join.c`) and words (`diff_words.c`) | Move and join the changes until a person can read them | `heuristicSequenceOptimizations.ts` |
+| Refine (`diff_refine.c`) | The changes of letters in some lines | `refineDiff` |
+| Moves (`diff_moves.c`) | Lines that went to another place | `computeMovedLines.ts` |
+| Diff (`diff.c`) | All of it, step by step | `defaultLinesDiffComputer.ts` |
+
+## Memory
+
+**The app gives it once**, with its limits, and the same object serves for any number of pairs of texts. Nothing is asked
+for later. The texts are not copied: they are read from two snapshots, so somebody can write in the documents meanwhile.
+
+What the usual limits take (`bk_diff_usual_limits`), for lines of 40 bytes. `diff_test.c` checks it.
+
+| Lines of each text | Memory |
+| --- | --- |
+| 1,000 | 1.5 MiB |
+| 10,000 | 9.3 MiB |
+| 100,000 | 22.6 MiB |
+
+| What | How much |
+| --- | --- |
+| Each line of each text | 32 bytes: its number with and without the blanks at its ends, where it starts, and its sizes |
+| The desk | One piece that each work uses after the one before: the table of equal lines, the table of all against all (212 KiB), the walk, and the moves. It is as large as the largest one |
+| The letters of the change that is being compared | 2 bytes for each unit of UTF-16, and one bit |
+| The answer | 24 bytes for each change and 16 for each part |
+
+Monaco keeps an object for each group of equal letters that it finds, and all that it ever had. Here a group goes back
+when no way uses it any more, so what is alive is about one for each group of the answer: 9,120 with two texts of 100,000
+lines and 9,071 changes.
+
+## When something does not fit
+
+**There is always an answer, and the answer is always right**: with its changes, the first text is the second one. What it
+loses is detail, and it says so.
+
+| What does not fit | What happens |
+| --- | --- |
+| The lines of a text (`lines_max`) | `BK_LIMIT_REACHED` when it opens. It is the only error |
+| The letters of a change (`units_max`: 262,144 at most with the usual limits) | Those lines are one change, whole: `is_coarse` |
+| The groups of the walk (`snakes_max`), or its changes (`pairs_max`) | The same |
+| The parts of the answer (`parts_max`) | The last part goes up to the end of both texts: `is_coarse` |
+| The changes of the answer (`changes_max`) | The last change has all the parts that are left: `is_coarse` |
+| The moves, their changes, or the lines that are the same (`moves_max`, `mappings_max`) | Some moves are not there: `lacks_moves` |
+
+## Time
+
+Monaco stops by the clock, after 5 seconds in its editor. The core has no clock, so the app gives **a number of
+steps** (`steps_max`). A step is a cell of the table, a diagonal of the walk or a comparison, so the same texts always
+have the same answer. When they end, the answer is the one that Monaco has when its time ends, and `is_late` says it: what
+was being compared is one change. If it was looking for moves, some are not there, and `lacks_moves` says that; Monaco says
+nothing.
+
+A long difference does not stop the app: `bk_diff_run` does some work and says whether there is more. The work is
+counted in letters or lines. What cannot be cut is one pass over the changes of some lines after they are compared, and
+putting the moves in order.
+
+## How it decides
+
+| Case | Answer | Where it comes from |
+| --- | --- | --- |
+| Lines that only differ in the blanks at their ends | They are the same line, and then their letters are compared, unless the option ignores them | `scanForWhitespaceChanges` |
+| Which letters are compared | Units of UTF-16, as in Monaco: its limits (500, 100, 20...) count them. The parts grow at the end until no letter is cut | `docs/DIVERGENCES.md` |
+| The score of an equal line in the table | `1 + log(1 + length)`, in numbers of 64 bits. The logarithm is the one of FDLIBM, as in V8: the last bit decides which of two ways is better | `defaultLinesDiffComputer.ts` |
+| Diagonals that the walk of Monaco never wrote | It reads something that is not a number, and that diagonal starts again. It is the same here, because the answer depends on it | `FastInt32Array` |
+
+## How it is checked
+
+- `oracle/diff.mjs` records the answers of Monaco: its 58 fixtures with up to ten groups of options each, the texts of its
+  unit tests, and 874 pairs made by chance. `diff_replay` plays them, and any other file that the oracle writes.
+- The steps of Monaco are counted in the same places, so an answer that is late is the same one too.
+- Whatever the texts are, `diff_fuzz` checks that the changes make the second text, that they are in order, that no letter
+  is cut, and that the answer does not depend on how the work is divided or how the text is stored.
