@@ -29,6 +29,7 @@ bk_colours bk_colours_create(
     const uint64_t tokens_max = limits->tokens_max;
     bk_colours colours = {
         .lexer = bk_lexer_create(arena, languages, &lexer_limits),
+        .listener = NULL,
         .limits = *limits,
         .document = NULL,
         .language = BK_INDEX_NONE,
@@ -79,6 +80,12 @@ void bk_colours_open(bk_colours *colours, const bk_document *document, uint32_t 
     colours->states[0] = start;
     colours->epoch += 1;
     colours->known = 1;
+}
+
+void bk_colours_listen(bk_colours *colours, const bk_colours_listener *listener) {
+    BK_ASSERT(listener == NULL || listener->line != NULL);
+    BK_ASSERT(listener == NULL || listener->context != NULL);
+    colours->listener = listener;
 }
 
 // Following the document
@@ -210,60 +217,6 @@ static bk_line_colours colours_of(bk_colours *colours, uint32_t line) {
     return colours_text(colours, colours->states[line], text);
 }
 
-// Colours the line after the right states: a range of old states that starts with the same state is
-// right again, as in Monaco.
-static void colours_next(bk_colours *colours) {
-    const uint32_t known = colours->known;
-    BK_ASSERT(known > 0);
-    BK_ASSERT(known < colours_states(colours, colours->lines_count));
-    const uint32_t after = colours_of(colours, known - 1U).state;
-    const bool is_kept = colours->kept_from == known && known < colours->kept_to;
-    if (is_kept && colours->states[known] == after) {
-        colours->known = colours->kept_to;
-        colours->kept_from = 0;
-        colours->kept_to = 0;
-        return;
-    }
-    colours->states[known] = after;
-    colours->known = known + 1U;
-    if (!is_kept) return;
-    colours->kept_from = known + 1U;
-    if (colours->kept_from >= colours->kept_to) {
-        colours->kept_from = 0;
-        colours->kept_to = 0;
-    }
-}
-
-bool bk_colours_is_complete(const bk_colours *colours) {
-    BK_ASSERT(colours->document != NULL);
-    BK_ASSERT(colours->version == colours->document->version);
-    if (colours->language == BK_INDEX_NONE) return true;
-    return colours->known == colours_states(colours, colours->lines_count);
-}
-
-bool bk_colours_run(bk_colours *colours, uint32_t *lines) {
-    BK_ASSERT(colours->document != NULL);
-    BK_ASSERT(lines != NULL);
-    bk_colours_follow(colours);
-    while (!bk_colours_is_complete(colours) && *lines > 0) {
-        colours_next(colours);
-        *lines -= 1U;
-    }
-    return bk_colours_is_complete(colours);
-}
-
-// Up to the state before a line, with `*lines` lines at most. False if they are not enough.
-static bool colours_up_to(bk_colours *colours, uint32_t line, uint32_t *lines) {
-    BK_ASSERT(line < colours->lines_count);
-    BK_ASSERT(line + 1U < colours->limits.lines_max);
-    while (colours->known <= line) {
-        if (*lines == 0) return false;
-        colours_next(colours);
-        *lines -= 1U;
-    }
-    return true;
-}
-
 // Whether `\w` of JavaScript has a byte.
 static bool colours_is_word_byte(uint8_t byte) {
     const bool is_letter = (byte >= 'a' && byte <= 'z') || (byte >= 'A' && byte <= 'Z');
@@ -317,6 +270,65 @@ static uint32_t colours_tokens(bk_colours *colours, const bk_line_colours *made)
         .type = BK_INDEX_NONE,
         .has_brackets = true};
     return 1;
+}
+
+// Colours the line after the right states: a range of old states that starts with the same state is
+// right again, as in Monaco.
+static void colours_next(bk_colours *colours) {
+    const uint32_t known = colours->known;
+    BK_ASSERT(known > 0);
+    BK_ASSERT(known < colours_states(colours, colours->lines_count));
+    const bk_line_colours made = colours_of(colours, known - 1U);
+    const uint32_t after = made.state;
+    if (colours->listener != NULL) {
+        const uint32_t count = colours_tokens(colours, &made);
+        colours->listener->line(colours->listener->context, known - 1U, colours->tokens, count);
+    }
+    const bool is_kept = colours->kept_from == known && known < colours->kept_to;
+    if (is_kept && colours->states[known] == after) {
+        colours->known = colours->kept_to;
+        colours->kept_from = 0;
+        colours->kept_to = 0;
+        return;
+    }
+    colours->states[known] = after;
+    colours->known = known + 1U;
+    if (!is_kept) return;
+    colours->kept_from = known + 1U;
+    if (colours->kept_from >= colours->kept_to) {
+        colours->kept_from = 0;
+        colours->kept_to = 0;
+    }
+}
+
+bool bk_colours_is_complete(const bk_colours *colours) {
+    BK_ASSERT(colours->document != NULL);
+    BK_ASSERT(colours->version == colours->document->version);
+    if (colours->language == BK_INDEX_NONE) return true;
+    return colours->known == colours_states(colours, colours->lines_count);
+}
+
+bool bk_colours_run(bk_colours *colours, uint32_t *lines) {
+    BK_ASSERT(colours->document != NULL);
+    BK_ASSERT(lines != NULL);
+    bk_colours_follow(colours);
+    while (!bk_colours_is_complete(colours) && *lines > 0) {
+        colours_next(colours);
+        *lines -= 1U;
+    }
+    return bk_colours_is_complete(colours);
+}
+
+// Up to the state before a line, with `*lines` lines at most. False if they are not enough.
+static bool colours_up_to(bk_colours *colours, uint32_t line, uint32_t *lines) {
+    BK_ASSERT(line < colours->lines_count);
+    BK_ASSERT(line + 1U < colours->limits.lines_max);
+    while (colours->known <= line) {
+        if (*lines == 0) return false;
+        colours_next(colours);
+        *lines -= 1U;
+    }
+    return true;
 }
 
 // A line that is not coloured: one plain token, as Monaco's default tokens.

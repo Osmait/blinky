@@ -22,8 +22,17 @@ typedef struct bk_colours_limits {
     uint32_t command_lines; // That one command may colour to move the right states down.
 } bk_colours_limits;
 
+/// A layer above that keeps something made from the tokens of each line, such as its brackets.
+typedef struct bk_colours_listener {
+    void *context;
+    /// A line got the tokens of the text as it is now, valid until the call ends. It does not call
+    /// the colours. The lines after an edit whose state comes out the same are not told.
+    void (*line)(void *context, uint32_t line, const bk_token *tokens, uint32_t count);
+} bk_colours_listener;
+
 struct bk_colours {
     bk_lexer lexer;
+    const bk_colours_listener *listener; // NULL for none.
     bk_colours_limits limits;
     const bk_document *document; // NULL until it is opened.
     uint64_t version;            // Of the document, when it last followed it.
@@ -49,6 +58,10 @@ bk_colours_limits bk_colours_limits_usual(uint64_t text_bytes);
 
 /// Starts again over a document in a language, or `BK_INDEX_NONE`. Nothing is right but the start.
 void bk_colours_open(bk_colours *colours, const bk_document *document, uint32_t language);
+
+/// Tells a listener the lines that are coloured from now on, instead of the one that there was. It
+/// lives until there is another one. NULL for none.
+void bk_colours_listen(bk_colours *colours, const bk_colours_listener *listener);
 
 /// Moves the states with the changes of the document: the ones of its last command, or all of them
 /// if it missed one.

@@ -90,6 +90,9 @@ set(blinky_sources
   src/edit/lines.c
   src/edit/word_at.c
   src/edit/words.c
+  src/language/bracket_tree.c
+  src/language/bracket_rest.c
+  src/language/bracket_walk.c
   src/features/diff.c
   src/features/find.c
   src/features/finding.c
