@@ -46,6 +46,7 @@ JavaScript: it reads what is written in that language.
 | `snippets.mjs` | Writes `parity/recorded/snippets.jsonl`: the trees that Monaco makes of the snippets of its tests, and of others made by chance |
 | `snippet-variables.mjs` | Writes `parity/recorded/snippet-variables.jsonl`: what Monaco puts in the variables of a snippet, and the names in paths |
 | `diff.mjs` | Writes `parity/recorded/diff.jsonl`: what the default diff of Monaco answers for its 58 fixtures, the texts of its unit tests, and others made by chance |
+| `completion.mjs` | Writes `parity/recorded/completion.jsonl`: which proposals are seen and in what order while somebody types, and which one is selected by what was accepted before, as `completionModel.ts` and `suggestMemory.ts` answer it |
 | `fuzzy.mjs` | Writes `parity/recorded/fuzzy.jsonl`: how well some letters match a word, as the fuzzy filter of Monaco answers its tests, and others made by chance |
 | `lib.mjs` | What all of them need |
 
@@ -88,6 +89,7 @@ node oracle/folds.mjs VSCODE DEFINITIONS parity/recorded/folds.jsonl 150
 node oracle/marks.mjs VSCODE parity/recorded/marks.jsonl
 node oracle/brackets.mjs VSCODE parity/recorded/brackets.jsonl
 node oracle/diff.mjs VSCODE parity/recorded/diff.jsonl
+node oracle/completion.mjs VSCODE parity/recorded/completion.jsonl
 node oracle/fuzzy.mjs VSCODE parity/recorded/fuzzy.jsonl
 node oracle/snippet-variables.mjs VSCODE parity/recorded/snippet-variables.jsonl
 CHROMIUM=... node oracle/cursor.mjs VSCODE build/oracle/c-cursor.jsonl vs/editor/test/browser/controller/cursor.test

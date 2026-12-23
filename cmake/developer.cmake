@@ -71,6 +71,8 @@ elseif(BLK_SANITIZERS MATCHES "fuzzer")
   blinky_fuzzer(indents_fuzz tests/language/indents_fuzz.c tests/language/indents_model.c
     tests/language/heads.c tests/text/app.c)
   target_link_libraries(indents_fuzz PRIVATE blinky_grammars)
+  blinky_fuzzer(completion_model_fuzz tests/features/completion_model_fuzz.c
+    tests/features/completion_model_slow.c)
   blinky_fuzzer(diff_fuzz tests/features/diff_fuzz.c tests/features/diff_model.c
     tests/features/diff_check.c tests/text/app.c)
   blinky_fuzzer(find_fuzz tests/features/find_fuzz.c tests/features/find_model.c
@@ -245,6 +247,10 @@ else()
   blinky_test(diff_refine_test tests/features/diff_refine_test.c ${world})
   target_link_libraries(diff_join_test PRIVATE m) # Its formula is compared with `pow`.
   blinky_test(completion_text_test tests/features/completion_text_test.c)
+  blinky_test(completion_list_test tests/features/completion_list_test.c)
+  blinky_test(completion_order_test tests/features/completion_order_test.c)
+  blinky_test(completion_model_test tests/features/completion_model_test.c
+    tests/features/completion_model_slow.c)
   blinky_test(fuzzy_test tests/features/fuzzy_test.c)
   blinky_test(fuzzy_text_test tests/features/fuzzy_text_test.c)
   blinky_test(vertical_test tests/view/vertical_test.c tools/json/json.c tests/text/app.c
@@ -433,6 +439,8 @@ else()
   target_include_directories(replace_replay PRIVATE tools/json)
   blinky_test(finding_replay tests/parity/finding_replay.c tools/json/json.c ${app})
   target_include_directories(finding_replay PRIVATE tools/json)
+  blinky_test(completion_replay tests/parity/completion_replay.c tools/json/json.c)
+  target_include_directories(completion_replay PRIVATE tools/json)
   blinky_test(fuzzy_replay tests/parity/fuzzy_replay.c tools/json/json.c)
   target_include_directories(fuzzy_replay PRIVATE tools/json)
 
