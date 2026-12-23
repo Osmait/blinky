@@ -7,6 +7,9 @@
 
 #include "edit/colours.h"
 #include "edit/editor.h"
+#include "edit/snippet_variables.h"
+#include "features/completion_picks.h"
+#include "features/completion_session.h"
 #include "language/bracket_pairs.h"
 #include "view/decorations.h"
 #include "view/layers.h"
@@ -28,6 +31,21 @@ bk_editor *bk_api_editor(blk_editor *editor);
 
 /// The brackets inside of the ones of the app.
 bk_bracket_pairs *bk_api_brackets(blk_document_brackets *brackets);
+
+/// The proposals of an editor, or NULL.
+blk_completion *bk_api_editor_completion(blk_editor *editor);
+void bk_api_editor_completion_set(blk_editor *editor, blk_completion *completion);
+
+/// What was accepted before.
+bk_completion_picks *bk_api_picks(blk_picks *picks);
+
+/// The editor did something, or is going to type a text from the keyboard.
+void bk_api_completion_did(blk_completion *completion, bk_completion_event event);
+void bk_api_completion_type(blk_completion *completion, bk_name text);
+
+/// Whether what the app says of a snippet is right, and what is there for its variables.
+bool bk_api_snippet_is_good(const blk_snippet *snippet);
+bk_snippet_values bk_api_snippet_values(const blk_snippet *snippet);
 
 /// The brackets that an editor uses, or NULL.
 bk_bracket_pairs *bk_api_editor_brackets(blk_editor *editor);

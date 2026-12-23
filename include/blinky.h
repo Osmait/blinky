@@ -1778,6 +1778,349 @@ blk_result blk_finding_match(const blk_finding *finding, uint32_t index, blk_ran
 // decorations, while the box is open over the editor of the view.
 void blk_view_finding_set(blk_view *view, blk_finding *finding);
 
+// Completion --------------------------------------------------------------------------------------
+
+// A range as a language server gives it: lines, and units of UTF-16 of each one.
+typedef struct blk_unit_range {
+    uint32_t line;
+    uint32_t start;
+    uint32_t line_end;
+    uint32_t end;
+} blk_unit_range;
+
+typedef struct blk_unit_edit {
+    blk_unit_range range;
+    blk_piece text;
+} blk_unit_edit;
+
+// What was accepted before, to select it again (`suggestMemory`). One is enough for all the editors
+// of an app, which may save it.
+typedef struct blk_picks blk_picks;
+
+#define BLK_PICKS_FIRST 0U  // `suggestSelection`.
+#define BLK_PICKS_RECENT 1U // `recentlyUsed`.
+#define BLK_PICKS_RECENT_BY_PREFIX 2U
+
+typedef struct blk_picks_options {
+    uint32_t size;           // sizeof(blk_picks_options)
+    uint32_t picks_max;      // Zero is 300. Up to 65,535. One more takes the oldest third away.
+    uint32_t text_bytes_max; // Of all of them. Zero is 16 KiB.
+    uint32_t selection;      // BLK_PICKS_...
+    blk_allocator allocator;
+    uint64_t reserved;
+} blk_picks_options;
+
+// **Allocates**, once. The proposals that use them go first.
+blk_result blk_picks_create(const blk_picks_options *options, blk_picks **picks);
+void blk_picks_destroy(blk_picks *picks);
+
+// Another way to select forgets all of them, as each way remembers another thing. The same one
+// changes nothing.
+blk_result blk_picks_selection_set(blk_picks *picks, uint32_t selection);
+
+// One, as it is saved.
+typedef struct blk_pick {
+    blk_piece key;
+    blk_piece insert;
+    uint32_t kind;
+    uint32_t reserved;
+} blk_pick;
+
+uint32_t blk_picks_count(const blk_picks *picks);
+// From the oldest one. The texts are valid until the next change.
+blk_result blk_picks_get(const blk_picks *picks, uint32_t at, blk_pick *pick);
+// Puts back one that was saved, in the same order. One that says nothing is left out.
+blk_result blk_picks_restore(blk_picks *picks, const blk_pick *pick);
+
+// The proposals of an editor: when they are asked, which ones match and in what order, which one is
+// selected, and what accepting one does. All of it as Monaco.
+//
+// The core asks nobody and has no clock. After anything that the editor does, the app reads
+// `blk_completion_state`: if there is a request, it asks its sources, which may take their time,
+// and gives the answer. If `is_quick`, it calls `blk_completion_tick` after its delay.
+typedef struct blk_completion blk_completion;
+
+#define BLK_COMPLETION_NONE UINT32_MAX
+#define BLK_COMPLETION_SOURCES_MAX 63U
+#define BLK_COMPLETION_CHOICES UINT32_MAX // The source of the options of a snippet: the core.
+#define BLK_COMPLETION_BLOCKS_MAX 64U
+
+#define BLK_COMPLETION_DEPRECATED 1U          // `suggest.showDeprecated`.
+#define BLK_COMPLETION_LETTERS 2U             // `suggestOnTriggerCharacters`.
+#define BLK_COMPLETION_COMMITS 4U             // `acceptSuggestionOnCommitCharacter`.
+#define BLK_COMPLETION_REPLACE 8U             // `suggest.insertMode` is `replace`.
+#define BLK_COMPLETION_GRACEFUL 16U           // `suggest.filterGraceful`.
+#define BLK_COMPLETION_WEAK 32U               // Without `suggest.matchOnWordStartOnly`.
+#define BLK_COMPLETION_REOPEN 64U             // `suggest.reopenOnDelete`.
+#define BLK_COMPLETION_QUIET_IN_SNIPPETS 128U // `suggest.snippetsPreventQuickSuggestions`.
+#define BLK_COMPLETION_LOCALITY 256U          // `suggest.localityBonus`. It needs `near_max`.
+
+#define BLK_QUICK_OFF 0U // `quickSuggestions`.
+#define BLK_QUICK_ON 1U
+#define BLK_QUICK_INLINE 2U        // Only as ghost text, which is of the app.
+#define BLK_QUICK_WITHOUT_GHOST 3U // `offWhenInlineCompletions`.
+
+#define BLK_SNIPPETS_INLINE 0U // `snippetSuggestions`.
+#define BLK_SNIPPETS_TOP 1U
+#define BLK_SNIPPETS_BOTTOM 2U
+#define BLK_SNIPPETS_NONE 3U
+
+#define BLK_FOCUS_ALWAYS 0U // `suggest.selectionMode`.
+#define BLK_FOCUS_NEVER 1U
+#define BLK_FOCUS_LETTER 2U // `whenTriggerCharacter`.
+#define BLK_FOCUS_QUICK 3U  // `whenQuickSuggestion`.
+
+#define BLK_ENTER_OFF 0U // `acceptSuggestionOnEnter`.
+#define BLK_ENTER_ON 1U
+#define BLK_ENTER_SMART 2U // Only if the text would change.
+
+typedef struct blk_completion_settings {
+    uint32_t size;        // sizeof(blk_completion_settings)
+    uint32_t flags;       // BLK_COMPLETION_DEPRECATED and the ones after it.
+    uint32_t quick_plain; // BLK_QUICK_...
+    uint32_t quick_comments;
+    uint32_t quick_strings;
+    uint32_t snippets;     // BLK_SNIPPETS_...
+    uint32_t focus;        // BLK_FOCUS_...
+    uint32_t enter;        // BLK_ENTER_...
+    uint32_t hidden_kinds; // A bit for each kind: `suggest.showMethods` and the others.
+    uint32_t reserved;
+} blk_completion_settings;
+
+// The ones of Monaco.
+void blk_completion_settings_usual(blk_completion_settings *settings);
+
+typedef struct blk_completion_options {
+    uint32_t size;             // sizeof(blk_completion_options)
+    uint32_t items_max;        // Proposals of all the lists. Zero is 10,000.
+    uint32_t text_bytes_max;   // Of their texts. Zero is 64 for each one.
+    uint32_t near_max;         // How many may have a distance. Zero is none.
+    uint32_t insert_bytes_max; // Of the text that one inserts. Zero is 64 KiB.
+    uint32_t edits_max;        // The other edits of one. Zero is 256.
+    uint32_t typed_bytes_max;  // Of what is typed over, for `TM_SELECTED_TEXT`. Zero is 64 KiB.
+    uint32_t letters_max;      // Letters that open the proposals. Zero is 256.
+    blk_allocator allocator;
+    blk_editor *editor; // It lives longer.
+    blk_picks *picks;   // They live longer.
+    blk_completion_settings settings;
+} blk_completion_options;
+
+// **Allocates**, once: 1.8 MiB with the usual limits. From then on it knows what
+// `blk_editor_do`, `blk_editor_select` and `blk_editor_snippet` do. BLK_BUSY if the editor has one.
+blk_result blk_completion_create(
+    const blk_completion_options *options, blk_completion **completion);
+void blk_completion_destroy(blk_completion *completion);
+
+// Closes what is open.
+blk_result blk_completion_settings_set(
+    blk_completion *completion, const blk_completion_settings *settings);
+
+// The sources of the app are the numbers from 0 to `count - 1`, and these are the letters that open
+// each one: `triggerCharacters`. BLK_LIMIT_REACHED, and nothing changes, if there are too many.
+blk_result blk_completion_sources_set(
+    blk_completion *completion, const blk_piece *letters, uint32_t count);
+
+// Whether there is ghost text that wants no proposals.
+void blk_completion_ghost_set(blk_completion *completion, uint32_t has_ghost);
+
+// The text or the cursors changed, and it was not a call of this editor.
+void blk_completion_follow(blk_completion *completion);
+
+// After the delay, if `is_quick`. With BLK_NEEDS_TOKENS, `*line_needed` has no colours yet: the app
+// calls it again when it has them.
+blk_result blk_completion_tick(blk_completion *completion, uint32_t *line_needed);
+
+// `editor.action.triggerSuggest`. If `is_best`, `insertBestCompletion`: nobody sees them, and then
+// the `task` of the state says what to do.
+blk_result blk_completion_ask(blk_completion *completion, uint32_t is_best);
+
+// As Escape, or when the editor loses the focus.
+void blk_completion_cancel(blk_completion *completion);
+
+#define BLK_COMPLETION_HIDDEN 0U
+#define BLK_COMPLETION_EMPTY 1U // "No suggestions."
+#define BLK_COMPLETION_OPEN 2U
+#define BLK_COMPLETION_FROZEN 3U // Nothing matches any more, but they stay as they were.
+
+#define BLK_COMPLETION_INVOKED 0U // `CompletionTriggerKind`.
+#define BLK_COMPLETION_LETTER 1U
+#define BLK_COMPLETION_INCOMPLETE 2U
+
+#define BLK_COMPLETION_ACCEPT 1U    // Accept `best`, with BLK_ACCEPT_BEST.
+#define BLK_COMPLETION_FALL_BACK 2U // There is none: do what the key does without proposals.
+
+typedef struct blk_completion_state {
+    uint32_t size;     // sizeof(blk_completion_state)
+    uint32_t seen;     // BLK_COMPLETION_HIDDEN, or one of the ones after it.
+    uint32_t count;    // Of the ones that are seen.
+    uint32_t selected; // Or BLK_COMPLETION_NONE.
+    uint32_t is_quick; // It waits for `blk_completion_tick`.
+    uint32_t is_enter; // Enter accepts the one that is selected.
+    uint32_t task; // For the app to do after the last call, or zero. The next one takes it away.
+    uint32_t best;
+    uint32_t left_out;         // Of the last answer: they had no room.
+    uint32_t others_are_ready; // `blk_completion_other` has one.
+    // What the app is asked. All zero if it is nothing.
+    uint32_t request; // It only goes up. Another one, or none, takes its place at any time.
+    uint32_t cause;   // BLK_COMPLETION_INVOKED, or one of the ones after it.
+    uint32_t letter;  // With BLK_COMPLETION_LETTER: a code point.
+    uint32_t line;
+    uint32_t unit; // Of UTF-16, in the line.
+    uint32_t reserved;
+    uint64_t sources; // A bit for each one that is asked.
+} blk_completion_state;
+
+blk_result blk_completion_state_get(const blk_completion *completion, blk_completion_state *state);
+
+// `CompletionItemKind` of Monaco, in its order. The numbers of LSP are others.
+#define BLK_PROPOSAL_METHOD 0U
+#define BLK_PROPOSAL_FUNCTION 1U
+#define BLK_PROPOSAL_CONSTRUCTOR 2U
+#define BLK_PROPOSAL_FIELD 3U
+#define BLK_PROPOSAL_VARIABLE 4U
+#define BLK_PROPOSAL_CLASS 5U
+#define BLK_PROPOSAL_STRUCT 6U
+#define BLK_PROPOSAL_INTERFACE 7U
+#define BLK_PROPOSAL_MODULE 8U
+#define BLK_PROPOSAL_PROPERTY 9U
+#define BLK_PROPOSAL_EVENT 10U
+#define BLK_PROPOSAL_OPERATOR 11U
+#define BLK_PROPOSAL_UNIT 12U
+#define BLK_PROPOSAL_VALUE 13U
+#define BLK_PROPOSAL_CONSTANT 14U
+#define BLK_PROPOSAL_ENUM 15U
+#define BLK_PROPOSAL_ENUM_MEMBER 16U
+#define BLK_PROPOSAL_KEYWORD 17U
+#define BLK_PROPOSAL_TEXT 18U
+#define BLK_PROPOSAL_COLOR 19U
+#define BLK_PROPOSAL_FILE 20U
+#define BLK_PROPOSAL_REFERENCE 21U
+#define BLK_PROPOSAL_CUSTOM_COLOR 22U
+#define BLK_PROPOSAL_FOLDER 23U
+#define BLK_PROPOSAL_TYPE_PARAMETER 24U
+#define BLK_PROPOSAL_USER 25U
+#define BLK_PROPOSAL_ISSUE 26U
+#define BLK_PROPOSAL_TOOL 27U
+#define BLK_PROPOSAL_SNIPPET 28U
+#define BLK_PROPOSAL_KINDS 29U
+
+#define BLK_PROPOSAL_RANGE 1U        // It has ranges. Without them, the word of the cursor.
+#define BLK_PROPOSAL_TEMPLATE 2U     // `insert` is a snippet.
+#define BLK_PROPOSAL_KEEPS_BLANKS 4U // Its lines are not indented as the one of the cursor.
+#define BLK_PROPOSAL_PRESELECTED 8U
+#define BLK_PROPOSAL_IS_DEPRECATED 16U
+#define BLK_PROPOSAL_EDITS 32U // It has other edits, that the app gives when it is accepted.
+
+// The core copies the texts. The detail, the documentation, the letters that accept it and its
+// command stay in the app, with `id`.
+typedef struct blk_proposal {
+    blk_piece label;
+    blk_piece filter; // `filterText`. Without a text, the label.
+    blk_piece sort;   // `sortText`. The same.
+    blk_piece insert; // `insertText`.
+    // Both start at the same place of the line that was asked. One that does not is left out.
+    blk_unit_range range_insert;
+    blk_unit_range range_replace;
+    uint32_t kind;  // BLK_PROPOSAL_METHOD, or one of the ones after it.
+    uint32_t id;    // Of the app.
+    uint32_t flags; // BLK_PROPOSAL_RANGE, or one of the ones after it.
+    uint32_t reserved;
+} blk_proposal;
+
+// The proposals of one source.
+typedef struct blk_completion_list {
+    uint32_t source;
+    uint32_t is_incomplete; // It has more, and it is asked again when something is typed.
+    const blk_proposal *proposals;
+    uint32_t count;
+    uint32_t reserved;
+} blk_completion_list;
+
+typedef struct blk_completion_answer {
+    uint32_t size;    // sizeof(blk_completion_answer)
+    uint32_t request; // The number of the state.
+    const blk_completion_list *lists;
+    const blk_range *blocks; // For BLK_COMPLETION_LOCALITY: the pairs of brackets around the
+                             // place, from the smallest one (`blk_document_brackets_pair`).
+    uint32_t lists_count;
+    uint32_t blocks_count; // Up to BLK_COMPLETION_BLOCKS_MAX.
+    uint64_t reserved;
+} blk_completion_answer;
+
+// What the sources that were asked said, once each. BLK_NOTHING_TO_DO if nobody waits for it any
+// more. If something in it is wrong it is BLK_INVALID, and the request still waits.
+blk_result blk_completion_answer_give(
+    blk_completion *completion, const blk_completion_answer *answer);
+
+typedef struct blk_completion_item {
+    blk_piece label; // Valid until something changes.
+    uint32_t id;
+    uint32_t source; // Or BLK_COMPLETION_CHOICES.
+    uint32_t kind;
+    uint32_t reserved;
+} blk_completion_item;
+
+// One of the ones that are seen, in their order.
+blk_result blk_completion_get(blk_completion *completion, uint32_t at, blk_completion_item *item);
+
+// The letters of its label that match what is written, as bytes of the label. How many there are,
+// up to 128, also if they do not fit.
+uint32_t blk_completion_letters(
+    blk_completion *completion, uint32_t at, uint32_t *places, uint32_t places_max);
+
+#define BLK_COMPLETION_NEXT 0U
+#define BLK_COMPLETION_PREVIOUS 1U
+#define BLK_COMPLETION_FIRST 2U
+#define BLK_COMPLETION_LAST 3U
+
+blk_result blk_completion_select(blk_completion *completion, uint32_t go);
+blk_result blk_completion_select_at(blk_completion *completion, uint32_t at);
+
+// `atEndOfWord`: whether Tab may complete.
+uint32_t blk_completion_is_word_end(blk_completion *completion);
+
+// Before a text is typed, only for an app with letters that accept: `commits` are the ones of the
+// proposal that is selected. If `*accepts` is 1, the app accepts it first, with BLK_ACCEPT_COMMIT,
+// and then it types the text.
+blk_result blk_completion_will_type(
+    blk_completion *completion, blk_piece text, blk_piece commits, uint32_t *accepts);
+
+#define BLK_ACCEPT_OTHER_MODE 1U  // The mode that is not the one of BLK_COMPLETION_REPLACE.
+#define BLK_ACCEPT_WITH_OTHERS 2U // `blk_completion_other` may put another one in its place.
+#define BLK_ACCEPT_COMMIT 4U      // As `blk_completion_will_type` said.
+#define BLK_ACCEPT_BEST 8U        // The `best` of the state.
+#define BLK_ACCEPT_INSTEAD 16U    // In place of the last one, as `blk_completion_other` said.
+#define BLK_ACCEPT_ASKS 32U       // Its command asks for proposals again.
+#define BLK_ACCEPT_LATE 64U       // Its other edits come later: `blk_completion_late_edits`.
+
+typedef struct blk_completion_accept {
+    uint32_t size; // sizeof(blk_completion_accept)
+    uint32_t at;   // Of the ones that are seen.
+    uint32_t flags;
+    uint32_t edits_count;
+    const blk_unit_edit *edits; // `additionalTextEdits`, of the text that was asked. Or NULL.
+    const blk_snippet *values;  // For its variables: only what the app knows is read. Or NULL.
+} blk_completion_accept;
+
+typedef struct blk_completion_accepted {
+    uint32_t size; // sizeof(blk_completion_accepted)
+    uint32_t id;
+    uint32_t source;
+    uint32_t reserved;
+} blk_completion_accepted;
+
+// Accepts one. If it does not fit, the text is as it was. `accepted` may be NULL.
+blk_result blk_completion_accept_one(blk_completion *completion,
+    const blk_completion_accept *accept, blk_completion_accepted *accepted);
+
+// Which one takes the place of the last one that was accepted with BLK_ACCEPT_WITH_OTHERS.
+blk_result blk_completion_other(blk_completion *completion, uint32_t is_next, uint32_t *at);
+
+// The other edits of the last one, that came late. BLK_NOTHING_TO_DO if something changed before
+// them, and then they are of no use.
+blk_result blk_completion_late_edits(
+    blk_completion *completion, const blk_unit_edit *edits, uint32_t edits_count);
+
 #ifdef __cplusplus
 }
 #endif

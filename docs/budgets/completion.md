@@ -95,6 +95,14 @@ of LSP, and the score is too. The texts are kept in UTF-8:
   keeps the ones that are the same as they were.
 - The first order, by the texts, joins lists that are in order already, as the ones of a language server are.
 
+## For an app
+
+`src/api/completion.c` puts it in `blinky.h`, as `blk_completion`, and `src/api/picks.c` the picks. An editor tells its
+proposals what each command did, so an app only looks at their state after it. All the sources answer in one call: a
+command cannot come between two of them, and an answer with something wrong changes nothing. What a server says is
+checked there: the text is UTF-8, no range ends before it starts, and nobody answers what was not asked.
+`proposals_fuzz` is an app whose servers say anything, at any time.
+
 ## Time
 
 There is no clock. What Monaco does after a delay (`quickSuggestionsDelay`), here is a flag, `is_quick`: the app calls

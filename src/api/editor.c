@@ -23,6 +23,7 @@
 #include "edit/snippets.h"
 #include "edit/tokens.h"
 #include "edit/word_at.h"
+#include "features/completion_session.h"
 #include "language/bracket_match.h"
 #include "language/bracket_pairs.h"
 #include "rules/grammar.h"
@@ -104,10 +105,13 @@ typedef struct api_editor {
     bk_snippet_edit *snippet_edits;
     blk_view *view;             // Or NULL.
     bk_bracket_pairs *brackets; // Or NULL.
+    blk_completion *completion; // Or NULL.
     uint32_t snippet_edits_max;
     uint32_t cursors_max;
     uint32_t page_asked; // Of its settings. Zero is the one of its view.
     uint32_t page_seen;
+    bk_completion_event event; // Of the sequence that is open.
+    bool is_event_kept;
 } api_editor;
 
 static api_editor *api_of(blk_editor *editor) {
@@ -335,6 +339,9 @@ static api_editor *api_layout(
     self->cursors_max = inside->cursors_max;
     self->view = NULL;
     self->brackets = NULL;
+    self->completion = NULL;
+    self->event = BK_COMPLETION_EVENT_OTHER;
+    self->is_event_kept = false;
     self->page_seen = 0;
     return self;
 }
@@ -370,6 +377,7 @@ void blk_editor_destroy(blk_editor *editor) {
     const uint64_t size_bytes = self->size_bytes;
     BK_ASSERT(size_bytes >= sizeof(*self));
     BK_ASSERT(self->view == NULL); // The view goes first.
+    BK_ASSERT(self->completion == NULL);
     bk_editor_leave(&self->editor);
     BK_ASSERT(self->editor.anchors_count == 0);
     bk_memory_allow(self, size_bytes);
@@ -403,6 +411,21 @@ blk_result blk_editor_brackets_set(blk_editor *editor, blk_document_brackets *br
     if (self->view != NULL) bk_api_view_forget(self->view);
     BK_ASSERT((self->brackets == NULL) == (brackets == NULL));
     return BLK_OK;
+}
+
+blk_completion *bk_api_editor_completion(blk_editor *editor) {
+    const api_editor *self = api_of(editor);
+    BK_ASSERT(self->cursors_max > 0);
+    BK_ASSERT(self->editor.document != NULL);
+    return self->completion;
+}
+
+void bk_api_editor_completion_set(blk_editor *editor, blk_completion *completion) {
+    api_editor *self = api_of(editor);
+    BK_ASSERT((self->completion == NULL) != (completion == NULL));
+    self->completion = completion;
+    self->is_event_kept = false;
+    BK_ASSERT(self->completion == completion);
 }
 
 bk_bracket_pairs *bk_api_editor_brackets(blk_editor *editor) {
@@ -576,6 +599,56 @@ static blk_result editor_answer_give(const bk_done *done, blk_editor_answer *ans
     return bk_api_result(done->result);
 }
 
+// What a command is for the proposals: where Monaco says that the cursors moved from.
+static bk_completion_event completion_event(const blk_editor_command *command) {
+    BK_ASSERT(command != NULL);
+    BK_ASSERT(command->kind <= DO_LAST);
+    const uint32_t kind = command->kind;
+    const bool is_keyboard = flag(command->flags, BLK_HOW_KEYBOARD);
+    switch (kind) {
+    case BLK_DO_TYPE:
+        return is_keyboard ? BK_COMPLETION_EVENT_TYPED : BK_COMPLETION_EVENT_EDITED;
+    case BLK_DO_COMPOSE:
+        return BK_COMPLETION_EVENT_TYPED;
+    case BLK_DO_COMPOSE_START:
+        return BK_COMPLETION_EVENT_COMPOSE_START;
+    case BLK_DO_COMPOSE_END:
+        return BK_COMPLETION_EVENT_COMPOSE_END;
+    case BLK_DO_CUT:
+        return BK_COMPLETION_EVENT_CUT;
+    case BLK_DO_DELETE_LEFT:
+        return BK_COMPLETION_EVENT_DELETED_LEFT;
+    case BLK_DO_DELETE_RIGHT:
+    case BLK_DO_PASTE:
+    case BLK_DO_TAB:
+    case BLK_DO_OUTDENT:
+        return BK_COMPLETION_EVENT_EDITED;
+    default:
+        break;
+    }
+    // The cursors, with the keys that move them. The ones that go by words say another thing.
+    const bool is_move = (kind >= BLK_DO_LEFT && kind <= BLK_DO_SELECT_ALL) ||
+                         kind == BLK_DO_ADD_UP || kind == BLK_DO_ADD_DOWN;
+    return is_move ? BK_COMPLETION_EVENT_MOVED : BK_COMPLETION_EVENT_OTHER;
+}
+
+// Tells the proposals what a command did. One that stays open tells it at its end.
+static void completion_tell(api_editor *self, bk_completion_event event, const bk_done *done) {
+    BK_ASSERT(done != NULL);
+    BK_ASSERT(event <= BK_COMPLETION_EVENT_EDITED);
+    if (self->completion == NULL) return;
+    if (self->editor.is_in_sequence) {
+        if (!self->is_event_kept) self->event = event;
+        self->is_event_kept = true;
+        return;
+    }
+    const bk_completion_event kept = self->is_event_kept ? self->event : event;
+    self->is_event_kept = false;
+    // It has to be asked again, and nothing happened yet.
+    const bool is_waiting = done->result == BK_NEEDS_TOKENS || done->result == BK_NEEDS_WIDTHS;
+    if (!is_waiting || done->text_done > 0) bk_api_completion_did(self->completion, kept);
+}
+
 blk_result blk_editor_select(blk_editor *editor, const blk_selection *selections, uint32_t count,
     blk_editor_answer *answer) {
     api_editor *self = api_of(editor);
@@ -595,6 +668,7 @@ blk_result blk_editor_select(blk_editor *editor, const blk_selection *selections
     BK_ASSERT(done.cursors_left_out < count);
     // Selecting edits nothing: only the cursors change.
     done.result = BK_OK;
+    completion_tell(self, BK_COMPLETION_EVENT_OTHER, &done);
     return editor_answer_give(&done, answer);
 }
 
@@ -717,6 +791,11 @@ blk_result blk_editor_do(
     if (!spot_of(&reader, command->place, &spot)) return BLK_INVALID;
     bk_spot from = {.line = {0}, .column = 0};
     if (!spot_of(&reader, command->from, &from)) return BLK_INVALID;
+    const bk_completion_event event = completion_event(command);
+    if (self->completion != NULL && event == BK_COMPLETION_EVENT_TYPED) {
+        const bk_name text = {.text = command->text, .size = (uint32_t)command->text_bytes};
+        bk_api_completion_type(self->completion, text);
+    }
     bk_done done;
     if (command->kind >= BLK_DO_BRACKET_JUMP) {
         const uint32_t which = command->kind - BLK_DO_BRACKET_JUMP;
@@ -729,6 +808,7 @@ blk_result blk_editor_do(
     }
     // Any number of cursors may be left out: a text has more matches than an editor has cursors.
     BK_ASSERT(self->editor.cursors.count <= self->cursors_max);
+    completion_tell(self, event, &done);
     return editor_answer_give(&done, answer);
 }
 
@@ -740,7 +820,7 @@ static bk_name piece_inside(const blk_piece *piece) {
     return (bk_name){.text = piece->text, .size = (uint32_t)piece->text_bytes};
 }
 
-static bool snippet_is_good(const blk_snippet *snippet) {
+bool bk_api_snippet_is_good(const blk_snippet *snippet) {
     BK_ASSERT(snippet != NULL);
     BK_ASSERT(BK_SNIPPET_OFFSET_MAX < INT32_MAX);
     if (snippet->size != sizeof(*snippet)) return false;
@@ -776,16 +856,11 @@ static bool snippet_edits_read(api_editor *self, const blk_snippet *snippet) {
     return true;
 }
 
-blk_result blk_editor_snippet(
-    blk_editor *editor, const blk_snippet *snippet, blk_editor_answer *answer) {
-    api_editor *self = api_of(editor);
+bk_snippet_values bk_api_snippet_values(const blk_snippet *snippet) {
     BK_ASSERT(snippet != NULL);
-    if (!snippet_is_good(snippet) || !editor_answer_is_good(answer)) return BLK_INVALID;
-    if (snippet->edits != NULL && snippet->edits_count == 0) return BLK_NOTHING_TO_DO;
-    if (snippet->edits_count > self->snippet_edits_max) return BLK_LIMIT_REACHED;
-    if (!snippet_edits_read(self, snippet)) return BLK_INVALID;
+    BK_ASSERT(bk_api_snippet_is_good(snippet));
     const uint32_t flags = snippet->flags;
-    bk_snippet_values values = {
+    return (bk_snippet_values){
         .path = piece_inside(&snippet->path),
         .relative_path = piece_inside(&snippet->relative_path),
         .workspace_name = piece_inside(&snippet->workspace_name),
@@ -799,6 +874,18 @@ blk_result blk_editor_snippet(
         .has_random = flag(flags, BLK_SNIPPET_HAS_RANDOM),
         .is_windows = flag(flags, BLK_SNIPPET_WINDOWS_PATHS),
     };
+}
+
+blk_result blk_editor_snippet(
+    blk_editor *editor, const blk_snippet *snippet, blk_editor_answer *answer) {
+    api_editor *self = api_of(editor);
+    BK_ASSERT(snippet != NULL);
+    if (!bk_api_snippet_is_good(snippet) || !editor_answer_is_good(answer)) return BLK_INVALID;
+    if (snippet->edits != NULL && snippet->edits_count == 0) return BLK_NOTHING_TO_DO;
+    if (snippet->edits_count > self->snippet_edits_max) return BLK_LIMIT_REACHED;
+    if (!snippet_edits_read(self, snippet)) return BLK_INVALID;
+    const uint32_t flags = snippet->flags;
+    bk_snippet_values values = bk_api_snippet_values(snippet);
     const bk_snippet_insert insert = {
         .text = piece_inside(&snippet->text),
         .edits = snippet->edits == NULL ? NULL : self->snippet_edits,
@@ -816,6 +903,7 @@ blk_result blk_editor_snippet(
         .is_without_tokens = flag(flags, BLK_SNIPPET_WITHOUT_TOKENS)};
     const command_asked asked = {.command = &inside};
     const bk_done done = command_run(self, &asked);
+    completion_tell(self, BK_COMPLETION_EVENT_OTHER, &done);
     return editor_answer_give(&done, answer);
 }
 

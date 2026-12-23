@@ -181,6 +181,7 @@ void bk_completion_end(bk_completion *self, bool is_again) {
 void bk_completion_cancel(bk_completion *self) {
     BK_ASSERT(self->editor != NULL);
     BK_ASSERT(self->seen <= BK_COMPLETION_FROZEN);
+    self->task = BK_COMPLETION_TASK_NONE;
     bk_completion_end(self, false);
     self->seen = BK_COMPLETION_HIDDEN;
     self->selected = BK_INDEX_NONE;
@@ -686,6 +687,7 @@ void bk_completion_show(
     bk_completion *self, const bk_completion_block *blocks, uint32_t blocks_count) {
     BK_ASSERT(self->request.is_waiting);
     BK_ASSERT(blocks != NULL || blocks_count == 0);
+    self->task = BK_COMPLETION_TASK_NONE;
     session_show(self, blocks, blocks_count);
     session_settle(self);
 }
@@ -693,6 +695,7 @@ void bk_completion_show(
 void bk_completion_ask(bk_completion *self) {
     const session_ask ask = {.sources = SESSION_ALL};
     BK_ASSERT(self->editor != NULL);
+    self->task = BK_COMPLETION_TASK_NONE;
     session_ask_for(self, &ask);
     session_settle(self);
     BK_ASSERT(self->mode == BK_COMPLETION_MANUAL);
@@ -848,6 +851,7 @@ bk_result bk_completion_tick(bk_completion *self, bk_tokens_need *need) {
     }
     if (session_sources(self) == 0) return BK_NOTHING_TO_DO;
     const session_ask ask = {.is_auto = true, .sources = SESSION_ALL};
+    self->task = BK_COMPLETION_TASK_NONE;
     session_ask_for(self, &ask);
     session_settle(self);
     return BK_OK;
@@ -968,6 +972,7 @@ void bk_completion_follow(bk_completion *self) {
 void bk_completion_did(bk_completion *self, bk_completion_event event) {
     bk_editor *editor = self->editor;
     BK_ASSERT(event <= BK_COMPLETION_EVENT_COMMIT);
+    self->task = BK_COMPLETION_TASK_NONE;
     bk_editor_follow(editor);
     const uint64_t hash = session_hash(editor);
     const bool has_changed = editor->document->version != self->last_version;

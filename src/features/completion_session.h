@@ -106,7 +106,7 @@ typedef enum bk_completion_seen {
     BK_COMPLETION_FROZEN,
 } bk_completion_seen;
 
-/// What the app has to do now.
+/// What the app has to do after the last call. The next one takes it away, done or not.
 typedef enum bk_completion_task {
     BK_COMPLETION_TASK_NONE,
     BK_COMPLETION_TASK_ACCEPT,    // The one of `best_at`, with `is_best`.

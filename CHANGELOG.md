@@ -21,6 +21,9 @@ Under `BLK_UNSTABLE` too.
 - `blk_document_brackets`: the brackets of a document and their pairs. An editor with them never reads the text from its
   start to find one, and has the commands to jump, select and remove. A view paints each pair by how deep it is, and
   the pair of the cursor.
+- `blk_completion`: the proposals of an editor, with when to ask for them, which ones match and in what order, which one
+  is selected and what accepting it does, all as Monaco. The app asks its language servers and paints the list. Whatever
+  they answer is checked. `blk_picks` remembers what was accepted, for all the editors, and an app may save it.
 - `examples/terminal.c` shows wrapped lines, over a view. `examples/window/` is a window with a real font, over gpuzi.
 
 Fixed:

@@ -71,6 +71,7 @@ elseif(BLK_SANITIZERS MATCHES "fuzzer")
   blinky_fuzzer(indents_fuzz tests/language/indents_fuzz.c tests/language/indents_model.c
     tests/language/heads.c tests/text/app.c)
   target_link_libraries(indents_fuzz PRIVATE blinky_grammars)
+  blinky_fuzzer(proposals_fuzz tests/api/proposals_fuzz.c tests/text/app.c)
   blinky_fuzzer(completion_fuzz tests/features/completion_fuzz.c
     tests/features/completion_slow.c tests/features/completion_world.c tests/text/app.c)
   blinky_fuzzer(completion_model_fuzz tests/features/completion_model_fuzz.c
@@ -100,6 +101,8 @@ else()
   target_link_libraries(api_view_brackets_test PRIVATE blinky_grammars)
   blinky_test(api_colours_test tests/api/colours_test.c tests/text/app.c)
   target_link_libraries(api_colours_test PRIVATE blinky_grammars)
+  blinky_test(api_completion_test tests/api/completion_test.c tests/api/view_world.c tests/text/app.c)
+  blinky_test(api_picks_test tests/api/picks_test.c tests/text/app.c)
   blinky_test(api_convert_test tests/api/convert_test.c)
   blinky_test(api_decorations_test tests/api/decorations_test.c tests/api/view_world.c
     tests/text/app.c)

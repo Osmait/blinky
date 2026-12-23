@@ -1,0 +1,397 @@
+// The proposals of an editor, as an app sees them: only with `blinky.h`.
+#define BLK_UNSTABLE
+#include "blinky.h"
+
+#include "api/view_world.h"
+#include "test.h"
+#include "text/app.h"
+
+#include <stddef.h>
+#include <stdint.h>
+#include <string.h>
+
+typedef struct proposals_world {
+    view_world world;
+    blk_picks *picks;
+    blk_completion *completion;
+} proposals_world;
+
+static blk_piece piece(const char *text) {
+    return (blk_piece){.text = (const uint8_t *)text, .text_bytes = strlen(text)};
+}
+
+static blk_picks_options picks_options(proposals_world *self) {
+    return (blk_picks_options){.size = sizeof(blk_picks_options),
+        .selection = BLK_PICKS_RECENT,
+        .allocator = app_allocator(&self->world.memory)};
+}
+
+static blk_completion_options completion_options(proposals_world *self) {
+    blk_completion_options options = {.size = sizeof(options),
+        .items_max = 100,
+        .allocator = app_allocator(&self->world.memory),
+        .editor = self->world.editor,
+        .picks = self->picks};
+    blk_completion_settings_usual(&options.settings);
+    return options;
+}
+
+static void proposals_open(proposals_world *self, const char *text) {
+    view_world_open(&self->world, text, NULL);
+    const blk_picks_options picks = picks_options(self);
+    TEST_CHECK(blk_picks_create(&picks, &self->picks) == BLK_OK);
+    const blk_completion_options options = completion_options(self);
+    TEST_CHECK(blk_completion_create(&options, &self->completion) == BLK_OK);
+    const blk_piece letters[] = {piece("."), piece("")};
+    TEST_CHECK(blk_completion_sources_set(self->completion, letters, 2) == BLK_OK);
+    blk_editor_focus_set(self->world.editor, 1);
+    view_world_cursor(&self->world, strlen(text));
+}
+
+static void proposals_close(proposals_world *self) {
+    blk_completion_destroy(self->completion);
+    blk_picks_destroy(self->picks);
+    view_world_close(&self->world);
+}
+
+static blk_completion_state state_of(const proposals_world *self) {
+    blk_completion_state state = {.size = sizeof(state)};
+    TEST_CHECK(blk_completion_state_get(self->completion, &state) == BLK_OK);
+    return state;
+}
+
+static void type(proposals_world *self, const char *text) {
+    const blk_editor_command command = {.size = sizeof(command),
+        .kind = BLK_DO_TYPE,
+        .flags = BLK_HOW_KEYBOARD,
+        .text = (const uint8_t *)text,
+        .text_bytes = strlen(text)};
+    TEST_CHECK(blk_editor_do(self->world.editor, &command, NULL) == BLK_OK);
+}
+
+static blk_proposal word(const char *label, uint32_t id) {
+    return (blk_proposal){
+        .label = piece(label), .insert = piece(label), .kind = BLK_PROPOSAL_FUNCTION, .id = id};
+}
+
+// Answers what is asked with some proposals of the first source.
+static blk_result answer(proposals_world *self, const blk_proposal *proposals, uint32_t count) {
+    const blk_completion_list list = {.proposals = proposals, .count = count};
+    const blk_completion_answer all = {
+        .size = sizeof(all), .request = state_of(self).request, .lists = &list, .lists_count = 1};
+    return blk_completion_answer_give(self->completion, &all);
+}
+
+static uint32_t id_at(proposals_world *self, uint32_t at) {
+    blk_completion_item item;
+    TEST_CHECK(blk_completion_get(self->completion, at, &item) == BLK_OK);
+    return item.id;
+}
+
+static void text_is(const proposals_world *self, const char *expected) {
+    uint8_t buffer[128];
+    uint64_t size = 0;
+    TEST_CHECK(blk_text_read(blk_document_text(self->world.document), 0, buffer, sizeof(buffer),
+                   &size) == BLK_OK);
+    TEST_CHECK(size == strlen(expected));
+    TEST_CHECK(memcmp(buffer, expected, (size_t)size) == 0);
+}
+
+// A letter opens them, the next ones filter, and Enter accepts.
+static void what_an_app_does(void) {
+    static proposals_world self;
+    proposals_open(&self, "a");
+    TEST_CHECK(state_of(&self).request == 0);
+    type(&self, ".");
+    blk_completion_state state = state_of(&self);
+    TEST_CHECK(state.request > 0 && state.cause == BLK_COMPLETION_LETTER);
+    TEST_CHECK(state.letter == '.' && state.sources == 1);
+    TEST_CHECK(state.line == 0 && state.unit == 2 && state.seen == BLK_COMPLETION_HIDDEN);
+    const blk_proposal words[] = {word("push", 7), word("pop", 8), word("shift", 9)};
+    TEST_CHECK(answer(&self, words, 3) == BLK_OK);
+    state = state_of(&self);
+    TEST_CHECK(state.request == 0 && state.seen == BLK_COMPLETION_OPEN);
+    TEST_CHECK(state.count == 3 && state.selected == 0 && state.left_out == 0);
+    TEST_CHECK(id_at(&self, 0) == 8);
+    type(&self, "pu");
+    TEST_CHECK(state_of(&self).count == 1 && id_at(&self, 0) == 7);
+    TEST_CHECK(view_world_run(&self.world, BLK_DO_DELETE_LEFT, NULL) == BLK_OK);
+    state = state_of(&self);
+    TEST_CHECK(state.count == 2 && id_at(&self, 0) == 8);
+    uint32_t places[4];
+    TEST_CHECK(blk_completion_letters(self.completion, 0, places, 4) == 1);
+    TEST_CHECK(places[0] == 0);
+    TEST_CHECK(blk_completion_letters(self.completion, 2, places, 4) == 0);
+    TEST_CHECK(blk_completion_select(self.completion, BLK_COMPLETION_NEXT) == BLK_OK);
+    TEST_CHECK(state_of(&self).selected == 1 && state_of(&self).is_enter == 1);
+    const blk_completion_accept accept = {.size = sizeof(accept), .at = 1};
+    blk_completion_accepted accepted = {.size = sizeof(accepted)};
+    TEST_CHECK(blk_completion_accept_one(self.completion, &accept, &accepted) == BLK_OK);
+    TEST_CHECK(accepted.id == 7 && accepted.source == 0);
+    text_is(&self, "a.push");
+    TEST_CHECK(state_of(&self).seen == BLK_COMPLETION_HIDDEN);
+    TEST_CHECK(blk_completion_accept_one(self.completion, &accept, NULL) == BLK_INVALID);
+    TEST_CHECK(view_world_run(&self.world, BLK_DO_UNDO, NULL) == BLK_OK);
+    text_is(&self, "a.p");
+    proposals_close(&self);
+}
+
+static void what_the_editor_does_closes_them(void) {
+    static proposals_world self;
+    proposals_open(&self, "a\nb");
+    const blk_proposal words[] = {word("bar", 1), word("baz", 2)};
+    TEST_CHECK(blk_completion_ask(self.completion, 0) == BLK_OK);
+    const uint32_t request = state_of(&self).request;
+    TEST_CHECK(state_of(&self).cause == BLK_COMPLETION_INVOKED && state_of(&self).sources == 3);
+    TEST_CHECK(answer(&self, words, 2) == BLK_OK);
+    TEST_CHECK(state_of(&self).seen == BLK_COMPLETION_OPEN);
+    // The mouse goes to another place.
+    view_world_cursor(&self.world, 0);
+    TEST_CHECK(state_of(&self).seen == BLK_COMPLETION_HIDDEN);
+    TEST_CHECK(blk_completion_select(self.completion, BLK_COMPLETION_NEXT) == BLK_NOTHING_TO_DO);
+    TEST_CHECK(blk_completion_select_at(self.completion, 0) == BLK_INVALID);
+    // An answer that comes late, and one of a request that is no longer there.
+    TEST_CHECK(blk_completion_ask(self.completion, 0) == BLK_OK);
+    TEST_CHECK(state_of(&self).request > request);
+    blk_completion_answer late = {.size = sizeof(late), .request = request};
+    TEST_CHECK(blk_completion_answer_give(self.completion, &late) == BLK_NOTHING_TO_DO);
+    late.request = state_of(&self).request;
+    blk_completion_cancel(self.completion);
+    TEST_CHECK(blk_completion_answer_give(self.completion, &late) == BLK_NOTHING_TO_DO);
+    // Somebody else changes the text.
+    view_world_cursor(&self.world, 3);
+    TEST_CHECK(blk_completion_ask(self.completion, 0) == BLK_OK);
+    TEST_CHECK(answer(&self, words, 2) == BLK_OK);
+    const blk_edit edit = {.start = 0, .end = 1, .text = (const uint8_t *)"\n\n", .text_bytes = 2};
+    const blk_command change = {.size = sizeof(change), .edits = &edit, .count = 1};
+    TEST_CHECK(blk_document_edit(self.world.document, &change, NULL) == BLK_OK);
+    blk_completion_follow(self.completion);
+    TEST_CHECK(state_of(&self).seen == BLK_COMPLETION_HIDDEN);
+    proposals_close(&self);
+}
+
+static void on_their_own(void) {
+    static proposals_world self;
+    proposals_open(&self, "");
+    type(&self, "p");
+    TEST_CHECK(state_of(&self).is_quick == 1 && state_of(&self).request == 0);
+    uint32_t line = 9;
+    blk_completion_settings settings;
+    blk_completion_settings_usual(&settings);
+    TEST_CHECK(settings.quick_plain == BLK_QUICK_ON);
+    TEST_CHECK(blk_completion_tick(self.completion, &line) == BLK_OK && line == 0);
+    TEST_CHECK(state_of(&self).is_quick == 0 && state_of(&self).request > 0);
+    TEST_CHECK(blk_completion_tick(self.completion, &line) == BLK_NOTHING_TO_DO);
+    settings.quick_plain = BLK_QUICK_OFF;
+    settings.quick_comments = BLK_QUICK_OFF;
+    settings.quick_strings = BLK_QUICK_OFF;
+    TEST_CHECK(blk_completion_settings_set(self.completion, &settings) == BLK_OK);
+    TEST_CHECK(state_of(&self).request == 0);
+    settings.hidden_kinds = 1U << BLK_PROPOSAL_KINDS;
+    TEST_CHECK(blk_completion_settings_set(self.completion, &settings) == BLK_INVALID);
+    TEST_CHECK(blk_completion_is_word_end(self.completion) == 1);
+    proposals_close(&self);
+}
+
+// With `insertBestCompletion` nobody sees a list, and then there may be others.
+static void the_best_and_the_others(void) {
+    static proposals_world self;
+    proposals_open(&self, "f");
+    const blk_proposal words[] = {word("foo", 1), word("far", 2)};
+    TEST_CHECK(blk_completion_ask(self.completion, 1) == BLK_OK);
+    TEST_CHECK(answer(&self, words, 2) == BLK_OK);
+    blk_completion_state state = state_of(&self);
+    TEST_CHECK(state.seen == BLK_COMPLETION_HIDDEN && state.task == BLK_COMPLETION_ACCEPT);
+    blk_completion_accept accept = {
+        .size = sizeof(accept), .at = state.best + 1U, .flags = BLK_ACCEPT_BEST};
+    TEST_CHECK(blk_completion_accept_one(self.completion, &accept, NULL) == BLK_INVALID);
+    accept.at = state.best;
+    TEST_CHECK(blk_completion_accept_one(self.completion, &accept, NULL) == BLK_OK);
+    text_is(&self, "far");
+    TEST_CHECK(state_of(&self).others_are_ready == 1);
+    accept.flags = BLK_ACCEPT_INSTEAD;
+    TEST_CHECK(blk_completion_other(self.completion, 1, &accept.at) == BLK_OK);
+    TEST_CHECK(blk_completion_accept_one(self.completion, &accept, NULL) == BLK_OK);
+    text_is(&self, "foo");
+    type(&self, " ");
+    TEST_CHECK(blk_completion_other(self.completion, 1, &accept.at) == BLK_NOTHING_TO_DO);
+    TEST_CHECK(blk_completion_accept_one(self.completion, &accept, NULL) == BLK_INVALID);
+    // Without any, the key does what it always does.
+    TEST_CHECK(blk_completion_ask(self.completion, 1) == BLK_OK);
+    TEST_CHECK(answer(&self, NULL, 0) == BLK_OK);
+    TEST_CHECK(state_of(&self).task == BLK_COMPLETION_FALL_BACK);
+    proposals_close(&self);
+}
+
+static void a_letter_that_accepts(void) {
+    static proposals_world self;
+    proposals_open(&self, "f");
+    const blk_proposal one = word("foo", 1);
+    TEST_CHECK(blk_completion_ask(self.completion, 0) == BLK_OK);
+    TEST_CHECK(answer(&self, &one, 1) == BLK_OK);
+    uint32_t accepts = 9;
+    blk_completion *completion = self.completion;
+    TEST_CHECK(blk_completion_will_type(completion, piece("o"), piece("(;"), &accepts) == BLK_OK);
+    TEST_CHECK(accepts == 0);
+    type(&self, "o");
+    TEST_CHECK(blk_completion_will_type(completion, piece("("), piece("(;"), &accepts) == BLK_OK);
+    TEST_CHECK(accepts == 1);
+    const blk_completion_accept accept = {.size = sizeof(accept), .flags = BLK_ACCEPT_COMMIT};
+    TEST_CHECK(blk_completion_accept_one(completion, &accept, NULL) == BLK_OK);
+    type(&self, "(");
+    text_is(&self, "foo(");
+    TEST_CHECK(
+        blk_completion_will_type(completion, piece("\xFF"), piece(""), &accepts) == BLK_INVALID);
+    proposals_close(&self);
+}
+
+static blk_unit_edit import_at(uint32_t line, uint32_t unit) {
+    return (blk_unit_edit){.range = {.line = line, .start = unit, .line_end = line, .end = unit},
+        .text = piece("import foo;\n")};
+}
+
+static void a_snippet_with_other_edits(void) {
+    static proposals_world self;
+    proposals_open(&self, "x\nf");
+    blk_proposal one = word("foo", 1);
+    one.insert = piece("foo(${1:$TM_FILENAME})$0");
+    one.flags = BLK_PROPOSAL_TEMPLATE | BLK_PROPOSAL_EDITS | BLK_PROPOSAL_RANGE;
+    one.range_insert = (blk_unit_range){.line = 1, .start = 0, .line_end = 1, .end = 1};
+    one.range_replace = one.range_insert;
+    TEST_CHECK(blk_completion_ask(self.completion, 0) == BLK_OK);
+    TEST_CHECK(answer(&self, &one, 1) == BLK_OK);
+    const blk_snippet values = {.size = sizeof(values), .path = piece("/tmp/a.ts")};
+    blk_unit_edit edit = import_at(2, 0); // There is no such line.
+    blk_completion_accept accept = {
+        .size = sizeof(accept), .edits_count = 1, .edits = &edit, .values = &values};
+    TEST_CHECK(blk_completion_accept_one(self.completion, &accept, NULL) == BLK_INVALID);
+    edit = import_at(0, 0);
+    TEST_CHECK(blk_completion_accept_one(self.completion, &accept, NULL) == BLK_OK);
+    text_is(&self, "import foo;\nx\nfoo(a.ts)");
+    TEST_CHECK(view_world_run(&self.world, BLK_DO_UNDO, NULL) == BLK_OK);
+    text_is(&self, "x\nf");
+    // The same, with edits that come later.
+    TEST_CHECK(blk_completion_ask(self.completion, 0) == BLK_OK);
+    TEST_CHECK(answer(&self, &one, 1) == BLK_OK);
+    accept.edits = NULL;
+    accept.edits_count = 0;
+    accept.flags = BLK_ACCEPT_LATE;
+    TEST_CHECK(blk_completion_accept_one(self.completion, &accept, NULL) == BLK_OK);
+    text_is(&self, "x\nfoo(a.ts)");
+    TEST_CHECK(blk_completion_late_edits(self.completion, &edit, 1) == BLK_OK);
+    text_is(&self, "import foo;\nx\nfoo(a.ts)");
+    TEST_CHECK(blk_completion_late_edits(self.completion, &edit, 1) == BLK_NOTHING_TO_DO);
+    proposals_close(&self);
+}
+
+// The core copies the texts, and an answer that is wrong leaves the request as it was.
+static void answers_that_are_wrong(void) {
+    static proposals_world self;
+    proposals_open(&self, "f");
+    TEST_CHECK(blk_completion_ask(self.completion, 0) == BLK_OK);
+    blk_proposal one = word("foo", 1);
+    one.kind = BLK_PROPOSAL_KINDS;
+    TEST_CHECK(answer(&self, &one, 1) == BLK_INVALID);
+    one = word("f\xFF", 1);
+    TEST_CHECK(answer(&self, &one, 1) == BLK_INVALID);
+    one = word("foo", 1);
+    one.flags = BLK_PROPOSAL_RANGE;
+    one.range_insert = (blk_unit_range){.line = 0, .start = 1, .line_end = 0, .end = 0};
+    TEST_CHECK(answer(&self, &one, 1) == BLK_INVALID);
+    one.flags = BLK_PROPOSAL_EDITS * 2U;
+    TEST_CHECK(answer(&self, &one, 1) == BLK_INVALID);
+    const blk_completion_list twice[] = {{.source = 1}, {.source = 1}};
+    blk_completion_answer all = {
+        .size = sizeof(all), .request = state_of(&self).request, .lists = twice, .lists_count = 2};
+    TEST_CHECK(blk_completion_answer_give(self.completion, &all) == BLK_INVALID);
+    const blk_completion_list nobody = {.source = 2}; // There are only two.
+    all.lists = &nobody;
+    all.lists_count = 1;
+    TEST_CHECK(blk_completion_answer_give(self.completion, &all) == BLK_INVALID);
+    const blk_range blocks[] = {{.start = 0, .end = 1}, {.start = 1, .end = 1}};
+    all.lists_count = 0;
+    all.blocks = blocks;
+    all.blocks_count = 2; // The second one is not around the first one.
+    TEST_CHECK(blk_completion_answer_give(self.completion, &all) == BLK_INVALID);
+    all.blocks_count = BLK_COMPLETION_BLOCKS_MAX + 1U;
+    TEST_CHECK(blk_completion_answer_give(self.completion, &all) == BLK_LIMIT_REACHED);
+    TEST_CHECK(state_of(&self).request == all.request);
+    char label[] = "foo";
+    one = word(label, 5);
+    TEST_CHECK(answer(&self, &one, 1) == BLK_OK);
+    memset(label, 'z', 3);
+    blk_completion_item item;
+    TEST_CHECK(blk_completion_get(self.completion, 0, &item) == BLK_OK);
+    TEST_CHECK(item.label.text_bytes == 3 && memcmp(item.label.text, "foo", 3) == 0);
+    TEST_CHECK(blk_completion_get(self.completion, 1, &item) == BLK_INVALID);
+    proposals_close(&self);
+}
+
+static void more_than_there_is_room_for(void) {
+    static proposals_world self;
+    proposals_open(&self, "f");
+    TEST_CHECK(blk_completion_ask(self.completion, 0) == BLK_OK);
+    static blk_proposal many[105];
+    for (uint32_t index = 0; index < 105U; index += 1) many[index] = word("foo", index);
+    TEST_CHECK(answer(&self, many, 105) == BLK_OK);
+    TEST_CHECK(state_of(&self).count == 100 && state_of(&self).left_out == 5);
+    proposals_close(&self);
+}
+
+static void the_picks_of_the_app(void) {
+    static proposals_world self;
+    proposals_open(&self, "f");
+    const blk_proposal words[] = {word("far", 1), word("foo", 2)};
+    TEST_CHECK(blk_completion_ask(self.completion, 0) == BLK_OK);
+    TEST_CHECK(answer(&self, words, 2) == BLK_OK);
+    TEST_CHECK(blk_completion_select_at(self.completion, 1) == BLK_OK);
+    const blk_completion_accept accept = {.size = sizeof(accept), .at = 1};
+    TEST_CHECK(blk_completion_accept_one(self.completion, &accept, NULL) == BLK_OK);
+    TEST_CHECK(blk_picks_count(self.picks) == 1);
+    blk_pick pick;
+    TEST_CHECK(blk_picks_get(self.picks, 0, &pick) == BLK_OK);
+    TEST_CHECK(pick.kind == BLK_PROPOSAL_FUNCTION && pick.insert.text_bytes == 3);
+    proposals_close(&self);
+}
+
+static void wrong_options(void) {
+    static proposals_world self;
+    proposals_open(&self, "f");
+    blk_completion_options options = completion_options(&self);
+    blk_completion *other = NULL;
+    TEST_CHECK(blk_completion_create(&options, &other) == BLK_BUSY);
+    options.settings.enter = BLK_ENTER_SMART + 1U;
+    TEST_CHECK(blk_completion_create(&options, &other) == BLK_INVALID);
+    options = completion_options(&self);
+    options.picks = NULL;
+    TEST_CHECK(blk_completion_create(&options, &other) == BLK_INVALID);
+    options = completion_options(&self);
+    blk_completion_destroy(self.completion);
+    self.world.memory.fails_at = self.world.memory.allocations + 1U;
+    TEST_CHECK(blk_completion_create(&options, &other) == BLK_OUT_OF_MEMORY);
+    self.world.memory.fails_at = 0;
+    TEST_CHECK(blk_completion_create(&options, &self.completion) == BLK_OK);
+    const blk_piece wrong = piece("\xFF");
+    TEST_CHECK(blk_completion_sources_set(self.completion, &wrong, 1) == BLK_INVALID);
+    TEST_CHECK(blk_completion_ask(self.completion, 2) == BLK_INVALID);
+    TEST_CHECK(blk_completion_select(self.completion, 4) == BLK_INVALID);
+    blk_completion_state state = {.size = 1};
+    TEST_CHECK(blk_completion_state_get(self.completion, &state) == BLK_INVALID);
+    proposals_close(&self);
+}
+
+int main(void) {
+    static const test_case cases[] = {
+        TEST_CASE(what_an_app_does),
+        TEST_CASE(what_the_editor_does_closes_them),
+        TEST_CASE(on_their_own),
+        TEST_CASE(the_best_and_the_others),
+        TEST_CASE(a_letter_that_accepts),
+        TEST_CASE(a_snippet_with_other_edits),
+        TEST_CASE(answers_that_are_wrong),
+        TEST_CASE(more_than_there_is_room_for),
+        TEST_CASE(the_picks_of_the_app),
+        TEST_CASE(wrong_options),
+    };
+    return test_run(cases, sizeof(cases) / sizeof(cases[0]));
+}

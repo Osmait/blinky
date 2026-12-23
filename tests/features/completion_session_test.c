@@ -769,6 +769,19 @@ static void what_tab_completes(void) {
     session_close();
 }
 
+// Tab twice: the first one falls back, and an app that does nothing about it goes on well.
+static void what_tab_completes_twice(void) {
+    session_open("fo", 2, "", "");
+    bk_completion_best_ask(session);
+    bk_completion_best_ask(session);
+    TEST_CHECK(session->task == BK_COMPLETION_TASK_FALL_BACK);
+    completion_world_answer(&world, "foo");
+    TEST_CHECK(session->task == BK_COMPLETION_TASK_ACCEPT);
+    move(BK_DO_LEFT);
+    TEST_CHECK(session->task == BK_COMPLETION_TASK_NONE);
+    session_close();
+}
+
 static void at_the_end_of_a_word(void) {
     session_open("one two", 3, "", "");
     TEST_CHECK(bk_completion_is_word_end(session));
@@ -946,6 +959,7 @@ int main(void) {
         TEST_CASE(going_around),
         TEST_CASE(enter_accepts_or_not),
         TEST_CASE(what_tab_completes),
+        TEST_CASE(what_tab_completes_twice),
         TEST_CASE(at_the_end_of_a_word),
         TEST_CASE(when_the_cursor_leaves),
         TEST_CASE(in_a_composition_nothing_moves),

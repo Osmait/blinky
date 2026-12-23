@@ -10,8 +10,8 @@
 #include <stdio.h>
 #include <string.h>
 
-#define TEXT_BYTES_MAX 32768U
-#define NODES_MAX 4096U
+#define TEXT_BYTES_MAX 65536U
+#define NODES_MAX 8192U
 #define NAME_BYTES_MAX 64U
 
 static char layout[TEXT_BYTES_MAX];
