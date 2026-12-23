@@ -40,6 +40,8 @@ typedef struct api_wanted {
 typedef struct api_bracket_shows {
     bk_bracket_shown shown[BK_BRACKET_SHOWN_MAX];
     bk_mark_range ranges[2][2U * BK_BRACKET_SHOWN_MAX]; // The ones beside a cursor are the second.
+    bk_bracket_pairs *pairs; // Where they were found, or NULL if nobody asked.
+    uint64_t version;        // Of the pairs, then.
 } api_bracket_shows;
 
 /// One block of the allocator of the app: this, then its parts.
@@ -99,6 +101,10 @@ bk_layers bk_api_view_layers(api_view *self);
 
 /// The layers of the brackets that are shown, up to `API_BRACKET_LAYERS_MAX`. How many.
 uint32_t bk_api_view_bracket_layers(api_view *self, bk_layer *layers);
+
+/// If the brackets changed after those layers were made, as when the rows of a frame give colours
+/// to more lines. Then the next frame may show another pair.
+bool bk_api_view_pairs_are_old(const api_view *self);
 
 /// The looks of the brackets. False if they have none.
 bool bk_api_view_bracket_looks(const api_view *self, bk_bracket_looks *looks);

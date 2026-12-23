@@ -134,11 +134,39 @@ static void the_pair_that_is_shown(void) {
     brackets_world_close(&self);
 }
 
+// Lines without colours are read as if they were plain. The rows of a frame may give them theirs,
+// and find that the pair is in a comment.
+static void a_pair_that_a_frame_takes_out(void) {
+    static brackets_world self;
+    self = (brackets_world){.brackets = NULL};
+    brackets_world_open(&self, "x");
+    blk_bracket_looks looks = looks_usual();
+    looks.looks_count = 0;
+    TEST_CHECK(blk_view_brackets_set(self.world.view, &looks) == BLK_OK);
+    blk_frame frame = view_world_frame(&self.world);
+    TEST_CHECK(frame.is_late == 0);
+    // Nobody gave colours to these lines, so there are no old ones that make the frame late.
+    static const char text[] = "/*\n(\n)";
+    const blk_edit edit = {
+        .start = 0, .end = 1, .text = (const uint8_t *)text, .text_bytes = sizeof(text) - 1U};
+    const blk_command command = {.size = sizeof(command), .edits = &edit, .count = 1};
+    TEST_CHECK(blk_document_edit(self.world.document, &command, NULL) == BLK_OK);
+    view_world_cursor(&self.world, 3);
+    frame = view_world_frame(&self.world);
+    TEST_CHECK(frame.rows[1].decorations_count == 1 && frame.rows[2].decorations_count == 1);
+    TEST_CHECK(frame.is_late == 1);
+    frame = view_world_frame(&self.world);
+    TEST_CHECK(frame.rows[1].decorations_count == 0 && frame.rows[2].decorations_count == 0);
+    TEST_CHECK(frame.is_late == 0);
+    brackets_world_close(&self);
+}
+
 int main(void) {
     static const test_case cases[] = {
         TEST_CASE(how_they_are_painted),
         TEST_CASE(looks_that_are_wrong),
         TEST_CASE(the_pair_that_is_shown),
+        TEST_CASE(a_pair_that_a_frame_takes_out),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

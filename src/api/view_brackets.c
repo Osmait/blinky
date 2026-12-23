@@ -117,15 +117,28 @@ static uint32_t shown_fill(api_view *self, uint32_t count, bool is_beside, bk_ma
     return shown_settle(ranges, filled);
 }
 
+bool bk_api_view_pairs_are_old(const api_view *self) {
+    bk_bracket_pairs *pairs = self->shows.pairs;
+    if (pairs == NULL) return false;
+    BK_ASSERT(pairs->document == self->projection.document);
+    BK_ASSERT(pairs->version >= self->shows.version);
+    bk_bracket_pairs_ready(pairs);
+    return pairs->version != self->shows.version;
+}
+
 uint32_t bk_api_view_bracket_layers(api_view *self, bk_layer *layers) {
     const blk_bracket_looks *asked = &self->bracket_looks;
     BK_ASSERT(layers != NULL);
     bk_bracket_pairs *pairs = bk_api_editor_brackets(self->owner);
+    self->shows.pairs = NULL;
     if (pairs == NULL || asked->shows == BLK_BRACKETS_SHOW_NEVER) return 0;
     if (!self->editor->has_focus || asked->match.paint == 0) return 0;
+    bk_bracket_pairs_ready(pairs);
     const uint32_t count = bk_bracket_match_show(
         pairs, self->editor, (bk_bracket_show)asked->shows, self->shows.shown);
     BK_ASSERT(count <= BK_BRACKET_SHOWN_MAX);
+    self->shows.pairs = pairs;
+    self->shows.version = pairs->version;
     uint32_t added = 0;
     for (uint32_t side = 0; side < API_BRACKET_LAYERS_MAX; side += 1) {
         bk_mark_range *ranges = self->shows.ranges[side];

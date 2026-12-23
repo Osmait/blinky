@@ -188,6 +188,7 @@ blk_result blk_sticky_frame(blk_sticky *sticky, blk_frame *frame, uint32_t *end_
     if (made == NULL) return BLK_NEEDS_WIDTHS;
     BK_ASSERT(made->rows_count == count);
     bk_api_frame_fill(view, made, frame);
+    if (bk_api_view_pairs_are_old(view)) frame->is_late = 1;
     for (uint32_t index = 0; end_lines != NULL && index < count; index += 1) {
         end_lines[index] = self->lines[index].end_line;
     }

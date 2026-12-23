@@ -133,6 +133,7 @@ blk_result blk_view_frame(blk_view *view, blk_frame *frame) {
         return BLK_NEEDS_WIDTHS;
     }
     bk_api_frame_fill(self, made, frame);
+    if (bk_api_view_pairs_are_old(self)) frame->is_late = 1;
     BK_ASSERT(frame->size == sizeof(*frame));
     return BLK_OK;
 }
