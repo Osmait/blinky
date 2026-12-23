@@ -13,6 +13,11 @@ own and kept it. This is what the real one takes, and what it does when there is
 | `rules/pattern_build.c` | From the tree to the program |
 | `rules/pattern_match.c` | Runs the program over a line |
 
+`\p{…}` takes every property of JavaScript from `rules/unicode_properties.h`, which `tools/unicode` writes. Each value is a
+stream of bytes: how many letters are not of it, how many are, and so on. There are 363 of them in 43 KiB, and a group such
+as `L` reads several at once. `(?i:…)` changes the flags while its parenthesis is open: what they mean goes into the sets and
+into the ops, so running a pattern does not look at them.
+
 Nothing is recursive. The parser keeps what is open in an array, and so does the builder.
 
 ## Memory

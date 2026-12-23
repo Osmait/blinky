@@ -8,6 +8,8 @@
 #include <stdalign.h>
 #include <stdbool.h>
 #include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 
 #define RANGES_MAX 4000U
@@ -94,9 +96,92 @@ static void names_are_found(void) {
     TEST_CHECK(!draft_has(&draft, 'a'));
     TEST_CHECK(draft_has(&draft, 0xD1));
     TEST_CHECK(!bk_set_draft_add_property(&draft, (const uint8_t *)"Lux", 3));
+    TEST_CHECK(!bk_set_draft_add_property(&draft, (const uint8_t *)"sc=", 3));
+    TEST_CHECK(!bk_set_draft_add_property(&draft, (const uint8_t *)"Greek", 5));
+    TEST_CHECK(!bk_set_draft_add_property(&draft, (const uint8_t *)"gc=Greek", 8));
+    TEST_CHECK(!bk_set_draft_add_property(&draft, (const uint8_t *)"Math=Y", 6));
     TEST_CHECK(!bk_set_draft_add_property(&draft, (const uint8_t *)"Number", 5));
     TEST_CHECK(bk_set_draft_add_property(&draft, (const uint8_t *)"Number", 6));
     TEST_CHECK(draft_has(&draft, '7'));
+}
+
+// Marks the letters with a value in a file of Unicode, as `0041..005A ; Lu # name`.
+static void file_mark(const char *name, const char *value, bool *marks) {
+    char path[512];
+    (void)snprintf(path, sizeof(path), "%s/%s", TEST_UNICODE_FOLDER, name);
+    FILE *file = fopen(path, "r");
+    TEST_CHECK(file != NULL);
+    char line[1024];
+    uint32_t found = 0;
+    while (fgets(line, sizeof(line), file) != NULL) {
+        char *after = strchr(line, ';');
+        if (line[0] == '#' || after == NULL) continue;
+        after += 1U + strspn(&after[1], " ");
+        const size_t size = strcspn(after, " ;#\n");
+        if (size != strlen(value) || memcmp(after, value, size) != 0) continue;
+        char *end = NULL;
+        const uint32_t first = (uint32_t)strtoul(line, &end, 16);
+        const uint32_t last = *end == '.' ? (uint32_t)strtoul(&end[2], NULL, 16) : first;
+        TEST_CHECK(last <= BK_PATTERN_POINT_MAX);
+        for (uint32_t letter = first; letter <= last && letter <= BK_PATTERN_POINT_MAX; letter += 1)
+            marks[letter] = true;
+        found += 1;
+    }
+    TEST_CHECK(found > 0);
+    (void)fclose(file);
+}
+
+static void properties_are_the_ones_of_the_files(void) {
+    static const struct {
+        const char *file;
+        const char *value;
+        const char *name;
+    } checks[] = {
+        {"DerivedGeneralCategory.txt", "Lu", "gc=Uppercase_Letter"},
+        {"DerivedGeneralCategory.txt", "Cn", "Unassigned"},
+        {"Scripts.txt", "Greek", "Script=Grek"},
+        {"Scripts.txt", "Common", "sc=Common"},
+        {"PropList.txt", "White_Space", "space"},
+        {"PropList.txt", "Dash", "Dash"},
+        {"DerivedCoreProperties.txt", "Grapheme_Base", "Gr_Base"},
+        {"DerivedNormalizationProps.txt", "Changes_When_NFKC_Casefolded", "CWKCF"},
+        {"emoji-data.txt", "Emoji", "Emoji"},
+        // The last ones are together.
+        {"DerivedGeneralCategory.txt", "Zs", NULL},
+        {"DerivedGeneralCategory.txt", "Zl", NULL},
+        {"DerivedGeneralCategory.txt", "Zp", "Separator"},
+    };
+    static bool marks[BK_PATTERN_POINT_MAX + 1U];
+    for (uint32_t index = 0; index < sizeof(checks) / sizeof(checks[0]); index += 1) {
+        file_mark(checks[index].file, checks[index].value, marks);
+        const char *name = checks[index].name;
+        if (name == NULL) continue;
+        bk_set_draft draft;
+        bk_set_draft other;
+        drafts_open(&draft, &other);
+        TEST_CHECK(
+            bk_set_draft_add_property(&draft, (const uint8_t *)name, (uint32_t)strlen(name)));
+        uint32_t letter = 0;
+        for (uint32_t at = 0; at < draft.count; at += 1) {
+            for (; letter < draft.ranges[at].first; letter += 1) TEST_CHECK(!marks[letter]);
+            for (; letter <= draft.ranges[at].last; letter += 1) TEST_CHECK(marks[letter]);
+        }
+        for (; letter <= BK_PATTERN_POINT_MAX; letter += 1) TEST_CHECK(!marks[letter]);
+        (void)memset(marks, 0, sizeof(marks));
+    }
+}
+
+// A script has some letters more if the ones that are of many count.
+static void a_letter_may_have_many_scripts(void) {
+    bk_set_draft draft;
+    bk_set_draft other;
+    drafts_open(&draft, &other);
+    TEST_CHECK(bk_set_draft_add_property(&draft, (const uint8_t *)"sc=Deva", 7));
+    TEST_CHECK(bk_set_draft_add_property(&other, (const uint8_t *)"scx=Deva", 8));
+    TEST_CHECK(draft_has(&draft, 0x905));
+    TEST_CHECK(draft_has(&other, 0x905));
+    TEST_CHECK(!draft_has(&draft, 0x964)); // It ends a sentence in many of them.
+    TEST_CHECK(draft_has(&other, 0x964));
 }
 
 static void what_does_not_fit_is_said(void) {
@@ -130,6 +215,8 @@ int main(void) {
         TEST_CASE(ranges_in_any_order_are_a_set),
         TEST_CASE(the_other_cases_come_too),
         TEST_CASE(names_are_found),
+        TEST_CASE(properties_are_the_ones_of_the_files),
+        TEST_CASE(a_letter_may_have_many_scripts),
         TEST_CASE(what_does_not_fit_is_said),
         TEST_CASE(misuse_stops_the_program),
     };

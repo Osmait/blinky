@@ -395,23 +395,21 @@ static bool step_clear(matcher *self, const bk_pattern_op *op) {
 
 // Whether the letter at a place is one of a word. Without looking at the case, `s` and `k` have
 // one more way to be written.
-static bool letter_is_word(const matcher *self, const uint8_t *text) {
-    const uint32_t both = BK_PATTERN_IGNORES_CASE | BK_PATTERN_UNICODE;
+static bool letter_is_word(const uint8_t *text, bool is_wide) {
     BK_ASSERT(!bk_utf8_is_tail(text[0]));
     if (text[0] < 0x80) return bk_pattern_byte_is_word(text[0]);
-    if ((self->pattern->flags & both) != both) return false;
+    if (!is_wide) return false;
     const uint32_t letter = letter_read(text, letter_bytes(text[0]));
     BK_ASSERT(letter >= 0x80);
     return letter == 0x17F || letter == 0x212A;
 }
 
-// Whether a line ends with a letter. Line by line it is only `\n`, as in the document. If not, the
-// ones of JavaScript.
-static bool letter_is_break(const matcher *self, const uint8_t *text) {
+// Whether a line ends with a letter: only `\n`, as in the document, or all the ones of JavaScript.
+static bool letter_is_break(const uint8_t *text, bool is_wide) {
     BK_ASSERT(!bk_utf8_is_tail(text[0]));
     BK_ASSERT(text[0] < 0xF8);
     if (text[0] == '\n') return true;
-    if ((self->pattern->flags & BK_PATTERN_LINE_BY_LINE) != 0) return false;
+    if (!is_wide) return false;
     if (text[0] == '\r') return true;
     return text[0] == 0xE2 && text[1] == 0x80 && (text[2] == 0xA8 || text[2] == 0xA9);
 }
@@ -420,6 +418,7 @@ static bool step_assert(matcher *self, const bk_pattern_op *op) {
     const uint32_t at = self->at;
     const bool is_start = at == 0;
     const bool is_end = at == self->size;
+    const bool is_wide = op->value != 0;
     BK_ASSERT(at <= self->size);
     self->op += 1;
     switch (op->kind) {
@@ -428,15 +427,16 @@ static bool step_assert(matcher *self, const bk_pattern_op *op) {
     case BK_OP_TEXT_END:
         return is_end;
     case BK_OP_LINE_START:
-        return is_start || letter_is_break(self, text_at(self, letter_before(self, at)));
+        return is_start || letter_is_break(text_at(self, letter_before(self, at)), is_wide);
     case BK_OP_LINE_END:
-        return is_end || letter_is_break(self, text_at(self, at));
+        return is_end || letter_is_break(text_at(self, at), is_wide);
     default:
         break;
     }
     BK_ASSERT(op->kind == BK_OP_EDGE || op->kind == BK_OP_NOT_EDGE);
-    const bool before = !is_start && letter_is_word(self, text_at(self, letter_before(self, at)));
-    const bool after = !is_end && letter_is_word(self, text_at(self, at));
+    const bool before = !is_start &&
+                        letter_is_word(text_at(self, letter_before(self, at)), is_wide);
+    const bool after = !is_end && letter_is_word(text_at(self, at), is_wide);
     return (before != after) == (op->kind == BK_OP_EDGE);
 }
 
@@ -468,7 +468,8 @@ static uint32_t letter_at(matcher *self, uint32_t at, uint32_t *size) {
 }
 
 static bool parts_letters_match(const matcher *self, uint32_t left, uint32_t right) {
-    BK_ASSERT((self->pattern->flags & BK_PATTERN_IGNORES_CASE) != 0);
+    BK_ASSERT(left <= BK_PATTERN_POINT_MAX);
+    BK_ASSERT(right <= BK_PATTERN_POINT_MAX);
     if (left == right) return true;
     if ((self->pattern->flags & BK_PATTERN_UNICODE) != 0) return bk_fold(left) == bk_fold(right);
     const uint32_t small = left | 0x20U;
@@ -512,7 +513,7 @@ static bool step_group(matcher *self, const bk_pattern_op *op) {
     BK_ASSERT(end <= self->size);
     const uint32_t size = end - start;
     self->steps += size / 8U;
-    if ((self->pattern->flags & BK_PATTERN_IGNORES_CASE) != 0) {
+    if (op->to != 0) {
         return step_group_folded(self, start, end, op->is_back);
     }
     if (op->is_back ? self->at < size : self->size - self->at < size) return false;

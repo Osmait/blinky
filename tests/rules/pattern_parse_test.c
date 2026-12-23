@@ -20,10 +20,12 @@ static bk_pattern_error error_of(workshop *self, const char *source, uint32_t fl
 // V8 says the same of each one, except that it knows the ones that here are unknown.
 static void what_is_wrong_is_said(void) {
     static const char *const wrong[] = {"(", ")", "a)", "(a", "[", "[a", "*", "a**", "+a", "?",
-        "a{2,1}", "[b-a]", "\\", "(?<=a)*", "^*", "\\b+", "(?<>a)", "(?<a", "\xFF"};
-    static const char *const wrong_unicode[] = {
-        "{", "}", "]", "[\\w-x]", "\\p", "\\p{L", "(?=a)*", "a{1", "x{"};
-    static const char *const unknown[] = {"(?i:a)", "\\1", "\\01", "\\k<a>"};
+        "a{2,1}", "[b-a]", "\\", "(?<=a)*", "^*", "\\b+", "(?<>a)", "(?<a", "\xFF", "(?i)",
+        "(?ii:a)", "(?i-i:a)", "(?-:a)", "(?x:a)", "(?i", "(?i--s:a)", "(?<1>a)", "(?<a>b)\\k<c>"};
+    static const char *const wrong_unicode[] = {"{", "}", "]", "[\\w-x]", "\\p", "\\p{L", "(?=a)*",
+        "a{1", "x{", "\\1", "\\01", "\\8", "\\k", "\\p{Emoji=Y}", "\\p{Letters}", "\\u{110000}",
+        "\\x1", "\\a"};
+    static const char *const unknown[] = {"(?<a>b)(?<a>c)", "(?<\\u0061>b)"};
     workshop *self = workshop_open();
     for (uint32_t index = 0; index < sizeof(wrong) / sizeof(wrong[0]); index += 1) {
         TEST_CHECK(error_of(self, wrong[index], 0) == BK_PATTERN_WRONG);
@@ -35,9 +37,11 @@ static void what_is_wrong_is_said(void) {
     for (uint32_t index = 0; index < sizeof(unknown) / sizeof(unknown[0]); index += 1) {
         TEST_CHECK(error_of(self, unknown[index], 0) == BK_PATTERN_UNKNOWN);
     }
-    TEST_CHECK(error_of(self, "\\p{Emoji}", BK_PATTERN_UNICODE) == BK_PATTERN_UNKNOWN);
-    TEST_CHECK(error_of(self, "\\u{110000}", BK_PATTERN_UNICODE) == BK_PATTERN_UNKNOWN);
     TEST_CHECK(error_of(self, "", 0) == BK_PATTERN_GOOD);
+    // A zero is a letter as any other one.
+    const uint8_t zero[] = {'\\', 0};
+    TEST_CHECK(bk_pattern_parse(&self->shop, zero, 2, 0) != BK_NODE_NONE);
+    TEST_CHECK(bk_pattern_parse(&self->shop, zero, 2, BK_PATTERN_UNICODE) == BK_NODE_NONE);
 }
 
 static void what_is_too_large_is_said(void) {

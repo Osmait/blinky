@@ -30,7 +30,8 @@ bool bk_letter_is_space(uint32_t letter);
 // The classes `\d`, `\w` and `\s`, with the small letter.
 void bk_set_draft_add_class(bk_set_draft *draft, uint32_t letter);
 
-// A property of Unicode, as in `\p{L}`. False if there is none with that name.
+// A property of Unicode, as `L`, `Script=Greek` or `Math`: the ones of JavaScript, with the same
+// names. False if there is none.
 bool bk_set_draft_add_property(bk_set_draft *draft, const uint8_t *name, uint32_t name_bytes);
 
 /// Adds the other cases of each letter. Without `is_unicode` there are less, as in JavaScript.

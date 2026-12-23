@@ -294,11 +294,14 @@ static void build_next(bk_pattern_workshop *shop) {
         }
     } else {
         if (node->kind == BK_NODE_SET) build_set(shop, node);
-        if (node->kind == BK_NODE_ASSERT) (void)op_add(shop, (bk_pattern_op){.kind = node->op});
+        if (node->kind == BK_NODE_ASSERT) {
+            (void)op_add(shop, (bk_pattern_op){.kind = node->op, .value = node->value});
+        }
         if (node->kind == BK_NODE_REFERENCE) {
-            (void)op_add(
-                shop, (bk_pattern_op){
-                          .kind = BK_OP_GROUP, .is_back = node->is_back, .value = node->value});
+            (void)op_add(shop, (bk_pattern_op){.kind = BK_OP_GROUP,
+                                   .is_back = node->is_back,
+                                   .value = node->value,
+                                   .to = node->op});
         }
         task_end(shop);
     }
@@ -339,7 +342,8 @@ static bool run_is_all(const bk_pattern_workshop *shop, uint32_t index) {
         if (op->kind == BK_OP_SAVE) continue;
         if (op->kind == BK_OP_TEXT_END) return true;
         // Line by line no set has a line break.
-        if (op->kind == BK_OP_LINE_END) return (shop->flags & BK_PATTERN_LINE_BY_LINE) != 0;
+        const bool is_by_lines = (shop->flags & BK_PATTERN_LINE_BY_LINE) != 0;
+        if (op->kind == BK_OP_LINE_END) return is_by_lines && op->value == 0;
         if (op->kind == BK_OP_BYTE) {
             return ((set->ascii[op->value >> 6U] >> (op->value & 63U)) & 1U) == 0;
         }

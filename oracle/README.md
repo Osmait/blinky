@@ -7,6 +7,7 @@ JavaScript: it reads what is written in that language.
 | --- | --- |
 | `ledger.mjs` | Writes `parity/ledger.json`, the list of everything in Monaco. `--check` says whether it is up to date |
 | `record.mjs` | Runs the tests of Monaco about text and saves all that they do. It adds its hooks while Monaco loads, and changes no file |
+| `find.mjs` | Writes `parity/recorded/find.jsonl`: what Monaco finds with regular expressions, in patterns and texts made by chance |
 | `patterns.mjs` | Writes `parity/recorded/patterns.jsonl`: every pattern of the grammars and the language files, with what V8 answers |
 | `grammars.mjs` | Loads the languages: the ones of monaco-editor, and the ones of `own/` |
 | `own/` | The languages that Monaco has no grammar for: JSON, Zig, TOML, Make, CMake and plain text |
@@ -59,6 +60,7 @@ node oracle/record.mjs VSCODE build/oracle/text.jsonl
 node oracle/text.mjs build/oracle/text.jsonl parity/recorded/text.jsonl
 node oracle/sessions.mjs VSCODE parity/recorded/sessions.jsonl 250
 node oracle/patterns.mjs VSCODE DEFINITIONS parity/recorded/patterns.jsonl
+node oracle/find.mjs VSCODE parity/recorded/find.jsonl 1500 20261222
 node oracle/grammars-write.mjs DEFINITIONS grammars
 node oracle/tokens.mjs VSCODE DEFINITIONS JSON_FOLDER parity/recorded/tokens.jsonl
 node oracle/rules.mjs VSCODE DEFINITIONS parity/recorded/rules.jsonl

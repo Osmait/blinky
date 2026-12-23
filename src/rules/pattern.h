@@ -29,14 +29,14 @@ typedef enum bk_pattern_kind {
     BK_OP_CLEAR, // Some groups, when a repetition starts again.
     BK_OP_TEXT_START,
     BK_OP_TEXT_END,
-    BK_OP_LINE_START,
+    BK_OP_LINE_START, // With a value, the line breaks are all the ones of JavaScript.
     BK_OP_LINE_END,
-    BK_OP_EDGE, // Of a word.
+    BK_OP_EDGE, // Of a word. With a value, `ſ` and the Kelvin sign are letters of one.
     BK_OP_NOT_EDGE,
     BK_OP_LOOK, // What follows, up to its end, has to match here. It goes on at `to`.
     BK_OP_LOOK_NOT,
     BK_OP_LOOK_END,
-    BK_OP_GROUP, // The same text that a group had.
+    BK_OP_GROUP, // The same text that a group had. If `to` is one, in any case.
     BK_OP_LOOP_IN,
     BK_OP_LOOP_OUT, // A turn that took nothing does not count.
     BK_OP_END,

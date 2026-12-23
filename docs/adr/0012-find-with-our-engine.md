@@ -19,14 +19,15 @@ memory on its own, so it was never going to be used here.
    case does not count, and with `m` if the pattern can go over a line break. It never uses `s` nor `v`.
 3. The promise is the one of D17: a limit of steps, and an answer that says that it gave up.
 
-## What is missing
+## What was missing
 
-- `\p{…}` with every property of JavaScript. Today it has the five that the grammars use. The categories can be made from
-  `data/unicode`. The scripts, such as `\p{Script=Greek}`, need `Scripts.txt` and `ScriptExtensions.txt`, which are
-  in the repository since the same day. The second one says `Grek` and not `Greek`, and JavaScript takes both, so the
-  short names are needed too.
-- `(?i:…)`, and letters without case outside of ASCII, also in a backreference.
-- A match that goes over the pieces of the text, and over many lines.
+All of it was written on December 22, 2026:
+
+- `\p{…}` with every property of JavaScript, from the files of Unicode 18 in `data/unicode`.
+- `(?i:…)` and the other flags of a parenthesis, and letters without case outside of ASCII, also in a backreference.
+- A match that goes over the pieces of the text, and over many lines. `docs/budgets/find.md` says how.
+
+What is still different is in `docs/DIVERGENCES.md`.
 
 ## Speed
 

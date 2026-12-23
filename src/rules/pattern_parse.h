@@ -32,14 +32,15 @@ typedef enum bk_node_kind {
 
 typedef struct bk_pattern_node {
     uint8_t kind;
-    uint8_t op; // Of an assertion or a look: the `bk_pattern_kind`.
+    uint8_t op; // Of an assertion or a look: the `bk_pattern_kind`. Of a reference: one if the
+                // case does not count.
     bool is_lazy;
     bool is_back;
     bool may_be_empty;
     bool is_first_wide; // It may start with a letter that is not ASCII.
     uint16_t inside;    // The first node inside.
     uint16_t next;      // In the same list.
-    uint16_t value;     // The set, or the group.
+    uint16_t value;     // The set, the group, or whether an assertion is wide.
     uint16_t least;
     uint16_t most;
     uint16_t groups_first; // Inside of a repetition.
@@ -63,6 +64,7 @@ typedef struct bk_pattern_frame {
     uint16_t choices_first; // The sequences before it.
     uint16_t choices_last;
     uint16_t groups_before;
+    uint32_t flags; // The ones outside.
 } bk_pattern_frame;
 
 typedef struct bk_pattern_limits {
@@ -105,13 +107,14 @@ typedef struct bk_pattern_workshop {
     uint32_t source_bytes;
     uint16_t root; // The node of the whole pattern.
     uint32_t at;
-    uint32_t flags;
+    uint32_t flags;  // In the parenthesis that is open.
     uint32_t groups; // With the whole match.
     uint32_t groups_total;
     uint32_t loops;
     bool has_references;
-    bk_pattern_error error; // The first one.
-    bk_pattern_name names[BK_PATTERN_GROUPS_MAX];
+    bool has_names;
+    bk_pattern_error error;                       // The first one.
+    bk_pattern_name names[BK_PATTERN_GROUPS_MAX]; // Also of the groups that come later.
 } bk_pattern_workshop;
 
 bk_pattern_workshop bk_pattern_workshop_create(bk_arena *arena, const bk_pattern_limits *limits);

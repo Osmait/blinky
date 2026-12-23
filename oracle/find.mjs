@@ -31,8 +31,10 @@ const line = () => Array.from({ length: upTo(5) }, piece).join(chance() < 0.5 ? 
 const textOf = () => Array.from({ length: 1 + upTo(7) }, line).join('\n');
 
 const escape = text => text.replace(/[\\^$.*+?()[\]{}|/]/g, '\\$&');
-const classes = ['\\d', '\\w', '\\s', '\\D', '\\S', '.', '[a-c]', '[^a]', '[^\\s]', '[A-Z]', '[ab]', '[a-zñ]', '[^b-z]', '[\\w-]', '[^]', '[ſk]'];
+const classes = ['\\d', '\\w', '\\s', '\\D', '\\S', '.', '[a-c]', '[^a]', '[^\\s]', '[A-Z]', '[ab]', '[a-zñ]', '[^b-z]', '[\\w-]', '[^]', '[ſk]', '\\p{L}', '\\p{Lu}',
+	'\\P{Ll}', '\\p{sc=Latin}', '[^\\p{L}]', '\\p{Script=Han}', '\\p{White_Space}', '[\\p{N}_]'];
 const breaks = ['\\n', '\\W', '\\r?\\n', '[^\\n]', '\n', '[\\n ]', '\\s*\\n'];
+const inside = ['?i:', '?-i:', '?s:', '?m:', '?-m:', '?i-s:', '?-ims:'];
 const edges = ['^', '$', '\\b', '\\B', '^', '$'];
 const times = ['*', '+', '?', '*?', '+?', '??', '{2}', '{1,2}', '{2,}', '{0,3}?', '{0}'];
 
@@ -45,7 +47,8 @@ function atom(state, depth) {
 	if (what < 0.75 && state.groups > 0) { return `\\${1 + upTo(state.groups - 1)}`; }
 	if (depth === 0) { return pick(classes); }
 	if (what < 0.86) { state.groups++; return `(${choice(state, depth - 1)})`; }
-	if (what < 0.94) { return `(?:${choice(state, depth - 1)})`; }
+	if (what < 0.9) { return `(?:${choice(state, depth - 1)})`; }
+	if (what < 0.94) { return `(${pick(inside)}${choice(state, depth - 1)})`; }
 	return `(${pick(['?=', '?!', '?<=', '?<!'])}${choice(state, depth - 1)})`;
 }
 function sequence(state, depth) {
@@ -54,7 +57,7 @@ function sequence(state, depth) {
 		if (chance() < 0.15) { made += pick(edges); }
 		const one = atom(state, depth);
 		const isLook = /^\(\?[=!<]/.test(one);
-		const isLong = one.length > 1 && !/^(\\?.|\\[a-zA-Z0-9]|\[.*\]|\(.*\))$/su.test(one);
+		const isLong = one.length > 1 && !/^(\\?.|\\[a-zA-Z0-9]|\\p\{\w+\}|\[.*\]|\(.*\))$/su.test(one);
 		made += isLong && chance() < 0.3 ? `(?:${one})${pick(times)}` : one + (!isLook && !isLong && chance() < 0.35 ? pick(times) : '');
 	}
 	return chance() < 0.1 ? made + pick(edges) : made;

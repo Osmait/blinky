@@ -64,9 +64,13 @@ const syntax = [
 	'\\uD83D\\uDE00', '\\/', '\\-', '.', '\\s+\\S', '\\D\\W', '(?:(?:(?:a)))+', '((a)|(b)|c)+', '(?:a|b|[cd])*e', 'ñ+', '[à-ü]', '中|文',
 	'(?<!\\\\)(?:\\\\\\\\)*"', '(["\'])(?:\\\\.|(?!\\1).)*\\1', '(?:)', '()', '(|a)+', '(?:a|())*b', '(a?)*?b', '[\\s\\S]*?end', '(?=.*x)(?!.*y).+',
 	'\\bB', '\\BB', '\\bBegin',
+	'(?i:a)b', '(?-i:a)b', '(?i-s:a.)x', '(?s:.)$', '(?-s:.+)', '(?m:^a$)', '(?-m:^a$)', '(?i:(?-i:a)a)a', '(a)(?i:\\1)', '(?i:(a))\\1', '(?i:a|b)c',
+	'\\k<n>(?<n>a)', '(?:\\k<n>x|(?<n>a))+', '\\2(a)(b)', '\\k<n>', '\\k', '\\1', '\\101', '\\08', '\\8', '\\377', '\\400', '[\\101-\\132]', '[\\1\\8]', '\\0',
 ];
-const cased = ['straße', 'ΣΑΣ', '[a-zà-ü]+', '[^k]', 'ſ', 'K', '[ω]', 'ǆ', '\\w', '(a)\\1', 'İ', '\\W', '[\\W]', '[^\\W]', '[^\\w]'];
-const unicode = ['\\u{1F600}', '.', '[😀-😂]', '\\p{L}+', '\\P{L}', '[\\p{Nd}_]', '\\p{Lu}\\p{Ll}+', '[^\\p{Alphabetic}]', '\\p{Mn}', '\\p{Punctuation}'];
+const cased = ['(?i:ſ)K', '(?-i:ſ)K', '(?i:\\b)ſ', '(?i:\\W)', '(?-i:\\W)', '(?-i:\\w)', 'straße', 'ΣΑΣ', '[a-zà-ü]+', '[^k]', 'ſ', 'K', '[ω]', 'ǆ', '\\w', '(a)\\1', 'İ', '\\W', '[\\W]', '[^\\W]', '[^\\w]'];
+const unicode = ['\\u{1F600}', '.', '[😀-😂]', '\\p{L}+', '\\P{L}', '[\\p{Nd}_]', '\\p{Lu}\\p{Ll}+', '[^\\p{Alphabetic}]', '\\p{Mn}', '\\p{Punctuation}', '\\p{Script=Han}+',
+	'\\p{sc=Latin}+', '\\P{scx=Latin}+', '\\p{gc=Lu}', '\\P{Lu}', '[^\\P{Lu}]', '\\p{LC}+', '\\p{White_Space}', '\\p{Emoji_Presentation}', '\\p{ASCII}+$', '\\p{Any}',
+	'\\p{Uppercase}', '(?i:\\p{Lu})', '\\p{S}', '\\p{ID_Start}\\p{ID_Continue}*'];
 for (const source of syntax) { ['', 'i', 'm', 's'].forEach(flags => add(source, flags)); }
 for (const source of cased) { ['i', 'iu'].forEach(flags => add(source, flags)); }
 for (const source of unicode) { ['u', 'iu'].forEach(flags => add(source, flags)); }

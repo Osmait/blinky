@@ -383,7 +383,8 @@ else()
     "${PROJECT_SOURCE_DIR}/src/base/unicode_folds.h"
     "${PROJECT_SOURCE_DIR}/src/rules/unicode_properties.h"
     "${PROJECT_SOURCE_DIR}/src/base/unicode_cases.h")
-  blinky_program(unicode tools/unicode/main.c)
+  blinky_program(unicode tools/unicode/main.c tools/unicode/files.c tools/unicode/properties.c)
+  target_include_directories(unicode PRIVATE tools/unicode)
   add_custom_target(unicode_tables COMMAND unicode "${unicode_folder}" ${unicode_table} VERBATIM)
   add_test(NAME unicode COMMAND unicode --check "${unicode_folder}" ${unicode_table})
   add_test(NAME sample_unicode COMMAND ${CMAKE_COMMAND} -D "EXPECTED=it is not what the files"
