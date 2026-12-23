@@ -761,7 +761,7 @@ static bk_column_select editor_column_command(bk_editor *editor, const editor_mo
 
 // Whether a command only moves the cursors.
 static bool editor_is_move(bk_do_kind kind) {
-    BK_ASSERT(kind <= BK_DO_EDITS);
+    BK_ASSERT(kind <= BK_DO_REPLACE_MATCHES);
     _Static_assert(BK_DO_MOVE_TO == 0, "the moves go first");
     return kind <= BK_DO_ONE_CURSOR || (kind >= BK_DO_SCREEN_TOP && kind <= BK_DO_SCREEN_INSIDE);
 }
@@ -1147,6 +1147,9 @@ static bk_done editor_run(bk_editor *editor, const bk_do *command) {
     } else if (command->kind == BK_DO_EDITS) {
         // Without selections after, the cursors go where their anchors go.
         done = bk_edits_do(editor, command);
+    } else if (command->kind > BK_DO_EDITS) {
+        editor_untrack(editor);
+        done = bk_edits_replace(editor, command);
     } else if (command->kind == BK_DO_TRIM_WHITESPACE) {
         // The cursor goes where its anchors go.
         done = bk_trim_do(editor, command);
@@ -1183,7 +1186,7 @@ static bk_done editor_run(bk_editor *editor, const bk_do *command) {
 }
 
 static bk_done editor_do(bk_editor *editor, const bk_do *command) {
-    BK_ASSERT(command->kind <= BK_DO_EDITS);
+    BK_ASSERT(command->kind <= BK_DO_REPLACE_MATCHES);
     BK_ASSERT(command->kind != BK_DO_SEQUENCE_CONTINUE);
     BK_ASSERT(command->kind != BK_DO_SEQUENCE_CANCEL);
     BK_ASSERT(editor->cursors.count > 0);
@@ -1280,7 +1283,7 @@ static bk_done editor_paste_indented(bk_editor *editor, const bk_do *command) {
 }
 
 static bk_done editor_command(bk_editor *editor, const bk_do *command) {
-    BK_ASSERT(command->kind <= BK_DO_EDITS);
+    BK_ASSERT(command->kind <= BK_DO_REPLACE_MATCHES);
     BK_ASSERT(!editor->is_in_sequence || editor->document->is_locked);
     const bool is_end = command->kind == BK_DO_SEQUENCE_CONTINUE ||
                         command->kind == BK_DO_SEQUENCE_CANCEL;

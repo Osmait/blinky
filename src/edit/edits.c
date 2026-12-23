@@ -10,6 +10,7 @@
 #include "edit/editor.h"
 #include "edit/executor.h"
 #include "edit/links.h"
+#include "edit/typing.h"
 #include "edit/undo.h"
 #include "text/document.h"
 #include "text/edit.h"
@@ -22,30 +23,37 @@
 #include <stddef.h>
 #include <stdint.h>
 
-// The edits, as one command of the first cursor. False if a place is not one of the text.
+// The edits, for the last command. False if a place is not one of the text.
+static bool edits_put(bk_executor *executor, const bk_reader *reader, const bk_do *command) {
+    BK_ASSERT(command->edits != NULL || command->edits_count == 0);
+    BK_ASSERT(executor->commands_count > 0);
+    for (uint32_t at = 0; at < command->edits_count; at += 1) {
+        const blk_edit *one = &command->edits[at];
+        const bool is_good = one->start <= one->end && bk_reader_is_place(reader, one->start) &&
+                             bk_reader_is_place(reader, one->end);
+        if (!is_good) return false;
+        const bk_selection range = {.anchor = bk_executor_spot(reader, one->start),
+            .place = bk_executor_spot(reader, one->end)};
+        const uint32_t count = executor->operations_count;
+        bk_executor_add(executor, reader, range, one->text, (uint32_t)one->text_bytes, false);
+        // One that changes nothing is left out, and the one before it keeps its own flags.
+        const bool is_added = executor->operations_count > count;
+        const bool moves = (one->flags & BLK_EDIT_MOVES_ANCHORS) != 0;
+        if (is_added && moves) bk_executor_moves_anchors(executor);
+    }
+    return true;
+}
+
+// As one command of the first cursor.
 static bool edits_add(bk_editor *editor, const bk_do *command) {
+    BK_ASSERT(editor->cursors.count > 0);
     const bk_reader reader = bk_document_reader(editor->document);
     bk_executor *executor = &editor->executor;
-    BK_ASSERT(command->edits != NULL || command->edits_count == 0);
     bk_executor_start(executor);
     for (uint32_t index = 0; index < editor->cursors.count; index += 1) {
         const bk_selection selection = bk_cursor_selection(&editor->cursors.cursors[index]);
         bk_executor_command(executor, selection, BK_AFTER_END);
-        for (uint32_t at = 0; index == 0 && at < command->edits_count; at += 1) {
-            const blk_edit *one = &command->edits[at];
-            const bool is_good = one->start <= one->end &&
-                                 bk_reader_is_place(&reader, one->start) &&
-                                 bk_reader_is_place(&reader, one->end);
-            if (!is_good) return false;
-            const bk_selection range = {.anchor = bk_executor_spot(&reader, one->start),
-                .place = bk_executor_spot(&reader, one->end)};
-            const uint32_t count = executor->operations_count;
-            bk_executor_add(executor, &reader, range, one->text, (uint32_t)one->text_bytes, false);
-            // One that changes nothing is left out, and the one before it keeps its own flags.
-            const bool is_added = executor->operations_count > count;
-            const bool moves = (one->flags & BLK_EDIT_MOVES_ANCHORS) != 0;
-            if (is_added && moves) bk_executor_moves_anchors(executor);
-        }
+        if (index == 0 && !edits_put(executor, &reader, command)) return false;
     }
     BK_ASSERT(executor->commands_count == editor->cursors.count);
     return true;
@@ -76,6 +84,26 @@ bk_done bk_edits_do(bk_editor *editor, const bk_do *command) {
     BK_ASSERT(editor->cursors.count > 0);
     if (!edits_add(editor, command)) return (bk_done){.result = BK_INVALID};
     return bk_edits_run(editor, command);
+}
+
+bk_done bk_edits_replace(bk_editor *editor, const bk_do *command) {
+    const bool is_one = command->kind == BK_DO_REPLACE_MATCH;
+    BK_ASSERT(is_one || command->kind == BK_DO_REPLACE_MATCHES);
+    BK_ASSERT(editor->cursors.count > 0);
+    const bk_reader reader = bk_document_reader(editor->document);
+    const bk_selection primary = bk_cursor_selection(&editor->cursors.cursors[0]);
+    bk_executor_start(&editor->executor);
+    bk_executor_command(&editor->executor, primary, is_one ? BK_AFTER_END : BK_AFTER_TRACKED);
+    if (!edits_put(&editor->executor, &reader, command)) return (bk_done){.result = BK_INVALID};
+    if (!command->is_continuing) bk_document_group_close(editor->document);
+    // `executeCommand` takes the other cursors away.
+    const uint32_t count = editor->cursors.count;
+    editor->cursors.count = 1;
+    const bk_done done = bk_typing_run(editor, BK_EDIT_OTHER);
+    // Even if there is nothing to write.
+    if (done.result != BK_OK && done.result != BK_NOTHING_TO_DO) editor->cursors.count = count;
+    if (is_one) bk_document_group_close(editor->document);
+    return done;
 }
 
 bk_done bk_edits_apply(bk_editor *editor, bk_edits_ran *ran) {

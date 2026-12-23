@@ -180,6 +180,8 @@ const byName = [
 	['supports/richEditBrackets.test.ts', /./, '2b', 'own', 'Brackets are found without regular expressions: brackets_test has a model of them'],
 	['core/range.test.ts', /./, '2b', 'own', 'A range is two offsets here, and a selection two places'],
 	['core/lineRange.test.ts', /./, '5a', 'own', 'Lines are two numbers, and a set of them has a bit for each line: diff_moves_test'],
+	['find/test/browser/findModel.test.ts', /./, '5a', 'ported', 'finding_replay, with parity/recorded/finding.jsonl'],
+	['find/test/browser/replacePattern.test.ts', /./, '5a', 'ported', 'By hand in tests/features/replace_test.c, and replace_replay'],
 	['diffing/fixtures.test.ts', /-legacy$/, '5a', 'different',
 		'The algorithm before the one of now. The owner left it out on December 22, 2026: docs/DIVERGENCES.md'],
 	['diffing/fixtures.test.ts', /^(test|\$\{folder\}-advanced)$/, '5a', 'ported', 'diff_replay, with parity/recorded/diff.jsonl'],
@@ -357,6 +359,7 @@ const mine = [ // What is here and is not a folder of `contrib`, with its tests.
 	['the languages of monaco-editor', 'grammars/', 'grammar_test, lexer_line_test', '2a'],
 	['words, indentation, Enter and pairs of each language', 'src/rules/language.h', 'language_test', '2a'],
 	['search with regular expressions', 'src/features/find.h', 'find_test, pattern_hint_test, find_replay, text_replay, find_fuzz', '5a'],
+	['the box of find and replace', 'src/features/finding.h', 'finding_test, matches_test, replace_test, finding_replay, replace_replay, matches_fuzz', '5a'],
 	['difference of two texts', 'src/features/diff.h', 'diff_test, diff_*_test, diff_replay, diff_fuzz', '5a'],
 ].map(([name, where, checks, phase = '1']) => ({ name, phase, state: name === 'graphemes' ? 'different' : 'ported', here: where, tests: checks,
 	why: name === 'graphemes' ? 'UAX #29 whole: docs/DIVERGENCES.md' : undefined }));

@@ -1,0 +1,1000 @@
+{"source":"foo$00\\L5$10","regex":true,"keep":false,"groups":["😀DC-","CñÑbbar","newBar"],"text":"foo😀DC-05cññbbar0"}
+{"source":"xΣ\nǅ\n\\l$00\\l1","regex":true,"keep":true,"groups":["x-",null,"bar","ÑZ1Z ǅ1",null,null,null],"text":"xΣ\nǅ\nx-01"}
+{"source":"$1bar\\l0$3","regex":true,"keep":true,"groups":["newBar_ΟΔΟΣ-Foo",""," İǅFOOñ","","ΟΔΟΣnewBar","😀aZFOOFOO"],"text":"bar0"}
+{"source":"\\😀Dİ\nı你𐐀ΟΔΟΣǅ","regex":true,"keep":true,"groups":["bar-x-DD-bar-",null,null,"ŉıfoo","","FooŉΟΔΟΣ","","xΟΔΟΣ\nǅŉŉ",null,"1😀Σ\nßΣañ",null,null],"text":"\\😀Dİ\nı你𐐀ΟΔΟΣǅ"}
+{"source":"$00","regex":true,"keep":true,"groups":["𐐀-","ΟΔΟΣ","foobar",null,"","","bar"],"text":"𐐀-0"}
+{"source":"\\l\\L\\\\foo\\u$00$1","regex":true,"keep":true,"groups":["bǅ _newBar_",null],"text":"\\foobǆ _newbar_0"}
+{"source":"$12\\u$x","regex":true,"keep":false,"groups":["newBar_ßŉŉ-newBar_newBar_","😀1ŉ𐐀","ΣDCßnewBarx"," ŉ😀İ","foo"],"text":"😀1ŉ𐐀2$x"}
+{"source":"b_Foo-bar_FOO","regex":true,"keep":false,"groups":["bar-","ΟΔΟΣ1Ñ你b",null,null,"ÑD","",null],"text":"b_Foo-bar_FOO"}
+{"source":"ΟΔΟΣx_bar_σa𐐨-","regex":true,"keep":true,"groups":["-bC σΣ𐐨İ😀-x_","barbar1","1newBar","",null,null,"","","","ΟΔΟΣΟΔΟΣ",null,"barx",null],"text":"ΟΔΟΣx_bar_σa𐐨-"}
+{"source":"ññ","regex":true,"keep":true,"groups":["","FOOΟΔΟΣΟΔΟΣ"],"text":"ññ"}
+{"source":"\\$","regex":true,"keep":false,"groups":["","Zb","foo"],"text":"\\$"}
+{"source":"x1ŉ$&\\n\\l$00","regex":true,"keep":true,"groups":["","",null,""],"text":"x1ŉ\n0"}
+{"source":"Foofoo-","regex":false,"keep":false,"groups":["bar-eZ_",null,"newBar1bŉe","","x","newBar",""],"text":"Foofoo-"}
+{"source":"Foo-Foo_foo_FOO-","regex":true,"keep":false,"groups":["_","","newBarfooΟΔΟΣ","ΟΔΟΣx","x"],"text":"Foo-Foo_foo_FOO-"}
+{"source":"Σİ-","regex":true,"keep":false,"groups":["\nΣ_foo-Dñŉ你_newBar-","",null,"xFoo",""],"text":"Σİ-"}
+{"source":"","regex":true,"keep":true,"groups":["σD-","foo","","ñǅǅŉbar","foonewBar","","Σ1","","",""],"text":""}
+{"source":"x","regex":true,"keep":false,"groups":["_FOO-newBarFOO-","Fooxı","1σİ😀"],"text":"x"}
+{"source":"\\l$`Foo5bar5","regex":true,"keep":true,"groups":["b𐐀C_x_ß_","ΟΔΟΣ","foonewBarbar","barbñFOO","D你ıÑ","",null,"foo",null,null,""],"text":"$`Foo5bar5"}
+{"source":"Foo𐐀Ñ _foo-newBar-","regex":true,"keep":true,"groups":["","barΣ1ς","FOO","1fooabC","barñ"," bİnewBar"],"text":"Foo𐐀Ñ _foo-newBar-"}
+{"source":"x$\\t$12","regex":true,"keep":false,"groups":["x_foo-","FOOİ\nǅ",null],"text":"x$\\tFOOİ\nǅ2"}
+{"source":"Foo-","regex":false,"keep":false,"groups":["Foo-Foo-","fooÑfoo","barFooςΣÑ你","ǅ",null,"1","FOO"],"text":"Foo-"}
+{"source":"\na-ŉ1_FOO-","regex":true,"keep":true,"groups":["FOOfooFoo-","𐐀\n1bar","ςC😀 ","1ΟΔΟΣŉ ","你ıbbar","","foo","你DΣbar","FOOfoo",""],"text":"\na-ŉ1_FOO-"}
+{"source":"\\\\\\n","regex":true,"keep":false,"groups":["newBarFoo-ΟΔΟΣ-","ΟΔΟΣ","newBarΟΔΟΣbar"],"text":"\\\n"}
+{"source":"1\\nfoo$10σİ你","regex":false,"keep":true,"groups":["Foobar_İDC_bar-","ǅΟΔΟΣ","xxÑı",null,"ŉ",null],"text":"1\\nfoo$10σİ你"}
+{"source":"","regex":false,"keep":true,"groups":[""],"text":""}
+{"source":"x1newBar","regex":true,"keep":true,"groups":["bς\n-你_ŉŉİ-Σ𐐀_","","",null,"FooFOOnewBar","ZCŉ你Foo","Cı𐐨x","newBar","σFOObar"],"text":"x1newBar"}
+{"source":"1","regex":true,"keep":true,"groups":["bar_","😀1","𐐨eİ你1","1",null,"FOO","a𐐨a𐐀Σ"],"text":"1"}
+{"source":"newBar1$`\\0$01","regex":true,"keep":true,"groups":["1","newBar",null,"newBar"],"text":"newBar1$`\\011"}
+{"source":"barFoo--foo_","regex":true,"keep":true,"groups":["",""],"text":"barFoo--foo_"}
+{"source":"1DςZñςŉ-","regex":true,"keep":false,"groups":["bar-1-ΟΔΟΣ_bar_","1ñΣ","barfoo","","fooZ𐐨","\nfoo",null,"a𐐀ς你","ΟΔΟΣ","𐐨𐐀𐐀ςfoo","Ñǅß"],"text":"1DςZñςŉ-"}
+{"source":"FOOΟΔΟΣ-foo_","regex":true,"keep":false,"groups":["bar-FooFoo_",null,"1e","a𐐀bǅ","ΟΔΟΣ","","你ΣıǅFOO😀ıe","𐐀ΣΣ","Fooǅ你Σ","ΟΔΟΣσFOO"],"text":"FOOΟΔΟΣ-foo_"}
+{"source":"FOO-ı1𐐨b_x_ΟΔΟΣ_","regex":true,"keep":false,"groups":["bar_bar_","","barbar","ΟΔΟΣ","","","1bar",null,"\nΟΔΟΣ","x","","xΟΔΟΣ"],"text":"FOO-ı1𐐨b_x_ΟΔΟΣ_"}
+{"source":"$ñFoo","regex":true,"keep":true,"groups":["ŉ -ZΣßß_ΟΔΟΣ-","ΟΔΟΣΟΔΟΣ",null,"DFoo1",null,"\nİİßςßÑ𐐨","newBarbx",""],"text":"$ñFoo"}
+{"source":"$ΟΔΟΣ$ñ\\$$00$11bar","regex":true,"keep":false,"groups":["foo-1_ΟΔΟΣ_x-","x","ΟΔΟΣ","FOO","foonewBar1",null,"","ΣaσnewBar","",""],"text":"$ΟΔΟΣ$ñ\\$foo-1_ΟΔΟΣ_x-0x1bar"}
+{"source":"","regex":true,"keep":true,"groups":["Foo-newBarΟΔΟΣσCñZ_"],"text":""}
+{"source":"ΟΔΟΣ$01\\0\\newBar","regex":true,"keep":false,"groups":["newBar_x-","","ı","1xnewBar","","",null],"text":"ΟΔΟΣnewBar_x-1\\0\newBar"}
+{"source":"bar-1a","regex":false,"keep":true,"groups":["ΟΔΟΣ_Z--","","","","ΟΔΟΣ"],"text":"BAR-1A"}
+{"source":"\\l\\U$00","regex":true,"keep":false,"groups":["_x-","foo","σ","","","foo1ǅǅ","","","",null],"text":"_X-0"}
+{"source":"xFoo$FOOFoo\\l","regex":true,"keep":false,"groups":["ı你ßC- D-x_newBar_",null,"fooΟΔΟΣ",null,"xa你eσ","","",null],"text":"xFoo$FOOFoo"}
+{"source":"\\L$99\\u\\LΟΔΟΣ","regex":true,"keep":true,"groups":["e_","eßσ1","","","",null,"xFoonewBar","","","你你Ze","xbΣe","\nCßbnewBarΟΔΟΣ"],"text":"你你ze9ΟΔΟΣ"}
+{"source":"😀-D1你D-","regex":false,"keep":true,"groups":["x-newBar-",null,"newBarfoofoo",null,"","Foo","",null,"Fooσǅ"],"text":"😀-d1你D-"}
+{"source":"$3FOO","regex":true,"keep":true,"groups":["","barFoo","","ǅ","FOOfoo","newBar"],"text":"ǅFOO"}
+{"source":"Σ\nb","regex":true,"keep":true,"groups":["FOOnewBar-","","FOOÑeñnewBar","","ΟΔΟΣx"],"text":"Σ\nb"}
+{"source":"5\\😀\\😀$12\\\\","regex":true,"keep":true,"groups":["ı_","😀","",null,"你\nbDŉ你ΟΔΟΣ",null,""],"text":"5\\😀\\😀😀2\\"}
+{"source":"bnewBar","regex":true,"keep":true,"groups":["","ΟΔΟΣnewBar","FOObar你𐐀","D1","σaİ𐐨𐐨Ñ","ςßΟΔΟΣ","",""],"text":"bnewBar"}
+{"source":"$115Foo","regex":true,"keep":false,"groups":["foo_aİñD_σıñß-Foo_",null,"1","Zb1Foo",null,"bar",null,null,""],"text":"15Foo"}
+{"source":"newBar-Foo_ΟΔΟΣ_1","regex":true,"keep":true,"groups":["",null,null,"Foofoo","",null,"newBarFooFoo","Dı𐐨añΟΔΟΣ","\ne😀",null,""],"text":"newBar-Foo_ΟΔΟΣ_1"}
+{"source":"","regex":true,"keep":true,"groups":["ΟΔΟΣ-1_foo_","","","1\nC","foo","x"],"text":""}
+{"source":"ǅ\n","regex":false,"keep":true,"groups":["𐐀ıCC_1_"],"text":"ǅ\n"}
+{"source":"","regex":true,"keep":true,"groups":["ΟΔΟΣ_x_","FooFOOñ",null," 1ı","","𐐀ı","𐐨ς"],"text":""}
+{"source":"$2$2$2\\U$0xfoo","regex":false,"keep":false,"groups":[""],"text":"$2$2$2\\U$0xfoo"}
+{"source":"\\LΟΔΟΣ\\UFOO","regex":false,"keep":true,"groups":["1-Foo-",null,"foo","","newBar",null,null,null],"text":"\\LΟΔΟΣ\\UFOO"}
+{"source":"newBar$00\\0\\u𐐨","regex":true,"keep":false,"groups":["1你-1ΟΔΟΣ_"," ςbar"],"text":"newBar1你-1ΟΔΟΣ_0\\0𐐨"}
+{"source":"ΟΔΟΣ$`","regex":true,"keep":true,"groups":["bar_𐐀_𐐀b-foo_","","barfooFoo","ΟΔΟΣe𐐀Σ𐐨ñı\n","Foo","\nbarbar","bİǅ","",null,"😀xΟΔΟΣ"],"text":"οΔΟΣ$`"}
+{"source":"ıC 𐐀_ΟΔΟΣ","regex":true,"keep":true,"groups":["-ΟΔΟΣ- ςǅ_bar_","ǅ1xnewBar","newBarÑ ß😀","","","ǅ\nfoofoo",""],"text":"ıC 𐐀_ΟΔΟΣ"}
+{"source":"$$0$ñ\\t\\L$10\\\\","regex":true,"keep":true,"groups":["newBar-","barfoonewBar",null,"","",null,"ŉe","","",null],"text":"$0$ñ\tbarfoonewbar0\\"}
+{"source":"1\\l","regex":true,"keep":false,"groups":["ıσ_CC-","barx1","ıŉeC","bar","","𐐀1eıbςx","foobar1","",null,"FOO","newBarfooe"],"text":"1"}
+{"source":"$$\\L\\unewBar","regex":true,"keep":false,"groups":["foo_FOO_Foo_",""],"text":"$newBar"}
+{"source":"ǅ_D-","regex":true,"keep":false,"groups":["1-aD_newBar_","",null,"FOOFOO","İa𐐨b","ßǅ1Z eİ1x","Cσa1ZΣ","xeñ"],"text":"ǅ_D-"}
+{"source":"newBar_","regex":false,"keep":true,"groups":["x","ı你𐐀Foo","","",null,"ñ1你","FOOσÑ你foo","1Foo你",null,null,"1bar","FOO",""],"text":"newbar_"}
+{"source":"newBar$$$99$&","regex":true,"keep":false,"groups":["foo_",null,"Foo1 你\nŉ",null,null,null],"text":"newBar$$99foo_"}
+{"source":"foo","regex":true,"keep":false,"groups":["😀D_1_ΟΔΟΣ_x","Fooa","",null,"","11","Foo","Foo","FOO"],"text":"foo"}
+{"source":" 😀你\\😀\\😀$`","regex":true,"keep":false,"groups":["\n CZ_","","","","FOO",null,"","",null,"FOO1"],"text":" 😀你\\😀\\😀$`"}
+{"source":"ß𐐨$000\\l","regex":true,"keep":true,"groups":["1-ße-Σŉ-x","newBarbñCx","ΟΔΟΣFOOfoo","İΣ你Σ","1","foo","ΟΔΟΣaÑ😀FOO","barbar",null],"text":"ß𐐨1-ße-Σŉ-x00"}
+{"source":"1😀\nFOO-","regex":false,"keep":false,"groups":["1_x-FOO-",null,"Foo","","Ñσe1","newBar",null,"",null,"𐐀"],"text":"1😀\nFOO-"}
+{"source":"Foo$3","regex":true,"keep":false,"groups":["FOOfoo-","FOOΟΔΟΣnewBar","","CŉaŉFoo","bar","foo","barbarD😀b",null,null],"text":"FooCŉaŉFoo"}
+{"source":"你Dx_newBar_","regex":true,"keep":false,"groups":["FOO_newBar_x-","FOOΟΔΟΣ","newBar","ΟΔΟΣCb\nfoo",null,"İ","newBarFoo",null,null,"barFOO","foo"],"text":"你Dx_newBar_"}
+{"source":"newBar_","regex":true,"keep":true,"groups":["x-foo-Foo_ı_",null,"x","","","ǅ你FooFoo",null,"1foo","FOOFOOFoo"],"text":"newBar_"}
+{"source":"ΟΔΟΣnewBarFoo$10$`Foo","regex":true,"keep":true,"groups":["FOO_",null,""],"text":"ΟΔΟΣnewBarFoo0$`Foo"}
+{"source":"foo$1","regex":true,"keep":false,"groups":["Foo_Zaǅ-","foo","","FooFOOİ","𐐀Σǅ1","foo","x","","","1ςßΟΔΟΣx","D ßİFoofoo",""],"text":"foofoo"}
+{"source":"x$00$ñ$$$2","regex":true,"keep":true,"groups":["","newBar","Foo",null,"\n𐐨ßßx",null,"newBarnewBar","1","𐐀bar",""],"text":"x0$ñ$Foo"}
+{"source":"$1$3$`\\$","regex":false,"keep":false,"groups":["𐐀σb","Foo😀ßÑΟΔΟΣ","","eñǅ"],"text":"$1$3$`\\$"}
+{"source":"\\u\\😀","regex":false,"keep":false,"groups":["","newBar1"],"text":"\\u\\😀"}
+{"source":"$x$99你𐐨$ñ$11","regex":true,"keep":true,"groups":["a1σσ--ΟΔΟΣ","bar",null,"Foo","FOOfoonewBar","FOOσǅΣΟΔΟΣ","","1x","ΟΔΟΣ",null],"text":"$x9你𐐨$ñbar1"}
+{"source":"","regex":true,"keep":true,"groups":["1FOO_foo_","",null,"FOO","","FOOFOOfoo","",""],"text":""}
+{"source":"\\u","regex":true,"keep":true,"groups":["bar_\n-foo-","FoofooFoo","","1foo","FOOeññCfoo","","","","1","FOO","barxñe","ZZσς","ß𐐀Σ1Zıa"],"text":""}
+{"source":"ZςDς_ΟΔΟΣ-","regex":true,"keep":false,"groups":["","a","ΟΔΟΣ","","σ"],"text":"ZςDς_ΟΔΟΣ-"}
+{"source":"$12foo\\$1","regex":true,"keep":false,"groups":["FOO-","FooFooİCbσ","",null,null,null,null,"x",""],"text":"FooFooİCbσ2foo\\$1"}
+{"source":"$3𐐀ς ñ","regex":false,"keep":true,"groups":["ΟΔΟΣFoo-bar_newBar","","bar","FOO","ΟΔΟΣ","FOO","ıbxFOO","",null,null,"newBar",null],"text":"$3𐐀ς ñ"}
+{"source":"newBar_foo-ǅC_","regex":true,"keep":false,"groups":["","","ΟΔΟΣ","ςCenewBar","newBarFoo",null,"Foox","","x"],"text":"newBar_foo-ǅC_"}
+{"source":"\\\\ǅ\na\\n\\L","regex":true,"keep":true,"groups":["FOO-foo-Σb𐐨","𐐀ŉŉ\nÑ",null,null,"","Dñ1DŉıİΟΔΟΣ","","",null,"FOOßǅ1ÑZςbǅ","","x"],"text":"\\ǅ\na\n"}
+{"source":"FOO$x\\U$&\\0","regex":true,"keep":false,"groups":["","foo"],"text":"FOO$x\\0"}
+{"source":"$99foo$0\\L","regex":false,"keep":true,"groups":["ıbΣ-",null,"barDñC𐐨ŉb😀Σ","foo","ΟΔΟΣFooFoo",""," ı你\n","","ΟΔΟΣ","ΟΔΟΣx","ñ𐐀😀FOOfoo"],"text":"$99foo$0\\L"}
+{"source":"","regex":true,"keep":true,"groups":["FOOa-你e-","ŉeZZİΣb"],"text":""}
+{"source":"aDZa","regex":false,"keep":true,"groups":["Foo","Foobar1ǅDe",null,"ñ😀x你你","Foo","",null],"text":"ADZa"}
+{"source":"","regex":false,"keep":false,"groups":["newBar_x-","FOO1"],"text":""}
+{"source":"bar_ñ","regex":true,"keep":false,"groups":["foo-bar_1_1","fooFoo",null,""],"text":"bar_ñ"}
+{"source":"newBar_FOO","regex":true,"keep":false,"groups":["1_barΣ𐐨ǅ𐐨--","",null],"text":"newBar_FOO"}
+{"source":"1_𐐀1_FOO_ΟΔΟΣ-","regex":true,"keep":false,"groups":["newBar_x","foox1","","","ßßı","你","1FOOx",null,"ßßǅŉbar1","FOO",""],"text":"1_𐐀1_FOO_ΟΔΟΣ-"}
+{"source":"1\\UΟΔΟΣ","regex":false,"keep":false,"groups":["ΟΔΟΣnewBar-","","foonewBarFOO","你FOOFOO","bar你11","Foo","ΟΔΟΣFOO"],"text":"1\\UΟΔΟΣ"}
+{"source":"$`","regex":true,"keep":true,"groups":["FOOnewBar-x_","x",""],"text":"$`"}
+{"source":"Foo𐐀-","regex":false,"keep":false,"groups":["FOO--\nC _1_","Foox","ΟΔΟΣfoo",null,"barFOO","FOO",null,"1ßD",null,null,null,"FooFOO1"],"text":"Foo𐐀-"}
+{"source":"","regex":true,"keep":false,"groups":["","","x","","",""],"text":""}
+{"source":"\\Cfoo$20","regex":true,"keep":false,"groups":["Foo-aß--",null],"text":"\\Cfoo$20"}
+{"source":"1_","regex":false,"keep":true,"groups":["ΟΔΟΣ_FOO-ŉb ǅ__","newBar","𐐀eb1foo","xbarnewBar","Foo1ΟΔΟΣ","𐐨xbar","","11ßı","ΟΔΟΣnewBar","","newBarbar","Ñx","FOOFoo"],"text":"1_"}
+{"source":"ΟΔΟΣ$00\\\\","regex":true,"keep":false,"groups":["_newBar_newBar-","xxbar",null],"text":"ΟΔΟΣ_newBar_newBar-0\\"}
+{"source":"ΟΔΟΣ5$11$$","regex":true,"keep":false,"groups":["ΟΔΟΣ-FOO-e𐐨_\n😀ΣÑ_","FOOσZ𐐀ÑFoo","newBarnewBar","newBarfoo",null,"FOO","Fooñ bςFOO"],"text":"ΟΔΟΣ5FOOσZ𐐀ÑFoo1$"}
+{"source":"𐐀C𐐨-","regex":true,"keep":false,"groups":["ΟΔΟΣ-x_ΟΔΟΣ-Foo-","foo","你𐐨1foo","xnewBar",null,null,null,"","x",null],"text":"𐐀C𐐨-"}
+{"source":"ΟΔΟΣ-x_Foo_","regex":true,"keep":true,"groups":["Foo","Foo","😀bar",null,"bσ ","1Foo","","barb𐐀ñFoo",null],"text":"ΟΔΟΣ-x_Foo_"}
+{"source":"\\n","regex":true,"keep":false,"groups":["foo-ǅı_σ_foo_","barnewBar",null,"xFOO","newBar","",null,"newBarfoofoo","x","ΟΔΟΣbar","xnewBar","FOOFOO"],"text":"\n"}
+{"source":"$x$0$3bar$$bar","regex":false,"keep":false,"groups":["","1b你e𐐨","","",""],"text":"$x$0$3bar$$bar"}
+{"source":"\\l0$&\\t","regex":false,"keep":true,"groups":["bar-x-","foo","foobar","foo","Fooß😀你","1newBar","bar","σ1Foobar",null,null,"bar",null,null],"text":"\\l0$&\\t"}
+{"source":"$\\\\\\$10Foo","regex":false,"keep":false,"groups":["newBar_foo-FOO","foobar","ΟΔΟΣfoo1","ŉFOOßßςΣ","newBarbar","你ZıŉΟΔΟΣ","xnewBar1","𐐨😀ıFoo","newBar","","FOO1"],"text":"$\\\\\\$10Foo"}
+{"source":"x_newBar","regex":false,"keep":true,"groups":["","","newBarÑD 😀","foo",""],"text":"x_newBar"}
+{"source":"\\😀$0İaenewBar","regex":true,"keep":true,"groups":["foo-x_x-newBar","İ","1ΟΔΟΣ",null,"ıı𐐀FOO",null,"","FOOΟΔΟΣ","FooÑnewBar"],"text":"\\😀foo-x_x-newBarİaenewBar"}
+{"source":"$$\\L\\$","regex":true,"keep":false,"groups":["ZΣ-FOO_bar_ııaǅ-","FOOñ\nenewBar",null,"","","","xΣ\n bar","bareǅ foo","","",null,"FooÑ"],"text":"$\\$"}
+{"source":"$30xFOO","regex":true,"keep":false,"groups":["aİbe1_x-","","barFOO","","","foobar","11","ıΣfoo1","","ßbñ😀CFOO","foo","newBar","Zñσ1ΟΔΟΣa1"],"text":"0xFOO"}
+{"source":"$`\\l\\U","regex":true,"keep":true,"groups":["ΟΔΟΣ-bZ_",null,"bıß FOO"],"text":"$`"}
+{"source":"ΟΔΟΣ_Foo","regex":true,"keep":false,"groups":["","barnewBarZaǅ𐐨","foonewBarΣΣZ𐐀","","Foo","foo"],"text":"ΟΔΟΣ_Foo"}
+{"source":"\\t\nD\n$10\\0","regex":false,"keep":false,"groups":["foo","","x",null,"barFOOZDDσ","",null,"bar","😀你 ZıaFoo"],"text":"\\t\nD\n$10\\0"}
+{"source":"\\$$xFoo$1ΟΔΟΣ\\😀","regex":true,"keep":true,"groups":["ςb𐐀Ñ𐐨ı1_newBar_","你😀ıbarǅΣıİ","𐐨foo","barΟΔΟΣx","foofoo","newBar","foofoo",null,"FoonewBar","Foo","","xnewBar",null],"text":"\\$$xFoo你😀ıbarǅΣıİΟΔΟΣ\\😀"}
+{"source":"ǅ1\nÑ","regex":true,"keep":true,"groups":["","","ΟΔΟΣσ","ΟΔΟΣ",null,"Foo","1Zŉ","xFOOfoo"],"text":"ǅ1\nÑ"}
+{"source":"\\U1$12\\L1","regex":true,"keep":true,"groups":[""],"text":"1$121"}
+{"source":"1\\l","regex":true,"keep":true,"groups":["foox_",null,null,"newBar",null,"ςÑCǅFOO"],"text":"1"}
+{"source":"\\0\\0","regex":true,"keep":false,"groups":["newBar","",""],"text":"\\0\\0"}
+{"source":"","regex":true,"keep":false,"groups":["\ne𐐀Σ_𐐨\nD-","xee","C𐐨İnewBar𐐨D😀",null,null,null,"FOO"],"text":""}
+{"source":"\\U\\U$10","regex":true,"keep":false,"groups":["C_x-newBar-foo","foo","FOO","FOO","","FooΟΔΟΣ","ßbarnewBar",null],"text":"FOO0"}
+{"source":"$12\n𐐀Dñ\\u0\\\\$11","regex":true,"keep":false,"groups":["Foo_𐐀ΟΔΟΣ-","","Z ß𐐨","1bar"],"text":"2\n𐐀Dñ0\\1"}
+{"source":"","regex":true,"keep":true,"groups":["","","ΟΔΟΣ","FooßÑZ\nΟΔΟΣ","σnewBarfoo","CßǅFOO","FOOİ"],"text":""}
+{"source":"\\u\\newBar","regex":true,"keep":false,"groups":["x-a ß-","Foobar",null],"text":"\newBar"}
+{"source":"","regex":true,"keep":false,"groups":["😀-FOO-1-","FOO","foofoo"],"text":""}
+{"source":"Foo \n😀","regex":true,"keep":true,"groups":["newBar-",null],"text":"foo \n😀"}
+{"source":"D_bar-ΟΔΟΣ-","regex":true,"keep":true,"groups":["ΟΔΟΣ-bÑ-你𐐨ß"],"text":"D_BAR-οΔΟΣ-"}
+{"source":"_Foo_foo-bar-","regex":true,"keep":true,"groups":["FOO_FOO_bar_",null,null,"",null,"","xx","ΟΔΟΣ𐐀1","ς","newBar𐐨你Ñ","newBarǅbC"],"text":"_Foo_foo-bar-"}
+{"source":"x_bar_","regex":true,"keep":true,"groups":["bar-foo-",null,"","newBarxx"],"text":"x_bar_"}
+{"source":"\\nΟΔΟΣ","regex":true,"keep":false,"groups":["foo_😀","x1foo","","","",null,"",null,"barbarFoo","newBar你","ΟΔΟΣΟΔΟΣ","",""],"text":"\nΟΔΟΣ"}
+{"source":"ΟΔΟΣ0\\U$00$11","regex":true,"keep":true,"groups":["1- Z😀b_","",null,"x","","1x","1","foo","FOOFOO"],"text":"ΟΔΟΣ01- Z😀B_01"}
+{"source":"\\\\$12$005\\xFoo\\$","regex":false,"keep":false,"groups":["你-bar-İİ1e_Foo_","","1ΟΔΟΣ",null,"Z𐐨ßı","",null,"ΟΔΟΣÑΣ",""],"text":"\\\\$12$005\\xFoo\\$"}
+{"source":"\\n\\\\\\\\L\\tnewBar$0","regex":true,"keep":true,"groups":["bar_newBar_","","bar","",null,"","x","fooFoo","fooFoo1","bar","","Foo"],"text":"\n\\\\L\tnewBarbar_newBar_"}
+{"source":"$xbar","regex":false,"keep":false,"groups":["ΟΔΟΣ_-FOO_x_","xΟΔΟΣ",null,"bar11","Σ😀ßDFOO","","","1你11",null,""],"text":"$xbar"}
+{"source":"\\u\\uΟΔΟΣ\\u$10\\0","regex":true,"keep":false,"groups":["Foo-",null,null,null,"","ΟΔΟΣ","xFOOFoo","FOO","ŉ𐐨a","",null],"text":"ΟΔΟΣ\\0"}
+{"source":"\\L1","regex":true,"keep":false,"groups":["DD _Foo__"],"text":"1"}
+{"source":"$ñee𐐀","regex":true,"keep":true,"groups":["x_😀Z\nσ-newBar-ÑZ𐐀a-","","\nσ1","D","foo𐐀Dß ",""],"text":"$ñee𐐀"}
+{"source":"5$2$1\\u","regex":true,"keep":true,"groups":["σ1你ŉ_foo_","","","1","newBarß𐐀DÑ","FOO","bar b😀b","","barDİfoo",null,"bara𐐨ñ"],"text":"5"}
+{"source":"ŉ_ΟΔΟΣ_newBar-1-","regex":true,"keep":true,"groups":["","","σeñ1 ñx","newBarΟΔΟΣbar","foo\n1b"],"text":"ŉ_ΟΔΟΣ_newBar-1-"}
+{"source":"\\0$00$0","regex":true,"keep":false,"groups":["foo_","foo"],"text":"\\0foo_0foo_"}
+{"source":"newBarx","regex":false,"keep":true,"groups":["FOO-😀😀_","1FOOfoo"],"text":"NEWBARX"}
+{"source":"foo_FOO__FOO-","regex":true,"keep":false,"groups":["newBar","newBarΟΔΟΣσÑǅ"],"text":"foo_FOO__FOO-"}
+{"source":"$011","regex":true,"keep":false,"groups":["","",null,"😀ßD1x",null,"","bar","newBar"],"text":"11"}
+{"source":"\\Lbarfoo","regex":false,"keep":true,"groups":["Foo-D_Foo_ΟΔΟΣ-","DŉZfooFoo"],"text":"\\Lbarfoo"}
+{"source":"1$12","regex":true,"keep":true,"groups":["ΟΔΟΣ_1_İC-ΟΔΟΣ","xnewBarΟΔΟΣ","foox","newBar",null,"",null,"newBarñÑσ","newBar"],"text":"1xnewBarΟΔΟΣ2"}
+{"source":"","regex":true,"keep":true,"groups":["",null,"1","x",null,"ÑÑ","FOO","Zǅŉ𐐨x","你Z1FOO","σ ß foox","ΟΔΟΣaΣ😀","",null],"text":""}
+{"source":"1","regex":true,"keep":true,"groups":["ΟΔΟΣ-Foo_","newBar",null,"",null,"bar1","","",null,"foobar","Zςñ1ΟΔΟΣ"],"text":"1"}
+{"source":"foo_Ñ𐐀FOO_bar_","regex":true,"keep":true,"groups":["-",null,"1\nnewBarfoo","xΟΔΟΣ",null,"bar",null,"x"],"text":"FOO_Ñ𐐀FOO_BAR_"}
+{"source":"$00\\l\\u$995\\😀1","regex":true,"keep":false,"groups":["ςFoo-bar-","","😀\nΟΔΟΣ","newBarFOOFOO",null,null,"ΟΔΟΣFoo"],"text":"ςFoo-bar-0$995\\😀1"}
+{"source":"𐐀DCe_Ñİ1b_newBar-1İ-","regex":true,"keep":true,"groups":["FOO_ΣñZΟΔΟΣ-","",null,"FOO","DŉÑaΟΔΟΣFoo","1FOO","ß你ς foo",""],"text":"𐐀DCe_Ñİ1b_newBar-1İ-"}
+{"source":"","regex":true,"keep":false,"groups":["ς_ΟΔΟΣ-eCǅ_","bar",""],"text":""}
+{"source":"\\lFOO","regex":true,"keep":false,"groups":["","Zbİ1",null,"","foo","","ŉañσnewBar","1newBarFoo",null,"barFOO","ΟΔΟΣ😀","FOOÑı e",null],"text":"FOO"}
+{"source":"","regex":true,"keep":true,"groups":["newBarfoo-1_","newBarnewBarςZ","","Db𐐨ΣÑσ","xFOOZCa",null,null,"Foo","foonewBar","","","","ΟΔΟΣ"],"text":""}
+{"source":"$1\\😀$0","regex":true,"keep":true,"groups":["aΣ𐐀_-","ΟΔΟΣ",null,"foonewBarfoo","1foo"],"text":"ΟΔΟΣ\\😀aΣ𐐀_-"}
+{"source":"$1\\😀\\😀foo\\u","regex":true,"keep":false,"groups":["ǅ\nßǅ1-","ΟΔΟΣ",null,"barFOO"],"text":"ΟΔΟΣ\\😀\\😀foo"}
+{"source":"ΟΔΟΣFoo\\L\\😀","regex":true,"keep":true,"groups":["CÑ-ΟΔΟΣ-foo_","ΟΔΟΣ","xx","Foo","x","1","1","ǅσıDDñC",null,"FOOFoo"],"text":"ΟΔΟΣFoo\\😀"}
+{"source":"51\\0ΟΔΟΣ","regex":true,"keep":false,"groups":["newBar_11 a𐐀-","11","foonewBar","","","FOO",""],"text":"51\\0ΟΔΟΣ"}
+{"source":"1σ1σ-x_FOOıa ǅ_","regex":true,"keep":true,"groups":["foo-xFOO-x_","FoonewBar",null,"1 ǅς","",null,"x","barŉ你Foo"],"text":"1σ1σ-x_FOOıa ǅ_"}
+{"source":"FOOb\n_","regex":true,"keep":false,"groups":["-FOO","1\n\nŉ","e𐐀ŉıΣ","ΟΔΟΣ","","","newBarbar","foo𐐨","ΟΔΟΣnewBarnewBar",null],"text":"FOOb\n_"}
+{"source":"ΟΔΟΣ\\lß𐐀ςı0barnewBar\\u","regex":false,"keep":true,"groups":["1_newBar_",null,null,null,null,"1FOO\n","1"],"text":"ΟΔΟΣ\\lß𐐀ςı0barnewBar\\u"}
+{"source":"b-Foo-σeσñx-","regex":true,"keep":false,"groups":["","1",null," ","","newBarΟΔΟΣ",null],"text":"b-Foo-σeσñx-"}
+{"source":"σ1_Foo-你D𐐀😀_","regex":true,"keep":true,"groups":["","","FOOnewBarFOO","fooFOO","","newBarnewBarFOO","bñ𐐨Foo","newBaraŉfoo"],"text":"σ1_Foo-你D𐐀😀_"}
+{"source":"","regex":true,"keep":false,"groups":["","𐐀ñ𐐨ebarbar","bar",null,"foo","Ñ😀\n1"],"text":""}
+{"source":"ǅ  ı","regex":true,"keep":false,"groups":["😀𐐨İ-eZa-","Foo",null,"","foo1ŉ𐐨ςD","ΟΔΟΣ","𐐨İ你ΟΔΟΣ","1C𐐀",null,""],"text":"ǅ  ı"}
+{"source":"$3","regex":true,"keep":false,"groups":["Ñσ _ŉςDı_Foo_","xİǅ","","xbar",null,"a","newBar","newBar","xFoo","newBarbara","xbar",""],"text":"xbar"}
+{"source":"Foo-","regex":true,"keep":true,"groups":["foo_bar","x",null,"FOOeb","Foobar","FoonewBar","foo"],"text":"foo-"}
+{"source":"x","regex":true,"keep":true,"groups":["1_","ΟΔΟΣnewBarfoo","1σñ你",null,"x1","x"],"text":"X"}
+{"source":"11bİ_","regex":true,"keep":true,"groups":["Foo-x","","Z𐐨σeFOO"],"text":"11bİ_"}
+{"source":"newBarfooı$$FooΟΔΟΣ","regex":true,"keep":true,"groups":["Foo"," İfoo1","Z",null,"xfoox",""],"text":"NewBarfooı$FooΟΔΟΣ"}
+{"source":"\\L\\u$11foo\\l","regex":false,"keep":true,"groups":["x_ŉŉ-newBar","1",null,"","FOO","barfoo",null,"newBarFOOCŉba",""],"text":"\\L\\u$11foo\\l"}
+{"source":"$x","regex":false,"keep":true,"groups":["-","CİbßςÑİ","bar","Ñ\nbıbarCŉ",""],"text":"$X"}
+{"source":"","regex":true,"keep":false,"groups":["ǅba1-foo_","",null,"x1ΟΔΟΣ","xfoo","",null,"newBarnewBarİD","barnewBar","barnewBar","","Σ1","foo"],"text":""}
+{"source":"\\L\\xσΣ\\\\$0FOO","regex":true,"keep":true,"groups":["ΟΔΟΣ_foo-","bar","ÑDbarñ",null,"","","𐐨𐐨σ"],"text":"\\xσΣ\\οδοσ_foo-FOO"}
+{"source":"foo$10$3newBar$0","regex":true,"keep":true,"groups":["x_","x",null,"","","ΟΔΟΣ","1",null],"text":"foox0newBarx_"}
+{"source":"1$&$1$1FOO\\uFOO","regex":true,"keep":true,"groups":["ZCnewBar-bŉCŉ-","Dñ\n","FOOFoo",null,null,"newBar","newBar你",null,"11","newBar1","x","\nDC","ebCΟΔΟΣ"],"text":"1ZCnewBar-bŉCŉ-Dñ\nDñ\nFOOFOO"}
+{"source":"","regex":true,"keep":true,"groups":["",null,"𐐀eı😀ΟΔΟΣ","xbar","Foo",null,"ǅb foo",null,"İZZǅ"],"text":""}
+{"source":"Foo$2FOObar","regex":true,"keep":false,"groups":["Foo_newBar-ΟΔΟΣ-"," CaİFOO","σbar",null,null],"text":"FooσbarFOObar"}
+{"source":"0\\$FOO\\\\","regex":true,"keep":false,"groups":["newBar-foo_e你1x-",null,null,"",null,"FOOfoo",null,"x",null,"foo","newBar"],"text":"0\\$FOO\\"}
+{"source":"\\n1Z$01\\x","regex":true,"keep":true,"groups":["",null,null,"","\nfoo İa😀","ςς𐐨ǅC","","ŉςCİFOO","FOO","","Foo","1"],"text":"\n1Z1\\x"}
+{"source":"ı𐐨𐐨Foo00σ","regex":true,"keep":true,"groups":["",null,"1Foo",null,null,""],"text":"ı𐐨𐐨Foo00σ"}
+{"source":"bar\\😀\\0$$","regex":false,"keep":true,"groups":["FOO_","newBar\n𐐀1Z","barx","","newBar","",null],"text":"BAR\\😀\\0$$"}
+{"source":"","regex":false,"keep":false,"groups":["foo_Foo1","FooFOO","newBarß","ñŉÑx"],"text":""}
+{"source":" D-","regex":true,"keep":false,"groups":["1-","",null,null,"newBarfoo","ae"],"text":" D-"}
+{"source":"Foo_ΟΔΟΣ-","regex":true,"keep":false,"groups":["1_1_aıÑ-","","fooFOObar"],"text":"Foo_ΟΔΟΣ-"}
+{"source":"C𐐀$2x$0$99Foo\\$","regex":false,"keep":true,"groups":["ı -ǅ-x-","","Fooǅİ1FOO","ΟΔΟΣFOOΟΔΟΣ","","newBarfoo\n",null,"bar","😀ŉFOO",""],"text":"c𐐀$2x$0$99Foo\\$"}
+{"source":"$3\\$$\\L","regex":true,"keep":false,"groups":["ǅσDς_FOO_","ŉ\nǅFOO","FOOßßÑ","xFooΟΔΟΣ","foo 𐐀ǅ","Dñ1FOO𐐀ŉñ","1你aÑ","","ŉÑ1",null],"text":"xFooΟΔΟΣ\\$$\\L"}
+{"source":"","regex":true,"keep":false,"groups":["x-x-foo_bar-","newBar "],"text":""}
+{"source":"$0bar$`$0$12CC","regex":true,"keep":true,"groups":["foo_foo_Foo_","",null,"","","","FoofooΟΔΟΣ",null,null],"text":"foo_foo_Foo_bar$`foo_foo_Foo_2CC"}
+{"source":"newBar$0$99fooFoo","regex":true,"keep":false,"groups":["","","","Σ\n ","foofoobar","",null,null,"","newBarxΟΔΟΣ",null,"newBar","ΟΔΟΣbarı"],"text":"newBarnewBarxΟΔΟΣ9fooFoo"}
+{"source":"1-x","regex":true,"keep":false,"groups":["","FOO","Fooǅ\nǅ ",null,"","1",null,"",""],"text":"1-x"}
+{"source":"","regex":true,"keep":true,"groups":["foo_Foo-bar-","",null,"","","ςß FOOñ","foo1","",null,"newBarx","İDZe𐐀newBar",null],"text":""}
+{"source":"Foo-","regex":false,"keep":true,"groups":["",null,"",null,"xxnewBar","ΟΔΟΣ","foofoo𐐨𐐀1你","xxfoo","\n bar","DİΟΔΟΣnewBar","11D你😀ı",null],"text":"Foo-"}
+{"source":"FOOŉ\nǅİς$12bar","regex":true,"keep":true,"groups":["",null,"fooßσßΣ"],"text":"FOOŉ\nǅİς2bar"}
+{"source":"\\n\\$C𐐀ß你newBar","regex":false,"keep":false,"groups":["",null,"","newBar","","","ς😀","Σñ"],"text":"\\n\\$C𐐀ß你newBar"}
+{"source":"Foo$$$1\\l$11\\L","regex":false,"keep":true,"groups":["ΟΔΟΣ-",null,null,"newBarσaΣ\nab","Zςbŉß",null,""],"text":"FOO$$$1\\L$11\\L"}
+{"source":"newBar-FOO_","regex":false,"keep":false,"groups":["x-foo-x_newBar","FOOnewBar",null,"","x1","bar𐐀Σß你","FOO1"],"text":"newBar-FOO_"}
+{"source":"\\\\\\L$ñ$10\\n","regex":true,"keep":false,"groups":["Foo-x","fooFOO","1","newBarFOO",null,"x 𐐨ıσFoo"],"text":"\\$ñfoofoo0\n"}
+{"source":"bar-𐐀\nǅ😀-你ŉ\ne-","regex":true,"keep":false,"groups":["FOOeC😀e_bar-Foo_","bC","1ΟΔΟΣ","\n😀Ze",null,"newBarFooFoo"],"text":"bar-𐐀\nǅ😀-你ŉ\ne-"}
+{"source":"","regex":true,"keep":false,"groups":["",null,""],"text":""}
+{"source":"Foo_","regex":true,"keep":true,"groups":["newBar-","","fooFoo1","ßñŉ","","newBar","","",null,"ǅFOO","barıσ ǅ"],"text":"foo_"}
+{"source":"ñ$12\\xnewBar\\u😀","regex":true,"keep":true,"groups":["barFOO-_ΟΔΟΣ-",null,"xbar",null,"","bar","eİ","x","","","newBar1DnewBar"],"text":"ñ2\\xnewBar😀"}
+{"source":"\\l\\L","regex":true,"keep":true,"groups":["x-x_ΟΔΟΣ-FOO_","ΟΔΟΣ",null,"fooxfoo","newBar","1ıñeς","σ𐐨FOO"],"text":""}
+{"source":"D_FOO","regex":true,"keep":false,"groups":["FOO-","σǅσb😀",null,null,"x","İÑßŉΟΔΟΣ","Foo","ıbe","barbar","a","newBarŉǅ\n","","FOO😀Σςı"],"text":"D_FOO"}
+{"source":"$11$01$&\\nFoo你aς$99","regex":true,"keep":true,"groups":[""],"text":"$111\nFoo你aς$99"}
+{"source":"ΟΔΟΣİİ𐐀 \\l\\nFOO","regex":false,"keep":true,"groups":["你ıDñ-newBar_","newBarFOOnewBar","1ΟΔΟΣbar","1","ΟΔΟΣ","","\nDσ1ΟΔΟΣ","FOOfoo\nß1ŉ"],"text":"ΟΔΟΣİİ𐐀 \\l\\nFOO"}
+{"source":"ΣİCa_","regex":true,"keep":true,"groups":[""],"text":"ΣİCa_"}
+{"source":"$x","regex":true,"keep":true,"groups":["ßŉ_","bbfoo","newBarx"," "],"text":"$x"}
+{"source":"ǅ𐐨𐐀ς51","regex":true,"keep":true,"groups":["","😀你\nfoofoo","ΣΣÑǅ","\nİŉ","","ΟΔΟΣFoo1"],"text":"ǅ𐐨𐐀ς51"}
+{"source":"$$`\\\\$00$3$$$10","regex":true,"keep":false,"groups":["--x-newBar","newBarfoo","FOO ","Foo","ΟΔΟΣ𐐨ß"],"text":"$`\\--x-newBar0Foo$newBarfoo0"}
+{"source":"","regex":true,"keep":true,"groups":["bar-1","FOOnewBar",null,null,"newBar1",null,"","ŉΣ1ZFOObar","FOO","",null,"1newBar",null],"text":""}
+{"source":"","regex":true,"keep":false,"groups":["","1","bar","𐐀ı😀ZİıΣσZİ","","foonewBarΟΔΟΣ","foo"],"text":""}
+{"source":"","regex":true,"keep":false,"groups":["",null,"FOOFOOΟΔΟΣ","x","Z𐐨","xFoonewBar","","1newBar","1ΟΔΟΣ","σ😀σσ","barbar",null],"text":""}
+{"source":"$2\\u$0\\ufoo","regex":false,"keep":false,"groups":["ΟΔΟΣ_newBar-x_-","","fooFooFoo","fooΟΔΟΣ","ΟΔΟΣ","","barŉ",null,"FOOnewBar𐐨𐐨1😀","ñß\nbarx","newBar","ıFoo",""],"text":"$2\\u$0\\ufoo"}
+{"source":"$1$00\\0$00","regex":true,"keep":false,"groups":["bar","CıZfoo","1","xσı","x","x","FOO","foo"],"text":"CıZfoobar0\\0bar0"}
+{"source":"𐐨1_İ","regex":true,"keep":true,"groups":["","",null,"FOOx1",""],"text":"𐐨1_İ"}
+{"source":"$&\\L5\\t$00","regex":true,"keep":true,"groups":["",null,"1aΣ你ıC","𐐨1FOOnewBar","eZςbar"],"text":"5\t0"}
+{"source":"1eñ_DZÑß-","regex":true,"keep":true,"groups":["你1a-_ΟΔΟΣ_","Cñ","𐐨newBar",null,"","ŉ1ΣςΟΔΟΣx",null],"text":"1eñ_dzñß-"}
+{"source":"ΟΔΟΣ","regex":true,"keep":true,"groups":["ΟΔΟΣ_x_","foofooΟΔΟΣ","bar𐐨ςa1aŉ","","newBarΣZC","Foo","foox","ΟΔΟΣÑ1ΟΔΟΣ",null,"1",""],"text":"ΟΔΟΣ"}
+{"source":"Foo-foo_","regex":true,"keep":false,"groups":["","ΟΔΟΣ1","foox",""],"text":"Foo-foo_"}
+{"source":"","regex":true,"keep":true,"groups":["","𐐀ZÑ",null," ßaZfooFOO"],"text":""}
+{"source":"","regex":false,"keep":false,"groups":["x","","ΟΔΟΣ","","newBar","1😀ŉ ","FOOΟΔΟΣnewBar","ΟΔΟΣ","foo"],"text":""}
+{"source":"Foo-FOO_","regex":true,"keep":false,"groups":[""],"text":"Foo-FOO_"}
+{"source":"","regex":false,"keep":true,"groups":["foo_","ς1newBar",null],"text":""}
+{"source":"FOO-","regex":false,"keep":true,"groups":["ΟΔΟΣ-Z\nςZ_","","xΣ你你","bar","Foo1newBar","","Foo",null],"text":"FOO-"}
+{"source":"ΟΔΟΣΟΔΟΣ-","regex":true,"keep":true,"groups":["ΟΔΟΣΟΔΟΣ-","😀e","foonewBar","ΟΔΟΣ","",null,"\nZb1","1",null],"text":"ΟΔΟΣΟΔΟΣ-"}
+{"source":"bar\\tbarFoo","regex":false,"keep":false,"groups":["Foo-","","ΣaÑÑΣ𐐀CnewBar",null,"FOOΟΔΟΣ","newBarFoo","Foo",null,null,"","ΟΔΟΣ𐐨ı𐐨𐐨ñı",null,"FOO"],"text":"bar\\tbarFoo"}
+{"source":"","regex":true,"keep":true,"groups":["FOO-ñC Z-","😀ıDΣfooΟΔΟΣ","newBarbarbar","1你 Z","",null,"𐐀Σ𐐀😀",null,"","Foo","","barx"],"text":""}
+{"source":"0$$","regex":true,"keep":false,"groups":["Foo_",null],"text":"0$"}
+{"source":"\\😀$0$99","regex":true,"keep":false,"groups":["newBar_Foo1e_Foo-","bar"],"text":"\\😀newBar_Foo1e_Foo-$99"}
+{"source":"\\n\\l$0\\u5ΟΔΟΣΟΔΟΣ","regex":true,"keep":false,"groups":["","ǅ1","FOOe你ı"],"text":"\n5ΟΔΟΣΟΔΟΣ"}
+{"source":"","regex":true,"keep":false,"groups":["bar-","x","xfoo",""," ǅñ𐐀bar",null,"",null,"FOOee ñ","1ς\nß"],"text":""}
+{"source":"$11$12\\L\\u5","regex":true,"keep":true,"groups":["bar_newBar__Foo_","Foofoo"],"text":"Foofoo1Foofoo25"}
+{"source":"foo\\UZ𐐨𐐨你\\\\\\UÑ\nΟΔΟΣ","regex":true,"keep":false,"groups":["",null,"FOOFoo1","",null,"ΟΔΟΣǅ","ΟΔΟΣİ😀"],"text":"fooZ𐐨𐐨你\\Ñ\nΟΔΟΣ"}
+{"source":"\\l","regex":true,"keep":true,"groups":["Foo_"],"text":""}
+{"source":"\\tŉb😀ÑΟΔΟΣ\\$$ñ\\\\x","regex":false,"keep":false,"groups":["foo-x_","","1","FooFOO","","x","D "],"text":"\\tŉb😀ÑΟΔΟΣ\\$$ñ\\\\x"}
+{"source":"σΣ😀_foo_ǅǅ𐐀Zİ-","regex":false,"keep":true,"groups":["FoonewBar-\n𐐀1D-","","σeσeŉ𐐀σnewBar","","barσfoo","","1b你Z1ñFoo"],"text":"ΣΣ😀_foo_ǅǅ𐐀Zİ-"}
+{"source":"FOO_FOO_ΟΔΟΣ-x_","regex":true,"keep":true,"groups":["Foo-bar-İ_","barfoo","FOOxbar","ǅÑ你aΟΔΟΣ",null,null,"ΟΔΟΣ","newBarx","FooΟΔΟΣ",null],"text":"FOO_FOO_ΟΔΟΣ-x_"}
+{"source":"𐐨σŉÑ_FOO_ΟΔΟΣ_","regex":false,"keep":false,"groups":[" ÑΣ-1_",null,"","foo","newBar1","x1İ1Ñ","",""],"text":"𐐨σŉÑ_FOO_ΟΔΟΣ_"}
+{"source":"0$$12$&ŉbŉ\\\\L","regex":true,"keep":false,"groups":["afoo_bar_\nZ𐐀😀","1😀Z1ς𐐨σe","FOOΟΔΟΣ","ΟΔΟΣfooΟΔΟΣ",null,null,null,null,"fooxZ","x"],"text":"0$12afoo_bar_\nZ𐐀😀ŉbŉ\\L"}
+{"source":"bar-xσ-","regex":true,"keep":false,"groups":["ñ_ΣÑ你-","Foo","FOOnewBarσDa","\n\n😀İ你ς","bar","x",null],"text":"bar-xσ-"}
+{"source":"ΟΔΟΣ_xΟΔΟΣ-","regex":false,"keep":false,"groups":["FOO_FOOfooǅ\n","FOOe😀İß","ΟΔΟΣxnewBar","x","ŉ",null,"","FOO","",null,"FOO","ΟΔΟΣFoo","ZσCa "],"text":"ΟΔΟΣ_xΟΔΟΣ-"}
+{"source":"\\U$12$\\0","regex":true,"keep":true,"groups":[" D😀_bar_","ßbFoo",null,"Foo😀𐐀ς","FOOZa你","","foo",null,"ΟΔΟΣ1"],"text":"SSBFOO2$\\0"}
+{"source":"\\$$$$x\\😀ıς😀Foo\\0","regex":false,"keep":true,"groups":["FOO1-x_","FOOC"],"text":"\\$$$$x\\😀ıς😀Foo\\0"}
+{"source":"ΟΔΟΣ$ñ\\l1newBar你DeÑa𐐀Z","regex":true,"keep":true,"groups":["Foo\nß𐐀D_"],"text":"ΟΔΟΣ$ñ1newBar你DeÑa𐐀Z"}
+{"source":"$ñßσ1ǅx","regex":true,"keep":true,"groups":["","FOO","Ñ𐐀Cı","Ñ1","",null,"ΟΔΟΣ","barFOO"],"text":"$ñßσ1ǅx"}
+{"source":"ΟΔΟΣ-","regex":true,"keep":false,"groups":["ΟΔΟΣnewBar-bar-","𐐨σñ\nΟΔΟΣ","newBarİabςñ"],"text":"ΟΔΟΣ-"}
+{"source":"ΣÑŉ_1-ς𐐨İe","regex":true,"keep":true,"groups":["foo_foo_ΟΔΟΣ_foo-","Ñß1"],"text":"σÑŉ_1-ς𐐨İe"}
+{"source":"","regex":true,"keep":true,"groups":["FOO"],"text":""}
+{"source":"$3FOO$99\\$","regex":true,"keep":false,"groups":["barfoo-ß𐐀-newBar_","","x1","",null,"","ΟΔΟΣfoo","\n",null,null,"","ΟΔΟΣ",null],"text":"FOO9\\$"}
+{"source":"0\\xΟΔΟΣ$0\\\\n\\t","regex":false,"keep":true,"groups":["newBar_b-","FOOFOO"],"text":"0\\xΟΔΟΣ$0\\\\n\\t"}
+{"source":"$bar\\U$ñ","regex":true,"keep":true,"groups":[""],"text":"$bar$ñ"}
+{"source":"1Dİ\\L\\\\\\u","regex":true,"keep":true,"groups":["newBar_-x-ZCı-",null,"Foo","","σC𐐨Z","1FooΟΔΟΣ",null,null,"a𐐀ǅΣFoo"],"text":"1Dİ\\"}
+{"source":"FooΟΔΟΣΟΔΟΣ\\0\\U\\$`","regex":true,"keep":false,"groups":["FOO_ΟΔΟΣςς_1-","foo","C😀😀ZbςıÑ","","𐐨ŉCŉ","barFoo𐐀ÑZa",""],"text":"FooΟΔΟΣΟΔΟΣ\\0\\$`"}
+{"source":"newBar_bar_ÑıÑ_1bC𐐨-","regex":true,"keep":true,"groups":["ŉß_","bar",null,"ΟΔΟΣ1","newBar\nb𐐀σFoo",""],"text":"newbar_bar_ñıñ_1bc𐐨-"}
+{"source":"$\\u\\😀$00$&\\xx","regex":true,"keep":true,"groups":["ς1😀-İ😀Σ你-1-foo_","","foo","newBar","İC ŉ","fooZ😀",null,null,null,"ıFoo"],"text":"$\\u\\😀ς1😀-İ😀Σ你-1-foo_0ς1😀-İ😀Σ你-1-foo_\\xx"}
+{"source":"newBarx","regex":true,"keep":true,"groups":["Foo","bǅσe1",null,"ΟΔΟΣ","bar1Foo","foo","",null,"Dσİ"],"text":"NewBarx"}
+{"source":"$x$01\\$","regex":true,"keep":false,"groups":["bςÑ1-","","ΟΔΟΣbarσß","CΣ你ǅ",null,"Σİñb","xxfoo",null,null,null,null],"text":"$xbςÑ1-1\\$"}
+{"source":"1😀1_","regex":false,"keep":true,"groups":["foo-bñ-a𐐨_x-","newBarnewBar","xnewBar"],"text":"1😀1_"}
+{"source":"bar\\U$00\\l","regex":false,"keep":false,"groups":["","ΟΔΟΣςΣñ1","","","","Z1ŉσıfoo","1FOO1","",null,"ß","Foox"],"text":"bar\\U$00\\l"}
+{"source":"ς-ŉDZZ","regex":true,"keep":false,"groups":["FOOnewBar-","1ς你ñ","xCİZ","D\n1",null,"ŉÑZ","","","İb","ZCǅς"],"text":"ς-ŉDZZ"}
+{"source":"b","regex":true,"keep":true,"groups":["𐐀𐐨b1-x1-","1x","","barfoo","bar"],"text":"b"}
+{"source":"1-ΟΔΟΣ_","regex":true,"keep":true,"groups":["x_",null,"𐐀ß","bar1","ΟΔΟΣ","foobarFOO","ΣDÑeñZ","foo","xxD",""],"text":"1-οδος_"}
+{"source":"","regex":true,"keep":false,"groups":["bar_Σ-",null,"x","x","ΟΔΟΣΟΔΟΣ\nC","bar1ñß","barßaFoo",null,"ǅΣςbar","Cŉ你",null,"Foo",""],"text":""}
+{"source":"\\\\5ΟΔΟΣ$$","regex":false,"keep":false,"groups":["newBar_FOO-newBarx-","ς1ñß"],"text":"\\\\5ΟΔΟΣ$$"}
+{"source":"1$$99x$11ΟΔΟΣ","regex":true,"keep":true,"groups":["",null,"",null,"fooFOODσ\n","","","","","x","","ǅςǅ ŉ"],"text":"1$99xǅςǅ ŉΟΔΟΣ"}
+{"source":"bar1\\n\\$$Ñ\nÑ\\","regex":false,"keep":false,"groups":["foo-foofoonewBar_",null,"","","x","",null],"text":"bar1\\n\\$$Ñ\nÑ\\"}
+{"source":"$12\\\\\n1\\$ǅς$99","regex":false,"keep":false,"groups":["barΟΔΟΣ_FOO-","σı1","eİ",null,""],"text":"$12\\\\\n1\\$ǅς$99"}
+{"source":"$1\\x\\","regex":true,"keep":false,"groups":["İ𐐨e-İσ_ÑbC_newBar-","","ŉσZ𐐀foonewBar",null,"x","FooFoo1","","\nΣnewBar",""],"text":"\\x\\"}
+{"source":"ΟΔΟΣbar","regex":true,"keep":false,"groups":["bar_newBar-","😀İfooaıŉ","😀😀FOO",null,"",null],"text":"ΟΔΟΣbar"}
+{"source":"DİÑΣ_","regex":true,"keep":true,"groups":["1ı_newBar_","newBar","xFooñı\n","σǅ",null,"",null,"bıİFooFoo","",null],"text":"DİÑΣ_"}
+{"source":"eßǅ_FOO-x-","regex":true,"keep":false,"groups":["","","x","1😀ßΟΔΟΣ1","","","bar"],"text":"eßǅ_FOO-x-"}
+{"source":"","regex":false,"keep":false,"groups":["x-"],"text":""}
+{"source":"ı\\$0newBar\\n$3","regex":false,"keep":false,"groups":["İıİ","","foo","","barǅς","Foo","DΟΔΟΣnewBar","","newBar","ΟΔΟΣnewBar","1","FOOßςa1","xbar"],"text":"ı\\$0newBar\\n$3"}
+{"source":"$10","regex":false,"keep":true,"groups":["","CςıŉfooDÑ","","ŉΣ1ΟΔΟΣ","ǅa1b"],"text":"$10"}
+{"source":"\\$Σ😀\\\\foo\\0","regex":true,"keep":false,"groups":["Foo-foo_newBar-","","ΟΔΟΣ1ñC",null,"FooΟΔΟΣ","1Foo1","😀D","FOO"],"text":"\\$Σ😀\\foo\\0"}
+{"source":"1foo-","regex":true,"keep":false,"groups":["x_x-","x","FOOFOO","İΣσbFOO",null,"ΟΔΟΣnewBar","ςnewBar1","bar","ΟΔΟΣ",null,"ΟΔΟΣΟΔΟΣ"],"text":"1foo-"}
+{"source":"$00$99$x\\l$3bar","regex":true,"keep":false,"groups":["foo_ΟΔΟΣ_","","",null,"","𐐨ııbarx","bar1Foo",""],"text":"foo_ΟΔΟΣ_0$99$xbar"}
+{"source":"\n","regex":true,"keep":false,"groups":["x-Dßß-ΟΔΟΣ-","newBarFOO","",null,""," ZbaFoo"],"text":"\n"}
+{"source":"İ1ı𐐨bar_\n😀😀_你-","regex":true,"keep":true,"groups":["x-Foo-FOOŉσb_",null,null,"FOOFoonewBar",null,"ΟΔΟΣǅ","foobarŉİ","xnewBar","","xbar𐐀Σ","FOObar",null],"text":"i̇1ı𐐨bar_\n😀😀_你-"}
+{"source":"foo-","regex":true,"keep":false,"groups":["e\nDCa😀aΣ-newBar_😀𐐀1D-","","ŉıD","newBar eZǅeaǅe","FOO",null,"fooÑσ",""],"text":"foo-"}
+{"source":"$10","regex":true,"keep":false,"groups":["ΟΔΟΣ_Db_FOO-","FOO",null,null],"text":"FOO0"}
+{"source":"ıZ\n$01\\tFOO","regex":true,"keep":false,"groups":["foo-foo_newBar_FOO-","","","你ÑFOO"],"text":"ıZ\nfoo-foo_newBar_FOO-1\tFOO"}
+{"source":"newBar1\\n\\x\\t","regex":false,"keep":false,"groups":["newBar-11_FOO_","x你𐐨İ\n","newBar","","ŉ𐐀ßnewBar",null,"FoonewBar","😀𐐀D",null],"text":"newBar1\\n\\x\\t"}
+{"source":"","regex":false,"keep":true,"groups":["ǅ你ña_ǅÑñb-","bar","","FOO1","FOO","Foo1Foo","foo","","","barnewBar",null,null,"bar"],"text":""}
+{"source":"$`$11$12","regex":false,"keep":false,"groups":["ǅ\n Ñ-bar-","","","ςZ","ÑCŉßa你1"],"text":"$`$11$12"}
+{"source":"$015\\nx0$10\\$","regex":true,"keep":true,"groups":["newBar_𐐨_","FOO","newBar","1a你a","","",null],"text":"newBar_𐐨_15\nx0FOO0\\$"}
+{"source":"1$$\\l$1\\$","regex":true,"keep":true,"groups":["e你_newBar_aD","ΟΔΟΣñ你","x","1FOO","","","bar",null,"ΟΔΟΣ1ΟΔΟΣ","bar"],"text":"1$οΔΟΣñ你\\$"}
+{"source":"","regex":true,"keep":false,"groups":["bar_x_","barb\nİ𐐨newBar",null,"","FooΟΔΟΣ","foo","ςÑ","foo","Σ","foo𐐀𐐀\nnewBar",null,"FOO"],"text":""}
+{"source":"x-1_ŉ_","regex":true,"keep":true,"groups":["","1","newBar1",null,"bar","ς\nΣ1İZa","İ","","barnewBarFoo","bar","xı1"],"text":"x-1_ŉ_"}
+{"source":"\\u\\u$&1Foo$99\\t","regex":true,"keep":true,"groups":["","FOOnewBarfoo","",null,"σFOOFoo"],"text":"1Foo$99\t"}
+{"source":"$&","regex":true,"keep":true,"groups":["Foo-FOO_bar_x-","ñß𐐀ßǅ","newBar","foo","1ŉFOO",null,"","","11","xbar","","","İ𐐨ςΣ"],"text":"Foo-FOO_bar_x-"}
+{"source":"fooFOO_foonewBar-","regex":true,"keep":true,"groups":["foo-你ǅ-x-","1","FOO",null,"DDñŉ1bar","Foobarfoo",""],"text":"fooFOO_foonewBar-"}
+{"source":"","regex":true,"keep":true,"groups":["","ΟΔΟΣeσb","  bx 𐐨\nZ",null,"",null,"x",null,""],"text":""}
+{"source":"$$","regex":true,"keep":false,"groups":["foo_1_bar-FOO_","","Foo","",null,"",null,null,null,"1Foo","","","foo"],"text":"$"}
+{"source":"-D😀bİ_ 1Ñ-","regex":false,"keep":false,"groups":["newBarnewBar-newBar",null,"","bar",null],"text":"-D😀bİ_ 1Ñ-"}
+{"source":"Foo","regex":true,"keep":true,"groups":["b11","barFooFOO",null,""],"text":"foo"}
+{"source":"\\t\\xfoo","regex":true,"keep":true,"groups":["","bar","barC1ŉñDσ1"],"text":"\t\\xfoo"}
+{"source":"bCσC0","regex":true,"keep":true,"groups":["newBar-",null,"1","","xFOO","",""],"text":"bCσC0"}
+{"source":"\\u\\$","regex":true,"keep":false,"groups":["","FOO","","1b","\nÑ","newBar1","\nD你σbarnewBar","Foobar","ß",null],"text":"\\$"}
+{"source":"","regex":true,"keep":false,"groups":["","Foo1FOO",null,"Foobar","","D\nFOOFoo",null,"","newBar1σ\n","newBarx1",null,null,null],"text":""}
+{"source":"_foo-newBarFoo","regex":true,"keep":true,"groups":[" 你 ı-bar-bar-","FOO","","barbar",""],"text":"_foo-newbarfoo"}
+{"source":"x-newBar_","regex":true,"keep":false,"groups":["a1😀_ΟΔΟΣ-Foox-","C𐐀😀bİŉ",null,"fooxÑe𐐀",null],"text":"x-newBar_"}
+{"source":"ΟΔΟΣ\\L1你Σ你你ñaσ","regex":true,"keep":false,"groups":["σ-","newBar","Dñ1\nCDς","FOO1","newBarFOO",""],"text":"ΟΔΟΣ1你Σ你你ñaσ"}
+{"source":"newBar","regex":true,"keep":true,"groups":["foo-𐐀𐐨_DŉD😀-",null,"Fooa😀σaΟΔΟΣ","","beǅσxnewBar","Foo","newBarFOO","ςİσÑ"],"text":"newBar"}
+{"source":"bar-","regex":true,"keep":true,"groups":["bar-Foo_","newBar"],"text":"bar-"}
+{"source":"\\x","regex":true,"keep":false,"groups":["1_ñǅb𐐨-",null,"1",null,"ΟΔΟΣ",null,"Cba ςZİ",null,"Foo",null,""],"text":"\\x"}
+{"source":"İa\\😀$ñ$101$11","regex":true,"keep":false,"groups":["foo_1_foo-","FOOFoo","İFOO\nŉ😀","newBarbar",null,"x","İ"],"text":"İa\\😀$ñFOOFoo01FOOFoo1"}
+{"source":"","regex":true,"keep":false,"groups":["Foo"],"text":""}
+{"source":"\\\\ΟΔΟΣ$99","regex":true,"keep":true,"groups":["σ-Foo_newBar_Foo-",null,"xx",null,"1"],"text":"\\ΟΔΟΣ$99"}
+{"source":"","regex":true,"keep":true,"groups":["bar_ΟΔΟΣ_","barΟΔΟΣnewBar","1ΟΔΟΣFoo",null,"newBar1","1bar",""],"text":""}
+{"source":"","regex":false,"keep":true,"groups":["ß𐐨-newBar-","foo","barC𐐀1𐐨"],"text":""}
+{"source":"$&","regex":true,"keep":true,"groups":["bar_Ñ_foo-",null,null,"newBar","ΟΔΟΣx1","ΟΔΟΣe😀\n","newBareς","newBar","xnewBar"],"text":"bar_Ñ_foo-"}
+{"source":"$3$xbar𐐀Cb\\U","regex":true,"keep":true,"groups":["","newBarß \n","newBarİßZbςß","x","1","FOO你ıı","","foo你 Dσfoo","𐐨ǅς","1FOO","foofoo1"],"text":"x$xbar𐐀Cb"}
+{"source":"\\t","regex":true,"keep":true,"groups":["\n𐐨_ΟΔΟΣ"],"text":"\t"}
+{"source":"foo\\unewBarΟΔΟΣ𐐨","regex":false,"keep":true,"groups":["Foo_ΟΔΟΣ-DŉıÑ_ΟΔΟΣ-","foox","Foo","Σ","FOOςΟΔΟΣ",null,"你ΣDǅFOOnewBar","1","","ΟΔΟΣFOO","newBar"],"text":"Foo\\unewBarΟΔΟΣ𐐨"}
+{"source":"$10","regex":false,"keep":true,"groups":["𐐀ςDZÑ_",null,"😀ǅΟΔΟΣ","ı1","bar",null,"1","",""],"text":"$10"}
+{"source":"","regex":true,"keep":false,"groups":["x-_FOO","ΟΔΟΣnewBar","ΟΔΟΣΣΣ","1x",null,"bar","","ßDßΣC𐐀",null,"xΟΔΟΣ",null,"1eσǅ"],"text":""}
+{"source":" 你ea\\\\","regex":true,"keep":false,"groups":[" b\n-",null,"","x1",null,"foo1","ßŉeı","  "],"text":" 你ea\\"}
+{"source":"fooςσ$001FOO","regex":true,"keep":false,"groups":["ΟΔΟΣ_İıς -newBar-eñ-",null,"","newBarfoox","1barDÑ",null,"fooFOO","foo","ΟΔΟΣfooFoo"],"text":"fooςσΟΔΟΣ_İıς -newBar-eñ-01FOO"}
+{"source":"$0","regex":false,"keep":true,"groups":["foo_",null,"","Foobar","","x","FOO","","fooΟΔΟΣ","xeς 你"],"text":"$0"}
+{"source":"","regex":false,"keep":false,"groups":["Dıı-newBar-","","",null,"a你ŉ你\n","σ1𐐀b","","xa𐐀ŉCΟΔΟΣ",null,null],"text":""}
+{"source":"","regex":false,"keep":true,"groups":["bar_","newBar","","İe你foo"],"text":""}
+{"source":"xΣ𐐨ÑZ$$bar1","regex":true,"keep":false,"groups":["__x_ΟΔΟΣ","",null,"ΟΔΟΣ","\nΣ",null,"bareǅǅΟΔΟΣ","xbar1"," ı𐐀İ","bar1FOO","Foo1ΟΔΟΣ","bar"],"text":"xΣ𐐨ÑZ$bar1"}
+{"source":"$ñ$0","regex":true,"keep":false,"groups":["ΟΔΟΣ_Foo_Foo_","1x","σenewBar",null],"text":"$ñΟΔΟΣ_Foo_Foo_"}
+{"source":"foo\\xFoo","regex":false,"keep":false,"groups":["newBarbΣıß_foo_","bİDǅFOOFOO","bar","bar1",null,null,"xßaba","ÑΣ",""],"text":"foo\\xFoo"}
+{"source":"","regex":true,"keep":false,"groups":["foo_newBar-aΣñb_C_","eeFOOFOO","ΟΔΟΣefoo","foo","foo","","","ǅbbar","Foo","barİ",null],"text":""}
+{"source":"","regex":true,"keep":true,"groups":["1-FOO","",null,"ΟΔΟΣ","FOO"," ŉZFOOFoo","1newBaraeñσ","foo  1ςFOO","D1eı"],"text":""}
+{"source":"xbar-ΟΔΟΣ_","regex":true,"keep":true,"groups":["newBar_","xfoo","1ΟΔΟΣ",null,null,null,"newBarZΣ你","foonewBar",null,""],"text":"xbar-ΟΔΟΣ_"}
+{"source":"\\U","regex":true,"keep":false,"groups":["newBar-x_1_","CZ1abarx","barǅnewBar",null,"newBarFOO","σΣ"," ZeΣfoo","𐐨","ñ𐐨😀D","FOOFoo","FOOİΣ","Foo"],"text":""}
+{"source":"bar\\L\\UnewBar\\nx","regex":true,"keep":false,"groups":["","FooFoo","Σ1DxFoo","",null,"",null],"text":"barnewBar\nx"}
+{"source":"\\u$&$0foo$12","regex":false,"keep":true,"groups":["","ΟΔΟΣ"],"text":"\\u$&$0foo$12"}
+{"source":"fooFoo","regex":true,"keep":false,"groups":["x-","fooFOO","xfoob","ΟΔΟΣbarΟΔΟΣ","barbar😀C",""],"text":"fooFoo"}
+{"source":"newBar_FOO","regex":false,"keep":false,"groups":["","fooΟΔΟΣ",null,null,"ǅ ",null,null,"","x𐐀𐐀ǅ你","ΟΔΟΣΟΔΟΣ","1","bΟΔΟΣ"],"text":"newBar_FOO"}
+{"source":"","regex":true,"keep":true,"groups":["x-bar_ǅσbar_",null,null,"FOOnewBar1","ΟΔΟΣx","Foo",""," İς FOOΟΔΟΣ","𐐨 Ñ\n",null,"σa ıÑ𐐀 "],"text":""}
+{"source":"\\U$10\\n1\\x","regex":false,"keep":true,"groups":["foo-ıaŉ_","","","𐐨1",""],"text":"\\u$10\\n1\\x"}
+{"source":"$x$` ΟΔΟΣ","regex":true,"keep":false,"groups":["σbb-Foo_","bar","ΟΔΟΣ","","","","barΟΔΟΣZ","","1","","Foo"],"text":"$x$` ΟΔΟΣ"}
+{"source":"Foo_1x_ΟΔΟΣ-","regex":true,"keep":true,"groups":["ß_","","Σ","ñ\nŉı","1","",""],"text":"foo_1x_οδος-"}
+{"source":"\\UFoo0","regex":false,"keep":false,"groups":["1-bar_foo-x_","barFOO","","FooFOOΟΔΟΣ","","ςZŉfoo","","newBarnewBar","FOObar","","",null,"eñ"],"text":"\\UFoo0"}
+{"source":"FOO\\U$1\\U","regex":true,"keep":false,"groups":["foo-bar_","Fooefoo","ñİbZςς newBar","Foo1",null,"1Foo","Fooea\n","1newBarbar","x","",null],"text":"FOOFOOEFOO"}
+{"source":"$3\\t$$12\\L","regex":false,"keep":true,"groups":["a_FOO_","","barßΟΔΟΣ"],"text":"$3\\t$$12\\L"}
+{"source":"1","regex":true,"keep":false,"groups":["barİ","İßßİΟΔΟΣΣa","eß","1xfoo",null,"","fooİ𐐨ǅFOO","",""],"text":"1"}
+{"source":"newBar_","regex":true,"keep":true,"groups":["Foo-","bar","ñfoox","newBar","FooΟΔΟΣbσa","","x"],"text":"NewBar_"}
+{"source":"$&\\L","regex":true,"keep":false,"groups":["","ΟΔΟΣnewBar","","1foo","",null,"Fooxbar","","1ΟΔΟΣ",""],"text":""}
+{"source":"foo-xFOO-foo-","regex":true,"keep":false,"groups":["bar-Foo-","1ΟΔΟΣ",null,"eΟΔΟΣ"],"text":"foo-xFOO-foo-"}
+{"source":"$x\\L$$\\$0","regex":true,"keep":true,"groups":[""],"text":"$x$\\$0"}
+{"source":"😀\n\\l\\l$0x$3","regex":true,"keep":false,"groups":["ΟΔΟΣ_foo_foo-",null,"1","ΟΔΟΣ\n",null],"text":"😀\nοδΟΣ_foo_foo-xΟΔΟΣ\n"}
+{"source":"","regex":true,"keep":true,"groups":["","","xx","","newBarnewBar𐐨e","ñ𐐀newBar"],"text":""}
+{"source":"foo\\l$1x5ΟΔΟΣ\\L","regex":false,"keep":false,"groups":["bar-Ñ-","Cıß",null,"foo"],"text":"foo\\l$1x5ΟΔΟΣ\\L"}
+{"source":"\\L","regex":true,"keep":true,"groups":[""],"text":""}
+{"source":"-aßŉŉŉ\nñ _","regex":false,"keep":true,"groups":["Foo_","FOOnewBar","你σC","FOObar",null,"𐐨ÑeñςZ",null,"Foo","𐐨ı😀"],"text":"-aßŉŉŉ\nñ _"}
+{"source":"newBareÑ𐐨 ","regex":false,"keep":true,"groups":["foo_DC","","ΟΔΟΣfoo","1FOO1","foox","Z𐐨ß","1ΟΔΟΣ","ba𐐨ǅñΣ",null,"你","xςǅ1","ΟΔΟΣ","FOO"],"text":"newBareÑ𐐨 "}
+{"source":"Foo","regex":true,"keep":true,"groups":["","eb你",null,null,"xa 你ı","Z1DZİ你𐐀Σ\n𐐨",null,"Dñı𐐀"],"text":"Foo"}
+{"source":"","regex":true,"keep":false,"groups":["_bar1-ΟΔΟΣ-","Foo","newBar","","xÑ\n"],"text":""}
+{"source":"$$$`$bar𐐀","regex":true,"keep":false,"groups":["",""],"text":"$$`$bar𐐀"}
+{"source":"FOO-1-bar  ","regex":true,"keep":true,"groups":["","ıD","","1","ΟΔΟΣFoo",null],"text":"FOO-1-bar  "}
+{"source":"-FOO_","regex":true,"keep":true,"groups":["1newBar-","ΟΔΟΣ","FoonewBar","","😀ǅ","","bar1ΟΔΟΣ",null],"text":"-FOO_"}
+{"source":"","regex":true,"keep":false,"groups":["","newBarFOO","","","ñ𐐀σ𐐨CÑ1","1barnewBar","ς C 𐐨σ σİ","1","",null,"ςÑax"],"text":""}
+{"source":"ς1你","regex":true,"keep":true,"groups":["","barbar","x","İσ😀ññDñ","",null,"","Foo"],"text":"ς1你"}
+{"source":"ΟΔΟΣ-Foo-_ß_","regex":true,"keep":false,"groups":["Foo_Foo-bar_foo_","","","","Foo","𐐨 你ñ","newBar"],"text":"ΟΔΟΣ-Foo-_ß_"}
+{"source":"\\l$$","regex":true,"keep":false,"groups":["foo_","İFoo","",null,"foo","FOOFOOfoo","newBarbar","",null,null,""],"text":"$"}
+{"source":"$10barnewBarΟΔΟΣ$12$&","regex":true,"keep":true,"groups":["ΟΔΟΣ-barbar_","barΟΔΟΣΟΔΟΣ","","FooßΣı",null,"FOO",null,"","","aǅ","barΟΔΟΣ","bar","foo"],"text":"barΟΔΟΣbarnewBarΟΔΟΣfooΟΔΟΣ-barbar_"}
+{"source":"50$&\\u","regex":true,"keep":true,"groups":["1_ΟΔΟΣ_bar_"],"text":"501_ΟΔΟΣ_bar_"}
+{"source":"Foobar_1-\n𐐨","regex":true,"keep":false,"groups":["Foo_","barFooİ",null,"","","1Ñ1ς\nb","","1σñb","foobar"],"text":"Foobar_1-\n𐐨"}
+{"source":"_","regex":true,"keep":false,"groups":["","foo",""],"text":"_"}
+{"source":"","regex":true,"keep":true,"groups":["","fooσZa𐐨","ΟΔΟΣ","newBar","你ǅDÑΟΔΟΣ","x","barFoo","","e ıςnewBar","ΟΔΟΣ😀ǅZ bǅ"],"text":""}
+{"source":"\\tx𐐨Z","regex":false,"keep":false,"groups":["foo-ΟΔΟΣ-Σςς_","foo",null,"foo𐐨你",null,"ΟΔΟΣ","baΣxbar",null,"barFOO","FOOfoo1",null,"bar"],"text":"\\tx𐐨Z"}
+{"source":"\\u$$","regex":false,"keep":false,"groups":["x_","😀😀","FOO","1barbar",null,"ΟΔΟΣ11","FOO","newBar",null,"FOOfoo","","","a1Σ𐐨"],"text":"\\u$$"}
+{"source":"Foo-1-ΟΔΟΣ-","regex":true,"keep":false,"groups":["你a你ß-","e 1","newBar","FooFoobar","ß1ı  ","FOO","D ","Cİñ",null,null,null,"foo\n"],"text":"Foo-1-ΟΔΟΣ-"}
+{"source":"\\tΟΔΟΣ$`","regex":true,"keep":true,"groups":["x--ΟΔΟΣ_FOO-"],"text":"\tΟΔΟΣ$`"}
+{"source":"","regex":true,"keep":true,"groups":["newBar_x_fooCÑ𐐨σ"],"text":""}
+{"source":"$00\\x$$99","regex":true,"keep":true,"groups":["\na𐐀_","ς1"],"text":"\na𐐀_0\\x$99"}
+{"source":"$ñ𐐀Cñ5Foo","regex":true,"keep":true,"groups":["Σ_ǅσ_bar_x-","1","\nnewBar","foobar","FOOŉß𐐨ıΟΔΟΣ","ΟΔΟΣΟΔΟΣΟΔΟΣ","FooD你bßae","FooΟΔΟΣnewBar","","","","ΟΔΟΣ1𐐨σbar",""],"text":"$ñ𐐀Cñ5Foo"}
+{"source":"\\leÑC","regex":true,"keep":true,"groups":["newBar-Foo_Foo-","newBarİ","1","𐐀eC1😀Ñ\nFOO","bCıǅ1",null,"","bar"],"text":"eÑC"}
+{"source":"$0\\l\\l","regex":true,"keep":true,"groups":["bar-x_","İ ",null,"ΟΔΟΣ","1barCD𐐨","fooÑ"],"text":"bar-x_"}
+{"source":"b_İñD-bar-foo-","regex":false,"keep":false,"groups":["","aİǅ你newBar"],"text":"b_İñD-bar-foo-"}
+{"source":"fooσ1😀ŉ-","regex":true,"keep":false,"groups":["xfoo-","bar","","1FOO","","newBarbŉbİnewBar",null,"","ΟΔΟΣ","newBara1"],"text":"fooσ1😀ŉ-"}
+{"source":"$\\😀","regex":true,"keep":true,"groups":["σ𐐨_1_","foo","1ÑFoo",null,"ŉ 你","","xΟΔΟΣ","Foo","","ß😀Ñ","ǅΣFOObar"],"text":"$\\😀"}
+{"source":"𐐨 σ-ΟΔΟΣ-","regex":true,"keep":true,"groups":["Z\nñ1_newBar-x_","你ςßΣ",null,null,"","fooFoo1 ","1D𐐨Zς","𐐨ŉx😀"],"text":"𐐨 σ-ΟΔΟΣ-"}
+{"source":"bar\\t","regex":true,"keep":false,"groups":["newBar-😀ǅ","FOO","Z𐐀anewBar","bar😀ǅ1",null,"ıŉñCbar","newBar",""],"text":"bar\t"}
+{"source":"ΟΔΟΣ","regex":true,"keep":false,"groups":["foo-"],"text":"ΟΔΟΣ"}
+{"source":"\\n\\t","regex":true,"keep":false,"groups":["","\n1ΣZΟΔΟΣFOO","","",null,"FOO1ΟΔΟΣ","ΟΔΟΣfooFOO","","FOO","ß",null],"text":"\n\t"}
+{"source":"\\u\\n$3","regex":true,"keep":false,"groups":["","FOO𐐨 𐐀σ","1FOO"],"text":"\n$3"}
+{"source":"FOO_newBar-D_bar-","regex":true,"keep":true,"groups":["","",null,"x",null,"FOObar1",null,"你𐐀Σbar","ΟΔΟΣ","barFOO","xΟΔΟΣ",null," bfoo"],"text":"FOO_newBar-D_bar-"}
+{"source":"𐐨\n1\\uba","regex":true,"keep":false,"groups":["x-","",null,"ı😀","1","xfoo",null,"ΟΔΟΣ",""],"text":"𐐨\n1ba"}
+{"source":"FOO_","regex":true,"keep":false,"groups":["\nİC_1_","σ\nǅe","","你e你σ1FOO","𐐀barx",""],"text":"FOO_"}
+{"source":"xFOO-bar_","regex":true,"keep":true,"groups":["","Σñǅ\n","Foo","bar你1","1Dı","foo","","","ñDnewBarΟΔΟΣ","foo",null,"FOOea𐐀你","D"],"text":"xFOO-bar_"}
+{"source":"1$ñ$12\\l","regex":true,"keep":true,"groups":["1_bar-Foo_","foobarΟΔΟΣ","x",null,"x","xΟΔΟΣ","ΟΔΟΣÑ𐐀ǅ","","Foo","1foo"],"text":"1$ñfoobarΟΔΟΣ2"}
+{"source":"ςΣ😀-ZbarZı_","regex":true,"keep":true,"groups":["bar--😀-","FOOFoobar","foo",null,null,"foo","bar1foo","FOOnewBar"],"text":"ςς😀-zbarzı_"}
+{"source":"\\Σßıσ","regex":false,"keep":true,"groups":["","𐐨σ\n","1ΟΔΟΣbar"],"text":"\\Σßıσ"}
+{"source":"-x-","regex":true,"keep":true,"groups":["foo_ŉŉ-",null,"FOO",null,"",null,"ς1Dσ","ςςσ","","ΟΔΟΣǅıŉ\nßŉı","ΟΔΟΣFOOx","newBarΟΔΟΣD","x"],"text":"-x-"}
+{"source":"","regex":true,"keep":true,"groups":["","newBar","\n","111",null],"text":""}
+{"source":"5σ\n$`","regex":true,"keep":false,"groups":["-😀ZσZ_bar","x","eZ😀bar","1","","ΟΔΟΣFOO","ς😀ΣİΟΔΟΣ"],"text":"5σ\n$`"}
+{"source":"$2ΟΔΟΣ$ñ","regex":false,"keep":true,"groups":["",null,"barnewBar😀İ","newBarxnewBar",null,"bςñ",null,null,"\ne1","xnewBar","",null,"1𐐀你D𐐀σ你Ñ"],"text":"$2ΟΔΟΣ$ñ"}
+{"source":"\n你1\\U$10\\L$11bar\\😀","regex":true,"keep":false,"groups":["",null,"","","a你1newBarΟΔΟΣ","1","1 İŉ","x","newBarbarΟΔΟΣ","",null],"text":"\n你11bar\\😀"}
+{"source":"$3$00$00","regex":true,"keep":false,"groups":["foo-FOO-Foo-"," e1ßσ\nÑx","1a😀Foo","foobς","ΟΔΟΣ","𐐀Z"],"text":"foobςfoo-FOO-Foo-0foo-FOO-Foo-0"}
+{"source":"\\l\\lx\nCD","regex":true,"keep":true,"groups":["Foo-Foo",null,"","newBar","fooxeŉ",null,"bar","ZΣnewBar","","barnewBar",null,""],"text":"X\nCD"}
+{"source":"newBar-bar😀σ😀_ΟΔΟΣ","regex":true,"keep":false,"groups":["x--Ñ😀İ_newBar_","newBar1FOO","xFoo",null,""],"text":"newBar-bar😀σ😀_ΟΔΟΣ"}
+{"source":"$&bıσ1$10","regex":true,"keep":true,"groups":["ΟΔΟΣ_",null,"","ñß","ΣaςFoo","","","barFOOnewBar","Foobar","FOO1 İ"],"text":"ΟΔΟΣ_bıσ10"}
+{"source":"bar\\😀foo$0\\\\$x5","regex":true,"keep":true,"groups":["newBar-x-",null,"ZaC","","ıbÑ你DCfoo","xnewBar",null,"barΟΔΟΣ","","x1","CσDe"],"text":"bar\\😀foonewBar-x-\\$x5"}
+{"source":"ñ-bar_xnewBar_","regex":false,"keep":false,"groups":["x_"],"text":"ñ-bar_xnewBar_"}
+{"source":"İςCFOO-","regex":true,"keep":false,"groups":["1 a_bßǅe","ΟΔΟΣfoo",null,"","",null,null,null,"FOOFoox"],"text":"İςCFOO-"}
+{"source":"\\U$1$10newBar$00\\","regex":true,"keep":false,"groups":["Foo-1_foo_","foo","xFoo1",null],"text":"FOOfoo0newBarFoo-1_foo_0\\"}
+{"source":"foo_x_ΟΔΟΣ_ΟΔΟΣ-","regex":true,"keep":false,"groups":["𐐨e ǅ1-FOOx-","","",null,"","","barnewBar"],"text":"foo_x_ΟΔΟΣ_ΟΔΟΣ-"}
+{"source":"Foo\\0\\UΣ1\\L\\U","regex":true,"keep":true,"groups":["",null,"x","x",null,"foonewBar",null,"FOOfooFOO"],"text":"Foo\\0Σ1"}
+{"source":"Foo\\😀\nFOO5","regex":true,"keep":true,"groups":["Zı_1_Foo_","foofooσßŉ","","ß 你ς\neσ\nDΣD"],"text":"Foo\\😀\nFOO5"}
+{"source":"x_barFOO_","regex":true,"keep":false,"groups":["","x","","FOO","Ñe ßñ Σ",null,"σDςFoo","x1ΟΔΟΣ","","σD\nŉbar","fooFoo1",null],"text":"x_barFOO_"}
+{"source":"\\0","regex":true,"keep":false,"groups":["","","\neΟΔΟΣ1","ΟΔΟΣxFOO",""],"text":"\\0"}
+{"source":"","regex":true,"keep":true,"groups":["x-newBar_","𐐨 Dŉ","𐐨DΟΔΟΣb𐐨","FOO",""],"text":""}
+{"source":"","regex":true,"keep":true,"groups":["","","1 Z","eñ𐐀","",null,"İDFoo","σCxD𐐨İ你"],"text":""}
+{"source":"","regex":true,"keep":false,"groups":["x-foo_𐐀1_newBar-",""],"text":""}
+{"source":"😀$3$2$99\\l\\😀","regex":true,"keep":false,"groups":[""," \nñ","FOO",null,"","a","ΣΣ𐐨","newBar"],"text":"😀FOO$99\\😀"}
+{"source":"$&\\ubar","regex":true,"keep":false,"groups":["C_1eŉ_","bar1Ñǅǅ","İDÑÑ1","Zŉ","ΟΔΟΣ","","",null,"","ΟΔΟΣ𐐨1\n","barFoo"],"text":"C_1eŉ_bar"}
+{"source":"bar_","regex":true,"keep":true,"groups":["bar","FoobZıeǅ","newBar1FOO","ςFOO","",null,"","xbar","FOOfoo1"],"text":"bar_"}
+{"source":"\nß-","regex":false,"keep":false,"groups":["foo_","Foo1",null,"","Σ😀x1","ŉba","FOO"],"text":"\nß-"}
+{"source":"\\u\\L\\0\\l\\L","regex":true,"keep":true,"groups":["x-bar_İ_","xnewBarÑß1","bar","1ZñZ ŉ","FOOFOO","","Z\na",null,null,""],"text":"\\0"}
+{"source":"$`newBar\\nbar\\U","regex":true,"keep":false,"groups":["","","x",""],"text":"$`newBar\nbar"}
+{"source":"5$$1","regex":true,"keep":false,"groups":["ŉ𐐀Z\nFoox-","FOO Foo","","","newBarbarFOO",null,"FOOΣ",null],"text":"5$1"}
+{"source":"_1-ΟΔΟΣ-","regex":true,"keep":true,"groups":["","","newBar","ΟΔΟΣ你ǅß","barfoo","","ǅ你ΟΔΟΣ",null,"barÑσ\nnewBar","bar1","FOOǅ你",null,null],"text":"_1-ΟΔΟΣ-"}
+{"source":"$11","regex":false,"keep":true,"groups":["foo","",null,"newBar",""],"text":"$11"}
+{"source":"$`ΟΔΟΣ\\U","regex":true,"keep":true,"groups":["ΣDŉ-",null,"ñ","b","barxnewBar","11\nCC","foo"],"text":"$`ΟΔΟΣ"}
+{"source":"İ_ΟΔΟΣ_x-İ ς-","regex":true,"keep":false,"groups":["foo_Σ\n𐐀-","FOOΟΔΟΣnewBar","newBar","1foo","newBar","σZ𐐨1İa","",""],"text":"İ_ΟΔΟΣ_x-İ ς-"}
+{"source":"$01$0newBar\nı","regex":true,"keep":true,"groups":["","xfooFoo","FOOnewBar",null,"ñDǅZfoo","",null,"barΟΔΟΣ","foobarx","fooFOOx",null,"Foo",null],"text":"1newBar\nı"}
+{"source":"$0\\\\\\ubar","regex":true,"keep":false,"groups":["_e1ı","İx"],"text":"_e1ı\\bar"}
+{"source":"x_Foo-bar","regex":true,"keep":true,"groups":["","ΟΔΟΣ1newBar","foo","newBar aıİZı","",null,"","Z你Dx","ΟΔΟΣ"],"text":"x_Foo-bar"}
+{"source":"\\L1\\U5newBarΟΔΟΣ","regex":false,"keep":true,"groups":["","ıe𐐨𐐀xΟΔΟΣ","FOOfoo",null,"xnewBar","\n","bı bar"],"text":"\\L1\\U5newBarΟΔΟΣ"}
+{"source":"\\0\\ςZ","regex":true,"keep":true,"groups":["1_","ÑİÑς1","","newBar","Ññeıςñ","bar",""],"text":"\\0\\ΣZ"}
+{"source":"\\😀\\$99ΟΔΟΣeaİ$","regex":true,"keep":false,"groups":["Foo"],"text":"\\😀\\$99ΟΔΟΣeaİ$"}
+{"source":"","regex":true,"keep":false,"groups":["","1C𐐨DFooΣǅŉñ","ǅıΣÑbarFoo","FooΟΔΟΣ","","Dax","Foo","fooFOO","1",null],"text":""}
+{"source":"$x\\U$$\\U","regex":true,"keep":true,"groups":["-1_foo-","😀","","1Foo","Ñǅ","FOOnewBar"," 1",null,"newBar","x\n你ΟΔΟΣ"],"text":"$x$"}
+{"source":"ΟΔΟΣ-Foo_FOO-ς𐐨-","regex":true,"keep":true,"groups":["_",null,"","FOObar",null,"𐐀",null,"barΟΔΟΣ","1",""],"text":"ΟΔΟΣ-Foo_FOO-ς𐐨-"}
+{"source":"FOO","regex":false,"keep":false,"groups":["","𐐀Foox","1FOO𐐀\nǅ",null,"Foo","xİςßD","newBarÑŉß","x","barΟΔΟΣ","bar"],"text":"FOO"}
+{"source":"","regex":false,"keep":true,"groups":["𐐨ı-","σ\nß😀ΟΔΟΣ","xΣ1","","ŉZe","foo",null,"",null],"text":""}
+{"source":"","regex":true,"keep":true,"groups":["Foo-bar-Foo-x_","xx1σ",null,"xnewBar","barFoofoo",null,"newBar","x","","ΟΔΟΣ",null,""],"text":""}
+{"source":"","regex":true,"keep":false,"groups":["newBarC😀\n","","xΟΔΟΣ","x","","",null,"ßeΣbC foo","foo",null,"newBarnewBar",null,""],"text":""}
+{"source":"$110𐐨İ\n\\\\$1$1$1","regex":false,"keep":true,"groups":["ΟΔΟΣ-newBar_","newBar","","","1FOO1","ΟΔΟΣnewBarCΣ ","newBarnewBar",null],"text":"$110𐐨İ\n\\\\$1$1$1"}
+{"source":"FooΟΔΟΣ𐐨ñ$3\\u","regex":true,"keep":false,"groups":["𐐀Z _-x_",null,"1FOObßßΣ","σσΣ"],"text":"FooΟΔΟΣ𐐨ñσσΣ"}
+{"source":"\\LFoo$10foox\\0","regex":true,"keep":false,"groups":[""],"text":"Foo$10foox\\0"}
+{"source":"$&\\x","regex":true,"keep":false,"groups":["foo_ςς\nǅ-newBarx",null,"",null,null,"bΣßÑfooFOO","","x",null,"","","𐐀ς"],"text":"foo_ςς\nǅ-newBarx\\x"}
+{"source":"$00\\U5$ñ\\$2","regex":true,"keep":true,"groups":["😀😀 σ-ǅŉŉñ_","newBarΟΔΟΣΟΔΟΣ",null,"DZabarFoo","1Ñ","1😀Z1","","foo","foo"],"text":"😀😀 σ-ǅŉŉñ_05$ñ\\$2"}
+{"source":"","regex":true,"keep":false,"groups":["ΟΔΟΣ_-","Foofoo1","ΟΔΟΣFoo","x","newBaraß1ßς",null,"","bD𐐀",null],"text":""}
+{"source":"\\u","regex":true,"keep":false,"groups":["FOO-Foo-","",null,null,"b \n",null,"ß𐐨D11你","foo",null],"text":""}
+{"source":"你Z -Σ1ß-bar-x-","regex":false,"keep":true,"groups":["FOO-foo_foo-x-","FOObar",null],"text":"你Z -Σ1ß-bar-x-"}
+{"source":"\\n$2$00\\U$12","regex":true,"keep":true,"groups":["FOO-x-x-1-","newBarbarbñZñ","bar İ","ŉ\neD","σZFOO",null,"newBarΟΔΟΣbar","ebar"],"text":"\nbar İFOO-x-x-1-0NEWBARBARBÑZÑ2"}
+{"source":"","regex":true,"keep":true,"groups":["eeσß-x-ΟΔΟΣ_",null,"newBar","1ΣbanewBar"],"text":""}
+{"source":"1-","regex":true,"keep":true,"groups":["","Foo","1Σaax","",null,"","newBarbarñ ","","1","FooFoo","",null,"FOO1"],"text":"1-"}
+{"source":"\\L5$`newBarΟΔΟΣ","regex":true,"keep":true,"groups":["1-",null,null,"newBarbarCıÑ","FOOnewBar",null,"foo","newBarİ","eǅÑİı","Foo",null],"text":"5$`NEWBARΟΔΟΣ"}
+{"source":"\\\\$01$2$0newBar\\😀$ñ","regex":true,"keep":false,"groups":["ΟΔΟΣŉ_bar-",null,null,null,"Foo","foo1Foo","foo"],"text":"\\ΟΔΟΣŉ_bar-1ΟΔΟΣŉ_bar-newBar\\😀$ñ"}
+{"source":"FOO-σ\nFOO","regex":true,"keep":false,"groups":["bar_Foo_ΟΔΟΣ-newBar","","barDς"],"text":"FOO-σ\nFOO"}
+{"source":"ΟΔΟΣ_FOO_","regex":false,"keep":false,"groups":["xnewBar_newBar-",null],"text":"ΟΔΟΣ_FOO_"}
+{"source":"$11ΟΔΟΣ\\\\\\😀bar$01","regex":true,"keep":true,"groups":["-ΟΔΟΣ_bar__","b 😀bar","11Foo","fooFOOFoo"],"text":"b 😀bar1ΟΔΟΣ\\\\😀bar-ΟΔΟΣ_bar__1"}
+{"source":"$1\\x\\lFoo","regex":true,"keep":false,"groups":["","Foox",null,null,null,"",null,"Σς\n"],"text":"Foox\\xFoo"}
+{"source":" 𐐀","regex":true,"keep":true,"groups":["FOO_foo-𐐨ŉ11_ΟΔΟΣ-","","xǅñ"],"text":" 𐐀"}
+{"source":"1foo_","regex":true,"keep":false,"groups":["foo-Σ_ñ1bŉ_","FOOǅ","","𐐀ZnewBarx","FooÑǅD𐐨","x"],"text":"1foo_"}
+{"source":"","regex":false,"keep":false,"groups":["FOO-1abar","","","barΣ\nß","","fooß","","ıabñ","你Ññ","1𐐀ÑenewBarς","Cfooǅ","",null],"text":""}
+{"source":"$10$0\\U\\\\U$&","regex":true,"keep":false,"groups":["","","","newBarnewBar",null,null,"fooFOO","FOOfoobar","1","foo","Foo"],"text":"Foo\\U"}
+{"source":"1\\u$3","regex":true,"keep":false,"groups":["","","ΟΔΟΣ","newBarnewBar",null,"FOO","你1","","x"],"text":"1NewBarnewBar"}
+{"source":"Zñǅ\\tbarD İ你\\0Foo","regex":true,"keep":false,"groups":["Foo_1-bar","","barfoo","Foox","newBarbarΟΔΟΣ"],"text":"Zñǅ\tbarD İ你\\0Foo"}
+{"source":"\nŉÑZ-","regex":true,"keep":false,"groups":["newBar_ΟΔΟΣ"],"text":"\nŉÑZ-"}
+{"source":"\\0\\😀$12","regex":true,"keep":true,"groups":["1-Foo_newBar-😀ñıß-","ΟΔΟΣfoo eŉ","ΟΔΟΣ𐐨","x",null,"𐐨𐐀İ1","xΟΔΟΣ"],"text":"\\0\\😀ΟΔΟΣfoo eŉ2"}
+{"source":"","regex":false,"keep":false,"groups":["1_x_σ-","","1",null],"text":""}
+{"source":"bar$3","regex":true,"keep":false,"groups":["bar_","barÑ",null,"",null,"Z","","11Σ","","barFOO",null],"text":"bar"}
+{"source":"Ñ\na_newBar-","regex":true,"keep":false,"groups":["ΟΔΟΣ-",null,"fooΣ Zfoo","fooFoo","Foo","ßσFOO",null,"ς你ŉ1x"],"text":"Ñ\na_newBar-"}
+{"source":"newBar$1","regex":false,"keep":false,"groups":["aσ-newBar_ΟΔΟΣ_bar_","barbar","Fooxfoo","",null,"Foo","xΟΔΟΣeb𐐀\n","","newBar1ŉ😀","ΟΔΟΣxbar","fooFoo"],"text":"newBar$1"}
+{"source":"ǅC\nZ𐐨$&ΟΔΟΣ\\U","regex":true,"keep":true,"groups":[" ŉCǅ-FOO-x_ΣZ你Ñ_","FOO","","ΟΔΟΣbar","newBarß😀ς你x","1","ñbΣnewBar",null,""],"text":"ǅC\nZ𐐨 ŉCǅ-FOO-x_ΣZ你Ñ_ΟΔΟΣ"}
+{"source":"","regex":false,"keep":false,"groups":["ß你_newBar-x","","FoonewBarΟΔΟΣ",null,"1","","ßσaßa\nñbar","FOO","1ΟΔΟΣfoo","ΟΔΟΣ","","ΟΔΟΣ"],"text":""}
+{"source":"\\unewBarFOO","regex":true,"keep":false,"groups":["Foo","","","","Foo","fooa1","x","bar",null,"","newBarÑıe1",""],"text":"newBarFOO"}
+{"source":"\\l\\n$","regex":false,"keep":false,"groups":["1-1-1-","",null,"","",null,"11","","","Foo"],"text":"\\l\\n$"}
+{"source":"\\Lx\\l","regex":true,"keep":false,"groups":["ΟΔΟΣ_bar-newBar_","ΟΔΟΣbar","fooΟΔΟΣFOO",null,"barfoo"],"text":"x"}
+{"source":"\\U\\l","regex":true,"keep":false,"groups":["newBar_","ΟΔΟΣΟΔΟΣ","fooFOO","Z","",null,"xFoo","1","","FOOΟΔΟΣ","xxbar","newBarx"],"text":""}
+{"source":"-foo_","regex":true,"keep":false,"groups":["",null,null,null,"1ZFooΟΔΟΣ","","FOOFooΟΔΟΣ","",""],"text":"-foo_"}
+{"source":"\\uxΟΔΟΣx1$&","regex":true,"keep":false,"groups":["1_","foobar","","","a","1ÑZ\n𐐨",null],"text":"xΟΔΟΣx11_"}
+{"source":"bar_x-😀İÑ","regex":true,"keep":true,"groups":["FOO-FOO_ß-eς\n-","newBarnewBarFOO","newBar",""],"text":"BAR_x-😀i̇ñ"}
+{"source":"$1\\lfoo","regex":true,"keep":true,"groups":["",null,"eeİǅΟΔΟΣß𐐨İ\n","FOOΣσ𐐨newBar","",null,"xǅbbe"],"text":"foo"}
+{"source":"😀xnewBar_Foo_","regex":false,"keep":true,"groups":["ΟΔΟΣ_x_σÑb_😀\nŉ _","foo","xÑß1x","ΟΔΟΣ","fooΟΔΟΣ","foofoo","Dǅ😀FOO","",""],"text":"😀xnewBar_Foo_"}
+{"source":"\\lfoo$$x0","regex":true,"keep":true,"groups":["ıŉ-"],"text":"foo$x0"}
+{"source":"ÑDñ1ǅßǅ","regex":true,"keep":false,"groups":["ñ\n你-ΟΔΟΣ_"],"text":"ÑDñ1ǅßǅ"}
+{"source":"𐐨\n1$\\0$01","regex":true,"keep":true,"groups":["newBar-",null,"a𐐀aǅ"],"text":"𐐨\n1$\\0newBar-1"}
+{"source":"$2\\U","regex":true,"keep":false,"groups":["","Foo","foo","newBar",null],"text":"foo"}
+{"source":"$2","regex":true,"keep":true,"groups":["-","","Foo",null,"FOOFOO","",null],"text":"Foo"}
+{"source":"bar_","regex":false,"keep":true,"groups":["ΟΔΟΣ_","1\n\nZ","ΟΔΟΣx","newBar"," 𐐨baZ😀a","","1","xΟΔΟΣ",""],"text":"BAR_"}
+{"source":"$&1FOO\\lnewBar$1","regex":true,"keep":true,"groups":["",null,"newBar","newBarΟΔΟΣ1","x1"],"text":"1FOOnewBar"}
+{"source":"$12\\😀$0","regex":true,"keep":false,"groups":["_foo_newBar"," ß😀","x","","",null,"FOO","😀İñ","1","1\nσñ","ςFoo",""],"text":" ß😀2\\😀_foo_newBar"}
+{"source":"$2ß","regex":false,"keep":true,"groups":["DÑ\ne- ı1_",null,"","foo","","fooΟΔΟΣ"],"text":"$2ß"}
+{"source":"\\lFoo","regex":true,"keep":true,"groups":[""],"text":"Foo"}
+{"source":"$&\\uǅΣC你Ñ","regex":true,"keep":false,"groups":["1-","😀Zß ","","ς\nǅFOO","newBar","","","1",null,"foob𐐨ǅ你",null],"text":"1-ǅΣC你Ñ"}
+{"source":"\\l$10\\😀newBar\\😀\\x\\x","regex":true,"keep":true,"groups":["foo-bar_foo-foo","CÑ","ßß",null,"FOO","fooFoo","xFoo1","barfoo",null,""],"text":"cÑ0\\😀newBar\\😀\\x\\x"}
+{"source":"ǅ-newBar_ΣC_ΟΔΟΣ","regex":true,"keep":true,"groups":["ΟΔΟΣ_1_Z😀-FOO-",null,""],"text":"Ǆ-NEWBAR_ΣC_ΟΔΟΣ"}
+{"source":"x-x-","regex":true,"keep":true,"groups":["1-","ŉ你ñ"],"text":"X-X-"}
+{"source":"Ñba$1foo😀ǅİb","regex":false,"keep":true,"groups":["ΟΔΟΣ_","ıǅCσ","1ŉÑ你ZÑaD",null,"ΟΔΟΣΟΔΟΣ","barx","bσİ","ΟΔΟΣ","FOObar"],"text":"ÑBA$1FOO😀ǄİB"}
+{"source":"𐐨-","regex":true,"keep":true,"groups":["1_foo-","1","",null,"FooΣ你","a","","xFoo1","Ñ","σ1newBarFOO","x"],"text":"𐐨-"}
+{"source":"\\n$`$99","regex":true,"keep":true,"groups":["İÑD-",null,"İ你ςΟΔΟΣÑŉZǅ","","",null,"Fooß1ŉΣbß",null,null,null,"ZbςFoo","","Σßσbar"],"text":"\n$`9"}
+{"source":"","regex":true,"keep":false,"groups":["ee𐐨_ı","","","newBar","","foo","Σa1你",null,""],"text":""}
+{"source":"$12","regex":false,"keep":true,"groups":["bar_FOO_barDeß_","𐐀𐐀ΟΔΟΣ",""],"text":"$12"}
+{"source":"ßb_","regex":false,"keep":false,"groups":["","foofoo","barnewBarFoo",""],"text":"ßb_"}
+{"source":"\n1ς😀foo$00\\\\\\u","regex":true,"keep":true,"groups":["ßñΣ_-1","","Ñσ1😀ΟΔΟΣ","1",null,"",null,"","Foo\nΣ ","","","ΟΔΟΣ"],"text":"\n1ς😀fooßñΣ_-10\\"}
+{"source":"\\\\$&","regex":true,"keep":true,"groups":["",null,"😀Cıßİx"],"text":"\\"}
+{"source":"ΟΔΟΣ_1-foo-","regex":true,"keep":true,"groups":["ΟΔΟΣ_","","foo","σCebΟΔΟΣ"],"text":"ΟΔΟΣ_1-foo-"}
+{"source":"$99\\xßÑb\\n","regex":true,"keep":false,"groups":["bar_x-","foonewBarFoo","","FOOZ",null,""],"text":"$99\\xßÑb\n"}
+{"source":" $ñ$11\\\\$00$ñ","regex":true,"keep":true,"groups":["Σ_😀 σ-FOOnewBar-",null,"Z","",null,"Foo你e",null,"FOO","",""],"text":" $ñ1\\Σ_😀 σ-FOOnewBar-0$ñ"}
+{"source":"$12\\x\\0\\ubarFOO","regex":true,"keep":false,"groups":["1_Foo","𐐀Foox","C😀 ","","1bar",null,"",null,"newBar","bar","xxnewBar"],"text":"𐐀Foox2\\x\\0barFOO"}
+{"source":"FOO-","regex":true,"keep":true,"groups":["eaÑ_","ς1eΟΔΟΣnewBar","😀İ你Σ","","newBarFoo","𐐨b😀😀x",null,"newBarςñFoo","Foo1ǅ😀newBar","","newBar1"],"text":"fOO-"}
+{"source":"","regex":true,"keep":true,"groups":["-","",null,""],"text":""}
+{"source":"xfoox$0$&","regex":true,"keep":true,"groups":["bar_Foo_","Foo","Foo","FOOıDFoo","fooı","","xfoo","ΟΔΟΣ","","x","ΟΔΟΣ"],"text":"xfooxbar_Foo_bar_Foo_"}
+{"source":"\\ZCDbarx$0","regex":true,"keep":true,"groups":["","","","newBar","xbar","foo",null],"text":"\\ZCDbarx"}
+{"source":"\\L","regex":true,"keep":true,"groups":["xx_x-Foo_","","x"],"text":""}
+{"source":"\\xnewBar\\$\\x1$xFoo","regex":true,"keep":true,"groups":["","a1İ","Dßı",null,"ñ","ñbσ","newBarFOOı",null,"fooFOO","bar"],"text":"\\xnewBar\\$\\x1$xFoo"}
+{"source":"\\$$11","regex":false,"keep":true,"groups":["","x","newBar","","fooFoo",null,""],"text":"\\$$11"}
+{"source":"\\xx$ñ$11","regex":true,"keep":true,"groups":["ΟΔΟΣ-ΟΔΟΣ-",null,"ΟΔΟΣFOO","ΟΔΟΣ","fooÑeDŉnewBar","newBar","Foo","Fooςx","",null],"text":"\\xx$ñ1"}
+{"source":"bar$10ÑΣ\nŉ","regex":true,"keep":false,"groups":["foobar_",null,"ΟΔΟΣbar",null,"ΣİZx","","ñ","FOO","","ǅFoo1","bar",null],"text":"barbarÑΣ\nŉ"}
+{"source":"$&FOO$2foo$12","regex":false,"keep":true,"groups":["","newBar","x","","FOO",null,"",null,"\nZŉ"],"text":"$&FOO$2foo$12"}
+{"source":"\\$$0$00\\t\\u","regex":false,"keep":false,"groups":["ñDFOO_ǅ_ß","C\nZFoo","𐐀𐐀İ𐐨\n ǅǅ1","😀C","FOOΟΔΟΣσ","",null,"xFoox","ΟΔΟΣx",null,""],"text":"\\$$0$00\\t\\u"}
+{"source":"x","regex":true,"keep":false,"groups":["ΟΔΟΣ__","bar𐐨𐐨😀ß "],"text":"x"}
+{"source":"$10ΟΔΟΣ$10ΟΔΟΣ$&barßßa","regex":true,"keep":true,"groups":["𐐨Ñ a_1_"],"text":"$10ΟΔΟΣ$10ΟΔΟΣ𐐨Ñ a_1_barßßa"}
+{"source":"$00$99\\t$x$xbar","regex":false,"keep":true,"groups":["ΟΔΟΣßÑee-x_","","","",null,"Foox1"],"text":"$00$99\\t$x$xbar"}
+{"source":"bar_foo-","regex":true,"keep":false,"groups":["Foo_",null,"barıCab","newBarnewBarbar","foo","","",""],"text":"bar_foo-"}
+{"source":"\\L$$$11\\t","regex":true,"keep":true,"groups":["ΣÑ_Foo-Foo-",null,"bar"],"text":"$1\t"}
+{"source":"\\😀5\\\\bar","regex":false,"keep":true,"groups":["bar_","","Foo","","xbar","İǅ你😀1","1FOO",null,null,"newBarx","newBar",""],"text":"\\😀5\\\\bar"}
+{"source":"$$\\U\\u\\x","regex":false,"keep":false,"groups":["\nÑ-FOO-ΟΔΟΣ__","Foo","","foo","1 𐐨ΟΔΟΣFOO","","ÑnewBar\nDıİ",null,"bar",null],"text":"$$\\U\\u\\x"}
+{"source":"1-\nσeς-","regex":true,"keep":false,"groups":["","Fooŉ𐐨İC1",null,"newBarxfoo","FOObar",null,"CeCß11","FOOFOOfoo"],"text":"1-\nσeς-"}
+{"source":"\\U","regex":true,"keep":false,"groups":["","","Foo","",null],"text":""}
+{"source":"newBar$3newBar\\x","regex":true,"keep":false,"groups":["1-",null,"xbar"],"text":"newBar$3newBar\\x"}
+{"source":"\\UFOO","regex":false,"keep":false,"groups":["Foo_","","1",""," bfoobar","",null,"barFoo"],"text":"\\UFOO"}
+{"source":"$12$99e$015\\\\$00","regex":true,"keep":false,"groups":["foo-bar_ς_Foo-","foofoo","","","1Foox","foo\nC",""],"text":"foofoo2$99efoo-bar_ς_Foo-15\\foo-bar_ς_Foo-0"}
+{"source":"ΟΔΟΣ\\L$`$ñ","regex":true,"keep":true,"groups":["newBar_😀ñ","","","ς\nbarñς","你𐐀e\n😀\nfoo","xFoo","","1σ 1Ñ"],"text":"οΔΟΣ$`$ñ"}
+{"source":"bar_foo-","regex":true,"keep":true,"groups":[""],"text":"bar_foo-"}
+{"source":"1-FOO-Foo-😀_","regex":true,"keep":true,"groups":["foo","xFoo ςŉσ","bar1x","ΟΔΟΣ","ΟΔΟΣ","ñZx"],"text":"1-foo-foo-😀_"}
+{"source":"\\t$`\\😀","regex":true,"keep":false,"groups":["Foo_foo-",null,""],"text":"\t$`\\😀"}
+{"source":"\\L\\","regex":false,"keep":false,"groups":["x-fooFOO","",null],"text":"\\L\\"}
+{"source":"foo$ñ\\l$99\\u","regex":true,"keep":true,"groups":["FOO_","1","Foo","1foobar","xςD","x1",null,"barΟΔΟΣFOO",null],"text":"foo$ñ$99"}
+{"source":"5\\U$$x","regex":true,"keep":false,"groups":["x-σ\nß\n-e_newBar-","newBarx","",null,null,"x😀𐐀ñ","","",""],"text":"5$x"}
+{"source":"$3ς$xe1你","regex":true,"keep":false,"groups":["Foo_FOO-_bar","Σa 1newBar1","x","","newBarıñ你😀","x",""],"text":"ς$xe1你"}
+{"source":"x-Ññ_eCΣ1_ΟΔΟΣ-","regex":true,"keep":false,"groups":["","",null,"\n𐐨b","FOOFoo","\nǅñǅ","","","FOO","1ǅ"],"text":"x-Ññ_eCΣ1_ΟΔΟΣ-"}
+{"source":"","regex":true,"keep":true,"groups":["newBar_foo_xΟΔΟΣ-","1σe\nÑ",null],"text":""}
+{"source":"ǅİ-","regex":false,"keep":false,"groups":["x-1_","FOO","1\naǅe","D\nǅae\neİ","","","",null,null,"Foofoo","newBar","FOOC",""],"text":"ǅİ-"}
+{"source":"bar","regex":true,"keep":true,"groups":["Foo-Ñ ß-foo_x-","","","","ŉñ ","😀ß","foo","newBar","foo1","ΟΔΟΣ1ΟΔΟΣ"],"text":"Bar"}
+{"source":"$0\\t$x","regex":false,"keep":false,"groups":["","newBar"],"text":"$0\\t$x"}
+{"source":"bC ǅ$105","regex":true,"keep":true,"groups":["ŉŉÑ_\nςeD_1-",null],"text":"bC ǅ05"}
+{"source":"$99\\u5😀İ\\l","regex":true,"keep":false,"groups":["FOO_","xbarΟΔΟΣ",null,"newBarxñ","Foo","ΟΔΟΣnewBar","","",null,"xb",null,"İ1",null],"text":"xb95😀İ"}
+{"source":"İ1ŉ- ae-","regex":true,"keep":true,"groups":["ΟΔΟΣx_newBar-𐐀a",null,"ǅ😀D你Foobar"],"text":"İ1ŉ- ae-"}
+{"source":"x","regex":true,"keep":true,"groups":["Foo_foo_","ΟΔΟΣ","eañ",null],"text":"X"}
+{"source":"","regex":true,"keep":false,"groups":["newBar_x-1_","Foo ","x","foo","foo1ΟΔΟΣ",""],"text":""}
+{"source":"$00$12\\L\\UFoo","regex":true,"keep":false,"groups":["",null,"",null,"barfoo","1Dñß\nZ","","newBar","newBarZ","newBar","barxx","barbñςD"],"text":"02Foo"}
+{"source":"","regex":false,"keep":false,"groups":["","FOO",null,"","ΟΔΟΣßςıı","","σŉfoofoo",null,"barFOO","foo","newBar"],"text":""}
+{"source":"ς_","regex":true,"keep":true,"groups":["FOO_𐐨 -","Foo1",null,"bar","𐐀\nfoo","bar1ΟΔΟΣ","","","x11","1",null,""],"text":"Σ_"}
+{"source":"FOO-FOO_x","regex":true,"keep":true,"groups":["","😀你ıİFoo","ΟΔΟΣFoo"],"text":"FOO-FOO_x"}
+{"source":"ΟΔΟΣ-b-","regex":true,"keep":true,"groups":["",null],"text":"ΟΔΟΣ-b-"}
+{"source":"$xFooFoo$&","regex":true,"keep":false,"groups":["你😀eΟΔΟΣ_FOO-","ñDZñabnewBar","",""],"text":"$xFooFoo你😀eΟΔΟΣ_FOO-"}
+{"source":"fooaß--","regex":true,"keep":false,"groups":["1-Foo_ǅΣb-_","eıİ b","foo","ßİİb"],"text":"fooaß--"}
+{"source":"-1__newBar_","regex":true,"keep":false,"groups":["bar_","ZnewBar","foo𐐀",null,null,null,"","ΟΔΟΣΟΔΟΣFoo","ΟΔΟΣ","",""],"text":"-1__newBar_"}
+{"source":"C1\n-FOO_Ñ😀_","regex":true,"keep":false,"groups":["𐐨ñ-foo_FOO-newBar_","foo",null,null,"ı𐐨ß𐐀ßaσFOO","FOOxx","","newBar"],"text":"C1\n-FOO_Ñ😀_"}
+{"source":"𐐨0$1Foo","regex":false,"keep":true,"groups":["x_ñßa_ŉİC_1_","bar",null,"ΣΣe𐐨","ǅnewBar","newBarbaraß𐐀σ","eDCZ ñbar","xFoo"],"text":"𐐨0$1Foo"}
+{"source":"ΟΔΟΣ$`0","regex":true,"keep":false,"groups":["_1ΟΔΟΣ\nıC😀_","ßnewBar",null,"FOO𐐀",null,"bǅ\nσFooς",null],"text":"ΟΔΟΣ$`0"}
+{"source":"\\😀$Σb","regex":true,"keep":false,"groups":["FOO-b_",null,"","FooFoo","FOObarCaD","",null,null,"ŉıñDxbar","ΟΔΟΣxnewBar","ΟΔΟΣZDΣñ","1ñx"],"text":"\\😀$Σb"}
+{"source":"1Dǅ$x","regex":true,"keep":false,"groups":[" \n-bar_x_",null,"ΟΔΟΣ1Z","FOOx"],"text":"1Dǅ$x"}
+{"source":"\nñıD\\L5","regex":true,"keep":false,"groups":["ea-1_","foo","","Foo","Foofoox","xfoonewBar",null,"",null,null,"",null],"text":"\nñıD5"}
+{"source":"\\$$10\\bar","regex":true,"keep":false,"groups":["","ΟΔΟΣfooFOO","","Foo","","newBar","Foo",null],"text":"\\$ΟΔΟΣfooFOO0\\bar"}
+{"source":"$12\\\\ΟΔΟΣ1aCa","regex":true,"keep":false,"groups":["","","","FOOǅΣ𐐀",null,"ΟΔΟΣ","ae","ς你\n😀ΟΔΟΣ"],"text":"2\\ΟΔΟΣ1aCa"}
+{"source":"FOOΟΔΟΣeZ𐐀$`","regex":false,"keep":false,"groups":["FOO-newBar-"],"text":"FOOΟΔΟΣeZ𐐀$`"}
+{"source":"\\u\\\\σZeß10$&","regex":false,"keep":true,"groups":["","","FOOñ",null,"foo"],"text":"\\u\\\\σZeß10$&"}
+{"source":"$0Foo\\n","regex":true,"keep":false,"groups":["","","fooFOO1",null,"FOOa𐐨ŉ\nbC",null,"",null,null,"Foo"],"text":"Foo\n"}
+{"source":"x\\L\\t$3$11\\uΟΔΟΣ","regex":false,"keep":true,"groups":["你_",null,"","newBar","",null,null,"ıZ𐐨İΟΔΟΣ","ΟΔΟΣ"],"text":"X\\L\\T$3$11\\UΟΔΟΣ"}
+{"source":"ΟΔΟΣxß1ZFOO$&$$5","regex":true,"keep":true,"groups":["foo-x-","ǅñ𐐀ΟΔΟΣnewBar","FOO","bİ😀𐐨ßı",null,"FOO",null],"text":"ΟΔΟΣxß1ZFOOfoo-x-$5"}
+{"source":"\\x\\ua\nC ","regex":true,"keep":true,"groups":["-xǅ𐐨aı","b","","你ŉ11bar"],"text":"\\xa\nC "}
+{"source":"","regex":true,"keep":false,"groups":["newBar-ΟΔΟΣ_FOO-ßıñ_","barFOO","","","1newBarfoo",null,null,"ÑΣ ñbar"],"text":""}
+{"source":"$x","regex":true,"keep":true,"groups":["",""],"text":"$x"}
+{"source":"5$00","regex":true,"keep":false,"groups":["newBar-foo_Ñß-","bar𐐨e😀𐐨FOO","barnewBar","FooΟΔΟΣ"],"text":"5newBar-foo_Ñß-0"}
+{"source":"$99\\lxFoo\\u$0","regex":true,"keep":true,"groups":["","İx","","1Foo",null,"","ΟΔΟΣFoo","newBarFoo","😀fooFOO"],"text":"$99xFoo"}
+{"source":"_Foo-newBar","regex":false,"keep":false,"groups":["Ña_foo-"," ǅbar","",null,"𐐨","1ñσ","1foo","Foo1","newBarFOO","barΟΔΟΣ"],"text":"_Foo-newBar"}
+{"source":"\\U","regex":true,"keep":true,"groups":["foo-","",null,"ΟΔΟΣ","xbarx","1FOO","FOO","","😀\nFOO"],"text":""}
+{"source":"","regex":true,"keep":true,"groups":["","",null],"text":""}
+{"source":"\\u$0$`$x","regex":true,"keep":true,"groups":["newBar-newBar_bar_","bar","1ΣςeZ","e\nnewBarx","","newBar",""],"text":"NewBar-newBar_bar_$`$x"}
+{"source":"ea\\L\\$$3$3","regex":false,"keep":true,"groups":["\n𐐨你\n_","x","C1newBarD Σ1","","Zbarß1","",null,null,"σßbar","",null,null,"1"],"text":"ea\\l\\$$3$3"}
+{"source":"𐐀Dς$ñ\n𐐨Ñı\\l","regex":true,"keep":false,"groups":["",null,null,"FOO","","xx","",""],"text":"𐐀Dς$ñ\n𐐨Ñı"}
+{"source":"newBar-FOO_Foo_ǅ1_","regex":false,"keep":true,"groups":["σ_","𐐀Z","1FOO","ŉ ǅŉ",null,"","1",null],"text":"newbar-foo_foo_ǆ1_"}
+{"source":"$$$&\\\\beb\\x","regex":false,"keep":true,"groups":["","","FOOΟΔΟΣ","FOOD😀ǅx","","xFoo","bar","",null,"newBar",""],"text":"$$$&\\\\beb\\x"}
+{"source":"\\U","regex":true,"keep":false,"groups":["1-ΟΔΟΣ-","x",null,null,"1","barx𐐀İ","FOObar"],"text":""}
+{"source":"newBar𐐨😀\\0$","regex":false,"keep":true,"groups":["CZŉñFoo-C\n_","xΟΔΟΣ","","foo","ΟΔΟΣnewBarFOO"],"text":"NewBar𐐨😀\\0$"}
+{"source":"ΟΔΟΣ$1","regex":true,"keep":false,"groups":["newBar1-ΟΔΟΣ_","",null,"barıe",null,"aßΣς","ŉD ","newBar"],"text":"ΟΔΟΣ"}
+{"source":"FOO$10$2$&","regex":true,"keep":true,"groups":["FOO-x",null,"ZD","𐐀ı",null,null,"FoonewBarǅσ\nD","ΟΔΟΣ1"],"text":"FOO0ZDFOO-x"}
+{"source":"$01𐐨Σİb\nZ𐐨$1Foo","regex":true,"keep":false,"groups":["ΟΔΟΣ_","e\n1","ZC","ŉFOOΟΔΟΣ",null,null],"text":"ΟΔΟΣ_1𐐨Σİb\nZ𐐨e\n1Foo"}
+{"source":"Ñ0","regex":true,"keep":false,"groups":["",null,"ZCÑbarfoo","","fooß","","1Z","xxaıñ1","",""],"text":"Ñ0"}
+{"source":"","regex":true,"keep":false,"groups":["bD-1_","ΟΔΟΣ😀Σ😀","Σσ","newBarZ","newBar","ΟΔΟΣx","newBar",null,"",null],"text":""}
+{"source":"","regex":true,"keep":false,"groups":["","barFOOİDC","","","ΟΔΟΣFoonewBar","","newBar"],"text":""}
+{"source":"\\\\FOO0x$","regex":true,"keep":true,"groups":["𐐨-","","","İbÑ","","1"],"text":"\\foo0x$"}
+{"source":"1_e😀\n-","regex":false,"keep":true,"groups":["😀e你\n_","ǅ","ǅŉZ",null,null,null],"text":"1_e😀\n-"}
+{"source":"\\u\\L\\\\$xı你$00\\U","regex":false,"keep":true,"groups":["Foobar1_","Σ𐐨 你aÑ","Foofoo","xςbbσFOO"],"text":"\\u\\L\\\\$xı你$00\\U"}
+{"source":"$xFoo","regex":true,"keep":true,"groups":["xFOOFoo_","ı1","xǅı𐐀",null,"1","x",null,"ebar1","1ebar","","newBar",null,"1ΣÑ"],"text":"$xFoo"}
+{"source":"$10$10$99$1\\$\\t$x","regex":false,"keep":false,"groups":["FOO-","","ΣeFOO","","1x1","ΟΔΟΣı你bŉ😀你"],"text":"$10$10$99$1\\$\\t$x"}
+{"source":"","regex":true,"keep":false,"groups":["1-newBar_ΟΔΟΣ_","Foobar","newBarıDς","newBar","","",null,null,"ΟΔΟΣx","xfoo","FOOFoo","ΟΔΟΣ",""],"text":""}
+{"source":"0x","regex":true,"keep":false,"groups":["x_Foo-"],"text":"0x"}
+{"source":"","regex":true,"keep":false,"groups":["newBar_ΟΔΟΣ-newBarΟΔΟΣ_","fooΟΔΟΣΣ😀Z","","newBarnewBar"],"text":""}
+{"source":"1你ß $3newBarıeİ$$\\u","regex":false,"keep":true,"groups":["_",null,"ZbςZñCD","","a1foo","ΟΔΟΣ","x",""],"text":"1你SS $3NEWBARIEİ$$\\U"}
+{"source":"$0","regex":true,"keep":false,"groups":["","","σ𐐀bÑ","","fooİññ","İßßǅnewBarFOO",""],"text":""}
+{"source":"","regex":true,"keep":true,"groups":["ΟΔΟΣCD_ς你DD_","x"],"text":""}
+{"source":"$01","regex":false,"keep":true,"groups":["newBar_bñ-",null,"ΟΔΟΣ",null,null,"x1newBar","x"],"text":"$01"}
+{"source":"ΟΔΟΣ$$$&1\\t\\\\\\","regex":false,"keep":true,"groups":["ςσ_","Foo Σ"],"text":"οδος$$$&1\\t\\\\\\"}
+{"source":"","regex":true,"keep":false,"groups":[" 1_ŉ_","barΟΔΟΣ","bar","1Σ𐐨bar","eDÑ","1DZFoo","DΟΔΟΣ",null,"newBarFooFoo"],"text":""}
+{"source":"newBar_Foo-ııı-","regex":true,"keep":false,"groups":["","ŉ你😀 DZbar","","D\nıC","ΟΔΟΣfoo"],"text":"newBar_Foo-ııı-"}
+{"source":"$00$01\\L\\u$0$ñ","regex":true,"keep":true,"groups":["x_newBar-ΟΔΟΣ","","newBar","",null,"bara","ñŉ\nfoo","1FOOΟΔΟΣ","bar","1xı😀","x1Foo"],"text":"x_newBar-ΟΔΟΣ0x_newBar-ΟΔΟΣ1x_newbar-οδοσ$ñ"}
+{"source":"\\U$10Foob你1bar$1","regex":true,"keep":false,"groups":["1𐐀_newBar-Foo-foo",null,"","",null,"","xbar","Foox","FOO你ÑΣǅ"],"text":"0Foob你1bar"}
+{"source":"$$\\U\\l\\n","regex":true,"keep":true,"groups":["","ıDeıCςı","","ßÑZǅbarbar","1","ςς𐐀"],"text":"$\n"}
+{"source":"Ñǅ\\n","regex":true,"keep":true,"groups":["xFOO_","","Foo","","foo1FOO",null,"","xΟΔΟΣfoo","","xnewBar","",null,"a😀ñσΟΔΟΣ"],"text":"ñǅ\n"}
+{"source":"\\l0$3FooΣ1𐐀ß","regex":true,"keep":true,"groups":["1-𐐨ŉa\n-FOO","fooΟΔΟΣCς","1",null,"newBar","1",null,"\neÑFoo","","FoobarnewBar",null],"text":"0FooΣ1𐐀ß"}
+{"source":"bar\\u$01","regex":false,"keep":false,"groups":["x_","Ñİ1ΟΔΟΣ","Fooxbar","","newBarFOOe",null],"text":"bar\\u$01"}
+{"source":"newBar$foo0Foo$01\\U","regex":false,"keep":true,"groups":["eı σ_ΣCe",null,"x","😀İ你","","","","ba😀Ñx","ǅ你Dŉx😀𐐀ς𐐨",null,"newBar","𐐀newBar",""],"text":"newBar$foo0Foo$01\\U"}
+{"source":"\\\\\\U\\L$\\u$10","regex":true,"keep":false,"groups":["fooFoo-ΟΔΟΣ_newBar",null,null,"ΟΔΟΣ","","aZnewBarnewBar","a😀1σıς1Foo","",null,"",null,"你ǅß"],"text":"\\$\\u"}
+{"source":"newBar$015\\UFOO$$","regex":false,"keep":true,"groups":["x-\nΣa你-","x","ΟΔΟΣΣŉ","ΟΔΟΣ\nñba","","ςFOO1"],"text":"newBar$015\\UFOO$$"}
+{"source":"xfooD你\\Ubar\\0\\x","regex":true,"keep":true,"groups":["1_","ΟΔΟΣx","bar",null,null,null,null,null,"","",""],"text":"XFOOD你BAR\\0\\X"}
+{"source":"ñZ𐐨 $xFOO\\L$`$10","regex":false,"keep":false,"groups":["x-x_x_","xDİΟΔΟΣ","C Foo","İŉ ","","foo"],"text":"ñZ𐐨 $xFOO\\L$`$10"}
+{"source":"$2\\0$10$`$$","regex":true,"keep":true,"groups":["x",null,"ΟΔΟΣFOO1","xx","FOOİfoo","𐐀ŉ1",null,null,"FOOÑaFoo",null,"","aςbar"],"text":"ΟΔΟΣFOO1\\0$`$"}
+{"source":"","regex":false,"keep":true,"groups":["1_FOO-1","ΟΔΟΣ","b","Foo",null],"text":""}
+{"source":"$3$2a$10\\t\\x","regex":false,"keep":true,"groups":["","foo","Foofooıŉß","xbarΟΔΟΣ","Foo","newBar",null,"bar你DD😀Σb","","","foo1"],"text":"$3$2a$10\\t\\x"}
+{"source":"\\\\$&\\n","regex":true,"keep":false,"groups":["",null,"1FooFoo",null],"text":"\\\n"}
+{"source":"","regex":true,"keep":false,"groups":["ß","","foobarfoo","newBarFoo","xx","你b İCFOO","1x",null,"😀😀😀ß","1bar","FooFooFoo","ΟΔΟΣ"],"text":""}
+{"source":"","regex":false,"keep":true,"groups":["",null,null,"ßFooΟΔΟΣ","newBarfoox"],"text":""}
+{"source":"\\😀$$12$$\\x$`$0","regex":true,"keep":false,"groups":["",null,null,"barfoonewBar","","xFOO","xFOO","Σ"],"text":"\\😀$12$\\x$`"}
+{"source":"$10","regex":true,"keep":true,"groups":["1foo-","","σΣ😀ınewBar","1"],"text":"0"}
+{"source":"","regex":true,"keep":true,"groups":["newBar_x_","",null,"FOO",null,"1𐐨1"],"text":""}
+{"source":"x","regex":true,"keep":true,"groups":["",null,""],"text":"x"}
+{"source":"$10\\0\\u𐐀ßσ","regex":true,"keep":true,"groups":["newBar-b","","","Ñ1İǅ1"],"text":"0\\0𐐀ßσ"}
+{"source":"FOO-Foo-1-","regex":false,"keep":true,"groups":["bar_"],"text":"foo-foo-1-"}
+{"source":"DFoo$0\\😀$`","regex":true,"keep":true,"groups":["bar_FOO-foo-你你","Σσİİ","","","",null,"x","ΟΔΟΣfooŉİÑ",""],"text":"DFoobar_FOO-foo-你你\\😀$`"}
+{"source":"$","regex":true,"keep":false,"groups":["","ñ",null,null],"text":"$"}
+{"source":"","regex":true,"keep":true,"groups":["ΟΔΟΣ-1_","","ñ𐐨ıbarbar","ßbar","FoonewBar","ǅeFOO",""],"text":""}
+{"source":"$2newBar$10\\U ñb","regex":true,"keep":false,"groups":["1-"],"text":"$2newBar$10 ñb"}
+{"source":"x-foo_foo-","regex":true,"keep":true,"groups":["newBar-newBar-","1Foo",null,"1foo","Foobar𐐀","xŉZ\n\nΣ𐐀",null,null,null,"newBar1",null,"Foo","newBar1eßZFoo"],"text":"x-foo_foo-"}
+{"source":"1","regex":true,"keep":false,"groups":["foo-",null,"Ñǅ","","1xFOO","ΟΔΟΣ","ΟΔΟΣ",""],"text":"1"}
+{"source":"\\0\\Uςe\\U","regex":true,"keep":true,"groups":["bar_bar-foo-","newBarnewBar1","e","你xΟΔΟΣ","FOO",null,"xŉß",null,"1","FOOFOO"],"text":"\\0ςe"}
+{"source":"σ 😀\\\\\\UΟΔΟΣ$00\\lx","regex":false,"keep":true,"groups":["ΟΔΟΣ-\n_1_foo-","newBar","","FOOnewBar","x","xñD😀😀FOO"],"text":"Σ 😀\\\\\\UΟΔΟΣ$00\\lx"}
+{"source":"1\\lnewBarıİ1😀\\l\\$","regex":true,"keep":false,"groups":[" e你e-Foo_",null,"FOO","newBar","ΟΔΟΣfoonewBar",null,"Foo",null,"newBarİ"],"text":"1newBarıİ1😀\\$"}
+{"source":"Foo_","regex":true,"keep":true,"groups":["Fooa-","eΟΔΟΣ","ΟΔΟΣnewBarıZ","","","barŉe😀Σbar","xfooFOO","newBarC1𐐨Da","ŉςσ","ΟΔΟΣ","1𐐨ǅ\nŉΟΔΟΣ","Foo1FOO"],"text":"Foo_"}
+{"source":"$01\\ufoo\\$`$2$0","regex":true,"keep":false,"groups":["",null,"ŉZaıFOO","ǅ𐐀ßς😀你ß",""],"text":"1foo\\$`ʼNZaıFOO"}
+{"source":"😀ǅ","regex":true,"keep":false,"groups":["ΟΔΟΣ__FOO_","bar","","ΟΔΟΣFoonewBar","ŉb你bfoobar","x","","","newBarFOO",null,"σaı1",null],"text":"😀ǅ"}
+{"source":"$1ΟΔΟΣeZ\\$x$12","regex":true,"keep":false,"groups":["İ1σ1_","aΣ1","你ZÑǅ",null,""," ","foo",""],"text":"aΣ1ΟΔΟΣeZ\\$xaΣ12"}
+{"source":"FOO\\x","regex":false,"keep":true,"groups":["1-bar","ZbFOOΣDı","xx","FOO"],"text":"foo\\x"}
+{"source":"bar_ΟΔΟΣ-","regex":true,"keep":true,"groups":["ǅZİ𐐨-",null,"foobar"],"text":"Bar_ΟΔΟΣ-"}
+{"source":"$ñ$12$x$x5𐐨bÑ","regex":false,"keep":true,"groups":["eeİı-Foo-_foo"," σΟΔΟΣ","xfoo","1FOOFOO","𐐨aǅnewBarDıŉ","","newBarnewBar","ς1","1"],"text":"$ñ$12$x$x5𐐨bÑ"}
+{"source":"FOO_","regex":true,"keep":false,"groups":["ΟΔΟΣ",null,"1foo1","1foo","1",null,"newBarΟΔΟΣ"],"text":"FOO_"}
+{"source":"$10\\","regex":true,"keep":false,"groups":["FOOfoo_","eÑe","","FOObar","ǅnewBarbar","1","Foofoo","foonewBar","","","foonewBar",null,"FOO"],"text":"foonewBar\\"}
+{"source":"FOO$&\\L\\n$3你ǅ😀 $`","regex":false,"keep":true,"groups":[""],"text":"FOO$&\\L\\n$3你ǅ😀 $`"}
+{"source":"","regex":true,"keep":false,"groups":["ñC-bar_  ñ"],"text":""}
+{"source":"\\l$$Foo5b$$","regex":true,"keep":false,"groups":["foo_𐐨σ_ΟΔΟΣ-Dİ-","","newBar","newBarbarbar","ee\n你newBar","","newBar",null],"text":"$Foo5b$"}
+{"source":"$x$$eñD你\\\\$2\\L","regex":true,"keep":false,"groups":["FOO_x_","ΟΔΟΣ","fooC"],"text":"$x$eñD你\\fooC"}
+{"source":"$1$$","regex":true,"keep":true,"groups":["x_x_","barΟΔΟΣ","barfoo","","Foo","","ςŉ","",""],"text":"barΟΔΟΣ$"}
+{"source":"e1\\t\\L5","regex":true,"keep":false,"groups":["","bŉı","xbar","FOObar","barfoo1"],"text":"e1\t5"}
+{"source":"newBar\\$x","regex":true,"keep":true,"groups":["ΟΔΟΣ-"],"text":"NEWBAR\\$X"}
+{"source":"newBar-","regex":true,"keep":true,"groups":[" 1CZ_b𐐀你-","Foobar","","FooZ𐐨",null,"FOOaa",null,"","","1foo",""],"text":"newBar-"}
+{"source":"$&\\x\\n","regex":true,"keep":true,"groups":["Ñ1\nΟΔΟΣ-Ñ_","𐐨1 ",null,"","",null,"barFOOΟΔΟΣ",null,"1x"],"text":"Ñ1\nΟΔΟΣ-Ñ_\\x\n"}
+{"source":"\nfoo","regex":true,"keep":true,"groups":["-eΣ1你-你σ_",null,"","ñǅaΟΔΟΣfoo"],"text":"\nfoo"}
+{"source":"$11\\u\\LFoo\\xxnewBar","regex":true,"keep":true,"groups":["bar_ΟΔΟΣ-","FOOİ1e","\nǅΟΔΟΣ","","newBar",null,"Foo","1","xςΟΔΟΣ",""],"text":"FOOİ1e1Foo\\xxnewBar"}
+{"source":"$10\\\\\\x\\x\\t","regex":true,"keep":false,"groups":["bar-","ΟΔΟΣςİ𐐀newBar","","foobarbar","Foox","",null,"FOOFOOñß","𐐨你"],"text":"ΟΔΟΣςİ𐐀newBar0\\\\x\\x\t"}
+{"source":"","regex":true,"keep":true,"groups":["ΟΔΟΣ-","",null,null,"foofooFOO","ΟΔΟΣ","\nİǅ你ΣŉßD",""],"text":""}
+{"source":"","regex":true,"keep":true,"groups":["1_","FOO","ΟΔΟΣbar","","","Foofoo",null,"ñ","","abar","x","Zß你eıZ𐐀ZΣ"],"text":""}
+{"source":"\\$x$00\\$3","regex":true,"keep":true,"groups":["newBar_","barΟΔΟΣ","","a 𐐨😀𐐨",null,"ñbΣ","",null],"text":"\\$xnewBar_0\\$3"}
+{"source":"ÑßCı-ΟΔΟΣ_newBar_","regex":true,"keep":true,"groups":["x-"],"text":"ñßcı-ΟΔΟΣ_newBar_"}
+{"source":"\\ußCǅ","regex":true,"keep":true,"groups":["-1_1_","x\nΣanewBar","foofooσaı"],"text":"SSCǄ"}
+{"source":"\\😀\\l$5","regex":false,"keep":false,"groups":["1-x_","","xññ",null,"bar","İİς"],"text":"\\😀\\l$5"}
+{"source":"","regex":true,"keep":false,"groups":["bar","x",null,"FOO你😀",null,"ññΟΔΟΣFoo","FOOΟΔΟΣ","ΟΔΟΣbarbar"],"text":""}
+{"source":"$12\\u1\\u","regex":true,"keep":false,"groups":["",""],"text":"21"}
+{"source":"","regex":false,"keep":false,"groups":["barnewBar_FOO_","DbσΣ",null,"1","1",null,""],"text":""}
+{"source":"1_Foo-1","regex":true,"keep":true,"groups":["1_İ1Z𐐨","bar","foobarFOO","FOOZZσ","barfoo","","1a𐐨𐐀ñÑςFoo"],"text":"1_Foo-1"}
+{"source":"foo","regex":true,"keep":true,"groups":["bar","ΟΔΟΣ","x1ßıZß",null,"","foo","eǅ ",null,"","fooFoo","\nıı",""],"text":"foo"}
+{"source":"\\😀\\u","regex":true,"keep":true,"groups":["ς_bar-x-ΟΔΟΣ-","bar","Foo𐐀1","ΟΔΟΣ",null,null,null,"x"],"text":"\\😀"}
+{"source":"foo\\U","regex":true,"keep":false,"groups":["FOO-","FOOFoo","Foo","1"],"text":"foo"}
+{"source":"FOO\\u5Foo\\u","regex":true,"keep":false,"groups":["ÑC你_foo_FOOFOO_","𐐨newBarZǅ","xnewBar","","",null],"text":"FOO5Foo"}
+{"source":"","regex":true,"keep":false,"groups":["eÑ-"],"text":""}
+{"source":"\\lfoo1FOO$00","regex":false,"keep":true,"groups":["newBar-","newBarFOO","foo"],"text":"\\lfoo1FOO$00"}
+{"source":"Dıς-ΟΔΟΣnewBar-1_","regex":true,"keep":false,"groups":["eñ\nC-ÑıCa-newBar-","ΟΔΟΣ","","ıŉ\n𐐨","FOO","İ1aςFoo1","foobar1İ",null,"newBarbar",null,"newBarFOO",null],"text":"Dıς-ΟΔΟΣnewBar-1_"}
+{"source":"$99\\t$ñ5","regex":true,"keep":true,"groups":["_Foofoo-","ıeǅ",null,"ΟΔΟΣbarZ\n","ΟΔΟΣΟΔΟΣ1","1",null,null,"eñCΟΔΟΣ1","FOOFOO","Foo"],"text":"FOOFOO9\t$ñ5"}
+{"source":"x_ŉΣ  -ıZÑ_","regex":true,"keep":false,"groups":["x_","ΟΔΟΣİ 𐐀Dσ😀😀","Foo","😀İǅÑC","",null,null],"text":"x_ŉΣ  -ıZÑ_"}
+{"source":"newBarbarΟΔΟΣ_","regex":false,"keep":false,"groups":["FOO_newBar_"],"text":"newBarbarΟΔΟΣ_"}
+{"source":"\\L$01$10$3","regex":true,"keep":true,"groups":["","","","eßΣσŉİ ßC你b𐐨","newBar","newBar","𐐀 𐐨\nΣ","FOO","foonewBar"],"text":"10eßΣσŉİ ßC你b𐐨"}
+{"source":"\\u\\1\\tfoo\\$\\u","regex":true,"keep":false,"groups":["ıabar-FOO_FOO_","","FOO","xΟΔΟΣ ","xnewBarbar","foo","1CFOO","xfoo","newBarnewBarΟΔΟΣ","ΟΔΟΣxCσb","ΟΔΟΣ","1𐐀ŉ1eD\n"],"text":"\\1\tfoo\\$"}
+{"source":"ΟΔΟΣ_İıCb_","regex":true,"keep":false,"groups":["1_","ǅ\nİ","foox","𐐨ß1😀","eßıΟΔΟΣFoo",null,null,null],"text":"ΟΔΟΣ_İıCb_"}
+{"source":"","regex":true,"keep":true,"groups":["1--1_","ΟΔΟΣFOO1","newBarσ","aΣb1ΟΔΟΣnewBar"],"text":""}
+{"source":"","regex":true,"keep":false,"groups":["1-newBar-ß你İ-","","ΣσñǅFOOfoo","FOOnewBare","newBarDǅÑ"],"text":""}
+{"source":"$01\\\\","regex":false,"keep":false,"groups":["你你-x","FOO","","你e1ς\nfoo",null,"1newBar",null,"1ßDǅD","","newBar","FOOΟΔΟΣfoo","ΟΔΟΣbarbar"],"text":"$01\\\\"}
+{"source":"barFOOx","regex":true,"keep":false,"groups":["1-ǅ-"],"text":"barFOOx"}
+{"source":"1_","regex":false,"keep":true,"groups":["bar-Foo-FOO_","Foo","FOO","你𐐀ς你𐐨Z𐐀FOO","newBar𐐀你","abar",null,null],"text":"1_"}
+{"source":"x-ΟΔΟΣFoo_","regex":true,"keep":false,"groups":["ΟΔΟΣ_ß_foo_","FOOFOO",null,"FOO","1","Foofoo"],"text":"x-ΟΔΟΣFoo_"}
+{"source":"$01\\L$` Dς$00","regex":true,"keep":true,"groups":["","1bar","bar","","","","İCǅeİ","Σ😀ı😀Ñ1𐐨b","𐐨𐐨bD"],"text":"1$` Dς0"}
+{"source":"$0","regex":true,"keep":true,"groups":["","fooσ你1","newBar","1","fooς","barFOO","ς","1ΟΔΟΣİ","","İZe ΟΔΟΣx","foox","barİß1"],"text":""}
+{"source":"$3\\L0","regex":false,"keep":true,"groups":["","",null,"ñDZΣııΟΔΟΣ","barfooFOO","","bar","ñ1e"],"text":"$3\\L0"}
+{"source":"1_1_ß-b你","regex":true,"keep":true,"groups":["newBar-_","","","FOO😀 你","FOObar",null,"foo","foo",null,null],"text":"1_1_ß-B你"}
+{"source":"\\\\Lσ\\u","regex":true,"keep":false,"groups":["","","","1𐐀ßñ","",null,"","","FOOnewBar","FOO 你Σ","ßbar","fooxΟΔΟΣ",""],"text":"\\Lσ"}
+{"source":"\\U\\L$$11FOO","regex":false,"keep":false,"groups":["newBar-1ΟΔΟΣ_","ΟΔΟΣ","ΟΔΟΣ1ŉDñFOO","FOOZa 𐐀bar","1newBar"],"text":"\\U\\L$$11FOO"}
+{"source":"\\0newBar","regex":true,"keep":true,"groups":["Ñ Z1"," ΟΔΟΣnewBar","Zςσ1x",null,"Foo",""],"text":"\\0NEWBAR"}
+{"source":"\\l$ñ","regex":true,"keep":true,"groups":["","ñ","ΟΔΟΣFoo𐐀e","Fooñ\nbar","","foo\nZZD","ΟΔΟΣFOOx","x",""],"text":"$ñ"}
+{"source":"","regex":true,"keep":true,"groups":["","FOOnewBar","","FOOΟΔΟΣ","","bŉ𐐨","ıbar","",""],"text":""}
+{"source":"$3\\L1\\LΟΔΟΣ$`","regex":true,"keep":false,"groups":["1ñZ𐐨-","","FOO","1b1𐐀newBarbar",null,"","1ΟΔΟΣ",null,"","xbarFOO","FOO",null],"text":"1b1𐐀newBarbar1ΟΔΟΣ$`"}
+{"source":"1-","regex":false,"keep":false,"groups":["ΟΔΟΣ_bar- ŉ𐐀ŉ_","ΟΔΟΣbÑCσFOO","Fooσ你ς𐐀ŉ","","FOO","😀ıeÑCσ1","ı\n","bςZ foo","newBarx"],"text":"1-"}
+{"source":"1Foo\\txfooDς𐐀D\\l","regex":true,"keep":true,"groups":["1-Foo","","",null,"",null,"ǅ𐐨",null,"newBarbnewBar",null],"text":"1Foo\txfooDς𐐀D"}
+{"source":"$12fooFoo","regex":true,"keep":false,"groups":["Dσσ𐐀-ß𐐨ñİ-"],"text":"$12fooFoo"}
+{"source":"\\L$`$0FOO$0$01$","regex":true,"keep":true,"groups":["_FOO_","","1","你ςC","newBarΟΔΟΣ","1FooFoo","","İǅςςıŉΣİǅ","bar",null,"1ΟΔΟΣ","xΟΔΟΣ",""],"text":"$`_foo_FOO_FOO__FOO_1$"}
+{"source":"😀Ñ-","regex":true,"keep":true,"groups":["-FOO-Foo-",null,"barxbar","a","","","1Σ"],"text":"😀Ñ-"}
+{"source":"\\\\\\U","regex":true,"keep":true,"groups":["1-","FOOFOO𐐨𐐨σ",null,null,"ǅß𐐀b"],"text":"\\"}
+{"source":"ΟΔΟΣ_","regex":false,"keep":true,"groups":["ΟΔΟΣ-newBar-"],"text":"ΟΔΟΣ_"}
+{"source":"\\l$99$00$$10$x","regex":true,"keep":false,"groups":["ΟΔΟΣΟΔΟΣ-bar_ΟΔΟΣ_",null,"bar"],"text":"$99ΟΔΟΣΟΔΟΣ-bar_ΟΔΟΣ_0$10$x"}
+{"source":"$1$99\\$$0$0","regex":true,"keep":true,"groups":["Ñ-","1CC𐐀ŉı","","ñ𐐨ñnewBarǅ你",null,"newBar1Dς你","ΟΔΟΣ你ñbar","ς",null,null,"ςΣΣbar","foo",null],"text":"1CC𐐀ŉı9\\$Ñ-Ñ-"}
+{"source":"FOO-","regex":false,"keep":false,"groups":["Foo_1_"],"text":"FOO-"}
+{"source":"Foo-FOO","regex":true,"keep":true,"groups":["Foo_foo-Foo","ςCZa","𐐨ß  \nDD","FooςΟΔΟΣ","newBarΣΣŉσa",null,"Foobar","barx","","Dσŉŉbar","","","\nCǅ"],"text":"Foo-FOO"}
+{"source":"","regex":true,"keep":true,"groups":["bar-𐐀\n😀-x_","ñC","","","ǅZ\n你","ßZ","xfoo1","FOO"],"text":""}
+{"source":"1ΟΔΟΣ_1ΟΔΟΣ","regex":true,"keep":false,"groups":["-newBar_bar_","","barFOO","","你11ıİŉ",null,"",""],"text":"1ΟΔΟΣ_1ΟΔΟΣ"}
+{"source":"foo","regex":false,"keep":false,"groups":["","x","newBar","barx","newBar",null,"fooFOO","ßσ𐐨ς","xFOO","","bar","\n\nFOO","FOO1foo"],"text":"foo"}
+{"source":"x\\😀","regex":true,"keep":true,"groups":["FOOC𐐀Ñ_Zb𐐨FOO",""],"text":"X\\😀"}
+{"source":"1_newBar_","regex":false,"keep":false,"groups":["","","ςñZbar","xnewBarΟΔΟΣ","x","\nnewBarFoo","FOO","","newBarFOO",""],"text":"1_newBar_"}
+{"source":"$20","regex":true,"keep":false,"groups":[""],"text":"$20"}
+{"source":"newBarFOO\\\\\\\\","regex":true,"keep":true,"groups":["ŉ\nZ\n","","x",null,"ΟΔΟΣ"],"text":"newBarFOO\\\\"}
+{"source":"","regex":true,"keep":false,"groups":["1_",""],"text":""}
+{"source":"","regex":true,"keep":false,"groups":["ΟΔΟΣ_ΟΔΟΣ_","newBarΟΔΟΣΟΔΟΣ",null,null,"","1ı\nßFOOnewBar","σ 1\n😀","barDaFoo",null],"text":""}
+{"source":"\\n$01","regex":false,"keep":false,"groups":["","foo","ΟΔΟΣςZDa","ΟΔΟΣnewBarx","fooFoo",null,"Foofoofoo","fooFOOnewBar"],"text":"\\n$01"}
+{"source":"","regex":true,"keep":true,"groups":["","foo","FOO1"],"text":""}
+{"source":"\\u5\\x$01","regex":true,"keep":true,"groups":["foo_Ñ𐐨\na_","",null,"","newBar","xΟΔΟΣFoo","","","ΟΔΟΣΟΔΟΣΣ\n",null,null],"text":"5\\xFoo_Ñ𐐨\na_1"}
+{"source":"$`$01\\u\\U","regex":false,"keep":false,"groups":["newBarnewBar-aΣΣİ-bar","Foobar"],"text":"$`$01\\u\\U"}
+{"source":"σ$$","regex":true,"keep":true,"groups":["FOO-Foo-newBar-","Ña𐐨barfoo","newBar","",null,"newBar","","FOO",null,"foofoo"],"text":"Σ$"}
+{"source":"C\\U","regex":true,"keep":false,"groups":["bDσñ_ñς😀ß_","ΟΔΟΣ1","Foobar",null,"","FOO","newBarǅǅ𐐀İ","Foo"],"text":"C"}
+{"source":"$x","regex":true,"keep":false,"groups":["","","foobar",""],"text":"$x"}
+{"source":"$12$0","regex":false,"keep":true,"groups":["bar_","newBar","ǅßeŉ"],"text":"$12$0"}
+{"source":"$ñ","regex":false,"keep":false,"groups":[""],"text":"$ñ"}
+{"source":"\\n$x$011$3","regex":true,"keep":true,"groups":["xFOO_","","FOOx","",null],"text":"\n$xxFOO_11"}
+{"source":"DeñD-","regex":true,"keep":true,"groups":["1_DÑǅbar-","","barFOOFoo","",null],"text":"DeñD-"}
+{"source":"$x$99","regex":true,"keep":false,"groups":["","xbarx","","Z😀σa","e\n",null],"text":"$x$99"}
+{"source":"D","regex":true,"keep":false,"groups":["ZßFOO1-","newBarΣbar",null,"newBar C",null],"text":"D"}
+{"source":"","regex":false,"keep":false,"groups":["","ΟΔΟΣ","foo","aeǅß","FOOnewBar","","😀bD",null,null,""],"text":""}
+{"source":"aDFOOFoo\\0$99ςσ","regex":true,"keep":false,"groups":[""],"text":"aDFOOFoo\\0$99ςσ"}
+{"source":"FOO𐐨Σa\\x","regex":true,"keep":true,"groups":["bar_bar-","xx","newBar","ñbbΣŉ","ΟΔΟΣxfoo","ŉe你","𐐨ǅnewBar1",null,"FOOß","ñDǅ","Z𐐨ŉ",null],"text":"foo𐐨σa\\x"}
+{"source":"$3\\L\\uΟΔΟΣ$00","regex":false,"keep":true,"groups":["","ǅ😀","Foo","newBar",""],"text":"$3\\L\\uΟΔΟΣ$00"}
+{"source":"\nς😀xbar\\Ux","regex":true,"keep":true,"groups":["你aZınewBar_Foo-","Foo","Foobar","newBarx",""],"text":"\nς😀xbarx"}
+{"source":"","regex":true,"keep":false,"groups":["eßσ_bar--eñŉ你_",null,null,"Foo","Foo"],"text":""}
+{"source":"1_FOO-","regex":true,"keep":false,"groups":["Foo-bar-b\na_1-","x1","FOO","xFoobar"],"text":"1_FOO-"}
+{"source":"foo","regex":true,"keep":false,"groups":["Foo-x_",null,"","FOOñ"],"text":"foo"}
+{"source":"x-","regex":true,"keep":true,"groups":["Foo_","","İσab𐐨",null,"newBarfoonewBar","aDñσD",null,"newBar",null],"text":"X-"}
+{"source":"newBar\\n","regex":true,"keep":false,"groups":["foo-bar_ΟΔΟΣ_",""],"text":"newBar\n"}
+{"source":"\\n\\xΟΔΟΣ\\0\\t","regex":false,"keep":true,"groups":["x-𐐀ǅǅ-x-newBar-",null,"","FooFoo","","","\nς𐐀DnewBar"],"text":"\\n\\xΟΔΟΣ\\0\\t"}
+{"source":"\\$$0$1FOO$10","regex":true,"keep":false,"groups":["bar-Db_1",null,"ΟΔΟΣnewBar",null,"FOOßDaΣ𐐀1𐐨ς","","ΟΔΟΣ𐐀ı1𐐀x"],"text":"\\$bar-Db_1FOO0"}
+{"source":"Foo-İ-","regex":true,"keep":true,"groups":["FOO",null,"ΟΔΟΣ","",null],"text":"FOO-İ-"}
+{"source":"$00\\😀","regex":true,"keep":true,"groups":["","","","Foo","\n ŉC","xfooFoo","barFOOC","ΟΔΟΣfoobar","","FooΟΔΟΣ1"],"text":"0\\😀"}
+{"source":"x","regex":true,"keep":true,"groups":["ñ_newBar","foofooFoo"," 😀x","bar\n𐐨İŉ","newBar"],"text":"x"}
+{"source":"\\u\\x𐐀σ\\U$2$2\\l","regex":true,"keep":true,"groups":["Foo_"],"text":"\\x𐐀σ$2$2"}
+{"source":"bar\\t\\$$x","regex":true,"keep":true,"groups":["newBar_你1_bar_"],"text":"bar\t\\$$x"}
+{"source":"$&ZDC\\l\\0$&","regex":true,"keep":false,"groups":["","","x",null,null,"foo",""],"text":"ZDC\\0"}
+{"source":"newBar--","regex":true,"keep":true,"groups":["bar-x-","ΣC你bar","ςΣ\nñΟΔΟΣ"," σÑ",null,"fooς1",""],"text":"newbar--"}
+{"source":"$01$11$10$x$00$10Foo","regex":true,"keep":false,"groups":["newBar_FOO-ΟΔΟΣςD𐐨-",null],"text":"newBar_FOO-ΟΔΟΣςD𐐨-110$xnewBar_FOO-ΟΔΟΣςD𐐨-00Foo"}
+{"source":"","regex":true,"keep":false,"groups":["1_Foo- _",null,"ñŉΟΔΟΣ"],"text":""}
+{"source":"\\\\txbar","regex":false,"keep":false,"groups":["-newBar_","barb你D","ΟΔΟΣ","Foo","","fooe","ñǅ","ςσİÑñ","newBarZıa😀"],"text":"\\\\txbar"}
+{"source":"e𐐀𐐀ñx\\\\\\uFoo😀你ßÑ\\u","regex":true,"keep":false,"groups":["bar_ΟΔΟΣ_😀Ñ𐐨_",null,"😀Cbς","foo"," aDΣÑZ","newBarnewBar1","fooǅŉ","ΟΔΟΣ","ςñǅσe","1","newBar","Foofoo𐐀ı你1","你ñ"],"text":"e𐐀𐐀ñx\\Foo😀你ßÑ"}
+{"source":"\\0","regex":true,"keep":true,"groups":["FOO1eŉ-x_","","ba😀Z","fooς1ǅ","你b𐐀Z1bar","","","newBarbarfoo","ŉÑÑñ","Foo𐐀\n\n"],"text":"\\0"}
+{"source":"\\\\$3","regex":false,"keep":false,"groups":["","ΟΔΟΣß1","",null],"text":"\\\\$3"}
+{"source":"","regex":true,"keep":true,"groups":["1-","foo1","foo","ΟΔΟΣ","e𐐨","ŉΣσC","newBar","","","FOO1","😀barnewBar"],"text":""}
+{"source":"x-FOO ","regex":true,"keep":true,"groups":[" ß-ŉǅ\n_","newBarxFOO","","bb"],"text":"x-fOO "}
+{"source":"\\$\\😀\\\\$`","regex":true,"keep":false,"groups":["σςß1_ŉınewBar-",null,null,""],"text":"\\$\\😀\\$`"}
+{"source":"ı𐐨ǅ$11\\LaZ\n","regex":false,"keep":true,"groups":["",null,"newBar","","𐐨barFoo","1FOO","",null,"σİςŉfoob ","Foox","FooÑ"],"text":"ı𐐨ǅ$11\\LaZ\n"}
+{"source":"ßΣ5\\LFOO0","regex":true,"keep":true,"groups":["\n😀ǅ_Foo-",null,"",null,null,null,""],"text":"ßΣ5FOO0"}
+{"source":"x_\n\nςñFoo_Z𐐨Ñ","regex":true,"keep":true,"groups":["FOO__bar-","fooFoo",""],"text":"X_\n\nςñFoo_z𐐨ñ"}
+{"source":"\\n","regex":false,"keep":false,"groups":["bar-1-e_","CÑ","FOO","barxǅ𐐨11","newBarfoo","","","\nC",null],"text":"\\n"}
+{"source":"x$`","regex":true,"keep":false,"groups":["FOO-"],"text":"x$`"}
+{"source":"ΟΔΟΣ_ŉ😀\n_","regex":true,"keep":true,"groups":["","newBar",""," Σ","xnewBarFoo","foo","newBar",null,null,null],"text":"ΟΔΟΣ_ŉ😀\n_"}
+{"source":"FOO-","regex":true,"keep":true,"groups":["😀ǅßΣ-1-ΟΔΟΣ_Cñb_","","Foo",null,null,"ΣbǅΣÑbar","ΟΔΟΣ","","aCFoonewBar","FOO","newBar","Fooa",null],"text":"FOO-"}
+{"source":"","regex":true,"keep":true,"groups":["ΟΔΟΣ-","foo","Σ你ŉCnewBarFOO","newBarbarFOO",null,"1Foo","barßeΟΔΟΣ","1","1"],"text":""}
+{"source":"Foo\\LFOO","regex":true,"keep":false,"groups":["😀σñ你ß𐐨𐐨-1_","fooFOO1","İZǅİnewBarFOO",null,"foonewBar","bar",null,"bar",null,"ΟΔΟΣ11","σ𐐨ς",null,"Foo"],"text":"FooFOO"}
+{"source":"fooñ ΣŉÑςx$$1","regex":true,"keep":false,"groups":[""],"text":"fooñ ΣŉÑςx$1"}
+{"source":"","regex":false,"keep":true,"groups":["","newBarxbar","FOOFoo"],"text":""}
+{"source":"","regex":true,"keep":true,"groups":["","foo","",null,"foobarΟΔΟΣ"],"text":""}
+{"source":"FOOFoobar-ŉ","regex":true,"keep":true,"groups":["1-ß Z_İ_","Foo",null,"","İD你bΟΔΟΣ","","barFoo","","FOO",null],"text":"FOOFOOBAR-ŉ"}
+{"source":"$01$1ŉ$&5\\L","regex":true,"keep":true,"groups":["newBar-FOO_\nΣ-Foo","FooÑDςex",null,"1","","😀𐐀foox",null,"","ΟΔΟΣ","Z"],"text":"newBar-FOO_\nΣ-Foo1FooÑDςexŉnewBar-FOO_\nΣ-Foo5"}
+{"source":"bar_D1_ΟΔΟΣ-","regex":true,"keep":true,"groups":["FOO-x𐐨𐐀ñΣ-"],"text":"Bar_D1_ΟΔΟΣ-"}
+{"source":"","regex":false,"keep":false,"groups":["FOOx-Foo--","","İ你","FooFoo","","𐐀\nZxbar","xnewBarbar","","1foo","😀","barx",""],"text":""}
+{"source":"","regex":true,"keep":true,"groups":["","ΟΔΟΣfoo","","","İ𐐨Ñ😀Σ你😀D","Foo","bar你𐐀Za",null],"text":""}
+{"source":"FOO0\\n$01\\U$1$12","regex":false,"keep":false,"groups":["FOO-","newBarFooFOO","1"],"text":"FOO0\\n$01\\U$1$12"}
+{"source":"fooΟΔΟΣ1$\\l","regex":true,"keep":false,"groups":["","",null,"11İ",null,"1Foo",null],"text":"fooΟΔΟΣ1$\\l"}
+{"source":"-x_FOO-","regex":false,"keep":true,"groups":["","ZñıFOO","","FOO","FOObar"],"text":"-x_FOO-"}
+{"source":"\\t","regex":false,"keep":false,"groups":["x-FOO-Foo-","FOOFoo","FOOŉC","","",null,"FOO","ß𐐀Ñßßbar"],"text":"\\t"}
+{"source":"xΟΔΟΣ$3$3bar","regex":false,"keep":false,"groups":["","bar",null,"",""],"text":"xΟΔΟΣ$3$3bar"}
+{"source":"Foo-","regex":true,"keep":true,"groups":["bar-newBar𐐨eǅ",null,"",null,"ıaC1bar","bar","newBarnewBarnewBar"],"text":"foo-"}
+{"source":"","regex":false,"keep":false,"groups":["FOO_","","ΟΔΟΣ","bar","","FOO","bar","","Σς"],"text":""}
+{"source":"$12Σb","regex":true,"keep":false,"groups":["xFoofoo-bar-","","foo"],"text":"2Σb"}
+{"source":"5\\U\\u$00","regex":true,"keep":false,"groups":["","bar",null,"",null,"ΟΔΟΣ","enewBar"],"text":"50"}
+{"source":"","regex":true,"keep":true,"groups":["foo-",null],"text":""}
+{"source":"\\U\\t\\u$","regex":true,"keep":false,"groups":["","newBarbarfoo","De","","barFoox","ΟΔΟΣ","xC你ß ΟΔΟΣ",null],"text":"\t$"}
+{"source":"x_newBar_ΟΔΟΣ_😀-","regex":true,"keep":true,"groups":["𐐀-",null,null,"1ıññfoo","foofoonewBar"],"text":"X_NEWBAR_ΟΔΟΣ_😀-"}
+{"source":"$11$2$00$\\U$ñ","regex":true,"keep":false,"groups":["1_1_","DñeΟΔΟΣnewBar",null,"","1","barFOO","bar1foo",null],"text":"DñeΟΔΟΣnewBar11_1_0$\\U$ñ"}
+{"source":"\\\\\\$\\0","regex":true,"keep":true,"groups":["1-newBar-","barσbar",null],"text":"\\\\$\\0"}
+{"source":"\\UΟΔΟΣFoox\\L\\0$`","regex":false,"keep":true,"groups":["1---foo-","FOO"],"text":"\\uοδοσfoox\\l\\0$`"}
+{"source":"$&1","regex":true,"keep":false,"groups":["ßİ你ß","FOOFoonewBar","ΟΔΟΣς","ΟΔΟΣ 𐐀","ŉÑC",null,"Foox1ß"],"text":"ßİ你ß1"}
+{"source":"Σß-Foo_ΟΔΟΣ-","regex":false,"keep":true,"groups":["","",null,"Foo1","fooΣ","1","a😀Db","bÑ 1foo",null,"newBar","Foo","xaCßß",null],"text":"Σß-Foo_ΟΔΟΣ-"}
+{"source":"","regex":true,"keep":false,"groups":["FOO_foo_ 你eZ",null,"ΟΔΟΣ","İß Z","1"],"text":""}
+{"source":"newBarx$&𐐀ςσ1ς\n$x","regex":true,"keep":false,"groups":["𐐀你_",null,"FOO"],"text":"newBarx𐐀你_𐐀ςσ1ς\n$x"}
+{"source":"1FOO-σΣ_bar_","regex":true,"keep":true,"groups":["D1_Dfoo1-"],"text":"1FOO-σΣ_bar_"}
+{"source":"ŉ\\U$1\\","regex":true,"keep":true,"groups":["1_ıİŉ_newBar_"],"text":"ŉ$1\\"}
+{"source":"\\l\\U$3$01ß𐐀Z1\\0\\l","regex":true,"keep":false,"groups":["","ΟΔΟΣ",null,"1ǅ","\n你bnewBar","ςFOO",null,"11",null,"xΣ ñ","xbar","σ𐐨FOOnewBar","1"],"text":"1Ǆ1ß𐐀Z1\\0"}
+{"source":"Foo_","regex":true,"keep":true,"groups":["😀😀𐐀_","newBar","","Foo","","C𐐨Σς",null,"1","","Foo","Foo"],"text":"FOO_"}
+{"source":"-","regex":true,"keep":false,"groups":["bar_","11Foo","你ǅbar","newBar",null,null,"ς𐐨bar","","σ你\nΟΔΟΣ",null,"","ΟΔΟΣfoonewBar","foo"],"text":"-"}
+{"source":"x-newBar_bar-𐐀_","regex":true,"keep":false,"groups":["newBar_","1Foox",null,null,null,"xfoo","","1","fooFOO"],"text":"x-newBar_bar-𐐀_"}
+{"source":"x_","regex":true,"keep":false,"groups":["1b\nCßDŉ_bar-",null,null],"text":"x_"}
+{"source":"$01\\t","regex":true,"keep":true,"groups":["foo-","barx","1FOOnewBar","","newBar","","","Foox"],"text":"foo-1\t"}
+{"source":"\\lx","regex":false,"keep":false,"groups":["İ-foo_",null,"bǅ你","","foonewBarx","","Cǅ","ǅΟΔΟΣZ",null,"barFoobar"],"text":"\\lx"}
+{"source":"İς𐐀𐐀1𐐀$00$$$`$x","regex":true,"keep":true,"groups":["ñİ-",null,"bar","1","","ΟΔΟΣΣ Foo","ΟΔΟΣxx","","barnewBar","ßnewBarx","",null,null],"text":"İς𐐀𐐀1𐐀ñİ-0$$`$x"}
+{"source":"\\l\\U","regex":true,"keep":false,"groups":["ñ𐐨","","","ΟΔΟΣ"],"text":""}
+{"source":"bar-","regex":true,"keep":false,"groups":["𐐨Ñς_ΟΔΟΣ","fooFOO"],"text":"bar-"}
+{"source":"1__","regex":true,"keep":true,"groups":["İσ ς_1_FOO_","bCÑ","x",null,"ΟΔΟΣΟΔΟΣ",null,"C你","","",""],"text":"1__"}
+{"source":"\\L\\\\\\x","regex":true,"keep":false,"groups":["FOO_FOO_newBar_ß\n1Z-","newBar","😀","𐐀Cb",""],"text":"\\\\x"}
+{"source":"$11foo","regex":true,"keep":false,"groups":["Zx_","bar","a你ǅfoo","ıςanewBarnewBar","",null,"bar",null,""],"text":"bar1foo"}
+{"source":"1-1-","regex":true,"keep":true,"groups":["x-foo_","",null,"1newBarZΣσ"],"text":"1-1-"}
+{"source":"Foo-1x","regex":true,"keep":true,"groups":[""," σZbD","FOO","FOOİañbar","Foo","Foo𐐨bar",""],"text":"Foo-1x"}
+{"source":"$11\\L$2Foo$&b1\n𐐀$`","regex":false,"keep":false,"groups":["Σ你ŉbar-","FOObar","1foofoo","","1FOO","Ñ𐐨𐐀ŉ","newBarnewBar"],"text":"$11\\L$2Foo$&b1\n𐐀$`"}
+{"source":"$11$xx","regex":true,"keep":true,"groups":["1-x_","1ñ Σ","FooΟΔΟΣx",null,null,"","newBar","",null,"bar1",null],"text":"1ñ Σ1$xx"}
+{"source":"","regex":true,"keep":true,"groups":["_Foobar-"," ı",null],"text":""}
+{"source":"\\U\\tfoo\\\\\\l","regex":false,"keep":false,"groups":["ǅÑ-x_x_","Foo","ςςñnewBar"],"text":"\\U\\tfoo\\\\\\l"}
+{"source":"eDı$11$x1","regex":true,"keep":true,"groups":["ΟΔΟΣ_bar_"],"text":"eDı$11$x1"}
+{"source":"fooZ😀\\L\\n","regex":true,"keep":true,"groups":["FOO_ΟΔΟΣDσ\n_","newBar","Ñ","foo","FOObar😀ıǅσ",null,"x1你你a","İ𐐨ŉıx你",null,"","xfoo","Foo","ΟΔΟΣ"],"text":"FooZ😀\n"}
+{"source":"fooFOO_x-x","regex":true,"keep":false,"groups":["FOO-a你σ-","xD1ΣFOO","",null,"Cǅa","",""],"text":"fooFOO_x-x"}
+{"source":" ŉǅ_ıbC1_1-bar_","regex":false,"keep":false,"groups":["aıΣ_İǅ_Foo-1_","FoonewBar","","FOO","ΟΔΟΣFOO","ΟΔΟΣCΟΔΟΣ","bFOO","1\nςÑß"],"text":" ŉǅ_ıbC1_1-bar_"}
+{"source":"1你Dŉ_1_bar_你你_","regex":true,"keep":false,"groups":["bar_ςǅ","Zσ😀 1","newBar","😀ΣÑ",null,"FOO","",null,"ıı1newBarx","aǅ"],"text":"1你Dŉ_1_bar_你你_"}
+{"source":"-1ßΣFOO_Foo","regex":false,"keep":false,"groups":["bar_FOO-",null,"x1ΟΔΟΣ","xÑ","aDnewBar",null,"ΟΔΟΣfoo","","","Foobar"],"text":"-1ßΣFOO_Foo"}
+{"source":"\\0","regex":true,"keep":true,"groups":["x-newBar_newBar-","1你aΣ",null,"newBarÑ1𐐀ŉ","𐐨Z😀İnewBarFoo","newBarΟΔΟΣ","","😀你𐐀𐐨Zbar"],"text":"\\0"}
+{"source":"\\$","regex":true,"keep":true,"groups":["Foo_","FOOfoo","","","bar",null,null,""],"text":"\\$"}
+{"source":"$10$$0$01\\lnewBar$2","regex":true,"keep":true,"groups":["1_ΟΔΟΣ_"],"text":"$10$01_ΟΔΟΣ_1newBar$2"}
+{"source":"1-ñ你-foo_","regex":true,"keep":true,"groups":["ΟΔΟΣ_","newBarİeFOO"],"text":"1-Ñ你-FOO_"}
+{"source":"$x\\x\\x\\Lfoobar","regex":true,"keep":false,"groups":["FOO_","ΟΔΟΣ","Foo e𐐨","1añŉD",null,"ß",null,"barÑ𐐨a😀","ŉǅeafoo","newBarnewBarFoo",""],"text":"$x\\x\\xfoobar"}
+{"source":"\\t\\L\\L","regex":true,"keep":true,"groups":["","",null,"","bar",null,"ΟΔΟΣñ","𐐀ß𐐨Dfoo","",""],"text":"\t"}
+{"source":"ß-x_newBar","regex":true,"keep":false,"groups":["你σŉ-1_","","𐐀ña","FOOxnewBar",null,"x","bar1Σ😀ß",""],"text":"ß-x_newBar"}
+{"source":"x-","regex":false,"keep":true,"groups":["",null,"1","newBarnewBar",null,"\nıZeC","1"],"text":"x-"}
+{"source":"$01FOOFoo","regex":true,"keep":true,"groups":["foo_FOOa-foo_","ΟΔΟΣ","","FoofooZ"],"text":"foo_FOOa-foo_1FOOFoo"}
+{"source":"$12$30$","regex":true,"keep":false,"groups":["x-x-Foo_newBar_","","newBar","Foo","newBarσa1ŉ","newBarǅ",null,"","σ你ŉfoo",null,"x","barFOO","1ŉ"],"text":"1ŉFoo0$"}
+{"source":"bD𐐨foo","regex":true,"keep":false,"groups":["bar-ÑΣ_",""],"text":"bD𐐨foo"}
+{"source":"ΟΔΟΣ_FOO_FOO-Foo_","regex":false,"keep":false,"groups":["ΟΔΟΣ","𐐀eςŉ","","newBarFoonewBar","ba你σbarx","",""],"text":"ΟΔΟΣ_FOO_FOO-Foo_"}
+{"source":"FOO_ΣÑZß_","regex":true,"keep":false,"groups":["Foo-","1Σı","ΟΔΟΣ","1","ǅFOO","𐐨𐐨ŉbx",""],"text":"FOO_ΣÑZß_"}
+{"source":"\\05𐐀1$3\\😀","regex":true,"keep":false,"groups":["𐐀Σ ß-ñ-Ñ","x1",null,"1","","ςa","",""],"text":"\\05𐐀11\\😀"}
+{"source":"barbar-newBar_1","regex":true,"keep":true,"groups":["foo_","İ\n","","","σςDΟΔΟΣ"],"text":"barbar-newbar_1"}
+{"source":"\nCςς$11𐐀𐐨\n\\uǅΣǅς","regex":true,"keep":true,"groups":["a😀Σǅ_FOO-𐐨C-","ΟΔΟΣDİ𐐨","你ıΣnewBar",null,"bar1","𐐀𐐀D",null],"text":"\nCςςΟΔΟΣDİ𐐨1𐐀𐐨\nǅΣǅς"}
+{"source":"e_1-ǅb","regex":true,"keep":true,"groups":["FOO_ΟΔΟΣ_1_",null,null,"FOO","Σbar","",null,"1newBar","",null,"FOOFOO"],"text":"E_1-ǄB"}
+{"source":"\\x1$2Ñ\n\\U\\","regex":false,"keep":false,"groups":["FOO-","x","𐐨1","FOO","bar","FOO",null,"newBarFoo"],"text":"\\x1$2Ñ\n\\U\\"}
+{"source":"foo$`50$12","regex":true,"keep":true,"groups":["x-FOO-ñC_","FOO"," ǅΣx","barfooΟΔΟΣ","Foo","Foo",null,"ς1ΟΔΟΣ","foo",null],"text":"foo$`50FOO2"}
+{"source":"$2$`foo$11newBar","regex":true,"keep":true,"groups":["1_Foo-_","bar\na foo",null,"newBarDÑı","newBar",null],"text":"$`foobar\na foo1newBar"}
+{"source":"ΟΔΟΣ-σñ😀-_","regex":false,"keep":false,"groups":["1","",null,"","𐐨Ñς𐐨bar1ŉ","Fooσǅß","foo",null,"1","x",null,null],"text":"ΟΔΟΣ-σñ😀-_"}
+{"source":"$`$ñ","regex":true,"keep":false,"groups":["","barx","Ñßbar"],"text":"$`$ñ"}
+{"source":"$01\\lΟΔΟΣ$3$","regex":true,"keep":false,"groups":["ΟΔΟΣς","FOO1","1ı😀CǅΟΔΟΣ"],"text":"ΟΔΟΣς1ΟΔΟΣ$3$"}
+{"source":"Zŉ-","regex":false,"keep":true,"groups":["1newBar_1-","x1","xFoobar",null,"newBarxnewBar","ΟΔΟΣ1ebar","","ǅZaD",null],"text":"Zŉ-"}
+{"source":"$3$3\\l1","regex":true,"keep":true,"groups":["b_FOO-newBar-x-","","1fooFOO","","","ΟΔΟΣ","foo"],"text":"1"}
+{"source":"bar-foo-ΟΔΟΣ_","regex":true,"keep":false,"groups":["bar-ŉ😀-FOO-ŉ-","newBar","","barfoofoo","FOObar","","aΣb","xFOOΟΔΟΣ","",null,"foofoo1"],"text":"bar-foo-ΟΔΟΣ_"}
+{"source":"Foo-","regex":true,"keep":true,"groups":["İ-foo_\n𐐀ΣCİ-",null,"","FOOnewBarnewBar","bar e\na","𐐨σ😀Σŉ","xbarx"],"text":"Foo-"}
+{"source":"$ñ\\U\\l\\x\\0$12","regex":false,"keep":true,"groups":["","foofoofoo"],"text":"$ñ\\U\\l\\x\\0$12"}
+{"source":"","regex":false,"keep":true,"groups":["1b1","x","FOO","xFOO","bar","ǅDǅÑnewBarFOO",null],"text":""}
+{"source":"newBar_ςZZ_FOO-","regex":false,"keep":true,"groups":["bar-Foo_","FOOx","","","\nZZ你foo1","\nCebarΟΔΟΣ",null,null,"","x","1FOOnewBar","1"],"text":"newbar_ςzz_foo-"}
+{"source":"barbar-İßσñ","regex":true,"keep":true,"groups":["-","","Z𐐨ςÑ"],"text":"barbar-İßσñ"}
+{"source":"Foo-","regex":false,"keep":true,"groups":["","newBar","","",""],"text":"Foo-"}
+{"source":"\\$$$\\LFOO\\l$10","regex":true,"keep":false,"groups":["ΟΔΟΣ_ΟΔΟΣnewBar-newBar-","",""],"text":"\\$$FOO0"}
+{"source":"$&ΟΔΟΣ\\0\\u\\lFoo","regex":true,"keep":true,"groups":["1_Foo-","Foo",null,"Foofoox"],"text":"1_Foo-ΟΔΟΣ\\0Foo"}
+{"source":"a","regex":false,"keep":true,"groups":["",null,"1Σaeŉ","ñ1x",null],"text":"a"}
+{"source":"\\Lx1𐐨 ","regex":false,"keep":false,"groups":["bÑCb-","","bar",null,"ŉnewBar","foo"],"text":"\\Lx1𐐨 "}
+{"source":"\\\\$ñ5$0","regex":true,"keep":false,"groups":["FOO_","newBarC","x𐐨C1","σÑΣßǅ😀CΟΔΟΣ","x𐐨","aÑnewBar",null,"",null],"text":"\\$ñ5FOO_"}
+{"source":"barŉ\nnewBar\\x\\U$$","regex":true,"keep":true,"groups":["xfoo-","bñΟΔΟΣ"],"text":"barŉ\nnewbar\\x$"}
+{"source":"newBarCÑΣ _","regex":false,"keep":false,"groups":["1_",null,"","x 𐐀","x","ΟΔΟΣΟΔΟΣ"],"text":"newBarCÑΣ _"}
+{"source":"\\$100\\l$01","regex":true,"keep":false,"groups":["e1-1-"],"text":"\\$100e1-1-1"}
+{"source":"-","regex":true,"keep":true,"groups":["ς 1Cbar--","","11","FooFoo","","FOO"],"text":"-"}
+{"source":"\\L$ñΟΔΟΣ","regex":false,"keep":false,"groups":["1😀 _","","","","","Foo",null,"e\n","FOOfoo"],"text":"\\L$ñΟΔΟΣ"}
+{"source":"$11Foo$10$0","regex":true,"keep":false,"groups":["","b","","","xxΟΔΟΣ","newBarnewBarFoo"],"text":"b1Foob0"}
+{"source":"","regex":false,"keep":false,"groups":["newBar-",null,"","ıbarFOO","","x","😀CıZς","fooFoo","xnewBar","","1Fooİ𐐀",null],"text":""}
+{"source":"1_ı𐐀-","regex":false,"keep":true,"groups":["newBar-newBar_Foo-foo",null,""],"text":"1_I𐐀-"}
+{"source":"\\L\\U0$11","regex":true,"keep":true,"groups":["𐐨你b- ","ŉ😀𐐀foo","",null,"ǅ𐐀ßςnewBar",null,"","","foofoox"],"text":"0ŉ😀𐐀foo1"}
+{"source":"bar$01newBar\\L\\l$01bar","regex":true,"keep":true,"groups":["foo_Foo","foobarΟΔΟΣ","","bZ𐐨","Foo",null,"DanewBar","Foofoo"],"text":"barfoo_Foo1newBarfoo_foo1bar"}
+{"source":"","regex":true,"keep":false,"groups":["ß_","Foo",null,"","",null,null,"𐐨 ","ßZ你1σ𐐨"],"text":""}
+{"source":"fooFoo-","regex":true,"keep":false,"groups":["1-","11foo","","11你","𐐀ς𐐀C","","ß"],"text":"fooFoo-"}
+{"source":"","regex":false,"keep":false,"groups":["Foo-newBar-","foo"," ßD\nnewBarςaÑ1","Foo","",null,"FOO"],"text":""}
+{"source":"","regex":false,"keep":false,"groups":["ΟΔΟΣ-",null,"bı你foo"],"text":""}
+{"source":"","regex":true,"keep":false,"groups":["","你ǅ𐐀",null,"𐐀ñFOOΟΔΟΣ","ñÑÑ1"],"text":""}
+{"source":"\\LFOOfoo","regex":true,"keep":true,"groups":["Cea-ŉ\n_bar-newBar-","FOO11","ŉŉ",null,null,"FOO","1"],"text":"FOOfoo"}
+{"source":"$99\\uσß Z\\L$$\\t$&","regex":true,"keep":false,"groups":["11ñ_FOO-Σße_ΣaÑ_","1foo",null," FOOσİe ","1bar"],"text":"$99σß Z$\t11ñ_foo-σße_σañ_"}
+{"source":"","regex":true,"keep":false,"groups":["newBar-İaǅ-aax-","","bar",null,"","","",""],"text":""}
+{"source":"x_FOO_","regex":true,"keep":false,"groups":["","x","","Ñ"],"text":"x_FOO_"}
+{"source":"$2$00\\L\\Lx","regex":true,"keep":false,"groups":["foo-",null,"1Foo1","ΟΔΟΣ","\n1C\nǅe","ΟΔΟΣFOO",null,"σ𐐨"],"text":"1Foo1foo-0x"}
+{"source":"ǅabar\\l\\LaC$01","regex":true,"keep":false,"groups":["Foo-newBar-x-ıİ_","newBarnewBarx","ΟΔΟΣFoonewBar",null,"ñ","İ\nñ你","FOOFOOΣßC",null,"DbZ𐐨"],"text":"ǅabaraCfoo-newbar-x-ıi̇_1"}
+{"source":"$\\\\$1$&","regex":true,"keep":true,"groups":["","Foo","ß","ı"],"text":"$\\\\$1"}
+{"source":"\\x$2\\L\\😀1\\5","regex":false,"keep":false,"groups":["x-newBar-","","",null],"text":"\\x$2\\L\\😀1\\5"}
+{"source":"1-FOO_Zı你İ-","regex":true,"keep":true,"groups":["Ñ-Foo","D","ΟΔΟΣǅ","ΟΔΟΣfoo",null,"foo","x","","ΟΔΟΣ",null,"FOOFoox"],"text":"1-FOO_Zı你İ-"}
+{"source":"","regex":true,"keep":false,"groups":["_x_𐐀C😀ŉ_","İ😀 "],"text":""}
+{"source":"\\x\\😀\\0","regex":true,"keep":true,"groups":["1-FOO-Foo_ñ𐐨1ς-","1","İe😀barnewBar"],"text":"\\x\\😀\\0"}
+{"source":"","regex":true,"keep":true,"groups":["","1","𐐀𐐨a\n",null,"","newBarfoo","𐐨ßZ","ΟΔΟΣ","","","","","FOOΣİİFOO"],"text":""}
+{"source":"\\LnewBar$1\\LFOOfoo","regex":true,"keep":false,"groups":["ΟΔΟΣ\n-"],"text":"newBar$1FOOfoo"}
+{"source":"","regex":true,"keep":false,"groups":["Ñ𐐀Z😀_","1σ",null,null,"Fooς","x","","\n","xFoo",null],"text":""}
+{"source":"\n_Z𐐀e-","regex":false,"keep":false,"groups":["","Foo","bar",null,"foo","","Fooxx","","","1e𐐨Ñ1D",null,"ΟΔΟΣ","1ΟΔΟΣnewBar"],"text":"\n_Z𐐀e-"}
+{"source":"ßFoo_ñe😀𐐀FOO","regex":true,"keep":false,"groups":["Σ-ñ_","foo1","","İ𐐨foo","σ𐐀ς FOO\n","fooΟΔΟΣ","bñÑ\n",null,"ΟΔΟΣ","İDfoo"],"text":"ßFoo_ñe😀𐐀FOO"}
+{"source":"$1$12\\t5\\U","regex":true,"keep":true,"groups":["foo-ΟΔΟΣ_1-a😀𐐨😀-","",null,"aZ𐐀Ñ1e😀你C","C𐐨ŉ","FooFoox",null,"FOO"],"text":"2\t5"}
+{"source":"1","regex":true,"keep":true,"groups":["-1ı_bar","xΟΔΟΣΟΔΟΣ","xnewBar","ΣaÑς",null,"xnewBar","","xFoo"],"text":"1"}
+{"source":"ǅñÑ\n_x_σ_ßÑ1_","regex":true,"keep":false,"groups":["foo_FOO_1_",null,null,"FOO\n"],"text":"ǅñÑ\n_x_σ_ßÑ1_"}
+{"source":"","regex":true,"keep":true,"groups":["a𐐀aǅ-Cı-Foo_1-",null,null,null,"ΟΔΟΣ1x",null,"FOO",""],"text":""}
+{"source":"","regex":false,"keep":false,"groups":["","1barCCZZ","",null],"text":""}
+{"source":"Foo","regex":true,"keep":true,"groups":["","","1","x","barΟΔΟΣ",null,"","FoobarnewBar","1newBarfoo","Foo","newBar","",null],"text":"Foo"}
+{"source":"\\$$x\\L\\t","regex":true,"keep":false,"groups":["𐐀\nσİ-ÑÑ1-","FooFooFoo","","ΟΔΟΣ","𐐀","FOOΟΔΟΣ","Foo","ΟΔΟΣfoo","xfoo","x"],"text":"\\$$x\t"}
+{"source":"𐐨ΣÑǅx$2\\l\\L","regex":true,"keep":true,"groups":["",null,"","xFOOZ",null,null,null,"x eσ",null,null,"ςǅ xßıZ",""],"text":"𐐨ΣÑǅx"}
+{"source":"\\l\\$01x\\x\\L$3","regex":true,"keep":false,"groups":["newBar_1foo-FOO","FOO","fooÑeÑñ",null,"FooFoo"],"text":"\\$01x\\x"}
+{"source":"$00bar\\$1","regex":true,"keep":false,"groups":["你e_xǅİŉ_FOO-","你ΟΔΟΣ"],"text":"你e_xǅİŉ_FOO-0bar\\$1"}
+{"source":"bar-1_","regex":true,"keep":true,"groups":["","FOOfoo","1","Σbar","","x1","1","ÑDÑbar","ΟΔΟΣǅ","1FOOŉ","ΟΔΟΣx𐐀Σ","D😀CFOO"],"text":"bar-1_"}
+{"source":"$&\\😀$$12","regex":false,"keep":false,"groups":["ΟΔΟΣ_bar-foo_","FOO","FOO1",""],"text":"$&\\😀$$12"}
+{"source":"ΟΔΟΣFOO\\tFoo\\t\\L","regex":true,"keep":false,"groups":["C-1-newBar-x-","xfoo","","𐐀C\nFoo"],"text":"ΟΔΟΣFOO\tFoo\t"}
+{"source":"$xße$12","regex":false,"keep":false,"groups":["","\n ","xfoo","İbC你FOOFoo","FOO","ΟΔΟΣΟΔΟΣ","ZnewBar",null,"","FOO","x","bar1",null],"text":"$xße$12"}
+{"source":"$10\\u$&\\u","regex":false,"keep":true,"groups":["Foox_1-","x𐐨ŉ😀😀ΟΔΟΣ","Foo你1ñ\nbar","FOO1",null,"barFOO","ΟΔΟΣbar",null,"newBarDD"],"text":"$10\\u$&\\u"}
+{"source":"Foo-你b𐐨𐐨-你b𐐨_","regex":true,"keep":true,"groups":["ZZb_x-Foobar_","Foo","FOOx","e DbnewBarbar",null,"𐐀𐐀"],"text":"Foo-你b𐐨𐐨-你b𐐨_"}
+{"source":"\\tΟΔΟΣnewBarFOO\\x\\\\bar","regex":true,"keep":true,"groups":["newBar-bar_x","newBar","ŉZFoo","ΟΔΟΣ","𐐨\nΟΔΟΣıÑe","newBarxfoo"],"text":"\tΟΔΟΣnewBarFOO\\x\\bar"}
+{"source":"bar$x\\\\0$10\\\\x","regex":true,"keep":true,"groups":["foo-fooΟΔΟΣnewBar-","newBar1x","","","Foo","ZÑ","ÑnewBar"],"text":"bar$x\\0newBar1x0\\x"}
+{"source":"","regex":true,"keep":false,"groups":["foo-","xnewBarx","Foo",null,"","","Foo"],"text":""}
+{"source":"","regex":true,"keep":true,"groups":["foo_","你FOO","FooΟΔΟΣ",null,"","foobarbar","İ1Z","ςañ ςC","1","Σß","xnewBar","foofoo","FOO"],"text":""}
+{"source":"ΟΔΟΣ-bar-FOO_","regex":false,"keep":false,"groups":["newBar__1-foo","","","barFOO","xfooΣD😀","FOOFoo","1foo","",""],"text":"ΟΔΟΣ-bar-FOO_"}
+{"source":"\\","regex":true,"keep":false,"groups":["1-1-bar","","","barFoox","fooFOO","FooΟΔΟΣ","𐐨你bar",null,"ΟΔΟΣfooFOO",null],"text":"\\"}
+{"source":"Foo-𐐀你_","regex":false,"keep":true,"groups":["","","ıFooΟΔΟΣ","fooǅŉÑZ1","FOO1","","İ","ΟΔΟΣ","ΟΔΟΣ","",null],"text":"Foo-𐐀你_"}
+{"source":"\\l$01\\$\\$$1\\U","regex":true,"keep":true,"groups":["FOO_Foo_𐐀ßD𐐨","1","𐐀ıΟΔΟΣ","xnewBar","","newBarfooİςZ","xnewBar𐐨",null," ñǅñ1",null,"","","xCDCΣ"],"text":"fOO_Foo_𐐀ßD𐐨1\\$\\$1"}
+{"source":"ΟΔΟΣZΣŉ\\lbar1\\n","regex":false,"keep":false,"groups":["ı_ΟΔΟΣ","ΟΔΟΣİ","Foobar","FOO你İ😀"],"text":"ΟΔΟΣZΣŉ\\lbar1\\n"}
+{"source":"𐐀CßbnewBar5Foo","regex":true,"keep":true,"groups":["1FOO-x-","Cςıσ","","barΟΔΟΣFoo","1ñ1你1","\nDe","ΟΔΟΣx",null,null,"",""],"text":"𐐀CßbnewBar5Foo"}
+{"source":"x","regex":false,"keep":true,"groups":["","😀Dσ\naeFoo","foox","","İeb\n","1FOO","\n😀","newBarFOO","",null,""],"text":"x"}
+{"source":"foo","regex":false,"keep":true,"groups":["-newBar_",""],"text":"foo"}
+{"source":"foo-ΟΔΟΣFoo","regex":true,"keep":true,"groups":["","newBare1x","barΟΔΟΣ","ΣÑ",null,null,"x",null,"ΟΔΟΣΟΔΟΣ"],"text":"foo-ΟΔΟΣFoo"}
+{"source":"x\\l","regex":true,"keep":true,"groups":["İς-foo-x_Foo",null,"","FOOFOO",null,"FooFOOFoo",null,"barnewBar","aσǅ1ı😀Zİ"],"text":"X"}
+{"source":"😀C\\lFOOΟΔΟΣ\\Lfoo\\n","regex":true,"keep":false,"groups":["Foo-FOO-Foo-Σ你Ce-","","barx","","",null,"","ßñD",null,"FOOFoo"],"text":"😀CFOOΟΔΟΣfoo\n"}
+{"source":"x\\L\\0FooFOO\n$10","regex":true,"keep":false,"groups":["",null,""],"text":"x\\0FooFOO\n0"}
+{"source":"","regex":true,"keep":false,"groups":["FOO-FOO_😀\nσ_x_","","","1foobıñŉ",null,"newBarFOO","FOOı😀😀ñ",null,"ΟΔΟΣñCςC1",null,null,"eςÑenewBar"],"text":""}
+{"source":"D1Cñ_İŉ_-","regex":true,"keep":false,"groups":["x_1-","","11","1DFOO",null,null],"text":"D1Cñ_İŉ_-"}
+{"source":"1-_","regex":true,"keep":true,"groups":["FOO_ΟΔΟΣ-",null,"\n😀ς","1FOO","DeΣΣ","ΟΔΟΣxfoo","","","Foo\nǅfoo"],"text":"1-_"}
+{"source":"ΣσÑaß\\L0\\leb","regex":true,"keep":false,"groups":["","Foo1Cǅ😀FOO","1ßǅ1","Foofooςǅ😀"],"text":"ΣσÑaß0eb"}
+{"source":"\\0ΟΔΟΣ\\u\\u$&foo$11","regex":true,"keep":false,"groups":["ŉ你D_","","","1fooCß\n","ıİxfoo","","x","newBarbarFOO","x"],"text":"\\0ΟΔΟΣʼN你D_foo1"}
+{"source":"","regex":true,"keep":true,"groups":["bar-𐐨-","xσİ ","newBarx","newBar","",null,"ΟΔΟΣ","𐐨İıFoo","fooǅ","1","bar"],"text":""}
+{"source":"$11\\😀1\\t","regex":false,"keep":false,"groups":["bar_newBar-","ΟΔΟΣ","x","","1Zß𐐀\n","FooFOO","newBar","11","","x","𐐨ŉ","Z😀ς","xx"],"text":"$11\\😀1\\t"}
+{"source":"","regex":true,"keep":false,"groups":["bar-ςß1ı_Ñ_Σ eD","","x11ςZ","","CaΣb😀😀C","FOO1","x","bar1x","barxΟΔΟΣ","𐐨😀aZ1","","","barbare"],"text":""}
+{"source":"newBar$ñbar","regex":false,"keep":true,"groups":["你-Foo_σŉ_","ıZa𐐀","Foo",null,null,"𐐨ß😀𐐨x1",null,"","1FOOFOO"],"text":"newBar$ñbar"}
+{"source":"","regex":false,"keep":true,"groups":["",null,"FoonewBar",null,null,"","ΟΔΟΣx","ςfoonewBar","ŉσnewBar",null],"text":""}
+{"source":"1__ıΣ𐐨ŉx-","regex":true,"keep":true,"groups":["ΟΔΟΣ-ǅı1FOOD-",null,"bar","FOO","","","bßa𐐀ΟΔΟΣ","",""],"text":"1__ıΣ𐐨ŉx-"}
+{"source":"1\\$\\l$0\\$","regex":true,"keep":false,"groups":["😀𐐀ǅ_FOO-","FOObarFOO",null,"ŉbar","","","barnewBar","","newBarΟΔΟΣFoo",null,"FOO",""],"text":"1\\$😀𐐀ǅ_FOO-\\$"}
+{"source":"","regex":true,"keep":true,"groups":["","newBarFoo","newBar","ΟΔΟΣß","Foob"],"text":""}
+{"source":"\\n\\U\\\\$σDa\\t","regex":true,"keep":true,"groups":["",null,"","ΟΔΟΣ","x","你ǅ",""],"text":"\n\\$σDa\t"}
+{"source":"$0\\😀\\L1$3foo$3","regex":true,"keep":true,"groups":["barZbÑ_Foo-","FooΟΔΟΣ",null,"foo1newBar","barnewBarßıı","","",null,"foo","ΟΔΟΣnewBar",null,"ǅ你𐐀"],"text":"barZbÑ_Foo-\\😀1foo1newbarfoofoo1newBar"}
+{"source":"\\0","regex":true,"keep":false,"groups":["ßbǅ1_x-İςİǅ_","barFOO","x"],"text":"\\0"}
+{"source":"","regex":true,"keep":true,"groups":["fooFOO-","","xbar",null,"ΟΔΟΣ ",null,"foox","foo","newBar","x","1"],"text":""}
+{"source":"你\\","regex":true,"keep":true,"groups":["1-foo-",null,"newBarbar","ΟΔΟΣ","","Foo","","Ñß",null,null,"𐐀ßß"],"text":"你\\"}
+{"source":"0Foo$01ñı","regex":true,"keep":false,"groups":["xFoo-","foo","xFoox"],"text":"0FooxFoo-1ñı"}
+{"source":"𐐀你-foo-_","regex":false,"keep":false,"groups":["fooFoo_x-","","","Fooσeσ","xFOO","","σǅfoo",null,"1FOO"],"text":"𐐀你-foo-_"}
+{"source":"","regex":true,"keep":false,"groups":["ςZß-bar_bar_ςZ你-","FooFOO","","1ñςΣaςCnewBar",null,"bar","ΣıΟΔΟΣbar",null,null,"Foo",null,"","abarσǅZb"],"text":""}
+{"source":"$011ı𐐨ZZ$00\\LFoo","regex":false,"keep":true,"groups":["bar_newBarFoo-","",null,null,"","","","1",null],"text":"$011ı𐐨ZZ$00\\LFoo"}
+{"source":"\\t\\l$&\\$x","regex":true,"keep":false,"groups":["foo_FOO_x-","","baraC","","eD1Foo","ñ","ΟΔΟΣ1İΟΔΟΣ","newBarfoo","xbarb\na",""],"text":"\tfoo_FOO_x-\\$x"}
+{"source":"\\u$1$ñς1Db\\newBar","regex":true,"keep":true,"groups":["FOO-newBar-Foo_ñς","","FOOFooFOO","","ς𐐀你añσ","barFoo","",""],"text":"$ñς1Db\newBar"}
+{"source":"\\\\😀\\L0Ñ","regex":true,"keep":true,"groups":["",null],"text":"\\😀0Ñ"}
+{"source":"\\ubar\\tFOO\\x\\t","regex":true,"keep":false,"groups":["","1ŉ😀Ñbar"," 你1","bar","",null,"",null,"ΟΔΟΣx","x",null,"fooΟΔΟΣΟΔΟΣ"],"text":"bar\tFOO\\x\t"}
+{"source":"bar_x Σ","regex":true,"keep":true,"groups":["你D𐐨DŉFooFoo-","foonewBarσ1ñ",null,"ÑbßΟΔΟΣ","","ßñ😀","FOOıßFoo",null,"1ıÑ","","",null,"ΟΔΟΣ"],"text":"bar_x Σ"}
+{"source":"1x$01$01$01$2","regex":false,"keep":false,"groups":["bİ-1_Z你-"],"text":"1x$01$01$01$2"}
+{"source":"bar-","regex":true,"keep":true,"groups":["foo_-x1_",null,"FooΟΔΟΣFOO","","Foo你Cǅ"],"text":"bar-"}
+{"source":"ΟΔΟΣ\\u5foo","regex":true,"keep":false,"groups":["你😀-ΟΔΟΣ_FOO",null,"","bar1","foo","ΟΔΟΣ","ΟΔΟΣ",null,null,"barFoo",""],"text":"ΟΔΟΣ5foo"}
+{"source":"$12$$00FOO𐐀σ😀😀x$99","regex":true,"keep":true,"groups":["newBar-ÑC_"],"text":"$12$00FOO𐐀σ😀😀x$99"}
+{"source":"51😀Ñ\\Ufoo$11\\u","regex":true,"keep":false,"groups":["x_ΟΔΟΣ-bar_FOO","ß𐐀","","1","1","FOO","1Z😀𐐀","newBarFoo","Foo","","",null],"text":"51😀Ñfoo"}
+{"source":"","regex":true,"keep":false,"groups":["","σDσFoo",null,"你D𐐨𐐀barFoo","FOO","ΟΔΟΣx","xΟΔΟΣΣ\n","añςbar",null,null,"foo1a1","CZΣ😀",""],"text":""}
+{"source":"\\0FOO5\\U$3","regex":false,"keep":true,"groups":["1-ñbC-newBar_","𐐀ba","FooFooÑ",""],"text":"\\0FOO5\\U$3"}
+{"source":"$12","regex":false,"keep":false,"groups":["FOO-_","ıñ","ñ1bar","eñC\n",null,"bar1","","FooFoo",null,"FOObΣ\nñ","ΟΔΟΣ"],"text":"$12"}
+{"source":"1$$\\u$3\\x","regex":false,"keep":false,"groups":["ıbD-","xxİ",null,"","",null,"newBarDCaσFoo","ÑİÑ",null,"","","newBar"],"text":"1$$\\u$3\\x"}
+{"source":"\\x$$\\l5\\U$`Ñ","regex":true,"keep":false,"groups":["ΟΔΟΣ-ΟΔΟΣ","Foo1Σ"],"text":"\\x$5$`Ñ"}
+{"source":"𐐨efoo-","regex":true,"keep":false,"groups":["newBar_",null],"text":"𐐨efoo-"}
+{"source":"1$0","regex":true,"keep":true,"groups":["FOO-𐐀FoonewBar-","añCFOO","ΟΔΟΣfooÑ😀","newBarbar","bar","newBar","foo","ßßñ😀ǅZZ你","bar1","newBarfoo1","",""],"text":"1FOO-𐐀FoonewBar-"}
+{"source":"$xǅ ı$31newBar","regex":false,"keep":false,"groups":["İŉ-","","",null,"C \nσZbar",null,"FOOFoo",null,"fooǅZ","ΟΔΟΣnewBarfoo"],"text":"$xǅ ı$31newBar"}
+{"source":"_","regex":true,"keep":true,"groups":["D你Dx_foo-Foo","newBar11","","foo","","Foo",null,"ΟΔΟΣnewBarFOO","x","barnewBarFOO","",null],"text":"_"}
+{"source":"\\u$1","regex":true,"keep":true,"groups":["ß𐐨aσ_Foo-","Fooŉ𐐀","xfoo","1newBar"],"text":"Fooŉ𐐀"}
+{"source":"\\L\\U","regex":true,"keep":true,"groups":["","",""],"text":""}
+{"source":"İ\\unewBar","regex":true,"keep":true,"groups":["newBar-foo-",null,"xD😀ςßıeσσ",null,"fooZñ1𐐨你","1","Foofoo","","σ","ab","ΟΔΟΣFoo",null],"text":"i̇newBar"}
+{"source":"newBar","regex":true,"keep":true,"groups":[""],"text":"newBar"}
+{"source":"\\l\\xZ1ß\\0$&$0","regex":true,"keep":true,"groups":["𐐀a_FOO-x_Foo-","eÑ1","","1FOOnewBar",null,"ı","𐐨","σ",null,"FOO"],"text":"\\xZ1ß\\0𐐀a_FOO-x_Foo-𐐀a_FOO-x_Foo-"}
+{"source":"Foo\\\\\\","regex":true,"keep":false,"groups":["1_newBar_",null,"1fooİ","C","aCD𐐨bar","","","x1FOO"],"text":"Foo\\\\"}
+{"source":"","regex":true,"keep":true,"groups":["FOO_a _","","","FooñZ\n","ς😀ǅÑ","newBarbar",null],"text":""}
+{"source":"$12$3\\u$0","regex":true,"keep":false,"groups":[""],"text":"$12$3"}
+{"source":"","regex":true,"keep":false,"groups":["","Fooς1","x","CZ1"],"text":""}
+{"source":"","regex":true,"keep":true,"groups":["1_foo_C-","foo","1","1","Ñ\nσ","ΟΔΟΣbar","1你","FoonewBar","foo"],"text":""}
+{"source":"\\x\\L\\l","regex":true,"keep":false,"groups":["foo_11ßa-","𐐀σa bŉŉ","FOO","","fooFOOnewBar",null,"","","你ǅ你ςfoo","",null],"text":"\\x"}
+{"source":"\\0$01$11$0\\x$3\\l","regex":false,"keep":false,"groups":["1-x_ǅD😀","","ΟΔΟΣ","1","","FOOnewBar","","foo","ΟΔΟΣbarfoo","fooΟΔΟΣ",""],"text":"\\0$01$11$0\\x$3\\l"}
+{"source":"$$ΟΔΟΣ$12$01","regex":true,"keep":true,"groups":["Foo_bar_😀Z-ΟΔΟΣ_","𐐨xıb","ßÑ","FOO","ñfoox","ÑFooFoo",null,"C","1",null,"ΟΔΟΣ","𐐨ZςCςı"],"text":"$ΟΔΟΣ𐐨xıb2Foo_bar_😀Z-ΟΔΟΣ_1"}
+{"source":"$10\\u$99","regex":true,"keep":true,"groups":["","bıZıfoo","foo","İ𐐀eıD"],"text":"bıZıfoo0$99"}
+{"source":"$01","regex":true,"keep":true,"groups":["","1","x","newBarFOODßİ","Foo","1x",null,"ZΟΔΟΣnewBar","FOO1",null,null],"text":"1"}
+{"source":"ñ_","regex":true,"keep":true,"groups":["你𐐨σ𐐀𐐨-","","ΟΔΟΣnewBarFOO","ŉß你ǅ😀bZ","1","1bar"],"text":"ñ_"}
+{"source":"ΟΔΟΣ-","regex":true,"keep":true,"groups":[" a😀_x-ÑCñ-𐐨b😀_",null,"1Foo",null,"","1İ","","","","foo1你"],"text":"ΟΔΟΣ-"}
+{"source":"","regex":false,"keep":false,"groups":["1-bar_","FOOΣ Zς","1"],"text":""}
+{"source":"\\U\\L0","regex":false,"keep":true,"groups":["","",null],"text":"\\U\\L0"}
+{"source":"$`","regex":true,"keep":false,"groups":["_","Foo","1","ΣÑñİ"],"text":"$`"}
+{"source":"ΟΔΟΣ__foo1-","regex":true,"keep":true,"groups":["Foo-","ŉ1","11","x1","bar","ΣFooFOO","ΟΔΟΣ","","x","1","",null,null],"text":"ΟΔΟΣ__foo1-"}
+{"source":"$`","regex":false,"keep":false,"groups":["ς1-eDİ_ ςς_","","ΟΔΟΣnewBarC",""],"text":"$`"}
+{"source":"$&$1\\t$99\\😀$","regex":false,"keep":false,"groups":["FOO_😀","foo\nñb",null,"xbarFoo","1","ß1İς"],"text":"$&$1\\t$99\\😀$"}
+{"source":"ΟΔΟΣ","regex":false,"keep":false,"groups":["1ΟΔΟΣ_x-","aΣFOO",null,"",null,"σ𐐀ñß\n 你a😀",null,null,null,""],"text":"ΟΔΟΣ"}
+{"source":"\\$newBar","regex":true,"keep":true,"groups":["","Foo","","𐐀𐐀1FOOıÑσC","x","Foo "],"text":"\\$newBar"}
+{"source":"$ñ1Ñeañ\\U$11\\\\$0","regex":true,"keep":true,"groups":["\n𐐀eZ_Foo_","ñ İe","σbar","x","b😀","FOO","xD","FOO"],"text":"$ñ1ÑeañÑ İE1\\\n𐐀eZ_Foo_"}
+{"source":"\\uŉ\\\\U\\0\\n$10","regex":true,"keep":false,"groups":["Z-","","","1CFooZ😀Ñ","\n😀1𐐀foo1","😀ŉD","FooFoo1\nŉΣ","x",""],"text":"ŉ\\U\\0\n0"}
+{"source":"$00$12\\t\\U$99foo","regex":false,"keep":false,"groups":["x_x-𐐀İFoo"],"text":"$00$12\\t\\U$99foo"}
+{"source":"newBar$0$&1\\l","regex":true,"keep":true,"groups":["newBar-Foo-","",null,null,"","",""],"text":"newBarnewBar-Foo-newBar-Foo-1"}
+{"source":"$\\n\\0b","regex":true,"keep":true,"groups":["你_ΟΔΟΣ_","\n𐐨1",null,"ǅŉbar","","1","",""],"text":"$\\N\\0B"}
+{"source":"$00Foo\\😀1$$","regex":false,"keep":false,"groups":["xΟΔΟΣ-ß-",null,"FOO","ñ"],"text":"$00Foo\\😀1$$"}
+{"source":"_ΟΔΟΣ_😀","regex":true,"keep":true,"groups":["newBar_","Foo",null,null,"eŉŉ1",null,"DΣ"],"text":"_ΟΔΟΣ_😀"}
+{"source":"\\Ubar$1","regex":false,"keep":true,"groups":["","x","","newBareǅǅ\nZ","","σı",null,"\nςZİDFOO","ZσZ",null,null],"text":"\\Ubar$1"}
+{"source":"\\t\\U","regex":true,"keep":true,"groups":["-","","newBar","ŉ\n","xx","Foo","CÑ",null,"x","","bar",null,"newBarß"],"text":"\t"}
+{"source":"","regex":true,"keep":true,"groups":["_","Foo𐐨Ñ😀C\n","newBarσ","x","\n1b","x",null,null,"","newBar你",""],"text":""}
+{"source":"σaı","regex":true,"keep":true,"groups":["ßC","FOO","",null,"xΟΔΟΣ","C你Σ","",null,null,"foo1","ΟΔΟΣ"],"text":"σaı"}
+{"source":"Foo$01$ñ0\\n","regex":false,"keep":true,"groups":["ΟΔΟΣ_foo-x-FOO_"],"text":"Foo$01$ñ0\\n"}
+{"source":"FOO$$1newBar\\l","regex":true,"keep":false,"groups":["newBar_foo-1_bar","ςßǅb\n"],"text":"FOO$1newBar"}
+{"source":"\\$Foo0aǅςßnewBar\\$","regex":true,"keep":false,"groups":["ΟΔΟΣ_FOO-"],"text":"\\$Foo0aǅςßnewBar\\$"}
+{"source":"1$&foo","regex":true,"keep":false,"groups":["ΟΔΟΣ_foo_Foo-ΟΔΟΣ-","foo1Foo"],"text":"1ΟΔΟΣ_foo_Foo-ΟΔΟΣ-foo"}
+{"source":"","regex":true,"keep":true,"groups":["İ-x-","",null,"Foo","𐐀Db😀a","FOO1ΟΔΟΣ","1añσσÑ",null],"text":""}
+{"source":"1_","regex":true,"keep":false,"groups":["FOOÑÑΣǅ","","newBarfoo","","11",null,"D\nCǅ","","ŉ𐐨1","foo1","bar"],"text":"1_"}
+{"source":"\\tFOO\\t","regex":false,"keep":false,"groups":["1ZÑ-","","fooFOOfoo"],"text":"\\tFOO\\t"}
+{"source":"FoobarßΣ😀ς5Foox","regex":true,"keep":true,"groups":["x-_bar_newBar","","FOO𐐀𐐀\nŉΟΔΟΣ","foo","ΟΔΟΣ","𐐀ñǅı你eC\n","","","","bar𐐀"],"text":"foobarßΣ😀ς5Foox"}
+{"source":"","regex":true,"keep":false,"groups":["foo_"],"text":""}
+{"source":"newBar_ΟΔΟΣ_b","regex":true,"keep":false,"groups":["Foo_"],"text":"newBar_ΟΔΟΣ_b"}
+{"source":"bar_ΟΔΟΣ_1","regex":true,"keep":true,"groups":["1_"],"text":"BAR_ΟΔΟΣ_1"}
+{"source":"newBar\\LñςDŉı","regex":true,"keep":true,"groups":["_İÑ𐐀-","bσ σx𐐀Ñς"],"text":"NEWBARÑΣDʼNI"}
+{"source":"Foo0$x","regex":true,"keep":true,"groups":["bß-_ı1Zς-bar_","foonewBar","x1",null,"𐐀DßΣ"],"text":"foo0$x"}

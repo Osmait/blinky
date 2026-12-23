@@ -15,6 +15,10 @@ bk_done bk_edits_do(bk_editor *editor, const bk_do *command);
 /// other cursor has a command without edits. The selections of `command` go to the cursors after.
 bk_done bk_edits_run(bk_editor *editor, const bk_do *command);
 
+/// `replace` and `replaceAll` of find: one command of the first cursor, in a group of undo of its
+/// own.
+bk_done bk_edits_replace(bk_editor *editor, const bk_do *command);
+
 typedef struct bk_edits_ran {
     bool has_edited;
     bool is_mine; // The group of undo of the edits is one that this editor opened.

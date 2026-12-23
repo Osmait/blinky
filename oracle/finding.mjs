@@ -1,0 +1,303 @@
+// Writes `parity/recorded/finding.jsonl`: what the box of find of Monaco does in random sessions, with its real editor and its
+// `FindModelBoundToEditorModel`.
+//
+// Usage: node oracle/finding.mjs VSCODE OUTPUT COUNT [FIRST_SEED]
+//
+// Each line is a session: its `text`, its `limit` of matches, whether the cursor moves while somebody writes in the box
+// (`moves`), and its `steps`. Places are bytes of the text. A step is `do`, its name and what it needs, and what there is after
+// it (only the text with `only_text`): `text` if it is another one, the `cursors` (from where each one selects, and where it is), `at` and `count`, which are
+// the number of the match that the box shows and how many there are, the `matches`, the `current` one, the `scopes`, and
+// `start`, where the next search while somebody writes starts: its byte, and 1 if it is after the end of its line. What is not
+// there is as in the step before.
+//
+// The tests of Monaco about it, `findModel.test.ts`, come first, with their `name`. They run with their own checks.
+//
+// The limit of Monaco is 19,999, and here each session has its own. Over it, Monaco replaces all with other rules: the pattern
+// goes over the whole text and not line by line, and whole words do not count. `docs/DIVERGENCES.md` has it, and here it
+// always replaces as with less matches. Monaco searches again 100 ms after an edit, and here `settle` says when.
+import fs from 'node:fs';
+import { registerHooks } from 'node:module';
+import './page.mjs';
+import { monaco, random as seeded } from './lib.mjs';
+
+registerHooks({
+	load(url, context, next) {
+		const loaded = next(url, context);
+		if (!url.endsWith('contrib/find/browser/findModel.js')) { return loaded; }
+		const source = Buffer.from(loaded.source).toString(), limit = 'const MATCHES_LIMIT = 19999;';
+		const name = 'class FindModelBoundToEditorModel {', parts = source.split(name);
+		if (!source.includes(limit) || parts.length !== 2) { throw new Error('findModel.js is not as it was'); }
+		return { ...loaded, source: parts.join('class Whole {').replace(limit,
+			'let MATCHES_LIMIT = 19999; export const limitSet = limit => { MATCHES_LIMIT = limit; };') + `
+				let before = null;
+				export const beforeSet = set => { before = set; };
+				class FindModelBoundToEditorModel extends Whole {
+					constructor(editor, state) {
+						const after = before?.(editor, state);
+						super(editor, state);
+						after?.(this);
+					}
+				}` };
+	},
+});
+
+const [vscode, output, count, firstSeed = '1'] = process.argv.slice(2);
+const { withTestCodeEditor } = await monaco(vscode, 'test/browser/testCodeEditor.js');
+const { FindModelBoundToEditorModel, limitSet, beforeSet } = await monaco(vscode, 'contrib/find/browser/findModel.js');
+const { FindReplaceState } = await monaco(vscode, 'contrib/find/browser/findState.js');
+const { CoreNavigationCommands } = await monaco(vscode, 'browser/coreCommands.js');
+const { Position } = await monaco(vscode, 'common/core/position.js');
+const { Range } = await monaco(vscode, 'common/core/range.js');
+const { Selection } = await monaco(vscode, 'common/core/selection.js');
+
+FindModelBoundToEditorModel.prototype._largeReplaceAll = function () { this._regularReplaceAll(null); };
+
+const WORDS = ['foo', 'Foo', 'FOO', 'bar', 'fooBar', 'a', 'aa', 'aaa', '1', 'ñ', '😀', '日本', 'foo-bar', ' ', '  ', '.', ''];
+const PATTERNS = ['foo', 'fo+', 'a', 'a+', '\\w+', '^', '$', '^$', '\\b', 'a*', '(a)(a)?', '(f)oo|(b)ar', '\\n', 'a\\n', '\\s+', '^\\s*', '.', '.*',
+	'(\\w)(\\w*)', '[', '(?=a)', '\\d', 'x*$', '\\n\\n', 'o\\nf', '(.)\\1', '^.', '.$', '😀', '[^a]', ''];
+const REPLACES = ['', '', 'x', 'foo', 'a', 'aa', '$0', '$1', '$2-$1', '\\n', 'a\\nfoo', '$0\\n$0', '\\U$0', '\\u$1$2', 'Foo-Bar', 'foo\nfoo', '😀', '$$'];
+
+const lineOf = random => Array.from({ length: random(5) }, () => WORDS[random(WORDS.length)]).join(random(2) ? ' ' : '');
+const linesOf = (random, most) => Array.from({ length: 1 + random(most) }, () => lineOf(random)).join('\n');
+
+class Session {
+	constructor(seed, editor, record, state, find) {
+		this.random = seeded(seed + 0x5000000);
+		this.record = record;
+		this.editor = editor;
+		this.model = editor.getModel();
+		editor.updateOptions({ find: { cursorMoveOnType: record.moves }, autoClosingBrackets: 'never', autoIndent: 'none' });
+		this.state = state ?? new FindReplaceState();
+		this.find = find ?? new FindModelBoundToEditorModel(editor, this.state);
+		this.known = { text: record.text };
+		this.version = this.model.getVersionId();
+		this.write('open', []);
+	}
+
+	// The middle of a letter of two units is its start.
+	byteOf(position) {
+		const { lineNumber, column } = this.model.validatePosition(position);
+		return Buffer.byteLength(this.model.getValueInRange(new Range(1, 1, lineNumber, column)));
+	}
+	spanOf = range => [this.byteOf(range.getStartPosition()), this.byteOf(range.getEndPosition())];
+	randomPosition() {
+		const text = this.model.getValue();
+		return this.model.validatePosition(this.model.getPositionAt(this.random(text.length + 1)));
+	}
+	randomSelection() {
+		const start = this.randomPosition();
+		if (this.random(3) === 0) { return Selection.fromPositions(start); }
+		const matches = this.matches();
+		if (matches.length > 0 && this.random(2)) {
+			const { startLineNumber, startColumn, endLineNumber, endColumn } = matches[this.random(matches.length)];
+			return new Selection(startLineNumber, startColumn, endLineNumber, endColumn);
+		}
+		return Selection.fromPositions(start, this.randomPosition());
+	}
+	matches() { return this.find._decorations._decorations.map(id => this.model.getDecorationRange(id)); }
+
+	now() {
+		const { model, state, find } = this, decorations = find._decorations;
+		const start = decorations._startPosition, valid = model.validatePosition(start);
+		// A search paints all of them the same again, and still has the number of the one that was marked.
+		const id = decorations._decorations.find(id => model.getDecorationOptions(id)?.className === 'currentFindMatch');
+		const highlighted = id === undefined ? null : model.getDecorationRange(id);
+		return {
+			text: model.getValue(),
+			cursors: this.editor.getSelections().map(selection => [
+				this.byteOf(new Position(selection.selectionStartLineNumber, selection.selectionStartColumn)),
+				this.byteOf(new Position(selection.positionLineNumber, selection.positionColumn))]),
+			at: state.matchesPosition,
+			count: state.matchesCount,
+			matches: this.matches().map(this.spanOf),
+			current: highlighted && this.spanOf(highlighted),
+			scopes: (decorations.getFindScopes() ?? []).map(this.spanOf),
+			start: [this.byteOf(valid), valid.equals(start) ? 0 : 1],
+		};
+	}
+
+	write(name, args) {
+		const step = { do: [name, ...args] }, now = this.now();
+		// An edit that leaves the text as it was is one more undo only in Monaco, so the session ends there.
+		const version = this.model.getVersionId();
+		this.isOver = version !== this.version && now.text === this.known.text;
+		this.version = version;
+		if (this.isOver && !name.startsWith('replace')) { return; }
+		for (const key of Object.keys(now)) {
+			if (JSON.stringify(now[key]) !== JSON.stringify(this.known[key])) { step[key] = now[key]; }
+		}
+		if (this.isOnlyText) { this.isOver = step.only_text = true; }
+		this.known = now;
+		this.record.steps.push(step);
+	}
+
+	writeChange(moves) {
+		const { state } = this;
+		this.write('change', [{ text: state.searchString, regex: state.isRegex, word: state.wholeWord, case: state.matchCase,
+			keep: state.preserveCase, replace: state.replaceString, loop: state._loop }, moves]);
+	}
+
+	step() {
+		const { random, editor, model, state, find } = this;
+		const what = random(100);
+		if (what < 22) {
+			const regex = random(5) === 0 ? !state.isRegex : state.isRegex;
+			const change = { isRegex: regex, wholeWord: random(8) === 0, matchCase: random(3) === 0, preserveCase: random(3) === 0 };
+			if (random(3) > 0) { change.searchString = regex ? PATTERNS[random(PATTERNS.length)] : WORDS[random(WORDS.length)] + (random(9) ? '' : '\nfoo'); }
+			if (random(2)) { change.replaceString = REPLACES[random(REPLACES.length)]; }
+			if (random(6) === 0) { change.loop = random(2) === 0; }
+			const moves = random(2) === 0;
+			state.change(change, moves);
+			return this.writeChange(moves);
+		}
+		if (what < 27) {
+			const scopes = random(3) === 0 ? null : Array.from({ length: 1 + random(2) }, () => this.randomSelection())
+				.sort(Range.compareRangesUsingStarts).filter((range, at, all) => at === 0 || !Range.areIntersectingOrTouching(all[at - 1], range))
+				.map(range => new Range(range.startLineNumber, range.startColumn, range.endLineNumber, range.endColumn));
+			const moves = random(2) === 0, spans = scopes?.map(this.spanOf) ?? null;
+			state._searchScope = null;
+			state.change({ searchScope: scopes }, moves);
+			return this.write('scopes', [spans, moves]);
+		}
+		if (what < 42) { find.moveToNextMatch(); return this.write('next', []); }
+		if (what < 52) { find.moveToPrevMatch(); return this.write('previous', []); }
+		if (what < 55) { const at = random(6); find.moveToMatch(at); return this.write('go', [at]); }
+		if (what < 67) { find.replace(); return this.write('replace', []); }
+		// Monaco joins a thousand edits or more in one, and the cursor goes to another place.
+		if (what < 71 && state.matchesCount >= 1000) { return; }
+		if (what < 71) { find.replaceAll(); return this.write('replaceAll', []); }
+		if (what < 74) {
+			// It throws if an edit took all the matches away and nothing has searched since. Here nothing happens.
+			try { find.selectAllMatches(); } catch (error) { if (error.message !== 'Invalid arguments') { throw error; } }
+			return this.write('selectAll', []);
+		}
+		if (what < 80) {
+			const selections = Array.from({ length: random(4) ? 1 : 2 }, () => this.randomSelection());
+			editor.setSelections(selections);
+			return this.write('select', [this.now().cursors]);
+		}
+		if (what < 84) {
+			const position = this.randomPosition();
+			CoreNavigationCommands.MoveTo.runCoreEditorCommand(editor._getViewModel(), { position, source: 'mouse' });
+			return this.write('move', [this.byteOf(position)]);
+		}
+		if (what < 89) {
+			const text = ['a', 'foo', '\n', ' '][random(4)];
+			editor.trigger('keyboard', 'type', { text });
+			return this.write('type', [text]);
+		}
+		if (what < 93) {
+			// The places of a group whose edits touch go back in another way, so it searches again. The scopes would stay.
+			if (find._decorations.getFindScopes() !== null) { return; }
+			if (what < 92) { model.undo(); } else { model.redo(); }
+			find._updateDecorationsScheduler.cancel();
+			find.research(false);
+			return this.write(what < 92 ? 'undo' : 'redo', []);
+		}
+		if (what < 96) {
+			const { startLineNumber, startColumn, endLineNumber, endColumn } = this.randomSelection();
+			const text = REPLACES[random(REPLACES.length)], range = new Range(startLineNumber, startColumn, endLineNumber, endColumn);
+			const span = this.spanOf(range);
+			// It changes nothing, and it is one more undo.
+			if (span[0] === span[1] && text === '') { return; }
+			editor.pushUndoStop();
+			editor.executeEdits('test', [{ range, text }]);
+			editor.pushUndoStop();
+			return this.write('edit', [...span, text]);
+		}
+		this.settle();
+	}
+	settle() {
+		this.find._updateDecorationsScheduler.cancel();
+		this.find.research(false);
+		this.write('settle', []);
+	}
+	dispose() { this.find.dispose(); this.state.dispose(); }
+}
+
+const lines = [];
+
+// What a test does with the box, the text and the cursors is written as in a session.
+function follow(name, editor, state) {
+	const { searchString, replaceString, isRegex, wholeWord, matchCase, preserveCase, loop, searchScope } = state;
+	const first = { searchString, replaceString, isRegex, wholeWord, matchCase, preserveCase, loop };
+	const model = editor.getModel(), record = { seed: 0, name, text: model.getValue(), limit: 19999, moves: true, steps: [] };
+	if (record.text === '') { return undefined; }
+	state.change({ searchString: '', searchScope: null }, false);
+	// A session starts with the cursor at the start.
+	const selections = editor.getSelections();
+	editor.setPosition(new Position(1, 1));
+	return find => {
+		const session = new Session(0, editor, record, state, find);
+		editor.setSelections(selections);
+		let depth = 0;
+		const watch = (from, method, write) => {
+			const real = from[method].bind(from);
+			from[method] = (...args) => {
+				depth++;
+				try { real(...args); } finally { depth--; }
+				if (depth === 0 && !session.isOver) { write(...args); }
+			};
+		};
+		watch(state, 'change', (change, moves) => {
+			if ('searchScope' in change) { session.write('scopes', [change.searchScope?.map(session.spanOf) ?? null, moves]); }
+			if (Object.keys(change).some(key => key !== 'searchScope')) { session.writeChange(moves); }
+		});
+		session.write('select', [session.now().cursors]);
+		if (searchScope !== null) { state.change({ searchScope }, false); }
+		state.change(first, false);
+		watch(editor, 'setPosition', () => session.write('select', [session.now().cursors]));
+		watch(editor, 'setSelection', () => session.write('select', [session.now().cursors]));
+		watch(editor, 'trigger', (source, handler, { position }) => {
+			if (handler !== CoreNavigationCommands.MoveTo.id) { throw new Error(handler); }
+			session.write('move', [session.byteOf(position)]);
+		});
+		// Another text in the same model takes all the matches away. Here it is another document.
+		watch(model, 'setValue', () => { session.isOver = true; });
+		watch(find, 'moveToNextMatch', () => session.write('next', []));
+		watch(find, 'moveToPrevMatch', () => session.write('previous', []));
+		watch(find, 'replace', () => session.write('replace', []));
+		watch(find, 'replaceAll', () => {
+			// Then the cursor goes to another place: see `step`.
+			session.isOnlyText = session.known.count >= 1000;
+			session.write('replaceAll', []);
+		});
+		watch(find, 'selectAllMatches', () => session.write('selectAll', []));
+		const dispose = find.dispose.bind(find);
+		find.dispose = () => { session.isOver = true; dispose(); };
+		records.push(record);
+	};
+}
+
+const records = [], tests = [], setups = [], teardowns = [];
+globalThis.suite = (name, body) => body();
+globalThis.test = (name, body) => tests.push([name, body]);
+globalThis.setup = body => setups.push(body);
+globalThis.teardown = body => teardowns.push(body);
+await monaco(vscode, 'contrib/find/test/browser/findModel.test.js');
+for (const [name, body] of tests) {
+	beforeSet((editor, state) => follow(name, editor, state));
+	setups.forEach(setup => setup());
+	body();
+	teardowns.forEach(teardown => teardown.call({ currentTest: { state: 'passed' } }));
+}
+beforeSet(null);
+// Each one runs twice, the second time with its text in several pieces.
+lines.push(...new Set(records.map(record => JSON.stringify(record))));
+console.log(`${tests.length} tests of Monaco, ${lines.length} recorded`);
+
+const wanted = lines.length + Number(count);
+for (let seed = Number(firstSeed); lines.length < wanted; seed++) {
+	const random = seeded(seed);
+	const record = { seed, text: linesOf(random, random(5) === 0 ? 40 : 9), limit: random(4) === 0 ? 1 + random(6) : 19999, moves: random(6) > 0, steps: [] };
+	limitSet(record.limit);
+	withTestCodeEditor(record.text, {}, editor => {
+		const session = new Session(seed, editor, record);
+		try {
+			for (let left = 10 + random(40); left > 0 && !session.isOver; left--) { session.step(); }
+		} finally { session.dispose(); }
+	});
+	lines.push(JSON.stringify(record));
+}
+fs.writeFileSync(output, lines.join('\n') + '\n');
+console.log(`${lines.length} sessions`);

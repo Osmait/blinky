@@ -75,6 +75,8 @@ elseif(BLK_SANITIZERS MATCHES "fuzzer")
     tests/features/diff_check.c tests/text/app.c)
   blinky_fuzzer(find_fuzz tests/features/find_fuzz.c tests/features/find_model.c
     tests/rules/workshop.c tests/rules/pieces.c tests/text/app.c)
+  blinky_fuzzer(matches_fuzz tests/features/matches_fuzz.c tests/features/matches_model.c
+    tests/text/app.c)
   blinky_fuzzer(spans_fuzz tests/view/spans_fuzz.c tests/view/spans_model.c)
   blinky_fuzzer(tree_fuzz tests/base/tree_fuzz.c tests/base/tree_model.c)
   blinky_fuzzer(document_fuzz tests/text/document_fuzz.c tests/text/document_model.c
@@ -182,6 +184,13 @@ else()
   set(diffs tests/features/diff_check.c tests/text/app.c)
   blinky_test(find_test tests/features/find_test.c tests/features/find_model.c
     tests/rules/workshop.c tests/rules/pieces.c tests/text/app.c)
+  blinky_test(matches_test tests/features/matches_test.c tests/features/matches_model.c
+    tests/text/app.c)
+  blinky_test(finding_test tests/features/finding_test.c tests/edit/editor_world.c
+    tests/text/app.c)
+  blinky_test(query_test tests/features/query_test.c tests/rules/workshop.c tests/rules/pieces.c
+    tests/text/app.c)
+  blinky_test(replace_test tests/features/replace_test.c tests/rules/pieces.c tests/text/app.c)
   blinky_test(diff_test tests/features/diff_test.c tests/features/diff_model.c ${diffs})
   blinky_test(diff_moves_test tests/features/diff_moves_test.c ${diffs})
   set(world tests/features/diff_world.c tests/text/app.c)
@@ -371,6 +380,11 @@ else()
     tools/json/json.c ${folds})
   target_include_directories(folds_replay PRIVATE tools/json)
   target_link_libraries(folds_replay PRIVATE blinky_grammars)
+  blinky_test(replace_replay tests/parity/replace_replay.c tests/rules/pieces.c
+    tools/json/json.c ${app})
+  target_include_directories(replace_replay PRIVATE tools/json)
+  blinky_test(finding_replay tests/parity/finding_replay.c tools/json/json.c ${app})
+  target_include_directories(finding_replay PRIVATE tools/json)
 
   # What is done of Monaco, and a file that breaks each rule about it.
   blinky_program(ledger tools/ledger/main.c tools/json/json.c)

@@ -446,6 +446,11 @@ typedef enum bk_do_kind {
     BK_DO_SNIPPET,       // `insert` or `apply` of `SnippetController2`: `snippet`.
     BK_DO_INDENT_PASTED, // `AutoIndentOnPaste.trigger`: of the range in `selections`, which is one.
     BK_DO_EDITS,         // `executeEdits`: `edits` of the app, and then `selections` if any.
+    // `replace` of find: the one of `edits`, and the first cursor goes after it.
+    BK_DO_REPLACE_MATCH,
+    // `replaceAll`: `edits`, and the first selection stays where it was. With `is_continuing`, they
+    // are undone with the ones before. The group stays open, for the next ones.
+    BK_DO_REPLACE_MATCHES,
 } bk_do_kind;
 
 typedef struct bk_snippet_insert bk_snippet_insert;
@@ -462,7 +467,7 @@ typedef struct bk_do {
     bool is_sticky;
     bool is_paged; // Up and down, also of columns: `count` pages, or one.
     bool is_whole_line;
-    bool is_continuing;      // Column selection goes on from the last one.
+    bool is_continuing;      // Column selection, or replacing all, goes on from the last one.
     bool is_keyboard;        // The text was typed, so Enter, brackets and quotes do more.
     bool is_whole_line_text; // `pasteOnNewLine`: the text was a line copied without a selection.
     bool is_block;           // `isBlock`: the text was a column selection.
@@ -485,7 +490,8 @@ typedef struct bk_do {
     // Instead of BK_NEEDS_TOKENS, what wanted tokens that are not ready is left out, as Monaco does
     // on a line that it would not colour (`docs/budgets/edit.md`).
     bool is_without_tokens;
-    const blk_edit *edits; // Of BK_DO_EDITS: places of the text before, in any order.
+    // Of BK_DO_EDITS and the ones that replace: places of the text before, in any order.
+    const blk_edit *edits;
     uint32_t edits_count;
     const bk_selection *selections; // After them, or NULL to follow their anchors.
     uint32_t selections_count;

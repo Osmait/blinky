@@ -1,0 +1,53 @@
+# The box of find and replace
+
+What `FindModelBoundToEditorModel` of Monaco does: the matches that are shown, going from one to another, replacing one or
+all, and selecting them. `find.md` is about how a pattern is found, and `search.md` about literals. The code is
+`src/features/finding.h`.
+
+## The pieces
+
+| Piece | What it does |
+| --- | --- |
+| The query | A literal or a pattern, over a part of the text, or from a place and around (`src/features/query.h`) |
+| The matches | Two sets of marks (`marks.md`). One is seen, and a search fills the other one (`src/features/matches.h`) |
+| The replacement | What goes in the place of a match, already read (`src/features/replace.h`) |
+| The parts | Marks where it searches, if it is not all the text |
+| The job | What is being done, a part in each call: a search, the next match, replacing all or selecting all |
+
+**Nothing goes over the text in one call.** The app calls `bk_finding_step` a few times in each frame. While a search goes
+on, the old matches are still seen, and the two sets change places when it ends. So nobody sees half of the matches.
+
+**The matches follow the edits**, and they stay in order. So the next one, the one before and the one where the cursor is
+are found by halves, and not one by one as in Monaco.
+
+**An edit does not search again by itself**, because the core has no clock: the app asks for it some time later. An edit in
+the middle of a search starts it again. While all is being replaced the document is locked, and nobody else edits it.
+
+**Replacing all searches in a snapshot.** Its edits go to the document in rounds, all of them in one group of undo. The
+places of a round move by what the rounds before wrote.
+
+## Memory
+
+| What | Size | With the usual limits |
+| --- | --- | --- |
+| The matches | 80 bytes for each one | 1.6 MB for 19,999 |
+| Each edit of a round | 40 bytes | 640 KB for 16,384 |
+| What a round writes | As the app says | |
+| Each match that is selected | 16 bytes | 160 KB for 10,000 |
+| What is written in the box | 2 bytes for each one, and 14 for the replacement | 256 KB for 16 KiB |
+| The pattern and its room | As in `patterns.md` | |
+
+Whoever makes it gives the arena, and nothing is allocated afterwards. It is one more reason for an app to have one box
+for all its editors: `bk_finding_close` and `bk_finding_open` take it to another one.
+
+## Goals
+
+One call has the limit of `find.md`: 500 µs. The exception is a round of replacing all, which is one edit of the document
+with as many changes as `edits_max`, so the app chooses how long it is.
+
+## How it is checked
+
+- What Monaco does in random sessions, step by step: `oracle/finding.mjs` and `finding_replay` [G5.4]. What it writes in the
+  place of a match: `oracle/replace.mjs` and `replace_replay`.
+- The matches against a list: `matches_test` and `matches_fuzz`.
+- What Monaco does not have, such as rounds, limits and edits in the middle of a job: `finding_test`.

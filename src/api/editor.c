@@ -604,7 +604,7 @@ static bool command_is_good(const blk_editor_command *command) {
 
 // Runs a command, and its view shows what it leaves on the screen.
 static bk_done command_run(api_editor *self, const bk_do *command) {
-    BK_ASSERT(command->kind <= BK_DO_EDITS);
+    BK_ASSERT(command->kind <= BK_DO_REPLACE_MATCHES);
     if (self->view == NULL) return bk_editor_do(&self->editor, command);
     const bk_scroll_state before = bk_api_view_before(self->view);
     const bk_done done = bk_editor_do(&self->editor, command);

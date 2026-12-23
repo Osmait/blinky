@@ -129,14 +129,16 @@ bool bk_search_is_separator(const uint8_t *separators, uint32_t separators_bytes
     return false;
 }
 
-static bool search_is_separator(const bk_search_options *options, uint32_t point) {
+// A line break is the end of a word only outside of the match, as in Monaco.
+static bool search_is_separator(const bk_search_options *options, uint32_t point, bool is_inside) {
     BK_ASSERT(options->separators != NULL);
     BK_ASSERT(options->pattern != NULL);
+    if (is_inside && (point == '\n' || point == '\r')) return false;
     return bk_search_is_separator(options->separators, options->separators_bytes, point);
 }
 
 // Whether a word may start or end at a place: one of the two letters next to it is not of a word.
-static bool search_is_edge(const bk_search *search, uint32_t byte) {
+static bool search_is_edge(const bk_search *search, uint32_t byte, bool is_end) {
     const bk_search_options *options = &search->options;
     BK_ASSERT(byte >= options->start.at);
     BK_ASSERT(byte <= options->end.at);
@@ -144,8 +146,9 @@ static bool search_is_edge(const bk_search *search, uint32_t byte) {
     bk_letters back = bk_letters_open(&search->reader, (bk_byte){byte});
     bk_letters next = back;
     uint32_t point = 0;
-    if (!bk_letters_back(&back, &point) || search_is_separator(options, point)) return true;
-    return !bk_letters_next(&next, &point) || search_is_separator(options, point);
+    if (!bk_letters_back(&back, &point)) return true;
+    if (search_is_separator(options, point, is_end)) return true;
+    return !bk_letters_next(&next, &point) || search_is_separator(options, point, !is_end);
 }
 
 // Compares at a place of the text that may be in several pieces. Answers how many bytes the match
@@ -301,7 +304,8 @@ bk_search_state bk_search_next(bk_search *search, uint32_t work_bytes, bk_match 
         }
         search->at += size_bytes;
         if (options->separators != NULL) {
-            if (!search_is_edge(search, start) || !search_is_edge(search, search->at)) continue;
+            if (!search_is_edge(search, start, false)) continue;
+            if (!search_is_edge(search, search->at, true)) continue;
         }
         *match = (bk_match){.start = {start}, .end = {search->at}};
         return BK_SEARCH_FOUND;

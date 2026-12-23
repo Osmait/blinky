@@ -35,19 +35,22 @@ typedef struct plain {
     uint32_t size;
 } plain;
 
-// Whether the letter that starts or ends at a place is not of a word.
-static bool plain_is_separator(const plain *text, uint32_t start) {
+// Whether the letter that starts at a place is not of a word. A line break only ends one from
+// outside of the match.
+static bool plain_is_separator(const plain *text, uint32_t start, bool is_inside) {
     const char letter = text->text[start];
-    if (letter == '-' || letter == ' ' || letter == '\n') return true;
+    if (letter == '\n') return !is_inside;
+    if (letter == '-' || letter == ' ') return true;
     return strncmp(&text->text[start], "\xC2\xBF", 2) == 0;
 }
 
-static bool plain_is_edge(const plain *text, uint32_t byte, const bk_search_options *options) {
+static bool plain_is_edge(
+    const plain *text, uint32_t byte, const bk_search_options *options, bool is_end) {
     if (byte == 0 || byte == text->size) return true;
     if (options->is_apart && (byte == options->start.at || byte == options->end.at)) return true;
     uint32_t before = byte - 1U;
     while (((uint8_t)text->text[before] & 0xC0U) == 0x80U) before -= 1;
-    return plain_is_separator(text, before) || plain_is_separator(text, byte);
+    return plain_is_separator(text, before, is_end) || plain_is_separator(text, byte, !is_end);
 }
 
 static uint32_t plain_case(const char *text, uint32_t *size) {
@@ -92,7 +95,9 @@ static bool plain_next(
         *start = *at;
         *at += size;
         if (options->separators == NULL) return true;
-        if (plain_is_edge(text, *start, options) && plain_is_edge(text, *at, options)) return true;
+        const bool is_word = plain_is_edge(text, *start, options, false) &&
+                             plain_is_edge(text, *at, options, true);
+        if (is_word) return true;
     }
     return false;
 }

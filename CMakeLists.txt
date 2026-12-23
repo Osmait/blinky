@@ -91,6 +91,10 @@ set(blinky_sources
   src/edit/words.c
   src/features/diff.c
   src/features/find.c
+  src/features/finding.c
+  src/features/matches.c
+  src/features/query.c
+  src/features/replace.c
   src/features/diff_align.c
   src/features/diff_join.c
   src/features/diff_lines.c

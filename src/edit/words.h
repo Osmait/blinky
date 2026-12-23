@@ -18,6 +18,9 @@ typedef struct bk_word_classes {
     uint64_t ascii[2]; // A bit for each separator below 128.
 } bk_word_classes;
 
+/// The letters that end a word: these, or the usual ones if the text is NULL.
+bk_name bk_words_separators(bk_name separators);
+
 /// The words of `wordSeparators`, or of the usual separators when `separators.text` is NULL.
 bk_word_classes bk_words_of(const bk_moves *moves, bk_name separators);
 

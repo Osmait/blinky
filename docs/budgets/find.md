@@ -66,4 +66,4 @@ The list: `getLineContent`, `function\s+\w+\(`, `\bconst\b.*=>`, `[A-Z]\w+Servic
 - A slow model that takes each line apart and has no hint: `find_test` and `find_fuzz`. The text is in many pieces, and
   the limits of work are of every size.
 - The times: `find_bench`, and `oracle/speed/find.mjs` for V8.
-- The sessions of find and replace against Monaco [G5.4].
+- The sessions of find and replace against Monaco [G5.4]: `finding.md`, which is about the box and what it writes.

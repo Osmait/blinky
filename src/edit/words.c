@@ -53,14 +53,18 @@ typedef struct words_line {
     uint32_t size;
 } words_line;
 
+bk_name bk_words_separators(bk_name separators) {
+    BK_ASSERT(separators.text != NULL || separators.size == 0);
+    if (separators.text != NULL) return separators;
+    BK_ASSERT(sizeof(words_usual) > 1);
+    return (bk_name){.text = words_usual, .size = (uint32_t)sizeof(words_usual) - 1U};
+}
+
 bk_word_classes bk_words_of(const bk_moves *moves, bk_name separators) {
     BK_ASSERT(moves->reader != NULL);
     BK_ASSERT(separators.text != NULL || separators.size == 0);
-    bk_word_classes words = {.moves = moves, .separators = separators, .ascii = {0, 0}};
-    if (separators.text == NULL) {
-        words.separators = (bk_name){
-            .text = words_usual, .size = (uint32_t)sizeof(words_usual) - 1U};
-    }
+    bk_word_classes words = {
+        .moves = moves, .separators = bk_words_separators(separators), .ascii = {0, 0}};
     for (uint32_t at = 0; at < words.separators.size; at += 1) {
         const uint8_t byte = words.separators.text[at];
         if (byte < 128U) words.ascii[byte >> 6U] |= (uint64_t)1 << (byte & 63U);

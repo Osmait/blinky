@@ -19,7 +19,7 @@ static const bk_do_kind reveal_none[] = {BK_DO_LAST_MOVE_TO, BK_DO_SELECT_ALL,
 
 static bool reveal_is_none(bk_do_kind kind) {
     const uint32_t count = sizeof(reveal_none) / sizeof(reveal_none[0]);
-    BK_ASSERT(kind <= BK_DO_EDITS);
+    BK_ASSERT(kind <= BK_DO_REPLACE_MATCHES);
     BK_ASSERT(count > 0);
     for (uint32_t index = 0; index < count; index += 1) {
         if (reveal_none[index] == kind) return true;
@@ -30,7 +30,7 @@ static bool reveal_is_none(bk_do_kind kind) {
 // The commands that move show the cursors always. The others, as `_executeEdit`, when the text or
 // the cursors are others.
 static bool reveal_is_move(bk_do_kind kind) {
-    BK_ASSERT(kind <= BK_DO_EDITS);
+    BK_ASSERT(kind <= BK_DO_REPLACE_MATCHES);
     BK_ASSERT(BK_DO_SCREEN_TOP < BK_DO_SCREEN_INSIDE);
     return kind < BK_DO_TYPE || (kind >= BK_DO_SCREEN_TOP && kind <= BK_DO_SCREEN_INSIDE);
 }
@@ -48,7 +48,7 @@ static bk_reveal column_reveal(const bk_editor *editor) {
 
 bk_reveal bk_reveal_after(const bk_editor *editor, const bk_do *command, bool is_changed) {
     const bk_do_kind kind = command->kind;
-    BK_ASSERT(kind <= BK_DO_EDITS);
+    BK_ASSERT(kind <= BK_DO_REPLACE_MATCHES);
     BK_ASSERT(editor->cursors.count > 0);
     if (kind >= BK_DO_COLUMN_SELECT && kind <= BK_DO_COLUMN_DOWN) return column_reveal(editor);
     bk_reveal reveal = {.what = BK_REVEAL_CURSORS};
