@@ -18,6 +18,7 @@
 
 #include <stdalign.h>
 #include <stdbool.h>
+#include <stddef.h>
 #include <stdint.h>
 
 // The flags of `shown` that are not of the list. The ones of an edit are only there during it.
@@ -363,6 +364,7 @@ static void folds_look_again(bk_folds *folds) {
 }
 
 void bk_folds_forget_given(bk_folds *folds) {
+    BK_ASSERT(folds->document != NULL);
     // Nobody looks at them.
     if (!folds->options.uses_given) return;
     folds_look_again(folds);

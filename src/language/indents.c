@@ -296,16 +296,25 @@ static void walk_next(lines_walk *walk) {
     if (start >= chunk_end) walk_load(walk);
 }
 
+// Most marks start with `^`, and then the rest of the line has nothing to say.
+static bool mark_is_at_start(const bk_pattern *pattern) {
+    BK_ASSERT(pattern->ops_count > 0);
+    uint32_t at = 0;
+    while (at < pattern->ops_count && pattern->ops[at].kind == BK_OP_SAVE) at += 1;
+    return at < pattern->ops_count && pattern->ops[at].kind == BK_OP_TEXT_START;
+}
+
 // Where a pattern of the language starts in a line, or `NONE`.
 static uint32_t mark_find(bk_indents *indents, uint32_t pattern, bk_name line) {
     const bk_language *language = bk_indents_language(indents);
     BK_ASSERT(pattern <= language->own_patterns_count);
     BK_ASSERT(pattern > 0);
     uint32_t places[2U * BK_PATTERN_GROUPS_MAX];
-    const bk_pattern_text where = {.text = line.text, .size_bytes = line.size};
+    const bk_pattern *mark = &language->patterns_own[pattern - 1U];
+    const bk_pattern_text where = {
+        .text = line.text, .size_bytes = line.size, .is_anchored = mark_is_at_start(mark)};
     indents->room.steps_left = MARK_STEPS_MAX;
-    const bk_match_result found = bk_pattern_match(
-        &language->patterns_own[pattern - 1U], &indents->room, &where, places);
+    const bk_match_result found = bk_pattern_match(mark, &indents->room, &where, places);
     return found == BK_MATCH_FOUND ? places[0] : NONE;
 }
 

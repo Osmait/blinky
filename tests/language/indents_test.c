@@ -5,6 +5,7 @@
 #include "base/arena.h"
 #include "base/result.h"
 #include "base/units.h"
+#include "language/heads.h"
 #include "language/indents_model.h"
 #include "test.h"
 #include "text/app.h"
@@ -103,6 +104,25 @@ static void test_a_line_with_too_many_blanks_has_text(void) {
     TEST_CHECK(bk_document_destroy(document) == BK_OK);
 }
 
+static void test_the_mark_of_a_very_long_line_is_not_seen(void) {
+    app_memory memory = {.allocations = 0};
+    static const char mark[] = "  #region ";
+    memset(long_text, 'x', sizeof(long_text) - 1U);
+    for (uint32_t at = 0; mark[at] != 0; at += 1) long_text[at] = mark[at];
+    bk_document *document = app_document(&memory, long_text, 1U << 20U);
+    bk_indents indents = indents_open();
+    const bk_indents_rules rules = heads_rules(HEADS_CSHARP, 4);
+    TEST_CHECK(bk_indents_attach(&indents, document, &rules) == BK_OK);
+    head_check(&indents, 0, BK_HEAD_TEXT, 2);
+    app_edit(document, BK_HEAD_BLANKS_MAX + 1U, sizeof(long_text) - 1U, "");
+    head_check(&indents, 0, BK_HEAD_TEXT, 2);
+    // With one letter less, it is.
+    app_edit(document, BK_HEAD_BLANKS_MAX, BK_HEAD_BLANKS_MAX + 1U, "");
+    head_check(&indents, 0, BK_HEAD_OPENS, 2);
+    bk_indents_detach(&indents);
+    TEST_CHECK(bk_document_destroy(document) == BK_OK);
+}
+
 static void test_any_edits_leave_what_the_text_says(void) {
     test_random random = {.state = 11};
     for (uint32_t seed = 0; seed < SEEDS; seed += 1) {
@@ -118,6 +138,7 @@ int main(void) {
         TEST_CASE(test_each_line_is_as_deep_as_its_blanks),
         TEST_CASE(test_a_letter_after_the_blanks_changes_nothing),
         TEST_CASE(test_a_line_with_too_many_blanks_has_text),
+        TEST_CASE(test_the_mark_of_a_very_long_line_is_not_seen),
         TEST_CASE(test_any_edits_leave_what_the_text_says),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
