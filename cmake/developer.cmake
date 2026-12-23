@@ -71,6 +71,8 @@ elseif(BLK_SANITIZERS MATCHES "fuzzer")
   blinky_fuzzer(indents_fuzz tests/language/indents_fuzz.c tests/language/indents_model.c
     tests/language/heads.c tests/text/app.c)
   target_link_libraries(indents_fuzz PRIVATE blinky_grammars)
+  blinky_fuzzer(completion_fuzz tests/features/completion_fuzz.c
+    tests/features/completion_slow.c tests/features/completion_world.c tests/text/app.c)
   blinky_fuzzer(completion_model_fuzz tests/features/completion_model_fuzz.c
     tests/features/completion_model_slow.c)
   blinky_fuzzer(diff_fuzz tests/features/diff_fuzz.c tests/features/diff_model.c
@@ -253,6 +255,16 @@ else()
     tests/features/completion_model_slow.c)
   blinky_test(completion_picks_test tests/features/completion_picks_test.c)
   blinky_test(completion_near_test tests/features/completion_near_test.c tests/text/app.c)
+  blinky_test(completion_place_test tests/features/completion_place_test.c
+    tests/features/completion_world.c tests/text/app.c)
+  blinky_test(completion_typed_test tests/features/completion_typed_test.c
+    tests/features/completion_world.c tests/text/app.c)
+  blinky_test(completion_session_test tests/features/completion_session_test.c
+    tests/features/completion_world.c tests/text/app.c)
+  blinky_test(completion_accept_test tests/features/completion_accept_test.c
+    tests/features/completion_world.c tests/text/app.c)
+  blinky_test(completion_test tests/features/completion_test.c tests/features/completion_slow.c
+    tests/features/completion_world.c tests/text/app.c)
   blinky_test(fuzzy_test tests/features/fuzzy_test.c)
   blinky_test(fuzzy_text_test tests/features/fuzzy_text_test.c)
   blinky_test(vertical_test tests/view/vertical_test.c tools/json/json.c tests/text/app.c

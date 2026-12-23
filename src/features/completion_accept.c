@@ -1,0 +1,387 @@
+#include "features/completion_accept.h"
+
+#include "base/assert.h"
+#include "base/result.h"
+#include "base/tree_nodes.h"
+#include "base/units.h"
+#include "base/utf8.h"
+#include "blinky.h"
+#include "edit/cursor.h"
+#include "edit/editor.h"
+#include "edit/executor.h"
+#include "edit/snippet_insert.h"
+#include "edit/snippet_variables.h"
+#include "edit/snippets.h"
+#include "features/completion_list.h"
+#include "features/completion_model.h"
+#include "features/completion_picks.h"
+#include "features/completion_session.h"
+#include "features/completion_typed.h"
+#include "rules/grammar.h"
+#include "rules/names.h"
+#include "text/anchors.h"
+#include "text/blocks.h"
+#include "text/change.h"
+#include "text/document.h"
+#include "text/edit.h"
+#include "text/reader.h"
+
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+
+static uint32_t accept_units(uint64_t units) {
+    BK_ASSERT(units <= UINT32_MAX);
+    BK_ASSERT(units == (uint32_t)units);
+    return (uint32_t)units;
+}
+
+// Where the primary cursor is in its line, in units.
+static uint32_t accept_column(const bk_completion *self) {
+    const bk_reader reader = bk_document_reader(self->editor->document);
+    const bk_spot spot = self->editor->cursors.cursors[0].place;
+    const uint32_t start = bk_reader_line(&reader, spot.line).start;
+    BK_ASSERT(self->editor->cursors.count > 0);
+    const uint32_t from = bk_reader_place(&reader, (bk_byte){start}).of[BK_SUM_UNITS];
+    const uint32_t at = bk_reader_place(&reader, (bk_byte){start + spot.column}).of[BK_SUM_UNITS];
+    BK_ASSERT(from <= at);
+    return at - from;
+}
+
+// `delta` of `LineSuffix`: how far is what there was after the cursor.
+static int64_t accept_suffix(const bk_completion *self) {
+    const bk_completion_suffix *suffix = &self->suffix;
+    const bk_reader reader = bk_document_reader(self->editor->document);
+    const bk_spot spot = self->editor->cursors.cursors[0].place;
+    if (!suffix->is_on || suffix->line.at != spot.line.at) return 0;
+    const bk_byte now = {(uint32_t)bk_executor_byte(&reader, spot)};
+    bk_byte end = {bk_reader_line(&reader, spot.line).end};
+    if (suffix->has_anchor) end = bk_anchor_place(self->editor->document, suffix->anchor);
+    const int64_t units = bk_reader_place(&reader, end).of[BK_SUM_UNITS];
+    BK_ASSERT(end.at <= bk_reader_end(&reader).of[BK_SUM_BYTES]);
+    BK_ASSERT(now.at <= bk_reader_end(&reader).of[BK_SUM_BYTES]);
+    return units - (int64_t)bk_reader_place(&reader, now).of[BK_SUM_UNITS];
+}
+
+// `getOverwriteInfo`.
+static void accept_range(const bk_completion *self, const bk_completion_accept *accept,
+    const bk_completion_item *item, bk_snippet_insert *insert) {
+    const bool is_replacing = self->settings.is_replacing != accept->is_other_mode;
+    const int64_t end = is_replacing ? item->replace_end : item->insert_end;
+    const int64_t before = (int64_t)accept_column(self) - item->start;
+    const int64_t after = end - item->place + accept_suffix(self);
+    BK_ASSERT(item->start <= item->replace_end);
+    BK_ASSERT(insert->edits == NULL);
+    insert->units_before = before > 0 ? accept_units((uint64_t)before) : 0;
+    insert->units_after = after > 0 ? accept_units((uint64_t)after) : 0;
+}
+
+// `SnippetParser.escape`: what is not a snippet is written as it is.
+static bk_name accept_text(bk_completion *self, uint32_t item) {
+    bk_name text = bk_completion_item_insert(&self->list, item);
+    BK_ASSERT(text.size <= self->insert_bytes_max);
+    BK_ASSERT(self->insert != NULL);
+    if ((self->list.items[item].flags & BK_COMPLETION_IS_SNIPPET) != 0) return text;
+    uint32_t size = 0;
+    for (uint32_t at = 0; at < text.size; at += 1U) {
+        const uint8_t byte = text.text[at];
+        if (byte == '$' || byte == '}' || byte == '\\') {
+            self->insert[size] = '\\';
+            size += 1U;
+        }
+        self->insert[size] = byte;
+        size += 1U;
+    }
+    BK_ASSERT(size <= self->insert_bytes_max * 2U);
+    text = (bk_name){.text = self->insert, .size = size};
+    return text;
+}
+
+// The other edits --------------------------------------------------------------------------------
+
+// Where a column of an edit is. In the middle of a letter it is before it.
+static uint64_t accept_place(const bk_completion *self, uint32_t line, int64_t column) {
+    const bk_reader reader = bk_document_reader(self->editor->document);
+    BK_ASSERT(column <= UINT32_MAX);
+    const bk_spot units = {.line = {line}, .column = column < 0 ? 0 : (uint32_t)column};
+    const uint64_t byte = bk_executor_byte(&reader, bk_editor_spot_of_units(self->editor, units));
+    BK_ASSERT(byte <= bk_reader_end(&reader).of[BK_SUM_BYTES]);
+    return byte;
+}
+
+// Where an edit that is not empty ends. If it is in the middle of a letter, it takes all of it.
+static uint64_t accept_end(const bk_completion *self, uint32_t line, int64_t column) {
+    const uint64_t end = accept_place(self, line, column);
+    const uint64_t next = accept_place(self, line, column + 1);
+    BK_ASSERT(end <= next);
+    BK_ASSERT(next - end <= BK_UTF8_LETTER_BYTES_MAX);
+    // Before a whole letter, one column less is another place.
+    const bool is_inside = column > 0 && accept_place(self, line, column - 1) == end;
+    return is_inside ? next : end;
+}
+
+// Runs them as one command, without changing the undo that is open. The ones after `item` in its
+// line are as far as the cursor went since the proposals were asked.
+static bk_done accept_edits(bk_completion *self, const bk_completion_edit *edits, uint32_t count,
+    const bk_completion_item *item) {
+    BK_ASSERT(count <= self->edits_max);
+    BK_ASSERT(edits != NULL || count == 0);
+    if (count == 0) return (bk_done){.result = BK_NOTHING_TO_DO};
+    const uint32_t line = self->editor->cursors.cursors[0].place.line.at;
+    const int64_t moved = item == NULL ? 0 : (int64_t)accept_column(self) - item->place;
+    for (uint32_t index = 0; index < count; index += 1U) {
+        const bk_completion_range *range = &edits[index].range;
+        int64_t start = range->start;
+        int64_t end = range->end;
+        if (item != NULL && range->line == line && range->start > item->place) {
+            start += moved;
+            if (range->line_end == range->line) end += moved;
+        }
+        const bool is_empty = range->line == range->line_end && start >= end;
+        const uint64_t first = accept_place(self, range->line, start);
+        self->edits[index] = (blk_edit){.start = first,
+            .end = is_empty ? first : accept_end(self, range->line_end, end),
+            .text = edits[index].text.text,
+            .text_bytes = edits[index].text.size,
+            .flags = BLK_EDIT_MOVES_ANCHORS};
+    }
+    return bk_editor_do(
+        self->editor, &(bk_do){.kind = BK_DO_EDITS, .edits = self->edits, .edits_count = count});
+}
+
+void bk_completion_leave(
+    void *context, const bk_reader *reader, const bk_change *change, bool all) {
+    bk_completion *self = context;
+    bk_completion_late *late = &self->late;
+    BK_ASSERT(change->start.of[BK_SUM_BYTES] <= change->end_old.of[BK_SUM_BYTES]);
+    BK_ASSERT(late->is_on || !late->has_typed);
+    (void)all;
+    if (!late->is_on) return;
+    const uint32_t line = change->end_old.of[BK_SUM_BREAKS];
+    const bk_byte start = {bk_reader_line(reader, (bk_line){line}).start};
+    const uint32_t column = change->end_old.of[BK_SUM_UNITS] -
+                            bk_reader_place(reader, start).of[BK_SUM_UNITS];
+    const bool is_first = !late->has_place || line < late->line ||
+                          (line == late->line && column < late->column);
+    if (!is_first) return;
+    late->has_place = true;
+    late->line = line;
+    late->column = column;
+}
+
+bk_done bk_completion_late_edits(
+    bk_completion *self, const bk_completion_edit *edits, uint32_t edits_count) {
+    bk_completion_late *late = &self->late;
+    const bk_completion_late then = *late;
+    BK_ASSERT(edits != NULL || edits_count == 0);
+    BK_ASSERT(then.is_on || !then.has_typed);
+    *late = (bk_completion_late){.item = BK_INDEX_NONE};
+    if (!then.is_on || edits == NULL) return (bk_done){.result = BK_NOTHING_TO_DO};
+    if (then.item != BK_INDEX_NONE) {
+        self->list.items[then.item].flags |= (uint8_t)BK_COMPLETION_HAS_EDITS;
+    }
+    if (edits_count > self->edits_max) return (bk_done){.result = BK_LIMIT_REACHED};
+    for (uint32_t index = 0; index < edits_count; index += 1U) {
+        const bk_completion_range *range = &edits[index].range;
+        const bool is_after = range->line > then.line ||
+                              (range->line == then.line && range->start > then.column);
+        if (then.has_place && is_after) return (bk_done){.result = BK_NOTHING_TO_DO};
+    }
+    if (then.has_typed) bk_document_group_close(self->editor->document);
+    const bk_done done = accept_edits(self, edits, edits_count, NULL);
+    if (then.has_typed || then.has_stop) bk_document_group_close(self->editor->document);
+    bk_completion_did(self, BK_COMPLETION_EVENT_OTHER);
+    return done;
+}
+
+// The others -------------------------------------------------------------------------------------
+
+// `_moveIndex`: the next one without other edits.
+static uint32_t accept_next(const bk_completion *self, uint32_t at, bool is_next) {
+    const uint32_t count = self->model.shown_count;
+    BK_ASSERT(at < count);
+    BK_ASSERT(count <= self->list.count);
+    uint32_t to = at;
+    for (uint32_t round = 0; round < count; round += 1U) {
+        to = (to + (is_next ? 1U : count - 1U)) % count;
+        if (to == at) break;
+        const uint32_t item = bk_completion_model_item(&self->model, to);
+        if ((self->list.items[item].flags & BK_COMPLETION_HAS_EDITS) == 0) break;
+    }
+    return to;
+}
+
+uint32_t bk_completion_other(bk_completion *self, bool is_next) {
+    BK_ASSERT(self->editor != NULL);
+    BK_ASSERT(!self->others.is_on || self->others.at < self->model.shown_count);
+    if (!self->others.is_on) return BK_INDEX_NONE;
+    self->others.at = accept_next(self, self->others.at, is_next);
+    return self->others.at;
+}
+
+// Before typing ----------------------------------------------------------------------------------
+
+bool bk_completion_will_type(bk_completion *self, bk_name text, bk_name commits) {
+    BK_ASSERT(self->editor != NULL);
+    BK_ASSERT(self->selected == BK_INDEX_NONE || self->seen >= BK_COMPLETION_OPEN);
+    if (text.size == 0) return false;
+    self->typed_point = bk_completion_last_letter(text);
+    const bool may_accept = self->settings.has_commits && self->is_ready &&
+                            self->selected != BK_INDEX_NONE && self->seen == BK_COMPLETION_OPEN &&
+                            self->mode != BK_COMPLETION_IDLE;
+    uint32_t at = 0;
+    // Monaco compares units, and the last one of a letter with two is never the first of another.
+    while (may_accept && at < commits.size && self->typed_point <= 0xFFFFU) {
+        if (bk_utf8_point(&commits.text[at]) == self->typed_point) return true;
+        at += bk_utf8_letter_bytes(&commits.text[at], commits.size - at);
+    }
+    if (self->late.is_on && !self->late.has_typed) {
+        self->late.has_typed = true;
+        // After a composition too, which a letter would go on with.
+        if (self->late.has_stop) bk_document_group_close(self->editor->document);
+    }
+    bk_completion_typed_take(&self->typed, self->editor);
+    return false;
+}
+
+// Accepting --------------------------------------------------------------------------------------
+
+// The edits and the text of the proposal. If the text does not fit, the edits go back.
+static bk_done accept_run(bk_completion *self, const bk_completion_accept *accept, uint32_t item) {
+    const bk_completion_item *one = &self->list.items[item];
+    bk_snippet_values values = *accept->values;
+    bk_snippet_insert insert = {.is_keeping_blanks = (one->flags & BK_COMPLETION_KEEPS_BLANKS) != 0,
+        .is_joined_to_last = true,
+        .is_joined_to_next = true,
+        .values = &values};
+    BK_ASSERT(item < self->list.count);
+    BK_ASSERT(accept->edits_count <= self->edits_max);
+    accept_range(self, accept, one, &insert);
+    const uint32_t content = self->editor->document->content;
+    if (accept->edits != NULL) {
+        const bk_done edited = accept_edits(self, accept->edits, accept->edits_count, one);
+        if (edited.result != BK_OK && edited.result != BK_NOTHING_TO_DO) return edited;
+        bk_completion_follow(self);
+    }
+    insert.text = accept_text(self, item);
+    values.typed = self->typed.names;
+    values.typed_count = self->typed.count;
+    const bk_done done = bk_editor_do(
+        self->editor, &(bk_do){.kind = BK_DO_SNIPPET, .snippet = &insert});
+    accept->values->random[0] = values.random[0];
+    accept->values->random[1] = values.random[1];
+    const bool is_in = done.result == BK_OK || done.result == BK_NOTHING_TO_DO;
+    if (!is_in && self->editor->document->content != content) {
+        (void)bk_editor_do(self->editor, &(bk_do){.kind = BK_DO_UNDO});
+        BK_ASSERT(self->editor->document->content == content);
+    }
+    return done;
+}
+
+// What there was after the cursor when the first one was accepted.
+static void accept_suffix_back(bk_completion *self) {
+    bk_document *document = self->editor->document;
+    BK_ASSERT(self->others.is_on);
+    BK_ASSERT(self->suffix.is_on || !self->suffix.has_anchor);
+    if (self->suffix.has_anchor) bk_anchor_remove(document, self->suffix.anchor);
+    self->suffix = self->others.suffix;
+    if (!self->suffix.has_anchor) return;
+    const bk_result added = bk_anchor_add(
+        document, self->others.suffix_place.at, BK_SIDE_AFTER, &self->suffix.anchor);
+    // Without a place for it, it is as if there was nothing after the cursor.
+    if (added != BK_OK) self->suffix = (bk_completion_suffix){.is_on = false};
+}
+
+// Goes back to before the last one that was accepted. False if that is no longer possible.
+static bool accept_undo(bk_completion *self) {
+    bk_document *document = self->editor->document;
+    uint32_t content = 0;
+    BK_ASSERT(self->others.is_on);
+    BK_ASSERT(self->others.at < self->model.shown_count);
+    if (document->content != self->others.content) {
+        if (!bk_document_group_content(document, &content)) return false;
+        (void)bk_editor_do(self->editor, &(bk_do){.kind = BK_DO_UNDO});
+    }
+    if (document->content == self->others.content) accept_suffix_back(self);
+    self->late.is_on = false;
+    self->late.has_typed = false;
+    return true;
+}
+
+// What comes after it: the next place of a snippet, more proposals, and the ones to put instead.
+static void accept_after(bk_completion *self, const bk_completion_accept *accept,
+    const bk_completion_others *others, bool is_choice) {
+    const uint32_t typed_point = self->typed_point;
+    BK_ASSERT(others->at < self->list.count);
+    BK_ASSERT(self->editor->cursors.count > 0);
+    bk_completion_did(
+        self, accept->is_commit ? BK_COMPLETION_EVENT_COMMIT : BK_COMPLETION_EVENT_OTHER);
+    if (is_choice) {
+        const bk_snippet_state state = bk_snippets_state(self->editor);
+        if (state.is_open && state.has_next) {
+            (void)bk_editor_do(self->editor, &(bk_do){.kind = BK_DO_SNIPPET_NEXT});
+            bk_completion_did(self, BK_COMPLETION_EVENT_OTHER);
+        }
+    }
+    if (accept->is_asking && self->mode == BK_COMPLETION_IDLE) bk_completion_ask_again(self);
+    // The options of a snippet may have taken the place of the list.
+    if (self->mode == BK_COMPLETION_IDLE || self->request.is_waiting) self->others = *others;
+    if (accept->is_commit) {
+        bk_completion_typed_take(&self->typed, self->editor);
+        self->typed_point = typed_point;
+    }
+}
+
+bk_completion_accepted bk_completion_accept_one(
+    bk_completion *self, const bk_completion_accept *accept) {
+    bk_document *document = self->editor->document;
+    BK_ASSERT(accept->values != NULL);
+    BK_ASSERT(accept->at < self->model.shown_count);
+    const uint32_t item = bk_completion_model_item(&self->model, accept->at);
+    const bk_completion_item one = self->list.items[item];
+    bk_completion_accepted accepted = {.id = one.id, .source = one.source};
+    self->task = BK_COMPLETION_TASK_NONE;
+    if (one.insert_bytes > self->insert_bytes_max || accept->edits_count > self->edits_max) {
+        accepted.done.result = BK_LIMIT_REACHED;
+        return accepted;
+    }
+    const bool is_other_mode = accept->is_instead ? self->others.is_other_mode
+                                                  : accept->is_other_mode;
+    bk_completion_accept mine = *accept;
+    mine.is_other_mode = is_other_mode;
+    bk_completion_others others = {.at = accept->at,
+        .is_other_mode = is_other_mode,
+        .content = document->content,
+        .suffix = self->suffix};
+    if (self->suffix.has_anchor) {
+        others.suffix_place = bk_anchor_place(document, self->suffix.anchor);
+    }
+    if (accept->is_instead) {
+        accepted.done.result = BK_NOTHING_TO_DO;
+        if (!accept_undo(self)) return accepted;
+        others = self->others;
+        others.at = accept->at;
+    } else {
+        bk_document_group_close(document);
+        others.is_on = (accept->has_others || accept->is_best) &&
+                       accept_next(self, accept->at, true) != accept->at;
+    }
+    const bk_completion_pick_place place = bk_completion_pick_place_read(self);
+    const bool is_joined = accept->is_commit || accept->is_best || accept->is_instead;
+    const bool had_stop = self->late.is_on && self->late.has_stop && !self->late.has_typed;
+    bk_completion_picks_add(self->picks, &place, &self->list, item);
+    const bool is_late = accept->is_late && accept->edits == NULL;
+    if (is_late) {
+        self->late = (bk_completion_late){.item = item, .is_on = true, .has_stop = !is_joined};
+    }
+    bk_completion_end(self, false);
+    if (accept->is_instead) bk_completion_follow(self);
+    accepted.done = accept_run(self, &mine, item);
+    if (accept->is_commit && had_stop) {
+        bk_document_group_close(document);
+        if (!is_late) self->late.has_typed = true;
+    }
+    if (!is_joined && !is_late) bk_document_group_close(document);
+    accept_after(self, accept, &others, one.source == BK_COMPLETION_SOURCE_CHOICES);
+    return accepted;
+}
