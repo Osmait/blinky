@@ -17,7 +17,11 @@
 #define PICKS_SUFFIX_UNITS 9U  // Before the cursor, where Monaco starts to look for a blank.
 #define PICKS_HASH 2166136261U // Of nothing (FNV-1a).
 
-static const bk_name picks_slash = {.text = (const uint8_t *)"/", .size = 1};
+// What goes between the language and the word. A constant with its address would be written when the
+// library is loaded, so it is made each time.
+static bk_name picks_slash(void) {
+    return (bk_name){.text = (const uint8_t *)"/", .size = 1};
+}
 
 struct bk_completion_kept_pick {
     uint32_t start; // Its texts: the key, and then what it inserts.
@@ -85,7 +89,7 @@ static uint32_t picks_language_hash(bk_name language) {
     const uint32_t hash = picks_hash(PICKS_HASH, language);
     BK_ASSERT(language.size <= INT32_MAX);
     BK_ASSERT(language.size > 0 || hash == PICKS_HASH);
-    return picks_hash(hash, picks_slash);
+    return picks_hash(hash, picks_slash());
 }
 
 static bool picks_is_key(const bk_completion_picks *picks, uint32_t index, const picks_ask *ask) {
@@ -192,7 +196,7 @@ static void picks_put(
             .hash = ask->hash,
             .kind = (uint8_t)kind};
         picks_text(picks, ask->language);
-        picks_text(picks, picks_slash);
+        picks_text(picks, picks_slash());
         picks_text(picks, ask->rest);
         picks_text(picks, insert);
         picks->count += 1U;
@@ -295,7 +299,7 @@ static uint32_t picks_recent(const bk_completion_picks *picks,
 // The pick of the word, or of the longest text that the word starts by.
 static uint32_t picks_by_prefix(
     const bk_completion_picks *picks, const bk_completion_pick_place *place) {
-    const bk_name parts[] = {place->language, picks_slash, place->word};
+    const bk_name parts[] = {place->language, picks_slash(), place->word};
     uint32_t best = BK_INDEX_NONE;
     BK_ASSERT(place->word.size > 0);
     BK_ASSERT(picks->count <= picks->count_max);
