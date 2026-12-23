@@ -166,6 +166,12 @@ static void write_escape(bk_lsp_write *self, uint8_t letter) {
     write_bytes(self, escape, bytes);
 }
 
+void bk_lsp_write_letters(bk_lsp_write *self, const uint8_t *text, uint64_t bytes) {
+    BK_ASSERT(text != NULL);
+    BK_ASSERT(bytes > 0);
+    write_bytes(self, text, bytes);
+}
+
 void bk_lsp_write_text_open(bk_lsp_write *self) {
     write_comma(self);
     write_letter(self, '"');

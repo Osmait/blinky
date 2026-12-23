@@ -654,6 +654,9 @@ if(NOT BLK_SANITIZERS AND NOT CMAKE_SYSTEM_NAME STREQUAL "Generic")
     add_test(NAME header_unstable_${language} COMMAND ${CMAKE_C_COMPILER} -x ${kind}
       -std=${language} -Wall -Wextra -Wpedantic -Werror -fsyntax-only -DBLK_UNSTABLE
       "${PROJECT_SOURCE_DIR}/include/blinky.h")
+    add_test(NAME header_lsp_${language} COMMAND ${CMAKE_C_COMPILER} -x ${kind} -std=${language}
+      -Wall -Wextra -Wpedantic -Werror -fsyntax-only -DBLK_UNSTABLE
+      "${PROJECT_SOURCE_DIR}/include/blinky_lsp.h")
   endforeach()
 endif()
 

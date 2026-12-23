@@ -335,6 +335,26 @@ const grammars = [_][]const u8{
     "grammars/zig.c",
 };
 
+// The client of language servers: the module `blinky_lsp`.
+const lsp = [_][]const u8{
+    "modules/lsp/answers.c",
+    "modules/lsp/capabilities.c",
+    "modules/lsp/client.c",
+    "modules/lsp/documents.c",
+    "modules/lsp/frame.c",
+    "modules/lsp/glance.c",
+    "modules/lsp/json.c",
+    "modules/lsp/method.c",
+    "modules/lsp/module.c",
+    "modules/lsp/objects.c",
+    "modules/lsp/offers.c",
+    "modules/lsp/pieces.c",
+    "modules/lsp/proposals.c",
+    "modules/lsp/question.c",
+    "modules/lsp/sync.c",
+    "modules/lsp/write.c",
+};
+
 pub fn build(b: *std.Build) void {
     const target = b.standardTargetOptions(.{});
     const optimize = b.standardOptimizeOption(.{});
@@ -343,6 +363,10 @@ pub fn build(b: *std.Build) void {
         .target = target,
         .optimize = optimize,
     });
+    // The names that may still change: the editor, the view and everything after them.
+    if (b.option(bool, "unstable", "Also what may change between versions") orelse false) {
+        header.defineCMacro("BLK_UNSTABLE", "1");
+    }
     const module = header.addModule("blinky");
     const core = b.createModule(.{ .target = target, .optimize = optimize });
     core.addIncludePath(b.path("src"));
@@ -372,6 +396,24 @@ pub fn build(b: *std.Build) void {
     grammars_module.linkLibrary(grammars_library);
     b.installArtifact(grammars_library);
 
+    const lsp_header = b.addTranslateC(.{
+        .root_source_file = b.path("include/blinky_lsp.h"),
+        .target = target,
+        .optimize = optimize,
+    });
+    lsp_header.addIncludePath(b.path("include"));
+    lsp_header.defineCMacro("BLK_UNSTABLE", "1");
+    const lsp_module = lsp_header.addModule("blinky_lsp");
+    const client = b.createModule(.{ .target = target, .optimize = optimize });
+    client.addIncludePath(b.path("src"));
+    client.addIncludePath(b.path("include"));
+    client.addIncludePath(b.path("modules"));
+    client.addCSourceFiles(.{ .files = &lsp, .flags = &.{ "-std=c11", "-fno-common" } });
+    const lsp_library = b.addLibrary(.{ .name = "blinky_lsp", .root_module = client });
+    lsp_module.linkLibrary(lsp_library);
+    lsp_module.linkLibrary(library);
+    b.installArtifact(lsp_library);
+
     const tests = b.addTest(.{ .root_module = b.createModule(.{
         .root_source_file = b.path("tests/outside/app.zig"),
         .target = target,
@@ -379,6 +421,7 @@ pub fn build(b: *std.Build) void {
         .imports = &.{
             .{ .name = "blinky", .module = module },
             .{ .name = "blinky_grammars", .module = grammars_module },
+            .{ .name = "blinky_lsp", .module = lsp_module },
         },
     }) });
     b.step("test", "A document and its colours, from Zig").dependOn(&b.addRunArtifact(tests).step);

@@ -71,6 +71,10 @@ Fixed:
 
 To move from 0.3, build again: `blk_editor_command` has two fields more. They are zero without a view. Who read the
 changes after each command and kept `edits_max` of them needs room for one more.
+- `blinky_lsp`, a library of its own with `blinky_lsp.h`: a client of language servers. It keeps the text of each document
+  equal in the server, asks with places of the text, and reads the answers as what the core takes. The app starts the
+  server and moves its bytes.
+- In Zig, the module `blinky_lsp`, and the option `unstable` for the names that may still change.
 
 ## 0.3: editing
 

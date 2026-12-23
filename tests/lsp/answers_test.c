@@ -1,0 +1,255 @@
+// What a server answers, as places and changes of the text.
+#define BLK_UNSTABLE
+#include "blinky.h"
+#include "blinky_lsp.h"
+#include "lsp/server.h"
+#include "test.h"
+#include "text/app.h"
+
+#include <stdbool.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
+
+static server world;
+static blk_document *document;
+static const blk_text *text;
+
+// The columns of UTF-16 of the second line are 0, 2, 3 and 4.
+#define TEXT "ab\n\xF0\x9F\x98\x80 \xC3\xB1x\nlast\n"
+#define RANGE(line, start, end)                                                                    \
+    "'range':{'start':{'line':" #line ",'character':" #start "},'end':{'line':" #line              \
+    ",'character':" #end "}}"
+
+static void begin(void) {
+    server_open(&world, 0, 0);
+    server_start(&world, "{}");
+    const blk_document_options options = {.size = sizeof(options),
+        .allocator = app_allocator(&world.memory),
+        .text = (const uint8_t *)TEXT,
+        .text_bytes = strlen(TEXT),
+        .text_bytes_max = 1U << 20U};
+    TEST_CHECK(blk_document_create(&options, &document) == BLK_OK);
+    text = blk_document_text(document);
+}
+
+static void end(void) {
+    TEST_CHECK(blk_document_destroy(document) == BLK_OK);
+    blk_lsp_destroy(world.lsp);
+    TEST_CHECK(world.memory.alive == 0);
+}
+
+// The client gets this value.
+static uint32_t say(const char *value) {
+    char body[4096];
+    const int32_t bytes = snprintf(body, sizeof(body),
+        "{'jsonrpc':'2.0','method':'telemetry/event','params':{'value':%s}}", value);
+    TEST_CHECK(bytes > 0 && (size_t)bytes < sizeof(body));
+    server_say(&world, body);
+    const blk_lsp_event event = server_event(&world);
+    TEST_CHECK(event.kind == BLK_LSP_TOLD);
+    return blk_lsp_value_of(world.lsp, event.value, "value");
+}
+
+static const blk_lsp_answer *from(uint32_t value) {
+    static blk_lsp_answer answer;
+    answer = (blk_lsp_answer){.lsp = world.lsp, .text = text, .place = 5, .value = value};
+    return &answer;
+}
+
+static bool is_text(blk_piece piece, const char *wanted) {
+    return piece.text_bytes == strlen(wanted) && memcmp(piece.text, wanted, strlen(wanted)) == 0;
+}
+
+static void items(void) {
+    begin();
+    blk_lsp_item found[3];
+    uint32_t count = 9;
+    uint32_t value = say("[{" RANGE(1, 2, 4) ",'kind':2},{'position':{'line':2,'character':1}},"
+                                             "{'nothing':1},{" RANGE(9, 0, 1) "}]");
+    TEST_CHECK(blk_lsp_items_get(from(value), found, 3, &count) == BLK_OK);
+    TEST_CHECK(count == 3);
+    TEST_CHECK(found[0].start == 7 && found[0].end == 10 && found[0].kind == 2);
+    TEST_CHECK(found[1].start == 13 && found[1].end == 13 && found[1].kind == 0);
+    // After the last line it is the end of the text.
+    TEST_CHECK(found[2].start == strlen(TEXT) && found[2].end == strlen(TEXT));
+    TEST_CHECK(blk_lsp_value_of(world.lsp, found[0].value, "kind") != BLK_LSP_NONE);
+    // Only one fits, and it says how many there are.
+    TEST_CHECK(blk_lsp_items_get(from(value), found, 1, &count) == BLK_LIMIT_REACHED);
+    TEST_CHECK(count == 3);
+    value = say("null");
+    TEST_CHECK(blk_lsp_items_get(from(value), NULL, 0, &count) == BLK_OK && count == 0);
+    TEST_CHECK(blk_lsp_items_get(from(BLK_LSP_NONE), NULL, 0, &count) == BLK_OK);
+    TEST_CHECK(count == 0);
+    end();
+}
+
+static void ranges_around(void) {
+    begin();
+    blk_range ranges[4];
+    uint32_t count = 0;
+    const uint32_t value = say(
+        "{" RANGE(0, 1, 2) ",'parent':{" RANGE(0, 0, 2) ",'parent':{" RANGE(0, 0, 99) "}}}");
+    TEST_CHECK(blk_lsp_around_get(from(value), ranges, 4, &count) == BLK_OK);
+    TEST_CHECK(count == 3);
+    TEST_CHECK(ranges[0].start == 1 && ranges[0].end == 2);
+    TEST_CHECK(ranges[1].start == 0 && ranges[1].end == 2);
+    TEST_CHECK(ranges[2].start == 0 && ranges[2].end == 2);
+    TEST_CHECK(blk_lsp_around_get(from(value), ranges, 2, &count) == BLK_LIMIT_REACHED);
+    end();
+}
+
+static void edits(void) {
+    begin();
+    blk_edit found[4];
+    uint32_t count = 0;
+    // They come in any order, and two at one place stay in theirs.
+    uint32_t value = say("[{" RANGE(2, 0, 4) ",'newText':'z'},{" RANGE(0, 1,
+        1) ",'newText':'1'},{" RANGE(0, 1, 1) ",'newText':'2'},{" RANGE(1, 0, 2) ",'newText':''}]");
+    TEST_CHECK(blk_lsp_edits_get(from(value), found, 4, &count) == BLK_OK);
+    TEST_CHECK(count == 4);
+    TEST_CHECK(found[0].start == 1 && found[0].text[0] == '1');
+    TEST_CHECK(found[1].start == 1 && found[1].text[0] == '2');
+    TEST_CHECK(found[2].start == 3 && found[2].end == 7 && found[2].text_bytes == 0);
+    TEST_CHECK(found[3].start == 12 && found[3].end == 16);
+    // A command takes them as they are.
+    const blk_command command = {.size = sizeof(command), .edits = found, .count = count};
+    TEST_CHECK(blk_document_edit(document, &command, NULL) == BLK_OK);
+    TEST_CHECK(blk_text_end(blk_document_text(document)).byte == strlen("a12b\n \xC3\xB1x\nz\n"));
+    text = blk_document_text(document);
+    value = say("[{" RANGE(0, 0, 2) ",'newText':''},{" RANGE(0, 1, 3) ",'newText':''}]");
+    TEST_CHECK(blk_lsp_edits_get(from(value), found, 4, &count) == BLK_INVALID);
+    TEST_CHECK(blk_lsp_edits_get(from(value), found, 1, &count) == BLK_LIMIT_REACHED);
+    TEST_CHECK(count == 2);
+    end();
+}
+
+static void files(void) {
+    begin();
+    blk_lsp_file_edit found[4];
+    uint32_t count = 0;
+    uint32_t number = 0;
+    const blk_piece address = {.text = (const uint8_t *)"file:///a", .text_bytes = 9};
+    const blk_piece language = {.text = (const uint8_t *)"c", .text_bytes = 1};
+    TEST_CHECK(blk_lsp_document_open(world.lsp, document, address, language, &number) == BLK_OK);
+    uint32_t value = say(
+        "{'changes':{'file:///x':[]},'documentChanges':["
+        "{'textDocument':{'uri':'file:///a','version':77},'edits':[]},"
+        "{'kind':'create','uri':'file:///n','options':{'ignoreIfExists':true}},"
+        "{'kind':'rename','oldUri':'file:///n','newUri':'file:///m','options':{'overwrite':true}},"
+        "{'kind':'delete','uri':'file:///m','options':{'recursive':true}}]}");
+    TEST_CHECK(blk_lsp_files_get(from(value), found, 4, &count) == BLK_OK && count == 4);
+    TEST_CHECK(found[0].kind == BLK_LSP_FILE_EDITED && found[0].document == number);
+    TEST_CHECK(found[0].is_old == 1);
+    TEST_CHECK(found[1].kind == BLK_LSP_FILE_CREATED);
+    TEST_CHECK(found[1].flags == BLK_LSP_FILE_MAY_BE_THERE && found[1].edits == BLK_LSP_NONE);
+    TEST_CHECK(found[2].kind == BLK_LSP_FILE_RENAMED && is_text(found[2].address_new, "file:///m"));
+    TEST_CHECK(found[2].flags == BLK_LSP_FILE_OVERWRITES && is_text(found[2].address, "file:///n"));
+    TEST_CHECK(found[3].kind == BLK_LSP_FILE_DELETED && found[3].flags == BLK_LSP_FILE_WITH_ALL);
+    // The old way has no versions.
+    value = say("{'changes':{'file:///a':[{" RANGE(0, 0, 1) ",'newText':'q'}],'file:///b':[]}}");
+    TEST_CHECK(blk_lsp_files_get(from(value), found, 4, &count) == BLK_OK && count == 2);
+    TEST_CHECK(found[0].document == number && found[0].is_old == 0);
+    TEST_CHECK(found[1].document == 0 && is_text(found[1].address, "file:///b"));
+    blk_edit edit = {.start = 9};
+    TEST_CHECK(blk_lsp_edits_get(from(found[0].edits), &edit, 1, &count) == BLK_OK);
+    TEST_CHECK(edit.start == 0 && edit.end == 1);
+    // One that makes no sense stops all of them: half of a change is worse than none.
+    value = say("{'documentChanges':[{'kind':'burn','uri':'file:///a'}]}");
+    TEST_CHECK(blk_lsp_files_get(from(value), found, 4, &count) == BLK_INVALID);
+    value = say("{}");
+    TEST_CHECK(blk_lsp_files_get(from(value), found, 4, &count) == BLK_OK && count == 0);
+    blk_lsp_document_close(world.lsp, number);
+    end();
+}
+
+static void references(void) {
+    begin();
+    blk_reference found[4];
+    uint32_t count = 0;
+    const uint32_t value = say("[{'uri':'file:///a'," RANGE(3, 4,
+        5) "},"
+           "{'targetUri':'file:///b','targetRange':{},'targetSelectionRange':{'start':{'line':1,"
+           "'character':2},'end':{'line':3,'character':4}}},"
+           "{'name':'s','location':{'uri':'file:///c'}},{'uri':'file:///d'}]");
+    TEST_CHECK(blk_lsp_references_get(from(value), found, 4, &count) == BLK_OK && count == 3);
+    TEST_CHECK(is_text(found[0].file, "file:///a") && found[0].line == 3 && found[0].unit == 4);
+    TEST_CHECK(is_text(found[1].file, "file:///b") && found[1].line_end == 3);
+    TEST_CHECK(is_text(found[2].file, "file:///c") && found[2].line == 0);
+    // One that ends before it starts is turned, as `Range` of VS Code does.
+    const uint32_t turned = say("[{'uri':'file:///a'," RANGE(3, 5, 4) "}]");
+    TEST_CHECK(blk_lsp_references_get(from(turned), found, 4, &count) == BLK_OK && count == 1);
+    TEST_CHECK(found[0].unit == 4 && found[0].unit_end == 5);
+    // `definition` may be one alone.
+    const uint32_t one = say("{'uri':'file:///a'," RANGE(3, 4, 5) "}");
+    TEST_CHECK(blk_lsp_references_get(from(one), found, 4, &count) == BLK_OK && count == 1);
+    end();
+}
+
+static void symbols(void) {
+    begin();
+    blk_symbol found[4];
+    uint32_t values[4];
+    uint32_t count = 0;
+    uint32_t value = say("[{'name':'a'," RANGE(
+        0, 0, 2) ",'data':[{'x':1}],'children':["
+                 "{'name':'b'," RANGE(0, 0, 1) ",'children':[{'name':'c'," RANGE(
+                     0, 0, 1) "}]}]},{'name':'d'," RANGE(1, 0, 2) ",'children':[]}]");
+    TEST_CHECK(blk_lsp_symbols_get(from(value), found, values, 4, &count) == BLK_OK);
+    TEST_CHECK(count == 4);
+    TEST_CHECK(found[0].depth == 0 && found[1].depth == 1 && found[2].depth == 2);
+    TEST_CHECK(found[3].depth == 0 && found[3].start == 3 && found[3].end == 7);
+    TEST_CHECK(blk_lsp_value_of(world.lsp, values[3], "name") != BLK_LSP_NONE);
+    TEST_CHECK(blk_symbols_mark(found, count, NULL, 0) == BLK_OK);
+    TEST_CHECK(found[2].parent == 1 && found[3].parent == UINT32_MAX);
+    value = say("[{'name':'a','location':{'uri':'file:///a'," RANGE(0, 0, 1) "}}]");
+    TEST_CHECK(blk_lsp_symbols_get(from(value), found, values, 4, &count) == BLK_OK);
+    TEST_CHECK(count == 1 && found[0].end == 1);
+    value = say("[{'name':'a'}]");
+    TEST_CHECK(blk_lsp_symbols_get(from(value), found, values, 4, &count) == BLK_INVALID);
+    end();
+}
+
+static void folds_and_numbers(void) {
+    begin();
+    blk_fold_given folds[4];
+    uint32_t count = 0;
+    uint32_t value = say("[{'startLine':1,'endLine':3,'kind':'comment'},{'startLine':-1},"
+                         "{'startLine':2,'endLine':4,'kind':'mine'},"
+                         "{'startLine':0,'endLine':9,'kind':'region'},"
+                         "{'startLine':5,'endLine':6,'kind':'imports'}]");
+    TEST_CHECK(blk_lsp_folds_get(from(value), folds, 4, &count) == BLK_OK && count == 4);
+    TEST_CHECK(folds[0].start_line == 1 && folds[0].end_line == 3);
+    TEST_CHECK(folds[0].kind == BLK_FOLD_COMMENT && folds[1].kind == BLK_FOLD_PLAIN);
+    TEST_CHECK(folds[2].kind == BLK_FOLD_REGION && folds[3].kind == BLK_FOLD_IMPORTS);
+    uint32_t numbers[5];
+    value = say("[0,7,5,8,4294967295]");
+    TEST_CHECK(blk_lsp_numbers_get(from(value), numbers, 5, &count) == BLK_OK && count == 5);
+    TEST_CHECK(numbers[1] == 7 && numbers[4] == UINT32_MAX);
+    TEST_CHECK(blk_lsp_numbers_get(from(value), numbers, 4, &count) == BLK_LIMIT_REACHED);
+    TEST_CHECK(count == 5);
+    value = say("[0,1.5]");
+    TEST_CHECK(blk_lsp_numbers_get(from(value), numbers, 5, &count) == BLK_INVALID);
+    blk_server_edit edits_found[2];
+    value = say("[{'start':10,'deleteCount':1},{'start':5,'deleteCount':0,'data':[1,2,3,4,5]}]");
+    TEST_CHECK(blk_lsp_token_edits_get(from(value), edits_found, 2, &count, numbers, 5) == BLK_OK);
+    TEST_CHECK(count == 2 && edits_found[0].start == 5 && edits_found[0].count == 5);
+    TEST_CHECK(edits_found[0].numbers[4] == 5 && edits_found[1].removed == 1);
+    TEST_CHECK(edits_found[1].count == 0);
+    TEST_CHECK(blk_lsp_token_edits_get(from(value), edits_found, 2, &count, numbers, 4) ==
+               BLK_LIMIT_REACHED);
+    end();
+}
+
+int main(void) {
+    static const test_case cases[] = {
+        TEST_CASE(items),
+        TEST_CASE(ranges_around),
+        TEST_CASE(edits),
+        TEST_CASE(files),
+        TEST_CASE(references),
+        TEST_CASE(symbols),
+        TEST_CASE(folds_and_numbers),
+    };
+    return test_run(cases, sizeof(cases) / sizeof(cases[0]));
+}

@@ -20,11 +20,12 @@ extern "C" {
 typedef struct blk_lsp blk_lsp;
 
 typedef struct blk_lsp_options {
-    uint32_t size;              // sizeof(blk_lsp_options)
-    uint32_t message_bytes_max; // That comes. Zero is 16 MiB. A longer one is skipped.
-    uint32_t values_max;        // Of one message: 16 bytes each. Zero is 1,048,576.
-    uint32_t out_bytes_max;     // That wait to be sent. Zero is 4 MiB.
-    uint32_t requests_max;      // That wait, on each side. Zero is 256.
+    uint32_t size; // sizeof(blk_lsp_options)
+    uint32_t
+        message_bytes_max;  // That comes. Zero is 16 MiB, 1 KiB the least. A longer one is skipped.
+    uint32_t values_max;    // Of one message: 16 bytes each. Zero is 1,048,576.
+    uint32_t out_bytes_max; // That wait to be sent. Zero is 4 MiB, and 16 KiB is the least.
+    uint32_t requests_max;  // That wait, on each side. Zero is 256.
     uint32_t registrations_max; // What a server adds to what it can do. Zero is 256.
     uint32_t documents_max;     // Open at once: 2.2 KiB each. Zero is 256.
     uint32_t reserved;
@@ -215,6 +216,129 @@ uint32_t blk_lsp_value_of(const blk_lsp *lsp, uint32_t value, const char *key);
 
 // A whole number. BLK_INVALID if it is another thing.
 blk_result blk_lsp_value_integer(const blk_lsp *lsp, uint32_t value, int64_t *number);
+
+// Answers -----------------------------------------------------------------------------------------
+
+// A value of the last event, to read it as what the core takes.
+typedef struct blk_lsp_answer {
+    const blk_lsp *lsp;
+    // The one that the server had: the one of now, unless the event `is_old`. NULL is enough for
+    // the functions that say nothing of places.
+    const blk_text *text;
+    uint64_t place; // Where the suggestions without a range go: the one that was asked.
+    uint32_t value;
+    uint32_t reserved; // Zero.
+} blk_lsp_answer;
+
+// These read a value. They **do not allocate**: the app
+// says how many fit. `*count` is how many there are, also with BLK_LIMIT_REACHED, when only the
+// first ones were written. Null is an empty list, and an item that makes no sense is left out.
+//
+// As in Monaco, what is old is of no use, but for the colours, the proposals and the problems,
+// which the core moves or checks. A place that is not in the text becomes the nearest one. The
+// texts that come out are good until the next event.
+
+// Something with a range: a highlight, a link, a lens, a colour, a hint, a problem, or the ranges
+// of linked editing alone.
+typedef struct blk_lsp_item {
+    uint64_t start;
+    uint64_t end;   // The same one for something with a place.
+    uint32_t value; // All of it, for what else it says.
+    uint32_t kind;  // Its `kind`, or zero.
+} blk_lsp_item;
+
+blk_result blk_lsp_items_get(
+    const blk_lsp_answer *from, blk_lsp_item *items, uint32_t items_max, uint32_t *count);
+
+// One of the lists of `selectionRange`: the ranges around a cursor, from the smallest one.
+blk_result blk_lsp_around_get(
+    const blk_lsp_answer *from, blk_range *ranges, uint32_t ranges_max, uint32_t *count);
+
+// The edits of a text, in the order that a command wants. BLK_INVALID if two of them are over the
+// same text, and then a server has a mistake.
+blk_result blk_lsp_edits_get(
+    const blk_lsp_answer *from, blk_edit *edits, uint32_t edits_max, uint32_t *count);
+
+#define BLK_LSP_FILE_EDITED 0U
+#define BLK_LSP_FILE_CREATED 1U
+#define BLK_LSP_FILE_RENAMED 2U
+#define BLK_LSP_FILE_DELETED 3U
+
+#define BLK_LSP_FILE_OVERWRITES 1U
+#define BLK_LSP_FILE_MAY_BE_THERE 2U // `ignoreIfExists`, or `ignoreIfNotExists`.
+#define BLK_LSP_FILE_WITH_ALL 4U     // `recursive`
+
+// What a `WorkspaceEdit` does to one file.
+typedef struct blk_lsp_file_edit {
+    blk_piece address;
+    blk_piece address_new; // Of one that is renamed.
+    uint32_t kind;         // BLK_LSP_FILE_...
+    uint32_t flags;
+    uint32_t document; // Its number, or zero if it is not open.
+    uint32_t is_old;   // 1 if the edits are of another version of it, so they are of no use.
+    uint32_t edits;    // The value for `blk_lsp_edits_get`.
+    uint32_t reserved;
+} blk_lsp_file_edit;
+
+// In the order to do them.
+blk_result blk_lsp_files_get(
+    const blk_lsp_answer *from, blk_lsp_file_edit *files, uint32_t files_max, uint32_t *count);
+
+// Definitions, references, symbols of the workspace, and the symbols and calls of a hierarchy. The
+// columns are the ones of the server. `id` is the value of each one.
+blk_result blk_lsp_references_get(const blk_lsp_answer *from, blk_reference *references,
+    uint32_t references_max, uint32_t *count);
+
+// The symbols of a document, for `blk_symbols_mark` and `blk_sticky`. `values` has the value of
+// each one, with its name and its kind.
+blk_result blk_lsp_symbols_get(const blk_lsp_answer *from, blk_symbol *symbols, uint32_t *values,
+    uint32_t symbols_max, uint32_t *count);
+
+// For `blk_folds_give`.
+blk_result blk_lsp_folds_get(
+    const blk_lsp_answer *from, blk_fold_given *folds, uint32_t folds_max, uint32_t *count);
+
+// The `data` of semantic tokens, for `blk_server_tokens`. BLK_INVALID if one is no such number.
+blk_result blk_lsp_numbers_get(
+    const blk_lsp_answer *from, uint32_t *numbers, uint32_t numbers_max, uint32_t *count);
+
+// The `edits` of semantic tokens, in order, for `blk_server_change`. Their numbers go to `numbers`.
+blk_result blk_lsp_token_edits_get(const blk_lsp_answer *from, blk_server_edit *edits,
+    uint32_t edits_max, uint32_t *count, uint32_t *numbers, uint32_t numbers_max);
+
+// The proposals of `completion`, for a list of `blk_completion_answer_give`. `id` is the value of
+// each one: an app that wants more of them later keeps their JSON.
+blk_result blk_lsp_proposals_get(const blk_lsp_answer *from, blk_proposal *proposals,
+    uint32_t proposals_max, uint32_t *count, uint32_t *is_incomplete);
+
+// The suggestions of `inlineCompletion`, for `blk_suggestions_set`. `id` is the value.
+blk_result blk_lsp_suggestions_get(const blk_lsp_answer *from, blk_suggestion *suggestions,
+    uint32_t suggestions_max, uint32_t *count);
+
+// The `diagnostics`, for `blk_problems_sort`: an error is 4 and an advice is 1. `id` is the value.
+blk_result blk_lsp_problems_get(const blk_lsp_answer *from, uint32_t file, blk_problem *problems,
+    uint32_t problems_max, uint32_t *count);
+
+// The answer of `codeAction`, for `blk_actions_choose`. `id` is the value.
+blk_result blk_lsp_actions_get(
+    const blk_lsp_answer *from, blk_action *actions, uint32_t actions_max, uint32_t *count);
+
+typedef struct blk_lsp_signatures {
+    uint32_t size;      // sizeof(blk_lsp_signatures)
+    uint32_t count;     // Zero if there are none, and then the others are BLK_LSP_NONE.
+    uint32_t active;    // Which one is to be seen.
+    uint32_t signature; // Its value.
+    uint32_t parameter; // The value of the parameter to be seen, or BLK_LSP_NONE.
+    uint32_t reserved;
+} blk_lsp_signatures;
+
+blk_result blk_lsp_signatures_get(const blk_lsp_answer *from, blk_lsp_signatures *signatures);
+
+// What a person reads, as the `contents` of `hover` or the `documentation` of a proposal, which the
+// protocol writes in five ways: here it is one text, in Markdown if `*is_markdown`.
+// BLK_LIMIT_REACHED if it does not fit.
+blk_result blk_lsp_words_get(const blk_lsp_answer *from, uint8_t *words, uint32_t words_max,
+    uint32_t *words_bytes, uint32_t *is_markdown);
 
 // Methods -----------------------------------------------------------------------------------------
 

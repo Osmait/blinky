@@ -35,10 +35,43 @@ for (const [method, from] of [['$/cancelRequest', 'both'], ['$/progress', 'both'
 	rows.set(method, { method, kind: 'notification', from });
 }
 
-// What `modules/lsp` has done: the method, and its tests.
+// What is done, and who does it: the module alone, the core with what the module gives it, or the app with a value.
+// `tests/lsp/protocol_test.c` goes over all of them, and fails if this list says another thing.
+const layers = {
+	module: `$/cancelRequest client/registerCapability client/unregisterCapability exit initialize initialized shutdown
+		textDocument/didChange textDocument/didClose textDocument/didOpen textDocument/didSave textDocument/willSave
+		window/workDoneProgress/create`,
+	core: `callHierarchy/incomingCalls callHierarchy/outgoingCalls codeAction/resolve inlayHint/resolve textDocument/codeAction
+		textDocument/completion textDocument/declaration textDocument/definition textDocument/diagnostic
+		textDocument/documentColor textDocument/documentHighlight textDocument/documentLink textDocument/documentSymbol
+		textDocument/foldingRange textDocument/formatting textDocument/implementation textDocument/inlayHint
+		textDocument/inlineCompletion textDocument/linkedEditingRange textDocument/onTypeFormatting
+		textDocument/prepareCallHierarchy textDocument/prepareRename textDocument/prepareTypeHierarchy
+		textDocument/publishDiagnostics textDocument/rangeFormatting textDocument/rangesFormatting textDocument/references
+		textDocument/rename textDocument/selectionRange textDocument/semanticTokens/full
+		textDocument/semanticTokens/full/delta textDocument/semanticTokens/range textDocument/signatureHelp
+		textDocument/typeDefinition textDocument/willSaveWaitUntil typeHierarchy/subtypes typeHierarchy/supertypes
+		workspace/applyEdit workspace/symbol workspace/willCreateFiles workspace/willDeleteFiles workspace/willRenameFiles
+		workspaceSymbol/resolve`,
+	app: `$/logTrace $/progress $/setTrace codeLens/resolve completionItem/resolve documentLink/resolve telemetry/event
+		textDocument/codeLens textDocument/colorPresentation textDocument/hover textDocument/inlineValue textDocument/moniker
+		window/logMessage window/showDocument window/showMessage window/showMessageRequest window/workDoneProgress/cancel
+		workspace/codeLens/refresh workspace/configuration workspace/diagnostic workspace/diagnostic/refresh
+		workspace/didChangeConfiguration workspace/didChangeWatchedFiles workspace/didChangeWorkspaceFolders
+		workspace/didCreateFiles workspace/didDeleteFiles workspace/didRenameFiles workspace/executeCommand
+		workspace/foldingRange/refresh workspace/inlayHint/refresh workspace/inlineValue/refresh
+		workspace/semanticTokens/refresh workspace/textDocumentContent workspace/textDocumentContent/refresh
+		workspace/workspaceFolders`,
+};
 const done = {};
+for (const [layer, names] of Object.entries(layers)) {
+	for (const name of names.split(/\s+/)) {
+		if (done[name] || !rows.has(name)) { throw new Error(`${name} is twice, or is no method`); }
+		done[name] = layer;
+	}
+}
 const list = [...rows.values()].sort((a, b) => (a.method < b.method ? -1 : 1))
-	.map(row => ({ ...row, state: done[row.method] ? 'done' : 'pending', tests: done[row.method] }));
+	.map(row => ({ ...row, state: done[row.method] ? 'done' : 'pending', layer: done[row.method], tests: done[row.method] && 'tests/lsp/protocol_test.c' }));
 const count = kind => list.filter(row => row.kind === kind).length;
 if (count('request') !== 69 || count('notification') !== 26) {
 	throw new Error(`${count('request')} requests and ${count('notification')} notifications, and not 69 and 26`);

@@ -3,6 +3,7 @@
 const std = @import("std");
 const blinky = @import("blinky");
 const grammars = @import("blinky_grammars");
+const lsp = @import("blinky_lsp");
 
 const Heap = struct {
     alive: u32 = 0,
@@ -85,5 +86,22 @@ test "colours" {
     try std.testing.expectEqualStrings("keyword.zig", name[0..name_bytes]);
     blinky.blk_lexer_destroy(lexer);
     blinky.blk_languages_destroy(languages);
+    try std.testing.expectEqual(0, heap.alive);
+}
+
+test "a language server" {
+    var heap: Heap = .{};
+    const options: lsp.blk_lsp_options = .{
+        .size = @sizeOf(lsp.blk_lsp_options),
+        .allocator = .{ .context = &heap, .allocate = Heap.allocate, .release = Heap.release },
+    };
+    var client: ?*lsp.blk_lsp = null;
+    try std.testing.expectEqual(lsp.BLK_OK, lsp.blk_lsp_create(&options, &client));
+    const start: lsp.blk_lsp_start = .{ .size = @sizeOf(lsp.blk_lsp_start) };
+    try std.testing.expectEqual(lsp.BLK_OK, lsp.blk_lsp_start_server(client, &start));
+    var bytes: u32 = 0;
+    const pending = lsp.blk_lsp_pending(client, &bytes);
+    try std.testing.expectStringStartsWith(pending[0..bytes], "Content-Length: ");
+    lsp.blk_lsp_destroy(client);
     try std.testing.expectEqual(0, heap.alive);
 }

@@ -24,3 +24,7 @@ file(WRITE "${work}/expected.txt" "2 tabs\na    b\r\n    c\r\na\tb\r\n\tc\r\n")
 execute_process(COMMAND "${work}/outside" "${work}/file.txt" OUTPUT_FILE "${work}/printed.txt"
   COMMAND_ERROR_IS_FATAL ANY)
 run(${CMAKE_COMMAND} -E compare_files "${work}/expected.txt" "${work}/printed.txt")
+run("${work}/outside_server")
+if(NOT output STREQUAL "Content-Length:")
+  message(FATAL_ERROR "The client of language servers said: ${output}")
+endif()
