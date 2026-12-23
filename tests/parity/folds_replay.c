@@ -40,7 +40,7 @@
 #define TEXT_BYTES_MAX (1U << 15U)
 #define LINES_MAX 4096U
 #define KEPT_MAX 1000U
-#define CURSORS_MAX 8U
+#define CURSORS_MAX 64U
 #define GIVEN_MAX 64U
 
 static const char *file_name = FILE_NAME;

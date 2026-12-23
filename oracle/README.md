@@ -142,5 +142,15 @@ node oracle/diff.mjs VSCODE pairs.jsonl 100000 10000000
 build/gcc/diff_replay pairs.jsonl
 ```
 
+And any number of sessions of folds, which are played and thrown away:
+
+```sh
+node oracle/folds.mjs VSCODE DEFINITIONS folds.jsonl 5000 300001
+build/gcc/folds_replay folds.jsonl
+```
+
+The 22nd of December of 2026, 56,000 of them (from 100001 to 108000, 200001 to 208000 and 300001 to 340000) with 1.8
+million steps had no difference, but for the rows of `docs/DIVERGENCES.md` about folds.
+
 The 20th of December of 2026, 12,000 sessions with 970,000 steps had no difference, nor 3,433 grammars. They avoid the cases of
 `docs/DIVERGENCES.md`, and each of those has its own test.
