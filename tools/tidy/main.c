@@ -93,13 +93,18 @@ static void folder_check(
 static uint32_t repository_check(void) {
     static const char *const roots[] = {".github", "cmake", "src", "tests", "tools"};
     static const char *const roots_optional[] = {
-        "bench", "examples", "include", "oracle", "third_party"};
+        "bench", "examples", "include", "modules", "oracle", "third_party"};
     static repository whole;
     static const char *const files[] = {"CMakeLists.txt", "build.zig.zon"};
     static folder_stack stack;
     static tidy_report report;
     const size_t length = file_read("CMakeLists.txt", whole.build, sizeof(whole.build));
-    (void)file_read("cmake/developer.cmake", &whole.build[length], sizeof(whole.build) - length);
+    size_t end = length;
+    static const char *const parts[] = {"cmake/developer.cmake", "cmake/treesitter.cmake"};
+    for (size_t index = 0; index < sizeof(parts) / sizeof(parts[0]); index += 1) {
+        if (end >= sizeof(whole.build)) stop("too long", parts[index]);
+        end += file_read(parts[index], &whole.build[end], sizeof(whole.build) - end);
+    }
     (void)file_read("THIRD_PARTY_NOTICES.md", whole.inventory, sizeof(whole.inventory));
     for (size_t index = 0; index < sizeof(files) / sizeof(files[0]); index += 1) {
         static char text[TIDY_TEXT_SIZE_BYTES_MAX];

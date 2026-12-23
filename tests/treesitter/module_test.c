@@ -1,0 +1,354 @@
+// The module as an app uses it, with real grammars.
+#define BLK_UNSTABLE
+#include "blinky_treesitter.h"
+
+#include "api/convert.h"
+#include "api/objects.h"
+#include "language/given_tokens.h"
+#include "test.h"
+#include "text/app.h"
+#include "text/marks.h"
+
+#include <stdbool.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
+
+#define QUERY_BYTES_MAX 65536U
+#define TEXT_BYTES_MAX 65536U
+#define TOKENS_MAX 8192U
+#define NAMES_MAX 64U
+#define STEPS_MANY 1000000U
+
+// Each name gets the number of when it came. `string.special` and the like come as their first
+// part.
+typedef struct names {
+    char list[NAMES_MAX][64];
+    uint32_t count;
+} names;
+
+static uint32_t value_of_name(void *context, const char *name, uint32_t name_bytes) {
+    names *self = context;
+    if (memchr(name, '.', name_bytes) != NULL) return BLK_PIECE_NO_TYPE;
+    for (uint32_t index = 0; index < self->count; index += 1) {
+        const char *own = self->list[index];
+        if (strlen(own) == name_bytes && memcmp(own, name, name_bytes) == 0) return index;
+    }
+    TEST_CHECK(self->count < NAMES_MAX);
+    TEST_CHECK(name_bytes < sizeof(self->list[0]));
+    memcpy(self->list[self->count], name, name_bytes);
+    self->count += 1;
+    return self->count - 1U;
+}
+
+static uint32_t query_read(const char *name, char *query) {
+    char path[512];
+    const int length = snprintf(path, sizeof(path), "%s/%s.scm", TEST_QUERIES_FOLDER, name);
+    TEST_CHECK(length > 0 && (size_t)length < sizeof(path));
+    FILE *file = fopen(path, "rb");
+    TEST_CHECK(file != NULL);
+    const size_t bytes = fread(query, 1, QUERY_BYTES_MAX, file);
+    TEST_CHECK(fclose(file) == 0);
+    TEST_CHECK(bytes > 0 && bytes < QUERY_BYTES_MAX);
+    return (uint32_t)bytes;
+}
+
+typedef struct world {
+    app_memory memory;
+    names names;
+    blk_document *document;
+    blk_ts_language *language;
+    blk_ts_parse *parse;
+    blk_given *given;
+} world;
+
+static blk_ts_parse *parse_open(world *self, uint32_t block_bytes, uint32_t tokens_max) {
+    const blk_allocator allocator = app_allocator(&self->memory);
+    const blk_ts_parse_options options = {.size = sizeof(options),
+        .block_bytes = block_bytes,
+        .stack_bytes = 256U << 10U,
+        .tokens_max = tokens_max,
+        .steps_max = 100000};
+    blk_ts_parse *parse = NULL;
+    TEST_CHECK(blk_ts_parse_create(&allocator, self->language, &options, &parse) == BLK_OK);
+    return parse;
+}
+
+static blk_given *given_open(world *self) {
+    const blk_allocator allocator = app_allocator(&self->memory);
+    blk_given *given = NULL;
+    TEST_CHECK(blk_given_create(&allocator, self->document, TOKENS_MAX, BLK_GIVEN_KEEPS_LINES,
+                   &given) == BLK_OK);
+    return given;
+}
+
+static void world_open(world *self, const char *name, const char *text, uint32_t block_bytes) {
+    static char query[QUERY_BYTES_MAX];
+    memset(self, 0, sizeof(*self));
+    const blk_allocator allocator = app_allocator(&self->memory);
+    self->document = (blk_document *)app_document(&self->memory, text, TEXT_BYTES_MAX);
+    const bool is_c = strcmp(name, "c") == 0;
+    const blk_ts_language_options options = {.size = sizeof(options),
+        .query_bytes = query_read(name, query),
+        .grammar = is_c ? blk_ts_grammar_c() : blk_ts_grammar_json(),
+        .query = query,
+        .value_of = value_of_name,
+        .context = &self->names};
+    uint32_t error_byte = 0;
+    TEST_CHECK(
+        blk_ts_language_create(&allocator, &options, &self->language, &error_byte) == BLK_OK);
+    self->parse = parse_open(self, block_bytes, TOKENS_MAX);
+    self->given = given_open(self);
+}
+
+static void world_close(world *self) {
+    blk_given_destroy(self->given);
+    blk_ts_parse_destroy(self->parse);
+    blk_ts_language_destroy(self->language);
+    TEST_CHECK(blk_document_destroy(self->document) == BLK_OK);
+    TEST_CHECK(self->memory.alive == 0);
+}
+
+// Until the end, with every answer published.
+static uint32_t parse_finish(blk_ts_parse *parse, blk_given *given, uint32_t steps) {
+    for (uint32_t turn = 0; turn < STEPS_MANY; turn += 1) {
+        const uint32_t state = blk_ts_parse_run(parse, steps);
+        if (state == BLK_TS_END || state == BLK_TS_FULL) return state;
+        if (state != BLK_TS_ANSWER) continue;
+        uint32_t left_out = 9;
+        TEST_CHECK(blk_ts_parse_publish(parse, given, &left_out) == BLK_OK);
+        TEST_CHECK(left_out == 0);
+    }
+    TEST_CHECK(false);
+    return BLK_TS_FULL;
+}
+
+static uint32_t text_bytes_of(const world *self) {
+    return (uint32_t)blk_text_end(blk_document_text(self->document)).byte;
+}
+
+// The value of each letter, one more than the name, or zero.
+static void values_read(const world *self, const blk_given *given, uint8_t *values) {
+    const bk_given *inside = bk_api_given(given, bk_api_document(self->document));
+    TEST_CHECK(inside != NULL);
+    memset(values, 0, TEXT_BYTES_MAX);
+    bk_given_walk walk = bk_given_search(
+        inside, (bk_mark_range){.start = 0, .end = text_bytes_of(self)});
+    bk_given_token token;
+    while (bk_given_next(inside, &walk, &token)) {
+        TEST_CHECK(token.value < NAMES_MAX);
+        memset(&values[token.start], (int)token.value + 1, token.end - token.start);
+    }
+}
+
+static void word_is(const world *self, const char *text, const char *word, const char *name) {
+    static uint8_t values[TEXT_BYTES_MAX];
+    values_read(self, self->given, values);
+    const char *place = strstr(text, word);
+    TEST_CHECK(place != NULL);
+    const uint32_t value = values[place - text];
+    TEST_CHECK(value > 0);
+    if (strcmp(self->names.list[value - 1U], name) == 0) return;
+    (void)fprintf(stderr, "'%s' is %s and not %s\n", word, self->names.list[value - 1U], name);
+    TEST_CHECK(false);
+}
+
+static void colours_of_c(void) {
+    static const char text[] =
+        "// \xC3\xA9 one\nstatic int go(int a) {\n    return MAX_A + \"two\";\n}\n";
+    static world self;
+    world_open(&self, "c", text, 4U << 20U);
+    TEST_CHECK(blk_ts_parse_begin(self.parse, self.document, 0) == BLK_OK);
+    TEST_CHECK(blk_ts_parse_begin(self.parse, self.document, 0) == BLK_BUSY);
+    TEST_CHECK(parse_finish(self.parse, self.given, 1) == BLK_TS_END);
+    word_is(&self, text, "// ", "comment");
+    word_is(&self, text, "static", "keyword");
+    word_is(&self, text, "int", "type");
+    word_is(&self, text, "go(", "function");
+    word_is(&self, text, "a)", "variable");
+    word_is(&self, text, "MAX_A", "constant");
+    word_is(&self, text, "\"two", "string");
+    TEST_CHECK(blk_ts_parse_begin(self.parse, self.document, 0) == BLK_NOTHING_TO_DO);
+    world_close(&self);
+}
+
+static void world_edit(world *self, const blk_edit *edits, uint32_t count) {
+    blk_snapshot *before = NULL;
+    TEST_CHECK(blk_snapshot_take(self->document, &before) == BLK_OK);
+    const blk_command command = {.size = sizeof(command), .edits = edits, .count = count};
+    TEST_CHECK(blk_document_edit(self->document, &command, NULL) == BLK_OK);
+    blk_ts_parse_edited(self->parse, self->document, blk_snapshot_text(before));
+    blk_snapshot_release(before);
+}
+
+static void random_edit(world *self, test_random *random) {
+    static const char *const words[] = {"a", " ", "\n", "(", ")", "{", "}", "\"", "/*", "*/", "//",
+        "int ", "return ", ";", "\xC3\xA9", "\xF0\x9F\x98\x80", "MAX", "f(x)", "#if 1\n", "'",
+        "0x1", ",", "\n\n", ""};
+    blk_edit edits[3];
+    const uint32_t size = text_bytes_of(self);
+    const blk_text *text = blk_document_text(self->document);
+    const uint32_t count = 1U + (test_random_next(random) % 3U);
+    uint32_t place = 0;
+    uint32_t made = 0;
+    for (uint32_t index = 0; index < count; index += 1) {
+        uint32_t start = place + (test_random_next(random) % (size - place + 1U));
+        uint32_t end = start + (test_random_next(random) % 6U);
+        if (end > size) end = size;
+        blk_place found;
+        while (blk_text_place(text, start, &found) != BLK_OK) start += 1;
+        while (blk_text_place(text, end, &found) != BLK_OK) end += 1;
+        if (end < start) end = start;
+        const char *word = words[test_random_next(random) % (sizeof(words) / sizeof(words[0]))];
+        edits[made] = (blk_edit){
+            .start = start, .end = end, .text = (const uint8_t *)word, .text_bytes = strlen(word)};
+        made += 1;
+        if (end >= size) break;
+        place = end + 1U;
+        while (blk_text_place(text, place, &found) != BLK_OK) place += 1;
+    }
+    world_edit(self, edits, made);
+}
+
+// The colours of a tree that was changed again and again are the ones of a new tree. Meanwhile the
+// text goes on changing, and answers come late.
+static void a_session_is_as_a_new_one(void) {
+    static const char text[] =
+        "#include <a.h>\n/* one\n two */\nstatic const int MAX = 3;\n\nint go(char *a, int b) {\n"
+        "    if (a[b] == 'x') return go(a, b + 1);\n    for (int i = 0; i < MAX; i++) f(\"é\");\n"
+        "    return 0; // three\n}\n\nstruct two { int x; };\n";
+    static uint8_t values[TEXT_BYTES_MAX];
+    static uint8_t expected[TEXT_BYTES_MAX];
+    static world self;
+    test_random random = {.state = 77};
+    uint32_t different = 0;
+    uint32_t busy = 0;
+    for (uint32_t round = 0; round < 40U; round += 1) {
+        world_open(&self, "c", text, 8U << 20U);
+        blk_given *fresh = given_open(&self);
+        for (uint32_t step = 0; step < 25U; step += 1) {
+            const uint32_t edits = test_random_next(&random) % 4U;
+            for (uint32_t edit = 0; edit < edits; edit += 1) random_edit(&self, &random);
+            const blk_result begun = blk_ts_parse_begin(self.parse, self.document, 0);
+            // The one of before may be on its way, and an edit may write nothing.
+            TEST_CHECK(begun == BLK_OK || begun == BLK_BUSY || begun == BLK_NOTHING_TO_DO);
+            if (begun == BLK_BUSY) busy += 1;
+            for (uint32_t turn = 0; turn < test_random_next(&random) % 4U; turn += 1) {
+                (void)blk_ts_parse_run(self.parse, 1);
+                if (turn == 1U) random_edit(&self, &random);
+            }
+        }
+        // One that is on its way ends first, and then the last text.
+        TEST_CHECK(parse_finish(self.parse, self.given, 3) == BLK_TS_END);
+        random_edit(&self, &random);
+        TEST_CHECK(blk_ts_parse_begin(self.parse, self.document, 0) == BLK_OK);
+        TEST_CHECK(parse_finish(self.parse, self.given, 1) == BLK_TS_END);
+        blk_ts_parse *new_parse = parse_open(&self, 8U << 20U, 50);
+        TEST_CHECK(blk_ts_parse_begin(new_parse, self.document, 0) == BLK_OK);
+        TEST_CHECK(parse_finish(new_parse, fresh, 1000) == BLK_TS_END);
+        values_read(&self, self.given, values);
+        values_read(&self, fresh, expected);
+        if (memcmp(values, expected, TEXT_BYTES_MAX) != 0) different += 1;
+        blk_ts_parse_destroy(new_parse);
+        blk_given_destroy(fresh);
+        world_close(&self);
+    }
+    TEST_CHECK(different == 0);
+    TEST_CHECK(busy > 0);
+}
+
+static void a_text_that_does_not_fit(void) {
+    static char text[20000];
+    for (uint32_t at = 0; at + 1U < sizeof(text); at += 1) text[at] = at % 2U == 0 ? '1' : ',';
+    text[0] = '[';
+    static world self;
+    world_open(&self, "json", text, 256U << 10U);
+    TEST_CHECK(blk_ts_parse_begin(self.parse, self.document, 0) == BLK_OK);
+    TEST_CHECK(parse_finish(self.parse, self.given, 100) == BLK_TS_FULL);
+    blk_ts_parse_info info = {.size = sizeof(info)};
+    TEST_CHECK(blk_ts_parse_info_get(self.parse, &info) == BLK_OK);
+    TEST_CHECK(info.has_tree == 0 && info.block_bytes_used == 0);
+    // A key does not try again. The app may, and a text of half the size does.
+    const blk_edit key = {.start = 5, .end = 5, .text = (const uint8_t *)"2", .text_bytes = 1};
+    world_edit(&self, &key, 1);
+    TEST_CHECK(blk_ts_parse_begin(self.parse, self.document, 0) == BLK_LIMIT_REACHED);
+    TEST_CHECK(blk_ts_parse_begin(self.parse, self.document, BLK_TS_ASKED) == BLK_OK);
+    TEST_CHECK(parse_finish(self.parse, self.given, 100) == BLK_TS_FULL);
+    const blk_edit most = {.start = 1000, .end = text_bytes_of(&self)};
+    world_edit(&self, &most, 1);
+    TEST_CHECK(blk_ts_parse_begin(self.parse, self.document, 0) == BLK_OK);
+    TEST_CHECK(parse_finish(self.parse, self.given, 100) == BLK_TS_END);
+    world_close(&self);
+}
+
+// One command that writes nothing, and one that the app forgot to tell.
+static void commands_of_every_kind(void) {
+    static world self;
+    static uint8_t values[TEXT_BYTES_MAX];
+    static uint8_t expected[TEXT_BYTES_MAX];
+    world_open(&self, "c", "int a;\nint b;\n", 1U << 20U);
+    TEST_CHECK(blk_ts_parse_begin(self.parse, self.document, 0) == BLK_OK);
+    TEST_CHECK(parse_finish(self.parse, self.given, 1000) == BLK_TS_END);
+    const blk_edit write = {.text = (const uint8_t *)"int c;\n", .text_bytes = 7};
+    world_edit(&self, &write, 1);
+    const blk_edit nothing = {.start = 3, .end = 3};
+    world_edit(&self, &nothing, 1);
+    TEST_CHECK(blk_ts_parse_begin(self.parse, self.document, 0) == BLK_OK);
+    TEST_CHECK(parse_finish(self.parse, self.given, 1000) == BLK_TS_END);
+    world_edit(&self, &nothing, 1);
+    TEST_CHECK(blk_ts_parse_begin(self.parse, self.document, 0) == BLK_NOTHING_TO_DO);
+    const blk_edit untold = {.start = 0, .end = 4, .text = (const uint8_t *)"/*", .text_bytes = 2};
+    const blk_command command = {.size = sizeof(command), .edits = &untold, .count = 1};
+    TEST_CHECK(blk_document_edit(self.document, &command, NULL) == BLK_OK);
+    TEST_CHECK(blk_ts_parse_begin(self.parse, self.document, 0) == BLK_OK);
+    TEST_CHECK(parse_finish(self.parse, self.given, 1000) == BLK_TS_END);
+    blk_given *fresh = given_open(&self);
+    blk_ts_parse *parse = parse_open(&self, 1U << 20U, 50);
+    TEST_CHECK(blk_ts_parse_begin(parse, self.document, 0) == BLK_OK);
+    TEST_CHECK(parse_finish(parse, fresh, 1000) == BLK_TS_END);
+    values_read(&self, self.given, values);
+    values_read(&self, fresh, expected);
+    TEST_CHECK(memcmp(values, expected, TEXT_BYTES_MAX) == 0);
+    blk_ts_parse_destroy(parse);
+    blk_given_destroy(fresh);
+    world_close(&self);
+}
+
+static blk_result language_result(const char *query, uint32_t *error_byte) {
+    app_memory memory = {.allocations = 0};
+    static names all;
+    const blk_allocator allocator = app_allocator(&memory);
+    const blk_ts_language_options options = {.size = sizeof(options),
+        .query_bytes = (uint32_t)strlen(query),
+        .grammar = blk_ts_grammar_json(),
+        .query = query,
+        .value_of = value_of_name,
+        .context = &all};
+    blk_ts_language *language = NULL;
+    const blk_result result = blk_ts_language_create(&allocator, &options, &language, error_byte);
+    if (result == BLK_OK) blk_ts_language_destroy(language);
+    TEST_CHECK(memory.alive == 0);
+    return result;
+}
+
+static void what_is_wrong(void) {
+    uint32_t error_byte = 0;
+    TEST_CHECK(language_result("(string) @string", &error_byte) == BLK_OK);
+    TEST_CHECK(language_result("(string) @string (nothing) @a", &error_byte) == BLK_INVALID);
+    TEST_CHECK(error_byte == 18);
+    static const char lua[] = "((string) @string (#lua-match? @string \"^a\"))";
+    TEST_CHECK(language_result(lua, &error_byte) == BLK_UNSUPPORTED);
+    static const char bad[] = "((string) @string (#match? @string \"(\"))";
+    TEST_CHECK(language_result(bad, &error_byte) == BLK_UNSUPPORTED);
+}
+
+int main(void) {
+    static const test_case cases[] = {
+        TEST_CASE(colours_of_c),
+        TEST_CASE(a_session_is_as_a_new_one),
+        TEST_CASE(commands_of_every_kind),
+        TEST_CASE(a_text_that_does_not_fit),
+        TEST_CASE(what_is_wrong),
+    };
+    return test_run(cases, sizeof(cases) / sizeof(cases[0]));
+}

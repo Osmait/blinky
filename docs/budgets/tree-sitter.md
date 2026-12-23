@@ -1,0 +1,69 @@
+# tree-sitter: finer colours for small files
+
+What E7 found is in [0010](../adr/0010-tree-sitter-in-a-block.md). This is a library of its own, `blinky_treesitter`, with its header `include/blinky_treesitter.h`. An app that does not link it pays nothing.
+
+It uses `blinky.h` as any app does: snapshots, the changes of a command, and `blk_given` for what it answers. Of the core
+it takes only the engine of patterns, for `#match?`, so for now it goes with the static library.
+
+## Who has what
+
+| Object | What it has | Who uses it |
+| --- | --- | --- |
+| `blk_ts_language` | A block with one compiled query, its patterns, and the number of the app for each name of a colour | Nobody changes it once it is made, so all the documents of that language share it, in any thread |
+| `blk_ts_parse` | A block of the size that the app gives, 64 MiB for the limits of 0010, with the parser and the tree. The edits that the tree has not seen, and room for the tokens of one answer | One document. The writer calls `edited`, `begin` and `publish`, and one thread at a time calls `run` |
+
+Everything is reserved when they are created. The block is the only place where tree-sitter allocates.
+
+## A key
+
+1. Before the command, the app takes a snapshot. After it, `edited` writes down each change, 36 bytes. It needs the text of
+   before for one number: the column in bytes of the old end. It does not call tree-sitter.
+   A command with several changes is one that covers them, because the texts in between are gone.
+2. `begin` takes the snapshot of now and the list of edits. If there were more than 64, the tree is dropped and the next one
+   starts from zero.
+3. `run` goes on for the steps that the app gives, in any thread, and says if there is more. First it parses. Then it
+   looks at the parts that may have other colours: the ones of the edits, and the ones that tree-sitter says are different
+   between both trees, up to whole lines. After opening it is the whole text, 64 KiB at a time.
+4. `publish` gives one part of them to `blk_given`, with the version of the snapshot. What was written meanwhile moves it
+   there. The colours of the other parts stay.
+
+## Which colour a letter has
+
+A query may say several things of the same letters: the last pattern that matches wins. Most files of the grammars expect
+that and a few the contrary, as the one of Go, so the module brings its own copies in one order. What is inside of
+something longer covers it. The answer has them flat, in order and none over another, so that a letter has one
+number. A name such as `function.method` that the app does not know is asked again as `function`.
+
+`#match?`, `#not-match?`, `#eq?`, `#not-eq?` and `#any-of?` are looked at here. `#is-not? local` needs the
+file of locals, which no query of ours brings, so it is always true. Any other one makes `blk_ts_language_create` fail,
+and does not pass in silence.
+
+## When it does not fit
+
+| What ends | What happens |
+| --- | --- |
+| The block | It is dropped whole. If there was an old tree, it is tried once more from zero. If not, it gives up: the colours of before stay and move with the text, until the app asks or the text has half the size |
+| The steps of one text | The same, without trying again |
+| The stack of the thread | As a full block. The app says how much `run` may use |
+| The room of the tokens | The part is cut in two, where a token starts |
+| The size of the text | Over the limit of its language, `begin` says so and does nothing. The app may choose another limit |
+
+## What our copy changes
+
+- The two files of `modules/treesitter/private.patch`: to go on exactly after a pause, and to look at the stack.
+- All its names have a prefix, and so do `malloc`, `calloc`, `realloc` and `free` in every grammar. A check of the objects
+  refuses one that asks libc for memory.
+- `iswalpha` and the like are ours, with the tables of `base`, so the locale of the app changes nothing.
+- `setjmp` is in one file, `block.c`. `STYLE.md` has to allow it there and nowhere else.
+
+## Goals
+
+They are the ones of section 10 of the plan, and do not change after measuring: after a key in C, up to date in another
+thread in 5 ms p95 at 1 MiB. `edited` takes less than 5 µs. Nothing of it runs inside of a key.
+
+## Still open
+
+- **Where the sources of tree-sitter live.** Unpacked, the runtime and nine grammars have some 62 MB, and 3.4 MB in gzip.
+  Until the owner decides, they are not in git: `BLK_TREE_SITTER_FOLDER` says where they are, and without it the module is
+  not built.
+- HTML and Markdown, whose grammars are not on this computer.

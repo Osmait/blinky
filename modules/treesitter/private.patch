@@ -1,0 +1,205 @@
+Changes of our private copy of tree-sitter 0.27.0 (MIT, Copyright (c) 2018 Max Brunsfeld).
+
+--- runtime/lib/src/parser.c
++++ exact/lib/src/parser.c
+@@ -111,6 +111,21 @@
+   bool has_scanner_error;
+   bool canceled_balancing;
+   bool has_error;
++  // Where `ts_parser__advance` was when it was asked to pause.
++  struct {
++    bool is_set;
++    bool allow_node_reuse;
++    bool did_reuse;
++    TSStateId state;
++    StackVersion version;
++    uint32_t position;
++    uint32_t last_position;
++    Subtree lookahead;
++    Subtree last_external_token;
++    TableEntry table_entry;
++    enum { BalancingNotPaused, BalancingPausedBefore, BalancingPausedInside } balancing;
++    unsigned compress_next;
++  } paused;
+ };
+ 
+ typedef struct {
+@@ -1604,9 +1619,19 @@
+   bool did_reuse = true;
+   Subtree lookahead = NULL_SUBTREE;
+   TableEntry table_entry = {.action_count = 0};
++  bool is_resuming = self->paused.is_set;
++  if (is_resuming) {
++    self->paused.is_set = false;
++    state = self->paused.state;
++    position = self->paused.position;
++    did_reuse = self->paused.did_reuse;
++    lookahead = self->paused.lookahead;
++    last_external_token = self->paused.last_external_token;
++    table_entry = self->paused.table_entry;
++  }
+ 
+   // If possible, reuse a node from the previous syntax tree.
+-  if (allow_node_reuse) {
++  if (allow_node_reuse && !is_resuming) {
+     lookahead = ts_parser__reuse_node(
+       self, version, &state, position, last_external_token, &table_entry
+     );
+@@ -1614,14 +1639,14 @@
+ 
+   // If no node from the previous syntax tree could be reused, then try to
+   // reuse the token previously returned by the lexer.
+-  if (!lookahead.ptr) {
++  if (!lookahead.ptr && !is_resuming) {
+     did_reuse = false;
+     lookahead = ts_parser__get_cached_token(
+       self, state, position, last_external_token, &table_entry
+     );
+   }
+ 
+-  bool needs_lex = !lookahead.ptr;
++  bool needs_lex = !lookahead.ptr && !is_resuming;
+   for (;;) {
+     // Otherwise, re-run the lexer.
+     if (needs_lex) {
+@@ -1644,7 +1669,16 @@
+ 
+     // If a progress callback was provided, then check every
+     // time a fixed number of parse actions has been processed.
+-    if (!ts_parser__check_progress(self, &lookahead, &position, 1)) {
++    if (is_resuming) {
++      is_resuming = false;
++    } else if (!ts_parser__check_progress(self, NULL, &position, 1)) {
++      self->paused.is_set = true;
++      self->paused.state = state;
++      self->paused.position = position;
++      self->paused.did_reuse = did_reuse;
++      self->paused.lookahead = lookahead;
++      self->paused.last_external_token = last_external_token;
++      self->paused.table_entry = table_entry;
+       return false;
+     }
+ 
+@@ -1923,7 +1957,10 @@
+   }
+ 
+   while (self->tree_pool.tree_stack.size > 0) {
+-    if (!ts_parser__check_progress(self, NULL, NULL, 1)) {
++    if (self->paused.balancing != BalancingNotPaused) {
++      // It was already checked.
++    } else if (!ts_parser__check_progress(self, NULL, NULL, 1)) {
++      self->paused.balancing = BalancingPausedBefore;
+       return false;
+     }
+ 
+@@ -1931,14 +1968,17 @@
+       self->tree_pool.tree_stack.size - 1
+     );
+ 
+-    if (tree.ptr->repeat_depth > 0) {
++    // Starting again with the depths of now would turn it too far, and a node would get the fields and the alias of another.
++    bool was_inside = self->paused.balancing == BalancingPausedInside;
++    self->paused.balancing = BalancingNotPaused;
++    if (was_inside || tree.ptr->repeat_depth > 0) {
+       Subtree child1 = ts_subtree_children(tree)[0];
+       Subtree child2 = ts_subtree_children(tree)[tree.ptr->child_count - 1];
+       long repeat_delta = (long)ts_subtree_repeat_depth(child1) - (long)ts_subtree_repeat_depth(child2);
+-      if (repeat_delta > 0) {
++      if (was_inside || repeat_delta > 0) {
+         unsigned n = (unsigned)repeat_delta;
+ 
+-        for (unsigned i = n / 2; i > 0; i /= 2) {
++        for (unsigned i = was_inside ? self->paused.compress_next : n / 2; i > 0; i /= 2) {
+           ts_subtree_compress(tree, i, self->language, &self->tree_pool.tree_stack);
+           n -= i;
+ 
+@@ -1947,6 +1987,8 @@
+           // intervals (e.g. 193 operations when i=3100) to prevent blocking during large compressions.
+           uint8_t operations = i >> 4 > 0 ? i >> 4 : 1;
+           if (!ts_parser__check_progress(self, NULL, NULL, operations)) {
++            self->paused.balancing = BalancingPausedInside;
++            self->paused.compress_next = i / 2;
+             return false;
+           }
+         }
+@@ -1969,6 +2011,7 @@
+ static bool ts_parser_has_outstanding_parse(TSParser *self) {
+   return (
+     self->canceled_balancing ||
++    self->paused.is_set ||
+     self->external_scanner_payload ||
+     ts_stack_state(self->stack, 0) != 1 ||
+     ts_stack_node_count_since_error(self->stack, 0) != 0
+@@ -2102,6 +2145,11 @@
+     self->old_tree = NULL_SUBTREE;
+   }
+ 
++  self->paused.balancing = BalancingNotPaused;
++  if (self->paused.is_set) {
++    self->paused.is_set = false;
++    if (self->paused.lookahead.ptr) ts_subtree_release(&self->tree_pool, self->paused.lookahead);
++  }
+   reusable_node_clear(&self->reusable_node);
+   ts_lexer_reset(&self->lexer, length_zero());
+   ts_stack_clear(self->stack);
+@@ -2169,14 +2217,20 @@
+   }
+ 
+   uint32_t position = 0, last_position = 0, version_count = 0;
++  StackVersion first_version = 0;
++  if (self->paused.is_set) {
++    first_version = self->paused.version;
++    last_position = self->paused.last_position;
++  }
+   do {
+     for (
+-      StackVersion version = 0;
++      StackVersion version = first_version;
++      first_version = 0,
+       version_count = ts_stack_version_count(self->stack),
+       version < version_count;
+       version++
+     ) {
+-      bool allow_node_reuse = version_count == 1;
++      bool allow_node_reuse = self->paused.is_set ? self->paused.allow_node_reuse : version_count == 1;
+       while (ts_stack_is_active(self->stack, version)) {
+         LOG(
+           "process version:%u, version_count:%u, state:%d, row:%u, col:%u",
+@@ -2189,6 +2243,9 @@
+ 
+         if (!ts_parser__advance(self, version, allow_node_reuse)) {
+           if (self->has_scanner_error) goto exit;
++          self->paused.allow_node_reuse = allow_node_reuse;
++          self->paused.version = version;
++          self->paused.last_position = last_position;
+           return NULL;
+         }
+ 
+--- runtime/lib/src/stack.c
++++ exact/lib/src/stack.c
+@@ -9,6 +9,9 @@
+ #include <stdio.h>
+ 
+ #define MAX_LINK_COUNT 8
++#ifndef ts_check_stack // These two call themselves, once for each node of a stack: the app says how deep they may go.
++#define ts_check_stack() ((void)0)
++#endif
+ #define MAX_NODE_POOL_SIZE 50
+ #define MAX_ITERATOR_COUNT 64
+ 
+@@ -92,6 +95,7 @@
+   StackNodeArray *pool,
+   SubtreePool *subtree_pool
+ ) {
++  ts_check_stack();
+ recur:
+   ts_assert(self->ref_count != 0);
+   self->ref_count--;
+@@ -202,6 +206,7 @@
+   StackLink link,
+   SubtreePool *subtree_pool
+ ) {
++  ts_check_stack();
+   if (link.node == self) return;
+ 
+   for (int i = 0; i < self->link_count; i++) {

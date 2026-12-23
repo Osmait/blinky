@@ -37,14 +37,17 @@ static const char *const system_headers[] = {
 static const char system_header_sanitizer[] = "<sanitizer/";
 
 static const char *const words_banned_in_core[] = {
-    "alloca",
     "int",
     "long",
-    "longjmp",
-    "setjmp",
     "short",
     "unsigned",
 };
+
+static const char *const words_banned[] = {"alloca", "goto", "longjmp", "setjmp"};
+
+// What tree-sitter was doing when its memory ended is left in the middle, and in C there is no
+// other way (`docs/adr/0010-tree-sitter-in-a-block.md`). It is this file and no other one.
+static const char file_with_jumps[] = "modules/treesitter/block.c";
 
 void tidy_report_add(tidy_report *report, const char *rule, const char *path, uint32_t line) {
     BK_ASSERT(report->count < TIDY_FINDING_COUNT_MAX);
@@ -124,9 +127,12 @@ static void check_lines(tidy_report *report, const tidy_file *file) {
 }
 
 static void check_words(tidy_report *report, const tidy_file *file, const char *code) {
-    const char *jump = scan_word(code, "goto");
-    if (jump != NULL) {
-        tidy_report_add(report, "banned_word", file->path, line_of(code, jump));
+    const bool has_jumps = strcmp(file->path, file_with_jumps) == 0;
+    for (size_t index = 0; index < COUNT(words_banned); index += 1) {
+        if (has_jumps && scan_ends_with(words_banned[index], "jmp")) continue;
+        const char *word = scan_word(code, words_banned[index]);
+        if (word == NULL) continue;
+        tidy_report_add(report, "banned_word", file->path, line_of(code, word));
     }
     if (!in_core(file->path)) return;
 

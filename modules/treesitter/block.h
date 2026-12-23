@@ -1,0 +1,62 @@
+// One block of memory of a fixed size for all that tree-sitter keeps about one thing: a document,
+// or the query of a language. When it is full, whatever was running is abandoned in the middle and
+// the block is empty again, without visiting it.
+//
+// Inside there are two levels of lists of free chunks, the idea of TLSF, so that asking for memory
+// and giving it back look at a fixed number of things.
+#pragma once
+
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+
+#define TS_BLOCK_LEVELS 32U
+#define TS_BLOCK_SHELVES 16U
+#define TS_BLOCK_BYTES_MIN 1024U
+
+typedef enum ts_block_end {
+    TS_BLOCK_DONE,
+    TS_BLOCK_FULL,
+    TS_BLOCK_TOO_DEEP, // It was using too much of the stack of the thread.
+    TS_BLOCK_BROKEN,   // An assertion of tree-sitter did not hold.
+} ts_block_end;
+
+typedef struct ts_block {
+    uint8_t *memory; // Of the app. Aligned to 8 bytes.
+    uint32_t size_bytes;
+    uint32_t stack_bytes_max;                         // That the work may use.
+    uint32_t levels;                                  // A bit for each level with something free,
+    uint32_t shelves[TS_BLOCK_LEVELS];                // and for each shelf of a level.
+    uint32_t free[TS_BLOCK_LEVELS][TS_BLOCK_SHELVES]; // The first free chunk, or zero.
+    uint32_t used_bytes;                              // With the headers.
+    uint32_t used_bytes_peak;                         // Since it was empty.
+    uint64_t calls;                                   // That ask for memory, since it was opened.
+    uint64_t fails_at; // That call finds it full. Zero is never, and only tests write it.
+    uintptr_t stack_end;
+    ts_block_end end;
+    void *out; // Where to go when it is full. Only while something runs.
+} ts_block;
+
+typedef void (*ts_block_work)(void *context);
+
+/// `size_bytes` is what the app gives, and nothing else is ever allocated.
+void ts_block_open(ts_block *block, void *memory, uint32_t size_bytes, uint32_t stack_bytes_max);
+
+/// Empties it. It costs the same with anything inside.
+void ts_block_drop(ts_block *block);
+
+/// Runs `work`, whose tree-sitter only sees this block. With anything but `TS_BLOCK_DONE` it was
+/// abandoned in the middle and the block is empty, so `work` holds nothing that somebody else has
+/// to give back. The thread needs 32 KiB more than `stack_bytes_max`.
+ts_block_end ts_block_run(ts_block *block, ts_block_work work, void *context);
+
+/// Walks all of it, and asserts that everything adds up. For tests.
+void ts_block_verify(const ts_block *block);
+
+// What tree-sitter and its grammars call, as `config.h` tells them. Only inside of `ts_block_run`.
+void *blk_ts_block_malloc(size_t size);
+void *blk_ts_block_calloc(size_t count, size_t size);
+void *blk_ts_block_realloc(void *memory, size_t size);
+void blk_ts_block_free(void *memory);
+void blk_ts_block_check_stack(void);
+_Noreturn void blk_ts_block_broken(void);

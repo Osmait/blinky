@@ -43,6 +43,9 @@ Under `BLK_UNSTABLE` too.
 - `blk_given`: tokens that the app gives, as the semantic ones of a language server or the ones of another parser. They
   follow the text, an answer may come late, and they go over the colours in two layers. `given` of `blk_row_piece` says
   what each layer gave.
+- `blinky_treesitter`, a module apart: the colours of tree-sitter, for ten languages, over the ones of Monarch. A tree lives
+  in a block of memory of a fixed size, and a wrong grammar cannot break the program: only its block is dropped. The
+  sources of tree-sitter are not in the repository, and `BLK_TREE_SITTER_FOLDER` says where they are.
 - `blk_echoes`: the places that are equal to the selection, or to the word at the cursor, or that a language server says.
   They are found a part in each call, and a view paints them without a copy.
 - `blk_growing`, with the commands to grow the selections and to shrink them by the same steps.

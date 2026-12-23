@@ -1,0 +1,100 @@
+# The module `blinky_treesitter`. The sources of tree-sitter and of its grammars are not in git yet:
+# `docs/budgets/tree-sitter.md` says why. BLK_TREE_SITTER_FOLDER has one folder for each, with its
+# `src`, and `exact`, which is tree-sitter 0.27.0 with `modules/treesitter/private.patch`.
+set(module "${PROJECT_SOURCE_DIR}/modules/treesitter")
+set(runtime "${BLK_TREE_SITTER_FOLDER}/exact/lib")
+if(NOT EXISTS "${runtime}/src/lib.c")
+  message(FATAL_ERROR "BLK_TREE_SITTER_FOLDER has no exact/lib/src/lib.c: ${BLK_TREE_SITTER_FOLDER}")
+endif()
+
+# Code of others: without our warnings, and with the names and the memory that `config.h` gives.
+function(blinky_foreign_library name)
+  add_library(${name} STATIC ${ARGN})
+  target_compile_options(${name} PRIVATE -w -fno-common -include "${module}/config.h")
+  target_compile_definitions(${name} PRIVATE BLK_TS_NAMES _DEFAULT_SOURCE)
+  target_include_directories(${name} PRIVATE "${module}")
+endfunction()
+
+blinky_foreign_library(blinky_tree_sitter "${runtime}/src/lib.c")
+target_include_directories(blinky_tree_sitter SYSTEM PRIVATE "${runtime}/src" PUBLIC "${runtime}/include")
+
+add_library(blinky_treesitter STATIC
+  modules/treesitter/block.c
+  modules/treesitter/colours.c
+  modules/treesitter/letters.c
+  modules/treesitter/module.c
+  modules/treesitter/paint.c
+  modules/treesitter/parse.c)
+add_library(blinky::blinky_treesitter ALIAS blinky_treesitter)
+target_include_directories(blinky_treesitter PRIVATE src modules)
+# What it calls of tree-sitter has the prefix too.
+target_compile_options(blinky_treesitter PRIVATE -include "${module}/names.h"
+  "-fmacro-prefix-map=${PROJECT_SOURCE_DIR}/=")
+target_link_libraries(blinky_treesitter PUBLIC blinky blinky_tree_sitter
+  PRIVATE $<BUILD_INTERFACE:blinky_warnings>)
+# tree-sitter calls the module back for its memory and its letters.
+target_link_libraries(blinky_tree_sitter INTERFACE $<LINK_ONLY:blinky_treesitter>)
+
+# Each grammar is a library, so that an app only has the ones that it uses.
+foreach(language IN ITEMS c cpp go javascript json python rust tsx typescript zig)
+  set(folder "${BLK_TREE_SITTER_FOLDER}/${language}")
+  if(language MATCHES "^(tsx|typescript)$")
+    set(folder "${BLK_TREE_SITTER_FOLDER}/typescript/${language}")
+  endif()
+  set(sources "${folder}/src/parser.c")
+  if(EXISTS "${folder}/src/scanner.c")
+    list(APPEND sources "${folder}/src/scanner.c")
+  endif()
+  blinky_foreign_library(blinky_ts_${language} ${sources})
+  target_include_directories(blinky_ts_${language} SYSTEM PRIVATE "${folder}/src")
+  # Its tables have tens of thousands of lines, and there is nothing to make faster in them.
+  set_source_files_properties("${folder}/src/parser.c" PROPERTIES COMPILE_OPTIONS "-O1")
+  target_sources(blinky_ts_${language} PRIVATE modules/treesitter/grammar.c)
+  target_compile_definitions(blinky_ts_${language} PRIVATE BLK_TS_LANGUAGE=${language})
+  target_include_directories(blinky_ts_${language} PRIVATE include)
+  target_link_libraries(blinky_ts_${language} PUBLIC blinky_treesitter)
+endforeach()
+
+if(BLK_DEVELOPER AND NOT CMAKE_SYSTEM_NAME STREQUAL "Generic" AND NOT BLK_SANITIZERS MATCHES "fuzzer")
+  function(blinky_treesitter_test name)
+    blinky_test(${name} ${ARGN})
+    target_include_directories(${name} PRIVATE modules)
+    target_compile_options(${name} PRIVATE -include "${module}/names.h")
+    target_compile_definitions(${name} PRIVATE "TEST_QUERIES_FOLDER=\"${module}/queries\"")
+    target_link_libraries(${name} PRIVATE blinky_treesitter blinky_ts_c blinky_ts_json)
+  endfunction()
+  blinky_treesitter_test(ts_block_test tests/treesitter/block_test.c)
+  blinky_treesitter_test(ts_paint_test tests/treesitter/paint_test.c)
+  blinky_treesitter_test(ts_module_test tests/treesitter/module_test.c tests/text/app.c)
+
+  blinky_program(treesitter_bench bench/treesitter.c bench/report.c tests/text/app.c tests/test.c)
+  target_include_directories(treesitter_bench PRIVATE modules)
+  target_compile_definitions(treesitter_bench PRIVATE
+    "TEST_QUERIES_FOLDER=\"${module}/queries\"")
+  target_link_libraries(treesitter_bench PRIVATE blinky_treesitter blinky_grammars blinky_ts_c
+    blinky_ts_cpp blinky_ts_go blinky_ts_javascript blinky_ts_json blinky_ts_python blinky_ts_rust
+    blinky_ts_tsx blinky_ts_typescript blinky_ts_zig)
+  add_test(NAME treesitter_bench COMMAND treesitter_bench c 0 "${PROJECT_SOURCE_DIR}/bench/colour.c" 0)
+
+  # With the sanitizers the libraries have names of theirs.
+  if(NOT BLK_SANITIZERS)
+    set(files "")
+    foreach(library IN ITEMS blinky_treesitter blinky_tree_sitter blinky_ts_c blinky_ts_cpp
+        blinky_ts_go blinky_ts_javascript blinky_ts_json blinky_ts_python blinky_ts_rust
+        blinky_ts_tsx blinky_ts_typescript blinky_ts_zig)
+      list(APPEND files "$<TARGET_FILE:${library}>")
+    endforeach()
+    add_test(NAME ts_symbols COMMAND ${CMAKE_COMMAND} -D "NM=${CMAKE_NM}"
+      -P "${PROJECT_SOURCE_DIR}/cmake/check_module.cmake" -- ${files})
+    # One of them calls malloc, and the other one shows a name without a prefix.
+    foreach(sample IN ITEMS "memory:asks the system" "name:is visible")
+      string(REGEX REPLACE ":.*" "" name "${sample}")
+      string(REGEX REPLACE ".*:" "" expected "${sample}")
+      add_library(sample_module_${name} STATIC "${PROJECT_SOURCE_DIR}/tests/samples/module_${name}.c")
+      add_test(NAME sample_module_${name} COMMAND ${CMAKE_COMMAND} -D "EXPECTED=${expected}"
+        -P "${PROJECT_SOURCE_DIR}/cmake/check_rejected.cmake" -- ${CMAKE_COMMAND}
+        -D "NM=${CMAKE_NM}" -P "${PROJECT_SOURCE_DIR}/cmake/check_module.cmake" --
+        $<TARGET_FILE:sample_module_${name}>)
+    endforeach()
+  endif()
+endif()

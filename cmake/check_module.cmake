@@ -1,0 +1,58 @@
+# Looks inside the libraries of a module that has code of others:
+#
+# - everything that they show starts with `blk_` or `bk_`, so an app may have the same code apart;
+# - none of them asks the system for memory, which only comes from the block of the module.
+#
+# Usage: cmake -D NM=nm -P cmake/check_module.cmake -- libone.a libtwo.a
+set(memory malloc calloc realloc free reallocarray aligned_alloc posix_memalign memalign strdup
+  strndup asprintf vasprintf open_memstream getline mmap sbrk brk)
+
+set(libraries "")
+set(is_after FALSE)
+math(EXPR last "${CMAKE_ARGC} - 1")
+foreach(index RANGE ${last})
+  if(is_after)
+    list(APPEND libraries "${CMAKE_ARGV${index}}")
+  elseif(CMAKE_ARGV${index} STREQUAL "--")
+    set(is_after TRUE)
+  endif()
+endforeach()
+if(NOT libraries)
+  message(FATAL_ERROR "nothing to look at")
+endif()
+
+foreach(library IN LISTS libraries)
+  execute_process(COMMAND "${NM}" -P "${library}" OUTPUT_VARIABLE output
+    RESULT_VARIABLE result ERROR_VARIABLE error)
+  if(NOT result EQUAL 0)
+    message(FATAL_ERROR "${NM}: ${error}")
+  endif()
+  get_filename_component(short "${library}" NAME)
+  set(shown FALSE)
+  string(REGEX MATCHALL "[^\n]+" lines "${output}")
+  foreach(line IN LISTS lines)
+    if(NOT line MATCHES "^([^ ]+) ([A-Za-z])( |$)")
+      continue()
+    endif()
+    set(name "${CMAKE_MATCH_1}")
+    set(type "${CMAKE_MATCH_2}")
+    if(type STREQUAL "U")
+      if(name IN_LIST memory)
+        list(APPEND problems "${short}: '${name}' asks the system for memory")
+      endif()
+    elseif(type MATCHES "[A-Z]" AND NOT name MATCHES "^__x86\\.get_pc_thunk\\.")
+      set(shown TRUE)
+      if(NOT name MATCHES "^(blk|bk)_")
+        list(APPEND problems "${short}: '${name}' is visible and does not start with blk_ or bk_")
+      endif()
+    endif()
+  endforeach()
+  if(NOT shown)
+    list(APPEND problems "${short} shows no function: is it the right file?")
+  endif()
+endforeach()
+if(problems)
+  list(REMOVE_DUPLICATES problems)
+  list(JOIN problems "\n  " text)
+  message(FATAL_ERROR "\n  ${text}")
+endif()

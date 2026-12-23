@@ -21,6 +21,12 @@ the list in `tools/tidy/rules.c` (`unknown_layer`).
 When a lower layer needs something from a higher one, it defines an interface and the higher one fills it. `edit`
 does that with the projection and the tokens (D15).
 
+## Beside the core
+
+`modules/` has what an app may leave out, each one a library with its own header in `include/`. A module uses `blinky.h` as
+an app does. There is one, `treesitter`, for finer colours in small files (`docs/budgets/tree-sitter.md`). It is built
+only if `BLK_TREE_SITTER_FOLDER` says where its sources are.
+
 ## A module
 
 - One pair of files, `name.h` and `name.c`, and one test, `tests/<layer>/name_test.c`.

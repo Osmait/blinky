@@ -1,0 +1,113 @@
+// Finer colours for small files, with tree-sitter. It is a library of its own, and an app that does
+// not link it pays nothing. Everything here may still change: it needs `BLK_UNSTABLE`.
+//
+// tree-sitter asks for memory when it wants. Here it only gets the block of its document, and when
+// that is full its colours are lost and the text never is. The colours go to a `blk_given`, over
+// the ones of the core.
+#ifndef BLINKY_TREESITTER_H
+#define BLINKY_TREESITTER_H
+
+#include "blinky.h"
+
+#ifdef BLK_UNSTABLE
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+// The grammars. Each one is a library too, so an app has only the ones that it links.
+typedef struct blk_ts_grammar blk_ts_grammar;
+const blk_ts_grammar *blk_ts_grammar_c(void);
+const blk_ts_grammar *blk_ts_grammar_cpp(void);
+const blk_ts_grammar *blk_ts_grammar_go(void);
+const blk_ts_grammar *blk_ts_grammar_javascript(void);
+const blk_ts_grammar *blk_ts_grammar_json(void);
+const blk_ts_grammar *blk_ts_grammar_python(void);
+const blk_ts_grammar *blk_ts_grammar_rust(void);
+const blk_ts_grammar *blk_ts_grammar_tsx(void);
+const blk_ts_grammar *blk_ts_grammar_typescript(void);
+const blk_ts_grammar *blk_ts_grammar_zig(void);
+
+// The number of the app for a name of the query, such as `function.method`, or BLK_PIECE_NO_TYPE.
+// Then it is asked again for `function`, and without any the letters have what is around them.
+typedef uint32_t (*blk_ts_value)(void *context, const char *name, uint32_t name_bytes);
+
+typedef struct blk_ts_language_options {
+    uint32_t size;        // sizeof(blk_ts_language_options)
+    uint32_t query_bytes; // Of `query`.
+    const blk_ts_grammar *grammar;
+    const char *query;     // Of colours. Of two patterns for the same letters, the last one counts.
+    blk_ts_value value_of; // Only while it is created.
+    void *context;
+} blk_ts_language_options;
+
+// A grammar with its query. Nobody changes it, so every document of the language shares it.
+typedef struct blk_ts_language blk_ts_language;
+
+// **Allocates**, once, 9 MiB. BLK_INVALID if the query is wrong, and `*error_byte` says where.
+// BLK_UNSUPPORTED if it asks for something that this does not know. BLK_LIMIT_REACHED if it does
+// not fit.
+blk_result blk_ts_language_create(const blk_allocator *allocator,
+    const blk_ts_language_options *options, blk_ts_language **language, uint32_t *error_byte);
+
+// After every parse that uses it.
+void blk_ts_language_destroy(blk_ts_language *language);
+
+typedef struct blk_ts_parse_options {
+    uint32_t size;        // sizeof(blk_ts_parse_options)
+    uint32_t block_bytes; // For tree-sitter. With 64 MiB, files of 1.5 to 2.25 MiB fit.
+    uint32_t stack_bytes; // That it may use of the thread: 256 KiB is good. It needs 32 KiB more.
+    uint32_t tokens_max;  // In one answer.
+    uint64_t steps_max;   // For one text. Real ones need up to 11 for each KiB.
+} blk_ts_parse_options;
+
+// What tree-sitter knows of one document.
+typedef struct blk_ts_parse blk_ts_parse;
+
+// **Allocates**, once, what the options say and 200 KiB more. The language lives longer.
+blk_result blk_ts_parse_create(const blk_allocator *allocator, const blk_ts_language *language,
+    const blk_ts_parse_options *options, blk_ts_parse **parse);
+
+// Not while `blk_ts_parse_run` runs. It releases the snapshot that it may have.
+void blk_ts_parse_destroy(blk_ts_parse *parse);
+
+// Writes down what the last command, undo or redo changed. `before` is the text that there was: a
+// snapshot taken before. The thread of the writer, also while another one runs. It does not call
+// tree-sitter, so it may go inside of a key.
+void blk_ts_parse_edited(blk_ts_parse *parse, blk_document *document, const blk_text *before);
+
+#define BLK_TS_ASKED 1U // The app wants it, also if the text did not fit before.
+
+// Starts with the text of now. The thread of the writer. BLK_BUSY if the last one did not end,
+// BLK_NOTHING_TO_DO if nothing changed since then, and BLK_LIMIT_REACHED if the text did not fit
+// and it is not much smaller.
+blk_result blk_ts_parse_begin(blk_ts_parse *parse, blk_document *document, uint32_t flags);
+
+#define BLK_TS_MORE 0U   // Call it again.
+#define BLK_TS_ANSWER 1U // There is something for `blk_ts_parse_publish`. Then it goes on.
+#define BLK_TS_END 2U    // Everything is painted.
+#define BLK_TS_FULL 3U   // It did not fit. The colours of before stay, and follow the text.
+
+// Goes on, for so many steps at most. Any thread, one at a time.
+uint32_t blk_ts_parse_run(blk_ts_parse *parse, uint32_t steps);
+
+// Gives an answer to the tokens of the document, moved through what was written meanwhile. The
+// thread of the writer, while nobody runs. As `blk_given_set`.
+blk_result blk_ts_parse_publish(blk_ts_parse *parse, blk_given *given, uint32_t *left_out);
+
+typedef struct blk_ts_parse_info {
+    uint32_t size; // sizeof(blk_ts_parse_info)
+    uint32_t block_bytes_used;
+    uint32_t block_bytes_peak;
+    uint32_t has_tree; // 1 or 0.
+} blk_ts_parse_info;
+
+// While nobody runs.
+blk_result blk_ts_parse_info_get(const blk_ts_parse *parse, blk_ts_parse_info *info);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif // BLK_UNSTABLE
+#endif // BLINKY_TREESITTER_H

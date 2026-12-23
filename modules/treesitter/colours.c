@@ -1,0 +1,287 @@
+#include "treesitter/colours.h"
+
+#include "base/arena.h"
+#include "base/assert.h"
+#include "base/units.h"
+#include "rules/pattern.h"
+#include "rules/pattern_build.h"
+#include "rules/pattern_match.h"
+#include "rules/pattern_parse.h"
+#include "text/reader.h"
+#include "treesitter/block.h"
+#include "treesitter/names.h"
+
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+#include <string.h>
+#include <tree_sitter/api.h>
+
+#define MATCH_STEPS_MAX 100000U // For one node.
+
+// ----------------------------------------------------------------------------- Making it
+
+typedef struct query_work {
+    ts_colours *colours;
+    const ts_colours_source *source;
+    bk_pattern_workshop *shop;
+    bk_arena *patterns;
+    ts_query_result result;
+} query_work;
+
+typedef struct query_name {
+    const char *text;
+    uint32_t bytes;
+} query_name;
+
+static query_name string_of(const TSQuery *query, uint32_t id) {
+    BK_ASSERT(query != NULL);
+    query_name name = {.bytes = 0};
+    name.text = ts_query_string_value_for_id(query, id, &name.bytes);
+    BK_ASSERT(name.text != NULL);
+    return name;
+}
+
+static bool name_is(query_name name, const char *expected) {
+    BK_ASSERT(name.text != NULL);
+    BK_ASSERT(expected != NULL);
+    return strlen(expected) == name.bytes && memcmp(name.text, expected, name.bytes) == 0;
+}
+
+// `function.method.builtin`, then `function.method`, then `function`.
+static uint32_t value_of_name(const ts_colours_source *source, query_name name) {
+    BK_ASSERT(name.text != NULL);
+    BK_ASSERT(source->value_of != NULL);
+    uint32_t bytes = name.bytes;
+    while (bytes > 0) {
+        const uint32_t value = source->value_of(source->context, name.text, bytes);
+        if (value != TS_NO_VALUE) return value;
+        bytes -= 1;
+        while (bytes > 0 && name.text[bytes] != '.') bytes -= 1;
+    }
+    return TS_NO_VALUE;
+}
+
+static ts_query_result query_names(query_work *work) {
+    ts_colours *colours = work->colours;
+    const uint32_t count = ts_query_capture_count(colours->query);
+    if (count > TS_NAMES_MAX) return TS_QUERY_FULL;
+    for (uint32_t index = 0; index < count; index += 1) {
+        query_name name = {.bytes = 0};
+        name.text = ts_query_capture_name_for_id(colours->query, index, &name.bytes);
+        BK_ASSERT(name.text != NULL);
+        colours->values[index] = value_of_name(work->source, name);
+    }
+    BK_ASSERT(count <= TS_NAMES_MAX);
+    return TS_QUERY_GOOD;
+}
+
+static ts_query_result condition_match(query_work *work, ts_condition *made, query_name source) {
+    BK_ASSERT(made->kind == TS_CONDITION_MATCH);
+    BK_ASSERT(source.text != NULL);
+    bk_pattern compiled = {.ops_count = 0};
+    const bk_pattern_error error = bk_pattern_compile(
+        work->shop, (const uint8_t *)source.text, source.bytes, BK_PATTERN_UNICODE, &compiled);
+    if (error != BK_PATTERN_GOOD) return TS_QUERY_UNKNOWN;
+    // First it is only measured, because an arena stops the program if something does not fit.
+    bk_arena measure = bk_arena_measure();
+    (void)bk_pattern_copy(&measure, &compiled);
+    const uint64_t left = work->patterns->size_bytes - work->patterns->used_bytes;
+    if (measure.used_bytes + BK_ARENA_ALIGNMENT_BYTES_MAX > left) return TS_QUERY_FULL;
+    made->match = bk_pattern_copy(work->patterns, &compiled);
+    return TS_QUERY_GOOD;
+}
+
+// The steps of one condition: its name, a capture, and what it is compared with.
+static ts_query_result condition_make(
+    query_work *work, uint32_t pattern, const TSQueryPredicateStep *steps, uint32_t count) {
+    ts_colours *colours = work->colours;
+    BK_ASSERT(count > 0);
+    BK_ASSERT(pattern < ts_query_pattern_count(colours->query));
+    if (steps[0].type != TSQueryPredicateStepTypeString) return TS_QUERY_UNKNOWN;
+    const query_name name = string_of(colours->query, steps[0].value_id);
+    // It needs the file of locals, which our queries do not bring. `docs/budgets/tree-sitter.md`.
+    if (name_is(name, "is-not?")) return TS_QUERY_GOOD;
+    if (count < 3 || steps[1].type != TSQueryPredicateStepTypeCapture) return TS_QUERY_UNKNOWN;
+    if (colours->conditions_count == TS_CONDITIONS_MAX) return TS_QUERY_FULL;
+    ts_condition *made = &colours->conditions[colours->conditions_count];
+    *made = (ts_condition){.pattern = pattern, .capture = steps[1].value_id};
+    colours->conditions_count += 1;
+    made->is_not = name_is(name, "not-match?") || name_is(name, "not-eq?");
+    const bool is_text = steps[2].type == TSQueryPredicateStepTypeString;
+    if (name_is(name, "match?") || name_is(name, "not-match?")) {
+        if (!is_text || count != 3) return TS_QUERY_UNKNOWN;
+        made->kind = TS_CONDITION_MATCH;
+        return condition_match(work, made, string_of(colours->query, steps[2].value_id));
+    }
+    const bool is_equal = name_is(name, "eq?") || name_is(name, "not-eq?");
+    if (is_equal && count != 3) return TS_QUERY_UNKNOWN;
+    if (!is_equal && !name_is(name, "any-of?")) return TS_QUERY_UNKNOWN;
+    if (is_equal && !is_text) {
+        made->kind = TS_CONDITION_SAME;
+        made->other = steps[2].value_id;
+        return TS_QUERY_GOOD;
+    }
+    made->kind = TS_CONDITION_WORDS;
+    made->other = count - 2U;
+    if (made->other > TS_WORDS_MAX) return TS_QUERY_FULL;
+    for (uint32_t index = 0; index < made->other; index += 1) {
+        if (steps[index + 2U].type != TSQueryPredicateStepTypeString) return TS_QUERY_UNKNOWN;
+        made->words[index] = steps[index + 2U].value_id;
+    }
+    return TS_QUERY_GOOD;
+}
+
+static ts_query_result query_conditions(query_work *work) {
+    const TSQuery *query = work->colours->query;
+    BK_ASSERT(query != NULL);
+    const uint32_t patterns = ts_query_pattern_count(query);
+    for (uint32_t pattern = 0; pattern < patterns; pattern += 1) {
+        uint32_t count = 0;
+        const TSQueryPredicateStep *steps = ts_query_predicates_for_pattern(query, pattern, &count);
+        uint32_t first = 0;
+        for (uint32_t index = 0; index < count; index += 1) {
+            if (steps[index].type != TSQueryPredicateStepTypeDone) continue;
+            BK_ASSERT(index > first);
+            const ts_query_result result = condition_make(
+                work, pattern, &steps[first], index - first);
+            if (result != TS_QUERY_GOOD) return result;
+            first = index + 1U;
+        }
+    }
+    return TS_QUERY_GOOD;
+}
+
+static void query_make(void *context) {
+    query_work *work = context;
+    ts_colours *colours = work->colours;
+    BK_ASSERT(colours->query == NULL);
+    TSQueryError error = TSQueryErrorNone;
+    colours->query = ts_query_new(work->source->grammar, work->source->query,
+        work->source->query_bytes, &colours->error_at, &error);
+    if (colours->query == NULL) {
+        BK_ASSERT(error != TSQueryErrorNone);
+        work->result = TS_QUERY_WRONG;
+        return;
+    }
+    work->result = query_names(work);
+    if (work->result == TS_QUERY_GOOD) work->result = query_conditions(work);
+}
+
+ts_query_result ts_colours_open(ts_colours *colours, const ts_colours_source *source,
+    bk_pattern_workshop *shop, bk_arena *patterns) {
+    BK_ASSERT(source->grammar != NULL);
+    BK_ASSERT(source->query != NULL);
+    colours->grammar = source->grammar;
+    colours->query = NULL;
+    colours->conditions_count = 0;
+    colours->error_at = 0;
+    query_work work = {.colours = colours, .source = source, .shop = shop, .patterns = patterns};
+    const ts_block_end end = ts_block_run(&colours->block, query_make, &work);
+    if (end != TS_BLOCK_DONE) {
+        colours->query = NULL;
+        return TS_QUERY_FULL;
+    }
+    return work.result;
+}
+
+// ------------------------------------------------------------------------- Its conditions
+
+typedef struct node_bytes {
+    uint32_t start;
+    uint32_t end;
+    bool is_there;
+} node_bytes;
+
+// The first node that a capture has in a match. The queries of ours never ask about more.
+static node_bytes node_of(const TSQueryMatch *match, uint32_t capture) {
+    BK_ASSERT(match->captures != NULL || match->capture_count == 0);
+    for (uint32_t index = 0; index < match->capture_count; index += 1) {
+        if (match->captures[index].index != capture) continue;
+        const TSNode node = match->captures[index].node;
+        const node_bytes bytes = {
+            .start = ts_node_start_byte(node), .end = ts_node_end_byte(node), .is_there = true};
+        BK_ASSERT(bytes.start <= bytes.end);
+        return bytes;
+    }
+    return (node_bytes){.is_there = false};
+}
+
+static bool text_is(const bk_reader *text, node_bytes node, query_name word) {
+    BK_ASSERT(node.is_there);
+    BK_ASSERT(word.text != NULL);
+    if (node.end - node.start != word.bytes) return false;
+    uint32_t done = 0;
+    while (done < word.bytes) {
+        const bk_chunk chunk = bk_reader_chunk_after(text, (bk_byte){node.start + done});
+        BK_ASSERT(chunk.size_bytes > 0);
+        const uint32_t left = word.bytes - done;
+        const uint32_t bytes = chunk.size_bytes < left ? chunk.size_bytes : left;
+        if (memcmp(chunk.text, &word.text[done], bytes) != 0) return false;
+        done += bytes;
+    }
+    return true;
+}
+
+static bool text_is_same(const bk_reader *text, node_bytes one, node_bytes other) {
+    BK_ASSERT(one.is_there);
+    BK_ASSERT(other.is_there);
+    if (one.end - one.start != other.end - other.start) return false;
+    uint32_t done = 0;
+    while (done < one.end - one.start) {
+        const bk_chunk first = bk_reader_chunk_after(text, (bk_byte){one.start + done});
+        const bk_chunk second = bk_reader_chunk_after(text, (bk_byte){other.start + done});
+        uint32_t bytes = one.end - one.start - done;
+        if (first.size_bytes < bytes) bytes = first.size_bytes;
+        if (second.size_bytes < bytes) bytes = second.size_bytes;
+        BK_ASSERT(bytes > 0);
+        if (memcmp(first.text, second.text, bytes) != 0) return false;
+        done += bytes;
+    }
+    return true;
+}
+
+static bool condition_matches(
+    const ts_condition *condition, const bk_reader *text, node_bytes node, bk_pattern_room *room) {
+    BK_ASSERT(condition->kind == TS_CONDITION_MATCH);
+    BK_ASSERT(node.is_there);
+    uint32_t places[2U * BK_PATTERN_GROUPS_MAX];
+    const bk_pattern_text part = {
+        .pieces = text, .pieces_start = node.start, .size_bytes = node.end - node.start};
+    room->steps_left = MATCH_STEPS_MAX;
+    return bk_pattern_match(&condition->match, room, &part, places) == BK_MATCH_FOUND;
+}
+
+static bool condition_holds(const ts_colours *colours, const ts_condition *condition,
+    const TSQueryMatch *match, const bk_reader *text, bk_pattern_room *room) {
+    const node_bytes node = node_of(match, condition->capture);
+    if (!node.is_there) return true; // As every program with tree-sitter does.
+    BK_ASSERT(colours->query != NULL);
+    BK_ASSERT(condition->other <= TS_WORDS_MAX || condition->kind == TS_CONDITION_SAME);
+    if (condition->kind == TS_CONDITION_MATCH) {
+        return condition_matches(condition, text, node, room) != condition->is_not;
+    }
+    if (condition->kind == TS_CONDITION_SAME) {
+        const node_bytes other = node_of(match, condition->other);
+        return !other.is_there || text_is_same(text, node, other) != condition->is_not;
+    }
+    bool is_one = false;
+    for (uint32_t index = 0; index < condition->other && !is_one; index += 1) {
+        is_one = text_is(text, node, string_of(colours->query, condition->words[index]));
+    }
+    return is_one != condition->is_not;
+}
+
+bool ts_colours_hold(const ts_colours *colours, const TSQueryMatch *match, const bk_reader *text,
+    bk_pattern_room *room) {
+    BK_ASSERT(colours->query != NULL);
+    BK_ASSERT(colours->conditions_count <= TS_CONDITIONS_MAX);
+    // They are in the order of the patterns, and there are few.
+    for (uint32_t index = 0; index < colours->conditions_count; index += 1) {
+        const ts_condition *condition = &colours->conditions[index];
+        if (condition->pattern > match->pattern_index) return true;
+        if (condition->pattern < match->pattern_index) continue;
+        if (!condition_holds(colours, condition, match, text, room)) return false;
+    }
+    return true;
+}

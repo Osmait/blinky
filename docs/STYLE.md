@@ -14,7 +14,7 @@ Each rule has a sample that breaks it, in `tools/tidy/samples.c` or `tests/sampl
 | No recursion, also between files [T5] | `clang-tidy`, over all the files joined in one |
 | The strictest warnings [T6] | clang with `-Weverything`, and gcc. `cmake/warnings.cmake` says what is off and why |
 | No arrays of variable length [T7] | Compiler |
-| No `goto`, `setjmp` or `alloca`; in the core, no `int`, `long`, `short` or `unsigned` [T7] [T8] | `banned_word` |
+| No `goto`, `setjmp` or `alloca`, but for `setjmp` in `modules/treesitter/block.c` ([0010](adr/0010-tree-sitter-in-a-block.md)); in the core, no `int`, `long`, `short` or `unsigned` [T7] [T8] | `banned_word` |
 | `size_t` only in `src/base` [T8] | `word_size` |
 | No ignored `bk_result` [T9] | `clang-tidy` |
 | Two assertions per function on average, in each file of the core [T10] | `assert_density` |
