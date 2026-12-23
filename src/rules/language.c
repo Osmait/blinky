@@ -178,6 +178,24 @@ bool bk_language_word(
     return true;
 }
 
+bool bk_language_word_next(const bk_language *language, bk_pattern_room *room, bk_name line,
+    uint32_t from, bk_word *word) {
+    BK_ASSERT(from <= line.size);
+    BK_ASSERT(language == NULL || language->own.word > 0);
+    uint32_t places[2U * BK_PATTERN_GROUPS_MAX] = {0};
+    bool is_found = false;
+    if (language == NULL) {
+        is_found = word_plain(line, from, places);
+    } else {
+        const bk_pattern_text where = {.text = line.text, .size_bytes = line.size, .from = from};
+        room->steps_left = STEPS_MAX;
+        is_found = bk_pattern_match(&language->patterns_own[language->own.word - 1U], room, &where,
+                       places) == BK_MATCH_FOUND;
+    }
+    *word = (bk_word){.start = places[0], .end = places[1]};
+    return is_found && places[1] > places[0];
+}
+
 uint32_t bk_language_first_word(const bk_language *language, bk_pattern_room *room, bk_name text) {
     BK_ASSERT(text.text != NULL || text.size == 0);
     BK_ASSERT(language == NULL || language->own.word > 0);

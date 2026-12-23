@@ -104,6 +104,7 @@ set(blinky_sources
   src/language/bracket_match.c
   src/features/completion_list.c
   src/features/completion_model.c
+  src/features/completion_near.c
   src/features/completion_order.c
   src/features/completion_picks.c
   src/features/completion_text.c

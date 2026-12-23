@@ -224,6 +224,25 @@ static void colours_say_what_they_are_for(void) {
     }
 }
 
+static void the_words_of_a_line_one_by_one(void) {
+    languages_open();
+    const char *text = "a-b \u00E9  1.5x";
+    const bk_name line = {.text = (const uint8_t *)text, .size = (uint32_t)strlen(text)};
+    static const bk_word expected[] = {{0, 1}, {2, 3}, {4, 6}, {8, 12}};
+    bk_word word = {.end = 0};
+    for (uint32_t at = 0; at < sizeof(expected) / sizeof(expected[0]); at += 1) {
+        TEST_CHECK(bk_language_word_next(NULL, &lexer.room, line, word.end, &word));
+        TEST_CHECK(word.start == expected[at].start);
+        TEST_CHECK(word.end == expected[at].end);
+    }
+    TEST_CHECK(!bk_language_word_next(NULL, &lexer.room, line, word.end, &word));
+    // In CSS a word may have a `-`.
+    const uint32_t css = bk_languages_find(
+        languages, (bk_name){.text = (const uint8_t *)"css", .size = 3});
+    TEST_CHECK(bk_language_word_next(&languages->languages[css], &lexer.room, line, 0, &word));
+    TEST_CHECK(word.end == 3);
+}
+
 static void look_for_a_word_outside_of_the_line(void) {
     languages_open();
     bk_word word;
@@ -244,6 +263,7 @@ int main(int argc, char **argv) {
         TEST_CASE(every_answer_is_the_one_of_monaco),
         TEST_CASE(enter_and_pairs_as_in_the_tests_of_vscode),
         TEST_CASE(colours_say_what_they_are_for),
+        TEST_CASE(the_words_of_a_line_one_by_one),
         TEST_CASE(misuse_stops_the_program),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));

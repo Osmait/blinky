@@ -252,6 +252,7 @@ else()
   blinky_test(completion_model_test tests/features/completion_model_test.c
     tests/features/completion_model_slow.c)
   blinky_test(completion_picks_test tests/features/completion_picks_test.c)
+  blinky_test(completion_near_test tests/features/completion_near_test.c tests/text/app.c)
   blinky_test(fuzzy_test tests/features/fuzzy_test.c)
   blinky_test(fuzzy_text_test tests/features/fuzzy_text_test.c)
   blinky_test(vertical_test tests/view/vertical_test.c tools/json/json.c tests/text/app.c
@@ -440,6 +441,9 @@ else()
   target_include_directories(replace_replay PRIVATE tools/json)
   blinky_test(finding_replay tests/parity/finding_replay.c tools/json/json.c ${app})
   target_include_directories(finding_replay PRIVATE tools/json)
+  blinky_test(completion_near_replay tests/parity/completion_near_replay.c tests/text/app.c
+    tools/json/json.c)
+  target_include_directories(completion_near_replay PRIVATE tools/json)
   blinky_test(completion_replay tests/parity/completion_replay.c tools/json/json.c)
   target_include_directories(completion_replay PRIVATE tools/json)
   blinky_test(fuzzy_replay tests/parity/fuzzy_replay.c tools/json/json.c)

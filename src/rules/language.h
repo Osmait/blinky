@@ -24,6 +24,10 @@ typedef struct bk_word {
 bool bk_language_word(
     const bk_language *language, bk_pattern_room *room, bk_name line, uint32_t at, bk_word *word);
 
+/// The first word that starts at a place of a line or after it. An empty one is none.
+bool bk_language_word_next(
+    const bk_language *language, bk_pattern_room *room, bk_name line, uint32_t from, bk_word *word);
+
 /// How many bytes the first word of a text has, wherever it is, or zero if there is none.
 uint32_t bk_language_first_word(const bk_language *language, bk_pattern_room *room, bk_name text);
 
