@@ -37,7 +37,8 @@ function rulesConvert(conf, about, string) {
 	if (doc) { closing.push({ open: doc.open, close: doc.close || '' }); }
 	pair('brackets', brackets);
 	pair('enter', brackets ?? []);
-	pair('colored', conf.colorizedBracketPairs ?? brackets);
+	// Many languages also compare with `<` and `>`, so without a list of their own they get no colour.
+	pair('colored', conf.colorizedBracketPairs ?? brackets?.filter(([open, close]) => !(open === '<' && close === '>')));
 	pair('closing', closing);
 	pair('surrounding', conf.surroundingPairs ?? closing);
 	for (const { beforeText, afterText, previousLineText, action } of conf.onEnterRules ?? []) {
