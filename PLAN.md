@@ -387,7 +387,8 @@ thread. Every grammar must be compiled with `TREE_SITTER_REUSE_ALLOCATOR`, or it
 
 ### Results of phase 0
 
-The criteria were not changed after measuring. E7 and E6 wait until just before phase 4, as planned.
+The criteria were not changed after measuring. E7 was done on December 22, and E6 waits until just
+before phase 4, as planned.
 
 | Experiment | Result | Record |
 | --- | --- | --- |
@@ -397,6 +398,7 @@ The criteria were not changed after measuring. E7 and E6 wait until just before 
 | E1 | Passes with one projection | [0003](docs/adr/0003-view-as-spans-of-lines.md) |
 | E4 | Passes, with the grammars of monaco-editor 0.57.0 and not the pinned ones. Our engine is not always linear, so on December 19 the owner changed D17 to a limit of steps for each line | [0006](docs/adr/0006-own-patterns-and-monarch.md) |
 | E5 | Passes, with four changes to the rules of the API | [0007](docs/adr/0007-header-from-other-languages.md) |
+| E7 | Passes, with a patch of some 80 lines in tree-sitter. The largest file is from 1.5 to 2.25 MiB by language, and not 3 | [0010](docs/adr/0010-tree-sitter-in-a-block.md) |
 
 ## 8. Phases and versions
 
