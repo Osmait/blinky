@@ -244,6 +244,7 @@ else()
   blinky_test(diff_words_test tests/features/diff_words_test.c ${world})
   blinky_test(diff_refine_test tests/features/diff_refine_test.c ${world})
   target_link_libraries(diff_join_test PRIVATE m) # Its formula is compared with `pow`.
+  blinky_test(completion_text_test tests/features/completion_text_test.c)
   blinky_test(fuzzy_test tests/features/fuzzy_test.c)
   blinky_test(fuzzy_text_test tests/features/fuzzy_text_test.c)
   blinky_test(vertical_test tests/view/vertical_test.c tools/json/json.c tests/text/app.c

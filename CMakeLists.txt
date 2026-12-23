@@ -102,6 +102,7 @@ set(blinky_sources
   src/language/bracket_find.c
   src/language/bracket_guides.c
   src/language/bracket_match.c
+  src/features/completion_text.c
   src/features/diff.c
   src/features/find.c
   src/features/finding.c
