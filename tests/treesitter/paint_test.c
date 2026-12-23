@@ -16,7 +16,7 @@ typedef struct model {
     uint32_t sizes[TEXT_BYTES];
 } model;
 
-static void model_add(model *self, ts_part node, uint32_t value) {
+static void model_add(model *self, bk_ts_part node, uint32_t value) {
     for (uint32_t at = node.start; at < node.end; at += 1) {
         const uint32_t size = node.end - node.start;
         if (self->values[at] != 0 && self->sizes[at] < size) continue;
@@ -25,7 +25,7 @@ static void model_add(model *self, ts_part node, uint32_t value) {
     }
 }
 
-static void tokens_check(const model *self, const ts_flat *flat, uint32_t start) {
+static void tokens_check(const model *self, const bk_ts_flat *flat, uint32_t start) {
     uint32_t place = start;
     for (uint32_t index = 0; index < flat->count; index += 1) {
         const bk_given_token *token = &flat->tokens[index];
@@ -41,32 +41,32 @@ static void random_nodes(void) {
     test_random random = {.state = 9};
     uint32_t cut = 0;
     for (uint32_t round = 0; round < 5000U; round += 1) {
-        ts_part open[NODES_MAX];
+        bk_ts_part open[NODES_MAX];
         uint32_t open_count = 1;
-        open[0] = (ts_part){.start = 0, .end = TEXT_BYTES};
+        open[0] = (bk_ts_part){.start = 0, .end = TEXT_BYTES};
         model expected = {.values = {0}};
         bk_given_token tokens[NODES_MAX * 2U];
         const uint32_t part_start = test_random_next(&random) % 50U;
-        const ts_part part = {
+        const bk_ts_part part = {
             .start = part_start, .end = part_start + 1U + (test_random_next(&random) % 150U)};
         const uint32_t max = 1U + (test_random_next(&random) % (NODES_MAX * 2U));
-        ts_flat flat;
-        ts_flat_open(&flat, part, tokens, max);
+        bk_ts_flat flat;
+        bk_ts_flat_open(&flat, part, tokens, max);
         uint32_t place = 0;
         for (uint32_t index = 0; index < NODES_MAX; index += 1) {
             place += test_random_next(&random) % 8U;
             while (open_count > 1U && open[open_count - 1U].end <= place) open_count -= 1;
             const uint32_t left = open[open_count - 1U].end - place;
             if (place >= TEXT_BYTES || left == 0) break;
-            const ts_part node = {
+            const bk_ts_part node = {
                 .start = place, .end = place + 1U + (test_random_next(&random) % left)};
             open[open_count] = node;
             if (open_count + 1U < NODES_MAX) open_count += 1;
             const uint32_t value = 1U + (test_random_next(&random) % 5U);
             model_add(&expected, node, value);
-            ts_flat_add(&flat, node, value);
+            bk_ts_flat_add(&flat, node, value);
         }
-        ts_flat_close(&flat);
+        bk_ts_flat_close(&flat);
         tokens_check(&expected, &flat, part.start);
         TEST_CHECK(flat.place == part.end || flat.count == max);
         TEST_CHECK(flat.place > part.start);
@@ -77,12 +77,12 @@ static void random_nodes(void) {
 
 static void a_longer_one_may_come_later(void) {
     bk_given_token tokens[8];
-    ts_flat flat;
-    ts_flat_open(&flat, (ts_part){.start = 0, .end = 20}, tokens, 8);
-    ts_flat_add(&flat, (ts_part){.start = 2, .end = 5}, 1);
-    ts_flat_add(&flat, (ts_part){.start = 2, .end = 9}, 2);
-    ts_flat_add(&flat, (ts_part){.start = 2, .end = 5}, 3);
-    ts_flat_close(&flat);
+    bk_ts_flat flat;
+    bk_ts_flat_open(&flat, (bk_ts_part){.start = 0, .end = 20}, tokens, 8);
+    bk_ts_flat_add(&flat, (bk_ts_part){.start = 2, .end = 5}, 1);
+    bk_ts_flat_add(&flat, (bk_ts_part){.start = 2, .end = 9}, 2);
+    bk_ts_flat_add(&flat, (bk_ts_part){.start = 2, .end = 5}, 3);
+    bk_ts_flat_close(&flat);
     TEST_CHECK(flat.count == 2);
     TEST_CHECK(tokens[0].start == 2 && tokens[0].end == 5 && tokens[0].value == 3);
     TEST_CHECK(tokens[1].start == 5 && tokens[1].end == 9 && tokens[1].value == 2);

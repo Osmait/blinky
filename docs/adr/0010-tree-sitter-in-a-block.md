@@ -153,7 +153,7 @@ test.
 - Nothing proves that no other text breaks tree-sitter. Random texts ran for 25 seconds for each language. No assertion
   of tree-sitter failed in them.
 - Running a query over a tree has no limit of steps here, only of memory. tree-sitter has a callback for it that was not
-  used.
+  used. The module uses it since December 23, 2026: a fuzzer found texts that needed it.
 - Every time here is **provisional**: the computer was busy.
 - The colours are only counted and compared before and after. Nobody looked at whether they are good, and the predicates
   were not applied to them. That is G4.1.

@@ -24,6 +24,8 @@ Everything is reserved when they are created. The block is the only place where 
 3. `run` goes on for the steps that the app gives, in any thread, and says if there is more. First it parses. Then it
    looks at the parts that may have other colours: the ones of the edits, and the ones that tree-sitter says are different
    between both trees, up to whole lines. After opening it is the whole text, 64 KiB at a time.
+   Finding their colours goes in steps too, and they count for the same limit: a text with 48,000 open brackets kept a
+   thread for 1.4 s in one call before, and now for 6 ms at the most.
 4. `publish` gives one part of them to `blk_given`, with the version of the snapshot. What was written meanwhile moves it
    there. The colours of the other parts stay.
 

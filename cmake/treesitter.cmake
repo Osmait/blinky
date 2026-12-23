@@ -11,6 +11,8 @@ endif()
 function(blinky_foreign_library name)
   add_library(${name} STATIC ${ARGN})
   target_compile_options(${name} PRIVATE -w -fno-common -include "${module}/config.h")
+  # The scanners say `create()` and are called as `create(void)`, which C11 takes as the same type.
+  target_compile_options(${name} PRIVATE $<$<C_COMPILER_ID:Clang>:-fno-sanitize=function>)
   target_compile_definitions(${name} PRIVATE BLK_TS_NAMES _DEFAULT_SOURCE)
   target_include_directories(${name} PRIVATE "${module}")
 endfunction()
@@ -54,6 +56,14 @@ foreach(language IN ITEMS c cpp go javascript json python rust tsx typescript zi
   target_include_directories(blinky_ts_${language} PRIVATE include)
   target_link_libraries(blinky_ts_${language} PUBLIC blinky_treesitter)
 endforeach()
+
+if(BLK_SANITIZERS MATCHES "fuzzer")
+  blinky_fuzzer(ts_module_fuzz tests/treesitter/module_fuzz.c tests/text/app.c)
+  target_compile_definitions(ts_module_fuzz PRIVATE "TEST_QUERIES_FOLDER=\"${module}/queries\"")
+  target_link_libraries(ts_module_fuzz PRIVATE blinky_treesitter blinky_ts_c blinky_ts_cpp
+    blinky_ts_go blinky_ts_javascript blinky_ts_json blinky_ts_python blinky_ts_rust blinky_ts_tsx
+    blinky_ts_typescript blinky_ts_zig)
+endif()
 
 if(BLK_DEVELOPER AND NOT CMAKE_SYSTEM_NAME STREQUAL "Generic" AND NOT BLK_SANITIZERS MATCHES "fuzzer")
   function(blinky_treesitter_test name)

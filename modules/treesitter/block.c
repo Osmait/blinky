@@ -26,6 +26,22 @@
 #endif
 #endif
 
+#if defined(__SANITIZE_THREAD__)
+#define BLOCK_THREADS_CHECKED
+#elif defined(__has_feature)
+#if __has_feature(thread_sanitizer)
+#define BLOCK_THREADS_CHECKED
+#endif
+#endif
+
+#ifdef BLOCK_THREADS_CHECKED
+// With glibc 2.44, ThreadSanitizer stops any program that uses `longjmp`. Only there, the ones of
+// the compiler do the same.
+#undef setjmp
+#define setjmp(place) __builtin_setjmp((void **)(void *)(place))
+#define longjmp(place, value) __builtin_longjmp((void **)(void *)(place), value)
+#endif
+
 #ifdef BLOCK_ADDRESS_CHECKED
 #include <sanitizer/asan_interface.h>
 // The headers are poisoned, so that tree-sitter cannot touch them, and only this file may.
@@ -45,9 +61,9 @@ typedef struct chunk {
 
 // tree-sitter calls its allocator without saying for whom, so each thread has the block that is
 // running in it. The library has no other state of this kind.
-static _Thread_local ts_block *running;
+static _Thread_local bk_ts_block *running;
 
-static inline chunk *chunk_at(const ts_block *block, uint32_t place) {
+static inline chunk *chunk_at(const bk_ts_block *block, uint32_t place) {
     return (chunk *)(void *)(block->memory + place);
 }
 
@@ -69,7 +85,7 @@ static shelf_place shelf_of(uint32_t size) {
         .level = level, .shelf = (size >> (level - SHELF_BITS)) & (TS_BLOCK_SHELVES - 1U)};
 }
 
-UNCHECKED static void list_add(ts_block *block, uint32_t place, uint32_t size) {
+UNCHECKED static void list_add(bk_ts_block *block, uint32_t place, uint32_t size) {
     BK_ASSERT((size & ~SIZE_MASK) == 0);
     BK_ASSERT(place >= HEADER_BYTES);
     const shelf_place where = shelf_of(size);
@@ -84,7 +100,7 @@ UNCHECKED static void list_add(ts_block *block, uint32_t place, uint32_t size) {
     block->levels |= 1U << where.level;
 }
 
-UNCHECKED static void list_remove(ts_block *block, uint32_t place) {
+UNCHECKED static void list_remove(bk_ts_block *block, uint32_t place) {
     const chunk *own = chunk_at(block, place);
     BK_ASSERT((own->size_and_use & IN_USE) == 0);
     const shelf_place where = shelf_of(own->size_and_use);
@@ -100,7 +116,7 @@ UNCHECKED static void list_remove(ts_block *block, uint32_t place) {
 }
 
 // A free chunk in a shelf where any of them is large enough, or zero.
-static uint32_t list_find_sure(const ts_block *block, uint32_t size) {
+static uint32_t list_find_sure(const bk_ts_block *block, uint32_t size) {
     BK_ASSERT(size >= CHUNK_BYTES_MIN);
     const uint64_t rounded = (uint64_t)size + (1U << (highest_bit(size) - SHELF_BITS)) - 1U;
     if (rounded > UINT32_MAX) return 0;
@@ -118,7 +134,7 @@ static uint32_t list_find_sure(const ts_block *block, uint32_t size) {
     return block->free[level][__builtin_ctz(shelves)];
 }
 
-UNCHECKED static uint32_t list_find(const ts_block *block, uint32_t size) {
+UNCHECKED static uint32_t list_find(const bk_ts_block *block, uint32_t size) {
     const uint32_t sure = list_find_sure(block, size);
     if (sure != 0) return sure;
     // Almost full. One in its own shelf may still be enough.
@@ -133,7 +149,7 @@ UNCHECKED static uint32_t list_find(const ts_block *block, uint32_t size) {
     return 0;
 }
 
-UNCHECKED void ts_block_drop(ts_block *block) {
+UNCHECKED void bk_ts_block_drop(bk_ts_block *block) {
     BK_ASSERT(block->memory != NULL);
     BK_ASSERT(block->size_bytes >= TS_BLOCK_BYTES_MIN);
     memset(block->shelves, 0, sizeof(block->shelves));
@@ -151,17 +167,18 @@ UNCHECKED void ts_block_drop(ts_block *block) {
     chunk_at(block, last)->before = last - first;
 }
 
-void ts_block_open(ts_block *block, void *memory, uint32_t size_bytes, uint32_t stack_bytes_max) {
+void bk_ts_block_open(
+    bk_ts_block *block, void *memory, uint32_t size_bytes, uint32_t stack_bytes_max) {
     BK_ASSERT((uintptr_t)memory % 8U == 0);
     BK_ASSERT(size_bytes >= TS_BLOCK_BYTES_MIN);
-    *block = (ts_block){
+    *block = (bk_ts_block){
         .memory = memory, .size_bytes = size_bytes & SIZE_MASK, .stack_bytes_max = stack_bytes_max};
-    ts_block_drop(block);
+    bk_ts_block_drop(block);
 }
 
 // ------------------------------------------------------------------ What tree-sitter calls
 
-_Noreturn static void block_leave(ts_block *block, ts_block_end end) {
+_Noreturn static void block_leave(bk_ts_block *block, bk_ts_block_end end) {
     BK_ASSERT(block->out != NULL);
     BK_ASSERT(end != TS_BLOCK_DONE);
     block->end = end;
@@ -184,7 +201,7 @@ _Noreturn void blk_ts_block_broken(void) {
 }
 
 // With its header, or it leaves if it could never fit.
-static uint32_t chunk_bytes(ts_block *block, size_t size) {
+static uint32_t chunk_bytes(bk_ts_block *block, size_t size) {
     BK_ASSERT(block->size_bytes <= UINT32_MAX - 64U);
     if (size >= block->size_bytes) block_leave(block, TS_BLOCK_FULL);
     const uint32_t whole = ((uint32_t)size + HEADER_BYTES + 7U) & SIZE_MASK;
@@ -192,7 +209,7 @@ static uint32_t chunk_bytes(ts_block *block, size_t size) {
     return whole < CHUNK_BYTES_MIN ? CHUNK_BYTES_MIN : whole;
 }
 
-static void block_count_call(ts_block *block) {
+static void block_count_call(bk_ts_block *block) {
     BK_ASSERT(block->out != NULL);
     BK_ASSERT(block->calls < UINT64_MAX);
     block->calls += 1;
@@ -200,7 +217,7 @@ static void block_count_call(ts_block *block) {
 }
 
 // Leaves `size` bytes in use at `place`, which has `has` of them, and frees the rest.
-UNCHECKED static void chunk_cut(ts_block *block, uint32_t place, uint32_t has, uint32_t size) {
+UNCHECKED static void chunk_cut(bk_ts_block *block, uint32_t place, uint32_t has, uint32_t size) {
     BK_ASSERT(has >= size);
     BK_ASSERT(size >= CHUNK_BYTES_MIN);
     uint32_t used = has;
@@ -224,8 +241,8 @@ UNCHECKED static void chunk_cut(ts_block *block, uint32_t place, uint32_t has, u
 }
 
 UNCHECKED void *blk_ts_block_malloc(size_t size) {
-    ts_block *block = running;
-    BK_ASSERT(block != NULL); // tree-sitter was called outside of `ts_block_run`.
+    bk_ts_block *block = running;
+    BK_ASSERT(block != NULL); // tree-sitter was called outside of `bk_ts_block_run`.
     block_count_call(block);
     const uint32_t need = chunk_bytes(block, size);
     const uint32_t place = list_find(block, need);
@@ -240,7 +257,7 @@ UNCHECKED void *blk_ts_block_malloc(size_t size) {
 }
 
 // The chunk of some memory, which has to be of this block and in use.
-UNCHECKED static uint32_t chunk_of(const ts_block *block, const void *memory) {
+UNCHECKED static uint32_t chunk_of(const bk_ts_block *block, const void *memory) {
     const uintptr_t from = (uintptr_t)memory - (uintptr_t)block->memory;
     BK_ASSERT(from >= (uintptr_t)2 * HEADER_BYTES);
     BK_ASSERT(from < block->size_bytes);
@@ -251,7 +268,7 @@ UNCHECKED static uint32_t chunk_of(const ts_block *block, const void *memory) {
 }
 
 UNCHECKED void blk_ts_block_free(void *memory) {
-    ts_block *block = running;
+    bk_ts_block *block = running;
     BK_ASSERT(block != NULL);
     if (memory == NULL) return;
     uint32_t place = chunk_of(block, memory);
@@ -275,7 +292,7 @@ UNCHECKED void blk_ts_block_free(void *memory) {
 }
 
 void *blk_ts_block_calloc(size_t count, size_t size) {
-    ts_block *block = running;
+    bk_ts_block *block = running;
     BK_ASSERT(block != NULL);
     BK_ASSERT(block->out != NULL);
     if (size != 0 && count > SIZE_MAX / size) block_leave(block, TS_BLOCK_FULL);
@@ -286,7 +303,7 @@ void *blk_ts_block_calloc(size_t count, size_t size) {
 
 UNCHECKED void *blk_ts_block_realloc(void *memory, size_t size) {
     if (memory == NULL) return blk_ts_block_malloc(size);
-    ts_block *block = running;
+    bk_ts_block *block = running;
     BK_ASSERT(block != NULL);
     const uint32_t need = chunk_bytes(block, size);
     const uint32_t place = chunk_of(block, memory);
@@ -319,7 +336,7 @@ UNCHECKED void *blk_ts_block_realloc(void *memory, size_t size) {
 // ------------------------------------------------------------------------------- Running
 
 // What `longjmp` leaves is only in the block, and not in variables of this function.
-ts_block_end ts_block_run(ts_block *block, ts_block_work work, void *context) {
+bk_ts_block_end bk_ts_block_run(bk_ts_block *block, bk_ts_block_work work, void *context) {
     BK_ASSERT(block->out == NULL);
     BK_ASSERT(running == NULL); // Nobody runs inside of another one.
     BK_ASSERT(block->stack_bytes_max > 0);
@@ -333,14 +350,14 @@ ts_block_end ts_block_run(ts_block *block, ts_block_work work, void *context) {
     if (setjmp(out) == 0) { // NOLINT(cert-err52-cpp): the only way out of tree-sitter.
         work(context);
     }
-    ts_block *left = running;
+    bk_ts_block *left = running;
     running = NULL;
     left->out = NULL;
-    if (left->end != TS_BLOCK_DONE) ts_block_drop(left);
+    if (left->end != TS_BLOCK_DONE) bk_ts_block_drop(left);
     return left->end;
 }
 
-UNCHECKED void ts_block_verify(const ts_block *block) {
+UNCHECKED void bk_ts_block_verify(const bk_ts_block *block) {
     const uint32_t last = block->size_bytes - HEADER_BYTES;
     uint32_t place = HEADER_BYTES;
     uint32_t before = 0;

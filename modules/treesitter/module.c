@@ -39,7 +39,7 @@ _Static_assert(BLK_PIECE_NO_TYPE == TS_NO_VALUE, "the same number");
 // ----------------------------------------------------------------------------- A language
 
 struct blk_ts_language {
-    ts_colours colours;
+    bk_ts_colours colours;
     blk_allocator allocator;
     uint64_t size_bytes;
 };
@@ -78,7 +78,7 @@ static bool grammar_is_good(const blk_ts_grammar *grammar) {
            version <= TREE_SITTER_LANGUAGE_VERSION;
 }
 
-static blk_result query_answer(ts_query_result result) {
+static blk_result query_answer(bk_ts_query_result result) {
     switch (result) {
     case TS_QUERY_GOOD:
         return BLK_OK;
@@ -113,14 +113,15 @@ blk_result blk_ts_language_create(const blk_allocator *allocator,
     blk_ts_language *self = made.self;
     self->allocator = *allocator;
     self->size_bytes = size_bytes;
-    ts_block_open(&self->colours.block, made.block, QUERY_BLOCK_BYTES, QUERY_STACK_BYTES);
+    bk_ts_block_open(&self->colours.block, made.block, QUERY_BLOCK_BYTES, QUERY_STACK_BYTES);
     bk_arena patterns = bk_arena_open(made.patterns, QUERY_PATTERNS_BYTES);
-    const ts_colours_source source = {.grammar = (const TSLanguage *)options->grammar,
+    const bk_ts_colours_source source = {.grammar = (const TSLanguage *)options->grammar,
         .query = options->query,
         .query_bytes = options->query_bytes,
         .value_of = options->value_of,
         .context = options->context};
-    const ts_query_result result = ts_colours_open(&self->colours, &source, &made.shop, &patterns);
+    const bk_ts_query_result result = bk_ts_colours_open(
+        &self->colours, &source, &made.shop, &patterns);
     if (result != TS_QUERY_GOOD) {
         *error_byte = self->colours.error_at;
         blk_ts_language_destroy(self);
@@ -149,20 +150,20 @@ typedef enum parse_state {
 } parse_state;
 
 struct blk_ts_parse {
-    ts_parse inside;
+    bk_ts_parse inside;
     const blk_ts_language *language;
     blk_allocator allocator;
     uint64_t size_bytes;
 
-    ts_edits waiting;      // What the writer wrote down since the last `begin`.
+    bk_ts_edits waiting;   // What the writer wrote down since the last `begin`.
     uint64_t version_seen; // Of the document, up to where `waiting` tells what changed.
     bool is_new;           // There is something to parse.
     parse_state state;
     blk_snapshot *snapshot; // Of the text that is being parsed.
     uint64_t version;       // Of the document in that moment.
-    ts_part answer;
+    bk_ts_part answer;
     uint32_t answer_count;
-    ts_paint_room room;
+    bk_ts_paint_room room;
     bk_pattern_room patterns;
 };
 
@@ -176,7 +177,7 @@ static blk_ts_parse *parse_lay(bk_arena *arena, const blk_ts_parse_options *opti
         arena, PATTERN_WAYS_MAX, PATTERN_MARKS_WORDS);
     if (bk_arena_is_measuring(arena)) return NULL;
     *self = (blk_ts_parse){.is_new = true, .state = PARSE_IDLE, .patterns = patterns};
-    self->room = (ts_paint_room){
+    self->room = (bk_ts_paint_room){
         .tokens = tokens, .tokens_max = options->tokens_max, .patterns = &self->patterns};
     return self;
 }
@@ -205,8 +206,8 @@ blk_result blk_ts_parse_create(const blk_allocator *allocator, const blk_ts_lang
     self->language = language;
     self->allocator = *allocator;
     self->size_bytes = size_bytes;
-    ts_block_open(&self->inside.block, block, options->block_bytes, options->stack_bytes);
-    ts_parse_open(&self->inside, language->colours.grammar, options->steps_max);
+    bk_ts_block_open(&self->inside.block, block, options->block_bytes, options->stack_bytes);
+    bk_ts_parse_open(&self->inside, language->colours.grammar, options->steps_max);
     *parse = self;
     return BLK_OK;
 }
@@ -265,6 +266,8 @@ void blk_ts_parse_edited(blk_ts_parse *parse, blk_document *document, const blk_
     const bk_document *inside = bk_api_document_const(document);
     // A command that changes nothing leaves the changes of the one before in the document.
     if (inside->version == parse->version_seen || inside->changes_count == 0) return;
+    // Each command adds one. If there was another one that nobody told about, nobody knows it now.
+    if (inside->version != parse->version_seen + 1U) parse->waiting.is_lost = true;
     parse->version_seen = inside->version;
     parse->is_new = true;
     const blk_text *now = blk_document_text(document);
@@ -279,7 +282,7 @@ void blk_ts_parse_edited(blk_ts_parse *parse, blk_document *document, const blk_
     edit.start_point = point_of(now, edit.start_byte);
     edit.old_end_point = point_of(before, edit.old_end_byte);
     edit.new_end_point = point_of(now, edit.new_end_byte);
-    ts_edits_add(&parse->waiting, &edit);
+    bk_ts_edits_add(&parse->waiting, &edit);
 }
 
 // ------------------------------------------------------------------------------- Its turns
@@ -297,7 +300,7 @@ blk_result blk_ts_parse_begin(blk_ts_parse *parse, blk_document *document, uint3
     }
     if (!parse->is_new && flags == 0) return BLK_NOTHING_TO_DO;
     const uint64_t bytes = blk_text_end(blk_document_text(document)).byte;
-    if (ts_parse_must_wait(&parse->inside, (uint32_t)bytes, flags == BLK_TS_ASKED)) {
+    if (bk_ts_parse_must_wait(&parse->inside, (uint32_t)bytes, flags == BLK_TS_ASKED)) {
         return BLK_LIMIT_REACHED;
     }
     blk_document_info info = {.size = sizeof(info)};
@@ -309,8 +312,8 @@ blk_result blk_ts_parse_begin(blk_ts_parse *parse, blk_document *document, uint3
         return taken;
     }
     parse->version = info.version;
-    ts_parse_begin(&parse->inside, &parse->waiting);
-    parse->waiting = (ts_edits){.count = 0};
+    bk_ts_parse_begin(&parse->inside, &parse->waiting);
+    parse->waiting = (bk_ts_edits){.count = 0};
     parse->is_new = false;
     parse->state = PARSE_READING;
     return BLK_OK;
@@ -326,28 +329,29 @@ static uint32_t parse_end(blk_ts_parse *parse, uint32_t answer) {
 }
 
 // The next piece of the parts that may have other colours.
-static uint32_t parse_paint(blk_ts_parse *parse, const bk_reader *text) {
-    ts_parse *inside = &parse->inside;
+static uint32_t parse_paint(blk_ts_parse *parse, const bk_reader *text, uint32_t steps) {
+    bk_ts_parse *inside = &parse->inside;
     BK_ASSERT(parse->state == PARSE_PAINTING);
     if (inside->parts_count == 0) return parse_end(parse, BLK_TS_END);
-    ts_part *last = &inside->parts[inside->parts_count - 1U];
+    bk_ts_part *last = &inside->parts[inside->parts_count - 1U];
     BK_ASSERT(last->start < last->end);
-    ts_part part = *last;
+    bk_ts_part part = *last;
     if (part.end - part.start > PART_BYTES) {
         part.end = part.start + PART_BYTES;
         while (!bk_reader_is_place(text, part.end)) part.end -= 1; // Three times at most.
     }
     const uint32_t text_bytes = bk_reader_end(text).of[BK_SUM_BYTES];
-    const ts_painted painted = ts_paint(
-        inside, &parse->language->colours, text, part, &parse->room);
-    if (painted.is_lost) {
-        ts_parse_forget(inside, text_bytes);
+    const bk_ts_paint_result painted = bk_ts_paint(
+        inside, &parse->language->colours, text, part, &parse->room, steps);
+    if (painted == TS_PAINT_MORE) return BLK_TS_MORE;
+    if (painted == TS_PAINT_GAVE_UP) {
+        bk_ts_parse_forget(inside, text_bytes);
         return parse_end(parse, BLK_TS_FULL);
     }
-    last->start = painted.part.end;
+    parse->answer = (bk_ts_part){.start = part.start, .end = parse->room.flat.place};
+    parse->answer_count = parse->room.flat.count;
+    last->start = parse->answer.end;
     if (last->start == last->end) inside->parts_count -= 1;
-    parse->answer = painted.part;
-    parse->answer_count = painted.count;
     parse->state = PARSE_ANSWERED;
     return BLK_TS_ANSWER;
 }
@@ -358,8 +362,8 @@ uint32_t blk_ts_parse_run(blk_ts_parse *parse, uint32_t steps) {
     if (parse->state == PARSE_IDLE) return BLK_TS_END;
     if (parse->state == PARSE_ANSWERED) return BLK_TS_ANSWER;
     const bk_reader *text = bk_api_reader(blk_snapshot_text(parse->snapshot));
-    if (parse->state == PARSE_PAINTING) return parse_paint(parse, text);
-    const ts_parse_result result = ts_parse_run(&parse->inside, text, steps);
+    if (parse->state == PARSE_PAINTING) return parse_paint(parse, text, steps);
+    const bk_ts_parse_result result = bk_ts_parse_run(&parse->inside, text, steps);
     if (result == TS_PARSE_GAVE_UP) return parse_end(parse, BLK_TS_FULL);
     if (result == TS_PARSE_DONE) parse->state = PARSE_PAINTING;
     return BLK_TS_MORE;

@@ -13,14 +13,16 @@
 #include <stdint.h>
 #include <tree_sitter/api.h>
 
-void ts_parse_open(ts_parse *parse, const TSLanguage *grammar, uint64_t steps_max) {
+void bk_ts_parse_open(bk_ts_parse *parse, const TSLanguage *grammar, uint64_t steps_max) {
     BK_ASSERT(grammar != NULL);
     BK_ASSERT(steps_max > 0);
     parse->grammar = grammar;
     parse->parser = NULL;
     parse->tree = NULL;
-    parse->edits = (ts_edits){.count = 0};
+    parse->cursor = NULL;
+    parse->edits = (bk_ts_edits){.count = 0};
     parse->is_running = false;
+    parse->is_paused = false;
     parse->gave_up_bytes = 0;
     parse->steps_max = steps_max;
     parse->steps_total = 0;
@@ -28,7 +30,7 @@ void ts_parse_open(ts_parse *parse, const TSLanguage *grammar, uint64_t steps_ma
     parse->parts_count = 0;
 }
 
-void ts_edits_add(ts_edits *edits, const TSInputEdit *edit) {
+void bk_ts_edits_add(bk_ts_edits *edits, const TSInputEdit *edit) {
     BK_ASSERT(edits->count <= TS_EDITS_MAX);
     BK_ASSERT(edit->start_byte <= edit->old_end_byte);
     BK_ASSERT(edit->start_byte <= edit->new_end_byte);
@@ -40,15 +42,16 @@ void ts_edits_add(ts_edits *edits, const TSInputEdit *edit) {
     edits->count += 1;
 }
 
-bool ts_parse_must_wait(const ts_parse *parse, uint32_t text_bytes, bool is_asked) {
+bool bk_ts_parse_must_wait(const bk_ts_parse *parse, uint32_t text_bytes, bool is_asked) {
     BK_ASSERT(!parse->is_running);
     BK_ASSERT(parse->gave_up_bytes == 0 || parse->tree == NULL);
     if (parse->gave_up_bytes == 0 || is_asked) return false;
     return text_bytes > parse->gave_up_bytes / 2U;
 }
 
-void ts_parse_begin(ts_parse *parse, const ts_edits *edits) {
+void bk_ts_parse_begin(bk_ts_parse *parse, const bk_ts_edits *edits) {
     BK_ASSERT(!parse->is_running);
+    BK_ASSERT(parse->cursor == NULL);
     BK_ASSERT(edits->count <= TS_EDITS_MAX);
     parse->edits = *edits;
     parse->is_running = true;
@@ -56,21 +59,32 @@ void ts_parse_begin(ts_parse *parse, const ts_edits *edits) {
     parse->parts_count = 0;
 }
 
-void ts_parse_forget(ts_parse *parse, uint32_t text_bytes) {
+void bk_ts_parse_forget(bk_ts_parse *parse, uint32_t text_bytes) {
     BK_ASSERT(parse->block.used_bytes == 0);
     BK_ASSERT(parse->block.out == NULL);
     parse->parser = NULL;
     parse->tree = NULL;
+    parse->cursor = NULL;
     parse->is_running = false;
     parse->parts_count = 0;
     parse->gave_up_bytes = text_bytes == 0 ? 1U : text_bytes;
+}
+
+bool bk_ts_parse_pauses(bk_ts_parse *parse) {
+    BK_ASSERT(parse->steps_total <= parse->steps_max);
+    BK_ASSERT(parse->block.out != NULL); // Only tree-sitter asks.
+    parse->is_paused = parse->steps_left == 0 || parse->steps_total == parse->steps_max;
+    if (parse->is_paused) return true;
+    parse->steps_left -= 1;
+    parse->steps_total += 1;
+    return false;
 }
 
 // ------------------------------------------------------------------- What changed of colour
 
 // Adds a part, which joins the ones that it touches. When there are too many, the two that are
 // nearest would be the best ones to join, but the last one with it is enough.
-static void parts_add(ts_parse *parse, ts_part part) {
+static void parts_add(bk_ts_parse *parse, bk_ts_part part) {
     BK_ASSERT(part.start <= part.end);
     BK_ASSERT(parse->parts_count <= TS_PARTS_MAX);
     if (part.start == part.end) return;
@@ -83,8 +97,8 @@ static void parts_add(ts_parse *parse, ts_part part) {
         if (last == first) last += 1;
     }
     if (first < last) {
-        const ts_part *low = &parse->parts[first];
-        const ts_part *high = &parse->parts[last - 1U];
+        const bk_ts_part *low = &parse->parts[first];
+        const bk_ts_part *high = &parse->parts[last - 1U];
         if (low->start < part.start) part.start = low->start;
         if (high->end > part.end) part.end = high->end;
         parse->parts[first] = part;
@@ -103,22 +117,23 @@ static void parts_add(ts_parse *parse, ts_part part) {
 }
 
 // Up to whole lines, because a condition may look at what is next to a node.
-static ts_part part_of_lines(const bk_reader *text, uint32_t start, uint32_t end) {
+static bk_ts_part part_of_lines(const bk_reader *text, uint32_t start, uint32_t end) {
     const uint32_t size = bk_reader_end(text).of[BK_SUM_BYTES];
     BK_ASSERT(start <= end);
     BK_ASSERT(end <= size);
     const bk_tree_sums first = bk_reader_place(text, (bk_byte){start});
     const bk_tree_sums last = bk_reader_place(text, (bk_byte){end});
     const bk_line_bytes line = bk_reader_line(text, (bk_line){last.of[BK_SUM_BREAKS]});
-    return (ts_part){.start = bk_reader_line(text, (bk_line){first.of[BK_SUM_BREAKS]}).start,
+    return (bk_ts_part){.start = bk_reader_line(text, (bk_line){first.of[BK_SUM_BREAKS]}).start,
         .end = line.end < size ? line.end + 1U : size};
 }
 
 // Where the letters of an edit are after the ones that came later.
-static ts_part edit_now(const ts_edits *edits, uint32_t index) {
+static bk_ts_part edit_now(const bk_ts_edits *edits, uint32_t index) {
     BK_ASSERT(index < edits->count);
     BK_ASSERT(edits->count <= TS_EDITS_MAX);
-    ts_part part = {.start = edits->list[index].start_byte, .end = edits->list[index].new_end_byte};
+    bk_ts_part part = {
+        .start = edits->list[index].start_byte, .end = edits->list[index].new_end_byte};
     for (uint32_t later = index + 1U; later < edits->count; later += 1) {
         const TSInputEdit *edit = &edits->list[later];
         if (part.end < edit->start_byte) continue;
@@ -137,10 +152,10 @@ static ts_part edit_now(const ts_edits *edits, uint32_t index) {
 // ----------------------------------------------------------------------------- Inside of it
 
 typedef struct parse_work {
-    ts_parse *parse;
+    bk_ts_parse *parse;
     const bk_reader *text;
     uint32_t text_bytes;
-    ts_parse_result result;
+    bk_ts_parse_result result;
 } parse_work;
 
 static const char *text_read(void *context, uint32_t byte, TSPoint point, uint32_t *bytes) {
@@ -158,25 +173,21 @@ static const char *text_read(void *context, uint32_t byte, TSPoint point, uint32
 
 static bool parse_stops(TSParseState *state) {
     const parse_work *work = state->payload;
-    ts_parse *parse = work->parse;
-    BK_ASSERT(parse->is_running);
-    BK_ASSERT(parse->steps_total <= parse->steps_max);
-    if (parse->steps_left == 0 || parse->steps_total == parse->steps_max) return true;
-    parse->steps_left -= 1;
-    parse->steps_total += 1;
-    return false;
+    BK_ASSERT(work->parse != NULL);
+    BK_ASSERT(work->parse->is_running);
+    return bk_ts_parse_pauses(work->parse);
 }
 
 static void parts_find(const parse_work *work, const TSTree *made) {
-    ts_parse *parse = work->parse;
+    bk_ts_parse *parse = work->parse;
     BK_ASSERT(made != NULL);
     BK_ASSERT(parse->parts_count == 0);
     if (parse->tree == NULL) {
-        parts_add(parse, (ts_part){.start = 0, .end = work->text_bytes});
+        parts_add(parse, (bk_ts_part){.start = 0, .end = work->text_bytes});
         return;
     }
     for (uint32_t index = 0; index < parse->edits.count; index += 1) {
-        const ts_part part = edit_now(&parse->edits, index);
+        const bk_ts_part part = edit_now(&parse->edits, index);
         parts_add(parse, part_of_lines(work->text, part.start, part.end));
     }
     uint32_t count = 0;
@@ -193,7 +204,7 @@ static void parts_find(const parse_work *work, const TSTree *made) {
 
 static void parse_go(void *context) {
     parse_work *work = context;
-    ts_parse *parse = work->parse;
+    bk_ts_parse *parse = work->parse;
     BK_ASSERT(parse->is_running);
     if (parse->parser == NULL) {
         BK_ASSERT(parse->tree == NULL);
@@ -202,12 +213,13 @@ static void parse_go(void *context) {
         BK_ASSERT(is_good); // `blk_ts_language_create` looked at its version.
     }
     if (parse->steps_total == 0 && parse->tree != NULL) {
-        for (uint32_t index = 0; index < parse->edits.count; index += 1) {
-            ts_tree_edit(parse->tree, &parse->edits.list[index]);
-        }
         if (parse->edits.is_lost) {
             ts_tree_delete(parse->tree);
             parse->tree = NULL;
+            parse->edits.count = 0;
+        }
+        for (uint32_t index = 0; index < parse->edits.count; index += 1) {
+            ts_tree_edit(parse->tree, &parse->edits.list[index]);
         }
     }
     const TSParseOptions options = {.payload = work, .progress_callback = parse_stops};
@@ -221,11 +233,11 @@ static void parse_go(void *context) {
     parts_find(work, made);
     if (parse->tree != NULL) ts_tree_delete(parse->tree);
     parse->tree = made;
-    parse->edits = (ts_edits){.count = 0};
+    parse->edits = (bk_ts_edits){.count = 0};
     work->result = TS_PARSE_DONE;
 }
 
-ts_parse_result ts_parse_run(ts_parse *parse, const bk_reader *text, uint32_t steps) {
+bk_ts_parse_result bk_ts_parse_run(bk_ts_parse *parse, const bk_reader *text, uint32_t steps) {
     BK_ASSERT(parse->is_running);
     BK_ASSERT(steps > 0);
     parse_work work = {.parse = parse,
@@ -234,17 +246,17 @@ ts_parse_result ts_parse_run(ts_parse *parse, const bk_reader *text, uint32_t st
         .result = TS_PARSE_GAVE_UP};
     parse->steps_left = steps;
     const bool had_tree = parse->tree != NULL;
-    const ts_block_end end = ts_block_run(&parse->block, parse_go, &work);
+    const bk_ts_block_end end = bk_ts_block_run(&parse->block, parse_go, &work);
     if (end != TS_BLOCK_DONE) {
-        ts_parse_forget(parse, work.text_bytes);
+        bk_ts_parse_forget(parse, work.text_bytes);
         if (!had_tree) return TS_PARSE_GAVE_UP;
         // The old tree was in the block too. Without it the text may fit, so it goes once more.
-        ts_parse_begin(parse, &(ts_edits){.count = 0});
+        bk_ts_parse_begin(parse, &(bk_ts_edits){.count = 0});
         return TS_PARSE_MORE;
     }
     if (work.result == TS_PARSE_MORE && parse->steps_total == parse->steps_max) {
-        ts_block_drop(&parse->block);
-        ts_parse_forget(parse, work.text_bytes);
+        bk_ts_block_drop(&parse->block);
+        bk_ts_parse_forget(parse, work.text_bytes);
         return TS_PARSE_GAVE_UP;
     }
     if (work.result == TS_PARSE_DONE) {

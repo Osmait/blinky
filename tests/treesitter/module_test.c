@@ -328,6 +328,117 @@ static void where_one_answer_ends(void) {
 }
 
 // One command that writes nothing, and one that the app forgot to tell.
+// The app did not tell of one command, and then it told of the next one.
+static void a_command_that_nobody_told(void) {
+    static uint8_t values[TEXT_BYTES_MAX];
+    static uint8_t others[TEXT_BYTES_MAX];
+    static world self;
+    const char *text = "int a;\nint b;\nint c;\nint d;\nint e;\n";
+    world_open(&self, "c", text, 16U << 20U);
+    TEST_CHECK(blk_ts_parse_begin(self.parse, self.document, 0) == BLK_OK);
+    TEST_CHECK(parse_finish(self.parse, self.given, 1000) == BLK_TS_END);
+    // It is as long as what was there, so the old tree seems to be good.
+    const blk_edit untold = {
+        .start = 21, .end = 27, .text = (const uint8_t *)"/*xy*/", .text_bytes = 6};
+    const blk_command command = {.size = sizeof(command), .edits = &untold, .count = 1};
+    TEST_CHECK(blk_document_edit(self.document, &command, NULL) == BLK_OK);
+    const blk_edit key = {.start = 0, .end = 0, .text = (const uint8_t *)" ", .text_bytes = 1};
+    world_edit(&self, &key, 1);
+    TEST_CHECK(blk_ts_parse_begin(self.parse, self.document, 0) == BLK_OK);
+    TEST_CHECK(parse_finish(self.parse, self.given, 1000) == BLK_TS_END);
+    values_read(&self, self.given, values);
+    blk_ts_parse *parse = parse_open(&self, 16U << 20U, TOKENS_MAX);
+    blk_given *given = given_open(&self);
+    TEST_CHECK(blk_ts_parse_begin(parse, self.document, 0) == BLK_OK);
+    TEST_CHECK(parse_finish(parse, given, 1000) == BLK_TS_END);
+    values_read(&self, given, others);
+    TEST_CHECK(memcmp(values, others, sizeof(values)) == 0);
+    blk_given_destroy(given);
+    blk_ts_parse_destroy(parse);
+    world_close(&self);
+}
+
+// Painting goes in steps too, and so the colours are the same with any number of them.
+static void painting_stops(void) {
+    static char text[12000];
+    static uint8_t values[TEXT_BYTES_MAX];
+    static uint8_t others[TEXT_BYTES_MAX];
+    static world self;
+    static const char line[] = "static int a[] = {1, 'b', f(\"c\")}; // d\n";
+    uint32_t at = 0;
+    while (at + 5000U < sizeof(text)) at = text_put(text, at, line);
+    // For each node here tree-sitter looks at all the ones that it is inside of.
+    (void)memset(&text[at], '(', 3000);
+    text[at + 3000U] = '\0';
+    world_open(&self, "c", text, 16U << 20U);
+    TEST_CHECK(blk_ts_parse_begin(self.parse, self.document, 0) == BLK_OK);
+    uint32_t painting = 0;
+    while (blk_ts_parse_run(self.parse, 1) != BLK_TS_ANSWER) {
+        blk_ts_parse_info info = {.size = sizeof(info)};
+        TEST_CHECK(blk_ts_parse_info_get(self.parse, &info) == BLK_OK);
+        painting += info.has_tree;
+    }
+    TEST_CHECK(painting > 50U);
+    TEST_CHECK(parse_finish(self.parse, self.given, 1) == BLK_TS_END);
+    values_read(&self, self.given, values);
+    blk_ts_parse *parse = parse_open(&self, 16U << 20U, TOKENS_MAX);
+    blk_given *given = given_open(&self);
+    TEST_CHECK(blk_ts_parse_begin(parse, self.document, 0) == BLK_OK);
+    TEST_CHECK(parse_finish(parse, given, 100000) == BLK_TS_END);
+    values_read(&self, given, others);
+    TEST_CHECK(memcmp(values, others, sizeof(values)) == 0);
+    blk_given_destroy(given);
+    blk_ts_parse_destroy(parse);
+    world_close(&self);
+}
+
+// The steps of a text may end while it is parsed or while it is painted.
+static void the_steps_end(void) {
+    static char text[3000];
+    static world self;
+    uint32_t at = 0;
+    while (at + 100U < sizeof(text)) at = text_put(text, at, "int a = f(\"b\", 'c'); // d\n");
+    world_open(&self, "c", text, 16U << 20U);
+    const blk_allocator allocator = app_allocator(&self.memory);
+    uint32_t in_the_parse = 0;
+    uint32_t in_the_painting = 0;
+    uint32_t good = 0;
+    for (uint32_t steps_max = 1; steps_max < 200U; steps_max += 1) {
+        const blk_ts_parse_options options = {.size = sizeof(options),
+            .block_bytes = 16U << 20U,
+            .stack_bytes = 256U << 10U,
+            .tokens_max = TOKENS_MAX,
+            .steps_max = steps_max};
+        blk_ts_parse *parse = NULL;
+        TEST_CHECK(blk_ts_parse_create(&allocator, self.language, &options, &parse) == BLK_OK);
+        TEST_CHECK(blk_ts_parse_begin(parse, self.document, 0) == BLK_OK);
+        blk_ts_parse_info info = {.size = sizeof(info)};
+        uint32_t had_tree = 0;
+        uint32_t state = BLK_TS_MORE;
+        while (state == BLK_TS_MORE) {
+            TEST_CHECK(blk_ts_parse_info_get(parse, &info) == BLK_OK);
+            had_tree = info.has_tree;
+            state = blk_ts_parse_run(parse, 3);
+        }
+        TEST_CHECK(blk_ts_parse_info_get(parse, &info) == BLK_OK);
+        if (state == BLK_TS_FULL) {
+            TEST_CHECK(info.has_tree == 0 && info.block_bytes_used == 0);
+            TEST_CHECK(blk_ts_parse_begin(parse, self.document, 0) == BLK_NOTHING_TO_DO);
+            TEST_CHECK(blk_ts_parse_begin(parse, self.document, BLK_TS_ASKED) == BLK_OK);
+            in_the_painting += had_tree;
+            in_the_parse += 1U - had_tree;
+        } else {
+            TEST_CHECK(state == BLK_TS_ANSWER);
+            good += 1;
+        }
+        blk_ts_parse_destroy(parse);
+    }
+    TEST_CHECK(in_the_parse > 0);
+    TEST_CHECK(in_the_painting > 0);
+    TEST_CHECK(good > 0);
+    world_close(&self);
+}
+
 static void commands_of_every_kind(void) {
     static world self;
     static uint8_t values[TEXT_BYTES_MAX];
@@ -432,6 +543,9 @@ int main(void) {
         TEST_CASE(colours_of_c),
         TEST_CASE(a_session_is_as_a_new_one),
         TEST_CASE(where_one_answer_ends),
+        TEST_CASE(a_command_that_nobody_told),
+        TEST_CASE(painting_stops),
+        TEST_CASE(the_steps_end),
         TEST_CASE(commands_of_every_kind),
         TEST_CASE(a_text_that_does_not_fit),
         TEST_CASE(every_query),

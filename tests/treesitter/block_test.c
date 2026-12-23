@@ -21,7 +21,7 @@ typedef struct piece {
 } piece;
 
 typedef struct session {
-    ts_block *block;
+    bk_ts_block *block;
     test_random random;
     piece pieces[PIECES_MAX];
     uint32_t steps;
@@ -62,26 +62,26 @@ static void session_go(void *context) {
             blk_ts_block_free(own->bytes);
             own->bytes = NULL;
         }
-        ts_block_verify(self->block);
+        bk_ts_block_verify(self->block);
     }
 }
 
 static void random_pieces(void) {
-    ts_block block;
-    ts_block_open(&block, memory, BLOCK_BYTES, STACK_BYTES);
+    bk_ts_block block;
+    bk_ts_block_open(&block, memory, BLOCK_BYTES, STACK_BYTES);
     uint32_t full = 0;
     for (uint32_t round = 0; round < 200U; round += 1) {
         session self = {.block = &block, .random = {.state = round + 1U}, .steps = 300};
         self.size_max = round % 2U == 0 ? 200U : 6000U; // The second ones do not fit.
-        const ts_block_end end = ts_block_run(&block, session_go, &self);
+        const bk_ts_block_end end = bk_ts_block_run(&block, session_go, &self);
         TEST_CHECK(end == TS_BLOCK_DONE || end == TS_BLOCK_FULL);
         TEST_CHECK(round % 2U != 0 || end == TS_BLOCK_DONE);
         if (end == TS_BLOCK_FULL) {
             full += 1;
             TEST_CHECK(block.used_bytes == 0);
         }
-        ts_block_verify(&block);
-        ts_block_drop(&block);
+        bk_ts_block_verify(&block);
+        bk_ts_block_drop(&block);
     }
     TEST_CHECK(full > 50U);
 }
@@ -95,11 +95,11 @@ static _Noreturn void ask_for_all(void *context) {
 }
 
 static void a_full_one_is_empty_again(void) {
-    ts_block block;
-    ts_block_open(&block, memory, BLOCK_BYTES, STACK_BYTES);
+    bk_ts_block block;
+    bk_ts_block_open(&block, memory, BLOCK_BYTES, STACK_BYTES);
     for (uint32_t round = 0; round < 3U; round += 1) {
         uint32_t count = 0;
-        TEST_CHECK(ts_block_run(&block, ask_for_all, &count) == TS_BLOCK_FULL);
+        TEST_CHECK(bk_ts_block_run(&block, ask_for_all, &count) == TS_BLOCK_FULL);
         TEST_CHECK(count == (BLOCK_BYTES - 16U) / 1008U);
         TEST_CHECK(block.used_bytes == 0);
     }
@@ -113,7 +113,7 @@ static _Noreturn void break_it(void *context) {
 static void go_deep(void *context) {
     (void)context;
     // As if there were many calls: the end of the stack is here.
-    ts_block *block = context;
+    bk_ts_block *block = context;
     block->stack_end = UINTPTR_MAX;
     blk_ts_block_check_stack();
 }
@@ -124,14 +124,14 @@ static void ask_too_much(void *context) {
 }
 
 static void the_other_ends(void) {
-    ts_block block;
-    ts_block_open(&block, memory, BLOCK_BYTES, STACK_BYTES);
-    TEST_CHECK(ts_block_run(&block, break_it, NULL) == TS_BLOCK_BROKEN);
-    TEST_CHECK(ts_block_run(&block, go_deep, &block) == TS_BLOCK_TOO_DEEP);
-    TEST_CHECK(ts_block_run(&block, ask_too_much, NULL) == TS_BLOCK_FULL);
+    bk_ts_block block;
+    bk_ts_block_open(&block, memory, BLOCK_BYTES, STACK_BYTES);
+    TEST_CHECK(bk_ts_block_run(&block, break_it, NULL) == TS_BLOCK_BROKEN);
+    TEST_CHECK(bk_ts_block_run(&block, go_deep, &block) == TS_BLOCK_TOO_DEEP);
+    TEST_CHECK(bk_ts_block_run(&block, ask_too_much, NULL) == TS_BLOCK_FULL);
     block.fails_at = block.calls + 1U;
     uint32_t count = 0;
-    TEST_CHECK(ts_block_run(&block, ask_for_all, &count) == TS_BLOCK_FULL);
+    TEST_CHECK(bk_ts_block_run(&block, ask_for_all, &count) == TS_BLOCK_FULL);
     TEST_CHECK(count == 0);
 }
 

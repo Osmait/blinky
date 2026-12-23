@@ -58,7 +58,7 @@ typedef struct blk_ts_parse_options {
     uint32_t block_bytes; // For tree-sitter. With 64 MiB, files of 1.5 to 2.25 MiB fit.
     uint32_t stack_bytes; // That it may use of the thread: 256 KiB is good. It needs 32 KiB more.
     uint32_t tokens_max;  // In one answer.
-    uint64_t steps_max;   // For one text. Real ones need up to 11 for each KiB.
+    uint64_t steps_max;   // For one text: 4 to 10 for each KiB of real code, 20 if it is dense.
 } blk_ts_parse_options;
 
 // What tree-sitter knows of one document.
@@ -73,7 +73,8 @@ void blk_ts_parse_destroy(blk_ts_parse *parse);
 
 // Writes down what the last command, undo or redo changed. `before` is the text that there was: a
 // snapshot taken before. The thread of the writer, also while another one runs. It does not call
-// tree-sitter, so it may go inside of a key.
+// tree-sitter, so it may go inside of a key. If the app forgets one, the next text is parsed from
+// zero.
 void blk_ts_parse_edited(blk_ts_parse *parse, blk_document *document, const blk_text *before);
 
 #define BLK_TS_ASKED 1U // The app wants it, also if the text did not fit before.
@@ -88,7 +89,8 @@ blk_result blk_ts_parse_begin(blk_ts_parse *parse, blk_document *document, uint3
 #define BLK_TS_END 2U    // Everything is painted.
 #define BLK_TS_FULL 3U   // It did not fit. The colours of before stay, and follow the text.
 
-// Goes on, for so many steps at most. Any thread, one at a time.
+// Goes on, for so many steps at most: each one takes microseconds, and up to some milliseconds in a
+// text with tens of thousands of open brackets. Any thread, one at a time.
 uint32_t blk_ts_parse_run(blk_ts_parse *parse, uint32_t steps);
 
 // Gives an answer to the tokens of the document, moved through what was written meanwhile. The
