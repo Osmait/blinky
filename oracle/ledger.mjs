@@ -358,7 +358,17 @@ const byName = [
 	['services/semanticTokensDto.test.ts', /./, 'app'], // How two processes of VS Code send them.
 	['semanticTokens/test/browser/documentSemanticTokens.test.ts', /#149412/, '4', 'ported', 'By hand in tests/language/server_tokens_test.c'],
 	['semanticTokens/test/browser/documentSemanticTokens.test.ts', /#322571|without a previous result/, '4', 'own', 'The app asks again if a change is not of the answer before: server_tokens_test'],
-	// When to ask, and whom: with the sessions of the LSP.
+	// The app decides when to ask, and whom. What it has to know for that comes with each answer.
+	['semanticTokens/test/browser/documentSemanticTokens.test.ts', /^DocumentSemanticTokens should be fetched|#161573/, '5c', 'own',
+		'An answer says if it is of an old text, and the app asks again: when_to_ask_for_colours_again of tests/lsp/question_test.c'],
+	['semanticTokens/test/browser/documentSemanticTokens.test.ts', /provider with actual items/, 'app'],
+	['semanticTokens/test/browser/getSemanticTokens.test.ts', /#136540/, '5c', 'own',
+		'A request that fails is another event than an empty answer: when_to_ask_for_colours_again of tests/lsp/question_test.c'],
+	['semanticTokens/test/browser/viewportSemanticTokens.test.ts', /./, 'app'],
+	['modes/languageSelector.test.ts', /hasAccessToAllModels|selectLanguageIds/, 'app'], // Of the extensions of VS Code.
+	// With the notebooks of the protocol, which wait for the owner (O9).
+	['modes/languageSelector.test.ts', /^score, notebookType|#149363/, '5c'],
+	['modes/languageSelector.test.ts', /./, '5c', 'ported', 'By hand in tests/lsp/selector_test.c'],
 	['semanticTokens/test/browser/documentSemanticTokens.test.ts', /^theme|through a theme/, 'app'],
 	['semanticTokens/test/browser/documentSemanticTokens.test.ts', /./, '5c'],
 	['semanticTokens/test/browser/getSemanticTokens.test.ts', /./, '5c'],
@@ -424,7 +434,7 @@ for (const file of files) {
 	if (played.has(file)) { continue; }
 	const text = fs.readFileSync(path.join(source, file), 'utf8');
 	let made = 0;
-	for (const [, name, isSkipped, isTemplate] of text.matchAll(/(?<![\w.])test(\.skip)?\(\s*(?:(?:'((?:[^'\\]|\\.)*)'|"((?:[^"\\]|\\.)*)"|`((?:[^`\\]|\\.)*)`)\s*(?:,|(\+))|(?=\w))/g)
+	for (const [, name, isSkipped, isTemplate] of text.matchAll(/(?<![\w.]|function )test(\.skip)?\(\s*(?:(?:'((?:[^'\\]|\\.)*)'|"((?:[^"\\]|\\.)*)"|`((?:[^`\\]|\\.)*)`)\s*(?:,|(\+))|(?=\w))/g)
 		.map(m => [m, (m[2] ?? m[3] ?? m[4])?.replace(/\\(['"`\\])/g, '$1').concat(m[5] ? '${...}' : ''), // `'case' + i`
 			m[1] !== undefined || isComment(text, m.index), m[4] !== undefined || m[5] !== undefined])) {
 		if (name === undefined) { made++; continue; }
@@ -486,6 +496,7 @@ const done = {
 	sectionHeaders: ['src/features/headings.h', 'headings_test, api_headings_test, headings_replay'],
 	smartSelect: ['src/language/grow.h', 'grow_ranges_test, grow_test, api_growing_test'],
 	stickyScroll: ['src/view/sticky.h', 'sticky_test, api_sticky_test'],
+	tokenization: ['include/blinky.h', 'api_document_colours_test'],
 	unicodeHighlighter: ['src/language/lookalikes.h', 'lookalikes_test, api_scan_test, written_replay'],
 	wordHighlighter: ['src/features/echoes.h', 'echoes_test, api_echoes_test'],
 	dnd: ['src/edit/drop.h', 'drop_test, cursor_replay'],

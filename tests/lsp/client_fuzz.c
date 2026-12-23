@@ -95,6 +95,10 @@ static void read_others(const blk_lsp_answer *from) {
     (void)blk_lsp_actions_get(from, actions, ITEMS, &count);
     blk_lsp_signatures signatures = {.size = sizeof(signatures)};
     TEST_CHECK(blk_lsp_signatures_get(from, &signatures) == BLK_OK);
+    const blk_piece address = {.text = (const uint8_t *)"file:///a/b.c", .text_bytes = 13};
+    const blk_piece language = {.text = (const uint8_t *)"c", .text_bytes = 1};
+    TEST_CHECK(blk_lsp_pattern_has(from, address) <= 1);
+    TEST_CHECK(blk_lsp_selector_score(from, address, language) <= 10);
     TEST_CHECK(signatures.count == 0 || signatures.active < signatures.count);
     (void)blk_lsp_words_get(from, words, sizeof(words), &count, &flag);
 }
@@ -148,7 +152,8 @@ typedef struct feed {
 
 // Every part of what an event has is read as everything.
 static void event_read(const feed *self, const blk_lsp_event *event) {
-    static const char *const keys[] = {"items", "changes", "edits", "data", "value", "a", "range"};
+    static const char *const keys[] = {
+        "items", "changes", "edits", "data", "value", "a", "range", "pattern", "registrations"};
     blk_lsp_answer from = {.lsp = self->lsp, .text = self->text, .place = 1, .value = event->value};
     read_places(&from);
     read_others(&from);

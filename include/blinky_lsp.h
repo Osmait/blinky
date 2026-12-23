@@ -49,10 +49,10 @@ blk_result blk_lsp_sent(blk_lsp *lsp, uint32_t bytes);
 #define BLK_LSP_ANSWERED 2U // `request` of the app. `value` is the result.
 #define BLK_LSP_FAILED 3U   // `request` of the app has no answer. `code` says why.
 #define BLK_LSP_ASKED 4U    // The server waits for `blk_lsp_reply` to `request`. `value` has what.
-#define BLK_LSP_TOLD 5U     // Something of the server that waits for nothing.
-#define BLK_LSP_SKIPPED 6U  // A message that nobody understands, or that is too long.
-#define BLK_LSP_STOPPED 7U  // It ended as it was asked, and its process will.
-#define BLK_LSP_LOST 8U     // It ended by itself, or nobody can understand it any more.
+#define BLK_LSP_TOLD 5U // Something of the server that waits for nothing, or that has its answer.
+#define BLK_LSP_SKIPPED 6U // A message that nobody understands, or that is too long.
+#define BLK_LSP_STOPPED 7U // It ended as it was asked, and its process will.
+#define BLK_LSP_LOST 8U    // It ended by itself, or nobody can understand it any more.
 
 // `code` is the one of the server, or one of these.
 #define BLK_LSP_CODE_LOST (-1)     // The server is not there any more.
@@ -113,6 +113,8 @@ blk_result blk_lsp_start_server(blk_lsp *lsp, const blk_lsp_start *start);
 blk_result blk_lsp_stop_server(blk_lsp *lsp);
 
 // 1 if the server has a method, as it is now: it may add some later.
+// What a server adds later is for any document here. If it is for some, the event of
+// BLK_LSP_CLIENT_REGISTER_CAPABILITY has its `documentSelector`, for `blk_lsp_selector_score`.
 uint32_t blk_lsp_has(const blk_lsp *lsp, uint32_t method);
 
 // BLK_ENCODING_..., what it counts its columns in.
@@ -339,6 +341,21 @@ blk_result blk_lsp_signatures_get(const blk_lsp_answer *from, blk_lsp_signatures
 // BLK_LIMIT_REACHED if it does not fit.
 blk_result blk_lsp_words_get(const blk_lsp_answer *from, uint8_t *words, uint32_t words_max,
     uint32_t *words_bytes, uint32_t *is_markdown);
+
+// Files -------------------------------------------------------------------------------------------
+
+// `address` is as in `blk_lsp_document_open`. A pattern is a text as `**/*.{c,h}`, or a
+// `RelativePattern`.
+
+// 1 if a file is what a `GlobPattern` says, as the ones that a server gives with
+// `workspace/didChangeWatchedFiles` and with the operations of files. 0 if it is not, or if the
+// value is no pattern.
+uint32_t blk_lsp_pattern_has(const blk_lsp_answer *from, blk_piece address);
+
+// How well a `DocumentSelector` goes with a document, as Monaco counts it: 10 if it says its
+// language, its scheme or its pattern, 5 if it takes any, and 0 if it is not for it. A server
+// registers each method with one, and null is every document of that server.
+uint32_t blk_lsp_selector_score(const blk_lsp_answer *from, blk_piece address, blk_piece language);
 
 // Methods -----------------------------------------------------------------------------------------
 

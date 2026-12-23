@@ -1004,7 +1004,8 @@ blk_result blk_document_colours_create(
 // The editors that use them leave them first.
 void blk_document_colours_destroy(blk_document_colours *colours);
 
-// Another language, from the start of the text.
+// Another language, or the same one again, from the start of the text.
+// `editor.action.forceRetokenize` is this, and then `blk_document_colours_run` with all the lines.
 blk_result blk_document_colours_language_set(blk_document_colours *colours, uint32_t language);
 
 // Colours up to `lines` more lines. 1 when every line is right, as Monaco after the tokenizer ends.

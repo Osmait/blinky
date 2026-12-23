@@ -219,6 +219,46 @@ static void answers_that_are_old(void) {
     end();
 }
 
+static uint32_t ask_colours(void) {
+    return ask((blk_lsp_question){.method = BLK_LSP_TEXT_DOCUMENT_SEMANTIC_TOKENS_FULL});
+}
+
+static blk_lsp_event answer_with(uint32_t request, const char *what) {
+    char body[128];
+    TEST_CHECK(snprintf(body, sizeof(body), "{'id':%u,%s}", request, what) > 0);
+    server_say(&world, body);
+    return server_event(&world);
+}
+
+// The app decides when to ask for the colours again, and this is what it needs to know. What
+// `documentSemanticTokens.test.ts` and `getSemanticTokens.test.ts` of Monaco ask.
+static void when_to_ask_for_colours_again(void) {
+    begin("{'textDocumentSync':2,'semanticTokensProvider':{'full':true,'legend':{}}}", "ab\n");
+    // Nothing, but of a text that is another one now: they are asked for again.
+    uint32_t request = ask_colours();
+    const blk_edit edit = {.start = 0, .end = 1};
+    const blk_command command = {.size = sizeof(command), .edits = &edit, .count = 1};
+    TEST_CHECK(blk_document_edit(document, &command, NULL) == BLK_OK);
+    TEST_CHECK(blk_lsp_document_changed(world.lsp, number) == BLK_OK);
+    server_expect(&world, "textDocument/didChange");
+    blk_lsp_event event = answer_with(request, "'result':null");
+    TEST_CHECK(event.kind == BLK_LSP_ANSWERED && event.is_old == 1);
+    // The server has others while it answers: the app hears it, and the answer comes all the same.
+    request = ask_colours();
+    server_say(&world, "{'id':'r','method':'workspace/semanticTokens/refresh'}");
+    event = server_event(&world);
+    TEST_CHECK(event.kind == BLK_LSP_TOLD);
+    TEST_CHECK(event.method == BLK_LSP_WORKSPACE_SEMANTIC_TOKENS_REFRESH);
+    server_expect(&world, NULL); // The client says that it knows.
+    event = answer_with(request, "'result':{'data':[]}");
+    TEST_CHECK(event.kind == BLK_LSP_ANSWERED && event.request == request && event.is_old == 0);
+    // A server that cannot now is not one without colours, so the ones that there are stay.
+    request = ask_colours();
+    event = answer_with(request, "'error':{'code':-32800,'message':'busy'}");
+    TEST_CHECK(event.kind == BLK_LSP_FAILED && event.request == request && event.code == -32800);
+    end();
+}
+
 int main(void) {
     static const test_case cases[] = {
         TEST_CASE(with_places),
@@ -226,6 +266,7 @@ int main(void) {
         TEST_CASE(with_other_things),
         TEST_CASE(what_is_wrong),
         TEST_CASE(answers_that_are_old),
+        TEST_CASE(when_to_ask_for_colours_again),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

@@ -343,16 +343,16 @@ const lsp = [_][]const u8{
     "modules/lsp/documents.c",
     "modules/lsp/frame.c",
     "modules/lsp/glance.c",
-    "modules/lsp/json.c",
-    "modules/lsp/method.c",
+    "modules/lsp/glob.c",
+    "modules/lsp/json.c","modules/lsp/method.c",
     "modules/lsp/module.c",
     "modules/lsp/objects.c",
     "modules/lsp/offers.c",
     "modules/lsp/pieces.c",
     "modules/lsp/proposals.c",
     "modules/lsp/question.c",
-    "modules/lsp/sync.c",
-    "modules/lsp/write.c",
+    "modules/lsp/selector.c",
+    "modules/lsp/sync.c","modules/lsp/write.c",
 };
 
 pub fn build(b: *std.Build) void {

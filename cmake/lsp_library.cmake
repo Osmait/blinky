@@ -6,6 +6,7 @@ set(lsp_sources
   modules/lsp/documents.c
   modules/lsp/frame.c
   modules/lsp/glance.c
+  modules/lsp/glob.c
   modules/lsp/json.c
   modules/lsp/method.c
   modules/lsp/module.c
@@ -14,6 +15,7 @@ set(lsp_sources
   modules/lsp/pieces.c
   modules/lsp/proposals.c
   modules/lsp/question.c
+  modules/lsp/selector.c
   modules/lsp/sync.c
   modules/lsp/write.c)
 add_library(blinky_lsp STATIC ${lsp_sources})
