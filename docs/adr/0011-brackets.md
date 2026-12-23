@@ -1,6 +1,6 @@
 # 0011: brackets have their own B+ tree, and nodes know what they leave open
 
-- Status: proposed on December 22, 2026, in phase 4
+- Status: accepted on December 23, 2026, in phase 4
 - Plan: D4, D15
 - Code: `src/language/bracket_tree.h`, `docs/budgets/brackets.md`
 
