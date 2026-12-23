@@ -43,6 +43,7 @@ typedef struct bk_spans {
     bk_tree_nodes nodes;
     uint32_t root;
     uint32_t spans_max;
+    uint32_t rows;        // Of all of them, which is asked for each row that is painted.
     uint32_t alone_count; // The spans that are never joined: hidden, or with extras.
     uint32_t epoch;       // One more with each width. A span of another epoch is a guess.
     uint32_t keep_line;   // What is on the screen: it is the last to be joined.

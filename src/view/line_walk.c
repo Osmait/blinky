@@ -538,8 +538,10 @@ bool bk_line_walk_next(
             has_cut = walk_hint(source, walk, &letters, cut);
             continue;
         }
-        bk_chunk chunk = bk_reader_chunk_after(
-            source->reader, (bk_byte){source->start + walk->text_at});
+        const bk_byte place = {source->start + walk->text_at};
+        bk_chunk chunk = source->near == NULL
+                             ? bk_reader_chunk_after(source->reader, place)
+                             : bk_reader_chunk_near(source->reader, place, source->near);
         const uint32_t left = stop - walk->text_at;
         if (chunk.size_bytes > left) chunk.size_bytes = left;
         const uint32_t before = walk->at;

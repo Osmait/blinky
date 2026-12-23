@@ -97,7 +97,11 @@ static bk_line_source line_read(bk_projection *projection, const bk_reader *read
     }
     read->is_valid = true;
     read->line = line;
-    return bk_line_source_at(&projection->rules, reader, &projection->hints, read->bytes);
+    bk_line_source source = bk_line_source_at(
+        &projection->rules, reader, &projection->hints, read->bytes);
+    projection->near = (bk_reader_near){.start = 0};
+    source.near = &projection->near;
+    return source;
 }
 
 // Whatever was read of a line, or found out about its rows, may not be so any more.

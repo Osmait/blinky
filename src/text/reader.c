@@ -38,6 +38,20 @@ bk_chunk bk_reader_chunk_after(const bk_reader *reader, bk_byte place) {
     };
 }
 
+bk_chunk bk_reader_chunk_near(const bk_reader *reader, bk_byte place, bk_reader_near *near) {
+    BK_ASSERT(near != NULL);
+    BK_ASSERT(near->chunk.text != NULL || near->chunk.size_bytes == 0);
+    // Before its start the number goes around, and is larger than any piece.
+    const uint32_t inside = place.at - near->start;
+    if (inside >= near->chunk.size_bytes) {
+        near->chunk = bk_reader_chunk_after(reader, place);
+        near->start = place.at;
+        return near->chunk;
+    }
+    return (bk_chunk){
+        .text = &near->chunk.text[inside], .size_bytes = near->chunk.size_bytes - inside};
+}
+
 bk_chunk bk_reader_chunk_before(const bk_reader *reader, bk_byte place) {
     const uint32_t byte = place.at;
     BK_ASSERT(byte <= reader_bytes(reader));

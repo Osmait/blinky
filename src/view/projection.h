@@ -101,6 +101,7 @@ typedef struct bk_projection {
     bk_projection_line line;
     bk_projection_found found;
     bk_projection_read read;
+    bk_reader_near near; // Of the last line that somebody read.
     bk_projection_counted *counted;
     bk_wrapping_cut *cuts;  // Of `line`.
     bk_row_hint *row_hints; // Of `line`.

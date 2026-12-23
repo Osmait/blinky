@@ -149,9 +149,8 @@ static bool item_join(const bk_spans *spans, bk_tree_item *item, const bk_tree_i
 
 uint32_t bk_spans_rows(const bk_spans *spans) {
     BK_ASSERT(spans->root != BK_TREE_NONE);
-    const bk_tree_node *node = bk_tree_node_at(&spans->nodes, spans->root);
-    BK_ASSERT(node->count > 0);
-    return bk_tree_node_sum(node, SUM_ROWS);
+    BK_ASSERT(spans->rows > 0 || spans->alone_count > 0);
+    return spans->rows;
 }
 
 static bk_tree_found spans_find(const bk_spans *spans, uint32_t line) {
@@ -206,6 +205,9 @@ static void spans_put(
     BK_ASSERT(count <= spans->alone_count);
     spans->alone_count -= count;
     if (item != NULL && item_is_alone(item)) spans->alone_count += 1;
+    spans->rows = spans->root == BK_TREE_NONE
+                      ? 0
+                      : bk_tree_node_sum(bk_tree_node_at(&spans->nodes, spans->root), SUM_ROWS);
     bk_tree_nodes_reclaim(&spans->nodes, UINT32_MAX);
 }
 
@@ -370,6 +372,7 @@ void bk_spans_open(bk_spans *spans, uint32_t lines) {
     if (spans->root != BK_TREE_NONE) bk_tree_release(&spans->nodes, spans->root);
     bk_tree_nodes_reclaim(&spans->nodes, UINT32_MAX);
     spans->root = BK_TREE_NONE;
+    spans->rows = 0;
     spans->alone_count = 0;
     spans->keep_line = 0;
     spans->keep_lines = 0;
@@ -647,5 +650,6 @@ void bk_spans_check(const bk_spans *spans) {
         line += span.lines;
     }
     BK_ASSERT(line == total.of[SUM_LINES]);
+    BK_ASSERT(spans->rows == total.of[SUM_ROWS]);
     BK_ASSERT(spans->alone_count == tree_alone_count(spans, spans->root));
 }

@@ -34,6 +34,16 @@ bk_tree_sums bk_reader_end(const bk_reader *reader);
 /// What follows a byte, up to where its piece ends.
 bk_chunk bk_reader_chunk_after(const bk_reader *reader, bk_byte place);
 
+/// The last piece that somebody read, for who goes on a little at a time. It is of one reader:
+/// with another one, or with nothing yet, it is all zeros.
+typedef struct bk_reader_near {
+    bk_chunk chunk;
+    uint32_t start;
+} bk_reader_near;
+
+/// As `bk_reader_chunk_after`, and it only looks for the piece if it is another one.
+bk_chunk bk_reader_chunk_near(const bk_reader *reader, bk_byte place, bk_reader_near *near);
+
 /// What there is before a byte, from where its piece starts.
 bk_chunk bk_reader_chunk_before(const bk_reader *reader, bk_byte place);
 

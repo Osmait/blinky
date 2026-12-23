@@ -44,6 +44,32 @@ static void a_copy_goes_over_the_pieces(void) {
     TEST_CHECK(bk_document_destroy(document) == BK_OK);
 }
 
+// The letters are the same ones whichever way it goes, and the pieces too.
+static void the_piece_of_before(void) {
+    test_random random = {.state = 7};
+    app_memory memory = {.allocations = 0};
+    bk_document *document = app_document(&memory, "", 1U << 16U);
+    uint32_t bytes = 0;
+    for (uint32_t index = 0; index < 400U; index += 1) {
+        const uint32_t at = test_random_next(&random) % (bytes + 1U);
+        app_edit(document, at, at, "abcdefgh");
+        bytes += 8U;
+    }
+    const bk_reader reader = bk_document_reader(document);
+    bk_reader_near near = {.start = 0};
+    uint32_t place = 0;
+    for (uint32_t index = 0; index < 5000U; index += 1) {
+        const bool is_near = test_random_next(&random) % 8U != 0;
+        place = is_near ? place + (test_random_next(&random) % 9U) : test_random_next(&random);
+        place %= bytes + 1U;
+        const bk_chunk near_chunk = bk_reader_chunk_near(&reader, (bk_byte){place}, &near);
+        const bk_chunk chunk = bk_reader_chunk_after(&reader, (bk_byte){place});
+        TEST_CHECK(near_chunk.text == chunk.text);
+        TEST_CHECK(near_chunk.size_bytes == chunk.size_bytes);
+    }
+    TEST_CHECK(bk_document_destroy(document) == BK_OK);
+}
+
 static void place_after_the_end(void) {
     app_memory memory = {.allocations = 0};
     const bk_document *document = app_document(&memory, "abc", 4096);
@@ -105,6 +131,7 @@ int main(void) {
     static const test_case cases[] = {
         TEST_CASE(an_empty_text_has_one_place),
         TEST_CASE(a_copy_goes_over_the_pieces),
+        TEST_CASE(the_piece_of_before),
         TEST_CASE(a_line_is_between_its_breaks),
         TEST_CASE(misuse_stops_the_program),
     };

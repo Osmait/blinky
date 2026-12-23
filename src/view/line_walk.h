@@ -26,6 +26,7 @@ typedef struct bk_line_rules {
 typedef struct bk_line_source {
     const bk_line_rules *rules;
     const bk_reader *reader;
+    bk_reader_near *near; // Of the reader, or NULL. A walk goes on in the same piece.
     const bk_hints *hints;
     const bk_hint_place *places; // The hints of the line, in order.
     uint32_t places_count;
