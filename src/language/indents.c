@@ -1,0 +1,605 @@
+#include "language/indents.h"
+
+#include "base/arena.h"
+#include "base/assert.h"
+#include "base/memory.h"
+#include "base/result.h"
+#include "base/tree.h"
+#include "base/tree_nodes.h"
+#include "base/units.h"
+#include "base/utf8.h"
+#include "rules/grammar.h"
+#include "rules/names.h"
+#include "rules/pattern.h"
+#include "rules/pattern_match.h"
+#include "text/change.h"
+#include "text/document.h"
+#include "text/followers.h"
+#include "text/positions.h"
+#include "text/reader.h"
+
+#include <stdalign.h>
+#include <stdbool.h>
+#include <stdint.h>
+
+#define NONE UINT32_MAX
+#define PAGE BK_INDENTS_PAGE_LINES
+#define SUM_LINES 0U
+#define SUM_TEXTS 1U // The lines that are not blank.
+// Twice what a page has, so that no page starts where another one ends and the tree joins none.
+#define SLOT_LINES (2U * PAGE)
+// Two pages in a row never fit in one, so a full tree has two for each `PAGE` lines.
+#define PAGE_LINES_MIN (PAGE / 2U)
+#define PAGES_MORE 8U
+// What enters, and what is left of the pages at its ends and of their neighbours.
+#define FRESH_LINES (5U * PAGE)
+#define NODE_PAGES_MIN (BK_TREE_NODE_ITEMS_MAX / 3U)
+#define KIND_SHIFT 14U
+#define STEP_BYTES 65536U
+// The end of a line is looked for in so many bytes. Then the tree finds it.
+#define NEAR_BYTES 512U
+#define MARK_STEPS_MAX 1000000U
+
+// Pages ------------------------------------------------------------------------------------------
+
+static uint16_t *page_heads(const bk_indents *indents, uint32_t page) {
+    BK_ASSERT(page < indents->pages_top);
+    return &indents->heads[(uint64_t)page * PAGE];
+}
+
+static uint32_t page_take(bk_indents *indents) {
+    uint32_t page = indents->free_first;
+    BK_ASSERT(indents->pages_free > 0);
+    indents->pages_free -= 1;
+    if (page != NONE) {
+        indents->free_first = indents->page_next[page];
+        return page;
+    }
+    page = indents->pages_top;
+    BK_ASSERT(page < indents->pages_max);
+    indents->pages_top += 1;
+    return page;
+}
+
+static void page_release(bk_indents *indents, uint32_t page) {
+    BK_ASSERT(page < indents->pages_top);
+    BK_ASSERT(indents->pages_free < indents->pages_max);
+    indents->page_next[page] = indents->free_first;
+    indents->free_first = page;
+    indents->pages_free += 1;
+}
+
+static uint32_t item_page(const bk_tree_item *item) {
+    BK_ASSERT(item->slot % SLOT_LINES == 0);
+    BK_ASSERT(item->sums.of[SUM_LINES] <= PAGE);
+    return item->slot / SLOT_LINES;
+}
+
+static uint32_t heads_texts(const uint16_t *heads, uint32_t count) {
+    BK_ASSERT(heads != NULL);
+    BK_ASSERT(count <= PAGE);
+    uint32_t texts = 0;
+    for (uint32_t at = 0; at < count; at += 1) {
+        texts += (uint32_t)(heads[at] >> KIND_SHIFT) != (uint32_t)BK_HEAD_BLANK ? 1U : 0U;
+    }
+    return texts;
+}
+
+// A page with some lines, that nobody has yet.
+static bk_tree_item page_fill(bk_indents *indents, const uint16_t *heads, uint32_t count) {
+    BK_ASSERT(count > 0);
+    BK_ASSERT(count <= PAGE);
+    const uint32_t page = page_take(indents);
+    bk_memory_copy(page_heads(indents, page), heads, sizeof(uint16_t) * (uint64_t)count);
+    return (bk_tree_item){.slot = page * SLOT_LINES,
+        .sums = {.of = {[SUM_LINES] = count, [SUM_TEXTS] = heads_texts(heads, count)}}};
+}
+
+static bk_tree_found page_find(const bk_indents *indents, uint32_t sum, uint32_t target) {
+    BK_ASSERT(indents->root != BK_TREE_NONE);
+    BK_ASSERT(sum <= SUM_TEXTS);
+    const bk_tree_goal goal = {.sum = sum, .target = target, .ends_inside = false};
+    return bk_tree_find(&indents->nodes, indents->root, &goal);
+}
+
+static void tree_release_pages(bk_indents *indents, uint32_t tree) {
+    const uint32_t lines = bk_tree_size(&indents->nodes, tree);
+    BK_ASSERT(lines > 0);
+    for (uint32_t line = 0; line < lines;) {
+        bk_tree_sums before = {.of = {0}};
+        const bk_tree_node *leaf = bk_tree_leaf(&indents->nodes, tree, line, &before);
+        BK_ASSERT(before.of[SUM_LINES] == line);
+        for (uint32_t at = 0; at < leaf->count; at += 1) {
+            const bk_tree_item item = bk_tree_node_item(leaf, at);
+            page_release(indents, item_page(&item));
+            line += item.sums.of[SUM_LINES];
+        }
+    }
+    bk_tree_release(&indents->nodes, tree);
+}
+
+// Whole pages change for one, or for nothing.
+static void pages_put(bk_indents *indents, const bk_tree_sums *start, const bk_tree_sums *end,
+    const bk_tree_item *item) {
+    BK_ASSERT(start->of[SUM_LINES] <= end->of[SUM_LINES]);
+    BK_ASSERT(indents->nodes.count_free >=
+              bk_tree_nodes_needed(&indents->nodes, indents->root, BK_TREE_NONE));
+    if (item == NULL && start->of[SUM_LINES] == end->of[SUM_LINES]) return;
+    const bk_tree_change change = {
+        .start = *start, .end = *end, .item = item, .tree = BK_TREE_NONE};
+    bk_tree_run removed;
+    const uint32_t tree = bk_tree_replace(&indents->nodes, &indents->root, &change, &removed);
+    if (tree != BK_TREE_NONE) tree_release_pages(indents, tree);
+    for (uint32_t at = 0; at < removed.count; at += 1) {
+        page_release(indents, item_page(&removed.items[at]));
+    }
+    bk_tree_nodes_reclaim(&indents->nodes, UINT32_MAX);
+}
+
+// Changing lines ---------------------------------------------------------------------------------
+
+// What some pages will have instead of what they have.
+typedef struct indents_change {
+    bk_tree_sums start; // The pages that go.
+    bk_tree_sums end;
+    uint32_t from; // Inside of `fresh`: there is room for a page before.
+    uint32_t to;
+} indents_change;
+
+static void change_take_before(bk_indents *indents, indents_change *change, uint32_t lines_max) {
+    if (change->start.of[SUM_LINES] == 0) return;
+    const bk_tree_found left = page_find(indents, SUM_LINES, change->start.of[SUM_LINES] - 1U);
+    const uint32_t count = left.item.sums.of[SUM_LINES];
+    if (count > lines_max) return;
+    BK_ASSERT(count <= change->from);
+    BK_ASSERT(count > 0);
+    change->from -= count;
+    change->start = left.before;
+    bk_memory_copy(&indents->fresh[change->from], page_heads(indents, item_page(&left.item)),
+        sizeof(uint16_t) * (uint64_t)count);
+}
+
+static void change_take_after(bk_indents *indents, indents_change *change, uint32_t lines_max) {
+    if (change->end.of[SUM_LINES] == indents->known) return;
+    const bk_tree_found right = page_find(indents, SUM_LINES, change->end.of[SUM_LINES]);
+    const uint32_t count = right.item.sums.of[SUM_LINES];
+    if (count > lines_max) return;
+    BK_ASSERT(count <= FRESH_LINES - change->to);
+    BK_ASSERT(count > 0);
+    bk_memory_copy(&indents->fresh[change->to], page_heads(indents, item_page(&right.item)),
+        sizeof(uint16_t) * (uint64_t)count);
+    change->to += count;
+    change->end = bk_tree_sums_add(&right.before, &right.item.sums);
+}
+
+static uint32_t change_pages(const indents_change *change) {
+    BK_ASSERT(change->from <= change->to);
+    BK_ASSERT(change->to <= FRESH_LINES);
+    return (change->to - change->from + PAGE - 1U) / PAGE;
+}
+
+// The lines go in pages as equal as they can be, and each one has more than half of a page, unless
+// there is only one.
+static void change_write(bk_indents *indents, const indents_change *change) {
+    const uint32_t count = change->to - change->from;
+    const uint32_t pages = change_pages(change);
+    BK_ASSERT(change->end.of[SUM_LINES] <= indents->known);
+    indents->known -= change->end.of[SUM_LINES] - change->start.of[SUM_LINES];
+    indents->known += count;
+    // The ones that go give their pages first.
+    pages_put(indents, &change->start, &change->end, NULL);
+    bk_tree_sums place = change->start;
+    for (uint32_t page = 0; page < pages; page += 1) {
+        const uint32_t from = change->from + (count * page / pages);
+        const uint32_t to = change->from + (count * (page + 1U) / pages);
+        const bk_tree_item item = page_fill(indents, &indents->fresh[from], to - from);
+        pages_put(indents, &place, &place, &item);
+        place = bk_tree_sums_add(&place, &item.sums);
+    }
+    BK_ASSERT(bk_tree_total(&indents->nodes, indents->root).of[SUM_LINES] == indents->known);
+}
+
+// Lines take the place of others. They are in `fresh`, after two pages.
+static void indents_replace(bk_indents *indents, uint32_t line, uint32_t removed, uint32_t added) {
+    BK_ASSERT(line <= indents->known);
+    BK_ASSERT(removed <= indents->known - line);
+    BK_ASSERT(added <= PAGE);
+    const bk_tree_sums total = bk_tree_total(&indents->nodes, indents->root);
+    indents_change change = {.start = total, .end = total, .from = 2U * PAGE};
+    change.to = change.from + added;
+    // What stays of the pages that are cut.
+    if (line < indents->known) {
+        const bk_tree_found left = page_find(indents, SUM_LINES, line);
+        const uint32_t kept = line - left.before.of[SUM_LINES];
+        change.start = left.before;
+        change.from -= kept;
+        bk_memory_copy(&indents->fresh[change.from], page_heads(indents, item_page(&left.item)),
+            sizeof(uint16_t) * (uint64_t)kept);
+    }
+    if (line + removed < indents->known) {
+        const bk_tree_found right = page_find(indents, SUM_LINES, line + removed);
+        const uint32_t cut = line + removed - right.before.of[SUM_LINES];
+        const uint32_t kept = right.item.sums.of[SUM_LINES] - cut;
+        change.end = right.before;
+        if (cut > 0) {
+            const uint16_t *heads = page_heads(indents, item_page(&right.item));
+            bk_memory_copy(
+                &indents->fresh[change.to], &heads[cut], sizeof(uint16_t) * (uint64_t)kept);
+            change.to += kept;
+            change.end = bk_tree_sums_add(&right.before, &right.item.sums);
+        }
+    }
+    // A neighbour comes too if it fits with the page that will be next to it.
+    uint32_t pages = change_pages(&change);
+    const uint32_t first = pages == 0 ? 0 : (change.to - change.from) / pages;
+    change_take_before(indents, &change, PAGE - first);
+    pages = change_pages(&change);
+    const uint32_t count = change.to - change.from;
+    const uint32_t last = pages == 0 ? 0 : count - (count * (pages - 1U) / pages);
+    change_take_after(indents, &change, PAGE - last);
+    change_write(indents, &change);
+    indents->version += 1;
+}
+
+static void indents_cut(bk_indents *indents, uint32_t line) {
+    BK_ASSERT(line <= indents->known);
+    if (line == indents->known) return;
+    indents_replace(indents, line, indents->known - line, 0);
+    BK_ASSERT(indents->known == line);
+}
+
+// Reading ----------------------------------------------------------------------------------------
+
+// Goes over the lines of a text, one after another.
+typedef struct lines_walk {
+    const bk_reader *reader;
+    uint32_t line;
+    bk_line_bytes bytes;
+    bk_chunk chunk; // It has where the line starts, unless that is the end of the text.
+    uint32_t chunk_start;
+} lines_walk;
+
+static void walk_load(lines_walk *walk) {
+    BK_ASSERT(walk->bytes.start <= walk->bytes.end);
+    walk->chunk_start = walk->bytes.start;
+    walk->chunk = bk_reader_chunk_after(walk->reader, (bk_byte){walk->bytes.start});
+}
+
+static lines_walk walk_open(const bk_reader *reader, uint32_t line) {
+    BK_ASSERT(reader != NULL);
+    BK_ASSERT(line < bk_line_count(reader));
+    lines_walk walk = {
+        .reader = reader, .line = line, .bytes = bk_reader_line(reader, (bk_line){line})};
+    walk_load(&walk);
+    return walk;
+}
+
+// The next line, which has to exist.
+static void walk_next(lines_walk *walk) {
+    const uint32_t start = walk->bytes.end + 1U;
+    const uint32_t chunk_end = walk->chunk_start + walk->chunk.size_bytes;
+    BK_ASSERT(start > walk->bytes.start);
+    walk->line += 1;
+    if (start < chunk_end) {
+        const uint32_t rest = chunk_end - start;
+        const uint32_t near = rest < NEAR_BYTES ? rest : NEAR_BYTES;
+        const uint8_t *text = &walk->chunk.text[start - walk->chunk_start];
+        const uint32_t size = (uint32_t)bk_utf8_find_byte(text, near, '\n');
+        if (size < near) {
+            walk->bytes = (bk_line_bytes){.start = start, .end = start + size};
+            return;
+        }
+    }
+    walk->bytes = bk_reader_line_next(walk->reader, (bk_line){walk->line}, walk->bytes);
+    BK_ASSERT(walk->bytes.start == start);
+    if (start >= chunk_end) walk_load(walk);
+}
+
+// Where a pattern of the language starts in a line, or `NONE`.
+static uint32_t mark_find(bk_indents *indents, uint32_t pattern, bk_name line) {
+    const bk_language *language = indents->rules.language;
+    BK_ASSERT(pattern <= language->own_patterns_count);
+    BK_ASSERT(pattern > 0);
+    uint32_t places[2U * BK_PATTERN_GROUPS_MAX];
+    const bk_pattern_text where = {.text = line.text, .size_bytes = line.size};
+    indents->room.steps_left = MARK_STEPS_MAX;
+    const bk_match_result found = bk_pattern_match(
+        &language->patterns_own[pattern - 1U], &indents->room, &where, places);
+    return found == BK_MATCH_FOUND ? places[0] : NONE;
+}
+
+// `computeRanges` looks for both marks at once, and the first one of the line says what it is. If
+// the patterns have different flags it cannot, and the one that opens comes before.
+static bk_head_kind line_kind(bk_indents *indents, bk_name line) {
+    const bk_language *language = indents->rules.language;
+    if (language == NULL || line.size > indents->line_bytes_max) return BK_HEAD_TEXT;
+    const bk_own_rules *own = &language->own;
+    BK_ASSERT((own->fold_open == 0) == (own->fold_close == 0));
+    if (own->fold_open == 0) return BK_HEAD_TEXT;
+    const uint32_t opens = mark_find(indents, own->fold_open, line);
+    const uint32_t flags = language->own_sources[own->fold_open - 1U].flags;
+    const bool is_one = flags == language->own_sources[own->fold_close - 1U].flags;
+    if (opens == 0 || (opens != NONE && !is_one)) return BK_HEAD_OPENS;
+    const uint32_t closes = mark_find(indents, own->fold_close, line);
+    if (opens == NONE && closes == NONE) return BK_HEAD_TEXT;
+    BK_ASSERT(opens != NONE || closes != NONE);
+    return closes < opens ? BK_HEAD_CLOSES : BK_HEAD_OPENS;
+}
+
+static uint16_t line_head(bk_indents *indents, const lines_walk *walk) {
+    const uint32_t size = walk->bytes.end - walk->bytes.start;
+    const uint32_t room = indents->line_bytes_max;
+    const uint8_t *text = indents->line;
+    BK_ASSERT(room >= BK_HEAD_BLANKS_MAX);
+    if (size == 0) return (uint16_t)((uint32_t)BK_HEAD_BLANK << KIND_SHIFT);
+    if (walk->bytes.end <= walk->chunk_start + walk->chunk.size_bytes) {
+        text = &walk->chunk.text[walk->bytes.start - walk->chunk_start];
+    } else {
+        // Of a longer one, only the blanks are looked at.
+        const uint32_t part = size <= room ? size : BK_HEAD_BLANKS_MAX;
+        (void)bk_reader_copy(walk->reader, (bk_byte){walk->bytes.start}, indents->line, part);
+    }
+    const uint32_t tab = indents->rules.tab_size;
+    const uint32_t blanks_max = size < BK_HEAD_BLANKS_MAX ? size : BK_HEAD_BLANKS_MAX;
+    uint32_t depth = 0;
+    uint32_t at = 0;
+    for (; at < blanks_max; at += 1) {
+        if (text[at] == ' ') {
+            depth += 1;
+        } else if (text[at] == '\t') {
+            depth += tab - (depth % tab);
+        } else {
+            break;
+        }
+    }
+    if (at == size) return (uint16_t)((uint32_t)BK_HEAD_BLANK << KIND_SHIFT);
+    BK_ASSERT(at <= blanks_max);
+    const bk_head_kind kind = line_kind(indents, (bk_name){.text = text, .size = size});
+    const uint32_t kept = depth < BK_HEAD_DEPTH_MAX ? depth : BK_HEAD_DEPTH_MAX;
+    return (uint16_t)(((uint32_t)kind << KIND_SHIFT) | kept);
+}
+
+// How many of `lines` lines went to `fresh`, after `STEP_BYTES` no more.
+static uint32_t lines_read(
+    bk_indents *indents, const bk_reader *reader, uint32_t line, uint32_t lines) {
+    BK_ASSERT(lines > 0);
+    BK_ASSERT(lines <= PAGE);
+    lines_walk walk = walk_open(reader, line);
+    uint32_t bytes = 0;
+    for (uint32_t at = 0; at < lines; at += 1) {
+        if (at > 0) walk_next(&walk);
+        indents->fresh[(2U * PAGE) + at] = line_head(indents, &walk);
+        const uint32_t size = walk.bytes.end - walk.bytes.start;
+        bytes += size < indents->line_bytes_max ? size : indents->line_bytes_max;
+        if (bytes >= STEP_BYTES) return at + 1U;
+    }
+    return lines;
+}
+
+// Following the text -----------------------------------------------------------------------------
+
+static void indents_leave(
+    void *context, const bk_reader *reader, const bk_change *change, bool moves_all) {
+    BK_ASSERT(context != NULL);
+    BK_ASSERT(reader != NULL);
+    BK_ASSERT(change != NULL);
+    (void)moves_all;
+}
+
+static bool lines_are_same(const bk_indents *indents, uint32_t line, uint32_t lines) {
+    BK_ASSERT(lines <= PAGE);
+    BK_ASSERT(line + lines <= indents->known);
+    uint32_t at = 0;
+    while (at < lines) {
+        const bk_heads heads = bk_indents_around(indents, line + at);
+        const uint32_t from = line + at - heads.line;
+        uint32_t count = heads.lines - from;
+        if (count > lines - at) count = lines - at;
+        const uint16_t *fresh = &indents->fresh[(2U * PAGE) + at];
+        if (!bk_memory_is_equal(&heads.of[from], fresh, sizeof(uint16_t) * (uint64_t)count)) {
+            return false;
+        }
+        at += count;
+    }
+    return true;
+}
+
+static void indents_follow(void *context, const bk_reader *reader, const bk_change *change) {
+    bk_indents *indents = context;
+    const uint32_t line = change->start.of[BK_SUM_BREAKS];
+    const uint32_t removed = change->end_old.of[BK_SUM_BREAKS] - line + 1U;
+    const uint32_t added = change->end_new.of[BK_SUM_BREAKS] - line + 1U;
+    if (line >= indents->known) return;
+    BK_ASSERT(removed > 0);
+    BK_ASSERT(added > 0);
+    // What would take long, or would leave a hole, is for the steps.
+    const bool is_cut = removed > indents->known - line || added > PAGE;
+    if (is_cut || lines_read(indents, reader, line, added) < added) {
+        indents_cut(indents, line);
+        return;
+    }
+    if (removed == added && lines_are_same(indents, line, added)) return;
+    indents_replace(indents, line, removed, added);
+    if (indents->known > indents->lines_max) indents_cut(indents, indents->lines_max);
+}
+
+// The object -------------------------------------------------------------------------------------
+
+bk_indents bk_indents_create(bk_arena *arena, const bk_indents_limits *limits) {
+    BK_ASSERT(limits->lines_max > 0);
+    BK_ASSERT(limits->lines_max <= BK_INDENTS_LINES_MAX);
+    BK_ASSERT(limits->line_bytes_max >= BK_HEAD_BLANKS_MAX);
+    const uint32_t pages = (limits->lines_max / PAGE_LINES_MIN) + PAGES_MORE;
+    bk_indents indents = {
+        .nodes = bk_tree_nodes_empty(),
+        .root = BK_TREE_NONE,
+        .heads = bk_arena_take(
+            arena, sizeof(uint16_t) * (uint64_t)PAGE * pages, BK_ARENA_ALIGNMENT_BYTES_MAX),
+        .page_next = bk_arena_take(arena, sizeof(uint32_t) * (uint64_t)pages, alignof(uint32_t)),
+        .pages_max = pages,
+        .pages_free = pages,
+        .free_first = NONE,
+        .lines_max = limits->lines_max,
+        .version = 1,
+        .line = bk_arena_take(arena, limits->line_bytes_max, 1),
+        .line_bytes_max = limits->line_bytes_max,
+        .room = bk_pattern_room_create(
+            arena, limits->pattern_ways_max, limits->pattern_marks_words),
+        .fresh = bk_arena_take(arena, sizeof(uint16_t) * (uint64_t)FRESH_LINES, alignof(uint16_t)),
+    };
+    // The room for a change grows with the levels of the tree.
+    uint32_t levels = 1;
+    for (uint32_t left = pages; left > NODE_PAGES_MIN; left /= NODE_PAGES_MIN) levels += 1;
+    BK_ASSERT(levels < BK_TREE_HEIGHT_MAX);
+    const uint32_t count = (pages / NODE_PAGES_MIN) + 1U + (2U * (8U + (6U * (levels + 1U))));
+    const uint32_t chunks = (count + BK_TREE_CHUNK_NODES - 1U) / BK_TREE_CHUNK_NODES;
+    bk_tree_nodes_add(&indents.nodes, arena, chunks * BK_TREE_CHUNK_NODES);
+    return indents;
+}
+
+bk_result bk_indents_attach(
+    bk_indents *indents, bk_document *document, const bk_indents_rules *rules) {
+    BK_ASSERT(indents->document == NULL);
+    BK_ASSERT(document != NULL);
+    BK_ASSERT(rules->tab_size > 0);
+    BK_ASSERT(rules->tab_size <= BK_HEAD_DEPTH_MAX);
+    const bk_follower follower = {
+        .context = indents, .leave = indents_leave, .follow = indents_follow};
+    const bk_result result = bk_followers_add(document, &follower);
+    if (result != BK_OK) return result;
+    indents_cut(indents, 0);
+    indents->document = document;
+    indents->rules = *rules;
+    return BK_OK;
+}
+
+void bk_indents_detach(bk_indents *indents) {
+    BK_ASSERT(indents->document != NULL);
+    bk_followers_remove(indents->document, indents);
+    indents->document = NULL;
+}
+
+void bk_indents_rules_set(bk_indents *indents, const bk_indents_rules *rules) {
+    BK_ASSERT(rules->tab_size > 0);
+    BK_ASSERT(rules->tab_size <= BK_HEAD_DEPTH_MAX);
+    const bk_indents_rules *old = &indents->rules;
+    if (old->language == rules->language && old->tab_size == rules->tab_size) return;
+    indents->rules = *rules;
+    indents_cut(indents, 0);
+    indents->version += 1;
+}
+
+bool bk_indents_is_done(const bk_indents *indents) {
+    BK_ASSERT(indents->document != NULL);
+    BK_ASSERT(indents->known <= indents->lines_max);
+    const bk_reader reader = bk_document_reader(indents->document);
+    return indents->known == indents->lines_max || indents->known == bk_line_count(&reader);
+}
+
+bool bk_indents_step(bk_indents *indents) {
+    if (bk_indents_is_done(indents)) return false;
+    const bk_reader reader = bk_document_reader(indents->document);
+    const uint32_t count = bk_line_count(&reader);
+    const uint32_t end = count < indents->lines_max ? count : indents->lines_max;
+    BK_ASSERT(indents->known < end);
+    // Up to where the last page is full, so that nothing moves.
+    uint32_t lines = PAGE;
+    if (indents->known > 0) {
+        const uint32_t last = page_find(indents, SUM_LINES, indents->known).item.sums.of[SUM_LINES];
+        if (last < PAGE) lines = PAGE - last;
+    }
+    if (lines > end - indents->known) lines = end - indents->known;
+    const uint32_t read = lines_read(indents, &reader, indents->known, lines);
+    BK_ASSERT(read > 0);
+    indents_replace(indents, indents->known, 0, read);
+    return true;
+}
+
+// Questions --------------------------------------------------------------------------------------
+
+bk_head bk_head_of(uint16_t kept) {
+    const uint32_t kind = (uint32_t)kept >> KIND_SHIFT;
+    BK_ASSERT(kind <= (uint32_t)BK_HEAD_CLOSES);
+    return (bk_head){.kind = (bk_head_kind)kind, .depth = kept & BK_HEAD_DEPTH_MAX};
+}
+
+bk_heads bk_indents_around(const bk_indents *indents, uint32_t line) {
+    BK_ASSERT(line < indents->known);
+    const bk_tree_spot spot = bk_tree_find_spot(&indents->nodes, indents->root, line, false);
+    BK_ASSERT(spot.slot % SLOT_LINES == 0);
+    BK_ASSERT(spot.start <= line);
+    return (bk_heads){
+        .of = page_heads(indents, spot.slot / SLOT_LINES), .line = spot.start, .lines = spot.size};
+}
+
+bk_head bk_indents_at(bk_indents *indents, const bk_reader *reader, bk_line line) {
+    BK_ASSERT(indents->document != NULL);
+    BK_ASSERT(line.at < bk_line_count(reader));
+    if (line.at < indents->known) {
+        const bk_heads heads = bk_indents_around(indents, line.at);
+        return bk_head_of(heads.of[line.at - heads.line]);
+    }
+    const lines_walk walk = walk_open(reader, line.at);
+    return bk_head_of(line_head(indents, &walk));
+}
+
+static bool head_is_blank(uint16_t kept) {
+    _Static_assert((uint32_t)BK_HEAD_CLOSES < (1U << (16U - KIND_SHIFT)), "a kind has two bits");
+    return ((uint32_t)kept >> KIND_SHIFT) == (uint32_t)BK_HEAD_BLANK;
+}
+
+uint32_t bk_indents_text_before(const bk_indents *indents, uint32_t line) {
+    BK_ASSERT(line < indents->known);
+    bk_tree_found page = page_find(indents, SUM_LINES, line);
+    uint32_t end = line - page.before.of[SUM_LINES];
+    // In its page, or else in the closest one before that has some.
+    for (uint32_t round = 0; round < 2; round += 1) {
+        const uint16_t *heads = page_heads(indents, item_page(&page.item));
+        while (end > 0) {
+            end -= 1;
+            if (!head_is_blank(heads[end])) return page.before.of[SUM_LINES] + end;
+        }
+        const uint32_t texts = page.before.of[SUM_TEXTS];
+        if (texts == 0) return NONE;
+        page = page_find(indents, SUM_TEXTS, texts - 1U);
+        end = page.item.sums.of[SUM_LINES];
+    }
+    BK_ASSERT(false);
+    return NONE;
+}
+
+uint32_t bk_indents_text_after(const bk_indents *indents, uint32_t line) {
+    BK_ASSERT(line < indents->known);
+    const uint32_t texts_all = bk_tree_total(&indents->nodes, indents->root).of[SUM_TEXTS];
+    bk_tree_found page = page_find(indents, SUM_LINES, line);
+    uint32_t at = line - page.before.of[SUM_LINES] + 1U;
+    for (uint32_t round = 0; round < 2; round += 1) {
+        const uint16_t *heads = page_heads(indents, item_page(&page.item));
+        for (; at < page.item.sums.of[SUM_LINES]; at += 1) {
+            if (!head_is_blank(heads[at])) return page.before.of[SUM_LINES] + at;
+        }
+        const uint32_t texts = page.before.of[SUM_TEXTS] + page.item.sums.of[SUM_TEXTS];
+        if (texts == texts_all) return NONE;
+        page = page_find(indents, SUM_TEXTS, texts);
+        at = 0;
+    }
+    BK_ASSERT(false);
+    return NONE;
+}
+
+void bk_indents_check(const bk_indents *indents) {
+    if (indents->root != BK_TREE_NONE) bk_tree_check(&indents->nodes, indents->root);
+    BK_ASSERT((indents->root == BK_TREE_NONE) == (indents->known == 0));
+    uint32_t pages = 0;
+    uint32_t before = PAGE;
+    for (uint32_t line = 0; line < indents->known; pages += 1) {
+        const bk_tree_item item = page_find(indents, SUM_LINES, line).item;
+        const uint32_t lines = item.sums.of[SUM_LINES];
+        BK_ASSERT(before + lines > PAGE);
+        const uint16_t *heads = page_heads(indents, item_page(&item));
+        BK_ASSERT(item.sums.of[SUM_TEXTS] == heads_texts(heads, lines));
+        before = lines;
+        line += lines;
+    }
+    BK_ASSERT(pages + indents->pages_free == indents->pages_max);
+}

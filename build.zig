@@ -82,6 +82,7 @@ const sources = [_][]const u8{
     "src/features/diff_table.c",
     "src/features/diff_walk.c",
     "src/features/diff_words.c",
+    "src/language/indents.c",
     "src/view/heights.c",
     "src/view/hints.c",
     "src/view/cursor_rows.c",

@@ -1,0 +1,124 @@
+#include "language/indents.h"
+
+#include "blinky.h"
+
+#include "base/arena.h"
+#include "base/result.h"
+#include "base/units.h"
+#include "language/indents_model.h"
+#include "test.h"
+#include "text/app.h"
+#include "text/document.h"
+#include "text/reader.h"
+
+#include <stdalign.h>
+#include <stdbool.h>
+#include <stdint.h>
+#include <string.h>
+
+#define ACTIONS 1024U
+#define SEEDS 300U
+#define MEMORY_BYTES (1U << 20U)
+#define LINES_MAX 4096U
+
+static alignas(BK_ARENA_ALIGNMENT_BYTES_MAX) uint8_t memory_of_indents[MEMORY_BYTES];
+static uint8_t actions[ACTIONS];
+static char long_text[2U * BK_HEAD_BLANKS_MAX];
+
+static bk_indents indents_open(void) {
+    const bk_indents_limits limits = {.lines_max = LINES_MAX,
+        .line_bytes_max = BK_HEAD_BLANKS_MAX,
+        .pattern_ways_max = 256,
+        .pattern_marks_words = 1024};
+    bk_arena measure = bk_arena_measure();
+    (void)bk_indents_create(&measure, &limits);
+    bk_arena arena = bk_arena_open(memory_of_indents, sizeof(memory_of_indents));
+    bk_indents indents = bk_indents_create(&arena, &limits);
+    TEST_CHECK(arena.used_bytes == measure.used_bytes);
+    TEST_CHECK(indents.document == NULL);
+    return indents;
+}
+
+static void head_check(bk_indents *indents, uint32_t line, bk_head_kind kind, uint32_t depth) {
+    const bk_reader reader = bk_document_reader(indents->document);
+    const bk_head head = bk_indents_at(indents, &reader, (bk_line){line});
+    TEST_CHECK(head.kind == kind);
+    TEST_CHECK(head.depth == depth);
+}
+
+static void test_each_line_is_as_deep_as_its_blanks(void) {
+    app_memory memory = {.allocations = 0};
+    bk_document *document = app_document(&memory, "a\n  b\n \tc\n\t d\n   \n\n#region", 4096);
+    bk_indents indents = indents_open();
+    const bk_indents_rules rules = {.language = NULL, .tab_size = 4};
+    TEST_CHECK(bk_indents_attach(&indents, document, &rules) == BK_OK);
+    // The same before the lines are known and after it.
+    for (uint32_t round = 0; round < 2; round += 1) {
+        head_check(&indents, 0, BK_HEAD_TEXT, 0);
+        head_check(&indents, 1, BK_HEAD_TEXT, 2);
+        head_check(&indents, 2, BK_HEAD_TEXT, 4);
+        head_check(&indents, 3, BK_HEAD_TEXT, 5);
+        head_check(&indents, 4, BK_HEAD_BLANK, 0);
+        head_check(&indents, 5, BK_HEAD_BLANK, 0);
+        head_check(&indents, 6, BK_HEAD_TEXT, 0);
+        TEST_CHECK(bk_indents_step(&indents) == (round == 0));
+    }
+    bk_indents_detach(&indents);
+    TEST_CHECK(bk_document_destroy(document) == BK_OK);
+}
+
+static void test_a_letter_after_the_blanks_changes_nothing(void) {
+    app_memory memory = {.allocations = 0};
+    bk_document *document = app_document(&memory, "a\n  b\n", 4096);
+    bk_indents indents = indents_open();
+    const bk_indents_rules rules = {.language = NULL, .tab_size = 4};
+    TEST_CHECK(bk_indents_attach(&indents, document, &rules) == BK_OK);
+    while (bk_indents_step(&indents)) continue;
+    const uint64_t version = indents.version;
+    app_edit(document, 5, 5, "xyz");
+    TEST_CHECK(indents.version == version);
+    app_edit(document, 2, 2, " ");
+    TEST_CHECK(indents.version > version);
+    head_check(&indents, 1, BK_HEAD_TEXT, 3);
+    bk_indents_detach(&indents);
+    TEST_CHECK(bk_document_destroy(document) == BK_OK);
+}
+
+static void test_a_line_with_too_many_blanks_has_text(void) {
+    app_memory memory = {.allocations = 0};
+    memset(long_text, ' ', sizeof(long_text) - 1U);
+    bk_document *document = app_document(&memory, long_text, 1U << 20U);
+    bk_indents indents = indents_open();
+    const bk_indents_rules rules = {.language = NULL, .tab_size = 4};
+    TEST_CHECK(bk_indents_attach(&indents, document, &rules) == BK_OK);
+    head_check(&indents, 0, BK_HEAD_TEXT, BK_HEAD_DEPTH_MAX);
+    // With as many as are looked at, it is blank.
+    app_edit(document, BK_HEAD_BLANKS_MAX, sizeof(long_text) - 1U, "");
+    head_check(&indents, 0, BK_HEAD_BLANK, 0);
+    app_edit(document, BK_HEAD_BLANKS_MAX, BK_HEAD_BLANKS_MAX, "x");
+    head_check(&indents, 0, BK_HEAD_TEXT, BK_HEAD_DEPTH_MAX);
+    app_edit(document, 0, BK_HEAD_BLANKS_MAX - 100U, "");
+    head_check(&indents, 0, BK_HEAD_TEXT, 100);
+    bk_indents_detach(&indents);
+    TEST_CHECK(bk_document_destroy(document) == BK_OK);
+}
+
+static void test_any_edits_leave_what_the_text_says(void) {
+    test_random random = {.state = 11};
+    for (uint32_t seed = 0; seed < SEEDS; seed += 1) {
+        for (uint32_t at = 0; at < ACTIONS; at += 1) {
+            actions[at] = (uint8_t)(test_random_next(&random) >> 8U);
+        }
+        indents_model_run(actions, ACTIONS);
+    }
+}
+
+int main(void) {
+    static const test_case cases[] = {
+        TEST_CASE(test_each_line_is_as_deep_as_its_blanks),
+        TEST_CASE(test_a_letter_after_the_blanks_changes_nothing),
+        TEST_CASE(test_a_line_with_too_many_blanks_has_text),
+        TEST_CASE(test_any_edits_leave_what_the_text_says),
+    };
+    return test_run(cases, sizeof(cases) / sizeof(cases[0]));
+}
