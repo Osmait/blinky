@@ -102,6 +102,11 @@ set(blinky_sources
   src/features/diff_table.c
   src/features/diff_walk.c
   src/features/diff_words.c
+  src/language/fold_commands.c
+  src/language/fold_given.c
+  src/language/fold_ranges.c
+  src/language/fold_scan.c
+  src/language/folds.c
   src/language/indents.c
   src/view/heights.c
   src/view/hints.c

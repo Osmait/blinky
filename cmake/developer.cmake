@@ -65,8 +65,11 @@ elseif(BLK_SANITIZERS MATCHES "fuzzer")
     tests/view/model_counts.c tests/view/model_fonts.c tests/text/app.c
     tests/text/document_check.c)
   target_link_libraries(frame_fuzz PRIVATE blinky_grammars)
+  blinky_fuzzer(folds_fuzz tests/language/folds_fuzz.c tests/language/folds_model.c
+    tests/language/heads.c tests/text/marker.c tests/text/app.c)
+  target_link_libraries(folds_fuzz PRIVATE blinky_grammars)
   blinky_fuzzer(indents_fuzz tests/language/indents_fuzz.c tests/language/indents_model.c
-    tests/text/app.c)
+    tests/language/heads.c tests/text/app.c)
   target_link_libraries(indents_fuzz PRIVATE blinky_grammars)
   blinky_fuzzer(diff_fuzz tests/features/diff_fuzz.c tests/features/diff_model.c
     tests/features/diff_check.c tests/text/app.c)
@@ -132,8 +135,20 @@ else()
   blinky_test(indent_test tests/edit/indent_test.c tests/parity/grammar_record.c tools/json/json.c
     tests/text/app.c tests/text/document_check.c)
   target_include_directories(indent_test PRIVATE tools/json)
-  blinky_test(indents_test tests/language/indents_test.c tests/language/indents_model.c
-    tests/text/app.c)
+  set(folds tests/language/heads.c tests/text/app.c)
+  blinky_test(fold_commands_test tests/language/fold_commands_test.c
+    tests/language/folds_world.c ${folds})
+  target_link_libraries(fold_commands_test PRIVATE blinky_grammars)
+  blinky_test(fold_given_test tests/language/fold_given_test.c)
+  blinky_test(fold_ranges_test tests/language/fold_ranges_test.c tests/language/folds_model.c
+    tests/text/marker.c ${folds})
+  target_link_libraries(fold_ranges_test PRIVATE blinky_grammars)
+  blinky_test(fold_scan_test tests/language/fold_scan_test.c tests/language/folds_world.c ${folds})
+  target_link_libraries(fold_scan_test PRIVATE blinky_grammars)
+  blinky_test(folds_test tests/language/folds_test.c tests/language/folds_model.c
+    tests/language/folds_world.c tests/text/marker.c ${folds})
+  target_link_libraries(folds_test PRIVATE blinky_grammars)
+  blinky_test(indents_test tests/language/indents_test.c tests/language/indents_model.c ${folds})
   target_link_libraries(indents_test PRIVATE blinky_grammars)
   blinky_test(typing_test tests/edit/typing_test.c tests/text/app.c tests/text/document_check.c)
   blinky_test(brackets_test tests/edit/brackets_test.c tests/text/app.c tests/text/document_check.c)
