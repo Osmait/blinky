@@ -1,0 +1,105 @@
+# The brackets of a document
+
+Plan: phase 4, D4, D15, and "Matching bracket" of section 10. ADR 0011 says why it is not the tree of the text.
+
+Typing `(` asks whether a `)` that nothing opens comes later, and typing `}` asks for its `{`. The screen asks for the
+level of each bracket, and for the pairs around it. Until phase 4 each question read the text from its start.
+
+## What it is
+
+A B+ tree with one item of 4 bytes for each bracket, in the order of the text: which bracket it is, and how far it is
+from the one before. So an edit moves everything after it by changing one item and the sums above it.
+
+Each node also has its **rest**: what is left of its brackets when the pairs that close inside of it are taken out. The
+rest of `{ ( ) ] [ }` is `]`, because the last `}` closes the first `{` and whatever was open in between. To know what is
+open at a place, the rests of the nodes before it are played one after the other, and there are a few for each level of
+the tree.
+
+## When a rest can be played instead of its node
+
+The parser of Monaco has a stack. A closing bracket goes to the nearest open one that it can close, and the ones above
+that one stay without closing. If there is none, it is unexpected. A bracket opened with 150 open ones around it is text.
+
+- A pair leaves the rest only if the closing one meets no other closing one on its way back. In `( ] )` the `]` may close
+  something that was open before the node, and then the `(` is gone when `)` comes. So all three stay in the rest.
+- Each node knows how many brackets it opens at once. If with the ones that are already open they may be more than 150,
+  its rest is not played, and the walk goes into the node.
+- A rest has room for 77 runs of the same bracket. A node with more has none, and the walk goes into it.
+
+So a question takes a time that grows as a logarithm while the brackets that nothing matches are few near each other.
+**It does not when they are not**: a text of `[0, 1)` and `(a]` by the thousand, or one with more than 150 brackets open
+at once, is read item by item. That is 4 bytes for each bracket and not the text, and `docs/benchmarks/` says how long it
+takes in the worst text that we found.
+
+## Memory
+
+| What | How much | Why |
+| --- | --- | --- |
+| A node | 512 bytes | In a leaf 100 items of 4 bytes, and 100 bytes that say which ones are in its rest. Above, 24 nodes with their sizes, and the rest |
+| All of them | `brackets_max` × 11.2 bytes at the worst | Each node but the last ones is at least half full |
+| A line | `line_bytes_max` (64 KiB) | A line is copied to look for its brackets. A longer one has none, as in the editor |
+| What the languages say | 56 bytes for each text of brackets, and 40 for each language | Which ones open, which ones close them, and with which letters they start |
+| The stack of a walk | 150 × 16 bytes, three times | The brackets that are open |
+
+Real code has from 2 to 6 brackets in each 100 bytes. After the first reading the leaves are full, and then they are
+between half full and full:
+
+| Text | Brackets at 4 in 100 | Just opened | Worst after edits | Reserved (1 in 10) |
+| --- | --- | --- | --- | --- |
+| 1 MiB | 42,000 | 0.2 MiB | 0.5 MiB | 1.1 MiB |
+| 10 MiB | 420,000 | 2.1 MiB | 4.5 MiB | 11 MiB |
+| 100 MiB | 4,200,000 | 21 MiB | 45 MiB | 112 MiB |
+
+The system only gives the pages that are touched, and a node that nobody used was never touched.
+
+A gap of more than 4,095 bytes has an item without a bracket in it. A text without brackets has 1 for each 4 KiB.
+
+**Owner**: the app, one for each document, as the line colours. It lives longer than the editors and views that use it,
+and shorter than its document, its colours and its languages.
+
+## When it does not fit
+
+The text never notices. The last leaves go, and with them all that is known of the lines after them:
+`bk_bracket_pairs.lines_known` says how many lines are there. The first lines keep their colours, their pairs and their
+guides, and the answer says that the rest are missing. Typing is not guessed: a command that needs a line that is not
+there reads the text, as before phase 4, and writes the same.
+
+## Keeping it up to date
+
+- **An edit** reads again the lines that it touched. What comes after is only moved.
+- **The colours** decide which brackets count: the ones in strings, comments and regular expressions do not. The line
+  colours of the document tell their listener each line that they colour, with its tokens, so a line is not coloured
+  twice. If a `/*` changes the lines after it, each one is told when its colours change, as `handleDidChangeTokens` of
+  Monaco. Until then they have the brackets that they had.
+- **A line without colours yet** is one plain token, as the default tokens of Monaco.
+- **Tokens of the app**: it says which lines have other ones.
+- The rests are made again only when a question comes, and only the ones of the nodes that changed. Typing a letter that
+  is not a bracket changes no rest.
+
+The first reading goes in steps of lines (`bk_bracket_pairs_run`), before the colours: a plain line costs much less than
+one with colours.
+
+## Guides
+
+The guide of a pair goes at the least indentation of the lines inside of it, which may be the whole file. So each node
+also has the least indentation of the lines that start in it. An edit forgets the one of its leaf, and the next question
+reads again the lines of that leaf.
+
+## Time
+
+`n` brackets in the document, `k` in what is asked, and `d` open ones around:
+
+| What | Steps |
+| --- | --- |
+| An edit in a line | log n, and its line |
+| What is open at a place; the bracket that `}` closes; whether one after a place closes nothing | log n |
+| The brackets of a screen with their level | k + log n, and log n more for each one that closes out of it |
+| The pairs around a screen | (k + d) · log n |
+
+## How it is checked
+
+- `edit/brackets.c`, which reads the text from its start, against random edits with and without colours.
+- A model that keeps the parser of Monaco as it is, with lists and recursion replaced by a stack, for everything else.
+  It also feeds a fuzzer.
+- `bk_bracket_tree_check` goes over the whole tree: sizes, how full each node is, and each rest against one made again.
+- `parity/recorded/brackets.jsonl`, with what Monaco answers in its own tests and in sessions made by chance.
