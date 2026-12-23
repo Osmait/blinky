@@ -252,6 +252,28 @@ static void ask_for_rows_of_an_edited_line(void) {
     (void)bk_long_line_part(own, &source, &(bk_long_goal){.row = 0, .is_row = true});
 }
 
+// A line that comes back exact leaves before one that comes back as a guess.
+static void which_one_leaves(void) {
+    (void)memset(text, 'a', 8000);
+    text[8000] = '\0';
+    bk_long_line *guess = line_open(64);
+    const bk_line_source source = source_open();
+    bk_long_line *others[BK_LONG_LINES - 1U];
+    for (uint32_t index = 0; index + 1U < BK_LONG_LINES; index += 1) {
+        others[index] = bk_long_lines_oldest(&lines);
+        TEST_CHECK(others[index] != guess);
+        bk_long_lines_open(&lines, others[index], &source, index + 1U, 0);
+    }
+    TEST_CHECK(bk_long_lines_oldest(&lines) == guess);
+    others[2]->text_bytes = 4096;
+    TEST_CHECK(bk_long_lines_oldest(&lines) == others[2]);
+    others[1]->text_bytes = 3000;
+    TEST_CHECK(bk_long_lines_oldest(&lines) == others[1]);
+    bk_long_line_clear(guess);
+    TEST_CHECK(bk_long_lines_oldest(&lines) == guess);
+    line_close();
+}
+
 static void misuse_stops_the_program(void) {
     TEST_CHECK_ASSERTS(ask_for_rows_of_an_edited_line, "!own->is_edited");
 }
@@ -265,6 +287,7 @@ int main(void) {
         TEST_CASE(a_part_that_grows),
         TEST_CASE(a_part_in_the_middle),
         TEST_CASE(lines_that_move),
+        TEST_CASE(which_one_leaves),
         TEST_CASE(misuse_stops_the_program),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));

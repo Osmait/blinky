@@ -651,6 +651,65 @@ static void a_snippet_goes_in(void) {
     world_close(&self);
 }
 
+// As many cursors as there may be, on every other line, and the first one is the last of the text.
+static void every_cursor_to_the_edge(void) {
+    world self;
+    char text[(2U * CURSORS_MAX) + 1U];
+    (void)memset(text, '\n', sizeof(text) - 1U);
+    text[sizeof(text) - 1U] = '\0';
+    world_open(&self, text);
+    blk_selection selections[CURSORS_MAX];
+    for (uint32_t index = 0; index < CURSORS_MAX; index += 1) {
+        const uint64_t at = 2U * (uint64_t)(CURSORS_MAX - index);
+        selections[index] = (blk_selection){.anchor = at, .cursor = at};
+    }
+    TEST_CHECK(blk_editor_select(self.editor, selections, CURSORS_MAX, NULL) == BLK_OK);
+    TEST_CHECK(run(&self, BLK_DO_DELETE_ALL_LEFT) == BLK_OK);
+    TEST_CHECK(blk_text_end(blk_document_text(self.document)).byte == CURSORS_MAX);
+    TEST_CHECK(blk_editor_selections(self.editor, selections, CURSORS_MAX) == CURSORS_MAX);
+    TEST_CHECK(selections[0].cursor == CURSORS_MAX && selections[1].cursor < CURSORS_MAX);
+    world_close(&self);
+}
+
+// Undo of everything. Whether it comes back to an empty text.
+static bool undo_all(world *self) {
+    while (run(self, BLK_DO_UNDO) == BLK_OK) continue;
+    return blk_text_end(blk_document_text(self->document)).byte == 0;
+}
+
+// The transforms of a snippet are edits too, and the answer says if they forgot some undo.
+static void what_a_snippet_forgets(void) {
+    uint32_t times = 0;
+    for (uint32_t letters_count = 0; letters_count < 48; letters_count += 1) {
+        world self = {.memory = {.allocations = 0}};
+        const blk_document_options document = {.size = sizeof(document),
+            .allocator = app_allocator(&self.memory),
+            .text_bytes_max = 64};
+        TEST_CHECK(blk_document_create(&document, &self.document) == BLK_OK);
+        const blk_editor_options options = options_of(&self);
+        TEST_CHECK(blk_editor_create(&options, &self.editor) == BLK_OK);
+        for (uint32_t index = 0; index < letters_count; index += 1) {
+            TEST_CHECK(run_with(&self, BLK_DO_TYPE, 0, "a") == BLK_OK);
+        }
+        TEST_CHECK(run(&self, BLK_DO_SELECT_ALL) == BLK_OK);
+        (void)run(&self, BLK_DO_DELETE_LEFT);
+        const blk_snippet snippet = snippet_of("${1:abcdefgh}${2/(.*)/ABCDEFGHIJKL/}$0");
+        blk_editor_answer answer = {.size = sizeof(answer)};
+        TEST_CHECK(blk_editor_snippet(self.editor, &snippet, &answer) == BLK_OK);
+        bool is_told = answer.undo_forgotten > 0;
+        const blk_editor_command next = {.size = sizeof(next), .kind = BLK_DO_SNIPPET_NEXT};
+        for (uint32_t step = 0; step < 2; step += 1) {
+            const bool was_told = is_told;
+            TEST_CHECK(blk_editor_do(self.editor, &next, &answer) == BLK_OK);
+            is_told = is_told || answer.undo_forgotten > 0;
+            if (is_told && !was_told) times += 1;
+        }
+        TEST_CHECK(undo_all(&self) || is_told);
+        world_close(&self);
+    }
+    TEST_CHECK(times > 0);
+}
+
 static void a_snippet_of_edits(void) {
     world self;
     world_open(&self, "foo(1)");
@@ -927,6 +986,8 @@ int main(void) {
         TEST_CASE(a_sequence_ends_with_its_editor),
         TEST_CASE(occurrences_and_find),
         TEST_CASE(a_snippet_goes_in),
+        TEST_CASE(every_cursor_to_the_edge),
+        TEST_CASE(what_a_snippet_forgets),
         TEST_CASE(a_snippet_of_edits),
         TEST_CASE(a_wrong_snippet_changes_nothing),
         TEST_CASE(what_is_not_utf8_is_invalid),

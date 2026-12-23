@@ -107,7 +107,12 @@ bk_done bk_snippets_do(bk_editor *editor, const bk_do *command) {
     for (uint32_t step = 0; self->is_open && step < steps_max; step += 1U) {
         const bk_done moved = bk_snippet_session_move(
             editor, command->kind != BK_DO_SNIPPET_PREVIOUS);
+        // What the steps before it forgot counts too.
+        const uint32_t forgotten = done.answer.forgotten_records + moved.answer.forgotten_records;
+        const bool is_almost_full = done.answer.is_almost_full || moved.answer.is_almost_full;
         if (moved.result != BK_OK) done = moved;
+        done.answer.forgotten_records = forgotten;
+        done.answer.is_almost_full = is_almost_full;
         if (moved.reveal.what != BK_REVEAL_NOTHING) done.reveal = moved.reveal;
         snippets_update(editor);
     }

@@ -238,11 +238,20 @@ bk_long_line *bk_long_lines_find(bk_long_lines *lines, uint32_t line) {
     return NULL;
 }
 
+// Whether it is always walked whole, or it is of nobody.
+static bool line_is_short(const bk_long_lines *lines, const bk_long_line *own) {
+    BK_ASSERT(own->text_bytes <= UINT32_MAX - own->hint_bytes);
+    return own->used == 0 || own->text_bytes + own->hint_bytes <= lines->limits.exact_bytes;
+}
+
 bk_long_line *bk_long_lines_oldest(bk_long_lines *lines) {
     BK_ASSERT(lines->limits.parts_max > 0);
     bk_long_line *oldest = &lines->lines[0];
     for (uint32_t index = 1; index < BK_LONG_LINES; index += 1) {
-        if (lines->lines[index].used < oldest->used) oldest = &lines->lines[index];
+        bk_long_line *own = &lines->lines[index];
+        const bool is_short = line_is_short(lines, own);
+        const bool is_older = own->used < oldest->used;
+        if (is_short == line_is_short(lines, oldest) ? is_older : is_short) oldest = own;
     }
     BK_ASSERT(oldest->walks != NULL);
     return oldest;

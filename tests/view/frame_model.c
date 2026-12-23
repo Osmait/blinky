@@ -29,6 +29,7 @@
 #include "view/heights.h"
 #include "view/hints.h"
 #include "view/line_walk.h"
+#include "view/long_lines.h"
 #include "view/model_counts.h"
 #include "view/model_fonts.h"
 #include "view/projection.h"
@@ -53,6 +54,7 @@
 #define MODEL_DECORATIONS_MAX 12U
 #define MODEL_SELECTIONS_MAX 4U
 #define MODEL_ROWS_MAX 64U
+#define EXACT_BYTES 64U // Of a line with guesses.
 #define MODEL_JOINED_MAX (MODEL_TEXT_MAX + (MODEL_HINTS_MAX * 32U))
 #define MODEL_MEMORY_BYTES (6U << 20U)
 #define MODEL_LETTERS_MAX 700U
@@ -757,6 +759,45 @@ static const bk_frame *frame_next(model *self, const bk_frame_source *from) {
     return frame;
 }
 
+// How many lines that may have guesses somebody looks at for a frame.
+static uint32_t long_lines_seen(model *self, const bk_frame *frame) {
+    uint32_t count = 0;
+    for (uint32_t line = 0; line < self->lines; line += 1) {
+        bool is_seen = false;
+        for (uint32_t index = 0; index < frame->rows_count && !is_seen; index += 1) {
+            is_seen = frame->rows[index].line == line;
+        }
+        for (uint32_t index = 0; index < self->selections_count && !is_seen; index += 1) {
+            is_seen = self->selections[index].place.line.at == line;
+        }
+        if (!is_seen) continue;
+        line_read(self, line);
+        if (line_now.count > EXACT_BYTES) count += 1;
+    }
+    return count;
+}
+
+// The frame once all of its rows are counted, or NULL if they never are.
+static const bk_frame *frame_settle(
+    model *self, const bk_frame *frame, const bk_frame_source *from) {
+    uint32_t turns = 0;
+    while (!again_check(self, frame, from)) {
+        // Each turn but the last one counts a part of a line.
+        turns += 1;
+        if (turns > MODEL_ROWS_MAX) {
+            // They would never be all right, as `docs/budgets/view.md` says.
+            TEST_CHECK(long_lines_seen(self, frame) >= BK_LONG_LINES);
+            model_counts_add(
+                self->counts, "not compared: frames with more long lines than are kept", 1);
+            return NULL;
+        }
+        frame = frame_next(self, from);
+        model_counts_add(
+            self->counts, "not compared: frames before all of their rows were counted", 1);
+    }
+    return frame;
+}
+
 // The next frame, against everything. False if it has to be done again for the cursors.
 static bool frame_check(model *self, bool is_measured) {
     static bk_view_row views[MODEL_ROWS_MAX];
@@ -779,15 +820,8 @@ static bool frame_check(model *self, bool is_measured) {
         TEST_CHECK(frame->is_late);
         return false;
     }
-    uint32_t turns = 0;
-    while (!again_check(self, frame, &from)) {
-        // Each turn but the last one counts a part of a line.
-        turns += 1;
-        TEST_CHECK(turns <= MODEL_ROWS_MAX);
-        frame = frame_next(self, &from);
-        model_counts_add(
-            self->counts, "not compared: frames before all of their rows were counted", 1);
-    }
+    frame = frame_settle(self, frame, &from);
+    if (frame == NULL) return true;
     stamps_check(self, frame);
     TEST_CHECK(frame->rows_count <= MODEL_ROWS_MAX);
     for (uint32_t index = 0; index < frame->rows_count; index += 1) {
@@ -1149,7 +1183,7 @@ static void model_create(model *self) {
         .long_lines = {.parts_max = 16,
             .part_bytes = 32,
             .line_bytes = 48,
-            .exact_bytes = self->has_guesses ? 64U : 1U << 20U,
+            .exact_bytes = self->has_guesses ? EXACT_BYTES : 1U << 20U,
             .step_rows = 3}};
     self->projection = bk_projection_create(&arena, &limits);
     self->scroll = bk_scroll_create(&arena);

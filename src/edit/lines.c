@@ -1149,11 +1149,11 @@ static bk_selection lines_to_edge(const bk_moves *moves, bk_selection selection,
 
 static void lines_edge_cursor(bk_editor *editor, bk_spot spot, bool is_primary, bk_spot *primary) {
     BK_ASSERT(spot.line.at < UINT32_MAX);
-    BK_ASSERT(editor->cursors.next_count < editor->cursors.count_max);
     if (is_primary) {
-        *primary = spot;
+        *primary = spot; // Its place waits already, so there may be no other one left.
         return;
     }
+    BK_ASSERT(editor->cursors.next_count < editor->cursors.count_max);
     bk_cursors_next_add(
         &editor->cursors, bk_cursor_of((bk_selection){.anchor = spot, .place = spot}));
 }

@@ -78,7 +78,9 @@ bool bk_long_lines_has(const bk_long_lines *lines, const bk_line_source *source)
 /// The one that has a line, or NULL.
 bk_long_line *bk_long_lines_find(bk_long_lines *lines, uint32_t line);
 
-/// The one that another line may take: nobody asked for it since longer than for the others.
+/// The one that another line may take: nobody asked for it since longer than for the others. One
+/// that is always walked whole goes before any other, because it comes back as it was, without
+/// guesses.
 bk_long_line *bk_long_lines_oldest(bk_long_lines *lines);
 
 /// All of it is a guess, but for its start. `rows` is how many there were, or zero.

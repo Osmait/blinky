@@ -16,6 +16,7 @@
 #include "test.h"
 #include "text/blocks.h"
 #include "text/document.h"
+#include "text/edit.h"
 #include "text/reader.h"
 
 #include <stdbool.h>
@@ -355,6 +356,13 @@ static void accept(slow *self, uint32_t at, bool is_instead) {
     completion_world_tokens(&self->world);
     if (strlen(item->insert) > completion->insert_bytes_max) {
         TEST_CHECK(accepted.done.result == BK_LIMIT_REACHED);
+        return;
+    }
+    uint32_t content = 0;
+    if (is_instead && !bk_document_group_content(self->world.document, &content) &&
+        accepted.done.result == BK_NOTHING_TO_DO) {
+        // There is nothing to undo, so Monaco does nothing either.
+        self->now = text_read(self);
         return;
     }
     TEST_CHECK(accepted.done.result == BK_OK);
