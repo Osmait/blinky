@@ -48,6 +48,7 @@ const { Range } = await monaco(vscode, 'common/core/range.js');
 const { Selection } = await monaco(vscode, 'common/core/selection.js');
 
 const out = [], counts = {};
+let stale = 0;
 
 // What Monaco says, in bytes ---------------------------------------------------------------------
 
@@ -232,6 +233,15 @@ function session(seed) {
 		const [a, b] = [random(model.getValueLength() + 1), random(3) ? random(30) : random(model.getValueLength() + 1)];
 		return Range.fromPositions(...[a, Math.min(a + b, model.getValueLength())].map(x => model.validatePosition(model.getPositionAt(x))));
 	};
+	// Whether a model with this text, opened now, has other brackets.
+	const isStale = () => {
+		const fresh = instantiateTextModel(services, model.getValue(), 'one', { tabSize });
+		fresh.tokenization.forceTokenization(fresh.getLineCount());
+		const [now, then] = [model, fresh].map(x => JSON.stringify(read.marks(x, x.getFullModelRange(), false,
+			x.bracketPairs.getBracketsInRange(x.getFullModelRange(), false).toArray())));
+		fresh.dispose();
+		return now !== then;
+	};
 	const turns = 1 + random(6);
 	for (let turn = 0; turn < turns; turn++) {
 		if (turn > 0) {
@@ -241,6 +251,13 @@ function session(seed) {
 		}
 		if (isDeep) { model.setValue(model.getValue()); }
 		model.tokenization.forceTokenization(model.getLineCount());
+		// Beside an edit, Monaco may also start to read in the middle of a bracket of two words, as `end if`, and find another
+		// one there. These texts are opened again too (`docs/DIVERGENCES.md`), and counted.
+		if (isStale()) {
+			stale++;
+			model.setValue(model.getValue());
+			model.tokenization.forceTokenization(model.getLineCount());
+		}
 		if (model.tokenization.backgroundTokenizationState !== 2) { throw new Error('it still has lines to colour'); }
 		const asks = model.bracketPairs;
 		for (let each = 0; each < 4; each++) {
@@ -265,6 +282,9 @@ function session(seed) {
 			add(record, 'guides', model, first, last, active, options, model.guides.getLinesBracketGuides(first, last, active, options));
 		}
 		const selections = Array.from({ length: isDeep ? 1 : 1 + random(3) }, () => Selection.fromPositions(anywhere(), random(2) ? undefined : anywhere()));
+		// From one cursor, as the place of the last one added depends on how the edits before were made, and an `edit` only has
+		// what they changed.
+		editor.setSelection(selections[0]);
 		editor.setSelections(selections);
 		record.steps.push(['set', cursors(model, selections)]);
 		const way = random(2) ? 'always' : 'near';
@@ -285,4 +305,4 @@ if (firstSeed === undefined) { seeds.push(...RARE); }
 for (const seed of seeds) { out.push(session(seed)); }
 fs.writeFileSync(output, out.map(x => JSON.stringify(x)).join('\n') + '\n');
 const sum = Object.values(counts).reduce((total, x) => total + x, 0);
-console.log(`${out.length} texts, ${sum} answers, ${fromTests} of them of the tests of Monaco:`, JSON.stringify(counts));
+console.log(`${out.length} texts, ${sum} answers, ${fromTests} of them of the tests of Monaco, ${stale} texts opened again:`, JSON.stringify(counts));

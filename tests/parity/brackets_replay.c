@@ -411,6 +411,8 @@ static void select_all(player *self, uint32_t list) {
         selections[index].anchor = spot_of(self, byte(self, list, 2U * index));
         selections[index].place = spot_of(self, byte(self, list, (2U * index) + 1U));
     }
+    // From one cursor, as `oracle/brackets.mjs` does.
+    TEST_CHECK(bk_editor_select(&self->editor, selections, 1).result == BK_OK);
     TEST_CHECK(bk_editor_select(&self->editor, selections, count).result == BK_OK);
 }
 
