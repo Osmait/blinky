@@ -15,13 +15,16 @@
 
 #include "api/convert.h"
 #include "base/result.h"
+#include "base/units.h"
 #include "corpus.h"
 #include "data.h"
 #include "report.h"
 #include "session.h"
 #include "test.h"
+#include "text/blocks.h"
 #include "text/document.h"
 #include "text/edit.h"
+#include "text/reader.h"
 #include "text/room.h"
 
 #include <stdbool.h>
@@ -57,6 +60,8 @@ typedef struct app {
     blk_folds *folds;
     blk_view *view;
     blk_decorations *decorations;
+    blk_sticky *sticky; // Only in the last scenario, and so are the tokens of others.
+    blk_given *given[BLK_GIVEN_LAYERS];
     data_place places[DATA_PLACES];
     data_mark marks[DATA_MARKS * 2U];
     uint32_t places_used;
@@ -67,6 +72,8 @@ typedef struct app {
     uint32_t steps;
     uint32_t percent;
     uint32_t guides_seen;
+    uint32_t sticky_seen;
+    uint32_t given_count;
 } app;
 
 // Memory of the app ------------------------------------------------------------------------------
@@ -227,6 +234,12 @@ static blk_frame frame_make(app *self) {
         .guides_max = GUIDES_MAX};
     TEST_CHECK(blk_view_guides(self->view, &guides) == BLK_OK);
     self->guides_seen += guides.guides_count;
+    if (self->sticky != NULL) {
+        uint32_t end_lines[BLK_STICKY_MAX];
+        blk_frame above = {.size = sizeof(above)};
+        TEST_CHECK(blk_sticky_frame(self->sticky, &above, end_lines) == BLK_OK);
+        self->sticky_seen += above.rows_count;
+    }
     return frame;
 }
 
@@ -443,6 +456,70 @@ static void saw_report(app *self) {
     report_value(&self->about, "text, bytes", self->text.size_bytes);
 }
 
+static bool is_word(uint8_t letter) {
+    return letter == '_' || (letter >= '0' && letter <= '9') || (letter >= 'A' && letter <= 'Z') ||
+           (letter >= 'a' && letter <= 'z');
+}
+
+// What a server or a parser would say of the text as it is now: a token for each word. The answer
+// comes from another thread, and putting it is not a part of a key.
+static void given_put(app *self) {
+    const bk_document *document = bk_api_document(self->document);
+    const bk_reader reader = bk_document_reader(document);
+    const uint32_t end = bk_reader_end(&reader).of[BK_SUM_BYTES];
+    const uint32_t room = (end / 2U) + 1U;
+    blk_given_token *tokens = malloc(room * sizeof(blk_given_token));
+    TEST_CHECK(tokens != NULL);
+    uint32_t count = 0;
+    bool is_inside = false;
+    for (uint32_t byte = 0; byte < end;) {
+        const bk_chunk chunk = bk_reader_chunk_after(&reader, (bk_byte){byte});
+        for (uint32_t index = 0; index < chunk.size_bytes; index += 1) {
+            const bool is_in = is_word(chunk.text[index]);
+            if (is_in && !is_inside) {
+                tokens[count] = (blk_given_token){.start = byte + index, .value = count % 20U};
+                count += 1;
+            }
+            if (is_in) tokens[count - 1U].end = byte + index + 1U;
+            is_inside = is_in;
+        }
+        byte += chunk.size_bytes;
+    }
+    const blk_given_answer answer = {.size = sizeof(answer),
+        .count = count,
+        .version = document->version,
+        .end = end,
+        .tokens = tokens};
+    for (uint32_t layer = 0; layer < BLK_GIVEN_LAYERS; layer += 1) {
+        uint32_t left_out = 0;
+        TEST_CHECK(blk_given_create(&self->allocator, self->document, count + 1024U, 0,
+                       &self->given[layer]) == BLK_OK);
+        TEST_CHECK(blk_given_set(self->given[layer], &answer, &left_out) == BLK_OK);
+        TEST_CHECK(left_out == 0);
+        TEST_CHECK(blk_view_given_set(self->view, layer, self->given[layer]) == BLK_OK);
+    }
+    self->given_count = count;
+    free(tokens);
+}
+
+// G4.2: with the lines of the scopes above, and the tokens of a server over the ones of a parser.
+static void everything_run(app *self, uint32_t bursts) {
+    blk_decorations_clear(self->decorations, 0);
+    const blk_sticky_options options = {
+        .size = sizeof(options), .allocator = self->allocator, .view = self->view};
+    TEST_CHECK(blk_sticky_create(&options, &self->sticky) == BLK_OK);
+    given_put(self);
+    typing_run(self, "typing with everything", bursts);
+    report_value(&self->about, "rows of the scopes above", self->sticky_seen);
+    report_value(&self->about, "tokens of others, in a layer", self->given_count);
+    blk_sticky_destroy(self->sticky);
+    self->sticky = NULL;
+    for (uint32_t layer = 0; layer < BLK_GIVEN_LAYERS; layer += 1) {
+        TEST_CHECK(blk_view_given_set(self->view, layer, NULL) == BLK_OK);
+        blk_given_destroy(self->given[layer]);
+    }
+}
+
 static void app_run(app *self) {
     if (strcmp(self->about.state, "new") == 0) open_run(self);
     const uint64_t before = resident_bytes();
@@ -468,6 +545,7 @@ static void app_run(app *self) {
     typing_run(self, "typing with 10,000 decorations", bursts);
     scroll_run(self, "scroll of 3 rows with 10,000 decorations", 3);
     saw_report(self);
+    everything_run(self, bursts);
     app_close(self);
 }
 
