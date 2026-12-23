@@ -175,7 +175,16 @@ const byName = [
 	['supports/characterPair.test.ts', /^shouldAutoClosePair/, '2b', 'ported', 'By hand in tests/edit/tokens_test.c'],
 	['supports/richEditBrackets.test.ts', /./, '2b', 'own', 'Brackets are found without regular expressions: brackets_test has a model of them'],
 	['core/range.test.ts', /./, '2b', 'own', 'A range is two offsets here, and a selection two places'],
-	['core/lineRange.test.ts', /./, '5a', 'pending'], // Only the difference of two texts has sets of lines.
+	['core/lineRange.test.ts', /./, '5a', 'own', 'Lines are two numbers, and a set of them has a bit for each line: diff_moves_test'],
+	['diffing/fixtures.test.ts', /-legacy$/, '5a', 'pending'], // The old algorithm is not here.
+	['diffing/fixtures.test.ts', /^(test|\$\{folder\}-advanced)$/, '5a', 'ported', 'diff_replay, with parity/recorded/diff.jsonl'],
+	['diffing/fixtures.test.ts', /^all diff algorithms/, '5a', 'ported',
+		'diff_replay checks every answer. The package @vscode/diff, which is the same algorithm again, is not here'],
+	['diffing/fixtures.test.ts', /^@vscode/, '5a', 'own', 'They compare Monaco with the package @vscode/diff'],
+	['diffing/defaultLinesDiffComputer.test.ts', /./, '5a', 'ported',
+		'diff_replay, with parity/recorded/diff.jsonl, and by hand in tests/features/diff_*test.c'],
+	['diffing/verifyLinesDiff.test.ts', /./, '5a', 'ported',
+		'By hand in tests/features/diff_test.c: diff_check looks at every answer of the tests, and refuses the wrong ones'],
 	['core/cursorColumns.test.ts', /^toStatusbarColumn$/, 'app'], // The column that the status bar shows.
 	['core/cursorColumns.test.ts', /^(visibleColumnFromColumn|columnFromVisibleColumn)$/, '2b', 'ported', 'columns_test, with parity/recorded/columns.jsonl'],
 	['controller/textAreaState.test.ts', /^(simple|multiline|page)$/, '3', 'ported', 'reader_page_test, with parity/recorded/reader.jsonl'],
@@ -295,6 +304,13 @@ for (const file of files) {
 		.map(m => [m, (m[2] ?? m[3] ?? m[4])?.replace(/\\(['"`\\])/g, '$1').concat(m[5] ? '${...}' : ''), // `'case' + i`
 			m[1] !== undefined || isComment(text, m.index), m[4] !== undefined || m[5] !== undefined])) {
 		if (name === undefined) { made++; continue; }
+		if (name.includes('${diffingAlgoName}')) { // Two algorithms in one name, and only one of them is here.
+			for (const algorithm of ['legacy', 'advanced']) {
+				const each = name.replace('${diffingAlgoName}', algorithm);
+				add(file, each, placeByName(file, each));
+			}
+			continue;
+		}
 		// Monaco does not run it either: a row of its own, neither ported nor pending (the owner, 2026-12-21).
 		const [phase] = placeOf(file, name);
 		if (isSkipped && phase !== '-') { add(file, name, [phase, 'skipped', 'Monaco does not run it']); continue; }
@@ -324,6 +340,7 @@ const mine = [ // What is here and is not a folder of `contrib`, with its tests.
 	['Monarch', 'src/rules/lexer_line.h', 'lexer_line_test, monarch_replay, hostile_test, lexer_fuzz', '2a'],
 	['the languages of monaco-editor', 'grammars/', 'grammar_test, lexer_line_test', '2a'],
 	['words, indentation, Enter and pairs of each language', 'src/rules/language.h', 'language_test', '2a'],
+	['difference of two texts', 'src/features/diff.h', 'diff_test, diff_*_test, diff_replay, diff_fuzz', '5a'],
 ].map(([name, where, checks, phase = '1']) => ({ name, phase, state: name === 'graphemes' ? 'different' : 'ported', here: where, tests: checks,
 	why: name === 'graphemes' ? 'UAX #29 whole: docs/DIVERGENCES.md' : undefined }));
 // The folders of `contrib` and the options that are here, with where they are and what checks them.
