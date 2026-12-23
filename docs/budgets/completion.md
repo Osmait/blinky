@@ -14,9 +14,11 @@ Each one only knows the ones before it.
 | Fuzzy (`fuzzy.c`) | How well some letters match a word, and where | `filters.ts` |
 | Texts (`completion_text.c`) | Compares two texts as JavaScript does | `strings.ts` |
 | List (`completion_list.c`) | Keeps the proposals, in their first order | `suggest.ts` |
+| Order (`completion_order.c`) | Orders numbers, and keeps the ones that are the same as they were | `Array.sort` |
 | Near (`completion_near.c`) | How far the closest use of each word is | `wordDistance.ts` |
 | Model (`completion_model.c`) | Which ones match what is written, and in what order | `completionModel.ts` |
 | Picks (`completion_picks.c`) | What was accepted before, to select it again. An app has one for all its editors | `suggestMemory.ts` |
+| Place (`completion_place.c`) | The line of the cursor: its word, its blanks, and whether suggestions may come on their own | `LineContext` |
 | Typed (`completion_typed.c`) | What the user typed over, for `$TM_SELECTED_TEXT` | `suggestOvertypingCapturer.ts` |
 | Session (`completion_session.c`) | When it opens, asks again, filters and closes | `suggestModel.ts` |
 | Accept (`completion_accept.c`) | What accepting one does to the text | `suggestController.ts`, `suggestAlternatives.ts`, `suggestCommitCharacters.ts` |
@@ -54,6 +56,7 @@ checks it.
 | The line before the cursor | 4 KiB, twice: now, and when something matched for the last time |
 | What was typed over | 64 KiB |
 | The text to insert, with its `$` as in a snippet | Twice `insert_bytes_max` |
+| The picks, apart, as they serve for every editor | 28 bytes each one, and their texts: 24 KiB for 300 and 16 KiB of texts |
 
 ## When something does not fit
 
@@ -61,11 +64,11 @@ checks it.
 
 | What does not fit | What happens |
 | --- | --- |
-| A proposal (`items_max`, `text_bytes_max`) | It is left out, and the ones after it that do fit are in. `bk_completion_add` answers how many are missing |
+| A proposal (`items_max`, `text_bytes_max`) | It is left out, and the ones after it that do fit are in. `bk_completion_add_some` answers how many did not fit, and `missing_count` keeps it |
 | Proposals for the distance (`near_max`) | There is no bonus for the words that are close |
 | What was typed over (`typed_bytes_max`) | It is forgotten, and the variable of the snippet has its default |
-| A text to insert that is longer than `insert_bytes_max` | `BK_LIMIT_REACHED` when it is accepted, and nothing changes: neither the text, nor the other edits |
-| A pick (`picks_max`, `picks_bytes_max`) | The oldest ones go. One that is larger than everything is not remembered |
+| A text to insert that is longer than `insert_bytes_max`, or more than `edits_max` other edits | `BK_LIMIT_REACHED` when it is accepted, and nothing changes: neither the text, nor the other edits |
+| A pick (`count_max` and `texts_max` of `bk_completion_picks_create`) | The oldest ones go. One that is larger than everything is not remembered |
 | A range that starts more than 4 KiB before the cursor | That proposal does not match |
 
 ## Units of UTF-16 and bytes of UTF-8
@@ -94,5 +97,5 @@ of LSP, and the score is too. The texts are kept in UTF-8:
 
 ## Time
 
-There is no clock. What Monaco does after a delay (`quickSuggestionsDelay`), here is a flag, `is_waiting`: the app calls
-`bk_completion_tick` when it wants. Each request has a number, and an answer to an old one does nothing.
+There is no clock. What Monaco does after a delay (`quickSuggestionsDelay`), here is a flag, `is_quick`: the app calls
+`bk_completion_tick` after the delay that it likes. `request.is_waiting` says that somebody has to be asked. Each request has a number, and an answer to an old one does nothing.
