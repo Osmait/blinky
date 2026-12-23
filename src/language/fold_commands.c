@@ -25,7 +25,7 @@
 #define WAS_SEEN 32U
 #define WAS_CENTER 64U
 #define HASH_START 149417U
-#define CHECKSUMS 1000000
+#define CHECKSUMS 1000000U
 #define OF_COMMAND (IS_CHOSEN | WAS_SEEN | WAS_CENTER)
 
 // Choosing ---------------------------------------------------------------------------------------
@@ -583,9 +583,9 @@ static int32_t range_checksum(const bk_reader *reader, uint32_t start, uint32_t 
     BK_ASSERT(start < end);
     BK_ASSERT(end < bk_line_count(reader));
     const uint32_t hash = hash_line(reader, end, hash_line(reader, start + 1U, HASH_START));
-    // The same bits with a sign, as in JavaScript.
-    const int64_t wide = hash > INT32_MAX ? (int64_t)hash - ((int64_t)UINT32_MAX + 1) : hash;
-    return (int32_t)(wide % CHECKSUMS);
+    // The same bits with a sign, as in JavaScript, where what is left has it too.
+    if (hash > INT32_MAX) return -(int32_t)((0U - hash) % CHECKSUMS);
+    return (int32_t)(hash % CHECKSUMS);
 }
 
 uint32_t bk_folds_save(const bk_folds *folds, bk_fold_saved *saved, uint32_t max) {
