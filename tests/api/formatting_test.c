@@ -1,0 +1,167 @@
+// When a formatter is asked, as an app sees it: only with `blinky.h`.
+#define BLK_UNSTABLE
+#include "blinky.h"
+
+#include "api/view_world.h"
+#include "test.h"
+#include "text/app.h"
+
+#include <stddef.h>
+#include <stdint.h>
+#include <string.h>
+
+typedef struct formatting_world {
+    view_world world;
+    blk_formatting *formatting;
+} formatting_world;
+
+static blk_piece piece(const char *text) {
+    return (blk_piece){.text = (const uint8_t *)text, .text_bytes = strlen(text)};
+}
+
+static blk_formatting_options formatting_options(formatting_world *self) {
+    return (blk_formatting_options){.size = sizeof(blk_formatting_options),
+        .flags = BLK_FORMATTING_ON_TYPE | BLK_FORMATTING_ON_PASTE,
+        .allocator = app_allocator(&self->world.memory),
+        .editor = self->world.editor};
+}
+
+static void formatting_open(formatting_world *self, const char *text, uint64_t cursor) {
+    view_world_open(&self->world, text, NULL);
+    const blk_formatting_options options = formatting_options(self);
+    TEST_CHECK(blk_formatting_create(&options, &self->formatting) == BLK_OK);
+    TEST_CHECK(blk_formatting_letters_set(self->formatting, piece("}")) == BLK_OK);
+    view_world_cursor(&self->world, cursor);
+}
+
+static void formatting_close(formatting_world *self) {
+    blk_formatting_destroy(self->formatting);
+    view_world_close(&self->world);
+}
+
+static blk_formatting_state state_of(const formatting_world *self) {
+    blk_formatting_state state = {.size = sizeof(state)};
+    TEST_CHECK(blk_formatting_state_get(self->formatting, &state) == BLK_OK);
+    return state;
+}
+
+static void run(formatting_world *self, uint32_t kind, uint32_t flags, const char *text) {
+    const blk_editor_command command = {.size = sizeof(command),
+        .kind = kind,
+        .flags = flags,
+        .text = (const uint8_t *)text,
+        .text_bytes = strlen(text)};
+    TEST_CHECK(blk_editor_do(self->world.editor, &command, NULL) == BLK_OK);
+}
+
+static void text_is(const formatting_world *self, const char *expected) {
+    char text[256];
+    uint64_t size = 0;
+    const blk_text *shown = blk_document_text(self->world.document);
+    TEST_CHECK(blk_text_read(shown, 0, (uint8_t *)text, sizeof(text), &size) == BLK_OK);
+    TEST_CHECK(size == strlen(expected));
+    TEST_CHECK(memcmp(text, expected, strlen(expected)) == 0);
+}
+
+static uint64_t cursor_of(const formatting_world *self) {
+    blk_selection one;
+    TEST_CHECK(blk_editor_selections(self->world.editor, &one, 1) == 1);
+    return one.cursor;
+}
+
+static void after_a_letter(void) {
+    static formatting_world self;
+    formatting_open(&self, "if (a){\nb;\n", 11);
+    run(&self, BLK_DO_TYPE, BLK_HOW_KEYBOARD, "x");
+    TEST_CHECK(state_of(&self).request == 0);
+    run(&self, BLK_DO_DELETE_LEFT, 0, "");
+    run(&self, BLK_DO_TYPE, BLK_HOW_KEYBOARD, "}");
+    const blk_formatting_state state = state_of(&self);
+    TEST_CHECK(state.request > 0);
+    TEST_CHECK(state.cause == BLK_FORMATTING_TYPED);
+    TEST_CHECK(state.letter == '}');
+    TEST_CHECK(state.start == 12 && state.end == 12);
+    const blk_edit edits[] = {{.start = 6, .end = 6, .text = (const uint8_t *)" ", .text_bytes = 1},
+        {.start = 8, .end = 8, .text = (const uint8_t *)"    ", .text_bytes = 4}};
+    TEST_CHECK(blk_formatting_answer(self.formatting, state.request, edits, 2, NULL) == BLK_OK);
+    text_is(&self, "if (a) {\n    b;\n}");
+    TEST_CHECK(cursor_of(&self) == 17);
+    TEST_CHECK(state_of(&self).request == 0);
+    const blk_result late = blk_formatting_answer(self.formatting, state.request, edits, 2, NULL);
+    TEST_CHECK(late == BLK_NOTHING_TO_DO);
+    // Undo takes out what the formatter did, and not the letter.
+    TEST_CHECK(blk_document_undo(self.world.document, NULL) == BLK_OK);
+    text_is(&self, "if (a){\nb;\n}");
+    formatting_close(&self);
+}
+
+static void what_comes_late(void) {
+    static formatting_world self;
+    formatting_open(&self, "a\nb\nc", 3);
+    run(&self, BLK_DO_TYPE, BLK_HOW_KEYBOARD, "}");
+    const uint32_t request = state_of(&self).request;
+    // The app, after the line: it is still good. Up to the line, it is not.
+    const blk_edit after = {.start = 6, .end = 6, .text = (const uint8_t *)"d", .text_bytes = 1};
+    const blk_command below = {.size = sizeof(below), .edits = &after, .count = 1};
+    TEST_CHECK(blk_document_edit(self.world.document, &below, NULL) == BLK_OK);
+    TEST_CHECK(state_of(&self).request == request);
+    const blk_edit before = {.start = 0, .end = 1};
+    const blk_command above = {.size = sizeof(above), .edits = &before, .count = 1};
+    TEST_CHECK(blk_document_edit(self.world.document, &above, NULL) == BLK_OK);
+    TEST_CHECK(state_of(&self).request == 0);
+    TEST_CHECK(
+        blk_formatting_answer(self.formatting, request, &before, 1, NULL) == BLK_NOTHING_TO_DO);
+    TEST_CHECK(blk_formatting_ask(self.formatting, NULL) == BLK_OK);
+    TEST_CHECK(state_of(&self).request > request);
+    TEST_CHECK(state_of(&self).end == 6);
+    view_world_cursor(&self.world, 0);
+    run(&self, BLK_DO_RIGHT, 0, "");
+    TEST_CHECK(state_of(&self).request == 0);
+    formatting_close(&self);
+}
+
+static void after_a_paste(void) {
+    static formatting_world self;
+    formatting_open(&self, "a\nbc", 3);
+    run(&self, BLK_DO_PASTE, 0, "x\ny");
+    const blk_formatting_state state = state_of(&self);
+    TEST_CHECK(state.cause == BLK_FORMATTING_PASTED);
+    TEST_CHECK(state.start == 3 && state.end == 6);
+    TEST_CHECK(state.letter == 0);
+    TEST_CHECK(blk_formatting_answer(self.formatting, state.request, NULL, 0, NULL) == BLK_OK);
+    TEST_CHECK(blk_formatting_flags_set(self.formatting, 0) == BLK_OK);
+    run(&self, BLK_DO_PASTE, 0, "x");
+    TEST_CHECK(state_of(&self).request == 0);
+    formatting_close(&self);
+}
+
+static void what_is_refused(void) {
+    static formatting_world self;
+    formatting_open(&self, "a", 0);
+    blk_formatting *other = NULL;
+    blk_formatting_options options = formatting_options(&self);
+    TEST_CHECK(blk_formatting_create(&options, &other) == BLK_BUSY);
+    options.flags = 4;
+    TEST_CHECK(blk_formatting_create(&options, &other) == BLK_INVALID);
+    TEST_CHECK(blk_formatting_flags_set(self.formatting, 4) == BLK_INVALID);
+    TEST_CHECK(blk_formatting_letters_set(self.formatting, piece("\xFF")) == BLK_INVALID);
+    const blk_range range = {.start = 0, .end = 2};
+    TEST_CHECK(blk_formatting_ask(self.formatting, &range) == BLK_INVALID);
+    TEST_CHECK(blk_formatting_answer(self.formatting, 0, NULL, 0, NULL) == BLK_INVALID);
+    TEST_CHECK(blk_formatting_ask(self.formatting, NULL) == BLK_OK);
+    const blk_edit wrong = {.start = 0, .end = 9};
+    const uint32_t request = state_of(&self).request;
+    TEST_CHECK(blk_formatting_answer(self.formatting, request, &wrong, 1, NULL) == BLK_INVALID);
+    text_is(&self, "a");
+    formatting_close(&self);
+}
+
+int main(void) {
+    static const test_case cases[] = {
+        TEST_CASE(after_a_letter),
+        TEST_CASE(what_comes_late),
+        TEST_CASE(after_a_paste),
+        TEST_CASE(what_is_refused),
+    };
+    return test_run(cases, sizeof(cases) / sizeof(cases[0]));
+}

@@ -2,6 +2,8 @@
 // core has of its own. Here the app answers later, as a language server does.
 #include "features/signatures.h"
 
+#include "features/trigger_letters.h"
+
 #include "rules/names.h"
 #include "test.h"
 
@@ -253,16 +255,16 @@ static void only_by_hand(void) {
 }
 
 static void too_many_letters(void) {
-    char many[BK_SIGNATURES_LETTERS_MAX + 2U];
-    for (uint32_t index = 0; index < BK_SIGNATURES_LETTERS_MAX; index += 1) {
+    char many[BK_TRIGGER_LETTERS_MAX + 2U];
+    for (uint32_t index = 0; index < BK_TRIGGER_LETTERS_MAX; index += 1) {
         many[index] = (char)('!' + (char)index);
     }
-    many[BK_SIGNATURES_LETTERS_MAX] = '\0';
+    many[BK_TRIGGER_LETTERS_MAX] = '\0';
     bk_signatures self = signatures_open("(", "");
     TEST_CHECK(bk_signatures_letters_set(&self, name(many), name("!\"#")));
-    TEST_CHECK(self.again.count == BK_SIGNATURES_LETTERS_MAX);
+    TEST_CHECK(self.again.count == BK_TRIGGER_LETTERS_MAX);
     TEST_CHECK(!bk_signatures_letters_set(&self, name(many), name("z")));
-    TEST_CHECK(self.letters.count == BK_SIGNATURES_LETTERS_MAX);
+    TEST_CHECK(self.letters.count == BK_TRIGGER_LETTERS_MAX);
     TEST_CHECK(bk_signatures_letters_set(&self, name("é(é"), name("€")));
     TEST_CHECK(self.letters.count == 2);
     TEST_CHECK(self.again.count == 3);

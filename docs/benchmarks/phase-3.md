@@ -115,8 +115,20 @@ A phase does not close with something more than 15% slower at p50 than before, o
 | a line down with 1,000 cursors | 5,532 / 5,608 | 5,717 / 5,789 | 5,516 / 5,577 | 6,736 / 6,953 | 6,186 / 6,260 |
 | a key while typing, and the colours of 100 lines | 5.1 / 23.2 | 5.9 / 27.8 | 4.7 / 46,826 | 5.5 / 26.7 | 5.4 / 42.8 |
 
-Most commands take between 12 and 42% less than in phase 2b, at p50. Going a line down takes 7 to 14% more, and **with 1,000
-cursors 14 to 21% more, which is over the 15% allowed**.
+Most commands take between 12 and 42% less than in phase 2b, at p50. Going a line down took 7 to 14% more, and **with 1,000
+cursors 14 to 21% more, which was over the 15% allowed**.
+
+That was mended in `9b1119a`. Both commits were measured again on the same day, five rounds each in alternating order, and
+nothing in this table got slower. Python was not repeated. These are the ones that changed the most, now:
+
+| Command | C | TypeScript | HTML | C, 10 MiB |
+| --- | --- | --- | --- | --- |
+| a line down | 2.3 / 4.2 | 2.5 / 5.4 | 2.6 / 21.7 | 2.6 / 5.4 |
+| a line down with 1,000 cursors | 2,536 / 2,625 | 2,755 / 2,891 | 3,823 / 4,058 | 2,797 / 2,825 |
+| a word to the right | 1.9 / 2.5 | 1.9 / 2.6 | 1.9 / 2.8 | 2.1 / 3.0 |
+| a comment of the line | 10.0 / 18.1 | 12.7 / 26.4 | 16.0 / 174 | 11.9 / 20.5 |
+
+A line down takes about half of what it did at `60d305a`, so no command is over the limit against phase 2b.
 
 The brackets that read the whole file still do it here, as this program does not keep the tree of brackets, which is of
 phase 4.

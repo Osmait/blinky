@@ -77,6 +77,13 @@ blk_signatures *bk_api_editor_signatures(blk_editor *editor);
 void bk_api_editor_signatures_set(blk_editor *editor, blk_signatures *signatures);
 void bk_api_signatures_did(blk_signatures *signatures, bool is_mouse, uint32_t typed_last);
 
+/// What asks for a formatter, or NULL. It is told what the editor did: the last letter that the
+/// keyboard typed, or that it was a paste and where the main selection started before it.
+blk_formatting *bk_api_editor_formatting(blk_editor *editor);
+void bk_api_editor_formatting_set(blk_editor *editor, blk_formatting *formatting);
+void bk_api_formatting_did(
+    blk_formatting *formatting, uint32_t typed_last, bool is_paste, bk_spot paste_start);
+
 /// Whether what the app says of a snippet is right, and what is there for its variables.
 bool bk_api_snippet_is_good(const blk_snippet *snippet);
 bk_snippet_values bk_api_snippet_values(const blk_snippet *snippet);

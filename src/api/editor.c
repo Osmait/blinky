@@ -102,6 +102,8 @@ typedef struct event_told {
     bk_completion_event event;
     uint32_t typed_last; // The last letter that the keyboard typed, or zero.
     bool is_mouse;
+    bool is_paste;
+    bk_spot paste_start; // Where the main selection started before it.
 } event_told;
 
 // One block of the allocator of the app: this, then the editor.
@@ -122,6 +124,7 @@ typedef struct api_editor {
     blk_folds *folds;              // Or NULL.
     blk_completion *completion;    // Or NULL.
     blk_signatures *signatures;    // Or NULL.
+    blk_formatting *formatting;    // Or NULL.
     bk_grow *growing;              // Or NULL.
     bk_grow_options grow_options;
     uint32_t snippet_edits_max;
@@ -362,6 +365,7 @@ static api_editor *api_layout(
     self->folds = NULL;
     self->completion = NULL;
     self->signatures = NULL;
+    self->formatting = NULL;
     self->growing = NULL;
     self->grow_options = (bk_grow_options){.has_lines = false};
     self->event = (event_told){.event = BK_COMPLETION_EVENT_OTHER};
@@ -403,6 +407,7 @@ void blk_editor_destroy(blk_editor *editor) {
     BK_ASSERT(self->view == NULL); // The view goes first.
     BK_ASSERT(self->completion == NULL);
     BK_ASSERT(self->signatures == NULL);
+    BK_ASSERT(self->formatting == NULL);
     BK_ASSERT(self->folds == NULL);
     bk_editor_leave(&self->editor);
     BK_ASSERT(self->editor.anchors_count == 0);
@@ -503,6 +508,21 @@ void bk_api_editor_signatures_set(blk_editor *editor, blk_signatures *signatures
     self->signatures = signatures;
     if (self->completion == NULL) self->is_event_kept = false;
     BK_ASSERT(self->signatures == signatures);
+}
+
+blk_formatting *bk_api_editor_formatting(blk_editor *editor) {
+    const api_editor *self = api_of(editor);
+    BK_ASSERT(self->editor.document != NULL);
+    BK_ASSERT(self->cursors_max > 0);
+    return self->formatting;
+}
+
+void bk_api_editor_formatting_set(blk_editor *editor, blk_formatting *formatting) {
+    api_editor *self = api_of(editor);
+    BK_ASSERT((self->formatting == NULL) != (formatting == NULL));
+    self->formatting = formatting;
+    if (self->completion == NULL && self->signatures == NULL) self->is_event_kept = false;
+    BK_ASSERT(self->formatting == formatting);
 }
 
 bk_bracket_pairs *bk_api_editor_brackets(blk_editor *editor) {
@@ -759,7 +779,9 @@ static event_told event_of(const blk_editor_command *command) {
 static void editor_tell(api_editor *self, event_told told, const bk_done *done) {
     BK_ASSERT(done != NULL);
     BK_ASSERT(told.event <= BK_COMPLETION_EVENT_EDITED);
-    if (self->completion == NULL && self->signatures == NULL) return;
+    const bool is_heard = self->completion != NULL || self->signatures != NULL ||
+                          self->formatting != NULL;
+    if (!is_heard) return;
     if (self->editor.is_in_sequence) {
         if (!self->is_event_kept) self->event = told;
         self->is_event_kept = true;
@@ -771,8 +793,12 @@ static void editor_tell(api_editor *self, event_told told, const bk_done *done) 
     const bool is_waiting = done->result == BK_NEEDS_TOKENS || done->result == BK_NEEDS_WIDTHS;
     if (is_waiting && done->text_done == 0) return;
     if (self->completion != NULL) bk_api_completion_did(self->completion, kept.event);
-    if (self->signatures == NULL) return;
-    bk_api_signatures_did(self->signatures, kept.is_mouse, kept.typed_last);
+    if (self->signatures != NULL) {
+        bk_api_signatures_did(self->signatures, kept.is_mouse, kept.typed_last);
+    }
+    if (self->formatting == NULL) return;
+    const bool is_paste = kept.is_paste && done->result == BK_OK;
+    bk_api_formatting_did(self->formatting, kept.typed_last, is_paste, kept.paste_start);
 }
 
 blk_result blk_editor_select(blk_editor *editor, const blk_selection *selections, uint32_t count,
@@ -937,7 +963,13 @@ blk_result blk_editor_do(
     if (!spot_of(&reader, command->place, &spot)) return BLK_INVALID;
     bk_spot from = {.line = {0}, .column = 0};
     if (!spot_of(&reader, command->from, &from)) return BLK_INVALID;
-    const event_told told = event_of(command);
+    event_told told = event_of(command);
+    if (command->kind == BLK_DO_PASTE && self->formatting != NULL) {
+        bk_editor_follow(&self->editor);
+        const bk_selection main = bk_cursor_selection(&self->editor.cursors.cursors[0]);
+        told.is_paste = true;
+        told.paste_start = bk_selection_first(&main);
+    }
     if (self->completion != NULL && told.event == BK_COMPLETION_EVENT_TYPED) {
         const bk_name text = {.text = command->text, .size = (uint32_t)command->text_bytes};
         bk_api_completion_type(self->completion, text);

@@ -6,13 +6,11 @@
 // `bk_signatures_tick` after its delay, that starts again each time that `turn` changes.
 #pragma once
 
+#include "features/trigger_letters.h"
 #include "rules/names.h"
 
 #include <stdbool.h>
 #include <stdint.h>
-
-/// Of each of both lists. The language servers that we know have four at the most.
-#define BK_SIGNATURES_LETTERS_MAX 64U
 
 /// `SignatureHelpTriggerKind`, with its numbers.
 typedef enum bk_signatures_cause {
@@ -27,11 +25,6 @@ typedef enum bk_signatures_mode {
     BK_SIGNATURES_ASKED,
     BK_SIGNATURES_OPEN,
 } bk_signatures_mode;
-
-typedef struct bk_signatures_letters {
-    uint32_t points[BK_SIGNATURES_LETTERS_MAX];
-    uint32_t count;
-} bk_signatures_letters;
 
 /// What the app is asked. It is the `SignatureHelpContext` of Monaco.
 typedef struct bk_signatures_request {
@@ -49,8 +42,8 @@ typedef struct bk_signatures_seen {
 } bk_signatures_seen;
 
 typedef struct bk_signatures {
-    bk_signatures_letters letters; // `triggerCharacters`
-    bk_signatures_letters again;   // and `retriggerCharacters`.
+    bk_trigger_letters letters; // `triggerCharacters`
+    bk_trigger_letters again;   // and `retriggerCharacters`.
     bk_signatures_request request;
     bk_signatures_seen seen;
     bk_signatures_mode mode;

@@ -26,6 +26,10 @@ Under `BLK_UNSTABLE` too.
   `blk_document_indents`, which the editors of a document share. The app gives both of them some steps when it is idle.
 - `blk_suggestions`: text that a source suggests, seen inside of the text, and accepted whole, by words or by lines.
 - `blk_symbols_at`, `blk_symbols_mark`, `blk_problems_next`: where the cursor is among the symbols of a text, which ones have problems, and the next problem.
+- `blk_references_sort`, `blk_references_nearest`, `blk_references_next`: going through the references of a symbol.
+- `blk_actions_choose`: which of the actions of the servers are shown and in what order, and which lamp.
+- `blk_view_near`, `blk_editor_hint_place` and `blk_hint_labels_fit`: what to ask a server for, and the inlay hints and code lenses that it answers.
+- `blk_formatting`: when a formatter is asked, after a letter, a paste or by hand, and whether its answer is still good.
 - `blk_smaller`: the edits of a formatter, as small as they can be, so marks and cursors stay where they are.
 - `blk_headings`: the regions and the marks of a text, as `// MARK: Tests`, to write them over a small picture of it.
 - `blk_editor_block`: what a double click selects just inside of a bracket or a quote.
@@ -44,8 +48,8 @@ Under `BLK_UNSTABLE` too.
   follow the text, an answer may come late, and they go over the colours in two layers. `given` of `blk_row_piece` says
   what each layer gave.
 - `blinky_treesitter`, a module apart: the colours of tree-sitter, for ten languages, over the ones of Monarch. A tree lives
-  in a block of memory of a fixed size, and a wrong grammar cannot break the program: only its block is dropped. The
-  sources of tree-sitter are not in the repository, and `BLK_TREE_SITTER_FOLDER` says where they are.
+  in a block of memory of a fixed size. When it does not fit, or a check inside of tree-sitter fails, only that block is
+  dropped. The sources of tree-sitter are not in the repository, and `BLK_TREE_SITTER_FOLDER` says where they are.
 - `blk_echoes`: the places that are equal to the selection, or to the word at the cursor, or that a language server says.
   They are found a part in each call, and a view paints them without a copy.
 - `blk_growing`, with the commands to grow the selections and to shrink them by the same steps.

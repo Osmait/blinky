@@ -32,6 +32,9 @@ set(blinky_sources
   src/api/given.c
   src/api/server_tokens.c
   src/api/signatures.c
+  src/api/actions.c
+  src/api/formatting.c
+  src/api/hinting.c
   src/api/outline.c
   src/api/smaller.c
   src/api/suggestions.c
@@ -111,6 +114,7 @@ set(blinky_sources
   src/edit/value.c
   src/edit/lines.c
   src/edit/word_at.c
+  src/edit/hint_place.c
   src/edit/words.c
   src/language/bracket_tree.c
   src/language/bracket_rest.c
@@ -142,7 +146,12 @@ set(blinky_sources
   src/features/ghost_text.c
   src/features/headings.c
   src/features/outline.c
+  src/features/actions.c
+  src/features/formatting.c
+  src/features/hint_labels.c
+  src/features/trigger_letters.c
   src/features/problems.c
+  src/features/references.c
   src/features/letter_diff.c
   src/features/matches.c
   src/features/query.c
@@ -200,6 +209,7 @@ set(blinky_sources
   src/view/ruler.c
   src/view/frame.c
   src/view/reader_page.c
+  src/view/near.c
   src/view/showing.c
   src/view/spans.c
   src/view/sticky.c

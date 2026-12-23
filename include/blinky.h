@@ -2476,6 +2476,123 @@ blk_result blk_completion_other(blk_completion *completion, uint32_t is_next, ui
 blk_result blk_completion_late_edits(
     blk_completion *completion, const blk_unit_edit *edits, uint32_t edits_count);
 
+// Hints of a server -------------------------------------------------------------------------------
+
+// What an app needs to show the inlay hints and the code lenses of a language server. It asks for
+// the text of `blk_view_near` when the view moves, and some time after the text changes. A hint
+// goes to `blk_view_hint_add` with the range of `blk_editor_hint_place`, and a lens is a zone above
+// its line. When the answer comes, the app removes the ones that it had in those ranges and adds
+// the new ones: what is on the screen stays where it is.
+
+// The text on the screen, and another screen above and below, without hidden lines. Each range has
+// `lines_more` lines more at each end, and the ones that share a line are one. Monaco has 30 of
+// them for hints. Copies as many as fit, and `*count` is how many there are. BLK_NEEDS_WIDTHS as
+// `blk_view_frame`.
+blk_result blk_view_near(
+    blk_view *view, uint32_t lines_more, blk_range *ranges, uint32_t ranges_max, uint32_t *count);
+
+// What the hint of a place goes with: the part of its word before it, and then it goes after that
+// range, or the rest of the word. Without a word, of its token. The marks of Monaco are
+// BLK_MARK_END_AFTER, and BLK_MARK_COLLAPSES if the range is not empty.
+typedef struct blk_hint_place {
+    uint32_t size; // sizeof(blk_hint_place)
+    uint32_t is_after;
+    uint64_t start;
+    uint64_t end;
+} blk_hint_place;
+
+blk_result blk_editor_hint_place(blk_editor *editor, uint64_t place, blk_hint_place *found);
+
+#define BLK_HINT_ROOM_ANY UINT32_MAX
+
+#define BLK_HINT_LABEL_HIDDEN 0U
+#define BLK_HINT_LABEL_WHOLE 1U
+#define BLK_HINT_LABEL_CUT 2U // After `shown_bytes` goes one letter: `…`.
+
+// A part of the text of a hint. The parts of a hint go together, in order, and the hints by where
+// they are.
+typedef struct blk_hint_label {
+    blk_piece text; // Up to 65,535 bytes.
+    uint32_t line;
+    uint32_t hint; // A number of the app: larger for each hint of a line.
+    uint32_t room; // Units of UTF-16 that all of the hint takes, or BLK_HINT_ROOM_ANY.
+    // What it answers.
+    uint32_t shown; // BLK_HINT_LABEL_...
+    uint32_t shown_bytes;
+    uint32_t shown_units; // With the letter of a cut one.
+    uint32_t pad;         // Thin spaces after it, U+200A, until it takes its room.
+    uint32_t reserved;    // Zero.
+} blk_hint_label;
+
+// Says how much of each one is seen. `units_max` is `editor.inlayHints.maximumLength`, of the hints
+// of one line together: 43 in Monaco, and zero is all of them. Any thread.
+blk_result blk_hint_labels_fit(blk_hint_label *labels, uint32_t count, uint32_t units_max);
+
+// While a person writes, the hints before the cursor take as much room as the ones that they
+// replace, so the cursor does not jump. `now` has only the ones of its line that end before it, and
+// `had` the units that each one of before was shown with. Monaco does it for 800 ms, and then asks
+// `blk_hint_labels_fit` again without a room. Any thread.
+blk_result blk_hint_labels_keep(
+    blk_hint_label *now, uint32_t now_count, const uint32_t *had, uint32_t had_count);
+
+// Formatting --------------------------------------------------------------------------------------
+
+// When the formatter of a language is asked, and whether its answer is still good: `formatOnType`,
+// `formatOnPaste` and the command to format of Monaco. One for each editor.
+//
+// The core asks nobody. After anything that the editor does, the app reads `blk_formatting_state`.
+// If there is a request, it asks its server, makes the edits smaller with `blk_smaller_run`, and
+// gives them to `blk_formatting_answer`. The request is dropped when the answer would be of
+// another text: after a letter, when something changes up to its line, and otherwise with any
+// change and when the cursor moves.
+typedef struct blk_formatting blk_formatting;
+
+#define BLK_FORMATTING_ON_TYPE 1U  // `formatOnType`
+#define BLK_FORMATTING_ON_PASTE 2U // `formatOnPaste`
+
+typedef struct blk_formatting_options {
+    uint32_t size; // sizeof(blk_formatting_options)
+    uint32_t flags;
+    blk_allocator allocator;
+    blk_editor *editor; // It lives longer.
+} blk_formatting_options;
+
+// **Allocates**, once, less than 1 KiB. BLK_BUSY if the editor has one already.
+blk_result blk_formatting_create(
+    const blk_formatting_options *options, blk_formatting **formatting);
+void blk_formatting_destroy(blk_formatting *formatting);
+
+// These two drop what was asked.
+blk_result blk_formatting_flags_set(blk_formatting *formatting, uint32_t flags);
+// `autoFormatTriggerCharacters`: the letters after which the server wants to format. More than 64
+// are BLK_LIMIT_REACHED, and nothing changes.
+blk_result blk_formatting_letters_set(blk_formatting *formatting, blk_piece letters);
+
+// By hand, or before saving. A NULL range is all of the text.
+blk_result blk_formatting_ask(blk_formatting *formatting, const blk_range *range);
+void blk_formatting_cancel(blk_formatting *formatting);
+
+#define BLK_FORMATTING_TYPED 1U // `textDocument/onTypeFormatting`, at `start`.
+#define BLK_FORMATTING_PASTED 2U
+#define BLK_FORMATTING_ASKED 3U
+
+typedef struct blk_formatting_state {
+    uint32_t size;    // sizeof(blk_formatting_state)
+    uint32_t request; // Zero if nobody is asked.
+    uint32_t cause;
+    uint32_t letter; // The code point that was typed, or zero.
+    uint64_t start;  // What to format.
+    uint64_t end;
+} blk_formatting_state;
+
+blk_result blk_formatting_state_get(blk_formatting *formatting, blk_formatting_state *state);
+
+// Applies the answer to a request, in a group of undo of its own, and the cursors stay where they
+// were. Monaco has BLK_EDIT_MOVES_ANCHORS in every edit, but not in one that changes all of the
+// text. BLK_NOTHING_TO_DO if it came late: the text is as it was. `answer` may be NULL.
+blk_result blk_formatting_answer(blk_formatting *formatting, uint32_t request,
+    const blk_edit *edits, uint32_t count, blk_editor_answer *answer);
+
 // Signatures --------------------------------------------------------------------------------------
 
 // When the signatures of a function are asked, seen and closed while its arguments are written, as
@@ -2917,6 +3034,83 @@ typedef struct blk_problems_question {
 // BLK_NOTHING_TO_DO if there are none.
 blk_result blk_problems_next(const blk_problem *problems, uint32_t count,
     const blk_problems_question *question, uint32_t *next);
+
+// References and actions --------------------------------------------------------------------------
+
+// A place that a language server gives, for a definition or for the references of a symbol. Its
+// file may not be open, so it has lines and UTF-16 units, as the server says them.
+typedef struct blk_reference {
+    blk_piece file; // Its address. The app writes the same one for the same file.
+    uint64_t line;
+    uint64_t unit;
+    uint64_t line_end;
+    uint64_t unit_end;
+    uint32_t id; // Of the app: its place in the answer. The first one to go to is usually the 0.
+    uint32_t reserved; // Zero.
+} blk_reference;
+
+// Puts them in the order to go through them, by file and place, and takes out the ones that are
+// there twice. `left` is how many there are then. These functions **do not allocate**.
+blk_result blk_references_sort(blk_reference *references, uint32_t count, uint32_t *left);
+
+// The nearest to a place, which only needs its file, its line and its unit: the file with the most
+// similar address goes first. BLK_NOTHING_TO_DO if there are none.
+blk_result blk_references_nearest(
+    const blk_reference *references, uint32_t count, const blk_reference *place, uint32_t *nearest);
+
+// The next one or the one before, going around.
+blk_result blk_references_next(const blk_reference *references, uint32_t count, uint32_t current,
+    uint32_t is_next, uint32_t *next);
+
+#define BLK_ACTION_SOLVES 1U    // The server says which problems it solves.
+#define BLK_ACTION_PREFERRED 2U // The best one for its problem.
+#define BLK_ACTION_DISABLED 4U  // To show it with the reason why it cannot be used.
+#define BLK_ACTION_OF_AI 8U
+#define BLK_ACTION_FLAGS 15U // All of them.
+
+// An action that a language server offers for a place. The app keeps its name and what it does.
+typedef struct blk_action {
+    blk_piece kind; // As the server says it, such as `refactor.extract`. It may be empty.
+    uint32_t id;    // Of the app: its place in the answers of all the servers.
+    uint32_t flags; // BLK_ACTION_*
+} blk_action;
+
+#define BLK_ACTIONS_OF_SOURCE 1U // Also the ones of the whole file, of the kind `source`.
+#define BLK_ACTIONS_PREFERRED 2U // Only those.
+
+typedef struct blk_actions_filter {
+    uint32_t size;             // sizeof(blk_actions_filter)
+    uint32_t flags;            // BLK_ACTIONS_*
+    blk_piece include;         // Only what is of this kind. A NULL text is no kind in particular.
+    const blk_piece *excludes; // The kinds that are left out, unless `include` is a part of them.
+    uint32_t excludes_count;
+    uint32_t reserved; // Zero.
+} blk_actions_filter;
+
+// What there is after the filter. It says which lamp to show.
+typedef struct blk_actions_info {
+    uint32_t count;
+    uint32_t good;    // The ones that are not disabled.
+    uint32_t has_fix; // A `quickfix` that is preferred.
+    uint32_t has_ai;
+    uint32_t is_all_ai; // Also when there are none.
+    uint32_t reserved;
+} blk_actions_info;
+
+// Leaves the actions that the filter lets pass, in the order to show them: the ones that solve a
+// problem first, then the preferred ones, and the rest as they were.
+blk_result blk_actions_choose(
+    blk_action *actions, uint32_t count, const blk_actions_filter *filter, blk_actions_info *info);
+
+// Writes 1 in `may` if a server that offers a kind may give something that the filter lets pass,
+// and 0 if there is no need to ask it.
+blk_result blk_actions_may_give(
+    const blk_actions_filter *filter, const blk_piece *kind, uint32_t *may);
+
+// Writes 1 in `is_on_code` if the main selection has something, or touches a letter that is not a
+// blank. An app that shows a lamp only there (`lightbulb.enabled: onCode`) asks no server
+// otherwise.
+blk_result blk_actions_on_code(blk_editor *editor, uint32_t *is_on_code);
 
 // Headings ----------------------------------------------------------------------------------------
 

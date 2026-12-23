@@ -195,6 +195,12 @@ const byName = [
 	['base/test/common/diff/diff.test.ts', /./, '5b', 'ported', 'letters_replay, with parity/recorded/letters.jsonl, and by hand in tests/features/letter_diff_test.c'],
 	['outlineModel.test.ts', /updateMarker/, '5b', 'ported', 'By hand in tests/features/outline_test.c, which has a model'],
 	['outlineModel.test.ts', /^OutlineModel#create/, 'app'], // The app asks its servers, and keeps what they say.
+	// The app has its timers and asks its servers, and its own keys.
+	['codeActionModel.test.ts', /./, 'app'],
+	['codeActionKeybindingResolver.test.ts', /./, 'app'],
+	['codeAction.test.ts', /forward requested scope/, 'app'],
+	['codeAction.test.ts', /./, '5b', 'ported', 'By hand in tests/features/actions_test.c'],
+	['referencesModel.test.ts', /./, '5b', 'ported', 'By hand in tests/features/references_test.c'],
 	['parameterHintsModel.test.ts', /multiple providers/, 'app'], // The app asks its servers and chooses.
 	['parameterHintsModel.test.ts', /./, '5b', 'ported', 'By hand in tests/features/signatures_test.c'],
 	['undoRedoService.test.ts', /^(simple single|multi) resource/, '5b', 'ported', 'By hand in tests/api/document_test.c'],
@@ -481,6 +487,12 @@ const done = {
 	documentSymbols: ['src/features/outline.h', 'outline_test, api_outline_test'],
 	gotoError: ['src/features/problems.h', 'problems_test, api_outline_test'],
 	parameterHints: ['src/features/signatures.h', 'signatures_test, api_signatures_test'],
+	codeAction: ['src/features/actions.h', 'actions_test, api_actions_test'],
+	gotoSymbol: ['src/features/references.h', 'references_test, api_actions_test'],
+	rename: ['include/blinky.h', 'api_hinting_test, api_document_test, links_test'],
+	codelens: ['src/view/near.h', 'near_test, api_hinting_test'],
+	inlayHints: ['src/features/hint_labels.h', 'hint_labels_test, hint_place_test, near_test, api_hinting_test'],
+	format: ['src/features/formatting.h', 'formatting_test, api_formatting_test'],
 	unusualLineTerminators: ['src/edit/trim.h', 'breaks_test, trim_test, cursor_replay'],
 	wordOperations: ['src/edit/words.h', 'words_test, cursor_replay'],
 	wordPartOperations: ['src/edit/words.h', 'words_test, cursor_replay'],
@@ -526,6 +538,9 @@ for (const name of ['colorDecorators', 'colorDecoratorsLimit', 'defaultColorDeco
 for (const name of ['occurrencesHighlight', 'selectionHighlight', 'selectionHighlightMaxLength', 'selectionHighlightMultiline']) {
 	optionDone[name] = ['src/features/echoes.h', 'echoes_test, api_echoes_test'];
 }
+for (const name of ['formatOnPaste', 'formatOnType']) { optionDone[name] = ['src/features/formatting.h', 'formatting_test, api_formatting_test']; }
+optionDone.inlayHints = ['src/features/hint_labels.h', 'hint_labels_test, hint_place_test, near_test, api_hinting_test'];
+optionDone.codeLens = ['src/view/near.h', 'near_test, api_hinting_test'];
 optionDone.parameterHints = ['src/features/signatures.h', 'signatures_test, api_signatures_test'];
 optionDone.links = ['src/language/addresses.h', 'addresses_test, api_scan_test'];
 optionDone.doubleClickSelectsBlock = ['src/language/block_at.h', 'block_at_test'];

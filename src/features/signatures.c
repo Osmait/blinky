@@ -1,37 +1,12 @@
 #include "features/signatures.h"
 
 #include "base/assert.h"
-#include "base/utf8.h"
+#include "features/trigger_letters.h"
 #include "rules/names.h"
 
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
-
-static bool letters_have(const bk_signatures_letters *letters, uint32_t point) {
-    BK_ASSERT(letters->count <= BK_SIGNATURES_LETTERS_MAX);
-    BK_ASSERT(point != 0);
-    for (uint32_t index = 0; index < letters->count; index += 1) {
-        if (letters->points[index] == point) return true;
-    }
-    return false;
-}
-
-// Once each. False if they do not fit.
-static bool letters_add(bk_signatures_letters *letters, bk_name text) {
-    BK_ASSERT(text.text != NULL || text.size == 0);
-    uint32_t place = 0;
-    while (place < text.size) {
-        const uint32_t point = bk_utf8_point(&text.text[place]);
-        place += bk_utf8_letter_bytes(&text.text[place], text.size - place);
-        BK_ASSERT(place <= text.size);
-        if (point == 0 || letters_have(letters, point)) continue;
-        if (letters->count == BK_SIGNATURES_LETTERS_MAX) return false;
-        letters->points[letters->count] = point;
-        letters->count += 1;
-    }
-    return true;
-}
 
 bk_signatures bk_signatures_create(void) {
     const bk_signatures made = {.is_automatic = true, .is_cycling = true};
@@ -57,10 +32,10 @@ void bk_signatures_options_set(bk_signatures *self, bool is_automatic, bool is_c
 }
 
 bool bk_signatures_letters_set(bk_signatures *self, bk_name letters, bk_name again) {
-    bk_signatures_letters first = {.count = 0};
-    if (!letters_add(&first, letters)) return false;
-    bk_signatures_letters both = first;
-    if (!letters_add(&both, again)) return false;
+    bk_trigger_letters first = {.count = 0};
+    if (!bk_trigger_letters_add(&first, letters)) return false;
+    bk_trigger_letters both = first;
+    if (!bk_trigger_letters_add(&both, again)) return false;
     BK_ASSERT(both.count >= first.count);
     self->letters = first;
     self->again = both;
@@ -102,8 +77,8 @@ void bk_signatures_did(bk_signatures *self, const bk_signatures_change *change) 
     const uint32_t point = change->typed_last;
     BK_ASSERT(point == 0 || !change->is_mouse);
     if (point == 0 || !self->is_automatic) return;
-    const bool is_again = signatures_are_on(self) && letters_have(&self->again, point);
-    if (is_again || letters_have(&self->letters, point)) {
+    const bool is_again = signatures_are_on(self) && bk_trigger_letters_have(&self->again, point);
+    if (is_again || bk_trigger_letters_have(&self->letters, point)) {
         signatures_wait(self, BK_SIGNATURES_CAUSE_LETTER, point);
     }
 }
