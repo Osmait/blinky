@@ -12,6 +12,7 @@ what runs Monaco is here too. The part in C is in `bench/`, with the one of Blin
 | --- | --- |
 | `run.mjs` | Runs it all and writes one JSON file, with every sample, the versions and the settings |
 | `table.mjs` | Makes the tables from that file |
+| `against.mjs` | Puts them beside the ones of `bench/scenarios.c`, with how many times faster each one is |
 | `check.mjs` | Proves that each time is the time of what it says. It measures nothing |
 | `settings.mjs` | What is measured: texts, sizes, functions, limits, and how many samples |
 | `page.js` | The scenarios, inside of the page |
