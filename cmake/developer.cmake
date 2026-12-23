@@ -151,11 +151,17 @@ else()
   blinky_test(api_waiting_test tests/api/waiting_test.c tests/text/app.c)
   target_link_libraries(api_waiting_test PRIVATE blinky_grammars)
   # The terminal example, as an app that uses only `blinky.h`.
-  add_executable(blinky_terminal examples/terminal.c)
-  target_link_libraries(blinky_terminal PRIVATE blinky_grammars blinky_warnings)
+  add_executable(blinky_terminal examples/terminal.c examples/terminal_server.c)
+  target_link_libraries(blinky_terminal PRIVATE blinky_grammars blinky_lsp blinky_warnings)
   target_compile_definitions(blinky_terminal PRIVATE _POSIX_C_SOURCE=200809L)
-  add_test(NAME example_terminal COMMAND ${CMAKE_COMMAND} -D "PROGRAM=$<TARGET_FILE:blinky_terminal>"
-    -D "FOLDER=${PROJECT_BINARY_DIR}/example_terminal" -P "${PROJECT_SOURCE_DIR}/cmake/check_terminal.cmake")
+  add_executable(pretend_server tests/lsp/pretend_server.c)
+  target_link_libraries(pretend_server PRIVATE blinky_warnings)
+  foreach(part editing finding helping)
+    add_test(NAME example_terminal_${part} COMMAND ${CMAKE_COMMAND}
+      -D "PROGRAM=$<TARGET_FILE:blinky_terminal>" -D "SERVER=$<TARGET_FILE:pretend_server>"
+      -D "FOLDER=${PROJECT_BINARY_DIR}/example_terminal"
+      -D "PART=${part}" -P "${PROJECT_SOURCE_DIR}/cmake/check_terminal.cmake")
+  endforeach()
   blinky_test(api_layout_test tests/api/layout_test.c tools/json/json.c)
   target_include_directories(api_layout_test PRIVATE tools/json)
   blinky_test(api_text_test tests/api/text_test.c tests/text/app.c)

@@ -1,7 +1,8 @@
-// A code editor in a terminal, in one file, with only `blinky.h`: what an app does with Blinky.
+// A code editor in a terminal: what an app does with Blinky. `terminal_server.c` has the process of
+// its language server, and an app without one needs only `blinky.h`.
 //
-//     blinky_terminal FILE
-//     blinky_terminal --show COLUMNSxROWS FILE
+//     blinky_terminal [--server COMMAND] FILE
+//     blinky_terminal [--server COMMAND] --show COLUMNSxROWS FILE
 //
 // Ctrl+S saves and Ctrl+Q quits. The keys of the editor are the usual ones: the arrows with Shift
 // select, with Ctrl they go by words, Alt+Up and Alt+Down move lines, Ctrl+Alt+Up and Ctrl+Alt+Down
@@ -9,6 +10,18 @@
 // Ctrl+K deletes lines, Ctrl+L selects them, Ctrl+J joins them, Ctrl+/ comments them, Ctrl+U goes
 // back to the cursors before, Ctrl+D adds the next match of the selection or of the word, and
 // Escape leaves one cursor.
+//
+// Ctrl+F finds and Ctrl+R replaces, in the last line of the screen. There Tab goes from one text to
+// the other, Enter goes to the next match or replaces it, Up and Down go through the matches, and
+// Alt+A replaces all. Alt+C, Alt+W, Alt+R and Alt+P are for the case, whole words, a pattern and
+// keeping the case, Alt+L searches only in the selection, and Alt+Enter selects every match. F3
+// goes to the next one, also with the line closed.
+//
+// With clangd, zls, rust-analyzer or gopls, the proposals open while somebody writes: Up and Down
+// go through them, Enter or Tab accepts one, and Ctrl+Space asks for them. Tab goes to the next
+// place of a snippet. What is wrong is underlined, F8 goes to the next problem, F12 to where a name
+// is defined, and Alt+H says what it is. `--server` runs another one, and `--server none` runs
+// none.
 //
 // Lines wrap, and Alt+Z changes it. Alt+F folds what is around the cursor or opens it, Alt+0 folds
 // everything, Alt+J opens everything, and so does a click on the arrow next to a number. Without a
@@ -21,6 +34,8 @@
 #define BLK_UNSTABLE
 #include "blinky.h"
 #include "blinky_grammars.h"
+#include "blinky_lsp.h"
+#include "terminal_server.h"
 
 #include <errno.h>
 #include <fcntl.h>
@@ -33,6 +48,7 @@
 #include <string.h>
 #include <sys/ioctl.h>
 #include <sys/stat.h>
+#include <sys/types.h>
 #include <termios.h>
 #include <unistd.h>
 #include <wchar.h>
@@ -45,6 +61,9 @@
 #define GUTTER_BYTES 24U
 #define INPUT_BYTES 65536U
 #define GUIDES_MAX 4096U
+#define FIND_BYTES 4096U
+#define FIND_WORK 1048576U // Bytes, more or less, that a step of find looks at.
+#define FIND_KEY_STEPS 4U  // That a key waits for. The others come while nobody writes.
 
 // Memory -----------------------------------------------------------------------------------------
 
@@ -82,7 +101,7 @@ typedef struct bytes {
 } bytes;
 
 static void bytes_put(bytes *to, const void *data, uint64_t count) {
-    if (to->count + count > to->max) {
+    if (count > to->max - to->count) {
         to->max = (to->count + count) * 2U + 64U;
         to->data = grow(to->data, to->max);
     }
@@ -102,6 +121,78 @@ static void bytes_number(bytes *to, uint64_t number) {
 
 // The editor -------------------------------------------------------------------------------------
 
+// One of the two texts of find. The cursor is always at its end.
+typedef struct find_field {
+    uint8_t text[FIND_BYTES];
+    uint32_t count;
+    bool is_taken; // All of it is selected: what is written goes instead.
+} find_field;
+
+typedef struct find_box {
+    blk_finding *finding;
+    find_field fields[2]; // What is searched, and what is written instead.
+    uint32_t at;          // The one that has the keys.
+    uint32_t flags;       // BLK_FINDING_REGEX and the ones after it.
+    bool is_open;
+    bool is_busy;  // It has steps left.
+    bool is_stale; // The text changed, so it has to search again.
+} find_box;
+
+#define PROBLEMS_MAX 1024U
+#define PROPOSALS_MAX 10000U // The usual limit of the core.
+#define EXTRAS_MAX 4096U
+#define POPUP_LINES 10U
+#define POPUP_CELLS 60U
+#define ANSWER_MS 10000 // That a run without a terminal waits for a server.
+
+// What the server says that is wrong, and where it is now.
+typedef struct problem {
+    blk_mark mark;
+    uint32_t severity;
+    uint32_t message; // In `messages`.
+    uint32_t message_bytes;
+} problem;
+
+// Another edit of a proposal, as the `#include` of a name.
+typedef struct extra {
+    uint32_t proposal;
+    uint32_t text; // In `extras_text`.
+    uint32_t text_bytes;
+    blk_unit_range range;
+} extra;
+
+// What the language server is for.
+typedef struct assist {
+    server link;
+    const char *command; // NULL for the usual one of the file.
+    const char *language;
+    uint32_t document; // Its number in the client, or zero.
+    uint64_t version;  // The one that the server has.
+    bool waits_problems;
+    blk_decorations *marks;
+    problem problems[PROBLEMS_MAX];
+    uint32_t problems_count;
+    bytes messages;
+    blk_picks *picks;
+    blk_completion *completion;
+    uint32_t asked;         // The request of the core that the server has or had.
+    uint32_t request;       // The same, as the client counts it, or zero if nobody waits.
+    blk_snapshot *snapshot; // The text of when it was asked.
+    extra extras[EXTRAS_MAX];
+    uint32_t extras_count;
+    bytes extras_text;
+    uint32_t question; // The definition or the words that somebody waits for, or zero.
+    bytes words;       // What Alt+H says, until the next key.
+} assist;
+
+// Some lines over the text: the proposals, or what Alt+H says.
+typedef struct popup {
+    bytes text;
+    uint32_t ends[POPUP_LINES];
+    uint32_t count;
+    uint32_t selected; // Or UINT32_MAX.
+} popup;
+
 typedef struct app {
     const char *path;
     blk_document *document;
@@ -111,6 +202,9 @@ typedef struct app {
     blk_document_indents *indents;
     blk_folds *folds;
     blk_view *view;
+    find_box find;
+    assist help;
+    popup popup;
     uint32_t language;
     uint32_t saved_content;
     blk_selection selections[CURSORS_MAX];
@@ -142,6 +236,8 @@ typedef struct app {
 } app;
 
 static void widths_give(app *self);
+static void find_follow(app *self, bool is_edited);
+static void text_changed(app *self);
 
 static const blk_text *app_text(const app *self) {
     return blk_document_text(self->document);
@@ -177,6 +273,7 @@ static blk_result run_once(
         widths_give(self);
         result = blk_editor_do(self->editor, command, answer);
     }
+    text_changed(self);
     return result;
 }
 
@@ -209,7 +306,9 @@ static blk_result run(app *self, const blk_editor_command *command) {
         (void)snprintf(self->message, sizeof(self->message), "Too much");
     }
     selections_read(self);
-    if (content_now(self) != content) self->quit_asked = false;
+    const bool is_edited = content_now(self) != content;
+    if (is_edited) self->quit_asked = false;
+    if (self->find.is_open) find_follow(self, is_edited);
     return result;
 }
 
@@ -363,6 +462,596 @@ static bool fold_of(const app *self, uint32_t line, blk_fold *fold) {
     return blk_folds_get(self->folds, at, fold) == BLK_OK && fold->start_line == line;
 }
 
+// Find and replace -------------------------------------------------------------------------------
+
+#define LOOK_MATCH 1U
+#define LOOK_CURRENT 2U
+#define LOOK_SCOPE 3U
+
+// Goes on with what find has to do, for a while or to the end.
+static void find_step(app *self, bool is_to_end) {
+    find_box *box = &self->find;
+    for (uint32_t step = 0; is_to_end || step < FIND_KEY_STEPS; step += 1) {
+        if (!box->is_busy && box->is_stale) {
+            box->is_stale = false;
+            box->is_busy = blk_finding_do(box->finding, BLK_FINDING_SEARCH, 0) == BLK_OK;
+        }
+        if (!box->is_busy) break;
+        box->is_busy = blk_finding_step(box->finding, FIND_WORK) == 0;
+        text_changed(self);
+    }
+    if (!box->is_busy) (void)blk_folds_reveal(self->folds);
+}
+
+// After a command that is not of the box.
+static void find_follow(app *self, bool is_edited) {
+    (void)blk_finding_moved(self->find.finding);
+    if (is_edited) self->find.is_stale = true;
+    find_step(self, !self->is_terminal);
+}
+
+static void find_do(app *self, uint32_t command) {
+    find_box *box = &self->find;
+    find_step(self, true); // Whatever was left.
+    const uint32_t content = content_now(self);
+    if (blk_finding_do(box->finding, command, 0) != BLK_OK) return;
+    box->is_busy = true;
+    // Nobody else edits before all is replaced.
+    find_step(self, !self->is_terminal || command == BLK_FINDING_REPLACE_ALL);
+    if (content_now(self) != content) self->quit_asked = false;
+    blk_completion_follow(self->help.completion);
+}
+
+// Tells the box what is written in it. `moving` is BLK_FINDING_MOVING or zero.
+static void find_ask(app *self, uint32_t moving) {
+    find_box *box = &self->find;
+    find_step(self, true);
+    const blk_finding_asked asked = {.size = sizeof(asked),
+        .flags = box->flags | BLK_FINDING_LOOPING | moving,
+        .text = {.text = box->fields[0].text, .text_bytes = box->fields[0].count},
+        .replacement = {.text = box->fields[1].text, .text_bytes = box->fields[1].count}};
+    box->is_busy = blk_finding_change(box->finding, &asked) == BLK_OK;
+    find_step(self, !self->is_terminal);
+}
+
+// Opens the box, with the selection or the word at the cursor if it has to take it.
+static void find_open(app *self, uint32_t at, bool is_seeded) {
+    find_box *box = &self->find;
+    blk_completion_cancel(self->help.completion);
+    if (!box->is_open) {
+        const blk_result result = blk_finding_open(box->finding, self->editor);
+        if (result != BLK_OK) {
+            (void)snprintf(self->message, sizeof(self->message), "Cannot find (%d)", result);
+            return;
+        }
+        box->is_open = true;
+        box->is_stale = false;
+    }
+    uint8_t seed[FIND_BYTES];
+    uint32_t count = 0;
+    const uint32_t flags = (box->flags & BLK_FINDING_REGEX) != 0 ? BLK_SEED_REGEX : 0U;
+    if (is_seeded && blk_editor_seed(self->editor, flags, seed, FIND_BYTES, &count) == BLK_OK) {
+        memcpy(box->fields[0].text, seed, count);
+        box->fields[0].count = count;
+    }
+    box->at = at;
+    box->fields[at].is_taken = box->fields[at].count > 0;
+    find_ask(self, 0);
+}
+
+static void find_close(app *self) {
+    find_step(self, true);
+    blk_finding_close(self->find.finding);
+    self->find.is_open = false;
+}
+
+// Goes to another match, and opens the box with what it had if it is closed.
+static void find_go(app *self, uint32_t command) {
+    if (!self->find.is_open) find_open(self, 0, self->find.fields[0].count == 0);
+    if (self->find.is_open) find_do(self, command);
+}
+
+static void find_write(app *self, const uint8_t *text, uint64_t count) {
+    find_field *field = &self->find.fields[self->find.at];
+    if (field->is_taken) field->count = 0;
+    field->is_taken = false;
+    if (count > FIND_BYTES - field->count) {
+        (void)snprintf(self->message, sizeof(self->message), "Too much");
+        return;
+    }
+    if (count > 0) memcpy(&field->text[field->count], text, (size_t)count);
+    field->count += (uint32_t)count;
+    find_ask(self, self->find.at == 0 ? BLK_FINDING_MOVING : 0U);
+}
+
+static void find_delete(app *self) {
+    find_field *field = &self->find.fields[self->find.at];
+    if (field->is_taken) field->count = 0;
+    while (field->count > 0) {
+        field->count -= 1;
+        if ((field->text[field->count] & 0xC0U) != 0x80U) break;
+    }
+    find_write(self, NULL, 0);
+}
+
+// Searches only in the selection, or in all the text again.
+static void find_scope(app *self) {
+    find_box *box = &self->find;
+    find_step(self, true);
+    blk_finding_state state = {.size = sizeof(state)};
+    (void)blk_finding_get(box->finding, &state);
+    const uint32_t flags = BLK_FINDING_MOVING;
+    const blk_result result = (state.flags & BLK_FINDING_HAS_SCOPES) != 0
+                                  ? blk_finding_scopes_set(box->finding, NULL, 0, flags)
+                                  : blk_finding_scopes_take(
+                                        box->finding, flags | BLK_FINDING_TRIMMED);
+    box->is_busy = result == BLK_OK;
+    find_step(self, !self->is_terminal);
+}
+
+// Alt with a letter, while the box is open.
+static void find_alt(app *self, uint8_t letter) {
+    uint32_t flag = 0;
+    if (letter == 'c') flag = BLK_FINDING_MATCHING_CASE;
+    if (letter == 'w') flag = BLK_FINDING_WHOLE_WORD;
+    if (letter == 'r') flag = BLK_FINDING_REGEX;
+    if (letter == 'p') flag = BLK_FINDING_KEEPING_CASE;
+    if (flag != 0) {
+        self->find.flags ^= flag;
+        find_ask(self, BLK_FINDING_MOVING);
+    }
+    if (letter == 'l') find_scope(self);
+    if (letter == 'a') find_do(self, BLK_FINDING_REPLACE_ALL);
+    if (letter == '\r') {
+        find_do(self, BLK_FINDING_SELECT_ALL);
+        find_close(self); // The keys are for the cursors now.
+    }
+}
+
+// Whether a control key was for the box.
+static bool find_control(app *self, uint8_t key) {
+    find_box *box = &self->find;
+    if (key == 0x06 || key == 0x12) {
+        find_open(self, key == 0x12 ? 1U : 0U, true);
+        return true;
+    }
+    if (!box->is_open) return false;
+    switch (key) {
+    case 0x08:
+        box->fields[box->at].count = 0;
+        find_write(self, NULL, 0);
+        return true;
+    case 0x09:
+        box->fields[box->at].is_taken = false;
+        box->at = 1U - box->at;
+        box->fields[box->at].is_taken = box->fields[box->at].count > 0;
+        return true;
+    case 0x0D:
+        find_do(self, box->at == 0 ? BLK_FINDING_NEXT : BLK_FINDING_REPLACE);
+        return true;
+    case 0x16:
+        find_write(self, self->clipboard.data, self->clipboard.count);
+        return true;
+    case 0x7F:
+        find_delete(self);
+        return true;
+    default:
+        // Quitting, saving and undo are the same as always, and the others do nothing.
+        return key != 0x11 && key != 0x13 && key != 0x19 && key != 0x1A;
+    }
+}
+
+// The language server ----------------------------------------------------------------------------
+
+#define LOOK_ERROR 4U
+#define LOOK_WARNING 5U
+#define ASKED_PROPOSALS 1U
+#define ASKED_DEFINITION 2U
+#define ASKED_WORDS 3U
+
+static blk_piece piece_of(const char *text) {
+    return (blk_piece){.text = (const uint8_t *)text, .text_bytes = strlen(text)};
+}
+
+// After each command, with none left out: the server gets what changed.
+static void text_changed(app *self) {
+    assist *help = &self->help;
+    blk_document_info info = {.size = sizeof(info)};
+    (void)blk_document_info_get(self->document, &info);
+    if (help->document == 0 || info.version == help->version) return;
+    help->version = info.version;
+    help->waits_problems = true;
+    (void)blk_lsp_document_changed(help->link.lsp, help->document);
+}
+
+static bool question_ask(
+    app *self, uint32_t method, uint64_t place, uint32_t tag, const char *json, uint32_t *request) {
+    const assist *help = &self->help;
+    if (!help->link.is_ready || help->document == 0) return false;
+    if (blk_lsp_has(help->link.lsp, method) == 0) return false;
+    const blk_lsp_question question = {.size = sizeof(question),
+        .method = method,
+        .document = help->document,
+        .start = place,
+        .end = place,
+        .json = piece_of(json),
+        .tag = tag};
+    return blk_lsp_question_ask(help->link.lsp, &question, request) == BLK_OK;
+}
+
+// Asks about the name at the cursor.
+static void name_ask(app *self, uint32_t method, uint32_t tag) {
+    assist *help = &self->help;
+    if (help->question != 0) (void)blk_lsp_cancel(help->link.lsp, help->question);
+    help->question = 0;
+    if (!question_ask(self, method, self->selections[0].cursor, tag, "", &help->question)) {
+        (void)snprintf(self->message, sizeof(self->message), "No language server for this");
+    }
+}
+
+static void proposals_forget(assist *help) {
+    if (help->snapshot != NULL) blk_snapshot_release(help->snapshot);
+    help->snapshot = NULL;
+    help->request = 0;
+}
+
+// Why the server is asked, as `CompletionContext`.
+static void proposals_context(const blk_completion_state *state, char *json, uint32_t json_max) {
+    if (state->cause == BLK_COMPLETION_LETTER && state->letter < 0x7FU) {
+        const char *escape = state->letter == '"' || state->letter == '\\' ? "\\" : "";
+        (void)snprintf(json, json_max,
+            "\"context\":{\"triggerKind\":2,\"triggerCharacter\":\"%s%c\"}", escape,
+            (char)state->letter);
+        return;
+    }
+    const uint32_t kind = state->cause == BLK_COMPLETION_INCOMPLETE ? 3U : 1U;
+    (void)snprintf(json, json_max, "\"context\":{\"triggerKind\":%u}", kind);
+}
+
+static void proposals_give(app *self, const blk_proposal *proposals, uint32_t count, bool is_cut) {
+    const blk_completion_list list = {
+        .is_incomplete = is_cut ? 1U : 0U, .proposals = proposals, .count = count};
+    const blk_completion_answer answer = {
+        .size = sizeof(answer), .request = self->help.asked, .lists = &list, .lists_count = 1};
+    (void)blk_completion_answer_give(self->help.completion, &answer);
+}
+
+// Asks for what the core wants after anything that the editor did.
+static void proposals_follow(app *self) {
+    assist *help = &self->help;
+    blk_completion_state state = {.size = sizeof(state)};
+    (void)blk_completion_state_get(help->completion, &state);
+    if (state.request == 0 || state.request == help->asked) return;
+    if (help->request != 0) (void)blk_lsp_cancel(help->link.lsp, help->request);
+    proposals_forget(help);
+    help->asked = state.request;
+    char json[96];
+    uint64_t place = 0;
+    const blk_position position = {.line = state.line, .column = state.unit};
+    proposals_context(&state, json, sizeof(json));
+    (void)blk_text_position_find(app_text(self), position, BLK_ENCODING_UTF16, &place);
+    const uint32_t method = BLK_LSP_TEXT_DOCUMENT_COMPLETION;
+    const bool is_asked = question_ask(self, method, place, ASKED_PROPOSALS, json, &help->request);
+    if (is_asked && blk_snapshot_take(self->document, &help->snapshot) == BLK_OK) return;
+    if (is_asked) (void)blk_lsp_cancel(help->link.lsp, help->request);
+    help->request = 0;
+    proposals_give(self, NULL, 0, false);
+}
+
+// The moment to ask came, after a letter. Monaco waits 10 ms, and this waits for the keys.
+static bool proposals_tick(app *self) {
+    blk_completion_state state = {.size = sizeof(state)};
+    (void)blk_completion_state_get(self->help.completion, &state);
+    if (state.is_quick == 0) return false;
+    uint32_t line = 0;
+    while (blk_completion_tick(self->help.completion, &line) == BLK_NEEDS_TOKENS) {
+        if (blk_document_colours_run(self->colours, COLOUR_LINES_WAITED) == 1U) continue;
+        if (!self->is_terminal) continue;
+        break; // Later: the colours of the lines before are not there yet.
+    }
+    proposals_follow(self);
+    return true;
+}
+
+// Keeps the other edits of a proposal, because the answer is gone when it is accepted.
+static void extras_keep(assist *help, const blk_lsp_answer *from, uint32_t proposal) {
+    blk_edit edits[16];
+    uint32_t count = 0;
+    if (blk_lsp_edits_get(from, edits, 16, &count) != BLK_OK) return;
+    for (uint32_t index = 0; index < count && help->extras_count < EXTRAS_MAX; index += 1) {
+        blk_position start;
+        blk_position end;
+        (void)blk_text_position_of(from->text, edits[index].start, BLK_ENCODING_UTF16, &start);
+        (void)blk_text_position_of(from->text, edits[index].end, BLK_ENCODING_UTF16, &end);
+        help->extras[help->extras_count] = (extra){.proposal = proposal,
+            .text = (uint32_t)help->extras_text.count,
+            .text_bytes = (uint32_t)edits[index].text_bytes,
+            .range = {.line = (uint32_t)start.line,
+                .start = (uint32_t)start.column,
+                .line_end = (uint32_t)end.line,
+                .end = (uint32_t)end.column}};
+        help->extras_count += 1;
+        bytes_put(&help->extras_text, edits[index].text, edits[index].text_bytes);
+    }
+}
+
+static void proposals_read(app *self, uint32_t value) {
+    static blk_proposal proposals[PROPOSALS_MAX];
+    assist *help = &self->help;
+    blk_lsp_answer from = {
+        .lsp = help->link.lsp, .text = blk_snapshot_text(help->snapshot), .value = value};
+    uint32_t count = 0;
+    uint32_t is_cut = 0;
+    (void)blk_lsp_proposals_get(&from, proposals, PROPOSALS_MAX, &count, &is_cut);
+    if (count > PROPOSALS_MAX) count = PROPOSALS_MAX;
+    help->extras_count = 0;
+    help->extras_text.count = 0;
+    for (uint32_t index = 0; index < count; index += 1) {
+        from.value = blk_lsp_value_of(from.lsp, proposals[index].id, "additionalTextEdits");
+        if ((proposals[index].flags & BLK_PROPOSAL_EDITS) != 0) extras_keep(help, &from, index);
+        proposals[index].id = index;
+    }
+    proposals_forget(help);
+    proposals_give(self, proposals, count, is_cut == 1U);
+}
+
+static bool proposals_are_open(const app *self, blk_completion_state *state) {
+    *state = (blk_completion_state){.size = sizeof(*state)};
+    (void)blk_completion_state_get(self->help.completion, state);
+    return state->seen == BLK_COMPLETION_OPEN || state->seen == BLK_COMPLETION_FROZEN;
+}
+
+static void proposals_accept(app *self, uint32_t at) {
+    static blk_unit_edit edits[16];
+    assist *help = &self->help;
+    blk_completion_item item;
+    if (blk_completion_get(help->completion, at, &item) != BLK_OK) return;
+    uint32_t count = 0;
+    for (uint32_t index = 0; index < help->extras_count && count < 16U; index += 1) {
+        const extra *one = &help->extras[index];
+        if (item.source != 0 || one->proposal != item.id) continue;
+        edits[count] = (blk_unit_edit){.range = one->range,
+            .text = {.text = &help->extras_text.data[one->text], .text_bytes = one->text_bytes}};
+        count += 1;
+    }
+    blk_snippet values = {.size = sizeof(values)};
+    blk_completion_accept accept = {
+        .size = sizeof(accept), .at = at, .edits = edits, .edits_count = count};
+    blk_result result = blk_completion_accept_one(help->completion, &accept, NULL);
+    if (result == BLK_NEEDS_TOKENS) {
+        (void)blk_document_colours_run(self->colours, COLOUR_LINES_WAITED);
+        result = blk_completion_accept_one(help->completion, &accept, NULL);
+    }
+    if (result == BLK_NEEDS_TOKENS) {
+        values.flags = BLK_SNIPPET_WITHOUT_TOKENS;
+        accept.values = &values;
+        result = blk_completion_accept_one(help->completion, &accept, NULL);
+    }
+    if (result != BLK_OK) {
+        (void)snprintf(self->message, sizeof(self->message), "Cannot accept it (%d)", result);
+    }
+    text_changed(self);
+    selections_read(self);
+    self->quit_asked = false;
+}
+
+// Whether a control key was for the proposals or for a snippet.
+static bool proposals_control(app *self, uint8_t key) {
+    blk_completion_state state;
+    if (key == 0x00) {
+        (void)blk_completion_ask(self->help.completion, 0);
+        return true;
+    }
+    if (proposals_are_open(self, &state) && state.selected != BLK_COMPLETION_NONE) {
+        if (key == 0x09 || (key == 0x0D && state.is_enter == 1U)) {
+            proposals_accept(self, state.selected);
+            return true;
+        }
+    }
+    blk_snippet_state snippet = {.size = sizeof(snippet)};
+    (void)blk_editor_snippet_state(self->editor, &snippet);
+    if (key != 0x09 || snippet.has_next == 0) return false;
+    run_kind(self, BLK_DO_SNIPPET_NEXT, 0);
+    return true;
+}
+
+static void problems_read(app *self, const blk_lsp_event *event) {
+    static blk_problem found[PROBLEMS_MAX];
+    assist *help = &self->help;
+    if (event->document != help->document || event->is_old == 1U) return; // Others will come.
+    const blk_lsp *lsp = help->link.lsp;
+    const blk_lsp_answer from = {.lsp = lsp,
+        .text = app_text(self),
+        .value = blk_lsp_value_of(lsp, event->value, "diagnostics")};
+    uint32_t count = 0;
+    (void)blk_lsp_problems_get(&from, 0, found, PROBLEMS_MAX, &count);
+    if (count > PROBLEMS_MAX) count = PROBLEMS_MAX;
+    blk_decorations_clear(help->marks, 0);
+    help->waits_problems = false;
+    help->problems_count = 0;
+    help->messages.count = 0;
+    for (uint32_t index = 0; index < count; index += 1) {
+        blk_problem one = found[index];
+        // One without letters is the next letter, to see it.
+        if (one.start == one.end) {
+            (void)blk_text_grapheme_after(from.text, one.start, &one.end);
+        }
+        const bool is_error = one.severity == 4U;
+        const blk_decoration_options options = {.size = sizeof(options),
+            .marks = BLK_MARK_START_AFTER,
+            .start = one.start,
+            .end = one.end,
+            .decoration = {.look = is_error ? LOOK_ERROR : LOOK_WARNING,
+                .order = (int32_t)one.severity,
+                .paint = BLK_PAINT_TEXT,
+                .flags = BLK_DECORATION_IS_PROBLEM}};
+        problem *kept = &help->problems[help->problems_count];
+        if (blk_decorations_add(help->marks, &options, &kept->mark) != BLK_OK) break;
+        blk_lsp_value message = {.size = sizeof(message)};
+        (void)blk_lsp_value_get(lsp, blk_lsp_value_of(lsp, one.id, "message"), &message);
+        kept->severity = one.severity;
+        kept->message = (uint32_t)help->messages.count;
+        kept->message_bytes = (uint32_t)message.text.text_bytes;
+        bytes_put(&help->messages, message.text.text, message.text.text_bytes);
+        help->problems_count += 1;
+    }
+}
+
+// The worst problem at the cursor, or NULL.
+static const problem *problem_here(const app *self) {
+    const assist *help = &self->help;
+    const uint64_t cursor = self->selections[0].cursor;
+    const problem *worst = NULL;
+    for (uint32_t index = 0; index < help->problems_count; index += 1) {
+        const problem *one = &help->problems[index];
+        blk_decoration_options where = {.size = sizeof(where)};
+        if (blk_decorations_get(help->marks, one->mark, &where) != BLK_OK) continue;
+        if (where.start > cursor || where.end < cursor) continue;
+        if (worst == NULL || one->severity > worst->severity) worst = one;
+    }
+    return worst;
+}
+
+static void place_go(app *self, uint64_t place) {
+    const blk_editor_command command = {
+        .size = sizeof(command), .kind = BLK_DO_MOVE_TO, .place = place};
+    (void)run(self, &command);
+}
+
+static void problem_go(app *self, bool is_next) {
+    static blk_problem places[PROBLEMS_MAX];
+    const assist *help = &self->help;
+    uint32_t count = 0;
+    uint32_t current = UINT32_MAX;
+    uint32_t next = 0;
+    for (uint32_t index = 0; index < help->problems_count; index += 1) {
+        const problem *one = &help->problems[index];
+        blk_decoration_options where = {.size = sizeof(where)};
+        if (blk_decorations_get(help->marks, one->mark, &where) != BLK_OK) continue;
+        places[count] = (blk_problem){
+            .start = where.start, .end = where.end, .severity = one->severity, .id = index};
+        count += 1;
+    }
+    (void)blk_problems_sort(places, count, BLK_PROBLEMS_BY_PLACE);
+    for (uint32_t index = 0; index < count; index += 1) {
+        if (places[index].start == self->selections[0].cursor) current = index;
+    }
+    const blk_problems_question question = {
+        .place = self->selections[0].cursor, .current = current, .is_next = is_next ? 1U : 0U};
+    if (blk_problems_next(places, count, &question, &next) == BLK_OK) {
+        place_go(self, places[next].start);
+    } else {
+        (void)snprintf(self->message, sizeof(self->message), "No problems");
+    }
+}
+
+// Goes to where a name is defined, or says in which file it is.
+static void definition_read(app *self, uint32_t value) {
+    const blk_lsp *lsp = self->help.link.lsp;
+    const blk_lsp_answer from = {.lsp = lsp, .value = value};
+    blk_reference found;
+    uint32_t count = 0;
+    (void)blk_lsp_references_get(&from, &found, 1, &count);
+    if (count == 0) {
+        (void)snprintf(self->message, sizeof(self->message), "Nothing defines it");
+    } else if (blk_lsp_document_find(lsp, found.file) == self->help.document) {
+        uint64_t place = 0;
+        const blk_position position = {.line = found.line, .column = found.unit};
+        (void)blk_text_position_find(app_text(self), position, blk_lsp_encoding(lsp), &place);
+        place_go(self, place);
+    } else {
+        (void)snprintf(self->message, sizeof(self->message), "It is in %.*s:%u",
+            (int)found.file.text_bytes, (const char *)found.file.text, (uint32_t)found.line + 1U);
+    }
+}
+
+static void words_read(app *self, uint32_t value) {
+    static uint8_t words[16384];
+    const blk_lsp *lsp = self->help.link.lsp;
+    const blk_lsp_answer from = {.lsp = lsp, .value = blk_lsp_value_of(lsp, value, "contents")};
+    uint32_t count = 0;
+    uint32_t is_markdown = 0;
+    (void)blk_lsp_words_get(&from, words, sizeof(words), &count, &is_markdown);
+    if (count > sizeof(words)) count = sizeof(words);
+    if (count == 0) (void)snprintf(self->message, sizeof(self->message), "Nothing to say");
+    self->help.words.count = 0;
+    bytes_put(&self->help.words, words, count);
+}
+
+// The letters that open the proposals of this server.
+static void letters_read(app *self, uint32_t value) {
+    const blk_lsp *lsp = self->help.link.lsp;
+    const uint32_t offers = blk_lsp_value_of(lsp, value, "capabilities");
+    const uint32_t offer = blk_lsp_value_of(lsp, offers, "completionProvider");
+    blk_lsp_value list = {.size = sizeof(list)};
+    bytes letters = {.data = NULL};
+    if (blk_lsp_value_get(lsp, blk_lsp_value_of(lsp, offer, "triggerCharacters"), &list) ==
+        BLK_OK) {
+        uint32_t next = list.first;
+        for (uint32_t index = 0; index < list.count; index += 1) {
+            blk_lsp_value letter = {.size = sizeof(letter)};
+            if (blk_lsp_value_get(lsp, next, &letter) != BLK_OK) break;
+            bytes_put(&letters, letter.text.text, letter.text.text_bytes);
+            next = letter.next;
+        }
+    }
+    const blk_piece piece = {.text = letters.data, .text_bytes = letters.count};
+    (void)blk_completion_sources_set(self->help.completion, &piece, 1);
+    free(letters.data);
+}
+
+static void event_do(app *self, const blk_lsp_event *event) {
+    assist *help = &self->help;
+    const bool is_answer = event->kind == BLK_LSP_ANSWERED;
+    if (event->kind == BLK_LSP_READY) letters_read(self, event->value);
+    if (event->kind == BLK_LSP_TOLD && event->method == BLK_LSP_TEXT_DOCUMENT_PUBLISH_DIAGNOSTICS) {
+        problems_read(self, event);
+    }
+    if (event->kind == BLK_LSP_LOST && help->command != NULL) {
+        (void)snprintf(self->message, sizeof(self->message), "The language server ended");
+    }
+    if ((!is_answer && event->kind != BLK_LSP_FAILED) || event->request == 0) return;
+    if (event->request == help->request) {
+        if (is_answer) {
+            proposals_read(self, event->value);
+        } else {
+            proposals_forget(help);
+            proposals_give(self, NULL, 0, false);
+        }
+    } else if (event->request == help->question) {
+        help->question = 0;
+        if (!is_answer || event->is_old == 1U) return;
+        if (event->tag == ASKED_DEFINITION) definition_read(self, event->value);
+        if (event->tag == ASKED_WORDS) words_read(self, event->value);
+    }
+}
+
+// Everything that the server said up to now. Whether there was something.
+static bool server_listen(app *self) {
+    blk_lsp_event event;
+    bool is_new = false;
+    while (server_next(&self->help.link, &event)) {
+        event_do(self, &event);
+        is_new = true;
+    }
+    if (is_new) proposals_follow(self);
+    return is_new;
+}
+
+// Without a terminal: until the server has nothing left to say, so that each run is the same.
+static void server_settle(app *self) {
+    const assist *help = &self->help;
+    if (help->document == 0) return;
+    for (int waited = 0; waited < ANSWER_MS; waited += 10) {
+        (void)server_listen(self);
+        while (proposals_tick(self)) continue;
+        const bool is_waiting = !help->link.is_ready || help->waits_problems ||
+                                help->request != 0 || help->question != 0;
+        if (help->link.out < 0 || !is_waiting) return;
+        server_wait(&help->link, 10);
+    }
+}
+
 // Drawing ----------------------------------------------------------------------------------------
 
 // A cell is a pixel of the view, and a row is one too.
@@ -402,11 +1091,21 @@ static void draw_code(app *self, const char *code) {
     if (self->is_terminal) bytes_text(&self->screen, code);
 }
 
-static void draw_style(app *self, const char *ansi, bool is_selected, bool is_cursor) {
+// What is behind a letter: the colour of the box, or NULL, and a cursor other than the first.
+typedef struct mark {
+    const char *back;
+    const char *under; // The line under a problem, or NULL.
+    bool is_cursor;
+} mark;
+
+static const mark mark_none = {.back = NULL};
+
+static void draw_style(app *self, const char *ansi, mark behind) {
     draw_code(self, "\x1b[0;");
     draw_code(self, ansi);
-    if (is_selected) draw_code(self, ";48;2;69;71;90");
-    if (is_cursor) draw_code(self, ";7");
+    if (behind.back != NULL) draw_code(self, behind.back);
+    if (behind.under != NULL) draw_code(self, behind.under);
+    if (behind.is_cursor) draw_code(self, ";7");
     draw_code(self, "m");
 }
 
@@ -431,30 +1130,52 @@ typedef struct drawing {
     uint32_t guide_end;
 } drawing;
 
-// Whether a byte is selected, and whether a cursor other than the first is on it.
-static void marks_of(drawing *now, uint32_t at, bool *is_selected, bool *is_cursor) {
+#define SELECTION_BACK ";48;2;69;71;90"
+
+// The box of find behind a byte, and the line of a problem under it. The match where the cursor is
+// goes over its selection.
+static void mark_look(const drawing *now, uint32_t at, mark *behind) {
+    static const char *const backs[] = {[LOOK_MATCH] = ";48;2;84;74;52",
+        [LOOK_CURRENT] = ";48;2;140;104;52",
+        [LOOK_SCOPE] = ";48;2;40;40;60"};
+    const blk_frame_row *row = &now->frame->rows[now->row];
+    uint32_t look = 0;
+    for (uint32_t index = 0; index < row->decorations_count; index += 1) {
+        const blk_row_decoration *one = &now->frame->decorations[row->decorations + index];
+        const bool is_whole = (one->decoration.flags & BLK_DECORATION_WHOLE_LINE) != 0;
+        const bool is_here = one->range.start <= at && at < one->range.end;
+        if (!is_whole && !is_here) continue;
+        if (one->decoration.look == LOOK_ERROR) behind->under = ";4:3;58:2::243:139:168";
+        if (one->decoration.look == LOOK_WARNING) behind->under = ";4:3;58:2::249:226:175";
+        if (one->decoration.look <= LOOK_SCOPE) look = one->decoration.look;
+    }
+    if (look != 0 && (behind->back == NULL || look == LOOK_CURRENT)) behind->back = backs[look];
+}
+
+static mark mark_of(drawing *now, uint32_t at) {
     const blk_frame *frame = now->frame;
     const blk_frame_row *row = &frame->rows[now->row];
-    *is_selected = false;
-    *is_cursor = false;
+    mark behind = mark_none;
     for (uint32_t index = 0; index < frame->selections_count; index += 1) {
         const blk_frame_selection *one = &frame->selections[index];
         if (one->row != now->row) continue;
-        if (one->range.start <= at && at < one->range.end) *is_selected = true;
+        if (one->range.start <= at && at < one->range.end) behind.back = SELECTION_BACK;
         // The line break is selected too.
         const bool goes_on = (one->row_flags & BLK_ROW_ENDS) == 0;
         const bool is_last = (row->flags & BLK_FRAME_ROW_IS_LAST) != 0;
-        if (at == row->bytes && goes_on && is_last) *is_selected = true;
+        if (at == row->bytes && goes_on && is_last) behind.back = SELECTION_BACK;
     }
+    mark_look(now, at, &behind);
     for (uint32_t index = 0; index < frame->cursors_count; index += 1) {
         const blk_frame_cursor *one = &frame->cursors[index];
         if (one->row != now->row || one->at != at) continue;
         if (one->selection == 0) {
             now->cursor = now->column;
         } else {
-            *is_cursor = true;
+            behind.is_cursor = true;
         }
     }
+    return behind;
 }
 
 // Writes letters that take so many cells. One that is cut by a side of the screen is blank.
@@ -472,19 +1193,18 @@ static void draw_cells(
 }
 
 // A cell without a letter, which may have a guide.
-static void draw_blank(
-    app *self, drawing *now, const char *ansi, bool is_selected, bool is_cursor) {
+static void draw_blank(app *self, drawing *now, const char *ansi, mark behind) {
     const char *shown = " ";
     for (uint32_t index = now->guide; index < now->guide_end; index += 1) {
         if (self->guides[index].x != now->column) continue;
         shown = "\xE2\x94\x82"; // A line down.
         ansi = self->guides[index].is_active == 1 ? NUMBER_COLOUR : GUIDE_COLOUR;
     }
-    draw_style(self, ansi, is_selected, is_cursor);
+    draw_style(self, ansi, behind);
     draw_cells(self, now, (const uint8_t *)shown, (uint32_t)strlen(shown), 1);
 }
 
-static void draw_tab(app *self, drawing *now, bool is_shown, bool is_selected, bool is_cursor) {
+static void draw_tab(app *self, drawing *now, bool is_shown, mark behind) {
     const blk_frame_row *row = &now->frame->rows[now->row];
     const uint64_t visible = row->width_before + now->column - row->start_width;
     const uint64_t count = TAB_SIZE - (visible % TAB_SIZE);
@@ -492,7 +1212,7 @@ static void draw_tab(app *self, drawing *now, bool is_shown, bool is_selected, b
         if (is_shown && at == 0) {
             draw_cells(self, now, (const uint8_t *)"\xE2\x86\x92", 3, 1); // An arrow.
         } else {
-            draw_blank(self, now, NUMBER_COLOUR, is_selected, is_cursor);
+            draw_blank(self, now, NUMBER_COLOUR, behind);
         }
     }
 }
@@ -504,16 +1224,14 @@ static void draw_piece(app *self, drawing *now, const blk_row_piece *piece) {
     const char *ansi = is_blanks ? NUMBER_COLOUR : colour_of(self, piece->token);
     cells walk = {.is_joined = false};
     for (uint32_t at = piece->range.start; at < piece->range.end;) {
-        bool is_selected = false;
-        bool is_cursor = false;
-        marks_of(now, at, &is_selected, &is_cursor);
+        const mark behind = mark_of(now, at);
         if (now->column >= now->end) return;
-        draw_style(self, ansi, is_selected, is_cursor);
+        draw_style(self, ansi, behind);
         uint32_t size = 1;
         if (text[at] == '\t') {
-            draw_tab(self, now, is_blanks, is_selected, is_cursor);
+            draw_tab(self, now, is_blanks, behind);
         } else if (text[at] == ' ' && !is_blanks) {
-            draw_blank(self, now, ansi, is_selected, is_cursor);
+            draw_blank(self, now, ansi, behind);
         } else if (text[at] == ' ' && is_blanks) {
             draw_cells(self, now, (const uint8_t *)"\xC2\xB7", 2, 1); // A dot in the middle.
         } else if (text[at] < 0x20U || text[at] == 0x7FU) {
@@ -539,31 +1257,109 @@ static void draw_row(app *self, drawing *now) {
     while (now->guide_end < self->guides_count && self->guides[now->guide_end].row <= row->row) {
         now->guide_end += 1;
     }
-    draw_style(self, NUMBER_COLOUR, false, false);
+    draw_style(self, NUMBER_COLOUR, mark_none);
     bytes_text(&self->screen, number);
     now->column = 0;
     for (uint64_t blank = 0; blank < row->start_width; blank += 1) {
-        draw_blank(self, now, TEXT_COLOUR, false, false);
+        draw_blank(self, now, TEXT_COLOUR, mark_none);
     }
     for (uint32_t index = 0; index < row->pieces_count; index += 1) {
         draw_piece(self, now, &now->frame->pieces[row->pieces + index]);
     }
     // After the end, a cursor or the line break of a selection.
-    bool is_selected = false;
-    bool is_cursor = false;
-    marks_of(now, row->bytes, &is_selected, &is_cursor);
-    if (is_selected || is_cursor) {
-        draw_blank(self, now, TEXT_COLOUR, is_selected, is_cursor);
+    const mark behind = mark_of(now, row->bytes);
+    if (behind.back != NULL || behind.is_cursor) {
+        draw_blank(self, now, TEXT_COLOUR, behind);
     }
     if (has_fold && fold.is_collapsed == 1 && (row->flags & BLK_FRAME_ROW_IS_LAST) != 0) {
-        draw_style(self, NUMBER_COLOUR, false, false);
+        draw_style(self, NUMBER_COLOUR, mark_none);
         draw_cells(self, now, (const uint8_t *)" ", 1, 1);
         draw_cells(self, now, (const uint8_t *)"\xE2\x8B\xAF", 3, 1); // What is hidden.
     }
     // A line that is blank has the guides of the ones around it.
     while (now->guide < now->guide_end && self->guides[now->guide_end - 1U].x >= now->column) {
-        draw_blank(self, now, TEXT_COLOUR, false, false);
+        draw_blank(self, now, TEXT_COLOUR, mark_none);
     }
+}
+
+// Writes the end of a text of find that has room, and answers how many cells it takes.
+static uint32_t draw_field(app *self, const find_field *field, uint32_t room) {
+    uint32_t total = 0;
+    for (uint32_t is_drawing = 0; is_drawing < 2U; is_drawing += 1) {
+        cells walk = {.is_joined = false};
+        uint32_t left = total;
+        for (uint32_t at = 0; at < field->count;) {
+            uint32_t size = 0;
+            uint32_t count = cells_next(&walk, &field->text[at], field->count - at, &size);
+            const bool is_control = field->text[at] < 0x20U;
+            if (is_control) count = 1;
+            if (is_drawing == 0) {
+                total += count;
+            } else if (left <= room) {
+                bytes_put(
+                    &self->screen, is_control ? (const uint8_t *)"?" : &field->text[at], size);
+            }
+            left -= is_drawing == 1U ? count : 0U;
+            at += size;
+        }
+    }
+    return total < room ? total : room;
+}
+
+// How many matches there are, and which one has the cursor.
+static void draw_matches(app *self) {
+    blk_finding_state state = {.size = sizeof(state)};
+    char text[64] = "";
+    if (blk_finding_get(self->find.finding, &state) != BLK_OK) return;
+    if (state.pattern != BLK_PATTERN_GOOD) {
+        (void)snprintf(text, sizeof(text), "   Wrong pattern");
+    } else if (state.count == 0 && self->find.fields[0].count > 0) {
+        (void)snprintf(text, sizeof(text), "   No results");
+    } else if (state.count > 0) {
+        char at[16] = "?";
+        if (state.at > 0) (void)snprintf(at, sizeof(at), "%u", state.at);
+        const char *more = (state.flags & BLK_FINDING_IS_CUT) != 0 ? "+" : "";
+        (void)snprintf(text, sizeof(text), "   %s of %u%s", at, state.count, more);
+    }
+    bytes_text(&self->screen, text);
+    bytes_text(&self->screen, "  ");
+    static const char *const names[] = {" Aa", " ab", " .*", " AB"};
+    static const char *const names_on[] = {" [Aa]", " [ab]", " [.*]", " [AB]"};
+    static const uint32_t flags[] = {BLK_FINDING_MATCHING_CASE, BLK_FINDING_WHOLE_WORD,
+        BLK_FINDING_REGEX, BLK_FINDING_KEEPING_CASE};
+    for (uint32_t index = 0; index < 4U; index += 1) {
+        const bool is_on = (self->find.flags & flags[index]) != 0;
+        bytes_text(&self->screen, is_on ? names_on[index] : names[index]);
+    }
+    if ((state.flags & BLK_FINDING_HAS_SCOPES) != 0) bytes_text(&self->screen, " [selection]");
+}
+
+#define STATE_COLOUR "\x1b[0;48;2;49;50;68;38;2;205;214;244m"
+
+// The box of find, in place of the line of state. Answers the column of its cursor.
+static uint32_t draw_find(app *self) {
+    static const char *const labels[] = {" Find ", "  Replace "};
+    const find_box *box = &self->find;
+    const uint32_t room = self->columns > 70U ? (self->columns - 54U) / 2U : 8U;
+    uint32_t column = 0;
+    uint32_t cursor = 0;
+    // The second text is there once somebody goes to it or writes in it.
+    const uint32_t count = box->at == 1U || box->fields[1].count > 0 ? 2U : 1U;
+    draw_code(self, STATE_COLOUR);
+    for (uint32_t index = 0; index < count; index += 1) {
+        const find_field *field = &box->fields[index];
+        bytes_text(&self->screen, labels[index]);
+        column += (uint32_t)strlen(labels[index]);
+        if (index == box->at && field->is_taken) draw_code(self, "\x1b[48;2;69;71;90m");
+        column += draw_field(self, field, room);
+        draw_code(self, STATE_COLOUR);
+        if (index == box->at) cursor = column;
+    }
+    draw_matches(self);
+    bytes_text(&self->screen, "  ");
+    bytes_text(&self->screen, self->message);
+    draw_code(self, "\x1b[K\x1b[0m");
+    return cursor;
 }
 
 static void draw_state(app *self) {
@@ -574,7 +1370,8 @@ static void draw_state(app *self) {
     (void)blk_text_place(app_text(self), self->selections[0].cursor, &place);
     line_range(self, place.line, &line_start, &line_end);
     (void)blk_text_place(app_text(self), line_start, &start);
-    draw_code(self, "\x1b[0;48;2;49;50;68;38;2;205;214;244m ");
+    draw_code(self, STATE_COLOUR);
+    bytes_text(&self->screen, " ");
     bytes_text(&self->screen, self->path);
     bytes_text(&self->screen, content_now(self) != self->saved_content ? " +  " : "    ");
     bytes_number(&self->screen, place.line + 1U);
@@ -585,9 +1382,149 @@ static void draw_state(app *self) {
         bytes_number(&self->screen, self->selections_count);
         bytes_text(&self->screen, " cursors");
     }
+    const problem *here = problem_here(self);
+    if (here != NULL) {
+        const uint8_t *message = &self->help.messages.data[here->message];
+        const uint8_t *end = memchr(message, '\n', here->message_bytes);
+        bytes_text(&self->screen, "  ");
+        bytes_put(
+            &self->screen, message, end != NULL ? (uint64_t)(end - message) : here->message_bytes);
+    } else if (self->help.problems_count > 0) {
+        bytes_text(&self->screen, "  ");
+        bytes_number(&self->screen, self->help.problems_count);
+        bytes_text(&self->screen, self->help.problems_count == 1U ? " problem" : " problems");
+    }
     bytes_text(&self->screen, "  ");
     bytes_text(&self->screen, self->message);
     draw_code(self, "\x1b[K\x1b[0m");
+}
+
+// Adds a line to what is over the text, as long as it fits.
+static void popup_put(popup *to, const char *start, const uint8_t *text, uint64_t text_bytes) {
+    if (to->count == POPUP_LINES) return;
+    bytes_text(&to->text, start);
+    bytes_put(&to->text, text, text_bytes);
+    to->ends[to->count] = (uint32_t)to->text.count;
+    to->count += 1;
+}
+
+static const char *kind_name(uint32_t kind) {
+    switch (kind) {
+    case BLK_PROPOSAL_METHOD:
+    case BLK_PROPOSAL_FUNCTION:
+    case BLK_PROPOSAL_CONSTRUCTOR:
+        return "f ";
+    case BLK_PROPOSAL_FIELD:
+    case BLK_PROPOSAL_PROPERTY:
+        return ". ";
+    case BLK_PROPOSAL_VARIABLE:
+    case BLK_PROPOSAL_CONSTANT:
+        return "v ";
+    case BLK_PROPOSAL_KEYWORD:
+        return "k ";
+    case BLK_PROPOSAL_SNIPPET:
+        return "s ";
+    case BLK_PROPOSAL_CLASS:
+    case BLK_PROPOSAL_STRUCT:
+    case BLK_PROPOSAL_INTERFACE:
+    case BLK_PROPOSAL_ENUM:
+    case BLK_PROPOSAL_TYPE_PARAMETER:
+        return "t ";
+    default:
+        return "  ";
+    }
+}
+
+static void popup_make(app *self) {
+    popup *to = &self->popup;
+    to->text.count = 0;
+    to->count = 0;
+    to->selected = UINT32_MAX;
+    blk_completion_state state;
+    if (proposals_are_open(self, &state)) {
+        const uint32_t selected = state.selected == BLK_COMPLETION_NONE ? 0U : state.selected;
+        const uint32_t first = selected < POPUP_LINES ? 0U : selected - POPUP_LINES + 1U;
+        for (uint32_t at = first; at < state.count && to->count < POPUP_LINES; at += 1) {
+            blk_completion_item item;
+            if (blk_completion_get(self->help.completion, at, &item) != BLK_OK) break;
+            if (at == state.selected) to->selected = to->count;
+            popup_put(to, kind_name(item.kind), item.label.text, item.label.text_bytes);
+        }
+        return;
+    }
+    const bytes *words = &self->help.words;
+    for (uint64_t at = 0; at < words->count && to->count < POPUP_LINES;) {
+        const uint8_t *end = memchr(&words->data[at], '\n', (size_t)(words->count - at));
+        const uint64_t size = end != NULL ? (uint64_t)(end - &words->data[at]) : words->count - at;
+        if (size > 0) popup_put(to, "", &words->data[at], size);
+        at += size + 1U;
+    }
+}
+
+// How many bytes of a line fit in so many cells, and how many cells they take.
+static uint32_t popup_fit(
+    const uint8_t *text, uint32_t text_bytes, uint32_t room, uint32_t *taken) {
+    cells walk = {.is_joined = false};
+    uint32_t at = 0;
+    *taken = 0;
+    while (at < text_bytes) {
+        uint32_t size = 0;
+        const uint32_t count = cells_next(&walk, &text[at], text_bytes - at, &size);
+        if (*taken + count > room) break;
+        *taken += count;
+        at += size;
+    }
+    return at;
+}
+
+static void screen_go(app *self, uint64_t row, uint64_t column) {
+    bytes_text(&self->screen, "\x1b[");
+    bytes_number(&self->screen, row + 1U);
+    bytes_text(&self->screen, ";");
+    bytes_number(&self->screen, column + 1U);
+    bytes_text(&self->screen, "H");
+}
+
+// Over the text, under the cursor or above it if there is no room.
+static void draw_popup(app *self, uint64_t row, uint64_t column) {
+    const popup *from = &self->popup;
+    const uint32_t room = self->columns > POPUP_CELLS + 2U ? POPUP_CELLS : self->columns - 2U;
+    uint32_t width = 0;
+    uint32_t start = 0;
+    for (uint32_t index = 0; index < from->count; index += 1) {
+        uint32_t taken = 0;
+        (void)popup_fit(&from->text.data[start], from->ends[index] - start, room, &taken);
+        if (taken > width) width = taken;
+        start = from->ends[index];
+    }
+    if (column + width + 2U > self->columns) column = self->columns - width - 2U;
+    const bool is_under = row + from->count + 1U < self->rows;
+    const uint64_t top = is_under ? row + 1U : row > from->count ? row - from->count : 0U;
+    start = 0;
+    for (uint32_t index = 0; index < from->count; index += 1) {
+        uint32_t taken = 0;
+        const uint8_t *text = &from->text.data[start];
+        const uint32_t size = popup_fit(text, from->ends[index] - start, room, &taken);
+        screen_go(self, top + index, column);
+        draw_code(self, index == from->selected ? "\x1b[0;48;2;88;91;112;38;2;205;214;244m "
+                                                : "\x1b[0;48;2;49;50;68;38;2;186;194;222m ");
+        bytes_put(&self->screen, text, size);
+        for (uint32_t blank = taken; blank < width + 1U; blank += 1) bytes_text(&self->screen, " ");
+        start = from->ends[index];
+    }
+    draw_code(self, "\x1b[0m");
+}
+
+// Without a terminal, the lines go before the one of state.
+static void show_popup(app *self) {
+    const popup *from = &self->popup;
+    uint32_t start = 0;
+    for (uint32_t index = 0; index < from->count; index += 1) {
+        bytes_text(&self->screen, index == from->selected ? "> " : "  ");
+        bytes_put(&self->screen, &from->text.data[start], from->ends[index] - start);
+        bytes_text(&self->screen, "\n");
+        start = from->ends[index];
+    }
 }
 
 // The guides of the rows of a frame.
@@ -634,15 +1571,24 @@ static void draw(app *self) {
         draw_code(self, "\x1b[0m\x1b[K\r");
         bytes_text(&self->screen, "\n");
     }
-    draw_state(self);
+    popup_make(self);
+    if (!self->is_terminal) show_popup(self);
+    if (self->is_terminal && self->popup.count > 0 && cursor_row != UINT64_MAX) {
+        draw_popup(self, cursor_row, cursor_column + GUTTER);
+        screen_go(self, self->rows - 1U, 0);
+    }
+    if (self->find.is_open) {
+        cursor_column = draw_find(self);
+        cursor_row = self->rows - 1U;
+    } else {
+        cursor_column += GUTTER;
+        draw_state(self);
+    }
     if (!self->is_terminal) return;
-    // The terminal shows the first cursor, if it is on the screen.
+    // The terminal shows the cursor of the box, or the first one if it is on the screen.
     if (cursor_row != UINT64_MAX) {
-        bytes_text(&self->screen, "\x1b[");
-        bytes_number(&self->screen, cursor_row + 1U);
-        bytes_text(&self->screen, ";");
-        bytes_number(&self->screen, cursor_column + GUTTER + 1U);
-        bytes_text(&self->screen, "H\x1b[?25h");
+        screen_go(self, cursor_row, cursor_column);
+        bytes_text(&self->screen, "\x1b[?25h");
     }
     screen_write(self);
 }
@@ -694,6 +1640,9 @@ static void file_save(app *self) {
         return;
     }
     self->saved_content = info.content;
+    if (self->help.document != 0) {
+        (void)blk_lsp_document_saved(self->help.link.lsp, self->help.document);
+    }
     (void)snprintf(self->message, sizeof(self->message), "Saved");
 }
 
@@ -764,7 +1713,11 @@ static void paste_terminal(app *self) {
         self->paste.data[kept] = letter;
         kept += 1;
     }
-    run_text(self, BLK_DO_PASTE, 0, self->paste.data, kept);
+    if (self->find.is_open) {
+        find_write(self, self->paste.data, kept);
+    } else {
+        run_text(self, BLK_DO_PASTE, 0, self->paste.data, kept);
+    }
     self->paste.count = 0;
 }
 
@@ -778,7 +1731,17 @@ static void paste_terminal(app *self) {
 static void key_arrow(app *self, uint8_t final, uint32_t mods) {
     const uint32_t selecting = (mods & MOD_SHIFT) != 0 ? BLK_HOW_SELECTING : 0U;
     const bool is_down = final == 'B';
-    if (final == 'A' || final == 'B') {
+    if (final == 'R') find_go(self, selecting != 0 ? BLK_FINDING_PREVIOUS : BLK_FINDING_NEXT); // F3
+    if (self->find.is_open) {
+        if (final == 'A') find_do(self, BLK_FINDING_PREVIOUS);
+        if (is_down) find_do(self, BLK_FINDING_NEXT);
+        return;
+    }
+    blk_completion_state state;
+    if ((final == 'A' || is_down) && mods == 0 && proposals_are_open(self, &state)) {
+        (void)blk_completion_select(
+            self->help.completion, is_down ? BLK_COMPLETION_NEXT : BLK_COMPLETION_PREVIOUS);
+    } else if (final == 'A' || final == 'B') {
         if ((mods & MOD_CTRL) != 0 && (mods & (MOD_ALT | MOD_SHIFT)) != 0) {
             run_kind(self, is_down ? BLK_DO_ADD_DOWN : BLK_DO_ADD_UP, 0);
         } else if ((mods & MOD_ALT) != 0 && (mods & MOD_SHIFT) != 0) {
@@ -805,6 +1768,11 @@ static void key_arrow(app *self, uint8_t final, uint32_t mods) {
 
 static void key_tilde(app *self, uint32_t code, uint32_t mods) {
     const uint32_t selecting = (mods & MOD_SHIFT) != 0 ? BLK_HOW_SELECTING : 0U;
+    if (code == 200) self->is_pasting = true;
+    if (code == 13) find_go(self, selecting != 0 ? BLK_FINDING_PREVIOUS : BLK_FINDING_NEXT); // F3
+    if (self->find.is_open) return;
+    if (code == 19) problem_go(self, selecting == 0);                                   // F8
+    if (code == 24) name_ask(self, BLK_LSP_TEXT_DOCUMENT_DEFINITION, ASKED_DEFINITION); // F12
     if (code == 1 || code == 7) run_kind(self, BLK_DO_HOME, selecting);
     if (code == 4 || code == 8) run_kind(self, BLK_DO_END, selecting);
     if (code == 3) {
@@ -816,7 +1784,6 @@ static void key_tilde(app *self, uint32_t code, uint32_t mods) {
     }
     if (code == 5) run_kind(self, BLK_DO_UP, selecting | BLK_HOW_PAGED);
     if (code == 6) run_kind(self, BLK_DO_DOWN, selecting | BLK_HOW_PAGED);
-    if (code == 200) self->is_pasting = true;
 }
 
 static void wheel(app *self, bool is_up) {
@@ -871,6 +1838,7 @@ static void key_mouse(app *self, uint32_t button, uint32_t x, uint32_t y, bool i
 }
 
 static void key_control(app *self, uint8_t key) {
+    if (find_control(self, key) || proposals_control(self, key)) return;
     switch (key) {
     case 0x01:
         run_kind(self, BLK_DO_SELECT_ALL, 0);
@@ -967,67 +1935,81 @@ static uint64_t sequence_read(const uint8_t *in, uint64_t count, uint32_t number
     return 0;
 }
 
-// Handles one key, or a paste, and answers how many bytes it took. Zero if it is not whole yet.
-static uint64_t key(app *self, const uint8_t *in, uint64_t count, bool is_last) {
-    if (self->is_pasting) {
-        static const uint8_t end[] = "\x1b[201~";
-        for (uint64_t at = 0; at < count; at += 1) {
-            if (in[at] == 0x1BU && count - at >= 6U && memcmp(&in[at], end, 6) == 0) {
-                bytes_put(&self->paste, in, at);
-                self->is_pasting = false;
-                paste_terminal(self);
-                return at + 6U;
-            }
-            if (in[at] == 0x1BU && count - at < 6U && !is_last) {
-                bytes_put(&self->paste, in, at);
-                return at;
-            }
+static uint64_t key_pasted(app *self, const uint8_t *in, uint64_t count, bool is_last) {
+    static const uint8_t end[] = "\x1b[201~";
+    for (uint64_t at = 0; at < count; at += 1) {
+        if (in[at] == 0x1BU && count - at >= 6U && memcmp(&in[at], end, 6) == 0) {
+            bytes_put(&self->paste, in, at);
+            self->is_pasting = false;
+            paste_terminal(self);
+            return at + 6U;
         }
-        bytes_put(&self->paste, in, count);
-        return count;
+        if (in[at] == 0x1BU && count - at < 6U && !is_last) {
+            bytes_put(&self->paste, in, at);
+            return at;
+        }
     }
-    const uint8_t first = in[0];
-    if (first == 0x1BU) {
-        if (count == 1U) {
-            if (!is_last) return 0;
-            run_kind(self, BLK_DO_ONE_CURSOR, 0);
-            run_kind(self, BLK_DO_CANCEL, 0);
-            return 1;
-        }
-        if (in[1] == '[' || in[1] == 'O') {
-            uint32_t numbers[4] = {0, 0, 0, 0};
-            uint32_t numbers_count = 0;
-            uint8_t final = 0;
-            bool is_mouse = false;
-            const uint64_t size = sequence_read(
-                in, count, numbers, &numbers_count, &final, &is_mouse);
-            if (size == 0) return is_last ? count : 0;
-            const uint32_t mods = numbers_count >= 2U && numbers[1] > 0 ? numbers[1] - 1U : 0U;
-            if (is_mouse && numbers_count >= 3U) {
-                key_mouse(self, numbers[0], numbers[1], numbers[2], final == 'M');
-            } else if (final == '~') {
-                key_tilde(self, numbers[0], mods);
-            } else if (final == 'Z') {
-                run_kind(self, BLK_DO_OUTDENT, 0);
-            } else {
-                key_arrow(self, final, mods);
-            }
-            return size;
-        }
-        if (in[1] == 'z') {
-            self->is_wrapping = !self->is_wrapping;
-            view_settings_give(self);
-        }
-        if (in[1] == 'f') folds_run(self, BLK_FOLDS_DO_TOGGLE);
-        if (in[1] == '0') folds_run(self, BLK_FOLDS_DO_FOLD_ALL);
-        if (in[1] == 'j') folds_run(self, BLK_FOLDS_DO_UNFOLD_ALL);
-        return 2; // Alt with another letter: nothing.
+    bytes_put(&self->paste, in, count);
+    return count;
+}
+
+// Escape alone closes what is open, and then it leaves the snippet and the other cursors.
+static void key_escape(app *self) {
+    if (self->find.is_open) {
+        find_close(self);
+        return;
     }
-    if (first < 0x20U || first == 0x7FU) {
-        key_control(self, first);
-        return 1;
+    blk_completion_state state;
+    if (proposals_are_open(self, &state)) {
+        blk_completion_cancel(self->help.completion);
+        return;
     }
-    // Letters, as many as come in a row.
+    run_kind(self, BLK_DO_SNIPPET_LEAVE, 0);
+    run_kind(self, BLK_DO_ONE_CURSOR, 0);
+    run_kind(self, BLK_DO_CANCEL, 0);
+}
+
+// Arrows, the keys with a number and the mouse.
+static uint64_t key_sequence(app *self, const uint8_t *in, uint64_t count, bool is_last) {
+    uint32_t numbers[4] = {0, 0, 0, 0};
+    uint32_t numbers_count = 0;
+    uint8_t final = 0;
+    bool is_mouse = false;
+    const uint64_t size = sequence_read(in, count, numbers, &numbers_count, &final, &is_mouse);
+    if (size == 0) return is_last ? count : 0;
+    const uint32_t mods = numbers_count >= 2U && numbers[1] > 0 ? numbers[1] - 1U : 0U;
+    if (is_mouse && numbers_count >= 3U) {
+        key_mouse(self, numbers[0], numbers[1], numbers[2], final == 'M');
+    } else if (final == '~') {
+        key_tilde(self, numbers[0], mods);
+    } else if (final == 'Z') {
+        blk_snippet_state snippet = {.size = sizeof(snippet)};
+        (void)blk_editor_snippet_state(self->editor, &snippet);
+        const bool is_back = snippet.has_previous == 1U;
+        run_kind(self, is_back ? BLK_DO_SNIPPET_PREVIOUS : BLK_DO_OUTDENT, 0);
+    } else {
+        key_arrow(self, final, mods);
+    }
+    return size;
+}
+
+static void key_alt(app *self, uint8_t letter) {
+    if (self->find.is_open) {
+        find_alt(self, letter);
+        return;
+    }
+    if (letter == 'z') {
+        self->is_wrapping = !self->is_wrapping;
+        view_settings_give(self);
+    }
+    if (letter == 'h') name_ask(self, BLK_LSP_TEXT_DOCUMENT_HOVER, ASKED_WORDS);
+    if (letter == 'f') folds_run(self, BLK_FOLDS_DO_TOGGLE);
+    if (letter == '0') folds_run(self, BLK_FOLDS_DO_FOLD_ALL);
+    if (letter == 'j') folds_run(self, BLK_FOLDS_DO_UNFOLD_ALL);
+}
+
+// Letters, as many as come in a row.
+static uint64_t key_letters(app *self, const uint8_t *in, uint64_t count, bool is_last) {
     uint64_t size = 0;
     while (size < count && in[size] >= 0x20U && in[size] != 0x7FU) size += 1;
     if (!is_last && (in[size - 1U] & 0x80U) != 0) {
@@ -1036,16 +2018,45 @@ static uint64_t key(app *self, const uint8_t *in, uint64_t count, bool is_last) 
         if (size > 0 && (in[size - 1U] & 0x80U) != 0) size -= 1;
         if (size == 0) return 0;
     }
-    run_text(self, BLK_DO_TYPE, BLK_HOW_KEYBOARD, in, size);
+    if (self->find.is_open) {
+        find_write(self, in, size);
+    } else {
+        run_text(self, BLK_DO_TYPE, BLK_HOW_KEYBOARD, in, size);
+    }
     return size;
+}
+
+// Handles one key, or a paste, and answers how many bytes it took. Zero if it is not whole yet.
+static uint64_t key(app *self, const uint8_t *in, uint64_t count, bool is_last) {
+    if (self->is_pasting) return key_pasted(self, in, count, is_last);
+    const uint8_t first = in[0];
+    if (first == 0x1BU) {
+        if (count == 1U) {
+            if (!is_last) return 0;
+            key_escape(self);
+            return 1;
+        }
+        if (in[1] == '[' || in[1] == 'O') return key_sequence(self, in, count, is_last);
+        key_alt(self, in[1]);
+        return 2;
+    }
+    if (first < 0x20U || first == 0x7FU) {
+        key_control(self, first);
+        return 1;
+    }
+    return key_letters(self, in, count, is_last);
 }
 
 static void keys(app *self, bool is_last) {
     uint64_t at = 0;
     while (at < self->input_count && !self->is_quitting) {
+        self->help.words.count = 0;
         const uint64_t size = key(self, &self->input[at], self->input_count - at, is_last);
         if (size == 0) break;
         at += size;
+        selections_read(self);
+        proposals_follow(self);
+        if (!self->is_terminal) server_settle(self);
     }
     memmove(self->input, &self->input[at], (size_t)(self->input_count - at));
     self->input_count -= at;
@@ -1149,6 +2160,139 @@ static void view_open(app *self) {
     view_settings_give(self);
 }
 
+// The box of find. The view paints what it finds.
+static void find_make(app *self) {
+    const uint16_t paint = BLK_PAINT_BACK;
+    const blk_finding_options options = {.size = sizeof(options),
+        .allocator = allocator,
+        .selections_max = CURSORS_MAX,
+        .looks = {.match = {.look = LOOK_MATCH, .paint = paint},
+            .current = {.look = LOOK_CURRENT, .order = 1, .paint = paint},
+            .scope = {.look = LOOK_SCOPE,
+                .order = -1,
+                .paint = paint,
+                .flags = BLK_DECORATION_WHOLE_LINE}}};
+    const blk_result result = blk_finding_create(&options, &self->find.finding);
+    if (result != BLK_OK) fail("cannot make find", result);
+    blk_view_finding_set(self->view, self->find.finding);
+}
+
+// The usual server of each kind of file.
+typedef struct known_server {
+    const char *end;
+    const char *language;
+    const char *command;
+} known_server;
+
+static const known_server known_servers[] = {
+    {".c", "c", "clangd"},
+    {".h", "c", "clangd"},
+    {".cc", "cpp", "clangd"},
+    {".cpp", "cpp", "clangd"},
+    {".hpp", "cpp", "clangd"},
+    {".zig", "zig", "zls"},
+    {".rs", "rust", "rust-analyzer"},
+    {".go", "go", "gopls"},
+};
+
+// The folder of the project of a file: the first one above it that has something of a project.
+static void folder_find(const char *file, char *folder) {
+    static const char *const signs[] = {
+        ".git", "compile_commands.json", "build.zig", "Cargo.toml", "go.mod"};
+    char tried[SERVER_PATH + 32U];
+    (void)snprintf(folder, SERVER_PATH, "%s", file);
+    char *slash = strrchr(folder, '/');
+    if (slash == NULL || slash == folder) return;
+    *slash = '\0';
+    const size_t size = strlen(folder);
+    for (char *end = &folder[size]; end != NULL && end != folder; end = strrchr(folder, '/')) {
+        *end = '\0';
+        for (uint32_t index = 0; index < sizeof(signs) / sizeof(signs[0]); index += 1) {
+            (void)snprintf(tried, sizeof(tried), "%s/%s", folder, signs[index]);
+            if (access(tried, F_OK) == 0) return;
+        }
+    }
+    (void)snprintf(folder, SERVER_PATH, "%s", file);
+    folder[size] = '\0';
+}
+
+// Starts the server that somebody said, or the one of the file if there is a terminal.
+static void server_open(app *self) {
+    assist *help = &self->help;
+    const char *command = help->command;
+    const char *end = strrchr(self->path, '.');
+    help->language = "plaintext";
+    for (uint32_t index = 0; index < sizeof(known_servers) / sizeof(known_servers[0]); index += 1) {
+        const known_server *one = &known_servers[index];
+        if (end == NULL || strcmp(end, one->end) != 0) continue;
+        help->language = one->language;
+        if (command == NULL && self->is_terminal) command = one->command;
+    }
+    if (command == NULL || strcmp(command, "none") == 0) return;
+    // A new file has no path yet, but its folder does.
+    char file[SERVER_PATH];
+    char folder[SERVER_PATH];
+    char address[3U * SERVER_PATH];
+    const char *name = strrchr(self->path, '/');
+    char *whole = NULL;
+    if (name == NULL) {
+        whole = realpath(".", NULL);
+        name = self->path;
+    } else {
+        (void)snprintf(folder, sizeof(folder), "%.*s", (int)(name - self->path + 1), self->path);
+        whole = realpath(folder, NULL);
+        name += 1;
+    }
+    if (whole == NULL) return;
+    const int size = snprintf(file, sizeof(file), "%s/%s", whole, name);
+    free(whole);
+    if (size < 0 || size >= (int)sizeof(file)) return;
+    if (!server_address(file, address, sizeof(address))) return;
+    folder_find(file, folder);
+    if (!server_start(&help->link, &allocator, command, folder)) return;
+    blk_document_info info = {.size = sizeof(info)};
+    (void)blk_document_info_get(self->document, &info);
+    help->version = info.version;
+    help->waits_problems = true;
+    (void)blk_lsp_document_open(help->link.lsp, self->document, piece_of(address),
+        piece_of(help->language), &help->document);
+}
+
+// The proposals and the marks of what is wrong. They are there without a server too.
+static void help_make(app *self) {
+    assist *help = &self->help;
+    help->link = (server){.in = -1, .out = -1};
+    const blk_picks_options picks = {.size = sizeof(picks), .allocator = allocator};
+    blk_result result = blk_picks_create(&picks, &help->picks);
+    if (result != BLK_OK) fail("cannot make the picks", result);
+    blk_completion_options options = {.size = sizeof(options),
+        .allocator = allocator,
+        .editor = self->editor,
+        .picks = help->picks};
+    blk_completion_settings_usual(&options.settings);
+    result = blk_completion_create(&options, &help->completion);
+    if (result != BLK_OK) fail("cannot make the proposals", result);
+    result = blk_decorations_create(&allocator, self->document, PROBLEMS_MAX, &help->marks);
+    if (result != BLK_OK) fail("cannot make the marks", result);
+    (void)blk_view_decorations_set(self->view, help->marks);
+}
+
+static void help_end(app *self) {
+    assist *help = &self->help;
+    proposals_forget(help);
+    if (help->document != 0) blk_lsp_document_close(help->link.lsp, help->document);
+    help->document = 0;
+    server_end(&help->link);
+    blk_completion_destroy(help->completion);
+    blk_picks_destroy(help->picks);
+    (void)blk_view_decorations_set(self->view, NULL);
+    blk_decorations_destroy(help->marks);
+    free(help->messages.data);
+    free(help->extras_text.data);
+    free(help->words.data);
+    free(self->popup.text.data);
+}
+
 static void app_open(app *self) {
     bytes text = {.data = NULL};
     if (!file_read(self->path, &text)) {
@@ -1178,11 +2322,16 @@ static void app_open(app *self) {
     free(text.data);
     folds_open(self);
     view_open(self);
+    find_make(self);
+    help_make(self);
     selections_read(self);
 }
 
 static void app_close(app *self) {
+    help_end(self);
     blk_folds_destroy(self->folds);
+    blk_view_finding_set(self->view, NULL);
+    blk_finding_destroy(self->find.finding);
     blk_view_destroy(self->view);
     blk_editor_destroy(self->editor);
     blk_document_indents_destroy(self->indents);
@@ -1198,7 +2347,12 @@ static void app_close(app *self) {
 // nobody saw. Whether there is something new to draw.
 static bool rest(app *self) {
     while (!keys_wait(0)) {
+        if (server_listen(self) || proposals_tick(self)) return true;
         if (self->is_late) return true;
+        if (self->find.is_busy || self->find.is_stale) {
+            find_step(self, false);
+            return true;
+        }
         if (folds_are_stale(self)) {
             if (folds_step(self)) continue;
             (void)blk_folds_reveal(self->folds);
@@ -1211,27 +2365,45 @@ static bool rest(app *self) {
     return false;
 }
 
+// Waits for keys, or for something of the server. Whether there are keys.
+static bool events_wait(const app *self) {
+    const server *link = &self->help.link;
+    struct pollfd files[3] = {{.fd = STDIN_FILENO, .events = POLLIN},
+        {.fd = link->out, .events = POLLIN},
+        {.fd = server_is_sending(link) ? link->in : -1, .events = POLLOUT}};
+    (void)poll(files, 3, -1);
+    return files[0].revents != 0;
+}
+
 static bool arguments_read(app *self, int count, char **arguments) {
-    *self = (app){.rows = 24, .columns = 80, .is_wrapping = true};
-    if (count == 4 && strcmp(arguments[1], "--show") == 0) {
+    self->rows = 24;
+    self->columns = 80;
+    self->is_wrapping = true;
+    int at = 1;
+    if (at + 1 < count && strcmp(arguments[at], "--server") == 0) {
+        self->help.command = arguments[at + 1];
+        at += 2;
+    }
+    if (at + 1 < count && strcmp(arguments[at], "--show") == 0) {
         char *rest_of = NULL;
-        const unsigned long columns = strtoul(arguments[2], &rest_of, 10);
+        const unsigned long columns = strtoul(arguments[at + 1], &rest_of, 10);
         const unsigned long rows = *rest_of == 'x' ? strtoul(&rest_of[1], NULL, 10) : 0;
         if (columns < 10 || columns > 1000 || rows < 3 || rows > 500) return false;
         self->is_shown = true;
         self->columns = (uint32_t)columns;
         self->rows = (uint32_t)rows;
-    } else if (count != 2) {
-        return false;
+        at += 2;
     }
-    self->path = arguments[count - 1];
+    if (at + 1 != count) return false;
+    self->path = arguments[at];
     return true;
 }
 
 int main(int count, char **arguments) {
     static app self;
     if (!arguments_read(&self, count, arguments)) {
-        (void)fprintf(stderr, "usage: blinky_terminal [--show COLUMNSxROWS] FILE\n");
+        (void)fprintf(
+            stderr, "usage: blinky_terminal [--server COMMAND] [--show COLUMNSxROWS] FILE\n");
         return 2;
     }
     // For the width of the letters.
@@ -1239,9 +2411,12 @@ int main(int count, char **arguments) {
     app_open(&self);
     self.is_terminal = !self.is_shown && isatty(STDIN_FILENO) != 0 && isatty(STDOUT_FILENO) != 0;
     if (self.is_terminal) terminal_raw();
+    server_open(&self);
+    if (!self.is_terminal) server_settle(&self);
     if (self.is_terminal || self.is_shown) draw(&self);
     while (!self.is_quitting) {
         while (self.is_terminal && rest(&self)) draw(&self);
+        if (self.is_terminal && !events_wait(&self)) continue;
         const ssize_t got = read(
             STDIN_FILENO, &self.input[self.input_count], (size_t)(INPUT_BYTES - self.input_count));
         if (got < 0 && errno == EINTR) continue;

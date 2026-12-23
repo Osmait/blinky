@@ -1,0 +1,212 @@
+#define BLK_UNSTABLE
+#include "terminal_server.h"
+
+#include "blinky.h"
+#include "blinky_lsp.h"
+
+#include <fcntl.h>
+#include <poll.h>
+#include <signal.h>
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
+#include <sys/types.h>
+#include <sys/wait.h>
+#include <unistd.h>
+
+#define ARGUMENTS_MAX 32U
+#define END_TRIES 50U // Of 20 ms: what a server has to end by itself.
+
+static blk_piece piece_of(const char *text) {
+    return (blk_piece){.text = (const uint8_t *)text, .text_bytes = strlen(text)};
+}
+
+bool server_address(const char *path, char *address, uint32_t address_max) {
+    static const char digits[] = "0123456789ABCDEF";
+    static const char plain[] = "/-._~";
+    uint32_t count = (uint32_t)strlen("file://");
+    if (address_max < count + 1U) return false;
+    memcpy(address, "file://", count);
+    for (const char *at = path; *at != '\0'; at += 1) {
+        const uint8_t letter = (uint8_t)*at;
+        const bool is_letter = (letter >= 'a' && letter <= 'z') || (letter >= 'A' && letter <= 'Z');
+        const bool is_digit = letter >= '0' && letter <= '9';
+        if (address_max - count < 4U) return false;
+        if (is_letter || is_digit || strchr(plain, *at) != NULL) {
+            address[count] = *at;
+            count += 1;
+        } else {
+            address[count] = '%';
+            address[count + 1U] = digits[letter >> 4U];
+            address[count + 2U] = digits[letter & 15U];
+            count += 3;
+        }
+    }
+    address[count] = '\0';
+    return true;
+}
+
+// What the child does: its input and its output are the two pipes, and what it complains is lost.
+static _Noreturn void child_run(
+    const int in[2], const int out[2], const char *command, const char *folder) {
+    char words[SERVER_PATH];
+    char *arguments[ARGUMENTS_MAX + 1U];
+    uint32_t count = 0;
+    (void)snprintf(words, sizeof(words), "%s", command);
+    for (char *at = strtok(words, " "); at != NULL && count < ARGUMENTS_MAX;
+        at = strtok(NULL, " ")) {
+        arguments[count] = at;
+        count += 1;
+    }
+    arguments[count] = NULL;
+    const int null = open("/dev/null", O_WRONLY);
+    if (count == 0 || null < 0 || chdir(folder) != 0) _exit(127);
+    if (dup2(in[0], 0) < 0 || dup2(out[1], 1) < 0 || dup2(null, 2) < 0) _exit(127);
+    (void)close(in[1]);
+    (void)close(out[0]);
+    (void)execvp(arguments[0], arguments);
+    _exit(127);
+}
+
+bool server_start(
+    server *self, const blk_allocator *allocator, const char *command, const char *folder) {
+    *self = (server){.in = -1, .out = -1};
+    char address[3U * SERVER_PATH];
+    if (!server_address(folder, address, sizeof(address))) return false;
+    const blk_lsp_options options = {.size = sizeof(options), .allocator = *allocator};
+    if (blk_lsp_create(&options, &self->lsp) != BLK_OK) return false;
+    int in[2] = {-1, -1};
+    int out[2] = {-1, -1};
+    if (pipe(in) == 0 && pipe(out) == 0) self->process = fork();
+    if (self->process == 0 && out[1] >= 0) child_run(in, out, command, folder);
+    if (in[0] >= 0) (void)close(in[0]);
+    if (out[1] >= 0) (void)close(out[1]);
+    self->in = in[1];
+    self->out = out[0];
+    // A server that ends is a write that fails, and not the end of the app.
+    (void)signal(SIGPIPE, SIG_IGN);
+    const bool is_quiet = fcntl(self->in, F_SETFL, O_NONBLOCK) == 0 &&
+                          fcntl(self->out, F_SETFL, O_NONBLOCK) == 0;
+    const blk_lsp_start start = {.size = sizeof(start),
+        .process = getpid(),
+        .name = piece_of("blinky_terminal"),
+        .folder = piece_of(address),
+        .folder_name = piece_of(folder)};
+    if (self->process > 0 && is_quiet && blk_lsp_start_server(self->lsp, &start) == BLK_OK) {
+        return true;
+    }
+    server_end(self);
+    return false;
+}
+
+// What a server may ask any app: its settings, which this one does not have, and little more.
+static void server_answer(server *self, const blk_lsp_event *event) {
+    char answer[1024] = "null";
+    if (event->method == BLK_LSP_WORKSPACE_CONFIGURATION) {
+        blk_lsp_value items = {.size = sizeof(items)};
+        const uint32_t list = blk_lsp_value_of(self->lsp, event->value, "items");
+        (void)blk_lsp_value_get(self->lsp, list, &items);
+        uint32_t count = 1;
+        answer[0] = '[';
+        for (uint32_t index = 0; index < items.count && count + 8U < sizeof(answer); index += 1) {
+            const char *more = index == 0 ? "null" : ",null";
+            memcpy(&answer[count], more, strlen(more));
+            count += (uint32_t)strlen(more);
+        }
+        answer[count] = ']';
+        answer[count + 1U] = '\0';
+    } else if (event->method == BLK_LSP_WORKSPACE_APPLY_EDIT) {
+        (void)snprintf(answer, sizeof(answer), "{\"applied\":false}");
+    }
+    (void)blk_lsp_reply(self->lsp, event->request, 0, piece_of(answer));
+}
+
+// Moves the bytes that can go now. Whether there is something new to read.
+static bool server_move(server *self) {
+    uint32_t pending = 0;
+    const uint8_t *bytes = blk_lsp_pending(self->lsp, &pending);
+    if (pending > 0) {
+        const ssize_t sent = write(self->in, bytes, pending);
+        if (sent > 0) (void)blk_lsp_sent(self->lsp, (uint32_t)sent);
+    }
+    const ssize_t got = read(
+        self->out, &self->bytes[self->bytes_count], SERVER_BYTES - self->bytes_count);
+    if (got > 0) {
+        self->bytes_count += (uint32_t)got;
+        return true;
+    }
+    if (got < 0) return false;
+    blk_lsp_lose(self->lsp);
+    return true;
+}
+
+bool server_next(server *self, blk_lsp_event *event) {
+    while (self->lsp != NULL && self->out >= 0) {
+        uint64_t taken = 0;
+        *event = (blk_lsp_event){.size = sizeof(*event)};
+        if (blk_lsp_read(self->lsp, self->bytes, self->bytes_count, &taken, event) != BLK_OK) {
+            return false;
+        }
+        self->bytes_count -= (uint32_t)taken;
+        memmove(self->bytes, &self->bytes[taken], self->bytes_count);
+        if (event->kind == BLK_LSP_MORE) {
+            if (!server_move(self)) return false;
+        } else if (event->kind == BLK_LSP_ASKED) {
+            server_answer(self, event);
+        } else {
+            if (event->kind == BLK_LSP_READY) self->is_ready = true;
+            if (event->kind == BLK_LSP_LOST || event->kind == BLK_LSP_STOPPED) {
+                self->is_ready = false;
+                (void)close(self->out);
+                self->out = -1; // Nothing else comes.
+            }
+            return true;
+        }
+    }
+    return false;
+}
+
+bool server_is_sending(const server *self) {
+    uint32_t pending = 0;
+    if (self->lsp == NULL || self->out < 0) return false;
+    (void)blk_lsp_pending(self->lsp, &pending);
+    return pending > 0;
+}
+
+void server_wait(const server *self, int milliseconds) {
+    struct pollfd files[2] = {{.fd = self->out, .events = POLLIN},
+        {.fd = server_is_sending(self) ? self->in : -1, .events = POLLOUT}};
+    (void)poll(files, 2, milliseconds);
+}
+
+void server_end(server *self) {
+    if (self->lsp == NULL) return;
+    blk_lsp_event event = {.kind = BLK_LSP_MORE};
+    if (self->is_ready && blk_lsp_stop_server(self->lsp) == BLK_OK) {
+        for (uint32_t turn = 0; turn < END_TRIES && self->out >= 0; turn += 1) {
+            while (server_next(self, &event)) continue;
+            if (self->out >= 0) server_wait(self, 20);
+        }
+        // Its last word, `exit`, is said after it answered.
+        uint32_t pending = 0;
+        const uint8_t *bytes = blk_lsp_pending(self->lsp, &pending);
+        if (pending > 0) (void)!write(self->in, bytes, pending);
+    }
+    if (self->in >= 0) (void)close(self->in);
+    if (self->out >= 0) (void)close(self->out);
+    if (self->process > 0) {
+        pid_t ended = 0;
+        for (uint32_t turn = 0; turn < END_TRIES && ended == 0; turn += 1) {
+            ended = waitpid(self->process, NULL, WNOHANG);
+            if (ended == 0) (void)poll(NULL, 0, 20);
+        }
+        if (ended == 0) {
+            (void)kill(self->process, SIGKILL);
+            (void)waitpid(self->process, NULL, 0);
+        }
+    }
+    blk_lsp_destroy(self->lsp);
+    self->lsp = NULL;
+}

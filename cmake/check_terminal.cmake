@@ -1,11 +1,14 @@
 # Drives the terminal example without a terminal: keys go in from a file, and the saved file has to
 # be the one expected.
 #
-# Usage: cmake -D PROGRAM=blinky_terminal -D FOLDER=dir -P cmake/check_terminal.cmake
+# Usage: cmake -D PROGRAM=blinky_terminal -D FOLDER=dir -D PART=editing -P cmake/check_terminal.cmake
 string(ASCII 27 escape)
 string(ASCII 1 select_all)
 string(ASCII 4 next_match)
+string(ASCII 6 find)
+string(ASCII 9 tab)
 string(ASCII 17 quit)
+string(ASCII 18 replace)
 string(ASCII 19 save)
 string(ASCII 26 undo)
 string(ASCII 13 enter)
@@ -14,7 +17,7 @@ function(drive name text keys expected)
   set(file "${FOLDER}/${name}")
   file(WRITE "${file}" "${text}")
   file(WRITE "${file}.keys" "${keys}")
-  execute_process(COMMAND "${PROGRAM}" "${file}" INPUT_FILE "${file}.keys"
+  execute_process(COMMAND "${PROGRAM}" ${server} "${file}" INPUT_FILE "${file}.keys"
     OUTPUT_QUIET RESULT_VARIABLE result TIMEOUT 20)
   if(NOT result EQUAL 0)
     message(FATAL_ERROR "${name}: the example answered ${result}")
@@ -33,19 +36,39 @@ function(show name text keys expected)
   set(file "${FOLDER}/${name}")
   file(WRITE "${file}" "${text}")
   file(WRITE "${file}.keys" "${keys}")
-  execute_process(COMMAND "${PROGRAM}" --show 24x8 "${file}" INPUT_FILE "${file}.keys"
+  execute_process(COMMAND "${PROGRAM}" ${server} --show 24x8 "${file}" INPUT_FILE "${file}.keys"
     OUTPUT_VARIABLE screen RESULT_VARIABLE result TIMEOUT 20)
   if(NOT result EQUAL 0)
     message(FATAL_ERROR "${name}: the example answered ${result}")
   endif()
   # The line of state goes, and the empty rows before it.
   string(REGEX REPLACE "\n+[^\n]*\n$" "" screen "${screen}")
+  # And the ones before the proposals.
+  string(REGEX REPLACE "\n\n+" "\n" screen "${screen}")
   if(NOT screen STREQUAL expected)
     message(FATAL_ERROR "${name}: the screen is\n${screen}\ninstead of\n${expected}")
   endif()
 endfunction()
 
+# The line of state, of 80 columns.
+function(state name text keys expected)
+  set(file "${FOLDER}/${name}")
+  file(WRITE "${file}" "${text}")
+  file(WRITE "${file}.keys" "${keys}")
+  execute_process(COMMAND "${PROGRAM}" ${server} --show 80x5 "${file}" INPUT_FILE "${file}.keys"
+    OUTPUT_VARIABLE screen RESULT_VARIABLE result TIMEOUT 20)
+  if(NOT result EQUAL 0)
+    message(FATAL_ERROR "${name}: the example answered ${result}")
+  endif()
+  string(REGEX MATCH "[^\n]*\n$" last "${screen}")
+  string(STRIP "${last}" last)
+  if(NOT last STREQUAL expected)
+    message(FATAL_ERROR "${name}: the state is\n${last}\ninstead of\n${expected}")
+  endif()
+endfunction()
+
 file(MAKE_DIRECTORY "${FOLDER}")
+if(PART STREQUAL "editing")
 # Typing, a line that goes up, the end of a line, and C: Enter keeps the indentation.
 drive(typing.c "int main(void) {\n    return 0;\n}\n"
   "x${escape}[B${escape}[1;3A${escape}[F;${enter}y${save}${quit}"
@@ -75,3 +98,42 @@ show(open.c "int f(void) {\n    a();\n\n    b();\n}\nint c;" "${escape}[B${escap
 # A click on the arrow, and another one.
 show(click.c "int f(void) {\n    a();\n}\nint c;" "${escape}[<0;7;1M${escape}[<0;7;1m"
   "     1▸int f(void) { ⋯\n     3 }\n     4 int c;")
+elseif(PART STREQUAL "finding")
+# Find takes the word at the cursor, and what is written instead of it moves to the first match. Enter goes on.
+state(find.txt "one two one\nTwo one" "${find}" "Find one   1 of 3   Aa ab .* AB")
+state(find_next.txt "one two one\nTwo one" "${find}two${enter}" "Find two   2 of 2   Aa ab .* AB")
+state(find_back.txt "one two one\nTwo one" "${find}two${escape}[A" "Find two   2 of 2   Aa ab .* AB")
+state(find_case.txt "one two one\nTwo one" "${find}two${escape}c" "Find two   1 of 1   [Aa] ab .* AB")
+state(find_none.txt "one" "${find}two" "Find two   No results   Aa ab .* AB")
+state(find_wrong.txt "one" "${find}${escape}r(" "Find (   Wrong pattern   Aa ab [.*] AB")
+# Escape closes it, with the cursor at the match.
+state(find_close.txt "one two" "${find}two${escape}" "${FOLDER}/find_close.txt    1:8")
+# Replace one, all of them with a pattern, and undo all of it at once.
+drive(replace.txt "a b a b" "${replace}x${tab}b${tab}${enter}${enter}${save}${quit}" "a x a x")
+drive(replace_all.txt "a1 b22\nc333" "${find}${escape}r([a-z])(\\d+)${tab}$2$1${escape}a${save}${quit}" "1a 22b\n333c")
+drive(replace_undo.txt "a1 b22" "${find}${escape}r\\d+${tab}x${escape}a${undo}${save}${quit}" "a1 b22")
+# Every match gets a cursor. Then the keys are of the text again.
+drive(find_all.txt "a b a b" "${find}b${escape}${enter}x${save}${quit}" "a x a x")
+elseif(PART STREQUAL "helping")
+  # The server of `tests/lsp/pretend_server.c`, which always says the same.
+  set(server --server "${SERVER}")
+  # What it says that is wrong goes with the text, and goes away with it.
+  state(help_wrong.txt "a bad b" "${escape}[C${escape}[C" "${FOLDER}/help_wrong.txt    1:3  This is bad")
+  state(help_count.txt "a bad b" "" "${FOLDER}/help_count.txt    1:1  1 problem")
+  state(help_go.txt "a bad b\nc" "${escape}[B${escape}[19~" "${FOLDER}/help_go.txt    1:3  This is bad")
+  state(help_right.txt "a bad b" "${escape}[C${escape}[C${escape}[3~" "${FOLDER}/help_right.txt +  1:3")
+  # The proposals open with the first letter, and the next ones leave the ones that match.
+  show(help_open.txt "x " "${escape}[Fa" "     1 x a\n> f apple\n  k apricot\n  s around")
+  show(help_less.txt "x " "${escape}[Fap${escape}[B" "     1 x ap\n  f apple\n> k apricot")
+  show(help_close.txt "x " "${escape}[Fap${escape}" "     1 x ap")
+  # One goes in with what it needs in another line, all of it one step of undo. A snippet has places.
+  drive(help_accept.txt "x\n" "${escape}[Bapr${enter};${save}${quit}" "use apricot;\nx\napricot;")
+  drive(help_undo.txt "x\n" "${escape}[Bapr${enter}${undo}${save}${quit}" "x\napr")
+  drive(help_snippet.txt "x " "${escape}[Faro${tab}1${tab}2${tab};${save}${quit}" "x around(1, 2);")
+  # Where a name is, and what it is until the next key.
+  state(help_define.txt "abc def\nghi" "${escape}[B${escape}[24~" "${FOLDER}/help_define.txt    1:5")
+  show(help_words.txt "abc" "${escape}h" "     1 abc\n  It is a fruit\n  or a word")
+  show(help_words_gone.txt "abc" "${escape}h${escape}[C" "     1 abc")
+else()
+  message(FATAL_ERROR "There is no part ${PART}")
+endif()

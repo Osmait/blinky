@@ -64,8 +64,9 @@ Under `BLK_UNSTABLE` too.
 - `blk_scan`: the links of a text, its colours, and the letters that look like others or are not seen. `blk_tint_write`
   writes a colour in its three forms.
 - `blk_sticky`: the lines that stay at the top of a view while what they start is under them.
-- `examples/terminal.c` shows wrapped lines, folds and guides, over a view. `examples/window/` is a window with a real
-  font, over gpuzi.
+- `examples/terminal.c` shows wrapped lines, folds and guides, over a view. It finds and replaces, and with clangd, zls,
+  rust-analyzer or gopls it has proposals, what is wrong, and where each name is defined. `examples/window/` is a window
+  with a real font, over gpuzi.
 
 Fixed:
 
