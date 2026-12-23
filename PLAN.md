@@ -429,8 +429,8 @@ On December 23, 2026. A version number comes out when all the phases before it a
 | Phase | State | What it waits for |
 | --- | --- | --- |
 | 1, 2a | Closed | |
-| 2b | Its code is done | The owner opens, edits and saves a file [G2.7] |
-| 3 | Its code is done | A week of use by the owner [G3.3], and five goals of speed that are not met: `docs/benchmarks/phase-3.md` |
+| 2b | Its code is done, and it was used by hand: `docs/by-hand.md` | The owner says if that is enough for G2.7 |
+| 3 | Its code is done, and it was used by hand: `docs/by-hand.md` | The owner says if that is enough for G3.3, and about the five goals of speed that are not met: `docs/benchmarks/phase-3.md` |
 | 4 | **Closed by the owner on December 23, 2026**, with one goal of section 10 not met: tree-sitter takes from 13 to 53 ms at p95 after a key in C, and not 5 | Nothing. tree-sitter is optional, and Monarch is the one by default |
 | 5a, 5b | Their criteria pass | The versions before them |
 | 5c | 91 of 95 methods | The 4 of notebooks |

@@ -76,6 +76,9 @@ drive(typing.c "int main(void) {\n    return 0;\n}\n"
 # A paste of the terminal in a file with CRLF, which stays CRLF.
 drive(paste.txt "ab\r\ncd\r\n" "${select_all}${escape}[200~one\r\ntwo${escape}[201~${save}${quit}"
   "one\r\ntwo")
+# A key that comes in two parts, as the example reads 64 KiB at once.
+string(REPEAT "y" 65534 many)
+drive(parts.txt "" "${many}y${escape}[Dx${save}${quit}" "${many}xy")
 # Undo, and quitting without saving needs two keys.
 drive(undo.txt "a" "b${undo}c${quit}${quit}" "a")
 # Ctrl+D selects the word at the caret, and then its next match: typing replaces both.
@@ -108,8 +111,9 @@ state(find_none.txt "one" "${find}two" "Find two   No results   Aa ab .* AB")
 state(find_wrong.txt "one" "${find}${escape}r(" "Find (   Wrong pattern   Aa ab [.*] AB")
 # Escape closes it, with the cursor at the match.
 state(find_close.txt "one two" "${find}two${escape}" "${FOLDER}/find_close.txt    1:8")
-# Escape and then Alt with a letter come together when the example was busy: they are still two keys.
+# Escape and the next key come together when the example was busy: they are still two keys.
 drive(find_escapes.txt "one two" "${find}two${escape}${escape}fx${save}${quit}" "one x")
+drive(find_escape_save.txt "one two" "x${find}two${escape}${save}${quit}" "xone two")
 # Replace one, all of them with a pattern, and undo all of it at once.
 drive(replace.txt "a b a b" "${replace}x${tab}b${tab}${enter}${enter}${save}${quit}" "a x a x")
 drive(replace_all.txt "a1 b22\nc333" "${find}${escape}r([a-z])(\\d+)${tab}$2$1${escape}a${save}${quit}" "1a 22b\n333c")

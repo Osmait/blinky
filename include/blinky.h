@@ -2676,7 +2676,8 @@ typedef struct blk_signatures_state {
 
 blk_result blk_signatures_state_get(blk_signatures *signatures, blk_signatures_state *state);
 
-// How many there are, and which one is the best. None, or an error of the source, closes them.
+// How many there are, and which one is the best: the first one if `active` is none of them, as LSP
+// says. None, or an error of the source, closes them.
 // BLK_NOTHING_TO_DO if nobody waits for it any more, and then the app forgets those texts.
 blk_result blk_signatures_answer(
     blk_signatures *signatures, uint32_t request, uint32_t count, uint32_t active);
@@ -2746,7 +2747,8 @@ typedef struct blk_suggestions_state {
     uint32_t count;       // The ones that can be seen now. Zero if there are none.
     uint32_t index;       // Of the one that is seen, among those.
     uint32_t id;          // UINT32_MAX without one.
-    uint32_t parts_count; // Zero if it cannot be painted so.
+    uint32_t parts_count; // Zero if it cannot be painted so. A proposal that is seen alone
+                          // (`blk_suggestions_behind`) has parts, and no `count` and no `id`.
     uint32_t reserved;
     const blk_ghost_part *parts; // Until the next call about these suggestions or their document.
 } blk_suggestions_state;

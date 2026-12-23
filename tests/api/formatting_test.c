@@ -135,6 +135,25 @@ static void after_a_paste(void) {
     formatting_close(&self);
 }
 
+// What another cursor takes out above may leave the text without the line where the main one was.
+static void after_a_paste_of_several(void) {
+    static formatting_world self;
+    formatting_open(&self, "a\nb\nc\nd", 7);
+    const blk_selection both[] = {{.anchor = 7, .cursor = 7}, {.anchor = 0, .cursor = 4}};
+    TEST_CHECK(blk_editor_select(self.world.editor, both, 2, NULL) == BLK_OK);
+    run(&self, BLK_DO_PASTE, 0, "x");
+    text_is(&self, "xc\ndx");
+    TEST_CHECK(state_of(&self).request == 0);
+    // Without any text both are one cursor, which is before the place where the main one was.
+    const blk_selection all[] = {{.anchor = 2, .cursor = 5}, {.anchor = 0, .cursor = 2}};
+    TEST_CHECK(blk_editor_select(self.world.editor, all, 2, NULL) == BLK_OK);
+    run(&self, BLK_DO_PASTE, 0, "");
+    text_is(&self, "");
+    const blk_formatting_state state = state_of(&self);
+    TEST_CHECK(state.start == 0 && state.end == 0);
+    formatting_close(&self);
+}
+
 static void what_is_refused(void) {
     static formatting_world self;
     formatting_open(&self, "a", 0);
@@ -161,6 +180,7 @@ int main(void) {
         TEST_CASE(after_a_letter),
         TEST_CASE(what_comes_late),
         TEST_CASE(after_a_paste),
+        TEST_CASE(after_a_paste_of_several),
         TEST_CASE(what_is_refused),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));

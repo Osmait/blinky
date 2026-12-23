@@ -156,7 +156,10 @@ void bk_api_formatting_did(
     const bk_selection now = formatting_look(self);
     const bk_reader reader = bk_document_reader(editor->document);
     const bk_byte place = formatting_byte(&reader, now.place);
-    bk_byte start = is_paste ? formatting_byte(&reader, paste_start) : place;
+    // With several cursors, what the others took out may leave the text without that line.
+    const bool is_start = is_paste &&
+                          paste_start.line.at <= bk_reader_end(&reader).of[BK_SUM_BREAKS];
+    bk_byte start = is_start ? formatting_byte(&reader, paste_start) : place;
     if (start.at > place.at) start = place;
     const bk_formatting_change change = {.typed_last = typed_last,
         .is_paste = is_paste,

@@ -2055,7 +2055,8 @@ static uint64_t key(app *self, const uint8_t *in, uint64_t count, bool is_last) 
     const uint8_t first = in[0];
     if (first == 0x1BU) {
         if (count == 1U && !is_last) return 0;
-        if (count == 1U || in[1] == 0x1BU) { // Another escape starts the next key.
+        // Another escape, or a control key, is the next key. Only Alt+Enter is one of them.
+        if (count == 1U || (in[1] < 0x20U && in[1] != '\r')) {
             key_escape(self);
             return 1;
         }
@@ -2450,8 +2451,10 @@ int main(int count, char **arguments) {
         self.input_count += (uint64_t)got;
         self.message[0] = '\0';
         keys(&self, false);
-        // What is left is a sequence that is not whole, or Escape alone.
-        if (self.input_count > 0 && !(self.is_terminal && keys_wait(30))) keys(&self, true);
+        // What is left is a sequence that is not whole, or Escape alone if no more comes soon. A
+        // paste has an end, however long it takes, and so has a file.
+        const bool may_be_whole = self.input_count > 0 && self.is_terminal && !self.is_pasting;
+        if (may_be_whole && !keys_wait(30)) keys(&self, true);
         if (self.is_terminal) draw(&self);
     }
     if (self.is_shown) {

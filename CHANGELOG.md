@@ -70,6 +70,9 @@ Under `BLK_UNSTABLE` too.
 
 Fixed:
 
+- `blk_folds_get` stopped the program between an edit that leaves a fold with one line and the next steps.
+- `blk_formatting_did` stopped it after a paste with several cursors, and `blk_signatures_answer` with an active signature
+  that is not there.
 - `blk_document_changes` told only the last edit of a command of an editor that makes several, as typing some letters.
   It tells all of them.
 - Undo gave back other selections if the app had changed the line ending after typing.

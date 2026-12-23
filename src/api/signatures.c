@@ -220,7 +220,8 @@ blk_result blk_signatures_answer(
     blk_signatures *signatures, uint32_t request, uint32_t count, uint32_t active) {
     api_signatures *self = signatures_of(signatures);
     if (request == 0) return BLK_INVALID;
-    const bool is_used = bk_signatures_answer(&self->inside, request, count, active);
+    const uint32_t best = active < count ? active : 0;
+    const bool is_used = bk_signatures_answer(&self->inside, request, count, best);
     BK_ASSERT(!is_used || !bk_signatures_is_asked(&self->inside));
     BK_ASSERT(!is_used || self->inside.seen.count == count);
     return is_used ? BLK_OK : BLK_NOTHING_TO_DO;

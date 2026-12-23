@@ -1,0 +1,32 @@
+# Used by hand
+
+G2.7 and G3.3 ask the owner to use the terminal example with real files. On December 23, 2026 the owner asked Claude to do
+it through a terminal that a program drives, with its keyboard and its mouse. This is what was done. It is not a week of use
+by a person: nobody has said yet how it feels.
+
+**Sessions, reading the screen after each step.** C with clangd, Rust with rust-analyzer, Zig with zls, TypeScript, Python and
+Markdown. Typing, brackets, proposals, snippets, several cursors, find and replace, folds, wrapping, the mouse, the wheel, a
+window of 12 columns by 4 rows, a file with CRLF, Chinese and joined emoji, and a C file of 6.4 MB.
+
+**Changes of real repositories, done again by hand.** A script takes a file as it was before a commit, moves with the arrows,
+selects, types and pastes until it is as after the commit, and compares what the example saved. In between it undoes and
+does again, searches, folds everything, uses the mouse and copies. The last round had files that were not used before:
+
+| | |
+| --- | --- |
+| Files, of six repositories | 300 |
+| Equal to the commit | 300 |
+| Changes in them | 1,415: 275 typed letter by letter, 1,098 pasted, the others only removed |
+| Undone and done again | 459 |
+
+**What it found**, each one with a test that failed before:
+
+- The core stopped if the app read its folds between an edit and the next steps.
+- Example: it saved over a file that nobody may write, and put a file in the place of a link.
+- Example: Ctrl+R lost what was searched for.
+- Example: Escape was lost if the next key came with it, and a key that came in two parts was typed as letters. A long paste
+  in a slow terminal could end wrong.
+
+Two fuzzers came out of it, as half of the public functions were in none: `features_fuzz`, with everything of an editor at
+once, and `lists_fuzz`. They found two more places where the core stopped: a formatter after a paste with several
+cursors, and a help of arguments that names one that is not there.

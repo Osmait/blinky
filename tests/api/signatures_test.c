@@ -130,6 +130,20 @@ static void what_the_editor_does(void) {
     signatures_close(&self);
 }
 
+// A server may say that the best one is one that it did not give. For LSP that is the first one.
+static void one_that_is_not_there(void) {
+    static signatures_world self;
+    signatures_open(&self, "go(a)");
+    blk_signatures_ask(self.signatures);
+    TEST_CHECK(blk_signatures_answer(self.signatures, 1, 3, 7) == BLK_OK);
+    TEST_CHECK(state_of(&self).count == 3 && state_of(&self).active == 0);
+    blk_signatures_select(self.signatures, 0);
+    TEST_CHECK(state_of(&self).active == 2);
+    blk_signatures_select(self.signatures, 1);
+    TEST_CHECK(state_of(&self).active == 0);
+    signatures_close(&self);
+}
+
 static void what_is_wrong(void) {
     static signatures_world self;
     signatures_open(&self, "");
@@ -157,6 +171,7 @@ int main(void) {
     static const test_case cases[] = {
         TEST_CASE(what_an_app_does),
         TEST_CASE(what_the_editor_does),
+        TEST_CASE(one_that_is_not_there),
         TEST_CASE(what_is_wrong),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
