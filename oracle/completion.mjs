@@ -156,26 +156,29 @@ function chance(seed, isBig) {
 		model.lineContext = context();
 		if (next(8) === 0 && model.items.length > 0) { model.lineContext = { ...context(), characterCountDelta: model.lineContext.characterCountDelta }; }
 	}
+	const { leadingLineContent, characterCountDelta } = model.lineContext;
+	steps.push([leadingLineContent, characterCountDelta, ...answerOf(model, model.items, items)]);
 	made.length = 0;
-	const line_ = { items: items.map(itemOf), sort, column: asked, graceful: options.filterGraceful, weak, snippets, steps };
-	if (next(3) === 0) { line_.picks = picks(next, model, items); }
-	lines.push(JSON.stringify(line_));
+	const list = { items: items.map(itemOf), sort, column: asked, graceful: options.filterGraceful, weak, snippets, steps };
+	if (isBig || next(3) === 0) { list.picks = picks(next, model, items, isBig); }
+	lines.push(JSON.stringify(list));
 }
 
 // What was accepted, and then which one is selected. The text around the cursor is another one each time.
-function picks(next, model, items) {
-	const mode = next(3), memories = [NoMemory, LRUMemory, PrefixMemory];
+function picks(next, model, items, isBig) {
+	const mode = isBig ? 1 : next(3), memories = [NoMemory, LRUMemory, PrefixMemory];
 	let memory = new memories[mode]();
 	const texts = ['foo', 'f', 'fo', 'getValue(', '    bar ', 'x.', 'a b', '', 'longer than ten letters', 'longer than ten ', '\u3000'];
 	const steps = [];
-	for (let left = 2 + next(12); left > 0; left--) {
+	// More than the 300 that the one of the last ones keeps.
+	for (let left = isBig ? 900 : 2 + next(12); left > 0; left--) {
 		const language = pick(next, ['a', 'a', 'a/b', 'c']), text = pick(next, texts), at = next(4) === 0 ? next(text.length + 1) : text.length;
 		const word = /[a-zA-Z]*$/.exec(text.slice(0, at))[0];
 		const fake = { getLanguageId: () => language, getLineContent: () => text, getWordUntilPosition: () => ({ word }) };
 		const place = { lineNumber: 1, column: at + 1 };
-		const how = next(8);
+		const how = isBig && next(20) > 0 ? 0 : next(8);
 		if (how < 3) {
-			const item = model.items.length > 0 && next(3) !== 0 ? pick(next, model.items) : pick(next, items);
+			const item = !isBig && model.items.length > 0 && next(3) !== 0 ? pick(next, model.items) : pick(next, items);
 			memory.memorize(fake, place, item);
 			steps.push([0, language, word, items.indexOf(item)]);
 		} else if (how < 7) {

@@ -4,8 +4,12 @@
 #include "base/arena.h"
 #include "features/completion_list.h"
 #include "features/completion_model.h"
+#include "features/completion_picks.h"
+#include "features/fuzzy_text.h"
 #include "json.h"
+#include "rules/grammar.h"
 #include "rules/names.h"
+#include "rules/pattern_set.h"
 #include "test.h"
 
 #include <stdalign.h>
@@ -56,6 +60,8 @@ typedef struct replay {
     bk_completion_list list;
     bk_completion_model model;
     uint32_t distances[ITEMS_MAX];
+    bk_completion_picks picks;
+    uint32_t selected; // How many times one was selected that is not the first one.
 } replay;
 
 static void item_add(replay *state, const json *record, uint32_t item, uint32_t id) {
@@ -109,6 +115,92 @@ static bool step_is_same(const replay *state, const json *record, uint32_t step)
     return looked_at == model->from_count;
 }
 
+static bool is_blank(bk_name text, uint32_t at) {
+    static bk_fuzzy_text units;
+    bk_fuzzy_read(&units, text);
+    TEST_CHECK(units.count < BK_FUZZY_LETTERS_MAX);
+    const uint32_t unit = bk_completion_picks_unit(at, units.count);
+    return unit != BK_INDEX_NONE && bk_letter_is_space(units.units[unit]);
+}
+
+static bool saved_are_same(replay *state, const json *record, uint32_t saved, bool has_order) {
+    bk_completion_picks *picks = &state->picks;
+    const uint32_t count = record->nodes[saved].count;
+    if (picks->count != count) return false;
+    for (uint32_t at = 0; at < count; at += 1) {
+        const uint32_t pick = json_item(record, saved, at);
+        const bk_name key = text_of(record, json_item(record, pick, 0));
+        const bk_name insert = text_of(record, json_item(record, pick, 2));
+        bool is_found = false;
+        for (uint32_t index = 0; index < count; index += 1) {
+            if (has_order && index != at) continue;
+            const bk_completion_pick own = bk_completion_picks_at(picks, index);
+            is_found = is_found ||
+                       (own.kind == number_of(record, pick, 1) && own.key.size == key.size &&
+                           memcmp(own.key.text, key.text, key.size) == 0 &&
+                           own.insert.size == insert.size &&
+                           memcmp(own.insert.text, insert.text, insert.size) == 0);
+        }
+        if (!is_found) return false;
+    }
+    // From the file, as an app that starts again.
+    const bk_completion_selection selection = picks->selection;
+    bk_completion_picks_open(picks, BK_COMPLETION_SELECT_FIRST);
+    bk_completion_picks_open(picks, selection);
+    TEST_CHECK(picks->count == 0);
+    for (uint32_t at = 0; at < count; at += 1) {
+        const uint32_t node = json_item(record, saved, at);
+        const bk_completion_pick pick = {.key = text_of(record, json_item(record, node, 0)),
+            .kind = (uint32_t)number_of(record, node, 1),
+            .insert = text_of(record, json_item(record, node, 2))};
+        bk_completion_picks_restore(picks, &pick);
+    }
+    return true;
+}
+
+static uint32_t item_of(const replay *state, uint32_t id) {
+    uint32_t item = 0;
+    while (state->list.items[item].id != id) item += 1;
+    TEST_CHECK(item < state->list.count);
+    return item;
+}
+
+static bool picks_play(replay *state, const json *record) {
+    static const bk_completion_selection selections[] = {BK_COMPLETION_SELECT_FIRST,
+        BK_COMPLETION_SELECT_RECENT, BK_COMPLETION_SELECT_RECENT_BY_PREFIX};
+    const uint32_t picks = json_member(record, 0, "picks");
+    if (picks == JSON_NONE) return true;
+    int64_t mode = 0;
+    TEST_CHECK(json_integer(record, json_member(record, picks, "mode"), &mode));
+    bk_completion_picks_open(&state->picks, BK_COMPLETION_SELECT_FIRST);
+    bk_completion_picks_open(&state->picks, selections[mode]);
+    const uint32_t steps = json_member(record, picks, "steps");
+    const uint32_t used = texts_used;
+    for (uint32_t at = 0; at < record->nodes[steps].count; at += 1) {
+        const uint32_t step = json_item(record, steps, at);
+        const int64_t kind = number_of(record, step, 0);
+        texts_used = used;
+        if (kind == 2) {
+            // By prefix, Monaco saves them in an order that changes each time.
+            if (!saved_are_same(state, record, json_item(record, step, 1), mode == 1)) return false;
+            continue;
+        }
+        bk_completion_pick_place place = {.language = text_of(record, json_item(record, step, 1)),
+            .word = text_of(record, json_item(record, step, kind == 0 ? 2 : 4))};
+        if (kind == 0) {
+            const uint32_t item = item_of(state, (uint32_t)number_of(record, step, 3));
+            bk_completion_picks_add(&state->picks, &place, &state->list, item);
+            continue;
+        }
+        place.is_after_blank = is_blank(
+            text_of(record, json_item(record, step, 2)), (uint32_t)number_of(record, step, 3));
+        const uint32_t selected = bk_completion_picks_select(&state->picks, &place, &state->model);
+        if (selected != number_of(record, step, 5)) return false;
+        state->selected += selected > 0 ? 1U : 0U;
+    }
+    return true;
+}
+
 static uint32_t list_play(replay *state, const json *record, uint32_t *steps_count) {
     const uint32_t items = json_member(record, 0, "items");
     const uint32_t count = record->nodes[items].count;
@@ -151,7 +243,7 @@ static uint32_t list_play(replay *state, const json *record, uint32_t *steps_cou
         *steps_count += 1;
         if (!step_is_same(state, record, step)) return at + 1U;
     }
-    return 0;
+    return picks_play(state, record) ? 0 : UINT32_MAX;
 }
 
 static void as_in_monaco(void) {
@@ -161,6 +253,7 @@ static void as_in_monaco(void) {
     bk_arena arena = bk_arena_open(memory, sizeof(memory));
     state.list = bk_completion_list_create(&arena, ITEMS_MAX, 1U << 20U);
     bk_completion_model_create(&state.model, &arena, &state.list);
+    state.picks = bk_completion_picks_create(&arena, 300, 1U << 16U);
     FILE *file = fopen(file_name, "rb");
     TEST_CHECK(file != NULL);
     uint32_t played = 0;
@@ -178,7 +271,8 @@ static void as_in_monaco(void) {
         wrong += 1;
         if (wrong <= WRONG_SHOWN_MAX) (void)printf("line %u, step %u\n", played, step);
     }
-    (void)printf("%u lists with %u steps, %u wrong\n", played, steps, wrong);
+    (void)printf("%u lists with %u steps, %u wrong; %u times the first one was not selected\n",
+        played, steps, wrong, state.selected);
     TEST_CHECK(fclose(file) == 0);
     TEST_CHECK(played > 0);
     TEST_CHECK(wrong == 0);

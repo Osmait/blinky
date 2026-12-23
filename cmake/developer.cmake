@@ -251,6 +251,7 @@ else()
   blinky_test(completion_order_test tests/features/completion_order_test.c)
   blinky_test(completion_model_test tests/features/completion_model_test.c
     tests/features/completion_model_slow.c)
+  blinky_test(completion_picks_test tests/features/completion_picks_test.c)
   blinky_test(fuzzy_test tests/features/fuzzy_test.c)
   blinky_test(fuzzy_text_test tests/features/fuzzy_text_test.c)
   blinky_test(vertical_test tests/view/vertical_test.c tools/json/json.c tests/text/app.c

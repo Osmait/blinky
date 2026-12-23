@@ -85,6 +85,7 @@ const sources = [_][]const u8{
     "src/features/completion_list.c",
     "src/features/completion_model.c",
     "src/features/completion_order.c",
+    "src/features/completion_picks.c",
     "src/features/completion_text.c",
     "src/features/diff.c",
     "src/features/find.c",
