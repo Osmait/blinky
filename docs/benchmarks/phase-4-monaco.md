@@ -42,8 +42,8 @@ p99 is where a person feels a stop, and there Monaco also pays for collecting it
   and marks of Unicode are of its worker, which is not in `work`. The lines of the scopes above are not in the tables of below: with
   them and two layers of tokens of others, typing takes from 517 / 707 µs (p50 / p99) in a new file to 681 / 1,217 µs in one
   that is wrapped and has 50,000 edits.
-- **Those 1,217 µs are over the 1 ms of G4.2,** which was measured with a new file. Another program was using up to 19% of the
-  computer in this part. It has to be measured again with nobody else.
+- **Those 1,217 µs were over the 1 ms of G4.2,** with another program using up to 19% of the computer. Measured again the same day
+  with the others at 12% at the most, they are 673 / 993 µs: `phase-4-everything.md`.
 - **Monaco was still getting faster** in most rows of keys and small scrolls when its samples began, after the 12 blocks of the
   warm-up. `table.mjs` says in which ones.
 - With its limits, Monaco keeps 5,000 folds of this file and Blinky all of them.

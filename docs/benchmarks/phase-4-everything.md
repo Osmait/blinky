@@ -33,6 +33,21 @@ What changed between the commits: a closing bracket without its pair does not lo
 column of a place after letters of ASCII is counted without looking for graphemes; and if some bracket changed, a frame
 asks for the ones of the screen at once.
 
+## After 50,000 edits
+
+The same key with everything on, at `9c0adac`, in a file that is new or has 50,000 edits. Medians of five rounds, with the
+others using 12% of the computer at the most:
+
+| File | Lines | p50 | p95 | p99 | p99 of each round |
+| --- | --- | --- | --- | --- | --- |
+| New | Wrapped | 522 | 654 | 705 | 705, 696, 989, 706, 701 |
+| 50,000 edits | As they are | 645 | 761 | 943 | 935, 943, 1,101, 932, 945 |
+| 50,000 edits | Wrapped | 673 | 803 | **993** | 991, 1,001, 995, 993, 983 |
+
+So the goal is met there too, by 7 µs. One round in five went over it.
+
+## What still goes over
+
 With 10,000 decorations a key still goes over 1 ms in the worst 1 of 100. The goal does not speak of them, and they are not
 the reason: those are the new lines and the brackets typed in one of the five places. The text is made of words by chance,
 with more brackets that open than brackets that close. So there are often 150 of them open, which is the most that count,

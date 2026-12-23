@@ -728,16 +728,16 @@ set(lint_flags -std=c11 "-I${PROJECT_SOURCE_DIR}/include" "-I${PROJECT_SOURCE_DI
   "-I${PROJECT_SOURCE_DIR}/tools/tidy" "-I${PROJECT_SOURCE_DIR}/tools/json" -D_POSIX_C_SOURCE=200809L
   "-DTEST_UNICODE_FOLDER=\"${unicode_folder}\"" "-DTEST_PARITY_FOLDER=\"${parity_folder}\""
   "-DTEST_SOURCE_FOLDER=\"${PROJECT_SOURCE_DIR}\"")
-# These include what is not in git, so they are only read if it is there.
+# These include the sources of tree-sitter, so they are only read if its module is built.
 set(module_flags -DBLK_TS_NAMES "-I${PROJECT_SOURCE_DIR}/modules" -include
   "${PROJECT_SOURCE_DIR}/modules/treesitter/names.h" "-DBLK_TS_LANGUAGE=c"
   "-DTEST_QUERIES_FOLDER=\"${PROJECT_SOURCE_DIR}/modules/treesitter/queries\""
-  -isystem "${BLK_TREE_SITTER_FOLDER}/exact/lib/include"
-  -isystem "${BLK_TREE_SITTER_FOLDER}/exact/lib/src")
+  -isystem "${tree_sitter_folder}/exact/lib/include"
+  -isystem "${tree_sitter_folder}/exact/lib/src")
 foreach(file IN LISTS formatted)
   file(RELATIVE_PATH path "${PROJECT_SOURCE_DIR}" "${file}")
   if(path MATCHES "^((modules|tests)/treesitter/.*|bench/treesitter)\\.c$")
-    if(BLK_TREE_SITTER_FOLDER)
+    if(BLK_TREE_SITTER)
       add_test(NAME "lint ${path}" COMMAND ${CLANG_TIDY} --quiet "${file}" --
         ${lint_flags} ${module_flags})
     endif()

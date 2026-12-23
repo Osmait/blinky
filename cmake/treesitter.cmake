@@ -1,11 +1,8 @@
-# The module `blinky_treesitter`. The sources of tree-sitter and of its grammars are not in git yet:
-# `docs/budgets/tree-sitter.md` says why. BLK_TREE_SITTER_FOLDER has one folder for each, with its
-# `src`, and `exact`, which is tree-sitter 0.27.0 with `modules/treesitter/private.patch`.
+# The module `blinky_treesitter`. `treesitter_sources.cmake` left in `tree_sitter_folder` one folder
+# for each grammar, with its `src`, and `exact`, which is tree-sitter 0.27.0 with
+# `modules/treesitter/private.patch`.
 set(module "${PROJECT_SOURCE_DIR}/modules/treesitter")
-set(runtime "${BLK_TREE_SITTER_FOLDER}/exact/lib")
-if(NOT EXISTS "${runtime}/src/lib.c")
-  message(FATAL_ERROR "BLK_TREE_SITTER_FOLDER has no exact/lib/src/lib.c: ${BLK_TREE_SITTER_FOLDER}")
-endif()
+set(runtime "${tree_sitter_folder}/exact/lib")
 
 # Code of others: without our warnings, and with the names and the memory that `config.h` gives.
 function(blinky_foreign_library name)
@@ -39,9 +36,9 @@ target_link_libraries(blinky_tree_sitter INTERFACE $<LINK_ONLY:blinky_treesitter
 
 # Each grammar is a library, so that an app only has the ones that it uses.
 foreach(language IN ITEMS c cpp go javascript json python rust tsx typescript zig)
-  set(folder "${BLK_TREE_SITTER_FOLDER}/${language}")
+  set(folder "${tree_sitter_folder}/${language}")
   if(language MATCHES "^(tsx|typescript)$")
-    set(folder "${BLK_TREE_SITTER_FOLDER}/typescript/${language}")
+    set(folder "${tree_sitter_folder}/typescript/${language}")
   endif()
   set(sources "${folder}/src/parser.c")
   if(EXISTS "${folder}/src/scanner.c")

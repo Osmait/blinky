@@ -9,7 +9,7 @@ option(BLK_WARNINGS_AS_ERRORS "Stop at any warning. Only for the compilers of ou
 option(BLK_DEVELOPER "Build the tests and the tools" ${PROJECT_IS_TOP_LEVEL})
 option(BLK_LINT "Run clang-tidy on every file, and check the format and the rules" OFF)
 set(BLK_SANITIZERS "" CACHE STRING "For example, address,undefined")
-set(BLK_TREE_SITTER_FOLDER "" CACHE PATH "The sources of tree-sitter, to build its module")
+option(BLK_TREE_SITTER "Build the module of tree-sitter and its grammars" OFF)
 
 set(CMAKE_C_STANDARD 11)
 set(CMAKE_C_STANDARD_REQUIRED ON)
@@ -18,6 +18,9 @@ set(CMAKE_C_VISIBILITY_PRESET hidden)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
 include(cmake/warnings.cmake)
+if(BLK_TREE_SITTER)
+  include(cmake/treesitter_sources.cmake)
+endif()
 if(BLK_SANITIZERS)
   add_compile_options(-fsanitize=${BLK_SANITIZERS} -fno-sanitize-recover=all
     -fno-omit-frame-pointer)
@@ -312,6 +315,6 @@ if(BLK_DEVELOPER)
   include(cmake/lsp.cmake)
 endif()
 
-if(BLK_TREE_SITTER_FOLDER)
+if(BLK_TREE_SITTER)
   include(cmake/treesitter.cmake)
 endif()

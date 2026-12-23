@@ -65,7 +65,6 @@ thread in 5 ms p95 at 1 MiB. `edited` takes less than 5 µs. Nothing of it runs 
 
 ## Still open
 
-- **Where the sources of tree-sitter live.** Unpacked, the runtime and nine grammars have some 62 MB, and 3.4 MB in gzip.
-  Until the owner decides, they are not in git: `BLK_TREE_SITTER_FOLDER` says where they are, and without it the module is
-  not built.
+- **The goal is not met in C**: 13 to 53 ms with real code, in `docs/benchmarks/phase-4-tree-sitter.md`. The original of
+  tree-sitter takes the same.
 - HTML and Markdown, whose grammars are not on this computer.

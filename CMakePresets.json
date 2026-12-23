@@ -7,7 +7,11 @@
       "hidden": true,
       "generator": "Ninja",
       "binaryDir": "${sourceDir}/build/${presetName}",
-      "cacheVariables": { "BLK_WARNINGS_AS_ERRORS": "ON", "BLK_DEVELOPER": "ON" }
+      "cacheVariables": {
+        "BLK_WARNINGS_AS_ERRORS": "ON",
+        "BLK_DEVELOPER": "ON",
+        "BLK_TREE_SITTER": "ON"
+      }
     },
     {
       "name": "check",
@@ -30,7 +34,7 @@
       "name": "gcc32",
       "description": "The tests in 32 bits, where a size does not fit in a pointer",
       "inherits": "gcc",
-      "cacheVariables": { "CMAKE_C_FLAGS": "-m32" }
+      "cacheVariables": { "CMAKE_C_FLAGS": "-m32", "BLK_TREE_SITTER": "OFF" }
     },
     {
       "name": "msan",
@@ -67,7 +71,7 @@
       "description": "32 bits and no libc",
       "inherits": "base",
       "toolchainFile": "${sourceDir}/cmake/wasm32.cmake",
-      "cacheVariables": { "CMAKE_BUILD_TYPE": "MinSizeRel" }
+      "cacheVariables": { "CMAKE_BUILD_TYPE": "MinSizeRel", "BLK_TREE_SITTER": "OFF" }
     }
   ],
   "buildPresets": [

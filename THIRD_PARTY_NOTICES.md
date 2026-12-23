@@ -17,6 +17,7 @@ Everything here that others made, with its version and its license. Nothing ente
 | The fixtures of VS Code about the difference of two texts, with what they expect, and lines of them | `parity/recorded/diff.jsonl` | the commit below | MIT |
 | What the tests of VS Code about suggestions do and expect | `parity/recorded/fuzzy.jsonl`, `parity/recorded/completion.jsonl`, `parity/recorded/completion-near.jsonl` | the commit below | MIT |
 | The queries of colours of the grammars of tree-sitter, joined and in another order | `modules/treesitter/queries/` | the ones that its `NOTICE` says | MIT, in `modules/treesitter/queries/NOTICE` |
+| tree-sitter, and its grammars of C, C++, Go, JavaScript, JSON, Python, Rust, TypeScript and Zig | `modules/treesitter/sources/` | the ones that its `README.md` says | MIT, in the `LICENSE` of each package |
 | Lines of tree-sitter around the ones that we change | `modules/treesitter/private.patch` | 0.27.0 | MIT, in the same file |
 | The logarithm of FDLIBM | `table_logarithm` in `src/features/diff_table.c` | 5.3 | The notice below |
 | The letters that look like one of ASCII in each language, and the ones that are not seen, as VS Code has them | `src/language/lookalike_tables.h` | the commit below | MIT |

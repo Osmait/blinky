@@ -55,6 +55,34 @@ The texts go always with `\n`. If the file has `\r\n`, the server does not know,
 An answer has the number and the version of its document, and says if the text is another one now. As in Monaco, what is old
 is of no use, but for the colours, the proposals and the problems: the core moves them or checks them.
 
+## Notebooks
+
+A sketch: the 4 methods are not done yet. A notebook is an address, a type as `jupyter-notebook`, and a list of cells in
+order. Each cell is a document as any other one, with its number, so every question about its text works as it does today.
+What a document has besides is its notebook, its place in it, and its kind: text to read or code.
+
+| Part | Bytes |
+| --- | --- |
+| A notebook | 2.2 KiB for each one of 16: 2 KiB are its address |
+| Its cells | Nothing: they are documents, and count as such |
+| Which notebooks a server wants | 8 KiB for each one of 4: what it says at the start, and what it registers later |
+
+| What the app does | What the server gets |
+| --- | --- |
+| Opens a notebook with its cells | `didOpen`, with the texts of all of them |
+| Puts, takes out or moves cells | `didChange`, with where, how many, and the texts of the new ones |
+| Writes in a cell | `didChange`, with the same ranges as a document |
+| Saves, closes | `didSave`, `didClose` |
+
+- **A server chooses** by the type and the address of a notebook, and by the language of a cell. A cell that it does not
+  want is not sent, and the places that it gets do not count it.
+- **A server that knows nothing of notebooks** gets each cell as a document of its own, as the protocol says.
+- **Without room for a change**, the notebook is marked and nobody asks about its cells. Once there is, it is closed and
+  opened again, whole.
+- **A choice that does not fit** in its room is refused if it is registered later. At the start, it counts as none.
+- The model for its test is a server that keeps its own list of cells and texts from what it is told. After each step, with
+  any order of commands, both lists are the same.
+
 ## What was found with real servers
 
 - The length of a message has to be its digits and nothing else. With zeros in front clangd reads another number and never

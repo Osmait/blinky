@@ -53,7 +53,7 @@ Under `BLK_UNSTABLE` too.
   what each layer gave.
 - `blinky_treesitter`, a module apart: the colours of tree-sitter, for ten languages, over the ones of Monarch. A tree lives
   in a block of memory of a fixed size. When it does not fit, or a check inside of tree-sitter fails, only that block is
-  dropped. The sources of tree-sitter are not in the repository, and `BLK_TREE_SITTER_FOLDER` says where they are.
+  dropped. `BLK_TREE_SITTER` builds it. The sources of tree-sitter are compressed in the repository, so nothing is downloaded.
 - `blinky_lsp`, a library of its own with `blinky_lsp.h`: a client of language servers. It keeps the text of each document
   equal in the server, asks with places of the text, and reads the answers as what the core takes. The app starts the
   server and moves its bytes. `blk_lsp_selector_score` and `blk_lsp_pattern_has` say which documents and files a server wants.

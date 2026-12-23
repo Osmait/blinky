@@ -24,7 +24,8 @@ The model is libghostty-vt.
 - **Not in the core:** drawing, fonts, windows, threads, timers, processes, files and network.
 
 **Out of scope until 1.0:** bidirectional layout, collaborative editing, files larger than memory, and the
-AI edit suggestions of Monaco beyond plain ghost text.
+AI edit suggestions of Monaco beyond plain ghost text. On December 23, 2026 the owner confirmed these
+four for when the core is solid: `docs/FUTURE.md` has them.
 
 ## 2. What changes from the research
 
@@ -319,9 +320,9 @@ leaves version 1.0 with the approval of the owner.
 | Decoration | Semantic tokens with deltas, hints, code lens, colours, links, folds, inline values |
 | Protocol | Cancelling, progress, dynamic registration, messages, settings, files and folders |
 
-Launching and stopping the server is work of the app. **Proposed for after 1.0:** the 4 methods of notebooks,
-pending the approval of the owner (O9). In libeditor, the hierarchies, code lens, asking for diagnostics and
-dynamic registration do not exist, so there is no design to start from.
+Launching and stopping the server is work of the app. The 4 methods of notebooks are in 1.0 too: on December
+23, 2026 the owner chose to leave none of the 95 for later (O9). In libeditor, the hierarchies, code lens,
+asking for diagnostics and dynamic registration do not exist, so there is no design to start from.
 
 ## 7. Phase 0: experiments
 
@@ -419,7 +420,21 @@ with an example to play with. Before each one, its sketch is written [T21]. T1 t
 | **6 · gpuzi → 0.9** | `gpuzi-code`: keyboard, mouse, selection, IME, completion, hover, find | The owner edits this project with it for a week [G6.1]; ≤ 1 ms p99 of CPU in the core per frame [G6.2] |
 | **7 · Vim and atomis → 0.10** | `vim` module; `atomis-native` moves from libeditor | The 22,376 Vim cases pass, with known exceptions listed [G7.1]; the 196 checks of `atomis-native` pass [G7.2]; two weeks of real use with the new core, and libeditor one option away [G7.3] |
 | **8 · 1.0** | The rest of the 83 grammars, WASM package, documentation, stable API | The inventory is complete: no row is missing or pending [G8.1]; two versions in a row without breaking the API [G8.2]; two real apps in use [G8.3]; **100% of what was promised for 1.0 passes its tests** [G8.4] |
-| **9 · After 1.0** | What was left for later, with the rest of the AI suggestions of Monaco | Complete parity: no row says *after 1.0* [G9.1] |
+| **9 · After 1.0** | The four features of `docs/FUTURE.md`, with the rest of the AI suggestions of Monaco | Complete parity: no row says *after 1.0* [G9.1] |
+
+### Where each phase is
+
+On December 23, 2026. A version number comes out when all the phases before it are closed.
+
+| Phase | State | What it waits for |
+| --- | --- | --- |
+| 1, 2a | Closed | |
+| 2b | Its code is done | The owner opens, edits and saves a file [G2.7] |
+| 3 | Its code is done | A week of use by the owner [G3.3], and five goals of speed that are not met: `docs/benchmarks/phase-3.md` |
+| 4 | **Closed by the owner on December 23, 2026**, with one goal of section 10 not met: tree-sitter takes from 13 to 53 ms at p95 after a key in C, and not 5 | Nothing. tree-sitter is optional, and Monarch is the one by default |
+| 5a, 5b | Their criteria pass | The versions before them |
+| 5c | 91 of 95 methods | The 4 of notebooks |
+| 6, 7, 8 | Not started | Phase 6 needs gpuzi, and phase 7 needs phase 6 |
 
 ### What gpuzi needs first
 
@@ -482,7 +497,7 @@ time is explained in writing.
 | Key with every feature on, 52,000 lines | Not measured | ≤ 1 ms p99 |
 | Features in large files | Not measured | All of them up to 100 MiB with Monarch. tree-sitter only up to the size that E7 sets |
 | Work left for later, in the thread of the app | Not measured | The number of steps by default takes ≤ 500 µs per frame |
-| tree-sitter up to date after a key in C, in another thread | 3.4 ms p95 at 1 MiB | ≤ 5 ms p95 at 1 MiB |
+| tree-sitter up to date after a key in C, in another thread | 3.4 ms p95 at 1 MiB | ≤ 5 ms p95 at 1 MiB. **Not met:** 13 to 53 ms with real code, and the owner closed phase 4 so |
 | Monarch in a line of up to 1,000 letters | Does not apply | ≤ 100 µs p99 |
 | Monarch in a whole file of 100 MiB | Does not apply | ≤ 10 s, in steps |
 
@@ -571,7 +586,9 @@ After phase 0:
 | O6 | Replacing Monaco in the web version of atomis | Not before 1.0; decide with the WASM package of phase 8 | Phase 8 |
 | O7 | What happens to libeditor | Decide after G7.3, with the experience of real use | End of phase 7 |
 | O8 | How much faster than Monaco | **Decided on December 22, 2026: 2× at p99 in opening, a key and scroll**, in the file of 52,000 lines, and no scenario slower. Monaco was not measured yet | Done |
-| O9 | Notebooks of LSP after 1.0 | Yes: none of the planned apps has them | Phase 5 |
+| O9 | Notebooks of LSP after 1.0 | **Decided on December 23, 2026: no, they are done in phase 5c.** The proposal was to wait, because none of the planned apps has them | Done |
+| O12 | Where the sources of tree-sitter live | **Decided on December 23, 2026: compressed, in this repository**, so that it builds without downloading anything | Done |
+| O13 | What waits until after 1.0 | **Decided on December 23, 2026:** only the four features of `docs/FUTURE.md`. Everything else is done before, and 1.0 comes out when the owner trusts it after using it | Done |
 | O10 | What to do if 1.5× the text is not enough | Only if E2 fails in that. The 1.5× is a proposal without a measurement behind | After E2 |
 
 ## 14. What nobody has checked

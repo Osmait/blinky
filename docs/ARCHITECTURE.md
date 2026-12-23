@@ -25,7 +25,7 @@ does that with the projection and the tokens (D15).
 
 `modules/` has what an app may leave out, each one a library with its own header in `include/`. A module uses
 `blinky.h` as an app does. `treesitter` has finer colours for small files (`docs/budgets/tree-sitter.md`), and is
-built only if `BLK_TREE_SITTER_FOLDER` says where its sources are. `lsp` speaks with a language server
+built with `BLK_TREE_SITTER`, from the sources that are compressed in `modules/treesitter/sources`. `lsp` speaks with a language server
 (`docs/budgets/lsp.md`).
 
 ## A module
