@@ -41,6 +41,7 @@ JavaScript: it reads what is written in that language.
 | `view-sessions.mjs` | Writes `parity/recorded/view-sessions.jsonl`: where the cursors go in random sessions with wrapping, hidden lines and hints |
 | `brackets.mjs` | Writes `parity/recorded/brackets.jsonl`: which brackets a text has, their pairs, levels and guides, and the commands about them, in the tests of Monaco and in random sessions of edits |
 | `given.mjs` | Writes `parity/recorded/given.jsonl`: semantic tokens through edits and answers made by chance, in the store of Monaco, and the colours of a line with them |
+| `headings.mjs` | Writes `parity/recorded/headings.jsonl`: the headings that Monaco finds in texts made by chance |
 | `written.mjs` | Writes `parity/recorded/written.jsonl`: the addresses, the colours and the letters that look like others that Monaco finds in texts made by chance, and how it writes a colour |
 | `lookalikes.mjs` | Writes `src/language/lookalike_tables.h` from the data of Monaco |
 | `folds.mjs` | Writes `parity/recorded/folds.jsonl`: what folds, which lines are hidden and where the guides are, in random sessions of edits, commands, clicks and options with the editor of Monaco |

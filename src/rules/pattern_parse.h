@@ -126,3 +126,6 @@ uint16_t bk_pattern_fail(bk_pattern_workshop *shop, bk_pattern_error error);
 /// there is an error.
 uint16_t bk_pattern_parse(
     bk_pattern_workshop *shop, const uint8_t *source, uint32_t source_bytes, uint32_t flags);
+
+/// The number of a group of the last pattern by its name, or zero if there is none.
+uint32_t bk_pattern_group_named(const bk_pattern_workshop *shop, const char *name);

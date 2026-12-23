@@ -24,6 +24,8 @@ Under `BLK_UNSTABLE` too.
 - `blk_folds`: the folds of an editor, from the indentation and the marks of its language or from the ranges of a language
   server, with every command of Monaco. The view hides the lines, and an app may save what is folded. They need a
   `blk_document_indents`, which the editors of a document share. The app gives both of them some steps when it is idle.
+- `blk_headings`: the regions and the marks of a text, as `// MARK: Tests`, to write them over a small picture of it.
+- `blk_editor_block`: what a double click selects just inside of a bracket or a quote.
 - `blk_view_guides`: the lines that go down the indentation and from a bracket to its pair, for some rows of a view.
 - `blk_completion`: the proposals of an editor, with when to ask for them, which ones match and in what order, which one
   is selected and what accepting it does, all as Monaco. The app asks its language servers and paints the list. Whatever

@@ -920,3 +920,18 @@ uint16_t bk_pattern_parse(
     shop->root = root;
     return root;
 }
+
+uint32_t bk_pattern_group_named(const bk_pattern_workshop *shop, const char *name) {
+    BK_ASSERT(shop->error == BK_PATTERN_GOOD);
+    BK_ASSERT(shop->groups <= BK_PATTERN_GROUPS_MAX);
+    for (uint32_t group = 1; group < shop->groups; group += 1) {
+        const bk_pattern_name *own = &shop->names[group];
+        uint32_t at = 0;
+        while (
+            at < own->size && name[at] != 0 && shop->source[own->start + at] == (uint8_t)name[at]) {
+            at += 1;
+        }
+        if (at == own->size && at > 0 && name[at] == 0) return group;
+    }
+    return 0;
+}

@@ -12,6 +12,9 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+// Whether a pattern names a line break. `\W` may be one, and Monaco counts it, but not `\s`.
+bool bk_find_has_breaks(const uint8_t *source, uint32_t source_bytes);
+
 /// Compiles what somebody wrote, as Monaco reads it: if it names a line break it goes over the
 /// whole text, and if not, over each line apart. The result is of the workshop until it is copied.
 /// `BK_PATTERN_WRONG` if it is empty.

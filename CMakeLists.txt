@@ -47,12 +47,14 @@ set(blinky_sources
   src/api/indents.c
   src/api/view_items.c
   src/api/echoes.c
+  src/api/headings.c
   src/api/growing.c
   src/api/scan.c
   src/api/sticky.c
   src/base/arena.c
   src/base/assert.c
   src/base/bytes.c
+  src/base/direction.c
   src/base/fold.c
   src/base/letter_case.c
   src/base/grapheme.c
@@ -114,6 +116,7 @@ set(blinky_sources
   src/language/bracket_find.c
   src/language/bracket_guides.c
   src/language/bracket_match.c
+  src/language/block_at.c
   src/features/completion.c
   src/features/completion_accept.c
   src/features/completion_list.c
@@ -130,6 +133,7 @@ set(blinky_sources
   src/features/find.c
   src/features/finding.c
   src/features/finding_seed.c
+  src/features/headings.c
   src/features/matches.c
   src/features/query.c
   src/features/replace.c

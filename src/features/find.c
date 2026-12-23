@@ -20,8 +20,7 @@
 // The same limit as the colours have for a line.
 #define LINE_STEPS_MAX 2000000U
 
-// Whether a pattern names a line break. `\W` may be one, and Monaco counts it, but not `\s`.
-static bool source_has_breaks(const uint8_t *source, uint32_t source_bytes) {
+bool bk_find_has_breaks(const uint8_t *source, uint32_t source_bytes) {
     BK_ASSERT(source != NULL);
     BK_ASSERT(source_bytes > 0);
     for (uint32_t at = 0; at < source_bytes; at += 1) {
@@ -41,7 +40,7 @@ bk_pattern_error bk_find_compile(bk_pattern_workshop *shop, const uint8_t *sourc
     if (source_bytes == 0) return BK_PATTERN_WRONG;
     uint32_t flags = BK_PATTERN_UNICODE;
     if (ignores_case) flags |= BK_PATTERN_IGNORES_CASE;
-    const bool has_breaks = source_has_breaks(source, source_bytes);
+    const bool has_breaks = bk_find_has_breaks(source, source_bytes);
     flags |= has_breaks ? BK_PATTERN_LINES : BK_PATTERN_LINE_BY_LINE;
     const bk_pattern_error error = bk_pattern_compile(shop, source, source_bytes, flags, made);
     if (error != BK_PATTERN_GOOD) return error;

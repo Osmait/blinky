@@ -41,6 +41,7 @@ const folders = [
 	[/^editor\/test\/browser\/controller\/(textAreaState|textAreaInput|clipboardUtils|mouseTarget|nativeEditContextUtils)/, 'app'],
 	[/^editor\/test\/browser\/(commands|controller)/, '2b'],
 	[/^editor\/test\/browser\/(config|viewModel)/, '3'],
+	[/^editor\/test\/browser\/view\/viewController/, '4'], // What a double click selects.
 	[/^editor\/(test\/browser|standalone)/, 'app'],
 ];
 const features = { // The table of section 6 of PLAN.md.
@@ -312,6 +313,8 @@ const byName = [
 	['modes/linkComputer.test.ts', /./, '4', 'ported', 'By hand in tests/language/addresses_test.c'],
 	['services/unicodeTextModelHighlighter.test.ts', /./, '4', 'ported', 'By hand in tests/language/lookalikes_test.c'],
 	['smartSelect.test.ts', /./, '4', 'ported', 'By hand in tests/language/grow_ranges_test.c'],
+	['view/viewController.test.ts', /./, '4', 'ported', 'By hand in tests/language/block_at_test.c'],
+	['services/findSectionHeaders.test.ts', /./, '4', 'ported', 'By hand in tests/features/headings_test.c'],
 	['stickyScroll.test.ts', /#350683/, 'app'], // The app asks its servers for the symbols
 	['stickyScroll.test.ts', /./, '4', 'ported', 'By hand in tests/view/sticky_test.c'],
 
@@ -323,7 +326,17 @@ const byName = [
 	['semanticTokens/test/browser/documentSemanticTokens.test.ts', /#322571|without a previous result/, '4', 'own', 'The app asks again if a change is not of the answer before: server_tokens_test'],
 	// When to ask, and whom: with the sessions of the LSP.
 	['semanticTokens/test/browser/documentSemanticTokens.test.ts', /^theme|through a theme/, 'app'],
-	['semanticTokens/test/browser', /./, '5c'],
+	['semanticTokens/test/browser/documentSemanticTokens.test.ts', /./, '5c'],
+	['semanticTokens/test/browser/getSemanticTokens.test.ts', /./, '5c'],
+	['semanticTokens/test/browser/viewportSemanticTokens.test.ts', /./, '5c'],
+	['model/model.modes.test.ts', /^model /, '4', 'ported', 'By hand in tests/edit/colours_test.c'],
+	['model/model.modes.test.ts', /./, '4', 'own', 'Its language keeps each line in the state, and a grammar cannot: colours_test has a comment instead'],
+	['model/tokenStore.test.ts', /./, '4', 'own', 'A tree of Monaco for the colours of tree-sitter. Here they go in a view as the ones of a server: given_tokens_test'],
+	['model/textModelTokens.test.ts', /./, '4', 'own', 'A list of ranges of Monaco. Here a number says up to where the colours are right: colours_test has a model'],
+	['model/model.line.test.ts', /^getIndentLevel/, '4', 'ported', 'By hand in tests/language/indents_test.c'],
+	['model/model.line.test.ts', /./, '4', 'own', 'No line keeps its tokens: they are made again from the state before it, so no edit moves them'],
+	['model/textModelWithTokens.test.ts', /#122:/, '4', 'own', 'The tokens of a line are a plain list, and never empty. A text gets another language in api_document_colours_test'],
+	['model/textModelWithTokens.test.ts', /#63822/, '4', 'own', 'Each token says its language: colours_test and monarch_replay'],
 	['model/tokensStore.test.ts', /nullLanguage/, '4', 'own', 'The language of a word does not come from its semantic tokens'],
 	['model/tokensStore.test.ts', /backward endOffsets/, '4', 'own', 'No token is over another one: given_tokens_test has a model'],
 	['model/tokensStore.test.ts', /./, '4', 'ported', 'By hand in tests/language/given_tokens_test.c, and given_replay'],
@@ -436,6 +449,7 @@ const done = {
 	colorPicker: ['src/language/tints.h', 'tints_test, tint_forms_test, tint_write_test, api_scan_test, written_replay'],
 	links: ['src/language/addresses.h', 'addresses_test, api_scan_test, written_replay'],
 	semanticTokens: ['src/language/server_tokens.h', 'server_tokens_test, given_tokens_test, given_replay, api_given_test'],
+	sectionHeaders: ['src/features/headings.h', 'headings_test, api_headings_test, headings_replay'],
 	smartSelect: ['src/language/grow.h', 'grow_ranges_test, grow_test, api_growing_test'],
 	stickyScroll: ['src/view/sticky.h', 'sticky_test, api_sticky_test'],
 	unicodeHighlighter: ['src/language/lookalikes.h', 'lookalikes_test, api_scan_test, written_replay'],
@@ -497,6 +511,7 @@ for (const name of ['occurrencesHighlight', 'selectionHighlight', 'selectionHigh
 	optionDone[name] = ['src/features/echoes.h', 'echoes_test, api_echoes_test'];
 }
 optionDone.links = ['src/language/addresses.h', 'addresses_test, api_scan_test'];
+optionDone.doubleClickSelectsBlock = ['src/language/block_at.h', 'block_at_test'];
 optionDone.smartSelect = ['src/language/grow.h', 'grow_test, api_growing_test'];
 optionDone.stickyScroll = ['src/view/sticky.h', 'sticky_test, api_sticky_test'];
 optionDone.unicodeHighlighting = ['src/language/lookalikes.h', 'lookalikes_test, api_scan_test'];

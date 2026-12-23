@@ -46,6 +46,29 @@ static void the_pairs_of_a_text(void) {
     brackets_world_close(&self);
 }
 
+static void what_a_double_click_selects(void) {
+    static brackets_world self;
+    self = (brackets_world){.brackets = NULL};
+    brackets_world_open(&self, "f(a, 'b c');");
+    blk_editor *editor = self.world.editor;
+    blk_range block = {.start = 0};
+    TEST_CHECK(blk_editor_block(editor, 2, &block) == BLK_OK);
+    TEST_CHECK(block.start == 2 && block.end == 10);
+    block = (blk_range){.start = 0};
+    TEST_CHECK(blk_editor_block(editor, 10, &block) == BLK_OK);
+    TEST_CHECK(block.start == 2 && block.end == 10);
+    TEST_CHECK(blk_editor_block(editor, 6, &block) == BLK_OK);
+    TEST_CHECK(block.start == 6 && block.end == 9);
+    TEST_CHECK(blk_editor_block(editor, 3, &block) == BLK_NOTHING_TO_DO);
+    TEST_CHECK(block.start == 6 && block.end == 9);
+    TEST_CHECK(blk_editor_block(editor, 13, &block) == BLK_INVALID);
+    // Without brackets there are still strings.
+    TEST_CHECK(blk_editor_brackets_set(editor, NULL) == BLK_OK);
+    TEST_CHECK(blk_editor_block(editor, 2, &block) == BLK_NOTHING_TO_DO);
+    TEST_CHECK(blk_editor_block(editor, 9, &block) == BLK_OK);
+    brackets_world_close(&self);
+}
+
 static void what_is_known(void) {
     static brackets_world self;
     self = (brackets_world){.brackets = NULL};
@@ -151,6 +174,7 @@ static void the_commands(void) {
 int main(void) {
     static const test_case cases[] = {
         TEST_CASE(the_pairs_of_a_text),
+        TEST_CASE(what_a_double_click_selects),
         TEST_CASE(what_is_known),
         TEST_CASE(wrong_options),
         TEST_CASE(no_memory_for_them),

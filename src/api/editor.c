@@ -24,6 +24,7 @@
 #include "edit/tokens.h"
 #include "edit/word_at.h"
 #include "features/completion_session.h"
+#include "language/block_at.h"
 #include "language/bracket_match.h"
 #include "language/bracket_pairs.h"
 #include "language/grow.h"
@@ -603,6 +604,21 @@ blk_result blk_editor_word(blk_editor *editor, uint64_t place, blk_range *word) 
     BK_ASSERT(found.start < found.end);
     const uint64_t line = place - spot.column;
     *word = (blk_range){.start = line + found.start, .end = line + found.end};
+    return BLK_OK;
+}
+
+blk_result blk_editor_block(blk_editor *editor, uint64_t place, blk_range *block) {
+    api_editor *self = api_of(editor);
+    BK_ASSERT(block != NULL);
+    const bk_reader reader = bk_document_reader(self->editor.document);
+    bk_spot spot = {.line = {0}, .column = 0};
+    if (!spot_of(&reader, place, &spot)) return BLK_INVALID;
+    bk_inside found = {.start = 0};
+    if (!bk_block_at(&self->editor, bk_api_editor_brackets(editor), spot, &found)) {
+        return BLK_NOTHING_TO_DO;
+    }
+    BK_ASSERT(found.start <= found.end);
+    *block = (blk_range){.start = found.start, .end = found.end};
     return BLK_OK;
 }
 

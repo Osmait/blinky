@@ -71,6 +71,24 @@ static void test_each_line_is_as_deep_as_its_blanks(void) {
     TEST_CHECK(bk_document_destroy(document) == BK_OK);
 }
 
+// `getIndentLevel` of `model.line.test.ts`. A line without letters is -1 there and blank here.
+static void test_lines_are_as_deep_as_in_monaco(void) {
+    static const char text[] = "\n \n   \t\nHello\n Hello\n   Hello\n\tHello\n \tHello\n  \tHello\n"
+                               "   \tHello\n    \tHello\n     \tHello\n\t Hello\n\t \tHello";
+    static const uint32_t depths[] = {0, 1, 3, 4, 4, 4, 4, 8, 8, 5, 8};
+    app_memory memory = {.allocations = 0};
+    bk_document *document = app_document(&memory, text, 4096);
+    bk_indents indents = indents_open();
+    const bk_indents_rules rules = {.tab_size = 4};
+    TEST_CHECK(bk_indents_attach(&indents, document, &rules) == BK_OK);
+    for (uint32_t line = 0; line < 3U; line += 1) head_check(&indents, line, BK_HEAD_BLANK, 0);
+    for (uint32_t index = 0; index < sizeof(depths) / sizeof(depths[0]); index += 1) {
+        head_check(&indents, 3U + index, BK_HEAD_TEXT, depths[index]);
+    }
+    bk_indents_detach(&indents);
+    TEST_CHECK(bk_document_destroy(document) == BK_OK);
+}
+
 static void test_a_letter_after_the_blanks_changes_nothing(void) {
     app_memory memory = {.allocations = 0};
     bk_document *document = app_document(&memory, "a\n  b\n", 4096);
@@ -186,6 +204,7 @@ static void test_any_edits_leave_what_the_text_says(void) {
 int main(void) {
     static const test_case cases[] = {
         TEST_CASE(test_each_line_is_as_deep_as_its_blanks),
+        TEST_CASE(test_lines_are_as_deep_as_in_monaco),
         TEST_CASE(test_a_letter_after_the_blanks_changes_nothing),
         TEST_CASE(test_a_line_with_too_many_blanks_has_text),
         TEST_CASE(test_the_mark_of_a_very_long_line_is_not_seen),

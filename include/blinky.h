@@ -651,6 +651,12 @@ uint32_t blk_editor_linked(blk_editor *editor, blk_range *ranges, uint32_t range
 // is none, and BLK_LIMIT_REACHED if the line is longer than `line_bytes_max`.
 blk_result blk_editor_word(blk_editor *editor, uint64_t place, blk_range *word);
 
+// `doubleClickSelectsBlock`: what a double click selects just inside of a bracket or of a quote,
+// which is everything up to the other one, and may be empty. The brackets are the ones of
+// `blk_editor_brackets_set`. BLK_NOTHING_TO_DO anywhere else, and then BLK_DO_WORD_SELECT is for
+// that click.
+blk_result blk_editor_block(blk_editor *editor, uint64_t place, blk_range *block);
+
 // A part of what the selections copy. An empty one copies its line, once for all the ones there,
 // with a line break after it that is not in the range, as the last line of a text has none.
 typedef struct blk_copied {
@@ -2540,6 +2546,49 @@ blk_result blk_echoes_go(blk_echoes *echoes, uint32_t is_back);
 // and the ones of the word are two objects; the ones of 1 are over the others. They are in its
 // frames and in its ruler as decorations, while they are open over the editor of the view.
 blk_result blk_view_echoes_set(blk_view *view, uint32_t place, blk_echoes *echoes);
+
+// Headings ----------------------------------------------------------------------------------------
+
+// The headings of a text, to write them over a small picture of it, as Monaco does in its minimap.
+// They are its regions, as `// #region Tests`, and its marks, as `// MARK: Tests`.
+//
+// It reads the text in steps and never changes it, so another thread may do it over a snapshot.
+typedef struct blk_headings blk_headings;
+
+#define BLK_HEADINGS_REGIONS 1U // `showRegionSectionHeaders`.
+#define BLK_HEADINGS_MARKS 2U   // `showMarkSectionHeaders`.
+
+typedef struct blk_headings_options {
+    uint32_t size;  // sizeof(blk_headings_options)
+    uint32_t flags; // BLK_HEADINGS_..., at least one.
+    blk_allocator allocator;
+    // `markSectionHeaderRegex`: a pattern of JavaScript with a group `label`, and a group
+    // `separator` if some of the marks have a line above. Without it, the one of Monaco.
+    blk_piece pattern;
+} blk_headings_options;
+
+// **Allocates**, once. BLK_INVALID if JavaScript would not take the pattern, or if it takes an
+// empty text; BLK_UNSUPPORTED if only this does not take it; and BLK_LIMIT_REACHED if it is too
+// long. They are not over any text.
+blk_result blk_headings_create(const blk_headings_options *options, blk_headings **headings);
+void blk_headings_destroy(blk_headings *headings);
+
+// Starts with a text, which stays as it is until the last one. The language says what a region is,
+// and what the end of a comment is, which is not in the name of a mark. Without `languages`, there
+// are no regions.
+blk_result blk_headings_open(blk_headings *headings, const blk_text *text,
+    const blk_languages *languages, uint32_t language);
+
+typedef struct blk_heading {
+    blk_range range; // All of it.
+    blk_range label; // Its name, which is empty if it is only a line.
+    uint32_t has_line;
+    uint32_t is_mark; // Then it is a heading only if it is in a comment: its colour says so.
+} blk_heading;
+
+// The next one: all the regions, and then all the marks. BLK_BUSY if it looked at more or less
+// `work` bytes and there is more text, and BLK_NOTHING_TO_DO after the last one.
+blk_result blk_headings_next(blk_headings *headings, uint32_t work, blk_heading *heading);
 
 // What is written in a text -----------------------------------------------------------------------
 

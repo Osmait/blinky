@@ -5,6 +5,7 @@
 #include "base/arena.h"
 #include "base/memory.h"
 #include "base/result.h"
+#include "base/units.h"
 #include "blinky.h"
 #include "blinky_grammars.h"
 #include "edit/tokens.h"
@@ -23,6 +24,7 @@
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
@@ -191,6 +193,122 @@ static void an_edit_keeps_what_it_does_not_change(void) {
     world_close(&self);
 }
 
+// The first letter of each line that gets its colours, in order.
+typedef struct heard {
+    const world *self;
+    char letters[64];
+    uint32_t count;
+} heard;
+
+static void hear(void *context, uint32_t line, const bk_token *tokens, uint32_t count) {
+    heard *all = context;
+    TEST_CHECK(tokens != NULL && count > 0);
+    TEST_CHECK(all->count + 1U < sizeof(all->letters));
+    const bk_reader reader = bk_document_reader(all->self->document);
+    const bk_line_bytes bytes = bk_reader_line(&reader, (bk_line){line});
+    uint8_t letter = '.'; // An empty line.
+    if (bytes.end > bytes.start) {
+        TEST_CHECK(bk_reader_copy(&reader, (bk_byte){bytes.start}, &letter, 1) == 1);
+    }
+    all->letters[all->count] = (char)letter;
+    all->count += 1;
+}
+
+// Asks for a line, from 1 on, or for all of them with 0, and looks at which ones it had to read to
+// know the state before it. The line itself is read each time, and nobody is told.
+static void heard_check(world *self, heard *all, uint32_t line, const char *expected) {
+    const bk_token *first = NULL;
+    uint32_t count = 0;
+    uint32_t steps = UINT32_MAX;
+    all->count = 0;
+    if (line == 0) {
+        TEST_CHECK(bk_colours_run(&self->colours, &steps));
+    } else {
+        TEST_CHECK(bk_colours_line(&self->colours, line - 1U, &steps, &first, &count));
+        TEST_CHECK(count > 0);
+    }
+    all->letters[all->count] = 0;
+    if (strcmp(all->letters, expected) != 0) (void)printf("%s, not %s\n", all->letters, expected);
+    TEST_CHECK(strcmp(all->letters, expected) == 0);
+}
+
+static void write_at(world *self, uint32_t start, uint32_t end, const char *text) {
+    const blk_edit edit = {
+        .start = start, .end = end, .text = (const uint8_t *)text, .text_bytes = strlen(text)};
+    world_edit(self, &edit, 1);
+    bk_colours_follow(&self->colours); // Two changes without it start again.
+}
+
+// `Editor Model - Model Modes 1`: only the lines that changed are read again if they end as before.
+static void only_what_changed_is_read_again(void) {
+    static const char text[] = "1\n2\n3\n4\n5";
+    static world self;
+    static heard all;
+    const bk_colours_listener listener = {.context = &all, .line = hear};
+    static const struct {
+        uint32_t start[2];
+        uint32_t end[2];
+        const char *text[2];
+        const char *read;
+        uint32_t edits;
+    } changes[] = {
+        {{0}, {0}, {"-"}, "-", 1},
+        {{0}, {0}, {"0\n-\n+"}, "0-+", 1},
+        {{1, 2}, {1, 2}, {"\n", "a"}, "1a", 2},
+        {{1}, {1}, {"-"}, "1", 1},
+        {{0}, {4}, {""}, "3", 1},
+    };
+    for (uint32_t index = 0; index < sizeof(changes) / sizeof(changes[0]); index += 1) {
+        world_open(&self, text, 64);
+        all.self = &self;
+        bk_colours_listen(&self.colours, &listener);
+        heard_check(&self, &all, 0, "12345");
+        for (uint32_t edit = 0; edit < changes[index].edits; edit += 1) {
+            write_at(&self, changes[index].start[edit], changes[index].end[edit],
+                changes[index].text[edit]);
+        }
+        heard_check(&self, &all, 0, changes[index].read);
+        heard_check(&self, &all, 0, "");
+        world_close(&self);
+    }
+}
+
+static void a_line_is_read_once(void) {
+    static world self;
+    static heard all;
+    const bk_colours_listener listener = {.context = &all, .line = hear};
+    world_open(&self, "1\n2\n3\n4\n5", 64);
+    all.self = &self;
+    bk_colours_listen(&self.colours, &listener);
+    static const char *const each[] = {"", "1", "2", "3", "4"};
+    for (uint32_t line = 1; line <= 5U; line += 1) {
+        heard_check(&self, &all, line, each[line - 1U]);
+        heard_check(&self, &all, line, "");
+    }
+    heard_check(&self, &all, 0, "5");
+    heard_check(&self, &all, 0, "");
+    world_close(&self);
+}
+
+// `Editor Model - Model Modes 2`, with a comment instead of a language that remembers each line:
+// the lines are read until one ends as it did before.
+static void lines_are_read_until_one_ends_as_before(void) {
+    static world self;
+    static heard all;
+    const bk_colours_listener listener = {.context = &all, .line = hear};
+    world_open(&self, "a\nb\nc*/\nd\ne", 64);
+    all.self = &self;
+    bk_colours_listen(&self.colours, &listener);
+    heard_check(&self, &all, 0, "abcde");
+    write_at(&self, 1, 1, "/*"); // It ends in the third line.
+    heard_check(&self, &all, 0, "abc");
+    write_at(&self, 1, 3, "");
+    heard_check(&self, &all, 0, "abc");
+    write_at(&self, 9, 9, "/*"); // `e` is inside of it now, and is the last one.
+    heard_check(&self, &all, 0, "de");
+    world_close(&self);
+}
+
 // More lines than the room: the ones after it are plain.
 static void lines_after_the_room_are_plain(void) {
     world self;
@@ -264,6 +382,9 @@ int main(void) {
         TEST_CASE(tokens_have_their_kind),
         TEST_CASE(a_letter_inserted_has_its_kind),
         TEST_CASE(an_edit_keeps_what_it_does_not_change),
+        TEST_CASE(only_what_changed_is_read_again),
+        TEST_CASE(a_line_is_read_once),
+        TEST_CASE(lines_are_read_until_one_ends_as_before),
         TEST_CASE(lines_after_the_room_are_plain),
         TEST_CASE(random_edits_equal_the_model),
     };
