@@ -1,18 +1,25 @@
 # Find with a pattern
 
 What somebody writes in the search box with regular expressions on. `search.md` is about literals, and `patterns.md` about
-the engine. Record 0012 says why there is only one. **This is a sketch: nothing of it is built yet.**
+the engine. Record 0012 says why there is only one. The code is `src/features/find.h`, `src/rules/pattern_hint.h` and
+`src/rules/pattern_match.h`.
 
 ## The pieces
 
 | Piece | What it does |
 | --- | --- |
-| The pattern | The same program as for the colours, with two things more: the letters that every match has, and whether it can go over a line break |
+| The pattern | The same program as for the colours, with a hint |
+| The hint | Two bytes that every match has, at a distance from each other. Each one may be any of four, for the options of a choice or for capitals |
 | The window | How the engine reads a text in pieces. It has the piece of now, and asks the tree for another one only when it leaves it |
 | The search | Goes from candidate to candidate, runs the engine there, and answers one match for each call |
 
 **A line is never copied.** A line of 10 MiB is in many pieces, and a pattern with `\n` may go over the whole text, so a
 copy would need a limit. The colours keep reading a line that is in one place, without paying for the window.
+
+**There are no lines apart.** Monaco takes each line out of the text and runs the pattern on it. Here the pattern runs over
+the whole text at once, and gives the same: with `BK_PATTERN_LINE_BY_LINE` no set of letters has `\n`, so nothing goes over
+a line break, and `^` and `$` are the ends of a line. A pattern that names a line break, as Monaco decides it, is compiled
+without that.
 
 ## Memory
 
@@ -27,8 +34,12 @@ copy would need a limit. The colours keep reading a line that is in one place, w
 1. **With letters that every match has**, such as `function` in `function\s+\w+\(`, the search of two bytes at once goes
    over the text, and the engine only sees the lines that have them. If those letters are always at the same distance from
    the start of the match, it only sees that place.
-2. **Without them**, a vector looks for the bytes where a match may start.
+2. **Without them**, a table says at which bytes a match may start.
 3. Only then the engine runs.
+4. **A repetition that never has to give back** takes its letters and forgets: in `\w+\s*=`, a blank and `=` are not letters
+   of a word. It is known when the pattern is compiled.
+5. **If a pattern starts with a repetition**, and there was no match from one place, there is none from the other letters
+   that it took. So `\w+$` reads each word once. It is not so if the pattern compared something with a group.
 
 A call has a limit of work, as in `search.md`. **The engine can stop in the middle of a match and go on in the next call**,
 because everything that it knows is in its room. So a hostile pattern takes many calls and none of them is long. After a
@@ -51,6 +62,8 @@ The list: `getLineContent`, `function\s+\w+\(`, `\bconst\b.*=>`, `[A-Z]\w+Servic
 
 ## How it will be checked
 
-- The matches of V8, recorded with the rules of `textModelSearch.ts`, over random patterns and texts.
-- The same text in one piece and in many, with limits of work of every size: the matches have to be the same.
+- What Monaco finds, over random patterns and texts: `oracle/find.mjs` and `find_replay`. Its own tests: `text_replay`.
+- A slow model that takes each line apart and has no hint: `find_test` and `find_fuzz`. The text is in many pieces, and
+  the limits of work are of every size.
+- The times: `find_bench`, and `oracle/speed/find.mjs` for V8.
 - The sessions of find and replace against Monaco [G5.4].

@@ -4,6 +4,7 @@
 #include "rules/pattern.h"
 #include "rules/pattern_build.h"
 #include "rules/pattern_parse.h"
+#include "rules/pieces.h"
 #include "rules/workshop.h"
 #include "test.h"
 
@@ -28,7 +29,29 @@ static bk_match_result match_try(const bk_pattern *pattern, bk_pattern_room *roo
     return bk_pattern_match(pattern, room, &where, places);
 }
 
-// The same answer as V8, and the same without marks.
+// The same in pieces, and in parts of a few steps.
+static bk_match_result match_in_parts(const bk_pattern *pattern, bk_pattern_room *room,
+    const bk_pattern_text *text, uint32_t steps, uint32_t *places) {
+    bk_pattern_run run;
+    bk_pattern_run_open(&run, pattern, room, text, places);
+    bk_match_result result = BK_MATCH_MORE;
+    for (uint32_t part = 0; part < STEPS && result == BK_MATCH_MORE; part += 1) {
+        result = bk_pattern_run_go(&run, steps);
+    }
+    TEST_CHECK(result != BK_MATCH_MORE);
+    return result;
+}
+
+static bk_match_result match_turn(const bk_pattern *pattern, workshop *self, const char *text,
+    uint32_t size, uint32_t turn, uint32_t *places) {
+    if (turn == 0) return match_try(pattern, &self->room, text, size, places);
+    if (turn == 1) return match_try(pattern, &self->room_small, text, size, places);
+    bk_pattern_text put = {.text = (const uint8_t *)text, .size_bytes = size};
+    if (turn > 2) (void)pieces_put((const uint8_t *)text, size, turn == 3 ? 1 : 5, &put);
+    return match_in_parts(pattern, &self->room, &put, turn == 4 ? 1000 : turn - 1U, places);
+}
+
+// The same answer as V8, and the same without marks, in pieces, and with stops in the middle.
 static void answer_check(
     const json *record, uint32_t answer, const bk_pattern *pattern, workshop *self) {
     static char text[TEXT_BYTES_MAX];
@@ -36,10 +59,9 @@ static void answer_check(
     TEST_CHECK(size <= sizeof(text));
     const uint32_t expected = json_item(record, answer, 1);
     const bool is_expected = record->nodes[expected].kind == JSON_ARRAY;
-    for (uint32_t turn = 0; turn < 2; turn += 1) {
+    for (uint32_t turn = 0; turn < 5; turn += 1) {
         uint32_t places[2U * BK_PATTERN_GROUPS_MAX];
-        bk_pattern_room *room = turn == 0 ? &self->room : &self->room_small;
-        const bk_match_result result = match_try(pattern, room, text, size, places);
+        const bk_match_result result = match_turn(pattern, self, text, size, turn, places);
         TEST_CHECK(result != BK_MATCH_GAVE_UP || turn == 1);
         if (result == BK_MATCH_GAVE_UP) continue;
         if ((result == BK_MATCH_FOUND) != is_expected) {
@@ -124,6 +146,24 @@ static void hostile_patterns_end(void) {
     }
 }
 
+// With less room, the marks are only for the first letters after a start.
+static void marks_for_a_part_of_a_text(void) {
+    workshop *self = workshop_open();
+    const bk_pattern pattern = workshop_compile(self, "a*a*a*b", 0);
+    char text[262];
+    (void)memset(text, 'a', sizeof(text));
+    text[60] = 'c';
+    text[261] = 'b';
+    bk_pattern_room room = self->room;
+    room.marks_words = 8;
+    room.steps_left = 1000000;
+    uint32_t places[2U * BK_PATTERN_GROUPS_MAX];
+    const bk_pattern_text where = {.text = (const uint8_t *)text, .size_bytes = sizeof(text)};
+    TEST_CHECK(bk_pattern_match(&pattern, &room, &where, places) == BK_MATCH_FOUND);
+    TEST_CHECK(places[0] == 61);
+    TEST_CHECK(places[1] == 262);
+}
+
 static void it_starts_where_it_is_told(void) {
     workshop *self = workshop_open();
     const bk_pattern pattern = workshop_compile(self, "\\bb(?<=ab|\\Bb|^b|.b)", 0);
@@ -155,6 +195,7 @@ int main(void) {
     static const test_case cases[] = {
         TEST_CASE(every_pattern_of_monaco_answers_as_in_v8),
         TEST_CASE(hostile_patterns_end),
+        TEST_CASE(marks_for_a_part_of_a_text),
         TEST_CASE(it_starts_where_it_is_told),
         TEST_CASE(misuse_stops_the_program),
     };

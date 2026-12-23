@@ -60,7 +60,7 @@ const phaseOfFeature = name => Object.keys(features).find(phase => features[phas
 const later = {
 	rawContentChangedEvent: '3', mightContainRTL: '3', mightContainNonBasicASCII: '3', getWordAtPosition: '2b', 'language register': '2b',
 	'language configure': '2b', 'language undefined': '2b', getOptions: '2b', updateOptions: '2b', normalizeIndentation: '2b',
-	getLineFirstNonWhitespaceColumn: '2b', getLineLastNonWhitespaceColumn: '2b', isMultilineRegexSource: '5a',
+	getLineFirstNonWhitespaceColumn: '2b', getLineLastNonWhitespaceColumn: '2b',
 };
 const inner = ['_getInverseEditRanges', '_toSingleEditOperation', 'equal', 'getNearestChunk', 'getPieceContent', 'createSnapshot',
 	'compressConsecutiveTextChanges', '_writeStringSize', '_writeString', 'read', '_hasListeners'];
@@ -68,8 +68,11 @@ const numbers = ['validatePosition', 'validateRange', 'getValueInRange', '_valid
 const order = ['1', '2a', '2b', '3', '4', '5a', '5b', '5c', '6', '7', '8', '9'];
 
 function stateOfText(test) {
+	if (test.different?.includes('SearchData') && test.file.includes('pieceTree')) {
+		return ['5a', 'own', 'It searches inside of a structure of Monaco. Here any search goes over pieces: find_replay, find_fuzz'];
+	}
 	if (test.different?.includes('SearchData') || test.different?.includes('parseSearchRequest')) {
-		return ['5a', 'pending', undefined];
+		return ['5a', 'own', 'It looks at an object of JavaScript. Here compiling a pattern decides the same: find_test'];
 	}
 	if (test.different?.startsWith('not recorded')) {
 		return ['1', 'different', 'Nobody hears about a change in the middle of it, so nobody can make another one there'];
@@ -77,8 +80,9 @@ function stateOfText(test) {
 	if (test.different) { return ['1', 'different', 'Inside there is only \\n: docs/DIVERGENCES.md']; }
 	const skips = test.steps.filter(([name]) => name === 'skip').map(([, what]) => what);
 	const phases = skips.filter(what => later[what]).map(what => later[what]);
+	let searches = false;
 	for (const [name, , , isRegex] of test.steps) {
-		if (name.startsWith('find_') && isRegex) { phases.push('5a'); }
+		if ((name.startsWith('find_') && isRegex) || name === 'multiline') { searches = true; }
 	}
 	if (phases.length > 0) { return [phases.sort((a, b) => order.indexOf(b) - order.indexOf(a))[0], 'pending', undefined]; }
 	const unknown = skips.find(what => !inner.includes(what) && !numbers.includes(what) && what !== 'a place inside a letter');
@@ -87,7 +91,7 @@ function stateOfText(test) {
 	if (skips.some(what => numbers.includes(what))) { return ['1', 'different', 'A place is a whole number here, and C has no NaN']; }
 	const played = test.steps.filter(([name]) => !['skip', 'open', 'is', 'text'].includes(name)).length;
 	if (played === 0) { return ['1', 'own', 'It looks inside of a structure of Monaco that does not exist here']; }
-	return ['1', 'ported', undefined];
+	return [searches ? '5a' : '1', 'ported', undefined];
 }
 
 // ----------------------------------------------------------------------------------------------- Tests
@@ -341,6 +345,7 @@ const mine = [ // What is here and is not a folder of `contrib`, with its tests.
 	['Monarch', 'src/rules/lexer_line.h', 'lexer_line_test, monarch_replay, hostile_test, lexer_fuzz', '2a'],
 	['the languages of monaco-editor', 'grammars/', 'grammar_test, lexer_line_test', '2a'],
 	['words, indentation, Enter and pairs of each language', 'src/rules/language.h', 'language_test', '2a'],
+	['search with regular expressions', 'src/features/find.h', 'find_test, pattern_hint_test, find_replay, text_replay, find_fuzz', '5a'],
 	['difference of two texts', 'src/features/diff.h', 'diff_test, diff_*_test, diff_replay, diff_fuzz', '5a'],
 ].map(([name, where, checks, phase = '1']) => ({ name, phase, state: name === 'graphemes' ? 'different' : 'ported', here: where, tests: checks,
 	why: name === 'graphemes' ? 'UAX #29 whole: docs/DIVERGENCES.md' : undefined }));

@@ -90,6 +90,7 @@ set(blinky_sources
   src/edit/word_at.c
   src/edit/words.c
   src/features/diff.c
+  src/features/find.c
   src/features/diff_align.c
   src/features/diff_join.c
   src/features/diff_lines.c
@@ -131,6 +132,7 @@ set(blinky_sources
   src/rules/lexer_text.c
   src/rules/names.c
   src/rules/pattern_build.c
+  src/rules/pattern_hint.c
   src/rules/pattern_match.c
   src/rules/pattern_parse.c
   src/rules/pattern_set.c

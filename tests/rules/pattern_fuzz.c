@@ -1,9 +1,11 @@
-// Any pattern over any text. It ends, it does not touch what is not its own, and the marks change
-// nothing but the time.
+// Any pattern over any text. It ends, it does not touch what is not its own, and the marks, the
+// pieces and the stops in the middle change nothing but the time.
 #include "rules/pattern.h"
 #include "rules/pattern_build.h"
+#include "rules/pattern_hint.h"
 #include "rules/pattern_match.h"
 #include "rules/pattern_parse.h"
+#include "rules/pieces.h"
 #include "rules/workshop.h"
 #include "test.h"
 
@@ -23,7 +25,8 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size_bytes) {
     static workshop *self = NULL;
     if (self == NULL) self = workshop_open();
     if (size_bytes < 2 || size_bytes > 4096) return -1;
-    const uint32_t flags = data[0] % 16U;
+    uint32_t flags = data[0] % 32U;
+    if ((flags & BK_PATTERN_LINE_BY_LINE) != 0) flags &= ~BK_PATTERN_LINES;
     const uint32_t rest_bytes = (uint32_t)size_bytes - 2U;
     const uint32_t source_bytes = rest_bytes * data[1] / 256U;
     const uint8_t *text = &data[2U + source_bytes];
@@ -34,8 +37,8 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size_bytes) {
         return 0;
     }
     if (!bk_utf8_is_valid(text, text_bytes)) return 0;
-    uint32_t places[2][2U * BK_PATTERN_GROUPS_MAX];
-    bk_match_result results[2];
+    uint32_t places[3][2U * BK_PATTERN_GROUPS_MAX];
+    bk_match_result results[3];
     for (uint32_t turn = 0; turn < 2; turn += 1) {
         bk_pattern_room *room = turn == 0 ? &self->room : &self->room_small;
         room->steps_left = STEPS;
@@ -44,8 +47,20 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size_bytes) {
     }
     if (results[0] == BK_MATCH_GAVE_UP || results[1] == BK_MATCH_GAVE_UP) return 0;
     TEST_CHECK(results[0] == results[1]);
+    bk_pattern_text put = {.text = text, .size_bytes = text_bytes};
+    if (text_bytes < 512) (void)pieces_put(text, text_bytes, 1U + (data[0] / 32U), &put);
+    // With a hint it goes over the same places faster.
+    pattern.hint = bk_pattern_hint_find(&self->shop, &pattern);
+    pattern.has_hint = true;
+    bk_pattern_run run;
+    bk_pattern_run_open(&run, &pattern, &self->room, &put, places[2]);
+    do {
+        results[2] = bk_pattern_run_go(&run, 1U + (data[1] % 32U));
+    } while (results[2] == BK_MATCH_MORE);
+    TEST_CHECK(results[0] == results[2]);
     if (results[0] == BK_MATCH_NONE) return 0;
     TEST_CHECK(memcmp(places[0], places[1], sizeof(uint32_t) * 2U * pattern.groups) == 0);
+    TEST_CHECK(memcmp(places[0], places[2], sizeof(uint32_t) * 2U * pattern.groups) == 0);
     for (uint32_t index = 0; index < 2U * pattern.groups; index += 1) {
         TEST_CHECK(places[0][index] <= text_bytes || places[0][index] == BK_PLACE_NONE);
     }

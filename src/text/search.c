@@ -115,18 +115,24 @@ bk_result bk_search_open(
     return BK_OK;
 }
 
-static bool search_is_separator(const bk_search_options *options, uint32_t point) {
-    BK_ASSERT(options->separators != NULL);
+bool bk_search_is_separator(const uint8_t *separators, uint32_t separators_bytes, uint32_t point) {
+    BK_ASSERT(separators != NULL);
+    BK_ASSERT(point <= 0x10FFFF);
     if (point == ' ' || point == '\t' || point == '\n' || point == '\r') return true;
     uint32_t at = 0;
-    while (at < options->separators_bytes) {
-        const uint32_t rest_bytes = options->separators_bytes - at;
-        const uint32_t size_bytes = bk_utf8_letter_bytes(&options->separators[at], rest_bytes);
+    while (at < separators_bytes) {
+        const uint32_t size_bytes = bk_utf8_letter_bytes(&separators[at], separators_bytes - at);
         BK_ASSERT(size_bytes > 0);
-        if (bk_utf8_point(&options->separators[at]) == point) return true;
+        if (bk_utf8_point(&separators[at]) == point) return true;
         at += size_bytes;
     }
     return false;
+}
+
+static bool search_is_separator(const bk_search_options *options, uint32_t point) {
+    BK_ASSERT(options->separators != NULL);
+    BK_ASSERT(options->pattern != NULL);
+    return bk_search_is_separator(options->separators, options->separators_bytes, point);
 }
 
 // Whether a word may start or end at a place: one of the two letters next to it is not of a word.

@@ -1,8 +1,9 @@
-// Runs a pattern over a text.
+// Runs a pattern over a text, which may be in one place or in the pieces of a document.
 #pragma once
 
 #include "base/arena.h"
 #include "rules/pattern.h"
+#include "text/reader.h"
 
 #include <stdbool.h>
 #include <stdint.h>
@@ -32,10 +33,14 @@ typedef enum bk_match_result {
     BK_MATCH_NONE,
     BK_MATCH_FOUND,
     BK_MATCH_GAVE_UP, // There were no steps left, or no room.
+    BK_MATCH_MORE,    // Only of a run: it did its steps, and nothing is decided yet.
 } bk_match_result;
 
 typedef struct bk_pattern_text {
-    const uint8_t *text; // Valid UTF-8.
+    const uint8_t *text; // Valid UTF-8. NULL if it is in `pieces`.
+    // Then the text goes from `pieces_start` on. It does not change while it is used.
+    const bk_reader *pieces;
+    uint32_t pieces_start;
     uint32_t size_bytes;
     uint32_t from;    // Between two letters. What is before can be looked at.
     bool is_anchored; // It starts there, or there is no match.
@@ -45,6 +50,57 @@ typedef struct bk_pattern_text {
 /// whole match.
 bk_match_result bk_pattern_match(const bk_pattern *pattern, bk_pattern_room *room,
     const bk_pattern_text *text, uint32_t places[2U * BK_PATTERN_GROUPS_MAX]);
+
+/// The same in parts, so that a pattern that takes long does not stop the app. It is only for
+/// `bk_pattern_run_open` and `bk_pattern_run_go`, and everything that it points to has to last.
+typedef struct bk_pattern_run {
+    const bk_pattern *pattern;
+    bk_pattern_room *room;
+    const bk_reader *pieces;
+    uint32_t *places;
+    const uint8_t *window; // The part of the text that it has now.
+    uint32_t window_first;
+    uint32_t window_bytes;
+    uint32_t pieces_start;
+    uint32_t size;
+    uint32_t start; // Where it tries to match.
+    uint32_t op;
+    uint32_t at;
+    uint32_t ways_count;
+    uint32_t look;        // The way of the lookahead where it is, or `BK_PLACE_NONE`.
+    uint32_t needle_at;   // The pair of the hint, or up to where there is none.
+    uint32_t first_end;   // Of the first repetition, or where it tries to match.
+    uint32_t run_op;      // Of that repetition.
+    uint32_t marks_start; // The marks are for the places from here on, so many.
+    uint32_t marks_size;
+    uint32_t turn_at; // A repetition of one set that is not complete.
+    uint32_t turn_least_at;
+    uint32_t turn_count;
+    bool is_anchored;
+    bool is_trying;
+    bool is_failing; // It has to go back.
+    bool is_in_turn;
+    bool is_needle;    // There is one at `needle_at`.
+    bool has_compared; // Something with a group, so what happens depends on the start.
+    bool is_marking;
+    bool can_mark;
+    bool is_full; // There was no room for one more way.
+    uint64_t steps;
+    uint64_t steps_max;
+    uint64_t steps_slow; // From here on, the marks are worth it.
+    uint32_t loops[BK_PATTERN_LOOPS_MAX];
+} bk_pattern_run;
+
+/// The room is only for this run until it ends, and `steps_left` does not count.
+void bk_pattern_run_open(bk_pattern_run *run, const bk_pattern *pattern, bk_pattern_room *room,
+    const bk_pattern_text *text, uint32_t places[2U * BK_PATTERN_GROUPS_MAX]);
+
+/// Looks for the next match in the same text, from a place that is not before the last one.
+void bk_pattern_run_again(bk_pattern_run *run, uint32_t from);
+
+/// Goes on for so many steps more or less, at least one. After any answer but `BK_MATCH_MORE` it
+/// has ended.
+bk_match_result bk_pattern_run_go(bk_pattern_run *run, uint64_t steps);
 
 // Whether `\w` has that byte.
 bool bk_pattern_byte_is_word(uint8_t byte);

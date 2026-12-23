@@ -1,0 +1,58 @@
+// Finds a pattern in a document, a part in each call. `docs/budgets/find.md` has the rules, and
+// `text/search.h` does the same with a literal text, which is faster.
+#pragma once
+
+#include "base/units.h"
+#include "rules/pattern.h"
+#include "rules/pattern_match.h"
+#include "rules/pattern_parse.h"
+#include "text/reader.h"
+#include "text/search.h"
+
+#include <stdbool.h>
+#include <stdint.h>
+
+/// Compiles what somebody wrote, as Monaco reads it: if it names a line break it goes over the
+/// whole text, and if not, over each line apart. The result is of the workshop until it is copied.
+/// `BK_PATTERN_WRONG` if it is empty.
+bk_pattern_error bk_find_compile(bk_pattern_workshop *shop, const uint8_t *source,
+    uint32_t source_bytes, bool ignores_case, bk_pattern *made);
+
+/// Everything here belongs to the app, and has to last as long as the search.
+typedef struct bk_finder_options {
+    const bk_pattern *pattern; // From `bk_find_compile`.
+    bk_pattern_room *room;     // Only for this search.
+    // Only whole words: the letters that end one, besides spaces and line breaks. NULL for any.
+    const uint8_t *separators;
+    uint32_t separators_bytes;
+    // The text that the pattern sees, and the first place where a match may start. All of them are
+    // places of the document.
+    bk_byte text_start;
+    bk_byte text_end;
+    bk_byte start;
+} bk_finder_options;
+
+typedef struct bk_finder {
+    bk_reader reader; // Valid as long as the text does not change. With a snapshot, until it goes.
+    const uint8_t *separators; // These four are of the options.
+    uint32_t separators_bytes;
+    bk_byte text_start;
+    bk_byte text_end;
+    bool has_ended;
+    bk_pattern_run run;
+    uint32_t places[2U * BK_PATTERN_GROUPS_MAX];
+    uint32_t lines_left; // The pattern took too long in them, so they may have more matches.
+    uint32_t line_start; // Where it was when it started to count.
+    uint64_t line_steps;
+} bk_finder;
+
+_Static_assert(sizeof(bk_finder) < 512, "docs/budgets/find.md");
+
+/// It points to itself, so it cannot be moved.
+void bk_finder_open(bk_finder *find, const bk_reader *reader, const bk_finder_options *options);
+
+/// Does so many steps more or less. A step is some 10 to 50 nanoseconds.
+bk_search_state bk_finder_next(bk_finder *find, uint32_t work_steps, bk_match *match);
+
+/// A group of the last match, where zero is the whole of it. False if it did not take part.
+bool bk_finder_group(const bk_finder *find, uint32_t group, bk_match *match);

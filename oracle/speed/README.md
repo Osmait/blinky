@@ -17,6 +17,7 @@ what runs Monaco is here too. The part in C is in `bench/`, with the one of Blin
 | `page.js` | The scenarios, inside of the page |
 | `clock.js` | Times everything that Monaco leaves for later |
 | `browser.mjs` | One Chromium, with its limit of memory, its core and its memory figures |
+| `find.mjs` | Apart from the rest: how fast V8 finds a pattern, for `bench/find.c` |
 | `server.mjs` | Gives the page Monaco as it was compiled, the grammar and the data |
 | `../../bench/monaco.c` | Writes the texts, the edits and the places that Blinky is measured with |
 

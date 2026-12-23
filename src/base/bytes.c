@@ -28,6 +28,12 @@ static bool byte_is_any(const uint8_t *ways, uint32_t count, uint8_t byte) {
     return false;
 }
 
+bool bk_bytes_have(const uint8_t ways[BK_BYTE_WAYS_MAX], uint8_t byte) {
+    BK_ASSERT(ways != NULL);
+    BK_ASSERT(BK_BYTE_WAYS_MAX == 4);
+    return byte_is_any(ways, BK_BYTE_WAYS_MAX, byte);
+}
+
 static bool pair_is_at(const uint8_t *text, const bk_byte_pair *pair) {
     BK_ASSERT(text != NULL);
     BK_ASSERT(pair->distance <= UINT32_MAX / 2U);

@@ -135,6 +135,8 @@ function convert(test) {
 			const own = plain(step.answer).textBuffer.o;
 			const eol = test.steps.find(s => s.on?.o === own && s.call === 'getEOL');
 			open(own, factories[id], eol?.answer === '\r\n');
+		} else if (step.function === 'isMultilineRegexSource') {
+			steps.push(['multiline', step.args[0], step.answer]);
 		} else if (step.call === 'applyEdits') {
 			steps.push([step.throws ? 'refused' : 'edit', id, edits(step.args[0])]);
 		} else if (step.static === 'TextModelSearch' && searches[step.call]) {

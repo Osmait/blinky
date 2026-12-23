@@ -103,6 +103,7 @@ typedef struct bk_pattern_workshop {
 
     const uint8_t *source;
     uint32_t source_bytes;
+    uint16_t root; // The node of the whole pattern.
     uint32_t at;
     uint32_t flags;
     uint32_t groups; // With the whole match.

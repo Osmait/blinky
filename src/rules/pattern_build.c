@@ -304,6 +304,64 @@ static void build_next(bk_pattern_workshop *shop) {
     }
 }
 
+// Whether two sets have no letter in common.
+static bool sets_are_apart(
+    const bk_pattern_workshop *shop, const bk_pattern_set *left, const bk_pattern_set *right) {
+    BK_ASSERT(left->ranges_first + left->ranges_count <= shop->ranges_count);
+    BK_ASSERT(right->ranges_first + right->ranges_count <= shop->ranges_count);
+    if (((left->ascii[0] & right->ascii[0]) | (left->ascii[1] & right->ascii[1])) != 0)
+        return false;
+    const bk_pattern_range *one = &shop->ranges[left->ranges_first];
+    const bk_pattern_range *other = &shop->ranges[right->ranges_first];
+    uint32_t at = 0;
+    uint32_t at_other = 0;
+    while (at < left->ranges_count && at_other < right->ranges_count) {
+        if (one[at].last < other[at_other].first) {
+            at += 1;
+        } else if (other[at_other].last < one[at].first) {
+            at_other += 1;
+        } else {
+            return false;
+        }
+    }
+    return true;
+}
+
+// Whether what comes after a run cannot start with one of its letters. Then giving one back is
+// never worth it.
+static bool run_is_all(const bk_pattern_workshop *shop, uint32_t index) {
+    const bk_pattern_set *set = &shop->sets[shop->ops[index].value];
+    BK_ASSERT(index < shop->ops_count);
+    for (uint32_t next = index + 1U; next < shop->ops_count; next += 1) {
+        const bk_pattern_op *op = &shop->ops[next];
+        // Only what is inside of a look goes back, and a look is never next to a run.
+        BK_ASSERT(!op->is_back || op->kind >= BK_OP_LOOK);
+        if (op->kind == BK_OP_SAVE) continue;
+        if (op->kind == BK_OP_TEXT_END) return true;
+        // Line by line no set has a line break.
+        if (op->kind == BK_OP_LINE_END) return (shop->flags & BK_PATTERN_LINE_BY_LINE) != 0;
+        if (op->kind == BK_OP_BYTE) {
+            return ((set->ascii[op->value >> 6U] >> (op->value & 63U)) & 1U) == 0;
+        }
+        const bool is_run = op->kind == BK_OP_RUN || op->kind == BK_OP_RUN_ALL;
+        if (op->kind != BK_OP_SET && !is_run) return false;
+        if (!sets_are_apart(shop, set, &shop->sets[op->value])) return false;
+        // A run that may take nothing leaves the letter to what is after it.
+        if (!is_run || op->to >> 16U > 0) return true;
+    }
+    return false;
+}
+
+static void runs_judge(bk_pattern_workshop *shop) {
+    BK_ASSERT(shop->ops_count > 0);
+    BK_ASSERT(shop->ops[shop->ops_count - 1U].kind == BK_OP_END);
+    for (uint32_t index = 0; index < shop->ops_count; index += 1) {
+        bk_pattern_op *op = &shop->ops[index];
+        if (op->kind != BK_OP_RUN || op->is_back) continue;
+        if (run_is_all(shop, index)) op->kind = BK_OP_RUN_ALL;
+    }
+}
+
 bk_pattern_error bk_pattern_compile(bk_pattern_workshop *shop, const uint8_t *source,
     uint32_t source_bytes, uint32_t flags, bk_pattern *made) {
     BK_ASSERT(made != NULL);
@@ -314,13 +372,15 @@ bk_pattern_error bk_pattern_compile(bk_pattern_workshop *shop, const uint8_t *so
     while (shop->tasks_count > 0 && shop->error == BK_PATTERN_GOOD) build_next(shop);
     if (shop->error == BK_PATTERN_GOOD) (void)op_add(shop, (bk_pattern_op){.kind = BK_OP_END});
     if (shop->error != BK_PATTERN_GOOD) return shop->error;
+    runs_judge(shop);
     const bk_pattern_node *node = &shop->nodes[root];
-    const uint64_t wide = node->is_first_wide ? UINT64_MAX : 0;
+    const uint64_t all = node->may_be_empty ? UINT64_MAX : 0;
+    const uint64_t wide = node->is_first_wide ? UINT64_MAX : all;
     *made = (bk_pattern){
         .ops = shop->ops,
         .sets = shop->sets,
         .ranges = shop->ranges,
-        .first = {node->first[0], node->first[1], wide, wide},
+        .first = {node->first[0] | all, node->first[1] | all, 0, wide},
         .ops_count = shop->ops_count,
         .flags = flags,
         .groups = shop->groups,
@@ -338,7 +398,8 @@ bk_pattern bk_pattern_copy(bk_arena *arena, const bk_pattern *pattern) {
     for (uint32_t index = 0; index < pattern->ops_count; index += 1) {
         const bk_pattern_op *op = &pattern->ops[index];
         const bool has_set = op->kind == BK_OP_SET || op->kind == BK_OP_RUN ||
-                             op->kind == BK_OP_RUN_LAZY || op->kind == BK_OP_BRANCH;
+                             op->kind == BK_OP_RUN_ALL || op->kind == BK_OP_RUN_LAZY ||
+                             op->kind == BK_OP_BRANCH;
         if (has_set && op->value >= sets_count) sets_count = op->value + 1U;
     }
     for (uint32_t index = 0; index < sets_count; index += 1) {

@@ -2,9 +2,14 @@
 
 #include "base/arena.h"
 #include "base/assert.h"
+#include "base/bytes.h"
+#include "base/fold.h"
 #include "base/memory.h"
+#include "base/units.h"
 #include "base/utf8.h"
 #include "rules/pattern.h"
+#include "text/blocks.h"
+#include "text/reader.h"
 
 #include <stdalign.h>
 #include <stdbool.h>
@@ -23,24 +28,25 @@
 // A match this long is being slow, and then the marks are worth it.
 #define STEPS_BEFORE_MARKS 256U
 #define STEPS_PER_LETTER 8U
+#define MARKS_AREA 4096U
+#define MARKS_PLACES_MIN 64U
 
-typedef struct matcher {
-    const bk_pattern *pattern;
-    const uint8_t *text;
-    uint32_t size;
-    uint32_t op;
-    uint32_t at;
-    uint32_t ways_count;
-    uint32_t look; // The way of the lookahead where it is, or `BK_PLACE_NONE`.
-    bool is_marking;
-    bool can_mark;
-    bool is_full; // There was no room for one more way.
-    uint64_t steps;
-    uint64_t steps_max;
-    bk_pattern_room *room;
-    uint32_t *places;
-    uint32_t loops[BK_PATTERN_LOOPS_MAX];
-} matcher;
+// How much it does before it looks at whether it has steps left.
+#define TURN_LETTERS 4096U
+#define SCAN_BYTES 65536U
+#define SCAN_BYTES_PER_STEP 64U
+
+#define NEEDLE_BYTES 262144U
+#define NEEDLE_BYTES_PER_STEP 256U
+#define LINE_BYTES_NEAR 256U
+
+typedef bk_pattern_run matcher;
+
+typedef enum scan_result {
+    SCAN_GOOD, // A match may start at `start`.
+    SCAN_MORE, // It looked at enough for now.
+    SCAN_END,
+} scan_result;
 
 bk_pattern_room bk_pattern_room_create(bk_arena *arena, uint32_t ways_max, uint32_t marks_words) {
     BK_ASSERT(ways_max > 0);
@@ -52,6 +58,51 @@ bk_pattern_room bk_pattern_room_create(bk_arena *arena, uint32_t ways_max, uint3
         .ways_max = ways_max,
         .marks_words = marks_words,
     };
+}
+
+// The window -------------------------------------------------------------------------------------
+
+// Takes the piece of the document that has the byte at a place, or the one before it.
+static void window_move(matcher *self, uint32_t at, bool is_before) {
+    BK_ASSERT(self->pieces != NULL);
+    BK_ASSERT(is_before ? at > 0 : at < self->size);
+    const bk_byte place = {self->pieces_start + at};
+    const bk_chunk before = bk_reader_chunk_before(self->pieces, place);
+    const bk_chunk after = bk_reader_chunk_after(self->pieces, place);
+    const uint32_t before_bytes = before.size_bytes < at ? before.size_bytes : at;
+    const uint32_t left = self->size - at;
+    const uint32_t after_bytes = after.size_bytes < left ? after.size_bytes : left;
+    const uint8_t *text = after.text;
+    // Both are often two parts of the same piece. If not, the other one can wait.
+    const bool is_joined = before_bytes > 0 && after_bytes > 0 &&
+                           (uintptr_t)before.text + before.size_bytes == (uintptr_t)after.text;
+    self->window_first = at;
+    self->window_bytes = 0;
+    if (is_before || is_joined) {
+        text = &before.text[before.size_bytes - before_bytes];
+        self->window_first = at - before_bytes;
+        self->window_bytes = before_bytes;
+    }
+    if (!is_before || is_joined) self->window_bytes += after_bytes;
+    self->window = text;
+    BK_ASSERT(self->window_bytes > 0);
+}
+
+// The letter at a place, which is whole.
+static inline const uint8_t *text_at(matcher *self, uint32_t at) {
+    BK_ASSERT(at < self->size);
+    if (at - self->window_first >= self->window_bytes) window_move(self, at, false);
+    BK_ASSERT(at - self->window_first < self->window_bytes);
+    return &self->window[at - self->window_first];
+}
+
+// The last byte of the letter before a place. The letter is whole.
+static inline const uint8_t *text_before(matcher *self, uint32_t at) {
+    BK_ASSERT(at > 0);
+    BK_ASSERT(at <= self->size);
+    const uint32_t last = at - 1U;
+    if (last - self->window_first >= self->window_bytes) window_move(self, at, true);
+    return &self->window[last - self->window_first];
 }
 
 // Letters ----------------------------------------------------------------------------------------
@@ -99,32 +150,43 @@ static inline uint32_t letter_bytes(uint8_t first) {
     return first < 0xE0 ? 2U : first < 0xF0 ? 3U : 4U;
 }
 
+static inline uint32_t letter_read(const uint8_t *text, uint32_t size) {
+    BK_ASSERT(size > 1);
+    BK_ASSERT(size <= BK_UTF8_LETTER_BYTES_MAX);
+    uint32_t letter = text[0] & (0x7FU >> size);
+    for (uint32_t index = 1; index < size; index += 1) {
+        letter = (letter << 6U) | (text[index] & 0x3FU);
+    }
+    return letter;
+}
+
 // How many bytes the letter at a place has if the set has it, or zero.
-static inline uint32_t set_step(const matcher *self, const bk_pattern_set *set, uint32_t at) {
+static inline uint32_t set_step(matcher *self, const bk_pattern_set *set, uint32_t at) {
     BK_ASSERT(at <= self->size);
+    BK_ASSERT(set != NULL);
     if (at == self->size) return 0;
-    const uint8_t first = self->text[at];
+    const uint8_t *text = text_at(self, at);
+    const uint8_t first = text[0];
     if (first < 0x80) return set_has_ascii(set, first) ? 1 : 0;
     if (set->ranges_count == 0) return 0;
     const uint32_t size = letter_bytes(first);
-    uint32_t letter = first & (0x7FU >> size);
-    for (uint32_t index = 1; index < size; index += 1) {
-        letter = (letter << 6U) | (self->text[at + index] & 0x3FU);
-    }
-    BK_ASSERT(at + size <= self->size);
-    return set_has_wide(self->pattern, set, letter) ? size : 0;
+    return set_has_wide(self->pattern, set, letter_read(text, size)) ? size : 0;
 }
 
-static inline uint32_t letter_before(const matcher *self, uint32_t at) {
+static inline uint32_t letter_before(matcher *self, uint32_t at) {
+    const uint8_t *last = text_before(self, at);
     BK_ASSERT(at > 0);
     BK_ASSERT(at <= self->size);
-    uint32_t start = at - 1U;
-    while (start > 0 && bk_utf8_is_tail(self->text[start])) start -= 1;
-    return start;
+    uint32_t size = 1;
+    while (size < at && bk_utf8_is_tail(*last)) {
+        last -= 1;
+        size += 1;
+    }
+    return at - size;
 }
 
 static inline uint32_t set_step_to(
-    const matcher *self, const bk_pattern_set *set, uint32_t at, bool is_back) {
+    matcher *self, const bk_pattern_set *set, uint32_t at, bool is_back) {
     BK_ASSERT(at <= self->size);
     BK_ASSERT(set != NULL);
     if (!is_back) return set_step(self, set, at);
@@ -147,29 +209,36 @@ static inline bool way_push(matcher *self, uint32_t kind, uint32_t op, uint32_t 
 }
 
 // From now on, no step is tried twice in the same place. It is not possible if what happens later
-// depends on more than the place, and it needs one bit for each step and place.
+// depends on more than the place. There is one bit for each step and place, from the start of the
+// match as far as there is room.
 static void marks_start(matcher *self) {
-    const uint64_t bits = (uint64_t)self->pattern->ops_count * ((uint64_t)self->size + 1U);
     BK_ASSERT(!self->is_marking);
     BK_ASSERT(self->can_mark);
-    const uint64_t words = (bits >> 6U) + 1U;
-    self->can_mark = words <= self->room->marks_words;
+    const uint32_t left = self->size - self->start + 1U;
+    BK_ASSERT(self->room->marks_words <= UINT32_MAX >> 6U);
+    const uint32_t places = (self->room->marks_words << 6U) / self->pattern->ops_count;
+    self->marks_start = self->start;
+    self->marks_size = places < left ? places : left;
+    self->can_mark = self->marks_size > MARKS_PLACES_MIN || self->marks_size == left;
     if (!self->can_mark) return;
-    bk_memory_zero(self->room->marks, words * sizeof(uint64_t));
+    const uint64_t bits = (uint64_t)self->pattern->ops_count * self->marks_size;
+    bk_memory_zero(self->room->marks, ((bits + 63U) >> 6U) * sizeof(uint64_t));
     self->is_marking = true;
 }
 
 // Whether this step was never in this place. If it was, it already failed.
 static inline bool mark_is_new(matcher *self, uint32_t op, uint32_t at) {
     if (!self->is_marking) {
-        const uint64_t slow = STEPS_BEFORE_MARKS + ((uint64_t)STEPS_PER_LETTER * self->size);
-        if (!self->can_mark || self->steps < slow) return true;
+        if (!self->can_mark || self->steps < self->steps_slow) return true;
         marks_start(self);
         if (!self->is_marking) return true;
     }
     // Inside of a lookahead, going on depends on where it started.
     if (self->look != BK_PLACE_NONE) return true;
-    const uint64_t bit = ((uint64_t)op * (self->size + 1U)) + at;
+    BK_ASSERT(at >= self->marks_start);
+    const uint32_t place = at - self->marks_start;
+    if (place >= self->marks_size) return true;
+    const uint64_t bit = ((uint64_t)op * self->marks_size) + place;
     BK_ASSERT(op < self->pattern->ops_count);
     BK_ASSERT((bit >> 6U) < self->room->marks_words);
     uint64_t *word = &self->room->marks[bit >> 6U];
@@ -177,6 +246,16 @@ static inline bool mark_is_new(matcher *self, uint32_t op, uint32_t at) {
     if ((*word & mask) != 0) return false;
     *word |= mask;
     return true;
+}
+
+// Counts again from here how slow it is.
+static void marks_forget(matcher *self) {
+    const uint32_t letters = self->size < MARKS_AREA ? self->size : MARKS_AREA;
+    BK_ASSERT(self->start <= self->size);
+    BK_ASSERT(MARKS_AREA > MARKS_PLACES_MIN);
+    self->is_marking = false;
+    self->marks_start = self->start;
+    self->steps_slow = self->steps + STEPS_BEFORE_MARKS + ((uint64_t)STEPS_PER_LETTER * letters);
 }
 
 static void way_undo(matcher *self, const bk_pattern_way *way) {
@@ -198,11 +277,11 @@ static inline bool step_byte(matcher *self, const bk_pattern_op *op) {
     BK_ASSERT(op->value < 0x80);
     self->op += 1;
     if (!op->is_back) {
-        if (self->at == self->size || self->text[self->at] != op->value) return false;
+        if (self->at == self->size || *text_at(self, self->at) != op->value) return false;
         self->at += 1;
         return true;
     }
-    if (self->at == 0 || self->text[self->at - 1U] != op->value) return false;
+    if (self->at == 0 || *text_before(self, self->at) != op->value) return false;
     self->at -= 1;
     return true;
 }
@@ -217,25 +296,42 @@ static inline bool step_set(matcher *self, const bk_pattern_op *op) {
     return true;
 }
 
+// As many letters as there are. A long text takes many turns, and all but the last one stay in the
+// same op.
 static inline bool step_run(matcher *self, const bk_pattern_op *op) {
     const bk_pattern_set *set = &self->pattern->sets[op->value];
     const uint32_t least = op->to >> 16U;
     const uint32_t limit = op->to & UINT16_MAX;
     const uint32_t most = limit == BK_PATTERN_NO_LIMIT ? UINT32_MAX : limit;
-    uint32_t at = self->at;
-    uint32_t count = 0;
-    uint32_t least_at = at; // It cannot give back what it has to have.
+    uint32_t at = self->is_in_turn ? self->turn_at : self->at;
+    uint32_t count = self->is_in_turn ? self->turn_count : 0;
+    // It cannot give back what it has to have.
+    uint32_t least_at = self->is_in_turn ? self->turn_least_at : at;
     BK_ASSERT(least <= most);
+    const uint32_t count_before = count;
+    self->is_in_turn = false;
     while (count < most) {
+        if (count - count_before == TURN_LETTERS) {
+            self->is_in_turn = true;
+            break;
+        }
         const uint32_t size = set_step_to(self, set, at, op->is_back);
         if (size == 0) break;
         at = op->is_back ? at - size : at + size;
         count += 1;
         if (count == least) least_at = at;
     }
-    self->steps += count / 8U;
+    self->steps += (count - count_before) / 8U;
+    if (self->is_in_turn) {
+        self->turn_at = at;
+        self->turn_least_at = least_at;
+        self->turn_count = count;
+        return true;
+    }
+    if (self->op == self->run_op) self->first_end = at;
     if (count < least) return false;
-    if (at != least_at && !way_push(self, WAY_RUN, self->op, at, least_at)) return false;
+    const bool is_all = at == least_at || op->kind == BK_OP_RUN_ALL;
+    if (!is_all && !way_push(self, WAY_RUN, self->op, at, least_at)) return false;
     if (!mark_is_new(self, self->op, at)) return false;
     BK_ASSERT(at <= self->size);
     self->at = at;
@@ -297,6 +393,29 @@ static bool step_clear(matcher *self, const bk_pattern_op *op) {
     return true;
 }
 
+// Whether the letter at a place is one of a word. Without looking at the case, `s` and `k` have
+// one more way to be written.
+static bool letter_is_word(const matcher *self, const uint8_t *text) {
+    const uint32_t both = BK_PATTERN_IGNORES_CASE | BK_PATTERN_UNICODE;
+    BK_ASSERT(!bk_utf8_is_tail(text[0]));
+    if (text[0] < 0x80) return bk_pattern_byte_is_word(text[0]);
+    if ((self->pattern->flags & both) != both) return false;
+    const uint32_t letter = letter_read(text, letter_bytes(text[0]));
+    BK_ASSERT(letter >= 0x80);
+    return letter == 0x17F || letter == 0x212A;
+}
+
+// Whether a line ends with a letter. Line by line it is only `\n`, as in the document. If not, the
+// ones of JavaScript.
+static bool letter_is_break(const matcher *self, const uint8_t *text) {
+    BK_ASSERT(!bk_utf8_is_tail(text[0]));
+    BK_ASSERT(text[0] < 0xF8);
+    if (text[0] == '\n') return true;
+    if ((self->pattern->flags & BK_PATTERN_LINE_BY_LINE) != 0) return false;
+    if (text[0] == '\r') return true;
+    return text[0] == 0xE2 && text[1] == 0x80 && (text[2] == 0xA8 || text[2] == 0xA9);
+}
+
 static bool step_assert(matcher *self, const bk_pattern_op *op) {
     const uint32_t at = self->at;
     const bool is_start = at == 0;
@@ -309,22 +428,76 @@ static bool step_assert(matcher *self, const bk_pattern_op *op) {
     case BK_OP_TEXT_END:
         return is_end;
     case BK_OP_LINE_START:
-        return is_start || self->text[at - 1U] == '\n';
+        return is_start || letter_is_break(self, text_at(self, letter_before(self, at)));
     case BK_OP_LINE_END:
-        return is_end || self->text[at] == '\n';
+        return is_end || letter_is_break(self, text_at(self, at));
     default:
         break;
     }
     BK_ASSERT(op->kind == BK_OP_EDGE || op->kind == BK_OP_NOT_EDGE);
-    const bool before = !is_start && bk_pattern_byte_is_word(self->text[at - 1U]);
-    const bool after = !is_end && bk_pattern_byte_is_word(self->text[at]);
+    const bool before = !is_start && letter_is_word(self, text_at(self, letter_before(self, at)));
+    const bool after = !is_end && letter_is_word(self, text_at(self, at));
     return (before != after) == (op->kind == BK_OP_EDGE);
 }
 
-static bool bytes_are_same(uint8_t left, uint8_t right, bool ignores_case) {
+// Whether two parts of the text have the same bytes.
+static bool parts_are_equal(matcher *self, uint32_t left, uint32_t right, uint32_t size) {
+    BK_ASSERT(left + size <= self->size);
+    BK_ASSERT(right + size <= self->size);
+    if (self->pieces == NULL) {
+        return bk_memory_is_equal(&self->window[left], &self->window[right], size);
+    }
+    for (uint32_t done = 0; done < size;) {
+        const uint32_t start = self->pieces_start + done;
+        const bk_chunk one = bk_reader_chunk_after(self->pieces, (bk_byte){start + left});
+        const bk_chunk other = bk_reader_chunk_after(self->pieces, (bk_byte){start + right});
+        uint32_t part = one.size_bytes < other.size_bytes ? one.size_bytes : other.size_bytes;
+        if (part > size - done) part = size - done;
+        if (!bk_memory_is_equal(one.text, other.text, part)) return false;
+        done += part;
+    }
+    return true;
+}
+
+static uint32_t letter_at(matcher *self, uint32_t at, uint32_t *size) {
+    const uint8_t *text = text_at(self, at);
+    BK_ASSERT(size != NULL);
+    *size = letter_bytes(text[0]);
+    BK_ASSERT(at + *size <= self->size);
+    return *size == 1 ? text[0] : letter_read(text, *size);
+}
+
+static bool parts_letters_match(const matcher *self, uint32_t left, uint32_t right) {
+    BK_ASSERT((self->pattern->flags & BK_PATTERN_IGNORES_CASE) != 0);
     if (left == right) return true;
+    if ((self->pattern->flags & BK_PATTERN_UNICODE) != 0) return bk_fold(left) == bk_fold(right);
     const uint32_t small = left | 0x20U;
-    return ignores_case && small == (right | 0x20U) && small >= 'a' && small <= 'z';
+    return small == (right | 0x20U) && small >= 'a' && small <= 'z';
+}
+
+// The text of a group again, in any case. The same letter may have another size.
+static bool step_group_folded(matcher *self, uint32_t start, uint32_t end, bool is_back) {
+    BK_ASSERT(start <= end);
+    BK_ASSERT(end <= self->size);
+    uint32_t at = self->at;
+    uint32_t group_at = is_back ? end : start;
+    while (group_at != (is_back ? start : end)) {
+        if (at == (is_back ? 0 : self->size)) return false;
+        uint32_t group_size = 0;
+        uint32_t size = 0;
+        if (is_back) {
+            group_at = letter_before(self, group_at);
+            at = letter_before(self, at);
+        }
+        const uint32_t wanted = letter_at(self, group_at, &group_size);
+        if (!parts_letters_match(self, wanted, letter_at(self, at, &size))) return false;
+        if (!is_back) {
+            group_at += group_size;
+            at += size;
+        }
+    }
+    self->at = at;
+    return true;
 }
 
 static bool step_group(matcher *self, const bk_pattern_op *op) {
@@ -332,19 +505,19 @@ static bool step_group(matcher *self, const bk_pattern_op *op) {
     const uint32_t start = self->places[place];
     const uint32_t end = self->places[place + 1U];
     self->op += 1;
+    self->has_compared = true;
     // A group that did not take part is the same as nothing.
     if (start == BK_PLACE_NONE || end == BK_PLACE_NONE) return true;
     BK_ASSERT(start <= end);
     BK_ASSERT(end <= self->size);
     const uint32_t size = end - start;
     self->steps += size / 8U;
+    if ((self->pattern->flags & BK_PATTERN_IGNORES_CASE) != 0) {
+        return step_group_folded(self, start, end, op->is_back);
+    }
     if (op->is_back ? self->at < size : self->size - self->at < size) return false;
     const uint32_t from = op->is_back ? self->at - size : self->at;
-    const bool ignores_case = (self->pattern->flags & BK_PATTERN_IGNORES_CASE) != 0;
-    for (uint32_t index = 0; index < size; index += 1) {
-        const uint8_t left = self->text[start + index];
-        if (!bytes_are_same(left, self->text[from + index], ignores_case)) return false;
-    }
+    if (!parts_are_equal(self, start, from, size)) return false;
     self->at = op->is_back ? from : from + size;
     return true;
 }
@@ -416,10 +589,11 @@ static bool back_run(matcher *self, bk_pattern_way *way) {
         BK_ASSERT(at != way->more);
         const bool is_known = next->kind == BK_OP_BYTE && !next->is_back && !op->is_back;
         do {
-            at = op->is_back ? at + letter_bytes(self->text[at]) : letter_before(self, at);
+            at = op->is_back ? at + letter_bytes(*text_at(self, at)) : letter_before(self, at);
             self->steps += 1;
             // What comes next says at once where it makes no sense to go on.
-        } while (is_known && at != way->more && self->text[at] != next->value);
+        } while (is_known && at != way->more && self->steps <= self->steps_max &&
+                 *text_at(self, at) != next->value);
         way->at = at;
         if (at == way->more) self->ways_count -= 1;
     } else {
@@ -439,7 +613,8 @@ static bool back_run(matcher *self, bk_pattern_way *way) {
     return true;
 }
 
-// Goes to the last way that was left open. False if there is none.
+// Goes to the last way that was left open. False if there is none, or if it has no steps left and
+// there still are some.
 static bool step_back(matcher *self) {
     while (self->ways_count > 0 && self->steps <= self->steps_max) {
         bk_pattern_way *way = &self->room->ways[self->ways_count - 1U];
@@ -482,6 +657,7 @@ static inline bool step_one(matcher *self, const bk_pattern_op *op) {
     case BK_OP_SET:
         return step_set(self, op);
     case BK_OP_RUN:
+    case BK_OP_RUN_ALL:
         return step_run(self, op);
     case BK_OP_RUN_LAZY:
         return step_run_lazy(self, op);
@@ -508,71 +684,243 @@ static inline bool step_one(matcher *self, const bk_pattern_op *op) {
     }
 }
 
-// Tries to match from one place.
-static bk_match_result matcher_run(matcher *self, uint32_t start) {
-    BK_ASSERT(start <= self->size);
-    self->op = 0;
-    self->at = start;
-    self->ways_count = 0;
-    self->look = BK_PLACE_NONE;
+// Goes on with the match from one place.
+static bk_match_result matcher_try(matcher *self) {
+    BK_ASSERT(self->is_trying);
+    BK_ASSERT(self->start <= self->size);
     const bk_pattern_op *ops = self->pattern->ops;
     while (true) {
+        if (self->is_failing) {
+            if (self->is_full) return BK_MATCH_GAVE_UP;
+            if (!step_back(self)) return self->ways_count > 0 ? BK_MATCH_MORE : BK_MATCH_NONE;
+            self->is_failing = false;
+        }
         const bk_pattern_op *op = &ops[self->op];
         self->steps += 1;
-        if (self->steps > self->steps_max) return BK_MATCH_GAVE_UP;
+        if (self->steps > self->steps_max) return BK_MATCH_MORE;
         if (op->kind == BK_OP_END) break;
         if (op->kind == BK_OP_JUMP) {
             self->op = op->to;
-            continue;
+        } else {
+            self->is_failing = !step_one(self, op);
         }
-        if (step_one(self, op)) continue;
-        if (self->is_full) return BK_MATCH_GAVE_UP;
-        if (step_back(self)) continue;
-        return self->steps > self->steps_max ? BK_MATCH_GAVE_UP : BK_MATCH_NONE;
     }
     BK_ASSERT(self->look == BK_PLACE_NONE);
     BK_ASSERT(self->op + 1U == self->pattern->ops_count);
-    self->places[0] = start;
+    self->places[0] = self->start;
     self->places[1] = self->at;
     return BK_MATCH_FOUND;
 }
 
-static bool may_start(const matcher *self, uint32_t at) {
-    BK_ASSERT(self->pattern->groups > 0);
-    BK_ASSERT(at <= self->size);
-    if (at == self->size) return self->pattern->may_be_empty;
-    const uint8_t byte = self->text[at];
-    if (bk_utf8_is_tail(byte)) return false;
-    if (self->pattern->may_be_empty) return true;
-    return ((self->pattern->first[byte >> 6U] >> (byte & 63U)) & 1U) != 0;
+// Leaves behind the places where no match starts, not too many at once, and none from `limit` on.
+static scan_result scan_first(matcher *self, uint32_t limit) {
+    const uint64_t *first = self->pattern->first;
+    const uint32_t left = limit - self->start;
+    const uint32_t end = self->start + (left < SCAN_BYTES ? left : SCAN_BYTES);
+    BK_ASSERT(self->start <= limit);
+    BK_ASSERT(limit <= self->size);
+    uint32_t at = self->start;
+    while (at < end) {
+        const uint8_t *text = text_at(self, at);
+        const uint32_t window_left = self->window_first + self->window_bytes - at;
+        const uint32_t count = window_left < end - at ? window_left : end - at;
+        uint32_t index = 0;
+        while (index < count && ((first[text[index] >> 6U] >> (text[index] & 63U)) & 1U) == 0) {
+            if (self->is_anchored) return SCAN_END;
+            index += 1;
+        }
+        at += index;
+        if (index < count) break;
+    }
+    self->steps += (at - self->start) / SCAN_BYTES_PER_STEP;
+    self->start = at;
+    if (at < end) return SCAN_GOOD;
+    if (at < limit) return SCAN_MORE;
+    return at == self->size && self->pattern->may_be_empty ? SCAN_GOOD : SCAN_END;
+}
+
+// The first place before `end` that has the pair of the hint, or `end`.
+static uint32_t needle_find(matcher *self, uint32_t from, uint32_t end) {
+    const bk_byte_pair *pair = &self->pattern->hint.pair;
+    BK_ASSERT(pair->ways > 0);
+    BK_ASSERT(end + pair->distance <= self->size);
+    uint32_t at = from;
+    while (at < end) {
+        const uint8_t *text = text_at(self, at);
+        const uint32_t window_left = self->window_first + self->window_bytes - at;
+        if (window_left > pair->distance) {
+            const uint32_t places = window_left - pair->distance;
+            const uint32_t count = places < end - at ? places : end - at;
+            const uint32_t index = bk_bytes_find_pair(text, count, pair);
+            at += index;
+            if (index < count) return at;
+            continue;
+        }
+        // The second byte is in another piece.
+        const bool has_first = bk_bytes_have(pair->first, *text);
+        if (has_first && bk_bytes_have(pair->last, *text_at(self, at + pair->distance))) return at;
+        at += 1;
+    }
+    return end;
+}
+
+// Where the line of a place starts, or where it tries to match if that is later.
+static uint32_t line_start(matcher *self, uint32_t place) {
+    BK_ASSERT(place >= self->start);
+    BK_ASSERT(place < self->size);
+    uint32_t at = place;
+    while (at > self->start && *text_before(self, at) != '\n') {
+        const bool is_far = place - at >= LINE_BYTES_NEAR && self->pieces != NULL;
+        if (is_far && !bk_utf8_is_tail(*text_at(self, at))) {
+            const bk_byte byte = {self->pieces_start + at};
+            const uint32_t line = bk_reader_place(self->pieces, byte).of[BK_SUM_BREAKS];
+            const bk_tree_sums sums = bk_reader_locate(self->pieces, BK_SUM_BREAKS, line);
+            const uint32_t start = sums.of[BK_SUM_BYTES];
+            BK_ASSERT(start <= byte.at);
+            return start > self->pieces_start + self->start ? start - self->pieces_start
+                                                            : self->start;
+        }
+        at -= 1;
+    }
+    return at;
+}
+
+// Looks for the pair of the hint from where it was. Then `is_needle` says whether it found one.
+static scan_result scan_needle(matcher *self, uint32_t from) {
+    const uint32_t distance = self->pattern->hint.pair.distance;
+    BK_ASSERT(!self->is_needle);
+    BK_ASSERT(from >= self->start);
+    if (self->size < distance || from >= self->size - distance) return SCAN_END;
+    const uint32_t end = self->size - distance;
+    const uint32_t limit = end - from < NEEDLE_BYTES ? end : from + NEEDLE_BYTES;
+    const uint32_t at = needle_find(self, from, limit);
+    self->steps += 1U + ((at - from) / NEEDLE_BYTES_PER_STEP);
+    self->needle_at = at;
+    self->is_needle = at < limit;
+    if (self->is_needle) return SCAN_GOOD;
+    return at < end ? SCAN_MORE : SCAN_END;
+}
+
+// The next place where a match may start.
+static scan_result matcher_scan(matcher *self) {
+    const bk_pattern_hint *hint = &self->pattern->hint;
+    BK_ASSERT(!self->is_trying);
+    BK_ASSERT(self->start <= self->size);
+    if (!self->pattern->has_hint || hint->pair.ways == 0 || self->is_anchored) {
+        return scan_first(self, self->size);
+    }
+    if (hint->is_fixed) {
+        self->is_needle = false;
+        if (self->size - self->start < hint->offset) return SCAN_END;
+        const scan_result result = scan_needle(self, self->start + hint->offset);
+        if (result == SCAN_END) return SCAN_END;
+        self->start = self->needle_at - hint->offset;
+        if (result != SCAN_GOOD) return result;
+        const uint8_t byte = *text_at(self, self->start);
+        if (((self->pattern->first[byte >> 6U] >> (byte & 63U)) & 1U) != 0) return SCAN_GOOD;
+        self->start += 1;
+        return SCAN_MORE;
+    }
+    if (self->needle_at < self->start) {
+        self->needle_at = self->start;
+        self->is_needle = false;
+    }
+    if (!self->is_needle) {
+        const scan_result result = scan_needle(self, self->needle_at);
+        if (result != SCAN_GOOD) return result;
+        const bool is_by_lines = (self->pattern->flags & BK_PATTERN_LINE_BY_LINE) != 0;
+        if (is_by_lines) self->start = line_start(self, self->needle_at);
+    }
+    // No match starts after the pair that it has to have.
+    const scan_result result = scan_first(self, self->needle_at + 1U);
+    return result == SCAN_END ? SCAN_MORE : result;
+}
+
+static void matcher_start(matcher *self) {
+    BK_ASSERT(!self->is_trying);
+    BK_ASSERT(self->pattern->groups <= BK_PATTERN_GROUPS_MAX);
+    for (uint32_t index = 0; index < 2U * self->pattern->groups; index += 1) {
+        self->places[index] = BK_PLACE_NONE;
+    }
+    self->op = 0;
+    self->at = self->start;
+    self->ways_count = 0;
+    self->look = BK_PLACE_NONE;
+    self->is_trying = true;
+    self->is_failing = false;
+    self->is_in_turn = false;
+    self->first_end = self->start;
+    self->has_compared = false;
+    const uint32_t area = self->is_marking ? self->marks_size : MARKS_AREA;
+    if (self->start - self->marks_start >= area) marks_forget(self);
+}
+
+void bk_pattern_run_open(bk_pattern_run *run, const bk_pattern *pattern, bk_pattern_room *room,
+    const bk_pattern_text *text,
+    // It is written later, through the run.
+    // NOLINTNEXTLINE(readability-non-const-parameter)
+    uint32_t places[2U * BK_PATTERN_GROUPS_MAX]) {
+    BK_ASSERT(text->from <= text->size_bytes);
+    BK_ASSERT(text->text != NULL || text->pieces != NULL || text->size_bytes == 0);
+    BK_ASSERT(text->text == NULL || text->pieces == NULL);
+    BK_ASSERT(pattern->ops_count > 0);
+    BK_ASSERT(pattern->groups <= BK_PATTERN_GROUPS_MAX);
+    *run = (bk_pattern_run){
+        .pattern = pattern,
+        .room = room,
+        .pieces = text->pieces,
+        .places = places,
+        .window = text->text,
+        .window_bytes = text->pieces == NULL ? text->size_bytes : 0,
+        .pieces_start = text->pieces_start,
+        .size = text->size_bytes,
+        .start = text->from,
+        .is_anchored = text->is_anchored,
+        .can_mark = !pattern->has_references && pattern->loops == 0,
+        .run_op = pattern->has_hint ? pattern->hint.run : BK_PATTERN_NO_OP,
+    };
+    marks_forget(run);
+}
+
+void bk_pattern_run_again(bk_pattern_run *run, uint32_t from) {
+    BK_ASSERT(from >= run->start);
+    BK_ASSERT(from <= run->size);
+    run->start = from;
+    run->is_trying = false;
+    run->is_full = false;
+    marks_forget(run);
+}
+
+bk_match_result bk_pattern_run_go(bk_pattern_run *run, uint64_t steps) {
+    BK_ASSERT(steps > 0);
+    BK_ASSERT(run->steps <= UINT64_MAX - steps);
+    run->steps_max = run->steps + steps;
+    while (run->steps <= run->steps_max) {
+        if (!run->is_trying) {
+            const scan_result scanned = matcher_scan(run);
+            if (scanned == SCAN_END) return BK_MATCH_NONE;
+            if (scanned == SCAN_MORE) continue;
+            matcher_start(run);
+        }
+        const bk_match_result result = matcher_try(run);
+        if (result != BK_MATCH_NONE) return result;
+        run->is_trying = false;
+        if (run->is_anchored || run->start == run->size) return BK_MATCH_NONE;
+        // From the other letters of a first repetition it would only do the same.
+        const bool skips = run->first_end > run->start && !run->has_compared;
+        run->start = skips ? run->first_end : run->start + 1U;
+    }
+    return BK_MATCH_MORE;
 }
 
 bk_match_result bk_pattern_match(const bk_pattern *pattern, bk_pattern_room *room,
     const bk_pattern_text *text, uint32_t places[2U * BK_PATTERN_GROUPS_MAX]) {
-    BK_ASSERT(text->from <= text->size_bytes);
-    BK_ASSERT(text->text != NULL || text->size_bytes == 0);
-    BK_ASSERT(pattern->ops_count > 0);
-    BK_ASSERT(pattern->groups <= BK_PATTERN_GROUPS_MAX);
-    matcher self = {
-        .pattern = pattern,
-        .text = text->text,
-        .size = text->size_bytes,
-        .can_mark = !pattern->has_references && pattern->loops == 0,
-        .steps_max = room->steps_left,
-        .room = room,
-        .places = places,
-    };
-    bk_match_result result = BK_MATCH_NONE;
-    for (uint32_t at = text->from; at <= self.size; at += 1) {
-        if (may_start(&self, at)) {
-            for (uint32_t index = 0; index < 2U * pattern->groups; index += 1) {
-                places[index] = BK_PLACE_NONE;
-            }
-            result = matcher_run(&self, at);
-            if (result != BK_MATCH_NONE) break;
-        }
-        if (text->is_anchored) break;
-    }
-    room->steps_left -= self.steps < room->steps_left ? self.steps : room->steps_left;
-    return result;
+    BK_ASSERT(room != NULL);
+    bk_pattern_run run;
+    bk_pattern_run_open(&run, pattern, room, text, places);
+    if (room->steps_left == 0) return BK_MATCH_GAVE_UP;
+    const bk_match_result result = bk_pattern_run_go(&run, room->steps_left);
+    BK_ASSERT(result <= BK_MATCH_MORE);
+    room->steps_left -= run.steps < room->steps_left ? run.steps : room->steps_left;
+    return result == BK_MATCH_MORE ? BK_MATCH_GAVE_UP : result;
 }

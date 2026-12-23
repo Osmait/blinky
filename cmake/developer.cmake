@@ -53,7 +53,8 @@ elseif(BLK_SANITIZERS MATCHES "fuzzer")
   target_link_libraries(lexer_fuzz PRIVATE blinky_grammars)
   blinky_fuzzer(marks_fuzz tests/text/marks_fuzz.c tests/text/marks_model.c tests/text/marker.c
     tests/text/app.c)
-  blinky_fuzzer(pattern_fuzz tests/rules/pattern_fuzz.c tests/rules/workshop.c)
+  blinky_fuzzer(pattern_fuzz tests/rules/pattern_fuzz.c tests/rules/workshop.c
+    tests/rules/pieces.c tests/text/app.c)
   blinky_fuzzer(pool_fuzz tests/base/pool_fuzz.c tests/base/pool_model.c)
   blinky_fuzzer(snippet_fuzz tests/edit/snippet_fuzz.c tests/edit/snippet_room.c)
   blinky_fuzzer(projection_fuzz tests/view/projection_fuzz.c tests/view/projection_model.c
@@ -66,6 +67,8 @@ elseif(BLK_SANITIZERS MATCHES "fuzzer")
   target_link_libraries(frame_fuzz PRIVATE blinky_grammars)
   blinky_fuzzer(diff_fuzz tests/features/diff_fuzz.c tests/features/diff_model.c
     tests/features/diff_check.c tests/text/app.c)
+  blinky_fuzzer(find_fuzz tests/features/find_fuzz.c tests/features/find_model.c
+    tests/rules/workshop.c tests/rules/pieces.c tests/text/app.c)
   blinky_fuzzer(spans_fuzz tests/view/spans_fuzz.c tests/view/spans_model.c)
   blinky_fuzzer(tree_fuzz tests/base/tree_fuzz.c tests/base/tree_model.c)
   blinky_fuzzer(document_fuzz tests/text/document_fuzz.c tests/text/document_model.c
@@ -148,6 +151,8 @@ else()
   blinky_test(shift_test tests/edit/shift_test.c tests/text/app.c tests/text/document_check.c)
   blinky_test(compose_test tests/edit/compose_test.c tests/text/app.c tests/text/document_check.c)
   set(diffs tests/features/diff_check.c tests/text/app.c)
+  blinky_test(find_test tests/features/find_test.c tests/features/find_model.c
+    tests/rules/workshop.c tests/rules/pieces.c tests/text/app.c)
   blinky_test(diff_test tests/features/diff_test.c tests/features/diff_model.c ${diffs})
   blinky_test(diff_moves_test tests/features/diff_moves_test.c ${diffs})
   set(world tests/features/diff_world.c tests/text/app.c)
@@ -274,8 +279,9 @@ else()
   target_include_directories(marks_test PRIVATE tools/json)
   blinky_test(names_test tests/rules/names_test.c)
   blinky_test(pattern_build_test tests/rules/pattern_build_test.c tests/rules/workshop.c)
+  blinky_test(pattern_hint_test tests/rules/pattern_hint_test.c tests/rules/workshop.c)
   blinky_test(pattern_match_test tests/rules/pattern_match_test.c tests/rules/workshop.c
-    tools/json/json.c)
+    tests/rules/pieces.c tools/json/json.c ${app})
   target_include_directories(pattern_match_test PRIVATE tools/json)
   blinky_test(pattern_parse_test tests/rules/pattern_parse_test.c tests/rules/workshop.c)
   blinky_test(pattern_set_test tests/rules/pattern_set_test.c)
@@ -315,7 +321,8 @@ else()
   blinky_test(snippet_variables_replay tests/parity/snippet_variables_replay.c tools/json/json.c ${snippets})
   target_include_directories(snippet_variables_replay PRIVATE tools/json)
   blinky_test(text_replay tests/parity/text_replay.c tests/parity/search_replay.c
-    tests/parity/session_replay.c tests/parity/replay.c tools/json/json.c ${app})
+    tests/parity/session_replay.c tests/parity/replay.c tests/rules/workshop.c tools/json/json.c
+    ${app})
   target_include_directories(text_replay PRIVATE tools/json)
 
   blinky_program(diff_replay tests/parity/diff_replay.c tools/json/json.c ${diffs} tests/test.c)
@@ -325,6 +332,10 @@ else()
     set_tests_properties(diff_replay_${part} PROPERTIES TIMEOUT 60
       ENVIRONMENT "BLINKY_REPLAY_PART=${part}/4;${sanitizer_environment}")
   endforeach()
+
+  blinky_test(find_replay tests/parity/find_replay.c tests/rules/workshop.c tests/rules/pieces.c
+    tools/json/json.c ${app})
+  target_include_directories(find_replay PRIVATE tools/json)
 
   # What is done of Monaco, and a file that breaks each rule about it.
   blinky_program(ledger tools/ledger/main.c tools/json/json.c)
@@ -346,6 +357,9 @@ else()
   blinky_program(colour_bench bench/colour.c bench/report.c ${colours} tests/test.c)
   target_link_libraries(colour_bench PRIVATE blinky_grammars)
   add_test(NAME colour_bench COMMAND colour_bench c 1 "${PROJECT_SOURCE_DIR}/bench/colour.c")
+  blinky_program(find_bench bench/find.c bench/report.c tests/rules/workshop.c tests/text/app.c
+    tests/test.c)
+  add_test(NAME find_bench COMMAND find_bench "${PROJECT_SOURCE_DIR}/bench/find.c" 1)
   blinky_program(edit_bench bench/edit.c bench/report.c tests/text/app.c tests/test.c)
   target_link_libraries(edit_bench PRIVATE blinky_grammars)
   add_test(NAME edit_bench COMMAND edit_bench c 1 "${PROJECT_SOURCE_DIR}/bench/colour.c" 1)

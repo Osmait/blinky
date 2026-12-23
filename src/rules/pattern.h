@@ -4,6 +4,8 @@
 // whoever compiled it.
 #pragma once
 
+#include "base/bytes.h"
+
 #include <stdbool.h>
 #include <stdint.h>
 
@@ -17,6 +19,8 @@ typedef enum bk_pattern_kind {
     BK_OP_SET,
     BK_OP_RUN,      // A set again and again, as much as it can. Then it goes back.
     BK_OP_RUN_LAZY, // As little as it can.
+    BK_OP_RUN_ALL,  // As a run, but what comes next cannot be any of its letters. It never goes
+                    // back.
     BK_OP_SPLIT,    // First what follows, and then `to`.
     BK_OP_SPLIT_LATER,
     BK_OP_BRANCH, // As a split, but only if the next letter is in a set. If not, `to`.
@@ -65,16 +69,33 @@ typedef struct bk_pattern_range {
 #define BK_PATTERN_LINES 4U
 /// `.` is also a line break.
 #define BK_PATTERN_DOT_ALL 8U
+/// Each line of the text is a text apart: nothing matches a `\n`, and `^` and `$` are the ends of
+/// the line. It is not with `BK_PATTERN_LINES`.
+#define BK_PATTERN_LINE_BY_LINE 16U
+
+#define BK_PATTERN_NO_OP UINT32_MAX
+
+/// Two bytes that every match has, to skip where there are none. `docs/budgets/find.md`.
+typedef struct bk_pattern_hint {
+    bk_byte_pair pair; // Without ways, there is no pair.
+    uint32_t offset;   // Of the first byte in the match.
+    bool is_fixed;     // If not, the offset may be any.
+    uint32_t run;      // The op of a first repetition that no other start can do better, or none.
+} bk_pattern_hint;
 
 typedef struct bk_pattern {
     const bk_pattern_op *ops;
     const bk_pattern_set *sets;
     const bk_pattern_range *ranges;
-    uint64_t first[4]; // The bytes where a match may start.
+    // The bytes where a match may start. None is inside of a letter, and if it may be empty there
+    // are all the others.
+    uint64_t first[4];
     uint32_t ops_count;
     uint32_t flags;
     uint32_t groups; // With the whole match.
     uint32_t loops;
-    bool may_be_empty; // So the first byte says nothing.
+    bool may_be_empty; // Then it may also start at the end.
     bool has_references;
+    bool has_hint; // Only if somebody asked for it.
+    bk_pattern_hint hint;
 } bk_pattern;

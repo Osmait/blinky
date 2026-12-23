@@ -193,6 +193,8 @@ static uint16_t set_add(bk_pattern_workshop *shop) {
         ranges[set.ranges_count] = range;
         set.ranges_count += 1;
     }
+    // Without the line break.
+    if ((shop->flags & BK_PATTERN_LINE_BY_LINE) != 0) set.ascii[0] &= ~(UINT64_C(1) << 10U);
     const uint64_t ranges_bytes = (uint64_t)sizeof(bk_pattern_range) * set.ranges_count;
     for (uint32_t index = 0; index < shop->sets_count; index += 1) {
         const bk_pattern_set *old = &shop->sets[index];
@@ -502,6 +504,11 @@ static bool parse_escape(bk_pattern_workshop *shop, bool is_class, uint32_t *let
     if (small == 'd' || small == 'w' || small == 's') {
         bk_set_draft_clear(&shop->part);
         bk_set_draft_add_class(&shop->part, small);
+        // `ſ` and the Kelvin sign are the same as letters of a word, so `\W` does not have them.
+        const uint32_t folds = BK_PATTERN_IGNORES_CASE | BK_PATTERN_UNICODE;
+        if (small == 'w' && (shop->flags & folds) == folds) {
+            bk_set_draft_add_cases(&shop->part, true);
+        }
         bk_set_draft_join(&shop->draft, &shop->part, *letter != small);
         return false;
     }
@@ -625,8 +632,8 @@ static uint16_t node_add_assert(bk_pattern_workshop *shop, bk_pattern_kind op) {
 // Something that starts with a backslash and is not in a class.
 static uint16_t parse_backslash(bk_pattern_workshop *shop, bool *may_repeat) {
     BK_ASSERT(shop->error == BK_PATTERN_GOOD);
-    if (parse_skip(shop, "b") || parse_look(shop, 0) == 'B') {
-        const bool is_not = parse_skip(shop, "B");
+    const bool is_not = parse_skip(shop, "B");
+    if (is_not || parse_skip(shop, "b")) {
         *may_repeat = false;
         return node_add_assert(shop, is_not ? BK_OP_NOT_EDGE : BK_OP_EDGE);
     }
@@ -634,8 +641,11 @@ static uint16_t parse_backslash(bk_pattern_workshop *shop, bool *may_repeat) {
         uint32_t group = 0;
         const bool is_number = parse_number(shop, &group);
         BK_ASSERT(is_number);
-        // Without so many groups it is a letter in octal.
-        if (group >= shop->groups_total) return bk_pattern_fail(shop, BK_PATTERN_UNKNOWN);
+        if (group >= shop->groups_total) {
+            // Without so many groups it is a letter in octal, but not with the flag `u`.
+            const bool is_unicode = (shop->flags & BK_PATTERN_UNICODE) != 0;
+            return bk_pattern_fail(shop, is_unicode ? BK_PATTERN_WRONG : BK_PATTERN_UNKNOWN);
+        }
         return node_add_reference(shop, group);
     }
     if (parse_skip(shop, "k<")) return parse_reference_by_name(shop);
@@ -652,7 +662,8 @@ static uint16_t parse_atom(bk_pattern_workshop *shop, bool *may_repeat) {
     if (parse_skip(shop, "[")) return parse_class(shop);
     if (parse_skip(shop, ".")) return parse_dot(shop);
     if (parse_skip(shop, "\\")) return parse_backslash(shop, may_repeat);
-    const bool has_lines = (shop->flags & BK_PATTERN_LINES) != 0;
+    const uint32_t lines = BK_PATTERN_LINES | BK_PATTERN_LINE_BY_LINE;
+    const bool has_lines = (shop->flags & lines) != 0;
     const bool is_start = parse_look(shop, 0) == '^';
     if (is_start || parse_look(shop, 0) == '$') {
         shop->at += 1;
@@ -785,5 +796,6 @@ uint16_t bk_pattern_parse(
     uint16_t groups_before = 0;
     const uint16_t root = frame_close(shop, &groups_before);
     BK_ASSERT(root != BK_NODE_NONE || shop->error != BK_PATTERN_GOOD);
+    shop->root = root;
     return root;
 }

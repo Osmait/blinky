@@ -42,6 +42,9 @@ typedef enum bk_search_state {
     BK_SEARCH_MORE,  // It did its work, and there is text left.
 } bk_search_state;
 
+/// Whether a word ends at a letter: a separator, a blank or a line break.
+bool bk_search_is_separator(const uint8_t *separators, uint32_t separators_bytes, uint32_t point);
+
 /// BK_LIMIT_REACHED if the pattern has more than 256 MiB. BK_INVALID if the pattern is empty or
 /// is not UTF-8, or if the range is not one of the text.
 bk_result bk_search_open(

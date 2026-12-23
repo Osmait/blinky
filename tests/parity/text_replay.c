@@ -433,7 +433,6 @@ static const step_kind kinds[] = {
 typedef struct replay_counts {
     uint32_t played;
     uint32_t skipped;
-    uint32_t searches_waiting;
     uint32_t tests_different;
 } replay_counts;
 
@@ -455,11 +454,8 @@ static void step_run(replay *self, replay_counts *counts) {
     }
     char find[16] = "";
     TEST_CHECK(json_text(&self->test, name, find, sizeof(find) - 1U) < sizeof(find));
-    if (replay_search(self, find)) {
-        counts->played += 1;
-    } else {
-        counts->searches_waiting += 1;
-    }
+    TEST_CHECK(replay_search(self, find));
+    counts->played += 1;
 }
 
 // Monaco keeps undo somewhere else, and its own tests of this are in other files. Here every edit
@@ -539,8 +535,8 @@ static void file_play(const char *path) {
         start += line_bytes + 1U;
     }
     free(text);
-    (void)printf("%u tests, %u different; %u steps, %u skipped, %u searches wait\n", tests,
-        counts.tests_different, counts.played, counts.skipped, counts.searches_waiting);
+    (void)printf("%u tests, %u different; %u steps, %u skipped\n", tests, counts.tests_different,
+        counts.played, counts.skipped);
     TEST_CHECK(self.failures == 0);
 }
 
