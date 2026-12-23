@@ -1144,12 +1144,14 @@ typedef struct blk_given_answer {
     uint32_t size;    // sizeof(blk_given_answer)
     uint32_t count;   // Of the tokens.
     uint64_t version; // Of the document that it is about.
-    uint64_t start;   // The part of that text. The tokens that were there are forgotten.
+    uint64_t start;   // The part of that text. The tokens that touch it are forgotten.
     uint64_t end;
     const blk_given_token *tokens; // By where they start. What is over the one before is cut.
 } blk_given_answer;
 
-#define BLK_GIVEN_KEEPS_LINES 1U // A token may go on in the next lines, as a comment does.
+// A token may go on in the next lines, as a comment does. An answer changes only the letters of its
+// part: a token that goes out of it keeps the others.
+#define BLK_GIVEN_KEEPS_LINES 1U
 
 // Tokens that go over the colours of a document. Each one follows the text, and the views of the
 // document share them.

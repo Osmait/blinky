@@ -57,6 +57,11 @@ An edit is a deletion and then an insertion, as in Monaco:
 `keeps_lines` is for the comments and strings of tree-sitter, which go on in the next lines. In Monaco a token is of one
 line.
 
+An answer forgets the tokens that touch its part, also the ones that go out of it, as Monaco. With `keeps_lines` it does not:
+who answers one part after another says nothing of the letters out of it. A token that goes over an end of the part is cut
+there, and it is one again if what comes next to it has the same value. If the store is full and one token has to be two,
+the second one is left out, and counted.
+
 ## What a language server says
 
 `src/language/server_tokens.c` turns the numbers of the LSP into tokens. It keeps nothing: the app gives the text that the

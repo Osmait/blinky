@@ -289,6 +289,84 @@ static void list_append(bk_given *given, bk_given_list *list, const bk_given_tok
     };
 }
 
+// Before all the others. If it goes on in the first one, they are one again.
+static void list_prepend(bk_given *given, bk_given_list *list, const bk_given_token *token) {
+    BK_ASSERT(token->start < token->end);
+    BK_ASSERT(token->value != BK_GIVEN_NONE);
+    if (list->count > 0) {
+        const bk_given_token first = block_token(given, list, 0, 0);
+        BK_ASSERT(first.start >= token->end);
+        if (first.start == token->end && first.value == token->value) {
+            bk_given_item *items = block_items(given, list, 0);
+            const uint32_t shift = list->starts[0] - token->start;
+            for (uint32_t index = 1; index < list->counts[0]; index += 1) {
+                items[index].start += shift;
+            }
+            items[0] = (bk_given_item){.bytes = first.end - token->start, .value = token->value};
+            list->starts[0] = token->start;
+            return;
+        }
+    }
+    list_open(list, 0, 1);
+    block_put(given, list, 0, token->start);
+    block_items(given, list, 0)[0] = (bk_given_item){
+        .bytes = token->end - token->start, .value = token->value};
+    list->counts[0] = 1;
+    list->tokens += 1;
+}
+
+// After all the others. If the last one goes on in it, they are one again.
+static void list_append_rest(bk_given *given, bk_given_list *list, const bk_given_token *token) {
+    BK_ASSERT(token->start < token->end);
+    BK_ASSERT(list == &given->next);
+    if (list->count > 0) {
+        const uint32_t at = list->count - 1U;
+        const uint32_t item = list->counts[at] - 1U;
+        const bk_given_token last = block_token(given, list, at, item);
+        BK_ASSERT(last.end <= token->start);
+        if (last.end == token->start && last.value == token->value) {
+            block_items(given, list, at)[item].bytes += token->end - token->start;
+            return;
+        }
+    }
+    list_append(given, list, token);
+}
+
+// The first one that ends at a byte or after it, or one without letters.
+static bk_given_token list_first(const bk_given *given, const bk_given_list *list, uint32_t byte) {
+    const uint32_t at = list_find(given, list, byte);
+    BK_ASSERT(at <= list->count);
+    if (at == list->count) return (bk_given_token){.start = 0};
+    uint32_t item = 0;
+    while (block_token(given, list, at, item).end < byte) item += 1;
+    BK_ASSERT(item < list->counts[at]);
+    return block_token(given, list, at, item);
+}
+
+// What an answer leaves of the tokens that go over its ends, if it only speaks of its letters.
+typedef struct given_rests {
+    bk_given_token before; // They have no letters if there is none.
+    bk_given_token after;
+} given_rests;
+
+static given_rests rests_find(const bk_given *given, bk_mark_range range) {
+    given_rests rests = {.before = {.start = 0}};
+    BK_ASSERT(range.start <= range.end);
+    BK_ASSERT(range.end < UINT32_MAX);
+    if (!given->keeps_lines) return rests;
+    const bk_given_token first = list_first(given, &given->shown, range.start);
+    if (first.start < range.start) {
+        rests.before = first;
+        if (first.end > range.start) rests.before.end = range.start;
+    }
+    const bk_given_token last = list_first(given, &given->shown, range.end + 1U);
+    if (last.start <= range.end) {
+        rests.after = last;
+        if (last.start < range.end) rests.after.start = range.end;
+    }
+    return rests;
+}
+
 // Forgets the ones that touch a range, also with an end, as `removeTokens`.
 static void list_remove(bk_given *given, bk_given_list *list, bk_mark_range range) {
     BK_ASSERT(range.start <= range.end);
@@ -379,7 +457,7 @@ static void answer_read(
     bk_given *given, const bk_given_answer *answer, uint32_t size, uint32_t room, uint32_t *out) {
     uint32_t end = 0;
     BK_ASSERT(given->next.count == 0);
-    BK_ASSERT(*out == 0);
+    BK_ASSERT(room <= given->count_max);
     for (uint32_t index = 0; index < answer->count; index += 1) {
         bk_given_token token = answer->tokens[index];
         if (token.start < end) token.start = end;
@@ -419,13 +497,31 @@ bk_result bk_given_set(bk_given *given, const bk_given_answer *answer, uint32_t 
     for (uint32_t index = missed; index < given->changes_count; index += 1) {
         range = given_range_follow(range, given_change_at(given, index));
     }
-    list_remove(given, &given->shown, range);
     *left_out = 0;
-    answer_read(given, answer, size, given->count_max - given->shown.tokens, left_out);
+    // Nothing is left of its letters.
+    if (given->keeps_lines && range.start == range.end) return BK_OK;
+    given_rests rests = rests_find(given, range);
+    list_remove(given, &given->shown, range);
+    const bool has_before = rests.before.start < rests.before.end;
+    uint32_t room = given->count_max - given->shown.tokens - (has_before ? 1U : 0U);
+    if (rests.after.start < rests.after.end) {
+        if (room == 0) { // One token became two, and it was the last one that fits.
+            rests.after.end = rests.after.start;
+            *left_out = 1;
+        } else {
+            room -= 1;
+        }
+    }
+    answer_read(given, answer, size, room, left_out);
     for (uint32_t index = missed; index < given->changes_count; index += 1) {
         list_edit(given, &given->next, given_change_at(given, index));
     }
-    given_splice(given, range.start);
+    if (rests.after.start < rests.after.end) {
+        list_append_rest(given, &given->next, &rests.after);
+    }
+    if (has_before) list_prepend(given, &given->next, &rests.before);
+    // The one before that rest may end where it starts.
+    given_splice(given, has_before ? rests.before.start + 1U : range.start);
     given->version += 1;
     return BK_OK;
 }

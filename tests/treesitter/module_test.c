@@ -15,7 +15,7 @@
 #include <string.h>
 
 #define QUERY_BYTES_MAX 65536U
-#define TEXT_BYTES_MAX 65536U
+#define TEXT_BYTES_MAX (1U << 18U)
 #define TOKENS_MAX 8192U
 #define NAMES_MAX 64U
 #define STEPS_MANY 1000000U
@@ -281,6 +281,52 @@ static void a_text_that_does_not_fit(void) {
     world_close(&self);
 }
 
+static uint32_t text_put(char *text, uint32_t at, const char *what) {
+    for (; *what != '\0'; what += 1) {
+        text[at] = *what;
+        at += 1;
+    }
+    return at;
+}
+
+// The colours of a long text come in several answers, and a token may be in two of them.
+static void where_one_answer_ends(void) {
+    static char text[200000];
+    static uint8_t values[TEXT_BYTES_MAX];
+    static world self;
+    // One comment longer than an answer, and strings of every length after it.
+    (void)memset(text, '\n', sizeof(text) - 1U);
+    (void)text_put(text, 0, "/*");
+    const uint32_t first = text_put(text, 80000, "*/char *a[]={");
+    uint32_t at = first;
+    for (uint32_t length = 1; at + 1200U < sizeof(text); length = (length * 7U + 5U) % 1000U) {
+        at = text_put(text, at, "\"");
+        (void)memset(&text[at], 'x', length);
+        at = text_put(text, at + length, "\",");
+    }
+    world_open(&self, "c", text, 16U << 20U);
+    TEST_CHECK(blk_ts_parse_begin(self.parse, self.document, 0) == BLK_OK);
+    TEST_CHECK(parse_finish(self.parse, self.given, 1000) == BLK_TS_END);
+    for (uint32_t turn = 0; turn < 2; turn += 1) {
+        values_read(&self, self.given, values);
+        uint32_t painted = 0;
+        for (uint32_t byte = 0; byte < 80002U; byte += 1) painted += values[byte] != 0 ? 1U : 0U;
+        TEST_CHECK(painted == 80002U);
+        for (uint32_t byte = first; byte < at; byte += 1) {
+            const char letter = text[byte];
+            if (letter == 'x' || letter == '"') TEST_CHECK(values[byte + turn] != 0);
+        }
+        if (turn == 1) break;
+        // A letter in the comment changes the colours of nothing.
+        const blk_edit key = {
+            .start = 40000, .end = 40000, .text = (const uint8_t *)"a", .text_bytes = 1};
+        world_edit(&self, &key, 1);
+        TEST_CHECK(blk_ts_parse_begin(self.parse, self.document, 0) == BLK_OK);
+        TEST_CHECK(parse_finish(self.parse, self.given, 1000) == BLK_TS_END);
+    }
+    world_close(&self);
+}
+
 // One command that writes nothing, and one that the app forgot to tell.
 static void commands_of_every_kind(void) {
     static world self;
@@ -331,6 +377,45 @@ static blk_result language_result(const char *query, uint32_t *error_byte) {
     return result;
 }
 
+// The query of each language is one that the module knows how to read.
+static void every_query(void) {
+    static const struct {
+        const char *name;
+        const blk_ts_grammar *(*grammar)(void);
+    } all[] = {{"c", blk_ts_grammar_c}, {"cpp", blk_ts_grammar_cpp}, {"go", blk_ts_grammar_go},
+        {"javascript", blk_ts_grammar_javascript}, {"json", blk_ts_grammar_json},
+        {"python", blk_ts_grammar_python}, {"rust", blk_ts_grammar_rust},
+        {"tsx", blk_ts_grammar_tsx}, {"typescript", blk_ts_grammar_typescript},
+        {"zig", blk_ts_grammar_zig}};
+    static char query[QUERY_BYTES_MAX];
+    static names found;
+    app_memory memory = {.allocations = 0};
+    const blk_allocator allocator = app_allocator(&memory);
+    for (uint32_t index = 0; index < sizeof(all) / sizeof(all[0]); index += 1) {
+        found.count = 0;
+        const blk_ts_language_options options = {.size = sizeof(options),
+            .query_bytes = query_read(all[index].name, query),
+            .grammar = all[index].grammar(),
+            .query = query,
+            .value_of = value_of_name,
+            .context = &found};
+        blk_ts_language *language = NULL;
+        uint32_t error_byte = 0;
+        const blk_result result = blk_ts_language_create(
+            &allocator, &options, &language, &error_byte);
+        if (result != BLK_OK) (void)fprintf(stderr, "%s at %u\n", all[index].name, error_byte);
+        TEST_CHECK(result == BLK_OK);
+        TEST_CHECK(found.count > 2);
+        for (uint32_t at = 0; at < found.count; at += 1) {
+            // Neovim has names that are not of colours, and one of them would hide another one.
+            TEST_CHECK(strcmp(found.list[at], "spell") != 0);
+            TEST_CHECK(strcmp(found.list[at], "none") != 0);
+        }
+        blk_ts_language_destroy(language);
+    }
+    TEST_CHECK(memory.alive == 0);
+}
+
 static void what_is_wrong(void) {
     uint32_t error_byte = 0;
     TEST_CHECK(language_result("(string) @string", &error_byte) == BLK_OK);
@@ -346,8 +431,10 @@ int main(void) {
     static const test_case cases[] = {
         TEST_CASE(colours_of_c),
         TEST_CASE(a_session_is_as_a_new_one),
+        TEST_CASE(where_one_answer_ends),
         TEST_CASE(commands_of_every_kind),
         TEST_CASE(a_text_that_does_not_fit),
+        TEST_CASE(every_query),
         TEST_CASE(what_is_wrong),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));

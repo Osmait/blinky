@@ -102,6 +102,38 @@ static void a_late_answer(void) {
     view_world_close(&self);
 }
 
+// Who answers for a part of the text says nothing of the letters out of it.
+static void a_part_of_a_long_token(void) {
+    view_world self;
+    view_world_open(&self, "0123456789", NULL);
+    static const blk_given_token all[] = {{0, 10, 1}};
+    static const blk_given_token two[] = {{4, 6, 2}};
+    static const blk_given_token one[] = {{4, 6, 1}};
+    for (uint32_t flags = 0; flags <= BLK_GIVEN_KEEPS_LINES; flags += 1) {
+        blk_given *given = given_open(&self, 9, flags);
+        TEST_CHECK(blk_view_given_set(self.view, 0, given) == BLK_OK);
+        uint32_t left_out = 0;
+        blk_given_answer answer = answer_of(version_of(&self), 10, all, 1);
+        TEST_CHECK(blk_given_set(given, &answer, &left_out) == BLK_OK);
+        answer = answer_of(version_of(&self), 6, two, 1);
+        answer.start = 4;
+        TEST_CHECK(blk_given_set(given, &answer, &left_out) == BLK_OK && left_out == 0);
+        blk_frame frame = view_world_frame(&self);
+        // As Monaco, the token that was there is gone. Or it is not, but for that part.
+        TEST_CHECK(frame.rows[0].pieces_count == 3);
+        piece_is(&frame, 0, 4, flags == 0 ? BLK_PIECE_NO_TYPE : 1);
+        piece_is(&frame, 1, 6, 2);
+        piece_is(&frame, 2, 10, flags == 0 ? BLK_PIECE_NO_TYPE : 1);
+        answer.tokens = one;
+        TEST_CHECK(blk_given_set(given, &answer, &left_out) == BLK_OK && left_out == 0);
+        frame = view_world_frame(&self);
+        TEST_CHECK(frame.rows[0].pieces_count == (flags == 0 ? 3U : 1U));
+        TEST_CHECK(blk_view_given_set(self.view, 0, NULL) == BLK_OK);
+        blk_given_destroy(given);
+    }
+    view_world_close(&self);
+}
+
 static void what_is_wrong(void) {
     view_world self;
     view_world_open(&self, "one two", NULL);
@@ -192,6 +224,7 @@ int main(void) {
     static const test_case cases[] = {
         TEST_CASE(they_are_in_the_pieces),
         TEST_CASE(a_late_answer),
+        TEST_CASE(a_part_of_a_long_token),
         TEST_CASE(what_is_wrong),
         TEST_CASE(what_they_take),
     };

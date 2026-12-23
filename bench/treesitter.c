@@ -240,8 +240,10 @@ static class_of_letter class_of_type(const blk_lexer *lexer, uint32_t type) {
     TEST_CHECK(name_bytes < sizeof(text));
     if (name_bytes > 0) memcpy(text, name, (size_t)name_bytes);
     text[name_bytes] = '\0';
-    if (strstr(text, "comment") != NULL) return CLASS_COMMENT;
-    const bool is_string = strstr(text, "string") != NULL || strstr(text, "regexp") != NULL;
+    // By how it starts: the word `string` of Go is a `keyword.string`.
+    if (strncmp(text, "comment", strlen("comment")) == 0) return CLASS_COMMENT;
+    const bool is_string = strncmp(text, "string", strlen("string")) == 0 ||
+                           strncmp(text, "regexp", strlen("regexp")) == 0;
     return is_string ? CLASS_STRING : CLASS_OTHER;
 }
 

@@ -2,7 +2,8 @@
 ; https://github.com/tree-sitter-grammars/tree-sitter-zig (MIT, see ../NOTICE)
 ; Changed for libeditor-syntax: Neovim's `#lua-match?` (Lua patterns)
 ; rewritten as `#match?` with the equivalent regex; the injection pattern
-; at the end removed (injections are out of scope for v0).
+; at the end removed (injections are out of scope for v0), and so is the
+; `#set! "priority"` of the strings and `@spell`, which only Neovim reads.
 
 ; Variables
 
@@ -253,11 +254,10 @@
 
 (character) @character
 
-([
+[
   (string)
   (multiline_string)
 ] @string
-  (#set! "priority" 95))
 
 (integer) @number
 
@@ -291,7 +291,7 @@
 
 ; Comments
 
-(comment) @comment @spell
+(comment) @comment
 
 ((comment) @comment.documentation
   (#match? @comment.documentation "^//!"))

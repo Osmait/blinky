@@ -30,8 +30,10 @@
 #define MISSED_MAX 600U
 #define LINE_TOKENS_MAX 24U
 #define PAINT_NONE 0U
+#define PAINT_VALUES (1U << 20U)
 
-// Which token each byte is of. Every token has its own number, and `values` says what it is.
+// Which token each byte is of. Every token has its own number: its value, and `PAINT_VALUES` for
+// each piece that was made before it, because an answer in the middle of a token leaves two.
 typedef struct painting {
     uint32_t bytes;
     uint32_t of[TEXT_MAX];
@@ -50,7 +52,8 @@ typedef struct model {
     bk_given given;
     painting shown;
     painting late;
-    uint32_t tokens; // The last number given.
+    uint32_t tokens; // The last value given.
+    uint32_t pieces;
     // The text that somebody was asked about, and what came later.
     uint64_t asked_version;
     uint32_t asked_bytes;
@@ -135,6 +138,33 @@ static void model_follow(void *context, const bk_reader *reader, const bk_change
     self->missed_count += 1;
 }
 
+static uint32_t value_of(uint32_t number) {
+    TEST_CHECK(number != PAINT_NONE);
+    return number % PAINT_VALUES;
+}
+
+// Another number for the token that starts at a byte.
+static void painting_name(painting *paint, uint32_t at, uint32_t number) {
+    const uint32_t old = paint->of[at];
+    TEST_CHECK(old != PAINT_NONE);
+    for (; at < paint->bytes && paint->of[at] == old; at += 1) paint->of[at] = number;
+}
+
+// Forgets the letters of a range, and nothing else. The two rests of a token are two tokens.
+static void model_cut(model *self, uint32_t start, uint32_t end) {
+    painting *paint = &self->shown;
+    const uint32_t left = start > 0 ? paint->of[start - 1U] : PAINT_NONE;
+    const uint32_t right = end < paint->bytes ? paint->of[end] : PAINT_NONE;
+    TEST_CHECK(start < end);
+    if (left != PAINT_NONE && left == right) {
+        self->pieces += 1;
+        TEST_CHECK(self->pieces < UINT32_MAX / PAINT_VALUES);
+        painting_name(paint, end, value_of(left) + (self->pieces * PAINT_VALUES));
+    }
+
+    for (uint32_t at = start; at < end; at += 1) paint->of[at] = PAINT_NONE;
+}
+
 // Forgets the tokens that touch a range, also the ones that only end or start there.
 static void painting_remove(painting *paint, uint32_t start, uint32_t end) {
     const uint32_t first = start > 0 ? start - 1U : 0;
@@ -185,8 +215,9 @@ static void model_check(const model *self) {
         while (at < paint->bytes && paint->of[at] == PAINT_NONE) at += 1;
         TEST_CHECK(at == found.start);
         TEST_CHECK(found.end <= paint->bytes);
-        TEST_CHECK(paint->of[at] == found.value);
-        while (at < paint->bytes && paint->of[at] == found.value) at += 1;
+        const uint32_t number = paint->of[at];
+        TEST_CHECK(value_of(number) == found.value);
+        while (at < paint->bytes && paint->of[at] == number) at += 1;
         TEST_CHECK(at == found.end);
     }
     while (at < paint->bytes && paint->of[at] == PAINT_NONE) at += 1;
@@ -230,7 +261,8 @@ static void model_merge(const model *self, source *from) {
         TEST_CHECK(merged_tokens[index].type == token);
         const uint32_t painted = self->shown.of[start + at];
         TEST_CHECK(merged_values[index].of[0] == 1000000U + token);
-        TEST_CHECK(merged_values[index].of[1] == (painted != PAINT_NONE ? painted : BK_GIVEN_NONE));
+        TEST_CHECK(merged_values[index].of[1] ==
+                   (painted != PAINT_NONE ? value_of(painted) : BK_GIVEN_NONE));
     }
     for (index = 1; index < merged.count; index += 1) {
         TEST_CHECK(merged_tokens[index].start > part);
@@ -276,6 +308,7 @@ static uint32_t answer_make(model *self, source *from, uint32_t start, uint32_t 
     while (at < end && count < ANSWER_MAX) {
         const uint32_t bytes = 1U + ((count * 7U + odd) % length);
         self->tokens += 1;
+        TEST_CHECK(self->tokens < PAINT_VALUES);
         the_answer[count] = (bk_given_token){.start = at, .end = at + bytes, .value = self->tokens};
         // Some are over the one before, have nothing, or go on after the text.
         if (odd == 3 && count % 5U == 1 && at > 0) the_answer[count].start = at - 1U;
@@ -313,9 +346,22 @@ static void model_answer(model *self, source *from) {
         start = place_follow(start, false, &self->missed[index]);
         end = place_follow(end, true, &self->missed[index]);
     }
-    painting_remove(&self->shown, start, end);
-    uint32_t room = GIVEN_MAX - painting_count(&self->shown);
     uint32_t expected_out = 0;
+    if (self->given.keeps_lines) {
+        if (start == end) { // Nothing is left of what it speaks of.
+            TEST_CHECK(left_out == 0);
+            return;
+        }
+        model_cut(self, start, end);
+        // One more of them, and no room for it.
+        if (painting_count(&self->shown) > GIVEN_MAX) {
+            painting_name(&self->shown, end, PAINT_NONE);
+            expected_out = 1;
+        }
+    } else {
+        painting_remove(&self->shown, start, end);
+    }
+    uint32_t room = GIVEN_MAX - painting_count(&self->shown);
     memset(&self->late, 0, sizeof(self->late));
     self->late.bytes = self->asked_bytes;
     uint32_t last = 0;

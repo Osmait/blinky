@@ -84,14 +84,15 @@ void bk_given_detach(bk_given *given);
 /// What somebody says of a part of the text.
 typedef struct bk_given_answer {
     uint64_t version;             // Of the document that was asked about.
-    bk_mark_range range;          // Of that text. The tokens that touch it are forgotten.
+    bk_mark_range range;          // Of that text.
     const bk_given_token *tokens; // By where they start. What is over the one before is cut.
     uint32_t count;
 } bk_given_answer;
 
-/// Puts an answer in the place of what there was, as `setPartial`. The range grows to have all the
-/// new tokens. `*left_out` is how many did not fit. `BK_INVALID` if the version is too old, or has
-/// not come yet: then nothing changes.
+/// Puts an answer in the place of what there was, as `setPartial`: the tokens that touch its range
+/// are forgotten. With `keeps_lines` only the letters of the range are, and a token that goes out
+/// of it keeps the others. The range grows to have all the new tokens. `*left_out` is how many did
+/// not fit. `BK_INVALID` if the version is too old, or has not come yet: then nothing changes.
 bk_result bk_given_set(bk_given *given, const bk_given_answer *answer, uint32_t *left_out);
 
 /// Forgets all of them.
