@@ -22,12 +22,16 @@
 #include "language/bracket_find.h"
 #include "language/bracket_guides.h"
 #include "language/bracket_pairs.h"
+#include "language/bracket_tree.h"
 #include "report.h"
 #include "rules/colours.h"
 #include "rules/grammar.h"
+#include "rules/language.h"
 #include "rules/lexer.h"
+#include "rules/names.h"
 #include "test.h"
 #include "text/app.h"
+#include "text/blocks.h"
 #include "text/document.h"
 #include "text/reader.h"
 
@@ -323,7 +327,7 @@ static void bench_screen(bench *self) {
     static bk_bracket_guide guides[FOUND_MAX];
     const uint32_t samples = samples_of(self, SAMPLES);
     const bk_reader reader = bk_document_reader(self->document);
-    const uint32_t lines = (uint32_t)bk_reader_end(&reader).of[BK_SUM_BREAKS] + 1U;
+    const uint32_t lines = bk_reader_end(&reader).of[BK_SUM_BREAKS] + 1U;
     for (uint32_t part = 0; part < 2; part += 1) {
         self->random.state = 7;
         for (uint32_t index = 0; index < samples; index += 1) {

@@ -8,6 +8,7 @@
 #include "language/bracket_world.h"
 #include "rules/bracket_kinds.h"
 #include "rules/grammar.h"
+#include "rules/language.h"
 #include "rules/names.h"
 #include "test.h"
 #include "text/app.h"

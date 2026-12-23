@@ -148,9 +148,8 @@ node oracle/brackets.mjs VSCODE brackets.jsonl 500 2001
 build/gcc/brackets_replay brackets.jsonl
 ```
 
-The 22nd of December of 2026, 32,000 sessions with 3,560,000 answers had no difference (seeds 2001 to 32000, and the
-multiples of 20 up to 40000, which have brackets too deep).
-And any number of pairs of texts for the difference, from any seed:
+The 22nd of December of 2026, 30,000 sessions with 3,340,000 answers had no difference (seeds 2001 to 32000), and
+neither had the 2,000 multiples of 20 up to 40000, which are the ones with brackets too deep.
 
 ```sh
 node oracle/diff.mjs VSCODE pairs.jsonl 100000 10000000

@@ -1,6 +1,7 @@
 #include "language/bracket_guides.h"
 
 #include "language/bracket_find.h"
+#include "language/bracket_pairs.h"
 #include "language/bracket_world.h"
 #include "rules/grammar.h"
 #include "test.h"

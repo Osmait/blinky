@@ -1,5 +1,6 @@
 #include "language/bracket_lead.h"
 
+#include "base/result.h"
 #include "base/tree_nodes.h"
 #include "base/units.h"
 #include "language/bracket_pairs.h"
@@ -91,16 +92,13 @@ static void every_range_as_line_by_line(void) {
 // The nodes that are whole inside of a range answer without reading their lines: with a text where
 // only the lines of the middle are others, the answer is still what the tree knew.
 static void only_the_ends_are_read(void) {
+    static const char line_text[] = "      (a)\n";
     static char text[40000];
-    uint32_t size = 0;
-    for (uint32_t line = 0; line < 2000U; line += 1) {
-        memcpy(&text[size], "      (a)\n", 10);
-        size += 10U;
-    }
+    for (uint32_t at = 0; at < 20000U; at += 1) text[at] = line_text[at % 10U];
     bracket_world_open(&self, text, 8000);
     TEST_CHECK(bracket_world_run(&self));
     lead_check(0, 1999);
-    for (uint32_t line = 300; line < 1700U; line += 1) memcpy(&text[line * 10U], "a", 1);
+    for (uint32_t at = 3000; at < 17000U; at += 10U) text[at] = 'a';
     app_memory memory = {.allocations = 0};
     bk_document *other = app_document(&memory, text, 100000);
     const bk_reader reader = bk_document_reader(other);
