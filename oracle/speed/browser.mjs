@@ -29,8 +29,15 @@ for (const signal of ['SIGINT', 'SIGTERM']) {
 export class Browser {
 	#next = 1; #answers = new Map(); #listeners = new Map(); #rest = ''; #ended = false;
 
-	static async open({ chromium, cores, memoryMax }) {
+	// If it does not start, nothing of it stays: it would take part of the core of the next try.
+	static async open(options) {
 		const self = new Browser();
+		try { await self.#start(options); } catch (error) { await self.close(); throw error; }
+		return self;
+	}
+
+	async #start({ chromium, cores, memoryMax }) {
+		const self = this;
 		self.folder = fs.mkdtempSync(path.join(os.tmpdir(), 'blinky-e6-'));
 		self.process = spawn('systemd-run', ['--user', '--scope', '-q', '-p', `MemoryMax=${memoryMax}`, '-p', 'MemorySwapMax=0', '--',
 			'taskset', '-c', cores.join(','), chromium, ...FLAGS, `--user-data-dir=${self.folder}`, 'about:blank'],
@@ -41,8 +48,11 @@ export class Browser {
 		self.process.on('exit', () => self.#end());
 		self.process.stdio[3].on('error', () => self.#end());
 		self.process.stdio[4].setEncoding('utf8').on('data', data => self.#hear(data)).on('error', () => self.#end());
-		const { targetInfos } = await self.send('Target.getTargets');
-		const { targetId } = targetInfos.find(one => one.type === 'page');
+		await self.send('Target.getTargets');
+		// Not before the first answer: until Chromium runs, the process is still in the group of this harness.
+		const group = read(`/proc/${self.process.pid}/cgroup`).trim().split('::')[1];
+		self.group = `/sys/fs/cgroup${group}`;
+		const targetId = await self.#pageFind();
 		self.page = (await self.send('Target.attachToTarget', { targetId, flatten: true })).sessionId;
 		self.workers = new Set();
 		self.on('Target.attachedToTarget', ({ sessionId, targetInfo }) => { if (targetInfo.type === 'worker') { self.workers.add(sessionId); } });
@@ -53,9 +63,17 @@ export class Browser {
 		await self.tell('Performance.enable', { timeDomain: 'threadTicks' });
 		await self.tell('Emulation.setFocusEmulationEnabled', { enabled: true });
 		await self.tell('Emulation.setDeviceMetricsOverride', { width: 1600, height: 1300, deviceScaleFactor: 1, mobile: false });
-		const group = read(`/proc/${self.process.pid}/cgroup`).trim().split('::')[1];
-		self.group = `/sys/fs/cgroup${group}`;
-		return self;
+	}
+
+	// The page may come some time after the browser.
+	async #pageFind() {
+		for (let turn = 0; turn < 100; turn += 1) {
+			const { targetInfos } = await this.send('Target.getTargets');
+			const page = targetInfos.find(one => one.type === 'page');
+			if (page) { return page.targetId; }
+			await new Promise(resolve => setTimeout(resolve, 50));
+		}
+		throw new Error('Chromium opened no page');
 	}
 
 	#end() {
@@ -153,7 +171,7 @@ export class Browser {
 		open.delete(this);
 		const ended = new Promise(resolve => this.process.exitCode !== null || this.process.signalCode !== null ? resolve() : this.process.once('exit', resolve));
 		// Only the group that was made here, and by its processes.
-		const pids = read(`${this.group}/cgroup.procs`).trim().split('\n').filter(Boolean).map(Number);
+		const pids = this.group ? read(`${this.group}/cgroup.procs`).trim().split('\n').filter(Boolean).map(Number) : [this.process.pid];
 		if (!this.#ended) { await Promise.race([this.send('Browser.close').catch(() => {}), new Promise(resolve => setTimeout(resolve, 2000))]); }
 		for (const pid of pids) { try { process.kill(pid, 'SIGKILL'); } catch { /* It ended by itself. */ } }
 		await ended;

@@ -142,6 +142,15 @@ static uint32_t widths_give(const bk_wrapping_widths *widths) {
     return given;
 }
 
+// Field by field: nobody writes the bytes between them.
+static void cuts_check(
+    const bk_wrapping_cut *cuts, const bk_wrapping_cut *cuts_measured, uint32_t count) {
+    for (uint32_t index = 0; index < count; index += 1) {
+        TEST_CHECK(cuts[index].at == cuts_measured[index].at);
+        TEST_CHECK(cuts[index].width == cuts_measured[index].width);
+    }
+}
+
 static void record_check(const json *record) {
     static char text[LINE_BYTES_MAX];
     static bk_wrapping_cut cuts[CUTS_MAX];
@@ -196,10 +205,10 @@ static void record_check(const json *record) {
         TEST_CHECK(widths_give(&rules.widths) > 0 || !is_rough);
         // What is missing is as wide as without fonts, so nothing changes.
         TEST_CHECK(cuts_find(&source, 3, cuts) == count);
-        TEST_CHECK(memcmp(cuts, cuts_measured, count * sizeof(cuts[0])) == 0);
+        cuts_check(cuts, cuts_measured, count);
         rules.letter_widths = NULL;
         TEST_CHECK(cuts_find(&source, UINT32_MAX, cuts) == count);
-        TEST_CHECK(memcmp(cuts, cuts_measured, count * sizeof(cuts[0])) == 0);
+        cuts_check(cuts, cuts_measured, count);
         simple_count += 1;
     }
     TEST_CHECK(bk_document_destroy(document) == BK_OK);
