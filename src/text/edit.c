@@ -518,6 +518,18 @@ bk_result bk_document_edit_room(bk_document *document, const bk_edit_batch *batc
     return result;
 }
 
+bk_result bk_document_edits_room(bk_document *document, const bk_room *all, bk_answer *answer) {
+    BK_ASSERT(all->changes > 0);
+    BK_ASSERT(all->records <= all->changes);
+    *answer = (bk_answer){.missing_bytes = 0};
+    if (document->is_locked) return BK_BUSY;
+    // More memory does not help, and the answer has no missing bytes.
+    if (all->records > document->history.count_max - bk_room_kept(document)) {
+        return BK_LIMIT_REACHED;
+    }
+    return bk_room_make(document, all, answer);
+}
+
 bk_result bk_document_edit(bk_document *document, const bk_edit_batch *batch, bk_answer *answer) {
     bk_room room = {.changes = 0};
     uint32_t count = 0;

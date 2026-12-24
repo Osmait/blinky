@@ -25,7 +25,10 @@ are found by halves, and not one by one as in Monaco.
 the middle of a search starts it again. While all is being replaced the document is locked, and nobody else edits it.
 
 **Replacing all searches in a snapshot.** Its edits go to the document in rounds, all of them in one group of undo. The
-places of a round move by what the rounds before wrote.
+places of a round move by what the rounds before wrote. If there is more than one, it goes over all the matches twice: the
+first time it only counts what the rounds would write, and asks the document for all of that room. So what does not fit is
+refused before the text changes, and `missing_bytes` is for all of it. The searches are fast next to the edits: 400,000
+matches took 686 ms, and 694 before it counted them.
 
 **A view paints the matches without a copy of them.** They are a layer (`src/view/layers.h`): marks of somebody else that
 have one look. A frame and the ruler read the layers after the decorations of the app, so the matches cost nothing out of

@@ -484,6 +484,45 @@ static uint64_t finding_bytes(const bk_document *document) {
     return bk_reader_sum(&reader, BK_SUM_BYTES);
 }
 
+// Only looks at what a round would write. False if it is too much for any document.
+static bool finding_round_count(bk_finding *self) {
+    bk_room *all = &self->counted;
+    BK_ASSERT(self->is_counting);
+    BK_ASSERT(self->shift == 0);
+    for (uint32_t index = 0; index < self->edits_count; index += 1) {
+        const blk_edit *edit = &self->edits[index];
+        all->trees += edit->end - edit->start > 1U ? 1U : 0U;
+    }
+    all->changes += self->edits_count;
+    all->records = all->changes;
+    const bool fits = all->text_bytes <= (UINT32_MAX / 2U) - self->written_bytes;
+    if (fits) all->text_bytes += self->written_bytes;
+    self->rounds += 1;
+    self->edits_count = 0;
+    self->written_bytes = 0;
+    return fits;
+}
+
+// All of them are counted: asks for their room, and starts again to write them.
+static bk_result finding_counted(bk_finding *self) {
+    bk_document *document = self->editor->document;
+    BK_ASSERT(self->is_counting);
+    BK_ASSERT(document->content == self->content);
+    bk_document_unlock(document);
+    bk_answer answer = {.missing_bytes = 0};
+    const bk_result result = bk_document_edits_room(document, &self->counted, &answer);
+    bk_document_lock(document);
+    self->answer.missing_bytes = answer.missing_bytes;
+    self->answer.forgotten_records += answer.forgotten_records;
+    if (result != BK_OK) return result;
+    self->answer.missing_bytes = 0;
+    self->is_counting = false;
+    self->rounds = 0;
+    finding_begin(self, BK_FINDING_REPLACING);
+    finding_areas(self);
+    return BK_OK;
+}
+
 // Does the edits that it has, which are undone with the ones of the rounds before.
 static bk_result finding_round(bk_finding *self, bool is_last) {
     // Without edits, the first round still takes the other cursors away.
@@ -491,6 +530,7 @@ static bk_result finding_round(bk_finding *self, bool is_last) {
     BK_ASSERT(self->job == BK_FINDING_REPLACING);
     BK_ASSERT(self->editor->document->is_locked);
     BK_ASSERT(self->edits != NULL);
+    if (self->is_counting) return finding_round_count(self) ? BK_OK : BK_LIMIT_REACHED;
     for (uint32_t index = 0; index < self->edits_count; index += 1) {
         blk_edit *edit = &self->edits[index];
         edit->start = (uint64_t)((int64_t)edit->start + self->shift);
@@ -547,6 +587,12 @@ static bk_result finding_replace_back(bk_finding *self, bk_result result) {
 }
 
 static void finding_replace_end(bk_finding *self, bk_result result) {
+    if (self->rounds == 0) self->is_counting = false; // The only one is all or nothing by itself.
+    if (self->is_counting && result == BK_OK) {
+        result = finding_round(self, true);
+        if (result == BK_OK) result = finding_counted(self);
+        if (result == BK_OK) return;
+    }
     if (result == BK_OK) result = finding_round(self, true);
     finding_replace_leave(self);
     if (result != BK_OK) result = finding_replace_back(self, result);
@@ -603,6 +649,8 @@ static void finding_replace_step(bk_finding *self, uint32_t *work) {
     if (state == BK_SEARCH_MORE) return;
     if (state == BK_SEARCH_END) {
         finding_replace_end(self, BK_OK);
+        // Making room for all of them is enough for one call.
+        if (self->job == BK_FINDING_REPLACING) bk_query_spend(work, UINT32_MAX);
         return;
     }
     const uint32_t rounds = self->rounds;
@@ -615,8 +663,9 @@ static void finding_replace_step(bk_finding *self, uint32_t *work) {
     // A round is one edit of the document with many changes, and it is enough for one call.
     const bool has_round = self->rounds != rounds;
     const uint32_t written = has_round ? 0 : self->written_bytes - before;
+    const bool is_edit = has_round && !self->is_counting;
     bk_query_spend(
-        work, has_round ? UINT32_MAX : REPLACED_STEPS + (written / WRITTEN_BYTES_PER_STEP));
+        work, is_edit ? UINT32_MAX : REPLACED_STEPS + (written / WRITTEN_BYTES_PER_STEP));
 }
 
 static void finding_select_end(bk_finding *self) {
@@ -717,6 +766,8 @@ static bk_result finding_replace_all(bk_finding *self) {
     self->edits_count = 0;
     self->written_bytes = 0;
     self->rounds = 0;
+    self->is_counting = true;
+    self->counted = (bk_room){.forgets = true};
     self->content = document->content;
     self->shift = 0;
     return BK_OK;

@@ -119,7 +119,10 @@ typedef struct bk_finding {
     // Hunting.
     bk_query_hunt hunt;
     bk_match_place place;
-    // Replacing all: the places are the ones of the snapshot.
+    // Replacing all: the places are the ones of the snapshot. If there is more than one round, it
+    // counts all of them first, and nothing is written if they do not fit.
+    bool is_counting;
+    bk_room counted;
     bk_snapshot *snapshot;
     blk_edit *edits;
     uint8_t *written;
