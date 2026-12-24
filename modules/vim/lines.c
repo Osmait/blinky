@@ -119,10 +119,36 @@ uint32_t bk_vim_byte_of(const bk_vim_window *window, bk_vim_place place) {
     return line.start + place.column;
 }
 
+/// A place in the last line that was looked for, or where the next one starts: most of them are,
+/// and they need no search in the document. False if it is not there, or it is inside of a letter.
+static bool lines_place_near(const bk_vim_window *window, uint32_t at, bk_vim_place *place) {
+    const bk_vim_line_found *last = &window->buffer->line_found;
+    BK_ASSERT(at <= bk_vim_size(window));
+    BK_ASSERT(!last->is_known || last->start <= last->end);
+    if (!last->is_known || at < last->start || at > last->end + 1U) return false;
+    if (last->version != bk_vim_version(window)) return false;
+    if (at == last->end + 1U) {
+        *place = (bk_vim_place){.row = last->row + 1U};
+        return true;
+    }
+    if (at > last->start && at < last->end) {
+        const uint8_t *letters = NULL;
+        uint64_t letters_bytes = 0;
+        const blk_result read = blk_text_chunk(lines_text(window), at, &letters, &letters_bytes);
+        BK_ASSERT(read == BLK_OK);
+        BK_ASSERT(letters_bytes > 0);
+        if (bk_utf8_is_tail(letters[0])) return false;
+    }
+    *place = (bk_vim_place){.row = last->row, .column = at - last->start};
+    return true;
+}
+
 bk_vim_place bk_vim_place_of(const bk_vim_window *window, uint32_t byte) {
     blk_place place = {0};
+    bk_vim_place found = {0};
     const uint32_t size = bk_vim_size(window);
     uint32_t at = byte < size ? byte : size;
+    if (lines_place_near(window, at, &found)) return found;
     // A place that was counted may be inside of a letter. Its start is at most three bytes before.
     while (blk_text_place(lines_text(window), at, &place) != BLK_OK) {
         BK_ASSERT(at > 0);
@@ -130,7 +156,8 @@ bk_vim_place bk_vim_place_of(const bk_vim_window *window, uint32_t byte) {
     }
     const uint32_t start = bk_vim_line_start(window, (uint32_t)place.line);
     BK_ASSERT(at >= start);
-    return (bk_vim_place){.row = (uint32_t)place.line, .column = at - start};
+    found = (bk_vim_place){.row = (uint32_t)place.line, .column = at - start};
+    return found;
 }
 
 bk_vim_text bk_vim_copy(const bk_vim_window *window, uint32_t start, uint32_t end) {
