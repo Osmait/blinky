@@ -4,6 +4,7 @@ const std = @import("std");
 const gpuzi = @import("gpuzi");
 const c = @import("blinky");
 const model_zig = @import("model.zig");
+const Files = @import("files.zig").Files;
 const Model = model_zig.Model;
 const Wake = @import("wake.zig").Wake;
 const check = model_zig.check;
@@ -25,6 +26,9 @@ pub const Server = struct {
     is_lost: bool = false,
     /// The letters that open the proposals of this server, once it is ready.
     letters: std.ArrayList(u8) = .empty,
+    /// The ones that open the arguments of a function, and the ones that only ask again.
+    signature_letters: std.ArrayList(u8) = .empty,
+    signature_again: std.ArrayList(u8) = .empty,
     models: std.ArrayList(*Model) = .empty,
 
     /// Both paths live longer. The thread says through `end` that there is something to read, and
@@ -38,6 +42,7 @@ pub const Server = struct {
             gpa.destroy(server);
             return null;
         }
+        server.link.edits_files = true;
         if (end) |some| server.wake.start(&server.link, some) catch {
             server.stop();
             return null;
@@ -52,6 +57,8 @@ pub const Server = struct {
         server.wake.stop();
         c.server_end(&server.link);
         server.letters.deinit(gpa);
+        server.signature_letters.deinit(gpa);
+        server.signature_again.deinit(gpa);
         server.models.deinit(gpa);
         gpa.destroy(server);
     }
@@ -78,7 +85,7 @@ pub const Server = struct {
         }
         model.help.version = model.document_info().version;
         model.help.server = server;
-        model.help.letters_set(server.letters.items);
+        model.help.letters_set(server);
         server.again();
         return true;
     }
@@ -93,7 +100,7 @@ pub const Server = struct {
     }
 
     /// Everything that it said up to now, without waiting. True if something is new.
-    pub fn listen(server: *Server) bool {
+    pub fn listen(server: *Server, files: *Files) bool {
         var event: c.blk_lsp_event = undefined;
         var is_new = false;
         while (c.server_next(&server.link, &event)) {
@@ -105,8 +112,9 @@ pub const Server = struct {
             }
             // Without memory for an answer, it is as if nobody had asked.
             for (server.models.items) |model| model.help.hear(model, &event) catch {};
+            files.work.hear(files, server, &event);
         }
-        if (is_new) for (server.models.items) |model| model.help.ask_proposals(model);
+        if (is_new) for (server.models.items) |model| model.help.ask_all(model);
         server.again();
         return is_new;
     }
@@ -119,19 +127,27 @@ pub const Server = struct {
     fn read_letters(server: *Server, value: u32) !void {
         const lsp = server.link.lsp;
         const offers = c.blk_lsp_value_of(lsp, value, "capabilities");
-        const offer = c.blk_lsp_value_of(lsp, offers, "completionProvider");
-        const where = c.blk_lsp_value_of(lsp, offer, "triggerCharacters");
-        server.letters.clearRetainingCapacity();
+        const proposals = c.blk_lsp_value_of(lsp, offers, "completionProvider");
+        const signatures = c.blk_lsp_value_of(lsp, offers, "signatureHelpProvider");
+        try server.read_list(proposals, "triggerCharacters", &server.letters);
+        try server.read_list(signatures, "triggerCharacters", &server.signature_letters);
+        try server.read_list(signatures, "retriggerCharacters", &server.signature_again);
+        for (server.models.items) |model| model.help.letters_set(server);
+    }
+
+    /// The letters of a list, one after another.
+    fn read_list(server: *Server, offer: u32, key: [*:0]const u8, letters: *std.ArrayList(u8)) !void {
+        const lsp = server.link.lsp;
+        letters.clearRetainingCapacity();
         var list = sized(c.blk_lsp_value);
-        if (c.blk_lsp_value_get(lsp, where, &list) == c.BLK_OK) {
-            var next = list.first;
-            for (0..list.count) |_| {
-                var letter = sized(c.blk_lsp_value);
-                try check(c.blk_lsp_value_get(lsp, next, &letter));
-                try server.letters.appendSlice(gpa, text_of(letter.text));
-                next = letter.next;
-            }
+        if (c.blk_lsp_value_get(lsp, c.blk_lsp_value_of(lsp, offer, key), &list) != c.BLK_OK) return;
+        if (list.kind != c.BLK_LSP_KIND_LIST) return;
+        var next = list.first;
+        for (0..list.count) |_| {
+            var letter = sized(c.blk_lsp_value);
+            try check(c.blk_lsp_value_get(lsp, next, &letter));
+            try letters.appendSlice(gpa, text_of(letter.text));
+            next = letter.next;
         }
-        for (server.models.items) |model| model.help.letters_set(server.letters.items);
     }
 };

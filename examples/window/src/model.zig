@@ -9,11 +9,18 @@ const Help = @import("help.zig").Help;
 pub const units_per_pixel = 1_024;
 pub const row_height = 22;
 pub const cursors_max = 1_000;
-const tab_size = 4;
+const tab_size_usual = 4;
 /// Each one looks at some KiB of the text.
 const steps_in_frame = 32;
 /// What a key waits for, at most, when a command needs colours that are not there yet.
 const colour_lines_waited = 100_000;
+/// Lines whose brackets are read between two frames.
+const bracket_lines_in_frame = 4_000;
+const guides_max = 4_096;
+/// The first look of the brackets that have a pair, one for each colour. They go after the ones of
+/// `find.zig` and `help.zig`.
+pub const look_pair = 16;
+pub const look_match = 15;
 /// What a file may have over its text, and with it what undo keeps, before the first reserve.
 const room_bytes = 1 << 20;
 /// Past so many, the oldest undo is forgotten instead of reserving more.
@@ -63,13 +70,23 @@ pub const Model = struct {
     languages: ?*c.blk_languages = null,
     owns_languages: bool = false,
     colours: ?*c.blk_document_colours = null,
+    brackets: ?*c.blk_document_brackets = null,
     language: u32 = c.BLK_LANGUAGE_UNKNOWN,
+    tab_size: u32 = tab_size_usual,
+    uses_tabs: bool = false,
     /// The next reserve, if undo needs it.
     room: u64 = room_bytes,
     view: ?*c.blk_view = null,
     /// How each line starts, for the folds.
     indents: ?*c.blk_document_indents = null,
+    sticky: ?*c.blk_sticky = null,
+    /// The list was asked to scroll, and gpuzi does it after the next layout without telling anybody.
+    is_revealed: bool = false,
+    /// How many lines stayed at the top the last time.
+    sticky_count: u32 = 0,
     folds: ?*c.blk_folds = null,
+    /// How the selection grows from a word to all around it.
+    growing: ?*c.blk_growing = null,
     find: Find = .{},
     help: Help = .{},
     settings: c.blk_view_settings = undefined,
@@ -84,6 +101,8 @@ pub const Model = struct {
     copied_is_line: bool = false,
     /// The room of `letters_of`.
     letters: std.ArrayList(c.blk_row_letter) = .empty,
+    /// The room of `guides_of`.
+    guides: [guides_max]c.blk_guide = undefined,
 
     /// It has to be closed also if this fails.
     pub fn open(model: *Model, path: []const u8, text: []const u8) !void {
@@ -106,12 +125,12 @@ pub const Model = struct {
         editor.allocator = allocator;
         editor.document = model.document;
         editor.settings.size = @sizeOf(c.blk_editor_settings);
-        var size: u32 = tab_size;
         var inserts_spaces: u32 = 1;
         const saved = c.blk_document_text(model.document);
-        c.blk_text_guess_indentation(saved, &size, &inserts_spaces);
-        editor.settings.tab_size = size;
-        if (inserts_spaces == 0) editor.settings.flags = c.BLK_SETTING_TABS;
+        c.blk_text_guess_indentation(saved, &model.tab_size, &inserts_spaces);
+        editor.settings.tab_size = model.tab_size;
+        model.uses_tabs = inserts_spaces == 0;
+        if (model.uses_tabs) editor.settings.flags = c.BLK_SETTING_TABS;
         try check(c.blk_editor_create(&editor, &model.editor));
         c.blk_editor_focus_set(model.editor, 1);
         try model.open_language(path, text);
@@ -131,7 +150,10 @@ pub const Model = struct {
         view.settings.wrap = c.BLK_WRAP_ON;
         model.settings = view.settings;
         try check(c.blk_view_create(&view, &model.view));
+        try model.show_brackets();
         try model.open_folds();
+        try check(c.blk_growing_create(&allocator, cursors_max, &model.growing));
+        try check(c.blk_editor_growing_set(model.editor, model.growing, c.BLK_GROW_LINES | c.BLK_GROW_SUBWORDS));
         try model.find.create(model);
         try model.help.create(model);
     }
@@ -148,9 +170,15 @@ pub const Model = struct {
         folds.allocator = allocator;
         folds.editor = model.editor;
         try check(c.blk_folds_create(&folds, &model.folds));
+        var sticky = sized(c.blk_sticky_options);
+        sticky.allocator = allocator;
+        sticky.view = model.view;
+        try check(c.blk_sticky_create(&sticky, &model.sticky));
     }
 
     fn close_folds(model: *Model) void {
+        if (model.sticky) |sticky| c.blk_sticky_destroy(sticky);
+        model.sticky = null;
         if (model.folds) |folds| c.blk_folds_destroy(folds);
         if (model.editor) |editor| _ = c.blk_editor_indents_set(editor, null);
         if (model.indents) |indents| c.blk_document_indents_destroy(indents);
@@ -190,6 +218,40 @@ pub const Model = struct {
         try check(c.blk_document_colours_create(&colours, &model.colours));
         model.language = language;
         try check(c.blk_editor_colours_set(model.editor, model.colours));
+        var brackets = sized(c.blk_document_brackets_options);
+        brackets.allocator = allocator;
+        brackets.colours = model.colours;
+        brackets.document = model.document;
+        try check(c.blk_document_brackets_create(&brackets, &model.brackets));
+        try check(c.blk_editor_brackets_set(model.editor, model.brackets));
+    }
+
+    fn close_colours(model: *Model) void {
+        if (model.brackets) |brackets| {
+            _ = c.blk_editor_brackets_set(model.editor, null);
+            c.blk_document_brackets_destroy(brackets);
+        }
+        model.brackets = null;
+        const colours = model.colours orelse return;
+        _ = c.blk_editor_colours_set(model.editor, null);
+        c.blk_document_colours_destroy(colours);
+        model.colours = null;
+    }
+
+    fn show_brackets(model: *Model) !void {
+        var looks = sized(c.blk_bracket_looks);
+        looks.shows = c.BLK_BRACKETS_SHOW_ALWAYS;
+        looks.match = .{ .look = look_match, .paint = c.BLK_PAINT_BACK };
+        looks.look_first = look_pair;
+        looks.looks_count = @import("look.zig").pair_colors.len;
+        looks.look_unexpected = @import("help.zig").look_error;
+        try check(c.blk_view_brackets_set(model.view, &looks));
+    }
+
+    /// The part of a frame of reading the brackets. True if there is more to do.
+    pub fn step_brackets(model: *Model) bool {
+        const brackets = model.brackets orelse return false;
+        return c.blk_document_brackets_run(brackets, bracket_lines_in_frame) == 0;
     }
 
     /// Another text for the file, where only what is between the equal ends changes. It is one step of
@@ -199,11 +261,8 @@ pub const Model = struct {
         // In a document each line ends with one byte.
         const text = std.mem.replaceOwned(u8, gpa, bytes, "\r\n", "\n") catch return false;
         defer gpa.free(text);
-        const saved = c.blk_document_text(model.document);
-        const old = gpa.alloc(u8, c.blk_text_end(saved).byte) catch return false;
+        const old = model.whole_text(gpa) catch return false;
         defer gpa.free(old);
-        var size: u64 = 0;
-        if (c.blk_text_read(saved, 0, old.ptr, old.len, &size) != c.BLK_OK) return false;
         const least = @min(old.len, text.len);
         var start: usize = 0;
         while (start < least and old[start] == text[start]) start += 1;
@@ -212,16 +271,21 @@ pub const Model = struct {
         while (end < least - start and old[old.len - end - 1] == text[text.len - end - 1]) end += 1;
         while (end > 0 and (is_inside(old, old.len - end) or is_inside(text, text.len - end))) end -= 1;
         if (start + end == old.len and old.len == text.len) return true;
-        const edit: c.blk_edit = .{
+        return model.edit(&.{.{
             .start = start,
             .end = old.len - end,
             .text = text.ptr + start,
             .text_bytes = text.len - end - start,
-        };
+        }});
+    }
+
+    /// Some edits of somebody else, in order, as one step of undo. The cursors stay with their text.
+    /// False if they were refused.
+    pub fn edit(model: *Model, edits: []const c.blk_edit) bool {
         var command = sized(c.blk_command);
         command.flags = c.BLK_COMMAND_FORGETS;
-        command.edits = &edit;
-        command.count = 1;
+        command.edits = edits.ptr;
+        command.count = @intCast(edits.len);
         for (0..2) |_| {
             var answer = sized(c.blk_answer);
             const result = c.blk_document_edit(model.document, &command, &answer);
@@ -229,6 +293,16 @@ pub const Model = struct {
             if (!model.reserve(answer.missing_bytes)) return false;
         }
         return false;
+    }
+
+    /// It is for `free`.
+    pub fn whole_text(model: *const Model, gpa: std.mem.Allocator) ![]u8 {
+        const text = c.blk_document_text(model.document);
+        const bytes = try gpa.alloc(u8, c.blk_text_end(text).byte);
+        errdefer gpa.free(bytes);
+        var size: u64 = 0;
+        try check(c.blk_text_read(text, 0, bytes.ptr, bytes.len, &size));
+        return bytes;
     }
 
     /// Whether a place is in the middle of a letter of UTF-8.
@@ -267,10 +341,8 @@ pub const Model = struct {
     }
 
     fn grow_colours(model: *Model) void {
-        const colours = model.colours orelse return;
-        _ = c.blk_editor_colours_set(model.editor, null);
-        c.blk_document_colours_destroy(colours);
-        model.colours = null;
+        if (model.colours == null) return;
+        model.close_colours();
         model.open_colours(model.language) catch {};
     }
 
@@ -280,8 +352,12 @@ pub const Model = struct {
         if (model.help.marks != null) model.help.destroy(model);
         model.close_folds();
         if (model.view) |view| c.blk_view_destroy(view);
+        model.close_colours();
+        if (model.growing) |growing| {
+            _ = c.blk_editor_growing_set(model.editor, null, 0);
+            c.blk_growing_destroy(growing);
+        }
         if (model.editor) |editor| c.blk_editor_destroy(editor);
-        if (model.colours) |colours| c.blk_document_colours_destroy(colours);
         if (model.document) |document| std.debug.assert(c.blk_document_destroy(document) == c.BLK_OK);
         if (model.owns_languages) c.blk_languages_destroy(model.languages);
         model.copied.deinit(std.heap.c_allocator);
@@ -513,7 +589,30 @@ pub const Model = struct {
 
     /// What is painted from a row on. It is there until the next one.
     pub fn frame(model: *Model, first: u32) ?c.blk_frame {
-        const top = @as(u64, first) * row_height;
+        return model.frame_at(@as(u64, first) * row_height);
+    }
+
+    /// The lines that stay at the top while what they start is on the screen, which starts at some
+    /// pixels of the text. It is there until the next frame.
+    pub fn sticky_frame(model: *Model, top: u64) ?c.blk_frame {
+        model.sticky_count = 0;
+        const sticky = model.sticky orelse return null;
+        if (c.blk_view_scroll_set(model.view, top, 0) != c.BLK_OK) return null;
+        var made = sized(c.blk_frame);
+        while (true) {
+            const result = c.blk_sticky_frame(sticky, &made, null);
+            if (result == c.BLK_NEEDS_WIDTHS) {
+                model.give_widths();
+                continue;
+            }
+            // If the rows above were measured now, the next frame has them.
+            if (result != c.BLK_OK or made.scroll_top != top) return null;
+            model.sticky_count = made.rows_count;
+            return made;
+        }
+    }
+
+    fn frame_at(model: *Model, top: u64) ?c.blk_frame {
         while (c.blk_view_scroll_set(model.view, top, 0) == c.BLK_NEEDS_WIDTHS) model.give_widths();
         var made = sized(c.blk_frame);
         while (true) {
@@ -522,6 +621,20 @@ pub const Model = struct {
             if (result != c.BLK_NEEDS_WIDTHS) return null;
             model.give_widths();
         }
+    }
+
+    /// The lines that show how deep the text of a frame is, by row, until the next ones.
+    pub fn guides_of(model: *Model, made: *const c.blk_frame) []const c.blk_guide {
+        if (made.rows_count == 0) return &.{};
+        var guides = sized(c.blk_guides);
+        guides.flags = c.BLK_GUIDES_INDENTS | c.BLK_GUIDES_PAIR_ACTIVE | c.BLK_GUIDES_LIGHT_PAIR |
+            c.BLK_GUIDES_LIGHT_INDENT;
+        guides.row_first = made.rows[0].row;
+        guides.rows_count = made.rows_count;
+        guides.guides = &model.guides;
+        guides.guides_max = model.guides.len;
+        const result = c.blk_view_guides(model.view, &guides);
+        return if (result == c.BLK_OK) model.guides[0..guides.guides_count] else &.{};
     }
 
     /// Where each letter of a row of the last frame is, until this is asked for another row. The view

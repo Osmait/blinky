@@ -154,6 +154,8 @@ bool server_next(server *self, blk_lsp_event *event) {
         if (event->kind == BLK_LSP_MORE) {
             if (!server_move(self)) return false;
         } else if (event->kind == BLK_LSP_ASKED) {
+            const bool is_edit = event->method == BLK_LSP_WORKSPACE_APPLY_EDIT;
+            if (is_edit && self->edits_files) return true;
             server_answer(self, event);
         } else {
             if (event->kind == BLK_LSP_READY) self->is_ready = true;

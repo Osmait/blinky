@@ -21,6 +21,9 @@ typedef struct server {
     int in;  // Where it reads. Nothing here waits for it.
     int out; // Where it writes.
     bool is_ready;
+    // The app gets BLK_LSP_ASKED with BLK_LSP_WORKSPACE_APPLY_EDIT, and replies. Without it the
+    // server is told that nothing was edited.
+    bool edits_files;
     uint32_t bytes_count;
     uint8_t bytes[SERVER_BYTES]; // Read and not used.
 } server;

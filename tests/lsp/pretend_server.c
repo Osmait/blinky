@@ -12,6 +12,7 @@
 static char body[BODY_MAX]; // The last message of the client.
 static char id[32];         // Its number, and the address that it is about.
 static char address[1024];
+static char last_address[1024]; // Of the last message that had one.
 
 // Says a message in two parts, where each `'` stands for a quote.
 static void say(const char *first, const char *second) {
@@ -55,6 +56,7 @@ static bool message_read(void) {
         body[bytes] = '\0';
         value_read("\"id\":", ",}", id, sizeof(id));
         value_read("\"uri\":\"", "\"", address, sizeof(address));
+        if (address[0] != '\0') memcpy(last_address, address, sizeof(address));
         return true;
     }
     return false;
@@ -88,17 +90,109 @@ static void definition_say(void) {
     answer(where);
 }
 
+// The first letter of this file, and of `two.c` beside it, has another text.
+static void rename_say(void) {
+    char name[64];
+    char edits[256];
+    char changes[TEXT_MAX / 2U];
+    const char *end = strrchr(address, '/');
+    if (end == NULL) exit(5);
+    value_read("\"newName\":\"", "\"", name, sizeof(name));
+    (void)snprintf(edits, sizeof(edits),
+        "[{'newText':'%s','range':{'start':{'line':0,'character':0},"
+        "'end':{'line':0,'character':1}}}]",
+        name);
+    (void)snprintf(changes, sizeof(changes), "{'changes':{'%s':%s,'%.*s/two.c':%s}}", address,
+        edits, (int32_t)(end - address), address, edits);
+    answer(changes);
+}
+
+static void references_say(void) {
+    char places[TEXT_MAX / 2U];
+    (void)snprintf(places, sizeof(places),
+        "[{'uri':'%s','range':{'start':{'line':1,'character':2},'end':{'line':1,'character':3}}},"
+        "{'uri':'%s','range':{'start':{'line':0,'character':0},'end':{'line':0,'character':1}}}]",
+        address, address);
+    answer(places);
+}
+
+// A command makes the server edit the file by itself, before it answers.
+static void command_do(void) {
+    char where[1024];
+    char edit[TEXT_MAX / 2U];
+    value_read("\"arguments\":[\"", "\"", where, sizeof(where));
+    (void)snprintf(edit, sizeof(edit),
+        "'params':{'edit':{'changes':{'%s':[{'newText':'done ','range':{"
+        "'start':{'line':0,'character':0},'end':{'line':0,'character':0}}}]}}}",
+        where);
+    say("'id':900,'method':'workspace/applyEdit',", edit);
+    answer("null");
+}
+
+static void actions_say(void) {
+    char list[TEXT_MAX / 2U];
+    const bool has_problem = strstr(body, "This is bad") != NULL;
+    (void)snprintf(list, sizeof(list),
+        "[%s{'title':'Say done','command':{'title':'Say done','command':'say',"
+        "'arguments':['%s']}}]",
+        has_problem ? "{'title':'Make it good','kind':'quickfix'}," : "", address);
+    answer(list);
+}
+
+// The answer to an action without its edit: it is the only one that is asked again.
+static void action_say(void) {
+    char action[TEXT_MAX / 2U];
+    (void)snprintf(action, sizeof(action),
+        "{'title':'Make it good','edit':{'changes':{'%s':[{'newText':'good','range':{"
+        "'start':{'line':0,'character':2},'end':{'line':0,'character':5}}}]}}}",
+        last_address);
+    answer(action);
+}
+
 static bool is_method(const char *name) {
     char key[128];
     (void)snprintf(key, sizeof(key), "\"method\":\"%s\"", name);
     return strstr(body, key) != NULL;
 }
 
+// What somebody asks by hand.
+static void asked_answer(void) {
+    if (is_method("textDocument/rename")) {
+        rename_say();
+    } else if (is_method("textDocument/references")) {
+        references_say();
+    } else if (is_method("textDocument/codeAction")) {
+        actions_say();
+    } else if (is_method("codeAction/resolve")) {
+        action_say();
+    } else if (is_method("workspace/executeCommand")) {
+        command_do();
+    } else if (is_method("textDocument/formatting")) {
+        answer("[{'newText':'\\n','range':{'start':{'line':0,'character':1},"
+               "'end':{'line':0,'character':2}}}]");
+    } else if (is_method("textDocument/signatureHelp")) {
+        answer("{'activeSignature':1,'activeParameter':0,'signatures':[{'label':'pick()'},"
+               "{'label':'pick(int which)','parameters':[{'label':[5,14]}]}]}");
+    } else if (is_method("textDocument/documentSymbol")) {
+        answer("[{'name':'orchard','kind':23,'range':{'start':{'line':0,'character':0},"
+               "'end':{'line':1,'character':0}},'selectionRange':{'start':{'line':1,'character':1},"
+               "'end':{'line':1,'character':2}},'children':[{'name':'pear','kind':8,"
+               "'range':{'start':{'line':0,'character':3},'end':{'line':0,'character':4}},"
+               "'selectionRange':{'start':{'line':0,'character':3},"
+               "'end':{'line':0,'character':4}}}]}]");
+    }
+}
+
 int main(void) {
     while (message_read()) {
         if (is_method("initialize")) {
             answer("{'capabilities':{'positionEncoding':'utf-8','textDocumentSync':1,"
-                   "'hoverProvider':true,'definitionProvider':true,"
+                   "'hoverProvider':true,'definitionProvider':true,'renameProvider':true,"
+                   "'referencesProvider':true,'documentSymbolProvider':true,"
+                   "'documentFormattingProvider':true,"
+                   "'codeActionProvider':{'resolveProvider':true},"
+                   "'executeCommandProvider':{'commands':['say']},"
+                   "'signatureHelpProvider':{'triggerCharacters':['(']},"
                    "'completionProvider':{'triggerCharacters':['.']}}}");
         } else if (is_method("textDocument/didOpen") || is_method("textDocument/didChange")) {
             problems_say();
@@ -117,6 +211,8 @@ int main(void) {
             answer("null");
         } else if (is_method("exit")) {
             return 0;
+        } else {
+            asked_answer();
         }
     }
     return 5; // Nobody said goodbye.

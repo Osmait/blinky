@@ -25,6 +25,11 @@ pub const warning_color = rgb(0xF9E2AF);
 pub const match_color = rgb(0x544A34);
 pub const current_color = rgb(0x8C6834);
 pub const scope_color = rgb(0x28283C);
+/// Of the brackets, by how many pairs are around them.
+pub const pair_colors = [_]gpuzi.Color{ rgb(0xF9E2AF), rgb(0xCBA6F7), rgb(0x89DCEB) };
+pub const pair_color = rgb(0x45475A);
+pub const guide_color = rgb(0x313244);
+pub const guide_active_color = rgb(0x6C7086);
 const colors = [_]struct { []const u8, gpuzi.Color }{
     .{ "comment", rgb(0x6C7086) },        .{ "string.escape", rgb(0xF5C2E7) },
     .{ "string", rgb(0xA6E3A1) },         .{ "keyword", rgb(0xCBA6F7) },
@@ -35,6 +40,7 @@ const colors = [_]struct { []const u8, gpuzi.Color }{
     .{ "metatag", rgb(0xF2CDCD) },        .{ "variable", rgb(0xF2CDCD) },
     .{ "delimiter", rgb(0x9399B2) },      .{ "operator", rgb(0x89DCEB) },
     .{ "predefined", rgb(0x89B4FA) },     .{ "invalid", rgb(0xF38BA8) },
+    .{ "scope", rgb(0xCBA6F7) },
 };
 
 pub fn color_of(name: []const u8) gpuzi.Color {

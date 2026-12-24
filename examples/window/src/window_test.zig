@@ -110,6 +110,37 @@ const Stage = struct {
         });
     }
 
+    /// An input method goes on with a word that is not written yet.
+    fn compose(stage: *Stage, text: []const u8) !void {
+        var moments: [12]gpuzi.testing.Moment = undefined;
+        for (&moments, 0..) |*moment, index| {
+            stage.time_ns += std.time.ns_per_ms;
+            moment.* = .{ .time_ns = stage.time_ns };
+            if (index == 1) moment.event = .{ .input = .focus_gained };
+            if (index == 7) moment.event = .{ .composed = .{ .text = text } };
+        }
+        try stage.app.run(stage.ui.view(), &moments);
+    }
+
+    /// The mouse goes there and stays for half a second.
+    fn rest(stage: *Stage, at: gpuzi.testing.Point) !void {
+        var moments: [60]gpuzi.testing.Moment = undefined;
+        for (&moments, 0..) |*moment, index| {
+            stage.time_ns += 10 * std.time.ns_per_ms;
+            moment.* = .{ .time_ns = stage.time_ns };
+            if (index == 0) moment.event = .{ .input = .focus_gained };
+            if (index == 3) moment.event = .{ .input = .{ .pointer_entered = at } };
+        }
+        try stage.app.run(stage.ui.view(), &moments);
+    }
+
+    fn caret_top(stage: *const Stage) f32 {
+        for (stage.app.shown()) |shape| {
+            if (std.meta.eql(shape.color, look.caret_color)) return shape.bounds[1];
+        }
+        unreachable;
+    }
+
     fn has_caret(stage: *const Stage) bool {
         return stage.caret_x() != null;
     }
@@ -646,4 +677,259 @@ test "one server helps with two files" {
     try std.testing.expect(files.go_back());
     try std.testing.expectEqual(stage.model, &files.current().model);
     try std.testing.expectEqual(before, stage.model.selected()[0].cursor);
+}
+
+fn has_answer(own: *Project) bool {
+    return own.stage.files.work.news != .nothing;
+}
+
+/// What the page does when the server says something, which in a window is `wake_up`.
+fn hear(own: *Project) !void {
+    try wait_for(own, has_answer);
+    {
+        var page = own.stage.ui.lease(own.stage.page).?;
+        defer page.release();
+        _ = try page.context.timers().after(page.context.on(.hear_work), 1);
+    }
+    try own.stage.run(&.{});
+}
+
+fn expect_said(own: *Project, expected: []const u8) !void {
+    var page = own.stage.ui.lease(own.stage.page).?;
+    defer page.release();
+    try std.testing.expectEqualStrings(expected, page.value.data.message);
+}
+
+test "another name for something, in every file that has it" {
+    var own: Project = undefined;
+    try own.open(&.{ .{ "one.c", "x + 1;\n" }, .{ "two.c", "x + 2;\n" } });
+    defer own.close();
+    const files = &own.stage.files;
+    try wait_for(&own, is_ready);
+    try own.stage.press("f2");
+    try own.stage.press("ctrl+a");
+    try own.stage.write("pear");
+    try own.stage.press("enter");
+    try hear(&own);
+    try expect_said(&own, "2 places of 2 files renamed. They are not saved");
+    // The other file was opened, and the one that is seen is the same.
+    try std.testing.expectEqual(2, files.list.items.len);
+    try std.testing.expectEqual(0, files.at);
+    try expect_text(&files.list.items[0].model, "pear + 1;\n");
+    try expect_text(&files.list.items[1].model, "pear + 2;\n");
+    try std.testing.expect(files.list.items[1].is_changed());
+    try own.stage.press("ctrl+alt+s");
+    try std.testing.expect(!files.list.items[0].is_changed() and !files.list.items[1].is_changed());
+    // It is one step of undo.
+    try own.stage.press("ctrl+z");
+    try expect_text(&files.current().model, "x + 1;\n");
+}
+
+fn is_ready(own: *Project) bool {
+    const server = own.stage.files.current().model.help.server orelse return false;
+    return server.link.is_ready;
+}
+
+test "the symbols of a file and the places where a name is" {
+    var own: Project = undefined;
+    try own.open(&.{.{ "one.c", "one two\n  three\n" }});
+    defer own.close();
+    const model = &own.stage.files.current().model;
+    try wait_for(&own, is_ready);
+    try own.stage.press("ctrl+shift+o");
+    try hear(&own);
+    try own.stage.write("pe");
+    try own.stage.press("enter");
+    try std.testing.expectEqual(3, model.selected()[0].cursor);
+    try own.stage.press("shift+f12");
+    try hear(&own);
+    // They are in the order of the text.
+    const rows = own.stage.files.work.rows.items;
+    try std.testing.expectEqual(2, rows.len);
+    try std.testing.expect(std.mem.endsWith(u8, rows[0].label, "one.c:1"));
+    try std.testing.expectEqualStrings("three", rows[1].detail);
+    try own.stage.press("down");
+    try own.stage.press("enter");
+    try std.testing.expectEqual(10, model.selected()[0].cursor);
+    try own.stage.press("alt+left");
+    try std.testing.expectEqual(3, model.selected()[0].cursor);
+}
+
+test "a fix, a command of the server and the format of a file" {
+    var own: Project = undefined;
+    try own.open(&.{.{ "one.c", "a bad b" }});
+    defer own.close();
+    const model = &own.stage.files.current().model;
+    try wait_for(&own, has_problem);
+    try own.stage.press("ctrl+shift+m");
+    try own.stage.press("enter");
+    try std.testing.expectEqual(2, model.selected()[0].cursor);
+    // Without its edit, the server is asked for the rest of it.
+    try own.stage.press("ctrl+.");
+    try hear(&own);
+    try std.testing.expectEqual(2, own.stage.files.work.rows.items.len);
+    try own.stage.press("enter");
+    try hear(&own);
+    try expect_text(model, "a good b");
+    try own.stage.press("ctrl+.");
+    try hear(&own);
+    try own.stage.write("done");
+    try own.stage.press("enter");
+    try hear(&own);
+    try expect_text(model, "done a good b");
+    try own.stage.press("alt+shift+f");
+    try hear(&own);
+    try expect_text(model, "d\nne a good b");
+    try expect_said(&own, "Formatted");
+}
+
+fn has_arguments(own: *Project) bool {
+    return own.stage.files.current().model.help.arguments.state().count > 0;
+}
+
+test "the arguments of a function while they are written" {
+    var own: Project = undefined;
+    try own.open(&.{.{ "one.c", "" }});
+    defer own.close();
+    const arguments = &own.stage.files.current().model.help.arguments;
+    try wait_for(&own, is_ready);
+    try own.stage.write("pick");
+    try own.stage.write("(");
+    var turn: u32 = 0;
+    while (turn < 30) : (turn += 1) try own.stage.run(&.{});
+    try wait_for(&own, has_arguments);
+    try std.testing.expectEqual(1, arguments.state().active);
+    try std.testing.expectEqualStrings("pick(int which)", arguments.way(1));
+    try std.testing.expectEqualStrings("int which", arguments.way(1)[arguments.now[0]..arguments.now[1]]);
+    try own.stage.press("up");
+    try std.testing.expectEqual(0, arguments.state().active);
+    try own.stage.press("escape");
+    try std.testing.expect(!has_arguments(&own));
+}
+
+test "a command by its name" {
+    var stage: Stage = undefined;
+    try stage.open("a.c", "int a[2] = {1, 2};\n");
+    defer stage.close();
+    try stage.press("ctrl+shift+p");
+    try stage.write("upper");
+    try stage.press("enter");
+    // Nothing is selected, so it is the word.
+    try expect_text(stage.model, "INT a[2] = {1, 2};\n");
+    // From the files to the commands and back.
+    try stage.press("ctrl+p");
+    try stage.write(">fold ev");
+    try stage.press("escape");
+    try stage.write("x");
+    try expect_text(stage.model, "xINT a[2] = {1, 2};\n");
+}
+
+test "each pair of brackets has the colour of how deep it is" {
+    var stage: Stage = undefined;
+    try stage.open("a.c", "int a = (1 + (2));\n");
+    defer stage.close();
+    for (0..4) |_| try stage.run(&.{});
+    var found: [look.pair_colors.len]u32 = @splat(0);
+    for (stage.app.shown()) |shape| {
+        if (shape.kind != .letter or !stage.is_of_text(shape)) continue;
+        for (look.pair_colors, &found) |color, *count| count.* += @intFromBool(std.meta.eql(color, shape.color));
+    }
+    try std.testing.expectEqual(2, found[0]);
+    try std.testing.expect(found[1] >= 2);
+}
+
+test "the start of a function stays at the top" {
+    const lines = try repeated("    a();\n", 200, "}\n");
+    defer std.testing.allocator.free(lines);
+    const text = try std.mem.concat(std.testing.allocator, u8, &.{ "void f(void) {\n", lines });
+    defer std.testing.allocator.free(text);
+    var stage: Stage = undefined;
+    try stage.open("a.c", text);
+    defer stage.close();
+    try std.testing.expectEqual(0, stage.model.sticky_count);
+    try stage.press("ctrl+g");
+    try stage.write("120");
+    try stage.press("enter");
+    try stage.run(&.{});
+    try std.testing.expectEqual(1, stage.model.sticky_count);
+    // A click goes there.
+    const at: gpuzi.testing.Point = .{ .x = code_zig.gutter + 40, .y = 11 };
+    try stage.run(&.{ .{ .pointer_entered = at }, .{ .button_pressed = .left }, .{ .button_released = .left } });
+    try std.testing.expectEqual(0, stage.model.selected()[0].cursor);
+    try std.testing.expect(stage.has_caret());
+}
+
+test "what an input method composes is seen at the cursor, and is not in the text yet" {
+    var stage: Stage = undefined;
+    try stage.open("a.txt", "ab");
+    defer stage.close();
+    try stage.press("end");
+    const before = stage.count(.letter);
+    try stage.compose("xyz");
+    try std.testing.expectEqual(before + 3, stage.count(.letter));
+    try expect_text(stage.model, "ab");
+}
+
+test "what is typed at once after the keys of the box goes to the box" {
+    var stage: Stage = undefined;
+    try stage.open("a.txt", "one\ntwo\n");
+    defer stage.close();
+    // Everything comes between two frames.
+    const key: gpuzi.testing.Key = @fromBackingInt(1);
+    const stroke = gpuzi.testing.stroke("ctrl+g");
+    var moments: [8]gpuzi.testing.Moment = undefined;
+    const inputs = [_]gpuzi.testing.Input{
+        .focus_gained,
+        .{ .modifiers_changed = stroke.modifiers },
+        .{ .key_pressed = .{ .key = key, .stroke = stroke } },
+        .{ .key_released = key },
+        .{ .modifiers_changed = .{} },
+        .{ .key_pressed = .{ .key = key, .text = gpuzi.testing.KeyText.of("2").? } },
+        .{ .key_released = key },
+    };
+    stage.time_ns += 1;
+    for (&moments, 0..) |*moment, index| {
+        moment.* = .{ .time_ns = stage.time_ns };
+        if (index < inputs.len) moment.event = .{ .input = inputs[index] };
+    }
+    try stage.app.run(stage.ui.view(), &moments);
+    try expect_text(stage.model, "one\ntwo\n");
+    try stage.press("enter");
+    try std.testing.expectEqual(4, stage.model.selected()[0].cursor);
+}
+
+test "the mouse over a name says what it is, and what is wrong with it" {
+    var own: Project = undefined;
+    try own.open(&.{.{ "one.c", "a bad b" }});
+    defer own.close();
+    const stage = &own.stage;
+    const model = &stage.files.current().model;
+    try wait_for(&own, has_problem);
+    const at: gpuzi.testing.Point = .{
+        .x = code_zig.gutter + 3.5 * model.letter,
+        .y = stage.caret_top() + 11,
+    };
+    try stage.rest(at);
+    try std.testing.expect(model.help.is_telling);
+    try std.testing.expectEqual(2, model.help.words_place);
+    try std.testing.expect(model.help.problem_told().len > 0);
+    // It is not the place of the cursor, and it goes away with the mouse.
+    try std.testing.expectEqual(0, model.selected()[0].cursor);
+    try stage.rest(.{ .x = at.x + 40 * model.letter, .y = at.y });
+    try std.testing.expect(!model.help.is_telling);
+}
+
+test "the lines at the top follow the wheel" {
+    const lines = try repeated("    a();\n", 200, "}\n");
+    defer std.testing.allocator.free(lines);
+    const text = try std.mem.concat(std.testing.allocator, u8, &.{ "void f(void) {\n", lines });
+    defer std.testing.allocator.free(text);
+    var stage: Stage = undefined;
+    try stage.open("a.c", text);
+    defer stage.close();
+    const at: gpuzi.testing.Point = .{ .x = 300, .y = 200 };
+    try stage.run(&.{ .{ .pointer_entered = at }, .{ .scrolled = .{ .x = 0, .y = 30 } } });
+    try std.testing.expectEqual(1, stage.model.sticky_count);
+    try stage.run(&.{ .{ .pointer_entered = at }, .{ .scrolled = .{ .x = 0, .y = -30 } } });
+    try std.testing.expectEqual(0, stage.model.sticky_count);
 }

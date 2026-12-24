@@ -33,7 +33,7 @@ pub const Popup = struct {
         const rows: u32 = if (model.help.is_open())
             @min(model.help.completion_state().count, rows_max)
         else
-            lines_of(model.help.words.items);
+            @min(lines_of(model.help.problem_told()) + lines_of(model.help.words.items), rows_max);
         return if (rows == 0) 0 else @floatFromInt(rows * row_height + 2 * padding);
     }
 
@@ -57,8 +57,11 @@ pub const Popup = struct {
         if (model.help.is_open()) {
             try add_proposals(model, context, builder);
         } else {
-            var lines = std.mem.tokenizeScalar(u8, model.help.words.items, '\n');
-            for (0..rows_max) |_| try add_row(builder, .{ .label = lines.next() orelse break });
+            var left: u32 = rows_max;
+            for ([_][]const u8{ model.help.problem_told(), model.help.words.items }) |words| {
+                var lines = std.mem.tokenizeScalar(u8, words, '\n');
+                while (left > 0) : (left -= 1) try add_row(builder, .{ .label = lines.next() orelse break });
+            }
         }
         builder.close();
     }

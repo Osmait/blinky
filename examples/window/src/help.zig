@@ -4,6 +4,7 @@ const std = @import("std");
 const c = @import("blinky");
 const model_zig = @import("model.zig");
 const server_zig = @import("server.zig");
+const Arguments = @import("arguments.zig").Arguments;
 const Model = model_zig.Model;
 const Server = server_zig.Server;
 const piece_of = server_zig.piece_of;
@@ -18,11 +19,14 @@ pub const look_warning = 5;
 const problems_max = 1_000;
 const proposals_max = 4_000;
 const extras_max = 4_096;
+/// Of what the server said of a problem, to give it back.
+const problem_json_max = 1 << 14;
 const colour_lines_waited = 20_000;
 
 const Asked = enum(u64) { proposals = 1, definition, words };
 
-pub const Problem = struct { mark: c.blk_mark, severity: u32, message: []const u8 };
+/// `json` is all of it, as the server said it. It is empty if it was too long.
+pub const Problem = struct { mark: c.blk_mark, severity: u32, message: []const u8, json: []const u8 };
 
 /// Another edit of a proposal, such as the line that imports a name.
 const Extra = struct { proposal: u32, range: c.blk_unit_range, start: usize, size: usize };
@@ -52,10 +56,15 @@ pub const Help = struct {
     /// What the name under the mouse is, as Markdown, and where that name is.
     words: std.ArrayList(u8) = .empty,
     words_place: u64 = 0,
+    /// What is known of `words_place` is on the screen, and whether the mouse asked for it.
+    is_telling: bool = false,
+    is_by_mouse: bool = false,
     /// The definition is in another file. The page takes it.
     elsewhere: ?Place = null,
     message: []const u8 = "",
     proposals: std.ArrayList(c.blk_proposal) = .empty,
+    arguments: Arguments = .{},
+    formatting: ?*c.blk_formatting = null,
 
     pub fn create(help: *Help, model: *Model) !void {
         var picks = sized(c.blk_picks_options);
@@ -68,6 +77,11 @@ pub const Help = struct {
         options.settings.size = @sizeOf(c.blk_completion_settings);
         try check(c.blk_completion_settings_usual(&options.settings));
         try check(c.blk_completion_create(&options, &help.completion));
+        try help.arguments.create(model);
+        var formatting = sized(c.blk_formatting_options);
+        formatting.allocator = model_zig.allocator;
+        formatting.editor = model.editor;
+        try check(c.blk_formatting_create(&formatting, &help.formatting));
         try check(c.blk_decorations_create(&model_zig.allocator, model.document, problems_max, &help.marks));
         try check(c.blk_view_decorations_set(model.view, help.marks));
     }
@@ -77,6 +91,8 @@ pub const Help = struct {
         help.forget_proposals();
         if (help.server) |server| server.detach(model);
         if (help.completion) |completion| c.blk_completion_destroy(completion);
+        if (help.formatting) |formatting| c.blk_formatting_destroy(formatting);
+        help.arguments.destroy();
         if (help.picks) |picks| c.blk_picks_destroy(picks);
         if (model.view) |view| _ = c.blk_view_decorations_set(view, null);
         if (help.marks) |marks| c.blk_decorations_destroy(marks);
@@ -95,22 +111,22 @@ pub const Help = struct {
     }
 
     /// The ones that open the proposals of the server.
-    pub fn letters_set(help: *Help, letters: []const u8) void {
-        const piece = piece_of(letters);
+    pub fn letters_set(help: *Help, server: *const Server) void {
+        const piece = piece_of(server.letters.items);
         _ = c.blk_completion_sources_set(help.completion, &piece, 1);
+        help.arguments.letters_set(server);
     }
-
 
     /// After each command, with none left out: the server gets what changed.
     pub fn follow(help: *Help, model: *Model) void {
         if (help.completion) |completion| c.blk_completion_follow(completion);
-        help.words.clearRetainingCapacity();
+        help.stop_telling();
         const version = model.document_info().version;
         if (help.document != 0 and version != help.version) {
             _ = c.blk_lsp_document_changed(help.server.?.link.lsp, help.document);
         }
         help.version = version;
-        help.ask_proposals(model);
+        help.ask_all(model);
         if (help.server) |server| server.again();
     }
 
@@ -123,18 +139,23 @@ pub const Help = struct {
     // Asking --------------------------------------------------------------------------------------
 
     fn ask(help: *Help, method: u32, place: u64, tag: Asked, json: []const u8) u32 {
-        const server = help.server orelse return 0;
-        if (!server.link.is_ready or help.document == 0) return 0;
-        if (c.blk_lsp_has(server.link.lsp, method) == 0) return 0;
         var question = sized(c.blk_lsp_question);
         question.method = method;
-        question.document = help.document;
         question.start = place;
         question.end = place;
         question.json = piece_of(json);
         question.tag = @backingInt(tag);
+        return help.ask_question(&question);
+    }
+
+    /// About this file. Zero if there is no server that answers it.
+    pub fn ask_question(help: *Help, question: *c.blk_lsp_question) u32 {
+        const server = help.server orelse return 0;
+        if (!server.link.is_ready or help.document == 0) return 0;
+        if (c.blk_lsp_has(server.link.lsp, question.method) == 0) return 0;
+        question.document = help.document;
         var request: u32 = 0;
-        const result = c.blk_lsp_question_ask(server.link.lsp, &question, &request);
+        const result = c.blk_lsp_question_ask(server.link.lsp, question, &request);
         server.again();
         return if (result == c.BLK_OK) request else 0;
     }
@@ -155,9 +176,27 @@ pub const Help = struct {
     }
 
     pub fn ask_words(help: *Help, place: u64) bool {
-        help.words.clearRetainingCapacity();
+        help.stop_telling();
         help.words_place = place;
+        help.is_telling = true;
         return help.ask_name(c.BLK_LSP_TEXT_DOCUMENT_HOVER, place, .words);
+    }
+
+    pub fn stop_telling(help: *Help) void {
+        help.words.clearRetainingCapacity();
+        help.is_telling = false;
+        help.is_by_mouse = false;
+    }
+
+    /// The problem of the place that is told.
+    pub fn problem_told(help: *const Help) []const u8 {
+        if (!help.is_telling) return "";
+        return if (help.problem_at(help.words_place)) |problem| problem.message else "";
+    }
+
+    pub fn ask_all(help: *Help, model: *Model) void {
+        help.ask_proposals(model);
+        help.arguments.ask(model);
     }
 
     /// Asks for what the core wants after anything that the editor did.
@@ -343,7 +382,10 @@ pub const Help = struct {
     // Problems ------------------------------------------------------------------------------------
 
     fn forget_problems(help: *Help) void {
-        for (help.problems.items) |one| gpa.free(one.message);
+        for (help.problems.items) |one| {
+            gpa.free(one.message);
+            gpa.free(one.json);
+        }
         help.problems.clearRetainingCapacity();
     }
 
@@ -379,16 +421,50 @@ pub const Help = struct {
             _ = c.blk_lsp_value_get(from.lsp, c.blk_lsp_value_of(from.lsp, one.id, "message"), &message);
             const text = try gpa.dupe(u8, text_of(message.text));
             errdefer gpa.free(text);
-            try help.problems.append(gpa, .{ .mark = mark, .severity = one.severity, .message = text });
+            const json = try json_of(from.lsp, one.id);
+            errdefer gpa.free(json);
+            try help.problems.append(gpa, .{
+                .mark = mark,
+                .severity = one.severity,
+                .message = text,
+                .json = json,
+            });
         }
+    }
+
+    fn json_of(lsp: ?*const c.blk_lsp, value: u32) ![]u8 {
+        var room: [problem_json_max]u8 = undefined;
+        var size: u32 = 0;
+        const result = c.blk_lsp_value_json(lsp, value, &room, room.len, &size);
+        return gpa.dupe(u8, if (result == c.BLK_OK) room[0..size] else "");
+    }
+
+    /// The `context` of a question about actions: the problems that touch a range.
+    pub fn write_problems(help: *const Help, json: *std.ArrayList(u8), start: u64, end: u64) !void {
+        try json.appendSlice(gpa, "\"context\":{\"diagnostics\":[");
+        var count: u32 = 0;
+        for (help.problems.items) |*one| {
+            const where = help.range_of(one) orelse continue;
+            if (where.start > end or where.end < start or one.json.len == 0) continue;
+            if (count > 0) try json.append(gpa, ',');
+            try json.appendSlice(gpa, one.json);
+            count += 1;
+        }
+        try json.appendSlice(gpa, "],\"triggerKind\":1}");
+    }
+
+    /// Where a problem is now. Null if its text is gone.
+    pub fn range_of(help: *const Help, problem: *const Problem) ?c.blk_range {
+        var where = sized(c.blk_decoration_options);
+        if (c.blk_decorations_get(help.marks, problem.mark, &where) != c.BLK_OK) return null;
+        return .{ .start = where.start, .end = where.end };
     }
 
     /// The worst problem at a place.
     pub fn problem_at(help: *const Help, place: u64) ?*const Problem {
         var worst: ?*const Problem = null;
         for (help.problems.items) |*one| {
-            var where = sized(c.blk_decoration_options);
-            if (c.blk_decorations_get(help.marks, one.mark, &where) != c.BLK_OK) continue;
+            const where = help.range_of(one) orelse continue;
             if (where.start > place or where.end < place) continue;
             if (worst == null or one.severity > worst.?.severity) worst = one;
         }
@@ -400,9 +476,7 @@ pub const Help = struct {
         var closest: ?u64 = null;
         var farthest: ?u64 = null;
         for (help.problems.items) |*one| {
-            var where = sized(c.blk_decoration_options);
-            if (c.blk_decorations_get(help.marks, one.mark, &where) != c.BLK_OK) continue;
-            const at = where.start;
+            const at = (help.range_of(one) orelse continue).start;
             const is_ahead = if (is_next) at > place else at < place;
             const is_first = if (is_next) at < farthest orelse at + 1 else at > farthest orelse 0;
             if (is_first or farthest == null) farthest = at;
@@ -433,9 +507,14 @@ pub const Help = struct {
             if (is_answer) return help.read_proposals(event.value);
             help.forget_proposals();
             help.give(&.{}, false);
+        } else if (event.request == help.arguments.request) {
+            if (!is_answer) return help.arguments.close();
+            try help.arguments.read(help.server.?.link.lsp, event.value);
         } else if (event.request == help.question) {
             help.question = 0;
             if (!is_answer or event.is_old == 1) return;
+            // It is too late for it.
+            if (event.tag == @backingInt(Asked.words) and !help.is_telling) return;
             if (event.tag == @backingInt(Asked.definition)) try help.read_definition(model, event.value);
             if (event.tag == @backingInt(Asked.words)) try help.read_words(event.value);
         }

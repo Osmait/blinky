@@ -8,9 +8,10 @@ const find_zig = @import("find.zig");
 const look = @import("look.zig");
 const help_zig = @import("help.zig");
 const Files = @import("files.zig").Files;
-const Model = @import("model.zig").Model;
+const model_zig = @import("model.zig");
+const Model = model_zig.Model;
 const Popup = @import("popup.zig").Popup;
-const row_height = @import("model.zig").row_height;
+const row_height = model_zig.row_height;
 const ink = look.ink;
 const quiet = look.quiet;
 const text_style = look.text_style;
@@ -21,10 +22,16 @@ const arrow_left = 48;
 const ruler_letters = 100;
 const ruler: [ruler_letters]u8 = @splat('0');
 const parts_max = 256;
+/// Of a row, that say what they are under the mouse.
+const names_max = 64;
+const name_key: u64 = 1 << 60;
 /// Between the presses of a double click.
 const click_ns = 500 * std.time.ns_per_ms;
-/// After a letter, before asking for proposals: as Monaco.
+/// After a letter, before asking for proposals, and for the arguments: as Monaco.
 const quick_ns = 10 * std.time.ns_per_ms;
+const arguments_ns = 120 * std.time.ns_per_ms;
+/// The mouse over a name, before saying what it is.
+const hover_ns = 300 * std.time.ns_per_ms;
 
 pub const Code = struct {
     const Context = gpuzi.Context(Code);
@@ -32,6 +39,8 @@ pub const Code = struct {
     const list_key_first: u64 = 1 << 40;
     const ruler_key = 2;
     const rows_key = 16;
+    const sticky_key: u64 = 1 << 41;
+    const sticky_row_key: u64 = 1 << 42;
 
     state: State,
     data: struct { model: *Model },
@@ -46,8 +55,16 @@ pub const Code = struct {
         presses: u32 = 0,
         /// The text or the cursors changed.
         on_change: ?gpuzi.Handler = null,
-        /// An action of the page, such as closing the box of find.
-        on_ask: ?gpuzi.HandlerOf(Action) = null,
+        /// Escape, when the box of find is open.
+        on_escape: ?gpuzi.Handler = null,
+        /// A button of the mouse went down over the text.
+        on_press: ?gpuzi.Handler = null,
+        /// The last one that a timer was asked for.
+        arguments_turn: u32 = 0,
+        /// The row under the mouse, and the last name that it came over or left.
+        hover_row: ?u32 = null,
+        hover_x: u32 = 0,
+        hover_turn: u32 = 0,
     };
 
     pub fn list_key(code: *const Code) u64 {
@@ -62,7 +79,7 @@ pub const Code = struct {
         // The model belongs to `Files`.
     }
 
-    fn do(code: *Code, context: *Context, kind: u32, how: Model.How) void {
+    pub fn do(code: *Code, context: *Context, kind: u32, how: Model.How) void {
         const content = code.data.model.document_info().content;
         _ = code.data.model.run(kind, how);
         code.data.model.find.follow(code.data.model.document_info().content != content);
@@ -75,6 +92,12 @@ pub const Code = struct {
         if (code.data.model.help.completion_state().is_quick == 1) {
             // Without a timer free, somebody asks with the keys.
             _ = context.timers().after(context.on(.tick), quick_ns) catch {};
+        }
+        const arguments = code.data.model.help.arguments.state();
+        if (arguments.is_waiting == 1 and arguments.turn != code.state.arguments_turn) {
+            code.state.arguments_turn = arguments.turn;
+            const handler = context.on_with(.tick_arguments, arguments.turn);
+            _ = context.timers().after(handler, arguments_ns) catch {};
         }
         code.reveal(context);
         code.redraw(context);
@@ -90,7 +113,12 @@ pub const Code = struct {
         const rows: u32 = @intFromFloat(size[1] / row_height);
         const half = rows / 2;
         const last = model.rows_count() -| 1;
-        const wanted = if (row + half < first) row -| half else if (row > first + rows + half) row + half else row;
+        // The lines that stay at the top would hide it.
+        const covered = model.sticky_count;
+        const wanted = if (row + half < first)
+            row -| half
+        else if (row > first + rows + half) row + half else if (row < first + covered) row -| covered else row;
+        model.is_revealed = true;
         context.reveal_row(code.list_key(), @min(wanted, last));
     }
 
@@ -98,6 +126,16 @@ pub const Code = struct {
         if (code.data.model.help.tick(code.data.model)) {
             _ = context.timers().after(context.on(.tick), quick_ns) catch {};
         }
+        code.redraw(context);
+    }
+
+    /// Only the last one that was asked for, as each letter starts it again.
+    pub fn tick_arguments(code: *Code, context: *Context, turn: u32) void {
+        const arguments = &code.data.model.help.arguments;
+        if (arguments.state().turn != turn) return;
+        c.blk_signatures_tick(arguments.signatures);
+        arguments.ask(code.data.model);
+        if (code.data.model.help.server) |server| server.again();
         code.redraw(context);
     }
 
@@ -152,6 +190,12 @@ pub const Code = struct {
                 return true;
             }
         }
+        const arguments = &model.help.arguments;
+        if ((action == .up or action == .down) and arguments.state().count > 1) {
+            c.blk_signatures_select(arguments.signatures, @intFromBool(action == .down));
+            code.redraw(context);
+            return true;
+        }
         if (action != .tab and action != .outdent) return false;
         var snippet = std.mem.zeroes(c.blk_snippet_state);
         snippet.size = @sizeOf(c.blk_snippet_state);
@@ -180,11 +224,14 @@ pub const Code = struct {
         if (model.help.is_open()) {
             c.blk_completion_cancel(model.help.completion);
             code.redraw(context);
-        } else if (model.help.words.items.len > 0) {
-            model.help.words.clearRetainingCapacity();
+        } else if (model.help.is_telling) {
+            model.help.stop_telling();
+            code.redraw(context);
+        } else if (model.help.arguments.state().count > 0) {
+            c.blk_signatures_cancel(model.help.arguments.signatures);
             code.redraw(context);
         } else if (model.find.is_open) {
-            if (code.state.on_ask) |handler| context.tell(handler.with(.escape));
+            if (code.state.on_escape) |handler| context.tell(handler);
         } else if (model.selected().len > 1) {
             code.do(context, c.BLK_DO_ONE_CURSOR, .{});
         } else code.do(context, c.BLK_DO_CANCEL, .{});
@@ -213,6 +260,10 @@ pub const Code = struct {
                 code.data.model.help.invoke(code.data.model);
                 code.redraw(context);
             },
+            .show_signature => {
+                c.blk_signatures_ask(code.data.model.help.arguments.signatures);
+                code.changed(context);
+            },
             .show_words, .definition => {
                 const help = &code.data.model.help;
                 const place = code.data.model.selected()[0].cursor;
@@ -228,10 +279,15 @@ pub const Code = struct {
             },
             .fold, .unfold => {
                 const kind: u32 = if (action == .fold) c.BLK_FOLDS_DO_FOLD else c.BLK_FOLDS_DO_UNFOLD;
-                if (code.data.model.fold(kind)) code.changed(context);
+                code.fold(context, kind);
             },
-            else => if (code.state.on_ask) |handler| context.tell(handler.with(action)),
+            // The editor did all the others.
+            else => unreachable,
         }
+    }
+
+    pub fn fold(code: *Code, context: *Context, kind: u32) void {
+        if (code.data.model.fold(kind)) code.changed(context);
     }
 
     pub fn pasted(code: *Code, context: *Context, answer: gpuzi.PasteAnswer) void {
@@ -254,6 +310,7 @@ pub const Code = struct {
         const y = scroll[1] + dragged.fraction_y() * size[1];
         const hit = code.data.model.hit(x - gutter, y);
         const is_drag = dragged.what == .drag;
+        if (!is_drag) if (code.state.on_press) |handler| context.tell(handler);
         if (!is_drag) {
             if (x >= arrow_left and x < gutter and code.data.model.press_fold(hit.line)) {
                 return code.redraw(context);
@@ -270,6 +327,40 @@ pub const Code = struct {
         const kind = kind_of_press(code.state.presses, is_drag, modifiers.alt);
         const selecting: u32 = if (is_drag or modifiers.shift) c.BLK_HOW_SELECTING else 0;
         code.do(context, kind, .{ .flags = selecting, .place = hit.place, .aside = hit.aside });
+    }
+
+    /// gpuzi says nothing when a list is scrolled. But then another row is under the mouse, and with
+    /// this the lines that stay at the top and the boxes over the text go where they have to.
+    pub fn over_row(code: *Code, context: *Context, hovered: gpuzi.Hovered) void {
+        if (!hovered.is_over) return;
+        code.state.hover_row = hovered.tag;
+        context.notify();
+    }
+
+    /// The tag is where the name starts, in pixels.
+    pub fn over_word(code: *Code, context: *Context, hovered: gpuzi.Hovered) void {
+        code.state.hover_turn +%= 1;
+        const help = &code.data.model.help;
+        if (help.is_by_mouse) {
+            help.stop_telling();
+            context.notify();
+        }
+        if (!hovered.is_over) return;
+        code.state.hover_x = hovered.tag;
+        const handler = context.on_with(.tick_hover, code.state.hover_turn);
+        _ = context.timers().after(handler, hover_ns) catch {};
+    }
+
+    pub fn tick_hover(code: *Code, context: *Context, turn: u32) void {
+        const model = code.data.model;
+        if (turn != code.state.hover_turn or model.help.is_open()) return;
+        const row = code.state.hover_row orelse return;
+        if (row >= model.rows_count()) return;
+        const x = @as(f32, @floatFromInt(code.state.hover_x)) + model.letter / 4;
+        const hit = model.hit(x, @as(f64, @floatFromInt(row)) * row_height + row_height / 2);
+        _ = model.help.ask_words(hit.place);
+        model.help.is_by_mouse = true;
+        context.notify();
     }
 
     fn count_press(code: *Code, context: *Context, place: u64) void {
@@ -313,7 +404,10 @@ pub const Code = struct {
         if (is_ready and !model.count_rows()) context.next_frame();
         // So are the folds after an edit, and the rest of a search.
         if (model.step_folds()) context.next_frame();
+        if (model.step_brackets()) context.next_frame();
         if (model.find.step()) context.next_frame();
+        if (model.is_revealed) context.next_frame();
+        model.is_revealed = false;
         // gpuzi runs out of steps while compiling if all of them are in its list.
         var answers = context.answers(Action, &.{.left}, .act);
         answers.actions = (1 << @typeInfo(Action).@"enum".field_names.len) - 1;
@@ -339,7 +433,11 @@ pub const Code = struct {
         var next: u32 = @intCast(range.first);
         while (next < range.end) {
             const frame = model.frame(next) orelse break;
-            var row: Row = .{ .model = model, .frame = &frame, .letter = letter };
+            const guides = model.guides_of(&frame);
+            var row: Row = .{ .model = model, .frame = &frame, .letter = letter, .guides = guides };
+            row.composed = builder.composed(code.list_key());
+            row.context = context;
+            row.hover_row = code.state.hover_row;
             const start = next;
             for (frame.rows[0..frame.rows_count], 0..) |*one, index| {
                 if (one.row < start or one.row != next or one.row >= range.end) continue;
@@ -357,8 +455,49 @@ pub const Code = struct {
             context.next_frame();
         }
         builder.close();
+        if (is_ready) try code.add_sticky(context, builder);
         if (is_ready) try code.add_popup(context, builder, size);
+        if (is_ready) try code.add_arguments(context, builder);
         builder.close();
+    }
+
+    /// The lines that stay at the top. Each one goes over the ones after it.
+    fn add_sticky(code: *const Code, context: *const Context, builder: *gpuzi.Builder) !void {
+        const model = code.data.model;
+        const scroll = context.scroll_of(code.list_key()) orelse return;
+        const top: u64 = @intFromFloat(@max(scroll[1], 0));
+        const frame = model.sticky_frame(top) orelse return;
+        var row: Row = .{ .model = model, .frame = &frame, .letter = model.letter };
+        var index = frame.rows_count;
+        while (index > 0) {
+            index -= 1;
+            const one = frame.rows[index];
+            row.index = index;
+            row.letters = model.letters_of(one) orelse return;
+            const y: f32 = @floatFromInt(@as(i64, @intCast(one.top)) - @as(i64, @intCast(frame.scroll_top)));
+            try builder.open(.{
+                .key = sticky_key + one.line,
+                .fill = look.panel,
+                .clips = true,
+                .pointer = .pointer,
+                .on_click = context.on_with(.go_to_line, one.line),
+                .style = .{ .position = .absolute, .inset = .{
+                    .left = .{ .points = 0 },
+                    .right = .{ .points = 0 },
+                    .top = .{ .points = y },
+                } },
+            });
+            try row.add(builder, sticky_row_key + one.line);
+            builder.close();
+        }
+    }
+
+    pub fn go_to_line(code: *Code, context: *Context, line: u32) void {
+        var start: u64 = 0;
+        const text = c.blk_document_text(code.data.model.document);
+        const position: c.blk_position = .{ .line = line, .column = 0 };
+        _ = c.blk_text_position_find(text, position, c.BLK_ENCODING_UTF8, &start);
+        code.go_to(context, start);
     }
 
     /// Below the cursor, or above it if it does not fit there.
@@ -367,7 +506,8 @@ pub const Code = struct {
         const high = Popup.height(model);
         if (high == 0) return;
         const scroll = context.scroll_of(code.list_key()) orelse return;
-        const box = model.box_of(model.selected()[0].cursor);
+        const is_words = !model.help.is_open();
+        const box = model.box_of(if (is_words) model.help.words_place else model.selected()[0].cursor);
         const top: f32 = @floatCast(@as(f64, @floatFromInt(box.top)) - scroll[1]);
         if (top < 0 or top >= size[1]) return;
         const below = top + row_height;
@@ -380,6 +520,52 @@ pub const Code = struct {
             .view = code.state.popup.view(),
             .floats = true,
         });
+    }
+
+    /// Above the line of the cursor, where the proposals do not go.
+    fn add_arguments(code: *const Code, context: *const Context, builder: *gpuzi.Builder) !void {
+        const model = code.data.model;
+        const arguments = &model.help.arguments;
+        const state = arguments.state();
+        if (state.count == 0 or state.active >= arguments.ends.items.len) return;
+        const scroll = context.scroll_of(code.list_key()) orelse return;
+        const box = model.box_of(model.selected()[0].cursor);
+        const top: f32 = @floatCast(@as(f64, @floatFromInt(box.top)) - scroll[1]);
+        const high = row_height + 8;
+        const is_above = top >= high;
+        // Without room above there is only one place, and it is for the proposals.
+        if (!is_above and model.help.is_open()) return;
+        try builder.open(.{
+            .fill = look.panel,
+            .radius = 6,
+            .border_width = 1,
+            .border_color = look.border,
+            .floats = true,
+            .style = .{
+                .position = .absolute,
+                .direction = .row,
+                .gap = 12,
+                .padding = .all(4),
+                .inset = .{
+                    .left = .{ .points = gutter + @as(f32, @floatFromInt(box.left)) },
+                    .top = .{ .points = if (is_above) top - high else top + row_height },
+                },
+            },
+        });
+        if (state.count > 1) {
+            var room: [32]u8 = undefined;
+            const which = std.fmt.bufPrint(&room, "{d}/{d}", .{ state.active + 1, state.count }) catch "";
+            try builder.leaf(.{ .text = .{ .bytes = which, .style = text_style(quiet) } });
+        }
+        const now = arguments.now;
+        const has_part = state.active == arguments.best and now[1] > now[0];
+        const part: gpuzi.Text.Part = .{ .start = now[0], .end = now[1], .color = look.accent };
+        try builder.leaf(.{ .text = .{
+            .bytes = arguments.way(state.active),
+            .style = text_style(ink),
+            .parts = if (has_part) &.{part} else &.{},
+        } });
+        builder.close();
     }
 
     /// A text that nobody sees, to know how wide a letter is.
@@ -401,6 +587,12 @@ const Row = struct {
     letter: f32,
     index: u32 = 0,
     letters: []const c.blk_row_letter = &.{},
+    guides: []const c.blk_guide = &.{},
+    /// Null for a line that stays at the top.
+    context: ?*const gpuzi.Context(Code) = null,
+    hover_row: ?u32 = null,
+    /// What an input method is writing at the cursor.
+    composed: ?@typeInfo(@typeInfo(@TypeOf(gpuzi.Builder.composed)).@"fn".return_type.?).optional.child = null,
 
     fn own(row: *const Row) c.blk_frame_row {
         return row.frame.rows[row.index];
@@ -411,7 +603,12 @@ const Row = struct {
     }
 
     fn add(row: *const Row, builder: *gpuzi.Builder, key: u64) !void {
-        try builder.open(.{ .key = key, .style = .{ .height = .{ .points = row_height } } });
+        const number_of = row.own().row;
+        try builder.open(.{
+            .key = key,
+            .style = .{ .height = .{ .points = row_height } },
+            .keys = if (row.context) |context| &.{ .on_hover = context.on_hover(.over_row, number_of) } else &.{},
+        });
         if (row.own().row_in_line == 0) {
             var room: [16]u8 = undefined;
             const number = std.fmt.bufPrint(&room, "{d: >5}", .{row.own().line + 1}) catch unreachable;
@@ -421,14 +618,69 @@ const Row = struct {
                 try add_text(builder, arrow_left, arrow, &.{}, if (fold.is_collapsed == 1) ink else quiet);
             }
         }
+        try row.add_guides(builder);
         try row.add_marks(builder);
         try row.add_selections(builder);
         try row.add_letters(builder);
         try row.add_problems(builder);
         for (row.frame.cursors[0..row.frame.cursors_count]) |cursor| {
-            if (cursor.row == row.index) try add_box(builder, row.x_of(cursor.at), 2, look.caret_color);
+            if (cursor.row != row.index) continue;
+            const x = row.x_of(cursor.at);
+            const is_composing = cursor.selection == 0 and row.composed != null;
+            if (is_composing) try row.add_composed(builder, x) else try add_box(builder, x, 2, look.caret_color);
         }
+        if (row.hover_row == number_of) try row.add_names(builder);
         builder.close();
+    }
+
+    /// Boxes that nobody sees, which say when the mouse comes over a name.
+    fn add_names(row: *const Row, builder: *gpuzi.Builder) !void {
+        const letters = row.text();
+        const context = row.context orelse return;
+        var at: u32 = 0;
+        for (0..names_max) |_| {
+            while (at < letters.len and !is_of_name(letters[at])) at += 1;
+            const start = at;
+            while (at < letters.len and is_of_name(letters[at])) at += 1;
+            if (start == at) return;
+            const left = row.x_of(start);
+            const x: u32 = @intFromFloat(left);
+            try builder.leaf(.{
+                .key = name_key | @as(u64, row.own().row) << 24 | (x & 0xFF_FFFF),
+                .keys = &.{ .on_hover = context.on_hover(.over_word, x) },
+                .style = .{
+                    .position = .absolute,
+                    .inset = .{ .left = .{ .points = gutter + left }, .top = .{ .points = 0 } },
+                    .width = .{ .points = row.x_of(at) - left },
+                    .height = .{ .points = row_height },
+                },
+            });
+        }
+    }
+
+    fn is_of_name(letter: u8) bool {
+        return std.ascii.isAlphanumeric(letter) or letter == '_' or letter == '$' or letter >= 0x80;
+    }
+
+    /// Over the letters that are after it, which are still there.
+    fn add_composed(row: *const Row, builder: *gpuzi.Builder, x: f32) !void {
+        const composed = row.composed.?;
+        try builder.open(.{ .fill = look.border, .style = .{
+            .position = .absolute,
+            .inset = .{ .left = .{ .points = gutter + x }, .top = .{ .points = 0 } },
+            .height = .{ .points = row_height },
+        } });
+        try builder.leaf(.{ .text = .{ .bytes = composed.text, .style = text_style(look.accent) } });
+        builder.close();
+    }
+
+    fn add_guides(row: *const Row, builder: *gpuzi.Builder) !void {
+        for (row.guides) |guide| {
+            const is_down = guide.kind == c.BLK_GUIDE_INDENT or guide.kind == c.BLK_GUIDE_PAIR;
+            if (guide.row != row.own().row or !is_down) continue;
+            const color = if (guide.is_active == 1) look.guide_active_color else look.guide_color;
+            try add_box(builder, Model.pixels(guide.x), 1, color);
+        }
     }
 
     fn add_selections(row: *const Row, builder: *gpuzi.Builder) !void {
@@ -451,6 +703,7 @@ const Row = struct {
                 find_zig.look_match => look.match_color,
                 find_zig.look_current => look.current_color,
                 find_zig.look_scope => look.scope_color,
+                model_zig.look_match => look.pair_color,
                 else => continue,
             };
             const start = row.x_of(one.range.start);
@@ -528,7 +781,7 @@ const Row = struct {
                 room[count] = .{
                     .start = from - start,
                     .end = to - start,
-                    .color = look.color_of(row.model.type_name(one.token)),
+                    .color = row.color_of(one),
                 };
                 count += 1;
             }
@@ -537,6 +790,15 @@ const Row = struct {
             piece.* += 1;
         }
         try add_text(builder, gutter + x, row.text()[start..end], room[0..count], ink);
+    }
+
+    fn color_of(row: *const Row, piece: c.blk_row_piece) gpuzi.Color {
+        for (row.frame.looks[piece.looks..][0..piece.looks_count]) |one| {
+            if (one >= model_zig.look_pair and one - model_zig.look_pair < look.pair_colors.len) {
+                return look.pair_colors[one - model_zig.look_pair];
+            }
+        }
+        return look.color_of(row.model.type_name(piece.token));
     }
 
     fn x_of(row: *const Row, at: u32) f32 {

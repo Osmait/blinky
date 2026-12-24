@@ -55,4 +55,6 @@ test {
     _ = @import("window_test.zig");
     _ = @import("project.zig");
     _ = @import("quick.zig");
+    _ = @import("arguments.zig");
+    _ = @import("commands.zig");
 }

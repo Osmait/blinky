@@ -1,4 +1,5 @@
-//! What the keys do. An action is of the editor, or of what is around it.
+//! What the keys do. An action is of the text, and an order is of the window around it. gpuzi has room
+//! for 64 of each kind.
 const gpuzi = @import("gpuzi");
 const c = @import("blinky");
 const Model = @import("model.zig").Model;
@@ -41,17 +42,24 @@ pub const Action = enum {
     line_after,
     line_before,
     select_matches,
+    grow,
+    shrink,
     cursor_undo,
     fold,
     unfold,
     propose,
     show_words,
+    show_signature,
     definition,
     problem_next,
     problem_previous,
     escape,
-    // Of the page, also while somebody writes in the box of find.
+};
+
+/// What the keys ask of the window, wherever the focus is.
+pub const Order = enum {
     save,
+    save_all,
     find,
     replace,
     find_next,
@@ -63,57 +71,59 @@ pub const Action = enum {
     find_scope,
     quick_open,
     quick_line,
+    quick_command,
+    quick_symbol,
+    project_symbol,
+    problems,
+    references,
+    fixes,
+    rename,
+    format,
     next_file,
     previous_file,
     close_file,
     go_back,
-
-    pub const first_of_page: Action = .save;
-
-    pub fn is_of_page(action: Action) bool {
-        return @backingInt(action) >= @backingInt(first_of_page);
-    }
 };
 
-pub const shortcuts = gpuzi.shortcuts(Action, .{
-    .{ "left", .left },                 .{ "right", .right },
-    .{ "up", .up },                     .{ "down", .down },
-    .{ "home", .home },                 .{ "end", .end },
-    .{ "ctrl+home", .top },             .{ "ctrl+end", .bottom },
-    .{ "page_up", .page_up },           .{ "page_down", .page_down },
-    .{ "ctrl+left", .word_left },       .{ "ctrl+right", .word_right },
-    .{ "shift+left", .left },           .{ "shift+right", .right },
-    .{ "shift+up", .up },               .{ "shift+down", .down },
-    .{ "shift+home", .home },           .{ "shift+end", .end },
-    .{ "ctrl+shift+left", .word_left }, .{ "ctrl+shift+right", .word_right },
-    .{ "ctrl+a", .select_all },         .{ "backspace", .delete_left },
-    .{ "delete", .delete_right },       .{ "ctrl+backspace", .delete_word_left },
-    .{ "enter", .enter },               .{ "tab", .tab },
-    .{ "shift+tab", .outdent },         .{ "ctrl+z", .undo },
-    .{ "ctrl+y", .redo },               .{ "ctrl+c", .copy },
-    .{ "ctrl+x", .cut },                .{ "ctrl+v", .paste },
-    .{ "ctrl+d", .next_match },         .{ "ctrl+alt+up", .add_up },
-    .{ "ctrl+alt+down", .add_down },    .{ "ctrl+/", .comment },
-    .{ "escape", .escape },             .{ "alt+up", .line_up },
-    .{ "alt+down", .line_down },        .{ "alt+shift+up", .copy_line_up },
-    .{ "alt+shift+down", .copy_line_down },
-    .{ "ctrl+shift+k", .delete_line },  .{ "ctrl+enter", .line_after },
-    .{ "ctrl+shift+enter", .line_before },
-    .{ "ctrl+shift+l", .select_matches }, .{ "ctrl+u", .cursor_undo },
-    .{ "ctrl+shift+z", .redo },         .{ "ctrl+shift+[", .fold },
-    .{ "ctrl+shift+]", .unfold },       .{ "ctrl+s", .save },
-    .{ "ctrl+space", .propose },        .{ "ctrl+k", .show_words },
-    .{ "f12", .definition },            .{ "f8", .problem_next },
-    .{ "shift+f8", .problem_previous }, .{ "ctrl+f", .find },               .{ "ctrl+h", .replace },
-    .{ "f3", .find_next },              .{ "shift+f3", .find_previous },
-    .{ "ctrl+alt+enter", .replace_all }, .{ "alt+c", .find_case },
-    .{ "alt+w", .find_word },           .{ "alt+r", .find_regex },
-    .{ "alt+l", .find_scope },          .{ "ctrl+p", .quick_open },
-    .{ "ctrl+g", .quick_line },         .{ "ctrl+tab", .next_file },
-    .{ "ctrl+page_down", .next_file },  .{ "ctrl+shift+tab", .previous_file },
-    .{ "ctrl+page_up", .previous_file }, .{ "ctrl+w", .close_file },
-    .{ "alt+left", .go_back },
+const of_text = gpuzi.shortcuts(Action, .{
+    .{ "left", .left }, .{ "right", .right }, .{ "up", .up }, .{ "down", .down },
+    .{ "home", .home }, .{ "end", .end }, .{ "ctrl+home", .top }, .{ "ctrl+end", .bottom },
+    .{ "page_up", .page_up }, .{ "page_down", .page_down }, .{ "ctrl+left", .word_left },
+    .{ "ctrl+right", .word_right }, .{ "shift+left", .left }, .{ "shift+right", .right },
+    .{ "shift+up", .up }, .{ "shift+down", .down }, .{ "shift+home", .home },
+    .{ "shift+end", .end }, .{ "ctrl+shift+left", .word_left },
+    .{ "ctrl+shift+right", .word_right }, .{ "ctrl+a", .select_all },
+    .{ "backspace", .delete_left }, .{ "delete", .delete_right },
+    .{ "ctrl+backspace", .delete_word_left }, .{ "enter", .enter }, .{ "tab", .tab },
+    .{ "shift+tab", .outdent }, .{ "ctrl+z", .undo }, .{ "ctrl+y", .redo }, .{ "ctrl+c", .copy },
+    .{ "ctrl+x", .cut }, .{ "ctrl+v", .paste }, .{ "ctrl+d", .next_match },
+    .{ "ctrl+alt+up", .add_up }, .{ "ctrl+alt+down", .add_down }, .{ "ctrl+/", .comment },
+    .{ "escape", .escape }, .{ "alt+up", .line_up }, .{ "alt+down", .line_down },
+    .{ "alt+shift+up", .copy_line_up }, .{ "alt+shift+down", .copy_line_down },
+    .{ "ctrl+shift+k", .delete_line }, .{ "ctrl+enter", .line_after },
+    .{ "ctrl+shift+enter", .line_before }, .{ "ctrl+shift+l", .select_matches },
+    .{ "ctrl+u", .cursor_undo }, .{ "ctrl+shift+z", .redo }, .{ "ctrl+shift+[", .fold },
+    .{ "ctrl+shift+]", .unfold }, .{ "ctrl+space", .propose }, .{ "ctrl+k", .show_words },
+    .{ "f12", .definition }, .{ "f8", .problem_next }, .{ "shift+f8", .problem_previous },
+    .{ "ctrl+shift+space", .show_signature }, .{ "alt+shift+right", .grow },
+    .{ "alt+shift+left", .shrink },
 });
+
+const of_window = gpuzi.shortcuts(Order, .{
+    .{ "ctrl+s", .save }, .{ "ctrl+f", .find }, .{ "ctrl+h", .replace }, .{ "f3", .find_next },
+    .{ "shift+f3", .find_previous }, .{ "ctrl+alt+enter", .replace_all },
+    .{ "alt+c", .find_case }, .{ "alt+w", .find_word }, .{ "alt+r", .find_regex },
+    .{ "alt+l", .find_scope }, .{ "ctrl+p", .quick_open }, .{ "ctrl+g", .quick_line },
+    .{ "ctrl+tab", .next_file }, .{ "ctrl+page_down", .next_file },
+    .{ "ctrl+shift+tab", .previous_file }, .{ "ctrl+page_up", .previous_file },
+    .{ "ctrl+w", .close_file }, .{ "alt+left", .go_back }, .{ "ctrl+shift+p", .quick_command },
+    .{ "f1", .quick_command }, .{ "ctrl+shift+o", .quick_symbol }, .{ "ctrl+t", .project_symbol },
+    .{ "ctrl+shift+m", .problems }, .{ "shift+f12", .references }, .{ "ctrl+.", .fixes },
+    .{ "f2", .rename }, .{ "alt+shift+f", .format },
+    .{ "ctrl+alt+s", .save_all },
+});
+
+pub const shortcuts = of_text ++ of_window;
 
 /// What an action asks of the editor. Null for what the window does.
 pub fn command_of(action: Action) ?struct { u32, Model.How } {
@@ -151,6 +161,8 @@ pub fn command_of(action: Action) ?struct { u32, Model.How } {
         .line_after => .{ c.BLK_DO_LINE_AFTER, .{} },
         .line_before => .{ c.BLK_DO_LINE_BEFORE, .{} },
         .select_matches => .{ c.BLK_DO_SELECT_MATCHES, .{} },
+        .grow => .{ c.BLK_DO_GROW, .{} },
+        .shrink => .{ c.BLK_DO_SHRINK, .{} },
         .cursor_undo => .{ c.BLK_DO_CURSOR_UNDO, .{} },
         else => null,
     };

@@ -7,21 +7,13 @@ const find_zig = @import("find.zig");
 const look = @import("look.zig");
 const quick_zig = @import("quick.zig");
 const Action = action_zig.Action;
+const Order = action_zig.Order;
 const Code = @import("code.zig").Code;
 const Files = @import("files.zig").Files;
 const Model = @import("model.zig").Model;
 const Popup = @import("popup.zig").Popup;
 const Quick = quick_zig.Quick;
-
-/// The actions that the page answers, wherever the focus is.
-const page_actions = blk: {
-    var bits: u64 = 0;
-    for (std.enums.values(Action)) |action| {
-        const is_of_quick = action == .up or action == .down;
-        if (action.is_of_page() or action == .escape or is_of_quick) bits |= 1 << @backingInt(action);
-    }
-    break :blk bits;
-};
+const Row = quick_zig.Row;
 
 /// Between two looks at whether somebody else wrote the file.
 pub const look_ns = 2 * std.time.ns_per_s;
@@ -55,7 +47,7 @@ pub fn show(gpa: std.mem.Allocator, ui: *gpuzi.Ui, files: *Files) !gpuzi.Entity(
     });
     const find = try create_field(gpa, ui, "Find", find_zig.bytes_max);
     const replace = try create_field(gpa, ui, "Replace", find_zig.bytes_max);
-    const quick = try create_field(gpa, ui, "A file, or :12 for a line", quick_zig.bytes_max);
+    const quick = try create_field(gpa, ui, "", quick_zig.bytes_max);
     const page = try ui.create(Page, .{
         .state = .{ .code = code, .find = find, .replace = replace, .quick = quick },
         .data = .{ .files = files },
@@ -67,7 +59,8 @@ pub fn show(gpa: std.mem.Allocator, ui: *gpuzi.Ui, files: *Files) !gpuzi.Entity(
     var code_lease = ui.lease(code).?;
     defer code_lease.release();
     code_lease.value.state.on_change = page.on(.follow);
-    code_lease.value.state.on_ask = page.on(.act);
+    code_lease.value.state.on_escape = page.on(.close_find);
+    code_lease.value.state.on_press = page.on(.leave_quick);
     var find_lease = ui.lease(find).?;
     defer find_lease.release();
     find_lease.value.state.on_change = page.on(.written);
@@ -110,7 +103,7 @@ pub const Page = struct {
     };
 
     pub fn deinit(page: *Page) void {
-        page.data.quick.close(page.data.files.gpa);
+        page.data.quick.close();
         // The files belong to `main`.
     }
 
@@ -118,11 +111,12 @@ pub const Page = struct {
         return &page.data.files.current().model;
     }
 
-    pub fn act(page: *Page, context: *Context, action: Action) void {
+    pub fn act(page: *Page, context: *Context, order: Order) void {
         page.data.message = "";
-        switch (action) {
+        switch (order) {
             .save => page.save(),
-            .find, .replace => page.open_find(context, action == .replace),
+            .save_all => page.save_all(context),
+            .find, .replace => page.open_find(context, order == .replace),
             .find_next => page.go(context, c.BLK_FINDING_NEXT),
             .find_previous => page.go(context, c.BLK_FINDING_PREVIOUS),
             .replace_all => page.go(context, c.BLK_FINDING_REPLACE_ALL),
@@ -133,19 +127,42 @@ pub const Page = struct {
                 page.model_of().find.scope();
                 page.found(context);
             },
-            .quick_open => page.open_quick(context, ""),
-            .quick_line => page.open_quick(context, ":"),
+            .quick_open => page.open_quick(context, .files),
+            .quick_line => page.open_quick(context, .line),
+            .quick_command => page.open_quick(context, .commands),
+            .quick_symbol => page.open_quick(context, .symbols),
+            .project_symbol => page.open_quick(context, .project_symbols),
+            .problems => page.open_quick(context, .problems),
+            .references => page.open_quick(context, .references),
+            .fixes => page.open_quick(context, .fixes),
+            .rename => page.open_quick(context, .name),
+            .format => if (!page.data.files.work.ask_format(page.model_of())) {
+                page.say("No language server formats this", .{});
+            },
             .next_file, .previous_file => {
-                page.data.files.step(action == .next_file);
+                page.data.files.step(order == .next_file);
                 page.show_file(context);
             },
             .close_file => page.close_file(context),
             .go_back => if (page.data.files.go_back()) page.show_file(context),
-            .up, .down => page.data.quick.move(action == .down),
-            .escape => if (page.data.quick.is_open) page.close_quick(context) else page.close_find(context),
-            else => {},
         }
         context.notify();
+    }
+
+    /// The keys that are of the list, and not of the text of its box.
+    pub fn act_in_box(page: *Page, context: *Context, action: Action) void {
+        switch (action) {
+            .up => page.data.quick.move(-1),
+            .down => page.data.quick.move(1),
+            .page_up => page.data.quick.move(-quick_zig.rows_max),
+            .page_down => page.data.quick.move(quick_zig.rows_max),
+            else => page.close_quick(context),
+        }
+        context.notify();
+    }
+
+    pub fn act_in_find(page: *Page, context: *Context, _: Action) void {
+        page.close_find(context);
     }
 
     fn say(page: *Page, comptime format: []const u8, values: anytype) void {
@@ -159,6 +176,16 @@ pub const Page = struct {
             else => page.say("Cannot save: {t}", .{failure}),
         };
         page.say("Saved", .{});
+    }
+
+    fn save_all(page: *Page, context: *Context) void {
+        const seen = page.data.files.at;
+        const count = page.data.files.save_all() catch |failure| {
+            page.show_file(context);
+            return page.say("Cannot save this one: {t}", .{failure});
+        };
+        std.debug.assert(page.data.files.at == seen);
+        page.say("{d} files saved", .{count});
     }
 
     // Files ---------------------------------------------------------------------------------------
@@ -196,47 +223,179 @@ pub const Page = struct {
         page.show_file(context);
     }
 
-    fn open_quick(page: *Page, context: *Context, text: []const u8) void {
-        page.data.quick.open(page.data.files);
-        var field = context.lease(page.state.quick) orelse return;
-        defer field.release();
-        field.value.set_text(&field.context, text) catch {};
-        field.context.notify();
+    // The box with a list -------------------------------------------------------------------------
+
+    fn open_quick(page: *Page, context: *Context, kind: quick_zig.Kind) void {
+        const quick = &page.data.quick;
+        quick.open(page.data.files.gpa, kind);
+        var room: [quick_zig.bytes_max]u8 = undefined;
+        const text = if (kind == .name) page.name_at_cursor(&room) else kind.sign();
+        {
+            var field = context.lease(page.state.quick) orelse return;
+            defer field.release();
+            field.value.set_text(&field.context, text) catch {};
+            field.context.notify();
+        }
         context.ask_focus_of(page.state.quick, gpuzi.TextField.key);
+        page.fill_quick(text);
+    }
+
+    fn name_at_cursor(page: *Page, room: []u8) []const u8 {
+        const model = page.model_of();
+        var word: c.blk_range = undefined;
+        const place = model.selected()[0].cursor;
+        if (c.blk_editor_word(model.editor, place, &word) != c.BLK_OK) return "";
+        const text = c.blk_document_text(model.document);
+        const size = word.end - word.start;
+        var count: u64 = 0;
+        if (size > room.len or c.blk_text_read(text, word.start, room.ptr, size, &count) != c.BLK_OK) return "";
+        return room[0..count];
+    }
+
+    /// The rows of a new list. Some come later from a server.
+    fn fill_quick(page: *Page, letters: []const u8) void {
+        const quick = &page.data.quick;
+        const work = &page.data.files.work;
+        const model = page.model_of();
+        quick.fill(page.data.files) catch |failure| page.say("Cannot list the files: {t}", .{failure});
+        if (quick.kind == .problems) page.give_problems() catch {};
+        quick.is_waiting = switch (quick.kind) {
+            .symbols => work.ask_symbols(model),
+            .project_symbols => work.ask_project_symbols(model, letters[@min(1, letters.len)..]),
+            .references => work.ask_references(model),
+            .fixes => work.ask_fixes(model),
+            else => false,
+        };
+        const is_of_server = switch (quick.kind) {
+            .symbols, .project_symbols, .references, .fixes => true,
+            else => false,
+        };
+        if (is_of_server and !quick.is_waiting) page.say("No language server does this here", .{});
+        quick.ask(letters);
+    }
+
+    /// Of every open file, the worst first.
+    fn give_problems(page: *Page) !void {
+        const gpa = page.data.files.gpa;
+        var memory: std.heap.ArenaAllocator = .init(gpa);
+        defer memory.deinit();
+        var rows: std.ArrayList(Row) = .empty;
+        var severity: u32 = 4;
+        while (severity > 0) : (severity -= 1) for (page.data.files.list.items) |one| {
+            const text = c.blk_document_text(one.model.document);
+            for (one.model.help.problems.items) |*problem| {
+                if (problem.severity != severity) continue;
+                const range = one.model.help.range_of(problem) orelse continue;
+                var at: c.blk_position = undefined;
+                if (c.blk_text_position_of(text, range.start, c.BLK_ENCODING_UTF8, &at) != c.BLK_OK) continue;
+                const end = std.mem.findScalar(u8, problem.message, '\n') orelse problem.message.len;
+                const base = std.fs.path.basename(one.name);
+                try rows.append(memory.allocator(), .{
+                    .label = problem.message[0..end],
+                    .detail = try std.fmt.allocPrint(memory.allocator(), "{s}:{d}", .{ base, at.line + 1 }),
+                    .goes = .{ .spot = .{
+                        .path = one.path,
+                        .line = at.line,
+                        .column = at.column,
+                        .encoding = c.BLK_ENCODING_UTF8,
+                    } },
+                });
+            }
+        };
+        try page.data.quick.give(rows.items);
     }
 
     fn close_quick(page: *Page, context: *Context) void {
-        page.data.quick.close(page.data.files.gpa);
+        const quick = &page.data.quick;
+        if (quick.is_waiting) page.data.files.work.cancel();
+        quick.close();
         context.ask_focus_of(page.state.code, Code.key_of(page.model_of()));
     }
 
-    pub fn write_quick(page: *Page, context: *Context) void {
-        page.data.quick.ask(context.read(page.state.quick).?.text());
+    /// Somebody went on in the text.
+    pub fn leave_quick(page: *Page, context: *Context) void {
+        if (page.data.quick.is_open) page.close_quick(context);
         context.notify();
+    }
+
+    pub fn write_quick(page: *Page, context: *Context) void {
+        context.notify();
+        const quick = &page.data.quick;
+        // The last letter may come after it was closed.
+        if (!quick.is_open) return;
+        const text = context.read(page.state.quick).?.text();
+        const is_other = quick.turn(text);
+        // The server finds the ones of the project, for each letter.
+        if (is_other or quick.kind == .project_symbols) page.fill_quick(text) else quick.ask(text);
     }
 
     pub fn submit_quick(page: *Page, context: *Context) void {
-        const letters = context.read(page.state.quick).?.text();
-        if (quick_zig.line_of(letters)) |line| {
-            page.close_quick(context);
-            page.data.files.leave_mark();
-            page.data.files.go_to_position(@max(line, 1) - 1, 0, c.BLK_ENCODING_UTF8);
-            return page.show_file(context);
+        context.notify();
+        const quick = &page.data.quick;
+        if (!quick.is_open) return;
+        const text = context.read(page.state.quick).?.text();
+        switch (quick.kind) {
+            .line => {
+                const place = quick_zig.place_of(text);
+                page.close_quick(context);
+                page.data.files.leave_mark();
+                page.data.files.go_to_position(place[0], place[1], c.BLK_ENCODING_UTF8);
+                page.show_file(context);
+            },
+            .name => {
+                const is_asked = text.len > 0 and page.data.files.work.ask_rename(page.model_of(), text);
+                page.close_quick(context);
+                page.say("{s}", .{if (is_asked) "Renaming" else "No language server renames this"});
+            },
+            else => page.choose_row(context, quick.selected),
         }
-        page.choose_file(context, page.data.quick.selected);
     }
 
-    pub fn choose_file(page: *Page, context: *Context, row: u32) void {
+    pub fn choose_row(page: *Page, context: *Context, at: u32) void {
         context.notify();
+        const goes = page.data.quick.chosen(at) orelse return;
+        // Its texts go away with the box, so it is closed at the end.
+        switch (goes) {
+            .file => |name| {
+                var room: [std.Io.Dir.max_path_bytes]u8 = undefined;
+                const path = std.fmt.bufPrint(&room, "{s}/{s}", .{ page.data.files.folder, name }) catch return;
+                page.go_to_spot(context, .{ .path = path, .line = 0, .column = 0, .encoding = 0 }, false);
+            },
+            .spot => |spot| page.go_to_spot(context, spot, true),
+            .fix => |name| {
+                const is_asked = page.data.files.work.ask_fix(page.model_of(), name);
+                if (!is_asked) page.say("The language server is gone", .{});
+                page.close_quick(context);
+            },
+            .run => |run| {
+                page.close_quick(context);
+                page.run_command(context, run);
+            },
+        }
+    }
+
+    /// Without a place, the cursor of the file stays where it is.
+    fn go_to_spot(page: *Page, context: *Context, spot: quick_zig.Spot, has_place: bool) void {
         const files = page.data.files;
-        const name = page.data.quick.name_at(row) orelse return;
-        var room: [std.Io.Dir.max_path_bytes]u8 = undefined;
-        const path = std.fmt.bufPrint(&room, "{s}/{s}", .{ files.folder, name }) catch return;
         files.leave_mark();
-        const result = files.open(path);
+        const result = files.open(spot.path);
+        if (result) |_| {
+            if (has_place) files.go_to_position(spot.line, spot.column, spot.encoding);
+        } else |failure| page.say("Cannot open it: {t}", .{failure});
         page.close_quick(context);
-        result catch |failure| return page.say("Cannot open it: {t}", .{failure});
         page.show_file(context);
+    }
+
+    fn run_command(page: *Page, context: *Context, run: @import("commands.zig").Run) void {
+        if (run == .order) return page.act(context, run.order);
+        var code = context.lease(page.state.code) orelse return;
+        defer code.release();
+        switch (run) {
+            .order => unreachable,
+            .action => |action| code.value.act(&code.context, action),
+            .edit => |edit| code.value.do(&code.context, edit[0], edit[1]),
+            .fold => |kind| code.value.fold(&code.context, kind),
+        }
     }
 
     /// From time to time, whether somebody else wrote the file.
@@ -273,11 +432,12 @@ pub const Page = struct {
         context.ask_focus_of(field, gpuzi.TextField.key);
     }
 
-    fn close_find(page: *Page, context: *Context) void {
+    pub fn close_find(page: *Page, context: *Context) void {
         page.model_of().find.close();
         page.state.has_replace = false;
         context.ask_focus_of(page.state.code, Code.key_of(page.model_of()));
         page.found(context);
+        context.notify();
     }
 
     pub fn written(page: *Page, context: *Context) void {
@@ -334,6 +494,27 @@ pub const Page = struct {
             break :blk false;
         };
         if (went) page.show_file(context);
+        page.hear_work(context);
+        context.notify();
+    }
+
+    /// What a server did of what somebody asked.
+    pub fn hear_work(page: *Page, context: *Context) void {
+        const work = &page.data.files.work;
+        const quick = &page.data.quick;
+        switch (work.take_news()) {
+            .nothing => return,
+            .rows => if (quick.is_open and quick.is_waiting) {
+                quick.give(work.rows.items) catch {};
+                quick.ask(context.read(page.state.quick).?.text());
+            },
+            .said, .edited => {
+                page.say("{s}", .{work.said});
+                if (quick.is_open and quick.is_waiting) page.close_quick(context);
+            },
+        }
+        // The text may be another one.
+        page.found(context);
         context.notify();
     }
 
@@ -345,8 +526,9 @@ pub const Page = struct {
     // Drawing -------------------------------------------------------------------------------------
 
     pub fn describe(page: *const Page, context: *const Context, builder: *gpuzi.Builder) !void {
-        var answers = context.answers(Action, &.{.save}, .act);
-        answers.actions = page_actions;
+        // gpuzi runs out of steps while compiling if all of them are in its list.
+        var answers = context.answers(Order, &.{.save}, .act);
+        answers.actions = (1 << @typeInfo(Order).@"enum".field_names.len) - 1;
         try builder.open(.{
             .key = page_key,
             .fill = look.base,
@@ -399,7 +581,8 @@ pub const Page = struct {
         const find = &page.model_of().find;
         // It goes on in the frames of the text, and what it says is here.
         if (find.is_busy or find.is_stale) context.next_frame();
-        try builder.open(.{ .fill = look.panel, .style = .{
+        const keys = context.answers(Action, &.{.escape}, .act_in_find);
+        try builder.open(.{ .fill = look.panel, .keys = &.{ .answers = keys }, .style = .{
             .direction = .row,
             .padding = .all(8),
             .gap = 12,
@@ -413,7 +596,7 @@ pub const Page = struct {
             .style = .{ .grow = 1, .basis = .{ .points = 0 }, .min_width = .{ .points = 0 } },
             .view = page.state.replace.view(),
         });
-        const flags = [_]struct { []const u8, u32, Action }{
+        const flags = [_]struct { []const u8, u32, Order }{
             .{ "Aa", c.BLK_FINDING_MATCHING_CASE, .find_case },
             .{ "ab", c.BLK_FINDING_WHOLE_WORD, .find_word },
             .{ ".*", c.BLK_FINDING_REGEX, .find_regex },

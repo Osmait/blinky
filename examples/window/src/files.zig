@@ -7,6 +7,7 @@ const model_zig = @import("model.zig");
 const project = @import("project.zig");
 const Model = model_zig.Model;
 const Server = @import("server.zig").Server;
+const Work = @import("work.zig").Work;
 const Io = std.Io;
 const Dir = std.Io.Dir;
 
@@ -48,6 +49,8 @@ pub const Files = struct {
     /// What the thread of each server wakes the window with. Null in a test.
     ends: [servers_max]?gpuzi.ChannelEnd = @splat(null),
     has_servers: bool = true,
+    /// What a server was asked to do.
+    work: Work = .{},
     /// Instead of the server of each language, for a test.
     command: ?[:0]const u8 = null,
     /// How many files were opened up to now.
@@ -69,6 +72,7 @@ pub const Files = struct {
 
     pub fn deinit(files: *Files) void {
         while (files.list.items.len > 0) files.remove(files.list.items.len - 1);
+        files.work.deinit();
         for (files.servers) |server| if (server) |some| some.stop();
         for (files.ends) |end| if (end) |some| some.close();
         if (files.languages) |languages| c.blk_languages_destroy(languages);
@@ -112,6 +116,14 @@ pub const Files = struct {
         files.help(files.current());
     }
 
+    /// For people: from the folder of the project if the file is in it.
+    pub fn name_of(files: *const Files, path: []const u8) []const u8 {
+        const start = files.folder.len;
+        const is_inside = std.mem.startsWith(u8, path, files.folder) and
+            path.len > start + 1 and path[start] == '/';
+        return if (is_inside) path[start + 1 ..] else path;
+    }
+
     /// A file with a text that nobody read. It becomes the current one.
     pub fn add(files: *Files, path: []const u8, text: []const u8) !void {
         if (files.languages == null) files.languages = try model_zig.create_languages();
@@ -120,9 +132,7 @@ pub const Files = struct {
         errdefer files.gpa.destroy(one);
         const real = try files.gpa.dupeSentinel(u8, path, 0);
         errdefer files.gpa.free(real);
-        const is_inside = std.mem.startsWith(u8, real, files.folder) and
-            real.len > files.folder.len + 1 and real[files.folder.len] == '/';
-        one.* = .{ .name = if (is_inside) real[files.folder.len + 1 ..] else real, .path = real };
+        one.* = .{ .name = files.name_of(real), .path = real };
         errdefer one.model.close();
         one.model.languages = files.languages;
         one.model.number = files.opened;
@@ -139,6 +149,7 @@ pub const Files = struct {
     /// last one.
     pub fn remove(files: *Files, index: usize) void {
         const one = files.list.orderedRemove(index);
+        if (files.work.model == &one.model) files.work.cancel();
         if (files.at > index or files.at == files.list.items.len) files.at -|= 1;
         one.model.close();
         files.gpa.free(one.path);
@@ -170,6 +181,20 @@ pub const Files = struct {
         one.stamp = files.stamp_of(one.path);
         one.is_warned = false;
         one.model.help.saved();
+    }
+
+    /// How many were written. The first one that cannot be is left as the current one.
+    pub fn save_all(files: *Files) !u32 {
+        const seen = files.at;
+        var count: u32 = 0;
+        for (files.list.items, 0..) |one, index| {
+            if (!one.is_changed()) continue;
+            files.at = index;
+            try files.save();
+            count += 1;
+        }
+        files.at = seen;
+        return count;
     }
 
     pub const News = enum { nothing, read, conflict };
@@ -221,7 +246,7 @@ pub const Files = struct {
     /// Reads what every server says.
     pub fn listen(files: *Files) void {
         for (files.servers) |server| if (server) |some| {
-            _ = some.listen();
+            _ = some.listen(files);
         };
     }
 
