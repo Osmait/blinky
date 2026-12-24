@@ -126,6 +126,8 @@ static bool ex_find(const struct blk_vim *vim, bk_vim_text name, bk_vim_ex_comma
     const ex_known *found = NULL;
     for (uint32_t index = 0; index < TABLE_COUNT; index += 1) {
         const ex_known *known = &ex_table[index];
+        // Most of them, and this goes for each line of a `:g`.
+        if ((uint8_t)known->name[0] != name.bytes[0]) continue;
         const bk_vim_text all = ex_name(known);
         const bool is_exact = bk_vim_text_is(all, name);
         const bool may_be = found == NULL && name.size >= known->least &&
