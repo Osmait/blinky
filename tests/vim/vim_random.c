@@ -17,6 +17,11 @@
 #define PLENTY_BYTES (1U << 21U)
 #define KEYS_MAX 120U
 #define UNDO_MAX 20000U
+// The least room of one key that there is, and lines around it: some fit once, and some never.
+#define STARVED_WORK_BYTES (1U << 16U)
+#define STARVED_LINE_MIN 40000U
+#define LONG_START 14U     // Where the long line is.
+#define STARVED_FIRST 224U // The cases from this first byte on.
 
 static const char *const random_keys[] = {"h", "j", "k", "l", "w", "b", "e", "W", "B", "E", "0",
     "^", "$", "G", "gg", "H", "M", "L", "{", "}", "(", ")", "%", "ge", "f ", "Fa", "to", "T(", ";",
@@ -41,6 +46,17 @@ static const char *const random_keys[] = {"h", "j", "k", "l", "w", "b", "e", "W"
 static const char *const random_texts[] = {"", "one", "one two\n  three (a b)\n\nfour",
     "a(b{c}d) \"one\"\n\tif x\n\t\ty 9\n12 -7", "\xC3\xA9one e\xCC\x81 \xF0\x9F\x98\x80\nab\nabab",
     "<p>one <b>a</b></p>\n\n\n  o o o\n", "one a b\none b a\nb a one\na\no\n"};
+
+/// What an app maps, as the engine has no keys of its own for them.
+static const char *const random_maps[] = {"nmap gcc <Plug>(comment-line)",
+    "nmap gc <Plug>(comment)", "xmap gc <Plug>(comment)", "nmap ys <Plug>(surround-add)",
+    "nmap yss <Plug>(surround-line)", "nmap ds <Plug>(surround-delete)",
+    "nmap cs <Plug>(surround-change)", "xmap S <Plug>(surround-visual)",
+    "set commentstring=/*\\ %s\\ */"};
+
+/// What a line that does not fit is made of.
+static const char *const random_parts[] = {"one (a {b}) \"c\" ", "\tx\\' y", "\xC3\xA9 e\xCC\x81",
+    "\xF0\x9F\x98\x80. 12", "a", "    ", "\xCC\x81", "<p>o</p>"};
 
 /// All that waits has its answer, until nothing does.
 static void random_answers(vim_world *world) {
@@ -70,6 +86,17 @@ static uint64_t random_size(const vim_world *world) {
     return blk_text_end(blk_document_text(world->document)).byte;
 }
 
+/// The cursor is on a letter of the text, or in Insert mode between two of them.
+static void random_cursor(const blk_vim_state *state, const char *text, uint32_t size) {
+    TEST_CHECK(state->cursor <= size);
+    // Not in the middle of a letter.
+    TEST_CHECK(state->cursor == size || ((uint8_t)text[state->cursor] & 0xC0U) != 0x80U);
+    if (state->mode != BLK_VIM_NORMAL || state->keys.text_bytes > 0 || state->cursor == 0) return;
+    // In Normal mode it is on a letter, and only in an empty line on its end.
+    const bool is_end = state->cursor == size || text[state->cursor] == '\n';
+    TEST_CHECK(!is_end || text[state->cursor - 1U] == '\n');
+}
+
 /// The text of one is in the other, and both have the cursor in the same letter.
 static void random_same(vim_world *little, vim_world *plenty) {
     static char text[TEXT_MAX * 2U];
@@ -88,26 +115,21 @@ static void random_same(vim_world *little, vim_world *plenty) {
     const uint32_t size = vim_world_text(little, text, sizeof(text));
     TEST_CHECK(size == vim_world_text(plenty, text_other, sizeof(text_other)));
     TEST_CHECK(memcmp(text, text_other, size) == 0);
-    TEST_CHECK(state.cursor <= size);
-    // Not in the middle of a letter.
-    TEST_CHECK(state.cursor == size || ((uint8_t)text[state.cursor] & 0xC0U) != 0x80U);
-    if (state.mode != BLK_VIM_NORMAL || state.keys.text_bytes > 0 || state.cursor == 0) return;
-    // In Normal mode it is on a letter, and only in an empty line on its end.
-    const bool is_end = state.cursor == size || text[state.cursor] == '\n';
-    TEST_CHECK(!is_end || text[state.cursor - 1U] == '\n');
+    random_cursor(&state, text, size);
 }
 
-static void random_type(vim_world *world, const char *keys) {
+static blk_result random_type(vim_world *world, const char *keys) {
     world->time += 10;
     const blk_result done = blk_vim_keys(
         world->vim, world->window, vim_piece(keys), BLK_VIM_KEYS_MAP, world->time);
     TEST_CHECK(done != BLK_INVALID && done != BLK_BUSY);
     random_answers(world);
     const uint64_t until = blk_vim_wait_until(world->vim);
-    if (until == UINT64_MAX) return;
+    if (until == UINT64_MAX) return done;
     world->time = until > world->time ? until : world->time;
     TEST_CHECK(blk_vim_wait_end(world->vim, world->time) != BLK_INVALID);
     random_answers(world);
+    return done;
 }
 
 /// What the app does by itself between two keys.
@@ -168,8 +190,8 @@ static void random_step(vim_world *world) {
     TEST_CHECK(blk_document_info_get(world->document, &info) == BLK_OK);
     if (info.can_undo == 0) return;
     const uint32_t size = vim_world_text(world, text, sizeof(text));
-    random_type(world, "<Esc>u");
-    random_type(world, "<C-r>");
+    (void)random_type(world, "<Esc>u");
+    (void)random_type(world, "<C-r>");
     TEST_CHECK(size == vim_world_text(world, again, sizeof(again)));
     TEST_CHECK(memcmp(text, again, size) == 0);
 }
@@ -178,7 +200,7 @@ static void random_step(vim_world *world) {
 static void random_undo_all(vim_world *world, blk_piece first) {
     static char text[TEXT_MAX * 2U];
     static char again[TEXT_MAX * 2U];
-    random_type(world, "<Esc><Esc><Esc>");
+    (void)random_type(world, "<Esc><Esc><Esc>");
     const uint32_t size = vim_world_text(world, text, sizeof(text));
     uint32_t steps = 0;
     while (steps < UNDO_MAX && blk_document_undo(world->document, NULL) == BLK_OK) steps += 1;
@@ -192,8 +214,83 @@ static void random_undo_all(vim_world *world, blk_piece first) {
     TEST_CHECK(memcmp(text, again, size) == 0);
 }
 
+static const char *random_part(const uint8_t *data) {
+    return random_parts[data[0] % (sizeof(random_parts) / sizeof(random_parts[0]))];
+}
+
+static uint32_t random_part_bytes(const uint8_t *data) {
+    return (uint32_t)strlen(random_part(data));
+}
+
+static void random_map(vim_world *world) {
+    for (uint32_t index = 0; index < sizeof(random_maps) / sizeof(random_maps[0]); index += 1) {
+        TEST_CHECK(vim_world_command(world, random_maps[index]) == BLK_OK);
+    }
+}
+
+/// Two short lines, a long one and two more. Answers how many bytes there are.
+static uint32_t random_long_text(char *text, uint32_t text_max, const uint8_t *data) {
+    const uint32_t part_bytes = random_part_bytes(data);
+    const uint32_t line_bytes = STARVED_LINE_MIN + (data[1] * 256U);
+    static const char first[] = "one two\n(a b)\n";
+    static const char last[] = "\n{x} one\nend";
+    uint32_t size = sizeof(first) - 1U;
+    TEST_CHECK(size == LONG_START);
+    TEST_CHECK(line_bytes + part_bytes + sizeof(first) + sizeof(last) < text_max);
+    (void)memcpy(text, first, size);
+    for (uint32_t line = 0; line < line_bytes; line += part_bytes) {
+        (void)memcpy(text + size, random_part(data), part_bytes);
+        size += part_bytes;
+    }
+    (void)memcpy(text + size, last, sizeof(last));
+    return size + (uint32_t)sizeof(last) - 1U;
+}
+
+/// The lines do not always fit in the room of a key. What is refused says so, no key ends the
+/// program, and the text is right.
+static void random_run_starved(const uint8_t *data, uint32_t size) {
+    static char text[STARVED_WORK_BYTES * 2U];
+    static char now[TEXT_MAX * 2U];
+    const blk_piece piece = {
+        .text = (const uint8_t *)text, .text_bytes = random_long_text(text, sizeof(text), data)};
+    vim_world_size window = {.document_bytes = PLENTY_BYTES, .work_bytes = STARVED_WORK_BYTES};
+    if (data[2] % 4U == 0) {
+        window.columns = 10U + data[2];
+        window.rows = 1U + (data[2] / 4U % 8U);
+    }
+    vim_world world;
+    // In the first line, or in some part of the long one.
+    const uint64_t cursor = data[2] % 2U == 0
+                                ? 0U
+                                : LONG_START + (data[2] * 8U * random_part_bytes(data));
+    vim_world_open(&world, piece, cursor, window);
+    random_map(&world);
+    const uint32_t keys_count = sizeof(random_keys) / sizeof(random_keys[0]);
+    for (uint32_t at = 3; at < size && at < KEYS_MAX; at += 1) {
+        const uint32_t key = data[at];
+        if (key < keys_count) {
+            const blk_result done = random_type(&world, random_keys[key]);
+            const blk_vim_state state = vim_world_state(&world);
+            TEST_CHECK(done != BLK_LIMIT_REACHED || state.message.text_bytes > 0);
+        } else if (key < keys_count + 6U) {
+            random_app(&world, key - keys_count);
+        } else {
+            random_step(&world);
+        }
+        if (random_size(&world) > TEXT_MAX) break;
+        const blk_vim_state state = vim_world_state(&world);
+        random_cursor(&state, now, vim_world_text(&world, now, sizeof(now)));
+    }
+    if (random_size(&world) <= TEXT_MAX) random_undo_all(&world, piece);
+    vim_world_close(&world);
+}
+
 void vim_random_run(const uint8_t *data, uint32_t size) {
     if (size < 3) return;
+    if (data[0] >= STARVED_FIRST) {
+        random_run_starved(data, size);
+        return;
+    }
     const blk_piece text = vim_piece(
         random_texts[data[0] % (sizeof(random_texts) / sizeof(random_texts[0]))]);
     vim_world_size window = {.document_bytes = (uint32_t)text.text_bytes + (data[1] * 8U)};
@@ -206,12 +303,14 @@ void vim_random_run(const uint8_t *data, uint32_t size) {
     vim_world_open(&little, text, 0, window);
     window.document_bytes = PLENTY_BYTES;
     vim_world_open(&plenty, text, 0, window);
+    random_map(&little);
+    random_map(&plenty);
     const uint32_t keys_count = sizeof(random_keys) / sizeof(random_keys[0]);
     for (uint32_t at = 3; at < size && at < KEYS_MAX; at += 1) {
         const uint32_t key = data[at];
         if (key < keys_count) {
-            random_type(&little, random_keys[key]);
-            random_type(&plenty, random_keys[key]);
+            (void)random_type(&little, random_keys[key]);
+            (void)random_type(&plenty, random_keys[key]);
         } else if (key < keys_count + 6U) {
             random_app(&little, key - keys_count);
             random_app(&plenty, key - keys_count);
