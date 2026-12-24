@@ -35,7 +35,8 @@ typedef struct frame {
 } frame;
 
 #define RUNS_MAX 4U
-#define RUN_STEPS_MIN 16U // Of a rule that failed, before it is worth remembering it.
+#define REST_BYTES_MIN 256U // Of a line, before what one rule found out is kept for the next place.
+#define RUN_STEPS_MIN 16U   // Of a rule that failed, before it is worth remembering it.
 
 // A rule that starts with a long repetition and did not match, and where that repetition ended.
 // The rule cannot match from any of the other letters of it.
@@ -271,6 +272,7 @@ static scan scan_open(painter *self, const frame *piece) {
         .is_forced = true, // An empty line is tried once.
     };
     BK_ASSERT(size <= BK_LINE_BYTES_MAX);
+    if (size >= REST_BYTES_MIN) bk_pattern_room_forget(&self->lexer->room);
     if (piece->has_newline && (language->flags & BK_LANGUAGE_HAS_NEWLINE) != 0) {
         bk_memory_copy(self->lexer->line, opened.text, size);
         self->lexer->line[size] = '\n';
@@ -336,7 +338,7 @@ static bool scan_find_rule(painter *self, scan *now, const bk_action **action) {
     const bk_state *state = &language->states[stack->state];
     const bool is_end = now->at == now->size;
     const uint32_t byte = is_end ? BK_BYTES : now->text[now->at];
-    const bk_pattern_text text = {
+    bk_pattern_text text = {
         .text = &now->text[now->at], .size_bytes = now->size - now->at, .is_anchored = true};
     *action = NULL;
     BK_ASSERT(now->at <= now->size);
@@ -353,6 +355,8 @@ static bool scan_find_rule(painter *self, scan *now, const bk_action **action) {
             pattern = bk_lexer_late_rule(lexer, now->match.language, index, false, stack->name);
             if (pattern == NULL) return paint_fail(self, BK_LINE_WRONG);
         }
+        // The same memory may have another pattern later.
+        text.is_rest = !is_late && now->size_plain >= REST_BYTES_MIN;
         const uint64_t steps = lexer->room.steps_left;
         const bk_match_result result = bk_pattern_match(
             pattern, &lexer->room, &text, now->match.places);

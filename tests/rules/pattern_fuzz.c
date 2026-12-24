@@ -49,6 +49,24 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size_bytes) {
     TEST_CHECK(results[0] == results[1]);
     bk_pattern_text put = {.text = text, .size_bytes = text_bytes};
     if (text_bytes < 512) (void)pieces_put(text, text_bytes, 1U + (data[0] / 32U), &put);
+    // What one start leaves for the next ones changes nothing either.
+    bk_pattern_room_forget(&self->room);
+    for (uint32_t at = 0; at <= text_bytes && text_bytes < 512; at += 1) {
+        if (at < text_bytes && bk_utf8_is_tail(text[at])) continue;
+        bk_pattern_text rest = {
+            .text = &text[at], .size_bytes = text_bytes - at, .is_anchored = true};
+        uint32_t rests[2][2U * BK_PATTERN_GROUPS_MAX];
+        self->room_small.steps_left = STEPS;
+        const bk_match_result alone = bk_pattern_match(
+            &pattern, &self->room_small, &rest, rests[0]);
+        rest.is_rest = true;
+        self->room.steps_left = STEPS;
+        const bk_match_result next = bk_pattern_match(&pattern, &self->room, &rest, rests[1]);
+        if (alone == BK_MATCH_GAVE_UP || next == BK_MATCH_GAVE_UP) continue;
+        TEST_CHECK(alone == next);
+        const size_t size = sizeof(uint32_t) * 2U * pattern.groups;
+        TEST_CHECK(alone == BK_MATCH_NONE || memcmp(rests[0], rests[1], size) == 0);
+    }
     // With a hint it goes over the same places faster.
     pattern.hint = bk_pattern_hint_find(&self->shop, &pattern);
     pattern.has_hint = true;

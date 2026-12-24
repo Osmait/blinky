@@ -21,6 +21,18 @@ typedef struct bk_pattern_way {
 #define BK_RUN_SHIFT_USUAL 3U
 #define BK_RUN_SHIFT_CLOSE 1U
 
+#define BK_PATTERN_KNOWN_MAX 8U // By the number of the op. Two in one place only do more work.
+
+/// What is known of the longest place where a repetition of one set was. Its places are how many
+/// bytes there are from them to the end of the text.
+typedef struct bk_pattern_known {
+    const bk_pattern_op *op; // NULL for none.
+    uint32_t start;          // From here on, up to `end`, the set has every letter.
+    uint32_t end;
+    uint32_t tried; // Giving letters back up to here did not match, or is being tried.
+    bool has_tried;
+} bk_pattern_known;
+
 /// Where a pattern works. One thread at a time.
 typedef struct bk_pattern_room {
     bk_pattern_way *ways;
@@ -31,9 +43,20 @@ typedef struct bk_pattern_room {
     // The letters of a repetition of one set for each step, as a power of two. The usual is 8. With
     // 2 the steps are closer to the time, for whoever has a limit against a hostile text.
     uint64_t run_shift;
+    bk_pattern_known known[BK_PATTERN_KNOWN_MAX];
+    bool has_known;
+    // The marks of a pattern that did not match in the rest of a text, for its next start there.
+    const bk_pattern_op *kept; // Of that pattern. NULL for none.
+    uint32_t kept_size;
+    uint32_t kept_left;        // Bytes from their first place to the end of the text.
+    const bk_pattern_op *slow; // The pattern that has the marks from its first step: the slowest.
+    uint64_t slow_steps;
 } bk_pattern_room;
 
 bk_pattern_room bk_pattern_room_create(bk_arena *arena, uint32_t ways_max, uint32_t marks_words);
+
+/// Another text starts, for the matches that say `is_rest`.
+void bk_pattern_room_forget(bk_pattern_room *room);
 
 typedef enum bk_match_result {
     BK_MATCH_NONE,
@@ -50,6 +73,11 @@ typedef struct bk_pattern_text {
     uint32_t size_bytes;
     uint32_t from;    // Between two letters. What is before can be looked at.
     bool is_anchored; // It starts there, or there is no match.
+    // It is what is left of the text that `bk_pattern_room_forget` started, up to the same end. So
+    // what a pattern found out from one start is there for the next one, and a pattern that fails
+    // at each letter does not go over all the others each time. Only for `bk_pattern_match`, with
+    // `text`, from its start and anchored, and for patterns that live as long as that text.
+    bool is_rest;
 } bk_pattern_text;
 
 /// The first match. `places` gets the start and the end of each group, and the first one is the
@@ -77,12 +105,14 @@ typedef struct bk_pattern_run {
     uint32_t look;        // The way of the lookahead where it is, or `BK_PLACE_NONE`.
     uint32_t needle_at;   // The pair of the hint, or up to where there is none.
     uint32_t first_end;   // Of the first repetition, or where it tries to match.
-    uint32_t marks_start; // The marks are for the places from here on, so many.
+    uint32_t marks_start; // The marks are for the places from here on, so many. It may wrap around.
     uint32_t marks_size;
     uint32_t turn_at; // A repetition of one set that is not complete.
     uint32_t turn_least_at;
     uint32_t turn_count;
     bool is_anchored;
+    bool is_rest;
+    bool has_tried; // It left something in `tried` of what is known.
     bool is_trying;
     bool is_failing; // It has to go back.
     bool is_in_turn;

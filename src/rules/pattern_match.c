@@ -33,6 +33,9 @@
 #define STEPS_PER_LETTER 8U
 #define MARKS_AREA 4096U
 #define MARKS_PLACES_MIN 64U
+#define STEPS_SLOW 64U      // Of a pattern that fails, to remember it for its next start.
+#define KNOWN_LETTERS 16U   // Of a repetition, between two looks at what is known.
+#define KNOWN_BYTES_MIN 64U // Of a repetition, to remember where it ends.
 
 // How much it does before it looks at whether it has steps left.
 #define TURN_LETTERS 4096U
@@ -42,6 +45,8 @@
 #define NEEDLE_BYTES 262144U
 #define NEEDLE_BYTES_PER_STEP 256U
 #define LINE_BYTES_NEAR 256U
+
+_Static_assert(TURN_LETTERS % KNOWN_LETTERS == 0, "A turn ends where it looks at what is known");
 
 typedef bk_pattern_run matcher;
 
@@ -62,6 +67,58 @@ bk_pattern_room bk_pattern_room_create(bk_arena *arena, uint32_t ways_max, uint3
         .marks_words = marks_words,
         .run_shift = BK_RUN_SHIFT_USUAL,
     };
+}
+
+// What is known ----------------------------------------------------------------------------------
+
+void bk_pattern_room_forget(bk_pattern_room *room) {
+    BK_ASSERT(room->ways != NULL);
+    BK_ASSERT(room->marks != NULL);
+    room->kept = NULL;
+    room->slow = NULL;
+    room->slow_steps = 0;
+    if (!room->has_known) return;
+    for (uint32_t index = 0; index < BK_PATTERN_KNOWN_MAX; index += 1) room->known[index].op = NULL;
+    room->has_known = false;
+}
+
+// After a match, what a pattern tried says nothing any more.
+static void known_forget(bk_pattern_room *room, const bk_pattern *pattern) {
+    BK_ASSERT(room->has_known);
+    BK_ASSERT(pattern->ops_count > 0);
+    for (uint32_t index = 0; index < BK_PATTERN_KNOWN_MAX; index += 1) {
+        bk_pattern_known *known = &room->known[index];
+        if (known->op < pattern->ops || known->op >= pattern->ops + pattern->ops_count) continue;
+        known->has_tried = false;
+    }
+}
+
+// What is known of the repetition where the match is now, or NULL.
+static inline bk_pattern_known *known_find(matcher *self) {
+    bk_pattern_known *known = &self->room->known[self->op % BK_PATTERN_KNOWN_MAX];
+    BK_ASSERT(self->op < self->pattern->ops_count);
+    BK_ASSERT(known->op == NULL || self->room->has_known);
+    const bool is_here = known->op == &self->pattern->ops[self->op];
+    // Its end may be before what is left of the text.
+    return is_here && known->end <= self->size ? known : NULL;
+}
+
+// A repetition went from one place to another one, and it could not take more letters.
+static bk_pattern_known *known_add(
+    matcher *self, bk_pattern_known *known, uint32_t start, uint32_t end) {
+    const uint32_t start_left = self->size - start;
+    const uint32_t end_left = self->size - end;
+    BK_ASSERT(start <= end);
+    BK_ASSERT(end <= self->size);
+    if (known != NULL && known->end == end_left) {
+        if (known->start < start_left) known->start = start_left;
+        return known;
+    }
+    bk_pattern_known *added = &self->room->known[self->op % BK_PATTERN_KNOWN_MAX];
+    *added = (bk_pattern_known){
+        .op = &self->pattern->ops[self->op], .start = start_left, .end = end_left};
+    self->room->has_known = true;
+    return added;
 }
 
 // The window -------------------------------------------------------------------------------------
@@ -260,6 +317,7 @@ static void marks_start(matcher *self) {
     const uint32_t places = (self->room->marks_words << 6U) / self->pattern->ops_count;
     self->marks_start = self->start;
     self->marks_size = places < left ? places : left;
+    self->room->kept = NULL; // They were there.
     self->can_mark = self->marks_size > MARKS_PLACES_MIN || self->marks_size == left;
     if (!self->can_mark) return;
     const uint64_t bits = (uint64_t)self->pattern->ops_count * self->marks_size;
@@ -276,7 +334,7 @@ static inline bool mark_is_new(matcher *self, uint32_t op, uint32_t at) {
     }
     // Inside of a lookahead, going on depends on where it started.
     if (self->look != BK_PLACE_NONE) return true;
-    BK_ASSERT(at >= self->marks_start);
+    BK_ASSERT(at <= self->size);
     const uint32_t place = at - self->marks_start;
     if (place >= self->marks_size) return true;
     const uint64_t bit = ((uint64_t)op * self->marks_size) + place;
@@ -337,6 +395,38 @@ static inline bool step_set(matcher *self, const bk_pattern_op *op) {
     return true;
 }
 
+// Remembers where a long repetition ends, and leaves open the letters that it can give back. What
+// was tried before with the same end failed, so it goes on after that. False if it has to go back
+// now.
+static bool run_open_known(matcher *self, uint32_t at, uint32_t least_at) {
+    const uint32_t least_left = self->size - least_at;
+    bk_pattern_known *known = known_add(self, known_find(self), self->at, at);
+    BK_ASSERT(least_at <= at);
+    BK_ASSERT(at <= self->size);
+    if (at == least_at || self->pattern->ops[self->op].kind == BK_OP_RUN_ALL) return true;
+    // As with the marks: what comes later depends only on the place.
+    if (!self->can_mark || self->look != BK_PLACE_NONE) {
+        return way_open(self, WAY_RUN, self->op, at, least_at);
+    }
+    const bool has_tried = known->has_tried;
+    const uint32_t tried = known->tried;
+    if (has_tried && tried >= least_left) return false;
+    known->has_tried = true;
+    known->tried = least_left;
+    self->has_tried = true;
+    if (!has_tried) return way_open(self, WAY_RUN, self->op, at, least_at);
+    (void)way_open(self, WAY_RUN, self->op, self->size - tried, least_at);
+    return false;
+}
+
+// The end of the repetition, if it is known and all the letters up to it are of the set.
+static uint32_t run_skip(const matcher *self, const bk_pattern_known *known, uint32_t at) {
+    const uint32_t end = self->size - known->end;
+    BK_ASSERT(known->end <= self->size);
+    BK_ASSERT(at <= self->size);
+    return at <= end && self->size - at <= known->start ? end : BK_PLACE_NONE;
+}
+
 // As many letters as there are. A long text takes many turns, and all but the last one stay in the
 // same op.
 static inline bool step_run(matcher *self, const bk_pattern_op *op) {
@@ -350,11 +440,22 @@ static inline bool step_run(matcher *self, const bk_pattern_op *op) {
     uint32_t least_at = self->is_in_turn ? self->turn_least_at : at;
     BK_ASSERT(least <= most);
     const uint32_t count_before = count;
+    const bool has_end = self->is_rest && most == UINT32_MAX && !op->is_back;
+    const bk_pattern_known *known = has_end && self->room->has_known ? known_find(self) : NULL;
+    // Where it looks at what is known, or where the turn ends.
+    uint32_t count_stop = count + (known != NULL ? 0 : TURN_LETTERS);
     self->is_in_turn = false;
     while (count < most) {
-        if (count - count_before == TURN_LETTERS) {
-            self->is_in_turn = true;
-            break;
+        if (count == count_stop) {
+            const bool can_skip = known != NULL && count >= least;
+            const uint32_t end = can_skip ? run_skip(self, known, at) : BK_PLACE_NONE;
+            if (end != BK_PLACE_NONE) {
+                at = end;
+                break;
+            }
+            self->is_in_turn = count - count_before == TURN_LETTERS;
+            if (self->is_in_turn) break;
+            count_stop += KNOWN_LETTERS;
         }
         const uint32_t size = set_step_to(self, set, at, op->is_back);
         if (size == 0) break;
@@ -371,8 +472,12 @@ static inline bool step_run(matcher *self, const bk_pattern_op *op) {
     }
     if (self->pattern->has_hint && self->op == self->pattern->hint.run) self->first_end = at;
     if (count < least) return false;
-    const bool is_all = at == least_at || op->kind == BK_OP_RUN_ALL;
-    if (!is_all && !way_open(self, WAY_RUN, self->op, at, least_at)) return false;
+    if (has_end && at - self->at >= KNOWN_BYTES_MIN) {
+        if (!run_open_known(self, at, least_at)) return false;
+    } else if (at != least_at && op->kind != BK_OP_RUN_ALL &&
+               !way_open(self, WAY_RUN, self->op, at, least_at)) {
+        return false;
+    }
     if (!mark_is_new(self, self->op, at)) return false;
     BK_ASSERT(at <= self->size);
     self->at = at;
@@ -948,6 +1053,7 @@ void bk_pattern_run_open(bk_pattern_run *run, const bk_pattern *pattern, bk_patt
         .size = text->size_bytes,
         .start = text->from,
         .is_anchored = text->is_anchored,
+        .is_rest = text->is_rest,
         .can_mark = !pattern->has_references && pattern->loops == 0,
     };
     marks_forget(run);
@@ -984,13 +1090,82 @@ bk_match_result bk_pattern_run_go(bk_pattern_run *run, uint64_t steps) {
     return BK_MATCH_MORE;
 }
 
+// The rest of a text ------------------------------------------------------------------------------
+
+// Whether what a pattern does at a place is the same from any start before it. It sees nothing
+// before its start, so only what it looks at there would change.
+static bool pattern_is_free(const bk_pattern *pattern) {
+    uint32_t first = 0;
+    BK_ASSERT(pattern->ops_count > 0);
+    // At the start of the pattern the start of the text is always there.
+    while (pattern->ops[first].kind == BK_OP_SAVE || pattern->ops[first].kind == BK_OP_TEXT_START) {
+        first += 1;
+    }
+    BK_ASSERT(first < pattern->ops_count);
+    for (uint32_t index = first; index < pattern->ops_count; index += 1) {
+        const bk_pattern_op *op = &pattern->ops[index];
+        if (op->is_back || op->kind == BK_OP_TEXT_START || op->kind == BK_OP_LINE_START ||
+            op->kind == BK_OP_EDGE || op->kind == BK_OP_NOT_EDGE) {
+            return false;
+        }
+    }
+    return !pattern->has_references && pattern->loops == 0;
+}
+
+// Takes the marks that the pattern left at an earlier start.
+static void rest_open(bk_pattern_run *run) {
+    const bk_pattern_room *room = run->room;
+    BK_ASSERT(run->is_rest);
+    BK_ASSERT(!run->is_marking);
+    BK_ASSERT(room->slow == run->pattern->ops);
+    run->steps_slow = 0;
+    // A rule may go back, to before the first place that has marks.
+    if (room->kept != run->pattern->ops || room->kept_left < run->size) return;
+    const uint32_t before = room->kept_left - run->size;
+    if (before >= room->kept_size) return;
+    run->marks_start = 0U - before;
+    run->marks_size = room->kept_size;
+    run->is_marking = true;
+}
+
+// Leaves them for the next start, if the pattern did not match.
+static void rest_close(const bk_pattern_run *run, bk_match_result result) {
+    bk_pattern_room *room = run->room;
+    const bk_pattern *pattern = run->pattern;
+    BK_ASSERT(run->is_rest);
+    BK_ASSERT(run->start <= run->size);
+    const bool is_slow = run->steps >= STEPS_SLOW;
+    if (result != BK_MATCH_NONE || !pattern_is_free(pattern)) {
+        if (room->has_known) known_forget(room, pattern);
+        if (room->kept == pattern->ops) room->kept = NULL;
+        if (room->slow == pattern->ops) room->slow = NULL;
+        if (room->slow == NULL) room->slow_steps = 0;
+        return;
+    }
+    if (run->is_marking) {
+        room->kept = pattern->ops;
+        room->kept_size = run->marks_size;
+        room->kept_left = run->size - run->marks_start;
+    }
+    if (!is_slow || run->steps <= room->slow_steps || !run->can_mark) return;
+    room->slow = pattern->ops;
+    room->slow_steps = run->steps;
+}
+
 bk_match_result bk_pattern_match(const bk_pattern *pattern, bk_pattern_room *room,
     const bk_pattern_text *text, uint32_t places[2U * BK_PATTERN_GROUPS_MAX]) {
     BK_ASSERT(room != NULL);
     bk_pattern_run run;
+    BK_ASSERT(text->is_anchored || !text->is_rest);
+    BK_ASSERT(text->from == 0 || !text->is_rest);
+    BK_ASSERT(text->pieces == NULL || !text->is_rest);
     bk_pattern_run_open(&run, pattern, room, text, places);
     if (room->steps_left == 0) return BK_MATCH_GAVE_UP;
+    if (text->is_rest && room->slow == pattern->ops) rest_open(&run);
     const bk_match_result result = bk_pattern_run_go(&run, room->steps_left);
+    // Most of them end soon, and leave nothing.
+    const bool leaves = run.steps >= STEPS_SLOW || run.has_tried || run.is_marking;
+    if (text->is_rest && leaves) rest_close(&run, result);
     BK_ASSERT(result <= BK_MATCH_MORE);
     room->steps_left -= run.steps < room->steps_left ? run.steps : room->steps_left;
     return result == BK_MATCH_MORE ? BK_MATCH_GAVE_UP : result;

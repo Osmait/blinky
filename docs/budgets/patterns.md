@@ -26,7 +26,7 @@ Nothing is recursive. The parser keeps what is open in an array, and so does the
 | --- | --- | --- |
 | A compiled pattern | 8 bytes for each step, 24 for each set, 8 for each range of letters that are not ASCII | Who compiles it. It never changes |
 | The workshop, where one is made | 0.5 MiB with the usual limits | Of one thread. It is only needed while compiling |
-| The room, where one is run | 12 bytes for each way back, and one bit for each step and letter | Of one thread. A document has one |
+| The room, where one is run | 12 bytes for each way back, and one bit for each step and letter. 8 places of 24 bytes for the repetitions | Of one thread. A document has one |
 
 A pattern has at most 24 groups, 8,192 nodes and 60,000 steps. The longest one of Monaco has 6,220 bytes.
 
@@ -39,6 +39,19 @@ Trying a pattern goes back over the ways that it left open, and that can take fo
    repetition whose inside may be empty, nor inside of a lookahead.
 2. **There is a number of steps for all of a line.** When it ends, the answer is that it gave up, and whoever asked decides.
    It is the only promise (D17).
+
+The lexer tries its rules at each letter of a line, and each time the pattern sees only the rest of the line. When one is
+slow and fails from the first letter of a long word, it would do the same from all the others. So for who says that it goes
+on with the rest of the same text (`is_rest`), two things are kept between a start and the next one:
+
+- **Where a repetition ends.** One of the same step that starts inside of the last one ends where it ended. This is for eight
+  steps, for repetitions of 64 bytes or more, and also inside of only one match. The letters that it gave back without a
+  match are not given back again.
+- **The marks** of the slowest pattern that failed, which from then on has them from its first step.
+
+What failed is only used with a pattern whose answer at a place does not depend on where it started: one with `\b`, `^`, a
+look back, references or a repetition whose turns are counted starts again each time. After a match all of it is forgotten.
+Keeping it costs some 5 % of the time of colouring a file of short lines, though they do not use it.
 
 How many steps something takes does not depend on how many each call had: it stops, and goes on, exactly where it was.
 
@@ -54,4 +67,5 @@ What still fills them is a repetition whose options take the same letters, as `(
 
 - What V8 answers, recorded for each pattern of the grammars and the language files, over lines of code and random text.
 - The same without marks, which has to answer the same.
+- Patterns and texts made by chance, from each letter one after the other, with what is kept and without it.
 - A fuzzer that writes any pattern over any text.

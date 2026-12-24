@@ -34,6 +34,12 @@ A rule that starts with a repetition, as `\w+\s*=`, and does not match, is not t
 repetition: it would fail too. The last four of those rules are remembered, in 52 bytes of the stack. Before, the value of
 a key in an `.ini` file took the square of its length.
 
+In a line of 256 bytes or more, a pattern that fails also leaves what it found out for its next start, as
+`docs/budgets/patterns.md` says. So a word of 19,990 letters in reStructuredText, a number of 19,990 digits in Verilog and as
+much of a minified file of Less have their colours, in 2 to 6 ms. The word had none from 930 letters on, the number from
+1,010, and Less from 11,440. The 24th of December of 2026, 53 of 10,636 lines of 19,990 letters, made with 28 pieces in the
+95 languages, had none: `docs/DIVERGENCES.md` has the shortest ones.
+
 Here a repetition counts one step for each two letters, and not for each eight as in a search. So a line that uses its 2
 million steps gives up in less than 25 ms. The slowest line of each language is in `bench/limits.c`.
 

@@ -177,8 +177,7 @@ static bk_line_colours colour_long(
     return colour(language, text, (uint32_t)written);
 }
 
-// As an image in base64. In reStructuredText there are no strings, and a word like that is too
-// much.
+// As an image in base64.
 static void a_long_string_has_its_colours(void) {
     const bk_lexer_limits limits = bk_lexer_limits_usual();
     lexer_open(&limits);
@@ -187,7 +186,6 @@ static void a_long_string_has_its_colours(void) {
         const bk_name of = bk_names_at(&languages->names, languages->languages[language].name);
         TEST_CHECK(of.size < sizeof(name));
         for (uint32_t at = 0; at < of.size; at += 1) name[at] = (char)of.text[at];
-        if (strcmp(name, "restructuredtext") == 0) continue;
         TEST_CHECK(colour_long(name, "x = \"", LONG_UNITS, "\";").outcome == BK_LINE_GOOD);
         TEST_CHECK(colour_long(name, "x = '", LONG_UNITS, "';").outcome == BK_LINE_GOOD);
     }
@@ -202,6 +200,34 @@ static void a_long_value_has_its_colours(void) {
     TEST_CHECK(good.tokens_count == 3);
     TEST_CHECK(good.tokens[1].start == 3);
     TEST_CHECK(good.tokens[2].start == 4);
+}
+
+// Rules that go over the rest of a word or of the line at each letter, and that do not start with
+// one repetition: an address, a number, a text without line breaks.
+static void a_long_line_has_its_colours(void) {
+    static const char *const lines[][4] = {
+        {"restructuredtext", "See https://example.com/login?token=", "aGVsbG8gd29ybGQ", "."},
+        {"verilog", "assign a = ", "1234567890", ";"}, {"cpp", "x = ", "1234567890", ";"},
+        {"go", "x = ", "1234567890", ""}, {"lua", "x = ", "1234567890", ""},
+        {"mdx", "Some ", "text with [link](a) and ", "."},
+        {"less", "", ".btn-a:hover{color:red;margin:0 auto}", ""}};
+    static char text[LONG_UNITS];
+    const bk_lexer_limits limits = bk_lexer_limits_usual();
+    lexer_open(&limits);
+    for (uint32_t index = 0; index < sizeof(lines) / sizeof(lines[0]); index += 1) {
+        const char *const *line = lines[index];
+        const uint32_t before = (uint32_t)strlen(line[1]);
+        const uint32_t piece = (uint32_t)strlen(line[2]);
+        const uint32_t after = (uint32_t)strlen(line[3]);
+        for (uint32_t at = 0; at < sizeof(text); at += 1) {
+            text[at] = at < before ? line[1][at] : line[2][(at - before) % piece];
+        }
+        memcpy(&text[sizeof(text) - after], line[3], after);
+        const bk_line_colours good = colour(line[0], text, sizeof(text));
+        TEST_CHECK(good.outcome == BK_LINE_GOOD);
+        // Far from the limit too.
+        TEST_CHECK(lexer.room.steps_left > limits.steps_per_line / 2U);
+    }
 }
 
 // The rule that failed in a long repetition is tried again after it.
@@ -317,6 +343,7 @@ int main(int argc, char **argv) {
         TEST_CASE(what_is_too_much_has_no_colours),
         TEST_CASE(a_long_value_has_its_colours),
         TEST_CASE(a_long_string_has_its_colours),
+        TEST_CASE(a_long_line_has_its_colours),
         TEST_CASE(a_rule_that_failed_comes_back_after_the_repetition),
         TEST_CASE(a_long_repetition_counts_what_it_costs),
         TEST_CASE(many_languages_in_a_line_cost_what_they_are),

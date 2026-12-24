@@ -18,6 +18,7 @@
 #define NODES_MAX 8192U
 #define TEXT_BYTES_MAX 4096U
 #define STEPS 10000000U
+#define RANDOM_STEPS 4000U // Of one match of a random pattern, which may go back for ever.
 
 static char line[LINE_BYTES_MAX];
 static json_node nodes[NODES_MAX];
@@ -164,6 +165,176 @@ static void marks_for_a_part_of_a_text(void) {
     TEST_CHECK(places[1] == 262);
 }
 
+static uint32_t pick(test_random *random, uint32_t count) {
+    TEST_CHECK(count > 0);
+    return (test_random_next(random) >> 8U) % count;
+}
+
+// Some repetitions, choices and lookaheads one after the other.
+static void source_random(test_random *random, char *source, size_t size_bytes) {
+    static const char *const letters[] = {
+        "a", "b", "[ab]", "[^c]", ".", "\\w", "(a)", "(?:a|ab)", "(?:ab?|b)", "\xC3\xA9"};
+    static const char *const times[] = {"", "", "*", "+", "+", "?", "*?", "+?", "{2,}", "{1,3}"};
+    static const char *const forms[] = {
+        "%s", "%s", "%s", "(?:%s|c)+", "(%s)*", "(?=%s)", "(?!%s)", "\\b%s", "%s$", "(?<=%s)"};
+    size_t used = 0;
+    source[0] = '\0';
+    const uint32_t parts = 1U + pick(random, 4);
+    for (uint32_t part = 0; part < parts; part += 1) {
+        char inside[64];
+        const int written = snprintf(inside, sizeof(inside), "%s%s%s%s", letters[pick(random, 10)],
+            times[pick(random, 10)], letters[pick(random, 10)], times[pick(random, 10)]);
+        TEST_CHECK(written > 0 && (size_t)written < sizeof(inside));
+        for (const char *at = forms[pick(random, 10)]; *at != '\0'; at += 1) {
+            const bool is_inside = at[0] == '%';
+            const size_t more = is_inside ? strlen(inside) : 1U;
+            TEST_CHECK(used + more < size_bytes);
+            memcpy(&source[used], is_inside ? inside : at, more);
+            used += more;
+            if (is_inside) at += 1;
+        }
+    }
+    source[used] = '\0';
+}
+
+// Long stretches of the same letter, whole letters only.
+static uint32_t text_random(test_random *random, char *text, uint32_t size_max) {
+    static const char *const letters[] = {"a", "a", "b", "c", "\xC3\xA9", " "};
+    uint32_t size = 0;
+    while (size + 2U <= size_max) {
+        const char *letter = letters[pick(random, 6)];
+        const uint32_t bytes = (uint32_t)strlen(letter);
+        const uint32_t count = pick(random, 3) == 0 ? 1U + pick(random, 60) : 1U;
+        for (uint32_t index = 0; index < count && size + bytes <= size_max; index += 1) {
+            for (uint32_t at = 0; at < bytes; at += 1) text[size + at] = letter[at];
+            size += bytes;
+        }
+    }
+    return size;
+}
+
+// Going back over every way, without knowing anything of what was tried.
+static bk_match_result match_plain(
+    const bk_pattern *pattern, workshop *self, const bk_pattern_text *text, uint32_t *places) {
+    bk_pattern_run run;
+    bk_pattern_room_forget(&self->room_small);
+    bk_pattern_run_open(&run, pattern, &self->room_small, text, places);
+    run.can_mark = false;
+    return bk_pattern_run_go(&run, RANDOM_STEPS);
+}
+
+static uint32_t compared; // Answers of two that were both complete.
+
+static bool answer_is_same(const bk_pattern *pattern, workshop *self, const bk_pattern_text *text) {
+    uint32_t places[2][2U * BK_PATTERN_GROUPS_MAX];
+    bk_pattern_text plain = *text;
+    plain.is_rest = false;
+    const bk_match_result expected = match_plain(pattern, self, &plain, places[0]);
+    self->room.steps_left = RANDOM_STEPS;
+    const bk_match_result result = bk_pattern_match(pattern, &self->room, text, places[1]);
+    if (expected == BK_MATCH_MORE || expected == BK_MATCH_GAVE_UP) return true;
+    if (result == BK_MATCH_GAVE_UP) return true;
+    compared += 1;
+    if (result != expected) return false;
+    const size_t size = sizeof(uint32_t) * 2U * pattern->groups;
+    return result == BK_MATCH_NONE || memcmp(places[0], places[1], size) == 0;
+}
+
+// From each letter of a text, one start after the other, and once more from the first one.
+static bool starts_are_same(const bk_pattern *pattern, workshop *self, const char *text) {
+    const uint32_t size = (uint32_t)strlen(text);
+    bk_pattern_room_forget(&self->room);
+    for (uint32_t turn = 0; turn < 2U * (size + 1U); turn += 1) {
+        const uint32_t at = turn % (size + 1U);
+        if (((uint8_t)text[at] & 0xC0U) == 0x80U) continue;
+        const bk_pattern_text where = {.text = (const uint8_t *)&text[at],
+            .size_bytes = size - at,
+            .is_anchored = true,
+            .is_rest = true};
+        if (!answer_is_same(pattern, self, &where)) return false;
+    }
+    return true;
+}
+
+// What fails from one start and not from a later one, because a pattern sees nothing before its
+// start, or because it counts, or because it compares with a group.
+static void a_later_start_may_have_another_answer(void) {
+    static const char *const patterns[] = {"a*\\ba{3}b", "a*\\Ba{3}b", "a*^a{3}b",
+        "(?:a|ab)*?^a{3}b", "(?:a|aa)*\\ba{3}b", "a*(?<!a)a{3}b", "a*(?<=^a)a{3}b",
+        "(?:a|aa){2,40}b", "(?:a|aa){20}b", "(a|aa)a*\\1b", "(a*)a*\\1ab", "(?:a*?a){3,9}b",
+        "a*a*a*b", "a*(?=a{3}b)a", "a*(?!a{3}b)c"};
+    static const char *const texts[] = {"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaab",
+        "caaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaabaaaaaaaaaaaaaaaaaaaaaaac",
+        "aaaaaaaaaaaaaaaaaaaaaaaa aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaab"};
+    workshop *self = workshop_open();
+    for (uint32_t index = 0; index < sizeof(patterns) / sizeof(patterns[0]); index += 1) {
+        const bk_pattern pattern = workshop_compile(self, patterns[index], 0);
+        for (uint32_t text = 0; text < sizeof(texts) / sizeof(texts[0]); text += 1) {
+            const bool is_same = starts_are_same(&pattern, self, texts[text]);
+            if (!is_same) (void)fprintf(stderr, "%s over %s\n", patterns[index], texts[text]);
+            TEST_CHECK(is_same);
+        }
+    }
+}
+
+// What is remembered of a repetition, and of the starts before in the same text, only saves work.
+static void what_is_remembered_changes_no_answer(void) {
+    workshop *self = workshop_open();
+    test_random random = {.state = 11};
+    uint32_t good = 0;
+    for (uint32_t turn = 0; turn < 600; turn += 1) {
+        char source[512];
+        char text[161];
+        source_random(&random, source, sizeof(source));
+        const uint32_t size = text_random(&random, text, sizeof(text) - 1U);
+        text[size] = '\0';
+        bk_pattern pattern;
+        if (bk_pattern_compile(&self->shop, (const uint8_t *)source, (uint32_t)strlen(source), 0,
+                &pattern) != BK_PATTERN_GOOD) {
+            continue;
+        }
+        good += 1;
+        const bk_pattern_text where = {.text = (const uint8_t *)text, .size_bytes = size};
+        bool is_same = answer_is_same(&pattern, self, &where);
+        is_same = is_same && starts_are_same(&pattern, self, text);
+        if (!is_same) (void)fprintf(stderr, "%s over %.*s\n", source, (int)size, text);
+        TEST_CHECK(is_same);
+    }
+    TEST_CHECK(good > 400);
+    TEST_CHECK(compared > 30000);
+}
+
+static uint64_t steps_of(const bk_pattern *pattern, workshop *self, uint32_t size) {
+    static char text[TEXT_BYTES_MAX];
+    TEST_CHECK(size <= sizeof(text));
+    (void)memset(text, '1', size);
+    self->room.steps_left = STEPS;
+    bk_pattern_room_forget(&self->room);
+    for (uint32_t at = 0; at < size; at += 1) {
+        const bk_pattern_text where = {.text = (const uint8_t *)&text[at],
+            .size_bytes = size - at,
+            .is_anchored = true,
+            .is_rest = true};
+        uint32_t places[2U * BK_PATTERN_GROUPS_MAX];
+        TEST_CHECK(bk_pattern_match(pattern, &self->room, &where, places) == BK_MATCH_NONE);
+    }
+    return STEPS - self->room.steps_left;
+}
+
+// Twice the text is twice the work, for a pattern that fails from each letter of it.
+static void what_failed_is_not_done_again(void) {
+    static const char *const patterns[] = {"\\d+?[\\d_]*e\\d", "(?:\\d[-_.]*\\d)+_",
+        "\\d*\\d*\\d*x", "[*_]?[\\d-]+(?=:.*;)", "(?:\\d|1)+x"};
+    workshop *self = workshop_open();
+    for (uint32_t index = 0; index < sizeof(patterns) / sizeof(patterns[0]); index += 1) {
+        const bk_pattern pattern = workshop_compile(self, patterns[index], 0);
+        const uint64_t half = steps_of(&pattern, self, 2000);
+        const uint64_t whole = steps_of(&pattern, self, 4000);
+        TEST_CHECK(whole < (2U * half) + (half / 4U));
+        TEST_CHECK(whole < 400000U);
+    }
+}
+
 static void it_starts_where_it_is_told(void) {
     workshop *self = workshop_open();
     const bk_pattern pattern = workshop_compile(self, "\\bb(?<=ab|\\Bb|^b|.b)", 0);
@@ -233,6 +404,9 @@ int main(void) {
         TEST_CASE(every_pattern_of_monaco_answers_as_in_v8),
         TEST_CASE(hostile_patterns_end),
         TEST_CASE(marks_for_a_part_of_a_text),
+        TEST_CASE(a_later_start_may_have_another_answer),
+        TEST_CASE(what_is_remembered_changes_no_answer),
+        TEST_CASE(what_failed_is_not_done_again),
         TEST_CASE(it_starts_where_it_is_told),
         TEST_CASE(as_in_javascript),
         TEST_CASE(misuse_stops_the_program),
