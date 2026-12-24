@@ -2,9 +2,10 @@
 #define BLK_UNSTABLE
 #include "blinky_treesitter.h"
 
+#include "base/app_memory.h"
 #include "base/arena.h"
 #include "base/assert.h"
-#include "base/memory.h"
+#include "base/result.h"
 #include "rules/pattern_match.h"
 #include "rules/pattern_parse.h"
 #include "treesitter/block.h"
@@ -63,15 +64,17 @@ static language_layout language_lay(bk_arena *arena) {
     return made;
 }
 
-static bool allocator_is_good(const blk_allocator *allocator) {
-    return allocator != NULL && allocator->allocate != NULL && allocator->release != NULL;
-}
-
 static bool grammar_is_good(const blk_ts_grammar *grammar) {
     if (grammar == NULL) return false;
     const uint32_t version = ts_language_abi_version((const TSLanguage *)grammar);
     return version >= TREE_SITTER_MIN_COMPATIBLE_LANGUAGE_VERSION &&
            version <= TREE_SITTER_LANGUAGE_VERSION;
+}
+
+static blk_result memory_answer(bk_result result) {
+    if (result == BK_OK) return BLK_OK;
+    BK_ASSERT(result == BK_INVALID || result == BK_OUT_OF_MEMORY);
+    return result == BK_INVALID ? BLK_INVALID : BLK_OUT_OF_MEMORY;
 }
 
 static blk_result query_answer(bk_ts_query_result result) {
@@ -94,21 +97,18 @@ blk_result blk_ts_language_create(const blk_allocator *allocator,
     BK_ASSERT(language != NULL);
     BK_ASSERT(error_byte != NULL);
     *error_byte = 0;
-    if (!allocator_is_good(allocator) || options->size != sizeof(*options)) return BLK_INVALID;
+    if (allocator == NULL || options->size != sizeof(*options)) return BLK_INVALID;
     if (!grammar_is_good(options->grammar) || options->value_of == NULL) return BLK_INVALID;
     if (options->query == NULL || options->query_bytes > QUERY_BYTES_MAX) return BLK_INVALID;
     bk_arena arena = bk_arena_measure();
     (void)language_lay(&arena);
-    const uint64_t size_bytes = arena.used_bytes;
-    void *memory = allocator->allocate(
-        allocator->context, size_bytes, BK_ARENA_ALIGNMENT_BYTES_MAX);
-    if (memory == NULL) return BLK_OUT_OF_MEMORY;
-    arena = bk_arena_open(memory, size_bytes);
+    const blk_result taken = memory_answer(bk_app_memory_take(allocator, &arena));
+    if (taken != BLK_OK) return taken;
     language_layout made = language_lay(&arena);
     bk_arena_seal(&arena);
     blk_ts_language *self = made.self;
     self->allocator = *allocator;
-    self->size_bytes = size_bytes;
+    self->size_bytes = arena.size_bytes;
     bk_ts_block_open(&self->colours.block, made.block, QUERY_BLOCK_BYTES, QUERY_STACK_BYTES);
     bk_arena patterns = bk_arena_open(made.patterns, QUERY_PATTERNS_BYTES);
     const bk_ts_colours_source source = {.grammar = (const TSLanguage *)options->grammar,
@@ -130,10 +130,7 @@ blk_result blk_ts_language_create(const blk_allocator *allocator,
 void blk_ts_language_destroy(blk_ts_language *language) {
     BK_ASSERT(language != NULL);
     BK_ASSERT(language->size_bytes > QUERY_BLOCK_BYTES);
-    const blk_allocator allocator = language->allocator;
-    bk_memory_allow(language, language->size_bytes); // The block left parts of it closed.
-    allocator.release(
-        allocator.context, language, language->size_bytes, BK_ARENA_ALIGNMENT_BYTES_MAX);
+    bk_app_memory_release(&language->allocator, language, language->size_bytes);
 }
 
 // -------------------------------------------------------------------------------- A parse
@@ -200,7 +197,7 @@ blk_result blk_ts_parse_create(const blk_allocator *allocator, const blk_ts_lang
     const blk_ts_parse_options *options, blk_ts_parse **parse) {
     BK_ASSERT(parse != NULL);
     BK_ASSERT(options != NULL);
-    if (!allocator_is_good(allocator) || language == NULL) return BLK_INVALID;
+    if (allocator == NULL || language == NULL) return BLK_INVALID;
     if (options->size != sizeof(*options) || options->block_bytes < TS_BLOCK_BYTES_MIN) {
         return BLK_INVALID;
     }
@@ -209,17 +206,13 @@ blk_result blk_ts_parse_create(const blk_allocator *allocator, const blk_ts_lang
     void *block = NULL;
     bk_arena arena = bk_arena_measure();
     (void)parse_lay(&arena, options, &block);
-    const uint64_t size_bytes = arena.used_bytes;
-    if (size_bytes > SIZE_MAX) return BLK_OUT_OF_MEMORY;
-    void *memory = allocator->allocate(
-        allocator->context, size_bytes, BK_ARENA_ALIGNMENT_BYTES_MAX);
-    if (memory == NULL) return BLK_OUT_OF_MEMORY;
-    arena = bk_arena_open(memory, size_bytes);
+    const blk_result taken = memory_answer(bk_app_memory_take(allocator, &arena));
+    if (taken != BLK_OK) return taken;
     blk_ts_parse *self = parse_lay(&arena, options, &block);
     bk_arena_seal(&arena);
     self->language = language;
     self->allocator = *allocator;
-    self->size_bytes = size_bytes;
+    self->size_bytes = arena.size_bytes;
     bk_ts_block_open(&self->inside.block, block, options->block_bytes, options->stack_bytes);
     bk_ts_parse_open(&self->inside, language->colours.grammar, options->steps_max);
     *parse = self;
@@ -230,9 +223,7 @@ void blk_ts_parse_destroy(blk_ts_parse *parse) {
     BK_ASSERT(parse != NULL);
     BK_ASSERT(parse->language != NULL);
     if (parse->snapshot != NULL) blk_snapshot_release(parse->snapshot);
-    const blk_allocator allocator = parse->allocator;
-    bk_memory_allow(parse, parse->size_bytes);
-    allocator.release(allocator.context, parse, parse->size_bytes, BK_ARENA_ALIGNMENT_BYTES_MAX);
+    bk_app_memory_release(&parse->allocator, parse, parse->size_bytes);
 }
 
 // ---------------------------------------------------------------------------- Its edits
