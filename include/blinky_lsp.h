@@ -56,7 +56,7 @@ blk_result blk_lsp_sent(blk_lsp *lsp, uint32_t bytes);
 #define BLK_LSP_STOPPED 7U // It ended as it was asked, and its process will.
 #define BLK_LSP_LOST 8U    // It ended by itself, or nobody can understand it any more.
 
-// `code` is the one of the server, or one of these.
+// `code` is the one of the server, or one of these. `is_own_code` says which.
 #define BLK_LSP_CODE_LOST (-1)     // The server is not there any more.
 #define BLK_LSP_CODE_TOO_LONG (-2) // Its answer did not fit.
 #define BLK_LSP_CODE_BROKEN (-3)   // Its answer is not JSON, or not UTF-8.
@@ -76,11 +76,11 @@ typedef struct blk_lsp_event {
     uint64_t tag;     // Of the request of the app.
     uint32_t value;   // The result, the parameters or the error. BLK_LSP_NONE if there is none.
     int32_t code;
-    uint32_t document; // What it is about, or zero.
-    uint32_t version;  // Of the document, when it was asked.
-    uint32_t is_old;   // 1 if its text is another one now, or if it is closed.
-    uint32_t reserved;
-    blk_piece message; // With BLK_LSP_FAILED, what the server says.
+    uint32_t document;    // What it is about, or zero.
+    uint32_t version;     // Of the document, when it was asked.
+    uint32_t is_old;      // 1 if its text is another one now, or if it is closed.
+    uint32_t is_own_code; // 1 if `code` is of this client. A server may use the same numbers.
+    blk_piece message;    // With BLK_LSP_FAILED, what the server says.
 } blk_lsp_event;
 
 // Reads up to the next event. `*taken` is how many bytes it read, and the app comes back with the

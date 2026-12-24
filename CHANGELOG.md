@@ -58,6 +58,8 @@ Versions 0.x may break the API. Each one says how to move to it.
   and one that only the app can say, as the color of `colorPresentation`, is `BLK_INVALID` if it is not in `json`.
 - Language servers: `file:///C:/a.c` and `file:///c%3A/a.c` are the same document, as servers write the letter of a disk of Windows in
   any case.
+- Language servers: `is_own_code` of an event says whether its `code` is of the client. A server may answer with the same numbers, as
+  -1.
 
 ## 0.8: language servers
 

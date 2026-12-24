@@ -336,6 +336,36 @@ static void broken(void) {
     server_close(&world);
 }
 
+// A server may have any number for its errors, also the ones of this client.
+static void whose_code(void) {
+    static const int32_t codes[] = {
+        BLK_LSP_CODE_LOST, BLK_LSP_CODE_TOO_LONG, BLK_LSP_CODE_BROKEN, BLK_LSP_CODE_INTERNAL};
+    server_open(&world, 1024, 0);
+    server_start(&world, "{'hoverProvider':true}");
+    char body[128];
+    for (uint32_t index = 0; index < sizeof(codes) / sizeof(codes[0]); index += 1) {
+        (void)snprintf(body, sizeof(body), "'error':{'code':%d,'message':'no'}", codes[index]);
+        say_answer(ask(BLK_LSP_TEXT_DOCUMENT_HOVER, 1), body);
+        const blk_lsp_event event = server_event(&world);
+        TEST_CHECK(event.kind == BLK_LSP_FAILED && event.code == codes[index]);
+        TEST_CHECK(event.is_own_code == 0 && piece_is(event.message, "no"));
+    }
+    // The same ones from the client. The last one is an error without a number.
+    for (uint32_t index = 0; index < sizeof(codes) / sizeof(codes[0]); index += 1) {
+        const uint32_t at = (index + 1U) % 4U;
+        const uint32_t request = ask(BLK_LSP_TEXT_DOCUMENT_HOVER, 1);
+        if (codes[at] == BLK_LSP_CODE_LOST) blk_lsp_lose(world.lsp);
+        if (codes[at] == BLK_LSP_CODE_TOO_LONG) say_long(request, false, 2000);
+        if (codes[at] == BLK_LSP_CODE_BROKEN) say_answer(request, "'result':'\xFF'");
+        if (codes[at] == BLK_LSP_CODE_INTERNAL) say_answer(request, "'error':{'message':'no'}");
+        const blk_lsp_event event = server_event(&world);
+        TEST_CHECK(event.kind == BLK_LSP_FAILED && event.code == codes[at]);
+        TEST_CHECK(event.is_own_code == 1);
+    }
+    TEST_CHECK(server_event(&world).is_own_code == 0);
+    server_close(&world);
+}
+
 static void lost(void) {
     server_open(&world, 0, 0);
     server_start(&world, "{'hoverProvider':true}");
@@ -451,6 +481,7 @@ int main(void) {
         TEST_CASE(registrations),
         TEST_CASE(too_long),
         TEST_CASE(broken),
+        TEST_CASE(whose_code),
         TEST_CASE(lost),
         TEST_CASE(stopped),
         TEST_CASE(what_is_wrong),

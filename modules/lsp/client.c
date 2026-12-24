@@ -359,6 +359,7 @@ static void client_ended(bk_lsp_client *self, blk_lsp_event *event) {
         if (request->number == 0) continue;
         client_event(event, BLK_LSP_FAILED, request);
         event->code = BLK_LSP_CODE_LOST;
+        event->is_own_code = 1;
         request->number = 0;
         return;
     }
@@ -380,9 +381,10 @@ static void client_failed(const bk_json *json, uint32_t error, blk_lsp_event *ev
     BK_ASSERT(error != BK_JSON_NONE);
     event->kind = BLK_LSP_FAILED;
     event->value = error;
-    event->code = BLK_LSP_CODE_INTERNAL;
-    const bool is_code = bk_json_integer(json, bk_json_member(json, error, "code"), &code);
-    if (is_code && code >= INT32_MIN && code <= INT32_MAX && code != 0) event->code = (int32_t)code;
+    const bool is_code = bk_json_integer(json, bk_json_member(json, error, "code"), &code) &&
+                         code >= INT32_MIN && code <= INT32_MAX && code != 0;
+    event->code = is_code ? (int32_t)code : BLK_LSP_CODE_INTERNAL;
+    event->is_own_code = is_code ? 0 : 1;
     event->message = client_text(json, bk_json_member(json, error, "message"));
     BK_ASSERT(event->code != 0);
 }
@@ -406,6 +408,7 @@ static void client_started(bk_lsp_client *self, blk_lsp_event *event) {
     self->life = is_good ? BK_LSP_READY : BK_LSP_LOST;
     event->kind = is_good ? BLK_LSP_READY : BLK_LSP_FAILED;
     event->code = is_good ? 0 : BLK_LSP_CODE_INTERNAL;
+    event->is_own_code = is_good ? 0 : 1;
 }
 
 // An answer. False if nobody waits for it.
@@ -585,6 +588,7 @@ static void client_unread(
     if (!bk_json_integer(&json, 0, &number) || !client_take(self, number, &request)) return;
     client_event(event, BLK_LSP_FAILED, &request);
     event->code = code;
+    event->is_own_code = 1;
     if (request.method == BLK_LSP_INITIALIZE) self->life = BK_LSP_LOST;
     BK_ASSERT(event->request > 0);
 }
