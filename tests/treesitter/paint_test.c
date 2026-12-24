@@ -1,6 +1,6 @@
 #include "treesitter/paint.h"
 
-#include "language/given_tokens.h"
+#include "blinky.h"
 #include "test.h"
 #include "treesitter/parse.h"
 
@@ -28,7 +28,7 @@ static void model_add(model *self, bk_ts_part node, uint32_t value) {
 static void tokens_check(const model *self, const bk_ts_flat *flat, uint32_t start) {
     uint32_t place = start;
     for (uint32_t index = 0; index < flat->count; index += 1) {
-        const bk_given_token *token = &flat->tokens[index];
+        const blk_given_token *token = &flat->tokens[index];
         TEST_CHECK(token->start >= place && token->start < token->end);
         for (; place < token->start; place += 1) TEST_CHECK(self->values[place] == 0);
         for (; place < token->end; place += 1) TEST_CHECK(self->values[place] == token->value);
@@ -45,7 +45,7 @@ static void random_nodes(void) {
         uint32_t open_count = 1;
         open[0] = (bk_ts_part){.start = 0, .end = TEXT_BYTES};
         model expected = {.values = {0}};
-        bk_given_token tokens[NODES_MAX * 2U];
+        blk_given_token tokens[NODES_MAX * 2U];
         const uint32_t part_start = test_random_next(&random) % 50U;
         const bk_ts_part part = {
             .start = part_start, .end = part_start + 1U + (test_random_next(&random) % 150U)};
@@ -76,7 +76,7 @@ static void random_nodes(void) {
 }
 
 static void a_longer_one_may_come_later(void) {
-    bk_given_token tokens[8];
+    blk_given_token tokens[8];
     bk_ts_flat flat;
     bk_ts_flat_open(&flat, (bk_ts_part){.start = 0, .end = 20}, tokens, 8);
     bk_ts_flat_add(&flat, (bk_ts_part){.start = 2, .end = 5}, 1);

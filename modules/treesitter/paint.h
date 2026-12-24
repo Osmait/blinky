@@ -1,10 +1,10 @@
 // From what a query finds in a tree to tokens: in order, and none over another.
 #pragma once
 
+#define BLK_UNSTABLE
 #include "base/arena.h"
-#include "language/given_tokens.h"
+#include "blinky.h"
 #include "rules/pattern_match.h"
-#include "text/reader.h"
 #include "treesitter/colours.h"
 #include "treesitter/parse.h"
 
@@ -21,7 +21,7 @@ typedef struct bk_ts_nested {
 
 /// Where the tokens of a part are made. The nodes come by their start.
 typedef struct bk_ts_flat {
-    bk_given_token *tokens;
+    blk_given_token *tokens;
     uint32_t max;
     uint32_t count;
     uint32_t place;                     // Everything before it is written.
@@ -32,7 +32,7 @@ typedef struct bk_ts_flat {
 } bk_ts_flat;
 
 /// `max` is at least one.
-void bk_ts_flat_open(bk_ts_flat *flat, bk_ts_part part, bk_given_token *tokens, uint32_t max);
+void bk_ts_flat_open(bk_ts_flat *flat, bk_ts_part part, blk_given_token *tokens, uint32_t max);
 
 /// A node with a colour. It starts where the last one or after it, and of two with the same letters
 /// the last one counts.
@@ -48,7 +48,7 @@ typedef enum bk_ts_paint_result {
 } bk_ts_paint_result;
 
 typedef struct bk_ts_paint_room {
-    bk_given_token *tokens;
+    blk_given_token *tokens;
     uint32_t tokens_max;
     bk_pattern_room *patterns;
     bk_ts_flat flat; // Of the part that is being painted.
@@ -56,4 +56,4 @@ typedef struct bk_ts_paint_room {
 
 /// Paints the start of a part, up to where the tokens fit.
 bk_ts_paint_result bk_ts_paint(bk_ts_parse *parse, const bk_ts_colours *colours,
-    const bk_reader *text, bk_ts_part part, bk_ts_paint_room *room, uint32_t steps);
+    const blk_text *text, bk_ts_part part, bk_ts_paint_room *room, uint32_t steps);

@@ -206,6 +206,11 @@ typedef struct blk_change {
 uint32_t blk_document_changes(
     const blk_document *document, blk_change *changes, uint32_t changes_max);
 
+// The same from the one number `first` on, to read them some at a time. It also answers how many
+// there are in all.
+uint32_t blk_document_changes_from(
+    const blk_document *document, uint32_t first, blk_change *changes, uint32_t changes_max);
+
 // The `version` that the document had before the first of those changes. One command of an editor
 // may add several to it, as typing some letters at once. Who follows the text and saw that version
 // missed nothing. If not, there was another command.

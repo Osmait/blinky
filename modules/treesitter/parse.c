@@ -1,10 +1,7 @@
 #include "treesitter/parse.h"
 
 #include "base/assert.h"
-#include "base/tree_nodes.h"
-#include "base/units.h"
-#include "text/blocks.h"
-#include "text/reader.h"
+#include "blinky.h"
 #include "treesitter/block.h"
 #include "treesitter/names.h"
 
@@ -116,16 +113,33 @@ static void parts_add(bk_ts_parse *parse, bk_ts_part part) {
     parse->parts_count += 1;
 }
 
+static uint32_t text_size(const blk_text *text) {
+    const uint64_t size = blk_text_end(text).byte;
+    BK_ASSERT(text != NULL);
+    BK_ASSERT(size <= UINT32_MAX);
+    return (uint32_t)size;
+}
+
+// The bytes of the line where a place is, without its break.
+static bk_ts_part line_of(const blk_text *text, uint32_t byte) {
+    blk_place place = {.byte = 0};
+    const blk_result found = blk_text_place(text, byte, &place);
+    BK_ASSERT(found == BLK_OK);
+    uint64_t start = 0;
+    uint64_t end = 0;
+    const blk_result line = blk_text_line(text, place.line, &start, &end);
+    BK_ASSERT(line == BLK_OK);
+    return (bk_ts_part){.start = (uint32_t)start, .end = (uint32_t)end};
+}
+
 // Up to whole lines, because a condition may look at what is next to a node.
-static bk_ts_part part_of_lines(const bk_reader *text, uint32_t start, uint32_t end) {
-    const uint32_t size = bk_reader_end(text).of[BK_SUM_BYTES];
+static bk_ts_part part_of_lines(const blk_text *text, uint32_t start, uint32_t end) {
+    const uint32_t size = text_size(text);
     BK_ASSERT(start <= end);
     BK_ASSERT(end <= size);
-    const bk_tree_sums first = bk_reader_place(text, (bk_byte){start});
-    const bk_tree_sums last = bk_reader_place(text, (bk_byte){end});
-    const bk_line_bytes line = bk_reader_line(text, (bk_line){last.of[BK_SUM_BREAKS]});
-    return (bk_ts_part){.start = bk_reader_line(text, (bk_line){first.of[BK_SUM_BREAKS]}).start,
-        .end = line.end < size ? line.end + 1U : size};
+    const uint32_t line_end = line_of(text, end).end;
+    return (bk_ts_part){
+        .start = line_of(text, start).start, .end = line_end < size ? line_end + 1U : size};
 }
 
 // Where the letters of an edit are after the ones that came later.
@@ -153,7 +167,7 @@ static bk_ts_part edit_now(const bk_ts_edits *edits, uint32_t index) {
 
 typedef struct parse_work {
     bk_ts_parse *parse;
-    const bk_reader *text;
+    const blk_text *text;
     uint32_t text_bytes;
     bk_ts_parse_result result;
 } parse_work;
@@ -166,9 +180,12 @@ static const char *text_read(void *context, uint32_t byte, TSPoint point, uint32
     *bytes = 0;
     // tree-sitter may ask for what is after the end.
     if (byte >= work->text_bytes) return "";
-    const bk_chunk chunk = bk_reader_chunk_after(work->text, (bk_byte){byte});
-    *bytes = chunk.size_bytes;
-    return (const char *)chunk.text;
+    const uint8_t *letters = NULL;
+    uint64_t count = 0;
+    const blk_result found = blk_text_chunk(work->text, byte, &letters, &count);
+    BK_ASSERT(found == BLK_OK);
+    *bytes = (uint32_t)count;
+    return (const char *)letters;
 }
 
 static bool parse_stops(TSParseState *state) {
@@ -237,13 +254,11 @@ static void parse_go(void *context) {
     work->result = TS_PARSE_DONE;
 }
 
-bk_ts_parse_result bk_ts_parse_run(bk_ts_parse *parse, const bk_reader *text, uint32_t steps) {
+bk_ts_parse_result bk_ts_parse_run(bk_ts_parse *parse, const blk_text *text, uint32_t steps) {
     BK_ASSERT(parse->is_running);
     BK_ASSERT(steps > 0);
-    parse_work work = {.parse = parse,
-        .text = text,
-        .text_bytes = bk_reader_end(text).of[BK_SUM_BYTES],
-        .result = TS_PARSE_GAVE_UP};
+    parse_work work = {
+        .parse = parse, .text = text, .text_bytes = text_size(text), .result = TS_PARSE_GAVE_UP};
     parse->steps_left = steps;
     const bool had_tree = parse->tree != NULL;
     const bk_ts_block_end end = bk_ts_block_run(&parse->block, parse_go, &work);

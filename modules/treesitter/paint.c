@@ -1,9 +1,7 @@
 #include "treesitter/paint.h"
 
 #include "base/assert.h"
-#include "language/given_tokens.h"
-
-#include "text/reader.h"
+#include "blinky.h"
 #include "treesitter/block.h"
 #include "treesitter/colours.h"
 #include "treesitter/names.h"
@@ -17,7 +15,7 @@
 // Patterns that are open at once in one place. More of them leave the oldest one.
 #define MATCHES_MAX 1024U
 
-void bk_ts_flat_open(bk_ts_flat *flat, bk_ts_part part, bk_given_token *tokens, uint32_t max) {
+void bk_ts_flat_open(bk_ts_flat *flat, bk_ts_part part, blk_given_token *tokens, uint32_t max) {
     BK_ASSERT(max > 0);
     BK_ASSERT(part.start <= part.end);
     flat->tokens = tokens;
@@ -34,14 +32,14 @@ static void flat_write(bk_ts_flat *flat, uint32_t end, uint32_t value) {
     BK_ASSERT(flat->tokens != NULL);
     BK_ASSERT(end >= flat->place);
     if (end == flat->place) return;
-    bk_given_token *last = flat->count == 0 ? NULL : &flat->tokens[flat->count - 1U];
+    blk_given_token *last = flat->count == 0 ? NULL : &flat->tokens[flat->count - 1U];
     if (last != NULL && last->end == flat->place && last->value == value) {
         last->end = end;
     } else if (flat->count == flat->max) {
         flat->is_full = true;
         return;
     } else {
-        flat->tokens[flat->count] = (bk_given_token){
+        flat->tokens[flat->count] = (blk_given_token){
             .start = flat->place, .end = end, .value = value};
         flat->count += 1;
     }
@@ -96,7 +94,7 @@ void bk_ts_flat_close(bk_ts_flat *flat) {
 typedef struct paint_work {
     bk_ts_parse *parse;
     const bk_ts_colours *colours;
-    const bk_reader *text;
+    const blk_text *text;
     bk_ts_paint_room *room;
     bk_ts_part part;
 } paint_work;
@@ -148,7 +146,7 @@ static void paint_go(void *context) {
 }
 
 bk_ts_paint_result bk_ts_paint(bk_ts_parse *parse, const bk_ts_colours *colours,
-    const bk_reader *text, bk_ts_part part, bk_ts_paint_room *room, uint32_t steps) {
+    const blk_text *text, bk_ts_part part, bk_ts_paint_room *room, uint32_t steps) {
     BK_ASSERT(!parse->is_running);
     BK_ASSERT(part.start < part.end);
     BK_ASSERT(steps > 0);

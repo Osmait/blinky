@@ -24,7 +24,9 @@ does that with the projection and the tokens (D15).
 ## Beside the core
 
 `modules/` has what an app may leave out, each one a library with its own header in `include/`. A module uses
-`blinky.h` as an app does. `treesitter` has finer colours for small files (`docs/budgets/tree-sitter.md`), and is
+`blinky.h` as an app does. Of the core it includes only what the list `modules_includes` of `tools/tidy/rules.c` says,
+and `tidy` refuses the rest (`layer_include`): `base` for all of them, and for `treesitter` also the engine of patterns
+and `api/convert.h`, which gives it a text to read. `treesitter` has finer colours for small files (`docs/budgets/tree-sitter.md`), and is
 built with `BLK_TREE_SITTER`, from the sources that are compressed in `modules/treesitter/sources`. `lsp` speaks with a language server
 (`docs/budgets/lsp.md`).
 

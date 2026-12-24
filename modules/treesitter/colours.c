@@ -1,13 +1,13 @@
 #include "treesitter/colours.h"
 
+#include "api/convert.h"
 #include "base/arena.h"
 #include "base/assert.h"
-#include "base/units.h"
+#include "blinky.h"
 #include "rules/pattern.h"
 #include "rules/pattern_build.h"
 #include "rules/pattern_match.h"
 #include "rules/pattern_parse.h"
-#include "text/reader.h"
 #include "treesitter/block.h"
 #include "treesitter/names.h"
 
@@ -29,6 +29,7 @@ typedef struct query_work {
     bk_ts_query_result result;
 } query_work;
 
+// Some letters of the query, or of the text.
 typedef struct query_name {
     const char *text;
     uint32_t bytes;
@@ -208,53 +209,63 @@ static node_bytes node_of(const TSQueryMatch *match, uint32_t capture) {
     return (node_bytes){.is_there = false};
 }
 
-static bool text_is(const bk_reader *text, node_bytes node, query_name word) {
+// Some letters in a row, at least one: a node is inside of the text.
+static query_name letters_at(const blk_text *text, uint32_t byte) {
+    const uint8_t *letters = NULL;
+    uint64_t count = 0;
+    const blk_result found = blk_text_chunk(text, byte, &letters, &count);
+    BK_ASSERT(found == BLK_OK);
+    BK_ASSERT(count > 0);
+    return (query_name){.text = (const char *)letters, .bytes = (uint32_t)count};
+}
+
+static bool text_is(const blk_text *text, node_bytes node, query_name word) {
     BK_ASSERT(node.is_there);
     BK_ASSERT(word.text != NULL);
     if (node.end - node.start != word.bytes) return false;
     uint32_t done = 0;
     while (done < word.bytes) {
-        const bk_chunk chunk = bk_reader_chunk_after(text, (bk_byte){node.start + done});
-        BK_ASSERT(chunk.size_bytes > 0);
+        const query_name chunk = letters_at(text, node.start + done);
         const uint32_t left = word.bytes - done;
-        const uint32_t bytes = chunk.size_bytes < left ? chunk.size_bytes : left;
+        const uint32_t bytes = chunk.bytes < left ? chunk.bytes : left;
         if (memcmp(chunk.text, &word.text[done], bytes) != 0) return false;
         done += bytes;
     }
     return true;
 }
 
-static bool text_is_same(const bk_reader *text, node_bytes one, node_bytes other) {
+static bool text_is_same(const blk_text *text, node_bytes one, node_bytes other) {
     BK_ASSERT(one.is_there);
     BK_ASSERT(other.is_there);
     if (one.end - one.start != other.end - other.start) return false;
     uint32_t done = 0;
     while (done < one.end - one.start) {
-        const bk_chunk first = bk_reader_chunk_after(text, (bk_byte){one.start + done});
-        const bk_chunk second = bk_reader_chunk_after(text, (bk_byte){other.start + done});
+        const query_name first = letters_at(text, one.start + done);
+        const query_name second = letters_at(text, other.start + done);
         uint32_t bytes = one.end - one.start - done;
-        if (first.size_bytes < bytes) bytes = first.size_bytes;
-        if (second.size_bytes < bytes) bytes = second.size_bytes;
-        BK_ASSERT(bytes > 0);
+        if (first.bytes < bytes) bytes = first.bytes;
+        if (second.bytes < bytes) bytes = second.bytes;
         if (memcmp(first.text, second.text, bytes) != 0) return false;
         done += bytes;
     }
     return true;
 }
 
-static bool condition_matches(const bk_ts_condition *condition, const bk_reader *text,
+static bool condition_matches(const bk_ts_condition *condition, const blk_text *text,
     node_bytes node, bk_pattern_room *room) {
     BK_ASSERT(condition->kind == TS_CONDITION_MATCH);
     BK_ASSERT(node.is_there);
     uint32_t places[2U * BK_PATTERN_GROUPS_MAX];
-    const bk_pattern_text part = {
-        .pieces = text, .pieces_start = node.start, .size_bytes = node.end - node.start};
+    // The patterns of the core read a text as the core does.
+    const bk_pattern_text part = {.pieces = bk_api_reader(text),
+        .pieces_start = node.start,
+        .size_bytes = node.end - node.start};
     room->steps_left = MATCH_STEPS_MAX;
     return bk_pattern_match(&condition->match, room, &part, places) == BK_MATCH_FOUND;
 }
 
 static bool condition_holds(const bk_ts_colours *colours, const bk_ts_condition *condition,
-    const TSQueryMatch *match, const bk_reader *text, bk_pattern_room *room) {
+    const TSQueryMatch *match, const blk_text *text, bk_pattern_room *room) {
     const node_bytes node = node_of(match, condition->capture);
     if (!node.is_there) return true; // As every program with tree-sitter does.
     BK_ASSERT(colours->query != NULL);
@@ -274,7 +285,7 @@ static bool condition_holds(const bk_ts_colours *colours, const bk_ts_condition 
 }
 
 bool bk_ts_colours_hold(const bk_ts_colours *colours, const TSQueryMatch *match,
-    const bk_reader *text, bk_pattern_room *room) {
+    const blk_text *text, bk_pattern_room *room) {
     BK_ASSERT(colours->query != NULL);
     BK_ASSERT(colours->conditions_count <= TS_CONDITIONS_MAX);
     // They are in the order of the patterns, and there are few.

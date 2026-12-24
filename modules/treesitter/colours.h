@@ -3,10 +3,10 @@
 #pragma once
 
 #include "base/arena.h"
+#include "blinky.h"
 #include "rules/pattern.h"
 #include "rules/pattern_match.h"
 #include "rules/pattern_parse.h"
-#include "text/reader.h"
 #include "treesitter/block.h"
 
 #include <stdbool.h>
@@ -69,4 +69,4 @@ bk_ts_query_result bk_ts_colours_open(bk_ts_colours *colours, const bk_ts_colour
 
 /// Whether the conditions of a match hold in that text. A pattern that takes too long does not.
 bool bk_ts_colours_hold(const bk_ts_colours *colours, const TSQueryMatch *match,
-    const bk_reader *text, bk_pattern_room *room);
+    const blk_text *text, bk_pattern_room *room);

@@ -2,18 +2,11 @@
 #define BLK_UNSTABLE
 #include "blinky_treesitter.h"
 
-#include "api/convert.h"
 #include "base/arena.h"
 #include "base/assert.h"
 #include "base/memory.h"
-#include "base/tree_nodes.h"
-#include "language/given_tokens.h"
 #include "rules/pattern_match.h"
 #include "rules/pattern_parse.h"
-#include "text/blocks.h"
-#include "text/change.h"
-#include "text/document.h"
-#include "text/reader.h"
 #include "treesitter/block.h"
 #include "treesitter/colours.h"
 #include "treesitter/names.h"
@@ -34,6 +27,8 @@
 #define PATTERN_WAYS_MAX 1024U
 #define PATTERN_MARKS_WORDS 1024U
 #define PART_BYTES (64U << 10U) // Of one answer, so that none takes long.
+#define TOKENS_MAX (1U << 24U)  // Of one answer. A `blk_given` has no room for more.
+#define CHANGES_READ 16U        // At a time.
 
 _Static_assert(BLK_PIECE_NO_TYPE == TS_NO_VALUE, "the same number");
 
@@ -190,8 +185,8 @@ static blk_ts_parse *parse_lay(bk_arena *arena, const blk_ts_parse_options *opti
     BK_ASSERT(options->tokens_max > 0);
     blk_ts_parse *self = bk_arena_take(arena, sizeof(blk_ts_parse), alignof(blk_ts_parse));
     *block = bk_arena_take(arena, options->block_bytes, BK_ARENA_ALIGNMENT_BYTES_MAX);
-    bk_given_token *tokens = bk_arena_take(
-        arena, (uint64_t)options->tokens_max * sizeof(bk_given_token), alignof(bk_given_token));
+    blk_given_token *tokens = bk_arena_take(
+        arena, (uint64_t)options->tokens_max * sizeof(blk_given_token), alignof(blk_given_token));
     const bk_pattern_room patterns = bk_pattern_room_create(
         arena, PATTERN_WAYS_MAX, PATTERN_MARKS_WORDS);
     if (bk_arena_is_measuring(arena)) return NULL;
@@ -210,7 +205,7 @@ blk_result blk_ts_parse_create(const blk_allocator *allocator, const blk_ts_lang
         return BLK_INVALID;
     }
     if (options->stack_bytes == 0 || options->tokens_max == 0) return BLK_INVALID;
-    if (options->tokens_max > BK_GIVEN_MAX || options->steps_max == 0) return BLK_INVALID;
+    if (options->tokens_max > TOKENS_MAX || options->steps_max == 0) return BLK_INVALID;
     void *block = NULL;
     bk_arena arena = bk_arena_measure();
     (void)parse_lay(&arena, options, &block);
@@ -263,28 +258,37 @@ static uint64_t version_of(const blk_document *document) {
     return info.version;
 }
 
+// One more change of a command, in the text that the ones before left.
+static void edit_join(TSInputEdit *edit, const blk_change *change) {
+    const uint32_t start = (uint32_t)change->start.byte;
+    const uint32_t end_old = (uint32_t)change->end_old.byte;
+    const uint32_t end_new = (uint32_t)change->end_new.byte;
+    BK_ASSERT(start <= end_old);
+    BK_ASSERT(start <= end_new);
+    if (start < edit->start_byte) edit->start_byte = start;
+    if (end_old > edit->new_end_byte) {
+        edit->old_end_byte += end_old - edit->new_end_byte;
+        edit->new_end_byte = end_old;
+    }
+    edit->new_end_byte = edit->new_end_byte - end_old + end_new;
+}
+
 // The changes of a command are one after the other, each one in the text that the last one left,
 // and nobody has those texts any more. So here they are one that covers all of them.
-static TSInputEdit edit_of(const bk_document *document) {
-    BK_ASSERT(document->changes_count > 0);
-    BK_ASSERT(document->changes != NULL);
-    TSInputEdit edit = {.start_byte = 0};
-    for (uint32_t index = 0; index < document->changes_count; index += 1) {
-        const bk_change *change = &document->changes[index];
-        const uint32_t start = change->start.of[BK_SUM_BYTES];
-        const uint32_t end_old = change->end_old.of[BK_SUM_BYTES];
-        const uint32_t end_new = change->end_new.of[BK_SUM_BYTES];
-        if (index == 0) {
-            edit = (TSInputEdit){
-                .start_byte = start, .old_end_byte = end_old, .new_end_byte = end_new};
-            continue;
+static TSInputEdit edit_of(const blk_document *document) {
+    blk_change changes[CHANGES_READ];
+    const uint32_t count = blk_document_changes_from(document, 0, changes, CHANGES_READ);
+    BK_ASSERT(count > 0);
+    // Nothing changed yet, just where the first one starts.
+    const uint32_t start = (uint32_t)changes[0].start.byte;
+    TSInputEdit edit = {.start_byte = start, .old_end_byte = start, .new_end_byte = start};
+    for (uint32_t index = 0; index < count; index += 1) {
+        const uint32_t place = index % CHANGES_READ;
+        if (index > 0 && place == 0) {
+            const uint32_t same = blk_document_changes_from(document, index, changes, CHANGES_READ);
+            BK_ASSERT(same == count);
         }
-        if (start < edit.start_byte) edit.start_byte = start;
-        if (end_old > edit.new_end_byte) {
-            edit.old_end_byte += end_old - edit.new_end_byte;
-            edit.new_end_byte = end_old;
-        }
-        edit.new_end_byte = edit.new_end_byte - end_old + end_new;
+        edit_join(&edit, &changes[place]);
     }
     return edit;
 }
@@ -314,7 +318,7 @@ void blk_ts_parse_edited(blk_ts_parse *parse, blk_document *document, const blk_
     parse->is_new = true;
     if (!is_next) parse->waiting.is_lost = true;
     if (parse->waiting.is_lost) return; // Nobody reads the edits.
-    TSInputEdit edit = edit_of(bk_api_document_const(document));
+    TSInputEdit edit = edit_of(document);
     if (edit_place(&edit, before, blk_document_text(document))) {
         bk_ts_edits_add(&parse->waiting, &edit);
     } else {
@@ -363,7 +367,7 @@ static uint32_t parse_end(blk_ts_parse *parse, uint32_t answer) {
 }
 
 // The next piece of the parts that may have other colours.
-static uint32_t parse_paint(blk_ts_parse *parse, const bk_reader *text, uint32_t steps) {
+static uint32_t parse_paint(blk_ts_parse *parse, const blk_text *text, uint32_t steps) {
     bk_ts_parse *inside = &parse->inside;
     BK_ASSERT(state_get(parse) == PARSE_PAINTING);
     if (inside->parts_count == 0) return parse_end(parse, BLK_TS_END);
@@ -372,9 +376,10 @@ static uint32_t parse_paint(blk_ts_parse *parse, const bk_reader *text, uint32_t
     bk_ts_part part = *last;
     if (part.end - part.start > PART_BYTES) {
         part.end = part.start + PART_BYTES;
-        while (!bk_reader_is_place(text, part.end)) part.end -= 1; // Three times at most.
+        blk_place place;
+        while (blk_text_place(text, part.end, &place) != BLK_OK) part.end -= 1; // Up to 3 times.
     }
-    const uint32_t text_bytes = bk_reader_end(text).of[BK_SUM_BYTES];
+    const uint32_t text_bytes = (uint32_t)blk_text_end(text).byte;
     const bk_ts_paint_result painted = bk_ts_paint(
         inside, &parse->language->colours, text, part, &parse->room, steps);
     if (painted == TS_PAINT_MORE) return BLK_TS_MORE;
@@ -396,7 +401,7 @@ uint32_t blk_ts_parse_run(blk_ts_parse *parse, uint32_t steps) {
     const parse_state state = state_get(parse);
     if (state == PARSE_IDLE) return BLK_TS_END;
     if (state == PARSE_ANSWERED) return BLK_TS_ANSWER;
-    const bk_reader *text = bk_api_reader(blk_snapshot_text(parse->snapshot));
+    const blk_text *text = blk_snapshot_text(parse->snapshot);
     if (state == PARSE_PAINTING) return parse_paint(parse, text, steps);
     const bk_ts_parse_result result = bk_ts_parse_run(&parse->inside, text, steps);
     if (result == TS_PARSE_GAVE_UP) return parse_end(parse, BLK_TS_FULL);
@@ -413,7 +418,7 @@ blk_result blk_ts_parse_publish(blk_ts_parse *parse, blk_given *given, uint32_t 
         .version = parse->version,
         .start = parse->answer.start,
         .end = parse->answer.end,
-        .tokens = (const blk_given_token *)parse->room.tokens};
+        .tokens = parse->room.tokens};
     const blk_result result = blk_given_set(given, &answer, left_out);
     if (result == BLK_INVALID) { // Too many edits meanwhile. The next one paints everything.
         parse->waiting.is_lost = true;

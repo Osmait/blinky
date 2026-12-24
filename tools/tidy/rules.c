@@ -26,6 +26,19 @@ static const char *const layers[] = {
     "api",
 };
 
+// What each module of `modules/` includes, besides its own files and the headers for the apps. It
+// uses the core as an app does, so what is here is an exception with its reason.
+static const struct {
+    const char *module;
+    const char *header; // Or how it starts.
+} modules_includes[] = {
+    {"lsp", "base/"},
+    {"treesitter", "base/"},
+    {"treesitter", "rules/pattern"}, // For `#match?`. And it reads a text as the core does:
+    {"treesitter", "api/convert.h"},
+    {"treesitter", "names.h"}, // Its own, for the code of others, which does not see the folder.
+};
+
 // What a compiler gives without libc. The second one is only for `src/base/memory.h`.
 static const char *const system_headers[] = {
     "<stdalign.h>",
@@ -34,6 +47,7 @@ static const char *const system_headers[] = {
     "<stddef.h>",
     "<stdint.h>",
 };
+static const char modules_folder[] = "modules/";
 static const char system_header_sanitizer[] = "<sanitizer/";
 
 static const char *const words_banned_in_core[] = {
@@ -114,6 +128,32 @@ static void check_include(tidy_report *report, const tidy_file *file, const char
     tidy_report_add(report, "layer_include", file->path, line_of(file->text, line));
 }
 
+static bool module_may_include(const char *module, size_t length, const char *header) {
+    static const char app[] = "blinky";
+    BK_ASSERT(length > 0);
+    if (strncmp(header, module, length) == 0 && header[length] == '/') return true;
+    if (scan_starts_with(header, "blinky.h\"")) return true;
+    if (scan_starts_with(header, app) && header[strlen(app)] == '_') {
+        const char *own = &header[strlen(app) + 1U];
+        return strncmp(own, module, length) == 0 && scan_starts_with(&own[length], ".h\"");
+    }
+    for (size_t index = 0; index < COUNT(modules_includes); index += 1) {
+        const char *name = modules_includes[index].module;
+        if (strlen(name) != length || strncmp(name, module, length) != 0) continue;
+        if (scan_starts_with(header, modules_includes[index].header)) return true;
+    }
+    return false;
+}
+
+static void check_include_module(tidy_report *report, const tidy_file *file, const char *line) {
+    const char *module = file->path + strlen(modules_folder);
+    const char *quote = memchr(line, '"', scan_line_length(line));
+    BK_ASSERT(scan_starts_with(file->path, modules_folder));
+    if (quote == NULL) return; // Each module has its reasons for a header of the system.
+    if (module_may_include(module, strcspn(module, "/"), quote + 1)) return;
+    tidy_report_add(report, "layer_include", file->path, line_of(file->text, line));
+}
+
 static void check_lines(tidy_report *report, const tidy_file *file) {
     uint32_t number = 1;
     for (const char *line = file->text; line != NULL; line = scan_line_next(line)) {
@@ -122,6 +162,9 @@ static void check_lines(tidy_report *report, const tidy_file *file) {
         }
         const bool include = scan_starts_with(line, "#include");
         if (include && in_core(file->path)) check_include(report, file, line);
+        if (include && scan_starts_with(file->path, modules_folder)) {
+            check_include_module(report, file, line);
+        }
         number += 1;
     }
 }

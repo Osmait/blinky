@@ -89,7 +89,15 @@ static void world_open(world *self, const char *name, const char *text, uint32_t
     static char query[QUERY_BYTES_MAX];
     memset(self, 0, sizeof(*self));
     const blk_allocator allocator = app_allocator(&self->memory);
-    self->document = (blk_document *)app_document(&self->memory, text, TEXT_BYTES_MAX);
+    const blk_document_options document = {.size = sizeof(document),
+        .allocator = allocator,
+        .text = (const uint8_t *)text,
+        .text_bytes = strlen(text),
+        .text_bytes_max = TEXT_BYTES_MAX,
+        .undo_steps_max = 100,
+        .edits_max = 64,
+        .anchors_max = 256};
+    TEST_CHECK(blk_document_create(&document, &self->document) == BLK_OK);
     const bool is_c = strcmp(name, "c") == 0;
     const blk_ts_language_options options = {.size = sizeof(options),
         .query_bytes = query_read(name, query),
@@ -391,7 +399,7 @@ static void colours_are_new(world *self) {
 
 // Many lines after some letters, and its first tree.
 static void world_open_long(world *self, const char *start) {
-    static char text[12000];
+    static char text[3000];
     uint32_t at = text_put(text, 0, start);
     while (at + 100U < sizeof(text)) at = text_put(text, at, "int a = f(\"b\", 'c'); // d\n");
     text[at] = '\0';
@@ -472,6 +480,27 @@ static void several_letters_at_once(void) {
         blk_editor_destroy(editor);
         world_close(&self);
     }
+}
+
+// More than the module reads at a time, and each one moves the ones that come after it.
+static void a_command_of_many_changes(void) {
+    static world self;
+    blk_edit edits[50];
+    world_open_long(&self, "// one\n");
+    for (uint32_t index = 0; index < 50U; index += 1) {
+        const uint64_t start = 100U + (index * 7U);
+        blk_place found;
+        TEST_CHECK(blk_text_place(blk_document_text(self.document), start, &found) == BLK_OK);
+        edits[index] = (blk_edit){.start = start, .end = start + (index % 3U)};
+        if (index % 2U == 1U) continue;
+        edits[index].text = (const uint8_t *)" (\xC3\xA9";
+        edits[index].text_bytes = 4;
+    }
+    world_edit(&self, edits, 50);
+    TEST_CHECK(blk_document_changes(self.document, NULL, 0) > 16U);
+    TEST_CHECK(begin_keeps_tree(&self));
+    colours_are_new(&self);
+    world_close(&self);
 }
 
 // How the lines end when saving is not in the text that tree-sitter sees.
@@ -743,6 +772,7 @@ int main(void) {
         TEST_CASE(a_command_that_nobody_told),
         TEST_CASE(a_text_from_two_commands_before),
         TEST_CASE(several_letters_at_once),
+        TEST_CASE(a_command_of_many_changes),
         TEST_CASE(other_line_ends_change_nothing),
         TEST_CASE(painting_stops),
         TEST_CASE(the_steps_end),

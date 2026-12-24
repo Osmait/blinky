@@ -2,7 +2,7 @@
 // changed. It never sees the document: only a text that does not change, and a list of edits.
 #pragma once
 
-#include "text/reader.h"
+#include "blinky.h"
 #include "treesitter/block.h"
 
 #include <stdbool.h>
@@ -61,7 +61,7 @@ bool bk_ts_parse_must_wait(const bk_ts_parse *parse, uint32_t text_bytes, bool i
 void bk_ts_parse_begin(bk_ts_parse *parse, const bk_ts_edits *edits);
 
 /// Goes on. When it is done, `parts` says where the colours may be different.
-bk_ts_parse_result bk_ts_parse_run(bk_ts_parse *parse, const bk_reader *text, uint32_t steps);
+bk_ts_parse_result bk_ts_parse_run(bk_ts_parse *parse, const blk_text *text, uint32_t steps);
 
 /// Counts one step, and answers whether tree-sitter has to pause before it.
 bool bk_ts_parse_pauses(bk_ts_parse *parse);

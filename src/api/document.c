@@ -190,16 +190,17 @@ blk_result blk_document_redo(blk_document *document, blk_answer *answer) {
     return answer_give(result, &given, answer);
 }
 
-uint32_t blk_document_changes(
-    const blk_document *document, blk_change *changes, uint32_t changes_max) {
+uint32_t blk_document_changes_from(
+    const blk_document *document, uint32_t first, blk_change *changes, uint32_t changes_max) {
     BK_ASSERT(document != NULL);
+    BK_ASSERT(changes != NULL || changes_max == 0);
     const bk_document *inside = bk_api_document_const(document);
     BK_ASSERT(inside->changes_count <= inside->limits.edits_max + 1U);
     const uint32_t count = inside->changes_count;
-    if (changes == NULL) return count;
+    if (first >= count) return count;
     BK_ASSERT(inside->changes != NULL);
-    for (uint32_t index = 0; index < count && index < changes_max; index += 1) {
-        const bk_change *change = &inside->changes[index];
+    for (uint32_t index = 0; index < count - first && index < changes_max; index += 1) {
+        const bk_change *change = &inside->changes[first + index];
         changes[index] = (blk_change){
             .start = bk_api_place(&change->start),
             .end_old = bk_api_place(&change->end_old),
@@ -207,6 +208,12 @@ uint32_t blk_document_changes(
         };
     }
     return count;
+}
+
+uint32_t blk_document_changes(
+    const blk_document *document, blk_change *changes, uint32_t changes_max) {
+    BK_ASSERT(document != NULL);
+    return blk_document_changes_from(document, 0, changes, changes == NULL ? 0 : changes_max);
 }
 
 uint64_t blk_document_changes_since(const blk_document *document) {

@@ -5,6 +5,7 @@
 #include "test.h"
 #include "text/app.h"
 
+#include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
 #include <string.h>
@@ -234,9 +235,34 @@ static void the_largest_text(void) {
     TEST_CHECK(blk_document_create(&options, &document) == BLK_LIMIT_REACHED);
 }
 
+// Some at a time, they are the same as all at once.
+static void changes_come_in_parts(void) {
+    app_memory memory = {.allocations = 0};
+    blk_document *document = document_open(&memory, "three");
+    const blk_edit edits[3] = {{.start = 0, .end = 1, .text = letters("a"), .text_bytes = 1},
+        {.start = 2, .end = 2, .text = letters("bc"), .text_bytes = 2}, {.start = 3, .end = 5}};
+    const blk_command command = {.size = sizeof(command), .edits = edits, .count = 3};
+    TEST_CHECK(blk_document_changes_from(document, 0, NULL, 0) == 0);
+    TEST_CHECK(blk_document_edit(document, &command, NULL) == BLK_OK);
+    blk_change all[4];
+    TEST_CHECK(blk_document_changes(document, all, 4) == 3);
+    for (uint32_t first = 0; first <= 4U; first += 1) {
+        blk_change some[2] = {{.start = {.byte = 99}}, {.start = {.byte = 99}}};
+        TEST_CHECK(blk_document_changes_from(document, first, some, 2) == 3);
+        for (uint32_t index = 0; index < 2U; index += 1) {
+            const bool is_there = first + index < 3U;
+            const uint64_t byte = is_there ? all[first + index].start.byte : 99U;
+            TEST_CHECK(some[index].start.byte == byte);
+            if (is_there) TEST_CHECK(some[index].end_new.byte == all[first + index].end_new.byte);
+        }
+    }
+    TEST_CHECK(blk_document_destroy(document) == BLK_OK);
+}
+
 int main(void) {
     static const test_case cases[] = {
         TEST_CASE(what_an_app_does_all_day),
+        TEST_CASE(changes_come_in_parts),
         TEST_CASE(an_edit_of_several_documents),
         TEST_CASE(a_snapshot_does_not_change),
         TEST_CASE(a_full_document_says_how_much_to_reserve),

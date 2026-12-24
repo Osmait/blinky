@@ -2,8 +2,14 @@
 
 What E7 found is in [0010](../adr/0010-tree-sitter-in-a-block.md). This is a library of its own, `blinky_treesitter`, with its header `include/blinky_treesitter.h`. An app that does not link it pays nothing.
 
-It uses `blinky.h` as any app does: snapshots, the changes of a command, and `blk_given` for what it answers. Of the core
-it takes only the engine of patterns, for `#match?`, so for now it goes with the static library.
+It uses `blinky.h` as any app does: snapshots and their text, the changes of a command, and `blk_given` for what it
+answers. So another parser can do the same from outside. Of the core it takes three things, and `tidy` refuses any other:
+
+- `base`: arenas, assertions, and which letters are letters for the scanners of the grammars.
+- The engine of patterns, `rules/pattern*.h`, for `#match?`.
+- `api/convert.h`, only in `colours.c`: that engine reads the text of a document as the core does.
+
+They are not in `blinky.h`, so for now it goes with the static library.
 
 ## Who has what
 
