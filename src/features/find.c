@@ -17,8 +17,11 @@
 #include <stddef.h>
 #include <stdint.h>
 
-// The same limit as the colours have for a line.
+// The same limit as the colours have for a line, and some more for each byte. A repetition of a
+// choice in a group takes 10 for each letter.
 #define LINE_STEPS_MAX 2000000U
+#define STEPS_PER_BYTE 16U
+#define LOOK_STEPS 65536U
 #define WORD_STEPS 4U // Looking at both ends of a word.
 
 bool bk_find_has_breaks(const uint8_t *source, uint32_t source_bytes) {
@@ -50,6 +53,105 @@ bk_pattern_error bk_find_compile(bk_pattern_workshop *shop, const uint8_t *sourc
     return BK_PATTERN_GOOD;
 }
 
+// Where the text that the pattern sees starts and ends in the document.
+static bk_byte finder_start(const bk_finder *find) {
+    BK_ASSERT(find->run.pieces == &find->reader);
+    return (bk_byte){find->run.pieces_start};
+}
+
+static bk_byte finder_end(const bk_finder *find) {
+    BK_ASSERT(find->run.size <= UINT32_MAX - find->run.pieces_start);
+    return (bk_byte){find->run.pieces_start + find->run.size};
+}
+
+// The line of the document of the letter that has a byte.
+static uint32_t find_line(const bk_finder *find, uint32_t at) {
+    uint32_t byte = finder_start(find).at + at;
+    BK_ASSERT(at <= find->run.size);
+    for (uint32_t step = 0; !bk_reader_is_place(&find->reader, byte); step += 1) {
+        BK_ASSERT(step < BK_UTF8_LETTER_BYTES_MAX);
+        byte -= 1;
+    }
+    return bk_reader_place(&find->reader, (bk_byte){byte}).of[BK_SUM_BREAKS];
+}
+
+// From here on, the steps are of another line.
+static void find_line_start(bk_finder *find) {
+    BK_ASSERT(find->run.start <= find->run.size);
+    BK_ASSERT(find->run.steps >= find->line_steps);
+    find->line_start = find->run.start;
+    find->line_reach = find->run.start;
+    find->line_looks = 0;
+    find->line_steps = find->run.steps;
+    find->is_line_left = false;
+}
+
+// Counts the line where it is, once.
+static uint32_t find_line_left(bk_finder *find) {
+    const uint32_t line = find_line(find, find->run.start);
+    if (find_line(find, find->line_start) != line) find_line_start(find);
+    BK_ASSERT(find->lines_left < UINT32_MAX);
+    if (!find->is_line_left) find->lines_left += 1;
+    find->is_line_left = true;
+    BK_ASSERT(find->lines_left > 0);
+    return line;
+}
+
+// Leaves the line where it is, which takes too long.
+static void find_leave_line(bk_finder *find) {
+    const uint32_t line = find_line_left(find);
+    const uint32_t after = bk_reader_line(&find->reader, (bk_line){line}).end + 1U;
+    BK_ASSERT(after > finder_start(find).at + find->run.start);
+    if (after > finder_end(find).at) {
+        find->has_ended = true;
+        return;
+    }
+    bk_pattern_run_again(&find->run, after - finder_start(find).at);
+    find_line_start(find);
+    BK_ASSERT(!find->has_ended);
+}
+
+// A match from here needs more room than there is, and one from another place may not.
+static void find_leave_place(bk_finder *find) {
+    BK_ASSERT(!find->has_ended);
+    (void)find_line_left(find);
+    if (find->run.start == find->run.size) {
+        find->has_ended = true;
+        return;
+    }
+    const bk_byte place = {finder_start(find).at + find->run.start};
+    const bk_chunk after = bk_reader_chunk_after(&find->reader, place);
+    const uint32_t size_bytes = bk_utf8_letter_bytes(after.text, after.size_bytes);
+    BK_ASSERT(size_bytes > 0);
+    bk_pattern_run_again(&find->run, find->run.start + size_bytes);
+}
+
+// Where it stops to look at the steps of the line, however much work each call has.
+static uint64_t find_look_at(const bk_finder *find) {
+    BK_ASSERT(find->run.steps >= find->line_steps);
+    BK_ASSERT(LINE_STEPS_MAX > LOOK_STEPS);
+    return find->line_steps + (((uint64_t)find->line_looks + 1U) * LOOK_STEPS);
+}
+
+// A line has some steps, and more for each byte that the pattern goes over. So one that only goes
+// on always gets to the end, and one that goes back again and again does not.
+static void find_judge_line(bk_finder *find) {
+    const bk_pattern_run *run = &find->run;
+    const uint32_t reach = run->is_trying && run->at > run->start ? run->at : run->start;
+    if (reach > find->line_reach) find->line_reach = reach;
+    const uint64_t steps = run->steps - find->line_steps;
+    find->line_looks = (uint32_t)(steps / LOOK_STEPS);
+    BK_ASSERT(find->line_reach >= find->line_start);
+    const uint64_t bytes = find->line_reach - find->line_start;
+    if (steps <= LINE_STEPS_MAX + (bytes * STEPS_PER_BYTE)) return;
+    if (find_line(find, find->line_start) == find_line(find, run->start)) {
+        find_leave_line(find);
+    } else {
+        find_line_start(find);
+    }
+    BK_ASSERT(find->has_ended || find->line_looks == 0);
+}
+
 void bk_finder_open(bk_finder *find, const bk_reader *reader, const bk_finder_options *options) {
     BK_ASSERT(options->text_start.at <= options->start.at);
     BK_ASSERT(options->start.at <= options->text_end.at);
@@ -58,61 +160,15 @@ void bk_finder_open(bk_finder *find, const bk_reader *reader, const bk_finder_op
     BK_ASSERT(bk_reader_is_place(reader, options->start.at));
     find->reader = *reader;
     find->ends = options->ends;
-    find->text_start = options->text_start;
-    find->text_end = options->text_end;
     find->has_ended = false;
     find->lines_left = 0;
-    find->line_steps = 0;
     const bk_pattern_text text = {.pieces = &find->reader,
         .pieces_start = options->text_start.at,
         .size_bytes = options->text_end.at - options->text_start.at,
         .from = options->start.at - options->text_start.at};
-    find->line_start = text.from;
     bk_pattern_run_open(&find->run, options->pattern, options->room, &text, find->places);
-}
-
-// The place in the document of the letter that has a byte.
-static bk_byte find_letter(const bk_finder *find, uint32_t at) {
-    uint32_t byte = find->text_start.at + at;
-    BK_ASSERT(byte <= find->text_end.at);
-    for (uint32_t step = 0; !bk_reader_is_place(&find->reader, byte); step += 1) {
-        BK_ASSERT(step < BK_UTF8_LETTER_BYTES_MAX);
-        byte -= 1;
-    }
-    return (bk_byte){byte};
-}
-
-// Leaves the line where it is, which takes too long.
-static void find_leave_line(bk_finder *find) {
-    const bk_byte place = find_letter(find, find->run.start);
-    const uint32_t line = bk_reader_place(&find->reader, place).of[BK_SUM_BREAKS];
-    const uint32_t after = bk_reader_line(&find->reader, (bk_line){line}).end + 1U;
-    BK_ASSERT(after > place.at);
-    BK_ASSERT(find->lines_left < UINT32_MAX);
-    find->lines_left += 1;
-    if (after > find->text_end.at) {
-        find->has_ended = true;
-        return;
-    }
-    const uint32_t from = after - find->text_start.at;
-    bk_pattern_run_again(&find->run, from);
-    find->line_start = from;
-    find->line_steps = find->run.steps;
-}
-
-// It does not know yet. A line that has had all its steps is left behind.
-static void find_judge_line(bk_finder *find) {
-    BK_ASSERT(find->run.steps >= find->line_steps);
-    if (find->run.steps - find->line_steps < LINE_STEPS_MAX) return;
-    const bk_byte start = find_letter(find, find->line_start);
-    const bk_byte place = find_letter(find, find->run.start);
-    const uint32_t line = bk_reader_place(&find->reader, start).of[BK_SUM_BREAKS];
-    if (bk_reader_place(&find->reader, place).of[BK_SUM_BREAKS] == line) {
-        find_leave_line(find);
-        return;
-    }
-    find->line_start = find->run.start;
-    find->line_steps = find->run.steps;
+    find->line_steps = 0;
+    find_line_start(find);
 }
 
 // A line break is the end of a word only outside of a match, as in Monaco.
@@ -127,8 +183,8 @@ static bool point_is_separator(const bk_finder *find, uint32_t point, bool is_in
 static bk_letters find_letters(const bk_finder *find, bk_byte place) {
     const bk_pattern_run *run = &find->run;
     const uint32_t start = run->pieces_start + run->window_first;
-    BK_ASSERT(place.at >= find->text_start.at);
-    BK_ASSERT(place.at <= find->text_end.at);
+    BK_ASSERT(place.at >= finder_start(find).at);
+    BK_ASSERT(place.at <= finder_end(find).at);
     if (run->window_bytes == 0 || place.at < start || place.at - start > run->window_bytes) {
         return bk_letters_open(&find->reader, place);
     }
@@ -144,7 +200,7 @@ static bool match_is_word(const bk_finder *find, const bk_match *match) {
     const bool is_empty = match->start.at == match->end.at;
     uint32_t point = 0;
     BK_ASSERT(match->start.at <= match->end.at);
-    if (match->start.at > find->text_start.at) {
+    if (match->start.at > finder_start(find).at) {
         bk_letters letters = find_letters(find, match->start);
         bk_letters inside = letters;
         bool is_edge = bk_letters_back(&letters, &point) && point_is_separator(find, point, false);
@@ -153,7 +209,7 @@ static bool match_is_word(const bk_finder *find, const bk_match *match) {
         }
         if (!is_edge) return false;
     }
-    if (match->end.at == find->text_end.at) return true;
+    if (match->end.at == finder_end(find).at) return true;
     bk_letters letters = find_letters(find, match->end);
     bk_letters inside = letters;
     if (bk_letters_next(&letters, &point) && point_is_separator(find, point, false)) return true;
@@ -164,8 +220,8 @@ static bool match_is_word(const bk_finder *find, const bk_match *match) {
 // Gets ready to look for the one after a match.
 static void find_pass(bk_finder *find, const bk_match *match) {
     BK_ASSERT(!find->has_ended);
-    BK_ASSERT(match->end.at <= find->text_end.at);
-    if (match->end.at == find->text_end.at) {
+    BK_ASSERT(match->end.at <= finder_end(find).at);
+    if (match->end.at == finder_end(find).at) {
         find->has_ended = true;
         return;
     }
@@ -177,7 +233,7 @@ static void find_pass(bk_finder *find, const bk_match *match) {
     if (ends_line || match->start.at == match->end.at) {
         from += bk_utf8_letter_bytes(after.text, after.size_bytes);
     }
-    bk_pattern_run_again(&find->run, from - find->text_start.at);
+    bk_pattern_run_again(&find->run, from - finder_start(find).at);
 }
 
 bool bk_finder_group(const bk_finder *find, uint32_t group, bk_match *match) {
@@ -187,7 +243,7 @@ bool bk_finder_group(const bk_finder *find, uint32_t group, bk_match *match) {
     const uint32_t start = find->places[at];
     const uint32_t end = find->places[at + 1U];
     if (start == BK_PLACE_NONE || end == BK_PLACE_NONE) return false;
-    const uint32_t text_start = find->text_start.at;
+    const uint32_t text_start = finder_start(find).at;
     *match = (bk_match){.start = {text_start + start}, .end = {text_start + end}};
     return true;
 }
@@ -197,15 +253,20 @@ bk_search_state bk_finder_next(bk_finder *find, uint32_t work_steps, bk_match *m
     BK_ASSERT(match != NULL);
     const uint64_t steps_max = find->run.steps + work_steps;
     while (!find->has_ended) {
+        // It is the same place for any work, also after a match.
+        const uint64_t look_at = find_look_at(find);
+        if (find->run.steps >= look_at) {
+            find_judge_line(find);
+            continue;
+        }
         if (find->run.steps >= steps_max) return BK_SEARCH_MORE;
-        const bk_match_result result = bk_pattern_run_go(&find->run, steps_max - find->run.steps);
+        const uint64_t goal = steps_max < look_at ? steps_max : look_at;
+        const bk_match_result result = bk_pattern_run_go(&find->run, goal - find->run.steps);
         if (result == BK_MATCH_NONE) {
             find->has_ended = true;
-        } else if (result == BK_MATCH_MORE) {
-            find_judge_line(find);
         } else if (result == BK_MATCH_GAVE_UP) {
-            find_leave_line(find);
-        } else {
+            find_leave_place(find);
+        } else if (result == BK_MATCH_FOUND) {
             const bool is_there = bk_finder_group(find, 0, match);
             BK_ASSERT(is_there);
             find_pass(find, match);

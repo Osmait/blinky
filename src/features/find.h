@@ -35,15 +35,17 @@ typedef struct bk_finder_options {
 
 typedef struct bk_finder {
     bk_reader reader; // Valid as long as the text does not change. With a snapshot, until it goes.
-    const bk_word_ends *ends; // These three are of the options.
-    bk_byte text_start;
-    bk_byte text_end;
-    bool has_ended;
+    const bk_word_ends *ends; // The one of the options.
     bk_pattern_run run;
     uint32_t places[2U * BK_PATTERN_GROUPS_MAX];
-    uint32_t lines_left; // The pattern took too long in them, so they may have more matches.
-    uint32_t line_start; // Where it was when it started to count.
-    uint64_t line_steps;
+    uint32_t
+        lines_left; // They may have more matches: the pattern takes too long, or too much room.
+    uint32_t line_start; // Where it was when it started to count the steps of a line.
+    uint32_t line_reach; // The furthest place where it has been seen since then.
+    uint32_t line_looks; // How many times it has looked at the steps since then.
+    uint64_t line_steps; // The steps that it had.
+    bool is_line_left;   // The line is already in `lines_left`.
+    bool has_ended;
 } bk_finder;
 
 _Static_assert(sizeof(bk_finder) < 512, "docs/budgets/find.md");

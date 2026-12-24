@@ -1941,13 +1941,14 @@ uint32_t blk_finding_step(blk_finding *finding, uint32_t work);
 #define BLK_PATTERN_TOO_LARGE 3U // It has no room.
 
 typedef struct blk_finding_state {
-    uint32_t size;       // sizeof(blk_finding_state)
-    uint32_t flags;      // BLK_FINDING_IS_CUT and the ones after it.
-    uint32_t count;      // Matches.
-    uint32_t at;         // The number of the one where the cursor is, from one. Zero is none.
-    uint32_t pattern;    // BLK_PATTERN_...
-    uint32_t lines_left; // Lines without an answer, because the pattern takes too long there.
-    uint32_t left_out;   // Matches that did not fit when all were selected.
+    uint32_t size;    // sizeof(blk_finding_state)
+    uint32_t flags;   // BLK_FINDING_IS_CUT and the ones after it.
+    uint32_t count;   // Matches.
+    uint32_t at;      // The number of the one where the cursor is, from one. Zero is none.
+    uint32_t pattern; // BLK_PATTERN_...
+    // Lines that may have more matches: the pattern takes too long there, or needs too much room.
+    uint32_t lines_left;
+    uint32_t left_out; // Matches that did not fit when all were selected.
     // How the last command ended. BLK_BUSY if somebody edited before it did. BLK_LIMIT_REACHED if
     // something had no room: replacing all is all or nothing, so the text is as it was, and
     // `missing_bytes` says how much to reserve, or zero if that does not help: the texts do not fit

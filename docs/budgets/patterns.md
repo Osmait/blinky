@@ -40,6 +40,16 @@ Trying a pattern goes back over the ways that it left open, and that can take fo
 2. **There is a number of steps for all of a line.** When it ends, the answer is that it gave up, and whoever asked decides.
    It is the only promise (D17).
 
+How many steps something takes does not depend on how many each call had: it stops, and goes on, exactly where it was.
+
+**The ways have a limit too**, 65,536 with the usual options, and then it also gives up. So as few as possible are left open:
+
+- A choice looks at the letter that comes before it leaves its other option open. In `(.|\n)*?` or `([^"\\]|\\.)*` there is
+  only one that can go on, so they take no room, however long the match is.
+- What a group or a repetition changes is only kept if there is somewhere to go back to, and once after each open way.
+
+What still fills them is a repetition whose options take the same letters, as `(?:\w|[a-z])*`, over 65,536 letters.
+
 ## How it is checked
 
 - What V8 answers, recorded for each pattern of the grammars and the language files, over lines of code and random text.

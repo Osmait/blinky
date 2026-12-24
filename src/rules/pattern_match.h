@@ -67,10 +67,10 @@ typedef struct bk_pattern_run {
     uint32_t op;
     uint32_t at;
     uint32_t ways_count;
+    uint32_t ways_open;   // Up to the last way where it can go on. After it, only what to put back.
     uint32_t look;        // The way of the lookahead where it is, or `BK_PLACE_NONE`.
     uint32_t needle_at;   // The pair of the hint, or up to where there is none.
     uint32_t first_end;   // Of the first repetition, or where it tries to match.
-    uint32_t run_op;      // Of that repetition.
     uint32_t marks_start; // The marks are for the places from here on, so many.
     uint32_t marks_size;
     uint32_t turn_at; // A repetition of one set that is not complete.
@@ -99,7 +99,8 @@ void bk_pattern_run_open(bk_pattern_run *run, const bk_pattern *pattern, bk_patt
 void bk_pattern_run_again(bk_pattern_run *run, uint32_t from);
 
 /// Goes on for so many steps more or less, at least one. After any answer but `BK_MATCH_MORE` it
-/// has ended.
+/// has ended. How many steps a match takes, and where it stops with a limit, do not depend on how
+/// many each call had.
 bk_match_result bk_pattern_run_go(bk_pattern_run *run, uint64_t steps);
 
 // Whether `\w` has that byte.

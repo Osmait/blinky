@@ -98,6 +98,10 @@ Versions 0.x may break the API. Each one says how to move to it.
   text, so an app that gave a megabyte has to give less. Finding whole words is four times as fast.
 - `BLK_FINDING_IS_CUT` says that there are more than 19,999 matches also with the usual limits. `lines_left` is of the last
   time that the box went over the text, and opening a box forgets the numbers of the one before.
+- A pattern finds all its matches in a line of any size: the limit of steps grows with the line, and is the same for any
+  `work`. In a line of 16 MB, `(\w+)":\d{6}` found 72 of 430.
+- `/\*(.|\n)*?\*/` and `"([^"\\]|\\.)*"` find matches of any size, and not up to 12 KB. A match that needs too much room
+  does not hide the ones after it in its line.
 
 ## 0.8: language servers
 

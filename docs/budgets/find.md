@@ -42,8 +42,15 @@ without that.
    that it took. So `\w+$` reads each word once. It is not so if the pattern compared something with a group.
 
 A call has a limit of work, as in `search.md`. **The engine can stop in the middle of a match and go on in the next call**,
-because everything that it knows is in its room. So a hostile pattern takes many calls and none of them is long. After a
-limit of steps in one line, that line is left without its matches and a counter says it, as with the colours.
+because everything that it knows is in its room. So a hostile pattern takes many calls and none of them is long.
+
+**A line has two million steps, and 16 more for each byte that the pattern goes over.** After them the rest of the line is left
+without its matches, and a counter says it. A pattern that only goes on takes at most some 10 steps for each letter, so it
+gets to the end of any line. They are looked at each 65,536 steps, and not when a call ends, so the answer is the same for
+any work.
+
+**When there is no room for more ways** (`patterns.md`), the search goes on from the next letter, and the line is counted
+too: there may be a match there that nobody saw.
 
 ## Goals
 

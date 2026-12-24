@@ -1,5 +1,6 @@
 #include "features/find.h"
 
+#include "base/result.h"
 #include "base/units.h"
 #include "features/find_model.h"
 #include "rules/pattern.h"
@@ -8,6 +9,9 @@
 #include "rules/pieces.h"
 #include "rules/workshop.h"
 #include "test.h"
+#include "text/app.h"
+#include "text/document.h"
+#include "text/reader.h"
 #include "text/search.h"
 
 #include <stdbool.h>
@@ -147,6 +151,129 @@ static void a_line_that_takes_too_long_is_left(void) {
     // No call does much more than what it was asked for.
     // Each one of the two lines has its own limit.
     TEST_CHECK(self->calls > 390);
+}
+
+typedef struct tally {
+    uint32_t count;
+    uint32_t last; // Where the last one ends.
+    uint32_t lines_left;
+    uint64_t steps;
+} tally;
+
+// Counts the matches of a text of any size.
+static tally count_all(const char *source, const char *text, uint32_t work) {
+    static bk_finder find;
+    workshop *shop = workshop_open();
+    const uint32_t size = (uint32_t)strlen(text);
+    bk_pattern pattern;
+    TEST_CHECK(bk_find_compile(&shop->shop, (const uint8_t *)source, (uint32_t)strlen(source),
+                   false, &pattern) == BK_PATTERN_GOOD);
+    app_memory memory = {.allocations = 0};
+    bk_document *document = app_document(&memory, text, size);
+    const bk_reader reader = bk_document_reader(document);
+    const bk_finder_options options = {
+        .pattern = &pattern, .room = &shop->room, .text_end = {size}};
+    bk_finder_open(&find, &reader, &options);
+    tally self = {.count = 0};
+    bk_search_state state = BK_SEARCH_MORE;
+    while (state != BK_SEARCH_END) {
+        bk_match match = {.end = {0}};
+        state = bk_finder_next(&find, work, &match);
+        if (state != BK_SEARCH_FOUND) continue;
+        self.count += 1;
+        self.last = match.end.at;
+    }
+    self.lines_left = find.lines_left;
+    self.steps = find.run.steps;
+    TEST_CHECK(bk_document_destroy(document) == BK_OK);
+    return self;
+}
+
+// A line that goes over its limit in the middle has the same matches however it is cut (#89).
+static void the_work_of_a_call_does_not_change_the_answer(void) {
+    const char *pattern = "(a?)(?:a+)+(?:a+)+\\1[g-z]";
+    const char *text = "aax aaaax aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaac aax\naax x";
+    const tally all = count_all(pattern, text, 1000000);
+    TEST_CHECK(all.count == 3);
+    TEST_CHECK(all.lines_left == 1);
+    for (uint32_t work = 1; work <= 1000; work *= 1000) {
+        const tally part = count_all(pattern, text, work);
+        TEST_CHECK(part.count == all.count);
+        TEST_CHECK(part.last == all.last);
+        TEST_CHECK(part.lines_left == all.lines_left);
+        TEST_CHECK(part.steps == all.steps);
+    }
+}
+
+#define LONG_BYTES (3U << 20U)
+
+// One object of each thousand has what the patterns look for.
+static uint32_t json_write(char *text) {
+    static const char *const objects[] = {"{\"name\":\"value here\",\"other_key\":true},",
+        "{\"name\":\"value here\",\"number1\":123456},"};
+    uint32_t count = 0;
+    size_t size = 0;
+    for (uint32_t index = 0; size + 64U < LONG_BYTES; index += 1) {
+        const bool is_there = index % 1000U == 500U;
+        const size_t more = strlen(objects[is_there ? 1 : 0]);
+        memcpy(&text[size], objects[is_there ? 1 : 0], more);
+        size += more;
+        count += is_there ? 1U : 0U;
+    }
+    text[size] = 0;
+    return count;
+}
+
+// The limit of a line grows with it, so a pattern that only goes on gets to its end (#89).
+static void a_long_line_has_all_its_matches(void) {
+    static const char *const patterns[] = {
+        "\\w+\\d\"", "[a-z]+[0-9]", "(\\w+)\":\\d{6}", "\"(\\w+)\":\\d{6}"};
+    static char text[LONG_BYTES];
+    const uint32_t count = json_write(text);
+    for (uint32_t index = 0; index < sizeof(patterns) / sizeof(patterns[0]); index += 1) {
+        const tally all = count_all(patterns[index], text, 10000);
+        TEST_CHECK(all.count == count);
+        TEST_CHECK(all.lines_left == 0);
+    }
+}
+
+// A repetition of a choice takes no room if only one of its options can go on (#91).
+static void a_match_may_be_very_long(void) {
+    static const char *const patterns[] = {"/\\*(.|\\n)*?\\*/", "/\\*(.|\\n)*\\*/",
+        "/\\*(?:.|\\n)*?\\*/", "/([^/\\\\]|\\\\.)*/", "/(?:[^/\\\\]|\\\\.)*/"};
+    static char text[(1U << 20U) + 5U];
+    uint32_t size = sizeof(text) - 1U;
+    for (uint32_t index = 0; index < sizeof(patterns) / sizeof(patterns[0]); index += 1) {
+        // The last ones do not say that they go over lines.
+        const char blank = index < 3 ? '\n' : ' ';
+        for (uint32_t at = 0; at < size; at += 1) {
+            text[at] = at % 61U == 60U ? blank : 'a';
+        }
+        text[size] = 0;
+        text[0] = '/';
+        text[1] = '*';
+        text[size - 2U] = '*';
+        text[size - 1U] = '/';
+        const tally all = count_all(patterns[index], text, 65536);
+        TEST_CHECK(all.count == 1);
+        TEST_CHECK(all.last == size);
+        TEST_CHECK(all.lines_left == 0);
+        size = sizeof(text) / 8U; // One of a megabyte is enough.
+    }
+}
+
+// What comes after a match that needs too much room is found (#91).
+static void only_the_place_is_left_without_room(void) {
+    static char text[300001];
+    memset(text, 'a', sizeof(text));
+    static const char end[] = "\", \"b\", \"c\"\n\"d\"";
+    text[0] = '"';
+    memcpy(&text[sizeof(text) - sizeof(end)], end, sizeof(end));
+    // Both options take the same letters, so each one leaves a way open.
+    const tally all = count_all("\"(?:\\w|[a-z])*\"", text, 65536);
+    TEST_CHECK(all.count == 3);
+    TEST_CHECK(all.last == sizeof(text) - 1U);
+    TEST_CHECK(all.lines_left == 1);
 }
 
 static void a_repetition_gives_back_what_it_has_to(void) {
@@ -298,6 +425,10 @@ int main(void) {
         TEST_CASE(whole_words),
         TEST_CASE(the_groups_of_the_last_match),
         TEST_CASE(a_line_that_takes_too_long_is_left),
+        TEST_CASE(the_work_of_a_call_does_not_change_the_answer),
+        TEST_CASE(a_long_line_has_all_its_matches),
+        TEST_CASE(a_match_may_be_very_long),
+        TEST_CASE(only_the_place_is_left_without_room),
         TEST_CASE(a_repetition_gives_back_what_it_has_to),
         TEST_CASE(a_long_repetition_is_not_tried_from_each_letter),
         TEST_CASE(how_a_pattern_is_read),

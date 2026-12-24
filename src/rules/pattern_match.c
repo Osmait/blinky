@@ -24,6 +24,9 @@
 #define WAY_RUN 3U   // A run that can give one letter back, or take one more.
 #define WAY_LOOK 4U  // Where a lookahead started. `more` is the one that it is in.
 #define OP_MASK ((1U << WAY_SHIFT) - 1U)
+// Between two ways to go on there is little to put back. With more, it is not looked at.
+#define KEPT_NEAR 8U
+#define OPS_AHEAD 4U
 
 // A match this long is being slow, and then the marks are worth it.
 #define STEPS_BEFORE_MARKS 256U
@@ -208,6 +211,48 @@ static inline bool way_push(matcher *self, uint32_t kind, uint32_t op, uint32_t 
     return true;
 }
 
+// A way where it can go on later.
+static inline bool way_open(matcher *self, uint32_t kind, uint32_t op, uint32_t at, uint32_t more) {
+    BK_ASSERT(kind != WAY_GROUP);
+    BK_ASSERT(kind != WAY_LOOP);
+    if (!way_push(self, kind, op, at, more)) return false;
+    self->ways_open = self->ways_count;
+    return true;
+}
+
+static inline bool way_is_kept(const bk_pattern_way *way) {
+    const uint32_t kind = way->op >> WAY_SHIFT;
+    BK_ASSERT(kind <= WAY_LOOK);
+    BK_ASSERT(WAY_GROUP + 1U == WAY_LOOP);
+    return kind == WAY_GROUP || kind == WAY_LOOP;
+}
+
+// Something is going to change, and going back puts it as it was. That is only so if there is
+// somewhere to go back to, and once after it: so a repetition of a group that never leaves a way
+// open takes no room, however long it is.
+static inline bool way_keep(matcher *self, uint32_t kind, uint32_t index, uint32_t value) {
+    const uint32_t op = (kind << WAY_SHIFT) | index;
+    BK_ASSERT(self->ways_open <= self->ways_count);
+    BK_ASSERT(kind == WAY_GROUP || kind == WAY_LOOP);
+    if (self->ways_open == 0) return true;
+    for (uint32_t way = self->ways_open; way < self->ways_count; way += 1) {
+        if (self->room->ways[way].op == op) return true;
+    }
+    return way_push(self, kind, index, value, 0);
+}
+
+// Finds the last way that is open again. If it is far, it is as if there were one here.
+static inline void ways_settle(matcher *self) {
+    uint32_t open = self->ways_count;
+    BK_ASSERT(open <= self->room->ways_max);
+    for (uint32_t step = 0; step < KEPT_NEAR && open > 0; step += 1) {
+        if (!way_is_kept(&self->room->ways[open - 1U])) break;
+        open -= 1;
+    }
+    self->ways_open = open;
+    BK_ASSERT(self->ways_open <= self->ways_count);
+}
+
 // From now on, no step is tried twice in the same place. It is not possible if what happens later
 // depends on more than the place. There is one bit for each step and place, from the start of the
 // match as far as there is room.
@@ -328,10 +373,10 @@ static inline bool step_run(matcher *self, const bk_pattern_op *op) {
         self->turn_count = count;
         return true;
     }
-    if (self->op == self->run_op) self->first_end = at;
+    if (self->pattern->has_hint && self->op == self->pattern->hint.run) self->first_end = at;
     if (count < least) return false;
     const bool is_all = at == least_at || op->kind == BK_OP_RUN_ALL;
-    if (!is_all && !way_push(self, WAY_RUN, self->op, at, least_at)) return false;
+    if (!is_all && !way_open(self, WAY_RUN, self->op, at, least_at)) return false;
     if (!mark_is_new(self, self->op, at)) return false;
     BK_ASSERT(at <= self->size);
     self->at = at;
@@ -351,8 +396,31 @@ static bool step_run_lazy(matcher *self, const bk_pattern_op *op) {
     }
     BK_ASSERT(self->at <= self->size);
     const uint32_t more = most == BK_PATTERN_NO_LIMIT ? UINT32_MAX : most - least;
-    if (more > 0 && !way_push(self, WAY_RUN, self->op, self->at, more)) return false;
+    if (more > 0 && !way_open(self, WAY_RUN, self->op, self->at, more)) return false;
     self->op += 1;
+    return true;
+}
+
+// Whether something may match from an op on, by the letter at the place. If it says yes, nobody
+// knows yet.
+static inline bool op_may_go(matcher *self, uint32_t index) {
+    const bk_pattern_op *op = &self->pattern->ops[index];
+    for (uint32_t step = 0; step < OPS_AHEAD; step += 1) {
+        if (op->kind == BK_OP_JUMP) {
+            op = &self->pattern->ops[op->to];
+        } else if (op->kind == BK_OP_SAVE || op->kind == BK_OP_CLEAR) {
+            op += 1;
+        } else {
+            break;
+        }
+    }
+    BK_ASSERT(op < self->pattern->ops + self->pattern->ops_count);
+    BK_ASSERT(self->at <= self->size);
+    if (op->is_back) return true;
+    if (op->kind == BK_OP_BYTE) {
+        return self->at < self->size && *text_at(self, self->at) == op->value;
+    }
+    if (op->kind == BK_OP_SET) return set_step(self, &self->pattern->sets[op->value], self->at) > 0;
     return true;
 }
 
@@ -366,15 +434,22 @@ static inline bool step_split(matcher *self, const bk_pattern_op *op) {
     }
     if (!mark_is_new(self, self->op, self->at)) return false;
     const bool is_later = op->kind == BK_OP_SPLIT_LATER;
-    const uint32_t next = self->op + 1U;
-    self->op = is_later ? op->to : next;
-    return way_push(self, WAY_OPEN, is_later ? next : op->to, self->at, 0);
+    const uint32_t first = is_later ? op->to : self->op + 1U;
+    const uint32_t second = is_later ? self->op + 1U : op->to;
+    // A way that ends at its first letter is not left open. In most repetitions of a choice there
+    // is only one that does not.
+    if (!op_may_go(self, first)) {
+        self->op = second;
+        return true;
+    }
+    self->op = first;
+    return !op_may_go(self, second) || way_open(self, WAY_OPEN, second, self->at, 0);
 }
 
 static inline bool step_save(matcher *self, const bk_pattern_op *op) {
     BK_ASSERT(self->at <= self->size);
     BK_ASSERT(op->value < 2U * BK_PATTERN_GROUPS_MAX);
-    if (!way_push(self, WAY_GROUP, op->value, self->places[op->value], 0)) return false;
+    if (!way_keep(self, WAY_GROUP, op->value, self->places[op->value])) return false;
     self->places[op->value] = self->at;
     self->op += 1;
     return true;
@@ -386,7 +461,7 @@ static bool step_clear(matcher *self, const bk_pattern_op *op) {
     BK_ASSERT(op->to > 0);
     for (uint32_t index = 2U * op->value; index < end; index += 1) {
         if (self->places[index] == BK_PLACE_NONE) continue;
-        if (!way_push(self, WAY_GROUP, index, self->places[index], 0)) return false;
+        if (!way_keep(self, WAY_GROUP, index, self->places[index])) return false;
         self->places[index] = BK_PLACE_NONE;
     }
     self->op += 1;
@@ -529,7 +604,7 @@ static bool step_loop(matcher *self, const bk_pattern_op *op) {
     self->op += 1;
     if (op->kind == BK_OP_LOOP_OUT) return *start != self->at;
     BK_ASSERT(op->kind == BK_OP_LOOP_IN);
-    if (!way_push(self, WAY_LOOP, op->value, *start, 0)) return false;
+    if (!way_keep(self, WAY_LOOP, op->value, *start)) return false;
     *start = self->at;
     return true;
 }
@@ -542,7 +617,7 @@ static bool step_look(matcher *self, const bk_pattern_op *op) {
     const uint32_t outer = self->look;
     self->look = self->ways_count;
     self->op += 1;
-    return way_push(self, WAY_LOOK, self->op - 1U, self->at, outer);
+    return way_open(self, WAY_LOOK, self->op - 1U, self->at, outer);
 }
 
 // What is inside matched.
@@ -564,13 +639,13 @@ static bool step_look_end(matcher *self) {
     }
     // It is not tried again, but if what comes later fails, its groups go back.
     for (uint32_t index = self->look + 1U; index < self->ways_count; index += 1) {
-        const uint32_t kind = ways[index].op >> WAY_SHIFT;
-        if (kind != WAY_GROUP && kind != WAY_LOOP) continue;
+        if (!way_is_kept(&ways[index])) continue;
         ways[kept] = ways[index];
         kept += 1;
     }
     BK_ASSERT(kept < self->ways_count);
     self->ways_count = kept;
+    ways_settle(self);
     self->look = start.more;
     self->at = start.at;
     self->op = op->to;
@@ -579,7 +654,8 @@ static bool step_look_end(matcher *self) {
 
 // Going back -------------------------------------------------------------------------------------
 
-// A run gives one letter back, or a lazy one takes one more. False if it cannot.
+// A run gives one letter back, or a lazy one takes one more. False if it cannot, or if it has no
+// steps left, and then the way is still there.
 static bool back_run(matcher *self, bk_pattern_way *way) {
     const uint32_t index = way->op & OP_MASK;
     const bk_pattern_op *op = &self->pattern->ops[index];
@@ -589,13 +665,15 @@ static bool back_run(matcher *self, bk_pattern_way *way) {
     if (op->kind == BK_OP_RUN) {
         BK_ASSERT(at != way->more);
         const bool is_known = next->kind == BK_OP_BYTE && !next->is_back && !op->is_back;
+        bool is_there = false;
         do {
             at = op->is_back ? at + letter_bytes(*text_at(self, at)) : letter_before(self, at);
             self->steps += 1;
             // What comes next says at once where it makes no sense to go on.
-        } while (is_known && at != way->more && self->steps <= self->steps_max &&
-                 *text_at(self, at) != next->value);
+            is_there = !is_known || at == way->more || *text_at(self, at) == next->value;
+        } while (!is_there && self->steps < self->steps_max);
         way->at = at;
+        if (!is_there) return false;
         if (at == way->more) self->ways_count -= 1;
     } else {
         const uint32_t size = set_step_to(self, &self->pattern->sets[op->value], at, op->is_back);
@@ -617,19 +695,21 @@ static bool back_run(matcher *self, bk_pattern_way *way) {
 // Goes to the last way that was left open. False if there is none, or if it has no steps left and
 // there still are some.
 static bool step_back(matcher *self) {
-    while (self->ways_count > 0 && self->steps <= self->steps_max) {
+    while (self->ways_count > 0 && self->steps < self->steps_max) {
         bk_pattern_way *way = &self->room->ways[self->ways_count - 1U];
         const uint32_t kind = way->op >> WAY_SHIFT;
         const uint32_t index = way->op & OP_MASK;
         BK_ASSERT(kind <= WAY_LOOK);
         if (kind == WAY_RUN) {
-            if (back_run(self, way)) return true;
-            continue;
+            if (!back_run(self, way)) continue;
+            ways_settle(self);
+            return true;
         }
         self->ways_count -= 1;
         if (kind == WAY_OPEN) {
             self->op = index;
             self->at = way->at;
+            ways_settle(self);
             return true;
         }
         if (kind == WAY_LOOK) {
@@ -639,6 +719,7 @@ static bool step_back(matcher *self) {
             if (op->kind == BK_OP_LOOK) continue;
             self->at = way->at;
             self->op = op->to;
+            ways_settle(self);
             return true;
         }
         way_undo(self, way);
@@ -696,9 +777,9 @@ static bk_match_result matcher_try(matcher *self) {
             if (!step_back(self)) return self->ways_count > 0 ? BK_MATCH_MORE : BK_MATCH_NONE;
             self->is_failing = false;
         }
+        if (self->steps >= self->steps_max) return BK_MATCH_MORE;
         const bk_pattern_op *op = &ops[self->op];
         self->steps += 1;
-        if (self->steps > self->steps_max) return BK_MATCH_MORE;
         if (op->kind == BK_OP_END) break;
         if (op->kind == BK_OP_JUMP) {
             self->op = op->to;
@@ -846,6 +927,7 @@ static void matcher_start(matcher *self) {
     self->op = 0;
     self->at = self->start;
     self->ways_count = 0;
+    self->ways_open = 0;
     self->look = BK_PLACE_NONE;
     self->is_trying = true;
     self->is_failing = false;
@@ -878,7 +960,6 @@ void bk_pattern_run_open(bk_pattern_run *run, const bk_pattern *pattern, bk_patt
         .start = text->from,
         .is_anchored = text->is_anchored,
         .can_mark = !pattern->has_references && pattern->loops == 0,
-        .run_op = pattern->has_hint ? pattern->hint.run : BK_PATTERN_NO_OP,
     };
     marks_forget(run);
 }
@@ -896,7 +977,7 @@ bk_match_result bk_pattern_run_go(bk_pattern_run *run, uint64_t steps) {
     BK_ASSERT(steps > 0);
     BK_ASSERT(run->steps <= UINT64_MAX - steps);
     run->steps_max = run->steps + steps;
-    while (run->steps <= run->steps_max) {
+    while (run->steps < run->steps_max) {
         if (!run->is_trying) {
             const scan_result scanned = matcher_scan(run);
             if (scanned == SCAN_END) return BK_MATCH_NONE;
