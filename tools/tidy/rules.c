@@ -384,10 +384,23 @@ void tidy_dependency_check(tidy_report *report, const char *path, const char *in
     if (strstr(inventory, row) == NULL) tidy_report_add(report, "dependency_unlisted", path, 0);
 }
 
+// Only JavaScript has places of its own: reading Monaco needs it, and so does the package for the
+// web, with its example and its tests (ADR 0015).
+static bool script_is_allowed(const char *path) {
+    static const char *const folders[] = {"web/", "examples/web/", "tests/web/"};
+    BK_ASSERT(path != NULL);
+    if (scan_starts_with(path, "oracle/")) return true;
+    const bool is_web = scan_ends_with(path, ".js") || scan_ends_with(path, ".mjs") ||
+                        scan_ends_with(path, ".d.ts");
+    for (size_t index = 0; index < COUNT(folders) && is_web; index += 1) {
+        if (scan_starts_with(path, folders[index])) return true;
+    }
+    return false;
+}
+
 static void check_script(tidy_report *report, const char *path) {
     static const char *const endings[] = {".js", ".mjs", ".pl", ".py", ".sh", ".ts"};
-    // Reading Monaco needs JavaScript, and that is the only exception.
-    if (scan_starts_with(path, "oracle/")) return;
+    if (script_is_allowed(path)) return;
     for (size_t index = 0; index < COUNT(endings); index += 1) {
         if (scan_ends_with(path, endings[index])) {
             tidy_report_add(report, "script_language", path, 0);

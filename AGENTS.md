@@ -22,6 +22,8 @@ For people and for coding agents alike. `PLAN.md` says what is built and why. Se
 - A layer includes only the ones below. `docs/ARCHITECTURE.md` has the list.
 - `experiments/` is the `phase-0` branch. Its code is thrown away: read it, do not copy it.
 - A new dependency needs the approval of the owner first.
+- No scripts: tools are in C and the build is in CMake. JavaScript is only in `oracle/`, `web/`, `examples/web/` and
+  `tests/web/`. `docs/adr/0015-javascript-for-the-web.md` says why.
 - Everything in the repository is written in English.
 - Commit or publish only when asked.
 
@@ -34,6 +36,8 @@ For people and for coding agents alike. `PLAN.md` says what is built and why. Se
 | `tests/samples/` | Code that breaks a rule on purpose. Each one must be rejected |
 | `tools/tidy/` | The rules of this repository that no compiler checks |
 | `tools/unicode/` | Writes `src/base/unicode_tables.h` from `data/unicode/`, with the target `unicode_tables` |
+| `web/` | The package for the web: a layer in C over `blinky.h`, and its JavaScript |
+| `docs/guide/` | For who uses Blinky. The code of each page is compiled and run by a test |
 | `cmake/` | Warnings, checks, and the list of everything that CI runs |
 
 ## Commands
@@ -45,4 +49,4 @@ For people and for coding agents alike. `PLAN.md` says what is built and why. Se
 | `cmake -P cmake/ci.cmake` | Every preset, the same as GitHub | Less than a minute |
 | `cmake --workflow --preset fuzz` | Ten seconds of each fuzzer | |
 
-The other presets are `gcc`, `gcc32`, `msan`, `tsan` and `wasm`. `docs/STYLE.md` says what each one catches.
+The other presets are `gcc`, `gcc32`, `msan`, `tsan`, `wasm` and `wasm-fast`. `docs/STYLE.md` says what each one catches.

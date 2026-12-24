@@ -93,7 +93,7 @@ static void folder_check(
 static uint32_t repository_check(void) {
     static const char *const roots[] = {".github", "cmake", "src", "tests", "tools"};
     static const char *const roots_optional[] = {
-        "bench", "examples", "include", "modules", "oracle", "third_party"};
+        "bench", "examples", "include", "modules", "oracle", "third_party", "web"};
     static repository whole;
     static const char *const files[] = {"CMakeLists.txt", "build.zig.zon"};
     static folder_stack stack;
@@ -101,7 +101,7 @@ static uint32_t repository_check(void) {
     const size_t length = file_read("CMakeLists.txt", whole.build, sizeof(whole.build));
     size_t end = length;
     static const char *const parts[] = {"cmake/developer.cmake", "cmake/lsp.cmake",
-        "cmake/lsp_library.cmake", "cmake/treesitter.cmake"};
+        "cmake/lsp_library.cmake", "cmake/treesitter.cmake", "cmake/web.cmake"};
     for (size_t index = 0; index < sizeof(parts) / sizeof(parts[0]); index += 1) {
         if (end >= sizeof(whole.build)) stop("too long", parts[index]);
         end += file_read(parts[index], &whole.build[end], sizeof(whole.build) - end);

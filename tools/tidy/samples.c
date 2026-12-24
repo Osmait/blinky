@@ -71,11 +71,21 @@ static const sample samples_of_files[] = {
 static const sample samples_of_places[] = {
     {NULL, "src/text/tested.c", "src/text/tested.c"},
     {NULL, "oracle/record.mjs", ""},
+    {NULL, "web/a.js", ""},
+    {NULL, "web/a.d.ts", ""},
+    {NULL, "examples/web/a.js", ""},
+    {NULL, "tests/web/a.mjs", ""},
     {NULL, "tests/samples/recursion.c", ""},
     {NULL, "tests/outside/main.c", ""},
     {"dead_file", "tests/a.c", ""},
     {"missing_test", "src/text/a.c", "src/text/a.c"},
     {"script_language", "tools/a.sh", ""},
+    {"script_language", "web/a.sh", ""},
+    {"script_language", "web/a.ts", ""},
+    {"script_language", "tests/web/a.py", ""},
+    {"script_language", "src/web/a.js", ""},
+    {"script_language", "examples/a.js", ""},
+    {"script_language", "tests/a.mjs", ""},
 };
 
 static const sample samples_of_dependencies[] = {
