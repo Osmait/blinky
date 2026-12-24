@@ -22,6 +22,9 @@ bool bk_vim_match_set(bk_vim_window *window, bk_vim_text pattern, bk_vim_case le
 /// The first match that starts at a place or after it. False if there is none.
 bool bk_vim_match_next(bk_vim_window *window, uint32_t from, bk_vim_match *match);
 
+/// The same. `is_none` is that there is none for sure, and not a pattern that takes too long.
+bool bk_vim_match_look(bk_vim_window *window, uint32_t from, bk_vim_match *match, bool *is_none);
+
 /// Where to look for another match after one that took nothing.
 uint32_t bk_vim_match_step(const bk_vim_window *window, uint32_t place);
 

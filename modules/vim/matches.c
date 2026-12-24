@@ -100,7 +100,7 @@ bool bk_vim_match_set(bk_vim_window *window, bk_vim_text pattern, bk_vim_case le
     return true;
 }
 
-bool bk_vim_match_next(bk_vim_window *window, uint32_t from, bk_vim_match *match) {
+bool bk_vim_match_look(bk_vim_window *window, uint32_t from, bk_vim_match *match, bool *is_none) {
     const bk_vim_search *search = &window->vim->search;
     blk_range groups[BLK_PATTERN_GROUPS_MAX];
     uint32_t count = 0;
@@ -111,6 +111,7 @@ bool bk_vim_match_next(bk_vim_window *window, uint32_t from, bk_vim_match *match
     if (found == BLK_LIMIT_REACHED) {
         bk_vim_fail(window, BK_VIM_TEXT("E363: Pattern takes too long"), (bk_vim_text){0});
     }
+    *is_none = found == BLK_NOTHING_TO_DO;
     if (found != BLK_OK) return false;
     const bk_vim_pattern_groups *of = &search->compiled_groups;
     for (uint32_t group = 0; group < 10U; group += 1) {
@@ -132,6 +133,14 @@ bool bk_vim_match_next(bk_vim_window *window, uint32_t from, bk_vim_match *match
     }
     if (match->end < match->start) match->end = match->start;
     return true;
+}
+
+bool bk_vim_match_next(bk_vim_window *window, uint32_t from, bk_vim_match *match) {
+    bool is_none = false;
+    const bool is_found = bk_vim_match_look(window, from, match, &is_none);
+    BK_ASSERT(!is_found || !is_none);
+    BK_ASSERT(!is_found || match->start <= match->end);
+    return is_found;
 }
 
 uint32_t bk_vim_match_step(const bk_vim_window *window, uint32_t place) {

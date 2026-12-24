@@ -172,6 +172,7 @@ typedef struct substitute_walk {
     uint32_t limit; // The end of the last line.
     uint32_t end;   // Of the match before, or BK_VIM_NOWHERE. An empty one there does not count.
     uint32_t last;  // The end of the last one, or BK_VIM_NOWHERE.
+    uint32_t ahead; // Where the first one after the limit starts, if it was seen. Zero if not.
     bool is_global;
     bool has_breaks; // The pattern may take the end of a line.
 } substitute_walk;
@@ -207,7 +208,11 @@ static bool substitute_next(bk_vim_window *window, substitute_walk *walk, bk_vim
     const uint32_t size = bk_vim_size(window);
     BK_ASSERT(walk->limit <= size);
     while (walk->from <= size) {
-        if (!bk_vim_match_next(window, walk->from, match) || match->start > walk->limit) break;
+        bool is_none = false;
+        const bool is_found = bk_vim_match_look(window, walk->from, match, &is_none);
+        const bool is_ahead = is_found && match->start > walk->limit;
+        if (is_none || is_ahead) walk->ahead = is_none ? BK_VIM_NOWHERE : match->start;
+        if (!is_found || is_ahead) break;
         const bool is_empty = match->start == match->end;
         const bool is_again = is_empty && substitute_is_again(window, walk, match->start);
         walk->end = BK_VIM_NOWHERE;
@@ -533,9 +538,11 @@ bool bk_vim_ex_substitute_is_apart(const bk_vim_window *window, bk_vim_text argu
     return true;
 }
 
-/// The edits of a line. How many they are, or BK_VIM_NOWHERE if there is no room for them.
+/// The edits of a line. How many they are, or BK_VIM_NOWHERE if there is no room for them. `ahead`
+/// is the one of the walks: up to there no line has a match, and a line without one would look for
+/// it in all the text that is left.
 static uint32_t substitute_line(bk_vim_window *window, uint32_t start, const substitute_how *how,
-    bk_vim_text replacement, bk_vim_edits *edits) {
+    bk_vim_text replacement, bk_vim_edits *edits, uint32_t *ahead) {
     const uint32_t row = bk_vim_place_of(window, start).row;
     BK_ASSERT(bk_vim_line_start(window, row) == start);
     substitute_walk walk = {.from = start,
@@ -543,6 +550,7 @@ static uint32_t substitute_line(bk_vim_window *window, uint32_t start, const sub
         .end = BK_VIM_NOWHERE,
         .last = BK_VIM_NOWHERE,
         .is_global = how->is_global};
+    if (*ahead > walk.limit) return 0;
     const uint32_t before = edits->count;
     bk_vim_match match = {0};
     while (substitute_next(window, &walk, &match)) {
@@ -552,6 +560,7 @@ static uint32_t substitute_line(bk_vim_window *window, uint32_t start, const sub
         bk_vim_edits_add(edits, match.start, match.end, text);
         if (window->vim->scratch.is_full) break;
     }
+    *ahead = walk.ahead;
     if (window->vim->scratch.is_full) {
         edits->count = before;
         return BK_VIM_NOWHERE;
@@ -567,10 +576,11 @@ static bool substitute_each(bk_vim_window *window, bk_vim_frame *frame, const su
     bk_vim_edits edits = bk_vim_edits_open(window);
     uint32_t said = 0;
     uint32_t count = 0;
+    uint32_t ahead = 0;
     uint32_t next = frame->line_at;
     for (; next < most; next += 1) {
         const uint32_t start = bk_vim_ex_global_line(frame, next);
-        const uint32_t more = substitute_line(window, start, how, replacement, &edits);
+        const uint32_t more = substitute_line(window, start, how, replacement, &edits, &ahead);
         if (more == BK_VIM_NOWHERE) {
             if (next == frame->line_at) return false;
             window->vim->scratch.is_full = false; // This one starts the next time.
