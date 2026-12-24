@@ -324,6 +324,7 @@ static bk_result batch_check(
     BK_ASSERT(batch->edits != NULL || batch->count == 0);
     const bk_reader reader = bk_document_reader(document);
     const edit_line_end nothing_done = {.byte = UINT64_MAX};
+    bk_reader_near near = {.start = 0};
     uint64_t end_before = 0;
     uint64_t bytes = 0;
     for (uint32_t index = 0; index < batch->count; index += 1) {
@@ -331,8 +332,8 @@ static bk_result batch_check(
         if (edit->text == NULL && edit->text_bytes > 0) return BK_INVALID;
         if (text_is_own(document, edit)) return BK_INVALID;
         if (edit->start < end_before || edit->end < edit->start) return BK_INVALID;
-        if (!bk_reader_is_place(&reader, edit->start)) return BK_INVALID;
-        if (edit->end > edit->start && !bk_reader_is_place(&reader, edit->end)) return BK_INVALID;
+        if (!bk_reader_is_place_near(&reader, edit->start, &near)) return BK_INVALID;
+        if (!bk_reader_is_place_near(&reader, edit->end, &near)) return BK_INVALID;
         if (edit->text_bytes > UINT32_MAX) return BK_LIMIT_REACHED;
         blk_edit clean = *edit;
         if (!batch->is_clean) clean.text_bytes = edit_text_bytes(document, edit, &nothing_done);
@@ -349,13 +350,14 @@ static bk_result batch_check(
     return BK_OK;
 }
 
-static bk_change edit_apply(bk_document *document, const blk_edit *edit, edit_removed *removed) {
+// `known` is a place of the text of now: where the last edit starts, as that did not move.
+static bk_change edit_apply(
+    bk_document *document, const blk_edit *edit, const bk_tree_sums *known, edit_removed *removed) {
     BK_ASSERT(edit->end <= UINT32_MAX);
     const bk_reader reader = bk_document_reader(document);
-    bk_change change = {.start = bk_reader_place(&reader, (bk_byte){(uint32_t)edit->start})};
-    change.end_old = change.start;
-    if (edit->end > edit->start)
-        change.end_old = bk_reader_place(&reader, (bk_byte){(uint32_t)edit->end});
+    bk_change change = {
+        .start = bk_reader_place_from(&reader, (bk_byte){(uint32_t)edit->start}, known)};
+    change.end_old = bk_reader_place_from(&reader, (bk_byte){(uint32_t)edit->end}, &change.start);
 
     bk_source source = bk_source_open(edit->text, edit->text_bytes);
     BK_ASSERT(source.is_valid);
@@ -467,6 +469,7 @@ bk_result bk_document_edit(bk_document *document, const bk_edit_batch *batch, bk
     bk_record opened = {.tag = batch->tag};
     if (!batch->continues) opened.flags = BK_RECORD_OPENS;
     edit_line_end done = {.byte = UINT64_MAX};
+    bk_tree_sums known = {.of = {0}};
     for (uint32_t step = batch->count; step > 0; step -= 1) {
         blk_edit edit = batch->edits[step - 1U];
         if (!batch->is_clean) edit.text_bytes = edit_text_bytes(document, &edit, &done);
@@ -476,7 +479,8 @@ bk_result bk_document_edit(bk_document *document, const bk_edit_batch *batch, bk
             done.byte = edit.start;
         }
         edit_removed removed;
-        const bk_change change = edit_apply(document, &edit, &removed);
+        const bk_change change = edit_apply(document, &edit, &known, &removed);
+        known = change.start;
         edit_record(document, &joins, &change, &removed, opened);
         opened.flags = 0;
     }
@@ -568,8 +572,8 @@ static void removed_forget(bk_document *document, const edit_removed *removed) {
 }
 
 // What the record has changes its place with what is in the text. If it does not keep that, the
-// record is of no use any more.
-static void record_swap(bk_document *document, uint32_t index, bool keeps) {
+// record is of no use any more. `known` is where the last one starts, as in `edit_apply`.
+static void record_swap(bk_document *document, uint32_t index, bool keeps, bk_tree_sums *known) {
     bk_record *record = bk_history_at(&document->history, index);
     const uint32_t content = document->content;
     document->content = record->content;
@@ -582,8 +586,10 @@ static void record_swap(bk_document *document, uint32_t index, bool keeps) {
         return;
     }
     const bk_reader reader = bk_document_reader(document);
-    bk_change change = {.start = bk_reader_place(&reader, (bk_byte){record->at})};
-    change.end_old = bk_reader_place(&reader, (bk_byte){record->at + record->inserted_bytes});
+    bk_change change = {.start = bk_reader_place_from(&reader, (bk_byte){record->at}, known)};
+    const bk_byte end = {record->at + record->inserted_bytes};
+    change.end_old = bk_reader_place_from(&reader, end, &change.start);
+    *known = change.start;
     bk_tree_change tree_change = {
         .start = change.start, .end = change.end_old, .item = NULL, .tree = BK_TREE_NONE};
     bk_tree_item piece;
@@ -646,8 +652,9 @@ bk_result bk_document_undo(bk_document *document, bk_answer *answer) {
     answer->missing_bytes = 0;
     change_begin(document);
     BK_ASSERT(history->undo_count >= count);
+    bk_tree_sums known = {.of = {0}};
     for (uint32_t step = 0; step < count; step += 1) {
-        record_swap(document, history->undo_count - 1U, keeps);
+        record_swap(document, history->undo_count - 1U, keeps, &known);
         history->undo_count -= 1;
     }
     bk_followers_finish(document);
@@ -673,8 +680,9 @@ bk_result bk_document_redo(bk_document *document, bk_answer *answer) {
     change_begin(document);
     BK_ASSERT(history->undo_count + count <= history->redo_end);
     answer->tag = bk_history_at(history, history->undo_count)->tag;
+    bk_tree_sums known = {.of = {0}};
     for (uint32_t step = 0; step < count; step += 1) {
-        record_swap(document, history->undo_count, true);
+        record_swap(document, history->undo_count, true, &known);
         history->undo_count += 1;
     }
     bk_followers_finish(document);

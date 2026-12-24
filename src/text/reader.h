@@ -63,6 +63,11 @@ bool bk_reader_is_place_near(const bk_reader *reader, uint64_t byte, bk_reader_n
 /// The place of a byte for which `bk_reader_is_place` is true.
 bk_tree_sums bk_reader_place(const bk_reader *reader, bk_byte place);
 
+/// The same, from another place of the text that is known. If they are close, it only counts what
+/// there is between them.
+bk_tree_sums bk_reader_place_from(
+    const bk_reader *reader, bk_byte place, const bk_tree_sums *known);
+
 /// The last place with up to `goal` of one sum before it. With breaks, where the line starts.
 bk_tree_sums bk_reader_locate(const bk_reader *reader, uint32_t sum, uint32_t goal);
 

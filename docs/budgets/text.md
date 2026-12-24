@@ -21,6 +21,9 @@ after it needs no search. `bk_reader_seen`, 80 bytes, has two of them and the la
 the next one only reads the text up to its end. They are of who reads, on its stack or in the executor, and never of the
 reader, which threads share. Nobody keeps one after the text changes.
 
+The edits of a command, its undo and its redo go one after the other too. What is before an edit does not move, so the sums
+of the next place come from counting the bytes from where the last edit starts, if they are 256 at most.
+
 ## Memory
 
 For a limit of `T` bytes, which the text and its undo share:

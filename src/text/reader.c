@@ -126,6 +126,35 @@ bk_tree_sums bk_reader_place(const bk_reader *reader, bk_byte place) {
     return bk_tree_sums_add(&found.before, &part);
 }
 
+// Farther than this, going down the tree costs less than counting.
+#define COUNTED_BYTES 256U
+
+bk_tree_sums bk_reader_place_from(
+    const bk_reader *reader, bk_byte place, const bk_tree_sums *known) {
+    const uint32_t from = known->of[BK_SUM_BYTES];
+    const bool is_after = place.at > from;
+    const uint32_t start = is_after ? from : place.at;
+    const uint32_t end = is_after ? place.at : from;
+    BK_ASSERT(end <= reader_bytes(reader));
+    if (end - start > COUNTED_BYTES) return bk_reader_place(reader, place);
+    bk_reader_near near = {.start = 0};
+    bk_tree_sums between = {.of = {0}};
+    uint32_t at = start;
+    while (at < end) {
+        const bk_chunk chunk = bk_reader_chunk_near(reader, (bk_byte){at}, &near);
+        const uint32_t left = end - at;
+        const uint32_t size = chunk.size_bytes < left ? chunk.size_bytes : left;
+        BK_ASSERT(size > 0);
+        BK_ASSERT(!bk_utf8_is_tail(chunk.text[0]));
+        BK_ASSERT(size == chunk.size_bytes || !bk_utf8_is_tail(chunk.text[size]));
+        const bk_utf8_counts counts = bk_utf8_count(chunk.text, size);
+        const bk_tree_sums part = {.of = {size, counts.breaks, counts.points, counts.units}};
+        between = bk_tree_sums_add(&between, &part);
+        at += size;
+    }
+    return is_after ? bk_tree_sums_add(known, &between) : bk_tree_sums_subtract(known, &between);
+}
+
 bk_tree_sums bk_reader_locate(const bk_reader *reader, uint32_t sum, uint32_t goal) {
     BK_ASSERT(sum < BK_TREE_SUMS);
     BK_ASSERT(goal <= bk_reader_sum(reader, sum));

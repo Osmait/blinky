@@ -127,6 +127,19 @@ static void a_line_seen_is_the_same_line(void) {
             if (kind == 0) line = test_random_next(&random) % lines;
             if (kind > 2) line = line + 1U < lines ? line + 1U : 0;
         }
+        for (uint32_t step = 0; step < 30; step += 1) {
+            uint32_t from = test_random_next(&random) % (bk_reader_end(&reader).of[0] + 1U);
+            uint32_t to = from + (test_random_next(&random) % 600U);
+            if (to > bk_reader_end(&reader).of[0]) to = bk_reader_end(&reader).of[0];
+            while (!bk_reader_is_place(&reader, from)) from -= 1;
+            while (!bk_reader_is_place(&reader, to)) to -= 1;
+            const bk_tree_sums first = bk_reader_place(&reader, (bk_byte){from});
+            const bk_tree_sums last = bk_reader_place(&reader, (bk_byte){to});
+            const bk_tree_sums after = bk_reader_place_from(&reader, (bk_byte){to}, &first);
+            const bk_tree_sums before = bk_reader_place_from(&reader, (bk_byte){from}, &last);
+            TEST_CHECK(memcmp(&after, &last, sizeof(last)) == 0);
+            TEST_CHECK(memcmp(&before, &first, sizeof(first)) == 0);
+        }
         for (uint32_t sum = 0; sum < BK_TREE_SUMS; sum += 1) {
             TEST_CHECK(bk_reader_sum(&reader, sum) == bk_reader_end(&reader).of[sum]);
         }
