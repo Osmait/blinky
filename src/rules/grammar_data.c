@@ -179,6 +179,8 @@ static bool own_head_is_good(const bk_grammar_data *data) {
     for (uint32_t index = 0; index < sizeof(texts) / sizeof(texts[0]); index += 1) {
         if (texts[index] >= strings) return false;
     }
+    // Folding looks for both marks of a region.
+    if ((own->fold_open == 0) != (own->fold_close == 0)) return false;
     return own->word > 0;
 }
 

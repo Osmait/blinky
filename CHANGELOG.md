@@ -45,6 +45,8 @@ Versions 0.x may break the API. Each one says how to move to it.
 - Long lines that had no colours have them: a word of more than 930 letters in reStructuredText, a number of more than 1,010
   digits in Verilog or 2,800 in C++, Go and Lua, and 11,440 letters of a minified file of Less. `docs/DIVERGENCES.md` has the
   shortest lines that still have none.
+- `blk_languages_create` refuses a grammar that says how a region opens and not how it closes, or the other way round. Folding
+  ended the app.
 - `docs/api-1.0.md` proposes what to change in the API before 1.0.
 - `blinky_lsp.h` says that the snapshot of the client may give `BLK_SNAPSHOT_HOLDS_MEMORY`, and that the app then reserves
   `missing_bytes`: waiting does not help. The code of the guide does it, and the terminal example says when it cannot.

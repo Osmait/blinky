@@ -7,6 +7,7 @@
 #include "rules/names.h"
 #include "test.h"
 
+#include <stddef.h>
 #include <stdint.h>
 #include <string.h>
 
@@ -64,6 +65,22 @@ static void what_is_not_a_grammar_is_refused(void) {
     TEST_CHECK(!bk_grammar_open(&data, &changed));
 }
 
+// What opens a region goes with what closes it, or folding reads a pattern that is not there
+// (#168).
+static void a_region_opens_and_closes(void) {
+    const blk_grammar *good = blk_grammar_typescript();
+    bk_grammar_data data = {.starts = starts, .sizes = sizes};
+    TEST_CHECK(bk_grammar_open(&data, good));
+    TEST_CHECK(data.head.own.fold_open > 0);
+    TEST_CHECK(data.head.own.fold_close > 0);
+    const uint32_t own = (uint32_t)(offsetof(bk_grammar_head, own) / sizeof(uint32_t));
+    const uint32_t opens = own + (uint32_t)(offsetof(bk_own_rules, fold_open) / sizeof(uint32_t));
+    const uint32_t closes = own + (uint32_t)(offsetof(bk_own_rules, fold_close) / sizeof(uint32_t));
+    TEST_CHECK(opens_with(good, opens, data.head.own.fold_open));
+    TEST_CHECK(!opens_with(good, opens, 0));
+    TEST_CHECK(!opens_with(good, closes, 0));
+}
+
 static void read_a_text_that_is_not_there(void) {
     bk_grammar_data data = {.starts = starts, .sizes = sizes};
     TEST_CHECK(bk_grammar_open(&data, blk_grammar_ini()));
@@ -78,6 +95,7 @@ int main(void) {
     static const test_case cases[] = {
         TEST_CASE(the_tables_are_found),
         TEST_CASE(what_is_not_a_grammar_is_refused),
+        TEST_CASE(a_region_opens_and_closes),
         TEST_CASE(misuse_stops_the_program),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
