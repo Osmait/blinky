@@ -50,6 +50,8 @@ pub const Files = struct {
     has_servers: bool = true,
     /// Instead of the server of each language, for a test.
     command: ?[:0]const u8 = null,
+    /// How many files were opened up to now.
+    opened: u32 = 0,
     trail: std.ArrayList(Step) = .empty,
     /// The names of `trail`, which live longer than their files.
     names: std.heap.ArenaAllocator,
@@ -122,10 +124,12 @@ pub const Files = struct {
             real.len > files.folder.len + 1 and real[files.folder.len] == '/';
         one.* = .{ .name = if (is_inside) real[files.folder.len + 1 ..] else real, .path = real };
         errdefer one.model.close();
-        // The window has the same size for all of them.
-        if (files.list.items.len > 0) one.model.letter = files.current().model.letter;
         one.model.languages = files.languages;
+        one.model.number = files.opened;
+        files.opened += 1;
         try one.model.open(path, text);
+        // Before any command: rows that are counted for another size would be the guess for this one.
+        if (files.list.items.len > 0) one.model.resize_as(&files.current().model);
         one.saved_content = one.model.document_info().content;
         files.at = files.list.items.len;
         files.list.appendAssumeCapacity(one);

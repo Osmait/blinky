@@ -509,6 +509,23 @@ test "several files, each one with its text and its cursor" {
     try std.testing.expectEqual(1, stage.files.list.items.len);
 }
 
+test "another file is shown where its cursor is" {
+    const text = try repeated("some words that go on for a while\n", 900, "");
+    defer std.testing.allocator.free(text);
+    var own: Project = undefined;
+    try own.open(&.{ .{ "one.txt", "one\n" }, .{ "two.txt", text } });
+    defer own.close();
+    try own.stage.files.open(own.stage.files.current().path);
+    var room: [std.Io.Dir.max_path_bytes]u8 = undefined;
+    try own.stage.files.open(try std.fmt.bufPrint(&room, "{s}/two.txt", .{own.at}));
+    own.stage.files.go_to_position(400, 3, c.BLK_ENCODING_UTF8);
+    try own.stage.press("ctrl+tab");
+    try std.testing.expect(own.stage.has_caret());
+    try own.stage.press("ctrl+tab");
+    try std.testing.expectEqual(400, own.stage.files.current().model.cursor_row());
+    try std.testing.expect(own.stage.has_caret());
+}
+
 test "a line by its number, and back" {
     var stage: Stage = undefined;
     const text = try repeated("some words\n", 500, "");
@@ -521,6 +538,13 @@ test "a line by its number, and back" {
     try stage.press("enter");
     try std.testing.expectEqual(320 * 11, stage.model.selected()[0].cursor);
     try std.testing.expect(stage.has_caret());
+    // It is in the middle, and not in the last row.
+    var top: f32 = 0;
+    for (stage.app.shown()) |shape| {
+        if (std.meta.eql(shape.color, look.caret_color)) top = shape.bounds[1];
+    }
+    const height: f32 = @floatFromInt(stage.model.settings.height);
+    try std.testing.expectApproxEqAbs(height / 2, top, 3 * model_zig.row_height);
     // The keys are for the text again.
     try stage.write("z");
     try std.testing.expectEqual(320 * 11 + 1, stage.model.selected()[0].cursor);

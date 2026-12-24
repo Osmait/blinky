@@ -1,0 +1,3 @@
+# Any editor with clangd reads the flags of the preset that is used while working.
+CompileFlags:
+  CompilationDatabase: build/check

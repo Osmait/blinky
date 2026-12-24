@@ -55,6 +55,8 @@ pub fn create_languages() !?*c.blk_languages {
 }
 
 pub const Model = struct {
+    /// Other than the one of any other file that was open.
+    number: u32 = 0,
     document: ?*c.blk_document = null,
     editor: ?*c.blk_editor = null,
     /// Of all the files, if somebody gave them before it was opened.
@@ -477,6 +479,20 @@ pub const Model = struct {
         if (wanted.narrow != model.settings.narrow) c.blk_view_widths_clear(model.view);
         model.settings = wanted;
         std.debug.assert(c.blk_view_settings_set(model.view, &wanted) == c.BLK_OK);
+    }
+
+    /// In the same window as another file, if that one was drawn.
+    pub fn resize_as(model: *Model, other: *const Model) void {
+        if (other.letter == 0 or model == other) return;
+        model.letter = other.letter;
+        model.resize(other.settings.width, other.settings.height / row_height, other.letter);
+    }
+
+    /// Of the window with its gutter, before gpuzi measures it for this file.
+    pub fn size_known(model: *const Model) [2]f32 {
+        if (model.letter == 0 or model.settings.width <= 1) return .{ 0, 0 };
+        const width: f32 = @floatFromInt(model.settings.width);
+        return .{ width + @import("code.zig").gutter, @floatFromInt(model.settings.height) };
     }
 
     pub fn rows_count(model: *Model) u32 {

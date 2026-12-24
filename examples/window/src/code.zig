@@ -28,7 +28,8 @@ const quick_ns = 10 * std.time.ns_per_ms;
 
 pub const Code = struct {
     const Context = gpuzi.Context(Code);
-    pub const list_key = 1;
+    /// Of the first file. Each one has its own, so gpuzi knows that it is another list.
+    const list_key_first: u64 = 1 << 40;
     const ruler_key = 2;
     const rows_key = 16;
 
@@ -49,6 +50,14 @@ pub const Code = struct {
         on_ask: ?gpuzi.HandlerOf(Action) = null,
     };
 
+    pub fn list_key(code: *const Code) u64 {
+        return key_of(code.data.model);
+    }
+
+    pub fn key_of(model: *const Model) u64 {
+        return list_key_first + model.number;
+    }
+
     pub fn deinit(_: *Code) void {
         // The model belongs to `Files`.
     }
@@ -67,8 +76,22 @@ pub const Code = struct {
             // Without a timer free, somebody asks with the keys.
             _ = context.timers().after(context.on(.tick), quick_ns) catch {};
         }
-        context.reveal_row(list_key, code.data.model.cursor_row());
+        code.reveal(context);
         code.redraw(context);
+    }
+
+    /// The cursor is seen. After a long jump it is in the middle, with what is around it.
+    fn reveal(code: *Code, context: *Context) void {
+        const model = code.data.model;
+        const row = model.cursor_row();
+        const size = context.size_of(code.list_key()) orelse model.size_known();
+        const scroll = context.scroll_of(code.list_key()) orelse .{ 0, 0 };
+        const first: u32 = @intFromFloat(@max(scroll[1], 0) / row_height);
+        const rows: u32 = @intFromFloat(size[1] / row_height);
+        const half = rows / 2;
+        const last = model.rows_count() -| 1;
+        const wanted = if (row + half < first) row -| half else if (row > first + rows + half) row + half else row;
+        context.reveal_row(code.list_key(), @min(wanted, last));
     }
 
     pub fn tick(code: *Code, context: *Context) void {
@@ -80,6 +103,8 @@ pub const Code = struct {
 
     /// Another file.
     pub fn show(code: *Code, model: *Model, context: *Context) void {
+        // Without the size of the window nobody knows in which row its cursor is.
+        model.resize_as(code.data.model);
         code.data.model = model;
         code.state.presses = 0;
         if (context.lease(code.state.popup)) |lease| {
@@ -223,8 +248,8 @@ pub const Code = struct {
 
     pub fn point(code: *Code, context: *Context, dragged: gpuzi.Dragged) void {
         if (dragged.what == .release) return;
-        const size = context.size_of(list_key) orelse return;
-        const scroll = context.scroll_of(list_key) orelse return;
+        const size = context.size_of(code.list_key()) orelse return;
+        const scroll = context.scroll_of(code.list_key()) orelse return;
         const x = dragged.fraction_x() * size[0];
         const y = scroll[1] + dragged.fraction_y() * size[1];
         const hit = code.data.model.hit(x - gutter, y);
@@ -268,7 +293,7 @@ pub const Code = struct {
 
     pub fn describe(code: *const Code, context: *const Context, builder: *gpuzi.Builder) !void {
         const model = code.data.model;
-        const size = context.size_of(list_key) orelse .{ 0, 0 };
+        const size = context.size_of(code.list_key()) orelse model.size_known();
         try builder.open(.{ .fill = look.base, .clips = true, .style = .{
             .grow = 1,
             .basis = .{ .points = 0 },
@@ -293,7 +318,7 @@ pub const Code = struct {
         var answers = context.answers(Action, &.{.left}, .act);
         answers.actions = (1 << @typeInfo(Action).@"enum".field_names.len) - 1;
         const range = try builder.open_rows(.{
-            .key = list_key,
+            .key = code.list_key(),
             .style = .{
                 .grow = 1,
                 .basis = .{ .points = 0 },
@@ -341,7 +366,7 @@ pub const Code = struct {
         const model = code.data.model;
         const high = Popup.height(model);
         if (high == 0) return;
-        const scroll = context.scroll_of(list_key) orelse return;
+        const scroll = context.scroll_of(code.list_key()) orelse return;
         const box = model.box_of(model.selected()[0].cursor);
         const top: f32 = @floatCast(@as(f64, @floatFromInt(box.top)) - scroll[1]);
         if (top < 0 or top >= size[1]) return;

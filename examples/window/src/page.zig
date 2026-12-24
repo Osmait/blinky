@@ -81,7 +81,7 @@ pub fn show(gpa: std.mem.Allocator, ui: *gpuzi.Ui, files: *Files) !gpuzi.Entity(
     quick_lease.value.state.on_change = page.on(.write_quick);
     quick_lease.value.state.on_submit = page.on(.submit_quick);
     ui.show(page);
-    ui.ask_focus(code, Code.list_key);
+    ui.ask_focus(code, Code.key_of(model));
     return page;
 }
 
@@ -170,7 +170,7 @@ pub const Page = struct {
         var code = context.lease(page.state.code) orelse return;
         defer code.release();
         code.value.show(model, &code.context);
-        context.ask_focus_of(page.state.code, Code.list_key);
+        context.ask_focus_of(page.state.code, Code.key_of(page.model_of()));
         context.notify();
     }
 
@@ -207,7 +207,7 @@ pub const Page = struct {
 
     fn close_quick(page: *Page, context: *Context) void {
         page.data.quick.close(page.data.files.gpa);
-        context.ask_focus_of(page.state.code, Code.list_key);
+        context.ask_focus_of(page.state.code, Code.key_of(page.model_of()));
     }
 
     pub fn write_quick(page: *Page, context: *Context) void {
@@ -276,7 +276,7 @@ pub const Page = struct {
     fn close_find(page: *Page, context: *Context) void {
         page.model_of().find.close();
         page.state.has_replace = false;
-        context.ask_focus_of(page.state.code, Code.list_key);
+        context.ask_focus_of(page.state.code, Code.key_of(page.model_of()));
         page.found(context);
     }
 
