@@ -6,7 +6,11 @@ Versions 0.x may break the API. Each one says how to move to it.
 
 - `examples/window/` is a whole editor: several files, a list of commands, files and symbols, find and replace, proposals,
   arguments, help, definitions, references, renames, formats, fixes and problems from a server for each language, folds,
-  guides and sticky lines. One of its tests presses keys and the mouse by chance.
+  guides and sticky lines, and the keys of Vim. What was not saved is there again the next time. Two of its tests press keys
+  and the mouse by chance.
+- `blk_editor_typing_start` and `blk_editor_typing_end` go around a text that somebody types and that the app writes by itself,
+  so that the proposals, the arguments and the format as one types hear it. `blinky_vim` does it.
+- `docs/api-1.0.md` proposes what to change in the API before 1.0.
 - A package for a web page: the presets `wasm` and `wasm-fast` leave in `web/` of their folder a module, two files of
   JavaScript and their types. `BLK_WEB_LANGUAGES` says which languages go in. `examples/web/` is an editor made with it
   (ADR 0015).
@@ -20,6 +24,8 @@ Versions 0.x may break the API. Each one says how to move to it.
   need.
 - `blinky_vim`, a library apart with its header `blinky_vim.h`: the keys of Vim over an editor and its view. It passes the
   22,376 cases that Neovim 0.12.5 answered.
+- The results of `blinky.h` say when a command that was refused did change the text (`text_done`, `is_open`), and that
+  `missing_bytes` is there with `BLK_SNAPSHOT_HOLDS_MEMORY` too.
 - `blk_view_info.rows_seen` says how many rows of the screen have text. It takes the place of a `reserved`.
 - `blk_pattern` runs a regular expression of JavaScript over a text for the app itself, with its groups, and
   `blk_letter_columns` says how many columns a letter takes. Both are under `BLK_UNSTABLE`.

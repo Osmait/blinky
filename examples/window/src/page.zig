@@ -12,6 +12,7 @@ const Code = @import("code.zig").Code;
 const Files = @import("files.zig").Files;
 const Model = @import("model.zig").Model;
 const Popup = @import("popup.zig").Popup;
+const vim_zig = @import("vim.zig");
 const Quick = quick_zig.Quick;
 const Row = quick_zig.Row;
 
@@ -73,6 +74,7 @@ pub fn show(gpa: std.mem.Allocator, ui: *gpuzi.Ui, files: *Files) !gpuzi.Entity(
     defer quick_lease.release();
     quick_lease.value.state.on_change = page.on(.write_quick);
     quick_lease.value.state.on_submit = page.on(.submit_quick);
+    if (files.vim) |*vim| code_lease.value.data.vim = vim;
     ui.show(page);
     ui.ask_focus(code, Code.key_of(model));
     return page;
@@ -113,9 +115,10 @@ pub const Page = struct {
 
     pub fn act(page: *Page, context: *Context, order: Order) void {
         page.data.message = "";
+        if (page.act_in_vim(context, order)) return context.notify();
         switch (order) {
-            .save => page.save(),
-            .save_all => page.save_all(context),
+            .save => _ = page.save(),
+            .save_all => _ = page.save_all(context),
             .find, .replace => page.open_find(context, order == .replace),
             .find_next => page.go(context, c.BLK_FINDING_NEXT),
             .find_previous => page.go(context, c.BLK_FINDING_PREVIOUS),
@@ -145,6 +148,7 @@ pub const Page = struct {
             },
             .close_file => page.close_file(context),
             .go_back => if (page.data.files.go_back()) page.show_file(context),
+            .vim => page.flip_vim(context),
         }
         context.notify();
     }
@@ -165,28 +169,186 @@ pub const Page = struct {
         page.close_find(context);
     }
 
+    // The keys of Vim -----------------------------------------------------------------------------
+
+    fn now_ms(context: *const Context) u64 {
+        return context.now_ns() / std.time.ns_per_ms;
+    }
+
+    /// Some keys of the window are of Vim while the text has the focus.
+    fn act_in_vim(page: *Page, context: *Context, order: Order) bool {
+        const vim = if (page.data.files.vim) |*vim| vim else return false;
+        const focus = context.focus() orelse return false;
+        if (page.data.quick.is_open or focus.key != Code.key_of(page.model_of())) return false;
+        const held = context.modifiers();
+        const key = vim_zig.key_of_order(order, .{ .shift = held.shift, .ctrl = held.ctrl, .alt = held.alt }) orelse return false;
+        var code = context.lease(page.state.code) orelse return false;
+        defer code.release();
+        // Who presses `ctrl+w` for a window of Vim does not want to close the file.
+        return code.value.press_vim(&code.context, vim, key) == .used or order == .close_file;
+    }
+
+    fn flip_vim(page: *Page, context: *Context) void {
+        const files = page.data.files;
+        const wrong = files.flip_vim() catch |failure| return page.say("Cannot use the keys of Vim: {t}", .{failure});
+        {
+            var code = context.lease(page.state.code) orelse return;
+            defer code.release();
+            code.value.data.vim = if (files.vim) |*vim| vim else null;
+            code.value.changed(&code.context);
+        }
+        if (wrong) |line| {
+            page.say("Line {d} of the settings of Vim is wrong", .{line});
+        } else page.say("{s}", .{if (files.vim == null) "The usual keys" else "The keys of Vim"});
+    }
+
+    /// What Vim asks of the window.
+    fn hear_vim(page: *Page, context: *Context) void {
+        for (0..64) |_| {
+            // A command may change which keys there are.
+            const vim = if (page.data.files.vim) |*vim| vim else return;
+            const event = vim.next() orelse return;
+            const waits = event.flags & c.BLK_VIM_EVENT_WAITS != 0;
+            const name = vim_zig.slice_of(event.name);
+            var is_failed = false;
+            switch (event.request) {
+                c.BLK_VIM_REQUEST_CLIPBOARD_READ => {
+                    vim.paste = event.request_number;
+                    context.ask_paste(context.on(.pasted_in_vim));
+                    continue;
+                },
+                c.BLK_VIM_REQUEST_CLIPBOARD_WRITE => {
+                    const text = vim_zig.slice_of(event.text);
+                    if (context.try_copy(text)) vim.keep_copied(text, event.text_kind) else page.say("Too long for the clipboard", .{});
+                },
+                c.BLK_VIM_REQUEST_ACTION => if (vim_zig.plug_of(name)) |run| {
+                    page.run_command(context, run);
+                } else if (std.mem.eql(u8, name, "format")) {
+                    page.indent_in_vim(context, event.start, event.end);
+                },
+                c.BLK_VIM_REQUEST_COMMAND => is_failed = !page.command_of_vim(context, name, vim_zig.slice_of(event.text), event.flags & c.BLK_VIM_EVENT_BANG != 0),
+                else => {},
+            }
+            if (!waits) continue;
+            const still = if (page.data.files.vim) |*same| same else return;
+            still.answer(event.request_number, "", is_failed, now_ms(context));
+        }
+    }
+
+    pub fn pasted_in_vim(page: *Page, context: *Context, answer: gpuzi.PasteAnswer) void {
+        const vim = if (page.data.files.vim) |*vim| vim else return;
+        vim.give_pasted(if (answer == .pasted) context.told() else null, now_ms(context));
+        page.found(context);
+        context.notify();
+    }
+
+    /// `=`: some lines get the indentation of their language.
+    fn indent_in_vim(page: *Page, context: *Context, start: u64, end: u64) void {
+        const model = page.model_of();
+        // The last line of a range ends where the next one starts.
+        const last = if (end > start) end - 1 else end;
+        _ = model.run(c.BLK_DO_MOVE_TO, .{ .place = start });
+        _ = model.run(c.BLK_DO_LAST_MOVE_TO, .{ .place = last, .flags = c.BLK_HOW_SELECTING });
+        _ = model.run(c.BLK_DO_REINDENT_SELECTED, .{});
+        _ = model.run(c.BLK_DO_MOVE_TO, .{ .place = start });
+        page.found(context);
+    }
+
+    /// False if it was not done, and then the line below says why.
+    fn command_of_vim(page: *Page, context: *Context, name: []const u8, text: []const u8, is_forced: bool) bool {
+        const Known = enum { write, wall, update, quit, wq, xit, exit, qall, quitall, wqall, xall, edit, buffer, bnext, bprevious, bNext, bdelete };
+        const files = page.data.files;
+        const known = std.meta.stringToEnum(Known, name) orelse {
+            page.say("There is no :{s} here", .{name});
+            return false;
+        };
+        const rest = std.mem.trim(u8, text, " ");
+        const takes_name = known == .edit or known == .buffer;
+        if (rest.len > 0 and !takes_name) {
+            page.say(":{s} takes no name here", .{name});
+            return false;
+        }
+        const is_changed = files.current().is_changed();
+        switch (known) {
+            .write => return page.save(),
+            .update => return !is_changed or page.save(),
+            .wall => return page.save_all(context),
+            .wq => return page.save() and page.quit(context, false),
+            .xit, .exit => return (!is_changed or page.save()) and page.quit(context, false),
+            .quit, .bdelete => return page.quit(context, is_forced),
+            .qall, .quitall => return page.quit_all(context, is_forced),
+            .wqall, .xall => return page.save_all(context) and page.quit_all(context, false),
+            .bnext, .bprevious, .bNext => {
+                files.step(known == .bnext);
+                page.show_file(context);
+            },
+            .edit, .buffer => {
+                if (rest.len == 0) return true;
+                files.leave_mark();
+                files.open(rest) catch |failure| {
+                    page.say("Cannot open it: {t}", .{failure});
+                    return false;
+                };
+                page.show_file(context);
+            },
+        }
+        return true;
+    }
+
+    /// The file, or the window with the last one.
+    fn quit(page: *Page, context: *Context, is_forced: bool) bool {
+        const files = page.data.files;
+        const one = files.current();
+        if (one.is_changed() and !is_forced) {
+            page.say("{s} has changes. With ! it closes without them", .{one.name});
+            return false;
+        }
+        if (files.list.items.len == 1) return page.quit_all(context, is_forced);
+        page.data.closing = one;
+        page.close_file(context);
+        return true;
+    }
+
+    fn quit_all(page: *Page, context: *Context, is_forced: bool) bool {
+        for (page.data.files.list.items) |one| {
+            if (is_forced) one.is_thrown = true;
+            if (is_forced or !one.is_changed()) continue;
+            page.say("{s} has changes. With ! it closes without them", .{one.name});
+            return false;
+        }
+        context.ask_window(.close);
+        return true;
+    }
+
     fn say(page: *Page, comptime format: []const u8, values: anytype) void {
         const text = std.fmt.bufPrint(&page.data.message_room, format, values);
         page.data.message = text catch &page.data.message_room;
     }
 
-    fn save(page: *Page) void {
-        page.data.files.save() catch |failure| return switch (failure) {
-            error.Changed => page.say("Somebody else wrote the file. Save again to write over it", .{}),
-            error.NotUtf8 => page.say("Not UTF-8, and some bytes would be lost. Save again to do it", .{}),
-            else => page.say("Cannot save: {t}", .{failure}),
+    /// False if it was not, and why is said.
+    fn save(page: *Page) bool {
+        page.data.files.save() catch |failure| {
+            switch (failure) {
+                error.Changed => page.say("Somebody else wrote the file. Save again to write over it", .{}),
+                error.NotUtf8 => page.say("Not UTF-8, and some bytes would be lost. Save again to do it", .{}),
+                else => page.say("Cannot save: {t}", .{failure}),
+            }
+            return false;
         };
         page.say("Saved", .{});
+        return true;
     }
 
-    fn save_all(page: *Page, context: *Context) void {
+    fn save_all(page: *Page, context: *Context) bool {
         const seen = page.data.files.at;
         const count = page.data.files.save_all() catch |failure| {
             page.show_file(context);
-            return page.say("Cannot save this one: {t}", .{failure});
+            page.say("Cannot save this one: {t}", .{failure});
+            return false;
         };
         std.debug.assert(page.data.files.at == seen);
         page.say("{d} files saved", .{count});
+        return true;
     }
 
     // Files ---------------------------------------------------------------------------------------
@@ -539,7 +701,8 @@ pub const Page = struct {
     }
 
     /// The code says that something changed.
-    pub fn follow(_: *Page, context: *Context) void {
+    pub fn follow(page: *Page, context: *Context) void {
+        page.hear_vim(context);
         context.notify();
     }
 
@@ -648,6 +811,9 @@ pub const Page = struct {
     /// What the page says, or the problem at the cursor.
     fn words_below(page: *const Page) []const u8 {
         const model = page.model_of();
+        if (page.data.files.vim) |*vim| if (vim.state(model)) |now| {
+            if (now.message.text_bytes > 0) return vim_zig.slice_of(now.message);
+        };
         if (page.data.message.len > 0) return page.data.message;
         if (model.help.problem_at(model.selected()[0].cursor)) |problem| {
             const end = std.mem.findScalar(u8, problem.message, '\n');
@@ -662,6 +828,32 @@ pub const Page = struct {
         };
     }
 
+    /// The mode, and the line that is typed after `:` or `/`. True if that line takes it all.
+    fn add_line_of_vim(builder: *gpuzi.Builder, now: *const c.blk_vim_state) !bool {
+        if (now.mode != c.BLK_VIM_COMMAND_LINE) {
+            var room: [32]u8 = undefined;
+            const mode = vim_zig.mode_name(now.mode);
+            const letter: u8 = @truncate(now.recording);
+            const text = if (letter == 0) mode else std.fmt.bufPrint(&room, "{s} @{c}", .{ mode, letter }) catch mode;
+            try builder.leaf(.{ .text = .{ .bytes = text, .style = look.text_style(look.accent) } });
+            return false;
+        }
+        const question = vim_zig.slice_of(now.question);
+        const line = vim_zig.slice_of(now.line);
+        const at = @min(now.line_cursor, line.len);
+        const sign: [1]u8 = .{@truncate(now.line_kind)};
+        try builder.open(.{ .clips = true, .style = .{ .direction = .row, .grow = 1, .min_width = .{ .points = 0 } } });
+        const start = if (question.len > 0) question else if (now.line_kind != 0) &sign else "";
+        for ([_][]const u8{ start, line[0..at] }) |part| {
+            if (part.len > 0) try builder.leaf(.{ .text = .{ .bytes = part, .style = look.text_style(look.ink) } });
+        }
+        try builder.leaf(.{ .fill = look.caret_color, .style = .{ .width = .{ .points = 2 } } });
+        if (at < line.len) try builder.leaf(.{ .text = .{ .bytes = line[at..], .style = look.text_style(look.ink) } });
+        builder.close();
+        builder.close();
+        return true;
+    }
+
     fn add_state(page: *const Page, builder: *gpuzi.Builder) !void {
         const one = page.data.files.current();
         const model = &one.model;
@@ -670,6 +862,9 @@ pub const Page = struct {
             .padding = .{ .left = 12, .top = 4, .right = 12, .bottom = 4 },
             .gap = 16,
         } });
+        if (page.data.files.vim) |*vim| if (vim.state(model)) |now| {
+            if (try add_line_of_vim(builder, &now)) return;
+        };
         var name_room: [512]u8 = undefined;
         const mark = if (one.is_changed()) " ●" else "";
         const name = std.fmt.bufPrint(&name_room, "{s}{s}", .{ one.name, mark });
@@ -682,8 +877,16 @@ pub const Page = struct {
             .clips = true,
             .text = .{ .bytes = page.words_below(), .style = look.text_style(look.accent) },
         });
+        if (page.data.files.vim) |*vim| if (vim.state(model)) |now| {
+            const keys = vim_zig.slice_of(now.keys);
+            if (keys.len > 0) try builder.leaf(.{ .text = .{ .bytes = keys, .style = look.text_style(look.quiet) } });
+        };
         var room: [96]u8 = undefined;
-        const at = model.cursor_position();
+        var at = model.cursor_position();
+        // With whole lines selected, the one of Vim is not where the selection ends.
+        if (page.data.files.vim) |*vim| if (vim.state(model)) |now| {
+            at = model.position_of(now.cursor);
+        };
         const count = model.selected().len;
         const where = if (count > 1)
             std.fmt.bufPrint(&room, "{d} cursors", .{count})

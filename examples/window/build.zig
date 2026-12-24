@@ -9,11 +9,12 @@ pub fn build(b: *std.Build) void {
     // The module `blinky` has what is stable. The editor and the view are not yet. The process of a
     // language server is the one of the example of the terminal, and its header has them all.
     const header = b.addTranslateC(.{
-        .root_source_file = blinky.path("examples/terminal_server.h"),
+        .root_source_file = b.path("src/blinky.h"),
         .target = target,
         .optimize = optimize,
     });
     header.addIncludePath(blinky.path("include"));
+    header.addIncludePath(blinky.path("examples"));
     const module = header.createModule();
     module.addIncludePath(blinky.path("include"));
     module.addCSourceFile(.{
@@ -22,6 +23,7 @@ pub fn build(b: *std.Build) void {
     });
     module.linkLibrary(blinky.artifact("blinky"));
     module.linkLibrary(blinky.artifact("blinky_lsp"));
+    module.linkLibrary(blinky.artifact("blinky_vim"));
     const imports: []const std.Build.Module.Import = &.{
         .{ .name = "gpuzi", .module = gpuzi.module("gpuzi") },
         .{ .name = "blinky", .module = module },

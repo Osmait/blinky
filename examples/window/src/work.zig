@@ -410,7 +410,7 @@ pub const Work = struct {
         for (0..2) |_| {
             var answer_of = sized(c.blk_editor_answer);
             const result = c.blk_formatting_answer(formatting, state.request, small.edits, small.count, &answer_of);
-            if (result == c.BLK_LIMIT_REACHED and answer_of.missing_bytes > 0) {
+            if (result != c.BLK_OK and answer_of.missing_bytes > 0) {
                 if (!model.reserve(2 * answer_of.missing_bytes)) return error.OutOfMemory;
                 continue;
             }

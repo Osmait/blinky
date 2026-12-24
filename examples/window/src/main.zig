@@ -31,22 +31,38 @@ fn kept_folder(init: std.process.Init) !?[]const u8 {
     return try std.fmt.allocPrint(gpa, "{s}/.local/state/blinky", .{home});
 }
 
+/// The file `blinky/vimrc` of the settings of the person, or nothing.
+fn vim_settings(init: std.process.Init) ![]const u8 {
+    const gpa = init.arena.allocator();
+    const home = init.environ_map.get("HOME") orelse return "";
+    const folder = init.environ_map.get("XDG_CONFIG_HOME") orelse try std.fmt.allocPrint(gpa, "{s}/.config", .{home});
+    const path = try std.fmt.allocPrint(gpa, "{s}/blinky/vimrc", .{folder});
+    return std.Io.Dir.cwd().readFileAlloc(init.io, path, gpa, .limited(1 << 20)) catch "";
+}
+
 pub fn main(init: std.process.Init) !void {
     const arguments = try init.minimal.args.toSlice(init.arena.allocator());
-    if (arguments.len < 2) {
-        std.debug.print("usage: blinky_window FILE...\n", .{});
+    const has_vim = arguments.len > 1 and std.mem.eql(u8, arguments[1], "--vim");
+    const paths = arguments[@min(arguments.len, @as(usize, if (has_vim) 2 else 1))..];
+    if (paths.len == 0) {
+        std.debug.print("usage: blinky_window [--vim] FILE...\n", .{});
         std.process.exit(2);
     }
+    @import("model.zig").tell_failures();
     var ui: gpuzi.Ui = try .init(init.gpa, ui_options);
     defer ui.deinit(init.gpa);
-    var files: Files = try .init(init.gpa, init.io, arguments[1]);
+    var files: Files = try .init(init.gpa, init.io, paths[0]);
     defer files.deinit();
     files.kept = try kept_folder(init);
     // The window closes without asking.
     defer _ = files.keep_unsaved();
     for (&files.ends, 0..) |*end, index| end.* = ui.channels().open_pair(.of(index), .lines);
-    for (arguments[1..]) |path| try files.open(path);
+    for (paths) |path| try files.open(path);
     files.at = 0;
+    files.vim_settings = try vim_settings(init);
+    if (has_vim) if (try files.flip_vim()) |line| {
+        std.debug.print("line {d} of the settings of Vim is wrong\n", .{line});
+    };
     const page = try page_zig.show(init.gpa, &ui, &files);
     for (0..files_zig.servers_max) |index| ui.listen(.of(index), page.on(.wake_up));
     {
@@ -71,4 +87,5 @@ test {
     _ = @import("quick.zig");
     _ = @import("arguments.zig");
     _ = @import("commands.zig");
+    _ = @import("vim.zig");
 }

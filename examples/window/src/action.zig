@@ -54,6 +54,15 @@ pub const Action = enum {
     problem_next,
     problem_previous,
     escape,
+    // Only the keys of Vim do something with these.
+    vim_b,
+    vim_e,
+    vim_i,
+    vim_n,
+    vim_o,
+    vim_r,
+    vim_bracket,
+    vim_bracket_end,
 };
 
 /// What the keys ask of the window, wherever the focus is.
@@ -83,6 +92,7 @@ pub const Order = enum {
     previous_file,
     close_file,
     go_back,
+    vim,
 };
 
 const of_text = gpuzi.shortcuts(Action, .{
@@ -100,7 +110,9 @@ const of_text = gpuzi.shortcuts(Action, .{
     .{ "ctrl+shift+l", .select_matches },   .{ "ctrl+u", .cursor_undo },        .{ "ctrl+shift+z", .redo },               .{ "ctrl+shift+[", .fold },
     .{ "ctrl+shift+]", .unfold },           .{ "ctrl+space", .propose },        .{ "ctrl+k", .show_words },               .{ "f12", .definition },
     .{ "f8", .problem_next },               .{ "shift+f8", .problem_previous }, .{ "ctrl+shift+space", .show_signature }, .{ "alt+shift+right", .grow },
-    .{ "alt+shift+left", .shrink },
+    .{ "alt+shift+left", .shrink },         .{ "ctrl+b", .vim_b },              .{ "ctrl+e", .vim_e },                    .{ "ctrl+i", .vim_i },
+    .{ "ctrl+n", .vim_n },                  .{ "ctrl+o", .vim_o },              .{ "ctrl+r", .vim_r },                    .{ "ctrl+[", .vim_bracket },
+    .{ "ctrl+]", .vim_bracket_end },
 });
 
 const of_window = gpuzi.shortcuts(Order, .{

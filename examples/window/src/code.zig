@@ -11,6 +11,8 @@ const Files = @import("files.zig").Files;
 const model_zig = @import("model.zig");
 const Model = model_zig.Model;
 const Popup = @import("popup.zig").Popup;
+const vim_zig = @import("vim.zig");
+const Vim = vim_zig.Vim;
 const row_height = model_zig.row_height;
 const ink = look.ink;
 const quiet = look.quiet;
@@ -45,7 +47,11 @@ pub const Code = struct {
     const sticky_row_key: u64 = 1 << 42;
 
     state: State,
-    data: struct { model: *Model },
+    data: struct {
+        model: *Model,
+        /// Of `Files`. Null with the usual keys.
+        vim: ?*Vim = null,
+    },
 
     const State = struct {
         popup: gpuzi.Entity(Popup),
@@ -93,6 +99,13 @@ pub const Code = struct {
 
     /// Something changed the text, the cursors or the folds.
     pub fn changed(code: *Code, context: *Context) void {
+        if (code.data.vim) |vim| vim.follow(code.data.model, false);
+        code.follow(context);
+        code.reveal(context);
+        code.redraw(context);
+    }
+
+    fn follow(code: *Code, context: *Context) void {
         code.data.model.help.follow(code.data.model);
         if (code.data.model.help.completion_state().is_quick == 1) {
             // Without a timer free, somebody asks with the keys.
@@ -104,8 +117,84 @@ pub const Code = struct {
             const handler = context.on_with(.tick_arguments, arguments.turn);
             _ = context.timers().after(handler, arguments_ns) catch {};
         }
-        code.reveal(context);
+    }
+
+    // The keys of Vim -----------------------------------------------------------------------------
+
+    fn now_ms(context: *const Context) u64 {
+        return context.now_ns() / std.time.ns_per_ms;
+    }
+
+    /// The first row that is seen whole.
+    fn row_first(code: *const Code, context: *const Context) u32 {
+        const scroll = context.scroll_of(code.list_key()) orelse return 0;
+        return @intFromFloat(@ceil(@max(scroll[1], 0) / row_height));
+    }
+
+    /// One key for Vim. Unused if it has nothing for it, and the window may do something else.
+    pub fn press_vim(code: *Code, context: *Context, vim: *Vim, key: u32) Vim.Done {
+        const model = code.data.model;
+        const content = model.document_info().content;
+        const first = code.row_first(context);
+        model.show_from(first);
+        const done = vim.key(model, key, now_ms(context));
+        code.after_vim(context, vim, first, content);
+        return done;
+    }
+
+    fn after_vim(code: *Code, context: *Context, vim: *Vim, first: u32, content: u32) void {
+        const model = code.data.model;
+        model.find.follow(model.document_info().content != content);
+        const shown = model.row_shown();
+        code.follow(context);
+        if (vim.wait_ms(now_ms(context))) |wait| {
+            _ = context.timers().after(context.on(.tick_vim), wait * std.time.ns_per_ms) catch {};
+        }
+        if (shown == first) {
+            code.reveal(context);
+        } else {
+            // gpuzi scrolls as little as it can, so the last row says where the first one is.
+            const rows = model.settings.height / row_height;
+            const wanted = if (shown < first) shown else shown + rows - 1;
+            model.is_revealed = true;
+            context.reveal_row(code.list_key(), @min(wanted, model.rows_count() -| 1));
+        }
         code.redraw(context);
+    }
+
+    /// A key that could be the start of another one is on its own now.
+    pub fn tick_vim(code: *Code, context: *Context) void {
+        const vim = code.data.vim orelse return;
+        const model = code.data.model;
+        const content = model.document_info().content;
+        const first = code.row_first(context);
+        model.show_from(first);
+        if (vim.wait_end(now_ms(context))) code.after_vim(context, vim, first, content);
+    }
+
+    /// False if the action is for the window.
+    fn act_in_vim(code: *Code, context: *Context, vim: *Vim, action: Action) bool {
+        const held = context.modifiers();
+        const key = vim_zig.key_of(action, .{ .shift = held.shift, .ctrl = held.ctrl, .alt = held.alt }) orelse return false;
+        const help = &code.data.model.help;
+        const was_inserting = vim.is_inserting(code.data.model);
+        if (action == .escape) {
+            if (help.is_open()) c.blk_completion_cancel(help.completion);
+            if (help.arguments.state().count > 0) c.blk_signatures_cancel(help.arguments.signatures);
+            const is_normal = if (vim.state(code.data.model)) |now| now.mode == c.BLK_VIM_NORMAL and now.keys.text_bytes == 0 else true;
+            if (is_normal and (help.is_telling or code.data.model.find.is_open)) return false;
+        }
+        if (code.press_vim(context, vim, key) == .used) return true;
+        // Out of Insert mode nothing else writes.
+        return !was_inserting and switch (action) {
+            .enter, .tab, .outdent, .delete_left, .delete_right, .delete_word_left, .cut, .paste => true,
+            else => false,
+        };
+    }
+
+    fn write_in_vim(code: *Code, context: *Context, vim: *Vim, text: []const u8) void {
+        var letters = (std.unicode.Utf8View.init(text) catch return).iterator();
+        while (letters.nextCodepoint()) |letter| _ = code.press_vim(context, vim, letter);
     }
 
     /// The cursor is seen. After a long jump it is in the middle, with what is around it.
@@ -162,7 +251,9 @@ pub const Code = struct {
         const before = code.data.model.selected()[0];
         listen_to.listen();
         // It may have gone to a definition.
-        if (std.meta.eql(before, code.data.model.selected()[0])) code.redraw(context) else code.changed(context);
+        if (std.meta.eql(before, code.data.model.selected()[0])) return code.redraw(context);
+        if (code.data.vim) |vim| vim.follow(code.data.model, true);
+        code.changed(context);
     }
 
     pub fn choose(code: *Code, context: *Context, at: u32) void {
@@ -178,7 +269,7 @@ pub const Code = struct {
         const state = model.help.completion_state();
         if (model.help.is_open()) {
             const go: ?u32 = switch (action) {
-                .down => c.BLK_COMPLETION_NEXT,
+                .down, .vim_n => c.BLK_COMPLETION_NEXT,
                 .up => c.BLK_COMPLETION_PREVIOUS,
                 .page_down => c.BLK_COMPLETION_LAST,
                 .page_up => c.BLK_COMPLETION_FIRST,
@@ -213,8 +304,12 @@ pub const Code = struct {
         return true;
     }
 
+    /// Far from here, as a definition.
     fn go_to(code: *Code, context: *Context, place: u64) void {
-        code.do(context, c.BLK_DO_MOVE_TO, .{ .place = place });
+        _ = code.data.model.run(c.BLK_DO_MOVE_TO, .{ .place = place });
+        code.data.model.find.follow(false);
+        if (code.data.vim) |vim| vim.follow(code.data.model, true);
+        code.changed(context);
     }
 
     /// The box over the text is a view of its own, so it is told too.
@@ -252,7 +347,10 @@ pub const Code = struct {
 
     pub fn act(code: *Code, context: *Context, action: Action) void {
         if (code.state.box) |box| return give_action(context, box, action);
-        if (code.is_for_proposals(context, action)) return;
+        if (code.data.vim) |vim| {
+            if (vim.is_inserting(code.data.model) and code.is_for_proposals(context, action)) return;
+            if (code.act_in_vim(context, vim, action)) return;
+        } else if (code.is_for_proposals(context, action)) return;
         if (action_zig.command_of(action)) |command| {
             var how = command[1];
             const moves = @backingInt(action) <= @backingInt(Action.word_right);
@@ -295,6 +393,7 @@ pub const Code = struct {
                 const kind: u32 = if (action == .fold) c.BLK_FOLDS_DO_FOLD else c.BLK_FOLDS_DO_UNFOLD;
                 code.fold(context, kind);
             },
+            .vim_b, .vim_e, .vim_i, .vim_n, .vim_o, .vim_r, .vim_bracket, .vim_bracket_end => {},
             // The editor did all the others.
             else => unreachable,
         }
@@ -333,6 +432,7 @@ pub const Code = struct {
             return field.value.write(&field.context, typed);
         }
         var room: [gpuzi.Typed.size_max]u8 = undefined;
+        if (code.data.vim) |vim| return code.write_in_vim(context, vim, typed.slice(&room));
         code.do(context, c.BLK_DO_TYPE, .{ .flags = c.BLK_HOW_KEYBOARD, .text = typed.slice(&room) });
     }
 
@@ -468,6 +568,9 @@ pub const Code = struct {
             },
             .scroll = &.{ .thumb = quiet },
         }, .{ .count = count, .row_height = row_height });
+        var marks_room: [vim_zig.matches_max]vim_zig.Mark = undefined;
+        const caret = code.caret_of_vim();
+        const marks = code.marks_of_vim(@intCast(range.first), @intCast(range.end), &marks_room);
         // The list describes some rows more than the ones that are seen, so there may be two
         // screens.
         var next: u32 = @intCast(range.first);
@@ -479,6 +582,8 @@ pub const Code = struct {
             row.composed = builder.composed(code.list_key());
             row.context = context;
             row.hover_row = code.state.hover_row;
+            row.caret = caret;
+            row.marks = marks;
             const start = next;
             for (frame.rows[0..frame.rows_count], 0..) |*one, index| {
                 if (one.row < start or one.row != next or one.row >= range.end) continue;
@@ -504,6 +609,37 @@ pub const Code = struct {
         if (is_ready) try code.add_popup(context, builder, size);
         if (is_ready) try code.add_arguments(context, builder);
         builder.close();
+    }
+
+    fn caret_of_vim(code: *const Code) ?Caret {
+        const vim = code.data.vim orelse return null;
+        const now = vim.state(code.data.model) orelse return null;
+        return .{ .box = code.data.model.box_of(now.cursor), .shape = now.cursor_shape, .mode = now.mode };
+    }
+
+    /// What the search of Vim found in some rows.
+    fn marks_of_vim(code: *const Code, first: u32, end: u32, room: *[vim_zig.matches_max]vim_zig.Mark) []const vim_zig.Mark {
+        const vim = code.data.vim orelse return &.{};
+        const model = code.data.model;
+        if (first >= end) return &.{};
+        const place_first = model.hit(0, @floatFromInt(first * row_height)).place;
+        const place_last = model.hit(@floatFromInt(model.settings.width), @floatFromInt((end - 1) * row_height)).place;
+        var found_room: [vim_zig.matches_max]c.blk_vim_match = undefined;
+        var count: usize = 0;
+        for (vim.matches(model, place_first, place_last + 1, &found_room)) |one| {
+            if (one.end <= one.start) continue;
+            const from = model.box_of(one.start);
+            const to = model.box_of(one.end);
+            room[count] = .{
+                .row_first = from.row,
+                .row_last = to.row,
+                .left = @floatFromInt(from.left),
+                .right = @floatFromInt(to.left),
+                .is_current = one.is_current == 1,
+            };
+            count += 1;
+        }
+        return room[0..count];
     }
 
     /// The lines that stay at the top. Each one goes over the ones after it.
@@ -625,6 +761,9 @@ pub const Code = struct {
     }
 };
 
+/// The cursor of Vim, which may be over a letter.
+const Caret = struct { box: c.blk_view_box, shape: u32, mode: u32 };
+
 /// A row of a frame. Letters of ASCII go together in one text, and each other one has its own place.
 const Row = struct {
     model: *Model,
@@ -636,6 +775,8 @@ const Row = struct {
     /// Null for a line that stays at the top.
     context: ?*const gpuzi.Context(Code) = null,
     hover_row: ?u32 = null,
+    caret: ?Caret = null,
+    marks: []const vim_zig.Mark = &.{},
     /// What an input method is writing at the cursor.
     composed: ?@typeInfo(@typeInfo(@TypeOf(gpuzi.Builder.composed)).@"fn".return_type.?).optional.child = null,
 
@@ -665,17 +806,57 @@ const Row = struct {
         }
         try row.add_guides(builder);
         try row.add_marks(builder);
+        try row.add_marks_of_vim(builder);
         try row.add_selections(builder);
+        try row.add_caret(builder);
         try row.add_letters(builder);
         try row.add_problems(builder);
         for (row.frame.cursors[0..row.frame.cursors_count]) |cursor| {
             if (cursor.row != row.index) continue;
+            if (row.caret) |caret| {
+                const is_own = cursor.selection == 0 or caret.mode == c.BLK_VIM_VISUAL_BLOCK;
+                const is_typing = caret.shape == c.BLK_VIM_CURSOR_BAR;
+                if (is_own and !(is_typing and row.composed != null)) continue;
+            }
             const x = row.x_of(cursor.at);
             const is_composing = cursor.selection == 0 and row.composed != null;
             if (is_composing) try row.add_composed(builder, x) else try add_box(builder, x, 2, look.caret_color);
         }
         if (row.hover_row == number_of) try row.add_names(builder);
         builder.close();
+    }
+
+    fn add_marks_of_vim(row: *const Row, builder: *gpuzi.Builder) !void {
+        for (row.marks) |mark| {
+            const number = row.own().row;
+            if (number < mark.row_first or number > mark.row_last) continue;
+            const start = if (number == mark.row_first) mark.left else Model.pixels(row.own().start_width);
+            const end = if (number == mark.row_last) mark.right else Model.pixels(row.own().width);
+            const color = if (mark.is_current) look.current_color else look.match_color;
+            if (end > start) try add_box(builder, start, end - start, color);
+        }
+    }
+
+    fn add_caret(row: *const Row, builder: *gpuzi.Builder) !void {
+        const caret = row.caret orelse return;
+        if (caret.box.row != row.own().row or row.context == null) return;
+        const left: f32 = @floatFromInt(caret.box.left);
+        const width = row.width_at(left);
+        switch (caret.shape) {
+            c.BLK_VIM_CURSOR_BAR => if (row.composed == null) try add_box(builder, left, 2, look.caret_color),
+            c.BLK_VIM_CURSOR_BLOCK => try add_box(builder, left, width, look.caret_block_color),
+            c.BLK_VIM_CURSOR_HIDDEN => {},
+            else => try add_low_box(builder, left, width, if (caret.shape == c.BLK_VIM_CURSOR_HALF) row_height / 2 else 3),
+        }
+    }
+
+    /// Of the letter that starts there. After the last one it is the usual one.
+    fn width_at(row: *const Row, left: f32) f32 {
+        for (row.letters) |one| {
+            if (@abs(Model.pixels(one.left) - left) >= 1) continue;
+            return @max(Model.pixels(one.right) - left, row.letter / 2);
+        }
+        return row.letter;
     }
 
     /// Boxes that nobody sees, which say when the mouse comes over a name.
@@ -875,6 +1056,15 @@ fn add_text(
         .style = .{ .position = .absolute, .inset = .{ .left = .{ .points = x } } },
         .text = .{ .bytes = bytes, .style = text_style(color), .parts = parts },
     });
+}
+
+fn add_low_box(builder: *gpuzi.Builder, x: f32, width: f32, height: f32) !void {
+    try builder.leaf(.{ .fill = look.caret_block_color, .style = .{
+        .position = .absolute,
+        .inset = .{ .left = .{ .points = gutter + x }, .top = .{ .points = row_height - height } },
+        .width = .{ .points = width },
+        .height = .{ .points = height },
+    } });
 }
 
 fn add_box(builder: *gpuzi.Builder, x: f32, width: f32, color: gpuzi.Color) !void {

@@ -28,8 +28,23 @@ const texts = [_][2][]const u8{
 
 const words = [_][]const u8{ "a", "add", "(", ")", "{", "}", "[", "\"", "'", "/", "*", " ", "\t", "中", "é", "x = 1;", ".", ">", ":", "@", "#", "1" };
 
+/// Keys of Vim. None opens a file by its name, as it may be one of somebody else.
+const phrases = [_][]const u8{
+    "h",  "j",   "k",  "l",          "w",      "b",      "e",       "0",         "$",     "^",    "gg",     "G",     "}",    "{",     "%",    "fa",   ";",   ",",
+    "x",  "X",   "dd", "D",          "diw",    "daw",    "di(",     "da{",       "d}",    "dG",   "cw",     "cc",    "ci\"", "ciw",   "s",    "S",    "C",   "rx",
+    "yy", "yiw", "p",  "P",          "\"ayy",  "\"ap",   "\"+yy",   "\"+p",      "J",     "gJ",   "~",      "g~w",   "gUw",  "guw",   ">>",   "<<",   "==",  "=G",
+    "u",  ".",   "3",  "12",         "v",      "V",      "iw",      "ap",        "o",     "O",    "i",      "a",     "A",    "I",     "R",    "gv",   "gi",  "g;",
+    "qa", "q",   "@a", "@@",         "ma",     "'a",     "`a",      "''",        "zz",    "zt",   "zb",     "zc",    "zo",   "za",    "zM",   "zR",   "zj",  "zk",
+    "/a", "?a",  "n",  "N",          "*",      "#",      "gd",      "K",         "]d",    "[d",   "gt",     "gT",    "gcc",  "ysiw)", "ds(",  "cs({", "gq}", "ZZ",
+    ":w", ":2",  ":$", ":%s/a/ab/g", ":s/x//", ":g/a/d", ":g/b/t.", ":%norm Ax", ":sort", ":noh", ":2,3m0", ":1,2>", ":d",   ":u",    ":red", ":q",   ":bn", ":nope",
+    "中",
+    "é",
+    " ",  "(",   "\"", "\t",
+};
+
 const Monkey = struct {
     own: window.Project,
+    has_vim: bool = false,
     random: std.Random,
     at: gpuzi.testing.Point = .{ .x = 100, .y = 60 },
     is_held: bool = false,
@@ -50,7 +65,7 @@ const Monkey = struct {
         const random = monkey.random;
         switch (random.uintLessThan(u32, 100)) {
             0...39 => try monkey.press(action.shortcuts[random.uintLessThan(usize, action.shortcuts.len)].stroke),
-            40...64 => try stage.write(words[random.uintLessThan(usize, words.len)]),
+            40...64 => if (monkey.has_vim) try monkey.type_phrase() else try stage.write(words[random.uintLessThan(usize, words.len)]),
             65...79 => try monkey.point(),
             80...86 => try stage.run(&.{
                 .{ .pointer_entered = monkey.at },
@@ -63,8 +78,26 @@ const Monkey = struct {
         }
     }
 
+    fn type_phrase(monkey: *Monkey) !void {
+        const text = phrases[monkey.random.uintLessThan(usize, phrases.len)];
+        note("{s}", .{text});
+        var letters = (try std.unicode.Utf8View.init(text)).iterator();
+        while (letters.nextCodepointSlice()) |letter| try monkey.own.stage.write(letter);
+        switch (monkey.random.uintLessThan(u32, 4)) {
+            0 => try monkey.press(gpuzi.testing.stroke("escape")),
+            1 => {},
+            else => if (text.len > 1 and (text[0] == ':' or text[0] == '/' or text[0] == '?'))
+                try monkey.press(gpuzi.testing.stroke("enter")),
+        }
+    }
+
     fn press(monkey: *Monkey, stroke: anytype) !void {
         const key: gpuzi.testing.Key = @fromBackingInt(1);
+        for (action.shortcuts) |one| if (std.meta.eql(one.stroke, stroke)) {
+            if (one.action.as(action.Action)) |what| note("{t}", .{what});
+            if (one.action.as(action.Order)) |what| note("{t}", .{what});
+            break;
+        };
         try monkey.own.stage.run(&.{
             .{ .modifiers_changed = stroke.modifiers },
             .{ .key_pressed = .{ .key = key, .stroke = stroke } },
@@ -75,6 +108,7 @@ const Monkey = struct {
 
     fn point(monkey: *Monkey) !void {
         const random = monkey.random;
+        note("mouse", .{});
         const from: gpuzi.testing.Point = .{ .x = random.float(f32) * 700, .y = random.float(f32) * 500 };
         monkey.at = .{ .x = random.float(f32) * 700, .y = random.float(f32) * 500 };
         const button: gpuzi.testing.Input = .{ .button_pressed = .left };
@@ -125,13 +159,44 @@ fn undo_all(model: *Model, name: []const u8) !void {
 }
 
 test "whatever the keys and the mouse do" {
+    try play(false);
+}
+
+test "whatever the keys of Vim and the mouse do" {
+    try play(true);
+}
+
+/// The last things that were done, for when the library stops the program.
+var last_done: [24][32]u8 = undefined;
+var done_count: usize = 0;
+
+fn note(comptime format: []const u8, values: anytype) void {
+    const place = &last_done[done_count % last_done.len];
+    place.* = @splat(0);
+    _ = std.fmt.bufPrint(place, format, values) catch {};
+    done_count += 1;
+}
+
+fn tell_failure(_: ?*anyopaque, condition: [*c]const u8, path: [*c]const u8, line: u32) callconv(.c) void {
+    std.debug.print("Blinky stopped at {s}:{d}: {s}\nafter", .{ path, line, condition });
+    for (done_count -| last_done.len..done_count) |index| {
+        std.debug.print(" <{s}>", .{std.mem.sliceTo(&last_done[index % last_done.len], 0)});
+    }
+    std.debug.print("\n", .{});
+}
+
+fn play(has_vim: bool) !void {
+    c.blk_failure_handler_set(tell_failure, null);
+    defer c.blk_failure_handler_set(null, null);
     var prng: std.Random.DefaultPrng = .init(options.seed);
     var monkey: Monkey = .{ .own = undefined, .random = prng.random() };
     try monkey.own.open(&texts);
     defer monkey.own.close();
     for (texts) |one| try monkey.own.show(one[0]);
+    if (has_vim) try monkey.own.start_vim();
+    monkey.has_vim = has_vim;
     for (0..options.steps) |index| {
-        errdefer std.debug.print("step {d} of the seed {d}\n", .{ index, options.seed });
+        errdefer std.debug.print("step {d} of the seed {d}, with Vim: {}\n", .{ index, options.seed, has_vim });
         try monkey.step();
     }
     const files = &monkey.own.stage.files;

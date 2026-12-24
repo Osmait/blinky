@@ -466,6 +466,17 @@ test "a fold hides its lines, and opens again" {
     try std.testing.expectEqual(rows, stage.model.rows_count());
 }
 
+test "a fold whose lines were deleted has no arrow" {
+    var model: Model = .{};
+    defer model.close();
+    try model.open("a.c", "void f(void) {\n    a();\n    b();\n}\n");
+    var state: u32 = c.BLK_FOLDS_MORE;
+    while (state == c.BLK_FOLDS_MORE) try model_zig.check(c.blk_folds_step(model.folds, &state));
+    try std.testing.expect(model.fold_at(0) != null);
+    try std.testing.expect(model.edit(&.{.{ .start = 13, .end = 34, .text = null, .text_bytes = 0 }}));
+    try std.testing.expectEqual(null, model.fold_at(0));
+}
+
 test "two clicks select a word, and three a line" {
     var stage: Stage = undefined;
     try stage.open("a.txt", "one two\nthree\n");
@@ -527,6 +538,13 @@ pub const Project = struct {
         // The window goes from the one before it to it.
         own.stage.files.step(false);
         try own.stage.press("ctrl+tab");
+    }
+
+    pub fn start_vim(own: *Project) !void {
+        try own.stage.press("ctrl+shift+p");
+        try own.stage.write("vim");
+        try own.stage.press("enter");
+        try std.testing.expect(own.stage.files.vim != null);
     }
 
     pub fn close(own: *Project) void {
@@ -694,6 +712,149 @@ test "what was not saved is there the next time" {
     last.kept = kept;
     try last.open(path);
     try std.testing.expect(!last.current().is_changed());
+}
+
+/// Each letter is a key, as they come from a keyboard.
+fn type_keys(stage: *Stage, letters: []const u8) !void {
+    for (letters) |letter| try stage.write(&.{letter});
+}
+
+fn vim_mode(own: *Project) u32 {
+    return own.stage.files.vim.?.state(own.stage.model).?.mode;
+}
+
+fn open_with_vim(own: *Project, files: []const [2][]const u8) !void {
+    try own.open(files);
+    errdefer own.close();
+    try own.show(files[0][0]);
+    try own.start_vim();
+}
+
+test "with the keys of Vim, letters are commands until one inserts" {
+    var own: Project = undefined;
+    try open_with_vim(&own, &.{.{ "one.zig", "const one = 1;\nconst two = 2;\nconst three = 3;\n" }});
+    defer own.close();
+    const model = own.stage.model;
+    try std.testing.expectEqual(c.BLK_VIM_NORMAL, vim_mode(&own));
+    try type_keys(&own.stage, "jwciwfour");
+    try std.testing.expectEqual(c.BLK_VIM_INSERT, vim_mode(&own));
+    try expect_text(model, "const one = 1;\nconst four = 2;\nconst three = 3;\n");
+    try own.stage.press("escape");
+    try std.testing.expectEqual(c.BLK_VIM_NORMAL, vim_mode(&own));
+    try type_keys(&own.stage, "jb.");
+    try expect_text(model, "const one = 1;\nconst four = 2;\nconst four = 3;\n");
+    try type_keys(&own.stage, "uu");
+    try expect_text(model, "const one = 1;\nconst two = 2;\nconst three = 3;\n");
+    try own.stage.press("ctrl+r");
+    try expect_text(model, "const one = 1;\nconst four = 2;\nconst three = 3;\n");
+    // Enter goes down, and does not write a line.
+    try type_keys(&own.stage, "gg");
+    try own.stage.press("enter");
+    try own.stage.press("tab");
+    try expect_text(model, "const one = 1;\nconst four = 2;\nconst three = 3;\n");
+    // Macros, and what a click does.
+    try type_keys(&own.stage, "ggqqA!");
+    try own.stage.press("escape");
+    try type_keys(&own.stage, "jq2@q");
+    try expect_text(model, "const one = 1;!\nconst four = 2;!\nconst three = 3;!\n");
+}
+
+test "Vim goes with the clipboard, the folds, the files and the find of the window" {
+    var own: Project = undefined;
+    try open_with_vim(&own, &.{ .{ "one.zig", "fn a() void {\n    b();\n}\nlast\n" }, .{ "two.txt", "two\n" } });
+    defer own.close();
+    const stage = &own.stage;
+    const rows = stage.model.rows_count();
+    try type_keys(stage, "zc");
+    try std.testing.expect(stage.model.rows_count() < rows);
+    try type_keys(stage, "zo");
+    try std.testing.expectEqual(rows, stage.model.rows_count());
+    try type_keys(stage, "\"+yyG\"+P");
+    try expect_text(stage.model, "fn a() void {\n    b();\n}\nlast\nfn a() void {\n");
+    // The line of commands.
+    try type_keys(stage, ":%s/a/x/g");
+    try std.testing.expectEqual(c.BLK_VIM_COMMAND_LINE, vim_mode(&own));
+    try stage.press("enter");
+    try expect_text(stage.model, "fn x() void {\n    b();\n}\nlxst\nfn x() void {\n");
+    try type_keys(stage, ":w");
+    try stage.press("enter");
+    try std.testing.expect(!stage.files.current().is_changed());
+    try type_keys(stage, ":e ");
+    var room: [std.Io.Dir.max_path_bytes]u8 = undefined;
+    try type_keys(stage, try std.fmt.bufPrint(&room, "{s}/two.txt", .{own.at}));
+    try stage.press("enter");
+    stage.model = &stage.files.current().model;
+    try expect_text(stage.model, "two\n");
+    // It has the keys of Vim too, and closes only if nothing is lost.
+    try type_keys(stage, "x:q");
+    try stage.press("enter");
+    try expect_text(&stage.files.current().model, "wo\n");
+    try type_keys(stage, ":q!");
+    try stage.press("enter");
+    stage.model = &stage.files.current().model;
+    try expect_text(stage.model, "fn x() void {\n    b();\n}\nlxst\nfn x() void {\n");
+    // `ctrl+f` is a page, and `ctrl+w` never closes the file.
+    const count = stage.files.list.items.len;
+    try stage.press("ctrl+f");
+    try stage.press("ctrl+w");
+    try type_keys(stage, "w");
+    try std.testing.expect(!stage.model.find.is_open);
+    try std.testing.expectEqual(count, stage.files.list.items.len);
+}
+
+test "the settings of Vim of a person, and the usual keys again" {
+    var own: Project = undefined;
+    try own.open(&.{.{ "one.txt", "One two\nthree\n" }});
+    defer own.close();
+    const stage = &own.stage;
+    try own.show("one.txt");
+    stage.files.vim_settings = "\" Mine\n\n:set ignorecase\nset nosuch\nnnoremap <Space>f A!<Esc>\nnnoremap X <Plug>(file-next)\n";
+    try std.testing.expectEqual(4, (try stage.files.flip_vim()).?);
+    try std.testing.expectEqual(null, try stage.files.flip_vim());
+    try std.testing.expectEqual(null, stage.files.vim);
+    try own.start_vim();
+    try type_keys(stage, "jx f");
+    try expect_text(stage.model, "One two\nhree!\n");
+    try type_keys(stage, "/one");
+    try stage.press("enter");
+    try std.testing.expectEqual(0, stage.model.selected()[0].cursor);
+    try stage.press("ctrl+shift+p");
+    try stage.write("vim");
+    try stage.press("enter");
+    try std.testing.expectEqual(null, stage.files.vim);
+    try type_keys(stage, "dd");
+    try expect_text(stage.model, "ddOne two\nhree!\n");
+}
+
+test "the keys of Vim move the screen as the ones of the window do" {
+    var own: Project = undefined;
+    var text: [4 * 400]u8 = undefined;
+    for (0..400) |line| _ = std.fmt.bufPrint(text[4 * line ..][0..4], "{d:0>3}\n", .{line}) catch unreachable;
+    try open_with_vim(&own, &.{.{ "long.txt", &text }});
+    defer own.close();
+    const stage = &own.stage;
+    try stage.run(&.{});
+    try type_keys(stage, "200Gzt");
+    try stage.run(&.{});
+    const height = stage.model.settings.height;
+    try std.testing.expect(cursor_top(stage).? < 2 * model_zig.row_height);
+    try type_keys(stage, "zb");
+    try stage.run(&.{});
+    try std.testing.expect(cursor_top(stage).? > @as(f32, @floatFromInt(height)) - 3 * model_zig.row_height);
+    const before = cursor_top(stage).?;
+    try stage.press("ctrl+y");
+    try stage.press("ctrl+e");
+    try stage.press("ctrl+e");
+    try stage.run(&.{});
+    try std.testing.expectApproxEqAbs(before - model_zig.row_height, cursor_top(stage).?, model_zig.row_height + 1);
+}
+
+/// Where the block of the cursor is, from the top of the text.
+fn cursor_top(stage: *Stage) ?f32 {
+    for (stage.app.shown()) |shape| {
+        if (std.meta.eql(shape.color, look.caret_block_color)) return shape.bounds[1];
+    }
+    return null;
 }
 
 test "a kept text does not hide what somebody else wrote after it" {

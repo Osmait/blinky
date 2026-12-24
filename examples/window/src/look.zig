@@ -14,6 +14,8 @@ pub const quiet = rgb(0x585B70);
 pub const base = rgb(0x1E1E2E);
 pub const selection_color = rgb(0x45475A);
 pub const caret_color = rgb(0xF5E0DC);
+/// Over a letter, which is still seen.
+pub const caret_block_color: gpuzi.Color = .{ .red = 0xF5, .green = 0xE0, .blue = 0xDC, .alpha = 110 };
 /// What is around the text: the box of find and the line of below.
 pub const panel = rgb(0x181825);
 pub const border = rgb(0x313244);

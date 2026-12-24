@@ -7,6 +7,7 @@ const model_zig = @import("model.zig");
 const project = @import("project.zig");
 const Model = model_zig.Model;
 const Server = @import("server.zig").Server;
+const Vim = @import("vim.zig").Vim;
 const Work = @import("work.zig").Work;
 const Io = std.Io;
 const Dir = std.Io.Dir;
@@ -31,6 +32,8 @@ pub const File = struct {
     is_replaced: bool = false,
     /// What was not saved the last time. If it was refused, it goes on waiting.
     restored: enum { no, yes, refused } = .no,
+    /// Somebody closes the window without its changes.
+    is_thrown: bool = false,
 
     pub fn is_changed(self: *const File) bool {
         return self.model.document_info().content != self.saved_content;
@@ -64,6 +67,10 @@ pub const Files = struct {
     names: std.heap.ArenaAllocator,
     /// The folder for what is not saved when the window closes, which nobody can stop. Null for none.
     kept: ?[]const u8 = null,
+    /// The keys of Vim, for all the files. Null for the usual ones.
+    vim: ?Vim = null,
+    /// What a person sets for Vim, a line for each `:`.
+    vim_settings: []const u8 = "",
 
     pub fn init(gpa: std.mem.Allocator, io: Io, path: []const u8) !Files {
         var room: [Dir.max_path_bytes]u8 = undefined;
@@ -78,6 +85,7 @@ pub const Files = struct {
 
     pub fn deinit(files: *Files) void {
         while (files.list.items.len > 0) files.remove(files.list.items.len - 1);
+        if (files.vim) |*vim| vim.stop();
         files.work.deinit();
         for (files.servers) |server| if (server) |some| some.stop();
         for (files.ends) |end| if (end) |some| some.close();
@@ -159,6 +167,7 @@ pub const Files = struct {
         const one = files.list.orderedRemove(index);
         if (files.work.model == &one.model) files.work.cancel();
         if (files.at > index or files.at == files.list.items.len) files.at -|= 1;
+        if (files.vim) |*vim| vim.forget(&one.model);
         one.model.close();
         files.gpa.free(one.path);
         files.gpa.destroy(one);
@@ -167,6 +176,20 @@ pub const Files = struct {
     pub fn step(files: *Files, is_next: bool) void {
         const count = files.list.items.len;
         files.at = (files.at + if (is_next) 1 else count - 1) % count;
+    }
+
+    // Vim -----------------------------------------------------------------------------------------
+
+    /// The keys of Vim, or the usual ones again. The first line of the settings that is wrong.
+    pub fn flip_vim(files: *Files) !?u32 {
+        if (files.vim) |*vim| {
+            for (files.list.items) |one| vim.forget(&one.model);
+            vim.stop();
+            files.vim = null;
+            return null;
+        }
+        files.vim = try .start();
+        return files.vim.?.read_settings(&files.current().model, files.vim_settings);
     }
 
     // Disk ----------------------------------------------------------------------------------------
@@ -225,7 +248,7 @@ pub const Files = struct {
     pub fn keep_unsaved(files: *Files) u32 {
         var count: u32 = 0;
         for (files.list.items) |one| {
-            if (!one.is_changed()) {
+            if (!one.is_changed() or one.is_thrown) {
                 files.forget(one);
                 continue;
             }

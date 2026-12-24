@@ -45,6 +45,7 @@ pub const list = [_]Command{
     order("Go to symbol in file", .quick_symbol, "ctrl+shift+o"),
     order("Go to symbol in project", .project_symbol, "ctrl+t"),
     order("Go back", .go_back, "alt+left"),
+    order("Keys of Vim, or the usual ones", .vim, ""),
     action("Go to definition", .definition, "f12"),
     order("Find references", .references, "shift+f12"),
     order("Show problems", .problems, "ctrl+shift+m"),

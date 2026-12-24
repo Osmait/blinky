@@ -434,7 +434,7 @@ On December 24, 2026. A version number comes out when all the phases before it a
 | 4 | **Closed by the owner on December 23, 2026**, with one goal of section 10 not met: tree-sitter takes from 13 to 53 ms at p95 after a key in C, and not 5 | Nothing. tree-sitter is optional, and Monarch is the one by default |
 | 5a, 5b, 5c | Closed on December 23, 2026: their criteria pass. Version 0.8 has all of them | Nothing |
 | 6 | The editor is written: `examples/window/`, over gpuzi | G6.1, a week of the owner with it, and the measure of G6.2 |
-| 7 | Started: Vim, in `modules/vim/` | G7.1 to G7.3 |
+| 7 | Started: Vim, in `modules/vim/` and in `examples/window/` | G7.1 to G7.3 |
 | 8 | Started: the package for the web and the guide of `docs/guide/` | Phases 6 and 7, and the owner |
 
 What was measured for each criterion of phases 2b to 5c is in `docs/criteria.md`.
@@ -452,6 +452,7 @@ What it still lacks, and what the window does meanwhile:
 | The place of the mouse when no button is down | There are boxes that nobody sees over the names, for the help and the links |
 | How many clicks came together | The window counts them |
 | Asking before the window closes | What was not saved is kept, and is there the next time |
+| Keys that are not a shortcut | Each key of Vim with Control needs an action of its own, and the ones that are not in the list do nothing |
 
 ## 9. How it is tested
 

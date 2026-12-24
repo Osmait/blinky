@@ -2,7 +2,7 @@
 
 Blinky with [gpuzi](https://github.com/Osmait/gpuzi), a UI framework in Zig: Blinky says what is in each row, and gpuzi
 draws it with a real font. It is an editor to work with, and it shows how the public API is used from another project, with
-nothing but `blinky.h` and `blinky_lsp.h`.
+nothing but `blinky.h`, `blinky_lsp.h` and `blinky_vim.h`.
 
 It is a project of its own, and nothing else in this repository needs gpuzi or builds this. It was made with gpuzi 0.4.0,
 `0da6b6e`, which has to be in `build/gpuzi`:
@@ -12,7 +12,7 @@ mkdir -p build/gpuzi && git -C ../gpuzi archive 0da6b6e | tar -x -C build/gpuzi
 cd examples/window
 zig build test
 zig build -Doptimize=safe --prefix ../../build/window
-../../build/window/bin/blinky_window FILE...
+../../build/window/bin/blinky_window [--vim] FILE...
 ```
 
 The tests use it without a screen: they write, click and select, and look at what the graphics card would draw.
@@ -42,6 +42,21 @@ The last rows need a language server, which has to be in the `PATH`: `clangd`, `
 kind works for all the files of the project. What a server edits in other files is opened and not saved, so it can be seen
 and undone.
 
+## With the keys of Vim
+
+`--vim` starts with them, and "Keys of Vim, or the usual ones" of the list of commands changes from one to the other. The
+line below says the mode, the keys that wait and the macro that is being recorded, and it is where `:` and `/` are written.
+
+- What the window does has the keys of Neovim: `gd`, `K`, `grr`, `grn`, `gra`, `gO`, `]d` and `[d`. `gt` and `gT` are the
+  other files, and `za`, `zo`, `zc`, `zR`, `zM`, `zj` and `zk` are the folds. `gc` comments, and `ys`, `cs` and `ds` are the
+  ones of vim-surround.
+- `:w`, `:wa`, `:q`, `:qa`, `:wq`, `:x`, `:e FILE`, `:bn`, `:bp` and `:bd`. With `!`, `:q!` closes without the changes.
+- `ctrl` and a letter is of Vim while the text has the focus, but for `ctrl+s`, `ctrl+p` and `ctrl+k`, which are
+  still of the window. `ctrl+w` never closes a file, and there are no splits.
+- In Insert mode the proposals have their keys first: `tab`, `enter`, the arrows and `ctrl+n`.
+- `"+` is the clipboard. `~/.config/blinky/vimrc` may have a line for each `:` to run at the start, as `set ignorecase` or
+  `nnoremap <Space>f <Plug>(symbols)`. A line that starts with `"` is a comment.
+
 ## How it is made
 
 | File | What |
@@ -53,6 +68,7 @@ and undone.
 | `src/server.zig` | A language server, which `wake.zig` waits for in a thread that only wakes the window |
 | `src/help.zig` | What a server says of a file: proposals, problems, `arguments.zig` |
 | `src/work.zig` | What a server is asked to do: lists, renames, fixes and formats |
+| `src/vim.zig` | The keys that go to `blinky_vim`, and what it asks for |
 
 - The width of a letter comes from the font: gpuzi lays out 100 of them that nobody sees, once, and the view gets it.
 - Letters of ASCII go together in one text for each row, with a part for each colour. A tab ends it, and each letter that

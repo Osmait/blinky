@@ -36,6 +36,15 @@ const edits_min = 1 << 14;
 /// The longest text that is copied. The window reserves as much for the clipboard.
 pub const copied_bytes_max = 1 << 20;
 
+/// What the library says before it stops the program. A report needs it.
+pub fn tell_failures() void {
+    c.blk_failure_handler_set(tell_failure, null);
+}
+
+fn tell_failure(_: ?*anyopaque, condition: [*c]const u8, path: [*c]const u8, line: u32) callconv(.c) void {
+    std.debug.print("Blinky stopped at {s}:{d}: {s}\n", .{ path, line, condition });
+}
+
 fn now_ns() u64 {
     var time: std.c.timespec = undefined;
     if (std.c.clock_gettime(.MONOTONIC, &time) != 0) unreachable;
@@ -86,6 +95,8 @@ pub const Model = struct {
     brackets: ?*c.blk_document_brackets = null,
     language: u32 = c.BLK_LANGUAGE_UNKNOWN,
     tab_size: u32 = tab_size_usual,
+    /// Of `vim.zig`, or zero while its keys are the usual ones.
+    vim_window: u32 = 0,
     uses_tabs: bool = false,
     /// The next reserve, if undo needs it.
     room: u64 = room_bytes,
@@ -303,7 +314,7 @@ pub const Model = struct {
         for (0..2) |_| {
             var answer = sized(c.blk_answer);
             const result = c.blk_document_edit(model.document, &command, &answer);
-            if (result != c.BLK_LIMIT_REACHED or answer.missing_bytes == 0) return result == c.BLK_OK;
+            if (result == c.BLK_OK or answer.missing_bytes == 0) return result == c.BLK_OK;
             if (!model.reserve(answer.missing_bytes)) return false;
         }
         return false;
@@ -431,7 +442,8 @@ pub const Model = struct {
                     c.blk_document_colours_run(model.colours, colour_lines_waited) != 0;
                 if (!is_ready) command.flags |= c.BLK_HOW_WITHOUT_TOKENS;
                 has_waited = true;
-            } else if (result == c.BLK_LIMIT_REACHED and answer.missing_bytes > 0 and !has_grown) {
+            } else if (result != c.BLK_OK and answer.missing_bytes > 0 and !has_grown) {
+                // It is full, or a snapshot holds what could be used again.
                 const more = @max(answer.missing_bytes, model.room);
                 if (c.blk_document_reserve(model.document, more) != c.BLK_OK) return false;
                 has_grown = true;
@@ -457,9 +469,12 @@ pub const Model = struct {
 
     /// Of the main cursor, as a person counts them but from zero.
     pub fn cursor_position(model: *Model) c.blk_position {
+        return model.position_of(model.selected()[0].cursor);
+    }
+
+    pub fn position_of(model: *const Model, place: u64) c.blk_position {
         var found: c.blk_position = undefined;
         const text = c.blk_document_text(model.document);
-        const place = model.selected()[0].cursor;
         const result = c.blk_text_position_of(text, place, c.BLK_ENCODING_UTF16, &found);
         std.debug.assert(result == c.BLK_OK);
         return found;
@@ -552,7 +567,8 @@ pub const Model = struct {
         const folds = model.folds orelse return null;
         var found: c.blk_fold = undefined;
         if (c.blk_folds_get(folds, c.blk_folds_from(folds, line), &found) != c.BLK_OK) return null;
-        return if (found.start_line == line) found else null;
+        // Without its lines, the next step of the folds takes it away.
+        return if (found.start_line == line and found.end_line > line) found else null;
     }
 
     // The view ------------------------------------------------------------------------------------
@@ -589,6 +605,18 @@ pub const Model = struct {
         var info = sized(c.blk_view_info);
         while (c.blk_view_info_get(model.view, &info) == c.BLK_NEEDS_WIDTHS) model.give_widths();
         return info.rows_count;
+    }
+
+    /// The view of Blinky has the same screen as gpuzi, from a row on, for a key that counts its rows.
+    pub fn show_from(model: *Model, row: u32) void {
+        const top = @as(u64, row) * row_height;
+        while (c.blk_view_scroll_set(model.view, top, 0) == c.BLK_NEEDS_WIDTHS) model.give_widths();
+    }
+
+    pub fn row_shown(model: *Model) u32 {
+        var info = sized(c.blk_view_info);
+        while (c.blk_view_info_get(model.view, &info) == c.BLK_NEEDS_WIDTHS) model.give_widths();
+        return @intCast(info.scroll_top / row_height);
     }
 
     /// Counts some of the rows that are still a guess. True if none is left.

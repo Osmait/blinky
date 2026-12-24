@@ -318,7 +318,7 @@ pub const Help = struct {
                 const is_ready = colours != null and
                     c.blk_document_colours_run(colours, colour_lines_waited) != 0;
                 if (!is_ready) wanted.values = &values;
-            } else if (result == c.BLK_LIMIT_REACHED and answer.missing_bytes > 0) {
+            } else if (result != c.BLK_OK and answer.missing_bytes > 0) {
                 if (!model.reserve(answer.missing_bytes * 2)) return false;
             } else return result == c.BLK_OK;
         }
