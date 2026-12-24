@@ -1,5 +1,6 @@
 // The changes between two long sides, with the algorithm of Myers: how far each diagonal gets with
-// one change more in each round. Its memory grows with the changes and not with the sides.
+// one change more in each round. Its memory grows with the changes and not with the sides, and so
+// does its time: the diagonals that got to the end of a side are left out.
 #pragma once
 
 #include "base/arena.h"
@@ -28,10 +29,18 @@ typedef struct bk_diff_walk {
     uint32_t snakes_used;
     uint32_t snake_free;
     uint32_t round;
-    // The diagonals of this round, from two to two, and the one that is next.
+    uint32_t rounds_whole; // Up to this round no diagonal is left out. The tests have another one.
+    // The diagonals of this round in Monaco, from two to two, and the ones that are left: the next
+    // one and the last one.
     int32_t low;
     int32_t high;
     int32_t next;
+    int32_t last;
+    // The closest diagonals to the one of both ends that got to the end of the second side, below
+    // it, and of the first side, above it. `ended` is what this round knows, and `limits` what it
+    // knew when it started: they and the ones farther than them are left out.
+    int32_t ended[2];
+    int32_t limits[2];
 } bk_diff_walk;
 
 /// For sides of up to `items_max`.

@@ -5,6 +5,7 @@
 #include "features/diff_check.h"
 #include "features/diff_model.h"
 #include "features/diff_moves.h"
+#include "features/diff_side.h"
 #include "test.h"
 #include "text/reader.h"
 
@@ -113,6 +114,35 @@ static void when_the_steps_end(void) {
     texts.pair.options.steps_max = 18;
     answer_check(&texts, &limits,
         &(expected_answer){.written = "1-2:1-2{2-4:2-4} 3-4:3-4{6-7:6-7}", .is_late = true});
+    diff_texts_close(&texts);
+}
+
+// Monaco goes over all the diagonals in every round, and here it would be some 500 million.
+static void a_changed_line_and_many_new_ones(void) {
+    static char original[1U << 16U];
+    static char modified[1U << 18U];
+    uint32_t sizes[BK_DIFF_SIDES] = {0, 0};
+    for (uint32_t line = 0; line < 1000U; line += 1) {
+        char *to = &original[sizes[0]];
+        sizes[0] += (uint32_t)snprintf(to, 64, "a line with number %u of it\n", line);
+        const char *const word = line == 500U ? "other" : "number";
+        to = &modified[sizes[1]];
+        sizes[1] += (uint32_t)snprintf(to, 64, "a line with %s %u of it\n", word, line);
+        for (uint32_t added = 0; line == 500U && added < 3000U; added += 1) {
+            to = &modified[sizes[1]];
+            sizes[1] += (uint32_t)snprintf(to, 64, "new %u here\n", added * 31U);
+        }
+    }
+    diff_texts texts = diff_texts_open(original, modified);
+    texts.pair.options.steps_max = 20000000;
+    const bk_diff_limits limits = bk_diff_usual_limits(16384, 1U << 18U);
+    diff_room room = diff_room_open(&limits);
+    const bk_diff_result result = diff_run(&room, &texts.pair, 100000);
+    TEST_CHECK(!result.is_late);
+    TEST_CHECK(!result.is_coarse);
+    TEST_CHECK(result.changes_count == 1);
+    TEST_CHECK(result.changes[0].parts_count == 2);
+    diff_room_close(&room);
     diff_texts_close(&texts);
 }
 
@@ -293,6 +323,7 @@ int main(void) {
         TEST_CASE(blanks_at_the_ends_of_a_line),
         TEST_CASE(the_shortest_changes_make_the_text),
         TEST_CASE(when_the_steps_end),
+        TEST_CASE(a_changed_line_and_many_new_ones),
         TEST_CASE(more_lines_than_it_has_room_for),
         TEST_CASE(what_does_not_fit_is_one_change),
         TEST_CASE(all_changes_end_together),

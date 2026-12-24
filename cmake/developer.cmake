@@ -86,7 +86,7 @@ elseif(BLK_SANITIZERS MATCHES "fuzzer")
   blinky_fuzzer(completion_model_fuzz tests/features/completion_model_fuzz.c
     tests/features/completion_model_slow.c)
   blinky_fuzzer(diff_fuzz tests/features/diff_fuzz.c tests/features/diff_model.c
-    tests/features/diff_check.c tests/text/app.c)
+    tests/features/walk_model.c tests/features/diff_check.c tests/text/app.c)
   blinky_fuzzer(find_fuzz tests/features/find_fuzz.c tests/features/find_model.c
     tests/rules/workshop.c tests/rules/pieces.c tests/text/app.c)
   blinky_fuzzer(matches_fuzz tests/features/matches_fuzz.c tests/features/matches_model.c
@@ -316,7 +316,7 @@ else()
   blinky_test(diff_lines_test tests/features/diff_lines_test.c ${world})
   blinky_test(diff_slice_test tests/features/diff_slice_test.c ${world})
   blinky_test(diff_table_test tests/features/diff_table_test.c ${world})
-  blinky_test(diff_walk_test tests/features/diff_walk_test.c ${world})
+  blinky_test(diff_walk_test tests/features/diff_walk_test.c tests/features/walk_model.c ${world})
   blinky_test(diff_align_test tests/features/diff_align_test.c ${world})
   blinky_test(diff_shift_test tests/features/diff_shift_test.c ${world})
   blinky_test(diff_join_test tests/features/diff_join_test.c ${world})

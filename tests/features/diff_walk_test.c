@@ -4,6 +4,7 @@
 #include "features/diff_side.h"
 #include "features/diff_table.h"
 #include "features/diff_world.h"
+#include "features/walk_model.h"
 #include "test.h"
 
 #include <stdbool.h>
@@ -101,6 +102,32 @@ static void it_counts_its_steps(void) {
     world_close(&world);
 }
 
+// Every pair of small texts with two letters, and then larger ones around the sizes where the lists
+// of Monaco grow: 10, 20, 40, 80 and 160.
+static void as_the_walk_of_monaco(void) {
+    uint16_t letters[BK_DIFF_SIDES][8];
+    for (uint32_t bits = 0; bits < 1U << 12U; bits += 1) {
+        for (uint32_t at = 0; at < 6U; at += 1) {
+            letters[0][at] = (uint16_t)('a' + ((bits >> at) & 1U));
+            letters[1][at] = (uint16_t)('a' + ((bits >> (at + 6U)) & 1U));
+        }
+        walk_model_check(letters[0], 1U + (bits % 6U), letters[1], 1U + (bits / 6U % 6U));
+    }
+    static uint8_t actions[520];
+    test_random random = {.state = 98};
+    for (uint32_t time = 0; time < 500U; time += 1) {
+        for (uint32_t at = 0; at < sizeof(actions); at += 1) {
+            actions[at] = (uint8_t)test_random_next(&random);
+        }
+        static const uint8_t sizes[] = {8, 9, 10, 18, 19, 20, 38, 39, 40, 78, 79, 80, 159, 255};
+        for (uint32_t side = 0; side < BK_DIFF_SIDES; side += 1) {
+            if (actions[side] % 4U == 0) continue;
+            actions[side] = sizes[actions[side] % sizeof(sizes)];
+        }
+        walk_model_run(actions, sizeof(actions));
+    }
+}
+
 int main(void) {
     static const test_case cases[] = {
         TEST_CASE(changes_of_letters),
@@ -108,6 +135,7 @@ int main(void) {
         TEST_CASE(where_monaco_has_no_number),
         TEST_CASE(snakes_are_used_again),
         TEST_CASE(it_counts_its_steps),
+        TEST_CASE(as_the_walk_of_monaco),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

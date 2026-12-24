@@ -66,6 +66,21 @@ have the same answer. When they end, the answer is the one that Monaco has when 
 was being compared is one change. If it was looking for moves, some are not there, and `lacks_moves` says that; Monaco says
 nothing.
 
+**A good number is 500 million.** V8 does 420 to 560 million of these steps in 5 seconds, with the same loop, and the
+core does about 100 million in a second. That was measured in one computer, in December 2026.
+
+The walk leaves out what cannot change the answer. When a diagonal gets to the end of a side, the one next to it does in
+the next round, and so on up to the last one, so nobody looks again at it or at the ones farther away. Monaco goes over
+all of them in every round. The first 4,096 rounds do it here too: in them the steps are the same, and so is an answer
+that is late. A line that changed next to many new ones, in a file of 1,000 lines:
+
+| New lines | All the diagonals | Without the ones that ended |
+| --- | --- | --- |
+| 1,000 | 0.8 s | 0.07 s |
+| 2,000 | 3.1 s | 0.09 s |
+| 3,000 | 6.9 s | 0.12 s |
+| 10,000 | more than 60 s | 0.21 s |
+
 A long difference does not stop the app: `bk_diff_run` does some work and says whether there is more. The work is
 counted in letters or lines. What cannot be cut is one pass over the changes of some lines after they are compared, and
 putting the moves in order.
@@ -83,6 +98,8 @@ putting the moves in order.
 
 - `oracle/diff.mjs` records the answers of Monaco: its 58 fixtures with up to ten groups of options each, the texts of its
   unit tests, and 874 pairs made by chance. `diff_replay` plays them, and any other file that the oracle writes.
-- The steps of Monaco are counted in the same places, so an answer that is late is the same one too.
+- The steps of Monaco are counted in the same places, so an answer that is late is the same one too, but for a walk of
+  more than 4,096 rounds.
+- `tests/features/walk_model.c` is the walk with all its diagonals, and any two sides have the same changes with it.
 - Whatever the texts are, `diff_fuzz` checks that the changes make the second text, that they are in order, that no letter
   is cut, and that the answer does not depend on how the work is divided or how the text is stored.

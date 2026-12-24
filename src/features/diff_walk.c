@@ -16,6 +16,12 @@
 // its answer is not always the shortest. It happens with sides of 9, 19, 39... items.
 #define WALK_KNOWN_FIRST 10U
 #define WALK_ITEMS_MAX (1U << 29U)
+// Monaco goes over all the diagonals in every round. The first rounds do it too, so in them the
+// steps are the same ones, and an answer that is late is the same one. They are 8 million diagonals
+// at most. After them the steps are only what is done.
+#define WALK_ROUNDS_WHOLE (1U << 12U)
+// Farther than any diagonal.
+#define DIAGONAL_NONE 0x40000000
 
 typedef struct walk_place {
     uint32_t sign;
@@ -35,7 +41,8 @@ bk_diff_walk bk_diff_walk_create(bk_arena *arena, uint32_t items_max, uint32_t s
     BK_ASSERT(items_max > 0);
     BK_ASSERT(items_max <= WALK_ITEMS_MAX);
     BK_ASSERT(snakes_max > 0);
-    bk_diff_walk walk = {.items_max = items_max, .snakes_max = snakes_max};
+    bk_diff_walk walk = {
+        .items_max = items_max, .snakes_max = snakes_max, .rounds_whole = WALK_ROUNDS_WHOLE};
     const uint64_t size_bytes = ((uint64_t)items_max + 2U) * sizeof(uint32_t);
     for (uint32_t sign = 0; sign < 2U; sign += 1) {
         walk.reach[sign] = bk_arena_take(arena, size_bytes, alignof(uint32_t));
@@ -156,6 +163,11 @@ void bk_diff_walk_open(bk_diff_walk *walk, const bk_diff_side *sides, bk_diff_st
     walk->low = 0;
     walk->high = 0;
     walk->next = 1;
+    walk->last = 0;
+    walk->ended[0] = -DIAGONAL_NONE;
+    walk->ended[1] = DIAGONAL_NONE;
+    walk->limits[0] = -DIAGONAL_NONE;
+    walk->limits[1] = DIAGONAL_NONE;
     const uint32_t room = walk->items_max + 2U;
     const uint32_t first = WALK_KNOWN_FIRST < room ? WALK_KNOWN_FIRST : room;
     for (uint32_t sign = 0; sign < 2U; sign += 1) {
@@ -169,17 +181,68 @@ void bk_diff_walk_open(bk_diff_walk *walk, const bk_diff_side *sides, bk_diff_st
     walk_set(walk, 0, count, snake_take(walk, &(bk_diff_snake){.count = count}));
 }
 
+// Forgets the last snakes of some diagonals that nobody will look at.
+static void walk_forget(bk_diff_walk *walk, int32_t first, int32_t last) {
+    BK_ASSERT(first >= walk->low - 1);
+    BK_ASSERT(last <= walk->high + 1);
+    for (int32_t diagonal = first; diagonal <= last; diagonal += 1) {
+        const uint32_t dropped = walk_path(walk, diagonal);
+        if (dropped == 0) continue;
+        const walk_place place = walk_find(walk, diagonal);
+        walk->paths[place.sign][place.at] = 0;
+        snake_drop(walk, dropped);
+    }
+}
+
+// Leaves out the diagonals that ended, and the ones that are farther than them from the diagonal of
+// both ends.
+//
+// If a diagonal gets to the end of a side in a round, the one next to it does in the next round,
+// and so on up to the one of both ends, where the walk ends if it did not end before. Each one
+// takes from its neighbour what it had when it ended, so what a diagonal does after that changes
+// nothing.
+static void walk_leave_out(bk_diff_walk *walk, const bk_diff_side *sides) {
+    // If the second side has an odd number of items, after so many rounds Monaco goes over the same
+    // diagonals again. One that ended may read there what is not a number, and start again.
+    if (walk->round % 2U == 0 && walk->round == sides[1].count + 1U) {
+        walk->ended[0] = walk->limits[0];
+        walk->ended[1] = walk->limits[1];
+        return;
+    }
+    if (walk->round <= walk->rounds_whole) return;
+    BK_ASSERT(walk->ended[0] >= walk->limits[0]);
+    BK_ASSERT(walk->ended[1] <= walk->limits[1]);
+    if (walk->ended[0] > walk->limits[0]) {
+        const int32_t from = walk->limits[0] > walk->low ? walk->limits[0] : walk->low;
+        walk_forget(walk, from, walk->ended[0] - 1);
+        walk->limits[0] = walk->ended[0];
+    }
+    if (walk->ended[1] < walk->limits[1]) {
+        const int32_t to = walk->limits[1] < walk->high ? walk->limits[1] : walk->high;
+        walk_forget(walk, walk->ended[1] + 1, to);
+        walk->limits[1] = walk->ended[1];
+    }
+}
+
 static bool walk_round(bk_diff_walk *walk, const bk_diff_side *sides, bk_diff_steps *steps) {
     walk->round += 1;
+    walk_leave_out(walk, sides);
     const uint32_t odd = walk->round % 2U;
     const uint32_t up = sides[0].count + odd;
     const uint32_t down = sides[1].count + odd;
     walk->low = -(int32_t)(walk->round < down ? walk->round : down);
     walk->high = (int32_t)(walk->round < up ? walk->round : up);
-    walk->next = walk->low;
     BK_ASSERT(walk->low < 0);
     BK_ASSERT(walk->high > 0);
-    const uint32_t diagonals = (uint32_t)(walk->high - walk->low);
+    walk->next = walk->low;
+    walk->last = walk->high;
+    if (walk->next <= walk->limits[0]) {
+        const int32_t left_out = walk->limits[0] - walk->next;
+        walk->next += ((left_out / 2) + 1) * 2;
+    }
+    if (walk->last >= walk->limits[1]) walk->last = walk->limits[1] - 1;
+    BK_ASSERT(walk->next <= walk->last); // The one of both ends, at least.
+    const uint32_t diagonals = (uint32_t)(walk->last - walk->next);
     return bk_diff_steps_take(steps, (uint64_t)(diagonals / 2U) + 2U);
 }
 
@@ -214,8 +277,13 @@ static bk_diff_answer walk_diagonal(
         if (path == 0) return BK_DIFF_FULL;
     }
     walk_set(walk, diagonal, first + count, path);
-    if (first + count != sides[0].count) return BK_DIFF_MORE;
-    return second + count == sides[1].count ? BK_DIFF_FOUND : BK_DIFF_MORE;
+    const bool is_end = first + count == sides[0].count;
+    const bool is_other_end = second + count == sides[1].count;
+    if (is_end && is_other_end) return BK_DIFF_FOUND;
+    // They come from the lowest one to the highest one.
+    if (is_other_end) walk->ended[0] = diagonal;
+    if (is_end && diagonal < walk->ended[1]) walk->ended[1] = diagonal;
+    return BK_DIFF_MORE;
 }
 
 // The changes are what is between the snakes, from the last one to the first one.
@@ -249,7 +317,7 @@ bk_diff_answer bk_diff_walk_run(bk_diff_walk *walk, const bk_diff_side *sides, b
     BK_ASSERT(sides[0].count <= walk->items_max);
     BK_ASSERT(sides[1].count <= walk->items_max);
     while (*work > 0) {
-        if (walk->next > walk->high && !walk_round(walk, sides, steps)) return BK_DIFF_LATE;
+        if (walk->next > walk->last && !walk_round(walk, sides, steps)) return BK_DIFF_LATE;
         const bk_diff_answer answer = walk_diagonal(walk, sides, steps, work);
         if (answer == BK_DIFF_FOUND) {
             const uint32_t last = walk_path(walk, walk->next);

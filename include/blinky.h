@@ -2991,6 +2991,7 @@ typedef struct blk_diff_question {
     const blk_text *modified;
     // When to stop looking for a better answer, as Monaco does after `maxComputationTime`: here it
     // is a number of comparisons, and the same texts always have the same answer. Zero for never.
+    // A good number is 500,000,000, which is like the 5 seconds of its diff editor.
     uint64_t steps_max;
 } blk_diff_question;
 
