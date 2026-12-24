@@ -11,7 +11,11 @@
 #include <string.h>
 
 #define LINES_MAX 10000U
-#define LINE_BYTES 6U // Four spaces, a letter and the line break.
+#define LINE_TEXT "    a\n"
+#define LINE_BYTES 6U
+#define LINE_BYTES_MAX 16U
+
+#define ROOM_BYTES (UINT64_C(1) << 26U)
 
 typedef struct world {
     app_memory memory;
@@ -21,26 +25,31 @@ typedef struct world {
     uint32_t cursors;
 } world;
 
-static const uint8_t line_text[LINE_BYTES] = {' ', ' ', ' ', ' ', 'a', '\n'};
-static uint8_t text[LINES_MAX * LINE_BYTES];
+static uint8_t text[LINES_MAX * LINE_BYTES_MAX];
 static uint8_t made[1U << 20U];
 static blk_selection selections[LINES_MAX];
 
-// A cursor at the end of each line, which is `    a`. Zero is the usual room for anchors.
-static void world_open(world *self, uint32_t cursors, uint32_t anchors_max) {
+// A cursor at the end of each line, and all of them are equal. Zero is the usual room for anchors.
+static void world_open_with(world *self, uint32_t cursors, const char *line_text,
+    uint32_t anchors_max, uint64_t text_bytes_max) {
+    const size_t line_bytes = strlen(line_text);
     TEST_CHECK(cursors <= LINES_MAX);
+    TEST_CHECK(line_bytes <= LINE_BYTES_MAX);
     *self = (world){.cursors = cursors};
     for (uint32_t line = 0; line < cursors; line += 1) {
-        (void)memcpy(&text[(size_t)line * LINE_BYTES], line_text, LINE_BYTES);
-        const uint64_t at = (UINT64_C(1) * line * LINE_BYTES) + LINE_BYTES - 1U;
+        const size_t start = line * line_bytes;
+        for (size_t byte = 0; byte < line_bytes; byte += 1) {
+            text[start + byte] = (uint8_t)line_text[byte];
+        }
+        const uint64_t at = (line * line_bytes) + line_bytes - 1U;
         selections[line] = (blk_selection){.anchor = at, .cursor = at};
     }
     const blk_allocator allocator = app_allocator(&self->memory);
     const blk_document_options document = {.size = sizeof(document),
         .allocator = allocator,
         .text = text,
-        .text_bytes = (uint64_t)cursors * LINE_BYTES,
-        .text_bytes_max = 1U << 26U,
+        .text_bytes = cursors * line_bytes,
+        .text_bytes_max = text_bytes_max,
         .anchors_max = anchors_max};
     TEST_CHECK(blk_document_create(&document, &self->document) == BLK_OK);
     const blk_editor_options options = {.size = sizeof(options),
@@ -52,6 +61,10 @@ static void world_open(world *self, uint32_t cursors, uint32_t anchors_max) {
     TEST_CHECK(blk_languages_create(&allocator, grammars, 1, &self->languages) == BLK_OK);
     TEST_CHECK(blk_editor_language_set(self->editor, self->languages, 0) == BLK_OK);
     TEST_CHECK(blk_editor_select(self->editor, selections, cursors, NULL) == BLK_OK);
+}
+
+static void world_open(world *self, uint32_t cursors, uint32_t anchors_max) {
+    world_open_with(self, cursors, LINE_TEXT, anchors_max, ROOM_BYTES);
 }
 
 static void world_close(world *self) {
@@ -170,6 +183,51 @@ static void without_room_for_the_selections_nothing_changes(void) {
     world_close(&self);
 }
 
+// A key as an app does it: if the document has no room, it reserves and does it again.
+static void key_press(const world *self, uint32_t kind, const uint8_t *letter) {
+    const blk_editor_command command = {.size = sizeof(command),
+        .kind = kind,
+        .flags = BLK_HOW_KEYBOARD,
+        .text = letter,
+        .text_bytes = letter == NULL ? 0 : 1U};
+    blk_editor_answer answer = {.size = sizeof(answer)};
+    blk_result result = blk_editor_do(self->editor, &command, &answer);
+    TEST_CHECK(answer.undo_forgotten == 0);
+    if (result != BLK_OK) {
+        TEST_CHECK(result == BLK_LIMIT_REACHED);
+        TEST_CHECK(answer.missing_bytes > 0);
+        TEST_CHECK(blk_document_reserve(self->document, answer.missing_bytes) == BLK_OK);
+        result = blk_editor_do(self->editor, &command, &answer);
+    }
+    TEST_CHECK(result == BLK_OK);
+    TEST_CHECK(answer.undo_forgotten == 0);
+}
+
+// A word with thousands of cursors is one step of undo, and no key of it may forget the first ones:
+// undo would leave a text that nobody wrote.
+static void a_word_at_every_cursor_is_undone_whole(void) {
+    static const uint32_t cursors[] = {500, 1000, 2000, LINES_MAX};
+    static const char *const lines[] = {"    a\n", "    afunction\n"};
+    static const uint8_t word[] = "function";
+    for (uint32_t index = 0; index < 2U * sizeof(cursors) / sizeof(cursors[0]); index += 1) {
+        const uint32_t count = cursors[index / 2U];
+        const uint32_t before = index % 2U; // It types the word, or it deletes it.
+        // A letter that is deleted may be one more of the steps that a document has, 65,536.
+        if (before == 1 && count == LINES_MAX) continue;
+        world self;
+        world_open_with(&self, count, lines[before], 0, count * strlen(lines[before]) * 2U);
+        for (uint32_t key = 0; key < sizeof(word) - 1U; key += 1) {
+            key_press(&self, before == 0 ? BLK_DO_TYPE : BLK_DO_DELETE_LEFT,
+                before == 0 ? &word[key] : NULL);
+        }
+        lines_are(&self, lines[1U - before], count);
+        TEST_CHECK(run(&self, BLK_DO_UNDO, NULL) == BLK_OK);
+        lines_are(&self, lines[before], count);
+        TEST_CHECK(run(&self, BLK_DO_UNDO, NULL) == BLK_NOTHING_TO_DO);
+        world_close(&self);
+    }
+}
+
 int main(void) {
     static const test_case cases[] = {
         TEST_CASE(enter_works_each_time),
@@ -178,6 +236,7 @@ int main(void) {
         TEST_CASE(a_snippet_goes_to_every_cursor),
         TEST_CASE(the_commands_of_lines_keep_the_selections),
         TEST_CASE(without_room_for_the_selections_nothing_changes),
+        TEST_CASE(a_word_at_every_cursor_is_undone_whole),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

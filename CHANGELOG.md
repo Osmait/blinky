@@ -14,6 +14,9 @@ Versions 0.x may break the API. Each one says how to move to it.
   blanks, with `\r\n` in what it writes, with a snippet open and with linked ranges. With more than one round, the blanks
   of that Enter stay, and the snippet and the linked ranges end.
 - The lines that stay at the top may be asked for just after an edit that joins the first lines of two folds.
+- A word typed or deleted with thousands of cursors is undone whole. Its first keys were forgotten, and undo left a text that
+  nobody wrote. Now such a key may be `BLK_LIMIT_REACHED` with `missing_bytes`, and it fits after reserving.
+- Undo forgets no older step only to be able to redo the last one.
 - Tokens of an app that start out of their line, in the middle of a letter, or after the start of the line for the first
   one, are `BLK_INVALID`, as the header said. Commands believed them, and read out of the line.
 - What `blk_decorations_get` gives may always be given back, also with decorations of whole lines around.

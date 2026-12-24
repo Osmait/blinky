@@ -13,11 +13,12 @@ typedef struct bk_room {
     uint32_t changes;    // Of the text.
     // How many of them may take out more than one piece, and keep it. Each one needs a tree.
     uint32_t trees;
-    bool continues; // It is undone with the last group.
+    uint32_t records; // New ones. With undo and redo, as many as the changes.
+    bool continues;   // It is undone with the last group.
     // With undo and redo, the changes are these records of the history.
     bool is_history;
     uint32_t record_first;
-    // It may forget old undo to have them. Undo and redo always may: to refuse them would be worse.
+    // It may forget old undo to have them. Undo does it only when nothing else is enough.
     bool forgets;
 } bk_room;
 

@@ -192,8 +192,8 @@ static uint64_t room_undo_nodes(
     const bk_room *room = search->room;
     if (room->is_history) return 0;
     const uint32_t group = room_group(search, is_best);
-    BK_ASSERT(room->changes > 0);
-    const uint32_t changes = group + room->changes;
+    BK_ASSERT(room->records <= room->changes);
+    const uint32_t changes = group + room->records;
     if (changes <= document->limits.edits_max) return 0;
     BK_ASSERT(group <= history->undo_count);
     bk_tree_counts counts = *text;
@@ -234,7 +234,7 @@ static bool room_is_plenty(const room_search *search, uint64_t simple, uint32_t 
                                                             : items_now / BK_TREE_NODE_ITEMS_MAX;
     const uint32_t pieces = bk_append_blocks(document, room->text_bytes);
     const uint64_t items = items_now + pieces + (3U * (uint64_t)room->changes);
-    const uint64_t again = room_again(items, group + room->changes, room->trees);
+    const uint64_t again = room_again(items, group + room->records, room->trees);
     const uint64_t one = bk_tree_nodes_needed_at(room_height(items)) + RECORD_NODES;
     return simple <= nodes->count_free && again + one <= nodes->count_free + nodes_sure;
 }
@@ -269,11 +269,11 @@ static uint64_t room_nodes(const room_search *search, bool is_best) {
     one += RECORD_NODES;
     const uint32_t pieces = bk_append_blocks(document, room->text_bytes);
     const uint64_t simple = ((uint64_t)one * changes) + (pieces / ITEMS_PER_NODE);
-    const bool is_large = !room->is_history &&
-                          room_group(search, is_best) + changes > document->limits.edits_max;
+    const uint32_t undone_changes = room_group(search, is_best) + room->records;
+    const bool is_large = !room->is_history && undone_changes > document->limits.edits_max;
     if (!is_large && (changes == 1 || simple <= nodes->count_free)) return simple;
     // The usual case with thousands of cursors: there are so many that nobody has to count.
-    const uint64_t undone = 2U * (uint64_t)one * ((uint64_t)room_group(search, is_best) + changes);
+    const uint64_t undone = 2U * (uint64_t)one * undone_changes;
     if (simple + undone <= nodes->count_free) return simple;
     if (room_is_plenty(search, simple, room_group(search, is_best))) return simple;
 
@@ -307,8 +307,11 @@ static bool room_lacks(const room_search *search, uint64_t more) {
     const bk_history *history = &document->history;
     const bk_room *room = search->room;
     BK_ASSERT(room->changes > 0);
-    uint64_t used = room_counts(search).nodes;
-    if (!room->is_history) {
+    uint64_t used = 0;
+    if (room->is_history && room->forgets) {
+        used = room_counts(search).nodes;
+    } else {
+        used = bk_tree_count(&document->nodes, document->root).nodes;
         const uint32_t first = room->forgets ? history->undo_count - search->kept : 0;
         const uint32_t count = room->forgets ? search->kept : history->redo_end;
         used += room_records(document, first, count).nodes;
@@ -357,11 +360,34 @@ static void room_forget(bk_document *document, bk_answer *answer) {
     BK_ASSERT(history->undo_count < count_before);
 }
 
+// Each reserve is a region of the document, and there are few. So it asks for something that grows
+// with the document, if it fits.
+static uint64_t room_growth(uint64_t limit) {
+    const uint64_t half = limit / 2U;
+    BK_ASSERT(limit > 0);
+    BK_ASSERT(limit <= UINT32_MAX);
+    return limit + half > UINT32_MAX / 5U * 4U ? 0 : half;
+}
+
 uint32_t bk_room_kept(const bk_document *document) {
     const uint32_t kept = document->is_keeping ? bk_history_undo_group(&document->history) : 0;
     BK_ASSERT(kept <= document->history.undo_count);
     BK_ASSERT(kept <= document->history.count_max);
     return kept;
+}
+
+// The records that making room for a command may not forget. When its step of undo has more than
+// `edits_max`, all of that step: undo would not give the text back, and more memory is enough. Only
+// a document that cannot grow any more forgets it.
+static uint32_t room_kept(const bk_document *document, const bk_room *room) {
+    const uint32_t kept = bk_room_kept(document);
+    BK_ASSERT(document->regions_count <= BK_DOCUMENT_REGIONS_MAX);
+    if (room->is_history || !room->continues) return kept;
+    if (document->regions_count == BK_DOCUMENT_REGIONS_MAX) return kept;
+    if (room_growth(document->limits.text_bytes_max) == 0) return kept;
+    const uint32_t group = bk_history_undo_group(&document->history);
+    BK_ASSERT(group >= kept);
+    return group + room->records > document->limits.edits_max ? group : kept;
 }
 
 void bk_room_make_records(bk_document *document, uint32_t count, bk_answer *answer) {
@@ -378,8 +404,8 @@ static bool room_forget_one(room_search *search) {
     const bk_room *room = search->room;
     BK_ASSERT(history->undo_count <= history->count);
     BK_ASSERT(history->count <= history->count_max);
+    if (!room->forgets) return false;
     if (!room->is_history) {
-        if (!room->forgets) return false;
         if (history->redo_end > history->undo_count) {
             bk_history_forget_redo(history); // The edit forgets it anyway.
             return true;
@@ -424,7 +450,7 @@ static uint32_t room_old_records(room_search *search) {
 // snapshot their nodes stay, and it is of no use.
 static bool room_forget_old(room_search *search) {
     const bk_document *document = search->document;
-    if (!search->room->is_history && !search->room->forgets) return false;
+    if (!search->room->forgets) return false;
     if (bk_snapshots_oldest(document) != BK_SNAPSHOTS_NONE) return false;
     const uint32_t count = room_old_records(search);
     BK_ASSERT(count <= document->history.undo_count);
@@ -505,15 +531,6 @@ static bool room_recover(room_search *search) {
     return bk_recovery_start(document, !room_has_nodes(search));
 }
 
-// Each reserve is a region of the document, and there are few. So it asks for something that grows
-// with the document, if it fits.
-static uint64_t room_growth(uint64_t limit) {
-    const uint64_t half = limit / 2U;
-    BK_ASSERT(limit > 0);
-    BK_ASSERT(limit <= UINT32_MAX);
-    return limit + half > UINT32_MAX / 5U * 4U ? 0 : half;
-}
-
 static void room_missing(room_search *search) {
     const bk_document *document = search->document;
     const uint64_t live = document->blocks.live_bytes;
@@ -541,7 +558,7 @@ bk_result bk_room_make(bk_document *document, const bk_room *room, bk_answer *an
         .room = room,
         .answer = answer,
         .record_first = room->record_first,
-        .kept = bk_room_kept(document)};
+        .kept = room_kept(document, room)};
     search_renew(&search);
     bk_result result = room_may_have_bytes(&search) ? BK_OK : BK_LIMIT_REACHED;
     // Every turn gives something back, so it ends. The number only stops a mistake of ours.

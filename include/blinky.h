@@ -85,11 +85,14 @@ typedef struct blk_document_options {
     // Of the text and its undo together, up to 3,900,000,000: with the room that it needs around
     // them, places take 32 bits. It may not be zero. All of it is reserved now.
     uint64_t text_bytes_max;
-    // Edits that can be undone, of 32 bytes: a word typed with 100 cursors is 100 of them. A
-    // command with more edits is refused, and more memory does not help it. Zero is 65,536.
+    // Edits that can be undone, of 32 bytes: a word typed with 100 cursors is 100 of them, and one
+    // that is deleted letter by letter may be 100 for each letter. A command with more edits is
+    // refused, and more memory does not help it. Zero is 65,536.
     uint32_t undo_steps_max;
-    // How many changes of one command are told one by one. Up to so many, a command that may forget
-    // undo never lacks anything but bytes, and neither does its undo. Zero is 1,000.
+    // How many changes of one command are told one by one. Up to so many in its step of undo, a
+    // command that may forget undo never lacks anything but bytes, and neither does its undo. With
+    // more, as a word typed with thousands of cursors, it may be BLK_LIMIT_REACHED before it
+    // forgets the first edits of its own step, and it fits after reserving. Zero is 1,000.
     uint32_t edits_max;
     // The places that follow the text, of 12 bytes. An editor needs two for each cursor, two more
     // while a command keeps the selections, and three for each pair that it closed. A snippet needs

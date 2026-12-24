@@ -3,6 +3,7 @@
 #include "blinky.h"
 
 #include "base/result.h"
+#include "base/tree.h"
 #include "test.h"
 #include "text/app.h"
 #include "text/document.h"
@@ -87,6 +88,68 @@ static void undo_is_worth_more_than_redo(void) {
         document_check(document);
         TEST_CHECK(bk_document_destroy(document) == BK_OK);
     }
+}
+
+#define OLD_BYTES 300000U
+#define OLD_CUTS 20U
+
+// Four spaces in many places of the text, or a letter.
+static void insert_many(bk_document *document, uint32_t count, bool is_letter) {
+    static blk_edit edits[2000];
+    TEST_CHECK(count <= sizeof(edits) / sizeof(edits[0]));
+    const bk_reader reader = bk_document_reader(document);
+    const uint32_t apart = bk_reader_end(&reader).of[BK_SUM_BYTES] / count;
+    for (uint32_t index = 0; index < count; index += 1) {
+        const uint64_t at = (uint64_t)apart * index;
+        edits[index] = (blk_edit){.start = at,
+            .end = at,
+            .text = (const uint8_t *)(is_letter ? "z" : "    "),
+            .text_bytes = is_letter ? 1U : 4U};
+    }
+    const bk_edit_batch batch = {.edits = edits, .count = count, .forgets = true};
+    bk_answer answer;
+    TEST_CHECK(bk_document_edit(document, &batch, &answer) == BK_OK);
+    TEST_CHECK(answer.forgotten_records == 0);
+}
+
+// With few nodes, either the last command can be redone or the older ones can be undone. The older
+// ones win.
+static void undo_forgets_no_older_step_to_be_redone(void) {
+    static char text[OLD_BYTES + 1U]; // The last one ends it.
+    for (uint32_t at = 0; at < OLD_BYTES; at += 1) text[at] = at % 50U == 49U ? '\n' : 'x';
+    bool has_lost_redo = false;
+    for (uint32_t count = 1500; count <= 1600; count += 20) {
+        app_memory memory = {.allocations = 0};
+        const bk_document_options options = {.allocator = app_allocator(&memory),
+            .limits = {.text_bytes_max = UINT64_C(2) * OLD_BYTES,
+                .undo_records_max = 65536,
+                .edits_max = 1000,
+                .anchors_max = 256},
+            .text = (const uint8_t *)text,
+            .text_bytes = OLD_BYTES};
+        bk_document *document = NULL;
+        TEST_CHECK(bk_document_create(&options, &document) == BK_OK);
+        insert_many(document, 900, true);
+        for (uint32_t cut = 0; cut < OLD_CUTS; cut += 1) {
+            const bk_reader reader = bk_document_reader(document);
+            const uint32_t size = bk_reader_end(&reader).of[BK_SUM_BYTES] - (OLD_BYTES / 40U);
+            const uint32_t start = cut * 1037389U % size;
+            app_edit(document, start, start + (OLD_BYTES / 40U), "");
+        }
+        insert_many(document, count, false);
+        bk_answer answer;
+        TEST_CHECK(bk_document_undo(document, &answer) == BK_OK);
+        TEST_CHECK(answer.forgotten_records == 0 || answer.forgotten_records == count);
+        if (answer.forgotten_records > 0) has_lost_redo = true;
+        for (uint32_t step = 0; step < OLD_CUTS + 1U; step += 1) {
+            TEST_CHECK(bk_document_undo(document, &answer) == BK_OK);
+        }
+        const bk_reader reader = bk_document_reader(document);
+        app_text_check(&reader, text);
+        document_check(document);
+        TEST_CHECK(bk_document_destroy(document) == BK_OK);
+    }
+    TEST_CHECK(has_lost_redo);
 }
 
 static void a_snapshot_that_nobody_releases_stops_the_edits(void) {
@@ -243,6 +306,7 @@ int main(void) {
     static const test_case cases[] = {
         TEST_CASE(a_full_document_says_what_is_missing),
         TEST_CASE(undo_is_worth_more_than_redo),
+        TEST_CASE(undo_forgets_no_older_step_to_be_redone),
         TEST_CASE(a_batch_next_to_a_snapshot_has_nodes_or_is_refused),
         TEST_CASE(a_snapshot_that_nobody_releases_stops_the_edits),
         TEST_CASE(what_does_not_fit_forgets_nothing),

@@ -419,6 +419,26 @@ static void edit_record(bk_document *document, record_joins *joins, const bk_cha
         place->removed_bytes == change->end_old.of[BK_SUM_BYTES] - change->start.of[BK_SUM_BYTES]);
 }
 
+// Whether a record that somebody deleted before gets longer with an edit that only deletes, as
+// `record_continue` does it. `next` is the record of the next edit, or NULL.
+static bool removal_continues(const bk_document *document, const blk_edit *edit,
+    const bk_record *last, const bk_record *next, int64_t shift) {
+    const int64_t start = (int64_t)edit->start - shift;
+    const uint64_t size = edit->end - edit->start;
+    BK_ASSERT(size > 0);
+    BK_ASSERT((last->flags & (BK_RECORD_TREE | BK_RECORD_NEWLINE)) == 0);
+    if (edit->text_bytes > 0 || last->inserted_bytes > 0 || last->removed_bytes == 0) return false;
+    if ((int64_t)edit->end - shift != last->at) return false;
+    if (next != NULL && start < (int64_t)next->at + next->removed_bytes) return false;
+    if (size + last->removed_bytes > bk_record_piece_bytes_max(document)) return false;
+    const bk_reader reader = bk_document_reader(document);
+    bk_reader_near near = {.leaf = NULL};
+    const bk_byte place = {(uint32_t)edit->start};
+    if (bk_reader_chunk_near(&reader, place, &near).size_bytes < size) return false;
+    const uint32_t slot = near.leaf->slots[near.at] + (place.at - near.start);
+    return slot + size == bk_record_piece(last).slot;
+}
+
 // How many new records the command needs: none if each edit goes on from one of the command before.
 static uint32_t batch_records(
     const bk_document *document, const bk_edit_batch *batch, uint32_t count) {
@@ -432,8 +452,13 @@ static uint32_t batch_records(
         const blk_edit *edit = &batch->edits[step - 1U];
         if (edit_is_empty(edit)) continue;
         const bk_record *record = bk_history_at(history, joins.record);
+        const bk_record *next = joins.left == 0 ? NULL : bk_history_at(history, joins.record + 1U);
         const int64_t end = (int64_t)record->at + record->inserted_bytes + joins.shift;
-        if (edit->start != edit->end || (int64_t)edit->start != end) return count;
+        if (edit->start != edit->end) {
+            if (!removal_continues(document, edit, record, next, joins.shift)) return count;
+        } else if ((int64_t)edit->start != end) {
+            return count;
+        }
         if (edit->text_bytes == 1 && edit->text[0] == '\r') return count; // It may write nothing.
         joins_next(history, &joins);
     }
@@ -455,11 +480,6 @@ static bk_result batch_room(bk_document *document, const bk_edit_batch *batch, b
     if (checked != BK_OK) return checked;
     *count = room->changes;
     if (room->changes + more.changes == 0) return BK_OK;
-    const uint32_t kept = bk_room_kept(document);
-    const uint32_t records = *count == 0 ? 0U : batch_records(document, batch, *count);
-    // More memory does not help, and the answer has no missing bytes.
-    if (records > document->history.count_max - kept) return BK_LIMIT_REACHED;
-
     // It is not done again for an edit that somebody asked about: what it moves takes room.
     if (document->edits_ready == 0) {
         const uint32_t steps = *count > 0 ? *count : 1U;
@@ -470,7 +490,19 @@ static bk_result batch_room(bk_document *document, const bk_edit_batch *batch, b
     room->changes += more.changes;
     room->trees += more.trees;
     room->text_bytes += more.text_bytes;
-    return bk_room_make(document, room, answer);
+    // Making room moves what was deleted, and then a record may not go on where it did.
+    const uint32_t kept = bk_room_kept(document);
+    uint32_t records = 0;
+    for (uint32_t turn = 0; turn < 2U; turn += 1) {
+        records = *count == 0 ? 0U : batch_records(document, batch, *count);
+        if (turn > 0 && records + more.changes <= room->records) break;
+        // More memory does not help, and the answer has no missing bytes.
+        if (records > document->history.count_max - kept) return BK_LIMIT_REACHED;
+        room->records = records + more.changes;
+        const bk_result result = bk_room_make(document, room, answer);
+        if (result != BK_OK) return result;
+    }
+    return BK_OK;
 }
 
 bk_result bk_document_edit_room(bk_document *document, const bk_edit_batch *batch,
@@ -656,16 +688,26 @@ static void record_swap(bk_document *document, uint32_t index, bool keeps, bk_tr
     change_add(document, &change);
 }
 
+// What undo and redo may give up to have room.
+typedef struct records_may {
+    bool keep;   // What they take out, to go the other way.
+    bool forget; // The oldest undo.
+} records_may;
+
 static bk_result records_room(
-    bk_document *document, uint32_t first, uint32_t count, bool keeps, bk_answer *answer) {
+    bk_document *document, uint32_t first, uint32_t count, records_may may, bk_answer *answer) {
     BK_ASSERT(count > 0);
     BK_ASSERT(first + count <= document->history.redo_end);
     if (document->edits_ready == 0) bk_room_tidy(document, count);
     document->edits_ready = 0;
-    bk_room room = {.changes = count, .is_history = true, .record_first = first};
+    bk_room room = {.changes = count,
+        .records = count,
+        .is_history = true,
+        .record_first = first,
+        .forgets = may.forget};
     for (uint32_t index = first; index < first + count; index += 1) {
         const bk_record *record = bk_history_at(&document->history, index);
-        room.trees += keeps && record->inserted_bytes > 1U ? 1U : 0U;
+        room.trees += may.keep && record->inserted_bytes > 1U ? 1U : 0U;
     }
     return bk_room_make(document, &room, answer);
 }
@@ -681,7 +723,9 @@ bk_result bk_document_undo_room(bk_document *document, bool is_redo, bk_answer *
     if (count == 0) return BK_NOTHING_TO_DO;
     const uint32_t first = is_redo ? history->undo_count : history->undo_count - count;
     document->edits_ready = 0;
-    const bk_result result = records_room(document, first, count, true, answer);
+    // Undo that has to forget something to be redone goes back without redo, and that is not room.
+    const records_may may = {.keep = true, .forget = is_redo};
+    const bk_result result = records_room(document, first, count, may, answer);
     if (result == BK_OK) answer->is_almost_full = bk_room_is_almost_full(document);
     if (result == BK_OK) document->edits_ready = 1;
     return result;
@@ -695,10 +739,16 @@ bk_result bk_document_undo(bk_document *document, bk_answer *answer) {
     bk_history *history = &document->history;
     const uint32_t count = bk_history_undo_group(history);
     if (count == 0) return BK_NOTHING_TO_DO;
-    bk_result result = records_room(document, history->undo_count - count, count, true, answer);
-    const bool keeps = result != BK_LIMIT_REACHED;
-    // The text of before is worth more than being able to redo it.
-    if (!keeps) result = records_room(document, history->undo_count - count, count, false, answer);
+    // The older steps are worth more than being able to redo this one. And the text of before is
+    // worth more than all of them.
+    static const records_may turns[] = {{.keep = true}, {.keep = false}, {.forget = true}};
+    bk_result result = BK_LIMIT_REACHED;
+    bool keeps = false;
+    for (uint32_t turn = 0; turn < 3 && result == BK_LIMIT_REACHED; turn += 1) {
+        keeps = turns[turn].keep;
+        // It goes on being the last group, also if older ones go away.
+        result = records_room(document, history->undo_count - count, count, turns[turn], answer);
+    }
     if (result != BK_OK) return result;
     answer->missing_bytes = 0;
     change_begin(document);
@@ -726,7 +776,8 @@ bk_result bk_document_redo(bk_document *document, bk_answer *answer) {
     bk_history *history = &document->history;
     const uint32_t count = bk_history_redo_group(history);
     if (count == 0) return BK_NOTHING_TO_DO;
-    const bk_result result = records_room(document, history->undo_count, count, true, answer);
+    const records_may may = {.keep = true, .forget = true};
+    const bk_result result = records_room(document, history->undo_count, count, may, answer);
     if (result != BK_OK) return result;
     change_begin(document);
     BK_ASSERT(history->undo_count + count <= history->redo_end);

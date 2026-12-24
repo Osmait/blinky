@@ -233,6 +233,8 @@ typedef struct planned {
     uint32_t removed_bytes;
     bool continues;
     bool forgets;
+    uint32_t group; // The records of the step of undo that it goes on.
+    bool may_grow;  // More memory helps, so that step is never forgotten for the nodes of it.
 } planned;
 
 static uint8_t outside_bytes[MODEL_TEXT_MAX];
@@ -285,11 +287,28 @@ static void result_check(const model *self, const planned *plan, bk_result resul
         TEST_CHECK(result == BK_LIMIT_REACHED);
         return;
     }
-    // A refusal needs a reason, and there are only three.
+    // A refusal needs a reason, and there are only four.
     if (model_has_snapshot(self) && result == BK_SNAPSHOT_HOLDS_MEMORY) return;
     TEST_CHECK(result == BK_LIMIT_REACHED);
     if (!plan->forgets && self->document->history.undo_count > 0) return;
-    TEST_CHECK(plan->count > self->document->limits.edits_max);
+    const uint32_t edits_max = self->document->limits.edits_max;
+    TEST_CHECK(
+        plan->count > edits_max || (plan->may_grow && plan->group + plan->count > edits_max));
+}
+
+static void plan_group(planned *plan, const bk_document *document) {
+    const bk_history *history = &document->history;
+    TEST_CHECK(history->undo_count <= history->count_max);
+    plan->group = plan->continues ? bk_history_undo_group(history) : 0;
+    plan->may_grow = document->regions_count < BK_DOCUMENT_REGIONS_MAX;
+}
+
+// A step of undo with more than `edits_max` stays whole, unless its records do not fit.
+static void group_check(const model *self, const planned *plan, uint32_t records_before) {
+    const bk_document *document = self->document;
+    if (plan->group <= document->limits.edits_max || !plan->may_grow) return;
+    if (records_before + plan->count > document->history.count_max) return;
+    TEST_CHECK(bk_history_undo_group(&document->history) >= plan->group);
 }
 
 static void changes_check(const model *self, const version *before, const version *after) {
@@ -390,6 +409,8 @@ static void model_edit(model *self, planned *plan, uint32_t place_last) {
         .continues = plan->continues,
         .forgets = plan->forgets};
     const uint64_t version_before = self->document->version;
+    const uint32_t records_before = self->document->history.undo_count;
+    plan_group(plan, self->document);
     // Sometimes somebody asks first, also for a few edits more, and then it has to go in.
     const bool asks = version_before % 2U == 0;
     const uint32_t more = (uint32_t)(version_before % 3U) * 8U;
@@ -415,6 +436,7 @@ static void model_edit(model *self, planned *plan, uint32_t place_last) {
         return;
     }
     result_check(self, plan, result);
+    group_check(self, plan, records_before);
     changes_check(self, &before, &scratch);
     model_accept(self, plan, answer.forgotten_records);
     self->place_last = place_last;
