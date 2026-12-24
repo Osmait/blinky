@@ -1115,7 +1115,7 @@ static bool pattern_is_free(const bk_pattern *pattern) {
 }
 
 // Takes the marks that the pattern left at an earlier start.
-static void rest_open(bk_pattern_run *run) {
+static void run_rest_open(bk_pattern_run *run) {
     const bk_pattern_room *room = run->room;
     BK_ASSERT(run->is_rest);
     BK_ASSERT(!run->is_marking);
@@ -1131,7 +1131,7 @@ static void rest_open(bk_pattern_run *run) {
 }
 
 // Leaves them for the next start, if the pattern did not match.
-static void rest_close(const bk_pattern_run *run, bk_match_result result) {
+static void run_rest_close(const bk_pattern_run *run, bk_match_result result) {
     bk_pattern_room *room = run->room;
     const bk_pattern *pattern = run->pattern;
     BK_ASSERT(run->is_rest);
@@ -1163,11 +1163,11 @@ bk_match_result bk_pattern_match(const bk_pattern *pattern, bk_pattern_room *roo
     BK_ASSERT(text->pieces == NULL || !text->is_rest);
     bk_pattern_run_open(&run, pattern, room, text, places);
     if (room->steps_left == 0) return BK_MATCH_GAVE_UP;
-    if (text->is_rest && room->slow == pattern->ops) rest_open(&run);
+    if (text->is_rest && room->slow == pattern->ops) run_rest_open(&run);
     const bk_match_result result = bk_pattern_run_go(&run, room->steps_left);
     // Most of them end soon, and leave nothing.
     const bool leaves = run.steps >= STEPS_SLOW || run.has_tried || run.is_marking;
-    if (text->is_rest && leaves) rest_close(&run, result);
+    if (text->is_rest && leaves) run_rest_close(&run, result);
     BK_ASSERT(result <= BK_MATCH_MORE);
     room->steps_left -= run.steps < room->steps_left ? run.steps : room->steps_left;
     return result == BK_MATCH_MORE ? BK_MATCH_GAVE_UP : result;
