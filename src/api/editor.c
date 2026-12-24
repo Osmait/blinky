@@ -105,7 +105,8 @@ typedef struct event_told {
     uint32_t typed_last; // The last letter that the keyboard typed, or zero.
     bool is_mouse;
     bool is_paste;
-    bk_spot paste_start; // Where the main selection started before it.
+    bk_spot paste_start;   // Where the main selection started before it.
+    bool is_of_completion; // The proposals did it, and know it.
 } event_told;
 
 // One block of the allocator of the app: this, then the editor.
@@ -806,7 +807,9 @@ static void editor_tell(api_editor *self, event_told told, const bk_done *done) 
     // It has to be asked again, and nothing happened yet.
     const bool is_waiting = done->result == BK_NEEDS_TOKENS || done->result == BK_NEEDS_WIDTHS;
     if (is_waiting && done->text_done == 0) return;
-    if (self->completion != NULL) bk_api_completion_did(self->completion, kept.event);
+    if (self->completion != NULL && !kept.is_of_completion) {
+        bk_api_completion_did(self->completion, kept.event);
+    }
     if (self->signatures != NULL) {
         bk_api_signatures_did(self->signatures, kept.is_mouse, kept.typed_last);
     }
@@ -1001,6 +1004,15 @@ blk_result blk_editor_do(
     BK_ASSERT(self->editor.cursors.count <= self->cursors_max);
     editor_tell(self, told, &done);
     return editor_answer_give(&done, answer);
+}
+
+void bk_api_editor_did(blk_editor *editor, const bk_done *done, bool is_of_completion) {
+    api_editor *self = api_of(editor);
+    BK_ASSERT(done != NULL);
+    BK_ASSERT(!is_of_completion || !self->editor.is_in_sequence);
+    editor_tell(self,
+        (event_told){.event = BK_COMPLETION_EVENT_OTHER, .is_of_completion = is_of_completion},
+        done);
 }
 
 blk_result bk_api_editor_edits(

@@ -531,6 +531,13 @@ blk_result blk_completion_state_get(const blk_completion *completion, blk_comple
     return BLK_OK;
 }
 
+// The options of a snippet have a source of their own, which is another number for the app.
+static uint32_t source_of(uint32_t inside) {
+    BK_ASSERT(inside <= BK_COMPLETION_SOURCE_CHOICES);
+    BK_ASSERT(BK_COMPLETION_SOURCE_CHOICES < BLK_COMPLETION_CHOICES);
+    return inside == BK_COMPLETION_SOURCE_CHOICES ? BLK_COMPLETION_CHOICES : inside;
+}
+
 blk_result blk_completion_get(blk_completion *completion, uint32_t at, blk_completion_item *item) {
     api_completion *self = completion_now(completion);
     BK_ASSERT(item != NULL);
@@ -541,8 +548,7 @@ blk_result blk_completion_get(blk_completion *completion, uint32_t at, blk_compl
     const bk_name label = bk_completion_item_label(&self->inside.list, index);
     *item = (blk_completion_item){.label = {.text = label.text, .text_bytes = label.size},
         .id = inside->id,
-        .source = inside->source == BK_COMPLETION_SOURCE_CHOICES ? BLK_COMPLETION_CHOICES
-                                                                 : inside->source,
+        .source = source_of(inside->source),
         .kind = inside->kind};
     return BLK_OK;
 }
@@ -640,7 +646,7 @@ static blk_completion_accepted accepted_of(const bk_completion_accepted *from) {
     BK_ASSERT(!done->is_open);
     return (blk_completion_accepted){.size = sizeof(blk_completion_accepted),
         .id = from->id,
-        .source = from->source,
+        .source = source_of(from->source),
         .line_needed = done->result == BK_NEEDS_TOKENS ? done->need.line : 0,
         .missing_bytes = done->answer.missing_bytes,
         .undo_forgotten = done->answer.forgotten_records,
@@ -682,6 +688,7 @@ blk_result blk_completion_accept_one(blk_completion *completion,
     if (view != NULL) before = bk_api_view_before(view);
     const bk_completion_accepted done = bk_completion_accept_one(&self->inside, &inside);
     if (view != NULL) bk_api_view_after(view, &before, &done.done);
+    bk_api_editor_did(self->editor, &done.done, true);
     // The letter that accepts it comes next, and it was already told.
     self->has_will_type = inside.is_commit;
     if (accepted != NULL) *accepted = accepted_of(&done);
@@ -741,6 +748,7 @@ blk_result blk_completion_late_edits(blk_completion *completion, const blk_unit_
     BK_ASSERT(edits_count <= self->inside.edits_max);
     late.done = bk_completion_late_edits(
         &self->inside, edits_count == 0 ? NULL : self->edits, edits_count);
+    bk_api_editor_did(self->editor, &late.done, true);
     if (accepted != NULL) *accepted = accepted_of(&late);
     return bk_api_result(late.done.result);
 }

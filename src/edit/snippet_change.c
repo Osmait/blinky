@@ -428,7 +428,8 @@ bk_slice bk_snippet_transform(bk_snippet_room *room, uint32_t transform, bk_slic
         &room->shop, source.text, source.size, bk_snippet_regex_flags(self->shape), &pattern);
     if (error != BK_PATTERN_GOOD) {
         // It was good with all its flags, and a copy has lost some of them.
-        bk_snippet_fail(room, BK_UNSUPPORTED);
+        const bool is_large = error == BK_PATTERN_TOO_LARGE;
+        bk_snippet_fail(room, is_large ? BK_LIMIT_REACHED : BK_UNSUPPORTED);
         return made;
     }
     BK_ASSERT(pattern.groups > 0);

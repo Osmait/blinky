@@ -16,8 +16,9 @@
 // Where a marker that did not fit goes. Nobody reads it, because the room already has a reason.
 #define MARKER_LOST 0U
 
+// A set with `\p{L}` takes about 690 ranges, so eleven of them fit.
 static const bk_pattern_limits regex_limits = {
-    .nodes_max = 1024, .ops_max = 2048, .sets_max = 128, .ranges_max = 2048, .drafts_max = 2048};
+    .nodes_max = 1024, .ops_max = 2048, .sets_max = 128, .ranges_max = 8192, .drafts_max = 2048};
 
 bk_snippet_room bk_snippet_room_create(bk_arena *arena, const bk_snippet_limits *limits) {
     BK_ASSERT(limits->markers_max > 1);

@@ -112,6 +112,11 @@ Versions 0.x may break the API. Each one says how to move to it.
 - The page of a screen reader has its rows right, and asking twice gives the same one.
 - A letter without room for its width counts in `left_out` of each frame that has it, and nothing is missing without
   `BLK_VIEW_MEASURES_LETTERS`.
+- A transform with a pattern that is too large answers `BLK_LIMIT_REACHED`, and not `BLK_UNSUPPORTED`. The usual ones for
+  the words of any language fit.
+- Accepting an option of a snippet says the source `BLK_COMPLETION_CHOICES`, as `blk_completion_get`.
+- Accepting a proposal, its late edits, going to another echo and what a find does are told to the open signatures and
+  proposals. No call of `_follow` is needed after them.
 - Where a place of a very long line with zones is does not depend on what was asked before, and showing it does not end
   the app.
 - A paste that is refused leaves the blanks of Enter as they were, and a composition whose end is refused can end again

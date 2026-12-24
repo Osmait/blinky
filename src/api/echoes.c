@@ -224,10 +224,13 @@ blk_result blk_echoes_go(blk_echoes *echoes, uint32_t is_back) {
     if (self->owner == NULL) return BLK_INVALID;
     bk_done done = {.result = BK_OK};
     const bk_result result = bk_echoes_go(&self->inside, is_back != 0, &done.reveal);
+    if (result != BK_OK) return bk_api_result(result);
     blk_view *view = bk_api_editor_view(self->owner);
-    if (result != BK_OK || view == NULL) return bk_api_result(result);
-    const bk_scroll_state before = bk_api_view_before(view);
-    bk_api_view_after(view, &before, &done);
+    if (view != NULL) {
+        const bk_scroll_state before = bk_api_view_before(view);
+        bk_api_view_after(view, &before, &done);
+    }
+    bk_api_editor_did(self->owner, &done, false);
     BK_ASSERT(self->inside.editor != NULL);
     return BLK_OK;
 }

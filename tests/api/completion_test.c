@@ -6,6 +6,7 @@
 #include "test.h"
 #include "text/app.h"
 
+#include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
 #include <string.h>
@@ -632,6 +633,131 @@ static void what_is_refused_can_be_given_again(void) {
     proposals_close(&self);
 }
 
+// The core has another number inside for the source of the options (#114).
+static void the_options_of_a_snippet_have_one_source(void) {
+    static proposals_world self;
+    proposals_open(&self, "");
+    const blk_snippet snippet = {.size = sizeof(snippet), .text = piece("${1|one,two|}$0")};
+    TEST_CHECK(blk_editor_snippet(self.world.editor, &snippet, NULL) == BLK_OK);
+    TEST_CHECK(state_of(&self).seen == BLK_COMPLETION_OPEN);
+    blk_completion_item item;
+    TEST_CHECK(blk_completion_get(self.completion, 1, &item) == BLK_OK);
+    TEST_CHECK(item.source == BLK_COMPLETION_CHOICES);
+    const blk_completion_accept accept = {.size = sizeof(accept), .at = 1};
+    blk_completion_accepted accepted = {.size = sizeof(accepted)};
+    TEST_CHECK(blk_completion_accept_one(self.completion, &accept, &accepted) == BLK_OK);
+    TEST_CHECK(accepted.source == BLK_COMPLETION_CHOICES);
+    TEST_CHECK(accepted.id == item.id);
+    text_is(&self, "two");
+    proposals_close(&self);
+}
+
+static blk_signatures *signatures_open(proposals_world *self) {
+    const blk_signatures_options options = {.size = sizeof(options),
+        .flags = BLK_SIGNATURES_AUTOMATIC,
+        .allocator = app_allocator(&self->world.memory),
+        .editor = self->world.editor};
+    blk_signatures *signatures = NULL;
+    TEST_CHECK(blk_signatures_create(&options, &signatures) == BLK_OK);
+    return signatures;
+}
+
+static uint32_t signatures_wait(blk_signatures *signatures) {
+    blk_signatures_state state = {.size = sizeof(state)};
+    TEST_CHECK(blk_signatures_state_get(signatures, &state) == BLK_OK);
+    TEST_CHECK(state.seen == 1);
+    return state.is_waiting;
+}
+
+static void both_ask(proposals_world *self, blk_signatures *signatures) {
+    const blk_proposal words[] = {word("foo", 1), word("far", 2)};
+    TEST_CHECK(blk_completion_ask(self->completion, 0) == BLK_OK);
+    TEST_CHECK(answer(self, words, 2) == BLK_OK);
+    TEST_CHECK(state_of(self).seen == BLK_COMPLETION_OPEN);
+    blk_signatures_ask(signatures);
+    blk_signatures_state state = {.size = sizeof(state)};
+    TEST_CHECK(blk_signatures_state_get(signatures, &state) == BLK_OK);
+    TEST_CHECK(blk_signatures_answer(signatures, state.request, 1, 0) == BLK_OK);
+    TEST_CHECK(signatures_wait(signatures) == 0);
+}
+
+// What changes the editor and is no command of the app: the objects that look at it know it (#116).
+static void what_blinky_does_is_told(void) {
+    static proposals_world self;
+    proposals_open(&self, "f f (f");
+    blk_signatures *signatures = signatures_open(&self);
+    both_ask(&self, signatures);
+    blk_completion_accept accept = {.size = sizeof(accept), .at = 0, .flags = BLK_ACCEPT_LATE};
+    TEST_CHECK(blk_completion_accept_one(self.completion, &accept, NULL) == BLK_OK);
+    TEST_CHECK(state_of(&self).seen == BLK_COMPLETION_HIDDEN);
+    TEST_CHECK(signatures_wait(signatures) == 1);
+    // The edits that come later.
+    blk_signatures_ask(signatures);
+    blk_signatures_state state = {.size = sizeof(state)};
+    TEST_CHECK(blk_signatures_state_get(signatures, &state) == BLK_OK);
+    TEST_CHECK(blk_signatures_answer(signatures, state.request, 1, 0) == BLK_OK);
+    TEST_CHECK(signatures_wait(signatures) == 0);
+    const blk_unit_edit edit = import_at(0, 0);
+    TEST_CHECK(blk_completion_late_edits(self.completion, &edit, 1, NULL) == BLK_OK);
+    TEST_CHECK(signatures_wait(signatures) == 1);
+    // Going to another echo moves the cursor.
+    view_world_cursor(&self.world, 13);
+    const blk_echoes_options options = {.size = sizeof(options),
+        .text_bytes_max = 16,
+        .matches_max = 8,
+        .allocator = app_allocator(&self.world.memory)};
+    blk_echoes *echoes = NULL;
+    TEST_CHECK(blk_echoes_create(&options, &echoes) == BLK_OK);
+    TEST_CHECK(blk_echoes_open(echoes, self.world.editor) == BLK_OK);
+    TEST_CHECK(blk_echoes_of_word(echoes) == BLK_OK);
+    while (blk_echoes_step(echoes, 16) == 0) continue;
+    both_ask(&self, signatures);
+    TEST_CHECK(blk_echoes_go(echoes, 0) == BLK_OK);
+    TEST_CHECK(state_of(&self).seen == BLK_COMPLETION_HIDDEN);
+    TEST_CHECK(signatures_wait(signatures) == 1);
+    blk_echoes_destroy(echoes);
+    blk_signatures_destroy(signatures);
+    proposals_close(&self);
+}
+
+static void find_wait(blk_finding *finding) {
+    while (blk_finding_step(finding, 16) == 0) continue;
+}
+
+static void what_a_find_does_is_told(void) {
+    static proposals_world self;
+    proposals_open(&self, "f f f");
+    blk_signatures *signatures = signatures_open(&self);
+    const blk_finding_options options = {
+        .size = sizeof(options), .allocator = app_allocator(&self.world.memory), .edits_max = 8};
+    blk_finding *finding = NULL;
+    TEST_CHECK(blk_finding_create(&options, &finding) == BLK_OK);
+    TEST_CHECK(blk_finding_open(finding, self.world.editor) == BLK_OK);
+    const blk_finding_asked asked = {.size = sizeof(asked),
+        .flags = BLK_FINDING_LOOPING,
+        .text = piece("f"),
+        .replacement = piece("g")};
+    TEST_CHECK(blk_finding_change(finding, &asked) == BLK_OK);
+    find_wait(finding);
+    const uint32_t commands[] = {BLK_FINDING_NEXT, BLK_FINDING_SELECT_ALL, BLK_FINDING_REPLACE_ALL};
+    for (uint32_t index = 0; index < 3U; index += 1) {
+        view_world_cursor(&self.world, 1);
+        both_ask(&self, signatures);
+        TEST_CHECK(blk_finding_do(finding, commands[index], 0) == BLK_OK);
+        find_wait(finding);
+        TEST_CHECK(state_of(&self).seen == BLK_COMPLETION_HIDDEN);
+        blk_signatures_state state = {.size = sizeof(state)};
+        TEST_CHECK(blk_signatures_state_get(signatures, &state) == BLK_OK);
+        // Several cursors close them.
+        const bool is_one = commands[index] != BLK_FINDING_SELECT_ALL;
+        TEST_CHECK(is_one ? state.is_waiting == 1 : state.seen == 0);
+    }
+    text_is(&self, "g g g");
+    blk_finding_destroy(finding);
+    blk_signatures_destroy(signatures);
+    proposals_close(&self);
+}
+
 int main(void) {
     static const test_case cases[] = {
         TEST_CASE(what_an_app_does),
@@ -649,6 +775,9 @@ int main(void) {
         TEST_CASE(neither_half_of_a_proposal),
         TEST_CASE(any_number_is_true),
         TEST_CASE(what_is_refused_can_be_given_again),
+        TEST_CASE(the_options_of_a_snippet_have_one_source),
+        TEST_CASE(what_blinky_does_is_told),
+        TEST_CASE(what_a_find_does_is_told),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

@@ -333,8 +333,22 @@ static void a_tiny_room_changes_nothing(void) {
 static void an_unknown_transform_changes_nothing(void) {
     snippet_world_open(&world, "ab");
     TEST_CHECK(insert("${1/[a--b]/x/v}$0") == BK_UNSUPPORTED);
+    TEST_CHECK(insert("${1/a{1001}/x/}$0") == BK_LIMIT_REACHED);
+    TEST_CHECK(insert("${1/(x?){900}/x/}$0") == BK_LIMIT_REACHED);
     check_text("ab");
     TEST_CHECK(!is_open());
+    snippet_world_close(&world);
+}
+
+// How the words of any language are found, with some sets of `\\p{L}` (#73).
+static void the_words_of_any_language(void) {
+    snippet_world_open(&world, "añB  éc");
+    const bk_selection all = range_of(0, 0, 9);
+    (void)bk_editor_select(&world.editor, &all, 1);
+    TEST_CHECK(
+        insert("${TM_SELECTED_TEXT/([\\p{L}\\d]+)[^\\p{L}\\d]*(\\p{L})([^\\p{L}]?)/$1-$2/u}") ==
+        BK_OK);
+    check_text("añB-éc");
     snippet_world_close(&world);
 }
 
@@ -423,6 +437,7 @@ int main(void) {
         TEST_CASE(edits_that_overlap_change_nothing),
         TEST_CASE(what_does_not_fit_changes_nothing),
         TEST_CASE(an_unknown_transform_changes_nothing),
+        TEST_CASE(the_words_of_any_language),
         TEST_CASE(each_line_gets_the_indentation),
         TEST_CASE(a_reader_only_editor_takes_none),
         TEST_CASE(the_pair_of_a_completion_is_closed),

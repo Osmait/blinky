@@ -219,6 +219,18 @@ static void finding_show(api_finding *self) {
     bk_api_view_after(view, &before, &done);
 }
 
+// Shows what was found, and tells the objects of the editor if the call before it changed the text
+// or the selections. `was_selecting`: all the matches were going to be selected.
+static void finding_did(api_finding *self, uint64_t version, bool was_selecting) {
+    const bool has_edited = self->inside.editor->document->version != version;
+    const bool has_selected = was_selecting && self->inside.job != BK_FINDING_SELECTING;
+    const bool is_told = self->inside.is_revealing || has_edited || has_selected;
+    BK_ASSERT(self->owner != NULL);
+    finding_show(self);
+    BK_ASSERT(!self->inside.is_revealing);
+    if (is_told) bk_api_editor_did(self->owner, &(bk_done){.result = BK_OK}, false);
+}
+
 static bool finding_flag(uint32_t flags, uint32_t one) {
     BK_ASSERT(one > 0);
     BK_ASSERT((one & (one - 1U)) == 0);
@@ -304,9 +316,10 @@ blk_result blk_finding_do(blk_finding *finding, uint32_t command, uint32_t index
     api_finding *self = finding_of(finding);
     BK_ASSERT(self->size_bytes >= sizeof(*self));
     if (self->owner == NULL || command > BLK_FINDING_SELECT_ALL) return BLK_INVALID;
+    const uint64_t version = self->inside.editor->document->version;
     const bk_result result = bk_finding_do(&self->inside, (bk_finding_command)command, index);
     BK_ASSERT(self->inside.editor != NULL);
-    finding_show(self);
+    finding_did(self, version, result == BK_OK && command == BLK_FINDING_SELECT_ALL);
     return bk_api_result(result);
 }
 
@@ -322,9 +335,11 @@ blk_result blk_finding_moved(blk_finding *finding) {
 uint32_t blk_finding_step(blk_finding *finding, uint32_t work) {
     api_finding *self = finding_of(finding);
     if (self->owner == NULL) return 1;
+    const uint64_t version = self->inside.editor->document->version;
+    const bool was_selecting = self->inside.job == BK_FINDING_SELECTING;
     const bool is_more = bk_finding_step(&self->inside, work > 0 ? work : 1U);
     BK_ASSERT(is_more == (self->inside.job != BK_FINDING_IDLE));
-    finding_show(self);
+    finding_did(self, version, was_selecting);
     return is_more ? 0 : 1U;
 }
 

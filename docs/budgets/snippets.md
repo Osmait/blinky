@@ -72,7 +72,9 @@ with the suggestions, in 5b.
 
 The ones of a transform run in our engine (ADR 0006). What is wrong for JavaScript makes the transform plain text, as
 in Monaco. What JavaScript has and the engine does not (the flag `v`, two groups with the same name) answers
-`BLK_UNSUPPORTED`, and nothing changes: writing something else than Monaco would be worse. The copy of a transform
+`BLK_UNSUPPORTED`, and nothing changes: writing something else than Monaco would be worse. One that is too large
+answers `BLK_LIMIT_REACHED`. The largest part of its room are 8,192 ranges of letters, 64 KiB: a set with `\p{L}`
+takes about 690. The copy of a transform
 keeps only the flags `g` and `i`, as `Transform.clone`.
 
 ## The session

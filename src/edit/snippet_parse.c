@@ -270,7 +270,7 @@ static bool parser_flags(const parser *self, bk_slice options, uint8_t *flags) {
 }
 
 // Whether JavaScript takes the regular expression. One that it takes and the engine does not is a
-// reason to stop, as the text would not be the one of Monaco.
+// reason to stop, as the text would not be the one of Monaco. So is one without room.
 static bool parser_regex(parser *self, bk_slice source, uint8_t flags) {
     BK_ASSERT(self->room->shop.nodes != NULL);
     BK_ASSERT(source.start + source.bytes <= self->room->text_count);
@@ -282,7 +282,9 @@ static bool parser_regex(parser *self, bk_slice source, uint8_t flags) {
     // With `v`, what is wrong here may be good for JavaScript.
     const bool has_sets = (flags & BK_REGEX_SETS) != 0;
     if (error == BK_PATTERN_WRONG && !has_sets) return false;
-    if (error != BK_PATTERN_GOOD || has_sets) {
+    if (error == BK_PATTERN_TOO_LARGE) {
+        bk_snippet_fail(self->room, BK_LIMIT_REACHED);
+    } else if (error != BK_PATTERN_GOOD || has_sets) {
         bk_snippet_fail(self->room, BK_UNSUPPORTED);
     }
     return self->room->result == BK_OK;

@@ -980,7 +980,8 @@ typedef struct blk_snippet {
 // Writes a snippet and goes to its first place. It stays open until the last place, until a
 // selection leaves the places, until undo takes it out, or until BLK_DO_SNIPPET_LEAVE. A template
 // goes inside of the snippet that is open. BLK_INVALID if two edits overlap; BLK_UNSUPPORTED for a
-// pattern that only JavaScript has; and BLK_LIMIT_REACHED if it does not fit. Nothing changes then.
+// pattern that only JavaScript has; and BLK_LIMIT_REACHED if it does not fit, also for a pattern
+// that is too large. Nothing changes then.
 // The transforms of the place that it leaves are apart: `transforms_left_out`. `answer` may be
 // NULL.
 blk_result blk_editor_snippet(
@@ -2307,7 +2308,7 @@ typedef struct blk_completion_options {
 } blk_completion_options;
 
 // **Allocates**, once: 1.8 MiB with the usual limits. From then on it knows what
-// `blk_editor_do`, `blk_editor_select` and `blk_editor_snippet` do. BLK_BUSY if the editor has one.
+// `blk_editor_do`, `blk_editor_select` and `blk_editor_snippet` do, and also a find and an echo.
 blk_result blk_completion_create(
     const blk_completion_options *options, blk_completion **completion);
 void blk_completion_destroy(blk_completion *completion);
