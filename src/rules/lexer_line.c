@@ -723,8 +723,10 @@ void bk_lexer_colour(bk_lexer *lexer, uint32_t language, uint32_t state, const b
     bk_line_colours *colours) {
     BK_ASSERT(state < lexer->lines_table.count_top);
     BK_ASSERT(colours->tokens_max > 0);
+    // An empty line may come without a text, and adding to NULL is not defined, not even zero.
+    const bk_line_text empty = {.text = lexer->line, .has_newline = line->has_newline};
     painter self = {.lexer = lexer,
-        .line = line,
+        .line = line->text == NULL ? &empty : line,
         .colours = colours,
         .result = BK_LEXER_NONE,
         .last_type = BK_NAME_NONE};

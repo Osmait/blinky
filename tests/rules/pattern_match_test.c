@@ -335,6 +335,25 @@ static void what_failed_is_not_done_again(void) {
     }
 }
 
+// Its sets have no ranges, and a letter that is not ASCII is looked for in them (#182).
+static void a_set_of_only_ascii(void) {
+    static const char *const patterns[] = {"[0-9]+(?=[a-z])", "\\d+?[a-z]",
+        "(?:[0-9]|[a-f]x)+[g-z]", "\\d\\b[a-z]", "(?<=[a-z])[0-9]"};
+    workshop *self = workshop_open();
+    for (uint32_t index = 0; index < sizeof(patterns) / sizeof(patterns[0]); index += 1) {
+        bk_pattern pattern = workshop_compile(self, patterns[index], 0);
+        // As in a copy, where a pattern without ranges has nowhere to have them.
+        pattern.ranges = NULL;
+        uint32_t places[2U * BK_PATTERN_GROUPS_MAX];
+        const char *text = "111\xC3\xA9";
+        for (uint32_t set = 0; set < pattern.ops_count; set += 1) {
+            if (pattern.ops[set].kind != BK_OP_SET) continue;
+            TEST_CHECK(!bk_pattern_set_has(&pattern, pattern.ops[set].value, 0xE9));
+        }
+        TEST_CHECK(match_try(&pattern, &self->room, text, 5, places) == BK_MATCH_NONE);
+    }
+}
+
 static void it_starts_where_it_is_told(void) {
     workshop *self = workshop_open();
     const bk_pattern pattern = workshop_compile(self, "\\bb(?<=ab|\\Bb|^b|.b)", 0);
@@ -407,6 +426,7 @@ int main(void) {
         TEST_CASE(a_later_start_may_have_another_answer),
         TEST_CASE(what_is_remembered_changes_no_answer),
         TEST_CASE(what_failed_is_not_done_again),
+        TEST_CASE(a_set_of_only_ascii),
         TEST_CASE(it_starts_where_it_is_told),
         TEST_CASE(as_in_javascript),
         TEST_CASE(misuse_stops_the_program),

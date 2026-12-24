@@ -169,6 +169,8 @@ static inline const uint8_t *text_before(matcher *self, uint32_t at) {
 // Letters ----------------------------------------------------------------------------------------
 
 static bool set_has_wide(const bk_pattern *pattern, const bk_pattern_set *set, uint32_t letter) {
+    // A pattern of only ASCII has no ranges, and adding to NULL is not defined, not even zero.
+    if (set->ranges_count == 0) return false;
     const bk_pattern_range *ranges = &pattern->ranges[set->ranges_first];
     uint32_t low = 0;
     uint32_t high = set->ranges_count;

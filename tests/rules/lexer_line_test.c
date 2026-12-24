@@ -230,6 +230,19 @@ static void a_long_line_has_its_colours(void) {
     }
 }
 
+// An empty line may come without a text.
+static void a_line_without_a_text(void) {
+    const bk_lexer_limits limits = bk_lexer_limits_usual();
+    lexer_open(&limits);
+    static const char *const names[] = {"typescript", "python", "markdown", "html"};
+    for (uint32_t index = 0; index < sizeof(names) / sizeof(names[0]); index += 1) {
+        const bk_line_colours without = colour(names[index], NULL, 0);
+        const uint32_t state = without.state;
+        TEST_CHECK(without.outcome == BK_LINE_GOOD);
+        TEST_CHECK(colour(names[index], "", 0).state == state);
+    }
+}
+
 // The rule that failed in a long repetition is tried again after it.
 static void a_rule_that_failed_comes_back_after_the_repetition(void) {
     static const char after[] = " b = 1 \"c\" d = e";
@@ -344,6 +357,7 @@ int main(int argc, char **argv) {
         TEST_CASE(a_long_value_has_its_colours),
         TEST_CASE(a_long_string_has_its_colours),
         TEST_CASE(a_long_line_has_its_colours),
+        TEST_CASE(a_line_without_a_text),
         TEST_CASE(a_rule_that_failed_comes_back_after_the_repetition),
         TEST_CASE(a_long_repetition_counts_what_it_costs),
         TEST_CASE(many_languages_in_a_line_cost_what_they_are),
