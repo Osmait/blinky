@@ -135,55 +135,76 @@ static void lines_sort(
     }
 }
 
+// A line, without its break.
+typedef struct lines_span {
+    uint32_t start;
+    uint32_t bytes;
+} lines_span;
+
+static lines_span lines_span_of(const bk_moves *moves, uint32_t line) {
+    BK_ASSERT(line < lines_count(moves));
+    BK_ASSERT(lines_start(moves, line) <= UINT32_MAX);
+    return (lines_span){
+        .start = (uint32_t)lines_start(moves, line), .bytes = lines_bytes(moves, line)};
+}
+
 // The bytes of two lines, in the order of their code points: UTF-8 keeps it.
-static int32_t lines_compare_bytes(const bk_moves *moves, uint32_t a, uint32_t b) {
-    BK_ASSERT(a < lines_count(moves));
-    BK_ASSERT(b < lines_count(moves));
-    const uint32_t a_bytes = lines_bytes(moves, a);
-    const uint32_t b_bytes = lines_bytes(moves, b);
-    const uint64_t a_start = lines_start(moves, a);
-    const uint64_t b_start = lines_start(moves, b);
-    const uint32_t common = a_bytes < b_bytes ? a_bytes : b_bytes;
+static int32_t lines_compare_bytes(const bk_moves *moves, lines_span a, lines_span b) {
+    const uint32_t common = a.bytes < b.bytes ? a.bytes : b.bytes;
+    BK_ASSERT(moves->reader != NULL);
     for (uint32_t at = 0; at < common; at += 32U) {
         const uint32_t size = common - at < 32U ? common - at : 32U;
         uint8_t a_text[32];
         uint8_t b_text[32];
-        lines_copy(moves, a_start + at, a_start + at + size, a_text);
-        lines_copy(moves, b_start + at, b_start + at + size, b_text);
+        lines_copy(moves, (uint64_t)a.start + at, (uint64_t)a.start + at + size, a_text);
+        lines_copy(moves, (uint64_t)b.start + at, (uint64_t)b.start + at + size, b_text);
         for (uint32_t index = 0; index < size; index += 1) {
             if (a_text[index] != b_text[index]) return a_text[index] < b_text[index] ? -1 : 1;
         }
     }
-    BK_ASSERT(common == a_bytes || common == b_bytes);
-    if (a_bytes == b_bytes) return 0;
-    return a_bytes < b_bytes ? -1 : 1;
+    BK_ASSERT(common == a.bytes || common == b.bytes);
+    if (a.bytes == b.bytes) return 0;
+    return a.bytes < b.bytes ? -1 : 1;
 }
 
 typedef struct lines_sorting {
     bk_editor *editor;
     const bk_moves *moves;
-    uint32_t first; // The line of the number zero.
+    uint32_t count;
     bool is_by_app; // With the compare of the app, which needs copies of the lines.
     bool is_over;   // A line was longer than `line_bytes_max` for a copy.
 } lines_sorting;
 
+// One of the lines that are sorted. Each one ends with a break, and so does the last one here.
+static lines_span lines_sorting_span(const lines_sorting *sorting, uint32_t number) {
+    const uint32_t *starts = sorting->editor->sort_starts;
+    BK_ASSERT(number < sorting->count);
+    BK_ASSERT(starts[number] < starts[number + 1U]);
+    return (lines_span){
+        .start = starts[number], .bytes = starts[number + 1U] - starts[number] - 1U};
+}
+
+static bk_name lines_sorting_copy(const lines_sorting *sorting, lines_span line, uint8_t *text) {
+    BK_ASSERT(line.bytes <= sorting->editor->line_bytes_max);
+    BK_ASSERT(text != NULL);
+    lines_copy(sorting->moves, line.start, (uint64_t)line.start + line.bytes, text);
+    return (bk_name){.text = text, .size = line.bytes};
+}
+
 static int32_t lines_compare(void *context, uint32_t a, uint32_t b) {
     lines_sorting *sorting = context;
     BK_ASSERT(sorting->moves != NULL);
-    const uint32_t a_line = sorting->first + a;
-    const uint32_t b_line = sorting->first + b;
+    const lines_span a_line = lines_sorting_span(sorting, a);
+    const lines_span b_line = lines_sorting_span(sorting, b);
     if (!sorting->is_by_app) return lines_compare_bytes(sorting->moves, a_line, b_line);
     bk_editor *editor = sorting->editor;
     const uint32_t max = editor->line_bytes_max;
-    const bool fits = lines_bytes(sorting->moves, a_line) <= max &&
-                      lines_bytes(sorting->moves, b_line) <= max;
-    if (!fits) {
+    if (a_line.bytes > max || b_line.bytes > max) {
         sorting->is_over = true;
         return lines_compare_bytes(sorting->moves, a_line, b_line);
     }
-    const bk_name a_name = {editor->lines, lines_write(sorting->moves, a_line, editor->lines)};
-    uint8_t *b_text = &editor->lines[max];
-    const bk_name b_name = {b_text, lines_write(sorting->moves, b_line, b_text)};
+    const bk_name a_name = lines_sorting_copy(sorting, a_line, editor->lines);
+    const bk_name b_name = lines_sorting_copy(sorting, b_line, &editor->lines[max]);
     BK_ASSERT(editor->settings.compare != NULL);
     return editor->settings.compare(editor->settings.compare_context, a_name, b_name);
 }
@@ -191,7 +212,8 @@ static int32_t lines_compare(void *context, uint32_t a, uint32_t b) {
 static bool lines_same(const bk_moves *moves, uint32_t a, uint32_t b) {
     BK_ASSERT(a < lines_count(moves));
     BK_ASSERT(b < lines_count(moves));
-    return a == b || lines_compare_bytes(moves, a, b) == 0;
+    if (a == b) return true;
+    return lines_compare_bytes(moves, lines_span_of(moves, a), lines_span_of(moves, b)) == 0;
 }
 
 // Where lines `first` to `last` go when sorted, in `editor->sort_order`. False if they are too
@@ -202,9 +224,15 @@ static bool lines_sorted(
     const uint32_t count = last - first + 1U;
     if (count > editor->sort_lines_max) return false;
     uint32_t *order = editor->sort_order;
-    for (uint32_t at = 0; at < count; at += 1) order[at] = at;
+    // Finding them again for each comparison would be most of the time.
+    for (uint32_t at = 0; at < count; at += 1) {
+        order[at] = at;
+        editor->sort_starts[at] = (uint32_t)lines_start(moves, first + at);
+    }
+    const lines_span end = lines_span_of(moves, last);
+    editor->sort_starts[count] = end.start + end.bytes + 1U;
     lines_sorting sorting = {
-        .editor = editor, .moves = moves, .first = first, .is_by_app = is_by_app};
+        .editor = editor, .moves = moves, .count = count, .is_by_app = is_by_app};
     lines_sort(order, &order[editor->sort_lines_max], count, lines_compare, &sorting);
     BK_ASSERT(count <= editor->sort_lines_max);
     return !sorting.is_over;
@@ -859,7 +887,10 @@ static bk_done lines_sort_lines(bk_editor *editor, const bk_moves *moves, bool i
         uint32_t last = 0;
         const bool is_sorting = lines_to_sort(selection, &first, &last);
         BK_ASSERT(is_sorting);
-        (void)lines_sorted(editor, moves, first, last, editor->settings.compare != NULL);
+        // With one selection, its order is the one that was just found.
+        if (count > 1U) {
+            (void)lines_sorted(editor, moves, first, last, editor->settings.compare != NULL);
+        }
         lines_sort_one(editor, moves, selection, first, last, is_down);
     }
     return lines_commands_end(editor, true);

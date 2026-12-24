@@ -120,16 +120,20 @@ static uint32_t picks_find(const bk_completion_picks *picks, const picks_ask *as
     return BK_INDEX_NONE;
 }
 
-// They are a few, and change when somebody accepts something: it is made again each time.
+static void picks_index_add(bk_completion_picks *picks, uint32_t index) {
+    BK_ASSERT(index < picks->count);
+    BK_ASSERT(picks->count < picks->slots_count);
+    uint32_t slot = picks_slot(picks, picks->picks[index].hash);
+    while (picks->slots[slot] != 0) slot = slot + 1U == picks->slots_count ? 0 : slot + 1U;
+    picks->slots[slot] = (uint16_t)(index + 1U);
+}
+
+// All of them again, after some of them went away: the others have another number.
 static void picks_index(bk_completion_picks *picks) {
     bk_memory_zero(picks->slots, (uint64_t)picks->slots_count * sizeof(uint16_t));
     BK_ASSERT(picks->count <= picks->count_max);
     BK_ASSERT(picks->count_max < picks->slots_count);
-    for (uint32_t index = 0; index < picks->count; index += 1U) {
-        uint32_t slot = picks_slot(picks, picks->picks[index].hash);
-        while (picks->slots[slot] != 0) slot = slot + 1U == picks->slots_count ? 0 : slot + 1U;
-        picks->slots[slot] = (uint16_t)(index + 1U);
-    }
+    for (uint32_t index = 0; index < picks->count; index += 1U) picks_index_add(picks, index);
 }
 
 // Changes
@@ -159,6 +163,7 @@ static void picks_remove(bk_completion_picks *picks, uint32_t index, uint32_t co
     picks->count -= count;
     picks->texts_used -= end - start;
     for (uint32_t at = index; at < picks->count; at += 1U) picks->picks[at].start -= end - start;
+    picks_index(picks);
 }
 
 static void picks_text(bk_completion_picks *picks, bk_name text) {
@@ -198,9 +203,9 @@ static void picks_put(
         picks_text(picks, ask->rest);
         picks_text(picks, insert);
         picks->count += 1U;
+        picks_index_add(picks, picks->count - 1U);
     }
     BK_ASSERT(picks->count <= picks->count_max);
-    picks_index(picks);
 }
 
 void bk_completion_picks_add(bk_completion_picks *picks, const bk_completion_pick_place *place,

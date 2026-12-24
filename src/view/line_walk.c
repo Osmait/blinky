@@ -9,6 +9,7 @@
 #include "text/blocks.h"
 #include "text/marks.h"
 #include "text/reader.h"
+#include "view/escapes.h"
 #include "view/hints.h"
 #include "view/widths.h"
 #include "view/wrapping.h"
@@ -21,6 +22,7 @@
 
 typedef struct line_blanks {
     uint64_t width;
+    uint64_t width_max; // Past it, nobody needs to know.
     bool has_ended;
     bool has_text; // Something that is not a blank.
 } line_blanks;
@@ -38,6 +40,8 @@ static bool blanks_add(line_blanks *blanks, const bk_wrapping_widths *widths, co
         // After a hint that is never cut, they are not the first blanks.
         if (!blanks->has_ended) {
             blanks->width += bk_wrapping_letter_width(widths, text[at], blanks->width);
+            // Rows are not indented by more than one of them, whatever comes after.
+            if (blanks->width > blanks->width_max) return false;
         }
     }
     return true;
@@ -59,7 +63,7 @@ static bool blanks_add_text(
 }
 
 static line_blanks source_blanks(const bk_line_source *source) {
-    line_blanks blanks = {.width = 0};
+    line_blanks blanks = {.width = 0, .width_max = source->rules->row_width};
     uint32_t from = source->start;
     for (uint32_t index = 0; index < source->places_count; index += 1) {
         const bk_hint_place place = source->places[index];
@@ -76,36 +80,18 @@ static line_blanks source_blanks(const bk_line_source *source) {
     return blanks;
 }
 
-// `wrapOnEscapedLineFeeds` only looks at the lines that have a quote and a `\n`.
-static bool source_has_escapes(const bk_line_source *source) {
-    BK_ASSERT(source->rules->is_cutting_escaped);
-    BK_ASSERT(source->start <= source->end);
-    bool has_quote = false;
-    bool has_escape = false;
-    uint8_t last = 0;
-    uint32_t at = source->start;
-    while (at < source->end && !(has_quote && has_escape)) {
-        const bk_chunk chunk = bk_reader_chunk_after(source->reader, (bk_byte){at});
-        for (uint32_t index = 0; index < chunk.size_bytes && at < source->end; index += 1) {
-            const uint8_t byte = chunk.text[index];
-            has_quote = has_quote || byte == '"';
-            has_escape = has_escape || (byte == 'n' && last == '\\');
-            last = byte;
-            at += 1;
-        }
-    }
-    return has_quote && has_escape;
-}
-
 bk_line_source bk_line_source_open(
     const bk_line_rules *rules, const bk_reader *reader, bk_hints *hints, bk_line line) {
     BK_ASSERT(reader != NULL);
     BK_ASSERT(line.at <= bk_reader_end(reader).of[BK_SUM_BREAKS]);
-    return bk_line_source_at(rules, reader, hints, bk_reader_line(reader, line));
+    const bk_line_bytes bytes = bk_reader_line(reader, line);
+    const bool has_escapes = rules->is_cutting_escaped &&
+                             bk_escapes_has(NULL, reader, line.at, bytes);
+    return bk_line_source_at(rules, reader, hints, bytes, has_escapes);
 }
 
-bk_line_source bk_line_source_at(
-    const bk_line_rules *rules, const bk_reader *reader, bk_hints *hints, bk_line_bytes bytes) {
+bk_line_source bk_line_source_at(const bk_line_rules *rules, const bk_reader *reader,
+    bk_hints *hints, bk_line_bytes bytes, bool has_escapes) {
     BK_ASSERT(rules->widths.narrow > 0);
     BK_ASSERT(hints != NULL);
     BK_ASSERT(bytes.start <= bytes.end);
@@ -134,9 +120,7 @@ bk_line_source bk_line_source_at(
                 &rules->widths, rules->indent, blanks.width, rules->row_width);
         }
     }
-    if (rules->is_cutting_escaped) {
-        source.wrapping.is_cutting_escaped = source_has_escapes(&source);
-    }
+    source.wrapping.is_cutting_escaped = rules->is_cutting_escaped && has_escapes;
     return source;
 }
 

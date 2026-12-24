@@ -96,5 +96,8 @@ bk_decoration bk_decorations_get(const bk_decorations *decorations, bk_mark deco
 /// may change.
 bk_decorations_walk bk_decorations_search(
     const bk_decorations *decorations, bk_mark_range range, const bk_decorations_filter *filter);
+/// Only the ones with BK_DECORATION_WHOLE_LINE. How many others there are does not matter.
+bk_decorations_walk bk_decorations_search_lines(
+    const bk_decorations *decorations, bk_mark_range range, const bk_decorations_filter *filter);
 bool bk_decorations_next(
     const bk_decorations *decorations, bk_decorations_walk *walk, bk_decoration_found *found);

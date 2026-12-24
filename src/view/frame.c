@@ -687,7 +687,7 @@ static bool line_is_unmarked(const frame_work *work, const bk_frame_memory *memo
     if (layers->decorations == NULL && layers->count == 0) return true;
     const bk_mark_range range = {.start = memory->start, .end = memory->end};
     BK_ASSERT(layers->count <= BK_LAYERS_MAX);
-    bk_layers_walk walk = bk_layers_search(range, layers->filter.paint);
+    bk_layers_walk walk = bk_layers_search(range, range, layers->filter.paint);
     bk_layers_found found;
     return !bk_layers_next(layers, &walk, &found);
 }

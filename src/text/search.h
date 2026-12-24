@@ -50,5 +50,9 @@ bool bk_search_is_separator(const uint8_t *separators, uint32_t separators_bytes
 bk_result bk_search_open(
     const bk_reader *reader, const bk_search_options *options, bk_search *opened);
 
+/// The same search in another range of the same text, whose ends are places of it. What was
+/// prepared for the pattern stays.
+void bk_search_range_set(bk_search *search, bk_byte start, bk_byte end, bool is_apart);
+
 /// Looks at `work_bytes` more or less, and at one place at least.
 bk_search_state bk_search_next(bk_search *search, uint32_t work_bytes, bk_match *match);

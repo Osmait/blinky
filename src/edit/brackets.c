@@ -403,12 +403,14 @@ bool bk_brackets_open_of(bk_brackets *brackets, const bk_reader *reader, bk_toke
     return brackets_read_open_of(brackets, ask, &question, sums.of[BK_SUM_BREAKS] + 1U, open);
 }
 
-static bool brackets_read_unmatched(
+// All of the text: the next cursor is at another place.
+static bk_brackets_last brackets_read_unmatched(
     bk_brackets *brackets, bk_tokens_ask *ask, const bk_brackets_question *question) {
     BK_ASSERT(question->kind != BK_BRACKET_NONE);
     const bk_bracket_kind *open = brackets_kind(brackets, question->kind);
     BK_ASSERT(!open->is_close);
     brackets_scan scan = brackets_scan_open(brackets, question->reader, ask);
+    bk_brackets_last last = {.kind = question->kind, .is_known = true};
     uint32_t depth = 0;
     brackets_token token;
     while (brackets_next(&scan, &token)) {
@@ -420,15 +422,18 @@ static bool brackets_read_unmatched(
         const uint32_t closed = brackets_closed(brackets, depth, token.kind);
         if (closed != BK_INDEX_NONE) {
             depth = closed;
-        } else if (token.start >= question->place && bk_bracket_closes(kind, open)) {
-            return true;
+        } else if (bk_bracket_closes(kind, open)) {
+            last.start = token.start;
+            last.is_there = true;
         }
     }
-    return false;
+    last.is_known = !ask->has_need;
+    return last;
 }
 
 bool bk_brackets_unmatched_after(bk_brackets *brackets, const bk_reader *reader, bk_tokens_ask *ask,
-    uint32_t open, uint64_t place) {
+    uint32_t open, uint64_t place, bk_brackets_last *last) {
+    BK_ASSERT(last != NULL);
     BK_ASSERT(open != BK_NAME_NONE);
     BK_ASSERT(place <= bk_reader_end(reader).of[BK_SUM_BYTES]);
     if (bk_reader_end(reader).of[BK_SUM_UNITS] > BK_BRACKETS_UNITS_MAX) return false;
@@ -444,5 +449,8 @@ bool bk_brackets_unmatched_after(bk_brackets *brackets, const bk_reader *reader,
         const bk_brackets_answer answer = index->unmatched_after(index->context, &question);
         if (answer != BK_BRACKETS_UNKNOWN) return answer == BK_BRACKETS_YES;
     }
-    return brackets_read_unmatched(brackets, ask, &question);
+    if (!last->is_known || last->kind != kind) {
+        *last = brackets_read_unmatched(brackets, ask, &question);
+    }
+    return last->is_there && last->start >= place;
 }

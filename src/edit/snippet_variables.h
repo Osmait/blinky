@@ -17,6 +17,15 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+/// The lines of the clipboard that have something on them, and the last one that a cursor took: the
+/// next cursor wants one next to it.
+typedef struct bk_snippet_clip {
+    uint32_t count;
+    uint32_t index;
+    uint32_t start; // Of that line, in bytes.
+    bool is_counted;
+} bk_snippet_clip;
+
 /// What only the app knows. A text that is NULL is not known, and then the variable is worth what
 /// the snippet has inside of it.
 typedef struct bk_snippet_values {
@@ -35,6 +44,7 @@ typedef struct bk_snippet_values {
     // What each cursor typed over, for `TM_SELECTED_TEXT` without a selection. Of the suggestions.
     const bk_name *typed;
     uint32_t typed_count;
+    bk_snippet_clip clip; // Zero before the first cursor of an insertion.
 } bk_snippet_values;
 
 /// The furthest from 1970 that a time of JavaScript goes, and more than any zone is from UTC.
@@ -58,9 +68,10 @@ bool bk_snippet_copy(
 bk_slice bk_snippet_indented(bk_snippet_room *room, bk_slice value, bk_slice more, bool is_pair);
 
 /// `Variable.resolve`: the text of a variable is its value, transformed. Without one, it stays. If
-/// it needs tokens that are not ready, the ask of the editor has the need.
+/// it needs tokens that are not ready, the ask of the editor has the need. `before` is the last
+/// text of the tree that goes before the variable, or NULL if there is none.
 void bk_snippet_variable(
-    bk_snippet_room *room, const bk_snippet_place *place, uint32_t root, uint32_t marker);
+    bk_snippet_room *room, const bk_snippet_place *place, uint32_t marker, const bk_slice *before);
 
 /// `resolveVariables`: all the ones of a tree.
 void bk_snippet_variables(bk_snippet_room *room, const bk_snippet_place *place, uint32_t root);

@@ -115,6 +115,17 @@ bk_result bk_search_open(
     return BK_OK;
 }
 
+void bk_search_range_set(bk_search *search, bk_byte start, bk_byte end, bool is_apart) {
+    BK_ASSERT(start.at <= end.at);
+    BK_ASSERT(bk_reader_is_place(&search->reader, start.at));
+    BK_ASSERT(bk_reader_is_place(&search->reader, end.at));
+    BK_ASSERT(search->bytes_min > 0);
+    search->options.start = start;
+    search->options.end = end;
+    search->options.is_apart = is_apart;
+    search->at = start.at;
+}
+
 bool bk_search_is_separator(const uint8_t *separators, uint32_t separators_bytes, uint32_t point) {
     BK_ASSERT(separators != NULL);
     BK_ASSERT(point <= 0x10FFFF);

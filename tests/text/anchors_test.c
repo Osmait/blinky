@@ -19,8 +19,10 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define ANCHORS 40U
+#define ANCHORS 200U
+#define ANCHORS_IN_ORDER 150U // As the ones of the cursors.
 #define EDITS_MAX 4U
+#define LIMIT 256U // Of `app_document`.
 
 typedef struct world {
     bk_document *document;
@@ -58,7 +60,13 @@ static void world_follow(world *self, bool moves_all) {
 }
 
 static void world_anchor(world *self, test_random *random, uint32_t at) {
-    const uint32_t byte = any_place(self->document, random, 0);
+    uint32_t byte = any_place(self->document, random, 0);
+    if (at < ANCHORS_IN_ORDER) {
+        const bk_reader reader = bk_document_reader(self->document);
+        const uint64_t size = bk_reader_end(&reader).of[BK_SUM_BYTES];
+        byte = (uint32_t)(size * at / ANCHORS_IN_ORDER);
+        while (!bk_reader_is_place(&reader, byte)) byte -= 1;
+    }
     self->sides[at] = test_random_next(random) % 2U == 0 ? BK_SIDE_BEFORE : BK_SIDE_AFTER;
     TEST_CHECK(bk_anchor_add(self->document, byte, self->sides[at], &self->anchors[at]) == BK_OK);
     self->units[at] = place_units(self->document, (bk_byte){byte});
@@ -153,15 +161,15 @@ static void how_the_file_is_saved_does_not_matter(void) {
 static void there_is_a_limit(void) {
     app_memory memory = {.allocations = 0};
     bk_document *document = app_document(&memory, "abcd", 4096);
-    bk_anchor anchors[65];
-    for (uint32_t index = 0; index < 64; index += 1) {
+    bk_anchor anchors[LIMIT + 1U];
+    for (uint32_t index = 0; index < LIMIT; index += 1) {
         TEST_CHECK(bk_anchor_add(document, 1, BK_SIDE_AFTER, &anchors[index]) == BK_OK);
     }
-    TEST_CHECK(bk_anchor_add(document, 1, BK_SIDE_AFTER, &anchors[64]) == BK_LIMIT_REACHED);
+    TEST_CHECK(bk_anchor_add(document, 1, BK_SIDE_AFTER, &anchors[LIMIT]) == BK_LIMIT_REACHED);
     bk_anchor_remove(document, anchors[10]);
-    TEST_CHECK(bk_anchor_add(document, 1, BK_SIDE_AFTER, &anchors[64]) == BK_OK);
-    TEST_CHECK(anchors[64].index == anchors[10].index);
-    TEST_CHECK(anchors[64].age != anchors[10].age);
+    TEST_CHECK(bk_anchor_add(document, 1, BK_SIDE_AFTER, &anchors[LIMIT]) == BK_OK);
+    TEST_CHECK(anchors[LIMIT].index == anchors[10].index);
+    TEST_CHECK(anchors[LIMIT].age != anchors[10].age);
     TEST_CHECK(bk_document_destroy(document) == BK_OK);
 }
 

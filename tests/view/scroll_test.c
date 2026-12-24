@@ -428,9 +428,10 @@ static void a_tall_row_is_all_seen(void) {
 static void the_widest_zone(void) {
     const bk_scroll_options options = {.width = 100, .height = 30};
     view_open("one", 0, &options);
-    bk_mark zones[3];
-    static const uint32_t widths[] = {150, 400, 300};
-    for (uint32_t index = 0; index < 3; index += 1) {
+    bk_mark zones[5];
+    // Two are the widest, and the last one has no width.
+    static const uint32_t widths[] = {150, 400, 300, 400, 0};
+    for (uint32_t index = 0; index < 5; index += 1) {
         const bk_zone_options zone = {.height = 5, .min_width = widths[index]};
         TEST_CHECK(bk_vertical_zone_add(&projection, &zone, &zones[index]) == BK_OK);
     }
@@ -438,6 +439,10 @@ static void the_widest_zone(void) {
     bk_vertical_zone_remove(&projection, zones[0]);
     TEST_CHECK(bk_scroll_width(&scroll) == 400);
     bk_vertical_zone_remove(&projection, zones[1]);
+    TEST_CHECK(bk_scroll_width(&scroll) == 400);
+    bk_vertical_zone_remove(&projection, zones[4]);
+    TEST_CHECK(bk_scroll_width(&scroll) == 400);
+    bk_vertical_zone_remove(&projection, zones[3]);
     TEST_CHECK(bk_scroll_width(&scroll) == 300);
     bk_vertical_zone_remove(&projection, zones[2]);
     TEST_CHECK(bk_scroll_width(&scroll) == 100);

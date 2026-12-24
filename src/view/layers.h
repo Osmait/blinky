@@ -38,11 +38,13 @@ typedef struct bk_layers {
 
 typedef struct bk_layers_walk {
     bk_mark_range range;
+    bk_mark_range lines; // Of the ones that take whole lines.
     uint32_t paint;
     // The decorations are zero, and the first layer is one. The ones of each go by where they
     // start.
     uint32_t layer;
     bool is_open;  // The search of `layer` has started.
+    bool is_whole; // The decorations of `range` are done, and now come the ones of `lines`.
     uint32_t next; // Of the ranges of a layer.
     bk_decorations_walk decorations;
     bk_marks_walk marks;
@@ -54,10 +56,8 @@ typedef struct bk_layers_found {
     uint32_t layer; // As the one of the walk.
 } bk_layers_found;
 
-/// Goes over the ones that touch a range, also with an end, and that have some of `paint`.
-/// Meanwhile, nothing may change.
-bk_layers_walk bk_layers_search(bk_mark_range range, uint32_t paint);
+/// Goes over the ones that touch a range, also with an end, and that have some of `paint`. The ones
+/// that take whole lines are looked for in `lines`, which has the range. Meanwhile, nothing may
+/// change.
+bk_layers_walk bk_layers_search(bk_mark_range range, bk_mark_range lines, uint32_t paint);
 bool bk_layers_next(const bk_layers *layers, bk_layers_walk *walk, bk_layers_found *found);
-
-/// Whether some of them may take whole lines.
-bool bk_layers_have_lines(const bk_layers *layers);

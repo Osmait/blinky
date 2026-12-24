@@ -462,6 +462,12 @@ static void parser_run(parser *self, uint32_t root) {
         if (parser_step(self, &open)) continue;
         if (open == root) break;
         // It never closed, so how it started is text, and what it has goes after.
+        const uint32_t moved = room->markers[open].count;
+        if (moved > room->steps_left) {
+            bk_snippet_fail(room, BK_LIMIT_REACHED);
+            break;
+        }
+        room->steps_left -= moved;
         bk_marker_append_text(room, parent, room->markers[open].other);
         bk_marker_append_all(room, parent, open);
         open = parent;

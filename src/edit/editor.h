@@ -272,6 +272,7 @@ typedef struct bk_editor {
     bk_compose compose;
     const bk_indent_view *indent_view; // NULL, or the view that the rules read now.
     uint32_t *sort_order;      // Two of `sort_lines_max`: lines in order, and room to merge them.
+    uint32_t *sort_starts;     // Where each line that is sorted starts, and the one after them.
     uint32_t *cursor_order;    // Two for each cursor, the same for cursors.
     bk_selection *join_groups; // One for each cursor: the lines that joining lines joins.
     uint32_t sort_lines_max;

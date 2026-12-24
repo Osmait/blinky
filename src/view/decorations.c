@@ -44,7 +44,9 @@ static bk_mark_options mark_options(const bk_decoration_options *options) {
     const bk_decoration *decoration = &options->decoration;
     BK_ASSERT((decoration->paint & ~BK_PAINT_ALL) == 0);
     BK_ASSERT((decoration->flags & ~BK_DECORATION_FLAGS) == 0);
-    return (bk_mark_options){.range = options->range, .flags = options->marks};
+    const uint32_t wide = whole_one(decoration) != 0 ? BK_MARK_IS_WIDE : 0U;
+    BK_ASSERT((options->marks & BK_MARK_IS_WIDE) == 0);
+    return (bk_mark_options){.range = options->range, .flags = options->marks | wide};
 }
 
 bk_result bk_decorations_add(
@@ -105,6 +107,15 @@ bk_decorations_walk bk_decorations_search(
     BK_ASSERT((filter->without & ~BK_DECORATION_FLAGS) == 0);
     return (bk_decorations_walk){
         .marks = bk_marks_search(&decorations->marks, range), .filter = *filter};
+}
+
+bk_decorations_walk bk_decorations_search_lines(
+    const bk_decorations *decorations, bk_mark_range range, const bk_decorations_filter *filter) {
+    bk_decorations_walk walk = bk_decorations_search(decorations, range, filter);
+    walk.marks = bk_marks_search_wide(&decorations->marks, range);
+    BK_ASSERT(range.start <= range.end);
+    BK_ASSERT((filter->without & BK_DECORATION_WHOLE_LINE) == 0);
+    return walk;
 }
 
 bool bk_decorations_next(

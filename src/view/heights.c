@@ -31,6 +31,15 @@ bk_heights bk_heights_create(bk_arena *arena, uint32_t zones_max, uint32_t tall_
 
 // What there is ----------------------------------------------------------------------------------
 
+static void zones_width_add(bk_heights *heights, uint32_t width) {
+    BK_ASSERT(width <= BK_HEIGHT_MAX);
+    BK_ASSERT(heights->zones_width == 0 || heights->zones_widest > 0);
+    if (width == 0 || width < heights->zones_width) return;
+    if (width > heights->zones_width) heights->zones_widest = 0;
+    heights->zones_width = width;
+    heights->zones_widest += 1U;
+}
+
 bk_result bk_heights_zone_add(bk_heights *heights, const bk_zone_options *options, bk_mark *added) {
     BK_ASSERT(options->affinity <= BK_AFFINITY_RIGHT_OF_HINT);
     BK_ASSERT(heights->turns < UINT64_MAX);
@@ -55,7 +64,7 @@ bk_result bk_heights_zone_add(bk_heights *heights, const bk_zone_options *option
     };
     heights->turns += 1;
     if (options->is_first) heights->first_count += 1U;
-    if (heights->zones_width < options->min_width) heights->zones_width = options->min_width;
+    zones_width_add(heights, options->min_width);
     return BK_OK;
 }
 
@@ -65,14 +74,17 @@ void bk_heights_zone_remove(bk_heights *heights, bk_mark zone) {
     BK_ASSERT(!heights->entries[zone.index].is_first || heights->first_count > 0);
     if (heights->entries[zone.index].is_first) heights->first_count -= 1U;
     bk_marks_remove(&heights->zones, zone);
-    if (heights->entries[zone.index].min_width < heights->zones_width) return;
+    const uint32_t own = heights->entries[zone.index].min_width;
+    if (own == 0 || own < heights->zones_width) return;
+    BK_ASSERT(heights->zones_widest > 0);
+    heights->zones_widest -= 1U;
+    if (heights->zones_widest > 0) return;
     // It was the widest one.
     heights->zones_width = 0;
     bk_marks_walk walk = bk_marks_search(&heights->zones, (bk_mark_range){.end = UINT32_MAX});
     bk_mark_found found;
     while (bk_marks_next(&heights->zones, &walk, &found)) {
-        const uint32_t width = heights->entries[found.mark.index].min_width;
-        if (heights->zones_width < width) heights->zones_width = width;
+        zones_width_add(heights, heights->entries[found.mark.index].min_width);
     }
 }
 
@@ -101,11 +113,13 @@ uint32_t bk_heights_of_zone(const bk_heights *heights, uint32_t index, uint32_t 
 }
 
 void bk_heights_clear(bk_heights *heights) {
+    heights->loaded.is_valid = false;
     bk_marks_clear(&heights->zones);
     bk_marks_clear(&heights->tall);
     heights->first_height = 0;
     heights->first_count = 0;
     heights->zones_width = 0;
+    heights->zones_widest = 0;
     BK_ASSERT(heights->zones.count == 0);
     BK_ASSERT(heights->tall.count == 0);
 }
@@ -113,6 +127,7 @@ void bk_heights_clear(bk_heights *heights) {
 // One line ---------------------------------------------------------------------------------------
 
 void bk_heights_line_start(bk_heights *heights) {
+    heights->loaded.is_valid = false;
     BK_ASSERT(heights->zones_count <= heights->zones.count_max);
     BK_ASSERT(heights->tall_count <= heights->tall.count_max);
     heights->zones_count = 0;

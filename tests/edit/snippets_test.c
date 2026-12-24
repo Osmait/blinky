@@ -232,7 +232,90 @@ static void what_does_not_fit_changes_nothing(void) {
     snippet_world_close(&world);
 }
 
+// All the transforms of a command have the steps of one, and not each of them (#29).
+static void slow_transforms_share_their_steps(void) {
+    static char slow[4096];
+    static const char one[] = "${TM_SELECTED_TEXT/(a|a)*\\1b/x/}";
+    for (uint32_t count = 1; count <= 100; count += 99) {
+        uint32_t size = 0;
+        for (uint32_t index = 0; index < count; index += 1) {
+            (void)memcpy(&slow[size], one, sizeof(one));
+            size += sizeof(one) - 1U;
+        }
+        snippet_world_open(&world, "aaaaaaaaaaaaaaaa");
+        const bk_selection all = range_of(0, 0, 16);
+        (void)bk_editor_select(&world.editor, &all, 1);
+        TEST_CHECK(insert(slow) == (count == 1 ? BK_OK : BK_LIMIT_REACHED));
+        check_text("aaaaaaaaaaaaaaaa");
+        snippet_world_close(&world);
+    }
+}
+
 // Not even the whitespace of its line fits.
+typedef struct ended {
+    uint8_t text[64];
+    uint64_t bytes;
+    bk_selection places[2];
+} ended;
+
+// Inserts, types over the first place, and goes to the end.
+static ended ended_of(const char *source, uint32_t cursors, bool is_by_steps) {
+    ended made = {.bytes = 0};
+    snippet_world_open(&world, "\n");
+    const bk_selection at[2] = {range_of(0, 0, 0), range_of(1, 0, 0)};
+    (void)bk_editor_select(&world.editor, at, cursors);
+    TEST_CHECK(insert(source) == BK_OK);
+    TEST_CHECK(is_open());
+    type("w");
+    if (!is_by_steps) TEST_CHECK(run(BK_DO_SNIPPET_FINISH) == BK_OK);
+    while (is_by_steps && is_open()) TEST_CHECK(run(BK_DO_SNIPPET_NEXT) == BK_OK);
+    TEST_CHECK(!is_open());
+    TEST_CHECK(bk_editor_selections(&world.editor, made.places, 2) == cursors);
+    const bk_reader reader = bk_document_reader(world.document);
+    made.bytes = bk_reader_copy(&reader, (bk_byte){0}, made.text, sizeof(made.text));
+    TEST_CHECK(made.bytes < sizeof(made.text));
+    snippet_world_close(&world);
+    return made;
+}
+
+// Finishing goes at once to the next place with a transform, and ends where step by step does.
+static void finishing_does_what_each_step_does(void) {
+    static const char *const sources[] = {"$1 $2 $3 $4 $0;", "$1 ${2:two} ${3/(.*)/<$1>/} $4 $5",
+        "${1/(.*)/<$1>/} $2 $3 $0", "$1 $2 ${1:a} $2 $0", "${1:a${2:b${3:c}}} $4 $5",
+        "$1 ${2/(.*)/<$1>/} $3 $4 ${5/(.*)/[$1]/} $6"};
+    for (uint32_t index = 0; index < sizeof(sources) / sizeof(sources[0]); index += 1) {
+        for (uint32_t cursors = 1; cursors <= 2; cursors += 1) {
+            const ended finished = ended_of(sources[index], cursors, false);
+            const ended stepped = ended_of(sources[index], cursors, true);
+            TEST_CHECK(finished.bytes == stepped.bytes);
+            TEST_CHECK(memcmp(finished.text, stepped.text, (size_t)finished.bytes) == 0);
+            for (uint32_t one = 0; one < cursors; one += 1) {
+                const bk_selection *place = &finished.places[one];
+                TEST_CHECK(bk_spot_is_same(place->anchor, stepped.places[one].anchor));
+                TEST_CHECK(bk_spot_is_same(place->place, stepped.places[one].place));
+            }
+        }
+    }
+}
+
+// Each cursor has its line of the clipboard, whatever the order in which they were added.
+static void each_cursor_has_its_line(void) {
+    for (uint32_t way = 0; way < 2; way += 1) {
+        snippet_world_open(&world, "\n\n");
+        bk_selection at[3];
+        for (uint32_t one = 0; one < 3; one += 1) {
+            at[one] = range_of(way == 0 ? one : 2U - one, 0, 0);
+        }
+        (void)bk_editor_select(&world.editor, at, 3);
+        values.clipboard = name_of("\n first\n  \r\nsecond\r\n\nthird\n");
+        TEST_CHECK(insert("<$CLIPBOARD$CLIPBOARD>") == BK_OK);
+        check_text(way == 0 ? "< first first>\n<secondsecond>\n<thirdthird>"
+                            : "<thirdthird>\n<secondsecond>\n< first first>");
+        values.clipboard = (bk_name){.text = NULL};
+        snippet_world_close(&world);
+    }
+}
+
 static void a_tiny_room_changes_nothing(void) {
     snippet_world_open(&world, "    <p>");
     const bk_selection place = range_of(0, 4, 4);
@@ -344,7 +427,10 @@ int main(void) {
         TEST_CASE(a_reader_only_editor_takes_none),
         TEST_CASE(the_pair_of_a_completion_is_closed),
         TEST_CASE(a_transform_that_does_not_fit_is_left_out),
+        TEST_CASE(finishing_does_what_each_step_does),
+        TEST_CASE(each_cursor_has_its_line),
         TEST_CASE(a_tiny_room_changes_nothing),
+        TEST_CASE(slow_transforms_share_their_steps),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

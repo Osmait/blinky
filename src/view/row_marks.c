@@ -160,10 +160,9 @@ uint32_t bk_row_decorations_find(const bk_projection *projection, const bk_view_
     BK_ASSERT(own->line == row->line);
     // One that takes whole lines may only touch another row of this one.
     const bool is_part = row->row_in_line > 0 || !row->is_last;
-    const bool is_line = is_part && bk_layers_have_lines(layers);
+    const bk_mark_range range = row_text_range(projection, row);
     const bk_mark_range line = {.start = own->start, .end = own->end};
-    bk_layers_walk walk = bk_layers_search(
-        is_line ? line : row_text_range(projection, row), layers->filter.paint);
+    bk_layers_walk walk = bk_layers_search(range, is_part ? line : range, layers->filter.paint);
     bk_layers_found each;
     uint32_t count = 0;
     while (bk_layers_next(layers, &walk, &each)) {

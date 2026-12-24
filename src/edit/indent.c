@@ -595,10 +595,11 @@ static bool indent_up_from(bk_editor *editor, const bk_moves *moves, bk_spot cut
     for (uint32_t line = found + 1U; line > 0; line -= 1) {
         uint32_t indents = 0;
         if (!indent_rules_at(editor, moves, cut, line - 1U, &indents)) return false;
-        const indent_space lead = indent_lead(editor, moves, cut, line - 1U);
         if ((indents & BK_LINE_INDENTS_MORE) != 0) {
-            *inherit = (indent_inherit){
-                .has_one = true, .is_more = true, .space = lead, .line = line - 1U};
+            *inherit = (indent_inherit){.has_one = true,
+                .is_more = true,
+                .space = indent_lead(editor, moves, cut, line - 1U),
+                .line = line - 1U};
             return true;
         }
         if ((indents & BK_LINE_INDENTS_NEXT) != 0) {
@@ -609,7 +610,9 @@ static bool indent_up_from(bk_editor *editor, const bk_moves *moves, bk_spot cut
             return true;
         }
         if ((indents & BK_LINE_INDENTS_LESS) != 0) {
-            *inherit = (indent_inherit){.has_one = true, .space = lead, .line = line - 1U};
+            *inherit = (indent_inherit){.has_one = true,
+                .space = indent_lead(editor, moves, cut, line - 1U),
+                .line = line - 1U};
             return true;
         }
     }
@@ -837,6 +840,24 @@ static bool indent_for_type(bk_editor *editor, const bk_moves *moves, bk_selecti
     return indent_is_written_as(&editor->settings, actual, inferred.indent);
 }
 
+bk_indent_typing bk_indent_typed_with(
+    const bk_editor *editor, const bk_moves *moves, bk_selection selection, uint32_t width) {
+    BK_ASSERT(editor->settings.auto_indent == BK_LEVEL_FULL);
+    BK_ASSERT(editor->language != BK_INDEX_NONE);
+    // `_getEditFromIndentationAndSelection` keeps the text from the first letter of the line to
+    // the cursor, which `substring` swaps when the cursor is before that letter.
+    const bk_spot first = bk_selection_first(&selection);
+    const uint32_t text = bk_moves_first_text(moves, first.line);
+    const bool is_blank = text == UINT32_MAX;
+    return (bk_indent_typing){
+        .range = {.anchor = {.line = first.line, .column = 0},
+            .place = bk_selection_last(&selection)},
+        .width = width,
+        .keep_from = is_blank ? 0 : (text < first.column ? text : first.column),
+        .keep_to = is_blank ? 0 : (text < first.column ? first.column : text),
+    };
+}
+
 bool bk_indent_typed(bk_editor *editor, const bk_moves *moves, bk_selection selection,
     bk_name typed, bool has_pair, bk_indent_typing *typing) {
     BK_ASSERT(editor->settings.auto_indent <= BK_LEVEL_FULL);
@@ -852,17 +873,7 @@ bool bk_indent_typed(bk_editor *editor, const bk_moves *moves, bk_selection sele
     const indent_space current = indent_space_of(
         editor, moves, first.line, blank < first.column ? blank : first.column);
     if (indent_is_written_as(&editor->settings, chosen, current.indent)) return false;
-    // `_getEditFromIndentationAndSelection` keeps the text from the first letter of the line to
-    // the cursor, which `substring` swaps when the cursor is before that letter.
-    const uint32_t text = bk_moves_first_text(moves, first.line);
-    const bool is_blank = text == UINT32_MAX;
-    *typing = (bk_indent_typing){
-        .range = {.anchor = {.line = first.line, .column = 0},
-            .place = bk_selection_last(&selection)},
-        .width = chosen.indent,
-        .keep_from = is_blank ? 0 : (text < first.column ? text : first.column),
-        .keep_to = is_blank ? 0 : (text < first.column ? first.column : text),
-    };
+    *typing = bk_indent_typed_with(editor, moves, selection, chosen.indent);
     return true;
 }
 

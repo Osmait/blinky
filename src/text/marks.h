@@ -26,7 +26,9 @@ typedef struct bk_document bk_document;
 #define BK_MARK_END_AFTER 2U   // Its end goes after it, so the mark grows.
 // When all of it is replaced, it stays empty at the start of the new text.
 #define BK_MARK_COLLAPSES 4U
-#define BK_MARK_FLAGS 7U
+#define BK_MARK_FLAGS 7U // The ones that an app may give.
+// One of the few that `bk_marks_search_wide` looks for, without going over the others.
+#define BK_MARK_IS_WIDE 8U
 
 /// Two numbers that whoever adds it keeps. Using one that was removed stops the program.
 typedef blk_mark bk_mark;
@@ -79,6 +81,7 @@ typedef struct bk_marks_walk {
     uint32_t node;
     uint32_t shift;     // Of all the nodes above.
     bool is_going_down; // Nobody has looked at what is to the left of the node.
+    bool is_wide;       // Only the ones with `BK_MARK_IS_WIDE`.
 } bk_marks_walk;
 
 bk_marks bk_marks_create(bk_arena *arena, uint32_t count_max);
@@ -106,4 +109,6 @@ uint32_t bk_marks_value(const bk_marks *marks, bk_mark mark);
 
 /// Goes over the ones that touch a range, also with an end, by where they start.
 bk_marks_walk bk_marks_search(const bk_marks *marks, bk_mark_range range);
+/// Only the ones with `BK_MARK_IS_WIDE`, in the time that they take alone.
+bk_marks_walk bk_marks_search_wide(const bk_marks *marks, bk_mark_range range);
 bool bk_marks_next(const bk_marks *marks, bk_marks_walk *walk, bk_mark_found *found);

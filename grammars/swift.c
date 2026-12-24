@@ -13,7 +13,7 @@ static const uint32_t numbers[] = {
     4, 5, 2, 10, 14, 13, 5, 5, 5, 4, 5, 5, 8, 11, 7, 5, 6, 6, 2, 7, 11, 4, 4, 9, 11, 5, 11, 5, 3,
     4, 3, 5, 10, 2, 6, 2, 8, 5, 4, 5, 8, 2, 8, 4, 4, 3, 9, 8, 3, 4, 11, 11, 4, 8, 8, 8, 7, 10, 15,
     6, 7, 8, 6, 6, 8, 8, 6, 5, 4, 4, 3, 4, 6, 6, 9, 5, 6, 5, 6, 4, 3, 9, 7, 6, 3, 4, 5, 5, 7, 11,
-    7, 21, 18, 16, 31, 15, 15, 50, 8, 15, 595, 42, 4, 10, 10, 12, 8, 6, 7, 9, 18, 23, 6, 9, 7, 9,
+    7, 21, 20, 16, 31, 15, 15, 50, 8, 15, 595, 42, 4, 10, 10, 12, 8, 6, 7, 9, 18, 23, 6, 9, 7, 9,
     22, 78, 8, 27, 7, 7, 7, 13, 1, 1, 21, 1, 1, 22, 1, 1, 27, 1, 1, 21, 5, 6, 1, 1, 1, 2, 2, 2,
     85, 10, 199, 0, 21, 200, 21, 2, 4, 23, 4, 204, 27, 5, 205, 32, 4, 9, 36, 4, 13, 40, 3, 210,
     43, 1, 211, 44, 6, 58, 50, 5, 213, 55, 15, 219, 70, 2, 70, 72, 2, 220, 74, 1, 1, 0, 0, 0, 3,
@@ -59,9 +59,9 @@ static const uint32_t numbers[] = {
     0, 0, 0, 0, 0, 190, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 1, 0, 71, 2, 0, 0, 0, 0, 0,
     0, 0, 190, 0, 0, 0, 0, 0, 0, 3, 15, 2, 102, 0, 0, 0, 0, 0, 2, 426, 2, 0, 0, 0, 0, 0, 0, 0, 0,
     192, 0, 0, 0, 0, 0, 0, 0, 0, 188, 0, 0, 0, 0, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0,
-    0, 0, 0, 0, UINT32_MAX, 4, 0, 7, 0, 0, 0, 8, UINT32_MAX, 4, 1, 18, UINT32_MAX, 14, 189, 19, 0,
+    0, 0, 0, 0, UINT32_MAX, 4, 0, 7, 0, 0, 0, 8, UINT32_MAX, 4, 1, 18, UINT32_MAX, 6, 189, 19, 0,
     0, 0, 20, 2, 3, 0, 23, 0, 0, 0, 26, UINT32_MAX, 4, 2, 56, 0, 0, 0, 57, UINT32_MAX, 4, 3, 80,
-    UINT32_MAX, 14, 189, 81, 0, 0, 0, 82, UINT32_MAX, 4, 4, 91, UINT32_MAX, 14, 189, 92, 0, 0, 0,
+    UINT32_MAX, 6, 189, 81, 0, 0, 0, 82, UINT32_MAX, 4, 4, 91, UINT32_MAX, 6, 189, 92, 0, 0, 0,
     93, 2, 3, 0, 98, 0, 0, 0, 101, 0, 41, 41, 114, 157, 41, 198, 114, 312, 114, 221, 222, 223,
     224, 225, 226, 227, 228, 229, 230, 231, 232, 233, 242, 16, 17, 18, 19, 20, 21, 22, 23, 24, 25,
     26, 27, 28, 29, 30, 31, 32, 33, 34, 35, 36, 37, 38, 39, 40, 41, 42, 43, 44, 45, 46, 47, 48,
@@ -111,24 +111,24 @@ static const uint8_t text[] =
     "nfixinitinoutinternalisisolatedlazyleftletlowerThanmutatingnilnonenonisolatednonmutatingopen"
     "operatoroptionaloverridepostfixprecedenceprecedencegroupprefixprivateprotocolpublicrepeatreq"
     "uiredrethrowsreturnrightsafeselfsetsomestaticstructsubscriptsuperswitchthrowthrowstruetrytyp"
-    "ealiasunownedunsafevarweakwherewhilewillSet__consuming__ownedtype.identifier.swift[A-Z][a-zA"
-    "-Z0-9$]*identifier.swift^(?:([.])((?:[a-zA-Z_][\\w$]*)))delimeter.swift^(?:[{}()\\[\\]])^(?:"
-    "[<>](?!(?:[=(){}\\[\\].,:;@#\\_&\\-<>`?!+*\\\\\\/])))^(?:[.])delimiter.swift^(?:(?:((?:[\\/="
-    "\\-+!*%<>&|^~?\\u00A1-\\u00A7\\u00A9\\u00AB\\u00AC\\u00AE\\u00B0-\\u00B1\\u00B6\\u00BB\\u00B"
-    "F\\u00D7\\u00F7\\u2016-\\u2017\\u2020-\\u2027\\u2030-\\u203E\\u2041-\\u2053\\u2055-\\u205E\\"
-    "u2190-\\u23FF\\u2500-\\u2775\\u2794-\\u2BFF\\u2E00-\\u2E7F\\u3001-\\u3003\\u3008-\\u3030]))("
-    "((?:[\\/=\\-+!*%<>&|^~?\\u00A1-\\u00A7\\u00A9\\u00AB\\u00AC\\u00AE\\u00B0-\\u00B1\\u00B6\\u0"
-    "0BB\\u00BF\\u00D7\\u00F7\\u2016-\\u2017\\u2020-\\u2027\\u2030-\\u203E\\u2041-\\u2053\\u2055-"
-    "\\u205E\\u2190-\\u23FF\\u2500-\\u2775\\u2794-\\u2BFF\\u2E00-\\u2E7F\\u3001-\\u3003\\u3008-\\"
-    "u3030]))|((?:[\\u0300-\\u036F\\u1DC0-\\u1DFF\\u20D0-\\u20FF\\uFE00-\\uFE0F\\uFE20-\\uFE2F\\u"
-    "E0100-\\uE01EF])))*))^(?:(?:[=(){}\\[\\].,:;@#\\_&\\-<>`?!+*\\\\\\/]))rootwhitespace^(?:[^\""
-    "]+)string.swift^(?:\\\\\")symbolcomment^(?:\\*\\/)^(?:\\:[a-zA-Z]+\\:)comment.doc.param.swif"
-    "t^(?:.)attributeliteral^(?:\\\\\\()interpolatedexpression^(?:(?:\\\\(?:[abfnrtv\\\\\"']|x[0-"
-    "9A-Fa-f]{1,4}|u[0-9A-Fa-f]{4}|U[0-9A-Fa-f]{8})))^(?:\\\\.)string.escape.invalid.swift^(?:\\("
-    ")^(?:\\))keywordinvokedmethod{}delimiter.curly.swift[]delimiter.square.swift()delimiter.pare"
-    "nthesis.swift<>delimiter.angle.swiftswift.swift\"'`///**/(-?\\d*\\.\\d\\w*)|([^\\`\\~\\!\\@"
-    "\\#\\$\\%\\^\\&\\*\\(\\)\\-\\=\\+\\[\\{\\]\\}\\\\\\|\\;\\:\\'\\\"\\,\\.\\<\\>\\/\\?\\s]+)tex"
-    "t/swift";
+    "ealiasunownedunsafevarweakwherewhilewillSet__consuming__ownedtype.identifier.swift^[A-Z][a-z"
+    "A-Z0-9$]*$identifier.swift^(?:([.])((?:[a-zA-Z_][\\w$]*)))delimeter.swift^(?:[{}()\\[\\]])^("
+    "?:[<>](?!(?:[=(){}\\[\\].,:;@#\\_&\\-<>`?!+*\\\\\\/])))^(?:[.])delimiter.swift^(?:(?:((?:[\\"
+    "/=\\-+!*%<>&|^~?\\u00A1-\\u00A7\\u00A9\\u00AB\\u00AC\\u00AE\\u00B0-\\u00B1\\u00B6\\u00BB\\u0"
+    "0BF\\u00D7\\u00F7\\u2016-\\u2017\\u2020-\\u2027\\u2030-\\u203E\\u2041-\\u2053\\u2055-\\u205E"
+    "\\u2190-\\u23FF\\u2500-\\u2775\\u2794-\\u2BFF\\u2E00-\\u2E7F\\u3001-\\u3003\\u3008-\\u3030])"
+    ")(((?:[\\/=\\-+!*%<>&|^~?\\u00A1-\\u00A7\\u00A9\\u00AB\\u00AC\\u00AE\\u00B0-\\u00B1\\u00B6\\"
+    "u00BB\\u00BF\\u00D7\\u00F7\\u2016-\\u2017\\u2020-\\u2027\\u2030-\\u203E\\u2041-\\u2053\\u205"
+    "5-\\u205E\\u2190-\\u23FF\\u2500-\\u2775\\u2794-\\u2BFF\\u2E00-\\u2E7F\\u3001-\\u3003\\u3008-"
+    "\\u3030]))|((?:[\\u0300-\\u036F\\u1DC0-\\u1DFF\\u20D0-\\u20FF\\uFE00-\\uFE0F\\uFE20-\\uFE2F"
+    "\\uE0100-\\uE01EF])))*))^(?:(?:[=(){}\\[\\].,:;@#\\_&\\-<>`?!+*\\\\\\/]))rootwhitespace^(?:["
+    "^\"]+)string.swift^(?:\\\\\")symbolcomment^(?:\\*\\/)^(?:\\:[a-zA-Z]+\\:)comment.doc.param.s"
+    "wift^(?:.)attributeliteral^(?:\\\\\\()interpolatedexpression^(?:(?:\\\\(?:[abfnrtv\\\\\"']|x"
+    "[0-9A-Fa-f]{1,4}|u[0-9A-Fa-f]{4}|U[0-9A-Fa-f]{8})))^(?:\\\\.)string.escape.invalid.swift^(?:"
+    "\\()^(?:\\))keywordinvokedmethod{}delimiter.curly.swift[]delimiter.square.swift()delimiter.p"
+    "arenthesis.swift<>delimiter.angle.swiftswift.swift\"'`///**/(-?\\d*\\.\\d\\w*)|([^\\`\\~\\!"
+    "\\@\\#\\$\\%\\^\\&\\*\\(\\)\\-\\=\\+\\[\\{\\]\\}\\\\\\|\\;\\:\\'\\\"\\,\\.\\<\\>\\/\\?\\s]+)"
+    "text/swift";
 
 const blk_grammar *blk_grammar_swift(void) {
     static const blk_grammar grammar = {.size = sizeof(grammar),

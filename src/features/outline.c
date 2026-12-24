@@ -130,6 +130,8 @@ void bk_outline_mark(
         const uint32_t start = outline_run_start(marks, marks_count, symbol);
         for (uint32_t at = start; at < marks_count; at += 1) {
             blk_outline_mark *mark = &marks[at];
+            // The ones after the end of the symbol belong to nobody yet, and may be many.
+            if (mark->start >= symbol->end && mark->start > symbol->start) break;
             if (mark->symbol != symbol->parent) continue;
             if (!outline_is_over(mark, symbol)) break;
             mark->symbol = index;

@@ -291,10 +291,11 @@ static void bench_typing(bench *self, bool has_tree) {
             const uint32_t place = place_next(self);
             bk_tokens_ask ask = {.tokens = &self->editor.tokens, .document = self->document};
             uint64_t found = 0;
+            bk_brackets_last last = {.is_known = false};
             const uint64_t start = report_now();
             if (question == 0) {
                 (void)bk_brackets_unmatched_after(
-                    &self->editor.brackets, &reader, &ask, open, place);
+                    &self->editor.brackets, &reader, &ask, open, place, &last);
             } else {
                 (void)bk_brackets_open_of(
                     &self->editor.brackets, &reader, &ask, close, place, &found);

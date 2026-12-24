@@ -19,9 +19,14 @@
 
 #define NONE UINT32_MAX
 
+#define FLAGS_KEPT (BK_MARK_FLAGS | BK_MARK_IS_WIDE)
+
 // Only during an edit: this end is as many units after its start.
-#define START_IS_INSIDE 8U
-#define END_IS_INSIDE 16U
+#define START_IS_INSIDE 16U
+#define END_IS_INSIDE 32U
+
+// In the tree: this one or some below has `BK_MARK_IS_WIDE`.
+#define HAS_WIDE 64U
 
 // Nodes -------------------------------------------------------------------------------------------
 
@@ -81,14 +86,18 @@ static void mark_push(bk_marks *marks, uint32_t index) {
 static void mark_end_update(bk_marks *marks, uint32_t index) {
     bk_mark_node *node = mark_at(marks, index);
     uint32_t end_max = node->end;
+    bool has_wide = (node->flags & BK_MARK_IS_WIDE) != 0;
     const uint32_t below[] = {node->left, node->right};
     for (uint32_t side = 0; side < 2; side += 1) {
         if (below[side] == NONE) continue;
-        const uint32_t end = mark_at(marks, below[side])->end_max + node->shift;
+        const bk_mark_node *own = mark_at(marks, below[side]);
+        const uint32_t end = own->end_max + node->shift;
         if (end > end_max) end_max = end;
+        has_wide = has_wide || (own->flags & HAS_WIDE) != 0;
     }
     BK_ASSERT(end_max >= node->end);
     node->end_max = end_max;
+    node->flags = (node->flags & ~HAS_WIDE) | (has_wide ? HAS_WIDE : 0U);
 }
 
 // What is below `parent` in the place of `old`. Without parent, the root.
@@ -141,6 +150,9 @@ static void marks_insert(bk_marks *marks, uint32_t index) {
     bk_mark_node *node = mark_at(marks, index);
     const bk_mark_range range = {.start = node->start, .end = node->end};
     BK_ASSERT(range.start <= range.end);
+    const bool is_wide = (node->flags & BK_MARK_IS_WIDE) != 0;
+    BK_ASSERT((node->flags & ~FLAGS_KEPT) == 0);
+    if (is_wide) node->flags |= HAS_WIDE;
     node->end_max = range.end;
     node->shift = 0;
     node->left = NONE;
@@ -152,6 +164,7 @@ static void marks_insert(bk_marks *marks, uint32_t index) {
         mark_push(marks, next);
         bk_mark_node *above = mark_at(marks, next);
         if (range.end > above->end_max) above->end_max = range.end;
+        if (is_wide) above->flags |= HAS_WIDE;
         node->parent = next;
         const bk_mark_range other = {.start = above->start, .end = above->end};
         place = mark_is_before(range, index, other, next) ? &above->left : &above->right;
@@ -189,6 +202,7 @@ static void marks_take_out(bk_marks *marks, uint32_t index) {
     const uint32_t shift = marks_shift_above(marks, index);
     node->start += shift;
     node->end += shift;
+    node->flags &= ~HAS_WIDE;
     BK_ASSERT(node->start <= node->end);
     uint32_t parent = node->parent;
     mark_link(marks, parent, index, NONE);
@@ -231,13 +245,23 @@ bk_marks_walk bk_marks_search(const bk_marks *marks, bk_mark_range range) {
     return (bk_marks_walk){.range = range, .node = marks->root, .is_going_down = true};
 }
 
+bk_marks_walk bk_marks_search_wide(const bk_marks *marks, bk_mark_range range) {
+    bk_marks_walk walk = bk_marks_search(marks, range);
+    walk.is_wide = true;
+    BK_ASSERT(walk.is_going_down);
+    BK_ASSERT(walk.shift == 0);
+    return walk;
+}
+
 // Whether something below may touch the range.
 static bool walk_may_enter(const bk_marks *marks, const bk_marks_walk *walk, uint32_t below) {
     BK_ASSERT(walk->node != NONE);
     if (below == NONE) return false;
     const bk_mark_node *above = mark_at(marks, walk->node);
     BK_ASSERT(above->left == below || above->right == below);
-    return mark_at(marks, below)->end_max + above->shift + walk->shift >= walk->range.start;
+    const bk_mark_node *node = mark_at(marks, below);
+    if (walk->is_wide && (node->flags & HAS_WIDE) == 0) return false;
+    return node->end_max + above->shift + walk->shift >= walk->range.start;
 }
 
 static void walk_enter(const bk_marks *marks, bk_marks_walk *walk, uint32_t below) {
@@ -285,7 +309,8 @@ bool bk_marks_next(const bk_marks *marks, bk_marks_walk *walk, bk_mark_found *fo
             walk->node = NONE;
             break;
         }
-        const bool touches = range.end >= walk->range.start;
+        const bool is_asked = !walk->is_wide || (node->flags & BK_MARK_IS_WIDE) != 0;
+        const bool touches = is_asked && range.end >= walk->range.start;
         if (touches) {
             *found = (bk_mark_found){.mark = {.index = walk->node, .age = node->age},
                 .range = range,
@@ -313,7 +338,7 @@ static void mark_leave(
     const uint32_t end = change->end_old.of[BK_SUM_BYTES];
     BK_ASSERT(node->start <= end);
     BK_ASSERT(node->end >= start);
-    BK_ASSERT((node->flags & ~BK_MARK_FLAGS) == 0);
+    BK_ASSERT((node->flags & ~FLAGS_KEPT) == 0);
     const bool is_covered = node->start >= start && node->end <= end;
     if (is_covered && (node->flags & BK_MARK_COLLAPSES) != 0) {
         node->start = 0;
@@ -375,7 +400,7 @@ static void marks_follow(void *context, const bk_reader *reader, const bk_change
         } else {
             node->end += shift;
         }
-        node->flags &= BK_MARK_FLAGS;
+        node->flags &= FLAGS_KEPT;
         // An empty one whose start goes after the new text, and its end before.
         if (node->end < node->start) node->end = node->start;
         marks_insert(marks, index);
@@ -413,7 +438,7 @@ void bk_marks_detach(bk_marks *marks, bk_document *document) {
 
 bk_result bk_marks_add(bk_marks *marks, const bk_mark_options *options, bk_mark *added) {
     BK_ASSERT(options->range.start <= options->range.end);
-    BK_ASSERT((options->flags & ~BK_MARK_FLAGS) == 0);
+    BK_ASSERT((options->flags & ~FLAGS_KEPT) == 0);
     BK_ASSERT(marks->touched == NONE);
     if (marks->count == marks->count_max) return BK_LIMIT_REACHED;
     uint32_t index = marks->free_first;
@@ -451,7 +476,7 @@ void bk_marks_remove(bk_marks *marks, bk_mark mark) {
 
 void bk_marks_change(bk_marks *marks, bk_mark mark, const bk_mark_options *options) {
     BK_ASSERT(options->range.start <= options->range.end);
-    BK_ASSERT((options->flags & ~BK_MARK_FLAGS) == 0);
+    BK_ASSERT((options->flags & ~FLAGS_KEPT) == 0);
     BK_ASSERT(marks->touched == NONE);
     const uint32_t index = mark_index(marks, mark);
     marks_take_out(marks, index);

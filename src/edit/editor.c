@@ -86,6 +86,11 @@ bk_editor bk_editor_create(bk_arena *arena, const bk_editor_options *options) {
                           : bk_arena_take(arena,
                                 sizeof(uint32_t) * 2U * (uint64_t)options->sort_lines_max,
                                 alignof(uint32_t)),
+        .sort_starts = options->sort_lines_max == 0
+                           ? NULL
+                           : bk_arena_take(arena,
+                                 sizeof(uint32_t) * ((uint64_t)options->sort_lines_max + 1U),
+                                 alignof(uint32_t)),
         .sort_lines_max = options->sort_lines_max,
         .join_groups = bk_arena_take(
             arena, sizeof(bk_selection) * (uint64_t)options->cursors_max, alignof(bk_selection)),

@@ -326,6 +326,24 @@ static void sorting_has_a_compare_and_a_limit(void) {
     world_close(&wide);
 }
 
+static uint32_t compares;
+
+static int32_t counted(void *context, bk_name a, bk_name b) {
+    compares += 1;
+    return backwards(context, b, a);
+}
+
+// With one selection the lines are sorted once: eight of them in order take 12 comparisons (#36).
+static void one_selection_is_sorted_once(void) {
+    world wide;
+    world_open(&wide, "h\ng\nf\ne\nd\nc\nb\na", SORT_LINES_MAX, counted);
+    compares = 0;
+    TEST_CHECK(world_do(&wide, on(0, 0, 7, 1), BK_DO_SORT_LINES, false) == BK_OK);
+    world_check(&wide, "a\nb\nc\nd\ne\nf\ng\nh");
+    TEST_CHECK(compares == 12);
+    world_close(&wide);
+}
+
 // The actions on letters and on the ends of lines, by hand.
 static void letters_and_edges(void) {
     world wide;
@@ -368,6 +386,7 @@ int main(void) {
     static const test_case cases[] = {
         TEST_CASE(actions_do_what_the_model_says),
         TEST_CASE(sorting_has_a_compare_and_a_limit),
+        TEST_CASE(one_selection_is_sorted_once),
         TEST_CASE(letters_and_edges),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));

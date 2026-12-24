@@ -47,7 +47,7 @@ static void layers_close(void) {
 
 // The starts of what is found, each one as a digit.
 static uint32_t found_starts(const bk_layers *layers, bk_mark_range range, uint32_t paint) {
-    bk_layers_walk walk = bk_layers_search(range, paint);
+    bk_layers_walk walk = bk_layers_search(range, range, paint);
     bk_layers_found found = {.layer = 0};
     uint32_t starts = 0;
     uint32_t layer = 0;
@@ -130,20 +130,39 @@ static void some_are_left_out(void) {
     layers_close();
 }
 
+static uint32_t found_lines(const bk_layers *layers, bk_mark_range range, bk_mark_range lines) {
+    bk_layers_walk walk = bk_layers_search(range, lines, BK_PAINT_BACK);
+    bk_layers_found found;
+    uint32_t starts = 0;
+    while (bk_layers_next(layers, &walk, &found)) starts = (10U * starts) + found.range.start;
+    return starts;
+}
+
+// The ones that take whole lines are looked for in all of the line, and the others in the range.
 static void whole_lines(void) {
     layers_open();
-    bk_layers layers = {.decorations = &decorations, .layers = {{.look = {.paint = 1}}}};
-    TEST_CHECK(!bk_layers_have_lines(&layers));
+    bk_layers layers = {.decorations = &decorations,
+        .layers = {{.marks = &marks,
+            .left_out = BK_LAYERS_NO_MARK,
+            .look = {.paint = BK_PAINT_BACK}}},
+        .count = 1};
+    static const uint32_t starts[] = {1, 6};
+    for (uint32_t index = 0; index < 2; index += 1) {
+        const bk_decoration_options whole = {
+            .range = {.start = starts[index], .end = starts[index]},
+            .decoration = {.paint = BK_PAINT_BACK, .flags = BK_DECORATION_WHOLE_LINE}};
+        bk_mark added;
+        TEST_CHECK(bk_decorations_add(&decorations, &whole, &added) == BK_OK);
+    }
+    const bk_mark_range range = {.start = 5, .end = 6};
+    const bk_mark_range line = {.start = 0, .end = 10};
+    TEST_CHECK(found_lines(&layers, range, range) == 636);
+    TEST_CHECK(found_lines(&layers, range, line) == 1636);
+    TEST_CHECK(found_lines(&layers, (bk_mark_range){.start = 8, .end = 8}, line) == 8166);
     layers.layers[0].look.flags = BK_DECORATION_WHOLE_LINE;
-    TEST_CHECK(!bk_layers_have_lines(&layers));
-    layers.count = 1;
-    TEST_CHECK(bk_layers_have_lines(&layers));
-    layers.count = 0;
-    const bk_decoration_options whole = {.range = {.start = 1, .end = 1},
-        .decoration = {.paint = BK_PAINT_BACK, .flags = BK_DECORATION_WHOLE_LINE}};
-    bk_mark added;
-    TEST_CHECK(bk_decorations_add(&decorations, &whole, &added) == BK_OK);
-    TEST_CHECK(bk_layers_have_lines(&layers));
+    TEST_CHECK(found_lines(&layers, range, line) == 16036);
+    layers.filter.without = BK_DECORATION_WHOLE_LINE;
+    TEST_CHECK(found_lines(&layers, range, line) == 0);
     layers_close();
 }
 

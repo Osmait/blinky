@@ -87,6 +87,9 @@ typedef struct bk_snippet_limits {
     uint32_t text_bytes_max;
 } bk_snippet_limits;
 
+/// Steps of the engine for all the transforms of one command.
+#define BK_SNIPPET_CHANGE_STEPS_MAX 10000000U
+
 typedef struct bk_snippet_room {
     bk_marker *markers;
     bk_cell *cells;
@@ -102,7 +105,9 @@ typedef struct bk_snippet_room {
     uint32_t text_count;
     uint32_t defaults_count;
     uint32_t steps_left; // Of reading one template.
-    bk_result result;    // The first thing that went wrong.
+    // Of the transforms. Whoever starts a command sets it, and so does forgetting every tree.
+    uint64_t change_steps_left;
+    bk_result result; // The first thing that went wrong.
 } bk_snippet_room;
 
 bk_snippet_room bk_snippet_room_create(bk_arena *arena, const bk_snippet_limits *limits);

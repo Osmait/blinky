@@ -46,6 +46,12 @@ uint32_t bk_fold(uint32_t point) {
 uint32_t bk_fold_letters(uint32_t point, uint32_t letters[BK_FOLD_LETTERS_MAX]) {
     const uint32_t fold = bk_fold(point);
     letters[0] = fold;
+    // Of the ones of ASCII, only two have a relative outside of it.
+    if (fold < 0x80 && fold != 'k' && fold != 's') {
+        const bool has_large = fold >= 'a' && fold <= 'z';
+        if (has_large) letters[1] = fold - ('a' - 'A');
+        return has_large ? 2U : 1U;
+    }
     uint32_t count = 1;
     for (uint32_t index = 0; index < FOLDS_COUNT; index += 1) {
         const uint32_t *run = unicode_folds[index];

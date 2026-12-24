@@ -32,8 +32,8 @@ Everything is reserved when it is made (D6). The app chooses the limits; the def
 | Room of the patterns | 1.6 MiB, the one of a lexer | Words, Enter and the rules of indentation run patterns of the language |
 | Occurrences | 4 × `find_bytes_max` (64 KiB), and `cursors_max` × 16 bytes | What find searches, what the occurrences of a selection search (`MultiCursorSession`), room to compare the texts of two selections, and the selections that the occurrences set last. Zero leaves them out |
 
-With the defaults, 18.8 MiB, of which the system only gives what is touched: 7.5 of the snippets (`snippets.md`), 4.6
-that grow with `cursors_max`, 2.6 of the edits, 1 of the text of a command, 0.8 of `sort_lines_max` (100,000), 0.5 of
+With the defaults, 19.2 MiB, of which the system only gives what is touched: 7.5 of the snippets (`snippets.md`), 4.6
+that grow with `cursors_max`, 2.6 of the edits, 1 of the text of a command, 1.2 of `sort_lines_max` (100,000), 0.5 of
 cursor undo, 0.3 of undo and 0.3 of `line_bytes_max`. An editor with 100 cursors and small commands takes 1.4 MiB.
 
 ## Memory of the line colours
@@ -278,7 +278,8 @@ without a source of tokens every token is plain.
 | Groups of pairs | 128 × 4 bytes | Where each pair of `brackets` is, and its group, while the language is set |
 | A copy of a line | `line_bytes_max` bytes | The scan reads one line at a time |
 
-That reading takes time in proportion to the text, once for each letter that closes or opens a bracket. With the tree it
+That reading takes time in proportion to the text, once for each letter that closes or opens a bracket. With many
+cursors, a letter that opens one reads the text once for all of them. With the tree it
 grows as a logarithm.
 
 **What the editor closed.** Monaco remembers the characters that it wrote to close a pair, and where that pair is, so
@@ -350,7 +351,7 @@ copied to the room of the rules of the language, so a line longer than `line_byt
 
 | What | Size | Who has it |
 | --- | --- | --- |
-| The order of the lines to sort, and as much room | `sort_lines_max` × 8 bytes | The editor, from the arena |
+| The order of the lines to sort, as much room, and where they start | `sort_lines_max` × 12 bytes | The editor, from the arena |
 | The order of the cursors, and as much room | `cursors_max` × 8 bytes | The same |
 | The groups of lines that join | `cursors_max` × 16 bytes | The same |
 

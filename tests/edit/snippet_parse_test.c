@@ -81,6 +81,21 @@ static void growth_ends(void) {
     TEST_CHECK(snippet_is(room, root, "aa"));
 }
 
+// Each one that does not close gives what it has to the one around it, which costs steps too.
+static void what_never_closes_has_a_limit(void) {
+    static char text[80000];
+    uint32_t size = 0;
+    for (; size + 8U < sizeof(text); size += 7U) (void)memcpy(&text[size], "${1:$2 ", 8);
+    bk_snippet_room *room = snippet_room_open(large);
+    (void)bk_snippet_parse(room, snippet_name(text), plain);
+    TEST_CHECK(room->result == BK_LIMIT_REACHED);
+    bk_snippet_room_clear(room);
+    text[70] = 0;
+    const uint32_t root = bk_snippet_parse(room, snippet_name(text), plain);
+    TEST_CHECK(room->result == BK_OK);
+    snippet_check(room, root);
+}
+
 // With any size the answer is the same, or that it does not fit.
 static void small_rooms(void) {
     static const char text[] = "${3:a ${1:b ${2:c}}} $3 $1 ${4|x,y|} ${v/(.)/${1:/upcase}-/g} $9";
@@ -138,7 +153,7 @@ static void other_regexes(void) {
 
 int main(void) {
     const test_case cases[] = {TEST_CASE(tokens), TEST_CASE(deep), TEST_CASE(growth_ends),
-        TEST_CASE(small_rooms), TEST_CASE(final_places), TEST_CASE(after),
-        TEST_CASE(other_regexes)};
+        TEST_CASE(what_never_closes_has_a_limit), TEST_CASE(small_rooms), TEST_CASE(final_places),
+        TEST_CASE(after), TEST_CASE(other_regexes)};
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

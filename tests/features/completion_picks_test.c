@@ -12,6 +12,7 @@
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
+#include <stdio.h>
 #include <string.h>
 
 #define PICKS_MAX 10U
@@ -107,6 +108,27 @@ static void as_many_as_the_bytes_allow(void) {
     is_kept(0, "c/third", "0123456789");
 }
 
+// As many as an app may ask for come back at once, and all of them are found.
+static void many_come_back(void) {
+    enum { MANY = 65535, BYTES = 12 };
+    static alignas(BK_ARENA_ALIGNMENT_BYTES_MAX) uint8_t many[1U << 22U];
+    bk_arena arena = bk_arena_open(many, sizeof(many));
+    bk_completion_picks all = bk_completion_picks_create(&arena, MANY, MANY * BYTES);
+    bk_completion_picks_open(&all, BK_COMPLETION_SELECT_RECENT);
+    for (uint32_t turn = 0; turn < 2; turn += 1) {
+        // The second time, the last one is there already.
+        for (uint32_t at = turn == 0 ? 0 : MANY - 1U; at < MANY; at += 1) {
+            char key[8];
+            (void)snprintf(key, sizeof(key), "c/%05u", at);
+            const bk_completion_pick pick = {.key = name(key), .insert = name("abc")};
+            bk_completion_picks_restore(&all, &pick);
+        }
+        TEST_CHECK(all.count == MANY);
+    }
+    const bk_completion_pick last = bk_completion_picks_at(&all, MANY - 1U);
+    TEST_CHECK(memcmp(last.key.text, "c/65534", 7) == 0);
+}
+
 static void what_is_saved_may_say_anything(void) {
     open(BK_COMPLETION_SELECT_RECENT);
     bk_completion_pick pick = {.key = name("c/foo"), .insert = name("foo")};
@@ -176,6 +198,7 @@ int main(void) {
     static const test_case cases[] = {
         TEST_CASE(the_oldest_ones_go),
         TEST_CASE(as_many_as_the_bytes_allow),
+        TEST_CASE(many_come_back),
         TEST_CASE(what_is_saved_may_say_anything),
         TEST_CASE(the_last_one_of_the_same_score),
         TEST_CASE(which_letter_is_looked_at),

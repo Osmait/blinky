@@ -117,16 +117,43 @@ static void line_tall_load(bk_projection *projection, uint32_t line, line_ends e
     }
 }
 
-// Leaves in `heights` what a line has.
+static bk_heights_loaded loaded_now(const bk_projection *projection, uint32_t line, bool has_tall) {
+    BK_ASSERT(projection->document != NULL);
+    BK_ASSERT(projection->row_height > 0);
+    return (bk_heights_loaded){.is_valid = true,
+        .has_tall = has_tall,
+        .line = line,
+        .row_height = projection->row_height,
+        .document = projection->document->version,
+        .rules = projection->version,
+        .hides = projection->hides,
+        .seen = bk_projection_seen_version(projection)};
+}
+
+static bool loaded_is(const bk_heights_loaded *left, const bk_heights_loaded *right) {
+    BK_ASSERT(right->is_valid);
+    BK_ASSERT(right->row_height > 0);
+    return left->is_valid && left->has_tall == right->has_tall && left->line == right->line &&
+           left->row_height == right->row_height && left->document == right->document &&
+           left->rules == right->rules && left->hides == right->hides && left->seen == right->seen;
+}
+
+// Leaves in `heights` what a line has. The rows of a long one ask for it one after another, and it
+// is still there.
 static void line_marks_load(bk_projection *projection, uint32_t line, bool has_tall) {
     BK_ASSERT(projection->document != NULL);
     BK_ASSERT(line < bk_spans_total(&projection->spans).lines);
+    const bk_heights_loaded before = loaded_now(projection, line, has_tall);
+    if (loaded_is(&projection->heights.loaded, &before)) return;
     const bk_reader reader = bk_document_reader(projection->document);
     const line_ends ends = ends_of(&reader, line);
     bk_heights_line_start(&projection->heights);
     line_zones_load(projection, line, ends);
     if (has_tall) line_tall_load(projection, line, ends);
     bk_heights_line_end(&projection->heights);
+    // Looking for a row may count others, and then the ones that were found before may have moved.
+    const bk_heights_loaded after = loaded_now(projection, line, has_tall);
+    if (loaded_is(&before, &after)) projection->heights.loaded = after;
 }
 
 // The zones before the first row, as if they were of a line. An edit may move their marks, so they
@@ -255,7 +282,8 @@ static void tall_refresh(bk_projection *projection, uint32_t first, uint32_t las
 void bk_vertical_refresh(bk_projection *projection, bk_line line, uint32_t lines) {
     BK_ASSERT(lines > 0);
     BK_ASSERT(lines <= bk_spans_total(&projection->spans).lines - line.at);
-    const bk_heights *heights = &projection->heights;
+    bk_heights *heights = &projection->heights;
+    heights->loaded.is_valid = false; // A zone or a height is another one now.
     const uint32_t end = line.at + lines;
     // First, what is there and may not be any more.
     uint32_t next = line.at;
@@ -543,6 +571,14 @@ static uint32_t rows_in(const bk_projection *projection, uint64_t height, uint32
     return low;
 }
 
+// The same with rows that are as the others. It leaves what `heights` has.
+static uint32_t rows_even_in(const bk_projection *projection, uint64_t height, uint32_t rows) {
+    BK_ASSERT(rows > 0);
+    BK_ASSERT(projection->row_height > 0);
+    const uint64_t whole = bk_divide(height, projection->row_height).whole;
+    return whole < rows ? (uint32_t)whole : rows;
+}
+
 // The first zone of the ones in `heights` that ends after a height, if there are no rows.
 static uint32_t zone_in(const bk_heights *heights, uint64_t height, uint64_t *top) {
     BK_ASSERT(heights->zones_count > 0);
@@ -611,9 +647,8 @@ static bk_span span_measured_at(bk_projection *projection, uint64_t height) {
     bk_span span = bk_spans_at_height(&projection->spans, inside, row_height);
     if (span_is_plain(&span)) return span;
     for (uint32_t turn = 0; turn < AT_TRIES && span.kind != BK_SPAN_HIDDEN; turn += 1) {
-        bk_heights_line_start(&projection->heights);
         const uint64_t own = height - span_top(projection, &span);
-        const uint32_t rows = rows_in(projection, own, span.rows);
+        const uint32_t rows = rows_even_in(projection, own, span.rows);
         const uint32_t row = span.row + (rows < span.rows ? rows : span.rows - 1U);
         (void)bk_projection_row(projection, row);
         const uint32_t line = span.line;
@@ -642,9 +677,8 @@ static bk_vertical_spot spot_at(bk_projection *projection, uint64_t height, bk_s
     if (height >= bk_vertical_height(projection)) return spot_last(projection);
     const uint64_t inside = height - span_top(projection, &span);
     if (extra_is_some(span.extra)) return spot_in_line(projection, &span, inside);
-    bk_heights_line_start(&projection->heights);
     BK_ASSERT(span.rows > 0);
-    const uint32_t inside_row = rows_in(projection, inside, span.rows);
+    const uint32_t inside_row = rows_even_in(projection, inside, span.rows);
     const uint32_t row = span.row + (inside_row < span.rows ? inside_row : span.rows - 1U);
     if (!span_is_plain(&span)) return spot_row(projection, row);
     *plain = span;

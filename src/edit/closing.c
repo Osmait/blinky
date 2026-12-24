@@ -354,6 +354,7 @@ typedef struct closing_ask {
     bk_auto_close when;
     uint32_t kind;
     bool is_contained_present; // At every cursor, the close text of the pair inside is after it.
+    bk_brackets_last last;     // Of the brackets that nothing opens.
 } closing_ask;
 
 // `isOK`: whether a pair closes in a kind of code.
@@ -428,7 +429,8 @@ static bool closing_closes_at(
         const uint64_t byte = bk_executor_byte(moves->reader, place);
         bk_brackets *brackets = &editor->brackets;
         const uint32_t open = ask->pair->open;
-        if (bk_brackets_unmatched_after(brackets, moves->reader, &editor->ask, open, byte)) {
+        if (bk_brackets_unmatched_after(
+                brackets, moves->reader, &editor->ask, open, byte, &ask->last)) {
             return false;
         }
         if (editor->ask.has_need) return false;

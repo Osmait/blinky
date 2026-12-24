@@ -27,6 +27,7 @@
 #define SAMPLES_FEW 50U // Of what looks at the whole text, or has many cursors.
 #define CURSORS_MANY 1000U
 #define COLOUR_LINES 100U
+#define LINES_FLAT 100000U
 #define GRAMMARS_MAX 128U
 
 typedef struct bench {
@@ -182,6 +183,56 @@ static void bench_typing(bench *self) {
     report_times(&self->about, "a key while typing, and the colours of 100 lines");
 }
 
+// `end` in the last line of a Ruby file where nothing is indented: its last letter looks for a line
+// that says how to indent, up to the first one.
+static void bench_indenting(bench *self) {
+    static const char line[] = "x = 1\n";
+    const uint32_t line_bytes = sizeof(line) - 1U;
+    const uint32_t bytes = LINES_FLAT * line_bytes;
+    uint8_t *text = malloc(bytes);
+    TEST_CHECK(text != NULL);
+    for (uint32_t at = 0; at < bytes; at += 1) text[at] = (uint8_t)line[at % line_bytes];
+    const blk_allocator allocator = app_allocator(&self->memory);
+    blk_document *document = NULL;
+    const blk_document_options options = {.size = sizeof(options),
+        .allocator = allocator,
+        .text = text,
+        .text_bytes = bytes,
+        .text_bytes_max = MIB};
+    TEST_CHECK(blk_document_create(&options, &document) == BLK_OK);
+    free(text);
+    const blk_editor_options with = {.size = sizeof(with),
+        .allocator = allocator,
+        .document = document,
+        .settings = {.size = sizeof(blk_editor_settings)}};
+    blk_editor *editor = NULL;
+    TEST_CHECK(blk_editor_create(&with, &editor) == BLK_OK);
+    uint32_t ruby = BLK_LANGUAGE_UNKNOWN;
+    TEST_CHECK(blk_language_find(self->languages, (const uint8_t *)"ruby", 4, &ruby) == BLK_OK);
+    TEST_CHECK(blk_editor_language_set(editor, self->languages, ruby) == BLK_OK);
+    const blk_selection last = {.anchor = bytes, .cursor = bytes};
+    const uint32_t samples = ((SAMPLES_FEW * self->percent) + 99U) / 100U;
+    for (uint32_t index = 0; index < samples; index += 1) {
+        TEST_CHECK(blk_editor_select(editor, &last, 1, NULL) == BLK_OK);
+        for (uint32_t letter = 0; letter < 3; letter += 1) {
+            const blk_editor_command command = {.size = sizeof(command),
+                .kind = BLK_DO_TYPE,
+                .flags = BLK_HOW_KEYBOARD,
+                .text = (const uint8_t *)&"end"[letter],
+                .text_bytes = 1};
+            const uint64_t start = report_now();
+            TEST_CHECK(blk_editor_do(editor, &command, NULL) == BLK_OK);
+            if (letter == 2U) report_add(report_now() - start);
+        }
+        const blk_editor_command undo = {.size = sizeof(undo), .kind = BLK_DO_UNDO};
+        TEST_CHECK(blk_editor_do(editor, &undo, NULL) == BLK_OK);
+    }
+    report_times(&self->about, "a letter that indents, after 100,000 lines without indentation");
+    TEST_CHECK(blk_editor_language_set(editor, NULL, BLK_LANGUAGE_UNKNOWN) == BLK_OK);
+    blk_editor_destroy(editor);
+    TEST_CHECK(blk_document_destroy(document) == BLK_OK);
+}
+
 int main(int argc, char **argv) {
     static const scenario scenarios[] = {
         {"a letter", BLK_DO_TYPE, BLK_HOW_KEYBOARD, "a", 1, SAMPLES},
@@ -222,6 +273,7 @@ int main(int argc, char **argv) {
     }
     bench_typing(&self);
     report_value(&self.about, "allocations after creation", self.memory.allocations - allocations);
+    bench_indenting(&self);
     TEST_CHECK(blk_editor_colours_set(self.editor, NULL) == BLK_OK);
     blk_document_colours_destroy(self.colours);
     TEST_CHECK(blk_editor_language_set(self.editor, NULL, BLK_LANGUAGE_UNKNOWN) == BLK_OK);

@@ -180,7 +180,7 @@ uint32_t bk_ruler_marks(const bk_scroll *scroll, const bk_ruler_options *options
     BK_ASSERT(scroll->projection != NULL);
     BK_ASSERT(found_max == 0 || found != NULL);
     const bk_mark_range all = {.start = 0, .end = UINT32_MAX};
-    bk_layers_walk walk = bk_layers_search(all, BK_PAINT_RULER);
+    bk_layers_walk walk = bk_layers_search(all, all, BK_PAINT_RULER);
     ruler_looks looks = {.count = 0};
     uint32_t layer = 0;
     uint32_t count = 0;

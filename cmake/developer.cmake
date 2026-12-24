@@ -365,6 +365,7 @@ else()
   target_link_libraries(folding_test PRIVATE blinky_grammars)
   blinky_test(row_guides_test tests/view/row_guides_test.c tests/language/folds_world.c ${folds})
   target_link_libraries(row_guides_test PRIVATE blinky_grammars)
+  blinky_test(escapes_test tests/view/escapes_test.c tests/text/app.c)
   blinky_test(heights_test tests/view/heights_test.c)
   blinky_test(hints_test tests/view/hints_test.c tests/text/app.c tests/text/document_check.c)
   blinky_test(line_walk_test tests/view/line_walk_test.c tools/json/json.c tests/text/app.c

@@ -10,6 +10,7 @@
 #include "base/units.h"
 #include "text/marks.h"
 #include "text/reader.h"
+#include "view/escapes.h"
 #include "view/heights.h"
 #include "view/hints.h"
 #include "view/line_rows.h"
@@ -89,6 +90,7 @@ typedef struct bk_projection {
     bk_hints hints;
     bk_heights heights;
     bk_long_lines long_lines;
+    bk_escapes escapes; // Only used if the rules cut there.
     bk_line_rules rules;
     uint32_t row_height; // Pixels.
     uint32_t measured;   // Every line before it was measured.

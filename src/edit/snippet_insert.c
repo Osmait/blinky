@@ -189,12 +189,18 @@ static void insert_variables(
     bk_snippet_room *room = self->room;
     BK_ASSERT(place->values != NULL);
     uint32_t at = root;
+    bk_slice before = {.start = 0}; // The last text.
+    bool has_before = false;
     for (;;) {
         if (room->result != BK_OK || self->editor->ask.has_need) return;
         at = bk_marker_next(room, root, at);
         if (at == BK_MARKER_NONE) return;
+        if (room->markers[at].kind == BK_MARKER_TEXT) {
+            before = room->markers[at].text;
+            has_before = true;
+        }
         if (at < from || room->markers[at].kind != BK_MARKER_VARIABLE) continue;
-        bk_snippet_variable(room, place, root, at);
+        bk_snippet_variable(room, place, at, has_before ? &before : NULL);
         if (room->result != BK_OK || room->markers[at].count != 1U) continue;
         bk_marker *value = &room->markers[room->cells[room->markers[at].first].marker];
         if (value->kind != BK_MARKER_TEXT) continue;
@@ -376,6 +382,7 @@ bk_result bk_snippet_from_cursors(
     const bk_name source = bk_slice_name(self.room, insert_clean(self.room, insert->text));
     const bk_snippet_final final = {.is_inserted = true, .is_enforced = is_final_enforced};
     bk_cursors_order(cursors);
+    insert->values->clip = (bk_snippet_clip){.is_counted = false};
     bk_result result = insert_result(&self);
     for (uint32_t at = 0; result == BK_OK && at < cursors->count; at += 1U) {
         insert_cursor(&self, source, cursors->order[at], final);
@@ -556,6 +563,7 @@ bk_result bk_snippet_from_edits(bk_editor *editor, const bk_snippet_insert *inse
     const bk_sort_by by = {
         .is_after = insert_edit_is_after, .swap = insert_edit_swap, .context = &edits};
     bk_sort(&by, insert->edits_count);
+    insert->values->clip = (bk_snippet_clip){.is_counted = false};
     bk_executor_start(executor);
     bk_executor_command(executor, bk_cursor_selection(&editor->cursors.cursors[0]), BK_AFTER_END);
     const uint32_t root = bk_marker_add(self.room, BK_MARKER_ROOT);

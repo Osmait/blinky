@@ -124,8 +124,8 @@ static const char variable_months[12][10] = {"January", "February", "March", "Ap
 typedef struct variable_ask {
     bk_snippet_room *room;
     const bk_snippet_place *place;
-    uint32_t root;
     uint32_t marker;
+    const bk_slice *before; // The last text before it, or NULL.
 } variable_ask;
 
 static bk_name variable_text(const char *text, uint32_t bytes_max) {
@@ -396,6 +396,43 @@ static bool clipboard_line(bk_name text, uint32_t *at, bk_name *line) {
     return false;
 }
 
+// The line before the one that starts at `start`, which is not the first one.
+static uint32_t clipboard_before(bk_name text, uint32_t start) {
+    BK_ASSERT(start > 0);
+    BK_ASSERT(start <= text.size);
+    uint32_t from = start;
+    bool is_blank = true;
+    while (is_blank && from > 0) {
+        const uint32_t end = from - 1U; // Its break.
+        from = end;
+        while (from > 0 && text.text[from - 1U] != '\n' && text.text[from - 1U] != '\r') from -= 1U;
+        uint32_t at = from;
+        bk_name line = {.text = NULL, .size = 0};
+        is_blank = !clipboard_line((bk_name){.text = text.text, .size = end}, &at, &line);
+    }
+    return from;
+}
+
+// The line of a cursor. The cursors come one after another, up or down.
+static bk_name clipboard_line_of(bk_snippet_clip *clip, bk_name text, uint32_t index) {
+    BK_ASSERT(clip->is_counted);
+    BK_ASSERT(index < clip->count);
+    uint32_t at = clip->start;
+    bk_name line = {.text = NULL, .size = 0};
+    bool is_there = clipboard_line(text, &at, &line);
+    for (; clip->index < index; clip->index += 1U) is_there = clipboard_line(text, &at, &line);
+    BK_ASSERT(is_there);
+    clip->start = (uint32_t)(line.text - text.text);
+    if (clip->index == index) return line;
+    for (; clip->index > index; clip->index -= 1U) {
+        clip->start = clipboard_before(text, clip->start);
+    }
+    at = clip->start;
+    is_there = clipboard_line(text, &at, &line);
+    BK_ASSERT(is_there);
+    return line;
+}
+
 // With as many lines as cursors, each one has its own.
 static bool variable_clipboard(const variable_ask *ask, bk_slice *value) {
     const bk_snippet_place *place = ask->place;
@@ -404,14 +441,16 @@ static bool variable_clipboard(const variable_ask *ask, bk_slice *value) {
     BK_ASSERT(text.text != NULL || text.size == 0);
     if (text.size == 0) return false;
     if (place->editor->settings.multi_paste == BK_PASTE_SPREAD) {
-        bk_name line = text;
-        bk_name mine = text;
-        uint32_t count = 0;
-        for (uint32_t at = 0; clipboard_line(text, &at, &line); count += 1U) {
-            if (count == place->index) mine = line;
+        bk_snippet_clip *clip = &place->values->clip;
+        if (!clip->is_counted) {
+            bk_name line = text;
+            *clip = (bk_snippet_clip){.is_counted = true};
+            for (uint32_t at = 0; clipboard_line(text, &at, &line);) clip->count += 1U;
         }
-        if (count == place->count && place->index >= count) return false;
-        if (count == place->count) text = mine;
+        if (clip->count == place->count) {
+            if (place->index >= clip->count) return false;
+            text = clipboard_line_of(clip, text, place->index);
+        }
     }
     return variable_given(ask->room, text, value);
 }
@@ -430,13 +469,8 @@ static uint32_t variable_blanks(bk_name text) {
 // selection if there is none.
 static bk_slice variable_indent(const variable_ask *ask, bk_slice line) {
     const bk_snippet_room *room = ask->room;
-    bk_slice indent = line;
-    uint32_t at = bk_marker_next(room, ask->root, ask->root);
-    BK_ASSERT(ask->marker != ask->root);
-    for (; at != ask->marker; at = bk_marker_next(room, ask->root, at)) {
-        BK_ASSERT(at != BK_MARKER_NONE);
-        if (room->markers[at].kind == BK_MARKER_TEXT) indent = room->markers[at].text;
-    }
+    const bk_slice indent = ask->before != NULL ? *ask->before : line;
+    BK_ASSERT(room->markers[ask->marker].kind == BK_MARKER_VARIABLE);
     const bk_name text = bk_slice_name(room, indent);
     uint32_t start = text.size;
     while (start > 0 && text.text[start - 1U] != '\n' && text.text[start - 1U] != '\r') start -= 1U;
@@ -595,10 +629,10 @@ static bool variable_value(const variable_ask *ask, bk_slice *value) {
 }
 
 void bk_snippet_variable(
-    bk_snippet_room *room, const bk_snippet_place *place, uint32_t root, uint32_t marker) {
-    BK_ASSERT(root < room->markers_count);
+    bk_snippet_room *room, const bk_snippet_place *place, uint32_t marker, const bk_slice *before) {
+    BK_ASSERT(before == NULL || before->start + before->bytes <= room->text_count);
     BK_ASSERT(marker < room->markers_count);
-    const variable_ask ask = {.room = room, .place = place, .root = root, .marker = marker};
+    const variable_ask ask = {.room = room, .place = place, .marker = marker, .before = before};
     bk_slice value = {.start = 0};
     bool has_value = variable_value(&ask, &value);
     const uint32_t transform = room->markers[marker].transform;
@@ -614,10 +648,17 @@ void bk_snippet_variables(bk_snippet_room *room, const bk_snippet_place *place, 
     BK_ASSERT(place->values != NULL);
     BK_ASSERT(root < room->markers_count);
     if (room->result != BK_OK) return;
+    bk_slice before = {.start = 0};
+    bool has_before = false;
     uint32_t at = bk_marker_next(room, root, root);
     for (; at != BK_MARKER_NONE; at = bk_marker_next(room, root, at)) {
-        if (room->markers[at].kind == BK_MARKER_VARIABLE) {
-            bk_snippet_variable(room, place, root, at);
+        const bk_marker *marker = &room->markers[at];
+        if (marker->kind == BK_MARKER_TEXT) {
+            before = marker->text;
+            has_before = true;
+        }
+        if (marker->kind == BK_MARKER_VARIABLE) {
+            bk_snippet_variable(room, place, at, has_before ? &before : NULL);
         }
         if (room->result != BK_OK || place->editor->ask.has_need) return;
     }

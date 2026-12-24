@@ -82,7 +82,17 @@ void bk_brackets_index_set(bk_brackets *brackets, const bk_brackets_index *index
 bool bk_brackets_open_of(bk_brackets *brackets, const bk_reader *reader, bk_tokens_ask *ask,
     uint32_t close, uint64_t place, uint64_t *open);
 
+/// Where the last closing bracket is that nothing opens and that could close one kind, so that a
+/// command with many cursors reads the text once. It is good while neither the text nor its tokens
+/// change. Zero before the first question.
+typedef struct bk_brackets_last {
+    uint64_t start;
+    uint32_t kind;
+    bool is_known;
+    bool is_there;
+} bk_brackets_last;
+
 /// `hasUnmatchedClosingBracketAfter`: whether a closing bracket that nothing opens, and that could
 /// close `open`, starts at `place` or after. False until every line has its tokens, as Monaco.
 bool bk_brackets_unmatched_after(bk_brackets *brackets, const bk_reader *reader, bk_tokens_ask *ask,
-    uint32_t open, uint64_t place);
+    uint32_t open, uint64_t place, bk_brackets_last *last);

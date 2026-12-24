@@ -60,10 +60,23 @@ typedef struct bk_tall_sum {
     uint64_t height;
 } bk_tall_sum;
 
+/// What was so when a line was loaded. While all of it is, there is no need to load it again.
+typedef struct bk_heights_loaded {
+    bool is_valid;
+    bool has_tall;
+    uint32_t line;
+    uint32_t row_height;
+    uint64_t document; // Its version.
+    uint64_t rules;    // The ones of the projection.
+    uint64_t hides;
+    uint64_t seen;
+} bk_heights_loaded;
+
 typedef struct bk_heights {
     bk_marks zones;
     bk_marks tall; // Their value is the height, in parts of a row.
     bk_zone_entry *entries;
+    bk_heights_loaded loaded;
     // Of the line that somebody looks at.
     bk_line_zone *line_zones;
     bk_tall_rows *line_tall; // As they are asked, and may be one over another.
@@ -75,6 +88,7 @@ typedef struct bk_heights {
     uint32_t first_height; // Of the zones before the first row.
     uint32_t first_count;  // The zones before the first row.
     uint32_t zones_width;  // The `min_width` of the widest one.
+    uint32_t zones_widest; // How many are so wide. Zero if none has a width.
     uint64_t turns;
 } bk_heights;
 

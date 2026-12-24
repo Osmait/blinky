@@ -46,7 +46,7 @@ bk_document *app_document(app_memory *memory, const char *text, uint32_t text_by
         .limits = {.text_bytes_max = text_bytes_max,
             .undo_records_max = 100,
             .edits_max = 8,
-            .anchors_max = 64},
+            .anchors_max = 256},
         .text = (const uint8_t *)text,
         .text_bytes = strlen(text),
     };

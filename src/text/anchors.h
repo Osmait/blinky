@@ -26,14 +26,28 @@ typedef struct bk_anchor {
 } bk_anchor;
 
 typedef struct bk_anchor_slot {
-    uint32_t byte; // If it is free, the next free one.
+    uint32_t byte; // Without the shift of its block. If it is free, the next free one.
     uint32_t age;  // Odd if it is in use.
     uint16_t side;
     bool is_inside; // Only during an edit: `byte` is how many units of UTF-16 from its start.
 } bk_anchor_slot;
 
+/// How many slots go together.
+#define BK_ANCHORS_BLOCK 64U
+
+/// The slots that are next to each other move as one when a change is before all of them, and are
+/// not looked at when it is after. A place is its byte and the shift, which may go around.
+typedef struct bk_anchor_block {
+    uint32_t low; // No place is before it, and none after `high`. They may be further than needed.
+    uint32_t high;
+    uint32_t shift;
+    uint32_t count;  // In use.
+    bool has_inside; // Only during an edit.
+} bk_anchor_block;
+
 typedef struct bk_anchors {
     bk_anchor_slot *slots;
+    bk_anchor_block *blocks;
     uint32_t count_max;
     uint32_t count_top; // From this one on, nobody has used them.
     uint32_t count_used;

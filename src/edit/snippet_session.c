@@ -505,11 +505,49 @@ static void session_move_all(bk_editor *editor, session_way way, bk_done *done) 
     BK_ASSERT(cursors->next_count <= cursors->count_max);
 }
 
+static bool session_has_transform(const bk_snippets *self, uint32_t from, uint32_t to) {
+    BK_ASSERT(from <= to);
+    BK_ASSERT(to <= self->stops_count);
+    for (uint32_t at = from; at < to; at += 1U) {
+        if (self->room.markers[self->stops[at].marker].transform != BK_MARKER_NONE) return true;
+    }
+    return false;
+}
+
+void bk_snippet_session_skip(bk_snippets *self) {
+    const bk_snippet_one first = self->ones[0];
+    BK_ASSERT(self->ones_count > 0);
+    BK_ASSERT(first.active_to <= first.stops_to);
+    if (session_has_transform(self, first.active_from, first.active_to)) return;
+    // The next number with something to do, or the last one.
+    uint32_t from = first.active_to;
+    while (from < first.stops_to) {
+        const uint32_t to = session_group_end(self, from, first.stops_to);
+        if (to == first.stops_to || session_has_transform(self, from, to)) break;
+        from = to;
+    }
+    if (from == first.active_to) return;
+    for (uint32_t one = 1; one < self->ones_count; one += 1U) {
+        // The ones of one snippet are the same. If they are not, they go step by step.
+        const bk_snippet_one *own = &self->ones[one];
+        const uint32_t to = own->stops_from + (from - first.stops_from);
+        if (own->stops_to - own->stops_from != first.stops_to - first.stops_from) return;
+        if (own->active_to - own->stops_from != first.active_to - first.stops_from) return;
+        if (session_has_transform(self, own->active_from, to)) return;
+    }
+    for (uint32_t one = 0; one < self->ones_count; one += 1U) {
+        bk_snippet_one *own = &self->ones[one];
+        own->active_to = own->stops_from + (from - first.stops_from);
+        own->active_from = own->active_to;
+    }
+}
+
 bk_done bk_snippet_session_move(bk_editor *editor, bool is_forward) {
     bk_done done = {.result = BK_OK};
     BK_ASSERT(editor->snippets.ones_count > 0);
     BK_ASSERT(editor->cursors.count > 0);
     editor->snippets.room.patterns = &editor->room;
+    editor->snippets.room.change_steps_left = BK_SNIPPET_CHANGE_STEPS_MAX;
     session_move_all(editor, is_forward ? SESSION_FORWARD : SESSION_BACK, &done);
     if (editor->cursors.next_count == 0) return done;
     // The first place, before the ones that touch become one.
@@ -806,6 +844,7 @@ bk_done bk_snippet_session_merge(bk_editor *editor, const bk_snippet_insert *ins
     const uint32_t count = editor->cursors.count;
     const uint32_t first = self->ones_count;
     self->room.patterns = &editor->room;
+    self->room.change_steps_left = BK_SNIPPET_CHANGE_STEPS_MAX;
     const bk_snippet_mark mark = bk_snippet_room_mark(&self->room);
     bk_done done = {.result = bk_snippet_from_cursors(editor, insert, true)};
     bk_edits_ran ran = {.has_edited = false};

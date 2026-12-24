@@ -27,6 +27,10 @@ bk_done bk_snippet_session_merge(bk_editor *editor, const bk_snippet_insert *ins
 /// there are no more. A transform that does not fit is left out, and the answer says why.
 bk_done bk_snippet_session_move(bk_editor *editor, bool is_forward);
 
+/// Goes to just before the next number with a transform, or the last one. On the way there, only
+/// the cursors would move.
+void bk_snippet_session_skip(bk_snippets *self);
+
 /// The session ends, and the text stays.
 void bk_snippet_session_end(bk_editor *editor);
 

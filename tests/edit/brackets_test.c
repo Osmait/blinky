@@ -222,6 +222,7 @@ static void model_compare(world *self, const char *chars, uint32_t line_bytes_ma
     bk_tokens_ask ask = {.tokens = &tokens_none, .document = document};
     static const char *const closes[] = {")", "]", "}"};
     static const char *const opens[] = {"(", "[", "{"};
+    bk_brackets_last last[3] = {{.is_known = false}};
     for (uint32_t place = 0; place <= size; place += 1) {
         for (uint32_t kind = 0; kind < 3U; kind += 1) {
             uint64_t want = 0;
@@ -232,8 +233,8 @@ static void model_compare(world *self, const char *chars, uint32_t line_bytes_ma
                 bk_brackets_open_of(&self->brackets, &reader, &ask, close, place, &have) == wants);
             if (wants) TEST_CHECK(have == want);
             const uint32_t open = name_of(self, opens[kind]);
-            TEST_CHECK(bk_brackets_unmatched_after(&self->brackets, &reader, &ask, open, place) ==
-                       model_unmatched_after(&expected, opens[kind][0], place));
+            TEST_CHECK(bk_brackets_unmatched_after(&self->brackets, &reader, &ask, open, place,
+                           &last[kind]) == model_unmatched_after(&expected, opens[kind][0], place));
         }
     }
     TEST_CHECK(bk_document_destroy(document) == BK_OK);
@@ -272,8 +273,8 @@ static void a_huge_text_has_nothing_unmatched(void) {
         const bk_reader reader = bk_document_reader(document);
         bk_tokens_ask ask = {.tokens = &tokens_none, .document = document};
         const uint32_t open = name_of(&self, "{");
-        TEST_CHECK(
-            bk_brackets_unmatched_after(&self.brackets, &reader, &ask, open, 0) == (more == 0));
+        TEST_CHECK(bk_brackets_unmatched_after(&self.brackets, &reader, &ask, open, 0,
+                       &(bk_brackets_last){.is_known = false}) == (more == 0));
         TEST_CHECK(bk_document_destroy(document) == BK_OK);
         chars[size] = 'x';
         chars[size + 1U] = '\0';
@@ -329,12 +330,15 @@ static void brackets_only_in_plain_tokens(void) {
     TEST_CHECK(bk_brackets_open_of(&self.brackets, &reader, &ask, close, 6, &opened));
     TEST_CHECK(opened == 0);
     // The `}` of the last line is text too.
-    TEST_CHECK(!bk_brackets_unmatched_after(&self.brackets, &reader, &ask, open, 0));
+    TEST_CHECK(!bk_brackets_unmatched_after(
+        &self.brackets, &reader, &ask, open, 0, &(bk_brackets_last){.is_known = false}));
     // With brackets, it closes nothing; until the tokens are complete, nothing is unmatched.
     all[3].has_brackets = true;
-    TEST_CHECK(bk_brackets_unmatched_after(&self.brackets, &reader, &ask, open, 0));
+    TEST_CHECK(bk_brackets_unmatched_after(
+        &self.brackets, &reader, &ask, open, 0, &(bk_brackets_last){.is_known = false}));
     given.is_complete = false;
-    TEST_CHECK(!bk_brackets_unmatched_after(&self.brackets, &reader, &ask, open, 0));
+    TEST_CHECK(!bk_brackets_unmatched_after(
+        &self.brackets, &reader, &ask, open, 0, &(bk_brackets_last){.is_known = false}));
     TEST_CHECK(!ask.has_need);
     // Without the tokens of the last line, a pair stops there and says so.
     given.lines_count = 1;
@@ -343,7 +347,8 @@ static void brackets_only_in_plain_tokens(void) {
     // Without tokens, the same line is plain, and its `}` closes nothing.
     given.is_complete = true;
     ask = (bk_tokens_ask){.tokens = &given, .document = document, .is_without_tokens = true};
-    TEST_CHECK(bk_brackets_unmatched_after(&self.brackets, &reader, &ask, open, 0));
+    TEST_CHECK(bk_brackets_unmatched_after(
+        &self.brackets, &reader, &ask, open, 0, &(bk_brackets_last){.is_known = false}));
     TEST_CHECK(!ask.has_need);
     TEST_CHECK(bk_document_destroy(document) == BK_OK);
     world_close(&self);

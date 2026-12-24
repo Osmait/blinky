@@ -70,6 +70,31 @@ static uint32_t model_units(const model *self, uint32_t byte) {
     return bk_reader_place(&reader, (bk_byte){byte}).of[BK_SUM_UNITS];
 }
 
+// Whether one of the marks with BK_MARK_IS_WIDE is in the list.
+static bool model_is_wide(const model *self, bk_mark mark) {
+    for (uint32_t index = 0; index < self->count; index += 1) {
+        if (self->list[index].mark.index != mark.index) continue;
+        return (self->list[index].flags & BK_MARK_IS_WIDE) != 0;
+    }
+    TEST_CHECK(false);
+    return false;
+}
+
+// The same ones as in a search of all, without the others.
+static void model_search_wide(const model *self, bk_mark_range range) {
+    bk_marks_walk walk = bk_marks_search(&self->marks, range);
+    bk_marks_walk wide = bk_marks_search_wide(&self->marks, range);
+    bk_mark_found found;
+    bk_mark_found own;
+    while (bk_marks_next(&self->marks, &walk, &found)) {
+        if (!model_is_wide(self, found.mark)) continue;
+        TEST_CHECK(bk_marks_next(&self->marks, &wide, &own));
+        TEST_CHECK(own.mark.index == found.mark.index);
+        TEST_CHECK(own.range.start == found.range.start && own.range.end == found.range.end);
+    }
+    TEST_CHECK(!bk_marks_next(&self->marks, &wide, &own));
+}
+
 // A sum that is too large gives the same answers, but slowly.
 static void model_check_end_max(const bk_marks *marks, uint32_t index) {
     const bk_mark_node *node = &marks->nodes[index];
@@ -128,6 +153,7 @@ static void model_search(const model *self, source *from) {
         TEST_CHECK(count <= expected);
     }
     TEST_CHECK(count == expected);
+    model_search_wide(self, (bk_mark_range){start, end});
     TEST_CHECK(!bk_marks_next(&self->marks, &walk, &found));
 }
 
@@ -136,7 +162,7 @@ static void model_add(model *self, source *from) {
     const uint32_t end = model_place(self, from, start, 2U * MODEL_NEAR_BYTES);
     self->values += 1;
     const bk_mark_options options = {.range = {.start = start, .end = end},
-        .flags = source_take(from, BK_MARK_FLAGS + 1U),
+        .flags = source_take(from, 2U * BK_MARK_IS_WIDE),
         .value = self->values};
     bk_mark added;
     const bk_result result = bk_marks_add(&self->marks, &options, &added);
@@ -160,7 +186,7 @@ static void model_change(model *self, source *from) {
     const uint32_t end = model_place(self, from, start, 2U * MODEL_NEAR_BYTES);
     self->values += 1;
     const bk_mark_options options = {.range = {.start = start, .end = end},
-        .flags = source_take(from, BK_MARK_FLAGS + 1U),
+        .flags = source_take(from, 2U * BK_MARK_IS_WIDE),
         .value = self->values};
     bk_marks_change(&self->marks, mark->mark, &options);
     mark->start = model_units(self, start);

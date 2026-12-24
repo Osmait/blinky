@@ -13,6 +13,7 @@
 #include "text/marks.h"
 #include "text/positions.h"
 #include "text/reader.h"
+#include "view/escapes.h"
 #include "view/heights.h"
 #include "view/hints.h"
 #include "view/line_rows.h"
@@ -97,8 +98,11 @@ static bk_line_source line_read(bk_projection *projection, const bk_reader *read
     }
     read->is_valid = true;
     read->line = line;
+    const bk_line_rules *rules = &projection->rules;
+    const bool has_escapes = rules->is_cutting_escaped &&
+                             bk_escapes_has(&projection->escapes, reader, line, read->bytes);
     bk_line_source source = bk_line_source_at(
-        &projection->rules, reader, &projection->hints, read->bytes);
+        rules, reader, &projection->hints, read->bytes, has_escapes);
     projection->near = (bk_reader_near){.start = 0};
     source.near = &projection->near;
     return source;
@@ -685,6 +689,13 @@ static void projection_follow(void *context, const bk_reader *reader, const bk_c
         .end_old = change->end_old.of[BK_SUM_BYTES] - start,
         .end_new = change->end_new.of[BK_SUM_BYTES] - start};
     bk_long_lines_change(&projection->long_lines, &edit);
+    if (removed > 0 || added > 0) {
+        bk_escapes_lines_change(&projection->escapes, line, removed, added);
+    } else {
+        const bk_escapes_edit one = {
+            .line = line, .start = edit.start, .end_old = edit.end_old, .end_new = edit.end_new};
+        bk_escapes_change(&projection->escapes, &one);
+    }
     bk_spans_lines_change(&projection->spans, line, removed, added);
     const uint32_t lines = bk_line_count(reader);
     BK_ASSERT(bk_spans_total(&projection->spans).lines == lines);
@@ -724,6 +735,7 @@ bk_result bk_projection_attach(
     const bk_reader reader = bk_document_reader(document);
     bk_spans_open(&projection->spans, bk_line_count(&reader));
     bk_long_lines_clear(&projection->long_lines);
+    bk_escapes_clear(&projection->escapes);
     projection->measured = 0;
     projection->rough_lines = 0;
     counted_clear(projection);

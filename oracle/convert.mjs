@@ -142,7 +142,8 @@ export function convert({ name, language: json, about = {}, conf = {} }) {
 		const not = op[0] === '!' ? 1 : 0;
 		if ((op === '~' || op === '!~') && /^(\w|\|)*$/.test(value)) { return [looked, 4 + not, wordsOf(value.split('|')), then]; }
 		if (op === '@' || op === '!@') { return [looked, 4 + not, wordsOf(json[value]), then]; }
-		const late = value.includes('$') ? 8 : 0;
+		// A `$` that `substituteMatches` leaves as it is may be the end of the text, as in `:.+$`.
+		const late = /\$([$#\d@]|[sS]\d)/.test(value) ? 8 : 0;
 		if (op === '~' || op === '!~') { return [looked, 6 + not + late, string(late ? value : expand(`^${value}$`)), then]; }
 		return [looked, 2 + not + late, string(fix(value)), then];
 	};

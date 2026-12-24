@@ -65,6 +65,20 @@ static void what_does_not_fit_is_said(void) {
                    &pattern) == BK_PATTERN_TOO_LARGE);
 }
 
+// A repetition of nothing adds nothing, so its turns are not gone over. One by one, these would
+// take hours (#14).
+static void repetitions_of_nothing(void) {
+    workshop *self = workshop_open();
+    bk_pattern pattern = workshop_compile(
+        self, "(?:(?:(?:(?:(?:){1000}){1000}){1000}){1000}){1000}", 0);
+    TEST_CHECK(pattern.ops_count == 1);
+    pattern = workshop_compile(self, "(?:(?:(?:){1000}){1000}a){3}", 0);
+    TEST_CHECK(pattern.ops_count == 4);
+    // The turns that may not be there still ask whether they took something.
+    pattern = workshop_compile(self, "(?:(?:){1000}){2,3}b", 0);
+    TEST_CHECK(pattern.ops_count > 2);
+}
+
 static void compile_without_a_place_for_it(void) {
     (void)bk_pattern_compile(&workshop_open()->shop, NULL, 0, 0, NULL);
 }
@@ -78,6 +92,7 @@ int main(void) {
         TEST_CASE(a_copy_is_the_same_pattern),
         TEST_CASE(the_first_byte_is_known),
         TEST_CASE(what_does_not_fit_is_said),
+        TEST_CASE(repetitions_of_nothing),
         TEST_CASE(misuse_stops_the_program),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));

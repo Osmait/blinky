@@ -17,8 +17,6 @@
 #include <stddef.h>
 #include <stdint.h>
 
-// Of the engine, for all the matches of one transform.
-#define STEPS_MAX 10000000U
 #define BMP_LAST 0xFFFFU
 
 uint32_t bk_snippet_regex_flags(uint8_t flags) {
@@ -435,8 +433,10 @@ bk_slice bk_snippet_transform(bk_snippet_room *room, uint32_t transform, bk_slic
     }
     BK_ASSERT(pattern.groups > 0);
     BK_ASSERT(value.start + value.bytes <= room->text_count);
-    room->patterns->steps_left = STEPS_MAX;
+    BK_ASSERT(room->change_steps_left <= BK_SNIPPET_CHANGE_STEPS_MAX);
+    room->patterns->steps_left = room->change_steps_left;
     const bool has_matched = change_matches(room, transform, &pattern, value, &made);
+    room->change_steps_left = room->patterns->steps_left;
     if (!has_matched && change_has_else(room, transform)) {
         const change_groups none = {.count = 0};
         made = (bk_slice){.start = 0, .bytes = 0};

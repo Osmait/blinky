@@ -173,6 +173,7 @@ const sources = [_][]const u8{
     "src/view/folding.c",
     "src/features/fuzzy.c",
     "src/features/fuzzy_text.c",
+    "src/view/escapes.c",
     "src/view/heights.c",
     "src/view/hints.c",
     "src/view/cursor_rows.c",

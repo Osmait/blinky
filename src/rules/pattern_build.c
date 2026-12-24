@@ -237,6 +237,9 @@ static void build_repeat(bk_pattern_workshop *shop, bk_pattern_task *task) {
             (void)op_add(shop, (bk_pattern_op){.kind = BK_OP_LOOP_OUT, .value = task->loop});
         }
         task->turn += 1;
+        // What adds no op the first time never does, so the turns that have to be there are done.
+        const bool is_nothing = shop->ops_count == task->ops;
+        if (is_nothing && task->turn < node->least) task->turn = node->least;
         task->child = node->inside;
         if (!has_limit && task->turn > node->least) {
             (void)op_add(shop, (bk_pattern_op){.kind = BK_OP_JUMP, .to = task->mark});
@@ -252,6 +255,7 @@ static void build_repeat(bk_pattern_workshop *shop, bk_pattern_task *task) {
     }
     if (task->turn >= node->least) repeat_open_turn(shop, task);
     if (shop->error != BK_PATTERN_GOOD) return;
+    task->ops = shop->ops_count;
     if (node->groups_count > 0 && (task->turn > 0 || node->least == 0)) {
         (void)op_add(
             shop, (bk_pattern_op){

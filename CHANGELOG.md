@@ -31,6 +31,16 @@ Versions 0.x may break the API. Each one says how to move to it.
   of the formatter is dropped if a change starts in its line. The sticky lines go with their own `scroll_top` after a
   jump. A suggestion is accepted at two cursors in its range, with other edits that end their lines in `\r\n`, and with an
   import at its start.
+- What took a time that grew with the square of something does not any more, or has a limit:
+  - A command with thousands of cursors, `(` with many cursors, and `$CLIPBOARD` in a snippet with many cursors.
+  - Zones in a long line, and removing zones. A decoration of a whole line far away. A long line of blanks, and
+    `BLK_VIEW_CUTS_ESCAPED`: a key only reads what changed.
+  - Looking for the match before. Sorting the lines of one selection reads them once.
+  - The transforms of a snippet share one limit, and so does what never closes. Finishing a snippet goes at once to the
+    next place with a transform.
+  - Compiling a repetition of nothing. Colouring Clojure and Swift.
+  - Restoring the picks of the completion, marking the symbols with problems, and what each cursor paints of a suggestion.
+- A letter that indents its line looks at the lines above once, and not twice.
 
 ## 0.8: language servers
 

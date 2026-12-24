@@ -83,6 +83,7 @@ typedef struct bk_pattern_task {
     uint16_t loop;
     uint32_t mark;  // An op that does not know yet where it goes.
     uint32_t jumps; // A list of them, through `to`.
+    uint32_t ops;   // How many there were when the turn of a repetition started.
 } bk_pattern_task;
 
 typedef struct bk_pattern_workshop {

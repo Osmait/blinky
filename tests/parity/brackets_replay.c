@@ -308,7 +308,8 @@ static void ask_typing(player *self, bool is_up, uint32_t step, answer *got) {
         if (name != BK_NAME_NONE && is_up) {
             is_found = bk_brackets_open_of(brackets, &reader, &ask, name, place, &open_at);
         } else if (name != BK_NAME_NONE) {
-            is_found = bk_brackets_unmatched_after(brackets, &reader, &ask, name, place);
+            is_found = bk_brackets_unmatched_after(
+                brackets, &reader, &ask, name, place, &(bk_brackets_last){.is_known = false});
         }
         if (!is_up) put(&answers[which], is_found ? 1 : 0);
         if (is_up && is_found) put(&answers[which], (int64_t)open_at);

@@ -609,8 +609,10 @@ static void model_check_typing(model *self, uint32_t place, uint32_t which) {
         answers[1] = bk_brackets_open_of(
             &self->slow, &reader, &asks[1], kind->name, place, &opens[1]);
     } else {
-        answers[0] = bk_brackets_unmatched_after(&self->fast, &reader, &asks[0], kind->name, place);
-        answers[1] = bk_brackets_unmatched_after(&self->slow, &reader, &asks[1], kind->name, place);
+        answers[0] = bk_brackets_unmatched_after(&self->fast, &reader, &asks[0], kind->name, place,
+            &(bk_brackets_last){.is_known = false});
+        answers[1] = bk_brackets_unmatched_after(&self->slow, &reader, &asks[1], kind->name, place,
+            &(bk_brackets_last){.is_known = false});
     }
     if (asks[0].has_need) return;
     TEST_CHECK(!asks[1].has_need);

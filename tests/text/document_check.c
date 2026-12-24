@@ -151,11 +151,21 @@ static void check_anchors(const bk_document *document) {
     for (uint32_t index = 0; index < anchors->count_top; index += 1) {
         const bk_anchor_slot *slot = &anchors->slots[index];
         if (slot->age % 2U == 0) continue;
+        const bk_anchor_block *block = &anchors->blocks[index / BK_ANCHORS_BLOCK];
+        const uint32_t place = slot->byte + block->shift;
         TEST_CHECK(!slot->is_inside);
-        TEST_CHECK(bk_reader_is_place(&reader, slot->byte));
+        TEST_CHECK(!block->has_inside);
+        TEST_CHECK(bk_reader_is_place(&reader, place));
+        TEST_CHECK(place >= block->low && place <= block->high);
         count += 1;
     }
     TEST_CHECK(count == anchors->count_used);
+    for (uint32_t at = 0; at < anchors->count_top; at += BK_ANCHORS_BLOCK) {
+        const uint32_t in_block = anchors->blocks[at / BK_ANCHORS_BLOCK].count;
+        TEST_CHECK(in_block <= count);
+        count -= in_block;
+    }
+    TEST_CHECK(count == 0);
 }
 
 void document_check(const bk_document *document) {

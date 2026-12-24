@@ -25,6 +25,9 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+// The most lines that a search back looks at together.
+#define UP_LINES_MAX 1024U
+
 void bk_occurrences_create(bk_arena *arena, uint32_t cursors_max, uint32_t bytes_max, bk_find *find,
     bk_occurrences *occurrences) {
     BK_ASSERT(find != NULL);
@@ -249,21 +252,24 @@ static bk_result occurrences_same(
 // Searching --------------------------------------------------------------------------------------
 
 typedef struct occurrences_search {
-    bk_search_options options;
-    bool is_lines; // The text has a line break, so Monaco searches all the text at once.
+    bk_search prepared; // Its range is set for each part of the text.
+    bool is_lines;      // The text has a line break, so Monaco searches all the text at once.
 } occurrences_search;
 
 static occurrences_search occurrences_search_of(const occurrences_text *text) {
     const bk_occurrences *self = &text->editor->occurrences;
     BK_ASSERT(self->is_open);
     BK_ASSERT(self->text_bytes > 0);
-    occurrences_search search = {.options = {.pattern = self->text,
-                                     .pattern_bytes = self->text_bytes,
-                                     .ignores_case = !self->is_matching_case}};
+    bk_search_options options = {.pattern = self->text,
+        .pattern_bytes = self->text_bytes,
+        .ignores_case = !self->is_matching_case};
     if (self->is_whole_word) {
-        search.options.separators = text->words.separators.text;
-        search.options.separators_bytes = text->words.separators.size;
+        options.separators = text->words.separators.text;
+        options.separators_bytes = text->words.separators.size;
     }
+    occurrences_search search = {.is_lines = false};
+    const bk_result result = bk_search_open(&text->reader, &options, &search.prepared);
+    BK_ASSERT(result == BK_OK);
     for (uint32_t at = 0; at < self->text_bytes && !search.is_lines; at += 1) {
         search.is_lines = self->text[at] == '\n';
     }
@@ -278,19 +284,14 @@ typedef struct occurrences_span {
 } occurrences_span;
 
 // The first match in `span`, or the last one with `is_last`.
-static bool occurrences_find(const occurrences_text *text, const occurrences_search *search,
-    occurrences_span span, bool is_last, bk_match *found) {
+static bool occurrences_find(
+    const occurrences_search *search, occurrences_span span, bool is_last, bk_match *found) {
     const bk_byte start = span.start;
     const bk_byte end = span.end;
     BK_ASSERT(start.at <= end.at);
     BK_ASSERT(found != NULL);
-    bk_search_options options = search->options;
-    options.start = start;
-    options.end = end;
-    options.is_apart = span.is_apart;
-    bk_search opened;
-    const bk_result result = bk_search_open(&text->reader, &options, &opened);
-    BK_ASSERT(result == BK_OK);
+    bk_search opened = search->prepared;
+    bk_search_range_set(&opened, start, end, span.is_apart);
     bool has = false;
     // Each call that finds or goes on looks at one place at least.
     const uint64_t calls = (uint64_t)(end.at - start.at) + 2U;
@@ -333,45 +334,52 @@ static bk_byte occurrences_text_end(const occurrences_text *text) {
 // `from` for a text of one line, as Monaco goes line by line.
 static bool occurrences_next(
     const occurrences_text *text, const occurrences_search *search, bk_spot from, bk_match *found) {
-    BK_ASSERT(search->options.pattern_bytes > 0);
+    BK_ASSERT(search->prepared.options.pattern_bytes > 0);
     const bk_byte start = {occurrences_byte(text, from)};
     const bk_byte end = occurrences_text_end(text);
     BK_ASSERT(start.at <= end.at);
-    if (occurrences_find(text, search, (occurrences_span){start, end, false}, false, found))
-        return true;
+    if (occurrences_find(search, (occurrences_span){start, end, false}, false, found)) return true;
     const bk_byte last = search->is_lines ? end : occurrences_line_end(text, from.line);
-    return occurrences_find(
-        text, search, (occurrences_span){(bk_byte){0}, last, false}, false, found);
+    return occurrences_find(search, (occurrences_span){(bk_byte){0}, last, false}, false, found);
+}
+
+// The last match of some lines, up to `end`. No match has a line break here, so the ones of several
+// lines looked at together are the ones of each line. The first blocks are small, as a match is
+// often near.
+static bool occurrences_find_up(const occurrences_text *text, const occurrences_search *search,
+    uint32_t first, uint32_t end, bk_match *found) {
+    BK_ASSERT(!search->is_lines);
+    BK_ASSERT(first <= end);
+    uint32_t lines = 1;
+    uint32_t next = end;
+    while (next > first) {
+        const uint32_t start = next - first > lines ? next - lines : first;
+        const occurrences_span span = {.start = occurrences_line_start(text, (bk_line){start}),
+            .end = occurrences_line_end(text, (bk_line){next - 1U})};
+        if (occurrences_find(search, span, true, found)) return true;
+        next = start;
+        if (lines < UP_LINES_MAX) lines *= 2U;
+    }
+    return false;
 }
 
 // `findPreviousMatch`: the last match before `before`, in its line and then in each line up, from
 // the end after the first one. A text of more than one line looks before `before`, and then in all.
 static bool occurrences_previous(const occurrences_text *text, const occurrences_search *search,
     bk_spot before, bk_match *found) {
-    BK_ASSERT(search->options.pattern_bytes > 0);
+    BK_ASSERT(search->prepared.options.pattern_bytes > 0);
     const bk_byte end = {occurrences_byte(text, before)};
     BK_ASSERT(end.at <= occurrences_text_end(text).at);
     if (search->is_lines) {
-        if (occurrences_find(
-                text, search, (occurrences_span){(bk_byte){0}, end, true}, true, found))
+        if (occurrences_find(search, (occurrences_span){(bk_byte){0}, end, true}, true, found))
             return true;
         const bk_byte all = occurrences_text_end(text);
-        return occurrences_find(
-            text, search, (occurrences_span){(bk_byte){0}, all, false}, true, found);
+        return occurrences_find(search, (occurrences_span){(bk_byte){0}, all, false}, true, found);
     }
     const bk_byte start = occurrences_line_start(text, before.line);
-    if (occurrences_find(text, search, (occurrences_span){start, end, true}, true, found))
-        return true;
-    const uint32_t count = bk_line_count(&text->reader);
-    for (uint32_t step = 1; step <= count; step += 1) {
-        const bk_line line = {(count + before.line.at - step) % count};
-        const bk_byte line_start = occurrences_line_start(text, line);
-        const bk_byte line_end = occurrences_line_end(text, line);
-        if (occurrences_find(
-                text, search, (occurrences_span){line_start, line_end, false}, true, found))
-            return true;
-    }
-    return false;
+    if (occurrences_find(search, (occurrences_span){start, end, true}, true, found)) return true;
+    if (occurrences_find_up(text, search, 0, before.line.at, found)) return true;
+    return occurrences_find_up(text, search, before.line.at, bk_line_count(&text->reader), found);
 }
 
 // Starting
@@ -554,11 +562,10 @@ typedef struct occurrences_all_search {
 static void occurrences_all_open(const occurrences_text *text, occurrences_all_search *all) {
     BK_ASSERT(text->editor->occurrences.is_open);
     occurrences_search search = occurrences_search_of(text);
-    search.options.start = (bk_byte){0};
-    search.options.end = occurrences_text_end(text);
-    const bk_result result = bk_search_open(&text->reader, &search.options, &all->search);
-    BK_ASSERT(result == BK_OK);
-    all->calls_left = (uint64_t)search.options.end.at + 2U;
+    const bk_byte end = occurrences_text_end(text);
+    bk_search_range_set(&search.prepared, (bk_byte){0}, end, false);
+    all->search = search.prepared;
+    all->calls_left = (uint64_t)end.at + 2U;
 }
 
 static bool occurrences_all_next(

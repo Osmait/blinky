@@ -59,6 +59,7 @@
 #define KEYS_IN_PLACE 50U // Then the person goes to another place.
 #define STEPS_WAITED 1000U
 #define LOOKS 4U
+#define ZONES_IN_LINE 64U
 
 /// How the lines wrap: the first one is the usual, and the others change one more thing each.
 typedef struct look {
@@ -489,6 +490,27 @@ static void bench_scroll(bench *self) {
     report_times(&self->about, "scroll anywhere and its frame");
 }
 
+// The same with 64 zones in the only line, whose rows ask for all of them.
+static void bench_zones(bench *self) {
+    const bk_reader reader = bk_document_reader(self->document);
+    const uint32_t bytes = core_bytes(self);
+    for (uint32_t index = 0; index < ZONES_IN_LINE; index += 1) {
+        uint32_t place = (uint32_t)((uint64_t)bytes * index / ZONES_IN_LINE);
+        while (!bk_reader_is_place(&reader, place)) place -= 1;
+        core_zone_add(self, place, ROW_HEIGHT);
+    }
+    (void)steps_all(self);
+    const uint32_t samples = samples_of(self, SAMPLES / 10U);
+    for (uint32_t index = 0; index < samples; index += 1) {
+        const uint64_t top = core_height(self) * index / samples;
+        const uint64_t start = report_now();
+        core_scroll(self, top);
+        (void)core_frame(self);
+        report_add(report_now() - start);
+    }
+    report_times(&self->about, "a frame with 64 zones in the line");
+}
+
 typedef struct screen {
     uint64_t stamps[2U * ROWS];
     uint64_t places; // Of the letters: a number that changes if some of them move.
@@ -698,6 +720,7 @@ int main(int argc, char **argv) {
     bench_clicks(&self);
     bench_scroll(&self);
     bench_everything(&self);
+    if (self.is_one_line) bench_zones(&self);
     // Opening the view again leaves the hints, the zones and the hidden lines out.
     if (!is_full) bench_looks(&self);
     report_value(&self.about, "allocations after creation", self.memory.allocations - allocations);

@@ -217,16 +217,14 @@ static bk_byte cursor_byte(const bk_reader *reader, const bk_cursor *cursor) {
     return (bk_byte){line.start + cursor->place.column};
 }
 
-// The cursors as they are now, and the text.
+// The text as it is now, and the first cursor. What needs another one looks for it.
 static bk_reader suggestions_look(api_suggestions *self) {
     bk_editor *editor = bk_api_editor(self->editor);
     bk_editor_follow(editor);
     const bk_reader reader = bk_document_reader(editor->document);
     BK_ASSERT(editor->cursors.count > 0);
     BK_ASSERT(editor->cursors.count <= self->cursors_max);
-    for (uint32_t index = 0; index < editor->cursors.count; index += 1) {
-        self->cursors[index] = cursor_byte(&reader, &editor->cursors.cursors[index]);
-    }
+    self->cursors[0] = cursor_byte(&reader, &editor->cursors.cursors[0]);
     return reader;
 }
 
@@ -398,7 +396,11 @@ blk_result blk_suggestions_state_get(
     BK_ASSERT(seen.index < seen.count || seen.at == BK_INDEX_NONE);
     // Without a ghost text at the main cursor, there is none at the others.
     if (!suggestions_paint(self, &reader, &seen, 0)) return BLK_OK;
-    if (cursor > 0 && !suggestions_paint(self, &reader, &seen, cursor)) return BLK_OK;
+    if (cursor > 0) {
+        const bk_editor *editor = bk_api_editor(self->editor);
+        self->cursors[cursor] = cursor_byte(&reader, &editor->cursors.cursors[cursor]);
+        if (!suggestions_paint(self, &reader, &seen, cursor)) return BLK_OK;
+    }
     state->parts_count = self->parts.count;
     return BLK_OK;
 }
@@ -461,6 +463,9 @@ blk_result blk_suggestions_accept(blk_suggestions *suggestions, uint32_t part,
     const suggestion_seen seen = suggestions_seen(self, &reader);
     // What is seen of a proposal alone is accepted with its list.
     if (seen.at == BK_INDEX_NONE) return BLK_NOTHING_TO_DO;
+    for (uint32_t index = 1; index < editor->cursors.count; index += 1) {
+        self->cursors[index] = cursor_byte(&reader, &editor->cursors.cursors[index]);
+    }
     const bk_accept_question question = {.edit = &seen.edit,
         .cursors = self->cursors,
         .cursors_count = editor->cursors.count,

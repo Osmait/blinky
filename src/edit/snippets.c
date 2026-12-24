@@ -105,6 +105,7 @@ bk_done bk_snippets_do(bk_editor *editor, const bk_do *command) {
     // Each step goes to another number, and the last one ends it.
     const uint32_t steps_max = is_finish ? self->stops_count + 1U : 1U;
     for (uint32_t step = 0; self->is_open && step < steps_max; step += 1U) {
+        if (is_finish) bk_snippet_session_skip(self);
         const bk_done moved = bk_snippet_session_move(
             editor, command->kind != BK_DO_SNIPPET_PREVIOUS);
         // What the steps before it forgot counts too.

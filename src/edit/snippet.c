@@ -51,6 +51,7 @@ void bk_snippet_room_clear(bk_snippet_room *room) {
     room->text_count = 0;
     room->defaults_count = 0;
     room->steps_left = 0;
+    room->change_steps_left = BK_SNIPPET_CHANGE_STEPS_MAX;
     room->result = BK_OK;
 }
 

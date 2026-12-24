@@ -437,7 +437,7 @@ static void typing_indent_and_close(bk_editor *editor, const bk_moves *moves,
 }
 
 // Whether every cursor gets a new indentation from the letter, as `_findActualIndentationFor-
-// Selection` must answer for all of them.
+// Selection` must answer for all of them. How wide each one is goes to `cursor_order`.
 static bool typing_is_indenting(
     bk_editor *editor, const bk_moves *moves, bk_name typed, bool has_pair) {
     BK_ASSERT(editor->cursors.count > 0);
@@ -446,6 +446,7 @@ static bool typing_is_indenting(
         const bk_selection selection = bk_cursor_selection(&editor->cursors.cursors[index]);
         bk_indent_typing plan;
         if (!bk_indent_typed(editor, moves, selection, typed, has_pair, &plan)) return false;
+        editor->cursor_order[index] = plan.width;
     }
     // `_isAutoIndentType`: a line that Monaco would not colour is not indented again. Its tokens
     // are asked for only when it would be.
@@ -490,9 +491,8 @@ static bool typing_auto_indent(bk_editor *editor, bk_name typed, bk_done *done) 
     bk_executor_start(&editor->executor);
     for (uint32_t index = 0; index < editor->cursors.count; index += 1) {
         const bk_selection selection = bk_cursor_selection(&editor->cursors.cursors[index]);
-        bk_indent_typing plan;
-        const bool is_typed = bk_indent_typed(editor, &moves, selection, typed, has_pair, &plan);
-        BK_ASSERT(is_typed);
+        const bk_indent_typing plan = bk_indent_typed_with(
+            editor, &moves, selection, editor->cursor_order[index]);
         if (has_closing && !has_stop) {
             typing_indent_and_close(editor, &moves, selection, &plan, typed, close);
             continue;

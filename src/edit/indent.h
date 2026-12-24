@@ -41,6 +41,10 @@ typedef struct bk_indent_typing {
 bool bk_indent_typed(bk_editor *editor, const bk_moves *moves, bk_selection selection,
     bk_name typed, bool has_pair, bk_indent_typing *typing);
 
+/// The same, for who knows its `width`: finding it may read all the lines above.
+bk_indent_typing bk_indent_typed_with(
+    const bk_editor *editor, const bk_moves *moves, bk_selection selection, uint32_t width);
+
 /// `InterceptorElectricCharOperation`: a closing bracket typed at `place`, with only whitespace
 /// before it, gives its line the indentation of the line of its open bracket. False if not.
 bool bk_indent_electric(bk_editor *editor, const bk_moves *moves, bk_spot place, bk_name typed,
