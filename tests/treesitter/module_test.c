@@ -361,6 +361,133 @@ static void a_command_that_nobody_told(void) {
     world_close(&self);
 }
 
+// Whether the text of now is parsed with the old tree. The first step of a text only forgets it if
+// it starts from zero, and these texts need more than one.
+static bool begin_keeps_tree(world *self) {
+    blk_ts_parse_info info = {.size = sizeof(info)};
+    TEST_CHECK(blk_ts_parse_begin(self->parse, self->document, 0) == BLK_OK);
+    TEST_CHECK(blk_ts_parse_info_get(self->parse, &info) == BLK_OK);
+    TEST_CHECK(info.has_tree == 1);
+    (void)blk_ts_parse_run(self->parse, 1);
+    TEST_CHECK(blk_ts_parse_info_get(self->parse, &info) == BLK_OK);
+    return info.has_tree == 1;
+}
+
+// The colours of now are the ones of a tree that never saw another text.
+static void colours_are_new(world *self) {
+    static uint8_t values[TEXT_BYTES_MAX];
+    static uint8_t expected[TEXT_BYTES_MAX];
+    TEST_CHECK(parse_finish(self->parse, self->given, 1000) == BLK_TS_END);
+    blk_ts_parse *parse = parse_open(self, 16U << 20U, TOKENS_MAX);
+    blk_given *given = given_open(self);
+    TEST_CHECK(blk_ts_parse_begin(parse, self->document, 0) == BLK_OK);
+    TEST_CHECK(parse_finish(parse, given, 1000) == BLK_TS_END);
+    values_read(self, self->given, values);
+    values_read(self, given, expected);
+    TEST_CHECK(memcmp(values, expected, sizeof(values)) == 0);
+    blk_given_destroy(given);
+    blk_ts_parse_destroy(parse);
+}
+
+// Many lines after some letters, and its first tree.
+static void world_open_long(world *self, const char *start) {
+    static char text[12000];
+    uint32_t at = text_put(text, 0, start);
+    while (at + 100U < sizeof(text)) at = text_put(text, at, "int a = f(\"b\", 'c'); // d\n");
+    text[at] = '\0';
+    world_open(self, "c", text, 16U << 20U);
+    TEST_CHECK(blk_ts_parse_begin(self->parse, self->document, 0) == BLK_OK);
+    TEST_CHECK(parse_finish(self->parse, self->given, 1000) == BLK_TS_END);
+}
+
+static void document_write(world *self, uint32_t start, uint32_t end, const char *text) {
+    const blk_edit edit = {
+        .start = start, .end = end, .text = (const uint8_t *)text, .text_bytes = strlen(text)};
+    const blk_command command = {.size = sizeof(command), .edits = &edit, .count = 1};
+    TEST_CHECK(blk_document_edit(self->document, &command, NULL) == BLK_OK);
+}
+
+// The place of the second command is in the middle of a letter of the text before the first one,
+// which has as many bytes. The app tells of the last one, or of both, and gives the oldest text.
+static void a_text_from_two_commands_before(void) {
+    static world self;
+    for (uint32_t told = 1; told <= 2U; told += 1) {
+        world_open_long(&self, "// \xC3\xA9\n");
+        blk_snapshot *before = NULL;
+        TEST_CHECK(blk_snapshot_take(self.document, &before) == BLK_OK);
+        document_write(&self, 3, 5, "ab");
+        if (told == 2U) blk_ts_parse_edited(self.parse, self.document, blk_snapshot_text(before));
+        document_write(&self, 4, 4, "X");
+        blk_ts_parse_edited(self.parse, self.document, blk_snapshot_text(before));
+        blk_snapshot_release(before);
+        TEST_CHECK(!begin_keeps_tree(&self));
+        colours_are_new(&self);
+        world_close(&self);
+    }
+}
+
+static blk_editor *editor_open(world *self) {
+    const blk_editor_options options = {.size = sizeof(options),
+        .cursors_max = 1,
+        .allocator = app_allocator(&self->memory),
+        .document = self->document,
+        .settings = {.size = sizeof(blk_editor_settings)}};
+    blk_editor *editor = NULL;
+    TEST_CHECK(blk_editor_create(&options, &editor) == BLK_OK);
+    return editor;
+}
+
+static void editor_type(blk_editor *editor, const char *text) {
+    const blk_editor_command command = {.size = sizeof(command),
+        .kind = BLK_DO_TYPE,
+        .flags = BLK_HOW_KEYBOARD,
+        .text = (const uint8_t *)text,
+        .text_bytes = strlen(text)};
+    TEST_CHECK(blk_editor_do(editor, &command, NULL) == BLK_OK);
+}
+
+// An input method gives several letters at once. The editor makes one edit of each letter, and the
+// document says all of them, so nothing is missing.
+static void several_letters_at_once(void) {
+    static const char *const typed[] = {"a", "abc", "\xE4\xBD\xA0\xE5\xA5\xBD"};
+    static world self;
+    for (uint32_t index = 0; index < sizeof(typed) / sizeof(typed[0]); index += 1) {
+        world_open_long(&self, "// one\n");
+        blk_editor *editor = editor_open(&self);
+        blk_snapshot *before = NULL;
+        TEST_CHECK(blk_snapshot_take(self.document, &before) == BLK_OK);
+        editor_type(editor, typed[index]);
+        blk_ts_parse_edited(self.parse, self.document, blk_snapshot_text(before));
+        blk_snapshot_release(before);
+        TEST_CHECK(begin_keeps_tree(&self));
+        colours_are_new(&self);
+        // One that nobody told about, and then one that somebody did.
+        editor_type(editor, typed[index]);
+        TEST_CHECK(blk_snapshot_take(self.document, &before) == BLK_OK);
+        editor_type(editor, typed[index]);
+        blk_ts_parse_edited(self.parse, self.document, blk_snapshot_text(before));
+        blk_snapshot_release(before);
+        TEST_CHECK(!begin_keeps_tree(&self));
+        colours_are_new(&self);
+        blk_editor_destroy(editor);
+        world_close(&self);
+    }
+}
+
+// How the lines end when saving is not in the text that tree-sitter sees.
+static void other_line_ends_change_nothing(void) {
+    static world self;
+    world_open_long(&self, "// one\n");
+    TEST_CHECK(blk_document_newline_set(self.document, BLK_NEWLINE_CRLF, 0, NULL) == BLK_OK);
+    blk_ts_parse_edited(self.parse, self.document, blk_document_text(self.document));
+    TEST_CHECK(blk_ts_parse_begin(self.parse, self.document, 0) == BLK_NOTHING_TO_DO);
+    const blk_edit key = {.start = 0, .end = 0, .text = (const uint8_t *)" ", .text_bytes = 1};
+    world_edit(&self, &key, 1);
+    TEST_CHECK(begin_keeps_tree(&self));
+    colours_are_new(&self);
+    world_close(&self);
+}
+
 // Painting goes in steps too, and so the colours are the same with any number of them.
 static void painting_stops(void) {
     static char text[12000];
@@ -614,6 +741,9 @@ int main(void) {
         TEST_CASE(a_session_is_as_a_new_one),
         TEST_CASE(where_one_answer_ends),
         TEST_CASE(a_command_that_nobody_told),
+        TEST_CASE(a_text_from_two_commands_before),
+        TEST_CASE(several_letters_at_once),
+        TEST_CASE(other_line_ends_change_nothing),
         TEST_CASE(painting_stops),
         TEST_CASE(the_steps_end),
         TEST_CASE(commands_of_every_kind),

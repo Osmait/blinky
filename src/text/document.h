@@ -117,9 +117,10 @@ struct bk_document {
     bk_change *changes; // One more than `edits_max`, for that one.
     uint32_t changes_count;
     uint32_t changes_first;
-    bool is_keeping;   // The last group of undo: `bk_document_keep`.
-    bool is_gathering; // A command is not over.
-    bool is_gathered;  // It has some edit already.
+    uint64_t changes_since; // The version that the first one of them found.
+    bool is_keeping;        // The last group of undo: `bk_document_keep`.
+    bool is_gathering;      // A command is not over.
+    bool is_gathered;       // It has some edit already.
 
     bk_reader shown; // What the app is reading, until the next change.
     uint64_t age;    // In snapshots taken.

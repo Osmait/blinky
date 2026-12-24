@@ -32,6 +32,7 @@ typedef struct session {
     blk_document *document;
     blk_ts_parse *parse;
     blk_given *given;
+    blk_snapshot *older; // From before the command before the last one, or NULL.
 } session;
 
 static uint32_t take(source *from, uint32_t limit) {
@@ -126,12 +127,17 @@ static void session_edit(session *self, source *from) {
     blk_snapshot *before = NULL;
     TEST_CHECK(blk_snapshot_take(self->document, &before) == BLK_OK);
     const blk_result result = blk_document_edit(self->document, &command, NULL);
-    TEST_CHECK(result == BLK_OK || result == BLK_LIMIT_REACHED);
-    // Sometimes the app forgets to tell.
-    if (take(from, 16) != 1) {
-        blk_ts_parse_edited(self->parse, self->document, blk_snapshot_text(before));
+    TEST_CHECK(
+        result == BLK_OK || result == BLK_LIMIT_REACHED || result == BLK_SNAPSHOT_HOLDS_MEMORY);
+    // Sometimes the app forgets to tell, or it gives a text that is too old.
+    const uint32_t told = take(from, 16);
+    const bool is_old = told == 2 && self->older != NULL;
+    if (told != 1) {
+        blk_ts_parse_edited(
+            self->parse, self->document, blk_snapshot_text(is_old ? self->older : before));
     }
-    blk_snapshot_release(before);
+    if (self->older != NULL) blk_snapshot_release(self->older);
+    self->older = before;
 }
 
 static void session_run(session *self, uint32_t steps, uint32_t turns) {
@@ -187,6 +193,7 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size_bytes) {
     const blk_result begun = blk_ts_parse_begin(self.parse, self.document, BLK_TS_ASKED);
     TEST_CHECK(begun == BLK_OK);
     session_run(&self, 1000, TURNS_MAX);
+    if (self.older != NULL) blk_snapshot_release(self.older);
     blk_given_destroy(self.given);
     blk_ts_parse_destroy(self.parse);
     TEST_CHECK(blk_document_destroy(self.document) == BLK_OK);

@@ -100,7 +100,11 @@ static void change_begin(bk_document *document) {
     BK_ASSERT(document->changes != NULL);
     BK_ASSERT(document->version < UINT64_MAX);
     BK_ASSERT(document->is_gathering || !document->is_gathered);
-    if (!document->is_gathered) document->changes_count = 0;
+    if (!document->is_gathered) {
+        document->changes_count = 0;
+        document->changes_since = document->version;
+    }
+    BK_ASSERT(document->changes_since <= document->version);
     document->changes_first = document->changes_count;
     document->is_gathered = document->is_gathering;
     document->version += 1;

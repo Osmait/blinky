@@ -206,6 +206,11 @@ typedef struct blk_change {
 uint32_t blk_document_changes(
     const blk_document *document, blk_change *changes, uint32_t changes_max);
 
+// The `version` that the document had before the first of those changes. One command of an editor
+// may add several to it, as typing some letters at once. Who follows the text and saw that version
+// missed nothing. If not, there was another command.
+uint64_t blk_document_changes_since(const blk_document *document);
+
 // Anchors -----------------------------------------------------------------------------------------
 
 // A place that follows the text in every edit, undo and redo.

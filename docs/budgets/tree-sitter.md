@@ -22,7 +22,10 @@ answer. So `BLK_BUSY` is an answer, and not something that the app has to know b
 
 1. Before the command, the app takes a snapshot. After it, `edited` writes down each change, 36 bytes. It needs the text of
    before for one number: the column in bytes of the old end. It does not call tree-sitter.
-   A command with several changes is one that covers them, because the texts in between are gone.
+   A command with several changes is one that covers them, because the texts in between are gone. An editor adds one to
+   the version for each letter of a text that comes at once, so what says that no command is missing is the version from
+   before all of them, `blk_document_changes_since`. If one is missing, or the text of before does not add up, the next
+   text starts from zero.
 2. `begin` takes the snapshot of now and the list of edits. If there were more than 64, the tree is dropped and the next one
    starts from zero.
 3. `run` goes on for the steps that the app gives, in any thread, and says if there is more. First it parses. Then it

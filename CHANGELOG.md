@@ -151,6 +151,10 @@ Versions 0.x may break the API. Each one says how to move to it.
   `blinky.h` says what to make again after `blk_document_reserve`, and both examples do it (#126).
 - tree-sitter: `blk_ts_parse_begin` and `blk_ts_parse_publish` can be called while another thread runs, and the header
   says it for each function. Asking raced with that thread, and could lose the text that it was given.
+- tree-sitter: telling of the last of two commands with the text from before both parses from zero. It ended the program
+  if a place was in the middle of a letter.
+- tree-sitter: several letters typed at once, as an input method gives them, keep the tree: 10 ms at 1 MiB, and 480
+  before. `blk_document_changes_since` is new: the version from before the changes that `blk_document_changes` tells.
 
 ## 0.8: language servers
 

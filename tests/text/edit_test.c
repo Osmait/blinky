@@ -83,6 +83,8 @@ static void several_edits_are_one_command(void) {
         TEST_CHECK(bk_document_create(&options, &document) == BK_OK);
         app_edit(document, 3, 4, "before");
         text_write(document, texts[0]);
+        const uint64_t version = document->version;
+        TEST_CHECK(document->changes_since == version - 1U);
         bk_document_gather(document, true);
         const uint32_t edits = 1U + test_random_next(&random) % 9U;
         uint32_t bytes = 0;
@@ -94,6 +96,7 @@ static void several_edits_are_one_command(void) {
             app_edit(document, start, end, edit % 2U == 0 ? "XY" : "Z");
             // The last one is alone, for who follows each edit.
             TEST_CHECK(document->changes_count == document->changes_first + 1U);
+            TEST_CHECK(document->changes_since == version);
             const bk_change *last = &document->changes[document->changes_first];
             TEST_CHECK(last->start.of[BK_SUM_BYTES] == start);
             TEST_CHECK(last->end_old.of[BK_SUM_BYTES] == end);
@@ -105,6 +108,7 @@ static void several_edits_are_one_command(void) {
         // The next command starts again.
         app_edit(document, 0, 0, "Q");
         TEST_CHECK(document->changes_count == 1 && document->changes_first == 0);
+        TEST_CHECK(document->changes_since == version + edits);
         TEST_CHECK(bk_document_destroy(document) == BK_OK);
     }
 }

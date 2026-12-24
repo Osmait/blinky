@@ -209,6 +209,13 @@ uint32_t blk_document_changes(
     return count;
 }
 
+uint64_t blk_document_changes_since(const blk_document *document) {
+    BK_ASSERT(document != NULL);
+    const bk_document *inside = bk_api_document_const(document);
+    BK_ASSERT(inside->changes_since <= inside->version);
+    return inside->changes_since;
+}
+
 // Anchors ----------------------------------------------------------------------------------------
 
 blk_result blk_anchor_add(

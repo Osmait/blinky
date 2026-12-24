@@ -242,15 +242,25 @@ void blk_ts_parse_destroy(blk_ts_parse *parse) {
 
 // ---------------------------------------------------------------------------- Its edits
 
-static TSPoint point_of(const blk_text *text, uint32_t byte) {
+// False if it is not between two letters.
+static bool point_of(const blk_text *text, uint32_t byte, TSPoint *point) {
+    BK_ASSERT(point != NULL);
     blk_place place = {.byte = 0};
-    const blk_result found = blk_text_place(text, byte, &place);
-    BK_ASSERT(found == BLK_OK);
+    if (blk_text_place(text, byte, &place) != BLK_OK) return false;
     uint64_t start = 0;
     uint64_t end = 0;
     const blk_result line = blk_text_line(text, place.line, &start, &end);
     BK_ASSERT(line == BLK_OK);
-    return (TSPoint){.row = (uint32_t)place.line, .column = byte - (uint32_t)start};
+    *point = (TSPoint){.row = (uint32_t)place.line, .column = byte - (uint32_t)start};
+    return true;
+}
+
+static uint64_t version_of(const blk_document *document) {
+    blk_document_info info = {.size = sizeof(info)};
+    const blk_result known = blk_document_info_get(document, &info);
+    BK_ASSERT(known == BLK_OK);
+    BK_ASSERT(info.version >= blk_document_changes_since(document));
+    return info.version;
 }
 
 // The changes of a command are one after the other, each one in the text that the last one left,
@@ -279,29 +289,37 @@ static TSInputEdit edit_of(const bk_document *document) {
     return edit;
 }
 
+// False if `before` is not the text before that command, so nobody knows what changed.
+static bool edit_place(TSInputEdit *edit, const blk_text *before, const blk_text *now) {
+    BK_ASSERT(edit->start_byte <= edit->old_end_byte);
+    BK_ASSERT(edit->start_byte <= edit->new_end_byte);
+    const uint64_t bytes = blk_text_end(before).byte;
+    if (edit->old_end_byte > bytes) return false;
+    if (bytes - edit->old_end_byte + edit->new_end_byte != blk_text_end(now).byte) return false;
+    return point_of(now, edit->start_byte, &edit->start_point) &&
+           point_of(before, edit->old_end_byte, &edit->old_end_point) &&
+           point_of(now, edit->new_end_byte, &edit->new_end_point);
+}
+
 void blk_ts_parse_edited(blk_ts_parse *parse, blk_document *document, const blk_text *before) {
     BK_ASSERT(parse != NULL);
     BK_ASSERT(before != NULL);
-    const bk_document *inside = bk_api_document_const(document);
-    // A command that changes nothing leaves the changes of the one before in the document.
-    if (inside->version == parse->version_seen || inside->changes_count == 0) return;
-    // Each command adds one. If there was another one that nobody told about, nobody knows it now.
-    if (inside->version != parse->version_seen + 1U) parse->waiting.is_lost = true;
-    parse->version_seen = inside->version;
+    const uint64_t version = version_of(document);
+    if (version == parse->version_seen) return; // That command did nothing.
+    // If there was another command that nobody told about, nobody knows what it changed.
+    const bool is_next = blk_document_changes_since(document) == parse->version_seen;
+    parse->version_seen = version;
+    // The text is the same after another kind of line ends.
+    if (is_next && blk_document_changes(document, NULL, 0) == 0) return;
     parse->is_new = true;
-    const blk_text *now = blk_document_text(document);
-    TSInputEdit edit = edit_of(inside);
-    const uint64_t bytes = blk_text_end(before).byte;
-    if (edit.old_end_byte > bytes ||
-        bytes - edit.old_end_byte + edit.new_end_byte != blk_text_end(now).byte) {
-        // `before` is not the text before that command, so nobody knows what changed.
+    if (!is_next) parse->waiting.is_lost = true;
+    if (parse->waiting.is_lost) return; // Nobody reads the edits.
+    TSInputEdit edit = edit_of(bk_api_document_const(document));
+    if (edit_place(&edit, before, blk_document_text(document))) {
+        bk_ts_edits_add(&parse->waiting, &edit);
+    } else {
         parse->waiting.is_lost = true;
-        return;
     }
-    edit.start_point = point_of(now, edit.start_byte);
-    edit.old_end_point = point_of(before, edit.old_end_byte);
-    edit.new_end_point = point_of(now, edit.new_end_byte);
-    bk_ts_edits_add(&parse->waiting, &edit);
 }
 
 // ------------------------------------------------------------------------------- Its turns
@@ -311,9 +329,9 @@ blk_result blk_ts_parse_begin(blk_ts_parse *parse, blk_document *document, uint3
     BK_ASSERT(document != NULL);
     if (flags > BLK_TS_ASKED) return BLK_INVALID;
     if (state_get(parse) != PARSE_IDLE) return BLK_BUSY;
-    // A command that nobody told about.
-    if (bk_api_document_const(document)->version != parse->version_seen) {
-        parse->version_seen = bk_api_document_const(document)->version;
+    const uint64_t version = version_of(document);
+    if (version != parse->version_seen) { // A command that nobody told about.
+        parse->version_seen = version;
         parse->waiting.is_lost = true;
         parse->is_new = true;
     }
@@ -322,15 +340,12 @@ blk_result blk_ts_parse_begin(blk_ts_parse *parse, blk_document *document, uint3
     if (bk_ts_parse_must_wait(&parse->inside, (uint32_t)bytes, flags == BLK_TS_ASKED)) {
         return BLK_LIMIT_REACHED;
     }
-    blk_document_info info = {.size = sizeof(info)};
-    const blk_result known = blk_document_info_get(document, &info);
-    BK_ASSERT(known == BLK_OK);
     const blk_result taken = blk_snapshot_take(document, &parse->snapshot);
     if (taken != BLK_OK) {
         parse->snapshot = NULL;
         return taken;
     }
-    parse->version = info.version;
+    parse->version = version;
     bk_ts_parse_begin(&parse->inside, &parse->waiting);
     parse->waiting = (bk_ts_edits){.count = 0};
     parse->is_new = false;

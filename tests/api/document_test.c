@@ -67,6 +67,7 @@ static void what_an_app_does_all_day(void) {
     TEST_CHECK(change.start.byte == 0);
     TEST_CHECK(change.end_old.byte == 3);
     TEST_CHECK(change.end_new.byte == 5);
+    TEST_CHECK(blk_document_changes_since(document) == info.version);
 
     TEST_CHECK(blk_document_undo(document, &answer) == BLK_OK);
     TEST_CHECK(answer.tag == 9);
