@@ -102,7 +102,8 @@ static bk_line_source line_read(bk_projection *projection, const bk_reader *read
     read->is_valid = true;
     read->line = line;
     const bk_line_rules *rules = &projection->rules;
-    const bool has_escapes = rules->is_cutting_escaped &&
+    // Without wrapping it changes nothing, and it reads all of the line.
+    const bool has_escapes = rules->is_cutting_escaped && rules->row_width > 0 &&
                              bk_escapes_has(&projection->escapes, reader, line, read->bytes);
     bk_line_source source = bk_line_source_at(
         rules, reader, &projection->hints, read->bytes, has_escapes);

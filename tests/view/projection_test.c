@@ -1,4 +1,5 @@
 #include "edit/rows.h"
+#include "view/escapes.h"
 #include "view/projection.h"
 
 #include "base/arena.h"
@@ -779,6 +780,29 @@ static void ask_for_a_row_that_is_not_there(void) {
     (void)bk_projection_row(&projection, 1);
 }
 
+// Where to cut after a `\n` that is written says nothing if no line wraps, so nobody reads them for
+// it (#187).
+static void nobody_looks_for_escapes_without_wrapping(void) {
+    // Of a short line nothing is kept.
+    static char text[5001];
+    memset(text, 'a', sizeof(text) - 1U);
+    static const char start[] = {'"', 'o', 'n', 'e', '\\', 'n', '"'};
+    memcpy(text, start, sizeof(start));
+    projection_open(text, 100);
+    bk_line_rules rules = projection.rules;
+    rules.is_cutting_escaped = true;
+    rules.row_width = 0;
+    bk_projection_rules_set(&projection, &rules);
+    TEST_CHECK(bk_projection_row(&projection, 0).is_last);
+    TEST_CHECK(!bk_escapes_has_line(&projection.escapes, 0));
+    // When they wrap, the answer is the one of the line.
+    rules.row_width = 1000;
+    bk_projection_rules_set(&projection, &rules);
+    TEST_CHECK(bk_projection_row(&projection, 0).bytes == 6);
+    TEST_CHECK(bk_escapes_has_line(&projection.escapes, 0));
+    projection_close();
+}
+
 static void misuse_stops_the_program(void) {
     TEST_CHECK_ASSERTS(ask_for_a_row_that_is_not_there, "row < bk_projection_rows(projection)");
 }
@@ -838,6 +862,7 @@ int main(void) {
         TEST_CASE(the_closest_line_that_is_seen),
         TEST_CASE(only_the_lines_around_are_measured),
         TEST_CASE(hidden_lines_are_not_around),
+        TEST_CASE(nobody_looks_for_escapes_without_wrapping),
         TEST_CASE(misuse_stops_the_program),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
