@@ -262,7 +262,8 @@ static blk_result command_run(web_editor *self, blk_editor_command rest) {
             has_waited = true;
             continue;
         }
-        const bool is_short = result == BLK_LIMIT_REACHED && self->answer.missing_bytes > 0;
+        // It is full, or a snapshot holds what could be used again.
+        const bool is_short = result != BLK_OK && self->answer.missing_bytes > 0;
         if (!is_short || !web_document_grow(self->owner, self->answer.missing_bytes)) return result;
     }
 }
@@ -349,6 +350,8 @@ uint32_t WEB_EXPORT(web_editor_fold_of)(const web_editor *self, uint32_t line) {
     blk_fold fold = {.start_line = 0};
     const uint32_t at = blk_folds_from(self->folds, line);
     if (blk_folds_get(self->folds, at, &fold) != BLK_OK || fold.start_line != line) return 0;
+    // Its lines were deleted, and the next step of the folds takes it away.
+    if (fold.end_line == fold.start_line) return 0;
     return fold.is_collapsed != 0 ? 2U : 1U;
 }
 

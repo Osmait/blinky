@@ -316,7 +316,8 @@ static blk_result run_whole(app *self, blk_editor_command rest) {
                                   blk_document_colours_run(self->colours, COLOUR_LINES_WAITED) != 0;
             if (!is_ready) rest.flags |= BLK_HOW_WITHOUT_TOKENS;
             has_waited = true;
-        } else if (result == BLK_LIMIT_REACHED && answer.missing_bytes > 0 && !has_grown) {
+        } else if (answer.missing_bytes > 0 && !has_grown) {
+            // It is full, or a snapshot holds what could be used again.
             const uint64_t more = answer.missing_bytes * 2U;
             if (blk_document_reserve(self->document, more) != BLK_OK) return result;
             has_grown = true;

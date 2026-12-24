@@ -197,6 +197,20 @@ static void folds_survive_more_room(void) {
     TEST_CHECK(web_document_close(document) == BLK_OK);
 }
 
+static void a_fold_without_its_lines_has_no_arrow(void) {
+    web_document *document = document_of("a {\n  b\n  c\n}\n", "c", 0);
+    web_editor *self = editor_of(document);
+    all_is_done(self);
+    TEST_CHECK(web_editor_fold_of(self, 0) == 1U);
+    const blk_selection lines = {.anchor = 1, .cursor = 12};
+    TEST_CHECK(web_editor_select(self, &lines, 1) == BLK_OK);
+    TEST_CHECK(run(self, BLK_DO_DELETE_LEFT, 0, "") == BLK_OK);
+    // The step of the folds did not come yet.
+    TEST_CHECK(web_editor_fold_of(self, 0) == 0);
+    web_editor_close(self);
+    TEST_CHECK(web_document_close(document) == BLK_OK);
+}
+
 static blk_result find(web_editor *self, const char *text, const char *instead) {
     const blk_finding_asked asked = {.size = sizeof(asked),
         .flags = BLK_FINDING_LOOPING,
@@ -342,6 +356,7 @@ int main(void) {
         TEST_CASE(a_command_writes_a_whole_text),
         TEST_CASE(a_frame_has_what_is_seen),
         TEST_CASE(folds_survive_more_room),
+        TEST_CASE(a_fold_without_its_lines_has_no_arrow),
         TEST_CASE(find_replaces_all_without_room),
         TEST_CASE(two_editors_share_a_document),
         TEST_CASE(a_snapshot_stays),

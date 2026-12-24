@@ -29,6 +29,7 @@ That is why each struct starts with its `size`, also when it is for an answer, a
 
 ## Misuse
 
-A program that breaks a rule that the header says, as using an editor after its document, stops where it is found. The
-library checks itself in every build, and `blk_failure_handler_set` gives the app the condition, the file and the line
+A program that breaks a rule that the header says, as closing an editor before its view, stops where it is found. Not all
+of them can be found: whoever destroys a document before its editor uses memory that is not there any more. The library
+checks itself in every build, and `blk_failure_handler_set` gives the app the condition, the file and the line
 before the program ends. Install it first, and write them in the log: they are what a report needs.
