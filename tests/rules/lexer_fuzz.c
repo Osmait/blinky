@@ -122,6 +122,7 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size_bytes) {
                              colours[1].outcome == BK_LINE_FULL;
         if (is_full) return 0;
         same_check(colours);
+        colours_columns_check(&lexers[0], states[0], &line, &colours[0]);
         rules_check(language, &line);
         states[0] = colours[0].state;
         states[1] = colours[1].state;

@@ -406,6 +406,39 @@ static void as_in_javascript(void) {
     }
 }
 
+// What comes after the last letter that it says does not matter, and `reach` is the least that it
+// may say.
+static void it_says_how_far_it_looked(void) {
+    static const struct {
+        const char *source;
+        const char *text;
+        uint32_t reach;
+    } cases[] = {
+        {"ab", "abc", 1},
+        {"a{3}", "aabbb", 2}, // The letter that is not one more.
+        {"a+", "aabbb", 2},
+        {"a+", "aa", 2}, // The end of the text.
+        {"a*?c", "aabbb", 2},
+        {"a(?=bc)", "abcd", 2},
+        {"a(?!bc)", "abdd", 2},
+        {"ab(?:c|(?<=xb))", "abdd", 2}, // Before it looked behind.
+        {"(ab)\\1", "abacb", 3},
+        {"b", "abc", 0},
+    };
+    workshop *self = workshop_open();
+    for (uint32_t index = 0; index < sizeof(cases) / sizeof(cases[0]); index += 1) {
+        const bk_pattern pattern = workshop_compile(self, cases[index].source, 0);
+        const bk_pattern_text where = {.text = (const uint8_t *)cases[index].text,
+            .size_bytes = (uint32_t)strlen(cases[index].text),
+            .is_anchored = true};
+        uint32_t places[2U * BK_PATTERN_GROUPS_MAX];
+        self->room.steps_left = STEPS;
+        TEST_CHECK(bk_pattern_match(&pattern, &self->room, &where, places) != BK_MATCH_GAVE_UP);
+        TEST_CHECK(self->room.reach >= cases[index].reach);
+        TEST_CHECK(self->room.reach <= where.size_bytes);
+    }
+}
+
 static void start_after_the_end(void) {
     workshop *self = workshop_open();
     const bk_pattern pattern = workshop_compile(self, "a", 0);
@@ -429,6 +462,7 @@ int main(void) {
         TEST_CASE(a_set_of_only_ascii),
         TEST_CASE(it_starts_where_it_is_told),
         TEST_CASE(as_in_javascript),
+        TEST_CASE(it_says_how_far_it_looked),
         TEST_CASE(misuse_stops_the_program),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));

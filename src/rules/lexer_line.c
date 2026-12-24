@@ -60,6 +60,7 @@ typedef struct scan {
     const bk_action *groups; // The action with one for each group.
     uint32_t group_next;
     uint32_t groups_left;
+    uint32_t reach; // The last place that somebody looked at.
     bool is_forced; // One more turn, also at the end.
     failed_run runs[RUNS_MAX];
     uint32_t runs_next; // The one that is forgotten first.
@@ -86,6 +87,12 @@ typedef struct painter {
     uint32_t result; // The state of the last piece that ended.
     uint32_t last_type;
     uint32_t last_language;
+    // Only to know the type at a column.
+    bk_lexer_places *places; // NULL for the colours of the whole line.
+    uint32_t column;
+    uint32_t type;
+    bool is_known; // The token after the column started.
+    bool is_apart; // Another language was in the line, so there are no more places.
 } painter;
 
 static bool paint_fail(painter *self, bk_line_outcome outcome) {
@@ -105,6 +112,11 @@ static void paint_token(painter *self, uint32_t at, uint32_t type, uint32_t lang
     if (self->last_type == type && self->last_language == language) return;
     self->last_type = type;
     self->last_language = language;
+    if (self->places != NULL) {
+        if (at > self->column) self->is_known = true;
+        if (!self->is_known) self->type = type;
+        return;
+    }
     if (colours->tokens_count == colours->tokens_max) {
         colours->is_cut = true;
         return;
@@ -230,6 +242,7 @@ static bool frame_enter(painter *self, frame *piece, bool *is_own) {
     *is_own = true;
     BK_ASSERT(!piece->is_waiting);
     if (state.embedded == BK_LEXER_NONE) return true;
+    self->is_apart = true;
     if (!find_pop(self, piece, state.stack, &piece->pop)) return false;
     const bool has_pop = piece->pop != BK_LEXER_NONE;
     const uint32_t end = has_pop ? piece->pop : piece->end;
@@ -255,6 +268,48 @@ static bool frame_enter(painter *self, frame *piece, bool *is_own) {
 }
 
 // Choosing a rule --------------------------------------------------------------------------------
+
+static void scan_note(scan *now, uint32_t at) {
+    BK_ASSERT(at <= now->size);
+    BK_ASSERT(now->reach <= now->size);
+    if (at > now->reach) now->reach = at;
+}
+
+// What was found up to here holds for any line that is the same up to the column.
+static void scan_leave_place(const painter *self, const scan *now) {
+    bk_lexer_places *places = self->places;
+    BK_ASSERT(places != NULL);
+    BK_ASSERT(self->frames_count > 0);
+    if (self->is_apart || now->groups_left > 0 || now->embedded != BK_LEXER_NONE) return;
+    if (now->at == 0 || now->reach >= self->column) return;
+    const uint32_t part = now->at / places->part_bytes;
+    places->items[part < BK_LEXER_PLACES ? part : BK_LEXER_PLACES - 1U] = (bk_lexer_place){
+        .at = now->at,
+        .stack = now->stack,
+        .type = self->last_type,
+        .reach = now->reach,
+        .steps_left = self->lexer->room.steps_left};
+}
+
+// Goes to the last place that holds for this line.
+static void scan_take_place(painter *self, scan *now) {
+    const bk_lexer_place *best = NULL;
+    BK_ASSERT(self->places != NULL);
+    BK_ASSERT(now->at == 0);
+    for (uint32_t index = BK_LEXER_PLACES; index > 0 && best == NULL; index -= 1) {
+        const bk_lexer_place *place = &self->places->items[index - 1U];
+        if (place->at > 0 && place->reach < self->column) best = place;
+    }
+    if (best == NULL) return;
+    now->at = best->at;
+    now->stack = best->stack;
+    now->reach = best->reach;
+    now->is_forced = false;
+    self->last_type = best->type;
+    self->last_language = now->match.language;
+    self->type = best->type;
+    self->lexer->room.steps_left = best->steps_left;
+}
 
 static scan scan_open(painter *self, const frame *piece) {
     const bk_line_state *state = &self->lexer->lines[piece->state];
@@ -343,6 +398,7 @@ static bool scan_find_rule(painter *self, scan *now, const bk_action **action) {
     *action = NULL;
     BK_ASSERT(now->at <= now->size);
     BK_ASSERT(stack->state < language->states_count);
+    scan_note(now, now->at);
     for (uint32_t place = language->choices[stack->state].lists[byte];
         language->choices_lists[place] != BK_CHOICE_END; place += 1) {
         const uint32_t index = state->rules_first + language->choices_lists[place];
@@ -360,6 +416,7 @@ static bool scan_find_rule(painter *self, scan *now, const bk_action **action) {
         const uint64_t steps = lexer->room.steps_left;
         const bk_match_result result = bk_pattern_match(
             pattern, &lexer->room, &text, now->match.places);
+        scan_note(now, now->at + lexer->room.reach);
         if (result == BK_MATCH_GAVE_UP) return paint_fail(self, BK_LINE_SLOW);
         if (result == BK_MATCH_NONE) {
             // The pattern of a late rule is another one in another state.
@@ -403,6 +460,7 @@ static bool scan_next(painter *self, scan *now, const bk_action **action) {
     now->at += match->whole.size;
     BK_ASSERT(now->at <= now->size);
     match->is_end = now->at == now->size;
+    scan_note(now, now->at);
     if (*action == NULL) return true;
     *action = bk_lexer_decide(self->lexer, match, *action);
     return *action != NULL || paint_fail(self, BK_LINE_SLOW);
@@ -677,12 +735,18 @@ static bool scan_turn(painter *self, scan *now, frame *piece, bool *is_entering)
 // The rules of the language of the piece, up to its end or up to where another language starts.
 static bool frame_scan(painter *self, frame *piece) {
     scan now = scan_open(self, piece);
+    const bool has_places = self->places != NULL && !self->is_apart;
+    if (has_places) scan_take_place(self, &now);
     BK_ASSERT(piece->start <= piece->end);
     BK_ASSERT(self->lexer->stacks[now.stack].language == piece->language);
     while (now.is_forced || now.at < now.size) {
         bool is_entering = false;
         if (!scan_turn(self, &now, piece, &is_entering)) return false;
-        if (!is_entering) continue;
+        if (self->is_known) return true;
+        if (!is_entering) {
+            if (has_places) scan_leave_place(self, &now);
+            continue;
+        }
         if (now.at < now.size) return true;
         self->result = piece->state;
         self->frames_count -= 1;
@@ -694,7 +758,7 @@ static bool frame_scan(painter *self, frame *piece) {
 }
 
 static bool painter_run(painter *self) {
-    while (self->frames_count > 0) {
+    while (self->frames_count > 0 && !self->is_known) {
         BK_ASSERT(self->frames_count <= FRAMES_MAX);
         BK_ASSERT(self->colours->outcome == BK_LINE_GOOD);
         const uint32_t count = self->frames_count;
@@ -719,17 +783,18 @@ static bool line_is_long(const bk_line_text *line, uint32_t units_max) {
     return counts.units >= units_max;
 }
 
-void bk_lexer_colour(bk_lexer *lexer, uint32_t language, uint32_t state, const bk_line_text *line,
-    bk_line_colours *colours) {
+// The whole line, or up to what is asked.
+static void painter_line(painter *self, uint32_t language, uint32_t state) {
+    bk_lexer *lexer = self->lexer;
+    bk_line_colours *colours = self->colours;
+    const bk_line_text *line = self->line;
     BK_ASSERT(state < lexer->lines_table.count_top);
-    BK_ASSERT(colours->tokens_max > 0);
+    BK_ASSERT(self->frames_count == 0);
     // An empty line may come without a text, and adding to NULL is not defined, not even zero.
     const bk_line_text empty = {.text = lexer->line, .has_newline = line->has_newline};
-    painter self = {.lexer = lexer,
-        .line = line->text == NULL ? &empty : line,
-        .colours = colours,
-        .result = BK_LEXER_NONE,
-        .last_type = BK_NAME_NONE};
+    if (line->text == NULL) self->line = &empty;
+    self->result = BK_LEXER_NONE;
+    self->last_type = BK_NAME_NONE;
     colours->tokens_count = 0;
     colours->is_cut = false;
     colours->outcome = line_is_long(line, lexer->limits.line_units) ? BK_LINE_TOO_LONG
@@ -741,15 +806,47 @@ void bk_lexer_colour(bk_lexer *lexer, uint32_t language, uint32_t state, const b
             .state = state,
             .end = line->size_bytes,
             .has_newline = line->has_newline};
-        if (frame_push(&self, whole) && painter_run(&self)) {
-            BK_ASSERT(self.result != BK_LEXER_NONE);
-            colours->state = self.result;
+        if (frame_push(self, whole) && painter_run(self) && !self->is_known) {
+            BK_ASSERT(self->result != BK_LEXER_NONE);
+            colours->state = self->result;
         }
     }
+    self->line = line;
     lexer->was_full = colours->outcome == BK_LINE_FULL;
+}
+
+void bk_lexer_colour(bk_lexer *lexer, uint32_t language, uint32_t state, const bk_line_text *line,
+    bk_line_colours *colours) {
+    painter self = {.lexer = lexer, .line = line, .colours = colours};
+    BK_ASSERT(colours->tokens_max > 0);
+    painter_line(&self, language, state);
+    BK_ASSERT(colours->tokens_count <= colours->tokens_max);
     if (colours->outcome == BK_LINE_GOOD) return;
     const bk_name nothing = {.text = NULL, .size = 0};
     colours->tokens[0] = (blk_token){
         .start = 0, .type = bk_lexer_name_find(lexer, nothing), .language = language};
     colours->tokens_count = 1;
+}
+
+void bk_lexer_places_open(bk_lexer_places *places, uint32_t size_bytes) {
+    BK_ASSERT(places != NULL);
+    BK_ASSERT(size_bytes <= BK_LINE_BYTES_MAX);
+    *places = (bk_lexer_places){.part_bytes = 1U + (size_bytes / BK_LEXER_PLACES)};
+}
+
+bk_line_outcome bk_lexer_type_at(bk_lexer *lexer, uint32_t state, const bk_line_text *line,
+    uint32_t column, bk_lexer_places *places, uint32_t *type) {
+    bk_line_colours colours = {.tokens = NULL};
+    painter self = {.lexer = lexer,
+        .line = line,
+        .colours = &colours,
+        .places = places,
+        .column = column,
+        .type = BK_NAME_NONE};
+    BK_ASSERT(column < line->size_bytes);
+    BK_ASSERT(places->part_bytes > 0);
+    const uint32_t stack = lexer->lines[state].stack;
+    painter_line(&self, lexer->stacks[stack].language, state);
+    *type = colours.outcome == BK_LINE_GOOD ? self.type : BK_NAME_NONE;
+    return colours.outcome;
 }

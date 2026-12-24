@@ -45,6 +45,14 @@ million steps gives up in less than 25 ms. The slowest line of each language is 
 
 A grammar that never ends in Monaco ends here at the limit of steps. Of 3,600 grammars made by chance, 200 were like that.
 
+**Going on from the middle of a line.** `bk_lexer_type_at` gives the type of the token at one column, without reading more
+than it needs. Each match says the last letter that it looked at, also when it failed or looked ahead, so between two tokens
+it is known how much of the line decides what was found. Those places hold for any line that is the same up to there, and
+the next question starts from the last one that does. After another language inside of the line there are none, because
+looking for its end reads all of the line. The 24th of December of 2026, a quote with 4,000 cursors in a list of one line went
+from 9.4 s to 30 ms in TypeScript, and from 5.4 s to 18 ms in JSON. Colouring a whole file takes 3 to 5% more instructions
+for it.
+
 ## What each language knows besides its colours
 
 `grammars/` has the 89 languages of monaco-editor 0.57.0 that have data of their own, and six that Monaco has no grammar
@@ -65,6 +73,8 @@ colours of a document, kept up to date while somebody types, come with the comma
 - The tests of VS Code about Monarch, with their small grammars, and 142 grammars made by chance that use all that Monarch
   has. That day, 3,433 more had no difference.
 - The same lines, forgetting everything after each one.
+- The type at each column of those lines, going forward, back and jumping, against the colours of the whole line. And any
+  pattern over any text, which has the same answer with another text after the last letter that it looked at.
 - Lines that nobody writes by hand, as 20,000 brackets that never close, in every language: each one ends inside its
   limit of steps (`hostile_test`). With the usual limits, in the 11 languages of the goals only rows of `[`, `{`, `#{`,
   `${` and `0` reach it.

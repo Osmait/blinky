@@ -3,6 +3,7 @@
 
 #include "rules/grammar.h"
 #include "rules/lexer.h"
+#include "rules/lexer_line.h"
 #include "text/app.h"
 
 #include <stdint.h>
@@ -18,3 +19,8 @@ uint32_t colours_language(const bk_languages *languages, const char *name);
 /// An empty lexer. The one that was in that place goes away.
 void colours_lexer(
     const bk_languages *languages, const bk_lexer_limits *limits, uint32_t place, bk_lexer *lexer);
+
+/// That `bk_lexer_type_at` has the type of the whole line at each column, whatever columns were
+/// asked before: going forward, back, and jumping. `state` is the one before the line.
+void colours_columns_check(
+    bk_lexer *lexer, uint32_t state, const bk_line_text *line, const bk_line_colours *whole);

@@ -21,6 +21,32 @@
 // NOLINTNEXTLINE(misc-use-internal-linkage)
 int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size_bytes);
 
+// Another text after the last letter that it looked at has the same answer.
+static void reach_check(workshop *self, const bk_pattern *pattern, const bk_pattern_text *text,
+    bk_match_result result, const uint32_t *places) {
+    static const char *const ends[] = {"", "a", "\"", "\n", " b1", "\xC3\xA9)"};
+    static uint8_t other[4096 + 16];
+    uint32_t kept = self->room_small.reach;
+    TEST_CHECK(kept <= text->size_bytes);
+    if (kept == text->size_bytes) return;
+    kept += 1;
+    while (kept < text->size_bytes && bk_utf8_is_tail(text->text[kept])) kept += 1;
+    memcpy(other, text->text, kept);
+    for (uint32_t end = 0; end < sizeof(ends) / sizeof(ends[0]); end += 1) {
+        const uint32_t size = (uint32_t)strlen(ends[end]);
+        memcpy(&other[kept], ends[end], size);
+        const bk_pattern_text changed = {
+            .text = other, .size_bytes = kept + size, .is_anchored = true};
+        uint32_t found[2U * BK_PATTERN_GROUPS_MAX];
+        self->room_small.steps_left = STEPS;
+        const bk_match_result again = bk_pattern_match(pattern, &self->room_small, &changed, found);
+        if (again == BK_MATCH_GAVE_UP) continue;
+        TEST_CHECK(again == result);
+        const size_t bytes = sizeof(uint32_t) * 2U * pattern->groups;
+        TEST_CHECK(again == BK_MATCH_NONE || memcmp(found, places, bytes) == 0);
+    }
+}
+
 int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size_bytes) {
     static workshop *self = NULL;
     if (self == NULL) self = workshop_open();
@@ -59,6 +85,7 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size_bytes) {
         self->room_small.steps_left = STEPS;
         const bk_match_result alone = bk_pattern_match(
             &pattern, &self->room_small, &rest, rests[0]);
+        if (alone != BK_MATCH_GAVE_UP) reach_check(self, &pattern, &rest, alone, rests[0]);
         rest.is_rest = true;
         self->room.steps_left = STEPS;
         const bk_match_result next = bk_pattern_match(&pattern, &self->room, &rest, rests[1]);

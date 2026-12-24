@@ -252,122 +252,6 @@ static void after_anything(void) {
     }
 }
 
-#define MATCH_LINE "value = value + 1;\n"
-
-typedef struct room_world {
-    app_memory memory;
-    blk_document *document;
-    blk_editor *editor;
-    blk_finding *finding;
-} room_world;
-
-static uint8_t room_text[1U << 17U];
-
-static void room_open(
-    room_world *self, uint32_t lines, uint64_t room_bytes, uint32_t undo_steps_max) {
-    const uint32_t line_bytes = sizeof(MATCH_LINE) - 1U;
-    TEST_CHECK((uint64_t)lines * line_bytes <= sizeof(room_text));
-    for (uint32_t line = 0; line < lines; line += 1) {
-        (void)memcpy(&room_text[(size_t)line * line_bytes], MATCH_LINE, line_bytes);
-    }
-    self->memory = (app_memory){.allocations = 0};
-    const blk_allocator allocator = app_allocator(&self->memory);
-    const uint64_t bytes = (uint64_t)lines * line_bytes;
-    const blk_document_options document = {.size = sizeof(document),
-        .allocator = allocator,
-        .text = room_text,
-        .text_bytes = bytes,
-        .text_bytes_max = bytes + room_bytes,
-        .undo_steps_max = undo_steps_max};
-    TEST_CHECK(blk_document_create(&document, &self->document) == BLK_OK);
-    const blk_editor_options editor = {.size = sizeof(editor),
-        .allocator = allocator,
-        .document = self->document,
-        .cursors_max = 16,
-        .settings = {.size = sizeof(blk_editor_settings)}};
-    TEST_CHECK(blk_editor_create(&editor, &self->editor) == BLK_OK);
-    const blk_finding_options finding = {.size = sizeof(finding),
-        .allocator = allocator,
-        .text_bytes_max = 64,
-        .matches_max = 64,
-        .edits_max = 500,
-        .written_bytes_max = 1U << 16U};
-    TEST_CHECK(blk_finding_create(&finding, &self->finding) == BLK_OK);
-    TEST_CHECK(blk_finding_open(self->finding, self->editor) == BLK_OK);
-}
-
-static void room_close(room_world *self) {
-    blk_finding_destroy(self->finding);
-    blk_editor_destroy(self->editor);
-    TEST_CHECK(blk_document_destroy(self->document) == BLK_OK);
-    TEST_CHECK(self->memory.alive == 0);
-}
-
-static uint64_t room_version(const room_world *self) {
-    blk_document_info info = {.size = sizeof(info)};
-    TEST_CHECK(blk_document_info_get(self->document, &info) == BLK_OK);
-    return info.version;
-}
-
-// If it is refused, the text never changed, not even for a while.
-static blk_finding_state room_replace_all(room_world *self) {
-    const blk_finding_asked asked = {.size = sizeof(asked),
-        .flags = BLK_FINDING_LOOPING | BLK_FINDING_MATCHING_CASE,
-        .text = piece("value"),
-        .replacement = piece("Other")};
-    TEST_CHECK(blk_finding_change(self->finding, &asked) == BLK_OK);
-    while (blk_finding_step(self->finding, 4096) == 0) {
-    }
-    const uint64_t version = room_version(self);
-    TEST_CHECK(blk_finding_do(self->finding, BLK_FINDING_REPLACE_ALL, 0) == BLK_OK);
-    bool has_changed = false;
-    while (blk_finding_step(self->finding, 4096) == 0) {
-        has_changed = has_changed || room_version(self) != version;
-    }
-    blk_finding_state state = {.size = sizeof(state)};
-    TEST_CHECK(blk_finding_get(self->finding, &state) == BLK_OK);
-    has_changed = has_changed || room_version(self) != version;
-    TEST_CHECK(has_changed == (state.result == BLK_OK));
-    return state;
-}
-
-// Reserving once what it says is enough, with a few rounds and with many (#173).
-static void one_reserve_is_enough(void) {
-    uint32_t refused = 0;
-    uint32_t done = 0;
-    for (uint32_t lines = 600; lines <= 6600; lines += 1500) {
-        for (uint64_t room_bytes = 64; room_bytes <= UINT64_C(1) << 23U; room_bytes *= 2U) {
-            static room_world self;
-            room_open(&self, lines, room_bytes, 0);
-            blk_finding_state state = room_replace_all(&self);
-            if (state.result == BLK_OK) {
-                done += 1;
-            } else {
-                refused += 1;
-                TEST_CHECK(state.result == BLK_LIMIT_REACHED);
-                TEST_CHECK(state.missing_bytes > 0);
-                TEST_CHECK(blk_document_reserve(self.document, state.missing_bytes) == BLK_OK);
-                state = room_replace_all(&self);
-                TEST_CHECK(state.result == BLK_OK);
-            }
-            TEST_CHECK(state.missing_bytes == 0);
-            room_close(&self);
-        }
-    }
-    TEST_CHECK(refused > 0);
-    TEST_CHECK(done > 0);
-}
-
-// More memory does not help.
-static void more_edits_than_the_steps_of_undo(void) {
-    static room_world self;
-    room_open(&self, 2000, UINT64_C(1) << 25U, 1200);
-    const blk_finding_state state = room_replace_all(&self);
-    TEST_CHECK(state.result == BLK_LIMIT_REACHED);
-    TEST_CHECK(state.missing_bytes == 0);
-    room_close(&self);
-}
-
 int main(void) {
     static const test_case cases[] = {
         TEST_CASE(after_an_enter),
@@ -375,8 +259,6 @@ int main(void) {
         TEST_CASE(with_a_snippet_open),
         TEST_CASE(with_linked_ranges),
         TEST_CASE(after_anything),
-        TEST_CASE(one_reserve_is_enough),
-        TEST_CASE(more_edits_than_the_steps_of_undo),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

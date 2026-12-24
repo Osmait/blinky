@@ -164,6 +164,28 @@ static void a_letter_inserted_has_its_kind(void) {
     world_close(&self);
 }
 
+// A quote with thousands of cursors asks for each of them, in the order that they have. Starting
+// again from the start of the line each time would take minutes here.
+static void a_letter_inserted_at_each_place_of_a_long_line(void) {
+    static char text[9001];
+    for (uint32_t at = 0; at + 9U <= sizeof(text); at += 9) memcpy(&text[at], "1, 'a b',", 9);
+    text[sizeof(text) - 1U] = '\0';
+    world self;
+    world_open(&self, text, 64);
+    for (uint32_t turn = 0; turn < 2; turn += 1) {
+        for (uint32_t step = 0; step + 1U < sizeof(text); step += 1) {
+            const uint32_t column = turn == 0 ? step : (uint32_t)sizeof(text) - 2U - step;
+            uint32_t kind = BK_CODE_PLAIN;
+            uint32_t steps = 1;
+            const bk_tokens_need need = {.line = 0, .column = column, .letter = 'x'};
+            TEST_CHECK(bk_colours_inserting(&self.colours, &need, &steps, &kind));
+            const uint32_t place = column % 9U;
+            TEST_CHECK(kind == (place > 3 && place < 8 ? BK_CODE_STRING : BK_CODE_PLAIN));
+        }
+    }
+    world_close(&self);
+}
+
 // A command colours the lines up to the one that it reads, as many as it may. An edit that leaves
 // the state after its line as it was keeps the lines after it right; one that opens a comment does
 // not.
@@ -490,6 +512,7 @@ int main(void) {
     static const test_case cases[] = {
         TEST_CASE(tokens_have_their_kind),
         TEST_CASE(a_letter_inserted_has_its_kind),
+        TEST_CASE(a_letter_inserted_at_each_place_of_a_long_line),
         TEST_CASE(an_edit_keeps_what_it_does_not_change),
         TEST_CASE(only_what_changed_is_read_again),
         TEST_CASE(a_line_is_read_once),

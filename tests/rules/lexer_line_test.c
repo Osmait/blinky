@@ -90,6 +90,7 @@ static void record_check(const json *record, bool is_forgetful) {
         }
         TEST_CHECK(colours.outcome == BK_LINE_GOOD || colours.outcome == BK_LINE_WRONG);
         line_check(record, answer, &colours);
+        if (!is_forgetful) colours_columns_check(&lexer, state, &where, &colours);
         state = colours.state;
         line = record->nodes[line].next;
         answer = record->nodes[answer].next;

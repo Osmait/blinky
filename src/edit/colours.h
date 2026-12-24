@@ -9,6 +9,7 @@
 #include "edit/tokens.h"
 #include "rules/language.h"
 #include "rules/lexer.h"
+#include "rules/lexer_line.h"
 #include "text/document.h"
 
 #include <stdbool.h>
@@ -58,6 +59,11 @@ struct bk_colours {
     uint32_t seen_count;
     uint64_t seen_version;
     uint64_t seen_epoch;
+    // The same for `bk_colours_inserting`: how to go on from the middle of a line.
+    bk_lexer_places places;
+    uint32_t places_line;
+    uint64_t places_version;
+    uint64_t places_epoch;
 };
 
 /// Over an arena that measures it only counts. The languages have to live longer.

@@ -45,6 +45,9 @@ typedef struct bk_pattern_room {
     uint64_t run_shift;
     bk_pattern_known known[BK_PATTERN_KNOWN_MAX];
     bool has_known;
+    // The last letter that the last match looked at, or the end of the text if it looked whether it
+    // was there: what comes after that letter does not change the answer.
+    uint32_t reach;
     // The marks of a pattern that did not match in the rest of a text, for its next start there.
     const bk_pattern_op *kept; // Of that pattern. NULL for none.
     uint32_t kept_size;

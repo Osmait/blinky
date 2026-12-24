@@ -371,6 +371,14 @@ static void way_undo(matcher *self, const bk_pattern_way *way) {
     }
 }
 
+// A place that it looked at. It only goes forward from one way back to the next one, so nobody else
+// but them, and who looks further than where it is, has to say it.
+static inline void reach_note(matcher *self, uint32_t at) {
+    BK_ASSERT(at <= self->size);
+    BK_ASSERT(self->room != NULL);
+    if (at > self->room->reach) self->room->reach = at;
+}
+
 // Steps. Each one says whether it goes on --------------------------------------------------------
 
 static inline bool step_byte(matcher *self, const bk_pattern_op *op) {
@@ -465,6 +473,7 @@ static inline bool step_run(matcher *self, const bk_pattern_op *op) {
         count += 1;
         if (count == least) least_at = at;
     }
+    reach_note(self, at);
     self->steps += (count - count_before) >> self->room->run_shift;
     if (self->is_in_turn) {
         self->turn_at = at;
@@ -684,6 +693,7 @@ static bool step_group(matcher *self, const bk_pattern_op *op) {
     BK_ASSERT(end <= self->size);
     const uint32_t size = end - start;
     self->steps += size / 8U;
+    reach_note(self, self->size);
     if (op->to != 0) {
         return step_group_folded(self, start, end, op->is_back);
     }
@@ -710,6 +720,7 @@ static bool step_loop(matcher *self, const bk_pattern_op *op) {
 static bool step_look(matcher *self, const bk_pattern_op *op) {
     BK_ASSERT(op->kind == BK_OP_LOOK || op->kind == BK_OP_LOOK_NOT);
     BK_ASSERT(op->to > self->op);
+    reach_note(self, self->at);
     const uint32_t outer = self->look;
     self->look = self->ways_count;
     self->op += 1;
@@ -724,6 +735,7 @@ static bool step_look_end(matcher *self) {
     const bk_pattern_op *op = &self->pattern->ops[start.op & OP_MASK];
     BK_ASSERT(start.op >> WAY_SHIFT == WAY_LOOK);
     uint32_t kept = self->look;
+    reach_note(self, self->at);
     self->steps += (self->ways_count - kept) / 8U;
     if (op->kind == BK_OP_LOOK_NOT) {
         for (uint32_t index = self->ways_count; index > self->look + 1U; index -= 1) {
@@ -791,6 +803,7 @@ static bool back_run(matcher *self, bk_pattern_way *way) {
 // Goes to the last way that was left open. False if there is none, or if it has no steps left and
 // there still are some.
 static bool step_back(matcher *self) {
+    reach_note(self, self->at);
     while (self->ways_count > 0 && self->steps < self->steps_max) {
         bk_pattern_way *way = &self->room->ways[self->ways_count - 1U];
         const uint32_t kind = way->op >> WAY_SHIFT;
@@ -885,6 +898,7 @@ static bk_match_result matcher_try(matcher *self) {
     }
     BK_ASSERT(self->look == BK_PLACE_NONE);
     BK_ASSERT(self->op + 1U == self->pattern->ops_count);
+    reach_note(self, self->at);
     self->places[0] = self->start;
     self->places[1] = self->at;
     return BK_MATCH_FOUND;
@@ -1059,6 +1073,8 @@ void bk_pattern_run_open(bk_pattern_run *run, const bk_pattern *pattern, bk_patt
         .can_mark = !pattern->has_references && pattern->loops == 0,
     };
     marks_forget(run);
+    // Who looks for where it starts may go over all of it.
+    room->reach = text->is_anchored ? text->from : text->size_bytes;
 }
 
 void bk_pattern_run_again(bk_pattern_run *run, uint32_t from) {
@@ -1169,6 +1185,7 @@ bk_match_result bk_pattern_match(const bk_pattern *pattern, bk_pattern_room *roo
     const bool leaves = run.steps >= STEPS_SLOW || run.has_tried || run.is_marking;
     if (text->is_rest && leaves) run_rest_close(&run, result);
     BK_ASSERT(result <= BK_MATCH_MORE);
+    BK_ASSERT(room->reach <= text->size_bytes);
     room->steps_left -= run.steps < room->steps_left ? run.steps : room->steps_left;
     return result == BK_MATCH_MORE ? BK_MATCH_GAVE_UP : result;
 }

@@ -102,6 +102,10 @@ A command needs one of two things:
 | The tokens of a line as it is now | `shouldAutoClose`: the token of the letter before the place where a pair opens. The pairs of brackets, for a pair that closes and for a bracket typed that changes the indentation: each line from the start of the text up to where the answer is known. Comments: the language at the start of each selection. The rules of indentation and of Enter: each line that they read and has a bracket, as below. And the line of the cursor, as `isCheapToTokenize`, when Enter, a letter that indents, or an electric bracket would do something else than on a line that is not cheap |
 | The kind of code of a letter inserted at a column, as `getTokenTypeIfInsertingCharacter` | Whether a quote ends a string: a neutral letter of the pair goes there |
 
+The second one is asked by each cursor, and all of them may be in one line. So `bk_colours` keeps 64 places of the last line
+that was asked for, in 1.5 KiB: each one is between two tokens, and says how far somebody looked to get there. What comes
+after that does not change it, so another letter further on goes on from there. `docs/budgets/monarch.md` says it.
+
 A pair with no `notIn` closes in every kind of code, so it asks for nothing. A line that a source does not colour is one
 plain token whose brackets are brackets, as the default tokens of Monaco.
 

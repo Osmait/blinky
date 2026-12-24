@@ -34,3 +34,31 @@ typedef struct bk_line_colours {
 /// `colours` has the room for the tokens, and gets the rest. An empty line may have none.
 void bk_lexer_colour(bk_lexer *lexer, uint32_t language, uint32_t state, const bk_line_text *line,
     bk_line_colours *colours);
+
+#define BK_LEXER_PLACES 64U
+
+/// Between two tokens of a line, where one can go on.
+typedef struct bk_lexer_place {
+    uint32_t at; // Zero for none.
+    uint32_t stack;
+    uint32_t type;  // Of the token before it.
+    uint32_t reach; // The last byte that somebody looked at to get here.
+    uint64_t steps_left;
+} bk_lexer_place;
+
+/// Places of one line, each one the last known in its part of it. They are of no use after the
+/// lexer forgets states.
+typedef struct bk_lexer_places {
+    bk_lexer_place items[BK_LEXER_PLACES];
+    uint32_t part_bytes;
+} bk_lexer_places;
+
+/// For another line, of so many bytes. There are no places.
+void bk_lexer_places_open(bk_lexer_places *places, uint32_t size_bytes);
+
+/// The type of the token that has a column, as with `bk_lexer_colour`, but what comes after that
+/// token is not read, and may not be good. `places` are of a line with the same bytes before the
+/// column: with them it does not start again from the start of the line. If the outcome is not
+/// good, it has no colour.
+bk_line_outcome bk_lexer_type_at(bk_lexer *lexer, uint32_t state, const bk_line_text *line,
+    uint32_t column, bk_lexer_places *places, uint32_t *type);

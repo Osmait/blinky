@@ -11,6 +11,7 @@
 #include "rules/language.h"
 #include "rules/lexer.h"
 #include "rules/lexer_line.h"
+#include "rules/names.h"
 #include "text/blocks.h"
 #include "text/change.h"
 #include "text/document.h"
@@ -42,6 +43,7 @@ bk_colours bk_colours_create(
         .raw = bk_arena_take(arena, tokens_max * sizeof(blk_token), alignof(blk_token)),
         .tokens = bk_arena_take(arena, tokens_max * sizeof(bk_token), alignof(bk_token)),
         .seen_line = BK_INDEX_NONE,
+        .places_line = BK_INDEX_NONE,
     };
     return colours;
 }
@@ -81,6 +83,7 @@ void bk_colours_open(bk_colours *colours, const bk_document *document, uint32_t 
     colours->room_wait = 0;
     colours->epoch += 1; // Also without a language: what was seen had other colours.
     colours->seen_line = BK_INDEX_NONE;
+    colours->places_line = BK_INDEX_NONE;
     if (language == BK_INDEX_NONE) return;
     const uint32_t start = bk_lexer_start(&colours->lexer, language);
     BK_ASSERT(start != BK_LEXER_NONE); // A lexer that was cleared has room for it.
@@ -428,6 +431,39 @@ bool bk_colours_show(
     return true;
 }
 
+static void colours_places(bk_colours *colours, uint32_t line, uint32_t size) {
+    BK_ASSERT(line < colours->known);
+    BK_ASSERT(colours->version == colours->document->version);
+    const bool is_same = colours->places_line == line &&
+                         colours->places_version == colours->version &&
+                         colours->places_epoch == colours->epoch;
+    if (is_same) return;
+    bk_lexer_places_open(&colours->places, size);
+    colours->places_line = line;
+    colours->places_version = colours->version;
+    colours->places_epoch = colours->epoch;
+}
+
+// The type of the letter inserted at the column of `need`. `BK_NAME_NONE` if it has no colour.
+static uint32_t colours_type_at(
+    bk_colours *colours, const bk_tokens_need *need, const bk_line_text *text, uint32_t size) {
+    bk_lexer *lexer = &colours->lexer;
+    const uint32_t state = colours->states[need->line];
+    uint32_t type = BK_NAME_NONE;
+    BK_ASSERT(need->column <= size);
+    colours_places(colours, need->line, size);
+    const bk_line_outcome outcome = bk_lexer_type_at(
+        lexer, state, text, need->column, &colours->places, &type);
+    if (colours->room_wait > 0) {
+        colours->room_wait -= 1;
+    } else if (outcome == BK_LINE_FULL) {
+        colours_room(colours);
+        colours_places(colours, need->line, size);
+        (void)bk_lexer_type_at(lexer, state, text, need->column, &colours->places, &type);
+    }
+    return type;
+}
+
 bool bk_colours_inserting(
     bk_colours *colours, const bk_tokens_need *need, uint32_t *lines, uint32_t *kind) {
     BK_ASSERT(need->letter != 0);
@@ -455,13 +491,8 @@ bool bk_colours_inserting(
     BK_ASSERT(after == rest);
     const bk_line_text text = {
         .text = line, .size_bytes = (uint32_t)(end - start) + letter, .has_newline = true};
-    const bk_line_colours made = colours_text(colours, colours->states[need->line], text);
     // The tokens of the line without the letter stay for the next cursor.
-    if (made.tokens_count == 0) return true;
-    uint32_t token = 0;
-    while (token + 1U < made.tokens_count && colours->raw[token + 1U].start <= need->column) {
-        token += 1;
-    }
-    *kind = bk_code_kind_of(bk_lexer_name(&colours->lexer, colours->raw[token].type));
+    const uint32_t type = colours_type_at(colours, need, &text, end - start);
+    if (type != BK_NAME_NONE) *kind = bk_code_kind_of(bk_lexer_name(&colours->lexer, type));
     return true;
 }
