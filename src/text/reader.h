@@ -31,6 +31,9 @@ typedef struct bk_line_bytes {
 /// The place after the last letter.
 bk_tree_sums bk_reader_end(const bk_reader *reader);
 
+/// One of the sums of `bk_reader_end`, with a fourth of the work.
+uint32_t bk_reader_sum(const bk_reader *reader, uint32_t sum);
+
 /// What follows a byte, up to where its piece ends.
 bk_chunk bk_reader_chunk_after(const bk_reader *reader, bk_byte place);
 
@@ -38,10 +41,13 @@ bk_chunk bk_reader_chunk_after(const bk_reader *reader, bk_byte place);
 /// with another one, or with nothing yet, it is all zeros.
 typedef struct bk_reader_near {
     bk_chunk chunk;
+    const bk_tree_node *leaf; // The one that has the piece, as its item `at`.
     uint32_t start;
+    uint32_t at;
 } bk_reader_near;
 
-/// As `bk_reader_chunk_after`, and it only looks for the piece if it is another one.
+/// As `bk_reader_chunk_after`, and it only looks for the piece if it is another one, and not the
+/// next one either.
 bk_chunk bk_reader_chunk_near(const bk_reader *reader, bk_byte place, bk_reader_near *near);
 
 /// What there is before a byte, from where its piece starts.
@@ -50,6 +56,9 @@ bk_chunk bk_reader_chunk_before(const bk_reader *reader, bk_byte place);
 /// Whether a number that comes from outside is a byte of the text, or its end, and not inside a
 /// letter.
 bool bk_reader_is_place(const bk_reader *reader, uint64_t byte);
+
+/// The same, for who asks about places that are close.
+bool bk_reader_is_place_near(const bk_reader *reader, uint64_t byte, bk_reader_near *near);
 
 /// The place of a byte for which `bk_reader_is_place` is true.
 bk_tree_sums bk_reader_place(const bk_reader *reader, bk_byte place);
@@ -63,5 +72,23 @@ bk_line_bytes bk_reader_line(const bk_reader *reader, bk_line line);
 /// The same for the line after one that is there, which costs less still.
 bk_line_bytes bk_reader_line_next(const bk_reader *reader, bk_line line, bk_line_bytes before);
 
+/// The last line that somebody asked for. A command that changes every line asks many things of
+/// each one, and to find it goes down the tree. It is of one reader, and with nothing yet it is all
+/// zeros.
+typedef struct bk_reader_seen {
+    bk_reader_near near;  // Where the line starts, or something that was read of it.
+    bk_reader_near ahead; // Where its end was found.
+    bk_line_bytes bytes;
+    uint32_t line;
+    bool has_line;
+} bk_reader_seen;
+
+/// As `bk_reader_line`, and it costs little for the same line and for the next one.
+bk_line_bytes bk_reader_line_seen(const bk_reader *reader, bk_line line, bk_reader_seen *seen);
+
 /// Copies from a byte as much as fits, and answers how much. It may cut the last letter.
 uint64_t bk_reader_copy(const bk_reader *reader, bk_byte place, uint8_t *to, uint64_t to_bytes);
+
+/// The same, for who already has a piece close to that place.
+uint64_t bk_reader_copy_near(
+    const bk_reader *reader, bk_byte place, uint8_t *to, uint64_t to_bytes, bk_reader_near *near);

@@ -40,22 +40,17 @@ bool bk_moves_is_line(const bk_moves *moves, bk_line line) {
 }
 
 static bk_line_bytes moves_line(const bk_moves *moves, bk_line line) {
-    bk_moves_seen *seen = moves->seen;
     BK_ASSERT(moves->rows == NULL);
-    if (seen != NULL && seen->has_line && seen->line == line.at) return seen->bytes;
-    const bk_line_bytes bytes = bk_reader_line(moves->reader, line);
-    BK_ASSERT(bytes.start <= bytes.end);
-    if (seen != NULL) {
-        *seen = (bk_moves_seen){.bytes = bytes, .line = line.at, .has_line = true};
-    }
-    return bytes;
+    BK_ASSERT(moves->reader != NULL);
+    if (moves->seen == NULL) return bk_reader_line(moves->reader, line);
+    return bk_reader_line_seen(moves->reader, line, moves->seen);
 }
 
 uint32_t bk_moves_base(const bk_moves *moves, bk_line line) {
     BK_ASSERT(moves->reader != NULL);
     if (moves->rows != NULL) return 0;
-    BK_ASSERT(line.at < bk_line_count(moves->reader));
     if (moves->seen != NULL) return moves_line(moves, line).start;
+    BK_ASSERT(line.at < bk_line_count(moves->reader));
     return bk_line_start(moves->reader, line).of[BK_SUM_BYTES];
 }
 
@@ -89,11 +84,18 @@ bk_letters bk_moves_letters(const bk_moves *moves, bk_spot spot) {
         return bk_letters_open_text(&moves->rows->text, spot.line.at, (bk_byte){column});
     }
     BK_ASSERT(spot.column <= bk_moves_line_bytes(moves, spot.line));
-    return bk_letters_open(moves->reader, (bk_byte){bk_moves_base(moves, spot.line) + spot.column});
+    const bk_byte place = {bk_moves_base(moves, spot.line) + spot.column};
+    if (moves->seen == NULL) return bk_letters_open(moves->reader, place);
+    return bk_letters_open_near(moves->reader, place, &moves->seen->near);
 }
 
 uint32_t bk_moves_visible(const bk_moves *moves, bk_spot spot) {
     BK_ASSERT(moves->tab_size > 0);
+    if (moves->rows == NULL && moves->seen != NULL) {
+        const bk_line_bytes bytes = bk_reader_line_seen(moves->reader, spot.line, moves->seen);
+        return bk_columns_visible_in(
+            moves->reader, bytes, spot.column, moves->tab_size, &moves->seen->near);
+    }
     if (moves->rows == NULL) {
         return bk_columns_visible(moves->reader, spot.line, spot.column, moves->tab_size);
     }

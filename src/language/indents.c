@@ -255,49 +255,42 @@ static void indents_cut(bk_indents *indents, uint32_t line) {
 
 // Reading ----------------------------------------------------------------------------------------
 
-// Goes over the lines of a text, one after another.
+// Goes over the lines of a text, one after another. The piece that is near has where the line
+// starts, unless that is the end of the text.
 typedef struct lines_walk {
     const bk_reader *reader;
-    uint32_t line;
-    bk_line_bytes bytes;
-    bk_chunk chunk; // It has where the line starts, unless that is the end of the text.
-    uint32_t chunk_start;
+    bk_reader_seen seen;
 } lines_walk;
-
-static void lines_walk_load(lines_walk *walk) {
-    BK_ASSERT(walk->bytes.start <= walk->bytes.end);
-    walk->chunk_start = walk->bytes.start;
-    walk->chunk = bk_reader_chunk_after(walk->reader, (bk_byte){walk->bytes.start});
-}
 
 static lines_walk lines_walk_open(const bk_reader *reader, uint32_t line) {
     BK_ASSERT(reader != NULL);
     BK_ASSERT(line < bk_line_count(reader));
-    lines_walk walk = {
-        .reader = reader, .line = line, .bytes = bk_reader_line(reader, (bk_line){line})};
-    lines_walk_load(&walk);
+    lines_walk walk = {.reader = reader, .seen = {.has_line = false}};
+    (void)bk_reader_line_seen(reader, (bk_line){line}, &walk.seen);
     return walk;
 }
 
 // The next line, which has to exist.
 static void lines_walk_next(lines_walk *walk) {
-    const uint32_t start = walk->bytes.end + 1U;
-    const uint32_t chunk_end = walk->chunk_start + walk->chunk.size_bytes;
-    BK_ASSERT(start > walk->bytes.start);
-    walk->line += 1;
+    bk_reader_seen *seen = &walk->seen;
+    const uint32_t start = seen->bytes.end + 1U;
+    const uint32_t chunk_end = seen->near.start + seen->near.chunk.size_bytes;
+    BK_ASSERT(start > seen->bytes.start);
     if (start < chunk_end) {
         const uint32_t rest = chunk_end - start;
         const uint32_t near = rest < NEAR_BYTES ? rest : NEAR_BYTES;
-        const uint8_t *text = &walk->chunk.text[start - walk->chunk_start];
+        const uint8_t *text = &seen->near.chunk.text[start - seen->near.start];
         const uint32_t size = (uint32_t)bk_utf8_find_byte(text, near, '\n');
         if (size < near) {
-            walk->bytes = (bk_line_bytes){.start = start, .end = start + size};
+            seen->bytes = (bk_line_bytes){.start = start, .end = start + size};
+            seen->line += 1;
             return;
         }
     }
-    walk->bytes = bk_reader_line_next(walk->reader, (bk_line){walk->line}, walk->bytes);
-    BK_ASSERT(walk->bytes.start == start);
-    if (start >= chunk_end) lines_walk_load(walk);
+    // The lines that were found just above did not look for their end.
+    if (seen->ahead.start < seen->near.start) seen->ahead = seen->near;
+    (void)bk_reader_line_seen(walk->reader, (bk_line){seen->line + 1U}, seen);
+    BK_ASSERT(seen->bytes.start == start);
 }
 
 // Most marks start with `^`, and then the rest of the line has nothing to say.
@@ -341,17 +334,20 @@ static bk_head_kind line_kind(bk_indents *indents, bk_name line) {
 }
 
 static uint16_t line_head(bk_indents *indents, const lines_walk *walk) {
-    const uint32_t size = walk->bytes.end - walk->bytes.start;
+    const bk_line_bytes bytes = walk->seen.bytes;
+    const bk_reader_near *near = &walk->seen.near;
+    const uint32_t size = bytes.end - bytes.start;
     const uint32_t room = indents->line_bytes_max;
     const uint8_t *text = indents->line;
     BK_ASSERT(room >= BK_HEAD_BLANKS_MAX);
     if (size == 0) return (uint16_t)((uint32_t)BK_HEAD_BLANK << KIND_SHIFT);
-    if (walk->bytes.end <= walk->chunk_start + walk->chunk.size_bytes) {
-        text = &walk->chunk.text[walk->bytes.start - walk->chunk_start];
+    if (bytes.end <= near->start + near->chunk.size_bytes) {
+        text = &near->chunk.text[bytes.start - near->start];
     } else {
         // Of a longer one, only the blanks are looked at.
         const uint32_t part = size <= room ? size : BK_HEAD_BLANKS_MAX;
-        (void)bk_reader_copy(walk->reader, (bk_byte){walk->bytes.start}, indents->line, part);
+        bk_reader_near from = *near;
+        (void)bk_reader_copy_near(walk->reader, (bk_byte){bytes.start}, indents->line, part, &from);
     }
     const uint32_t tab = indents->rules.tab_size;
     const uint32_t blanks_max = size < BK_HEAD_BLANKS_MAX ? size : BK_HEAD_BLANKS_MAX;
@@ -383,7 +379,7 @@ static uint32_t indents_read(
     for (uint32_t at = 0; at < lines; at += 1) {
         if (at > 0) lines_walk_next(&walk);
         indents->fresh[(2U * PAGE) + at] = line_head(indents, &walk);
-        const uint32_t size = walk.bytes.end - walk.bytes.start;
+        const uint32_t size = walk.seen.bytes.end - walk.seen.bytes.start;
         bytes += size < indents->line_bytes_max ? size : indents->line_bytes_max;
         if (bytes >= STEP_BYTES) return at + 1U;
     }

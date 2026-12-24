@@ -69,6 +69,7 @@ void bk_executor_start(bk_executor *executor) {
     executor->commands_count = 0;
     executor->text_used = 0;
     executor->is_over = false;
+    executor->seen = (bk_reader_seen){.has_line = false};
 }
 
 void bk_executor_command(bk_executor *executor, bk_selection before, bk_after after) {
@@ -183,13 +184,18 @@ static void executor_add(bk_executor *executor, const bk_reader *reader, bk_sele
     }
     bk_command *command = &executor->commands[executor->commands_count - 1U];
     BK_ASSERT(command->first + command->count == executor->operations_count);
+    // Most of them are in one line, and in the next one of the last that was added.
+    const uint64_t start =
+        (uint64_t)bk_reader_line_seen(reader, first.line, &executor->seen).start + first.column;
+    const uint64_t end = (uint64_t)bk_reader_line_seen(reader, last.line, &executor->seen).start +
+                         last.column;
     executor->operations[executor->operations_count] = (bk_operation){
-        .start = bk_spot_byte(reader, first),
-        .end = bk_spot_byte(reader, last),
+        .start = start,
+        .end = end,
         .first = first,
         .last = last,
-        .raw_start = (2U * bk_spot_byte(reader, first)) + 1U,
-        .raw_end = (2U * bk_spot_byte(reader, last)) + 1U,
+        .raw_start = (2U * start) + 1U,
+        .raw_end = (2U * end) + 1U,
         .text = text,
         .text_bytes = text_bytes,
         .command = executor->commands_count - 1U,
@@ -425,6 +431,7 @@ static void executor_new_places(
     BK_ASSERT(count > 0);
     BK_ASSERT(count <= executor->operations_count);
     const bk_reader reader = bk_document_reader(document);
+    bk_spots_walk walk = {.byte = 0};
     int64_t moved = 0;
     for (uint32_t position = 0; position < count; position += 1) {
         bk_operation *operation = &executor->operations[executor->order[position]];
@@ -432,8 +439,8 @@ static void executor_new_places(
         const bk_source source = bk_source_open(operation->text, operation->text_bytes);
         const uint64_t written = bk_source_count(&source);
         const uint64_t start = (uint64_t)((int64_t)operation->start + moved);
-        operation->new_start = bk_spot_at(&reader, start);
-        operation->new_end = bk_spot_at(&reader, start + written);
+        operation->new_start = bk_spot_next(&reader, start, &walk);
+        operation->new_end = bk_spot_next(&reader, start + written, &walk);
         moved += (int64_t)written - (int64_t)(operation->end - operation->start);
     }
 }

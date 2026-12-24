@@ -143,13 +143,13 @@ typedef struct columns_plain {
     uint8_t last;
 } columns_plain;
 
-static columns_plain columns_plain_of(
-    const bk_reader *reader, uint32_t start, uint32_t end, uint32_t tab_size) {
+static columns_plain columns_plain_of(const bk_reader *reader, uint32_t start, uint32_t end,
+    uint32_t tab_size, bk_reader_near *near) {
     BK_ASSERT(start <= end);
     BK_ASSERT(tab_size > 0);
     columns_plain plain = {.end = start, .visible = 0, .last = 0};
     while (plain.end < end) {
-        const bk_chunk chunk = bk_reader_chunk_after(reader, (bk_byte){plain.end});
+        const bk_chunk chunk = bk_reader_chunk_near(reader, (bk_byte){plain.end}, near);
         BK_ASSERT(chunk.size_bytes > 0);
         const uint32_t left = end - plain.end;
         const uint32_t size = left < chunk.size_bytes ? left : chunk.size_bytes;
@@ -166,19 +166,27 @@ static columns_plain columns_plain_of(
     return plain;
 }
 
+uint32_t bk_columns_visible_in(const bk_reader *reader, bk_line_bytes line, uint32_t column,
+    uint32_t tab_size, bk_reader_near *near) {
+    BK_ASSERT(tab_size > 0);
+    BK_ASSERT(line.start <= line.end);
+    const uint32_t bytes = line.end - line.start;
+    const uint32_t end = line.start + (column < bytes ? column : bytes);
+    const columns_plain plain = columns_plain_of(reader, line.start, end, tab_size, near);
+    if (plain.end == end) return plain.visible;
+    bk_grapheme state = {.has_last = false};
+    if (plain.end > line.start) (void)bk_grapheme_next(&state, plain.last);
+    const bk_letters letters = bk_letters_open(reader, (bk_byte){plain.end});
+    return columns_go(letters, end, state, plain.visible, tab_size);
+}
+
 uint32_t bk_columns_visible(
     const bk_reader *reader, bk_line line, uint32_t column, uint32_t tab_size) {
     BK_ASSERT(tab_size > 0);
     BK_ASSERT(line.at < bk_line_count(reader));
-    const columns_line bounds = columns_line_of(reader, line);
-    const uint32_t bytes = bounds.end - bounds.start;
-    const uint32_t end = bounds.start + (column < bytes ? column : bytes);
-    const columns_plain plain = columns_plain_of(reader, bounds.start, end, tab_size);
-    if (plain.end == end) return plain.visible;
-    bk_grapheme state = {.has_last = false};
-    if (plain.end > bounds.start) (void)bk_grapheme_next(&state, plain.last);
-    const bk_letters letters = bk_letters_open(reader, (bk_byte){plain.end});
-    return columns_go(letters, end, state, plain.visible, tab_size);
+    bk_reader_near near = {.start = 0};
+    // One search in the tree, and not one for each end.
+    return bk_columns_visible_in(reader, bk_reader_line(reader, line), column, tab_size, &near);
 }
 
 uint32_t bk_columns_find_at(

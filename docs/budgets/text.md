@@ -13,6 +13,14 @@ Plan: steps 5 and 6 of section 12, D2, D3, D16, D19, D22, and ADR 0004.
 - **Records** are the undo: where each edit was, how much it wrote, and what it took out. They point to the text and
   never copy it.
 
+## Going on from a place
+
+A search goes from the root to a piece, some hundreds of instructions, and a command over 20,000 lines asked for each line
+five times or more. Who goes over a text keeps a `bk_reader_near`, 32 bytes with the last piece and its leaf, and the piece
+after it needs no search. `bk_reader_seen`, 80 bytes, has two of them and the last line, so asking for the same line or for
+the next one only reads the text up to its end. They are of who reads, on its stack or in the executor, and never of the
+reader, which threads share. Nobody keeps one after the text changes.
+
 ## Memory
 
 For a limit of `T` bytes, which the text and its undo share:

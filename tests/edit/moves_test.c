@@ -179,7 +179,7 @@ static void a_line_that_is_remembered(void) {
     app_memory memory = {.allocations = 0};
     bk_document *document = app_document(&memory, "uno\n\n  dos\n\ttres \ncuatro", 4096);
     const bk_reader reader = bk_document_reader(document);
-    bk_moves_seen seen = {.has_line = false};
+    bk_reader_seen seen = {.has_line = false};
     const bk_moves plain = {.reader = &reader, .tab_size = 4};
     const bk_moves moves = {.reader = &reader, .tab_size = 4, .seen = &seen};
     static const uint32_t lines[] = {0, 0, 4, 2, 2, 1, 3, 3, 0, 4};

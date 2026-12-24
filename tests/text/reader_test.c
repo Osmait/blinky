@@ -89,6 +89,52 @@ static void misuse_stops_the_program(void) {
     TEST_CHECK_ASSERTS(place_inside_a_letter, "bk_utf8_is_tail");
 }
 
+// From one line to another, mostly the same or the next one, over pieces of any size.
+static void a_line_seen_is_the_same_line(void) {
+    app_memory memory = {.allocations = 0};
+    bk_document *document = app_document(&memory, "", 1U << 20U);
+    test_random random = {.state = 5};
+    static const char *const texts[] = {
+        "\n", "ab", "\xC3\xB1", "a\nb\n", "\n\n\n", "one two three four", "\xF0\x9F\x98\x80"};
+    for (uint32_t turn = 0; turn < 600; turn += 1) {
+        bk_reader reader = bk_document_reader(document);
+        const uint32_t bytes = bk_reader_end(&reader).of[BK_SUM_BYTES];
+        uint32_t place = test_random_next(&random) % (bytes + 1U);
+        while (!bk_reader_is_place(&reader, place)) place -= 1;
+        static char long_text[1500];
+        memset(long_text, 'y', sizeof(long_text) - 1U);
+        app_edit(document, place, place, turn % 90U == 89U ? long_text : texts[turn % 7U]);
+        reader = bk_document_reader(document);
+        const uint32_t lines = bk_reader_end(&reader).of[BK_SUM_BREAKS] + 1U;
+        bk_reader_seen seen = {.has_line = false};
+        uint32_t line = test_random_next(&random) % lines;
+        for (uint32_t step = 0; step < 30; step += 1) {
+            const bk_line_bytes own = bk_reader_line(&reader, (bk_line){line});
+            const bk_line_bytes other = bk_reader_line_seen(&reader, (bk_line){line}, &seen);
+            TEST_CHECK(own.start == other.start && own.end == other.end);
+            // Somebody reads some of it, and it goes on well from there.
+            const uint32_t at = own.start +
+                                (test_random_next(&random) % (own.end - own.start + 1U));
+            const bool is_place = bk_reader_is_place_near(&reader, at, &seen.near);
+            TEST_CHECK(is_place == bk_reader_is_place(&reader, at));
+            uint8_t near_copy[40];
+            uint8_t copy[40];
+            const uint64_t copied = bk_reader_copy(&reader, (bk_byte){at}, copy, sizeof(copy));
+            TEST_CHECK(bk_reader_copy_near(
+                           &reader, (bk_byte){at}, near_copy, sizeof(copy), &seen.near) == copied);
+            TEST_CHECK(memcmp(copy, near_copy, copied) == 0);
+            const uint32_t kind = test_random_next(&random) % 8U;
+            if (kind == 0) line = test_random_next(&random) % lines;
+            if (kind > 2) line = line + 1U < lines ? line + 1U : 0;
+        }
+        for (uint32_t sum = 0; sum < BK_TREE_SUMS; sum += 1) {
+            TEST_CHECK(bk_reader_sum(&reader, sum) == bk_reader_end(&reader).of[sum]);
+        }
+        TEST_CHECK(!bk_reader_is_place_near(&reader, UINT64_C(1) << 40U, &seen.near));
+    }
+    TEST_CHECK(bk_document_destroy(document) == BK_OK);
+}
+
 // Short lines, empty ones and long ones, in blocks and pieces that end anywhere.
 static void a_line_is_between_its_breaks(void) {
     static char text[60000];
@@ -133,6 +179,7 @@ int main(void) {
         TEST_CASE(a_copy_goes_over_the_pieces),
         TEST_CASE(the_piece_of_before),
         TEST_CASE(a_line_is_between_its_breaks),
+        TEST_CASE(a_line_seen_is_the_same_line),
         TEST_CASE(misuse_stops_the_program),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));

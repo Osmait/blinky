@@ -28,6 +28,10 @@ uint32_t bk_columns_visible(
 uint32_t bk_columns_visible_after(
     const uint8_t *text, uint32_t text_bytes, uint32_t visible, uint32_t tab_size);
 
+/// The same in a line whose bytes are known, for who asks about places that are close.
+uint32_t bk_columns_visible_in(const bk_reader *reader, bk_line_bytes line, uint32_t column,
+    uint32_t tab_size, bk_reader_near *near);
+
 /// The byte of a line whose visible column is closest to `visible`. The one before, if both are as
 /// close.
 uint32_t bk_columns_find(

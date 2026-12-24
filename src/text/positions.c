@@ -20,10 +20,10 @@ static uint32_t encoding_sum(bk_encoding encoding) {
 }
 
 uint32_t bk_line_count(const bk_reader *reader) {
-    const bk_tree_sums end = bk_reader_end(reader);
-    BK_ASSERT(end.of[BK_SUM_BREAKS] <= end.of[BK_SUM_BYTES]);
-    BK_ASSERT(end.of[BK_SUM_BREAKS] < UINT32_MAX);
-    return end.of[BK_SUM_BREAKS] + 1U;
+    BK_ASSERT(reader != NULL);
+    const uint32_t breaks = bk_reader_sum(reader, BK_SUM_BREAKS);
+    BK_ASSERT(breaks < UINT32_MAX);
+    return breaks + 1U;
 }
 
 bk_tree_sums bk_line_start(const bk_reader *reader, bk_line line) {

@@ -107,6 +107,7 @@ typedef struct bk_executor {
     uint32_t commands_count;
     uint32_t commands_max;
     uint32_t text_used;
+    bk_reader_seen seen; // The line of the last operation. Only until the document changes.
     uint32_t text_max;
     uint32_t trim_count;
     uint32_t trim_max;

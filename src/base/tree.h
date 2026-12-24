@@ -56,6 +56,8 @@ typedef struct bk_tree_spot {
     uint32_t slot;
     uint32_t start;
     uint32_t size;
+    uint32_t at; // In its leaf.
+    const bk_tree_node *leaf;
 } bk_tree_spot;
 
 /// The same item as `bk_tree_find` with the first sum.

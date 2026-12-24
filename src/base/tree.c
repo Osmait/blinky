@@ -114,8 +114,11 @@ bk_tree_spot bk_tree_find_spot(
             at += 1;
         }
         if (node->level == 0) {
-            return (bk_tree_spot){
-                .slot = node->slots[at], .start = start, .size = node->sums[0][at]};
+            return (bk_tree_spot){.slot = node->slots[at],
+                .start = start,
+                .size = node->sums[0][at],
+                .at = at,
+                .leaf = node};
         }
         node = bk_tree_node_at(nodes, node->slots[at]);
     }

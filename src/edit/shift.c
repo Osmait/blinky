@@ -62,9 +62,8 @@ static uint32_t shift_line_start(const bk_moves *moves, bk_line line) {
 
 // `/^\s*$/` of the line.
 static bool shift_is_blank(const bk_moves *moves, bk_line line) {
-    const uint32_t start = shift_line_start(moves, line);
-    const uint32_t end = start + bk_moves_line_bytes(moves, line);
-    bk_letters letters = bk_letters_open(moves->reader, (bk_byte){start});
+    const uint32_t end = shift_line_start(moves, line) + bk_moves_line_bytes(moves, line);
+    bk_letters letters = bk_moves_letters(moves, (bk_spot){line, 0});
     while (letters.place.at < end) {
         uint32_t point = 0;
         const bool has_point = bk_letters_next(&letters, &point);
@@ -96,8 +95,7 @@ static bool shift_starts_with(const bk_moves *moves, bk_line line, bk_name text)
 // The byte at a column of the indentation of a line, which is a space or a tab.
 static uint32_t shift_blank_at(const bk_moves *moves, bk_line line, uint32_t column) {
     BK_ASSERT(column < bk_moves_line_bytes(moves, line));
-    bk_letters letters = bk_letters_open(
-        moves->reader, (bk_byte){shift_line_start(moves, line) + column});
+    bk_letters letters = bk_moves_letters(moves, (bk_spot){line, column});
     uint32_t point = 0;
     const bool has_point = bk_letters_next(&letters, &point);
     BK_ASSERT(has_point);
@@ -110,7 +108,7 @@ static uint32_t shift_blank_at(const bk_moves *moves, bk_line line, uint32_t col
 static uint32_t shift_extra(const shift *self, bk_line line, uint32_t blank, uint32_t before) {
     BK_ASSERT(line.at > 0);
     const bk_editor_settings *settings = &self->editor->settings;
-    const uint32_t shown = bk_columns_visible(self->moves->reader, line, blank, settings->tab_size);
+    const uint32_t shown = bk_moves_visible(self->moves, (bk_spot){line, blank});
     if (shown % settings->indent_size == 0) return 0;
     // `isCheapToTokenize` of the line above, which Monaco would not colour.
     if (!bk_tokens_ask_ready(&self->editor->ask, line.at - 1U)) return 0;
@@ -161,7 +159,7 @@ static uint32_t shift_line_stops(shift *self, bk_line line, uint32_t before) {
     }
     if (self->is_less && blank == 0) return extra;
     const bk_editor_settings *settings = &self->editor->settings;
-    const uint32_t shown = bk_columns_visible(self->moves->reader, line, blank, settings->tab_size);
+    const uint32_t shown = bk_moves_visible(self->moves, (bk_spot){line, blank});
     const uint32_t size = shift_text(settings, shown, self->is_less, NULL);
     uint8_t *written = size == 0 ? NULL : bk_executor_text(&self->editor->executor, size);
     if (size > 0 && written == NULL) return extra;
@@ -252,8 +250,7 @@ static void shift_jump(
     uint32_t size = 1;
     if (editor->settings.is_inserting_spaces) {
         const bk_spot start = bk_selection_first(&selection);
-        const uint32_t shown = bk_columns_visible(
-            moves->reader, start.line, start.column, editor->settings.tab_size);
+        const uint32_t shown = bk_moves_visible(moves, start);
         size = editor->settings.indent_size - shown % editor->settings.indent_size;
         uint8_t *spaces = bk_executor_text(&editor->executor, size);
         if (spaces == NULL) return;
@@ -316,7 +313,7 @@ bk_done bk_shift_do(bk_editor *editor, const bk_do *command) {
               command->kind == BK_DO_INDENT);
     BK_ASSERT(editor->cursors.count > 0);
     const bk_reader reader = bk_document_reader(editor->document);
-    bk_moves_seen seen = {.has_line = false};
+    bk_reader_seen seen = {.has_line = false};
     const bk_moves moves = {
         .reader = &reader, .tab_size = editor->settings.tab_size, .seen = &seen};
     bk_executor_start(&editor->executor);
