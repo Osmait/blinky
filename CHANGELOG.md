@@ -48,6 +48,7 @@ Versions 0.x may break the API. Each one says how to move to it.
   more, and when it did not read yet that the cell went. It was `BLK_LIMIT_REACHED`.
 - `blk_lsp_words_get` and `blk_lsp_value_json` say how many bytes they need when they answer `BLK_LIMIT_REACHED`. Both
   examples show a description of any size.
+- The header says that the tokens for `blk_ts_parse_publish` are created with `BLK_GIVEN_KEEPS_LINES`.
 - `blk_ts_parse_create` answers `BLK_INVALID` for a block of 4 GiB less 64 bytes or more. The first run ended the app.
 - With tree-sitter, a condition of a query over a capture that repeats, as `(comment)+ @doc`, holds only if it does for each
   one of its nodes. Only the first one was looked at.

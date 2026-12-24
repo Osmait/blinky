@@ -104,7 +104,9 @@ blk_result blk_ts_parse_begin(blk_ts_parse *parse, blk_document *document, uint3
 // calls the functions that say so. Before the first `blk_ts_parse_begin` it is BLK_TS_END.
 uint32_t blk_ts_parse_run(blk_ts_parse *parse, uint32_t steps);
 
-// Gives an answer to the tokens of the document, moved through what was written meanwhile. The
+// Gives an answer to the tokens of the document, moved through what was written meanwhile. `given`
+// was created with BLK_GIVEN_KEEPS_LINES: an answer has a part of the text, and without the flag a
+// comment of several lines loses its colour in the others after a key, without any error. The
 // thread of the writer, also while another one runs: BLK_NOTHING_TO_DO if there is no answer. If
 // there is one, as `blk_given_set`.
 blk_result blk_ts_parse_publish(blk_ts_parse *parse, blk_given *given, uint32_t *left_out);

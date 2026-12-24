@@ -1339,7 +1339,9 @@ typedef struct blk_given_answer {
 } blk_given_answer;
 
 // A token may go on in the next lines, as a comment does. An answer changes only the letters of its
-// part: a token that goes out of it keeps the others.
+// part: a token that goes out of it keeps the others. Whoever gives parts of a text with tokens of
+// several lines needs it, as `blk_ts_parse_publish` does. Without it a token that touches the part
+// is forgotten whole.
 #define BLK_GIVEN_KEEPS_LINES 1U
 
 // Tokens that go over the colours of a document. Each one follows the text, and the views of the
