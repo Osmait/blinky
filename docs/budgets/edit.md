@@ -44,7 +44,7 @@ cursor undo, 0.3 of undo and 0.3 of `line_bytes_max`. An editor with 100 cursors
 | Up to where it is right | 4 bytes | An edit moves it up to its first line |
 | The old states after some edits | `kept_max` (1,024, or 2 more than `edits_max` of the document) × 8 bytes | The lines after an edit keep their old states until they are coloured again: when the line before them ends in the state that they start with, all of them are right again, as in Monaco. Each edit of a command leaves one stretch of them, up to the next edit, so a key with 1,000 cursors colours 1,000 lines. Without room the last stretch goes, and its lines wait for all the ones before them |
 | A copy of a line | 60,000 bytes | The lexer reads a line in one piece. A longer one has no colours, as in Monaco |
-| The tokens of one line | `tokens_max` (1,024) × 32 bytes | As the lexer gives them, and as a command reads them. More are cut: the last one goes to the end of the line |
+| The tokens of one line | `tokens_max` (20,000) × 32 bytes | As the lexer gives them, and as a command reads them: one for each letter of the longest line that has colours, so none is cut. The system gives only what a long line touches |
 | A lexer | 1.6 MiB | Phase 2a |
 
 The stretches are in `src/base/stretches.h`: the ones after the last edit are at the other end of the room and count from

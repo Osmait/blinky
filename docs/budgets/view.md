@@ -268,7 +268,8 @@ are two of them, and each one has room for:
 | A cursor | 12 bytes |
 | A zone | 24 bytes |
 
-The pieces are as above. The colours and the selections of the row that is being made have room once.
+The pieces are as above. The colours and the selections of the row that is being made have room once: one colour for each
+byte that a row may have (10,000), so a line of a minified file has all of them.
 
 The next frame looks at each row on the screen. It copies the row from the last frame if its line did not change, and it
 has the same decorations and the same state of the colours. Or else it makes the row, and compares it with the one that

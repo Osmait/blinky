@@ -121,6 +121,57 @@ static void rows_far_from_the_cursors_keep_their_colours(void) {
     painted_close(&self);
 }
 
+#define STATEMENTS_MAX 1500U
+#define STATEMENT "f('x');"
+#define STATEMENT_BYTES 7U
+
+static uint64_t document_bytes(const painted *self) {
+    return blk_text_end(blk_document_text(self->world.document)).byte;
+}
+
+// Typing a letter that closes itself at the end of a line writes two.
+static void closes_at_the_end(painted *self, uint64_t size, const char *letter) {
+    const blk_selection end = {.anchor = size, .cursor = size};
+    TEST_CHECK(blk_editor_select(self->world.editor, &end, 1, NULL) == BLK_OK);
+    const blk_editor_command type = {.size = sizeof(type),
+        .kind = BLK_DO_TYPE,
+        .flags = BLK_HOW_KEYBOARD,
+        .text = (const uint8_t *)letter,
+        .text_bytes = 1};
+    TEST_CHECK(blk_editor_do(self->world.editor, &type, NULL) == BLK_OK);
+    TEST_CHECK(document_bytes(self) == size + 2U);
+    TEST_CHECK(view_world_run(&self->world, BLK_DO_UNDO, "") == BLK_OK);
+    TEST_CHECK(document_bytes(self) == size);
+}
+
+// A line of a minified file, in a view with the usual limits.
+static void a_long_line_has_all_its_colours(void) {
+    static char text[(STATEMENTS_MAX * STATEMENT_BYTES) + 1U];
+    static const uint32_t statements[] = {100, STATEMENTS_MAX};
+    for (uint32_t index = 0; index < 2; index += 1) {
+        const uint32_t size = statements[index] * STATEMENT_BYTES;
+        for (uint32_t at = 0; at < size; at += 1) text[at] = STATEMENT[at % STATEMENT_BYTES];
+        text[size] = '\0';
+        static painted self;
+        painted_open(&self, text);
+        blk_view_destroy(self.world.view);
+        const blk_view_options options = {.size = sizeof(options),
+            .allocator = app_allocator(&self.world.memory),
+            .editor = self.world.editor,
+            .settings = view_world_settings()};
+        TEST_CHECK(blk_view_create(&options, &self.world.view) == BLK_OK);
+        TEST_CHECK(blk_document_colours_run(self.colours, 10) == 1);
+        const blk_frame frame = view_world_frame(&self.world);
+        TEST_CHECK(frame.rows[0].bytes == (size < 10000U ? size : 10000U));
+        // The name, two parentheses, the string and the end.
+        TEST_CHECK(frame.rows[0].pieces_count >= frame.rows[0].bytes / STATEMENT_BYTES * 5U);
+        TEST_CHECK(blk_editor_language_set(self.world.editor, self.languages, 0) == BLK_OK);
+        closes_at_the_end(&self, size, "'");
+        closes_at_the_end(&self, size, "(");
+        painted_close(&self);
+    }
+}
+
 static void a_cursor_at_a_cut(void) {
     view_world self;
     blk_view_settings settings = view_world_settings();
@@ -278,6 +329,7 @@ int main(void) {
         TEST_CASE(a_row_keeps_its_stamp),
         TEST_CASE(colours_of_a_row),
         TEST_CASE(rows_far_from_the_cursors_keep_their_colours),
+        TEST_CASE(a_long_line_has_all_its_colours),
         TEST_CASE(a_cursor_at_a_cut),
         TEST_CASE(what_is_under_a_pixel),
         TEST_CASE(the_widest_row),

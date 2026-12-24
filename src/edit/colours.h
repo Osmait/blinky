@@ -14,7 +14,8 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-#define BK_COLOURS_TOKENS_USUAL 1024U
+// One for each letter of the longest line that has colours.
+#define BK_COLOURS_TOKENS_USUAL BK_LINE_UNITS_MAX
 #define BK_COLOURS_COMMAND_LINES_USUAL 1000U
 #define BK_COLOURS_KEPT_USUAL 1024U
 

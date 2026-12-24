@@ -1027,7 +1027,7 @@ typedef struct blk_document_colours_options {
     blk_document *document;         // It lives longer.
 } blk_document_colours_options;
 
-// **Allocates**, once, 1.6 MiB and 4 bytes for each line. `*colours` lives until it is destroyed.
+// **Allocates**, once, 2.3 MiB and 4 bytes for each line. `*colours` lives until it is destroyed.
 blk_result blk_document_colours_create(
     const blk_document_colours_options *options, blk_document_colours **colours);
 
@@ -1420,7 +1420,7 @@ typedef struct blk_view_options {
     uint32_t text_bytes_max;  // Of all the rows on the screen: 512 KiB.
     uint32_t row_bytes_max;   // The most that `row_bytes_max` of the settings may be: 10,000.
     uint32_t pieces_max;      // Of all the rows on the screen: 32,768.
-    uint32_t tokens_max;      // Of one row: 4,096.
+    uint32_t tokens_max;      // Of one row: 10,000, one for each byte.
     uint32_t decorations_max; // Parts of them in rows on the screen: 16,384.
     uint32_t selections_max;  // The same: 10,000.
     uint32_t guides_max;      // Of the pairs of brackets that `blk_view_guides` looks at: 4,096.
