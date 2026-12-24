@@ -389,11 +389,12 @@ static bool begin_keeps_tree(world *self) {
 }
 
 // The colours of now are the ones of a tree that never saw another text.
-static void colours_are_new(world *self) {
+static void colours_check(world *self) {
     static uint8_t values[TEXT_BYTES_MAX];
     static uint8_t expected[TEXT_BYTES_MAX];
-    TEST_CHECK(parse_finish(self->parse, self->given, 1000) == BLK_TS_END);
-    blk_ts_parse *parse = parse_open(self, 16U << 20U, TOKENS_MAX);
+    // It takes long to open a large block with the sanitizers.
+    const uint32_t block_bytes = text_bytes_of(self) < 12000U ? 4U << 20U : 16U << 20U;
+    blk_ts_parse *parse = parse_open(self, block_bytes, TOKENS_MAX);
     blk_given *given = given_open(self);
     TEST_CHECK(blk_ts_parse_begin(parse, self->document, 0) == BLK_OK);
     TEST_CHECK(parse_finish(parse, given, 1000) == BLK_TS_END);
@@ -402,6 +403,11 @@ static void colours_are_new(world *self) {
     TEST_CHECK(memcmp(values, expected, sizeof(values)) == 0);
     blk_given_destroy(given);
     blk_ts_parse_destroy(parse);
+}
+
+static void colours_are_new(world *self) {
+    TEST_CHECK(parse_finish(self->parse, self->given, 1000) == BLK_TS_END);
+    colours_check(self);
 }
 
 // Many lines after some letters, and its first tree.
@@ -826,6 +832,128 @@ static void what_is_wrong(void) {
     TEST_CHECK(language_result(bad, &error_byte) == BLK_UNSUPPORTED);
 }
 
+// How many answers there are until the end, one for each 64 KiB that is painted.
+static uint32_t answers_count(world *self) {
+    uint32_t answers = 0;
+    TEST_CHECK(blk_ts_parse_begin(self->parse, self->document, 0) == BLK_OK);
+    for (uint32_t turn = 0; turn < STEPS_MANY; turn += 1) {
+        const uint32_t state = blk_ts_parse_run(self->parse, 1000);
+        if (state == BLK_TS_END) return answers;
+        if (state != BLK_TS_ANSWER) continue;
+        answers += 1;
+        uint32_t left_out = 9;
+        TEST_CHECK(blk_ts_parse_publish(self->parse, self->given, &left_out) == BLK_OK);
+        TEST_CHECK(left_out == 0);
+    }
+    TEST_CHECK(false);
+    return answers;
+}
+
+// A key in a text of one long line does not paint all of it again.
+static void a_long_line_is_not_painted_whole(void) {
+    static char text[200000];
+    static world self;
+    uint32_t at = text_put(text, 0, "[");
+    while (at + 400U < sizeof(text)) {
+        at = text_put(text, at, "{\"a\": \"");
+        for (uint32_t index = 0; index < 100; index += 1) at = text_put(text, at, "\xC3\xA9");
+        at = text_put(text, at, "\"}, ");
+    }
+    (void)text_put(text, at, "1]");
+    world_open(&self, "json", text, 32U << 20U);
+    TEST_CHECK(answers_count(&self) > 2);
+    const uint32_t place = (uint32_t)(strstr(&text[sizeof(text) / 2U], "a\"") - text);
+    const blk_edit edit = {
+        .start = place, .end = place, .text = (const uint8_t *)"b", .text_bytes = 1};
+    world_edit(&self, &edit, 1);
+    // One, or two if it is where a piece of 64 KiB ends.
+    TEST_CHECK(answers_count(&self) <= 2);
+    colours_check(&self);
+    world_close(&self);
+}
+
+// A condition may look at a string or a comment that is longer than what is painted around a key,
+// and then the key changes the colour of all of it.
+static void a_long_node_changes_whole(void) {
+    static const struct {
+        const char *query;
+        const char *start; // What is before and after many letters.
+        const char *end;
+    } rows[] = {
+        {"((comment) @a (#match? @a \"^/[*][*]\"))", "int a; /*", " */ int b;"},
+        {"((comment) @a (#match? @a \"[*][*]\"))", "int a; /*", " */ int b;"},
+        {"((string_literal) @a (#match? @a \"[*]\"))", "int a = f(\"", "\");"},
+        {"((string_literal) @a (#not-match? @a \"[*]\"))", "int a = f(\"", "\");"},
+        {"((identifier) @a (#match? @a \"q\"))", "int ", ";"},
+    };
+    static const char *const words[] = {"*", "*", "*", "*", "q"};
+    static char text[10000];
+    static world self;
+    for (uint32_t row = 0; row < sizeof(rows) / sizeof(rows[0]); row += 1) {
+        const uint32_t start = text_put(text, 0, rows[row].start);
+        uint32_t end = start;
+        while (end < 9000U) end = text_put(text, end, "x");
+        (void)text_put(text, end, rows[row].end);
+        const uint32_t places[] = {start, start + 4000U, end};
+        for (uint32_t index = 0; index < 3; index += 1) {
+            const uint32_t place = places[index];
+            world_open_query(&self, blk_ts_grammar_c(), rows[row].query,
+                (uint32_t)strlen(rows[row].query), text, 4U << 20U);
+            (void)answers_count(&self);
+            const blk_edit put = {
+                .start = place, .end = place, .text = (const uint8_t *)words[row], .text_bytes = 1};
+            world_edit(&self, &put, 1);
+            (void)answers_count(&self);
+            colours_check(&self);
+            const blk_edit take = {.start = place, .end = place + 1U};
+            world_edit(&self, &take, 1);
+            (void)answers_count(&self);
+            colours_check(&self);
+            world_close(&self);
+        }
+    }
+}
+
+// Edits at random in a text of one long line, and each time the colours are the ones of a new
+// parse.
+static void sessions_in_a_long_line(void) {
+    static const struct {
+        const char *name;
+        const blk_ts_grammar *(*grammar)(void);
+        const char *code;
+    } rows[] = {
+        {"javascript", blk_ts_grammar_javascript,
+            "var MAX=1,a=function(b,c){return "
+            "b.d(\"e\",`f${c}`)},G=class{h(){return/i/g}};if(a)G.j=!0;"},
+        {"json", blk_ts_grammar_json, "{\"a\":[1,true,\"\xC3\xA9\\n\"],\"b\":{\"c\":null}},"},
+        {"c", blk_ts_grammar_c,
+            "int a=MAX+f(\"b\",'c');struct d{int e;};/* g */void h(int*i){j(i[0]);}"},
+        {"rust", blk_ts_grammar_rust,
+            "fn a(b:&str)->Vec<u8>{let c=B::new(1);/*d*/c.e(\"f\")}struct G{h:u8}"},
+    };
+    static char query[QUERY_BYTES_MAX];
+    static char text[6000];
+    static world self;
+    test_random random = {.state = 5};
+    for (uint32_t round = 0; round < 8U; round += 1) {
+        const uint32_t row = round % (sizeof(rows) / sizeof(rows[0]));
+        uint32_t at = 0;
+        while (at + 200U < sizeof(text)) at = text_put(text, at, rows[row].code);
+        text[at] = '\0';
+        const uint32_t query_bytes = query_read(rows[row].name, query);
+        world_open_query(&self, rows[row].grammar(), query, query_bytes, text, 4U << 20U);
+        (void)answers_count(&self);
+        for (uint32_t step = 0; step < 4; step += 1) {
+            random_edit(&self, &random);
+            const blk_result begun = blk_ts_parse_begin(self.parse, self.document, 0);
+            TEST_CHECK(begun == BLK_OK || begun == BLK_NOTHING_TO_DO);
+            TEST_CHECK(parse_finish(self.parse, self.given, 1000) == BLK_TS_END);
+            colours_check(&self);
+        }
+        world_close(&self);
+    }
+}
+
 // The largest number in each option, as an app may write for "no limit". It is refused or it works.
 static void the_largest_options(void) {
     static const char text[] = "int a;\n";
@@ -876,6 +1004,9 @@ int main(void) {
         TEST_CASE(conditions_of_many_nodes),
         TEST_CASE(what_is_wrong),
         TEST_CASE(the_largest_options),
+        TEST_CASE(a_long_line_is_not_painted_whole),
+        TEST_CASE(a_long_node_changes_whole),
+        TEST_CASE(sessions_in_a_long_line),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

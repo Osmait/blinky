@@ -10,6 +10,10 @@
 #include <stdint.h>
 #include <tree_sitter/api.h>
 
+#define TS_NEAR_BYTES 1024U // That are painted again at each side of a change, at the most.
+#define TS_QUOTE_BYTES 8U   // Of what opens or closes a string: `R"abc(` is one of the longest.
+#define TS_ABOVE_MAX 8U     // Nodes that are looked at around a word.
+
 void bk_ts_parse_open(bk_ts_parse *parse, const TSLanguage *grammar, uint64_t steps_max) {
     BK_ASSERT(grammar != NULL);
     BK_ASSERT(steps_max > 0);
@@ -132,14 +136,76 @@ static bk_ts_part line_of(const blk_text *text, uint32_t byte) {
     return (bk_ts_part){.start = (uint32_t)start, .end = (uint32_t)end};
 }
 
-// Up to whole lines, because a condition may look at what is next to a node.
-static bk_ts_part part_of_lines(const blk_text *text, uint32_t start, uint32_t end) {
+// Up to a place between two letters, before or after it.
+static uint32_t place_between(const blk_text *text, uint32_t byte, bool is_after) {
+    BK_ASSERT(byte <= text_size(text));
+    blk_place place = {.byte = 0};
+    // The start and the end of a text are always one.
+    while (blk_text_place(text, byte, &place) != BLK_OK) {
+        BK_ASSERT(byte > 0);
+        byte = is_after ? byte + 1U : byte - 1U;
+    }
+    return byte;
+}
+
+// Up to whole lines, because the colour of a word also depends on what is next to it. In a very
+// long line, only what is near.
+static bk_ts_part part_near(const blk_text *text, uint32_t start, uint32_t end) {
     const uint32_t size = text_size(text);
     BK_ASSERT(start <= end);
     BK_ASSERT(end <= size);
     const uint32_t line_end = line_of(text, end).end;
-    return (bk_ts_part){
+    bk_ts_part part = {
         .start = line_of(text, start).start, .end = line_end < size ? line_end + 1U : size};
+    if (start - part.start > TS_NEAR_BYTES) {
+        part.start = place_between(text, start - TS_NEAR_BYTES, false);
+    }
+    if (part.end - end > TS_NEAR_BYTES) part.end = place_between(text, end + TS_NEAR_BYTES, true);
+    return part;
+}
+
+// The word, string or comment that has a letter, with what only opens and closes it, as its quotes.
+// Nothing if the letter is between two of them.
+static bk_ts_part word_of(const TSTree *tree, uint32_t byte) {
+    BK_ASSERT(tree != NULL);
+    TSNode node = ts_node_descendant_for_byte_range(ts_tree_root_node(tree), byte, byte + 1U);
+    bk_ts_part word = {.start = byte, .end = byte};
+    if (ts_node_is_null(node) || ts_node_child_count(node) > 0) return word;
+    const uint32_t start = ts_node_start_byte(node);
+    const uint32_t end = ts_node_end_byte(node);
+    if (start > byte || end <= byte) return word;
+    // To look for each one takes longer in a deep tree, so only a few.
+    for (uint32_t above = 0; above < TS_ABOVE_MAX && !ts_node_is_null(node); above += 1) {
+        const bk_ts_part wide = {.start = ts_node_start_byte(node), .end = ts_node_end_byte(node)};
+        BK_ASSERT(wide.start <= start);
+        BK_ASSERT(wide.end >= end);
+        if (start - wide.start > TS_QUOTE_BYTES || wide.end - end > TS_QUOTE_BYTES) return word;
+        word = wide;
+        node = ts_node_parent(node);
+    }
+    return word;
+}
+
+// Around an edit. A condition may look at a word that is longer than what is near, and then all of
+// it may have another colour, but not more than its lines.
+static bk_ts_part part_of_edit(const blk_text *text, const TSTree *made, bk_ts_part edit) {
+    const uint32_t size = text_size(text);
+    BK_ASSERT(edit.start <= edit.end);
+    BK_ASSERT(edit.end <= size);
+    bk_ts_part part = part_near(text, edit.start, edit.end);
+    const bk_ts_part first = line_of(text, edit.start);
+    const bk_ts_part last = line_of(text, edit.end);
+    // The letters before and after it, which may be of two words.
+    const uint32_t places[] = {edit.start > 0 ? edit.start - 1U : 0, edit.end};
+    for (uint32_t index = 0; index < 2; index += 1) {
+        if (places[index] >= size) continue;
+        const bk_ts_part word = word_of(made, places[index]);
+        const uint32_t start = word.start > first.start ? word.start : first.start;
+        const uint32_t end = word.end < last.end ? word.end : last.end;
+        if (start < part.start) part.start = start;
+        if (end > part.end) part.end = end;
+    }
+    return part;
 }
 
 // Where the letters of an edit are after the ones that came later.
@@ -205,7 +271,7 @@ static void parts_find(const parse_work *work, const TSTree *made) {
     }
     for (uint32_t index = 0; index < parse->edits.count; index += 1) {
         const bk_ts_part part = edit_now(&parse->edits, index);
-        parts_add(parse, part_of_lines(work->text, part.start, part.end));
+        parts_add(parse, part_of_edit(work->text, made, part));
     }
     uint32_t count = 0;
     TSRange *ranges = ts_tree_get_changed_ranges(parse->tree, made, &count);
@@ -214,7 +280,7 @@ static void parts_find(const parse_work *work, const TSTree *made) {
         const uint32_t start = ranges[index].start_byte;
         const uint32_t end = ranges[index].end_byte;
         parts_add(
-            parse, part_of_lines(work->text, start < size ? start : size, end < size ? end : size));
+            parse, part_near(work->text, start < size ? start : size, end < size ? end : size));
     }
     blk_ts_block_free(ranges);
 }

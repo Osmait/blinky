@@ -36,7 +36,8 @@ answer. So `BLK_BUSY` is an answer, and not something that the app has to know b
    starts from zero.
 3. `run` goes on for the steps that the app gives, in any thread, and says if there is more. First it parses. Then it
    looks at the parts that may have other colours: the ones of the edits, and the ones that tree-sitter says are different
-   between both trees, up to whole lines. After opening it is the whole text, 64 KiB at a time.
+   between both trees, up to whole lines. In a very long line it is 1 KiB at each side, and all of a word, string or comment
+   that was edited, because a condition may look at all of it. After opening it is the whole text, 64 KiB at a time.
    Finding their colours goes in steps too, and they count for the same limit: a text with 48,000 open brackets kept a
    thread for 1.4 s in one call before, and now for 6 ms at the most.
 4. `publish` gives one part of them to `blk_given`, with the version of the snapshot. What was written meanwhile moves it

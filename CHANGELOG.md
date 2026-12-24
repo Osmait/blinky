@@ -48,6 +48,8 @@ Versions 0.x may break the API. Each one says how to move to it.
   more, and when it did not read yet that the cell went. It was `BLK_LIMIT_REACHED`.
 - `blk_lsp_words_get` and `blk_lsp_value_json` say how many bytes they need when they answer `BLK_LIMIT_REACHED`. Both
   examples show a description of any size.
+- With tree-sitter, a key in a very long line paints only what is near again, and not all the line. In 650 KB of minified
+  JavaScript the colours come after some 2 ms, and they took more than 100.
 - The header says which steps of `blk_ts_parse_run` take milliseconds, and how many.
 - The header says that the tokens for `blk_ts_parse_publish` are created with `BLK_GIVEN_KEEPS_LINES`.
 - `blk_ts_parse_create` answers `BLK_INVALID` for a block of 4 GiB less 64 bytes or more. The first run ended the app.
