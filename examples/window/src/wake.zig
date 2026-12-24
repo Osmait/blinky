@@ -21,7 +21,8 @@ pub const Wake = struct {
         wake.again(link);
     }
 
-    /// The next thing that the server says, or that it can read more, wakes the window.
+    /// The next thing that the server says, or that it can read more, wakes the window. Somebody
+    /// calls it after reading what there was, and after anything that is said to the server.
     pub fn again(wake: *const Wake, link: *const c.server) void {
         if (wake.thread == null or link.out < 0) return;
         const is_sending: u8 = @intFromBool(c.server_is_sending(link));
@@ -44,12 +45,14 @@ pub const Wake = struct {
             var is_sending: [1]u8 = undefined;
             if (std.c.read(files.asked, &is_sending, 1) != 1) return;
             var polled = [_]std.c.pollfd{
-                .{ .fd = files.asked, .events = 0, .revents = 0 },
+                .{ .fd = files.asked, .events = std.c.POLL.IN, .revents = 0 },
                 .{ .fd = files.out, .events = std.c.POLL.IN, .revents = 0 },
                 .{ .fd = if (is_sending[0] == 1) files.in else -1, .events = std.c.POLL.OUT, .revents = 0 },
             };
             if (std.c.poll(&polled, polled.len, -1) < 0) continue;
-            if (polled[0].revents != 0) return;
+            if (polled[0].revents & std.c.POLL.HUP != 0) return;
+            // Now something waits to be sent, or nothing does.
+            if (polled[0].revents != 0) continue;
             if (!end.send("\n")) return;
         }
     }

@@ -1,9 +1,13 @@
-//! What a language server knows of the file: the proposals, the problems, where a name is defined
-//! and what it is. `terminal_server.c` has its process, and `blinky_lsp` what is said to it.
+//! What a language server knows of a file: the proposals, the problems, where a name is defined and
+//! what it is. `server.zig` has the server, and `blinky_lsp` what is said to it.
 const std = @import("std");
 const c = @import("blinky");
 const model_zig = @import("model.zig");
+const server_zig = @import("server.zig");
 const Model = model_zig.Model;
+const Server = server_zig.Server;
+const piece_of = server_zig.piece_of;
+const text_of = server_zig.text_of;
 const check = model_zig.check;
 const sized = model_zig.sized;
 const gpa = std.heap.c_allocator;
@@ -24,18 +28,11 @@ pub const Problem = struct { mark: c.blk_mark, severity: u32, message: []const u
 const Extra = struct { proposal: u32, range: c.blk_unit_range, start: usize, size: usize };
 
 /// Where a name is defined, in another file.
-pub const Place = struct { address: []const u8, line: u32, unit: u32 };
-
-fn piece_of(text: []const u8) c.blk_piece {
-    return .{ .text = text.ptr, .text_bytes = text.len };
-}
-
-fn text_of(piece: c.blk_piece) []const u8 {
-    return if (piece.text_bytes == 0) "" else piece.text[0..piece.text_bytes];
-}
+pub const Place = struct { address: []const u8, line: u32, unit: u32, encoding: u32 };
 
 pub const Help = struct {
-    link: c.server = undefined,
+    /// Null without one, and then it has no document either.
+    server: ?*Server = null,
     /// Its number for the server, or zero without one.
     document: u32 = 0,
     /// The last version that the server was told of.
@@ -61,9 +58,6 @@ pub const Help = struct {
     proposals: std.ArrayList(c.blk_proposal) = .empty,
 
     pub fn create(help: *Help, model: *Model) !void {
-        help.link = std.mem.zeroes(c.server);
-        help.link.in = -1;
-        help.link.out = -1;
         var picks = sized(c.blk_picks_options);
         picks.allocator = model_zig.allocator;
         try check(c.blk_picks_create(&picks, &help.picks));
@@ -81,8 +75,7 @@ pub const Help = struct {
     /// Before the view and the editor.
     pub fn destroy(help: *Help, model: *Model) void {
         help.forget_proposals();
-        if (help.document != 0) c.blk_lsp_document_close(help.link.lsp, help.document);
-        c.server_end(&help.link);
+        if (help.server) |server| server.detach(model);
         if (help.completion) |completion| c.blk_completion_destroy(completion);
         if (help.picks) |picks| c.blk_picks_destroy(picks);
         if (model.view) |view| _ = c.blk_view_decorations_set(view, null);
@@ -93,26 +86,20 @@ pub const Help = struct {
         help.extras_text.deinit(gpa);
         help.words.deinit(gpa);
         help.proposals.deinit(gpa);
-        if (help.elsewhere) |place| gpa.free(place.address);
+        if (help.elsewhere) |place| help.free_place(place);
         help.* = .{};
     }
 
-    /// Starts a server for the document. Both paths are whole ones.
-    pub fn start(help: *Help, model: *Model, command: [:0]const u8, folder: [:0]const u8, path: [:0]const u8, language: []const u8) bool {
-        if (!c.server_start(&help.link, &model_zig.allocator, command, folder)) return false;
-        var room: [3 * std.Io.Dir.max_path_bytes]u8 = undefined;
-        if (!c.server_address(path, &room, room.len)) return false;
-        const address = std.mem.sliceTo(&room, 0);
-        help.version = model.document_info().version;
-        const result = c.blk_lsp_document_open(
-            help.link.lsp,
-            model.document,
-            piece_of(address),
-            piece_of(language),
-            &help.document,
-        );
-        return result == c.BLK_OK;
+    pub fn free_place(_: *const Help, place: Place) void {
+        gpa.free(place.address);
     }
+
+    /// The ones that open the proposals of the server.
+    pub fn letters_set(help: *Help, letters: []const u8) void {
+        const piece = piece_of(letters);
+        _ = c.blk_completion_sources_set(help.completion, &piece, 1);
+    }
+
 
     /// After each command, with none left out: the server gets what changed.
     pub fn follow(help: *Help, model: *Model) void {
@@ -120,21 +107,25 @@ pub const Help = struct {
         help.words.clearRetainingCapacity();
         const version = model.document_info().version;
         if (help.document != 0 and version != help.version) {
-            _ = c.blk_lsp_document_changed(help.link.lsp, help.document);
+            _ = c.blk_lsp_document_changed(help.server.?.link.lsp, help.document);
         }
         help.version = version;
         help.ask_proposals(model);
+        if (help.server) |server| server.again();
     }
 
     pub fn saved(help: *Help) void {
-        if (help.document != 0) _ = c.blk_lsp_document_saved(help.link.lsp, help.document);
+        if (help.document == 0) return;
+        _ = c.blk_lsp_document_saved(help.server.?.link.lsp, help.document);
+        help.server.?.again();
     }
 
     // Asking --------------------------------------------------------------------------------------
 
     fn ask(help: *Help, method: u32, place: u64, tag: Asked, json: []const u8) u32 {
-        if (!help.link.is_ready or help.document == 0) return 0;
-        if (c.blk_lsp_has(help.link.lsp, method) == 0) return 0;
+        const server = help.server orelse return 0;
+        if (!server.link.is_ready or help.document == 0) return 0;
+        if (c.blk_lsp_has(server.link.lsp, method) == 0) return 0;
         var question = sized(c.blk_lsp_question);
         question.method = method;
         question.document = help.document;
@@ -143,14 +134,20 @@ pub const Help = struct {
         question.json = piece_of(json);
         question.tag = @backingInt(tag);
         var request: u32 = 0;
-        const result = c.blk_lsp_question_ask(help.link.lsp, &question, &request);
+        const result = c.blk_lsp_question_ask(server.link.lsp, &question, &request);
+        server.again();
         return if (result == c.BLK_OK) request else 0;
     }
 
     fn ask_name(help: *Help, method: u32, place: u64, tag: Asked) bool {
-        if (help.question != 0) _ = c.blk_lsp_cancel(help.link.lsp, help.question);
+        help.cancel(help.question);
         help.question = help.ask(method, place, tag, "");
         return help.question != 0;
+    }
+
+    fn cancel(help: *Help, request: u32) void {
+        const server = help.server orelse return;
+        if (request != 0) _ = c.blk_lsp_cancel(server.link.lsp, request);
     }
 
     pub fn ask_definition(help: *Help, place: u64) bool {
@@ -167,7 +164,7 @@ pub const Help = struct {
     pub fn ask_proposals(help: *Help, model: *Model) void {
         const state = help.completion_state();
         if (state.request == 0 or state.request == help.asked) return;
-        if (help.request != 0) _ = c.blk_lsp_cancel(help.link.lsp, help.request);
+        help.cancel(help.request);
         help.forget_proposals();
         help.asked = state.request;
         var room: [96]u8 = undefined;
@@ -179,7 +176,7 @@ pub const Help = struct {
         help.request = help.ask(c.BLK_LSP_TEXT_DOCUMENT_COMPLETION, place, .proposals, json);
         if (help.request != 0) {
             if (c.blk_snapshot_take(model.document, &help.snapshot) == c.BLK_OK) return;
-            _ = c.blk_lsp_cancel(help.link.lsp, help.request);
+            help.cancel(help.request);
             help.request = 0;
         }
         help.give(&.{}, false);
@@ -324,7 +321,7 @@ pub const Help = struct {
         try help.proposals.ensureTotalCapacity(gpa, proposals_max);
         const room = help.proposals.allocatedSlice()[0..proposals_max];
         var from = std.mem.zeroes(c.blk_lsp_answer);
-        from.lsp = help.link.lsp;
+        from.lsp = help.server.?.link.lsp;
         from.text = c.blk_snapshot_text(help.snapshot);
         from.value = value;
         var count: u32 = 0;
@@ -355,7 +352,7 @@ pub const Help = struct {
         if (event.document != help.document or event.is_old == 1) return;
         var room: [problems_max]c.blk_problem = undefined;
         var from = std.mem.zeroes(c.blk_lsp_answer);
-        from.lsp = help.link.lsp;
+        from.lsp = help.server.?.link.lsp;
         from.text = c.blk_document_text(model.document);
         from.value = c.blk_lsp_value_of(from.lsp, event.value, "diagnostics");
         var count: u32 = 0;
@@ -418,23 +415,10 @@ pub const Help = struct {
 
     // What the server says ------------------------------------------------------------------------
 
-    /// Everything that it said up to now, without waiting. True if something is new.
-    pub fn listen(help: *Help, model: *Model) bool {
-        var event: c.blk_lsp_event = undefined;
-        var is_new = false;
-        while (c.server_next(&help.link, &event)) {
-            // Without memory for an answer, it is as if nobody had asked.
-            help.hear(model, &event) catch {};
-            is_new = true;
-        }
-        if (is_new) help.ask_proposals(model);
-        return is_new;
-    }
-
-    fn hear(help: *Help, model: *Model, event: *const c.blk_lsp_event) !void {
+    /// What any server event says about this file.
+    pub fn hear(help: *Help, model: *Model, event: *const c.blk_lsp_event) !void {
         const is_answer = event.kind == c.BLK_LSP_ANSWERED;
         switch (event.kind) {
-            c.BLK_LSP_READY => try help.read_letters(event.value),
             c.BLK_LSP_LOST => {
                 help.message = "The language server ended";
                 help.document = 0;
@@ -457,31 +441,9 @@ pub const Help = struct {
         }
     }
 
-    /// The letters that open the proposals of this server.
-    fn read_letters(help: *Help, value: u32) !void {
-        const lsp = help.link.lsp;
-        const offers = c.blk_lsp_value_of(lsp, value, "capabilities");
-        const offer = c.blk_lsp_value_of(lsp, offers, "completionProvider");
-        var list = sized(c.blk_lsp_value);
-        var letters: std.ArrayList(u8) = .empty;
-        defer letters.deinit(gpa);
-        const where = c.blk_lsp_value_of(lsp, offer, "triggerCharacters");
-        if (c.blk_lsp_value_get(lsp, where, &list) == c.BLK_OK) {
-            var next = list.first;
-            for (0..list.count) |_| {
-                var letter = sized(c.blk_lsp_value);
-                try check(c.blk_lsp_value_get(lsp, next, &letter));
-                try letters.appendSlice(gpa, text_of(letter.text));
-                next = letter.next;
-            }
-        }
-        const piece = piece_of(letters.items);
-        try check(c.blk_completion_sources_set(help.completion, &piece, 1));
-    }
-
     fn read_definition(help: *Help, model: *Model, value: u32) !void {
         var from = std.mem.zeroes(c.blk_lsp_answer);
-        from.lsp = help.link.lsp;
+        from.lsp = help.server.?.link.lsp;
         from.value = value;
         var found: c.blk_reference = undefined;
         var count: u32 = 0;
@@ -493,7 +455,12 @@ pub const Help = struct {
         if (c.blk_lsp_document_find(from.lsp, found.file) != help.document) {
             const address = try gpa.dupe(u8, text_of(found.file));
             if (help.elsewhere) |old| gpa.free(old.address);
-            help.elsewhere = .{ .address = address, .line = found.line, .unit = found.unit };
+            help.elsewhere = .{
+                .address = address,
+                .line = found.line,
+                .unit = found.unit,
+                .encoding = c.blk_lsp_encoding(from.lsp),
+            };
             return;
         }
         var place: u64 = 0;
@@ -505,7 +472,7 @@ pub const Help = struct {
 
     fn read_words(help: *Help, value: u32) !void {
         var from = std.mem.zeroes(c.blk_lsp_answer);
-        from.lsp = help.link.lsp;
+        from.lsp = help.server.?.link.lsp;
         from.value = c.blk_lsp_value_of(from.lsp, value, "contents");
         const room = try help.words.addManyAsSlice(gpa, 16_384);
         var size: u32 = 0;

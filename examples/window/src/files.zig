@@ -1,0 +1,275 @@
+//! The open files, the project that they are of, and the servers that help with them.
+const std = @import("std");
+const gpuzi = @import("gpuzi");
+const c = @import("blinky");
+const file = @import("file.zig");
+const model_zig = @import("model.zig");
+const project = @import("project.zig");
+const Model = model_zig.Model;
+const Server = @import("server.zig").Server;
+const Io = std.Io;
+const Dir = std.Io.Dir;
+
+pub const servers_max = 4;
+/// Places to go back to.
+const trail_max = 64;
+
+pub const File = struct {
+    /// For people: from the folder of the project if it is in it.
+    name: []const u8,
+    /// The whole one.
+    path: [:0]u8,
+    model: Model = .{},
+    /// The content of the document that is in the file.
+    saved_content: u32 = 0,
+    /// Of the file when it was read or written. Null if it is not there.
+    stamp: ?Stamp = null,
+    /// Somebody else wrote the file while this one had changes, and it was said.
+    is_warned: bool = false,
+
+    pub fn is_changed(self: *const File) bool {
+        return self.model.document_info().content != self.saved_content;
+    }
+};
+
+const Stamp = struct { time: i96, size: u64 };
+
+const Step = struct { path: [:0]const u8, place: u64 };
+
+pub const Files = struct {
+    gpa: std.mem.Allocator,
+    io: Io,
+    /// Of the project of the first file.
+    folder: [:0]u8,
+    list: std.ArrayList(*File) = .empty,
+    at: usize = 0,
+    languages: ?*c.blk_languages = null,
+    servers: [servers_max]?*Server = @splat(null),
+    /// What the thread of each server wakes the window with. Null in a test.
+    ends: [servers_max]?gpuzi.ChannelEnd = @splat(null),
+    has_servers: bool = true,
+    /// Instead of the server of each language, for a test.
+    command: ?[:0]const u8 = null,
+    trail: std.ArrayList(Step) = .empty,
+    /// The names of `trail`, which live longer than their files.
+    names: std.heap.ArenaAllocator,
+
+    pub fn init(gpa: std.mem.Allocator, io: Io, path: []const u8) !Files {
+        var room: [Dir.max_path_bytes]u8 = undefined;
+        const real = try whole(io, path, &room);
+        return .{
+            .gpa = gpa,
+            .io = io,
+            .folder = try gpa.dupeSentinel(u8, project.folder_of(io, real), 0),
+            .names = .init(gpa),
+        };
+    }
+
+    pub fn deinit(files: *Files) void {
+        while (files.list.items.len > 0) files.remove(files.list.items.len - 1);
+        for (files.servers) |server| if (server) |some| some.stop();
+        for (files.ends) |end| if (end) |some| some.close();
+        if (files.languages) |languages| c.blk_languages_destroy(languages);
+        files.list.deinit(files.gpa);
+        files.trail.deinit(files.gpa);
+        files.names.deinit();
+        files.gpa.free(files.folder);
+        files.* = undefined;
+    }
+
+    pub fn current(files: *const Files) *File {
+        return files.list.items[files.at];
+    }
+
+    /// The whole path of a file, also if it is not there yet.
+    fn whole(io: Io, path: []const u8, room: *[Dir.max_path_bytes]u8) ![]const u8 {
+        if (Dir.cwd().realPathFile(io, path, room)) |size| return room[0..size] else |failure| {
+            if (failure != error.FileNotFound) return failure;
+        }
+        if (std.fs.path.isAbsolute(path)) return path;
+        var here: [Dir.max_path_bytes]u8 = undefined;
+        const size = try Dir.cwd().realPathFile(io, ".", &here);
+        return std.fmt.bufPrint(room, "{s}/{s}", .{ here[0..size], path }) catch error.NameTooLong;
+    }
+
+    /// Opens a file, or goes to it if it is open. The name of a new one is of the folder where the
+    /// program runs.
+    pub fn open(files: *Files, path: []const u8) !void {
+        var room: [Dir.max_path_bytes]u8 = undefined;
+        const real = try whole(files.io, path, &room);
+        for (files.list.items, 0..) |one, index| {
+            if (!std.mem.eql(u8, one.path, real)) continue;
+            files.at = index;
+            return;
+        }
+        const stamp = files.stamp_of(real);
+        const text = try file.read(files.io, files.gpa, real);
+        defer files.gpa.free(text);
+        try files.add(real, text);
+        files.current().stamp = stamp;
+        files.help(files.current());
+    }
+
+    /// A file with a text that nobody read. It becomes the current one.
+    pub fn add(files: *Files, path: []const u8, text: []const u8) !void {
+        if (files.languages == null) files.languages = try model_zig.create_languages();
+        try files.list.ensureUnusedCapacity(files.gpa, 1);
+        const one = try files.gpa.create(File);
+        errdefer files.gpa.destroy(one);
+        const real = try files.gpa.dupeSentinel(u8, path, 0);
+        errdefer files.gpa.free(real);
+        const is_inside = std.mem.startsWith(u8, real, files.folder) and
+            real.len > files.folder.len + 1 and real[files.folder.len] == '/';
+        one.* = .{ .name = if (is_inside) real[files.folder.len + 1 ..] else real, .path = real };
+        errdefer one.model.close();
+        // The window has the same size for all of them.
+        if (files.list.items.len > 0) one.model.letter = files.current().model.letter;
+        one.model.languages = files.languages;
+        try one.model.open(path, text);
+        one.saved_content = one.model.document_info().content;
+        files.at = files.list.items.len;
+        files.list.appendAssumeCapacity(one);
+    }
+
+    /// Without asking if it has changes. The window always has one file, so it never closes the
+    /// last one.
+    pub fn remove(files: *Files, index: usize) void {
+        const one = files.list.orderedRemove(index);
+        if (files.at > index or files.at == files.list.items.len) files.at -|= 1;
+        one.model.close();
+        files.gpa.free(one.path);
+        files.gpa.destroy(one);
+    }
+
+    pub fn step(files: *Files, is_next: bool) void {
+        const count = files.list.items.len;
+        files.at = (files.at + if (is_next) 1 else count - 1) % count;
+    }
+
+    // Disk ----------------------------------------------------------------------------------------
+
+    pub fn stamp_of(files: *const Files, path: []const u8) ?Stamp {
+        const found = Dir.cwd().statFile(files.io, path, .{}) catch return null;
+        return .{ .time = found.mtime.nanoseconds, .size = found.size };
+    }
+
+    /// `error.Changed` if somebody else wrote the file. A second one writes over it.
+    pub fn save(files: *Files) !void {
+        const one = files.current();
+        if (!one.is_warned and !std.meta.eql(files.stamp_of(one.path), one.stamp)) {
+            one.is_warned = true;
+            return error.Changed;
+        }
+        const info = one.model.document_info();
+        try file.write(files.io, one.path, c.blk_document_text(one.model.document), &info);
+        one.saved_content = info.content;
+        one.stamp = files.stamp_of(one.path);
+        one.is_warned = false;
+        one.model.help.saved();
+    }
+
+    pub const News = enum { nothing, read, conflict };
+
+    /// Whether somebody else wrote the current file. Without changes here it is read again, as one
+    /// step of undo.
+    pub fn look(files: *Files) News {
+        const one = files.current();
+        const stamp = files.stamp_of(one.path) orelse return .nothing;
+        if (std.meta.eql(@as(?Stamp, stamp), one.stamp)) return .nothing;
+        if (one.is_changed()) {
+            defer one.is_warned = true;
+            return if (one.is_warned) .nothing else .conflict;
+        }
+        const text = file.read(files.io, files.gpa, one.path) catch return .nothing;
+        defer files.gpa.free(text);
+        if (!one.model.replace_text(text)) return .conflict;
+        one.stamp = stamp;
+        one.saved_content = one.model.document_info().content;
+        return .read;
+    }
+
+    // Servers -------------------------------------------------------------------------------------
+
+    /// Gives a file to its server, which starts with the first file of its language. Without one
+    /// the editor does the rest.
+    fn help(files: *Files, one: *File) void {
+        if (!files.has_servers) return;
+        var kind = project.server_of(one.path) orelse return;
+        if (files.command) |command| kind.command = command;
+        for (&files.servers, &files.ends) |*slot, *end| {
+            if (slot.*) |server| {
+                if (!std.mem.eql(u8, server.command, kind.command)) continue;
+                _ = server.attach(&one.model, one.path, kind.language);
+                return;
+            }
+            const taken = end.*;
+            slot.* = Server.start(kind.command, files.folder, taken) orelse {
+                std.log.warn("no language server: {s}", .{kind.command});
+                return;
+            };
+            // Its thread closes it.
+            end.* = null;
+            _ = slot.*.?.attach(&one.model, one.path, kind.language);
+            return;
+        }
+    }
+
+    /// Reads what every server says.
+    pub fn listen(files: *Files) void {
+        for (files.servers) |server| if (server) |some| {
+            _ = some.listen();
+        };
+    }
+
+    // Places --------------------------------------------------------------------------------------
+
+    /// Before going far away: the place where the cursor is.
+    pub fn leave_mark(files: *Files) void {
+        const one = files.current();
+        const step_now: Step = .{
+            .path = files.names.allocator().dupeSentinel(u8, one.path, 0) catch return,
+            .place = one.model.selected()[0].cursor,
+        };
+        if (files.trail.items.len == trail_max) _ = files.trail.orderedRemove(0);
+        files.trail.append(files.gpa, step_now) catch {};
+    }
+
+    /// False if there is nowhere to go back.
+    pub fn go_back(files: *Files) bool {
+        while (files.trail.pop()) |mark| {
+            files.open(mark.path) catch continue;
+            files.go_to(mark.place);
+            return true;
+        }
+        return false;
+    }
+
+    pub fn go_to(files: *Files, place: u64) void {
+        const model = &files.current().model;
+        const end = c.blk_text_end(c.blk_document_text(model.document)).byte;
+        _ = model.run(c.BLK_DO_MOVE_TO, .{ .place = @min(place, end) });
+    }
+
+    pub fn go_to_position(files: *Files, line: u64, column: u64, encoding: u32) void {
+        const model = &files.current().model;
+        var place: u64 = 0;
+        const position: c.blk_position = .{ .line = line, .column = column };
+        const text = c.blk_document_text(model.document);
+        _ = c.blk_text_position_find(text, position, encoding, &place);
+        files.go_to(place);
+    }
+
+    /// Where a server says that a name is, if it is in another file.
+    pub fn follow_elsewhere(files: *Files) !bool {
+        const asked = &files.current().model.help;
+        const place = asked.elsewhere orelse return false;
+        asked.elsewhere = null;
+        defer asked.free_place(place);
+        var room: [Dir.max_path_bytes]u8 = undefined;
+        const path = project.path_of(place.address, &room) orelse return error.NotAFile;
+        files.leave_mark();
+        try files.open(path);
+        files.go_to_position(place.line, place.unit, place.encoding);
+        return true;
+    }
+};

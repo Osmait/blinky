@@ -45,10 +45,21 @@ pub fn sized(comptime T: type) T {
     return value;
 }
 
+/// Every language that Blinky has. The models that use them end before.
+pub fn create_languages() !?*c.blk_languages {
+    var all: [256]?*const c.blk_grammar = undefined;
+    const count = grammars.blk_grammars_all(@ptrCast(&all), all.len);
+    var languages: ?*c.blk_languages = null;
+    try check(c.blk_languages_create(&allocator, &all, count, &languages));
+    return languages;
+}
+
 pub const Model = struct {
     document: ?*c.blk_document = null,
     editor: ?*c.blk_editor = null,
+    /// Of all the files, if somebody gave them before it was opened.
     languages: ?*c.blk_languages = null,
+    owns_languages: bool = false,
     colours: ?*c.blk_document_colours = null,
     language: u32 = c.BLK_LANGUAGE_UNKNOWN,
     /// The next reserve, if undo needs it.
@@ -146,9 +157,10 @@ pub const Model = struct {
     }
 
     fn open_language(model: *Model, path: []const u8, text: []const u8) !void {
-        var all: [256]?*const c.blk_grammar = undefined;
-        const count = grammars.blk_grammars_all(@ptrCast(&all), all.len);
-        try check(c.blk_languages_create(&allocator, &all, count, &model.languages));
+        if (model.languages == null) {
+            model.languages = try create_languages();
+            model.owns_languages = true;
+        }
         var lexer: ?*c.blk_lexer = null;
         try check(c.blk_lexer_create(&allocator, model.languages, &lexer));
         defer c.blk_lexer_destroy(lexer);
@@ -176,6 +188,50 @@ pub const Model = struct {
         try check(c.blk_document_colours_create(&colours, &model.colours));
         model.language = language;
         try check(c.blk_editor_colours_set(model.editor, model.colours));
+    }
+
+    /// Another text for the file, where only what is between the equal ends changes. It is one step of
+    /// undo. False if it was refused.
+    pub fn replace_text(model: *Model, bytes: []const u8) bool {
+        const gpa = std.heap.c_allocator;
+        // In a document each line ends with one byte.
+        const text = std.mem.replaceOwned(u8, gpa, bytes, "\r\n", "\n") catch return false;
+        defer gpa.free(text);
+        const saved = c.blk_document_text(model.document);
+        const old = gpa.alloc(u8, c.blk_text_end(saved).byte) catch return false;
+        defer gpa.free(old);
+        var size: u64 = 0;
+        if (c.blk_text_read(saved, 0, old.ptr, old.len, &size) != c.BLK_OK) return false;
+        const least = @min(old.len, text.len);
+        var start: usize = 0;
+        while (start < least and old[start] == text[start]) start += 1;
+        while (start > 0 and (is_inside(old, start) or is_inside(text, start))) start -= 1;
+        var end: usize = 0;
+        while (end < least - start and old[old.len - end - 1] == text[text.len - end - 1]) end += 1;
+        while (end > 0 and (is_inside(old, old.len - end) or is_inside(text, text.len - end))) end -= 1;
+        if (start + end == old.len and old.len == text.len) return true;
+        const edit: c.blk_edit = .{
+            .start = start,
+            .end = old.len - end,
+            .text = text.ptr + start,
+            .text_bytes = text.len - end - start,
+        };
+        var command = sized(c.blk_command);
+        command.flags = c.BLK_COMMAND_FORGETS;
+        command.edits = &edit;
+        command.count = 1;
+        for (0..2) |_| {
+            var answer = sized(c.blk_answer);
+            const result = c.blk_document_edit(model.document, &command, &answer);
+            if (result != c.BLK_LIMIT_REACHED or answer.missing_bytes == 0) return result == c.BLK_OK;
+            if (!model.reserve(answer.missing_bytes)) return false;
+        }
+        return false;
+    }
+
+    /// Whether a place is in the middle of a letter of UTF-8.
+    fn is_inside(text: []const u8, at: usize) bool {
+        return at < text.len and text[at] & 0xC0 == 0x80;
     }
 
     /// Room for more text and more undo. False if there is no memory.
@@ -225,7 +281,7 @@ pub const Model = struct {
         if (model.editor) |editor| c.blk_editor_destroy(editor);
         if (model.colours) |colours| c.blk_document_colours_destroy(colours);
         if (model.document) |document| std.debug.assert(c.blk_document_destroy(document) == c.BLK_OK);
-        if (model.languages) |languages| c.blk_languages_destroy(languages);
+        if (model.owns_languages) c.blk_languages_destroy(model.languages);
         model.copied.deinit(std.heap.c_allocator);
         model.letters.deinit(std.heap.c_allocator);
         model.* = .{};

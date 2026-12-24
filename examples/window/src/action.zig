@@ -61,6 +61,12 @@ pub const Action = enum {
     find_word,
     find_regex,
     find_scope,
+    quick_open,
+    quick_line,
+    next_file,
+    previous_file,
+    close_file,
+    go_back,
 
     pub const first_of_page: Action = .save;
 
@@ -102,7 +108,11 @@ pub const shortcuts = gpuzi.shortcuts(Action, .{
     .{ "f3", .find_next },              .{ "shift+f3", .find_previous },
     .{ "ctrl+alt+enter", .replace_all }, .{ "alt+c", .find_case },
     .{ "alt+w", .find_word },           .{ "alt+r", .find_regex },
-    .{ "alt+l", .find_scope },
+    .{ "alt+l", .find_scope },          .{ "ctrl+p", .quick_open },
+    .{ "ctrl+g", .quick_line },         .{ "ctrl+tab", .next_file },
+    .{ "ctrl+page_down", .next_file },  .{ "ctrl+shift+tab", .previous_file },
+    .{ "ctrl+page_up", .previous_file }, .{ "ctrl+w", .close_file },
+    .{ "alt+left", .go_back },
 });
 
 /// What an action asks of the editor. Null for what the window does.

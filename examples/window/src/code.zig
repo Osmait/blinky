@@ -7,6 +7,7 @@ const Action = action_zig.Action;
 const find_zig = @import("find.zig");
 const look = @import("look.zig");
 const help_zig = @import("help.zig");
+const Files = @import("files.zig").Files;
 const Model = @import("model.zig").Model;
 const Popup = @import("popup.zig").Popup;
 const row_height = @import("model.zig").row_height;
@@ -49,7 +50,7 @@ pub const Code = struct {
     };
 
     pub fn deinit(_: *Code) void {
-        // The model belongs to `main`.
+        // The model belongs to `Files`.
     }
 
     fn do(code: *Code, context: *Context, kind: u32, how: Model.How) void {
@@ -77,10 +78,21 @@ pub const Code = struct {
         code.redraw(context);
     }
 
-    /// The server said something.
-    pub fn hear(code: *Code, context: *Context) void {
+    /// Another file.
+    pub fn show(code: *Code, model: *Model, context: *Context) void {
+        code.data.model = model;
+        code.state.presses = 0;
+        if (context.lease(code.state.popup)) |lease| {
+            defer lease.release();
+            lease.value.data.model = model;
+        }
+        code.changed(context);
+    }
+
+    /// The servers said something.
+    pub fn hear(code: *Code, listen_to: *Files, context: *Context) void {
         const before = code.data.model.selected()[0];
-        if (!code.data.model.help.listen(code.data.model)) return;
+        listen_to.listen();
         // It may have gone to a definition.
         if (std.meta.eql(before, code.data.model.selected()[0])) code.redraw(context) else code.changed(context);
     }

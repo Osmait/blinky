@@ -3,27 +3,32 @@ const std = @import("std");
 const gpuzi = @import("gpuzi");
 const c = @import("blinky");
 const action_zig = @import("action.zig");
-const file = @import("file.zig");
 const find_zig = @import("find.zig");
 const look = @import("look.zig");
+const quick_zig = @import("quick.zig");
 const Action = action_zig.Action;
 const Code = @import("code.zig").Code;
+const Files = @import("files.zig").Files;
 const Model = @import("model.zig").Model;
 const Popup = @import("popup.zig").Popup;
-const Wake = @import("wake.zig").Wake;
+const Quick = quick_zig.Quick;
 
 /// The actions that the page answers, wherever the focus is.
 const page_actions = blk: {
     var bits: u64 = 0;
     for (std.enums.values(Action)) |action| {
-        if (action.is_of_page() or action == .escape) bits |= 1 << @backingInt(action);
+        const is_of_quick = action == .up or action == .down;
+        if (action.is_of_page() or action == .escape or is_of_quick) bits |= 1 << @backingInt(action);
     }
     break :blk bits;
 };
 
-fn create_field(gpa: std.mem.Allocator, ui: *gpuzi.Ui, placeholder: []const u8) !gpuzi.Entity(gpuzi.TextField) {
+/// Between two looks at whether somebody else wrote the file.
+pub const look_ns = 2 * std.time.ns_per_s;
+
+fn create_field(gpa: std.mem.Allocator, ui: *gpuzi.Ui, placeholder: []const u8, bytes_max: u32) !gpuzi.Entity(gpuzi.TextField) {
     var field: gpuzi.TextField = try .init(gpa, .{
-        .bytes_max = find_zig.bytes_max,
+        .bytes_max = bytes_max,
         .placeholder = placeholder,
         .text = look.text_style(look.ink),
         .caret_color = look.caret_color,
@@ -40,23 +45,20 @@ fn create_field(gpa: std.mem.Allocator, ui: *gpuzi.Ui, placeholder: []const u8) 
     return ui.create(gpuzi.TextField, field);
 }
 
-/// Makes the window over a model, and gives the focus to its text.
-pub fn show(gpa: std.mem.Allocator, ui: *gpuzi.Ui, io: std.Io, path: []const u8, model: *Model) !gpuzi.Entity(Page) {
+/// Makes the window over some open files, and gives the focus to the text of the current one.
+pub fn show(gpa: std.mem.Allocator, ui: *gpuzi.Ui, files: *Files) !gpuzi.Entity(Page) {
+    const model = &files.current().model;
     const popup = try ui.create(Popup, .{ .data = .{ .model = model } });
     const code = try ui.create(Code, .{
         .state = .{ .popup = popup },
         .data = .{ .model = model },
     });
-    const find = try create_field(gpa, ui, "Find");
-    const replace = try create_field(gpa, ui, "Replace");
+    const find = try create_field(gpa, ui, "Find", find_zig.bytes_max);
+    const replace = try create_field(gpa, ui, "Replace", find_zig.bytes_max);
+    const quick = try create_field(gpa, ui, "A file, or :12 for a line", quick_zig.bytes_max);
     const page = try ui.create(Page, .{
-        .state = .{ .code = code, .find = find, .replace = replace },
-        .data = .{
-            .io = io,
-            .path = path,
-            .model = model,
-            .saved_content = model.document_info().content,
-        },
+        .state = .{ .code = code, .find = find, .replace = replace, .quick = quick },
+        .data = .{ .files = files },
     });
     // They are made before the page, so each one hears of it here.
     var popup_lease = ui.lease(popup).?;
@@ -74,6 +76,10 @@ pub fn show(gpa: std.mem.Allocator, ui: *gpuzi.Ui, io: std.Io, path: []const u8,
     defer replace_lease.release();
     replace_lease.value.state.on_change = page.on(.written);
     replace_lease.value.state.on_submit = page.on(.submit_replace);
+    var quick_lease = ui.lease(quick).?;
+    defer quick_lease.release();
+    quick_lease.value.state.on_change = page.on(.write_quick);
+    quick_lease.value.state.on_submit = page.on(.submit_quick);
     ui.show(page);
     ui.ask_focus(code, Code.list_key);
     return page;
@@ -90,23 +96,26 @@ pub const Page = struct {
         code: gpuzi.Entity(Code),
         find: gpuzi.Entity(gpuzi.TextField),
         replace: gpuzi.Entity(gpuzi.TextField),
+        quick: gpuzi.Entity(gpuzi.TextField),
         has_replace: bool = false,
     };
 
     pub const Data = struct {
-        io: std.Io,
-        path: []const u8,
-        model: *Model,
-        /// The content of the document that is in the file.
-        saved_content: u32,
-        /// Set by `main` when there is a server.
-        wake: ?*const Wake = null,
+        files: *Files,
+        quick: Quick = .{},
+        /// The file that somebody wants to close with changes: the second time it is closed.
+        closing: ?*const anyopaque = null,
         message: []const u8 = "",
         message_room: [128]u8 = undefined,
     };
 
-    pub fn deinit(_: *Page) void {
-        // The model and the path belong to `main`.
+    pub fn deinit(page: *Page) void {
+        page.data.quick.close(page.data.files.gpa);
+        // The files belong to `main`.
+    }
+
+    fn model_of(page: *const Page) *Model {
+        return &page.data.files.current().model;
     }
 
     pub fn act(page: *Page, context: *Context, action: Action) void {
@@ -121,10 +130,19 @@ pub const Page = struct {
             .find_word => page.flip(context, c.BLK_FINDING_WHOLE_WORD),
             .find_regex => page.flip(context, c.BLK_FINDING_REGEX),
             .find_scope => {
-                page.data.model.find.scope();
+                page.model_of().find.scope();
                 page.found(context);
             },
-            .escape => page.close_find(context),
+            .quick_open => page.open_quick(context, ""),
+            .quick_line => page.open_quick(context, ":"),
+            .next_file, .previous_file => {
+                page.data.files.step(action == .next_file);
+                page.show_file(context);
+            },
+            .close_file => page.close_file(context),
+            .go_back => if (page.data.files.go_back()) page.show_file(context),
+            .up, .down => page.data.quick.move(action == .down),
+            .escape => if (page.data.quick.is_open) page.close_quick(context) else page.close_find(context),
             else => {},
         }
         context.notify();
@@ -136,22 +154,108 @@ pub const Page = struct {
     }
 
     fn save(page: *Page) void {
-        const model = page.data.model;
-        const info = model.document_info();
-        const text = c.blk_document_text(model.document);
-        file.write(page.data.io, page.data.path, text, &info) catch |failure| {
-            return page.say("Cannot save: {t}", .{failure});
+        page.data.files.save() catch |failure| return switch (failure) {
+            error.Changed => page.say("Somebody else wrote the file. Save again to write over it", .{}),
+            else => page.say("Cannot save: {t}", .{failure}),
         };
-        page.data.saved_content = info.content;
-        model.help.saved();
         page.say("Saved", .{});
+    }
+
+    // Files ---------------------------------------------------------------------------------------
+
+    /// The current one may be another.
+    fn show_file(page: *Page, context: *Context) void {
+        page.data.closing = null;
+        const model = page.model_of();
+        var code = context.lease(page.state.code) orelse return;
+        defer code.release();
+        code.value.show(model, &code.context);
+        context.ask_focus_of(page.state.code, Code.list_key);
+        context.notify();
+    }
+
+    fn close_file(page: *Page, context: *Context) void {
+        const files = page.data.files;
+        const one = files.current();
+        if (files.list.items.len == 1) return page.say("It is the only file", .{});
+        if (one.is_changed() and page.data.closing != @as(?*const anyopaque, one)) {
+            page.data.closing = one;
+            return page.say("{s} has changes. Again to close it without them", .{one.name});
+        }
+        // The text looks at another one before this one goes.
+        const at = files.at;
+        files.step(at > 0);
+        files.at = if (at > 0) at - 1 else 1;
+        page.show_file(context);
+        files.remove(at);
+    }
+
+    pub fn press_file(page: *Page, context: *Context, at: u32) void {
+        if (at >= page.data.files.list.items.len) return;
+        page.data.files.at = at;
+        page.show_file(context);
+    }
+
+    fn open_quick(page: *Page, context: *Context, text: []const u8) void {
+        page.data.quick.open(page.data.files);
+        var field = context.lease(page.state.quick) orelse return;
+        defer field.release();
+        field.value.set_text(&field.context, text) catch {};
+        field.context.notify();
+        context.ask_focus_of(page.state.quick, gpuzi.TextField.key);
+    }
+
+    fn close_quick(page: *Page, context: *Context) void {
+        page.data.quick.close(page.data.files.gpa);
+        context.ask_focus_of(page.state.code, Code.list_key);
+    }
+
+    pub fn write_quick(page: *Page, context: *Context) void {
+        page.data.quick.ask(context.read(page.state.quick).?.text());
+        context.notify();
+    }
+
+    pub fn submit_quick(page: *Page, context: *Context) void {
+        const letters = context.read(page.state.quick).?.text();
+        if (quick_zig.line_of(letters)) |line| {
+            page.close_quick(context);
+            page.data.files.leave_mark();
+            page.data.files.go_to_position(@max(line, 1) - 1, 0, c.BLK_ENCODING_UTF8);
+            return page.show_file(context);
+        }
+        page.choose_file(context, page.data.quick.selected);
+    }
+
+    pub fn choose_file(page: *Page, context: *Context, row: u32) void {
+        context.notify();
+        const files = page.data.files;
+        const name = page.data.quick.name_at(row) orelse return;
+        var room: [std.Io.Dir.max_path_bytes]u8 = undefined;
+        const path = std.fmt.bufPrint(&room, "{s}/{s}", .{ files.folder, name }) catch return;
+        files.leave_mark();
+        const result = files.open(path);
+        page.close_quick(context);
+        result catch |failure| return page.say("Cannot open it: {t}", .{failure});
+        page.show_file(context);
+    }
+
+    /// From time to time, whether somebody else wrote the file.
+    pub fn look_at_disk(page: *Page, context: *Context) void {
+        _ = context.timers().after(context.on(.look_at_disk), look_ns) catch {};
+        switch (page.data.files.look()) {
+            .nothing => return,
+            .read => page.say("Read again: somebody else wrote it", .{}),
+            .conflict => page.say("Somebody else wrote the file, and it has changes here", .{}),
+        }
+        page.found(context);
+        context.notify();
     }
 
     // Find ----------------------------------------------------------------------------------------
 
     /// Going on to replace keeps what the box has.
     fn open_find(page: *Page, context: *Context, has_replace: bool) void {
-        const model = page.data.model;
+        const model = page.model_of();
         const was_open = model.find.is_open;
         if (!model.find.open(model)) return page.say("Cannot find", .{});
         page.state.has_replace = has_replace;
@@ -170,7 +274,7 @@ pub const Page = struct {
     }
 
     fn close_find(page: *Page, context: *Context) void {
-        page.data.model.find.close();
+        page.model_of().find.close();
         page.state.has_replace = false;
         context.ask_focus_of(page.state.code, Code.list_key);
         page.found(context);
@@ -195,18 +299,18 @@ pub const Page = struct {
     fn ask(page: *Page, context: *Context, is_moving: bool) void {
         const text = context.read(page.state.find).?.text();
         const replacement = context.read(page.state.replace).?.text();
-        page.data.model.find.ask(text, replacement, is_moving);
+        page.model_of().find.ask(text, replacement, is_moving);
         page.found(context);
     }
 
     fn flip(page: *Page, context: *Context, flag: u32) void {
-        page.data.model.find.flags ^= flag;
+        page.model_of().find.flags ^= flag;
         page.ask(context, true);
     }
 
     fn go(page: *Page, context: *Context, command: u32) void {
-        if (!page.data.model.find.is_open) page.open_find(context, false);
-        _ = page.data.model.find.do(page.data.model, command);
+        if (!page.model_of().find.is_open) page.open_find(context, false);
+        _ = page.model_of().find.do(page.model_of(), command);
         page.found(context);
     }
 
@@ -223,9 +327,13 @@ pub const Page = struct {
         {
             var code = context.lease(page.state.code) orelse return;
             defer code.release();
-            code.value.hear(&code.context);
+            code.value.hear(page.data.files, &code.context);
         }
-        if (page.data.wake) |wake| wake.again(&page.data.model.help.link);
+        const went = page.data.files.follow_elsewhere() catch |failure| blk: {
+            page.say("Cannot open where it is defined: {t}", .{failure});
+            break :blk false;
+        };
+        if (went) page.show_file(context);
         context.notify();
     }
 
@@ -245,17 +353,50 @@ pub const Page = struct {
             .style = .{ .grow = 1 },
             .keys = &.{ .answers = answers },
         });
-        if (page.data.model.find.is_open) try page.add_find(context, builder);
+        if (page.data.files.list.items.len > 1) try page.add_names(context, builder);
+        if (page.model_of().find.is_open) try page.add_find(context, builder);
         try builder.leaf(.{
             .style = .{ .grow = 1, .basis = .{ .points = 0 }, .min_height = .{ .points = 0 } },
             .view = page.state.code.view(),
         });
         try page.add_state(builder);
+        if (page.data.quick.is_open) {
+            try page.data.quick.describe(context, builder, page.state.quick.view());
+        }
+        builder.close();
+    }
+
+    /// The open files, if there are several.
+    fn add_names(page: *const Page, context: *const Context, builder: *gpuzi.Builder) !void {
+        try builder.open(.{ .fill = look.panel, .clips = true, .style = .{
+            .direction = .row,
+            .padding = .{ .left = 8, .top = 4, .right = 8 },
+            .gap = 4,
+        } });
+        for (page.data.files.list.items, 0..) |one, index| {
+            const is_current = index == page.data.files.at;
+            var room: [256]u8 = undefined;
+            const mark = if (one.is_changed()) " ●" else "";
+            const name = std.fs.path.basename(one.name);
+            const text = std.fmt.bufPrint(&room, "{s}{s}", .{ name, mark }) catch name;
+            try builder.leaf(.{
+                .key = 128 + index,
+                .radius = 4,
+                .pointer = .pointer,
+                .fill = if (is_current) look.base else .transparent,
+                .on_click = context.on_with(.press_file, @as(u32, @intCast(index))),
+                .style = .{ .padding = .{ .left = 10, .top = 4, .right = 10, .bottom = 4 }, .shrink = 0 },
+                .text = .{
+                    .bytes = text,
+                    .style = look.text_style(if (is_current) look.ink else look.quiet),
+                },
+            });
+        }
         builder.close();
     }
 
     fn add_find(page: *const Page, context: *const Context, builder: *gpuzi.Builder) !void {
-        const find = &page.data.model.find;
+        const find = &page.model_of().find;
         // It goes on in the frames of the text, and what it says is here.
         if (find.is_busy or find.is_stale) context.next_frame();
         try builder.open(.{ .fill = look.panel, .style = .{
@@ -303,7 +444,7 @@ pub const Page = struct {
 
     /// What the page says, or the problem at the cursor.
     fn words_below(page: *const Page) []const u8 {
-        const model = page.data.model;
+        const model = page.model_of();
         if (page.data.message.len > 0) return page.data.message;
         if (model.help.problem_at(model.selected()[0].cursor)) |problem| {
             const end = std.mem.findScalar(u8, problem.message, '\n');
@@ -313,18 +454,18 @@ pub const Page = struct {
     }
 
     fn add_state(page: *const Page, builder: *gpuzi.Builder) !void {
-        const model = page.data.model;
+        const one = page.data.files.current();
+        const model = &one.model;
         try builder.open(.{ .fill = look.panel, .style = .{
             .direction = .row,
             .padding = .{ .left = 12, .top = 4, .right = 12, .bottom = 4 },
             .gap = 16,
         } });
-        const is_changed = model.document_info().content != page.data.saved_content;
         var name_room: [512]u8 = undefined;
-        const mark = if (is_changed) " ●" else "";
-        const name = std.fmt.bufPrint(&name_room, "{s}{s}", .{ page.data.path, mark });
+        const mark = if (one.is_changed()) " ●" else "";
+        const name = std.fmt.bufPrint(&name_room, "{s}{s}", .{ one.name, mark });
         try builder.leaf(.{ .text = .{
-            .bytes = name catch page.data.path,
+            .bytes = name catch one.name,
             .style = look.text_style(look.ink),
         } });
         try builder.leaf(.{

@@ -7,6 +7,7 @@ const code_zig = @import("code.zig");
 const look = @import("look.zig");
 const page_zig = @import("page.zig");
 const model_zig = @import("model.zig");
+const Files = @import("files.zig").Files;
 const Model = model_zig.Model;
 
 /// A text many times, and then another one. It is for `free`.
@@ -35,7 +36,9 @@ fn expect_text(model: *const Model, expected: []const u8) !void {
 }
 
 const Stage = struct {
-    model: Model,
+    files: Files,
+    /// Of the first file.
+    model: *Model,
     ui: gpuzi.Ui,
     page: gpuzi.Entity(page_zig.Page),
     app: gpuzi.testing.HeadlessApp,
@@ -43,11 +46,14 @@ const Stage = struct {
 
     fn open(stage: *Stage, path: []const u8, text: []const u8) !void {
         const gpa = std.testing.allocator;
-        stage.model = .{};
         stage.time_ns = 1;
-        try stage.model.open(path, text);
+        stage.files = try .init(gpa, std.testing.io, path);
+        stage.files.has_servers = false;
+        try stage.files.add(path, text);
+        stage.files.current().stamp = stage.files.stamp_of(path);
+        stage.model = &stage.files.current().model;
         stage.ui = try .init(gpa, main.ui_options);
-        stage.page = try page_zig.show(gpa, &stage.ui, std.testing.io, path, &stage.model);
+        stage.page = try page_zig.show(gpa, &stage.ui, &stage.files);
         stage.app = try .init(gpa, .{});
         try stage.run(&.{});
     }
@@ -55,7 +61,7 @@ const Stage = struct {
     fn close(stage: *Stage) void {
         stage.app.deinit(std.testing.allocator);
         stage.ui.deinit(std.testing.allocator);
-        stage.model.close();
+        stage.files.deinit();
     }
 
     /// Each run is a window of its own, which has the focus only after `focus_gained`. In one of the
@@ -278,9 +284,9 @@ test "copying or cutting, and pasting over it, changes nothing" {
         try stage.press("ctrl+alt+up");
         try stage.press("shift+home");
         if (is_cut) try stage.press("ctrl+x") else try stage.press("ctrl+c");
-        try expect_text(&stage.model, if (is_cut) "\n\n" else text);
+        try expect_text(stage.model, if (is_cut) "\n\n" else text);
         try stage.press("ctrl+v");
-        try expect_text(&stage.model, text);
+        try expect_text(stage.model, text);
     }
 }
 
@@ -295,7 +301,7 @@ test "each cursor gets its part, also if it has several lines" {
     try std.testing.expectEqual(2, stage.model.selected().len);
     try stage.press("ctrl+c");
     try stage.press("ctrl+v");
-    try expect_text(&stage.model, text);
+    try expect_text(stage.model, text);
 }
 
 test "cutting takes out what is in the clipboard, and no more" {
@@ -305,9 +311,9 @@ test "cutting takes out what is in the clipboard, and no more" {
     defer stage.close();
     // Without a selection it is the line, which goes back above.
     try stage.press("ctrl+x");
-    try expect_text(&stage.model, "two");
+    try expect_text(stage.model, "two");
     try stage.press("ctrl+v");
-    try expect_text(&stage.model, "one\ntwo");
+    try expect_text(stage.model, "one\ntwo");
 
     // One byte more than what is copied: it says so, and leaves everything where it is.
     std.testing.log_level = .err;
@@ -319,13 +325,13 @@ test "cutting takes out what is in the clipboard, and no more" {
     defer other.close();
     try other.press("ctrl+a");
     try other.press("ctrl+x");
-    try expect_text(&other.model, long);
+    try expect_text(other.model, long);
     // Without the last letter it fits, and all of it goes away and comes back.
     try other.press("shift+left");
     try other.press("ctrl+x");
-    try expect_text(&other.model, long[long.len - 1 ..]);
+    try expect_text(other.model, long[long.len - 1 ..]);
     try other.press("ctrl+v");
-    try expect_text(&other.model, long);
+    try expect_text(other.model, long);
 }
 
 test "a click puts the cursor, and shift selects" {
@@ -396,12 +402,12 @@ test "find goes from one match to the next, and replaces them all" {
     try stage.press("ctrl+h");
     try stage.write("2");
     try stage.press("ctrl+alt+enter");
-    try expect_text(&stage.model, "one 2\none 2\none\n");
+    try expect_text(stage.model, "one 2\none 2\none\n");
     // The keys are for the text again.
     try stage.press("escape");
     try std.testing.expect(!stage.model.find.is_open);
     try stage.press("ctrl+z");
-    try expect_text(&stage.model, "one two\none two\none\n");
+    try expect_text(stage.model, "one two\none two\none\n");
 }
 
 test "a fold hides its lines, and opens again" {
@@ -432,4 +438,188 @@ test "two clicks select a word, and three a line" {
     selected = stage.model.selected()[0];
     try std.testing.expectEqual(0, selected.anchor);
     try std.testing.expectEqual(8, selected.cursor);
+}
+
+/// A folder with some files, and the window over the first one.
+const Project = struct {
+    folder: std.testing.TmpDir,
+    room: [std.Io.Dir.max_path_bytes]u8,
+    at: []const u8,
+    stage: Stage,
+
+    fn open(own: *Project, files: []const [2][]const u8) !void {
+        own.folder = std.testing.tmpDir(.{});
+        errdefer own.folder.cleanup();
+        for (files) |one| try own.write(one[0], one[1]);
+        own.at = own.room[0..try own.folder.dir.realPath(std.testing.io, &own.room)];
+        var room: [std.Io.Dir.max_path_bytes]u8 = undefined;
+        try own.stage.open(try std.fmt.bufPrint(&room, "{s}/nothing", .{own.at}), "");
+        own.stage.files.has_servers = true;
+        own.stage.files.command = @import("test_paths").pretend_server ++ "";
+        try own.show(files[0][0]);
+        // The one that no file has goes away.
+        own.stage.files.remove(0);
+    }
+
+    fn write(own: *Project, name: []const u8, text: []const u8) !void {
+        try own.folder.dir.writeFile(std.testing.io, .{ .sub_path = name, .data = text });
+    }
+
+    /// Opens it and puts it in the window.
+    fn show(own: *Project, name: []const u8) !void {
+        var room: [std.Io.Dir.max_path_bytes]u8 = undefined;
+        try own.stage.files.open(try std.fmt.bufPrint(&room, "{s}/{s}", .{ own.at, name }));
+        own.stage.model = &own.stage.files.current().model;
+        // The window goes from the one before it to it.
+        own.stage.files.step(false);
+        try own.stage.press("ctrl+tab");
+    }
+
+    fn close(own: *Project) void {
+        own.stage.close();
+        own.folder.cleanup();
+    }
+};
+
+test "several files, each one with its text and its cursor" {
+    var own: Project = undefined;
+    try own.open(&.{ .{ "one.txt", "one\n" }, .{ "two.txt", "two\n" } });
+    defer own.close();
+    const stage = &own.stage;
+    try stage.press("end");
+    try own.show("two.txt");
+    try stage.write("x");
+    try expect_text(stage.model, "xtwo\n");
+    try stage.press("ctrl+tab");
+    try std.testing.expectEqual(0, stage.files.at);
+    const first = &stage.files.current().model;
+    try expect_text(first, "one\n");
+    try std.testing.expectEqual(3, first.selected()[0].cursor);
+    try stage.write("y");
+    try expect_text(first, "oney\n");
+    // The first time it says that there are changes, and the second one it closes.
+    try stage.press("ctrl+w");
+    try std.testing.expectEqual(2, stage.files.list.items.len);
+    try stage.press("ctrl+w");
+    try std.testing.expectEqual(1, stage.files.list.items.len);
+    try expect_text(&stage.files.current().model, "xtwo\n");
+    // The window always has one.
+    try stage.press("ctrl+w");
+    try stage.press("ctrl+w");
+    try std.testing.expectEqual(1, stage.files.list.items.len);
+}
+
+test "a line by its number, and back" {
+    var stage: Stage = undefined;
+    const text = try repeated("some words\n", 500, "");
+    defer std.testing.allocator.free(text);
+    try stage.open("a.txt", text);
+    defer stage.close();
+    try stage.press("right");
+    try stage.press("ctrl+g");
+    try stage.write("321");
+    try stage.press("enter");
+    try std.testing.expectEqual(320 * 11, stage.model.selected()[0].cursor);
+    try std.testing.expect(stage.has_caret());
+    // The keys are for the text again.
+    try stage.write("z");
+    try std.testing.expectEqual(320 * 11 + 1, stage.model.selected()[0].cursor);
+}
+
+test "what somebody else writes is read, and is not lost" {
+    var own: Project = undefined;
+    try own.open(&.{.{ "one.txt", "one\ntwo\nthree\n" }});
+    defer own.close();
+    const files = &own.stage.files;
+    try std.testing.expectEqual(.nothing, files.look());
+    try own.stage.press("ctrl+end");
+    try own.write("one.txt", "one\r\n2 and more\r\nthree\r\n");
+    try std.testing.expectEqual(.read, files.look());
+    try expect_text(own.stage.model, "one\n2 and more\nthree\n");
+    try std.testing.expect(!files.current().is_changed());
+    // The cursor goes with its text, and what was there comes back with undo.
+    try std.testing.expectEqual(21, own.stage.model.selected()[0].cursor);
+    try own.stage.press("ctrl+z");
+    try expect_text(own.stage.model, "one\ntwo\nthree\n");
+    // Now it has changes here, so neither of them is thrown away without saying it.
+    try own.write("one.txt", "other");
+    try std.testing.expectEqual(.conflict, files.look());
+    try std.testing.expectEqual(.nothing, files.look());
+    files.current().is_warned = false;
+    try std.testing.expectError(error.Changed, files.save());
+    try files.save();
+    const saved = try own.folder.dir.readFileAlloc(std.testing.io, "one.txt", std.testing.allocator, .unlimited);
+    defer std.testing.allocator.free(saved);
+    try std.testing.expectEqualStrings("one\ntwo\nthree\n", saved);
+}
+
+/// Until something is so, because the server is another process.
+fn wait_for(own: *Project, comptime is_so: fn (*Project) bool) !void {
+    for (0..500) |_| {
+        own.stage.files.listen();
+        if (is_so(own)) return;
+        try std.testing.io.sleep(.fromMilliseconds(10), .awake);
+    }
+    return error.TooLate;
+}
+
+fn has_problem(own: *Project) bool {
+    return own.stage.files.current().model.help.problems.items.len == 1;
+}
+
+fn has_proposals(own: *Project) bool {
+    return own.stage.files.current().model.help.is_open();
+}
+
+fn has_words(own: *Project) bool {
+    return own.stage.files.current().model.help.words.items.len > 0;
+}
+
+fn has_place(own: *Project) bool {
+    return own.stage.files.current().model.help.elsewhere != null;
+}
+
+test "one server helps with two files" {
+    var own: Project = undefined;
+    try own.open(&.{ .{ "one.c", "x " }, .{ "two.c", "a bad b" } });
+    defer own.close();
+    const stage = &own.stage;
+    const files = &stage.files;
+    // What is wrong in the second one is not said of the first one.
+    try own.show("two.c");
+    try wait_for(&own, has_problem);
+    try std.testing.expectEqual(null, stage.model.help.problem_at(0));
+    try std.testing.expectEqualStrings("This is bad", stage.model.help.problem_at(3).?.message);
+    try std.testing.expectEqual(null, files.servers[1]);
+    files.step(true);
+    try std.testing.expect(!has_problem(&own));
+    // The proposals, and one of them in the text.
+    try own.show("one.c");
+    try stage.press("end");
+    try stage.write("a");
+    try stage.press("ctrl+space");
+    try wait_for(&own, has_proposals);
+    try stage.press("down");
+    try stage.press("enter");
+    try expect_text(stage.model, "use apricot;\nx apricot");
+    try stage.press("ctrl+k");
+    try wait_for(&own, has_words);
+    try std.testing.expectEqualStrings("It is a fruit\nor a word", stage.model.help.words.items);
+    // It says that all is defined in the last file that it was told of, and the editor comes back.
+    const before = stage.model.selected()[0].cursor;
+    var last: [std.Io.Dir.max_path_bytes]u8 = undefined;
+    const address = try std.fmt.bufPrint(&last, "file://{s}/two.c", .{own.at});
+    stage.model.help.elsewhere = .{
+        .address = try std.heap.c_allocator.dupe(u8, address),
+        .line = 0,
+        .unit = 4,
+        .encoding = c.BLK_ENCODING_UTF8,
+    };
+    try std.testing.expect(has_place(&own));
+    try std.testing.expect(try files.follow_elsewhere());
+    try expect_text(&files.current().model, "a bad b");
+    try std.testing.expectEqual(4, files.current().model.selected()[0].cursor);
+    try std.testing.expect(files.go_back());
+    try std.testing.expectEqual(stage.model, &files.current().model);
+    try std.testing.expectEqual(before, stage.model.selected()[0].cursor);
 }

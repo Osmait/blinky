@@ -36,6 +36,18 @@ pub fn folder_of(io: Io, path: []const u8) []const u8 {
     }
 }
 
+/// The files of a project, from its folder and each one with a zero after it: the ones of git that it
+/// does not ignore. It is for `free`.
+pub fn list(io: Io, gpa: std.mem.Allocator, folder: []const u8) ![]u8 {
+    const result = try std.process.run(gpa, io, .{
+        .argv = &.{ "git", "-C", folder, "ls-files", "-z", "--cached", "--others", "--exclude-standard" },
+        .stdout_limit = .limited(64 << 20),
+        .stderr_limit = .limited(1 << 16),
+    });
+    gpa.free(result.stderr);
+    return result.stdout;
+}
+
 /// The path of an address such as `file:///home/a/b%20c`. Null if it is of something else.
 pub fn path_of(address: []const u8, room: []u8) ?[]const u8 {
     const start = "file://";

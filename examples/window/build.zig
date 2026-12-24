@@ -35,6 +35,19 @@ pub fn build(b: *std.Build) void {
     const app = b.addExecutable(.{ .name = "blinky_window", .root_module = root });
     b.installArtifact(app);
 
+    // The tests talk with a server that always says the same.
+    const server = b.addExecutable(.{ .name = "pretend_server", .root_module = b.createModule(.{
+        .target = b.graph.host,
+        .link_libc = true,
+    }) });
+    server.root_module.addCSourceFile(.{
+        .file = blinky.path("tests/lsp/pretend_server.c"),
+        .flags = &.{ "-std=c11", "-D_GNU_SOURCE" },
+    });
+    const paths = b.addOptions();
+    paths.addOptionPath("pretend_server", server.getEmittedBin());
+    root.addOptions("test_paths", paths);
+
     const tests = b.addTest(.{ .root_module = root });
     b.step("test", "Use it without a screen").dependOn(&b.addRunArtifact(tests).step);
 }

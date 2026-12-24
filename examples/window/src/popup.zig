@@ -21,7 +21,7 @@ pub const Popup = struct {
     data: struct { model: *Model },
 
     pub fn deinit(_: *Popup) void {
-        // The model belongs to `main`.
+        // The model belongs to `Files`.
     }
 
     pub fn press(popup: *Popup, context: *Context, at: u32) void {
