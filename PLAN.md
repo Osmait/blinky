@@ -442,7 +442,7 @@ What was measured for each criterion of phases 2b to 5c is in `docs/criteria.md`
 ### What gpuzi needs first
 
 This work belongs to the gpuzi repository. Its version 0.4.0 has what phase 6 waited for: several styles in one text, and
-layers for popups. The window joins its public pieces, and starts the language servers by itself, in a thread for each one.
+layers for popups. The window joins its public pieces, and starts the language servers by itself: a thread waits for what each one says.
 
 What it still lacks, and what the window does meanwhile:
 

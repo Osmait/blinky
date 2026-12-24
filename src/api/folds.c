@@ -526,8 +526,8 @@ blk_result blk_folds_get(const blk_folds *folds, uint32_t at, blk_fold *fold) {
 uint32_t blk_folds_from(const blk_folds *folds, uint32_t line) {
     const api_folds *self = folds_of_const(folds);
     // An edit may have changed their order, until the steps look for them again.
-    const bool is_ordered = self->folds.is_ordered;
-    const uint32_t from = is_ordered ? bk_fold_list_from(&self->folds.shown, line) : 0;
+    const bool is_sorted = self->folds.is_sorted;
+    const uint32_t from = is_sorted ? bk_fold_list_from(&self->folds.shown, line) : 0;
     BK_ASSERT(from <= self->folds.shown.count);
     BK_ASSERT(self->folds.shown.count <= self->folds.shown.count_max);
     return from;

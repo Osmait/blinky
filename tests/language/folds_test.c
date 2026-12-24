@@ -98,6 +98,27 @@ static void test_two_ranges_that_cross_go_on_moving(void) {
 
 // Some edits leave a range before another one that starts sooner, and both hide their lines. A
 // fuzzer found these actions: the last one leaves the ranges 7-8 and 1-7, both of them folded.
+// A merge gives two that cross when what was folded is out of order, as Monaco. Their starts are
+// in order, so they can be looked for.
+static void test_two_ranges_that_cross_are_sorted(void) {
+    folds_world world;
+    folds_world_open(&world, "a\n b\nc\n d\ne", &usual);
+    folds_world_settle(&world);
+    const uint32_t starts[] = {0, 1, 1};
+    const uint32_t ends[] = {2, 4, 3};
+    for (uint32_t count = 2; count <= 3; count += 1) {
+        world.folds.next.count = 0;
+        for (uint32_t at = 0; at < count; at += 1) {
+            const bk_fold_range range = {.start_line = starts[at], .end_line = ends[at]};
+            bk_fold_list_add(&world.folds.next, &range);
+        }
+        bk_folds_publish(&world.folds);
+        TEST_CHECK(!world.folds.is_ordered);
+        TEST_CHECK(world.folds.is_sorted == (count == 2));
+    }
+    folds_world_close(&world);
+}
+
 static void test_ranges_out_of_order_hide_their_lines(void) {
     static const uint8_t found[] = {0xd1, 0xd1, 0xd1, 0xd1, 0xd1, 0xd1, 0x00, 0x00, 0x62, 0xbd,
         0xbd, 0xbd, 0xbd, 0xbd, 0xbd, 0x41, 0x41, 0x41, 0x41, 0x41, 0x41, 0x41, 0x41, 0x41, 0x41,
@@ -193,6 +214,7 @@ int main(void) {
         TEST_CASE(test_the_new_ranges_keep_what_was_folded),
         TEST_CASE(test_a_range_without_lines_keeps_its_place),
         TEST_CASE(test_two_ranges_that_cross_go_on_moving),
+        TEST_CASE(test_two_ranges_that_cross_are_sorted),
         TEST_CASE(test_ranges_out_of_order_hide_their_lines),
         TEST_CASE(test_only_the_lines_that_fit_have_folds),
         TEST_CASE(test_a_text_with_more_than_the_limit),

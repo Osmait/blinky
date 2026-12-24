@@ -74,6 +74,15 @@ bool bk_fold_list_nest(bk_fold_list *list) {
     return is_ordered;
 }
 
+bool bk_fold_list_is_sorted(const bk_fold_list *list) {
+    BK_ASSERT(list->starts != NULL);
+    BK_ASSERT(list->count <= list->count_max);
+    for (uint32_t index = 1; index < list->count; index += 1) {
+        if (list->starts[index] <= list->starts[index - 1U]) return false;
+    }
+    return true;
+}
+
 uint32_t bk_fold_list_parent(const bk_fold_list *list, uint32_t index) {
     BK_ASSERT(index < list->count);
     const uint32_t parent = list->parents[index];

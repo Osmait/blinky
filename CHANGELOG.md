@@ -10,6 +10,8 @@ Versions 0.x may break the API. Each one says how to move to it.
 - A package for a web page: the presets `wasm` and `wasm-fast` leave in `web/` of their folder a module, two files of
   JavaScript and their types. `BLK_WEB_LANGUAGES` says which languages go in. `examples/web/` is an editor made with it
   (ADR 0015).
+- `blk_folds_from` finds the first fold of a line also when two of them cross, which a merge may leave as in Monaco. It gave
+  zero.
 - A guide for who uses the library, in `docs/guide/`. The code of its pages is built and run by a test.
 - A command with more edits than `edits_max` of its document, as replacing all, ended the program if what it wrote was long
   and the memory was nearly full. So did undo without room to keep redo.

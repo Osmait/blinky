@@ -100,6 +100,15 @@ static uint32_t range_leave(bk_folds *folds, const folds_change *change, uint32_
     return touched;
 }
 
+// The parents of what is shown, and in which order it is.
+static void folds_nest(bk_folds *folds) {
+    bk_fold_list *shown = &folds->shown;
+    folds->is_ordered = bk_fold_list_nest(shown);
+    folds->is_sorted = folds->is_ordered || bk_fold_list_is_sorted(shown);
+    BK_ASSERT(folds->is_sorted || !folds->is_ordered);
+    BK_ASSERT(shown->count > 1U || folds->is_sorted);
+}
+
 static void folds_leave(
     void *context, const bk_reader *reader, const bk_change *change, bool moves_all) {
     bk_folds *folds = context;
@@ -191,7 +200,7 @@ static void folds_follow(void *context, const bk_reader *reader, const bk_change
     // `leave` may have seen that they are not in order. The same ones were touched, or all of them.
     if (!folds->is_ordered) {
         for (uint32_t index = 0; index < shown->count; index += 1) range_follow(folds, &of, index);
-        folds->is_ordered = bk_fold_list_nest(shown);
+        folds_nest(folds);
         return;
     }
     const uint32_t first = bk_fold_list_from(shown, of.line);
@@ -233,7 +242,7 @@ void bk_folds_publish(bk_folds *folds) {
     folds->shown = published;
     for (uint32_t index = 0; index < published.count; index += 1) folds->start_tails[index] = 0;
     for (uint32_t index = 0; index < published.count; index += 1) folds->end_tails[index] = 0;
-    folds->is_ordered = bk_fold_list_nest(&folds->shown);
+    folds_nest(folds);
     bk_folds_touch(folds);
     BK_ASSERT(folds->shown.count == published.count);
 }
@@ -455,6 +464,7 @@ bk_folds bk_folds_create(bk_arena *arena, const bk_folds_limits *limits) {
         .origin = BK_FOLDS_NOWHERE,
         .scan = bk_fold_scan_create(arena, limits->limit_max),
         .is_ordered = true,
+        .is_sorted = true,
         .version = 1,
     };
 }
