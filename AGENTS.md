@@ -35,6 +35,7 @@ For people and for coding agents alike. `PLAN.md` says what is built and why. Se
 | `tests/<layer>/` | One program for each file of `src`, plus models and fuzzers |
 | `tests/samples/` | Code that breaks a rule on purpose. Each one must be rejected |
 | `tools/tidy/` | The rules of this repository that no compiler checks |
+| `tools/promise/` | Compares the stable part of `blinky.h` with the one of each release that `data/api/` keeps |
 | `tools/unicode/` | Writes `src/base/unicode_tables.h` from `data/unicode/`, with the target `unicode_tables` |
 | `web/` | The package for the web: a layer in C over `blinky.h`, and its JavaScript |
 | `docs/guide/` | For who uses Blinky. The code of each page is compiled and run by a test |

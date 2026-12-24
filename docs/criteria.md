@@ -29,6 +29,10 @@ The long ones were repeated on December 23, 2026, over the code of version 0.8, 
 | G5.5, completion | `completion_replay` and `completion_session_replay` |
 | G5.6, an edit of several documents | `api_document_test` |
 
+**G8.2, two versions that break nothing**, is of phase 8, and it has its check already: the tests `promise_*` compare the
+stable part of `blinky.h` with the header of each release in `data/api/`. A release adds its own there. One that breaks
+the API, which only a 0.x may do, takes the older ones out in the same change, and `CHANGELOG.md` says how to move.
+
 **What the repetition found.** With a bracket of several bytes, as `«`, the guides could stop the program: what comes
 after its first byte is not a place of the text. `bracket_lead_test` has it now. And one session of find differed after
 an edit left an end of a match between the halves of an emoji, which is the first row about letters of

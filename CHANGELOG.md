@@ -36,6 +36,8 @@ Versions 0.x may break the API. Each one says how to move to it.
   or a long sequence. `:g/x/s/x/yy/` over 20,000 lines went from 7.5 seconds to 0.2.
 - What `blk_document_edit_room` and `blk_document_undo_room` accept always fits. An old count of nodes could say yes
   by mistake.
+- The stable part of `blinky.h` is compared with the one of the last release, and a change of what was there fails the
+  tests.
 - With ranges that change together (`blk_editor_link`), a command that waits for tokens after some of its letters went
   in copies them to the other ranges when it ends. `blk_editor_tokens_need` said that there was nothing to do.
 - `BLK_SNAPSHOT_HOLDS_MEMORY` is not said any more when there may be no room without the snapshot either. It is

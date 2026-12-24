@@ -723,6 +723,18 @@ else()
   target_include_directories(tidy PRIVATE tools/tidy)
   add_test(NAME tidy COMMAND tidy "${PROJECT_SOURCE_DIR}")
   add_test(NAME tidy_samples COMMAND tidy --samples)
+  blinky_program(promise tools/promise/main.c tools/promise/promise.c tools/promise/samples.c)
+  target_include_directories(promise PRIVATE tools/promise)
+  add_test(NAME promise_samples COMMAND promise --samples)
+  # What the last release has in its stable part has to be here, as it was.
+  file(GLOB released CONFIGURE_DEPENDS "${PROJECT_SOURCE_DIR}/data/api/blinky-*.h")
+  if(NOT released)
+    message(FATAL_ERROR "The header of the last release is not in data/api")
+  endif()
+  foreach(header IN LISTS released)
+    cmake_path(GET header STEM LAST_ONLY release)
+    add_test(NAME promise_${release} COMMAND promise "${header}" "${PROJECT_SOURCE_DIR}/include/blinky.h")
+  endforeach()
 
   # The target writes the table. The test says whether somebody forgot to run it.
   set(unicode_table "${PROJECT_SOURCE_DIR}/src/base/unicode_tables.h"
@@ -864,7 +876,7 @@ add_test(NAME format COMMAND ${CLANG_FORMAT} --dry-run --Werror ${formatted})
 
 set(lint_flags -std=c11 "-I${PROJECT_SOURCE_DIR}/include" "-I${PROJECT_SOURCE_DIR}/src"
   "-I${PROJECT_SOURCE_DIR}/grammars" "-I${PROJECT_SOURCE_DIR}/tests"
-  "-I${PROJECT_SOURCE_DIR}/tools/tidy" "-I${PROJECT_SOURCE_DIR}/tools/json" -D_POSIX_C_SOURCE=200809L
+  "-I${PROJECT_SOURCE_DIR}/tools/tidy" "-I${PROJECT_SOURCE_DIR}/tools/promise" "-I${PROJECT_SOURCE_DIR}/tools/json" -D_POSIX_C_SOURCE=200809L
   "-DTEST_UNICODE_FOLDER=\"${unicode_folder}\"" "-DTEST_PARITY_FOLDER=\"${parity_folder}\""
   "-DTEST_SOURCE_FOLDER=\"${PROJECT_SOURCE_DIR}\"")
 # These include the sources of tree-sitter, so they are only read if its module is built.
