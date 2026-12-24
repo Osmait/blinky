@@ -87,6 +87,8 @@ Versions 0.x may break the API. Each one says how to move to it.
   open what it cannot read whole, and saves through a link to a file that is not there yet.
 - `examples/terminal.c` follows the size of its terminal without a key, writes a file to the disk before it takes the place
   of the old one, and leaves the terminal usable when a signal or an assertion ends it.
+- The two examples type each letter once when several come together and one has to wait. They copy what
+  `blk_editor_copied` says, in the order of the text, and the window does not cut what it cannot copy.
 
 ## 0.8: language servers
 

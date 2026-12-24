@@ -13,7 +13,6 @@ pub const gutter = 64;
 const ruler_letters = 100;
 const ruler: [ruler_letters]u8 = @splat('0');
 const parts_max = 256;
-const copied_bytes_max = 1 << 20;
 
 fn rgb(value: u24) gpuzi.Color {
     return .{ .red = @truncate(value >> 16), .green = @truncate(value >> 8), .blue = @truncate(value) };
@@ -151,6 +150,10 @@ pub const Code = struct {
 
     fn do(code: *Code, context: *Context, kind: u32, how: Model.How) void {
         _ = code.data.model.run(kind, how);
+        code.changed(context);
+    }
+
+    fn changed(code: *Code, context: *Context) void {
         context.reveal_row(list_key, code.data.model.cursor_row());
         code.state.edits +%= 1;
         context.notify();
@@ -165,9 +168,11 @@ pub const Code = struct {
         }
         switch (action) {
             .copy, .cut => {
-                const room = std.heap.c_allocator.alloc(u8, copied_bytes_max) catch return;
-                defer std.heap.c_allocator.free(room);
-                context.copy(code.data.model.copy(room));
+                const text = code.data.model.copy() orelse {
+                    std.log.warn("nothing was copied: it is too long", .{});
+                    return;
+                };
+                context.copy(text);
                 if (action == .cut) code.do(context, c.BLK_DO_CUT, .{});
             },
             .paste => context.ask_paste(context.on(.pasted)),
@@ -176,7 +181,9 @@ pub const Code = struct {
     }
 
     pub fn pasted(code: *Code, context: *Context, answer: gpuzi.PasteAnswer) void {
-        if (answer == .pasted) code.do(context, c.BLK_DO_PASTE, .{ .text = context.told() });
+        if (answer != .pasted) return;
+        _ = code.data.model.paste(context.told());
+        code.changed(context);
     }
 
     pub fn write(code: *Code, context: *Context, typed: gpuzi.Typed) void {
@@ -494,7 +501,11 @@ pub fn main(init: std.process.Init) !void {
     ui.show(code);
     ui.ask_focus(code, Code.list_key);
     var app: gpuzi.App = undefined;
-    try app.init(init.gpa, .{ .title = "Blinky", .app_id = "org.example.blinky" }, ui.view());
+    try app.init(init.gpa, .{
+        .title = "Blinky",
+        .app_id = "org.example.blinky",
+        .limits = .{ .clipboard_bytes_max = model_zig.copied_bytes_max },
+    }, ui.view());
     defer app.deinit();
     try app.run();
 }

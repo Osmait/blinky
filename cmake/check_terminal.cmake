@@ -5,12 +5,15 @@
 cmake_minimum_required(VERSION 3.25)
 string(ASCII 27 escape)
 string(ASCII 1 select_all)
+string(ASCII 3 copy)
 string(ASCII 4 next_match)
 string(ASCII 6 find)
 string(ASCII 9 tab)
 string(ASCII 17 quit)
 string(ASCII 18 replace)
 string(ASCII 19 save)
+string(ASCII 22 paste)
+string(ASCII 24 cut)
 string(ASCII 26 undo)
 string(ASCII 13 enter)
 
@@ -80,6 +83,10 @@ drive(paste.txt "ab\r\ncd\r\n" "${select_all}${escape}[200~one\r\ntwo${escape}[2
 # A key that comes in two parts, as the example reads 64 KiB at once.
 string(REPEAT "y" 65534 many)
 drive(parts.txt "" "${many}y${escape}[Dx${save}${quit}" "${many}xy")
+# Letters that come together, with one that has to wait for colours: each one goes in once.
+string(REPEAT "var a = 1;\n" 2000 many)
+drive(together.js "${many}" "${escape}[1;5Fhello(${save}${quit}" "${many}hello()")
+drive(together_again.js "${many}" "${escape}[1;5Ff(g(h(${save}${quit}" "${many}f(g(h()))")
 # Undo, and quitting without saving needs two keys.
 drive(undo.txt "a" "b${undo}c${quit}${quit}" "a")
 # Ctrl+D selects the word at the caret, and then its next match: typing replaces both.
@@ -102,6 +109,21 @@ show(open.c "int f(void) {\n    a();\n\n    b();\n}\nint c;" "${escape}[B${escap
 # A click on the arrow, and another one.
 show(click.c "int f(void) {\n    a();\n}\nint c;" "${escape}[<0;7;1M${escape}[<0;7;1m"
   "     1▸int f(void) { ⋯\n     3 }\n     4 int c;")
+elseif(PART STREQUAL "copying")
+# Copying and pasting over the same selections changes nothing, whichever cursor was the first one.
+drive(copy_matches.txt "key=1\nkey=2\nkey=3\n"
+  "${escape}[B${escape}[B${next_match}${next_match}${next_match}${escape}[C${escape}[1;2F${copy}${paste}${save}${quit}"
+  "key=1\nkey=2\nkey=3\n")
+drive(copy_up.txt "one\ntwo\nthree"
+  "${escape}[1;5F${escape}[1;7A${escape}[1;7A${escape}[1;2H${copy}${paste}${save}${quit}" "one\ntwo\nthree")
+drive(cut_up.txt "one\ntwo\nthree"
+  "${escape}[1;5F${escape}[1;7A${escape}[1;7A${escape}[1;2H${cut}${paste}${save}${quit}" "one\ntwo\nthree")
+# Without a selection it is the whole line, which goes above. With several, each cursor gets its own.
+drive(copy_line.txt "one\ntwo" "${escape}[C${copy}${paste}${save}${quit}" "one\none\ntwo")
+drive(copy_lines.txt "one\ntwo" "${escape}[1;7B${copy}${paste}${save}${quit}" "one\none\ntwo\ntwo")
+# Two cursors in one line copy it once, and a selection and a line go together.
+drive(copy_mixed.txt "ab\ncd" "${escape}[1;2C${escape}[<8;8;2M${escape}[<8;8;2m${copy}${select_all}${paste}${save}${quit}"
+  "a\ncd\n")
 elseif(PART STREQUAL "finding")
 # Find takes the word at the cursor, and what is written instead of it moves to the first match. Enter goes on.
 state(find.txt "one two one\nTwo one" "${find}" "Find one   1 of 3   Aa ab .* AB")

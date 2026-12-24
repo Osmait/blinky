@@ -160,7 +160,7 @@ else()
   target_compile_definitions(blinky_terminal PRIVATE _POSIX_C_SOURCE=200809L)
   add_executable(pretend_server tests/lsp/pretend_server.c)
   target_link_libraries(pretend_server PRIVATE blinky_warnings)
-  foreach(part editing finding saving helping)
+  foreach(part editing copying finding saving helping)
     add_test(NAME example_terminal_${part} COMMAND ${CMAKE_COMMAND}
       -D "PROGRAM=$<TARGET_FILE:blinky_terminal>" -D "SERVER=$<TARGET_FILE:pretend_server>"
       -D "FOLDER=${PROJECT_BINARY_DIR}/example_terminal"

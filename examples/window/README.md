@@ -21,4 +21,6 @@ The tests use it without a screen: they write, click and select, and look at wha
 - The width of a letter comes from the font: gpuzi lays out 100 of them that nobody sees, once, and the view gets it.
 - Letters of ASCII go together in one text for each row, with a part for each colour. A tab ends it, and each letter that
   is not ASCII has a place of its own, so what comes after it is where the view says, whatever its font is.
+- `blk_editor_copied` says what is copied. The parts stay in the app, because the clipboard has only the text, and a text of
+  more than 1 MiB is neither copied nor cut.
 - gpuzi scrolls, and the view is told which rows are on the screen.

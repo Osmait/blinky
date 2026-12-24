@@ -225,7 +225,7 @@ typedef struct app {
     bytes clipboard;
     uint64_t pieces_end[CURSORS_MAX];
     uint32_t pieces_count;
-    bool clipboard_is_lines;
+    bool clipboard_is_line; // Copied whole, without a selection.
     bool is_quitting;
     bool quit_asked;
     bool is_replaced; // The file has bytes that are not UTF-8, and the text does not.
@@ -273,44 +273,48 @@ static void edited(app *self) {
     self->save_asked = false;
 }
 
-// Runs a command, and gives the widths that it needs to know where a cursor goes.
-static blk_result run_once(
-    app *self, const blk_editor_command *command, blk_editor_answer *answer) {
-    *answer = (blk_editor_answer){.size = sizeof(*answer)};
-    blk_result result = blk_editor_do(self->editor, command, answer);
-    while (result == BLK_NEEDS_WIDTHS) {
-        widths_give(self);
-        result = blk_editor_do(self->editor, command, answer);
+// Tries a command until it ends, and gives it what it asks for: widths, colours or memory. Each
+// letter of the keyboard is a command of its own, so a text may go in up to one that is refused,
+// and only the ones after `text_done` are tried again.
+static blk_result run_whole(app *self, blk_editor_command rest) {
+    bool has_waited = false; // For the colours of this letter, or of the whole command.
+    bool has_grown = false;
+    for (;;) {
+        blk_editor_answer answer = {.size = sizeof(answer)};
+        const blk_result result = blk_editor_do(self->editor, &rest, &answer);
+        text_changed(self);
+        if (answer.text_done > 0) {
+            rest.text += answer.text_done;
+            rest.text_bytes -= answer.text_done;
+            has_waited = false;
+            has_grown = false;
+        }
+        if (result == BLK_NEEDS_WIDTHS) {
+            widths_give(self);
+        } else if (result == BLK_NEEDS_TOKENS && (rest.flags & BLK_HOW_WITHOUT_TOKENS) == 0) {
+            // A sequence that stays open, as a paste with its indentation, goes on from where it
+            // is.
+            if (answer.is_open == 1U) {
+                rest = (blk_editor_command){.size = sizeof(rest), .kind = BLK_DO_SEQUENCE_CONTINUE};
+            }
+            // The line colours go on, as far as a key may wait, and else it goes on without them.
+            const bool is_ready = !has_waited &&
+                                  blk_document_colours_run(self->colours, COLOUR_LINES_WAITED) != 0;
+            if (!is_ready) rest.flags |= BLK_HOW_WITHOUT_TOKENS;
+            has_waited = true;
+        } else if (result == BLK_LIMIT_REACHED && answer.missing_bytes > 0 && !has_grown) {
+            const uint64_t more = answer.missing_bytes * 2U;
+            if (blk_document_reserve(self->document, more) != BLK_OK) return result;
+            has_grown = true;
+        } else {
+            return result;
+        }
     }
-    text_changed(self);
-    return result;
 }
 
 static blk_result run(app *self, const blk_editor_command *command) {
     const uint32_t content = content_now(self);
-    blk_editor_answer answer;
-    blk_result result = run_once(self, command, &answer);
-    if (result == BLK_NEEDS_TOKENS) {
-        // The line colours go on, as far as a key may wait, and else the key goes on without them.
-        // A sequence that stays open, as a paste with its indentation, goes on from where it is.
-        blk_editor_command again = *command;
-        if (answer.is_open == 1U) {
-            again = (blk_editor_command){.size = sizeof(again), .kind = BLK_DO_SEQUENCE_CONTINUE};
-        }
-        if (blk_document_colours_run(self->colours, COLOUR_LINES_WAITED) == 0) {
-            again.flags |= BLK_HOW_WITHOUT_TOKENS;
-        }
-        result = run_once(self, &again, &answer);
-        if (result == BLK_NEEDS_TOKENS) {
-            again.flags |= BLK_HOW_WITHOUT_TOKENS;
-            result = run_once(self, &again, &answer);
-        }
-    }
-    if (result == BLK_LIMIT_REACHED && answer.missing_bytes > 0) {
-        if (blk_document_reserve(self->document, answer.missing_bytes * 2U) == BLK_OK) {
-            result = run_once(self, command, &answer);
-        }
-    }
+    const blk_result result = run_whole(self, *command);
     if (result == BLK_LIMIT_REACHED) {
         (void)snprintf(self->message, sizeof(self->message), "Too much");
     }
@@ -1712,38 +1716,28 @@ static void file_save(app *self) {
 
 // The clipboard ----------------------------------------------------------------------------------
 
-// Copies the text of each selection, or its line when every selection is empty.
+// Copies what the editor says, in the order of the text: each part is for one cursor of a paste,
+// and there is a line break between each two of them.
 static void copy(app *self) {
-    selections_read(self);
+    static blk_copied copied[CURSORS_MAX];
+    const uint32_t count = blk_editor_copied(self->editor, copied, CURSORS_MAX);
     self->clipboard.count = 0;
-    self->pieces_count = 0;
-    bool are_empty = true;
-    for (uint32_t index = 0; index < self->selections_count; index += 1) {
-        if (self->selections[index].anchor != self->selections[index].cursor) are_empty = false;
-    }
-    self->clipboard_is_lines = are_empty;
-    for (uint32_t index = 0; index < self->selections_count; index += 1) {
-        const blk_selection *one = &self->selections[index];
-        uint64_t start = one->anchor < one->cursor ? one->anchor : one->cursor;
-        uint64_t end = one->anchor < one->cursor ? one->cursor : one->anchor;
-        if (are_empty) {
-            const uint64_t line = line_of(self, start);
-            line_range(self, line, &start, &end);
-        }
+    self->pieces_count = count < CURSORS_MAX ? count : CURSORS_MAX;
+    self->clipboard_is_line = count == 1U && copied[0].is_line == 1U;
+    for (uint32_t index = 0; index < self->pieces_count; index += 1) {
+        const uint64_t end = copied[index].end;
         if (index > 0) bytes_put(&self->clipboard, "\n", 1);
-        const uint64_t from = self->clipboard.count;
-        for (uint64_t at = start; at < end;) {
+        for (uint64_t at = copied[index].start; at < end;) {
             const uint8_t *letters = NULL;
-            uint64_t count = 0;
-            if (blk_text_chunk(app_text(self), at, &letters, &count) != BLK_OK || count == 0) break;
-            if (count > end - at) count = end - at;
-            bytes_put(&self->clipboard, letters, count);
-            at += count;
+            uint64_t size = 0;
+            if (blk_text_chunk(app_text(self), at, &letters, &size) != BLK_OK || size == 0) break;
+            if (size > end - at) size = end - at;
+            bytes_put(&self->clipboard, letters, size);
+            at += size;
         }
-        if (are_empty) bytes_put(&self->clipboard, "\n", 1);
-        self->pieces_end[index] = self->clipboard.count - (are_empty ? 1U : 0U);
-        (void)from;
-        self->pieces_count = index + 1U;
+        // The break of a line is not in its range, as the last one of a text has none.
+        if (copied[index].is_line == 1U) bytes_put(&self->clipboard, "\n", 1);
+        self->pieces_end[index] = self->clipboard.count;
     }
 }
 
@@ -1757,7 +1751,7 @@ static void paste_clipboard(app *self) {
     }
     const blk_editor_command command = {.size = sizeof(command),
         .kind = BLK_DO_PASTE,
-        .flags = self->clipboard_is_lines ? BLK_HOW_WHOLE_LINE_TEXT : 0U,
+        .flags = self->clipboard_is_line ? BLK_HOW_WHOLE_LINE_TEXT : 0U,
         .text = self->clipboard.data,
         .text_bytes = self->clipboard.count,
         .texts = self->pieces_count > 1U ? pieces : NULL,

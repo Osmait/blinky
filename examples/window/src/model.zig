@@ -12,6 +12,8 @@ const tab_size = 4;
 const steps_in_frame = 32;
 /// What a key waits for, at most, when a command needs colours that are not there yet.
 const colour_lines_waited = 100_000;
+/// The longest text that is copied. The window reserves as much for the clipboard.
+pub const copied_bytes_max = 1 << 20;
 
 fn allocate(_: ?*anyopaque, size: u64, _: u64) callconv(.c) ?*anyopaque {
     const memory = std.heap.c_allocator.alignedAlloc(u8, .@"64", size) catch return null;
@@ -45,6 +47,12 @@ pub const Model = struct {
     /// How wide a letter of the font is, in pixels. Zero until it is measured.
     letter: f32 = 0,
     selections: [cursors_max]c.blk_selection = undefined,
+    /// What was copied last, and the part of each cursor. The clipboard of the system has only the
+    /// text, so a paste of the same one takes the parts from here.
+    copied: std.ArrayList(u8) = .empty,
+    pieces: [cursors_max]c.blk_piece = undefined,
+    pieces_count: u32 = 0,
+    copied_is_line: bool = false,
 
     /// It has to be closed also if this fails.
     pub fn open(model: *Model, path: []const u8, text: []const u8) !void {
@@ -117,6 +125,7 @@ pub const Model = struct {
         if (model.colours) |colours| c.blk_document_colours_destroy(colours);
         if (model.document) |document| std.debug.assert(c.blk_document_destroy(document) == c.BLK_OK);
         if (model.languages) |languages| c.blk_languages_destroy(languages);
+        model.copied.deinit(std.heap.c_allocator);
         model.* = .{};
     }
 
@@ -126,11 +135,15 @@ pub const Model = struct {
         flags: u32 = 0,
         way: u32 = 0,
         text: []const u8 = "",
+        /// The part of the text for each cursor, or none.
+        texts: []const c.blk_piece = &.{},
         place: u64 = 0,
         aside: u32 = 0,
     };
 
-    /// Runs a command, with the widths and the colours that it needs. False if nothing changed.
+    /// Runs a command, with the widths, the colours and the memory that it needs. False if it was
+    /// refused. Each letter of the keyboard is a command of its own, so a text may go in up to one
+    /// that is refused, and only the ones after `text_done` are tried again.
     pub fn run(model: *Model, kind: u32, how: How) bool {
         var command = sized(c.blk_editor_command);
         command.kind = kind;
@@ -138,36 +151,39 @@ pub const Model = struct {
         command.way = how.way;
         command.text = how.text.ptr;
         command.text_bytes = how.text.len;
+        command.texts = how.texts.ptr;
+        command.texts_count = @intCast(how.texts.len);
         command.place = how.place;
         command.aside = how.aside;
-        var answer = sized(c.blk_editor_answer);
-        var result = model.run_once(&command, &answer);
-        if (result == c.BLK_NEEDS_TOKENS) {
-            if (answer.is_open == 1) {
-                command = sized(c.blk_editor_command);
-                command.kind = c.BLK_DO_SEQUENCE_CONTINUE;
-            }
-            if (c.blk_document_colours_run(model.colours, colour_lines_waited) != 0) {
-                result = model.run_once(&command, &answer);
-            }
-            if (result == c.BLK_NEEDS_TOKENS) {
-                command.flags |= c.BLK_HOW_WITHOUT_TOKENS;
-                result = model.run_once(&command, &answer);
-            }
-        }
-        if (result == c.BLK_LIMIT_REACHED and answer.missing_bytes > 0) {
-            if (c.blk_document_reserve(model.document, answer.missing_bytes * 2) != c.BLK_OK) return false;
-            result = model.run_once(&command, &answer);
-        }
-        return result == c.BLK_OK;
-    }
-
-    fn run_once(model: *Model, command: *const c.blk_editor_command, answer: *c.blk_editor_answer) c.blk_result {
+        // For this letter, or for the whole command.
+        var has_waited = false;
+        var has_grown = false;
         while (true) {
-            answer.* = sized(c.blk_editor_answer);
-            const result = c.blk_editor_do(model.editor, command, answer);
-            if (result != c.BLK_NEEDS_WIDTHS) return result;
-            model.give_widths();
+            var answer = sized(c.blk_editor_answer);
+            const result = c.blk_editor_do(model.editor, &command, &answer);
+            if (answer.text_done > 0) {
+                command.text += answer.text_done;
+                command.text_bytes -= answer.text_done;
+                has_waited = false;
+                has_grown = false;
+            }
+            if (result == c.BLK_NEEDS_WIDTHS) {
+                model.give_widths();
+            } else if (result == c.BLK_NEEDS_TOKENS and command.flags & c.BLK_HOW_WITHOUT_TOKENS == 0) {
+                // A sequence that stays open, as a paste with its indentation, goes on from there.
+                if (answer.is_open == 1) {
+                    command = sized(c.blk_editor_command);
+                    command.kind = c.BLK_DO_SEQUENCE_CONTINUE;
+                }
+                const is_ready = !has_waited and
+                    c.blk_document_colours_run(model.colours, colour_lines_waited) != 0;
+                if (!is_ready) command.flags |= c.BLK_HOW_WITHOUT_TOKENS;
+                has_waited = true;
+            } else if (result == c.BLK_LIMIT_REACHED and answer.missing_bytes > 0 and !has_grown) {
+                const more = answer.missing_bytes * 2;
+                if (c.blk_document_reserve(model.document, more) != c.BLK_OK) return false;
+                has_grown = true;
+            } else return result == c.BLK_OK;
         }
     }
 
@@ -176,24 +192,56 @@ pub const Model = struct {
         return model.selections[0..@min(count, cursors_max)];
     }
 
-    /// The text of a selection, or as much of it as there is room for.
-    pub fn copy(model: *Model, room: []u8) []const u8 {
-        const main = model.selected()[0];
-        const end = @max(main.anchor, main.cursor);
-        var at = @min(main.anchor, main.cursor);
-        var count: usize = 0;
+    /// What the selections copy, in the order of the text, with a line break between each two parts.
+    /// It is there until the next one. Null if it is too long, and then nothing was copied: whoever
+    /// cuts leaves the text where it is.
+    pub fn copy(model: *Model) ?[]const u8 {
+        var parts: [cursors_max]c.blk_copied = undefined;
+        const count = @min(c.blk_editor_copied(model.editor, &parts, cursors_max), cursors_max);
+        var size: u64 = 0;
+        for (parts[0..count], 0..) |part, index| {
+            // The break of a line is not in its range, as the last one of a text has none.
+            size += part.end - part.start + part.is_line + @intFromBool(index > 0);
+        }
+        if (size > copied_bytes_max) return null;
+        model.copied.ensureTotalCapacity(std.heap.c_allocator, size) catch return null;
+        model.copied.clearRetainingCapacity();
+        for (parts[0..count], 0..) |part, index| {
+            if (index > 0) model.copied.appendAssumeCapacity('\n');
+            const start = model.copied.items.len;
+            model.copy_range(part.start, part.end);
+            if (part.is_line == 1) model.copied.appendAssumeCapacity('\n');
+            const piece = model.copied.items[start..];
+            model.pieces[index] = .{ .text = piece.ptr, .text_bytes = piece.len };
+        }
+        std.debug.assert(model.copied.items.len == size);
+        model.pieces_count = @intCast(count);
+        model.copied_is_line = count == 1 and parts[0].is_line == 1;
+        return model.copied.items;
+    }
+
+    fn copy_range(model: *Model, start: u64, end: u64) void {
+        const text = c.blk_document_text(model.document);
+        var at = start;
         while (at < end) {
             var bytes: [*c]const u8 = null;
             var size: u64 = 0;
-            const text = c.blk_document_text(model.document);
-            if (c.blk_text_chunk(text, at, &bytes, &size) != c.BLK_OK or size == 0) break;
-            const taken = @min(size, end - at, room.len - count);
-            if (taken == 0) break;
-            @memcpy(room[count..][0..taken], bytes[0..taken]);
-            count += taken;
+            std.debug.assert(c.blk_text_chunk(text, at, &bytes, &size) == c.BLK_OK);
+            const taken = @min(size, end - at);
+            model.copied.appendSliceAssumeCapacity(bytes[0..taken]);
             at += taken;
         }
-        return room[0..count];
+    }
+
+    /// Pastes a text of the clipboard. If it is the one that was copied here, each cursor gets its
+    /// part, and a line that was copied without a selection goes above.
+    pub fn paste(model: *Model, text: []const u8) bool {
+        var how: How = .{ .text = text };
+        if (std.mem.eql(u8, text, model.copied.items)) {
+            if (model.copied_is_line) how.flags = c.BLK_HOW_WHOLE_LINE_TEXT;
+            if (model.pieces_count > 1) how.texts = model.pieces[0..model.pieces_count];
+        }
+        return model.run(c.BLK_DO_PASTE, how);
     }
 
     // The view ------------------------------------------------------------------------------------

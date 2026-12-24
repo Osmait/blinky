@@ -1,8 +1,35 @@
 //! The window without a screen: what somebody does, and what the graphics card would draw.
 const std = @import("std");
 const gpuzi = @import("gpuzi");
+const c = @import("blinky");
 const main = @import("main.zig");
-const Model = @import("model.zig").Model;
+const model_zig = @import("model.zig");
+const Model = model_zig.Model;
+
+/// A text many times, and then another one. It is for `free`.
+fn repeated(text: []const u8, times: usize, last: []const u8) ![]u8 {
+    const made = try std.testing.allocator.alloc(u8, text.len * times + last.len);
+    for (0..times) |index| @memcpy(made[index * text.len ..][0..text.len], text);
+    @memcpy(made[times * text.len ..], last);
+    return made;
+}
+
+fn expect_text(model: *const Model, expected: []const u8) !void {
+    const gpa = std.testing.allocator;
+    const text = c.blk_document_text(model.document);
+    const size = c.blk_text_end(text).byte;
+    const found = try gpa.alloc(u8, size);
+    defer gpa.free(found);
+    var at: u64 = 0;
+    while (at < size) {
+        var bytes: [*c]const u8 = null;
+        var count_now: u64 = 0;
+        try std.testing.expectEqual(c.BLK_OK, c.blk_text_chunk(text, at, &bytes, &count_now));
+        @memcpy(found[at..][0..count_now], bytes[0..count_now]);
+        at += count_now;
+    }
+    try std.testing.expectEqualStrings(expected, found);
+}
 
 const Stage = struct {
     model: Model,
@@ -71,10 +98,15 @@ const Stage = struct {
     }
 
     fn has_caret(stage: *const Stage) bool {
+        return stage.caret_x() != null;
+    }
+
+    /// From the start of the text.
+    fn caret_x(stage: *const Stage) ?f32 {
         for (stage.app.shown()) |shape| {
-            if (std.meta.eql(shape.color, main.caret_color)) return true;
+            if (std.meta.eql(shape.color, main.caret_color)) return shape.bounds[0] - main.gutter;
         }
-        return false;
+        return null;
     }
 
     /// How many colours the letters have.
@@ -133,6 +165,81 @@ test "each letter is where the font puts it" {
     const start = stage.letter_x(1);
     try std.testing.expectApproxEqAbs(start + 4 * letter, stage.letter_x(2), 0.51);
     try std.testing.expectApproxEqAbs(start + 7 * letter, stage.letter_x(5), 0.51);
+}
+
+test "letters that come together go in once" {
+    const lines = try repeated("var a = 1;\n", 2_000, "hello()");
+    defer std.testing.allocator.free(lines);
+    var model: Model = .{};
+    defer model.close();
+    try model.open("a.js", lines[0 .. lines.len - "hello()".len]);
+    // Without a frame between them, the last line has no colours yet and the bracket waits.
+    try std.testing.expect(model.run(c.BLK_DO_BOTTOM, .{}));
+    try std.testing.expect(model.run(c.BLK_DO_TYPE, .{ .flags = c.BLK_HOW_KEYBOARD, .text = "hello(" }));
+    try expect_text(&model, lines);
+}
+
+test "copying or cutting, and pasting over it, changes nothing" {
+    for ([_][]const u8{ "copy", "cut" }) |how| {
+        const is_cut = std.mem.eql(u8, how, "cut");
+        var stage: Stage = undefined;
+        // The first cursor is the last one of the text.
+        const text = "one\ntwo\nthree";
+        try stage.open("a.txt", text);
+        defer stage.close();
+        try stage.press("ctrl+end");
+        try stage.press("ctrl+alt+up");
+        try stage.press("ctrl+alt+up");
+        try stage.press("shift+home");
+        if (is_cut) try stage.press("ctrl+x") else try stage.press("ctrl+c");
+        try expect_text(&stage.model, if (is_cut) "\n\n" else text);
+        try stage.press("ctrl+v");
+        try expect_text(&stage.model, text);
+    }
+}
+
+test "each cursor gets its part, also if it has several lines" {
+    var stage: Stage = undefined;
+    const text = "a\nb\n-\na\nb";
+    try stage.open("a.txt", text);
+    defer stage.close();
+    try stage.press("shift+down");
+    try stage.press("shift+end");
+    try stage.press("ctrl+d");
+    try std.testing.expectEqual(2, stage.model.selected().len);
+    try stage.press("ctrl+c");
+    try stage.press("ctrl+v");
+    try expect_text(&stage.model, text);
+}
+
+test "cutting takes out what is in the clipboard, and no more" {
+    const gpa = std.testing.allocator;
+    var stage: Stage = undefined;
+    try stage.open("a.txt", "one\ntwo");
+    defer stage.close();
+    // Without a selection it is the line, which goes back above.
+    try stage.press("ctrl+x");
+    try expect_text(&stage.model, "two");
+    try stage.press("ctrl+v");
+    try expect_text(&stage.model, "one\ntwo");
+
+    // One byte more than what is copied: it says so, and leaves everything where it is.
+    std.testing.log_level = .err;
+    const long = try gpa.alloc(u8, model_zig.copied_bytes_max + 1);
+    defer gpa.free(long);
+    for (long, 0..) |*byte, index| byte.* = if (index % 20 == 19) '\n' else 'x';
+    var other: Stage = undefined;
+    try other.open("a.txt", long);
+    defer other.close();
+    try other.press("ctrl+a");
+    try other.press("ctrl+x");
+    try expect_text(&other.model, long);
+    // Without the last letter it fits, and all of it goes away and comes back.
+    try other.press("shift+left");
+    try other.press("ctrl+x");
+    try expect_text(&other.model, long[long.len - 1 ..]);
+    try other.press("ctrl+v");
+    try expect_text(&other.model, long);
 }
 
 test "a click puts the cursor, and shift selects" {
