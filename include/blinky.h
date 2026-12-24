@@ -35,7 +35,8 @@ extern "C" {
 
 typedef int32_t blk_result;
 #define BLK_OK 0
-// A limit given when the object was created is full. Nothing changed.
+// A limit given when the object was created is full. Nothing changed, unless `text_done`
+// of `blk_editor_answer` says so.
 #define BLK_LIMIT_REACHED (-1)
 // A place outside of the text or inside of a letter, text that is not UTF-8, or a struct that this
 // version does not know.
@@ -47,7 +48,8 @@ typedef int32_t blk_result;
 #define BLK_OUT_OF_MEMORY (-5)
 // Something that depends on the object is still alive.
 #define BLK_BUSY (-6)
-// A command needs tokens of the text that are not ready. Nothing changed.
+// A command needs tokens of the text that are not ready. Nothing changed, unless `is_open` or
+// `text_done` of `blk_editor_answer` say so.
 #define BLK_NEEDS_TOKENS (-7)
 // The command needs what a later version brings, as the regular expressions of find. Nothing
 // changed.
@@ -733,8 +735,10 @@ uint32_t blk_editor_copied(blk_editor *editor, blk_copied *copied, uint32_t copi
 typedef struct blk_editor_answer {
     uint32_t size;             // sizeof(blk_editor_answer)
     uint32_t cursors_left_out; // Over the limit of cursors.
-    uint64_t missing_bytes;    // With BLK_LIMIT_REACHED from the document: how much to reserve.
-    uint32_t undo_forgotten;   // Of the document, as `blk_answer`.
+    // With BLK_LIMIT_REACHED from the document, or BLK_SNAPSHOT_HOLDS_MEMORY: how much to reserve.
+    // Zero if it is another limit, and then more memory does not help.
+    uint64_t missing_bytes;
+    uint32_t undo_forgotten; // Of the document, as `blk_answer`.
     uint32_t is_almost_full;
     uint32_t line_needed; // With BLK_NEEDS_TOKENS: the line whose tokens were not ready.
     // 1 with BLK_NEEDS_TOKENS: the command is a sequence that stays open. Its first part changed
@@ -970,7 +974,8 @@ typedef struct blk_editor_command {
 // BLK_NOTHING_TO_DO when there was nothing to do, as undo without a step, or a command that edits
 // in a read-only editor. BLK_INVALID when the edits of two cursors overlap, as when two of them
 // reverse the same lines. BLK_NEEDS_TOKENS when the tokens of a line that it reads are not ready:
-// the app colours more lines and calls it again, or calls it with BLK_HOW_WITHOUT_TOKENS. Any
+// the app colours more lines and calls it again, or calls it with BLK_HOW_WITHOUT_TOKENS.
+// BLK_NEEDS_WIDTHS as `blk_view_frame`, when it moves the cursors of an editor with a view. Any
 // result but BLK_OK changed nothing, except what `is_open` and `text_done` say. `answer` may be
 // NULL.
 blk_result blk_editor_do(
@@ -1797,7 +1802,8 @@ typedef struct blk_view_hit {
     blk_mark zone;
 } blk_view_hit;
 
-// Pixels from the top left corner of the screen, which may be outside of it.
+// Pixels from the top left corner of the screen, which may be outside of it. BLK_NEEDS_WIDTHS as
+// `blk_view_frame`.
 blk_result blk_view_hit_get(blk_view *view, int32_t x, int32_t y, blk_view_hit *hit);
 
 // Where a place of the text is, in pixels from the start of everything. `aside` is zero for the
@@ -1810,6 +1816,7 @@ typedef struct blk_view_box {
     uint32_t row;
 } blk_view_box;
 
+// BLK_NEEDS_WIDTHS as `blk_view_frame`.
 blk_result blk_view_box_get(blk_view *view, uint64_t place, uint32_t aside, blk_view_box *box);
 
 // What a screen reader has around the main cursor, as `SimplePagedScreenReaderStrategy` of Monaco:
