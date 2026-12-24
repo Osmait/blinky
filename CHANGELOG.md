@@ -104,6 +104,8 @@ Versions 0.x may break the API. Each one says how to move to it.
   does not hide the ones after it in its line.
 - A pattern is wrong where it is in JavaScript: `a{2}{3}`, `{1}` and `a|{2}`. `(é)\1` without looking at the case takes `éÉ`,
   and `[\c1]` is a control character.
+- A transform of a snippet with the flag `m` does the same in a document with `\r\n` as in one with `\n`: `^` and `$` see
+  each line once.
 
 ## 0.8: language servers
 

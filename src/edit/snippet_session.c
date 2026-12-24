@@ -339,8 +339,10 @@ static bk_slice session_value(
     bk_slice value = {.start = 0};
     if (!bk_snippet_copy(room, &reader, range.start, range.end, &value)) return value;
     const bk_slice none = {.start = 0};
-    value = bk_snippet_indented(room, value, none, editor->document->newline_is_pair);
-    value = bk_snippet_transform(room, room->markers[stop->marker].transform, value);
+    const uint32_t transform = room->markers[stop->marker].transform;
+    const bool is_pair = bk_snippet_is_pair(room, editor->document, transform);
+    value = bk_snippet_indented(room, value, none, is_pair);
+    value = bk_snippet_transform(room, transform, value);
     BK_ASSERT(room->result != BK_OK || value.start + value.bytes <= room->text_count);
     return value;
 }

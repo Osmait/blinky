@@ -478,6 +478,15 @@ static bk_slice variable_indent(const variable_ask *ask, bk_slice line) {
     return (bk_slice){.start = indent.start + start, .bytes = variable_blanks(last)};
 }
 
+bool bk_snippet_is_pair(
+    const bk_snippet_room *room, const bk_document *document, uint32_t transform) {
+    if (!document->newline_is_pair) return false;
+    if (transform == BK_MARKER_NONE) return true;
+    BK_ASSERT(transform < room->markers_count);
+    BK_ASSERT(room->markers[transform].kind == BK_MARKER_TRANSFORM);
+    return (room->markers[transform].shape & BK_REGEX_LINES) == 0;
+}
+
 bk_slice bk_snippet_indented(bk_snippet_room *room, bk_slice value, bk_slice more, bool is_pair) {
     const bk_name text = bk_slice_name(room, value);
     const bk_name indent = bk_slice_name(room, more);
@@ -552,7 +561,8 @@ static bool variable_selected(const variable_ask *ask, const bk_reader *reader, 
     while (same < mine.size && same < old.size && mine.text[same] == old.text[same]) same += 1U;
     indent.start += same;
     indent.bytes -= same;
-    const bool is_pair = ask->place->editor->document->newline_is_pair;
+    const uint32_t transform = room->markers[ask->marker].transform;
+    const bool is_pair = bk_snippet_is_pair(room, ask->place->editor->document, transform);
     *value = bk_snippet_indented(room, text, indent, is_pair);
     BK_ASSERT(value->bytes > 0);
     return true;

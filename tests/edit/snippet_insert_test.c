@@ -75,6 +75,27 @@ static void normalize_whitespace(void) {
     check_normalized(1, 4, "a\nb${1|foo\\,\nbar|}", "a\n    bfoo,\nbar");
 }
 
+// A transform sees the same lines whatever the document has at their ends (#27).
+static void a_transform_sees_the_same_lines(void) {
+    static const char *const texts[] = {"one\ntwo\nthree", "one\r\ntwo\r\nthree"};
+    static const char *const snippets[][2] = {
+        {"${TM_SELECTED_TEXT/^(.*)$/<$1>/gm}", "<one>\n<two>\n<three>"},
+        {"${TM_SELECTED_TEXT/$/;/gm}", "one;\ntwo;\nthree;"},
+        {"${TM_SELECTED_TEXT/\\n/,/gm}", "one,two,three"}};
+    for (uint32_t index = 0; index < 6; index += 1) {
+        open(texts[index % 2U]);
+        world.editor.snippets.room.patterns = &world.editor.room;
+        const bk_selection all = {
+            .anchor = {.line = {0}, .column = 0}, .place = {.line = {2}, .column = 5}};
+        TEST_CHECK(bk_editor_select(&world.editor, &all, 1).result == BK_OK);
+        const bk_snippet_insert insert = {
+            .text = name_of(snippets[index / 2U][0]), .values = &values};
+        TEST_CHECK(bk_snippet_from_cursors(&world.editor, &insert, false) == BK_OK);
+        check_operation(0, all, snippets[index / 2U][1]);
+        close();
+    }
+}
+
 static void check_adjusted(uint32_t before, uint32_t after, uint32_t from, uint32_t to) {
     open(text_usual);
     const bk_selection place = range_of(0, 1, 1);
@@ -206,6 +227,7 @@ static void edits_that_overlap_are_not_good(void) {
 int main(void) {
     const test_case cases[] = {
         TEST_CASE(normalize_whitespace),
+        TEST_CASE(a_transform_sees_the_same_lines),
         TEST_CASE(adjust_selection),
         TEST_CASE(basic),
         TEST_CASE(with_selection_variable),

@@ -64,6 +64,11 @@ typedef struct bk_snippet_place {
 bool bk_snippet_copy(
     bk_snippet_room *room, const bk_reader *reader, uint64_t start, uint64_t end, bk_slice *value);
 
+/// Whether text of the document has its own line ends for a transform, which may be none. With the
+/// flag `m` it has `\n`, so that `^` and `$` see each line once.
+bool bk_snippet_is_pair(
+    const bk_snippet_room *room, const bk_document *document, uint32_t transform);
+
 /// Text of the document with the line breaks that it has outside, and something after each one.
 bk_slice bk_snippet_indented(bk_snippet_room *room, bk_slice value, bk_slice more, bool is_pair);
 
