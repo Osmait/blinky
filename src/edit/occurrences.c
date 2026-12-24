@@ -506,6 +506,12 @@ static bool occurrences_get(
     return has;
 }
 
+// What `setSelections` leaves of a cursor: it forgets the word or the line that it started with,
+// and the column that it wanted.
+static bk_cursor occurrences_usual(const bk_cursor *cursor) {
+    return bk_cursor_of(bk_cursor_selection(cursor));
+}
+
 // The selections now, but the last one with `is_moving`, and then `added`.
 static bk_done occurrences_add(bk_editor *editor, bk_selection added, bool is_moving) {
     BK_ASSERT(editor->cursors.count > 0);
@@ -513,7 +519,8 @@ static bk_done occurrences_add(bk_editor *editor, bk_selection added, bool is_mo
     const uint32_t kept = is_moving ? editor->cursors.count - 1U : editor->cursors.count;
     bk_cursors_next_start(&editor->cursors);
     for (uint32_t index = 0; index < kept; index += 1) {
-        bk_cursors_next_add(&editor->cursors, editor->cursors.cursors[index]);
+        const bk_cursor *cursor = &editor->cursors.cursors[index];
+        bk_cursors_next_add(&editor->cursors, occurrences_usual(cursor));
     }
     bk_cursors_next_add(&editor->cursors, bk_cursor_of(added));
     return bk_editor_take(editor);
@@ -534,7 +541,7 @@ static bk_done occurrences_words(const occurrences_text *text) {
         if (is_empty && occurrences_word(text, selection.anchor, &word)) {
             bk_cursors_next_add(&editor->cursors, bk_cursor_of(word));
         } else {
-            bk_cursors_next_add(&editor->cursors, *cursor);
+            bk_cursors_next_add(&editor->cursors, occurrences_usual(cursor));
         }
     }
     return bk_editor_take(editor);

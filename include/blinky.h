@@ -755,49 +755,53 @@ blk_result blk_editor_select(
     blk_editor *editor, const blk_selection *selections, uint32_t count, blk_editor_answer *answer);
 
 // The commands. Each one is a command of Monaco, which the comment names.
-#define BLK_DO_MOVE_TO 0U            // `_moveTo`: the main cursor goes to `place`.
-#define BLK_DO_LAST_MOVE_TO 1U       // `_lastCursorMoveToSelect`.
-#define BLK_DO_LEFT 2U               // `cursorMove` left, `count` units of UTF-16.
-#define BLK_DO_RIGHT 3U              // `cursorMove` right.
-#define BLK_DO_LEFT_HALF 4U          // `cursorMove` left by half a line.
-#define BLK_DO_RIGHT_HALF 5U         // `cursorMove` right by half a line.
-#define BLK_DO_UP 6U                 // `cursorMove` up, `count` lines.
-#define BLK_DO_DOWN 7U               // `cursorMove` down.
-#define BLK_DO_BLANK_BEFORE 8U       // `cursorMove` to `prevBlankLine`.
-#define BLK_DO_BLANK_AFTER 9U        // `cursorMove` to `nextBlankLine`.
-#define BLK_DO_ROW_START 10U         // `cursorMove` to `wrappedLineStart`.
-#define BLK_DO_ROW_FIRST_TEXT 11U    // `wrappedLineFirstNonWhitespaceCharacter`.
-#define BLK_DO_ROW_CENTER 12U        // `wrappedLineColumnCenter`.
-#define BLK_DO_ROW_END 13U           // `wrappedLineEnd`.
-#define BLK_DO_ROW_LAST_TEXT 14U     // `wrappedLineLastNonWhitespaceCharacter`.
-#define BLK_DO_HOME 15U              // `cursorHome`.
-#define BLK_DO_END 16U               // `cursorEnd`; with BLK_HOW_STICKY it stays at the ends.
-#define BLK_DO_LINE_START 17U        // `cursorLineStart`.
-#define BLK_DO_LINE_END 18U          // `cursorLineEnd`.
-#define BLK_DO_TOP 19U               // `cursorTop`.
-#define BLK_DO_BOTTOM 20U            // `cursorBottom`.
-#define BLK_DO_SELECT_ALL 21U        // `SelectAll`.
-#define BLK_DO_LINE_SELECT 22U       // `_lineSelect`, and `_lineSelectDrag` when selecting.
-#define BLK_DO_LAST_LINE_SELECT 23U  // `lastCursorLineSelect`.
-#define BLK_DO_EXPAND_LINE 24U       // `expandLineSelection`.
-#define BLK_DO_COLUMN_SELECT 25U     // `columnSelect`: from `visible` of the line of `place`.
-#define BLK_DO_COLUMN_LEFT 26U       // `cursorColumnSelectLeft`.
-#define BLK_DO_COLUMN_RIGHT 27U      // `cursorColumnSelectRight`.
-#define BLK_DO_COLUMN_UP 28U         // `cursorColumnSelectUp`, a page with BLK_HOW_PAGED.
-#define BLK_DO_COLUMN_DOWN 29U       // `cursorColumnSelectDown`.
-#define BLK_DO_ADD_UP 30U            // `editor.action.insertCursorAbove`.
-#define BLK_DO_ADD_DOWN 31U          // `editor.action.insertCursorBelow`.
-#define BLK_DO_CREATE_CURSOR 32U     // `createCursor` at `place`.
-#define BLK_DO_WORD_LEFT 33U         // `cursorWord*Left*`, by `way`: BLK_WORD_...
-#define BLK_DO_WORD_RIGHT 34U        // `cursorWord*Right*`.
-#define BLK_DO_WORD_SELECT 35U       // `_wordSelect`, and `_wordSelectDrag` when selecting.
-#define BLK_DO_LAST_WORD_SELECT 36U  // `lastCursorWordSelect`.
-#define BLK_DO_CANCEL 37U            // `cancelSelection`.
-#define BLK_DO_ONE_CURSOR 38U        // `removeSecondaryCursors`.
-#define BLK_DO_TYPE 39U              // `type`: `text`.
-#define BLK_DO_DELETE_LEFT 40U       // `deleteLeft`.
-#define BLK_DO_DELETE_RIGHT 41U      // `deleteRight`.
-#define BLK_DO_PASTE 42U             // `paste`: `text`, or `texts`, one for each cursor.
+#define BLK_DO_MOVE_TO 0U           // `_moveTo`: the main cursor goes to `place`.
+#define BLK_DO_LAST_MOVE_TO 1U      // `_lastCursorMoveToSelect`.
+#define BLK_DO_LEFT 2U              // `cursorMove` left, `count` units of UTF-16.
+#define BLK_DO_RIGHT 3U             // `cursorMove` right.
+#define BLK_DO_LEFT_HALF 4U         // `cursorMove` left by half a line.
+#define BLK_DO_RIGHT_HALF 5U        // `cursorMove` right by half a line.
+#define BLK_DO_UP 6U                // `cursorMove` up, `count` lines.
+#define BLK_DO_DOWN 7U              // `cursorMove` down.
+#define BLK_DO_BLANK_BEFORE 8U      // `cursorMove` to `prevBlankLine`.
+#define BLK_DO_BLANK_AFTER 9U       // `cursorMove` to `nextBlankLine`.
+#define BLK_DO_ROW_START 10U        // `cursorMove` to `wrappedLineStart`.
+#define BLK_DO_ROW_FIRST_TEXT 11U   // `wrappedLineFirstNonWhitespaceCharacter`.
+#define BLK_DO_ROW_CENTER 12U       // `wrappedLineColumnCenter`.
+#define BLK_DO_ROW_END 13U          // `wrappedLineEnd`.
+#define BLK_DO_ROW_LAST_TEXT 14U    // `wrappedLineLastNonWhitespaceCharacter`.
+#define BLK_DO_HOME 15U             // `cursorHome`.
+#define BLK_DO_END 16U              // `cursorEnd`; with BLK_HOW_STICKY it stays at the ends.
+#define BLK_DO_LINE_START 17U       // `cursorLineStart`.
+#define BLK_DO_LINE_END 18U         // `cursorLineEnd`.
+#define BLK_DO_TOP 19U              // `cursorTop`.
+#define BLK_DO_BOTTOM 20U           // `cursorBottom`.
+#define BLK_DO_SELECT_ALL 21U       // `SelectAll`.
+#define BLK_DO_LINE_SELECT 22U      // `_lineSelect`, and `_lineSelectDrag` when selecting.
+#define BLK_DO_LAST_LINE_SELECT 23U // `lastCursorLineSelect`.
+#define BLK_DO_EXPAND_LINE 24U      // `expandLineSelection`.
+#define BLK_DO_COLUMN_SELECT 25U    // `columnSelect`: from `visible` of the line of `place`.
+#define BLK_DO_COLUMN_LEFT 26U      // `cursorColumnSelectLeft`.
+#define BLK_DO_COLUMN_RIGHT 27U     // `cursorColumnSelectRight`.
+#define BLK_DO_COLUMN_UP 28U        // `cursorColumnSelectUp`, a page with BLK_HOW_PAGED.
+#define BLK_DO_COLUMN_DOWN 29U      // `cursorColumnSelectDown`.
+#define BLK_DO_ADD_UP 30U           // `editor.action.insertCursorAbove`.
+#define BLK_DO_ADD_DOWN 31U         // `editor.action.insertCursorBelow`.
+#define BLK_DO_CREATE_CURSOR 32U    // `createCursor` at `place`.
+#define BLK_DO_WORD_LEFT 33U        // `cursorWord*Left*`, by `way`: BLK_WORD_...
+#define BLK_DO_WORD_RIGHT 34U       // `cursorWord*Right*`.
+#define BLK_DO_WORD_SELECT 35U      // `_wordSelect`, and `_wordSelectDrag` when selecting.
+#define BLK_DO_LAST_WORD_SELECT 36U // `lastCursorWordSelect`.
+// `cancelSelection`. The Escape of Monaco is BLK_DO_ONE_CURSOR if there are several cursors, this
+// if something is selected, and if not, nothing: both of them end the group of undo.
+#define BLK_DO_CANCEL 37U
+#define BLK_DO_ONE_CURSOR 38U   // `removeSecondaryCursors`.
+#define BLK_DO_TYPE 39U         // `type`: `text`.
+#define BLK_DO_DELETE_LEFT 40U  // `deleteLeft`.
+#define BLK_DO_DELETE_RIGHT 41U // `deleteRight`.
+// `paste`: `text`. And also `texts` if several selections copied it: they are used if there is one
+// for each cursor, and if not, `text` has all of them, with a line break between each two.
+#define BLK_DO_PASTE 42U
 #define BLK_DO_CUT 43U               // `cut`.
 #define BLK_DO_TAB 44U               // `tab`.
 #define BLK_DO_OUTDENT 45U           // `outdent`.
@@ -1494,7 +1498,8 @@ typedef struct blk_view_settings {
     uint32_t bar_width;     // Pixels of the vertical bar over the text.
     uint32_t bar_height;    // And of the horizontal one.
     uint32_t columns_after; // `scrollBeyondLastColumn`: 4.
-    uint32_t rows_around;   // `cursorSurroundingLines`.
+    // `cursorSurroundingLines`. Monaco takes `stickyScroll.maxLineCount`, 5, if it is more.
+    uint32_t rows_around;
     uint32_t reveal_left;   // Pixels seen on the left of what is revealed: 30, as in Monaco.
     uint32_t reveal_right;  // `revealHorizontalRightPadding`: 15.
     uint32_t whitespace;    // BLK_WHITESPACE_...

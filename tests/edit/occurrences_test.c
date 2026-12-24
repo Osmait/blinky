@@ -130,6 +130,25 @@ static void an_edit_ends_the_session(void) {
     world_close(&self);
 }
 
+// A word of the mouse goes on by words, until an occurrence is added: from there on it is a
+// selection as any other, also if it is the only occurrence (`setSelections`).
+static void a_word_is_a_usual_selection_after(void) {
+    world self;
+    world_open(&self, "one two three", FIND_MAX);
+    for (uint32_t turn = 0; turn < 2; turn += 1) {
+        const bk_do word = {.kind = BK_DO_WORD_SELECT, .spot = {{0}, 5}};
+        TEST_CHECK(bk_editor_do(&self.editor, &word).result == BK_OK);
+        if (turn == 1) TEST_CHECK(world_do(&self, BK_DO_ADD_NEXT_MATCH).result == BK_OK);
+        const bk_do start = {.kind = BK_DO_TOP, .is_selecting = true};
+        TEST_CHECK(bk_editor_do(&self.editor, &start).result == BK_OK);
+        TEST_CHECK(self.editor.cursors.count == 1);
+        const bk_selection selection = bk_cursor_selection(&self.editor.cursors.cursors[0]);
+        TEST_CHECK(selection.anchor.column == (turn == 0 ? 7U : 4U));
+        TEST_CHECK(selection.place.column == 0);
+    }
+    world_close(&self);
+}
+
 // The model -----------------------------------------------------------------------------------
 
 static uint32_t model_line_end(const char *text, uint32_t at) {
@@ -222,6 +241,7 @@ int main(void) {
         TEST_CASE(long_texts_are_a_limit),
         TEST_CASE(the_regex_of_find_is_unsupported),
         TEST_CASE(an_edit_ends_the_session),
+        TEST_CASE(a_word_is_a_usual_selection_after),
         TEST_CASE(add_next_is_the_model),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));

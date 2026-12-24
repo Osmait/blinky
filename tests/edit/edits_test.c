@@ -221,6 +221,21 @@ static void an_empty_edit_moves_no_anchors(void) {
     made_close(&self);
 }
 
+// Undo of the text leaves no older cursors to go back to. In Monaco it leaves the ones of the text
+// that it took out.
+static void an_undo_leaves_no_cursors_before_it(void) {
+    made self;
+    made_open(&self, "abc", 8, 8);
+    const bk_do typed = {.kind = BK_DO_TYPE, .text = (const uint8_t *)"x", .text_bytes = 1};
+    TEST_CHECK(bk_editor_do(&self.editor, &typed).result == BK_OK);
+    run(&self, BK_DO_UNDO);
+    text_is(&self, "abc");
+    TEST_CHECK(selects(&self, 0, at(0, 0), at(0, 0)));
+    run(&self, BK_DO_CURSOR_UNDO);
+    TEST_CHECK(selects(&self, 0, at(0, 0), at(0, 0)));
+    made_close(&self);
+}
+
 int main(void) {
     static const test_case cases[] = {
         TEST_CASE(the_cursors_follow_the_edits),
@@ -228,6 +243,7 @@ int main(void) {
         TEST_CASE(edits_that_overlap_are_invalid),
         TEST_CASE(a_read_only_editor_edits_nothing),
         TEST_CASE(an_empty_edit_moves_no_anchors),
+        TEST_CASE(an_undo_leaves_no_cursors_before_it),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

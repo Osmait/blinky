@@ -12,6 +12,7 @@ Versions 0.x may break the API. Each one says how to move to it.
   that leaves the cursor before it.
 - `blk_view_hit` gives what Monaco gives around the text: the end of the text under its last line, and the start or the end
   of a row when the mouse is dragged out of the screen.
+- After Ctrl+D, a word or a line of the mouse is a selection as any other, also if there is no other occurrence.
 - Structs can grow: an app that was built with an older `blinky.h` works with a newer library, from this version on. What
   its struct does not have counts as zero, and nothing after its `size` is read nor written. An app that is newer than the
   library gets `BLK_INVALID` (#147).
