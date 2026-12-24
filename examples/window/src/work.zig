@@ -528,10 +528,10 @@ fn json_of(lsp: ?*const c.blk_lsp, value: u32, room: []u8) ![]const u8 {
 /// `SymbolKind`, from one.
 fn name_of_kind(kind: u32) []const u8 {
     const names = [_][]const u8{
-        "",          "file",     "module",   "namespace", "package",   "class",     "method",
-        "property",  "field",    "constructor", "enum",   "interface", "function",  "variable",
-        "constant",  "string",   "number",   "boolean",   "array",     "object",    "key",
-        "null",      "enum member", "struct", "event",    "operator",  "type parameter",
+        "",         "file",        "module",      "namespace", "package",   "class",          "method",
+        "property", "field",       "constructor", "enum",      "interface", "function",       "variable",
+        "constant", "string",      "number",      "boolean",   "array",     "object",         "key",
+        "null",     "enum member", "struct",      "event",     "operator",  "type parameter",
     };
     return if (kind < names.len) names[kind] else "";
 }

@@ -232,7 +232,10 @@ pub const Files = struct {
                 return;
             }
             const taken = end.*;
-            slot.* = Server.start(kind.command, files.folder, taken) orelse {
+            const near = project.folder_with(files.io, one.path, kind.signs) orelse files.folder;
+            var room: [Io.Dir.max_path_bytes]u8 = undefined;
+            const folder = std.fmt.bufPrintSentinel(&room, "{s}", .{near}, 0) catch return;
+            slot.* = Server.start(kind.command, folder, taken) orelse {
                 std.log.warn("no language server: {s}", .{kind.command});
                 return;
             };

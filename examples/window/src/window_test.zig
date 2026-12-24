@@ -488,6 +488,7 @@ const Project = struct {
     folder: std.testing.TmpDir,
     room: [std.Io.Dir.max_path_bytes]u8,
     at: []const u8,
+    command: [std.Io.Dir.max_path_bytes + 1]u8,
     stage: Stage,
 
     fn open(own: *Project, files: []const [2][]const u8) !void {
@@ -498,7 +499,11 @@ const Project = struct {
         var room: [std.Io.Dir.max_path_bytes]u8 = undefined;
         try own.stage.open(try std.fmt.bufPrint(&room, "{s}/nothing", .{own.at}), "");
         own.stage.files.has_servers = true;
-        own.stage.files.command = @import("test_paths").pretend_server ++ "";
+        // It runs in the folder of the project, so it is a whole path.
+        const pretend = @import("test_paths").pretend_server;
+        const size = try std.Io.Dir.cwd().realPathFile(std.testing.io, pretend, own.command[0 .. own.command.len - 1]);
+        own.command[size] = 0;
+        own.stage.files.command = own.command[0..size :0];
         try own.show(files[0][0]);
         // The one that no file has goes away.
         own.stage.files.remove(0);

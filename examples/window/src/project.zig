@@ -2,17 +2,25 @@
 const std = @import("std");
 const Io = std.Io;
 
-pub const Server = struct { end: []const u8, language: []const u8, command: [:0]const u8 };
+pub const Server = struct {
+    end: []const u8,
+    language: []const u8,
+    command: [:0]const u8,
+    /// What a folder has if it is a project of this language.
+    signs: []const []const u8,
+};
+
+const signs_c = [_][]const u8{ "compile_commands.json", "compile_flags.txt", ".clangd", ".git" };
 
 const servers = [_]Server{
-    .{ .end = ".c", .language = "c", .command = "clangd" },
-    .{ .end = ".h", .language = "c", .command = "clangd" },
-    .{ .end = ".cc", .language = "cpp", .command = "clangd" },
-    .{ .end = ".cpp", .language = "cpp", .command = "clangd" },
-    .{ .end = ".hpp", .language = "cpp", .command = "clangd" },
-    .{ .end = ".zig", .language = "zig", .command = "zls" },
-    .{ .end = ".rs", .language = "rust", .command = "rust-analyzer" },
-    .{ .end = ".go", .language = "go", .command = "gopls" },
+    .{ .end = ".c", .language = "c", .command = "clangd", .signs = &signs_c },
+    .{ .end = ".h", .language = "c", .command = "clangd", .signs = &signs_c },
+    .{ .end = ".cc", .language = "cpp", .command = "clangd", .signs = &signs_c },
+    .{ .end = ".cpp", .language = "cpp", .command = "clangd", .signs = &signs_c },
+    .{ .end = ".hpp", .language = "cpp", .command = "clangd", .signs = &signs_c },
+    .{ .end = ".zig", .language = "zig", .command = "zls", .signs = &.{"build.zig"} },
+    .{ .end = ".rs", .language = "rust", .command = "rust-analyzer", .signs = &.{"Cargo.toml"} },
+    .{ .end = ".go", .language = "go", .command = "gopls", .signs = &.{ "go.work", "go.mod" } },
 };
 
 pub fn server_of(path: []const u8) ?Server {
@@ -20,20 +28,41 @@ pub fn server_of(path: []const u8) ?Server {
     return null;
 }
 
-/// The folder of the project of a file: the first one above it that has something of a project, or
-/// its own. The path is a whole one.
+/// The folder of the project of a file: the one of git, which may have projects of several languages
+/// inside. Without it, the first one that has something of a project, or its own. The path is whole.
 pub fn folder_of(io: Io, path: []const u8) []const u8 {
-    const signs = [_][]const u8{ ".git", "compile_commands.json", "build.zig", "Cargo.toml", "go.mod" };
-    const own = std.fs.path.dirname(path) orelse "/";
-    var folder = own;
+    const others = [_][]const u8{ "compile_commands.json", "build.zig", "Cargo.toml", "go.mod" };
+    return folder_with(io, path, &.{".git"}) orelse
+        folder_with(io, path, &others) orelse
+        std.fs.path.dirname(path) orelse "/";
+}
+
+/// The first folder above a file that has one of these.
+pub fn folder_with(io: Io, path: []const u8, signs: []const []const u8) ?[]const u8 {
+    var folder = std.fs.path.dirname(path) orelse return null;
     while (true) {
         for (signs) |sign| {
             var room: [Io.Dir.max_path_bytes]u8 = undefined;
             const tried = std.fmt.bufPrint(&room, "{s}/{s}", .{ folder, sign }) catch continue;
             if (Io.Dir.cwd().access(io, tried, .{})) return folder else |_| {}
         }
-        folder = std.fs.path.dirname(folder) orelse return own;
+        folder = std.fs.path.dirname(folder) orelse return null;
     }
+}
+
+test "the folder of a project, and the one of a language inside of it" {
+    const io = std.testing.io;
+    var made = std.testing.tmpDir(.{});
+    defer made.cleanup();
+    try made.dir.createDirPath(io, ".git");
+    try made.dir.createDirPath(io, "app/src");
+    try made.dir.writeFile(io, .{ .sub_path = "app/go.mod", .data = "" });
+    var room: [Io.Dir.max_path_bytes]u8 = undefined;
+    const top = room[0..try made.dir.realPath(io, &room)];
+    var room_path: [Io.Dir.max_path_bytes]u8 = undefined;
+    const path = try std.fmt.bufPrint(&room_path, "{s}/app/src/a.go", .{top});
+    try std.testing.expectEqualStrings(top, folder_of(io, path));
+    try std.testing.expectEqualStrings(path[0 .. top.len + 4], folder_with(io, path, server_of(path).?.signs).?);
 }
 
 /// The files of a project, from its folder and each one with a zero after it: the ones of git that it

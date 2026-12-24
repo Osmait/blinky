@@ -550,7 +550,7 @@ pub const Help = struct {
     }
 
     /// Markdown as plain lines, in its own place: without what starts a title, the lines around code,
-    /// the rules, and the marks around a name. Gives how long it is.
+    /// the rules, the marks around a name, and where a link goes. Gives how long it is.
     fn without_marks(words: []u8) usize {
         var size: usize = 0;
         var is_code = false;
@@ -568,8 +568,27 @@ pub const Help = struct {
                 const title = std.mem.findNone(u8, line, "#") orelse line.len;
                 if (title > 0) line = line[@min(title + 1, line.len)..];
             }
-            for (line) |letter| {
-                if (!is_code and letter == '`') continue;
+            var next: usize = 0;
+            while (next < line.len) {
+                const letter = line[next];
+                next += 1;
+                if (!is_code) {
+                    if (letter == '`') continue;
+                    if (letter == '[' and std.mem.findPos(u8, line, next, "](") != null) continue;
+                    if (letter == ']' and next < line.len and line[next] == '(') {
+                        if (std.mem.findScalarPos(u8, line, next, ')')) |last| {
+                            next = last + 1;
+                            continue;
+                        }
+                    }
+                    const is_mark = letter == '\\' and next < line.len and std.ascii.isPunctuation(line[next]);
+                    if (is_mark) {
+                        words[size] = line[next];
+                        size += 1;
+                        next += 1;
+                        continue;
+                    }
+                }
                 words[size] = letter;
                 size += 1;
             }
@@ -583,9 +602,10 @@ pub const Help = struct {
     }
 
     test without_marks {
-        var words = "### function `f`\n\n---\nIt is `#1`\n```c\n#define `\n```".*;
+        var words = "### function `f`\n\n---\nIt is `#1` a\\_b\n[f on x](http://x)!\n```c\n#define `[](\n```".*;
         const size = without_marks(&words);
-        try std.testing.expectEqualStrings("function f\n\nIt is #1\n#define `\n", words[0..size]);
+        const wanted = "function f\n\nIt is #1 a_b\nf on x!\n#define `[](\n";
+        try std.testing.expectEqualStrings(wanted, words[0..size]);
     }
 
     fn read_words(help: *Help, value: u32) !void {

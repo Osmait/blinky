@@ -39,9 +39,42 @@ pub const Popup = struct {
 
     fn lines_of(words: []const u8) u32 {
         var count: u32 = 0;
-        var lines = std.mem.tokenizeScalar(u8, words, '\n');
-        while (lines.next()) |_| count += 1;
-        return @min(count, rows_max);
+        var lines: Lines = .{ .words = words };
+        while (count < rows_max and lines.next() != null) count += 1;
+        return count;
+    }
+
+    /// The lines of some words. One that is too long goes on in the next one, after a blank if it can.
+    const Lines = struct {
+        words: []const u8,
+
+        fn next(lines: *Lines) ?[]const u8 {
+            lines.words = std.mem.trimStart(u8, lines.words, "\n");
+            if (lines.words.len == 0) return null;
+            const line = std.mem.sliceTo(lines.words, '\n');
+            var end = shortened(line).len;
+            if (end < line.len) {
+                // At the start there would be nothing to show but the blanks.
+                const blank = std.mem.findScalarLast(u8, line[0..end], ' ') orelse 0;
+                if (blank > label_bytes_max / 2) end = blank + 1;
+            }
+            defer lines.words = lines.words[end..];
+            return line[0..end];
+        }
+    };
+
+    test Lines {
+        const long: [60]u8 = @splat('a');
+        const wide: [41][2]u8 = @splat("\xC3\xB1".*);
+        var room: [400]u8 = undefined;
+        const words = try std.fmt.bufPrint(&room, "\none\n\n{s} {s}\n{s}", .{ long, long, @as([]const u8, @ptrCast(&wide)) });
+        var lines: Lines = .{ .words = words };
+        try std.testing.expectEqualStrings("one", lines.next().?);
+        try std.testing.expectEqual(61, lines.next().?.len);
+        try std.testing.expectEqualStrings(&long, lines.next().?);
+        try std.testing.expectEqual(80, lines.next().?.len);
+        try std.testing.expectEqualStrings(&wide[0], lines.next().?);
+        try std.testing.expectEqual(null, lines.next());
     }
 
     pub fn describe(popup: *const Popup, context: *const Context, builder: *gpuzi.Builder) !void {
@@ -59,7 +92,7 @@ pub const Popup = struct {
         } else {
             var left: u32 = rows_max;
             for ([_][]const u8{ model.help.problem_told(), model.help.words.items }) |words| {
-                var lines = std.mem.tokenizeScalar(u8, words, '\n');
+                var lines: Lines = .{ .words = words };
                 while (left > 0) : (left -= 1) try add_row(builder, .{ .label = lines.next() orelse break });
             }
         }

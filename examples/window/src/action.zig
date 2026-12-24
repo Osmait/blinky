@@ -86,41 +86,31 @@ pub const Order = enum {
 };
 
 const of_text = gpuzi.shortcuts(Action, .{
-    .{ "left", .left }, .{ "right", .right }, .{ "up", .up }, .{ "down", .down },
-    .{ "home", .home }, .{ "end", .end }, .{ "ctrl+home", .top }, .{ "ctrl+end", .bottom },
-    .{ "page_up", .page_up }, .{ "page_down", .page_down }, .{ "ctrl+left", .word_left },
-    .{ "ctrl+right", .word_right }, .{ "shift+left", .left }, .{ "shift+right", .right },
-    .{ "shift+up", .up }, .{ "shift+down", .down }, .{ "shift+home", .home },
-    .{ "shift+end", .end }, .{ "ctrl+shift+left", .word_left },
-    .{ "ctrl+shift+right", .word_right }, .{ "ctrl+a", .select_all },
-    .{ "backspace", .delete_left }, .{ "delete", .delete_right },
-    .{ "ctrl+backspace", .delete_word_left }, .{ "enter", .enter }, .{ "tab", .tab },
-    .{ "shift+tab", .outdent }, .{ "ctrl+z", .undo }, .{ "ctrl+y", .redo }, .{ "ctrl+c", .copy },
-    .{ "ctrl+x", .cut }, .{ "ctrl+v", .paste }, .{ "ctrl+d", .next_match },
-    .{ "ctrl+alt+up", .add_up }, .{ "ctrl+alt+down", .add_down }, .{ "ctrl+/", .comment },
-    .{ "escape", .escape }, .{ "alt+up", .line_up }, .{ "alt+down", .line_down },
-    .{ "alt+shift+up", .copy_line_up }, .{ "alt+shift+down", .copy_line_down },
-    .{ "ctrl+shift+k", .delete_line }, .{ "ctrl+enter", .line_after },
-    .{ "ctrl+shift+enter", .line_before }, .{ "ctrl+shift+l", .select_matches },
-    .{ "ctrl+u", .cursor_undo }, .{ "ctrl+shift+z", .redo }, .{ "ctrl+shift+[", .fold },
-    .{ "ctrl+shift+]", .unfold }, .{ "ctrl+space", .propose }, .{ "ctrl+k", .show_words },
-    .{ "f12", .definition }, .{ "f8", .problem_next }, .{ "shift+f8", .problem_previous },
-    .{ "ctrl+shift+space", .show_signature }, .{ "alt+shift+right", .grow },
+    .{ "left", .left },                     .{ "right", .right },               .{ "up", .up },                           .{ "down", .down },
+    .{ "home", .home },                     .{ "end", .end },                   .{ "ctrl+home", .top },                   .{ "ctrl+end", .bottom },
+    .{ "page_up", .page_up },               .{ "page_down", .page_down },       .{ "ctrl+left", .word_left },             .{ "ctrl+right", .word_right },
+    .{ "shift+left", .left },               .{ "shift+right", .right },         .{ "shift+up", .up },                     .{ "shift+down", .down },
+    .{ "shift+home", .home },               .{ "shift+end", .end },             .{ "ctrl+shift+left", .word_left },       .{ "ctrl+shift+right", .word_right },
+    .{ "ctrl+a", .select_all },             .{ "backspace", .delete_left },     .{ "delete", .delete_right },             .{ "ctrl+backspace", .delete_word_left },
+    .{ "enter", .enter },                   .{ "tab", .tab },                   .{ "shift+tab", .outdent },               .{ "ctrl+z", .undo },
+    .{ "ctrl+y", .redo },                   .{ "ctrl+c", .copy },               .{ "ctrl+x", .cut },                      .{ "ctrl+v", .paste },
+    .{ "ctrl+d", .next_match },             .{ "ctrl+alt+up", .add_up },        .{ "ctrl+alt+down", .add_down },          .{ "ctrl+/", .comment },
+    .{ "escape", .escape },                 .{ "alt+up", .line_up },            .{ "alt+down", .line_down },              .{ "alt+shift+up", .copy_line_up },
+    .{ "alt+shift+down", .copy_line_down }, .{ "ctrl+shift+k", .delete_line },  .{ "ctrl+enter", .line_after },           .{ "ctrl+shift+enter", .line_before },
+    .{ "ctrl+shift+l", .select_matches },   .{ "ctrl+u", .cursor_undo },        .{ "ctrl+shift+z", .redo },               .{ "ctrl+shift+[", .fold },
+    .{ "ctrl+shift+]", .unfold },           .{ "ctrl+space", .propose },        .{ "ctrl+k", .show_words },               .{ "f12", .definition },
+    .{ "f8", .problem_next },               .{ "shift+f8", .problem_previous }, .{ "ctrl+shift+space", .show_signature }, .{ "alt+shift+right", .grow },
     .{ "alt+shift+left", .shrink },
 });
 
 const of_window = gpuzi.shortcuts(Order, .{
-    .{ "ctrl+s", .save }, .{ "ctrl+f", .find }, .{ "ctrl+h", .replace }, .{ "f3", .find_next },
-    .{ "shift+f3", .find_previous }, .{ "ctrl+alt+enter", .replace_all },
-    .{ "alt+c", .find_case }, .{ "alt+w", .find_word }, .{ "alt+r", .find_regex },
-    .{ "alt+l", .find_scope }, .{ "ctrl+p", .quick_open }, .{ "ctrl+g", .quick_line },
-    .{ "ctrl+tab", .next_file }, .{ "ctrl+page_down", .next_file },
-    .{ "ctrl+shift+tab", .previous_file }, .{ "ctrl+page_up", .previous_file },
-    .{ "ctrl+w", .close_file }, .{ "alt+left", .go_back }, .{ "ctrl+shift+p", .quick_command },
-    .{ "f1", .quick_command }, .{ "ctrl+shift+o", .quick_symbol }, .{ "ctrl+t", .project_symbol },
-    .{ "ctrl+shift+m", .problems }, .{ "shift+f12", .references }, .{ "ctrl+.", .fixes },
-    .{ "f2", .rename }, .{ "alt+shift+f", .format },
-    .{ "ctrl+alt+s", .save_all },
+    .{ "ctrl+s", .save },               .{ "ctrl+f", .find },                .{ "ctrl+h", .replace },               .{ "f3", .find_next },
+    .{ "shift+f3", .find_previous },    .{ "ctrl+alt+enter", .replace_all }, .{ "alt+c", .find_case },              .{ "alt+w", .find_word },
+    .{ "alt+r", .find_regex },          .{ "alt+l", .find_scope },           .{ "ctrl+p", .quick_open },            .{ "ctrl+g", .quick_line },
+    .{ "ctrl+tab", .next_file },        .{ "ctrl+page_down", .next_file },   .{ "ctrl+shift+tab", .previous_file }, .{ "ctrl+page_up", .previous_file },
+    .{ "ctrl+w", .close_file },         .{ "alt+left", .go_back },           .{ "ctrl+shift+p", .quick_command },   .{ "f1", .quick_command },
+    .{ "ctrl+shift+o", .quick_symbol }, .{ "ctrl+t", .project_symbol },      .{ "ctrl+shift+m", .problems },        .{ "shift+f12", .references },
+    .{ "ctrl+.", .fixes },              .{ "f2", .rename },                  .{ "alt+shift+f", .format },           .{ "ctrl+alt+s", .save_all },
 });
 
 pub const shortcuts = of_text ++ of_window;
@@ -167,4 +157,3 @@ pub fn command_of(action: Action) ?struct { u32, Model.How } {
         else => null,
     };
 }
-

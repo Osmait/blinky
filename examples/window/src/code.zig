@@ -880,4 +880,3 @@ fn add_box(builder: *gpuzi.Builder, x: f32, width: f32, color: gpuzi.Color) !voi
         .height = .{ .points = row_height },
     } });
 }
-
