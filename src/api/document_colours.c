@@ -36,7 +36,7 @@ static bool colours_options_are_good(const blk_document_colours_options *options
     if (options->languages == NULL || options->document == NULL) return false;
     const bk_languages *languages = (const bk_languages *)options->languages;
     BK_ASSERT(languages->count > 0);
-    BK_ASSERT(options->size == sizeof(*options));
+    if (options->lines_max == 1) return false; // The state after a line is one more.
     return options->language == BLK_LANGUAGE_UNKNOWN || options->language < languages->count;
 }
 

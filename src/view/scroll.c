@@ -22,7 +22,7 @@
 // whole numbers in parts of a pixel as these.
 #define PARTS 20
 // Nothing is so high, and with it nothing wraps around.
-#define TOP_MAX (UINT64_C(1) << 40U)
+#define TOP_MAX (UINT64_C(1) << 49U)
 #define NO_ROW UINT32_MAX
 
 bk_scroll bk_scroll_create(bk_arena *arena) {
@@ -428,7 +428,9 @@ void bk_scroll_reveal(bk_scroll *scroll, const bk_scroll_target *target) {
     around_measure(scroll, range.start);
     if (range.end != range.start) around_measure(scroll, range.end);
     const bk_box first = target_box(scroll, target, false);
-    const bk_box last = target_box(scroll, target, true);
+    bk_box last = target_box(scroll, target, true);
+    // The end of what is hidden may be before a hint that has the start after it.
+    if (last.top < first.top) last = first;
     const uint64_t view = bk_scroll_top(scroll);
     BK_ASSERT(first.top <= last.top);
     scroll_box box = {

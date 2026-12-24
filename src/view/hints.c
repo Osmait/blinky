@@ -48,7 +48,8 @@ static void header_write(bk_hints *hints, uint32_t at, hint_header header) {
 bk_hints bk_hints_create(bk_arena *arena, uint32_t hints_max, uint32_t text_max) {
     BK_ASSERT(hints_max <= BK_MARKS_MAX);
     BK_ASSERT(text_max <= UINT32_MAX / 2U);
-    const uint32_t text_bytes = text_max / HEADER_BYTES * HEADER_BYTES;
+    BK_ASSERT(text_max > 0);
+    const uint32_t text_bytes = (text_max + HEADER_BYTES - 1U) / HEADER_BYTES * HEADER_BYTES;
     return (bk_hints){
         .marks = bk_marks_create(arena, hints_max),
         .entries = bk_arena_take(

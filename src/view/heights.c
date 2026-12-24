@@ -54,6 +54,7 @@ bk_result bk_heights_zone_add(bk_heights *heights, const bk_zone_options *option
         .is_in_hidden = options->is_in_hidden,
     };
     heights->turns += 1;
+    if (options->is_first) heights->first_count += 1U;
     if (heights->zones_width < options->min_width) heights->zones_width = options->min_width;
     return BK_OK;
 }
@@ -61,6 +62,8 @@ bk_result bk_heights_zone_add(bk_heights *heights, const bk_zone_options *option
 void bk_heights_zone_remove(bk_heights *heights, bk_mark zone) {
     BK_ASSERT(bk_marks_is_used(&heights->zones, zone));
     BK_ASSERT(heights->zones.count > 0);
+    BK_ASSERT(!heights->entries[zone.index].is_first || heights->first_count > 0);
+    if (heights->entries[zone.index].is_first) heights->first_count -= 1U;
     bk_marks_remove(&heights->zones, zone);
     if (heights->entries[zone.index].min_width < heights->zones_width) return;
     // It was the widest one.
@@ -101,6 +104,7 @@ void bk_heights_clear(bk_heights *heights) {
     bk_marks_clear(&heights->zones);
     bk_marks_clear(&heights->tall);
     heights->first_height = 0;
+    heights->first_count = 0;
     heights->zones_width = 0;
     BK_ASSERT(heights->zones.count == 0);
     BK_ASSERT(heights->tall.count == 0);

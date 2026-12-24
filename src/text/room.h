@@ -31,6 +31,9 @@ void bk_room_tidy(bk_document *document, uint32_t steps);
 /// BK_OK if there is room. If not, why: nothing that a person sees has changed.
 bk_result bk_room_make(bk_document *document, const bk_room *room, bk_answer *answer);
 
+/// The records of undo that no command may forget, which are the last ones.
+uint32_t bk_room_kept(const bk_document *document);
+
 /// Forgets the oldest undo until there is a place for so many new records. There is no redo.
 void bk_room_make_records(bk_document *document, uint32_t count, bk_answer *answer);
 

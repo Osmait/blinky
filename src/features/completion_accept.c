@@ -246,6 +246,17 @@ bool bk_completion_will_type(bk_completion *self, bk_name text, bk_name commits)
 
 // Accepting --------------------------------------------------------------------------------------
 
+// The text of a proposal was refused after its edits went in: they go back, as if nobody had
+// accepted it.
+static void accept_back(bk_completion *self, uint32_t content) {
+    bk_document *document = self->editor->document;
+    BK_ASSERT(document->content != content);
+    const bk_done undone = bk_editor_do(self->editor, &(bk_do){.kind = BK_DO_UNDO});
+    // Without nodes even for that, they stay, and the person may still undo them.
+    BK_ASSERT((undone.result == BK_OK) == (document->content == content));
+    if (undone.result == BK_OK) bk_document_redo_forget(document);
+}
+
 // The edits and the text of the proposal. If the text does not fit, the edits go back.
 static bk_done accept_run(bk_completion *self, const bk_completion_accept *accept, uint32_t item) {
     const bk_completion_item *one = &self->list.items[item];
@@ -257,7 +268,8 @@ static bk_done accept_run(bk_completion *self, const bk_completion_accept *accep
     BK_ASSERT(item < self->list.count);
     BK_ASSERT(accept->edits_count <= self->edits_max);
     accept_range(self, accept, one, &insert);
-    const uint32_t content = self->editor->document->content;
+    bk_document *document = self->editor->document;
+    const uint32_t content = document->content;
     if (accept->edits != NULL) {
         const bk_done edited = accept_edits(self, accept->edits, accept->edits_count, one);
         if (edited.result != BK_OK && edited.result != BK_NOTHING_TO_DO) return edited;
@@ -266,15 +278,16 @@ static bk_done accept_run(bk_completion *self, const bk_completion_accept *accep
     insert.text = accept_text(self, item);
     values.typed = self->typed.names;
     values.typed_count = self->typed.count;
+    // The text may not make room by forgetting how to take the edits back.
+    const bool has_edits = document->content != content;
+    if (has_edits) bk_document_keep(document, true);
     const bk_done done = bk_editor_do(
         self->editor, &(bk_do){.kind = BK_DO_SNIPPET, .snippet = &insert});
+    if (has_edits) bk_document_keep(document, false);
     accept->values->random[0] = values.random[0];
     accept->values->random[1] = values.random[1];
     const bool is_in = done.result == BK_OK || done.result == BK_NOTHING_TO_DO;
-    if (!is_in && self->editor->document->content != content) {
-        (void)bk_editor_do(self->editor, &(bk_do){.kind = BK_DO_UNDO});
-        BK_ASSERT(self->editor->document->content == content);
-    }
+    if (!is_in && has_edits) accept_back(self, content);
     return done;
 }
 

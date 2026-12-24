@@ -156,8 +156,8 @@ blk_result blk_headings_next(blk_headings *headings, uint32_t work, blk_heading 
     const bk_headings_state state = bk_headings_next(&self->inside, work == 0 ? 1U : work, &found);
     if (state == BK_HEADINGS_MORE) return BLK_BUSY;
     if (state == BK_HEADINGS_DONE) return BLK_NOTHING_TO_DO;
-    BK_ASSERT(found.range.start.at <= found.label.start.at);
-    BK_ASSERT(found.label.end.at <= found.range.end.at);
+    // A pattern of the app may see the label without taking it.
+    BK_ASSERT(found.label.start.at <= found.label.end.at);
     *heading = (blk_heading){.range = {.start = found.range.start.at, .end = found.range.end.at},
         .label = {.start = found.label.start.at, .end = found.label.end.at},
         .has_line = found.has_line ? 1U : 0U,

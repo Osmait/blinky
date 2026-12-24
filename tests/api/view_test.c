@@ -9,6 +9,7 @@
 
 #include <stddef.h>
 #include <stdint.h>
+#include <stdlib.h>
 #include <string.h>
 
 #define LINE_BYTES UINT64_C(4) // Of `view_world_lines`.
@@ -311,6 +312,66 @@ static void what_nobody_saw_is_measured(void) {
     view_world_close(&self);
 }
 
+// The highest rows that there may be, with more lines than a text of a person has (#37).
+static void a_text_as_high_as_it_can_be(void) {
+    static view_world self;
+    self = (view_world){.memory = {.allocations = 0}};
+    const uint64_t lines = UINT64_C(17000000);
+    uint8_t *text = malloc((size_t)lines);
+    TEST_CHECK(text != NULL);
+    memset(text, '\n', (size_t)lines);
+    const blk_document_options document = {.size = sizeof(document),
+        .allocator = app_allocator(&self.memory),
+        .text = text,
+        .text_bytes = lines,
+        .text_bytes_max = lines + 65536U};
+    TEST_CHECK(blk_document_create(&document, &self.document) == BLK_OK);
+    free(text);
+    const blk_editor_options editor = {.size = sizeof(editor),
+        .cursors_max = 1,
+        .allocator = app_allocator(&self.memory),
+        .document = self.document,
+        .settings = {.size = sizeof(blk_editor_settings)}};
+    TEST_CHECK(blk_editor_create(&editor, &self.editor) == BLK_OK);
+    blk_view_options options = view_world_options(&self);
+    options.settings.row_height = 65535;
+    TEST_CHECK(blk_view_create(&options, &self.view) == BLK_OK);
+    TEST_CHECK(view_world_info(&self).height >= (lines + 1U) * 65535U);
+    TEST_CHECK(blk_view_reveal(self.view, lines, lines, 0, 0) == BLK_OK);
+    const blk_frame frame = view_world_frame(&self);
+    TEST_CHECK(frame.rows[frame.rows_count - 1U].line == lines);
+    view_world_close(&self);
+}
+
+// Any number in a limit is taken or refused, and it never ends the program (#70).
+static void any_limit_is_good_or_not(void) {
+    static view_world self;
+    view_world_open(&self, "a", NULL);
+    blk_view_destroy(self.view);
+    blk_view_options options = view_world_options(&self);
+    uint32_t *const limits[] = {&options.spans_max, &options.zones_max, &options.tall_max,
+        &options.hints_max, &options.hint_bytes_max, &options.letters_max, &options.rows_max,
+        &options.text_bytes_max, &options.row_bytes_max, &options.pieces_max, &options.tokens_max,
+        &options.decorations_max, &options.selections_max, &options.guides_max};
+    for (uint32_t index = 0; index < sizeof(limits) / sizeof(limits[0]); index += 1) {
+        const uint32_t usual = *limits[index];
+        for (uint32_t least = 1; least <= 9U; least += 1) {
+            *limits[index] = least;
+            const blk_result made = blk_view_create(&options, &self.view);
+            // The spans depend on the zones, and the letters of a row on its settings.
+            const bool may_refuse = limits[index] == &options.spans_max ||
+                                    limits[index] == &options.row_bytes_max;
+            TEST_CHECK(made == BLK_OK || (may_refuse && made == BLK_INVALID));
+            if (made == BLK_OK) blk_view_destroy(self.view);
+        }
+        *limits[index] = UINT32_MAX;
+        TEST_CHECK(blk_view_create(&options, &self.view) == BLK_INVALID);
+        *limits[index] = usual;
+    }
+    TEST_CHECK(blk_view_create(&options, &self.view) == BLK_OK);
+    view_world_close(&self);
+}
+
 int main(void) {
     static const test_case cases[] = {
         TEST_CASE(it_is_made_once),
@@ -324,6 +385,8 @@ int main(void) {
         TEST_CASE(letters_that_are_refused),
         TEST_CASE(what_waits_for_a_width),
         TEST_CASE(what_nobody_saw_is_measured),
+        TEST_CASE(a_text_as_high_as_it_can_be),
+        TEST_CASE(any_limit_is_good_or_not),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

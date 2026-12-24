@@ -179,7 +179,7 @@ static void glob_choice_end(glob_list *self, glob_walk *walk) {
     walk->at += 1;
     if (!is_last) {
         // `{a,}` has one choice, and `{,a}` has two.
-        if (self->pattern[walk->at] != '}') {
+        if (walk->at == self->pattern_bytes || self->pattern[walk->at] != '}') {
             glob_choice_start(self, walk);
             return;
         }
@@ -229,7 +229,8 @@ static void glob_letter(glob_list *self, glob_walk *walk) {
         walk->at += 1;
     } else if (letter == '[') {
         const uint32_t end = glob_set_end(self, walk->at + 1U);
-        if (end == self->pattern_bytes) self->is_wrong = true;
+        // It ends in its sequence, which may be a choice.
+        if (end >= walk->end) self->is_wrong = true;
         (void)glob_add(self, GLOB_SET, walk->at + 1U, 0);
         walk->at = end + 1U;
     } else {

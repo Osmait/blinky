@@ -282,7 +282,7 @@ blk_result blk_suggestions_behind(
     blk_suggestions *suggestions, const blk_edit *proposal, uint32_t mode, uint32_t is_preview) {
     api_suggestions *self = suggestions_of(suggestions);
     api_proposal *own = &self->proposal;
-    if (mode > BLK_SUGGESTIONS_SUBWORD_SMART || is_preview > 1U) return BLK_INVALID;
+    if (mode > BLK_SUGGESTIONS_SUBWORD_SMART) return BLK_INVALID;
     const bk_document *document = bk_api_editor(self->editor)->document;
     if (proposal != NULL && !edits_are_right(document, proposal, 1)) return BLK_INVALID;
     own->is_there = false;
@@ -401,7 +401,6 @@ blk_result blk_suggestions_state_get(
 
 void blk_suggestions_select(blk_suggestions *suggestions, uint32_t is_next) {
     api_suggestions *self = suggestions_of(suggestions);
-    BK_ASSERT(is_next <= 1U);
     const bk_reader reader = suggestions_look(self);
     BK_ASSERT(self->cursors[0].at <= bk_reader_end(&reader).of[BK_SUM_BYTES]);
     bk_suggestions_select(&self->inside, &reader, self->cursors[0], is_next != 0);

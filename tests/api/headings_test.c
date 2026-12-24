@@ -119,11 +119,40 @@ static void what_makes_no_sense(void) {
     page_close(&self);
 }
 
+// A label that the pattern sees without taking it, after what it takes or before it (#113).
+static void a_label_outside(void) {
+    static const struct {
+        const char *text;
+        const char *pattern;
+        const char *label;
+        blk_range range;
+    } both[] = {{"// MARK: Tests", "MARK(?=:\\s*(?<label>.*))", "Tests", {.start = 3, .end = 7}},
+        {"// hello MARK", "(?<=(?<label>\\w+) )MARK", "hello", {.start = 9, .end = 13}}};
+    for (uint32_t index = 0; index < 2U; index += 1) {
+        page self;
+        page_open(&self, both[index].text);
+        blk_headings *headings = NULL;
+        TEST_CHECK(
+            headings_create(&self, BLK_HEADINGS_MARKS, both[index].pattern, &headings) == BLK_OK);
+        const blk_text *text = blk_document_text(self.document);
+        TEST_CHECK(blk_headings_open(headings, text, self.languages, 0) == BLK_OK);
+        blk_heading heading;
+        TEST_CHECK(blk_headings_next(headings, 4096, &heading) == BLK_OK);
+        TEST_CHECK(heading.range.start == both[index].range.start);
+        TEST_CHECK(heading.range.end == both[index].range.end);
+        TEST_CHECK(blk_headings_open(headings, text, self.languages, 0) == BLK_OK);
+        next_is(&self, headings, both[index].label, 1);
+        blk_headings_destroy(headings);
+        page_close(&self);
+    }
+}
+
 int main(void) {
     static const test_case cases[] = {
         TEST_CASE(regions_and_marks),
         TEST_CASE(only_some_of_them),
         TEST_CASE(what_makes_no_sense),
+        TEST_CASE(a_label_outside),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

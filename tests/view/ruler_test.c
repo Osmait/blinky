@@ -287,6 +287,21 @@ static void any_decorations(void) {
     }
 }
 
+// A mark that is pushed up to fit may be all of it over the space above the text (#68).
+static void over_the_space_above_the_text(void) {
+    view_open("abc", 0, 40);
+    mark_add(0, 1, 5, 0, 1);
+    static const uint32_t heights[][2] = {{8, 8}, {60, 60}, {8, 1}, {100, 3}};
+    for (uint32_t index = 0; index < 4U; index += 1) {
+        const bk_ruler_options options = {
+            .height = heights[index][0], .height_min = heights[index][1]};
+        TEST_CHECK(bk_ruler_marks(&scroll, &options, &everything, marks, 8) == 1);
+        TEST_CHECK(marks[0].look == 5);
+        TEST_CHECK(marks[0].part.to <= heights[index][0]);
+    }
+    view_close();
+}
+
 int main(void) {
     static const test_case cases[] = {
         TEST_CASE(pixel_ratio_1_dom_height_600),
@@ -297,6 +312,7 @@ int main(void) {
         TEST_CASE(layers_go_one_after_another),
         TEST_CASE(many_looks),
         TEST_CASE(any_decorations),
+        TEST_CASE(over_the_space_above_the_text),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

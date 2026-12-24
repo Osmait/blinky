@@ -274,9 +274,19 @@ void blk_completion_destroy(blk_completion *completion) {
     allocator.release(allocator.context, self, size_bytes, BK_ARENA_ALIGNMENT_BYTES_MAX);
 }
 
+// The same, after any change of the text that nobody told it.
+static api_completion *completion_now(blk_completion *completion) {
+    api_completion *self = completion_of(completion);
+    BK_ASSERT(self->inside.last_version <= self->inside.editor->document->version);
+    if (self->inside.last_version != self->inside.editor->document->version) {
+        blk_completion_follow(completion);
+    }
+    return self;
+}
+
 blk_result blk_completion_settings_set(
     blk_completion *completion, const blk_completion_settings *settings) {
-    api_completion *self = completion_of(completion);
+    api_completion *self = completion_now(completion);
     BK_ASSERT(settings != NULL);
     if (!choices_are_good(settings)) return BLK_INVALID;
     BK_ASSERT(self->editor != NULL);
@@ -290,7 +300,7 @@ blk_result blk_completion_settings_set(
 
 blk_result blk_completion_sources_set(
     blk_completion *completion, const blk_piece *letters, uint32_t count) {
-    api_completion *self = completion_of(completion);
+    api_completion *self = completion_now(completion);
     BK_ASSERT(letters != NULL || count == 0);
     if (count > BLK_COMPLETION_SOURCES_MAX) return BLK_INVALID;
     bk_name names[BLK_COMPLETION_SOURCES_MAX];
@@ -304,9 +314,8 @@ blk_result blk_completion_sources_set(
 
 void blk_completion_ghost_set(blk_completion *completion, uint32_t has_ghost) {
     api_completion *self = completion_of(completion);
-    BK_ASSERT(has_ghost <= 1U);
     self->inside.has_ghost = has_ghost != 0;
-    BK_ASSERT(self->inside.has_ghost == (has_ghost == 1U));
+    BK_ASSERT(self->inside.has_ghost == (has_ghost != 0));
 }
 
 // What the editor did ----------------------------------------------------------------------------
@@ -337,7 +346,7 @@ void blk_completion_follow(blk_completion *completion) {
 }
 
 blk_result blk_completion_tick(blk_completion *completion, uint32_t *line_needed) {
-    api_completion *self = completion_of(completion);
+    api_completion *self = completion_now(completion);
     BK_ASSERT(line_needed != NULL);
     *line_needed = 0;
     if (self->inside.editor->is_in_sequence) return BLK_BUSY;
@@ -350,8 +359,7 @@ blk_result blk_completion_tick(blk_completion *completion, uint32_t *line_needed
 }
 
 blk_result blk_completion_ask(blk_completion *completion, uint32_t is_best) {
-    api_completion *self = completion_of(completion);
-    if (is_best > 1U) return BLK_INVALID;
+    api_completion *self = completion_now(completion);
     BK_ASSERT(self->editor != NULL);
     if (self->inside.editor->is_in_sequence) return BLK_BUSY;
     completion_language(self);
@@ -365,7 +373,7 @@ blk_result blk_completion_ask(blk_completion *completion, uint32_t is_best) {
 }
 
 void blk_completion_cancel(blk_completion *completion) {
-    api_completion *self = completion_of(completion);
+    api_completion *self = completion_now(completion);
     bk_completion_cancel(&self->inside);
     BK_ASSERT(self->inside.seen == BK_COMPLETION_HIDDEN);
     BK_ASSERT(self->inside.selected == BK_INDEX_NONE);
@@ -383,8 +391,11 @@ static bool unit_range_is_good(const blk_unit_range *range) {
 static bk_completion_range unit_range_inside(const blk_unit_range *range) {
     BK_ASSERT(range != NULL);
     BK_ASSERT(range->line < UINT32_MAX);
-    return (bk_completion_range){
-        .line = range->line, .start = range->start, .line_end = range->line_end, .end = range->end};
+    // Some servers write the largest number for the end of a line, and no line has so many.
+    return (bk_completion_range){.line = range->line,
+        .start = range->start < INT32_MAX ? range->start : INT32_MAX,
+        .line_end = range->line_end,
+        .end = range->end < INT32_MAX ? range->end : INT32_MAX};
 }
 
 static bool proposal_is_good(const blk_proposal *proposal) {
@@ -429,7 +440,7 @@ static bool answer_lists_are_good(const blk_completion_answer *answer, uint64_t 
     uint64_t left = asked;
     for (uint32_t index = 0; index < answer->lists_count; index += 1) {
         const blk_completion_list *list = &answer->lists[index];
-        if (list->source >= BLK_COMPLETION_SOURCES_MAX || list->is_incomplete > 1U) return false;
+        if (list->source >= BLK_COMPLETION_SOURCES_MAX) return false;
         // One that was not asked keeps the proposals that it gave, and nobody answers twice.
         if (((left >> list->source) & 1U) == 0) return false;
         left &= ~(UINT64_C(1) << list->source);
@@ -463,7 +474,7 @@ static bool blocks_read(api_completion *self, const blk_completion_answer *answe
 
 blk_result blk_completion_answer_give(
     blk_completion *completion, const blk_completion_answer *answer) {
-    api_completion *self = completion_of(completion);
+    api_completion *self = completion_now(completion);
     BK_ASSERT(answer != NULL);
     if (answer->size != sizeof(*answer) || answer->reserved != 0) return BLK_INVALID;
     if (answer->lists == NULL && answer->lists_count > 0) return BLK_INVALID;
@@ -506,6 +517,10 @@ blk_result blk_completion_state_get(const blk_completion *completion, blk_comple
     const api_completion *self = (const api_completion *)completion;
     const bk_completion *inside = &self->inside;
     const bk_completion_request *request = &inside->request;
+    *state = (blk_completion_state){
+        .size = sizeof(*state), .selected = BLK_COMPLETION_NONE, .best = BLK_COMPLETION_NONE};
+    // The text is another one: the next call closes what there was, or looks at it again.
+    if (inside->last_version != inside->editor->document->version) return BLK_OK;
     const bool has_best = inside->task == BK_COMPLETION_TASK_ACCEPT;
     *state = (blk_completion_state){.size = sizeof(*state),
         .seen = (uint32_t)inside->seen,
@@ -528,7 +543,7 @@ blk_result blk_completion_state_get(const blk_completion *completion, blk_comple
 }
 
 blk_result blk_completion_get(blk_completion *completion, uint32_t at, blk_completion_item *item) {
-    api_completion *self = completion_of(completion);
+    api_completion *self = completion_now(completion);
     BK_ASSERT(item != NULL);
     if (at >= shown_count(&self->inside)) return BLK_INVALID;
     const uint32_t index = bk_completion_model_item(&self->inside.model, at);
@@ -545,7 +560,7 @@ blk_result blk_completion_get(blk_completion *completion, uint32_t at, blk_compl
 
 uint32_t blk_completion_letters(
     blk_completion *completion, uint32_t at, uint32_t *places, uint32_t places_max) {
-    api_completion *self = completion_of(completion);
+    api_completion *self = completion_now(completion);
     BK_ASSERT(places != NULL || places_max == 0);
     if (at >= shown_count(&self->inside)) return 0;
     uint32_t found[BK_FUZZY_LETTERS_MAX];
@@ -559,7 +574,7 @@ uint32_t blk_completion_letters(
 }
 
 blk_result blk_completion_select(blk_completion *completion, uint32_t go) {
-    api_completion *self = completion_of(completion);
+    api_completion *self = completion_now(completion);
     if (go > BLK_COMPLETION_LAST) return BLK_INVALID;
     BK_ASSERT(self->inside.seen <= BK_COMPLETION_FROZEN);
     if (shown_count(&self->inside) == 0) return BLK_NOTHING_TO_DO;
@@ -569,7 +584,7 @@ blk_result blk_completion_select(blk_completion *completion, uint32_t go) {
 }
 
 blk_result blk_completion_select_at(blk_completion *completion, uint32_t at) {
-    api_completion *self = completion_of(completion);
+    api_completion *self = completion_now(completion);
     if (at >= shown_count(&self->inside)) return BLK_INVALID;
     BK_ASSERT(self->inside.seen >= BK_COMPLETION_OPEN);
     bk_completion_select_at(&self->inside, at);
@@ -578,7 +593,7 @@ blk_result blk_completion_select_at(blk_completion *completion, uint32_t at) {
 }
 
 uint32_t blk_completion_is_word_end(blk_completion *completion) {
-    api_completion *self = completion_of(completion);
+    api_completion *self = completion_now(completion);
     BK_ASSERT(self->inside.editor->cursors.count > 0);
     return bk_completion_is_word_end(&self->inside) ? 1U : 0U;
 }
@@ -603,7 +618,7 @@ static bool edits_read(api_completion *self, const blk_unit_edit *edits, uint32_
 
 blk_result blk_completion_will_type(
     blk_completion *completion, blk_piece text, blk_piece commits, uint32_t *accepts) {
-    api_completion *self = completion_of(completion);
+    api_completion *self = completion_now(completion);
     BK_ASSERT(accepts != NULL);
     *accepts = 0;
     if (!answer_piece_is_good(&text) || !answer_piece_is_good(&commits)) return BLK_INVALID;
@@ -631,7 +646,7 @@ static bool accept_is_there(const bk_completion *inside, const blk_completion_ac
 
 blk_result blk_completion_accept_one(blk_completion *completion,
     const blk_completion_accept *accept, blk_completion_accepted *accepted) {
-    api_completion *self = completion_of(completion);
+    api_completion *self = completion_now(completion);
     BK_ASSERT(accept != NULL);
     if (accept->size != sizeof(*accept) || (accept->flags & ~ACCEPT_FLAGS_ALL) != 0) {
         return BLK_INVALID;
@@ -683,7 +698,7 @@ static uint64_t completion_byte(const bk_reader *reader, bk_spot spot) {
 
 blk_result blk_completion_preview(blk_completion *completion, uint32_t at, uint32_t flags,
     uint8_t *text, uint64_t text_bytes_max, blk_edit *edit) {
-    api_completion *self = completion_of(completion);
+    api_completion *self = completion_now(completion);
     BK_ASSERT(edit != NULL);
     if ((flags & ~BLK_ACCEPT_OTHER_MODE) != 0) return BLK_INVALID;
     if (text == NULL && text_bytes_max > 0) return BLK_INVALID;
@@ -705,9 +720,8 @@ blk_result blk_completion_preview(blk_completion *completion, uint32_t at, uint3
 }
 
 blk_result blk_completion_other(blk_completion *completion, uint32_t is_next, uint32_t *at) {
-    api_completion *self = completion_of(completion);
+    api_completion *self = completion_now(completion);
     BK_ASSERT(at != NULL);
-    if (is_next > 1U) return BLK_INVALID;
     BK_ASSERT(self->editor != NULL);
     const uint32_t other = bk_completion_other(&self->inside, is_next != 0);
     if (other == BK_INDEX_NONE) return BLK_NOTHING_TO_DO;
@@ -718,7 +732,7 @@ blk_result blk_completion_other(blk_completion *completion, uint32_t is_next, ui
 
 blk_result blk_completion_late_edits(
     blk_completion *completion, const blk_unit_edit *edits, uint32_t edits_count) {
-    api_completion *self = completion_of(completion);
+    api_completion *self = completion_now(completion);
     BK_ASSERT(edits != NULL || edits_count == 0);
     if (self->inside.editor->is_in_sequence) return BLK_BUSY;
     if (edits_count > self->inside.edits_max) return BLK_LIMIT_REACHED;

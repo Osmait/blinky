@@ -80,7 +80,9 @@ static showing_part part_of(showing_work *work, const bk_selection *selection, u
             .row = place.row, .start = place.at, .end = place.at, .is_one_row = true};
     }
     const bk_view_place start = bk_projection_place_of(projection, first, BK_AFFINITY_RIGHT);
-    const bk_view_place end = bk_projection_place_of(projection, last, BK_AFFINITY_LEFT);
+    bk_view_place end = bk_projection_place_of(projection, last, BK_AFFINITY_LEFT);
+    // All of it is hidden, and the line above ends with a hint: they are at each side of it.
+    if (end.row < start.row || (end.row == start.row && end.at < start.at)) end = start;
     BK_ASSERT(start.row <= end.row);
     return (showing_part){
         .row = start.row, .start = start.at, .end = end.at, .is_one_row = start.row == end.row};

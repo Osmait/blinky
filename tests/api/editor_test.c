@@ -3,6 +3,7 @@
 #define BLK_UNSTABLE
 #include "blinky.h"
 
+#include "api/objects.h"
 #include "blinky_grammars.h"
 #include "edit/closing.h"
 #include "edit/editor.h"
@@ -1001,6 +1002,76 @@ static void the_indentation_follows_the_tab(void) {
     world_close(&self);
 }
 
+// The app makes the text shorter, and what comes next reads where the cursor is now (#7).
+static void a_command_after_the_app_edits(void) {
+    static world self;
+    const blk_editor_settings indents = {
+        .size = sizeof(indents), .flags = BLK_SETTING_PASTE_INDENTS};
+    world_open_with(&self, "one\ntwo\nthree", &indents);
+    const blk_edit edit = {.start = 3, .end = 13};
+    const blk_command command = {.size = sizeof(command), .edits = &edit, .count = 1};
+    const blk_selection last = {.anchor = 13, .cursor = 13};
+    TEST_CHECK(blk_editor_select(self.editor, &last, 1, NULL) == BLK_OK);
+    TEST_CHECK(blk_document_edit(self.document, &command, NULL) == BLK_OK);
+    TEST_CHECK(run_with(&self, BLK_DO_PASTE, BLK_HOW_KEYBOARD, "x") == BLK_OK);
+    text_is(&self, "onex");
+    world_close(&self);
+    // One that may not write, with ranges that change together.
+    const blk_editor_settings read_only = {
+        .size = sizeof(read_only), .flags = BLK_SETTING_READ_ONLY};
+    world_open_with(&self, "one\ntwo\none", &read_only);
+    const blk_range ranges[] = {{.start = 0, .end = 3}, {.start = 8, .end = 11}};
+    const blk_selection end = {.anchor = 11, .cursor = 11};
+    TEST_CHECK(blk_editor_select(self.editor, &end, 1, NULL) == BLK_OK);
+    TEST_CHECK(blk_editor_link(self.editor, ranges, 2, NULL, NULL) == BLK_OK);
+    const blk_edit shorter = {.start = 2, .end = 11};
+    const blk_command take = {.size = sizeof(take), .edits = &shorter, .count = 1};
+    TEST_CHECK(blk_document_edit(self.document, &take, NULL) == BLK_OK);
+    TEST_CHECK(run_with(&self, BLK_DO_TYPE, BLK_HOW_KEYBOARD, "x") == BLK_NOTHING_TO_DO);
+    selects(&self, 2, 2);
+    world_close(&self);
+}
+
+// Any number in a limit is taken or refused, and it never ends the program (#37 and #70).
+static void any_limit_is_good_or_not(void) {
+    static world self;
+    world_open(&self, "a");
+    blk_editor_options options = options_of(&self);
+    uint32_t *const limits[] = {&options.cursors_max, &options.edits_max, &options.text_bytes_max,
+        &options.undo_groups_max, &options.undo_selections_max, &options.line_bytes_max,
+        &options.closed_max, &options.compose_bytes_max, &options.sort_lines_max,
+        &options.cursor_undo_selections_max, &options.find_bytes_max, &options.snippet_markers_max,
+        &options.snippet_bytes_max, &options.snippet_edits_max, &options.linked_ranges_max};
+    for (uint32_t index = 0; index < sizeof(limits) / sizeof(limits[0]); index += 1) {
+        const uint32_t usual = *limits[index];
+        blk_editor *editor = NULL;
+        *limits[index] = 1;
+        const bool is_refused = limits[index] == &options.snippet_markers_max;
+        const blk_result made = blk_editor_create(&options, &editor);
+        TEST_CHECK(made == (is_refused ? BLK_INVALID : BLK_OK));
+        if (made == BLK_OK) blk_editor_destroy(editor);
+        *limits[index] = UINT32_MAX;
+        TEST_CHECK(blk_editor_create(&options, &editor) == BLK_INVALID);
+        *limits[index] = (UINT32_MAX / 4U) - 1U;
+        self.memory.fails_at = self.memory.allocations + 1U;
+        TEST_CHECK(blk_editor_create(&options, &editor) == BLK_OUT_OF_MEMORY);
+        self.memory.fails_at = 0;
+        *limits[index] = usual;
+    }
+    world_close(&self);
+}
+
+// As in C, any number but zero is true (#146).
+static void any_number_is_true(void) {
+    static world self;
+    world_open(&self, "a");
+    blk_editor_focus_set(self.editor, 4);
+    TEST_CHECK(bk_api_editor(self.editor)->has_focus);
+    blk_editor_focus_set(self.editor, 0);
+    TEST_CHECK(!bk_api_editor(self.editor)->has_focus);
+    world_close(&self);
+}
+
 int main(void) {
     static const test_case cases[] = {
         TEST_CASE(what_an_app_does_all_day),
@@ -1032,6 +1103,9 @@ int main(void) {
         TEST_CASE(edits_that_do_not_fit),
         TEST_CASE(more_matches_than_cursors),
         TEST_CASE(the_indentation_follows_the_tab),
+        TEST_CASE(a_command_after_the_app_edits),
+        TEST_CASE(any_limit_is_good_or_not),
+        TEST_CASE(any_number_is_true),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

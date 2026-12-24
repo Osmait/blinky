@@ -73,6 +73,7 @@ typedef struct bk_heights {
     uint32_t tall_count;
     uint32_t parts_count;
     uint32_t first_height; // Of the zones before the first row.
+    uint32_t first_count;  // The zones before the first row.
     uint32_t zones_width;  // The `min_width` of the widest one.
     uint64_t turns;
 } bk_heights;

@@ -222,7 +222,8 @@ static void act_beside(world *self) {
     const blk_edit edit = {.start = one < other ? one : other,
         .end = one < other ? other : one,
         .text = text.text,
-        .text_bytes = text.text_bytes};
+        .text_bytes = text.text_bytes,
+        .flags = take(self) % 2U == 0 ? 0 : BLK_EDIT_MOVES_ANCHORS};
     const blk_command command = {.size = sizeof(command), .edits = &edit, .count = 1};
     const uint32_t kind = take(self) % 3U;
     if (kind == 0) (void)blk_document_undo(self->document, NULL);
@@ -315,8 +316,21 @@ static blk_view_settings take_settings(world *self) {
     return settings;
 }
 
+static void look_near(world *self) {
+    blk_range ranges[4];
+    uint32_t count = 0;
+    TEST_CHECK(blk_view_near(self->view, take(self) % 40U, ranges, 4, &count) == BLK_OK);
+    TEST_CHECK(count > 0);
+    for (uint32_t index = 0; index < count && index < 4U; index += 1) {
+        place_check(self, ranges[index].start);
+        place_check(self, ranges[index].end);
+        if (index > 0) TEST_CHECK(ranges[index].start > ranges[index - 1U].end);
+    }
+}
+
 static void act_view(world *self) {
-    const uint32_t kind = take(self) % 7U;
+    const uint32_t kind = take(self) % 8U;
+    if (kind == 7) look_near(self);
     if (kind == 0) {
         const blk_view_settings settings = take_settings(self);
         TEST_CHECK(blk_view_settings_set(self->view, &settings) == BLK_OK);

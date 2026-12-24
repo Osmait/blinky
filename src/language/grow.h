@@ -22,13 +22,15 @@ typedef struct bk_grow {
     uint32_t count_max;
     uint32_t count; // Zero if it has not started.
     uint32_t shown_count;
-    uint64_t version; // Of the document.
+    const bk_document *document; // Only to know if it is the same one.
+    uint64_t version;            // Of it.
 } bk_grow;
 
 bk_grow bk_grow_create(bk_arena *arena, uint32_t cursors_max);
 
 /// `editor.action.smartSelect.expand`, or `shrink`. It starts again if the selections are not the
-/// ones that it left, or if the text changed. `pairs` may be NULL. It reads first the lines whose
-/// brackets are not known, as Monaco does. A line longer than what the editor reads has no words.
+/// ones that it left, or if the text changed or is another one. `pairs` may be NULL. It reads first
+/// the lines whose brackets are not known, as Monaco does. A line longer than what the editor reads
+/// has no words.
 bk_done bk_grow_do(bk_grow *grow, bk_bracket_pairs *pairs, bk_editor *editor,
     bk_grow_options options, bool is_growing);

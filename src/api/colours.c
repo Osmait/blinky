@@ -43,7 +43,7 @@ blk_result blk_languages_create(const blk_allocator *allocator, const blk_gramma
     uint32_t grammars_count, blk_languages **languages) {
     BK_ASSERT(allocator != NULL);
     BK_ASSERT(languages != NULL);
-    if (grammars == NULL) return BLK_INVALID;
+    if (grammars == NULL || !bk_api_allocator_is_good(allocator)) return BLK_INVALID;
     for (uint32_t index = 0; index < grammars_count; index += 1) {
         if (grammars[index] == NULL) return BLK_INVALID;
     }
@@ -110,6 +110,7 @@ blk_result blk_lexer_create(
     const blk_allocator *allocator, const blk_languages *languages, blk_lexer **lexer) {
     BK_ASSERT(allocator != NULL);
     BK_ASSERT(lexer != NULL);
+    if (!bk_api_allocator_is_good(allocator)) return BLK_INVALID;
     const bk_languages *inside = api_languages(languages);
     bk_arena arena = bk_arena_measure();
     (void)api_lexer_layout(&arena, inside);

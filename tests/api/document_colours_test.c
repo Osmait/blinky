@@ -5,6 +5,7 @@
 
 #include "api/brackets_world.h"
 #include "api/view_world.h"
+#include "blinky_grammars.h"
 #include "test.h"
 #include "text/app.h"
 
@@ -73,11 +74,69 @@ static void the_brackets_go_before_their_colours(void) {
     TEST_CHECK_ASSERTS(colours_leave_first, "made->brackets == NULL");
 }
 
+// Colours that have no language are drawn too, and taking it away takes its colours (#45).
+static void without_a_language(void) {
+    static brackets_world self;
+    self = (brackets_world){.brackets = NULL};
+    brackets_world_open(&self, "const a = 1;");
+    blk_frame frame = view_world_frame(&self.world);
+    TEST_CHECK(frame.rows[0].pieces_count > 1);
+    const uint64_t stamp = frame.rows[0].stamp;
+    TEST_CHECK(blk_document_colours_language_set(self.colours, BLK_LANGUAGE_UNKNOWN) == BLK_OK);
+    frame = view_world_frame(&self.world);
+    TEST_CHECK(frame.rows[0].stamp != stamp);
+    TEST_CHECK(frame.rows[0].pieces_count == 1);
+    brackets_world_close(&self);
+    static view_world other;
+    view_world_open(&other, "var a", NULL);
+    const blk_allocator allocator = app_allocator(&other.memory);
+    blk_languages *languages = NULL;
+    const blk_grammar *grammar = blk_grammar_javascript();
+    TEST_CHECK(blk_languages_create(&allocator, &grammar, 1, &languages) == BLK_OK);
+    const blk_document_colours_options options = {.size = sizeof(options),
+        .allocator = allocator,
+        .languages = languages,
+        .document = other.document,
+        .language = BLK_LANGUAGE_UNKNOWN};
+    blk_document_colours *colours = NULL;
+    TEST_CHECK(blk_document_colours_create(&options, &colours) == BLK_OK);
+    TEST_CHECK(blk_editor_colours_set(other.editor, colours) == BLK_OK);
+    frame = view_world_frame(&other);
+    view_world_row_is(&frame, 0, "var a");
+    TEST_CHECK(blk_editor_colours_set(other.editor, NULL) == BLK_OK);
+    blk_document_colours_destroy(colours);
+    blk_languages_destroy(languages);
+    view_world_close(&other);
+}
+
+// Any number in a limit is taken or refused, and it never ends the program (#70).
+static void any_limit_is_good_or_not(void) {
+    static brackets_world self;
+    self = (brackets_world){.brackets = NULL};
+    brackets_world_open(&self, "a");
+    blk_document_colours_options options = colours_options(&self, self.world.document);
+    blk_document_colours *colours = NULL;
+    options.lines_max = 1;
+    TEST_CHECK(blk_document_colours_create(&options, &colours) == BLK_INVALID);
+    options.lines_max = 2;
+    options.command_lines = 1;
+    TEST_CHECK(blk_document_colours_create(&options, &colours) == BLK_OK);
+    blk_document_colours_destroy(colours);
+    options.lines_max = UINT32_MAX;
+    options.command_lines = UINT32_MAX;
+    self.world.memory.fails_at = self.world.memory.allocations + 1U;
+    TEST_CHECK(blk_document_colours_create(&options, &colours) == BLK_OUT_OF_MEMORY);
+    self.world.memory.fails_at = 0;
+    brackets_world_close(&self);
+}
+
 int main(void) {
     static const test_case cases[] = {
         TEST_CASE(lines_get_their_colours),
         TEST_CASE(of_another_document),
         TEST_CASE(the_brackets_go_before_their_colours),
+        TEST_CASE(without_a_language),
+        TEST_CASE(any_limit_is_good_or_not),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

@@ -212,7 +212,7 @@ blk_result blk_document_brackets_next(
     blk_document_brackets *brackets, uint64_t place, uint32_t is_back, blk_range *bracket) {
     api_brackets *self = brackets_of(brackets);
     BK_ASSERT(bracket != NULL);
-    if (is_back > 1U || !place_is_good(self, place)) return BLK_INVALID;
+    if (!place_is_good(self, place)) return BLK_INVALID;
     const uint32_t at = (uint32_t)place;
     bk_bracket_at found;
     const bool is_there = is_back != 0 ? bk_bracket_find_previous(&self->pairs, at, &found)

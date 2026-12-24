@@ -138,7 +138,7 @@ static uint32_t covered_find(
     // Where the pixel of the center ends. What ends there started before.
     const uint64_t height = bk_divide((to - below + 1U) * total, options->height).whole;
     const uint32_t space = scroll->options.space_top;
-    BK_ASSERT(height >= space);
+    if (height < space) return 0; // Still over the space above the text.
     bk_projection *projection = scroll->projection;
     const bk_line line = bk_vertical_line_at(projection, height - space);
     bk_box box;

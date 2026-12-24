@@ -221,9 +221,9 @@ uint32_t blk_echoes_find(
 blk_result blk_echoes_go(blk_echoes *echoes, uint32_t is_back) {
     api_echoes *self = echoes_of(echoes);
     BK_ASSERT(self->size_bytes >= sizeof(*self));
-    if (self->owner == NULL || is_back > 1U) return BLK_INVALID;
+    if (self->owner == NULL) return BLK_INVALID;
     bk_done done = {.result = BK_OK};
-    const bk_result result = bk_echoes_go(&self->inside, is_back == 1U, &done.reveal);
+    const bk_result result = bk_echoes_go(&self->inside, is_back != 0, &done.reveal);
     blk_view *view = bk_api_editor_view(self->owner);
     if (result != BK_OK || view == NULL) return bk_api_result(result);
     const bk_scroll_state before = bk_api_view_before(view);

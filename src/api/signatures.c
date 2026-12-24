@@ -229,7 +229,7 @@ blk_result blk_signatures_answer(
 
 void blk_signatures_select(blk_signatures *signatures, uint32_t is_next) {
     api_signatures *self = signatures_of(signatures);
-    BK_ASSERT(is_next <= 1U);
+    BK_ASSERT(self->inside.seen.count == 0 || self->inside.seen.active < self->inside.seen.count);
     if (is_next != 0) {
         bk_signatures_next(&self->inside);
     } else {

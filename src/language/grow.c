@@ -56,10 +56,11 @@ static bool selection_is_same(const bk_selection *a, const bk_selection *b) {
 }
 
 // Whether the selections of the editor, in `wanted`, are the ones that it left.
-static bool grow_goes_on(const bk_grow *grow, uint32_t count, uint64_t version) {
+static bool grow_goes_on(const bk_grow *grow, uint32_t count, const bk_document *document) {
     BK_ASSERT(count <= grow->count_max);
     BK_ASSERT(grow->count <= grow->count_max);
-    if (grow->count == 0 || grow->version != version || grow->shown_count != count) return false;
+    if (grow->count == 0 || grow->shown_count != count) return false;
+    if (grow->document != document || grow->version != document->version) return false;
     for (uint32_t index = 0; index < count; index += 1) {
         if (!selection_is_same(&grow->shown[index], &grow->wanted[index])) return false;
     }
@@ -88,7 +89,8 @@ static uint32_t grow_step(const bk_grow_ranges *ranges, bk_grow_range origin, ui
         before = now;
         now = next;
     }
-    BK_ASSERT(step == from);
+    // Fewer than the steps: the brackets or the words changed, as when the colours of a line come.
+    BK_ASSERT(step <= from);
     *range = is_growing ? now : before;
     return is_growing || step == 0 ? step : step - 1U;
 }
@@ -114,16 +116,16 @@ bk_done bk_grow_do(bk_grow *grow, bk_bracket_pairs *pairs, bk_editor *editor,
     BK_ASSERT(pairs == NULL || pairs->document == editor->document);
     BK_ASSERT(grow->count_max > 0);
     if (editor->is_in_sequence) return (bk_done){.result = BK_BUSY, .is_open = true};
-    const uint64_t version = editor->document->version;
     const uint32_t count = bk_editor_selections(editor, grow->wanted, grow->count_max);
     if (count > grow->count_max) return (bk_done){.result = BK_LIMIT_REACHED};
-    if (!grow_goes_on(grow, count, version)) {
+    if (!grow_goes_on(grow, count, editor->document)) {
         for (uint32_t index = 0; index < count; index += 1) {
             grow->origins[index] = grow->wanted[index];
             grow->steps[index] = 0;
         }
         grow->count = count;
-        grow->version = version;
+        grow->document = editor->document;
+        grow->version = editor->document->version;
     }
     uint32_t lines = UINT32_MAX;
     if (pairs != NULL) (void)bk_bracket_pairs_run(pairs, &lines);

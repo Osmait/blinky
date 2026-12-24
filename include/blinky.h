@@ -3,6 +3,7 @@
 // - A function that can fail answers `blk_result`: zero is success, and errors are negative.
 // - A struct with `size` is filled by the app with its `sizeof`, so that it can grow. Every other
 //   field may be zero, unless it says something else.
+// - Where a number says yes or no, zero is no, and any other one is yes.
 // - Places are bytes of the text, from zero, and always between two letters. Lines are from zero.
 // - Inside there is only `\n`. How each line ends is said once, and it is used when saving.
 // - One thread at a time uses a document. A snapshot, and its text, can be used from any thread.
@@ -549,7 +550,8 @@ typedef struct blk_editor_settings {
     void *compare_context;
 } blk_editor_settings;
 
-// Each limit is reserved when the editor is made. Zero is the usual one.
+// Each limit is reserved when the editor is made. Zero is the usual one, and BLK_INVALID if one is
+// above 1,073,741,822.
 typedef struct blk_editor_options {
     uint32_t size;        // sizeof(blk_editor_options)
     uint32_t cursors_max; // 10,000.
@@ -566,7 +568,8 @@ typedef struct blk_editor_options {
     uint32_t cursor_undo_selections_max; // Of `cursorUndo` and of `cursorRedo`: 16,384.
     uint32_t find_bytes_max;             // Of the text that find or the occurrences search: 16 KiB.
     // Of a snippet, with all of its cursors and the ones inside of it: 65,536 texts, places and
-    // variables, and 1 MiB of their text. Each place needs two anchors of the document.
+    // variables, two at least, and 1 MiB of their text. Each place needs two anchors of the
+    // document.
     uint32_t snippet_markers_max;
     uint32_t snippet_bytes_max;
     uint32_t snippet_edits_max; // Of `blk_snippet`: 1,024.
@@ -2022,7 +2025,7 @@ typedef struct blk_fold_given {
 
 // The ranges for one version of the document, which are put in order where they are. With NULL the
 // app has none, and then the indentation says them. BLK_NOTHING_TO_DO if the document has another
-// version now: the next step asks again.
+// version now, and the next step asks again, or if folding is off.
 blk_result blk_folds_give(
     blk_folds *folds, uint64_t document_version, blk_fold_given *ranges, uint32_t count);
 
@@ -2284,7 +2287,9 @@ blk_result blk_completion_sources_set(
 // Whether there is ghost text that wants no proposals.
 void blk_completion_ghost_set(blk_completion *completion, uint32_t has_ghost);
 
-// The text or the cursors changed, and it was not a call of this editor.
+// The text or the cursors changed, and it was not a call of this editor. Any other call does it
+// first if the text is another one, but for `blk_completion_state_get`, which only says that
+// nothing is seen.
 void blk_completion_follow(blk_completion *completion);
 
 // After the delay, if `is_quick`. With BLK_NEEDS_TOKENS, `*line_needed` has no colours yet: the app
@@ -3238,7 +3243,9 @@ blk_result blk_headings_open(blk_headings *headings, const blk_text *text,
 
 typedef struct blk_heading {
     blk_range range; // All of it.
-    blk_range label; // Its name, which is empty if it is only a line.
+    // Its name, which is empty if it is only a line. With a pattern of the app it may be outside of
+    // `range`.
+    blk_range label;
     uint32_t has_line;
     uint32_t is_mark; // Then it is a heading only if it is in a comment: its colour says so.
 } blk_heading;

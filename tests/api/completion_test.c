@@ -373,10 +373,194 @@ static void wrong_options(void) {
     TEST_CHECK(blk_completion_create(&options, &self.completion) == BLK_OK);
     const blk_piece wrong = piece("\xFF");
     TEST_CHECK(blk_completion_sources_set(self.completion, &wrong, 1) == BLK_INVALID);
-    TEST_CHECK(blk_completion_ask(self.completion, 2) == BLK_INVALID);
     TEST_CHECK(blk_completion_select(self.completion, 4) == BLK_INVALID);
     blk_completion_state state = {.size = 1};
     TEST_CHECK(blk_completion_state_get(self.completion, &state) == BLK_INVALID);
+    proposals_close(&self);
+}
+
+static blk_result edit(proposals_world *self, uint64_t start, uint64_t end, const char *text) {
+    const blk_edit one = {
+        .start = start, .end = end, .text = (const uint8_t *)text, .text_bytes = strlen(text)};
+    const blk_command command = {.size = sizeof(command), .edits = &one, .count = 1};
+    return blk_document_edit(self->world.document, &command, NULL);
+}
+
+// With two editors over one text, the other one changes it and nobody tells the proposals (#85).
+static void the_text_changes_and_nobody_says_it(void) {
+    static proposals_world self;
+    for (uint32_t call = 0; call < 9U; call += 1) {
+        proposals_open(&self, "one\ntwo\nthree\nfo");
+        TEST_CHECK(blk_completion_ask(self.completion, 0) == BLK_OK);
+        const uint32_t request = state_of(&self).request;
+        const blk_proposal words[] = {word("foo", 7), word("fob", 8)};
+        if (call % 2U == 0) TEST_CHECK(answer(&self, words, 2) == BLK_OK);
+        TEST_CHECK(edit(&self, 0, 14, "") == BLK_OK);
+        TEST_CHECK(state_of(&self).seen == BLK_COMPLETION_HIDDEN && state_of(&self).count == 0);
+        const blk_completion_accept accept = {.size = sizeof(accept)};
+        uint32_t number = 0;
+        blk_edit change;
+        switch (call) {
+        case 0:
+            TEST_CHECK(blk_completion_ask(self.completion, 0) == BLK_OK);
+            break;
+        case 1: {
+            const blk_completion_list list = {.proposals = words, .count = 2};
+            const blk_completion_answer late = {
+                .size = sizeof(late), .request = request, .lists = &list, .lists_count = 1};
+            (void)blk_completion_answer_give(self.completion, &late);
+            break;
+        }
+        case 2:
+            (void)blk_completion_accept_one(self.completion, &accept, NULL);
+            break;
+        case 3:
+            (void)blk_completion_preview(self.completion, 0, 0, NULL, 0, &change);
+            break;
+        case 4:
+            TEST_CHECK(blk_completion_is_word_end(self.completion) == 1);
+            break;
+        case 5:
+            (void)blk_completion_tick(self.completion, &number);
+            break;
+        case 6: {
+            const blk_piece letters[] = {piece(".")};
+            TEST_CHECK(blk_completion_sources_set(self.completion, letters, 1) == BLK_OK);
+            break;
+        }
+        case 7:
+            (void)blk_completion_other(self.completion, 1, &number);
+            break;
+        default:
+            (void)blk_completion_late_edits(self.completion, NULL, 0);
+            break;
+        }
+        // As if it had been told.
+        blk_completion_follow(self.completion);
+        type(&self, "o");
+        proposals_close(&self);
+    }
+}
+
+// The largest number of 32 bits is up to the end of the line, as in other servers (#86).
+static void a_column_after_any_line(void) {
+    static proposals_world self;
+    static const uint32_t ends[] = {UINT32_MAX, UINT32_MAX - 1U, UINT32_MAX / 2U};
+    blk_proposal foo = word("foo", 7);
+    for (uint32_t index = 0; index < 3U; index += 1) {
+        proposals_open(&self, "x\nfo");
+        TEST_CHECK(blk_completion_ask(self.completion, 0) == BLK_OK);
+        foo.flags = BLK_PROPOSAL_EDITS;
+        TEST_CHECK(answer(&self, &foo, 1) == BLK_OK);
+        const blk_unit_edit other = {.range = {.end = ends[index]}, .text = piece("y")};
+        const blk_completion_accept accept = {
+            .size = sizeof(accept), .edits_count = 1, .edits = &other};
+        TEST_CHECK(blk_completion_accept_one(self.completion, &accept, NULL) == BLK_OK);
+        text_is(&self, "y\nfoo");
+        proposals_close(&self);
+    }
+    // In the range of the proposal, with the cursor somewhere else when it is accepted.
+    proposals_open(&self, "");
+    TEST_CHECK(blk_completion_ask(self.completion, 0) == BLK_OK);
+    foo = word("foobar", 7);
+    foo.flags = BLK_PROPOSAL_RANGE;
+    foo.range_insert.end = UINT32_MAX;
+    foo.range_replace.end = UINT32_MAX;
+    TEST_CHECK(answer(&self, &foo, 1) == BLK_OK);
+    type(&self, "foo");
+    TEST_CHECK(view_world_run(&self.world, BLK_DO_LEFT, NULL) == BLK_OK);
+    const blk_completion_accept accept = {.size = sizeof(accept)};
+    TEST_CHECK(blk_completion_accept_one(self.completion, &accept, NULL) == BLK_OK);
+    text_is(&self, "foobar");
+    proposals_close(&self);
+}
+
+// The import fits and the word does not: neither of them is written (#83).
+static void a_proposal_that_does_not_fit(uint32_t text_max, uint32_t word_bytes, uint32_t room) {
+    static uint8_t text[65536];
+    static char insert[512];
+    static uint8_t now[65536];
+    const uint32_t bytes = text_max - room;
+    memset(text, 'a', bytes);
+    text[bytes - 2U] = '\n'; // A word is only looked for in lines up to `line_bytes_max`.
+    text[bytes - 1U] = 'f';
+    memset(insert, 'w', word_bytes);
+    insert[word_bytes] = '\0';
+    app_memory memory = {.allocations = 0};
+    const blk_document_options document = {.size = sizeof(document),
+        .allocator = app_allocator(&memory),
+        .text = text,
+        .text_bytes = bytes,
+        .text_bytes_max = text_max};
+    proposals_world self = {.picks = NULL};
+    TEST_CHECK(blk_document_create(&document, &self.world.document) == BLK_OK);
+    const blk_editor_options editor = {.size = sizeof(editor),
+        .cursors_max = 1,
+        .allocator = app_allocator(&memory),
+        .document = self.world.document,
+        .edits_max = 64,
+        .text_bytes_max = 1024,
+        .line_bytes_max = 1024,
+        .undo_groups_max = 8,
+        .snippet_markers_max = 64,
+        .snippet_bytes_max = 1024,
+        .settings = {.size = sizeof(blk_editor_settings)}};
+    TEST_CHECK(blk_editor_create(&editor, &self.world.editor) == BLK_OK);
+    const blk_picks_options picks = {.size = sizeof(picks), .allocator = app_allocator(&memory)};
+    TEST_CHECK(blk_picks_create(&picks, &self.picks) == BLK_OK);
+    blk_completion_options options = {.size = sizeof(options),
+        .items_max = 4,
+        .text_bytes_max = 4096,
+        .allocator = app_allocator(&memory),
+        .editor = self.world.editor,
+        .picks = self.picks};
+    blk_completion_settings_usual(&options.settings);
+    TEST_CHECK(blk_completion_create(&options, &self.completion) == BLK_OK);
+    const blk_piece letters[] = {piece(".")};
+    TEST_CHECK(blk_completion_sources_set(self.completion, letters, 1) == BLK_OK);
+    blk_editor_focus_set(self.world.editor, 1);
+    view_world_cursor(&self.world, bytes);
+    TEST_CHECK(blk_completion_ask(self.completion, 0) == BLK_OK);
+    const blk_proposal foo = {
+        .label = piece("foo"), .insert = piece(insert), .flags = BLK_PROPOSAL_EDITS};
+    TEST_CHECK(answer(&self, &foo, 1) == BLK_OK);
+    const blk_unit_edit import = {.text = piece("import b;\n")};
+    const blk_completion_accept accept = {
+        .size = sizeof(accept), .edits_count = 1, .edits = &import};
+    const blk_result result = blk_completion_accept_one(self.completion, &accept, NULL);
+    uint64_t size = 0;
+    TEST_CHECK(blk_text_read(blk_document_text(self.world.document), 0, now, sizeof(now), &size) ==
+               BLK_OK);
+    if (result == BLK_OK) {
+        TEST_CHECK(size == bytes + 10U + word_bytes - 1U);
+    } else {
+        TEST_CHECK(result == BLK_LIMIT_REACHED);
+        TEST_CHECK(size == bytes && memcmp(now, text, bytes) == 0);
+        blk_document_info info = {.size = sizeof(info)};
+        TEST_CHECK(blk_document_info_get(self.world.document, &info) == BLK_OK);
+        TEST_CHECK(info.can_undo == 0 && info.can_redo == 0);
+    }
+    blk_completion_destroy(self.completion);
+    blk_picks_destroy(self.picks);
+    blk_editor_destroy(self.world.editor);
+    TEST_CHECK(blk_document_destroy(self.world.document) == BLK_OK);
+}
+
+static void neither_half_of_a_proposal(void) {
+    static const uint32_t words[] = {16, 64, 256};
+    for (uint32_t index = 0; index < 3U; index += 1) {
+        for (uint32_t room = 0; room <= 300U; room += 1) {
+            a_proposal_that_does_not_fit(65536, words[index], room);
+        }
+    }
+}
+
+// As in C, any number but zero is true (#146).
+static void any_number_is_true(void) {
+    static proposals_world self;
+    proposals_open(&self, "a");
+    blk_completion_ghost_set(self.completion, 4);
+    TEST_CHECK(blk_completion_ask(self.completion, 2) == BLK_OK);
     proposals_close(&self);
 }
 
@@ -392,6 +576,10 @@ int main(void) {
         TEST_CASE(more_than_there_is_room_for),
         TEST_CASE(the_picks_of_the_app),
         TEST_CASE(wrong_options),
+        TEST_CASE(the_text_changes_and_nobody_says_it),
+        TEST_CASE(a_column_after_any_line),
+        TEST_CASE(neither_half_of_a_proposal),
+        TEST_CASE(any_number_is_true),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

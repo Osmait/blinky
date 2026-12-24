@@ -192,11 +192,14 @@ static void act_proposals(world *self) {
         break;
     }
     default: {
-        const blk_edit edit = {
-            .start = 0, .end = 0, .text = (const uint8_t *)"\n", .text_bytes = 1};
+        const blk_edit edit = {.start = 0,
+            .end = take(self) % 2U == 0 ? 0 : blk_text_end(blk_document_text(self->document)).byte,
+            .text = (const uint8_t *)"\n",
+            .text_bytes = 1};
         const blk_command command = {.size = sizeof(command), .edits = &edit, .count = 1};
         (void)blk_document_edit(self->document, &command, NULL);
-        blk_completion_follow(self->completion);
+        // Not every app says it.
+        if (take(self) % 2U == 0) blk_completion_follow(self->completion);
         break;
     }
     }

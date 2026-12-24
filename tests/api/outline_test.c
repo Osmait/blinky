@@ -43,7 +43,7 @@ static void what_is_refused(void) {
     TEST_CHECK(blk_problems_sort(problems, 1, BLK_PROBLEMS_BY_PLACE) == BLK_INVALID);
     TEST_CHECK(blk_problems_sort(problems, 0, 2) == BLK_INVALID);
     const blk_problems_question question = {.is_next = 2};
-    TEST_CHECK(blk_problems_next(problems, 0, &question, &found) == BLK_INVALID);
+    TEST_CHECK(blk_problems_next(problems, 0, &question, &found) == BLK_NOTHING_TO_DO);
 }
 
 int main(void) {

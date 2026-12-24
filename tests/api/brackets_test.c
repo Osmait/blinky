@@ -41,7 +41,7 @@ static void the_pairs_of_a_text(void) {
     TEST_CHECK(blk_document_brackets_next(self.brackets, 11, 1, &bracket) == BLK_OK);
     TEST_CHECK(bracket.start == 4 && bracket.end == 5);
     TEST_CHECK(blk_document_brackets_next(self.brackets, 0, 1, &bracket) == BLK_NOTHING_TO_DO);
-    TEST_CHECK(blk_document_brackets_next(self.brackets, 0, 2, &bracket) == BLK_INVALID);
+    TEST_CHECK(blk_document_brackets_next(self.brackets, 0, 2, &bracket) == BLK_NOTHING_TO_DO);
     TEST_CHECK(blk_document_brackets_next(self.brackets, 17, 0, &bracket) == BLK_INVALID);
     brackets_world_close(&self);
 }

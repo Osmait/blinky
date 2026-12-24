@@ -104,7 +104,6 @@ static void the_word_and_going_to_another(void) {
     marked_wait(&self);
     TEST_CHECK(row_looks(&self, 0, LOOK_TEXT) == 1);
     TEST_CHECK(row_looks(&self, 1, LOOK_TEXT) == 1);
-    TEST_CHECK(blk_echoes_go(self.echoes, 2) == BLK_INVALID);
     TEST_CHECK(blk_echoes_go(self.echoes, 0) == BLK_OK);
     TEST_CHECK(blk_echoes_go(self.echoes, 0) == BLK_OK);
     blk_selection one;
@@ -113,7 +112,7 @@ static void the_word_and_going_to_another(void) {
     // The view went with it.
     const blk_frame frame = view_world_frame(&self.world);
     TEST_CHECK(frame.rows[frame.rows_count - 1U].line == 12);
-    TEST_CHECK(blk_echoes_go(self.echoes, 1) == BLK_OK);
+    TEST_CHECK(blk_echoes_go(self.echoes, 2) == BLK_OK); // Any number but zero is yes.
     TEST_CHECK(blk_editor_selections(self.world.editor, &one, 1) == 1);
     TEST_CHECK(one.cursor == 8);
     marked_close(&self);

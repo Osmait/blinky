@@ -207,6 +207,24 @@ static void misuse_stops_the_program(void) {
     TEST_CHECK_ASSERTS(colour_without_a_lexer, "lexer != NULL");
 }
 
+// An allocator without functions, as a struct of zeros (#148).
+static void without_an_allocator(void) {
+    memory = (app_memory){.allocations = 0};
+    const blk_allocator none = {.context = NULL};
+    blk_allocator allocator = app_allocator(&memory);
+    const blk_grammar *grammar = blk_grammar_c();
+    TEST_CHECK(blk_languages_create(&none, &grammar, 1, &languages) == BLK_INVALID);
+    TEST_CHECK(blk_languages_create(&allocator, &grammar, 1, &languages) == BLK_OK);
+    TEST_CHECK(blk_lexer_create(&none, languages, &lexer) == BLK_INVALID);
+    allocator.release = NULL;
+    TEST_CHECK(blk_lexer_create(&allocator, languages, &lexer) == BLK_INVALID);
+    blk_languages_destroy(languages);
+    const blk_document_options document = {.size = sizeof(document), .text_bytes_max = 100};
+    blk_document *made = NULL;
+    TEST_CHECK(blk_document_create(&document, &made) == BLK_INVALID);
+    TEST_CHECK(memory.alive == 0);
+}
+
 int main(void) {
     static const test_case cases[] = {
         TEST_CASE(a_file_gets_its_colours),
@@ -216,6 +234,7 @@ int main(void) {
         TEST_CASE(what_the_app_gives_is_checked),
         TEST_CASE(there_may_be_no_memory),
         TEST_CASE(misuse_stops_the_program),
+        TEST_CASE(without_an_allocator),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

@@ -87,8 +87,8 @@ static void looks_that_are_wrong(void) {
     looks.shows = BLK_BRACKETS_SHOW_ALWAYS + 1U;
     TEST_CHECK(blk_view_brackets_set(self.world.view, &looks) == BLK_INVALID);
     looks = good;
-    looks.is_by_kind = 2;
-    TEST_CHECK(blk_view_brackets_set(self.world.view, &looks) == BLK_INVALID);
+    looks.is_by_kind = 2; // Any number but zero is yes.
+    TEST_CHECK(blk_view_brackets_set(self.world.view, &looks) == BLK_OK);
     looks = good;
     looks.look_first = UINT32_MAX - 1U;
     TEST_CHECK(blk_view_brackets_set(self.world.view, &looks) == BLK_INVALID);

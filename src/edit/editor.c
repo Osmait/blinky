@@ -1300,6 +1300,8 @@ static bk_done editor_command(bk_editor *editor, const bk_do *command) {
         const bk_do undo = {.kind = BK_DO_UNDO};
         return editor_do(editor, &undo);
     }
+    // The app may have changed the text, and what comes next reads the cursors.
+    bk_editor_follow(editor);
     if (is_end) return (bk_done){.result = BK_NOTHING_TO_DO};
     const bool is_indented = command->kind == BK_DO_PASTE && command->is_keyboard &&
                              editor->settings.is_indenting_pastes &&

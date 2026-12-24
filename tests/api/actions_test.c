@@ -29,7 +29,7 @@ static void from_reference_to_reference(void) {
     TEST_CHECK(blk_references_next(list, 2, 1, 1, &found) == BLK_OK);
     TEST_CHECK(found == 0);
     TEST_CHECK(blk_references_next(list, 2, 2, 1, &found) == BLK_INVALID);
-    TEST_CHECK(blk_references_next(list, 2, 0, 2, &found) == BLK_INVALID);
+    TEST_CHECK(blk_references_next(list, 2, 0, 2, &found) == BLK_OK);
     TEST_CHECK(blk_references_sort(NULL, 1, &left) == BLK_INVALID);
     list[0].line_end = 0;
     TEST_CHECK(blk_references_sort(list, 2, &left) == BLK_INVALID);

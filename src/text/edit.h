@@ -34,6 +34,13 @@ bk_result bk_document_edit(bk_document *document, const bk_edit_batch *batch, bk
 /// moment, as one command that makes several. From `changes_first` they are the ones of the last.
 void bk_document_gather(bk_document *document, bool is_gathering);
 
+/// Whether the last group of undo stays: a command that would have to forget it is refused. For who
+/// makes several edits that go back together if one of them does not fit.
+void bk_document_keep(bk_document *document, bool is_keeping);
+
+/// What was undone cannot be done again.
+void bk_document_redo_forget(bk_document *document);
+
 /// Changes what is written at the end of each line when saving. It can be undone, with the command
 /// before it if it `continues`.
 bk_result bk_document_newline_set(

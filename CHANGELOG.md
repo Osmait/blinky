@@ -2,6 +2,19 @@
 
 Versions 0.x may break the API. Each one says how to move to it.
 
+## Not out yet
+
+- No call ends the program where it used to: edits of the app that nobody told the editor, limits of any size, ranges
+  that a server answers, patterns of files that do not close, and others. Each one has a test.
+- Text that does not fit in 32 bits is refused with `BLK_LIMIT_REACHED`, in a paste of a block and in a snippet.
+- Accepting a proposal whose other edits fit and whose text does not leaves the text as it was.
+- Where a number says yes or no, any number but zero is yes. Some calls answered `BLK_INVALID`.
+- The limits of `blk_editor_options` are below 1,073,741,823, `snippet_markers_max` is not 1, and neither is `lines_max` of
+  the colours: `BLK_INVALID`. An allocator without its two functions is `BLK_INVALID` too.
+- `blk_folds_give` answers `BLK_NOTHING_TO_DO` if folding is off, and `blk_document_newline_set` `BLK_BUSY` if a command
+  waits.
+- `blk_view_near` gives one range for lines that are together, and only hidden lines cut it.
+
 ## 0.8: language servers
 
 The versions 0.4 to 0.8 came out together, on December 23, 2026: their code grew at the same time, and none of them was

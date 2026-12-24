@@ -10,6 +10,7 @@
 #include <stddef.h>
 #include <stdint.h>
 #include <stdio.h>
+#include <string.h>
 
 #define LENS_LOOK 5U
 
@@ -185,6 +186,38 @@ static void a_name_in_two_documents(void) {
     view_world_close(&worlds[0]);
 }
 
+// A wider window has fewer rows than the guess, and the last ones may not be there any more (#82).
+static void near_the_end_after_it_gets_wider(void) {
+    static view_world self;
+    static char text[65536];
+    static const uint32_t counts[] = {60, 260, 1460};
+    for (uint32_t index = 0; index < 3U; index += 1) {
+        size_t bytes = 0;
+        for (uint32_t line = 0; line < counts[index]; line += 1) {
+            const char *next = line % 3U == 0 ? "some words that need two rows here\n" : "short\n";
+            memcpy(&text[bytes], next, strlen(next) + 1U);
+            bytes += strlen(next);
+        }
+        blk_view_settings settings = view_world_settings();
+        settings.wrap = BLK_WRAP_ON;
+        view_world_open(&self, text, &settings);
+        (void)view_world_frame(&self);
+        while (blk_view_step(self.view) == 0) continue;
+        TEST_CHECK(blk_view_reveal(self.view, bytes, bytes, 0, 0) == BLK_OK);
+        (void)view_world_frame(&self);
+        settings.width *= 3U;
+        TEST_CHECK(blk_view_settings_set(self.view, &settings) == BLK_OK);
+        const blk_frame frame = view_world_frame(&self);
+        blk_range ranges[4];
+        uint32_t count = 0;
+        TEST_CHECK(blk_view_near(self.view, 0, ranges, 4, &count) == BLK_OK);
+        TEST_CHECK(count == 1);
+        TEST_CHECK(ranges[0].end == bytes);
+        TEST_CHECK(ranges[0].start < bytes && frame.rows_count > 0);
+        view_world_close(&self);
+    }
+}
+
 int main(void) {
     static const test_case cases[] = {
         TEST_CASE(what_to_ask_for),
@@ -192,6 +225,7 @@ int main(void) {
         TEST_CASE(what_is_refused),
         TEST_CASE(lenses_above_the_lines),
         TEST_CASE(a_name_in_two_documents),
+        TEST_CASE(near_the_end_after_it_gets_wider),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

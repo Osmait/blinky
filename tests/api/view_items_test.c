@@ -146,6 +146,66 @@ static void rows_with_their_height(void) {
     view_world_close(&self);
 }
 
+// The start of a range that is hidden goes after the hint of the line above, and its end before it
+// (#6).
+static void a_hidden_range_beside_a_hint(void) {
+    view_world self;
+    view_world_open(&self, "abc\ndef\nghi", NULL);
+    const blk_hint hint = hint_of(3, "hint", 4);
+    blk_mark added = {.index = 9};
+    TEST_CHECK(blk_view_hint_add(self.view, &hint, &added) == BLK_OK);
+    TEST_CHECK(blk_view_lines_hide(self.view, 1, 1) == BLK_OK);
+    TEST_CHECK(blk_view_reveal(self.view, 4, 6, 0, 0) == BLK_OK);
+    TEST_CHECK(view_world_info(&self).scroll_top == 0);
+    view_world_close(&self);
+    // The hint takes several rows, and the start and the end are in different ones.
+    blk_view_settings settings = view_world_settings();
+    settings.wrap = BLK_WRAP_ON;
+    view_world_open(&self, "abc\ndef\nghi", &settings);
+    static const char words[] = "aaaa aaaa aaaa aaaa aaaa aaaa aaaa aaaa aaaa aaaa aaaa aaaa";
+    const blk_hint wide = hint_of(3, words, sizeof(words) - 1U);
+    TEST_CHECK(blk_view_hint_add(self.view, &wide, &added) == BLK_OK);
+    TEST_CHECK(blk_view_lines_hide(self.view, 1, 1) == BLK_OK);
+    TEST_CHECK(view_world_info(&self).rows_count > 3);
+    TEST_CHECK(blk_view_reveal(self.view, 4, 6, 0, 0) == BLK_OK);
+    TEST_CHECK(view_world_info(&self).scroll_top == 0);
+    view_world_close(&self);
+}
+
+static void at_the_start(view_world *self, const char *text, uint32_t flags) {
+    const blk_edit edit = {.text = (const uint8_t *)text, .text_bytes = 5, .flags = flags};
+    const blk_command command = {.size = sizeof(command), .edits = &edit, .count = 1};
+    TEST_CHECK(blk_document_edit(self->document, &command, NULL) == BLK_OK);
+}
+
+// A formatter writes at the start of the file, and what is above the first line stays there (#105).
+static void the_first_zone_stays_first(void) {
+    view_world self;
+    view_world_open(&self, "int a;\n", NULL);
+    const blk_zone zone = {.size = sizeof(zone), .flags = BLK_ZONE_IS_FIRST, .height = 18};
+    blk_mark first = {.index = 9};
+    TEST_CHECK(blk_view_zone_add(self.view, &zone, &first) == BLK_OK);
+    TEST_CHECK(view_world_frame(&self).rows[0].top == 18);
+    at_the_start(&self, "// b\n", BLK_EDIT_MOVES_ANCHORS);
+    blk_frame frame = view_world_frame(&self);
+    TEST_CHECK(frame.zones_count == 1);
+    TEST_CHECK(frame.zones[0].top == 0 && frame.zones[0].height == 18);
+    TEST_CHECK(frame.rows[0].top == 18);
+    blk_zone other = zone;
+    other.height = 5;
+    blk_mark second = {.index = 9};
+    TEST_CHECK(blk_view_zone_add(self.view, &other, &second) == BLK_OK);
+    TEST_CHECK(view_world_frame(&self).rows[0].top == 23);
+    TEST_CHECK(blk_view_zone_change(self.view, first, 8) == BLK_OK);
+    TEST_CHECK(view_world_frame(&self).rows[0].top == 13);
+    TEST_CHECK(blk_view_zone_remove(self.view, first) == BLK_OK);
+    frame = view_world_frame(&self);
+    TEST_CHECK(frame.rows[0].top == 5 && frame.zones_count == 1);
+    TEST_CHECK(blk_view_zone_remove(self.view, second) == BLK_OK);
+    TEST_CHECK(view_world_frame(&self).rows[0].top == 0);
+    view_world_close(&self);
+}
+
 int main(void) {
     static const test_case cases[] = {
         TEST_CASE(lines_that_are_hidden),
@@ -153,6 +213,8 @@ int main(void) {
         TEST_CASE(hints_that_are_refused),
         TEST_CASE(zones_between_rows),
         TEST_CASE(rows_with_their_height),
+        TEST_CASE(a_hidden_range_beside_a_hint),
+        TEST_CASE(the_first_zone_stays_first),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

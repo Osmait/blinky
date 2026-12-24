@@ -343,7 +343,8 @@ bk_result bk_document_edit(bk_document *document, const bk_edit_batch *batch, bk
     const bk_result checked = batch_check(document, batch, &count, &bytes);
     if (checked != BK_OK) return checked;
     if (count == 0) return BK_OK;
-    if (count > document->history.count_max) return BK_LIMIT_REACHED;
+    const uint32_t kept = bk_room_kept(document);
+    if (count > document->history.count_max - kept) return BK_LIMIT_REACHED;
 
     bk_room_tidy(document, count + ((uint32_t)bytes / TIDY_BYTES_PER_STEP));
     const bk_room room = {
@@ -376,6 +377,18 @@ bk_result bk_document_edit(bk_document *document, const bk_edit_batch *batch, bk
     document->is_group_open = true;
     answer->is_almost_full = bk_room_is_almost_full(document);
     return BK_OK;
+}
+
+void bk_document_keep(bk_document *document, bool is_keeping) {
+    BK_ASSERT(document != NULL);
+    BK_ASSERT(document->is_keeping != is_keeping);
+    document->is_keeping = is_keeping;
+}
+
+void bk_document_redo_forget(bk_document *document) {
+    BK_ASSERT(document != NULL);
+    BK_ASSERT(!document->is_locked);
+    bk_history_forget_redo(&document->history);
 }
 
 bool bk_document_group_is_open(const bk_document *document) {

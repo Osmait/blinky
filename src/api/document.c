@@ -33,6 +33,7 @@ blk_result blk_document_create(const blk_document_options *options, blk_document
     if (options->size != sizeof(*options)) return BLK_INVALID;
     if ((options->flags & ~BLK_DOCUMENT_REPLACES_INVALID) != 0) return BLK_INVALID;
     if (options->reserved != 0) return BLK_INVALID;
+    if (!bk_api_allocator_is_good(&options->allocator)) return BLK_INVALID;
     if (options->text == NULL && options->text_bytes > 0) return BLK_INVALID;
     const bk_document_options inside = {
         .allocator = options->allocator,
@@ -149,8 +150,8 @@ blk_result blk_document_newline_set(
     bk_answer given = {.missing_bytes = 0};
     const bk_result result = bk_document_newline_set(
         inside, newline == BLK_NEWLINE_CRLF, flags == BLK_COMMAND_CONTINUES, &given);
-    BK_ASSERT(result == BK_OK);
-    BK_ASSERT(inside->newline_is_pair == (newline == BLK_NEWLINE_CRLF));
+    BK_ASSERT(result == BK_OK || result == BK_BUSY);
+    BK_ASSERT(result != BK_OK || inside->newline_is_pair == (newline == BLK_NEWLINE_CRLF));
     return answer_give(result, &given, answer);
 }
 
@@ -167,7 +168,6 @@ blk_result blk_document_undo(blk_document *document, blk_answer *answer) {
 blk_result blk_document_undo_tag(const blk_document *document, uint32_t is_redo, uint32_t *tag) {
     BK_ASSERT(document != NULL);
     BK_ASSERT(tag != NULL);
-    if (is_redo > 1U) return BLK_INVALID;
     const bk_history *history = &((const bk_document *)document)->history;
     uint32_t first = history->undo_count;
     if (is_redo != 0) {

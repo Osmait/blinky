@@ -63,7 +63,7 @@ blk_result blk_references_nearest(const blk_reference *references, uint32_t coun
 blk_result blk_references_next(const blk_reference *references, uint32_t count, uint32_t current,
     uint32_t is_next, uint32_t *next) {
     BK_ASSERT(next != NULL);
-    if (is_next > 1U || current >= count) return BLK_INVALID;
+    if (current >= count) return BLK_INVALID;
     if (!references_are_good(references, count)) return BLK_INVALID;
     *next = bk_references_next(references, count, current, is_next != 0);
     BK_ASSERT(*next < count);

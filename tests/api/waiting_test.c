@@ -280,9 +280,30 @@ static void a_command_that_waits_writes_the_same(void) {
     TEST_CHECK(all.given_up > 100U);
 }
 
+// While a paste waits for the colours of its lines, nobody changes how they end (#8).
+static void the_newlines_wait_too(void) {
+    static world self;
+    const blk_editor_settings settings = {
+        .size = sizeof(settings), .flags = BLK_SETTING_PASTE_INDENTS};
+    world_open(&self, "x = 1\ny = 2\nif a\nb\nend\n", &settings, blk_grammar_ruby(), 1);
+    const blk_selection place = {.anchor = 17, .cursor = 17};
+    TEST_CHECK(blk_editor_select(self.editor, &place, 1, NULL) == BLK_OK);
+    const blk_editor_command paste = command_of(BLK_DO_PASTE, BLK_HOW_KEYBOARD, "c\nd\n");
+    blk_editor_answer answer = {.size = sizeof(answer)};
+    TEST_CHECK(blk_editor_do(self.editor, &paste, &answer) == BLK_NEEDS_TOKENS);
+    TEST_CHECK(answer.is_open == 1);
+    TEST_CHECK(blk_document_newline_set(self.document, BLK_NEWLINE_CRLF, 0, NULL) == BLK_BUSY);
+    TEST_CHECK(blk_document_newline_set(self.document, BLK_NEWLINE_LF, 0, NULL) == BLK_BUSY);
+    const blk_editor_command cancel = command_of(BLK_DO_SEQUENCE_CANCEL, 0, NULL);
+    TEST_CHECK(blk_editor_do(self.editor, &cancel, NULL) == BLK_OK);
+    TEST_CHECK(blk_document_newline_set(self.document, BLK_NEWLINE_CRLF, 0, NULL) == BLK_OK);
+    world_close(&self);
+}
+
 int main(void) {
     static const test_case cases[] = {
         TEST_CASE(a_command_that_waits_writes_the_same),
+        TEST_CASE(the_newlines_wait_too),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

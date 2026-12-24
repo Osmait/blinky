@@ -135,11 +135,28 @@ static void what_is_asked_is_checked(void) {
     world_close(&self);
 }
 
+// The app hides the first line of a block, as an editor of differences does: that line has no row
+// to stay at the top (#79).
+static void one_that_is_hidden(void) {
+    static sticky_world self;
+    world_open(&self);
+    TEST_CHECK(blk_view_lines_hide(self.world.view, 1, 2) == BLK_OK);
+    blk_frame frame = lines_at(&self, WORLD_ROW, NULL);
+    TEST_CHECK(frame.rows_count == 1);
+    view_world_row_is(&frame, 0, "a");
+    TEST_CHECK(blk_view_lines_show(self.world.view, 0, 10) == BLK_OK);
+    // One inside of the hidden one is still there.
+    TEST_CHECK(blk_view_lines_hide(self.world.view, 0, 1) == BLK_INVALID ||
+               lines_at(&self, WORLD_ROW, NULL).rows_count > 0);
+    world_close(&self);
+}
+
 int main(void) {
     static const test_case cases[] = {
         TEST_CASE(they_go_over_the_view),
         TEST_CASE(they_follow_the_text_and_the_folds),
         TEST_CASE(what_is_asked_is_checked),
+        TEST_CASE(one_that_is_hidden),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

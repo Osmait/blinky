@@ -74,11 +74,11 @@ void bk_colours_open(bk_colours *colours, const bk_document *document, uint32_t 
     colours->known = 0;
     colours->kept_from = 0;
     colours->kept_to = 0;
+    colours->epoch += 1; // Also without a language: what was seen had other colours.
     if (language == BK_INDEX_NONE) return;
     const uint32_t start = bk_lexer_start(&colours->lexer, language);
     BK_ASSERT(start != BK_LEXER_NONE); // A lexer that was cleared has room for it.
     colours->states[0] = start;
-    colours->epoch += 1;
     colours->known = 1;
 }
 

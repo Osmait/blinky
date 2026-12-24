@@ -67,13 +67,6 @@ static uint64_t line_bottom(bk_projection *projection, uint32_t line) {
 }
 
 // Its first line is hidden, and all of it is too but for the line after what hides it.
-static bool is_hidden(const bk_projection *projection, uint32_t start, uint32_t end) {
-    BK_ASSERT(projection->document != NULL);
-    BK_ASSERT(start < end);
-    if (bk_projection_is_seen(projection, (bk_line){start})) return false;
-    return end <= bk_projection_line_seen(projection, start, false);
-}
-
 uint32_t bk_sticky_find(bk_projection *projection, const bk_fold_list *folds, uint64_t top,
     uint32_t count_max, bk_sticky_line lines[BK_STICKY_MAX]) {
     BK_ASSERT(count_max <= BK_STICKY_MAX);
@@ -90,7 +83,10 @@ uint32_t bk_sticky_find(bk_projection *projection, const bk_fold_list *folds, ui
         if (found == BK_FOLD_NONE) break;
         const bk_fold_range fold = bk_fold_list_at(folds, found);
         if (fold.end_line < at.below) break;
-        if (is_hidden(projection, fold.start_line, fold.end_line)) break;
+        if (!bk_projection_is_seen(projection, (bk_line){fold.start_line})) {
+            around = found; // It has no row to paint, and one inside of it may have it.
+            continue;
+        }
         const uint64_t bottom = line_bottom(projection, fold.end_line);
         // It goes up with the end of what it starts.
         const uint64_t own_bottom = height + row_height;

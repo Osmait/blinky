@@ -313,9 +313,8 @@ blk_result blk_folds_give(
     }
     if (document_version != self->folds.document->version) return BLK_NOTHING_TO_DO;
     const bk_result result = bk_folds_give(&self->folds, document_version, ranges, count);
-    BK_ASSERT(result == BK_OK);
-    BK_ASSERT(self->folds.options.uses_given);
-    return BLK_OK;
+    BK_ASSERT(result == BK_OK || result == BK_NOTHING_TO_DO);
+    return bk_api_result(result);
 }
 
 void blk_folds_forget_given(blk_folds *folds) {
@@ -468,7 +467,6 @@ blk_result blk_folds_press_do(blk_folds *folds, const blk_folds_press *press) {
     api_folds *self = folds_of(folds);
     BK_ASSERT(press != NULL);
     if (press->size != sizeof(*press) || press->where > BLK_FOLDS_PRESS_AFTER) return BLK_INVALID;
-    if (press->is_around > 1U || press->is_recursive > 1U) return BLK_INVALID;
     if (!folds_line_is_good(self, press->line)) return BLK_INVALID;
     if (!folds_are_ready(self)) return BLK_BUSY;
     const bk_fold_press inside = {.line = press->line,
@@ -548,10 +546,8 @@ blk_result blk_folds_restore(
     blk_folds *folds, const blk_fold_saved *saved, uint32_t count, uint32_t has_folded_imports) {
     api_folds *self = folds_of(folds);
     BK_ASSERT(saved != NULL || count == 0);
-    if (has_folded_imports > 1U) return BLK_INVALID;
     for (uint32_t index = 0; index < count; index += 1) {
         if (saved[index].source > BLK_FOLD_RECOVERED) return BLK_INVALID;
-        if (saved[index].is_collapsed > 1U) return BLK_INVALID;
     }
     if (self->editor->is_in_sequence) return BLK_BUSY;
     const bk_result result = bk_folds_restore(&self->folds, saved, count, has_folded_imports != 0);

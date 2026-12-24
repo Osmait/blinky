@@ -10,6 +10,7 @@
 #include "text/document.h"
 #include "text/reader.h"
 
+#include <stdalign.h>
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
@@ -30,6 +31,12 @@ blk_result bk_api_result(bk_result result) {
     BK_ASSERT(result <= BK_OK);
     BK_ASSERT(result >= BK_NEEDS_WIDTHS);
     return (blk_result)result;
+}
+
+bool bk_api_allocator_is_good(const blk_allocator *allocator) {
+    BK_ASSERT(allocator != NULL);
+    BK_ASSERT((uintptr_t)allocator % alignof(blk_allocator) == 0);
+    return allocator->allocate != NULL && allocator->release != NULL;
 }
 
 bk_document *bk_api_document(blk_document *document) {

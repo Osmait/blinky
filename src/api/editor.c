@@ -59,6 +59,7 @@
 #define LINKS_USUAL 1024U
 #define SNIPPET_FLAGS_ALL 127U
 #define TAB_SIZE_USUAL 4U
+#define EDITOR_LIMIT_MAX (UINT32_MAX / 4U)
 #define TAB_SIZE_MAX 100U // As the option `tabSize` of Monaco.
 #define SETTINGS_ALL 16383U
 #define HOWS_ALL 32767U
@@ -296,11 +297,25 @@ void bk_api_editor_view_set(blk_editor *editor, blk_view *view, uint32_t page_si
 
 // Making and destroying --------------------------------------------------------------------------
 
+// None of them is so large that a sum of some of them goes around.
+static bool limits_are_good(const blk_editor_options *options) {
+    BK_ASSERT(options->size == sizeof(*options));
+    const uint32_t all[] = {options->cursors_max, options->edits_max, options->text_bytes_max,
+        options->undo_groups_max, options->undo_selections_max, options->line_bytes_max,
+        options->closed_max, options->compose_bytes_max, options->sort_lines_max,
+        options->cursor_undo_selections_max, options->find_bytes_max, options->snippet_markers_max,
+        options->snippet_bytes_max, options->snippet_edits_max, options->linked_ranges_max};
+    for (uint32_t at = 0; at < sizeof(all) / sizeof(all[0]); at += 1) {
+        if (all[at] >= EDITOR_LIMIT_MAX) return false;
+    }
+    BK_ASSERT(options->edits_max < EDITOR_LIMIT_MAX);
+    return options->snippet_markers_max != 1; // The snippet is one, and what it has is another.
+}
+
 static bool options_are_good(const blk_editor_options *options) {
     BK_ASSERT(options != NULL);
     if (options->size != sizeof(*options)) return false;
-    if (options->document == NULL) return false;
-    if (options->cursors_max >= UINT32_MAX / 4U) return false;
+    if (options->document == NULL || !limits_are_good(options)) return false;
     if (options->allocator.allocate == NULL || options->allocator.release == NULL) return false;
     BK_ASSERT(options->allocator.allocate != NULL);
     return settings_are_good(&options->settings);
@@ -534,7 +549,6 @@ bk_bracket_pairs *bk_api_editor_brackets(blk_editor *editor) {
 
 void blk_editor_focus_set(blk_editor *editor, uint32_t has_focus) {
     api_editor *self = api_of(editor);
-    BK_ASSERT(has_focus <= 1U);
     // An app has one focus: the one that find reads, and the one whose events end the occurrences.
     bk_editor_text_focus(&self->editor, has_focus != 0);
     bk_editor_focus(&self->editor, has_focus != 0);

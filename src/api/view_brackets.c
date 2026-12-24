@@ -28,7 +28,7 @@ static bool bracket_looks_are_good(const blk_bracket_looks *looks) {
     BK_ASSERT(looks != NULL);
     BK_ASSERT(BK_LANES_MAX > 0);
     if (looks->size != sizeof(*looks)) return false;
-    if (looks->shows > BLK_BRACKETS_SHOW_ALWAYS || looks->is_by_kind > 1U) return false;
+    if (looks->shows > BLK_BRACKETS_SHOW_ALWAYS) return false;
     if (looks->looks_count > UINT32_MAX - looks->look_first) return false;
     const blk_decoration *match = &looks->match;
     if ((match->paint & ~BK_PAINT_ALL) != 0 || (match->paint & BK_PAINT_GLYPH) != 0) return false;

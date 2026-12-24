@@ -60,7 +60,7 @@ blk_result blk_problems_next(const blk_problem *problems, uint32_t count,
     const blk_problems_question *question, uint32_t *next) {
     BK_ASSERT(question != NULL);
     BK_ASSERT(next != NULL);
-    if (question->is_next > 1U || question->reserved != 0) return BLK_INVALID;
+    if (question->reserved != 0) return BLK_INVALID;
     if (!problems_are_good(problems, count)) return BLK_INVALID;
     *next = bk_problems_next(problems, count, question);
     return *next == BK_INDEX_NONE ? BLK_NOTHING_TO_DO : BLK_OK;

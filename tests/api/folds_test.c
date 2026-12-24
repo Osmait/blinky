@@ -383,6 +383,19 @@ static void what_is_wrong(void) {
     world_close(&self);
 }
 
+// The person turns folding off while a server looks for the ranges (#81).
+static void ranges_that_come_after_it_is_off(void) {
+    static folds_world self;
+    world_open(&self, text, BLK_FOLDS_HAS_RANGES);
+    TEST_CHECK(steps_run(self.folds) == BLK_FOLDS_NEEDS_RANGES);
+    TEST_CHECK(
+        blk_folds_settings_set(self.folds, BLK_FOLDS_HAS_RANGES | BLK_FOLDS_OFF, 0) == BLK_OK);
+    blk_fold_given range = {.start_line = 0, .end_line = 2};
+    TEST_CHECK(blk_folds_give(self.folds, 0, &range, 1) == BLK_NOTHING_TO_DO);
+    TEST_CHECK(blk_folds_give(self.folds, 0, NULL, 0) == BLK_NOTHING_TO_DO);
+    world_close(&self);
+}
+
 int main(void) {
     static const test_case cases[] = {
         TEST_CASE(what_folds_goes_out_of_the_view),
@@ -395,6 +408,7 @@ int main(void) {
         TEST_CASE(clicks),
         TEST_CASE(nobody_goes_where_nothing_is_seen),
         TEST_CASE(what_is_wrong),
+        TEST_CASE(ranges_that_come_after_it_is_off),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

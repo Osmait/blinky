@@ -62,7 +62,7 @@ blk_result blk_view_hint_add(blk_view *view, const blk_hint *hint, blk_mark *add
     BK_ASSERT(hint != NULL);
     BK_ASSERT(added != NULL);
     if (hint->size != sizeof(*hint) || hint->marks > BK_MARK_FLAGS) return BLK_INVALID;
-    if (hint->is_after > 1 || hint->stops > BLK_STOPS_NONE) return BLK_INVALID;
+    if (hint->stops > BLK_STOPS_NONE) return BLK_INVALID;
     if (hint->width > BK_WRAPPING_WIDTH_MAX) return BLK_INVALID;
     if (!bk_api_text_is_good(hint->text.text, hint->text.text_bytes)) return BLK_INVALID;
     if (!bk_api_range_is_good(self->projection.document, hint->start, hint->end)) {
@@ -72,7 +72,7 @@ blk_result blk_view_hint_add(blk_view *view, const blk_hint *hint, blk_mark *add
         .mark = {.range = {.start = (uint32_t)hint->start, .end = (uint32_t)hint->end},
             .flags = hint->marks,
             .value = hint->look},
-        .is_after = hint->is_after == 1,
+        .is_after = hint->is_after != 0,
         .stops = (bk_hint_stops)hint->stops,
         .text = hint->text.text,
         .text_bytes = (uint32_t)hint->text.text_bytes,

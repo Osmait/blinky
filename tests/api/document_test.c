@@ -97,7 +97,7 @@ static void an_edit_of_several_documents(void) {
         TEST_CHECK(tag == 9);
         TEST_CHECK(blk_document_undo_tag(documents[index], 1, &tag) == BLK_NOTHING_TO_DO);
     }
-    TEST_CHECK(blk_document_undo_tag(documents[0], 2, &tag) == BLK_INVALID);
+    TEST_CHECK(blk_document_undo_tag(documents[0], 2, &tag) == BLK_NOTHING_TO_DO);
     const blk_edit edit = {.start = 0, .end = 1};
     const blk_command command = {.size = sizeof(command), .edits = &edit, .count = 1};
     TEST_CHECK(blk_document_edit(documents[2], &command, NULL) == BLK_OK);

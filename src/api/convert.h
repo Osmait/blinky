@@ -14,6 +14,9 @@
 /// The numbers are the same, and this is checked when it compiles.
 blk_result bk_api_result(bk_result result);
 
+/// Whether it has its two functions.
+bool bk_api_allocator_is_good(const blk_allocator *allocator);
+
 /// The same object, as each side calls it.
 bk_document *bk_api_document(blk_document *document);
 const bk_document *bk_api_document_const(const blk_document *document);

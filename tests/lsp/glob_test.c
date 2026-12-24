@@ -8,6 +8,7 @@
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
+#include <stdlib.h>
 #include <string.h>
 
 static blk_piece piece(const char *text) {
@@ -58,12 +59,44 @@ static void the_limits(void) {
     TEST_CHECK(!matches(pattern, path));
 }
 
+// A set that does not end inside of its choice makes no sense, and no pattern ends the program
+// (#100).
+static void sets_inside_of_choices(void) {
+    static const char *const wrong[] = {
+        "{[}],c}", "**/*.{[}],c}", "{*.[ch],*.[}]}", "{[],a],b}", "{a,[", "{[", "{a,", "{,", "{"};
+    for (uint32_t index = 0; index < sizeof(wrong) / sizeof(wrong[0]); index += 1) {
+        // With the size of its letters, so that reading one more is seen.
+        const size_t bytes = strlen(wrong[index]);
+        uint8_t *exact = malloc(bytes);
+        TEST_CHECK(exact != NULL);
+        memcpy(exact, wrong[index], bytes);
+        const blk_piece pattern = {.text = exact, .text_bytes = bytes};
+        TEST_CHECK(!bk_lsp_glob_matches(pattern, piece("c")));
+        TEST_CHECK(!bk_lsp_glob_matches(pattern, piece("/a/b.c")));
+        free(exact);
+    }
+    TEST_CHECK(matches("{[a,b],c}", "a") && matches("{[a,b],c}", "c"));
+    TEST_CHECK(matches("*.{[ch],cpp}", "a.h") && matches("*.{[ch],cpp}", "a.cpp"));
+    // Every short pattern with the letters that matter.
+    static const char letters[] = "{},[]*/a!-";
+    char pattern[6] = "";
+    for (uint32_t number = 0; number < 100000U; number += 1) {
+        uint32_t left = number;
+        for (uint32_t at = 0; at < 5U; at += 1) {
+            pattern[at] = letters[left % 10U];
+            left /= 10U;
+        }
+        (void)matches(pattern, "a/a");
+    }
+}
+
 int main(void) {
     static const test_case cases[] = {
         TEST_CASE(the_usual_ones),
         TEST_CASE(letters_of_more_bytes),
         TEST_CASE(what_makes_no_sense),
         TEST_CASE(the_limits),
+        TEST_CASE(sets_inside_of_choices),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

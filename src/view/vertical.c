@@ -129,13 +129,15 @@ static void line_marks_load(bk_projection *projection, uint32_t line, bool has_t
     bk_heights_line_end(&projection->heights);
 }
 
-// The zones before the first row, as if they were of a line.
+// The zones before the first row, as if they were of a line. An edit may move their marks, so they
+// are looked for in all of them, from the start, where they almost always are.
 static void first_zones_load(bk_projection *projection) {
     bk_heights *heights = &projection->heights;
     bk_heights_line_start(heights);
-    bk_marks_walk walk = bk_marks_search(&heights->zones, (bk_mark_range){.start = 0});
+    bk_marks_walk walk = bk_marks_search(&heights->zones, (bk_mark_range){.end = UINT32_MAX});
     bk_mark_found found;
-    while (bk_marks_next(&heights->zones, &walk, &found)) {
+    while (heights->zones_count < heights->first_count &&
+           bk_marks_next(&heights->zones, &walk, &found)) {
         const uint32_t index = found.mark.index;
         if (!heights->entries[index].is_first) continue;
         const bk_line_zone zone = {
@@ -287,7 +289,7 @@ void bk_vertical_row_height_set(bk_projection *projection, uint32_t row_height) 
 
 static void zone_refresh(bk_projection *projection, uint32_t place, bool is_first) {
     BK_ASSERT(projection->document != NULL);
-    BK_ASSERT(!is_first || place == 0);
+    BK_ASSERT(!is_first || projection->heights.zones.count >= projection->heights.first_count);
     if (is_first) {
         first_refresh(projection);
     } else {

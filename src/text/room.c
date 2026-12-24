@@ -8,6 +8,7 @@
 #include "text/blocks.h"
 #include "text/document.h"
 #include "text/history.h"
+#include "text/reader.h"
 #include "text/recovery.h"
 #include "text/snapshot.h"
 
@@ -32,6 +33,7 @@ typedef struct room_search {
     const bk_room *room;
     bk_answer *answer;
     uint32_t record_first; // With undo and redo. Forgetting moves them.
+    uint32_t kept;         // The last ones of undo, that are not forgotten.
     uint64_t cycles_end;   // A recovery that gives nothing back is not repeated for ever.
     uint64_t freed_most;
     uint64_t nodes; // Free ones that it needs. They are less after joining pieces.
@@ -197,6 +199,13 @@ static void room_forget(bk_document *document, bk_answer *answer) {
     BK_ASSERT(history->undo_count < count_before);
 }
 
+uint32_t bk_room_kept(const bk_document *document) {
+    const uint32_t kept = document->is_keeping ? bk_history_undo_group(&document->history) : 0;
+    BK_ASSERT(kept <= document->history.undo_count);
+    BK_ASSERT(kept <= document->history.count_max);
+    return kept;
+}
+
 void bk_room_make_records(bk_document *document, uint32_t count, bk_answer *answer) {
     bk_history *history = &document->history;
     BK_ASSERT(count <= history->count_max);
@@ -212,7 +221,7 @@ static bool room_forget_one(room_search *search) {
     BK_ASSERT(history->undo_count <= history->count);
     BK_ASSERT(history->count <= history->count_max);
     if (!room->is_history) {
-        if (!room->forgets || history->undo_count == 0) return false;
+        if (!room->forgets || history->undo_count <= search->kept) return false;
         room_forget(document, search->answer);
         return true;
     }
@@ -243,6 +252,17 @@ static bool room_collect(const room_search *search) {
         return true;
     }
     return bk_blocks_collect(&document->blocks, bk_snapshots_oldest(document), 64);
+}
+
+// Whether the text alone, without anything to undo, leaves room for what is new. If it does not,
+// forgetting is of no use.
+static bool room_may_have_bytes(const room_search *search) {
+    const bk_document *document = search->document;
+    const bk_reader reader = bk_document_reader(document);
+    const uint64_t text = bk_reader_end(&reader).of[BK_SUM_BYTES];
+    BK_ASSERT(text <= document->blocks.live_bytes);
+    BK_ASSERT(!search->room->is_history || search->room->text_bytes == 0);
+    return text + search->room->text_bytes <= document->limits.text_bytes_max;
 }
 
 static uint64_t room_freed(const bk_document *document) {
@@ -297,9 +317,13 @@ static bk_result room_refuse(room_search *search) {
 bk_result bk_room_make(bk_document *document, const bk_room *room, bk_answer *answer) {
     BK_ASSERT(document != NULL);
     BK_ASSERT(room->changes > 0);
-    room_search search = {
-        .document = document, .room = room, .answer = answer, .record_first = room->record_first};
+    room_search search = {.document = document,
+        .room = room,
+        .answer = answer,
+        .record_first = room->record_first,
+        .kept = bk_room_kept(document)};
     search_renew(&search);
+    if (!room_may_have_bytes(&search)) return room_refuse(&search);
     // Every turn gives something back, so it ends. The number only stops a mistake of ours.
     for (uint64_t turn = 0; turn < TURNS_MAX; turn += 1) {
         const bool has_bytes = room_has_bytes(&search);
