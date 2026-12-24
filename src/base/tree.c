@@ -176,13 +176,17 @@ static uint32_t tree_height(const bk_tree_nodes *nodes, uint32_t root) {
     return height;
 }
 
+uint32_t bk_tree_nodes_needed_at(uint32_t height) {
+    BK_ASSERT(height <= BK_TREE_HEIGHT_MAX); // Zero is an empty tree.
+    return 8U + (6U * (height + 1U));
+}
+
 uint32_t bk_tree_nodes_needed(const bk_tree_nodes *nodes, uint32_t root, uint32_t added) {
     BK_ASSERT(nodes != NULL);
     const uint32_t height_root = tree_height(nodes, root);
     const uint32_t height_added = tree_height(nodes, added);
     const uint32_t height = height_root > height_added ? height_root : height_added;
-    BK_ASSERT(height <= BK_TREE_HEIGHT_MAX);
-    return 8U + (6U * (height + 1U));
+    return bk_tree_nodes_needed_at(height);
 }
 
 static void run_add(bk_tree_run *run, const bk_tree_item *item) {

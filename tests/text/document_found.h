@@ -3,7 +3,7 @@
 
 #include <stdint.h>
 
-#define DOCUMENT_FOUND_COUNT 1U
+#define DOCUMENT_FOUND_COUNT 2U
 
 typedef struct document_found {
     const uint8_t *bytes;

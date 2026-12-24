@@ -597,11 +597,39 @@ static bool bracket_tree_fill(bk_bracket_edit *edit, uint32_t key, uint32_t lead
     return true;
 }
 
+void bk_bracket_tree_cut(bk_bracket_tree *tree, uint32_t key) {
+    BK_ASSERT(key > 0);
+    BK_ASSERT(tree->levels > 0);
+    // From the last leaf to the first one: what is left never moves.
+    while (tree->size >= key) {
+        bk_bracket_path path = bk_bracket_tree_seek(tree, UINT32_MAX);
+        const uint32_t last = tree->levels - 1U;
+        const bk_bracket_node *leaf = bk_bracket_path_leaf(tree, &path);
+        BK_ASSERT(path.at[last] == leaf->count);
+        uint32_t at = leaf->count;
+        while (at > 0 && path.before >= key) {
+            at -= 1;
+            path.before -= bk_bracket_item_gap(leaf->of.leaf.items[at]);
+        }
+        path.at[last] = at;
+        bracket_tree_remove(tree, &path, leaf->count - at);
+    }
+}
+
+// The edit is over before its time. What it did not look at has the gaps of the old text, so
+// nobody can say where it is.
+static bool bracket_tree_give_up(bk_bracket_edit *edit) {
+    BK_ASSERT(edit->tree->is_cut);
+    bk_bracket_tree_cut(edit->tree, edit->key + 1U);
+    BK_ASSERT(edit->tree->size <= edit->key);
+    return false;
+}
+
 bool bk_bracket_tree_put(bk_bracket_edit *edit, const bk_bracket_put *put) {
     BK_ASSERT(put->key > edit->key);
     BK_ASSERT(edit->tree != NULL);
-    if (!bracket_tree_fill(edit, put->key, put->lead)) return false;
-    return bracket_tree_put_one(edit, put);
+    if (!bracket_tree_fill(edit, put->key, put->lead)) return bracket_tree_give_up(edit);
+    return bracket_tree_put_one(edit, put) || bracket_tree_give_up(edit);
 }
 
 bool bk_bracket_tree_end(bk_bracket_edit *edit, uint32_t end_new) {
@@ -626,29 +654,10 @@ bool bk_bracket_tree_end(bk_bracket_edit *edit, uint32_t end_new) {
     BK_ASSERT(next_old >= edit->end_old);
     const uint32_t key = next_old - edit->end_old + end_new;
     edit->end_old = 0; // None of the old ones is looked at from now on.
-    if (!bracket_tree_fill(edit, key, BK_BRACKET_LEAD_UNKNOWN)) return false;
+    if (!bracket_tree_fill(edit, key, BK_BRACKET_LEAD_UNKNOWN)) return bracket_tree_give_up(edit);
     if (bk_bracket_path_is_end(tree, &edit->path)) return true; // It went to make room.
     bracket_tree_gap(tree, &edit->path, key - edit->key);
     return true;
-}
-
-void bk_bracket_tree_cut(bk_bracket_tree *tree, uint32_t key) {
-    BK_ASSERT(key > 0);
-    BK_ASSERT(tree->levels > 0);
-    // From the last leaf to the first one: what is left never moves.
-    while (tree->size >= key) {
-        bk_bracket_path path = bk_bracket_tree_seek(tree, UINT32_MAX);
-        const uint32_t last = tree->levels - 1U;
-        const bk_bracket_node *leaf = bk_bracket_path_leaf(tree, &path);
-        BK_ASSERT(path.at[last] == leaf->count);
-        uint32_t at = leaf->count;
-        while (at > 0 && path.before >= key) {
-            at -= 1;
-            path.before -= bk_bracket_item_gap(leaf->of.leaf.items[at]);
-        }
-        path.at[last] = at;
-        bracket_tree_remove(tree, &path, leaf->count - at);
-    }
 }
 
 void bk_bracket_tree_forget_leads(bk_bracket_tree *tree, uint32_t first, uint32_t last) {

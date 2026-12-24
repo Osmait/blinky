@@ -36,6 +36,39 @@ static void without_room_the_last_ones_go(void) {
     }
 }
 
+// An edit that ends before its time takes out what it did not look at: those have the gaps of the
+// old text, and would be before their place, in lines that the owner of the tree goes on knowing.
+static void an_edit_without_room_leaves_nothing_after_it(void) {
+    bracket_items_open(&self, 100, 5);
+    const uint32_t kind = bracket_items_kind(&self, 0, "(");
+    bracket_items_change(&self, 0, 0, 100, 5);
+    bk_bracket_edit edit = bk_bracket_tree_begin(&self.tree, 20, 20);
+    bk_bracket_put put = {.key = 20, .kind = kind, .lead = BK_BRACKET_LEAD_UNKNOWN};
+    while (bk_bracket_tree_put(&edit, &put)) put.key += 1;
+    TEST_CHECK(self.tree.is_cut);
+    TEST_CHECK(self.tree.size == put.key - 1U);
+    // The same if there is no room for the gap after the edit.
+    bk_bracket_tree_clear(&self.tree);
+    self.count = 0;
+    self.size = 0;
+    uint32_t end = 1;
+    do {
+        bk_bracket_tree_clear(&self.tree);
+        edit = bk_bracket_tree_begin(&self.tree, 1, 1);
+        put = (bk_bracket_put){.key = 9, .kind = kind, .lead = BK_BRACKET_LEAD_UNKNOWN};
+        TEST_CHECK(bk_bracket_tree_put(&edit, &put));
+        TEST_CHECK(bk_bracket_tree_end(&edit, 10));
+        edit = bk_bracket_tree_begin(&self.tree, 5, 5);
+        put.key = 5;
+        TEST_CHECK(bk_bracket_tree_put(&edit, &put));
+        end += 100000;
+    } while (bk_bracket_tree_end(&edit, end));
+    TEST_CHECK(self.tree.size < end);
+    TEST_CHECK(self.tree.size == edit.key);
+    bk_bracket_tree_clear(&self.tree);
+    bracket_items_close(&self);
+}
+
 // So many as it was made for always have room, even with every node half empty.
 static void it_has_room_for_all_that_it_says(void) {
     bracket_items_open(&self, 5000U, 3);
@@ -110,6 +143,7 @@ int main(void) {
     static const test_case cases[] = {
         TEST_CASE(edits_as_the_list),
         TEST_CASE(without_room_the_last_ones_go),
+        TEST_CASE(an_edit_without_room_leaves_nothing_after_it),
         TEST_CASE(it_has_room_for_all_that_it_says),
         TEST_CASE(nodes_are_full_at_first),
         TEST_CASE(the_same_brackets_change_nothing),

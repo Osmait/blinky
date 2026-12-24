@@ -14,7 +14,6 @@
 #include "edit/typing.h"
 #include "rules/grammar.h"
 #include "rules/names.h"
-#include "text/blocks.h"
 #include "text/document.h"
 #include "text/edit.h"
 #include "text/positions.h"
@@ -151,7 +150,7 @@ static void comment_letter(const bk_moves *moves, comment_place *place, bool is_
     BK_ASSERT(place->column >= 0);
     BK_ASSERT(place->column <= bytes);
     if (place->column == bytes) return;
-    const uint64_t start = bk_line_start(moves->reader, (bk_line){place->line}).of[BK_SUM_BYTES];
+    const uint64_t start = bk_moves_base(moves, (bk_line){place->line});
     uint32_t back = 0;
     while (!bk_reader_is_place(moves->reader, start + (uint64_t)place->column - back)) back += 1U;
     if (back == 0) return;
@@ -196,7 +195,7 @@ static uint32_t comment_read(
     BK_ASSERT(to != NULL);
     if (column >= line_bytes) return 0;
     const uint32_t count = line_bytes - column < bytes ? line_bytes - column : bytes;
-    const bk_byte start = {bk_line_start(moves->reader, (bk_line){line}).of[BK_SUM_BYTES] + column};
+    const bk_byte start = {bk_moves_base(moves, (bk_line){line}) + column};
     const uint64_t copied = bk_reader_copy(moves->reader, start, to, count);
     BK_ASSERT(copied == count);
     return count;
@@ -786,7 +785,9 @@ bk_done bk_comments_do(bk_editor *editor, const bk_do *command) {
     BK_ASSERT(command->kind == BK_DO_LINE_COMMENT || command->kind == BK_DO_BLOCK_COMMENT);
     BK_ASSERT(editor->cursors.count > 0);
     const bk_reader reader = bk_document_reader(editor->document);
-    const bk_moves moves = {.reader = &reader, .tab_size = editor->settings.tab_size};
+    bk_moves_seen seen = {.has_line = false};
+    const bk_moves moves = {
+        .reader = &reader, .tab_size = editor->settings.tab_size, .seen = &seen};
     const bool is_line = command->kind == BK_DO_LINE_COMMENT;
     // The tokens that each selection reads, before anything changes.
     for (uint32_t index = 0; index < editor->cursors.count; index += 1) {

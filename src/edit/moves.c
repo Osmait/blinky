@@ -39,10 +39,23 @@ bool bk_moves_is_line(const bk_moves *moves, bk_line line) {
     return moves->rows != NULL || line.at < bk_line_count(moves->reader);
 }
 
+static bk_line_bytes moves_line(const bk_moves *moves, bk_line line) {
+    bk_moves_seen *seen = moves->seen;
+    BK_ASSERT(moves->rows == NULL);
+    if (seen != NULL && seen->has_line && seen->line == line.at) return seen->bytes;
+    const bk_line_bytes bytes = bk_reader_line(moves->reader, line);
+    BK_ASSERT(bytes.start <= bytes.end);
+    if (seen != NULL) {
+        *seen = (bk_moves_seen){.bytes = bytes, .line = line.at, .has_line = true};
+    }
+    return bytes;
+}
+
 uint32_t bk_moves_base(const bk_moves *moves, bk_line line) {
     BK_ASSERT(moves->reader != NULL);
     if (moves->rows != NULL) return 0;
     BK_ASSERT(line.at < bk_line_count(moves->reader));
+    if (moves->seen != NULL) return moves_line(moves, line).start;
     return bk_line_start(moves->reader, line).of[BK_SUM_BYTES];
 }
 
@@ -56,7 +69,7 @@ static bk_line moves_last_line(const bk_moves *moves) {
 uint32_t bk_moves_line_bytes(const bk_moves *moves, bk_line line) {
     BK_ASSERT(moves->reader != NULL);
     if (moves->rows != NULL) return moves_row(moves, line).bytes;
-    const bk_line_bytes bytes = bk_reader_line(moves->reader, line);
+    const bk_line_bytes bytes = moves_line(moves, line);
     BK_ASSERT(bytes.start <= bytes.end);
     return bytes.end - bytes.start;
 }

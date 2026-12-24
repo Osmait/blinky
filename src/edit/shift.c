@@ -15,7 +15,6 @@
 #include "rules/grammar.h"
 #include "rules/language.h"
 #include "rules/names.h"
-#include "text/blocks.h"
 #include "text/document.h"
 #include "text/edit.h"
 #include "text/letters.h"
@@ -56,7 +55,7 @@ static uint32_t shift_text(
 
 static uint32_t shift_line_start(const bk_moves *moves, bk_line line) {
     BK_ASSERT(line.at < bk_line_count(moves->reader));
-    const uint64_t start = bk_line_start(moves->reader, line).of[BK_SUM_BYTES];
+    const uint64_t start = bk_moves_base(moves, line);
     BK_ASSERT(start <= UINT32_MAX);
     return (uint32_t)start;
 }
@@ -317,7 +316,9 @@ bk_done bk_shift_do(bk_editor *editor, const bk_do *command) {
               command->kind == BK_DO_INDENT);
     BK_ASSERT(editor->cursors.count > 0);
     const bk_reader reader = bk_document_reader(editor->document);
-    const bk_moves moves = {.reader = &reader, .tab_size = editor->settings.tab_size};
+    bk_moves_seen seen = {.has_line = false};
+    const bk_moves moves = {
+        .reader = &reader, .tab_size = editor->settings.tab_size, .seen = &seen};
     bk_executor_start(&editor->executor);
     for (uint32_t index = 0; index < editor->cursors.count; index += 1) {
         const bk_selection selection = bk_cursor_selection(&editor->cursors.cursors[index]);

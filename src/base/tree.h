@@ -75,6 +75,9 @@ typedef struct bk_tree_counts {
 /// Goes over all the nodes.
 bk_tree_counts bk_tree_count(const bk_tree_nodes *nodes, uint32_t root);
 
+/// The same as below, for trees of up to this height. An empty one has zero.
+uint32_t bk_tree_nodes_needed_at(uint32_t height);
+
 /// How many free nodes a change may need, if `added` enters. Check it before, because a change
 /// cannot fail.
 uint32_t bk_tree_nodes_needed(const bk_tree_nodes *nodes, uint32_t root, uint32_t added);

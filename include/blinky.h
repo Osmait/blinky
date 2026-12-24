@@ -1953,6 +1953,7 @@ typedef struct blk_row_letter {
 // so it goes with the frame that was just made. Copies as many as fit from the one number `first`
 // on, and `*count` is how many the row has up to `row_bytes_max`. It reads all of the row, so an
 // app asks again only for a row with another stamp. BLK_INVALID if there is no such row.
+// BLK_NEEDS_WIDTHS as `blk_view_frame`, for the letters that the frame left out.
 blk_result blk_view_letters(blk_view *view, uint32_t row, uint32_t first, blk_row_letter *letters,
     uint32_t letters_max, uint32_t *count);
 

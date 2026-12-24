@@ -169,6 +169,18 @@ static uint32_t room_group(const room_search *search, bool is_best) {
     return bk_history_undo_group(&document->history);
 }
 
+// The nodes that a command leaves in use, at most, over the ones of the text: the trees of what it
+// takes out, and what the cuts split.
+static uint64_t room_grown(const bk_tree_counts *text, uint64_t items, const bk_room *room) {
+    const uint32_t changes = room->changes;
+    BK_ASSERT(changes > 0);
+    BK_ASSERT(items >= text->items);
+    const uint64_t by_change = (uint64_t)changes * ((3U * room_height(items)) + 2U);
+    const uint64_t all = room_again(items, changes, room->trees);
+    const uint64_t by_all = all > text->nodes ? all - text->nodes : 0;
+    return by_change < by_all ? by_change : by_all;
+}
+
 // What the undo of the command needs. A command that could not be undone is not done. With
 // `edits_max` records or less there is always enough. It does not count what redo needs: if that
 // has no place, undo goes back without it.
@@ -189,7 +201,11 @@ static uint64_t room_undo_nodes(
     const uint64_t items = counts.items + pieces + (3U * (uint64_t)room->changes);
     const uint64_t again = room_again(items, changes, 0);
     BK_ASSERT(again > 0);
-    return again > counts.nodes ? again - counts.nodes : 0;
+    // Each change of undo has to find free all that one may need, also if they end with fewer.
+    const uint64_t one = bk_tree_nodes_needed_at(room_height(items)) + RECORD_NODES;
+    const uint64_t least = one + room_grown(text, text->items + pieces, room);
+    const uint64_t needed = again > counts.nodes ? again - counts.nodes : 0;
+    return needed > least ? needed : least;
 }
 
 // The text, and the trees that enter in it.

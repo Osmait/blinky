@@ -155,8 +155,9 @@ void bk_bracket_tree_clear(bk_bracket_tree *tree);
 /// next. Nothing else touches the tree until `bk_bracket_tree_end`.
 bk_bracket_edit bk_bracket_tree_begin(bk_bracket_tree *tree, uint32_t key_first, uint32_t end_old);
 
-/// The keys go up. Without room, the last leaves of the tree go. False if there is still none:
-/// then its owner cuts the tree from some key that was already right, and the edit is over.
+/// The keys go up. Without room, the last leaves of the tree go. False if there is still none: then
+/// the edit is over, and nothing is left after the last key that was put. Its owner cuts the tree
+/// from some key that was already right.
 bool bk_bracket_tree_put(bk_bracket_edit *edit, const bk_bracket_put *put);
 
 /// What was at `end_old` is now at `end_new`, and the rest moves with it. False as before.

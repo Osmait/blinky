@@ -56,6 +56,9 @@
 
 #define CURSORS_MAX 1024U
 #define GRAMMARS_MAX 128U
+#define ROOM_BYTES 1048576U       // Over the text, and with it what undo keeps, before a reserve.
+#define UNDO_BYTES_MAX 268435456U // Of one reserve for undo.
+#define EDITS_MIN 16384U          // Of one command, also in a small file: it may change every line.
 #define TAB_SIZE 4U
 #define COLOUR_LINES_WAITED 100000U // That a key may colour before it goes on without tokens.
 #define GUTTER 7U                   // The number of a line, and the arrow of a fold.
@@ -231,7 +234,8 @@ typedef struct app {
     bool is_replaced; // The file has bytes that are not UTF-8, and the text does not.
     bool save_asked;
     bool is_dragging;
-    bool has_new_room; // The document grew, and what follows its lines did not yet.
+    uint64_t undo_bytes; // The next reserve for undo.
+    bool has_new_room;   // The document grew, and what follows its lines did not yet.
     // Keys that came in two reads, and a paste that goes on.
     uint8_t input[INPUT_BYTES];
     uint64_t input_count;
@@ -275,6 +279,14 @@ static void edited(app *self) {
     self->save_asked = false;
 }
 
+// More room for undo, twice as much each time. Past the most, the oldest is forgotten.
+static void undo_reserve(app *self) {
+    if (self->undo_bytes >= UNDO_BYTES_MAX) return;
+    if (blk_document_reserve(self->document, self->undo_bytes) != BLK_OK) return;
+    self->undo_bytes *= 2U;
+    self->has_new_room = true;
+}
+
 // Tries a command until it ends, and gives it what it asks for: widths, colours or memory. Each
 // letter of the keyboard is a command of its own, so a text may go in up to one that is refused,
 // and only the ones after `text_done` are tried again.
@@ -310,6 +322,8 @@ static blk_result run_whole(app *self, blk_editor_command rest) {
             has_grown = true;
             self->has_new_room = true;
         } else {
+            // Before a key has to forget the oldest undo.
+            if (answer.is_almost_full == 1U) undo_reserve(self);
             return result;
         }
     }
@@ -2027,8 +2041,8 @@ static void key_escape(app *self) {
         return;
     }
     run_kind(self, BLK_DO_SNIPPET_LEAVE, 0);
-    run_kind(self, BLK_DO_ONE_CURSOR, 0);
-    run_kind(self, BLK_DO_CANCEL, 0);
+    // As in Monaco, one at a time: the other cursors, and then what is selected.
+    run_kind(self, self->selections_count > 1U ? BLK_DO_ONE_CURSOR : BLK_DO_CANCEL, 0);
 }
 
 // Arrows, the keys with a number and the mouse.
@@ -2432,6 +2446,15 @@ static void help_end(app *self) {
     free(self->popup.text.data);
 }
 
+// How many edits one command may need: one for each line, and there may be more lines later.
+static uint32_t edits_of(const bytes *text) {
+    uint64_t lines = 1;
+    for (uint64_t at = 0; at < text->count; at += 1) lines += text->data[at] == '\n' ? 1U : 0U;
+    const uint64_t edits = lines + lines / 4U;
+    if (edits < EDITS_MIN) return EDITS_MIN;
+    return edits < UINT32_MAX / 4U ? (uint32_t)edits : UINT32_MAX / 4U;
+}
+
 static void app_open(app *self) {
     bytes text = {.data = NULL};
     if (!file_read(self->path, &text)) {
@@ -2442,9 +2465,12 @@ static void app_open(app *self) {
         .allocator = allocator,
         .text = text.data,
         .text_bytes = text.count,
-        .text_bytes_max = text.count + 1048576U,
+        .text_bytes_max = text.count + ROOM_BYTES,
         .edits_max = 2U * CURSORS_MAX + 64U,
         .anchors_max = 4U * CURSORS_MAX + 64U};
+    self->undo_bytes = ROOM_BYTES;
+    const uint32_t edits_max = edits_of(&text);
+    document.undo_steps_max = 4U * edits_max;
     blk_result result = blk_document_create(&document, &self->document);
     if (result == BLK_INVALID) {
         // It can be read, but saving it writes something else.
@@ -2457,6 +2483,7 @@ static void app_open(app *self) {
     self->saved_content = content_now(self);
     const blk_editor_options options = {.size = sizeof(options),
         .cursors_max = CURSORS_MAX,
+        .edits_max = edits_max,
         .allocator = allocator,
         .document = self->document,
         .settings = {.size = sizeof(blk_editor_settings), .tab_size = TAB_SIZE}};

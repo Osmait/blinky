@@ -174,6 +174,25 @@ static void where_the_text_of_a_line_is(void) {
     TEST_CHECK(bk_document_destroy(lasts) == BK_OK);
 }
 
+// Who remembers the last line answers the same, also when the lines come in any order.
+static void a_line_that_is_remembered(void) {
+    app_memory memory = {.allocations = 0};
+    bk_document *document = app_document(&memory, "uno\n\n  dos\n\ttres \ncuatro", 4096);
+    const bk_reader reader = bk_document_reader(document);
+    bk_moves_seen seen = {.has_line = false};
+    const bk_moves plain = {.reader = &reader, .tab_size = 4};
+    const bk_moves moves = {.reader = &reader, .tab_size = 4, .seen = &seen};
+    static const uint32_t lines[] = {0, 0, 4, 2, 2, 1, 3, 3, 0, 4};
+    for (uint32_t index = 0; index < sizeof(lines) / sizeof(lines[0]); index += 1) {
+        const bk_line line = {lines[index]};
+        TEST_CHECK(bk_moves_line_bytes(&moves, line) == bk_moves_line_bytes(&plain, line));
+        TEST_CHECK(bk_moves_base(&moves, line) == bk_moves_base(&plain, line));
+        TEST_CHECK(bk_moves_first_text(&moves, line) == bk_moves_first_text(&plain, line));
+        TEST_CHECK(seen.line == line.at);
+    }
+    TEST_CHECK(bk_document_destroy(document) == BK_OK);
+}
+
 int main(void) {
     static const test_case cases[] = {
         TEST_CASE(left_and_right_by_graphemes),
@@ -182,6 +201,7 @@ int main(void) {
         TEST_CASE(blank_lines),
         TEST_CASE(the_atomic_places_of_monaco),
         TEST_CASE(where_the_text_of_a_line_is),
+        TEST_CASE(a_line_that_is_remembered),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

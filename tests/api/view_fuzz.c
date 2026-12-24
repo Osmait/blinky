@@ -126,6 +126,20 @@ static void frame_check(const blk_frame *frame) {
     }
 }
 
+// One letter of a row. The frame asked for the widths of what it shows: only what it left out may
+// lack them.
+static void letter_get(world *self, const blk_frame *frame, uint32_t row, uint32_t first,
+    blk_row_letter *one, uint32_t *count) {
+    for (uint32_t turn = 0; turn < TURNS_MAX; turn += 1) {
+        const blk_result result = blk_view_letters(self->view, row, first, one, 1, count);
+        if (result == BLK_OK) return;
+        TEST_CHECK(result == BLK_NEEDS_WIDTHS);
+        TEST_CHECK(frame->left_out > 0);
+        widths_give(self);
+    }
+    TEST_CHECK(false);
+}
+
 // The letters of one of the rows cover it.
 static void letters_check(world *self, const blk_frame *frame) {
     const blk_frame_row *row = &frame->rows[frame->rows_count / 2U];
@@ -134,7 +148,7 @@ static void letters_check(world *self, const blk_frame *frame) {
     uint32_t count = 1;
     for (uint32_t first = 0; first < count; first += 1) {
         blk_row_letter one;
-        TEST_CHECK(blk_view_letters(self->view, row->row, first, &one, 1, &count) == BLK_OK);
+        letter_get(self, frame, row->row, first, &one, &count);
         if (first == count) break;
         TEST_CHECK(one.range.start == at && one.range.end >= at);
         TEST_CHECK(one.left == left && one.right >= left);

@@ -35,7 +35,8 @@ of garbage, are up to 4 GiB.
 `bk_room_make` knows before the first change if a command fits. It counts the nodes as if everything that may be
 forgotten was, and as if there were no snapshots. If they are not enough even so, nothing is forgotten and no snapshot
 is blamed: the answer says how much to reserve. A command with more than `edits_max` edits also counts what its undo
-needs, so nothing is written that cannot be undone. Only an edit that takes out more than one byte needs a tree.
+needs, so nothing is written that cannot be undone: the nodes of the whole undo, and after the command at least the ones
+that one change of it may need. Only an edit that takes out more than one byte needs a tree.
 
 What undo takes out is kept for redo, and a word typed with thousands of cursors needs a node for each one. If there is no
 room for that, undo gives the text back and redo goes away: nothing of before is lost for what nobody asked yet.

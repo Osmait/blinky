@@ -89,6 +89,14 @@ drive(together.js "${many}" "${escape}[1;5Fhello(${save}${quit}" "${many}hello()
 drive(together_again.js "${many}" "${escape}[1;5Ff(g(h(${save}${quit}" "${many}f(g(h()))")
 # Undo, and quitting without saving needs two keys.
 drive(undo.txt "a" "b${undo}c${quit}${quit}" "a")
+# More undo than what the example reserves at the start: none of it is forgotten.
+string(REPEAT "some text of a page\n" 3000 many)
+string(REPEAT "${select_all}${escape}[200~${many}${escape}[201~" 30 pastes)
+string(REPEAT "${undo}" 30 undos)
+drive(undo_much.txt "a" "${pastes}${undos}${save}${quit}" "a")
+# One command changes every line of a file, however many they are.
+string(REPEAT "a\n" 20000 many)
+drive(tab_all.txt "${many}" "${select_all}${tab}${escape}[Z${save}${quit}" "${many}")
 # Ctrl+D selects the word at the caret, and then its next match: typing replaces both.
 drive(match.txt "foo bar foo" "${next_match}${next_match}x${save}${quit}" "x bar x")
 # A line that wraps goes on under its own indentation, and a wide letter takes two cells.

@@ -15,12 +15,21 @@
 /// Larger than any line, as `Constants.MAX_SAFE_SMALL_INTEGER` of Monaco.
 #define BK_MOVES_FAR 0x3FFFFFFF
 
+/// The last line that somebody asked for. A command that changes every line asks many things of
+/// each one, and to find it goes down the tree.
+typedef struct bk_moves_seen {
+    bk_line_bytes bytes;
+    uint32_t line;
+    bool has_line;
+} bk_moves_seen;
+
 /// What a move reads. Valid as long as its reader.
 typedef struct bk_moves {
     const bk_reader *reader;
     const bk_rows *rows; // If it is not NULL, a line is a row, and a column a byte of it.
     uint32_t tab_size;
     bool is_sticky_tab_stops; // Spaces of indentation move as if they were tabs.
+    bk_moves_seen *seen;      // Of this reader and of no other. NULL if nothing is remembered.
 } bk_moves;
 
 uint32_t bk_moves_line_count(const bk_moves *moves);
