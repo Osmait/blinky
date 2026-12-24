@@ -286,13 +286,23 @@ static tree_pair tree_balance(bk_tree_nodes *nodes, uint32_t left, uint32_t righ
 }
 
 // Changes one item of a node that is ours for the one or two of `pair`. It leaves in `pair` what
-// takes the place of the node.
-static void tree_node_replace(bk_tree_nodes *nodes, uint32_t index, uint32_t at, tree_pair *pair) {
+// takes the place of the node. `total` is what the node had, as the one above it says.
+static void tree_node_replace(
+    bk_tree_nodes *nodes, uint32_t index, uint32_t at, const bk_tree_sums *total, tree_pair *pair) {
     bk_tree_node *node = bk_tree_node_at(nodes, index);
     BK_ASSERT(node->references == 1);
     BK_ASSERT(at < node->count);
     const uint32_t count = node->count;
-    if (pair->count == 2 && count == BK_TREE_NODE_ITEMS_MAX) {
+    if (pair->count == 1) {
+        // Without adding up all of its items: every edit goes through here on each level.
+        const bk_tree_item old = bk_tree_node_item(node, at);
+        const bk_tree_sums others = bk_tree_sums_subtract(total, &old.sums);
+        bk_tree_node_item_set(node, at, &pair->items[0]);
+        pair->items[0].slot = index;
+        pair->items[0].sums = bk_tree_sums_add(&others, &pair->items[0].sums);
+        return;
+    }
+    if (count == BK_TREE_NODE_ITEMS_MAX) {
         bk_tree_run run;
         run.count = 0;
         for (uint32_t from = 0; from < count; from += 1) {
@@ -305,14 +315,12 @@ static void tree_node_replace(bk_tree_nodes *nodes, uint32_t index, uint32_t at,
         *pair = tree_pack_run(nodes, level, &run);
         return;
     }
-    if (pair->count == 2) {
-        node->count = (uint16_t)(count + 1U);
-        for (uint32_t to = count; to > at + 1U; to -= 1) {
-            const bk_tree_item item = bk_tree_node_item(node, to - 1U);
-            bk_tree_node_item_set(node, to, &item);
-        }
-        bk_tree_node_item_set(node, at + 1U, &pair->items[1]);
+    node->count = (uint16_t)(count + 1U);
+    for (uint32_t to = count; to > at + 1U; to -= 1) {
+        const bk_tree_item item = bk_tree_node_item(node, to - 1U);
+        bk_tree_node_item_set(node, to, &item);
     }
+    bk_tree_node_item_set(node, at + 1U, &pair->items[1]);
     bk_tree_node_item_set(node, at, &pair->items[0]);
     pair->count = 1;
     pair->items[0] = (bk_tree_item){.slot = index, .sums = bk_tree_node_total(node)};
@@ -322,8 +330,14 @@ static void tree_node_replace(bk_tree_nodes *nodes, uint32_t index, uint32_t at,
 static uint32_t tree_path_finish(bk_tree_nodes *nodes, const tree_path *path, tree_pair *pair) {
     BK_ASSERT(path->count <= BK_TREE_HEIGHT_MAX);
     BK_ASSERT(pair->count > 0);
-    for (uint32_t step = path->count; step > 0; step -= 1) {
-        tree_node_replace(nodes, path->nodes[step - 1U], path->at[step - 1U], pair);
+    for (uint32_t step = path->count; step > 1; step -= 1) {
+        const bk_tree_node *above = bk_tree_node_at(nodes, path->nodes[step - 2U]);
+        const bk_tree_item item = bk_tree_node_item(above, path->at[step - 2U]);
+        tree_node_replace(nodes, path->nodes[step - 1U], path->at[step - 1U], &item.sums, pair);
+    }
+    if (path->count > 0) {
+        const bk_tree_sums total = bk_tree_node_total(bk_tree_node_at(nodes, path->nodes[0]));
+        tree_node_replace(nodes, path->nodes[0], path->at[0], &total, pair);
     }
     if (pair->count == 1) return pair->items[0].slot;
     const uint32_t level = bk_tree_node_at(nodes, pair->items[0].slot)->level + 1U;

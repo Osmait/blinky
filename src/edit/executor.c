@@ -287,11 +287,32 @@ static void executor_sift(bk_executor *executor, uint32_t root, uint32_t count, 
     BK_ASSERT(false);
 }
 
+// The cursors are in order, so their edits nearly always are, or all of them the other way around.
+// It turns those around, and answers whether nothing is left to sort.
+static bool executor_was_sorted(bk_executor *executor, uint32_t count, bool is_down) {
+    BK_ASSERT(count > 1);
+    BK_ASSERT(count <= executor->operations_count);
+    uint32_t *order = executor->order;
+    const bool is_reversed = executor_is_later(executor, order[0], order[1], is_down);
+    for (uint32_t at = 2; at < count; at += 1) {
+        const bool is_down_here = executor_is_later(executor, order[at - 1U], order[at], is_down);
+        if (is_down_here != is_reversed) return false;
+    }
+    if (!is_reversed) return true;
+    for (uint32_t low = 0, high = count - 1U; low < high; low += 1, high -= 1) {
+        const uint32_t swapped = order[low];
+        order[low] = order[high];
+        order[high] = swapped;
+    }
+    return true;
+}
+
 // A heap sort: it needs no more room, and takes n log n with any order.
 static void executor_sort(bk_executor *executor, uint32_t count, bool is_down) {
     BK_ASSERT(count <= executor->operations_count);
     BK_ASSERT(executor->order != NULL);
     if (count < 2) return;
+    if (executor_was_sorted(executor, count, is_down)) return;
     for (uint32_t root = count / 2U; root > 0; root -= 1) {
         executor_sift(executor, root - 1U, count, is_down);
     }
