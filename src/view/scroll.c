@@ -291,13 +291,27 @@ static bk_scroll_window window_from(const bk_scroll *scroll, uint64_t top, uint3
     return window;
 }
 
+// With more long lines on the screen than the ones that are kept, looking at the last row may leave
+// fewer rows than there were.
+static void window_keep_inside(const bk_scroll *scroll, bk_scroll_window *window) {
+    const uint32_t last = bk_projection_rows(scroll->projection) - 1U;
+    BK_ASSERT(last < UINT32_MAX);
+    if (window->last > last) window->last = last;
+    if (window->first > last) window->first = last;
+    if (window->center > last) window->center = last;
+    if (window->first_whole > last) window->first_whole = last;
+    if (window->last_whole > last) window->last_whole = last;
+    BK_ASSERT(window->first_whole <= window->last_whole);
+}
+
 bk_scroll_window bk_scroll_window_get(bk_scroll *scroll) {
     BK_ASSERT(scroll->projection != NULL);
     uint64_t top = bk_scroll_top(scroll);
-    bk_scroll_window window;
-    scroll_asked asked;
+    bk_scroll_window window = {.top = top};
+    scroll_asked asked = {.row = NO_ROW};
     // Measuring may move what is there. Each turn but the last one measures some line.
-    while (true) {
+    bk_settling settling = {.turns = 0};
+    while (bk_projection_is_moving(scroll->projection, &settling)) {
         const uint64_t seen = without_space(scroll, top);
         window = window_from(scroll, top, bk_vertical_at(scroll->projection, seen).row);
         asked = top_asked(scroll);
@@ -305,12 +319,15 @@ bk_scroll_window bk_scroll_window_get(bk_scroll *scroll) {
         if (now == top) break;
         top = now;
     }
+    window_keep_inside(scroll, &window);
     // What stays is what is seen first. At the end of the text, it is the end.
     if (asked.top == (int64_t)top) {
         const uint32_t place = bk_marks_range(&scroll->marks, scroll->mark).start;
         bk_box box;
         const uint32_t row = asked.row == NO_ROW ? place_box(scroll, place, &box) : asked.row;
+        window_keep_inside(scroll, &window);
         if (row != window.first) row_keep(scroll, window.first, top);
+        window_keep_inside(scroll, &window);
     }
     BK_ASSERT(window.first <= window.last);
     return window;

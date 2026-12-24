@@ -480,6 +480,69 @@ static void a_hint_does_not_move_the_screen(void) {
     view_world_close(&self);
 }
 
+// More long lines on the screen than the ones that are kept: each one takes the place of another,
+// so their rows may never settle (#166).
+static void ten_long_lines_are_seen(void) {
+    enum { LINES = 10, LINE_LETTERS = 23400 };
+    static char text[(LINES * ((3 * LINE_LETTERS) + 1)) + 1];
+    uint32_t seed = 7;
+    size_t size = 0;
+    for (uint32_t line = 0; line < LINES; line += 1) {
+        for (uint32_t letter = 0; letter < LINE_LETTERS; letter += 1) {
+            seed = (seed * 1103515245U) + 12345U;
+            const uint32_t chance = (seed >> 16U) % 4000U;
+            // Chinese letters, and some blanks so that the rows are not all of the same width.
+            if (chance < 100U) {
+                text[size] = ' ';
+                size += 1;
+                continue;
+            }
+            memcpy(&text[size],
+                (const char[]){(char)0xE4, (char)(0x80U | (chance % 64U)), (char)0x80}, 3);
+            size += 3;
+        }
+        text[size] = '\n';
+        size += 1;
+    }
+    text[size] = 0;
+    blk_view_settings settings = view_world_settings();
+    settings.units = 1;
+    settings.narrow = 1;
+    settings.wide = 2;
+    settings.control = 1;
+    settings.row_height = 1;
+    settings.wrap = BLK_WRAP_ON;
+    // Where the first one went on for ever, and the second one asked for a row that was not there.
+    static const struct {
+        uint32_t width;
+        uint32_t height;
+        uint32_t part; // Of 40.
+    } screens[] = {{960, 270, 14}, {2285, 300, 24}};
+    for (uint32_t screen = 0; screen < 2; screen += 1) {
+        view_world self;
+        view_world_open(&self, text, NULL);
+        settings.width = screens[screen].width;
+        settings.height = screens[screen].height;
+        blk_view_destroy(self.view);
+        blk_view_options options = view_world_options(&self);
+        options.settings = settings;
+        options.rows_max = settings.height;
+        TEST_CHECK(blk_view_create(&options, &self.view) == BLK_OK);
+        uint64_t at = (uint64_t)size * screens[screen].part / 40U;
+        while (((uint8_t)text[at] & 0xC0U) == 0x80U) at -= 1;
+        TEST_CHECK(blk_view_reveal(self.view, at, at, BLK_REVEAL_CENTER, 0) == BLK_OK);
+        // Not all of the letters of the second one have room.
+        blk_frame frame = {.size = sizeof(frame)};
+        TEST_CHECK(blk_view_frame(self.view, &frame) == BLK_OK);
+        // The end of the text is on the second screen, and nothing is after it.
+        TEST_CHECK(frame.rows_count > 200);
+        for (uint32_t row = 1; row < frame.rows_count; row += 1) {
+            TEST_CHECK(frame.rows[row].row == frame.rows[row - 1U].row + 1U);
+        }
+        view_world_close(&self);
+    }
+}
+
 // More long lines around the screen than the view keeps.
 static void many_long_lines_are_near(void) {
     static char text[(20U * 12001U) + 1U];
@@ -774,6 +837,7 @@ int main(void) {
         TEST_CASE(a_hint_does_not_move_the_screen),
         TEST_CASE(sixteen_views_over_one_document),
         TEST_CASE(many_long_lines_are_near),
+        TEST_CASE(ten_long_lines_are_seen),
         TEST_CASE(what_nobody_saw_is_measured),
         TEST_CASE(a_text_as_high_as_it_can_be),
         TEST_CASE(any_limit_is_good_or_not),

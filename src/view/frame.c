@@ -1120,7 +1120,12 @@ static bool frame_make(
         to->window.last = source->picks[source->picks_count - 1U].row;
     }
     const uint32_t line_first = bk_projection_row(projection, to->window.first).line;
-    const uint32_t line_last = bk_projection_row(projection, to->window.last).line;
+    // There may be less rows now, and then the ones that there are not are not made.
+    const uint32_t row_end = bk_projection_rows(projection) - 1U;
+    if (to->window.last > row_end) to->window.last = row_end;
+    if (to->window.first > row_end) to->window.first = row_end;
+    const uint32_t line_after = bk_projection_row(projection, to->window.last).line;
+    const uint32_t line_last = line_after > line_first ? line_after : line_first;
     if (source->picks_count == 0) {
         bk_spans_keep(&projection->spans, line_first, line_last - line_first + 1U);
     }
