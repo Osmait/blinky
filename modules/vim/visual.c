@@ -8,6 +8,7 @@
 #include "vim/key.h"
 #include "vim/line.h"
 #include "vim/lines.h"
+#include "vim/near.h"
 #include "vim/normal.h"
 #include "vim/operators.h"
 #include "vim/pending.h"
@@ -95,15 +96,8 @@ bool bk_vim_visual_again(bk_vim_window *window) {
 static void visual_columns(
     const bk_vim_window *window, uint32_t place, uint32_t *first, uint32_t *last) {
     const bk_vim_place at = bk_vim_place_of(window, place);
-    const bk_vim_text line = bk_vim_line(window, at.row);
-    const uint32_t tab_size = bk_vim_tab_size(window);
-    BK_ASSERT(at.column <= line.size);
-    *first = bk_vim_columns_before(line, at.column, tab_size);
-    *last = *first;
-    if (at.column < line.size) {
-        const uint32_t after = bk_vim_step_after(line, at.column);
-        *last += bk_vim_letter_columns(line, at.column, after, *first, tab_size) - 1U;
-    }
+    BK_ASSERT(place <= bk_vim_size(window));
+    bk_vim_letter_edges(window, at, first, last);
     BK_ASSERT(*first <= *last);
 }
 
@@ -166,7 +160,7 @@ bk_vim_region bk_vim_visual_region(const bk_vim_window *window) {
 
 bk_vim_letters bk_vim_block_letters(
     const bk_vim_window *window, uint32_t row, uint32_t left, uint32_t right) {
-    const bk_vim_text line = bk_vim_line(window, row);
+    bk_vim_near line = bk_vim_near_open(window, row);
     const uint32_t tab_size = bk_vim_tab_size(window);
     uint32_t column = 0;
     uint32_t at = 0;
@@ -177,8 +171,10 @@ bk_vim_letters bk_vim_block_letters(
             if (!letters.is_short) letters.end = at;
             break;
         }
-        const uint32_t after = bk_vim_step_after(line, at);
-        const uint32_t columns = bk_vim_letter_columns(line, at, after, column, tab_size);
+        // Many letters at once, up to the one before the first column.
+        const uint32_t plain = column < left ? bk_vim_near_plain(&line, at, left - column) : 0U;
+        const uint32_t after = plain > 0 ? at + plain : bk_vim_near_after(&line, at);
+        const uint32_t columns = plain > 0 ? plain : bk_vim_near_width(&line, at, column, tab_size);
         if (letters.is_short && column + columns > left) {
             letters.start = at;
             letters.is_short = false;
@@ -331,7 +327,6 @@ static bool visual_insert_plain(bk_vim_window *window, bool is_append) {
     uint32_t cursor = bk_vim_byte_of(window, start);
     if (is_append) {
         const bk_vim_place last = bk_vim_on_letter(window, end);
-        const bk_vim_text line = bk_vim_line(window, last.row);
         uint32_t first_column = 0;
         uint32_t last_column = 0;
         uint32_t ignored = 0;
@@ -340,8 +335,8 @@ static bool visual_insert_plain(bk_vim_window *window, bool is_append) {
             visual_columns(window, cursor, &first_column, &ignored);
         }
         cursor = bk_vim_byte_of(window, last);
-        if (line.size > 0 && first_column != last_column) {
-            cursor += bk_vim_step_after(line, last.column) - last.column;
+        if (bk_vim_line_size(window, last.row) > 0 && first_column != last_column) {
+            cursor += bk_vim_letter_after(window, last) - last.column;
         }
     }
     BK_ASSERT(cursor <= bk_vim_size(window));

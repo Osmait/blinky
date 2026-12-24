@@ -178,8 +178,7 @@ static bool ex_lines_shift(bk_vim_window *window, const bk_vim_ex_command *comma
     uint32_t column = bk_vim_line_column(window, range.first, want);
     uint32_t row = range.last;
     while (row > range.first && bk_vim_line_size(window, row) == 0) row -= 1;
-    const bk_vim_text line = bk_vim_line(window, row);
-    if (line.size > 0) column = bk_vim_blanks(line);
+    if (bk_vim_line_size(window, row) > 0) column = bk_vim_first_letter(window, row);
     window->cursor = bk_vim_byte_on_letter(
         window, (bk_vim_place){.row = range.last, .column = column});
     window->wants_again = true;
@@ -203,7 +202,7 @@ static bool ex_lines_show(bk_vim_window *window, const bk_vim_ex_command *comman
             bk_vim_build_number(&build, number, 10);
             bk_vim_build_fill(&build, ' ', 1);
         }
-        bk_vim_build_add(&build, bk_vim_line(window, row));
+        bk_vim_build_add(&build, bk_vim_line_head(window, row));
     }
     bk_vim_ex_say(window, bk_vim_build_text(&build));
     window->cursor = bk_vim_line_start(window, range->last) +

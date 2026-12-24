@@ -6,7 +6,6 @@
 
 #include "vim/lines.h"
 #include "vim/motions.h"
-#include "vim/scratch.h"
 #include "vim/structs.h"
 #include "vim/walk.h"
 
@@ -15,9 +14,8 @@
 #include <stdint.h>
 
 static bool texts_is_blank(const bk_vim_object *object, uint32_t row) {
-    const bk_vim_text line = bk_vim_line(object->window, row);
-    BK_ASSERT(line.bytes != NULL || line.size == 0);
-    return bk_vim_blanks(line) == line.size;
+    BK_ASSERT(object->window != NULL);
+    return bk_vim_first_letter(object->window, row) == bk_vim_line_size(object->window, row);
 }
 
 static bool texts_starts(const bk_vim_object *object, uint32_t row) {
@@ -130,7 +128,8 @@ static bk_vim_place texts_sentence(
 
 static bool texts_is_blank_at(const bk_vim_object *object, bk_vim_place place) {
     BK_ASSERT(object->window != NULL);
-    return bk_vim_is_blank_at(bk_vim_line(object->window, place.row), place.column);
+    const uint32_t letter = bk_vim_letter_at(object->window, place);
+    return letter == ' ' || letter == '\t';
 }
 
 /// One letter, without the ends of the lines. False if there was nowhere to go.

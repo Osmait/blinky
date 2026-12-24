@@ -459,7 +459,8 @@ static void its_limits_leave_the_text(void) {
     (void)memset(large, 'x', sizeof(large) - 1U);
     vim_world world;
     vim_world_open(&world, vim_piece(large), 0, (vim_world_size){.document_bytes = 1U << 20U});
-    TEST_CHECK(vim_world_keys(&world, "\"ayy\"byy") == BLK_LIMIT_REACHED); // 256 KiB of registers.
+    TEST_CHECK(vim_world_keys(&world, "\"ayy\"byy") == BLK_OK);
+    TEST_CHECK(vim_world_keys(&world, "\"cyy") == BLK_LIMIT_REACHED); // 256 KiB of registers.
     TEST_CHECK(vim_world_state(&world).message_level == BLK_VIM_FAILS);
     TEST_CHECK(vim_world_state(&world).missing_bytes == 0);
     vim_world_check(&world, large, 0);

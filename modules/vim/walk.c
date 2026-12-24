@@ -5,6 +5,7 @@
 
 #include "vim/letters.h"
 #include "vim/lines.h"
+#include "vim/near.h"
 #include "vim/structs.h"
 
 #include <stdbool.h>
@@ -21,7 +22,7 @@ bk_vim_walk bk_vim_walk_open(const bk_vim_window *window, bk_vim_place at, bool 
 
 void bk_vim_walk_to(bk_vim_walk *walk, bk_vim_place at) {
     BK_ASSERT(walk->window != NULL);
-    walk->line = bk_vim_line(walk->window, at.row);
+    walk->line = bk_vim_near_open(walk->window, at.row);
     walk->at = at;
     if (at.column > walk->line.size) walk->at.column = walk->line.size;
     BK_ASSERT(walk->at.column <= walk->line.size);
@@ -30,7 +31,7 @@ void bk_vim_walk_to(bk_vim_walk *walk, bk_vim_place at) {
 bk_vim_step bk_vim_walk_on(bk_vim_walk *walk) {
     BK_ASSERT(walk->at.column <= walk->line.size);
     if (walk->at.column < walk->line.size) {
-        walk->at.column = bk_vim_step_after(walk->line, walk->at.column);
+        walk->at.column = bk_vim_near_after(&walk->line, walk->at.column);
         return walk->at.column < walk->line.size ? BK_VIM_STEP_LETTER : BK_VIM_STEP_END;
     }
     if (walk->at.row >= bk_vim_row_last(walk->window)) return BK_VIM_STEP_NONE;
@@ -42,7 +43,7 @@ bk_vim_step bk_vim_walk_on(bk_vim_walk *walk) {
 bk_vim_step bk_vim_walk_back(bk_vim_walk *walk) {
     BK_ASSERT(walk->at.column <= walk->line.size);
     if (walk->at.column > 0) {
-        walk->at.column = bk_vim_step_before(walk->line, walk->at.column);
+        walk->at.column = bk_vim_near_before(&walk->line, walk->at.column);
         return BK_VIM_STEP_LETTER;
     }
     if (walk->at.row == 0) return BK_VIM_STEP_NONE;
@@ -65,14 +66,14 @@ bk_vim_step bk_vim_walk_back_letter(bk_vim_walk *walk) {
     return step == BK_VIM_STEP_LINE && walk->at.column != 0 ? bk_vim_walk_back(walk) : step;
 }
 
-uint32_t bk_vim_walk_letter(const bk_vim_walk *walk) {
+uint32_t bk_vim_walk_letter(bk_vim_walk *walk) {
     BK_ASSERT(walk->window != NULL);
     BK_ASSERT(walk->at.column <= walk->line.size);
     if (walk->at.column >= walk->line.size) return BK_VIM_NOWHERE;
-    return bk_vim_letter_in(walk->line, walk->at.column);
+    return bk_vim_near_letter(&walk->line, walk->at.column);
 }
 
-uint32_t bk_vim_walk_kind(const bk_vim_walk *walk) {
+uint32_t bk_vim_walk_kind(bk_vim_walk *walk) {
     const uint32_t letter = bk_vim_walk_letter(walk);
     BK_ASSERT(walk->window->buffer != NULL);
     BK_ASSERT(letter == BK_VIM_NOWHERE || letter <= 0x10FFFFU);
@@ -80,10 +81,10 @@ uint32_t bk_vim_walk_kind(const bk_vim_walk *walk) {
     return bk_vim_letter_kind(&walk->window->buffer->options.keywords, letter, walk->is_big);
 }
 
-bool bk_vim_walk_is_blank(const bk_vim_walk *walk) {
+bool bk_vim_walk_is_blank(bk_vim_walk *walk) {
     BK_ASSERT(walk->window != NULL);
     BK_ASSERT(walk->at.column <= walk->line.size);
-    return bk_vim_is_blank_at(walk->line, walk->at.column);
+    return bk_vim_near_is_blank(&walk->line, walk->at.column);
 }
 
 static bool walk_is_line_change(bk_vim_step step) {

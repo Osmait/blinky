@@ -5,6 +5,7 @@
 #include "base/assert.h"
 
 #include "vim/lines.h"
+#include "vim/near.h"
 #include "vim/scratch.h"
 #include "vim/structs.h"
 #include "vim/walk.h"
@@ -38,6 +39,7 @@ static void brackets_quotes_line(
     const uint32_t from = at.column + (is_forward ? 0U : 1U);
     bool is_even = true;
     bool is_even_there = true;
+    if (line.is_cut) return; // Who looks for the bracket leaves too.
     BK_ASSERT(at.column <= line.size);
     for (uint32_t next = 0; next < line.size; next += 1) {
         const uint8_t byte = line.bytes[next];
@@ -123,13 +125,14 @@ static bool brackets_find(const bk_vim_window *window, bk_vim_place *place, brac
     bk_vim_text line = bk_vim_line(window, at.row);
     BK_ASSERT(at.row <= last);
     BK_ASSERT(scan->depth == 0);
-    while (true) {
+    while (!line.is_cut) {
         const bool is_edge = scan->is_forward ? at.column >= line.size : at.column == 0;
         if (is_edge) {
             if (at.row == (scan->is_forward ? last : 0U)) return false;
             at.row = scan->is_forward ? at.row + 1U : at.row - 1U;
             line = bk_vim_line(window, at.row);
             at.column = scan->is_forward ? 0U : line.size;
+            if (line.is_cut) break;
         } else {
             at.column = scan->is_forward ? bk_vim_step_after(line, at.column)
                                          : bk_vim_step_before(line, at.column);
@@ -151,6 +154,7 @@ static bool brackets_find(const bk_vim_window *window, bk_vim_place *place, brac
             return true;
         }
     }
+    return false;
 }
 
 bool bk_vim_find_bracket(const bk_vim_window *window, bk_vim_place *place, uint32_t opens,
@@ -187,6 +191,7 @@ static bool brackets_comment_end(const bk_vim_window *window, bk_vim_place *plac
     uint32_t from = place->column;
     for (uint32_t row = place->row; row <= last; row += 1) {
         const bk_vim_text line = bk_vim_line(window, row);
+        if (line.is_cut) return false;
         for (uint32_t at = from; at + 1U < line.size; at += 1) {
             if (line.bytes[at] == '*' && line.bytes[at + 1U] == '/') {
                 *place = (bk_vim_place){.row = row, .column = at + 1U};
@@ -205,6 +210,7 @@ static bool brackets_comment_start(const bk_vim_window *window, bk_vim_place *pl
     uint32_t end = place->column;
     for (uint32_t left = place->row + 1U; left > 0; left -= 1) {
         const bk_vim_text line = bk_vim_line(window, left - 1U);
+        if (line.is_cut) return false;
         for (uint32_t at = end < line.size ? end : line.size; at >= 2; at -= 1) {
             if (line.bytes[at - 2U] == '/' && line.bytes[at - 1U] == '*') {
                 *place = (bk_vim_place){.row = left - 1U, .column = at - 2U};
@@ -224,15 +230,29 @@ typedef enum brackets_condition {
     CONDITION_END,
 } brackets_condition;
 
+/// Whether a line has these letters in a place.
+static bool brackets_has(bk_vim_near *line, uint32_t from, const char *letters) {
+    uint32_t same = 0;
+    BK_ASSERT(from <= line->size);
+    while (letters[same] != 0 && from + same < line->size &&
+           bk_vim_near_byte(line, from + same) == (uint8_t)letters[same]) {
+        same += 1;
+    }
+    BK_ASSERT(from + same <= line->size);
+    return letters[same] == 0;
+}
+
 static brackets_condition brackets_condition_of(const bk_vim_window *window, uint32_t row) {
-    bk_vim_text line = bk_vim_text_trim_start(bk_vim_line(window, row));
-    BK_ASSERT(line.bytes != NULL || line.size == 0);
-    if (line.size == 0 || line.bytes[0] != '#') return CONDITION_NONE;
-    line = bk_vim_text_trim_start(bk_vim_text_part(line, 1, line.size));
-    BK_ASSERT(!bk_vim_is_blank_at(line, 0));
-    if (bk_vim_text_starts(line, BK_VIM_TEXT("if"))) return CONDITION_IF;
-    if (bk_vim_text_starts(line, BK_VIM_TEXT("el"))) return CONDITION_ELSE;
-    return bk_vim_text_starts(line, BK_VIM_TEXT("endif")) ? CONDITION_END : CONDITION_NONE;
+    bk_vim_near line = bk_vim_near_open(window, row);
+    uint32_t at = bk_vim_near_blanks(&line);
+    BK_ASSERT(at <= line.size);
+    if (!brackets_has(&line, at, "#")) return CONDITION_NONE;
+    at += 1;
+    while (bk_vim_near_is_blank(&line, at)) at += 1;
+    BK_ASSERT(at <= line.size);
+    if (brackets_has(&line, at, "if")) return CONDITION_IF;
+    if (brackets_has(&line, at, "el")) return CONDITION_ELSE;
+    return brackets_has(&line, at, "endif") ? CONDITION_END : CONDITION_NONE;
 }
 
 /// The next condition of the same level, or the one before. Going back from an `#endif`, `%` does
@@ -277,6 +297,7 @@ static bool brackets_match_condition(const bk_vim_window *window, bk_vim_place *
 bool bk_vim_find_match(const bk_vim_window *window, bk_vim_place *place) {
     const bk_vim_text line = bk_vim_line(window, place->row);
     const uint32_t at = place->column;
+    if (line.is_cut) return false;
     BK_ASSERT(at <= line.size);
     if (at < line.size) {
         const uint8_t here = line.bytes[at];
@@ -331,6 +352,7 @@ static bool brackets_methods(const bk_vim_window *window, bk_vim_place *place, b
         inside = around;
         around = next;
     }
+    if (window->vim->scratch.is_full) return false; // A line was cut.
     const bool is_in_method = blocks > 1;
     bool has_class = blocks > 0;
     bk_vim_walk walk = bk_vim_walk_open(window, is_in_method ? inside : *place, false);

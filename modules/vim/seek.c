@@ -6,7 +6,6 @@
 
 #include "vim/lines.h"
 #include "vim/matches.h"
-#include "vim/scratch.h"
 #include "vim/structs.h"
 
 #include <stdbool.h>
@@ -39,10 +38,9 @@ static bool seek_in_row_after(bk_vim_window *window, uint32_t row, bk_vim_match 
 
 /// How many columns the letter of a place takes. At the end of a line, one.
 static uint32_t seek_letter(const bk_vim_window *window, bk_vim_place at) {
-    const bk_vim_text line = bk_vim_line(window, at.row);
-    BK_ASSERT(at.column <= line.size);
-    const uint32_t size = at.column >= line.size ? 1U
-                                                 : bk_vim_step_after(line, at.column) - at.column;
+    const uint32_t line_size = bk_vim_line_size(window, at.row);
+    BK_ASSERT(at.column <= line_size);
+    const uint32_t size = at.column >= line_size ? 1U : bk_vim_letter_after(window, at) - at.column;
     BK_ASSERT(size > 0);
     return size;
 }

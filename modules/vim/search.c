@@ -10,6 +10,7 @@
 #include "vim/letters.h"
 #include "vim/lines.h"
 #include "vim/matches.h"
+#include "vim/near.h"
 #include "vim/normal.h"
 #include "vim/scratch.h"
 #include "vim/structs.h"
@@ -137,26 +138,27 @@ typedef struct search_word {
 /// `find_ident_at_pos` of Vim, in one of its two turns: the word at a column or after it, or
 /// whatever is there that is not blank.
 static search_word search_word_at(
-    const bk_vim_keywords *keywords, bk_vim_text line, uint32_t column, bool is_word) {
+    const bk_vim_keywords *keywords, bk_vim_near *line, uint32_t column, bool is_word) {
     uint32_t at = column;
     uint32_t kind = 0;
-    BK_ASSERT(column <= line.size);
-    while (at < line.size) {
-        kind = bk_vim_letter_kind(keywords, bk_vim_letter_in(line, at), false);
+    BK_ASSERT(column <= line->size);
+    while (at < line->size) {
+        kind = bk_vim_letter_kind(keywords, bk_vim_near_letter(line, at), false);
         if (kind >= 2 || (kind == 1 && !is_word)) break;
-        at = bk_vim_step_after(line, at);
+        at = bk_vim_near_after(line, at);
     }
     search_word word = {.start = at, .end = at, .is_word = is_word && kind >= 2};
-    if (at >= line.size) return word;
+    if (at >= line->size) return word;
     while (word.start > 0) {
-        const uint32_t before = bk_vim_step_before(line, word.start);
-        if (bk_vim_letter_kind(keywords, bk_vim_letter_in(line, before), false) != kind) break;
+        const uint32_t before = bk_vim_near_before(line, word.start);
+        if (bk_vim_letter_kind(keywords, bk_vim_near_letter(line, before), false) != kind) break;
         word.start = before;
     }
-    while (word.end < line.size) {
-        const uint32_t here = bk_vim_letter_kind(keywords, bk_vim_letter_in(line, word.end), false);
+    while (word.end < line->size) {
+        const uint32_t here = bk_vim_letter_kind(
+            keywords, bk_vim_near_letter(line, word.end), false);
         if (is_word ? here != kind : here == 0) break;
-        word.end = bk_vim_step_after(line, word.end);
+        word.end = bk_vim_near_after(line, word.end);
     }
     BK_ASSERT(word.start < word.end);
     return word;
@@ -185,20 +187,22 @@ static bk_vim_text search_word_pattern(
 static bool search_star(bk_vim_window *window, const bk_vim_move *move, bk_vim_target *target) {
     const bk_vim_keywords *keywords = &window->buffer->options.keywords;
     const bk_vim_place at = bk_vim_place_of(window, window->cursor);
-    const bk_vim_text line = bk_vim_line(window, at.row);
+    bk_vim_near line = bk_vim_near_open(window, at.row);
     const bool is_forward = move->motion == BK_VIM_MOTION_STAR ||
                             move->motion == BK_VIM_MOTION_PART_STAR;
     const bool is_part = move->motion == BK_VIM_MOTION_PART_STAR ||
                          move->motion == BK_VIM_MOTION_PART_HASH;
-    search_word word = search_word_at(keywords, line, at.column, true);
-    if (word.start == word.end) word = search_word_at(keywords, line, at.column, false);
+    search_word word = search_word_at(keywords, &line, at.column, true);
+    if (word.start == word.end) word = search_word_at(keywords, &line, at.column, false);
     if (word.start == word.end) {
         bk_vim_fail(window, BK_VIM_TEXT("E348: No string under cursor"), (bk_vim_text){0});
         return false;
     }
     BK_ASSERT(word.end <= line.size);
+    const bk_vim_text letters = bk_vim_copy(window, line.start + word.start, line.start + word.end);
+    if (window->vim->scratch.is_full) return false;
     const bk_vim_text pattern = search_word_pattern(
-        window, bk_vim_text_part(line, word.start, word.end), word.is_word && !is_part, is_forward);
+        window, letters, word.is_word && !is_part, is_forward);
     if (!bk_vim_search_keep(window, pattern, is_forward)) return false;
     if (!bk_vim_match_set(window, pattern, BK_VIM_CASE_STAR)) return false;
     // From the start of the word, so `#` does not find the same one.

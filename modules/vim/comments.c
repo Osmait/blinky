@@ -127,8 +127,10 @@ static bool comments_toggle(bk_vim_window *window, uint32_t first, uint32_t last
     bool has_all = false;
     const bk_vim_text indent = comments_indent(window, first, last, &parts, &has_all);
     bk_vim_edits edits = bk_vim_edits_open(window);
+    if (window->vim->scratch.is_full) return false; // A line was cut.
     for (uint32_t row = first; row <= last; row += 1) {
         const bk_vim_text line = bk_vim_line(window, row);
+        if (line.is_cut) return false;
         const bk_vim_text wanted = comments_line(window, line, &parts, has_all ? NULL : &indent);
         if (bk_vim_text_is(wanted, line)) continue;
         const uint32_t start = bk_vim_line_start(window, row);

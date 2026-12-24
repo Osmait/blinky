@@ -10,6 +10,7 @@ elseif(NOT CMAKE_SYSTEM_NAME STREQUAL "Generic")
     target_link_libraries(${name} PRIVATE blinky_vim)
   endfunction()
   blinky_vim_test(vim_module_test tests/vim/module_test.c tests/vim/vim_world.c tests/text/app.c)
+  blinky_vim_test(vim_near_test tests/vim/near_test.c tests/vim/vim_world.c tests/text/app.c)
   blinky_vim_test(vim_random_test tests/vim/vim_random_test.c tests/vim/vim_random.c
     tests/vim/vim_world.c tests/text/app.c)
   blinky_vim_test(vim_room_test tests/vim/vim_room_test.c tests/vim/vim_world.c tests/text/app.c)

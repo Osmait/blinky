@@ -50,8 +50,16 @@ In a document, a buffer takes one anchor for each mark that is set, up to 40, an
 - **The room of one key.** A block that only grows, and is empty again before the next key. Who writes past its end sets
   `is_full` and writes nothing. Nobody has to look at each piece, because there is one door to the document,
   `edits.c`, and it is closed while `is_full`. So a command that does not fit changes nothing.
-- **Lines.** `blk_text_chunk` gives most lines without copying them. One that is in two pieces is copied to the room of the
-  key. A line is valid until the next edit.
+- **Lines.** Most keys need only what is around the cursor. `near.c` reads a line by pieces of 256 bytes, which are in the
+  variable of who asks and cost no room: what it does takes as long as the letters that it goes over, and not as the line. The
+  columns before a place are counted over the pieces of the document as they are, 16 letters of ASCII at once.
+- **Whole lines.** `bk_vim_line` is for who needs all the letters together: brackets, quotes, numbers, comments and blocks.
+  `blk_text_chunk` gives a line without copying it if it is in one piece. If not, it is copied to the room of the key, once
+  for each version of the document: the room knows its last 8 copies, 40 bytes each, and forgets the ones over the place that
+  somebody gives back. A line is valid until the next edit.
+- **A line that does not fit.** It is a refusal of the command and never an assertion. `bk_vim_line` gives a text without
+  letters that has `is_cut`, `is_full` closes the door to the document, and who gets it leaves at once. The keys after it
+  work: moving, typing, undo and all that `near.c` serves need no room for the line.
 - **A command is one step of undo.** The first edit of a command opens a step, and each other one has
   `BLK_COMMAND_CONTINUES`. The tag of the step says which place of the ring of undo cursors has where the cursor was, so
   it is right also after another window or the app changed the text.
@@ -77,7 +85,7 @@ In a document, a buffer takes one anchor for each mark that is set, up to 40, an
 
 | Part | Of the public API |
 | --- | --- |
-| `lines.c` | `blk_text_line`, `blk_text_chunk`, `blk_text_read`, `blk_text_place`, `blk_text_end`, `blk_letter_columns` (unstable, added for it) |
+| `lines.c`, `near.c` | `blk_text_line`, `blk_text_chunk`, `blk_text_read`, `blk_text_place`, `blk_text_end`, `blk_letter_columns` (unstable, added for it) |
 | `room.c` | `blk_document_edit_room`, `blk_document_undo_room` (unstable, added for it) |
 | `edits.c` | `blk_document_edit`, `blk_document_undo_tag`, `blk_anchor_*` |
 | `undo.c` | `blk_document_undo`, `blk_document_redo`, `blk_document_changes_from` |
@@ -93,7 +101,7 @@ Of `src/base/`: letters, graphemes and their classes, case, sorting and the aren
 | --- | --- |
 | `module.c`, `calls.c`, `answers.c`, `events.c` | What the app calls, the memory, the events and the requests |
 | `run.c`, `typeahead.c`, `mappings.c`, `pending.c`, `notation.c` | The loop that takes keys, and the command that is half written |
-| `lines.c`, `letters.c`, `edits.c`, `room.c`, `scratch.c`, `kept.c`, `registers.c` | The text, the only door to change it, and the rooms |
+| `lines.c`, `near.c`, `letters.c`, `edits.c`, `room.c`, `scratch.c`, `kept.c`, `registers.c` | The text, the only door to change it, and the rooms |
 | `walk.c`, `motions.c`, `targets*.c`, `jumps.c`, `brackets.c`, `objects.c`, `object_*.c` | Where motions and text objects go |
 | `normal.c`, `prefixed.c`, `operators.c`, `regions.c`, `blocks.c`, `shift.c`, `numbers.c`, `put.c`, `undo.c`, `repeat.c` | Normal mode |
 | `insert*.c`, `visual.c`, `follow.c` | The other modes, and what the app changed by itself |

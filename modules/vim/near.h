@@ -1,0 +1,44 @@
+// A line that is read by pieces, where it is needed, and never as a whole. It takes no room of the
+// key, so it works in a line of any size.
+#pragma once
+
+#include "vim/structs.h"
+
+#include <stdbool.h>
+#include <stdint.h>
+
+#define BK_VIM_NEAR_BYTES 256U
+
+/// It is valid until the next edit. The places are bytes from the start of the line.
+typedef struct bk_vim_near {
+    const bk_vim_window *window;
+    uint32_t start; // Of the line, in the text.
+    uint32_t size;
+    uint32_t first; // The bytes of the line that are here.
+    uint32_t count;
+    uint8_t bytes[BK_VIM_NEAR_BYTES];
+} bk_vim_near;
+
+bk_vim_near bk_vim_near_open(const bk_vim_window *window, uint32_t row);
+
+/// As `bk_vim_step_after` and the others of `lines.h`, which have the whole line.
+uint32_t bk_vim_near_after(bk_vim_near *near, uint32_t at);
+uint32_t bk_vim_near_before(bk_vim_near *near, uint32_t at);
+uint32_t bk_vim_near_letter(bk_vim_near *near, uint32_t at);
+bool bk_vim_near_is_blank(bk_vim_near *near, uint32_t at);
+uint32_t bk_vim_near_blanks(bk_vim_near *near);
+uint8_t bk_vim_near_byte(bk_vim_near *near, uint32_t at);
+
+/// Where the letter that has a byte starts, and what a person sees as one letter.
+uint32_t bk_vim_near_start(bk_vim_near *near, uint32_t at);
+uint32_t bk_vim_near_grapheme(bk_vim_near *near, uint32_t at);
+
+/// How many columns the letter of a place takes, if it starts at `column`.
+uint32_t bk_vim_near_width(bk_vim_near *near, uint32_t at, uint32_t column, uint32_t tab_size);
+
+/// How many letters in a row, from a place on, take one byte and one column each. At most `most`,
+/// and it may be fewer than there are.
+uint32_t bk_vim_near_plain(bk_vim_near *near, uint32_t at, uint32_t most);
+uint32_t bk_vim_near_columns(bk_vim_near *near, uint32_t at, uint32_t tab_size);
+uint32_t bk_vim_near_at_column(
+    bk_vim_near *near, uint32_t column, uint32_t tab_size, bool past_end);

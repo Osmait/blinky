@@ -2,7 +2,7 @@
 // by words, which are made of it. It may be at the end of a line, where Vim has its NUL.
 #pragma once
 
-#include "vim/scratch.h"
+#include "vim/near.h"
 #include "vim/structs.h"
 
 #include <stdbool.h>
@@ -11,7 +11,7 @@
 typedef struct bk_vim_walk {
     const bk_vim_window *window;
     bk_vim_place at;
-    bk_vim_text line;
+    bk_vim_near line;
     bool is_big; // WORDS, and not words.
 } bk_vim_walk;
 
@@ -35,9 +35,9 @@ bk_vim_step bk_vim_walk_on_letter(bk_vim_walk *walk);
 bk_vim_step bk_vim_walk_back_letter(bk_vim_walk *walk);
 
 /// The letter where it is, or BK_VIM_NOWHERE at the end of a line.
-uint32_t bk_vim_walk_letter(const bk_vim_walk *walk);
-uint32_t bk_vim_walk_kind(const bk_vim_walk *walk);
-bool bk_vim_walk_is_blank(const bk_vim_walk *walk);
+uint32_t bk_vim_walk_letter(bk_vim_walk *walk);
+uint32_t bk_vim_walk_kind(bk_vim_walk *walk);
+bool bk_vim_walk_is_blank(bk_vim_walk *walk);
 
 // The motions. False if they could not go so far.
 

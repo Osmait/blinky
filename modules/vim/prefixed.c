@@ -71,20 +71,20 @@ static bool prefixed_insert(bk_vim_window *window, uint32_t key) {
 /// `ga` and `g8`: what the letter is.
 static bool prefixed_say_letter(bk_vim_window *window, bool as_bytes) {
     const bk_vim_place at = bk_vim_place_of(window, window->cursor);
-    const bk_vim_text line = bk_vim_line(window, at.row);
-    BK_ASSERT(at.column <= line.size);
+    const uint32_t size = bk_vim_letter_after(window, at) - at.column;
+    const bk_vim_text letter = bk_vim_copy(window, window->cursor, window->cursor + size);
+    if (window->vim->scratch.is_full) return false;
     bk_vim_build build = bk_vim_build_open(&window->vim->scratch);
-    if (at.column == line.size) {
+    if (size == 0) {
         bk_vim_build_add(&build, BK_VIM_TEXT("NUL"));
     } else if (as_bytes) {
-        const uint32_t after = bk_vim_step_after(line, at.column);
-        for (uint32_t byte = at.column; byte < after; byte += 1) {
-            if (byte > at.column) bk_vim_build_letter(&build, ' ');
-            if (line.bytes[byte] < 16U) bk_vim_build_letter(&build, '0');
-            bk_vim_build_number(&build, line.bytes[byte], 16);
+        for (uint32_t byte = 0; byte < size; byte += 1) {
+            if (byte > 0) bk_vim_build_letter(&build, ' ');
+            if (letter.bytes[byte] < 16U) bk_vim_build_letter(&build, '0');
+            bk_vim_build_number(&build, letter.bytes[byte], 16);
         }
     } else {
-        const uint32_t point = bk_utf8_point(line.bytes + at.column);
+        const uint32_t point = bk_utf8_point(letter.bytes);
         bk_vim_build_letter(&build, '<');
         bk_vim_build_letter(&build, point);
         bk_vim_build_add(&build, BK_VIM_TEXT("> "));

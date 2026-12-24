@@ -39,7 +39,7 @@ static search_select_ends search_select_of(
         last.row = end.row == 0 ? 0U : end.row - 1U;
         last.column = bk_vim_line_size(window, last.row);
     } else {
-        last.column = bk_vim_step_before(bk_vim_line(window, end.row), end.column);
+        last.column = bk_vim_letter_before(window, end);
     }
     return (search_select_ends){.place = last, .other = start};
 }

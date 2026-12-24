@@ -61,16 +61,16 @@ void bk_vim_insert_record_letter(bk_vim_window *window, uint32_t letter) {
 static bool insert_type_over(bk_vim_window *window, bk_vim_text letter) {
     bk_vim_insert *insert = &window->insert;
     const bk_vim_place at = bk_vim_place_of(window, window->cursor);
-    const bk_vim_text line = bk_vim_line(window, at.row);
-    BK_ASSERT(at.column <= line.size);
+    const uint32_t size = bk_vim_line_size(window, at.row);
+    BK_ASSERT(at.column <= size);
     const bool is_break = letter.bytes[0] == '\n';
-    const uint32_t old_bytes = at.column < line.size && !is_break
-                                   ? bk_vim_step_after(line, at.column) - at.column
+    const uint32_t old_bytes = at.column < size && !is_break
+                                   ? bk_vim_letter_after(window, at) - at.column
                                    : 0U;
     const uint32_t old_first = insert->replaced_text.size;
-    if (insert->replaced_count == insert->replaced_max ||
-        !bk_vim_kept_add(
-            &insert->replaced_text, bk_vim_text_part(line, at.column, at.column + old_bytes))) {
+    const bk_vim_text old = bk_vim_copy(window, window->cursor, window->cursor + old_bytes);
+    if (window->vim->scratch.is_full || insert->replaced_count == insert->replaced_max ||
+        !bk_vim_kept_add(&insert->replaced_text, old)) {
         window->vim->scratch.is_full = true;
         return false;
     }

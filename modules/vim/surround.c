@@ -8,6 +8,7 @@
 #include "vim/letters.h"
 #include "vim/lines.h"
 #include "vim/motions.h"
+#include "vim/near.h"
 #include "vim/normal.h"
 #include "vim/operators.h"
 #include "vim/pending.h"
@@ -65,6 +66,13 @@ static void surround_await(bk_vim_window *window, bk_vim_await await, uint32_t p
     window->pending.letter_for = purpose;
 }
 
+static bool surround_is_blank(const bk_vim_window *window, uint32_t place) {
+    const uint32_t letter = bk_vim_letter_at(window, bk_vim_place_of(window, place));
+    BK_ASSERT(place < bk_vim_size(window));
+    BK_ASSERT(letter != '\n');
+    return letter == ' ' || letter == '\t';
+}
+
 bool bk_vim_surround_region(bk_vim_window *window, const bk_vim_region *region, bool is_special) {
     bk_vim_surround *kept = &window->vim->surround;
     const uint32_t first = region->start.row;
@@ -81,10 +89,9 @@ bool bk_vim_surround_region(bk_vim_window *window, const bk_vim_region *region, 
         bk_vim_region_bytes(window, region, &kept->start, &kept->end);
         // For the plugin, the blanks at the end of a motion are outside.
         if (window->vim->options.surround_vim && !region->is_visual) {
-            const bk_vim_text text = bk_vim_copy(window, kept->start, kept->end);
-            uint32_t size = text.size;
-            while (size > 0 && bk_vim_is_blank_at(text, size - 1U)) size -= 1;
-            kept->end = kept->start + size;
+            while (kept->end > kept->start && surround_is_blank(window, kept->end - 1U)) {
+                kept->end -= 1U;
+            }
         }
     } else {
         kept->start = bk_vim_line_start(window, first);
@@ -100,10 +107,10 @@ bool bk_vim_surround_lines(bk_vim_window *window) {
     const uint32_t count = bk_vim_count(window);
     BK_ASSERT(count > 0);
     const uint32_t last = count - 1U < rows_after ? row + count - 1U : row + rows_after;
-    const bk_vim_text line = bk_vim_line(window, last);
+    bk_vim_near line = bk_vim_near_open(window, last);
     uint32_t size = line.size;
     if (window->vim->options.surround_vim) {
-        while (size > 0 && bk_vim_is_blank_at(line, size - 1U)) size -= 1;
+        while (size > 0 && bk_vim_near_is_blank(&line, size - 1U)) size -= 1;
     }
     const uint32_t start = bk_vim_line_start(window, row) + bk_vim_first_letter(window, row);
     const uint32_t end = bk_vim_line_start(window, last) + size;
@@ -169,6 +176,7 @@ static bool surround_find_quotes(
     const bk_vim_text line = bk_vim_line(window, at.row);
     const uint32_t start = bk_vim_line_start(window, at.row);
     uint32_t first = BK_VIM_NOWHERE;
+    if (line.is_cut) return false;
     BK_ASSERT(at.column <= line.size);
     for (uint32_t index = 0; index < line.size; index += 1) {
         if (line.bytes[index] == '\\') {

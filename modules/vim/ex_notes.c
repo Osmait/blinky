@@ -96,7 +96,7 @@ static bool ex_notes_marks(bk_vim_window *window, bk_vim_text argument) {
         bk_vim_build_fill(&build, ' ', 1);
         ex_notes_number(&build, at.column, 4);
         bk_vim_build_fill(&build, ' ', 1);
-        bk_vim_build_add(&build, bk_vim_line(window, at.row));
+        bk_vim_build_add(&build, bk_vim_line_head(window, at.row));
     }
     bk_vim_say(window, BK_VIM_SAYS, bk_vim_build_text(&build));
     BK_ASSERT(window->message_level == BK_VIM_SAYS);

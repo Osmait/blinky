@@ -7,8 +7,8 @@
 #include "vim/jumps.h"
 #include "vim/key.h"
 #include "vim/lines.h"
+#include "vim/near.h"
 #include "vim/operators.h"
-#include "vim/scratch.h"
 #include "vim/screen.h"
 #include "vim/search.h"
 #include "vim/structs.h"
@@ -110,16 +110,16 @@ static bool targets_left(bk_vim_window *window, const bk_vim_move *move, bk_vim_
     const bool wraps = (window->vim->options.wraps & wrap) != 0;
     const bool deletes = move->op == BK_VIM_OP_DELETE || move->op == BK_VIM_OP_CHANGE;
     bool has_moved = false;
-    bk_vim_text line = bk_vim_line(window, place->row);
+    uint32_t size = bk_vim_line_size(window, place->row);
     for (uint32_t left = move->count == 0 ? 1U : move->count; left > 0; left -= 1) {
         if (place->column > 0) {
-            place->column = bk_vim_step_before(line, place->column);
+            place->column = bk_vim_letter_before(window, *place);
         } else if (wraps && place->row > 0) {
             place->row -= 1;
-            line = bk_vim_line(window, place->row);
+            size = bk_vim_line_size(window, place->row);
             place->column = bk_vim_row_column(window, place->row, BK_VIM_COLUMN_MAX);
-            if (deletes && line.size > 0) { // The line break is also deleted.
-                place->column = line.size;
+            if (deletes && size > 0) { // The line break is also deleted.
+                place->column = size;
                 target->is_exact = true;
             }
         } else {
@@ -127,7 +127,7 @@ static bool targets_left(bk_vim_window *window, const bk_vim_move *move, bk_vim_
         }
         has_moved = true;
     }
-    BK_ASSERT(place->column <= line.size);
+    BK_ASSERT(place->column <= size);
     if (has_moved) return true;
     // An operator does its work anyway, with nothing.
     if (move->op != BK_VIM_OP_NONE) bk_vim_ring(window);
@@ -143,31 +143,30 @@ static bool targets_right(bk_vim_window *window, const bk_vim_move *move, bk_vim
     const bool is_visual = bk_vim_is_visual(window->mode);
     const bool has_op = move->op != BK_VIM_OP_NONE;
     const uint32_t count = move->count == 0 ? 1U : move->count;
-    bk_vim_text line = bk_vim_line(window, place->row);
+    uint32_t size = bk_vim_line_size(window, place->row);
     BK_ASSERT(target->reach == BK_VIM_EXCLUSIVE);
     for (uint32_t left = count; left > 0; left -= 1) {
-        const uint32_t next = place->column < line.size ? bk_vim_step_after(line, place->column)
-                                                        : line.size;
-        if (is_visual ? place->column < line.size : next < line.size) {
+        const uint32_t next = place->column < size ? bk_vim_letter_after(window, *place) : size;
+        if (is_visual ? place->column < size : next < size) {
             place->column = next;
             target->reach = BK_VIM_EXCLUSIVE;
             continue;
         }
         if (wraps && place->row < bk_vim_row_last(window)) {
-            if (has_op && target->reach != BK_VIM_INCLUSIVE && line.size > 0) {
+            if (has_op && target->reach != BK_VIM_INCLUSIVE && size > 0) {
                 target->reach = BK_VIM_INCLUSIVE;
                 continue;
             }
             *place = (bk_vim_place){.row = place->row + 1U};
-            line = bk_vim_line(window, place->row);
+            size = bk_vim_line_size(window, place->row);
             target->reach = BK_VIM_EXCLUSIVE;
             continue;
         }
         if (!has_op && left == count) return false;
-        if (has_op && line.size > 0) target->reach = BK_VIM_INCLUSIVE;
+        if (has_op && size > 0) target->reach = BK_VIM_INCLUSIVE;
         break;
     }
-    BK_ASSERT(place->column <= line.size);
+    BK_ASSERT(place->column <= size);
     return true;
 }
 
@@ -200,10 +199,10 @@ static bool targets_word(bk_vim_window *window, const bk_vim_move *move, bk_vim_
                   move->motion == BK_VIM_MOTION_BIG_WORD_END;
     const bool has_op = move->op != BK_VIM_OP_NONE;
     const uint32_t count = move->count == 0 ? 1U : move->count;
-    bk_vim_text line = bk_vim_line(window, from.row);
     bool stops = false;
-    if (!to_end && move->op == BK_VIM_OP_CHANGE && from.column < line.size &&
-        !bk_vim_is_blank_at(line, from.column)) {
+    const uint32_t here = bk_vim_letter_at(window, from);
+    if (!to_end && move->op == BK_VIM_OP_CHANGE && here != BK_VIM_NOWHERE && here != ' ' &&
+        here != '\t') {
         to_end = true;
         stops = true;
     }
@@ -218,12 +217,12 @@ static bool targets_word(bk_vim_window *window, const bk_vim_move *move, bk_vim_
     }
     if (!bk_vim_place_is_before(from, walk.at)) return true;
     // After going forward, never on the end of a line.
-    line = bk_vim_line(window, walk.at.row);
-    if (walk.at.column > 0 && walk.at.column >= line.size && !bk_vim_is_visual(window->mode)) {
-        target->place.column = bk_vim_step_before(line, line.size);
+    const uint32_t size = bk_vim_line_size(window, walk.at.row);
+    if (walk.at.column > 0 && walk.at.column >= size && !bk_vim_is_visual(window->mode)) {
+        target->place.column = bk_vim_last_column(window, walk.at.row);
         if (has_op) target->reach = BK_VIM_INCLUSIVE;
     }
-    BK_ASSERT(target->place.column <= line.size);
+    BK_ASSERT(target->place.column <= size);
     BK_ASSERT(count > 0);
     return true;
 }
@@ -253,11 +252,11 @@ static bool targets_word_back(
     }
     target->place = walk.at;
     target->reach = BK_VIM_INCLUSIVE;
-    const bk_vim_text line = bk_vim_line(window, walk.at.row);
-    if (walk.at.column >= line.size && line.size > 0 && !bk_vim_is_visual(window->mode)) {
-        target->place.column = bk_vim_step_before(line, line.size);
+    const uint32_t size = bk_vim_line_size(window, walk.at.row);
+    if (walk.at.column >= size && size > 0 && !bk_vim_is_visual(window->mode)) {
+        target->place.column = bk_vim_last_column(window, walk.at.row);
     }
-    BK_ASSERT(target->place.column <= line.size);
+    BK_ASSERT(target->place.column <= size);
     return true;
 }
 
@@ -284,11 +283,10 @@ static bool targets_line(bk_vim_window *window, const bk_vim_move *move, bk_vim_
         target->wants = BK_VIM_WANTS_END;
     } else if (move->motion == BK_VIM_MOTION_LAST_LETTER) {
         if (is_last) return false;
-        const bk_vim_text line = bk_vim_line(window, down);
+        bk_vim_near line = bk_vim_near_open(window, down);
         uint32_t end = line.size;
-        while (end > 0 && bk_vim_is_blank_at(line, end - 1U)) end -= 1;
-        *place = (bk_vim_place){
-            .row = down, .column = end == 0 ? 0U : bk_vim_step_before(line, end)};
+        while (end > 0 && bk_vim_near_is_blank(&line, end - 1U)) end -= 1;
+        *place = (bk_vim_place){.row = down, .column = bk_vim_near_before(&line, end)};
         target->reach = BK_VIM_INCLUSIVE;
         target->wants = BK_VIM_WANTS_END_ONCE;
     } else {

@@ -5,6 +5,7 @@
 #include "vim/edits.h"
 #include "vim/insert.h"
 #include "vim/lines.h"
+#include "vim/near.h"
 #include "vim/scratch.h"
 #include "vim/structs.h"
 
@@ -16,10 +17,10 @@
 /// A tab that the column cuts is spaces from now on. False if the row stays out.
 static bool block_prepare(
     const bk_vim_window *window, bk_vim_edits *edits, uint32_t row, uint32_t column, bool fills) {
-    const bk_vim_text line = bk_vim_line(window, row);
+    bk_vim_near line = bk_vim_near_open(window, row);
     const uint32_t tab_size = bk_vim_tab_size(window);
-    const uint32_t start = bk_vim_line_start(window, row);
-    const uint32_t columns = bk_vim_columns_of(line, tab_size);
+    const uint32_t start = line.start;
+    const uint32_t columns = bk_vim_near_columns(&line, line.size, tab_size);
     bk_vim_build build = bk_vim_build_open(edits->scratch);
     BK_ASSERT(tab_size > 0);
     if (column == BK_VIM_COLUMN_MAX) return true;
@@ -29,12 +30,12 @@ static bool block_prepare(
         bk_vim_edits_add(edits, start + line.size, start + line.size, bk_vim_build_text(&build));
         return true;
     }
-    const uint32_t at = bk_vim_byte_at_column(line, column, tab_size, true);
+    const uint32_t at = bk_vim_near_at_column(&line, column, tab_size, true);
     BK_ASSERT(at <= line.size);
-    if (at == line.size || line.bytes[at] != '\t') return true;
-    const uint32_t before = bk_vim_columns_before(line, at, tab_size);
+    if (at == line.size || bk_vim_near_byte(&line, at) != '\t') return true;
+    const uint32_t before = bk_vim_near_columns(&line, at, tab_size);
     if (before >= column) return true;
-    bk_vim_build_fill(&build, ' ', bk_vim_letter_columns(line, at, at + 1U, before, tab_size));
+    bk_vim_build_fill(&build, ' ', bk_vim_near_width(&line, at, before, tab_size));
     bk_vim_edits_add(edits, start + at, start + at + 1U, bk_vim_build_text(&build));
     return true;
 }
@@ -74,7 +75,9 @@ bool bk_vim_insert_block(
             places[taken.count] = row;
             taken.count += 1;
         }
-        if (edits.count == edits_before && !vim->scratch.is_full) vim->scratch.used = used;
+        if (edits.count == edits_before && !vim->scratch.is_full) {
+            bk_vim_scratch_return(&vim->scratch, used);
+        }
     }
     if (taken.count == 0) return false;
     window->change_next_cursor = block_place(window, first, column);

@@ -127,9 +127,11 @@ bk_vim_text bk_vim_surround_wrap(bk_vim_window *window, bk_vim_text text, const 
         .text = text,
         .after = {.bytes = has_spaces ? closes : closes + 1, .size = has_spaces ? 2 : 1}};
     const uint32_t row = bk_vim_place_of(window, window->cursor).row;
-    const bk_vim_text source = is_lines ? text : bk_vim_line(window, row);
-    const bk_vim_text indent = bk_vim_text_keep(
-        &window->vim->scratch, bk_vim_text_part(source, 0, bk_vim_blanks(source)));
+    const uint32_t start = bk_vim_line_start(window, row);
+    const bk_vim_text indent = is_lines ? bk_vim_text_keep(&window->vim->scratch,
+                                              bk_vim_text_part(text, 0, bk_vim_blanks(text)))
+                                        : bk_vim_copy(window, start,
+                                              start + bk_vim_first_letter(window, row));
     if (is_lines || is_special) again_wrap_lines(window, &wrap, indent, is_special);
     uint32_t after_break = 0;
     if (is_lines) {
@@ -248,8 +250,7 @@ static void again_step_back(bk_vim_window *window) {
     const bk_vim_place at = bk_vim_place_of(window, window->cursor);
     BK_ASSERT(window->cursor <= bk_vim_size(window));
     if (at.column > 0) {
-        const bk_vim_text line = bk_vim_line(window, at.row);
-        window->cursor -= at.column - bk_vim_step_before(line, at.column);
+        window->cursor -= at.column - bk_vim_letter_before(window, at);
         return;
     }
     for (uint32_t row = at.row; row > 0; row -= 1) {
@@ -333,16 +334,16 @@ static bk_vim_text again_lone_line(bk_vim_text text, bk_vim_text old) {
 /// Whether the cursor and what was deleted are at the end of the line, so that the text goes after.
 static bool again_is_at_end(const bk_vim_window *window) {
     const bk_vim_place at = bk_vim_place_of(window, window->cursor);
-    const bk_vim_text line = bk_vim_line(window, at.row);
+    const uint32_t line_size = bk_vim_line_size(window, at.row);
     const uint32_t mark = bk_vim_mark_place(window, &window->buffer->specials[BK_VIM_MARK_END]);
     const uint32_t size = bk_vim_size(window);
     const uint32_t deleted = mark == BK_VIM_NOWHERE ? window->cursor : mark;
     const bk_vim_place end = bk_vim_place_of(window, deleted < size ? deleted : size);
-    BK_ASSERT(at.column <= line.size);
+    BK_ASSERT(at.column <= line_size);
     BK_ASSERT(deleted <= size);
-    if (end.column != line.size) return false;
-    return line.size == 0 ||
-           (at.column < line.size && bk_vim_step_after(line, at.column) == line.size);
+    if (end.column != line_size) return false;
+    return line_size == 0 ||
+           (at.column < line_size && bk_vim_letter_after(window, at) == line_size);
 }
 
 /// `.` does the last command of the plugin again, which is not the whole of it.
@@ -364,8 +365,9 @@ static bool again_put(bk_vim_window *window, bk_vim_text text, bool is_before) {
     const uint32_t start = bk_vim_mark_place(window, &window->buffer->specials[BK_VIM_MARK_START]);
     if (start != BK_VIM_NOWHERE) window->cursor = start;
     BK_ASSERT(window->cursor <= bk_vim_size(window));
-    const bk_vim_text line = bk_vim_line(window, bk_vim_place_of(window, window->cursor).row);
-    const bool is_blank = line.size > 0 && bk_vim_blanks(line) == line.size;
+    const uint32_t row = bk_vim_place_of(window, window->cursor).row;
+    const uint32_t size = bk_vim_line_size(window, row);
+    const bool is_blank = size > 0 && bk_vim_first_letter(window, row) == size;
     const uint32_t blanks = bk_vim_blanks(text);
     if (!is_blank || blanks == text.size || text.bytes[blanks] != '\n') return true;
     if (!bk_vim_operate_lines(window, BK_VIM_OP_CHANGE, 1)) return false;
@@ -384,6 +386,7 @@ static bool again_do(
     if (text.size == 0) return true;
     const uint32_t row = bk_vim_place_of(window, window->cursor).row;
     const bk_vim_text old = bk_vim_text_keep(&window->vim->scratch, bk_vim_line(window, row));
+    if (window->vim->scratch.is_full) return false;
     if (!again_take_around(window, letter, &text)) return false;
     const bk_vim_register_text removed = again_register(window);
     const uint32_t removed_size = bk_vim_text_find(removed.text, 0, '\n');

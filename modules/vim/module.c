@@ -15,6 +15,7 @@
 #include "vim/follow.h"
 #include "vim/jumps.h"
 #include "vim/options.h"
+#include "vim/scratch.h"
 #include "vim/structs.h"
 #include "vim/typeahead.h"
 
@@ -322,6 +323,7 @@ blk_result blk_vim_window_close(blk_vim *vim, uint32_t window_number) {
     }
     if (vim->block_window == window->id) vim->block_window = 0;
     bk_vim_jumps_clear(window);
+    bk_vim_scratch_forget(&vim->scratch);
     bk_vim_buffer *buffer = window->buffer;
     BK_ASSERT(buffer->windows > 0);
     buffer->windows -= 1;

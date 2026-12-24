@@ -140,7 +140,7 @@ static uint32_t follow_before(const bk_vim_window *window, uint32_t place) {
     BK_ASSERT(place <= bk_vim_size(window));
     if (place == 0) return 0;
     if (at.column == 0) return place - 1U;
-    return place - at.column + bk_vim_step_before(bk_vim_line(window, at.row), at.column);
+    return place - at.column + bk_vim_letter_before(window, at);
 }
 
 /// The cursor and the other end are on letters of the text.
@@ -239,11 +239,11 @@ void bk_vim_follow(bk_vim_window *window, bk_vim_told told) {
 /// The place after the letter of a place. At the end of a line, it is its line break.
 static uint32_t follow_after(const bk_vim_window *window, uint32_t place) {
     const bk_vim_place at = bk_vim_place_of(window, place);
-    const bk_vim_text line = bk_vim_line(window, at.row);
-    BK_ASSERT(at.column <= line.size);
+    const uint32_t size = bk_vim_line_size(window, at.row);
+    BK_ASSERT(at.column <= size);
     BK_ASSERT(at.column <= place);
-    if (at.column >= line.size) return bk_vim_line_next(window, at.row);
-    return place - at.column + bk_vim_step_after(line, at.column);
+    if (at.column >= size) return bk_vim_line_next(window, at.row);
+    return place - at.column + bk_vim_letter_after(window, at);
 }
 
 /// The rows of a block, with the one of the cursor first. False if there are too many.

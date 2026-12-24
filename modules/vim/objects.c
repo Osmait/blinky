@@ -95,7 +95,7 @@ bool bk_vim_object_extend(bk_vim_window *window, uint32_t letter, bool is_around
 
 static uint32_t objects_kind(const bk_vim_object *object, bool is_big) {
     BK_ASSERT(object->window != NULL);
-    const bk_vim_walk walk = bk_vim_walk_open(object->window, object->cursor, is_big);
+    bk_vim_walk walk = bk_vim_walk_open(object->window, object->cursor, is_big);
     BK_ASSERT(walk.at.row == object->cursor.row);
     return bk_vim_walk_kind(&walk);
 }
@@ -120,9 +120,8 @@ static void objects_back_in_line(bk_vim_object *object, bool is_big) {
 static bool objects_one_left(bk_vim_object *object) {
     BK_ASSERT(object->window != NULL);
     if (object->cursor.column == 0) return false;
-    const bk_vim_text line = bk_vim_line(object->window, object->cursor.row);
-    object->cursor.column = bk_vim_step_before(line, object->cursor.column);
-    BK_ASSERT(object->cursor.column < line.size);
+    object->cursor.column = bk_vim_letter_before(object->window, object->cursor);
+    BK_ASSERT(object->cursor.column < bk_vim_line_size(object->window, object->cursor.row));
     return true;
 }
 

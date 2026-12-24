@@ -70,14 +70,22 @@ bool bk_vim_insert_open_rows(bk_vim_window *window, bk_vim_insert_kind kind, uin
     return true;
 }
 
-/// A line break with the indentation of a line, where one ends.
-static bool insert_new_line(bk_vim_window *window, uint32_t at, bk_vim_text line) {
+static bk_vim_text insert_whole_indent(const bk_vim_window *window, uint32_t row) {
+    BK_ASSERT(row <= bk_vim_row_last(window));
+    BK_ASSERT(window->buffer->options.indents);
+    return bk_vim_insert_indent(
+        window, (bk_vim_place){.row = row, .column = bk_vim_line_size(window, row)});
+}
+
+/// A line break with the indentation of a line, where it ends.
+static bool insert_new_line(bk_vim_window *window, uint32_t row) {
+    const uint32_t at = bk_vim_line_end(window, row);
     BK_ASSERT(window->change_depth > 0);
     BK_ASSERT(at <= bk_vim_size(window));
     bk_vim_build build = bk_vim_build_open(&window->vim->scratch);
     bk_vim_build_letter(&build, '\n');
     if (window->buffer->options.indents) {
-        bk_vim_build_add(&build, bk_vim_insert_indent(window, line, line.size));
+        bk_vim_build_add(&build, insert_whole_indent(window, row));
     }
     const bk_vim_text text = bk_vim_build_text(&build);
     if (!bk_vim_change(window, at, at, text)) return false;
@@ -87,16 +95,15 @@ static bool insert_new_line(bk_vim_window *window, uint32_t at, bk_vim_text line
 
 bool bk_vim_insert_open_line(bk_vim_window *window, bool is_below, uint32_t count) {
     const uint32_t row = bk_vim_place_of(window, window->cursor).row;
-    const bk_vim_text line = bk_vim_line(window, row);
     BK_ASSERT(count > 0);
     if (is_below) {
-        if (!insert_new_line(window, bk_vim_line_end(window, row), line)) return false;
+        if (!insert_new_line(window, row)) return false;
     } else {
         // Before the line, so that the first row that changes is its own: undo goes there.
         const uint32_t start = bk_vim_line_start(window, row);
         bk_vim_build build = bk_vim_build_open(&window->vim->scratch);
         if (window->buffer->options.indents) {
-            bk_vim_build_add(&build, bk_vim_insert_indent(window, line, line.size));
+            bk_vim_build_add(&build, insert_whole_indent(window, row));
         }
         const uint32_t size = build.size;
         bk_vim_build_letter(&build, '\n');
@@ -120,9 +127,8 @@ static bool insert_repeat_step(bk_vim_window *window, bk_vim_frame *frame) {
     BK_ASSERT(frame->line_at <= frame->keys_count);
     if (opens && !frame->has_started) {
         const uint32_t row = bk_vim_place_of(window, window->cursor).row;
-        const bk_vim_text line = bk_vim_line(window, row);
         frame->has_started = true;
-        if (!insert_new_line(window, bk_vim_line_end(window, row), line)) return false;
+        if (!insert_new_line(window, row)) return false;
         const bool has_indent = bk_vim_place_of(window, window->cursor).column > 0;
         insert->indent_row = has_indent ? row + 1U : BK_VIM_NOWHERE;
         return true;
@@ -173,7 +179,7 @@ static bool insert_repeat(bk_vim_window *window) {
     while (is_good && frame.lines_count > 0) {
         const uint32_t used = window->vim->scratch.used;
         is_good = insert_repeat_step(window, &frame);
-        window->vim->scratch.used = used; // What the key built is of nobody now.
+        bk_vim_scratch_return(&window->vim->scratch, used); // What the key built is of nobody now.
     }
     window->insert.is_repeating = false;
     BK_ASSERT(window->insert.count == 1);
@@ -186,10 +192,10 @@ static void insert_drop_indent(bk_vim_window *window) {
     BK_ASSERT(window->change_depth > 0);
     window->insert.indent_row = BK_VIM_NOWHERE;
     if (row == BK_VIM_NOWHERE || row != bk_vim_place_of(window, window->cursor).row) return;
-    const bk_vim_text line = bk_vim_line(window, row);
-    if (line.size == 0 || bk_vim_blanks(line) != line.size) return;
+    const uint32_t size = bk_vim_line_size(window, row);
+    if (size == 0 || bk_vim_first_letter(window, row) != size) return;
     const uint32_t start = bk_vim_line_start(window, row);
-    if (bk_vim_change(window, start, start + line.size, (bk_vim_text){0})) window->cursor = start;
+    if (bk_vim_change(window, start, start + size, (bk_vim_text){0})) window->cursor = start;
     BK_ASSERT(window->cursor >= start);
 }
 
@@ -222,9 +228,9 @@ static bool insert_end(bk_vim_window *window, bool is_one_command) {
         window->cursor = bk_vim_byte_on_letter(window, at);
     } else {
         bk_vim_place at = bk_vim_place_of(window, window->cursor);
-        const bk_vim_text line = bk_vim_line(window, at.row);
-        if (at.column > 0 && (!is_one_command || at.column >= line.size)) {
-            at.column = bk_vim_step_before(line, at.column);
+        const uint32_t size = bk_vim_line_size(window, at.row);
+        if (at.column > 0 && (!is_one_command || at.column >= size)) {
+            at.column = bk_vim_letter_before(window, at);
         }
         window->cursor = bk_vim_byte_on_letter(window, at);
     }
@@ -291,14 +297,14 @@ static bool insert_one_command(bk_vim_window *window) {
 static void insert_go_after(bk_vim_window *window) {
     const bk_vim_insert *insert = &window->insert;
     const bk_vim_place at = bk_vim_place_of(window, window->cursor);
-    const bk_vim_text line = bk_vim_line(window, at.row);
-    BK_ASSERT(at.column <= line.size);
-    const uint32_t column = bk_vim_columns_before(line, at.column, bk_vim_tab_size(window));
+    const uint32_t size = bk_vim_line_size(window, at.row);
+    BK_ASSERT(at.column <= size);
+    const uint32_t column = bk_vim_columns_at(window, at);
     const uint32_t want = bk_vim_want(window);
     const bool was_there = insert->one_command_at_end && at.row == insert->one_command_row;
-    if ((!was_there && want <= column) || at.column >= line.size) return;
-    if (bk_vim_step_after(line, at.column) != line.size) return;
-    window->cursor += line.size - at.column;
+    if ((!was_there && want <= column) || at.column >= size) return;
+    if (bk_vim_letter_after(window, at) != size) return;
+    window->cursor += size - at.column;
     BK_ASSERT(window->cursor <= bk_vim_size(window));
 }
 
@@ -362,13 +368,13 @@ static bool insert_move_word(bk_vim_window *window, bk_vim_place *at, bool is_le
 
 /// Left and right, one letter. `'whichwrap'` says if they go to another line.
 static bool insert_move_letter(bk_vim_window *window, bk_vim_place *at, bool is_left) {
-    const bk_vim_text line = bk_vim_line(window, at->row);
+    const uint32_t size = bk_vim_line_size(window, at->row);
     const uint32_t wraps = window->vim->options.wraps;
-    BK_ASSERT(at->column <= line.size);
+    BK_ASSERT(at->column <= size);
     if (is_left && at->column > 0) {
-        at->column = bk_vim_step_before(line, at->column);
-    } else if (!is_left && at->column < line.size) {
-        at->column = bk_vim_step_after(line, at->column);
+        at->column = bk_vim_letter_before(window, *at);
+    } else if (!is_left && at->column < size) {
+        at->column = bk_vim_letter_after(window, *at);
     } else if (is_left && (wraps & BK_VIM_WRAP_INSERT_LEFT) != 0 && at->row > 0) {
         at->row -= 1;
         at->column = bk_vim_line_size(window, at->row);

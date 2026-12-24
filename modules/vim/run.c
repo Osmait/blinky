@@ -38,7 +38,7 @@ void bk_vim_run_start(bk_vim_window *window, uint64_t time_ms) {
     struct blk_vim *vim = window->vim;
     BK_ASSERT(window->buffer != NULL);
     vim->time_ms = time_ms;
-    vim->scratch.used = run_scratch_kept(vim);
+    bk_vim_scratch_return(&vim->scratch, run_scratch_kept(vim));
     vim->scratch.is_full = false;
     vim->keys_done = 0;
     // While it is asked for, it is still what lacks.
@@ -53,7 +53,7 @@ blk_result bk_vim_run_end(bk_vim_window *window) {
     const bool was_full = vim->scratch.is_full;
     BK_ASSERT(window->buffer != NULL);
     vim->scratch.is_full = false;
-    vim->scratch.used = run_scratch_kept(vim);
+    bk_vim_scratch_return(&vim->scratch, run_scratch_kept(vim));
     if (was_full) bk_vim_room_explain(window);
     bk_vim_show(window);
     // Vim does it after a command and again when it paints, and the second time may still move it.
@@ -62,7 +62,7 @@ blk_result bk_vim_run_end(bk_vim_window *window) {
     bk_vim_tell(window);
     const bool is_full = was_full || vim->scratch.is_full;
     vim->scratch.is_full = false;
-    vim->scratch.used = run_scratch_kept(vim);
+    bk_vim_scratch_return(&vim->scratch, run_scratch_kept(vim));
     BK_ASSERT(vim->scratch.used <= vim->scratch.size);
     return is_full ? BLK_LIMIT_REACHED : BLK_OK;
 }
@@ -236,7 +236,7 @@ static bool run_asks(const struct blk_vim *vim, const bk_vim_window *window) {
 /// The document has no room, and all is as it was before the unit.
 static void run_waits(struct blk_vim *vim) {
     BK_ASSERT(vim->blocked.number != 0 || vim->scratch.is_full);
-    vim->scratch.used = run_scratch_kept(vim);
+    bk_vim_scratch_return(&vim->scratch, run_scratch_kept(vim));
     BK_ASSERT(vim->scratch.used <= vim->scratch.size);
 }
 
@@ -268,7 +268,7 @@ static void run_key(bk_vim_window *window) {
                              window->pending.op == BK_VIM_OP_NONE;
     if (window->mode != BK_VIM_COMMAND_LINE && is_complete) bk_vim_screen_follow(window);
     if (vim->scratch.is_full) return;
-    vim->scratch.used = run_scratch_kept(vim);
+    bk_vim_scratch_return(&vim->scratch, run_scratch_kept(vim));
     BK_ASSERT(vim->scratch.used <= vim->scratch.size);
 }
 
@@ -300,7 +300,7 @@ static bool run_frame(struct blk_vim *vim) {
     if (vim->typeahead.count > frame->keys_below) return false;
     bk_vim_window *window = &vim->windows[frame->window - 1U];
     if (run_asks(vim, window)) return false;
-    vim->scratch.used = frame->scratch_used;
+    bk_vim_scratch_return(&vim->scratch, frame->scratch_used);
     bk_vim_room_open(window, NULL);
     const bk_vim_progress step = bk_vim_ex_step(vim, frame);
     // One that ended put no other over it.

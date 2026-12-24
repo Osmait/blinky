@@ -230,6 +230,7 @@ bool bk_vim_add(bk_vim_window *window, int64_t amount) {
     const bk_vim_place at = bk_vim_place_of(window, window->cursor);
     const bk_vim_text line = bk_vim_line(window, at.row);
     numbers_number number = {0};
+    if (line.is_cut) return false;
     BK_ASSERT(at.column <= line.size);
     if (!numbers_find(window, line, at.column, false, &number)) return false;
     const bk_vim_text text = numbers_change(window, line, &number, amount);
@@ -249,26 +250,25 @@ bool bk_vim_add(bk_vim_window *window, int64_t amount) {
 /// The letters of a row that are in a region.
 static void numbers_part(const bk_vim_window *window, const bk_vim_region *region, uint32_t row,
     uint32_t *from, uint32_t *to) {
-    const bk_vim_text line = bk_vim_line(window, row);
+    const uint32_t size = bk_vim_line_size(window, row);
     BK_ASSERT(row >= region->start.row);
     BK_ASSERT(row <= region->end.row);
     *from = 0;
-    *to = line.size;
+    *to = size;
     if (region->kind == BK_VIM_CHARS) {
         if (row == region->start.row) *from = region->start.column;
         if (row == region->end.row) {
-            *to = region->is_inclusive ? bk_vim_step_after(line, region->end.column)
+            *to = region->is_inclusive ? bk_vim_letter_after(window, region->end)
                                        : region->end.column;
         }
     } else if (region->kind == BK_VIM_BLOCK) {
-        const uint32_t tab_size = bk_vim_tab_size(window);
-        *from = bk_vim_byte_at_column(line, region->left, tab_size, true);
+        *from = bk_vim_column_byte(window, row, region->left, true);
         if (region->right != BK_VIM_COLUMN_MAX) {
-            *to = bk_vim_byte_at_column(line, region->right, tab_size, true);
-            *to = bk_vim_step_after(line, *to);
+            *to = bk_vim_column_byte(window, row, region->right, true);
+            *to = bk_vim_letter_after(window, (bk_vim_place){.row = row, .column = *to});
         }
     }
-    BK_ASSERT(*to <= line.size);
+    BK_ASSERT(*to <= size);
 }
 
 bool bk_vim_add_region(
@@ -280,7 +280,9 @@ bool bk_vim_add_region(
         uint32_t from = 0;
         uint32_t to = 0;
         numbers_part(window, region, row, &from, &to);
-        const bk_vim_text line = bk_vim_text_part(bk_vim_line(window, row), 0, to);
+        const bk_vim_text whole = bk_vim_line(window, row);
+        if (whole.is_cut) return false;
+        const bk_vim_text line = bk_vim_text_part(whole, 0, to);
         numbers_number number = {0};
         if (from >= to || !numbers_find(window, line, from, true, &number)) continue;
         const bk_vim_text text = numbers_change(window, line, &number, amount * step);

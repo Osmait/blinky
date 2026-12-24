@@ -51,6 +51,48 @@ void *bk_vim_scratch_grow(
     return moved;
 }
 
+void bk_vim_scratch_return(bk_vim_scratch *scratch, uint32_t used) {
+    BK_ASSERT(used <= scratch->used);
+    BK_ASSERT(scratch->used <= scratch->size);
+    scratch->used = used;
+    for (uint32_t index = 0; index < BK_VIM_COPIES; index += 1) {
+        bk_vim_copied *copy = &scratch->copies[index];
+        if (copy->document != NULL && copy->at + copy->size > used) *copy = (bk_vim_copied){0};
+    }
+}
+
+void bk_vim_scratch_forget(bk_vim_scratch *scratch) {
+    BK_ASSERT(scratch->bytes != NULL);
+    BK_ASSERT(scratch->copy_next < BK_VIM_COPIES);
+    for (uint32_t index = 0; index < BK_VIM_COPIES; index += 1) {
+        scratch->copies[index] = (bk_vim_copied){0};
+    }
+}
+
+const uint8_t *bk_vim_scratch_copy(const bk_vim_scratch *scratch, const bk_vim_copied *wanted) {
+    BK_ASSERT(wanted->document != NULL);
+    BK_ASSERT(wanted->size > 0);
+    for (uint32_t index = 0; index < BK_VIM_COPIES; index += 1) {
+        const bk_vim_copied *copy = &scratch->copies[index];
+        if (copy->document != wanted->document || copy->version != wanted->version) continue;
+        if (copy->start != wanted->start || copy->size != wanted->size) continue;
+        BK_ASSERT(copy->at + copy->size <= scratch->used);
+        return scratch->bytes + copy->at;
+    }
+    return NULL;
+}
+
+void bk_vim_scratch_copied(
+    bk_vim_scratch *scratch, const bk_vim_copied *copied, const uint8_t *bytes) {
+    BK_ASSERT(bytes >= scratch->bytes);
+    BK_ASSERT(scratch->copy_next < BK_VIM_COPIES);
+    bk_vim_copied *copy = &scratch->copies[scratch->copy_next];
+    *copy = *copied;
+    copy->at = (uint32_t)(bytes - scratch->bytes);
+    BK_ASSERT(copy->at + copy->size <= scratch->used);
+    scratch->copy_next = (scratch->copy_next + 1U) % BK_VIM_COPIES;
+}
+
 bk_vim_build bk_vim_build_open(bk_vim_scratch *scratch) {
     BK_ASSERT(scratch != NULL);
     BK_ASSERT(scratch->bytes != NULL);

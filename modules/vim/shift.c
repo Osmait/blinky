@@ -12,6 +12,7 @@
 #include "vim/kept.h"
 #include "vim/letters.h"
 #include "vim/lines.h"
+#include "vim/near.h"
 #include "vim/scratch.h"
 #include "vim/structs.h"
 
@@ -69,6 +70,16 @@ static uint32_t shift_columns(
     return moved > UINT16_MAX ? UINT16_MAX : (uint32_t)moved;
 }
 
+/// Whether a line starts with a text, which is as long as its blanks.
+static bool shift_is_there(bk_vim_near *line, uint32_t blanks, bk_vim_text text) {
+    BK_ASSERT(blanks <= line->size);
+    if (text.size != blanks) return false;
+    uint32_t same = 0;
+    while (same < blanks && bk_vim_near_byte(line, same) == text.bytes[same]) same += 1;
+    BK_ASSERT(same <= blanks);
+    return same == blanks;
+}
+
 bool bk_vim_shift(
     bk_vim_window *window, uint32_t first, uint32_t last, bool is_left, uint32_t amount) {
     BK_ASSERT(first <= last);
@@ -76,23 +87,21 @@ bool bk_vim_shift(
     window->change_mark = bk_vim_line_start(window, first);
     bk_vim_edits edits = bk_vim_edits_open(window);
     for (uint32_t row = first; row <= last; row += 1) {
-        const bk_vim_text line = bk_vim_line(window, row);
+        bk_vim_near line = bk_vim_near_open(window, row);
         if (line.size == 0) continue;
-        const uint32_t columns = bk_vim_indent_columns(line, bk_vim_tab_size(window));
+        const uint32_t columns = bk_vim_indent_in(window, row);
         bk_vim_build indent = bk_vim_build_open(&window->vim->scratch);
         bk_vim_indent_write(window, &indent, shift_columns(window, columns, is_left, amount));
-        const uint32_t blanks = bk_vim_blanks(line);
+        const uint32_t blanks = bk_vim_near_blanks(&line);
         const bk_vim_text text = bk_vim_build_text(&indent);
-        if (bk_vim_text_is(text, bk_vim_text_part(line, 0, blanks))) continue;
-        const uint32_t start = bk_vim_line_start(window, row);
-        bk_vim_edits_add(&edits, start, start + blanks, text);
+        if (shift_is_there(&line, blanks, text)) continue;
+        bk_vim_edits_add(&edits, line.start, line.start + blanks, text);
     }
     if (edits.count == 0) {
         // Vim saves the lines before it knows that nothing moves: there is a step of undo.
-        const bk_vim_text line = bk_vim_line(window, first);
-        const bk_vim_text letter = bk_vim_text_keep(
-            &window->vim->scratch, bk_vim_text_part(line, 0, bk_vim_step_after(line, 0)));
         const uint32_t start = bk_vim_line_start(window, first);
+        const uint32_t end = start + bk_vim_letter_after(window, (bk_vim_place){.row = first});
+        const bk_vim_text letter = bk_vim_copy(window, start, end);
         if (letter.size > 0) bk_vim_edits_add(&edits, start, start + letter.size, letter);
     }
     return bk_vim_edits_apply(window, &edits);
@@ -126,15 +135,15 @@ bool bk_vim_shift_block(
 bool bk_vim_tilde(bk_vim_window *window, uint32_t count) {
     BK_ASSERT(count > 0);
     const bk_vim_place at = bk_vim_place_of(window, window->cursor);
-    const bk_vim_text line = bk_vim_line(window, at.row);
+    bk_vim_near line = bk_vim_near_open(window, at.row);
     if (line.size == 0) return false;
     uint32_t end = at.column;
     for (uint32_t left = count; left > 0 && end < line.size; left -= 1) {
-        end = bk_vim_step_after(line, end);
+        end = bk_vim_near_after(&line, end);
     }
     bk_vim_build build = bk_vim_build_open(&window->vim->scratch);
     for (uint32_t next = at.column; next < end;) {
-        const uint32_t point = bk_vim_letter_in(line, next);
+        const uint32_t point = bk_vim_near_letter(&line, next);
         bk_vim_build_letter(&build, bk_vim_other_case(point));
         next += bk_utf8_point_bytes(point);
     }
@@ -155,13 +164,13 @@ bool bk_vim_tilde(bk_vim_window *window, uint32_t count) {
 }
 
 /// `r` with Enter: the letters become one line break, with the indentation of `'autoindent'`.
-static bool shift_replace_with_line(
-    bk_vim_window *window, bk_vim_place at, uint32_t end, bk_vim_text line) {
+static bool shift_replace_with_line(bk_vim_window *window, bk_vim_place at, uint32_t end) {
+    bk_vim_near line = bk_vim_near_open(window, at.row);
     const bool indents = window->buffer->options.indents;
     bk_vim_text indent = {0};
-    if (indents) indent = bk_vim_insert_indent(window, line, at.column);
+    if (indents) indent = bk_vim_insert_indent(window, at);
     uint32_t after = end;
-    while (indents && bk_vim_is_blank_at(line, after)) after += 1;
+    while (indents && bk_vim_near_is_blank(&line, after)) after += 1;
     // An indentation with nothing after it goes away with the insert.
     if (after >= line.size) indent = (bk_vim_text){0};
     BK_ASSERT(at.column <= after);
@@ -194,17 +203,17 @@ static bool shift_keep_letter(bk_vim_window *window, uint32_t letter) {
 bool bk_vim_replace_letters(bk_vim_window *window, uint32_t letter, uint32_t count) {
     BK_ASSERT(count > 0);
     const bk_vim_place at = bk_vim_place_of(window, window->cursor);
-    const bk_vim_text line = bk_vim_line(window, at.row);
+    bk_vim_near line = bk_vim_near_open(window, at.row);
     uint32_t end = at.column;
     for (uint32_t left = count; left > 0; left -= 1) {
         if (end >= line.size) return false;
-        end = bk_vim_step_after(line, end);
+        end = bk_vim_near_after(&line, end);
     }
     if (!shift_keep_letter(window, letter)) return false;
     bk_vim_change_begin(window);
     bool is_done = false;
     if (letter == '\n') {
-        is_done = shift_replace_with_line(window, at, end, line);
+        is_done = shift_replace_with_line(window, at, end);
     } else {
         bk_vim_build build = bk_vim_build_open(&window->vim->scratch);
         for (uint32_t index = 0; index < count; index += 1) bk_vim_build_letter(&build, letter);
@@ -228,16 +237,16 @@ static void shift_fill(
     BK_ASSERT(region->kind != BK_VIM_BLOCK);
     const bool is_chars = region->kind == BK_VIM_CHARS;
     for (uint32_t row = region->start.row; row <= region->end.row; row += 1) {
-        const bk_vim_text line = bk_vim_line(window, row);
+        bk_vim_near line = bk_vim_near_open(window, row);
         const uint32_t from = is_chars && row == region->start.row ? region->start.column : 0;
         uint32_t to = line.size;
         if (is_chars && row == region->end.row) {
-            to = region->is_inclusive ? bk_vim_step_after(line, region->end.column)
+            to = region->is_inclusive ? bk_vim_near_after(&line, region->end.column)
                                       : region->end.column;
         }
         if (to <= from) continue;
         bk_vim_build build = bk_vim_build_open(&window->vim->scratch);
-        for (uint32_t at = from; at < to; at = bk_vim_step_after(line, at)) {
+        for (uint32_t at = from; at < to; at = bk_vim_near_after(&line, at)) {
             bk_vim_build_letter(&build, letter);
         }
         const uint32_t start = bk_vim_line_start(window, row);
@@ -290,22 +299,25 @@ typedef struct shift_ending {
     uint32_t before;
 } shift_ending;
 
-static shift_ending shift_ending_of(bk_vim_text line, uint32_t from) {
+static shift_ending shift_ending_of(const bk_vim_window *window, uint32_t row, uint32_t from) {
+    bk_vim_near line = bk_vim_near_open(window, row);
     BK_ASSERT(from <= line.size);
     shift_ending ending = {0};
     if (from == line.size) return ending;
-    const uint32_t last = bk_vim_step_before(line, line.size);
-    ending.last = bk_vim_letter_in(line, last);
-    if (last > from) ending.before = bk_vim_letter_in(line, bk_vim_step_before(line, last));
+    const uint32_t last = bk_vim_near_before(&line, line.size);
+    ending.last = bk_vim_near_letter(&line, last);
+    if (last > from) ending.before = bk_vim_near_letter(&line, bk_vim_near_before(&line, last));
     BK_ASSERT(ending.last != BK_VIM_NOWHERE);
     return ending;
 }
 
-/// How many spaces go between two lines that are joined.
-static uint32_t shift_spaces(const bk_vim_window *window, shift_ending ending, bk_vim_text next) {
+/// How many spaces go between two lines that are joined. `next` is the first letter of the second
+/// one, or BK_VIM_NOWHERE.
+static uint32_t shift_spaces(const bk_vim_window *window, shift_ending ending, uint32_t next) {
     BK_ASSERT(window->vim != NULL);
-    BK_ASSERT(!bk_vim_is_blank_at(next, 0));
-    if (next.size == 0 || next.bytes[0] == ')' || ending.last == '\t') return 0;
+    BK_ASSERT(next != ' ');
+    BK_ASSERT(next != '\t');
+    if (next == BK_VIM_NOWHERE || next == ')' || ending.last == '\t') return 0;
     const bool has_space = ending.last == ' ';
     const uint32_t end = has_space ? ending.before : ending.last;
     const bool is_sentence = end == '.' || end == '?' || end == '!';
@@ -319,22 +331,22 @@ bool bk_vim_join(bk_vim_window *window, uint32_t row, uint32_t count, bool adds_
     if (count - 1U > last - row && count <= 2) return false;
     const uint32_t joined = count - 1U > last - row ? last - row : count - 1U;
     bk_vim_edits edits = bk_vim_edits_open(window);
-    bk_vim_text line = bk_vim_line(window, row);
-    uint32_t size = line.size;
+    uint32_t size = bk_vim_line_size(window, row);
     uint32_t column = 0;
-    shift_ending ending = adds_spaces ? shift_ending_of(line, 0) : (shift_ending){0};
+    shift_ending ending = adds_spaces ? shift_ending_of(window, row, 0) : (shift_ending){0};
     for (uint32_t index = 1; index <= joined; index += 1) {
         const uint32_t start = bk_vim_line_start(window, row + index);
-        line = bk_vim_line(window, row + index);
-        const uint32_t skipped = adds_spaces ? bk_vim_blanks(line) : 0;
-        const bk_vim_text rest = bk_vim_text_part(line, skipped, line.size);
-        const uint32_t spaces = adds_spaces && size > 0 ? shift_spaces(window, ending, rest) : 0;
+        const uint32_t skipped = adds_spaces ? bk_vim_first_letter(window, row + index) : 0;
+        const bk_vim_place first = {.row = row + index, .column = skipped};
+        const uint32_t spaces = adds_spaces && size > 0
+                                    ? shift_spaces(window, ending, bk_vim_letter_at(window, first))
+                                    : 0;
         bk_vim_build build = bk_vim_build_open(&window->vim->scratch);
         bk_vim_build_fill(&build, ' ', spaces);
         bk_vim_edits_add(&edits, start - 1U, start + skipped, bk_vim_build_text(&build));
         column = size;
-        size += spaces + rest.size;
-        ending = adds_spaces ? shift_ending_of(line, skipped) : (shift_ending){0};
+        size += spaces + bk_vim_line_size(window, row + index) - skipped;
+        ending = adds_spaces ? shift_ending_of(window, row + index, skipped) : (shift_ending){0};
     }
     bk_vim_change_begin(window);
     const bool is_done = bk_vim_edits_apply(window, &edits);

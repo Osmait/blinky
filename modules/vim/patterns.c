@@ -268,10 +268,10 @@ static bool patterns_look(bk_vim_reading *read) {
     static const struct {
         bk_vim_text sign;
         bk_vim_text start;
-    } looks[] = {{{(const uint8_t *)"=", 1}, {(const uint8_t *)"(?=", 3}},
-        {{(const uint8_t *)"!", 1}, {(const uint8_t *)"(?!", 3}},
-        {{(const uint8_t *)"<=", 2}, {(const uint8_t *)"(?<=", 4}},
-        {{(const uint8_t *)"<!", 2}, {(const uint8_t *)"(?<!", 4}}};
+    } looks[] = {{{(const uint8_t *)"=", 1, false}, {(const uint8_t *)"(?=", 3, false}},
+        {{(const uint8_t *)"!", 1, false}, {(const uint8_t *)"(?!", 3, false}},
+        {{(const uint8_t *)"<=", 2, false}, {(const uint8_t *)"(?<=", 4, false}},
+        {{(const uint8_t *)"<!", 2, false}, {(const uint8_t *)"(?<!", 4, false}}};
     BK_ASSERT(read->at <= read->source.size);
     if (read->atom == BK_VIM_ATOM_NONE) {
         return bk_vim_reading_fail(read, BK_VIM_TEXT("E64: Nothing to repeat: "));

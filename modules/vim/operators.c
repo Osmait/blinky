@@ -22,15 +22,12 @@
 uint32_t bk_vim_want(bk_vim_window *window) {
     if (!window->wants_again) return window->want;
     const bk_vim_place at = bk_vim_place_of(window, window->cursor);
-    const bk_vim_text line = bk_vim_line(window, at.row);
-    const uint32_t tab_size = bk_vim_tab_size(window);
-    uint32_t column = bk_vim_columns_before(line, at.column, tab_size);
-    BK_ASSERT(at.column <= line.size);
+    uint32_t first = 0;
+    uint32_t last = 0;
+    bk_vim_letter_edges(window, at, &first, &last);
+    // On a tab, the cursor is on its last column.
     const bool inserts = window->mode == BK_VIM_INSERT || window->mode == BK_VIM_REPLACE;
-    if (at.column < line.size && !inserts) { // On a tab, the cursor is on its last column.
-        const uint32_t after = bk_vim_step_after(line, at.column);
-        column += bk_vim_letter_columns(line, at.column, after, column, tab_size) - 1U;
-    }
+    const uint32_t column = inserts ? first : last;
     window->want = column;
     window->wants_again = false;
     BK_ASSERT(window->want != BK_VIM_COLUMN_MAX);
@@ -49,10 +46,10 @@ void bk_vim_region_bytes(
     *start = bk_vim_byte_of(window, region->start);
     *end = bk_vim_byte_of(window, region->end);
     if (region->is_inclusive) {
-        const bk_vim_text line = bk_vim_line(window, region->end.row);
         const uint32_t line_start = bk_vim_line_start(window, region->end.row);
-        *end = line_start + bk_vim_step_after(line, region->end.column);
-        if (region->end.column >= line.size && region->is_visual) {
+        *end = line_start + bk_vim_letter_after(window, region->end);
+        const bool is_at_end = region->end.column >= bk_vim_line_size(window, region->end.row);
+        if (is_at_end && region->is_visual) {
             *end = bk_vim_line_next(window, region->end.row);
         }
     }
@@ -68,8 +65,7 @@ void bk_vim_region_columns(
     if (region->right != BK_VIM_COLUMN_MAX) return;
     uint32_t longest = 1;
     for (uint32_t row = region->start.row; row <= region->end.row; row += 1) {
-        const uint32_t columns = bk_vim_columns_of(
-            bk_vim_line(window, row), bk_vim_tab_size(window));
+        const uint32_t columns = bk_vim_columns_in(window, row);
         if (columns > longest) longest = columns;
     }
     *right = longest - 1U > *left ? longest - 1U : *left;
@@ -279,8 +275,7 @@ static uint32_t operators_yank_end(const bk_vim_window *window, uint32_t start, 
     if (start == end) return end;
     const bk_vim_place place = bk_vim_place_of(window, end);
     if (place.column == 0) return end - 1U;
-    const bk_vim_text line = bk_vim_line(window, place.row);
-    const uint32_t last = bk_vim_step_before(line, place.column);
+    const uint32_t last = bk_vim_letter_before(window, place);
     BK_ASSERT(last < place.column);
     return end - place.column + last;
 }
@@ -395,9 +390,8 @@ static bool operators_change_block(
     uint32_t *places = bk_vim_scratch_take(&window->vim->scratch, (uint64_t)rows * 4U);
     if (places == NULL) return false;
     uint32_t count = 0;
-    const uint32_t tab_size = bk_vim_tab_size(window);
     for (uint32_t row = region->start.row; row <= region->end.row; row += 1) {
-        if (bk_vim_columns_of(bk_vim_line(window, row), tab_size) <= left) continue;
+        if (bk_vim_columns_in(window, row) <= left) continue;
         places[count] = row;
         count += 1;
     }

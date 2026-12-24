@@ -5,6 +5,7 @@
 #include "base/memory.h"
 
 #include "vim/lines.h"
+#include "vim/near.h"
 #include "vim/scratch.h"
 #include "vim/structs.h"
 #include "vim/walk.h"
@@ -14,23 +15,23 @@
 
 bool bk_vim_find_letter(const bk_vim_window *window, bk_vim_place *place, const bk_vim_find *find) {
     BK_ASSERT(find->count > 0);
-    const bk_vim_text line = bk_vim_line(window, place->row);
+    bk_vim_near line = bk_vim_near_open(window, place->row);
     uint32_t at = place->column;
     bool can_stop = !(find->is_again && find->count == 1 && find->is_till);
     uint32_t left = find->count;
     while (left > 0) {
         if (find->is_forward) {
-            at = bk_vim_step_after(line, at);
+            at = bk_vim_near_after(&line, at);
             if (at >= line.size) return false;
         } else {
             if (at == 0) return false;
-            at = bk_vim_step_before(line, at);
+            at = bk_vim_near_before(&line, at);
         }
-        if (at < line.size && bk_vim_letter_in(line, at) == find->letter && can_stop) left -= 1;
+        if (at < line.size && bk_vim_near_letter(&line, at) == find->letter && can_stop) left -= 1;
         can_stop = true;
     }
     if (find->is_till) {
-        at = find->is_forward ? bk_vim_step_before(line, at) : bk_vim_step_after(line, at);
+        at = find->is_forward ? bk_vim_near_before(&line, at) : bk_vim_near_after(&line, at);
     }
     BK_ASSERT(at <= line.size);
     place->column = at;
@@ -41,6 +42,8 @@ bool bk_vim_find_letter(const bk_vim_window *window, bk_vim_place *place, const 
 static const char motions_paragraphs[][3] = {
     "IP", "LP", "PP", "QP", "P ", "TP", "HP", "LI", "Pp", "Lp", "It", "it"};
 static const char motions_sections[][3] = {"SH", "NH", "H ", "HU", "nh", "sh"};
+
+#define MACRO_LINE_BYTES 3U // The dot and two letters.
 
 static bool motions_has_macro(bk_vim_text line, const char (*macros)[3], uint32_t count) {
     BK_ASSERT(line.size > 0);
@@ -57,7 +60,13 @@ static bool motions_has_macro(bk_vim_text line, const char (*macros)[3], uint32_
 
 bool bk_vim_starts_paragraph(
     const bk_vim_window *window, uint32_t row, uint8_t section, bool with_ends) {
-    const bk_vim_text line = bk_vim_line(window, row);
+    // Three bytes say it, whatever the size of the line is.
+    bk_vim_near whole = bk_vim_near_open(window, row);
+    uint8_t bytes[MACRO_LINE_BYTES] = {0};
+    bk_vim_text line = {.bytes = bytes};
+    for (; line.size < whole.size && line.size < MACRO_LINE_BYTES; line.size += 1) {
+        bytes[line.size] = bk_vim_near_byte(&whole, line.size);
+    }
     BK_ASSERT(section == 0 || section == '{' || section == '}');
     if (line.size == 0) return section == 0;
     const uint8_t first = line.bytes[0];
@@ -97,15 +106,15 @@ bool bk_vim_find_paragraph(
     for (uint32_t left = paragraph->count; left > 0; left -= 1) {
         if (!motions_paragraph_step(window, &row, paragraph) && left > 1) return false;
     }
-    bk_vim_text line = bk_vim_line(window, row);
-    if (paragraph->with_ends && line.size > 0 && line.bytes[0] == '}' && row < last) {
+    if (paragraph->with_ends && row < last &&
+        bk_vim_letter_at(window, (bk_vim_place){.row = row}) == '}') {
         row += 1;
-        line = bk_vim_line(window, row);
     }
     paragraph->is_inclusive = false;
     *place = (bk_vim_place){.row = row};
-    if (row == last && paragraph->section != '}' && paragraph->is_forward && line.size > 0) {
-        place->column = bk_vim_step_before(line, line.size);
+    if (row == last && paragraph->section != '}' && paragraph->is_forward &&
+        bk_vim_line_size(window, row) > 0) {
+        place->column = bk_vim_last_column(window, row);
         paragraph->is_inclusive = true;
     }
     BK_ASSERT(place->row <= last);

@@ -136,10 +136,9 @@ bool bk_vim_match_next(bk_vim_window *window, uint32_t from, bk_vim_match *match
 
 uint32_t bk_vim_match_step(const bk_vim_window *window, uint32_t place) {
     const bk_vim_place at = bk_vim_place_of(window, place);
-    const bk_vim_text line = bk_vim_line(window, at.row);
     BK_ASSERT(place <= bk_vim_size(window));
-    if (at.column >= line.size) return bk_vim_line_next(window, at.row);
-    const uint32_t after = place - at.column + bk_vim_step_after(line, at.column);
+    if (at.column >= bk_vim_line_size(window, at.row)) return bk_vim_line_next(window, at.row);
+    const uint32_t after = place - at.column + bk_vim_letter_after(window, at);
     BK_ASSERT(after > place);
     return after;
 }

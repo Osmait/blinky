@@ -5,8 +5,8 @@
 
 #include "blinky.h"
 #include "vim/lines.h"
+#include "vim/near.h"
 #include "vim/operators.h"
-#include "vim/scratch.h"
 #include "vim/structs.h"
 #include "vim/targets.h"
 
@@ -168,21 +168,21 @@ uint32_t bk_vim_screen_part(const bk_vim_screen *screen, bk_vim_place place) {
 
 /// The first byte of a line that is in one of its rows or after it, or the end of the line.
 static uint32_t screen_rows_byte(const bk_vim_screen *screen, uint32_t line, uint32_t part) {
-    const bk_vim_text text = bk_vim_line(screen->window, line);
-    const uint32_t start = bk_vim_line_start(screen->window, line);
+    bk_vim_near text = bk_vim_near_open(screen->window, line);
+    const uint32_t start = text.start;
     const uint32_t wanted = bk_vim_screen_first(screen, line) + part;
     uint32_t low = 0;
     uint32_t high = text.size;
     if (part == 0) return 0;
     while (low < high) {
-        uint32_t middle = low + ((high - low) / 2U);
-        while (middle > low && (text.bytes[middle] & 0xC0U) == 0x80U) middle -= 1;
+        uint32_t middle = bk_vim_near_start(&text, low + ((high - low) / 2U));
+        if (middle < low) middle = low;
         BK_ASSERT(middle < high);
         if (screen_rows_box(screen->window, start + middle).row >= wanted) {
             high = middle;
         } else {
             low = middle + 1U;
-            while (low < high && (text.bytes[low] & 0xC0U) == 0x80U) low += 1;
+            while (low < high && (bk_vim_near_byte(&text, low) & 0xC0U) == 0x80U) low += 1;
         }
     }
     BK_ASSERT(high <= text.size);
@@ -205,15 +205,15 @@ uint32_t bk_vim_screen_column(
     const bk_vim_screen *screen, uint32_t line, uint32_t part, uint32_t column) {
     const bk_vim_window *window = screen->window;
     const bk_vim_screen_letters letters = bk_vim_screen_letters_of(screen, line, part);
-    const bk_vim_text text = bk_vim_line(window, line);
+    bk_vim_near text = bk_vim_near_open(window, line);
     const uint32_t tab_size = bk_vim_tab_size(window);
-    const uint32_t before = bk_vim_columns_before(text, letters.start, tab_size);
+    const uint32_t before = bk_vim_near_columns(&text, letters.start, tab_size);
     uint32_t at = letters.start;
     uint32_t columns = 0;
     BK_ASSERT(letters.start <= letters.end);
     while (at < letters.end) {
-        const uint32_t next = bk_vim_step_after(text, at);
-        columns += bk_vim_letter_columns(text, at, next, before + columns, tab_size);
+        const uint32_t next = bk_vim_near_after(&text, at);
+        columns += bk_vim_near_width(&text, at, before + columns, tab_size);
         if (column < columns) return at;
         at = next;
     }
@@ -221,7 +221,7 @@ uint32_t bk_vim_screen_column(
                           bk_vim_row_column(window, line, BK_VIM_COLUMN_MAX) == text.size;
     BK_ASSERT(at <= text.size);
     if (past_end || at == letters.start) return at;
-    return bk_vim_step_before(text, at);
+    return bk_vim_near_before(&text, at);
 }
 
 /// Where a motion by rows is, and the column of the row that it wants.
@@ -234,19 +234,17 @@ typedef struct screen_rows_walk {
 static screen_rows_walk screen_rows_start(const bk_vim_screen *screen, uint32_t want) {
     const bk_vim_window *window = screen->window;
     const bk_vim_place at = bk_vim_place_of(window, window->cursor);
-    const bk_vim_text text = bk_vim_line(window, at.row);
-    const uint32_t tab_size = bk_vim_tab_size(window);
     screen_rows_walk walk = {.line = at.row, .part = bk_vim_screen_part(screen, at)};
     BK_ASSERT(screen->columns > 0);
     if (want == BK_VIM_COLUMN_MAX) {
         walk.column = screen->columns - 1U;
         return walk;
     }
-    const uint32_t column = bk_vim_columns_before(text, at.column, tab_size);
+    const uint32_t column = bk_vim_columns_at(window, at);
     const uint32_t start = bk_vim_screen_letters_of(screen, at.row, walk.part).start;
     BK_ASSERT(start <= at.column);
     // A column that another motion by rows left counts the rows before as whole ones.
-    walk.column = want == column ? column - bk_vim_columns_before(text, start, tab_size)
+    walk.column = want == column ? column - bk_vim_columns_at(window, (bk_vim_place){at.row, start})
                                  : want % screen->columns;
     const uint64_t end = (uint64_t)(walk.part + 1U) * screen->columns;
     if (want >= end) walk.column = screen->columns - 1U; // It is after the end of the line.

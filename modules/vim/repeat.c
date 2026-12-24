@@ -28,8 +28,7 @@ static void repeat_select(bk_vim_window *window) {
     if (repeat->visual == BK_VIM_VISUAL) {
         column = repeat->rows == 0 ? from.column + repeat->columns : repeat->columns;
     } else if (repeat->visual == BK_VIM_VISUAL_BLOCK) {
-        const uint32_t before = bk_vim_columns_before(
-            bk_vim_line(window, from.row), from.column, bk_vim_tab_size(window));
+        const uint32_t before = bk_vim_columns_at(window, from);
         column = bk_vim_column_byte(window, row, before + repeat->columns, true);
     }
     window->anchor = window->cursor;

@@ -1,7 +1,9 @@
 // The text of a window, line by line, and the columns of the screen.
 //
-// A line is valid until the next edit. One that does not fit in the room of the key is empty, and
-// the room says that it is full.
+// Who needs only what is around a place asks for it with the place, and it costs no room
+// (`near.h`). `bk_vim_line` is for who needs all of a line. It is valid until the next edit. One
+// that does not fit in the room of the key has no letters and `is_cut`, and the room says that it
+// is full: the command ends there.
 #pragma once
 
 #include "vim/structs.h"
@@ -38,6 +40,23 @@ uint32_t bk_vim_byte_on_letter(const bk_vim_window *window, bk_vim_place place);
 
 /// The letter of a place, or BK_VIM_NOWHERE at the end of the line.
 uint32_t bk_vim_letter_at(const bk_vim_window *window, bk_vim_place place);
+
+/// Where the letter after a place starts, or the end of the line, and the one before it.
+uint32_t bk_vim_letter_after(const bk_vim_window *window, bk_vim_place place);
+uint32_t bk_vim_letter_before(const bk_vim_window *window, bk_vim_place place);
+
+/// The first and the last column of the screen that the letter of a place takes. At the end of the
+/// line both are the one after the last letter.
+void bk_vim_letter_edges(
+    const bk_vim_window *window, bk_vim_place place, uint32_t *first, uint32_t *last);
+
+/// How many columns there are before a place, and in a whole row.
+uint32_t bk_vim_columns_at(const bk_vim_window *window, bk_vim_place place);
+uint32_t bk_vim_columns_in(const bk_vim_window *window, uint32_t row);
+uint32_t bk_vim_indent_in(const bk_vim_window *window, uint32_t row);
+
+/// The first bytes of a line, for a message, which has no room for more.
+bk_vim_text bk_vim_line_head(const bk_vim_window *window, uint32_t row);
 
 uint32_t bk_vim_first_letter(const bk_vim_window *window, uint32_t row);
 

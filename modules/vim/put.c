@@ -145,15 +145,14 @@ static void put_add_line(
 /// Whole lines, before or after the one of the cursor, or between its two parts.
 static void put_lines(put_work *work) {
     bk_vim_window *window = work->window;
-    const bk_vim_text line = bk_vim_line(window, work->at.row);
     bk_vim_build build = bk_vim_build_open(&window->vim->scratch);
-    put_indent indent = {.wanted = bk_vim_indent_columns(line, bk_vim_tab_size(window))};
+    put_indent indent = {.wanted = bk_vim_indent_in(window, work->at.row)};
     const bool breaks_before = work->is_forward;
     uint32_t place = bk_vim_line_start(window, work->at.row);
     if (work->splits) {
         place += work->at.column;
     } else if (work->is_forward) {
-        place += line.size;
+        place = bk_vim_line_end(window, work->at.row);
     }
     uint32_t first_blanks = 0;
     uint32_t first_size = 0;
@@ -189,11 +188,10 @@ static void put_lines(put_work *work) {
 /// Letters with line breaks between them.
 static void put_letters(put_work *work) {
     bk_vim_window *window = work->window;
-    const bk_vim_text line = bk_vim_line(window, work->at.row);
     bk_vim_build build = bk_vim_build_open(&window->vim->scratch);
-    put_indent indent = {.wanted = bk_vim_indent_columns(line, bk_vim_tab_size(window))};
+    put_indent indent = {.wanted = bk_vim_indent_in(window, work->at.row)};
     BK_ASSERT(work->lines > 1);
-    BK_ASSERT(work->at.column <= line.size);
+    BK_ASSERT(work->at.column <= bk_vim_line_size(window, work->at.row));
     for (uint32_t time = 0; time < work->count && !build.scratch->is_full; time += 1) {
         uint32_t at = 0;
         bk_vim_build_add(&build, put_line(work, &at));
@@ -218,9 +216,7 @@ static void put_in_line(put_work *work) {
     bk_vim_window *window = work->window;
     const uint32_t row = work->at.row;
     const uint32_t rows_last = work->is_area && work->last > row ? work->last : row;
-    const uint32_t tab_size = bk_vim_tab_size(window);
-    const uint32_t column = bk_vim_columns_before(
-        bk_vim_line(window, row), work->at.column, tab_size);
+    const uint32_t column = bk_vim_columns_at(window, work->at);
     bk_vim_build build = bk_vim_build_open(&window->vim->scratch);
     BK_ASSERT(work->lines == 1);
     BK_ASSERT(work->count > 0);
@@ -233,13 +229,12 @@ static void put_in_line(put_work *work) {
     }
     const bk_vim_text text = bk_vim_build_text(&build);
     for (uint32_t other = row; other <= rows_last && other <= bk_vim_row_last(window); other += 1) {
-        const bk_vim_text line = bk_vim_line(window, other);
         uint32_t at = work->at.column;
         if (other > row) {
-            if (bk_vim_columns_of(line, tab_size) < column) continue;
-            at = bk_vim_byte_at_column(line, column, tab_size, true);
+            if (bk_vim_columns_in(window, other) < column) continue;
+            at = bk_vim_column_byte(window, other, column, true);
         }
-        if (at > line.size) continue;
+        if (at > bk_vim_line_size(window, other)) continue;
         const uint32_t place = bk_vim_line_start(window, other) + at;
         bk_vim_edits_add(&work->edits, place, place, text);
     }
@@ -314,16 +309,16 @@ static uint32_t put_cell_write(
 /// The column where the block goes. The cursor goes after its letter with `p`.
 static uint32_t put_block_column(put_work *work) {
     bk_vim_window *window = work->window;
-    const bk_vim_text line = bk_vim_line(window, work->at.row);
-    const uint32_t tab_size = bk_vim_tab_size(window);
-    uint32_t column = bk_vim_columns_before(line, work->at.column, tab_size);
-    BK_ASSERT(work->at.column <= line.size);
-    if (work->is_forward && work->at.column < line.size) {
-        const uint32_t next = bk_vim_step_after(line, work->at.column);
-        column += bk_vim_letter_columns(line, work->at.column, next, column, tab_size);
-        work->at.column = next;
+    const uint32_t size = bk_vim_line_size(window, work->at.row);
+    uint32_t column = 0;
+    uint32_t last = 0;
+    bk_vim_letter_edges(window, work->at, &column, &last);
+    BK_ASSERT(work->at.column <= size);
+    if (work->is_forward && work->at.column < size) {
+        column = last + 1U;
+        work->at.column = bk_vim_letter_after(window, work->at);
     }
-    BK_ASSERT(work->at.column <= line.size);
+    BK_ASSERT(work->at.column <= size);
     return column;
 }
 
@@ -430,9 +425,8 @@ static bool put_do(put_work *work) {
     } else if (work->kind == BK_VIM_BLOCK) {
         put_block(work);
     } else {
-        const bk_vim_text line = bk_vim_line(work->window, work->at.row);
-        if (work->is_forward && work->at.column < line.size && work->text.size > 0) {
-            work->at.column = bk_vim_step_after(line, work->at.column);
+        if (work->is_forward && work->text.size > 0) {
+            work->at.column = bk_vim_letter_after(work->window, work->at);
         }
         if (work->lines == 1) {
             put_in_line(work);
@@ -507,10 +501,7 @@ static bool put_area(bk_vim_window *window, const bk_vim_region *region, bk_vim_
     work.is_area = true;
     work.last = end.row > anchor_row ? end.row : anchor_row;
     if (text->kind == BK_VIM_LINES && mode == BK_VIM_VISUAL) {
-        const bk_vim_text line = bk_vim_line(window, work.at.row);
-        if (work.is_forward && work.at.column < line.size) {
-            work.at.column = bk_vim_step_after(line, work.at.column);
-        }
+        if (work.is_forward) work.at.column = bk_vim_letter_after(window, work.at);
         work.splits = true;
         work.is_forward = true;
     }

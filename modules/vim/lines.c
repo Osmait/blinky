@@ -6,6 +6,8 @@
 #include "base/utf8.h"
 
 #include "blinky.h"
+#include "vim/edits.h"
+#include "vim/near.h"
 #include "vim/scratch.h"
 #include "vim/structs.h"
 
@@ -62,7 +64,18 @@ bk_vim_text bk_vim_line(const bk_vim_window *window, uint32_t row) {
         lines_text(window), line.start, &letters, &letters_bytes);
     BK_ASSERT(read == BLK_OK);
     if (letters_bytes >= size) return (bk_vim_text){.bytes = letters, .size = size};
-    return bk_vim_copy(window, line.start, line.end);
+    bk_vim_scratch *scratch = &window->vim->scratch;
+    const bk_vim_copied wanted = {.document = window->buffer->document,
+        .version = bk_vim_version(window),
+        .start = line.start,
+        .size = size};
+    const uint8_t *copy = bk_vim_scratch_copy(scratch, &wanted);
+    if (copy == NULL) {
+        copy = bk_vim_copy(window, line.start, line.end).bytes;
+        if (copy == NULL) return (bk_vim_text){.is_cut = true};
+        bk_vim_scratch_copied(scratch, &wanted, copy);
+    }
+    return (bk_vim_text){.bytes = copy, .size = size};
 }
 
 uint32_t bk_vim_line_start(const bk_vim_window *window, uint32_t row) {
@@ -140,23 +153,13 @@ static uint32_t lines_letter_start(bk_vim_text line, uint32_t at) {
     return start;
 }
 
-static uint32_t lines_grapheme_start(bk_vim_text line, uint32_t at) {
-    BK_ASSERT(at <= line.size);
-    if (at == line.size) return at;
-    const uint32_t letter = lines_letter_start(line, at);
-    const uint32_t after = bk_vim_step_after(line, letter);
-    const uint32_t start = bk_vim_step_before(line, after);
-    BK_ASSERT(start <= letter);
-    return start;
-}
-
 bk_vim_place bk_vim_on_letter(const bk_vim_window *window, bk_vim_place place) {
     const uint32_t last = bk_vim_row_last(window);
     const uint32_t row = place.row < last ? place.row : last;
-    const bk_vim_text line = bk_vim_line(window, row);
+    bk_vim_near line = bk_vim_near_open(window, row);
     if (line.size == 0) return (bk_vim_place){.row = row};
-    const uint32_t column = place.column >= line.size ? bk_vim_step_before(line, line.size)
-                                                      : lines_grapheme_start(line, place.column);
+    const uint32_t column = place.column >= line.size ? bk_vim_near_before(&line, line.size)
+                                                      : bk_vim_near_grapheme(&line, place.column);
     BK_ASSERT(row <= last);
     BK_ASSERT(column < line.size);
     return (bk_vim_place){.row = row, .column = column};
@@ -165,10 +168,10 @@ bk_vim_place bk_vim_on_letter(const bk_vim_window *window, bk_vim_place place) {
 bk_vim_place bk_vim_in_line(const bk_vim_window *window, bk_vim_place place) {
     const uint32_t last = bk_vim_row_last(window);
     const uint32_t row = place.row < last ? place.row : last;
-    const bk_vim_text line = bk_vim_line(window, row);
+    bk_vim_near line = bk_vim_near_open(window, row);
     BK_ASSERT(row <= last);
     if (place.column >= line.size) return (bk_vim_place){.row = row, .column = line.size};
-    const uint32_t column = lines_grapheme_start(line, place.column);
+    const uint32_t column = bk_vim_near_grapheme(&line, place.column);
     BK_ASSERT(column < line.size);
     return (bk_vim_place){.row = row, .column = column};
 }
@@ -180,30 +183,90 @@ uint32_t bk_vim_byte_on_letter(const bk_vim_window *window, bk_vim_place place) 
 }
 
 uint32_t bk_vim_letter_at(const bk_vim_window *window, bk_vim_place place) {
-    const bk_vim_text line = bk_vim_line(window, place.row);
+    bk_vim_near line = bk_vim_near_open(window, place.row);
     if (place.column >= line.size) return BK_VIM_NOWHERE;
-    const uint32_t letter = bk_vim_letter_in(line, place.column);
+    const uint32_t letter = bk_vim_near_letter(&line, place.column);
     BK_ASSERT(letter != BK_VIM_NOWHERE);
     return letter;
 }
 
+uint32_t bk_vim_letter_after(const bk_vim_window *window, bk_vim_place place) {
+    bk_vim_near line = bk_vim_near_open(window, place.row);
+    const uint32_t after = bk_vim_near_after(&line, place.column);
+    BK_ASSERT(after > place.column || after == line.size);
+    return after;
+}
+
+uint32_t bk_vim_letter_before(const bk_vim_window *window, bk_vim_place place) {
+    bk_vim_near line = bk_vim_near_open(window, place.row);
+    BK_ASSERT(place.column <= line.size);
+    const uint32_t before = bk_vim_near_before(&line, place.column);
+    BK_ASSERT(before < place.column || place.column == 0);
+    return before;
+}
+
+void bk_vim_letter_edges(
+    const bk_vim_window *window, bk_vim_place place, uint32_t *first, uint32_t *last) {
+    const uint32_t tab_size = bk_vim_tab_size(window);
+    bk_vim_near line = bk_vim_near_open(window, place.row);
+    BK_ASSERT(place.column <= line.size);
+    *first = bk_vim_near_columns(&line, place.column, tab_size);
+    *last = *first;
+    if (place.column < line.size) {
+        *last += bk_vim_near_width(&line, place.column, *first, tab_size) - 1U;
+    }
+    BK_ASSERT(*first <= *last);
+}
+
+uint32_t bk_vim_columns_at(const bk_vim_window *window, bk_vim_place place) {
+    bk_vim_near line = bk_vim_near_open(window, place.row);
+    const uint32_t columns = bk_vim_near_columns(&line, place.column, bk_vim_tab_size(window));
+    BK_ASSERT(place.column == 0 || columns > 0);
+    return columns;
+}
+
+uint32_t bk_vim_columns_in(const bk_vim_window *window, uint32_t row) {
+    bk_vim_near line = bk_vim_near_open(window, row);
+    const uint32_t columns = bk_vim_near_columns(&line, line.size, bk_vim_tab_size(window));
+    BK_ASSERT(line.size == 0 || columns > 0);
+    return columns;
+}
+
+uint32_t bk_vim_indent_in(const bk_vim_window *window, uint32_t row) {
+    bk_vim_near line = bk_vim_near_open(window, row);
+    const uint32_t blanks = bk_vim_near_blanks(&line);
+    const uint32_t columns = bk_vim_near_columns(&line, blanks, bk_vim_tab_size(window));
+    BK_ASSERT(columns >= blanks);
+    return columns;
+}
+
+bk_vim_text bk_vim_line_head(const bk_vim_window *window, uint32_t row) {
+    bk_vim_near line = bk_vim_near_open(window, row);
+    // One letter more, so that who cuts the message sees that there was something else.
+    const uint32_t most = BK_VIM_LINE_BYTES + BK_UTF8_LETTER_BYTES_MAX;
+    const uint32_t size = line.size > most ? bk_vim_near_start(&line, most) : line.size;
+    BK_ASSERT(size <= line.size);
+    BK_ASSERT(size <= most);
+    return bk_vim_copy(window, line.start, line.start + size);
+}
+
 uint32_t bk_vim_first_letter(const bk_vim_window *window, uint32_t row) {
-    const bk_vim_text line = bk_vim_line(window, row);
-    const uint32_t blanks = bk_vim_blanks(line);
+    bk_vim_near line = bk_vim_near_open(window, row);
+    const uint32_t blanks = bk_vim_near_blanks(&line);
     BK_ASSERT(blanks <= line.size);
     return blanks;
 }
 
 uint32_t bk_vim_first_column(const bk_vim_window *window, uint32_t row) {
-    const bk_vim_text line = bk_vim_line(window, row);
-    const uint32_t blanks = bk_vim_blanks(line);
+    bk_vim_near line = bk_vim_near_open(window, row);
+    const uint32_t blanks = bk_vim_near_blanks(&line);
     BK_ASSERT(blanks <= line.size);
-    return blanks == line.size ? bk_vim_step_before(line, line.size) : blanks;
+    return blanks == line.size ? bk_vim_near_before(&line, line.size) : blanks;
 }
 
 uint32_t bk_vim_last_column(const bk_vim_window *window, uint32_t row) {
-    const bk_vim_text line = bk_vim_line(window, row);
-    const uint32_t last = bk_vim_step_before(line, line.size);
+    bk_vim_near line = bk_vim_near_open(window, row);
+    const uint32_t last = bk_vim_near_before(&line, line.size);
     BK_ASSERT(last <= line.size);
     return last;
 }
@@ -216,8 +279,8 @@ uint32_t bk_vim_tab_size(const bk_vim_window *window) {
 
 uint32_t bk_vim_column_byte(
     const bk_vim_window *window, uint32_t row, uint32_t column, bool past_end) {
-    const bk_vim_text line = bk_vim_line(window, row);
-    const uint32_t at = bk_vim_byte_at_column(line, column, bk_vim_tab_size(window), past_end);
+    bk_vim_near line = bk_vim_near_open(window, row);
+    const uint32_t at = bk_vim_near_at_column(&line, column, bk_vim_tab_size(window), past_end);
     BK_ASSERT(at <= line.size);
     return at;
 }

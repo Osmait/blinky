@@ -45,4 +45,4 @@ bool bk_vim_insert_close(bk_vim_window *window);
 void bk_vim_insert_after_command(bk_vim_window *window);
 
 /// What `'autoindent'` puts in a new line, with the indentation of another one up to a column.
-bk_vim_text bk_vim_insert_indent(const bk_vim_window *window, bk_vim_text line, uint32_t column);
+bk_vim_text bk_vim_insert_indent(const bk_vim_window *window, bk_vim_place place);

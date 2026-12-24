@@ -3,22 +3,38 @@
 //
 // Who asks for more than there is gets NULL, or writes nothing, and `is_full` stays set. The
 // document is not changed while it is (`edits.c`), so nobody has to look at each piece.
+//
+// It also knows the last lines that were copied to it, so that each one is copied once.
 #pragma once
 
 #include <stdbool.h>
 #include <stdint.h>
+
+#define BK_VIM_COPIES 8U
+
+/// Some bytes of a version of a document that are in the room.
+typedef struct bk_vim_copied {
+    const void *document; // NULL if there is no copy.
+    uint64_t version;
+    uint32_t start; // In the document.
+    uint32_t size;
+    uint32_t at; // In the room.
+} bk_vim_copied;
 
 typedef struct bk_vim_scratch {
     uint8_t *bytes;
     uint32_t size;
     uint32_t used;
     bool is_full;
+    uint32_t copy_next; // The place of `copies` for the next one.
+    bk_vim_copied copies[BK_VIM_COPIES];
 } bk_vim_scratch;
 
 /// Some letters, which belong to somebody else.
 typedef struct bk_vim_text {
     const uint8_t *bytes;
     uint32_t size;
+    bool is_cut; // A line that did not fit in the room: it has no letters here, and it does there.
 } bk_vim_text;
 
 /// The letters of a string that is written in the code.
@@ -27,6 +43,17 @@ typedef struct bk_vim_text {
 
 /// A piece with undefined contents, aligned to 8 bytes.
 void *bk_vim_scratch_take(bk_vim_scratch *scratch, uint64_t size_bytes);
+
+/// Gives back all that was taken since `used` was what it says, with the copies of lines there.
+void bk_vim_scratch_return(bk_vim_scratch *scratch, uint32_t used);
+
+/// Forgets the copies: the document of one may go away.
+void bk_vim_scratch_forget(bk_vim_scratch *scratch);
+
+/// The copy of some bytes, or NULL. `wanted` has all but the place.
+const uint8_t *bk_vim_scratch_copy(const bk_vim_scratch *scratch, const bk_vim_copied *wanted);
+void bk_vim_scratch_copied(
+    bk_vim_scratch *scratch, const bk_vim_copied *copied, const uint8_t *bytes);
 
 /// More bytes for a piece, with what it had. It stays in its place if it is the last one.
 void *bk_vim_scratch_grow(

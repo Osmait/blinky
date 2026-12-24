@@ -284,8 +284,7 @@ static bool normal_insert(bk_vim_window *window, uint32_t key) {
     BK_ASSERT(count > 0);
     // Vim takes note of the cursor for undo after it moved.
     if (key == 'a') {
-        const bk_vim_text line = bk_vim_line(window, at.row);
-        if (at.column < line.size) window->cursor = start + bk_vim_step_after(line, at.column);
+        window->cursor = start + bk_vim_letter_after(window, at);
     } else if (key == 'I') {
         window->cursor = start + bk_vim_first_letter(window, at.row);
     } else if (key == 'A') {

@@ -175,6 +175,7 @@ static void quotes_extend(
 bool bk_vim_object_quote(bk_vim_object *object, uint8_t quote) {
     if (object->is_visual && object->other.row != object->cursor.row) return false;
     const bk_vim_text line = bk_vim_line(object->window, object->cursor.row);
+    if (line.is_cut) return false;
     const quotes_area area = quotes_area_of(object, line, quote);
     uint32_t start = object->cursor.column;
     uint32_t end = 0;

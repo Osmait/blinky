@@ -6,8 +6,8 @@
 #include "blinky.h"
 #include "vim/edits.h"
 #include "vim/lines.h"
+#include "vim/near.h"
 #include "vim/operators.h"
-#include "vim/scratch.h"
 #include "vim/screen_rows.h"
 #include "vim/screen_scroll.h"
 #include "vim/structs.h"
@@ -55,8 +55,7 @@ static bool screen_find_in_line(
     } else if (move->motion == BK_VIM_MOTION_ROW_LETTER) {
         *column = bk_vim_first_column(window, row);
     } else if (move->motion == BK_VIM_MOTION_ROW_MIDDLE) {
-        const uint32_t columns = bk_vim_columns_of(
-            bk_vim_line(window, row), bk_vim_tab_size(window));
+        const uint32_t columns = bk_vim_columns_in(window, row);
         *column = bk_vim_column_byte(window, row, columns / 2U, false);
     } else {
         *column = bk_vim_last_column(window, row);
@@ -79,9 +78,8 @@ static bool screen_find_end(
     target->place.column = bk_vim_screen_column(screen, at.row, part, screen->columns - 1U);
     target->reach = BK_VIM_INCLUSIVE;
     target->wants = BK_VIM_WANTS_OLD;
-    const bk_vim_text line = bk_vim_line(window, at.row);
-    BK_ASSERT(target->place.column <= line.size);
-    window->want = bk_vim_columns_before(line, target->place.column, bk_vim_tab_size(window));
+    BK_ASSERT(target->place.column <= bk_vim_line_size(window, at.row));
+    window->want = bk_vim_columns_at(window, target->place);
     window->wants_again = false;
     return true;
 }
@@ -99,11 +97,11 @@ static bool screen_find_in_row(
     const uint32_t part = bk_vim_screen_part(&screen, target->place);
     const bool is_middle = move->motion == BK_VIM_MOTION_ROW_MIDDLE;
     uint32_t at = bk_vim_screen_column(&screen, row, part, is_middle ? screen.columns / 2U : 0U);
-    const bk_vim_text line = bk_vim_line(window, row);
+    bk_vim_near line = bk_vim_near_open(window, row);
     BK_ASSERT(at <= line.size);
     if (move->motion == BK_VIM_MOTION_ROW_LETTER) {
-        while (at + 1U < line.size && bk_vim_is_blank_at(line, at)) {
-            at = bk_vim_step_after(line, at);
+        while (at + 1U < line.size && bk_vim_near_is_blank(&line, at)) {
+            at = bk_vim_near_after(&line, at);
         }
     }
     target->place = bk_vim_on_letter(window, (bk_vim_place){.row = row, .column = at});
