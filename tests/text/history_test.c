@@ -31,11 +31,11 @@ static void groups_end_where_the_next_one_opens(void) {
     add(&history, 3, 0);
     TEST_CHECK(bk_history_undo_group(&history) == 3);
     TEST_CHECK(bk_history_has_undo(&history) && !bk_history_has_redo(&history));
-    history.undo_count = 1;
+    for (uint32_t step = 0; step < 3; step += 1) bk_history_go_back(&history);
     TEST_CHECK(bk_history_has_undo(&history) && bk_history_has_redo(&history));
     TEST_CHECK(bk_history_undo_group(&history) == 1);
     TEST_CHECK(bk_history_redo_group(&history) == 3);
-    history.undo_count = 0;
+    bk_history_go_back(&history);
     TEST_CHECK(bk_history_redo_group(&history) == 1);
     TEST_CHECK(!bk_history_has_undo(&history) && bk_history_has_redo(&history));
 }
@@ -43,7 +43,7 @@ static void groups_end_where_the_next_one_opens(void) {
 static void redo_is_forgotten_from_its_end(void) {
     bk_history history = history_create(8);
     for (uint32_t at = 0; at < 6; at += 1) add(&history, at, at % 2U == 0 ? BK_RECORD_OPENS : 0U);
-    history.undo_count = 2;
+    for (uint32_t step = 0; step < 4; step += 1) bk_history_go_back(&history);
     TEST_CHECK(bk_history_forget_redo_last(&history) == 2);
     TEST_CHECK(history.redo_end == 4);
     TEST_CHECK(history.count == 6);
@@ -63,10 +63,64 @@ static void the_ring_goes_round(void) {
     }
 }
 
+// What is known of the last group, against looking at every record.
+static void check_group(const bk_history *history) {
+    uint32_t size = 0;
+    uint32_t trees = 0;
+    while (size < history->undo_count) {
+        size += 1;
+        const bk_record *record = bk_history_at(history, history->undo_count - size);
+        trees += (record->flags & BK_RECORD_TREE) != 0 ? 1U : 0U;
+        if ((record->flags & BK_RECORD_OPENS) != 0) break;
+    }
+    TEST_CHECK(bk_history_undo_group(history) == size);
+    TEST_CHECK(bk_history_trees_are_last(history) == (trees == history->trees));
+}
+
+static void forget_first_group(bk_history *history) {
+    do {
+        bk_history_tree_clear(history, bk_history_at(history, 0));
+        bk_history_remove_first(history);
+        if (history->undo_count == 0) return;
+    } while ((bk_history_at(history, 0)->flags & BK_RECORD_OPENS) == 0);
+}
+
+static void add_any(bk_history *history, test_random *random, bool opens) {
+    bk_history_forget_redo(history);
+    while (history->count > history->redo_end) {
+        bk_history_tree_clear(history, bk_history_at(history, history->count - 1U));
+        bk_history_remove_last(history);
+    }
+    if (history->undo_count == history->count_max) forget_first_group(history);
+    add(history, 0, opens || history->undo_count == 0 ? BK_RECORD_OPENS : 0U);
+    bk_record *last = bk_history_at(history, history->undo_count - 1U);
+    if (test_random_next(random) % 4U == 0) bk_history_tree_set(history, last, 1);
+}
+
+static void go_any(bk_history *history, bool is_back) {
+    uint32_t left = is_back ? bk_history_undo_group(history) : bk_history_redo_group(history);
+    for (; left > 0; left -= 1) {
+        if (is_back) bk_history_go_back(history);
+        if (!is_back) bk_history_go_on(history);
+    }
+}
+
+static void the_size_of_the_last_group_is_always_right(void) {
+    test_random random = {.state = 7};
+    bk_history history = history_create(16);
+    for (uint32_t step = 0; step < 40000; step += 1) {
+        const uint32_t action = test_random_next(&random) % 8U;
+        if (action < 4) add_any(&history, &random, action == 0);
+        if (action == 4 || action == 5) go_any(&history, action == 4);
+        if (action != 7) check_group(&history);
+    }
+}
+
 static void a_new_record_takes_the_place_of_forgotten_redo(void) {
     bk_history history = history_create(4);
     for (uint32_t at = 0; at < 3; at += 1) add(&history, at, BK_RECORD_OPENS);
-    history.undo_count = 1;
+    bk_history_go_back(&history);
+    bk_history_go_back(&history);
     bk_history_forget_redo(&history);
     add(&history, 9, BK_RECORD_OPENS);
     TEST_CHECK(history.count == 3);
@@ -91,6 +145,7 @@ int main(void) {
         TEST_CASE(groups_end_where_the_next_one_opens),
         TEST_CASE(redo_is_forgotten_from_its_end),
         TEST_CASE(the_ring_goes_round),
+        TEST_CASE(the_size_of_the_last_group_is_always_right),
         TEST_CASE(a_new_record_takes_the_place_of_forgotten_redo),
         TEST_CASE(misuse_stops_the_program),
     };

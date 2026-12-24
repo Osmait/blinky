@@ -44,6 +44,7 @@ typedef struct bk_tree_nodes {
     uint32_t count_fresh; // From this index on, nobody has touched them, nor the pages they are in.
     uint32_t free_first;
     uint32_t pending_first; // Nobody points to them, but their children do not know it yet.
+    uint32_t leaf_items; // Of all the leaves that are not free, so of any tree there are no more.
 } bk_tree_nodes;
 
 /// No nodes at all. `bk_tree_nodes_add` gives them.
@@ -67,6 +68,9 @@ void bk_tree_release(bk_tree_nodes *nodes, uint32_t index);
 
 /// Makes free up to `steps` of the nodes that wait, with one step for each one.
 void bk_tree_nodes_reclaim(bk_tree_nodes *nodes, uint32_t steps);
+
+/// How many items a node has from now on. Whoever says it writes them too.
+void bk_tree_node_count_set(bk_tree_nodes *nodes, bk_tree_node *node, uint32_t count);
 
 /// The same node if nobody else points to it, or a copy. It takes a reference and gives another.
 uint32_t bk_tree_node_own(bk_tree_nodes *nodes, uint32_t index);

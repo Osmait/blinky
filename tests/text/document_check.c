@@ -88,6 +88,9 @@ static void check_tree(check *self, uint32_t root, uint32_t from) {
 
 static void check_records(check *self) {
     const bk_history *history = &self->document->history;
+    uint32_t trees = 0;
+    uint32_t trees_last = 0;
+    const uint32_t group = bk_history_undo_group(history);
     TEST_CHECK(history->undo_count <= history->redo_end);
     TEST_CHECK(history->redo_end <= history->count);
     TEST_CHECK(history->count <= history->count_max);
@@ -98,6 +101,10 @@ static void check_records(check *self) {
         }
         if ((record->flags & BK_RECORD_NEWLINE) != 0) continue;
         if ((record->flags & BK_RECORD_TREE) != 0) {
+            const bool is_last = index < history->undo_count &&
+                                 index >= history->undo_count - group;
+            trees += 1;
+            trees_last += is_last ? 1U : 0U;
             const bk_tree_sums total = bk_tree_total(&self->document->nodes, record->slot);
             TEST_CHECK(total.of[BK_SUM_BYTES] == record->removed_bytes);
             check_tree(self, record->slot, 0);
@@ -107,6 +114,8 @@ static void check_records(check *self) {
             self->live[piece.slot >> self->document->blocks.block_log2] += record->removed_bytes;
         }
     }
+    TEST_CHECK(trees == history->trees);
+    TEST_CHECK((trees == trees_last) == bk_history_trees_are_last(history));
 }
 
 static void check_dying(check *self) {
@@ -203,10 +212,13 @@ void document_check(const bk_document *document) {
     }
     check_nodes(&self, false);
     check_blocks(&self);
+    uint32_t leaf_items = 0; // A free one has none.
     for (uint32_t index = 0; index < document->nodes.count_fresh; index += 1) {
         const bk_tree_node *node = bk_tree_node_at(&document->nodes, index);
         TEST_CHECK(node->references == self.references[index]);
+        leaf_items += node->level == 0 ? node->count : 0U;
     }
+    TEST_CHECK(leaf_items == document->nodes.leaf_items);
     TEST_CHECK(self.reached + pending_count + document->nodes.count_free == node_count);
     free(self.references);
     free(self.stack);

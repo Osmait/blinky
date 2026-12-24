@@ -234,7 +234,7 @@ static bk_tree_item tree_pack(
     BK_ASSERT(count <= BK_TREE_NODE_ITEMS_MAX);
     const uint32_t index = bk_tree_node_take(nodes, level);
     bk_tree_node *node = bk_tree_node_at(nodes, index);
-    node->count = (uint16_t)count;
+    bk_tree_node_count_set(nodes, node, count);
     for (uint32_t at = 0; at < count; at += 1) bk_tree_node_item_set(node, at, &items[at]);
     return (bk_tree_item){.slot = index, .sums = bk_tree_node_total(node)};
 }
@@ -318,7 +318,7 @@ static void tree_node_replace(
         *pair = tree_pack_run(nodes, level, &run);
         return;
     }
-    node->count = (uint16_t)(count + 1U);
+    bk_tree_node_count_set(nodes, node, count + 1U);
     for (uint32_t to = count; to > at + 1U; to -= 1) {
         const bk_tree_item item = bk_tree_node_item(node, to - 1U);
         bk_tree_node_item_set(node, to, &item);
@@ -505,7 +505,7 @@ static bool tree_replace_in_leaf(
     tree_pair pair = {.count = 1};
     const bool fits = kept.count <= BK_TREE_NODE_ITEMS_MAX;
     const uint32_t count = fits ? kept.count : kept.count / 2U;
-    leaf->count = (uint16_t)count;
+    bk_tree_node_count_set(nodes, leaf, count);
     for (uint32_t at = 0; at < count; at += 1) bk_tree_node_item_set(leaf, at, &kept.items[at]);
     pair.items[0] = (bk_tree_item){.slot = index, .sums = bk_tree_node_total(leaf)};
     if (!fits) {

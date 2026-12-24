@@ -28,6 +28,14 @@ bk_record *bk_history_at(const bk_history *history, uint32_t index) {
     return &history->records[at];
 }
 
+static void history_group_forget(bk_history *history) {
+    BK_ASSERT(history->group_size <= history->group_end);
+    BK_ASSERT(history->group_trees <= history->group_size);
+    history->group_end = 0;
+    history->group_size = 0;
+    history->group_trees = 0;
+}
+
 void bk_history_remove_first(bk_history *history) {
     BK_ASSERT(history->undo_count > 0);
     BK_ASSERT(history->redo_end >= history->undo_count);
@@ -36,6 +44,11 @@ void bk_history_remove_first(bk_history *history) {
     history->undo_count -= 1;
     history->redo_end -= 1;
     history->count -= 1;
+    if (history->group_end > history->group_size) {
+        history->group_end -= 1;
+    } else {
+        history_group_forget(history); // It was of that group.
+    }
 }
 
 void bk_history_remove_last(bk_history *history) {
@@ -66,12 +79,36 @@ bk_record *bk_history_add(bk_history *history) {
     BK_ASSERT(history->redo_end == history->undo_count);
     BK_ASSERT(history->undo_count < history->count_max);
     const uint32_t index = history->undo_count;
+    if (index > 0) { // What the one before says is known by now.
+        const uint32_t flags = bk_history_at(history, index - 1U)->flags;
+        const bool opens = (flags & BK_RECORD_OPENS) != 0;
+        if (opens || (history->group_end == index - 1U && history->group_size > 0)) {
+            if (opens) history_group_forget(history);
+            history->group_size += 1;
+            history->group_trees += (flags & BK_RECORD_TREE) != 0 ? 1U : 0U;
+            history->group_end = index;
+        }
+    }
     if (history->count == index) history->count += 1;
     history->undo_count += 1;
     history->redo_end += 1;
     bk_record *record = bk_history_at(history, index);
     bk_memory_zero(record, sizeof(*record));
     return record;
+}
+
+void bk_history_go_back(bk_history *history) {
+    BK_ASSERT(history->undo_count > 0);
+    BK_ASSERT(history->group_size <= history->group_end);
+    history->undo_count -= 1;
+    if (history->group_end <= history->undo_count) return;
+    history_group_forget(history); // Another record may take the place of this one.
+}
+
+void bk_history_go_on(bk_history *history) {
+    BK_ASSERT(history->undo_count < history->redo_end);
+    BK_ASSERT(history->group_end <= history->undo_count);
+    history->undo_count += 1;
 }
 
 bool bk_history_has_undo(const bk_history *history) {
@@ -86,14 +123,40 @@ bool bk_history_has_redo(const bk_history *history) {
     return history->redo_end > history->undo_count;
 }
 
-uint32_t bk_history_undo_group(const bk_history *history) {
+// `trees` is how many of its records have one.
+static uint32_t history_group(const bk_history *history, uint32_t *trees) {
     BK_ASSERT(history->undo_count <= history->count);
+    BK_ASSERT(history->group_end <= history->undo_count);
+    *trees = 0;
     for (uint32_t size = 1; size <= history->undo_count; size += 1) {
+        const bool is_known = history->group_size > 0 &&
+                              history->group_end == history->undo_count + 1U - size;
+        if (is_known) {
+            *trees += history->group_trees;
+            return history->group_size + size - 1U;
+        }
         const bk_record *record = bk_history_at(history, history->undo_count - size);
+        *trees += (record->flags & BK_RECORD_TREE) != 0 ? 1U : 0U;
         if ((record->flags & BK_RECORD_OPENS) != 0) return size;
     }
     BK_ASSERT(history->undo_count == 0);
     return 0;
+}
+
+uint32_t bk_history_undo_group(const bk_history *history) {
+    uint32_t trees = 0;
+    const uint32_t size = history_group(history, &trees);
+    BK_ASSERT(trees <= size);
+    BK_ASSERT(size <= history->undo_count);
+    return size;
+}
+
+bool bk_history_trees_are_last(const bk_history *history) {
+    uint32_t trees = 0;
+    const uint32_t size = history_group(history, &trees);
+    BK_ASSERT(trees <= size);
+    BK_ASSERT(trees <= history->trees);
+    return trees == history->trees;
 }
 
 uint32_t bk_history_redo_group(const bk_history *history) {
@@ -108,6 +171,23 @@ uint32_t bk_history_redo_group(const bk_history *history) {
     return end - history->undo_count;
 }
 
+void bk_history_tree_set(bk_history *history, bk_record *record, uint32_t tree) {
+    BK_ASSERT((record->flags & (BK_RECORD_TREE | BK_RECORD_NEWLINE)) == 0);
+    BK_ASSERT(tree != BK_TREE_NONE);
+    record->flags |= BK_RECORD_TREE;
+    record->slot = tree;
+    history->trees += 1;
+}
+
+void bk_history_tree_clear(bk_history *history, bk_record *record) {
+    if ((record->flags & BK_RECORD_TREE) == 0) return;
+    BK_ASSERT(history->trees > 0);
+    BK_ASSERT(record->slot != BK_TREE_NONE);
+    record->flags = (uint16_t)((uint32_t)record->flags & ~BK_RECORD_TREE);
+    record->slot = BK_TREE_NONE;
+    history->trees -= 1;
+}
+
 bk_tree_item bk_record_piece(const bk_record *record) {
     BK_ASSERT((record->flags & (BK_RECORD_TREE | BK_RECORD_NEWLINE)) == 0);
     BK_ASSERT(record->removed_bytes > 0);
@@ -120,8 +200,7 @@ bk_tree_item bk_record_piece(const bk_record *record) {
 void bk_record_piece_set(bk_record *record, const bk_tree_item *piece) {
     BK_ASSERT(piece->sums.of[0] > 0);
     BK_ASSERT(piece->sums.of[3] <= UINT16_MAX);
-    const uint32_t flags = record->flags;
-    record->flags = (uint16_t)(flags & ~BK_RECORD_TREE);
+    BK_ASSERT((record->flags & BK_RECORD_TREE) == 0);
     record->slot = piece->slot;
     record->removed_bytes = piece->sums.of[0];
     record->breaks = (uint16_t)piece->sums.of[1];

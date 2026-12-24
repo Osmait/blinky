@@ -39,8 +39,9 @@ typedef struct room_search {
     bool may_forget;       // It is known that forgetting is enough.
     uint64_t cycles_end;   // A recovery that gives nothing back is not repeated for ever.
     uint64_t freed_most;
-    uint32_t steps; // Of the recovery.
-    uint64_t nodes; // Free ones that it needs. They are less after joining pieces.
+    uint32_t steps;     // Of the recovery, since something old was looked for.
+    uint64_t steps_all; // All the turns that gave something back.
+    uint64_t nodes;     // Free ones that it needs. They are less after joining pieces.
     uint64_t nodes_cycle;
 } room_search;
 
@@ -208,6 +209,36 @@ static uint64_t room_undo_nodes(
     return needed > least ? needed : least;
 }
 
+// Whether every node that is not free is of the text or of the last group of undo.
+static bool room_is_all_group(const bk_document *document) {
+    BK_ASSERT(document->nodes.count_free <= document->nodes.count_total);
+    if (document->nodes.pending_first != BK_TREE_NONE) return false;
+    if (document->dying.root != BK_TREE_NONE) return false;
+    if (bk_snapshots_oldest(document) != BK_SNAPSHOTS_NONE) return false;
+    return bk_history_trees_are_last(&document->history);
+}
+
+// Whether there are so many free nodes that a command which goes with a long group fits, and its
+// undo too, however its pieces are. It goes over nothing: with a group of thousands of edits, each
+// one would look at all of the text and at all of its records.
+static bool room_is_plenty(const room_search *search, uint64_t simple, uint32_t group) {
+    const bk_document *document = search->document;
+    const bk_tree_nodes *nodes = &document->nodes;
+    const bk_room *room = search->room;
+    BK_ASSERT(room->changes > 0);
+    BK_ASSERT(nodes->count_free <= nodes->count_total);
+    // The text and the records of the group have these items at most, and what they need grows with
+    // them, also after taking out the nodes that they have for sure.
+    const uint64_t items_now = nodes->leaf_items;
+    const uint64_t nodes_sure = room_is_all_group(document) ? nodes->count_total - nodes->count_free
+                                                            : items_now / BK_TREE_NODE_ITEMS_MAX;
+    const uint32_t pieces = bk_append_blocks(document, room->text_bytes);
+    const uint64_t items = items_now + pieces + (3U * (uint64_t)room->changes);
+    const uint64_t again = room_again(items, group + room->changes, room->trees);
+    const uint64_t one = bk_tree_nodes_needed_at(room_height(items)) + RECORD_NODES;
+    return simple <= nodes->count_free && again + one <= nodes->count_free + nodes_sure;
+}
+
 // The text, and the trees that enter in it.
 static bk_tree_counts room_counts(const room_search *search) {
     const bk_document *document = search->document;
@@ -244,6 +275,7 @@ static uint64_t room_nodes(const room_search *search, bool is_best) {
     // The usual case with thousands of cursors: there are so many that nobody has to count.
     const uint64_t undone = 2U * (uint64_t)one * ((uint64_t)room_group(search, is_best) + changes);
     if (simple + undone <= nodes->count_free) return simple;
+    if (room_is_plenty(search, simple, room_group(search, is_best))) return simple;
 
     // Many changes in a small text share most of their nodes. So this is enough to make all of them
     // again. If no snapshot needs the old ones, they can be used too.
@@ -285,6 +317,16 @@ static bool room_has_nodes(room_search *search) {
     }
     BK_ASSERT(search->nodes > 0);
     return document->nodes.count_free >= search->nodes;
+}
+
+// The nodes are counted once in each cycle of the recovery, and its steps may split pieces after
+// that. So the last word is of a count of now, or the command that comes next would not fit.
+static bool room_has_nodes_now(room_search *search) {
+    BK_ASSERT(search->room->changes > 0);
+    if (!room_has_nodes(search)) return false;
+    if (search->steps_all > 0) search->nodes = room_nodes(search, false);
+    BK_ASSERT(search->nodes > 0);
+    return search->document->nodes.count_free >= search->nodes;
 }
 
 // The oldest group of undo goes away. It is never left without its first half.
@@ -482,7 +524,8 @@ bk_result bk_room_make(bk_document *document, const bk_room *room, bk_answer *an
     for (uint64_t turn = 0; result == BK_OK; turn += 1) {
         BK_ASSERT(turn < TURNS_MAX);
         const bool has_bytes = room_has_bytes(&search);
-        if (has_bytes && room_has_blocks(&search) && room_has_nodes(&search)) return BK_OK;
+        if (has_bytes && room_has_blocks(&search) && room_has_nodes_now(&search)) return BK_OK;
+        search.steps_all += 1;
         // Another thread may release one at any moment, and then there is more to look for.
         if (bk_snapshots_collect(document)) {
             search_renew(&search);

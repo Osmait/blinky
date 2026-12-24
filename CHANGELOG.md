@@ -32,6 +32,10 @@ Versions 0.x may break the API. Each one says how to move to it.
 - `blinky_vim` works in very long lines. Moving, typing and the changes near the cursor read only what they need, so the
   line does not have to fit in `work_bytes_max`. A command that needs all of a line which does not fit there is
   refused with `BLK_LIMIT_REACHED`, and the cursor stays. It ended the program.
+- Many edits in one group of undo no longer go over the whole group and the whole text for each one, as with `:g` of Vim
+  or a long sequence. `:g/x/s/x/yy/` over 20,000 lines went from 7.5 seconds to 0.2.
+- What `blk_document_edit_room` and `blk_document_undo_room` accept always fits. An old count of nodes could say yes
+  by mistake.
 - `blk_document_edit_room` and `blk_document_undo_room` say if a command, an undo or a redo would fit, and how much to
   reserve if not. Both are under `BLK_UNSTABLE`.
 - `blk_view_info.rows_seen` says how many rows of the screen have text. It takes the place of a `reserved`.

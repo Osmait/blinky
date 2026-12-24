@@ -130,6 +130,13 @@ static void edits_move_frame(bk_vim_frame *frame, const bk_vim_edits *edits) {
     const int64_t next = (int64_t)frame->lines[frame->line_at] + frame->moved;
     const int64_t last = (int64_t)frame->lines[frame->lines_count - 1U] + frame->moved;
     BK_ASSERT(next >= 0);
+    // Whole lines that go before the next one move them all, as with `:g/x/t.`.
+    const blk_edit *only = edits->all;
+    if (edits->count == 1 && only->start == (uint64_t)next && only->end == only->start &&
+        only->text_bytes > 0 && only->text[only->text_bytes - 1U] == '\n') {
+        frame->moved += (int64_t)only->text_bytes;
+        return;
+    }
     bool is_one_sum = true;
     for (uint32_t index = 0; index < edits->count && is_one_sum; index += 1) {
         const blk_edit *edit = &edits->all[index];

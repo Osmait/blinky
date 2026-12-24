@@ -90,10 +90,20 @@ uint32_t bk_tree_node_take(bk_tree_nodes *nodes, uint32_t level) {
     return index;
 }
 
+void bk_tree_node_count_set(bk_tree_nodes *nodes, bk_tree_node *node, uint32_t count) {
+    BK_ASSERT(count <= BK_TREE_NODE_ITEMS_MAX);
+    if (node->level == 0) {
+        BK_ASSERT(nodes->leaf_items >= node->count);
+        nodes->leaf_items = nodes->leaf_items - node->count + count;
+    }
+    node->count = (uint16_t)count;
+}
+
 static void node_make_free(bk_tree_nodes *nodes, uint32_t index) {
     bk_tree_node *node = bk_tree_node_at(nodes, index);
     BK_ASSERT(node->references == 0);
     BK_ASSERT(nodes->count_free < nodes->count_total);
+    bk_tree_node_count_set(nodes, node, 0);
     node->next = nodes->free_first;
     nodes->free_first = index;
     nodes->count_free += 1;
@@ -147,7 +157,7 @@ uint32_t bk_tree_node_own(bk_tree_nodes *nodes, uint32_t index) {
     BK_ASSERT(copy_index != index);
     bk_tree_node *copy = bk_tree_node_at(nodes, copy_index);
     BK_ASSERT(copy->level == node->level);
-    copy->count = node->count;
+    bk_tree_node_count_set(nodes, copy, node->count);
     for (uint32_t at = 0; at < node->count; at += 1) {
         const bk_tree_item item = bk_tree_node_item(node, at);
         bk_tree_node_item_set(copy, at, &item);

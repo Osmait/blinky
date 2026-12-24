@@ -140,13 +140,12 @@ static void record_keep(bk_document *document, bk_record *record, const edit_rem
     bk_tree_nodes *nodes = &document->nodes;
     bk_tree_item piece;
     BK_ASSERT((record->flags & BK_RECORD_NEWLINE) == 0);
+    bk_history_tree_clear(&document->history, record);
     if (removed_is_piece(document, removed, &piece)) {
         bk_record_piece_set(record, &piece);
         if (removed->tree != BK_TREE_NONE) bk_tree_node_empty(nodes, removed->tree);
         return;
     }
-    const uint32_t flags = record->flags;
-    record->flags = (uint16_t)(flags & ~BK_RECORD_TREE);
     record->removed_bytes = 0;
     record->slot = BK_TREE_NONE;
     uint32_t tree = removed->tree;
@@ -159,8 +158,7 @@ static void record_keep(bk_document *document, bk_record *record, const edit_rem
         BK_ASSERT(nothing.count == 0);
     }
     if (tree == BK_TREE_NONE) return;
-    record->flags |= BK_RECORD_TREE;
-    record->slot = tree;
+    bk_history_tree_set(&document->history, record, tree);
     record->removed_bytes = bk_tree_total(nodes, tree).of[BK_SUM_BYTES];
 }
 
@@ -648,7 +646,7 @@ static void record_swap(bk_document *document, uint32_t index, bool keeps, bk_tr
         record_keep(document, record, &removed);
     } else {
         removed_forget(document, &removed);
-        record->flags = (uint16_t)((uint32_t)record->flags & ~BK_RECORD_TREE);
+        bk_history_tree_clear(&document->history, record);
         record->removed_bytes = 0;
         record->slot = BK_TREE_NONE;
     }
@@ -708,7 +706,7 @@ bk_result bk_document_undo(bk_document *document, bk_answer *answer) {
     bk_tree_sums known = {.of = {0}};
     for (uint32_t step = 0; step < count; step += 1) {
         record_swap(document, history->undo_count - 1U, keeps, &known);
-        history->undo_count -= 1;
+        bk_history_go_back(history);
     }
     bk_followers_finish(document);
     answer->tag = bk_history_at(history, history->undo_count)->tag;
@@ -736,7 +734,7 @@ bk_result bk_document_redo(bk_document *document, bk_answer *answer) {
     bk_tree_sums known = {.of = {0}};
     for (uint32_t step = 0; step < count; step += 1) {
         record_swap(document, history->undo_count, true, &known);
-        history->undo_count += 1;
+        bk_history_go_on(history);
     }
     bk_followers_finish(document);
     document->is_group_open = false;

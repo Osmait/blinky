@@ -122,8 +122,9 @@ A long text gets its colours, its folds and its matches little by little. Call `
 works for some milliseconds, and answers true when there is nothing left:
 
 ```js
+let resting = 0;
 function restNow() {
-    if (!editor.rest(4)) setTimeout(restNow); // And paint again.
+    if (!editor.rest(4)) resting = setTimeout(restNow); // And paint again.
 }
 restNow();
 ```
@@ -155,10 +156,11 @@ console.log(file.file().length, "bytes");
 
 ## Closing
 
-JavaScript does not know when a text of the module is of no use any more. Close what you open, the editors first. Closing
-twice is an error with the `code` `closed`:
+JavaScript does not know when a text of the module is of no use any more. Close what you open, the editors first, and stop
+what would call them later. Closing twice, or using what is closed, is an error with the `code` `closed`:
 
 ```js
+clearTimeout(resting);
 editor.close();
 file.close();
 console.log(blinky.memory().used > 0);

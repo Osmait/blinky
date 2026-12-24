@@ -453,7 +453,9 @@ void bk_record_drop(bk_document *document, bk_record *record) {
     BK_ASSERT(document->regions_count > 0);
     BK_ASSERT(record != NULL);
     if ((record->flags & BK_RECORD_TREE) != 0) {
-        bk_dying_add(document, record->slot);
+        const uint32_t tree = record->slot;
+        bk_history_tree_clear(&document->history, record);
+        bk_dying_add(document, tree);
     } else if ((record->flags & BK_RECORD_NEWLINE) == 0 && record->removed_bytes > 0) {
         const bk_tree_item piece = bk_record_piece(record);
         bk_blocks_drop(&document->blocks, &piece, document->age);

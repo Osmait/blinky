@@ -40,6 +40,12 @@ typedef struct bk_history {
     uint32_t undo_count;
     uint32_t redo_end;
     uint32_t count;
+    // The records of undo before `group_end` that are of the same group as the last one of them. So
+    // a group with thousands of edits is not counted again for each one. Zero if it is not known.
+    uint32_t group_end;
+    uint32_t group_size;
+    uint32_t group_trees; // How many of them have a tree.
+    uint32_t trees;       // Of all the records.
 } bk_history;
 
 bk_history bk_history_create(bk_arena *arena, uint32_t count_max);
@@ -62,13 +68,23 @@ uint32_t bk_history_forget_redo_last(bk_history *history);
 /// Adds one at the end of undo. There is no redo, and its place is empty.
 bk_record *bk_history_add(bk_history *history);
 
+/// The last record of undo is the first one of redo from now on, and the other way round.
+void bk_history_go_back(bk_history *history);
+void bk_history_go_on(bk_history *history);
+
 /// Whether there is something to undo, or to redo. It costs the same with groups of any size.
 bool bk_history_has_undo(const bk_history *history);
 bool bk_history_has_redo(const bk_history *history);
 
 /// How many records the last group of undo has, or the first one of redo. Zero if there is none.
 uint32_t bk_history_undo_group(const bk_history *history);
+/// Whether all the records that have a tree are of the last group of undo.
+bool bk_history_trees_are_last(const bk_history *history);
 uint32_t bk_history_redo_group(const bk_history *history);
+
+/// What a record took out is a tree, or it is not one any more.
+void bk_history_tree_set(bk_history *history, bk_record *record, uint32_t tree);
+void bk_history_tree_clear(bk_history *history, bk_record *record);
 
 /// What a record took out, if it is one piece.
 bk_tree_item bk_record_piece(const bk_record *record);

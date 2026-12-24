@@ -19,9 +19,10 @@ static bk_tree_nodes nodes_create(void) {
     return nodes;
 }
 
-static void item_add(bk_tree_node *node, uint32_t slot) {
+static void item_add(bk_tree_nodes *nodes, uint32_t index, uint32_t slot) {
+    bk_tree_node *node = bk_tree_node_at(nodes, index);
     const bk_tree_item item = {.slot = slot, .sums = {.of = {1, 2, 3, 4}}};
-    node->count += 1;
+    bk_tree_node_count_set(nodes, node, node->count + 1U);
     bk_tree_node_item_set(node, node->count - 1U, &item);
 }
 
@@ -36,9 +37,9 @@ static void measuring_touches_nothing(void) {
 static void a_parent_gives_back_its_children(void) {
     bk_tree_nodes nodes = nodes_create();
     const uint32_t child = bk_tree_node_take(&nodes, 0);
-    item_add(bk_tree_node_at(&nodes, child), 7);
+    item_add(&nodes, child, 7);
     const uint32_t parent = bk_tree_node_take(&nodes, 1);
-    item_add(bk_tree_node_at(&nodes, parent), child);
+    item_add(&nodes, parent, child);
 
     bk_tree_release(&nodes, parent);
     TEST_CHECK(nodes.count_free == BK_TREE_CHUNK_NODES - 2U);
@@ -51,9 +52,9 @@ static void a_parent_gives_back_its_children(void) {
 static void owning_a_shared_node_copies_it(void) {
     bk_tree_nodes nodes = nodes_create();
     const uint32_t child = bk_tree_node_take(&nodes, 0);
-    item_add(bk_tree_node_at(&nodes, child), 7);
+    item_add(&nodes, child, 7);
     const uint32_t parent = bk_tree_node_take(&nodes, 1);
-    item_add(bk_tree_node_at(&nodes, parent), child);
+    item_add(&nodes, parent, child);
     TEST_CHECK(bk_tree_node_own(&nodes, parent) == parent);
 
     bk_tree_retain(&nodes, parent);
@@ -64,6 +65,24 @@ static void owning_a_shared_node_copies_it(void) {
     const bk_tree_item item = bk_tree_node_item(bk_tree_node_at(&nodes, copy), 0);
     TEST_CHECK(item.slot == child);
     TEST_CHECK(item.sums.of[3] == 4);
+}
+
+static void only_leaves_that_are_not_free_have_items(void) {
+    bk_tree_nodes nodes = nodes_create();
+    const uint32_t child = bk_tree_node_take(&nodes, 0);
+    item_add(&nodes, child, 7);
+    item_add(&nodes, child, 8);
+    const uint32_t parent = bk_tree_node_take(&nodes, 1);
+    item_add(&nodes, parent, child);
+    TEST_CHECK(nodes.leaf_items == 2);
+    bk_tree_retain(&nodes, child);
+    const uint32_t copy = bk_tree_node_own(&nodes, child);
+    TEST_CHECK(nodes.leaf_items == 4);
+    bk_tree_node_empty(&nodes, copy);
+    TEST_CHECK(nodes.leaf_items == 2);
+    bk_tree_release(&nodes, parent);
+    bk_tree_nodes_reclaim(&nodes, 2);
+    TEST_CHECK(nodes.leaf_items == 0);
 }
 
 static void growing_moves_no_node(void) {
@@ -119,6 +138,7 @@ int main(void) {
         TEST_CASE(measuring_touches_nothing),
         TEST_CASE(a_parent_gives_back_its_children),
         TEST_CASE(owning_a_shared_node_copies_it),
+        TEST_CASE(only_leaves_that_are_not_free_have_items),
         TEST_CASE(growing_moves_no_node),
         TEST_CASE(the_last_nodes_are_used_first),
         TEST_CASE(misuse_stops_the_program),
