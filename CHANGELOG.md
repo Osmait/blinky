@@ -113,6 +113,9 @@ Versions 0.x may break the API. Each one says how to move to it.
   `:g/x/t.` from 1,444 to 184 and `:g/x/s/x/y/` from 1,288 to 202. These three do up to 1,024 lines with one edit of the
   document, so who listens to it hears of fewer and larger commands. The others gain because each edit of a long step of undo
   no longer counts all of the text and of that step.
+- `:s` of Vim over many lines takes about half of the time: over 100,000 lines, `:%s/one/two/` went from 188 ms to 103.
+- In Vim, a `:s` or a `:g` whose places filled the room of a command changed the text and said that it was too large. Now
+  it says how much it changed.
 - What `blk_document_edit_room` and `blk_document_undo_room` accept always fits. An old count of nodes could say yes
   by mistake.
 - The stable part of `blinky.h` is compared with the one of the last release, and a change of what was there fails the

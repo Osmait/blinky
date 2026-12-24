@@ -520,6 +520,32 @@ static void many_substitutions_fit_in_little_room(void) {
     vim_world_close(&world);
 }
 
+/// The places of the matches may fill the room of a command. Then it changes nothing and fails, or
+/// it does all of it and says so.
+static void a_command_that_fills_its_room_says_what_it_did(void) {
+    static char text[8192];
+    static char after[WORLD_DOCUMENT_BYTES];
+    static const char *const commands[] = {"%s/x/y/", "%s/x/yy/g", "g/x/s//y/", "g/x/d", "%>"};
+    uint32_t done[] = {0, 0};
+    for (uint32_t run = 0; run < 5U * 160U; run += 1) {
+        const uint32_t lines = 1500U + (run / 5U * 15U);
+        for (uint32_t at = 0; at < 2U * lines; at += 1) text[at] = "x\n"[at % 2U];
+        text[(size_t)2 * lines] = 0;
+        vim_world world;
+        vim_world_open(&world, vim_piece(text), 0,
+            (vim_world_size){.document_bytes = 1U << 21U, .work_bytes = 1U << 16U});
+        const blk_result result = vim_world_command(&world, commands[run % 5U]);
+        TEST_CHECK(result == BLK_OK || result == BLK_LIMIT_REACHED);
+        const uint32_t size = vim_world_text(&world, after, sizeof(after));
+        const bool is_same = size == 2U * lines && memcmp(after, text, size) == 0;
+        TEST_CHECK(is_same == (result == BLK_LIMIT_REACHED));
+        done[is_same ? 0 : 1] += 1;
+        vim_world_close(&world);
+    }
+    TEST_CHECK(done[0] > 0);
+    TEST_CHECK(done[1] > 0);
+}
+
 #define LONG_BYTES 100000U // More than the least room of a key.
 
 /// `one`, a line of LONG_BYTES that has an edit in its middle, and two short ones.
@@ -630,8 +656,8 @@ static void check_same(vim_world *once, vim_world *each) {
     TEST_CHECK(states[0].mode == states[1].mode);
     const blk_piece says[] = {states[0].message, states[1].message};
     TEST_CHECK(says[0].text_bytes == says[1].text_bytes);
-    TEST_CHECK(
-        says[0].text_bytes == 0 || memcmp(says[0].text, says[1].text, says[0].text_bytes) == 0);
+    TEST_CHECK(says[0].text_bytes == 0 ||
+               memcmp(says[0].text, says[1].text, (size_t)says[0].text_bytes) == 0);
 }
 
 /// `:g` does many lines with one edit of the document, but not if its command has a range, as `.d`:
@@ -695,6 +721,7 @@ int main(void) {
         TEST_CASE(a_command_of_the_app_gets_what_was_typed),
         TEST_CASE(its_options_and_matches_are_seen), TEST_CASE(its_limits_leave_the_text),
         TEST_CASE(many_substitutions_fit_in_little_room),
+        TEST_CASE(a_command_that_fills_its_room_says_what_it_did),
         TEST_CASE(a_line_that_does_not_fit_is_refused),
         TEST_CASE(the_keys_near_the_cursor_do_not_need_the_line),
         TEST_CASE(without_a_view_it_works_too), TEST_CASE(a_global_at_once_is_as_line_by_line)};

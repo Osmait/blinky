@@ -105,9 +105,9 @@ bool bk_vim_match_look(bk_vim_window *window, uint32_t from, bk_vim_match *match
     blk_range groups[BLK_PATTERN_GROUPS_MAX];
     uint32_t count = 0;
     BK_ASSERT(search->is_compiled);
-    BK_ASSERT(from <= bk_vim_size(window));
     const blk_result found = blk_pattern_find(
         search->compiled, blk_document_text(window->buffer->document), from, groups, &count);
+    BK_ASSERT(found != BLK_INVALID); // It is a place of the text.
     if (found == BLK_LIMIT_REACHED) {
         bk_vim_fail(window, BK_VIM_TEXT("E363: Pattern takes too long"), (bk_vim_text){0});
     }

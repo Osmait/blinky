@@ -173,6 +173,8 @@ typedef struct substitute_walk {
     uint32_t end;   // Of the match before, or BK_VIM_NOWHERE. An empty one there does not count.
     uint32_t last;  // The end of the last one, or BK_VIM_NOWHERE.
     uint32_t ahead; // Where the first one after the limit starts, if it was seen. Zero if not.
+    uint32_t next; // Where the line after the one of the match starts, or past the end of the text.
+    bool is_new;   // The match is in another line than the one before.
     bool is_global;
     bool has_breaks; // The pattern may take the end of a line.
 } substitute_walk;
@@ -203,6 +205,18 @@ static bool substitute_is_again(
     return is_end && start == walk->from && walk->last >= start - at.column;
 }
 
+/// Which line the match is in. Nobody looks for its number: that would be a search in the document
+/// for each match.
+static void substitute_in_line(
+    const bk_vim_window *window, substitute_walk *walk, uint32_t start, uint32_t size) {
+    BK_ASSERT(start <= size);
+    BK_ASSERT(walk->next <= size + 1U);
+    walk->is_new = start >= walk->next;
+    if (!walk->is_new) return;
+    walk->next = bk_vim_break_after(window, start) + 1U;
+    BK_ASSERT(walk->next > start);
+}
+
 /// The next match that counts. False if there are no more.
 static bool substitute_next(bk_vim_window *window, substitute_walk *walk, bk_vim_match *match) {
     const uint32_t size = bk_vim_size(window);
@@ -217,9 +231,9 @@ static bool substitute_next(bk_vim_window *window, substitute_walk *walk, bk_vim
         const bool is_again = is_empty && substitute_is_again(window, walk, match->start);
         walk->end = BK_VIM_NOWHERE;
         if (!is_again) walk->last = match->end;
+        if (!is_again) substitute_in_line(window, walk, match->start, size);
         if (!walk->is_global && !is_again) {
-            const uint32_t row = bk_vim_place_of(window, match->start).row;
-            const uint32_t next = bk_vim_line_next(window, row);
+            const uint32_t next = walk->next < size ? walk->next : size;
             walk->from = next > walk->limit || next == match->start ? size + 1U : next;
             return true;
         }
@@ -269,16 +283,14 @@ static uint32_t substitute_last(const bk_vim_edits *edits) {
 /// Changes, or only counts, all the matches.
 static bool substitute_all(bk_vim_window *window, substitute_walk *walk, const substitute_how *how,
     bk_vim_text replacement) {
+    const uint32_t used = window->vim->scratch.used;
     bk_vim_edits edits = bk_vim_edits_open(window);
     bk_vim_match match = {0};
     uint32_t count = 0;
     uint32_t lines = 0;
-    uint32_t row_last = BK_VIM_NOWHERE;
     while (!window->vim->scratch.is_full && substitute_next(window, walk, &match)) {
-        const uint32_t row = bk_vim_place_of(window, match.start).row;
         count += 1;
-        if (row != row_last) lines += 1;
-        row_last = row;
+        if (walk->is_new) lines += 1;
         if (how->only_counts) continue;
         bk_vim_text text = {0};
         if (!bk_vim_match_expand(window, &match, replacement, &text)) return false;
@@ -299,6 +311,8 @@ static bool substitute_all(bk_vim_window *window, substitute_walk *walk, const s
     }
     const uint32_t last = substitute_last(&edits);
     if (!bk_vim_edits_apply(window, &edits)) return false;
+    // The places may have filled it, and the message needs some.
+    bk_vim_scratch_return(&window->vim->scratch, used);
     bk_vim_ex_go(window, bk_vim_place_of(window, last).row);
     if (count > window->vim->options.report) substitute_say(window, count, lines, false);
     BK_ASSERT(window->cursor <= bk_vim_size(window));
@@ -573,6 +587,7 @@ static uint32_t substitute_line(bk_vim_window *window, uint32_t start, const sub
 static bool substitute_each(bk_vim_window *window, bk_vim_frame *frame, const substitute_how *how,
     bk_vim_text replacement) {
     const uint32_t most = frame->line_at + bk_vim_ex_lines_at_once(window, frame);
+    const uint32_t used = window->vim->scratch.used;
     bk_vim_edits edits = bk_vim_edits_open(window);
     uint32_t said = 0;
     uint32_t count = 0;
@@ -596,6 +611,7 @@ static bool substitute_each(bk_vim_window *window, bk_vim_frame *frame, const su
     frame->line_at = next; // The edits move the lines that are left.
     if (!bk_vim_edits_apply(window, &edits)) return false;
     if (edits.count > 0) window->wants_again = true;
+    bk_vim_scratch_return(&window->vim->scratch, used); // For the message.
     window->cursor = last;
     if (count > 0) bk_vim_ex_go(window, bk_vim_place_of(window, last).row);
     if (said > 0) substitute_say(window, said, 1, false);

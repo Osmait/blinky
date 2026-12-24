@@ -21,6 +21,10 @@ uint32_t bk_vim_line_start(const bk_vim_window *window, uint32_t row);
 uint32_t bk_vim_line_end(const bk_vim_window *window, uint32_t row);
 uint32_t bk_vim_line_size(const bk_vim_window *window, uint32_t row);
 
+/// Where the first line break is from a place on, or the end of the text. It looks for no line, so
+/// it is for who goes through many in order.
+uint32_t bk_vim_break_after(const bk_vim_window *window, uint32_t byte);
+
 /// Where the line after it starts, or the end of the text.
 uint32_t bk_vim_line_next(const bk_vim_window *window, uint32_t row);
 

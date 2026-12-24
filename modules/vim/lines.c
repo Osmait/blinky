@@ -106,6 +106,21 @@ uint32_t bk_vim_line_size(const bk_vim_window *window, uint32_t row) {
     return line.end - line.start;
 }
 
+uint32_t bk_vim_break_after(const bk_vim_window *window, uint32_t byte) {
+    uint64_t at = byte;
+    const uint8_t *letters = NULL;
+    uint64_t letters_bytes = 0;
+    while (blk_text_chunk(lines_text(window), at, &letters, &letters_bytes) == BLK_OK) {
+        if (letters_bytes == 0) break;
+        const uint64_t found = bk_utf8_find_byte(letters, letters_bytes, '\n');
+        BK_ASSERT(found <= letters_bytes);
+        at += found;
+        if (found < letters_bytes) break;
+    }
+    BK_ASSERT(at < BK_VIM_NOWHERE);
+    return (uint32_t)at;
+}
+
 uint32_t bk_vim_line_next(const bk_vim_window *window, uint32_t row) {
     const uint32_t end = bk_vim_line_end(window, row);
     const uint32_t size = bk_vim_size(window);
