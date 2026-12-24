@@ -25,7 +25,8 @@ bool bk_vim_match_next(bk_vim_window *window, uint32_t from, bk_vim_match *match
 /// Where to look for another match after one that took nothing.
 uint32_t bk_vim_match_step(const bk_vim_window *window, uint32_t place);
 
-/// The text of `:s` for a match. False if it is an expression that makes no sense.
+/// The text of `:s` for a match, which may be the replacement itself. False if it is an expression
+/// that makes no sense.
 bool bk_vim_match_expand(bk_vim_window *window, const bk_vim_match *match, bk_vim_text replacement,
     bk_vim_text *expanded);
 

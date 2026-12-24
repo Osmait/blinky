@@ -26,7 +26,12 @@ void bk_vim_edits_add(bk_vim_edits *edits, uint32_t start, uint32_t end, bk_vim_
     BK_ASSERT(start <= end);
     BK_ASSERT(edits->count == 0 || edits->all[edits->count - 1U].end <= start);
     if (edits->count == edits->room) {
-        const uint32_t room = edits->room == 0 ? ROOM_FIRST : edits->room * 2U;
+        uint32_t room = edits->room == 0 ? ROOM_FIRST : edits->room * 2U;
+        // The last time it takes what there is.
+        const uint32_t most = bk_vim_scratch_most(edits->scratch, edits->all,
+                                  edits->room * (uint32_t)sizeof(blk_edit)) /
+                              (uint32_t)sizeof(blk_edit);
+        if (most < room && most > edits->room) room = most;
         blk_edit *all = bk_vim_scratch_grow(edits->scratch, edits->all,
             edits->room * (uint32_t)sizeof(blk_edit), (uint64_t)room * sizeof(blk_edit));
         if (all == NULL) return;

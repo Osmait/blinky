@@ -51,6 +51,17 @@ void *bk_vim_scratch_grow(
     return moved;
 }
 
+uint32_t bk_vim_scratch_most(
+    const bk_vim_scratch *scratch, const void *piece, uint32_t size_bytes) {
+    BK_ASSERT(scratch->used <= scratch->size);
+    BK_ASSERT(piece != NULL || size_bytes == 0);
+    const uint32_t left = (scratch->size - scratch->used) & ~(ALIGNMENT - 1U);
+    if (piece == NULL) return left;
+    const uint32_t start = (uint32_t)((const uint8_t *)piece - scratch->bytes);
+    const bool is_last = start + scratch_round(size_bytes) == scratch->used;
+    return is_last ? scratch->used - start + left : left;
+}
+
 void bk_vim_scratch_return(bk_vim_scratch *scratch, uint32_t used) {
     BK_ASSERT(used <= scratch->used);
     BK_ASSERT(scratch->used <= scratch->size);
@@ -157,6 +168,18 @@ bk_vim_text bk_vim_build_text(const bk_vim_build *build) {
     BK_ASSERT(build->size <= build->room);
     BK_ASSERT(build->bytes != NULL || build->size == 0);
     return (bk_vim_text){.bytes = build->bytes, .size = build->size};
+}
+
+bk_vim_text bk_vim_build_close(const bk_vim_build *build, uint32_t used) {
+    bk_vim_scratch *scratch = build->scratch;
+    BK_ASSERT(used <= scratch->used);
+    BK_ASSERT(build->bytes == NULL || build->bytes >= scratch->bytes + used);
+    if (scratch->is_full || build->size == 0) return bk_vim_build_text(build);
+    bk_vim_scratch_return(scratch, used);
+    uint8_t *bytes = bk_vim_scratch_take(scratch, build->size);
+    BK_ASSERT(bytes != NULL); // It was there, and more.
+    bk_memory_move(bytes, build->bytes, build->size);
+    return (bk_vim_text){.bytes = bytes, .size = build->size};
 }
 
 bk_vim_text bk_vim_text_keep(bk_vim_scratch *scratch, bk_vim_text text) {

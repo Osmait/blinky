@@ -478,6 +478,27 @@ static void its_limits_leave_the_text(void) {
     vim_world_close(&world);
 }
 
+/// A text that all the matches share takes room once, so it is the places that fill a command.
+static void many_substitutions_fit_in_little_room(void) {
+    static char text[4096];
+    static char after[WORLD_DOCUMENT_BYTES];
+    for (uint32_t at = 0; at + 2U < sizeof(text); at += 2) (void)memcpy(text + at, "x\n", 3);
+    vim_world world;
+    vim_world_open(&world, vim_piece(text), 0,
+        (vim_world_size){.document_bytes = 1U << 20U, .work_bytes = 100000});
+    TEST_CHECK(vim_world_command(&world, "%s/x/three words/") == BLK_OK);
+    TEST_CHECK(is_text(vim_world_state(&world).message, "2047 substitutions on 2047 lines"));
+    TEST_CHECK(vim_world_text(&world, after, sizeof(after)) == 2047U * 12U);
+    TEST_CHECK(memcmp(after + ((size_t)2046 * 12), "three words\n", 12) == 0);
+    vim_world_close(&world);
+    vim_world_open(&world, vim_piece(text), 0,
+        (vim_world_size){.document_bytes = 1U << 20U, .work_bytes = 1U << 18U});
+    TEST_CHECK(vim_world_command(&world, "%s/x/<&>/") == BLK_OK);
+    TEST_CHECK(vim_world_text(&world, after, sizeof(after)) == 2047U * 4U);
+    TEST_CHECK(memcmp(after, "<x>\n<x>\n", 8) == 0);
+    vim_world_close(&world);
+}
+
 #define LONG_BYTES 100000U // More than the least room of a key.
 
 /// `one`, a line of LONG_BYTES that has an edit in its middle, and two short ones.
@@ -572,6 +593,7 @@ int main(void) {
         TEST_CASE(a_question_may_be_in_each_line), TEST_CASE(what_random_keys_broke_stays_right),
         TEST_CASE(a_command_of_the_app_gets_what_was_typed),
         TEST_CASE(its_options_and_matches_are_seen), TEST_CASE(its_limits_leave_the_text),
+        TEST_CASE(many_substitutions_fit_in_little_room),
         TEST_CASE(a_line_that_does_not_fit_is_refused),
         TEST_CASE(the_keys_near_the_cursor_do_not_need_the_line),
         TEST_CASE(without_a_view_it_works_too)};

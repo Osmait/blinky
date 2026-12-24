@@ -44,6 +44,9 @@ typedef struct bk_vim_text {
 /// A piece with undefined contents, aligned to 8 bytes.
 void *bk_vim_scratch_take(bk_vim_scratch *scratch, uint64_t size_bytes);
 
+/// To how many bytes a piece can grow.
+uint32_t bk_vim_scratch_most(const bk_vim_scratch *scratch, const void *piece, uint32_t size_bytes);
+
 /// Gives back all that was taken since `used` was what it says, with the copies of lines there.
 void bk_vim_scratch_return(bk_vim_scratch *scratch, uint32_t used);
 
@@ -73,6 +76,10 @@ void bk_vim_build_fill(bk_vim_build *build, uint8_t byte, uint32_t count);
 void bk_vim_build_letter(bk_vim_build *build, uint32_t point);
 void bk_vim_build_number(bk_vim_build *build, uint64_t number, uint32_t base);
 bk_vim_text bk_vim_build_text(const bk_vim_build *build);
+
+/// The same, and nothing else is added. All the room that was taken since `used`, which is what the
+/// scratch had before the build, goes back but for the text.
+bk_vim_text bk_vim_build_close(const bk_vim_build *build, uint32_t used);
 
 /// A copy that lives until the end of the key.
 bk_vim_text bk_vim_text_keep(bk_vim_scratch *scratch, bk_vim_text text);

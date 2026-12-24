@@ -290,8 +290,19 @@ static uint64_t room_nodes(const room_search *search, bool is_best) {
     return undo > least ? undo : least;
 }
 
+// What the recovery may add to the nodes that a command needs. It moves text to other blocks, and a
+// piece that does not fit at the end of one is split. The trees may get one level more too.
+static uint64_t room_splits(const bk_document *document) {
+    BK_ASSERT(document->blocks.count_total > 0);
+    const uint32_t splits = document->blocks.count_total;
+    const uint64_t level = bk_tree_nodes_needed_at(2) - bk_tree_nodes_needed_at(1);
+    BK_ASSERT(level > 0);
+    return ((splits + ITEMS_PER_NODE - 1U) / ITEMS_PER_NODE) + (2U * level) + 1U;
+}
+
 // Whether there are not enough nodes, also after forgetting all that can be forgotten and without
-// snapshots.
+// snapshots. With one alive the recovery has still to run after it goes away, so to say that there
+// would be room needs some more. With `edits_max` changes or less there always is.
 static bool room_is_hopeless(const room_search *search) {
     const bk_document *document = search->document;
     const bk_history *history = &document->history;
@@ -305,7 +316,10 @@ static bool room_is_hopeless(const room_search *search) {
     }
     BK_ASSERT(used <= document->nodes.count_total);
     BK_ASSERT(document->nodes.count_free <= document->nodes.count_total);
-    return room_nodes(search, true) > document->nodes.count_total - used;
+    const bool waits = bk_snapshots_oldest(document) != BK_SNAPSHOTS_NONE;
+    const bool may_split = waits && room->changes > document->limits.edits_max;
+    const uint64_t needed = room_nodes(search, true) + (may_split ? room_splits(document) : 0U);
+    return needed > document->nodes.count_total - used;
 }
 
 static bool room_has_nodes(room_search *search) {

@@ -36,6 +36,10 @@ Versions 0.x may break the API. Each one says how to move to it.
   or a long sequence. `:g/x/s/x/yy/` over 20,000 lines went from 7.5 seconds to 0.2.
 - What `blk_document_edit_room` and `blk_document_undo_room` accept always fits. An old count of nodes could say yes
   by mistake.
+- `BLK_SNAPSHOT_HOLDS_MEMORY` is not said any more when there may be no room without the snapshot either. It is
+  `BLK_LIMIT_REACHED` then, with what to reserve in `missing_bytes`.
+- `:s` of `blinky_vim` keeps one text for all its matches if they are all the same, and only the text of each one if not.
+  `:%s/x/yy/` over 100,000 lines was too large for one command.
 - `blk_document_edit_room` and `blk_document_undo_room` say if a command, an undo or a redo would fit, and how much to
   reserve if not. Both are under `BLK_UNSTABLE`.
 - `blk_view_info.rows_seen` says how many rows of the screen have text. It takes the place of a `reserved`.

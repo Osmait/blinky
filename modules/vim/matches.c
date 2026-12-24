@@ -336,6 +336,17 @@ bool bk_vim_literal_read(bk_vim_window *window, bk_vim_text written, bk_vim_text
     return false;
 }
 
+/// Whether every match has the same text, which is the replacement as it is written.
+static bool matches_is_plain(bk_vim_text replacement) {
+    BK_ASSERT(replacement.bytes != NULL || replacement.size == 0);
+    const bk_vim_text special = BK_VIM_TEXT("\\&\r$");
+    BK_ASSERT(special.size == 4);
+    for (uint32_t at = 0; at < special.size; at += 1) {
+        if (bk_vim_text_find(replacement, 0, special.bytes[at]) < replacement.size) return false;
+    }
+    return true;
+}
+
 bool bk_vim_match_expand(bk_vim_window *window, const bk_vim_match *match, bk_vim_text replacement,
     bk_vim_text *expanded) {
     const bool is_javascript = window->vim->options.is_javascript;
@@ -345,12 +356,18 @@ bool bk_vim_match_expand(bk_vim_window *window, const bk_vim_match *match, bk_vi
         return bk_vim_literal_read(
             window, bk_vim_text_part(replacement, 2, replacement.size), expanded);
     }
+    // With thousands of matches there is one text for all, and only their places take room.
+    if (matches_is_plain(replacement)) {
+        *expanded = replacement;
+        return true;
+    }
+    const uint32_t used = window->vim->scratch.used;
     matches_build build = {.out = bk_vim_build_open(&window->vim->scratch)};
     if (is_javascript) {
         matches_javascript(window, &build, match, replacement);
     } else {
         matches_vim(window, &build, match, replacement);
     }
-    *expanded = bk_vim_build_text(&build.out);
+    *expanded = bk_vim_build_close(&build.out, used);
     return true;
 }
