@@ -1836,6 +1836,22 @@ typedef struct blk_frame {
 // gives the ones that are missing and asks again.
 blk_result blk_view_frame(blk_view *view, blk_frame *frame);
 
+// A letter of a row as a person sees it, with all that is joined to it. A hint that has a width of
+// its own is only one, maybe without bytes.
+typedef struct blk_row_letter {
+    blk_row_range range;
+    uint64_t left; // Units, as the `width` of a row.
+    uint64_t right;
+} blk_row_letter;
+
+// Where the letters of a row are, for an app that paints them with a font: it splits no text, and
+// needs no table of Unicode. `row` is the one of a `blk_frame_row`, and the text is the one of now,
+// so it goes with the frame that was just made. Copies as many as fit from the one number `first`
+// on, and `*count` is how many the row has. It reads all of the row, so an app asks again only for
+// a row with another stamp. BLK_INVALID if there is no such row.
+blk_result blk_view_letters(blk_view *view, uint32_t row, uint32_t first, blk_row_letter *letters,
+    uint32_t letters_max, uint32_t *count);
+
 // Pixels of a ruler.
 typedef struct blk_ruler_part {
     uint32_t from;

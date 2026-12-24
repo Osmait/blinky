@@ -313,6 +313,25 @@ uint32_t bk_row_at_width(const bk_row_letters *letters, uint64_t width, bool *is
     return at;
 }
 
+uint32_t bk_row_letters_copy(const bk_row_letters *letters, uint32_t first, bk_row_letter *to,
+    uint32_t to_max, bool *is_rough) {
+    BK_ASSERT(to != NULL || to_max == 0);
+    BK_ASSERT(is_rough != NULL);
+    widths_walk walk = widths_open(letters);
+    width_part part;
+    uint32_t count = 0;
+    while (widths_next(&walk, &part)) {
+        if (count >= first && count - first < to_max) {
+            to[count - first] = (bk_row_letter){.range = {.start = part.start, .end = part.end},
+                .left = part.left,
+                .right = part.right};
+        }
+        count += 1;
+    }
+    *is_rough = *is_rough || walk.is_rough;
+    return count;
+}
+
 // Colours ----------------------------------------------------------------------------------------
 
 static const bk_given_values no_values = {.of = {BK_GIVEN_NONE, BK_GIVEN_NONE}};

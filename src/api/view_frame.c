@@ -262,6 +262,26 @@ blk_result blk_view_box_get(blk_view *view, uint64_t place, uint32_t aside, blk_
     return BLK_OK;
 }
 
+blk_result blk_view_letters(blk_view *view, uint32_t row, uint32_t first, blk_row_letter *letters,
+    uint32_t letters_max, uint32_t *count) {
+    api_view *self = bk_api_view(view);
+    BK_ASSERT(count != NULL);
+    BK_ASSERT(letters != NULL || letters_max == 0);
+    *count = 0;
+    if (!bk_api_view_settle(self)) return BLK_NEEDS_WIDTHS;
+    bk_projection *projection = &self->projection;
+    bool is_rough = false;
+    bk_settling settling = {.turns = 0};
+    while (bk_projection_is_moving(projection, &settling)) {
+        if (row >= bk_projection_rows(projection)) return BLK_INVALID;
+        const bk_view_row found = bk_projection_row(projection, row);
+        const bk_row_letters own = api_row_letters(self, &found);
+        *count = bk_row_letters_copy(&own, first, letters, letters_max, &is_rough);
+    }
+    if (is_rough || bk_projection_is_rough(projection)) return BLK_NEEDS_WIDTHS;
+    return BLK_OK;
+}
+
 blk_result blk_view_reader_page(blk_view *view, uint32_t rows, blk_reader_page *page) {
     api_view *self = bk_api_view(view);
     BK_ASSERT(page != NULL);

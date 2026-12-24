@@ -156,6 +156,8 @@ Versions 0.x may break the API. Each one says how to move to it.
 - tree-sitter: several letters typed at once, as an input method gives them, keep the tree: 10 ms at 1 MiB, and 480
   before. `blk_document_changes_since` is new: the version from before the changes that `blk_document_changes` tells.
 - A language server gets several letters typed at once as one small change. It got the whole text.
+- `blk_view_letters` is new: where each letter of a row starts and ends, also with hints, tabs and shown blanks. An app
+  that paints with a font splits no text.
 - `blk_document_changes_from` is new: the same changes, some at a time. The module of tree-sitter reads the text and the
   changes with `blinky.h`, as any other parser can, and no module may include more of the core than its list says.
 

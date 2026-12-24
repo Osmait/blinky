@@ -252,7 +252,7 @@ pub const Code = struct {
             for (frame.rows[0..frame.rows_count], 0..) |*one, index| {
                 if (one.row < start or one.row != next or one.row >= range.end) continue;
                 row.index = @intCast(index);
-                row.start = model.row_start(&frame, one.*);
+                row.letters = model.letters_of(one.*) orelse break;
                 try row.add(builder, rows_key + one.row);
                 next += 1;
             }
@@ -290,8 +290,7 @@ const Row = struct {
     frame: *const c.blk_frame,
     letter: f32,
     index: u32 = 0,
-    /// Where it starts in the text of the document.
-    start: u64 = 0,
+    letters: []const c.blk_row_letter = &.{},
 
     fn own(row: *const Row) c.blk_frame_row {
         return row.frame.rows[row.index];
@@ -351,8 +350,7 @@ const Row = struct {
     }
 
     fn letter_end(row: *const Row, at: u32) u32 {
-        const end = row.model.letter_end(row.start + at) - row.start;
-        return @intCast(@min(end, row.own().bytes));
+        return row.letters[row.letter_at(at)].range.end;
     }
 
     fn add_run(
@@ -388,7 +386,20 @@ const Row = struct {
     }
 
     fn x_of(row: *const Row, at: u32) f32 {
-        return row.model.x_of(row.own(), row.start, at);
+        if (at >= row.own().bytes) return Model.pixels(row.own().width);
+        return Model.pixels(row.letters[row.letter_at(at)].left);
+    }
+
+    /// The letter that has a byte of the row.
+    fn letter_at(row: *const Row, at: u32) usize {
+        std.debug.assert(at < row.own().bytes);
+        var low: usize = 0;
+        var high = row.letters.len;
+        while (high - low > 1) {
+            const middle = low + (high - low) / 2;
+            if (row.letters[middle].range.start <= at) low = middle else high = middle;
+        }
+        return low;
     }
 };
 

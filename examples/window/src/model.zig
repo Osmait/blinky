@@ -54,6 +54,8 @@ pub const Model = struct {
     pieces: [cursors_max]c.blk_piece = undefined,
     pieces_count: u32 = 0,
     copied_is_line: bool = false,
+    /// The room of `letters_of`.
+    letters: std.ArrayList(c.blk_row_letter) = .empty,
 
     /// It has to be closed also if this fails.
     pub fn open(model: *Model, path: []const u8, text: []const u8) !void {
@@ -142,6 +144,7 @@ pub const Model = struct {
         if (model.document) |document| std.debug.assert(c.blk_document_destroy(document) == c.BLK_OK);
         if (model.languages) |languages| c.blk_languages_destroy(languages);
         model.copied.deinit(std.heap.c_allocator);
+        model.letters.deinit(std.heap.c_allocator);
         model.* = .{};
     }
 
@@ -308,40 +311,25 @@ pub const Model = struct {
         }
     }
 
-    /// Where a row of the last frame starts in the text of the document.
-    pub fn row_start(model: *Model, made: *const c.blk_frame, row: c.blk_frame_row) u64 {
-        const y = @as(i64, @intCast(row.top)) - @as(i64, @intCast(made.scroll_top));
-        var found = sized(c.blk_view_hit);
-        while (c.blk_view_hit_get(model.view, 0, @intCast(y), &found) == c.BLK_NEEDS_WIDTHS) {
-            model.give_widths();
+    /// Where each letter of a row of the last frame is, until this is asked for another row. The view
+    /// knows how the letters are split and how wide each one is. Null if there is no memory.
+    pub fn letters_of(model: *Model, row: c.blk_frame_row) ?[]const c.blk_row_letter {
+        var count: u32 = 0;
+        while (true) {
+            const room = model.letters.allocatedSlice();
+            const result = c.blk_view_letters(model.view, row.row, 0, room.ptr, @intCast(room.len), &count);
+            if (result == c.BLK_NEEDS_WIDTHS) {
+                model.give_widths();
+                continue;
+            }
+            std.debug.assert(result == c.BLK_OK);
+            if (count <= room.len) return room[0..count];
+            model.letters.ensureTotalCapacity(std.heap.c_allocator, count) catch return null;
         }
-        return found.place;
     }
 
-    /// Where a byte of a row is, in pixels from the start of the text: the view knows how the letters
-    /// are split and how wide each one is. `start` is the one of `row_start`. The rows here have
-    /// only what the document has: with hints, their bytes would not be the ones of the text.
-    pub fn x_of(model: *Model, row: c.blk_frame_row, start: u64, at: u32) f32 {
-        // The ends of a row that is cut are also the ones of the next row and of the one before.
-        if (at == 0) return pixels(row.start_width);
-        if (at >= row.bytes) return pixels(row.width);
-        var box = sized(c.blk_view_box);
-        while (c.blk_view_box_get(model.view, start + at, 0, &box) == c.BLK_NEEDS_WIDTHS) {
-            model.give_widths();
-        }
-        return @floatFromInt(box.left);
-    }
-
-    fn pixels(units: u64) f32 {
+    pub fn pixels(units: u64) f32 {
         return @as(f32, @floatFromInt(units)) / units_per_pixel;
-    }
-
-    /// The end of the letter that starts in a place of the text, with all that is joined to it.
-    pub fn letter_end(model: *const Model, place: u64) u64 {
-        var end = place;
-        const result = c.blk_text_grapheme_after(c.blk_document_text(model.document), place, &end);
-        std.debug.assert(result == c.BLK_OK);
-        return end;
     }
 
     /// The row where the main cursor is.

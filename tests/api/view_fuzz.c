@@ -126,6 +126,24 @@ static void frame_check(const blk_frame *frame) {
     }
 }
 
+// The letters of one of the rows cover it.
+static void letters_check(world *self, const blk_frame *frame) {
+    const blk_frame_row *row = &frame->rows[frame->rows_count / 2U];
+    uint64_t left = row->start_width;
+    uint32_t at = 0;
+    uint32_t count = 1;
+    for (uint32_t first = 0; first < count; first += 1) {
+        blk_row_letter one;
+        TEST_CHECK(blk_view_letters(self->view, row->row, first, &one, 1, &count) == BLK_OK);
+        if (first == count) break;
+        TEST_CHECK(one.range.start == at && one.range.end >= at);
+        TEST_CHECK(one.left == left && one.right >= left);
+        at = one.range.end;
+        left = one.right;
+    }
+    if (frame->left_out == 0) TEST_CHECK(at == row->bytes && left == row->width);
+}
+
 // Asks for a frame until there is one.
 static blk_frame frame_get(world *self) {
     blk_frame frame = {.size = sizeof(frame)};
@@ -144,6 +162,7 @@ static void look(world *self) {
     static uint64_t stamps[ROWS_MAX];
     blk_frame frame = frame_get(self);
     frame_check(&frame);
+    if (frame.rows_count > 0) letters_check(self, &frame);
     const uint32_t count = frame.rows_count;
     for (uint32_t index = 0; index < count; index += 1) stamps[index] = frame.rows[index].stamp;
     const bool is_whole = frame.left_out == 0 && frame.is_late == 0;

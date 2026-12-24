@@ -2,6 +2,8 @@
 // reads the line that the projection has at hand: the one of the last `bk_projection_row`.
 #pragma once
 
+#include "blinky.h"
+
 #include "edit/tokens.h"
 #include "language/given_tokens.h"
 #include "text/reader.h"
@@ -50,6 +52,13 @@ uint64_t bk_row_width(const bk_row_letters *letters, bool *is_rough);
 
 /// The place between two letters that is closest to a width.
 uint32_t bk_row_at_width(const bk_row_letters *letters, uint64_t width, bool *is_rough);
+
+typedef blk_row_letter bk_row_letter;
+
+/// Copies the letters from the one number `first` on, as many as fit, and gives how many there are
+/// in all.
+uint32_t bk_row_letters_copy(const bk_row_letters *letters, uint32_t first, bk_row_letter *to,
+    uint32_t to_max, bool *is_rough);
 
 /// The bytes of the line, without hints, that the first `bytes` of the row have. Empty if they are
 /// only hints.

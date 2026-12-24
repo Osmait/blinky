@@ -1,5 +1,6 @@
 // The object of a view, with only `blinky.h`: its settings, what a command leaves on the screen,
 // scrolling and the widths of the letters.
+#define LETTERS_MAX 64U
 #define BLK_UNSTABLE
 #include "blinky.h"
 
@@ -618,6 +619,118 @@ static void any_limit_is_good_or_not(void) {
     view_world_close(&self);
 }
 
+// The letters of a row of a frame, one after the other, where the row says that they are.
+static uint32_t letters_check(view_world *self, const blk_frame_row *row, blk_row_letter *all) {
+    uint32_t count = 0;
+    TEST_CHECK(blk_view_letters(self->view, row->row, 0, all, LETTERS_MAX, &count) == BLK_OK);
+    TEST_CHECK(count <= LETTERS_MAX);
+    uint32_t at = 0;
+    uint64_t left = row->start_width;
+    for (uint32_t index = 0; index < count; index += 1) {
+        TEST_CHECK(all[index].range.start == at && all[index].left == left);
+        TEST_CHECK(all[index].range.end >= at && all[index].right >= left);
+        at = all[index].range.end;
+        left = all[index].right;
+        // Asked apart, it is the same one.
+        blk_row_letter one = {.left = 0};
+        uint32_t same = 0;
+        TEST_CHECK(blk_view_letters(self->view, row->row, index, &one, 1, &same) == BLK_OK);
+        TEST_CHECK(same == count && one.range.start == all[index].range.start);
+        TEST_CHECK(one.left == all[index].left && one.right == all[index].right);
+    }
+    TEST_CHECK(at == row->bytes && left == row->width);
+    return count;
+}
+
+// Every letter but the blanks has the width that the app says, whatever is joined to it.
+static blk_frame frame_of_fours(view_world *self) {
+    blk_frame frame = {.size = sizeof(frame)};
+    blk_result result = blk_view_frame(self->view, &frame);
+    for (uint32_t turn = 0; turn < 8 && result == BLK_NEEDS_WIDTHS; turn += 1) {
+        blk_letter_width letters[LETTERS_MAX];
+        const uint32_t count = blk_view_widths_missing(self->view, letters, LETTERS_MAX);
+        TEST_CHECK(count > 0 && count <= LETTERS_MAX);
+        for (uint32_t at = 0; at < count; at += 1) letters[at].width = 4;
+        TEST_CHECK(blk_view_widths_set(self->view, letters, count) == BLK_OK);
+        result = blk_view_frame(self->view, &frame);
+    }
+    TEST_CHECK(result == BLK_OK);
+    return frame;
+}
+
+// The texts of #74: an app knows where each letter is without splitting them.
+static void where_each_letter_is(void) {
+    static const struct {
+        const char *text;
+        uint32_t letters;
+    } texts[] = {
+        {"", 0},
+        {"go \xF0\x9F\x87\xA9\xF0\x9F\x87\xB4 x", 6},
+        {"\ta\tb", 4},
+        {"e\xCC\x81n", 2},
+        {"\xE4\xBD\xA0\xE5\xA5\xBD!", 3},
+        {"\xE0\xB8\xA0\xE0\xB8\xB2\xE0\xB8\xA9\xE0\xB8\xB2\xE0\xB9\x84\xE0\xB8\x97\xE0\xB8\xA2"
+         "\xE0\xB8\x97\xE0\xB8\xB5\xE0\xB9\x88\xE0\xB8\x99\xE0\xB8\xB5\xE0\xB9\x88",
+            9},
+    };
+    blk_view_settings settings = view_world_settings();
+    const uint32_t units = settings.units;
+    const uint32_t count = sizeof(texts) / sizeof(texts[0]);
+    for (uint32_t turn = 0; turn < 2U * count; turn += 1) {
+        const uint32_t index = turn / 2U;
+        const bool is_measured = turn % 2U == 1;
+        settings.flags = view_world_settings().flags;
+        if (is_measured) settings.flags |= BLK_VIEW_MEASURES_LETTERS;
+        view_world self;
+        view_world_open(&self, texts[index].text, &settings);
+        const blk_frame frame = is_measured ? frame_of_fours(&self) : view_world_frame(&self);
+        blk_row_letter all[LETTERS_MAX];
+        TEST_CHECK(letters_check(&self, &frame.rows[0], all) == texts[index].letters);
+        for (uint32_t at = 0; at < texts[index].letters; at += 1) {
+            blk_view_box box = {.size = sizeof(box)};
+            TEST_CHECK(blk_view_box_get(self.view, all[at].range.start, 0, &box) == BLK_OK);
+            TEST_CHECK((uint64_t)box.left * units == all[at].left);
+            const uint8_t first = frame.text[all[at].range.start];
+            const bool is_blank = first == ' ' || first == '\t';
+            if (is_measured && !is_blank) TEST_CHECK(all[at].right - all[at].left == 4);
+        }
+        view_world_close(&self);
+    }
+}
+
+// A byte of the row is not one of the text any more, and a hint with a width is one letter.
+static void where_the_letters_of_a_hint_are(void) {
+    view_world self;
+    blk_view_settings settings = view_world_settings();
+    settings.wrap = BLK_WRAP_COLUMN;
+    settings.wrap_column = 8;
+    view_world_open(&self, "ab cd ef gh ij", &settings);
+    blk_hint hint = {.size = sizeof(hint),
+        .start = 1,
+        .end = 1,
+        .text = {.text = (const uint8_t *)"xyz", .text_bytes = 3}};
+    blk_mark added;
+    TEST_CHECK(blk_view_hint_add(self.view, &hint, &added) == BLK_OK);
+    hint = (blk_hint){.size = sizeof(hint), .start = 4, .end = 4, .width = 5U * settings.units};
+    TEST_CHECK(blk_view_hint_add(self.view, &hint, &added) == BLK_OK);
+    const blk_frame frame = view_world_frame(&self);
+    TEST_CHECK(frame.rows_count > 1);
+    blk_row_letter all[LETTERS_MAX];
+    uint32_t empty = 0;
+    for (uint32_t index = 0; index < frame.rows_count; index += 1) {
+        const uint32_t count = letters_check(&self, &frame.rows[index], all);
+        for (uint32_t at = 0; at < count; at += 1) {
+            if (all[at].range.start < all[at].range.end) continue;
+            TEST_CHECK(all[at].right - all[at].left == hint.width);
+            empty += 1;
+        }
+    }
+    TEST_CHECK(empty == 1);
+    uint32_t count = 9;
+    TEST_CHECK(blk_view_letters(self.view, 99, 0, all, 1, &count) == BLK_INVALID && count == 0);
+    view_world_close(&self);
+}
+
 int main(void) {
     static const test_case cases[] = {
         TEST_CASE(it_is_made_once),
@@ -628,6 +741,8 @@ int main(void) {
         TEST_CASE(a_page_is_what_is_seen),
         TEST_CASE(what_the_app_shows),
         TEST_CASE(letters_of_the_app),
+        TEST_CASE(where_each_letter_is),
+        TEST_CASE(where_the_letters_of_a_hint_are),
         TEST_CASE(letters_that_are_refused),
         TEST_CASE(what_waits_for_a_width),
         TEST_CASE(asking_does_not_scroll),
