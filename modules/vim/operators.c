@@ -137,8 +137,7 @@ static bk_vim_register_text operators_text(
     return text;
 }
 
-/// Keeps what is going to be deleted. False if it does not fit, and then nothing is.
-static bool operators_keep(const bk_vim_window *window, const bk_vim_region *region, uint32_t reg) {
+bool bk_vim_delete_keep(const bk_vim_window *window, const bk_vim_region *region, uint32_t reg) {
     struct blk_vim *vim = window->vim;
     BK_ASSERT(region->start.row <= region->end.row);
     if (reg == '_') return true;
@@ -165,7 +164,7 @@ static bool operators_delete_chars(
     BK_ASSERT(start <= end);
     // What has no room for its edit does not write the register either.
     if (!bk_vim_change_fits(window, start, end, (bk_vim_text){0})) return false;
-    if (!operators_keep(window, region, reg)) return false;
+    if (!bk_vim_delete_keep(window, region, reg)) return false;
     if (!bk_vim_change(window, start, end, (bk_vim_text){0})) return false;
     window->cursor = bk_vim_byte_on_letter(window, bk_vim_place_of(window, start));
     bk_vim_change_marks(window, start, start);
@@ -184,7 +183,7 @@ static bool operators_delete_lines(
     // The last line takes the line break before it, so that no empty line is left.
     if (region->end.row == last && region->start.row > 0) start -= 1U;
     if (!bk_vim_change_fits(window, start, end, (bk_vim_text){0})) return false;
-    if (!operators_keep(window, region, reg)) return false;
+    if (!bk_vim_delete_keep(window, region, reg)) return false;
     if (end > start && !bk_vim_change(window, start, end, (bk_vim_text){0})) return false;
     if (region->start.row == 0 && region->end.row == last) {
         window->buffer->version_emptied = bk_vim_version(window);
@@ -229,7 +228,7 @@ static bool operators_delete_block(
     }
     const uint32_t mark = bk_vim_column_byte(window, top, left, true);
     if (!bk_vim_edits_fit(window, &edits)) return false;
-    if (!operators_keep(window, region, reg)) return false;
+    if (!bk_vim_delete_keep(window, region, reg)) return false;
     if (!bk_vim_edits_apply(window, &edits)) return false;
     if (cursor == BK_VIM_COLUMN_MAX) cursor = bk_vim_column_byte(window, top, left, true);
     window->cursor = bk_vim_byte_on_letter(window, (bk_vim_place){.row = top, .column = cursor});
@@ -349,7 +348,7 @@ static bool operators_change_chars(
     BK_ASSERT(start <= end);
     if (start != end) {
         if (!bk_vim_change_fits(window, start, end, (bk_vim_text){0})) return false;
-        if (!operators_keep(window, region, reg)) return false;
+        if (!bk_vim_delete_keep(window, region, reg)) return false;
         if (!bk_vim_change(window, start, end, (bk_vim_text){0})) return false;
     }
     window->cursor = start;
@@ -368,7 +367,7 @@ static bool operators_change_lines(
     const uint32_t end = bk_vim_line_end(window, region->end.row);
     BK_ASSERT(start + indent <= end);
     if (!bk_vim_change_fits(window, start + indent, end, (bk_vim_text){0})) return false;
-    if (bk_vim_size(window) > 0 && !operators_keep(window, region, reg)) return false;
+    if (bk_vim_size(window) > 0 && !bk_vim_delete_keep(window, region, reg)) return false;
     if (start + indent < end && !bk_vim_change(window, start + indent, end, (bk_vim_text){0})) {
         return false;
     }

@@ -15,6 +15,10 @@ bool bk_vim_operate(bk_vim_window *window, bk_vim_operator op, const bk_vim_regi
     uint32_t reg, uint32_t count);
 
 bool bk_vim_delete(bk_vim_window *window, const bk_vim_region *region, uint32_t reg);
+
+/// Keeps in the registers what is going to be deleted. False if it does not fit, and then nothing
+/// is.
+bool bk_vim_delete_keep(const bk_vim_window *window, const bk_vim_region *region, uint32_t reg);
 bool bk_vim_yank(bk_vim_window *window, const bk_vim_region *region, uint32_t reg);
 
 /// Some lines, from the start of the first one to the end of the last.

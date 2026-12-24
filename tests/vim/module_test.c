@@ -11,6 +11,7 @@
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
+#include <stdio.h>
 #include <string.h>
 
 static void open_text(vim_world *world, const char *text) {
@@ -600,6 +601,85 @@ static void without_a_view_it_works_too(void) {
     vim_world_close(&world);
 }
 
+/// Some short lines, many of them the same, and the last one may be empty.
+static void write_lines(test_random *random, char *text, uint32_t text_max, uint32_t lines_max) {
+    static const char *const lines[] = {
+        "a", "one a", "  two a a", "", "b", "\tone", "a a\xC3\xA9 a", "x one two", "aa", " "};
+    const uint32_t count = 1U + (uint32_t)(test_random_next(random) % lines_max);
+    uint32_t size = 0;
+    for (uint32_t index = 0; index < count; index += 1) {
+        const char *line = lines[test_random_next(random) % (sizeof(lines) / sizeof(lines[0]))];
+        const int added = snprintf(
+            text + size, text_max - size, "%s%s", index > 0 ? "\n" : "", line);
+        TEST_CHECK(added >= 0 && size + (uint32_t)added < text_max);
+        size += (uint32_t)added;
+    }
+}
+
+static void check_same(vim_world *once, vim_world *each) {
+    static char texts[2][WORLD_DOCUMENT_BYTES];
+    (void)vim_world_text(once, texts[0], sizeof(texts[0]));
+    (void)vim_world_text(each, texts[1], sizeof(texts[1]));
+    const blk_vim_state states[] = {vim_world_state(once), vim_world_state(each)};
+    if (strcmp(texts[0], texts[1]) != 0 || states[0].cursor != states[1].cursor) {
+        printf("[%s] at %u\n[%s] at %u\n", texts[0], (uint32_t)states[0].cursor, texts[1],
+            (uint32_t)states[1].cursor);
+    }
+    TEST_CHECK(strcmp(texts[0], texts[1]) == 0);
+    TEST_CHECK(states[0].cursor == states[1].cursor);
+    TEST_CHECK(states[0].mode == states[1].mode);
+    const blk_piece says[] = {states[0].message, states[1].message};
+    TEST_CHECK(says[0].text_bytes == says[1].text_bytes);
+    TEST_CHECK(
+        says[0].text_bytes == 0 || memcmp(says[0].text, says[1].text, says[0].text_bytes) == 0);
+}
+
+/// `:g` does many lines with one edit of the document, but not if its command has a range, as `.d`:
+/// nobody can tell one from the other.
+static void a_global_at_once_is_as_line_by_line(void) {
+    static const char *const patterns[] = {
+        "g/a/", "g/one/", "v/a/", "g/^$/", "g/./", "v/one/", "g/^/", "2,9g/a/", "g/two\\|b/"};
+    static const char *const commands[] = {"d", "delete", "t.", "copy .", "t .", "s/a/b/",
+        "s//xyz/g", "s/one/a\\rnew/", "s/a/-/ge", "s/\\s*$/;/", "s/^/> /",
+        "s/\\(a\\) \\(a\\)/\\2\\1/", "s/\\w\\zsa//gi", "s/a/two\\rlines/g", "s/rare/x/",
+        "s/a*/<&>/g", "s/~/x/", "s/a/~b/", "s/a/b/&", "s/a/b/n", "s/\\n/,/", "d a", "d_", "s",
+        "s/a/b", "s/[^b]/c/g", "s/\\W/c/g"};
+    enum { PATTERNS = sizeof(patterns) / sizeof(patterns[0]) };
+    enum { COMMANDS = sizeof(commands) / sizeof(commands[0]) };
+    // What it left in the registers, the marks and the undo.
+    static const char *const after[] = {"j", "A!<Esc>", "u", "u", "<C-r>", "<C-r>", "'[ix<Esc>",
+        "']ix<Esc>", "'.iy<Esc>", "mb'aiz<Esc>", "p", "\"2p", "\"9P", "\"-p", ":s<CR>", ":&&<CR>",
+        "n", "u", "u", "``ij<Esc>", "g;ik<Esc>", "u"};
+    test_random random = {.state = 1234};
+    for (uint32_t run = 0; run < 2U * PATTERNS * COMMANDS; run += 1) {
+        static char text[8192];
+        char keys[128];
+        vim_world worlds[2];
+        const char *pattern = patterns[run % PATTERNS];
+        const char *command = commands[run / PATTERNS % COMMANDS];
+        // The long ones need several edits, for there is little room for them.
+        const bool is_long = run % 16U == 0;
+        write_lines(&random, text, sizeof(text), is_long ? 600U : 40U);
+        const uint32_t down = (uint32_t)(test_random_next(&random) % 30U);
+        for (uint32_t index = 0; index < 2; index += 1) {
+            vim_world_open(&worlds[index], vim_piece(text), 0,
+                (vim_world_size){.work_bytes = is_long ? 1U << 16U : 0U});
+            TEST_CHECK(vim_world_keys(&worlds[index], ":s/one/1/e<CR>x5jmak3k") == BLK_OK);
+            (void)snprintf(keys, sizeof(keys), "gg%uj$:%s%s%s<CR>", down + 1U, pattern,
+                index == 0 ? "" : ".", command);
+            TEST_CHECK(vim_world_keys(&worlds[index], keys) == BLK_OK);
+        }
+        check_same(&worlds[0], &worlds[1]);
+        for (uint32_t index = 0; index < sizeof(after) / sizeof(after[0]); index += 1) {
+            TEST_CHECK(vim_world_keys(&worlds[0], after[index]) == BLK_OK);
+            TEST_CHECK(vim_world_keys(&worlds[1], after[index]) == BLK_OK);
+            check_same(&worlds[0], &worlds[1]);
+        }
+        vim_world_close(&worlds[0]);
+        vim_world_close(&worlds[1]);
+    }
+}
+
 int main(void) {
     static const test_case cases[] = {TEST_CASE(it_moves_and_types),
         TEST_CASE(it_takes_keys_one_by_one), TEST_CASE(it_shows_what_waits_and_forgets_it),
@@ -617,6 +697,6 @@ int main(void) {
         TEST_CASE(many_substitutions_fit_in_little_room),
         TEST_CASE(a_line_that_does_not_fit_is_refused),
         TEST_CASE(the_keys_near_the_cursor_do_not_need_the_line),
-        TEST_CASE(without_a_view_it_works_too)};
+        TEST_CASE(without_a_view_it_works_too), TEST_CASE(a_global_at_once_is_as_line_by_line)};
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

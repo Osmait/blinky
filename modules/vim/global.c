@@ -221,6 +221,29 @@ static void global_end_line(bk_vim_window *window) {
     bk_vim_pending_clear(window);
 }
 
+/// More lines at once gain little, and what they need of the scratch is this small.
+#define LINES_AT_ONCE 1024U
+#define LINE_AT_ONCE_BYTES 512U
+
+uint32_t bk_vim_ex_lines_at_once(const bk_vim_window *window, const bk_vim_frame *frame) {
+    const bk_vim_scratch *scratch = &window->vim->scratch;
+    BK_ASSERT(frame->line_at < frame->lines_count);
+    BK_ASSERT(scratch->used <= scratch->size);
+    const uint32_t left = frame->lines_count - frame->line_at;
+    const uint32_t fit = (scratch->size - scratch->used) / LINE_AT_ONCE_BYTES;
+    const uint32_t most = fit < LINES_AT_ONCE ? fit : LINES_AT_ONCE;
+    const uint32_t count = most < left ? most : left;
+    return count > 0 ? count : 1U;
+}
+
+uint32_t bk_vim_ex_global_line(const bk_vim_frame *frame, uint32_t index) {
+    BK_ASSERT(index < frame->lines_count);
+    const int64_t place = (int64_t)frame->lines[index] + frame->moved;
+    BK_ASSERT(place >= 0);
+    BK_ASSERT(place < (int64_t)BK_VIM_NOWHERE);
+    return (uint32_t)place;
+}
+
 /// The cursor goes to the start of the next line.
 static void global_next_line(bk_vim_window *window, bk_vim_frame *frame) {
     const uint32_t size = bk_vim_size(window);
@@ -271,6 +294,12 @@ bk_vim_progress bk_vim_ex_step(struct blk_vim *vim, bk_vim_frame *frame) {
         const bk_vim_text output = bk_vim_kept_text(&frame->output);
         if (output.size > 0) bk_vim_say(window, BK_VIM_SAYS, output);
         return BK_VIM_STEP_ENDS;
+    }
+    if (!frame->has_started) frame->goes_at_once = bk_vim_ex_goes_at_once(window, frame->command);
+    frame->has_started = true;
+    // A text without letters has cases of its own.
+    if (frame->goes_at_once && bk_vim_size(window) > 0) {
+        return bk_vim_ex_do_at_once(window, frame) ? BK_VIM_STEP_AGAIN : BK_VIM_STEP_FAILS;
     }
     global_next_line(window, frame);
     return bk_vim_ex_run(window, frame->command) ? BK_VIM_STEP_AGAIN : BK_VIM_STEP_FAILS;

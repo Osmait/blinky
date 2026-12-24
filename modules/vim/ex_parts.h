@@ -61,6 +61,7 @@ typedef struct bk_vim_ex_command {
     bk_vim_ex_range range;
     bool has_bang;
     bk_vim_text argument;
+    bk_vim_frame *global; // Not NULL if it does many of its lines at once. It has no range then.
 } bk_vim_ex_command;
 
 /// A line while it is read.
@@ -96,6 +97,21 @@ bool bk_vim_ex_substitute(bk_vim_window *window, const bk_vim_ex_command *comman
 bool bk_vim_ex_sort(bk_vim_window *window, const bk_vim_ex_command *command);
 bool bk_vim_ex_global(bk_vim_window *window, const bk_vim_ex_command *command);
 bool bk_vim_ex_normal(bk_vim_window *window, const bk_vim_ex_command *command);
+/// Whether what `:s` does in a line of a `:g` does not depend on the lines before it.
+bool bk_vim_ex_substitute_is_apart(const bk_vim_window *window, bk_vim_text argument);
+
+/// Whether the lines of a `:g` can be done with few edits of the document. All that is left after
+/// it is as if its command went to them one by one.
+bool bk_vim_ex_goes_at_once(bk_vim_window *window, bk_vim_text line);
+
+/// Does the next lines of a `:g`. False if it failed.
+bool bk_vim_ex_do_at_once(bk_vim_window *window, bk_vim_frame *frame);
+
+/// How many lines it does at once: at least one, and not more than what the scratch has room for.
+uint32_t bk_vim_ex_lines_at_once(const bk_vim_window *window, const bk_vim_frame *frame);
+
+/// Where a line of a `:g` starts now.
+uint32_t bk_vim_ex_global_line(const bk_vim_frame *frame, uint32_t index);
 bool bk_vim_ex_state(bk_vim_window *window, const bk_vim_ex_command *command);
 bool bk_vim_ex_map(bk_vim_window *window, const bk_vim_ex_command *command);
 

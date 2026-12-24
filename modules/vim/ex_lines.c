@@ -31,10 +31,72 @@ static bool ex_lines_read(bk_vim_window *window, const bk_vim_ex_command *comman
         window, range, bk_vim_text_part(text, has_register ? 1U : 0U, text.size));
 }
 
+/// The edits that delete the next lines of a `:g`: one for the lines that are together. The last
+/// line of the text takes the line break before it, as when it goes alone. False with `is_last` if
+/// that line is none of them.
+static bk_vim_edits ex_lines_deletes(
+    bk_vim_window *window, const bk_vim_frame *frame, uint32_t *count, bool *is_last) {
+    const uint32_t size = bk_vim_size(window);
+    const uint32_t most = *count;
+    bk_vim_edits edits = bk_vim_edits_open(window);
+    BK_ASSERT(most > 0);
+    BK_ASSERT(size > 0);
+    *is_last = false;
+    for (*count = 0; *count < most && !*is_last; *count += 1) {
+        const uint32_t start = bk_vim_ex_global_line(frame, frame->line_at + *count);
+        const uint32_t row = bk_vim_place_of(window, start).row;
+        const uint32_t next = bk_vim_line_next(window, row);
+        *is_last = bk_vim_line_end(window, row) == size;
+        blk_edit *before = edits.count > 0 ? &edits.all[edits.count - 1U] : NULL;
+        if (before != NULL && before->end == start) {
+            before->end = next;
+        } else {
+            bk_vim_edits_add(&edits, start, next, (bk_vim_text){0});
+        }
+    }
+    if (*is_last && edits.count > 0 && edits.all[edits.count - 1U].start > 0) {
+        edits.all[edits.count - 1U].start -= 1U;
+    }
+    return edits;
+}
+
+/// Each delete goes to the register 1 and moves the ones before, so only the last ones stay.
+#define REGISTERS_OF_LINES 9U
+
+/// `:g/x/d`.
+static bool ex_lines_delete_each(bk_vim_window *window, bk_vim_frame *frame) {
+    uint32_t count = bk_vim_ex_lines_at_once(window, frame);
+    bool is_last = false;
+    const uint32_t size = bk_vim_size(window);
+    const bk_vim_edits edits = ex_lines_deletes(window, frame, &count, &is_last);
+    if (!bk_vim_edits_fit(window, &edits)) return false;
+    BK_ASSERT(edits.count > 0);
+    const uint32_t first = frame->line_at;
+    const uint32_t kept = count < REGISTERS_OF_LINES ? count : REGISTERS_OF_LINES;
+    for (uint32_t index = first + count - kept; index < first + count; index += 1) {
+        const uint32_t row = bk_vim_place_of(window, bk_vim_ex_global_line(frame, index)).row;
+        const bk_vim_region region = bk_vim_region_lines(row, row);
+        if (!bk_vim_delete_keep(window, &region, 0)) return false;
+    }
+    const blk_edit *last = &edits.all[edits.count - 1U];
+    const bool is_all = last->start == 0 && last->end == size && is_last;
+    const uint32_t place = bk_vim_edits_move(&edits, (uint32_t)last->start, false);
+    frame->line_at += count; // The edits move the lines that are left.
+    if (!bk_vim_edits_apply(window, &edits)) return false;
+    if (is_all) window->buffer->version_emptied = bk_vim_version(window);
+    bk_vim_ex_go(window, is_last ? bk_vim_row_last(window) : bk_vim_place_of(window, place).row);
+    const uint32_t row = bk_vim_place_of(window, window->cursor).row;
+    const uint32_t line = bk_vim_line_start(window, row);
+    bk_vim_change_marks(window, line, line);
+    BK_ASSERT(window->cursor <= bk_vim_size(window));
+    return true;
+}
+
 static bool ex_lines_take(bk_vim_window *window, const bk_vim_ex_command *command) {
     bk_vim_ex_range range = {0};
     uint32_t reg = 0;
     BK_ASSERT(command->id == BK_VIM_EX_DELETE || command->id == BK_VIM_EX_YANK);
+    if (command->global != NULL) return ex_lines_delete_each(window, command->global);
     if (!ex_lines_read(window, command, &range, &reg)) return false;
     const bk_vim_region region = bk_vim_region_lines(range.first, range.last);
     if (command->id == BK_VIM_EX_YANK) {

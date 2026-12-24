@@ -345,6 +345,41 @@ bool bk_vim_ex_run(bk_vim_window *window, bk_vim_text line) {
     return ex_run_one(window, own, &rest);
 }
 
+/// Reads a command of only a name and an argument, which are the ones that go at once.
+static bool ex_read_simple(bk_vim_window *window, bk_vim_text line, bk_vim_ex_command *command) {
+    const bk_vim_text own = ex_trim(line);
+    bk_vim_ex_reader reader = {.window = window, .text = own};
+    BK_ASSERT(command->id == BK_VIM_EX_NONE);
+    if (own.size == 0 || bk_vim_text_find(own, 0, '|') < own.size) return false;
+    if (!bk_vim_is_alpha(own.bytes[0])) return false; // It has a range.
+    if (!ex_find(window->vim, ex_read_name(&reader), command)) return false;
+    command->argument = bk_vim_text_part(own, reader.at, own.size);
+    BK_ASSERT(command->id != BK_VIM_EX_NONE);
+    return true;
+}
+
+bool bk_vim_ex_goes_at_once(bk_vim_window *window, bk_vim_text line) {
+    bk_vim_ex_command command = {.id = BK_VIM_EX_NONE};
+    BK_ASSERT(line.bytes != NULL || line.size == 0);
+    if (!ex_read_simple(window, line, &command)) return false;
+    BK_ASSERT(command.name.size > 0);
+    if (command.id == BK_VIM_EX_DELETE) return bk_vim_text_trim(command.argument).size == 0;
+    return command.id == BK_VIM_EX_SUBSTITUTE &&
+           bk_vim_ex_substitute_is_apart(window, command.argument);
+}
+
+bool bk_vim_ex_do_at_once(bk_vim_window *window, bk_vim_frame *frame) {
+    bk_vim_ex_command command = {.id = BK_VIM_EX_NONE};
+    BK_ASSERT(frame->goes_at_once);
+    BK_ASSERT(frame->line_at < frame->lines_count);
+    const bk_vim_text line = bk_vim_text_keep(&window->vim->scratch, frame->command);
+    if (window->vim->scratch.is_full) return false;
+    const bool is_read = ex_read_simple(window, line, &command);
+    BK_ASSERT(is_read);
+    command.global = frame;
+    return ex_do(window, &command);
+}
+
 bk_vim_progress bk_vim_ex_next(bk_vim_window *window, bk_vim_frame *frame) {
     const bk_vim_text line = ex_trim(frame->command);
     bk_vim_text rest = {0};

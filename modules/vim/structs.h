@@ -566,6 +566,7 @@ typedef struct bk_vim_frame {
     bk_vim_kept output; // What `:g/x/p` says.
     bool can_map;
     bool has_started;
+    bool goes_at_once; // Its command does many of the lines with one edit of the document.
 } bk_vim_frame;
 
 typedef struct bk_vim_action {

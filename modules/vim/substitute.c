@@ -510,6 +510,89 @@ static bool substitute_joins(const substitute_parts *parts) {
     return flags.size == 0 || bk_vim_text_find(BK_VIM_TEXT("glp#"), 0, flags.bytes[0]) < 4U;
 }
 
+bool bk_vim_ex_substitute_is_apart(const bk_vim_window *window, bk_vim_text argument) {
+    BK_ASSERT(argument.bytes != NULL || argument.size == 0);
+    if (window->vim->options.is_javascript || substitute_is_same(argument)) return false;
+    // `~` is the text of the time before, and `\%#` or `\%23l` are a place of now.
+    if (bk_vim_text_find(argument, 0, '~') < argument.size) return false;
+    if (bk_vim_text_find(argument, 0, '%') < argument.size) return false;
+    if (substitute_has_breaks(argument)) return false;
+    const uint8_t sign = argument.bytes[0];
+    uint32_t at = 0;
+    (void)bk_vim_ex_between(argument, &at);
+    if (at < argument.size) {
+        at -= 1; // As in `substitute_read`.
+        BK_ASSERT(argument.bytes[at] == sign);
+        (void)bk_vim_ex_between(argument, &at);
+    }
+    // The others ask, or only count, or need the flags of the time before.
+    for (; at < argument.size; at += 1) {
+        const bk_vim_text known = BK_VIM_TEXT("geiI");
+        if (bk_vim_text_find(known, 0, argument.bytes[at]) == known.size) return false;
+    }
+    return true;
+}
+
+/// The edits of a line. How many they are, or BK_VIM_NOWHERE if there is no room for them.
+static uint32_t substitute_line(bk_vim_window *window, uint32_t start, const substitute_how *how,
+    bk_vim_text replacement, bk_vim_edits *edits) {
+    const uint32_t row = bk_vim_place_of(window, start).row;
+    BK_ASSERT(bk_vim_line_start(window, row) == start);
+    substitute_walk walk = {.from = start,
+        .limit = bk_vim_line_end(window, row),
+        .end = BK_VIM_NOWHERE,
+        .last = BK_VIM_NOWHERE,
+        .is_global = how->is_global};
+    const uint32_t before = edits->count;
+    bk_vim_match match = {0};
+    while (substitute_next(window, &walk, &match)) {
+        bk_vim_text text = {0};
+        BK_ASSERT(match.end <= walk.limit);
+        if (!bk_vim_match_expand(window, &match, replacement, &text)) break;
+        bk_vim_edits_add(edits, match.start, match.end, text);
+        if (window->vim->scratch.is_full) break;
+    }
+    if (window->vim->scratch.is_full) {
+        edits->count = before;
+        return BK_VIM_NOWHERE;
+    }
+    BK_ASSERT(edits->count >= before);
+    return edits->count - before;
+}
+
+/// The next lines of a `:g`.
+static bool substitute_each(bk_vim_window *window, bk_vim_frame *frame, const substitute_how *how,
+    bk_vim_text replacement) {
+    const uint32_t most = frame->line_at + bk_vim_ex_lines_at_once(window, frame);
+    bk_vim_edits edits = bk_vim_edits_open(window);
+    uint32_t said = 0;
+    uint32_t count = 0;
+    uint32_t next = frame->line_at;
+    for (; next < most; next += 1) {
+        const uint32_t start = bk_vim_ex_global_line(frame, next);
+        const uint32_t more = substitute_line(window, start, how, replacement, &edits);
+        if (more == BK_VIM_NOWHERE) {
+            if (next == frame->line_at) return false;
+            window->vim->scratch.is_full = false; // This one starts the next time.
+            break;
+        }
+        count = more;
+        if (count > window->vim->options.report) said = count;
+    }
+    BK_ASSERT(next > frame->line_at);
+    const uint32_t line = bk_vim_ex_global_line(frame, next - 1U);
+    const uint32_t last = count > 0 ? substitute_last(&edits)
+                                    : bk_vim_edits_move(&edits, line, false);
+    frame->line_at = next; // The edits move the lines that are left.
+    if (!bk_vim_edits_apply(window, &edits)) return false;
+    if (edits.count > 0) window->wants_again = true;
+    window->cursor = last;
+    if (count > 0) bk_vim_ex_go(window, bk_vim_place_of(window, last).row);
+    if (said > 0) substitute_say(window, said, 1, false);
+    BK_ASSERT(window->cursor <= bk_vim_size(window));
+    return true;
+}
+
 static bool substitute_do(bk_vim_window *window, const bk_vim_ex_range *range,
     const substitute_parts *parts, const substitute_how *how) {
     BK_ASSERT(range->first <= range->last);
@@ -550,7 +633,9 @@ bool bk_vim_ex_substitute(bk_vim_window *window, const bk_vim_ex_command *comman
     const bk_vim_text old = bk_vim_text_keep(scratch, bk_vim_kept_text(&search->sub_replacement));
     const bk_vim_text old_flags = bk_vim_text_keep(scratch, bk_vim_kept_text(&search->sub_flags));
     if (!substitute_keep(window, &parts)) return false;
-    const bool is_done = substitute_do(window, &range, &parts, &how);
+    const bool is_done = command->global != NULL
+                             ? substitute_each(window, command->global, &how, parts.replacement)
+                             : substitute_do(window, &range, &parts, &how);
     if (window->vim->room.is_lacking) {
         (void)bk_vim_kept_set(&search->sub_replacement, old);
         (void)bk_vim_kept_set(&search->sub_flags, old_flags);
