@@ -210,6 +210,46 @@ static void symbols(void) {
     end();
 }
 
+// Trees of any shape, with things inside that look like symbols and are not.
+static void symbols_of_any_tree(void) {
+    begin();
+    static const char *const others[] = {"", "'data':[{'children':[{}]}],",
+        "'x':{'children':[{}]},", "'children ':[{}],", "'y':[[{}],{}],"};
+    test_random random = {.state = 138};
+    for (uint32_t round = 0; round < 300; round += 1) {
+        char body[4000] = "[";
+        uint32_t depths[20];
+        uint32_t open = 0;
+        uint32_t wanted = 0;
+        bool needs_comma = false;
+        while (wanted < 20) {
+            if (open > 0 && test_random_next(&random) % 3U == 0) {
+                test_text_add(body, sizeof(body), "]}");
+                open -= 1;
+                needs_comma = true;
+                continue;
+            }
+            test_text_add(body, sizeof(body), needs_comma ? ",{" : "{");
+            test_text_add(body, sizeof(body), others[test_random_next(&random) % 5U]);
+            test_text_add(body, sizeof(body), RANGE(0, 0, 1));
+            depths[wanted] = open;
+            wanted += 1;
+            needs_comma = test_random_next(&random) % 4U == 0;
+            test_text_add(body, sizeof(body), needs_comma ? "}" : ",'children':[");
+            open += needs_comma ? 0U : 1U;
+        }
+        for (; open > 0; open -= 1) test_text_add(body, sizeof(body), "]}");
+        test_text_add(body, sizeof(body), "]");
+        blk_symbol found[20];
+        uint32_t values[20];
+        uint32_t count = 0;
+        TEST_CHECK(blk_lsp_symbols_get(from(say(body)), found, values, 20, &count) == BLK_OK);
+        TEST_CHECK(count == wanted);
+        for (uint32_t at = 0; at < count; at += 1) TEST_CHECK(found[at].depth == depths[at]);
+    }
+    end();
+}
+
 static void folds_and_numbers(void) {
     begin();
     blk_fold_given folds[4];
@@ -284,6 +324,7 @@ int main(void) {
         TEST_CASE(files),
         TEST_CASE(references),
         TEST_CASE(symbols),
+        TEST_CASE(symbols_of_any_tree),
         TEST_CASE(folds_and_numbers),
         TEST_CASE(token_edits_that_do_not_fit),
     };

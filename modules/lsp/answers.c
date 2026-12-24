@@ -376,21 +376,35 @@ blk_result blk_lsp_references_get(const blk_lsp_answer *from, blk_reference *ref
     return bk_lsp_counted(*count, references_max);
 }
 
-// How deep a symbol is, or UINT32_MAX if the node is no symbol: only what is in the list, or in the
-// `children` of another symbol, is one.
-static uint32_t symbol_depth(const bk_json *json, uint32_t list, uint32_t node) {
-    uint32_t depth = 0;
-    BK_ASSERT(node > list);
+// The last symbol that was found, while the nodes are read in their order.
+typedef struct symbol_walk {
+    uint32_t list;
+    uint32_t last; // BK_JSON_NONE before the first one, and after one that has none around it.
+    uint32_t depth;
+} symbol_walk;
+
+// Whether a node is a symbol: only what is in the list, or in the `children` of another symbol, is
+// one. The walk goes up only over the ones that ended, so all of them take what the list does.
+static bool symbol_next(const bk_json *json, symbol_walk *walk, uint32_t node) {
+    BK_ASSERT(node > walk->list);
     BK_ASSERT(node < json->nodes_count);
-    if (json->nodes[node].kind != BK_JSON_OBJECT) return UINT32_MAX;
-    // Each turn goes to the symbol around it.
-    for (uint32_t around = json->nodes[node].start; around != list; depth += 1) {
-        if (around < list || json->nodes[around].kind != BK_JSON_ARRAY) return UINT32_MAX;
-        if (!bk_json_is_text(json, around - 1U, "children")) return UINT32_MAX;
-        around = json->nodes[json->nodes[around].start].start;
-        if (around == BK_JSON_NONE) return UINT32_MAX;
+    if (json->nodes[node].kind != BK_JSON_OBJECT) return false;
+    while (walk->last != BK_JSON_NONE && json->nodes[walk->last].next <= node) {
+        const uint32_t list = json->nodes[walk->last].start;
+        walk->last = walk->depth == 0 ? BK_JSON_NONE : json->nodes[list].start;
+        walk->depth -= walk->depth == 0 ? 0U : 1U;
     }
-    return depth;
+    const uint32_t around = json->nodes[node].start;
+    if (walk->last == BK_JSON_NONE) {
+        if (around != walk->list) return false;
+    } else {
+        if (json->nodes[around].kind != BK_JSON_ARRAY) return false;
+        if (json->nodes[around].start != walk->last) return false;
+        if (!bk_json_is_text(json, around - 1U, "children")) return false;
+        walk->depth += 1;
+    }
+    walk->last = node;
+    return true;
 }
 
 blk_result blk_lsp_symbols_get(const blk_lsp_answer *from, blk_symbol *symbols, uint32_t *values,
@@ -405,9 +419,9 @@ blk_result blk_lsp_symbols_get(const blk_lsp_answer *from, blk_symbol *symbols, 
     const bk_json *json = &lsp->client.json;
     *count = 0;
     if (!bk_json_is(json, value, BK_JSON_ARRAY)) return BLK_OK;
+    symbol_walk walk = {.list = value, .last = BK_JSON_NONE};
     for (uint32_t node = value + 1U; node < json->nodes[value].next; node += 1) {
-        const uint32_t depth = symbol_depth(json, value, node);
-        if (depth == UINT32_MAX) continue;
+        if (!symbol_next(json, &walk, node)) continue;
         blk_range range = {.start = 0};
         // `SymbolInformation`, the old way, has its range in a location, and no children.
         uint32_t where = bk_json_member(json, node, "range");
@@ -417,7 +431,8 @@ blk_result blk_lsp_symbols_get(const blk_lsp_answer *from, blk_symbol *symbols, 
         // The ones inside would hang from another one.
         if (!bk_lsp_range_of(lsp, where, text, &range)) return BLK_INVALID;
         if (!bk_lsp_count(count, symbols_max)) continue;
-        symbols[*count - 1U] = (blk_symbol){.start = range.start, .end = range.end, .depth = depth};
+        symbols[*count - 1U] = (blk_symbol){
+            .start = range.start, .end = range.end, .depth = walk.depth};
         values[*count - 1U] = node;
     }
     return bk_lsp_counted(*count, symbols_max);
