@@ -11,6 +11,7 @@ Versions 0.x may break the API. Each one says how to move to it.
 - `blk_editor_typing_start` and `blk_editor_typing_end` go around a text that somebody types and that the app writes by itself,
   so that the proposals, the arguments and the format as one types hear it. `blinky_vim` does it.
 - `docs/api-1.0.md` proposes what to change in the API before 1.0.
+- The numbers `BLK_LSP_*` of the methods stay as they are when the protocol has more.
 - A package for a web page: the presets `wasm` and `wasm-fast` leave in `web/` of their folder a module, two files of
   JavaScript and their types. `BLK_WEB_LANGUAGES` says which languages go in. `examples/web/` is an editor made with it
   (ADR 0015).

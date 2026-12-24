@@ -15,7 +15,7 @@ In order of how much. "Breaks" is for who uses it today. Small is some hours, me
 | # | Where | Today | Proposal | Breaks | Work |
 | --- | --- | --- | --- | --- | --- |
 | 1 | `blinky.h:597`, `1529`, `2468`: the options of an editor, a view and the proposals | `blk_editor_settings settings;` at the end | `const blk_editor_settings *settings;` where NULL is the usual, and the same in the other two | The four apps, some lines each | Medium |
-| 2 | `blinky_lsp.h:431`: `BLK_LSP_*` | `oracle/lsp.mjs` numbers the methods by their alphabetical order | The numbers of today stay in a list, and a new method goes after the last one | Nobody | Small |
+| 2 | `blinky_lsp.h:431`: `BLK_LSP_*` | `oracle/lsp.mjs` numbers the methods by their alphabetical order | **Done**: the numbers of today stay in `parity/lsp.json`, and a new method goes after the last one | Nobody | Small |
 | 3 | `blinky.h:107` and the `_destroy` functions | `blk_document_destroy` is `BLK_OK` with an editor alive | `BLK_BUSY` while an editor or anything else follows it. The others stop with a message, as `blk_editor_destroy` does with its view | Only an app that is wrong already | Medium |
 | 4 | `blinky.h:43`, `56`: results | A struct, a command or a flag of a newer version is `BLK_INVALID`, the same as a wrong place | `BLK_UNSUPPORTED` for the three | Who compares with `BLK_INVALID` for that. No app does | Medium |
 | 5 | `blinky.h:1384`: `blk_decoration` | `uint16_t paint; uint8_t flags; uint8_t lane;` | `uint32_t paint; uint32_t flags; uint32_t lane;` | To build again | Small |
@@ -31,7 +31,7 @@ Why each one matters:
 1. **The options cannot get a field.** Proved: the settings end where the options end (byte 192 of 192, 232 of 232, 112 of
    112). ADR 0013 says it and gives two ways around, both worse than this one. An app also has to fill the inner `size`: without
    it, an editor with everything else right is `BLK_INVALID` (proved).
-2. **A new method moves the others.** One called `textDocument/inlineEdit` would change the number of 51 of the 95.
+2. **A new method moved the others.** One called `textDocument/inlineEdit` would have changed the number of 51 of the 95.
 3. **The wrong order is not seen.** Proved: after `BLK_OK`, the next call to that editor reads memory that was given back. In a
    build without ASan it ended with a signal 11. Colours that go before their editor do the same. Decorations, indentation
    and languages that go too early said nothing at all. `docs/guide/stable.md` says that such a program "stops where it is

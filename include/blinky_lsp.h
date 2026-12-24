@@ -426,7 +426,8 @@ uint32_t blk_lsp_selector_score_cell(const blk_lsp_answer *from, blk_piece addre
 
 // Methods -----------------------------------------------------------------------------------------
 
-// The ones of version 3.18. oracle/lsp.mjs writes this list.
+// The ones of version 3.18. A method keeps its number for ever, and a new one comes after the last.
+// oracle/lsp.mjs writes this list.
 // clang-format off
 // methods: start
 #define BLK_LSP_CANCEL_REQUEST 0U // $/cancelRequest

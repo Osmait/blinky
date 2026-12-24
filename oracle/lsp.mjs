@@ -71,8 +71,17 @@ for (const [layer, names] of Object.entries(layers)) {
 		done[name] = layer;
 	}
 }
-const list = [...rows.values()].sort((a, b) => (a.method < b.method ? -1 : 1))
-	.map(row => ({ ...row, state: done[row.method] ? 'done' : 'pending', layer: done[row.method], tests: done[row.method] && 'tests/lsp/protocol_test.c' }));
+// Apps are built with these numbers: a method keeps its own for ever, and a new one takes the next.
+const numbers = new Map(JSON.parse(fs.readFileSync(path.join(here, 'parity/lsp.json'), 'utf8')).methods.map(row => [row.method, row.number]));
+for (const method of numbers.keys()) {
+	if (!rows.has(method)) { throw new Error(`${method} is not in the protocol, and its number cannot be used again`); }
+}
+for (const method of [...rows.keys()].sort()) {
+	if (!numbers.has(method)) { numbers.set(method, numbers.size); }
+}
+const list = [...rows.values()].sort((a, b) => numbers.get(a.method) - numbers.get(b.method))
+	.map(row => ({ number: numbers.get(row.method), ...row, state: done[row.method] ? 'done' : 'pending', layer: done[row.method], tests: done[row.method] && 'tests/lsp/protocol_test.c' }));
+if (list.some((row, index) => row.number !== index)) { throw new Error('The numbers are not one after another'); }
 const count = kind => list.filter(row => row.kind === kind).length;
 if (count('request') !== 69 || count('notification') !== 26) {
 	throw new Error(`${count('request')} requests and ${count('notification')} notifications, and not 69 and 26`);

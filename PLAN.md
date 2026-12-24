@@ -435,7 +435,7 @@ On December 24, 2026. A version number comes out when all the phases before it a
 | 5a, 5b, 5c | Closed on December 23, 2026: their criteria pass. Version 0.8 has all of them | Nothing |
 | 6 | The editor is written: `examples/window/`, over gpuzi | G6.1, a week of the owner with it, and the measure of G6.2 |
 | 7 | Started: Vim, in `modules/vim/` and in `examples/window/` | G7.1 to G7.3 |
-| 8 | Started: the package for the web and the guide of `docs/guide/` | Phases 6 and 7, and the owner |
+| 8 | Started: the package for the web, the guide of `docs/guide/`, and a review of the API (`docs/api-1.0.md`) | Phases 6 and 7, what the owner takes of the review, and the owner |
 
 What was measured for each criterion of phases 2b to 5c is in `docs/criteria.md`.
 
