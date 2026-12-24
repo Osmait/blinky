@@ -29,6 +29,7 @@
 
 #define TEXT_MAX 8192U
 #define TOKENS_MAX 64U
+#define EDITS_MAX 6U
 
 typedef struct world {
     app_memory memory;
@@ -43,8 +44,8 @@ typedef struct world {
     uint64_t random;
 } world;
 
-static void world_open_in(
-    world *self, const blk_grammar *grammar, const char *text, uint32_t lines_max) {
+static void world_make(world *self, const blk_grammar *grammar, const char *text,
+    uint32_t lines_max, uint32_t kept_max) {
     *self = (world){.memory = {.allocations = 0}, .random = 0x9E3779B97F4A7C15ULL};
     const blk_grammar *grammars[] = {grammar};
     const blk_allocator allocator = app_allocator(&self->memory);
@@ -52,8 +53,10 @@ static void world_open_in(
     const uint32_t text_bytes = (uint32_t)strlen(text);
     self->document = app_document(&self->memory, text, TEXT_MAX + text_bytes);
     self->language = 0; // The only one.
-    const bk_colours_limits limits = {
-        .lines_max = lines_max, .tokens_max = TOKENS_MAX, .command_lines = 1000};
+    const bk_colours_limits limits = {.lines_max = lines_max,
+        .tokens_max = TOKENS_MAX,
+        .command_lines = 1000,
+        .kept_max = kept_max};
     bk_arena arena = bk_arena_measure();
     (void)bk_colours_create(&arena, self->languages, &limits);
     (void)bk_colours_create(&arena, self->languages, &limits);
@@ -68,7 +71,7 @@ static void world_open_in(
 }
 
 static void world_open(world *self, const char *text, uint32_t lines_max) {
-    world_open_in(self, blk_grammar_typescript(), text, lines_max);
+    world_make(self, blk_grammar_typescript(), text, lines_max, 0);
 }
 
 static void world_close(world *self) {
@@ -312,6 +315,41 @@ static void lines_are_read_until_one_ends_as_before(void) {
     world_close(&self);
 }
 
+static bk_colours_sure sure_of(world *self, uint32_t line) {
+    uint32_t state = 0;
+    return bk_colours_state(&self->colours, line, &state);
+}
+
+// Several cursors: the lines between them keep their states, and each edit costs only its line.
+static void each_edit_of_a_command_keeps_the_lines_after_it(void) {
+    static world self;
+    static heard all;
+    const bk_colours_listener listener = {.context = &all, .line = hear};
+    world_open(&self, "a\nb\nc\nd\ne\nf\ng\nh\ni", 64);
+    all.self = &self;
+    bk_colours_listen(&self.colours, &listener);
+    heard_check(&self, &all, 0, "abcdefghi");
+    const blk_edit edits[] = {{.start = 2, .end = 2, .text = (const uint8_t *)"1", .text_bytes = 1},
+        {.start = 7, .end = 7, .text = (const uint8_t *)"2\n3", .text_bytes = 3},
+        {.start = 13, .end = 15, .text = NULL, .text_bytes = 0}};
+    world_edit(&self, edits, 3);
+    static const bk_colours_sure sure[] = {BK_COLOURS_RIGHT, BK_COLOURS_RIGHT, BK_COLOURS_OLD,
+        BK_COLOURS_OLD, BK_COLOURS_UNKNOWN, BK_COLOURS_OLD, BK_COLOURS_OLD, BK_COLOURS_OLD,
+        BK_COLOURS_OLD};
+    TEST_CHECK(world_lines(&self) == sizeof(sure) / sizeof(sure[0]));
+    for (uint32_t line = 0; line < world_lines(&self); line += 1) {
+        TEST_CHECK(sure_of(&self, line) == sure[line]);
+    }
+    // `b`, the two lines that were `d`, and `gh`, whose break went away.
+    heard_check(&self, &all, 0, "1d3g");
+    // The same edits back, from the first one, as undo does them.
+    bk_answer answer;
+    TEST_CHECK(bk_document_undo(self.document, &answer) == BK_OK);
+    heard_check(&self, &all, 0, "bdgh");
+    world_check(&self);
+    world_close(&self);
+}
+
 // More lines than the room: the ones after it are plain.
 static void lines_after_the_room_are_plain(void) {
     world self;
@@ -329,12 +367,12 @@ static void lines_after_the_room_are_plain(void) {
 
 // Random edits, undo and redo, with lines coloured a few at a time in between: every line ends with
 // the tokens of the model.
-static void random_edits_equal_the_model(void) {
+static void random_edits(uint32_t kept_max) {
     static const char *const pieces[] = {
         "a", " ", "\n", "/*", "*/", "'", "\"", "`", "//", "{", "}", "x\ny\n", "${", "/a/"};
     const uint32_t pieces_count = sizeof(pieces) / sizeof(pieces[0]);
     world self;
-    world_open(&self, "let a = 1;\nlet b = '2';\n", 40);
+    world_make(&self, blk_grammar_typescript(), "let a = 1;\nlet b = '2';\n", 40, kept_max);
     for (uint32_t round = 0; round < 2000; round += 1) {
         const bk_reader reader = bk_document_reader(self.document);
         const uint32_t bytes = bk_reader_end(&reader).of[BK_SUM_BYTES];
@@ -348,18 +386,19 @@ static void random_edits_equal_the_model(void) {
             const bk_result redone = bk_document_redo(self.document, &answer);
             TEST_CHECK(redone == BK_OK || redone == BK_NOTHING_TO_DO);
         } else if (bytes < TEXT_MAX / 4U) {
-            const uint32_t start = world_random(&self, bytes + 1U);
-            const uint32_t end = start + world_random(&self, bytes - start + 1U) / 4U;
-            const char *piece = pieces[world_random(&self, pieces_count)];
-            blk_edit edits[2] = {{.start = start,
-                .end = end,
-                .text = (const uint8_t *)piece,
-                .text_bytes = strlen(piece)}};
-            uint32_t count = 1;
-            if (end < bytes && choice == 2) {
-                edits[1] = (blk_edit){
-                    .start = bytes, .end = bytes, .text = (const uint8_t *)"\n'", .text_bytes = 2};
-                count = 2;
+            blk_edit edits[EDITS_MAX];
+            uint32_t count = choice < 5 ? 1U + world_random(&self, EDITS_MAX) : 1U;
+            uint32_t end = 0;
+            for (uint32_t edit = 0; edit < count; edit += 1) {
+                // Each one in its part of what is left, and after the one before.
+                const uint32_t start = end +
+                                       world_random(&self, ((bytes - end) / (count - edit)) + 1U);
+                end = start + (world_random(&self, bytes - start + 1U) / (4U * count));
+                const char *piece = pieces[world_random(&self, pieces_count)];
+                edits[edit] = (blk_edit){.start = start,
+                    .end = end,
+                    .text = (const uint8_t *)piece,
+                    .text_bytes = strlen(piece)};
             }
             world_edit(&self, edits, count);
         }
@@ -413,7 +452,7 @@ static char *deep_text(void) {
 static void a_full_lexer_does_not_look_again_each_time(void) {
     static world self;
     char *text = deep_text();
-    world_open_in(&self, blk_grammar_json(), text, DEEP_LINES + 2U);
+    world_make(&self, blk_grammar_json(), text, DEEP_LINES + 2U, 0);
     const uint64_t epoch = self.colours.epoch;
     uint32_t steps = UINT32_MAX;
     TEST_CHECK(bk_colours_run(&self.colours, &steps));
@@ -431,6 +470,16 @@ static void a_full_lexer_does_not_look_again_each_time(void) {
     free(text);
 }
 
+static void random_edits_equal_the_model(void) {
+    random_edits(0);
+}
+
+// With more edits than stretches of old states, some lines are coloured again for nothing.
+static void a_few_stretches_are_enough_to_be_right(void) {
+    random_edits(2);
+    random_edits(5);
+}
+
 int main(void) {
     static const test_case cases[] = {
         TEST_CASE(tokens_have_their_kind),
@@ -441,7 +490,9 @@ int main(void) {
         TEST_CASE(lines_are_read_until_one_ends_as_before),
         TEST_CASE(lines_after_the_room_are_plain),
         TEST_CASE(a_full_lexer_does_not_look_again_each_time),
+        TEST_CASE(each_edit_of_a_command_keeps_the_lines_after_it),
         TEST_CASE(random_edits_equal_the_model),
+        TEST_CASE(a_few_stretches_are_enough_to_be_right),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

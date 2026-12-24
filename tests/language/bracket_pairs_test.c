@@ -1,6 +1,7 @@
 #include "language/bracket_pairs.h"
 
 #include "base/result.h"
+#include "base/stretches.h"
 #include "blinky.h"
 #include "edit/colours.h"
 #include "edit/tokens.h"
@@ -90,18 +91,51 @@ static void without_room_the_last_lines_wait(void) {
     bracket_world_close(&self);
 }
 
-// More changes far from each other than it keeps: some lines in the middle are read for nothing.
-static void many_changes_before_a_question(void) {
-    bracket_world_open(&self, many_lines(), 3000);
+// A letter in every tenth line, with the brackets of the others inside of strings. The colours miss
+// some changes, so no line has any. Answers how many changes there were.
+static uint32_t change_strings(uint32_t brackets_max) {
+    static char text[(6U * 5000U) + 1U];
+    static const char line[] = "a'()'\n";
+    for (uint32_t at = 0; at < sizeof(text) - 1U; at += 1) text[at] = line[at % 6U];
+    bracket_world_open(&self, text, brackets_max);
     TEST_CHECK(bracket_world_run(&self));
-    for (uint32_t line = 999; line > 9U; line -= 10U) {
-        app_edit(self.document, (line * 5U) + 1U, (line * 5U) + 2U, "");
-        TEST_CHECK(self.pairs.pending_count <= BK_BRACKET_PENDING_MAX);
+    TEST_CHECK(bracket_world_count(&self) == 0);
+    uint32_t count = 0;
+    for (uint32_t at = 4990; at > 0; at -= 10U) {
+        app_edit(self.document, at * 6U, at * 6U, "x");
+        count += 1;
     }
-    TEST_CHECK(self.pairs.pending_count == BK_BRACKET_PENDING_MAX);
+    return count;
+}
+
+// Many changes far from each other: only their lines are read again, and those are plain until
+// their colours come.
+static void many_changes_before_a_question(void) {
+    const uint32_t changes = change_strings(3000);
+    TEST_CHECK(bk_stretches_count(&self.pairs.pending) == changes);
+    TEST_CHECK(!self.pairs.pending_is_rough);
     bk_bracket_pairs_ready(&self.pairs);
-    TEST_CHECK(self.pairs.pending_count == 0);
-    TEST_CHECK(bracket_world_count(&self) == 1901U);
+    TEST_CHECK(bk_stretches_count(&self.pairs.pending) == 0);
+    TEST_CHECK(bracket_world_count(&self) == changes * 2U);
+    TEST_CHECK(bracket_world_run(&self));
+    TEST_CHECK(bracket_world_count(&self) == 0);
+    bracket_world_close(&self);
+}
+
+// With more changes than room for them, the lines between them keep their brackets too.
+static void more_changes_than_room(void) {
+    const uint32_t changes = change_strings(100);
+    TEST_CHECK(self.pairs.pending.count_max < changes);
+    TEST_CHECK(self.pairs.pending_is_rough);
+    bk_bracket_pairs_ready(&self.pairs);
+    TEST_CHECK(bk_stretches_count(&self.pairs.pending) == 0);
+    TEST_CHECK(bracket_world_count(&self) == 0);
+    // The colours tell the ones that changed.
+    app_edit(self.document, 0, 0, "(\n");
+    const uint32_t end = (6U * 5000U) + changes + 2U;
+    app_edit(self.document, end, end, "(\n");
+    TEST_CHECK(bracket_world_run(&self));
+    TEST_CHECK(bracket_world_count(&self) == 2U);
     bracket_world_close(&self);
 }
 
@@ -229,6 +263,7 @@ int main(void) {
         TEST_CASE(the_colours_bring_the_lines),
         TEST_CASE(without_room_the_last_lines_wait),
         TEST_CASE(many_changes_before_a_question),
+        TEST_CASE(more_changes_than_room),
         TEST_CASE(another_language_or_none),
         TEST_CASE(given_tokens_wait_for_the_app),
         TEST_CASE(the_version_is_of_the_brackets),

@@ -6,8 +6,9 @@
 // Usage: brackets_bench LANGUAGE MIB FILE PERCENT
 //
 // The file is repeated up to that size, and PERCENT of the samples are taken. With `loose` instead
-// of a file, the text is `[0, 1)` and `(a]` in turns, where almost nothing closes. One process is
-// one run. Five are needed, pinned to one core, while the computer does nothing else.
+// of a file, the text is `[0, 1)` and `(a]` in turns, where almost nothing closes, and with `none`
+// it has no bracket. One process is one run. Five are needed, pinned to one core, while the
+// computer does nothing else.
 #include "edit/brackets.h"
 #include "base/arena.h"
 #include "base/memory.h"
@@ -69,6 +70,7 @@ typedef struct bench {
 
 static void text_read(bench *self, const char *path, uint32_t size_mib) {
     static const char loose[] = "[0, 1)\n(a]\n";
+    static const char none[] = "some_key: some value here\n";
     self->text_bytes = size_mib * MIB;
     self->text = malloc((size_t)self->text_bytes);
     TEST_CHECK(self->text != NULL);
@@ -77,6 +79,9 @@ static void text_read(bench *self, const char *path, uint32_t size_mib) {
     if (strcmp(path, "loose") == 0) {
         self->brackets_max = self->text_bytes / 2U; // Four of each eleven letters are one.
         for (uint32_t at = 0; at < size; at += 1) self->text[at] = (uint8_t)loose[at];
+    } else if (strcmp(path, "none") == 0) {
+        size = sizeof(none) - 1U;
+        for (uint32_t at = 0; at < size; at += 1) self->text[at] = (uint8_t)none[at];
     } else {
         FILE *file = fopen(path, "rb");
         TEST_CHECK(file != NULL);

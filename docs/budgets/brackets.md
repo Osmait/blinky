@@ -57,7 +57,7 @@ reads all the brackets once, and the next ones a few nodes, unless the edit chan
 | What the languages say | 56 bytes for each text of brackets, and 40 for each language | Which ones open, which ones close them, and with which letters they start |
 | The stack of a walk | 150 × 16 bytes, three times | The brackets that are open |
 | The last question | 912 bytes | The brackets that were open there. A key and its frame ask several times near the same place, and only the first one walks from the start. An edit before it forgets it |
-| Lines that wait to be read again | 64 × 8 bytes | With more ranges, the two that are closest are one |
+| Lines that wait to be read again | 16,384 × 8 bytes, or `brackets_max` × 8 if it is less | One stretch for each edit of a command. With more, the closest ones become one with the lines between them |
 | The selections of a command | `cursors_max` × 16 bytes, one for each editor | They are worked out before the first one changes |
 
 Real code has from 2 to 6 brackets in each 100 bytes. After the first reading the leaves are full, and then they are
@@ -85,7 +85,8 @@ there reads the text, as before phase 4, and writes the same.
 
 ## Keeping it up to date
 
-- **An edit** reads again the lines that it touched. What comes after is only moved.
+- **An edit** reads again the lines that it touched. What comes after is only moved. When there are more edits than room
+  for their lines, some lines between them are read too: the ones whose colours nobody knows keep their brackets.
 - **The colours** decide which brackets count: the ones in strings, comments and regular expressions do not. The line
   colours of the document tell their listener each line that they colour, with its tokens, so a line is not coloured
   twice. If a `/*` changes the lines after it, each one is told when its colours change, as `handleDidChangeTokens` of
@@ -96,7 +97,8 @@ there reads the text, as before phase 4, and writes the same.
   is not a bracket changes no rest.
 
 The first reading goes in steps of lines (`bk_bracket_pairs_run`), before the colours: a plain line costs much less than
-one with colours. When the colours come, a line that has the same brackets with them is only compared.
+one with colours. When the colours come, a line that has the same brackets with them is only compared, up to its end: a text without
+brackets has items without one, and going on to the next bracket would read all of them for each line.
 
 The app runs the colours first, and then `bk_bracket_pairs_run`. If it only runs the second one after an edit, the lines
 below it have the brackets of their old colours until the colours come.

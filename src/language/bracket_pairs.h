@@ -8,6 +8,7 @@
 
 #include "base/arena.h"
 #include "base/result.h"
+#include "base/stretches.h"
 #include "edit/brackets.h"
 #include "edit/colours.h"
 #include "edit/tokens.h"
@@ -19,13 +20,10 @@
 #include <stdbool.h>
 #include <stdint.h>
 
-// Ranges of lines that wait to be read again. With more, the two that are closest are one.
-#define BK_BRACKET_PENDING_MAX 64U
-
-typedef struct bk_bracket_lines {
-    uint32_t first;
-    uint32_t last;
-} bk_bracket_lines;
+// Stretches of lines that wait to be read again: as many as edits an editor makes in one command,
+// or as many as brackets if there is room for fewer. With more, the closest ones become one.
+#define BK_BRACKET_PENDING_MIN 64U
+#define BK_BRACKET_PENDING_MAX 16384U
 
 typedef struct bk_bracket_pairs {
     bk_bracket_tree tree;
@@ -36,16 +34,16 @@ typedef struct bk_bracket_pairs {
     const bk_tokens *tokens; // Where the tokens of its lines come from.
     uint64_t version_told;   // Of the given tokens, when the app said which ones changed.
     uint32_t tab_size;
-    uint32_t lines;       // Of the text.
-    uint32_t lines_known; // The first ones, whose brackets are in the tree or waiting.
-    bool is_full;         // The next line has no room.
-    uint32_t lead_tail;   // The least indentation of the known lines after the last item.
-    bk_bracket_lines pending[BK_BRACKET_PENDING_MAX]; // In order.
-    uint32_t pending_count;
+    uint32_t lines;        // Of the text.
+    uint32_t lines_known;  // The first ones, whose brackets are in the tree or waiting.
+    bool is_full;          // The next line has no room.
+    bool pending_is_rough; // Some lines wait only because they are between two that changed.
+    uint32_t lead_tail;    // The least indentation of the known lines after the last item.
     // The line of the right colours that was read again last, and with which ones.
     uint32_t fresh_line;
     uint64_t fresh_epoch;
     uint64_t fresh_version;
+    bk_stretches pending; // Known lines that have to be read again.
     // It goes up when some bracket, or its pair, may be another one. Not when they only move.
     uint64_t version;
     uint8_t *line;

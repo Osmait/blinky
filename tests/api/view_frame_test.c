@@ -52,32 +52,73 @@ static void a_row_keeps_its_stamp(void) {
     view_world_close(&self);
 }
 
-static void colours_of_a_row(void) {
-    view_world self;
-    view_world_open(&self, "const x = 1", NULL);
-    const blk_allocator allocator = app_allocator(&self.memory);
-    blk_languages *languages = NULL;
+typedef struct painted {
+    view_world world;
+    blk_languages *languages;
+    blk_document_colours *colours;
+} painted;
+
+// A text in TypeScript with its colours.
+static void painted_open(painted *self, const char *text) {
+    view_world_open(&self->world, text, NULL);
+    const blk_allocator allocator = app_allocator(&self->world.memory);
     const blk_grammar *grammars[] = {blk_grammar_typescript()};
-    TEST_CHECK(blk_languages_create(&allocator, grammars, 1, &languages) == BLK_OK);
+    TEST_CHECK(blk_languages_create(&allocator, grammars, 1, &self->languages) == BLK_OK);
     const blk_document_colours_options options = {.size = sizeof(options),
         .allocator = allocator,
-        .document = self.document,
-        .languages = languages};
-    blk_document_colours *colours = NULL;
-    TEST_CHECK(blk_document_colours_create(&options, &colours) == BLK_OK);
-    TEST_CHECK(blk_editor_colours_set(self.editor, colours) == BLK_OK);
-    const blk_frame frame = view_world_frame(&self);
+        .document = self->world.document,
+        .languages = self->languages};
+    TEST_CHECK(blk_document_colours_create(&options, &self->colours) == BLK_OK);
+    TEST_CHECK(blk_editor_colours_set(self->world.editor, self->colours) == BLK_OK);
+}
+
+static void painted_close(painted *self) {
+    TEST_CHECK(blk_editor_colours_set(self->world.editor, NULL) == BLK_OK);
+    blk_document_colours_destroy(self->colours);
+    blk_languages_destroy(self->languages);
+    view_world_close(&self->world);
+}
+
+static void colours_of_a_row(void) {
+    painted self;
+    painted_open(&self, "const x = 1");
+    const blk_frame frame = view_world_frame(&self.world);
     TEST_CHECK(frame.is_late == 0);
     TEST_CHECK(frame.pieces[0].range.end == 5);
     const uint8_t *name = NULL;
     uint64_t bytes = 0;
-    TEST_CHECK(blk_document_colours_type(colours, frame.pieces[0].token, &name, &bytes) == BLK_OK);
+    TEST_CHECK(
+        blk_document_colours_type(self.colours, frame.pieces[0].token, &name, &bytes) == BLK_OK);
     TEST_CHECK(bytes == strlen("keyword.ts") && memcmp(name, "keyword.ts", (size_t)bytes) == 0);
-    TEST_CHECK(blk_document_colours_type(colours, BLK_PIECE_NO_TYPE, &name, &bytes) == BLK_INVALID);
-    TEST_CHECK(blk_editor_colours_set(self.editor, NULL) == BLK_OK);
-    blk_document_colours_destroy(colours);
-    blk_languages_destroy(languages);
-    view_world_close(&self);
+    TEST_CHECK(
+        blk_document_colours_type(self.colours, BLK_PIECE_NO_TYPE, &name, &bytes) == BLK_INVALID);
+    painted_close(&self);
+}
+
+// Far from the other cursors, the rows that no edit touched keep their colours in the next frame,
+// also before the lines between them are coloured.
+static void rows_far_from_the_cursors_keep_their_colours(void) {
+    static const char line[] = "let a = 'b'; // c\n";
+    static char text[(3000U * (sizeof(line) - 1U)) + 1U];
+    const uint32_t size = sizeof(line) - 1U;
+    for (uint32_t at = 0; at < sizeof(text) - 1U; at += 1) text[at] = line[at % size];
+    static painted self;
+    painted_open(&self, text);
+    TEST_CHECK(blk_document_colours_run(self.colours, 5000) == 1);
+    TEST_CHECK(blk_view_scroll_set(self.world.view, 2995U * WORLD_ROW, 0) == BLK_OK);
+    blk_frame frame = view_world_frame(&self.world);
+    TEST_CHECK(frame.rows_count > 3);
+    const uint32_t pieces = frame.rows[1].pieces_count;
+    TEST_CHECK(pieces > 5);
+    blk_selection cursors[] = {{.anchor = 0}, {.anchor = size}, {.anchor = 2997ULL * size}};
+    for (uint32_t index = 0; index < 3U; index += 1) cursors[index].cursor = cursors[index].anchor;
+    TEST_CHECK(blk_editor_select(self.world.editor, cursors, 3, NULL) == BLK_OK);
+    TEST_CHECK(view_world_run(&self.world, BLK_DO_TYPE, "x") == BLK_OK);
+    frame = view_world_frame(&self.world);
+    TEST_CHECK(frame.is_late == 0);
+    TEST_CHECK(frame.rows[1].pieces_count == pieces);
+    TEST_CHECK(frame.rows[3].pieces_count == pieces);
+    painted_close(&self);
 }
 
 static void a_cursor_at_a_cut(void) {
@@ -236,6 +277,7 @@ int main(void) {
         TEST_CASE(what_is_painted),
         TEST_CASE(a_row_keeps_its_stamp),
         TEST_CASE(colours_of_a_row),
+        TEST_CASE(rows_far_from_the_cursors_keep_their_colours),
         TEST_CASE(a_cursor_at_a_cut),
         TEST_CASE(what_is_under_a_pixel),
         TEST_CASE(the_widest_row),

@@ -4,6 +4,7 @@
 #pragma once
 
 #include "base/arena.h"
+#include "base/stretches.h"
 #include "blinky.h"
 #include "edit/tokens.h"
 #include "rules/language.h"
@@ -15,11 +16,13 @@
 
 #define BK_COLOURS_TOKENS_USUAL 1024U
 #define BK_COLOURS_COMMAND_LINES_USUAL 1000U
+#define BK_COLOURS_KEPT_USUAL 1024U
 
 typedef struct bk_colours_limits {
     uint32_t lines_max;     // States: one for each line, and the one after the text.
     uint32_t tokens_max;    // Of one line.
     uint32_t command_lines; // That one command may colour to move the right states down.
+    uint32_t kept_max;      // Stretches of old states. Zero is the usual one.
 } bk_colours_limits;
 
 /// A layer above that keeps something made from the tokens of each line, such as its brackets.
@@ -42,9 +45,9 @@ struct bk_colours {
     uint32_t known;              // The states before the lines up to here are right.
     uint64_t epoch;              // It goes up when a number may be given to another state or type.
     uint32_t room_wait;          // Lines to colour before the lexer may make room again.
-    // Old states after an edit: they are right if the state before `kept_from` comes out the same.
-    uint32_t kept_from;
-    uint32_t kept_to;
+    // Old states after some edits, over one place for each state: each stretch is right if the
+    // state that it starts with comes out the same. None starts before `known`.
+    bk_stretches kept;
     uint8_t *line;
     blk_token *raw;
     bk_token *tokens;
@@ -54,7 +57,8 @@ struct bk_colours {
 bk_colours bk_colours_create(
     bk_arena *arena, const bk_languages *languages, const bk_colours_limits *limits);
 
-/// The usual limits for a document of so many bytes: one line for each 8 bytes, and 1,000 more.
+/// The usual limits for a document of so many bytes: one line for each 8 bytes, and 1,000 more. An
+/// edit leaves one stretch of old states, so they are enough for a command with 1,000 of them.
 bk_colours_limits bk_colours_limits_usual(uint64_t text_bytes);
 
 /// Starts again over a document in a language, or `BK_INDEX_NONE`. Nothing is right but the start.

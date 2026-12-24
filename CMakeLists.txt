@@ -77,6 +77,7 @@ set(blinky_sources
   src/base/pool.c
   src/base/divide.c
   src/base/sort.c
+  src/base/stretches.c
   src/base/tree.c
   src/base/tree_nodes.c
   src/base/utf8.c

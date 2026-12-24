@@ -96,11 +96,14 @@ static uint32_t source_place(source *from, uint32_t limit) {
 typedef struct model_options {
     uint32_t brackets_max;
     uint32_t lines_max; // Of the colours.
+    uint32_t few;       // Lists of so many stretches, or zero for the usual ones.
 } model_options;
 
 static void model_make(model *self, bk_arena *arena, const model_options *options) {
-    const bk_colours_limits limits = {
-        .lines_max = options->lines_max, .tokens_max = 512, .command_lines = 1000};
+    const bk_colours_limits limits = {.lines_max = options->lines_max,
+        .tokens_max = 512,
+        .command_lines = 1000,
+        .kept_max = options->few};
     const bk_colours_limits all = {
         .lines_max = options->lines_max, .tokens_max = 512, .command_lines = MODEL_TEXT_MAX};
     self->colours = bk_colours_create(arena, self->languages, &limits);
@@ -108,6 +111,7 @@ static void model_make(model *self, bk_arena *arena, const model_options *option
     self->slow = bk_brackets_create(arena, MODEL_TEXT_MAX);
     self->fast = bk_brackets_create(arena, MODEL_TEXT_MAX);
     self->pairs = bk_bracket_pairs_create(arena, self->languages, options->brackets_max);
+    if (options->few > 0) self->pairs.pending.count_max = options->few;
 }
 
 static void model_given(model *self);
@@ -133,8 +137,10 @@ static void model_open(model *self, source *from) {
     self->language = source_take(from, 4);
     const uint32_t sizes[] = {MODEL_TEXT_MAX, MODEL_TEXT_MAX, MODEL_TEXT_MAX, 60};
     const uint32_t lines[] = {MODEL_TEXT_MAX * 2U, MODEL_TEXT_MAX * 2U, 40};
-    const model_options options = {
-        .brackets_max = sizes[source_take(from, 4)], .lines_max = lines[source_take(from, 3)]};
+    const uint32_t few[] = {0, 0, 2, 3, 6};
+    const model_options options = {.brackets_max = sizes[source_take(from, 4)],
+        .lines_max = lines[source_take(from, 3)],
+        .few = few[source_take(from, 5)]};
     bk_arena arena = bk_arena_measure();
     model_make(self, &arena, &options);
     self->place_bytes = arena.used_bytes;
@@ -628,6 +634,9 @@ static const char *const model_snippets[] = {"(", ")", "[", "]", "{", "}", "<", 
     "({[", "]})", "a\n\tb\n", "()", "{\n  x\n}\n", "\n\n", "\xC3\xB1", "// (\n", "Sub a\nEnd Sub\n",
     "           "};
 
+#define MODEL_EDITS_MAX 6U
+#define MODEL_SNIPPET_BYTES 24U // The longest one, and more.
+
 static void model_edit(model *self, source *from) {
     static uint8_t text[4096];
     const uint32_t snippets = sizeof(model_snippets) / sizeof(model_snippets[0]);
@@ -655,9 +664,26 @@ static void model_edit(model *self, source *from) {
             written += bytes;
         }
     }
-    if (size - (end - start) + written > MODEL_TEXT_MAX) written = 0;
-    const blk_edit edit = {.start = start, .end = end, .text = text, .text_bytes = written};
-    const bk_edit_batch batch = {.edits = &edit, .count = 1, .forgets = true};
+    // As several cursors do it, with some letters more.
+    blk_edit edits[MODEL_EDITS_MAX] = {{.start = start, .end = end, .text = text}};
+    uint32_t count = 1;
+    const uint32_t others = source_take(from, 16);
+    for (; others < MODEL_EDITS_MAX && count <= others; count += 1) {
+        const char *snippet = model_snippets[source_take(from, snippets)];
+        uint32_t next = end + source_place(from, size - end + 1U);
+        while (!bk_reader_is_place(&reader, next)) next += 1U;
+        edits[count] = (blk_edit){.start = next,
+            .end = next,
+            .text = (const uint8_t *)snippet,
+            .text_bytes = strlen(snippet)};
+        end = next;
+    }
+    if (size + written + (count * MODEL_SNIPPET_BYTES) > MODEL_TEXT_MAX) {
+        written = 0;
+        count = 1;
+    }
+    edits[0].text_bytes = written;
+    const bk_edit_batch batch = {.edits = edits, .count = count, .forgets = true};
     bk_answer answer;
     TEST_CHECK(bk_document_edit(self->document, &batch, &answer) == BK_OK);
 }

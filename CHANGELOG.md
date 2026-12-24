@@ -132,6 +132,9 @@ Versions 0.x may break the API. Each one says how to move to it.
 - A view is one of the `BLK_FOLLOWERS_MAX` objects that may follow a document, and was six. Sixteen views over one
   document work, with room for sixteen objects more (#63).
 - A text with more states of its colours than the limit takes a time in line with its size (#20). `bench/limits.c` has it.
+- With several cursors, a key colours again only the lines that it changed, and not the rest of the text (#93). With more
+  than 64, the brackets of the lines between them stay as they were (#95).
+- The colours of a text with few brackets take the same with `blk_document_brackets` and without it (#94).
 
 ## 0.8: language servers
 
