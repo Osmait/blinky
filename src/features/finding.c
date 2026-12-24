@@ -507,7 +507,7 @@ static bk_result finding_replace_back(bk_finding *self, bk_result result) {
         if (undone.result == BK_OK) bk_document_redo_forget(document);
     }
     // The snapshot was the one of the box, if there is no other one.
-    bk_snapshots_collect(document);
+    (void)bk_snapshots_collect(document);
     const bool is_own = bk_snapshots_oldest(document) == BK_SNAPSHOTS_NONE;
     return result == BK_SNAPSHOT_HOLDS_MEMORY && is_own ? BK_LIMIT_REACHED : result;
 }

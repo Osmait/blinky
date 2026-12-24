@@ -325,10 +325,13 @@ static bk_editor_options options_inside(const blk_editor_options *options) {
     BK_ASSERT(options_are_good(options));
     const bk_lexer_limits lexer = bk_lexer_limits_usual();
     const uint32_t selections = usual_or(options->undo_selections_max, SELECTIONS_USUAL);
+    const uint32_t cursors = usual_or(options->cursors_max, CURSORS_USUAL);
+    // The pairs that one letter closes, one at each cursor, fit.
+    const uint32_t closed_usual = cursors > CLOSED_USUAL ? cursors : CLOSED_USUAL;
     BK_ASSERT(lexer.ways_max > 0);
     return (bk_editor_options){
         .document = bk_api_document(options->document),
-        .cursors_max = usual_or(options->cursors_max, CURSORS_USUAL),
+        .cursors_max = cursors,
         .edits_max = usual_or(options->edits_max, EDITS_USUAL),
         .text_bytes_max = usual_or(options->text_bytes_max, TEXT_BYTES_USUAL),
         .undo_groups_max = usual_or(options->undo_groups_max, UNDO_GROUPS_USUAL),
@@ -336,7 +339,7 @@ static bk_editor_options options_inside(const blk_editor_options *options) {
         .line_bytes_max = usual_or(options->line_bytes_max, LINE_BYTES_USUAL),
         .pattern_ways_max = lexer.ways_max,
         .pattern_marks_words = lexer.marks_words,
-        .closed_max = usual_or(options->closed_max, CLOSED_USUAL),
+        .closed_max = options->closed_max == 0 ? closed_usual : options->closed_max,
         .compose_bytes_max = usual_or(options->compose_bytes_max, LINE_BYTES_USUAL),
         .sort_lines_max = usual_or(options->sort_lines_max, SORT_LINES_USUAL),
         .cursor_undo_selections_max = usual_or(

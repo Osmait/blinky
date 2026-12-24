@@ -197,7 +197,7 @@ bk_result bk_document_create(const bk_document_options *options, bk_document **c
 bk_result bk_document_destroy(bk_document *document) {
     BK_ASSERT(document != NULL);
     BK_ASSERT(document->regions_count > 0);
-    bk_snapshots_collect(document);
+    (void)bk_snapshots_collect(document);
     if (bk_snapshots_oldest(document) != BK_SNAPSHOTS_NONE) return BK_BUSY;
     document_release(document);
     return BK_OK;

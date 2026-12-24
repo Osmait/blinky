@@ -80,8 +80,12 @@ typedef struct blk_document_options {
     // How many changes of one command are told one by one. Up to so many, a command that may forget
     // undo never lacks anything but bytes, and neither does its undo. Zero is 1,000.
     uint32_t edits_max;
-    uint32_t anchors_max; // Zero is 250.
-    uint32_t reserved;    // Zero.
+    // The places that follow the text, of 12 bytes. An editor needs two for each cursor, two more
+    // while a command keeps the selections, and three for each pair that it closed. A snippet needs
+    // two for each of its places at each cursor, and linked ranges two for each one. Zero is
+    // 131,072: 10,000 cursors with all of that.
+    uint32_t anchors_max;
+    uint32_t reserved; // Zero.
 } blk_document_options;
 
 // **Allocates**, once. `*document` lives until it is destroyed. The text may start with a byte
@@ -568,13 +572,13 @@ typedef struct blk_editor_options {
     uint32_t size;        // sizeof(blk_editor_options)
     uint32_t cursors_max; // 10,000.
     blk_allocator allocator;
-    blk_document *document;       // It needs room for two anchors for each cursor.
+    blk_document *document;       // `anchors_max` says the room that it needs.
     uint32_t edits_max;           // Of one command: 16,384.
     uint32_t text_bytes_max;      // That one command writes, besides the text of the app: 1 MiB.
     uint32_t undo_groups_max;     // 1,000.
     uint32_t undo_selections_max; // Kept before and after the groups of undo: 16,384.
     uint32_t line_bytes_max;      // Of a line that the rules of the language read: 64 KiB.
-    uint32_t closed_max;          // Characters that the editor closed and remembers: 1,024.
+    uint32_t closed_max;          // Pairs that it closed and remembers: `cursors_max`, or 1,024.
     uint32_t compose_bytes_max;   // The lines of the cursors when a composition starts: 64 KiB.
     uint32_t sort_lines_max;      // That sorting lines looks at: 100,000.
     uint32_t cursor_undo_selections_max; // Of `cursorUndo` and of `cursorRedo`: 16,384.

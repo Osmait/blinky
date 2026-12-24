@@ -12,7 +12,7 @@
 
 bk_snapshot *bk_snapshot_take(bk_document *document) {
     BK_ASSERT(document != NULL);
-    bk_snapshots_collect(document);
+    (void)bk_snapshots_collect(document);
     for (uint32_t index = 0; index < BK_SNAPSHOTS_MAX; index += 1) {
         bk_snapshot *snapshot = &document->snapshots[index];
         if (snapshot->is_used) continue;
@@ -61,9 +61,9 @@ const bk_reader *bk_snapshot_reader(const bk_snapshot *snapshot) {
     return &snapshot->reader;
 }
 
-void bk_snapshots_collect(bk_document *document) {
+bool bk_snapshots_collect(bk_document *document) {
     BK_ASSERT(document != NULL);
-    if (atomic_load_explicit(&document->released, memory_order_relaxed) == NULL) return;
+    if (atomic_load_explicit(&document->released, memory_order_relaxed) == NULL) return false;
     bk_snapshot *snapshot = atomic_exchange_explicit(
         &document->released, NULL, memory_order_acquire);
     for (uint32_t step = 0; step < BK_SNAPSHOTS_MAX && snapshot != NULL; step += 1) {
@@ -73,6 +73,7 @@ void bk_snapshots_collect(bk_document *document) {
         snapshot = snapshot->next;
     }
     BK_ASSERT(snapshot == NULL);
+    return true;
 }
 
 uint64_t bk_snapshots_oldest(const bk_document *document) {

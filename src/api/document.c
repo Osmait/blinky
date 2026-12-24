@@ -19,11 +19,11 @@
 
 #define UNDO_STEPS_USUAL (1U << 16U)
 #define EDITS_USUAL 1000U
-#define ANCHORS_USUAL 250U
+#define ANCHORS_USUAL (1U << 17U) // The 10,000 cursors of an editor, with what they close.
 
 static uint32_t limit_or(uint32_t limit, uint32_t usual) {
     BK_ASSERT(usual > 0);
-    BK_ASSERT(usual <= UNDO_STEPS_USUAL);
+    BK_ASSERT(usual <= ANCHORS_USUAL);
     return limit == 0 ? usual : limit;
 }
 

@@ -32,7 +32,7 @@ Everything is reserved when it is made (D6). The app chooses the limits; the def
 | Room of the patterns | 1.6 MiB, the one of a lexer | Words, Enter and the rules of indentation run patterns of the language |
 | Occurrences | 4 × `find_bytes_max` (64 KiB), and `cursors_max` × 16 bytes | What find searches, what the occurrences of a selection search (`MultiCursorSession`), room to compare the texts of two selections, and the selections that the occurrences set last. Zero leaves them out |
 
-With the defaults, 19.2 MiB, of which the system only gives what is touched: 7.5 of the snippets (`snippets.md`), 4.6
+With the defaults, 19.4 MiB, of which the system only gives what is touched: 7.5 of the snippets (`snippets.md`), 4.6
 that grow with `cursors_max`, 2.6 of the edits, 1 of the text of a command, 1.2 of `sort_lines_max` (100,000), 0.5 of
 cursor undo, 0.3 of undo and 0.3 of `line_bytes_max`. An editor with 100 cursors and small commands takes 1.4 MiB.
 
@@ -296,8 +296,8 @@ no further than a start with the side after at the same place.
 | Closed characters | `closed_max` × 28 bytes | Three anchors, and the group of the command that wrote it |
 
 They go when a cursor leaves its range, when the range covers more than a line, or when more than `closed_max` are
-asked: then the oldest group goes. When the document has no room for their anchors, that group is not kept, and typing
-the closing character writes it again, as in a plain text.
+asked: then the oldest group goes. When there is no room to remember a pair at every cursor, here or in the anchors of the
+document, the pair does not close itself: if it did, typing the closing character would write it again.
 
 ### Paste and cut
 
@@ -317,7 +317,7 @@ of four things:
 
 The lines of a block need no memory of their own: their spaces and text go to the text of the command, and count
 against `text_bytes_max`. The anchors take the room that the anchors of the cursors left before the edit. When the
-document has no room for them, the cursor ends after what it wrote. Cut deletes the selections, or the whole line of an empty one, as
+document has no room for them, the command is refused and nothing changes, so nobody loses the selections. Cut deletes the selections, or the whole line of an empty one, as
 `DeleteOperations.cut` does.
 
 ### Tab, Outdent and Indent
@@ -502,7 +502,7 @@ destroyed before its document.
 | The app | The document, the languages, the separators of words, and the text of each command | The editor is destroyed, or the call returns for the text of a command |
 | The editor | Its block, its anchors in the document | It is destroyed |
 
-What an editor takes is at the start of this page: 18.8 MiB with the usual limits, and 1.4 MiB with small ones. Its
+What an editor takes is at the start of this page: 19.4 MiB with the usual limits, and 1.4 MiB with small ones. Its
 anchors are two of the document for each cursor: a cursor past the room of anchors of the document still works, but
 does not follow the edits of others.
 

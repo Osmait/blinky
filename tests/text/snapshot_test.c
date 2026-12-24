@@ -22,6 +22,9 @@
 #include <stdint.h>
 
 #define READERS 3U
+#define SEEDS 10U
+#define HELD_MAX 4U
+#define HELD_EDITS 1024U
 #define EDITS 4000U
 
 static void a_snapshot_does_not_change(void) {
@@ -139,6 +142,65 @@ static void threads_read_while_another_one_writes(void) {
     TEST_CHECK(bk_document_destroy(document) == BK_OK);
 }
 
+static void snapshots_release(bk_snapshot **held) {
+    for (uint32_t index = 0; index < HELD_MAX; index += 1) {
+        if (held[index] != NULL) bk_snapshot_release(held[index]);
+        held[index] = NULL;
+    }
+}
+
+// Edits with some snapshots alive, that go when an edit has no room. Answers how many times.
+static uint32_t edits_with_snapshots(bk_document *document, uint32_t seed) {
+    test_random random = {.state = seed};
+    bk_snapshot *held[HELD_MAX] = {NULL};
+    uint32_t refused = 0;
+    for (uint32_t step = 0; step < EDITS; step += 1) {
+        const bk_reader reader = bk_document_reader(document);
+        const uint32_t size = bk_reader_end(&reader).of[BK_SUM_BYTES];
+        const uint32_t start = test_random_next(&random) % (size + 1U);
+        const blk_edit edit = {.start = start,
+            .end = size > 20000U ? size : start,
+            .text = (const uint8_t *)"xx\nx",
+            .text_bytes = 4};
+        const bk_edit_batch batch = {.edits = &edit, .count = 1, .forgets = true};
+        // One is always new, and the others stay for a thousand edits, as with a slow thread.
+        const uint32_t which = test_random_next(&random) % HELD_EDITS;
+        if (held[0] != NULL) bk_snapshot_release(held[0]);
+        held[0] = bk_snapshot_take(document);
+        if (which > 0 && which < HELD_MAX) {
+            if (held[which] != NULL) bk_snapshot_release(held[which]);
+            held[which] = bk_snapshot_take(document);
+        }
+        bk_answer answer;
+        // Asking again may be enough, because the recovery goes on. If not, the snapshots go.
+        bk_result result = bk_document_edit(document, &batch, &answer);
+        for (uint32_t again = 0; again < 8U && result != BK_OK; again += 1) {
+            TEST_CHECK(result == BK_SNAPSHOT_HOLDS_MEMORY);
+            result = bk_document_edit(document, &batch, &answer);
+        }
+        if (result == BK_OK) continue;
+        TEST_CHECK(result == BK_SNAPSHOT_HOLDS_MEMORY);
+        snapshots_release(held);
+        TEST_CHECK(bk_document_edit(document, &batch, &answer) == BK_OK);
+        refused += 1;
+    }
+    snapshots_release(held);
+    return refused;
+}
+
+// With a snapshot alive, an edit without room says that the snapshot has it, also when the recovery
+// had to stop in the middle. Without the snapshot, the same edit goes in.
+static void a_snapshot_is_told_from_a_full_document(void) {
+    uint32_t refused = 0;
+    for (uint32_t seed = 0; seed < SEEDS; seed += 1) {
+        app_memory memory = {.allocations = 0};
+        bk_document *document = app_document(&memory, "xxxx\n", 60000);
+        refused += edits_with_snapshots(document, seed);
+        TEST_CHECK(bk_document_destroy(document) == BK_OK);
+    }
+    TEST_CHECK(refused > 0);
+}
+
 static void release_twice(void) {
     app_memory memory = {.allocations = 0};
     bk_document *document = app_document(&memory, "one", 4096);
@@ -157,6 +219,7 @@ int main(void) {
         TEST_CASE(there_is_a_limit_of_snapshots),
         TEST_CASE(misuse_stops_the_program), // It forks, so it goes before the threads.
         TEST_CASE(threads_read_while_another_one_writes),
+        TEST_CASE(a_snapshot_is_told_from_a_full_document),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

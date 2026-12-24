@@ -166,6 +166,8 @@ else()
       -D "FOLDER=${PROJECT_BINARY_DIR}/example_terminal"
       -D "PART=${part}" -P "${PROJECT_SOURCE_DIR}/cmake/check_terminal.cmake")
   endforeach()
+  blinky_test(api_many_cursors_test tests/api/many_cursors_test.c tests/text/app.c)
+  target_link_libraries(api_many_cursors_test PRIVATE blinky_grammars)
   blinky_test(api_layout_test tests/api/layout_test.c tools/json/json.c)
   target_include_directories(api_layout_test PRIVATE tools/json)
   blinky_test(api_text_test tests/api/text_test.c tests/text/app.c)

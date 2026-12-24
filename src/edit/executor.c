@@ -494,10 +494,8 @@ static uint32_t executor_trim(
     for (uint32_t index = 0; index < executor->trim_count; index += 1) {
         const bk_line line = {executor->trim_lines[index]};
         if (!executor_may_trim(executor, &moves, count, line.at)) continue;
-        if (executor->operations_count == executor->operations_max) {
-            executor->is_over = true;
-            return count;
-        }
+        // Nobody asked for this, so the edits of the person go on without the ones that do not fit.
+        if (executor->operations_count == executor->operations_max) break;
         const bk_spot first = {.line = line, .column = 0};
         const bk_spot last = {.line = line, .column = bk_moves_line_bytes(&moves, line)};
         executor->operations[executor->operations_count] = (bk_operation){
@@ -596,6 +594,19 @@ static void executor_find_trims(
 
 // Running ----------------------------------------------------------------------------------------
 
+// Whether the document has room for the anchors of `executor_keep`. The cursors gave theirs back.
+static bool executor_has_room(const bk_executor *executor, const bk_document *document) {
+    const bk_anchors *anchors = &document->anchors;
+    BK_ASSERT(anchors->count_used <= anchors->count_max);
+    BK_ASSERT(executor->commands_count > 0);
+    uint32_t kept = 0;
+    for (uint32_t index = 0; index < executor->commands_count; index += 1) {
+        const bk_command *command = &executor->commands[index];
+        if (executor_is_kept(command->after) && !command->is_loser) kept += 1;
+    }
+    return kept <= (anchors->count_max - anchors->count_used) / 2U;
+}
+
 // `trackSelection`: a selection never grows at its ends, and an empty one stays with the text
 // after it, or with the text before it at the end of its line.
 static void executor_keep(bk_executor *executor, bk_document *document) {
@@ -618,11 +629,9 @@ static void executor_keep(bk_executor *executor, bk_document *document) {
         const uint64_t bytes[2] = {
             bk_executor_byte(&reader, first), bk_executor_byte(&reader, last)};
         for (uint32_t end = 0; end < 2U; end += 1) {
-            command->kept[end] = (bk_anchor){.index = UINT32_MAX};
-            bk_anchor added;
-            if (bk_anchor_add(document, bytes[end], sides[end], &added) == BK_OK) {
-                command->kept[end] = added;
-            }
+            const bk_result result = bk_anchor_add(
+                document, bytes[end], sides[end], &command->kept[end]);
+            BK_ASSERT(result == BK_OK);
         }
     }
 }
@@ -661,21 +670,11 @@ static void executor_kept(bk_executor *executor, bk_document *document, bool is_
         bk_command *command = &executor->commands[index];
         if (!executor_is_kept(command->after) || command->is_loser) continue;
         uint32_t places[2] = {0, 0};
-        bool has_both = true;
         for (uint32_t end = 0; end < 2U; end += 1) {
-            if (command->kept[end].index == UINT32_MAX) {
-                has_both = false;
-                continue;
-            }
             places[end] = bk_anchor_place(document, command->kept[end]).at;
             bk_anchor_remove(document, command->kept[end]);
         }
         if (!is_done) continue;
-        // Without room for its anchors, the cursor stays at the end of its edit.
-        if (!has_both) {
-            command->after = BK_AFTER_END;
-            continue;
-        }
         if (places[1] < places[0]) places[1] = places[0];
         bk_spot first = bk_executor_spot(&reader, places[0]);
         const uint32_t start = bk_selection_first(&command->before).column;
@@ -713,7 +712,7 @@ bk_result bk_executor_run(bk_executor *executor, bk_document *document, const bk
     executor->trim_count = 0;
     if (count == EXECUTOR_NONE) return BK_INVALID;
     if (executor->is_trimming) executor_old_lines(executor, &reader, count);
-    if (executor->is_over) return BK_LIMIT_REACHED;
+    if (executor->is_over || !executor_has_room(executor, document)) return BK_LIMIT_REACHED;
     bk_edits_clean(document, executor->edits, count);
     const bk_edit_batch batch = {
         .edits = executor->edits,

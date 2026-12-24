@@ -450,6 +450,17 @@ static bool closing_closes_at(
     return closing_tokens_allow(editor, ask->pair, (bk_spot){place.line, before});
 }
 
+// Whether the editor can remember that it closed a pair at every cursor. If not, it does not close
+// it: typing what closes it would write it again.
+static bool closing_has_room(const bk_editor *editor) {
+    const bk_anchors *anchors = &editor->document->anchors;
+    const uint32_t cursors = editor->cursors.count;
+    BK_ASSERT(anchors->count_used >= editor->anchors_count);
+    const uint32_t others = anchors->count_used - editor->anchors_count;
+    const uint32_t each = 5U; // Two of the cursor and three of the pair.
+    return cursors <= editor->closed.count_max && cursors <= (anchors->count_max - others) / each;
+}
+
 bool bk_closing_pair(
     bk_editor *editor, const bk_moves *moves, bk_name typed, bool is_typed, bk_closing *closing) {
     BK_ASSERT(typed.text != NULL);
@@ -468,7 +479,7 @@ bool bk_closing_pair(
     closing_ask ask = {.pair = pair, .typed = typed, .back = back, .is_contained_present = true};
     ask.kind = closing_kind(editor, pair, typed);
     ask.when = closing_setting(editor, ask.kind);
-    if (ask.when == BK_CLOSE_NEVER) return false;
+    if (ask.when == BK_CLOSE_NEVER || !closing_has_room(editor)) return false;
     const bk_pair *contained = closing_contained(editor, pair);
     ask.contained = contained == NULL ? (bk_name){.text = typed.text, .size = 0}
                                       : closing_text(editor, contained->close);

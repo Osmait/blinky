@@ -45,7 +45,7 @@ void bk_room_tidy(bk_document *document, uint32_t steps) {
     BK_ASSERT(steps > 0);
     BK_ASSERT(steps <= UINT32_MAX / 8U);
     bk_recovery *recovery = &document->recovery;
-    bk_snapshots_collect(document);
+    (void)bk_snapshots_collect(document);
     bk_tree_nodes_reclaim(&document->nodes, 8U + steps);
     (void)bk_dying_step(document);
     (void)bk_blocks_collect(&document->blocks, bk_snapshots_oldest(document), 4);
@@ -334,7 +334,6 @@ static bool room_collect(const room_search *search) {
     bk_document *document = search->document;
     BK_ASSERT(document->history.redo_end <= document->history.count);
     if (bk_dying_step(document)) return true;
-    bk_snapshots_collect(document);
     if (document->nodes.pending_first != BK_TREE_NONE) {
         bk_tree_nodes_reclaim(&document->nodes, 64);
         return true;
@@ -428,12 +427,21 @@ bk_result bk_room_make(bk_document *document, const bk_room *room, bk_answer *an
         BK_ASSERT(turn < TURNS_MAX);
         const bool has_bytes = room_has_bytes(&search);
         if (has_bytes && room_has_blocks(&search) && room_has_nodes(&search)) return BK_OK;
+        // Another thread may release one at any moment, and then there is more to look for.
+        if (bk_snapshots_collect(document)) {
+            search_renew(&search);
+            continue;
+        }
         if (room_collect(&search)) continue;
         if (has_bytes && room_recover(&search)) continue;
         // Nothing is forgotten, and nobody waits, if that is not going to be enough.
         if (!search.may_forget && room_is_hopeless(&search)) {
             if (room_recover(&search)) continue;
-            result = BK_LIMIT_REACHED;
+            // A recovery that is in the middle lacks the nodes that a snapshot has. Without it, it
+            // goes on, and the text may need fewer.
+            const bool is_stopped = document->recovery.phase != BK_RECOVERY_NONE;
+            const bool waits = bk_snapshots_oldest(document) != BK_SNAPSHOTS_NONE;
+            result = is_stopped && waits ? BK_SNAPSHOT_HOLDS_MEMORY : BK_LIMIT_REACHED;
             break;
         }
         search.may_forget = true;
