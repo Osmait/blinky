@@ -3,6 +3,7 @@
 #include "base/arena.h"
 #include "base/assert.h"
 #include "base/result.h"
+#include "base/sort.h"
 #include "base/units.h"
 #include "base/utf8.h"
 #include "edit/brackets.h"
@@ -760,10 +761,21 @@ static void closing_drop(bk_editor *editor, uint32_t from, uint32_t to) {
 // The end of the group that starts at `from`.
 static uint32_t closing_group_end(const bk_closed *closed, uint32_t from) {
     BK_ASSERT(from < closed->count);
-    uint32_t to = from + 1U;
-    while (to < closed->count && closed->ones[to].group == closed->ones[from].group) to += 1U;
-    BK_ASSERT(to <= closed->count);
-    return to;
+    // The numbers of the groups only go up. Most groups have one, or are the last one.
+    const uint32_t group = closed->ones[from].group;
+    if (closed->ones[closed->count - 1U].group == group) return closed->count;
+    uint32_t low = from; // One of the group, and `high` is not.
+    uint32_t high = closed->count - 1U;
+    if (closed->ones[from + 1U].group != group) high = from + 1U;
+    while (high - low > 1U) {
+        const uint32_t middle = low + ((high - low) / 2U);
+        if (closed->ones[middle].group == group) {
+            low = middle;
+        } else {
+            high = middle;
+        }
+    }
+    return high;
 }
 
 void bk_closed_clear(bk_editor *editor) {
@@ -772,31 +784,38 @@ void bk_closed_clear(bk_editor *editor) {
     closing_drop(editor, 0, editor->closed.count);
 }
 
-static bool closing_is_before(const bk_editor *editor, uint32_t one, uint32_t other) {
-    const bk_closed_one *ones = editor->closed.ones;
-    BK_ASSERT(one < editor->closed.count);
-    BK_ASSERT(other < editor->closed.count);
-    const closing_range a = closing_range_of(editor, ones[one].enclosing, ones[one].end);
-    const closing_range b = closing_range_of(editor, ones[other].enclosing, ones[other].end);
-    return a.start != b.start ? a.start < b.start : a.end < b.end;
+// The pairs of a group, from its first one.
+typedef struct closing_group {
+    const bk_editor *editor;
+    bk_closed_one *ones;
+} closing_group;
+
+static bool closing_is_after(const void *context, uint32_t one, uint32_t other) {
+    const closing_group *group = context;
+    const bk_closed_one *ones = group->ones;
+    BK_ASSERT(one < group->editor->closed.count);
+    BK_ASSERT(other < group->editor->closed.count);
+    const closing_range a = closing_range_of(group->editor, ones[one].enclosing, ones[one].end);
+    const closing_range b = closing_range_of(group->editor, ones[other].enclosing, ones[other].end);
+    return a.start != b.start ? a.start > b.start : a.end > b.end;
 }
 
-// The new group goes from the first range to the last, as `isValid` sorts them. They come from
-// cursors that do not overlap, so an insertion sort takes about as many steps as there are.
+static void closing_swap(void *context, uint32_t one, uint32_t other) {
+    bk_closed_one *ones = ((const closing_group *)context)->ones;
+    BK_ASSERT(ones != NULL);
+    const bk_closed_one kept = ones[one];
+    ones[one] = ones[other];
+    ones[other] = kept;
+}
+
+// The new group goes from the first range to the last, as `isValid` sorts them. The cursors may be
+// in any order, as after a selection of columns that goes up.
 static void closing_sort(bk_editor *editor, uint32_t from) {
-    bk_closed_one *ones = editor->closed.ones;
     BK_ASSERT(from <= editor->closed.count);
     BK_ASSERT(editor->closed.count <= editor->closed.count_max);
-    for (uint32_t index = from + 1U; index < editor->closed.count; index += 1) {
-        const bk_closed_one moved = ones[index];
-        uint32_t at = index;
-        ones[at] = moved;
-        while (at > from && closing_is_before(editor, at, at - 1U)) {
-            ones[at] = ones[at - 1U];
-            ones[at - 1U] = moved;
-            at -= 1;
-        }
-    }
+    closing_group group = {.editor = editor, .ones = &editor->closed.ones[from]};
+    const bk_sort_by by = {.is_after = closing_is_after, .swap = closing_swap, .context = &group};
+    bk_sort(&by, editor->closed.count - from);
 }
 
 // Three anchors, or none if the document has no room.
@@ -896,10 +915,25 @@ bool bk_closed_starts_at(const bk_editor *editor, uint64_t byte) {
     const bk_closed *closed = &editor->closed;
     BK_ASSERT(closed->count <= closed->count_max);
     BK_ASSERT(byte <= UINT32_MAX);
-    for (uint32_t index = 0; index < closed->count; index += 1) {
-        if (bk_anchor_place(editor->document, closed->ones[index].character).at == byte) {
+    for (uint32_t from = 0; from < closed->count;) {
+        const uint32_t to = closing_group_end(closed, from);
+        // The pairs of a group do not overlap, and their anchors stay in the order of the text.
+        uint32_t low = from; // The first one that does not start before the byte.
+        uint32_t high = to;
+        while (low < high) {
+            const uint32_t middle = low + ((high - low) / 2U);
+            const bk_anchor character = closed->ones[middle].character;
+            if (bk_anchor_place(editor->document, character).at < byte) {
+                low = middle + 1U;
+            } else {
+                high = middle;
+            }
+        }
+        BK_ASSERT(low <= to);
+        if (low < to && bk_anchor_place(editor->document, closed->ones[low].character).at == byte) {
             return true;
         }
+        from = to;
     }
     return false;
 }

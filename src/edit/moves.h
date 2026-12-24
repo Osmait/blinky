@@ -15,6 +15,17 @@
 /// Larger than any line, as `Constants.MAX_SAFE_SMALL_INTEGER` of Monaco.
 #define BK_MOVES_FAR 0x3FFFFFFF
 
+/// Lines in a row, from `first` to before `end`, that are all blank or that all have text. The
+/// cursors of a command that look for the next blank line go over the same ones.
+typedef struct bk_moves_block {
+    uint32_t first;
+    uint32_t end; // As `first` for none.
+} bk_moves_block;
+
+typedef struct bk_moves_blocks {
+    bk_moves_block of[2]; // With text, and blank.
+} bk_moves_blocks;
+
 /// What a move reads. Valid as long as its reader.
 typedef struct bk_moves {
     const bk_reader *reader;
@@ -22,6 +33,7 @@ typedef struct bk_moves {
     uint32_t tab_size;
     bool is_sticky_tab_stops; // Spaces of indentation move as if they were tabs.
     bk_reader_seen *seen;     // Of this reader and of no other. NULL if nothing is remembered.
+    bk_moves_blocks *blocks;  // The same, of the lines of the text. All zeros at the start.
 } bk_moves;
 
 uint32_t bk_moves_line_count(const bk_moves *moves);

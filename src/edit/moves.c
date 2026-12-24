@@ -569,21 +569,48 @@ bk_cursor bk_moves_translate_down(const bk_moves *moves, const bk_cursor *cursor
     return moves_translate(moves, cursor, 1);
 }
 
+// The first line from `line` on, up or down, that is not blank, or that is: `is_blank` is of the
+// ones to go over. The last line on that side if there is none, and nobody looks at that one.
+static uint32_t moves_past(const bk_moves *moves, uint32_t line, bool is_down, bool is_blank) {
+    const uint32_t last = is_down ? moves_last_line(moves).at : 0;
+    const uint32_t from = line;
+    bk_moves_block known = {.first = 0, .end = 0};
+    if (moves->blocks != NULL) known = moves->blocks->of[is_blank ? 1 : 0];
+    BK_ASSERT(known.first <= known.end);
+    while (line != last) {
+        if (known.first <= line && line < known.end) {
+            line = known.first == 0 ? 0 : known.first - 1U;
+            if (is_down) line = known.end < last ? known.end : last;
+            continue;
+        }
+        const bool is_other = bk_moves_first_text(moves, (bk_line){line}) == UINT32_MAX;
+        if (is_other != is_blank) break;
+        line = is_down ? line + 1U : line - 1U;
+    }
+    BK_ASSERT(is_down ? line >= from : line <= from);
+    if (moves->blocks == NULL || line == from) return line;
+    bk_moves_block seen = {.first = from, .end = line};
+    if (!is_down) seen = (bk_moves_block){.first = line + 1U, .end = from + 1U};
+    if (known.first < known.end && seen.first <= known.end && known.first <= seen.end) {
+        if (known.first < seen.first) seen.first = known.first;
+        if (known.end > seen.end) seen.end = known.end;
+    }
+    moves->blocks->of[is_blank ? 1 : 0] = seen;
+    return line;
+}
+
 bk_cursor bk_moves_blank_before(const bk_moves *moves, const bk_cursor *cursor, bool is_selecting) {
     BK_ASSERT(cursor != NULL);
-    uint32_t line = cursor->place.line.at;
-    while (line > 0 && bk_moves_first_text(moves, (bk_line){line}) == UINT32_MAX) line -= 1;
-    while (line > 0 && bk_moves_first_text(moves, (bk_line){line}) != UINT32_MAX) line -= 1;
+    uint32_t line = moves_past(moves, cursor->place.line.at, false, true);
+    line = moves_past(moves, line, false, false);
     BK_ASSERT(line <= cursor->place.line.at);
     return bk_cursor_moved(cursor, is_selecting, (bk_spot){.line = {line}, .column = 0}, 0);
 }
 
 bk_cursor bk_moves_blank_after(const bk_moves *moves, const bk_cursor *cursor, bool is_selecting) {
     BK_ASSERT(cursor != NULL);
-    const uint32_t last = moves_last_line(moves).at;
-    uint32_t line = cursor->place.line.at;
-    while (line < last && bk_moves_first_text(moves, (bk_line){line}) == UINT32_MAX) line += 1;
-    while (line < last && bk_moves_first_text(moves, (bk_line){line}) != UINT32_MAX) line += 1;
+    uint32_t line = moves_past(moves, cursor->place.line.at, true, true);
+    line = moves_past(moves, line, true, false);
     BK_ASSERT(line >= cursor->place.line.at);
     return bk_cursor_moved(cursor, is_selecting, (bk_spot){.line = {line}, .column = 0}, 0);
 }

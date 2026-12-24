@@ -839,6 +839,10 @@ static bk_done editor_move(bk_editor *editor, const bk_do *command) {
     editor_moving moving = {.text = editor_moves(editor, &reader), .command = *command};
     moving.rows = moving.text;
     moving.rows.rows = editor->rows;
+    bk_moves_blocks blocks = {.of = {{.first = 0}}};
+    bk_moves_blocks row_blocks = {.of = {{.first = 0}}};
+    moving.text.blocks = &blocks;
+    moving.rows.blocks = &row_blocks;
     moving.command.spot = bk_editor_spot_valid(editor, command->spot);
     if (!bk_spot_is_same(moving.command.spot, command->spot)) moving.command.aside = 0;
     const bk_do_kind kind = command->kind;
@@ -873,6 +877,7 @@ static bk_done editor_move(bk_editor *editor, const bk_do *command) {
         uint32_t around = command->count < lines ? command->count + 1U : lines;
         for (uint32_t turn = 0; turn < EDITOR_MEASURES_MAX; turn += 1) {
             editor_measure(editor, &moving, around);
+            row_blocks = (bk_moves_blocks){.of = {{.first = 0}}}; // The rows have other numbers.
             const uint64_t measures = rows->measures(rows->context);
             editor_moving_run(editor, &moving, &select);
             if (rows->measures(rows->context) == measures) break;

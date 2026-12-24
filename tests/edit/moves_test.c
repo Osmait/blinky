@@ -114,6 +114,47 @@ static void blank_lines(void) {
     TEST_CHECK(bk_document_destroy(document) == BK_OK);
 }
 
+// Where a move to a blank line ends, one line at a time.
+static uint32_t blank_after_slow(const char *blanks, uint32_t count, uint32_t line, bool is_down) {
+    const uint32_t last = is_down ? count - 1U : 0;
+    for (uint32_t turn = 0; turn < 2; turn += 1) {
+        while (line != last && (blanks[line] == ' ') == (turn == 0)) {
+            line = is_down ? line + 1U : line - 1U;
+        }
+    }
+    return line;
+}
+
+// The cursors of a command share what they saw, in whatever order they are and go.
+static void blank_lines_of_many_cursors(void) {
+    test_random random = {.state = 11};
+    for (uint32_t turn = 0; turn < 400; turn += 1) {
+        app_memory memory = {.allocations = 0};
+        char blanks[40];
+        char text[81];
+        const uint32_t count = 1U + (test_random_next(&random) % 40U);
+        const uint32_t blank_in = 1U + (test_random_next(&random) % 12U);
+        for (uint32_t line = 0; line < count; line += 1) {
+            blanks[line] = test_random_next(&random) % blank_in == 0 ? ' ' : 'a';
+            text[(size_t)line * 2U] = blanks[line];
+            text[((size_t)line * 2U) + 1U] = line + 1U == count ? '\0' : '\n';
+        }
+        bk_document *document = app_document(&memory, text, 4096);
+        const bk_reader reader = bk_document_reader(document);
+        bk_moves_blocks blocks = {.of = {{.first = 0}}};
+        const bk_moves moves = {.reader = &reader, .tab_size = 4, .blocks = &blocks};
+        for (uint32_t cursor = 0; cursor < 60; cursor += 1) {
+            const uint32_t line = test_random_next(&random) % count;
+            const bool is_down = test_random_next(&random) % 2U == 0;
+            const bk_cursor start = cursor_at(line, 0);
+            const bk_cursor moved = is_down ? bk_moves_blank_after(&moves, &start, false)
+                                            : bk_moves_blank_before(&moves, &start, false);
+            TEST_CHECK(is_at(&moved, blank_after_slow(blanks, count, line, is_down), 0));
+        }
+        TEST_CHECK(bk_document_destroy(document) == BK_OK);
+    }
+}
+
 // `Test atomicPosition`: where the cursor goes from each byte of a line, by the stops of its tabs.
 // Where Monaco has no stop it moves one letter, and so do we.
 static void the_atomic_places_of_monaco(void) {
@@ -234,6 +275,7 @@ int main(void) {
         TEST_CASE(spaces_of_indentation_as_tabs),
         TEST_CASE(up_and_down_keep_the_column),
         TEST_CASE(blank_lines),
+        TEST_CASE(blank_lines_of_many_cursors),
         TEST_CASE(the_atomic_places_of_monaco),
         TEST_CASE(where_the_text_of_a_line_is),
         TEST_CASE(a_line_that_is_remembered),

@@ -321,8 +321,9 @@ static bool words_around(
     return true;
 }
 
-// `_moveWordPartLeft`.
-static bk_spot words_part_left(const bk_word_classes *words, bk_spot spot) {
+// `_moveWordPartLeft`. `best` is the nearest place that was found, and nothing is looked for past
+// it.
+static bk_spot words_part_left(const bk_word_classes *words, bk_spot spot, bk_spot best) {
     BK_ASSERT(spot.line.at < bk_line_count(words->moves->reader));
     if (spot.column == 0) {
         if (spot.line.at == 0) return spot;
@@ -334,7 +335,8 @@ static bk_spot words_part_left(const bk_word_classes *words, bk_spot spot) {
     bk_letters letters = bk_letters_open(words->moves->reader, (bk_byte){line.start + spot.column});
     uint32_t point = 0;
     (void)bk_letters_back(&letters, &point);
-    while (letters.place.at > line.start) {
+    BK_ASSERT(best.line.at == spot.line.at);
+    while (letters.place.at > line.start + best.column) {
         const uint32_t column = letters.place.at - line.start;
         BK_ASSERT(column < spot.column);
         uint32_t left = 0;
@@ -346,11 +348,11 @@ static bk_spot words_part_left(const bk_word_classes *words, bk_spot spot) {
         }
         (void)bk_letters_back(&letters, &point);
     }
-    return (bk_spot){spot.line, 0};
+    return best;
 }
 
-// `_moveWordPartRight`.
-static bk_spot words_part_right(const bk_word_classes *words, bk_spot spot) {
+// `_moveWordPartRight`, up to `best`.
+static bk_spot words_part_right(const bk_word_classes *words, bk_spot spot, bk_spot best) {
     const words_line line = words_line_of(words, spot.line);
     BK_ASSERT(spot.column <= line.size);
     if (spot.column == line.size) {
@@ -360,7 +362,8 @@ static bk_spot words_part_right(const bk_word_classes *words, bk_spot spot) {
     bk_letters letters = bk_letters_open(words->moves->reader, (bk_byte){line.start + spot.column});
     uint32_t point = 0;
     (void)bk_letters_next(&letters, &point);
-    while (letters.place.at < line.start + line.size) {
+    BK_ASSERT(best.line.at == spot.line.at);
+    while (letters.place.at < line.start + best.column) {
         const uint32_t column = letters.place.at - line.start;
         uint32_t left = 0;
         uint32_t right = 0;
@@ -372,7 +375,7 @@ static bk_spot words_part_right(const bk_word_classes *words, bk_spot spot) {
         (void)bk_letters_next(&letters, &point);
     }
     BK_ASSERT(spot.column < line.size);
-    return (bk_spot){spot.line, line.size};
+    return best;
 }
 
 bk_spot bk_words_left(const bk_word_classes *words, bk_spot spot, bk_word_way way, bool has_many) {
@@ -382,8 +385,8 @@ bk_spot bk_words_left(const bk_word_classes *words, bk_spot spot, bk_word_way wa
     // `moveWordPartLeft`: the nearest of the starts, the ends and the parts.
     bk_spot best = words_left_of(words, spot, BK_WORD_START, has_many);
     const bk_spot end = words_left_of(words, spot, BK_WORD_END, has_many);
-    const bk_spot part = words_part_left(words, spot);
     if (bk_spot_compare(end, best) > 0) best = end;
+    const bk_spot part = words_part_left(words, spot, best);
     if (bk_spot_compare(part, best) > 0) best = part;
     return best;
 }
@@ -394,8 +397,8 @@ bk_spot bk_words_right(const bk_word_classes *words, bk_spot spot, bk_word_way w
     if (way != BK_WORD_PART) return words_right_of(words, spot, way);
     bk_spot best = words_right_of(words, spot, BK_WORD_START);
     const bk_spot end = words_right_of(words, spot, BK_WORD_END);
-    const bk_spot part = words_part_right(words, spot);
     if (bk_spot_compare(end, best) < 0) best = end;
+    const bk_spot part = words_part_right(words, spot, best);
     if (bk_spot_compare(part, best) < 0) best = part;
     return best;
 }
