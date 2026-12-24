@@ -30,6 +30,7 @@
 #define PAIRS_USUAL_BYTES 10U
 #define PAIRS_USUAL_MORE 1000U
 #define PAIRS_STEP_LINES 256U  // That go into the tree at once.
+#define PAIRS_WAIT_LINES 1024U // That edits bring, and a question reads before it answers.
 #define PAIRS_SAME_LINES 16U   // Of an edit, that are compared before they are read again.
 #define PAIRS_LEAD_BYTES 2048U // Of lines without brackets. Less than what a gap can be.
 
@@ -377,6 +378,8 @@ static void pairs_follow(void *context, const bk_reader *reader, const bk_change
     BK_ASSERT(end_old < pairs->lines);
     pairs->lines = pairs->lines - end_old + end_new;
     BK_ASSERT(pairs->lines == bk_line_count(reader));
+    pairs->brought += end_new - start; // Both are lines of the text, and it stops far before 2^32.
+    if (pairs->brought > PAIRS_WAIT_LINES) pairs->brought = PAIRS_WAIT_LINES + 1U;
     pairs_pending_room(pairs);
     const bk_stretch changed = {.start = start, .end = end_old + 1U};
     bk_stretches_change(&pairs->pending, changed, end_new + 1U - start);
@@ -440,6 +443,7 @@ void bk_bracket_pairs_reset(bk_bracket_pairs *pairs, uint32_t language, const bk
     pairs->lead_tail = BK_BRACKET_LEAD_NONE;
     bk_stretches_clear(&pairs->pending, pairs->lines);
     pairs->pending_is_rough = false;
+    pairs->brought = 0;
     pairs->fresh_line = BK_INDEX_NONE;
     if (tokens->source == BK_TOKENS_COLOURS) bk_colours_listen(tokens->colours, &pairs->listener);
 }
@@ -532,13 +536,36 @@ static void pairs_read_rough(bk_bracket_pairs *pairs, bk_stretch lines) {
     }
 }
 
+// When the edits brought many lines, as another text for the whole file, the ones that go over what
+// a question reads are not known any more, nor the ones after them: they are read in steps, as when
+// a document is opened. One line for each edit does not count.
+static void pairs_shorten(bk_bracket_pairs *pairs) {
+    BK_ASSERT(pairs->pending.total == pairs->lines);
+    BK_ASSERT(pairs->brought <= PAIRS_WAIT_LINES + 1U);
+    if (pairs->brought <= PAIRS_WAIT_LINES) return;
+    const uint32_t count = bk_stretches_count(&pairs->pending);
+    uint32_t left = PAIRS_WAIT_LINES;
+    for (uint32_t index = 0; index < count; index += 1) {
+        const bk_stretch lines = bk_stretches_at(&pairs->pending, index);
+        const uint32_t more = lines.end - lines.start - 1U;
+        if (more > left) {
+            const bk_reader reader = pairs_reader(pairs);
+            pairs_forget(pairs, &reader, lines.start + left + 1U);
+            return;
+        }
+        left -= more;
+    }
+}
+
 void bk_bracket_pairs_ready(bk_bracket_pairs *pairs) {
     BK_ASSERT(pairs->document != NULL);
     BK_ASSERT(pairs->pending.total == pairs->lines);
     if (pairs->language == BK_INDEX_NONE) {
         bk_stretches_clear(&pairs->pending, pairs->lines);
+        pairs->brought = 0;
         return;
     }
+    pairs_shorten(pairs);
     // From the last one: if there is no room, the lines after it are not known any more.
     const bool is_told = pairs_is_told(pairs);
     for (uint32_t index = bk_stretches_count(&pairs->pending); index > 0; index -= 1) {
@@ -551,7 +578,10 @@ void bk_bracket_pairs_ready(bk_bracket_pairs *pairs) {
             pairs_read(pairs, lines, NULL, 0);
         }
     }
-    if (is_told) pairs->pending_is_rough = false;
+    if (is_told) {
+        pairs->pending_is_rough = false;
+        pairs->brought = 0;
+    }
     pairs_freshen(pairs);
 }
 

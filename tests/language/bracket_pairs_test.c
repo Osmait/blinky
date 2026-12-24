@@ -139,6 +139,38 @@ static void more_changes_than_room(void) {
     bracket_world_close(&self);
 }
 
+// Another text for the whole file, or a long paste, is read in steps, as when it is opened.
+static void many_new_lines_are_read_in_steps(void) {
+    static char text[(3U * 8000U) + 1U];
+    for (uint32_t at = 0; at < sizeof(text) - 1U; at += 1) text[at] = "()\n"[at % 3U];
+    const char *more = &text[(size_t)3U * 3000U]; // 5,000 lines.
+    const char *few = &text[(size_t)3U * 7500U];  // 500.
+    bracket_world_open(&self, text, 20000);
+    TEST_CHECK(bracket_world_run(&self));
+    app_edit(self.document, 0, sizeof(text) - 1U, text);
+    uint32_t lines = 1;
+    TEST_CHECK(!bk_bracket_pairs_run(&self.pairs, &lines));
+    TEST_CHECK(self.pairs.lines_known < 1100U);
+    TEST_CHECK(bracket_world_run(&self));
+    TEST_CHECK(bracket_world_count(&self) == 16000U);
+    // The lines before a paste, and the first ones of it, stay known.
+    app_edit(self.document, 3U * 5000U, 3U * 5000U, more);
+    bk_bracket_pairs_ready(&self.pairs);
+    TEST_CHECK(self.pairs.lines_known > 5000U && self.pairs.lines_known < 6100U);
+    TEST_CHECK(bracket_world_run(&self));
+    TEST_CHECK(bracket_world_count(&self) == 26000U);
+    // A shorter one is read at once, and so is one that is not there any more.
+    app_edit(self.document, 0, 0, few);
+    bk_bracket_pairs_ready(&self.pairs);
+    TEST_CHECK(bk_bracket_pairs_is_complete(&self.pairs));
+    app_edit(self.document, 0, 0, more);
+    app_edit(self.document, 0, 3U * 5000U, "");
+    bk_bracket_pairs_ready(&self.pairs);
+    TEST_CHECK(bk_bracket_pairs_is_complete(&self.pairs));
+    TEST_CHECK(bracket_world_count(&self) == 27000U);
+    bracket_world_close(&self);
+}
+
 static void another_language_or_none(void) {
     bracket_world_open(&self, many_lines(), 3000);
     TEST_CHECK(bracket_world_run(&self));
@@ -264,6 +296,7 @@ int main(void) {
         TEST_CASE(without_room_the_last_lines_wait),
         TEST_CASE(many_changes_before_a_question),
         TEST_CASE(more_changes_than_room),
+        TEST_CASE(many_new_lines_are_read_in_steps),
         TEST_CASE(another_language_or_none),
         TEST_CASE(given_tokens_wait_for_the_app),
         TEST_CASE(the_version_is_of_the_brackets),

@@ -135,6 +135,8 @@ Versions 0.x may break the API. Each one says how to move to it.
 - With several cursors, a key colours again only the lines that it changed, and not the rest of the text (#93). With more
   than 64, the brackets of the lines between them stay as they were (#95).
 - The colours of a text with few brackets take the same with `blk_document_brackets` and without it (#94).
+- After replacing the text of a large file, `blk_document_brackets_run` reads the lines that it is given, and not all of
+  them at once (#125).
 
 ## 0.8: language servers
 
