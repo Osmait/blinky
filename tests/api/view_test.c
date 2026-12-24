@@ -345,6 +345,81 @@ static void asking_does_not_scroll(void) {
     }
 }
 
+#define LONG_LETTERS 33000U
+#define LONG_TEXT_MAX (UINT32_C(200) * 1024U)
+
+// Many letters of 3 bytes, and then code with tabs, all in one line.
+static uint32_t long_line_fill(char *text) {
+    static const char code[] = "\tif (a) { b(c, d); }\t";
+    uint32_t bytes = 0;
+    for (uint32_t letter = 0; letter < LONG_LETTERS; letter += 1) {
+        memcpy(&text[bytes], "中", 3);
+        bytes += 3U;
+    }
+    for (uint32_t piece = 0; piece < 2000U; piece += 1) {
+        memcpy(&text[bytes], code, sizeof(code) - 1U);
+        bytes += (uint32_t)sizeof(code) - 1U;
+    }
+    TEST_CHECK(bytes < LONG_TEXT_MAX);
+    text[bytes] = 0;
+    return bytes;
+}
+
+// Looking for the zones of a long line counts more of it, and then its rows are others (#5).
+static void the_row_of_a_place_is_not_an_old_one(void) {
+    static char text[LONG_TEXT_MAX];
+    const uint32_t bytes = long_line_fill(text);
+    for (uint32_t width = 0; width < 60U; width += 1) {
+        view_world self;
+        blk_view_settings settings = view_world_settings();
+        settings.wrap = BLK_WRAP_ON;
+        settings.width = 100;
+        view_world_open(&self, text, &settings);
+        const blk_zone zone = {.size = sizeof(zone), .place = 30000, .height = 20};
+        blk_mark added;
+        TEST_CHECK(blk_view_zone_add(self.view, &zone, &added) == BLK_OK);
+        (void)view_world_frame(&self);
+        settings.width = 60U + (width * 3U);
+        TEST_CHECK(blk_view_settings_set(self.view, &settings) == BLK_OK);
+        const uint64_t place = bytes - 500U;
+        blk_view_box box = {.size = sizeof(box)};
+        blk_view_box again = {.size = sizeof(again)};
+        if (width % 2U == 1U) {
+            TEST_CHECK(blk_view_box_get(self.view, place, 0, &box) == BLK_OK);
+            TEST_CHECK(blk_view_box_get(self.view, place, 0, &again) == BLK_OK);
+            TEST_CHECK(box.row == again.row);
+            TEST_CHECK(box.top == again.top);
+        }
+        view_world_cursor(&self, place);
+        TEST_CHECK(blk_view_reveal(self.view, place, place + 10U, 0, 0) == BLK_OK);
+        const uint64_t top = view_world_info(&self).scroll_top;
+        TEST_CHECK(blk_view_box_get(self.view, place, 0, &box) == BLK_OK);
+        TEST_CHECK(box.top >= top);
+        TEST_CHECK(box.top + box.height <= top + settings.height);
+        view_world_close(&self);
+    }
+}
+
+// More long lines around the screen than the view keeps.
+static void many_long_lines_are_near(void) {
+    static char text[(20U * 12001U) + 1U];
+    memset(text, 'a', sizeof(text) - 1U);
+    for (uint32_t line = 1; line <= 20U; line += 1) text[(line * 12001U) - 1U] = '\n';
+    view_world self;
+    blk_view_settings settings = view_world_settings();
+    settings.wrap = BLK_WRAP_ON;
+    settings.width = 10000U * (uint32_t)WORLD_COLUMN;
+    view_world_open(&self, text, &settings);
+    for (uint64_t top = 0; top < 400U; top += 70U) {
+        TEST_CHECK(blk_view_scroll_set(self.view, top, 0) == BLK_OK);
+        uint32_t count = 0;
+        blk_range ranges[8];
+        TEST_CHECK(blk_view_near(self.view, 0, ranges, 8, &count) == BLK_OK);
+        TEST_CHECK(count > 0);
+    }
+    view_world_close(&self);
+}
+
 // A letter without room is as wide as a normal one, and each frame that has it says so (#67).
 static void more_letters_than_there_is_room_for(void) {
     static view_world self;
@@ -481,6 +556,8 @@ int main(void) {
         TEST_CASE(asking_does_not_scroll),
         TEST_CASE(more_letters_than_there_is_room_for),
         TEST_CASE(nothing_is_missing_without_the_option),
+        TEST_CASE(the_row_of_a_place_is_not_an_old_one),
+        TEST_CASE(many_long_lines_are_near),
         TEST_CASE(what_nobody_saw_is_measured),
         TEST_CASE(a_text_as_high_as_it_can_be),
         TEST_CASE(any_limit_is_good_or_not),

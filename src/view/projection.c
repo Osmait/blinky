@@ -775,6 +775,17 @@ uint64_t bk_projection_seen_version(const bk_projection *projection) {
     return projection->measures + projection->moves;
 }
 
+bool bk_projection_is_moving(const bk_projection *projection, bk_settling *settling) {
+    const uint64_t version = bk_projection_seen_version(projection);
+    BK_ASSERT(settling->turns < UINT32_MAX);
+    BK_ASSERT(settling->turns == 0 || version >= settling->version);
+    if (settling->turns > 0 && version == settling->version) return false;
+    if (settling->turns == BK_SETTLING_TURNS_MAX) return false;
+    settling->version = version;
+    settling->turns += 1;
+    return true;
+}
+
 bool bk_projection_is_rough(const bk_projection *projection) {
     BK_ASSERT(projection->document != NULL);
     BK_ASSERT(projection->rough_lines == 0 || projection->rules.letter_widths != NULL);

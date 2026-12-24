@@ -4,7 +4,6 @@
 #include "base/divide.h"
 #include "base/sort.h"
 #include "base/units.h"
-#include "edit/rows.h"
 #include "text/blocks.h"
 #include "text/document.h"
 #include "text/marks.h"
@@ -66,10 +65,9 @@ static bk_box box_at(bk_projection *projection, uint32_t place) {
     BK_ASSERT(seen < bk_line_count(&reader));
     bk_box box;
     if (!bk_vertical_guess(projection, (bk_line){seen}, &box)) {
-        const bk_view_place found = bk_projection_place_of(
-            projection, (bk_byte){place}, BK_AFFINITY_NONE);
+        const bk_vertical_asked asked = {.place = {place}};
+        const bk_view_place found = bk_vertical_place(projection, &asked, &box);
         BK_ASSERT(found.row < bk_projection_rows(projection));
-        box = bk_vertical_row(projection, found.row);
     }
     return box;
 }
@@ -78,9 +76,15 @@ bk_ruler_part bk_ruler_range(
     const bk_scroll *scroll, const bk_ruler_options *options, bk_mark_range range) {
     BK_ASSERT(range.start <= range.end);
     BK_ASSERT(scroll->projection != NULL);
-    const bk_box first = box_at(scroll->projection, range.start);
-    const bk_box last = range.end == range.start ? first : box_at(scroll->projection, range.end);
-    BK_ASSERT(first.top <= last.top);
+    bk_box first = {.top = 0};
+    bk_box last = {.top = 0};
+    bk_settling settling = {.turns = 0};
+    while (bk_projection_is_moving(scroll->projection, &settling)) {
+        first = box_at(scroll->projection, range.start);
+        last = range.end == range.start ? first : box_at(scroll->projection, range.end);
+    }
+    // Only if the turns were not enough.
+    if (last.top < first.top) last = first;
     const uint64_t space = scroll->options.space_top;
     return bk_ruler_part_of(
         options, bk_scroll_height(scroll), space + first.top, space + last.top + last.height);

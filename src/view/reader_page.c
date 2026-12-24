@@ -10,13 +10,11 @@
 #include "text/reader.h"
 #include "view/projection.h"
 
-#include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
 
 // With more long lines than are kept, each one that is measured may take the place of another one,
 // and it would never end.
-#define TURNS_MAX 32U
 
 // Where a page starts, or the end of the text if there are not so many.
 static uint32_t page_start(bk_projection *projection, uint64_t page, uint32_t page_rows) {
@@ -76,11 +74,9 @@ bk_reader_page bk_reader_page_of(
     BK_ASSERT(page_rows > 0);
     bk_reader_page page = {.rows_before = 0};
     // Each turn but the last one measures some line, and then the rows of the page are other ones.
-    bool is_settled = false;
-    for (uint32_t turn = 0; turn < TURNS_MAX && !is_settled; turn += 1) {
-        const uint64_t version = bk_projection_seen_version(projection);
+    bk_settling settling = {.turns = 0};
+    while (bk_projection_is_moving(projection, &settling)) {
         page = page_try(projection, selection, page_rows);
-        is_settled = bk_projection_seen_version(projection) == version;
     }
     const bk_reader reader = bk_document_reader(projection->document);
     const uint32_t end = bk_reader_end(&reader).of[BK_SUM_BYTES];

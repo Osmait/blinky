@@ -185,13 +185,10 @@ static uint64_t pixel_of(uint64_t scrolled, int32_t pixel) {
     return at < 0 ? 0 : (uint64_t)at;
 }
 
-blk_result blk_view_hit_get(blk_view *view, int32_t x, int32_t y, blk_view_hit *hit) {
-    api_view *self = bk_api_view(view);
-    BK_ASSERT(hit != NULL);
-    BK_ASSERT(self->settings.narrow > 0);
-    if (hit->size != sizeof(*hit)) return BLK_INVALID;
-    if (!bk_api_view_settle(self)) return BLK_NEEDS_WIDTHS;
+// What is at a place of the screen, once.
+static void hit_find(api_view *self, int32_t x, int32_t y, blk_view_hit *hit, bool *is_rough) {
     bk_projection *projection = &self->projection;
+    BK_ASSERT(self->settings.narrow > 0);
     const uint64_t down = pixel_of(bk_scroll_top(&self->scroll), y);
     const uint32_t space = self->settings.space_top;
     const uint64_t height = down > space ? down - space : 0;
@@ -199,14 +196,12 @@ blk_result blk_view_hit_get(blk_view *view, int32_t x, int32_t y, blk_view_hit *
     const bk_view_row row = bk_projection_row(projection, spot.row);
     const bk_row_letters letters = api_row_letters(self, &row);
     const uint64_t width = pixel_of(bk_scroll_left(&self->scroll), x) * self->settings.units;
-    bool is_rough = false;
-    const uint32_t at = bk_row_at_width(&letters, width, &is_rough);
-    const uint64_t row_width = bk_row_width(&letters, &is_rough);
+    const uint32_t at = bk_row_at_width(&letters, width, is_rough);
+    const uint64_t row_width = bk_row_width(&letters, is_rough);
     const bk_view_place stop = bk_projection_stop(
         projection, (bk_view_place){.row = row.row, .at = at}, BK_AFFINITY_NONE);
     const bk_byte place = bk_projection_text_at(projection, stop);
     const uint32_t aside = bk_projection_aside(projection, stop);
-    if (is_rough || bk_projection_is_rough(projection)) return BLK_NEEDS_WIDTHS;
     const uint32_t narrow = self->settings.narrow;
     const uint64_t visible = bk_divide(width + (narrow / 2U), narrow).whole;
     *hit = (blk_view_hit){.size = sizeof(*hit),
@@ -219,6 +214,21 @@ blk_result blk_view_hit_get(blk_view *view, int32_t x, int32_t y, blk_view_hit *
         .is_past_end = height >= bk_vertical_height(projection) ? 1U : 0U,
         .is_in_zone = spot.zone == BK_NO_ZONE ? 0U : 1U};
     if (hit->is_in_zone == 1U) hit->zone = bk_marks_at(&projection->heights.zones, spot.zone);
+    BK_ASSERT(hit->size == sizeof(*hit));
+}
+
+blk_result blk_view_hit_get(blk_view *view, int32_t x, int32_t y, blk_view_hit *hit) {
+    api_view *self = bk_api_view(view);
+    BK_ASSERT(hit != NULL);
+    if (hit->size != sizeof(*hit)) return BLK_INVALID;
+    if (!bk_api_view_settle(self)) return BLK_NEEDS_WIDTHS;
+    bk_projection *projection = &self->projection;
+    bool is_rough = false;
+    // Each thing that it looks at may move the rows of the ones before.
+    bk_settling settling = {.turns = 0};
+    while (bk_projection_is_moving(projection, &settling)) hit_find(self, x, y, hit, &is_rough);
+    BK_ASSERT(hit->row < bk_projection_rows(projection));
+    if (is_rough || bk_projection_is_rough(projection)) return BLK_NEEDS_WIDTHS;
     return BLK_OK;
 }
 
@@ -229,14 +239,19 @@ blk_result blk_view_box_get(blk_view *view, uint64_t place, uint32_t aside, blk_
     bk_projection *projection = &self->projection;
     if (!bk_api_range_is_good(projection->document, place, place)) return BLK_INVALID;
     if (!bk_api_view_settle(self)) return BLK_NEEDS_WIDTHS;
-    const bk_byte byte = {(uint32_t)place};
-    const bk_view_place seen = bk_projection_place_aside(projection, byte, aside);
-    const bk_view_row row = bk_projection_row(projection, seen.row);
-    const bk_row_letters letters = api_row_letters(self, &row);
+    const bk_vertical_asked asked = {.place = {(uint32_t)place}, .aside = aside};
     bool is_rough = false;
-    const uint32_t at = seen.at < letters.bytes ? seen.at : letters.bytes;
-    const uint64_t width = bk_row_width_before(&letters, at, &is_rough);
-    const bk_box found = bk_vertical_row(projection, row.row);
+    bk_view_row row = {.row = 0};
+    bk_box found = {.height = 0};
+    uint64_t width = 0;
+    bk_settling settling = {.turns = 0};
+    while (bk_projection_is_moving(projection, &settling)) {
+        const bk_view_place seen = bk_vertical_place(projection, &asked, &found);
+        row = bk_projection_row(projection, seen.row);
+        const bk_row_letters letters = api_row_letters(self, &row);
+        const uint32_t at = seen.at < letters.bytes ? seen.at : letters.bytes;
+        width = bk_row_width_before(&letters, at, &is_rough);
+    }
     if (is_rough || bk_projection_is_rough(projection)) return BLK_NEEDS_WIDTHS;
     *box = (blk_view_box){.size = sizeof(*box),
         .left = bk_pixels_of(width, self->settings.units),

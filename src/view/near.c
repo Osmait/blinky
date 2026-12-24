@@ -34,30 +34,30 @@ typedef struct near_walk {
     bool has_wide;
 } near_walk;
 
-// Rows that were a guess may be measured on the way. False then: the ones after them are others.
-static bool lines_near_try(bk_scroll *scroll, bk_projection *projection, near_lines *lines) {
+// Rows that were a guess may be measured on the way, and then the ones after them are others.
+static near_lines lines_near_try(bk_scroll *scroll, bk_projection *projection) {
     const bk_scroll_window window = bk_scroll_window_get(scroll);
     BK_ASSERT(window.first <= window.last);
     BK_ASSERT(projection->row_height > 0);
-    const uint64_t version = bk_projection_seen_version(projection);
     // As many as fit in the screen, also if fewer are seen because of a zone.
     const uint32_t half = projection->row_height / 2U;
     const uint32_t seen = (scroll->options.height + half) / projection->row_height;
     const uint32_t around = seen < ROWS_AROUND_MIN ? ROWS_AROUND_MIN : seen;
     const uint32_t top = window.first_whole;
-    const uint32_t rows = bk_projection_rows(projection);
     const uint32_t bottom = window.last_whole;
-    const uint32_t after = rows - 1U - bottom;
-    lines->first = bk_projection_row(projection, top < around ? 0 : top - around).line;
-    if (bk_projection_seen_version(projection) != version) return false;
-    lines->last = bk_projection_row(projection, bottom + (after < around ? after : around)).line;
-    return bk_projection_seen_version(projection) == version;
+    near_lines lines;
+    lines.first = bk_projection_row(projection, top < around ? 0 : top - around).line;
+    const uint32_t last = bk_projection_rows(projection) - 1U;
+    lines.last =
+        bk_projection_row(projection, last < bottom + around ? last : bottom + around).line;
+    return lines;
 }
 
 static near_lines lines_near(bk_scroll *scroll, bk_projection *projection) {
     near_lines lines = {0};
-    // Each turn measures lines that were a guess, so it ends.
-    while (!lines_near_try(scroll, projection, &lines)) continue;
+    bk_settling settling = {.turns = 0};
+    while (bk_projection_is_moving(projection, &settling))
+        lines = lines_near_try(scroll, projection);
     BK_ASSERT(lines.first <= lines.last);
     BK_ASSERT(lines.last < bk_spans_total(&projection->spans).lines);
     return lines;

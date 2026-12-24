@@ -144,6 +144,25 @@ void bk_projection_rules_set(bk_projection *projection, const bk_line_rules *rul
 /// be others when there are as many as before, and that is not in `measures`.
 uint64_t bk_projection_seen_version(const bk_projection *projection);
 
+/// For who asks for several things that have to agree, as the row of a place and its top. Each of
+/// them may measure something, and move the rows that were there before. So it asks for all of them
+/// again until a whole turn measures nothing:
+///
+///     bk_settling settling = {.turns = 0};
+///     while (bk_projection_is_moving(projection, &settling)) { ... }
+///
+/// A turn that looks at more long lines than are kept (`BK_LONG_LINES`) may always count some of
+/// them again, so it also ends after `BK_SETTLING_TURNS_MAX`. Three were the most that a test
+/// needed.
+#define BK_SETTLING_TURNS_MAX 32U
+
+typedef struct bk_settling {
+    uint64_t version;
+    uint32_t turns; // The ones that started.
+} bk_settling;
+
+bool bk_projection_is_moving(const bk_projection *projection, bk_settling *settling);
+
 /// Whether some line was measured without knowing how wide a letter of it is. What was answered
 /// since then is of no use: the app gives the widths that are missing, and asks again.
 bool bk_projection_is_rough(const bk_projection *projection);

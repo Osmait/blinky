@@ -28,13 +28,14 @@ static bk_projection *rows_projection(void *context) {
 // this number, so it looks until nothing more is measured: whoever asks twice gets the same row.
 static bk_view_row rows_find(bk_projection *projection, uint32_t row) {
     BK_ASSERT(row < UINT32_MAX);
-    for (;;) {
-        const uint64_t measures = projection->measures;
+    bk_view_row found = {.row = 0};
+    bk_settling settling = {.turns = 0};
+    while (bk_projection_is_moving(projection, &settling)) {
         const uint32_t last = bk_projection_rows(projection) - 1U;
-        const bk_view_row found = bk_projection_row(projection, row < last ? row : last);
+        found = bk_projection_row(projection, row < last ? row : last);
         BK_ASSERT(projection->line.line == found.line);
-        if (projection->measures == measures) return found;
     }
+    return found;
 }
 
 static uint32_t rows_count(void *context) {

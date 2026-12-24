@@ -170,10 +170,10 @@ static uint32_t sticky_picks(api_sticky *self, api_view *view, const bk_fold_lis
 // The line where a block starts may be measured now, and then everything below it moves.
 static uint32_t sticky_picks_settled(api_sticky *self, api_view *view, const bk_fold_list *folds) {
     uint32_t count = 0;
-    for (uint32_t turn = 0; turn < STICKY_TURNS_MAX; turn += 1) {
-        const uint64_t top = bk_scroll_window_get(&view->scroll).top;
+    bk_settling settling = {.turns = 0};
+    while (settling.turns < STICKY_TURNS_MAX &&
+           bk_projection_is_moving(&view->projection, &settling)) {
         count = sticky_picks(self, view, folds);
-        if (bk_scroll_window_get(&view->scroll).top == top) break;
     }
     BK_ASSERT(count <= BK_STICKY_MAX);
     return count;

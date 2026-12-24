@@ -5,6 +5,7 @@
 
 #include "base/result.h"
 #include "base/units.h"
+#include "edit/rows.h"
 #include "text/marks.h"
 #include "view/heights.h"
 #include "view/projection.h"
@@ -48,6 +49,17 @@ bk_box bk_vertical_row(bk_projection *projection, uint32_t row);
 /// The same for who goes row by row. `span` remembers where the last one was, and starts with
 /// zeros.
 bk_box bk_vertical_row_near(bk_projection *projection, uint32_t row, bk_span *span);
+/// A place of the text. With an `aside`, as `bk_projection_place_aside`, and the affinity is none.
+typedef struct bk_vertical_asked {
+    bk_byte place;
+    bk_affinity affinity;
+    uint32_t aside;
+} bk_vertical_asked;
+
+/// The row of a place of the text and where that row is, which agree. Who asks for them one after
+/// the other may have the number of a row that is another one by then.
+bk_view_place bk_vertical_place(
+    bk_projection *projection, const bk_vertical_asked *asked, bk_box *box);
 /// Where a zone is. Its height is zero if it is not seen.
 bk_box bk_vertical_zone(bk_projection *projection, bk_mark zone);
 /// What is at a height. Past the end, the last row.

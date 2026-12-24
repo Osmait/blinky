@@ -283,8 +283,9 @@ static bool row_guides_measure(const bk_row_guides_source *source, bk_row_guides
     bk_projection *projection = source->projection;
     *settled = *source;
     BK_ASSERT(source->rows_count > 0);
-    for (uint32_t round = 0; round < MEASURE_ROUNDS_MAX; round += 1) {
-        const uint64_t version = bk_projection_seen_version(projection);
+    bk_settling settling = {.turns = 0};
+    while (bk_projection_is_moving(projection, &settling)) {
+        if (settling.turns > MEASURE_ROUNDS_MAX) return false;
         const uint32_t rows = bk_projection_rows(projection);
         settled->row_first = source->row_first < rows ? source->row_first : rows - 1U;
         const uint32_t left = rows - settled->row_first;
@@ -293,10 +294,9 @@ static bool row_guides_measure(const bk_row_guides_source *source, bk_row_guides
         for (uint32_t row = settled->row_first; row <= end; row += 1) {
             if (row < bk_projection_rows(projection)) (void)bk_projection_row(projection, row);
         }
-        if (bk_projection_seen_version(projection) == version) return true;
     }
     BK_ASSERT(settled->rows_count > 0);
-    return false;
+    return true;
 }
 
 void bk_row_guides_find(

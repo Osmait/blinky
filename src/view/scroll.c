@@ -155,27 +155,22 @@ static bk_box row_box_near(const bk_scroll *scroll, uint32_t row, bk_span *span)
     return box;
 }
 
-static bk_box row_box_of(const bk_scroll *scroll, uint32_t row) {
-    bk_span span = {.lines = 0};
+// Where a place of the text is. It measures its line. Gives its row.
+static uint32_t asked_box(const bk_scroll *scroll, const bk_vertical_asked *asked, bk_box *box) {
     BK_ASSERT(scroll->projection != NULL);
-    BK_ASSERT(row < bk_projection_rows(scroll->projection));
-    return row_box_near(scroll, row, &span);
-}
-
-// The row that a place of the text is in. It measures its line.
-static uint32_t place_row(const bk_scroll *scroll, uint32_t place) {
-    BK_ASSERT(scroll->projection != NULL);
-    const bk_view_place found = bk_projection_place_of(
-        scroll->projection, (bk_byte){place}, BK_AFFINITY_RIGHT);
-    BK_ASSERT(found.row < bk_projection_rows(scroll->projection));
+    const bk_view_place found = bk_vertical_place(scroll->projection, asked, box);
+    BK_ASSERT(box->height > 0);
+    BK_ASSERT(box->top < TOP_MAX);
+    box->top += scroll->options.space_top;
     return found.row;
 }
 
-static bk_box place_box(const bk_scroll *scroll, uint32_t place) {
-    const bk_box box = row_box_of(scroll, place_row(scroll, place));
-    BK_ASSERT(box.height > 0);
-    BK_ASSERT(box.top >= scroll->options.space_top);
-    return box;
+static uint32_t place_box(const bk_scroll *scroll, uint32_t place, bk_box *box) {
+    BK_ASSERT(scroll->marks.count == 1);
+    const bk_vertical_asked asked = {.place = {place}, .affinity = BK_AFFINITY_RIGHT};
+    const uint32_t row = asked_box(scroll, &asked, box);
+    BK_ASSERT(row < bk_projection_rows(scroll->projection));
+    return row;
 }
 
 typedef struct scroll_asked {
@@ -188,8 +183,8 @@ static scroll_asked top_asked(const bk_scroll *scroll) {
     BK_ASSERT(scroll->marks.count == 1);
     if (scroll->is_at_start) return (scroll_asked){.row = NO_ROW};
     const bk_mark_range range = bk_marks_range(&scroll->marks, scroll->mark);
-    const uint32_t row = place_row(scroll, range.start);
-    const bk_box box = row_box_of(scroll, row);
+    bk_box box;
+    const uint32_t row = place_box(scroll, range.start, &box);
     return (scroll_asked){.top = (int64_t)box.top + scroll->from_row, .row = row};
 }
 
@@ -212,7 +207,9 @@ uint64_t bk_scroll_top(bk_scroll *scroll) {
 static void place_keep(bk_scroll *scroll, uint32_t place, int64_t top) {
     top_mark_set(scroll, place);
     scroll->is_at_start = top <= 0;
-    scroll->from_row = top - (int64_t)place_box(scroll, place).top;
+    bk_box box;
+    (void)place_box(scroll, place, &box);
+    scroll->from_row = top - (int64_t)box.top;
     BK_ASSERT(scroll->from_row <= (int64_t)TOP_MAX);
     BK_ASSERT(scroll->from_row >= -(int64_t)TOP_MAX);
 }
@@ -311,7 +308,8 @@ bk_scroll_window bk_scroll_window_get(bk_scroll *scroll) {
     // What stays is what is seen first. At the end of the text, it is the end.
     if (asked.top == (int64_t)top) {
         const uint32_t place = bk_marks_range(&scroll->marks, scroll->mark).start;
-        const uint32_t row = asked.row == NO_ROW ? place_row(scroll, place) : asked.row;
+        bk_box box;
+        const uint32_t row = asked.row == NO_ROW ? place_box(scroll, place, &box) : asked.row;
         if (row != window.first) row_keep(scroll, window.first, top);
     }
     BK_ASSERT(window.first <= window.last);
@@ -395,15 +393,14 @@ static bk_box target_box(const bk_scroll *scroll, const bk_scroll_target *target
     const bk_mark_range range = target->range;
     BK_ASSERT(range.start <= range.end);
     BK_ASSERT(target->aside == 0 || range.start == range.end);
-    const bk_byte place = {is_end ? range.end : range.start};
-    if (target->aside != 0) {
-        const bk_view_place found = bk_projection_place_aside(
-            scroll->projection, place, target->aside);
-        return row_box_of(scroll, found.row);
+    bk_vertical_asked asked = {.place = {is_end ? range.end : range.start}, .aside = target->aside};
+    if (target->aside == 0) {
+        const bool is_left = is_end && range.start != range.end;
+        asked.affinity = is_left ? BK_AFFINITY_LEFT : BK_AFFINITY_RIGHT;
     }
-    if (!is_end || range.start == range.end) return place_box(scroll, place.at);
-    const bk_view_place found = bk_projection_place_of(scroll->projection, place, BK_AFFINITY_LEFT);
-    return row_box_of(scroll, found.row);
+    bk_box box;
+    (void)asked_box(scroll, &asked, &box);
+    return box;
 }
 
 // The rows that may be on the screen with a place. While they are a guess, the place may look so
@@ -427,11 +424,18 @@ void bk_scroll_reveal(bk_scroll *scroll, const bk_scroll_target *target) {
     (void)bk_scroll_window_get(scroll);
     around_measure(scroll, range.start);
     if (range.end != range.start) around_measure(scroll, range.end);
-    const bk_box first = target_box(scroll, target, false);
-    bk_box last = target_box(scroll, target, true);
+    bk_box first = {.top = 0};
+    bk_box last = {.top = 0};
+    uint64_t view = 0;
+    // Looking for the end may count more of the line of the start, or move all of it.
+    bk_settling settling = {.turns = 0};
+    while (bk_projection_is_moving(scroll->projection, &settling)) {
+        first = target_box(scroll, target, false);
+        last = target_box(scroll, target, true);
+        view = bk_scroll_top(scroll);
+    }
     // The end of what is hidden may be before a hint that has the start after it.
     if (last.top < first.top) last = first;
-    const uint64_t view = bk_scroll_top(scroll);
     BK_ASSERT(first.top <= last.top);
     scroll_box box = {
         .view = (int64_t)view * PARTS,

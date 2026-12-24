@@ -495,12 +495,30 @@ bk_box bk_vertical_row_near(bk_projection *projection, uint32_t row, bk_span *sp
     // Reading it may change its span.
     span->rows = 0;
     // Looking for the zones of its line may count more of it. Each turn but the last one does.
-    while (true) {
-        const uint64_t version = bk_projection_seen_version(projection);
+    bk_box box = {.height = 0};
+    bk_settling settling = {.turns = 0};
+    while (bk_projection_is_moving(projection, &settling)) {
         const uint32_t rows = bk_projection_rows(projection);
-        const bk_box box = spot_row(projection, row < rows ? row : rows - 1U).box;
-        if (bk_projection_seen_version(projection) == version) return box;
+        box = spot_row(projection, row < rows ? row : rows - 1U).box;
     }
+    BK_ASSERT(box.height > 0);
+    return box;
+}
+
+bk_view_place bk_vertical_place(
+    bk_projection *projection, const bk_vertical_asked *asked, bk_box *box) {
+    BK_ASSERT(projection->document != NULL);
+    BK_ASSERT(asked->aside == 0 || asked->affinity == BK_AFFINITY_NONE);
+    bk_view_place found = {.row = 0};
+    // Looking for the zones of its line may count more of it, and then its row is another one.
+    bk_settling settling = {.turns = 0};
+    while (bk_projection_is_moving(projection, &settling)) {
+        found = asked->aside != 0
+                    ? bk_projection_place_aside(projection, asked->place, asked->aside)
+                    : bk_projection_place_of(projection, asked->place, asked->affinity);
+        *box = bk_vertical_row(projection, found.row);
+    }
+    return found;
 }
 
 // Where a line starts, measured if it is seen, and leaves what it has in `heights`.
@@ -547,11 +565,10 @@ bk_box bk_vertical_zone(bk_projection *projection, bk_mark zone) {
     BK_ASSERT(projection->document != NULL);
     BK_ASSERT(bk_marks_is_used(&projection->heights.zones, zone));
     // As in `bk_vertical_row`.
-    while (true) {
-        const uint64_t version = bk_projection_seen_version(projection);
-        const bk_box box = zone_box(projection, zone);
-        if (bk_projection_seen_version(projection) == version) return box;
-    }
+    bk_box box = {.height = 0};
+    bk_settling settling = {.turns = 0};
+    while (bk_projection_is_moving(projection, &settling)) box = zone_box(projection, zone);
+    return box;
 }
 
 // How many whole rows of the line in `heights` are in a height, from none to `rows`, by halves.
@@ -696,15 +713,15 @@ bk_vertical_spot bk_vertical_at_near(bk_projection *projection, uint64_t height,
             return spot_plain(projection, span, span->row + row);
         }
     }
-    span->rows = 0;
     // What is measured may move what is there. Each turn but the last one measures something.
-    while (true) {
-        const uint64_t version = bk_projection_seen_version(projection);
-        const bk_vertical_spot spot = spot_at(projection, height, span);
-        if (bk_projection_seen_version(projection) == version) return spot;
-        BK_ASSERT(bk_projection_seen_version(projection) > version);
+    bk_vertical_spot spot = {.zone = BK_NO_ZONE};
+    bk_settling settling = {.turns = 0};
+    while (bk_projection_is_moving(projection, &settling)) {
         span->rows = 0;
+        spot = spot_at(projection, height, span);
     }
+    BK_ASSERT(spot.box.height > 0);
+    return spot;
 }
 
 bk_vertical_spot bk_vertical_at(bk_projection *projection, uint64_t height) {
