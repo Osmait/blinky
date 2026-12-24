@@ -97,6 +97,10 @@ blk_result blk_document_destroy(blk_document *document);
 
 // **Allocates**, once. Room for so many bytes more. Nothing that was there moves. It can be done 31
 // times, and `missing_bytes` asks for more each time, so a document can grow to some 3.6 GiB.
+// The colours, the brackets and the indentation of the document do not grow with it: when they are
+// made without a limit, they have room for the lines of a text as long as the document may be then.
+// After this, an app makes them again, with the folds, which need the indentation. Until then, the
+// lines without room have no colours, no brackets and no folds.
 blk_result blk_document_reserve(blk_document *document, uint64_t text_bytes);
 
 #define BLK_NEWLINE_LF 0U
@@ -1034,8 +1038,19 @@ void blk_document_colours_destroy(blk_document_colours *colours);
 // `editor.action.forceRetokenize` is this, and then `blk_document_colours_run` with all the lines.
 blk_result blk_document_colours_language_set(blk_document_colours *colours, uint32_t language);
 
-// Colours up to `lines` more lines. 1 when every line is right, as Monaco after the tokenizer ends.
+// Colours up to `lines` more lines. 1 when every line is right, as Monaco after the tokenizer ends,
+// or when the next ones have no room.
 uint32_t blk_document_colours_run(blk_document_colours *colours, uint32_t lines);
+
+typedef struct blk_document_colours_info {
+    uint32_t size;        // sizeof(blk_document_colours_info)
+    uint32_t lines_known; // The colours of these lines, the first ones, are right.
+    uint32_t lines_max;   // The lines after these ones are plain: they have no room.
+    uint32_t is_full;     // 1 if the text has more lines than that.
+} blk_document_colours_info;
+
+blk_result blk_document_colours_info_get(
+    blk_document_colours *colours, blk_document_colours_info *info);
 
 // The colours that the commands of an editor read, of the same document. NULL for none.
 blk_result blk_editor_colours_set(blk_editor *editor, blk_document_colours *colours);

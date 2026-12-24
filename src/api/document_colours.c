@@ -124,6 +124,22 @@ uint32_t blk_document_colours_run(blk_document_colours *colours, uint32_t lines)
     return is_complete ? 1U : 0U;
 }
 
+blk_result blk_document_colours_info_get(
+    blk_document_colours *colours, blk_document_colours_info *info) {
+    BK_ASSERT(info != NULL);
+    if (info->size != sizeof(*info)) return BLK_INVALID;
+    bk_colours *inside = &bk_api_colours(colours)->colours;
+    bk_colours_follow(inside);
+    // There is a state before each line, and the one after the last of them.
+    const uint32_t lines_max = inside->limits.lines_max - 1U;
+    BK_ASSERT(inside->known <= inside->limits.lines_max);
+    *info = (blk_document_colours_info){.size = sizeof(*info),
+        .lines_known = inside->known > 0 ? inside->known - 1U : 0,
+        .lines_max = lines_max,
+        .is_full = inside->lines_count > lines_max ? 1U : 0U};
+    return BLK_OK;
+}
+
 blk_result blk_editor_colours_set(blk_editor *editor, blk_document_colours *colours) {
     bk_editor *inside = bk_api_editor(editor);
     if (colours == NULL) {

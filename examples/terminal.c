@@ -231,6 +231,7 @@ typedef struct app {
     bool is_replaced; // The file has bytes that are not UTF-8, and the text does not.
     bool save_asked;
     bool is_dragging;
+    bool has_new_room; // The document grew, and what follows its lines did not yet.
     // Keys that came in two reads, and a paste that goes on.
     uint8_t input[INPUT_BYTES];
     uint64_t input_count;
@@ -241,6 +242,7 @@ typedef struct app {
 static void widths_give(app *self);
 static void find_follow(app *self, bool is_edited);
 static void text_changed(app *self);
+static void document_grown(app *self);
 
 static const blk_text *app_text(const app *self) {
     return blk_document_text(self->document);
@@ -306,6 +308,7 @@ static blk_result run_whole(app *self, blk_editor_command rest) {
             const uint64_t more = answer.missing_bytes * 2U;
             if (blk_document_reserve(self->document, more) != BLK_OK) return result;
             has_grown = true;
+            self->has_new_room = true;
         } else {
             return result;
         }
@@ -315,6 +318,7 @@ static blk_result run_whole(app *self, blk_editor_command rest) {
 static blk_result run(app *self, const blk_editor_command *command) {
     const uint32_t content = content_now(self);
     const blk_result result = run_whole(self, *command);
+    if (self->has_new_room) document_grown(self);
     if (result == BLK_LIMIT_REACHED) {
         (void)snprintf(self->message, sizeof(self->message), "Too much");
     }
@@ -2209,6 +2213,17 @@ _Noreturn static void fail(const char *what, blk_result result) {
     exit(1);
 }
 
+static void colours_open(app *self) {
+    const blk_document_colours_options line_colours = {.size = sizeof(line_colours),
+        .language = self->language,
+        .allocator = allocator,
+        .languages = self->languages,
+        .document = self->document};
+    const blk_result result = blk_document_colours_create(&line_colours, &self->colours);
+    if (result != BLK_OK) fail("cannot make the line colours", result);
+    (void)blk_editor_colours_set(self->editor, self->colours);
+}
+
 // The language of the file, and the colours of its lines.
 static void language_open(app *self, const bytes *text) {
     const blk_grammar *grammars[GRAMMARS_MAX];
@@ -2226,14 +2241,7 @@ static void language_open(app *self, const bytes *text) {
     blk_lexer_destroy(lexer);
     if (result != BLK_OK) return;
     (void)blk_editor_language_set(self->editor, self->languages, self->language);
-    const blk_document_colours_options line_colours = {.size = sizeof(line_colours),
-        .language = self->language,
-        .allocator = allocator,
-        .languages = self->languages,
-        .document = self->document};
-    result = blk_document_colours_create(&line_colours, &self->colours);
-    if (result != BLK_OK) fail("cannot make the line colours", result);
-    (void)blk_editor_colours_set(self->editor, self->colours);
+    colours_open(self);
 }
 
 // How each line starts, for the guides and the folds.
@@ -2250,6 +2258,28 @@ static void folds_open(app *self) {
         .size = sizeof(options), .allocator = allocator, .editor = self->editor};
     result = blk_folds_create(&options, &self->folds);
     if (result != BLK_OK) fail("cannot make the folds", result);
+}
+
+// After `blk_document_reserve`: what has room for the lines of the document as it was is made
+// again. What was folded stays so.
+static void document_grown(app *self) {
+    self->has_new_room = false;
+    if (self->colours != NULL) {
+        (void)blk_editor_colours_set(self->editor, NULL);
+        blk_document_colours_destroy(self->colours);
+        colours_open(self);
+    }
+    blk_folds_info info = {.size = sizeof(info)};
+    (void)blk_folds_info_get(self->folds, &info);
+    const uint32_t count = blk_folds_save(self->folds, NULL, 0);
+    blk_fold_saved *saved = grow(NULL, (uint64_t)(count + 1U) * sizeof(*saved));
+    (void)blk_folds_save(self->folds, saved, count);
+    blk_folds_destroy(self->folds);
+    (void)blk_editor_indents_set(self->editor, NULL);
+    blk_document_indents_destroy(self->indents);
+    folds_open(self);
+    (void)blk_folds_restore(self->folds, saved, count, info.has_folded_imports);
+    free(saved);
 }
 
 static void view_open(app *self) {

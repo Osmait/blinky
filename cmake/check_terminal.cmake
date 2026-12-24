@@ -124,6 +124,15 @@ drive(copy_lines.txt "one\ntwo" "${escape}[1;7B${copy}${paste}${save}${quit}" "o
 # Two cursors in one line copy it once, and a selection and a line go together.
 drive(copy_mixed.txt "ab\ncd" "${escape}[1;2C${escape}[<8;8;2M${escape}[<8;8;2m${copy}${select_all}${paste}${save}${quit}"
   "a\ncd\n")
+elseif(PART STREQUAL "growing")
+# A paste that is longer than the room of the document, which grows. What was folded stays so, and the last lines have
+# folds too.
+string(REPEAT "int name;\n" 110000 many)
+set(paste "${escape}f${escape}[1;5F${escape}[200~${many}int g(void) {\n    b();\n}${escape}[201~")
+show(grown.c "int f(void) {\n    a();\n}\n" "${paste}${escape}[1;5H"
+  "     1▸int f(void) { ⋯\n     3 }\n     4 int name;\n     5 int name;\n     6 int name;\n     7 int name;\n     8 int name;")
+show(grown_end.c "int f(void) {\n    a();\n}\n" "${paste}${escape}[A${escape}f"
+  "110000 int name;\n110001 int name;\n110002 int name;\n110003 int name;\n110004▸int g(void) { ⋯\n110006 }")
 elseif(PART STREQUAL "finding")
 # Find takes the word at the cursor, and what is written instead of it moves to the first match. Enter goes on.
 state(find.txt "one two one\nTwo one" "${find}" "Find one   1 of 3   Aa ab .* AB")

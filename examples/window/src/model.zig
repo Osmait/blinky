@@ -42,6 +42,7 @@ pub const Model = struct {
     editor: ?*c.blk_editor = null,
     languages: ?*c.blk_languages = null,
     colours: ?*c.blk_document_colours = null,
+    language: u32 = c.BLK_LANGUAGE_UNKNOWN,
     view: ?*c.blk_view = null,
     settings: c.blk_view_settings = undefined,
     /// How wide a letter of the font is, in pixels. Zero until it is measured.
@@ -110,13 +111,28 @@ pub const Model = struct {
         );
         if (found != c.BLK_OK) return;
         try check(c.blk_editor_language_set(model.editor, model.languages, language));
+        try model.open_colours(language);
+    }
+
+    fn open_colours(model: *Model, language: u32) !void {
         var colours = sized(c.blk_document_colours_options);
         colours.language = language;
         colours.allocator = allocator;
         colours.languages = model.languages;
         colours.document = model.document;
         try check(c.blk_document_colours_create(&colours, &model.colours));
+        model.language = language;
         try check(c.blk_editor_colours_set(model.editor, model.colours));
+    }
+
+    /// After `blk_document_reserve`: the colours have room for the lines of the document as it was,
+    /// so they are made again. Without memory for them, the text goes on without colours.
+    fn document_grown(model: *Model) void {
+        const colours = model.colours orelse return;
+        _ = c.blk_editor_colours_set(model.editor, null);
+        c.blk_document_colours_destroy(colours);
+        model.colours = null;
+        model.open_colours(model.language) catch {};
     }
 
     pub fn close(model: *Model) void {
@@ -158,6 +174,8 @@ pub const Model = struct {
         // For this letter, or for the whole command.
         var has_waited = false;
         var has_grown = false;
+        var has_new_room = false;
+        defer if (has_new_room) model.document_grown();
         while (true) {
             var answer = sized(c.blk_editor_answer);
             const result = c.blk_editor_do(model.editor, &command, &answer);
@@ -183,6 +201,7 @@ pub const Model = struct {
                 const more = answer.missing_bytes * 2;
                 if (c.blk_document_reserve(model.document, more) != c.BLK_OK) return false;
                 has_grown = true;
+                has_new_room = true;
             } else return result == c.BLK_OK;
         }
     }

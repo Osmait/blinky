@@ -130,6 +130,44 @@ static void any_limit_is_good_or_not(void) {
     brackets_world_close(&self);
 }
 
+static blk_document_colours_info info_of(blk_document_colours *colours) {
+    blk_document_colours_info info = {.size = sizeof(info)};
+    TEST_CHECK(blk_document_colours_info_get(colours, &info) == BLK_OK);
+    return info;
+}
+
+// The lines after the last one with room are plain, and an app can know it and make them again.
+static void lines_without_room(void) {
+    static brackets_world self;
+    self = (brackets_world){.brackets = NULL};
+    brackets_world_open(&self, "a\nb\nc\nvar d");
+    blk_document_colours_info info = info_of(self.colours);
+    TEST_CHECK(info.lines_known == 4 && info.lines_max > 4 && info.is_full == 0);
+    // An edit of the app, which nobody told to them.
+    const blk_edit edit = {.start = 2, .end = 2, .text = (const uint8_t *)"x\n", .text_bytes = 2};
+    const blk_command command = {.size = sizeof(command), .edits = &edit, .count = 1};
+    TEST_CHECK(blk_document_edit(self.world.document, &command, NULL) == BLK_OK);
+    TEST_CHECK(info_of(self.colours).lines_known == 1);
+    info.size = 1;
+    TEST_CHECK(blk_document_colours_info_get(self.colours, &info) == BLK_INVALID);
+    blk_document_colours_options options = colours_options(&self, self.world.document);
+    options.lines_max = 4;
+    blk_document_colours *few = NULL;
+    TEST_CHECK(blk_document_colours_create(&options, &few) == BLK_OK);
+    TEST_CHECK(info_of(few).lines_known == 0);
+    TEST_CHECK(blk_document_colours_run(few, 100) == 1);
+    info = info_of(few);
+    TEST_CHECK(info.lines_known == 3 && info.lines_max == 3 && info.is_full == 1);
+    blk_document_colours_destroy(few);
+    options.lines_max = 6;
+    TEST_CHECK(blk_document_colours_create(&options, &few) == BLK_OK);
+    TEST_CHECK(blk_document_colours_run(few, 100) == 1);
+    info = info_of(few);
+    TEST_CHECK(info.lines_known == 5 && info.lines_max == 5 && info.is_full == 0);
+    blk_document_colours_destroy(few);
+    brackets_world_close(&self);
+}
+
 int main(void) {
     static const test_case cases[] = {
         TEST_CASE(lines_get_their_colours),
@@ -137,6 +175,7 @@ int main(void) {
         TEST_CASE(the_brackets_go_before_their_colours),
         TEST_CASE(without_a_language),
         TEST_CASE(any_limit_is_good_or_not),
+        TEST_CASE(lines_without_room),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }
