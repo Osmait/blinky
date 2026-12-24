@@ -359,6 +359,39 @@ static void opened_early_and_twice(void) {
     end(document, other);
 }
 
+// Each one is found among many whose addresses start with the same letters, and no other is.
+static void among_many(void) {
+    enum { MANY = 64 }; // As many as the client takes here.
+    char address[64];
+    uint32_t numbers[MANY];
+    server_open(&world, 0, 0);
+    blk_document *document = document_new("a\n");
+    uint32_t count = 0;
+    while (count < MANY) {
+        (void)snprintf(address, sizeof(address), "file:///c%%3A/a/long/folder/f%u.c", count);
+        const blk_result opened = blk_lsp_document_open(
+            world.lsp, document, piece(address), piece("c"), &numbers[count]);
+        if (opened == BLK_LIMIT_REACHED) break;
+        TEST_CHECK(opened == BLK_OK);
+        count += 1;
+    }
+    TEST_CHECK(count > 1);
+    for (uint32_t at = 0; at < 2U * count; at += 1) {
+        // Written in another way.
+        (void)snprintf(address, sizeof(address), "file:///C:/a/%%6Cong/folder/f%u.c", at);
+        const uint32_t found = blk_lsp_document_find(world.lsp, piece(address));
+        TEST_CHECK(found == (at < count ? numbers[at] : 0));
+    }
+    // One that was closed is not found, and the others are.
+    blk_lsp_document_close(world.lsp, numbers[0]);
+    TEST_CHECK(blk_lsp_document_find(world.lsp, piece("file:///c:/a/long/folder/f0.c")) == 0);
+    TEST_CHECK(
+        blk_lsp_document_find(world.lsp, piece("file:///c:/a/long/folder/f1.c")) == numbers[1]);
+    for (uint32_t at = 1; at < count; at += 1) blk_lsp_document_close(world.lsp, numbers[at]);
+    TEST_CHECK(blk_document_destroy(document) == BLK_OK);
+    blk_lsp_destroy(world.lsp);
+}
+
 // Servers write the letter of a disk of Windows as they want. Any other letter is what it is.
 static void the_same_disk(void) {
     static const struct {
@@ -625,6 +658,7 @@ int main(void) {
         TEST_CASE(every_room_left),
         TEST_CASE(nearly_full),
         TEST_CASE(opened_early_and_twice),
+        TEST_CASE(among_many),
         TEST_CASE(the_same_disk),
         TEST_CASE(registered_later),
         TEST_CASE(nothing_to_tell),

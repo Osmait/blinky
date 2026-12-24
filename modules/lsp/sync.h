@@ -27,6 +27,7 @@ typedef struct bk_lsp_document {
     uint32_t content;       // The number that the document gives to that text.
     uint64_t commands;      // The version of the document then, which counts its commands.
     uint64_t room;          // That all of its text takes, once it did not fit. Or zero.
+    uint32_t address_mark;  // `bk_lsp_sync_mark` of its address.
     uint32_t address_bytes;
     uint32_t language_bytes;
     uint32_t notebook; // The one that it is a cell of, or zero.
@@ -80,6 +81,10 @@ bk_lsp_notebook *bk_lsp_sync_notebook(const bk_lsp_sync *self, uint32_t number);
 
 /// Whether two addresses are the same one. The letter of a disk of Windows has no case.
 bool bk_lsp_sync_is_same(blk_piece one, blk_piece other);
+
+/// A number of an address. Two that are the same have the same one, so with another one they are
+/// not compared. The files of a project start with the same letters, and that takes long.
+uint32_t bk_lsp_sync_mark(blk_piece address);
 
 /// The one with an address, or NULL. Servers write some letters as `%3A` and others do not.
 const bk_lsp_document *bk_lsp_sync_find(const bk_lsp_sync *self, blk_piece address);

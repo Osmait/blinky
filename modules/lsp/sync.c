@@ -109,13 +109,27 @@ bool bk_lsp_sync_is_same(blk_piece one, blk_piece other) {
     return at == one.text_bytes && there == other.text_bytes;
 }
 
+uint32_t bk_lsp_sync_mark(blk_piece address) {
+    BK_ASSERT(address.text != NULL || address.text_bytes == 0);
+    uint32_t mark = 2166136261U; // FNV-1a.
+    uint64_t at = 0;
+    while (at < address.text_bytes) {
+        // The letter of a disk is the same one in both cases, so the case does not count.
+        mark = (mark ^ (bk_lsp_address_letter(address, &at) | 0x20U)) * 16777619U;
+    }
+    BK_ASSERT(at == address.text_bytes);
+    return mark;
+}
+
 static const bk_lsp_document *sync_find(
     const bk_lsp_sync *self, blk_piece address, bool and_closed) {
     BK_ASSERT(address.text != NULL || address.text_bytes == 0);
     BK_ASSERT(self->documents_max > 0);
+    const uint32_t mark = bk_lsp_sync_mark(address);
     for (uint32_t index = 0; index < self->documents_max; index += 1) {
         const bk_lsp_document *one = &self->documents[index];
-        if (one->number == 0 || (one->document == NULL && !and_closed)) continue;
+        if (one->number == 0 || one->address_mark != mark) continue;
+        if (one->document == NULL && !and_closed) continue;
         const blk_piece own = {.text = one->address, .text_bytes = one->address_bytes};
         if (bk_lsp_sync_is_same(own, address)) return one;
     }
@@ -576,6 +590,7 @@ bk_result bk_lsp_sync_add(bk_lsp_sync *self, blk_document *document, blk_piece a
         .is_told = returns,
         .is_late = returns,
         .is_alone = returns && one->is_alone,
+        .address_mark = bk_lsp_sync_mark(address),
         .address_bytes = (uint32_t)address.text_bytes,
         .language_bytes = (uint32_t)language.text_bytes};
     bk_memory_copy(one->address, address.text, address.text_bytes);

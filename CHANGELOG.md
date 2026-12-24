@@ -48,6 +48,8 @@ Versions 0.x may break the API. Each one says how to move to it.
   more, and when it did not read yet that the cell went. It was `BLK_LIMIT_REACHED`.
 - `blk_lsp_words_get` and `blk_lsp_value_json` say how many bytes they need when they answer `BLK_LIMIT_REACHED`. Both
   examples show a description of any size.
+- The document of each address that a server says is found without comparing it with all the others. To read a rename of
+  2,500 files with 256 documents open took hundreds of milliseconds, and takes one or two.
 - The numbers `BLK_LSP_*` of the methods stay as they are when the protocol has more.
 - A package for a web page: the presets `wasm` and `wasm-fast` leave in `web/` of their folder a module, two files of
   JavaScript and their types. `BLK_WEB_LANGUAGES` says which languages go in. `examples/web/` is an editor made with it
