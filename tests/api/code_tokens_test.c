@@ -509,13 +509,13 @@ static void many_lines_at_once(void) {
     world_close(&self);
 }
 
-// The letters before the one that waits are in the first name, and the other one gets them when the
-// command ends. So what it asks for is still about the text that there is.
-static void linked_ranges_wait_for_the_whole_command(void) {
+// The letters before the one that waits go to the other name at once, which is before the cursor.
+// What it asks for is about the text as it is then.
+static void linked_ranges_move_what_is_needed(void) {
     static world self;
     world_open(&self, "a = a;\n", &(world_options){.is_lazy = true});
     const blk_range ranges[] = {{.start = 0, .end = 1}, {.start = 4, .end = 5}};
-    const blk_selection end = {.anchor = 1, .cursor = 1};
+    const blk_selection end = {.anchor = 5, .cursor = 5};
     TEST_CHECK(blk_editor_select(self.editor, &end, 1, NULL) == BLK_OK);
     TEST_CHECK(blk_editor_link(self.editor, ranges, 2, NULL, NULL) == BLK_OK);
     lexer_app_follow(&self.app);
@@ -529,11 +529,14 @@ static void linked_ranges_wait_for_the_whole_command(void) {
     TEST_CHECK(answer.text_done == 1);
     blk_code_need need = {.size = sizeof(need)};
     TEST_CHECK(blk_editor_tokens_need(self.editor, &need) == BLK_OK);
-    TEST_CHECK(need.line == 0);
+    TEST_CHECK(need.line == 0 && need.column == 0 && need.letter == 0);
+    static seen now;
+    see(&self, &now);
+    TEST_CHECK(now.text_bytes == 9);
+    TEST_CHECK(memcmp(now.text, "ab = ab;\n", 9) == 0);
     command.text = (const uint8_t *)"c";
     command.text_bytes = 1;
     TEST_CHECK(blk_editor_do(self.editor, &command, &answer) == BLK_OK);
-    static seen now;
     see(&self, &now);
     TEST_CHECK(now.text_bytes == 11);
     TEST_CHECK(memcmp(now.text, "abc = abc;\n", 11) == 0);
@@ -547,6 +550,6 @@ int main(void) {
         TEST_CASE(what_is_out_of_its_place_is_refused),
         TEST_CASE(another_language_leaves_them_not_ready), TEST_CASE(the_brackets_of_a_text),
         TEST_CASE(brackets_with_colours_take_none), TEST_CASE(many_lines_at_once),
-        TEST_CASE(linked_ranges_wait_for_the_whole_command)};
+        TEST_CASE(linked_ranges_move_what_is_needed)};
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

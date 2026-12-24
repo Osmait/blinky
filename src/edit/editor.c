@@ -1334,24 +1334,44 @@ static bk_done editor_command(bk_editor *editor, const bk_do *command) {
     return editor_do(editor, command);
 }
 
+// Where what a command waits for is after the ranges that change together got their text: as far
+// from the cursor as it was.
+static bk_tokens_need editor_need_moved(bk_editor *editor, bk_tokens_need need, bk_spot before) {
+    const bk_spot after = editor->cursors.cursors[0].place;
+    BK_ASSERT(editor->cursors.count == 1);
+    BK_ASSERT(need.letter != 0 || need.column == 0);
+    const int64_t line = (int64_t)need.line + after.line.at - before.line.at;
+    int64_t column = need.column;
+    if (need.letter != 0 && need.line == before.line.at)
+        column += (int64_t)after.column - before.column;
+    const bk_spot moved = {
+        .line = {line < 0 ? 0U : (uint32_t)line}, .column = column < 0 ? 0U : (uint32_t)column};
+    const bk_spot valid = bk_editor_spot_valid(editor, moved);
+    return (bk_tokens_need){.line = valid.line.at, .column = valid.column, .letter = need.letter};
+}
+
 // After a command or a selection: what was written in one of the ranges that change together goes
-// to the others. If some letters went in and the next one waits for its tokens, the command goes on
-// later: what it needs is about the text as it is now.
-static void editor_links(bk_editor *editor, bk_result result, bk_answer *answer) {
+// to the others.
+static void editor_links(bk_editor *editor, bk_done *done) {
     BK_ASSERT(editor->cursors.count > 0);
-    if (result == BK_NEEDS_TOKENS) return;
-    if (editor->is_in_sequence || !bk_links_follow(editor, answer)) return;
+    const bk_spot before = editor->cursors.cursors[0].place;
+    if (editor->is_in_sequence || !bk_links_follow(editor, &done->answer)) return;
     BK_ASSERT(editor->cursors.count == 1);
     bk_editor_settle(editor);
     bk_occurrences_check(editor);
     bk_snippets_check(editor);
+    // Some letters went in, and the next one waits. It asks about the text as it is now.
+    if (done->result != BK_NEEDS_TOKENS) return;
+    done->need = editor_need_moved(editor, done->need, before);
+    editor->need = done->need;
+    editor->need_version = editor->document->version;
 }
 
 bk_done bk_editor_do(bk_editor *editor, const bk_do *command) {
     // It may take several edits, and whoever asks what changed wants all of them.
     bk_document_gather(editor->document, true);
     bk_done done = editor_command(editor, command);
-    editor_links(editor, done.result, &done.answer);
+    editor_links(editor, &done);
     bk_document_gather(editor->document, false);
     return done;
 }
@@ -1372,7 +1392,7 @@ bk_done bk_editor_select(bk_editor *editor, const bk_selection *selections, uint
     editor_cursors_after(editor, false, editor_cursors_are_same(editor));
     bk_occurrences_check(editor);
     bk_snippets_check(editor);
-    editor_links(editor, done.result, &done.answer);
+    editor_links(editor, &done);
     return done;
 }
 

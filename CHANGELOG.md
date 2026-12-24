@@ -38,8 +38,8 @@ Versions 0.x may break the API. Each one says how to move to it.
   by mistake.
 - The stable part of `blinky.h` is compared with the one of the last release, and a change of what was there fails the
   tests.
-- With ranges that change together (`blk_editor_link`), a command that waits for tokens after some of its letters went
-  in copies them to the other ranges when it ends. `blk_editor_tokens_need` said that there was nothing to do.
+- `blk_editor_tokens_need` answers about the text as it is, also when some letters of a command went in and were copied
+  to the ranges that change together (`blk_editor_link`). It said that there was nothing to do.
 - A large edit that was refused with `BLK_SNAPSHOT_HOLDS_MEMORY` has room when the snapshot goes away, also in a small
   document that is almost full.
 - `:s` of `blinky_vim` keeps one text for all its matches if they are all the same, and only the text of each one if not.
