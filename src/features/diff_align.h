@@ -32,7 +32,8 @@ uint64_t bk_diff_align_bytes(uint32_t items_max, uint32_t snakes_max);
 void bk_diff_align_open(
     bk_diff_align *align, const bk_diff_side *sides, bool may_use_table, bk_diff_steps *steps);
 
-/// Goes on until it does not say BK_DIFF_MORE. If it had no steps or no memory, the only change is
-/// everything.
+/// Goes on until it does not say BK_DIFF_MORE. The changes are always true. If it had no memory,
+/// some may be larger than they should. If it had no steps, the only change is everything that was
+/// not written before the memory ended.
 bk_diff_answer bk_diff_align_run(
     bk_diff_align *align, bk_diff_steps *steps, uint32_t *work, bk_diff_list *found);

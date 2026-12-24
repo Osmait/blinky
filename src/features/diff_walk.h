@@ -41,6 +41,8 @@ typedef struct bk_diff_walk {
     // knew when it started: they and the ones farther than them are left out.
     int32_t ended[2];
     int32_t limits[2];
+    // Where it started again for want of memory, in each side. What is before has its changes.
+    uint32_t origin[BK_DIFF_SIDES];
 } bk_diff_walk;
 
 /// For sides of up to `items_max`.
@@ -50,5 +52,11 @@ bk_diff_walk bk_diff_walk_create(bk_arena *arena, uint32_t items_max, uint32_t s
 void bk_diff_walk_open(bk_diff_walk *walk, const bk_diff_side *sides, bk_diff_steps *steps);
 
 /// Goes on with the same sides, some diagonals in each call, and at the end writes the changes.
+///
+/// If there is no room for more snakes, it writes the changes of the way that got farthest, and
+/// starts again after it. If there is none for more changes, the last one goes up to the end of
+/// both sides. The answer is BK_DIFF_FULL then, and its changes are true, but there may be shorter
+/// ones. If the steps end after that, what is left is one change. If they end before, there is no
+/// list.
 bk_diff_answer bk_diff_walk_run(bk_diff_walk *walk, const bk_diff_side *sides, bk_diff_steps *steps,
     uint32_t *work, bk_diff_list *found);

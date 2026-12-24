@@ -79,6 +79,8 @@ Versions 0.x may break the API. Each one says how to move to it.
   for room is written once when it fits. Sending 4.2 MB in parts of 4 KiB takes 2 ms, and took 406.
 - The diff of a changed line next to many new ones takes a moment, and not many seconds: 10,000 new lines are 0.2 s.
   `blinky.h` says a good number for `steps_max`.
+- A block of hundreds of lines with a changed word in each has a part for each word. It was one part, without detail.
+  `is_coarse` is still 1 there, as there may be a shorter answer with more memory.
 
 ## 0.8: language servers
 

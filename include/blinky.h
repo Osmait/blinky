@@ -3007,7 +3007,7 @@ typedef struct blk_diff_info {
     uint32_t changes_count;
     uint32_t moves_count;
     uint32_t is_late;     // The steps ended: some changes are larger than they should.
-    uint32_t is_coarse;   // The same, because there was no room for the detail.
+    uint32_t is_coarse;   // Some changes may be larger than they should, for want of memory.
     uint32_t lacks_moves; // There may be more moves: the steps ended, or there was no room.
 } blk_diff_info;
 

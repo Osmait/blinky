@@ -152,7 +152,8 @@ static uint32_t walk_slide(const bk_diff_side *sides, uint32_t at_first, int64_t
     return count;
 }
 
-void bk_diff_walk_open(bk_diff_walk *walk, const bk_diff_side *sides, bk_diff_steps *steps) {
+// Starts, or starts again after a cut, with what is left of both sides.
+static void walk_begin(bk_diff_walk *walk, const bk_diff_side *sides, bk_diff_steps *steps) {
     BK_ASSERT(sides[0].count > 0);
     BK_ASSERT(sides[1].count > 0);
     BK_ASSERT(sides[0].count <= walk->items_max);
@@ -286,46 +287,160 @@ static bk_diff_answer walk_diagonal(
     return BK_DIFF_MORE;
 }
 
-// The changes are what is between the snakes, from the last one to the first one.
-static bool walk_collect(
-    const bk_diff_walk *walk, const bk_diff_side *sides, uint32_t last, bk_diff_list *found) {
-    bk_diff_pair gap = bk_diff_pair_whole(sides);
-    uint32_t path = last;
-    bool is_first = false;
-    found->count = 0;
-    for (uint32_t step = 0; step <= walk->snakes_max && !is_first; step += 1) {
+typedef struct walk_gap {
+    bk_diff_pair pair;
+    uint32_t path; // The snake before it.
+    bool is_first; // There is none.
+} walk_gap;
+
+// What is between two snakes, from the start of the one after it. It may be empty.
+static walk_gap walk_gap_before(const bk_diff_walk *walk, uint32_t path, const uint32_t *end) {
+    walk_gap gap = {.path = path, .is_first = path == 0};
+    BK_ASSERT(path <= walk->snakes_used);
+    for (uint32_t side = 0; side < BK_DIFF_SIDES; side += 1) {
         const bk_diff_snake *snake = path != 0 ? &walk->snakes[path - 1U] : NULL;
-        is_first = snake == NULL;
-        gap.of[0].start = snake != NULL ? snake->of[0] + snake->count : 0;
-        gap.of[1].start = snake != NULL ? snake->of[1] + snake->count : 0;
-        const bool has_gap = !bk_diff_range_is_empty(gap.of[0]) ||
-                             !bk_diff_range_is_empty(gap.of[1]);
-        if (has_gap && !bk_diff_list_add(found, &gap)) return false;
-        if (snake == NULL) break;
-        gap.of[0].end = snake->of[0];
-        gap.of[1].end = snake->of[1];
+        const uint32_t start = snake != NULL ? snake->of[side] + snake->count : 0;
+        BK_ASSERT(start <= end[side]);
+        gap.pair.of[side] = (bk_diff_range){
+            .start = walk->origin[side] + start, .end = walk->origin[side] + end[side]};
+    }
+    return gap;
+}
+
+// Goes over the changes of a way up to `end`, from the last one to the first one, and says how many
+// there are. Writes the ones that fit after the ones of the list, in their order, if it is known
+// that there are `count`.
+static uint32_t walk_gaps(const bk_diff_walk *walk, uint32_t last, const uint32_t *end,
+    uint32_t count, const bk_diff_list *found) {
+    uint32_t gaps = 0;
+    uint32_t path = last;
+    uint32_t next[BK_DIFF_SIDES] = {end[0], end[1]};
+    bool is_first = false;
+    for (uint32_t step = 0; step <= walk->snakes_max && !is_first; step += 1) {
+        const walk_gap gap = walk_gap_before(walk, path, next);
+        is_first = gap.is_first;
+        if (!bk_diff_range_is_empty(gap.pair.of[0]) || !bk_diff_range_is_empty(gap.pair.of[1])) {
+            gaps += 1;
+            const uint32_t place = found->count + count - gaps;
+            if (count > 0 && place < found->max) found->items[place] = gap.pair;
+        }
+        if (is_first) break;
+        const bk_diff_snake *snake = &walk->snakes[path - 1U];
+        next[0] = snake->of[0];
+        next[1] = snake->of[1];
         path = snake->before;
     }
     BK_ASSERT(is_first);
-    BK_ASSERT(path == 0);
-    bk_diff_list_reverse(found);
-    return true;
+    BK_ASSERT(count == 0 || gaps == count);
+    return gaps;
+}
+
+// Adds the changes of a way up to `end`. If they do not fit, the last one that does goes up to the
+// end of both sides, and it is false.
+static bool walk_collect(const bk_diff_walk *walk, const bk_diff_side *sides, uint32_t last,
+    const uint32_t *end, bk_diff_list *found) {
+    const uint32_t count = walk_gaps(walk, last, end, 0, found);
+    const uint32_t room = found->max - found->count;
+    BK_ASSERT(found->count <= found->max);
+    BK_ASSERT(found->max > 0);
+    if (count == 0) return true;
+    (void)walk_gaps(walk, last, end, count, found);
+    found->count += count < room ? count : room;
+    if (count <= room) return true;
+    found->items[found->count - 1U].of[0].end = sides[0].count;
+    found->items[found->count - 1U].of[1].end = sides[1].count;
+    return false;
+}
+
+// The last snake of the way that got farthest, counting both sides. Zero if no way has one.
+static uint32_t walk_farthest(const bk_diff_walk *walk) {
+    uint32_t farthest = 0;
+    uint64_t most = 0;
+    BK_ASSERT(walk->low < 0);
+    BK_ASSERT(walk->high > 0);
+    for (int32_t diagonal = walk->low; diagonal <= walk->high; diagonal += 1) {
+        const uint32_t path = walk_path(walk, diagonal);
+        if (path == 0) continue;
+        const bk_diff_snake *snake = &walk->snakes[path - 1U];
+        const uint64_t reached = (uint64_t)snake->of[0] + snake->of[1] + (2ULL * snake->count);
+        if (reached <= most) continue;
+        most = reached;
+        farthest = path;
+    }
+    return farthest;
+}
+
+static void walk_rest(const bk_diff_walk *walk, const bk_diff_side *sides, bk_diff_side *rest) {
+    for (uint32_t side = 0; side < BK_DIFF_SIDES; side += 1) {
+        const uint32_t origin = walk->origin[side];
+        BK_ASSERT(origin <= sides[side].count);
+        rest[side] = sides[side];
+        rest[side].count -= origin;
+        if (rest[side].lines != NULL) rest[side].lines += origin;
+        if (rest[side].letters != NULL) rest[side].letters += origin;
+    }
+    BK_ASSERT((rest[0].lines == NULL) == (rest[1].lines == NULL));
+}
+
+// There is no room for more snakes: adds the changes up to the farthest one, and starts again after
+// it. False if that was the end.
+static bool walk_cut_short(
+    bk_diff_walk *walk, const bk_diff_side *sides, bk_diff_steps *steps, bk_diff_list *found) {
+    const uint32_t farthest = walk_farthest(walk);
+    BK_ASSERT(farthest != 0); // Some diagonal has each snake, and there is one at least.
+    const bk_diff_snake snake = walk->snakes[farthest - 1U];
+    const uint32_t end[BK_DIFF_SIDES] = {snake.of[0] + snake.count, snake.of[1] + snake.count};
+    if (!walk_collect(walk, sides, farthest, end, found)) return false;
+    walk->origin[0] += end[0];
+    walk->origin[1] += end[1];
+    bk_diff_side rest[BK_DIFF_SIDES];
+    walk_rest(walk, sides, rest);
+    if (rest[0].count > 0 && rest[1].count > 0) {
+        walk_begin(walk, rest, steps);
+        return true;
+    }
+    // What is left of one side has nothing to be compared with.
+    const uint32_t counts[BK_DIFF_SIDES] = {rest[0].count, rest[1].count};
+    (void)walk_collect(walk, sides, 0, counts, found);
+    return false;
+}
+
+void bk_diff_walk_open(bk_diff_walk *walk, const bk_diff_side *sides, bk_diff_steps *steps) {
+    BK_ASSERT(sides[0].count > 0);
+    BK_ASSERT(sides[1].count > 0);
+    walk->origin[0] = 0;
+    walk->origin[1] = 0;
+    walk_begin(walk, sides, steps);
 }
 
 bk_diff_answer bk_diff_walk_run(bk_diff_walk *walk, const bk_diff_side *sides, bk_diff_steps *steps,
     uint32_t *work, bk_diff_list *found) {
+    bk_diff_side rest[BK_DIFF_SIDES];
     BK_ASSERT(sides[0].count <= walk->items_max);
     BK_ASSERT(sides[1].count <= walk->items_max);
+    walk_rest(walk, sides, rest);
+    // A cut has something of each side before it.
+    if (walk->origin[0] == 0) found->count = 0;
     while (*work > 0) {
-        if (walk->next > walk->last && !walk_round(walk, sides, steps)) return BK_DIFF_LATE;
-        const bk_diff_answer answer = walk_diagonal(walk, sides, steps, work);
+        const uint32_t counts[BK_DIFF_SIDES] = {rest[0].count, rest[1].count};
+        if (walk->next > walk->last && !walk_round(walk, rest, steps)) {
+            // After a cut, only what is left is one change.
+            if (walk->origin[0] > 0) (void)walk_collect(walk, sides, 0, counts, found);
+            return BK_DIFF_LATE;
+        }
+        const bk_diff_answer answer = walk_diagonal(walk, rest, steps, work);
         if (answer == BK_DIFF_FOUND) {
             const uint32_t last = walk_path(walk, walk->next);
-            return walk_collect(walk, sides, last, found) ? BK_DIFF_FOUND : BK_DIFF_FULL;
+            const bool has_all = walk_collect(walk, sides, last, counts, found);
+            return has_all && walk->origin[0] == 0 ? BK_DIFF_FOUND : BK_DIFF_FULL;
         }
-        if (answer != BK_DIFF_MORE) return answer;
-        walk->next += 2;
         (void)bk_diff_work_take(work, 1);
+        if (answer == BK_DIFF_FULL) {
+            if (!walk_cut_short(walk, sides, steps, found)) return BK_DIFF_FULL;
+            walk_rest(walk, sides, rest);
+            continue;
+        }
+        walk->next += 2;
     }
     return BK_DIFF_MORE;
 }

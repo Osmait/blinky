@@ -57,7 +57,7 @@ typedef struct bk_diff_result {
     const bk_diff_part *raw;
     uint32_t raw_count;
     bool is_late;     // The steps ended, so some changes are larger than they should.
-    bool is_coarse;   // The same, for want of memory.
+    bool is_coarse;   // The same may be true, for want of memory.
     bool lacks_moves; // There may be more moves, but no steps or no memory for them.
 } bk_diff_result;
 

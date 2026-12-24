@@ -87,6 +87,83 @@ static void snakes_are_used_again(void) {
     world_close(&world);
 }
 
+// What is between the changes is the same in both sides, and it is not empty.
+static void list_is_true(const diff_world *world) {
+    bk_diff_side sides[BK_DIFF_SIDES];
+    world_sides(world, sides);
+    uint32_t first = 0;
+    uint32_t second = 0;
+    for (uint32_t at = 0; at <= world->list.count; at += 1) {
+        const bool is_end = at == world->list.count;
+        const bk_diff_pair end = {{{.start = sides[0].count}, {.start = sides[1].count}}};
+        const bk_diff_pair *pair = is_end ? &end : &world->list.items[at];
+        TEST_CHECK(pair->of[0].start - first == pair->of[1].start - second);
+        TEST_CHECK(at == 0 || is_end || pair->of[0].start > first);
+        for (; first < pair->of[0].start; first += 1, second += 1) {
+            TEST_CHECK(sides[0].letters[first] == sides[1].letters[second]);
+        }
+        first = pair->of[0].end;
+        second = pair->of[1].end;
+    }
+}
+
+// How many letters are the same in the answer.
+static uint32_t list_same(const diff_world *world) {
+    uint32_t same = world->slices[0].count;
+    for (uint32_t at = 0; at < world->list.count; at += 1) {
+        same -= bk_diff_range_count(world->list.items[at].of[0]);
+    }
+    return same;
+}
+
+static void without_room_it_starts_again(void) {
+    static char first[1024];
+    static char second[1024];
+    test_random random = {.state = 97};
+    for (uint32_t at = 0; at < 900U; at += 1) {
+        first[at] = (char)('a' + (test_random_next(&random) % 9U));
+        const bool is_other = test_random_next(&random) % 6U == 0;
+        second[at] = is_other ? 'z' : first[at];
+    }
+    diff_world world = world_open(first, second);
+    uint32_t snakes = 0;
+    TEST_CHECK(walk_find_all(&world, 4096, 1000, &snakes) == BK_DIFF_FOUND);
+    TEST_CHECK(snakes > 500);
+    const uint32_t best = list_same(&world);
+    static const uint32_t rooms[] = {1, 2, 10, 100, 500};
+    for (uint32_t at = 0; at < 5U; at += 1) {
+        TEST_CHECK(walk_find_all(&world, rooms[at], UINT32_MAX, &snakes) == BK_DIFF_FULL);
+        list_is_true(&world);
+        const uint32_t same = list_same(&world);
+        const uint32_t count = world.list.count;
+        TEST_CHECK(same <= best);
+        if (rooms[at] >= 100U) TEST_CHECK(same > best * 9U / 10U);
+        // The answer does not depend on how the work is divided.
+        TEST_CHECK(walk_find_all(&world, rooms[at], 3, &snakes) == BK_DIFF_FULL);
+        TEST_CHECK(list_same(&world) == same);
+        TEST_CHECK(world.list.count == count);
+    }
+    // If the steps end after it started again, only what is left is one change.
+    world.steps = (bk_diff_steps){.left = UINT64_MAX};
+    TEST_CHECK(walk_find_all(&world, 100, 1000, &snakes) == BK_DIFF_FULL);
+    const uint32_t all = world.list.count;
+    world.steps = (bk_diff_steps){.left = (UINT64_MAX - world.steps.left) / 2U};
+    TEST_CHECK(walk_find_all(&world, 100, 1000, &snakes) == BK_DIFF_LATE);
+    TEST_CHECK(world.list.count > all / 4U);
+    TEST_CHECK(world.list.count < all);
+    list_is_true(&world);
+    world.steps = (bk_diff_steps){.left = UINT64_MAX};
+    // Without room for the changes, the last one goes up to the end.
+    world.list.max = 7;
+    TEST_CHECK(walk_find_all(&world, 100, 1000, &snakes) == BK_DIFF_FULL);
+    TEST_CHECK(world.list.count == 7);
+    list_is_true(&world);
+    TEST_CHECK(walk_find_all(&world, 4096, 1000, &snakes) == BK_DIFF_FULL);
+    TEST_CHECK(world.list.count == 7);
+    list_is_true(&world);
+    world_close(&world);
+}
+
 static void it_counts_its_steps(void) {
     diff_world world = world_open("abcdef", "abxdef");
     uint32_t snakes = 0;
@@ -134,6 +211,7 @@ int main(void) {
         TEST_CASE(hello_world),
         TEST_CASE(where_monaco_has_no_number),
         TEST_CASE(snakes_are_used_again),
+        TEST_CASE(without_room_it_starts_again),
         TEST_CASE(it_counts_its_steps),
         TEST_CASE(as_the_walk_of_monaco),
     };

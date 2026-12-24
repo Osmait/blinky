@@ -49,14 +49,18 @@ bk_diff_answer bk_diff_align_run(
     bk_diff_align *align, bk_diff_steps *steps, uint32_t *work, bk_diff_list *found) {
     BK_ASSERT(found->max > 0);
     BK_ASSERT(align->snakes_max > 0);
-    const bool has_whole = align->answer == BK_DIFF_FOUND;
+    bool has_changes = false;
     if (align->answer == BK_DIFF_MORE) {
         align->answer = align->has_table
                             ? bk_diff_table_run(&align->table, align->sides, work, found)
                             : bk_diff_walk_run(&align->walk, align->sides, steps, work, found);
         if (align->answer == BK_DIFF_MORE) return BK_DIFF_MORE;
+        // The walk writes changes also when it has no memory for more.
+        const bool is_cut = !align->has_table &&
+                            (align->answer == BK_DIFF_FULL || align->walk.origin[0] > 0);
+        has_changes = align->answer == BK_DIFF_FOUND || is_cut;
     }
-    if (has_whole || align->answer != BK_DIFF_FOUND) {
+    if (!has_changes) {
         found->items[0] = bk_diff_pair_whole(align->sides);
         found->count = 1;
     }

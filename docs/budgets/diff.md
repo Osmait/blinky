@@ -41,8 +41,24 @@ What the usual limits take (`bk_diff_usual_limits`), for lines of 40 bytes. `dif
 | The answer | 24 bytes for each change and 16 for each part |
 
 Monaco keeps an object for each group of equal letters that it finds, and all that it ever had. Here a group goes back
-when no way uses it any more, so what is alive is about one for each group of the answer: 9,120 with two texts of 100,000
-lines and 9,071 changes.
+when no way uses it any more. How many are alive depends on what is compared:
+
+- **Lines**: about one for each group of the answer, as few lines are equal by chance. 9,120 with two texts of 100,000
+  lines and 9,071 changes.
+- **Letters**: many more, because many ways find equal letters by chance. In lines of 40 bytes that are together, with
+  another word in each, twice as many lines have three times as many groups. `diff_long_test.c` checks the
+first two:
+
+| Lines together | Groups alive | Room with the usual limits |
+| --- | --- | --- |
+| 100 | 10,591 | 16,384 at least |
+| 200 | 33,048 | 65,536 for 10,000 lines |
+| 400 | 101,097 | 100,000 for 100,000 lines |
+
+A group is 20 bytes, so memory for all of them is not the way out. When they do not fit, the walk writes the changes of
+the way that got farthest, and starts again after its last group. The answer may be a little longer than the shortest
+one. In the blocks that were measured, from 400 to 6,000 lines, it had as many parts as with memory for all, and it took
+less time: 2 s and not 13 for 3,000 lines.
 
 ## When something does not fit
 
@@ -53,18 +69,19 @@ loses is detail, and it says so.
 | --- | --- |
 | The lines of a text (`lines_max`) | `BK_LIMIT_REACHED` when it opens. It is the only error |
 | The letters of a change (`units_max`: 262,144 at most with the usual limits) | Those lines are one change, whole: `is_coarse` |
-| The groups of the walk (`snakes_max`), or its changes (`pairs_max`) | The same |
+| The groups of the walk (`snakes_max`) | The changes that it has are written, and it starts again after them: `is_coarse`, as there may be a shorter answer |
+| The changes of the walk (`pairs_max`) | The last one goes up to the end of those lines: `is_coarse` |
 | The parts of the answer (`parts_max`) | The last part goes up to the end of both texts: `is_coarse` |
 | The changes of the answer (`changes_max`) | The last change has all the parts that are left: `is_coarse` |
 | The moves, their changes, or the lines that are the same (`moves_max`, `mappings_max`) | Some moves are not there: `lacks_moves` |
 
 ## Time
 
-Monaco stops by the clock, after 5 seconds in its editor. The core has no clock, so the app gives **a number of
-steps** (`steps_max`). A step is a cell of the table, a diagonal of the walk or a comparison, so the same texts always
-have the same answer. When they end, the answer is the one that Monaco has when its time ends, and `is_late` says it: what
-was being compared is one change. If it was looking for moves, some are not there, and `lacks_moves` says that; Monaco says
-nothing.
+Monaco stops by the clock, after 5 seconds in its editor. The core has no clock, so the app gives **a number of steps**
+(`steps_max`). A step is a cell of the table, a diagonal of the walk or a comparison, so the same texts always have the
+same answer. When they end, the answer is the one that Monaco has when its time ends, and `is_late` says it: what was
+being compared is one change. If the walk had started again for want of memory, what it wrote before stays. If it was
+looking for moves, some are not there, and `lacks_moves` says that; Monaco says nothing.
 
 **A good number is 500 million.** V8 does 420 to 560 million of these steps in 5 seconds, with the same loop, and the
 core does about 100 million in a second. That was measured in one computer, in December 2026.
