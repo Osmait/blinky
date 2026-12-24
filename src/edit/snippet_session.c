@@ -648,18 +648,18 @@ static bool session_fits(const bk_editor *editor, uint32_t first, uint32_t count
 }
 
 // Writes what `snippet_insert.c` prepared, with the snippets from the end of the ones there are.
-static bk_done session_write(bk_editor *editor, uint32_t count, bool is_joined, bk_edits_ran *ran) {
+// `closing` is for `session_closing_add`, after the anchors of the places are in: without room for
+// the ones of the pairs too, a closing bracket is only typed again.
+static bk_done session_write(
+    bk_editor *editor, uint32_t count, bool is_joined, bk_edits_ran *ran, uint32_t *closing) {
     bk_done done = {.result = BK_LIMIT_REACHED};
     BK_ASSERT(count > 0);
     BK_ASSERT(editor->executor.operations_count > 0);
     if (!session_fits(editor, editor->snippets.ones_count, count)) return done;
-    const uint32_t closing = session_closing_find(editor);
+    *closing = session_closing_find(editor);
     if (!is_joined) bk_document_group_close(editor->document);
     done = bk_edits_apply(editor, ran);
-    if (done.result == BK_OK || done.result == BK_NOTHING_TO_DO) {
-        session_closing_add(editor, closing);
-        done.result = BK_OK;
-    }
+    if (done.result == BK_NOTHING_TO_DO) done.result = BK_OK;
     return done;
 }
 
@@ -697,7 +697,10 @@ bk_done bk_snippet_session_start(bk_editor *editor, const bk_snippet_insert *ins
                                        : bk_snippet_from_cursors(editor, insert, false)};
     const uint32_t count = is_edits ? 1U : editor->cursors.count;
     bk_edits_ran ran = {.has_edited = false};
-    if (done.result == BK_OK) done = session_write(editor, count, insert->is_joined_to_last, &ran);
+    uint32_t closing = 0;
+    if (done.result == BK_OK) {
+        done = session_write(editor, count, insert->is_joined_to_last, &ran, &closing);
+    }
     *is_in = done.result == BK_OK;
     if (!*is_in) {
         bk_snippet_room_clear(&self->room);
@@ -708,6 +711,7 @@ bk_done bk_snippet_session_start(bk_editor *editor, const bk_snippet_insert *ins
         const uint32_t operations = is_edits ? editor->executor.commands[0].count : 1U;
         session_follow(editor, one, one, one, operations);
     }
+    session_closing_add(editor, closing);
     session_go_to_ends(editor);
     session_sort(editor);
     for (uint32_t one = 0; one < count; one += 1U) {
@@ -858,15 +862,19 @@ bk_done bk_snippet_session_merge(bk_editor *editor, const bk_snippet_insert *ins
                     session_active(self, &fits) == count;
         if (is_merged && !fits) done.result = BK_LIMIT_REACHED;
     }
-    if (done.result == BK_OK) done = session_write(editor, count, insert->is_joined_to_last, &ran);
+    uint32_t closing = 0;
+    if (done.result == BK_OK) {
+        done = session_write(editor, count, insert->is_joined_to_last, &ran, &closing);
+    }
     *is_in = done.result == BK_OK;
     if (!*is_in) {
         bk_snippet_room_back(&self->room, mark);
         return done;
     }
     session_go_to_ends(editor);
+    if (is_merged) session_merge_all(editor);
+    session_closing_add(editor, closing);
     if (is_merged) {
-        session_merge_all(editor);
         if (bk_snippet_session_has_places(self)) session_move_all(editor, SESSION_STAY, &done);
     } else {
         bk_snippet_room_back(&self->room, mark);

@@ -120,6 +120,70 @@ static void a_pair_closes_at_every_cursor(void) {
     }
 }
 
+// Selecting columns up gives the last line first.
+static void a_pair_closes_whatever_the_order_of_the_cursors(void) {
+    const uint32_t count = LINES_MAX / 2U; // Two pairs for each one have room.
+    world self;
+    world_open(&self, count, 0);
+    for (uint32_t low = 0; low < count / 2U; low += 1) {
+        const blk_selection kept = selections[low];
+        selections[low] = selections[count - 1U - low];
+        selections[count - 1U - low] = kept;
+    }
+    TEST_CHECK(blk_editor_select(self.editor, selections, count, NULL) == BLK_OK);
+    TEST_CHECK(run(&self, BLK_DO_TYPE, "(") == BLK_OK);
+    lines_are(&self, "    a()\n", count);
+    TEST_CHECK(run(&self, BLK_DO_TYPE, "(") == BLK_OK);
+    lines_are(&self, "    a(())\n", count);
+    TEST_CHECK(run(&self, BLK_DO_TYPE, ")") == BLK_OK);
+    lines_are(&self, "    a(())\n", count);
+    TEST_CHECK(run(&self, BLK_DO_TYPE, ")") == BLK_OK);
+    lines_are(&self, "    a(())\n", count);
+    TEST_CHECK(run(&self, BLK_DO_TYPE, ")") == BLK_OK);
+    lines_are(&self, "    a(()))\n", count);
+    world_close(&self);
+}
+
+static blk_result put_snippet(world *self, const char *body) {
+    const blk_snippet snippet = {.size = sizeof(snippet),
+        .text = {.text = (const uint8_t *)body, .text_bytes = strlen(body)}};
+    return blk_editor_snippet(self->editor, &snippet, NULL);
+}
+
+// The places of a snippet need anchors, and what it closes needs more. Whatever there is, it goes
+// in whole or nothing changes, also inside of another one.
+static void a_snippet_goes_in_with_any_room_for_anchors(void) {
+    const uint32_t cursors = 12;
+    uint32_t refused = 0;
+    uint32_t refused_inside = 0;
+    uint32_t whole = 0;
+    for (uint32_t anchors = 2U * cursors; anchors <= 20U * cursors; anchors += 1) {
+        world self;
+        world_open(&self, cursors, anchors);
+        const blk_result first = put_snippet(&self, "log(${1:x})");
+        TEST_CHECK(first == BLK_OK || first == BLK_LIMIT_REACHED);
+        if (first != BLK_OK) {
+            refused += 1;
+            lines_are(&self, "    a\n", cursors);
+            world_close(&self);
+            continue;
+        }
+        lines_are(&self, "    alog(x)\n", cursors);
+        const blk_result second = put_snippet(&self, "f(${1:y})");
+        TEST_CHECK(second == BLK_OK || second == BLK_LIMIT_REACHED);
+        lines_are(&self, second == BLK_OK ? "    alog(f(y))\n" : "    alog(x)\n", cursors);
+        if (second == BLK_OK) {
+            whole += 1;
+        } else {
+            refused_inside += 1;
+        }
+        world_close(&self);
+    }
+    TEST_CHECK(refused > 0);
+    TEST_CHECK(refused_inside > 0);
+    TEST_CHECK(whole > 0);
+}
+
 // Without room to remember what it closed, it does not close it. So nobody gets `())`.
 static void without_room_a_pair_does_not_close(void) {
     world self;
@@ -244,7 +308,9 @@ static void the_lines_between_the_cursors_keep_their_colours(void) {
         TEST_CHECK(blk_editor_colours_set(self.editor, colours) == BLK_OK);
         TEST_CHECK(blk_document_colours_run(colours, UINT32_MAX) == 1);
         self.cursors = cursors[index];
-        for (uint32_t at = 0; at < self.cursors; at += 1) selections[at] = selections[at * 4U];
+        for (uint32_t at = 0; at < self.cursors; at += 1) {
+            selections[at] = selections[(size_t)at * 4U];
+        }
         TEST_CHECK(blk_editor_select(self.editor, selections, self.cursors, NULL) == BLK_OK);
         TEST_CHECK(run(&self, BLK_DO_TYPE, "x") == BLK_OK);
         // The line of each cursor.
@@ -260,6 +326,8 @@ int main(void) {
     static const test_case cases[] = {
         TEST_CASE(enter_works_each_time),
         TEST_CASE(a_pair_closes_at_every_cursor),
+        TEST_CASE(a_pair_closes_whatever_the_order_of_the_cursors),
+        TEST_CASE(a_snippet_goes_in_with_any_room_for_anchors),
         TEST_CASE(without_room_a_pair_does_not_close),
         TEST_CASE(a_snippet_goes_to_every_cursor),
         TEST_CASE(the_commands_of_lines_keep_the_selections),
