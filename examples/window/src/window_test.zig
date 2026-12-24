@@ -994,6 +994,20 @@ test "one server helps with two files" {
     try std.testing.expectEqual(before, stage.model.selected()[0].cursor);
 }
 
+test "the box with a list has no help of the mouse over it" {
+    var own: Project = undefined;
+    try own.open(&.{.{ "one.txt", "one two\n" }});
+    defer own.close();
+    const stage = &own.stage;
+    try own.show("one.txt");
+    const help = &stage.model.help;
+    help.is_telling = true;
+    try help.words.appendSlice(std.heap.c_allocator, "Something");
+    try stage.press("ctrl+p");
+    try std.testing.expect(!help.is_telling);
+    try std.testing.expectEqual(0, help.words.items.len);
+}
+
 fn has_answer(own: *Project) bool {
     return own.stage.files.work.news != .nothing;
 }

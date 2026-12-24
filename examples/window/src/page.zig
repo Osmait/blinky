@@ -19,9 +19,10 @@ const Row = quick_zig.Row;
 /// Between two looks at whether somebody else wrote the file.
 pub const look_ns = 2 * std.time.ns_per_s;
 
-fn create_field(gpa: std.mem.Allocator, ui: *gpuzi.Ui, placeholder: []const u8, bytes_max: u32) !gpuzi.Entity(gpuzi.TextField) {
+fn create_field(gpa: std.mem.Allocator, ui: *gpuzi.Ui, name: []const u8, placeholder: []const u8, bytes_max: u32) !gpuzi.Entity(gpuzi.TextField) {
     var field: gpuzi.TextField = try .init(gpa, .{
         .bytes_max = bytes_max,
+        .name = name,
         .placeholder = placeholder,
         .text = look.text_style(look.ink),
         .caret_color = look.caret_color,
@@ -46,9 +47,10 @@ pub fn show(gpa: std.mem.Allocator, ui: *gpuzi.Ui, files: *Files) !gpuzi.Entity(
         .state = .{ .popup = popup },
         .data = .{ .model = model },
     });
-    const find = try create_field(gpa, ui, "Find", find_zig.bytes_max);
-    const replace = try create_field(gpa, ui, "Replace", find_zig.bytes_max);
-    const quick = try create_field(gpa, ui, "", quick_zig.bytes_max);
+    const find = try create_field(gpa, ui, "Find", "Find", find_zig.bytes_max);
+    const replace = try create_field(gpa, ui, "Replace", "Replace", find_zig.bytes_max);
+    // Without any letter gpuzi gives a box no height, and what it asks for is under it.
+    const quick = try create_field(gpa, ui, "Go to or run", " ", quick_zig.bytes_max);
     const page = try ui.create(Page, .{
         .state = .{ .code = code, .find = find, .replace = replace, .quick = quick },
         .data = .{ .files = files },
@@ -410,6 +412,8 @@ pub const Page = struct {
         var code = context.lease(page.state.code) orelse return;
         defer code.release();
         code.value.state.box = box;
+        const is_covered = if (box) |one| std.meta.eql(one, page.state.quick) else false;
+        code.value.cover(&code.context, is_covered);
     }
 
     fn open_quick(page: *Page, context: *Context, kind: quick_zig.Kind) void {

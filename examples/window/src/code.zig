@@ -76,6 +76,8 @@ pub const Code = struct {
         hover_row: ?u32 = null,
         hover_x: u32 = 0,
         hover_turn: u32 = 0,
+        /// The box with a list is over the text, and what comes from the mouse would be over it.
+        is_covered: bool = false,
     };
 
     pub fn list_key(code: *const Code) u64 {
@@ -324,6 +326,14 @@ pub const Code = struct {
         popup.context.notify();
     }
 
+    /// The box with a list comes over the text, or goes away.
+    pub fn cover(code: *Code, context: *Context, is_covered: bool) void {
+        code.state.is_covered = is_covered;
+        if (!is_covered or !code.data.model.help.is_telling) return;
+        code.data.model.help.stop_telling();
+        code.draw_help(context);
+    }
+
     fn redraw(code: *Code, context: *Context) void {
         code.state.edits +%= 1;
         code.draw_help(context);
@@ -497,7 +507,7 @@ pub const Code = struct {
 
     pub fn tick_hover(code: *Code, context: *Context, turn: u32) void {
         const model = code.data.model;
-        if (turn != code.state.hover_turn or model.help.is_open()) return;
+        if (turn != code.state.hover_turn or model.help.is_open() or code.state.is_covered) return;
         const row = code.state.hover_row orelse return;
         if (row >= model.rows_count()) return;
         const x = @as(f32, @floatFromInt(code.state.hover_x)) + model.letter / 4;
