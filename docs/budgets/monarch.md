@@ -30,6 +30,13 @@ use never change.
 | States | 4,096 stacks, 4,096 states and 2,048 names | It says that it is full, somebody makes room, and it is tried again |
 | Languages one inside of another | 8 | The line has no colours |
 
+A rule that starts with a repetition, as `\w+\s*=`, and does not match, is not tried again from the other letters of that
+repetition: it would fail too. The last four of those rules are remembered, in 52 bytes of the stack. Before, the value of
+a key in an `.ini` file took the square of its length.
+
+Here a repetition counts one step for each two letters, and not for each eight as in a search. So a line that uses its 2
+million steps gives up in less than 25 ms. The slowest line of each language is in `bench/limits.c`.
+
 A grammar that never ends in Monaco ends here at the limit of steps. Of 3,600 grammars made by chance, 200 were like that.
 
 ## What each language knows besides its colours

@@ -84,6 +84,7 @@ bk_lexer bk_lexer_create(
     }
     lexer.shop = bk_pattern_workshop_create(arena, &late_limits);
     lexer.room = bk_pattern_room_create(arena, limits->ways_max, limits->marks_words);
+    lexer.room.run_shift = BK_RUN_SHIFT_CLOSE;
     lexer.line = bk_arena_take(arena, BK_LINE_BYTES_MAX + 1U, 1);
     lexer.scratch = bk_arena_take(arena, BK_LINE_BYTES_MAX + 1U, 1);
     lexer.small = bk_arena_take(arena, BK_LINE_BYTES_MAX + 1U, 1);

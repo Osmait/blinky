@@ -165,6 +165,63 @@ static void what_is_too_much_has_no_colours(void) {
     TEST_CHECK(colour("cpp", "/* a", 4).outcome == BK_LINE_FULL);
 }
 
+#define LONG_UNITS 19000U
+
+// `before`, so many letters, and `after`.
+static bk_line_colours colour_long(
+    const char *language, const char *before, uint32_t letters, const char *after) {
+    static char text[LONG_UNITS + 64U];
+    const int written = snprintf(text, sizeof(text), "%s%*s%s", before, (int)letters, "", after);
+    TEST_CHECK(written > 0 && (uint32_t)written < sizeof(text));
+    (void)memset(&text[strlen(before)], 'a', letters);
+    return colour(language, text, (uint32_t)written);
+}
+
+// The rule of a key fails at each letter of the value.
+static void a_long_value_has_its_colours(void) {
+    const bk_lexer_limits limits = bk_lexer_limits_usual();
+    lexer_open(&limits);
+    const bk_line_colours good = colour_long("ini", "key=", LONG_UNITS, "");
+    TEST_CHECK(good.outcome == BK_LINE_GOOD);
+    TEST_CHECK(good.tokens_count == 3);
+    TEST_CHECK(good.tokens[1].start == 3);
+    TEST_CHECK(good.tokens[2].start == 4);
+}
+
+// The rule that failed in a long repetition is tried again after it.
+static void a_rule_that_failed_comes_back_after_the_repetition(void) {
+    static const char after[] = " b = 1 \"c\" d = e";
+    static blk_token kept[32];
+    const bk_lexer_limits limits = bk_lexer_limits_usual();
+    lexer_open(&limits);
+    for (uint32_t language = 0; language < languages->count; language += 1) {
+        char name[64] = "";
+        const bk_name of = bk_names_at(&languages->names, languages->languages[language].name);
+        TEST_CHECK(of.size < sizeof(name));
+        for (uint32_t at = 0; at < of.size; at += 1) name[at] = (char)of.text[at];
+        // One is remembered, and the other one takes too few steps for that.
+        const bk_line_colours few = colour_long(name, "= ", 7, after);
+        TEST_CHECK(few.tokens_count <= sizeof(kept) / sizeof(kept[0]));
+        for (uint32_t at = 0; at < few.tokens_count; at += 1) kept[at] = few.tokens[at];
+        const bk_line_colours many = colour_long(name, "= ", 107, after);
+        TEST_CHECK(many.outcome == few.outcome);
+        TEST_CHECK(many.tokens_count == few.tokens_count);
+        for (uint32_t at = 0; at < few.tokens_count; at += 1) {
+            const uint32_t moved = kept[at].start < 9 ? 0 : 100;
+            TEST_CHECK(many.tokens[at].start == kept[at].start + moved);
+            TEST_CHECK(many.tokens[at].type == kept[at].type);
+        }
+    }
+}
+
+// So the limit of steps is near the time that a line takes.
+static void a_long_repetition_counts_what_it_costs(void) {
+    const bk_lexer_limits limits = bk_lexer_limits_usual();
+    lexer_open(&limits);
+    TEST_CHECK(colour_long("python", "#", LONG_UNITS, "").outcome == BK_LINE_GOOD);
+    TEST_CHECK(limits.steps_per_line - lexer.room.steps_left >= LONG_UNITS / 2U);
+}
+
 // More than anybody writes. The state of a line has a limit.
 static void what_is_too_deep_has_no_colours(void) {
     const bk_lexer_limits limits = bk_lexer_limits_usual();
@@ -215,6 +272,9 @@ int main(int argc, char **argv) {
         TEST_CASE(every_colour_is_the_one_of_monaco),
         TEST_CASE(forgetting_changes_no_colour),
         TEST_CASE(what_is_too_much_has_no_colours),
+        TEST_CASE(a_long_value_has_its_colours),
+        TEST_CASE(a_rule_that_failed_comes_back_after_the_repetition),
+        TEST_CASE(a_long_repetition_counts_what_it_costs),
         TEST_CASE(what_is_too_deep_has_no_colours),
         TEST_CASE(tokens_that_do_not_fit_are_said),
         TEST_CASE(misuse_stops_the_program),

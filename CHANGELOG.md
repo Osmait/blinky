@@ -138,6 +138,8 @@ Versions 0.x may break the API. Each one says how to move to it.
 - After replacing the text of a large file, `blk_document_brackets_run` reads the lines that it is given, and not all of
   them at once (#125).
 - `BLK_DO_BRACKET_REMOVE` with 4,000 cursors takes less than half a second, and not almost a minute (#124).
+- A value of 19,000 letters in an `.ini` file has its colours (#58). A line that needs too much gives up four
+  times sooner (#111).
 - `blk_document_colours_info_get` says how many lines have colours, and whether some have none because of `lines_max`.
   `blinky.h` says what to make again after `blk_document_reserve`, and both examples do it (#126).
 

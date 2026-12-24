@@ -18,6 +18,9 @@ typedef struct bk_pattern_way {
     uint32_t more;
 } bk_pattern_way;
 
+#define BK_RUN_SHIFT_USUAL 3U
+#define BK_RUN_SHIFT_CLOSE 1U
+
 /// Where a pattern works. One thread at a time.
 typedef struct bk_pattern_room {
     bk_pattern_way *ways;
@@ -25,6 +28,9 @@ typedef struct bk_pattern_room {
     uint32_t ways_max;
     uint32_t marks_words;
     uint64_t steps_left; // Whoever asks sets it, for one match or for many.
+    // The letters of a repetition of one set for each step, as a power of two. The usual is 8. With
+    // 2 the steps are closer to the time, for whoever has a limit against a hostile text.
+    uint64_t run_shift;
 } bk_pattern_room;
 
 bk_pattern_room bk_pattern_room_create(bk_arena *arena, uint32_t ways_max, uint32_t marks_words);

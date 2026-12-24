@@ -34,6 +34,17 @@ typedef struct frame {
     bool is_waiting; // For the language inside.
 } frame;
 
+#define RUNS_MAX 4U
+#define RUN_STEPS_MIN 16U // Of a rule that failed, before it is worth remembering it.
+
+// A rule that starts with a long repetition and did not match, and where that repetition ended.
+// The rule cannot match from any of the other letters of it.
+typedef struct failed_run {
+    uint32_t rule;
+    uint32_t start;
+    uint32_t end; // Zero is none.
+} failed_run;
+
 // What is being done in a piece, by the rules of its own language.
 typedef struct scan {
     bk_lexer_match match;
@@ -49,6 +60,8 @@ typedef struct scan {
     uint32_t group_next;
     uint32_t groups_left;
     bool is_forced; // One more turn, also at the end.
+    failed_run runs[RUNS_MAX];
+    uint32_t runs_next; // The one that is forgotten first.
 } scan;
 
 typedef struct painter {
@@ -218,6 +231,53 @@ static scan scan_open(painter *self, const frame *piece) {
     return opened;
 }
 
+// The set of the repetition that starts a pattern, if a place that fails says that the others
+// inside of the repetition fail too. For that it has to take one letter at least, and nothing after
+// it may look at where the match started: every match sees only the text from its start on.
+static const bk_pattern_set *run_set(const bk_pattern *pattern) {
+    uint32_t first = 0;
+    BK_ASSERT(pattern->ops_count > 0);
+    if (pattern->has_references) return NULL;
+    // The start of the text is always there.
+    while (pattern->ops[first].kind == BK_OP_SAVE || pattern->ops[first].kind == BK_OP_TEXT_START) {
+        first += 1;
+    }
+    BK_ASSERT(first < pattern->ops_count);
+    const bk_pattern_op *op = &pattern->ops[first];
+    const bool is_run = op->kind == BK_OP_RUN || op->kind == BK_OP_RUN_ALL;
+    if (!is_run || op->to >> 16U == 0 || (op->to & UINT16_MAX) != BK_PATTERN_NO_LIMIT) return NULL;
+    for (uint32_t index = first; index < pattern->ops_count; index += 1) {
+        if (pattern->ops[index].is_back) return NULL;
+    }
+    return &pattern->sets[op->value];
+}
+
+// A rule did not match, after much work.
+static void scan_remember(scan *now, uint32_t rule, const bk_pattern *pattern) {
+    const bk_pattern_set *set = run_set(pattern);
+    BK_ASSERT(now->runs_next < RUNS_MAX);
+    BK_ASSERT(now->at < now->size);
+    if (set == NULL) return;
+    const uint32_t index = (uint32_t)(set - pattern->sets);
+    uint32_t end = now->at;
+    while (end < now->size && bk_pattern_set_has(pattern, index, bk_utf8_point(&now->text[end]))) {
+        end += bk_utf8_letter_bytes(&now->text[end], now->size - end);
+    }
+    now->runs[now->runs_next] = (failed_run){.rule = rule, .start = now->at, .end = end};
+    now->runs_next = (now->runs_next + 1U) % RUNS_MAX;
+}
+
+// Whether a rule already failed in the repetition where this place is.
+static bool scan_has_failed(const scan *now, uint32_t rule) {
+    BK_ASSERT(now->runs_next < RUNS_MAX);
+    BK_ASSERT(now->at <= now->size);
+    for (uint32_t index = 0; index < RUNS_MAX; index += 1) {
+        const failed_run *run = &now->runs[index];
+        if (run->rule == rule && run->start <= now->at && now->at < run->end) return true;
+    }
+    return false;
+}
+
 // The first rule that matches. `*action` is NULL if none does.
 static bool scan_find_rule(painter *self, scan *now, const bk_action **action) {
     bk_lexer *lexer = self->lexer;
@@ -236,15 +296,23 @@ static bool scan_find_rule(painter *self, scan *now, const bk_action **action) {
         const uint32_t index = state->rules_first + language->choices_lists[place];
         const bk_rule *rule = &language->rules[index];
         if (now->at > 0 && (rule->flags & BK_RULE_AT_START) != 0) continue;
+        if (scan_has_failed(now, index)) continue;
         const bk_pattern *pattern = &language->patterns[index];
-        if ((rule->flags & BK_RULE_LATE) != 0) {
+        const bool is_late = (rule->flags & BK_RULE_LATE) != 0;
+        if (is_late) {
             pattern = bk_lexer_late_rule(lexer, now->match.language, index, false, stack->name);
             if (pattern == NULL) return paint_fail(self, BK_LINE_WRONG);
         }
+        const uint64_t steps = lexer->room.steps_left;
         const bk_match_result result = bk_pattern_match(
             pattern, &lexer->room, &text, now->match.places);
         if (result == BK_MATCH_GAVE_UP) return paint_fail(self, BK_LINE_SLOW);
-        if (result == BK_MATCH_NONE) continue;
+        if (result == BK_MATCH_NONE) {
+            // The pattern of a late rule is another one in another state.
+            const bool is_long = steps - lexer->room.steps_left >= RUN_STEPS_MIN;
+            if (is_long && !is_late && !is_end) scan_remember(now, index, pattern);
+            continue;
+        }
         now->match.groups = pattern->groups;
         *action = &language->actions[rule->action];
         return true;

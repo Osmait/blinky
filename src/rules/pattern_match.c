@@ -60,6 +60,7 @@ bk_pattern_room bk_pattern_room_create(bk_arena *arena, uint32_t ways_max, uint3
         .marks = bk_arena_take(arena, (uint64_t)sizeof(uint64_t) * marks_words, alignof(uint64_t)),
         .ways_max = ways_max,
         .marks_words = marks_words,
+        .run_shift = BK_RUN_SHIFT_USUAL,
     };
 }
 
@@ -361,7 +362,7 @@ static inline bool step_run(matcher *self, const bk_pattern_op *op) {
         count += 1;
         if (count == least) least_at = at;
     }
-    self->steps += (count - count_before) / 8U;
+    self->steps += (count - count_before) >> self->room->run_shift;
     if (self->is_in_turn) {
         self->turn_at = at;
         self->turn_least_at = least_at;

@@ -605,7 +605,7 @@ else()
   add_test(NAME colour_bench COMMAND colour_bench c 1 "${PROJECT_SOURCE_DIR}/bench/colour.c")
   blinky_program(limits_bench bench/limits.c bench/report.c tests/text/app.c tests/test.c)
   target_link_libraries(limits_bench PRIVATE blinky_grammars)
-  add_test(NAME limits_bench COMMAND limits_bench 4000)
+  add_test(NAME limits_bench COMMAND limits_bench 4000 200)
   blinky_program(find_bench bench/find.c bench/report.c tests/rules/workshop.c tests/text/app.c
     tests/test.c)
   add_test(NAME find_bench COMMAND find_bench "${PROJECT_SOURCE_DIR}/bench/find.c" 1)
