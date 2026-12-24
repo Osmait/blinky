@@ -40,20 +40,30 @@ blinky_grown_library(blinky_lsp_grown ${lsp_sources})
 blinky_grown_library(blinky_vim_grown ${vim_sources})
 
 # `name` as it was compiled for its own test, over the other library.
-function(blinky_grown_test name)
+function(blinky_grown_program name)
   add_executable(grown_${name} $<TARGET_OBJECTS:${name}>)
   target_link_libraries(grown_${name} PRIVATE $<TARGET_FILE:blinky_grammars> blinky_lsp_grown
     blinky_vim_grown blinky_grown)
   add_dependencies(grown_${name} blinky_grammars)
+endfunction()
+function(blinky_grown_test name)
+  blinky_grown_program(${name})
   add_test(NAME grown_${name} COMMAND grown_${name})
   set_tests_properties(grown_${name} PROPERTIES TIMEOUT 120
     ENVIRONMENT "${sanitizer_environment}")
 endfunction()
-foreach(part IN ITEMS actions brackets code_tokens colours completion decorations diff document
+foreach(part IN ITEMS actions brackets colours completion decorations diff document
     document_colours echoes editor finding folds formatting given growing headings hinting indents
     many_cursors next_edit pattern picks reader scan server_tokens signatures smaller sticky
     suggestions text view view_brackets view_frame view_guides view_items waiting versions)
   blinky_grown_test(api_${part}_test)
+endforeach()
+# In parts, as the test that it comes from.
+blinky_grown_program(api_code_tokens_test)
+foreach(part RANGE 3)
+  add_test(NAME grown_api_code_tokens_test_${part} COMMAND grown_api_code_tokens_test)
+  set_tests_properties(grown_api_code_tokens_test_${part} PROPERTIES TIMEOUT 120
+    ENVIRONMENT "BLINKY_TEST_PART=${part}/4;${sanitizer_environment}")
 endforeach()
 foreach(part IN ITEMS answers module notebooks proposals question sync)
   blinky_grown_test(lsp_${part}_test)

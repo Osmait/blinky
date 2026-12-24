@@ -6,6 +6,7 @@
 #include "base/tree_nodes.h"
 #include "test.h"
 #include "text/app.h"
+#include "text/blocks.h"
 #include "text/document.h"
 #include "text/document_check.h"
 #include "text/edit.h"
