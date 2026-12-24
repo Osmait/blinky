@@ -745,7 +745,9 @@ static void what_a_find_does_is_told(void) {
         both_ask(&self, signatures);
         TEST_CHECK(blk_finding_do(finding, commands[index], 0) == BLK_OK);
         find_wait(finding);
-        TEST_CHECK(state_of(&self).seen == BLK_COMPLETION_HIDDEN);
+        // The cursor stays when all is replaced, and nothing matches the word that is there now.
+        const bool stays = commands[index] == BLK_FINDING_REPLACE_ALL;
+        TEST_CHECK(state_of(&self).seen == (stays ? BLK_COMPLETION_FROZEN : BLK_COMPLETION_HIDDEN));
         blk_signatures_state state = {.size = sizeof(state)};
         TEST_CHECK(blk_signatures_state_get(signatures, &state) == BLK_OK);
         TEST_CHECK(state.is_waiting == 1);
