@@ -194,10 +194,12 @@ pub const Page = struct {
     fn show_file(page: *Page, context: *Context) void {
         page.data.closing = null;
         const model = page.model_of();
-        var code = context.lease(page.state.code) orelse return;
-        defer code.release();
-        code.value.show(model, &code.context);
-        context.ask_focus_of(page.state.code, Code.key_of(page.model_of()));
+        {
+            var code = context.lease(page.state.code) orelse return;
+            defer code.release();
+            code.value.show(model, &code.context);
+        }
+        page.go_to_text(context);
         context.notify();
     }
 
@@ -225,6 +227,22 @@ pub const Page = struct {
 
     // The box with a list -------------------------------------------------------------------------
 
+    fn go_to_box(page: *Page, context: *Context, box: gpuzi.Entity(gpuzi.TextField)) void {
+        page.set_box(context, box);
+        context.ask_focus_of(box, gpuzi.TextField.key);
+    }
+
+    fn go_to_text(page: *Page, context: *Context) void {
+        page.set_box(context, null);
+        context.ask_focus_of(page.state.code, Code.key_of(page.model_of()));
+    }
+
+    fn set_box(page: *Page, context: *Context, box: ?gpuzi.Entity(gpuzi.TextField)) void {
+        var code = context.lease(page.state.code) orelse return;
+        defer code.release();
+        code.value.state.box = box;
+    }
+
     fn open_quick(page: *Page, context: *Context, kind: quick_zig.Kind) void {
         const quick = &page.data.quick;
         quick.open(page.data.files.gpa, kind);
@@ -236,7 +254,7 @@ pub const Page = struct {
             field.value.set_text(&field.context, text) catch {};
             field.context.notify();
         }
-        context.ask_focus_of(page.state.quick, gpuzi.TextField.key);
+        page.go_to_box(context, page.state.quick);
         page.fill_quick(text);
     }
 
@@ -309,7 +327,7 @@ pub const Page = struct {
         const quick = &page.data.quick;
         if (quick.is_waiting) page.data.files.work.cancel();
         quick.close();
-        context.ask_focus_of(page.state.code, Code.key_of(page.model_of()));
+        page.go_to_text(context);
     }
 
     /// Somebody went on in the text.
@@ -429,13 +447,13 @@ pub const Page = struct {
         }
         page.ask(context, false);
         const field = if (has_replace and was_open) page.state.replace else page.state.find;
-        context.ask_focus_of(field, gpuzi.TextField.key);
+        page.go_to_box(context, field);
     }
 
     pub fn close_find(page: *Page, context: *Context) void {
         page.model_of().find.close();
         page.state.has_replace = false;
-        context.ask_focus_of(page.state.code, Code.key_of(page.model_of()));
+        page.go_to_text(context);
         page.found(context);
         context.notify();
     }

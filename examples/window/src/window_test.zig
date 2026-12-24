@@ -122,6 +122,18 @@ const Stage = struct {
         try stage.app.run(stage.ui.view(), &moments);
     }
 
+    /// As when a server says something, which in a window is `wake_up`.
+    fn draw_again(stage: *Stage) !void {
+        {
+            var page = stage.ui.lease(stage.page).?;
+            defer page.release();
+            var code = page.context.lease(page.value.state.code).?;
+            defer code.release();
+            code.value.draw_help(&code.context);
+        }
+        try stage.run(&.{});
+    }
+
     /// The mouse goes there and stays for half a second.
     fn rest(stage: *Stage, at: gpuzi.testing.Point) !void {
         var moments: [60]gpuzi.testing.Moment = undefined;
@@ -909,14 +921,41 @@ test "the mouse over a name says what it is, and what is wrong with it" {
         .x = code_zig.gutter + 3.5 * model.letter,
         .y = stage.caret_top() + 11,
     };
+    const before = stage.count(.letter);
     try stage.rest(at);
     try std.testing.expect(model.help.is_telling);
+    // The words of the problem, over the text.
+    try std.testing.expect(stage.count(.letter) > before + 5);
     try std.testing.expectEqual(2, model.help.words_place);
     try std.testing.expect(model.help.problem_told().len > 0);
     // It is not the place of the cursor, and it goes away with the mouse.
     try std.testing.expectEqual(0, model.selected()[0].cursor);
     try stage.rest(.{ .x = at.x + 40 * model.letter, .y = at.y });
     try std.testing.expect(!model.help.is_telling);
+}
+
+test "the help of a name is seen, in the second file too" {
+    var own: Project = undefined;
+    try own.open(&.{ .{ "one.c", "a bad b" }, .{ "two.c", "c dog d" } });
+    defer own.close();
+    const stage = &own.stage;
+    try wait_for(&own, is_ready);
+    try own.show("two.c");
+    try wait_for(&own, is_ready);
+    const model = &stage.files.current().model;
+    stage.model = model;
+    const before = stage.count(.letter);
+    try stage.press("ctrl+k");
+    try wait_for(&own, has_words);
+    try stage.draw_again();
+    try std.testing.expectEqual(before + "Itisafruitoraword".len, stage.count(.letter));
+    // Other words go in the same box.
+    const words = &model.help.words;
+    words.shrinkRetainingCapacity("It is".len);
+    try stage.draw_again();
+    try std.testing.expectEqual(before + "Itis".len, stage.count(.letter));
+    try stage.press("escape");
+    try std.testing.expectEqual(before, stage.count(.letter));
 }
 
 test "the lines at the top follow the wheel" {
@@ -932,4 +971,26 @@ test "the lines at the top follow the wheel" {
     try std.testing.expectEqual(1, stage.model.sticky_count);
     try stage.run(&.{ .{ .pointer_entered = at }, .{ .scrolled = .{ .x = 0, .y = -30 } } });
     try std.testing.expectEqual(0, stage.model.sticky_count);
+}
+
+test "what comes to the text while a box is on its way is for the box" {
+    var stage: Stage = undefined;
+    try stage.open("a.txt", "one\ntwo\nthree\n");
+    defer stage.close();
+    for ([_][]const u8{ "2", "3" }, [_]u64{ 4, 8 }) |line, place| {
+        try stage.press("ctrl+g");
+        {
+            var page = stage.ui.lease(stage.page).?;
+            defer page.release();
+            const code = page.value.state.code;
+            const timers = page.context.timers();
+            _ = try timers.after(code.on_with(.write, gpuzi.Typed.of(line)), 1);
+            _ = try timers.after(code.on_with(.act, .enter), 2);
+        }
+        try stage.run(&.{});
+        try expect_text(stage.model, "one\ntwo\nthree\n");
+        try std.testing.expectEqual(place, stage.model.selected()[0].cursor);
+    }
+    try stage.write("x");
+    try expect_text(stage.model, "one\ntwo\nxthree\n");
 }

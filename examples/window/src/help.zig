@@ -549,6 +549,45 @@ pub const Help = struct {
         _ = model.run(c.BLK_DO_MOVE_TO, .{ .place = place });
     }
 
+    /// Markdown as plain lines, in its own place: without what starts a title, the lines around code,
+    /// the rules, and the marks around a name. Gives how long it is.
+    fn without_marks(words: []u8) usize {
+        var size: usize = 0;
+        var is_code = false;
+        var at: usize = 0;
+        while (at < words.len) {
+            const end = std.mem.findScalarPos(u8, words, at, '\n') orelse words.len;
+            var line = words[at..end];
+            at = end + 1;
+            if (std.mem.startsWith(u8, line, "```")) {
+                is_code = !is_code;
+                continue;
+            }
+            if (!is_code) {
+                if (std.mem.eql(u8, line, "---")) continue;
+                const title = std.mem.findNone(u8, line, "#") orelse line.len;
+                if (title > 0) line = line[@min(title + 1, line.len)..];
+            }
+            for (line) |letter| {
+                if (!is_code and letter == '`') continue;
+                words[size] = letter;
+                size += 1;
+            }
+            // What is read is always ahead of what is written.
+            if (at <= words.len) {
+                words[size] = '\n';
+                size += 1;
+            }
+        }
+        return size;
+    }
+
+    test without_marks {
+        var words = "### function `f`\n\n---\nIt is `#1`\n```c\n#define `\n```".*;
+        const size = without_marks(&words);
+        try std.testing.expectEqualStrings("function f\n\nIt is #1\n#define `\n", words[0..size]);
+    }
+
     fn read_words(help: *Help, value: u32) !void {
         var from = std.mem.zeroes(c.blk_lsp_answer);
         from.lsp = help.server.?.link.lsp;
@@ -557,6 +596,7 @@ pub const Help = struct {
         var size: u32 = 0;
         var is_markdown: u32 = 0;
         _ = c.blk_lsp_words_get(&from, room.ptr, @intCast(room.len), &size, &is_markdown);
-        help.words.shrinkRetainingCapacity(@min(size, room.len));
+        const words = room[0..@min(size, room.len)];
+        help.words.shrinkRetainingCapacity(if (is_markdown == 1) without_marks(words) else words.len);
     }
 };

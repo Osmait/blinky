@@ -32,6 +32,8 @@ const quick_ns = 10 * std.time.ns_per_ms;
 const arguments_ns = 120 * std.time.ns_per_ms;
 /// The mouse over a name, before saying what it is.
 const hover_ns = 300 * std.time.ns_per_ms;
+/// For a frame to be on the screen.
+const settle_ns = 40 * std.time.ns_per_ms;
 
 pub const Code = struct {
     const Context = gpuzi.Context(Code);
@@ -59,6 +61,9 @@ pub const Code = struct {
         on_escape: ?gpuzi.Handler = null,
         /// A button of the mouse went down over the text.
         on_press: ?gpuzi.Handler = null,
+        /// The box that somebody opened to write in it. It has the focus only when it is on the
+        /// screen, and what is typed before that comes here.
+        box: ?gpuzi.Entity(gpuzi.TextField) = null,
         /// The last one that a timer was asked for.
         arguments_turn: u32 = 0,
         /// The row under the mouse, and the last name that it came over or left.
@@ -212,9 +217,17 @@ pub const Code = struct {
         code.do(context, c.BLK_DO_MOVE_TO, .{ .place = place });
     }
 
+    /// The box over the text is a view of its own, so it is told too.
+    pub fn draw_help(code: *Code, context: *Context) void {
+        context.notify();
+        var popup = context.lease(code.state.popup) orelse return;
+        defer popup.release();
+        popup.context.notify();
+    }
+
     fn redraw(code: *Code, context: *Context) void {
         code.state.edits +%= 1;
-        context.notify();
+        code.draw_help(context);
         if (code.state.on_change) |handler| context.tell(handler);
     }
 
@@ -238,6 +251,7 @@ pub const Code = struct {
     }
 
     pub fn act(code: *Code, context: *Context, action: Action) void {
+        if (code.state.box) |box| return give_action(context, box, action);
         if (code.is_for_proposals(context, action)) return;
         if (action_zig.command_of(action)) |command| {
             var how = command[1];
@@ -297,7 +311,27 @@ pub const Code = struct {
         code.changed(context);
     }
 
+    fn give_action(context: *Context, box: gpuzi.Entity(gpuzi.TextField), action: Action) void {
+        const same: gpuzi.TextAction = switch (action) {
+            .enter => .submit,
+            .delete_left => .delete_left,
+            .left => .left,
+            .right => .right,
+            .paste => .paste,
+            .select_all => .select_all,
+            else => return,
+        };
+        var field = context.lease(box) orelse return;
+        defer field.release();
+        field.value.act(&field.context, same);
+    }
+
     pub fn write(code: *Code, context: *Context, typed: gpuzi.Typed) void {
+        if (code.state.box) |box| {
+            var field = context.lease(box) orelse return;
+            defer field.release();
+            return field.value.write(&field.context, typed);
+        }
         var room: [gpuzi.Typed.size_max]u8 = undefined;
         code.do(context, c.BLK_DO_TYPE, .{ .flags = c.BLK_HOW_KEYBOARD, .text = typed.slice(&room) });
     }
@@ -310,6 +344,7 @@ pub const Code = struct {
         const y = scroll[1] + dragged.fraction_y() * size[1];
         const hit = code.data.model.hit(x - gutter, y);
         const is_drag = dragged.what == .drag;
+        code.state.box = null;
         if (!is_drag) if (code.state.on_press) |handler| context.tell(handler);
         if (!is_drag) {
             if (x >= arrow_left and x < gutter and code.data.model.press_fold(hit.line)) {
@@ -335,7 +370,12 @@ pub const Code = struct {
         if (!hovered.is_over) return;
         code.state.hover_row = hovered.tag;
         context.notify();
+        _ = context.timers().after(context.on(.look_again), settle_ns) catch {};
     }
+
+    /// The names of the row are on the screen now. gpuzi only looks at what is under the mouse when
+    /// something happens, and this is something.
+    pub fn look_again(_: *Code, _: *Context) void {}
 
     /// The tag is where the name starts, in pixels.
     pub fn over_word(code: *Code, context: *Context, hovered: gpuzi.Hovered) void {
@@ -343,7 +383,7 @@ pub const Code = struct {
         const help = &code.data.model.help;
         if (help.is_by_mouse) {
             help.stop_telling();
-            context.notify();
+            code.draw_help(context);
         }
         if (!hovered.is_over) return;
         code.state.hover_x = hovered.tag;
@@ -360,7 +400,7 @@ pub const Code = struct {
         const hit = model.hit(x, @as(f64, @floatFromInt(row)) * row_height + row_height / 2);
         _ = model.help.ask_words(hit.place);
         model.help.is_by_mouse = true;
-        context.notify();
+        code.draw_help(context);
     }
 
     fn count_press(code: *Code, context: *Context, place: u64) void {

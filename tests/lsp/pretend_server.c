@@ -108,7 +108,7 @@ static void rename_say(void) {
 }
 
 static void references_say(void) {
-    char places[TEXT_MAX / 2U];
+    char places[TEXT_MAX];
     (void)snprintf(places, sizeof(places),
         "[{'uri':'%s','range':{'start':{'line':1,'character':2},'end':{'line':1,'character':3}}},"
         "{'uri':'%s','range':{'start':{'line':0,'character':0},'end':{'line':0,'character':1}}}]",
@@ -118,7 +118,7 @@ static void references_say(void) {
 
 // A command makes the server edit the file by itself, before it answers.
 static void command_do(void) {
-    char where[1024];
+    char where[512];
     char edit[TEXT_MAX / 2U];
     value_read("\"arguments\":[\"", "\"", where, sizeof(where));
     (void)snprintf(edit, sizeof(edit),
