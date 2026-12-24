@@ -3,9 +3,9 @@
 #include "blinky.h"
 
 #include "api/convert.h"
+#include "base/app_memory.h"
 #include "base/arena.h"
 #include "base/assert.h"
-#include "base/memory.h"
 #include "base/result.h"
 #include "features/diff.h"
 #include "features/diff_lines.h"
@@ -58,7 +58,6 @@ static bool diff_options_are_good(const blk_diff_options *options) {
     BK_ASSERT(options != NULL);
     BK_ASSERT(BK_DIFF_LINES_MAX > 0);
     if (options->size != sizeof(*options)) return false;
-    if (options->allocator.allocate == NULL || options->allocator.release == NULL) return false;
     if (options->lines_max == 0 || options->lines_max > BK_DIFF_LINES_MAX) return false;
     return options->text_bytes_max < UINT32_MAX;
 }
@@ -71,29 +70,22 @@ blk_result blk_diff_create(const blk_diff_options *options, blk_diff **diff) {
         options->lines_max, (uint32_t)options->text_bytes_max);
     bk_arena arena = bk_arena_measure();
     (void)diff_layout(&arena, &limits);
-    const uint64_t size_bytes = arena.used_bytes;
-    if (size_bytes > SIZE_MAX) return BLK_OUT_OF_MEMORY;
-    void *memory = options->allocator.allocate(
-        options->allocator.context, size_bytes, BK_ARENA_ALIGNMENT_BYTES_MAX);
-    if (memory == NULL) return BLK_OUT_OF_MEMORY;
-    arena = bk_arena_open(memory, size_bytes);
+    const bk_result taken = bk_app_memory_take(&options->allocator, &arena);
+    if (taken != BK_OK) return bk_api_result(taken);
     api_diff *self = diff_layout(&arena, &limits);
     bk_arena_seal(&arena);
-    BK_ASSERT((void *)self == memory);
+    BK_ASSERT(arena.used_bytes == arena.size_bytes);
+    BK_ASSERT((void *)self == (void *)arena.memory);
     self->allocator = options->allocator;
-    self->size_bytes = size_bytes;
+    self->size_bytes = arena.size_bytes;
     *diff = (blk_diff *)self;
     return BLK_OK;
 }
 
 void blk_diff_destroy(blk_diff *diff) {
     api_diff *self = diff_of(diff);
-    const blk_allocator allocator = self->allocator;
-    const uint64_t size_bytes = self->size_bytes;
-    BK_ASSERT(allocator.release != NULL);
-    BK_ASSERT(size_bytes >= sizeof(*self));
-    bk_memory_allow(self, size_bytes);
-    allocator.release(allocator.context, self, size_bytes, BK_ARENA_ALIGNMENT_BYTES_MAX);
+    BK_ASSERT(self->size_bytes >= sizeof(*self));
+    bk_app_memory_release(&self->allocator, self, self->size_bytes);
 }
 
 blk_result blk_diff_open(blk_diff *diff, const blk_diff_question *question) {

@@ -3,9 +3,10 @@
 #include "blinky.h"
 
 #include "api/convert.h"
+#include "base/app_memory.h"
 #include "base/arena.h"
 #include "base/assert.h"
-#include "base/memory.h"
+#include "base/result.h"
 #include "base/units.h"
 #include "features/headings.h"
 #include "rules/grammar.h"
@@ -50,7 +51,6 @@ static bool headings_options_are_good(const blk_headings_options *options) {
     BK_ASSERT(options != NULL);
     BK_ASSERT(HEADINGS_ALL > 0);
     if (options->size != sizeof(*options)) return false;
-    if (options->allocator.allocate == NULL || options->allocator.release == NULL) return false;
     if (options->flags == 0 || options->flags > HEADINGS_ALL) return false;
     return options->pattern.text != NULL || options->pattern.text_bytes == 0;
 }
@@ -93,17 +93,14 @@ blk_result blk_headings_create(const blk_headings_options *options, blk_headings
     if (options->pattern.text_bytes > HEADING_PATTERN_BYTES_MAX) return BLK_LIMIT_REACHED;
     bk_arena arena = bk_arena_measure();
     (void)headings_layout(&arena);
-    const uint64_t size_bytes = arena.used_bytes;
-    if (size_bytes > SIZE_MAX) return BLK_OUT_OF_MEMORY;
-    void *memory = options->allocator.allocate(
-        options->allocator.context, size_bytes, BK_ARENA_ALIGNMENT_BYTES_MAX);
-    if (memory == NULL) return BLK_OUT_OF_MEMORY;
-    arena = bk_arena_open(memory, size_bytes);
+    const bk_result taken = bk_app_memory_take(&options->allocator, &arena);
+    if (taken != BK_OK) return bk_api_result(taken);
     api_headings *self = headings_layout(&arena);
     bk_arena_seal(&arena);
-    BK_ASSERT((void *)self == memory);
+    BK_ASSERT(arena.used_bytes == arena.size_bytes);
+    BK_ASSERT((void *)self == (void *)arena.memory);
     self->allocator = options->allocator;
-    self->size_bytes = size_bytes;
+    self->size_bytes = arena.size_bytes;
     self->flags = options->flags;
     if ((options->flags & BLK_HEADINGS_MARKS) != 0) {
         const bk_pattern_error error = headings_compile(self, options->pattern);
@@ -119,11 +116,8 @@ blk_result blk_headings_create(const blk_headings_options *options, blk_headings
 
 void blk_headings_destroy(blk_headings *headings) {
     api_headings *self = headings_of(headings);
-    const blk_allocator allocator = self->allocator;
-    const uint64_t size_bytes = self->size_bytes;
-    BK_ASSERT(allocator.release != NULL);
-    bk_memory_allow(self, size_bytes);
-    allocator.release(allocator.context, self, size_bytes, BK_ARENA_ALIGNMENT_BYTES_MAX);
+    BK_ASSERT(self->size_bytes > sizeof(*self));
+    bk_app_memory_release(&self->allocator, self, self->size_bytes);
 }
 
 blk_result blk_headings_open(blk_headings *headings, const blk_text *text,

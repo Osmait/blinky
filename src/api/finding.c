@@ -5,9 +5,9 @@
 
 #include "api/convert.h"
 #include "api/objects.h"
+#include "base/app_memory.h"
 #include "base/arena.h"
 #include "base/assert.h"
-#include "base/memory.h"
 #include "base/result.h"
 #include "edit/editor.h"
 #include "edit/reveals.h"
@@ -91,7 +91,6 @@ static bool finding_options_are_good(const blk_finding_options *options) {
     const blk_finding_looks *looks = &options->looks;
     BK_ASSERT(looks != NULL);
     if (options->size != sizeof(*options)) return false;
-    if (options->allocator.allocate == NULL || options->allocator.release == NULL) return false;
     if (options->text_bytes_max > TEXT_MAX || options->scopes_max > BK_MARKS_MAX) return false;
     if (options->matches_max > BK_MARKS_MAX || options->shown_max > BK_MARKS_MAX) return false;
     if (options->selections_max >= UINT32_MAX / 4U) return false;
@@ -150,18 +149,14 @@ blk_result blk_finding_create(const blk_finding_options *options, blk_finding **
     const bk_finding_options inside = finding_inside(options);
     bk_arena arena = bk_arena_measure();
     (void)finding_layout(&arena, &inside);
-    const uint64_t size_bytes = arena.used_bytes;
-    if (size_bytes > SIZE_MAX) return BLK_OUT_OF_MEMORY;
-    void *memory = options->allocator.allocate(
-        options->allocator.context, size_bytes, BK_ARENA_ALIGNMENT_BYTES_MAX);
-    if (memory == NULL) return BLK_OUT_OF_MEMORY;
-    arena = bk_arena_open(memory, size_bytes);
+    const bk_result taken = bk_app_memory_take(&options->allocator, &arena);
+    if (taken != BK_OK) return bk_api_result(taken);
     api_finding *self = finding_layout(&arena, &inside);
     bk_arena_seal(&arena);
-    BK_ASSERT((void *)self == memory);
+    BK_ASSERT((void *)self == (void *)arena.memory);
     self->looks = options->looks;
     self->allocator = options->allocator;
-    self->size_bytes = size_bytes;
+    self->size_bytes = arena.size_bytes;
     *finding = (blk_finding *)self;
     return BLK_OK;
 }
@@ -169,12 +164,9 @@ blk_result blk_finding_create(const blk_finding_options *options, blk_finding **
 void blk_finding_destroy(blk_finding *finding) {
     api_finding *self = finding_of(finding);
     blk_finding_close(finding);
-    const blk_allocator allocator = self->allocator;
-    const uint64_t size_bytes = self->size_bytes;
-    BK_ASSERT(size_bytes >= sizeof(*self));
+    BK_ASSERT(self->size_bytes >= sizeof(*self));
     BK_ASSERT(self->owner == NULL);
-    bk_memory_allow(self, size_bytes);
-    allocator.release(allocator.context, self, size_bytes, BK_ARENA_ALIGNMENT_BYTES_MAX);
+    bk_app_memory_release(&self->allocator, self, self->size_bytes);
 }
 
 blk_result blk_finding_open(blk_finding *finding, blk_editor *editor) {

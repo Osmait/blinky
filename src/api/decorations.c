@@ -5,9 +5,9 @@
 
 #include "api/convert.h"
 #include "api/objects.h"
+#include "base/app_memory.h"
 #include "base/arena.h"
 #include "base/assert.h"
-#include "base/memory.h"
 #include "base/result.h"
 #include "text/marks.h"
 #include "view/decorations.h"
@@ -70,25 +70,20 @@ blk_result blk_decorations_create(const blk_allocator *allocator, blk_document *
     BK_ASSERT(allocator != NULL);
     BK_ASSERT(decorations != NULL);
     if (document == NULL || count_max == 0 || count_max > BK_MARKS_MAX) return BLK_INVALID;
-    if (allocator->allocate == NULL || allocator->release == NULL) return BLK_INVALID;
     bk_arena arena = bk_arena_measure();
     (void)decorations_layout(&arena, count_max);
-    const uint64_t size_bytes = arena.used_bytes;
-    if (size_bytes > SIZE_MAX) return BLK_OUT_OF_MEMORY;
-    void *memory = allocator->allocate(
-        allocator->context, size_bytes, BK_ARENA_ALIGNMENT_BYTES_MAX);
-    if (memory == NULL) return BLK_OUT_OF_MEMORY;
-    arena = bk_arena_open(memory, size_bytes);
+    const bk_result taken = bk_app_memory_take(allocator, &arena);
+    if (taken != BK_OK) return bk_api_result(taken);
     api_decorations *self = decorations_layout(&arena, count_max);
     bk_arena_seal(&arena);
-    BK_ASSERT((void *)self == memory);
+    BK_ASSERT(arena.used_bytes == arena.size_bytes);
+    BK_ASSERT((void *)self == (void *)arena.memory);
     self->allocator = *allocator;
-    self->size_bytes = size_bytes;
+    self->size_bytes = arena.size_bytes;
     self->document = bk_api_document(document);
     const bk_result result = bk_decorations_attach(&self->inside, self->document);
     if (result != BK_OK) {
-        bk_memory_allow(memory, size_bytes);
-        allocator->release(allocator->context, memory, size_bytes, BK_ARENA_ALIGNMENT_BYTES_MAX);
+        bk_app_memory_release(allocator, self, arena.size_bytes);
         return bk_api_result(result);
     }
     *decorations = (blk_decorations *)self;
@@ -97,13 +92,9 @@ blk_result blk_decorations_create(const blk_allocator *allocator, blk_document *
 
 void blk_decorations_destroy(blk_decorations *decorations) {
     api_decorations *self = decorations_of(decorations);
-    const blk_allocator allocator = self->allocator;
-    const uint64_t size_bytes = self->size_bytes;
-    BK_ASSERT(size_bytes >= sizeof(*self));
-    BK_ASSERT(allocator.release != NULL);
+    BK_ASSERT(self->size_bytes >= sizeof(*self));
     bk_decorations_detach(&self->inside, self->document);
-    bk_memory_allow(self, size_bytes);
-    allocator.release(allocator.context, self, size_bytes, BK_ARENA_ALIGNMENT_BYTES_MAX);
+    bk_app_memory_release(&self->allocator, self, self->size_bytes);
 }
 
 static bool decoration_is_good(const api_decorations *self, const blk_decoration_options *options) {

@@ -33,12 +33,6 @@ blk_result bk_api_result(bk_result result) {
     return (blk_result)result;
 }
 
-bool bk_api_allocator_is_good(const blk_allocator *allocator) {
-    BK_ASSERT(allocator != NULL);
-    BK_ASSERT((uintptr_t)allocator % alignof(blk_allocator) == 0);
-    return allocator->allocate != NULL && allocator->release != NULL;
-}
-
 bk_document *bk_api_document(blk_document *document) {
     BK_ASSERT(document != NULL);
     bk_document *same = (bk_document *)document;

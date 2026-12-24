@@ -8,6 +8,7 @@
 
 #include "api/convert.h"
 #include "api/objects.h"
+#include "base/app_memory.h"
 #include "base/arena.h"
 #include "base/assert.h"
 #include "base/divide.h"
@@ -392,7 +393,6 @@ static bool view_options_are_good(const blk_view_options *options) {
     BK_ASSERT(VIEW_LIMIT_MAX <= BK_SPANS_MAX);
     if (options->size != sizeof(*options) || options->editor == NULL) return false;
     if (options->reserved != 0) return false;
-    if (options->allocator.allocate == NULL || options->allocator.release == NULL) return false;
     const uint32_t row_bytes_max = view_limit_or(options->row_bytes_max, ROW_BYTES_USUAL);
     if (!view_settings_are_good(&options->settings, row_bytes_max)) return false;
     const bk_editor *editor = bk_api_editor(options->editor);
@@ -474,25 +474,19 @@ blk_result blk_view_create(const blk_view_options *options, blk_view **view) {
     if (result != BK_OK) return bk_api_result(result);
     bk_arena arena = bk_arena_measure();
     (void)view_layout(&arena, &limits);
-    const uint64_t size_bytes = arena.used_bytes;
-    if (size_bytes > SIZE_MAX) return BLK_OUT_OF_MEMORY;
-    const blk_allocator *allocator = &options->allocator;
-    void *memory = allocator->allocate(
-        allocator->context, size_bytes, BK_ARENA_ALIGNMENT_BYTES_MAX);
-    if (memory == NULL) return BLK_OUT_OF_MEMORY;
-    arena = bk_arena_open(memory, size_bytes);
+    const bk_result taken = bk_app_memory_take(&options->allocator, &arena);
+    if (taken != BK_OK) return bk_api_result(taken);
     api_view *self = view_layout(&arena, &limits);
     bk_arena_seal(&arena);
-    BK_ASSERT((void *)self == memory);
-    self->allocator = *allocator;
-    self->size_bytes = size_bytes;
+    BK_ASSERT((void *)self == (void *)arena.memory);
+    self->allocator = options->allocator;
+    self->size_bytes = arena.size_bytes;
     self->owner = options->editor;
     self->editor = editor;
     rules_fill(self, &options->settings, &rules);
     result = view_attach(self, &options->settings, &rules);
     if (result != BK_OK) {
-        bk_memory_allow(memory, size_bytes);
-        allocator->release(allocator->context, memory, size_bytes, BK_ARENA_ALIGNMENT_BYTES_MAX);
+        bk_app_memory_release(&options->allocator, self, arena.size_bytes);
         return bk_api_result(result);
     }
     settings_take(self, &options->settings);
@@ -512,9 +506,7 @@ blk_result blk_view_create(const blk_view_options *options, blk_view **view) {
 
 void blk_view_destroy(blk_view *view) {
     api_view *self = bk_api_view(view);
-    const blk_allocator allocator = self->allocator;
-    const uint64_t size_bytes = self->size_bytes;
-    BK_ASSERT(size_bytes >= sizeof(*self));
+    BK_ASSERT(self->size_bytes >= sizeof(*self));
     bk_editor_rows_set(self->editor, NULL);
     blk_folds *folds = bk_api_editor_folds(self->owner);
     if (folds != NULL) {
@@ -526,8 +518,7 @@ void blk_view_destroy(blk_view *view) {
     bk_scroll_detach(&self->scroll);
     bk_projection_detach(&self->projection);
     BK_ASSERT(self->projection.document == NULL);
-    bk_memory_allow(self, size_bytes);
-    allocator.release(allocator.context, self, size_bytes, BK_ARENA_ALIGNMENT_BYTES_MAX);
+    bk_app_memory_release(&self->allocator, self, self->size_bytes);
 }
 
 void blk_view_finding_set(blk_view *view, blk_finding *finding) {

@@ -2,9 +2,9 @@
 #include "blinky.h"
 
 #include "api/convert.h"
+#include "base/app_memory.h"
 #include "base/arena.h"
 #include "base/assert.h"
-#include "base/memory.h"
 #include "base/result.h"
 #include "base/utf8.h"
 #include "rules/grammar.h"
@@ -43,7 +43,7 @@ blk_result blk_languages_create(const blk_allocator *allocator, const blk_gramma
     uint32_t grammars_count, blk_languages **languages) {
     BK_ASSERT(allocator != NULL);
     BK_ASSERT(languages != NULL);
-    if (grammars == NULL || !bk_api_allocator_is_good(allocator)) return BLK_INVALID;
+    if (grammars == NULL) return BLK_INVALID;
     for (uint32_t index = 0; index < grammars_count; index += 1) {
         if (grammars[index] == NULL) return BLK_INVALID;
     }
@@ -110,19 +110,16 @@ blk_result blk_lexer_create(
     const blk_allocator *allocator, const blk_languages *languages, blk_lexer **lexer) {
     BK_ASSERT(allocator != NULL);
     BK_ASSERT(lexer != NULL);
-    if (!bk_api_allocator_is_good(allocator)) return BLK_INVALID;
     const bk_languages *inside = api_languages(languages);
     bk_arena arena = bk_arena_measure();
     (void)api_lexer_layout(&arena, inside);
-    const uint64_t size = arena.used_bytes;
-    void *memory = allocator->allocate(allocator->context, size, BK_ARENA_ALIGNMENT_BYTES_MAX);
-    if (memory == NULL) return BLK_OUT_OF_MEMORY;
-    arena = bk_arena_open(memory, size);
+    const bk_result taken = bk_app_memory_take(allocator, &arena);
+    if (taken != BK_OK) return bk_api_result(taken);
     api_lexer *made = api_lexer_layout(&arena, inside);
-    BK_ASSERT((void *)made == memory);
+    BK_ASSERT((void *)made == (void *)arena.memory);
     bk_arena_seal(&arena);
     made->allocator = *allocator;
-    made->memory_bytes = size;
+    made->memory_bytes = arena.size_bytes;
     bk_lexer_clear(&made->lexer);
     *lexer = (blk_lexer *)made;
     return BLK_OK;
@@ -132,10 +129,7 @@ void blk_lexer_destroy(blk_lexer *lexer) {
     BK_ASSERT(lexer != NULL);
     const api_lexer *made = (const api_lexer *)lexer;
     BK_ASSERT(made->memory_bytes > 0);
-    const blk_allocator allocator = made->allocator;
-    const uint64_t size = made->memory_bytes;
-    bk_memory_allow(lexer, size);
-    allocator.release(allocator.context, lexer, size, BK_ARENA_ALIGNMENT_BYTES_MAX);
+    bk_app_memory_release(&made->allocator, lexer, made->memory_bytes);
 }
 
 void blk_lexer_clear(blk_lexer *lexer) {

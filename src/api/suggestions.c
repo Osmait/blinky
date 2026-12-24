@@ -5,6 +5,7 @@
 
 #include "api/convert.h"
 #include "api/objects.h"
+#include "base/app_memory.h"
 #include "base/arena.h"
 #include "base/assert.h"
 #include "base/memory.h"
@@ -149,7 +150,6 @@ static uint32_t suggestions_or(uint32_t value, uint32_t usual) {
 static bool suggestions_options_are_good(const blk_suggestions_options *options) {
     BK_ASSERT(options != NULL);
     if (options->size != sizeof(*options) || options->reserved != 0) return false;
-    if (options->allocator.allocate == NULL || options->allocator.release == NULL) return false;
     if (options->mode > BLK_SUGGESTIONS_SUBWORD_SMART) return false;
     BK_ASSERT(options->size > 0);
     return options->editor != NULL;
@@ -175,25 +175,19 @@ blk_result blk_suggestions_create(
     if (sizes.proposal_bytes > SUGGESTIONS_TEXT_MAX) return BLK_LIMIT_REACHED;
     bk_arena arena = bk_arena_measure();
     (void)suggestions_layout(&arena, &sizes);
-    const uint64_t size_bytes = arena.used_bytes;
-    if (size_bytes > SIZE_MAX) return BLK_OUT_OF_MEMORY;
-    const blk_allocator *allocator = &options->allocator;
-    void *memory = allocator->allocate(
-        allocator->context, size_bytes, BK_ARENA_ALIGNMENT_BYTES_MAX);
-    if (memory == NULL) return BLK_OUT_OF_MEMORY;
-    arena = bk_arena_open(memory, size_bytes);
+    const bk_result taken = bk_app_memory_take(&options->allocator, &arena);
+    if (taken != BK_OK) return bk_api_result(taken);
     api_suggestions *self = suggestions_layout(&arena, &sizes);
     bk_arena_seal(&arena);
-    self->allocator = *allocator;
-    self->size_bytes = size_bytes;
+    self->allocator = options->allocator;
+    self->size_bytes = arena.size_bytes;
     self->editor = options->editor;
     self->mode = (bk_ghost_mode)options->mode;
     const bk_follower follower = {
         .context = self, .leave = suggestions_leave, .follow = suggestions_follow};
     const bk_result added = bk_followers_add(editor->document, &follower);
     if (added != BK_OK) {
-        bk_memory_allow(self, size_bytes);
-        allocator->release(allocator->context, self, size_bytes, BK_ARENA_ALIGNMENT_BYTES_MAX);
+        bk_app_memory_release(&options->allocator, self, arena.size_bytes);
         return bk_api_result(added);
     }
     *suggestions = (blk_suggestions *)self;
@@ -202,13 +196,9 @@ blk_result blk_suggestions_create(
 
 void blk_suggestions_destroy(blk_suggestions *suggestions) {
     api_suggestions *self = suggestions_of(suggestions);
-    const blk_allocator allocator = self->allocator;
-    const uint64_t size_bytes = self->size_bytes;
-    BK_ASSERT(size_bytes >= sizeof(*self));
-    BK_ASSERT(allocator.release != NULL);
+    BK_ASSERT(self->size_bytes >= sizeof(*self));
     bk_followers_remove(bk_api_editor(self->editor)->document, self);
-    bk_memory_allow(self, size_bytes);
-    allocator.release(allocator.context, self, size_bytes, BK_ARENA_ALIGNMENT_BYTES_MAX);
+    bk_app_memory_release(&self->allocator, self, self->size_bytes);
 }
 
 // The text as it is now, and the first cursor. What needs another one looks for it.

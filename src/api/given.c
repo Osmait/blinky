@@ -5,9 +5,9 @@
 
 #include "api/convert.h"
 #include "api/objects.h"
+#include "base/app_memory.h"
 #include "base/arena.h"
 #include "base/assert.h"
-#include "base/memory.h"
 #include "base/result.h"
 #include "language/given_tokens.h"
 
@@ -61,25 +61,19 @@ blk_result blk_given_create(const blk_allocator *allocator, blk_document *docume
     BK_ASSERT(given != NULL);
     if (document == NULL || count_max == 0 || count_max > BK_GIVEN_MAX) return BLK_INVALID;
     if (flags > BLK_GIVEN_KEEPS_LINES) return BLK_INVALID;
-    if (allocator->allocate == NULL || allocator->release == NULL) return BLK_INVALID;
     const bool keeps_lines = flags == BLK_GIVEN_KEEPS_LINES;
     bk_arena arena = bk_arena_measure();
     (void)given_layout(&arena, count_max, keeps_lines);
-    const uint64_t size_bytes = arena.used_bytes;
-    if (size_bytes > SIZE_MAX) return BLK_OUT_OF_MEMORY;
-    void *memory = allocator->allocate(
-        allocator->context, size_bytes, BK_ARENA_ALIGNMENT_BYTES_MAX);
-    if (memory == NULL) return BLK_OUT_OF_MEMORY;
-    arena = bk_arena_open(memory, size_bytes);
+    const bk_result taken = bk_app_memory_take(allocator, &arena);
+    if (taken != BK_OK) return bk_api_result(taken);
     api_given *self = given_layout(&arena, count_max, keeps_lines);
     bk_arena_seal(&arena);
-    BK_ASSERT((void *)self == memory);
+    BK_ASSERT((void *)self == (void *)arena.memory);
     self->allocator = *allocator;
-    self->size_bytes = size_bytes;
+    self->size_bytes = arena.size_bytes;
     const bk_result result = bk_given_attach(&self->inside, bk_api_document(document));
     if (result != BK_OK) {
-        bk_memory_allow(memory, size_bytes);
-        allocator->release(allocator->context, memory, size_bytes, BK_ARENA_ALIGNMENT_BYTES_MAX);
+        bk_app_memory_release(allocator, self, arena.size_bytes);
         return bk_api_result(result);
     }
     *given = (blk_given *)self;
@@ -88,13 +82,9 @@ blk_result blk_given_create(const blk_allocator *allocator, blk_document *docume
 
 void blk_given_destroy(blk_given *given) {
     api_given *self = given_of(given);
-    const blk_allocator allocator = self->allocator;
-    const uint64_t size_bytes = self->size_bytes;
-    BK_ASSERT(size_bytes >= sizeof(*self));
-    BK_ASSERT(allocator.release != NULL);
+    BK_ASSERT(self->size_bytes >= sizeof(*self));
     bk_given_detach(&self->inside);
-    bk_memory_allow(self, size_bytes);
-    allocator.release(allocator.context, self, size_bytes, BK_ARENA_ALIGNMENT_BYTES_MAX);
+    bk_app_memory_release(&self->allocator, self, self->size_bytes);
 }
 
 static bool given_is_good(const blk_given_answer *answer) {

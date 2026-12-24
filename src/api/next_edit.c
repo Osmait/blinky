@@ -5,9 +5,9 @@
 
 #include "api/convert.h"
 #include "api/objects.h"
+#include "base/app_memory.h"
 #include "base/arena.h"
 #include "base/assert.h"
-#include "base/memory.h"
 #include "base/result.h"
 #include "base/units.h"
 #include "edit/cursor.h"
@@ -106,16 +106,13 @@ static uint32_t next_edit_or(uint32_t value, uint32_t usual) {
 }
 
 static void next_edit_release(api_next_edit *self) {
-    const blk_allocator allocator = self->allocator;
-    const uint64_t size_bytes = self->size_bytes;
-    BK_ASSERT(size_bytes >= sizeof(*self));
+    BK_ASSERT(self->size_bytes >= sizeof(*self));
     for (uint32_t side = 0; side < SIDES; side += 1) {
         if (self->sides[side] == NULL) continue;
         const bk_result destroyed = bk_document_destroy(self->sides[side]);
         BK_ASSERT(destroyed == BK_OK);
     }
-    bk_memory_allow(self, size_bytes);
-    allocator.release(allocator.context, self, size_bytes, BK_ARENA_ALIGNMENT_BYTES_MAX);
+    bk_app_memory_release(&self->allocator, self, self->size_bytes);
 }
 
 static bk_result sides_create(api_next_edit *self) {
@@ -138,7 +135,6 @@ static bk_result sides_create(api_next_edit *self) {
 static bool next_edit_options_are_good(const blk_next_edit_options *options) {
     BK_ASSERT(options != NULL);
     if (options->size != sizeof(*options)) return false;
-    if (options->allocator.allocate == NULL || options->allocator.release == NULL) return false;
     if (options->text_bytes_max > NEXT_EDIT_TEXT_MAX) return false;
     if (options->reserved != 0 || options->reserved_more != 0) return false;
     if (options->pieces_max > NEXT_EDIT_PIECES_MAX) return false;
@@ -155,17 +151,12 @@ blk_result blk_next_edit_create(const blk_next_edit_options *options, blk_next_e
         .lines = next_edit_or(options->lines_max, 2048)};
     bk_arena arena = bk_arena_measure();
     (void)next_edit_layout(&arena, &limits);
-    const uint64_t size_bytes = arena.used_bytes;
-    if (size_bytes > SIZE_MAX) return BLK_OUT_OF_MEMORY;
-    const blk_allocator *allocator = &options->allocator;
-    void *memory = allocator->allocate(
-        allocator->context, size_bytes, BK_ARENA_ALIGNMENT_BYTES_MAX);
-    if (memory == NULL) return BLK_OUT_OF_MEMORY;
-    arena = bk_arena_open(memory, size_bytes);
+    const bk_result taken = bk_app_memory_take(&options->allocator, &arena);
+    if (taken != BK_OK) return bk_api_result(taken);
     api_next_edit *self = next_edit_layout(&arena, &limits);
     bk_arena_seal(&arena);
-    self->allocator = *allocator;
-    self->size_bytes = size_bytes;
+    self->allocator = options->allocator;
+    self->size_bytes = arena.size_bytes;
     self->editor = options->editor;
     bk_result made = sides_create(self);
     const bk_follower follower = {

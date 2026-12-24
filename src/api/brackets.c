@@ -4,9 +4,9 @@
 
 #include "api/convert.h"
 #include "api/objects.h"
+#include "base/app_memory.h"
 #include "base/arena.h"
 #include "base/assert.h"
-#include "base/memory.h"
 #include "base/result.h"
 #include "edit/tokens.h"
 #include "language/bracket_find.h"
@@ -58,7 +58,6 @@ static const bk_languages *brackets_languages(const blk_document_brackets_option
 static bool brackets_options_are_good(const blk_document_brackets_options *options) {
     BK_ASSERT(options != NULL);
     if (options->size != sizeof(*options) || options->reserved != 0) return false;
-    if (options->allocator.allocate == NULL || options->allocator.release == NULL) return false;
     if (options->document == NULL || options->brackets_max > BK_BRACKET_ITEMS_MAX) return false;
     const bk_languages *languages = brackets_languages(options);
     if (languages == NULL) return false;
@@ -117,22 +116,16 @@ blk_result blk_document_brackets_create(
     const bk_languages *languages = brackets_languages(options);
     bk_arena arena = bk_arena_measure();
     (void)brackets_layout(&arena, languages, brackets_max);
-    const uint64_t size_bytes = arena.used_bytes;
-    if (size_bytes > SIZE_MAX) return BLK_OUT_OF_MEMORY;
-    const blk_allocator *allocator = &options->allocator;
-    void *memory = allocator->allocate(
-        allocator->context, size_bytes, BK_ARENA_ALIGNMENT_BYTES_MAX);
-    if (memory == NULL) return BLK_OUT_OF_MEMORY;
-    arena = bk_arena_open(memory, size_bytes);
+    const bk_result taken = bk_app_memory_take(&options->allocator, &arena);
+    if (taken != BK_OK) return bk_api_result(taken);
     api_brackets *self = brackets_layout(&arena, languages, brackets_max);
     bk_arena_seal(&arena);
-    BK_ASSERT((void *)self == memory);
-    self->allocator = *allocator;
-    self->memory_bytes = size_bytes;
+    BK_ASSERT((void *)self == (void *)arena.memory);
+    self->allocator = options->allocator;
+    self->memory_bytes = arena.size_bytes;
     const bk_result result = api_brackets_open(self, options);
     if (result != BK_OK) {
-        bk_memory_allow(memory, size_bytes);
-        allocator->release(allocator->context, memory, size_bytes, BK_ARENA_ALIGNMENT_BYTES_MAX);
+        bk_app_memory_release(&options->allocator, self, arena.size_bytes);
         return bk_api_result(result);
     }
     *brackets = (blk_document_brackets *)self;
@@ -141,14 +134,11 @@ blk_result blk_document_brackets_create(
 
 void blk_document_brackets_destroy(blk_document_brackets *brackets) {
     api_brackets *self = brackets_of(brackets);
-    const blk_allocator allocator = self->allocator;
-    const uint64_t size_bytes = self->memory_bytes;
     BK_ASSERT(self->colours == NULL || self->colours->brackets == &self->pairs);
     if (self->colours != NULL) self->colours->brackets = NULL;
     bk_bracket_pairs_close(&self->pairs);
     BK_ASSERT(self->pairs.document == NULL);
-    bk_memory_allow(self, size_bytes);
-    allocator.release(allocator.context, self, size_bytes, BK_ARENA_ALIGNMENT_BYTES_MAX);
+    bk_app_memory_release(&self->allocator, self, self->memory_bytes);
 }
 
 uint32_t blk_document_brackets_run(blk_document_brackets *brackets, uint32_t lines) {

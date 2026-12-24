@@ -1,6 +1,7 @@
 #include "text/document.h"
 #include "text/change.h"
 
+#include "base/app_memory.h"
 #include "base/arena.h"
 #include "base/assert.h"
 #include "base/memory.h"
@@ -96,13 +97,6 @@ static void document_layout(
     bk_blocks_add(&document->blocks, arena, plan.blocks);
 }
 
-static void *document_allocate(const blk_allocator *allocator, uint64_t size_bytes) {
-    BK_ASSERT(allocator->allocate != NULL);
-    BK_ASSERT(allocator->release != NULL);
-    if (size_bytes > SIZE_MAX) return NULL;
-    return allocator->allocate(allocator->context, size_bytes, BK_ARENA_ALIGNMENT_BYTES_MAX);
-}
-
 static void document_release(bk_document *document) {
     const blk_allocator allocator = document->allocator;
     const uint32_t count = document->regions_count;
@@ -113,9 +107,7 @@ static void document_release(bk_document *document) {
     // The document is in the first region, so that one goes at the end.
     for (uint32_t index = count; index > 0; index -= 1) {
         const bk_region *region = &regions[index - 1U];
-        bk_memory_allow(region->memory, region->size_bytes);
-        allocator.release(
-            allocator.context, region->memory, region->size_bytes, BK_ARENA_ALIGNMENT_BYTES_MAX);
+        bk_app_memory_release(&allocator, region->memory, region->size_bytes);
     }
 }
 
@@ -167,11 +159,9 @@ bk_result bk_document_create(const bk_document_options *options, bk_document **c
     bk_document measured = {.regions_count = 0};
     (void)bk_arena_take(&arena, sizeof(bk_document), alignof(bk_document));
     document_layout(&measured, &arena, limits, plan);
-    const uint64_t size_bytes = arena.used_bytes;
-    void *memory = document_allocate(&options->allocator, size_bytes);
-    if (memory == NULL) return BK_OUT_OF_MEMORY;
+    const bk_result taken = bk_app_memory_take(&options->allocator, &arena);
+    if (taken != BK_OK) return taken;
 
-    arena = bk_arena_open(memory, size_bytes);
     bk_document *document = bk_arena_take(&arena, sizeof(bk_document), alignof(bk_document));
     bk_memory_zero(document, sizeof(*document));
     document->allocator = options->allocator;
@@ -182,7 +172,7 @@ bk_result bk_document_create(const bk_document_options *options, bk_document **c
     atomic_init(&document->released, NULL);
     document_layout(document, &arena, limits, plan);
     bk_arena_seal(&arena);
-    document->regions[0] = (bk_region){.memory = memory, .size_bytes = size_bytes};
+    document->regions[0] = (bk_region){.memory = arena.memory, .size_bytes = arena.size_bytes};
     document->regions_count = 1;
 
     const bk_result result = document_load(document, options);
@@ -226,16 +216,14 @@ bk_result bk_document_reserve(bk_document *document, uint64_t text_bytes) {
     bk_arena arena = bk_arena_measure();
     bk_tree_nodes_add(&document->nodes, &arena, plan.nodes);
     bk_blocks_add(&document->blocks, &arena, plan.blocks);
-    const uint64_t size_bytes = arena.used_bytes;
-    void *memory = document_allocate(&document->allocator, size_bytes);
-    if (memory == NULL) return BK_OUT_OF_MEMORY;
+    const bk_result taken = bk_app_memory_take(&document->allocator, &arena);
+    if (taken != BK_OK) return taken;
 
-    arena = bk_arena_open(memory, size_bytes);
     bk_tree_nodes_add(&document->nodes, &arena, plan.nodes);
     bk_blocks_add(&document->blocks, &arena, plan.blocks);
     bk_arena_seal(&arena);
     const uint32_t index = document->regions_count;
-    document->regions[index] = (bk_region){.memory = memory, .size_bytes = size_bytes};
+    document->regions[index] = (bk_region){.memory = arena.memory, .size_bytes = arena.size_bytes};
     document->regions_count += 1;
     document->limits.text_bytes_max += text_bytes;
     document->recovery.blocks_spare += plan.blocks_spare;

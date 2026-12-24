@@ -6,6 +6,7 @@
 #include "api/convert.h"
 #include "api/objects.h"
 #include "api/pieces.h"
+#include "base/app_memory.h"
 #include "base/arena.h"
 #include "base/assert.h"
 #include "base/result.h"
@@ -21,6 +22,7 @@
 #include "text/followers.h"
 #include "text/reader.h"
 
+#include <stdalign.h>
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
@@ -35,6 +37,7 @@ _Static_assert(BLK_FORMATTING_ASKED == (uint32_t)BK_FORMATTING_CAUSE_ASKED, "the
 typedef struct api_formatting {
     bk_formatting inside;
     blk_allocator allocator;
+    uint64_t size_bytes;
     blk_editor *editor;
     bk_selection last; // The main one, after the last command.
 } api_formatting;
@@ -86,7 +89,6 @@ static bool formatting_options_are_good(const blk_formatting_options *options) {
     BK_ASSERT(FORMATTING_FLAGS == 3U);
     if (options->size != sizeof(*options)) return false;
     if ((options->flags & ~FORMATTING_FLAGS) != 0) return false;
-    if (options->allocator.allocate == NULL || options->allocator.release == NULL) return false;
     BK_ASSERT(options->size > 0);
     return options->editor != NULL;
 }
@@ -107,16 +109,19 @@ blk_result blk_formatting_create(
     if (!formatting_options_are_good(options)) return BLK_INVALID;
     if (bk_api_editor_formatting(options->editor) != NULL) return BLK_BUSY;
     if (bk_api_editor(options->editor)->is_in_sequence) return BLK_BUSY;
-    const blk_allocator *allocator = &options->allocator;
-    api_formatting *self = allocator->allocate(
-        allocator->context, sizeof(*self), BK_ARENA_ALIGNMENT_BYTES_MAX);
-    if (self == NULL) return BLK_OUT_OF_MEMORY;
-    *self = (api_formatting){.allocator = *allocator, .editor = options->editor};
+    bk_arena arena = bk_arena_measure();
+    (void)bk_arena_take(&arena, sizeof(api_formatting), alignof(api_formatting));
+    const bk_result taken = bk_app_memory_take(&options->allocator, &arena);
+    if (taken != BK_OK) return bk_api_result(taken);
+    api_formatting *self = bk_arena_take(&arena, sizeof(api_formatting), alignof(api_formatting));
+    bk_arena_seal(&arena);
+    *self = (api_formatting){
+        .allocator = options->allocator, .size_bytes = arena.size_bytes, .editor = options->editor};
     const bk_follower follower = {
         .context = self, .leave = formatting_leave, .follow = formatting_follow};
     const bk_result added = bk_followers_add(bk_api_editor(options->editor)->document, &follower);
     if (added != BK_OK) {
-        allocator->release(allocator->context, self, sizeof(*self), BK_ARENA_ALIGNMENT_BYTES_MAX);
+        bk_app_memory_release(&options->allocator, self, arena.size_bytes);
         return bk_api_result(added);
     }
     self->last = formatting_look(self);
@@ -130,12 +135,11 @@ blk_result blk_formatting_create(
 
 void blk_formatting_destroy(blk_formatting *formatting) {
     api_formatting *self = formatting_of(formatting);
-    const blk_allocator allocator = self->allocator;
     BK_ASSERT(bk_api_editor_formatting(self->editor) == formatting);
     bk_api_editor_formatting_set(self->editor, NULL);
     bk_followers_remove(bk_api_editor(self->editor)->document, self);
     BK_ASSERT(bk_api_editor_formatting(self->editor) == NULL);
-    allocator.release(allocator.context, self, sizeof(*self), BK_ARENA_ALIGNMENT_BYTES_MAX);
+    bk_app_memory_release(&self->allocator, self, self->size_bytes);
 }
 
 blk_result blk_formatting_letters_set(blk_formatting *formatting, blk_piece letters) {

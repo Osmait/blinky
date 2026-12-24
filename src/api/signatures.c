@@ -3,10 +3,13 @@
 #define BLK_UNSTABLE
 #include "blinky.h"
 
+#include "api/convert.h"
 #include "api/objects.h"
 #include "api/pieces.h"
+#include "base/app_memory.h"
 #include "base/arena.h"
 #include "base/assert.h"
+#include "base/result.h"
 #include "base/units.h"
 #include "edit/cursor.h"
 #include "edit/cursors.h"
@@ -17,6 +20,7 @@
 #include "text/document.h"
 #include "text/reader.h"
 
+#include <stdalign.h>
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
@@ -31,6 +35,7 @@ _Static_assert(BLK_SIGNATURES_CHANGE == (uint32_t)BK_SIGNATURES_CAUSE_CHANGE, "t
 typedef struct api_signatures {
     bk_signatures inside;
     blk_allocator allocator;
+    uint64_t size_bytes;
     blk_editor *editor;
     uint64_t last_version; // Of the document, and of the cursors, after the last command.
     uint64_t last_hash;
@@ -56,7 +61,6 @@ static void signatures_look(api_signatures *self) {
 static bool signatures_options_are_good(const blk_signatures_options *options) {
     BK_ASSERT(options != NULL);
     if (options->size != sizeof(*options) || (options->flags & ~FLAGS_ALL) != 0) return false;
-    if (options->allocator.allocate == NULL || options->allocator.release == NULL) return false;
     BK_ASSERT(options->size > 0);
     return options->editor != NULL;
 }
@@ -75,12 +79,16 @@ blk_result blk_signatures_create(
     if (!signatures_options_are_good(options)) return BLK_INVALID;
     if (bk_api_editor_signatures(options->editor) != NULL) return BLK_BUSY;
     if (bk_api_editor(options->editor)->is_in_sequence) return BLK_BUSY;
-    const blk_allocator *allocator = &options->allocator;
-    api_signatures *self = allocator->allocate(
-        allocator->context, sizeof(*self), BK_ARENA_ALIGNMENT_BYTES_MAX);
-    if (self == NULL) return BLK_OUT_OF_MEMORY;
-    *self = (api_signatures){
-        .inside = bk_signatures_create(), .allocator = *allocator, .editor = options->editor};
+    bk_arena arena = bk_arena_measure();
+    (void)bk_arena_take(&arena, sizeof(api_signatures), alignof(api_signatures));
+    const bk_result taken = bk_app_memory_take(&options->allocator, &arena);
+    if (taken != BK_OK) return bk_api_result(taken);
+    api_signatures *self = bk_arena_take(&arena, sizeof(api_signatures), alignof(api_signatures));
+    bk_arena_seal(&arena);
+    *self = (api_signatures){.inside = bk_signatures_create(),
+        .allocator = options->allocator,
+        .size_bytes = arena.size_bytes,
+        .editor = options->editor};
     flags_put(self, options->flags);
     signatures_look(self);
     bk_api_editor_signatures_set(options->editor, (blk_signatures *)self);
@@ -90,11 +98,10 @@ blk_result blk_signatures_create(
 
 void blk_signatures_destroy(blk_signatures *signatures) {
     api_signatures *self = signatures_of(signatures);
-    const blk_allocator allocator = self->allocator;
     BK_ASSERT(bk_api_editor_signatures(self->editor) == signatures);
     bk_api_editor_signatures_set(self->editor, NULL);
     BK_ASSERT(bk_api_editor_signatures(self->editor) == NULL);
-    allocator.release(allocator.context, self, sizeof(*self), BK_ARENA_ALIGNMENT_BYTES_MAX);
+    bk_app_memory_release(&self->allocator, self, self->size_bytes);
 }
 
 blk_result blk_signatures_flags_set(blk_signatures *signatures, uint32_t flags) {

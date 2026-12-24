@@ -33,7 +33,6 @@ blk_result blk_document_create(const blk_document_options *options, blk_document
     if (options->size != sizeof(*options)) return BLK_INVALID;
     if ((options->flags & ~BLK_DOCUMENT_REPLACES_INVALID) != 0) return BLK_INVALID;
     if (options->reserved != 0) return BLK_INVALID;
-    if (!bk_api_allocator_is_good(&options->allocator)) return BLK_INVALID;
     if (options->text == NULL && options->text_bytes > 0) return BLK_INVALID;
     const bk_document_options inside = {
         .allocator = options->allocator,

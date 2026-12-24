@@ -6,9 +6,9 @@
 #include "api/convert.h"
 #include "api/objects.h"
 #include "api/pieces.h"
+#include "base/app_memory.h"
 #include "base/arena.h"
 #include "base/assert.h"
-#include "base/memory.h"
 #include "base/result.h"
 #include "base/utf8.h"
 #include "edit/brackets.h"
@@ -313,7 +313,6 @@ static bool options_are_good(const blk_editor_options *options) {
     BK_ASSERT(options != NULL);
     if (options->size != sizeof(*options)) return false;
     if (options->document == NULL || !limits_are_good(options)) return false;
-    if (options->allocator.allocate == NULL || options->allocator.release == NULL) return false;
     BK_ASSERT(options->allocator.allocate != NULL);
     return settings_are_good(&options->settings);
 }
@@ -397,17 +396,13 @@ blk_result blk_editor_create(const blk_editor_options *options, blk_editor **edi
     const uint32_t edits_max = usual_or(options->snippet_edits_max, SNIPPET_EDITS_USUAL);
     bk_arena arena = bk_arena_measure();
     (void)api_layout(&arena, &inside, edits_max);
-    const uint64_t size_bytes = arena.used_bytes;
-    if (size_bytes > SIZE_MAX) return BLK_OUT_OF_MEMORY;
-    void *memory = options->allocator.allocate(
-        options->allocator.context, size_bytes, BK_ARENA_ALIGNMENT_BYTES_MAX);
-    if (memory == NULL) return BLK_OUT_OF_MEMORY;
-    arena = bk_arena_open(memory, size_bytes);
+    const bk_result taken = bk_app_memory_take(&options->allocator, &arena);
+    if (taken != BK_OK) return bk_api_result(taken);
     api_editor *self = api_layout(&arena, &inside, edits_max);
     bk_arena_seal(&arena);
-    BK_ASSERT((void *)self == memory);
+    BK_ASSERT((void *)self == (void *)arena.memory);
     self->allocator = options->allocator;
-    self->size_bytes = size_bytes;
+    self->size_bytes = arena.size_bytes;
     self->editor.settings = settings_inside(self, &options->settings);
     self->page_asked = options->settings.page_size;
     *editor = (blk_editor *)self;
@@ -416,9 +411,7 @@ blk_result blk_editor_create(const blk_editor_options *options, blk_editor **edi
 
 void blk_editor_destroy(blk_editor *editor) {
     api_editor *self = api_of(editor);
-    const blk_allocator allocator = self->allocator;
-    const uint64_t size_bytes = self->size_bytes;
-    BK_ASSERT(size_bytes >= sizeof(*self));
+    BK_ASSERT(self->size_bytes >= sizeof(*self));
     BK_ASSERT(self->view == NULL); // The view goes first.
     BK_ASSERT(self->completion == NULL);
     BK_ASSERT(self->signatures == NULL);
@@ -426,8 +419,7 @@ void blk_editor_destroy(blk_editor *editor) {
     BK_ASSERT(self->folds == NULL);
     bk_editor_leave(&self->editor);
     BK_ASSERT(self->editor.anchors_count == 0);
-    bk_memory_allow(self, size_bytes);
-    allocator.release(allocator.context, self, size_bytes, BK_ARENA_ALIGNMENT_BYTES_MAX);
+    bk_app_memory_release(&self->allocator, self, self->size_bytes);
 }
 
 blk_result blk_editor_language_set(

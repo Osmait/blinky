@@ -6,9 +6,9 @@
 #include "api/convert.h"
 #include "api/objects.h"
 #include "api/pieces.h"
+#include "base/app_memory.h"
 #include "base/arena.h"
 #include "base/assert.h"
-#include "base/memory.h"
 #include "base/result.h"
 #include "base/tree_nodes.h"
 #include "base/units.h"
@@ -173,7 +173,6 @@ static bk_completion_settings choices_inside(const blk_completion_settings *sett
 static bool completion_options_are_good(const blk_completion_options *options) {
     BK_ASSERT(options != NULL);
     if (options->size != sizeof(*options)) return false;
-    if (options->allocator.allocate == NULL || options->allocator.release == NULL) return false;
     if (options->editor == NULL || options->picks == NULL) return false;
     if (options->items_max > ITEMS_MAX || options->near_max > ITEMS_MAX) return false;
     if (options->insert_bytes_max > INT32_MAX || options->text_bytes_max > INT32_MAX) return false;
@@ -221,26 +220,21 @@ blk_result blk_completion_create(
     if (!completion_options_are_good(options)) return BLK_INVALID;
     if (bk_api_editor_completion(options->editor) != NULL) return BLK_BUSY;
     const bk_completion_limits limits = completion_limits(options);
-    const blk_allocator *allocator = &options->allocator;
     bk_result result = BK_OK;
     bk_arena arena = bk_arena_measure();
     (void)completion_layout(&arena, &limits, options, &result);
-    const uint64_t size_bytes = arena.used_bytes;
-    if (size_bytes > SIZE_MAX) return BLK_OUT_OF_MEMORY;
-    void *memory = allocator->allocate(
-        allocator->context, size_bytes, BK_ARENA_ALIGNMENT_BYTES_MAX);
-    if (memory == NULL) return BLK_OUT_OF_MEMORY;
-    arena = bk_arena_open(memory, size_bytes);
+    const bk_result taken = bk_app_memory_take(&options->allocator, &arena);
+    if (taken != BK_OK) return bk_api_result(taken);
     api_completion *self = completion_layout(&arena, &limits, options, &result);
     bk_arena_seal(&arena);
-    BK_ASSERT((void *)self == memory);
+    BK_ASSERT(arena.used_bytes == arena.size_bytes);
+    BK_ASSERT((void *)self == (void *)arena.memory);
     if (result != BK_OK) {
-        bk_memory_allow(memory, size_bytes);
-        allocator->release(allocator->context, memory, size_bytes, BK_ARENA_ALIGNMENT_BYTES_MAX);
+        bk_app_memory_release(&options->allocator, self, arena.size_bytes);
         return bk_api_result(result);
     }
-    self->allocator = *allocator;
-    self->memory_bytes = size_bytes;
+    self->allocator = options->allocator;
+    self->memory_bytes = arena.size_bytes;
     self->editor = options->editor;
     self->left_out = 0;
     self->has_will_type = false;
@@ -253,14 +247,11 @@ blk_result blk_completion_create(
 
 void blk_completion_destroy(blk_completion *completion) {
     api_completion *self = completion_of(completion);
-    const blk_allocator allocator = self->allocator;
-    const uint64_t size_bytes = self->memory_bytes;
     BK_ASSERT(bk_api_editor_completion(self->editor) == completion);
-    BK_ASSERT(allocator.release != NULL);
     bk_api_editor_completion_set(self->editor, NULL);
     bk_completion_close(&self->inside);
-    bk_memory_allow(self, size_bytes);
-    allocator.release(allocator.context, self, size_bytes, BK_ARENA_ALIGNMENT_BYTES_MAX);
+    BK_ASSERT(self->memory_bytes > sizeof(*self));
+    bk_app_memory_release(&self->allocator, self, self->memory_bytes);
 }
 
 // The same, after any change of the text that nobody told it.

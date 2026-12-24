@@ -5,9 +5,9 @@
 
 #include "api/convert.h"
 #include "api/objects.h"
+#include "base/app_memory.h"
 #include "base/arena.h"
 #include "base/assert.h"
-#include "base/memory.h"
 #include "base/result.h"
 #include "edit/editor.h"
 #include "edit/reveals.h"
@@ -63,7 +63,6 @@ static bool echoes_options_are_good(const blk_echoes_options *options) {
     BK_ASSERT(options != NULL);
     BK_ASSERT(ECHOES_USUAL <= BK_MARKS_MAX);
     if (options->size != sizeof(*options) || options->reserved != 0) return false;
-    if (options->allocator.allocate == NULL || options->allocator.release == NULL) return false;
     if (options->text_bytes_max > ECHO_TEXT_MAX) return false;
     if (options->matches_max > BK_MARKS_MAX) return false;
     for (uint32_t kind = 0; kind < BLK_ECHO_KINDS; kind += 1) {
@@ -95,21 +94,17 @@ blk_result blk_echoes_create(const blk_echoes_options *options, blk_echoes **ech
         .matches_max = options->matches_max == 0 ? ECHOES_USUAL : options->matches_max};
     bk_arena arena = bk_arena_measure();
     (void)echoes_layout(&arena, &limits);
-    const uint64_t size_bytes = arena.used_bytes;
-    if (size_bytes > SIZE_MAX) return BLK_OUT_OF_MEMORY;
-    void *memory = options->allocator.allocate(
-        options->allocator.context, size_bytes, BK_ARENA_ALIGNMENT_BYTES_MAX);
-    if (memory == NULL) return BLK_OUT_OF_MEMORY;
-    arena = bk_arena_open(memory, size_bytes);
+    const bk_result taken = bk_app_memory_take(&options->allocator, &arena);
+    if (taken != BK_OK) return bk_api_result(taken);
     api_echoes *self = echoes_layout(&arena, &limits);
     bk_arena_seal(&arena);
     BK_ASSERT(self != NULL);
-    BK_ASSERT((void *)self == memory);
+    BK_ASSERT((void *)self == (void *)arena.memory);
     for (uint32_t kind = 0; kind < BLK_ECHO_KINDS; kind += 1) {
         self->looks[kind] = options->looks[kind];
     }
     self->allocator = options->allocator;
-    self->size_bytes = size_bytes;
+    self->size_bytes = arena.size_bytes;
     *echoes = (blk_echoes *)self;
     return BLK_OK;
 }
@@ -117,12 +112,9 @@ blk_result blk_echoes_create(const blk_echoes_options *options, blk_echoes **ech
 void blk_echoes_destroy(blk_echoes *echoes) {
     api_echoes *self = echoes_of(echoes);
     blk_echoes_close(echoes);
-    const blk_allocator allocator = self->allocator;
-    const uint64_t size_bytes = self->size_bytes;
-    BK_ASSERT(size_bytes >= sizeof(*self));
+    BK_ASSERT(self->size_bytes >= sizeof(*self));
     BK_ASSERT(self->owner == NULL);
-    bk_memory_allow(self, size_bytes);
-    allocator.release(allocator.context, self, size_bytes, BK_ARENA_ALIGNMENT_BYTES_MAX);
+    bk_app_memory_release(&self->allocator, self, self->size_bytes);
 }
 
 blk_result blk_echoes_open(blk_echoes *echoes, blk_editor *editor) {

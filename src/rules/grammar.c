@@ -2,6 +2,7 @@
 
 #include "blinky.h"
 
+#include "base/app_memory.h"
 #include "base/arena.h"
 #include "base/assert.h"
 #include "base/memory.h"
@@ -401,14 +402,13 @@ static bk_result languages_fill(loader *self, const blk_allocator *allocator,
     (void)bk_arena_take(&arena, sizeof(bk_languages), alignof(bk_languages));
     const bk_result result = languages_layout(self, &arena, measured, grammars, room);
     if (result != BK_OK) return result;
-    const uint64_t size = arena.used_bytes;
-    if (size > SIZE_MAX) return BK_OUT_OF_MEMORY;
-    void *memory = allocator->allocate(allocator->context, size, BK_ARENA_ALIGNMENT_BYTES_MAX);
-    if (memory == NULL) return BK_OUT_OF_MEMORY;
-    arena = bk_arena_open(memory, size);
+    const bk_result taken = bk_app_memory_take(allocator, &arena);
+    if (taken != BK_OK) return taken;
     bk_languages *made = bk_arena_take(&arena, sizeof(bk_languages), alignof(bk_languages));
-    *made = (bk_languages){
-        .allocator = *allocator, .memory = memory, .memory_bytes = size, .count = measured->count};
+    *made = (bk_languages){.allocator = *allocator,
+        .memory = arena.memory,
+        .memory_bytes = arena.size_bytes,
+        .count = measured->count};
     const bk_result filled = languages_layout(self, &arena, made, grammars, room);
     BK_ASSERT(filled == BK_OK);
     bk_arena_seal(&arena);
@@ -424,26 +424,19 @@ bk_result bk_languages_create(const blk_allocator *allocator, const blk_grammar 
     bk_arena arena = bk_arena_measure();
     loader self = {.is_bad = false};
     loader_layout(&self, &arena);
-    const uint64_t size = arena.used_bytes;
-    void *memory = allocator->allocate(allocator->context, size, BK_ARENA_ALIGNMENT_BYTES_MAX);
-    if (memory == NULL) return BK_OUT_OF_MEMORY;
-    arena = bk_arena_open(memory, size);
+    const bk_result taken = bk_app_memory_take(allocator, &arena);
+    if (taken != BK_OK) return taken;
     loader_layout(&self, &arena);
     bk_languages measured = {.count = grammars_count};
     const bk_result result = languages_fill(&self, allocator, grammars, &measured, created);
-    bk_arena_close(&arena);
-    allocator->release(allocator->context, memory, size, BK_ARENA_ALIGNMENT_BYTES_MAX);
+    bk_app_memory_release(allocator, arena.memory, arena.size_bytes);
     return result;
 }
 
 void bk_languages_destroy(bk_languages *languages) {
     BK_ASSERT(languages != NULL);
     BK_ASSERT(languages->memory == (void *)languages);
-    const blk_allocator allocator = languages->allocator;
-    void *memory = languages->memory;
-    const uint64_t size = languages->memory_bytes;
-    bk_memory_allow(memory, size);
-    allocator.release(allocator.context, memory, size, BK_ARENA_ALIGNMENT_BYTES_MAX);
+    bk_app_memory_release(&languages->allocator, languages->memory, languages->memory_bytes);
 }
 
 // Looking for something --------------------------------------------------------------------------

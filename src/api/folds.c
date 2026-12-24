@@ -5,9 +5,9 @@
 
 #include "api/convert.h"
 #include "api/objects.h"
+#include "base/app_memory.h"
 #include "base/arena.h"
 #include "base/assert.h"
-#include "base/memory.h"
 #include "base/result.h"
 #include "base/tree_nodes.h"
 #include "base/units.h"
@@ -169,7 +169,6 @@ bk_result bk_api_folds_view_set(blk_folds *folds, blk_view *view) {
 static bool folds_options_are_good(const blk_folds_options *options) {
     BK_ASSERT(options != NULL);
     if (options->size != sizeof(*options) || options->reserved != 0) return false;
-    if (options->allocator.allocate == NULL || options->allocator.release == NULL) return false;
     if (options->editor == NULL || (options->flags & ~FOLDS_FLAGS_ALL) != 0) return false;
     if (options->limit > FOLDS_LIMIT_MAX || options->limit_max > FOLDS_LIMIT_MAX) return false;
     const uint32_t limit = options->limit > 0 ? options->limit : BK_FOLDS_LIMIT;
@@ -238,24 +237,18 @@ blk_result blk_folds_create(const blk_folds_options *options, blk_folds **folds)
     if (limits.folds.limit_max > BK_FOLDS_MAX - limits.folds.kept_max) return BLK_INVALID;
     bk_arena arena = bk_arena_measure();
     (void)folds_layout(&arena, &limits);
-    const uint64_t size_bytes = arena.used_bytes;
-    if (size_bytes > SIZE_MAX) return BLK_OUT_OF_MEMORY;
-    const blk_allocator *allocator = &options->allocator;
-    void *memory = allocator->allocate(
-        allocator->context, size_bytes, BK_ARENA_ALIGNMENT_BYTES_MAX);
-    if (memory == NULL) return BLK_OUT_OF_MEMORY;
-    arena = bk_arena_open(memory, size_bytes);
+    const bk_result taken = bk_app_memory_take(&options->allocator, &arena);
+    if (taken != BK_OK) return bk_api_result(taken);
     api_folds *self = folds_layout(&arena, &limits);
     bk_arena_seal(&arena);
-    BK_ASSERT((void *)self == memory);
-    self->allocator = *allocator;
-    self->memory_bytes = size_bytes;
+    BK_ASSERT((void *)self == (void *)arena.memory);
+    self->allocator = options->allocator;
+    self->memory_bytes = arena.size_bytes;
     self->owner = options->editor;
     self->editor = bk_api_editor(options->editor);
     const bk_result result = folds_attach_all(self, options);
     if (result != BK_OK) {
-        bk_memory_allow(memory, size_bytes);
-        allocator->release(allocator->context, memory, size_bytes, BK_ARENA_ALIGNMENT_BYTES_MAX);
+        bk_app_memory_release(&options->allocator, self, arena.size_bytes);
         return bk_api_result(result);
     }
     *folds = (blk_folds *)self;
@@ -265,15 +258,12 @@ blk_result blk_folds_create(const blk_folds_options *options, blk_folds **folds)
 
 void blk_folds_destroy(blk_folds *folds) {
     api_folds *self = folds_of(folds);
-    const blk_allocator allocator = self->allocator;
-    const uint64_t size_bytes = self->memory_bytes;
     BK_ASSERT(bk_api_editor_folds(self->owner) == folds);
     bk_api_editor_folds_set(self->owner, NULL);
     if (self->folding.document != NULL) bk_folding_detach(&self->folding);
     bk_folds_detach(&self->folds);
     BK_ASSERT(self->folds.document == NULL);
-    bk_memory_allow(self, size_bytes);
-    allocator.release(allocator.context, self, size_bytes, BK_ARENA_ALIGNMENT_BYTES_MAX);
+    bk_app_memory_release(&self->allocator, self, self->memory_bytes);
 }
 
 blk_result blk_folds_settings_set(blk_folds *folds, uint32_t flags, uint32_t limit) {

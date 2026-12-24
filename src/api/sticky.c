@@ -6,9 +6,9 @@
 #include "api/convert.h"
 #include "api/objects.h"
 #include "api/view.h"
+#include "base/app_memory.h"
 #include "base/arena.h"
 #include "base/assert.h"
-#include "base/memory.h"
 #include "base/result.h"
 #include "base/units.h"
 #include "edit/rows.h"
@@ -82,32 +82,25 @@ static api_sticky *sticky_layout(bk_arena *arena, const bk_frame_limits *limits)
 blk_result blk_sticky_create(const blk_sticky_options *options, blk_sticky **sticky) {
     BK_ASSERT(options != NULL);
     BK_ASSERT(sticky != NULL);
-    const blk_allocator *allocator = &options->allocator;
     if (options->size != sizeof(*options) || options->view == NULL) return BLK_INVALID;
-    if (allocator->allocate == NULL || allocator->release == NULL) return BLK_INVALID;
     if (options->lines_max > BLK_STICKY_MAX) return BLK_INVALID;
     api_view *view = bk_api_view(options->view);
     const bk_frame_limits limits = sticky_limits(view);
     bk_arena arena = bk_arena_measure();
     (void)sticky_layout(&arena, &limits);
-    const uint64_t size_bytes = arena.used_bytes;
-    if (size_bytes > SIZE_MAX) return BLK_OUT_OF_MEMORY;
-    void *memory = allocator->allocate(
-        allocator->context, size_bytes, BK_ARENA_ALIGNMENT_BYTES_MAX);
-    if (memory == NULL) return BLK_OUT_OF_MEMORY;
-    arena = bk_arena_open(memory, size_bytes);
+    const bk_result taken = bk_app_memory_take(&options->allocator, &arena);
+    if (taken != BK_OK) return bk_api_result(taken);
     api_sticky *self = sticky_layout(&arena, &limits);
     bk_arena_seal(&arena);
-    BK_ASSERT((void *)self == memory);
+    BK_ASSERT((void *)self == (void *)arena.memory);
     const bk_result result = bk_frames_attach(
         &self->frames, view->editor->document, &view->frames.options);
     if (result != BK_OK) {
-        bk_memory_allow(memory, size_bytes);
-        allocator->release(allocator->context, memory, size_bytes, BK_ARENA_ALIGNMENT_BYTES_MAX);
+        bk_app_memory_release(&options->allocator, self, arena.size_bytes);
         return bk_api_result(result);
     }
-    self->allocator = *allocator;
-    self->size_bytes = size_bytes;
+    self->allocator = options->allocator;
+    self->size_bytes = arena.size_bytes;
     self->view = options->view;
     self->lines_max = options->lines_max > 0 ? options->lines_max : STICKY_USUAL;
     self->forgets = view->forgets;
@@ -117,13 +110,9 @@ blk_result blk_sticky_create(const blk_sticky_options *options, blk_sticky **sti
 
 void blk_sticky_destroy(blk_sticky *sticky) {
     api_sticky *self = sticky_of(sticky);
-    const blk_allocator allocator = self->allocator;
-    const uint64_t size_bytes = self->size_bytes;
     bk_frames_detach(&self->frames);
     BK_ASSERT(self->frames.document == NULL);
-    BK_ASSERT(allocator.release != NULL);
-    bk_memory_allow(self, size_bytes);
-    allocator.release(allocator.context, self, size_bytes, BK_ARENA_ALIGNMENT_BYTES_MAX);
+    bk_app_memory_release(&self->allocator, self, self->size_bytes);
 }
 
 // The settings of the view may be others since the last frame.

@@ -2,6 +2,7 @@
 #define BLK_UNSTABLE
 #include "blinky_lsp.h"
 
+#include "base/app_memory.h"
 #include "base/arena.h"
 #include "base/assert.h"
 #include "base/result.h"
@@ -55,10 +56,7 @@ static blk_lsp *lsp_layout(
 blk_result blk_lsp_create(const blk_lsp_options *options, blk_lsp **lsp) {
     BK_ASSERT(options != NULL);
     BK_ASSERT(lsp != NULL);
-    if (options->size != sizeof(*options) || options->allocator.allocate == NULL ||
-        options->allocator.release == NULL) {
-        return BLK_INVALID;
-    }
+    if (options->size != sizeof(*options)) return BLK_INVALID;
     const bk_lsp_limits limits = {.message_bytes = lsp_or(options->message_bytes_max, 1U << 24U),
         .values = lsp_or(options->values_max, 1U << 20U),
         .out_bytes = lsp_or(options->out_bytes_max, 1U << 22U),
@@ -73,31 +71,21 @@ blk_result blk_lsp_create(const blk_lsp_options *options, blk_lsp **lsp) {
     const uint32_t notebooks_max = lsp_or(options->notebooks_max, 16);
     if (documents_max > REQUESTS_MAX || notebooks_max > REQUESTS_MAX) return BLK_INVALID;
     (void)lsp_layout(&arena, &limits, documents_max, notebooks_max);
-    const uint64_t size_bytes = arena.used_bytes;
-    if (size_bytes > SIZE_MAX) return BLK_OUT_OF_MEMORY;
-    const blk_allocator *allocator = &options->allocator;
-    void *memory = allocator->allocate(
-        allocator->context, size_bytes, BK_ARENA_ALIGNMENT_BYTES_MAX);
-    if (memory == NULL) return BLK_OUT_OF_MEMORY;
-    arena = bk_arena_open(memory, size_bytes);
+    const bk_result taken = bk_app_memory_take(&options->allocator, &arena);
+    if (taken != BK_OK) return taken == BK_INVALID ? BLK_INVALID : BLK_OUT_OF_MEMORY;
     blk_lsp *self = lsp_layout(&arena, &limits, documents_max, notebooks_max);
     bk_arena_seal(&arena);
-    self->allocator = *allocator;
-    self->size_bytes = size_bytes;
+    self->allocator = options->allocator;
+    self->size_bytes = arena.size_bytes;
     *lsp = self;
     return BLK_OK;
 }
 
 void blk_lsp_destroy(blk_lsp *lsp) {
     if (lsp == NULL) return;
-    const blk_allocator allocator = lsp->allocator;
-    const uint64_t size_bytes = lsp->size_bytes;
-    BK_ASSERT(size_bytes >= sizeof(*lsp));
+    BK_ASSERT(lsp->size_bytes >= sizeof(*lsp));
     bk_lsp_sync_close(&lsp->sync);
-    bk_arena arena = bk_arena_open(lsp, size_bytes);
-    bk_arena_close(&arena);
-    BK_ASSERT(allocator.release != NULL);
-    allocator.release(allocator.context, lsp, size_bytes, BK_ARENA_ALIGNMENT_BYTES_MAX);
+    bk_app_memory_release(&lsp->allocator, lsp, lsp->size_bytes);
 }
 
 const uint8_t *blk_lsp_pending(const blk_lsp *lsp, uint32_t *bytes) {

@@ -4,9 +4,10 @@
 
 #include "api/convert.h"
 #include "api/objects.h"
+#include "base/app_memory.h"
 #include "base/arena.h"
 #include "base/assert.h"
-#include "base/memory.h"
+#include "base/result.h"
 #include "edit/colours.h"
 #include "edit/editor.h"
 #include "edit/tokens.h"
@@ -32,7 +33,6 @@ api_colours *bk_api_colours(blk_document_colours *colours) {
 static bool colours_options_are_good(const blk_document_colours_options *options) {
     BK_ASSERT(options != NULL);
     if (options->size != sizeof(*options)) return false;
-    if (options->allocator.allocate == NULL || options->allocator.release == NULL) return false;
     if (options->languages == NULL || options->document == NULL) return false;
     const bk_languages *languages = (const bk_languages *)options->languages;
     BK_ASSERT(languages->count > 0);
@@ -77,17 +77,13 @@ blk_result blk_document_colours_create(
     const bk_languages *languages = (const bk_languages *)options->languages;
     bk_arena arena = bk_arena_measure();
     (void)api_colours_layout(&arena, languages, &limits);
-    const uint64_t size_bytes = arena.used_bytes;
-    if (size_bytes > SIZE_MAX) return BLK_OUT_OF_MEMORY;
-    void *memory = options->allocator.allocate(
-        options->allocator.context, size_bytes, BK_ARENA_ALIGNMENT_BYTES_MAX);
-    if (memory == NULL) return BLK_OUT_OF_MEMORY;
-    arena = bk_arena_open(memory, size_bytes);
+    const bk_result taken = bk_app_memory_take(&options->allocator, &arena);
+    if (taken != BK_OK) return bk_api_result(taken);
     api_colours *made = api_colours_layout(&arena, languages, &limits);
     bk_arena_seal(&arena);
-    BK_ASSERT((void *)made == memory);
+    BK_ASSERT((void *)made == (void *)arena.memory);
     made->allocator = options->allocator;
-    made->memory_bytes = size_bytes;
+    made->memory_bytes = arena.size_bytes;
     bk_colours_open(
         &made->colours, bk_api_document(options->document), colours_language(options->language));
     made->brackets = NULL;
@@ -98,12 +94,9 @@ blk_result blk_document_colours_create(
 
 void blk_document_colours_destroy(blk_document_colours *colours) {
     const api_colours *made = bk_api_colours(colours);
-    const blk_allocator allocator = made->allocator;
-    const uint64_t size_bytes = made->memory_bytes;
-    BK_ASSERT(size_bytes > sizeof(api_colours));
+    BK_ASSERT(made->memory_bytes > sizeof(api_colours));
     BK_ASSERT(made->brackets == NULL); // They go first.
-    bk_memory_allow(colours, size_bytes);
-    allocator.release(allocator.context, colours, size_bytes, BK_ARENA_ALIGNMENT_BYTES_MAX);
+    bk_app_memory_release(&made->allocator, colours, made->memory_bytes);
 }
 
 blk_result blk_document_colours_language_set(blk_document_colours *colours, uint32_t language) {
