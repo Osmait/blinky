@@ -125,9 +125,15 @@ else()
   blinky_test(api_completion_test tests/api/completion_test.c tests/api/view_world.c tests/text/app.c)
   blinky_test(api_signatures_test tests/api/signatures_test.c tests/api/view_world.c tests/text/app.c)
   blinky_test(api_picks_test tests/api/picks_test.c tests/text/app.c)
-  blinky_test(api_code_tokens_test tests/api/code_tokens_test.c tests/api/lexer_app.c
-    tests/text/app.c)
+  blinky_program(api_code_tokens_test tests/api/code_tokens_test.c tests/api/lexer_app.c
+    tests/text/app.c tests/test.c)
   target_link_libraries(api_code_tokens_test PRIVATE blinky_grammars)
+  # Its random sessions take long, so each one runs a fourth of them.
+  foreach(part RANGE 3)
+    add_test(NAME api_code_tokens_test_${part} COMMAND api_code_tokens_test)
+    set_tests_properties(api_code_tokens_test_${part} PROPERTIES TIMEOUT 60
+      ENVIRONMENT "BLINKY_TEST_PART=${part}/4;${sanitizer_environment}")
+  endforeach()
   blinky_test(api_convert_test tests/api/convert_test.c)
   blinky_test(api_pieces_test tests/api/pieces_test.c)
   blinky_test(api_decorations_test tests/api/decorations_test.c tests/api/view_world.c

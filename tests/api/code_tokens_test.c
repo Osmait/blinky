@@ -12,6 +12,7 @@
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
+#include <stdlib.h>
 #include <string.h>
 
 #define SESSIONS 120U
@@ -250,10 +251,26 @@ static uint32_t session(uint32_t seed, const world_options *options) {
     return waits;
 }
 
+// With BLINKY_TEST_PART, as `1/4`, only a part of the sessions, so that several run at the same
+// time.
 static void sessions(const world_options *options) {
+    const char *asked = getenv("BLINKY_TEST_PART");
+    uint32_t part = 0;
+    uint32_t parts = 1;
+    if (asked != NULL) {
+        TEST_CHECK(asked[0] >= '0' && asked[1] == '/' && asked[0] < asked[2] && asked[2] <= '9');
+        part = (uint32_t)(asked[0] - '0');
+        parts = (uint32_t)(asked[2] - '0');
+    }
     uint32_t waits = 0;
-    for (uint32_t seed = 1; seed <= SESSIONS; seed += 1) waits += session(seed, options);
-    TEST_CHECK(waits > SESSIONS); // They got to the code that waits.
+    uint32_t played = 0;
+    for (uint32_t seed = 1; seed <= SESSIONS; seed += 1) {
+        if (seed % parts != part) continue;
+        waits += session(seed, options);
+        played += 1;
+    }
+    TEST_CHECK(played >= SESSIONS / parts);
+    TEST_CHECK(waits > played); // They got to the code that waits.
 }
 
 static void the_same_keys_write_the_same(void) {

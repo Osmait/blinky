@@ -312,6 +312,8 @@ static void what_is_around_the_text(void) {
     TEST_CHECK(place_under(&self, 4, bottom) == 13); // Out of the screen.
     TEST_CHECK(place_under(&self, right, 8) == 6);
     TEST_CHECK(place_under(&self, -1, 17) == 7);
+    TEST_CHECK(place_under(&self, -1, 27) == 7); // At the left, also under the last row.
+    TEST_CHECK(place_under(&self, -1, bottom) == 13);
     view_world_close(&self);
     view_world_open(&self, "abcdef\nghijkl\n1\n2\n3\n4\n5\n6\n7\n8\n9", NULL);
     TEST_CHECK(blk_view_scroll_set(self.view, 2U * WORLD_ROW, 0) == BLK_OK);

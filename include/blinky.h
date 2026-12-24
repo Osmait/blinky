@@ -1765,8 +1765,8 @@ typedef struct blk_view_hit {
     uint32_t size;  // sizeof(blk_view_hit)
     uint32_t aside; // For the commands of the mouse, with `place`.
     // The closest one of the row. Under the last row, or out of the screen under it or at its
-    // right, the end of the row. Over the first one, or out of the screen over it, the start: as
-    // Monaco.
+    // right, the end of the row. Over the first one, or out of the screen over it or at its left,
+    // the start: as Monaco.
     uint64_t place;
     uint32_t visible; // The visible column, for column selection.
     uint32_t row;

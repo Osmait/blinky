@@ -187,14 +187,16 @@ static uint64_t pixel_of(uint64_t scrolled, int32_t pixel) {
 
 typedef enum hit_side { HIT_ROW, HIT_BEFORE, HIT_AFTER } hit_side;
 
-// On which side of the text a pixel is, as Monaco: over the text or over the screen it is before,
-// and under them, or at the right of the screen, after.
+// On which side of the text a pixel is, as Monaco: over the text, over the screen or at its left it
+// is before, and under them, or at the right of the screen, after.
 static hit_side hit_side_of(const api_view *self, int32_t x, int32_t y, uint64_t down) {
     const blk_view_settings *settings = &self->settings;
     BK_ASSERT(settings->narrow > 0);
     BK_ASSERT(down <= INT64_MAX);
     if (y < 0 || down < settings->space_top) return HIT_BEFORE;
-    if (y >= (int64_t)settings->height || x >= (int64_t)settings->width) return HIT_AFTER;
+    if (y >= (int64_t)settings->height) return HIT_AFTER;
+    if (x < 0) return HIT_BEFORE; // Also under the last row, where it is the start of that row.
+    if (x >= (int64_t)settings->width) return HIT_AFTER;
     const uint64_t height = down - settings->space_top;
     return height >= bk_vertical_height(&self->projection) ? HIT_AFTER : HIT_ROW;
 }
