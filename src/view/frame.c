@@ -146,6 +146,7 @@ bk_result bk_frames_attach(
     const bk_result result = bk_followers_add(document, &follower);
     if (result != BK_OK) return result;
     frames->document = document;
+    frames->is_stale = true;
     frames->over = NULL;
     bk_frames_options_set(frames, options);
     return BK_OK;
@@ -159,6 +160,7 @@ void bk_frames_attach_over(
         .context = frames, .leave = frames_leave, .follow = frames_follow};
     bk_projection_over_add(projection, &follower);
     frames->document = projection->document;
+    frames->is_stale = true;
     frames->over = projection;
     bk_frames_options_set(frames, options);
 }
@@ -175,9 +177,20 @@ void bk_frames_detach(bk_frames *frames) {
     frames->is_stale = true;
 }
 
+static bool options_are_same(const bk_frame_options *one, const bk_frame_options *other) {
+    BK_ASSERT(one != other);
+    BK_ASSERT(other->row_bytes_max > 0);
+    if (one->filter.owner != other->filter.owner) return false;
+    if (one->filter.without != other->filter.without) return false;
+    if (one->row_bytes_max != other->row_bytes_max) return false;
+    if (one->colour_lines != other->colour_lines) return false;
+    return one->blanks == other->blanks && one->is_control_shown == other->is_control_shown;
+}
+
 void bk_frames_options_set(bk_frames *frames, const bk_frame_options *options) {
     BK_ASSERT(options->row_bytes_max > 0);
     BK_ASSERT(options->blanks <= BK_BLANKS_ALL);
+    if (options_are_same(&frames->options, options)) return;
     frames->options = *options;
     frames->options.filter.paint = BK_PAINT_ALL;
     frames->is_stale = true;

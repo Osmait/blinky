@@ -10,6 +10,9 @@ Versions 0.x may break the API. Each one says how to move to it.
   and the mouse by chance.
 - `blk_editor_typing_start` and `blk_editor_typing_end` go around a text that somebody types and that the app writes by itself,
   so that the proposals, the arguments and the format as one types hear it. `blinky_vim` does it.
+- `blk_view_settings_set` with the same settings, or only with another height, does not make the rows of the next frame
+  again. So an app that paints some rows more than the ones that are seen can ask for all of them in one frame.
+- `blk_view_letters` takes a third of the instructions in code, with widths of the app: 163 for each letter, and it took 498.
 - `docs/api-1.0.md` proposes what to change in the API before 1.0.
 - The numbers `BLK_LSP_*` of the methods stay as they are when the protocol has more.
 - A package for a web page: the presets `wasm` and `wasm-fast` leave in `web/` of their folder a module, two files of

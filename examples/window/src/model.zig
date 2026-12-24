@@ -12,14 +12,24 @@ pub const cursors_max = 1_000;
 const tab_size_usual = 4;
 /// Each one looks at some KiB of the text.
 const steps_in_frame = 32;
+/// More than the rows of a screen, so that few of them fall in the same place.
+const letters_kept = 256;
+const sticky_kept = 16;
+
+const Letters = struct {
+    stamp: u64 = 0, // Of no row.
+    room: std.ArrayList(c.blk_row_letter) = .empty,
+};
 /// Lines that a key waits for when a command needs colours that are not there yet: some milliseconds.
 /// Right after a jump far down they are not enough, and then it goes on without colours, as Monaco.
 pub const colour_lines_waited = 1_000;
 /// Lines whose brackets are read between two frames.
 const bracket_lines_in_frame = 4_000;
-/// Lines that each frame of the view colours before it says that it is late. A screen takes some
-/// frames of the view: one for each group of rows that the list asks for, and one for the sticky lines.
-const colour_lines_in_frame = 200;
+/// Lines that each frame of the view colours before it says that it is late. A screen takes two: the
+/// rows, and the lines that stay at the top.
+const colour_lines_in_frame = 100;
+/// And in each step of `step_colours`, between two looks at the clock.
+const colour_lines_in_step = 200;
 /// While the screen has no colours yet, it goes on for so long after each frame.
 const colour_ns_after_frame = 4 * std.time.ns_per_ms;
 const guides_max = 4_096;
@@ -123,8 +133,8 @@ pub const Model = struct {
     pieces: [cursors_max]c.blk_piece = undefined,
     pieces_count: u32 = 0,
     copied_is_line: bool = false,
-    /// The room of `letters_of`.
-    letters: std.ArrayList(c.blk_row_letter) = .empty,
+    /// The letters of the rows that were painted last, by their stamps.
+    letters: [letters_kept + sticky_kept]Letters = @splat(.{}),
     /// The room of `guides_of`.
     guides: [guides_max]c.blk_guide = undefined,
 
@@ -403,7 +413,7 @@ pub const Model = struct {
         if (model.document) |document| std.debug.assert(c.blk_document_destroy(document) == c.BLK_OK);
         if (model.owns_languages) c.blk_languages_destroy(model.languages);
         model.copied.deinit(std.heap.c_allocator);
-        model.letters.deinit(std.heap.c_allocator);
+        for (&model.letters) |*one| one.room.deinit(std.heap.c_allocator);
         model.* = .{};
     }
 
@@ -593,7 +603,10 @@ pub const Model = struct {
         wanted.wide = 2 * wanted.narrow;
         wanted.control = wanted.narrow;
         if (std.meta.eql(wanted, model.settings)) return;
-        if (wanted.narrow != model.settings.narrow) c.blk_view_widths_clear(model.view);
+        if (wanted.narrow != model.settings.narrow) {
+            c.blk_view_widths_clear(model.view);
+            for (&model.letters) |*one| one.stamp = 0;
+        }
         model.settings = wanted;
         std.debug.assert(c.blk_view_settings_set(model.view, &wanted) == c.BLK_OK);
     }
@@ -640,9 +653,17 @@ pub const Model = struct {
         return false;
     }
 
-    /// What is painted from a row on. It is there until the next one.
-    pub fn frame(model: *Model, first: u32) ?c.blk_frame {
-        return model.frame_at(@as(u64, first) * row_height);
+    /// What is painted from a row on, up to another one that may be below the screen. It is there until
+    /// the next one. It is only one frame, because the view keeps the rows of the last one that did not
+    /// change. The screen of the view goes back to its size, which is what the keys count.
+    pub fn frame(model: *Model, first: u32, end: u32) ?c.blk_frame {
+        std.debug.assert(first < end);
+        var tall = model.settings;
+        tall.height = @max((end - first) * row_height, tall.height);
+        std.debug.assert(c.blk_view_settings_set(model.view, &tall) == c.BLK_OK);
+        const made = model.frame_at(@as(u64, first) * row_height);
+        std.debug.assert(c.blk_view_settings_set(model.view, &model.settings) == c.BLK_OK);
+        return made;
     }
 
     /// More colours for a screen that is late, for some milliseconds. How long a line takes depends on
@@ -650,7 +671,7 @@ pub const Model = struct {
     pub fn step_colours(model: *Model) void {
         const colours = model.colours orelse return;
         const end = now_ns() + colour_ns_after_frame;
-        while (c.blk_document_colours_run(colours, colour_lines_in_frame) == 0) {
+        while (c.blk_document_colours_run(colours, colour_lines_in_step) == 0) {
             if (now_ns() >= end) return;
         }
     }
@@ -703,17 +724,33 @@ pub const Model = struct {
     /// Where each letter of a row of the last frame is, until this is asked for another row. The view
     /// knows how the letters are split and how wide each one is. Null if there is no memory.
     pub fn letters_of(model: *Model, row: c.blk_frame_row) ?[]const c.blk_row_letter {
+        return model.letters_in(&model.letters[row.stamp % letters_kept], row);
+    }
+
+    /// The same for a line that stays at the top: those frames have stamps of their own.
+    pub fn sticky_letters_of(model: *Model, row: c.blk_frame_row) ?[]const c.blk_row_letter {
+        return model.letters_in(&model.letters[letters_kept + row.stamp % sticky_kept], row);
+    }
+
+    fn letters_in(model: *Model, kept: *Letters, row: c.blk_frame_row) ?[]const c.blk_row_letter {
+        std.debug.assert(row.stamp > 0);
+        if (kept.stamp == row.stamp) return kept.room.items;
+        kept.stamp = 0;
         var count: u32 = 0;
         while (true) {
-            const room = model.letters.allocatedSlice();
+            const room = kept.room.allocatedSlice();
             const result = c.blk_view_letters(model.view, row.row, 0, room.ptr, @intCast(room.len), &count);
             if (result == c.BLK_NEEDS_WIDTHS) {
                 model.give_widths();
                 continue;
             }
             std.debug.assert(result == c.BLK_OK);
-            if (count <= room.len) return room[0..count];
-            model.letters.ensureTotalCapacity(std.heap.c_allocator, count) catch return null;
+            if (count <= room.len) {
+                kept.room.items.len = count;
+                kept.stamp = row.stamp;
+                return kept.room.items;
+            }
+            kept.room.ensureTotalCapacity(std.heap.c_allocator, count) catch return null;
         }
     }
 

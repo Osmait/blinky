@@ -446,7 +446,12 @@ static void a_text_is_as_wide_as_its_letters(void) {
                 end += bk_utf8_letter_bytes(&text[end], bytes - end);
             }
             TEST_CHECK(bk_line_letter_bytes(&text[start], bytes - start) == end - start);
-            sum += one_width(&own, &text[start], end - start, sum, &is_rough_too);
+            const uint64_t one = one_width(&own, &text[start], end - start, sum, &is_rough_too);
+            bool is_missing = false;
+            TEST_CHECK(
+                bk_line_letter_width(&own, &text[start], end - start, sum, &is_missing) == one);
+            TEST_CHECK(is_rough_too || !is_missing);
+            sum += one;
             start = end;
         }
         TEST_CHECK(before + width == sum);

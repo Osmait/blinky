@@ -17,6 +17,10 @@ fn now_ns() u64 {
     return @as(u64, @intCast(time.sec)) * std.time.ns_per_s + @as(u64, @intCast(time.nsec));
 }
 
+/// How many screens had some colours that were not the right ones yet. After each of them the window
+/// colours for some milliseconds more, `Model.step_colours`, which is not counted here.
+var late: u32 = 0;
+
 /// What `Code.describe` asks for.
 fn draw(model: *Model, first: u32) void {
     _ = model.count_rows();
@@ -27,7 +31,8 @@ fn draw(model: *Model, first: u32) void {
     var next = first;
     const end = @min(first + rows + 8, model.rows_count());
     while (next < end) {
-        const frame = model.frame(next) orelse return;
+        const frame = model.frame(next, end) orelse return;
+        if (frame.is_late != 0) late += 1;
         _ = model.guides_of(&frame);
         for (frame.rows[0..frame.rows_count]) |row| {
             if (row.row != next) continue;
@@ -37,15 +42,16 @@ fn draw(model: *Model, first: u32) void {
         }
     }
     const sticky = model.sticky_frame(@as(u64, first) * model_zig.row_height) orelse return;
-    for (sticky.rows[0..sticky.rows_count]) |row| _ = model.letters_of(row);
+    for (sticky.rows[0..sticky.rows_count]) |row| _ = model.sticky_letters_of(row);
 }
 
 fn report(name: []const u8, times: []u64) void {
     std.mem.sortUnstable(u64, times, {}, std.sort.asc(u64));
     const us = std.time.ns_per_us;
-    std.debug.print("{s: <22} p50 {d: >5} us   p99 {d: >5} us   worst {d: >6} us\n", .{
-        name, times[times.len / 2] / us, times[times.len * 99 / 100] / us, times[times.len - 1] / us,
+    std.debug.print("{s: <22} p50 {d: >5} us   p99 {d: >5} us   worst {d: >6} us   late {d}\n", .{
+        name, times[times.len / 2] / us, times[times.len * 99 / 100] / us, times[times.len - 1] / us, late,
     });
+    late = 0;
 }
 
 pub fn main(init: std.process.Init) !void {

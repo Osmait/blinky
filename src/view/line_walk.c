@@ -295,6 +295,18 @@ uint64_t bk_line_text_width(const bk_line_rules *rules, const uint8_t *text, uin
     return width - visible;
 }
 
+uint64_t bk_line_letter_width(const bk_line_rules *rules, const uint8_t *text, uint32_t text_bytes,
+    uint64_t visible, bool *is_rough) {
+    BK_ASSERT(text_bytes > 0);
+    BK_ASSERT(rules->widths.narrow > 0);
+    if (text_bytes == 1 && text[0] >= ' ' && text[0] < 0x7FU) {
+        if (rules->letter_widths == NULL || text[0] == ' ') return rules->widths.narrow;
+        const uint32_t own = bk_widths_plain(rules->letter_widths, BK_FONT_NORMAL)[text[0]];
+        if (own != BK_WIDTH_UNKNOWN) return own;
+    }
+    return bk_line_text_width(rules, text, text_bytes, visible, is_rough);
+}
+
 // A letter of the text that is in several pieces. It ends before `stop` at the latest.
 static measured_letter measured_read(
     const bk_line_source *source, uint32_t from, uint32_t stop, uint64_t visible, bool *is_rough) {

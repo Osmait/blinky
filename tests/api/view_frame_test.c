@@ -37,6 +37,23 @@ static void what_is_painted(void) {
     view_world_close(&self);
 }
 
+// An app that paints some rows more than the ones that are seen gives another height for the frame.
+static void the_same_settings_keep_the_stamps(void) {
+    view_world self;
+    view_world_open(&self, "a b\ntwo\nthree\nfour\n", NULL);
+    const uint64_t first = view_world_frame(&self).rows[0].stamp;
+    blk_view_settings settings = view_world_settings();
+    TEST_CHECK(blk_view_settings_set(self.view, &settings) == BLK_OK);
+    TEST_CHECK(view_world_frame(&self).rows[0].stamp == first);
+    settings.height += settings.row_height;
+    TEST_CHECK(blk_view_settings_set(self.view, &settings) == BLK_OK);
+    TEST_CHECK(view_world_frame(&self).rows[0].stamp == first);
+    settings.whitespace = BLK_WHITESPACE_ALL;
+    TEST_CHECK(blk_view_settings_set(self.view, &settings) == BLK_OK);
+    TEST_CHECK(view_world_frame(&self).rows[0].stamp != first);
+    view_world_close(&self);
+}
+
 static void a_row_keeps_its_stamp(void) {
     view_world self;
     view_world_open(&self, "one\ntwo", NULL);
@@ -424,6 +441,7 @@ int main(void) {
     static const test_case cases[] = {
         TEST_CASE(what_is_painted),
         TEST_CASE(a_row_keeps_its_stamp),
+        TEST_CASE(the_same_settings_keep_the_stamps),
         TEST_CASE(colours_of_a_row),
         TEST_CASE(rows_far_from_the_cursors_keep_their_colours),
         TEST_CASE(a_long_line_has_all_its_colours),

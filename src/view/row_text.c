@@ -258,7 +258,7 @@ static bool widths_next(widths_walk *walk, width_part *part) {
     if (is_end) return false;
     const uint8_t *text = &own->text[walk->at];
     const uint32_t bytes = bk_line_letter_bytes(text, widths_stop(walk) - walk->at);
-    const uint64_t width = bk_line_text_width(
+    const uint64_t width = bk_line_letter_width(
         &own->projection->rules, text, bytes, walk->visible, &walk->is_rough);
     BK_ASSERT(bytes > 0);
     *part = (width_part){.start = walk->at,

@@ -120,16 +120,10 @@ void blk_sticky_destroy(blk_sticky *sticky) {
 // The settings of the view may be others since the last frame.
 static void sticky_settings_take(api_sticky *self, const api_view *view) {
     const bk_frame_options *now = &view->frames.options;
-    const bk_frame_options *old = &self->frames.options;
+    BK_ASSERT(now->row_bytes_max > 0);
     BK_ASSERT(now->row_bytes_max <= view->row_bytes_max);
-    BK_ASSERT(old->row_bytes_max > 0);
-    const bool is_same = self->forgets == view->forgets && old->filter.owner == now->filter.owner &&
-                         old->filter.without == now->filter.without &&
-                         old->row_bytes_max == now->row_bytes_max &&
-                         old->colour_lines == now->colour_lines && old->blanks == now->blanks &&
-                         old->is_control_shown == now->is_control_shown;
-    if (is_same) return;
     bk_frames_options_set(&self->frames, now);
+    if (self->forgets != view->forgets) self->frames.is_stale = true;
     self->forgets = view->forgets;
 }
 

@@ -67,6 +67,11 @@ uint32_t bk_line_letter_bytes(const uint8_t *text, uint32_t text_bytes);
 uint64_t bk_line_text_width(const bk_line_rules *rules, const uint8_t *text, uint32_t text_bytes,
     uint64_t visible, bool *is_rough);
 
+/// The same, for one letter of `bk_line_letter_bytes`: most of them have a width of their own, that
+/// is known.
+uint64_t bk_line_letter_width(const bk_line_rules *rules, const uint8_t *text, uint32_t text_bytes,
+    uint64_t visible, bool *is_rough);
+
 /// Goes to the end of the next row, or false if the line ends before: the rest is the last row. It
 /// is also false after `letters_max` letters, and then `is_over` says that there are more.
 bool bk_line_walk_next(

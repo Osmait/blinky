@@ -585,12 +585,12 @@ pub const Code = struct {
         var marks_room: [vim_zig.matches_max]vim_zig.Mark = undefined;
         const caret = code.caret_of_vim();
         const marks = code.marks_of_vim(@intCast(range.first), @intCast(range.end), &marks_room);
-        // The list describes some rows more than the ones that are seen, so there may be two
-        // screens.
+        // The list describes some rows more than the ones that are seen. All of them are in one frame
+        // unless they are too many for it.
         var next: u32 = @intCast(range.first);
         var is_late = false;
         while (next < range.end) {
-            const frame = model.frame(next) orelse break;
+            const frame = model.frame(next, @intCast(range.end)) orelse break;
             const guides = model.guides_of(&frame);
             var row: Row = .{ .model = model, .frame = &frame, .letter = letter, .guides = guides };
             row.composed = builder.composed(code.list_key());
@@ -668,7 +668,7 @@ pub const Code = struct {
             index -= 1;
             const one = frame.rows[index];
             row.index = index;
-            row.letters = model.letters_of(one) orelse return;
+            row.letters = model.sticky_letters_of(one) orelse return;
             const y: f32 = @floatFromInt(@as(i64, @intCast(one.top)) - @as(i64, @intCast(frame.scroll_top)));
             try builder.open(.{
                 .key = sticky_key + one.line,
