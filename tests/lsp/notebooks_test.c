@@ -179,6 +179,9 @@ static void what_is_refused(void) {
     change.removed = 2;
     TEST_CHECK(blk_lsp_notebook_changed(world.lsp, &change) == BLK_INVALID);
     change.removed = 0;
+    change.reserved = 1;
+    TEST_CHECK(blk_lsp_notebook_changed(world.lsp, &change) == BLK_INVALID);
+    change.reserved = 0;
     change.notebook = book + 100U;
     TEST_CHECK(blk_lsp_notebook_changed(world.lsp, &change) == BLK_INVALID);
     TEST_CHECK(blk_lsp_notebook_saved(world.lsp, book + 100U) == BLK_INVALID);

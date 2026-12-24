@@ -4,6 +4,7 @@
 
 #include "api/convert.h"
 #include "base/app_memory.h"
+#include "base/app_structs.h"
 #include "base/arena.h"
 #include "base/assert.h"
 #include "base/result.h"
@@ -57,7 +58,6 @@ static api_diff *diff_layout(bk_arena *arena, const bk_diff_limits *limits) {
 static bool diff_options_are_good(const blk_diff_options *options) {
     BK_ASSERT(options != NULL);
     BK_ASSERT(BK_DIFF_LINES_MAX > 0);
-    if (options->size != sizeof(*options)) return false;
     if (options->lines_max == 0 || options->lines_max > BK_DIFF_LINES_MAX) return false;
     return options->text_bytes_max < UINT32_MAX;
 }
@@ -65,18 +65,19 @@ static bool diff_options_are_good(const blk_diff_options *options) {
 blk_result blk_diff_create(const blk_diff_options *options, blk_diff **diff) {
     BK_ASSERT(options != NULL);
     BK_ASSERT(diff != NULL);
-    if (!diff_options_are_good(options)) return BLK_INVALID;
-    const bk_diff_limits limits = bk_diff_usual_limits(
-        options->lines_max, (uint32_t)options->text_bytes_max);
+    blk_diff_options own;
+    if (!bk_app_diff_options_read(&own, options) || !diff_options_are_good(&own))
+        return BLK_INVALID;
+    const bk_diff_limits limits = bk_diff_usual_limits(own.lines_max, (uint32_t)own.text_bytes_max);
     bk_arena arena = bk_arena_measure();
     (void)diff_layout(&arena, &limits);
-    const bk_result taken = bk_app_memory_take(&options->allocator, &arena);
+    const bk_result taken = bk_app_memory_take(&own.allocator, &arena);
     if (taken != BK_OK) return bk_api_result(taken);
     api_diff *self = diff_layout(&arena, &limits);
     bk_arena_seal(&arena);
     BK_ASSERT(arena.used_bytes == arena.size_bytes);
     BK_ASSERT((void *)self == (void *)arena.memory);
-    self->allocator = options->allocator;
+    self->allocator = own.allocator;
     self->size_bytes = arena.size_bytes;
     *diff = (blk_diff *)self;
     return BLK_OK;
@@ -91,17 +92,18 @@ void blk_diff_destroy(blk_diff *diff) {
 blk_result blk_diff_open(blk_diff *diff, const blk_diff_question *question) {
     api_diff *self = diff_of(diff);
     BK_ASSERT(question != NULL);
-    if (question->size != sizeof(*question) || question->flags > DIFF_FLAGS_ALL) return BLK_INVALID;
-    if (question->original == NULL || question->modified == NULL) return BLK_INVALID;
-    const bk_diff_options options = {
-        .ignores_blanks = (question->flags & BLK_DIFF_IGNORES_BLANKS) != 0,
-        .has_parts = (question->flags & BLK_DIFF_WORD_PARTS) != 0,
-        .has_moves = (question->flags & BLK_DIFF_MOVES) != 0,
-        .steps_max = question->steps_max};
+    blk_diff_question own;
+    if (!bk_app_diff_question_read(&own, question) || own.flags > DIFF_FLAGS_ALL)
+        return BLK_INVALID;
+    if (own.original == NULL || own.modified == NULL) return BLK_INVALID;
+    const bk_diff_options options = {.ignores_blanks = (own.flags & BLK_DIFF_IGNORES_BLANKS) != 0,
+        .has_parts = (own.flags & BLK_DIFF_WORD_PARTS) != 0,
+        .has_moves = (own.flags & BLK_DIFF_MOVES) != 0,
+        .steps_max = own.steps_max};
     self->is_open = false;
     self->is_ended = false;
-    const bk_result result = bk_diff_open(&self->inside, bk_api_reader(question->original),
-        bk_api_reader(question->modified), &options);
+    const bk_result result = bk_diff_open(
+        &self->inside, bk_api_reader(own.original), bk_api_reader(own.modified), &options);
     BK_ASSERT(result == BK_OK || result == BK_LIMIT_REACHED);
     if (result != BK_OK) return bk_api_result(result);
     self->is_open = true;
@@ -120,17 +122,17 @@ uint32_t blk_diff_run(blk_diff *diff, uint32_t work) {
 blk_result blk_diff_info_get(const blk_diff *diff, blk_diff_info *info) {
     const api_diff *self = diff_of_const(diff);
     BK_ASSERT(info != NULL);
-    if (info->size != sizeof(*info)) return BLK_INVALID;
+    if (!bk_app_diff_info_fits(info)) return BLK_INVALID;
     if (!self->is_open) return BLK_INVALID;
     if (!self->is_ended) return BLK_BUSY;
     const bk_diff_result result = bk_diff_get(&self->inside);
     BK_ASSERT(result.changes_count <= self->inside.changes_count);
-    *info = (blk_diff_info){.size = sizeof(*info),
-        .changes_count = result.changes_count,
+    const blk_diff_info own = {.changes_count = result.changes_count,
         .moves_count = result.moves_count,
         .is_late = result.is_late ? 1U : 0U,
         .is_coarse = result.is_coarse ? 1U : 0U,
         .lacks_moves = result.lacks_moves ? 1U : 0U};
+    bk_app_diff_info_write(info, &own);
     return BLK_OK;
 }
 

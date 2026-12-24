@@ -9,6 +9,7 @@
 #include "api/convert.h"
 #include "api/objects.h"
 #include "base/app_memory.h"
+#include "base/app_structs.h"
 #include "base/arena.h"
 #include "base/assert.h"
 #include "base/divide.h"
@@ -98,10 +99,10 @@ const api_view *bk_api_view_const(const blk_view *view) {
 
 // Settings ---------------------------------------------------------------------------------------
 
-void blk_view_settings_usual(blk_view_settings *settings) {
+blk_result blk_view_settings_usual(blk_view_settings *settings) {
     BK_ASSERT(settings != NULL);
-    *settings = (blk_view_settings){.size = sizeof(*settings),
-        .flags = BLK_VIEW_PAST_LAST_LINE | BLK_VIEW_SHOWS_CONTROL,
+    if (!bk_app_view_settings_fits(settings)) return BLK_INVALID;
+    const blk_view_settings own = {.flags = BLK_VIEW_PAST_LAST_LINE | BLK_VIEW_SHOWS_CONTROL,
         .units = 1,
         .wrap_override_first = BLK_WRAP_INHERIT,
         .wrap_override_last = BLK_WRAP_INHERIT,
@@ -112,12 +113,13 @@ void blk_view_settings_usual(blk_view_settings *settings) {
         .reveal_right = 15,
         .whitespace = BLK_WHITESPACE_SELECTED,
         .colour_lines = COLOUR_LINES_USUAL};
-    BK_ASSERT(settings->row_height == 0);
+    BK_ASSERT(own.row_height == 0); // Only the app knows it.
+    bk_app_view_settings_write(settings, &own);
+    return BLK_OK;
 }
 
 static bool letters_are_good(const blk_view_settings *settings) {
     BK_ASSERT(settings != NULL);
-    BK_ASSERT(settings->size == sizeof(*settings));
     if (settings->units == 0 || settings->units > UNITS_MAX) return false;
     if (settings->narrow == 0 || settings->narrow > LETTER_UNITS_MAX) return false;
     if (settings->wide == 0 || settings->wide > LETTER_UNITS_MAX) return false;
@@ -126,7 +128,6 @@ static bool letters_are_good(const blk_view_settings *settings) {
 
 static bool pixels_are_good(const blk_view_settings *settings) {
     BK_ASSERT(settings != NULL);
-    BK_ASSERT(settings->size == sizeof(*settings));
     const uint32_t pixels[] = {settings->width, settings->height, settings->row_height,
         settings->space_top, settings->space_bottom, settings->bar_width, settings->bar_height,
         settings->rows_around, settings->reveal_left, settings->reveal_right,
@@ -140,7 +141,7 @@ static bool pixels_are_good(const blk_view_settings *settings) {
 static bool view_settings_are_good(const blk_view_settings *settings, uint32_t row_bytes_max) {
     BK_ASSERT(settings != NULL);
     BK_ASSERT(row_bytes_max > 0);
-    if (settings->size != sizeof(*settings) || settings->flags > VIEW_FLAGS_ALL) return false;
+    if (settings->flags > VIEW_FLAGS_ALL) return false;
     if (settings->row_bytes_max > row_bytes_max) return false;
     if (settings->wrap > BLK_WRAP_BOUNDED) return false;
     if (settings->wrap_override_first > BLK_WRAP_INHERIT) return false;
@@ -297,18 +298,21 @@ static void settings_take(api_view *self, const blk_view_settings *settings) {
 blk_result blk_view_settings_set(blk_view *view, const blk_view_settings *settings) {
     api_view *self = bk_api_view(view);
     BK_ASSERT(settings != NULL);
-    if (!view_settings_are_good(settings, self->row_bytes_max)) return BLK_INVALID;
+    blk_view_settings own;
+    if (!bk_app_view_settings_read(&own, settings)) return BLK_INVALID;
+    if (!view_settings_are_good(&own, self->row_bytes_max)) return BLK_INVALID;
+    BK_ASSERT(own.row_height > 0);
     bk_line_rules rules;
-    const bk_result result = break_letters_set(&rules.letters, settings);
+    const bk_result result = break_letters_set(&rules.letters, &own);
     if (result != BK_OK) return bk_api_result(result);
-    rules_fill(self, settings, &rules);
+    rules_fill(self, &own, &rules);
     rules_take(self, &rules);
-    settings_take(self, settings);
-    const bk_scroll_options seen = scroll_options_of(settings);
+    settings_take(self, &own);
+    const bk_scroll_options seen = scroll_options_of(&own);
     bk_scroll_options_set(&self->scroll, &seen);
-    const bk_frame_options painted = frame_options_of(self, settings);
+    const bk_frame_options painted = frame_options_of(self, &own);
     bk_frames_options_set(&self->frames, &painted);
-    BK_ASSERT(self->projection.row_height == settings->row_height);
+    BK_ASSERT(self->projection.row_height == own.row_height);
     return BLK_OK;
 }
 
@@ -391,13 +395,22 @@ static bool view_limits_are_good(const view_limits *limits, const bk_document *d
 static bool view_options_are_good(const blk_view_options *options) {
     BK_ASSERT(options != NULL);
     BK_ASSERT(VIEW_LIMIT_MAX <= BK_SPANS_MAX);
-    if (options->size != sizeof(*options) || options->editor == NULL) return false;
+    if (options->editor == NULL) return false;
     if (options->reserved != 0) return false;
     const uint32_t row_bytes_max = view_limit_or(options->row_bytes_max, ROW_BYTES_USUAL);
     if (!view_settings_are_good(&options->settings, row_bytes_max)) return false;
     const bk_editor *editor = bk_api_editor(options->editor);
     const view_limits limits = limits_of(options, editor);
     return view_limits_are_good(&limits, editor->document);
+}
+
+// Its settings have a version of their own.
+static bool view_options_read(blk_view_options *own, const blk_view_options *options) {
+    BK_ASSERT(options != NULL);
+    BK_ASSERT(own != options);
+    if (!bk_app_view_options_read(own, options)) return false;
+    const blk_view_settings settings = own->settings;
+    return bk_app_view_settings_read(&own->settings, &settings) && view_options_are_good(own);
 }
 
 static api_view *view_layout(bk_arena *arena, const view_limits *limits) {
@@ -465,31 +478,32 @@ static bk_result view_attach(
 blk_result blk_view_create(const blk_view_options *options, blk_view **view) {
     BK_ASSERT(options != NULL);
     BK_ASSERT(view != NULL);
-    if (!view_options_are_good(options)) return BLK_INVALID;
-    if (bk_api_editor_view(options->editor) != NULL) return BLK_BUSY;
-    bk_editor *editor = bk_api_editor(options->editor);
-    const view_limits limits = limits_of(options, editor);
+    blk_view_options own;
+    if (!view_options_read(&own, options)) return BLK_INVALID;
+    if (bk_api_editor_view(own.editor) != NULL) return BLK_BUSY;
+    bk_editor *editor = bk_api_editor(own.editor);
+    const view_limits limits = limits_of(&own, editor);
     bk_line_rules rules;
-    bk_result result = break_letters_set(&rules.letters, &options->settings);
+    bk_result result = break_letters_set(&rules.letters, &own.settings);
     if (result != BK_OK) return bk_api_result(result);
     bk_arena arena = bk_arena_measure();
     (void)view_layout(&arena, &limits);
-    const bk_result taken = bk_app_memory_take(&options->allocator, &arena);
+    const bk_result taken = bk_app_memory_take(&own.allocator, &arena);
     if (taken != BK_OK) return bk_api_result(taken);
     api_view *self = view_layout(&arena, &limits);
     bk_arena_seal(&arena);
     BK_ASSERT((void *)self == (void *)arena.memory);
-    self->allocator = options->allocator;
+    self->allocator = own.allocator;
     self->size_bytes = arena.size_bytes;
-    self->owner = options->editor;
+    self->owner = own.editor;
     self->editor = editor;
-    rules_fill(self, &options->settings, &rules);
-    result = view_attach(self, &options->settings, &rules);
+    rules_fill(self, &own.settings, &rules);
+    result = view_attach(self, &own.settings, &rules);
     if (result != BK_OK) {
-        bk_app_memory_release(&options->allocator, self, arena.size_bytes);
+        bk_app_memory_release(&own.allocator, self, arena.size_bytes);
         return bk_api_result(result);
     }
-    settings_take(self, &options->settings);
+    settings_take(self, &own.settings);
     bk_cursor_rows_open(&self->rows, &self->projection, &self->scroll);
     bk_editor_rows_set(editor, &self->rows.rows);
     blk_folds *folds = bk_api_editor_folds(self->owner);

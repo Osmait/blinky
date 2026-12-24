@@ -168,8 +168,12 @@ static void what_is_refused(void) {
     TEST_CHECK(blk_formatting_ask(self.formatting, &range) == BLK_INVALID);
     TEST_CHECK(blk_formatting_answer(self.formatting, 0, NULL, 0, NULL) == BLK_INVALID);
     TEST_CHECK(blk_formatting_ask(self.formatting, NULL) == BLK_OK);
-    const blk_edit wrong = {.start = 0, .end = 9};
     const uint32_t request = state_of(&self).request;
+    const blk_edit odd[] = {{.start = 0, .end = 1, .reserved = 1}, {.end = 1, .flags = 64}};
+    TEST_CHECK(blk_formatting_answer(self.formatting, request, &odd[0], 1, NULL) == BLK_INVALID);
+    TEST_CHECK(blk_formatting_answer(self.formatting, request, &odd[1], 1, NULL) == BLK_INVALID);
+    TEST_CHECK(state_of(&self).request == request);
+    const blk_edit wrong = {.start = 0, .end = 9};
     TEST_CHECK(blk_formatting_answer(self.formatting, request, &wrong, 1, NULL) == BLK_INVALID);
     text_is(&self, "a");
     formatting_close(&self);

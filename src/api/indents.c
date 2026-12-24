@@ -5,6 +5,7 @@
 #include "api/convert.h"
 #include "api/objects.h"
 #include "base/app_memory.h"
+#include "base/app_structs.h"
 #include "base/arena.h"
 #include "base/assert.h"
 #include "base/result.h"
@@ -48,7 +49,7 @@ bk_indents *bk_api_indents(blk_document_indents *indents) {
 
 static bool indents_options_are_good(const blk_document_indents_options *options) {
     BK_ASSERT(options != NULL);
-    if (options->size != sizeof(*options) || options->reserved != 0) return false;
+    if (options->reserved != 0) return false;
     if (options->document == NULL || options->lines_max > BK_INDENTS_LINES_MAX) return false;
     if (options->line_bytes_max > INT32_MAX) return false;
     if (options->line_bytes_max > 0 && options->line_bytes_max < BK_HEAD_BLANKS_MAX) return false;
@@ -84,25 +85,27 @@ blk_result blk_document_indents_create(
     const blk_document_indents_options *options, blk_document_indents **indents) {
     BK_ASSERT(options != NULL);
     BK_ASSERT(indents != NULL);
-    if (!indents_options_are_good(options)) return BLK_INVALID;
-    const bk_indents_limits limits = indents_limits(options);
+    blk_document_indents_options own;
+    if (!bk_app_document_indents_options_read(&own, options) || !indents_options_are_good(&own))
+        return BLK_INVALID;
+    const bk_indents_limits limits = indents_limits(&own);
     bk_arena arena = bk_arena_measure();
     (void)indents_layout(&arena, &limits);
-    const bk_result taken = bk_app_memory_take(&options->allocator, &arena);
+    const bk_result taken = bk_app_memory_take(&own.allocator, &arena);
     if (taken != BK_OK) return bk_api_result(taken);
     api_indents *self = indents_layout(&arena, &limits);
     bk_arena_seal(&arena);
     BK_ASSERT((void *)self == (void *)arena.memory);
-    self->allocator = options->allocator;
+    self->allocator = own.allocator;
     self->memory_bytes = arena.size_bytes;
-    const bool is_known = options->language != BLK_LANGUAGE_UNKNOWN;
-    const bk_indents_rules rules = {.languages = (const bk_languages *)options->languages,
-        .language = is_known ? options->language : BK_INDEX_NONE,
+    const bool is_known = own.language != BLK_LANGUAGE_UNKNOWN;
+    const bk_indents_rules rules = {.languages = (const bk_languages *)own.languages,
+        .language = is_known ? own.language : BK_INDEX_NONE,
         .tab_size = INDENTS_TAB_FIRST};
     const bk_result result = bk_indents_attach(
-        &self->inside, bk_api_document(options->document), &rules);
+        &self->inside, bk_api_document(own.document), &rules);
     if (result != BK_OK) {
-        bk_app_memory_release(&options->allocator, self, arena.size_bytes);
+        bk_app_memory_release(&own.allocator, self, arena.size_bytes);
         return bk_api_result(result);
     }
     *indents = (blk_document_indents *)self;

@@ -5,6 +5,7 @@
 #include "api/convert.h"
 #include "api/objects.h"
 #include "base/app_memory.h"
+#include "base/app_structs.h"
 #include "base/arena.h"
 #include "base/assert.h"
 #include "base/result.h"
@@ -58,7 +59,7 @@ static const bk_languages *brackets_languages(const blk_document_brackets_option
 
 static bool brackets_options_are_good(const blk_document_brackets_options *options) {
     BK_ASSERT(options != NULL);
-    if (options->size != sizeof(*options) || options->reserved != 0) return false;
+    if (options->reserved != 0) return false;
     if (options->document == NULL || options->brackets_max > BK_BRACKET_ITEMS_MAX) return false;
     const bk_languages *languages = brackets_languages(options);
     if (languages == NULL) return false;
@@ -107,26 +108,28 @@ blk_result blk_document_brackets_create(
     const blk_document_brackets_options *options, blk_document_brackets **brackets) {
     BK_ASSERT(options != NULL);
     BK_ASSERT(brackets != NULL);
-    if (!brackets_options_are_good(options)) return BLK_INVALID;
-    if (options->colours != NULL && bk_api_colours(options->colours)->brackets != NULL) {
+    blk_document_brackets_options own;
+    if (!bk_app_document_brackets_options_read(&own, options) || !brackets_options_are_good(&own))
+        return BLK_INVALID;
+    if (own.colours != NULL && bk_api_colours(own.colours)->brackets != NULL) {
         return BLK_BUSY;
     }
-    const uint64_t text_bytes = bk_api_document(options->document)->limits.text_bytes_max;
-    const uint32_t brackets_max = options->brackets_max > 0 ? options->brackets_max
-                                                            : bk_bracket_pairs_usual(text_bytes);
-    const bk_languages *languages = brackets_languages(options);
+    const uint64_t text_bytes = bk_api_document(own.document)->limits.text_bytes_max;
+    const uint32_t brackets_max = own.brackets_max > 0 ? own.brackets_max
+                                                       : bk_bracket_pairs_usual(text_bytes);
+    const bk_languages *languages = brackets_languages(&own);
     bk_arena arena = bk_arena_measure();
     (void)brackets_layout(&arena, languages, brackets_max);
-    const bk_result taken = bk_app_memory_take(&options->allocator, &arena);
+    const bk_result taken = bk_app_memory_take(&own.allocator, &arena);
     if (taken != BK_OK) return bk_api_result(taken);
     api_brackets *self = brackets_layout(&arena, languages, brackets_max);
     bk_arena_seal(&arena);
     BK_ASSERT((void *)self == (void *)arena.memory);
-    self->allocator = options->allocator;
+    self->allocator = own.allocator;
     self->memory_bytes = arena.size_bytes;
-    const bk_result result = api_brackets_open(self, options);
+    const bk_result result = api_brackets_open(self, &own);
     if (result != BK_OK) {
-        bk_app_memory_release(&options->allocator, self, arena.size_bytes);
+        bk_app_memory_release(&own.allocator, self, arena.size_bytes);
         return bk_api_result(result);
     }
     *brackets = (blk_document_brackets *)self;
@@ -177,12 +180,12 @@ blk_result blk_document_brackets_info_get(
     const blk_document_brackets *brackets, blk_document_brackets_info *info) {
     BK_ASSERT(brackets != NULL);
     BK_ASSERT(info != NULL);
-    if (info->size != sizeof(*info)) return BLK_INVALID;
+    if (!bk_app_document_brackets_info_fits(info)) return BLK_INVALID;
     const bk_bracket_pairs *pairs = &((const api_brackets *)brackets)->pairs;
-    *info = (blk_document_brackets_info){.size = sizeof(*info),
-        .lines_known = pairs->lines_known,
+    const blk_document_brackets_info own = {.lines_known = pairs->lines_known,
         .version = pairs->version,
         .is_full = pairs->is_full ? 1U : 0U};
+    bk_app_document_brackets_info_write(info, &own);
     return BLK_OK;
 }
 

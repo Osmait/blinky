@@ -6,6 +6,7 @@
 #include "api/convert.h"
 #include "api/objects.h"
 #include "base/app_memory.h"
+#include "base/app_structs.h"
 #include "base/arena.h"
 #include "base/assert.h"
 #include "base/result.h"
@@ -88,7 +89,6 @@ void blk_given_destroy(blk_given *given) {
 }
 
 static bool given_is_good(const blk_given_answer *answer) {
-    if (answer->size != sizeof(*answer)) return false;
     if (answer->tokens == NULL && answer->count > 0) return false;
     if (answer->start > answer->end || answer->end > UINT32_MAX) return false;
     uint32_t start = 0;
@@ -107,11 +107,12 @@ blk_result blk_given_set(blk_given *given, const blk_given_answer *answer, uint3
     api_given *self = given_of(given);
     BK_ASSERT(answer != NULL);
     BK_ASSERT(left_out != NULL);
-    if (!given_is_good(answer)) return BLK_INVALID;
-    const bk_given_answer inside = {.version = answer->version,
-        .range = {.start = (uint32_t)answer->start, .end = (uint32_t)answer->end},
-        .tokens = (const bk_given_token *)answer->tokens,
-        .count = answer->count};
+    blk_given_answer own;
+    if (!bk_app_given_answer_read(&own, answer) || !given_is_good(&own)) return BLK_INVALID;
+    const bk_given_answer inside = {.version = own.version,
+        .range = {.start = (uint32_t)own.start, .end = (uint32_t)own.end},
+        .tokens = (const bk_given_token *)own.tokens,
+        .count = own.count};
     return bk_api_result(bk_given_set(&self->inside, &inside, left_out));
 }
 

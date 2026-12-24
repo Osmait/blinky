@@ -2,6 +2,7 @@
 #include "blinky.h"
 
 #include "api/convert.h"
+#include "base/app_structs.h"
 #include "base/assert.h"
 #include "base/memory.h"
 #include "base/tree_nodes.h"
@@ -194,21 +195,23 @@ blk_result blk_text_save(const blk_text *text, blk_save *save, uint8_t *buffer,
     const bk_reader *reader = bk_api_reader(text);
     BK_ASSERT(written_bytes != NULL);
     BK_ASSERT(buffer != NULL || buffer_bytes == 0);
-    if (save->size != sizeof(*save) || save->newline > BLK_NEWLINE_CRLF) return BLK_INVALID;
-    if ((save->flags & ~BLK_SAVE_MARK) != 0 || save->stage > SAVE_STAGE_HALF) return BLK_INVALID;
-    if (!byte_is_inside(reader, save->byte)) return BLK_INVALID;
-    if (save->stage == SAVE_STAGE_HALF && !byte_is_newline(reader, save->byte)) return BLK_INVALID;
+    blk_save own;
+    if (!bk_app_save_read(&own, save) || own.newline > BLK_NEWLINE_CRLF) return BLK_INVALID;
+    if ((own.flags & ~BLK_SAVE_MARK) != 0 || own.stage > SAVE_STAGE_HALF) return BLK_INVALID;
+    if (!byte_is_inside(reader, own.byte)) return BLK_INVALID;
+    if (own.stage == SAVE_STAGE_HALF && !byte_is_newline(reader, own.byte)) return BLK_INVALID;
     bk_saving saving = {
-        .at = {(uint32_t)save->byte},
-        .is_pair = save->newline == BLK_NEWLINE_CRLF,
-        .has_mark = save->stage == SAVE_STAGE_START && (save->flags & BLK_SAVE_MARK) != 0,
-        .is_half = save->stage == SAVE_STAGE_HALF,
+        .at = {(uint32_t)own.byte},
+        .is_pair = own.newline == BLK_NEWLINE_CRLF,
+        .has_mark = own.stage == SAVE_STAGE_START && (own.flags & BLK_SAVE_MARK) != 0,
+        .is_half = own.stage == SAVE_STAGE_HALF,
     };
     // With less room than the mark it would never end.
     if (saving.has_mark && buffer_bytes < 4) return BLK_INVALID;
     *written_bytes = bk_saving_write(&saving, reader, buffer, buffer_bytes);
-    save->byte = saving.at.at;
-    if (*written_bytes > 0) save->stage = saving.is_half ? SAVE_STAGE_HALF : SAVE_STAGE_TEXT;
+    own.byte = saving.at.at;
+    if (*written_bytes > 0) own.stage = saving.is_half ? SAVE_STAGE_HALF : SAVE_STAGE_TEXT;
+    bk_app_save_write(save, &own);
     return BLK_OK;
 }
 
@@ -223,22 +226,23 @@ blk_result blk_search_open(
     const bk_reader *reader = bk_api_reader(text);
     BK_ASSERT(options != NULL);
     BK_ASSERT(search != NULL);
-    if (options->size != sizeof(*options)) return BLK_INVALID;
-    if ((options->flags & ~(BLK_SEARCH_IGNORES_CASE | BLK_SEARCH_APART)) != 0) return BLK_INVALID;
-    if (options->pattern == NULL || options->end > UINT32_MAX) return BLK_INVALID;
-    if (options->start > options->end) return BLK_INVALID;
-    if (options->pattern_bytes > UINT32_MAX || options->separators_bytes > UINT32_MAX) {
+    blk_search_options own;
+    if (!bk_app_search_options_read(&own, options)) return BLK_INVALID;
+    if ((own.flags & ~(BLK_SEARCH_IGNORES_CASE | BLK_SEARCH_APART)) != 0) return BLK_INVALID;
+    if (own.pattern == NULL || own.end > UINT32_MAX) return BLK_INVALID;
+    if (own.start > own.end) return BLK_INVALID;
+    if (own.pattern_bytes > UINT32_MAX || own.separators_bytes > UINT32_MAX) {
         return BLK_LIMIT_REACHED;
     }
     const bk_search_options inside = {
-        .pattern = options->pattern,
-        .pattern_bytes = (uint32_t)options->pattern_bytes,
-        .ignores_case = (options->flags & BLK_SEARCH_IGNORES_CASE) != 0,
-        .separators = options->separators,
-        .separators_bytes = options->separators == NULL ? 0 : (uint32_t)options->separators_bytes,
-        .start = {(uint32_t)options->start},
-        .end = {(uint32_t)options->end},
-        .is_apart = (options->flags & BLK_SEARCH_APART) != 0,
+        .pattern = own.pattern,
+        .pattern_bytes = (uint32_t)own.pattern_bytes,
+        .ignores_case = (own.flags & BLK_SEARCH_IGNORES_CASE) != 0,
+        .separators = own.separators,
+        .separators_bytes = own.separators == NULL ? 0 : (uint32_t)own.separators_bytes,
+        .start = {(uint32_t)own.start},
+        .end = {(uint32_t)own.end},
+        .is_apart = (own.flags & BLK_SEARCH_APART) != 0,
     };
     bk_search opened;
     const blk_result result = bk_api_result(bk_search_open(reader, &inside, &opened));

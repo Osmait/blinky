@@ -8,6 +8,7 @@
 #include "lsp/client.h"
 #include "lsp/json.h"
 #include "lsp/objects.h" // IWYU pragma: keep, for what is inside of `blk_lsp`
+#include "lsp/structs.h"
 #include "lsp/write.h"
 
 #include <stdbool.h>
@@ -180,6 +181,7 @@ blk_result blk_lsp_proposals_get(const blk_lsp_answer *from, blk_proposal *propo
     BK_ASSERT(proposals != NULL || proposals_max == 0);
     BK_ASSERT(count != NULL);
     BK_ASSERT(is_incomplete != NULL);
+    if (from->reserved != 0) return BLK_INVALID;
     const bk_json *json = &lsp->client.json;
     // A list alone, or one with more things around it.
     const bool is_object = value < json->nodes_count && bk_json_is(json, value, BK_JSON_OBJECT);
@@ -209,6 +211,7 @@ blk_result blk_lsp_suggestions_get(const blk_lsp_answer *from, blk_suggestion *s
     const blk_text *text = from->text;
     BK_ASSERT(suggestions != NULL || suggestions_max == 0);
     BK_ASSERT(count != NULL);
+    if (from->reserved != 0) return BLK_INVALID;
     const bk_json *json = &lsp->client.json;
     const bool is_object = value < json->nodes_count && bk_json_is(json, value, BK_JSON_OBJECT);
     bk_lsp_list list = bk_lsp_list_of(
@@ -239,6 +242,7 @@ blk_result blk_lsp_problems_get(const blk_lsp_answer *from, uint32_t file, blk_p
     const blk_text *text = from->text;
     BK_ASSERT(problems != NULL || problems_max == 0);
     BK_ASSERT(count != NULL);
+    if (from->reserved != 0) return BLK_INVALID;
     bk_lsp_list list = bk_lsp_list_of(lsp, value);
     uint32_t item = 0;
     *count = 0;
@@ -266,6 +270,7 @@ blk_result blk_lsp_actions_get(
     const uint32_t value = from->value;
     BK_ASSERT(actions != NULL || actions_max == 0);
     BK_ASSERT(count != NULL);
+    if (from->reserved != 0) return BLK_INVALID;
     bk_lsp_list list = bk_lsp_list_of(lsp, value);
     uint32_t item = 0;
     *count = 0;
@@ -303,35 +308,36 @@ static uint32_t list_item(const bk_json *json, uint32_t list, uint32_t index) {
     return node;
 }
 
-blk_result blk_lsp_signatures_get(const blk_lsp_answer *from, blk_lsp_signatures *signatures) {
-    BK_ASSERT(from != NULL);
-    const blk_lsp *lsp = from->lsp;
-    const uint32_t value = from->value;
-    BK_ASSERT(lsp != NULL);
-    BK_ASSERT(signatures != NULL);
-    if (signatures->size != sizeof(*signatures)) return BLK_INVALID;
-    const bk_json *json = &lsp->client.json;
-    *signatures = (blk_lsp_signatures){.size = sizeof(*signatures),
-        .active = BLK_LSP_NONE,
-        .signature = BLK_LSP_NONE,
-        .parameter = BLK_LSP_NONE};
-    if (value >= json->nodes_count) return BLK_OK;
+static blk_lsp_signatures signatures_read(const bk_json *json, uint32_t value) {
+    blk_lsp_signatures own = {
+        .active = BLK_LSP_NONE, .signature = BLK_LSP_NONE, .parameter = BLK_LSP_NONE};
+    if (value >= json->nodes_count) return own;
     const uint32_t list = bk_json_member(json, value, "signatures");
-    if (!list_has_any(json, list)) return BLK_OK;
-    signatures->count = json->nodes[list].count;
+    if (!list_has_any(json, list)) return own;
+    own.count = json->nodes[list].count;
     uint32_t active = 0;
     const uint32_t node = bk_json_member(json, value, "activeSignature");
     // One that is not there is the first one, as the protocol says.
-    const bool is_there = bk_lsp_number_of(json, node, &active) && active < signatures->count;
-    signatures->active = is_there ? active : 0;
-    signatures->signature = list_item(json, list, signatures->active);
+    const bool is_there = bk_lsp_number_of(json, node, &active) && active < own.count;
+    own.active = is_there ? active : 0;
+    own.signature = list_item(json, list, own.active);
     // The signature may say its own, and null is no parameter.
-    const uint32_t which = own_or_usual(json, signatures->signature, value, "activeParameter");
-    if (bk_json_is(json, which, BK_JSON_NULL)) return BLK_OK;
+    const uint32_t which = own_or_usual(json, own.signature, value, "activeParameter");
+    if (bk_json_is(json, which, BK_JSON_NULL)) return own;
     uint32_t parameter = 0;
-    const uint32_t all = bk_json_member(json, signatures->signature, "parameters");
+    const uint32_t all = bk_json_member(json, own.signature, "parameters");
     if (!bk_lsp_number_of(json, which, &parameter)) parameter = 0;
-    signatures->parameter = list_item(json, all, parameter);
+    own.parameter = list_item(json, all, parameter);
+    return own;
+}
+
+blk_result blk_lsp_signatures_get(const blk_lsp_answer *from, blk_lsp_signatures *signatures) {
+    BK_ASSERT(from != NULL);
+    BK_ASSERT(from->lsp != NULL);
+    BK_ASSERT(signatures != NULL);
+    if (from->reserved != 0 || !bk_app_lsp_signatures_fits(signatures)) return BLK_INVALID;
+    const blk_lsp_signatures own = signatures_read(&from->lsp->client.json, from->value);
+    bk_app_lsp_signatures_write(signatures, &own);
     return BLK_OK;
 }
 
@@ -382,6 +388,7 @@ blk_result blk_lsp_words_get(const blk_lsp_answer *from, uint8_t *words, uint32_
     BK_ASSERT(words != NULL || words_max == 0);
     BK_ASSERT(words_bytes != NULL);
     BK_ASSERT(is_markdown != NULL);
+    if (from->reserved != 0) return BLK_INVALID;
     const bk_json *json = &lsp->client.json;
     *words_bytes = 0;
     *is_markdown = 0;

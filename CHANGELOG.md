@@ -4,6 +4,14 @@ Versions 0.x may break the API. Each one says how to move to it.
 
 ## Not out yet
 
+- Structs can grow: an app that was built with an older `blinky.h` works with a newer library, from this version on. What
+  its struct does not have counts as zero, and nothing after its `size` is read nor written. An app that is newer than the
+  library gets `BLK_INVALID` (#147).
+- To move: fill `size` before `blk_view_settings_usual` and `blk_completion_settings_usual`, as with any answer. They
+  return `BLK_INVALID`, and write nothing, if it is not good; they returned nothing before (#147).
+- A `reserved` that is not zero is `BLK_INVALID` also in `blk_server_tokens`, `blk_server_edit`, `blk_server_change`,
+  `blk_smaller_question`, `blk_tint`, `blk_lsp_cells_change`, `blk_lsp_answer` and the edits of `blk_formatting_answer`,
+  where a flag that is not known is too (#147).
 - A `blk_piece` has at most 2 GiB in every function. It was so for the proposals, and not for a command of the editor.
 - No call ends the program where it used to: edits of the app that nobody told the editor, limits of any size, ranges
   that a server answers, patterns of files that do not close, and others. Each one has a test.

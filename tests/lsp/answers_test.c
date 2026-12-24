@@ -51,6 +51,32 @@ static uint32_t say(const char *value) {
     return blk_lsp_value_of(world.lsp, event.value, "value");
 }
 
+static void a_reserved_that_is_not_zero(void) {
+    begin();
+    const blk_lsp_answer odd = {.lsp = world.lsp, .text = text, .value = say("[]"), .reserved = 1};
+    uint32_t count = 9;
+    uint32_t more = 9;
+    uint8_t words[8];
+    blk_lsp_signatures signatures = {.size = sizeof(signatures)};
+    TEST_CHECK(blk_lsp_items_get(&odd, NULL, 0, &count) == BLK_INVALID);
+    TEST_CHECK(blk_lsp_around_get(&odd, NULL, 0, &count) == BLK_INVALID);
+    TEST_CHECK(blk_lsp_edits_get(&odd, NULL, 0, &count) == BLK_INVALID);
+    TEST_CHECK(blk_lsp_files_get(&odd, NULL, 0, &count) == BLK_INVALID);
+    TEST_CHECK(blk_lsp_references_get(&odd, NULL, 0, &count) == BLK_INVALID);
+    TEST_CHECK(blk_lsp_symbols_get(&odd, NULL, NULL, 0, &count) == BLK_INVALID);
+    TEST_CHECK(blk_lsp_folds_get(&odd, NULL, 0, &count) == BLK_INVALID);
+    TEST_CHECK(blk_lsp_numbers_get(&odd, NULL, 0, &count) == BLK_INVALID);
+    TEST_CHECK(blk_lsp_token_edits_get(&odd, NULL, 0, &count, NULL, 0) == BLK_INVALID);
+    TEST_CHECK(blk_lsp_proposals_get(&odd, NULL, 0, &count, &more) == BLK_INVALID);
+    TEST_CHECK(blk_lsp_suggestions_get(&odd, NULL, 0, &count) == BLK_INVALID);
+    TEST_CHECK(blk_lsp_problems_get(&odd, 0, NULL, 0, &count) == BLK_INVALID);
+    TEST_CHECK(blk_lsp_actions_get(&odd, NULL, 0, &count) == BLK_INVALID);
+    TEST_CHECK(blk_lsp_signatures_get(&odd, &signatures) == BLK_INVALID);
+    TEST_CHECK(blk_lsp_words_get(&odd, words, sizeof(words), &count, &more) == BLK_INVALID);
+    TEST_CHECK(count == 9 && more == 9);
+    end();
+}
+
 static const blk_lsp_answer *from(uint32_t value) {
     static blk_lsp_answer answer;
     answer = (blk_lsp_answer){.lsp = world.lsp, .text = text, .place = 5, .value = value};
@@ -318,6 +344,7 @@ static void token_edits_that_do_not_fit(void) {
 
 int main(void) {
     static const test_case cases[] = {
+        TEST_CASE(a_reserved_that_is_not_zero),
         TEST_CASE(items),
         TEST_CASE(ranges_around),
         TEST_CASE(edits),

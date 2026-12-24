@@ -7,6 +7,7 @@
 #include "api/objects.h"
 #include "api/pieces.h"
 #include "base/app_memory.h"
+#include "base/app_structs.h"
 #include "base/arena.h"
 #include "base/assert.h"
 #include "base/result.h"
@@ -164,7 +165,6 @@ static int32_t api_compare(void *context, bk_name a, bk_name b) {
 
 static bool settings_are_good(const blk_editor_settings *settings) {
     BK_ASSERT(settings != NULL);
-    if (settings->size != sizeof(*settings)) return false;
     if ((settings->flags & ~SETTINGS_ALL) != 0) return false;
     if (settings->tab_size > TAB_SIZE_MAX || settings->indent_size > TAB_SIZE_MAX) return false;
     if (settings->auto_indent > BLK_INDENT_NONE) return false;
@@ -257,10 +257,12 @@ static void page_set(api_editor *self) {
 blk_result blk_editor_settings_set(blk_editor *editor, const blk_editor_settings *settings) {
     api_editor *self = api_of(editor);
     BK_ASSERT(settings != NULL);
-    if (!settings_are_good(settings)) return BLK_INVALID;
-    const bk_editor_settings inside = settings_inside(self, settings);
+    blk_editor_settings own;
+    if (!bk_app_editor_settings_read(&own, settings) || !settings_are_good(&own))
+        return BLK_INVALID;
+    const bk_editor_settings inside = settings_inside(self, &own);
     bk_editor_settings_set(&self->editor, &inside);
-    self->page_asked = settings->page_size;
+    self->page_asked = own.page_size;
     page_set(self);
     if (self->brackets != NULL) bk_bracket_pairs_tab_size(self->brackets, inside.tab_size);
     if (self->indents != NULL) bk_api_indents_tab_set(self->indents, inside.tab_size);
@@ -296,7 +298,7 @@ void bk_api_editor_view_set(blk_editor *editor, blk_view *view, uint32_t page_si
 
 // None of them is so large that a sum of some of them goes around.
 static bool limits_are_good(const blk_editor_options *options) {
-    BK_ASSERT(options->size == sizeof(*options));
+    BK_ASSERT(options != NULL);
     const uint32_t all[] = {options->cursors_max, options->edits_max, options->text_bytes_max,
         options->undo_groups_max, options->undo_selections_max, options->line_bytes_max,
         options->closed_max, options->compose_bytes_max, options->sort_lines_max,
@@ -311,10 +313,18 @@ static bool limits_are_good(const blk_editor_options *options) {
 
 static bool options_are_good(const blk_editor_options *options) {
     BK_ASSERT(options != NULL);
-    if (options->size != sizeof(*options)) return false;
     if (options->document == NULL || !limits_are_good(options)) return false;
     BK_ASSERT(options->allocator.allocate != NULL);
     return settings_are_good(&options->settings);
+}
+
+// Its settings have a version of their own.
+static bool options_read(blk_editor_options *own, const blk_editor_options *options) {
+    BK_ASSERT(options != NULL);
+    BK_ASSERT(own != options);
+    if (!bk_app_editor_options_read(own, options)) return false;
+    const blk_editor_settings settings = own->settings;
+    return bk_app_editor_settings_read(&own->settings, &settings) && options_are_good(own);
 }
 
 static bk_editor_options options_inside(const blk_editor_options *options) {
@@ -391,20 +401,21 @@ static api_editor *api_layout(
 blk_result blk_editor_create(const blk_editor_options *options, blk_editor **editor) {
     BK_ASSERT(options != NULL);
     BK_ASSERT(editor != NULL);
-    if (!options_are_good(options)) return BLK_INVALID;
-    const bk_editor_options inside = options_inside(options);
-    const uint32_t edits_max = usual_or(options->snippet_edits_max, SNIPPET_EDITS_USUAL);
+    blk_editor_options own;
+    if (!options_read(&own, options)) return BLK_INVALID;
+    const bk_editor_options inside = options_inside(&own);
+    const uint32_t edits_max = usual_or(own.snippet_edits_max, SNIPPET_EDITS_USUAL);
     bk_arena arena = bk_arena_measure();
     (void)api_layout(&arena, &inside, edits_max);
-    const bk_result taken = bk_app_memory_take(&options->allocator, &arena);
+    const bk_result taken = bk_app_memory_take(&own.allocator, &arena);
     if (taken != BK_OK) return bk_api_result(taken);
     api_editor *self = api_layout(&arena, &inside, edits_max);
     bk_arena_seal(&arena);
     BK_ASSERT((void *)self == (void *)arena.memory);
-    self->allocator = options->allocator;
+    self->allocator = own.allocator;
     self->size_bytes = arena.size_bytes;
-    self->editor.settings = settings_inside(self, &options->settings);
-    self->page_asked = options->settings.page_size;
+    self->editor.settings = settings_inside(self, &own.settings);
+    self->page_asked = own.settings.page_size;
     *editor = (blk_editor *)self;
     return BLK_OK;
 }
@@ -550,36 +561,38 @@ void blk_editor_focus_set(blk_editor *editor, uint32_t has_focus) {
 blk_result blk_editor_find_set(blk_editor *editor, const blk_find *find) {
     api_editor *self = api_of(editor);
     BK_ASSERT(find != NULL);
-    const bool is_good = find->size == sizeof(*find) && (find->fields & ~BK_FIND_ALL) == 0 &&
-                         (find->text != NULL || find->text_bytes == 0) && find->is_revealed <= 1U &&
-                         find->is_regex <= 1U && find->is_whole_word <= 1U &&
-                         find->is_matching_case <= 1U;
+    blk_find own;
+    if (!bk_app_find_read(&own, find)) return BLK_INVALID;
+    const bool is_good = (own.fields & ~BK_FIND_ALL) == 0 &&
+                         (own.text != NULL || own.text_bytes == 0) && own.is_revealed <= 1U &&
+                         own.is_regex <= 1U && own.is_whole_word <= 1U &&
+                         own.is_matching_case <= 1U;
     if (!is_good) return BLK_INVALID;
-    if (find->text_bytes > UINT32_MAX) return BLK_LIMIT_REACHED;
-    if (!bk_api_text_is_good(find->text, find->text_bytes)) return BLK_INVALID;
-    const bk_find_change change = {.fields = find->fields,
-        .text = {.text = find->text, .size = (uint32_t)find->text_bytes},
-        .is_revealed = find->is_revealed != 0,
-        .is_regex = find->is_regex != 0,
-        .is_whole_word = find->is_whole_word != 0,
-        .is_matching_case = find->is_matching_case != 0};
+    if (own.text_bytes > UINT32_MAX) return BLK_LIMIT_REACHED;
+    if (!bk_api_text_is_good(own.text, own.text_bytes)) return BLK_INVALID;
+    const bk_find_change change = {.fields = own.fields,
+        .text = {.text = own.text, .size = (uint32_t)own.text_bytes},
+        .is_revealed = own.is_revealed != 0,
+        .is_regex = own.is_regex != 0,
+        .is_whole_word = own.is_whole_word != 0,
+        .is_matching_case = own.is_matching_case != 0};
     return bk_api_result(bk_editor_find(&self->editor, &change));
 }
 
 blk_result blk_editor_find_get(blk_editor *editor, blk_find *find) {
     api_editor *self = api_of(editor);
     BK_ASSERT(find != NULL);
-    if (find->size != sizeof(*find)) return BLK_INVALID;
+    if (!bk_app_find_fits(find)) return BLK_INVALID;
     const bk_find *inside = &self->editor.find;
     BK_ASSERT(inside->text != NULL || inside->text_bytes == 0);
-    *find = (blk_find){.size = sizeof(*find),
-        .fields = BK_FIND_ALL,
+    const blk_find own = {.fields = BK_FIND_ALL,
         .text_bytes = inside->text_bytes,
         .text = inside->text,
         .is_revealed = inside->is_revealed ? 1U : 0U,
         .is_regex = bk_find_is_regex(inside) ? 1U : 0U,
         .is_whole_word = bk_find_is_whole_word(inside) ? 1U : 0U,
         .is_matching_case = bk_find_is_matching_case(inside) ? 1U : 0U};
+    bk_app_find_write(find, &own);
     return BLK_OK;
 }
 
@@ -693,17 +706,14 @@ uint32_t blk_editor_copied(blk_editor *editor, blk_copied *copied, uint32_t copi
 }
 
 static bool editor_answer_is_good(const blk_editor_answer *answer) {
-    _Static_assert(sizeof(blk_editor_answer) == 48, "a hole would go to the app without a value");
-    return answer == NULL || answer->size == sizeof(*answer);
+    return answer == NULL || bk_app_editor_answer_fits(answer);
 }
 
 static blk_result editor_answer_give(const bk_done *done, blk_editor_answer *answer) {
     BK_ASSERT(done != NULL);
     BK_ASSERT(done->result != BK_OK || done->answer.missing_bytes == 0);
     if (answer != NULL) {
-        BK_ASSERT(answer->size == sizeof(*answer));
-        *answer = (blk_editor_answer){
-            .size = sizeof(*answer),
+        const blk_editor_answer own = {
             .cursors_left_out = done->cursors_left_out,
             .missing_bytes = done->answer.missing_bytes,
             .undo_forgotten = done->answer.forgotten_records,
@@ -714,6 +724,7 @@ static blk_result editor_answer_give(const bk_done *done, blk_editor_answer *ans
             .text_done = done->text_done,
             .transforms_left_out = done->transforms_left_out,
         };
+        bk_app_editor_answer_write(answer, &own);
     }
     return bk_api_result(done->result);
 }
@@ -868,7 +879,6 @@ static uint32_t ways_of(uint32_t kind) {
 
 static bool command_is_good(const blk_editor_command *command) {
     BK_ASSERT(command != NULL);
-    if (command->size != sizeof(*command)) return false;
     if (command->kind > DO_LAST || (command->flags & ~HOWS_ALL) != 0) return false;
     if (command->way >= ways_of(command->kind)) return false;
     if (!bk_api_text_is_good(command->text, command->text_bytes)) return false;
@@ -966,29 +976,31 @@ blk_result blk_editor_do(
     blk_editor *editor, const blk_editor_command *command, blk_editor_answer *answer) {
     api_editor *self = api_of(editor);
     BK_ASSERT(command != NULL);
-    if (!command_is_good(command) || !editor_answer_is_good(answer)) return BLK_INVALID;
+    blk_editor_command own;
+    if (!bk_app_editor_command_read(&own, command) || !command_is_good(&own)) return BLK_INVALID;
+    if (!editor_answer_is_good(answer)) return BLK_INVALID;
     bk_spot spot = {.line = {0}, .column = 0};
     const bk_reader reader = bk_document_reader(self->editor.document);
-    if (!spot_of(&reader, command->place, &spot)) return BLK_INVALID;
+    if (!spot_of(&reader, own.place, &spot)) return BLK_INVALID;
     bk_spot from = {.line = {0}, .column = 0};
-    if (!spot_of(&reader, command->from, &from)) return BLK_INVALID;
-    event_told told = event_of(command);
-    if (command->kind == BLK_DO_PASTE && self->formatting != NULL) {
+    if (!spot_of(&reader, own.from, &from)) return BLK_INVALID;
+    event_told told = event_of(&own);
+    if (own.kind == BLK_DO_PASTE && self->formatting != NULL) {
         bk_editor_follow(&self->editor);
         const bk_selection main = bk_cursor_selection(&self->editor.cursors.cursors[0]);
         told.is_paste = true;
         told.paste_start = bk_selection_first(&main);
     }
     if (self->completion != NULL && told.event == BK_COMPLETION_EVENT_TYPED) {
-        const bk_name text = {.text = command->text, .size = (uint32_t)command->text_bytes};
+        const bk_name text = {.text = own.text, .size = (uint32_t)own.text_bytes};
         bk_api_completion_type(self->completion, text);
     }
     bk_done done;
-    if (command->kind >= BLK_DO_BRACKET_JUMP) {
-        const command_asked asked = {.kind = command->kind};
+    if (own.kind >= BLK_DO_BRACKET_JUMP) {
+        const command_asked asked = {.kind = own.kind};
         done = command_run(self, &asked);
     } else {
-        const bk_do inside = command_inside(self, command, spot, from);
+        const bk_do inside = command_inside(self, &own, spot, from);
         const command_asked asked = {.command = &inside};
         done = command_run(self, &asked);
     }
@@ -1025,7 +1037,6 @@ blk_result bk_api_editor_edits(
 bool bk_api_snippet_is_good(const blk_snippet *snippet) {
     BK_ASSERT(snippet != NULL);
     BK_ASSERT(BK_SNIPPET_OFFSET_MAX < INT32_MAX);
-    if (snippet->size != sizeof(*snippet)) return false;
     if ((snippet->flags & ~SNIPPET_FLAGS_ALL) != 0) return false;
     if (snippet->edits == NULL && snippet->edits_count > 0) return false;
     if (snippet->edits != NULL && snippet->text.text_bytes > 0) return false;
@@ -1083,18 +1094,20 @@ blk_result blk_editor_snippet(
     blk_editor *editor, const blk_snippet *snippet, blk_editor_answer *answer) {
     api_editor *self = api_of(editor);
     BK_ASSERT(snippet != NULL);
-    if (!bk_api_snippet_is_good(snippet) || !editor_answer_is_good(answer)) return BLK_INVALID;
-    if (snippet->edits != NULL && snippet->edits_count == 0) return BLK_NOTHING_TO_DO;
-    if (snippet->edits_count > self->snippet_edits_max) return BLK_LIMIT_REACHED;
-    if (!snippet_edits_read(self, snippet)) return BLK_INVALID;
-    const uint32_t flags = snippet->flags;
-    bk_snippet_values values = bk_api_snippet_values(snippet);
+    blk_snippet own;
+    if (!bk_app_snippet_read(&own, snippet) || !bk_api_snippet_is_good(&own)) return BLK_INVALID;
+    if (!editor_answer_is_good(answer)) return BLK_INVALID;
+    if (own.edits != NULL && own.edits_count == 0) return BLK_NOTHING_TO_DO;
+    if (own.edits_count > self->snippet_edits_max) return BLK_LIMIT_REACHED;
+    if (!snippet_edits_read(self, &own)) return BLK_INVALID;
+    const uint32_t flags = own.flags;
+    bk_snippet_values values = bk_api_snippet_values(&own);
     const bk_snippet_insert insert = {
-        .text = bk_api_piece_name(&snippet->text),
-        .edits = snippet->edits == NULL ? NULL : self->snippet_edits,
-        .edits_count = snippet->edits_count,
-        .units_before = snippet->units_before,
-        .units_after = snippet->units_after,
+        .text = bk_api_piece_name(&own.text),
+        .edits = own.edits == NULL ? NULL : self->snippet_edits,
+        .edits_count = own.edits_count,
+        .units_before = own.units_before,
+        .units_after = own.units_after,
         .is_keeping_blanks = flag(flags, BLK_SNIPPET_KEEPING_BLANKS),
         .is_joined_to_last = flag(flags, BLK_SNIPPET_JOINED_TO_LAST),
         .is_joined_to_next = flag(flags, BLK_SNIPPET_JOINED_TO_NEXT),
@@ -1111,16 +1124,14 @@ blk_result blk_editor_snippet(
 }
 
 blk_result blk_editor_snippet_state(blk_editor *editor, blk_snippet_state *state) {
-    _Static_assert(sizeof(blk_snippet_state) == 40, "a hole would go to the app without a value");
     api_editor *self = api_of(editor);
     BK_ASSERT(state != NULL);
-    if (state->size != sizeof(*state)) return BLK_INVALID;
+    if (!bk_app_snippet_state_fits(state)) return BLK_INVALID;
     bk_editor_follow(&self->editor);
     const bk_snippet_state inside = bk_snippets_state(&self->editor);
     const bool has_choice = inside.choice != BK_MARKER_NONE;
     BK_ASSERT(inside.is_open || !has_choice);
-    *state = (blk_snippet_state){
-        .size = sizeof(*state),
+    const blk_snippet_state own = {
         .is_open = inside.is_open ? 1U : 0U,
         .has_previous = inside.has_previous ? 1U : 0U,
         .has_next = inside.has_next ? 1U : 0U,
@@ -1128,6 +1139,7 @@ blk_result blk_editor_snippet_state(blk_editor *editor, blk_snippet_state *state
         .choice_start = inside.choice_range.start,
         .choice_end = inside.choice_range.end,
     };
+    bk_app_snippet_state_write(state, &own);
     return BLK_OK;
 }
 

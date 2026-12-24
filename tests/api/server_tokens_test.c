@@ -30,7 +30,7 @@ static void what_a_server_says(void) {
     TEST_CHECK(view_world_run(&self, BLK_DO_TYPE, "x ") == BLK_OK);
     static const uint32_t old[] = {0, 0, 1, 9, 0, 0, 1, 1, 9, 0};
     static const uint32_t fresh[] = {0, 2, 3, 4, 2};
-    const blk_server_edit edit = {.start = 5, .removed = 5, .numbers = fresh, .count = 5};
+    blk_server_edit edit = {.start = 5, .removed = 5, .numbers = fresh, .count = 5};
     blk_server_change change = {
         .size = sizeof(change), .count = 10, .numbers = old, .edits = &edit, .edits_count = 1};
     uint32_t numbers[10];
@@ -49,8 +49,17 @@ static void what_a_server_says(void) {
     TEST_CHECK(count == 1 && wrong == 0);
     TEST_CHECK(tokens[0].start == 3 && tokens[0].end == 6 && tokens[0].value == 42);
     // What an app may do wrong.
+    said.reserved = 1;
+    TEST_CHECK(blk_server_tokens_read(text, &said, tokens, &count, &wrong) == BLK_INVALID);
+    said.reserved = 0;
     said.encoding = 3;
     TEST_CHECK(blk_server_tokens_read(text, &said, tokens, &count, &wrong) == BLK_INVALID);
+    change.reserved = 1;
+    TEST_CHECK(blk_server_tokens_change(&change, numbers, 10, &count) == BLK_INVALID);
+    change.reserved = 0;
+    edit.reserved = 1;
+    TEST_CHECK(blk_server_tokens_change(&change, numbers, 10, &count) == BLK_INVALID);
+    edit.reserved = 0;
     change.size = 0;
     TEST_CHECK(blk_server_tokens_change(&change, numbers, 10, &count) == BLK_INVALID);
     blk_snapshot_release(asked);

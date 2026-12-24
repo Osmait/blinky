@@ -80,7 +80,8 @@ pub const Model = struct {
         var view = sized(c.blk_view_options);
         view.allocator = allocator;
         view.editor = model.editor;
-        c.blk_view_settings_usual(&view.settings);
+        view.settings.size = @sizeOf(c.blk_view_settings);
+        try check(c.blk_view_settings_usual(&view.settings));
         view.settings.flags |= c.BLK_VIEW_MEASURES_LETTERS;
         view.settings.width = 1;
         view.settings.height = row_height;

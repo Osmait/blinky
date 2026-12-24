@@ -68,6 +68,7 @@ set(blinky_sources
   src/api/scan.c
   src/api/sticky.c
   src/base/app_memory.c
+  src/base/app_struct.c
   src/base/arena.c
   src/base/assert.c
   src/base/bytes.c
@@ -319,6 +320,10 @@ if(BLK_DEVELOPER)
   enable_testing()
   include(cmake/developer.cmake)
   include(cmake/lsp.cmake)
+  # One build is enough, and this is the one that sees who touches what it may not.
+  if(BLK_SANITIZERS MATCHES "address" AND NOT BLK_SANITIZERS MATCHES "fuzzer")
+    include(cmake/grown.cmake)
+  endif()
 endif()
 
 if(BLK_TREE_SITTER)

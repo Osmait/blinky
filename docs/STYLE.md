@@ -16,6 +16,7 @@ Each rule has a sample that breaks it, in `tools/tidy/samples.c` or `tests/sampl
 | No arrays of variable length [T7] | Compiler |
 | No `goto`, `setjmp` or `alloca`, but for `setjmp` in `modules/treesitter/block.c` ([0010](adr/0010-tree-sitter-in-a-block.md)); in the core, no `int`, `long`, `short` or `unsigned` [T7] [T8] | `banned_word` |
 | `size_t` only in `src/base` [T8] | `word_size` |
+| The `size` of a struct of the app is only looked at in `base/app_struct.h`, with a function that knows its versions ([0013](adr/0013-structs-that-grow.md)) | `size_by_hand` |
 | No ignored `bk_result` [T9] | `clang-tidy` |
 | Two assertions per function on average, in each file of the core [T10] | `assert_density` |
 | `BK_ASSERT(a && b)` is written as two [T14] | `compound_assert` |

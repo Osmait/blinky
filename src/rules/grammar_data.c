@@ -1,4 +1,5 @@
 #include "rules/grammar_data.h"
+#include "base/app_structs.h"
 
 #include "blinky.h"
 
@@ -34,9 +35,9 @@ uint32_t bk_grammar_width(bk_grammar_table table) {
 
 bk_name bk_grammar_text(const bk_grammar_data *data, uint32_t string) {
     BK_ASSERT(string < data->head.strings_count);
-    BK_ASSERT(data->starts[string] <= data->grammar->text_bytes);
+    BK_ASSERT(data->starts[string] <= data->grammar.text_bytes);
     return (bk_name){
-        .text = &data->grammar->text[data->starts[string]], .size = data->sizes[string]};
+        .text = &data->grammar.text[data->starts[string]], .size = data->sizes[string]};
 }
 
 static bool range_is_good(uint32_t first, uint32_t count, uint32_t total) {
@@ -171,7 +172,7 @@ static bool own_head_is_good(const bk_grammar_data *data) {
     const uint32_t texts[] = {
         own->comment, own->comment_open, own->comment_close, own->close_before};
     BK_ASSERT(strings <= BK_GRAMMAR_STRINGS_MAX);
-    BK_ASSERT(data->grammar != NULL);
+    BK_ASSERT(data->grammar.numbers != NULL);
     for (uint32_t index = 0; index < sizeof(patterns) / sizeof(patterns[0]); index += 1) {
         if (patterns[index] > data->head.counts[BK_TABLE_OWN_PATTERNS]) return false;
     }
@@ -215,7 +216,7 @@ static bool own_rules_are_good(const bk_grammar_data *data) {
 
 // Looks at every number that says where something is.
 static bool tables_are_good(const bk_grammar_data *data) {
-    BK_ASSERT(data->grammar != NULL);
+    BK_ASSERT(data->grammar.numbers != NULL);
     BK_ASSERT(data->head.version == BK_GRAMMAR_VERSION);
     return rules_are_good(data) && lists_are_good(data) && groups_are_good(data) &&
            own_rules_are_good(data);
@@ -224,9 +225,9 @@ static bool tables_are_good(const bk_grammar_data *data) {
 bool bk_grammar_open(bk_grammar_data *data, const blk_grammar *grammar) {
     BK_ASSERT(grammar != NULL);
     BK_ASSERT(data->starts != NULL);
-    if (grammar->size != sizeof(*grammar) || grammar->numbers_count < HEAD_NUMBERS) return false;
-    data->grammar = grammar;
-    bk_memory_copy(&data->head, grammar->numbers, sizeof(data->head));
+    blk_grammar *own = &data->grammar;
+    if (!bk_app_grammar_read(own, grammar) || own->numbers_count < HEAD_NUMBERS) return false;
+    bk_memory_copy(&data->head, own->numbers, sizeof(data->head));
     const bk_grammar_head *head = &data->head;
     if (head->version != BK_GRAMMAR_VERSION || head->strings_count > BK_GRAMMAR_STRINGS_MAX)
         return false;
@@ -235,19 +236,19 @@ bool bk_grammar_open(bk_grammar_data *data, const blk_grammar *grammar) {
     if (head->counts[BK_TABLE_STATES] > BK_GRAMMAR_STATES_MAX) return false;
     uint64_t at = (uint64_t)HEAD_NUMBERS + head->strings_count;
     for (uint32_t table = 0; table < BK_GRAMMAR_TABLES; table += 1) {
-        if (at > grammar->numbers_count) return false;
-        data->tables[table] = &grammar->numbers[at];
+        if (at > own->numbers_count) return false;
+        data->tables[table] = &own->numbers[at];
         at += (uint64_t)head->counts[table] * table_widths[table];
     }
-    if (at != grammar->numbers_count) return false;
+    if (at != own->numbers_count) return false;
     uint64_t start = 0;
     for (uint32_t index = 0; index < head->strings_count; index += 1) {
         data->starts[index] = (uint32_t)start;
-        data->sizes[index] = grammar->numbers[HEAD_NUMBERS + index];
+        data->sizes[index] = own->numbers[HEAD_NUMBERS + index];
         start += data->sizes[index];
-        if (start > grammar->text_bytes) return false;
+        if (start > own->text_bytes) return false;
     }
-    if (start != grammar->text_bytes) return false;
+    if (start != own->text_bytes) return false;
     BK_ASSERT(at >= HEAD_NUMBERS);
     if (head->name >= head->strings_count || head->postfix >= head->strings_count) return false;
     if (head->start >= head->strings_count || head->plain >= head->strings_count) return false;

@@ -7,6 +7,7 @@
 #include "api/objects.h"
 #include "api/pieces.h"
 #include "base/app_memory.h"
+#include "base/app_structs.h"
 #include "base/arena.h"
 #include "base/assert.h"
 #include "base/result.h"
@@ -87,9 +88,7 @@ static bk_selection formatting_look(const api_formatting *self) {
 static bool formatting_options_are_good(const blk_formatting_options *options) {
     BK_ASSERT(options != NULL);
     BK_ASSERT(FORMATTING_FLAGS == 3U);
-    if (options->size != sizeof(*options)) return false;
     if ((options->flags & ~FORMATTING_FLAGS) != 0) return false;
-    BK_ASSERT(options->size > 0);
     return options->editor != NULL;
 }
 
@@ -105,29 +104,32 @@ blk_result blk_formatting_flags_set(blk_formatting *formatting, uint32_t flags) 
 
 blk_result blk_formatting_create(
     const blk_formatting_options *options, blk_formatting **formatting) {
+    BK_ASSERT(options != NULL);
     BK_ASSERT(formatting != NULL);
-    if (!formatting_options_are_good(options)) return BLK_INVALID;
-    if (bk_api_editor_formatting(options->editor) != NULL) return BLK_BUSY;
-    if (bk_api_editor(options->editor)->is_in_sequence) return BLK_BUSY;
+    blk_formatting_options own;
+    if (!bk_app_formatting_options_read(&own, options) || !formatting_options_are_good(&own))
+        return BLK_INVALID;
+    if (bk_api_editor_formatting(own.editor) != NULL) return BLK_BUSY;
+    if (bk_api_editor(own.editor)->is_in_sequence) return BLK_BUSY;
     bk_arena arena = bk_arena_measure();
     (void)bk_arena_take(&arena, sizeof(api_formatting), alignof(api_formatting));
-    const bk_result taken = bk_app_memory_take(&options->allocator, &arena);
+    const bk_result taken = bk_app_memory_take(&own.allocator, &arena);
     if (taken != BK_OK) return bk_api_result(taken);
     api_formatting *self = bk_arena_take(&arena, sizeof(api_formatting), alignof(api_formatting));
     bk_arena_seal(&arena);
     *self = (api_formatting){
-        .allocator = options->allocator, .size_bytes = arena.size_bytes, .editor = options->editor};
+        .allocator = own.allocator, .size_bytes = arena.size_bytes, .editor = own.editor};
     const bk_follower follower = {
         .context = self, .leave = formatting_leave, .follow = formatting_follow};
-    const bk_result added = bk_followers_add(bk_api_editor(options->editor)->document, &follower);
+    const bk_result added = bk_followers_add(bk_api_editor(own.editor)->document, &follower);
     if (added != BK_OK) {
-        bk_app_memory_release(&options->allocator, self, arena.size_bytes);
+        bk_app_memory_release(&own.allocator, self, arena.size_bytes);
         return bk_api_result(added);
     }
     self->last = formatting_look(self);
     *formatting = (blk_formatting *)self;
-    bk_api_editor_formatting_set(options->editor, *formatting);
-    const blk_result flagged = blk_formatting_flags_set(*formatting, options->flags);
+    bk_api_editor_formatting_set(own.editor, *formatting);
+    const blk_result flagged = blk_formatting_flags_set(*formatting, own.flags);
     BK_ASSERT(flagged == BLK_OK);
     BK_ASSERT(self->inside.request.number == 0);
     return BLK_OK;
@@ -205,25 +207,38 @@ void blk_formatting_cancel(blk_formatting *formatting) {
 blk_result blk_formatting_state_get(blk_formatting *formatting, blk_formatting_state *state) {
     api_formatting *self = formatting_of(formatting);
     BK_ASSERT(state != NULL);
-    if (state->size != sizeof(*state)) return BLK_INVALID;
+    if (!bk_app_formatting_state_fits(state)) return BLK_INVALID;
     const bk_formatting_request *request = &self->inside.request;
-    *state = (blk_formatting_state){.size = sizeof(*state)};
-    if (request->cause == BK_FORMATTING_CAUSE_NONE) return BLK_OK;
-    BK_ASSERT(request->number > 0);
-    state->request = request->number;
-    state->cause = (uint32_t)request->cause;
-    state->letter = request->letter;
-    state->start = request->start.at;
-    state->end = request->end.at;
-    BK_ASSERT(state->start <= state->end);
+    blk_formatting_state own = {.cause = 0};
+    if (request->cause != BK_FORMATTING_CAUSE_NONE) {
+        BK_ASSERT(request->number > 0);
+        own = (blk_formatting_state){.request = request->number,
+            .cause = (uint32_t)request->cause,
+            .letter = request->letter,
+            .start = request->start.at,
+            .end = request->end.at};
+    }
+    BK_ASSERT(own.start <= own.end);
+    bk_app_formatting_state_write(state, &own);
     return BLK_OK;
+}
+
+static bool formatting_edits_are_good(const blk_edit *edits, uint32_t count) {
+    BK_ASSERT(edits != NULL || count == 0);
+    BK_ASSERT(BLK_EDIT_MOVES_ANCHORS != 0);
+    for (uint32_t index = 0; index < count; index += 1) {
+        if ((edits[index].flags & ~BLK_EDIT_MOVES_ANCHORS) != 0) return false;
+        if (edits[index].reserved != 0) return false;
+    }
+    return true;
 }
 
 blk_result blk_formatting_answer(blk_formatting *formatting, uint32_t request,
     const blk_edit *edits, uint32_t count, blk_editor_answer *answer) {
     api_formatting *self = formatting_of(formatting);
     if (request == 0 || (edits == NULL && count > 0)) return BLK_INVALID;
-    if (answer != NULL && answer->size != sizeof(*answer)) return BLK_INVALID;
+    if (!formatting_edits_are_good(edits, count)) return BLK_INVALID;
+    if (answer != NULL && !bk_app_editor_answer_fits(answer)) return BLK_INVALID;
     if (bk_api_editor(self->editor)->is_in_sequence) return BLK_BUSY;
     if (!bk_formatting_answer(&self->inside, request)) return BLK_NOTHING_TO_DO;
     BK_ASSERT(self->inside.request.cause == BK_FORMATTING_CAUSE_NONE);

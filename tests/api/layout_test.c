@@ -1,6 +1,8 @@
 #define BLK_UNSTABLE
 #include "blinky.h"
 
+#include "base/app_struct.h"
+#include "base/app_structs.h"
 #include "json.h"
 #include "test.h"
 
@@ -158,6 +160,85 @@ static void the_numbers_are_the_ones_of_the_compiler(void) {
     TEST_CHECK(number == BLK_BUSY);
 }
 
+typedef struct app_struct {
+    const char *name;
+    uint32_t first_bytes;
+    uint32_t now_bytes;
+} app_struct;
+
+#define APP_STRUCT(name, last, bytes)                                                              \
+    {"blk_" #name, BK_APP_END_OF(blk_##name, last), sizeof(blk_##name)},
+
+static uint32_t number_of(const json *parsed, uint32_t node, const char *key) {
+    int64_t number = 0;
+    TEST_CHECK(json_integer(parsed, json_member(parsed, node, key), &number));
+    TEST_CHECK(number >= 0);
+    return (uint32_t)number;
+}
+
+// How many bytes a field takes, by what the layout says of its type: `u64[32]`, or another struct.
+static uint32_t bytes_of(const json *parsed, uint32_t field) {
+    static const struct {
+        const char *name;
+        uint32_t bytes;
+    } types[] = {{"u8", 1}, {"u16", 2}, {"u32", 4}, {"u64", 8}, {"i32", 4}, {"i64", 8},
+        {"pointer", sizeof(void *)}, {"function", sizeof(void *)}};
+    char type[NAME_BYTES_MAX] = "";
+    const uint32_t bytes = json_text(
+        parsed, json_member(parsed, field, "type"), type, sizeof(type));
+    TEST_CHECK(bytes < sizeof(type));
+    uint32_t count = 1;
+    char *open = strchr(type, '[');
+    if (open != NULL) {
+        count = (uint32_t)strtoul(&open[1], NULL, 10);
+        *open = '\0';
+    }
+    for (uint32_t index = 0; index < sizeof(types) / sizeof(types[0]); index += 1) {
+        if (strcmp(type, types[index].name) == 0) return count * types[index].bytes;
+    }
+    return count *
+           number_of(parsed, json_member(parsed, json_member(parsed, 0, "structs"), type), "size");
+}
+
+// Every byte is of a field: a hole would go to the app in an answer without a value, and one at the
+// end would be read as the next field.
+static void holes_check(const json *parsed, uint32_t of) {
+    const uint32_t fields = json_member(parsed, of, "fields");
+    uint32_t end = 0;
+    uint32_t key = fields + 1U;
+    for (uint32_t index = 0; index < parsed->nodes[fields].count; index += 1) {
+        TEST_CHECK(number_of(parsed, key + 1U, "offset") == end);
+        end += bytes_of(parsed, key + 1U);
+        key = parsed->nodes[key + 1U].next;
+    }
+    TEST_CHECK(number_of(parsed, of, "size") == end);
+}
+
+// The table of the first sizes has every struct with `size`, and no other.
+static void every_struct_with_size_can_grow(void) {
+    // NOLINTNEXTLINE(bugprone-sizeof-expression): the last field of some is a pointer.
+    static const app_struct rows[] = {BK_APP_STRUCTS(APP_STRUCT)};
+    const uint32_t rows_count = sizeof(rows) / sizeof(rows[0]);
+    const json parsed = layout_parse();
+    const uint32_t structs = json_member(&parsed, 0, "structs");
+    uint32_t count = 0;
+    uint32_t key = structs + 1U;
+    for (uint32_t index = 0; index < parsed.nodes[structs].count; index += 1) {
+        const uint32_t of = key + 1U;
+        key = parsed.nodes[of].next;
+        if (json_member(&parsed, json_member(&parsed, of, "fields"), "size") == JSON_NONE) continue;
+        holes_check(&parsed, of);
+        count += 1;
+    }
+    TEST_CHECK(count == rows_count);
+    for (uint32_t index = 0; index < rows_count; index += 1) {
+        const uint32_t of = json_member(&parsed, structs, rows[index].name);
+        TEST_CHECK(of != JSON_NONE);
+        TEST_CHECK(json_member(&parsed, json_member(&parsed, of, "fields"), "size") != JSON_NONE);
+        TEST_CHECK(rows[index].first_bytes <= rows[index].now_bytes);
+    }
+}
+
 static _Noreturn void failure_seen(
     void *context, const char *condition, const char *file, uint32_t line) {
     const bool is_good = strcmp(context, "mine") == 0 && strstr(condition, "buffer") != NULL &&
@@ -197,6 +278,7 @@ int main(void) {
     static const test_case cases[] = {
         TEST_CASE(everything_in_the_header_is_there),
         TEST_CASE(the_numbers_are_the_ones_of_the_compiler),
+        TEST_CASE(every_struct_with_size_can_grow),
         TEST_CASE(a_small_buffer_gets_the_start),
         TEST_CASE(the_app_is_told_of_a_failure),
     };

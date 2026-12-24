@@ -96,6 +96,9 @@ static void the_colours_of_a_text(void) {
     TEST_CHECK(size == strlen("rgba(1, 2, 3, 0.5)"));
     TEST_CHECK(memcmp(text, "rgba(1, 2, 3, 0.5)", size) == 0);
     TEST_CHECK(blk_tint_write(&found.tint, BLK_TINT_HEX + 1U, text, &size) == BLK_INVALID);
+    found.tint.reserved = 1;
+    TEST_CHECK(blk_tint_write(&found.tint, BLK_TINT_HEX, text, &size) == BLK_INVALID);
+    found.tint.reserved = 0;
     found.tint.alpha = 1001;
     TEST_CHECK(blk_tint_write(&found.tint, BLK_TINT_HEX, text, &size) == BLK_INVALID);
     TEST_CHECK(scan_next(&self, &scan, NULL, &found) == BLK_NOTHING_TO_DO);

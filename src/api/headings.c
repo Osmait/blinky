@@ -4,6 +4,7 @@
 
 #include "api/convert.h"
 #include "base/app_memory.h"
+#include "base/app_structs.h"
 #include "base/arena.h"
 #include "base/assert.h"
 #include "base/result.h"
@@ -50,7 +51,6 @@ static api_headings *headings_of(blk_headings *headings) {
 static bool headings_options_are_good(const blk_headings_options *options) {
     BK_ASSERT(options != NULL);
     BK_ASSERT(HEADINGS_ALL > 0);
-    if (options->size != sizeof(*options)) return false;
     if (options->flags == 0 || options->flags > HEADINGS_ALL) return false;
     return options->pattern.text != NULL || options->pattern.text_bytes == 0;
 }
@@ -89,21 +89,23 @@ static bk_pattern_error headings_compile(api_headings *self, blk_piece pattern) 
 blk_result blk_headings_create(const blk_headings_options *options, blk_headings **headings) {
     BK_ASSERT(options != NULL);
     BK_ASSERT(headings != NULL);
-    if (!headings_options_are_good(options)) return BLK_INVALID;
-    if (options->pattern.text_bytes > HEADING_PATTERN_BYTES_MAX) return BLK_LIMIT_REACHED;
+    blk_headings_options own;
+    if (!bk_app_headings_options_read(&own, options) || !headings_options_are_good(&own))
+        return BLK_INVALID;
+    if (own.pattern.text_bytes > HEADING_PATTERN_BYTES_MAX) return BLK_LIMIT_REACHED;
     bk_arena arena = bk_arena_measure();
     (void)headings_layout(&arena);
-    const bk_result taken = bk_app_memory_take(&options->allocator, &arena);
+    const bk_result taken = bk_app_memory_take(&own.allocator, &arena);
     if (taken != BK_OK) return bk_api_result(taken);
     api_headings *self = headings_layout(&arena);
     bk_arena_seal(&arena);
     BK_ASSERT(arena.used_bytes == arena.size_bytes);
     BK_ASSERT((void *)self == (void *)arena.memory);
-    self->allocator = options->allocator;
+    self->allocator = own.allocator;
     self->size_bytes = arena.size_bytes;
-    self->flags = options->flags;
-    if ((options->flags & BLK_HEADINGS_MARKS) != 0) {
-        const bk_pattern_error error = headings_compile(self, options->pattern);
+    self->flags = own.flags;
+    if ((own.flags & BLK_HEADINGS_MARKS) != 0) {
+        const bk_pattern_error error = headings_compile(self, own.pattern);
         if (error != BK_PATTERN_GOOD) {
             blk_headings_destroy((blk_headings *)self);
             if (error == BK_PATTERN_WRONG) return BLK_INVALID;

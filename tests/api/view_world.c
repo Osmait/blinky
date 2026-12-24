@@ -13,8 +13,8 @@
 #define LINES_MAX 500U
 
 blk_view_settings view_world_settings(void) {
-    blk_view_settings settings;
-    blk_view_settings_usual(&settings);
+    blk_view_settings settings = {.size = sizeof(settings)};
+    TEST_CHECK(blk_view_settings_usual(&settings) == BLK_OK);
     settings.width = (uint32_t)(20U * WORLD_COLUMN);
     settings.height = (uint32_t)(5U * WORLD_ROW);
     settings.row_height = (uint32_t)WORLD_ROW;

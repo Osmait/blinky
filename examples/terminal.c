@@ -1075,8 +1075,8 @@ static void server_settle(app *self) {
 
 // A cell is a pixel of the view, and a row is one too.
 static void view_settings_give(app *self) {
-    blk_view_settings settings;
-    blk_view_settings_usual(&settings);
+    blk_view_settings settings = {.size = sizeof(settings)};
+    (void)blk_view_settings_usual(&settings);
     settings.flags |= BLK_VIEW_MEASURES_LETTERS;
     settings.width = self->columns > GUTTER + 1U ? self->columns - GUTTER : 1U;
     if (self->is_wrapping) settings.width += 2U; // That the view leaves free, as Monaco does.
@@ -2285,7 +2285,8 @@ static void document_grown(app *self) {
 static void view_open(app *self) {
     blk_view_options options = {
         .size = sizeof(options), .allocator = allocator, .editor = self->editor};
-    blk_view_settings_usual(&options.settings);
+    options.settings.size = sizeof(options.settings);
+    (void)blk_view_settings_usual(&options.settings);
     options.settings.width = 1;
     options.settings.height = 1;
     options.settings.row_height = 1;
@@ -2406,7 +2407,8 @@ static void help_make(app *self) {
         .allocator = allocator,
         .editor = self->editor,
         .picks = help->picks};
-    blk_completion_settings_usual(&options.settings);
+    options.settings.size = sizeof(options.settings);
+    (void)blk_completion_settings_usual(&options.settings);
     result = blk_completion_create(&options, &help->completion);
     if (result != BLK_OK) fail("cannot make the proposals", result);
     result = blk_decorations_create(&allocator, self->document, PROBLEMS_MAX, &help->marks);

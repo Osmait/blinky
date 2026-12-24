@@ -7,6 +7,7 @@
 #include "api/objects.h"
 #include "api/pieces.h"
 #include "base/app_memory.h"
+#include "base/app_structs.h"
 #include "base/arena.h"
 #include "base/assert.h"
 #include "base/result.h"
@@ -60,8 +61,7 @@ static void signatures_look(api_signatures *self) {
 
 static bool signatures_options_are_good(const blk_signatures_options *options) {
     BK_ASSERT(options != NULL);
-    if (options->size != sizeof(*options) || (options->flags & ~FLAGS_ALL) != 0) return false;
-    BK_ASSERT(options->size > 0);
+    if ((options->flags & ~FLAGS_ALL) != 0) return false;
     return options->editor != NULL;
 }
 
@@ -76,22 +76,24 @@ blk_result blk_signatures_create(
     const blk_signatures_options *options, blk_signatures **signatures) {
     BK_ASSERT(options != NULL);
     BK_ASSERT(signatures != NULL);
-    if (!signatures_options_are_good(options)) return BLK_INVALID;
-    if (bk_api_editor_signatures(options->editor) != NULL) return BLK_BUSY;
-    if (bk_api_editor(options->editor)->is_in_sequence) return BLK_BUSY;
+    blk_signatures_options own;
+    if (!bk_app_signatures_options_read(&own, options) || !signatures_options_are_good(&own))
+        return BLK_INVALID;
+    if (bk_api_editor_signatures(own.editor) != NULL) return BLK_BUSY;
+    if (bk_api_editor(own.editor)->is_in_sequence) return BLK_BUSY;
     bk_arena arena = bk_arena_measure();
     (void)bk_arena_take(&arena, sizeof(api_signatures), alignof(api_signatures));
-    const bk_result taken = bk_app_memory_take(&options->allocator, &arena);
+    const bk_result taken = bk_app_memory_take(&own.allocator, &arena);
     if (taken != BK_OK) return bk_api_result(taken);
     api_signatures *self = bk_arena_take(&arena, sizeof(api_signatures), alignof(api_signatures));
     bk_arena_seal(&arena);
     *self = (api_signatures){.inside = bk_signatures_create(),
-        .allocator = options->allocator,
+        .allocator = own.allocator,
         .size_bytes = arena.size_bytes,
-        .editor = options->editor};
-    flags_put(self, options->flags);
+        .editor = own.editor};
+    flags_put(self, own.flags);
     signatures_look(self);
-    bk_api_editor_signatures_set(options->editor, (blk_signatures *)self);
+    bk_api_editor_signatures_set(own.editor, (blk_signatures *)self);
     *signatures = (blk_signatures *)self;
     return BLK_OK;
 }
@@ -170,27 +172,31 @@ void blk_signatures_cancel(blk_signatures *signatures) {
 blk_result blk_signatures_state_get(blk_signatures *signatures, blk_signatures_state *state) {
     api_signatures *self = signatures_of(signatures);
     BK_ASSERT(state != NULL);
-    if (state->size != sizeof(*state)) return BLK_INVALID;
+    if (!bk_app_signatures_state_fits(state)) return BLK_INVALID;
     const bk_signatures *inside = &self->inside;
-    *state = (blk_signatures_state){.size = sizeof(*state),
-        .seen = inside->seen.request,
+    blk_signatures_state own = {.seen = inside->seen.request,
         .count = inside->seen.count,
         .active = inside->seen.active,
         .is_waiting = inside->is_waiting ? 1U : 0U,
         .turn = inside->turn};
-    if (!bk_signatures_is_asked(inside)) return BLK_OK;
+    if (!bk_signatures_is_asked(inside)) {
+        bk_app_signatures_state_write(state, &own);
+        return BLK_OK;
+    }
     BK_ASSERT(inside->request.number > 0);
-    state->request = inside->request.number;
-    state->cause = (uint32_t)inside->request.cause;
-    state->letter = inside->request.letter;
-    state->is_again = inside->request.is_again ? 1U : 0U;
+    own.request = inside->request.number;
+    own.cause = (uint32_t)inside->request.cause;
+    own.letter = inside->request.letter;
+    own.is_again = inside->request.is_again ? 1U : 0U;
     bk_editor *editor = bk_api_editor(self->editor);
     bk_editor_follow(editor);
+    BK_ASSERT(editor->cursors.count > 0);
     const bk_reader reader = bk_document_reader(editor->document);
     const bk_selection main = bk_cursor_selection(&editor->cursors.cursors[0]);
     const bk_spot place = bk_spot_in_units(&reader, main.place);
-    state->line = place.line.at;
-    state->unit = place.column;
+    own.line = place.line.at;
+    own.unit = place.column;
+    bk_app_signatures_state_write(state, &own);
     return BLK_OK;
 }
 

@@ -78,7 +78,13 @@ static void bad_questions(void) {
     const blk_edit odd = {.flags = 64};
     question.edits = &odd;
     TEST_CHECK(blk_smaller_run(smaller, document, &question, &answer) == BLK_INVALID);
+    const blk_edit odder = {.reserved = 1};
+    question.edits = &odder;
+    TEST_CHECK(blk_smaller_run(smaller, document, &question, &answer) == BLK_INVALID);
     question.count = 0;
+    question.reserved = 1;
+    TEST_CHECK(blk_smaller_run(smaller, document, &question, &answer) == BLK_INVALID);
+    question.reserved = 0;
     TEST_CHECK(blk_smaller_run(smaller, document, &question, &answer) == BLK_OK);
     TEST_CHECK(answer.count == 0);
     blk_smaller_destroy(smaller);

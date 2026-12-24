@@ -7,6 +7,7 @@
 #include "api/objects.h"
 #include "api/pieces.h"
 #include "base/app_memory.h"
+#include "base/app_structs.h"
 #include "base/arena.h"
 #include "base/assert.h"
 #include "base/result.h"
@@ -63,22 +64,22 @@ static api_picks *picks_layout(bk_arena *arena, uint32_t count_max, uint32_t tex
 blk_result blk_picks_create(const blk_picks_options *options, blk_picks **picks) {
     BK_ASSERT(options != NULL);
     BK_ASSERT(picks != NULL);
-    if (options->size != sizeof(*options) || options->reserved != 0) return BLK_INVALID;
-    if (options->selection > BLK_PICKS_RECENT_BY_PREFIX) return BLK_INVALID;
-    if (options->picks_max > UINT16_MAX || options->text_bytes_max > INT32_MAX) return BLK_INVALID;
-    const uint32_t count_max = options->picks_max > 0 ? options->picks_max : PICKS_USUAL;
-    const uint32_t texts_max = options->text_bytes_max > 0 ? options->text_bytes_max
-                                                           : PICKS_TEXT_USUAL;
+    blk_picks_options own;
+    if (!bk_app_picks_options_read(&own, options) || own.reserved != 0) return BLK_INVALID;
+    if (own.selection > BLK_PICKS_RECENT_BY_PREFIX) return BLK_INVALID;
+    if (own.picks_max > UINT16_MAX || own.text_bytes_max > INT32_MAX) return BLK_INVALID;
+    const uint32_t count_max = own.picks_max > 0 ? own.picks_max : PICKS_USUAL;
+    const uint32_t texts_max = own.text_bytes_max > 0 ? own.text_bytes_max : PICKS_TEXT_USUAL;
     bk_arena arena = bk_arena_measure();
     (void)picks_layout(&arena, count_max, texts_max);
-    const bk_result taken = bk_app_memory_take(&options->allocator, &arena);
+    const bk_result taken = bk_app_memory_take(&own.allocator, &arena);
     if (taken != BK_OK) return bk_api_result(taken);
     api_picks *self = picks_layout(&arena, count_max, texts_max);
     bk_arena_seal(&arena);
     BK_ASSERT((void *)self == (void *)arena.memory);
-    self->allocator = options->allocator;
+    self->allocator = own.allocator;
     self->memory_bytes = arena.size_bytes;
-    bk_completion_picks_open(&self->inside, (bk_completion_selection)options->selection);
+    bk_completion_picks_open(&self->inside, (bk_completion_selection)own.selection);
     *picks = (blk_picks *)self;
     return BLK_OK;
 }

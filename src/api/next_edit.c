@@ -6,6 +6,7 @@
 #include "api/convert.h"
 #include "api/objects.h"
 #include "base/app_memory.h"
+#include "base/app_structs.h"
 #include "base/arena.h"
 #include "base/assert.h"
 #include "base/result.h"
@@ -134,35 +135,36 @@ static bk_result sides_create(api_next_edit *self) {
 
 static bool next_edit_options_are_good(const blk_next_edit_options *options) {
     BK_ASSERT(options != NULL);
-    if (options->size != sizeof(*options)) return false;
     if (options->text_bytes_max > NEXT_EDIT_TEXT_MAX) return false;
     if (options->reserved != 0 || options->reserved_more != 0) return false;
     if (options->pieces_max > NEXT_EDIT_PIECES_MAX) return false;
     if (options->lines_max > NEXT_EDIT_LINES_MAX) return false;
-    BK_ASSERT(options->size > 0);
     return options->editor != NULL;
 }
 
 blk_result blk_next_edit_create(const blk_next_edit_options *options, blk_next_edit **next_edit) {
+    BK_ASSERT(options != NULL);
     BK_ASSERT(next_edit != NULL);
-    if (!next_edit_options_are_good(options)) return BLK_INVALID;
-    const bk_next_edit_limits limits = {.pieces = next_edit_or(options->pieces_max, 256),
-        .text_bytes = next_edit_or(options->text_bytes_max, 1U << 16U),
-        .lines = next_edit_or(options->lines_max, 2048)};
+    blk_next_edit_options own;
+    if (!bk_app_next_edit_options_read(&own, options) || !next_edit_options_are_good(&own))
+        return BLK_INVALID;
+    const bk_next_edit_limits limits = {.pieces = next_edit_or(own.pieces_max, 256),
+        .text_bytes = next_edit_or(own.text_bytes_max, 1U << 16U),
+        .lines = next_edit_or(own.lines_max, 2048)};
     bk_arena arena = bk_arena_measure();
     (void)next_edit_layout(&arena, &limits);
-    const bk_result taken = bk_app_memory_take(&options->allocator, &arena);
+    const bk_result taken = bk_app_memory_take(&own.allocator, &arena);
     if (taken != BK_OK) return bk_api_result(taken);
     api_next_edit *self = next_edit_layout(&arena, &limits);
     bk_arena_seal(&arena);
-    self->allocator = options->allocator;
+    self->allocator = own.allocator;
     self->size_bytes = arena.size_bytes;
-    self->editor = options->editor;
+    self->editor = own.editor;
     bk_result made = sides_create(self);
     const bk_follower follower = {
         .context = self, .leave = next_edit_leave, .follow = next_edit_follow};
     if (made == BK_OK) {
-        made = bk_followers_add(bk_api_editor(options->editor)->document, &follower);
+        made = bk_followers_add(bk_api_editor(own.editor)->document, &follower);
     }
     if (made != BK_OK) {
         next_edit_release(self);
@@ -248,11 +250,13 @@ static blk_edit edit_of(const bk_suggestion_edit *edit) {
 blk_result blk_next_edit_state_get(blk_next_edit *next_edit, blk_next_edit_state *state) {
     api_next_edit *self = next_edit_of(next_edit);
     BK_ASSERT(state != NULL);
-    if (state->size != sizeof(*state)) return BLK_INVALID;
+    if (!bk_app_next_edit_state_fits(state)) return BLK_INVALID;
     const bk_next_edit *inside = &self->inside;
-    *state = (blk_next_edit_state){
-        .size = sizeof(*state), .pieces = self->edits, .pieces_count = inside->count};
-    if (inside->count == 0) return BLK_OK;
+    blk_next_edit_state own = {.pieces = self->edits, .pieces_count = inside->count};
+    if (inside->count == 0) {
+        bk_app_next_edit_state_write(state, &own);
+        return BLK_OK;
+    }
     for (uint32_t index = 0; index < inside->count; index += 1) {
         self->edits[index] = edit_of(&inside->pieces[index].edit);
     }
@@ -265,14 +269,15 @@ blk_result blk_next_edit_state_get(blk_next_edit *next_edit, blk_next_edit_state
     const uint32_t last = bk_reader_place(&reader, end).of[BK_SUM_BREAKS];
     const uint32_t line = editor->cursors.cursors[0].place.line.at;
     BK_ASSERT(first <= last);
-    state->is_near = line + 1U >= first && line <= last + 1U ? 1U : 0U;
-    state->is_typed = inside->is_typed ? 1U : 0U;
+    own.is_near = line + 1U >= first && line <= last + 1U ? 1U : 0U;
+    own.is_typed = inside->is_typed ? 1U : 0U;
+    bk_app_next_edit_state_write(state, &own);
     return BLK_OK;
 }
 
 blk_result blk_next_edit_accept(blk_next_edit *next_edit, blk_editor_answer *answer) {
     api_next_edit *self = next_edit_of(next_edit);
-    if (answer != NULL && answer->size != sizeof(*answer)) return BLK_INVALID;
+    if (answer != NULL && !bk_app_editor_answer_fits(answer)) return BLK_INVALID;
     bk_editor *editor = bk_api_editor(self->editor);
     if (editor->is_in_sequence) return BLK_BUSY;
     if (self->inside.count == 0) return BLK_NOTHING_TO_DO;
@@ -310,7 +315,7 @@ blk_result blk_next_edit_rename(
     blk_next_edit *next_edit, const blk_suggestion *edit, blk_rename_guess *guess) {
     api_next_edit *self = next_edit_of(next_edit);
     BK_ASSERT(guess != NULL);
-    if (guess->size != sizeof(*guess)) return BLK_INVALID;
+    if (!bk_app_rename_guess_fits(guess)) return BLK_INVALID;
     if (edit == NULL || !next_edit_is_good(self, edit)) return BLK_INVALID;
     bk_editor *editor = bk_api_editor(self->editor);
     if (editor->is_in_sequence) return BLK_BUSY;
@@ -332,13 +337,13 @@ blk_result blk_next_edit_rename(
     }
     BK_ASSERT(names > 0);
     BK_ASSERT(count == self->guess.parts_count);
-    *guess = (blk_rename_guess){.size = sizeof(*guess),
-        .place = self->guess.place.at,
+    const blk_rename_guess own = {.place = self->guess.place.at,
         .name_old = piece_of(self->guess.name_old),
         .name_new = piece_of(self->guess.name_new),
         .names = self->parts,
         .names_count = names,
         .others = &self->parts[names],
         .others_count = count - names};
+    bk_app_rename_guess_write(guess, &own);
     return BLK_OK;
 }

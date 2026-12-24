@@ -6,6 +6,7 @@
 #include "api/convert.h"
 #include "api/objects.h"
 #include "base/app_memory.h"
+#include "base/app_structs.h"
 #include "base/arena.h"
 #include "base/assert.h"
 #include "base/result.h"
@@ -100,7 +101,6 @@ void blk_decorations_destroy(blk_decorations *decorations) {
 static bool decoration_is_good(const api_decorations *self, const blk_decoration_options *options) {
     BK_ASSERT(self->document != NULL);
     BK_ASSERT(options != NULL);
-    if (options->size != sizeof(*options)) return false;
     if (options->marks > BK_MARK_FLAGS) return false;
     if (options->decoration.paint > BK_PAINT_ALL) return false;
     if (options->decoration.lane >= BK_LANES_MAX) return false;
@@ -121,8 +121,10 @@ blk_result blk_decorations_add(
     api_decorations *self = decorations_of(decorations);
     BK_ASSERT(added != NULL);
     BK_ASSERT(options != NULL);
-    if (!decoration_is_good(self, options)) return BLK_INVALID;
-    const bk_decoration_options inside = decoration_inside(options);
+    blk_decoration_options own;
+    if (!bk_app_decoration_options_read(&own, options) || !decoration_is_good(self, &own))
+        return BLK_INVALID;
+    const bk_decoration_options inside = decoration_inside(&own);
     return bk_api_result(bk_decorations_add(&self->inside, &inside, added));
 }
 
@@ -130,9 +132,11 @@ blk_result blk_decorations_change(
     blk_decorations *decorations, blk_mark decoration, const blk_decoration_options *options) {
     api_decorations *self = decorations_of(decorations);
     BK_ASSERT(options != NULL);
-    if (!decoration_is_good(self, options)) return BLK_INVALID;
+    blk_decoration_options own;
+    if (!bk_app_decoration_options_read(&own, options) || !decoration_is_good(self, &own))
+        return BLK_INVALID;
     if (!bk_marks_is_used(&self->inside.marks, decoration)) return BLK_NOTHING_TO_DO;
-    const bk_decoration_options inside = decoration_inside(options);
+    const bk_decoration_options inside = decoration_inside(&own);
     bk_decorations_change(&self->inside, decoration, &inside);
     BK_ASSERT(bk_marks_is_used(&self->inside.marks, decoration));
     return BLK_OK;
@@ -158,14 +162,14 @@ blk_result blk_decorations_get(
     const blk_decorations *decorations, blk_mark decoration, blk_decoration_options *options) {
     const api_decorations *self = decorations_const(decorations);
     BK_ASSERT(options != NULL);
-    if (options->size != sizeof(*options)) return BLK_INVALID;
+    if (!bk_app_decoration_options_fits(options)) return BLK_INVALID;
     if (!bk_marks_is_used(&self->inside.marks, decoration)) return BLK_NOTHING_TO_DO;
     const bk_mark_range range = bk_marks_range(&self->inside.marks, decoration);
-    *options = (blk_decoration_options){.size = sizeof(*options),
-        .marks = self->inside.marks.nodes[decoration.index].flags,
+    const blk_decoration_options own = {.marks = self->inside.marks.nodes[decoration.index].flags,
         .start = range.start,
         .end = range.end,
         .decoration = bk_decorations_get(&self->inside, decoration)};
+    bk_app_decoration_options_write(options, &own);
     return BLK_OK;
 }
 

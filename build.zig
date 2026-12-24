@@ -43,6 +43,7 @@ const sources = [_][]const u8{
     "src/api/scan.c",
     "src/api/sticky.c",
     "src/base/app_memory.c",
+    "src/base/app_struct.c",
     "src/base/arena.c",
     "src/base/assert.c",
     "src/base/bytes.c",

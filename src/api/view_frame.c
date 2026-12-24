@@ -5,6 +5,7 @@
 
 #include "api/convert.h"
 #include "api/view.h"
+#include "base/app_structs.h"
 #include "base/assert.h"
 #include "base/divide.h"
 #include "base/units.h"
@@ -60,11 +61,10 @@ static void widest_take(api_view *self, const bk_frame *made) {
     if (is_all || widest > self->scroll.widest) bk_scroll_widest_set(&self->scroll, widest);
 }
 
-void bk_api_frame_fill(api_view *self, const bk_frame *made, blk_frame *frame) {
+blk_frame bk_api_frame_of(const api_view *self, const bk_frame *made) {
     BK_ASSERT(made != NULL);
-    BK_ASSERT(frame != NULL);
-    *frame = (blk_frame){.size = sizeof(*frame),
-        .left_out = made->left_out,
+    BK_ASSERT(self->projection.document != NULL);
+    return (blk_frame){.left_out = made->left_out,
         .scroll_top = made->window.top,
         .scroll_left = bk_scroll_left(&self->scroll),
         .is_late = made->is_late ? 1U : 0U,
@@ -118,7 +118,7 @@ bk_frame_source bk_api_frame_source(api_view *self, api_frame_parts *parts) {
 blk_result blk_view_frame(blk_view *view, blk_frame *frame) {
     api_view *self = bk_api_view(view);
     BK_ASSERT(frame != NULL);
-    if (frame->size != sizeof(*frame)) return BLK_INVALID;
+    if (!bk_app_frame_fits(frame)) return BLK_INVALID;
     if (!bk_api_view_settle(self)) return BLK_NEEDS_WIDTHS;
     const bk_scroll_state before = bk_scroll_state_get(&self->scroll);
     const uint32_t count = bk_api_view_selections(self);
@@ -132,16 +132,16 @@ blk_result blk_view_frame(blk_view *view, blk_frame *frame) {
         bk_scroll_state_set(&self->scroll, &before);
         return BLK_NEEDS_WIDTHS;
     }
-    bk_api_frame_fill(self, made, frame);
-    if (bk_api_view_pairs_are_old(self)) frame->is_late = 1;
-    BK_ASSERT(frame->size == sizeof(*frame));
+    blk_frame own = bk_api_frame_of(self, made);
+    if (bk_api_view_pairs_are_old(self)) own.is_late = 1;
+    bk_app_frame_write(frame, &own);
     return BLK_OK;
 }
 
 blk_result blk_view_info_get(blk_view *view, blk_view_info *info) {
     api_view *self = bk_api_view(view);
     BK_ASSERT(info != NULL);
-    if (info->size != sizeof(*info)) return BLK_INVALID;
+    if (!bk_app_view_info_fits(info)) return BLK_INVALID;
     if (!bk_api_view_settle(self)) return BLK_NEEDS_WIDTHS;
     const bk_scroll_state before = bk_scroll_state_get(&self->scroll);
     // What is seen is measured first, so it is not a guess here.
@@ -150,8 +150,7 @@ blk_result blk_view_info_get(blk_view *view, blk_view_info *info) {
         bk_scroll_state_set(&self->scroll, &before);
         return BLK_NEEDS_WIDTHS;
     }
-    *info = (blk_view_info){.size = sizeof(*info),
-        .rows_count = bk_projection_rows(&self->projection),
+    const blk_view_info own = {.rows_count = bk_projection_rows(&self->projection),
         .height = bk_scroll_height(&self->scroll),
         .scroll_top = top,
         .width = bk_scroll_width(&self->scroll),
@@ -161,7 +160,8 @@ blk_result blk_view_info_get(blk_view *view, blk_view_info *info) {
         .is_wrapping_at_width = self->wrap.is_at_width ? 1U : 0U,
         .page_size = self->page_size,
         .zones_width = self->projection.heights.zones_width};
-    BK_ASSERT(info->rows_count > 0);
+    bk_app_view_info_write(info, &own);
+    BK_ASSERT(own.rows_count > 0);
     return BLK_OK;
 }
 
@@ -204,8 +204,7 @@ static void hit_find(api_view *self, int32_t x, int32_t y, blk_view_hit *hit, bo
     const uint32_t aside = bk_projection_aside(projection, stop);
     const uint32_t narrow = self->settings.narrow;
     const uint64_t visible = bk_divide(width + (narrow / 2U), narrow).whole;
-    *hit = (blk_view_hit){.size = sizeof(*hit),
-        .aside = aside,
+    *hit = (blk_view_hit){.aside = aside,
         .place = place.at,
         .visible = visible < UINT32_MAX ? (uint32_t)visible : UINT32_MAX,
         .row = stop.row,
@@ -214,28 +213,31 @@ static void hit_find(api_view *self, int32_t x, int32_t y, blk_view_hit *hit, bo
         .is_past_end = height >= bk_vertical_height(projection) ? 1U : 0U,
         .is_in_zone = spot.zone == BK_NO_ZONE ? 0U : 1U};
     if (hit->is_in_zone == 1U) hit->zone = bk_marks_at(&projection->heights.zones, spot.zone);
-    BK_ASSERT(hit->size == sizeof(*hit));
+    BK_ASSERT(hit->row == stop.row);
 }
 
 blk_result blk_view_hit_get(blk_view *view, int32_t x, int32_t y, blk_view_hit *hit) {
     api_view *self = bk_api_view(view);
     BK_ASSERT(hit != NULL);
-    if (hit->size != sizeof(*hit)) return BLK_INVALID;
+    if (!bk_app_view_hit_fits(hit)) return BLK_INVALID;
     if (!bk_api_view_settle(self)) return BLK_NEEDS_WIDTHS;
     bk_projection *projection = &self->projection;
+    BK_ASSERT(projection->row_height > 0);
     bool is_rough = false;
     // Each thing that it looks at may move the rows of the ones before.
+    blk_view_hit own = {.row = 0};
     bk_settling settling = {.turns = 0};
-    while (bk_projection_is_moving(projection, &settling)) hit_find(self, x, y, hit, &is_rough);
-    BK_ASSERT(hit->row < bk_projection_rows(projection));
+    while (bk_projection_is_moving(projection, &settling)) hit_find(self, x, y, &own, &is_rough);
+    BK_ASSERT(own.row < bk_projection_rows(projection));
     if (is_rough || bk_projection_is_rough(projection)) return BLK_NEEDS_WIDTHS;
+    bk_app_view_hit_write(hit, &own);
     return BLK_OK;
 }
 
 blk_result blk_view_box_get(blk_view *view, uint64_t place, uint32_t aside, blk_view_box *box) {
     api_view *self = bk_api_view(view);
     BK_ASSERT(box != NULL);
-    if (box->size != sizeof(*box)) return BLK_INVALID;
+    if (!bk_app_view_box_fits(box)) return BLK_INVALID;
     bk_projection *projection = &self->projection;
     if (!bk_api_range_is_good(projection->document, place, place)) return BLK_INVALID;
     if (!bk_api_view_settle(self)) return BLK_NEEDS_WIDTHS;
@@ -253,12 +255,12 @@ blk_result blk_view_box_get(blk_view *view, uint64_t place, uint32_t aside, blk_
         width = bk_row_width_before(&letters, at, &is_rough);
     }
     if (is_rough || bk_projection_is_rough(projection)) return BLK_NEEDS_WIDTHS;
-    *box = (blk_view_box){.size = sizeof(*box),
-        .left = bk_pixels_of(width, self->settings.units),
+    const blk_view_box own = {.left = bk_pixels_of(width, self->settings.units),
         .top = found.top + self->settings.space_top,
         .height = found.height,
         .row = row.row};
-    BK_ASSERT(box->height > 0);
+    bk_app_view_box_write(box, &own);
+    BK_ASSERT(own.height > 0);
     return BLK_OK;
 }
 
@@ -286,7 +288,7 @@ blk_result blk_view_letters(blk_view *view, uint32_t row, uint32_t first, blk_ro
 blk_result blk_view_reader_page(blk_view *view, uint32_t rows, blk_reader_page *page) {
     api_view *self = bk_api_view(view);
     BK_ASSERT(page != NULL);
-    if (page->size != sizeof(*page) || rows == 0) return BLK_INVALID;
+    if (!bk_app_reader_page_fits(page) || rows == 0) return BLK_INVALID;
     if (!bk_api_view_settle(self)) return BLK_NEEDS_WIDTHS;
     (void)bk_api_view_selections(self);
     const bk_reader reader = bk_document_reader(self->projection.document);
@@ -297,15 +299,15 @@ blk_result blk_view_reader_page(blk_view *view, uint32_t rows, blk_reader_page *
         .start = anchor < cursor ? anchor : cursor, .end = anchor < cursor ? cursor : anchor};
     const bk_reader_page found = bk_reader_page_of(&self->projection, selection, rows);
     if (bk_projection_is_rough(&self->projection)) return BLK_NEEDS_WIDTHS;
-    *page = (blk_reader_page){.size = sizeof(*page),
-        .rows_before = found.rows_before,
+    const blk_reader_page made = {.rows_before = found.rows_before,
         .start = found.text.start,
         .end = found.text.end,
         .selection = {.anchor = anchor, .cursor = cursor},
         .skipped_start = found.skipped.start,
         .skipped_end = found.skipped.end,
         .is_last_line_empty = found.is_last_line_empty ? 1U : 0U};
-    BK_ASSERT(page->start <= page->end);
+    bk_app_reader_page_write(page, &made);
+    BK_ASSERT(made.start <= made.end);
     return BLK_OK;
 }
 

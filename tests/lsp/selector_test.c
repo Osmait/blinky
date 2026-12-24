@@ -174,6 +174,9 @@ static void files(void) {
     has("'**'", address, 0);
     address[2000] = '\0';
     has("'**'", address, 1);
+    const blk_lsp_answer odd = {.lsp = world.lsp, .value = say("'**'"), .reserved = 1};
+    TEST_CHECK(blk_lsp_pattern_has(&odd, piece(address)) == 0);
+    TEST_CHECK(blk_lsp_selector_score(&odd, piece(address), piece("c")) == 0);
     server_close(&world);
 }
 

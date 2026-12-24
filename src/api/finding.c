@@ -6,6 +6,7 @@
 #include "api/convert.h"
 #include "api/objects.h"
 #include "base/app_memory.h"
+#include "base/app_structs.h"
 #include "base/arena.h"
 #include "base/assert.h"
 #include "base/result.h"
@@ -90,7 +91,6 @@ static bool finding_options_are_good(const blk_finding_options *options) {
     BK_ASSERT(options != NULL);
     const blk_finding_looks *looks = &options->looks;
     BK_ASSERT(looks != NULL);
-    if (options->size != sizeof(*options)) return false;
     if (options->text_bytes_max > TEXT_MAX || options->scopes_max > BK_MARKS_MAX) return false;
     if (options->matches_max > BK_MARKS_MAX || options->shown_max > BK_MARKS_MAX) return false;
     if (options->selections_max >= UINT32_MAX / 4U) return false;
@@ -145,17 +145,19 @@ static api_finding *finding_layout(bk_arena *arena, const bk_finding_options *op
 blk_result blk_finding_create(const blk_finding_options *options, blk_finding **finding) {
     BK_ASSERT(options != NULL);
     BK_ASSERT(finding != NULL);
-    if (!finding_options_are_good(options)) return BLK_INVALID;
-    const bk_finding_options inside = finding_inside(options);
+    blk_finding_options own;
+    if (!bk_app_finding_options_read(&own, options) || !finding_options_are_good(&own))
+        return BLK_INVALID;
+    const bk_finding_options inside = finding_inside(&own);
     bk_arena arena = bk_arena_measure();
     (void)finding_layout(&arena, &inside);
-    const bk_result taken = bk_app_memory_take(&options->allocator, &arena);
+    const bk_result taken = bk_app_memory_take(&own.allocator, &arena);
     if (taken != BK_OK) return bk_api_result(taken);
     api_finding *self = finding_layout(&arena, &inside);
     bk_arena_seal(&arena);
     BK_ASSERT((void *)self == (void *)arena.memory);
-    self->looks = options->looks;
-    self->allocator = options->allocator;
+    self->looks = own.looks;
+    self->allocator = own.allocator;
     self->size_bytes = arena.size_bytes;
     *finding = (blk_finding *)self;
     return BLK_OK;
@@ -232,10 +234,12 @@ static bool finding_flag(uint32_t flags, uint32_t one) {
 blk_result blk_finding_change(blk_finding *finding, const blk_finding_asked *asked) {
     api_finding *self = finding_of(finding);
     BK_ASSERT(asked != NULL);
-    if (self->owner == NULL || asked->size != sizeof(*asked)) return BLK_INVALID;
-    if (asked->flags > ASKED_ALL) return BLK_INVALID;
-    const blk_piece *text = &asked->text;
-    const blk_piece *replacement = &asked->replacement;
+    if (self->owner == NULL) return BLK_INVALID;
+    blk_finding_asked own;
+    if (!bk_app_finding_asked_read(&own, asked)) return BLK_INVALID;
+    if (own.flags > ASKED_ALL) return BLK_INVALID;
+    const blk_piece *text = &own.text;
+    const blk_piece *replacement = &own.replacement;
     if (text->text == NULL && text->text_bytes > 0) return BLK_INVALID;
     if (replacement->text == NULL && replacement->text_bytes > 0) return BLK_INVALID;
     const uint32_t bytes_max = self->inside.options.text_bytes_max;
@@ -247,13 +251,13 @@ blk_result blk_finding_change(blk_finding *finding, const blk_finding_asked *ask
         .text_bytes = (uint32_t)text->text_bytes,
         .replacement = replacement->text,
         .replacement_bytes = (uint32_t)replacement->text_bytes,
-        .is_regex = finding_flag(asked->flags, BLK_FINDING_REGEX),
-        .is_whole_word = finding_flag(asked->flags, BLK_FINDING_WHOLE_WORD),
-        .is_matching_case = finding_flag(asked->flags, BLK_FINDING_MATCHING_CASE),
-        .is_keeping_case = finding_flag(asked->flags, BLK_FINDING_KEEPING_CASE),
-        .is_looping = finding_flag(asked->flags, BLK_FINDING_LOOPING),
+        .is_regex = finding_flag(own.flags, BLK_FINDING_REGEX),
+        .is_whole_word = finding_flag(own.flags, BLK_FINDING_WHOLE_WORD),
+        .is_matching_case = finding_flag(own.flags, BLK_FINDING_MATCHING_CASE),
+        .is_keeping_case = finding_flag(own.flags, BLK_FINDING_KEEPING_CASE),
+        .is_looping = finding_flag(own.flags, BLK_FINDING_LOOPING),
     };
-    const bool is_moving = finding_flag(asked->flags, BLK_FINDING_MOVING);
+    const bool is_moving = finding_flag(own.flags, BLK_FINDING_MOVING);
     return bk_api_result(bk_finding_change(&self->inside, &inside, is_moving));
 }
 
@@ -341,7 +345,7 @@ blk_result blk_finding_get(const blk_finding *finding, blk_finding_state *state)
     const api_finding *self = finding_const(finding);
     BK_ASSERT(state != NULL);
     BK_ASSERT(self->size_bytes >= sizeof(*self));
-    if (state->size != sizeof(*state)) return BLK_INVALID;
+    if (!bk_app_finding_state_fits(state)) return BLK_INVALID;
     if (self->owner == NULL) return BLK_NOTHING_TO_DO;
     const bk_finding *inside = &self->inside;
     uint32_t flags = 0;
@@ -350,8 +354,7 @@ blk_result blk_finding_get(const blk_finding *finding, blk_finding_state *state)
     if (inside->count > 0 && bk_finding_can_go(inside, true)) flags |= BLK_FINDING_CAN_GO_BACK;
     if (inside->scopes.count > 0) flags |= BLK_FINDING_HAS_SCOPES;
     if (inside->job != BK_FINDING_IDLE) flags |= BLK_FINDING_IS_BUSY;
-    *state = (blk_finding_state){.size = sizeof(*state),
-        .flags = flags,
+    const blk_finding_state own = {.flags = flags,
         .count = inside->count,
         .at = inside->at,
         .pattern = inside->error,
@@ -360,7 +363,8 @@ blk_result blk_finding_get(const blk_finding *finding, blk_finding_state *state)
         .result = bk_api_result(inside->result),
         .missing_bytes = inside->answer.missing_bytes,
         .undo_forgotten = inside->answer.forgotten_records};
-    BK_ASSERT(state->at <= state->count);
+    bk_app_finding_state_write(state, &own);
+    BK_ASSERT(own.at <= own.count);
     return BLK_OK;
 }
 

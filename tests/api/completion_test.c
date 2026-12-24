@@ -34,7 +34,8 @@ static blk_completion_options completion_options(proposals_world *self) {
         .allocator = app_allocator(&self->world.memory),
         .editor = self->world.editor,
         .picks = self->picks};
-    blk_completion_settings_usual(&options.settings);
+    options.settings.size = sizeof(options.settings);
+    TEST_CHECK(blk_completion_settings_usual(&options.settings) == BLK_OK);
     return options;
 }
 
@@ -178,8 +179,8 @@ static void on_their_own(void) {
     type(&self, "p");
     TEST_CHECK(state_of(&self).is_quick == 1 && state_of(&self).request == 0);
     uint32_t line = 9;
-    blk_completion_settings settings;
-    blk_completion_settings_usual(&settings);
+    blk_completion_settings settings = {.size = sizeof(settings)};
+    TEST_CHECK(blk_completion_settings_usual(&settings) == BLK_OK);
     TEST_CHECK(settings.quick_plain == BLK_QUICK_ON);
     TEST_CHECK(blk_completion_tick(self.completion, &line) == BLK_OK && line == 0);
     TEST_CHECK(state_of(&self).is_quick == 0 && state_of(&self).request > 0);
@@ -537,13 +538,10 @@ static void a_proposal_that_does_not_fit(uint32_t text_max, uint32_t word_bytes,
     TEST_CHECK(blk_editor_create(&editor, &self.world.editor) == BLK_OK);
     const blk_picks_options picks = {.size = sizeof(picks), .allocator = app_allocator(&memory)};
     TEST_CHECK(blk_picks_create(&picks, &self.picks) == BLK_OK);
-    blk_completion_options options = {.size = sizeof(options),
-        .items_max = 4,
-        .text_bytes_max = 4096,
-        .allocator = app_allocator(&memory),
-        .editor = self.world.editor,
-        .picks = self.picks};
-    blk_completion_settings_usual(&options.settings);
+    blk_completion_options options = completion_options(&self);
+    options.items_max = 4;
+    options.text_bytes_max = 4096;
+    options.allocator = app_allocator(&memory);
     TEST_CHECK(blk_completion_create(&options, &self.completion) == BLK_OK);
     const blk_piece letters[] = {piece(".")};
     TEST_CHECK(blk_completion_sources_set(self.completion, letters, 1) == BLK_OK);

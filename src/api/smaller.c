@@ -4,6 +4,7 @@
 
 #include "api/convert.h"
 #include "base/app_memory.h"
+#include "base/app_structs.h"
 #include "base/arena.h"
 #include "base/assert.h"
 #include "base/result.h"
@@ -45,22 +46,23 @@ static api_smaller *smaller_layout(bk_arena *arena, const bk_smaller_limits *lim
 blk_result blk_smaller_create(const blk_smaller_options *options, blk_smaller **smaller) {
     BK_ASSERT(options != NULL);
     BK_ASSERT(smaller != NULL);
-    if (options->size != sizeof(*options) || options->reserved != 0) return BLK_INVALID;
+    blk_smaller_options own;
+    if (!bk_app_smaller_options_read(&own, options) || own.reserved != 0) return BLK_INVALID;
     const bk_smaller_limits limits = {
-        .letters = {.letters_max = smaller_or(options->letters_max, 100000),
-            .rounds_max = smaller_or(options->rounds_max, 1447)},
-        .edits_max = smaller_or(options->edits_max, 16384),
-        .text_bytes_max = smaller_or(options->text_bytes_max, 1U << 20U)};
+        .letters = {.letters_max = smaller_or(own.letters_max, 100000),
+            .rounds_max = smaller_or(own.rounds_max, 1447)},
+        .edits_max = smaller_or(own.edits_max, 16384),
+        .text_bytes_max = smaller_or(own.text_bytes_max, 1U << 20U)};
     if (limits.letters.letters_max > SMALLER_LETTERS_MAX) return BLK_LIMIT_REACHED;
     if (limits.letters.rounds_max > SMALLER_ROUNDS_MAX) return BLK_LIMIT_REACHED;
     bk_arena arena = bk_arena_measure();
     (void)smaller_layout(&arena, &limits);
-    const bk_result taken = bk_app_memory_take(&options->allocator, &arena);
+    const bk_result taken = bk_app_memory_take(&own.allocator, &arena);
     if (taken != BK_OK) return bk_api_result(taken);
     api_smaller *self = smaller_layout(&arena, &limits);
     bk_arena_seal(&arena);
     BK_ASSERT((void *)self == (void *)arena.memory);
-    self->allocator = options->allocator;
+    self->allocator = own.allocator;
     self->size_bytes = arena.size_bytes;
     *smaller = (blk_smaller *)self;
     return BLK_OK;
@@ -77,20 +79,23 @@ blk_result blk_smaller_run(blk_smaller *smaller, const blk_document *document,
     BK_ASSERT(smaller != NULL);
     BK_ASSERT(question != NULL);
     api_smaller *self = (api_smaller *)smaller;
-    if (question->size != sizeof(*question) || answer->size != sizeof(*answer)) return BLK_INVALID;
-    if ((question->flags & ~BLK_SMALLER_PRETTY) != 0) return BLK_INVALID;
-    if (question->edits == NULL && question->count > 0) return BLK_INVALID;
-    for (uint32_t index = 0; index < question->count; index += 1) {
-        const blk_edit *edit = &question->edits[index];
+    if (!bk_app_smaller_answer_fits(answer)) return BLK_INVALID;
+    blk_smaller_question own;
+    if (!bk_app_smaller_question_read(&own, question)) return BLK_INVALID;
+    if (own.reserved != 0) return BLK_INVALID;
+    if ((own.flags & ~BLK_SMALLER_PRETTY) != 0) return BLK_INVALID;
+    if (own.edits == NULL && own.count > 0) return BLK_INVALID;
+    for (uint32_t index = 0; index < own.count; index += 1) {
+        const blk_edit *edit = &own.edits[index];
         if ((edit->flags & ~BLK_EDIT_MOVES_ANCHORS) != 0 || edit->reserved != 0) return BLK_INVALID;
     }
-    const uint64_t steps = question->steps_max == 0 ? UINT64_MAX : question->steps_max;
+    const uint64_t steps = own.steps_max == 0 ? UINT64_MAX : own.steps_max;
     const bk_result result = bk_smaller_run(&self->inside, bk_api_document_const(document),
-        question->edits, question->count, question->flags == BLK_SMALLER_PRETTY, steps);
+        own.edits, own.count, own.flags == BLK_SMALLER_PRETTY, steps);
     if (result != BK_OK) return bk_api_result(result);
-    *answer = (blk_smaller_answer){.size = sizeof(*answer),
-        .count = self->inside.count,
+    const blk_smaller_answer made = {.count = self->inside.count,
         .edits = self->inside.edits,
         .is_coarse = self->inside.is_coarse ? 1U : 0U};
+    bk_app_smaller_answer_write(answer, &made);
     return BLK_OK;
 }

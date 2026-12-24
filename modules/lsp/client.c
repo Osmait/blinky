@@ -322,8 +322,7 @@ void bk_lsp_client_lose(bk_lsp_client *self) {
 
 static void client_event_clear(blk_lsp_event *event, uint32_t kind) {
     BK_ASSERT(kind <= BLK_LSP_LOST);
-    *event = (blk_lsp_event){
-        .size = sizeof(*event), .kind = kind, .method = BLK_LSP_NONE, .value = BLK_LSP_NONE};
+    *event = (blk_lsp_event){.kind = kind, .method = BLK_LSP_NONE, .value = BLK_LSP_NONE};
     BK_ASSERT(event->request == 0);
 }
 

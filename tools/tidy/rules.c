@@ -190,6 +190,78 @@ static void check_words(tidy_report *report, const tidy_file *file, const char *
     }
 }
 
+static bool is_name(char letter) {
+    return isalnum((unsigned char)letter) != 0 || letter == '_';
+}
+
+static const char *skip_open(const char *at) {
+    while (*at == ' ' || *at == '\n' || *at == '(') at += 1;
+    return at;
+}
+
+// Gives the place after a comparison, or NULL if there is none.
+static const char *compared(const char *at) {
+    while (*at == ' ' || *at == '\n' || *at == ')') at += 1;
+    const bool is_equality = (at[0] == '=' || at[0] == '!') && at[1] == '=';
+    if (!is_equality && at[0] != '<' && at[0] != '>') return NULL;
+    return at + (at[1] == '=' ? 2 : 1);
+}
+
+// If what goes after a `sizeof` is a struct of the app: `*a`, `blk_a` or the same `a` as in
+// `a.size`. Another one, as in `name.size < sizeof(letters)`, has a size of its own.
+static bool is_app_size(const char *measured, const char *owner, size_t owner_length) {
+    BK_ASSERT(measured != NULL);
+    const char *what = skip_open(measured);
+    if (*what == '*' || scan_starts_with(what, "blk_")) return true;
+    return owner_length > 0 && strncmp(what, owner, owner_length) == 0 &&
+           !is_name(what[owner_length]);
+}
+
+// `a->size != sizeof(*a)`, and the same in the other order.
+static bool is_size_by_hand(const char *code, const char *size) {
+    const char *end = size;
+    if (end > code && end[-1] == '.') {
+        end -= 1;
+    } else if (end > code + 1 && end[-1] == '>' && end[-2] == '-') {
+        end -= 2;
+    } else {
+        return false;
+    }
+    const char *owner = end;
+    while (owner > code && is_name(owner[-1])) owner -= 1;
+    const size_t owner_length = (size_t)(end - owner);
+    const char *right = compared(size + strlen("size"));
+    if (right != NULL) {
+        right = skip_open(right);
+        if (scan_starts_with(right, "sizeof")) {
+            return is_app_size(right + strlen("sizeof"), owner, owner_length);
+        }
+    }
+    const char *start = owner;
+    while (start > code && start[-1] != ';' && start[-1] != '{' && start[-1] != '}') start -= 1;
+    const char *measured = scan_word(start, "sizeof");
+    while (measured != NULL && measured < owner) {
+        const char *after = measured + strcspn(measured, ")");
+        const char *left = *after == ')' ? compared(after) : NULL;
+        while (left != NULL && left < owner && !is_name(*left)) left += 1;
+        if (left == owner) return is_app_size(measured + strlen("sizeof"), owner, owner_length);
+        measured = scan_word(measured + strlen("sizeof"), "sizeof");
+    }
+    return false;
+}
+
+// Only `base/app_struct.h` knows which versions of a struct are good.
+static void check_sizes(tidy_report *report, const tidy_file *file, const char *code) {
+    if (!in_core(file->path) && !scan_starts_with(file->path, modules_folder)) return;
+    const char *at = scan_word(code, "size");
+    while (at != NULL) {
+        if (is_size_by_hand(code, at)) {
+            tidy_report_add(report, "size_by_hand", file->path, line_of(code, at));
+        }
+        at = scan_word(at + strlen("size"), "size");
+    }
+}
+
 // Returns how many assertions there are.
 static uint32_t check_asserts(tidy_report *report, const tidy_file *file, const char *code) {
     uint32_t count = 0;
@@ -243,6 +315,7 @@ static void check_c(tidy_report *report, const tidy_file *file) {
     }
     check_lines(report, file);
     check_words(report, file, code);
+    check_sizes(report, file, code);
     check_todo(report, file);
 
     const uint32_t assert_count = check_asserts(report, file, code);

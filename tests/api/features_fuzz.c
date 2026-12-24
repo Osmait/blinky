@@ -649,7 +649,8 @@ static void view_open(world *self) {
         .guides_max = 16,
         .allocator = self->allocator,
         .editor = self->editor};
-    blk_view_settings_usual(&options.settings);
+    options.settings.size = sizeof(options.settings);
+    TEST_CHECK(blk_view_settings_usual(&options.settings) == BLK_OK);
     options.settings.width = 40U + take(self);
     options.settings.height = 10U + (take(self) % 200U);
     options.settings.row_height = 10;

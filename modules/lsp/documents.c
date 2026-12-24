@@ -9,6 +9,7 @@
 #include "lsp/notebooks.h"
 #include "lsp/objects.h"
 #include "lsp/question.h"
+#include "lsp/structs.h"
 #include "lsp/sync.h"
 #include "lsp/write.h"
 
@@ -63,19 +64,22 @@ blk_result blk_lsp_notebook_open(
     blk_lsp *lsp, const blk_lsp_notebook *notebook, uint32_t *notebook_number) {
     BK_ASSERT(lsp != NULL);
     BK_ASSERT(notebook_number != NULL);
-    if (notebook == NULL || notebook->size != sizeof(*notebook)) return BLK_INVALID;
-    if (!bk_lsp_is_text(notebook->address) || !bk_lsp_is_text(notebook->type)) return BLK_INVALID;
-    if (!cells_are_good(notebook->cells, notebook->cells_count)) return BLK_INVALID;
-    return bk_lsp_result(
-        bk_lsp_notebooks_open(&lsp->sync, &lsp->client, notebook, notebook_number));
+    if (notebook == NULL) return BLK_INVALID;
+    blk_lsp_notebook own;
+    if (!bk_app_lsp_notebook_read(&own, notebook)) return BLK_INVALID;
+    if (!bk_lsp_is_text(own.address) || !bk_lsp_is_text(own.type)) return BLK_INVALID;
+    if (!cells_are_good(own.cells, own.cells_count)) return BLK_INVALID;
+    return bk_lsp_result(bk_lsp_notebooks_open(&lsp->sync, &lsp->client, &own, notebook_number));
 }
 
 blk_result blk_lsp_notebook_changed(blk_lsp *lsp, const blk_lsp_cells_change *change) {
     BK_ASSERT(lsp != NULL);
     BK_ASSERT(lsp->sync.notebooks_max > 0);
-    if (change == NULL || change->size != sizeof(*change)) return BLK_INVALID;
-    if (!cells_are_good(change->cells, change->cells_count)) return BLK_INVALID;
-    return bk_lsp_result(bk_lsp_notebooks_changed(&lsp->sync, &lsp->client, change));
+    if (change == NULL) return BLK_INVALID;
+    blk_lsp_cells_change own;
+    if (!bk_app_lsp_cells_change_read(&own, change) || own.reserved != 0) return BLK_INVALID;
+    if (!cells_are_good(own.cells, own.cells_count)) return BLK_INVALID;
+    return bk_lsp_result(bk_lsp_notebooks_changed(&lsp->sync, &lsp->client, &own));
 }
 
 blk_result blk_lsp_notebook_saved(blk_lsp *lsp, uint32_t notebook) {
@@ -98,13 +102,14 @@ uint32_t blk_lsp_document_find(const blk_lsp *lsp, blk_piece address) {
 blk_result blk_lsp_question_ask(blk_lsp *lsp, const blk_lsp_question *question, uint32_t *request) {
     BK_ASSERT(lsp != NULL);
     BK_ASSERT(question != NULL);
-    if (question->size != sizeof(*question)) return BLK_INVALID;
-    if (!bk_lsp_is_text(question->text) || !bk_lsp_is_text(question->json)) return BLK_INVALID;
-    const uint32_t method = question->method;
+    blk_lsp_question own;
+    if (!bk_app_lsp_question_read(&own, question)) return BLK_INVALID;
+    if (!bk_lsp_is_text(own.text) || !bk_lsp_is_text(own.json)) return BLK_INVALID;
+    const uint32_t method = own.method;
     const blk_result may = bk_lsp_may_send(lsp, method);
     if (may != BLK_OK) return may;
     const bool has_document = bk_lsp_question_shape(method) != BK_LSP_SHAPE_FREE;
-    const bk_lsp_document *document = bk_lsp_sync_get(&lsp->sync, question->document);
+    const bk_lsp_document *document = bk_lsp_sync_get(&lsp->sync, own.document);
     if (has_document != (document != NULL)) return BLK_INVALID;
     // With another text that waits to be told, what it answers would be of the one of before.
     if (has_document) {
@@ -118,13 +123,13 @@ blk_result blk_lsp_question_ask(blk_lsp *lsp, const blk_lsp_question *question, 
                                         : bk_lsp_client_tell(client, method);
     if (opened != BK_OK) return bk_lsp_result(opened);
     const bk_result written = bk_lsp_question_write(
-        &client->write, question, document, client->offers.encoding);
+        &client->write, &own, document, client->offers.encoding);
     if (written != BK_OK) {
         bk_lsp_write_cancel(&client->write);
         return bk_lsp_result(written);
     }
     if (!is_request) return bk_lsp_result(bk_lsp_client_told(client));
-    const bk_lsp_request what = {.tag = question->tag,
+    const bk_lsp_request what = {.tag = own.tag,
         .method = method,
         .document = document == NULL ? 0 : document->number,
         .version = document == NULL ? 0 : document->version};

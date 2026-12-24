@@ -182,8 +182,8 @@ static void act_proposals(world *self) {
         blk_completion_follow(self->completion);
         break;
     case 7: {
-        blk_completion_settings settings;
-        blk_completion_settings_usual(&settings);
+        blk_completion_settings settings = {.size = sizeof(settings)};
+        TEST_CHECK(blk_completion_settings_usual(&settings) == BLK_OK);
         settings.flags = (take(self) | (take(self) << 8U)) % 512U;
         settings.quick_plain = take(self) % 4U;
         settings.snippets = take(self) % 4U;
@@ -261,7 +261,8 @@ static void world_open(world *self, app_memory *memory) {
         .allocator = allocator,
         .editor = self->editor,
         .picks = self->picks};
-    blk_completion_settings_usual(&options.settings);
+    options.settings.size = sizeof(options.settings);
+    TEST_CHECK(blk_completion_settings_usual(&options.settings) == BLK_OK);
     TEST_CHECK(blk_completion_create(&options, &self->completion) == BLK_OK);
     const blk_piece letters[] = {{.text = (const uint8_t *)".(", .text_bytes = 2}, {.text = NULL},
         {.text = (const uint8_t *)".", .text_bytes = 1}};

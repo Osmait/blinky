@@ -5,6 +5,7 @@
 
 #include "api/convert.h"
 #include "api/view.h"
+#include "base/app_structs.h"
 #include "base/assert.h"
 #include "base/result.h"
 #include "base/units.h"
@@ -64,22 +65,23 @@ blk_result blk_view_hint_add(blk_view *view, const blk_hint *hint, blk_mark *add
     api_view *self = bk_api_view(view);
     BK_ASSERT(hint != NULL);
     BK_ASSERT(added != NULL);
-    if (hint->size != sizeof(*hint) || hint->marks > BK_MARK_FLAGS) return BLK_INVALID;
-    if (hint->stops > BLK_STOPS_NONE) return BLK_INVALID;
-    if (hint->width > BK_WRAPPING_WIDTH_MAX) return BLK_INVALID;
-    if (!bk_api_text_is_good(hint->text.text, hint->text.text_bytes)) return BLK_INVALID;
-    if (!bk_api_range_is_good(self->projection.document, hint->start, hint->end)) {
+    blk_hint own;
+    if (!bk_app_hint_read(&own, hint) || own.marks > BK_MARK_FLAGS) return BLK_INVALID;
+    if (own.stops > BLK_STOPS_NONE) return BLK_INVALID;
+    if (own.width > BK_WRAPPING_WIDTH_MAX) return BLK_INVALID;
+    if (!bk_api_text_is_good(own.text.text, own.text.text_bytes)) return BLK_INVALID;
+    if (!bk_api_range_is_good(self->projection.document, own.start, own.end)) {
         return BLK_INVALID;
     }
     const bk_hint_options inside = {
-        .mark = {.range = {.start = (uint32_t)hint->start, .end = (uint32_t)hint->end},
-            .flags = hint->marks,
-            .value = hint->look},
-        .is_after = hint->is_after != 0,
-        .stops = (bk_hint_stops)hint->stops,
-        .text = hint->text.text,
-        .text_bytes = (uint32_t)hint->text.text_bytes,
-        .width = hint->width};
+        .mark = {.range = {.start = (uint32_t)own.start, .end = (uint32_t)own.end},
+            .flags = own.marks,
+            .value = own.look},
+        .is_after = own.is_after != 0,
+        .stops = (bk_hint_stops)own.stops,
+        .text = own.text.text,
+        .text_bytes = (uint32_t)own.text.text_bytes,
+        .width = own.width};
     return bk_api_result(bk_projection_hint_add(&self->projection, &inside, added));
 }
 
@@ -98,21 +100,22 @@ blk_result blk_view_zone_add(blk_view *view, const blk_zone *zone, blk_mark *add
     api_view *self = bk_api_view(view);
     BK_ASSERT(zone != NULL);
     BK_ASSERT(added != NULL);
-    if (zone->size != sizeof(*zone) || zone->flags > ZONE_FLAGS_ALL) return BLK_INVALID;
+    blk_zone own;
+    if (!bk_app_zone_read(&own, zone) || own.flags > ZONE_FLAGS_ALL) return BLK_INVALID;
     BK_ASSERT(self->editor->document == self->projection.document);
-    const bool is_first = (zone->flags & BLK_ZONE_IS_FIRST) != 0;
-    const uint64_t place = is_first ? 0 : zone->place;
+    const bool is_first = (own.flags & BLK_ZONE_IS_FIRST) != 0;
+    const uint64_t place = is_first ? 0 : own.place;
     if (!bk_api_range_is_good(self->projection.document, place, place)) return BLK_INVALID;
-    const bool is_left = (zone->flags & BLK_ZONE_AT_LEFT) != 0;
+    const bool is_left = (own.flags & BLK_ZONE_AT_LEFT) != 0;
     const bk_zone_options inside = {.place = (uint32_t)place,
-        .value = zone->look,
-        .height = zone->height,
-        .min_width = zone->min_width,
-        .ordinal = zone->ordinal,
+        .value = own.look,
+        .height = own.height,
+        .min_width = own.min_width,
+        .ordinal = own.ordinal,
         .affinity = is_left ? BK_AFFINITY_LEFT : BK_AFFINITY_NONE,
-        .is_in_rows = (zone->flags & BLK_ZONE_IN_ROWS) != 0,
+        .is_in_rows = (own.flags & BLK_ZONE_IN_ROWS) != 0,
         .is_first = is_first,
-        .is_in_hidden = (zone->flags & BLK_ZONE_IN_HIDDEN) != 0};
+        .is_in_hidden = (own.flags & BLK_ZONE_IN_HIDDEN) != 0};
     return bk_api_result(bk_vertical_zone_add(&self->projection, &inside, added));
 }
 

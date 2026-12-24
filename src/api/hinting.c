@@ -6,6 +6,7 @@
 #include "api/convert.h"
 #include "api/objects.h"
 #include "api/view.h"
+#include "base/app_structs.h"
 #include "base/assert.h"
 #include "edit/cursor.h"
 #include "edit/editor.h"
@@ -45,7 +46,7 @@ blk_result blk_view_near(
 blk_result blk_editor_hint_place(blk_editor *editor, uint64_t place, blk_hint_place *found) {
     bk_editor *inside = bk_api_editor(editor);
     BK_ASSERT(found != NULL);
-    if (found->size != sizeof(*found)) return BLK_INVALID;
+    if (!bk_app_hint_place_fits(found)) return BLK_INVALID;
     if (inside->is_in_sequence) return BLK_BUSY;
     const bk_reader reader = bk_document_reader(inside->document);
     if (place > bk_reader_end(&reader).of[BK_SUM_BYTES]) return BLK_INVALID;
@@ -53,10 +54,10 @@ blk_result blk_editor_hint_place(blk_editor *editor, uint64_t place, blk_hint_pl
     const bk_spot spot = bk_spot_at(&reader, place);
     const uint64_t start = place - spot.column;
     const bk_hint_home answer = bk_hint_home_at(inside, spot);
-    *found = (blk_hint_place){.size = sizeof(*found),
-        .is_after = answer.is_after ? 1U : 0U,
+    const blk_hint_place own = {.is_after = answer.is_after ? 1U : 0U,
         .start = start + answer.start,
         .end = start + answer.end};
+    bk_app_hint_place_write(found, &own);
     return BLK_OK;
 }
 

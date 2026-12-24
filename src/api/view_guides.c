@@ -4,6 +4,7 @@
 
 #include "api/objects.h"
 #include "api/view.h"
+#include "base/app_structs.h"
 #include "base/assert.h"
 #include "base/units.h"
 #include "edit/editor.h"
@@ -27,7 +28,7 @@ _Static_assert(GUIDES_FLAGS_ALL == (2U * BLK_GUIDES_BY_KIND) - 1U, "all of them"
 
 static bool guides_are_good(const api_view *self, const blk_guides *guides) {
     BK_ASSERT(guides != NULL);
-    if (guides->size != sizeof(*guides) || (guides->flags & ~GUIDES_FLAGS_ALL) != 0) return false;
+    if ((guides->flags & ~GUIDES_FLAGS_ALL) != 0) return false;
     if (guides->guides == NULL && guides->guides_max > 0) return false;
     BK_ASSERT(self->guides_room.levels_max > 0);
     return guides->rows_count > 0 && guides->rows_count <= self->guides_room.levels_max;
@@ -78,10 +79,11 @@ static bk_row_guides_source guides_source(const api_view *self, const blk_guides
 blk_result blk_view_guides(blk_view *view, blk_guides *guides) {
     api_view *self = bk_api_view(view);
     BK_ASSERT(guides != NULL);
-    if (!guides_are_good(self, guides)) return BLK_INVALID;
+    blk_guides own;
+    if (!bk_app_guides_read(&own, guides) || !guides_are_good(self, &own)) return BLK_INVALID;
     if (!bk_api_view_settle(self)) return BLK_NEEDS_WIDTHS;
     bk_projection *projection = &self->projection;
-    bk_row_guides_source source = guides_source(self, guides);
+    bk_row_guides_source source = guides_source(self, &own);
     source.projection = projection;
     // A cursor in a line that is hidden counts where it is seen.
     const bk_view_place cursor = bk_projection_place_of(
@@ -89,13 +91,14 @@ blk_result blk_view_guides(blk_view *view, blk_guides *guides) {
     source.cursor = bk_projection_text_at(projection, cursor).at;
     const bk_reader reader = bk_document_reader(projection->document);
     source.cursor_line = bk_reader_place(&reader, (bk_byte){source.cursor}).of[BK_SUM_BREAKS];
-    source.rows_count = guides->rows_count;
-    bk_row_guides found = {.guides = guides->guides, .max = guides->guides_max};
+    source.rows_count = own.rows_count;
+    bk_row_guides found = {.guides = own.guides, .max = own.guides_max};
     bk_row_guides_find(&source, &self->guides_room, &found);
     if (found.is_rough) return BLK_NEEDS_WIDTHS;
-    guides->guides_count = found.count;
-    guides->has_more = found.has_more ? 1U : 0U;
-    guides->is_guess = found.is_guess ? 1U : 0U;
-    BK_ASSERT(guides->guides_count <= guides->guides_max);
+    own.guides_count = found.count;
+    own.has_more = found.has_more ? 1U : 0U;
+    own.is_guess = found.is_guess ? 1U : 0U;
+    BK_ASSERT(own.guides_count <= own.guides_max);
+    bk_app_guides_write(guides, &own);
     return BLK_OK;
 }

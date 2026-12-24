@@ -6,6 +6,7 @@
 #include "api/convert.h"
 #include "api/objects.h"
 #include "base/app_memory.h"
+#include "base/app_structs.h"
 #include "base/arena.h"
 #include "base/assert.h"
 #include "base/result.h"
@@ -62,7 +63,7 @@ static bool echo_look_is_good(const blk_decoration *look) {
 static bool echoes_options_are_good(const blk_echoes_options *options) {
     BK_ASSERT(options != NULL);
     BK_ASSERT(ECHOES_USUAL <= BK_MARKS_MAX);
-    if (options->size != sizeof(*options) || options->reserved != 0) return false;
+    if (options->reserved != 0) return false;
     if (options->text_bytes_max > ECHO_TEXT_MAX) return false;
     if (options->matches_max > BK_MARKS_MAX) return false;
     for (uint32_t kind = 0; kind < BLK_ECHO_KINDS; kind += 1) {
@@ -88,22 +89,24 @@ static api_echoes *echoes_layout(bk_arena *arena, const bk_echoes_limits *limits
 blk_result blk_echoes_create(const blk_echoes_options *options, blk_echoes **echoes) {
     BK_ASSERT(options != NULL);
     BK_ASSERT(echoes != NULL);
-    if (!echoes_options_are_good(options)) return BLK_INVALID;
+    blk_echoes_options own;
+    if (!bk_app_echoes_options_read(&own, options) || !echoes_options_are_good(&own))
+        return BLK_INVALID;
     const bk_echoes_limits limits = {
-        .text_bytes_max = options->text_bytes_max == 0 ? ECHO_TEXT_USUAL : options->text_bytes_max,
-        .matches_max = options->matches_max == 0 ? ECHOES_USUAL : options->matches_max};
+        .text_bytes_max = own.text_bytes_max == 0 ? ECHO_TEXT_USUAL : own.text_bytes_max,
+        .matches_max = own.matches_max == 0 ? ECHOES_USUAL : own.matches_max};
     bk_arena arena = bk_arena_measure();
     (void)echoes_layout(&arena, &limits);
-    const bk_result taken = bk_app_memory_take(&options->allocator, &arena);
+    const bk_result taken = bk_app_memory_take(&own.allocator, &arena);
     if (taken != BK_OK) return bk_api_result(taken);
     api_echoes *self = echoes_layout(&arena, &limits);
     bk_arena_seal(&arena);
     BK_ASSERT(self != NULL);
     BK_ASSERT((void *)self == (void *)arena.memory);
     for (uint32_t kind = 0; kind < BLK_ECHO_KINDS; kind += 1) {
-        self->looks[kind] = options->looks[kind];
+        self->looks[kind] = own.looks[kind];
     }
-    self->allocator = options->allocator;
+    self->allocator = own.allocator;
     self->size_bytes = arena.size_bytes;
     *echoes = (blk_echoes *)self;
     return BLK_OK;

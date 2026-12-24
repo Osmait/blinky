@@ -14,6 +14,7 @@
 #include "lsp/notebooks.h"
 #include "lsp/objects.h"
 #include "lsp/offers.h"
+#include "lsp/structs.h"
 #include "lsp/sync.h"
 #include "lsp/write.h"
 
@@ -56,26 +57,27 @@ static blk_lsp *lsp_layout(
 blk_result blk_lsp_create(const blk_lsp_options *options, blk_lsp **lsp) {
     BK_ASSERT(options != NULL);
     BK_ASSERT(lsp != NULL);
-    if (options->size != sizeof(*options)) return BLK_INVALID;
-    const bk_lsp_limits limits = {.message_bytes = lsp_or(options->message_bytes_max, 1U << 24U),
-        .values = lsp_or(options->values_max, 1U << 20U),
-        .out_bytes = lsp_or(options->out_bytes_max, 1U << 22U),
-        .requests = lsp_or(options->requests_max, 256),
-        .registrations = lsp_or(options->registrations_max, 256)};
+    blk_lsp_options own;
+    if (!bk_app_lsp_options_read(&own, options)) return BLK_INVALID;
+    const bk_lsp_limits limits = {.message_bytes = lsp_or(own.message_bytes_max, 1U << 24U),
+        .values = lsp_or(own.values_max, 1U << 20U),
+        .out_bytes = lsp_or(own.out_bytes_max, 1U << 22U),
+        .requests = lsp_or(own.requests_max, 256),
+        .registrations = lsp_or(own.registrations_max, 256)};
     if (limits.message_bytes > MESSAGE_BYTES_MAX || limits.message_bytes < 1024) return BLK_INVALID;
     if (limits.out_bytes < OUT_BYTES_MIN || limits.out_bytes > OUT_BYTES_MAX) return BLK_INVALID;
     if (limits.values > VALUES_MAX || limits.requests > REQUESTS_MAX) return BLK_INVALID;
     if (limits.registrations > REQUESTS_MAX) return BLK_INVALID;
     bk_arena arena = bk_arena_measure();
-    const uint32_t documents_max = lsp_or(options->documents_max, 256);
-    const uint32_t notebooks_max = lsp_or(options->notebooks_max, 16);
+    const uint32_t documents_max = lsp_or(own.documents_max, 256);
+    const uint32_t notebooks_max = lsp_or(own.notebooks_max, 16);
     if (documents_max > REQUESTS_MAX || notebooks_max > REQUESTS_MAX) return BLK_INVALID;
     (void)lsp_layout(&arena, &limits, documents_max, notebooks_max);
-    const bk_result taken = bk_app_memory_take(&options->allocator, &arena);
+    const bk_result taken = bk_app_memory_take(&own.allocator, &arena);
     if (taken != BK_OK) return taken == BK_INVALID ? BLK_INVALID : BLK_OUT_OF_MEMORY;
     blk_lsp *self = lsp_layout(&arena, &limits, documents_max, notebooks_max);
     bk_arena_seal(&arena);
-    self->allocator = options->allocator;
+    self->allocator = own.allocator;
     self->size_bytes = arena.size_bytes;
     *lsp = self;
     return BLK_OK;
@@ -108,7 +110,7 @@ blk_result blk_lsp_sent(blk_lsp *lsp, uint32_t bytes) {
 // Which document an event is about, and whether its text is another one since then.
 static void lsp_event_document(const blk_lsp *lsp, blk_lsp_event *event) {
     const bk_json *json = &lsp->client.json;
-    BK_ASSERT(event->size == sizeof(*event));
+    BK_ASSERT(event->kind <= BLK_LSP_LOST);
     if (event->method == BLK_LSP_TEXT_DOCUMENT_PUBLISH_DIAGNOSTICS) {
         const uint32_t uri = bk_json_member(json, event->value, "uri");
         if (!bk_json_is(json, uri, BK_JSON_STRING)) return;
@@ -135,16 +137,18 @@ blk_result blk_lsp_read(blk_lsp *lsp, const uint8_t *bytes, uint64_t bytes_count
     BK_ASSERT(lsp != NULL);
     BK_ASSERT(taken != NULL);
     if (bytes == NULL && bytes_count > 0) return BLK_INVALID;
-    if (event == NULL || event->size != sizeof(*event)) return BLK_INVALID;
+    if (event == NULL || !bk_app_lsp_event_fits(event)) return BLK_INVALID;
     const uint32_t count = bytes_count < UINT32_MAX ? (uint32_t)bytes_count : UINT32_MAX;
     uint32_t part = 0;
-    bk_lsp_client_read(&lsp->client, bytes, count, &part, event);
+    blk_lsp_event own = {.kind = BLK_LSP_MORE};
+    bk_lsp_client_read(&lsp->client, bytes, count, &part, &own);
     *taken = part;
-    lsp_event_document(lsp, event);
+    lsp_event_document(lsp, &own);
+    bk_app_lsp_event_write(event, &own);
     // What the server can do is something else now, so it may want to know the documents.
-    const bool is_other = event->method == BLK_LSP_INITIALIZE ||
-                          event->method == BLK_LSP_CLIENT_REGISTER_CAPABILITY ||
-                          event->method == BLK_LSP_CLIENT_UNREGISTER_CAPABILITY;
+    const bool is_other = own.method == BLK_LSP_INITIALIZE ||
+                          own.method == BLK_LSP_CLIENT_REGISTER_CAPABILITY ||
+                          own.method == BLK_LSP_CLIENT_UNREGISTER_CAPABILITY;
     if (is_other) {
         bk_lsp_notebooks_offered(&lsp->sync, &lsp->client);
         bk_lsp_notebooks_flush(&lsp->sync, &lsp->client);
@@ -160,11 +164,12 @@ void blk_lsp_lose(blk_lsp *lsp) {
 blk_result blk_lsp_start_server(blk_lsp *lsp, const blk_lsp_start *start) {
     BK_ASSERT(lsp != NULL);
     BK_ASSERT(start != NULL);
-    if (start->size != sizeof(*start) || start->reserved != 0) return BLK_INVALID;
-    if (!bk_lsp_is_text(start->name) || !bk_lsp_is_text(start->version)) return BLK_INVALID;
-    if (!bk_lsp_is_text(start->folder) || !bk_lsp_is_text(start->folder_name)) return BLK_INVALID;
-    if (!bk_lsp_is_text(start->options_json) || !bk_lsp_is_text(start->locale)) return BLK_INVALID;
-    return bk_lsp_result(bk_lsp_client_start(&lsp->client, start));
+    blk_lsp_start own;
+    if (!bk_app_lsp_start_read(&own, start) || own.reserved != 0) return BLK_INVALID;
+    if (!bk_lsp_is_text(own.name) || !bk_lsp_is_text(own.version)) return BLK_INVALID;
+    if (!bk_lsp_is_text(own.folder) || !bk_lsp_is_text(own.folder_name)) return BLK_INVALID;
+    if (!bk_lsp_is_text(own.options_json) || !bk_lsp_is_text(own.locale)) return BLK_INVALID;
+    return bk_lsp_result(bk_lsp_client_start(&lsp->client, &own));
 }
 
 blk_result blk_lsp_stop_server(blk_lsp *lsp) {
@@ -232,19 +237,17 @@ blk_result blk_lsp_value_get(const blk_lsp *lsp, uint32_t value, blk_lsp_value *
     BK_ASSERT(lsp != NULL);
     BK_ASSERT(what != NULL);
     const bk_json *json = &lsp->client.json;
-    if (what->size != sizeof(*what) || value >= json->nodes_count) return BLK_INVALID;
+    if (!bk_app_lsp_value_fits(what) || value >= json->nodes_count) return BLK_INVALID;
     const bk_json_node *node = &json->nodes[value];
     const bool is_group = node->kind == BK_JSON_ARRAY || node->kind == BK_JSON_OBJECT;
-    *what = (blk_lsp_value){.size = sizeof(*what),
-        .kind = (uint32_t)node->kind,
-        .first = BLK_LSP_NONE,
-        .next = node->next};
+    blk_lsp_value own = {.kind = (uint32_t)node->kind, .first = BLK_LSP_NONE, .next = node->next};
     if (is_group) {
-        what->count = node->count;
-        if (node->count > 0) what->first = value + 1U;
+        own.count = node->count;
+        if (node->count > 0) own.first = value + 1U;
     } else {
-        what->text = (blk_piece){.text = &json->text[node->start], .text_bytes = node->count};
+        own.text = (blk_piece){.text = &json->text[node->start], .text_bytes = node->count};
     }
+    bk_app_lsp_value_write(what, &own);
     return BLK_OK;
 }
 

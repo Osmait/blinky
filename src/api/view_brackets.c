@@ -4,6 +4,7 @@
 
 #include "api/objects.h"
 #include "api/view.h"
+#include "base/app_structs.h"
 #include "base/assert.h"
 #include "base/sort.h"
 #include "edit/editor.h"
@@ -27,7 +28,6 @@ _Static_assert(BLK_BRACKETS_SHOW_ALWAYS == (uint32_t)BK_BRACKET_SHOW_ALWAYS, "th
 static bool bracket_looks_are_good(const blk_bracket_looks *looks) {
     BK_ASSERT(looks != NULL);
     BK_ASSERT(BK_LANES_MAX > 0);
-    if (looks->size != sizeof(*looks)) return false;
     if (looks->shows > BLK_BRACKETS_SHOW_ALWAYS) return false;
     if (looks->looks_count > UINT32_MAX - looks->look_first) return false;
     const blk_decoration *match = &looks->match;
@@ -37,11 +37,14 @@ static bool bracket_looks_are_good(const blk_bracket_looks *looks) {
 
 blk_result blk_view_brackets_set(blk_view *view, const blk_bracket_looks *looks) {
     api_view *self = bk_api_view(view);
-    static const blk_bracket_looks no_looks = {.shows = BLK_BRACKETS_SHOW_NEVER};
-    if (looks != NULL && !bracket_looks_are_good(looks)) return BLK_INVALID;
-    self->bracket_looks = looks != NULL ? *looks : no_looks;
+    blk_bracket_looks own = {.shows = BLK_BRACKETS_SHOW_NEVER};
+    if (looks != NULL) {
+        if (!bk_app_bracket_looks_read(&own, looks)) return BLK_INVALID;
+        if (!bracket_looks_are_good(&own)) return BLK_INVALID;
+    }
+    self->bracket_looks = own;
     BK_ASSERT(self->bracket_looks.shows <= BLK_BRACKETS_SHOW_ALWAYS);
-    BK_ASSERT(looks == NULL || self->bracket_looks.looks_count == looks->looks_count);
+    BK_ASSERT(looks != NULL || self->bracket_looks.looks_count == 0);
     return BLK_OK;
 }
 

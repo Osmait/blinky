@@ -13,6 +13,7 @@
 #include "treesitter/names.h"
 #include "treesitter/paint.h"
 #include "treesitter/parse.h"
+#include "treesitter/structs.h"
 
 #include <stdalign.h>
 #include <stdatomic.h>
@@ -94,12 +95,15 @@ static blk_result query_answer(bk_ts_query_result result) {
 
 blk_result blk_ts_language_create(const blk_allocator *allocator,
     const blk_ts_language_options *options, blk_ts_language **language, uint32_t *error_byte) {
+    BK_ASSERT(options != NULL);
     BK_ASSERT(language != NULL);
     BK_ASSERT(error_byte != NULL);
     *error_byte = 0;
-    if (allocator == NULL || options->size != sizeof(*options)) return BLK_INVALID;
-    if (!grammar_is_good(options->grammar) || options->value_of == NULL) return BLK_INVALID;
-    if (options->query == NULL || options->query_bytes > QUERY_BYTES_MAX) return BLK_INVALID;
+    if (allocator == NULL) return BLK_INVALID;
+    blk_ts_language_options own;
+    if (!bk_app_ts_language_options_read(&own, options)) return BLK_INVALID;
+    if (!grammar_is_good(own.grammar) || own.value_of == NULL) return BLK_INVALID;
+    if (own.query == NULL || own.query_bytes > QUERY_BYTES_MAX) return BLK_INVALID;
     bk_arena arena = bk_arena_measure();
     (void)language_lay(&arena);
     const blk_result taken = memory_answer(bk_app_memory_take(allocator, &arena));
@@ -111,11 +115,11 @@ blk_result blk_ts_language_create(const blk_allocator *allocator,
     self->size_bytes = arena.size_bytes;
     bk_ts_block_open(&self->colours.block, made.block, QUERY_BLOCK_BYTES, QUERY_STACK_BYTES);
     bk_arena patterns = bk_arena_open(made.patterns, QUERY_PATTERNS_BYTES);
-    const bk_ts_colours_source source = {.grammar = (const TSLanguage *)options->grammar,
-        .query = options->query,
-        .query_bytes = options->query_bytes,
-        .value_of = options->value_of,
-        .context = options->context};
+    const bk_ts_colours_source source = {.grammar = (const TSLanguage *)own.grammar,
+        .query = own.query,
+        .query_bytes = own.query_bytes,
+        .value_of = own.value_of,
+        .context = own.context};
     const bk_ts_query_result result = bk_ts_colours_open(
         &self->colours, &source, &made.shop, &patterns);
     if (result != TS_QUERY_GOOD) {
@@ -198,23 +202,24 @@ blk_result blk_ts_parse_create(const blk_allocator *allocator, const blk_ts_lang
     BK_ASSERT(parse != NULL);
     BK_ASSERT(options != NULL);
     if (allocator == NULL || language == NULL) return BLK_INVALID;
-    if (options->size != sizeof(*options) || options->block_bytes < TS_BLOCK_BYTES_MIN) {
+    blk_ts_parse_options own;
+    if (!bk_app_ts_parse_options_read(&own, options) || own.block_bytes < TS_BLOCK_BYTES_MIN) {
         return BLK_INVALID;
     }
-    if (options->stack_bytes == 0 || options->tokens_max == 0) return BLK_INVALID;
-    if (options->tokens_max > TOKENS_MAX || options->steps_max == 0) return BLK_INVALID;
+    if (own.stack_bytes == 0 || own.tokens_max == 0) return BLK_INVALID;
+    if (own.tokens_max > TOKENS_MAX || own.steps_max == 0) return BLK_INVALID;
     void *block = NULL;
     bk_arena arena = bk_arena_measure();
-    (void)parse_lay(&arena, options, &block);
+    (void)parse_lay(&arena, &own, &block);
     const blk_result taken = memory_answer(bk_app_memory_take(allocator, &arena));
     if (taken != BLK_OK) return taken;
-    blk_ts_parse *self = parse_lay(&arena, options, &block);
+    blk_ts_parse *self = parse_lay(&arena, &own, &block);
     bk_arena_seal(&arena);
     self->language = language;
     self->allocator = *allocator;
     self->size_bytes = arena.size_bytes;
-    bk_ts_block_open(&self->inside.block, block, options->block_bytes, options->stack_bytes);
-    bk_ts_parse_open(&self->inside, language->colours.grammar, options->steps_max);
+    bk_ts_block_open(&self->inside.block, block, own.block_bytes, own.stack_bytes);
+    bk_ts_parse_open(&self->inside, language->colours.grammar, own.steps_max);
     *parse = self;
     return BLK_OK;
 }
@@ -422,9 +427,10 @@ blk_result blk_ts_parse_publish(blk_ts_parse *parse, blk_given *given, uint32_t 
 blk_result blk_ts_parse_info_get(const blk_ts_parse *parse, blk_ts_parse_info *info) {
     BK_ASSERT(parse != NULL);
     BK_ASSERT(info != NULL);
-    if (info->size != sizeof(*info)) return BLK_INVALID;
-    info->block_bytes_used = parse->inside.block.used_bytes;
-    info->block_bytes_peak = parse->inside.block.used_bytes_peak;
-    info->has_tree = parse->inside.tree != NULL ? 1U : 0U;
+    if (!bk_app_ts_parse_info_fits(info)) return BLK_INVALID;
+    const blk_ts_parse_info own = {.block_bytes_used = parse->inside.block.used_bytes,
+        .block_bytes_peak = parse->inside.block.used_bytes_peak,
+        .has_tree = parse->inside.tree != NULL ? 1U : 0U};
+    bk_app_ts_parse_info_write(info, &own);
     return BLK_OK;
 }

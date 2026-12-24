@@ -2,6 +2,7 @@
 #include "blinky.h"
 
 #include "api/convert.h"
+#include "base/app_structs.h"
 #include "base/assert.h"
 #include "base/result.h"
 #include "base/units.h"
@@ -30,19 +31,20 @@ static uint32_t limit_or(uint32_t limit, uint32_t usual) {
 blk_result blk_document_create(const blk_document_options *options, blk_document **document) {
     BK_ASSERT(options != NULL);
     BK_ASSERT(document != NULL);
-    if (options->size != sizeof(*options)) return BLK_INVALID;
-    if ((options->flags & ~BLK_DOCUMENT_REPLACES_INVALID) != 0) return BLK_INVALID;
-    if (options->reserved != 0) return BLK_INVALID;
-    if (options->text == NULL && options->text_bytes > 0) return BLK_INVALID;
+    blk_document_options own;
+    if (!bk_app_document_options_read(&own, options)) return BLK_INVALID;
+    if ((own.flags & ~BLK_DOCUMENT_REPLACES_INVALID) != 0) return BLK_INVALID;
+    if (own.reserved != 0) return BLK_INVALID;
+    if (own.text == NULL && own.text_bytes > 0) return BLK_INVALID;
     const bk_document_options inside = {
-        .allocator = options->allocator,
-        .limits = {.text_bytes_max = options->text_bytes_max,
-            .undo_records_max = limit_or(options->undo_steps_max, UNDO_STEPS_USUAL),
-            .edits_max = limit_or(options->edits_max, EDITS_USUAL),
-            .anchors_max = limit_or(options->anchors_max, ANCHORS_USUAL)},
-        .text = options->text,
-        .text_bytes = options->text_bytes,
-        .replaces_invalid = (options->flags & BLK_DOCUMENT_REPLACES_INVALID) != 0,
+        .allocator = own.allocator,
+        .limits = {.text_bytes_max = own.text_bytes_max,
+            .undo_records_max = limit_or(own.undo_steps_max, UNDO_STEPS_USUAL),
+            .edits_max = limit_or(own.edits_max, EDITS_USUAL),
+            .anchors_max = limit_or(own.anchors_max, ANCHORS_USUAL)},
+        .text = own.text,
+        .text_bytes = own.text_bytes,
+        .replaces_invalid = (own.flags & BLK_DOCUMENT_REPLACES_INVALID) != 0,
     };
     bk_document *created = NULL;
     const bk_result result = bk_document_create(&inside, &created);
@@ -70,10 +72,9 @@ blk_result blk_document_info_get(const blk_document *document, blk_document_info
     BK_ASSERT(document != NULL);
     const bk_document *inside = bk_api_document_const(document);
     BK_ASSERT(info != NULL);
-    if (info->size != sizeof(*info)) return BLK_INVALID;
+    if (!bk_app_document_info_fits(info)) return BLK_INVALID;
     BK_ASSERT(inside->content <= inside->content_count);
-    *info = (blk_document_info){
-        .size = sizeof(*info),
+    const blk_document_info own = {
         .newline = inside->newline_is_pair ? BLK_NEWLINE_CRLF : BLK_NEWLINE_LF,
         .version = inside->version,
         .content = inside->content,
@@ -83,35 +84,35 @@ blk_result blk_document_info_get(const blk_document *document, blk_document_info
         .can_redo = bk_history_has_redo(&inside->history) ? 1U : 0U,
         .reserved_bytes = bk_document_reserved_bytes(inside),
     };
+    bk_app_document_info_write(info, &own);
     return BLK_OK;
 }
 
 // Edits ------------------------------------------------------------------------------------------
 
 static bool answer_is_good(const blk_answer *answer) {
-    _Static_assert(sizeof(blk_answer) == 24, "a hole would go to the app without a value");
-    return answer == NULL || answer->size == sizeof(*answer);
+    return answer == NULL || bk_app_answer_fits(answer);
 }
 
 static blk_result answer_give(bk_result result, const bk_answer *inside, blk_answer *answer) {
     BK_ASSERT(inside != NULL);
     BK_ASSERT(result != BK_OK || inside->missing_bytes == 0);
+    BK_ASSERT(result == BK_OK || !inside->is_almost_full);
     if (answer != NULL) {
-        BK_ASSERT(answer->size == sizeof(*answer));
-        *answer = (blk_answer){
-            .size = sizeof(*answer),
+        const blk_answer own = {
             .undo_forgotten = inside->forgotten_records,
             .missing_bytes = inside->missing_bytes,
             .tag = inside->tag,
             .is_almost_full = inside->is_almost_full ? 1U : 0U,
         };
+        bk_app_answer_write(answer, &own);
     }
     return bk_api_result(result);
 }
 
 static bool edits_are_good(const blk_command *command) {
     BK_ASSERT(command != NULL);
-    BK_ASSERT(command->size == sizeof(*command));
+    BK_ASSERT(command->flags <= (BLK_COMMAND_CONTINUES | BLK_COMMAND_FORGETS));
     if (command->edits == NULL && command->count > 0) return false;
     for (uint32_t index = 0; index < command->count; index += 1) {
         const blk_edit *edit = &command->edits[index];
@@ -125,15 +126,16 @@ blk_result blk_document_edit(
     BK_ASSERT(document != NULL);
     BK_ASSERT(command != NULL);
     bk_document *inside = bk_api_document(document);
-    if (command->size != sizeof(*command) || !answer_is_good(answer)) return BLK_INVALID;
-    if ((command->flags & ~(BLK_COMMAND_CONTINUES | BLK_COMMAND_FORGETS)) != 0) return BLK_INVALID;
-    if (!edits_are_good(command)) return BLK_INVALID;
+    blk_command own;
+    if (!bk_app_command_read(&own, command) || !answer_is_good(answer)) return BLK_INVALID;
+    if ((own.flags & ~(BLK_COMMAND_CONTINUES | BLK_COMMAND_FORGETS)) != 0) return BLK_INVALID;
+    if (!edits_are_good(&own)) return BLK_INVALID;
     const bk_edit_batch batch = {
-        .edits = command->edits,
-        .count = command->count,
-        .tag = command->tag,
-        .continues = (command->flags & BLK_COMMAND_CONTINUES) != 0,
-        .forgets = (command->flags & BLK_COMMAND_FORGETS) != 0,
+        .edits = own.edits,
+        .count = own.count,
+        .tag = own.tag,
+        .continues = (own.flags & BLK_COMMAND_CONTINUES) != 0,
+        .forgets = (own.flags & BLK_COMMAND_FORGETS) != 0,
     };
     bk_answer given = {.missing_bytes = 0};
     const bk_result result = bk_document_edit(inside, &batch, &given);

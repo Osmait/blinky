@@ -155,7 +155,8 @@ static void readers_open(app *self) {
 static void view_open(app *self) {
     blk_view_options options = {
         .size = sizeof(options), .allocator = self->allocator, .editor = self->editor};
-    blk_view_settings_usual(&options.settings);
+    options.settings.size = sizeof(options.settings);
+    TEST_CHECK(blk_view_settings_usual(&options.settings) == BLK_OK);
     options.settings.width = COLUMNS * COLUMN_PIXELS;
     options.settings.height = ROWS * ROW_PIXELS;
     options.settings.row_height = ROW_PIXELS;

@@ -61,7 +61,7 @@ static void loader_layout(loader *self, bk_arena *arena) {
 
 static uint32_t loader_flags(const loader *self) {
     const uint32_t flags = self->data.head.flags;
-    BK_ASSERT(self->data.grammar != NULL);
+    BK_ASSERT(self->data.grammar.numbers != NULL);
     BK_ASSERT(flags < 8);
     return ((flags & BK_LANGUAGE_IGNORES_CASE) != 0 ? BK_PATTERN_IGNORES_CASE : 0U) |
            ((flags & BK_LANGUAGE_UNICODE) != 0 ? BK_PATTERN_UNICODE : 0U);
@@ -397,9 +397,9 @@ static bk_result languages_fill(loader *self, const blk_allocator *allocator,
     BK_ASSERT(measured->count > 0);
     for (uint32_t index = 0; index < measured->count; index += 1) {
         if (!bk_grammar_open(&self->data, grammars[index])) return BK_INVALID;
-        if (self->data.grammar->text_bytes > UINT32_MAX / 4U - room.bytes) return BK_LIMIT_REACHED;
+        if (self->data.grammar.text_bytes > UINT32_MAX / 4U - room.bytes) return BK_LIMIT_REACHED;
         room.count += self->data.head.strings_count;
-        room.bytes += (uint32_t)self->data.grammar->text_bytes +
+        room.bytes += (uint32_t)self->data.grammar.text_bytes +
                       (self->data.head.strings_count * BK_NAME_HEAD_BYTES);
         const bk_pair *pairs = (const bk_pair *)(const void *)self->data.tables[BK_TABLE_PAIRS];
         room.bracket_kinds += bk_bracket_kinds_room(pairs, self->data.head.counts[BK_TABLE_PAIRS]);

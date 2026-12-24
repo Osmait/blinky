@@ -240,8 +240,8 @@ static void act_guides(world *self) {
 }
 
 static blk_view_settings take_settings(world *self) {
-    blk_view_settings settings;
-    blk_view_settings_usual(&settings);
+    blk_view_settings settings = {.size = sizeof(settings)};
+    TEST_CHECK(blk_view_settings_usual(&settings) == BLK_OK);
     settings.width = 20U + take(self);
     settings.height = 10U + (take(self) % 200U);
     settings.row_height = 10;

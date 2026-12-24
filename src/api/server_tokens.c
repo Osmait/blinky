@@ -3,6 +3,7 @@
 #include "blinky.h"
 
 #include "api/convert.h"
+#include "base/app_structs.h"
 #include "base/assert.h"
 #include "language/given_tokens.h"
 #include "language/server_tokens.h"
@@ -26,14 +27,16 @@ blk_result blk_server_tokens_read(const blk_text *text, const blk_server_tokens 
     BK_ASSERT(text != NULL);
     BK_ASSERT(tokens_count != NULL);
     BK_ASSERT(wrong != NULL);
-    if (said->size != sizeof(*said) || said->encoding > BLK_ENCODING_UTF32) return BLK_INVALID;
-    if (said->value_of == NULL) return BLK_INVALID;
-    if (said->count > 0 && (said->numbers == NULL || tokens == NULL)) return BLK_INVALID;
-    const bk_server_tokens inside = {.numbers = said->numbers,
-        .count = said->count,
-        .encoding = (bk_encoding)said->encoding,
-        .value_of = said->value_of,
-        .context = said->context};
+    blk_server_tokens own;
+    if (!bk_app_server_tokens_read(&own, said) || own.encoding > BLK_ENCODING_UTF32)
+        return BLK_INVALID;
+    if (own.value_of == NULL || own.reserved != 0) return BLK_INVALID;
+    if (own.count > 0 && (own.numbers == NULL || tokens == NULL)) return BLK_INVALID;
+    const bk_server_tokens inside = {.numbers = own.numbers,
+        .count = own.count,
+        .encoding = (bk_encoding)own.encoding,
+        .value_of = own.value_of,
+        .context = own.context};
     *tokens_count = bk_server_tokens_read(
         bk_api_reader(text), &inside, (bk_given_token *)tokens, wrong);
     return BLK_OK;
@@ -43,17 +46,19 @@ blk_result blk_server_tokens_change(
     const blk_server_change *change, uint32_t *numbers, uint32_t max, uint32_t *count) {
     BK_ASSERT(change != NULL);
     BK_ASSERT(count != NULL);
-    if (change->size != sizeof(*change)) return BLK_INVALID;
-    if (change->numbers == NULL && change->count > 0) return BLK_INVALID;
-    if (change->edits == NULL && change->edits_count > 0) return BLK_INVALID;
+    blk_server_change own;
+    if (!bk_app_server_change_read(&own, change) || own.reserved != 0) return BLK_INVALID;
+    if (own.numbers == NULL && own.count > 0) return BLK_INVALID;
+    if (own.edits == NULL && own.edits_count > 0) return BLK_INVALID;
     if (numbers == NULL && max > 0) return BLK_INVALID;
-    for (uint32_t index = 0; index < change->edits_count; index += 1) {
-        const blk_server_edit *edit = &change->edits[index];
+    for (uint32_t index = 0; index < own.edits_count; index += 1) {
+        const blk_server_edit *edit = &own.edits[index];
         if (edit->numbers == NULL && edit->count > 0) return BLK_INVALID;
+        if (edit->reserved != 0) return BLK_INVALID;
     }
-    const bk_server_change inside = {.numbers = change->numbers,
-        .count = change->count,
-        .edits = (const bk_server_edit *)change->edits,
-        .edits_count = change->edits_count};
+    const bk_server_change inside = {.numbers = own.numbers,
+        .count = own.count,
+        .edits = (const bk_server_edit *)own.edits,
+        .edits_count = own.edits_count};
     return bk_api_result(bk_server_tokens_change(&inside, numbers, max, count));
 }

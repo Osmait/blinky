@@ -3,6 +3,7 @@
 
 #include "api/convert.h"
 #include "base/app_memory.h"
+#include "base/app_structs.h"
 #include "base/arena.h"
 #include "base/assert.h"
 #include "base/result.h"
@@ -153,7 +154,7 @@ blk_result blk_lexer_start(blk_lexer *lexer, uint32_t language, uint32_t *state)
 static blk_result colours_check(const bk_lexer *lexer, const blk_line_colours *colours) {
     const uint64_t size = colours->text_bytes;
     BK_ASSERT(lexer->lines != NULL);
-    BK_ASSERT(colours->size == sizeof(*colours));
+    BK_ASSERT(colours != NULL);
     if (colours->state >= lexer->lines_table.count_top) return BLK_INVALID;
     if (colours->text == NULL && size > 0) return BLK_INVALID;
     if (colours->tokens == NULL || colours->tokens_max == 0) return BLK_INVALID;
@@ -163,27 +164,28 @@ static blk_result colours_check(const bk_lexer *lexer, const blk_line_colours *c
 }
 
 blk_result blk_lexer_line(blk_lexer *lexer, blk_line_colours *colours) {
-    _Static_assert(sizeof(blk_line_colours) == 32U + (2U * sizeof(void *)), "without holes");
     bk_lexer *inside = api_lexer_inside(lexer);
     BK_ASSERT(colours != NULL);
-    if (colours->size != sizeof(*colours)) return BLK_INVALID;
-    const blk_result checked = colours_check(inside, colours);
+    blk_line_colours own;
+    if (!bk_app_line_colours_read(&own, colours)) return BLK_INVALID;
+    const blk_result checked = colours_check(inside, &own);
     if (checked != BLK_OK) return checked;
-    const uint64_t size = colours->text_bytes;
+    const uint64_t size = own.text_bytes;
     const bk_line_text line = {
-        .text = colours->text,
+        .text = own.text,
         .size_bytes = size > BK_LINE_BYTES_MAX ? BK_LINE_BYTES_MAX + 1U : (uint32_t)size,
         .has_newline = true,
     };
-    const uint32_t language = inside->stacks[inside->lines[colours->state].stack].language;
-    bk_line_colours made = {.tokens = colours->tokens, .tokens_max = colours->tokens_max};
-    bk_lexer_colour(inside, language, colours->state, &line, &made);
+    const uint32_t language = inside->stacks[inside->lines[own.state].stack].language;
+    bk_line_colours made = {.tokens = own.tokens, .tokens_max = own.tokens_max};
+    bk_lexer_colour(inside, language, own.state, &line, &made);
     if (made.outcome == BK_LINE_FULL) return BLK_LIMIT_REACHED;
     BK_ASSERT(made.state < inside->lines_table.count_top);
-    colours->state = made.state;
-    colours->tokens_count = made.tokens_count;
-    colours->outcome = (uint32_t)made.outcome;
-    colours->is_cut = made.is_cut ? 1U : 0U;
+    own.state = made.state;
+    own.tokens_count = made.tokens_count;
+    own.outcome = (uint32_t)made.outcome;
+    own.is_cut = made.is_cut ? 1U : 0U;
+    bk_app_line_colours_write(colours, &own);
     return BLK_OK;
 }
 

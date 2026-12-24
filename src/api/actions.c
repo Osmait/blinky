@@ -4,6 +4,7 @@
 #include "blinky.h"
 
 #include "api/objects.h"
+#include "base/app_structs.h"
 #include "base/assert.h"
 #include "edit/cursor.h"
 #include "edit/editor.h"
@@ -72,7 +73,7 @@ blk_result blk_references_next(const blk_reference *references, uint32_t count, 
 
 static bool filter_is_good(const blk_actions_filter *filter) {
     BK_ASSERT(filter != NULL);
-    if (filter->size != sizeof(*filter) || filter->reserved != 0) return false;
+    if (filter->reserved != 0) return false;
     if ((filter->flags & ~(BLK_ACTIONS_OF_SOURCE | BLK_ACTIONS_PREFERRED)) != 0) return false;
     if (!kind_is_good(filter->include)) return false;
     if (filter->excludes == NULL && filter->excludes_count > 0) return false;
@@ -87,12 +88,13 @@ blk_result blk_actions_choose(
     blk_action *actions, uint32_t count, const blk_actions_filter *filter, blk_actions_info *info) {
     BK_ASSERT(info != NULL);
     if ((actions == NULL && count > 0) || count == BK_INDEX_NONE) return BLK_INVALID;
-    if (!filter_is_good(filter)) return BLK_INVALID;
+    blk_actions_filter own;
+    if (!bk_app_actions_filter_read(&own, filter) || !filter_is_good(&own)) return BLK_INVALID;
     for (uint32_t index = 0; index < count; index += 1) {
         if (!kind_is_good(actions[index].kind)) return BLK_INVALID;
         if (actions[index].flags > BLK_ACTION_FLAGS) return BLK_INVALID;
     }
-    bk_actions_choose(actions, count, filter, info);
+    bk_actions_choose(actions, count, &own, info);
     BK_ASSERT(info->count <= count);
     BK_ASSERT(info->good <= info->count);
     return BLK_OK;
@@ -102,8 +104,10 @@ blk_result blk_actions_may_give(
     const blk_actions_filter *filter, const blk_piece *kind, uint32_t *may) {
     BK_ASSERT(kind != NULL);
     BK_ASSERT(may != NULL);
-    if (!filter_is_good(filter) || !kind_is_good(*kind)) return BLK_INVALID;
-    *may = bk_actions_may_give(filter, *kind) ? 1U : 0U;
+    blk_actions_filter own;
+    if (!bk_app_actions_filter_read(&own, filter) || !filter_is_good(&own)) return BLK_INVALID;
+    if (!kind_is_good(*kind)) return BLK_INVALID;
+    *may = bk_actions_may_give(&own, *kind) ? 1U : 0U;
     return BLK_OK;
 }
 

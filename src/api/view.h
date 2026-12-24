@@ -84,7 +84,7 @@ typedef struct api_frame_parts {
 bk_frame_source bk_api_frame_source(api_view *self, api_frame_parts *parts);
 
 /// A frame as the app sees it.
-void bk_api_frame_fill(api_view *self, const bk_frame *made, blk_frame *frame);
+blk_frame bk_api_frame_of(const api_view *self, const bk_frame *made);
 
 api_view *bk_api_view(blk_view *view);
 const api_view *bk_api_view_const(const blk_view *view);

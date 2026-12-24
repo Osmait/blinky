@@ -49,8 +49,8 @@ typedef struct bk_grammar_head {
 } bk_grammar_head;
 
 typedef struct bk_grammar_data {
-    const blk_grammar *grammar;
-    uint32_t *starts; // Where each text is. There is room for `BK_GRAMMAR_STRINGS_MAX`.
+    blk_grammar grammar; // As this library knows it.
+    uint32_t *starts;    // Where each text is. There is room for `BK_GRAMMAR_STRINGS_MAX`.
     uint32_t *sizes;
     bk_grammar_head head;
     const uint32_t *tables[BK_GRAMMAR_TABLES];

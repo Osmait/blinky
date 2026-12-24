@@ -308,8 +308,8 @@ static void act_lines(world *self) {
 }
 
 static blk_view_settings take_settings(world *self) {
-    blk_view_settings settings;
-    blk_view_settings_usual(&settings);
+    blk_view_settings settings = {.size = sizeof(settings)};
+    TEST_CHECK(blk_view_settings_usual(&settings) == BLK_OK);
     settings.flags = ((take(self) << 8U) | take(self)) % 1024U;
     settings.width = take(self) * 2U;
     settings.height = take(self) % 200U;

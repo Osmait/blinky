@@ -6,6 +6,7 @@
 #include "api/convert.h"
 #include "api/objects.h"
 #include "base/app_memory.h"
+#include "base/app_structs.h"
 #include "base/arena.h"
 #include "base/assert.h"
 #include "base/result.h"
@@ -168,7 +169,7 @@ bk_result bk_api_folds_view_set(blk_folds *folds, blk_view *view) {
 
 static bool folds_options_are_good(const blk_folds_options *options) {
     BK_ASSERT(options != NULL);
-    if (options->size != sizeof(*options) || options->reserved != 0) return false;
+    if (options->reserved != 0) return false;
     if (options->editor == NULL || (options->flags & ~FOLDS_FLAGS_ALL) != 0) return false;
     if (options->limit > FOLDS_LIMIT_MAX || options->limit_max > FOLDS_LIMIT_MAX) return false;
     const uint32_t limit = options->limit > 0 ? options->limit : BK_FOLDS_LIMIT;
@@ -230,29 +231,31 @@ static bk_result folds_attach_all(api_folds *self, const blk_folds_options *opti
 blk_result blk_folds_create(const blk_folds_options *options, blk_folds **folds) {
     BK_ASSERT(options != NULL);
     BK_ASSERT(folds != NULL);
-    if (!folds_options_are_good(options)) return BLK_INVALID;
-    if (bk_api_editor_indents(options->editor) == NULL) return BLK_INVALID;
-    if (bk_api_editor_folds(options->editor) != NULL) return BLK_BUSY;
-    const folds_limits limits = folds_limits_of(options);
+    blk_folds_options own;
+    if (!bk_app_folds_options_read(&own, options) || !folds_options_are_good(&own))
+        return BLK_INVALID;
+    if (bk_api_editor_indents(own.editor) == NULL) return BLK_INVALID;
+    if (bk_api_editor_folds(own.editor) != NULL) return BLK_BUSY;
+    const folds_limits limits = folds_limits_of(&own);
     if (limits.folds.limit_max > BK_FOLDS_MAX - limits.folds.kept_max) return BLK_INVALID;
     bk_arena arena = bk_arena_measure();
     (void)folds_layout(&arena, &limits);
-    const bk_result taken = bk_app_memory_take(&options->allocator, &arena);
+    const bk_result taken = bk_app_memory_take(&own.allocator, &arena);
     if (taken != BK_OK) return bk_api_result(taken);
     api_folds *self = folds_layout(&arena, &limits);
     bk_arena_seal(&arena);
     BK_ASSERT((void *)self == (void *)arena.memory);
-    self->allocator = options->allocator;
+    self->allocator = own.allocator;
     self->memory_bytes = arena.size_bytes;
-    self->owner = options->editor;
-    self->editor = bk_api_editor(options->editor);
-    const bk_result result = folds_attach_all(self, options);
+    self->owner = own.editor;
+    self->editor = bk_api_editor(own.editor);
+    const bk_result result = folds_attach_all(self, &own);
     if (result != BK_OK) {
-        bk_app_memory_release(&options->allocator, self, arena.size_bytes);
+        bk_app_memory_release(&own.allocator, self, arena.size_bytes);
         return bk_api_result(result);
     }
     *folds = (blk_folds *)self;
-    bk_api_editor_folds_set(options->editor, *folds);
+    bk_api_editor_folds_set(own.editor, *folds);
     return BLK_OK;
 }
 
@@ -334,7 +337,7 @@ static bool folds_line_is_good(const api_folds *self, uint32_t line) {
 
 static bool folds_command_is_good(const api_folds *self, const blk_folds_command *command) {
     BK_ASSERT(command != NULL);
-    if (command->size != sizeof(*command) || command->kind > FOLDS_DO_LAST) return false;
+    if (command->kind > FOLDS_DO_LAST) return false;
     if (command->lines == NULL) return command->lines_count == 0;
     for (uint32_t index = 1; index < command->lines_count; index += 1) {
         if (command->lines[index - 1U] > command->lines[index]) return false;
@@ -427,9 +430,11 @@ static bool folds_command(
 blk_result blk_folds_do(blk_folds *folds, const blk_folds_command *command) {
     api_folds *self = folds_of(folds);
     BK_ASSERT(command != NULL);
-    if (!folds_command_is_good(self, command)) return BLK_INVALID;
+    blk_folds_command own;
+    if (!bk_app_folds_command_read(&own, command)) return BLK_INVALID;
+    if (!folds_command_is_good(self, &own)) return BLK_INVALID;
     if (!folds_are_ready(self)) return BLK_BUSY;
-    const uint32_t kind = command->kind;
+    const uint32_t kind = own.kind;
     blk_result result = BLK_OK;
     if (kind >= BLK_FOLDS_DO_GO_PARENT) {
         result = folds_go(self, kind);
@@ -441,11 +446,11 @@ blk_result blk_folds_do(blk_folds *folds, const blk_folds_command *command) {
         bk_folds_remove_made(&self->folds, self->selected, count);
         if (self->folds.version == version) result = BLK_NOTHING_TO_DO;
     } else {
-        bk_fold_lines lines = {.of = command->lines, .count = command->lines_count};
+        bk_fold_lines lines = {.of = own.lines, .count = own.lines_count};
         if (lines.count == 0) {
             lines = (bk_fold_lines){.of = self->lines, .count = folds_selections(self)};
         }
-        const bool has_changed = folds_command(&self->folds, kind, command->levels, &lines);
+        const bool has_changed = folds_command(&self->folds, kind, own.levels, &lines);
         if (!has_changed) result = BLK_NOTHING_TO_DO;
     }
     folds_show(self, true);
@@ -457,13 +462,15 @@ blk_result blk_folds_do(blk_folds *folds, const blk_folds_command *command) {
 blk_result blk_folds_press_do(blk_folds *folds, const blk_folds_press *press) {
     api_folds *self = folds_of(folds);
     BK_ASSERT(press != NULL);
-    if (press->size != sizeof(*press) || press->where > BLK_FOLDS_PRESS_AFTER) return BLK_INVALID;
-    if (!folds_line_is_good(self, press->line)) return BLK_INVALID;
+    blk_folds_press own;
+    if (!bk_app_folds_press_read(&own, press) || own.where > BLK_FOLDS_PRESS_AFTER)
+        return BLK_INVALID;
+    if (!folds_line_is_good(self, own.line)) return BLK_INVALID;
     if (!folds_are_ready(self)) return BLK_BUSY;
-    const bk_fold_press inside = {.line = press->line,
-        .where = (bk_fold_click)press->where,
-        .is_around = press->is_around != 0,
-        .is_recursive = press->is_recursive != 0};
+    const bk_fold_press inside = {.line = own.line,
+        .where = (bk_fold_click)own.where,
+        .is_around = own.is_around != 0,
+        .is_recursive = own.is_recursive != 0};
     const bool has_changed = bk_folds_press(&self->folds, &inside);
     folds_show(self, true);
     BK_ASSERT(self->folds.document != NULL);
@@ -487,16 +494,16 @@ blk_result blk_folds_reveal(blk_folds *folds) {
 blk_result blk_folds_info_get(const blk_folds *folds, blk_folds_info *info) {
     const api_folds *self = folds_of_const(folds);
     BK_ASSERT(info != NULL);
-    if (info->size != sizeof(*info)) return BLK_INVALID;
-    *info = (blk_folds_info){.size = sizeof(*info),
-        .count = self->folds.shown.count,
+    if (!bk_app_folds_info_fits(info)) return BLK_INVALID;
+    const blk_folds_info own = {.count = self->folds.shown.count,
         .found = self->folds.found_count,
         .left_out = self->folds.left_out,
         .hidden_left_out = self->folding.left_out,
         .is_stale = bk_folds_is_ready(&self->folds) ? 0U : 1U,
         .has_folded_imports = self->folds.has_folded_imports ? 1U : 0U,
         .version = self->folds.version};
-    BK_ASSERT(info->count <= self->folds.shown.count_max);
+    bk_app_folds_info_write(info, &own);
+    BK_ASSERT(own.count <= self->folds.shown.count_max);
     return BLK_OK;
 }
 

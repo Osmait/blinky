@@ -1,8 +1,14 @@
 // Blinky: the core of a code editor, to put inside of an app. This is all that an app sees of it.
 //
 // - A function that can fail answers `blk_result`: zero is success, and errors are negative.
-// - A struct with `size` is filled by the app with its `sizeof`, so that it can grow. Every other
-//   field may be zero, unless it says something else.
+// - A struct with `size` is filled by the app with its `sizeof`, also when it is for an answer, so
+//   that it can grow at its end. Every other field may be zero, unless it says something else. An
+//   app that was built with an older version keeps working: what its struct does not have counts as
+//   zero, and nothing is read nor written after its end. One that is newer than the library is
+//   `BLK_INVALID`.
+// - A struct without `size` never grows: the ones that go in a list, as `blk_edit`, and the small
+//   ones, as `blk_range`.
+// - A field `reserved` that the app gives is zero, or it is `BLK_INVALID`.
 // - Where a number says yes or no, zero is no, and any other one is yes.
 // - Places are bytes of the text, from zero, and always between two letters. Lines are from zero.
 // - Inside there is only `\n`. How each line ends is said once, and it is used when saving.
@@ -1448,8 +1454,9 @@ typedef struct blk_view blk_view;
 // something.
 #define BLK_VIEW_IS_FOR_LONG_LINES 512U
 
-// `blk_view_settings_usual` gives the ones of Monaco. The app gives the size of the screen, and the
-// ones of a row and of the letters, which cannot be zero.
+// `blk_view_settings_usual` gives the ones of Monaco, and the app fills `size` first, as with any
+// answer. The app gives the size of the screen, and the ones of a row and of the letters, which
+// cannot be zero.
 typedef struct blk_view_settings {
     uint32_t size;       // sizeof(blk_view_settings)
     uint32_t flags;      // BLK_VIEW_...
@@ -1483,7 +1490,7 @@ typedef struct blk_view_settings {
     blk_piece break_after;
 } blk_view_settings;
 
-void blk_view_settings_usual(blk_view_settings *settings);
+blk_result blk_view_settings_usual(blk_view_settings *settings);
 
 // Each limit is reserved when the view is made. Zero is the usual one.
 typedef struct blk_view_options {
@@ -2416,8 +2423,8 @@ typedef struct blk_completion_settings {
     uint32_t reserved;
 } blk_completion_settings;
 
-// The ones of Monaco.
-void blk_completion_settings_usual(blk_completion_settings *settings);
+// The ones of Monaco. The app fills `size` first, as with any answer.
+blk_result blk_completion_settings_usual(blk_completion_settings *settings);
 
 typedef struct blk_completion_options {
     uint32_t size;             // sizeof(blk_completion_options)

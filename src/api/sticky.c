@@ -7,6 +7,7 @@
 #include "api/objects.h"
 #include "api/view.h"
 #include "base/app_memory.h"
+#include "base/app_structs.h"
 #include "base/arena.h"
 #include "base/assert.h"
 #include "base/result.h"
@@ -82,13 +83,14 @@ static api_sticky *sticky_layout(bk_arena *arena, const bk_frame_limits *limits)
 blk_result blk_sticky_create(const blk_sticky_options *options, blk_sticky **sticky) {
     BK_ASSERT(options != NULL);
     BK_ASSERT(sticky != NULL);
-    if (options->size != sizeof(*options) || options->view == NULL) return BLK_INVALID;
-    if (options->lines_max > BLK_STICKY_MAX) return BLK_INVALID;
-    api_view *view = bk_api_view(options->view);
+    blk_sticky_options own;
+    if (!bk_app_sticky_options_read(&own, options) || own.view == NULL) return BLK_INVALID;
+    if (own.lines_max > BLK_STICKY_MAX) return BLK_INVALID;
+    api_view *view = bk_api_view(own.view);
     const bk_frame_limits limits = sticky_limits(view);
     bk_arena arena = bk_arena_measure();
     (void)sticky_layout(&arena, &limits);
-    const bk_result taken = bk_app_memory_take(&options->allocator, &arena);
+    const bk_result taken = bk_app_memory_take(&own.allocator, &arena);
     if (taken != BK_OK) return bk_api_result(taken);
     api_sticky *self = sticky_layout(&arena, &limits);
     bk_arena_seal(&arena);
@@ -96,13 +98,13 @@ blk_result blk_sticky_create(const blk_sticky_options *options, blk_sticky **sti
     const bk_result result = bk_frames_attach(
         &self->frames, view->editor->document, &view->frames.options);
     if (result != BK_OK) {
-        bk_app_memory_release(&options->allocator, self, arena.size_bytes);
+        bk_app_memory_release(&own.allocator, self, arena.size_bytes);
         return bk_api_result(result);
     }
-    self->allocator = options->allocator;
+    self->allocator = own.allocator;
     self->size_bytes = arena.size_bytes;
-    self->view = options->view;
-    self->lines_max = options->lines_max > 0 ? options->lines_max : STICKY_USUAL;
+    self->view = own.view;
+    self->lines_max = own.lines_max > 0 ? own.lines_max : STICKY_USUAL;
     self->forgets = view->forgets;
     *sticky = (blk_sticky *)self;
     return BLK_OK;
@@ -172,7 +174,7 @@ blk_result blk_sticky_frame(blk_sticky *sticky, blk_frame *frame, uint32_t *end_
     api_sticky *self = sticky_of(sticky);
     api_view *view = bk_api_view(self->view);
     BK_ASSERT(frame != NULL);
-    if (frame->size != sizeof(*frame)) return BLK_INVALID;
+    if (!bk_app_frame_fits(frame)) return BLK_INVALID;
     if (!bk_api_view_settle(view)) return BLK_NEEDS_WIDTHS;
     sticky_settings_take(self, view);
     static const bk_frame nothing = {.rows_count = 0};
@@ -185,8 +187,9 @@ blk_result blk_sticky_frame(blk_sticky *sticky, blk_frame *frame, uint32_t *end_
         return BLK_NEEDS_WIDTHS;
     }
     if (count == 0) {
-        bk_api_frame_fill(view, &nothing, frame);
-        frame->scroll_top = bk_scroll_window_get(&view->scroll).top;
+        blk_frame own = bk_api_frame_of(view, &nothing);
+        own.scroll_top = bk_scroll_window_get(&view->scroll).top;
+        bk_app_frame_write(frame, &own);
         return BLK_OK;
     }
     api_frame_parts parts;
@@ -199,8 +202,9 @@ blk_result blk_sticky_frame(blk_sticky *sticky, blk_frame *frame, uint32_t *end_
         return BLK_NEEDS_WIDTHS;
     }
     BK_ASSERT(made->rows_count == count);
-    bk_api_frame_fill(view, made, frame);
-    if (bk_api_view_pairs_are_old(view)) frame->is_late = 1;
+    blk_frame own = bk_api_frame_of(view, made);
+    if (bk_api_view_pairs_are_old(view)) own.is_late = 1;
+    bk_app_frame_write(frame, &own);
     for (uint32_t index = 0; end_lines != NULL && index < count; index += 1) {
         end_lines[index] = self->lines[index].end_line;
     }

@@ -3,6 +3,7 @@
 #include "blinky.h"
 
 #include "api/convert.h"
+#include "base/app_structs.h"
 #include "base/assert.h"
 #include "base/memory.h"
 #include "base/tree_nodes.h"
@@ -43,7 +44,7 @@ _Static_assert(offsetof(bk_tints, at) == 0, "the first one");
 _Static_assert(offsetof(bk_lookalikes, at) == 0, "the first one");
 
 static bool scan_options_are_good(const blk_lookalike_options *options) {
-    if (options == NULL || options->size != sizeof(*options)) return false;
+    BK_ASSERT(options != NULL);
     if (options->kinds > LOOKALIKES_ALL) return false;
     if ((options->languages & ~bk_lookalike_languages()) != 0) return false;
     if (options->allowed_count > BLK_LOOKALIKE_ALLOWED_MAX) return false;
@@ -54,6 +55,13 @@ static bool scan_options_are_good(const blk_lookalike_options *options) {
     BK_ASSERT(options->allowed_count <= BK_LOOKALIKE_ALLOWED_MAX);
     BK_ASSERT(options->kinds <= LOOKALIKES_ALL);
     return true;
+}
+
+// NULL, a version that is not known and what is wrong are the same.
+static bool scan_options_read(blk_lookalike_options *own, const blk_lookalike_options *options) {
+    BK_ASSERT(own != NULL);
+    if (options == NULL) return false;
+    return bk_app_lookalike_options_read(own, options) && scan_options_are_good(own);
 }
 
 static bk_lookalike_options scan_options(const blk_lookalike_options *options) {
@@ -68,7 +76,7 @@ static bk_lookalike_options scan_options(const blk_lookalike_options *options) {
 }
 
 static void scan_keep(blk_scan *scan, const scan_place *place) {
-    BK_ASSERT(scan->size == sizeof(*scan));
+    BK_ASSERT(scan->what <= BLK_SCAN_LOOKALIKES);
     BK_ASSERT(sizeof(*place) <= sizeof(scan->inside));
     bk_memory_copy(scan->inside, place, sizeof(*place));
 }
@@ -77,15 +85,16 @@ blk_result blk_scan_open(const blk_text *text, uint32_t what, uint64_t line, blk
     BK_ASSERT(text != NULL);
     BK_ASSERT(scan != NULL);
     const bk_reader *reader = bk_api_reader(text);
-    if (scan->size != sizeof(*scan) || what > BLK_SCAN_LOOKALIKES) return BLK_INVALID;
+    if (!bk_app_scan_fits(scan) || what > BLK_SCAN_LOOKALIKES) return BLK_INVALID;
     if (line > bk_reader_end(reader).of[BK_SUM_BREAKS]) return BLK_INVALID;
     const bk_line start = {(uint32_t)line};
     scan_place place = {.addresses = {.at = 0}};
     if (what == BLK_SCAN_ADDRESSES) place.addresses = bk_addresses_open(reader, start);
     if (what == BLK_SCAN_TINTS) place.tints = bk_tints_open(reader, start);
     if (what == BLK_SCAN_LOOKALIKES) place.lookalikes = bk_lookalikes_open(reader, start);
-    *scan = (blk_scan){.size = sizeof(*scan), .what = what};
-    scan_keep(scan, &place);
+    blk_scan own = {.what = what};
+    scan_keep(&own, &place);
+    bk_app_scan_write(scan, &own);
     return BLK_OK;
 }
 
@@ -160,25 +169,29 @@ blk_result blk_scan_next(const blk_text *text, blk_scan *scan, const blk_lookali
     BK_ASSERT(bytes != NULL);
     BK_ASSERT(found != NULL);
     const bk_reader *reader = bk_api_reader(text);
-    if (scan->size != sizeof(*scan) || scan->what > BLK_SCAN_LOOKALIKES) return BLK_INVALID;
-    if (scan->what == BLK_SCAN_LOOKALIKES && !scan_options_are_good(options)) return BLK_INVALID;
+    blk_scan own;
+    if (!bk_app_scan_read(&own, scan) || own.what > BLK_SCAN_LOOKALIKES) return BLK_INVALID;
+    blk_lookalike_options asked = {.kinds = 0};
+    const bool is_asked = own.what == BLK_SCAN_LOOKALIKES;
+    if (is_asked && !scan_options_read(&asked, options)) return BLK_INVALID;
     if (!scan_end_is_good(reader, to)) return BLK_INVALID;
     scan_place place;
-    bk_memory_copy(&place, scan->inside, sizeof(place));
+    bk_memory_copy(&place, own.inside, sizeof(place));
     if (place.at > to || !bk_reader_is_place(reader, place.at)) return BLK_INVALID;
     const uint32_t end = (uint32_t)to;
     const uint32_t most = *bytes > UINT32_MAX ? UINT32_MAX : (uint32_t)*bytes;
     uint32_t left = most;
     uint32_t state = 0;
-    if (scan->what == BLK_SCAN_ADDRESSES) {
+    if (own.what == BLK_SCAN_ADDRESSES) {
         state = scan_address(reader, &place.addresses, end, &left, found);
-    } else if (scan->what == BLK_SCAN_TINTS) {
+    } else if (own.what == BLK_SCAN_TINTS) {
         state = scan_tint(reader, &place.tints, end, &left, found);
     } else {
-        state = scan_lookalike(reader, options, &place.lookalikes, end, &left, found);
+        state = scan_lookalike(reader, &asked, &place.lookalikes, end, &left, found);
     }
     *bytes -= most - left;
-    scan_keep(scan, &place);
+    scan_keep(&own, &place);
+    bk_app_scan_write(scan, &own);
     return scan_answer(state);
 }
 
@@ -186,7 +199,8 @@ blk_result blk_tint_write(
     const blk_tint *tint, uint32_t form, uint8_t text[BLK_TINT_TEXT_MAX], uint32_t *text_bytes) {
     BK_ASSERT(tint != NULL);
     BK_ASSERT(text_bytes != NULL);
-    if (form > BLK_TINT_HEX || tint->alpha > BK_TINT_ALPHA_MAX) return BLK_INVALID;
+    if (form > BLK_TINT_HEX || tint->reserved != 0) return BLK_INVALID;
+    if (tint->alpha > BK_TINT_ALPHA_MAX) return BLK_INVALID;
     const bk_tint inside = {
         .red = tint->red, .green = tint->green, .blue = tint->blue, .alpha = (uint16_t)tint->alpha};
     *text_bytes = bk_tint_write(&inside, (bk_tint_form)form, (char *)text);
@@ -211,8 +225,9 @@ const char *blk_lookalike_language_name(uint32_t language) {
 
 uint32_t blk_lookalike_usual_in(const blk_lookalike_options *options, uint32_t letter) {
     BK_ASSERT(options != NULL);
-    if (!scan_options_are_good(options) || letter > 0x10FFFFU) return 0;
-    const bk_lookalike_options inside = scan_options(options);
+    blk_lookalike_options own;
+    if (!scan_options_read(&own, options) || letter > 0x10FFFFU) return 0;
+    const bk_lookalike_options inside = scan_options(&own);
     const uint32_t usual = bk_lookalike_usual_in(&inside, letter);
     BK_ASSERT((usual & ~bk_lookalike_languages()) == 0);
     return usual;
