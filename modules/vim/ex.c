@@ -4,6 +4,7 @@
 #include "base/assert.h"
 
 #include "blinky_vim.h"
+#include "vim/edits.h"
 #include "vim/events.h"
 #include "vim/ex_parts.h"
 #include "vim/insert.h"
@@ -212,8 +213,8 @@ static bk_vim_text ex_argument(
     return bk_vim_build_text(&build);
 }
 
-/// A command of the app. If it waits for the answer, so does what comes after a `|`.
-static bool ex_ask(bk_vim_window *window, const bk_vim_ex_command *command, bk_vim_text *rest) {
+/// A command of the app.
+static bool ex_ask(bk_vim_window *window, const bk_vim_ex_command *command) {
     const bk_vim_ex_range *range = &command->range;
     const bool waits = (command->modes & BLK_VIM_COMMAND_WAITS) != 0;
     BK_ASSERT(command->id == BK_VIM_EX_APP);
@@ -226,18 +227,7 @@ static bool ex_ask(bk_vim_window *window, const bk_vim_ex_command *command, bk_v
         .end = bk_vim_line_next(window, range->last),
         .line_first = range->first,
         .line_last = range->last};
-    if (!bk_vim_request(window, &event, command->name, command->argument, waits)) return false;
-    if (waits && rest->size > 0) {
-        const uint32_t enter = BK_VIM_KEY_ENTER;
-        const uint32_t colon = ':';
-        if (!bk_vim_stuff(window->vim, &enter, 1, false) ||
-            !bk_vim_stuff_text(window->vim, *rest) ||
-            !bk_vim_stuff(window->vim, &colon, 1, false)) {
-            return false;
-        }
-        *rest = (bk_vim_text){0};
-    }
-    return true;
+    return bk_vim_request(window, &event, command->name, command->argument, waits);
 }
 
 /// Before a command that changes the text or moves, the mode is Normal. An app may ask for one in
@@ -248,6 +238,7 @@ static void ex_to_normal(bk_vim_window *window) {
     if (window->mode == BK_VIM_COMMAND_LINE) bk_vim_line_cancel(window);
     if (window->mode == BK_VIM_INSERT || window->mode == BK_VIM_REPLACE) {
         (void)bk_vim_insert_close(window);
+        if (window->change_depth > 0) bk_vim_change_again(window); // The insert was another step.
     }
     if (bk_vim_is_visual(window->mode)) bk_vim_visual_close(window);
     bk_vim_pending_clear(window);
@@ -314,24 +305,55 @@ static bool ex_run_one(bk_vim_window *window, bk_vim_text line, bk_vim_text *res
     const uint32_t end = ex_argument_end(&reader, &command);
     command.argument = ex_argument(window, &command, bk_vim_text_part(line, reader.at, end));
     *rest = bk_vim_text_part(line, end + 1U, line.size + 1U);
-    if (command.id == BK_VIM_EX_APP) return ex_ask(window, &command, rest);
+    if (command.id == BK_VIM_EX_APP) return ex_ask(window, &command);
     return ex_do(window, &command);
+}
+
+/// Without the blanks and the `:` before it. Empty if it is only a comment.
+static bk_vim_text ex_trim(bk_vim_text line) {
+    uint32_t at = 0;
+    BK_ASSERT(line.bytes != NULL || line.size == 0);
+    while (at < line.size && (bk_vim_is_blank_at(line, at) || line.bytes[at] == ':')) at += 1;
+    if (at < line.size && line.bytes[at] == '"') at = line.size;
+    BK_ASSERT(at <= line.size);
+    return bk_vim_text_part(line, at, line.size);
+}
+
+bool bk_vim_ex_open(bk_vim_window *window, bk_vim_text line) {
+    struct blk_vim *vim = window->vim;
+    // Its commands may change the line that they are in.
+    bk_vim_frame frame = {
+        .kind = BK_VIM_FRAME_LINE, .command = bk_vim_text_keep(&vim->scratch, line)};
+    BK_ASSERT(window->buffer != NULL);
+    BK_ASSERT(window->cursor <= bk_vim_size(window));
+    if (!bk_vim_frame_push(window, &frame)) return false;
+    // All of it is one step of undo.
+    bk_vim_change_begin(window);
+    vim->frames[vim->frames_count - 1U].change_depth = window->change_depth;
+    return true;
 }
 
 bool bk_vim_ex_run(bk_vim_window *window, bk_vim_text line) {
     BK_ASSERT(window->buffer != NULL);
     BK_ASSERT(window->cursor <= bk_vim_size(window));
-    // Its commands may change the line that they are in.
-    bk_vim_text left = bk_vim_text_keep(&window->vim->scratch, line);
-    while (true) {
-        while (left.size > 0 && (bk_vim_is_blank_at(left, 0) || left.bytes[0] == ':')) {
-            left = bk_vim_text_part(left, 1, left.size);
-        }
-        if (left.size == 0 || left.bytes[0] == '"') return !window->vim->scratch.is_full;
-        bk_vim_text rest = {0};
-        if (!ex_run_one(window, left, &rest)) return false;
-        left = rest;
-    }
+    if (bk_vim_text_find(line, 0, '|') < line.size) return bk_vim_ex_open(window, line);
+    const bk_vim_text own = ex_trim(bk_vim_text_keep(&window->vim->scratch, line));
+    bk_vim_text rest = {0};
+    if (own.size == 0) return !window->vim->scratch.is_full;
+    return ex_run_one(window, own, &rest);
+}
+
+bk_vim_progress bk_vim_ex_next(bk_vim_window *window, bk_vim_frame *frame) {
+    const bk_vim_text line = ex_trim(frame->command);
+    bk_vim_text rest = {0};
+    BK_ASSERT(frame->kind == BK_VIM_FRAME_LINE);
+    BK_ASSERT(window->change_depth > 0);
+    if (line.size == 0) return BK_VIM_STEP_ENDS;
+    // Undo goes to where the first command that changes something starts.
+    if (!window->change_has_edits) window->change_cursor = window->cursor;
+    const bool is_done = ex_run_one(window, line, &rest);
+    frame->command = rest;
+    return is_done ? BK_VIM_STEP_AGAIN : BK_VIM_STEP_FAILS;
 }
 
 bool bk_vim_ex_type(bk_vim_window *window, bk_vim_text line) {

@@ -82,7 +82,8 @@ blk_result blk_vim_state_get(blk_vim *vim, uint32_t window_number, blk_vim_state
         .question = answers_piece(answers_question(window)),
         .keys = answers_piece(bk_vim_kept_text(&window->shown)),
         .message = answers_piece(bk_vim_kept_text(&window->message)),
-        .message_level = window->message_level};
+        .message_level = window->message_level,
+        .missing_bytes = window->missing_bytes};
     if (has_line) own.line = answers_piece(bk_vim_kept_text(&window->line.text));
     BK_ASSERT(own.mode <= BLK_VIM_COMMAND_LINE);
     bk_app_vim_state_write(state, &own);
@@ -110,7 +111,8 @@ blk_result blk_vim_event_next(blk_vim *vim, blk_vim_event *event) {
         .line_first = next->line_first,
         .line_last = next->line_last,
         .name = {.text = events->bytes + next->name_first, .text_bytes = next->name_bytes},
-        .text = {.text = events->bytes + next->text_first, .text_bytes = next->text_bytes}};
+        .text = {.text = events->bytes + next->text_first, .text_bytes = next->text_bytes},
+        .missing_bytes = next->missing_bytes};
     // Its texts stay where they are until the next call that changes something.
     events->count -= 1;
     bk_memory_move(

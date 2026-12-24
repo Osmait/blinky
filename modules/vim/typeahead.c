@@ -46,6 +46,10 @@ bool bk_vim_type_last(struct blk_vim *vim, const uint32_t *keys, uint32_t count,
         typed->key = keys[index];
     }
     typeahead->count += count;
+    // They are for after the commands that go on now.
+    for (uint32_t index = 0; index < vim->frames_count; index += 1) {
+        vim->frames[index].keys_below += count;
+    }
     BK_ASSERT(typeahead->count <= typeahead->max);
     return true;
 }

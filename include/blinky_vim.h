@@ -143,6 +143,9 @@ blk_result blk_vim_escape(blk_vim *vim, uint32_t window_number, uint64_t time_ms
 #define BLK_VIM_STATE_MATCHES 4U     // The matches of the search are shown: `'hlsearch'`.
 #define BLK_VIM_STATE_ONE_COMMAND 8U // One command of Normal mode, after CTRL-O.
 #define BLK_VIM_STATE_FINDING 16U    // The last key was a jump of `f`, to `find_letter`.
+// The document was above 75% after the last edit. Who reserves now has no request in the middle of
+// a key.
+#define BLK_VIM_STATE_ALMOST_FULL 32U
 
 #define BLK_VIM_SAYS 0U
 #define BLK_VIM_WARNS 1U
@@ -165,6 +168,9 @@ typedef struct blk_vim_state {
     blk_piece message;
     uint32_t message_level; // BLK_VIM_SAYS and the others.
     uint32_t reserved;
+    // What the document lacked in the last call with this window, for `blk_document_reserve`. Zero
+    // if nothing, or if a command was refused for another limit, which its message says.
+    uint64_t missing_bytes;
 } blk_vim_state;
 
 // Its texts are good until the next call that is not only to look.
@@ -199,6 +205,12 @@ uint32_t blk_vim_matches(blk_vim *vim, uint32_t window_number, uint64_t start, u
 #define BLK_VIM_REQUEST_CLIPBOARD_WRITE 2U
 #define BLK_VIM_REQUEST_ACTION 3U  // `name` is of an action.
 #define BLK_VIM_REQUEST_COMMAND 4U // `name` is of a line of `:`, and `text` what comes after.
+// The document has no room for a command, an undo or a redo. It waits, and nothing of it is done
+// yet. The app calls `blk_document_reserve` with `missing_bytes`, or more, and answers: the same
+// command goes on, with its count and its register, also inside of a macro or of `:g`. There may be
+// another request after it. With `is_failed`, the app has no more: a letter that is typed and an
+// undo are done anyway, and forget the oldest undo or the redo, and any other command is refused.
+#define BLK_VIM_REQUEST_ROOM 5U
 
 #define BLK_VIM_EVENT_WAITS 1U // Nothing goes on until `blk_vim_answer`.
 #define BLK_VIM_EVENT_BANG 2U
@@ -228,6 +240,7 @@ typedef struct blk_vim_event {
     uint64_t line_last;
     blk_piece name;
     blk_piece text;
+    uint64_t missing_bytes; // Of BLK_VIM_REQUEST_ROOM.
 } blk_vim_event;
 
 // Takes the next one. BLK_NOTHING_TO_DO if there is none. Its texts are good until the next call
@@ -237,7 +250,7 @@ blk_result blk_vim_event_next(blk_vim *vim, blk_vim_event *event);
 
 typedef struct blk_vim_reply {
     uint32_t size;      // sizeof(blk_vim_reply)
-    uint32_t is_failed; // 1 ends the command that waits.
+    uint32_t is_failed; // 1 ends the command that waits. BLK_VIM_REQUEST_ROOM says what else.
     uint32_t text_kind; // BLK_VIM_CHARS and the others.
     uint32_t reserved;
     blk_piece text;    // Of the clipboard.

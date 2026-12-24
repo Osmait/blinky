@@ -7,6 +7,7 @@ elseif(NOT CMAKE_SYSTEM_NAME STREQUAL "Generic")
     target_link_libraries(${name} PRIVATE blinky_vim)
   endfunction()
   blinky_vim_test(vim_module_test tests/vim/module_test.c tests/vim/vim_world.c tests/text/app.c)
+  blinky_vim_test(vim_room_test tests/vim/vim_room_test.c tests/vim/vim_world.c tests/text/app.c)
 
   # What Neovim did, in parts that run at the same time.
   # `build/check/vim_corpus_replay FILE KNOWN 0 1 GROUP KEYS` says all that is not the same.
@@ -30,6 +31,25 @@ elseif(NOT CMAKE_SYSTEM_NAME STREQUAL "Generic")
     "${PROJECT_SOURCE_DIR}/tests/vim/known_codemirror.txt" 0 1)
   set_tests_properties(vim_corpus_codemirror PROPERTIES TIMEOUT 240
     ENVIRONMENT "${sanitizer_environment}")
+
+  # The same with a build of the module that waits for room before every command.
+  add_library(blinky_vim_waiting STATIC EXCLUDE_FROM_ALL ${vim_sources})
+  target_include_directories(blinky_vim_waiting PRIVATE src modules)
+  target_compile_definitions(blinky_vim_waiting PRIVATE
+    blk_document_edit_room=waiting_edit_room blk_document_undo_room=waiting_undo_room)
+  target_link_libraries(blinky_vim_waiting PUBLIC blinky PRIVATE blinky_warnings)
+  blinky_program(vim_waiting_replay tests/vim/corpus_replay.c tests/vim/vim_world.c
+    tests/vim/waiting.c tests/text/app.c tests/test.c)
+  target_include_directories(vim_waiting_replay PRIVATE modules)
+  target_link_libraries(vim_waiting_replay PRIVATE blinky_vim_waiting)
+  foreach(part RANGE 1 ${parts})
+    math(EXPR part_index "${part} - 1")
+    add_test(NAME vim_waiting_${part} COMMAND vim_waiting_replay
+      "${parity_folder}/recorded/vim.tsv" "${PROJECT_SOURCE_DIR}/tests/vim/known.txt" ${part_index}
+      ${parts})
+    set_tests_properties(vim_waiting_${part} PROPERTIES TIMEOUT 240
+      ENVIRONMENT "${sanitizer_environment}")
+  endforeach()
 
   # With the sanitizers the library has names of theirs.
   if(NOT BLK_SANITIZERS)

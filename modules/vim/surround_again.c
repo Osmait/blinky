@@ -14,6 +14,7 @@
 #include "vim/put.h"
 #include "vim/regions.h"
 #include "vim/registers.h"
+#include "vim/room.h"
 #include "vim/scratch.h"
 #include "vim/structs.h"
 #include "vim/surround.h"
@@ -414,6 +415,15 @@ bool bk_vim_surround_again(
     if (letter >= 0x80U) return true;
     const uint32_t own = letter == 'a' ? (uint32_t)'>' : letter == 'r' ? (uint32_t)']' : letter;
     const bk_vim_register_text before = again_register(window);
+    bk_vim_region area = {0};
+    uint64_t bytes = 0;
+    const uint32_t cursor = window->cursor;
+    if (bk_vim_object_find(window, own, true, count, &area)) {
+        bytes = bk_vim_line_end(window, area.end.row) - bk_vim_line_start(window, area.start.row);
+    }
+    window->cursor = cursor;
+    // It is several commands, and writes the registers before the first one.
+    if (!bk_vim_room_ask(window, 16, 4U * (bytes + 256U))) return false;
     bk_vim_change_begin(window);
     const bool is_done = again_do(window, own, pair, count);
     bk_vim_change_end(window);

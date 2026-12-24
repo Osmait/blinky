@@ -13,6 +13,7 @@
 #include "vim/notation.h"
 #include "vim/put.h"
 #include "vim/registers.h"
+#include "vim/room.h"
 #include "vim/scratch.h"
 #include "vim/structs.h"
 #include "vim/typeahead.h"
@@ -104,6 +105,8 @@ bool bk_vim_insert_put(bk_vim_window *window, bk_vim_text text) {
     if (text.size == 0) return true;
     if (window->mode == BK_VIM_REPLACE) {
         uint32_t at = 0;
+        // Letters of a register: each one takes the place of another.
+        if (!bk_vim_room_ask(window, text.size < 256U ? text.size : 256U, text.size)) return false;
         while (at < text.size) {
             const uint32_t size = bk_utf8_letter_bytes(text.bytes + at, text.size - at);
             if (!insert_type_over(window, bk_vim_text_part(text, at, at + size))) return false;

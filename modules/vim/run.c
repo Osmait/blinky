@@ -4,6 +4,7 @@
 #include "base/assert.h"
 
 #include "blinky.h"
+#include "blinky_vim.h"
 #include "vim/edits.h"
 #include "vim/events.h"
 #include "vim/ex.h"
@@ -14,6 +15,7 @@
 #include "vim/mappings.h"
 #include "vim/normal.h"
 #include "vim/pending.h"
+#include "vim/room.h"
 #include "vim/scratch.h"
 #include "vim/screen.h"
 #include "vim/structs.h"
@@ -39,6 +41,8 @@ void bk_vim_run_start(bk_vim_window *window, uint64_t time_ms) {
     vim->scratch.used = run_scratch_kept(vim);
     vim->scratch.is_full = false;
     vim->keys_done = 0;
+    // While it is asked for, it is still what lacks.
+    if (vim->blocked.request != BLK_VIM_REQUEST_ROOM) window->missing_bytes = 0;
     bk_vim_events_clean(&vim->events);
     bk_vim_follow(window, (bk_vim_told){0});
     BK_ASSERT(window->version == bk_vim_version(window));
@@ -50,6 +54,7 @@ blk_result bk_vim_run_end(bk_vim_window *window) {
     BK_ASSERT(window->buffer != NULL);
     vim->scratch.is_full = false;
     vim->scratch.used = run_scratch_kept(vim);
+    if (was_full) bk_vim_room_explain(window);
     bk_vim_show(window);
     // Vim does it after a command and again when it paints, and the second time may still move it.
     if (window->mode != BK_VIM_COMMAND_LINE) bk_vim_screen_follow(window);
@@ -206,18 +211,28 @@ static void run_finish(bk_vim_window *window) {
     BK_ASSERT(window->change_depth == depth);
 }
 
-/// Whether a `:g` waits for the answer to a question, which comes from the keys that are typed.
+/// Whether a `:g`, or what is left of a line, waits for the answer to a question, which comes from
+/// the keys that are typed.
 static bool run_asks(const struct blk_vim *vim, const bk_vim_window *window) {
     BK_ASSERT(vim->frames_count > 0);
     BK_ASSERT(window->buffer != NULL);
-    if (vim->frames[vim->frames_count - 1U].kind != BK_VIM_FRAME_GLOBAL) return false;
+    const bk_vim_frame_kind kind = vim->frames[vim->frames_count - 1U].kind;
+    if (kind != BK_VIM_FRAME_GLOBAL && kind != BK_VIM_FRAME_LINE) return false;
     return window->mode == BK_VIM_COMMAND_LINE && window->line.is_confirm;
+}
+
+/// The document has no room, and all is as it was before the unit.
+static void run_waits(struct blk_vim *vim) {
+    BK_ASSERT(vim->blocked.number != 0 || vim->scratch.is_full);
+    vim->scratch.used = run_scratch_kept(vim);
+    BK_ASSERT(vim->scratch.used <= vim->scratch.size);
 }
 
 /// Takes the next key and does it.
 static void run_key(bk_vim_window *window) {
     struct blk_vim *vim = window->vim;
     const bk_vim_typed typed = bk_vim_type_take(vim);
+    bk_vim_room_open(window, &typed);
     // An answer to a `:g` is one of the keys that come after it.
     for (uint32_t index = 0; index < vim->frames_count; index += 1) {
         uint32_t *below = &vim->frames[index].keys_below;
@@ -227,7 +242,12 @@ static void run_key(bk_vim_window *window) {
     const bool is_recorded = typed.is_typed && vim->recording != 0;
     if (is_recorded) bk_vim_record_key(&vim->recorded, typed.key);
     window->is_unhandled = false;
-    if (!run_dispatch(window, typed)) {
+    const bool is_done = run_dispatch(window, typed);
+    if (bk_vim_room_close(window)) {
+        run_waits(vim);
+        return;
+    }
+    if (!is_done) {
         bk_vim_run_abort(window);
         run_finish(window);
     }
@@ -252,7 +272,16 @@ static void run_stop(struct blk_vim *vim, bk_vim_window *window) {
     BK_ASSERT(vim->typeahead.count == 0);
 }
 
-/// Goes on with `:g` or `:normal` if its keys are done. False if there are keys to do.
+/// A command of a `:g` failed, so it ends too.
+static void run_drop_global(struct blk_vim *vim) {
+    BK_ASSERT(vim->frames_count < BK_VIM_FRAMES_MAX);
+    if (vim->frames_count == 0) return;
+    if (vim->frames[vim->frames_count - 1U].kind == BK_VIM_FRAME_GLOBAL) vim->frames_count -= 1;
+    BK_ASSERT(vim->frames_count < BK_VIM_FRAMES_MAX);
+}
+
+/// Goes on with the last frame, as a line or a `:g`, if its keys are done. False if there are keys
+/// to do.
 static bool run_frame(struct blk_vim *vim) {
     if (vim->frames_count == 0) return false;
     bk_vim_frame *frame = &vim->frames[vim->frames_count - 1U];
@@ -261,19 +290,28 @@ static bool run_frame(struct blk_vim *vim) {
     bk_vim_window *window = &vim->windows[frame->window - 1U];
     if (run_asks(vim, window)) return false;
     vim->scratch.used = frame->scratch_used;
+    bk_vim_room_open(window, NULL);
     const bk_vim_progress step = bk_vim_ex_step(vim, frame);
     // One that ended put no other over it.
-    if (step != BK_VIM_STEP_AGAIN) vim->frames_count -= 1;
+    if (step != BK_VIM_STEP_AGAIN && vim->frames_count > 0) vim->frames_count -= 1;
+    const bk_vim_frame_kind kind = frame->kind;
+    if (step == BK_VIM_STEP_FAILS && kind == BK_VIM_FRAME_LINE) run_drop_global(vim);
     const bk_vim_held *held = &window->held;
     bool is_done = step != BK_VIM_STEP_FAILS;
     if (step == BK_VIM_STEP_ENDS && held->is_held && vim->frames_count <= held->frames) {
         is_done = bk_vim_line_held(window);
+    }
+    if (bk_vim_room_close(window)) {
+        run_waits(vim);
+        return true;
     }
     if (!is_done) {
         window->is_failed = true;
         bk_vim_run_abort(window);
     }
     run_finish(window);
+    if (window->insert.one_command == 2) bk_vim_insert_after_command(window);
+    if (step == BK_VIM_STEP_ENDS && kind == BK_VIM_FRAME_REPEAT) bk_vim_screen_follow(window);
     BK_ASSERT(vim->frames_count <= BK_VIM_FRAMES_MAX);
     return true;
 }

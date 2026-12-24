@@ -310,7 +310,10 @@ blk_result blk_vim_window_open(blk_vim *vim, blk_document *document, blk_editor 
 blk_result blk_vim_window_close(blk_vim *vim, uint32_t window_number) {
     bk_vim_window *window = bk_vim_call_window(vim, window_number);
     if (window == NULL) return BLK_INVALID;
-    if (vim->blocked.window == window->id) vim->blocked = (bk_vim_blocked){0};
+    if (vim->blocked.window == window->id) {
+        vim->blocked = (bk_vim_blocked){0};
+        vim->room.is_last_next = false;
+    }
     if (vim->keys_window == window->id) {
         bk_vim_type_clear(vim);
         vim->frames_count = 0;

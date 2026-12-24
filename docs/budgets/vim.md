@@ -27,12 +27,12 @@ usual ones are in parentheses.
 | Room of one key | `work_bytes_max` (16 MiB) | The lines, the edits and the texts of one command. It is empty again after each key. A command that does not fit changes nothing, and the call answers `BLK_LIMIT_REACHED` |
 | Registers | `text_bytes_max` (4 MiB), all together | The oldest of `"2` to `"9` go first. If that is not enough, the yank or the delete is refused, and the text stays |
 | Keys that wait | `keys_max` (65,536) × 8 bytes | What mappings, macros, `:normal` and `.` still have to type. A mapping that does not fit ends as one that calls itself: `E223` |
-| Commands inside of others | 32 × 112 bytes | `:g` and `:normal`. One more is refused with `E192` |
+| Commands inside of others | 2 × 32 × 112 bytes | `:g`, `:normal`, a line with bars, a text that the app writes at once, and an insert with a count. One more is refused with `E192`. The second half is of the one that may have to start again |
 | Mappings | `mappings_max` (512) × 24 bytes, and `mapping_keys_max` (16,384) × 4 | `:map` ends with an error |
 | Histories | `history_bytes_max` (64 KiB) for each of two | The oldest lines go |
 | What `.` repeats, and a macro that is recorded | 3 × `repeat_keys_max` (16,384) × 4 bytes | A change that is longer is done, and `.` repeats nothing after it. A macro ends there. Both ring |
-| Events | `events_max` (256) × 72 bytes, and `event_bytes_max` (64 KiB) for their texts | The oldest that is not a request goes. A request without room is refused with its command |
-| The state of a window | `windows_max` (16) × 2.2 KiB, and 12 KiB of the lines of `:`, its message and its question | `blk_vim_window_open` answers `BLK_LIMIT_REACHED` |
+| Events | `events_max` (256) × 80 bytes, and `event_bytes_max` (64 KiB) for their texts | The oldest that is not a request goes. A request without room is refused with its command |
+| The state of a window | `windows_max` (16) × 2.6 KiB, and 12 KiB of the lines of `:`, its message and its question | `blk_vim_window_open` answers `BLK_LIMIT_REACHED` |
 | Its jumps | 100 × 12 bytes, as in Vim | The oldest goes |
 | The insert of a window | 5 × `insert_bytes_max` (64 KiB): what is typed, and what Replace took away | As what `.` repeats |
 | A buffer | `windows_max` × 8.8 KiB | It has always one, for there is a place for each window |
@@ -55,9 +55,18 @@ In a document, a buffer takes one anchor for each mark that is set, up to 40, an
 - **A command is one step of undo.** The first edit of a command opens a step, and each other one has
   `BLK_COMMAND_CONTINUES`. The tag of the step says which place of the ring of undo cursors has where the cursor was, so
   it is right also after another window or the app changed the text.
-- **No recursion.** Mappings, macros and `.` put their keys before the ones that wait. `:normal` and `:g` push a frame, with
+- **No recursion.** Mappings, macros and `.` put their keys before the ones that wait. `:normal`, `:g` and a line with `|` push a frame, with
   how many keys waited below them; when only those are left, the frame goes on with its next line, or ends. The loop that
   takes keys is one, in `run.c`. It takes at most 1,000,000 for each one that a person types: then `E169`.
+- **A document without room.** `room.c`. A *unit* is one key, one step of a frame, or one text of the app. Before it starts,
+  the state of its window and the frames are copied, 6.2 KiB. Before its first edit, `blk_document_edit_room` says if the
+  edit fits, with some more after it: a command that makes many says how many. If it does not, nothing has changed: the copy
+  comes back, the key too, and `BLK_VIM_REQUEST_ROOM` waits. After the answer the unit starts again. So one way serves for an
+  operator, `.`, a macro and `:g`, which wait in the middle, between two units. If the app has no more, the unit runs a last
+  time: what is typed forgets the oldest undo, an undo forgets the redo, and the others are refused. After the first edit of
+  a unit there is no way back, so the ones after it forget the oldest undo if they have to.
+- **What more room does not help.** More edits than `undo_steps_max` of the document, and a command that does not fit in the
+  room of one key or in `edits_max`, are refused at once, with another message and `missing_bytes` at zero.
 - **The changes of others.** Before each key, a window compares the version of the document with the one that it saw. The
   cursor, the marks and the places of an insert are moved with the list of changes, or with anchors.
 - **Patterns.** `patterns.c` translates the magic of Vim to JavaScript, and `blk_pattern` of the core runs it. There is no
@@ -68,6 +77,7 @@ In a document, a buffer takes one anchor for each mark that is set, up to 40, an
 | Part | Of the public API |
 | --- | --- |
 | `lines.c` | `blk_text_line`, `blk_text_chunk`, `blk_text_read`, `blk_text_place`, `blk_text_end`, `blk_letter_columns` (unstable, added for it) |
+| `room.c` | `blk_document_edit_room`, `blk_document_undo_room` (unstable, added for it) |
 | `edits.c` | `blk_document_edit`, `blk_document_undo_tag`, `blk_anchor_*` |
 | `undo.c` | `blk_document_undo`, `blk_document_redo`, `blk_document_changes_from` |
 | `follow.c` | `blk_document_changes`, `blk_editor_selections`, `blk_editor_select` |
@@ -82,7 +92,7 @@ Of `src/base/`: letters, graphemes and their classes, case, sorting and the aren
 | --- | --- |
 | `module.c`, `calls.c`, `answers.c`, `events.c` | What the app calls, the memory, the events and the requests |
 | `run.c`, `typeahead.c`, `mappings.c`, `pending.c`, `notation.c` | The loop that takes keys, and the command that is half written |
-| `lines.c`, `letters.c`, `edits.c`, `scratch.c`, `kept.c`, `registers.c` | The text, the only door to change it, and the rooms |
+| `lines.c`, `letters.c`, `edits.c`, `room.c`, `scratch.c`, `kept.c`, `registers.c` | The text, the only door to change it, and the rooms |
 | `walk.c`, `motions.c`, `targets*.c`, `jumps.c`, `brackets.c`, `objects.c`, `object_*.c` | Where motions and text objects go |
 | `normal.c`, `prefixed.c`, `operators.c`, `regions.c`, `blocks.c`, `shift.c`, `numbers.c`, `put.c`, `undo.c`, `repeat.c` | Normal mode |
 | `insert*.c`, `visual.c`, `follow.c` | The other modes, and what the app changed by itself |
@@ -97,3 +107,7 @@ Of `src/base/`: letters, graphemes and their classes, case, sorting and the aren
 mode, the registers and the first line of the screen, and then the 572 of `parity/recorded/vim-codemirror.tsv`. A case that
 differs on purpose is in `tests/vim/known.txt`, which is empty, or in `tests/vim/known_codemirror.txt`, and its reason in
 `docs/DIVERGENCES.md`. `tests/vim/module_test.c` has what is not Vim: limits, requests, and what the app does.
+
+`tests/vim/vim_room_test.c` types commands in a document with little room, whose app reserves when it is asked, and in one
+that had the room from the start: the text, the cursor, the registers, the message and each step of undo are the same.
+`vim_waiting_replay` types the 22,376 cases again with a build of the module where every command waits for room once.

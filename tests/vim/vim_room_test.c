@@ -1,0 +1,314 @@
+// A document without room for a command: the app reserves, and all ends as if it had the room from
+// the start.
+#define BLK_UNSTABLE
+#include "blinky.h"
+#include "blinky_vim.h"
+
+#include "test.h"
+#include "vim_world.h"
+
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
+
+#define LINES 1500U
+#define LITTLE_BYTES (1U << 16U)
+#define KEYS_MAX 6U
+#define NOW_BYTES ((1U << 21U) + 1U)
+
+static char lines_text[LITTLE_BYTES];
+static uint32_t lines_bytes;
+
+/// Lines of some 40 bytes, so that little is left of the document.
+static blk_piece lines_make(void) {
+    lines_bytes = 0;
+    for (uint32_t line = 0; line < LINES; line += 1) {
+        const int added = snprintf(lines_text + lines_bytes, sizeof(lines_text) - lines_bytes,
+            "%s one two, a%u b(c %u) one\n", line % 3U == 0 ? "x" : "y", line, line * 7U);
+        TEST_CHECK(added > 0);
+        lines_bytes += (uint32_t)added;
+    }
+    return (blk_piece){.text = (const uint8_t *)lines_text, .text_bytes = lines_bytes};
+}
+
+/// The bytes that a document of these lines has free, or almost.
+static vim_world_size lines_room(uint32_t free_bytes) {
+    return (vim_world_size){.document_bytes = lines_bytes + free_bytes};
+}
+
+static void same_text(vim_world *world, vim_world *other) {
+    static char text[NOW_BYTES];
+    static char text_other[NOW_BYTES];
+    const uint32_t size = vim_world_text(world, text, sizeof(text));
+    TEST_CHECK(size == vim_world_text(other, text_other, sizeof(text_other)));
+    TEST_CHECK(memcmp(text, text_other, size) == 0);
+}
+
+static void same_registers(vim_world *world, vim_world *other) {
+    static const char names[] = "\"0123-abq./:";
+    for (const char *name = names; *name != 0; name += 1) {
+        blk_piece text = {0};
+        blk_piece text_other = {0};
+        uint32_t kind = 0;
+        uint32_t kind_other = 0;
+        const blk_result got = blk_vim_register_get(world->vim, (uint8_t)*name, &text, &kind);
+        TEST_CHECK(
+            got == blk_vim_register_get(other->vim, (uint8_t)*name, &text_other, &kind_other));
+        TEST_CHECK(kind == kind_other);
+        TEST_CHECK(text.text_bytes == text_other.text_bytes);
+        TEST_CHECK(
+            text.text_bytes == 0 || memcmp(text.text, text_other.text, text.text_bytes) == 0);
+    }
+}
+
+static void same_worlds(vim_world *world, vim_world *other) {
+    const blk_vim_state state = vim_world_state(world);
+    const blk_vim_state state_other = vim_world_state(other);
+    TEST_CHECK(state.mode == state_other.mode);
+    TEST_CHECK(state.cursor == state_other.cursor);
+    TEST_CHECK(state.message_level == state_other.message_level);
+    TEST_CHECK(state.message.text_bytes == state_other.message.text_bytes);
+    TEST_CHECK((state.flags & BLK_VIM_STATE_WAITING) == 0);
+    TEST_CHECK(state.missing_bytes == 0);
+    same_text(world, other);
+    same_registers(world, other);
+}
+
+/// Each part of the keys is a call. `rooms` is how many requests there are at least.
+typedef struct room_case {
+    const char *keys[KEYS_MAX];
+    uint32_t free_bytes;
+    uint32_t rooms;
+} room_case;
+
+static void check_room(const room_case *one) {
+    vim_world little;
+    vim_world large;
+    const blk_piece text = lines_make();
+    vim_world_open(&little, text, 0, lines_room(one->free_bytes));
+    vim_world_open(&large, text, 0, (vim_world_size){.document_bytes = 1U << 26U});
+    little.gives_room = true;
+    for (uint32_t index = 0; index < KEYS_MAX && one->keys[index] != NULL; index += 1) {
+        const blk_result done = vim_world_keys(&little, one->keys[index]);
+        const blk_result done_other = vim_world_keys(&large, one->keys[index]);
+        if (done != BLK_OK || done_other != BLK_OK) {
+            (void)fprintf(stderr, "%s: %d and %d\n", one->keys[index], done, done_other);
+        }
+        TEST_CHECK(done == BLK_OK && done_other == BLK_OK);
+        same_worlds(&little, &large);
+    }
+    if (little.rooms_given < one->rooms) (void)fprintf(stderr, "%s\n", one->keys[0]);
+    TEST_CHECK(little.rooms_given >= one->rooms);
+    // Every step of undo is the same too.
+    for (uint32_t step = 0; step < 40; step += 1) {
+        TEST_CHECK(vim_world_keys(&little, "u") == BLK_OK);
+        TEST_CHECK(vim_world_keys(&large, "u") == BLK_OK);
+        same_worlds(&little, &large);
+    }
+    TEST_CHECK(vim_world_keys(&little, "40<C-r>") == BLK_OK);
+    TEST_CHECK(vim_world_keys(&large, "40<C-r>") == BLK_OK);
+    same_worlds(&little, &large);
+    vim_world_close(&little);
+    vim_world_close(&large);
+}
+
+static void a_command_goes_on_after_the_room(void) {
+    static const room_case cases[] = {
+        {{">G", "j.", "3j>>"}, 256, 1},
+        {{"3>G", "j2."}, 0, 1},
+        {{":%s/one/three/g<CR>", "u", "<C-r>", ":s/x/y/|s//z/<CR>"}, 256, 1},
+        {{":%s/t\\(w\\)o/&\\1&/g|%s/a/bb/|1d<CR>", "u", "<C-r>"}, 1024, 1},
+        {{":g/x/d<CR>", "p", "u"}, 0, 1},
+        {{":g/x/s/one/a much longer text than before/g<CR>", "."}, 2048, 1},
+        {{":g/x/t.|s/one/12345678901234567890/|normal! Aend<CR>"}, 2048, 1},
+        {{"yG", "p", ".", "\"bP"}, 256, 1},
+        {{"\"ayG", "3\"ap", "u", "<C-r>"}, 256, 1},
+        {{"qqAthe end of this line<Esc>jq", "120@q", "."}, 1024, 1},
+        {{"200ia word <Esc>", "j."}, 512, 1},
+        {{"900oab<lt>c<Esc>", "."}, 512, 1},
+        {{"yGVjp", "j\"_dd", "V9jp"}, 0, 1},
+        {{"<C-v>800jIbefore<Esc>", "j."}, 512, 1},
+        {{"dGu", "ggcGnew<Esc>u", "<C-r>"}, 0, 1},
+        {{":%normal! A and more at the end<CR>", "u", "<C-r>"}, 1024, 1},
+        {{":sort! n<CR>", ":%j<CR>", "ggg~G"}, 0, 1},
+        {{"gUG", "g?G", "g~G", "guG"}, 0, 1},
+    };
+    for (uint32_t index = 0; index < sizeof(cases) / sizeof(cases[0]); index += 1) {
+        check_room(&cases[index]);
+    }
+}
+
+static blk_vim_event next_request(vim_world *world, uint32_t request) {
+    blk_vim_event event = {.size = sizeof(event)};
+    do {
+        TEST_CHECK(blk_vim_event_next(world->vim, &event) == BLK_OK);
+    } while (event.kind != BLK_VIM_EVENT_REQUEST);
+    TEST_CHECK(event.request == request);
+    return event;
+}
+
+static blk_vim_event room_asked(vim_world *world) {
+    return next_request(world, BLK_VIM_REQUEST_ROOM);
+}
+
+static bool message_is(const blk_vim_state *state, const char *text) {
+    return state->message.text_bytes == strlen(text) &&
+           memcmp(state->message.text, text, strlen(text)) == 0;
+}
+
+/// The keys that come while it waits are done after it, and the command itself is not done twice.
+static void the_keys_after_it_wait(void) {
+    vim_world world;
+    vim_world_open(&world, lines_make(), 0, lines_room(0));
+    TEST_CHECK(vim_world_keys(&world, "\"a>G") == BLK_OK);
+    const blk_vim_event event = room_asked(&world);
+    TEST_CHECK(event.missing_bytes > 0);
+    blk_vim_state state = vim_world_state(&world);
+    TEST_CHECK((state.flags & BLK_VIM_STATE_WAITING) != 0);
+    TEST_CHECK((state.flags & BLK_VIM_STATE_OPERATOR) != 0);
+    TEST_CHECK(state.missing_bytes == event.missing_bytes);
+    TEST_CHECK(vim_world_keys(&world, "ggx") == BLK_OK);
+    TEST_CHECK(vim_world_state(&world).missing_bytes == event.missing_bytes);
+    TEST_CHECK(blk_document_reserve(world.document, event.missing_bytes) == BLK_OK);
+    const blk_vim_reply reply = {.size = sizeof(reply)};
+    TEST_CHECK(blk_vim_answer(world.vim, event.request_number, &reply, 5000) == BLK_OK);
+    state = vim_world_state(&world);
+    TEST_CHECK((state.flags & BLK_VIM_STATE_WAITING) == 0);
+    TEST_CHECK(state.missing_bytes == 0);
+    vim_world large;
+    vim_world_open(&large, lines_make(), 0, (vim_world_size){.document_bytes = 1U << 26U});
+    TEST_CHECK(vim_world_keys(&large, "\"a>Gggx") == BLK_OK);
+    same_worlds(&world, &large);
+    vim_world_close(&large);
+    vim_world_close(&world);
+}
+
+/// The app has no more: a command is refused, and what is typed goes in.
+static void without_more_room_it_says_so(void) {
+    const blk_vim_reply reply = {.size = sizeof(reply), .is_failed = 1};
+    vim_world world;
+    const blk_piece text = lines_make();
+    vim_world_open(&world, text, 0, lines_room(64));
+    static char now[NOW_BYTES];
+    TEST_CHECK(vim_world_keys(&world, "\"add:%s/one/three/g<CR>") == BLK_OK);
+    // The delete asks too, to be sure of its undo, and it is done without more.
+    blk_vim_event asked = room_asked(&world);
+    TEST_CHECK(blk_vim_answer(world.vim, asked.request_number, &reply, 5000) == BLK_OK);
+    asked = room_asked(&world);
+    TEST_CHECK(blk_vim_answer(world.vim, asked.request_number, &reply, 5000) == BLK_LIMIT_REACHED);
+    const blk_vim_state state = vim_world_state(&world);
+    TEST_CHECK(state.missing_bytes > 0);
+    TEST_CHECK((state.flags & (BLK_VIM_STATE_WAITING | BLK_VIM_STATE_ALMOST_FULL)) ==
+               BLK_VIM_STATE_ALMOST_FULL);
+    TEST_CHECK(state.message_level == BLK_VIM_FAILS);
+    TEST_CHECK(message_is(&state, "The document has no room for it"));
+    const uint32_t first = (uint32_t)(strchr(lines_text, '\n') - lines_text) + 1U;
+    TEST_CHECK(vim_world_text(&world, now, sizeof(now)) == lines_bytes - first);
+    TEST_CHECK(memcmp(now, lines_text + first, lines_bytes - first) == 0);
+    // What is typed takes the place of the oldest undo.
+    TEST_CHECK(vim_world_keys(&world, "i") == BLK_OK);
+    uint32_t written = 0;
+    for (; written < 30; written += 1) {
+        blk_result typed = vim_world_keys(&world, "z");
+        if ((vim_world_state(&world).flags & BLK_VIM_STATE_WAITING) != 0) {
+            typed = blk_vim_answer(world.vim, room_asked(&world).request_number, &reply, 6000);
+        }
+        TEST_CHECK(typed == BLK_OK);
+    }
+    TEST_CHECK(vim_world_text(&world, now, sizeof(now)) == lines_bytes - first + written);
+    vim_world_close(&world);
+}
+
+/// Memory does not help here, and the message is another one.
+static void too_many_edits_for_one_step_are_told_apart(void) {
+    vim_world world;
+    static char many[2001];
+    (void)memset(many, 'a', sizeof(many) - 1U);
+    vim_world_open(&world, vim_piece(many), 0, (vim_world_size){.undo_steps = 1000});
+    TEST_CHECK(vim_world_keys(&world, ":s/a/b/g<CR>") == BLK_LIMIT_REACHED);
+    blk_vim_state state = vim_world_state(&world);
+    TEST_CHECK(state.missing_bytes == 0);
+    TEST_CHECK(message_is(&state, "Too many changes for one step of undo"));
+    // The room of a key is of the engine, and the document has nothing to do with it.
+    TEST_CHECK(vim_world_keys(&world, "yy999p") == BLK_LIMIT_REACHED);
+    state = vim_world_state(&world);
+    TEST_CHECK(state.missing_bytes == 0);
+    TEST_CHECK(message_is(&state, "Too large for one command"));
+    vim_world_check(&world, many, 0);
+    vim_world_close(&world);
+}
+
+/// A text that comes whole waits too, in Insert mode and in Replace mode.
+static void a_text_waits_too(void) {
+    static const char *const modes[] = {"i", "R"};
+    static char large[30001];
+    (void)memset(large, 'w', sizeof(large) - 1U);
+    for (uint32_t index = 0; index < 2; index += 1) {
+        vim_world little;
+        vim_world plenty;
+        const blk_piece text = lines_make();
+        vim_world_open(&little, text, 0, lines_room(100));
+        vim_world_open(&plenty, text, 0, (vim_world_size){.document_bytes = 1U << 26U});
+        little.gives_room = true;
+        const blk_piece written = {
+            .text = (const uint8_t *)large, .text_bytes = index == 0 ? sizeof(large) - 1U : 3000U};
+        TEST_CHECK(vim_world_keys(&little, modes[index]) == BLK_OK);
+        TEST_CHECK(vim_world_keys(&plenty, modes[index]) == BLK_OK);
+        TEST_CHECK(vim_world_give_room(
+                       &little, blk_vim_text(little.vim, little.window, written, 5000)) == BLK_OK);
+        TEST_CHECK(blk_vim_text(plenty.vim, plenty.window, written, 5000) == BLK_OK);
+        TEST_CHECK(little.rooms_given > 0);
+        same_worlds(&little, &plenty);
+        TEST_CHECK(vim_world_keys(&little, "<BS><Esc>u") == BLK_OK);
+        TEST_CHECK(vim_world_keys(&plenty, "<BS><Esc>u") == BLK_OK);
+        same_worlds(&little, &plenty);
+        vim_world_close(&little);
+        vim_world_close(&plenty);
+    }
+}
+
+/// The text of the clipboard comes first, and then the room for it.
+static void a_text_of_the_clipboard_waits_twice(void) {
+    static char large[30001];
+    (void)memset(large, 'c', sizeof(large) - 1U);
+    vim_world world;
+    vim_world_open(&world, lines_make(), 0, lines_room(100));
+    TEST_CHECK(vim_world_keys(&world, "2\"+p") == BLK_OK);
+    const blk_vim_event event = next_request(&world, BLK_VIM_REQUEST_CLIPBOARD_READ);
+    const blk_vim_reply reply = {.size = sizeof(reply), .text = vim_piece(large)};
+    world.gives_room = true;
+    TEST_CHECK(vim_world_give_room(&world,
+                   blk_vim_answer(world.vim, event.request_number, &reply, 5000)) == BLK_OK);
+    TEST_CHECK(world.rooms_given == 1);
+    static char now[NOW_BYTES];
+    TEST_CHECK(vim_world_text(&world, now, sizeof(now)) == lines_bytes + 60000U);
+    TEST_CHECK(now[0] == 'x' && now[1] == 'c' && now[60000] == 'c' && now[60001] == ' ');
+    TEST_CHECK(vim_world_keys(&world, "u") == BLK_OK);
+    TEST_CHECK(vim_world_text(&world, now, sizeof(now)) == lines_bytes);
+    vim_world_close(&world);
+}
+
+/// An app that never answers has its Escape.
+static void an_escape_forgets_the_request(void) {
+    vim_world world;
+    vim_world_open(&world, lines_make(), 0, lines_room(0));
+    TEST_CHECK(vim_world_keys(&world, ":g/x/s/one/12345678/<CR>") == BLK_OK);
+    const blk_vim_event event = room_asked(&world);
+    TEST_CHECK(blk_vim_escape(world.vim, world.window, 5000) == BLK_OK);
+    TEST_CHECK((vim_world_state(&world).flags & BLK_VIM_STATE_WAITING) == 0);
+    const blk_vim_reply reply = {.size = sizeof(reply)};
+    TEST_CHECK(blk_vim_answer(world.vim, event.request_number, &reply, 6000) == BLK_OK);
+    TEST_CHECK(vim_world_keys(&world, "gg") == BLK_OK);
+    TEST_CHECK(vim_world_state(&world).cursor == 0);
+    vim_world_close(&world);
+}
+
+int main(void) {
+    static const test_case cases[] = {TEST_CASE(a_command_goes_on_after_the_room),
+        TEST_CASE(the_keys_after_it_wait), TEST_CASE(without_more_room_it_says_so),
+        TEST_CASE(too_many_edits_for_one_step_are_told_apart), TEST_CASE(a_text_waits_too),
+        TEST_CASE(a_text_of_the_clipboard_waits_twice), TEST_CASE(an_escape_forgets_the_request)};
+    return test_run(cases, sizeof(cases) / sizeof(cases[0]));
+}

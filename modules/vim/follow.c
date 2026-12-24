@@ -318,6 +318,7 @@ uint32_t bk_vim_state_flags(const bk_vim_window *window) {
     if (vim->options.highlights && vim->search.is_shown) flags |= BLK_VIM_STATE_MATCHES;
     if (window->is_one_command) flags |= BLK_VIM_STATE_ONE_COMMAND;
     if (window->is_finding) flags |= BLK_VIM_STATE_FINDING;
+    if (window->buffer->is_almost_full) flags |= BLK_VIM_STATE_ALMOST_FULL;
     return flags;
 }
 

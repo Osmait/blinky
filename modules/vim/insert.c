@@ -6,6 +6,7 @@
 
 #include "vim/edits.h"
 #include "vim/events.h"
+#include "vim/ex.h"
 #include "vim/insert_parts.h"
 #include "vim/kept.h"
 #include "vim/key.h"
@@ -111,42 +112,71 @@ bool bk_vim_insert_open_line(bk_vim_window *window, bool is_below, uint32_t coun
     return true;
 }
 
-/// Types the keys of the insert again, for its count. `o` opens another line each time.
-static bool insert_repeat(bk_vim_window *window) {
+/// One part of the repetition: a line for `o`, or a key.
+static bool insert_repeat_step(bk_vim_window *window, bk_vim_frame *frame) {
     bk_vim_insert *insert = &window->insert;
+    const bool opens = insert->kind == BK_VIM_INSERT_BELOW || insert->kind == BK_VIM_INSERT_ABOVE;
+    BK_ASSERT(insert->is_repeating);
+    BK_ASSERT(frame->line_at <= frame->keys_count);
+    if (opens && !frame->has_started) {
+        const uint32_t row = bk_vim_place_of(window, window->cursor).row;
+        const bk_vim_text line = bk_vim_line(window, row);
+        frame->has_started = true;
+        if (!insert_new_line(window, bk_vim_line_end(window, row), line)) return false;
+        const bool has_indent = bk_vim_place_of(window, window->cursor).column > 0;
+        insert->indent_row = has_indent ? row + 1U : BK_VIM_NOWHERE;
+        return true;
+    }
+    if (frame->line_at == frame->keys_count) {
+        frame->line_at = 0;
+        frame->has_started = false;
+        frame->lines_count -= 1;
+        return true;
+    }
+    const uint32_t key = frame->keys[frame->line_at];
+    bool is_known = false;
+    frame->line_at += 1;
+    if (!bk_vim_run_spend(window)) return false;
+    if (insert->is_literal) return bk_vim_insert_literal(window, key);
+    if (insert->is_register) return bk_vim_insert_register(window, key);
+    return bk_vim_insert_act(window, key, &is_known);
+}
+
+/// The keys of the insert, to type them again for its count. False if it does not have to.
+static bool insert_repeat_open(bk_vim_window *window, bk_vim_frame *frame) {
+    bk_vim_insert *insert = &window->insert;
+    const bool is_block = insert->kind == BK_VIM_INSERT_BLOCK ||
+                          insert->kind == BK_VIM_INSERT_BLOCK_END ||
+                          insert->kind == BK_VIM_INSERT_BLOCK_CHANGE;
     const uint32_t count = insert->count;
-    BK_ASSERT(count > 1);
     BK_ASSERT(!insert->is_repeating);
     insert->count = 1;
-    if (insert->is_raw_full) return false;
+    if (count <= 1 || insert->raw.size == 0 || is_block || insert->is_raw_full) return false;
     bk_vim_keys keys = bk_vim_keys_open(&window->vim->scratch);
     bk_vim_raw_read(bk_vim_kept_text(&insert->raw), &keys);
-    const bool opens = insert->kind == BK_VIM_INSERT_BELOW || insert->kind == BK_VIM_INSERT_ABOVE;
+    *frame = (bk_vim_frame){.kind = BK_VIM_FRAME_REPEAT,
+        .keys = keys.all,
+        .keys_count = keys.count,
+        .lines_count = count - 1U};
+    BK_ASSERT(frame->lines_count > 0);
+    return true;
+}
+
+/// All of it at once, where nobody can wait: a command closes the insert.
+static bool insert_repeat(bk_vim_window *window) {
+    bk_vim_frame frame = {.kind = BK_VIM_FRAME_REPEAT};
+    BK_ASSERT(window->change_depth > 0);
+    const bool was_full = window->insert.count > 1 && window->insert.is_raw_full;
+    if (!insert_repeat_open(window, &frame)) return !was_full;
     bool is_good = !window->vim->scratch.is_full;
-    insert->is_repeating = true;
-    for (uint32_t time = 1; time < count && is_good; time += 1) {
-        if (opens) {
-            const uint32_t row = bk_vim_place_of(window, window->cursor).row;
-            const bk_vim_text line = bk_vim_line(window, row);
-            is_good = insert_new_line(window, bk_vim_line_end(window, row), line);
-            const bool has_indent = bk_vim_place_of(window, window->cursor).column > 0;
-            insert->indent_row = has_indent ? row + 1U : BK_VIM_NOWHERE;
-        }
-        for (uint32_t index = 0; index < keys.count && is_good; index += 1) {
-            const uint32_t used = window->vim->scratch.used;
-            is_good = bk_vim_run_spend(window);
-            bool is_known = false;
-            if (is_good && insert->is_literal) {
-                is_good = bk_vim_insert_literal(window, keys.all[index]);
-            } else if (is_good && insert->is_register) {
-                is_good = bk_vim_insert_register(window, keys.all[index]);
-            } else if (is_good) {
-                is_good = bk_vim_insert_act(window, keys.all[index], &is_known);
-            }
-            window->vim->scratch.used = used; // What the key built is of nobody now.
-        }
+    window->insert.is_repeating = true;
+    while (is_good && frame.lines_count > 0) {
+        const uint32_t used = window->vim->scratch.used;
+        is_good = insert_repeat_step(window, &frame);
+        window->vim->scratch.used = used; // What the key built is of nobody now.
     }
-    insert->is_repeating = false;
+    window->insert.is_repeating = false;
+    BK_ASSERT(window->insert.count == 1);
     return is_good;
 }
 
@@ -175,11 +205,11 @@ static void insert_keep_last(bk_vim_window *window) {
 static bool insert_end(bk_vim_window *window, bool is_one_command) {
     bk_vim_insert *insert = &window->insert;
     BK_ASSERT(window->mode == BK_VIM_INSERT || window->mode == BK_VIM_REPLACE);
+    insert->is_repeating = false;
     const bool is_block = insert->kind == BK_VIM_INSERT_BLOCK ||
                           insert->kind == BK_VIM_INSERT_BLOCK_END ||
                           insert->kind == BK_VIM_INSERT_BLOCK_CHANGE;
-    bool is_good = true;
-    if (insert->count > 1 && insert->raw.size > 0 && !is_block) is_good = insert_repeat(window);
+    const bool is_good = insert_repeat(window);
     insert_drop_indent(window);
     // Not after a cursor key with nothing typed since then.
     if (!insert->has_moved) insert_keep_last(window);
@@ -211,6 +241,35 @@ bool bk_vim_insert_close(bk_vim_window *window) {
     return insert_end(window, false);
 }
 
+/// Escape. The keys are typed again for the count, one by one, and then it ends.
+static bool insert_escape(bk_vim_window *window) {
+    bk_vim_frame frame = {.kind = BK_VIM_FRAME_REPEAT};
+    const uint32_t count = window->insert.count;
+    BK_ASSERT(count > 0);
+    BK_ASSERT(window->change_depth > 0);
+    if (window->insert.is_raw_full || !insert_repeat_open(window, &frame)) {
+        window->insert.count = count;
+        return insert_end(window, false);
+    }
+    if (window->vim->scratch.is_full || !bk_vim_frame_push(window, &frame)) {
+        (void)insert_end(window, false);
+        return false;
+    }
+    window->insert.is_repeating = true;
+    return true;
+}
+
+bk_vim_progress bk_vim_insert_again(bk_vim_window *window, bk_vim_frame *frame) {
+    BK_ASSERT(frame->kind == BK_VIM_FRAME_REPEAT);
+    BK_ASSERT(window->insert.is_repeating);
+    const bool is_last = frame->lines_count == 0;
+    const bool is_good = is_last || insert_repeat_step(window, frame);
+    if (is_good && !is_last) return BK_VIM_STEP_AGAIN;
+    window->insert.is_repeating = false;
+    const bool is_done = insert_end(window, false);
+    return is_good && is_done ? BK_VIM_STEP_ENDS : BK_VIM_STEP_FAILS;
+}
+
 /// CTRL-O: one command of Normal mode, and back.
 static bool insert_one_command(bk_vim_window *window) {
     bk_vim_insert *insert = &window->insert;
@@ -222,6 +281,7 @@ static bool insert_one_command(bk_vim_window *window) {
     insert->count = 1;
     const bool is_good = insert_end(window, true);
     insert->one_command = 1;
+    insert->one_command_frames = window->vim->frames_count;
     window->is_one_command = true;
     BK_ASSERT(window->mode == BK_VIM_NORMAL);
     return is_good;
@@ -257,7 +317,8 @@ void bk_vim_insert_after_command(bk_vim_window *window) {
     }
     const bk_vim_pending *pending = &window->pending;
     const bool is_waiting = pending->keys_count > 0 || pending->await != BK_VIM_AWAIT_NONE ||
-                            pending->op != BK_VIM_OP_NONE || window->vim->blocked.number != 0;
+                            pending->op != BK_VIM_OP_NONE || window->vim->blocked.number != 0 ||
+                            window->vim->frames_count > insert->one_command_frames;
     if (window->mode != BK_VIM_NORMAL || is_waiting) return;
     insert_go_after(window);
     bk_vim_change_begin(window);
@@ -415,7 +476,7 @@ bool bk_vim_insert_key(bk_vim_window *window, uint32_t key, bool is_typed) {
     }
     if (key == BK_VIM_KEY_ESCAPE || key == BK_VIM_CTRL('[') || key == BK_VIM_CTRL('c')) {
         bk_vim_repeat_key(window->vim, BK_VIM_KEY_ESCAPE);
-        return insert_end(window, false);
+        return insert_escape(window);
     }
     if (insert_is_move(key)) {
         insert_move(window, key);

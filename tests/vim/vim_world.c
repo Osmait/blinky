@@ -61,8 +61,8 @@ void vim_world_open(vim_world *self, blk_piece text, uint64_t cursor, vim_world_
         .allocator = app_allocator(&self->memory),
         .text = text.text,
         .text_bytes = text.text_bytes,
-        .text_bytes_max = WORLD_DOCUMENT_BYTES,
-        .undo_steps_max = 8192,
+        .text_bytes_max = size.document_bytes > 0 ? size.document_bytes : WORLD_DOCUMENT_BYTES,
+        .undo_steps_max = size.undo_steps > 0 ? size.undo_steps : 8192U,
         .anchors_max = 8192};
     TEST_CHECK(blk_document_create(&document, &self->document) == BLK_OK);
     const blk_editor_options editor = {.size = sizeof(editor),
@@ -119,14 +119,35 @@ void vim_world_close(vim_world *self) {
     TEST_CHECK(self->memory.alive == 0);
 }
 
+blk_result vim_world_give_room(vim_world *self, blk_result result) {
+    blk_result last = result;
+    blk_vim_event event = {.size = sizeof(event)};
+    while (self->gives_room && blk_vim_event_next(self->vim, &event) == BLK_OK) {
+        if (event.kind != BLK_VIM_EVENT_REQUEST || event.request != BLK_VIM_REQUEST_ROOM) continue;
+        TEST_CHECK((event.flags & BLK_VIM_EVENT_WAITS) != 0);
+        TEST_CHECK(event.missing_bytes > 0);
+        TEST_CHECK(vim_world_state(self).missing_bytes == event.missing_bytes);
+        TEST_CHECK((vim_world_state(self).flags & BLK_VIM_STATE_WAITING) != 0);
+        if (event.missing_bytes != WORLD_BYTES_NOT_MISSING) {
+            TEST_CHECK(blk_document_reserve(self->document, event.missing_bytes) == BLK_OK);
+        }
+        const blk_vim_reply reply = {.size = sizeof(reply)};
+        last = blk_vim_answer(self->vim, event.request_number, &reply, self->time);
+        self->rooms_given += 1;
+    }
+    return last;
+}
+
 blk_result vim_world_keys(vim_world *self, const char *keys) {
     self->time += 10;
-    return blk_vim_keys(self->vim, self->window, vim_piece(keys), BLK_VIM_KEYS_MAP, self->time);
+    return vim_world_give_room(
+        self, blk_vim_keys(self->vim, self->window, vim_piece(keys), BLK_VIM_KEYS_MAP, self->time));
 }
 
 blk_result vim_world_command(vim_world *self, const char *line) {
     self->time += 10;
-    return blk_vim_command(self->vim, self->window, vim_piece(line), self->time);
+    return vim_world_give_room(
+        self, blk_vim_command(self->vim, self->window, vim_piece(line), self->time));
 }
 
 blk_vim_state vim_world_state(vim_world *self) {

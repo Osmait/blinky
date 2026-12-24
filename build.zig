@@ -413,6 +413,7 @@ const vim = [_][]const u8{
     "modules/vim/regions.c",
     "modules/vim/registers.c",
     "modules/vim/repeat.c",
+    "modules/vim/room.c",
     "modules/vim/run.c",
     "modules/vim/scratch.c",
     "modules/vim/screen.c",

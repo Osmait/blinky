@@ -167,6 +167,8 @@ static bool operators_delete_chars(
         return true;
     }
     BK_ASSERT(start <= end);
+    // What has no room for its edit does not write the register either.
+    if (!bk_vim_change_fits(window, start, end, (bk_vim_text){0})) return false;
     if (!operators_keep(window, region, reg)) return false;
     if (!bk_vim_change(window, start, end, (bk_vim_text){0})) return false;
     window->cursor = bk_vim_byte_on_letter(window, bk_vim_place_of(window, start));
@@ -181,11 +183,12 @@ static bool operators_delete_lines(
     const uint32_t size = bk_vim_size(window);
     BK_ASSERT(region->end.row <= last);
     if (size == 0 && window->buffer->version_emptied == bk_vim_version(window)) return true;
-    if (!operators_keep(window, region, reg)) return false;
     uint32_t start = bk_vim_line_start(window, region->start.row);
     const uint32_t end = bk_vim_line_next(window, region->end.row);
     // The last line takes the line break before it, so that no empty line is left.
     if (region->end.row == last && region->start.row > 0) start -= 1U;
+    if (!bk_vim_change_fits(window, start, end, (bk_vim_text){0})) return false;
+    if (!operators_keep(window, region, reg)) return false;
     if (end > start && !bk_vim_change(window, start, end, (bk_vim_text){0})) return false;
     if (region->start.row == 0 && region->end.row == last) {
         window->buffer->version_emptied = bk_vim_version(window);
@@ -215,7 +218,6 @@ static bool operators_delete_block(
     uint32_t left = 0;
     uint32_t right = 0;
     bk_vim_region_columns(window, region, &left, &right);
-    if (!operators_keep(window, region, reg)) return false;
     bk_vim_edits edits = bk_vim_edits_open(window);
     uint32_t cursor = BK_VIM_COLUMN_MAX;
     for (uint32_t row = top; row <= region->end.row; row += 1) {
@@ -230,6 +232,8 @@ static bool operators_delete_block(
         bk_vim_edits_add(&edits, start, start + block.bytes, bk_vim_build_text(&spaces));
     }
     const uint32_t mark = bk_vim_column_byte(window, top, left, true);
+    if (!bk_vim_edits_fit(window, &edits)) return false;
+    if (!operators_keep(window, region, reg)) return false;
     if (!bk_vim_edits_apply(window, &edits)) return false;
     if (cursor == BK_VIM_COLUMN_MAX) cursor = bk_vim_column_byte(window, top, left, true);
     window->cursor = bk_vim_byte_on_letter(window, (bk_vim_place){.row = top, .column = cursor});
@@ -348,8 +352,11 @@ static bool operators_change_chars(
     uint32_t end = 0;
     bk_vim_region_bytes(window, region, &start, &end);
     BK_ASSERT(start <= end);
-    if (start != end && !operators_keep(window, region, reg)) return false;
-    if (start != end && !bk_vim_change(window, start, end, (bk_vim_text){0})) return false;
+    if (start != end) {
+        if (!bk_vim_change_fits(window, start, end, (bk_vim_text){0})) return false;
+        if (!operators_keep(window, region, reg)) return false;
+        if (!bk_vim_change(window, start, end, (bk_vim_text){0})) return false;
+    }
     window->cursor = start;
     bk_vim_change_marks(window, start, start);
     bk_vim_insert_open(window, BK_VIM_INSERT_CHANGE, 1, false);
@@ -359,13 +366,14 @@ static bool operators_change_chars(
 
 static bool operators_change_lines(
     bk_vim_window *window, const bk_vim_region *region, uint32_t reg) {
-    if (bk_vim_size(window) > 0 && !operators_keep(window, region, reg)) return false;
     const uint32_t row = region->start.row;
     const uint32_t start = bk_vim_line_start(window, row);
     // The indentation of the first line stays, as it is written.
     const uint32_t indent = window->buffer->options.indents ? bk_vim_first_letter(window, row) : 0;
     const uint32_t end = bk_vim_line_end(window, region->end.row);
     BK_ASSERT(start + indent <= end);
+    if (!bk_vim_change_fits(window, start + indent, end, (bk_vim_text){0})) return false;
+    if (bk_vim_size(window) > 0 && !operators_keep(window, region, reg)) return false;
     if (start + indent < end && !bk_vim_change(window, start + indent, end, (bk_vim_text){0})) {
         return false;
     }

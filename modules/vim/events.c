@@ -84,6 +84,7 @@ void bk_vim_say(bk_vim_window *window, uint32_t level, bk_vim_text text) {
     (void)bk_vim_kept_set(&window->message, shown);
     window->message_level = level;
     window->message_stays = true;
+    window->vim->room.has_said = true;
     const bk_vim_event event = {
         .kind = BLK_VIM_EVENT_MESSAGE, .window = window->id, .level = level, .count = 1};
     (void)bk_vim_event_add(window->vim, &event, (bk_vim_text){0}, shown);
@@ -129,7 +130,7 @@ bool bk_vim_request(bk_vim_window *window, const bk_vim_event *event, bk_vim_tex
     bk_vim_text text, bool is_blocking) {
     struct blk_vim *vim = window->vim;
     BK_ASSERT(event->request >= BLK_VIM_REQUEST_CLIPBOARD_READ);
-    BK_ASSERT(event->request <= BLK_VIM_REQUEST_COMMAND);
+    BK_ASSERT(event->request <= BLK_VIM_REQUEST_ROOM);
     if (is_blocking && vim->blocked.number != 0) return false;
     bk_vim_event asked = *event;
     asked.kind = BLK_VIM_EVENT_REQUEST;

@@ -8,9 +8,12 @@
 #include "vim/edits.h"
 #include "vim/events.h"
 #include "vim/follow.h"
+#include "vim/key.h"
 #include "vim/lines.h"
+#include "vim/room.h"
 #include "vim/scratch.h"
 #include "vim/structs.h"
+#include "vim/typeahead.h"
 
 #include <stdbool.h>
 #include <stddef.h>
@@ -77,15 +80,39 @@ static void undo_cursor(bk_vim_window *window, uint32_t saved, bool is_redo) {
         window, &window->buffer->specials[BK_VIM_MARK_CHANGE], bk_vim_line_start(window, row));
 }
 
+/// The steps that are left are another command, as if somebody typed it.
+static bool undo_later(bk_vim_window *window, uint32_t left, bool is_redo) {
+    uint32_t keys[11] = {0};
+    uint32_t first = sizeof(keys) / sizeof(keys[0]);
+    uint32_t number = left;
+    BK_ASSERT(left > 0);
+    first -= 1;
+    keys[first] = is_redo ? BK_VIM_CTRL('r') : (uint32_t)'u';
+    while (number > 0) {
+        first -= 1;
+        keys[first] = (uint32_t)'0' + (number % 10U);
+        number /= 10U;
+    }
+    BK_ASSERT(keys[first] != '0');
+    return bk_vim_stuff(window->vim, keys + first, (sizeof(keys) / sizeof(keys[0])) - first, false);
+}
+
 bool bk_vim_undo(bk_vim_window *window, uint32_t count, bool is_redo) {
     BK_ASSERT(count > 0);
     BK_ASSERT(window->change_depth == 0 || window->vim->frames_count > 0);
     blk_document *document = window->buffer->document;
     for (uint32_t left = count; left > 0; left -= 1) {
+        const bk_vim_room_undo room = bk_vim_room_ask_undo(window, is_redo);
+        if (room == BK_VIM_UNDO_LATER) return undo_later(window, left, is_redo);
+        if (room == BK_VIM_UNDO_WAITS) return false;
         (void)bk_vim_want(window); // The one of the cursor where it is now.
         blk_answer answer = {.size = sizeof(answer)};
         const blk_result done = is_redo ? blk_document_redo(document, &answer)
                                         : blk_document_undo(document, &answer);
+        if (done != BLK_OK && done != BLK_NOTHING_TO_DO) {
+            bk_vim_room_said(window, done, &answer);
+            return false;
+        }
         if (done != BLK_OK) {
             bk_vim_say(window, BK_VIM_SAYS,
                 is_redo ? BK_VIM_TEXT("Already at newest change")
@@ -93,8 +120,11 @@ bool bk_vim_undo(bk_vim_window *window, uint32_t count, bool is_redo) {
             break;
         }
         undo_cursor(window, bk_vim_undo_cursor_of(window, answer.tag), is_redo);
+        bk_vim_room_said(window, done, &answer);
         window->version = bk_vim_version(window);
         bk_vim_follow_others(window);
+        // What a line of commands does after it is another step.
+        if (window->change_depth > 0) bk_vim_change_again(window);
     }
     return true;
 }

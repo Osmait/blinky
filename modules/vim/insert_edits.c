@@ -58,10 +58,18 @@ static bool insert_edits_rows_back(bk_vim_window *window, uint32_t bytes) {
         if (size > 0) {
             bk_vim_edits_add(&edits, places[row] - size, places[row], (bk_vim_text){0});
         }
-        gone += size;
-        places[row] -= gone;
     }
     if (!bk_vim_edits_apply(window, &edits)) return false;
+    // Only now, for what has no room is done again from the same places.
+    uint32_t edit = 0;
+    for (uint32_t row = 0; row < count; row += 1) {
+        if (edit < edits.count && edits.all[edit].end == places[row]) {
+            gone += (uint32_t)(edits.all[edit].end - edits.all[edit].start);
+            edit += 1;
+        }
+        places[row] -= gone;
+    }
+    BK_ASSERT(edit == edits.count);
     BK_ASSERT(window->insert.block_main < count);
     window->cursor = places[window->insert.block_main];
     return true;

@@ -183,6 +183,7 @@ typedef struct bk_vim_buffer {
     bk_vim_mark specials[BK_VIM_MARK_SPECIALS];
     bk_vim_visual visual;
     bk_vim_undo_cursor undo_cursors[BK_VIM_UNDO_CURSORS];
+    bool is_almost_full;      // As the last edit left the document.
     uint64_t version_emptied; // Every line was deleted, and nothing has changed since then.
 } bk_vim_buffer;
 
@@ -220,6 +221,7 @@ typedef struct bk_vim_insert {
     uint32_t block_origin;
     uint32_t one_command; // CTRL-O: 1 after the key, 2 when the command may have ended.
     uint32_t one_command_row;
+    uint32_t one_command_frames; // How many commands were around it.
     uint32_t literal_value;
     uint32_t literal_digits;
     uint8_t literal_base;
@@ -378,6 +380,7 @@ typedef struct bk_vim_window {
     uint32_t screen_top;
     uint64_t screen_version;
     bool is_screen_known;
+    uint64_t missing_bytes; // How much the document lacked in the last call, or zero.
 } bk_vim_window;
 
 typedef struct bk_vim_register {
@@ -505,6 +508,7 @@ typedef struct bk_vim_event {
     uint32_t end;
     uint32_t line_first;
     uint32_t line_last;
+    uint64_t missing_bytes;
 } bk_vim_event;
 
 typedef struct bk_vim_events {
@@ -526,7 +530,9 @@ typedef struct bk_vim_blocked {
 } bk_vim_blocked;
 
 typedef enum bk_vim_frame_kind {
-    BK_VIM_FRAME_KEYS,   // Only waits for its keys to end.
+    BK_VIM_FRAME_LINE,   // The commands between the `|` of a line.
+    BK_VIM_FRAME_TEXT,   // What the app writes at once in an insert.
+    BK_VIM_FRAME_REPEAT, // The keys of an insert, for its count: `lines_count` times more.
     BK_VIM_FRAME_NORMAL, // `:normal`, for each line of a range.
     BK_VIM_FRAME_GLOBAL, // `:g`, for each line that has the pattern.
 } bk_vim_frame_kind;
@@ -539,7 +545,7 @@ typedef struct bk_vim_frame {
     uint32_t keys_below; // How many keys wait below its own.
     uint32_t scratch_used;
     uint32_t change_depth; // How many changes were open before its own keys.
-    bk_vim_text command;   // The one of `:g`.
+    bk_vim_text command;   // The one of `:g`, or what is left of a line or of a text.
     uint32_t *keys;        // The ones of `:normal`.
     uint32_t keys_count;
     uint32_t *lines; // Where each line starts. NULL if there are none: it is done once.
@@ -567,6 +573,37 @@ typedef struct bk_vim_command {
     uint32_t name_min;
     uint32_t flags; // BLK_VIM_COMMAND_...
 } bk_vim_command;
+
+/// Why something did not fit.
+typedef enum bk_vim_lack {
+    BK_VIM_LACK_NONE,  // It is larger than the rooms of the engine.
+    BK_VIM_LACK_ROOM,  // The document has to be larger.
+    BK_VIM_LACK_STEPS, // The document cannot undo so many edits at once.
+} bk_vim_lack;
+
+/// What a unit may change before its first edit, as it was (`room.h`).
+typedef struct bk_vim_room {
+    bk_vim_window window;
+    bk_vim_frame frames[BK_VIM_FRAMES_MAX];
+    uint32_t frames_count;
+    uint32_t keys_count;
+    bk_vim_typed key;
+    bk_vim_repeat recorded;
+    bk_vim_repeat repeat;
+    bk_vim_repeat repeat_next;
+    uint32_t block_window;
+    bk_vim_lack lack;
+    bool has_key;
+    bool is_repeat_recording;
+    bool clipboard_is_fresh;
+    bool is_open;
+    bool is_asked;     // The document has room for all that the unit does.
+    bool has_edits;    // Something was done, so it cannot start again.
+    bool is_lacking;   // It has to start again.
+    bool has_said;     // There is another message.
+    bool is_last;      // The app has no more room.
+    bool is_last_next; // The same, for the unit that comes now.
+} bk_vim_room;
 
 /// What surrounds something is changed after more keys, and this is where it was.
 typedef struct bk_vim_surround {
@@ -631,4 +668,5 @@ struct blk_vim {
     uint32_t block_places_max;
     uint32_t block_window; // The window that has them, or zero.
     bk_vim_surround surround;
+    bk_vim_room room;
 };

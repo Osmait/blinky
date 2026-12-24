@@ -25,8 +25,12 @@ void bk_vim_edits_add(bk_vim_edits *edits, uint32_t start, uint32_t end, bk_vim_
 /// the app says it, and the command ends.
 bool bk_vim_edits_apply(bk_vim_window *window, const bk_vim_edits *edits);
 
+/// Whether they fit, before a command that writes a register. False as `bk_vim_edits_apply`.
+bool bk_vim_edits_fit(bk_vim_window *window, const bk_vim_edits *edits);
+
 /// One edit.
 bool bk_vim_change(bk_vim_window *window, uint32_t start, uint32_t end, bk_vim_text text);
+bool bk_vim_change_fits(bk_vim_window *window, uint32_t start, uint32_t end, bk_vim_text text);
 
 /// Where a place is after the edits. `goes_after` is for what is inserted just there.
 uint32_t bk_vim_edits_move(const bk_vim_edits *edits, uint32_t place, bool goes_after);
@@ -34,6 +38,9 @@ uint32_t bk_vim_edits_move(const bk_vim_edits *edits, uint32_t place, bool goes_
 /// What happens between both is one step of undo. They go one inside of another.
 void bk_vim_change_begin(bk_vim_window *window);
 void bk_vim_change_end(bk_vim_window *window);
+
+/// What comes now is another step of undo, also inside of the same change.
+void bk_vim_change_again(bk_vim_window *window);
 
 /// Where the cursor was before a step of undo, or BK_VIM_NOWHERE if it is too old.
 uint32_t bk_vim_undo_cursor_of(const bk_vim_window *window, uint32_t tag);

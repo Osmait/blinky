@@ -6,6 +6,6 @@
 #include "blinky_vim.h"
 
 BK_APP_STRUCT(vim_options, allocator, 88)
-BK_APP_STRUCT(vim_state, reserved, 120)
-BK_APP_STRUCT(vim_event, text, 112)
+BK_APP_STRUCT(vim_state, missing_bytes, 128)
+BK_APP_STRUCT(vim_event, missing_bytes, 120)
 BK_APP_STRUCT(vim_reply, message, 48)

@@ -6,6 +6,7 @@
 #include "blinky.h"
 #include "blinky_vim.h"
 #include "vim/lines.h"
+#include "vim/room.h"
 #include "vim/scratch.h"
 #include "vim/structs.h"
 
@@ -187,27 +188,43 @@ static void edits_move_others(bk_vim_window *window, const bk_vim_edits *edits) 
     }
 }
 
+static blk_command edits_command(const bk_vim_window *window, const bk_vim_edits *edits) {
+    BK_ASSERT(edits->count > 0);
+    BK_ASSERT(edits->all != NULL);
+    return (blk_command){.size = sizeof(blk_command),
+        .flags = window->change_has_edits ? BLK_COMMAND_CONTINUES : 0U,
+        .edits = edits->all,
+        .count = edits->count,
+        .tag = window->change_tag};
+}
+
+bool bk_vim_edits_fit(bk_vim_window *window, const bk_vim_edits *edits) {
+    BK_ASSERT(window->change_depth > 0);
+    BK_ASSERT(window->buffer != NULL);
+    if (window->vim->scratch.is_full) return false;
+    if (edits->count == 0) return true;
+    const blk_command command = edits_command(window, edits);
+    return bk_vim_room_fits(window, &command);
+}
+
 bool bk_vim_edits_apply(bk_vim_window *window, const bk_vim_edits *edits) {
-    struct blk_vim *vim = window->vim;
+    const struct blk_vim *vim = window->vim;
     if (vim->scratch.is_full) return false;
     if (edits->count == 0) return true;
     bk_vim_change_begin(window);
     BK_ASSERT(window->change_depth > 0);
     // Between two keys of an insert somebody else may have changed the text: that is another step.
-    if (window->change_has_edits && window->version != bk_vim_version(window)) {
-        window->change_has_edits = false;
-        window->change_cursor = window->cursor;
-        vim->tag_next += 1;
-        window->change_tag = vim->tag_next;
+    if (window->version != bk_vim_version(window)) bk_vim_change_again(window);
+    if (!bk_vim_edits_fit(window, edits)) {
+        bk_vim_change_end(window);
+        return false;
     }
-    const blk_command command = {.size = sizeof(command),
-        .flags = BLK_COMMAND_FORGETS | (window->change_has_edits ? BLK_COMMAND_CONTINUES : 0U),
-        .edits = edits->all,
-        .count = edits->count,
-        .tag = window->change_tag};
+    blk_command command = edits_command(window, edits);
+    command.flags |= bk_vim_room_flags(window);
     edits_drop_others(window, edits);
-    const blk_result done = blk_document_edit(window->buffer->document, &command, NULL);
-    BK_ASSERT(done != BLK_INVALID);
+    blk_answer answer = {.size = sizeof(answer)};
+    const blk_result done = blk_document_edit(window->buffer->document, &command, &answer);
+    bk_vim_room_said(window, done, &answer);
     if (done == BLK_OK) {
         window->version = bk_vim_version(window);
         if (!window->change_has_edits) {
@@ -216,9 +233,8 @@ bool bk_vim_edits_apply(bk_vim_window *window, const bk_vim_edits *edits) {
         }
         window->change_has_edits = true;
         edits_move_others(window, edits);
-    } else {
-        vim->scratch.is_full = true;
     }
+    BK_ASSERT(done == BLK_OK || vim->scratch.is_full);
     bk_vim_change_end(window);
     return done == BLK_OK;
 }
@@ -230,6 +246,26 @@ bool bk_vim_change(bk_vim_window *window, uint32_t start, uint32_t end, bk_vim_t
         .scratch = &window->vim->scratch, .all = &edit, .count = 1, .room = 1};
     BK_ASSERT(end <= bk_vim_size(window));
     return bk_vim_edits_apply(window, &edits);
+}
+
+bool bk_vim_change_fits(bk_vim_window *window, uint32_t start, uint32_t end, bk_vim_text text) {
+    BK_ASSERT(start <= end);
+    blk_edit edit = {.start = start, .end = end, .text = text.bytes, .text_bytes = text.size};
+    const bk_vim_edits edits = {
+        .scratch = &window->vim->scratch, .all = &edit, .count = 1, .room = 1};
+    BK_ASSERT(end <= bk_vim_size(window));
+    return bk_vim_edits_fit(window, &edits);
+}
+
+void bk_vim_change_again(bk_vim_window *window) {
+    struct blk_vim *vim = window->vim;
+    BK_ASSERT(window->change_depth > 0);
+    if (!window->change_has_edits) return;
+    window->change_has_edits = false;
+    window->change_cursor = window->cursor;
+    vim->tag_next += 1;
+    window->change_tag = vim->tag_next;
+    BK_ASSERT(window->change_tag != 0);
 }
 
 void bk_vim_change_begin(bk_vim_window *window) {

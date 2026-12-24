@@ -21,6 +21,9 @@ macros, mappings, `:normal` and `:g`. Here nothing is allocated after an object 
 - **There is one room for a command.** Lines, edits and the texts of a command are in a block that is empty again before the
   next key. What does not fit sets a flag, and the only function that writes to the document does nothing while it is set.
   So no command has to look for a lack of memory in the middle.
+- **A document without room is a request that waits.** The module asks before the first edit of a key. If it does not fit,
+  the key is not done, and the same one is done again after the app reserves. The other way was that the app gives the key
+  again, but it does not know the keys of a macro, of `.` or of `:g`, which are the ones that need the room.
 - **A pattern of Vim is translated.** Its four kinds of magic become the syntax of JavaScript, and `blk_pattern` runs it.
   What has no translation is refused with the error that Vim gives to a wrong pattern.
 - **The screen is the one of the view.** How many rows a line has is asked to `blk_view`, and not counted again, so a fold,
@@ -30,6 +33,8 @@ macros, mappings, `:normal` and `:g`. Here nothing is allocated after an object 
 ## Consequences
 
 - The undo of Vim and the one of the editor are the same, and an app may mix both.
-- The public API got `blk_pattern_*`, `blk_letter_columns` and `rows_seen`. Another module may use them.
+- The public API got `blk_pattern_*`, `blk_letter_columns`, `rows_seen`, `blk_document_edit_room` and
+  `blk_document_undo_room`. Another module may use them.
 - With several cursors in the editor, Vim takes the first one, and gives one back.
+- An app has to answer `BLK_VIM_REQUEST_ROOM`, or nothing goes on until `blk_vim_escape`.
 - `:g` inside of `:g` is refused, as Vim does, and so is a depth of more than 32.

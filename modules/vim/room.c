@@ -1,0 +1,204 @@
+#define BLK_UNSTABLE
+#include "vim/room.h"
+
+#include "base/assert.h"
+#include "base/memory.h"
+
+#include "blinky.h"
+#include "blinky_vim.h"
+#include "vim/events.h"
+#include "vim/scratch.h"
+#include "vim/structs.h"
+
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+
+/// What a key may do after its first edit, but for the ones that ask for more.
+#define MORE_EDITS 8U
+#define MORE_BYTES 1024U
+/// The most that the document lets ask for.
+#define EDITS_MAX 65535U
+#define BYTES_MAX (UINT32_MAX / 4U)
+
+void bk_vim_room_open(bk_vim_window *window, const bk_vim_typed *key) {
+    struct blk_vim *vim = window->vim;
+    bk_vim_room *room = &vim->room;
+    BK_ASSERT(!room->is_open);
+    BK_ASSERT(key != NULL || vim->frames_count > 0);
+    bk_memory_copy(&room->window, window, sizeof(*window));
+    bk_memory_copy(room->frames, vim->frames, (uint64_t)vim->frames_count * sizeof(bk_vim_frame));
+    room->frames_count = vim->frames_count;
+    room->keys_count = vim->typeahead.count;
+    room->has_key = key != NULL;
+    if (key != NULL) room->key = *key;
+    room->recorded = vim->recorded;
+    room->repeat = vim->repeat;
+    room->repeat_next = vim->repeat_next;
+    room->is_repeat_recording = vim->is_repeat_recording;
+    room->clipboard_is_fresh = vim->clipboard_is_fresh;
+    room->block_window = vim->block_window;
+    room->is_last = room->is_last_next;
+    room->is_last_next = false;
+    room->is_asked = false;
+    room->has_edits = false;
+    room->is_lacking = false;
+    room->has_said = false;
+    room->lack = BK_VIM_LACK_NONE;
+    room->is_open = true;
+}
+
+/// The jumps are anchors, which are the ones of now, and what was said stays.
+static void room_restore(bk_vim_window *window) {
+    struct blk_vim *vim = window->vim;
+    bk_vim_room *room = &vim->room;
+    bk_vim_window *before = &room->window;
+    BK_ASSERT(before->id == window->id);
+    BK_ASSERT(!room->has_edits);
+    bk_memory_copy(before->jumps, window->jumps, sizeof(before->jumps));
+    before->jumps_count = window->jumps_count;
+    before->jump_at = window->jump_at;
+    before->jump_mark = window->jump_mark;
+    if (room->has_said) {
+        before->message = window->message;
+        before->message_level = window->message_level;
+        before->message_stays = window->message_stays;
+    }
+    before->missing_bytes = window->missing_bytes;
+    bk_memory_copy(window, before, sizeof(*window));
+    bk_memory_copy(vim->frames, room->frames, (uint64_t)room->frames_count * sizeof(bk_vim_frame));
+    vim->frames_count = room->frames_count;
+    vim->typeahead.count = room->keys_count;
+    vim->recorded = room->recorded;
+    vim->repeat = room->repeat;
+    vim->repeat_next = room->repeat_next;
+    vim->is_repeat_recording = room->is_repeat_recording;
+    vim->clipboard_is_fresh = room->clipboard_is_fresh;
+    vim->block_window = room->block_window;
+    vim->scratch.is_full = false;
+    if (!room->has_key) return;
+    BK_ASSERT(vim->typeahead.count < vim->typeahead.max); // It was there before.
+    bk_vim_typed key = room->key;
+    key.can_map = false; // The mappings already saw it.
+    vim->typeahead.keys[vim->typeahead.count] = key;
+    vim->typeahead.count += 1;
+}
+
+bool bk_vim_room_close(bk_vim_window *window) {
+    struct blk_vim *vim = window->vim;
+    bk_vim_room *room = &vim->room;
+    BK_ASSERT(room->is_open);
+    room->is_open = false;
+    if (!room->is_lacking) return false;
+    BK_ASSERT(window->missing_bytes > 0);
+    room->is_lacking = false;
+    room_restore(window);
+    const bk_vim_event event = {
+        .request = BLK_VIM_REQUEST_ROOM, .missing_bytes = window->missing_bytes};
+    // A request that has no place is refused with its command.
+    if (!bk_vim_request(window, &event, (bk_vim_text){0}, (bk_vim_text){0}, true)) {
+        vim->scratch.is_full = true;
+    }
+    return true;
+}
+
+/// The document says that a unit does not fit. It can only wait if it changed nothing yet.
+static void room_refused(bk_vim_window *window, const blk_answer *answer) {
+    struct blk_vim *vim = window->vim;
+    BK_ASSERT(vim != NULL);
+    BK_ASSERT(vim->room.is_open);
+    window->missing_bytes = answer->missing_bytes;
+    vim->room.lack = answer->missing_bytes > 0 ? BK_VIM_LACK_ROOM : BK_VIM_LACK_STEPS;
+    vim->room.is_lacking = answer->missing_bytes > 0 && !vim->room.has_edits;
+    vim->scratch.is_full = true;
+}
+
+static bool room_question(
+    bk_vim_window *window, const blk_command *command, uint64_t edits, uint64_t bytes) {
+    struct blk_vim *vim = window->vim;
+    bk_vim_room *room = &vim->room;
+    if (vim->scratch.is_full) return false;
+    BK_ASSERT(!room->is_lacking);
+    if (!room->is_open || room->is_asked || room->has_edits || room->is_last) return true;
+    blk_answer answer = {.size = sizeof(answer)};
+    const uint32_t more_edits = edits < EDITS_MAX ? (uint32_t)edits : EDITS_MAX;
+    const uint64_t more_bytes = bytes < BYTES_MAX ? bytes : BYTES_MAX;
+    const blk_result result = blk_document_edit_room(
+        window->buffer->document, command, more_edits, more_bytes, &answer);
+    BK_ASSERT(result != BLK_INVALID);
+    room->is_asked = result == BLK_OK;
+    if (result != BLK_OK) room_refused(window, &answer);
+    return result == BLK_OK;
+}
+
+bool bk_vim_room_ask(bk_vim_window *window, uint64_t edits, uint64_t bytes) {
+    const blk_edit nothing = {.text = NULL};
+    const blk_command command = {.size = sizeof(command), .edits = &nothing, .count = 1};
+    BK_ASSERT(window->buffer != NULL);
+    BK_ASSERT(edits > 0);
+    return room_question(window, &command, edits + MORE_EDITS, bytes + MORE_BYTES);
+}
+
+bool bk_vim_room_fits(bk_vim_window *window, const blk_command *command) {
+    BK_ASSERT(command->count > 0);
+    BK_ASSERT(command->edits != NULL);
+    return room_question(window, command, MORE_EDITS, MORE_BYTES);
+}
+
+uint32_t bk_vim_room_flags(const bk_vim_window *window) {
+    const bk_vim_room *room = &window->vim->room;
+    BK_ASSERT(window->mode <= BK_VIM_COMMAND_LINE);
+    BK_ASSERT(!room->is_lacking);
+    if (!room->is_open || room->has_edits) return BLK_COMMAND_FORGETS;
+    // Who types goes on also if the app has no more room, as in any editor.
+    const bool is_typing = window->mode == BK_VIM_INSERT || window->mode == BK_VIM_REPLACE;
+    return room->is_last && is_typing ? BLK_COMMAND_FORGETS : 0U;
+}
+
+void bk_vim_room_said(bk_vim_window *window, blk_result result, const blk_answer *answer) {
+    struct blk_vim *vim = window->vim;
+    BK_ASSERT(result != BLK_INVALID);
+    BK_ASSERT(window->buffer != NULL);
+    if (result == BLK_OK) {
+        vim->room.has_edits = true;
+        window->buffer->is_almost_full = answer->is_almost_full != 0;
+        return;
+    }
+    window->missing_bytes = answer->missing_bytes;
+    vim->room.lack = answer->missing_bytes > 0 ? BK_VIM_LACK_ROOM : BK_VIM_LACK_STEPS;
+    vim->scratch.is_full = true;
+}
+
+bk_vim_room_undo bk_vim_room_ask_undo(bk_vim_window *window, bool is_redo) {
+    const bk_vim_room *room = &window->vim->room;
+    BK_ASSERT(window->buffer != NULL);
+    BK_ASSERT(!room->is_lacking);
+    if (!room->is_open || (room->is_last && !room->has_edits)) return BK_VIM_UNDO_FITS;
+    blk_answer answer = {.size = sizeof(answer)};
+    const blk_result result = blk_document_undo_room(
+        window->buffer->document, is_redo ? 1U : 0U, &answer);
+    if (result == BLK_OK || answer.missing_bytes == 0) return BK_VIM_UNDO_FITS;
+    if (room->has_edits) return BK_VIM_UNDO_LATER;
+    room_refused(window, &answer);
+    return BK_VIM_UNDO_WAITS;
+}
+
+void bk_vim_room_answered(struct blk_vim *vim, bool is_last) {
+    BK_ASSERT(!vim->room.is_open);
+    BK_ASSERT(vim->blocked.number == 0);
+    vim->room.is_last_next = is_last;
+}
+
+void bk_vim_room_explain(bk_vim_window *window) {
+    const bk_vim_lack lack = window->vim->room.lack;
+    BK_ASSERT(!window->vim->scratch.is_full);
+    BK_ASSERT(lack <= BK_VIM_LACK_STEPS);
+    window->vim->room.lack = BK_VIM_LACK_NONE;
+    if (lack == BK_VIM_LACK_ROOM) {
+        bk_vim_say(window, BK_VIM_FAILS, BK_VIM_TEXT("The document has no room for it"));
+    } else if (lack == BK_VIM_LACK_STEPS) {
+        bk_vim_say(window, BK_VIM_FAILS, BK_VIM_TEXT("Too many changes for one step of undo"));
+    } else {
+        bk_vim_say(window, BK_VIM_FAILS, BK_VIM_TEXT("Too large for one command"));
+    }
+}

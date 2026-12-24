@@ -1,6 +1,7 @@
 // What the files with the commands of `:` share.
 #pragma once
 
+#include "vim/ex.h"
 #include "vim/scratch.h"
 #include "vim/structs.h"
 
@@ -97,6 +98,9 @@ bool bk_vim_ex_global(bk_vim_window *window, const bk_vim_ex_command *command);
 bool bk_vim_ex_normal(bk_vim_window *window, const bk_vim_ex_command *command);
 bool bk_vim_ex_state(bk_vim_window *window, const bk_vim_ex_command *command);
 bool bk_vim_ex_map(bk_vim_window *window, const bk_vim_ex_command *command);
+
+/// The next command between the `|` of a line.
+bk_vim_progress bk_vim_ex_next(bk_vim_window *window, bk_vim_frame *frame);
 
 /// Whether a `:g` is going on.
 bool bk_vim_ex_in_global(const bk_vim_window *window);

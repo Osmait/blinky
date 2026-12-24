@@ -11,6 +11,7 @@
 #include "vim/operators.h"
 #include "vim/pending.h"
 #include "vim/registers.h"
+#include "vim/room.h"
 #include "vim/scratch.h"
 #include "vim/structs.h"
 #include "vim/typeahead.h"
@@ -531,6 +532,12 @@ bool bk_vim_put_region(bk_vim_window *window, const bk_vim_region *region, bk_vi
     // The delete writes the registers, so the text is taken before.
     const bk_vim_source source = bk_vim_register_source(window, how->reg, &text);
     if (source == BK_VIM_SOURCE_WAITS) return true;
+    // The delete goes first, and it can only wait before it.
+    const bool is_line = text.kind == BK_VIM_CHARS && bk_vim_text_count(text.text, '\n') == 0;
+    const bool goes_down = is_line || text.kind == BK_VIM_BLOCK; // Something in each row.
+    const uint64_t rows = goes_down ? region->end.row - region->start.row + 1U : 1U;
+    const uint64_t bytes = (uint64_t)text.text.size + 1U;
+    if (!bk_vim_room_ask(window, rows + 1U, bytes * rows * how->count)) return false;
     window->mode = BK_VIM_NORMAL;
     bk_vim_change_begin(window);
     const bool is_done = put_area(

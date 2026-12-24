@@ -40,18 +40,17 @@ void bk_vim_ex_say(bk_vim_window *window, bk_vim_text text) {
     struct blk_vim *vim = window->vim;
     BK_ASSERT(vim->frames_count <= BK_VIM_FRAMES_MAX);
     BK_ASSERT(text.bytes != NULL || text.size == 0);
-    if (vim->frames_count > 0) {
-        bk_vim_frame *frame = &vim->frames[vim->frames_count - 1U];
-        if (frame->kind == BK_VIM_FRAME_GLOBAL) {
-            if (frame->output.size > 0) {
-                (void)bk_vim_kept_add(&frame->output, BK_VIM_TEXT("\n"));
-            }
-            const uint32_t left = frame->output.room - frame->output.size;
-            (void)bk_vim_kept_add(&frame->output, bk_vim_text_part(text, 0, left));
-            return;
-        }
+    // The command may be one of several between `|`.
+    uint32_t place = vim->frames_count;
+    while (place > 0 && vim->frames[place - 1U].kind == BK_VIM_FRAME_LINE) place -= 1;
+    if (place == 0 || vim->frames[place - 1U].kind != BK_VIM_FRAME_GLOBAL) {
+        bk_vim_say(window, BK_VIM_SAYS, text);
+        return;
     }
-    bk_vim_say(window, BK_VIM_SAYS, text);
+    bk_vim_frame *frame = &vim->frames[place - 1U];
+    if (frame->output.size > 0) (void)bk_vim_kept_add(&frame->output, BK_VIM_TEXT("\n"));
+    const uint32_t left = frame->output.room - frame->output.size;
+    (void)bk_vim_kept_add(&frame->output, bk_vim_text_part(text, 0, left));
 }
 
 /// Some rows, as the bytes where they start.
@@ -76,8 +75,7 @@ static void global_add(bk_vim_window *window, global_lines *lines, uint32_t row)
     lines->count += 1;
 }
 
-/// Puts a command that goes line by line over the ones that there are. All of it is one change.
-static bool global_open(bk_vim_window *window, bk_vim_frame *frame, const global_lines *lines) {
+bool bk_vim_frame_push(bk_vim_window *window, bk_vim_frame *frame) {
     struct blk_vim *vim = window->vim;
     BK_ASSERT(vim->frames_count <= BK_VIM_FRAMES_MAX);
     if (vim->scratch.is_full) return false;
@@ -86,18 +84,28 @@ static bool global_open(bk_vim_window *window, bk_vim_frame *frame, const global
             window, BK_VIM_TEXT("E192: Recursive use of :normal too deep"), (bk_vim_text){0});
         return false;
     }
-    bk_vim_change_begin(window);
     frame->window = window->id;
     frame->keys_below = vim->typeahead.count;
     frame->scratch_used = vim->scratch.used;
     frame->change_depth = window->change_depth;
-    frame->lines = lines->all;
-    frame->lines_count = lines->count;
-    frame->origin = window->cursor;
     vim->frames[vim->frames_count] = *frame;
     vim->frames_count += 1;
     vim->keys_window = window->id;
-    BK_ASSERT(frame->change_depth > 0);
+    BK_ASSERT(vim->frames_count <= BK_VIM_FRAMES_MAX);
+    return true;
+}
+
+/// A command that goes line by line. All of it is one change.
+static bool global_open(bk_vim_window *window, bk_vim_frame *frame, const global_lines *lines) {
+    struct blk_vim *vim = window->vim;
+    BK_ASSERT(lines->count <= lines->room);
+    frame->lines = lines->all;
+    frame->lines_count = lines->count;
+    frame->origin = window->cursor;
+    if (!bk_vim_frame_push(window, frame)) return false;
+    bk_vim_change_begin(window);
+    vim->frames[vim->frames_count - 1U].change_depth = window->change_depth;
+    BK_ASSERT(window->change_depth > 0);
     return true;
 }
 
@@ -225,8 +233,25 @@ static void global_next_line(bk_vim_window *window, bk_vim_frame *frame) {
     frame->line_at += 1;
 }
 
+/// What the app writes at once. In Replace mode it goes letter by letter, for each one takes the
+/// place of another.
+static bk_vim_progress global_text(bk_vim_window *window, bk_vim_frame *frame) {
+    const bk_vim_text text = frame->command;
+    BK_ASSERT(frame->kind == BK_VIM_FRAME_TEXT);
+    BK_ASSERT(window->buffer != NULL);
+    const bool inserts = window->mode == BK_VIM_INSERT || window->mode == BK_VIM_REPLACE;
+    if (text.size == 0 || !inserts) return BK_VIM_STEP_ENDS;
+    const uint32_t size = window->mode == BK_VIM_INSERT ? text.size : bk_vim_step_after(text, 0);
+    frame->command = bk_vim_text_part(text, size, text.size);
+    const bool is_done = bk_vim_insert_text(window, bk_vim_text_part(text, 0, size));
+    return is_done ? BK_VIM_STEP_AGAIN : BK_VIM_STEP_FAILS;
+}
+
 bk_vim_progress bk_vim_ex_step(struct blk_vim *vim, bk_vim_frame *frame) {
     bk_vim_window *window = &vim->windows[frame->window - 1U];
+    if (frame->kind == BK_VIM_FRAME_LINE) return bk_vim_ex_next(window, frame);
+    if (frame->kind == BK_VIM_FRAME_TEXT) return global_text(window, frame);
+    if (frame->kind == BK_VIM_FRAME_REPEAT) return bk_vim_insert_again(window, frame);
     BK_ASSERT(vim->frames_count > 0);
     BK_ASSERT(frame->line_at <= frame->lines_count);
     const bool has_lines = frame->lines != NULL;

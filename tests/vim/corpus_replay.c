@@ -55,6 +55,7 @@ typedef struct replay_file {
     uint32_t known_count;
     replay_group groups[GROUPS_MAX];
     uint32_t groups_count;
+    uint32_t rooms_given;
 } replay_file;
 
 /// A case, in fields that end with a zero.
@@ -304,7 +305,7 @@ static void replay_compare(
 }
 
 /// Types a case. The fields that are not keys are as they are in the file.
-static void replay_run(const replay_file *file, replay_case *one, replay_report *report) {
+static void replay_run(replay_file *file, replay_case *one, replay_report *report) {
     static char text[TEXT_BYTES];
     vim_world world;
     for (uint32_t index = 6; index < one->count; index += 1) {
@@ -328,6 +329,7 @@ static void replay_run(const replay_file *file, replay_case *one, replay_report 
     }
     vim_world_open(
         &world, (blk_piece){.text = (const uint8_t *)text, .text_bytes = size}, cursor, window);
+    world.gives_room = true;
     // What Neovim had before each case, and is not usual here.
     (void)vim_world_command(&world, "set commentstring=//\\ %s");
     static char setup[TEXT_BYTES];
@@ -344,7 +346,11 @@ static void replay_run(const replay_file *file, replay_case *one, replay_report 
         if (done != BLK_OK) replay_say(report, "answer", "BLK_OK", "another one");
     }
     const uint64_t until = blk_vim_wait_until(world.vim);
-    if (until != UINT64_MAX) TEST_CHECK(blk_vim_wait_end(world.vim, until) == BLK_OK);
+    if (until != UINT64_MAX) {
+        const blk_result done = blk_vim_wait_end(world.vim, until);
+        TEST_CHECK(vim_world_give_room(&world, done) == BLK_OK);
+    }
+    file->rooms_given += world.rooms_given;
     replay_compare(file, &world, one, report);
     vim_world_close(&world);
 }
@@ -404,7 +410,7 @@ int main(int count, char **arguments) {
         (void)printf("%-10s %5u of %5u, and %u known\n", group->name, group->passes, group->cases,
             group->known);
     }
-    (void)printf("%u wrong\n", wrong);
+    (void)printf("%u wrong, and %u waited for room\n", wrong, file.rooms_given);
     free(file.bytes);
     return wrong == 0 ? 0 : 1;
 }

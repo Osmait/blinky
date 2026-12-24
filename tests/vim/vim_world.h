@@ -20,12 +20,19 @@ typedef struct vim_world {
     blk_vim *vim;
     uint32_t window;
     uint64_t time;
+    bool gives_room;      // Each request of room has its answer at once.
+    uint32_t rooms_given; // How many there were.
 } vim_world;
+
+/// What a refusal says that `waiting.c` makes up: there is nothing to reserve.
+#define WORLD_BYTES_NOT_MISSING 12345U
 
 /// `columns` and `rows` are of the window, or zero for one without a view.
 typedef struct vim_world_size {
     uint32_t columns;
     uint32_t rows;
+    uint32_t document_bytes; // The limit of the document. Zero is a usual one.
+    uint32_t undo_steps;     // The same.
 } vim_world_size;
 
 void vim_world_open(vim_world *self, blk_piece text, uint64_t cursor, vim_world_size size);
@@ -37,6 +44,9 @@ blk_result vim_world_keys(vim_world *self, const char *keys);
 /// A line of `:`.
 blk_result vim_world_command(vim_world *self, const char *line);
 
+/// Answers the requests of room, if the world gives it. The other events go away.
+blk_result vim_world_give_room(vim_world *self, blk_result result);
+
 blk_vim_state vim_world_state(vim_world *self);
 
 /// The text goes in `bytes`, with a zero at the end. Ends the test if it does not fit.
@@ -46,3 +56,8 @@ blk_piece vim_piece(const char *text);
 
 /// Ends the test if the text is another one, or the cursor is not at a byte.
 void vim_world_check(vim_world *self, const char *text, uint64_t cursor);
+
+// What a build of the module calls in place of the document: `waiting.c`.
+blk_result waiting_edit_room(blk_document *document, const blk_command *command,
+    uint32_t more_edits, uint64_t more_bytes, blk_answer *answer);
+blk_result waiting_undo_room(blk_document *document, uint32_t is_redo, blk_answer *answer);

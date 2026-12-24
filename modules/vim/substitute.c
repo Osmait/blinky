@@ -510,6 +510,27 @@ static bool substitute_joins(const substitute_parts *parts) {
     return flags.size == 0 || bk_vim_text_find(BK_VIM_TEXT("glp#"), 0, flags.bytes[0]) < 4U;
 }
 
+static bool substitute_do(bk_vim_window *window, const bk_vim_ex_range *range,
+    const substitute_parts *parts, const substitute_how *how) {
+    BK_ASSERT(range->first <= range->last);
+    if (substitute_joins(parts) && !window->vim->options.is_javascript) {
+        const uint32_t rows = range->last - range->first + 1U;
+        const uint32_t joined = range->last < bk_vim_row_last(window) ? rows + 1U : rows;
+        return joined < 2 || bk_vim_join(window, range->first, joined, false);
+    }
+    substitute_walk walk = {.from = bk_vim_line_start(window, range->first),
+        .limit = bk_vim_line_end(window, range->last),
+        .end = BK_VIM_NOWHERE,
+        .last = BK_VIM_NOWHERE,
+        .is_global = how->is_global,
+        .has_breaks = substitute_has_breaks(parts->pattern)};
+    BK_ASSERT(walk.from <= walk.limit);
+    if (how->asks && !how->only_counts) {
+        return substitute_open(window, &walk, how, parts);
+    }
+    return substitute_all(window, &walk, how, parts->replacement);
+}
+
 bool bk_vim_ex_substitute(bk_vim_window *window, const bk_vim_ex_command *command) {
     bk_vim_scratch *scratch = &window->vim->scratch;
     substitute_parts parts = {0};
@@ -524,21 +545,15 @@ bool bk_vim_ex_substitute(bk_vim_window *window, const bk_vim_ex_command *comman
     if (!bk_vim_ex_count(window, &range, parts.count)) return false;
     if (!substitute_mean(window, parts.flags, &how)) return false;
     if (!bk_vim_match_set(window, parts.pattern, how.letters)) return false;
+    // Both may be made of the ones before, so who starts again needs those.
+    bk_vim_search *search = &window->vim->search;
+    const bk_vim_text old = bk_vim_text_keep(scratch, bk_vim_kept_text(&search->sub_replacement));
+    const bk_vim_text old_flags = bk_vim_text_keep(scratch, bk_vim_kept_text(&search->sub_flags));
     if (!substitute_keep(window, &parts)) return false;
-    if (substitute_joins(&parts) && !window->vim->options.is_javascript) {
-        const uint32_t rows = range.last - range.first + 1U;
-        const uint32_t joined = range.last < bk_vim_row_last(window) ? rows + 1U : rows;
-        return joined < 2 || bk_vim_join(window, range.first, joined, false);
+    const bool is_done = substitute_do(window, &range, &parts, &how);
+    if (window->vim->room.is_lacking) {
+        (void)bk_vim_kept_set(&search->sub_replacement, old);
+        (void)bk_vim_kept_set(&search->sub_flags, old_flags);
     }
-    substitute_walk walk = {.from = bk_vim_line_start(window, range.first),
-        .limit = bk_vim_line_end(window, range.last),
-        .end = BK_VIM_NOWHERE,
-        .last = BK_VIM_NOWHERE,
-        .is_global = how.is_global,
-        .has_breaks = substitute_has_breaks(parts.pattern)};
-    BK_ASSERT(walk.from <= walk.limit);
-    if (how.asks && !how.only_counts) {
-        return substitute_open(window, &walk, &how, &parts);
-    }
-    return substitute_all(window, &walk, &how, parts.replacement);
+    return is_done;
 }
