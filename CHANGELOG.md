@@ -131,6 +131,7 @@ Versions 0.x may break the API. Each one says how to move to it.
   ranges, and now 0.8 ms (#109).
 - A view is one of the `BLK_FOLLOWERS_MAX` objects that may follow a document, and was six. Sixteen views over one
   document work, with room for sixteen objects more (#63).
+- A text with more states of its colours than the limit takes a time in line with its size (#20). `bench/limits.c` has it.
 
 ## 0.8: language servers
 

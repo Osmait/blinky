@@ -601,6 +601,9 @@ else()
   blinky_program(colour_bench bench/colour.c bench/report.c ${colours} tests/test.c)
   target_link_libraries(colour_bench PRIVATE blinky_grammars)
   add_test(NAME colour_bench COMMAND colour_bench c 1 "${PROJECT_SOURCE_DIR}/bench/colour.c")
+  blinky_program(limits_bench bench/limits.c bench/report.c tests/text/app.c tests/test.c)
+  target_link_libraries(limits_bench PRIVATE blinky_grammars)
+  add_test(NAME limits_bench COMMAND limits_bench 4000)
   blinky_program(find_bench bench/find.c bench/report.c tests/rules/workshop.c tests/text/app.c
     tests/test.c)
   add_test(NAME find_bench COMMAND find_bench "${PROJECT_SOURCE_DIR}/bench/find.c" 1)
@@ -628,7 +631,7 @@ else()
   blinky_program(view_bench bench/view.c bench/corpus.c bench/report.c tests/text/app.c tests/test.c)
   add_test(NAME view_bench COMMAND view_bench full mixed 1 app 1)
   add_test(NAME view_bench_line COMMAND view_bench whole han_line 1 plain 1)
-  set_tests_properties(text_bench colour_bench edit_bench folds_bench completion_bench monaco_data
+  set_tests_properties(text_bench colour_bench limits_bench edit_bench folds_bench completion_bench monaco_data
     scenarios scenarios_edited view_bench view_bench_line
     PROPERTIES TIMEOUT 60
     ENVIRONMENT "${sanitizer_environment}")

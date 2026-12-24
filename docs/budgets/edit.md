@@ -52,7 +52,9 @@ about brackets asks the bracket tree of the document (`docs/budgets/brackets.md`
 before its place again. One listener hears the tokens of each line as they are made, so that the tree does not colour
 it twice. When the lexer has no room for a new
 state, it forgets the ones that no line uses, and if that is not enough the line has no colours and the next one starts
-in the same state, as a line that is too long.
+in the same state, as a line that is too long. To look for the states in use reads the state of every line, so it is not
+done again until 64 lines more, and one for each 1,024 that it read, have been coloured, or until an edit. If not, a
+text with more states than the limit would read them all for each line.
 
 `lines_max` by default is one line for each 8 bytes of room of the document, and 1,000 more. In the real code of phase
 2a the states took at most 0.13 times the text. The lines after `lines_max` are plain.

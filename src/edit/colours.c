@@ -76,6 +76,7 @@ void bk_colours_open(bk_colours *colours, const bk_document *document, uint32_t 
     colours->known = 0;
     colours->kept_from = 0;
     colours->kept_to = 0;
+    colours->room_wait = 0;
     colours->epoch += 1; // Also without a language: what was seen had other colours.
     if (language == BK_INDEX_NONE) return;
     const uint32_t start = bk_lexer_start(&colours->lexer, language);
@@ -147,6 +148,7 @@ void bk_colours_follow(bk_colours *colours) {
     BK_ASSERT(document != NULL);
     BK_ASSERT(colours->version <= document->version);
     if (colours->version == document->version) return;
+    colours->room_wait = 0; // The lines that went may have had states of their own.
     const bk_reader reader = bk_document_reader(document);
     const bool is_next = document->version == colours->version + 1U;
     if (is_next) {
@@ -168,7 +170,12 @@ void bk_colours_follow(bk_colours *colours) {
 
 // Colouring --------------------------------------------------------------------------------------
 
-// The states that lines still use, so that the lexer may forget the others.
+#define ROOM_WAIT_LINES 64U       // To look at every state of the lexer costs about as much.
+#define ROOM_LINES_PER_LINE 1024U // And to look at the states of so many lines, as one line.
+
+// The states that lines still use, so that the lexer may forget the others. If they are nearly all
+// of them, the next line finds no room again: so it does not look again until the lines coloured
+// since then cost as much as looking.
 static void colours_room(bk_colours *colours) {
     BK_ASSERT(colours->known <= colours->limits.lines_max);
     BK_ASSERT(colours->kept_to <= colours->limits.lines_max);
@@ -181,6 +188,8 @@ static void colours_room(bk_colours *colours) {
         bk_lexer_keep_state(&colours->lexer, colours->states[line]);
     }
     bk_lexer_keep_close(&colours->lexer);
+    const uint32_t looked = colours->known + (colours->kept_to - colours->kept_from);
+    colours->room_wait = ROOM_WAIT_LINES + (looked / ROOM_LINES_PER_LINE);
 }
 
 // A text from a state: the state after it, and its tokens in `raw`. With no room for a new state,
@@ -191,7 +200,9 @@ static bk_line_colours colours_text(bk_colours *colours, uint32_t state, bk_line
     const uint32_t language = lexer->stacks[lexer->lines[state].stack].language;
     bk_line_colours made = {.tokens = colours->raw, .tokens_max = colours->limits.tokens_max};
     bk_lexer_colour(lexer, language, state, &text, &made);
-    if (made.outcome == BK_LINE_FULL) {
+    if (colours->room_wait > 0) {
+        colours->room_wait -= 1;
+    } else if (made.outcome == BK_LINE_FULL) {
         colours_room(colours);
         bk_lexer_colour(lexer, language, state, &text, &made);
     }

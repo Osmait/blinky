@@ -11,7 +11,6 @@
 #include "edit/tokens.h"
 #include "rules/grammar.h"
 #include "rules/language.h"
-#include "rules/names.h"
 #include "test.h"
 #include "text/app.h"
 #include "text/blocks.h"
@@ -44,15 +43,15 @@ typedef struct world {
     uint64_t random;
 } world;
 
-static void world_open(world *self, const char *text, uint32_t lines_max) {
+static void world_open_in(
+    world *self, const blk_grammar *grammar, const char *text, uint32_t lines_max) {
     *self = (world){.memory = {.allocations = 0}, .random = 0x9E3779B97F4A7C15ULL};
-    const blk_grammar *grammars[] = {blk_grammar_typescript()};
+    const blk_grammar *grammars[] = {grammar};
     const blk_allocator allocator = app_allocator(&self->memory);
     TEST_CHECK(bk_languages_create(&allocator, grammars, 1, &self->languages) == BK_OK);
-    self->document = app_document(&self->memory, text, TEXT_MAX);
-    const bk_name name = {.text = (const uint8_t *)"typescript", .size = 10};
-    self->language = bk_languages_find(self->languages, name);
-    TEST_CHECK(self->language != BK_INDEX_NONE);
+    const uint32_t text_bytes = (uint32_t)strlen(text);
+    self->document = app_document(&self->memory, text, TEXT_MAX + text_bytes);
+    self->language = 0; // The only one.
     const bk_colours_limits limits = {
         .lines_max = lines_max, .tokens_max = TOKENS_MAX, .command_lines = 1000};
     bk_arena arena = bk_arena_measure();
@@ -66,6 +65,10 @@ static void world_open(world *self, const char *text, uint32_t lines_max) {
     self->model = bk_colours_create(&arena, self->languages, &limits);
     bk_arena_seal(&arena);
     bk_colours_open(&self->colours, self->document, self->language);
+}
+
+static void world_open(world *self, const char *text, uint32_t lines_max) {
+    world_open_in(self, blk_grammar_typescript(), text, lines_max);
 }
 
 static void world_close(world *self) {
@@ -377,6 +380,57 @@ static void random_edits_equal_the_model(void) {
     world_close(&self);
 }
 
+// Lines of JSON that open lists and objects in every order, each one in another state. Between two
+// of them, a line that closes everything.
+#define DEEP_LINES 12000U
+#define DEEP_LEVELS 13U
+
+static char *deep_text(void) {
+    char *text = malloc((size_t)DEEP_LINES * DEEP_LEVELS * 5U);
+    TEST_CHECK(text != NULL);
+    uint32_t at = 0;
+    for (uint32_t line = 0; line < DEEP_LINES; line += 1) {
+        const uint32_t path = line / 2U;
+        for (uint32_t level = 0; level < DEEP_LEVELS; level += 1) {
+            const bool is_open = line % 2U == 0;
+            const uint32_t bit = is_open ? level : DEEP_LEVELS - 1U - level;
+            const bool is_list = ((path >> bit) & 1U) != 0;
+            const char *piece = is_list ? "]" : "}";
+            if (is_open) piece = is_list ? "[" : "{\"\":";
+            const size_t size = strlen(piece);
+            memcpy(&text[at], piece, size);
+            at += (uint32_t)size;
+        }
+        text[at] = '\n';
+        at += 1;
+    }
+    text[at] = '\0';
+    return text;
+}
+
+// With more states than the lexer has room for, all of them in use, it does not look at every line
+// again for each one that comes.
+static void a_full_lexer_does_not_look_again_each_time(void) {
+    static world self;
+    char *text = deep_text();
+    world_open_in(&self, blk_grammar_json(), text, DEEP_LINES + 2U);
+    const uint64_t epoch = self.colours.epoch;
+    uint32_t steps = UINT32_MAX;
+    TEST_CHECK(bk_colours_run(&self.colours, &steps));
+    // It goes up each time that the lexer makes room.
+    const uint64_t rooms = self.colours.epoch - epoch;
+    TEST_CHECK(rooms > 0);
+    TEST_CHECK(rooms < DEEP_LINES / 50U);
+    // Without those lines there is room again.
+    write_at(&self, 0, (uint32_t)strlen(text), "[[[[[[[[[[[[[[[[[[[[1");
+    const bk_token *first = NULL;
+    uint32_t count = 0;
+    TEST_CHECK(bk_colours_line(&self.colours, 0, &steps, &first, &count));
+    TEST_CHECK(count == 2);
+    world_close(&self);
+    free(text);
+}
+
 int main(void) {
     static const test_case cases[] = {
         TEST_CASE(tokens_have_their_kind),
@@ -386,6 +440,7 @@ int main(void) {
         TEST_CASE(a_line_is_read_once),
         TEST_CASE(lines_are_read_until_one_ends_as_before),
         TEST_CASE(lines_after_the_room_are_plain),
+        TEST_CASE(a_full_lexer_does_not_look_again_each_time),
         TEST_CASE(random_edits_equal_the_model),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
