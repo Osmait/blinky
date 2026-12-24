@@ -38,7 +38,10 @@ static uint32_t lead_read(const bk_bracket_lead_text *text, uint32_t key_first, 
     const uint32_t end = bk_reader_end(reader).of[BK_SUM_BYTES];
     const uint32_t lines = bk_line_count(reader);
     if (key_first > key_last || key_first - 1U > end) return BK_BRACKET_LEAD_NONE;
-    uint32_t line = bk_reader_locate(reader, BK_SUM_BYTES, key_first - 1U).of[BK_SUM_BREAKS];
+    // The key after a bracket of several bytes is inside of it, and no bracket has a line break.
+    uint32_t place = key_first - 1U;
+    while (!bk_reader_is_place(reader, place)) place -= 1;
+    uint32_t line = bk_reader_place(reader, (bk_byte){place}).of[BK_SUM_BREAKS];
     bk_line_bytes bytes = bk_reader_line(reader, (bk_line){line});
     uint32_t lead = BK_BRACKET_LEAD_NONE;
     BK_ASSERT(bytes.start < key_first);

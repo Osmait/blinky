@@ -4,8 +4,9 @@ An embeddable code editor core in C11, with the behaviour of Monaco, named after
 gives it commands and memory, and gets back the rows to paint.
 
 **It is not finished.** What exists is the text, a document with undo, snapshots, positions, markers and search; the
-colours and rules of 95 languages; editing, with many cursors, snippets and the commands of Monaco; and a view, with the
-rows to paint, wrapping and scrolling, which is not in a version yet. Folds and the tree of brackets come next.
+colours and rules of 95 languages; editing, with many cursors, snippets and the commands of Monaco; a view, with the rows to
+paint, wrapping and scrolling; folds and brackets; find and replace; the difference of two texts; completion and hints; and a
+client of language servers. An app that uses it every day comes next.
 `examples/terminal.c` is an editor to try it, with find and a language server, and `examples/window/` one in a window.
 The license is MIT.
 

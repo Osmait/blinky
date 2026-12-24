@@ -396,8 +396,12 @@ bool bk_folds_hidden_next(const bk_folds *folds, uint32_t *next, bk_fold_hidden 
         index += 1;
         if (!hides) continue;
         *hidden = (bk_fold_hidden){.first = start + 1U, .last = end};
-        // The ones inside of it hide nothing more.
-        while (index < shown->count && shown->ends[index] <= end) index += 1;
+        // The ones inside of it hide nothing more. After an edit one that starts before may come
+        // later.
+        while (index < shown->count && shown->ends[index] <= end) {
+            if (shown->starts[index] < start) break;
+            index += 1;
+        }
         *next = index;
         return true;
     }

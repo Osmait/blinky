@@ -99,6 +99,9 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size_bytes) {
     const uint32_t language = data[0] % languages->count;
     uint32_t states[2];
     for (uint32_t which = 0; which < 2; which += 1) {
+        // The text before may have left no room.
+        bk_lexer_keep_open(&lexers[which]);
+        bk_lexer_keep_close(&lexers[which]);
         states[which] = bk_lexer_start(&lexers[which], language);
         TEST_CHECK(states[which] != BK_LEXER_NONE);
         forget(&lexers[which], states[which]);

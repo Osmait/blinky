@@ -105,6 +105,7 @@ typedef struct bk_fold_hidden {
 } bk_fold_hidden;
 
 /// The lines that the folded ranges hide, in order and without the ones that are inside of others.
+/// Between an edit and the steps they may be out of order, or cross each other.
 /// `*next` starts at zero. False if there are no more.
 bool bk_folds_hidden_next(const bk_folds *folds, uint32_t *next, bk_fold_hidden *hidden);
 

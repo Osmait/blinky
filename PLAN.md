@@ -429,12 +429,13 @@ On December 23, 2026. A version number comes out when all the phases before it a
 | Phase | State | What it waits for |
 | --- | --- | --- |
 | 1, 2a | Closed | |
-| 2b | Its code is done, and it was used by hand: `docs/by-hand.md` | The owner says if that is enough for G2.7 |
-| 3 | Its code is done, and it was used by hand: `docs/by-hand.md` | The owner says if that is enough for G3.3, and about the five goals of speed that are not met: `docs/benchmarks/phase-3.md` |
+| 2b | **Closed by the owner on December 23, 2026** | Nothing. The owner took the use by hand of `docs/by-hand.md` for G2.7 |
+| 3 | **Closed by the owner on December 23, 2026**, with five goals of speed not met: `docs/benchmarks/phase-3.md` | Nothing. The owner took the use by hand of `docs/by-hand.md` for G3.3, and not a week of a person |
 | 4 | **Closed by the owner on December 23, 2026**, with one goal of section 10 not met: tree-sitter takes from 13 to 53 ms at p95 after a key in C, and not 5 | Nothing. tree-sitter is optional, and Monarch is the one by default |
-| 5a, 5b | Their criteria pass | The versions before them |
-| 5c | Its criteria pass: the 95 methods are done | The versions before it |
+| 5a, 5b, 5c | Closed on December 23, 2026: their criteria pass. Version 0.8 has all of them | Nothing |
 | 6, 7, 8 | Not started | Phase 6 needs gpuzi, and phase 7 needs phase 6 |
+
+What was measured for each criterion of phases 2b to 5c is in `docs/criteria.md`.
 
 ### What gpuzi needs first
 

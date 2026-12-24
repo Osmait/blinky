@@ -2,9 +2,79 @@
 
 Versions 0.x may break the API. Each one says how to move to it.
 
-## 0.4: the view (not out yet)
+## 0.8: language servers
 
-Under `BLK_UNSTABLE` too.
+The versions 0.4 to 0.8 came out together, on December 23, 2026: their code grew at the same time, and none of them was
+out alone. Everything new in them is under `BLK_UNSTABLE`.
+
+- `blinky_lsp`, a library of its own with `blinky_lsp.h`: a client of language servers. It keeps the text of each
+  document equal in the server, asks with places of the text, and reads the answers as what the core takes. The app
+  starts the server and moves its bytes. `blk_lsp_selector_score` and `blk_lsp_pattern_has` say which documents and
+  files a server wants.
+- `blk_lsp_notebook_open` and the ones after it: notebooks, whose cells are documents as any other one. A server gets the
+  notebooks and the cells that it wants, and one that knows nothing of them gets each cell as a document.
+- In Zig, the module `blinky_lsp`, and the option `unstable` for the names that may still change.
+- `examples/terminal.c` shows wrapped lines, folds and guides, over a view. It finds and replaces, and with clangd, zls,
+  rust-analyzer or gopls it has proposals, what is wrong, and where each name is defined. `examples/window/` is a window
+  with a real font, over gpuzi.
+
+## 0.7: completion and hints
+
+- `blk_suggestions`: text that a source suggests, seen inside of the text, and accepted whole, by words or by lines, with its
+  other edits. While a list of proposals is open, `blk_suggestions_behind` shows only what goes on from its proposal.
+- `blk_completion_preview`: what accepting a proposal would write, to show it before.
+- `blk_next_edit`: an edit that a source suggests anywhere in the text, in the pieces that really change. They follow what
+  is typed, and all of them are accepted at once. `blk_next_edit_rename` says if it is another name for something.
+- `blk_symbols_at`, `blk_symbols_mark`, `blk_problems_next`: where the cursor is among the symbols of a text, which ones
+  have problems, and the next problem.
+- `blk_references_sort`, `blk_references_nearest`, `blk_references_next`: going through the references of a symbol.
+- `blk_actions_choose`: which of the actions of the servers are shown and in what order, and which lamp.
+- `blk_view_near`, `blk_editor_hint_place` and `blk_hint_labels_fit`: what to ask a server for, and the inlay hints and
+  code lenses that it answers.
+- `blk_formatting`: when a formatter is asked, after a letter, a paste or by hand, and whether its answer is still good.
+- `blk_smaller`: the edits of a formatter, as small as they can be, so marks and cursors stay where they are.
+- `blk_completion`: the proposals of an editor, with when to ask for them, which ones match and in what order, which one
+  is selected and what accepting it does, all as Monaco. The app asks its language servers and paints the list. Whatever
+  they answer is checked. `blk_picks` remembers what was accepted, for all the editors, and an app may save it.
+- `blk_signatures`: when the help of the arguments of a function is asked, seen and closed. The texts stay in the app.
+- `blk_document_undo_tag`: the number of what undo would take out, to undo an edit of several documents in all of them.
+
+## 0.6: find and difference
+
+- `blk_finding`: the box of find and replace, with patterns of JavaScript, as the one of Monaco. It works a part in each
+  call, one box goes from one editor to another, and a view paints its matches without a copy.
+- `blk_diff`: the difference of two texts, with the changes inside of the lines and the blocks that moved, as the one of
+  Monaco by default. It works a part in each call.
+
+## 0.5: language
+
+- `blk_document_brackets`: the brackets of a document and their pairs. An editor with them never reads the text from its
+  start to find one, and has the commands to jump, select and remove. A view paints each pair by how deep it is, and
+  the pair of the cursor.
+- `blk_folds`: the folds of an editor, from the indentation and the marks of its language or from the ranges of a language
+  server, with every command of Monaco. The view hides the lines, and an app may save what is folded. They need a
+  `blk_document_indents`, which the editors of a document share. The app gives both of them some steps when it is idle.
+- `blk_headings`: the regions and the marks of a text, as `// MARK: Tests`, to write them over a small picture of it.
+- `blk_editor_block`: what a double click selects just inside of a bracket or a quote.
+- `blk_view_guides`: the lines that go down the indentation and from a bracket to its pair, for some rows of a view.
+- `blk_server_tokens_read` and `blk_server_tokens_change`: what a language server answers, as tokens for `blk_given`.
+- A frame reads less of the text, and the brackets after a key are found without reading from the start of the file: each
+  part of their tree keeps what it leaves open.
+- `blk_given`: tokens that the app gives, as the semantic ones of a language server or the ones of another parser. They
+  follow the text, an answer may come late, and they go over the colours in two layers. `given` of `blk_row_piece` says
+  what each layer gave.
+- `blinky_treesitter`, a module apart: the colours of tree-sitter, for ten languages, over the ones of Monarch. A tree
+  lives in a block of memory of a fixed size. When it does not fit, or a check inside of tree-sitter fails, only that
+  block is dropped. `BLK_TREE_SITTER` builds it. The sources of tree-sitter are compressed in the repository, so nothing
+  is downloaded.
+- `blk_echoes`: the places that are equal to the selection, or to the word at the cursor, or that a language server says.
+  They are found a part in each call, and a view paints them without a copy.
+- `blk_growing`, with the commands to grow the selections and to shrink them by the same steps.
+- `blk_scan`: the links of a text, its colours, and the letters that look like others or are not seen. `blk_tint_write`
+  writes a colour in its three forms.
+- `blk_sticky`: the lines that stay at the top of a view while what they start is under them.
+
+## 0.4: the view
 
 - `blk_view`: what an app needs to show an editor, in pixels of the app. Wrapping with every option of Monaco, hidden
   lines, hints between the letters, zones between the lines and rows with their own height; scrolling, what a command
@@ -16,73 +86,12 @@ Under `BLK_UNSTABLE` too.
 - `blk_decorations`: marks over the text, for its letters, whole lines, the margin and the ruler.
 - `blk_view_reader_page`: the text around the cursor, for a screen reader.
 - The cursors of an editor with a view go by its rows, and a page is what is seen.
-- `blk_finding`: the box of find and replace, with patterns of JavaScript, as the one of Monaco. It works a part in each
-  call, one box goes from one editor to another, and a view paints its matches without a copy.
-- `blk_document_brackets`: the brackets of a document and their pairs. An editor with them never reads the text from its
-  start to find one, and has the commands to jump, select and remove. A view paints each pair by how deep it is, and
-  the pair of the cursor.
-- `blk_folds`: the folds of an editor, from the indentation and the marks of its language or from the ranges of a language
-  server, with every command of Monaco. The view hides the lines, and an app may save what is folded. They need a
-  `blk_document_indents`, which the editors of a document share. The app gives both of them some steps when it is idle.
-- `blk_suggestions`: text that a source suggests, seen inside of the text, and accepted whole, by words or by lines, with its
-  other edits. While a list of proposals is open, `blk_suggestions_behind` shows only what goes on from its proposal.
-- `blk_completion_preview`: what accepting a proposal would write, to show it before.
-- `blk_next_edit`: an edit that a source suggests anywhere in the text, in the pieces that really change. They follow what
-  is typed, and all of them are accepted at once. `blk_next_edit_rename` says if it is another name for something.
-- `blk_symbols_at`, `blk_symbols_mark`, `blk_problems_next`: where the cursor is among the symbols of a text, which ones have problems, and the next problem.
-- `blk_references_sort`, `blk_references_nearest`, `blk_references_next`: going through the references of a symbol.
-- `blk_actions_choose`: which of the actions of the servers are shown and in what order, and which lamp.
-- `blk_view_near`, `blk_editor_hint_place` and `blk_hint_labels_fit`: what to ask a server for, and the inlay hints and code lenses that it answers.
-- `blk_formatting`: when a formatter is asked, after a letter, a paste or by hand, and whether its answer is still good.
-- `blk_smaller`: the edits of a formatter, as small as they can be, so marks and cursors stay where they are.
-- `blk_headings`: the regions and the marks of a text, as `// MARK: Tests`, to write them over a small picture of it.
-- `blk_editor_block`: what a double click selects just inside of a bracket or a quote.
-- `blk_view_guides`: the lines that go down the indentation and from a bracket to its pair, for some rows of a view.
-- `blk_completion`: the proposals of an editor, with when to ask for them, which ones match and in what order, which one
-  is selected and what accepting it does, all as Monaco. The app asks its language servers and paints the list. Whatever
-  they answer is checked. `blk_picks` remembers what was accepted, for all the editors, and an app may save it.
-- `blk_signatures`: when the help of the arguments of a function is asked, seen and closed. The texts stay in the app.
-- `blk_diff`: the difference of two texts, with the changes inside of the lines and the blocks that moved, as the one of
-  Monaco by default. It works a part in each call.
-- `blk_document_undo_tag`: the number of what undo would take out, to undo an edit of several documents in all of them.
-- `blk_server_tokens_read` and `blk_server_tokens_change`: what a language server answers, as tokens for `blk_given`.
-- A frame reads less of the text, and the brackets after a key are found without reading from the start of the file: each
-  part of their tree keeps what it leaves open.
-- `blk_given`: tokens that the app gives, as the semantic ones of a language server or the ones of another parser. They
-  follow the text, an answer may come late, and they go over the colours in two layers. `given` of `blk_row_piece` says
-  what each layer gave.
-- `blinky_treesitter`, a module apart: the colours of tree-sitter, for ten languages, over the ones of Monarch. A tree lives
-  in a block of memory of a fixed size. When it does not fit, or a check inside of tree-sitter fails, only that block is
-  dropped. `BLK_TREE_SITTER` builds it. The sources of tree-sitter are compressed in the repository, so nothing is downloaded.
-- `blinky_lsp`, a library of its own with `blinky_lsp.h`: a client of language servers. It keeps the text of each document
-  equal in the server, asks with places of the text, and reads the answers as what the core takes. The app starts the
-  server and moves its bytes. `blk_lsp_selector_score` and `blk_lsp_pattern_has` say which documents and files a server wants.
-- `blk_lsp_notebook_open` and the ones after it: notebooks, whose cells are documents as any other one. A server gets the
-  notebooks and the cells that it wants, and one that knows nothing of them gets each cell as a document.
-- In Zig, the module `blinky_lsp`, and the option `unstable` for the names that may still change.
-- `blk_echoes`: the places that are equal to the selection, or to the word at the cursor, or that a language server says.
-  They are found a part in each call, and a view paints them without a copy.
-- `blk_growing`, with the commands to grow the selections and to shrink them by the same steps.
-- `blk_scan`: the links of a text, its colours, and the letters that look like others or are not seen. `blk_tint_write`
-  writes a colour in its three forms.
-- `blk_sticky`: the lines that stay at the top of a view while what they start is under them.
-- `examples/terminal.c` shows wrapped lines, folds and guides, over a view. It finds and replaces, and with clangd, zls,
-  rust-analyzer or gopls it has proposals, what is wrong, and where each name is defined. `examples/window/` is a window
-  with a real font, over gpuzi.
 
 Fixed:
 
-- `blk_folds_get` stopped the program between an edit that leaves a fold with one line and the next steps.
-- `blk_formatting_did` stopped it after a paste with several cursors, and `blk_signatures_answer` with an active signature
-  that is not there.
 - `BLK_DO_DELETE_ALL_LEFT` and `BLK_DO_DELETE_ALL_RIGHT` stopped the program with as many cursors as `cursors_max` if the
   first of them was the last of the text.
-- `BLK_FOLDS_DO_GO_PREVIOUS` could leave the cursor in a line that a fold hides. It opens that fold now.
-- `blk_folds_from` could skip some folds between an edit and the next steps, when the edits left them out of order. It
-  answers zero then.
 - `undo_forgotten` did not count what the transforms of a snippet made undo forget.
-- With several long lines on the screen, the ones of more than 64 KiB were counted from a guess again and again.
-- `blk_lsp_document_changed` and others stopped the program if less than the head of a message was free in what goes out.
 - `blk_document_changes` told only the last edit of a command of an editor that makes several, as typing some letters.
   It tells all of them.
 - Undo gave back other selections if the app had changed the line ending after typing.

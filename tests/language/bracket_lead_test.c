@@ -111,6 +111,31 @@ static void only_the_ends_are_read(void) {
     bracket_world_close(&self);
 }
 
+// A bracket may be a letter of several bytes, and what is after its first byte is not a place. The
+// tree is the one of a text with `(` and two letters where the other text has a bracket of three.
+static void brackets_of_several_bytes(void) {
+    static const char line_texts[2][9] = {"    (aa\n", "    \xe3\x80\x8c\n"};
+    static char texts[2][8001];
+    for (uint32_t at = 0; at < 8000U; at += 1) {
+        texts[0][at] = line_texts[0][at % 8U];
+        texts[1][at] = line_texts[1][at % 8U];
+    }
+    bracket_world_open(&self, texts[0], 8000);
+    TEST_CHECK(bracket_world_run(&self));
+    app_memory memory = {.allocations = 0};
+    bk_document *other = app_document(&memory, texts[1], 100000);
+    const bk_reader reader = bk_document_reader(other);
+    const bk_bracket_lead_text read = {.reader = &reader, .tab_size = 4};
+    for (uint32_t first = 0; first < 990U; first += 7U) {
+        for (uint32_t last = first; last < 1000U; last += 11U) {
+            TEST_CHECK(bk_bracket_lead_between(
+                           &self.pairs.tree, &read, (first * 8U) + 1U, (last * 8U) + 1U) == 4);
+        }
+    }
+    TEST_CHECK(bk_document_destroy(other) == BK_OK);
+    bracket_world_close(&self);
+}
+
 // An edit of blanks changes no bracket, and the nodes forget what they knew of its lines.
 static void blanks_change_the_least(void) {
     static const char line_text[] = "      (a)\n";
@@ -154,6 +179,6 @@ static void blanks_after_the_last_bracket(void) {
 int main(void) {
     const test_case cases[] = {TEST_CASE(spaces_and_tabs), TEST_CASE(every_range_as_line_by_line),
         TEST_CASE(only_the_ends_are_read), TEST_CASE(blanks_change_the_least),
-        TEST_CASE(blanks_after_the_last_bracket)};
+        TEST_CASE(brackets_of_several_bytes), TEST_CASE(blanks_after_the_last_bracket)};
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }
