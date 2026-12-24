@@ -242,6 +242,40 @@ static bool indent_is_bracket_at(bk_name piece, uint32_t at, bk_name bracket) {
     return indent_is_boundary(piece, at) && indent_is_boundary(piece, at + bracket.size);
 }
 
+// The bytes that may start a bracket of a language, so that most of a line costs one look.
+typedef struct indent_firsts {
+    uint64_t bits[4];
+} indent_firsts;
+
+static void indent_firsts_add(indent_firsts *firsts, uint8_t byte) {
+    BK_ASSERT(firsts != NULL);
+    firsts->bits[byte / 64U] |= UINT64_C(1) << (byte % 64U);
+    BK_ASSERT(firsts->bits[byte / 64U] != 0);
+}
+
+static bool indent_firsts_has(const indent_firsts *firsts, uint8_t byte) {
+    BK_ASSERT(firsts != NULL);
+    return (firsts->bits[byte / 64U] >> (byte % 64U) & 1U) != 0;
+}
+
+// Of the pairs that `indent_bracket_at` looks at. Others start with a space, as ` */`.
+static indent_firsts indent_firsts_of(const bk_editor *editor, const bk_language *language) {
+    indent_firsts firsts = {.bits = {0}};
+    BK_ASSERT(language->pairs != NULL || language->pairs_count == 0);
+    for (uint32_t index = 0; index < 2U * language->pairs_count; index += 1) {
+        const bk_pair *pair = &language->pairs[index / 2U];
+        if (pair->kind != BK_PAIR_BRACKET && pair->kind != BK_PAIR_COLORED) continue;
+        const bk_name text = bk_names_at(
+            &editor->languages->names, index % 2U == 0 ? pair->open : pair->close);
+        if (text.size == 0) continue;
+        const uint8_t small = bk_byte_lower(text.text[0]);
+        const bool is_letter = small >= 'a' && small <= 'z';
+        indent_firsts_add(&firsts, small);
+        if (is_letter) indent_firsts_add(&firsts, small - ('a' - 'A'));
+    }
+    return firsts;
+}
+
 // The size of the bracket at `at` of a piece, as the first alternative of `getBracketRegExp`
 // that is there: the texts that open, of `brackets` and then of `colorizedBracketPairs`, and then
 // those that close. 0 if there is none.
@@ -272,9 +306,11 @@ static uint32_t indent_strip(const bk_editor *editor, const bk_language *languag
     BK_ASSERT(start <= end);
     // What is written is never after what is read: a byte before `at` is the one read.
     const bk_name piece = {.text = &to[start], .size = end - start};
+    const indent_firsts firsts = indent_firsts_of(editor, language);
     uint32_t at = 0;
     while (at < piece.size) {
-        const uint32_t bracket = indent_bracket_at(editor, language, piece, at);
+        const bool may_start = indent_firsts_has(&firsts, piece.text[at]);
+        const uint32_t bracket = may_start ? indent_bracket_at(editor, language, piece, at) : 0;
         if (bracket > 0) {
             at += bracket;
             continue;
@@ -293,7 +329,9 @@ static bool indent_has_bracket(const bk_editor *editor, bk_name copy) {
     BK_ASSERT(editor->language < editor->languages->count);
     BK_ASSERT(copy.text != NULL || copy.size == 0);
     const bk_language *language = &editor->languages->languages[editor->language];
+    const indent_firsts firsts = indent_firsts_of(editor, language);
     for (uint32_t at = 0; at < copy.size; at += 1) {
+        if (!indent_firsts_has(&firsts, copy.text[at])) continue;
         if (indent_bracket_at(editor, language, copy, at) > 0) return true;
     }
     return false;
@@ -348,6 +386,10 @@ bool bk_indent_process(bk_editor *editor, bk_line line, uint32_t from, bk_name *
         const uint32_t kind = tokens[index].kind;
         if (kind == BK_CODE_STRING || kind == BK_CODE_COMMENT || kind == BK_CODE_REGEX) {
             write = indent_strip(editor, about, to, start, end, write);
+            continue;
+        }
+        if (write == start) { // Nothing went out yet, as in most lines.
+            write = end;
             continue;
         }
         for (uint32_t at = start; at < end; at += 1) {

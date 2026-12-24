@@ -41,6 +41,7 @@ bk_colours bk_colours_create(
         .line = bk_arena_take(arena, BK_LINE_BYTES_MAX, 1),
         .raw = bk_arena_take(arena, tokens_max * sizeof(blk_token), alignof(blk_token)),
         .tokens = bk_arena_take(arena, tokens_max * sizeof(bk_token), alignof(bk_token)),
+        .seen_line = BK_INDEX_NONE,
     };
     return colours;
 }
@@ -79,6 +80,7 @@ void bk_colours_open(bk_colours *colours, const bk_document *document, uint32_t 
     bk_stretches_clear(&colours->kept, colours->lines_count + 1U);
     colours->room_wait = 0;
     colours->epoch += 1; // Also without a language: what was seen had other colours.
+    colours->seen_line = BK_INDEX_NONE;
     if (language == BK_INDEX_NONE) return;
     const uint32_t start = bk_lexer_start(&colours->lexer, language);
     BK_ASSERT(start != BK_LEXER_NONE); // A lexer that was cleared has room for it.
@@ -277,6 +279,7 @@ static bk_line_colours colours_of(bk_colours *colours, uint32_t line) {
 static uint32_t colours_tokens(bk_colours *colours, const bk_line_colours *made) {
     BK_ASSERT(made->tokens == colours->raw);
     BK_ASSERT(made->tokens_count <= colours->limits.tokens_max);
+    colours->seen_line = BK_INDEX_NONE;
     const uint32_t count = made->tokens_count;
     const uint32_t languages = colours->lexer.languages->count;
     for (uint32_t index = 0; index < count; index += 1) {
@@ -376,6 +379,14 @@ bk_colours_sure bk_colours_state(bk_colours *colours, uint32_t line, uint32_t *s
     return line < colours->known ? BK_COLOURS_RIGHT : BK_COLOURS_OLD;
 }
 
+// Whether `tokens` has the right tokens of a line. The state before it is right too.
+static bool colours_has_seen(const bk_colours *colours, uint32_t line) {
+    BK_ASSERT(line < colours->known);
+    BK_ASSERT(colours->version == colours->document->version);
+    return colours->seen_line == line && colours->seen_version == colours->version &&
+           colours->seen_epoch == colours->epoch;
+}
+
 bool bk_colours_line(
     bk_colours *colours, uint32_t line, uint32_t *lines, const bk_token **first, uint32_t *count) {
     BK_ASSERT(first != NULL);
@@ -388,9 +399,19 @@ bool bk_colours_line(
         return true;
     }
     if (!colours_up_to(colours, line, lines)) return false;
+    *first = colours->tokens;
+    if (colours_has_seen(colours, line)) {
+        *count = colours->seen_count;
+        return true;
+    }
+    // If there is no room for the state of the line, `epoch` goes up, and next time it is tried
+    // again.
+    colours->seen_epoch = colours->epoch;
     const bk_line_colours made = colours_of(colours, line);
     *count = colours_tokens(colours, &made);
-    *first = colours->tokens;
+    colours->seen_line = line;
+    colours->seen_count = *count;
+    colours->seen_version = colours->version;
     return true;
 }
 
@@ -435,7 +456,12 @@ bool bk_colours_inserting(
     const bk_line_text text = {
         .text = line, .size_bytes = (uint32_t)(end - start) + letter, .has_newline = true};
     const bk_line_colours made = colours_text(colours, colours->states[need->line], text);
-    const uint32_t count = colours_tokens(colours, &made);
-    *kind = colours->tokens[bk_tokens_at(colours->tokens, count, need->column)].kind;
+    // The tokens of the line without the letter stay for the next cursor.
+    if (made.tokens_count == 0) return true;
+    uint32_t token = 0;
+    while (token + 1U < made.tokens_count && colours->raw[token + 1U].start <= need->column) {
+        token += 1;
+    }
+    *kind = bk_code_kind_of(bk_lexer_name(&colours->lexer, colours->raw[token].type));
     return true;
 }

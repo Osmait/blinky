@@ -16,6 +16,10 @@ Versions 0.x may break the API. Each one says how to move to it.
 - The lines that stay at the top may be asked for just after an edit that joins the first lines of two folds.
 - A word typed or deleted with thousands of cursors is undone whole. Its first keys were forgotten, and undo left a text that
   nobody wrote. Now such a key may be `BLK_LIMIT_REACHED` with `missing_bytes`, and it fits after reserving.
+- With the default options, a key with more than 1,000 cursors keeps the colours of the lines between them. The document has
+  0.8 MB more for it, and an app that gives its own `edits_max` should give at least the cursors of a person.
+- Enter, a bracket and both kinds of comments with thousands of cursors in one line take milliseconds, and they took
+  seconds. A quote still colours the line once for each cursor, as Monaco.
 - Undo forgets no older step only to be able to redo the last one.
 - Tokens of an app that start out of their line, in the middle of a letter, or after the start of the line for the first
   one, are `BLK_INVALID`, as the header said. Commands believed them, and read out of the line.

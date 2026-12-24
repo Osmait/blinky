@@ -52,6 +52,12 @@ struct bk_colours {
     uint8_t *line;
     blk_token *raw;
     bk_token *tokens;
+    // The line that `tokens` has, while the document and `epoch` are these: all the cursors of a
+    // command may ask for the same one.
+    uint32_t seen_line; // `BK_INDEX_NONE` for none.
+    uint32_t seen_count;
+    uint64_t seen_version;
+    uint64_t seen_epoch;
 };
 
 /// Over an arena that measures it only counts. The languages have to live longer.
