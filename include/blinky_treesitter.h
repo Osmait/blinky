@@ -99,9 +99,13 @@ blk_result blk_ts_parse_begin(blk_ts_parse *parse, blk_document *document, uint3
 #define BLK_TS_END 2U    // Everything is painted.
 #define BLK_TS_FULL 3U   // It did not fit. The colours of before stay, and follow the text.
 
-// Goes on, for so many steps at most: each one takes microseconds, and up to some milliseconds in a
-// text with tens of thousands of open brackets. Any thread, one at a time, also while the writer
-// calls the functions that say so. Before the first `blk_ts_parse_begin` it is BLK_TS_END.
+// Goes on, for so many steps at most. Each one takes microseconds, and up to some milliseconds in a
+// text with tens of thousands of open brackets. But two of them have no pause inside, and take up
+// to some 20 ms for each MiB of the text: the one that ends its tree after each key, which compares
+// it with the one before (from 2 to 12 ms in 1 MiB of ordinary code), and the one that reads a very
+// long token, as a comment that nobody closed. So it is for another thread, or for small files.
+// Any thread, one at a time, also while the writer calls the functions that say so. Before the
+// first `blk_ts_parse_begin` it is BLK_TS_END.
 uint32_t blk_ts_parse_run(blk_ts_parse *parse, uint32_t steps);
 
 // Gives an answer to the tokens of the document, moved through what was written meanwhile. `given`

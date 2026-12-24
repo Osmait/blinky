@@ -81,3 +81,23 @@ follows into a comment. Each text is the first MiB of real code of many projects
 - Monarch does not have this wait: it colours the rows of the screen in the same frame. So it is still the one by default.
 
 The runs are `treesitter_bench LANGUAGE 1 FILE 20`.
+
+### The longest call
+
+`blk_ts_parse_run` stops after some steps, but tree-sitter cannot pause where it ends a tree, compares it with the one
+before and gives that one back, nor inside of one token. So one call after each key takes much longer than the others.
+The benchmark writes it as `the longest call after a letter`.
+
+Measured on December 24, 2026 with clang, 100 steps in each call, on one core of a computer that did other things too. Each
+figure is the least of three runs. C is the core of this repository, C++ the headers of a standard library, Zig its own one,
+and the code of Rust and the JSON were made by a program.
+
+| Text, 1 MiB | After a letter: p50, ms | The slowest | The slowest after `/*` |
+| --- | --- | --- | --- |
+| C | 3.1 | 3.5 | 15.0 |
+| C++ | 5.4 | 6.8 | 5.0 |
+| JSON | 6.2 | 6.4 | 12.9 |
+| Rust | 10.1 | 12.2 | 20.0 |
+| Zig | 1.5 | 1.8 | 1.8 |
+
+The runs are `treesitter_bench LANGUAGE 1 FILE 2`, which writes 20 letters and 2 `/*`.

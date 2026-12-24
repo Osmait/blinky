@@ -53,6 +53,7 @@ typedef struct bench {
     blk_ts_language *language;
     blk_ts_parse *parse;
     blk_given *given;
+    uint64_t longest; // Of the calls of `blk_ts_parse_run` since the last key.
     test_random random;
 } bench;
 
@@ -162,8 +163,12 @@ static void bench_close(bench *self) {
 // Until its colours are the ones of the text. False if it did not fit.
 static bool colours_bring(bench *self) {
     TEST_CHECK(blk_ts_parse_begin(self->parse, self->document, 0) == BLK_OK);
+    self->longest = 0;
     for (;;) {
+        const uint64_t start = report_now();
         const uint32_t state = blk_ts_parse_run(self->parse, STEPS);
+        const uint64_t time = report_now() - start;
+        if (time > self->longest) self->longest = time;
         if (state == BLK_TS_END) return true;
         if (state == BLK_TS_FULL) return false;
         if (state != BLK_TS_ANSWER) continue;
@@ -194,6 +199,7 @@ static uint64_t key_make(bench *self, uint32_t start, uint32_t end, const char *
 
 static void bench_keys(bench *self, const char *key, uint32_t samples) {
     static uint64_t inside[SAMPLES];
+    static uint64_t longest[SAMPLES];
     TEST_CHECK(samples <= SAMPLES);
     char name[64];
     for (uint32_t index = 0; index < samples; index += 1) {
@@ -206,11 +212,15 @@ static void bench_keys(bench *self, const char *key, uint32_t samples) {
         const uint64_t start = report_now();
         TEST_CHECK(colours_bring(self));
         report_add(report_now() - start);
+        longest[index] = self->longest;
         (void)key_make(self, place, place + (uint32_t)strlen(key), "");
         TEST_CHECK(colours_bring(self));
     }
     const char *shown = strcmp(key, "/*") == 0 ? key : "a letter";
     (void)snprintf(name, sizeof(name), "up to date after %s", shown);
+    report_times(&self->about, name);
+    for (uint32_t index = 0; index < samples; index += 1) report_add(longest[index]);
+    (void)snprintf(name, sizeof(name), "the longest call after %s", shown);
     report_times(&self->about, name);
     for (uint32_t index = 0; index < samples; index += 1) report_add(inside[index]);
     (void)snprintf(name, sizeof(name), "inside of the key, %s", shown);
