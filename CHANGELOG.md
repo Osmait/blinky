@@ -137,6 +137,7 @@ Versions 0.x may break the API. Each one says how to move to it.
 - The colours of a text with few brackets take the same with `blk_document_brackets` and without it (#94).
 - After replacing the text of a large file, `blk_document_brackets_run` reads the lines that it is given, and not all of
   them at once (#125).
+- `BLK_DO_BRACKET_REMOVE` with 4,000 cursors takes less than half a second, and not almost a minute (#124).
 
 ## 0.8: language servers
 

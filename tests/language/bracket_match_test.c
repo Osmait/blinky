@@ -8,6 +8,7 @@
 #include "language/bracket_world.h"
 #include "test.h"
 #include "text/app.h"
+#include "text/blocks.h"
 #include "text/document.h"
 #include "text/reader.h"
 
@@ -166,6 +167,49 @@ static void removing_has_its_own_undo(void) {
     bracket_world_close(&self);
 }
 
+#define MANY 30U // The document has 64 anchors.
+
+// With many cursors, undo has room for the selections of the last pairs only, and the ones before
+// go another way. The text, the cursors and the groups of undo are the same.
+static void removing_with_many_cursors(void) {
+    static char text[(4U * MANY) + 1U];
+    for (uint32_t at = 0; at < sizeof(text) - 1U; at += 1) text[at] = "(a)\n"[at % 4U];
+    static bk_selection cursors[MANY];
+    static bk_selection after[2][MANY];
+    for (uint32_t turn = 0; turn < 2U; turn += 1) {
+        open_text(text);
+        TEST_CHECK(self.editor.undo.selections_max < MANY * MANY);
+        for (uint32_t line = 0; line < MANY; line += 1) {
+            const bk_spot spot = {.line = {line}, .column = 1U + (line % 2U)};
+            cursors[line] = (bk_selection){.anchor = spot, .place = spot};
+        }
+        // One cursor after the other, or all of them.
+        const uint32_t step = turn == 0 ? 1U : MANY;
+        for (uint32_t first = 0; first < MANY; first += step) {
+            TEST_CHECK(bk_editor_select(&self.editor, &cursors[first], step).result == BK_OK);
+            const bk_done done = run(BK_BRACKET_REMOVE);
+            TEST_CHECK(done.result == BK_OK);
+            TEST_CHECK(done.reveal.what == BK_REVEAL_NOTHING);
+            TEST_CHECK(bk_editor_selections(&self.editor, &after[turn][first], step) == step);
+        }
+        const bk_reader reader = bk_document_reader(self.document);
+        TEST_CHECK(bk_reader_end(&reader).of[BK_SUM_BYTES] == 2U * MANY);
+        const bk_do undo = {.kind = BK_DO_UNDO};
+        for (uint32_t pair = 1; pair <= MANY; pair += 1) {
+            TEST_CHECK(bk_editor_do(&self.editor, &undo).result == BK_OK);
+            const bk_reader now = bk_document_reader(self.document);
+            const uint32_t size = bk_reader_end(&now).of[BK_SUM_BYTES];
+            TEST_CHECK(size == 2U * (MANY + pair));
+        }
+        text_is(text);
+        bracket_world_close(&self);
+    }
+    for (uint32_t index = 0; index < MANY; index += 1) {
+        TEST_CHECK(bk_spot_is_same(after[0][index].place, after[1][index].place));
+        TEST_CHECK(bk_spot_is_same(after[0][index].anchor, after[1][index].anchor));
+    }
+}
+
 static void showing(void) {
     open_text("a(b(c)d)");
     static bk_bracket_shown shown[BK_BRACKET_SHOWN_MAX];
@@ -219,6 +263,7 @@ static void with_many_cursors(void) {
 int main(void) {
     const test_case cases[] = {TEST_CASE(jumping), TEST_CASE(selecting), TEST_CASE(removing),
         TEST_CASE(removing_with_two_cursors), TEST_CASE(removing_what_changes_the_colours),
-        TEST_CASE(removing_has_its_own_undo), TEST_CASE(showing), TEST_CASE(with_many_cursors)};
+        TEST_CASE(removing_has_its_own_undo), TEST_CASE(removing_with_many_cursors),
+        TEST_CASE(showing), TEST_CASE(with_many_cursors)};
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

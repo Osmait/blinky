@@ -106,6 +106,35 @@ static void match_colour(bk_bracket_pairs *pairs, uint32_t *lines) {
     (void)bk_colours_run(pairs->tokens->colours, lines);
 }
 
+// Whether undo has room for the selections before this pair and before each one that may come after
+// it. The ones of an older pair are written over before the command ends.
+static bool match_is_kept(const bk_editor *editor, uint32_t left) {
+    BK_ASSERT(left > 0);
+    BK_ASSERT(editor->cursors.count > 0);
+    return left <= editor->undo.selections_max / editor->cursors.count;
+}
+
+// Takes out a pair, in its own group of undo. If nobody keeps the selections before it, only the
+// text changes: the editor follows it once, after all of those pairs, and not after each one.
+static bk_done match_take(bk_editor *editor, const bk_bracket_pair *pair, bool is_kept) {
+    BK_ASSERT(pair->is_closed);
+    BK_ASSERT(pair->open.end <= pair->close.start);
+    const blk_edit edits[2] = {{.start = pair->open.start, .end = pair->open.end},
+        {.start = pair->close.start, .end = pair->close.end}};
+    bk_done done = {.result = BK_OK};
+    bk_document_group_close(editor->document);
+    if (is_kept) {
+        const bk_do command = {.kind = BK_DO_EDITS, .edits = edits, .edits_count = 2};
+        done = bk_editor_do(editor, &command);
+    } else {
+        const bk_edit_batch batch = {.edits = edits, .count = 2, .forgets = true};
+        done.result = bk_document_edit(editor->document, &batch, &done.answer);
+        bk_tokens_follow(&editor->tokens);
+    }
+    if (done.result == BK_OK) bk_document_group_close(editor->document);
+    return done;
+}
+
 // Takes out the pair of each cursor, one after the other, each one in its own group of undo. As in
 // Monaco, a cursor looks where it was before the first of them.
 static bk_done match_remove(
@@ -127,14 +156,10 @@ static bk_done match_remove(
         const bk_spot spot = bk_editor_spot_of_units(editor, match->selections[index].place);
         bk_bracket_pair pair;
         if (!match_pair(pairs, match_byte(editor->document, spot), false, &pair)) continue;
-        const blk_edit edits[2] = {{.start = pair.open.start, .end = pair.open.end},
-            {.start = pair.close.start, .end = pair.close.end}};
-        bk_document_group_close(editor->document);
-        const bk_do command = {.kind = BK_DO_EDITS, .edits = edits, .edits_count = 2};
-        done = bk_editor_do(editor, &command);
+        done = match_take(editor, &pair, match_is_kept(editor, count - index));
         if (done.result != BK_OK) break;
-        bk_document_group_close(editor->document);
     }
+    bk_editor_follow(editor);
     return done;
 }
 
