@@ -116,6 +116,9 @@ Versions 0.x may break the API. Each one says how to move to it.
 - `:s` of Vim over many lines takes about half of the time: over 100,000 lines, `:%s/one/two/` went from 188 ms to 103.
 - In Vim, a `:s` or a `:g` whose places filled the room of a command changed the text and said that it was too large. Now
   it says how much it changed.
+- `blk_languages_create` with every grammar takes 43 ms and not 67: a pattern that ignores the case went over all the
+  letters that have two cases, for each of its sets.
+- The terminal example sends only the rows that changed. It sent the whole screen three times for each key.
 - What `blk_document_edit_room` and `blk_document_undo_room` accept always fits. An old count of nodes could say yes
   by mistake.
 - The stable part of `blinky.h` is compared with the one of the last release, and a change of what was there fails the

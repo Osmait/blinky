@@ -65,6 +65,7 @@
 #define GUTTER_BYTES 24U
 #define INPUT_BYTES 65536U
 #define GUIDES_MAX 4096U
+#define SHOWN_ROWS_MAX 512U
 #define FIND_BYTES 4096U
 #define FIND_WORK 65536U  // Steps of a search in each frame, which are some milliseconds.
 #define FIND_KEY_STEPS 4U // That a key waits for. The others come while nobody writes.
@@ -222,6 +223,7 @@ typedef struct app {
     uint32_t rows;
     uint32_t columns;
     bytes screen;
+    bytes shown[SHOWN_ROWS_MAX];  // What each row of the terminal has. Empty if nobody knows.
     blk_guide guides[GUIDES_MAX]; // The ones of the last frame.
     uint32_t guides_count;
     char message[128];
@@ -1146,6 +1148,11 @@ static void view_settings_give(app *self) {
     (void)blk_view_settings_set(self->view, &settings);
 }
 
+// The next frame writes every row.
+static void shown_forget(app *self) {
+    for (uint32_t row = 0; row < SHOWN_ROWS_MAX; row += 1) self->shown[row].count = 0;
+}
+
 static void screen_size(app *self) {
     struct winsize size;
     uint32_t rows = self->rows;
@@ -1157,6 +1164,7 @@ static void screen_size(app *self) {
     if (rows == self->rows && columns == self->columns) return;
     self->rows = rows;
     self->columns = columns;
+    shown_forget(self);
     view_settings_give(self);
 }
 
@@ -1564,6 +1572,21 @@ static void screen_go(app *self, uint64_t row, uint64_t column) {
     bytes_text(&self->screen, "H");
 }
 
+// Takes back a row that was just drawn, from `start` on, if the terminal already has it. Most keys
+// change one row, and the terminal reads all that it gets.
+static void screen_row_end(app *self, uint32_t row, uint64_t start) {
+    if (!self->is_terminal || row >= SHOWN_ROWS_MAX) return;
+    bytes *shown = &self->shown[row];
+    const uint8_t *drawn = &self->screen.data[start];
+    const uint64_t count = self->screen.count - start;
+    if (shown->count == count && memcmp(shown->data, drawn, (size_t)count) == 0) {
+        self->screen.count = start;
+        return;
+    }
+    shown->count = 0;
+    bytes_put(shown, drawn, count);
+}
+
 // Over the text, under the cursor or above it if there is no room.
 static void draw_popup(app *self, uint64_t row, uint64_t column) {
     const popup *from = &self->popup;
@@ -1592,6 +1615,7 @@ static void draw_popup(app *self, uint64_t row, uint64_t column) {
         start = from->ends[index];
     }
     draw_code(self, "\x1b[0m");
+    shown_forget(self); // It is over some rows.
 }
 
 // Without a terminal, the lines go before the one of state.
@@ -1632,7 +1656,7 @@ static void draw(app *self) {
     self->is_late = frame.is_late != 0;
     guides_read(self, &frame);
     self->screen.count = 0;
-    draw_code(self, "\x1b[?25l\x1b[H");
+    draw_code(self, "\x1b[?25l");
     uint64_t cursor_row = UINT64_MAX;
     uint64_t cursor_column = 0;
     drawing now = {.frame = &frame,
@@ -1642,20 +1666,23 @@ static void draw(app *self) {
     for (uint32_t index = 0; index + 1U < self->rows; index += 1) {
         now.row = index;
         now.cursor = UINT64_MAX;
+        const uint64_t start = self->screen.count;
+        if (self->is_terminal) screen_go(self, index, 0);
         if (index < frame.rows_count) draw_row(self, &now);
         if (now.cursor >= now.first && now.cursor <= now.end) {
             cursor_row = index;
             cursor_column = now.cursor - now.first;
         }
-        draw_code(self, "\x1b[0m\x1b[K\r");
-        bytes_text(&self->screen, "\n");
+        draw_code(self, "\x1b[0m\x1b[K");
+        if (!self->is_terminal) bytes_text(&self->screen, "\n");
+        screen_row_end(self, index, start);
     }
     popup_make(self);
     if (!self->is_terminal) show_popup(self);
     if (self->is_terminal && self->popup.count > 0 && cursor_row != UINT64_MAX) {
         draw_popup(self, cursor_row, cursor_column + GUTTER);
-        screen_go(self, self->rows - 1U, 0);
     }
+    if (self->is_terminal) screen_go(self, self->rows - 1U, 0);
     if (self->find.is_open) {
         cursor_column = draw_find(self);
         cursor_row = self->rows - 1U;

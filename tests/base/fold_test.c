@@ -61,8 +61,11 @@ static void every_letter_knows_the_others(void) {
 static void the_runs_have_every_letter(void) {
     expected_fill();
     uint32_t count = 0;
+    uint32_t first = 0;
     for (uint32_t index = 0; index < bk_fold_runs_count(); index += 1) {
         const bk_fold_run run = bk_fold_run_at(index);
+        TEST_CHECK(index == 0 || run.first > first); // Who looks for a letter stops after it.
+        first = run.first;
         for (uint32_t point = run.first; point <= run.last; point += run.step) {
             TEST_CHECK(expected[point] == point + run.distance);
             count += 1;

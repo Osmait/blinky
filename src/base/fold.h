@@ -19,6 +19,7 @@ typedef struct bk_fold_run {
 } bk_fold_run;
 
 /// Every letter that is not its own fold is in one of these, and there are `bk_fold_runs_count`.
+/// They are in the order of their letters.
 bk_fold_run bk_fold_run_at(uint32_t index);
 uint32_t bk_fold_runs_count(void);
 

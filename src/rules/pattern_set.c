@@ -273,20 +273,26 @@ bool bk_set_letters_are_same(uint32_t left, uint32_t right, bool is_unicode) {
 }
 
 // Whether one of the first `count` ranges, which are sorted, has a letter.
-static bool draft_has(const bk_set_draft *draft, uint32_t count, uint32_t letter) {
+static bool draft_has_any(
+    const bk_set_draft *draft, uint32_t count, uint32_t first, uint32_t last) {
+    BK_ASSERT(first <= last);
     uint32_t low = 0;
     uint32_t high = count;
     BK_ASSERT(count <= draft->count);
     while (low < high) {
         const uint32_t middle = low + ((high - low) / 2U);
-        if (draft->ranges[middle].last < letter) {
+        if (draft->ranges[middle].last < first) {
             low = middle + 1U;
         } else {
             high = middle;
         }
     }
     BK_ASSERT(low <= count);
-    return low < count && draft->ranges[low].first <= letter;
+    return low < count && draft->ranges[low].first <= last;
+}
+
+static bool draft_has(const bk_set_draft *draft, uint32_t count, uint32_t letter) {
+    return draft_has_any(draft, count, letter, letter);
 }
 
 // A letter is a fold, or it has one. So first come the folds of what is there, and then everything
@@ -296,9 +302,15 @@ static void draft_add_pairs(bk_set_draft *draft, bool to_folds, bool is_unicode)
     const uint32_t count = draft->count;
     const uint32_t runs = bk_fold_runs_count();
     BK_ASSERT(runs > 0);
+    BK_ASSERT(count > 0);
+    const uint32_t letter_last = draft->ranges[count - 1U].last;
     for (uint32_t index = 0; index < runs; index += 1) {
         const bk_fold_run run = bk_fold_run_at(index);
         BK_ASSERT(run.step > 0);
+        // Most sets have a few letters, and nothing of most runs. These are in order.
+        if (to_folds && run.first > letter_last) break;
+        const uint32_t distance = to_folds ? 0 : run.distance;
+        if (!draft_has_any(draft, count, run.first + distance, run.last + distance)) continue;
         for (uint32_t letter = run.first; letter <= run.last; letter += run.step) {
             const uint32_t fold = letter + run.distance;
             const uint32_t from = to_folds ? letter : fold;
