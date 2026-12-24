@@ -160,3 +160,5 @@ What nobody has recorded, and is not as Vim either:
 - What does not fit in the room that the app gave does nothing, and the call answers `BLK_LIMIT_REACHED`.
 - `\=` in a replacement takes a number or a string. There is no language of expressions.
 - `U` is one `u`: nobody keeps how the last line was before all of its changes.
+- A key without a letter, as Backspace, is U+0080 and two letters in the register of a macro. Vim has the byte `0x80`,
+  which is not UTF-8, so no text could have it. Putting a macro, changing it and taking it again works as in Vim.

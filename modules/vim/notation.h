@@ -24,7 +24,7 @@ bool bk_vim_notation_read(struct blk_vim *vim, bk_vim_text text, bk_vim_keys *ke
 void bk_vim_notation_write(const struct blk_vim *vim, bk_vim_build *build, uint32_t key);
 
 /// What `getreg()` of Vim has for a key, and back: Control as a byte, and the keys that write
-/// nothing as 0x80 and two letters.
+/// nothing as U+0080 and two letters. Vim has the byte 0x80 there, and then it is not UTF-8.
 void bk_vim_raw_write(bk_vim_build *build, uint32_t key);
 void bk_vim_raw_read(bk_vim_text text, bk_vim_keys *keys);
 

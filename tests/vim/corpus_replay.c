@@ -189,13 +189,19 @@ static void replay_place(const char *text, uint64_t byte, char *place, size_t pl
     (void)snprintf(place, place_max, "%u %u", row, (uint32_t)(byte - start));
 }
 
-/// The bytes that are no letter, as the file has them: `<80>`.
+/// The bytes that are no letter, as the file has them: `<80>`. In a register the letter U+0080 is
+/// what that byte is in Vim (`docs/DIVERGENCES.md`).
 static void replay_spell(blk_piece text, char *spelled, size_t spelled_max) {
     size_t size = 0;
     uint64_t at = 0;
     while (at < text.text_bytes) {
         TEST_CHECK(size + 8U < spelled_max);
         const uint32_t bytes = bk_utf8_letter_bytes(text.text + at, text.text_bytes - at);
+        if (bytes == 2U && memcmp(text.text + at, "\xC2\x80", 2) == 0) {
+            size += (size_t)snprintf(spelled + size, 8, "<80>");
+            at += bytes;
+            continue;
+        }
         if (bytes == 0 || text.text[at] == 0) {
             size += (size_t)snprintf(spelled + size, 8, "<%02x>", text.text[at]);
             at += 1;

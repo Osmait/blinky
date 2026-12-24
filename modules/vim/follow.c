@@ -160,26 +160,37 @@ static void follow_clamp(bk_vim_window *window) {
 /// The app selected something: a click, or another command of its editor.
 static void follow_selection(
     bk_vim_window *window, const blk_selection *main, uint32_t count, bk_vim_told told) {
-    const uint32_t anchor = (uint32_t)main->anchor;
-    const uint32_t cursor = (uint32_t)main->cursor;
+    uint32_t anchor = (uint32_t)main->anchor;
+    uint32_t cursor = (uint32_t)main->cursor;
     BK_ASSERT(cursor <= bk_vim_size(window));
     BK_ASSERT(count > 0);
     if (told.is_jump) bk_vim_jump_add(window, window->cursor);
     const bool inserts = window->mode == BK_VIM_INSERT || window->mode == BK_VIM_REPLACE;
-    const bool is_empty = anchor == cursor && count == 1;
+    bool is_empty = anchor == cursor && count == 1;
     if (window->mode == BK_VIM_COMMAND_LINE || (inserts && (is_empty || !told.is_told))) {
         window->cursor = cursor;
         if (inserts) bk_vim_insert_alone(window);
         window->wants_again = true;
         return;
     }
+    if (inserts) {
+        // It may take away the blanks that it wrote, and the editor moves its selection then.
+        (void)bk_vim_insert_close(window);
+        blk_selection moved = {0};
+        const uint32_t moved_count = blk_editor_selections(window->editor, &moved, 1);
+        BK_ASSERT(moved_count > 0);
+        anchor = (uint32_t)moved.anchor;
+        cursor = (uint32_t)moved.cursor;
+        is_empty = anchor == cursor && moved_count == 1;
+    }
     if (is_empty) {
+        // A letter that a command of the area waited for is not of the ones without it.
+        if (told.is_told || bk_vim_is_visual(window->mode)) bk_vim_pending_clear(window);
         if (bk_vim_is_visual(window->mode)) bk_vim_visual_close(window);
         window->cursor = bk_vim_byte_on_letter(window, bk_vim_place_of(window, cursor));
         window->wants_again = true;
         return;
     }
-    if (inserts) (void)bk_vim_insert_close(window);
     bk_vim_pending_clear(window);
     window->mode = BK_VIM_VISUAL;
     window->block_to_end = false;

@@ -160,6 +160,70 @@ static void it_follows_the_app(void) {
     vim_world_close(&world);
 }
 
+/// The end of an insert takes away the blanks that it wrote by itself, and then the text is shorter
+/// than when the app selected.
+static void a_selection_ends_an_insert_with_its_blanks(void) {
+    vim_world world;
+    open_text(&world, "    one");
+    TEST_CHECK(vim_world_keys(&world, "o") == BLK_OK);
+    vim_world_check(&world, "    one\n    ", 12);
+    const blk_selection back = {.anchor = 12, .cursor = 4};
+    TEST_CHECK(blk_editor_select(world.editor, &back, 1, NULL) == BLK_OK);
+    TEST_CHECK(blk_vim_window_follow(world.vim, world.window, 1) == BLK_OK);
+    TEST_CHECK(vim_world_state(&world).mode == BLK_VIM_VISUAL);
+    TEST_CHECK(vim_world_keys(&world, "x") == BLK_OK);
+    vim_world_check(&world, "    ", 3);
+    TEST_CHECK(vim_world_keys(&world, "uuGo") == BLK_OK);
+    // Only the blanks were selected.
+    const blk_selection blanks = {.anchor = 8, .cursor = 12};
+    TEST_CHECK(blk_editor_select(world.editor, &blanks, 1, NULL) == BLK_OK);
+    TEST_CHECK(blk_vim_window_follow(world.vim, world.window, 1) == BLK_OK);
+    TEST_CHECK(vim_world_state(&world).mode == BLK_VIM_NORMAL);
+    vim_world_check(&world, "    one\n", 8);
+    vim_world_close(&world);
+}
+
+static void a_click_forgets_what_waits(void) {
+    vim_world world;
+    open_text(&world, "one two three");
+    static const char *const waiting[] = {"vi", "v2a", "d", "di", "f", "\"", "ys"};
+    for (uint32_t index = 0; index < sizeof(waiting) / sizeof(waiting[0]); index += 1) {
+        TEST_CHECK(vim_world_keys(&world, waiting[index]) == BLK_OK);
+        const blk_selection click = {.anchor = 4, .cursor = 4};
+        TEST_CHECK(blk_editor_select(world.editor, &click, 1, NULL) == BLK_OK);
+        TEST_CHECK(blk_vim_window_follow(world.vim, world.window, 1) == BLK_OK);
+        TEST_CHECK(vim_world_state(&world).mode == BLK_VIM_NORMAL);
+        TEST_CHECK(vim_world_state(&world).keys.text_bytes == 0);
+        TEST_CHECK(vim_world_keys(&world, "w") == BLK_OK);
+        vim_world_check(&world, "one two three", 8);
+        TEST_CHECK(vim_world_keys(&world, "0") == BLK_OK);
+    }
+    vim_world_close(&world);
+}
+
+/// As in Vim, a macro can be put, changed and taken again. A key without a letter is U+0080 and two
+/// letters there, as a text is always UTF-8.
+static void a_macro_with_special_keys_is_a_text(void) {
+    vim_world world;
+    open_text(&world, "one\n");
+    TEST_CHECK(vim_world_keys(&world, "qai1<BS>2<Esc>q") == BLK_OK);
+    vim_world_check(&world, "2one\n", 0);
+    blk_piece text = {0};
+    uint32_t kind = 9;
+    TEST_CHECK(blk_vim_register_get(world.vim, 'a', &text, &kind) == BLK_OK);
+    TEST_CHECK(is_text(text, "i1\xC2\x80kb2\x1B"));
+    TEST_CHECK(vim_world_keys(&world, "j\"ap") == BLK_OK);
+    vim_world_check(&world, "2one\ni1\xC2\x80kb2\x1B", 12);
+    TEST_CHECK(vim_world_keys(&world, "0\"by$k0@b") == BLK_OK);
+    vim_world_check(&world, "22one\ni1\xC2\x80kb2\x1B", 0);
+    // The letter U+0080 itself, alone and before others.
+    TEST_CHECK(vim_world_keys(&world, "qci\xC2\x80kb\xC2\x80<Esc>q") == BLK_OK);
+    TEST_CHECK(vim_world_keys(&world, "uu@c") == BLK_OK);
+    const blk_vim_state state = vim_world_state(&world);
+    TEST_CHECK(state.mode == BLK_VIM_NORMAL);
+    vim_world_close(&world);
+}
+
 static void it_maps_keys_and_waits_for_the_rest(void) {
     vim_world world;
     open_text(&world, "one two three");
@@ -319,7 +383,9 @@ static void a_question_may_be_in_each_line(void) {
 int main(void) {
     static const test_case cases[] = {TEST_CASE(it_moves_and_types),
         TEST_CASE(it_takes_keys_one_by_one), TEST_CASE(it_shows_what_waits_and_forgets_it),
-        TEST_CASE(it_follows_the_app), TEST_CASE(it_maps_keys_and_waits_for_the_rest),
+        TEST_CASE(it_follows_the_app), TEST_CASE(a_selection_ends_an_insert_with_its_blanks),
+        TEST_CASE(a_click_forgets_what_waits), TEST_CASE(a_macro_with_special_keys_is_a_text),
+        TEST_CASE(it_maps_keys_and_waits_for_the_rest),
         TEST_CASE(an_action_of_the_app_gets_its_range), TEST_CASE(its_registers_are_of_the_app_too),
         TEST_CASE(a_window_that_closes_is_free_again), TEST_CASE(its_memory_is_one_block),
         TEST_CASE(the_proposals_hear_what_is_typed),

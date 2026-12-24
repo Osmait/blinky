@@ -15,7 +15,8 @@
 #include <stdint.h>
 
 #define ROOM_FIRST 16U
-#define SPECIAL 0x80U // K_SPECIAL of Vim.
+#define SPECIAL 0x80U // The letter that is K_SPECIAL of Vim, which has it as a byte.
+#define SPECIAL_BYTES 2U
 
 typedef struct notation_name {
     const char *text;
@@ -102,7 +103,7 @@ static const notation_code notation_codes[] = {
     {BK_VIM_KEY_F1 + 9, {'F', 'A'}},
     {BK_VIM_KEY_F1 + 10, {'F', 'B'}},
     {BK_VIM_KEY_F1 + 11, {'F', 'C'}},
-    {SPECIAL, {0xFE, 'X'}}, // The letter U+0080 itself.
+    {SPECIAL, {'X', 'X'}}, // The letter U+0080 itself.
 };
 #define CODES (sizeof(notation_codes) / sizeof(notation_codes[0]))
 
@@ -406,7 +407,7 @@ void bk_vim_raw_write(bk_vim_build *build, uint32_t key) {
     }
     for (uint32_t index = 0; index < CODES; index += 1) {
         if (notation_codes[index].key != code) continue;
-        bk_vim_build_fill(build, (uint8_t)SPECIAL, 1);
+        bk_vim_build_letter(build, SPECIAL);
         bk_vim_build_add(build, (bk_vim_text){.bytes = notation_codes[index].bytes, .size = 2});
         return;
     }
@@ -437,19 +438,30 @@ static uint32_t notation_of_control(uint8_t byte) {
     return BK_VIM_CTRL(letter);
 }
 
+/// The key of U+0080 and two letters, or BK_VIM_NOWHERE if it is only that letter.
+static uint32_t notation_of_special(bk_vim_text text, uint32_t at) {
+    BK_ASSERT(at < text.size);
+    BK_ASSERT(bk_utf8_point_bytes(SPECIAL) == SPECIAL_BYTES);
+    if (text.size - at < SPECIAL_BYTES + 2U) return BK_VIM_NOWHERE;
+    uint32_t point = 0;
+    if (!notation_letter(text, at, &point) || point != SPECIAL) return BK_VIM_NOWHERE;
+    const uint8_t *letters = text.bytes + at + SPECIAL_BYTES;
+    for (uint32_t index = 0; index < CODES; index += 1) {
+        const uint8_t *code = notation_codes[index].bytes;
+        if (code[0] == letters[0] && code[1] == letters[1]) return notation_codes[index].key;
+    }
+    return BK_VIM_NOWHERE;
+}
+
 void bk_vim_raw_read(bk_vim_text text, bk_vim_keys *keys) {
     uint32_t at = 0;
     BK_ASSERT(text.bytes != NULL || text.size == 0);
     while (at < text.size) {
         const uint8_t byte = text.bytes[at];
-        if (byte == SPECIAL && at + 2U < text.size) {
-            for (uint32_t index = 0; index < CODES; index += 1) {
-                const uint8_t *code = notation_codes[index].bytes;
-                if (code[0] != text.bytes[at + 1U] || code[1] != text.bytes[at + 2U]) continue;
-                bk_vim_keys_add(keys, notation_codes[index].key);
-                break;
-            }
-            at += 3;
+        const uint32_t special = notation_of_special(text, at);
+        if (special != BK_VIM_NOWHERE) {
+            bk_vim_keys_add(keys, special);
+            at += SPECIAL_BYTES + 2U;
             continue;
         }
         if (byte < ' ' || byte == 0x7FU) {
