@@ -823,6 +823,34 @@ test "a command of Vim that needs more room than the document has gets it" {
     try std.testing.expectEqual(lines, c.blk_text_end(c.blk_document_text(stage.model.document)).line);
 }
 
+test "ctrl+o goes back in the file, and then to the one before" {
+    var own: Project = undefined;
+    try open_with_vim(&own, &.{
+        .{ "one.txt", "a\nb\nc\n" },
+        .{ "two.txt", "one\ntwo\nthree\nfour\nfive\n" },
+    });
+    defer own.close();
+    const stage = &own.stage;
+    const files = &stage.files;
+    try own.show("one.txt");
+    try type_keys(stage, "j");
+    // As a definition in another file.
+    files.leave_mark();
+    try own.show("two.txt");
+    files.go_to(8);
+    try type_keys(stage, "G");
+    try stage.press("ctrl+o");
+    try std.testing.expectEqual(8, files.current().model.selected()[0].cursor);
+    try stage.press("ctrl+o");
+    try std.testing.expectEqualStrings("one.txt", std.fs.path.basename(files.current().name));
+    try std.testing.expectEqual(2, files.current().model.selected()[0].cursor);
+    // In Insert mode it is another thing.
+    try type_keys(stage, "i");
+    files.leave_mark();
+    try stage.press("ctrl+o");
+    try std.testing.expectEqualStrings("one.txt", std.fs.path.basename(files.current().name));
+}
+
 test "the settings of Vim of a person, and the usual keys again" {
     var own: Project = undefined;
     try own.open(&.{.{ "one.txt", "One two\nthree\n" }});

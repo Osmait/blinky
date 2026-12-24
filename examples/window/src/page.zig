@@ -207,7 +207,10 @@ pub const Page = struct {
         for (0..64) |_| {
             // A command may change which keys there are.
             const vim = if (page.data.files.vim) |*vim| vim else return;
-            const event = vim.next() orelse return;
+            const event = vim.next() orelse {
+                if (vim.leaves() and page.data.files.go_back()) page.show_file(context);
+                return;
+            };
             const waits = event.flags & c.BLK_VIM_EVENT_WAITS != 0;
             const name = vim_zig.slice_of(event.name);
             var is_failed = false;

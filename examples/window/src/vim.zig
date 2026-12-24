@@ -131,6 +131,9 @@ pub const Vim = struct {
     copied_kind: u32 = c.BLK_VIM_CHARS,
     /// The request that waits for the clipboard.
     paste: u32 = 0,
+    /// The last key was CTRL-O in Normal mode, and whether the file had no place before.
+    is_back: bool = false,
+    is_out: bool = false,
 
     pub fn start() !Vim {
         var options = sized(c.blk_vim_options);
@@ -193,6 +196,8 @@ pub const Vim = struct {
 
     pub fn key(vim: *Vim, model: *Model, which: u32, now_ms: u64) Done {
         const window = vim.window_of(model) orelse return .unused;
+        vim.is_back = which == c.BLK_VIM_CONTROL | 'o' and
+            if (vim.state(model)) |now| now.mode == c.BLK_VIM_NORMAL else false;
         var is_unused: u32 = 0;
         _ = c.blk_vim_key(vim.engine, window, which, now_ms, &is_unused);
         return if (is_unused == 1) .unused else .used;
@@ -232,8 +237,16 @@ pub const Vim = struct {
         var event = sized(c.blk_vim_event);
         while (c.blk_vim_event_next(vim.engine, &event) == c.BLK_OK) {
             if (event.kind == c.BLK_VIM_EVENT_REQUEST) return event;
+            if (event.kind == c.BLK_VIM_EVENT_BELL and vim.is_back) vim.is_out = true;
         }
         return null;
+    }
+
+    /// True once if CTRL-O has to go on in the file before: the engine knows the places of each one,
+    /// and only the window knows the order of the files.
+    pub fn leaves(vim: *Vim) bool {
+        defer vim.is_out = false;
+        return vim.is_out;
     }
 
     pub fn answer(vim: *Vim, request: u32, message: []const u8, is_failed: bool, now_ms: u64) void {
