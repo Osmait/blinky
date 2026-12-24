@@ -451,6 +451,7 @@ What it still lacks, and what the window does meanwhile:
 | Notice of a scroll | The sticky lines may be late while the bar is dragged |
 | The place of the mouse when no button is down | There are boxes that nobody sees over the names, for the help and the links |
 | How many clicks came together | The window counts them |
+| Asking before the window closes | What was not saved is kept, and is there the next time |
 
 ## 9. How it is tested
 

@@ -657,6 +657,69 @@ fn has_place(own: *Project) bool {
     return own.stage.files.current().model.help.elsewhere != null;
 }
 
+test "what was not saved is there the next time" {
+    const io = std.testing.io;
+    var own: Project = undefined;
+    try own.open(&.{ .{ "one.txt", "one\r\ntwo\r\n" }, .{ "two.txt", "same\n" } });
+    defer own.close();
+    var room: [std.Io.Dir.max_path_bytes]u8 = undefined;
+    const kept = try std.fmt.bufPrint(&room, "{s}/kept/here", .{own.at});
+    own.stage.files.kept = kept;
+    try own.show("two.txt");
+    try own.show("one.txt");
+    try own.stage.write("a");
+    try std.testing.expectEqual(1, own.stage.files.keep_unsaved());
+    const path = own.stage.files.current().path;
+
+    var later: Files = try .init(std.testing.allocator, io, path);
+    defer later.deinit();
+    later.has_servers = false;
+    later.kept = kept;
+    try later.open(path);
+    try expect_text(&later.current().model, "aone\ntwo\n");
+    try std.testing.expect(later.current().is_changed());
+    try std.testing.expect(later.current().restored == .yes);
+    // The file is as it was, and somebody writes it before this one is saved.
+    try own.write("one.txt", "one\r\ntwo\r\nthree\r\n");
+    try std.testing.expectError(error.Changed, later.save());
+    try later.save();
+    const saved = try own.folder.dir.readFileAlloc(io, "one.txt", std.testing.allocator, .unlimited);
+    defer std.testing.allocator.free(saved);
+    try std.testing.expectEqualStrings("aone\r\ntwo\r\n", saved);
+    // Now nothing waits for the next time.
+    try std.testing.expectEqual(0, later.keep_unsaved());
+    var last: Files = try .init(std.testing.allocator, io, path);
+    defer last.deinit();
+    last.has_servers = false;
+    last.kept = kept;
+    try last.open(path);
+    try std.testing.expect(!last.current().is_changed());
+}
+
+test "a kept text does not hide what somebody else wrote after it" {
+    const io = std.testing.io;
+    var own: Project = undefined;
+    try own.open(&.{.{ "one.txt", "one\n" }});
+    defer own.close();
+    var room: [std.Io.Dir.max_path_bytes]u8 = undefined;
+    const kept = try std.fmt.bufPrint(&room, "{s}/kept", .{own.at});
+    own.stage.files.kept = kept;
+    try own.show("one.txt");
+    try own.stage.write("a");
+    try std.testing.expectEqual(1, own.stage.files.keep_unsaved());
+    try io.sleep(.fromMilliseconds(20), .awake);
+    try own.write("one.txt", "other\n");
+
+    const path = own.stage.files.current().path;
+    var later: Files = try .init(std.testing.allocator, io, path);
+    defer later.deinit();
+    later.has_servers = false;
+    later.kept = kept;
+    try later.open(path);
+    try expect_text(&later.current().model, "aone\n");
+    try std.testing.expectError(error.Changed, later.save());
+}
+
 test "a file that is not UTF-8 is not written without saying it" {
     var own: Project = undefined;
     const bytes = "caf\xE9\n";

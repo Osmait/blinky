@@ -21,6 +21,16 @@ pub const ui_options: gpuzi.Ui.Options = .{
     .shortcuts = @import("action.zig").shortcuts,
 };
 
+fn kept_folder(init: std.process.Init) !?[]const u8 {
+    const names = init.environ_map;
+    const gpa = init.arena.allocator();
+    if (names.get("XDG_STATE_HOME")) |state| {
+        if (std.fs.path.isAbsolute(state)) return try std.fmt.allocPrint(gpa, "{s}/blinky", .{state});
+    }
+    const home = names.get("HOME") orelse return null;
+    return try std.fmt.allocPrint(gpa, "{s}/.local/state/blinky", .{home});
+}
+
 pub fn main(init: std.process.Init) !void {
     const arguments = try init.minimal.args.toSlice(init.arena.allocator());
     if (arguments.len < 2) {
@@ -31,6 +41,9 @@ pub fn main(init: std.process.Init) !void {
     defer ui.deinit(init.gpa);
     var files: Files = try .init(init.gpa, init.io, arguments[1]);
     defer files.deinit();
+    files.kept = try kept_folder(init);
+    // The window closes without asking.
+    defer _ = files.keep_unsaved();
     for (&files.ends, 0..) |*end, index| end.* = ui.channels().open_pair(.of(index), .lines);
     for (arguments[1..]) |path| try files.open(path);
     files.at = 0;

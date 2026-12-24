@@ -217,6 +217,7 @@ pub const Page = struct {
         files.step(at > 0);
         files.at = if (at > 0) at - 1 else 1;
         page.show_file(context);
+        files.forget(one);
         files.remove(at);
     }
 
@@ -652,7 +653,13 @@ pub const Page = struct {
             const end = std.mem.findScalar(u8, problem.message, '\n');
             return problem.message[0 .. end orelse problem.message.len];
         }
-        return model.help.message;
+        if (model.help.message.len > 0) return model.help.message;
+        const one = page.data.files.current();
+        return switch (one.restored) {
+            .no => "",
+            .yes => if (one.is_changed()) "With the changes that were not saved the last time" else "",
+            .refused => "The changes of the last time could not be read",
+        };
     }
 
     fn add_state(page: *const Page, builder: *gpuzi.Builder) !void {

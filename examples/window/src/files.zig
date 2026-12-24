@@ -29,6 +29,8 @@ pub const File = struct {
     is_warned: bool = false,
     /// The file has bytes that are not UTF-8, which the text does not have, and nobody said it yet.
     is_replaced: bool = false,
+    /// What was not saved the last time. If it was refused, it goes on waiting.
+    restored: enum { no, yes, refused } = .no,
 
     pub fn is_changed(self: *const File) bool {
         return self.model.document_info().content != self.saved_content;
@@ -60,6 +62,8 @@ pub const Files = struct {
     trail: std.ArrayList(Step) = .empty,
     /// The names of `trail`, which live longer than their files.
     names: std.heap.ArenaAllocator,
+    /// The folder for what is not saved when the window closes, which nobody can stop. Null for none.
+    kept: ?[]const u8 = null,
 
     pub fn init(gpa: std.mem.Allocator, io: Io, path: []const u8) !Files {
         var room: [Dir.max_path_bytes]u8 = undefined;
@@ -116,6 +120,7 @@ pub const Files = struct {
         try files.add(real, text);
         files.current().stamp = stamp;
         files.current().is_replaced = !std.unicode.utf8ValidateSlice(text);
+        files.restore(files.current());
         files.help(files.current());
     }
 
@@ -188,6 +193,7 @@ pub const Files = struct {
         one.saved_content = info.content;
         one.stamp = files.stamp_of(one.path);
         one.is_warned = false;
+        files.forget(one);
         one.model.help.saved();
     }
 
@@ -203,6 +209,72 @@ pub const Files = struct {
         }
         files.at = seen;
         return count;
+    }
+
+    // What was not saved --------------------------------------------------------------------------
+
+    /// Its name says nothing of the file, and is the same each time.
+    fn kept_path(files: *const Files, one: *const File, room: *[Dir.max_path_bytes]u8) ?[]const u8 {
+        const folder = files.kept orelse return null;
+        var hash: [32]u8 = undefined;
+        std.crypto.hash.sha2.Sha256.hash(one.path, &hash, .{});
+        return std.fmt.bufPrint(room, "{s}/{x}", .{ folder, hash[0..16] }) catch null;
+    }
+
+    /// For when the window closes: how many files have changes that will be there the next time.
+    pub fn keep_unsaved(files: *Files) u32 {
+        var count: u32 = 0;
+        for (files.list.items) |one| {
+            if (!one.is_changed()) {
+                files.forget(one);
+                continue;
+            }
+            if (files.keep(one)) {
+                count += 1;
+            } else |failure| {
+                std.debug.print("The changes of {s} are lost: {t}\n", .{ one.path, failure });
+            }
+        }
+        return count;
+    }
+
+    fn keep(files: *Files, one: *const File) !void {
+        var room: [Dir.max_path_bytes]u8 = undefined;
+        const path = files.kept_path(one, &room) orelse return error.NoFolder;
+        // Only for this person: the text may be of a file that nobody else reads.
+        _ = try Dir.cwd().createDirPathStatus(files.io, files.kept.?, .fromMode(0o700));
+        var info = one.model.document_info();
+        info.newline = c.BLK_NEWLINE_LF;
+        info.has_mark = 0;
+        try file.write(files.io, path, c.blk_document_text(one.model.document), &info);
+    }
+
+    /// Puts it over what the file has, as one step of undo.
+    fn restore(files: *Files, one: *File) void {
+        var room: [Dir.max_path_bytes]u8 = undefined;
+        const path = files.kept_path(one, &room) orelse return;
+        const stamp = files.stamp_of(path) orelse return;
+        const text = file.read(files.io, files.gpa, path) catch {
+            one.restored = .refused;
+            return;
+        };
+        defer files.gpa.free(text);
+        one.restored = if (one.model.replace_text(text)) .yes else .refused;
+        // Somebody wrote the file after it, and saving has to say so.
+        if (one.stamp) |of_file| if (of_file.time > stamp.time) {
+            one.stamp = null;
+        };
+    }
+
+    /// Its changes were saved, or thrown away.
+    pub fn forget(files: *const Files, one: *const File) void {
+        if (one.restored == .refused) return;
+        var room: [Dir.max_path_bytes]u8 = undefined;
+        const path = files.kept_path(one, &room) orelse return;
+        Dir.cwd().deleteFile(files.io, path) catch |failure| switch (failure) {
+            error.FileNotFound => {},
+            else => std.debug.print("Cannot delete {s}: {t}\n", .{ path, failure }),
+        };
     }
 
     pub const News = enum { nothing, read, conflict };
