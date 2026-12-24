@@ -330,6 +330,18 @@ static void what_the_client_can_do(void) {
         missing += 1;
     }
     TEST_CHECK(missing == 0);
+    // The values that a list may say once for all of its items are only the ones that
+    // `blk_lsp_proposals_get` gives with each one: what goes back to the server is the item alone.
+    char usual_path[] = "textDocument.completion.completionList.itemDefaults";
+    const uint32_t usual = follow(&own, 0, usual_path);
+    TEST_CHECK(bk_json_is(&own, usual, BK_JSON_ARRAY) && own.nodes[usual].count == 3);
+    uint32_t one = bk_json_first(&own, usual);
+    for (uint32_t index = 0; index < own.nodes[usual].count; index += 1) {
+        TEST_CHECK(bk_json_is_text(&own, one, "editRange") ||
+                   bk_json_is_text(&own, one, "insertTextFormat") ||
+                   bk_json_is_text(&own, one, "insertTextMode"));
+        one = own.nodes[one].next;
+    }
 }
 
 int main(void) {

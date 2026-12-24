@@ -171,8 +171,9 @@ static void say_completion(bk_lsp_write *write) {
     say_numbers(write, "valueSet", 25);
     say_close(write);
     say_open(write, "completionList");
-    say_words(
-        write, "itemDefaults", "commitCharacters editRange insertTextFormat insertTextMode data");
+    // Only what a `blk_proposal` has. An item goes back to the server alone, without the `data` of
+    // the list, and an app looks for `commitCharacters` in the item.
+    say_words(write, "itemDefaults", "editRange insertTextFormat insertTextMode");
     say_close(write);
     say_close(write);
     BK_ASSERT(write->needs_comma);

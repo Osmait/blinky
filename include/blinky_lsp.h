@@ -360,7 +360,8 @@ blk_result blk_lsp_token_edits_get(const blk_lsp_answer *from, blk_server_edit *
     uint32_t edits_max, uint32_t *count, uint32_t *numbers, uint32_t numbers_max);
 
 // The proposals of `completion`, for a list of `blk_completion_answer_give`. `id` is the value of
-// each one: an app that wants more of them later keeps their JSON.
+// each one: an app that wants more of them later keeps their JSON, which goes as it is to
+// `completionItem/resolve`. The letters that accept one are the `commitCharacters` of its value.
 blk_result blk_lsp_proposals_get(const blk_lsp_answer *from, blk_proposal *proposals,
     uint32_t proposals_max, uint32_t *count, uint32_t *is_incomplete);
 

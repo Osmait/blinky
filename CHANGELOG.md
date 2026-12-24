@@ -45,6 +45,8 @@ Versions 0.x may break the API. Each one says how to move to it.
   types of a hierarchy, the parts of the semantic tokens and others.
 - Language servers: after changing how lines end, or a command that did nothing, nothing is sent and what the server says is not
   old. If a command is not said, all of the text goes: the server could be left with another text.
+- Language servers: a server gives the `data` and the `commitCharacters` of each proposal in the proposal, so one that goes back
+  to be resolved has all that the server needs.
 
 ## 0.8: language servers
 
