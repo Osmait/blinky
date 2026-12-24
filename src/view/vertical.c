@@ -521,56 +521,6 @@ bk_view_place bk_vertical_place(
     return found;
 }
 
-// Where a line starts, measured if it is seen, and leaves what it has in `heights`.
-static uint64_t line_open(bk_projection *projection, uint32_t line) {
-    BK_ASSERT(line < bk_spans_total(&projection->spans).lines);
-    const bk_reader reader = bk_document_reader(projection->document);
-    const bool has_rows = bk_projection_is_seen(projection, (bk_line){line});
-    uint32_t row = 0;
-    if (has_rows) {
-        const bk_byte start = {ends_of(&reader, line).start};
-        row = bk_projection_place_of(projection, start, BK_AFFINITY_LEFT_OF_HINT).row;
-    }
-    const bk_span span = bk_spans_at_line(&projection->spans, line);
-    line_marks_load(projection, line, span.extra.rows > 0);
-    if (!has_rows) return span_top(projection, &span);
-    BK_ASSERT(row >= span.row);
-    return span_top(projection, &span) + ((uint64_t)(row - span.row) * projection->row_height);
-}
-
-static bk_box zone_box(bk_projection *projection, bk_mark zone) {
-    const bk_heights *heights = &projection->heights;
-    BK_ASSERT(heights->entries != NULL);
-    uint64_t top = 0;
-    bool has_rows = false;
-    if (heights->entries[zone.index].is_first) {
-        first_zones_load(projection);
-    } else {
-        const uint32_t line = line_of(projection, bk_marks_range(&heights->zones, zone).start);
-        has_rows = bk_projection_is_seen(projection, (bk_line){line});
-        top = line_open(projection, line);
-    }
-    uint32_t at = 0;
-    while (heights->line_zones[at].index != zone.index) {
-        top += heights->line_zones[at].height;
-        at += 1;
-        BK_ASSERT(at < heights->zones_count);
-    }
-    const bk_line_zone *own = &heights->line_zones[at];
-    if (has_rows) top += rows_height(projection, own->row + 1U);
-    return (bk_box){.top = top, .height = own->height};
-}
-
-bk_box bk_vertical_zone(bk_projection *projection, bk_mark zone) {
-    BK_ASSERT(projection->document != NULL);
-    BK_ASSERT(bk_marks_is_used(&projection->heights.zones, zone));
-    // As in `bk_vertical_row`.
-    bk_box box = {.height = 0};
-    bk_settling settling = {.turns = 0};
-    while (bk_projection_is_moving(projection, &settling)) box = zone_box(projection, zone);
-    return box;
-}
-
 // How many whole rows of the line in `heights` are in a height, from none to `rows`, by halves.
 static uint32_t rows_in(const bk_projection *projection, uint64_t height, uint32_t rows) {
     BK_ASSERT(rows > 0);

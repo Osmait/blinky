@@ -1,6 +1,7 @@
 #include "features/diff_refine.h"
 
 #include "base/arena.h"
+#include "base/memory.h"
 #include "features/diff_side.h"
 #include "features/diff_world.h"
 #include "test.h"
@@ -56,7 +57,7 @@ static found_details refine_all(const refine_try *what) {
     }
     found.is_full = refine.is_full;
     found.is_late = refine.is_late;
-    bk_arena_close(&arena);
+    bk_memory_allow(arena.memory, arena.size_bytes);
     free(memory);
     world_close(&world);
     return found;

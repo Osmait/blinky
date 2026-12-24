@@ -9,6 +9,7 @@
 #include "text/marks.h"
 #include "text/reader.h"
 #include "view/hints.h"
+#include "view/line_opening.h"
 #include "view/line_walk.h"
 #include "view/wrapping.h"
 
@@ -35,7 +36,7 @@ static bk_reader reader;
 
 static bk_line_source source_open(void) {
     reader = bk_document_reader(document);
-    return bk_line_source_open(&rules, &reader, &hints, (bk_line){0});
+    return line_opening(&rules, &reader, &hints, (bk_line){0});
 }
 
 static bk_long_line *line_open(uint32_t parts_max) {

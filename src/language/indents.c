@@ -83,6 +83,7 @@ static uint32_t heads_texts(const uint16_t *heads, uint32_t count) {
     for (uint32_t at = 0; at < count; at += 1) {
         texts += (uint32_t)(heads[at] >> KIND_SHIFT) != (uint32_t)BK_HEAD_BLANK ? 1U : 0U;
     }
+    BK_ASSERT(texts <= count);
     return texts;
 }
 
@@ -623,21 +624,4 @@ uint32_t bk_indents_text_after(const bk_indents *indents, uint32_t line) {
     }
     BK_ASSERT(false);
     return NONE;
-}
-
-void bk_indents_check(const bk_indents *indents) {
-    if (indents->root != BK_TREE_NONE) bk_tree_check(&indents->nodes, indents->root);
-    BK_ASSERT((indents->root == BK_TREE_NONE) == (indents->known == 0));
-    uint32_t pages = 0;
-    uint32_t before = PAGE;
-    for (uint32_t line = 0; line < indents->known; pages += 1) {
-        const bk_tree_item item = page_find(indents, SUM_LINES, line).item;
-        const uint32_t lines = item.sums.of[SUM_LINES];
-        BK_ASSERT(before + lines > PAGE);
-        const uint16_t *heads = page_heads(indents, item_page(&item));
-        BK_ASSERT(item.sums.of[SUM_TEXTS] == heads_texts(heads, lines));
-        before = lines;
-        line += lines;
-    }
-    BK_ASSERT(pages + indents->pages_free == indents->pages_max);
 }

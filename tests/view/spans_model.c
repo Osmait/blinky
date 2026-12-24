@@ -4,6 +4,7 @@
 #include "base/tree_nodes.h"
 #include "test.h"
 #include "view/spans.h"
+#include "view/spans_check.h"
 
 #include <stdalign.h>
 #include <stdbool.h>
@@ -118,7 +119,7 @@ static void model_near(const model *self) {
 }
 
 static void model_check(model *self) {
-    bk_spans_check(&self->spans);
+    spans_check(&self->spans);
     // To make room, it may forget lines that nobody touched.
     const bool forgets = self->sweeps != self->spans.sweep_count;
     self->sweeps = self->spans.sweep_count;

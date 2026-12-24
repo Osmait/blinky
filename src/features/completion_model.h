@@ -71,9 +71,6 @@ void bk_completion_model_open(bk_completion_model *model,
 /// more only the ones that matched are looked at.
 void bk_completion_model_filter(bk_completion_model *model, const bk_completion_line *line);
 
-/// The same, but every proposal is looked at again.
-void bk_completion_model_filter_all(bk_completion_model *model, const bk_completion_line *line);
-
 /// The number in the list of one that is seen.
 uint32_t bk_completion_model_item(const bk_completion_model *model, uint32_t at);
 int32_t bk_completion_model_score(const bk_completion_model *model, uint32_t at);

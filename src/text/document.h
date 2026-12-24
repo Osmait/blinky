@@ -31,7 +31,7 @@ typedef struct bk_document bk_document;
 
 /// Another thread may read all of it except `next`.
 typedef struct bk_snapshot {
-    _Atomic uint32_t references;
+    _Atomic bool is_held;     // Nobody released it yet.
     struct bk_snapshot *next; // Once released, in the list that the writer collects.
     bk_document *document;
     bk_tree_nodes nodes; // The tables when it was taken. A document that grows makes new ones.

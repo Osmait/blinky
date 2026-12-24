@@ -3,13 +3,10 @@
 #include "base/assert.h"
 #include "base/grapheme.h"
 #include "base/memory.h"
-#include "base/tree_nodes.h"
 #include "base/units.h"
 #include "base/utf8.h"
-#include "text/blocks.h"
 #include "text/marks.h"
 #include "text/reader.h"
-#include "view/escapes.h"
 #include "view/hints.h"
 #include "view/widths.h"
 #include "view/wrapping.h"
@@ -78,16 +75,6 @@ static line_blanks source_blanks(const bk_line_source *source) {
     BK_ASSERT(from <= source->end);
     (void)blanks_add_text(&blanks, source, from, source->end);
     return blanks;
-}
-
-bk_line_source bk_line_source_open(
-    const bk_line_rules *rules, const bk_reader *reader, bk_hints *hints, bk_line line) {
-    BK_ASSERT(reader != NULL);
-    BK_ASSERT(line.at <= bk_reader_end(reader).of[BK_SUM_BREAKS]);
-    const bk_line_bytes bytes = bk_reader_line(reader, line);
-    const bool has_escapes = rules->is_cutting_escaped &&
-                             bk_escapes_has(NULL, reader, line.at, bytes);
-    return bk_line_source_at(rules, reader, hints, bytes, has_escapes);
 }
 
 bk_line_source bk_line_source_at(const bk_line_rules *rules, const bk_reader *reader,

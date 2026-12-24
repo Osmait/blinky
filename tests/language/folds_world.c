@@ -1,6 +1,7 @@
 #include "language/folds_world.h"
 
 #include "base/arena.h"
+#include "base/memory.h"
 #include "base/result.h"
 #include "language/fold_ranges.h"
 #include "language/folds.h"
@@ -45,7 +46,7 @@ void folds_world_close(folds_world *world) {
     bk_indents_detach(&world->indents);
     TEST_CHECK(bk_document_destroy(world->document) == BK_OK);
     bk_arena arena = bk_arena_open(memory_of_world, sizeof(memory_of_world));
-    bk_arena_close(&arena);
+    bk_memory_allow(arena.memory, arena.size_bytes);
 }
 
 void folds_world_settle(folds_world *world) {

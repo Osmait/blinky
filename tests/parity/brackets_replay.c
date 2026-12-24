@@ -29,6 +29,7 @@
 #include "text/reader.h"
 
 #include <inttypes.h>
+#include <stdalign.h>
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
@@ -168,7 +169,9 @@ static void make(player *self, bk_arena *arena) {
     self->colours = bk_colours_create(arena, self->languages, &limits);
     self->slow = bk_brackets_create(arena, TEXT_BYTES_MAX);
     self->pairs = bk_bracket_pairs_create(arena, self->languages, TEXT_BYTES_MAX);
-    self->match = bk_bracket_match_create(arena, CURSORS_MAX);
+    self->match = (bk_bracket_match){.selections = bk_arena_take(arena,
+                                         sizeof(bk_selection) * CURSORS_MAX, alignof(bk_selection)),
+        .count_max = CURSORS_MAX};
 }
 
 static void open(player *self) {

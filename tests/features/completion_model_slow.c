@@ -234,11 +234,8 @@ static void answers_are_same(slow *self) {
 static void step_filter(slow *self, bool is_forced) {
     const bk_name text = {.text = (const uint8_t *)self->line, .size = self->line_bytes};
     const bk_completion_line line = {.text = text, .column = bk_completion_text_units(text)};
-    if (is_forced) {
-        bk_completion_model_filter_all(&self->model, &line);
-    } else {
-        bk_completion_model_filter(&self->model, &line);
-    }
+    if (is_forced) self->model.is_ready = false; // Every proposal is looked at again.
+    bk_completion_model_filter(&self->model, &line);
     slow_filter(self, is_forced);
     answers_are_same(self);
 }

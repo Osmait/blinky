@@ -27,8 +27,6 @@ typedef struct bk_bracket_match {
     uint32_t count_max;
 } bk_bracket_match;
 
-bk_bracket_match bk_bracket_match_create(bk_arena *arena, uint32_t cursors_max);
-
 /// Runs a command over the brackets of the document of the editor. It reads first the lines that
 /// are not known, as Monaco does. BK_NOTHING_TO_DO if no cursor has a pair to select or to remove.
 bk_done bk_bracket_match_do(

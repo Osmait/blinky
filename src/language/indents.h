@@ -118,6 +118,3 @@ bk_heads bk_indents_around(const bk_indents *indents, uint32_t line);
 /// the known ones are looked at, and `line` is one of them.
 uint32_t bk_indents_text_before(const bk_indents *indents, uint32_t line);
 uint32_t bk_indents_text_after(const bk_indents *indents, uint32_t line);
-
-/// Goes over all of it, and stops the program if something is wrong. For the tests.
-void bk_indents_check(const bk_indents *indents);

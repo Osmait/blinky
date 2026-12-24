@@ -1,6 +1,7 @@
 #include "base/tree.h"
 
 #include "base/arena.h"
+#include "base/tree_check.h"
 #include "base/tree_model.h"
 #include "base/tree_nodes.h"
 #include "test.h"
@@ -48,7 +49,7 @@ static void random_changes_equal_the_model(void) {
 static void an_empty_tree_has_no_sums(void) {
     const bk_tree_nodes nodes = nodes_create();
     TEST_CHECK(bk_tree_total(&nodes, BK_TREE_NONE).of[0] == 0);
-    bk_tree_check(&nodes, BK_TREE_NONE);
+    tree_check(&nodes, BK_TREE_NONE);
 }
 
 static void typing_makes_one_item_longer(void) {
@@ -84,7 +85,7 @@ static void a_tree_enters_next_to_itself(void) {
     TEST_CHECK(nodes.count_free >= bk_tree_nodes_needed(&nodes, root, root));
     bk_tree_run removed;
     (void)bk_tree_replace(&nodes, &root, &change, &removed);
-    bk_tree_check(&nodes, root);
+    tree_check(&nodes, root);
     TEST_CHECK(bk_tree_total(&nodes, root).of[0] == 20);
 }
 
@@ -96,7 +97,7 @@ static void a_count_goes_over_every_node(void) {
     for (uint32_t step = 0; step < 600; step += 1) {
         (void)insert(&nodes, &root, (step % 7U) * 10U, 1000U * (step + 1U));
     }
-    bk_tree_check(&nodes, root);
+    tree_check(&nodes, root);
     TEST_CHECK(bk_tree_node_at(&nodes, root)->level >= 2);
     const bk_tree_counts counts = bk_tree_count(&nodes, root);
     TEST_CHECK(counts.items == 600);
@@ -122,7 +123,7 @@ static void check_wrong_sum(void) {
     uint32_t root = BK_TREE_NONE;
     for (uint32_t step = 0; step < 40; step += 1) (void)insert(&nodes, &root, 0, step * 20U);
     bk_tree_node_at(&nodes, root)->sums[1][0] += 1;
-    bk_tree_check(&nodes, root);
+    tree_check(&nodes, root);
 }
 
 static void misuse_stops_the_program(void) {

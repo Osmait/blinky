@@ -1020,6 +1020,9 @@ static bool frame_make(
     }
     const uint32_t line_first = bk_projection_row(projection, to->window.first).line;
     const uint32_t line_last = bk_projection_row(projection, to->window.last).line;
+    if (source->picks_count == 0) {
+        bk_spans_keep(&projection->spans, line_first, line_last - line_first + 1U);
+    }
     const bool is_same_colours = source->colours == frames->colours &&
                                  epoch_of(source->colours) == frames->epoch;
     const bool is_as_before = is_same_colours && !frames->is_stale;
@@ -1116,10 +1119,4 @@ const bk_frame *bk_frames_next(bk_frames *frames, const bk_frame_source *source)
     BK_ASSERT(frames->document != NULL);
     BK_ASSERT(frames->current < 2);
     return frame_give(frames, source, true);
-}
-
-const bk_frame *bk_frames_again(bk_frames *frames, const bk_frame_source *source) {
-    BK_ASSERT(frames->document != NULL);
-    BK_ASSERT(frames->current < 2);
-    return frame_give(frames, source, false);
 }

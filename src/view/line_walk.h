@@ -46,10 +46,6 @@ typedef struct bk_line_walk {
     bool has_tabs;    // Something behind may be as wide as what is left to a stop.
 } bk_line_walk;
 
-/// Looks at how the line starts. `hints` finds the ones of the line, and they stay in the source.
-bk_line_source bk_line_source_open(
-    const bk_line_rules *rules, const bk_reader *reader, bk_hints *hints, bk_line line);
-
 /// The same for who knows where the line is, and what `view/escapes.h` says of it, which is only
 /// looked at if the rules cut there.
 bk_line_source bk_line_source_at(const bk_line_rules *rules, const bk_reader *reader,

@@ -41,5 +41,5 @@ A change goes down 4 levels with 100 MiB. Each level reads up to 12 cache lines 
 ## How it is checked
 
 - A naive model with the items in an array, and up to four versions alive. The same one feeds the fuzzer.
-- `bk_tree_check` goes over a whole tree and stops the program if a sum, a level or a count is wrong.
+- `tree_check` of the tests goes over a whole tree and stops the program if a sum, a level or a count is wrong.
 - When every version is released, all the nodes are free again.

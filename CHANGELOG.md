@@ -169,6 +169,10 @@ Versions 0.x may break the API. Each one says how to move to it.
 - An app with its own lexer gives its tokens to the commands and to the brackets, line by line, with
   `blk_editor_tokens_set`, `blk_editor_tokens_need` and `blk_document_brackets_tokens_set`. The documents said that it
   could, and no function took them.
+- The recorded cases of snippets and of the kinds of a token play the same functions as the editor. What only tests
+  called is out of `src/`, and a check finds the next one.
+- The lines on the screen are the last ones to forget how they wrap when a long document has no room, as the documents
+  said. Nobody told it which ones they were.
 
 ## 0.8: language servers
 

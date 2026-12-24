@@ -18,7 +18,6 @@
 #include "rules/names.h"
 #include "text/document.h"
 #include "text/reader.h"
-#include "text/source.h"
 
 #include <stdbool.h>
 #include <stddef.h>
@@ -34,25 +33,6 @@ typedef struct insertion {
     bk_slice after;
     uint32_t first_text; // Of the line of the primary cursor.
 } insertion;
-
-// Text from outside, with the line breaks of the inside.
-static bk_slice insert_clean(bk_snippet_room *room, bk_name text) {
-    BK_ASSERT(text.text != NULL || text.size == 0);
-    bk_source source = bk_source_open(text.text, text.size);
-    const uint64_t bytes = bk_source_count(&source);
-    bk_slice made = {.start = room->text_count, .bytes = 0};
-    if (bytes > UINT32_MAX) bk_snippet_fail(room, BK_LIMIT_REACHED);
-    if (bytes == 0 || room->result != BK_OK) return made;
-    uint8_t *to = bk_snippet_reserve(room, (uint32_t)bytes);
-    if (to == NULL) return made;
-    while (made.bytes < bytes) {
-        const uint32_t wrote = bk_source_write(
-            &source, &to[made.bytes], (uint32_t)bytes - made.bytes);
-        BK_ASSERT(wrote > 0);
-        made.bytes += wrote;
-    }
-    return made;
-}
 
 // Whitespace -------------------------------------------------------------------------------------
 
@@ -188,34 +168,6 @@ static bk_slice insert_leading(const insertion *self, bk_spot place) {
     return leading;
 }
 
-// Variables --------------------------------------------------------------------------------------
-
-// The variables after a front that were added since `from`, with the line breaks of the inside.
-static void insert_variables(const insertion *self, uint32_t root, uint32_t from,
-    const bk_snippet_place *place, const bk_snippet_front *front) {
-    bk_snippet_room *room = self->room;
-    BK_ASSERT(place->values != NULL);
-    bk_slice before = front->text; // The last one.
-    bool has_before = front->has_text;
-    uint32_t at = bk_snippet_front_next(front, room, root);
-    for (; at != BK_MARKER_NONE; at = bk_marker_next(room, root, at)) {
-        if (room->result != BK_OK || self->editor->ask.has_need) return;
-        if (room->markers[at].kind == BK_MARKER_TEXT) {
-            before = room->markers[at].text;
-            has_before = true;
-        }
-        if (at < from || room->markers[at].kind != BK_MARKER_VARIABLE) continue;
-        bk_snippet_variable(room, place, at, has_before ? &before : NULL);
-        if (room->result != BK_OK || room->markers[at].count != 1U) continue;
-        bk_marker *value = &room->markers[room->cells[room->markers[at].first].marker];
-        if (value->kind != BK_MARKER_TEXT) continue;
-        const bk_name text = bk_slice_name(room, value->text);
-        const bk_source source = bk_source_open(text.text, text.size);
-        if (bk_source_count(&source) != text.size) value->text = insert_clean(room, text);
-        BK_ASSERT(value->kind == BK_MARKER_TEXT);
-    }
-}
-
 // Counts the placeholders, and answers BK_UNSUPPORTED now if one has a transform that the engine
 // does not run, and not when the user leaves it.
 static uint32_t insert_places(bk_snippet_room *room, uint32_t root) {
@@ -339,7 +291,7 @@ static void insert_cursor(
         .selection = selection,
         .index = index,
         .count = editor->cursors.count};
-    insert_variables(self, root, 0, &place, &front);
+    bk_snippet_variables(self->room, &place, root, 0, &front);
     BK_ASSERT(editor->snippets.ones_count + index < editor->snippets.ones_max);
     editor->snippets.ones[editor->snippets.ones_count + index] = (bk_snippet_one){.root = root,
         .places = insert_places(room, root),
@@ -385,7 +337,7 @@ bk_result bk_snippet_from_cursors(
         &self, insert_units(&moves, primary, insert->units_before, false), primary);
     self.after = insert_text_between(
         &self, primary, insert_units(&moves, primary, insert->units_after, true));
-    const bk_name source = bk_slice_name(self.room, insert_clean(self.room, insert->text));
+    const bk_name source = bk_slice_name(self.room, bk_snippet_clean(self.room, insert->text));
     const bk_snippet_final final = {.is_inserted = true, .is_enforced = is_final_enforced};
     bk_cursors_order(cursors);
     insert->values->clip = (bk_snippet_clip){.is_counted = false};
@@ -410,7 +362,7 @@ static uint32_t preview_tree(insertion *self, bk_selection *range) {
     self->after = insert_text_between(
         self, place, insert_units(self->moves, place, insert->units_after, true));
     *range = insert_range(self, selection);
-    const bk_name source = bk_slice_name(self->room, insert_clean(self->room, insert->text));
+    const bk_name source = bk_slice_name(self->room, bk_snippet_clean(self->room, insert->text));
     if (self->room->result != BK_OK) return 0;
     const uint32_t root = bk_snippet_parse(
         self->room, source, (bk_snippet_final){.is_inserted = true});
@@ -503,7 +455,7 @@ static void insert_edit(
     BK_ASSERT(index < self->insert->edits_count);
     const bk_snippet_edit *edit = &self->insert->edits[index];
     const uint32_t from = room->markers_count;
-    const bk_name source = bk_slice_name(room, insert_clean(room, edit->text));
+    const bk_name source = bk_slice_name(room, bk_snippet_clean(room, edit->text));
     bk_snippet_front_advance(front, room, root);
     const uint32_t children = bk_snippet_parse_after(room, root, source, front);
     if (room->result != BK_OK) return;
@@ -519,7 +471,7 @@ static void insert_edit(
         .selection = range,
         .index = index,
         .count = self->insert->edits_count};
-    insert_variables(self, root, from, &place, front);
+    bk_snippet_variables(self->room, &place, root, from, front);
     const bk_marker *tree = &room->markers[root];
     executor->before[at] = tree->count;
     executor->after[at] = UINT32_MAX;

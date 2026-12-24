@@ -195,7 +195,7 @@ static void template_leave(template_out *out, const bk_snippet_room *room, uint3
     template_byte(out, '}');
 }
 
-uint32_t bk_snippet_template(const bk_snippet_room *room, uint32_t root, uint8_t *to) {
+uint32_t snippet_template(const bk_snippet_room *room, uint32_t root, uint8_t *to) {
     BK_ASSERT(root < room->markers_count);
     BK_ASSERT(room->result == BK_OK);
     template_out out = {.to = to, .size = 0};
@@ -216,10 +216,23 @@ uint32_t bk_snippet_template(const bk_snippet_room *room, uint32_t root, uint8_t
     }
 }
 
-uint32_t bk_snippet_escape(bk_name text, uint8_t *to) {
+uint32_t snippet_escape(bk_name text, uint8_t *to) {
     BK_ASSERT(text.text != NULL || text.size == 0);
     template_out out = {.to = to, .size = 0};
     template_escaped(&out, text, "$}\\");
     BK_ASSERT(out.size >= text.size);
     return out.size;
+}
+
+uint32_t snippet_offset(const bk_snippet_room *room, uint32_t root, uint32_t marker) {
+    BK_ASSERT(root < room->markers_count);
+    BK_ASSERT(marker < room->markers_count);
+    uint32_t bytes = 0;
+    uint32_t at = root;
+    while (at != marker) {
+        bytes += bk_marker_own_text(room, at).bytes;
+        at = bk_marker_next(room, root, at);
+        BK_ASSERT(at != BK_MARKER_NONE); // The marker is inside of the root.
+    }
+    return bytes;
 }

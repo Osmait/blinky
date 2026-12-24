@@ -159,9 +159,9 @@ static bk_result templates_parse(
     }
     if (room->result != BK_OK) return room->result;
     snippet_check(room, root);
-    *size = bk_snippet_template(room, root, NULL);
+    *size = snippet_template(room, root, NULL);
     TEST_CHECK(*size <= 1U << 16U);
-    (void)bk_snippet_template(room, root, made);
+    (void)snippet_template(room, root, made);
     return BK_OK;
 }
 

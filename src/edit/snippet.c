@@ -415,19 +415,6 @@ uint32_t bk_snippet_write(const bk_snippet_room *room, uint32_t marker, uint8_t 
     return bytes;
 }
 
-uint32_t bk_snippet_offset(const bk_snippet_room *room, uint32_t root, uint32_t marker) {
-    BK_ASSERT(root < room->markers_count);
-    BK_ASSERT(marker < room->markers_count);
-    uint32_t bytes = 0;
-    uint32_t at = root;
-    while (at != marker) {
-        bytes += bk_marker_own_text(room, at).bytes;
-        at = bk_marker_next(room, root, at);
-        BK_ASSERT(at != BK_MARKER_NONE); // The marker is inside of the root.
-    }
-    return bytes;
-}
-
 uint32_t bk_marker_choice(const bk_snippet_room *room, uint32_t placeholder) {
     BK_ASSERT(placeholder < room->markers_count);
     const bk_marker *self = &room->markers[placeholder];

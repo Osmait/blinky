@@ -1,5 +1,9 @@
 #include "language/indents_model.h"
 
+#include "base/memory.h"
+#include "base/tree.h"
+#include "base/tree_check.h"
+#include "base/tree_nodes.h"
 #include "blinky.h"
 
 #include "base/arena.h"
@@ -89,10 +93,33 @@ static void neighbours_check(const indents_model *self, uint32_t line) {
     TEST_CHECK(bk_indents_text_after(&self->indents, line) == after);
 }
 
+// The pages are well made: two in a row never fit in one, and each one knows its lines with text.
+static void pages_check(const bk_indents *indents) {
+    if (indents->root != BK_TREE_NONE) tree_check(&indents->nodes, indents->root);
+    TEST_CHECK((indents->root == BK_TREE_NONE) == (indents->known == 0));
+    uint32_t pages = 0;
+    uint32_t before = BK_INDENTS_PAGE_LINES;
+    for (uint32_t line = 0; line < indents->known; pages += 1) {
+        const bk_heads heads = bk_indents_around(indents, line);
+        TEST_CHECK(before + heads.lines > BK_INDENTS_PAGE_LINES);
+        uint32_t texts = 0;
+        for (uint32_t at = 0; at < heads.lines; at += 1) {
+            if (bk_head_of(heads.of[at]).kind != BK_HEAD_BLANK) texts += 1;
+        }
+        const bk_tree_goal goal = {.sum = 0, .target = line};
+        const bk_tree_found page = bk_tree_find(&indents->nodes, indents->root, &goal);
+        TEST_CHECK(page.before.of[0] == line && page.item.sums.of[0] == heads.lines);
+        TEST_CHECK(page.item.sums.of[1] == texts);
+        before = heads.lines;
+        line += heads.lines;
+    }
+    TEST_CHECK(pages + indents->pages_free == indents->pages_max);
+}
+
 static void model_check(indents_model *self, indents_source *from) {
     const uint32_t lines = heads_read(self->document, &self->rules, expected, TEXT_LINES_MAX);
     const bk_indents *indents = &self->indents;
-    bk_indents_check(indents);
+    pages_check(indents);
     TEST_CHECK(indents->known <= lines);
     TEST_CHECK(indents->known <= LINES_MAX);
     const bool is_done = indents->known == lines || indents->known == LINES_MAX;
@@ -200,6 +227,6 @@ void indents_model_run(const uint8_t *actions, uint32_t action_bytes) {
         model_check(&self, &from);
     }
     bk_indents_detach(&self.indents);
-    bk_arena_close(&arena);
+    bk_memory_allow(arena.memory, arena.size_bytes);
     TEST_CHECK(bk_document_destroy(self.document) == BK_OK);
 }

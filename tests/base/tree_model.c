@@ -1,7 +1,9 @@
 #include "base/tree_model.h"
 
 #include "base/arena.h"
+#include "base/memory.h"
 #include "base/tree.h"
+#include "base/tree_check.h"
 #include "base/tree_nodes.h"
 #include "test.h"
 
@@ -81,7 +83,7 @@ static void item_check(const bk_tree_item *item, const uint32_t *letters) {
 
 // Reads the whole tree, one item after the other.
 static void version_check(const bk_tree_nodes *nodes, const version *expected) {
-    bk_tree_check(nodes, expected->root);
+    tree_check(nodes, expected->root);
     const bk_tree_sums total = bk_tree_total(nodes, expected->root);
     TEST_CHECK(total.of[0] == expected->count);
     TEST_CHECK(bk_tree_size(nodes, expected->root) == expected->count);
@@ -316,5 +318,5 @@ void tree_model_run(const uint8_t *actions, uint32_t action_bytes) {
     }
     bk_tree_nodes_reclaim(&self.nodes, MODEL_NODES_MAX);
     TEST_CHECK(self.nodes.count_free == self.nodes.count_total);
-    bk_arena_close(&self.arena);
+    bk_memory_allow(self.arena.memory, self.arena.size_bytes);
 }

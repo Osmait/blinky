@@ -12,6 +12,7 @@
 #include "text/marks.h"
 #include "text/reader.h"
 #include "view/hints.h"
+#include "view/line_opening.h"
 #include "view/widths.h"
 #include "view/wrapping.h"
 
@@ -174,7 +175,7 @@ static void record_check(const json *record) {
     bk_hints hints = bk_hints_create(&arena, HINTS_MAX, 4096);
     hints_read(record, &hints, 2);
 
-    const bk_line_source source = bk_line_source_open(&rules, &reader, &hints, (bk_line){1});
+    const bk_line_source source = line_opening(&rules, &reader, &hints, (bk_line){1});
     const uint32_t expected = json_member(record, 0, "cuts");
     const uint32_t steps[] = {UINT32_MAX, 1, 7};
     for (uint32_t step = 0; step < 3; step += 1) {
@@ -267,7 +268,7 @@ static void one_row_is_known_without_a_walk(void) {
         bk_arena arena = bk_arena_open(memory_of_hints, sizeof(memory_of_hints));
         bk_hints hints = bk_hints_create(&arena, HINTS_MAX, 4096);
         const bk_line_rules simple = simple_rules(lines[index].letters);
-        const bk_line_source source = bk_line_source_open(&simple, &reader, &hints, (bk_line){0});
+        const bk_line_source source = line_opening(&simple, &reader, &hints, (bk_line){0});
         TEST_CHECK(bk_line_is_one_row(&source) == lines[index].is_known);
         TEST_CHECK(bk_document_destroy(document) == BK_OK);
     }
@@ -284,7 +285,7 @@ static void a_line_of_blanks_has_no_indentation(void) {
         bk_hints hints = bk_hints_create(&arena, HINTS_MAX, 4096);
         bk_line_rules simple = simple_rules(6);
         simple.indent = BK_WRAPPING_INDENT_SAME;
-        const bk_line_source source = bk_line_source_open(&simple, &reader, &hints, (bk_line){0});
+        const bk_line_source source = line_opening(&simple, &reader, &hints, (bk_line){0});
         TEST_CHECK(source.wrapping.start_width == (index == 0 ? 2U * NARROW : 0U));
         TEST_CHECK(bk_document_destroy(document) == BK_OK);
     }
@@ -312,7 +313,7 @@ static void a_letter_is_never_cut(void) {
         bk_widths_set(&letter_widths, font, (const uint8_t *)"i", 1, 10, &is_other) == BK_OK);
     TEST_CHECK(
         bk_widths_set(&letter_widths, font, (const uint8_t *)"m", 1, 30, &is_other) == BK_OK);
-    const bk_line_source source = bk_line_source_open(&measured, &reader, &hints, (bk_line){0});
+    const bk_line_source source = line_opening(&measured, &reader, &hints, (bk_line){0});
     bk_wrapping_cut cut;
     bk_line_walk walk = bk_line_walk_begin(&source);
     while (bk_line_walk_next(&source, &walk, 1, &cut) || !bk_line_walk_is_over(&source, &walk)) {
@@ -377,7 +378,7 @@ static void one_row_is_known_with_fonts(void) {
             .narrow = 10, .wide = 20, .control = 10, .tab_size = 4};
         measured.row_width = lines[index].row_width;
         measured.letter_widths = &letter_widths;
-        const bk_line_source source = bk_line_source_open(&measured, &reader, &hints, (bk_line){0});
+        const bk_line_source source = line_opening(&measured, &reader, &hints, (bk_line){0});
         TEST_CHECK(bk_line_is_one_row(&source) == lines[index].is_known);
         bk_line_walk walk = bk_line_walk_begin(&source);
         bk_wrapping_cut cut;

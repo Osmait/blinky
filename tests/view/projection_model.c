@@ -14,16 +14,20 @@
 #include "text/reader.h"
 #include "view/heights.h"
 #include "view/hints.h"
+#include "view/line_opening.h"
 #include "view/line_rows.h"
 #include "view/line_walk.h"
 #include "view/long_lines.h"
 #include "view/model_counts.h"
 #include "view/model_fonts.h"
 #include "view/projection.h"
+#include "view/row_places.h"
 #include "view/spans.h"
+#include "view/spans_check.h"
 #include "view/vertical.h"
 #include "view/widths.h"
 #include "view/wrapping.h"
+#include "view/zone_place.h"
 
 #include <stdalign.h>
 #include <stdbool.h>
@@ -162,7 +166,7 @@ static model_line line_read(model *self, uint32_t line) {
         (void)bk_projection_line_rows(&self->projection, (bk_line){line});
         if (!widths_give(self)) break;
     }
-    const bk_line_source from = bk_line_source_open(
+    const bk_line_source from = line_opening(
         &self->rules, &reader, &self->projection.hints, (bk_line){line});
     if (!is_asking) widths_give_all(self, &from);
     uint32_t before = 0;
@@ -200,7 +204,7 @@ static bool line_is_right(model *self, uint32_t line, bool is_open) {
     if (!has_guesses(self) || self->hidden_by[line] > 0) return true;
     const bk_reader reader = bk_document_reader(self->document);
     bk_projection *projection = &self->projection;
-    const bk_line_source from = bk_line_source_open(
+    const bk_line_source from = line_opening(
         &self->rules, &reader, &projection->hints, (bk_line){line});
     if (self->rules.row_width == 0) return true;
     const uint32_t bytes = from.end - from.start + from.hint_bytes;
@@ -234,7 +238,7 @@ static void long_line_check(model *self, const bk_long_line *own) {
     }
     TEST_CHECK(own->rows == rows);
     const bk_reader reader = bk_document_reader(self->document);
-    const bk_line_source from = bk_line_source_open(
+    const bk_line_source from = line_opening(
         &self->rules, &reader, &self->projection.hints, (bk_line){own->line});
     TEST_CHECK(own->text_bytes == from.end - from.start);
     if (self->rules.row_width == 0 || !bk_long_line_is_of(own, &from)) return;
@@ -295,7 +299,7 @@ static void place_check(model *self, source *from, bool is_measured) {
     // Inside of a line break, it is the end of its line.
     uint32_t at = own.end;
     if (seen == line && byte < own.end) at = byte;
-    const bk_row_place expected = bk_line_rows_place(&own.rows, at - own.start, affinity);
+    const bk_row_place expected = row_places_place(&own.rows, at - own.start, affinity);
     if (is_right) TEST_CHECK(place.at == expected.at);
     if (is_measured) TEST_CHECK(place.row == first + expected.row);
     // What it answers is a row that is there, also if there are guesses before it.
@@ -337,16 +341,16 @@ static void row_check(model *self, source *from, bool is_measured) {
     TEST_CHECK(row.row_in_line < own.rows.rows_count);
     TEST_CHECK(row.is_last == (row.row_in_line + 1U == own.rows.rows_count));
     TEST_CHECK(row.start_width == (row.row_in_line > 0 ? own.start_width : 0));
-    TEST_CHECK(row.bytes == bk_line_rows_bytes(&own.rows, row.row_in_line));
+    TEST_CHECK(row.bytes == row_places_bytes(&own.rows, row.row_in_line));
 
     const uint32_t at = source_take(from, row.bytes + 3U);
     const bk_row_place inside = {.row = row.row_in_line, .at = at < row.bytes ? at : row.bytes};
     const bk_view_place place = {.row = row.row, .at = at};
     const bk_byte byte = bk_projection_text_at(&self->projection, place);
-    TEST_CHECK(byte.at == own.start + bk_line_rows_text_at(&own.rows, inside));
+    TEST_CHECK(byte.at == own.start + row_places_text_at(&own.rows, inside));
     const bk_affinity affinity = affinity_take(from);
     const bk_view_place stop = bk_projection_stop(&self->projection, place, affinity);
-    const bk_row_place expected = bk_line_rows_stop(&own.rows, inside, affinity);
+    const bk_row_place expected = row_places_stop(&own.rows, inside, affinity);
     TEST_CHECK(stop.row == row.row - row.row_in_line + expected.row);
     TEST_CHECK(stop.at == expected.at);
 }
@@ -391,8 +395,7 @@ static void zones_add(
             if (own != NULL) {
                 if (place < own->start || place > own->end) continue;
                 const bk_affinity affinity = (bk_affinity)zone->options.affinity;
-                const uint32_t at =
-                    bk_line_rows_place(&own->rows, place - own->start, affinity).row;
+                const uint32_t at = row_places_place(&own->rows, place - own->start, affinity).row;
                 if (self->hidden_by[line] == 0 && at != row) continue;
             }
             if (best == BK_NO_ZONE) {
@@ -427,10 +430,10 @@ static uint32_t row_height_of(const model *self, const model_line *own, uint32_t
         uint32_t first = 0;
         uint32_t last = own->rows.rows_count - 1U;
         if (range.start > own->start) {
-            first = bk_line_rows_place(&own->rows, range.start - own->start, left).row;
+            first = row_places_place(&own->rows, range.start - own->start, left).row;
         }
         if (range.end < own->end) {
-            last = bk_line_rows_place(&own->rows, range.end - own->start, BK_AFFINITY_LEFT).row;
+            last = row_places_place(&own->rows, range.end - own->start, BK_AFFINITY_LEFT).row;
         }
         const uint32_t parts = parts_height(self, tall->parts);
         if (row >= first && row <= last && parts > height) height = parts;
@@ -489,14 +492,14 @@ static void heights_check(model *self, source *from) {
     bk_box box;
     if (any->zone == BK_NO_ZONE) {
         box = bk_vertical_row(&self->projection, any->row);
-    } else {
-        box = bk_vertical_zone(&self->projection, self->zones[any->zone].mark);
+        TEST_CHECK(box_is_equal(&box, &any->box));
     }
-    TEST_CHECK(box_is_equal(&box, &any->box));
     for (uint32_t index = 0; index < self->boxes_count; index += 1) {
         if (boxes[index].zone == BK_NO_ZONE) continue;
-        box = bk_vertical_zone(&self->projection, self->zones[boxes[index].zone].mark);
-        TEST_CHECK(box_is_equal(&box, &boxes[index].box));
+        box = zone_place(&self->projection, self->zones[boxes[index].zone].mark);
+        // Nothing is at the height of a zone that has none.
+        TEST_CHECK(box.height == boxes[index].box.height);
+        TEST_CHECK(box.height == 0 || box.top == boxes[index].box.top);
         height_check(self, boxes[index].box.top);
     }
     height_check(self, any->box.top);
@@ -507,7 +510,7 @@ static void heights_check(model *self, source *from) {
 static void model_check(model *self, source *from) {
     const bk_spans *spans = &self->projection.spans;
     TEST_CHECK(bk_spans_total(spans).lines == self->lines);
-    bk_spans_check(spans);
+    spans_check(spans);
     for (uint32_t line = 0; line < self->lines; line += 1) {
         const bool is_seen = bk_projection_is_seen(&self->projection, (bk_line){line});
         TEST_CHECK(is_seen == (self->hidden_by[line] == 0));

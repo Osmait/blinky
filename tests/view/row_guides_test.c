@@ -1,5 +1,6 @@
 // The guides of the rows of a view. `guides_replay` compares them with Monaco, and here is what it
 // does not say: the room that ends, and the rows of the end.
+#include "base/memory.h"
 #include "view/row_guides.h"
 
 #include "base/arena.h"
@@ -45,7 +46,7 @@ static void view_close(void) {
     bk_projection_detach(&projection);
     folds_world_close(&world);
     bk_arena arena = bk_arena_open(memory_of_view, sizeof(memory_of_view));
-    bk_arena_close(&arena);
+    bk_memory_allow(arena.memory, arena.size_bytes);
 }
 
 static bk_row_guides guides_of(uint32_t row_first, uint32_t rows_count, uint32_t max) {

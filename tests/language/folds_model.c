@@ -1,5 +1,6 @@
 #include "language/folds_model.h"
 
+#include "base/memory.h"
 #include "blinky.h"
 
 #include "base/arena.h"
@@ -910,7 +911,7 @@ void folds_model_merge(const uint8_t *actions, uint32_t action_bytes) {
         for (uint32_t line = 0; line < 170; line += 1) {
             TEST_CHECK(bk_fold_list_find(&both, line) == slow_at(line));
         }
-        bk_arena_close(&arena);
+        bk_memory_allow(arena.memory, arena.size_bytes);
     }
 }
 
@@ -1200,6 +1201,6 @@ void folds_model_run(const uint8_t *actions, uint32_t action_bytes) {
     }
     bk_folds_detach(&self.folds);
     bk_indents_detach(&self.indents);
-    bk_arena_close(&arena);
+    bk_memory_allow(arena.memory, arena.size_bytes);
     TEST_CHECK(bk_document_destroy(self.document) == BK_OK);
 }

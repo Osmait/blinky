@@ -57,9 +57,9 @@ bool snippet_is(const bk_snippet_room *room, uint32_t marker, const char *text) 
 bool snippet_template_is(const bk_snippet_room *room, uint32_t root, const char *text) {
     static uint8_t made[TEXT_BYTES_MAX];
     TEST_CHECK(room->result == BK_OK);
-    const uint32_t size = bk_snippet_template(room, root, NULL);
+    const uint32_t size = snippet_template(room, root, NULL);
     TEST_CHECK(size <= sizeof(made));
-    TEST_CHECK(bk_snippet_template(room, root, made) == size);
+    TEST_CHECK(snippet_template(room, root, made) == size);
     return size == strlen(text) && memcmp(made, text, size) == 0;
 }
 

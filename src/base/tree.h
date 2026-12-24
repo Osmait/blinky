@@ -83,6 +83,3 @@ uint32_t bk_tree_nodes_needed(const bk_tree_nodes *nodes, uint32_t root, uint32_
 /// is `BK_TREE_NONE`. Or else it is a tree, and `removed` is empty.
 uint32_t bk_tree_replace(
     bk_tree_nodes *nodes, uint32_t *root, const bk_tree_change *change, bk_tree_run *removed);
-
-/// Goes over the whole tree, and stops the program if anything in it is wrong.
-void bk_tree_check(const bk_tree_nodes *nodes, uint32_t root);

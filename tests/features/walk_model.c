@@ -1,6 +1,7 @@
 #include "features/walk_model.h"
 
 #include "base/arena.h"
+#include "base/memory.h"
 #include "features/diff_side.h"
 #include "features/diff_table.h"
 #include "features/diff_walk.h"
@@ -222,7 +223,7 @@ static void walk_check(
     const bool is_whole = walk.round <= walk.rounds_whole;
     TEST_CHECK(is_whole ? used == model->steps : used <= model->steps);
     free(found.items);
-    bk_arena_close(&arena);
+    bk_memory_allow(arena.memory, arena.size_bytes);
 }
 
 void walk_model_check(const uint16_t *original, uint32_t original_count, const uint16_t *modified,

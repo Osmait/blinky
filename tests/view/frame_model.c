@@ -40,6 +40,7 @@
 #include "view/vertical.h"
 #include "view/widths.h"
 #include "view/wrapping.h"
+#include "view/zone_place.h"
 
 #include <stdalign.h>
 #include <stdbool.h>
@@ -631,6 +632,11 @@ static void row_selections_check(
 static void screen_check(model *self, const bk_frame *frame, bool is_measured) {
     const uint64_t bottom = frame->window.top + self->screen.height;
     const uint32_t rows = bk_projection_rows(&self->projection);
+    // The frame says which lines are the last to be joined.
+    const bk_spans *spans = &self->projection.spans;
+    for (uint32_t index = 0; is_measured && index < frame->rows_count; index += 1) {
+        TEST_CHECK(frame->rows[index].line - spans->keep_line < spans->keep_lines);
+    }
     for (uint32_t index = 0; index < frame->rows_count; index += 1) {
         const bk_frame_row *row = &frame->rows[index];
         if (index > 0) TEST_CHECK(row->row == row[-1].row + 1U);
@@ -653,7 +659,7 @@ static void screen_check(model *self, const bk_frame *frame, bool is_measured) {
         }
     }
     for (uint32_t index = 0; index < self->zones_count; index += 1) {
-        const bk_box box = bk_vertical_zone(&self->projection, self->zones[index]);
+        const bk_box box = zone_place(&self->projection, self->zones[index]);
         const uint64_t top = box.top + self->screen.space_top;
         const bool is_here = box.height > 0 && top < bottom && top + box.height > frame->window.top;
         uint32_t found = 0;
@@ -717,7 +723,8 @@ static bool again_check(model *self, const bk_frame *frame, const bk_frame_sourc
     if (self->options.colour_lines != UINT32_MAX) return true;
     const uint64_t epoch = self->colours.epoch;
     const uint64_t version = bk_projection_seen_version(&self->projection);
-    const bk_frame *again = bk_frames_again(&self->again, from);
+    self->again.is_stale = true;
+    const bk_frame *again = bk_frames_next(&self->again, from);
     TEST_CHECK(again != NULL || self->has_guesses);
     if (bk_projection_seen_version(&self->projection) != version || again == NULL) {
         TEST_CHECK(self->has_guesses);

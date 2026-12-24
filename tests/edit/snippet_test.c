@@ -3,6 +3,7 @@
 #include "base/result.h"
 #include "edit/snippet_parse.h"
 #include "edit/snippet_room.h"
+#include "edit/snippet_template.h"
 #include "test.h"
 
 #include <stddef.h>
@@ -52,7 +53,7 @@ static void replaces(void) {
     snippet_check(room, root);
     const uint32_t inner = snippet_marker(room, root, BK_MARKER_PLACEHOLDER, 1);
     TEST_CHECK(room->markers[inner].parent == snippet_marker(room, root, BK_MARKER_PLACEHOLDER, 0));
-    TEST_CHECK(bk_snippet_offset(room, root, inner) == 9);
+    TEST_CHECK(snippet_offset(room, root, inner) == 9);
 }
 
 // A copy has nothing of the first one.

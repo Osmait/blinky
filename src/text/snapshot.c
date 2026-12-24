@@ -25,8 +25,8 @@ bk_snapshot *bk_snapshot_take(bk_document *document) {
         snapshot->age = document->age;
         snapshot->is_used = true;
         bk_tree_retain(&document->nodes, document->root);
-        BK_ASSERT(atomic_load_explicit(&snapshot->references, memory_order_relaxed) == 0);
-        atomic_store_explicit(&snapshot->references, 1, memory_order_relaxed);
+        BK_ASSERT(!atomic_load_explicit(&snapshot->is_held, memory_order_relaxed));
+        atomic_store_explicit(&snapshot->is_held, true, memory_order_relaxed);
         return snapshot;
     }
     return NULL;
@@ -34,9 +34,8 @@ bk_snapshot *bk_snapshot_take(bk_document *document) {
 
 void bk_snapshot_release(bk_snapshot *snapshot) {
     BK_ASSERT(snapshot != NULL);
-    const uint32_t before = atomic_fetch_sub_explicit(
-        &snapshot->references, 1, memory_order_acq_rel);
-    BK_ASSERT(before == 1);
+    const bool was_held = atomic_exchange_explicit(&snapshot->is_held, false, memory_order_acq_rel);
+    BK_ASSERT(was_held);
     _Atomic(bk_snapshot *) *released = &snapshot->document->released;
     bk_snapshot *first = atomic_load_explicit(released, memory_order_relaxed);
     // It repeats only when another thread released one at the same time, and there are few.

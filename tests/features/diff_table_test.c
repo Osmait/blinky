@@ -1,6 +1,7 @@
 #include "features/diff_table.h"
 
 #include "base/arena.h"
+#include "base/memory.h"
 #include "features/diff_lines.h"
 #include "features/diff_side.h"
 #include "features/diff_world.h"
@@ -37,7 +38,7 @@ static bk_diff_answer table_find(diff_world *world, const bk_diff_side *sides, u
         calls += 1;
         TEST_CHECK(calls < 10000U);
     }
-    bk_arena_close(&arena);
+    bk_memory_allow(arena.memory, arena.size_bytes);
     return answer;
 }
 

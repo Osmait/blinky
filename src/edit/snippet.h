@@ -184,9 +184,6 @@ bk_slice bk_marker_own_text(const bk_snippet_room *room, uint32_t marker);
 /// more: places with one number share their text, so a small tree may write more than 4 GiB.
 uint32_t bk_snippet_write(const bk_snippet_room *room, uint32_t marker, uint8_t *to);
 
-/// Where a marker starts in the text of its root.
-uint32_t bk_snippet_offset(const bk_snippet_room *room, uint32_t root, uint32_t marker);
-
 /// The choice of a placeholder, or `BK_MARKER_NONE`.
 uint32_t bk_marker_choice(const bk_snippet_room *room, uint32_t placeholder);
 

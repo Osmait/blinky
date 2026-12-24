@@ -2,6 +2,7 @@
 // that they hide in the view, where they put the selections, and the guides of indentation.
 //
 // Usage: folds_replay [FILE]
+#include "base/memory.h"
 #include "blinky.h"
 
 #include "base/arena.h"
@@ -627,7 +628,7 @@ static void session_close(void) {
     bk_projection_detach(&play.projection);
     folds_world_close(&play.world);
     bk_arena arena = bk_arena_open(memory_of_view, sizeof(memory_of_view));
-    bk_arena_close(&arena);
+    bk_memory_allow(arena.memory, arena.size_bytes);
 }
 
 static bool session_play(void) {

@@ -1,6 +1,5 @@
 #include "language/bracket_match.h"
 
-#include "base/arena.h"
 #include "base/assert.h"
 #include "base/result.h"
 #include "base/tree_nodes.h"
@@ -25,16 +24,6 @@
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
-
-bk_bracket_match bk_bracket_match_create(bk_arena *arena, uint32_t cursors_max) {
-    BK_ASSERT(cursors_max > 0);
-    BK_ASSERT(arena != NULL);
-    return (bk_bracket_match){
-        .selections = bk_arena_take(
-            arena, sizeof(bk_selection) * (uint64_t)cursors_max, alignof(bk_selection)),
-        .count_max = cursors_max,
-    };
-}
 
 // The byte of the text of a spot, which is one of it.
 static uint32_t match_byte(const bk_document *document, bk_spot spot) {

@@ -2,7 +2,6 @@
 
 #include "base/arena.h"
 #include "base/assert.h"
-#include "base/bytes.h"
 #include "base/stretches.h"
 #include "base/units.h"
 #include "base/utf8.h"
@@ -12,7 +11,6 @@
 #include "rules/language.h"
 #include "rules/lexer.h"
 #include "rules/lexer_line.h"
-#include "rules/names.h"
 #include "text/blocks.h"
 #include "text/change.h"
 #include "text/document.h"
@@ -274,29 +272,6 @@ static bk_line_colours colours_of(bk_colours *colours, uint32_t line) {
     return colours_text(colours, colours->states[line], text);
 }
 
-// `toStandardTokenType`: the first of `comment`, `string`, `regex` or `regexp` that is a whole word
-// of the name of a type.
-static uint32_t colours_kind(bk_name type) {
-    static const char words[4][8] = {"comment", "string", "regex", "regexp"};
-    static const uint32_t kinds[4] = {
-        BK_CODE_COMMENT, BK_CODE_STRING, BK_CODE_REGEX, BK_CODE_REGEX};
-    for (uint32_t at = 0; at < type.size; at += 1) {
-        if (at > 0 && bk_byte_is_word(type.text[at - 1U])) continue;
-        for (uint32_t index = 0; index < 4U; index += 1) {
-            const char *word = words[index];
-            uint32_t size = 0;
-            while (word[size] != '\0' && at + size < type.size &&
-                   type.text[at + size] == (uint8_t)word[size]) {
-                size += 1U;
-            }
-            if (word[size] != '\0') continue;
-            if (at + size < type.size && bk_byte_is_word(type.text[at + size])) continue;
-            return kinds[index];
-        }
-    }
-    return BK_CODE_PLAIN;
-}
-
 // The tokens of the lexer as a command reads them: at least one. Monarch gives every token the bit
 // of balanced brackets.
 static uint32_t colours_tokens(bk_colours *colours, const bk_line_colours *made) {
@@ -309,7 +284,7 @@ static uint32_t colours_tokens(bk_colours *colours, const bk_line_colours *made)
         colours->tokens[index] = (bk_token){
             .start = index == 0 ? 0 : raw->start,
             .language = raw->language < languages ? raw->language : BK_INDEX_NONE,
-            .kind = colours_kind(bk_lexer_name(&colours->lexer, raw->type)),
+            .kind = bk_code_kind_of(bk_lexer_name(&colours->lexer, raw->type)),
             .type = raw->type,
             .has_brackets = true,
         };

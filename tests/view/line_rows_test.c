@@ -3,6 +3,7 @@
 
 #include "json.h"
 #include "test.h"
+#include "view/row_places.h"
 #include "view/wrapping.h"
 
 #include <stdint.h>
@@ -64,15 +65,15 @@ static void affinity_check(const json *record, const bk_line_rows *rows, uint32_
     TEST_CHECK(json_integer(record, json_member(record, 0, "bytes"), &bytes));
     const uint32_t places = json_item(record, json_member(record, 0, "rows"), index);
     for (uint32_t at = 0; at <= bytes; at += 1) {
-        place_check(record, json_item(record, places, at), bk_line_rows_place(rows, at, affinity));
+        place_check(record, json_item(record, places, at), row_places_place(rows, at, affinity));
     }
     const uint32_t stops = json_item(record, json_member(record, 0, "normal"), index);
     uint32_t count = 0;
     for (uint32_t row = 0; row < rows->rows_count; row += 1) {
-        for (uint32_t at = 0; at <= bk_line_rows_bytes(rows, row); at += 1) {
+        for (uint32_t at = 0; at <= row_places_bytes(rows, row); at += 1) {
             const bk_row_place place = {.row = row, .at = at};
             place_check(
-                record, json_item(record, stops, count), bk_line_rows_stop(rows, place, affinity));
+                record, json_item(record, stops, count), row_places_stop(rows, place, affinity));
             count += 1;
         }
     }
@@ -86,10 +87,10 @@ static void line_check(const json *record) {
     const uint32_t inside = json_member(record, 0, "inside");
     uint32_t count = 0;
     for (uint32_t row = 0; row < rows.rows_count; row += 1) {
-        for (uint32_t at = 0; at <= bk_line_rows_bytes(&rows, row); at += 1) {
+        for (uint32_t at = 0; at <= row_places_bytes(&rows, row); at += 1) {
             const bk_row_place place = {.row = row, .at = at};
-            TEST_CHECK(item_number(record, places, count) == bk_line_rows_text_at(&rows, place));
-            const uint32_t hint = bk_line_rows_hint(&rows, place);
+            TEST_CHECK(item_number(record, places, count) == row_places_text_at(&rows, place));
+            const uint32_t hint = row_places_hint(&rows, place);
             const int64_t expected = item_number(record, inside, count);
             TEST_CHECK(expected == (hint == BK_LINE_ROWS_NO_HINT ? -1 : (int64_t)hint));
             count += 1;

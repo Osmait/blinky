@@ -1,6 +1,7 @@
 #include "language/guides.h"
 
 #include "base/arena.h"
+#include "base/memory.h"
 #include "base/result.h"
 #include "language/heads.h"
 #include "language/indents.h"
@@ -54,7 +55,7 @@ static void world_close(guides_world *world) {
     bk_indents_detach(&world->indents);
     TEST_CHECK(bk_document_destroy(world->document) == BK_OK);
     bk_arena arena = bk_arena_open(memory_of_guides, sizeof(memory_of_guides));
-    bk_arena_close(&arena);
+    bk_memory_allow(arena.memory, arena.size_bytes);
 }
 
 // How many guides a line has, with nothing remembered from one to the next. -1 out of the text.

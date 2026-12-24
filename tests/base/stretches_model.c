@@ -1,6 +1,7 @@
 #include "base/stretches_model.h"
 
 #include "base/arena.h"
+#include "base/memory.h"
 #include "base/stretches.h"
 #include "test.h"
 
@@ -165,5 +166,5 @@ void stretches_model_run(const uint8_t *actions, uint32_t action_count) {
         }
         model_check(&self, &stretches);
     }
-    bk_arena_close(&arena);
+    bk_memory_allow(arena.memory, arena.size_bytes);
 }

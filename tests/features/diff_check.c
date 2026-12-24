@@ -1,6 +1,7 @@
 #include "features/diff_check.h"
 
 #include "base/arena.h"
+#include "base/memory.h"
 #include "base/result.h"
 #include "base/units.h"
 #include "base/utf8.h"
@@ -36,7 +37,7 @@ diff_room diff_room_open(const bk_diff_limits *limits) {
 }
 
 void diff_room_close(diff_room *room) {
-    bk_arena_close(&room->arena);
+    bk_memory_allow(room->arena.memory, room->arena.size_bytes);
     free(room->memory);
     room->memory = NULL;
 }

@@ -135,8 +135,5 @@ void bk_spans_stale(bk_spans *spans);
 /// The same for some lines, and the ones that share a span with them.
 void bk_spans_lines_stale(bk_spans *spans, uint32_t line, uint32_t lines);
 
-/// What is on the screen.
+/// What is on the screen, which each frame says. It is the last to be joined to make room.
 void bk_spans_keep(bk_spans *spans, uint32_t line, uint32_t lines);
-
-/// Goes over all of it, and stops the program if something is wrong. For the tests.
-void bk_spans_check(const bk_spans *spans);

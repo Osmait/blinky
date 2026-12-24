@@ -713,23 +713,3 @@ void bk_spans_keep(bk_spans *spans, uint32_t line, uint32_t lines) {
     spans->keep_line = line;
     spans->keep_lines = lines;
 }
-
-void bk_spans_check(const bk_spans *spans) {
-    bk_tree_check(&spans->nodes, spans->root);
-    const bk_tree_sums total = bk_tree_total(&spans->nodes, spans->root);
-    uint32_t line = 0;
-    while (line < total.of[SUM_LINES]) {
-        const bk_tree_found found = spans_find(spans, line);
-        const bk_span span = span_of(spans, &found.item, &found.before);
-        BK_ASSERT(span.line == line);
-        BK_ASSERT(span.kind == BK_SPAN_HIDDEN ? span.rows == 0 : span.rows >= span.lines);
-        BK_ASSERT((span.kind == BK_SPAN_HIDDEN) == (span.hidden_by > 0));
-        BK_ASSERT((span.hidden_by & ~spans->hidden_by) == 0);
-        BK_ASSERT(span.kind != BK_SPAN_EVEN || span.rows % span.lines == 0);
-        BK_ASSERT(!item_has_extra(&found.item) || span.lines == 1);
-        line += span.lines;
-    }
-    BK_ASSERT(line == total.of[SUM_LINES]);
-    BK_ASSERT(spans->rows == total.of[SUM_ROWS]);
-    BK_ASSERT(spans->alone_count == tree_alone_count(spans, spans->root));
-}

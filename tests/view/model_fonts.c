@@ -3,7 +3,7 @@
 #include "base/result.h"
 #include "test.h"
 #include "view/projection.h"
-#include "view/spans.h"
+#include "view/spans_check.h"
 #include "view/widths.h"
 
 #include <stdbool.h>
@@ -42,6 +42,6 @@ bool model_fonts_give(bk_projection *projection, uint32_t fonts) {
     }
     TEST_CHECK(bk_projection_widths_set(projection, given, count) == BK_OK);
     TEST_CHECK(!bk_projection_is_rough(projection));
-    bk_spans_check(&projection->spans);
+    spans_check(&projection->spans);
     return true;
 }

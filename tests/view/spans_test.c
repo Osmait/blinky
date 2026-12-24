@@ -3,6 +3,7 @@
 #include "base/arena.h"
 #include "base/tree.h"
 #include "test.h"
+#include "view/spans_check.h"
 #include "view/spans_model.h"
 
 #include <stdalign.h>
@@ -63,7 +64,7 @@ static void equal_lines_are_one_span(void) {
     TEST_CHECK(spans_count(&spans) <= count_min + 1U);
     TEST_CHECK(bk_spans_at_line(&spans, lines / 2U).kind == BK_SPAN_EVEN);
     TEST_CHECK(bk_spans_at_row(&spans, lines - 1U).kind == BK_SPAN_EVEN);
-    bk_spans_check(&spans);
+    spans_check(&spans);
 }
 
 // A line of 1 row and one of 2, a million times: more than the spans that there are.
@@ -89,7 +90,7 @@ static void what_does_not_fit_keeps_its_rows(void) {
     // What is on the screen is as it was.
     TEST_CHECK(bk_spans_at_line(&spans, 1000).lines <= BK_SPAN_MIXED_LINES_MAX);
     TEST_CHECK(bk_spans_at_line(&spans, 1059).lines <= BK_SPAN_MIXED_LINES_MAX);
-    bk_spans_check(&spans);
+    spans_check(&spans);
 }
 
 static void a_cut_shares_out_the_rows(void) {
@@ -134,7 +135,7 @@ static void another_width_makes_a_guess_of_all(void) {
         // The best guess is what there was.
         TEST_CHECK(bk_spans_total(&spans).rows == 500);
     }
-    bk_spans_check(&spans);
+    spans_check(&spans);
 }
 
 static void rows_and_heights_with_extras(void) {
@@ -183,7 +184,7 @@ static void hidden_ranges_until_there_is_no_room(void) {
         if (bk_spans_at_line(&spans, line).kind == BK_SPAN_HIDDEN) continue;
         bk_spans_measured(&spans, &(bk_spans_measure){.line = line, .lines = 1, .rows = 2});
     }
-    bk_spans_check(&spans);
+    spans_check(&spans);
     bk_spans_show(&spans, 0, 100, BK_HIDDEN_BY_APP);
     TEST_CHECK(bk_spans_has_room(&spans, 25));
     TEST_CHECK(!bk_spans_has_room(&spans, 26));

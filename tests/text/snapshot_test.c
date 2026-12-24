@@ -207,7 +207,7 @@ static void release_twice(void) {
 }
 
 static void misuse_stops_the_program(void) {
-    TEST_CHECK_ASSERTS(release_twice, "before == 1");
+    TEST_CHECK_ASSERTS(release_twice, "was_held");
 }
 
 int main(void) {

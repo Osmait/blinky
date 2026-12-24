@@ -1,6 +1,7 @@
 #include "features/diff_walk.h"
 
 #include "base/arena.h"
+#include "base/memory.h"
 #include "features/diff_side.h"
 #include "features/diff_table.h"
 #include "features/diff_world.h"
@@ -28,7 +29,7 @@ static bk_diff_answer walk_find_all(
         TEST_CHECK(calls < 100000U);
     }
     *snakes_used = walk.snakes_used;
-    bk_arena_close(&arena);
+    bk_memory_allow(arena.memory, arena.size_bytes);
     return answer;
 }
 

@@ -110,7 +110,6 @@ set(blinky_sources
   src/edit/snippet_insert.c
   src/edit/snippet_parse.c
   src/edit/snippet_session.c
-  src/edit/snippet_template.c
   src/edit/snippet_variables.c
   src/edit/snippets.c
   src/edit/comments.c

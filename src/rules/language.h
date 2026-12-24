@@ -76,5 +76,6 @@ typedef enum bk_code_kind {
     BK_CODE_REGEX,
 } bk_code_kind;
 
-/// What a colour is for, as `comment.doc.cpp`.
+/// What a colour is for, as `comment.doc.cpp`. `toStandardTokenType`: the first of `comment`,
+/// `string`, `regex` or `regexp` that is a whole word of its name.
 bk_code_kind bk_code_kind_of(bk_name type);

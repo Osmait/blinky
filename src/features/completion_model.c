@@ -193,12 +193,6 @@ void bk_completion_model_filter(bk_completion_model *model, const bk_completion_
     model_run(model, line, !model->is_ready || line->column <= model->column);
 }
 
-void bk_completion_model_filter_all(bk_completion_model *model, const bk_completion_line *line) {
-    BK_ASSERT(line->text.size <= BK_COMPLETION_LINE_BYTES_MAX);
-    BK_ASSERT(model->shown != NULL);
-    model_run(model, line, true);
-}
-
 uint32_t bk_completion_model_item(const bk_completion_model *model, uint32_t at) {
     BK_ASSERT(model->is_ready);
     BK_ASSERT(at < model->shown_count);

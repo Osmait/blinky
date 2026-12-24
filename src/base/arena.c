@@ -54,14 +54,6 @@ void bk_arena_seal(bk_arena *arena) {
     arena->sealed = true;
 }
 
-void bk_arena_close(bk_arena *arena) {
-    BK_ASSERT(arena != NULL);
-    BK_ASSERT(arena->memory != NULL);
-    // The block goes back to its owner as it came, so that its allocator can write in it.
-    bk_memory_allow(arena->memory, arena->size_bytes);
-    *arena = (bk_arena){.memory = NULL, .size_bytes = 0, .used_bytes = 0, .sealed = true};
-}
-
 bool bk_arena_is_measuring(const bk_arena *arena) {
     BK_ASSERT(arena != NULL);
     BK_ASSERT(arena->used_bytes <= arena->size_bytes);

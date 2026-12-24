@@ -49,7 +49,7 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size_bytes) {
     if (to == NULL) return 0;
     TEST_CHECK(bk_snippet_write(room, root, to) == bytes);
     TEST_CHECK(bk_utf8_is_valid(to, bytes));
-    TEST_CHECK(bk_snippet_template(room, root, NULL) >= bytes);
+    TEST_CHECK(snippet_template(room, root, NULL) >= bytes);
     const uint32_t copy = bk_snippet_parse(room, source, (bk_snippet_final){0});
     if (room->result == BK_OK) TEST_CHECK(bk_snippet_write(room, copy, NULL) == bytes);
     if (room->result == BK_OK) change_all(room, root, (bk_slice){.start = start, .bytes = bytes});

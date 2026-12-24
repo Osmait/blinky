@@ -20,6 +20,7 @@
 #include "rules/grammar.h"
 #include "rules/names.h"
 #include "test.h"
+#include "text/app.h"
 #include "text/blocks.h"
 #include "text/document.h"
 #include "text/end_of_line.h"

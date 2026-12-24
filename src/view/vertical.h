@@ -60,8 +60,6 @@ typedef struct bk_vertical_asked {
 /// the other may have the number of a row that is another one by then.
 bk_view_place bk_vertical_place(
     bk_projection *projection, const bk_vertical_asked *asked, bk_box *box);
-/// Where a zone is. Its height is zero if it is not seen.
-bk_box bk_vertical_zone(bk_projection *projection, bk_mark zone);
 /// What is at a height. Past the end, the last row.
 bk_vertical_spot bk_vertical_at(bk_projection *projection, uint64_t height);
 /// The same for who goes down. `span` is as in `bk_vertical_row_near`, and what is measured after

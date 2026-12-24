@@ -1,6 +1,7 @@
 #include "features/diff_world.h"
 
 #include "base/arena.h"
+#include "base/memory.h"
 #include "base/result.h"
 #include "features/diff_align.h"
 #include "features/diff_lines.h"
@@ -66,7 +67,7 @@ void world_close(diff_world *world) {
     TEST_CHECK(bk_document_destroy(world->documents[0]) == BK_OK);
     TEST_CHECK(bk_document_destroy(world->documents[1]) == BK_OK);
     TEST_CHECK(world->app->alive == 0);
-    bk_arena_close(&world->arena);
+    bk_memory_allow(world->arena.memory, world->arena.size_bytes);
     free(world->memory);
 }
 

@@ -13,6 +13,7 @@
 #include "edit/path_name.h"
 #include "edit/snippet.h"
 #include "edit/snippet_change.h"
+#include "edit/snippet_parse.h"
 #include "edit/spots.h"
 #include "edit/word_at.h"
 #include "rules/language.h"
@@ -20,6 +21,7 @@
 #include "rules/pattern_set.h"
 #include "text/document.h"
 #include "text/reader.h"
+#include "text/source.h"
 
 #include <stdbool.h>
 #include <stddef.h>
@@ -638,7 +640,27 @@ static bool variable_value(const variable_ask *ask, bk_slice *value) {
     return variable_random_text(ask, kind, value);
 }
 
-void bk_snippet_variable(
+bk_slice bk_snippet_clean(bk_snippet_room *room, bk_name text) {
+    BK_ASSERT(text.text != NULL || text.size == 0);
+    bk_source source = bk_source_open(text.text, text.size);
+    const uint64_t bytes = bk_source_count(&source);
+    bk_slice made = {.start = room->text_count, .bytes = 0};
+    if (bytes > UINT32_MAX) bk_snippet_fail(room, BK_LIMIT_REACHED);
+    if (bytes == 0 || room->result != BK_OK) return made;
+    uint8_t *to = bk_snippet_reserve(room, (uint32_t)bytes);
+    if (to == NULL) return made;
+    while (made.bytes < bytes) {
+        const uint32_t wrote = bk_source_write(
+            &source, &to[made.bytes], (uint32_t)bytes - made.bytes);
+        BK_ASSERT(wrote > 0);
+        made.bytes += wrote;
+    }
+    return made;
+}
+
+// `Variable.resolve`: the text of a variable is its value, transformed. Without one, it stays.
+// `before` is the last text of the tree that goes before the variable, or NULL if there is none.
+static void variable_resolve(
     bk_snippet_room *room, const bk_snippet_place *place, uint32_t marker, const bk_slice *before) {
     BK_ASSERT(before == NULL || before->start + before->bytes <= room->text_count);
     BK_ASSERT(marker < room->markers_count);
@@ -654,22 +676,33 @@ void bk_snippet_variable(
     if (has_value && room->result == BK_OK) bk_marker_text_set(room, marker, value);
 }
 
-void bk_snippet_variables(bk_snippet_room *room, const bk_snippet_place *place, uint32_t root) {
+// The value of a variable may come from outside, as the clipboard does.
+static void variable_clean(bk_snippet_room *room, uint32_t marker) {
+    BK_ASSERT(marker < room->markers_count);
+    if (room->markers[marker].count != 1U) return;
+    bk_marker *value = &room->markers[room->cells[room->markers[marker].first].marker];
+    if (value->kind != BK_MARKER_TEXT) return;
+    const bk_name text = bk_slice_name(room, value->text);
+    const bk_source source = bk_source_open(text.text, text.size);
+    if (bk_source_count(&source) != text.size) value->text = bk_snippet_clean(room, text);
+    BK_ASSERT(value->kind == BK_MARKER_TEXT);
+}
+
+void bk_snippet_variables(bk_snippet_room *room, const bk_snippet_place *place, uint32_t root,
+    uint32_t from, const bk_snippet_front *front) {
     BK_ASSERT(place->values != NULL);
     BK_ASSERT(root < room->markers_count);
-    if (room->result != BK_OK) return;
-    bk_slice before = {.start = 0};
-    bool has_before = false;
-    uint32_t at = bk_marker_next(room, root, root);
+    bk_slice before = front->text; // The last one.
+    bool has_before = front->has_text;
+    uint32_t at = bk_snippet_front_next(front, room, root);
     for (; at != BK_MARKER_NONE; at = bk_marker_next(room, root, at)) {
-        const bk_marker *marker = &room->markers[at];
-        if (marker->kind == BK_MARKER_TEXT) {
-            before = marker->text;
+        if (room->result != BK_OK || place->editor->ask.has_need) return;
+        if (room->markers[at].kind == BK_MARKER_TEXT) {
+            before = room->markers[at].text;
             has_before = true;
         }
-        if (marker->kind == BK_MARKER_VARIABLE) {
-            bk_snippet_variable(room, place, at, has_before ? &before : NULL);
-        }
-        if (room->result != BK_OK || place->editor->ask.has_need) return;
+        if (at < from || room->markers[at].kind != BK_MARKER_VARIABLE) continue;
+        variable_resolve(room, place, at, has_before ? &before : NULL);
+        if (room->result == BK_OK) variable_clean(room, at);
     }
 }

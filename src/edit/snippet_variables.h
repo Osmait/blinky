@@ -11,6 +11,7 @@
 #include "edit/cursor.h"
 #include "edit/editor.h"
 #include "edit/snippet.h"
+#include "edit/snippet_parse.h"
 #include "rules/names.h"
 #include "text/reader.h"
 
@@ -72,11 +73,11 @@ bool bk_snippet_is_pair(
 /// Text of the document with the line breaks that it has outside, and something after each one.
 bk_slice bk_snippet_indented(bk_snippet_room *room, bk_slice value, bk_slice more, bool is_pair);
 
-/// `Variable.resolve`: the text of a variable is its value, transformed. Without one, it stays. If
-/// it needs tokens that are not ready, the ask of the editor has the need. `before` is the last
-/// text of the tree that goes before the variable, or NULL if there is none.
-void bk_snippet_variable(
-    bk_snippet_room *room, const bk_snippet_place *place, uint32_t marker, const bk_slice *before);
+/// Text from outside, with the line breaks of the inside.
+bk_slice bk_snippet_clean(bk_snippet_room *room, bk_name text);
 
-/// `resolveVariables`: all the ones of a tree.
-void bk_snippet_variables(bk_snippet_room *room, const bk_snippet_place *place, uint32_t root);
+/// `resolveVariables`: the ones of a tree that were added since the marker `from`, with the line
+/// breaks of the inside. One without a value stays. If one needs tokens that are not ready, the ask
+/// of the editor has the need, and the rest wait. The ones of `front` are not read again.
+void bk_snippet_variables(bk_snippet_room *room, const bk_snippet_place *place, uint32_t root,
+    uint32_t from, const bk_snippet_front *front);

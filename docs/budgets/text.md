@@ -69,6 +69,6 @@ one atomic exchange, and the writer takes it from there in its next edit.
 - One array of bytes, with every old version copied whole, against the document. The same model feeds the fuzzer. It
   knows how much room there must be, so it also notices when an edit is refused without a reason.
   Inputs that it found once stay in `tests/text/document_found.c`, and `edit_test` runs them.
-- `bk_document_check` goes over the tree, the undo and the blocks, and adds up again every number that is kept.
+- `document_check` of the tests goes over the tree, the undo and the blocks, and adds up again every number that is kept.
 - The guess of the indentation against the ones that Monaco makes, in its own tests and in texts by chance.
 - A thread that reads snapshots while another one edits, with ThreadSanitizer.

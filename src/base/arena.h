@@ -31,7 +31,4 @@ void *bk_arena_take(bk_arena *arena, uint64_t size_bytes, uint32_t alignment_byt
 /// Ends the creation of the object. Taking another piece stops the program.
 void bk_arena_seal(bk_arena *arena);
 
-/// Ends the life of the pieces. The owner of the block can then release it.
-void bk_arena_close(bk_arena *arena);
-
 bool bk_arena_is_measuring(const bk_arena *arena);

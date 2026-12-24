@@ -8,6 +8,7 @@
 #include "blinky_grammars.h"
 #include "edit/brackets.h"
 #include "edit/colours.h"
+#include "edit/cursor.h"
 #include "edit/editor.h"
 #include "edit/tokens.h"
 #include "language/bracket_find.h"
@@ -20,6 +21,7 @@
 #include "text/document.h"
 #include "text/reader.h"
 
+#include <stdalign.h>
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
@@ -47,7 +49,10 @@ static void world_make(bracket_world *self, bk_arena *arena, uint32_t brackets_m
     self->editor = bk_editor_create(arena, &options);
     self->colours = bk_colours_create(arena, self->languages, &limits);
     self->pairs = bk_bracket_pairs_create(arena, self->languages, brackets_max);
-    self->match = bk_bracket_match_create(arena, WORLD_CURSORS_MAX);
+    self->match = (bk_bracket_match){
+        .selections = bk_arena_take(
+            arena, sizeof(bk_selection) * WORLD_CURSORS_MAX, alignof(bk_selection)),
+        .count_max = WORLD_CURSORS_MAX};
 }
 
 void bracket_world_open(bracket_world *self, const char *text, uint32_t brackets_max) {

@@ -56,21 +56,24 @@ elseif(BLK_SANITIZERS MATCHES "fuzzer")
   blinky_fuzzer(lists_fuzz tests/api/lists_fuzz.c tests/text/app.c)
   target_link_libraries(folds_api_fuzz PRIVATE blinky_grammars)
   blinky_fuzzer(lexer_fuzz tests/rules/lexer_fuzz.c tests/rules/colours.c tests/text/app.c
-    tests/text/document_check.c)
+    tests/text/document_check.c tests/base/tree_check.c)
   target_link_libraries(lexer_fuzz PRIVATE blinky_grammars)
   blinky_fuzzer(marks_fuzz tests/text/marks_fuzz.c tests/text/marks_model.c tests/text/marker.c
     tests/text/app.c)
   blinky_fuzzer(pattern_fuzz tests/rules/pattern_fuzz.c tests/rules/workshop.c
     tests/rules/pieces.c tests/text/app.c)
   blinky_fuzzer(stretches_fuzz tests/base/stretches_fuzz.c tests/base/stretches_model.c)
-  blinky_fuzzer(snippet_fuzz tests/edit/snippet_fuzz.c tests/edit/snippet_room.c)
+  blinky_fuzzer(snippet_fuzz tests/edit/snippet_fuzz.c tests/edit/snippet_room.c
+    tests/edit/snippet_template.c)
   blinky_fuzzer(projection_fuzz tests/view/projection_fuzz.c tests/view/projection_model.c
-    tests/view/model_counts.c tests/view/model_fonts.c tests/text/app.c tests/text/document_check.c)
+    tests/view/row_places.c tests/view/line_opening.c tests/view/zone_place.c
+    tests/view/model_counts.c tests/view/model_fonts.c tests/view/spans_check.c tests/text/app.c
+    tests/text/document_check.c tests/base/tree_check.c)
   blinky_fuzzer(cursor_rows_fuzz tests/view/cursor_rows_fuzz.c tests/view/cursor_rows_model.c
-    tests/view/model_counts.c tests/text/app.c tests/text/document_check.c)
-  blinky_fuzzer(frame_fuzz tests/view/frame_fuzz.c tests/view/frame_model.c
-    tests/view/model_counts.c tests/view/model_fonts.c tests/text/app.c
-    tests/text/document_check.c)
+    tests/view/model_counts.c tests/text/app.c tests/text/document_check.c tests/base/tree_check.c)
+  blinky_fuzzer(frame_fuzz tests/view/frame_fuzz.c tests/view/frame_model.c tests/view/zone_place.c
+    tests/view/model_counts.c tests/view/model_fonts.c tests/view/spans_check.c tests/text/app.c
+    tests/text/document_check.c tests/base/tree_check.c)
   target_link_libraries(frame_fuzz PRIVATE blinky_grammars)
   blinky_fuzzer(folds_fuzz tests/language/folds_fuzz.c tests/language/folds_model.c
     tests/language/heads.c tests/text/marker.c tests/text/app.c)
@@ -78,6 +81,7 @@ elseif(BLK_SANITIZERS MATCHES "fuzzer")
   blinky_fuzzer(given_fuzz tests/language/given_fuzz.c tests/language/given_model.c
     tests/text/app.c)
   blinky_fuzzer(indents_fuzz tests/language/indents_fuzz.c tests/language/indents_model.c
+    tests/base/tree_check.c
     tests/language/heads.c tests/text/app.c)
   target_link_libraries(indents_fuzz PRIVATE blinky_grammars)
   blinky_fuzzer(proposals_fuzz tests/api/proposals_fuzz.c tests/text/app.c)
@@ -92,12 +96,13 @@ elseif(BLK_SANITIZERS MATCHES "fuzzer")
   blinky_fuzzer(matches_fuzz tests/features/matches_fuzz.c tests/features/matches_model.c
     tests/text/app.c)
   blinky_fuzzer(letters_fuzz tests/features/letters_fuzz.c tests/features/letters_model.c)
-  blinky_fuzzer(spans_fuzz tests/view/spans_fuzz.c tests/view/spans_model.c)
-  blinky_fuzzer(tree_fuzz tests/base/tree_fuzz.c tests/base/tree_model.c)
+  blinky_fuzzer(spans_fuzz tests/view/spans_fuzz.c tests/view/spans_model.c tests/view/spans_check.c
+    tests/base/tree_check.c)
+  blinky_fuzzer(tree_fuzz tests/base/tree_fuzz.c tests/base/tree_model.c tests/base/tree_check.c)
   blinky_fuzzer(document_fuzz tests/text/document_fuzz.c tests/text/document_model.c
-    tests/text/document_check.c tests/text/end_of_line.c)
+    tests/text/document_check.c tests/text/end_of_line.c tests/base/tree_check.c)
   blinky_fuzzer(brackets_fuzz tests/language/brackets_fuzz.c tests/language/bracket_model.c
-    tests/text/app.c tests/text/document_check.c)
+    tests/text/app.c tests/text/document_check.c tests/base/tree_check.c)
   target_link_libraries(brackets_fuzz PRIVATE blinky_grammars)
 else()
   blinky_test(api_brackets_test tests/api/brackets_test.c tests/api/brackets_world.c
@@ -188,7 +193,8 @@ else()
   blinky_test(direction_test tests/base/direction_test.c)
   blinky_test(fold_test tests/base/fold_test.c)
   blinky_test(letter_case_test tests/base/letter_case_test.c)
-  set(colours tests/rules/colours.c tests/text/app.c tests/text/document_check.c)
+  set(colours tests/rules/colours.c tests/text/app.c tests/text/document_check.c
+    tests/base/tree_check.c)
   blinky_test(grammar_data_test tests/rules/grammar_data_test.c ${colours})
   blinky_test(grammar_test tests/rules/grammar_test.c ${colours})
   blinky_test(grapheme_test tests/base/grapheme_test.c)
@@ -196,22 +202,31 @@ else()
   blinky_test(sort_test tests/base/sort_test.c)
   blinky_test(stretches_test tests/base/stretches_test.c tests/base/stretches_model.c)
   blinky_test(tree_nodes_test tests/base/tree_nodes_test.c)
-  blinky_test(tree_test tests/base/tree_test.c tests/base/tree_model.c)
+  blinky_test(tree_test tests/base/tree_test.c tests/base/tree_model.c tests/base/tree_check.c)
   blinky_test(utf8_test tests/base/utf8_test.c)
-  blinky_test(columns_test tests/edit/columns_test.c tests/text/spelled.c tests/text/app.c tests/text/document_check.c
+  blinky_test(columns_test tests/edit/columns_test.c tests/text/spelled.c tests/text/app.c
+    tests/text/document_check.c tests/base/tree_check.c
     tools/json/json.c)
   target_include_directories(columns_test PRIVATE tools/json)
   blinky_test(cursor_test tests/edit/cursor_test.c)
-  blinky_test(cursors_test tests/edit/cursors_test.c tests/text/app.c tests/text/document_check.c)
-  blinky_test(editor_test tests/edit/editor_test.c tests/text/app.c tests/text/document_check.c)
-  blinky_test(edits_test tests/edit/edits_test.c tests/text/app.c tests/text/document_check.c)
-  blinky_test(tokens_test tests/edit/tokens_test.c tests/text/app.c tests/text/document_check.c)
-  blinky_test(colours_test tests/edit/colours_test.c tests/text/app.c tests/text/document_check.c)
-  blinky_test(executor_test tests/edit/executor_test.c tests/text/app.c tests/text/document_check.c)
-  blinky_test(spots_test tests/edit/spots_test.c tests/text/app.c tests/text/document_check.c)
-  blinky_test(moves_test tests/edit/moves_test.c tests/text/app.c tests/text/document_check.c)
+  blinky_test(cursors_test tests/edit/cursors_test.c tests/text/app.c tests/text/document_check.c
+    tests/base/tree_check.c)
+  blinky_test(editor_test tests/edit/editor_test.c tests/text/app.c tests/text/document_check.c
+    tests/base/tree_check.c)
+  blinky_test(edits_test tests/edit/edits_test.c tests/text/app.c tests/text/document_check.c
+    tests/base/tree_check.c)
+  blinky_test(tokens_test tests/edit/tokens_test.c tests/text/app.c tests/text/document_check.c
+    tests/base/tree_check.c)
+  blinky_test(colours_test tests/edit/colours_test.c tests/text/app.c tests/text/document_check.c
+    tests/base/tree_check.c)
+  blinky_test(executor_test tests/edit/executor_test.c tests/text/app.c tests/text/document_check.c
+    tests/base/tree_check.c)
+  blinky_test(spots_test tests/edit/spots_test.c tests/text/app.c tests/text/document_check.c
+    tests/base/tree_check.c)
+  blinky_test(moves_test tests/edit/moves_test.c tests/text/app.c tests/text/document_check.c
+    tests/base/tree_check.c)
   blinky_test(indent_test tests/edit/indent_test.c tests/parity/grammar_record.c tools/json/json.c
-    tests/text/app.c tests/text/document_check.c)
+    tests/text/app.c tests/text/document_check.c tests/base/tree_check.c)
   target_include_directories(indent_test PRIVATE tools/json)
   set(folds tests/language/heads.c tests/text/app.c)
   blinky_test(fold_commands_test tests/language/fold_commands_test.c
@@ -237,10 +252,13 @@ else()
   blinky_test(guides_monaco_test tests/language/guides_monaco_test.c tests/language/folds_world.c
     ${folds})
   target_link_libraries(guides_monaco_test PRIVATE blinky_grammars)
-  blinky_test(indents_test tests/language/indents_test.c tests/language/indents_model.c ${folds})
+  blinky_test(indents_test tests/language/indents_test.c tests/language/indents_model.c
+    tests/base/tree_check.c ${folds})
   target_link_libraries(indents_test PRIVATE blinky_grammars)
-  blinky_test(typing_test tests/edit/typing_test.c tests/text/app.c tests/text/document_check.c)
-  blinky_test(brackets_test tests/edit/brackets_test.c tests/text/app.c tests/text/document_check.c)
+  blinky_test(typing_test tests/edit/typing_test.c tests/text/app.c tests/text/document_check.c
+    tests/base/tree_check.c)
+  blinky_test(brackets_test tests/edit/brackets_test.c tests/text/app.c tests/text/document_check.c
+    tests/base/tree_check.c)
   set(bracket_items tests/language/bracket_items.c tests/text/app.c)
   blinky_test(bracket_tree_test tests/language/bracket_tree_test.c ${bracket_items})
   target_link_libraries(bracket_tree_test PRIVATE blinky_grammars)
@@ -251,7 +269,8 @@ else()
   blinky_test(bracket_walk_test tests/language/bracket_walk_test.c ${bracket_items})
   target_link_libraries(bracket_walk_test PRIVATE blinky_grammars)
   # Small cases, over an editor.
-  set(bracket_world tests/language/bracket_world.c tests/text/app.c tests/text/document_check.c)
+  set(bracket_world tests/language/bracket_world.c tests/text/app.c tests/text/document_check.c
+    tests/base/tree_check.c)
   blinky_test(bracket_lead_test tests/language/bracket_lead_test.c ${bracket_world})
   target_link_libraries(bracket_lead_test PRIVATE blinky_grammars)
   blinky_test(bracket_pairs_test tests/language/bracket_pairs_test.c ${bracket_world})
@@ -269,30 +288,45 @@ else()
   blinky_test(grow_test tests/language/grow_test.c ${bracket_world})
   target_link_libraries(grow_test PRIVATE blinky_grammars)
   blinky_test(bracket_find_test tests/language/bracket_find_test.c tests/language/bracket_model.c
-    tests/text/app.c tests/text/document_check.c)
+    tests/text/app.c tests/text/document_check.c tests/base/tree_check.c)
   target_link_libraries(bracket_find_test PRIVATE blinky_grammars)
   blinky_test(bracket_kinds_test tests/rules/bracket_kinds_test.c tests/text/app.c)
   target_link_libraries(bracket_kinds_test PRIVATE blinky_grammars)
-  blinky_test(closing_test tests/edit/closing_test.c tests/text/app.c tests/text/document_check.c)
-  blinky_test(paste_test tests/edit/paste_test.c tests/text/app.c tests/text/document_check.c)
-  blinky_test(cases_test tests/edit/cases_test.c tests/text/app.c tests/text/document_check.c)
-  blinky_test(comments_test tests/edit/comments_test.c tests/text/app.c tests/text/document_check.c)
-  blinky_test(trim_test tests/edit/trim_test.c tests/text/app.c tests/text/document_check.c)
-  blinky_test(breaks_test tests/text/breaks_test.c tests/text/app.c tests/text/document_check.c)
+  blinky_test(closing_test tests/edit/closing_test.c tests/text/app.c tests/text/document_check.c
+    tests/base/tree_check.c)
+  blinky_test(paste_test tests/edit/paste_test.c tests/text/app.c tests/text/document_check.c
+    tests/base/tree_check.c)
+  blinky_test(cases_test tests/edit/cases_test.c tests/text/app.c tests/text/document_check.c
+    tests/base/tree_check.c)
+  blinky_test(comments_test tests/edit/comments_test.c tests/text/app.c tests/text/document_check.c
+    tests/base/tree_check.c)
+  blinky_test(trim_test tests/edit/trim_test.c tests/text/app.c tests/text/document_check.c
+    tests/base/tree_check.c)
+  blinky_test(breaks_test tests/text/breaks_test.c tests/text/app.c tests/text/document_check.c
+    tests/base/tree_check.c)
   blinky_test(guess_test tests/text/guess_test.c tests/text/app.c tests/text/document_check.c
+    tests/base/tree_check.c
     tools/json/json.c)
   target_include_directories(guess_test PRIVATE tools/json)
-  blinky_test(drop_test tests/edit/drop_test.c tests/edit/editor_world.c tests/text/app.c tests/text/document_check.c)
-  blinky_test(links_test tests/edit/links_test.c tests/edit/editor_world.c tests/text/app.c tests/text/document_check.c)
-  blinky_test(mark_test tests/edit/mark_test.c tests/edit/editor_world.c tests/text/app.c tests/text/document_check.c)
-  blinky_test(reveals_test tests/edit/reveals_test.c tests/edit/editor_world.c tests/text/app.c tests/text/document_check.c)
-  blinky_test(value_test tests/edit/value_test.c tests/edit/editor_world.c tests/text/app.c tests/text/document_check.c)
+  blinky_test(drop_test tests/edit/drop_test.c tests/edit/editor_world.c tests/text/app.c
+    tests/text/document_check.c tests/base/tree_check.c)
+  blinky_test(links_test tests/edit/links_test.c tests/edit/editor_world.c tests/text/app.c
+    tests/text/document_check.c tests/base/tree_check.c)
+  blinky_test(mark_test tests/edit/mark_test.c tests/edit/editor_world.c tests/text/app.c
+    tests/text/document_check.c tests/base/tree_check.c)
+  blinky_test(reveals_test tests/edit/reveals_test.c tests/edit/editor_world.c tests/text/app.c
+    tests/text/document_check.c tests/base/tree_check.c)
+  blinky_test(value_test tests/edit/value_test.c tests/edit/editor_world.c tests/text/app.c
+    tests/text/document_check.c tests/base/tree_check.c)
   blinky_test(next_value_test tests/edit/next_value_test.c)
-  blinky_test(indentation_test tests/edit/indentation_test.c tests/text/app.c tests/text/document_check.c)
+  blinky_test(indentation_test tests/edit/indentation_test.c tests/text/app.c
+    tests/text/document_check.c tests/base/tree_check.c)
   blinky_test(lines_test tests/edit/lines_test.c tests/text/app.c tests/text/document_check.c
-    tests/text/end_of_line.c)
-  blinky_test(shift_test tests/edit/shift_test.c tests/text/app.c tests/text/document_check.c)
-  blinky_test(compose_test tests/edit/compose_test.c tests/text/app.c tests/text/document_check.c)
+    tests/text/end_of_line.c tests/base/tree_check.c)
+  blinky_test(shift_test tests/edit/shift_test.c tests/text/app.c tests/text/document_check.c
+    tests/base/tree_check.c)
+  blinky_test(compose_test tests/edit/compose_test.c tests/text/app.c tests/text/document_check.c
+    tests/base/tree_check.c)
   set(diffs tests/features/diff_check.c tests/text/app.c)
   blinky_test(find_test tests/features/find_test.c tests/features/find_model.c
     tests/rules/workshop.c tests/rules/pieces.c tests/text/app.c)
@@ -357,8 +391,9 @@ else()
     tests/features/completion_world.c tests/text/app.c)
   blinky_test(fuzzy_test tests/features/fuzzy_test.c)
   blinky_test(fuzzy_text_test tests/features/fuzzy_text_test.c)
-  blinky_test(vertical_test tests/view/vertical_test.c tools/json/json.c tests/text/app.c
-    tests/text/document_check.c)
+  blinky_test(vertical_test tests/view/vertical_test.c tests/view/zone_place.c tools/json/json.c
+    tests/text/app.c
+    tests/text/document_check.c tests/base/tree_check.c)
   target_include_directories(vertical_test PRIVATE tools/json)
   blinky_test(addresses_test tests/language/addresses_test.c tests/text/app.c)
   blinky_test(lookalikes_test tests/language/lookalikes_test.c tests/text/app.c)
@@ -367,14 +402,17 @@ else()
   blinky_test(tint_write_test tests/language/tint_write_test.c)
   blinky_test(sticky_test tests/view/sticky_test.c tests/text/app.c)
   blinky_test(scroll_test tests/view/scroll_test.c tools/json/json.c tests/text/app.c
-    tests/text/document_check.c)
+    tests/text/document_check.c tests/base/tree_check.c)
   target_include_directories(scroll_test PRIVATE tools/json)
   blinky_test(decorations_test tests/view/decorations_test.c tools/json/json.c tests/text/app.c
-    tests/text/document_check.c)
+    tests/text/document_check.c tests/base/tree_check.c)
   target_include_directories(decorations_test PRIVATE tools/json)
-  blinky_test(lanes_test tests/view/lanes_test.c tests/text/app.c tests/text/document_check.c)
-  blinky_test(layers_test tests/view/layers_test.c tests/text/app.c tests/text/document_check.c)
-  blinky_test(ruler_test tests/view/ruler_test.c tests/text/app.c tests/text/document_check.c)
+  blinky_test(lanes_test tests/view/lanes_test.c tests/text/app.c tests/text/document_check.c
+    tests/base/tree_check.c)
+  blinky_test(layers_test tests/view/layers_test.c tests/text/app.c tests/text/document_check.c
+    tests/base/tree_check.c)
+  blinky_test(ruler_test tests/view/ruler_test.c tests/text/app.c tests/text/document_check.c
+    tests/base/tree_check.c)
   blinky_test(row_pieces_test tests/view/row_pieces_test.c tools/json/json.c)
   target_include_directories(row_pieces_test PRIVATE tools/json)
   blinky_test(folding_test tests/view/folding_test.c tests/language/folds_world.c ${folds})
@@ -383,15 +421,19 @@ else()
   target_link_libraries(row_guides_test PRIVATE blinky_grammars)
   blinky_test(escapes_test tests/view/escapes_test.c tests/text/app.c)
   blinky_test(heights_test tests/view/heights_test.c)
-  blinky_test(hints_test tests/view/hints_test.c tests/text/app.c tests/text/document_check.c)
-  blinky_test(line_walk_test tests/view/line_walk_test.c tools/json/json.c tests/text/app.c
-    tests/text/document_check.c)
+  blinky_test(hints_test tests/view/hints_test.c tests/text/app.c tests/text/document_check.c
+    tests/base/tree_check.c)
+  blinky_test(line_walk_test tests/view/line_walk_test.c tests/view/line_opening.c tools/json/json.c
+    tests/text/app.c
+    tests/text/document_check.c tests/base/tree_check.c)
   target_include_directories(line_walk_test PRIVATE tools/json)
-  blinky_test(long_lines_test tests/view/long_lines_test.c tests/text/app.c
-    tests/text/document_check.c)
+  blinky_test(long_lines_test tests/view/long_lines_test.c tests/view/line_opening.c
+    tests/text/app.c
+    tests/text/document_check.c tests/base/tree_check.c)
   blinky_program(projection_test tests/view/projection_test.c tests/view/projection_model.c
-    tests/view/model_counts.c tests/view/model_fonts.c tests/text/app.c
-    tests/text/document_check.c tests/test.c)
+    tests/view/row_places.c tests/view/line_opening.c tests/view/zone_place.c
+    tests/view/model_counts.c tests/view/model_fonts.c tests/view/spans_check.c tests/text/app.c
+    tests/text/document_check.c tests/base/tree_check.c tests/test.c)
   # Its random sessions take long, so each one runs a fourth of them.
   foreach(part RANGE 3)
     add_test(NAME projection_test_${part} COMMAND projection_test)
@@ -399,7 +441,7 @@ else()
       ENVIRONMENT "BLINKY_TEST_PART=${part}/4;${sanitizer_environment}")
   endforeach()
   set(recorded tests/view/recorded_rows.c tools/json/json.c tests/text/app.c
-    tests/text/document_check.c)
+    tests/text/document_check.c tests/base/tree_check.c)
   blinky_test(row_text_test tests/view/row_text_test.c ${recorded})
   target_include_directories(row_text_test PRIVATE tools/json)
   blinky_test(row_marks_test tests/view/row_marks_test.c ${recorded})
@@ -407,10 +449,12 @@ else()
   blinky_test(bracket_looks_test tests/view/bracket_looks_test.c tests/text/app.c)
   target_link_libraries(bracket_looks_test PRIVATE blinky_grammars)
   blinky_test(frame_test tests/view/frame_test.c tests/view/frame_found.c tests/view/frame_model.c
-    tests/view/model_counts.c tests/view/model_fonts.c ${recorded})
+    tests/view/zone_place.c
+    tests/view/model_counts.c tests/view/model_fonts.c tests/view/spans_check.c ${recorded})
   target_include_directories(frame_test PRIVATE tools/json)
   target_link_libraries(frame_test PRIVATE blinky_grammars)
-  blinky_test(spans_test tests/view/spans_test.c tests/view/spans_model.c)
+  blinky_test(spans_test tests/view/spans_test.c tests/view/spans_model.c tests/view/spans_check.c
+    tests/base/tree_check.c)
   blinky_test(widths_test tests/view/widths_test.c)
   blinky_test(wrap_column_test tests/view/wrap_column_test.c)
   blinky_test(near_test tests/view/near_test.c tests/text/app.c)
@@ -421,17 +465,22 @@ else()
   target_include_directories(wrapping_test PRIVATE tools/json)
   blinky_test(cursor_rows_test tests/view/cursor_rows_test.c tests/view/cursor_rows_model.c
     tests/view/model_counts.c tools/json/json.c tests/text/app.c
-    tests/text/document_check.c)
+    tests/text/document_check.c tests/base/tree_check.c)
   target_include_directories(cursor_rows_test PRIVATE tools/json)
   # Nobody runs it here: the 10 million steps of G3.2 take many minutes. Its first lines say how.
   blinky_program(view_steps tests/view/view_steps.c tests/view/projection_model.c
-    tests/view/cursor_rows_model.c tests/view/frame_model.c tests/view/model_counts.c
-    tests/view/model_fonts.c tests/text/app.c tests/text/document_check.c tests/test.c)
+    tests/view/row_places.c tests/view/line_opening.c tests/view/zone_place.c
+    tests/view/cursor_rows_model.c tests/view/frame_model.c tests/view/zone_place.c
+    tests/view/model_counts.c
+    tests/view/model_fonts.c tests/view/spans_check.c tests/text/app.c tests/text/document_check.c
+    tests/base/tree_check.c tests/test.c)
   target_link_libraries(view_steps PRIVATE blinky_grammars)
-  blinky_test(line_rows_test tests/view/line_rows_test.c tools/json/json.c)
+  blinky_test(line_rows_test tests/view/line_rows_test.c tests/view/row_places.c tools/json/json.c)
   target_include_directories(line_rows_test PRIVATE tools/json)
-  blinky_test(words_test tests/edit/words_test.c tests/text/app.c tests/text/document_check.c)
-  blinky_test(occurrences_test tests/edit/occurrences_test.c tests/text/app.c tests/text/document_check.c)
+  blinky_test(words_test tests/edit/words_test.c tests/text/app.c tests/text/document_check.c
+    tests/base/tree_check.c)
+  blinky_test(occurrences_test tests/edit/occurrences_test.c tests/text/app.c
+    tests/text/document_check.c tests/base/tree_check.c)
   target_link_libraries(brackets_test PRIVATE blinky_grammars)
   target_link_libraries(closing_test PRIVATE blinky_grammars)
   target_link_libraries(tokens_test PRIVATE blinky_grammars)
@@ -439,12 +488,17 @@ else()
   target_link_libraries(indentation_test PRIVATE blinky_grammars)
   target_link_libraries(comments_test PRIVATE blinky_grammars)
   blinky_test(case_text_test tests/edit/case_text_test.c)
-  blinky_test(snippet_test tests/edit/snippet_test.c tests/edit/snippet_room.c)
-  blinky_test(snippet_change_test tests/edit/snippet_change_test.c tests/edit/snippet_room.c)
-  blinky_test(snippet_parse_test tests/edit/snippet_parse_test.c tests/edit/snippet_room.c)
-  blinky_test(snippet_template_test tests/edit/snippet_template_test.c tests/edit/snippet_room.c)
+  blinky_test(snippet_test tests/edit/snippet_test.c tests/edit/snippet_room.c
+    tests/edit/snippet_template.c)
+  blinky_test(snippet_change_test tests/edit/snippet_change_test.c tests/edit/snippet_room.c
+    tests/edit/snippet_template.c)
+  blinky_test(snippet_parse_test tests/edit/snippet_parse_test.c tests/edit/snippet_room.c
+    tests/edit/snippet_template.c)
+  blinky_test(snippet_template_test tests/edit/snippet_template_test.c tests/edit/snippet_room.c
+    tests/edit/snippet_template.c)
   blinky_test(path_name_test tests/edit/path_name_test.c)
-  set(snippets tests/edit/snippet_room.c tests/edit/snippet_world.c tests/text/app.c tests/text/document_check.c)
+  set(snippets tests/edit/snippet_room.c tests/edit/snippet_template.c tests/edit/snippet_world.c
+    tests/text/app.c tests/text/document_check.c tests/base/tree_check.c)
   blinky_test(snippet_variables_test tests/edit/snippet_variables_test.c ${snippets})
   blinky_test(snippet_insert_test tests/edit/snippet_insert_test.c ${snippets})
   blinky_test(snippet_session_test tests/edit/snippet_session_test.c ${snippets})
@@ -457,7 +511,7 @@ else()
   endforeach()
   blinky_test(undo_test tests/edit/undo_test.c)
   blinky_test(cursor_undo_test tests/edit/cursor_undo_test.c)
-  set(app tests/text/app.c tests/text/document_check.c)
+  set(app tests/text/app.c tests/text/document_check.c tests/base/tree_check.c)
   blinky_test(anchors_test tests/text/anchors_test.c tests/text/marker.c ${app})
   blinky_test(append_test tests/text/append_test.c ${app})
   blinky_test(blocks_test tests/text/blocks_test.c)
@@ -528,6 +582,7 @@ else()
       ENVIRONMENT "BLINKY_REPLAY_PART=${part}/8;BLINKY_REPLAY_WAITING=1;${sanitizer_environment}")
   endforeach()
   blinky_test(snippet_replay tests/parity/snippet_replay.c tests/edit/snippet_room.c
+    tests/edit/snippet_template.c
     tools/json/json.c)
   target_include_directories(snippet_replay PRIVATE tools/json)
   blinky_test(snippet_variables_replay tests/parity/snippet_variables_replay.c tools/json/json.c ${snippets})
@@ -718,6 +773,12 @@ endif()
 
 add_test(NAME called COMMAND ${CMAKE_COMMAND} -D "ROOT=${PROJECT_SOURCE_DIR}"
   -P "${PROJECT_SOURCE_DIR}/cmake/check_called.cmake")
+add_test(NAME uncalled COMMAND ${CMAKE_COMMAND} -D "ROOT=${PROJECT_SOURCE_DIR}"
+  -P "${PROJECT_SOURCE_DIR}/cmake/check_uncalled.cmake")
+add_test(NAME sample_uncalled COMMAND ${CMAKE_COMMAND} -D "EXPECTED=bk_lines_last of"
+  -P "${PROJECT_SOURCE_DIR}/cmake/check_rejected.cmake" -- ${CMAKE_COMMAND}
+  -D "ROOT=${PROJECT_SOURCE_DIR}/tests/samples/uncalled"
+  -P "${PROJECT_SOURCE_DIR}/cmake/check_uncalled.cmake")
 
 # Sanitizers add names of their own, so this looks only at plain builds.
 if(NOT BLK_SANITIZERS)

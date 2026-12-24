@@ -168,9 +168,9 @@ static bk_name tree_text(const bk_snippet_room *room, uint32_t root, uint8_t *to
 }
 
 static bk_name tree_template(const bk_snippet_room *room, uint32_t root, uint8_t *to) {
-    const uint32_t size = bk_snippet_template(room, root, NULL);
+    const uint32_t size = snippet_template(room, root, NULL);
     TEST_CHECK(size <= TEXT_BYTES_MAX);
-    TEST_CHECK(bk_snippet_template(room, root, to) == size);
+    TEST_CHECK(snippet_template(room, root, to) == size);
     return (bk_name){.text = to, .size = size};
 }
 
@@ -188,7 +188,7 @@ static void check_places(player *self, uint32_t root, bk_slice value, char *expe
             const uint32_t node = json_item(&self->record, places, (2U * count) + each);
             TEST_CHECK(json_integer(&self->record, node, &numbers[each]));
         }
-        TEST_CHECK(bk_snippet_offset(room, root, at) == numbers[0]);
+        TEST_CHECK(snippet_offset(room, root, at) == numbers[0]);
         TEST_CHECK(bk_snippet_write(room, at, NULL) == numbers[1]);
         count += 1;
         if (room->markers[at].transform == BK_MARKER_NONE) continue;

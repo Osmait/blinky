@@ -13,6 +13,7 @@
 #include "view/line_walk.h"
 #include "view/projection.h"
 #include "view/spans.h"
+#include "view/zone_place.h"
 
 #include <stdalign.h>
 #include <stdbool.h>
@@ -128,7 +129,9 @@ static void record_check(const json *record) {
     for (uint32_t index = 0; json_item(record, zone_tops, index) != JSON_NONE; index += 1) {
         const uint32_t node = json_item(record, zone_tops, index);
         if (nodes[node].kind == JSON_NULL) continue;
-        TEST_CHECK(bk_vertical_zone(&projection, zones[index]).top == number(record, node));
+        const bk_box box = zone_place(&projection, zones[index]);
+        TEST_CHECK(box.height == projection.heights.entries[zones[index].index].height);
+        TEST_CHECK(box.height == 0 || box.top == number(record, node));
     }
     const uint32_t at = member(record, "at");
     for (uint32_t index = 0; json_item(record, at, index) != JSON_NONE; index += 1) {
@@ -159,7 +162,7 @@ static void the_heights_of_monaco(void) {
 }
 
 static uint64_t zone_height(bk_mark zone) {
-    return bk_vertical_zone(&projection, zone).height;
+    return zone_place(&projection, zone).height;
 }
 
 // Monaco looks at the line after the zone: the one of a comment under a folded block goes with it.

@@ -9,7 +9,7 @@ code that follows it.
 2. **Ask.** The app gives one block of that size. This is the only moment when something can be missing.
 3. **Share out.** The same function runs again over the block. The sizes are equal because the code is the same.
 4. **Seal.** `bk_arena_seal()`. From here on, asking for memory stops the program.
-5. **Close.** `bk_arena_close()`, and the app takes its block back. Nothing is released piece by piece.
+5. **Close.** `bk_app_memory_release()`, and the app takes its block back. Nothing is released piece by piece.
 
 ```c
 static void thing_layout(thing *self, bk_arena *arena, const thing_options *options) {

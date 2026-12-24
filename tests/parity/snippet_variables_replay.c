@@ -87,6 +87,19 @@ static bk_spot spot_at(const player *self, const bk_reader *reader, uint32_t ind
     return bk_spot_at(reader, (uint64_t)integer_at(self, node));
 }
 
+// The core has `\n` for every line break in a text that it writes, and Monaco leaves that for the
+// model. So both are compared with the breaks that the text of the document gets.
+static bk_name inside(uint8_t *text, uint32_t size) {
+    uint32_t write = 0;
+    for (uint32_t at = 0; at < size; at += 1) {
+        const bool is_pair = text[at] == '\r' && at + 1U < size && text[at + 1U] == '\n';
+        if (is_pair) continue;
+        text[write] = text[at] == '\r' ? (uint8_t)'\n' : text[at];
+        write += 1;
+    }
+    return (bk_name){.text = text, .size = write};
+}
+
 static void play_snippet(player *self) {
     static char text[TEXT_BYTES_MAX];
     static char clipboard[TEXT_BYTES_MAX];
@@ -120,14 +133,15 @@ static void play_snippet(player *self) {
         .count = (uint32_t)integer_at(self, member(self, "count"))};
     const uint32_t root = bk_snippet_parse(room, string_at(self, member(self, "template"), source),
         (bk_snippet_final){.is_inserted = true});
-    bk_snippet_variables(room, &place, root);
+    const bk_snippet_front front = bk_snippet_front_open();
+    bk_snippet_variables(room, &place, root, 0, &front);
     TEST_CHECK(room->result == BK_OK);
     snippet_check(room, root);
     const uint32_t size = bk_snippet_write(room, root, NULL);
     TEST_CHECK(size <= sizeof(made));
     (void)bk_snippet_write(room, root, made);
-    player_check(self, source, (bk_name){.text = made, .size = size},
-        string_at(self, member(self, "result"), expected));
+    const uint32_t expected_size = string_at(self, member(self, "result"), expected).size;
+    player_check(self, source, inside(made, size), inside((uint8_t *)expected, expected_size));
     snippet_world_close(&world);
     self->snippets += 1;
 }

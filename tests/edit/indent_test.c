@@ -18,7 +18,9 @@
 #include "rules/names.h"
 #include "test.h"
 #include "text/app.h"
+#include "text/blocks.h"
 #include "text/document.h"
+#include "text/positions.h"
 #include "text/reader.h"
 
 #include <stdbool.h>
@@ -256,8 +258,13 @@ static void processed_tokens(
 
 static void processed_is(
     processed *self, uint32_t line, uint32_t from, uint32_t to, const char *expected) {
-    bk_name text;
-    TEST_CHECK(bk_indent_processed(&self->editor, &self->moves, (bk_line){line}, from, to, &text));
+    bk_editor *editor = &self->editor;
+    const bk_byte start = {bk_line_start(self->moves.reader, (bk_line){line}).of[BK_SUM_BYTES]};
+    TEST_CHECK(to - from <= editor->line_bytes_max);
+    (void)bk_reader_copy(self->moves.reader, (bk_byte){start.at + from}, editor->lines, to - from);
+    bk_name text = {.text = editor->lines, .size = to - from};
+    editor->ask = (bk_tokens_ask){.tokens = &editor->tokens, .document = self->document};
+    TEST_CHECK(bk_indent_process(editor, (bk_line){line}, from, &text));
     TEST_CHECK(text.size == strlen(expected));
     TEST_CHECK(memcmp(text.text, expected, text.size) == 0);
 }
@@ -302,14 +309,17 @@ static void brackets_inside_strings_comments_and_regexes(void) {
     processed_close(&self);
 }
 
-static void processed_rules_are(processed *self, uint32_t indent, bool first, bool second) {
+static uint32_t processed_rules(processed *self, uint32_t line) {
     uint32_t indents = 0;
-    TEST_CHECK(bk_indent_processed_rules(&self->editor, &self->moves, 0, &indents));
-    TEST_CHECK(((indents & indent) != 0) == first);
-    TEST_CHECK(bk_indent_processed_rules(&self->editor, &self->moves, 1, &indents));
-    TEST_CHECK(((indents & indent) != 0) == second);
-    TEST_CHECK(bk_indent_processed_rules(&self->editor, &self->moves, 2, &indents));
-    TEST_CHECK((indents & indent) == 0);
+    self->editor.ask = (bk_tokens_ask){.tokens = &self->editor.tokens, .document = self->document};
+    TEST_CHECK(bk_indent_rules_at(&self->editor, &self->moves, BK_INDENT_NO_CUT, line, &indents));
+    return indents;
+}
+
+static void processed_rules_are(processed *self, uint32_t indent, bool first, bool second) {
+    TEST_CHECK(((processed_rules(self, 0) & indent) != 0) == first);
+    TEST_CHECK(((processed_rules(self, 1) & indent) != 0) == second);
+    TEST_CHECK((processed_rules(self, 2) & indent) == 0);
 }
 
 // `should increase`, `should decrease` and `should increase next line`: the rules see a line

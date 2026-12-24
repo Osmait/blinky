@@ -1,5 +1,6 @@
 #include "base/arena.h"
 
+#include "base/memory.h"
 #include "test.h"
 
 #include <stdalign.h>
@@ -31,12 +32,12 @@ static void what_is_measured_is_what_is_used(void) {
     *number = UINT64_MAX;
     TEST_CHECK(arena.used_bytes == arena.size_bytes);
     bk_arena_seal(&arena);
-    bk_arena_close(&arena);
+    bk_memory_allow(arena.memory, arena.size_bytes);
 }
 
 static void closing_gives_back_the_whole_block(void) {
     bk_arena arena = bk_arena_open(block, BLOCK_SIZE_BYTES);
-    bk_arena_close(&arena);
+    bk_memory_allow(arena.memory, arena.size_bytes);
     for (uint32_t index = 0; index < BLOCK_SIZE_BYTES; index += 1) block[index] = 0;
     TEST_CHECK(block[BLOCK_SIZE_BYTES - 1] == 0);
 }

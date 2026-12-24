@@ -45,7 +45,8 @@ static uint32_t resolve(bk_snippet_room *room, const bk_snippet_place *place, co
     bk_snippet_place mine = *place;
     if (mine.values == NULL) mine.values = &nothing;
     const uint32_t root = bk_snippet_parse(room, snippet_name(source), (bk_snippet_final){0});
-    bk_snippet_variables(room, &mine, root);
+    const bk_snippet_front front = bk_snippet_front_open();
+    bk_snippet_variables(room, &mine, root, 0, &front);
     return root;
 }
 

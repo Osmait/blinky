@@ -41,8 +41,8 @@ static void escapes(void) {
     uint8_t made[32];
     const bk_name text = snippet_name("a$b}c\\d{e");
     const char expected[] = "a\\$b\\}c\\\\d{e";
-    TEST_CHECK(bk_snippet_escape(text, NULL) == strlen(expected));
-    TEST_CHECK(bk_snippet_escape(text, made) == strlen(expected));
+    TEST_CHECK(snippet_escape(text, NULL) == strlen(expected));
+    TEST_CHECK(snippet_escape(text, made) == strlen(expected));
     TEST_CHECK(memcmp(made, expected, strlen(expected)) == 0);
 }
 

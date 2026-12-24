@@ -139,7 +139,7 @@ const bk_tree_node *bk_tree_leaf(
 bk_tree_counts bk_tree_count(const bk_tree_nodes *nodes, uint32_t root) {
     bk_tree_counts counts = {.items = 0, .leaves = 0, .nodes = 0};
     if (root == BK_TREE_NONE) return counts;
-    // Each turn goes down to one child or up once, as `bk_tree_check`.
+    // Each turn goes down to one child or up once.
     uint32_t path[BK_TREE_HEIGHT_MAX];
     uint32_t at[BK_TREE_HEIGHT_MAX];
     uint32_t depth = 1;
@@ -531,45 +531,4 @@ uint32_t bk_tree_replace(
     uint32_t entering = change->tree;
     if (change->item != NULL) entering = tree_pack(nodes, 0, change->item, 1).slot;
     return tree_replace_cutting(nodes, root, change, entering);
-}
-
-static void tree_check_node(const bk_tree_node *node, bool is_root) {
-    BK_ASSERT(node->references > 0);
-    BK_ASSERT(node->level < BK_TREE_HEIGHT_MAX);
-    BK_ASSERT(node->count <= BK_TREE_NODE_ITEMS_MAX);
-    const uint32_t count_min = node->level > 0 ? 2U : 1U;
-    BK_ASSERT(node->count >= (is_root ? count_min : TREE_ITEMS_MIN));
-    for (uint32_t at = 0; at < node->count; at += 1) {
-        const bk_tree_item item = bk_tree_node_item(node, at);
-        BK_ASSERT(item.sums.of[0] > 0);
-        if (node->level > 0 || at == 0) continue;
-        const bk_tree_item before = bk_tree_node_item(node, at - 1U);
-        BK_ASSERT(before.slot + before.sums.of[0] != item.slot);
-    }
-}
-
-void bk_tree_check(const bk_tree_nodes *nodes, uint32_t root) {
-    if (root == BK_TREE_NONE) return;
-    tree_check_node(bk_tree_node_at(nodes, root), true);
-    tree_path path = {.count = 0};
-    tree_path_add(&path, root, 0);
-    // Each turn goes down to one child or up once, so it ends after twice the nodes of the tree.
-    while (path.count > 0) {
-        const bk_tree_node *node = bk_tree_node_at(nodes, path.nodes[path.count - 1U]);
-        uint32_t *at = &path.at[path.count - 1U];
-        if (node->level == 0 || *at == node->count) {
-            path.count -= 1;
-            continue;
-        }
-        const bk_tree_item item = bk_tree_node_item(node, *at);
-        *at += 1;
-        const bk_tree_node *child = bk_tree_node_at(nodes, item.slot);
-        BK_ASSERT(child->level + 1U == node->level);
-        tree_check_node(child, false);
-        const bk_tree_sums total = bk_tree_node_total(child);
-        for (uint32_t sum = 0; sum < BK_TREE_SUMS; sum += 1) {
-            BK_ASSERT(total.of[sum] == item.sums.of[sum]);
-        }
-        tree_path_add(&path, item.slot, 0);
-    }
 }

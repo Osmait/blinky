@@ -43,21 +43,6 @@ typedef struct bk_row_place {
     uint32_t at;  // A byte of the row with its hints.
 } bk_row_place;
 
-/// How many bytes a row has, with its hints.
-uint32_t bk_line_rows_bytes(const bk_line_rows *rows, uint32_t row);
-
-/// Where a byte of the line is. At a hint, it is before it, unless the affinity is to the right.
-bk_row_place bk_line_rows_place(const bk_line_rows *rows, uint32_t at, bk_affinity affinity);
-
-/// The byte of the line of a place. Inside of a hint, the one where it is.
-uint32_t bk_line_rows_text_at(const bk_line_rows *rows, bk_row_place place);
-
-/// The place where the cursor stops if it wants to be at this one.
-bk_row_place bk_line_rows_stop(const bk_line_rows *rows, bk_row_place place, bk_affinity affinity);
-
-/// The hint at a place, also at its ends, or `BK_LINE_ROWS_NO_HINT`.
-uint32_t bk_line_rows_hint(const bk_line_rows *rows, bk_row_place place);
-
 /// The same without rows, for whoever finds them in another way: `joined` is a byte of the line
 /// with its hints, and only the hints of `rows` are read.
 uint32_t bk_line_rows_join(const bk_line_rows *rows, uint32_t at, bk_affinity affinity);

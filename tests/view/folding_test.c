@@ -1,6 +1,7 @@
 #include "view/folding.h"
 
 #include "base/arena.h"
+#include "base/memory.h"
 #include "base/result.h"
 #include "base/units.h"
 #include "language/fold_commands.h"
@@ -63,7 +64,7 @@ static void view_close(void) {
     bk_projection_detach(&projection);
     folds_world_close(&world);
     bk_arena arena = bk_arena_open(memory_of_view, sizeof(memory_of_view));
-    bk_arena_close(&arena);
+    bk_memory_allow(arena.memory, arena.size_bytes);
 }
 
 static bool fold_at(uint32_t line) {

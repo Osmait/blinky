@@ -1,6 +1,7 @@
 #include "text/document_check.h"
 
 #include "base/tree.h"
+#include "base/tree_check.h"
 #include "base/tree_nodes.h"
 #include "base/utf8.h"
 #include "test.h"
@@ -80,7 +81,7 @@ static void check_live(check *self, uint32_t root, uint32_t from) {
 }
 
 static void check_tree(check *self, uint32_t root, uint32_t from) {
-    bk_tree_check(&self->document->nodes, root);
+    tree_check(&self->document->nodes, root);
     check_reference(self, root);
     check_live(self, root, from);
 }
