@@ -14,7 +14,8 @@
 #define WRITTEN_MAX 1073741822U     // The most that an editor takes.
 #define LETTERS 64U                 // Whose width is asked in one call to the page.
 #define TURNS_MAX 1024U             // Of asking for something that is missing.
-#define WAITED_LINES 5000U          // That a command waits for, some milliseconds. Then it goes on.
+#define WAITED_LINES 2000U          // That a command waits for, some milliseconds. Then it goes on.
+#define FRAME_LINES 200U            // That a frame colours. `web_editor_rest` goes on after it.
 #define ROOM_AHEAD_MAX (64U << 20U) // After it, the oldest undo is forgotten.
 #define FIND_WORK 20000U            // Of each time, less than a millisecond.
 
@@ -31,6 +32,7 @@ static void look_start(blk_view_settings *look) {
     look->narrow = 1;
     look->wide = 1;
     look->control = 1;
+    look->colour_lines = FRAME_LINES;
 }
 
 static blk_result folds_open(web_editor *self) {
