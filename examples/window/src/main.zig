@@ -252,6 +252,7 @@ pub const Code = struct {
             for (frame.rows[0..frame.rows_count], 0..) |*one, index| {
                 if (one.row < start or one.row != next or one.row >= range.end) continue;
                 row.index = @intCast(index);
+                row.start = model.row_start(&frame, one.*);
                 try row.add(builder, rows_key + one.row);
                 next += 1;
             }
@@ -289,6 +290,8 @@ const Row = struct {
     frame: *const c.blk_frame,
     letter: f32,
     index: u32 = 0,
+    /// Where it starts in the text of the document.
+    start: u64 = 0,
 
     fn own(row: *const Row) c.blk_frame_row {
         return row.frame.rows[row.index];
@@ -325,27 +328,31 @@ const Row = struct {
     }
 
     fn add_letters(row: *const Row, builder: *gpuzi.Builder) !void {
-        var letters = row.walk();
+        const letters = row.text();
         var piece: u32 = 0;
         var run_start: u32 = 0;
-        var run_x: f32 = 0;
         var parts: [parts_max]gpuzi.Text.Part = undefined;
-        while (true) {
-            const x = letters.x();
-            const at = letters.at;
-            const step = letters.next() orelse {
-                try row.add_run(builder, run_x, run_start, at, &piece, &parts);
-                return;
-            };
-            if (step == .plain) {
-                if (run_start == at) run_x = x;
-                continue;
+        while (run_start < letters.len) {
+            var end = run_start;
+            while (end < letters.len and is_plain(letters, end)) end += 1;
+            // A tab, or a letter with all that is joined to it.
+            if (end == run_start) end = row.letter_end(end);
+            if (letters[run_start] != '\t') {
+                try row.add_run(builder, row.x_of(run_start), run_start, end, &piece, &parts);
             }
-            if (at > run_start) try row.add_run(builder, run_x, run_start, at, &piece, &parts);
-            if (step == .other) try row.add_run(builder, x, at, letters.at, &piece, &parts);
-            run_start = letters.at;
-            run_x = letters.x();
+            run_start = end;
         }
+    }
+
+    /// Whether it is a letter of ASCII with nothing joined to it, which goes with the ones beside it.
+    fn is_plain(letters: []const u8, at: u32) bool {
+        if (letters[at] == '\t' or letters[at] >= 0x80) return false;
+        return at + 1 == letters.len or letters[at + 1] < 0x80;
+    }
+
+    fn letter_end(row: *const Row, at: u32) u32 {
+        const end = row.model.letter_end(row.start + at) - row.start;
+        return @intCast(@min(end, row.own().bytes));
     }
 
     fn add_run(
@@ -381,74 +388,7 @@ const Row = struct {
     }
 
     fn x_of(row: *const Row, at: u32) f32 {
-        var steps = row.walk();
-        while (steps.at < at) _ = steps.next() orelse break;
-        return steps.x();
-    }
-
-    fn walk(row: *const Row) Walk {
-        const narrow = row.model.settings.narrow;
-        return .{
-            .text = row.text(),
-            .letter = row.letter,
-            .before = @intCast(row.own().width_before / narrow),
-            .cells = @intCast(row.own().start_width / narrow),
-            .start = @intCast(row.own().start_width / narrow),
-        };
-    }
-};
-
-/// Goes over the letters of a row, and knows the column of each one.
-const Walk = struct {
-    text: []const u8,
-    letter: f32,
-    before: u32,
-    start: u32,
-    cells: u32,
-    at: u32 = 0,
-
-    const Step = enum { plain, tab, other };
-
-    fn x(steps: *const Walk) f32 {
-        return @as(f32, @floatFromInt(steps.cells)) * steps.letter;
-    }
-
-    fn next(steps: *Walk) ?Step {
-        if (steps.at >= steps.text.len) return null;
-        const first = steps.text[steps.at];
-        if (first == '\t') {
-            const column = steps.before + steps.cells - steps.start;
-            steps.cells += 4 - column % 4;
-            steps.at += 1;
-            return .tab;
-        }
-        if (first < 0x80) {
-            steps.cells += 1;
-            steps.at += 1;
-            return .plain;
-        }
-        const from = steps.at;
-        steps.take();
-        steps.cells += model_zig.cells_of(steps.text[from..]);
-        // What is joined to it: marks, and what comes after U+200D.
-        while (steps.point()) |following| {
-            if (!model_zig.is_mark(following)) break;
-            steps.take();
-            if (following == 0x200D and steps.point() != null) steps.take();
-        }
-        return .other;
-    }
-
-    fn take(steps: *Walk) void {
-        const size = std.unicode.utf8ByteSequenceLength(steps.text[steps.at]) catch 1;
-        steps.at = @min(steps.at + size, @as(u32, @intCast(steps.text.len)));
-    }
-
-    fn point(steps: *const Walk) ?u21 {
-        if (steps.at >= steps.text.len) return null;
-        const size = std.unicode.utf8ByteSequenceLength(steps.text[steps.at]) catch return null;
-        if (steps.at + size > steps.text.len) return null;
-        return std.unicode.utf8Decode(steps.text[steps.at..][0..size]) catch null;
+        return row.model.x_of(row.own(), row.start, at);
     }
 };
 

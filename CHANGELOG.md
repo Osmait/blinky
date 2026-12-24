@@ -89,6 +89,8 @@ Versions 0.x may break the API. Each one says how to move to it.
   of the old one, and leaves the terminal usable when a signal or an assertion ends it.
 - The two examples type each letter once when several come together and one has to wait. They copy what
   `blk_editor_copied` says, in the order of the text, and the window does not cut what it cannot copy.
+- The window example asks the view where each letter goes, so cursors and text are in the right column in Hindi, Thai,
+  Arabic, Hebrew and flags. It has no tables to split letters any more.
 
 ## 0.8: language servers
 

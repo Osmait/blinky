@@ -167,6 +167,59 @@ test "each letter is where the font puts it" {
     try std.testing.expectApproxEqAbs(start + 7 * letter, stage.letter_x(5), 0.51);
 }
 
+test "what is not one letter for each code point is where the view says" {
+    const samples = [_]struct { []const u8, u32 }{
+        .{ "go 🇩🇴 x", 7 },
+        .{ "नमस्ते दुनिया", 7 },
+        .{ "ภาษาไทยที่นี่", 9 },
+        .{ "كَتَبَتْ", 4 },
+        .{ "שָׁלוֹם", 4 },
+        .{ "e\u{301}\u{301}中👨‍👩‍👧\u{301}", 5 },
+        .{ "a\t\u{301}é\t中", 10 },
+    };
+    for (samples) |sample| {
+        errdefer std.debug.print("in {s}\n", .{sample[0]});
+        // The same letter after it, and at the start of the next line.
+        var room: [128]u8 = undefined;
+        var stage: Stage = undefined;
+        try stage.open("a.txt", try std.fmt.bufPrint(&room, "{s}x\nx", .{sample[0]}));
+        defer stage.close();
+        const letter = stage.model.letter;
+        const wanted = @as(f32, @floatFromInt(sample[1])) * letter;
+        const letters = stage.count(.letter);
+        // Before the last one goes the number of its line.
+        const start = stage.letter_x(letters - 1);
+        try std.testing.expectApproxEqAbs(start + wanted, stage.letter_x(letters - 3), 1.01);
+        try stage.press("end");
+        try stage.press("left");
+        try std.testing.expectApproxEqAbs(wanted, stage.caret_x().?, 0.51);
+        // A click there goes to the letter that is painted there.
+        const place = stage.model.selected()[0].cursor;
+        try std.testing.expectEqual(sample[0].len, place);
+        try stage.press("home");
+        const at: gpuzi.testing.Point = .{ .x = main.gutter + wanted + 0.1 * letter, .y = 11 };
+        try stage.run(&.{ .{ .pointer_entered = at }, .{ .button_pressed = .left }, .{ .button_released = .left } });
+        try std.testing.expectEqual(place, stage.model.selected()[0].cursor);
+    }
+}
+
+test "a row that wraps starts where the view says" {
+    var stage: Stage = undefined;
+    // More than one row of wide letters, under its own indentation.
+    const text = try repeated("中é", 80, "");
+    defer std.testing.allocator.free(text);
+    @memcpy(text[0..5], "    z");
+    try stage.open("a.txt", text);
+    defer stage.close();
+    const letter = stage.model.letter;
+    try stage.press("end");
+    const row_end = stage.caret_x().?;
+    try std.testing.expect(row_end > 60 * letter);
+    try stage.press("right");
+    try std.testing.expectEqual(1, stage.model.cursor_row());
+    try std.testing.expect(stage.caret_x().? < 8 * letter);
+}
+
 test "letters that come together go in once" {
     const lines = try repeated("var a = 1;\n", 2_000, "hello()");
     defer std.testing.allocator.free(lines);

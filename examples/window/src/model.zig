@@ -289,6 +289,42 @@ pub const Model = struct {
         }
     }
 
+    /// Where a row of the last frame starts in the text of the document.
+    pub fn row_start(model: *Model, made: *const c.blk_frame, row: c.blk_frame_row) u64 {
+        const y = @as(i64, @intCast(row.top)) - @as(i64, @intCast(made.scroll_top));
+        var found = sized(c.blk_view_hit);
+        while (c.blk_view_hit_get(model.view, 0, @intCast(y), &found) == c.BLK_NEEDS_WIDTHS) {
+            model.give_widths();
+        }
+        return found.place;
+    }
+
+    /// Where a byte of a row is, in pixels from the start of the text: the view knows how the letters
+    /// are split and how wide each one is. `start` is the one of `row_start`. The rows here have
+    /// only what the document has: with hints, their bytes would not be the ones of the text.
+    pub fn x_of(model: *Model, row: c.blk_frame_row, start: u64, at: u32) f32 {
+        // The ends of a row that is cut are also the ones of the next row and of the one before.
+        if (at == 0) return pixels(row.start_width);
+        if (at >= row.bytes) return pixels(row.width);
+        var box = sized(c.blk_view_box);
+        while (c.blk_view_box_get(model.view, start + at, 0, &box) == c.BLK_NEEDS_WIDTHS) {
+            model.give_widths();
+        }
+        return @floatFromInt(box.left);
+    }
+
+    fn pixels(units: u64) f32 {
+        return @as(f32, @floatFromInt(units)) / units_per_pixel;
+    }
+
+    /// The end of the letter that starts in a place of the text, with all that is joined to it.
+    pub fn letter_end(model: *const Model, place: u64) u64 {
+        var end = place;
+        const result = c.blk_text_grapheme_after(c.blk_document_text(model.document), place, &end);
+        std.debug.assert(result == c.BLK_OK);
+        return end;
+    }
+
     /// The row where the main cursor is.
     pub fn cursor_row(model: *Model) u32 {
         const main = model.selected()[0];
@@ -331,8 +367,8 @@ pub const Model = struct {
     }
 };
 
-/// The columns that a letter takes. What is joined to it has none of its own.
-pub fn cells_of(letter: []const u8) u32 {
+/// The columns that a letter takes, for the view. What is joined to it has none of its own.
+fn cells_of(letter: []const u8) u32 {
     if (letter.len == 0) return 0;
     const size = std.unicode.utf8ByteSequenceLength(letter[0]) catch return 1;
     if (size > letter.len) return 1;
@@ -341,8 +377,8 @@ pub fn cells_of(letter: []const u8) u32 {
     return if (is_wide(point)) 2 else 1;
 }
 
-/// It goes over the letter before it.
-pub fn is_mark(point: u21) bool {
+/// It goes over the letter before it. Only for one that is alone, as at the start of a line.
+fn is_mark(point: u21) bool {
     return switch (point) {
         0x300...0x36F, 0x200B...0x200F, 0x20D0...0x20FF, 0xFE00...0xFE0F, 0x1F3FB...0x1F3FF => true,
         else => false,
