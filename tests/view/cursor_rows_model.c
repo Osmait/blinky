@@ -117,7 +117,7 @@ static void view_open(model *self, model_view *view, uint8_t *memory) {
     TEST_CHECK(bk_projection_attach(&view->projection, self->document, &self->rules) == BK_OK);
     bk_vertical_row_height_set(&view->projection, NARROW);
     const bk_scroll_options screen = {.width = 1000, .height = 6U * NARROW};
-    TEST_CHECK(bk_scroll_attach(&view->scroll, &view->projection, &screen) == BK_OK);
+    bk_scroll_attach(&view->scroll, &view->projection, &screen);
     const bk_editor_options options = {.document = self->document,
         .cursors_max = CURSORS_MAX,
         .edits_max = 16,

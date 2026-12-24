@@ -1226,7 +1226,7 @@ static void model_open(model *self, bool is_wrapping, bool has_guesses) {
     TEST_CHECK(bk_projection_attach(&self->projection, self->document, &self->rules) == BK_OK);
     bk_vertical_row_height_set(&self->projection, ROW_HEIGHT);
     self->screen = (bk_scroll_options){.width = 400, .height = 210};
-    TEST_CHECK(bk_scroll_attach(&self->scroll, &self->projection, &self->screen) == BK_OK);
+    bk_scroll_attach(&self->scroll, &self->projection, &self->screen);
     TEST_CHECK(bk_decorations_attach(&self->decorations, self->document) == BK_OK);
     bk_colours_open(&self->colours, self->document, self->language);
     self->tokens = (bk_tokens){.source = BK_TOKENS_COLOURS, .colours = &self->colours};

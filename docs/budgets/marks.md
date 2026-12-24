@@ -15,6 +15,8 @@ An anchor (`anchors.md`) is one place that the app keeps, and there are few. ADR
 
 They belong to the object that creates them, as a view, and not to the document. That object follows the document
 (`followers.h`), which calls it before and after each change, whoever makes it. A document has room for 32 followers.
+The marks of a view, its projection, its scroll and its frames are one of them: the projection tells the others. So
+sixteen views over one document leave as much room for the rest.
 
 ## The tree
 

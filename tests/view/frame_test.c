@@ -101,7 +101,7 @@ static void view_open(view *self, const char *text, const bk_frame_limits *limit
     TEST_CHECK(bk_projection_attach(&self->projection, self->document, &rules) == BK_OK);
     bk_vertical_row_height_set(&self->projection, ROW_HEIGHT);
     const bk_scroll_options screen = {.width = 1000, .height = 10U * ROW_HEIGHT};
-    TEST_CHECK(bk_scroll_attach(&self->scroll, &self->projection, &screen) == BK_OK);
+    bk_scroll_attach(&self->scroll, &self->projection, &screen);
     TEST_CHECK(bk_decorations_attach(&self->decorations, self->document) == BK_OK);
     bk_colours_open(&self->colours, self->document, bk_languages_find(self->languages, name));
     TEST_CHECK(bk_frames_attach(&self->frames, self->document, &self->options) == BK_OK);
@@ -621,7 +621,7 @@ static void the_looks_of_monaco(void) {
         bk_frames frames = bk_frames_create(&arena, &limits_usual);
         const bk_scroll_options screen = {.width = 1000, .height = 30U * ROW_HEIGHT};
         bk_vertical_row_height_set(&recorded.projection, ROW_HEIGHT);
-        TEST_CHECK(bk_scroll_attach(&scroll, &recorded.projection, &screen) == BK_OK);
+        bk_scroll_attach(&scroll, &recorded.projection, &screen);
         const bk_frame_options options = {.row_bytes_max = 1000};
         TEST_CHECK(bk_frames_attach(&frames, recorded.document, &options) == BK_OK);
         const bk_frame_source source = {.scroll = &scroll, .decorations = &recorded.decorations};

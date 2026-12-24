@@ -7,6 +7,7 @@
 #include "edit/rows.h"
 #include "text/blocks.h"
 #include "text/document.h"
+#include "text/followers.h"
 #include "text/marks.h"
 #include "text/reader.h"
 #include "view/heights.h"
@@ -51,13 +52,13 @@ static void top_mark_set(bk_scroll *scroll, uint32_t place) {
     BK_ASSERT(scroll->marks.count == 1);
 }
 
-bk_result bk_scroll_attach(
+void bk_scroll_attach(
     bk_scroll *scroll, bk_projection *projection, const bk_scroll_options *options) {
     BK_ASSERT(scroll->projection == NULL);
     BK_ASSERT(projection->document != NULL);
     options_check(options);
-    const bk_result result = bk_marks_attach(&scroll->marks, projection->document);
-    if (result != BK_OK) return result;
+    const bk_follower follower = bk_marks_follower(&scroll->marks);
+    bk_projection_over_add(projection, &follower);
     scroll->projection = projection;
     scroll->options = *options;
     scroll->from_row = 0;
@@ -65,14 +66,13 @@ bk_result bk_scroll_attach(
     scroll->widest = 0;
     scroll->is_at_start = true;
     top_mark_set(scroll, 0);
-    return BK_OK;
 }
 
 void bk_scroll_detach(bk_scroll *scroll) {
     BK_ASSERT(scroll->projection != NULL);
     BK_ASSERT(scroll->projection->document != NULL);
     bk_marks_clear(&scroll->marks);
-    bk_marks_detach(&scroll->marks, scroll->projection->document);
+    bk_projection_over_remove(scroll->projection, &scroll->marks);
     scroll->projection = NULL;
 }
 

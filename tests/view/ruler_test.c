@@ -48,7 +48,7 @@ static void view_open(const char *text, uint32_t letters, uint32_t space_top) {
     bk_vertical_row_height_set(&projection, 10);
     const bk_scroll_options options = {.width = 100, .height = 50, .space_top = space_top};
     scroll = bk_scroll_create(&arena);
-    TEST_CHECK(bk_scroll_attach(&scroll, &projection, &options) == BK_OK);
+    bk_scroll_attach(&scroll, &projection, &options);
     decorations = bk_decorations_create(&arena, 4096);
     TEST_CHECK(bk_decorations_attach(&decorations, document) == BK_OK);
 }

@@ -127,6 +127,10 @@ Versions 0.x may break the API. Each one says how to move to it.
 - A paste that is refused leaves the blanks of Enter as they were, and a composition whose end is refused can end again
   after `blk_document_reserve`.
 - `blk_view_ruler` says how many marks there are with any room.
+- With more folded ranges than `spans_max` has room for, a letter does not hide all of them again: 92 ms with 65,000
+  ranges, and now 0.8 ms (#109).
+- A view is one of the `BLK_FOLLOWERS_MAX` objects that may follow a document, and was six. Sixteen views over one
+  document work, with room for sixteen objects more (#63).
 
 ## 0.8: language servers
 

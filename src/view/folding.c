@@ -187,7 +187,10 @@ bool bk_folding_apply(bk_folding *folding) {
     const bool is_same = folding_is_same(folding, next_count);
     const bool has_moved = folding->has_moved;
     folding->has_moved = false;
-    if (is_same && folding->left_out == 0) return has_moved;
+    // The ones that were left out still are, if there is no more room than there was for them.
+    const bool is_full = folding->left_out > 0 &&
+                         !bk_projection_has_room_to_hide(folding->projection);
+    if (is_same && (folding->left_out == 0 || is_full)) return has_moved;
     const folding_ranges next = {.of = folding->next, .count = next_count};
     folding_ranges hidden = {.of = folding->hidden, .count = folding->count};
     // To show some lines in the middle of others, the projection needs room. To show all of them it

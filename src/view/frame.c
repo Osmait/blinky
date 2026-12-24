@@ -146,14 +146,31 @@ bk_result bk_frames_attach(
     const bk_result result = bk_followers_add(document, &follower);
     if (result != BK_OK) return result;
     frames->document = document;
+    frames->over = NULL;
     bk_frames_options_set(frames, options);
     return BK_OK;
+}
+
+void bk_frames_attach_over(
+    bk_frames *frames, bk_projection *projection, const bk_frame_options *options) {
+    BK_ASSERT(frames->document == NULL);
+    BK_ASSERT(projection->document != NULL);
+    const bk_follower follower = {
+        .context = frames, .leave = frames_leave, .follow = frames_follow};
+    bk_projection_over_add(projection, &follower);
+    frames->document = projection->document;
+    frames->over = projection;
+    bk_frames_options_set(frames, options);
 }
 
 void bk_frames_detach(bk_frames *frames) {
     BK_ASSERT(frames->document != NULL);
     BK_ASSERT(frames->current < 2);
-    bk_followers_remove(frames->document, frames);
+    if (frames->over == NULL) {
+        bk_followers_remove(frames->document, frames);
+    } else {
+        bk_projection_over_remove(frames->over, frames);
+    }
     frames->document = NULL;
     frames->is_stale = true;
 }

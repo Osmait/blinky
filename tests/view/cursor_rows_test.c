@@ -573,7 +573,7 @@ static void the_screen_is_what_the_scroll_says(void) {
     bk_arena arena = bk_arena_open(memory_of_scroll, sizeof(memory_of_scroll));
     bk_scroll scroll = bk_scroll_create(&arena);
     const bk_scroll_options options = {.width = 100, .height = 100};
-    TEST_CHECK(bk_scroll_attach(&scroll, &self.projection, &options) == BK_OK);
+    bk_scroll_attach(&scroll, &self.projection, &options);
     bk_scroll_top_set(&scroll, 50);
     bk_cursor_rows_open(&self.rows, &self.projection, &scroll);
     const bk_rows_screen seen = self.rows.rows.screen(self.rows.rows.context);

@@ -22,6 +22,7 @@
 #include "language/bracket_guides.h"
 #include "language/given_tokens.h"
 #include "text/document.h"
+#include "text/followers.h"
 #include "text/marks.h"
 #include "text/reader.h"
 #include "view/cursor_rows.h"
@@ -69,6 +70,7 @@
 #define VIEW_FLAGS_ALL 1023U
 
 _Static_assert(VIEW_FLAGS_ALL == 2U * BLK_VIEW_IS_FOR_LONG_LINES - 1U, "every flag of a view");
+_Static_assert(BLK_FOLLOWERS_MAX == BK_FOLLOWERS_MAX, "the same number");
 _Static_assert(BLK_WRAP_INHERIT == (uint32_t)BK_WRAP_INHERIT, "the same number");
 _Static_assert(BLK_WRAP_INDENT_DEEP == (uint32_t)BK_WRAPPING_INDENT_DEEP, "the same number");
 _Static_assert(BLK_WHITESPACE_ALL == (uint32_t)BK_BLANKS_ALL, "the same number");
@@ -450,18 +452,14 @@ static bk_result view_attach(
     bk_document *document = self->editor->document;
     BK_ASSERT(document != NULL);
     BK_ASSERT(self->projection.document == NULL);
-    bk_result result = bk_projection_attach(&self->projection, document, rules);
+    const bk_result result = bk_projection_attach(&self->projection, document, rules);
     if (result != BK_OK) return result;
     bk_vertical_row_height_set(&self->projection, settings->row_height);
     const bk_scroll_options seen = scroll_options_of(settings);
-    result = bk_scroll_attach(&self->scroll, &self->projection, &seen);
-    if (result == BK_OK) {
-        const bk_frame_options painted = frame_options_of(self, settings);
-        result = bk_frames_attach(&self->frames, document, &painted);
-        if (result != BK_OK) bk_scroll_detach(&self->scroll);
-    }
-    if (result != BK_OK) bk_projection_detach(&self->projection);
-    return result;
+    bk_scroll_attach(&self->scroll, &self->projection, &seen);
+    const bk_frame_options painted = frame_options_of(self, settings);
+    bk_frames_attach_over(&self->frames, &self->projection, &painted);
+    return BK_OK;
 }
 
 blk_result blk_view_create(const blk_view_options *options, blk_view **view) {

@@ -1269,6 +1269,7 @@ typedef struct blk_decoration_options {
 typedef struct blk_decorations blk_decorations;
 
 // **Allocates**, once, 56 bytes for each one that there may be. The document lives longer.
+// BLK_LIMIT_REACHED if too many objects follow it: `BLK_FOLLOWERS_MAX`.
 blk_result blk_decorations_create(const blk_allocator *allocator, blk_document *document,
     uint32_t count_max, blk_decorations **decorations);
 
@@ -1390,7 +1391,9 @@ void blk_view_settings_usual(blk_view_settings *settings);
 typedef struct blk_view_options {
     uint32_t size; // sizeof(blk_view_options)
     // Parts of the text whose lines wrap in another way: 73,728, which is enough for any text. At
-    // least four for each zone, and one for each 65,535 bytes that the document may ever have.
+    // least four for each zone, and one for each 65,535 bytes that the document may ever have. Each
+    // range that is folded needs two more, besides the two that are kept for each zone: the usual
+    // number hides some 35,000 of them.
     uint32_t spans_max;
     uint32_t zones_max;       // 1,024.
     uint32_t tall_max;        // Ranges of rows with their own height: 1,024.
@@ -1411,8 +1414,16 @@ typedef struct blk_view_options {
     blk_view_settings settings;
 } blk_view_options;
 
+// How many objects follow the changes of one document at most. After them, creating or opening one
+// is BLK_LIMIT_REACHED. These are one each: a view, decorations, given tokens, the brackets, the
+// indentation, the folds, and one more if the folds have a view; the sticky lines, the proposals,
+// the suggestions, the next edit, and what asks for a formatter. A box of find that is open is
+// three, and echoes that are open are two. An editor is none. So sixteen editors with a view each
+// leave room for sixteen more, and there are 32 decorations at most.
+#define BLK_FOLLOWERS_MAX 32U
+
 // **Allocates**, once. BLK_BUSY if the editor has a view, and BLK_LIMIT_REACHED if too many objects
-// follow its document.
+// follow its document: `BLK_FOLLOWERS_MAX`.
 blk_result blk_view_create(const blk_view_options *options, blk_view **view);
 
 // Before its editor.
@@ -2024,7 +2035,8 @@ typedef struct blk_folds_options {
     uint32_t size;      // sizeof(blk_folds_options)
     uint32_t flags;     // BLK_FOLDS_OFF and the ones after it.
     uint32_t limit;     // `foldingMaximumRegions`. Zero is 5,000.
-    uint32_t limit_max; // What `limit` may be later. Zero is the same. Up to 65,000.
+    uint32_t limit_max; // What `limit` may be later. Zero is the same. Up to 65,000. To hide all
+                        // of them, `spans_max` of the view is twice this and what it was.
     uint32_t kept_max;  // Besides them, the ones made by hand or that nobody finds now. Zero is
                         // 500, and with `limit_max` they are up to 65,534.
     uint32_t reserved;

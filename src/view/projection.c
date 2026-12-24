@@ -668,13 +668,19 @@ static void projection_leave(
     bk_projection *projection = context;
     BK_ASSERT(reader != NULL);
     BK_ASSERT(change->start.of[BK_SUM_BREAKS] < bk_spans_total(&projection->spans).lines);
-    (void)moves_all;
+    // The marks go first: when the lines are looked at, they are already in their new place.
+    for (uint32_t at = 0; at < BK_PROJECTION_MARKS; at += 1) {
+        projection->own[at].leave(projection->own[at].context, reader, change, moves_all);
+    }
     rough_forget(projection);
     projection_forget(projection, change->start.of[BK_SUM_BREAKS]);
+    for (uint32_t at = 0; at < projection->over_count; at += 1) {
+        projection->over[at].leave(projection->over[at].context, reader, change, moves_all);
+    }
 }
 
-static void projection_follow(void *context, const bk_reader *reader, const bk_change *change) {
-    bk_projection *projection = context;
+static void lines_follow(
+    bk_projection *projection, const bk_reader *reader, const bk_change *change) {
     const uint32_t line = change->start.of[BK_SUM_BREAKS];
     const uint32_t removed = change->end_old.of[BK_SUM_BREAKS] - line;
     const uint32_t added = change->end_new.of[BK_SUM_BREAKS] - line;
@@ -709,27 +715,31 @@ static void projection_follow(void *context, const bk_reader *reader, const bk_c
     }
 }
 
+static void projection_follow(void *context, const bk_reader *reader, const bk_change *change) {
+    bk_projection *projection = context;
+    BK_ASSERT(projection->document != NULL);
+    BK_ASSERT(projection->over_count <= BK_PROJECTION_OVER_MAX);
+    for (uint32_t at = 0; at < BK_PROJECTION_MARKS; at += 1) {
+        projection->own[at].follow(projection->own[at].context, reader, change);
+    }
+    lines_follow(projection, reader, change);
+    for (uint32_t at = 0; at < projection->over_count; at += 1) {
+        projection->over[at].follow(projection->over[at].context, reader, change);
+    }
+}
+
 bk_result bk_projection_attach(
     bk_projection *projection, bk_document *document, const bk_line_rules *rules) {
     BK_ASSERT(projection->document == NULL);
     BK_ASSERT(rules->widths.narrow > 0);
-    // The marks go first: when the lines are looked at, they are already in their new place.
-    bk_marks *const marks[] = {
-        &projection->hints.marks, &projection->heights.zones, &projection->heights.tall};
-    const uint32_t marks_count = sizeof(marks) / sizeof(marks[0]);
-    bk_result result = BK_OK;
-    uint32_t done = 0;
-    while (done < marks_count && result == BK_OK) {
-        result = bk_marks_attach(marks[done], document);
-        if (result == BK_OK) done += 1;
-    }
+    projection->own[0] = bk_marks_follower(&projection->hints.marks);
+    projection->own[1] = bk_marks_follower(&projection->heights.zones);
+    projection->own[2] = bk_marks_follower(&projection->heights.tall);
+    projection->over_count = 0;
     const bk_follower follower = {
         .context = projection, .leave = projection_leave, .follow = projection_follow};
-    if (result == BK_OK) result = bk_followers_add(document, &follower);
-    if (result != BK_OK) {
-        for (uint32_t at = 0; at < done; at += 1) bk_marks_detach(marks[at], document);
-        return result;
-    }
+    const bk_result result = bk_followers_add(document, &follower);
+    if (result != BK_OK) return result;
     projection->document = document;
     projection->rules = *rules;
     const bk_reader reader = bk_document_reader(document);
@@ -746,14 +756,31 @@ bk_result bk_projection_attach(
 void bk_projection_detach(bk_projection *projection) {
     BK_ASSERT(projection != NULL);
     BK_ASSERT(projection->document != NULL);
+    BK_ASSERT(projection->over_count == 0);
     bk_followers_remove(projection->document, projection);
-    bk_marks_detach(&projection->heights.tall, projection->document);
-    bk_marks_detach(&projection->heights.zones, projection->document);
-    bk_marks_detach(&projection->hints.marks, projection->document);
     // They were of its text.
     bk_heights_clear(&projection->heights);
     bk_hints_clear(&projection->hints);
     projection->document = NULL;
+}
+
+void bk_projection_over_add(bk_projection *projection, const bk_follower *follower) {
+    BK_ASSERT(projection->document != NULL);
+    BK_ASSERT(projection->over_count < BK_PROJECTION_OVER_MAX);
+    projection->over[projection->over_count] = *follower;
+    projection->over_count += 1;
+}
+
+void bk_projection_over_remove(bk_projection *projection, const void *context) {
+    BK_ASSERT(projection->over_count > 0);
+    uint32_t kept = 0;
+    for (uint32_t at = 0; at < projection->over_count; at += 1) {
+        if (projection->over[at].context == context) continue;
+        projection->over[kept] = projection->over[at];
+        kept += 1;
+    }
+    BK_ASSERT(kept + 1U == projection->over_count);
+    projection->over_count = kept;
 }
 
 void bk_projection_rules_set(bk_projection *projection, const bk_line_rules *rules) {
@@ -897,6 +924,12 @@ bool bk_projection_has_room(const bk_projection *projection) {
     BK_ASSERT(projection->document != NULL);
     BK_ASSERT(projection->spans.root != BK_TREE_NONE);
     return projection_has_room(projection, 1);
+}
+
+bool bk_projection_has_room_to_hide(const bk_projection *projection) {
+    BK_ASSERT(projection->document != NULL);
+    BK_ASSERT(projection->spans.root != BK_TREE_NONE);
+    return projection_has_room(projection, 2);
 }
 
 // After some lines are hidden or shown. A zone is seen if what is after it is.

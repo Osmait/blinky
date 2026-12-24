@@ -47,7 +47,7 @@ static void view_open(const char *text, uint32_t letters, const bk_scroll_option
     TEST_CHECK(bk_projection_attach(&projection, document, &rules) == BK_OK);
     bk_vertical_row_height_set(&projection, 10);
     scroll = bk_scroll_create(&arena);
-    TEST_CHECK(bk_scroll_attach(&scroll, &projection, options) == BK_OK);
+    bk_scroll_attach(&scroll, &projection, options);
 }
 
 static void view_close(void) {
@@ -397,7 +397,7 @@ static void what_stays_is_what_is_seen_first(void) {
     // Another time, it starts at the start.
     bk_scroll_top_set(&scroll, 60);
     bk_scroll_detach(&scroll);
-    TEST_CHECK(bk_scroll_attach(&scroll, &projection, &options) == BK_OK);
+    bk_scroll_attach(&scroll, &projection, &options);
     TEST_CHECK(bk_scroll_top(&scroll) == 0);
     view_close();
 }

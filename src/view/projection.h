@@ -8,6 +8,7 @@
 #include "base/arena.h"
 #include "base/result.h"
 #include "base/units.h"
+#include "text/followers.h"
 #include "text/marks.h"
 #include "text/reader.h"
 #include "view/escapes.h"
@@ -84,8 +85,18 @@ typedef struct bk_projection_read {
     bk_line_bytes bytes;
 } bk_projection_read;
 
+/// Its own marks: the hints, the zones and the tall rows.
+#define BK_PROJECTION_MARKS 3U
+/// What a view has over it: the scroll and the frames.
+#define BK_PROJECTION_OVER_MAX 2U
+
 typedef struct bk_projection {
     bk_document *document;
+    // A view follows its document once, so a document has room for more of them. The projection
+    // tells each change to its own marks, which go first, and to what is over it, which goes last.
+    bk_follower own[BK_PROJECTION_MARKS];
+    bk_follower over[BK_PROJECTION_OVER_MAX];
+    uint32_t over_count;
     bk_spans spans;
     bk_hints hints;
     bk_heights heights;
@@ -136,6 +147,11 @@ bk_projection bk_projection_create(bk_arena *arena, const bk_projection_limits *
 bk_result bk_projection_attach(
     bk_projection *projection, bk_document *document, const bk_line_rules *rules);
 void bk_projection_detach(bk_projection *projection);
+
+/// From now on something hears the changes of the document after the projection, until it is
+/// removed or before the projection leaves. There is room for `BK_PROJECTION_OVER_MAX`.
+void bk_projection_over_add(bk_projection *projection, const bk_follower *follower);
+void bk_projection_over_remove(bk_projection *projection, const void *context);
 
 /// Another width, font or tab. Every line has to be measured again, but not now.
 void bk_projection_rules_set(bk_projection *projection, const bk_line_rules *rules);
@@ -229,5 +245,7 @@ uint32_t bk_projection_line_row(
 /// Whether there is room for one more line that is not as the others. What the zones may need when
 /// the text changes is kept for them.
 bool bk_projection_has_room(const bk_projection *projection);
+/// Whether there is room to hide some lines anywhere. In the middle of a span, that makes three.
+bool bk_projection_has_room_to_hide(const bk_projection *projection);
 /// A line is going to leave its span, and then nobody knows the rows of each of the others.
 void bk_projection_unmeasure(bk_projection *projection, bk_line line);

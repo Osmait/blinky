@@ -20,6 +20,7 @@
 
 #include <stdalign.h>
 #include <stdbool.h>
+#include <stddef.h>
 #include <stdint.h>
 #include <string.h>
 
@@ -171,6 +172,36 @@ static void test_the_last_line_that_is_seen_goes_away(void) {
     view_close();
 }
 
+// The ranges without room are not tried again if nothing changed (#109).
+static void test_what_has_no_room_waits_for_it(void) {
+    static char text[512];
+    for (uint32_t at = 0; at < 40; at += 1) memcpy(&text[(size_t)at * 5U], "a\n b\n", 5);
+    view_open(text, HEADS_PLAIN, 40);
+    folds_world_settle(&world);
+    for (uint32_t line = 0; line < 80; line += 2) TEST_CHECK(fold_at(line));
+    TEST_CHECK(bk_folding_apply(&folding));
+    const uint32_t left_out = folding.left_out;
+    TEST_CHECK(left_out > 0 && left_out < 40);
+    const uint64_t hides = projection.hides;
+    for (uint32_t turn = 0; turn < 5; turn += 1) {
+        app_edit(world.document, 0, 0, "x");
+        folds_world_settle(&world);
+        bk_folds_touch(&world.folds);
+        TEST_CHECK(!bk_folding_apply(&folding));
+        TEST_CHECK(projection.hides == hides);
+        TEST_CHECK(folding.left_out == left_out);
+    }
+    // With other ranges there is room again.
+    const bk_fold_lines all = {.of = NULL, .count = 0};
+    (void)bk_folds_set_down(&world.folds, false, BK_FOLD_LEVELS_ALL, &all);
+    TEST_CHECK(fold_at(78));
+    TEST_CHECK(bk_folding_apply(&folding));
+    TEST_CHECK(folding.left_out == 0);
+    TEST_CHECK(!bk_projection_is_seen(&projection, (bk_line){79}));
+    TEST_CHECK(bk_projection_is_seen(&projection, (bk_line){1}));
+    view_close();
+}
+
 static void test_the_ranges_may_cross_after_an_edit(void) {
     view_open("a\n b\nc\n d\ne", HEADS_PLAIN, 64);
     folds_world_settle(&world);
@@ -303,6 +334,7 @@ int main(void) {
         TEST_CASE(test_the_edits_move_what_is_hidden),
         TEST_CASE(test_a_text_always_has_a_line_that_is_seen),
         TEST_CASE(test_the_last_line_that_is_seen_goes_away),
+        TEST_CASE(test_what_has_no_room_waits_for_it),
         TEST_CASE(test_the_ranges_may_cross_after_an_edit),
         TEST_CASE(test_any_edits_and_folds_hide_what_monaco_hides),
     };

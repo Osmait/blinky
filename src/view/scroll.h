@@ -80,8 +80,8 @@ typedef struct bk_scroll_columns {
 bk_scroll bk_scroll_create(bk_arena *arena);
 
 /// From now on it says what is seen of a projection that has a document, until
-/// `bk_scroll_detach`. `BK_LIMIT_REACHED` if too many objects follow the document.
-bk_result bk_scroll_attach(
+/// `bk_scroll_detach`. The projection tells it the changes.
+void bk_scroll_attach(
     bk_scroll *scroll, bk_projection *projection, const bk_scroll_options *options);
 void bk_scroll_detach(bk_scroll *scroll);
 

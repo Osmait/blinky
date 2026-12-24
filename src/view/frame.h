@@ -131,6 +131,7 @@ typedef struct bk_frame_memory {
 
 typedef struct bk_frames {
     bk_document *document;
+    bk_projection *over; // The one that tells them the changes, or NULL if it is the document.
     bk_frame frames[2];
     bk_frame_memory *memory[2];
     bk_frame_limits limits;
@@ -157,6 +158,9 @@ bk_frames bk_frames_create(bk_arena *arena, const bk_frame_limits *limits);
 /// From now on it follows a document. Its address cannot change meanwhile.
 bk_result bk_frames_attach(
     bk_frames *frames, bk_document *document, const bk_frame_options *options);
+/// The same for the frames of a view, which hear the changes from its projection.
+void bk_frames_attach_over(
+    bk_frames *frames, bk_projection *projection, const bk_frame_options *options);
 void bk_frames_detach(bk_frames *frames);
 
 void bk_frames_options_set(bk_frames *frames, const bk_frame_options *options);

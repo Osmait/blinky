@@ -423,10 +423,16 @@ bk_marks bk_marks_create(bk_arena *arena, uint32_t count_max) {
     };
 }
 
-bk_result bk_marks_attach(bk_marks *marks, bk_document *document) {
+bk_follower bk_marks_follower(bk_marks *marks) {
     BK_ASSERT(marks != NULL);
     BK_ASSERT(marks->count == 0);
-    const bk_follower follower = {.context = marks, .leave = marks_leave, .follow = marks_follow};
+    return (bk_follower){.context = marks, .leave = marks_leave, .follow = marks_follow};
+}
+
+bk_result bk_marks_attach(bk_marks *marks, bk_document *document) {
+    BK_ASSERT(document != NULL);
+    BK_ASSERT(marks->touched == NONE);
+    const bk_follower follower = bk_marks_follower(marks);
     return bk_followers_add(document, &follower);
 }
 

@@ -52,7 +52,7 @@ static void view_open(const char *text, uint32_t row_letters, bool is_measured) 
     scroll = bk_scroll_create(&arena);
     const bk_scroll_options options = {
         .width = 200, .height = 30, .is_cut_at_width = row_letters > 0};
-    TEST_CHECK(bk_scroll_attach(&scroll, &projection, &options) == BK_OK);
+    bk_scroll_attach(&scroll, &projection, &options);
 }
 
 static void view_close(void) {

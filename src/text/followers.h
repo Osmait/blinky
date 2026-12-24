@@ -11,7 +11,8 @@
 
 typedef struct bk_document bk_document;
 
-/// Four editors with two views each, and what every one of them has.
+/// Sixteen views, which are one each, and as many more for what the app has. `BLK_FOLLOWERS_MAX`
+/// tells it to the app.
 #define BK_FOLLOWERS_MAX 32U
 
 typedef struct bk_follower {

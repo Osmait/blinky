@@ -400,6 +400,50 @@ static void the_row_of_a_place_is_not_an_old_one(void) {
     }
 }
 
+#define VIEWS 16U
+
+// Each view is one of the objects that follow a document (#63).
+static void sixteen_views_over_one_document(void) {
+    static view_world worlds[VIEWS];
+    view_world_open(&worlds[0], "one\ntwo\nthree", NULL);
+    for (uint32_t at = 1; at < VIEWS; at += 1) {
+        worlds[at] = (view_world){.document = worlds[0].document};
+        const blk_editor_options editor = {.size = sizeof(editor),
+            .cursors_max = WORLD_CURSORS_MAX,
+            .allocator = app_allocator(&worlds[at].memory),
+            .document = worlds[at].document,
+            .settings = {.size = sizeof(blk_editor_settings)}};
+        TEST_CHECK(blk_editor_create(&editor, &worlds[at].editor) == BLK_OK);
+        const blk_view_options options = view_world_options(&worlds[at]);
+        TEST_CHECK(blk_view_create(&options, &worlds[at].view) == BLK_OK);
+    }
+    // And as many objects of others.
+    static blk_decorations *decorations[VIEWS];
+    const blk_allocator allocator = app_allocator(&worlds[0].memory);
+    for (uint32_t at = 0; at < VIEWS; at += 1) {
+        TEST_CHECK(
+            blk_decorations_create(&allocator, worlds[0].document, 1, &decorations[at]) == BLK_OK);
+    }
+    blk_decorations *more = NULL;
+    TEST_CHECK(
+        blk_decorations_create(&allocator, worlds[0].document, 1, &more) == BLK_LIMIT_REACHED);
+    for (uint32_t at = 0; at < VIEWS; at += 1) {
+        const blk_frame before = view_world_frame(&worlds[at]);
+        view_world_row_is(&before, 0, at == 0 ? "one" : "x");
+        view_world_cursor(&worlds[at], 0);
+        TEST_CHECK(view_world_run(&worlds[at], BLK_DO_TYPE, "x\n") == BLK_OK);
+        const blk_frame frame = view_world_frame(&worlds[at]);
+        view_world_row_is(&frame, 0, "x");
+    }
+    for (uint32_t at = 0; at < VIEWS; at += 1) blk_decorations_destroy(decorations[at]);
+    for (uint32_t at = 1; at < VIEWS; at += 1) {
+        blk_view_destroy(worlds[at].view);
+        blk_editor_destroy(worlds[at].editor);
+        TEST_CHECK(worlds[at].memory.alive == 0);
+    }
+    view_world_close(&worlds[0]);
+}
+
 // A ghost text comes and goes with each key. What is before it stays where it is (#32).
 static void a_hint_does_not_move_the_screen(void) {
     static char text[LONG_TEXT_MAX];
@@ -591,6 +635,7 @@ int main(void) {
         TEST_CASE(nothing_is_missing_without_the_option),
         TEST_CASE(the_row_of_a_place_is_not_an_old_one),
         TEST_CASE(a_hint_does_not_move_the_screen),
+        TEST_CASE(sixteen_views_over_one_document),
         TEST_CASE(many_long_lines_are_near),
         TEST_CASE(what_nobody_saw_is_measured),
         TEST_CASE(a_text_as_high_as_it_can_be),

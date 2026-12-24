@@ -49,7 +49,7 @@ static void view_open(uint32_t rows) {
     bk_vertical_row_height_set(&projection, ROW);
     scroll = bk_scroll_create(&arena);
     const bk_scroll_options options = {.width = 1000, .height = rows * ROW};
-    TEST_CHECK(bk_scroll_attach(&scroll, &projection, &options) == BK_OK);
+    bk_scroll_attach(&scroll, &projection, &options);
 }
 
 static void view_close(void) {

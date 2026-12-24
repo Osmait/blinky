@@ -12,6 +12,7 @@
 #include "base/arena.h"
 #include "base/result.h"
 #include "text/change.h"
+#include "text/followers.h"
 
 #include <stdbool.h>
 #include <stdint.h>
@@ -90,6 +91,9 @@ bk_marks bk_marks_create(bk_arena *arena, uint32_t count_max);
 /// `bk_marks_detach`. `BK_LIMIT_REACHED` if too many objects follow it.
 bk_result bk_marks_attach(bk_marks *marks, bk_document *document);
 void bk_marks_detach(bk_marks *marks, bk_document *document);
+/// The same for marks that are a part of something that follows the document, which tells them each
+/// change. They have none yet.
+bk_follower bk_marks_follower(bk_marks *marks);
 
 /// `BK_LIMIT_REACHED` if there are already `count_max`.
 bk_result bk_marks_add(bk_marks *marks, const bk_mark_options *options, bk_mark *added);
