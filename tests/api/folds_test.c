@@ -224,6 +224,30 @@ static void edits_and_steps(void) {
     world_close(&self);
 }
 
+// `f` goes into the fold of `a`, which opens if somebody is in that line.
+static void a_fold_that_reaches_a_cursor_opens(void) {
+    static const uint64_t places[] = {0, 17};
+    for (uint32_t index = 0; index < 2; index += 1) {
+        static folds_world self;
+        world_open(&self, text, 0);
+        (void)steps_run(self.folds);
+        TEST_CHECK(run(&self, BLK_FOLDS_DO_FOLD_ALL, 0) == BLK_OK);
+        const blk_selection cursors[] = {
+            {.anchor = 0, .cursor = 0}, {.anchor = places[index], .cursor = places[index]}};
+        TEST_CHECK(blk_editor_select(self.world.editor, cursors, 1U + index, NULL) == BLK_OK);
+        const blk_edit edit = {
+            .start = 16, .end = 16, .text = (const uint8_t *)" ", .text_bytes = 1};
+        const blk_command command = {.size = sizeof(command), .edits = &edit, .count = 1};
+        TEST_CHECK(blk_document_edit(self.world.document, &command, NULL) == BLK_OK);
+        (void)steps_run(self.folds);
+        blk_fold fold;
+        TEST_CHECK(blk_folds_get(self.folds, 0, &fold) == BLK_OK);
+        TEST_CHECK(fold.start_line == 0 && fold.end_line == 5);
+        TEST_CHECK(fold.is_collapsed == 1U - index);
+        world_close(&self);
+    }
+}
+
 static void ranges_of_the_app(void) {
     static folds_world self;
     world_open(&self, text, BLK_FOLDS_HAS_RANGES);
@@ -444,6 +468,7 @@ int main(void) {
         TEST_CASE(what_edits_put_out_of_order),
         TEST_CASE(a_view_that_comes_and_goes),
         TEST_CASE(edits_and_steps),
+        TEST_CASE(a_fold_that_reaches_a_cursor_opens),
         TEST_CASE(ranges_of_the_app),
         TEST_CASE(where_the_cursor_goes),
         TEST_CASE(clicks),

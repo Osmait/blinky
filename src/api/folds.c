@@ -285,7 +285,8 @@ blk_result blk_folds_step(blk_folds *folds, uint32_t *state) {
     BK_ASSERT(state != NULL);
     *state = BLK_FOLDS_MORE;
     if (self->editor->is_in_sequence) return BLK_BUSY;
-    const uint32_t count = folds_selections(self);
+    // An app calls this in each frame, and there may be thousands of cursors.
+    const uint32_t count = bk_folds_joins_next(&self->folds) ? folds_selections(self) : 0;
     const bk_fold_lines lines = {.of = self->lines, .count = count};
     const bk_folds_state now = bk_folds_step(&self->folds, &lines);
     *state = (uint32_t)now;

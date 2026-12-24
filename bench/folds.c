@@ -3,6 +3,8 @@
 //
 // Usage: folds_bench LANGUAGE MIB FILE PERCENT
 //
+// The steps are also measured with 1, 100 and 10,000 cursors in an editor.
+//
 // The file, of less than 1 MiB, is repeated up to that size, and PERCENT of the samples are taken.
 // One process is one run. Five are needed, pinned to one core, while the computer does nothing
 // else.
@@ -44,6 +46,8 @@
 #define KEPT_MAX 1000U
 #define SCREEN_LINES 100U
 #define GRAMMARS_MAX 128U
+#define CURSORS_MAX 10000U
+#define NAME_BYTES 64U
 // Of two bytes. A page has at most twice its lines, and the tree and the ranges are small.
 #define ROOM_BYTES ((size_t)256U * MIB)
 
@@ -281,6 +285,90 @@ static void bench_keys(bench *self) {
     bench_key(self, "Enter inside of a line", "\n", WHERE_INSIDE);
 }
 
+typedef struct folds_app {
+    blk_document *document;
+    blk_editor *editor;
+    blk_document_indents *indents;
+    blk_folds *folds;
+} folds_app;
+
+// As an app has them, with a cursor in each of the first lines.
+static void app_open(bench *self, folds_app *app, uint32_t cursors) {
+    static blk_selection places[CURSORS_MAX];
+    const blk_allocator allocator = app_allocator(&self->memory);
+    const blk_document_options text = {.size = sizeof(text),
+        .allocator = allocator,
+        .text = (const uint8_t *)self->text,
+        .text_bytes = self->text_bytes,
+        .text_bytes_max = self->text_bytes + MIB};
+    TEST_CHECK(blk_document_create(&text, &app->document) == BLK_OK);
+    const blk_editor_options with = {.size = sizeof(with),
+        .allocator = allocator,
+        .document = app->document,
+        .settings = {.size = sizeof(blk_editor_settings)}};
+    TEST_CHECK(blk_editor_create(&with, &app->editor) == BLK_OK);
+    const blk_document_indents_options starts = {.size = sizeof(starts),
+        .language = BLK_LANGUAGE_UNKNOWN,
+        .allocator = allocator,
+        .document = app->document};
+    TEST_CHECK(blk_document_indents_create(&starts, &app->indents) == BLK_OK);
+    TEST_CHECK(blk_editor_indents_set(app->editor, app->indents) == BLK_OK);
+    const blk_folds_options options = {
+        .size = sizeof(options), .allocator = allocator, .editor = app->editor};
+    TEST_CHECK(blk_folds_create(&options, &app->folds) == BLK_OK);
+    TEST_CHECK(cursors <= CURSORS_MAX);
+    for (uint32_t index = 0; index < cursors; index += 1) {
+        uint64_t start = 0;
+        uint64_t end = 0;
+        const blk_text *now = blk_document_text(app->document);
+        TEST_CHECK(blk_text_line(now, index, &start, &end) == BLK_OK);
+        places[index] = (blk_selection){.anchor = start, .cursor = start};
+    }
+    TEST_CHECK(blk_editor_select(app->editor, places, cursors, NULL) == BLK_OK);
+}
+
+static void app_close(folds_app *app) {
+    blk_folds_destroy(app->folds);
+    TEST_CHECK(blk_editor_indents_set(app->editor, NULL) == BLK_OK);
+    blk_document_indents_destroy(app->indents);
+    blk_editor_destroy(app->editor);
+    TEST_CHECK(blk_document_destroy(app->document) == BLK_OK);
+}
+
+// The steps after a blank before the first line, and one with nothing to do, which an app may ask
+// for in each frame.
+static void bench_cursors(bench *self, uint32_t cursors) {
+    folds_app app = {.document = NULL};
+    app_open(self, &app, cursors);
+    uint32_t state = BLK_FOLDS_MORE;
+    while (state == BLK_FOLDS_MORE) TEST_CHECK(blk_folds_step(app.folds, &state) == BLK_OK);
+    const blk_edit blank = {.text = (const uint8_t *)" ", .text_bytes = 1};
+    const blk_command command = {.size = sizeof(command), .edits = &blank, .count = 1};
+    TEST_CHECK(blk_document_edit(app.document, &command, NULL) == BLK_OK);
+    uint64_t whole = 0;
+    state = BLK_FOLDS_MORE;
+    while (state == BLK_FOLDS_MORE) {
+        const uint64_t start = report_now();
+        TEST_CHECK(blk_folds_step(app.folds, &state) == BLK_OK);
+        const uint64_t time = report_now() - start;
+        report_add(time);
+        whole += time;
+    }
+    char name[NAME_BYTES];
+    (void)snprintf(name, sizeof(name), "a step after an edit, with %u cursors", cursors);
+    report_times(&self->about, name);
+    (void)snprintf(name, sizeof(name), "ms of all the steps, with %u cursors", cursors);
+    report_value(&self->about, name, (double)whole / 1e6);
+    for (uint32_t index = 0; index < samples_of(self, SAMPLES_SOME); index += 1) {
+        const uint64_t start = report_now();
+        TEST_CHECK(blk_folds_step(app.folds, &state) == BLK_OK);
+        report_add(report_now() - start);
+    }
+    (void)snprintf(name, sizeof(name), "a step with nothing to do, with %u cursors", cursors);
+    report_times(&self->about, name);
+    app_close(&app);
+}
+
 int main(int argc, char **argv) {
     TEST_CHECK(argc == 5);
     const uint32_t size_mib = (uint32_t)strtoul(argv[2], NULL, 10);
@@ -293,6 +381,9 @@ int main(int argc, char **argv) {
     TEST_CHECK(self.percent > 0);
     TEST_CHECK(self.percent <= 100);
     text_read(&self, argv[3], size_mib);
+    for (uint32_t cursors = 1; cursors <= CURSORS_MAX; cursors *= 100U) {
+        bench_cursors(&self, cursors);
+    }
     self.document = app_document(&self.memory, self.text, (uint32_t)self.text_bytes + MIB);
     TEST_CHECK(munmap(self.text, ROOM_BYTES) == 0);
     report_value(&self.about, "lines", document_lines(&self));

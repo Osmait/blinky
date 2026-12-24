@@ -1001,32 +1001,43 @@ static void model_give(folds_model *self, folds_source *from) {
     slow_limit(&found, self->options.limit);
 }
 
+// Only the step that takes the new ranges gets what is selected, as an app has it.
+static bk_folds_state model_ask(folds_model *self, const bk_fold_lines *lines) {
+    static const bk_fold_lines none = {.of = NULL, .count = 0};
+    const uint64_t version = self->folds.version;
+    const bool joins = bk_folds_joins_next(&self->folds);
+    const bk_folds_state state = bk_folds_step(&self->folds, joins ? lines : &none);
+    TEST_CHECK(joins ? state == BK_FOLDS_DONE : self->folds.version == version);
+    TEST_CHECK(!joins || !bk_folds_joins_next(&self->folds));
+    return state;
+}
+
 // Until the ranges are the ones of the text as it is now.
 static void model_settle(folds_model *self, folds_source *from, const bk_fold_lines *lines) {
     if (!self->options.is_enabled) {
-        TEST_CHECK(bk_folds_step(&self->folds, lines) == BK_FOLDS_DONE);
+        TEST_CHECK(model_ask(self, lines) == BK_FOLDS_DONE);
         return;
     }
     if (!self->is_stale) {
         // Nothing happens until something changes.
-        TEST_CHECK(bk_folds_step(&self->folds, lines) == BK_FOLDS_DONE);
+        TEST_CHECK(model_ask(self, lines) == BK_FOLDS_DONE);
         if (pick(from, 2) == 0) return;
     }
     if (!self->is_stale && !self->options.uses_given) {
         // Nobody looks at the ranges of the app, so it does not matter that there are others.
         bk_folds_forget_given(&self->folds);
-        TEST_CHECK(bk_folds_step(&self->folds, lines) == BK_FOLDS_DONE);
+        TEST_CHECK(model_ask(self, lines) == BK_FOLDS_DONE);
         return;
     }
     if (self->is_stale && self->has_given && self->options.uses_given && pick(from, 2) == 0) {
         // The ranges that the app gave are still good.
-        TEST_CHECK(bk_folds_step(&self->folds, lines) == BK_FOLDS_DONE);
+        TEST_CHECK(model_ask(self, lines) == BK_FOLDS_DONE);
         slow_update(self, lines);
         return;
     }
     bk_folds_forget_given(&self->folds);
     self->has_given = false;
-    bk_folds_state state = bk_folds_step(&self->folds, lines);
+    bk_folds_state state = model_ask(self, lines);
     TEST_CHECK((state == BK_FOLDS_NEED_RANGES) == self->options.uses_given);
     if (state == BK_FOLDS_NEED_RANGES) {
         model_give(self, from);
@@ -1036,7 +1047,7 @@ static void model_settle(folds_model *self, folds_source *from, const bk_fold_li
     }
     for (uint32_t step = 0; state != BK_FOLDS_DONE; step += 1) {
         TEST_CHECK(step < 1000);
-        state = bk_folds_step(&self->folds, lines);
+        state = model_ask(self, lines);
     }
     slow_update(self, lines);
     TEST_CHECK(self->folds.left_out == self->left_out);

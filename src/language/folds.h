@@ -83,6 +83,9 @@ typedef enum bk_folds_state {
     BK_FOLDS_NEED_RANGES, // `bk_folds_give` for the text as it is now.
 } bk_folds_state;
 
+/// Whether the next step takes the new ranges. It is the only one that looks at `selected`.
+bool bk_folds_joins_next(const bk_folds *folds);
+
 /// Does a part of the work. When it ends, the new ranges take the place of the old ones: the ones
 /// that something of `selected` is inside of open, unless they are as they were.
 bk_folds_state bk_folds_step(bk_folds *folds, const bk_fold_lines *selected);

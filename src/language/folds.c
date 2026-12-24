@@ -295,15 +295,13 @@ static void folds_merge(bk_folds *folds, const bk_fold_lines *selected) {
 
 // The steps --------------------------------------------------------------------------------------
 
-static bk_folds_state folds_step_indents(bk_folds *folds, const bk_fold_lines *selected) {
+static bk_folds_state folds_step_indents(bk_folds *folds) {
     bk_indents *indents = folds->indents;
     BK_ASSERT(folds->options.is_enabled);
     BK_ASSERT(indents->document == folds->document);
     if (bk_indents_step(indents)) return BK_FOLDS_MORE;
-    if (folds->origin == BK_FOLDS_INDENTS && folds->origin_version == indents->version) {
-        folds_merge(folds, selected);
-        return BK_FOLDS_DONE;
-    }
+    // Or else this step was the one that joins them.
+    BK_ASSERT(folds->origin != BK_FOLDS_INDENTS || folds->origin_version != indents->version);
     if (!folds->is_scanning || folds->scan.version != indents->version) {
         bk_fold_scan_start(&folds->scan, indents, folds->options.limit);
         folds->is_scanning = true;
@@ -330,23 +328,37 @@ bool bk_folds_is_ready(const bk_folds *folds) {
            folds->origin_version == folds->indents->version;
 }
 
+bool bk_folds_joins_next(const bk_folds *folds) {
+    BK_ASSERT(folds->document != NULL);
+    BK_ASSERT(folds->indents != NULL);
+    if (!folds->options.is_enabled || !folds->is_stale) return false;
+    const uint64_t version = folds->document->version;
+    if (folds->options.uses_given && folds->none_version != version) {
+        return folds->origin == BK_FOLDS_GIVEN && folds->origin_version == version;
+    }
+    return folds->origin == BK_FOLDS_INDENTS && bk_indents_is_done(folds->indents) &&
+           folds->origin_version == folds->indents->version;
+}
+
 bk_folds_state bk_folds_step(bk_folds *folds, const bk_fold_lines *selected) {
     BK_ASSERT(folds->document != NULL);
     if (!folds->options.is_enabled) return BK_FOLDS_DONE;
     const uint64_t version = folds->document->version;
     BK_ASSERT(selected->count == 0 || selected->of != NULL);
+    if (bk_folds_joins_next(folds)) {
+        folds_merge(folds, selected);
+        return BK_FOLDS_DONE;
+    }
     if (folds->options.uses_given && folds->none_version != version) {
         const bool has_given = folds->origin == BK_FOLDS_GIVEN && folds->origin_version == version;
-        if (!has_given) return BK_FOLDS_NEED_RANGES;
-        if (folds->is_stale) folds_merge(folds, selected);
-        return BK_FOLDS_DONE;
+        return has_given ? BK_FOLDS_DONE : BK_FOLDS_NEED_RANGES;
     }
     // Other rules for the lines, or room for more of them, change the ranges without an edit.
     const bool is_same = folds->origin == BK_FOLDS_INDENTS && bk_indents_is_done(folds->indents) &&
                          folds->origin_version == folds->indents->version;
     if (!is_same) folds->is_stale = true;
     if (!folds->is_stale) return BK_FOLDS_DONE;
-    return folds_step_indents(folds, selected);
+    return folds_step_indents(folds);
 }
 
 bk_result bk_folds_give(bk_folds *folds, uint64_t version, bk_fold_given *ranges, uint32_t count) {

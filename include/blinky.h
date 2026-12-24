@@ -2072,8 +2072,9 @@ blk_result blk_folds_settings_set(blk_folds *folds, uint32_t flags, uint32_t lim
 #define BLK_FOLDS_MORE 1U         // There are more steps.
 #define BLK_FOLDS_NEEDS_RANGES 2U // `blk_folds_give`, for the text as it is now.
 
-// A part of the work after an edit, less than a millisecond. Until the last one, the folds move
-// with the text. BLK_BUSY while a command of the editor is open.
+// A part of the work after an edit, less than a millisecond, but for the last one with thousands of
+// cursors, which looks at each one of them. Until then, the folds move with the text. BLK_BUSY
+// while a command of the editor is open.
 blk_result blk_folds_step(blk_folds *folds, uint32_t *state);
 
 #define BLK_FOLD_PLAIN 0U // Nobody knows what it is.
