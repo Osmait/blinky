@@ -637,6 +637,16 @@ static void line_edit(bk_long_line *own, const bk_long_change *change) {
     part_unlink(own, low + 1U);
 }
 
+bool bk_long_lines_has_in(const bk_long_lines *lines, uint32_t first, uint32_t last) {
+    BK_ASSERT(lines != NULL);
+    BK_ASSERT(first <= last);
+    for (uint32_t index = 0; index < BK_LONG_LINES; index += 1) {
+        const bk_long_line *own = &lines->lines[index];
+        if (own->used > 0 && own->line >= first && own->line <= last) return true;
+    }
+    return false;
+}
+
 void bk_long_lines_change(bk_long_lines *lines, const bk_long_change *change) {
     BK_ASSERT(change->start <= change->end_old);
     BK_ASSERT(change->start <= change->end_new);

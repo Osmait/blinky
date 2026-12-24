@@ -4,14 +4,19 @@
 #include "base/result.h"
 #include "base/tree_nodes.h"
 #include "base/units.h"
+#include "blinky.h"
 #include "edit/rows.h"
 #include "test.h"
 #include "text/app.h"
 #include "text/blocks.h"
+#include "text/change.h"
 #include "text/document.h"
+#include "text/edit.h"
+#include "text/line_edits.h"
 #include "text/marks.h"
 #include "text/positions.h"
 #include "text/reader.h"
+#include "text/room.h"
 #include "view/heights.h"
 #include "view/hints.h"
 #include "view/line_opening.h"
@@ -37,6 +42,9 @@
 
 #define MODEL_TEXT_MAX 3000U
 #define MODEL_LINES_MAX 256U
+#define MODEL_TEXTS 8U      // How many times the text of a session with commands is repeated.
+#define MODEL_EDITS_MAX 8U  // The document of `app.c` tells so many changes one by one.
+#define MODEL_EDIT_BYTES 4U // Of each one, at most.
 #define MODEL_ROWS_MAX 8192U
 #define MODEL_HINTS_MAX 12U
 #define MODEL_MEMORY_BYTES (1U << 20U)
@@ -79,6 +87,8 @@ typedef struct model {
     uint32_t fonts;
     uint32_t bytes;
     uint32_t lines;
+    bool has_commands; // Also over many lines, and undoes them.
+    bool has_heights;  // Without them, a command does more things at once.
     uint8_t hidden_by[MODEL_LINES_MAX];
     uint32_t first_row[MODEL_LINES_MAX + 1U];
     bk_mark hints[MODEL_HINTS_MAX];
@@ -566,6 +576,30 @@ static void model_check(model *self, source *from) {
     long_lines_check(self);
 }
 
+// The lines of a change are as the one that they come from. The document tells so few changes one
+// by one, in the order that they were done.
+static void text_follow(model *self) {
+    const bk_document *document = self->document;
+    TEST_CHECK(document->changes_count <= MODEL_EDITS_MAX);
+    for (uint32_t index = 0; index < document->changes_count; index += 1) {
+        const bk_change *change = &document->changes[index];
+        const uint32_t first = change->start.of[BK_SUM_BREAKS];
+        const uint32_t last = change->end_old.of[BK_SUM_BREAKS];
+        const uint32_t last_new = change->end_new.of[BK_SUM_BREAKS];
+        const uint32_t kept = self->lines - last - 1U;
+        TEST_CHECK(last_new + 1U + kept <= MODEL_LINES_MAX);
+        memmove(&self->hidden_by[last_new + 1U], &self->hidden_by[last + 1U], kept);
+        for (uint32_t line = first + 1U; line <= last_new; line += 1) {
+            self->hidden_by[line] = self->hidden_by[first];
+        }
+        self->lines = last_new + 1U + kept;
+        if (seen_count(self) == 0) memset(self->hidden_by, 0, sizeof(self->hidden_by));
+    }
+    const bk_reader after = bk_document_reader(document);
+    TEST_CHECK(self->lines == bk_line_count(&after));
+    self->bytes = bk_reader_end(&after).of[BK_SUM_BYTES];
+}
+
 static void text_change(model *self, source *from) {
     static const char *const words[] = {"", "a", "word and ", "\n", "one\ntwo\n\n", "\t  if (x) ",
         "\xE4\xBD\xA0\xE5\xA5\xBD", "\r\n", "long_name_that_is_cut_somewhere_in_the_middle",
@@ -588,20 +622,31 @@ static void text_change(model *self, source *from) {
     const bk_reader before = bk_document_reader(self->document);
     while (!bk_reader_is_place(&before, start + bytes)) bytes -= 1;
     const uint32_t end = start + bytes;
-    const uint32_t first = bk_reader_place(&before, (bk_byte){start}).of[BK_SUM_BREAKS];
-    const uint32_t last = bk_reader_place(&before, (bk_byte){end}).of[BK_SUM_BREAKS];
+    const uint64_t version = self->document->version;
     app_edit(self->document, start, end, word);
-    const bk_reader after = bk_document_reader(self->document);
-    const uint32_t lines = bk_line_count(&after);
-    const uint32_t kept = self->lines - last - 1U;
-    memmove(&self->hidden_by[lines - kept], &self->hidden_by[last + 1U], kept);
-    // The new lines are as the one that they come from.
-    for (uint32_t line = first + 1U; line < lines - kept; line += 1) {
-        self->hidden_by[line] = self->hidden_by[first];
-    }
-    self->lines = lines;
-    self->bytes = bk_reader_end(&after).of[BK_SUM_BYTES];
-    if (seen_count(self) == 0) memset(self->hidden_by, 0, sizeof(self->hidden_by));
+    if (self->document->version != version) text_follow(self);
+}
+
+// A command over many lines, as an indent.
+static void lines_change(model *self, source *from) {
+    if (self->lines + MODEL_EDITS_MAX > MODEL_LINES_MAX) return;
+    if (self->bytes + (MODEL_EDITS_MAX * MODEL_EDIT_BYTES) > MODEL_TEXT_MAX) return;
+    blk_edit edits[MODEL_EDITS_MAX];
+    test_random random = {.state = 1U + source_take(from, 65536)};
+    const uint32_t count = line_edits(self->document, &random, edits, MODEL_EDITS_MAX);
+    const bk_edit_batch batch = {.edits = edits, .count = count, .forgets = true};
+    const uint64_t version = self->document->version;
+    bk_answer answer;
+    TEST_CHECK(bk_document_edit(self->document, &batch, &answer) == BK_OK);
+    if (self->document->version != version) text_follow(self);
+}
+
+static void text_undo(model *self, source *from) {
+    bk_answer answer;
+    const bk_result result = source_take(from, 3) == 0 ? bk_document_redo(self->document, &answer)
+                                                       : bk_document_undo(self->document, &answer);
+    TEST_CHECK(result == BK_OK || result == BK_NOTHING_TO_DO);
+    if (result == BK_OK) text_follow(self);
 }
 
 static void lines_hide(model *self, source *from, bool is_hidden) {
@@ -732,7 +777,14 @@ static void rules_change(model *self, source *from) {
 static void action_run(model *self, source *from) {
     const uint32_t action = source_take(from, 15);
     const char *name = "action: other text";
-    if (action < 5) {
+    const bool is_free = self->has_commands && !self->has_heights && action >= 9 && action < 14;
+    if (is_free || (self->has_commands && (action == 2 || action == 3))) {
+        name = "action: a command over many lines";
+        lines_change(self, from);
+    } else if (self->has_commands && action == 4) {
+        name = "action: undo or redo";
+        text_undo(self, from);
+    } else if (action < 5) {
         text_change(self, from);
     } else if (action == 5) {
         name = "action: lines hidden";
@@ -765,7 +817,19 @@ void projection_model_run(const uint8_t *actions, uint32_t action_bytes, model_c
     source from = {.bytes = actions, .count = action_bytes};
     TEST_CHECK(bk_wrapping_letters_set(&self.rules.letters, (const uint8_t *)"([{", 3,
                    (const uint8_t *)" \t})];,", 7) == BK_OK);
-    self.document = app_document(&self.memory, "", 65536);
+    self.has_commands = action_bytes > 0 && actions[0] != 0;
+    self.has_heights = action_bytes > 0 && actions[0] % 4U == 0;
+    static const char text_many[] = "a\n  b b b b b b b b b b b\n\n\t\tc c c\nd d\n"
+                                    "e e e e e e e e e e e e e e e e e e\n\n\n  f\ng\n h h\ni\n";
+    static char text[(MODEL_TEXTS * sizeof(text_many)) + 1U];
+    text[0] = 0;
+    for (uint32_t at = 0; self.has_commands && at < MODEL_TEXTS; at += 1) {
+        test_text_add(text, sizeof(text), text_many);
+    }
+    self.document = app_document(&self.memory, text, 65536);
+    const bk_reader opened = bk_document_reader(self.document);
+    self.lines = bk_line_count(&opened);
+    self.bytes = bk_reader_end(&opened).of[BK_SUM_BYTES];
     bk_arena arena = bk_arena_open(memory_of_projection, sizeof(memory_of_projection));
     // Without long lines, with all of their rows right at once, and going on in steps.
     const uint32_t kind = source_take(&from, 6);

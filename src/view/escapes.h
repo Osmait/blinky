@@ -31,6 +31,9 @@ typedef struct bk_escapes {
 bool bk_escapes_has(
     bk_escapes *escapes, const bk_reader *reader, uint32_t line, bk_line_bytes bytes);
 
+/// Whether something is kept of a line.
+bool bk_escapes_has_line(const bk_escapes *escapes, uint32_t line);
+
 /// An edit inside of one line, in bytes from its start.
 typedef struct bk_escapes_edit {
     uint32_t line;

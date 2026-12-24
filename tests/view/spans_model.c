@@ -266,6 +266,26 @@ static void model_change(model *self, source *from) {
     bk_spans_lines_change(&self->spans, line, removed, added);
 }
 
+// The rows of all of them stay, and only the ones of the range are a guess, or of a span whose
+// lines do not have a number of their own.
+static void model_guess(model *self, source *from) {
+    const uint32_t line = source_take(from, self->count);
+    const uint32_t wanted = 1U + source_take(from, source_take(from, 4) == 0 ? 400 : 8);
+    const uint32_t count = wanted < self->count - line ? wanted : self->count - line;
+    const uint32_t rows = bk_spans_rows(&self->spans);
+    const bk_span before = bk_spans_at_line(&self->spans, line);
+    model_forget(self, line, count);
+    for (uint32_t index = line; index < line + count; index += 1) lines[index].is_known = false;
+    bk_spans_lines_guess(&self->spans, line, count);
+    TEST_CHECK(bk_spans_rows(&self->spans) == rows);
+    // The ones before do not move either.
+    if (before.line == line) TEST_CHECK(bk_spans_at_line(&self->spans, line).row <= before.row);
+    for (uint32_t index = line; index < line + count; index += 1) {
+        const bk_span span = bk_spans_at_line(&self->spans, index);
+        TEST_CHECK(span.kind == BK_SPAN_HIDDEN || span.kind == BK_SPAN_GUESS);
+    }
+}
+
 static void model_step(model *self, source *from) {
     const uint32_t action = source_take(from, 32);
     if (action < 14) {
@@ -274,8 +294,10 @@ static void model_step(model *self, source *from) {
         model_hide(self, from);
     } else if (action < 21) {
         model_extra(self, from);
-    } else if (action < 28) {
+    } else if (action < 27) {
         model_change(self, from);
+    } else if (action < 28) {
+        model_guess(self, from);
     } else if (action < 30) {
         model_find(self, from);
     } else if (action == 30) {

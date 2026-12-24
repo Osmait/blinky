@@ -62,27 +62,46 @@ static void projection_close(void) {
     TEST_CHECK(bk_document_destroy(document) == BK_OK);
 }
 
-static void random_steps_are_as_with_every_line(void) {
-    // It is most of the time of this program, so CMake runs it in parts, each with some seeds.
-    uint32_t part = 0;
-    uint32_t parts = 1;
+// The random sessions are most of the time of this program, so CMake runs it in parts, each with
+// some seeds.
+static void part_read(uint32_t *part, uint32_t *parts) {
+    *part = 0;
+    *parts = 1;
     const char *asked = getenv("BLINKY_TEST_PART");
-    if (asked != NULL) {
-        TEST_CHECK(asked[0] >= '0' && asked[0] < asked[2]);
-        TEST_CHECK(asked[1] == '/' && asked[2] <= '9' && asked[3] == 0);
-        part = (uint32_t)(asked[0] - '0');
-        parts = (uint32_t)(asked[2] - '0');
+    if (asked == NULL) return;
+    TEST_CHECK(asked[0] >= '0' && asked[0] < asked[2]);
+    TEST_CHECK(asked[1] == '/' && asked[2] <= '9' && asked[3] == 0);
+    *part = (uint32_t)(asked[0] - '0');
+    *parts = (uint32_t)(asked[2] - '0');
+}
+
+static void session_run(uint32_t seed, bool has_commands, uint32_t count) {
+    TEST_CHECK(count <= ACTIONS);
+    test_random random = {.state = seed};
+    for (uint32_t at = 0; at < count; at += 1) {
+        actions[at] = (uint8_t)(test_random_next(&random) >> 8U);
     }
     // In each six of them there are all the kinds of long lines.
+    actions[0] = 0;
+    if (has_commands) actions[0] = seed % 12U < 6 ? 6 : 12; // Without heights, or with them.
+    actions[1] = (uint8_t)(seed % 6U);
+    projection_model_run(actions, count, NULL);
+}
+
+static void random_steps_are_as_with_every_line(void) {
+    uint32_t part = 0;
+    uint32_t parts = 0;
+    part_read(&part, &parts);
     for (uint32_t seed = 36U * part / parts; seed < 36U * (part + 1U) / parts; seed += 1) {
-        test_random random = {.state = seed};
-        for (uint32_t at = 0; at < ACTIONS; at += 1) {
-            actions[at] = (uint8_t)(test_random_next(&random) >> 8U);
-        }
-        actions[0] = 0;
-        actions[1] = (uint8_t)(seed % 6U);
-        projection_model_run(actions, ACTIONS, NULL);
+        session_run(seed, false, ACTIONS);
     }
+}
+
+static void random_commands_are_as_with_every_line(void) {
+    uint32_t part = 0;
+    uint32_t parts = 0;
+    part_read(&part, &parts);
+    for (uint32_t seed = part; seed < 48; seed += parts) session_run(seed, true, ACTIONS / 4U);
 }
 
 // Lines of so many bytes with their line break, and an empty one.
@@ -796,6 +815,7 @@ static void the_memory_may_have_anything(void) {
 int main(void) {
     static const test_case cases[] = {
         TEST_CASE(random_steps_are_as_with_every_line),
+        TEST_CASE(random_commands_are_as_with_every_line),
         TEST_CASE(a_change_before_what_was_found),
         TEST_CASE(a_very_long_line),
         TEST_CASE(many_long_lines),

@@ -164,6 +164,11 @@ its hints or the rules change, and when it gets another number.
 A line may have more than 256 rows. Then only the ones around what was asked are kept, and the next section says where
 the walk to others starts.
 
+**A command over many lines** makes one guess for all of them, when it ends. Until then the projection only keeps the
+first and the last line that changed inside, 8 bytes. The ones that are 4 lines apart or less go together, with the ones
+between them, and the rows of all of them stay as the guess, so nothing below moves. An edit that changes the numbers of
+the lines comes after what waits, and with zones or tall rows each edit goes alone, because those may move too.
+
 Lines are measured when somebody looks at them, or by steps of 8 KiB of text. Until then their rows are a guess, so a
 number of row may change without an edit. What the view keeps is a place of the text.
 

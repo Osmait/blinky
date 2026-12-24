@@ -50,6 +50,7 @@ typedef struct bk_spans {
     uint32_t root;
     uint32_t spans_max;
     uint32_t rows;        // Of all of them, which is asked for each row that is painted.
+    uint32_t lines;       // The same, asked for each line that changes.
     uint32_t alone_count; // The spans that are never joined: hidden, or with extras.
     uint32_t epoch;       // One more with each width. A span of another epoch is a guess.
     uint32_t keep_line;   // What is on the screen: it is the last to be joined.
@@ -73,8 +74,9 @@ void bk_spans_open(bk_spans *spans, uint32_t lines);
 /// As one span from the first line. Its kind says nothing.
 bk_span bk_spans_total(const bk_spans *spans);
 
-/// Only the rows of the total, with much less work.
+/// Only the rows of the total, or its lines, with much less work.
 uint32_t bk_spans_rows(const bk_spans *spans);
+uint32_t bk_spans_lines(const bk_spans *spans);
 
 bk_span bk_spans_at_line(const bk_spans *spans, uint32_t line);
 /// The one that has a row, which is less than the total.
@@ -120,6 +122,10 @@ void bk_spans_extra_set(bk_spans *spans, uint32_t line, bk_span_extra extra);
 /// `line` is another one, and after it `removed` lines become `added` new ones, which are hidden if
 /// it is. `line` keeps its extras.
 void bk_spans_lines_change(bk_spans *spans, uint32_t line, uint32_t removed, uint32_t added);
+
+/// Some lines changed inside, and may have other rows. Until somebody measures them, the ones they
+/// had are a guess: the rows after them do not move. They keep their extras.
+void bk_spans_lines_guess(bk_spans *spans, uint32_t line, uint32_t lines);
 
 /// The lines that change lose their extras.
 void bk_spans_hide(bk_spans *spans, uint32_t line, uint32_t lines, uint32_t by);

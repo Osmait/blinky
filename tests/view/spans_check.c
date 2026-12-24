@@ -27,5 +27,6 @@ void spans_check(const bk_spans *spans) {
     }
     TEST_CHECK(line == total.lines);
     TEST_CHECK(spans->rows == total.rows);
+    TEST_CHECK(spans->lines == total.lines);
     TEST_CHECK(spans->alone_count == alone_count);
 }

@@ -119,6 +119,9 @@ typedef struct bk_long_change {
     int32_t hint_bytes; // Of its text.
 } bk_long_change;
 
+/// Whether something is kept of some line from one to another.
+bool bk_long_lines_has_in(const bk_long_lines *lines, uint32_t first, uint32_t last);
+
 void bk_long_lines_change(bk_long_lines *lines, const bk_long_change *change);
 
 /// The widths that were missing are there now.

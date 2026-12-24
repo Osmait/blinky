@@ -176,6 +176,12 @@ uint32_t bk_spans_rows(const bk_spans *spans) {
     return spans->rows;
 }
 
+uint32_t bk_spans_lines(const bk_spans *spans) {
+    BK_ASSERT(spans->root != BK_TREE_NONE);
+    BK_ASSERT(spans->lines > 0);
+    return spans->lines;
+}
+
 static bk_tree_found spans_find(const bk_spans *spans, uint32_t line) {
     _Static_assert(SUM_LINES == 0, "the size of a span is its lines");
     BK_ASSERT(spans->root != BK_TREE_NONE);
@@ -228,9 +234,10 @@ static void spans_put(
     BK_ASSERT(count <= spans->alone_count);
     spans->alone_count -= count;
     if (item != NULL && item_is_alone(item)) spans->alone_count += 1;
-    spans->rows = spans->root == BK_TREE_NONE
-                      ? 0
-                      : bk_tree_node_sum(bk_tree_node_at(&spans->nodes, spans->root), SUM_ROWS);
+    const bool is_empty = spans->root == BK_TREE_NONE;
+    const bk_tree_node *root = is_empty ? NULL : bk_tree_node_at(&spans->nodes, spans->root);
+    spans->rows = is_empty ? 0 : bk_tree_node_sum(root, SUM_ROWS);
+    spans->lines = is_empty ? 0 : bk_tree_node_sum(root, SUM_LINES);
     bk_tree_nodes_reclaim(&spans->nodes, UINT32_MAX);
 }
 
@@ -397,6 +404,7 @@ void bk_spans_open(bk_spans *spans, uint32_t lines) {
     bk_tree_nodes_reclaim(&spans->nodes, UINT32_MAX);
     spans->root = BK_TREE_NONE;
     spans->rows = 0;
+    spans->lines = 0;
     spans->alone_count = 0;
     spans->keep_line = 0;
     spans->keep_lines = 0;
@@ -574,6 +582,28 @@ void bk_spans_lines_change(bk_spans *spans, uint32_t line, uint32_t removed, uin
     BK_ASSERT(item.sums.of[SUM_LINES] == 1);
     spans_replace(spans, line, line + 1U + removed, &item);
     spans_insert(spans, line + 1U, added, span.hidden_by);
+}
+
+void bk_spans_lines_guess(bk_spans *spans, uint32_t line, uint32_t lines) {
+    BK_ASSERT(lines > 0);
+    BK_ASSERT(lines <= spans->lines - line);
+    const uint32_t end = line + lines;
+    uint32_t next = line;
+    while (next < end) {
+        spans_make_room(spans);
+        const bk_span span = bk_spans_at_line(spans, next);
+        const uint32_t first = next - span.line;
+        const uint32_t last = (end - span.line < span.lines ? end - span.line : span.lines);
+        next = span.line + last;
+        if (span.kind != BK_SPAN_EVEN && span.kind != BK_SPAN_TOTAL) continue;
+        const uint32_t rows_end = last == span.lines ? span.rows
+                                                     : rows_share(span.rows, span.lines, last);
+        const uint32_t rows = rows_end - rows_share(span.rows, span.lines, first);
+        bk_tree_item item = span_item(spans, BK_SPAN_GUESS, last - first, rows);
+        item.sums.of[SUM_EXTRA_ROWS] = span.extra.rows;
+        item.sums.of[SUM_EXTRA_HEIGHT] = span.extra.height;
+        spans_replace(spans, span.line + first, next, &item);
+    }
 }
 
 // Whether all the lines that are hidden are hidden by the same one. Usually nobody else does.

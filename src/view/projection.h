@@ -107,6 +107,8 @@ typedef struct bk_projection {
     uint32_t measured;   // Every line before it was measured.
     uint32_t rough_line; // The lines measured with a letter whose width was missing.
     uint32_t rough_lines;
+    uint32_t touched; // The lines that changed inside, whose rows are a guess when a command ends.
+    uint32_t touched_lines;
     uint64_t version;  // It goes up when the hints or the rules change, and not with the text.
     uint64_t hides;    // It goes up when lines are hidden or seen again.
     uint64_t measures; // It goes up when some lines are measured: the rows after them may move.

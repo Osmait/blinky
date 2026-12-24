@@ -66,12 +66,14 @@ elseif(BLK_SANITIZERS MATCHES "fuzzer")
   blinky_fuzzer(snippet_fuzz tests/edit/snippet_fuzz.c tests/edit/snippet_room.c
     tests/edit/snippet_template.c)
   blinky_fuzzer(projection_fuzz tests/view/projection_fuzz.c tests/view/projection_model.c
+    tests/text/line_edits.c
     tests/view/row_places.c tests/view/line_opening.c tests/view/zone_place.c
     tests/view/model_counts.c tests/view/model_fonts.c tests/view/spans_check.c tests/text/app.c
     tests/text/document_check.c tests/base/tree_check.c)
   blinky_fuzzer(cursor_rows_fuzz tests/view/cursor_rows_fuzz.c tests/view/cursor_rows_model.c
     tests/view/model_counts.c tests/text/app.c tests/text/document_check.c tests/base/tree_check.c)
-  blinky_fuzzer(frame_fuzz tests/view/frame_fuzz.c tests/view/frame_model.c tests/view/zone_place.c
+  blinky_fuzzer(frame_fuzz tests/view/frame_fuzz.c tests/view/frame_model.c
+    tests/text/line_edits.c tests/view/zone_place.c
     tests/view/model_counts.c tests/view/model_fonts.c tests/view/spans_check.c tests/text/app.c
     tests/text/document_check.c tests/base/tree_check.c)
   target_link_libraries(frame_fuzz PRIVATE blinky_grammars)
@@ -449,14 +451,15 @@ else()
     tests/text/app.c
     tests/text/document_check.c tests/base/tree_check.c)
   blinky_program(projection_test tests/view/projection_test.c tests/view/projection_model.c
+    tests/text/line_edits.c
     tests/view/row_places.c tests/view/line_opening.c tests/view/zone_place.c
     tests/view/model_counts.c tests/view/model_fonts.c tests/view/spans_check.c tests/text/app.c
     tests/text/document_check.c tests/base/tree_check.c tests/test.c)
-  # Its random sessions take long, so each one runs a fourth of them.
-  foreach(part RANGE 3)
+  # Its random sessions take long, so each one runs a sixth of them.
+  foreach(part RANGE 5)
     add_test(NAME projection_test_${part} COMMAND projection_test)
     set_tests_properties(projection_test_${part} PROPERTIES TIMEOUT 60
-      ENVIRONMENT "BLINKY_TEST_PART=${part}/4;${sanitizer_environment}")
+      ENVIRONMENT "BLINKY_TEST_PART=${part}/6;${sanitizer_environment}")
   endforeach()
   set(recorded tests/view/recorded_rows.c tools/json/json.c tests/text/app.c
     tests/text/document_check.c tests/base/tree_check.c)
@@ -467,6 +470,7 @@ else()
   blinky_test(bracket_looks_test tests/view/bracket_looks_test.c tests/text/app.c)
   target_link_libraries(bracket_looks_test PRIVATE blinky_grammars)
   blinky_test(frame_test tests/view/frame_test.c tests/view/frame_found.c tests/view/frame_model.c
+    tests/text/line_edits.c
     tests/view/zone_place.c
     tests/view/model_counts.c tests/view/model_fonts.c tests/view/spans_check.c ${recorded})
   target_include_directories(frame_test PRIVATE tools/json)
@@ -487,6 +491,7 @@ else()
   target_include_directories(cursor_rows_test PRIVATE tools/json)
   # Nobody runs it here: the 10 million steps of G3.2 take many minutes. Its first lines say how.
   blinky_program(view_steps tests/view/view_steps.c tests/view/projection_model.c
+    tests/text/line_edits.c
     tests/view/row_places.c tests/view/line_opening.c tests/view/zone_place.c
     tests/view/cursor_rows_model.c tests/view/frame_model.c tests/view/zone_place.c
     tests/view/model_counts.c

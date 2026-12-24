@@ -112,6 +112,16 @@ static void escapes_edit(bk_escapes_line *own, const bk_escapes_edit *edit) {
     BK_ASSERT(own->from < own->to);
 }
 
+bool bk_escapes_has_line(const bk_escapes *escapes, uint32_t line) {
+    BK_ASSERT(escapes != NULL);
+    BK_ASSERT(line < UINT32_MAX);
+    for (uint32_t index = 0; index < BK_ESCAPES_LINES; index += 1) {
+        const bk_escapes_line *own = &escapes->lines[index];
+        if (own->is_used && own->line == line) return true;
+    }
+    return false;
+}
+
 void bk_escapes_change(bk_escapes *escapes, const bk_escapes_edit *edit) {
     BK_ASSERT(edit->start <= edit->end_old);
     BK_ASSERT(edit->start <= edit->end_new);

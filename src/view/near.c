@@ -59,7 +59,7 @@ static near_lines lines_near(bk_scroll *scroll, bk_projection *projection) {
     while (bk_projection_is_moving(projection, &settling))
         lines = lines_near_try(scroll, projection);
     BK_ASSERT(lines.first <= lines.last);
-    BK_ASSERT(lines.last < bk_spans_total(&projection->spans).lines);
+    BK_ASSERT(lines.last < bk_spans_lines(&projection->spans));
     return lines;
 }
 

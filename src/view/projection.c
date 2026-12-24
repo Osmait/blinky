@@ -36,6 +36,9 @@
 // again.
 #define ROUGH_LINES_MAX 4096U
 
+// The lines that change in a command go together if there are no more of the others between them.
+#define NEAR_LINES 4U
+
 // The rows after what somebody looks for that are loaded with it: a screen, so that the ones that
 // ask for its rows one by one do not load each part.
 #define ROWS_AFTER 64U
@@ -46,7 +49,7 @@ static void rough_add(bk_projection *projection, uint32_t line) {
     const uint32_t start = projection->rough_line;
     const uint32_t end = start + projection->rough_lines;
     BK_ASSERT(end >= start);
-    BK_ASSERT(line < bk_spans_total(&projection->spans).lines);
+    BK_ASSERT(line < bk_spans_lines(&projection->spans));
     const bool is_first = projection->rough_lines == 0;
     const uint32_t start_new = is_first || line < start ? line : start;
     const uint32_t end_new = is_first || line >= end ? line + 1U : end;
@@ -64,7 +67,7 @@ static bk_projection_counted *counted_of(const bk_projection *projection, uint32
 static uint32_t counted_get(const bk_projection *projection, uint32_t line) {
     const bk_projection_counted *own = counted_of(projection, line);
     BK_ASSERT(projection->document != NULL);
-    BK_ASSERT(own->rows == 0 || own->line < bk_spans_total(&projection->spans).lines);
+    BK_ASSERT(own->rows == 0 || own->line < bk_spans_lines(&projection->spans));
     return own->line == line ? own->rows : 0;
 }
 
@@ -150,7 +153,7 @@ static void long_leave(bk_projection *projection, bk_long_line *own) {
     BK_ASSERT(projection->document != NULL);
     if (own->used == 0) return;
     const uint32_t line = own->line;
-    BK_ASSERT(line < bk_spans_total(&projection->spans).lines);
+    BK_ASSERT(line < bk_spans_lines(&projection->spans));
     const bool is_right = bk_long_line_is_exact(own);
     bk_long_line_clear(own);
     if (is_right || !bk_projection_is_seen(projection, (bk_line){line})) return;
@@ -218,7 +221,7 @@ static void long_publish(bk_projection *projection, const bk_long_line *own) {
 static bool long_is_late(const bk_projection *projection, const bk_long_line *own) {
     BK_ASSERT(projection->document != NULL);
     if (own->used == 0 || bk_long_line_is_exact(own)) return false;
-    BK_ASSERT(own->line < bk_spans_total(&projection->spans).lines);
+    BK_ASSERT(own->line < bk_spans_lines(&projection->spans));
     return bk_projection_is_seen(projection, (bk_line){own->line});
 }
 
@@ -663,30 +666,84 @@ static void projection_forget(bk_projection *projection, uint32_t line) {
     bk_projection_unmeasure(projection, (bk_line){line});
 }
 
+// The rows of the lines that changed inside are a guess from now on.
+static void guess_all(bk_projection *projection) {
+    const uint32_t lines = projection->touched_lines;
+    if (lines == 0) return;
+    BK_ASSERT(projection->document != NULL);
+    BK_ASSERT(lines <= bk_spans_lines(&projection->spans) - projection->touched);
+    const bk_line first = {projection->touched};
+    projection->touched_lines = 0;
+    bk_projection_unmeasure(projection, first);
+    bk_spans_lines_guess(&projection->spans, first.at, lines);
+    bk_vertical_refresh(projection, first, lines);
+}
+
+// One line more that changed inside. The ones that are close go together, also with the lines
+// between them: measuring those again costs less than to keep them apart.
+static void guess_add(bk_projection *projection, uint32_t line) {
+    BK_ASSERT(line < bk_spans_lines(&projection->spans));
+    const uint32_t first = projection->touched;
+    const uint32_t end = first + projection->touched_lines;
+    const bool is_near = line + NEAR_LINES >= first && line <= end + NEAR_LINES;
+    if (projection->touched_lines == 0 || !is_near) {
+        guess_all(projection);
+        projection->touched = line;
+        projection->touched_lines = 1;
+        return;
+    }
+    projection->touched = line < first ? line : first;
+    projection->touched_lines = (line < end ? end : line + 1U) - projection->touched;
+    BK_ASSERT(projection->touched_lines > 0);
+}
+
+// Whether a change stays in one line, and only its rows may be other ones. With something that has
+// a height of its own, that may move too.
+static bool change_is_simple(const bk_projection *projection, const bk_change *change) {
+    const uint32_t line = change->start.of[BK_SUM_BREAKS];
+    BK_ASSERT(line <= change->end_old.of[BK_SUM_BREAKS]);
+    BK_ASSERT(line <= change->end_new.of[BK_SUM_BREAKS]);
+    const bk_heights *heights = &projection->heights;
+    if (heights->zones.count > 0 || heights->tall.count > 0) return false;
+    return change->end_old.of[BK_SUM_BREAKS] == line && change->end_new.of[BK_SUM_BREAKS] == line;
+}
+
 static void projection_leave(
     void *context, const bk_reader *reader, const bk_change *change, bool moves_all) {
     bk_projection *projection = context;
+    const uint32_t line = change->start.of[BK_SUM_BREAKS];
     BK_ASSERT(reader != NULL);
-    BK_ASSERT(change->start.of[BK_SUM_BREAKS] < bk_spans_total(&projection->spans).lines);
+    BK_ASSERT(line < bk_spans_lines(&projection->spans));
+    const bool is_simple = change_is_simple(projection, change);
+    // The numbers of the lines may change next.
+    if (!is_simple) guess_all(projection);
     // The marks go first: when the lines are looked at, they are already in their new place.
     for (uint32_t at = 0; at < BK_PROJECTION_MARKS; at += 1) {
         projection->own[at].leave(projection->own[at].context, reader, change, moves_all);
     }
     rough_forget(projection);
-    projection_forget(projection, change->start.of[BK_SUM_BREAKS]);
+    line_forget(projection);
+    if (!is_simple) projection_forget(projection, line);
     for (uint32_t at = 0; at < projection->over_count; at += 1) {
         projection->over[at].leave(projection->over[at].context, reader, change, moves_all);
     }
 }
 
-static void lines_follow(
+// What is kept of some lines that somebody read. Where each one starts is only asked for if there
+// is one that changed.
+static void read_lines_follow(
     bk_projection *projection, const bk_reader *reader, const bk_change *change) {
     const uint32_t line = change->start.of[BK_SUM_BREAKS];
     const uint32_t removed = change->end_old.of[BK_SUM_BREAKS] - line;
     const uint32_t added = change->end_new.of[BK_SUM_BREAKS] - line;
     BK_ASSERT(!projection->line.is_valid);
+    BK_ASSERT(line < bk_line_count(reader));
+    const bool is_inside = removed == 0 && added == 0;
+    if (!is_inside) bk_escapes_lines_change(&projection->escapes, line, removed, added);
+    const bool has_escapes = is_inside && bk_escapes_has_line(&projection->escapes, line);
     // With more lines or less, the ones after them have other numbers.
-    counted_forget(projection, line, removed == added ? added + 1U : UINT32_MAX);
+    const uint32_t last = is_inside ? line : UINT32_MAX;
+    if (!has_escapes && !bk_long_lines_has_in(&projection->long_lines, line, last)) return;
     const uint32_t start = bk_line_start(reader, (bk_line){line}).of[BK_SUM_BYTES];
     const bk_long_change edit = {.line = line,
         .lines_removed = removed,
@@ -695,16 +752,24 @@ static void lines_follow(
         .end_old = change->end_old.of[BK_SUM_BYTES] - start,
         .end_new = change->end_new.of[BK_SUM_BYTES] - start};
     bk_long_lines_change(&projection->long_lines, &edit);
-    if (removed > 0 || added > 0) {
-        bk_escapes_lines_change(&projection->escapes, line, removed, added);
-    } else {
-        const bk_escapes_edit one = {
-            .line = line, .start = edit.start, .end_old = edit.end_old, .end_new = edit.end_new};
-        bk_escapes_change(&projection->escapes, &one);
-    }
+    if (!has_escapes) return;
+    const bk_escapes_edit one = {
+        .line = line, .start = edit.start, .end_old = edit.end_old, .end_new = edit.end_new};
+    bk_escapes_change(&projection->escapes, &one);
+}
+
+static void lines_follow(
+    bk_projection *projection, const bk_reader *reader, const bk_change *change) {
+    const uint32_t line = change->start.of[BK_SUM_BREAKS];
+    const uint32_t removed = change->end_old.of[BK_SUM_BREAKS] - line;
+    const uint32_t added = change->end_new.of[BK_SUM_BREAKS] - line;
+    BK_ASSERT(projection->touched_lines == 0);
+    BK_ASSERT(removed < bk_spans_lines(&projection->spans));
+    // With more lines or less, the ones after them have other numbers.
+    counted_forget(projection, line, removed == added ? added + 1U : UINT32_MAX);
     bk_spans_lines_change(&projection->spans, line, removed, added);
     const uint32_t lines = bk_line_count(reader);
-    BK_ASSERT(bk_spans_total(&projection->spans).lines == lines);
+    BK_ASSERT(bk_spans_lines(&projection->spans) == lines);
     // The only lines that were seen may be the ones that went away.
     if (bk_spans_rows(&projection->spans) == 0) {
         bk_spans_show(&projection->spans, 0, lines, BK_HIDDEN_BY_ALL);
@@ -722,9 +787,28 @@ static void projection_follow(void *context, const bk_reader *reader, const bk_c
     for (uint32_t at = 0; at < BK_PROJECTION_MARKS; at += 1) {
         projection->own[at].follow(projection->own[at].context, reader, change);
     }
-    lines_follow(projection, reader, change);
+    read_lines_follow(projection, reader, change);
+    if (change_is_simple(projection, change)) {
+        const uint32_t line = change->start.of[BK_SUM_BREAKS];
+        bk_projection_counted *counted = counted_of(projection, line);
+        if (counted->line == line) counted->rows = 0;
+        guess_add(projection, line);
+    } else {
+        lines_follow(projection, reader, change);
+    }
     for (uint32_t at = 0; at < projection->over_count; at += 1) {
         projection->over[at].follow(projection->over[at].context, reader, change);
+    }
+}
+
+static void projection_finish(void *context, const bk_reader *reader) {
+    bk_projection *projection = context;
+    BK_ASSERT(projection->document != NULL);
+    BK_ASSERT(projection->over_count <= BK_PROJECTION_OVER_MAX);
+    guess_all(projection);
+    for (uint32_t at = 0; at < projection->over_count; at += 1) {
+        const bk_follower *over = &projection->over[at];
+        if (over->finish != NULL) over->finish(over->context, reader);
     }
 }
 
@@ -736,8 +820,10 @@ bk_result bk_projection_attach(
     projection->own[1] = bk_marks_follower(&projection->heights.zones);
     projection->own[2] = bk_marks_follower(&projection->heights.tall);
     projection->over_count = 0;
-    const bk_follower follower = {
-        .context = projection, .leave = projection_leave, .follow = projection_follow};
+    const bk_follower follower = {.context = projection,
+        .leave = projection_leave,
+        .follow = projection_follow,
+        .finish = projection_finish};
     const bk_result result = bk_followers_add(document, &follower);
     if (result != BK_OK) return result;
     projection->document = document;
@@ -748,6 +834,7 @@ bk_result bk_projection_attach(
     bk_escapes_clear(&projection->escapes);
     projection->measured = 0;
     projection->rough_lines = 0;
+    projection->touched_lines = 0;
     counted_clear(projection);
     line_forget(projection);
     return BK_OK;
@@ -878,7 +965,7 @@ static bool long_step(bk_projection *projection) {
 
 bool bk_projection_step(bk_projection *projection) {
     BK_ASSERT(projection->document != NULL);
-    const uint32_t lines = bk_spans_total(&projection->spans).lines;
+    const uint32_t lines = bk_spans_lines(&projection->spans);
     BK_ASSERT(projection->measured <= lines);
     if (projection->rough_lines > 0) return true;
     if (long_step(projection)) return true;
@@ -908,7 +995,7 @@ uint32_t bk_projection_rows(const bk_projection *projection) {
 
 bool bk_projection_is_seen(const bk_projection *projection, bk_line line) {
     BK_ASSERT(projection->document != NULL);
-    BK_ASSERT(line.at < bk_spans_total(&projection->spans).lines);
+    BK_ASSERT(line.at < bk_spans_lines(&projection->spans));
     return bk_spans_at_line(&projection->spans, line.at).kind != BK_SPAN_HIDDEN;
 }
 
@@ -935,13 +1022,13 @@ bool bk_projection_has_room_to_hide(const bk_projection *projection) {
 // After some lines are hidden or shown. A zone is seen if what is after it is.
 static void seen_refresh(bk_projection *projection, uint32_t line, uint32_t lines) {
     BK_ASSERT(lines > 0);
-    BK_ASSERT(line < bk_spans_total(&projection->spans).lines);
+    BK_ASSERT(line < bk_spans_lines(&projection->spans));
     const uint32_t first = line > 0 ? line - 1U : 0;
     bk_vertical_refresh(projection, (bk_line){first}, line + lines - first);
 }
 
 bk_result bk_projection_hide(bk_projection *projection, bk_line line, uint32_t lines, uint32_t by) {
-    const uint32_t total = bk_spans_total(&projection->spans).lines;
+    const uint32_t total = bk_spans_lines(&projection->spans);
     BK_ASSERT(line.at < total);
     BK_ASSERT(lines <= total - line.at);
     if (lines == 0) return BK_OK;
@@ -965,8 +1052,8 @@ bk_result bk_projection_hide(bk_projection *projection, bk_line line, uint32_t l
 }
 
 bk_result bk_projection_show(bk_projection *projection, bk_line line, uint32_t lines, uint32_t by) {
-    BK_ASSERT(line.at < bk_spans_total(&projection->spans).lines);
-    BK_ASSERT(lines <= bk_spans_total(&projection->spans).lines - line.at);
+    BK_ASSERT(line.at < bk_spans_lines(&projection->spans));
+    BK_ASSERT(lines <= bk_spans_lines(&projection->spans) - line.at);
     if (lines == 0) return BK_OK;
     // In the middle of a hidden range, one becomes two.
     const uint32_t more = bk_spans_show_more(&projection->spans, line.at, lines, by);
@@ -988,7 +1075,7 @@ static void hint_forget(bk_projection *projection, bk_mark hint, bool is_going) 
     const bk_reader reader = bk_document_reader(projection->document);
     const bk_byte place = {is_after ? range.end : range.start};
     const uint32_t line = bk_reader_place(&reader, place).of[BK_SUM_BREAKS];
-    BK_ASSERT(line < bk_spans_total(&projection->spans).lines);
+    BK_ASSERT(line < bk_spans_lines(&projection->spans));
     projection->version += 1;
     counted_of(projection, line)->rows = 0;
     projection_forget(projection, line);
@@ -1038,7 +1125,7 @@ static uint32_t line_seen_before(const bk_projection *projection, uint32_t line)
 }
 
 uint32_t bk_projection_line_seen(const bk_projection *projection, uint32_t line, bool is_up) {
-    const uint32_t lines = bk_spans_total(&projection->spans).lines;
+    const uint32_t lines = bk_spans_lines(&projection->spans);
     BK_ASSERT(projection->document != NULL);
     BK_ASSERT(line <= lines);
     if (is_up) return line_seen_before(projection, line);
@@ -1051,7 +1138,7 @@ uint32_t bk_projection_line_seen(const bk_projection *projection, uint32_t line,
 }
 
 void bk_projection_measure(bk_projection *projection, bk_line line, uint32_t around) {
-    const uint32_t lines = bk_spans_total(&projection->spans).lines;
+    const uint32_t lines = bk_spans_lines(&projection->spans);
     BK_ASSERT(line.at < lines);
     BK_ASSERT(projection->document != NULL);
     bk_spans_near near = {.line_end = 0};

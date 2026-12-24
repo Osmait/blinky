@@ -20,9 +20,12 @@
 #include "text/app.h"
 #include "text/blocks.h"
 #include "text/document.h"
+#include "text/edit.h"
+#include "text/line_edits.h"
 #include "text/marks.h"
 #include "text/positions.h"
 #include "text/reader.h"
+#include "text/room.h"
 #include "view/bracket_looks.h"
 #include "view/decorations.h"
 #include "view/frame.h"
@@ -50,6 +53,8 @@
 
 #define MODEL_TEXT_MAX 2500U
 #define MODEL_LINES_MAX 400U
+#define LINE_EDITS_MAX 40U
+#define MODEL_EDIT_BYTES 4U // Of each one, at most.
 #define MODEL_HINTS_MAX 8U
 #define MODEL_ZONES_MAX 4U
 #define MODEL_TALL_MAX 2U
@@ -916,6 +921,30 @@ static void text_change(model *self, source *from) {
     selections_fit(self);
 }
 
+// A command over many lines, as an indent, or an undo or a redo.
+static void command_change(model *self, source *from) {
+    const uint32_t kind = source_take(from, 4);
+    bk_answer answer;
+    bk_result result = BK_NOTHING_TO_DO;
+    if (kind == 0) result = bk_document_undo(self->document, &answer);
+    if (kind == 1) result = bk_document_redo(self->document, &answer);
+    if (kind > 1) {
+        if (self->lines + LINE_EDITS_MAX > MODEL_LINES_MAX) return;
+        if (self->bytes + (LINE_EDITS_MAX * MODEL_EDIT_BYTES) > MODEL_TEXT_MAX) return;
+        blk_edit edits[LINE_EDITS_MAX];
+        test_random random = {.state = 1U + source_take(from, 65536)};
+        const uint32_t count = line_edits(self->document, &random, edits, LINE_EDITS_MAX);
+        const bk_edit_batch batch = {.edits = edits, .count = count, .forgets = true};
+        result = bk_document_edit(self->document, &batch, &answer);
+        TEST_CHECK(result != BK_NOTHING_TO_DO);
+    }
+    TEST_CHECK(result == BK_OK || result == BK_NOTHING_TO_DO || result == BK_LIMIT_REACHED);
+    const bk_reader after = bk_document_reader(self->document);
+    self->lines = bk_line_count(&after);
+    self->bytes = bk_reader_end(&after).of[BK_SUM_BYTES];
+    selections_fit(self);
+}
+
 static void hint_change(model *self, source *from) {
     static const char *const words[] = {"", ": int", "a long hint with words ", "x"};
     if (self->hints_count == MODEL_HINTS_MAX || source_take(from, 3) == 0) {
@@ -1124,7 +1153,11 @@ static void given_change(model *self, source *from) {
 static void action_run(model *self, source *from) {
     const uint32_t action = source_take(from, 31);
     const char *name = NULL;
-    if (action < 9) {
+    if (action == 6) {
+        // The input of `frame_found.c` does not have this number.
+        name = "action: a command over many lines";
+        command_change(self, from);
+    } else if (action < 9) {
         name = "action: other text";
         text_change(self, from);
     } else if (action < 12) {

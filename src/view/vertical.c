@@ -53,7 +53,7 @@ static bool zone_is_seen(
     const bk_projection *projection, uint32_t index, uint32_t line, bool is_line_end) {
     BK_ASSERT(index < projection->heights.zones.count_max);
     if (projection->heights.entries[index].is_in_hidden) return true;
-    const uint32_t lines = bk_spans_total(&projection->spans).lines;
+    const uint32_t lines = bk_spans_lines(&projection->spans);
     BK_ASSERT(line < lines);
     const uint32_t after = is_line_end && line + 1U < lines ? line + 1U : line;
     return bk_projection_is_seen(projection, (bk_line){after});
@@ -142,7 +142,7 @@ static bool loaded_is(const bk_heights_loaded *left, const bk_heights_loaded *ri
 // is still there.
 static void line_marks_load(bk_projection *projection, uint32_t line, bool has_tall) {
     BK_ASSERT(projection->document != NULL);
-    BK_ASSERT(line < bk_spans_total(&projection->spans).lines);
+    BK_ASSERT(line < bk_spans_lines(&projection->spans));
     const bk_heights_loaded before = loaded_now(projection, line, has_tall);
     if (loaded_is(&projection->heights.loaded, &before)) return;
     const bk_reader reader = bk_document_reader(projection->document);
@@ -281,7 +281,7 @@ static void tall_refresh(bk_projection *projection, uint32_t first, uint32_t las
 
 void bk_vertical_refresh(bk_projection *projection, bk_line line, uint32_t lines) {
     BK_ASSERT(lines > 0);
-    BK_ASSERT(lines <= bk_spans_total(&projection->spans).lines - line.at);
+    BK_ASSERT(lines <= bk_spans_lines(&projection->spans) - line.at);
     bk_heights *heights = &projection->heights;
     heights->loaded.is_valid = false; // A zone or a height is another one now.
     const uint32_t end = line.at + lines;
@@ -312,7 +312,7 @@ void bk_vertical_row_height_set(bk_projection *projection, uint32_t row_height) 
     if (projection->row_height == row_height) return;
     projection->row_height = row_height;
     first_refresh(projection);
-    bk_vertical_refresh(projection, (bk_line){0}, bk_spans_total(&projection->spans).lines);
+    bk_vertical_refresh(projection, (bk_line){0}, bk_spans_lines(&projection->spans));
 }
 
 static void zone_refresh(bk_projection *projection, uint32_t place, bool is_first) {

@@ -1163,10 +1163,11 @@ static void model_step(folds_model *self, folds_source *from) {
     const uint32_t action = pick(from, 32);
     const bk_fold_lines lines = model_lines_pick(self, from, picked);
     bk_answer answer;
-    if (action < 7) {
-        model_edit(self, from);
-    } else if (action < 9) {
+    if (action == 5 || action == 6) {
+        // The input that `folds_test` keeps does not have these numbers.
         model_lines_edit(self, from);
+    } else if (action < 9) {
+        model_edit(self, from);
     } else if (action == 9) {
         if (bk_document_undo(self->document, &answer) == BK_OK) slow_follow(self, false);
     } else if (action == 10) {

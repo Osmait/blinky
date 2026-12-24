@@ -23,7 +23,7 @@
 // hidden after it.
 static uint32_t line_end_seen(const bk_projection *projection, const bk_view_row *row) {
     const bk_projection_line *own = &projection->line;
-    const uint32_t lines = bk_spans_total(&projection->spans).lines;
+    const uint32_t lines = bk_spans_lines(&projection->spans);
     BK_ASSERT(own->line == row->line);
     BK_ASSERT(row->line < lines);
     if (!row->is_last) return own->end;
