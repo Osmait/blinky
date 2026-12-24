@@ -140,7 +140,9 @@ static void judge(
     if (result != BLK_INVALID) self->is_open = answer->is_open == 1;
     if (answer->undo_forgotten > 0) self->is_forgotten = true;
     TEST_CHECK(result != BLK_BUSY || was_open);
-    TEST_CHECK(!self->is_open || result == BLK_NEEDS_TOKENS || result == BLK_BUSY);
+    // A command that is not valid says so also in the middle of a sequence, which goes on.
+    TEST_CHECK(!self->is_open || result == BLK_NEEDS_TOKENS || result == BLK_BUSY ||
+               (result == BLK_INVALID && was_open));
     if (result == BLK_OK || result == BLK_INVALID) TEST_CHECK(answer->text_done == 0);
     if (result != BLK_OK && answer->text_done == 0 && !self->is_open && !was_open) {
         TEST_CHECK(version_of(self) == version);

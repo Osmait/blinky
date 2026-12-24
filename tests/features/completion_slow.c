@@ -65,6 +65,7 @@ typedef struct slow {
     slow_item items[ITEMS_MAX]; // By their number, that goes around.
     uint32_t next_id;
     uint32_t late_id; // The last one that was accepted without its other edits.
+    uint32_t last_id; // The last one that was accepted.
     bool is_other_mode;
     bool is_known;       // What the last accepted one writes.
     bool is_after_known; // What there is after where the proposals were asked.
@@ -367,6 +368,7 @@ static void accept(slow *self, uint32_t at, bool is_instead) {
     }
     TEST_CHECK(accepted.done.result == BK_OK);
     if (how.is_late) self->late_id = accepted.id;
+    self->last_id = accepted.id;
     if (is_instead) {
         self->now = self->before;
     } else {
@@ -431,6 +433,9 @@ static void late_step(slow *self) {
     TEST_CHECK(done.result == (is_on ? BK_OK : BK_NOTHING_TO_DO));
     if (!is_on) return;
     self->items[self->late_id % ITEMS_MAX].has_edits = true;
+    // Those of one from before are a group of undo of their own. Putting another instead of the
+    // last one undoes one group, as in Monaco, so it is these and not what the last one wrote.
+    if (self->late_id != self->last_id) self->is_known = false;
     // A cursor at the start may stay there or not: it is of the edits.
     put(&self->now, 0, 0, "i-");
     self->now.cursor = text_read(self).cursor;
