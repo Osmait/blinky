@@ -407,7 +407,8 @@ typedef struct blk_lsp_signatures {
 blk_result blk_lsp_signatures_get(const blk_lsp_answer *from, blk_lsp_signatures *signatures);
 
 // What a person reads, as the `contents` of `hover` or the `documentation` of a proposal, which the
-// protocol writes in five ways: here it is one text, in Markdown if `*is_markdown`.
+// protocol writes in five ways: here it is one text, in Markdown if `*is_markdown`. A string alone
+// is Markdown in the `contents` of `hover`, and a text as it is anywhere else.
 // BLK_LIMIT_REACHED if it does not fit.
 blk_result blk_lsp_words_get(const blk_lsp_answer *from, uint8_t *words, uint32_t words_max,
     uint32_t *words_bytes, uint32_t *is_markdown);

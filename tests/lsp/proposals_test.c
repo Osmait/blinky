@@ -199,6 +199,37 @@ static void words_are(const char *value, const char *wanted, uint32_t is_markdow
         blk_lsp_words_get(from(node), words, bytes - 1U, &bytes, &markdown) == BLK_LIMIT_REACHED);
 }
 
+// A string alone is Markdown in a hover, as in the other ways to write the same.
+static void words_of_a_hover(void) {
+    static const struct {
+        const char *value;
+        const char *key;
+        uint32_t is_markdown;
+    } rows[] = {
+        {"{'contents':'**b** `x`'}", "contents", 1},
+        {"{'contents':['**b** `x`']}", "contents", 1},
+        {"{'contents':{'kind':'markdown','value':'**b** `x`'}}", "contents", 1},
+        {"{'range':null,'contents':'**b** `x`'}", "contents", 1},
+        {"{'contents':{'kind':'plaintext','value':'**b** `x`'}}", "contents", 0},
+        {"{'documentation':'**b** `x`'}", "documentation", 0},
+        {"{'label':'contents','documentation':'**b** `x`'}", "documentation", 0},
+        {"{'contentsText':'**b** `x`'}", "contentsText", 0},
+    };
+    begin("{}");
+    for (uint32_t index = 0; index < sizeof(rows) / sizeof(rows[0]); index += 1) {
+        uint8_t found[64];
+        uint32_t bytes = 0;
+        uint32_t is_markdown = 9;
+        const uint32_t node = blk_lsp_value_of(world.lsp, say(rows[index].value), rows[index].key);
+        TEST_CHECK(node != BLK_LSP_NONE);
+        TEST_CHECK(
+            blk_lsp_words_get(from(node), found, sizeof(found), &bytes, &is_markdown) == BLK_OK);
+        TEST_CHECK(is_text((blk_piece){.text = found, .text_bytes = bytes}, "**b** `x`"));
+        TEST_CHECK(is_markdown == rows[index].is_markdown);
+    }
+    end();
+}
+
 static void words(void) {
     begin("{}");
     words_are("'a *b*'", "a *b*", 0);
@@ -219,6 +250,7 @@ int main(void) {
         TEST_CASE(problems_and_actions),
         TEST_CASE(signatures),
         TEST_CASE(words),
+        TEST_CASE(words_of_a_hover),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

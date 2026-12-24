@@ -43,6 +43,7 @@ Versions 0.x may break the API. Each one says how to move to it.
   `missing_bytes`: waiting does not help. The code of the guide does it, and the terminal example says when it cannot.
 - `blk_lsp_lose` after `BLK_LSP_STOPPED` gives no `BLK_LSP_LOST`, and nothing that a server writes then gives an event.
   `blk_lsp_stop_server` works with all the requests in use.
+- `blk_lsp_words_get` says that the `contents` of a hover are Markdown also when the server writes them as one string.
 - The numbers `BLK_LSP_*` of the methods stay as they are when the protocol has more.
 - A package for a web page: the presets `wasm` and `wasm-fast` leave in `web/` of their folder a module, two files of
   JavaScript and their types. `BLK_WEB_LANGUAGES` says which languages go in. `examples/web/` is an editor made with it

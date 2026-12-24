@@ -357,14 +357,20 @@ static void words_mark(bk_lsp_write *write, const char *mark) {
     bk_lsp_write_letters(write, (const uint8_t *)mark, bytes);
 }
 
-// A text, `MarkupContent`, or `MarkedString` with its language. Whether it is Markdown.
-static bool words_one(bk_lsp_write *write, const bk_json *json, uint32_t node, bool is_alone) {
+// Whether a value is the `contents` of a hover: its key is the node before it.
+static bool words_are_hover(const bk_json *json, uint32_t node) {
+    BK_ASSERT(node < json->nodes_count);
+    return node > 0 && bk_json_is_text(json, node - 1U, "contents");
+}
+
+// A text, `MarkupContent`, or `MarkedString` with its language. Whether it is Markdown: a text
+// alone only is if it is a `MarkedString`.
+static bool words_one(bk_lsp_write *write, const bk_json *json, uint32_t node, bool is_marked) {
     BK_ASSERT(write->is_open);
     BK_ASSERT(node < json->nodes_count);
-    // The `documentation` of an item is a text as it is, but in a hover it is Markdown.
     if (bk_json_is(json, node, BK_JSON_STRING)) {
         words_add(write, bk_lsp_text_of(json, node));
-        return !is_alone;
+        return is_marked;
     }
     const blk_piece text = bk_lsp_text_of(json, bk_json_member(json, node, "value"));
     const uint32_t language = bk_json_member(json, node, "language");
@@ -399,10 +405,10 @@ blk_result blk_lsp_words_get(const blk_lsp_answer *from, uint8_t *words, uint32_
         uint32_t item = 0;
         while (bk_lsp_list_next(&list, &item)) {
             if (write.at > 0) words_mark(&write, "\n\n");
-            (void)words_one(&write, json, item, false);
+            (void)words_one(&write, json, item, true);
         }
         *is_markdown = 1;
-    } else if (words_one(&write, json, value, true)) {
+    } else if (words_one(&write, json, value, words_are_hover(json, value))) {
         *is_markdown = 1;
     }
     if (write.is_full) return BLK_LIMIT_REACHED;
