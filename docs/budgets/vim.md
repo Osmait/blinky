@@ -64,6 +64,9 @@ In a document, a buffer takes one anchor for each mark that is set, up to 40, an
 - **A command is one step of undo.** The first edit of a command opens a step, and each other one has
   `BLK_COMMAND_CONTINUES`. The tag of the step says which place of the ring of undo cursors has where the cursor was, so
   it is right also after another window or the app changed the text.
+- **`:g` with many lines.** `:g/x/d`, `:g/x/t.` and `:g/x/s` do up to 1,024 of their lines with one edit of the document, if
+  what they do in a line does not depend on the lines before it: `bk_vim_ex_goes_at_once` says when. The rest goes line by
+  line. A test compares both ways, and only who listens to the document can tell one from the other.
 - **No recursion.** Mappings, macros and `.` put their keys before the ones that wait. `:normal`, `:g` and a line with `|` push a frame, with
   how many keys waited below them; when only those are left, the frame goes on with its next line, or ends. The loop that
   takes keys is one, in `run.c`. It takes at most 1,000,000 for each one that a person types: then `E169`.

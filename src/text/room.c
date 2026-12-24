@@ -234,6 +234,7 @@ static uint64_t room_undo_nodes(
     // If all the nodes are of the text or of this group, nobody has to go over its records. Without
     // a group, the last one is of another step, and its nodes do not count.
     if (!is_best && group > 0 && room_is_all_group(document)) {
+        BK_ASSERT(group == bk_history_undo_group(history));
         counts = room_used(document);
     } else {
         counts_add(&counts, room_records(document, history->undo_count - group, group));
