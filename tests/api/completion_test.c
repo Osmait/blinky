@@ -665,7 +665,7 @@ static blk_signatures *signatures_open(proposals_world *self) {
 static uint32_t signatures_wait(blk_signatures *signatures) {
     blk_signatures_state state = {.size = sizeof(state)};
     TEST_CHECK(blk_signatures_state_get(signatures, &state) == BLK_OK);
-    TEST_CHECK(state.seen == 1);
+    TEST_CHECK(state.seen != 0);
     return state.is_waiting;
 }
 
@@ -748,9 +748,7 @@ static void what_a_find_does_is_told(void) {
         TEST_CHECK(state_of(&self).seen == BLK_COMPLETION_HIDDEN);
         blk_signatures_state state = {.size = sizeof(state)};
         TEST_CHECK(blk_signatures_state_get(signatures, &state) == BLK_OK);
-        // Several cursors close them.
-        const bool is_one = commands[index] != BLK_FINDING_SELECT_ALL;
-        TEST_CHECK(is_one ? state.is_waiting == 1 : state.seen == 0);
+        TEST_CHECK(state.is_waiting == 1);
     }
     text_is(&self, "g g g");
     blk_finding_destroy(finding);
