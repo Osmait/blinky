@@ -199,9 +199,9 @@ static void core_view_open(bench *self) {
     bk_vertical_row_height_set(&self->projection, ROW_HEIGHT);
     const bk_scroll_options screen = {
         .width = COLUMNS * NARROW / PIXEL, .height = ROWS * ROW_HEIGHT, .is_cut_at_width = true};
-    TEST_CHECK(bk_scroll_attach(&self->scroll, &self->projection, &screen) == BK_OK);
+    bk_scroll_attach(&self->scroll, &self->projection, &screen);
     const bk_frame_options options = {.row_bytes_max = ROW_BYTES_MAX, .colour_lines = 1000};
-    TEST_CHECK(bk_frames_attach(&self->frames, self->document, &options) == BK_OK);
+    bk_frames_attach_over(&self->frames, &self->projection, &options);
     bk_cursor_rows_open(&self->rows, &self->projection, &self->scroll);
     bk_editor_rows_set(&self->editor, &self->rows.rows);
 }
