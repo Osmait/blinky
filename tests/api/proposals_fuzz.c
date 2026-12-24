@@ -110,7 +110,8 @@ static void act_answer(world *self) {
         .blocks = blocks,
         .blocks_count = take(self) % 3U};
     const blk_result result = blk_completion_answer_give(self->completion, &answer);
-    if (result != BLK_OK) TEST_CHECK(state_of(self).request == before.request);
+    // Any other answer may come from an edit that nobody told, which ends the request.
+    if (result == BLK_INVALID) TEST_CHECK(state_of(self).request == before.request);
 }
 
 static void act_accept(world *self) {

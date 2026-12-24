@@ -313,6 +313,8 @@ void bk_api_completion_type(blk_completion *completion, bk_name text) {
     api_completion *self = completion_of(completion);
     BK_ASSERT(text.text != NULL || text.size == 0);
     if (self->has_will_type) return;
+    // The app may have changed the text since the last command, and what is selected is read here.
+    bk_editor_follow(self->inside.editor);
     const bool accepts = bk_completion_will_type(&self->inside, text, (bk_name){.text = NULL});
     BK_ASSERT(!accepts);
     self->has_will_type = true;

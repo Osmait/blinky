@@ -445,6 +445,18 @@ static void the_text_changes_and_nobody_says_it(void) {
 }
 
 // The largest number of 32 bits is up to the end of the line, as in other servers (#86).
+// The selection was longer than the text that is left, and the editor types before anybody looks.
+static void typing_over_a_text_that_was_cut(void) {
+    static proposals_world self;
+    proposals_open(&self, "one\ntwo\nthree\nfo");
+    const blk_selection all = {.anchor = 0, .cursor = 16};
+    TEST_CHECK(blk_editor_select(self.world.editor, &all, 1, NULL) == BLK_OK);
+    TEST_CHECK(edit(&self, 0, 14, "") == BLK_OK);
+    type(&self, "x");
+    TEST_CHECK(blk_text_end(blk_document_text(self.world.document)).byte == 1);
+    proposals_close(&self);
+}
+
 static void a_column_after_any_line(void) {
     static proposals_world self;
     static const uint32_t ends[] = {UINT32_MAX, UINT32_MAX - 1U, UINT32_MAX / 2U};
@@ -771,6 +783,7 @@ int main(void) {
         TEST_CASE(the_picks_of_the_app),
         TEST_CASE(wrong_options),
         TEST_CASE(the_text_changes_and_nobody_says_it),
+        TEST_CASE(typing_over_a_text_that_was_cut),
         TEST_CASE(a_column_after_any_line),
         TEST_CASE(neither_half_of_a_proposal),
         TEST_CASE(any_number_is_true),
