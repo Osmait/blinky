@@ -281,6 +281,49 @@ static void every_room_left(void) {
     TEST_CHECK(late > 100 && late < 260);
 }
 
+// The snapshot of the client holds what a command takes out of a document that is almost full. The
+// app has none to let go, so it reserves what is missing, and the same command fits at once.
+static void nearly_full(void) {
+    enum { BYTES = 8000, TURNS = 3000 };
+    static uint8_t text[BYTES];
+    (void)memset(text, 'a', sizeof(text));
+    begin("{'textDocumentSync':2}");
+    const blk_document_options options = {.size = sizeof(options),
+        .allocator = app_allocator(&world.memory),
+        .text = text,
+        .text_bytes = BYTES,
+        .text_bytes_max = 20000};
+    blk_document *document = NULL;
+    TEST_CHECK(blk_document_create(&options, &document) == BLK_OK);
+    uint32_t number = 0;
+    TEST_CHECK(blk_lsp_document_open(
+                   world.lsp, document, piece("file:///a"), piece("c"), &number) == BLK_OK);
+    uint32_t reserves = 0;
+    for (uint32_t turn = 0; turn < TURNS; turn += 1) {
+        (void)memset(text, (int32_t)('a' + (turn % 26U)), sizeof(text));
+        const blk_edit edit = {.start = 0, .end = BYTES, .text = text, .text_bytes = BYTES};
+        const blk_command command = {
+            .size = sizeof(command), .flags = BLK_COMMAND_FORGETS, .edits = &edit, .count = 1};
+        blk_answer answer = {.size = sizeof(answer)};
+        blk_result result = blk_document_edit(document, &command, &answer);
+        if (result == BLK_SNAPSHOT_HOLDS_MEMORY) {
+            // Trying again does not help.
+            TEST_CHECK(blk_document_edit(document, &command, &answer) == result);
+            TEST_CHECK(answer.missing_bytes > 0);
+            TEST_CHECK(blk_document_reserve(document, answer.missing_bytes) == BLK_OK);
+            reserves += 1;
+            result = blk_document_edit(document, &command, &answer);
+        }
+        TEST_CHECK(result == BLK_OK);
+        TEST_CHECK(blk_lsp_document_changed(world.lsp, number) == BLK_OK);
+        (void)their_read(BLK_ENCODING_UTF16);
+        TEST_CHECK(is_same(document));
+    }
+    // Far from the 31 that a document may do.
+    TEST_CHECK(reserves > 0 && reserves < 8);
+    end(document, number);
+}
+
 static void opened_early_and_twice(void) {
     server_open(&world, 0, 0);
     theirs_is_open = false;
@@ -580,6 +623,7 @@ int main(void) {
         TEST_CASE(always_the_same),
         TEST_CASE(without_room),
         TEST_CASE(every_room_left),
+        TEST_CASE(nearly_full),
         TEST_CASE(opened_early_and_twice),
         TEST_CASE(the_same_disk),
         TEST_CASE(registered_later),

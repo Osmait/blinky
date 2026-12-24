@@ -63,7 +63,7 @@ static blk_result command_run(
     blk_document *document, blk_editor *editor, const blk_editor_command *command) {
     blk_editor_answer answer = {.size = sizeof(answer)};
     blk_result result = blk_editor_do(editor, command, &answer);
-    if (result == BLK_LIMIT_REACHED && answer.missing_bytes > 0) {
+    if (result != BLK_OK && answer.missing_bytes > 0) {
         // Twice as much, so that the next one does not ask again.
         check(blk_document_reserve(document, 2 * answer.missing_bytes), "reserve");
         (void)printf("it had to grow\n");
@@ -77,6 +77,8 @@ static blk_result command_run(
 - **`is_almost_full`** comes before that, at 75%. Reserving then, between two keys, is better than in the middle of one.
 - A command that a person types forgets the oldest undo before it asks for more, and `undo_forgotten` says how much. An app
   that wants to keep all of it reserves when `is_almost_full`.
+- **`BLK_SNAPSHOT_HOLDS_MEMORY`** has `missing_bytes` too, so look at that number and not at the result. Waiting for the
+  snapshot to go away is not always a way out: a client of language servers keeps one of each document that is open in it.
 - It can be done 31 times, so each one has to be larger than the one before: double what you reserve.
 - The colours, the brackets and the indentation of a document have room for the lines that it could have when they were
   made. After reserving, make them again, with the folds. Until then the lines without room are plain, and nothing else

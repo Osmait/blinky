@@ -334,7 +334,7 @@ static blk_result run(app *self, const blk_editor_command *command) {
     const uint32_t content = content_now(self);
     const blk_result result = run_whole(self, *command);
     if (self->has_new_room) document_grown(self);
-    if (result == BLK_LIMIT_REACHED) {
+    if (result == BLK_LIMIT_REACHED || result == BLK_SNAPSHOT_HOLDS_MEMORY) {
         (void)snprintf(self->message, sizeof(self->message), "Too much");
     }
     selections_read(self);

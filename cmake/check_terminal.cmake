@@ -17,12 +17,13 @@ string(ASCII 24 cut)
 string(ASCII 26 undo)
 string(ASCII 13 enter)
 
+set(seconds 20) # That a run of `drive` may take.
 function(drive name text keys expected)
   set(file "${FOLDER}/${name}")
   file(WRITE "${file}" "${text}")
   file(WRITE "${file}.keys" "${keys}")
   execute_process(COMMAND "${PROGRAM}" ${server} "${file}" INPUT_FILE "${file}.keys"
-    OUTPUT_QUIET RESULT_VARIABLE result TIMEOUT 20)
+    OUTPUT_QUIET RESULT_VARIABLE result TIMEOUT ${seconds})
   if(NOT result EQUAL 0)
     message(FATAL_ERROR "${name}: the example answered ${result}")
   endif()
@@ -236,6 +237,13 @@ elseif(PART STREQUAL "helping")
   state(help_define.txt "abc def\nghi" "${escape}[B${escape}[24~" "${FOLDER}/help_define.txt    1:5")
   show(help_words.txt "abc" "${escape}h" "     1 abc\n  It is a fruit\n  or a word")
   show(help_words_gone.txt "abc" "${escape}h${escape}[C" "     1 abc")
+  # A server that gets only the changes: its client keeps a snapshot of the text, which holds what a paste over all of it
+  # would use again. The paste goes in, and the next key does not write over what is still selected.
+  set(server --server "${SERVER} changes")
+  string(REPEAT "123456789\n" 280000 many)
+  string(REPEAT "${select_all}${paste}Z" 2 pastes)
+  set(seconds 60) # It takes some 7, without optimizing and with the sanitizers.
+  drive(help_paste.txt "${many}" "${select_all}${copy}${pastes}${save}${quit}" "${many}Z")
 elseif(PART STREQUAL "vim")
   # The keys are of `blinky_vim`. The arguments go where the ones of the server do.
   set(server --vim)

@@ -1,12 +1,13 @@
 // A language server that knows one language with few words, for the example of the terminal: `bad`
-// is an error, and everything is defined in its first line. It says the same always.
+// is an error, and everything is defined in its first line. It says the same always. With `changes`
+// it wants only what changes in the text, and then the client keeps a snapshot.
 #include <stdbool.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
-#define BODY_MAX 65536U
+#define BODY_MAX 4194304U
 #define TEXT_MAX 4096U
 
 static char body[BODY_MAX]; // The last message of the client.
@@ -183,17 +184,26 @@ static void asked_answer(void) {
     }
 }
 
-int main(void) {
+static void offers_say(bool wants_changes) {
+    char offers[TEXT_MAX / 2U];
+    (void)snprintf(offers, sizeof(offers),
+        "{'capabilities':{'positionEncoding':'utf-8','textDocumentSync':%d,%s",
+        wants_changes ? 2 : 1,
+        "'hoverProvider':true,'definitionProvider':true,'renameProvider':true,"
+        "'referencesProvider':true,'documentSymbolProvider':true,"
+        "'documentFormattingProvider':true,"
+        "'codeActionProvider':{'resolveProvider':true},"
+        "'executeCommandProvider':{'commands':['say']},"
+        "'signatureHelpProvider':{'triggerCharacters':['(']},"
+        "'completionProvider':{'triggerCharacters':['.']}}}");
+    answer(offers);
+}
+
+int main(int argc, char **argv) {
+    const bool wants_changes = argc > 1 && strcmp(argv[1], "changes") == 0;
     while (message_read()) {
         if (is_method("initialize")) {
-            answer("{'capabilities':{'positionEncoding':'utf-8','textDocumentSync':1,"
-                   "'hoverProvider':true,'definitionProvider':true,'renameProvider':true,"
-                   "'referencesProvider':true,'documentSymbolProvider':true,"
-                   "'documentFormattingProvider':true,"
-                   "'codeActionProvider':{'resolveProvider':true},"
-                   "'executeCommandProvider':{'commands':['say']},"
-                   "'signatureHelpProvider':{'triggerCharacters':['(']},"
-                   "'completionProvider':{'triggerCharacters':['.']}}}");
+            offers_say(wants_changes);
         } else if (is_method("textDocument/didOpen") || is_method("textDocument/didChange")) {
             problems_say();
         } else if (is_method("textDocument/completion")) {
