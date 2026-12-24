@@ -46,6 +46,13 @@ typedef blk_frame_selection bk_frame_selection;
 
 typedef blk_frame_cursor bk_frame_cursor;
 
+/// The most that one row may take of what there is for all of them, so that no row is empty because
+/// of the ones above it. The rows that want less take only that.
+typedef struct bk_frame_share {
+    uint32_t text; // Bytes.
+    uint32_t pieces;
+} bk_frame_share;
+
 /// In a piece, `token` is the type of its colour, or `BK_INDEX_NONE`. The app has to find its name
 /// before the text changes, because the lexer may give the number to another one.
 typedef struct bk_frame {
@@ -65,8 +72,9 @@ typedef struct bk_frame {
     uint32_t cursors_count;
     // Things that did not fit. Letters are never lost without BK_FRAME_ROW_IS_CUT.
     uint32_t left_out;
-    uint64_t widest; // The `width` of the widest row.
-    bool is_late;    // Some colours are not the right ones yet: the next frames go on.
+    uint64_t widest;      // The `width` of the widest row.
+    bk_frame_share share; // `UINT32_MAX` if everything fits. The next frame starts with it.
+    bool is_late;         // Some colours are not the right ones yet: the next frames go on.
 } bk_frame;
 
 typedef struct bk_frame_limits {
@@ -126,7 +134,11 @@ typedef struct bk_frame_memory {
     bool is_dirty;             // Its text changed.
     bool is_painted;           // It has the colours of its state.
     bool has_selection;
-    bool is_long; // A line that is cut in parts: its rows may change without an edit.
+    bool is_long;      // A line that is cut in parts: its rows may change without an edit.
+    bool is_lost;      // Something had no room besides its share, so it may have it the next time.
+    uint32_t left_out; // What it adds to the one of the frame.
+    uint32_t text_wanted; // With all the room.
+    uint32_t pieces_wanted;
 } bk_frame_memory;
 
 typedef struct bk_frames {

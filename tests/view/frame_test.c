@@ -233,13 +233,15 @@ static void a_row_that_is_cut_stays(void) {
         TEST_CHECK(time == 0 || is_same(&self, frame, 1, 1));
         stamps_keep(&self, frame);
     }
-    // One more row takes the room of the last one, which is told.
+    // One more row takes some room of all the other ones, which is told, and keeps its letter.
     app_edit(self.document, 0, 0, "b\n");
     const bk_frame *frame = view_frame(&self);
-    TEST_CHECK(frame->left_out == 1);
-    TEST_CHECK(is_same(&self, frame, 2, 1));
-    TEST_CHECK(frame->rows[5].bytes == 999);
-    // And it is whole again.
+    TEST_CHECK(frame->left_out == 5);
+    TEST_CHECK(frame->rows[0].bytes == 1);
+    for (uint32_t row = 1; row < 6; row += 1) {
+        TEST_CHECK(frame->rows[row].bytes > 900 && frame->rows[row].bytes < 1000);
+    }
+    // And they are whole again.
     app_edit(self.document, 0, 2, "");
     TEST_CHECK(view_frame(&self)->rows[4].bytes == 1000);
     view_close(&self);
@@ -259,6 +261,59 @@ static void what_has_no_room_is_told_again(void) {
         TEST_CHECK(time == 0 || is_same(&self, frame, 2, 2));
         stamps_keep(&self, frame);
     }
+    view_close(&self);
+}
+
+// Writes a list of numbers with more pieces than a row may have, and the end of its line.
+static uint32_t list_write(char *text, uint32_t numbers) {
+    uint32_t size = 0;
+    for (uint32_t index = 0; index < numbers; index += 1) {
+        text[size] = (char)('0' + (index % 10U));
+        text[size + 1U] = ',';
+        size += 2U;
+    }
+    text[size] = '\n';
+    text[size + 1U] = 0;
+    return size + 1U;
+}
+
+// The first rows do not leave the ones below without letters nor pieces (#159).
+static void each_row_has_its_part(void) {
+    static view self;
+    static char text[10001];
+    uint32_t size = 0;
+    for (uint32_t line = 0; line < 9; line += 1) {
+        // One of them is short.
+        size += list_write(&text[size], line == 4 ? 3 : 480);
+    }
+    bk_frame_limits limits = limits_usual;
+    limits.tokens_max = 1000;
+    view_open(&self, text, &limits);
+    for (uint32_t time = 0; time < 4; time += 1) {
+        // What the last row that was made leaves here is not touched if none is made.
+        self.frames.tokens.count = 777;
+        const bk_frame *frame = view_frame(&self);
+        TEST_CHECK(frame->left_out > 0);
+        TEST_CHECK(frame->rows_count == 10);
+        for (uint32_t row = 0; row < 9; row += 1) {
+            const bk_frame_row *made = &frame->rows[row];
+            TEST_CHECK(made->bytes == (row == 4 ? 6 : frame->rows[0].bytes));
+            TEST_CHECK(made->pieces_count == (row == 4 ? 6 : frame->rows[0].pieces_count));
+            TEST_CHECK(time == 0 || is_same(&self, frame, row, row));
+            const bk_row_piece *last = &frame->pieces.items[made->pieces + made->pieces_count - 1U];
+            TEST_CHECK(last->range.end == made->bytes);
+        }
+        TEST_CHECK(frame->rows[0].bytes > 400);
+        TEST_CHECK(frame->rows[0].pieces_count > 100);
+        TEST_CHECK((self.frames.tokens.count == 777) == (time > 0));
+        stamps_keep(&self, frame);
+    }
+    // One long row alone has all of its pieces: 256 tokens are the limit of the colours here.
+    app_edit(self.document, 961, size, "a\nb\nc\n");
+    const bk_frame *frame = view_frame(&self);
+    TEST_CHECK(frame->left_out == 0);
+    TEST_CHECK(frame->rows[0].bytes == 960);
+    TEST_CHECK(frame->rows[0].pieces_count == 256);
     view_close(&self);
 }
 
@@ -496,10 +551,13 @@ static void what_does_not_fit_is_counted(void) {
     const bk_frame *frame = view_frame(&self);
     TEST_CHECK(frame->rows_count == 3);
     TEST_CHECK(frame->decorations_count == 1);
-    TEST_CHECK(frame->rows[2].bytes == 2);
-    TEST_CHECK((frame->rows[2].flags & BK_FRAME_ROW_IS_CUT) != 0);
-    // A row, the letters of another one, and a decoration.
-    TEST_CHECK(frame->left_out == 3);
+    // Each row has its part of the 14 letters.
+    for (uint32_t row = 0; row < 3; row += 1) {
+        TEST_CHECK(frame->rows[row].bytes == 4);
+        TEST_CHECK((frame->rows[row].flags & BK_FRAME_ROW_IS_CUT) != 0);
+    }
+    // A row, the letters of the other ones, and a decoration.
+    TEST_CHECK(frame->left_out == 5);
     // The row that had no room may have it now.
     stamps_keep(&self, frame);
     app_edit(self.document, 0, 4, "");
@@ -654,6 +712,7 @@ int main(void) {
         TEST_CASE(the_looks_of_monaco),
         TEST_CASE(only_what_changes_has_another_stamp),
         TEST_CASE(what_has_no_room_is_told_again),
+        TEST_CASE(each_row_has_its_part),
         TEST_CASE(a_frame_waits_for_the_widths),
         TEST_CASE(a_guess_gives_its_place_to_the_right_rows),
         TEST_CASE(a_guess_gives_its_place_to_the_right_width),

@@ -287,8 +287,25 @@ made again as if its line had changed.
 Most rows are **taken as they were**, without looking at their line. Each row keeps which line it is of, which one of
 its rows, and where the line starts and ends, and an edit moves those numbers. The line of the next row is known from
 the row before it and the span that both are in, so nothing is read from the text. A row is looked at if its line
-changed, has a selection or some mark, or is cut in parts; or if its colours or its brackets may be others. One that was
-cut short stays only with room for the longest row that there may be, as how much of it is seen depends on that. After a jump of the screen no old row is near, and nobody looks for them.
+changed, has a selection or some mark, or is cut in parts; or if its colours or its brackets may be others. After a jump
+of the screen no old row is near, and nobody looks for them.
+
+**No row takes the room of the ones below it.** When the letters or the pieces of all the rows do not fit, there is a
+share: the most that one row may have. The rows that want less take what they want, and the others the rest in equal parts.
+So with lines of 15,000 bytes in 60 rows each one has 8,192, and what is lost is at its right end. Each row remembers what
+it wanted, so the share is known when the frame is made, and then the rows are made again, twice at most in the measures
+below. It stays for the next frame while everything fits and nobody would have an eighth more with another one, and a
+sixteenth of it is left free, so a key does not change it. A row that was cut by its share is kept as any other one, if the
+share is the same.
+
+| JSON without wrapping, 60 rows, 24th of December of 2026 | Before | Now |
+| --- | --- | --- |
+| Rows without pieces, or without letters, with lines of 5,000 bytes | 41 | 0 |
+| The same, with lines of 15,000 | 50 | 0 |
+| A frame with nothing changed, with lines of 5,000 bytes | 8.2 ms | 0.09 ms |
+| The same, with lines of 15,000 | 23 ms | 0.09 ms |
+| Three rows down, with lines of 15,000 | 12 to 46 ms | 1.4 ms |
+| The first frame, with lines of 15,000 | 24 ms | 70 ms |
 
 In the same way, who goes down the screen keeps the span where it is, and who goes over the lines keeps the leaf of the
 tree: from one span to the next there is no search from the root.

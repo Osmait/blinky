@@ -35,6 +35,7 @@ void bk_row_pieces_clear(bk_row_pieces *pieces) {
     pieces->looks_count = 0;
     pieces->marks_count = 0;
     pieces->left_out = 0;
+    pieces->items_left_out = 0;
 }
 
 void bk_row_pieces_mark(bk_row_pieces *pieces, const bk_row_mark *mark) {
@@ -346,6 +347,7 @@ static void piece_add(bk_row_pieces *pieces, const bk_row_piece *piece, uint32_t
     }
     // Its letters are not lost: they look as the ones before them.
     pieces->left_out += 1;
+    pieces->items_left_out += 1;
     if (pieces->items_count > first) {
         pieces->items[pieces->items_count - 1U].range.end = piece->range.end;
     }

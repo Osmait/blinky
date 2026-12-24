@@ -73,7 +73,8 @@ typedef struct bk_row_pieces {
     uint32_t items_count;
     uint32_t looks_count;
     uint32_t marks_count;
-    uint32_t left_out; // Looks and pieces that did not fit, of all the rows.
+    uint32_t left_out;       // Looks and pieces that did not fit, of all the rows.
+    uint32_t items_left_out; // Only the pieces.
 } bk_row_pieces;
 
 typedef struct bk_row_pieces_limits {

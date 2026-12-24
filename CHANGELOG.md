@@ -49,6 +49,9 @@ Versions 0.x may break the API. Each one says how to move to it.
   ended the app.
 - A pattern that takes too long in one line leaves it as soon at the end of a long text as at its start. In 40 MB it took 18
   times more calls of `blk_finding_step`.
+- Without wrapping, the first rows of a file with lines of some thousand letters no longer leave the ones below without
+  letters nor colours: when not everything fits, each row has its part. And those rows are kept, so a frame with nothing
+  changed takes 0.1 ms and not up to 26.
 - `docs/api-1.0.md` proposes what to change in the API before 1.0.
 - `blinky_lsp.h` says that the snapshot of the client may give `BLK_SNAPSHOT_HOLDS_MEMORY`, and that the app then reserves
   `missing_bytes`: waiting does not help. The code of the guide does it, and the terminal example says when it cannot.
