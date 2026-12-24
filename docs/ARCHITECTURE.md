@@ -10,7 +10,7 @@ the list in `tools/tidy/rules.c` (`unknown_layer`).
 
 | Layer | What it knows |
 | --- | --- |
-| `base` | Memory, trees, Unicode, assertions |
+| `base` | Memory, trees, Unicode, assertions, and the versions of the structs of an app |
 | `text` | Piece tree, snapshots, positions, undo, anchors, marks |
 | `rules` | Regex, Monarch, and what each language says about pairs, comments and indentation |
 | `edit` | Cursors, typing, commands, snippets |
