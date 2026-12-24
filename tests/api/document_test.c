@@ -158,6 +158,61 @@ static void a_full_document_says_how_much_to_reserve(void) {
     TEST_CHECK(memory.alive == 0);
 }
 
+#define MANY_EDITS 1000U
+#define LONG_BYTES 1000U
+
+// More edits than `edits_max`, each one a letter for a text that goes from one block to the next.
+// The app reserves what it is told, and then the command and its undo end well.
+static void many_edits_in_a_full_document(uint32_t text_bytes) {
+    static uint8_t text[2U * MANY_EDITS];
+    static uint8_t instead[LONG_BYTES];
+    static blk_edit edits[MANY_EDITS];
+    (void)memset(text, 'x', sizeof(text));
+    (void)memset(instead, 'y', sizeof(instead));
+    for (uint32_t index = 0; index < MANY_EDITS; index += 1) {
+        const uint64_t start = 2U * (uint64_t)index;
+        edits[index] = (blk_edit){
+            .start = start, .end = start + 1U, .text = instead, .text_bytes = text_bytes};
+    }
+    app_memory memory = {.allocations = 0};
+    const blk_document_options options = {.size = sizeof(options),
+        .allocator = app_allocator(&memory),
+        .text = text,
+        .text_bytes = sizeof(text),
+        .text_bytes_max = sizeof(text) + 1000U,
+        .edits_max = 264};
+    blk_document *document = NULL;
+    TEST_CHECK(blk_document_create(&options, &document) == BLK_OK);
+    const blk_command command = {.size = sizeof(command), .edits = edits, .count = MANY_EDITS};
+    blk_answer answer = {.size = sizeof(answer)};
+    blk_result result = blk_document_edit(document, &command, &answer);
+    for (uint32_t turn = 0; turn < 31U && result == BLK_LIMIT_REACHED; turn += 1) {
+        TEST_CHECK(blk_document_reserve(document, answer.missing_bytes) == BLK_OK);
+        result = blk_document_edit(document, &command, &answer);
+    }
+    TEST_CHECK(result == BLK_OK);
+    const uint64_t end = MANY_EDITS * ((uint64_t)text_bytes + 1U);
+    TEST_CHECK(blk_text_end(blk_document_text(document)).byte == end);
+    TEST_CHECK(blk_document_undo(document, &answer) == BLK_OK);
+    uint8_t read[sizeof(text)];
+    uint64_t read_bytes = 0;
+    const blk_text *now = blk_document_text(document);
+    TEST_CHECK(blk_text_end(now).byte == sizeof(text));
+    TEST_CHECK(blk_text_read(now, 0, read, sizeof(read), &read_bytes) == BLK_OK);
+    TEST_CHECK(read_bytes == sizeof(text) && memcmp(read, text, sizeof(text)) == 0);
+    // Redo may have had no room, and then undo said it.
+    const blk_result redone = blk_document_redo(document, NULL);
+    TEST_CHECK(redone == (answer.undo_forgotten > 0 ? BLK_NOTHING_TO_DO : BLK_OK));
+    TEST_CHECK(blk_document_destroy(document) == BLK_OK);
+}
+
+static void a_command_in_a_full_document_ends_well(void) {
+    static const uint32_t sizes[] = {1, 100, 300, 500, LONG_BYTES};
+    for (uint32_t index = 0; index < sizeof(sizes) / sizeof(sizes[0]); index += 1) {
+        many_edits_in_a_full_document(sizes[index]);
+    }
+}
+
 // A struct of another version, a flag that does not exist yet, and places that are not one.
 static void what_is_not_known_is_refused(void) {
     app_memory memory = {.allocations = 0};
@@ -266,6 +321,7 @@ int main(void) {
         TEST_CASE(an_edit_of_several_documents),
         TEST_CASE(a_snapshot_does_not_change),
         TEST_CASE(a_full_document_says_how_much_to_reserve),
+        TEST_CASE(a_command_in_a_full_document_ends_well),
         TEST_CASE(what_is_not_known_is_refused),
         TEST_CASE(the_largest_text),
         TEST_CASE(misuse_stops_the_program),

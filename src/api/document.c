@@ -162,7 +162,9 @@ blk_result blk_document_undo(blk_document *document, blk_answer *answer) {
     if (!answer_is_good(answer)) return BLK_INVALID;
     bk_answer given = {.missing_bytes = 0};
     const bk_result result = bk_document_undo(inside, &given);
-    BK_ASSERT(result != BK_OK || bk_history_has_redo(&inside->history));
+    // Without room to keep what it takes out, the text comes back and there is no redo.
+    const bool is_kept = bk_history_has_redo(&inside->history);
+    BK_ASSERT(result != BK_OK || is_kept || given.forgotten_records > 0);
     return answer_give(result, &given, answer);
 }
 

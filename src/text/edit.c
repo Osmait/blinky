@@ -142,7 +142,7 @@ static void record_keep(bk_document *document, bk_record *record, const edit_rem
     BK_ASSERT((record->flags & BK_RECORD_NEWLINE) == 0);
     if (removed_is_piece(document, removed, &piece)) {
         bk_record_piece_set(record, &piece);
-        bk_tree_release(nodes, removed->tree);
+        if (removed->tree != BK_TREE_NONE) bk_tree_node_empty(nodes, removed->tree);
         return;
     }
     const uint32_t flags = record->flags;
@@ -254,7 +254,7 @@ static bool record_continue(bk_document *document, record_joins *joins, const bk
     if (piece.sums.of[BK_SUM_BYTES] > bk_record_piece_bytes_max(document)) return false;
     last->at = (uint32_t)start;
     bk_record_piece_set(last, &piece);
-    bk_tree_release(&document->nodes, removed->tree);
+    if (removed->tree != BK_TREE_NONE) bk_tree_node_empty(&document->nodes, removed->tree);
     joins_next(history, joins);
     return true;
 }
