@@ -102,6 +102,8 @@ pub const Page = struct {
         quick: Quick = .{},
         /// The file that somebody wants to close with changes: the second time it is closed.
         closing: ?*const anyopaque = null,
+        /// The window was asked to close, which nobody can stop. A macro may go on until the next frame.
+        is_leaving: bool = false,
         message: []const u8 = "",
         message_room: [128]u8 = undefined,
     };
@@ -323,6 +325,8 @@ pub const Page = struct {
             page.say("{s} has changes. With ! it closes without them", .{one.name});
             return false;
         }
+        if (page.data.is_leaving) return false;
+        page.data.is_leaving = true;
         context.ask_window(.close);
         return true;
     }

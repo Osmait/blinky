@@ -388,7 +388,10 @@ static bool put_end(put_work *work) {
     window->wants_again = true;
     const bk_vim_place start = bk_vim_in_line(window, work->start);
     const bk_vim_place end = bk_vim_in_line(window, work->end);
-    bk_vim_change_marks(window, bk_vim_byte_of(window, start), bk_vim_byte_of(window, end));
+    // Not `bk_vim_change_marks`: a block with nothing in it may end before it starts, as in Vim.
+    bk_vim_mark *const marks = window->buffer->specials;
+    bk_vim_mark_set(window, &marks[BK_VIM_MARK_START], bk_vim_byte_of(window, start));
+    bk_vim_mark_set(window, &marks[BK_VIM_MARK_END], bk_vim_byte_of(window, end));
     BK_ASSERT(window->cursor <= bk_vim_size(window));
     return true;
 }

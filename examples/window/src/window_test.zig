@@ -802,6 +802,17 @@ test "Vim goes with the clipboard, the folds, the files and the find of the wind
     try std.testing.expectEqual(count, stage.files.list.items.len);
 }
 
+test "a macro that closes the last file again and again closes the window once" {
+    var own: Project = undefined;
+    try open_with_vim(&own, &.{.{ "one.txt", "one\n" }});
+    defer own.close();
+    const stage = &own.stage;
+    try type_keys(stage, "qa:q");
+    try stage.press("enter");
+    try type_keys(stage, "q20@a");
+    try expect_text(stage.model, "one\n");
+}
+
 test "a command of Vim that needs more room than the document has gets it" {
     var own: Project = undefined;
     const gpa = std.testing.allocator;

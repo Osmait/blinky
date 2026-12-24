@@ -143,16 +143,18 @@ fn text_of(model: *const Model) ![]u8 {
     return made;
 }
 
-/// All the way back and all the way forward.
+/// All the way back, and forward to where it was.
 fn undo_all(model: *Model, name: []const u8) !void {
     const gpa = std.testing.allocator;
     const last = try text_of(model);
     defer gpa.free(last);
-    while (model.document_info().can_undo == 1) try std.testing.expect(model.run(c.BLK_DO_UNDO, .{}));
+    var steps: u32 = 0;
+    while (model.document_info().can_undo == 1) : (steps += 1) try std.testing.expect(model.run(c.BLK_DO_UNDO, .{}));
     const first = try text_of(model);
     defer gpa.free(first);
     for (texts) |one| if (std.mem.eql(u8, name, one[0])) try std.testing.expectEqualStrings(one[1], first);
-    while (model.document_info().can_redo == 1) try std.testing.expect(model.run(c.BLK_DO_REDO, .{}));
+    // The last keys may have been the ones of undo, and then there is more to do again than this.
+    for (0..steps) |_| try std.testing.expect(model.run(c.BLK_DO_REDO, .{}));
     const again = try text_of(model);
     defer gpa.free(again);
     try std.testing.expectEqualStrings(last, again);

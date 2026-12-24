@@ -400,6 +400,13 @@ static void what_random_keys_broke_stays_right(void) {
     TEST_CHECK(vim_world_keys(&world, "i<C-r>=c<Esc>") == BLK_OK); // There are no expressions.
     vim_world_check(&world, "cab", 0);
     vim_world_close(&world);
+    // After the last letter, a change of an empty block ends before it starts, as in Vim.
+    open_text(&world, "ab\n\n");
+    TEST_CHECK(vim_world_keys(&world, "j<C-v>\"ayk$\"ap") == BLK_OK);
+    vim_world_check(&world, "ab\n\n", 1);
+    TEST_CHECK(vim_world_keys(&world, "3\"ap") == BLK_OK);
+    vim_world_check(&world, "ab  \n\n", 2);
+    vim_world_close(&world);
     // The insert ends, and an undo is of Normal mode again.
     open_text(&world, "one\ntwo\nthree");
     TEST_CHECK(vim_world_keys(&world, "c:g/two/d<CR><Esc>") == BLK_OK);

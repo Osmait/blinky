@@ -14,7 +14,7 @@ Versions 0.x may break the API. Each one says how to move to it.
   blanks, with `\r\n` in what it writes, with a snippet open and with linked ranges. With more than one round, the blanks
   of that Enter stay, and the snippet and the linked ranges end.
 - Selecting with the mouse while Vim inserts no longer stops the program if the end of the insert takes away blanks at the
-  end of the text.
+  end of the text. Neither does putting a block with nothing in it at the end of a line.
 - The lines that stay at the top may be asked for just after an edit that joins the first lines of two folds.
 - A word typed or deleted with thousands of cursors is undone whole. Its first keys were forgotten, and undo left a text that
   nobody wrote. Now such a key may be `BLK_LIMIT_REACHED` with `missing_bytes`, and it fits after reserving.
