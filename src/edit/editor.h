@@ -507,6 +507,7 @@ typedef struct bk_done {
     // A text typed on the keyboard is a command for each letter. If one is refused, how many bytes
     // went in before it.
     uint32_t text_done;
+    uint32_t transforms_left_out; // Of a snippet: what they had to write does not fit.
     // With BK_NEEDS_TOKENS, the command is a sequence that stays open: the text changed, and only
     // BK_DO_SEQUENCE_CONTINUE and BK_DO_SEQUENCE_CANCEL go on. With BK_BUSY, the sequence was
     // already open.

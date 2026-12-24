@@ -154,7 +154,7 @@ static void rows_and_heights_with_extras(void) {
     TEST_CHECK(bk_spans_at_height(&spans, 290, 20).line == 6);
     TEST_CHECK(bk_spans_at_height(&spans, 340, 20).line == 7);
     // A zone may be seen in a hidden line.
-    bk_spans_hide(&spans, 3, 1);
+    bk_spans_hide(&spans, 3, 1, BK_HIDDEN_BY_APP);
     TEST_CHECK(bk_spans_total(&spans).rows == 18);
     TEST_CHECK(bk_spans_total(&spans).extra.height == 30);
     bk_spans_extra_set(&spans, 3, (bk_span_extra){.height = 50});
@@ -164,7 +164,7 @@ static void rows_and_heights_with_extras(void) {
 
 static void measure_what_is_hidden(void) {
     bk_spans spans = spans_open(64, 10);
-    bk_spans_hide(&spans, 2, 3);
+    bk_spans_hide(&spans, 2, 3, BK_HIDDEN_BY_APP);
     bk_spans_measured(&spans, &(bk_spans_measure){.line = 3, .lines = 1, .rows = 1});
 }
 
@@ -173,7 +173,7 @@ static void hidden_ranges_until_there_is_no_room(void) {
     bk_spans spans = spans_open(spans_max, 10000);
     uint32_t count = 0;
     while (bk_spans_has_room(&spans, 1)) {
-        bk_spans_hide(&spans, (count * 4U) + 1U, 2);
+        bk_spans_hide(&spans, (count * 4U) + 1U, 2, BK_HIDDEN_BY_APP);
         count += 1;
         TEST_CHECK(spans.alone_count == count);
     }
@@ -184,7 +184,7 @@ static void hidden_ranges_until_there_is_no_room(void) {
         bk_spans_measured(&spans, &(bk_spans_measure){.line = line, .lines = 1, .rows = 2});
     }
     bk_spans_check(&spans);
-    bk_spans_show(&spans, 0, 100);
+    bk_spans_show(&spans, 0, 100, BK_HIDDEN_BY_APP);
     TEST_CHECK(bk_spans_has_room(&spans, 25));
     TEST_CHECK(!bk_spans_has_room(&spans, 26));
 }

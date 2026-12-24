@@ -28,6 +28,7 @@
 #include "text/marks.h"
 #include "text/positions.h"
 #include "text/reader.h"
+#include "text/room.h"
 #include "text/search.h"
 #include "text/snapshot.h"
 
@@ -87,6 +88,7 @@ void bk_finding_moved(bk_finding *self) {
     const bk_selection selection = bk_cursor_selection(&self->editor->cursors.cursors[0]);
     self->start = finding_position(&reader, (uint32_t)bk_executor_byte(&reader, selection.place));
     self->current = BK_MATCHES_NONE;
+    self->is_moving_after = false; // The person is in the text now, and stays there.
 }
 
 // `changeMatchInfo`.
@@ -371,6 +373,15 @@ static uint32_t finding_units(const uint8_t *text, uint32_t text_bytes) {
     return units;
 }
 
+static bk_result finding_edit(bk_finding *self, const bk_do *command) {
+    const bk_done done = bk_editor_do(self->editor, command);
+    BK_ASSERT(!done.is_open);
+    self->answer.missing_bytes = done.answer.missing_bytes;
+    self->answer.forgotten_records += done.answer.forgotten_records;
+    BK_ASSERT(done.result != BK_OK || done.answer.missing_bytes == 0);
+    return done.result;
+}
+
 // `replace`, now that the match of the selection is known, or the next one.
 static void finding_replace(bk_finding *self, const bk_match *match) {
     BK_ASSERT(self->job == BK_FINDING_IDLE);
@@ -393,7 +404,7 @@ static void finding_replace(bk_finding *self, const bk_match *match) {
     const blk_edit edit = {
         .start = match->start.at, .end = match->end.at, .text = self->written, .text_bytes = size};
     const bk_do command = {.kind = BK_DO_REPLACE_MATCH, .edits = &edit, .edits_count = 1};
-    const bk_result result = bk_editor_do(self->editor, &command).result;
+    const bk_result result = finding_edit(self, &command);
     if (result != BK_OK && result != BK_NOTHING_TO_DO) {
         self->result = result;
         return;
@@ -458,9 +469,14 @@ static bk_result finding_round(bk_finding *self) {
         .is_continuing = self->rounds > 0,
         .edits = self->edits,
         .edits_count = self->edits_count};
-    bk_document_unlock(self->editor->document);
-    const bk_result result = bk_editor_do(self->editor, &command).result;
-    bk_document_lock(self->editor->document);
+    bk_document *document = self->editor->document;
+    bk_document_unlock(document);
+    // A round may not make room by forgetting the ones before it: all of them are undone together.
+    const bool is_kept = document->content != self->content;
+    if (is_kept) bk_document_keep(document, true);
+    const bk_result result = finding_edit(self, &command);
+    if (is_kept) bk_document_keep(document, false);
+    bk_document_lock(document);
     if (result != BK_OK && result != BK_NOTHING_TO_DO) return result;
     self->shift = shift;
     self->rounds += 1;
@@ -479,9 +495,27 @@ static void finding_replace_leave(bk_finding *self) {
     self->job = BK_FINDING_IDLE;
 }
 
+// Replacing all is all or nothing: the rounds that went in go back.
+static bk_result finding_replace_back(bk_finding *self, bk_result result) {
+    bk_document *document = self->editor->document;
+    BK_ASSERT(!document->is_locked);
+    BK_ASSERT(self->snapshot == NULL);
+    if (document->content != self->content) {
+        const bk_done undone = bk_editor_do(self->editor, &(bk_do){.kind = BK_DO_UNDO});
+        // Without nodes even for that, they stay, and the person may still undo them.
+        BK_ASSERT((undone.result == BK_OK) == (document->content == self->content));
+        if (undone.result == BK_OK) bk_document_redo_forget(document);
+    }
+    // The snapshot was the one of the box, if there is no other one.
+    bk_snapshots_collect(document);
+    const bool is_own = bk_snapshots_oldest(document) == BK_SNAPSHOTS_NONE;
+    return result == BK_SNAPSHOT_HOLDS_MEMORY && is_own ? BK_LIMIT_REACHED : result;
+}
+
 static void finding_replace_end(bk_finding *self, bk_result result) {
     if (result == BK_OK) result = finding_round(self);
     finding_replace_leave(self);
+    if (result != BK_OK) result = finding_replace_back(self, result);
     finding_search(self, false);
     BK_ASSERT(self->job == BK_FINDING_SEARCHING);
     self->result = result;
@@ -594,7 +628,7 @@ bool bk_finding_step(bk_finding *self, uint32_t work) {
             self->result = BK_BUSY;
             return false;
         }
-        finding_search(self, self->is_moving_after);
+        finding_search(self, false); // `research(false)`.
     }
     const uint32_t part = work < FINDING_TURNS ? 1U : work / FINDING_TURNS;
     for (uint32_t turn = 0; turn < FINDING_TURNS && self->job != BK_FINDING_IDLE; turn += 1) {
@@ -632,6 +666,7 @@ static bk_result finding_replace_all(bk_finding *self) {
     self->edits_count = 0;
     self->written_bytes = 0;
     self->rounds = 0;
+    self->content = document->content;
     self->shift = 0;
     return BK_OK;
 }
@@ -667,6 +702,7 @@ bk_result bk_finding_do(bk_finding *self, bk_finding_command command, uint32_t i
     if (is_edit && self->editor->settings.is_read_only) return BK_NOTHING_TO_DO;
     bk_editor_follow(self->editor);
     self->result = BK_OK;
+    self->answer = (bk_answer){.missing_bytes = 0};
     if (is_search) {
         const bool is_moving = self->job == BK_FINDING_SEARCHING && self->is_moving_after;
         finding_search(self, is_moving);

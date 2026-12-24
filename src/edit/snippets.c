@@ -110,9 +110,11 @@ bk_done bk_snippets_do(bk_editor *editor, const bk_do *command) {
         // What the steps before it forgot counts too.
         const uint32_t forgotten = done.answer.forgotten_records + moved.answer.forgotten_records;
         const bool is_almost_full = done.answer.is_almost_full || moved.answer.is_almost_full;
-        if (moved.result != BK_OK) done = moved;
+        BK_ASSERT(moved.result == BK_OK);
         done.answer.forgotten_records = forgotten;
         done.answer.is_almost_full = is_almost_full;
+        done.transforms_left_out += moved.transforms_left_out;
+        done.cursors_left_out = moved.cursors_left_out;
         if (moved.reveal.what != BK_REVEAL_NOTHING) done.reveal = moved.reveal;
         snippets_update(editor);
     }

@@ -11,6 +11,9 @@
 typedef struct bk_room {
     uint32_t text_bytes; // New.
     uint32_t changes;    // Of the text.
+    // How many of them may take out more than one piece, and keep it. Each one needs a tree.
+    uint32_t trees;
+    bool continues; // It is undone with the last group.
     // With undo and redo, the changes are these records of the history.
     bool is_history;
     uint32_t record_first;
@@ -19,7 +22,9 @@ typedef struct bk_room {
 } bk_room;
 
 typedef struct bk_answer {
-    uint64_t missing_bytes;     // With BK_LIMIT_REACHED: how much to reserve.
+    // How much to reserve, also with BK_SNAPSHOT_HOLDS_MEMORY, so as not to wait. Zero if more
+    // memory does not help.
+    uint64_t missing_bytes;
     uint32_t forgotten_records; // Of undo, the oldest ones. Undo and redo may forget redo too.
     uint32_t tag;               // With undo and redo: the one that the app gave to that edit.
     bool is_almost_full;        // Above 75%: better to reserve now than in the middle of a key.

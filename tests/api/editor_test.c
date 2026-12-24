@@ -1072,6 +1072,67 @@ static void any_number_is_true(void) {
     world_close(&self);
 }
 
+// The snippet is in the text and the transform of the place that it leaves does not fit: trying
+// again would write it twice (#48).
+static void a_transform_left_out_is_not_a_refusal(void) {
+    world self;
+    world_open(&self, "");
+    blk_snippet snippet = {
+        .size = sizeof(snippet), .text = {.text = letters("<${1:a}>$2"), .text_bytes = 10}};
+    TEST_CHECK(blk_editor_snippet(self.editor, &snippet, NULL) == BLK_OK);
+    static char large[60000];
+    static const char first[] = "${1:foo}${1/.*/";
+    static const char last[] = "/}$2";
+    memset(large, 'L', sizeof(large));
+    memcpy(large, first, sizeof(first) - 1U);
+    memcpy(&large[sizeof(large) - sizeof(last)], last, sizeof(last));
+    snippet.text = (blk_piece){.text = letters(large), .text_bytes = sizeof(large) - 1U};
+    static char typed[8001];
+    memset(typed, 't', sizeof(typed) - 1U);
+    TEST_CHECK(run_with(&self, BLK_DO_TYPE, 0, typed) == BLK_OK);
+    blk_editor_answer answer = {.size = sizeof(answer)};
+    TEST_CHECK(blk_editor_snippet(self.editor, &snippet, &answer) == BLK_OK);
+    TEST_CHECK(answer.transforms_left_out == 1);
+    TEST_CHECK(blk_text_end(blk_document_text(self.document)).byte < 8100);
+    world_close(&self);
+}
+
+#define MANY_CURSORS UINT32_C(10000)
+
+// With the options that an app does not touch: typing, deleting and undo of a word (#11).
+static void thousands_of_cursors(void) {
+    static char text[(2U * MANY_CURSORS) + 1U];
+    static blk_selection selections[MANY_CURSORS];
+    for (uint32_t index = 0; index < MANY_CURSORS; index += 1) {
+        const uint64_t at = UINT64_C(2) * index;
+        text[at] = 'a';
+        text[at + 1U] = '\n';
+        selections[index] = (blk_selection){.anchor = at, .cursor = at};
+    }
+    world self = {.memory = {.allocations = 0}};
+    const blk_document_options document = {.size = sizeof(document),
+        .allocator = app_allocator(&self.memory),
+        .text = letters(text),
+        .text_bytes = sizeof(text) - 1U,
+        .text_bytes_max = 1U << 26U};
+    TEST_CHECK(blk_document_create(&document, &self.document) == BLK_OK);
+    blk_editor_options options = options_of(&self);
+    options.cursors_max = MANY_CURSORS;
+    TEST_CHECK(blk_editor_create(&options, &self.editor) == BLK_OK);
+    TEST_CHECK(blk_editor_select(self.editor, selections, MANY_CURSORS, NULL) == BLK_OK);
+    for (uint32_t key = 0; key < 5; key += 1) {
+        TEST_CHECK(run_with(&self, BLK_DO_TYPE, BLK_HOW_KEYBOARD, "x") == BLK_OK);
+    }
+    TEST_CHECK(blk_text_end(blk_document_text(self.document)).byte == UINT64_C(7) * MANY_CURSORS);
+    TEST_CHECK(run_with(&self, BLK_DO_UNDO, 0, NULL) == BLK_OK);
+    TEST_CHECK(blk_text_end(blk_document_text(self.document)).byte == UINT64_C(2) * MANY_CURSORS);
+    TEST_CHECK(blk_editor_selections(self.editor, NULL, 0) == MANY_CURSORS);
+    blk_document_info info = {.size = sizeof(info)};
+    TEST_CHECK(blk_document_info_get(self.document, &info) == BLK_OK);
+    TEST_CHECK(info.can_undo == 0);
+    world_close(&self);
+}
+
 int main(void) {
     static const test_case cases[] = {
         TEST_CASE(what_an_app_does_all_day),
@@ -1106,6 +1167,8 @@ int main(void) {
         TEST_CASE(a_command_after_the_app_edits),
         TEST_CASE(any_limit_is_good_or_not),
         TEST_CASE(any_number_is_true),
+        TEST_CASE(a_transform_left_out_is_not_a_refusal),
+        TEST_CASE(thousands_of_cursors),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

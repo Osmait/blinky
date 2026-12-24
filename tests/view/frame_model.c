@@ -36,6 +36,7 @@
 #include "view/row_marks.h"
 #include "view/row_pieces.h"
 #include "view/scroll.h"
+#include "view/spans.h"
 #include "view/vertical.h"
 #include "view/widths.h"
 #include "view/wrapping.h"
@@ -1012,10 +1013,12 @@ static void lines_change(model *self, source *from) {
     uint32_t count = source_take(from, 9);
     if (count > self->lines - line) count = self->lines - line;
     if (source_take(from, 2) == 0) {
-        TEST_CHECK(bk_projection_show(&self->projection, (bk_line){line}, count) == BK_OK);
+        TEST_CHECK(bk_projection_show(
+                       &self->projection, (bk_line){line}, count, BK_HIDDEN_BY_APP) == BK_OK);
         return;
     }
-    const bk_result result = bk_projection_hide(&self->projection, (bk_line){line}, count);
+    const bk_result result = bk_projection_hide(
+        &self->projection, (bk_line){line}, count, BK_HIDDEN_BY_APP);
     TEST_CHECK(result == BK_OK || result == BK_INVALID);
 }
 

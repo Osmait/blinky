@@ -62,12 +62,17 @@ static bool is_painted(const bk_reader *reader, const bk_accept_question *questi
     return bk_ghost_text(reader, &ghost, diff, parts);
 }
 
+// As the executor puts them: what is written at the start of a range goes before it, and two that
+// are written at the same place go as they were given.
 static bool order_is_after(const void *context, uint32_t first, uint32_t second) {
     const bk_accept_edits *accepted = context;
     BK_ASSERT(first < accepted->count);
     BK_ASSERT(second < accepted->count);
-    const uint32_t one = accepted->edits[accepted->order[first]].start.at;
-    return one > accepted->edits[accepted->order[second]].start.at;
+    const bk_suggestion_edit *one = &accepted->edits[accepted->order[first]];
+    const bk_suggestion_edit *two = &accepted->edits[accepted->order[second]];
+    if (one->end.at != two->end.at) return one->end.at > two->end.at;
+    if (one->start.at != two->start.at) return one->start.at > two->start.at;
+    return accepted->order[first] > accepted->order[second];
 }
 
 static void order_swap(void *context, uint32_t first, uint32_t second) {
@@ -87,18 +92,19 @@ static bk_spot spot_find(const bk_reader *reader, bk_byte place) {
     return (bk_spot){.line = line, .column = place.at - bytes.start};
 }
 
-// The spot after some text that is written at a spot.
+// The spot after some text that is written at a spot. The other edits of an app may have the line
+// breaks of Windows.
 static bk_spot spot_past(bk_spot spot, const uint8_t *text, uint32_t bytes) {
     BK_ASSERT(text != NULL || bytes == 0);
-    uint32_t at = 0;
-    while (at < bytes) {
-        const uint32_t next = (uint32_t)bk_utf8_find_byte(&text[at], bytes - at, '\n');
-        if (next == bytes - at) break;
+    BK_ASSERT(spot.column <= UINT32_MAX - bytes);
+    for (uint32_t at = 0; at < bytes; at += 1) {
+        if (text[at] != '\n' && text[at] != '\r') {
+            spot.column += 1;
+            continue;
+        }
         spot = (bk_spot){.line = {spot.line.at + 1U}, .column = 0};
-        at += next + 1U;
+        if (text[at] == '\r' && at + 1U < bytes && text[at + 1U] == '\n') at += 1;
     }
-    BK_ASSERT(at <= bytes);
-    spot.column += bytes - at;
     return spot;
 }
 
@@ -149,6 +155,7 @@ bool bk_suggestion_accept(const bk_reader *reader, const bk_accept_question *que
     accepted->is_whole = is_whole;
     accepted->edits[0] = edit;
     accepted->count = 1;
+    bool is_shared = false;
     for (uint32_t index = 1; index < question->cursors_count; index += 1) {
         bk_suggestion_edit *next = &accepted->edits[accepted->count];
         const bk_byte own = question->cursors[index];
@@ -156,7 +163,10 @@ bool bk_suggestion_accept(const bk_reader *reader, const bk_accept_question *que
         // `state.edits` has only the ones that are painted too.
         if (is_whole && !is_painted(reader, question, next, index, diff, parts)) continue;
         accepted->count += 1;
+        is_shared = is_shared || (own.at >= edit.start.at && own.at <= edit.end.at);
     }
+    // Two edits cannot go over the same text, so the main one has only what changes too.
+    if (is_shared) accepted->edits[0] = bk_suggestion_trim(reader, &edit);
     bk_suggestion_ends(reader, accepted, true);
     return true;
 }

@@ -11,6 +11,7 @@
 #include "test.h"
 #include "view/line_walk.h"
 #include "view/projection.h"
+#include "view/spans.h"
 
 #include <stdalign.h>
 #include <stdbool.h>
@@ -81,7 +82,7 @@ static void of_the_indentation(void) {
     TEST_CHECK(guide_is(0, 1, 0, 1) && guide_is(1, 2, 0, 1) && guide_is(2, 2, 1, 0));
     TEST_CHECK(guide_is(3, 3, 0, 1));
     // The hidden lines have none, and the others are the same ones.
-    TEST_CHECK(bk_projection_hide(&projection, (bk_line){1}, 1) == BK_OK);
+    TEST_CHECK(bk_projection_hide(&projection, (bk_line){1}, 1, BK_HIDDEN_BY_APP) == BK_OK);
     guides = guides_of(0, 4, GUIDES_MAX);
     TEST_CHECK(guides.count == 3 && guide_is(0, 1, 0, 1));
     view_close();

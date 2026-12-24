@@ -179,7 +179,7 @@ static void recovery_finish(bk_document *document) {
     recovery->cycles += 1;
 }
 
-static void removed_drop(bk_document *document, const bk_tree_run *removed, uint32_t tree) {
+void bk_removed_drop(bk_document *document, const bk_tree_run *removed, uint32_t tree) {
     BK_ASSERT(tree == BK_TREE_NONE || removed->count == 0);
     BK_ASSERT(removed->count <= BK_TREE_RUN_ITEMS_MAX);
     for (uint32_t index = 0; index < removed->count; index += 1) {
@@ -219,7 +219,7 @@ static uint32_t range_move(
     bk_tree_run removed;
     const uint32_t tree = bk_tree_replace(&document->nodes, root, &change, &removed);
     document->recovery.trees_cut += tree == BK_TREE_NONE ? 0U : 1U;
-    removed_drop(document, &removed, tree);
+    bk_removed_drop(document, &removed, tree);
     return from + moved;
 }
 

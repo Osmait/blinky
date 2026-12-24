@@ -25,10 +25,11 @@ static blk_sticky_options options_usual(sticky_world *self) {
         .view = self->world.view};
 }
 
-static void world_open(sticky_world *self) {
+static void world_open_text(sticky_world *self, const char *shown, uint32_t wrap) {
     blk_view_settings settings = view_world_settings();
     settings.height = (uint32_t)(8U * WORLD_ROW); // Two lines are a quarter.
-    view_world_open(&self->world, text, &settings);
+    settings.wrap = wrap;
+    view_world_open(&self->world, shown, &settings);
     const blk_document_indents_options indents = {.size = sizeof(indents),
         .language = BLK_LANGUAGE_UNKNOWN,
         .allocator = app_allocator(&self->world.memory),
@@ -45,6 +46,10 @@ static void world_open(sticky_world *self) {
     }
     const blk_sticky_options options = options_usual(self);
     TEST_CHECK(blk_sticky_create(&options, &self->sticky) == BLK_OK);
+}
+
+static void world_open(sticky_world *self) {
+    world_open_text(self, text, BLK_WRAP_OFF);
 }
 
 static void world_close(sticky_world *self) {
@@ -151,12 +156,44 @@ static void one_that_is_hidden(void) {
     world_close(&self);
 }
 
+// Far away, the lines where the blocks start are measured now, and what is below them moves.
+static void after_a_jump(void) {
+    static char letters[60000];
+    uint32_t size = 0;
+    for (uint32_t method = 0; method < 4; method += 1) {
+        for (uint32_t line = 0; line < 120; line += 1) {
+            // Wrapped in five rows, and the first one of each method in less of them.
+            const uint32_t columns = line == 0 ? 90U : 98U;
+            letters[size] = ' ';
+            letters[size + 1U] = line == 0 ? 'm' : ' ';
+            for (uint32_t at = 2; at < columns; at += 1) letters[size + at] = 'x';
+            letters[size + columns] = '\n';
+            size += columns + 1U;
+        }
+    }
+    letters[size] = 0;
+    static sticky_world self;
+    uint32_t moved = 0;
+    for (uint32_t jump = 1; jump < 40; jump += 1) {
+        world_open_text(&self, letters, BLK_WRAP_ON);
+        TEST_CHECK(blk_view_scroll_set(self.world.view, UINT64_C(500) * jump, 0) == BLK_OK);
+        const blk_frame seen = view_world_frame(&self.world);
+        blk_frame frame = {.size = sizeof(frame)};
+        TEST_CHECK(blk_sticky_frame(self.sticky, &frame, NULL) == BLK_OK);
+        if (frame.rows_count > 0) TEST_CHECK(frame.rows[0].top == frame.scroll_top);
+        moved += frame.scroll_top != seen.scroll_top ? 1U : 0U;
+        world_close(&self);
+    }
+    TEST_CHECK(moved > 0);
+}
+
 int main(void) {
     static const test_case cases[] = {
         TEST_CASE(they_go_over_the_view),
         TEST_CASE(they_follow_the_text_and_the_folds),
         TEST_CASE(what_is_asked_is_checked),
         TEST_CASE(one_that_is_hidden),
+        TEST_CASE(after_a_jump),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

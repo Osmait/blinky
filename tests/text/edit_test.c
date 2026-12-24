@@ -12,9 +12,11 @@
 #include "text/document_check.h"
 #include "text/document_found.h"
 #include "text/document_model.h"
+#include "text/history.h"
 #include "text/reader.h"
 #include "text/room.h"
 
+#include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
 #include <string.h>
@@ -316,6 +318,62 @@ static void undo_is_the_inverse_of_an_edit(void) {
     }
 }
 
+#define CURSORS 12U
+
+// Some cursors that type and delete at once: as with one, a word is one record for each cursor.
+static void a_word_of_many_cursors_is_one_record_each(void) {
+    app_memory memory = {.allocations = 0};
+    static const char *const before = "ab.ab.ab.ab.ab.ab.ab.ab.ab.ab.ab.ab.";
+    bk_document *document = app_document(&memory, before, 65536);
+    uint32_t places[CURSORS];
+    for (uint32_t index = 0; index < CURSORS; index += 1) places[index] = 3U * index + 2U;
+    blk_edit edits[CURSORS];
+    bk_answer answer;
+    for (uint32_t key = 0; key < 30; key += 1) {
+        const bool deletes = key >= 10 && key < 12;
+        for (uint32_t index = 0; index < CURSORS; index += 1) {
+            const uint32_t place = places[index];
+            edits[index] = (blk_edit){.start = deletes ? place - 1U : place,
+                .end = place,
+                .text = (const uint8_t *)"x",
+                .text_bytes = deletes ? 0 : 1};
+            // Every cursor before this one moved it too.
+            places[index] = deletes ? place - index - 1U : place + index + 1U;
+        }
+        const bk_edit_batch batch = {
+            .edits = edits, .count = CURSORS, .forgets = true, .continues = key > 0};
+        TEST_CHECK(bk_document_edit(document, &batch, &answer) == BK_OK);
+        TEST_CHECK(answer.forgotten_records == 0);
+        document_check(document);
+        if (key < 10) TEST_CHECK(document->history.undo_count == CURSORS);
+        // What they delete was just typed, so it is another record, and then there is a third one.
+        if (key >= 12) TEST_CHECK(document->history.undo_count == 3U * CURSORS);
+    }
+    TEST_CHECK(bk_document_undo(document, &answer) == BK_OK);
+    const bk_reader reader = bk_document_reader(document);
+    app_text_check(&reader, before);
+    TEST_CHECK(bk_document_redo(document, &answer) == BK_OK);
+    document_check(document);
+    TEST_CHECK(bk_document_destroy(document) == BK_OK);
+}
+
+// The document moves its own letters while it makes room, so an edit cannot read them there.
+static void the_text_of_an_edit_is_not_in_the_document(void) {
+    app_memory memory = {.allocations = 0};
+    bk_document *document = app_document(&memory, "one two", 4096);
+    const bk_reader reader = bk_document_reader(document);
+    const bk_chunk chunk = bk_reader_chunk_after(&reader, (bk_byte){4});
+    blk_edit edit = {.text = chunk.text, .text_bytes = 3};
+    const bk_edit_batch batch = {.edits = &edit, .count = 1, .forgets = true};
+    bk_answer answer;
+    const uint64_t version = document->version;
+    TEST_CHECK(bk_document_edit(document, &batch, &answer) == BK_INVALID);
+    TEST_CHECK(document->version == version);
+    edit.text_bytes = 0;
+    TEST_CHECK(bk_document_edit(document, &batch, &answer) == BK_OK);
+    TEST_CHECK(bk_document_destroy(document) == BK_OK);
+}
+
 int main(void) {
     static const test_case cases[] = {
         TEST_CASE(random_commands_equal_the_model),
@@ -329,6 +387,8 @@ int main(void) {
         TEST_CASE(a_group_stays_open_until_it_is_closed),
         TEST_CASE(a_locked_document_changes_nothing),
         TEST_CASE(undo_is_the_inverse_of_an_edit),
+        TEST_CASE(a_word_of_many_cursors_is_one_record_each),
+        TEST_CASE(the_text_of_an_edit_is_not_in_the_document),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

@@ -17,6 +17,7 @@
 #include "view/hints.h"
 #include "view/line_rows.h"
 #include "view/projection.h"
+#include "view/spans.h"
 #include "view/vertical.h"
 #include "view/wrapping.h"
 
@@ -45,14 +46,16 @@ blk_result blk_view_lines_hide(blk_view *view, uint32_t line, uint32_t lines) {
     api_view *self = bk_api_view(view);
     if (!lines_are_good(self, line, lines)) return BLK_INVALID;
     BK_ASSERT(lines <= UINT32_MAX - line);
-    return bk_api_result(bk_projection_hide(&self->projection, (bk_line){line}, lines));
+    return bk_api_result(
+        bk_projection_hide(&self->projection, (bk_line){line}, lines, BK_HIDDEN_BY_APP));
 }
 
 blk_result blk_view_lines_show(blk_view *view, uint32_t line, uint32_t lines) {
     api_view *self = bk_api_view(view);
     if (!lines_are_good(self, line, lines)) return BLK_INVALID;
     BK_ASSERT(lines <= UINT32_MAX - line);
-    return bk_api_result(bk_projection_show(&self->projection, (bk_line){line}, lines));
+    return bk_api_result(
+        bk_projection_show(&self->projection, (bk_line){line}, lines, BK_HIDDEN_BY_APP));
 }
 
 // Hints ------------------------------------------------------------------------------------------

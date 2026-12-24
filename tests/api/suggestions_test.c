@@ -303,6 +303,69 @@ static void undo_of_a_word(void) {
     suggestions_close(&self);
 }
 
+// What is painted at two cursors is accepted at both, also if the edit goes over both.
+static void two_cursors_in_one_range(void) {
+    for (uint32_t part = 0; part < 2; part += 1) {
+        static suggestions_world self;
+        suggestions_open(&self, "add(, )");
+        const blk_selection cursors[] = {{4, 4}, {6, 6}};
+        TEST_CHECK(blk_editor_select(self.world.editor, cursors, 2, NULL) == BLK_OK);
+        const blk_suggestion one = {.start = 0, .end = 7, .text = piece("add(name, )"), .id = 1};
+        TEST_CHECK(blk_suggestions_set(self.suggestions, &one, 1, 0) == BLK_OK);
+        paints(&self, 0, 4, "name");
+        paints(&self, 1, 6, "name");
+        const uint32_t asked = part == 0 ? BLK_SUGGESTIONS_ALL : BLK_SUGGESTIONS_WORD;
+        TEST_CHECK(blk_suggestions_accept(self.suggestions, asked, NULL, 0, NULL) == BLK_OK);
+        text_is(&self, "add(name, name)");
+        blk_selection after[2];
+        TEST_CHECK(blk_editor_selections(self.world.editor, after, 2) == 2);
+        TEST_CHECK(after[0].cursor == 8);
+        TEST_CHECK(after[1].cursor == 14);
+        suggestions_close(&self);
+    }
+}
+
+// Two that are written at the same place: the one of the suggestion goes first.
+static void an_import_at_the_cursor(void) {
+    static suggestions_world self;
+    suggestions_open(&self, "");
+    const blk_suggestion one = {.start = 0, .end = 0, .text = piece("foo"), .id = 1};
+    TEST_CHECK(blk_suggestions_set(self.suggestions, &one, 1, 0) == BLK_OK);
+    const blk_edit import = replace(0, 0, "\nuse x");
+    TEST_CHECK(
+        blk_suggestions_accept(self.suggestions, BLK_SUGGESTIONS_ALL, &import, 1, NULL) == BLK_OK);
+    text_is(&self, "foo\nuse x");
+    blk_selection after;
+    TEST_CHECK(blk_editor_selections(self.world.editor, &after, 1) == 1);
+    TEST_CHECK(after.cursor == 3);
+    suggestions_close(&self);
+}
+
+// As `blk_document_edit` writes them: a `\r` before the end of a line is half of its `\r\n`.
+static void other_edits_of_windows(void) {
+    static const char *const imports[] = {
+        "use x\r\nuse y\r\n", "use x\ruse y\r", "use x\r\nuse y\r"};
+    for (uint32_t index = 0; index < 3; index += 1) {
+        static suggestions_world self;
+        suggestions_open(&self, index == 2 ? "\nfoo" : "foo");
+        const uint64_t start = index == 2 ? 1 : 0;
+        TEST_CHECK(
+            blk_document_newline_set(self.world.document, BLK_NEWLINE_CRLF, 0, NULL) == BLK_OK);
+        view_world_cursor(&self.world, start + 3U);
+        const blk_suggestion bar = {
+            .start = start, .end = start + 3U, .text = piece("foobar"), .id = 1};
+        TEST_CHECK(blk_suggestions_set(self.suggestions, &bar, 1, 0) == BLK_OK);
+        const blk_edit import = replace(0, 0, imports[index]);
+        TEST_CHECK(blk_suggestions_accept(
+                       self.suggestions, BLK_SUGGESTIONS_ALL, &import, 1, NULL) == BLK_OK);
+        text_is(&self, "use x\nuse y\nfoobar");
+        blk_selection after;
+        TEST_CHECK(blk_editor_selections(self.world.editor, &after, 1) == 1);
+        TEST_CHECK(after.cursor == 18);
+        suggestions_close(&self);
+    }
+}
+
 int main(void) {
     static const test_case cases[] = {
         TEST_CASE(what_an_app_does),
@@ -314,6 +377,9 @@ int main(void) {
         TEST_CASE(other_edits),
         TEST_CASE(other_edits_at_the_end),
         TEST_CASE(undo_of_a_word),
+        TEST_CASE(two_cursors_in_one_range),
+        TEST_CASE(other_edits_of_windows),
+        TEST_CASE(an_import_at_the_cursor),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

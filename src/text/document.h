@@ -20,7 +20,7 @@
 #include <stdint.h>
 
 #define BK_SNAPSHOTS_MAX 16U
-#define BK_DOCUMENT_REGIONS_MAX 16U
+#define BK_DOCUMENT_REGIONS_MAX 32U
 /// A reserve of so many bytes brings a node with it, besides a few that come with any reserve.
 #define BK_DOCUMENT_NODE_BYTES 3584U
 #define BK_UNDO_RECORDS_MAX (1U << 26U)
@@ -78,7 +78,7 @@ typedef struct bk_document_limits {
     uint64_t text_bytes_max; // Of the text and its undo together.
     uint32_t undo_records_max;
     // With this many edits or less, a command that may forget old undo is never refused because of
-    // the nodes it needs. It is also how many changes are told one by one.
+    // the nodes it needs, and neither is its undo. It is also how many changes are told one by one.
     uint32_t edits_max;
     uint32_t anchors_max;
 } bk_document_limits;

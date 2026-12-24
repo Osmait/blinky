@@ -22,6 +22,7 @@
 #include "text/blocks.h"
 #include "text/change.h"
 #include "text/document.h"
+#include "text/edit.h"
 #include "text/followers.h"
 #include "text/reader.h"
 
@@ -273,7 +274,7 @@ static bool edits_are_right(const bk_document *document, const blk_edit *edits, 
         const blk_edit *one = &edits[index];
         if (one->flags != 0 || one->reserved != 0) return false;
         if (!bk_api_range_is_good(document, one->start, one->end)) return false;
-        if (!bk_api_text_is_inside(one->text, one->text_bytes)) return false;
+        if (!bk_api_text_is_good(one->text, one->text_bytes)) return false;
     }
     return true;
 }
@@ -284,7 +285,10 @@ blk_result blk_suggestions_behind(
     api_proposal *own = &self->proposal;
     if (mode > BLK_SUGGESTIONS_SUBWORD_SMART) return BLK_INVALID;
     const bk_document *document = bk_api_editor(self->editor)->document;
-    if (proposal != NULL && !edits_are_right(document, proposal, 1)) return BLK_INVALID;
+    if (proposal != NULL) {
+        if (!edits_are_right(document, proposal, 1)) return BLK_INVALID;
+        if (!bk_api_text_is_inside(proposal->text, proposal->text_bytes)) return BLK_INVALID;
+    }
     own->is_there = false;
     if (proposal == NULL) return BLK_OK;
     // One that has no room is a proposal still: nothing is seen behind it.
@@ -471,7 +475,11 @@ blk_result blk_suggestions_accept(blk_suggestions *suggestions, uint32_t part,
     }
     self->others_count = accepted.is_whole ? others_count : 0;
     for (uint32_t index = 0; index < self->others_count; index += 1) {
-        const blk_edit *one = &others[index];
+        self->written[index] = others[index];
+    }
+    bk_edits_clean(editor->document, self->written, self->others_count);
+    for (uint32_t index = 0; index < self->others_count; index += 1) {
+        const blk_edit *one = &self->written[index];
         self->edits[accepted.count] = (bk_suggestion_edit){.start = {(uint32_t)one->start},
             .end = {(uint32_t)one->end},
             .text = {.text = one->text, .size = (uint32_t)one->text_bytes}};

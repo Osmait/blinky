@@ -160,34 +160,98 @@ static void record_keep(bk_document *document, bk_record *record, const edit_rem
     record->removed_bytes = bk_tree_total(nodes, tree).of[BK_SUM_BYTES];
 }
 
+// Which records the edits of a command may make longer: the last one, or with several cursors the
+// ones of the command before. Those go from the last place of the text to the first one, as the
+// edits.
+typedef struct record_joins {
+    uint32_t record; // The one of the next edit.
+    uint32_t left;   // How many there are after it.
+    int64_t shift;   // What those moved its place.
+} record_joins;
+
+static int64_t record_growth(const bk_record *record) {
+    BK_ASSERT(record != NULL);
+    BK_ASSERT((record->flags & BK_RECORD_NEWLINE) == 0);
+    return (int64_t)record->inserted_bytes - (int64_t)record->removed_bytes;
+}
+
+static record_joins joins_of_last(const bk_history *history) {
+    BK_ASSERT(history->undo_count <= history->count);
+    BK_ASSERT(history->redo_end >= history->undo_count);
+    return (record_joins){.record = history->undo_count == 0 ? 0 : history->undo_count - 1U};
+}
+
+// False if the last records are not the ones of a command with so many edits.
+static bool joins_of_command(const bk_history *history, uint32_t count, record_joins *joins) {
+    BK_ASSERT(count > 0);
+    BK_ASSERT(history->undo_count <= history->count);
+    if (count == 1 || count > history->undo_count) return false;
+    *joins = (record_joins){.record = history->undo_count - count, .left = count - 1U};
+    const bk_record *before = bk_history_at(history, joins->record);
+    if ((before->flags & (BK_RECORD_TREE | BK_RECORD_NEWLINE)) != 0) return false;
+    for (uint32_t index = joins->record + 1U; index < history->undo_count; index += 1) {
+        const bk_record *record = bk_history_at(history, index);
+        if (record->flags != 0) return false;
+        if (record->at + record->removed_bytes > before->at) return false;
+        joins->shift += record_growth(record);
+        before = record;
+    }
+    return true;
+}
+
+static record_joins joins_open(const bk_history *history, uint32_t count) {
+    record_joins joins;
+    BK_ASSERT(count > 0);
+    const bool is_command = joins_of_command(history, count, &joins);
+    BK_ASSERT(!is_command || joins.left == count - 1U);
+    return is_command ? joins : joins_of_last(history);
+}
+
+static void joins_next(const bk_history *history, record_joins *joins) {
+    BK_ASSERT(joins->record < history->undo_count);
+    if (joins->left == 0) return;
+    joins->record += 1U;
+    joins->left -= 1U;
+    // It has not changed yet.
+    joins->shift -= record_growth(bk_history_at(history, joins->record));
+    BK_ASSERT(joins->record < history->undo_count);
+}
+
 // Somebody who types, or who deletes one letter after the other, makes one record longer.
-static bool record_continue(
-    bk_document *document, const bk_change *change, const edit_removed *removed) {
+static bool record_continue(bk_document *document, record_joins *joins, const bk_change *change,
+    const edit_removed *removed) {
     const bk_history *history = &document->history;
     BK_ASSERT(history->redo_end == history->undo_count);
     if (history->undo_count == 0) return false;
-    bk_record *last = bk_history_at(history, history->undo_count - 1U);
+    bk_record *last = bk_history_at(history, joins->record);
     if ((last->flags & (BK_RECORD_TREE | BK_RECORD_NEWLINE)) != 0) return false;
 
-    const uint32_t start = change->start.of[BK_SUM_BYTES];
-    const uint32_t end_old = change->end_old.of[BK_SUM_BYTES];
-    const uint32_t inserted = change->end_new.of[BK_SUM_BYTES] - start;
+    // As they were just after that record.
+    const int64_t start = (int64_t)change->start.of[BK_SUM_BYTES] - joins->shift;
+    const int64_t end_old = (int64_t)change->end_old.of[BK_SUM_BYTES] - joins->shift;
+    const uint32_t inserted = change->end_new.of[BK_SUM_BYTES] - change->start.of[BK_SUM_BYTES];
     BK_ASSERT(inserted > 0 || end_old > start);
     if (end_old == start) {
-        if (start != last->at + last->inserted_bytes) return false;
+        if (start != (int64_t)last->at + last->inserted_bytes) return false;
         last->inserted_bytes += inserted;
+        joins_next(history, joins);
         return true;
     }
     if (inserted > 0 || last->inserted_bytes > 0 || last->removed_bytes == 0) return false;
     bk_tree_item piece;
     if (end_old != last->at || !removed_is_piece(document, removed, &piece)) return false;
+    if (joins->left > 0) {
+        const bk_record *next = bk_history_at(history, joins->record + 1U);
+        if (start < (int64_t)next->at + next->removed_bytes) return false;
+    }
     const bk_tree_item rest = bk_record_piece(last);
     if (piece.slot + piece.sums.of[BK_SUM_BYTES] != rest.slot) return false;
     piece.sums = bk_tree_sums_add(&piece.sums, &rest.sums);
     if (piece.sums.of[BK_SUM_BYTES] > bk_record_piece_bytes_max(document)) return false;
-    last->at = start;
+    last->at = (uint32_t)start;
     bk_record_piece_set(last, &piece);
     bk_tree_release(&document->nodes, removed->tree);
+    joins_next(history, joins);
     return true;
 }
 
@@ -235,19 +299,33 @@ void bk_edits_clean(const bk_document *document, blk_edit *edits, uint32_t count
     }
 }
 
-// Looks at everything that comes from outside. Answers how many edits change something, and how
-// many bytes they write.
+// Whether some letters are in the memory of the document, which moves them while it makes room.
+static bool text_is_own(const bk_document *document, const blk_edit *edit) {
+    BK_ASSERT(document->regions_count > 0);
+    BK_ASSERT(document->regions_count <= BK_DOCUMENT_REGIONS_MAX);
+    if (edit->text_bytes == 0) return false;
+    const uintptr_t start = (uintptr_t)edit->text;
+    for (uint32_t index = 0; index < document->regions_count; index += 1) {
+        const bk_region *region = &document->regions[index];
+        const uintptr_t memory = (uintptr_t)region->memory;
+        if (start >= memory && start - memory < region->size_bytes) return true;
+    }
+    return false;
+}
+
+// Looks at everything that comes from outside. Answers how many edits change something, and what
+// they need.
 static bk_result batch_check(
-    const bk_document *document, const bk_edit_batch *batch, uint32_t *count, uint64_t *bytes) {
+    const bk_document *document, const bk_edit_batch *batch, bk_room *room) {
     BK_ASSERT(batch->edits != NULL || batch->count == 0);
     const bk_reader reader = bk_document_reader(document);
     const edit_line_end nothing_done = {.byte = UINT64_MAX};
     uint64_t end_before = 0;
-    *count = 0;
-    *bytes = 0;
+    uint64_t bytes = 0;
     for (uint32_t index = 0; index < batch->count; index += 1) {
         const blk_edit *edit = &batch->edits[index];
         if (edit->text == NULL && edit->text_bytes > 0) return BK_INVALID;
+        if (text_is_own(document, edit)) return BK_INVALID;
         if (edit->start < end_before || edit->end < edit->start) return BK_INVALID;
         if (!bk_reader_is_place(&reader, edit->start)) return BK_INVALID;
         if (edit->end > edit->start && !bk_reader_is_place(&reader, edit->end)) return BK_INVALID;
@@ -257,11 +335,13 @@ static bk_result batch_check(
         const bk_source source = bk_source_open(clean.text, clean.text_bytes);
         if (!source.is_valid) return BK_INVALID;
         end_before = edit->end;
-        *bytes += bk_source_count(&source);
-        *count += edit_is_empty(&clean) ? 0U : 1U;
+        bytes += bk_source_count(&source);
+        room->changes += edit_is_empty(&clean) ? 0U : 1U;
+        room->trees += edit->end - edit->start > 1U ? 1U : 0U;
     }
-    BK_ASSERT(*count <= batch->count);
-    if (*bytes > UINT32_MAX / 2U) return BK_LIMIT_REACHED;
+    BK_ASSERT(room->changes <= batch->count);
+    if (bytes > UINT32_MAX / 2U) return BK_LIMIT_REACHED;
+    room->text_bytes = (uint32_t)bytes;
     return BK_OK;
 }
 
@@ -303,13 +383,14 @@ static bk_change edit_apply(bk_document *document, const blk_edit *edit, edit_re
     return change;
 }
 
-static void edit_record(bk_document *document, const bk_change *change, const edit_removed *removed,
-    uint32_t flags, uint32_t tag) {
+static void edit_record(bk_document *document, record_joins *joins, const bk_change *change,
+    const edit_removed *removed, bk_record opened) {
+    const uint32_t flags = opened.flags;
     BK_ASSERT((flags & BK_RECORD_TREE) == 0);
     const uint32_t start = change->start.of[BK_SUM_BYTES];
     const uint32_t content_before = document->content;
     document->content = bk_document_content_next(document);
-    if (flags == 0 && record_continue(document, change, removed)) return;
+    if (flags == 0 && record_continue(document, joins, change, removed)) return;
 
     bk_record *place = NULL;
     bk_history *history = &document->history;
@@ -324,8 +405,9 @@ static void edit_record(bk_document *document, const bk_change *change, const ed
         .slot = BK_TREE_NONE,
         .flags = (uint16_t)flags,
         .content = content_before,
-        .tag = tag,
+        .tag = opened.tag,
     };
+    *joins = joins_of_last(history);
     if (history->undo_count == 1) place->flags |= BK_RECORD_OPENS;
     record_keep(document, place, removed);
     bk_recovery_follow_added(document, history->undo_count - 1U);
@@ -333,33 +415,53 @@ static void edit_record(bk_document *document, const bk_change *change, const ed
         place->removed_bytes == change->end_old.of[BK_SUM_BYTES] - change->start.of[BK_SUM_BYTES]);
 }
 
+// How many new records the command needs: none if each edit goes on from one of the command before.
+static uint32_t batch_records(
+    const bk_document *document, const bk_edit_batch *batch, uint32_t count) {
+    const bk_history *history = &document->history;
+    BK_ASSERT(count > 0);
+    if (!batch->continues || count == 1) return count;
+    record_joins joins = joins_open(history, count);
+    if (joins.left == 0) return count;
+    BK_ASSERT(joins.record + joins.left < history->undo_count);
+    for (uint32_t step = batch->count; step > 0; step -= 1) {
+        const blk_edit *edit = &batch->edits[step - 1U];
+        if (edit_is_empty(edit)) continue;
+        const bk_record *record = bk_history_at(history, joins.record);
+        const int64_t end = (int64_t)record->at + record->inserted_bytes + joins.shift;
+        if (edit->start != edit->end || (int64_t)edit->start != end) return count;
+        if (edit->text_bytes == 1 && edit->text[0] == '\r') return count; // It may write nothing.
+        joins_next(history, &joins);
+    }
+    return 0;
+}
+
 bk_result bk_document_edit(bk_document *document, const bk_edit_batch *batch, bk_answer *answer) {
     BK_ASSERT(document != NULL);
     BK_ASSERT(answer != NULL);
     *answer = (bk_answer){.missing_bytes = 0};
     if (document->is_locked) return BK_BUSY;
-    uint32_t count = 0;
-    uint64_t bytes = 0;
-    const bk_result checked = batch_check(document, batch, &count, &bytes);
+    bk_room room = {.continues = batch->continues, .forgets = batch->forgets};
+    const bk_result checked = batch_check(document, batch, &room);
     if (checked != BK_OK) return checked;
+    const uint32_t count = room.changes;
     if (count == 0) return BK_OK;
     const uint32_t kept = bk_room_kept(document);
-    if (count > document->history.count_max - kept) return BK_LIMIT_REACHED;
+    const uint32_t records = batch_records(document, batch, count);
+    // More memory does not help, and the answer has no missing bytes.
+    if (records > document->history.count_max - kept) return BK_LIMIT_REACHED;
 
-    bk_room_tidy(document, count + ((uint32_t)bytes / TIDY_BYTES_PER_STEP));
-    const bk_room room = {
-        .text_bytes = (uint32_t)bytes,
-        .changes = count,
-        .forgets = batch->forgets,
-    };
+    bk_room_tidy(document, count + (room.text_bytes / TIDY_BYTES_PER_STEP));
     const bk_result result = bk_room_make(document, &room, answer);
     if (result != BK_OK) return result;
 
     // From here on nothing can fail.
     bk_history_forget_redo(&document->history);
-    bk_room_make_records(document, count, answer);
+    bk_room_make_records(document, batch_records(document, batch, count), answer);
     change_begin(document);
-    uint32_t flags = batch->continues ? 0U : BK_RECORD_OPENS;
+    record_joins joins = joins_open(&document->history, batch->continues ? count : 1U);
+    bk_record opened = {.tag = batch->tag};
+    if (!batch->continues) opened.flags = BK_RECORD_OPENS;
     edit_line_end done = {.byte = UINT64_MAX};
     for (uint32_t step = batch->count; step > 0; step -= 1) {
         blk_edit edit = batch->edits[step - 1U];
@@ -371,8 +473,8 @@ bk_result bk_document_edit(bk_document *document, const bk_edit_batch *batch, bk
         }
         edit_removed removed;
         const bk_change change = edit_apply(document, &edit, &removed);
-        edit_record(document, &change, &removed, flags, batch->tag);
-        flags = 0;
+        edit_record(document, &joins, &change, &removed, opened);
+        opened.flags = 0;
     }
     document->is_group_open = true;
     answer->is_almost_full = bk_room_is_almost_full(document);
@@ -465,8 +567,19 @@ void bk_document_newline_apart(bk_document *document, bool is_pair) {
 
 // Undo and redo ----------------------------------------------------------------------------------
 
-// What the record has changes its place with what is in the text.
-static void record_swap(bk_document *document, uint32_t index) {
+// What was removed goes away for good, and its nodes are free for the next change.
+static void removed_forget(bk_document *document, const edit_removed *removed) {
+    bk_tree_nodes *nodes = &document->nodes;
+    BK_ASSERT(removed->tree == BK_TREE_NONE || removed->run.count == 0);
+    bk_removed_drop(document, &removed->run, removed->tree);
+    while (document->dying.root != BK_TREE_NONE) (void)bk_dying_step(document);
+    while (nodes->pending_first != BK_TREE_NONE) bk_tree_nodes_reclaim(nodes, 64);
+    BK_ASSERT(nodes->count_free <= nodes->count_total);
+}
+
+// What the record has changes its place with what is in the text. If it does not keep that, the
+// record is of no use any more.
+static void record_swap(bk_document *document, uint32_t index, bool keeps) {
     bk_record *record = bk_history_at(&document->history, index);
     const uint32_t content = document->content;
     document->content = record->content;
@@ -500,7 +613,14 @@ static void record_swap(bk_document *document, uint32_t index) {
     bk_followers_leave(document, &change, false);
     removed.tree = bk_tree_replace(&document->nodes, &document->root, &tree_change, &removed.run);
     record->inserted_bytes = record->removed_bytes;
-    record_keep(document, record, &removed);
+    if (keeps) {
+        record_keep(document, record, &removed);
+    } else {
+        removed_forget(document, &removed);
+        record->flags = (uint16_t)((uint32_t)record->flags & ~BK_RECORD_TREE);
+        record->removed_bytes = 0;
+        record->slot = BK_TREE_NONE;
+    }
     bk_anchors_follow(document, &change);
     bk_followers_follow(document, &change);
     bk_recovery_follow_record(document, index, &change);
@@ -508,11 +628,15 @@ static void record_swap(bk_document *document, uint32_t index) {
 }
 
 static bk_result records_room(
-    bk_document *document, uint32_t first, uint32_t count, bk_answer *answer) {
+    bk_document *document, uint32_t first, uint32_t count, bool keeps, bk_answer *answer) {
     BK_ASSERT(count > 0);
     BK_ASSERT(first + count <= document->history.redo_end);
     bk_room_tidy(document, count);
-    const bk_room room = {.changes = count, .is_history = true, .record_first = first};
+    bk_room room = {.changes = count, .is_history = true, .record_first = first};
+    for (uint32_t index = first; index < first + count; index += 1) {
+        const bk_record *record = bk_history_at(&document->history, index);
+        room.trees += keeps && record->inserted_bytes > 1U ? 1U : 0U;
+    }
     return bk_room_make(document, &room, answer);
 }
 
@@ -524,15 +648,23 @@ bk_result bk_document_undo(bk_document *document, bk_answer *answer) {
     bk_history *history = &document->history;
     const uint32_t count = bk_history_undo_group(history);
     if (count == 0) return BK_NOTHING_TO_DO;
-    const bk_result result = records_room(document, history->undo_count - count, count, answer);
+    bk_result result = records_room(document, history->undo_count - count, count, true, answer);
+    const bool keeps = result != BK_LIMIT_REACHED;
+    // The text of before is worth more than being able to redo it.
+    if (!keeps) result = records_room(document, history->undo_count - count, count, false, answer);
     if (result != BK_OK) return result;
+    answer->missing_bytes = 0;
     change_begin(document);
     BK_ASSERT(history->undo_count >= count);
     for (uint32_t step = 0; step < count; step += 1) {
-        record_swap(document, history->undo_count - 1U);
+        record_swap(document, history->undo_count - 1U, keeps);
         history->undo_count -= 1;
     }
     answer->tag = bk_history_at(history, history->undo_count)->tag;
+    if (!keeps) {
+        answer->forgotten_records += history->redo_end - history->undo_count;
+        bk_history_forget_redo(history);
+    }
     document->is_group_open = false;
     return BK_OK;
 }
@@ -545,13 +677,13 @@ bk_result bk_document_redo(bk_document *document, bk_answer *answer) {
     bk_history *history = &document->history;
     const uint32_t count = bk_history_redo_group(history);
     if (count == 0) return BK_NOTHING_TO_DO;
-    const bk_result result = records_room(document, history->undo_count, count, answer);
+    const bk_result result = records_room(document, history->undo_count, count, true, answer);
     if (result != BK_OK) return result;
     change_begin(document);
     BK_ASSERT(history->undo_count + count <= history->redo_end);
     answer->tag = bk_history_at(history, history->undo_count)->tag;
     for (uint32_t step = 0; step < count; step += 1) {
-        record_swap(document, history->undo_count);
+        record_swap(document, history->undo_count, true);
         history->undo_count += 1;
     }
     document->is_group_open = false;

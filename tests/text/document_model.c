@@ -350,6 +350,35 @@ static void model_accept(model *self, const planned *plan, uint32_t forgotten) {
     model_forget(self, groups);
 }
 
+static void snapshots_release(model *self) {
+    for (uint32_t index = 0; index < MODEL_SNAPSHOTS_MAX; index += 1) {
+        if (self->snapshots[index] == NULL) continue;
+        text_check(bk_snapshot_reader(self->snapshots[index]), &snapshot_versions[index]);
+        bk_snapshot_release(self->snapshots[index]);
+        self->snapshots[index] = NULL;
+    }
+}
+
+// Sometimes the app does what the answer says, and then the command must go in.
+static bk_result model_again(
+    model *self, const bk_edit_batch *batch, bk_result refused, bk_answer *answer) {
+    if (self->document->version % 4U != 0) return refused;
+    const uint32_t forgotten = answer->forgotten_records;
+    if (refused == BK_SNAPSHOT_HOLDS_MEMORY) {
+        snapshots_release(self);
+    } else if (answer->missing_bytes > 0) {
+        TEST_CHECK(bk_document_reserve(self->document, answer->missing_bytes) == BK_OK);
+        self->limit_bytes += answer->missing_bytes;
+    } else {
+        TEST_CHECK(batch->count > 1);
+        return refused;
+    }
+    const bk_result result = bk_document_edit(self->document, batch, answer);
+    TEST_CHECK(result == BK_OK);
+    answer->forgotten_records += forgotten;
+    return result;
+}
+
 static void model_edit(model *self, planned *plan, uint32_t place_last) {
     const version *now = &versions[self->version_now];
     static version before;
@@ -361,8 +390,9 @@ static void model_edit(model *self, planned *plan, uint32_t place_last) {
         .forgets = plan->forgets};
     const uint64_t version_before = self->document->version;
     bk_answer answer;
-    const bk_result result = bk_document_edit(self->document, &batch, &answer);
+    bk_result result = bk_document_edit(self->document, &batch, &answer);
     if (result != BK_OK) result_check(self, plan, result);
+    if (result != BK_OK) result = model_again(self, &batch, result, &answer);
     if (result != BK_OK || self->document->version == version_before) {
         TEST_CHECK(self->document->version == version_before);
         // Looking for room may have forgotten undo, also if it was not enough.
@@ -489,6 +519,7 @@ static void model_undo(model *self, bool is_undo) {
         model_forget_far(self, answer.forgotten_records);
         if (model_has_snapshot(self) && result == BK_SNAPSHOT_HOLDS_MEMORY) return;
         TEST_CHECK(result == BK_LIMIT_REACHED);
+        TEST_CHECK(!is_undo); // Without room for both, redo goes away.
         TEST_CHECK(records > self->document->limits.edits_max);
         return;
     }

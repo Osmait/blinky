@@ -12,6 +12,7 @@
 #include "view/cursor_rows.h"
 #include "view/line_walk.h"
 #include "view/projection.h"
+#include "view/spans.h"
 #include "view/wrapping.h"
 
 #include <stdint.h>
@@ -73,12 +74,13 @@ void replay_view_hide(replay_view *view, const uint32_t *lines, uint32_t areas_c
     TEST_CHECK(view->is_open);
     const bk_reader reader = bk_document_reader(view->projection.document);
     const uint32_t count = bk_line_count(&reader);
-    TEST_CHECK(bk_projection_show(&view->projection, (bk_line){0}, count) == BK_OK);
+    TEST_CHECK(
+        bk_projection_show(&view->projection, (bk_line){0}, count, BK_HIDDEN_BY_APP) == BK_OK);
     for (uint32_t area = 0; area < areas_count; area += 1) {
         const uint32_t first = lines[(size_t)2 * area];
         const uint32_t last = lines[((size_t)2 * area) + 1U];
         TEST_CHECK(first > 0 && first <= last);
-        TEST_CHECK(bk_projection_hide(
-                       &view->projection, (bk_line){first - 1U}, last - first + 1U) == BK_OK);
+        TEST_CHECK(bk_projection_hide(&view->projection, (bk_line){first - 1U}, last - first + 1U,
+                       BK_HIDDEN_BY_APP) == BK_OK);
     }
 }

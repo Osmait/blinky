@@ -160,8 +160,8 @@ uint32_t bk_projection_rows(const bk_projection *projection);
 
 /// Hides or shows some lines. At least one line is always seen: `BK_INVALID`, and nothing happens,
 /// if it would hide the last one. `BK_LIMIT_REACHED` if there would be too many ranges.
-bk_result bk_projection_hide(bk_projection *projection, bk_line line, uint32_t lines);
-bk_result bk_projection_show(bk_projection *projection, bk_line line, uint32_t lines);
+bk_result bk_projection_hide(bk_projection *projection, bk_line line, uint32_t lines, uint32_t by);
+bk_result bk_projection_show(bk_projection *projection, bk_line line, uint32_t lines, uint32_t by);
 bool bk_projection_is_seen(const bk_projection *projection, bk_line line);
 
 /// The same as `bk_hints_add` and `bk_hints_remove`.

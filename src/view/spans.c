@@ -42,11 +42,28 @@ static bk_tree_item span_item(
     const bk_spans *spans, bk_span_kind kind, uint32_t lines, uint32_t rows) {
     BK_ASSERT(lines > 0);
     BK_ASSERT(lines <= BK_SPAN_LINES_MAX);
-    BK_ASSERT(kind == BK_SPAN_HIDDEN ? rows == 0 : rows >= lines);
+    BK_ASSERT(kind != BK_SPAN_HIDDEN);
+    BK_ASSERT(rows >= lines);
     const bool has_epoch = kind == BK_SPAN_EVEN || kind == BK_SPAN_TOTAL;
     const uint32_t epoch = has_epoch ? spans->epoch : 0U;
     return (bk_tree_item){.slot = ((uint32_t)kind << KIND_SHIFT) | (epoch << EPOCH_SHIFT),
         .sums = {.of = {lines, rows, 0, 0}}};
+}
+
+// Nobody measures lines that are hidden, so who hides them is where the epoch of the others is.
+static bk_tree_item span_item_hidden(uint32_t lines, uint32_t by) {
+    _Static_assert(BK_SPAN_HIDDEN == 0, "the kind is in the slot already");
+    BK_ASSERT(by > 0);
+    BK_ASSERT(by <= BK_HIDDEN_BY_ALL);
+    BK_ASSERT(lines <= BK_SPAN_LINES_MAX);
+    return (bk_tree_item){.slot = by << EPOCH_SHIFT, .sums = {.of = {lines, 0, 0, 0}}};
+}
+
+static uint32_t item_hidden_by(const bk_tree_item *item) {
+    BK_ASSERT(item->sums.of[SUM_LINES] > 0);
+    if (item->slot >> KIND_SHIFT != BK_SPAN_HIDDEN) return 0;
+    BK_ASSERT(item->slot >> EPOCH_SHIFT > 0);
+    return item->slot >> EPOCH_SHIFT;
 }
 
 static bk_span_kind span_kind(const bk_spans *spans, const bk_tree_item *item) {
@@ -71,6 +88,7 @@ static bk_span span_of(
             .height = before->of[SUM_EXTRA_HEIGHT]},
         .extra = {.rows = item->sums.of[SUM_EXTRA_ROWS], .height = item->sums.of[SUM_EXTRA_HEIGHT]},
         .kind = span_kind(spans, item),
+        .hidden_by = item_hidden_by(item),
     };
 }
 
@@ -98,7 +116,7 @@ static bk_tree_item item_cut_at(const bk_spans *spans, const bk_tree_item *item,
     BK_ASSERT(part > 0);
     BK_ASSERT(!item_has_extra(item));
     if (part == lines) return *item;
-    if (kind == BK_SPAN_HIDDEN) return span_item(spans, kind, part, 0);
+    if (kind == BK_SPAN_HIDDEN) return span_item_hidden(part, item_hidden_by(item));
     if (kind == BK_SPAN_EVEN) return span_item(spans, kind, part, rows / lines * part);
     return span_item(spans, BK_SPAN_GUESS, part, rows_share(rows, lines, part));
 }
@@ -107,12 +125,12 @@ static bk_tree_item item_cut_from(const bk_spans *spans, const bk_tree_item *ite
     const uint32_t lines = item->sums.of[SUM_LINES];
     BK_ASSERT(part < lines);
     if (part == 0) return *item;
-    const bk_tree_item left = item_cut_at(spans, item, part);
     const bk_span_kind kind = span_kind(spans, item);
+    if (kind == BK_SPAN_HIDDEN) return span_item_hidden(lines - part, item_hidden_by(item));
+    const bk_tree_item left = item_cut_at(spans, item, part);
     const uint32_t rows = item->sums.of[SUM_ROWS] - left.sums.of[SUM_ROWS];
-    const bool is_known = kind == BK_SPAN_HIDDEN || kind == BK_SPAN_EVEN;
-    BK_ASSERT(kind == BK_SPAN_HIDDEN || rows >= lines - part);
-    return span_item(spans, is_known ? kind : BK_SPAN_GUESS, lines - part, rows);
+    BK_ASSERT(rows >= lines - part);
+    return span_item(spans, kind == BK_SPAN_EVEN ? kind : BK_SPAN_GUESS, lines - part, rows);
 }
 
 // Makes `item` longer with the next one, if one span can say the same as both.
@@ -125,7 +143,12 @@ static bool item_join(const bk_spans *spans, bk_tree_item *item, const bk_tree_i
     if (lines > BK_SPAN_LINES_MAX) return false;
     const bk_span_kind kind = span_kind(spans, item);
     const bk_span_kind kind_next = span_kind(spans, next);
-    if (kind == kind_next && (kind == BK_SPAN_HIDDEN || kind == BK_SPAN_GUESS)) {
+    if (kind == BK_SPAN_HIDDEN || kind_next == BK_SPAN_HIDDEN) {
+        if (item->slot != next->slot) return false;
+        *item = span_item_hidden(lines, item_hidden_by(item));
+        return true;
+    }
+    if (kind == kind_next && kind == BK_SPAN_GUESS) {
         *item = span_item(spans, kind, lines, rows);
         return true;
     }
@@ -351,15 +374,16 @@ bk_spans bk_spans_create(bk_arena *arena, uint32_t spans_max) {
     return spans;
 }
 
-// New lines after `line`, or at the start if there are none.
-static void spans_insert(bk_spans *spans, uint32_t at, uint32_t lines, bk_span_kind kind) {
-    BK_ASSERT(kind == BK_SPAN_HIDDEN || kind == BK_SPAN_GUESS);
+// New lines after `line`, or at the start if there are none. Nobody measured them.
+static void spans_insert(bk_spans *spans, uint32_t at, uint32_t lines, uint32_t hidden_by) {
+    BK_ASSERT(hidden_by <= BK_HIDDEN_BY_ALL);
     BK_ASSERT(lines <= UINT32_MAX - at);
     uint32_t added = 0;
     while (added < lines) {
         const uint32_t left = lines - added;
         const uint32_t part = left < BK_SPAN_LINES_MAX ? left : BK_SPAN_LINES_MAX;
-        const bk_tree_item item = span_item(spans, kind, part, kind == BK_SPAN_HIDDEN ? 0 : part);
+        const bk_tree_item item = hidden_by > 0 ? span_item_hidden(part, hidden_by)
+                                                : span_item(spans, BK_SPAN_GUESS, part, part);
         spans_make_room(spans);
         spans_replace(spans, at + added, at + added, &item);
         added += part;
@@ -377,7 +401,8 @@ void bk_spans_open(bk_spans *spans, uint32_t lines) {
     spans->keep_line = 0;
     spans->keep_lines = 0;
     spans->sweep_line = 0;
-    spans_insert(spans, 0, lines, BK_SPAN_GUESS);
+    spans->hidden_by = 0;
+    spans_insert(spans, 0, lines, 0);
 }
 
 bool bk_spans_has_room(const bk_spans *spans, uint32_t alone_more) {
@@ -508,8 +533,10 @@ static bk_tree_item span_one_line(const bk_spans *spans, const bk_span *span) {
     BK_ASSERT(span->lines > 0);
     BK_ASSERT(span->kind == BK_SPAN_HIDDEN || span->rows >= span->lines);
     const bool is_known = span->kind != BK_SPAN_TOTAL || span->lines == 1;
-    bk_tree_item item = span_item(
-        spans, is_known ? span->kind : BK_SPAN_GUESS, 1, span->rows / span->lines);
+    const bk_span_kind kind = is_known ? span->kind : BK_SPAN_GUESS;
+    bk_tree_item item = kind == BK_SPAN_HIDDEN
+                            ? span_item_hidden(1, span->hidden_by)
+                            : span_item(spans, kind, 1, span->rows / span->lines);
     item.sums.of[SUM_EXTRA_ROWS] = span->extra.rows;
     item.sums.of[SUM_EXTRA_HEIGHT] = span->extra.height;
     return item;
@@ -546,24 +573,73 @@ void bk_spans_lines_change(bk_spans *spans, uint32_t line, uint32_t removed, uin
     if (!is_hidden) item.slot = span_item(spans, BK_SPAN_GUESS, 1, 1).slot;
     BK_ASSERT(item.sums.of[SUM_LINES] == 1);
     spans_replace(spans, line, line + 1U + removed, &item);
-    spans_insert(spans, line + 1U, added, is_hidden ? BK_SPAN_HIDDEN : BK_SPAN_GUESS);
+    spans_insert(spans, line + 1U, added, span.hidden_by);
 }
 
-void bk_spans_hide(bk_spans *spans, uint32_t line, uint32_t lines) {
+// Whether all the lines that are hidden are hidden by the same one. Usually nobody else does.
+static bool spans_are_of(const bk_spans *spans, uint32_t by) {
+    BK_ASSERT(by > 0);
+    BK_ASSERT(by <= BK_HIDDEN_BY_ALL);
+    // Of two, one may hide some lines and the other one others.
+    return spans->hidden_by == 0 || (spans->hidden_by == by && by != BK_HIDDEN_BY_ALL);
+}
+
+uint32_t bk_spans_hide_more(const bk_spans *spans, uint32_t line, uint32_t lines, uint32_t by) {
     BK_ASSERT(lines > 0);
     BK_ASSERT(lines <= bk_tree_total(&spans->nodes, spans->root).of[SUM_LINES] - line);
+    if (spans_are_of(spans, by)) return 1;
+    // One for what is seen between each two that are hidden, and one for each end.
+    uint32_t more = 2;
+    bool was_seen = false;
+    for (uint32_t next = line; next < line + lines;) {
+        const bk_span span = bk_spans_at_line(spans, next);
+        const bool is_seen = span.kind != BK_SPAN_HIDDEN;
+        if (is_seen && !was_seen) more += 1;
+        was_seen = is_seen;
+        next = span.line + span.lines;
+    }
+    return more;
+}
+
+void bk_spans_hide(bk_spans *spans, uint32_t line, uint32_t lines, uint32_t by) {
+    BK_ASSERT(lines > 0);
+    BK_ASSERT(lines <= bk_tree_total(&spans->nodes, spans->root).of[SUM_LINES] - line);
+    const bool is_one = spans_are_of(spans, by);
+    spans->hidden_by |= by;
     uint32_t done = 0;
     while (done < lines) {
         const uint32_t left = lines - done;
-        const uint32_t part = left < BK_SPAN_LINES_MAX ? left : BK_SPAN_LINES_MAX;
-        const bk_tree_item item = span_item(spans, BK_SPAN_HIDDEN, part, 0);
+        uint32_t part = left < BK_SPAN_LINES_MAX ? left : BK_SPAN_LINES_MAX;
+        uint32_t all = by;
         spans_make_room(spans);
+        if (!is_one) {
+            const bk_span span = bk_spans_at_line(spans, line + done);
+            const uint32_t span_left = span.line + span.lines - (line + done);
+            if (span_left < part) part = span_left;
+            all |= span.hidden_by;
+        }
+        const bk_tree_item item = span_item_hidden(part, all);
         spans_replace(spans, line + done, line + done + part, &item);
         done += part;
     }
 }
 
-void bk_spans_show(bk_spans *spans, uint32_t line, uint32_t lines) {
+uint32_t bk_spans_show_more(const bk_spans *spans, uint32_t line, uint32_t lines, uint32_t by) {
+    BK_ASSERT(lines > 0);
+    BK_ASSERT(lines <= bk_tree_total(&spans->nodes, spans->root).of[SUM_LINES] - line);
+    const uint32_t end = line + lines;
+    const bk_span first = bk_spans_at_line(spans, line);
+    const bk_span last = bk_spans_at_line(spans, end - 1U);
+    const bool is_cut = (first.hidden_by & by) != 0 && first.line < line;
+    const bool is_cut_last = (last.hidden_by & by) != 0 && end < last.line + last.lines;
+    // What nobody hides any more is not one of them.
+    const bool is_seen = (first.hidden_by & ~by) == 0;
+    const bool is_seen_last = (last.hidden_by & ~by) == 0;
+    if (first.line == last.line && is_seen) return is_cut && is_cut_last ? 1U : 0U;
+    return (is_cut && !is_seen ? 1U : 0U) + (is_cut_last && !is_seen_last ? 1U : 0U);
+}
+
+void bk_spans_show(bk_spans *spans, uint32_t line, uint32_t lines, uint32_t by) {
     BK_ASSERT(lines > 0);
     BK_ASSERT(lines <= bk_tree_total(&spans->nodes, spans->root).of[SUM_LINES] - line);
     const uint32_t end = line + lines;
@@ -573,9 +649,11 @@ void bk_spans_show(bk_spans *spans, uint32_t line, uint32_t lines) {
         const bk_span span = bk_spans_at_line(spans, next);
         const uint32_t span_end = span.line + span.lines;
         const uint32_t part_end = span_end < end ? span_end : end;
-        if (span.kind == BK_SPAN_HIDDEN) {
-            const bk_tree_item item = span_item(
-                spans, BK_SPAN_GUESS, part_end - next, part_end - next);
+        const uint32_t part = part_end - next;
+        if ((span.hidden_by & by) != 0) {
+            const uint32_t rest = span.hidden_by & ~by;
+            const bk_tree_item item = rest > 0 ? span_item_hidden(part, rest)
+                                               : span_item(spans, BK_SPAN_GUESS, part, part);
             spans_replace(spans, next, part_end, &item);
         }
         next = part_end;
@@ -645,6 +723,8 @@ void bk_spans_check(const bk_spans *spans) {
         const bk_span span = span_of(spans, &found.item, &found.before);
         BK_ASSERT(span.line == line);
         BK_ASSERT(span.kind == BK_SPAN_HIDDEN ? span.rows == 0 : span.rows >= span.lines);
+        BK_ASSERT((span.kind == BK_SPAN_HIDDEN) == (span.hidden_by > 0));
+        BK_ASSERT((span.hidden_by & ~spans->hidden_by) == 0);
         BK_ASSERT(span.kind != BK_SPAN_EVEN || span.rows % span.lines == 0);
         BK_ASSERT(!item_has_extra(&found.item) || span.lines == 1);
         line += span.lines;

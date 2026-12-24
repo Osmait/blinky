@@ -380,27 +380,27 @@ static void what_was_joined_is_measured_again(void) {
 
 static void a_hidden_line_goes_to_the_end_of_the_one_before(void) {
     projection_open("one\ntwo\nthree\nfour", 0);
-    TEST_CHECK(bk_projection_hide(&projection, (bk_line){1}, 2) == BK_OK);
+    TEST_CHECK(bk_projection_hide(&projection, (bk_line){1}, 2, BK_HIDDEN_BY_APP) == BK_OK);
     TEST_CHECK(bk_projection_rows(&projection) == 2);
     const bk_view_place place = bk_projection_place_of(&projection, (bk_byte){9}, BK_AFFINITY_NONE);
     TEST_CHECK(place.row == 0 && place.at == 3);
     TEST_CHECK(bk_projection_row(&projection, 1).line == 3);
     // One line is always seen.
-    TEST_CHECK(bk_projection_hide(&projection, (bk_line){0}, 4) == BK_INVALID);
-    TEST_CHECK(bk_projection_hide(&projection, (bk_line){0}, 1) == BK_OK);
-    TEST_CHECK(bk_projection_hide(&projection, (bk_line){3}, 1) == BK_INVALID);
+    TEST_CHECK(bk_projection_hide(&projection, (bk_line){0}, 4, BK_HIDDEN_BY_APP) == BK_INVALID);
+    TEST_CHECK(bk_projection_hide(&projection, (bk_line){0}, 1, BK_HIDDEN_BY_APP) == BK_OK);
+    TEST_CHECK(bk_projection_hide(&projection, (bk_line){3}, 1, BK_HIDDEN_BY_APP) == BK_INVALID);
     TEST_CHECK(bk_projection_rows(&projection) == 1);
     // Before every line that is seen there is no row, so it is the start of the first one.
     const bk_view_place start = bk_projection_place_of(&projection, (bk_byte){2}, BK_AFFINITY_NONE);
     TEST_CHECK(start.row == 0 && start.at == 0);
-    TEST_CHECK(bk_projection_show(&projection, (bk_line){0}, 4) == BK_OK);
+    TEST_CHECK(bk_projection_show(&projection, (bk_line){0}, 4, BK_HIDDEN_BY_APP) == BK_OK);
     TEST_CHECK(bk_projection_rows(&projection) == 4);
     projection_close();
 }
 
 static void the_lines_that_are_left_are_seen(void) {
     projection_open("one\ntwo\nthree\nfour", 0);
-    TEST_CHECK(bk_projection_hide(&projection, (bk_line){0}, 3) == BK_OK);
+    TEST_CHECK(bk_projection_hide(&projection, (bk_line){0}, 3, BK_HIDDEN_BY_APP) == BK_OK);
     TEST_CHECK(bk_projection_rows(&projection) == 1);
     // The only one that is seen goes away.
     app_edit(document, 2, 18, "");
@@ -483,7 +483,8 @@ static void hidden_lines_as_in_monaco(void) {
         projection_open(one->text, 0);
         for (uint32_t area = 0; area < one->hidden_count; area += 1) {
             const uint32_t *lines = one->hidden[area];
-            TEST_CHECK(bk_projection_hide(&projection, (bk_line){lines[0]}, lines[1]) == BK_OK);
+            TEST_CHECK(bk_projection_hide(
+                           &projection, (bk_line){lines[0]}, lines[1], BK_HIDDEN_BY_APP) == BK_OK);
         }
         TEST_CHECK(bk_projection_rows(&projection) == one->rows);
         for (uint32_t edit = 0; edit < one->edits_count; edit += 1) {
@@ -697,15 +698,15 @@ static void a_side_is_kept_with_its_place(void) {
 
 static void the_closest_line_that_is_seen(void) {
     projection_open("0\n1\n2\n3\n4", 0);
-    TEST_CHECK(bk_projection_hide(&projection, (bk_line){0}, 2) == BK_OK);
-    TEST_CHECK(bk_projection_hide(&projection, (bk_line){3}, 1) == BK_OK);
+    TEST_CHECK(bk_projection_hide(&projection, (bk_line){0}, 2, BK_HIDDEN_BY_APP) == BK_OK);
+    TEST_CHECK(bk_projection_hide(&projection, (bk_line){3}, 1, BK_HIDDEN_BY_APP) == BK_OK);
     static const uint32_t down[] = {2, 2, 2, 4, 4};
     static const uint32_t up[] = {UINT32_MAX, UINT32_MAX, 2, 2, 4};
     for (uint32_t line = 0; line < 5; line += 1) {
         TEST_CHECK(bk_projection_line_seen(&projection, line, false) == down[line]);
         TEST_CHECK(bk_projection_line_seen(&projection, line, true) == up[line]);
     }
-    TEST_CHECK(bk_projection_hide(&projection, (bk_line){4}, 1) == BK_OK);
+    TEST_CHECK(bk_projection_hide(&projection, (bk_line){4}, 1, BK_HIDDEN_BY_APP) == BK_OK);
     TEST_CHECK(bk_projection_line_seen(&projection, 3, false) == UINT32_MAX);
     projection_close();
 }
@@ -740,8 +741,8 @@ static void hidden_lines_are_not_around(void) {
     static char text[80001];
     lines_write(text, sizeof(text), 8);
     projection_open(text, 4);
-    TEST_CHECK(bk_projection_hide(&projection, (bk_line){2000}, 3000) == BK_OK);
-    TEST_CHECK(bk_projection_hide(&projection, (bk_line){5001}, 3000) == BK_OK);
+    TEST_CHECK(bk_projection_hide(&projection, (bk_line){2000}, 3000, BK_HIDDEN_BY_APP) == BK_OK);
+    TEST_CHECK(bk_projection_hide(&projection, (bk_line){5001}, 3000, BK_HIDDEN_BY_APP) == BK_OK);
     bk_projection_measure(&projection, (bk_line){5000}, 3);
     const uint64_t measures = projection.measures;
     static const uint32_t around[] = {1997, 1998, 1999, 5000, 8001, 8002, 8003};

@@ -690,7 +690,7 @@ static void projection_follow(void *context, const bk_reader *reader, const bk_c
     BK_ASSERT(bk_spans_total(&projection->spans).lines == lines);
     // The only lines that were seen may be the ones that went away.
     if (bk_spans_rows(&projection->spans) == 0) {
-        bk_spans_show(&projection->spans, 0, lines);
+        bk_spans_show(&projection->spans, 0, lines, BK_HIDDEN_BY_ALL);
         projection->measured = 0;
         bk_vertical_refresh(projection, (bk_line){0}, lines);
     } else {
@@ -862,12 +862,18 @@ bool bk_projection_is_seen(const bk_projection *projection, bk_line line) {
     return bk_spans_at_line(&projection->spans, line.at).kind != BK_SPAN_HIDDEN;
 }
 
-bool bk_projection_has_room(const bk_projection *projection) {
+static bool projection_has_room(const bk_projection *projection, uint32_t more) {
     BK_ASSERT(projection->document != NULL);
     // Each zone may end alone in a line, and in the middle of a hidden range.
     const uint32_t kept = 2U * projection->heights.zones.count_max;
     BK_ASSERT(kept <= 2U * BK_ZONES_MAX);
-    return bk_spans_has_room(&projection->spans, kept + 1U);
+    return bk_spans_has_room(&projection->spans, kept + more);
+}
+
+bool bk_projection_has_room(const bk_projection *projection) {
+    BK_ASSERT(projection->document != NULL);
+    BK_ASSERT(projection->spans.root != BK_TREE_NONE);
+    return projection_has_room(projection, 1);
 }
 
 // After some lines are hidden or shown. A zone is seen if what is after it is.
@@ -878,7 +884,7 @@ static void seen_refresh(bk_projection *projection, uint32_t line, uint32_t line
     bk_vertical_refresh(projection, (bk_line){first}, line + lines - first);
 }
 
-bk_result bk_projection_hide(bk_projection *projection, bk_line line, uint32_t lines) {
+bk_result bk_projection_hide(bk_projection *projection, bk_line line, uint32_t lines, uint32_t by) {
     const uint32_t total = bk_spans_total(&projection->spans).lines;
     BK_ASSERT(line.at < total);
     BK_ASSERT(lines <= total - line.at);
@@ -893,26 +899,25 @@ bk_result bk_projection_hide(bk_projection *projection, bk_line line, uint32_t l
         is_some_seen = last.kind != BK_SPAN_HIDDEN || last.row < rows;
     }
     if (!is_some_seen) return BK_INVALID;
-    if (!bk_projection_has_room(projection)) return BK_LIMIT_REACHED;
+    const uint32_t more = bk_spans_hide_more(&projection->spans, line.at, lines, by);
+    if (!projection_has_room(projection, more)) return BK_LIMIT_REACHED;
     projection_forget(projection, line.at);
     projection->hides += 1;
-    bk_spans_hide(&projection->spans, line.at, lines);
+    bk_spans_hide(&projection->spans, line.at, lines, by);
     seen_refresh(projection, line.at, lines);
     return BK_OK;
 }
 
-bk_result bk_projection_show(bk_projection *projection, bk_line line, uint32_t lines) {
+bk_result bk_projection_show(bk_projection *projection, bk_line line, uint32_t lines, uint32_t by) {
     BK_ASSERT(line.at < bk_spans_total(&projection->spans).lines);
     BK_ASSERT(lines <= bk_spans_total(&projection->spans).lines - line.at);
     if (lines == 0) return BK_OK;
     // In the middle of a hidden range, one becomes two.
-    const bk_span span = bk_spans_at_line(&projection->spans, line.at);
-    const bool is_cut = span.kind == BK_SPAN_HIDDEN && span.line < line.at &&
-                        line.at + lines < span.line + span.lines;
-    if (is_cut && !bk_projection_has_room(projection)) return BK_LIMIT_REACHED;
+    const uint32_t more = bk_spans_show_more(&projection->spans, line.at, lines, by);
+    if (more > 0 && !projection_has_room(projection, more)) return BK_LIMIT_REACHED;
     projection_forget(projection, line.at);
     projection->hides += 1;
-    bk_spans_show(&projection->spans, line.at, lines);
+    bk_spans_show(&projection->spans, line.at, lines, by);
     seen_refresh(projection, line.at, lines);
     return BK_OK;
 }

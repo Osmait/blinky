@@ -96,9 +96,18 @@ void bk_undo_close(
     bk_undo *undo, uint32_t content_after, const bk_cursor *cursors, uint32_t count) {
     BK_ASSERT(undo->groups_count > 0);
     BK_ASSERT(cursors != NULL || count == 0);
+    bk_undo_group *last = undo_last(undo);
+    // Each letter of a word closes its group again, and nobody reads the ones of the letter before.
+    // With fewer cursors than then, older ones that were written over would look as if they were
+    // kept.
+    const bool is_newest = last->has_after &&
+                           last->after_start + last->after_count == undo->written;
+    if (is_newest && count >= last->after_count) {
+        undo->written = last->after_start;
+        undo->written_at = last->after_at;
+    }
     uint32_t at = 0;
     const uint64_t start = undo_write(undo, cursors, count, &at);
-    bk_undo_group *last = undo_last(undo);
     last->content_after = content_after;
     last->has_after = start != UINT64_MAX;
     last->after_start = start;

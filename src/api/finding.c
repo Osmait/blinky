@@ -350,7 +350,9 @@ blk_result blk_finding_get(const blk_finding *finding, blk_finding_state *state)
         .pattern = inside->error,
         .lines_left = inside->lines_left,
         .left_out = inside->left_out,
-        .result = bk_api_result(inside->result)};
+        .result = bk_api_result(inside->result),
+        .missing_bytes = inside->answer.missing_bytes,
+        .undo_forgotten = inside->answer.forgotten_records};
     BK_ASSERT(state->at <= state->count);
     return BLK_OK;
 }

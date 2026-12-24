@@ -16,6 +16,7 @@
 #include "text/reader.h"
 #include "view/line_walk.h"
 #include "view/projection.h"
+#include "view/spans.h"
 
 #include <stdalign.h>
 #include <stdbool.h>
@@ -138,15 +139,15 @@ static void test_a_text_always_has_a_line_that_is_seen(void) {
     TEST_CHECK(bk_folding_apply(&folding));
     view_check("12");
     // The range does not go down with its first line, and another part of the program hides it.
-    TEST_CHECK(bk_projection_show(&projection, (bk_line){1}, 2) == BK_OK);
-    TEST_CHECK(bk_projection_hide(&projection, (bk_line){0}, 1) == BK_OK);
+    TEST_CHECK(bk_projection_show(&projection, (bk_line){1}, 2, BK_HIDDEN_BY_FOLDS) == BK_OK);
+    TEST_CHECK(bk_projection_hide(&projection, (bk_line){0}, 1, BK_HIDDEN_BY_APP) == BK_OK);
     folding.version += 1;
     folding.count = 0;
     TEST_CHECK(bk_folding_apply(&folding));
     TEST_CHECK(folding.left_out == 1);
     view_check("0");
     // With the first line it can be hidden, once the folds change.
-    TEST_CHECK(bk_projection_show(&projection, (bk_line){0}, 1) == BK_OK);
+    TEST_CHECK(bk_projection_show(&projection, (bk_line){0}, 1, BK_HIDDEN_BY_APP) == BK_OK);
     bk_folds_touch(&world.folds);
     TEST_CHECK(bk_folding_apply(&folding));
     TEST_CHECK(folding.left_out == 0);
@@ -159,7 +160,7 @@ static void test_the_last_line_that_is_seen_goes_away(void) {
     folds_world_settle(&world);
     TEST_CHECK(fold_at(0));
     TEST_CHECK(bk_folding_apply(&folding));
-    TEST_CHECK(bk_projection_hide(&projection, (bk_line){0}, 1) == BK_OK);
+    TEST_CHECK(bk_projection_hide(&projection, (bk_line){0}, 1, BK_HIDDEN_BY_APP) == BK_OK);
     view_check("012");
     // The projection shows all of them, and the next change hides the ones of the fold again.
     app_edit(world.document, 7, 9, "");

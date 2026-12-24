@@ -20,8 +20,8 @@
 typedef struct model_line {
     uint32_t rows; // The last ones that were measured.
     bk_span_extra extra;
-    bool is_hidden;
-    bool is_known; // Nothing changed since then, so the spans have to know it too.
+    uint32_t hidden_by; // Who hides it.
+    bool is_known;      // Nothing changed since then, so the spans have to know it too.
 } model_line;
 
 typedef struct model {
@@ -58,8 +58,8 @@ static bool line_has_extra(const model_line *line) {
 static uint32_t model_alone(const model *self) {
     uint32_t alone = 0;
     for (uint32_t index = 0; index < self->count; index += 1) {
-        const bool was_hidden = index > 0 && lines[index - 1U].is_hidden;
-        if (lines[index].is_hidden && !was_hidden) alone += 1;
+        const uint32_t before = index > 0 ? lines[index - 1U].hidden_by : 0;
+        if (lines[index].hidden_by > 0 && lines[index].hidden_by != before) alone += 1;
         if (line_has_extra(&lines[index])) alone += 1;
     }
     return alone;
@@ -70,7 +70,8 @@ static void span_check(const bk_span *span, uint32_t line, bool forgets) {
     bool are_known = true;
     for (uint32_t index = line; index < line + span->lines; index += 1) {
         const model_line *own = &lines[index];
-        TEST_CHECK(own->is_hidden == (span->kind == BK_SPAN_HIDDEN));
+        TEST_CHECK((own->hidden_by > 0) == (span->kind == BK_SPAN_HIDDEN));
+        TEST_CHECK(own->hidden_by == span->hidden_by);
         TEST_CHECK(own->extra.height == (span->lines == 1 ? span->extra.height : 0));
         if (own->is_known) TEST_CHECK(own->extra.rows == span->extra.rows);
         if (span->kind == BK_SPAN_EVEN) TEST_CHECK(own->rows == span->rows / span->lines);
@@ -98,6 +99,7 @@ static void near_check(const model *self, uint32_t line, bk_spans_near *near) {
     TEST_CHECK(other.row == span.row);
     TEST_CHECK(other.rows == span.rows);
     TEST_CHECK(other.kind == span.kind);
+    TEST_CHECK(other.hidden_by == span.hidden_by);
     TEST_CHECK(other.extra.rows == span.extra.rows);
     TEST_CHECK(other.extra.height == span.extra.height);
     TEST_CHECK(other.extra_before.rows == span.extra_before.rows);
@@ -208,17 +210,24 @@ static void model_hide(model *self, source *from) {
     const uint32_t wanted = 1U + source_take(from, 300);
     const uint32_t count = wanted < self->count - line ? wanted : self->count - line;
     const bool is_hidden = source_take(from, 3) == 0;
-    if (is_hidden && model_alone(self) + 1U > MODEL_ALONE_MAX) return;
+    const uint32_t by = 1U + source_take(from, BK_HIDDEN_BY_ALL);
+    const uint32_t more = is_hidden ? bk_spans_hide_more(&self->spans, line, count, by)
+                                    : bk_spans_show_more(&self->spans, line, count, by);
+    const uint32_t alone = self->spans.alone_count;
+    if (model_alone(self) + more > MODEL_ALONE_MAX) return;
     if (is_hidden) model_forget(self, line, count);
     for (uint32_t index = line; index < line + count; index += 1) {
-        if (!is_hidden && !lines[index].is_hidden) continue;
-        lines[index] = (model_line){.rows = is_hidden ? 0U : 1U, .is_hidden = is_hidden};
+        const uint32_t before = lines[index].hidden_by;
+        if (!is_hidden && (before & by) == 0) continue;
+        const uint32_t after = is_hidden ? before | by : before & ~by;
+        lines[index] = (model_line){.rows = after > 0 ? 0U : 1U, .hidden_by = after};
     }
     if (is_hidden) {
-        bk_spans_hide(&self->spans, line, count);
+        bk_spans_hide(&self->spans, line, count, by);
     } else {
-        bk_spans_show(&self->spans, line, count);
+        bk_spans_show(&self->spans, line, count, by);
     }
+    TEST_CHECK(self->spans.alone_count <= alone + more);
 }
 
 static void model_extra(model *self, source *from) {
@@ -231,7 +240,7 @@ static void model_extra(model *self, source *from) {
     own->extra = (bk_span_extra){0};
     if (has_extra) {
         own->extra.height = 1U + source_take(from, 500);
-        own->extra.rows = own->is_hidden ? 0U : source_take(from, 2);
+        own->extra.rows = own->hidden_by > 0 ? 0U : source_take(from, 2);
     }
     bk_spans_extra_set(&self->spans, line, own->extra);
 }
@@ -249,8 +258,8 @@ static void model_change(model *self, source *from) {
     memmove(&lines[line + 1U + added], &lines[after], (self->count - after) * sizeof(lines[0]));
     lines[line].is_known = false;
     for (uint32_t index = line + 1U; index <= line + added; index += 1) {
-        const bool is_hidden = lines[line].is_hidden;
-        lines[index] = (model_line){.rows = is_hidden ? 0U : 1U, .is_hidden = is_hidden};
+        const uint32_t by = lines[line].hidden_by;
+        lines[index] = (model_line){.rows = by > 0 ? 0U : 1U, .hidden_by = by};
     }
     self->count = self->count - removed + added;
     bk_spans_lines_change(&self->spans, line, removed, added);

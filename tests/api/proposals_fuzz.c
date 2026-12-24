@@ -120,7 +120,7 @@ static void act_accept(world *self) {
         edits[index] = (blk_unit_edit){.range = take_range(self), .text = take_word(self)};
     }
     if (take(self) % 4U == 0) {
-        (void)blk_completion_late_edits(self->completion, edits, count);
+        (void)blk_completion_late_edits(self->completion, edits, count, NULL);
         return;
     }
     blk_completion_accept accept = {.size = sizeof(accept),

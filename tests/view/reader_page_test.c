@@ -15,6 +15,7 @@
 #include "text/reader.h"
 #include "view/line_walk.h"
 #include "view/projection.h"
+#include "view/spans.h"
 
 #include <stdalign.h>
 #include <stdbool.h>
@@ -174,7 +175,7 @@ static void pages_are_of_rows(void) {
     for (uint32_t page_rows = 1; page_rows < 6; page_rows += 1) {
         view_open("aaaa bbbb cccc\n\ndd\nee ff gg hh\nii\n\njj kk ll", 5);
         every_selection_check(page_rows);
-        TEST_CHECK(bk_projection_hide(&projection, (bk_line){2}, 2) == BK_OK);
+        TEST_CHECK(bk_projection_hide(&projection, (bk_line){2}, 2, BK_HIDDEN_BY_APP) == BK_OK);
         every_selection_check(page_rows);
         view_close();
     }

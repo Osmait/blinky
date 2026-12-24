@@ -176,7 +176,7 @@ static void a_zone_is_seen_if_the_next_line_is(void) {
     const bk_zone_options options = {.place = 7, .height = 7, .is_in_hidden = true};
     TEST_CHECK(bk_vertical_zone_add(&projection, &options, &always) == BK_OK);
     TEST_CHECK(bk_vertical_height(&projection) == 58);
-    TEST_CHECK(bk_projection_hide(&projection, (bk_line){1}, 2) == BK_OK);
+    TEST_CHECK(bk_projection_hide(&projection, (bk_line){1}, 2, BK_HIDDEN_BY_APP) == BK_OK);
     TEST_CHECK(zone_height(header) == 0);
     TEST_CHECK(zone_height(last) == 6);
     TEST_CHECK(zone_height(always) == 7);
@@ -184,7 +184,7 @@ static void a_zone_is_seen_if_the_next_line_is(void) {
     TEST_CHECK(bk_vertical_row(&projection, 1).top == 23);
     TEST_CHECK(bk_vertical_line_at(&projection, 9).at == 0);
     TEST_CHECK(bk_vertical_line_at(&projection, 15).at == 3);
-    TEST_CHECK(bk_projection_show(&projection, (bk_line){1}, 2) == BK_OK);
+    TEST_CHECK(bk_projection_show(&projection, (bk_line){1}, 2, BK_HIDDEN_BY_APP) == BK_OK);
     TEST_CHECK(bk_vertical_height(&projection) == 58);
     projection_close();
 }
@@ -220,7 +220,8 @@ static void tall_lines_until_there_is_no_room(void) {
     TEST_CHECK(alone > 10);
     TEST_CHECK(alone < 64);
     TEST_CHECK(bk_vertical_height(&projection) == (501U * 10U) + (alone * 10U));
-    TEST_CHECK(bk_projection_hide(&projection, (bk_line){400}, 5) == BK_LIMIT_REACHED);
+    TEST_CHECK(
+        bk_projection_hide(&projection, (bk_line){400}, 5, BK_HIDDEN_BY_APP) == BK_LIMIT_REACHED);
     bk_mark zones[ZONES_MAX];
     for (uint32_t index = 0; index < ZONES_MAX; index += 1) {
         const bk_zone_options options = {.place = 801U + (index * 4U), .height = 3};
@@ -347,7 +348,7 @@ static void zones_when_every_line_is_seen_again(void) {
     bk_mark added;
     const bk_zone_options options = {.place = 1, .height = 5};
     TEST_CHECK(bk_vertical_zone_add(&projection, &options, &added) == BK_OK);
-    TEST_CHECK(bk_projection_hide(&projection, (bk_line){0}, 2) == BK_OK);
+    TEST_CHECK(bk_projection_hide(&projection, (bk_line){0}, 2, BK_HIDDEN_BY_APP) == BK_OK);
     TEST_CHECK(bk_vertical_height(&projection) == 10);
     app_edit(document, 5, 13, "");
     TEST_CHECK(bk_vertical_height(&projection) == 25);
@@ -359,15 +360,16 @@ static void show_a_line_of_a_hidden_range_without_room(void) {
     memset(text, 'x', 1000);
     for (uint32_t at = 1; at < 1000; at += 2) text[at] = '\n';
     projection_open(text, 0, 128);
-    TEST_CHECK(bk_projection_hide(&projection, (bk_line){1}, 400) == BK_OK);
+    TEST_CHECK(bk_projection_hide(&projection, (bk_line){1}, 400, BK_HIDDEN_BY_APP) == BK_OK);
     uint32_t line = 2;
-    while (bk_projection_show(&projection, (bk_line){line}, 1) == BK_OK) line += 2;
+    while (bk_projection_show(&projection, (bk_line){line}, 1, BK_HIDDEN_BY_APP) == BK_OK)
+        line += 2;
     TEST_CHECK(line > 10);
     TEST_CHECK(line < 128);
     TEST_CHECK(!bk_projection_is_seen(&projection, (bk_line){line}));
     // At its end, the range is not cut.
-    TEST_CHECK(bk_projection_show(&projection, (bk_line){300}, 101) == BK_OK);
-    TEST_CHECK(bk_projection_show(&projection, (bk_line){0}, 501) == BK_OK);
+    TEST_CHECK(bk_projection_show(&projection, (bk_line){300}, 101, BK_HIDDEN_BY_APP) == BK_OK);
+    TEST_CHECK(bk_projection_show(&projection, (bk_line){0}, 501, BK_HIDDEN_BY_APP) == BK_OK);
     TEST_CHECK(projection.spans.alone_count == 0);
     projection_close();
 }

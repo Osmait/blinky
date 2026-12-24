@@ -393,8 +393,9 @@ static void session_transform(bk_editor *editor, const bk_snippet_one *one, bk_d
                 &editor->executor, bk_cursor_selection(&editor->cursors.cursors[0]), BK_AFTER_END);
         }
         count += 1U;
+        if (room->result != BK_OK) continue; // One is left out, and so are all of them.
         const bk_name text = bk_slice_name(room, session_transformed(editor, room, one, stop));
-        if (room->result != BK_OK) break;
+        if (room->result != BK_OK) continue;
         const bk_snippet_range range = bk_snippet_stop_range(editor->document, stop);
         const bk_selection place = {.anchor = bk_executor_spot(&reader, range.start),
             .place = bk_executor_spot(&reader, range.end)};
@@ -409,8 +410,8 @@ static void session_transform(bk_editor *editor, const bk_snippet_one *one, bk_d
     done->answer.forgotten_records += applied.answer.forgotten_records;
     done->answer.is_almost_full = done->answer.is_almost_full || applied.answer.is_almost_full;
     if (applied.result == BK_OK || applied.result == BK_NOTHING_TO_DO) return;
-    done->result = applied.result;
-    done->answer.missing_bytes = applied.answer.missing_bytes;
+    // The snippet is in the text and its places move, so the command was done.
+    done->transforms_left_out += count;
 }
 
 // The active stops grow, and the ones around them, but not the final ones. The others do not.

@@ -119,7 +119,7 @@ their rows, and it never looks at the text.
 
 | Kind | What is known |
 | --- | --- |
-| Hidden | Its lines have no rows |
+| Hidden | Its lines have no rows. It says who hides them, the app, the folds or both, in the bits of its slot that the others use for the width |
 | Even | Every line has the same rows. One span may have 65,535 lines |
 | Total | The rows of all its lines together. Up to 32 lines and 64 rows, unless it was joined to make room |
 | Guess | Nobody measured it, or it was with another width. It keeps the rows that it had as the guess |

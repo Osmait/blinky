@@ -31,6 +31,9 @@
 
 _Static_assert(BLK_STICKY_MAX == BK_STICKY_MAX, "the same number");
 
+// Each turn measures lines that no turn measures again.
+#define STICKY_TURNS_MAX 4U
+
 // One block of the allocator of the app: this, then the memory of its frames.
 typedef struct api_sticky {
     bk_frames frames;
@@ -164,6 +167,18 @@ static uint32_t sticky_picks(api_sticky *self, api_view *view, const bk_fold_lis
     return count;
 }
 
+// The line where a block starts may be measured now, and then everything below it moves.
+static uint32_t sticky_picks_settled(api_sticky *self, api_view *view, const bk_fold_list *folds) {
+    uint32_t count = 0;
+    for (uint32_t turn = 0; turn < STICKY_TURNS_MAX; turn += 1) {
+        const uint64_t top = bk_scroll_window_get(&view->scroll).top;
+        count = sticky_picks(self, view, folds);
+        if (bk_scroll_window_get(&view->scroll).top == top) break;
+    }
+    BK_ASSERT(count <= BK_STICKY_MAX);
+    return count;
+}
+
 blk_result blk_sticky_frame(blk_sticky *sticky, blk_frame *frame, uint32_t *end_lines) {
     api_sticky *self = sticky_of(sticky);
     api_view *view = bk_api_view(self->view);
@@ -173,7 +188,8 @@ blk_result blk_sticky_frame(blk_sticky *sticky, blk_frame *frame, uint32_t *end_
     sticky_settings_take(self, view);
     static const bk_frame nothing = {.rows_count = 0};
     const blk_folds *folds = bk_api_editor_folds(view->owner);
-    const uint32_t count = folds == NULL ? 0 : sticky_picks(self, view, bk_api_folds_shown(folds));
+    uint32_t count = 0;
+    if (folds != NULL) count = sticky_picks_settled(self, view, bk_api_folds_shown(folds));
     if (bk_projection_is_rough(&view->projection)) return BLK_NEEDS_WIDTHS;
     if (count == 0) {
         bk_api_frame_fill(view, &nothing, frame);

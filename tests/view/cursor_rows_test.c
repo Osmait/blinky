@@ -23,6 +23,7 @@
 #include "view/projection.h"
 #include "view/row_text.h"
 #include "view/scroll.h"
+#include "view/spans.h"
 #include "view/vertical.h"
 #include "view/widths.h"
 #include "view/wrapping.h"
@@ -334,12 +335,13 @@ static bool is_hidden_now(const view *self, uint32_t list, uint32_t lines) {
 static void hide_all(view *self, uint32_t list) {
     const bk_reader reader = bk_document_reader(self->document);
     if (is_hidden_now(self, list, bk_line_count(&reader))) return;
-    TEST_CHECK(
-        bk_projection_show(&self->projection, (bk_line){0}, bk_line_count(&reader)) == BK_OK);
+    TEST_CHECK(bk_projection_show(&self->projection, (bk_line){0}, bk_line_count(&reader),
+                   BK_HIDDEN_BY_APP) == BK_OK);
     for (uint32_t index = 0; json_item(&self->record, list, index) != JSON_NONE; index += 1) {
         const uint32_t item = json_item(&self->record, list, index);
         const bk_line first = {number_at(self, item, 0)};
-        TEST_CHECK(bk_projection_hide(&self->projection, first, number_at(self, item, 1)) == BK_OK);
+        TEST_CHECK(bk_projection_hide(&self->projection, first, number_at(self, item, 1),
+                       BK_HIDDEN_BY_APP) == BK_OK);
     }
 }
 

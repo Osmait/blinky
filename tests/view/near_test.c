@@ -11,6 +11,7 @@
 #include "view/line_walk.h"
 #include "view/projection.h"
 #include "view/scroll.h"
+#include "view/spans.h"
 #include "view/vertical.h"
 
 #include <stdalign.h>
@@ -88,7 +89,7 @@ static void a_small_screen(void) {
 static void hidden_lines(void) {
     view_open(30);
     bk_scroll_top_set(&scroll, UINT64_C(80) * ROW);
-    TEST_CHECK(bk_projection_hide(&projection, (bk_line){90}, 10) == BK_OK);
+    TEST_CHECK(bk_projection_hide(&projection, (bk_line){90}, 10, BK_HIDDEN_BY_APP) == BK_OK);
     near_is(0, (const uint32_t[][2]){{50, 89}, {100, 149}}, 2);
     near_is(4, (const uint32_t[][2]){{46, 93}, {96, 153}}, 2);
     near_is(5, (const uint32_t[][2]){{45, 94}, {95, 154}}, 2);
@@ -137,7 +138,8 @@ static void by_chance(void) {
             const uint32_t line = (uint32_t)(test_random_next(&random) % LINES);
             const uint32_t lines = 1U + (uint32_t)(test_random_next(&random) % 9U);
             if (line + lines > LINES) continue;
-            const bk_result hidden = bk_projection_hide(&projection, (bk_line){line}, lines);
+            const bk_result hidden = bk_projection_hide(
+                &projection, (bk_line){line}, lines, BK_HIDDEN_BY_APP);
             TEST_CHECK(hidden == BK_OK);
         }
         bk_scroll_top_set(&scroll, test_random_next(&random) % (LINES * (uint64_t)ROW));

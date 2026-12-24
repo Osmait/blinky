@@ -74,10 +74,14 @@ typedef struct blk_document_options {
     // Of the text and its undo together, up to 4 GiB. It may not be zero. All of it is reserved
     // now.
     uint64_t text_bytes_max;
-    uint32_t undo_steps_max; // Zero is 1,000.
-    uint32_t edits_max;      // How many changes of one command are told one by one. Zero is 100.
-    uint32_t anchors_max;    // Zero is 250.
-    uint32_t reserved;       // Zero.
+    // Edits that can be undone, of 32 bytes: a word typed with 100 cursors is 100 of them. A
+    // command with more edits is refused, and more memory does not help it. Zero is 65,536.
+    uint32_t undo_steps_max;
+    // How many changes of one command are told one by one. Up to so many, a command that may forget
+    // undo never lacks anything but bytes, and neither does its undo. Zero is 1,000.
+    uint32_t edits_max;
+    uint32_t anchors_max; // Zero is 250.
+    uint32_t reserved;    // Zero.
 } blk_document_options;
 
 // **Allocates**, once. `*document` lives until it is destroyed. The text may start with a byte
@@ -87,7 +91,8 @@ blk_result blk_document_create(const blk_document_options *options, blk_document
 // Releases its memory. BLK_BUSY, and nothing happens, while it has snapshots.
 blk_result blk_document_destroy(blk_document *document);
 
-// **Allocates**, once. Room for so many bytes more. Nothing that was there moves.
+// **Allocates**, once. Room for so many bytes more. Nothing that was there moves. It can be done 31
+// times, and `missing_bytes` asks for more each time, so a document can grow to 4 GiB.
 blk_result blk_document_reserve(blk_document *document, uint64_t text_bytes);
 
 #define BLK_NEWLINE_LF 0U
@@ -112,7 +117,8 @@ blk_result blk_document_info_get(const blk_document *document, blk_document_info
 // The anchors that touch the edit go to the end of the new text, also the ones that would stay.
 #define BLK_EDIT_MOVES_ANCHORS 1U
 
-// Changes the bytes from `start` to `end` for a text.
+// Changes the bytes from `start` to `end` for a text, which is not the one that `blk_text_chunk`
+// gives of this same document: that is BLK_INVALID.
 typedef struct blk_edit {
     uint64_t start;
     uint64_t end;
@@ -138,9 +144,14 @@ typedef struct blk_command {
 } blk_command;
 
 typedef struct blk_answer {
-    uint32_t size;           // sizeof(blk_answer)
-    uint32_t undo_forgotten; // How many of the oldest edits cannot be undone any more.
-    uint64_t missing_bytes;  // With BLK_LIMIT_REACHED: how much to reserve.
+    uint32_t size; // sizeof(blk_answer)
+    // How many of the oldest edits cannot be undone any more. With undo and redo, also the ones
+    // that cannot be redone: undo gives the text back also if it has no room to keep them.
+    uint32_t undo_forgotten;
+    // How much to reserve so that it fits. With BLK_LIMIT_REACHED, zero if that does not help: the
+    // command has more edits than `undo_steps_max`. With BLK_SNAPSHOT_HOLDS_MEMORY, it is the other
+    // way to go on without waiting. Nothing was forgotten for a command that is refused for good.
+    uint64_t missing_bytes;
     uint32_t tag;            // With undo and redo: the one of that command.
     uint32_t is_almost_full; // Above 75%. It is better to reserve now than in the middle of a key.
 } blk_answer;
@@ -698,6 +709,9 @@ typedef struct blk_editor_answer {
     // BLK_DO_TYPE with BLK_HOW_KEYBOARD is one command for each letter. If one is refused, the
     // bytes of the letters before it, which went in: the app types the rest, or not.
     uint32_t text_done;
+    // The transforms of a snippet whose text does not fit. The rest of the command was done.
+    uint32_t transforms_left_out;
+    uint32_t reserved; // Zero.
 } blk_editor_answer;
 
 // The selections, which have to be places of the text. `answer` may be NULL.
@@ -960,7 +974,8 @@ typedef struct blk_snippet {
 // selection leaves the places, until undo takes it out, or until BLK_DO_SNIPPET_LEAVE. A template
 // goes inside of the snippet that is open. BLK_INVALID if two edits overlap; BLK_UNSUPPORTED for a
 // pattern that only JavaScript has; and BLK_LIMIT_REACHED if it does not fit. Nothing changes then.
-// `answer` may be NULL.
+// The transforms of the place that it leaves are apart: `transforms_left_out`. `answer` may be
+// NULL.
 blk_result blk_editor_snippet(
     blk_editor *editor, const blk_snippet *snippet, blk_editor_answer *answer);
 
@@ -1544,8 +1559,9 @@ void blk_view_widest_add(blk_view *view, uint32_t width);
 blk_result blk_view_reveal(
     blk_view *view, uint64_t start, uint64_t end, uint32_t kind, uint32_t flags);
 
-// Hides or shows lines. BLK_INVALID if none would be seen, and BLK_LIMIT_REACHED if there would be
-// too many ranges.
+// Hides or shows lines, as `setHiddenAreas` with a source of its own: a line is seen when neither
+// the app nor a fold hides it. BLK_INVALID if none would be seen, and BLK_LIMIT_REACHED if there
+// would be too many ranges.
 blk_result blk_view_lines_hide(blk_view *view, uint32_t line, uint32_t lines);
 blk_result blk_view_lines_show(blk_view *view, uint32_t line, uint32_t lines);
 
@@ -1922,9 +1938,15 @@ typedef struct blk_finding_state {
     uint32_t pattern;    // BLK_PATTERN_...
     uint32_t lines_left; // Lines without an answer, because the pattern takes too long there.
     uint32_t left_out;   // Matches that did not fit when all were selected.
-    // How the last command ended: BLK_LIMIT_REACHED if something had no room, or BLK_BUSY if
-    // somebody edited before it did.
+    // How the last command ended. BLK_BUSY if somebody edited before it did. BLK_LIMIT_REACHED if
+    // something had no room: replacing all is all or nothing, so the text is as it was, and
+    // `missing_bytes` says how much to reserve, or zero if that does not help: the texts do not fit
+    // in the box, or its edits in `undo_steps_max` of the document. BLK_SNAPSHOT_HOLDS_MEMORY only
+    // for a snapshot of the app.
     blk_result result;
+    uint64_t missing_bytes;
+    uint32_t undo_forgotten; // Of the document, as `blk_answer`.
+    uint32_t reserved;       // Zero.
 } blk_finding_state;
 
 // BLK_NOTHING_TO_DO while it is closed.
@@ -2472,10 +2494,15 @@ typedef struct blk_completion_accepted {
     uint32_t size; // sizeof(blk_completion_accepted)
     uint32_t id;
     uint32_t source;
-    uint32_t reserved;
+    uint32_t line_needed; // These four, as `blk_editor_answer`.
+    uint64_t missing_bytes;
+    uint32_t undo_forgotten;
+    uint32_t is_almost_full;
 } blk_completion_accepted;
 
-// Accepts one. If it does not fit, the text is as it was. `accepted` may be NULL.
+// Accepts one. If it is refused, the text and the list are as they were, and after giving what is
+// missing it can be accepted again. Only if it is BLK_ACCEPT_INSTEAD and has other edits, the one
+// that was there may be gone. `accepted` may be NULL.
 blk_result blk_completion_accept_one(blk_completion *completion,
     const blk_completion_accept *accept, blk_completion_accepted *accepted);
 
@@ -2491,9 +2518,10 @@ blk_result blk_completion_preview(blk_completion *completion, uint32_t at, uint3
 blk_result blk_completion_other(blk_completion *completion, uint32_t is_next, uint32_t *at);
 
 // The other edits of the last one, that came late. BLK_NOTHING_TO_DO if something changed before
-// them, and then they are of no use.
-blk_result blk_completion_late_edits(
-    blk_completion *completion, const blk_unit_edit *edits, uint32_t edits_count);
+// them, and then they are of no use. If they are refused, they can be given again. `accepted` may
+// be NULL.
+blk_result blk_completion_late_edits(blk_completion *completion, const blk_unit_edit *edits,
+    uint32_t edits_count, blk_completion_accepted *accepted);
 
 // Hints of a server -------------------------------------------------------------------------------
 
@@ -2786,7 +2814,8 @@ blk_result blk_suggestions_behind(
 // clears the list. In one group of undo. BLK_NOTHING_TO_DO if none is painted.
 //
 // `others` are its `additionalTextEdits`, such as an import, in the text as it is now. They are
-// written only if nothing of it is left. BLK_INVALID, and nothing changes, if one of them overlaps.
+// written only if nothing of it is left, with any line breaks. BLK_INVALID, and nothing changes, if
+// one of them overlaps.
 blk_result blk_suggestions_accept(blk_suggestions *suggestions, uint32_t part,
     const blk_edit *others, uint32_t others_count, blk_editor_answer *answer);
 
@@ -3374,7 +3403,9 @@ void blk_sticky_destroy(blk_sticky *sticky);
 // selections. They go over the ones of the view, and each one over the ones after it: the last one
 // goes up while what it starts ends. `end_lines` may be NULL, or have room for BLK_STICKY_MAX: the
 // last line of what each one starts. What it gives is valid until the next one, and
-// BLK_NEEDS_WIDTHS is as in `blk_view_frame`.
+// BLK_NEEDS_WIDTHS is as in `blk_view_frame`. The rows go with the `scroll_top` of this same frame.
+// If it is not the one of the last frame of the view, the lines above were measured now, and the
+// view needs another frame.
 blk_result blk_sticky_frame(blk_sticky *sticky, blk_frame *frame, uint32_t *end_lines);
 
 #ifdef __cplusplus

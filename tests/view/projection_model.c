@@ -75,7 +75,7 @@ typedef struct model {
     uint32_t fonts;
     uint32_t bytes;
     uint32_t lines;
-    bool is_hidden[MODEL_LINES_MAX];
+    uint8_t hidden_by[MODEL_LINES_MAX];
     uint32_t first_row[MODEL_LINES_MAX + 1U];
     bk_mark hints[MODEL_HINTS_MAX];
     uint32_t hints_count;
@@ -158,7 +158,7 @@ static void widths_give_all(model *self, const bk_line_source *line) {
 static model_line line_read(model *self, uint32_t line) {
     const bk_reader reader = bk_document_reader(self->document);
     const bool is_asking = self->rules.letter_widths != NULL && !has_guesses(self);
-    while (is_asking && !self->is_hidden[line]) {
+    while (is_asking && self->hidden_by[line] == 0) {
         (void)bk_projection_line_rows(&self->projection, (bk_line){line});
         if (!widths_give(self)) break;
     }
@@ -197,7 +197,7 @@ static model_line line_read(model *self, uint32_t line) {
 // Whether the rows of a line are the right ones, and not a guess. With `is_open`, looking at it
 // does not open it either, so another one does not have to leave.
 static bool line_is_right(model *self, uint32_t line, bool is_open) {
-    if (!has_guesses(self) || self->is_hidden[line]) return true;
+    if (!has_guesses(self) || self->hidden_by[line] > 0) return true;
     const bk_reader reader = bk_document_reader(self->document);
     bk_projection *projection = &self->projection;
     const bk_line_source from = bk_line_source_open(
@@ -261,14 +261,15 @@ static void rows_count(model *self) {
     uint32_t rows = 0;
     for (uint32_t line = 0; line < self->lines; line += 1) {
         self->first_row[line] = rows;
-        if (!self->is_hidden[line]) rows += line_read(self, line).rows.rows_count;
+        if (self->hidden_by[line] == 0) rows += line_read(self, line).rows.rows_count;
     }
     self->first_row[self->lines] = rows;
 }
 
 static uint32_t seen_count(const model *self) {
     uint32_t count = 0;
-    for (uint32_t line = 0; line < self->lines; line += 1) count += self->is_hidden[line] ? 0 : 1;
+    for (uint32_t line = 0; line < self->lines; line += 1)
+        count += self->hidden_by[line] > 0 ? 0 : 1;
     return count;
 }
 
@@ -280,12 +281,12 @@ static void place_check(model *self, source *from, bool is_measured) {
     const uint32_t line = bk_reader_place(&reader, (bk_byte){byte}).of[BK_SUM_BREAKS];
     bk_view_place place;
     uint32_t seen = line;
-    while (seen > 0 && self->is_hidden[seen]) seen -= 1;
+    while (seen > 0 && self->hidden_by[seen] > 0) seen -= 1;
     const bool is_right = line_is_right(self, seen, false);
     do {
         place = bk_projection_place_of(&self->projection, (bk_byte){byte}, affinity);
     } while (widths_give(self));
-    if (self->is_hidden[seen]) {
+    if (self->hidden_by[seen] > 0) {
         TEST_CHECK(place.row == 0 && place.at == 0);
         return;
     }
@@ -319,7 +320,7 @@ static void row_check(model *self, source *from, bool is_measured) {
         asked = part % rows;
         row = bk_projection_row(&self->projection, asked);
     } while (widths_give(self));
-    TEST_CHECK(!self->is_hidden[row.line]);
+    TEST_CHECK(self->hidden_by[row.line] == 0);
     if (!line_is_right(self, row.line, false)) {
         // The same row again, now that it is counted.
         const bk_view_row again = bk_projection_row(&self->projection, row.row);
@@ -372,7 +373,7 @@ static bool zone_is_seen(const model *self, const model_zone *zone, const model_
     uint32_t line, uint32_t place) {
     if (zone->options.is_in_hidden) return true;
     const bool is_next = place == own->end && line + 1U < self->lines;
-    return !self->is_hidden[is_next ? line + 1U : line];
+    return self->hidden_by[is_next ? line + 1U : line] == 0;
 }
 
 // The zones that go after a row of a line, or the ones before everything if there is no line. The
@@ -392,7 +393,7 @@ static void zones_add(
                 const bk_affinity affinity = (bk_affinity)zone->options.affinity;
                 const uint32_t at =
                     bk_line_rows_place(&own->rows, place - own->start, affinity).row;
-                if (!self->is_hidden[line] && at != row) continue;
+                if (self->hidden_by[line] == 0 && at != row) continue;
             }
             if (best == BK_NO_ZONE) {
                 best = index;
@@ -443,7 +444,7 @@ static void boxes_fill(model *self) {
     uint32_t row = 0;
     for (uint32_t line = 0; line < self->lines; line += 1) {
         const model_line own = line_read(self, line);
-        if (self->is_hidden[line]) {
+        if (self->hidden_by[line] > 0) {
             zones_add(self, &own, line, 0, row);
             continue;
         }
@@ -509,7 +510,7 @@ static void model_check(model *self, source *from) {
     bk_spans_check(spans);
     for (uint32_t line = 0; line < self->lines; line += 1) {
         const bool is_seen = bk_projection_is_seen(&self->projection, (bk_line){line});
-        TEST_CHECK(is_seen == !self->is_hidden[line]);
+        TEST_CHECK(is_seen == (self->hidden_by[line] == 0));
     }
     const uint32_t steps = source_take(from, 4);
     bool is_measured = false;
@@ -590,32 +591,37 @@ static void text_change(model *self, source *from) {
     const bk_reader after = bk_document_reader(self->document);
     const uint32_t lines = bk_line_count(&after);
     const uint32_t kept = self->lines - last - 1U;
-    memmove(&self->is_hidden[lines - kept], &self->is_hidden[last + 1U], kept);
+    memmove(&self->hidden_by[lines - kept], &self->hidden_by[last + 1U], kept);
     // The new lines are as the one that they come from.
     for (uint32_t line = first + 1U; line < lines - kept; line += 1) {
-        self->is_hidden[line] = self->is_hidden[first];
+        self->hidden_by[line] = self->hidden_by[first];
     }
     self->lines = lines;
     self->bytes = bk_reader_end(&after).of[BK_SUM_BYTES];
-    if (seen_count(self) == 0) memset(self->is_hidden, 0, sizeof(self->is_hidden));
+    if (seen_count(self) == 0) memset(self->hidden_by, 0, sizeof(self->hidden_by));
 }
 
 static void lines_hide(model *self, source *from, bool is_hidden) {
     const uint32_t line = source_take(from, self->lines);
+    // Mostly the app, so that the ranges are often of one.
+    const uint32_t by = source_take(from, 4) == 0 ? BK_HIDDEN_BY_FOLDS : BK_HIDDEN_BY_APP;
     uint32_t count = source_take(from, 9);
     if (count > self->lines - line) count = self->lines - line;
+    uint8_t before[MODEL_LINES_MAX];
+    memcpy(before, self->hidden_by, sizeof(before));
+    for (uint32_t index = line; index < line + count; index += 1) {
+        const uint32_t was = before[index];
+        self->hidden_by[index] = (uint8_t)(is_hidden ? was | by : was & ~by);
+    }
+    bk_projection *projection = &self->projection;
     if (!is_hidden) {
-        TEST_CHECK(bk_projection_show(&self->projection, (bk_line){line}, count) == BK_OK);
-        memset(&self->is_hidden[line], 0, count);
+        TEST_CHECK(bk_projection_show(projection, (bk_line){line}, count, by) == BK_OK);
         return;
     }
-    bool before[MODEL_LINES_MAX];
-    memcpy(before, self->is_hidden, sizeof(before));
-    memset(&self->is_hidden[line], 1, count);
     const bool is_allowed = seen_count(self) > 0;
-    const bk_result result = bk_projection_hide(&self->projection, (bk_line){line}, count);
+    const bk_result result = bk_projection_hide(projection, (bk_line){line}, count, by);
     TEST_CHECK(result == (is_allowed ? BK_OK : BK_INVALID));
-    if (!is_allowed) memcpy(self->is_hidden, before, sizeof(before));
+    if (!is_allowed) memcpy(self->hidden_by, before, sizeof(before));
 }
 
 static void hint_change(model *self, source *from) {

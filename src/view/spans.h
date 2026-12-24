@@ -23,6 +23,11 @@ typedef enum bk_span_kind {
     BK_SPAN_GUESS,  // Nobody measured it, or it was with another width.
 } bk_span_kind;
 
+/// Who hides some lines, as the `source` of `setHiddenAreas`. They are seen when nobody does.
+#define BK_HIDDEN_BY_APP 1U
+#define BK_HIDDEN_BY_FOLDS 2U
+#define BK_HIDDEN_BY_ALL 3U
+
 /// What a line has that is not a normal row. A line with this is alone in its span.
 typedef struct bk_span_extra {
     uint32_t rows;   // How many of its rows have a height of their own.
@@ -37,6 +42,7 @@ typedef struct bk_span {
     bk_span_extra extra_before; // Of all the lines before.
     bk_span_extra extra;
     bk_span_kind kind;
+    uint32_t hidden_by; // BK_HIDDEN_BY_... of all its lines. Zero if they are seen.
 } bk_span;
 
 typedef struct bk_spans {
@@ -50,6 +56,7 @@ typedef struct bk_spans {
     uint32_t keep_lines;
     uint32_t sweep_line;  // Where the next ones will be joined to make room.
     uint32_t sweep_count; // How many times they were.
+    uint32_t hidden_by;   // Everybody that hid lines since it was opened.
 } bk_spans;
 
 /// `spans_max` is at least twice the hidden ranges and the lines with extras that there may be, and
@@ -115,8 +122,12 @@ void bk_spans_extra_set(bk_spans *spans, uint32_t line, bk_span_extra extra);
 void bk_spans_lines_change(bk_spans *spans, uint32_t line, uint32_t removed, uint32_t added);
 
 /// The lines that change lose their extras.
-void bk_spans_hide(bk_spans *spans, uint32_t line, uint32_t lines);
-void bk_spans_show(bk_spans *spans, uint32_t line, uint32_t lines);
+void bk_spans_hide(bk_spans *spans, uint32_t line, uint32_t lines, uint32_t by);
+void bk_spans_show(bk_spans *spans, uint32_t line, uint32_t lines, uint32_t by);
+
+/// How many spans more that are never joined there may be after one of those.
+uint32_t bk_spans_hide_more(const bk_spans *spans, uint32_t line, uint32_t lines, uint32_t by);
+uint32_t bk_spans_show_more(const bk_spans *spans, uint32_t line, uint32_t lines, uint32_t by);
 
 /// Every line may have other rows: another width, font or tab. It does not go over them.
 void bk_spans_stale(bk_spans *spans);

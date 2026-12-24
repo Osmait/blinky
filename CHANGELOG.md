@@ -14,6 +14,23 @@ Versions 0.x may break the API. Each one says how to move to it.
 - `blk_folds_give` answers `BLK_NOTHING_TO_DO` if folding is off, and `blk_document_newline_set` `BLK_BUSY` if a command
   waits.
 - `blk_view_near` gives one range for lines that are together, and only hidden lines cut it.
+- A document takes thousands of cursors with its default options: `undo_steps_max` is 65,536, and was 1,000, and
+  `edits_max` is 1,000, and was 100. A word typed with several cursors is one record for each one, and not for each letter.
+- Undo gives the text back also without room to keep redo, and then `undo_forgotten` says it. With thousands of cursors,
+  a key made the editor forget the one before it.
+- What does not fit forgets nothing, and `missing_bytes` asks for enough to grow to 4 GiB. It also comes with
+  `BLK_SNAPSHOT_HOLDS_MEMORY`, which is only the answer when releasing the snapshot is enough.
+- An edit with a text of the document itself is `BLK_INVALID`. It wrote other letters.
+- `blk_view_lines_hide` and the folds hide lines apart: opening a fold does not show what the app hid, nor the other way.
+- Replacing all is all or nothing, with one undo for all of it. `blk_finding_state` says how much is missing.
+- A proposal that is refused can be accepted again, and `blk_completion_accepted` says what is missing.
+  `blk_completion_late_edits` has one more argument with the same.
+- A snippet that is written answers `BLK_OK` also if a transform does not fit: `transforms_left_out` of
+  `blk_editor_answer`.
+- Undo gives back the selection from before a long word. A search does not move somebody who types in the text. An answer
+  of the formatter is dropped if a change starts in its line. The sticky lines go with their own `scroll_top` after a
+  jump. A suggestion is accepted at two cursors in its range, with other edits that end their lines in `\r\n`, and with an
+  import at its start.
 
 ## 0.8: language servers
 

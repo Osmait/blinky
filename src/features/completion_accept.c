@@ -120,6 +120,12 @@ static uint64_t accept_end(const bk_completion *self, uint32_t line, int64_t col
     return is_inside ? next : end;
 }
 
+static bool accept_is_in(const bk_done *done) {
+    BK_ASSERT(done != NULL);
+    BK_ASSERT(done->result != BK_OK || done->answer.missing_bytes == 0);
+    return done->result == BK_OK || done->result == BK_NOTHING_TO_DO;
+}
+
 // Runs them as one command, without changing the undo that is open. The ones after `item` in its
 // line are as far as the cursor went since the proposals were asked.
 static bk_done accept_edits(bk_completion *self, const bk_completion_edit *edits, uint32_t count,
@@ -189,6 +195,10 @@ bk_done bk_completion_late_edits(
     }
     if (then.has_typed) bk_document_group_close(self->editor->document);
     const bk_done done = accept_edits(self, edits, edits_count, NULL);
+    if (!accept_is_in(&done)) {
+        *late = then; // The app may give them again.
+        return done;
+    }
     if (then.has_typed || then.has_stop) bk_document_group_close(self->editor->document);
     bk_completion_did(self, BK_COMPLETION_EVENT_OTHER);
     return done;
@@ -272,7 +282,7 @@ static bk_done accept_run(bk_completion *self, const bk_completion_accept *accep
     const uint32_t content = document->content;
     if (accept->edits != NULL) {
         const bk_done edited = accept_edits(self, accept->edits, accept->edits_count, one);
-        if (edited.result != BK_OK && edited.result != BK_NOTHING_TO_DO) return edited;
+        if (!accept_is_in(&edited)) return edited;
         bk_completion_follow(self);
     }
     insert.text = accept_text(self, item);
@@ -286,8 +296,7 @@ static bk_done accept_run(bk_completion *self, const bk_completion_accept *accep
     if (has_edits) bk_document_keep(document, false);
     accept->values->random[0] = values.random[0];
     accept->values->random[1] = values.random[1];
-    const bool is_in = done.result == BK_OK || done.result == BK_NOTHING_TO_DO;
-    if (!is_in && has_edits) accept_back(self, content);
+    if (!accept_is_in(&done) && has_edits) accept_back(self, content);
     return done;
 }
 
@@ -360,9 +369,39 @@ bk_result bk_completion_preview(bk_completion *self, const bk_completion_accept 
     return bk_snippet_preview(self->editor, &insert, range, text, text_bytes_max, bytes);
 }
 
+// It was refused, and it is as if nobody had accepted it. `suffix` is where the anchor of the text
+// after the cursor was, if it had one.
+static void accept_refused(
+    bk_completion *self, const bk_completion *before, uint32_t content, bk_byte suffix) {
+    bk_document *document = self->editor->document;
+    BK_ASSERT(self->editor == before->editor);
+    BK_ASSERT(self->mode == BK_COMPLETION_IDLE);
+    const bool was_undone = document->content != content;
+    if (was_undone) (void)bk_editor_do(self->editor, &(bk_do){.kind = BK_DO_REDO});
+    const bool is_back = document->content == content;
+    const bk_completion_suffix now = self->suffix;
+    bk_completion_follow(self);
+    const bk_completion seen = *self;
+    *self = *before;
+    self->last = seen.last;
+    self->last_hash = seen.last_hash;
+    self->last_state = seen.last_state;
+    self->last_version = seen.last_version;
+    if (!was_undone) return;
+    // The anchor of the one that was there went away with it.
+    self->suffix = now;
+    if (!is_back || !before->suffix.has_anchor) return;
+    if (now.has_anchor) bk_anchor_remove(document, now.anchor);
+    self->suffix = before->suffix;
+    const bk_result added = bk_anchor_add(document, suffix.at, BK_SIDE_AFTER, &self->suffix.anchor);
+    if (added != BK_OK) self->suffix = (bk_completion_suffix){.is_on = false};
+}
+
 bk_completion_accepted bk_completion_accept_one(
     bk_completion *self, const bk_completion_accept *accept) {
     bk_document *document = self->editor->document;
+    const bk_completion before = *self;
+    const uint32_t content = document->content;
     BK_ASSERT(accept->values != NULL);
     BK_ASSERT(accept->at < self->model.shown_count);
     const uint32_t item = bk_completion_model_item(&self->model, accept->at);
@@ -381,8 +420,10 @@ bk_completion_accepted bk_completion_accept_one(
         .is_other_mode = is_other_mode,
         .content = document->content,
         .suffix = self->suffix};
+    bk_byte suffix = {0};
     if (self->suffix.has_anchor) {
-        others.suffix_place = bk_anchor_place(document, self->suffix.anchor);
+        suffix = bk_anchor_place(document, self->suffix.anchor);
+        others.suffix_place = suffix;
     }
     if (accept->is_instead) {
         accepted.done.result = BK_NOTHING_TO_DO;
@@ -397,7 +438,6 @@ bk_completion_accepted bk_completion_accept_one(
     const bk_completion_pick_place place = bk_completion_pick_place_read(self);
     const bool is_joined = accept->is_commit || accept->is_best || accept->is_instead;
     const bool had_stop = self->late.is_on && self->late.has_stop && !self->late.has_typed;
-    bk_completion_picks_add(self->picks, &place, &self->list, item);
     const bool is_late = accept->is_late && accept->edits == NULL;
     if (is_late) {
         self->late = (bk_completion_late){.item = item, .is_on = true, .has_stop = !is_joined};
@@ -405,6 +445,11 @@ bk_completion_accepted bk_completion_accept_one(
     bk_completion_end(self, false);
     if (accept->is_instead) bk_completion_follow(self);
     accepted.done = accept_run(self, &mine, item);
+    if (!accept_is_in(&accepted.done)) {
+        accept_refused(self, &before, content, suffix);
+        return accepted;
+    }
+    bk_completion_picks_add(self->picks, &place, &self->list, item);
     if (accept->is_commit && had_stop) {
         bk_document_group_close(document);
         if (!is_late) self->late.has_typed = true;

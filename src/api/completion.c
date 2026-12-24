@@ -644,6 +644,19 @@ static bool accept_is_there(const bk_completion *inside, const blk_completion_ac
     return accept->at < shown_count(inside);
 }
 
+static blk_completion_accepted accepted_of(const bk_completion_accepted *from) {
+    const bk_done *done = &from->done;
+    BK_ASSERT(done->result != BK_OK || done->answer.missing_bytes == 0);
+    BK_ASSERT(!done->is_open);
+    return (blk_completion_accepted){.size = sizeof(blk_completion_accepted),
+        .id = from->id,
+        .source = from->source,
+        .line_needed = done->result == BK_NEEDS_TOKENS ? done->need.line : 0,
+        .missing_bytes = done->answer.missing_bytes,
+        .undo_forgotten = done->answer.forgotten_records,
+        .is_almost_full = done->answer.is_almost_full ? 1U : 0U};
+}
+
 blk_result blk_completion_accept_one(blk_completion *completion,
     const blk_completion_accept *accept, blk_completion_accepted *accepted) {
     api_completion *self = completion_now(completion);
@@ -681,10 +694,7 @@ blk_result blk_completion_accept_one(blk_completion *completion,
     if (view != NULL) bk_api_view_after(view, &before, &done.done);
     // The letter that accepts it comes next, and it was already told.
     self->has_will_type = inside.is_commit;
-    if (accepted != NULL) {
-        *accepted = (blk_completion_accepted){
-            .size = sizeof(*accepted), .id = done.id, .source = done.source};
-    }
+    if (accepted != NULL) *accepted = accepted_of(&done);
     BK_ASSERT(self->inside.selected == BK_INDEX_NONE || self->inside.model.shown_count > 0);
     return bk_api_result(done.done.result);
 }
@@ -730,16 +740,24 @@ blk_result blk_completion_other(blk_completion *completion, uint32_t is_next, ui
     return BLK_OK;
 }
 
-blk_result blk_completion_late_edits(
-    blk_completion *completion, const blk_unit_edit *edits, uint32_t edits_count) {
+blk_result blk_completion_late_edits(blk_completion *completion, const blk_unit_edit *edits,
+    uint32_t edits_count, blk_completion_accepted *accepted) {
     api_completion *self = completion_now(completion);
     BK_ASSERT(edits != NULL || edits_count == 0);
+    if (accepted != NULL && accepted->size != sizeof(*accepted)) return BLK_INVALID;
     if (self->inside.editor->is_in_sequence) return BLK_BUSY;
     if (edits_count > self->inside.edits_max) return BLK_LIMIT_REACHED;
     if (!edits_read(self, edits, edits_count)) return BLK_INVALID;
     completion_language(self);
-    const bk_done done = bk_completion_late_edits(
+    bk_completion_accepted late = {.id = 0};
+    const uint32_t item = self->inside.late.item;
+    if (self->inside.late.is_on && item != BK_INDEX_NONE) {
+        late.id = self->inside.list.items[item].id;
+        late.source = self->inside.list.items[item].source;
+    }
+    BK_ASSERT(edits_count <= self->inside.edits_max);
+    late.done = bk_completion_late_edits(
         &self->inside, edits_count == 0 ? NULL : self->edits, edits_count);
-    BK_ASSERT(!self->inside.late.is_on);
-    return bk_api_result(done.result);
+    if (accepted != NULL) *accepted = accepted_of(&late);
+    return bk_api_result(late.done.result);
 }

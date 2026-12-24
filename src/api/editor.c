@@ -701,7 +701,7 @@ uint32_t blk_editor_copied(blk_editor *editor, blk_copied *copied, uint32_t copi
 }
 
 static bool editor_answer_is_good(const blk_editor_answer *answer) {
-    _Static_assert(sizeof(blk_editor_answer) == 40, "a hole would go to the app without a value");
+    _Static_assert(sizeof(blk_editor_answer) == 48, "a hole would go to the app without a value");
     return answer == NULL || answer->size == sizeof(*answer);
 }
 
@@ -720,6 +720,7 @@ static blk_result editor_answer_give(const bk_done *done, blk_editor_answer *ans
             .is_open = done->is_open ? 1U : 0U,
             .is_showing_find_options = done->is_showing_find_options ? 1U : 0U,
             .text_done = done->text_done,
+            .transforms_left_out = done->transforms_left_out,
         };
     }
     return bk_api_result(done->result);

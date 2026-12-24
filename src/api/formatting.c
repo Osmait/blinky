@@ -52,7 +52,7 @@ static void formatting_leave(
     api_formatting *self = context;
     BK_ASSERT(self->editor != NULL);
     BK_ASSERT(change->start.of[BK_SUM_BYTES] <= change->end_old.of[BK_SUM_BYTES]);
-    bk_formatting_edited(&self->inside, (bk_line){change->end_old.of[BK_SUM_BREAKS]});
+    bk_formatting_edited(&self->inside, (bk_line){change->start.of[BK_SUM_BREAKS]});
 }
 
 static void formatting_follow(void *context, const bk_reader *reader, const bk_change *change) {

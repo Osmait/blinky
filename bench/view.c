@@ -34,6 +34,7 @@
 #include "view/projection.h"
 #include "view/row_text.h"
 #include "view/scroll.h"
+#include "view/spans.h"
 #include "view/vertical.h"
 #include "view/widths.h"
 #include "view/wrapping.h"
@@ -293,7 +294,8 @@ static bool core_step(bench *self) {
 }
 
 static void core_hide(bench *self, uint32_t line, uint32_t lines) {
-    TEST_CHECK(bk_projection_hide(&self->projection, (bk_line){line}, lines) == BK_OK);
+    TEST_CHECK(
+        bk_projection_hide(&self->projection, (bk_line){line}, lines, BK_HIDDEN_BY_APP) == BK_OK);
 }
 
 static void core_hint_add(bench *self, uint32_t place, const char *text) {

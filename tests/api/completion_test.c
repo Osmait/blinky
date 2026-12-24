@@ -29,6 +29,7 @@ static blk_picks_options picks_options(proposals_world *self) {
 static blk_completion_options completion_options(proposals_world *self) {
     blk_completion_options options = {.size = sizeof(options),
         .items_max = 100,
+        .text_bytes_max = 65536,
         .allocator = app_allocator(&self->world.memory),
         .editor = self->world.editor,
         .picks = self->picks};
@@ -278,9 +279,9 @@ static void a_snippet_with_other_edits(void) {
     accept.flags = BLK_ACCEPT_LATE;
     TEST_CHECK(blk_completion_accept_one(self.completion, &accept, NULL) == BLK_OK);
     text_is(&self, "x\nfoo(a.ts)");
-    TEST_CHECK(blk_completion_late_edits(self.completion, &edit, 1) == BLK_OK);
+    TEST_CHECK(blk_completion_late_edits(self.completion, &edit, 1, NULL) == BLK_OK);
     text_is(&self, "import foo;\nx\nfoo(a.ts)");
-    TEST_CHECK(blk_completion_late_edits(self.completion, &edit, 1) == BLK_NOTHING_TO_DO);
+    TEST_CHECK(blk_completion_late_edits(self.completion, &edit, 1, NULL) == BLK_NOTHING_TO_DO);
     proposals_close(&self);
 }
 
@@ -432,7 +433,7 @@ static void the_text_changes_and_nobody_says_it(void) {
             (void)blk_completion_other(self.completion, 1, &number);
             break;
         default:
-            (void)blk_completion_late_edits(self.completion, NULL, 0);
+            (void)blk_completion_late_edits(self.completion, NULL, 0, NULL);
             break;
         }
         // As if it had been told.
@@ -473,6 +474,21 @@ static void a_column_after_any_line(void) {
     TEST_CHECK(blk_completion_accept_one(self.completion, &accept, NULL) == BLK_OK);
     text_is(&self, "foobar");
     proposals_close(&self);
+}
+
+// The list is still there, and the answer says how to accept it (#84).
+static void the_proposal_goes_in_later(
+    proposals_world *self, const blk_completion_accept *accept, uint64_t missing_bytes) {
+    TEST_CHECK(state_of(self).count == 1);
+    TEST_CHECK(missing_bytes > 0);
+    TEST_CHECK(blk_document_reserve(self->world.document, missing_bytes) == BLK_OK);
+    blk_completion_accepted accepted = {.size = sizeof(accepted)};
+    TEST_CHECK(blk_completion_accept_one(self->completion, accept, &accepted) == BLK_OK);
+    TEST_CHECK(accepted.missing_bytes == 0);
+    TEST_CHECK(blk_document_undo(self->world.document, NULL) == BLK_OK);
+    blk_document_info info = {.size = sizeof(info)};
+    TEST_CHECK(blk_document_info_get(self->world.document, &info) == BLK_OK);
+    TEST_CHECK(info.can_undo == 0);
 }
 
 // The import fits and the word does not: neither of them is written (#83).
@@ -527,7 +543,8 @@ static void a_proposal_that_does_not_fit(uint32_t text_max, uint32_t word_bytes,
     const blk_unit_edit import = {.text = piece("import b;\n")};
     const blk_completion_accept accept = {
         .size = sizeof(accept), .edits_count = 1, .edits = &import};
-    const blk_result result = blk_completion_accept_one(self.completion, &accept, NULL);
+    blk_completion_accepted accepted = {.size = sizeof(accepted)};
+    const blk_result result = blk_completion_accept_one(self.completion, &accept, &accepted);
     uint64_t size = 0;
     TEST_CHECK(blk_text_read(blk_document_text(self.world.document), 0, now, sizeof(now), &size) ==
                BLK_OK);
@@ -539,6 +556,7 @@ static void a_proposal_that_does_not_fit(uint32_t text_max, uint32_t word_bytes,
         blk_document_info info = {.size = sizeof(info)};
         TEST_CHECK(blk_document_info_get(self.world.document, &info) == BLK_OK);
         TEST_CHECK(info.can_undo == 0 && info.can_redo == 0);
+        the_proposal_goes_in_later(&self, &accept, accepted.missing_bytes);
     }
     blk_completion_destroy(self.completion);
     blk_picks_destroy(self.picks);
@@ -564,6 +582,56 @@ static void any_number_is_true(void) {
     proposals_close(&self);
 }
 
+static uint64_t document_bytes(const proposals_world *self) {
+    return blk_text_end(blk_document_text(self->world.document)).byte;
+}
+
+#define FULL_BYTES 1040000U
+
+// One that does not fit in the place of another one, and an import that comes late (#84).
+static void what_is_refused_can_be_given_again(void) {
+    static char text[FULL_BYTES + 1U];
+    static char large[30001];
+    memset(text, 'a', FULL_BYTES);
+    static const char last[] = {'\n', 'f', 'o'};
+    memcpy(&text[FULL_BYTES - sizeof(last)], last, sizeof(last));
+    memset(large, 'w', sizeof(large) - 1U);
+    static proposals_world self;
+    proposals_open(&self, text);
+    TEST_CHECK(blk_completion_ask(self.completion, 0) == BLK_OK);
+    blk_proposal both[] = {word("foo", 1), word("foo2", 2)};
+    both[1].insert = piece(large);
+    TEST_CHECK(answer(&self, both, 2) == BLK_OK);
+    blk_completion_accept accept = {.size = sizeof(accept), .flags = BLK_ACCEPT_WITH_OTHERS};
+    TEST_CHECK(blk_completion_accept_one(self.completion, &accept, NULL) == BLK_OK);
+    TEST_CHECK(document_bytes(&self) == FULL_BYTES + 1U);
+    accept.flags = BLK_ACCEPT_INSTEAD | BLK_ACCEPT_LATE;
+    TEST_CHECK(blk_completion_other(self.completion, 1, &accept.at) == BLK_OK);
+    blk_completion_accepted accepted = {.size = sizeof(accepted)};
+    for (uint32_t turn = 0; turn < 3; turn += 1) {
+        TEST_CHECK(
+            blk_completion_accept_one(self.completion, &accept, &accepted) == BLK_LIMIT_REACHED);
+        // `foo` is there, and not the `fo` of before.
+        TEST_CHECK(document_bytes(&self) == FULL_BYTES + 1U);
+        TEST_CHECK(accepted.id == 2 && accepted.missing_bytes > 0);
+    }
+    TEST_CHECK(blk_document_reserve(self.world.document, 10000) == BLK_OK);
+    TEST_CHECK(blk_document_reserve(self.world.document, 15000) == BLK_OK);
+    TEST_CHECK(blk_completion_accept_one(self.completion, &accept, &accepted) == BLK_OK);
+    TEST_CHECK(document_bytes(&self) == FULL_BYTES - 2U + 30000U);
+
+    const blk_unit_edit import = {.text = piece(large)};
+    for (uint32_t turn = 0; turn < 3; turn += 1) {
+        TEST_CHECK(
+            blk_completion_late_edits(self.completion, &import, 1, &accepted) == BLK_LIMIT_REACHED);
+        TEST_CHECK(accepted.id == 2 && accepted.missing_bytes > 0);
+    }
+    TEST_CHECK(blk_document_reserve(self.world.document, accepted.missing_bytes) == BLK_OK);
+    TEST_CHECK(blk_completion_late_edits(self.completion, &import, 1, NULL) == BLK_OK);
+    TEST_CHECK(document_bytes(&self) == FULL_BYTES - 2U + 60000U);
+    proposals_close(&self);
+}
+
 int main(void) {
     static const test_case cases[] = {
         TEST_CASE(what_an_app_does),
@@ -580,6 +648,7 @@ int main(void) {
         TEST_CASE(a_column_after_any_line),
         TEST_CASE(neither_half_of_a_proposal),
         TEST_CASE(any_number_is_true),
+        TEST_CASE(what_is_refused_can_be_given_again),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

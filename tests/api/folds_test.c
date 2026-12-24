@@ -11,6 +11,7 @@
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
+#include <string.h>
 
 typedef struct folds_world {
     view_world world;
@@ -396,6 +397,46 @@ static void ranges_that_come_after_it_is_off(void) {
     world_close(&self);
 }
 
+static void rows_are(folds_world *self, const char *expected) {
+    const uint32_t count = rows_count(self);
+    const blk_frame frame = view_world_frame(&self->world);
+    TEST_CHECK(count == strlen(expected));
+    // The screen is shorter than the text.
+    for (uint32_t row = 0; row < count && row < frame.rows_count; row += 1) {
+        const char line[] = {expected[row], '\0'};
+        // The blanks before the letter are not what this looks at.
+        const char *const wanted[] = {"a", " b", " c", " d", " e", "f"};
+        view_world_row_is(&frame, row, wanted[(uint32_t)line[0] - 'a']);
+    }
+}
+
+// An editor of differences hides what is equal, and a person folds around it (#110).
+static void the_app_and_the_folds_hide_apart(void) {
+    static folds_world self;
+    world_open(&self, "a\n b\n c\n d\n e\nf", 0);
+    blk_view *view = self.world.view;
+    TEST_CHECK(steps_run(self.folds) == BLK_FOLDS_DONE);
+    TEST_CHECK(blk_view_lines_hide(view, 2, 2) == BLK_OK);
+    rows_are(&self, "abef");
+    TEST_CHECK(run(&self, BLK_FOLDS_DO_FOLD_ALL, 0) == BLK_OK);
+    rows_are(&self, "af");
+    TEST_CHECK(run(&self, BLK_FOLDS_DO_UNFOLD_ALL, 0) == BLK_OK);
+    rows_are(&self, "abef");
+    TEST_CHECK(run(&self, BLK_FOLDS_DO_FOLD_ALL, 0) == BLK_OK);
+    // They are inside of a fold, and it does not open.
+    TEST_CHECK(blk_view_lines_show(view, 2, 2) == BLK_OK);
+    rows_are(&self, "af");
+    TEST_CHECK(run(&self, BLK_FOLDS_DO_UNFOLD_ALL, 0) == BLK_OK);
+    rows_are(&self, "abcdef");
+    // The other order, and a part of the fold.
+    TEST_CHECK(run(&self, BLK_FOLDS_DO_FOLD_ALL, 0) == BLK_OK);
+    TEST_CHECK(blk_view_lines_hide(view, 3, 2) == BLK_OK);
+    TEST_CHECK(blk_view_lines_hide(view, 0, 6) == BLK_INVALID);
+    TEST_CHECK(run(&self, BLK_FOLDS_DO_UNFOLD_ALL, 0) == BLK_OK);
+    rows_are(&self, "abcf");
+    world_close(&self);
+}
+
 int main(void) {
     static const test_case cases[] = {
         TEST_CASE(what_folds_goes_out_of_the_view),
@@ -409,6 +450,7 @@ int main(void) {
         TEST_CASE(nobody_goes_where_nothing_is_seen),
         TEST_CASE(what_is_wrong),
         TEST_CASE(ranges_that_come_after_it_is_off),
+        TEST_CASE(the_app_and_the_folds_hide_apart),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

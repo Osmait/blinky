@@ -11,6 +11,7 @@
 #include "view/heights.h"
 #include "view/line_walk.h"
 #include "view/projection.h"
+#include "view/spans.h"
 #include "view/vertical.h"
 
 #include <stdalign.h>
@@ -96,8 +97,8 @@ static void the_scope_of_a_line(void) {
 static void inside_of_a_fold(void) {
     view_open(monaco_text, 80);
     symbols_of_monaco();
-    TEST_CHECK(bk_projection_hide(&projection, (bk_line){1}, 1) == BK_OK);
-    TEST_CHECK(bk_projection_hide(&projection, (bk_line){9}, 2) == BK_OK);
+    TEST_CHECK(bk_projection_hide(&projection, (bk_line){1}, 1, BK_HIDDEN_BY_APP) == BK_OK);
+    TEST_CHECK(bk_projection_hide(&projection, (bk_line){9}, 2, BK_HIDDEN_BY_APP) == BK_OK);
     lines_are(1, "1");
     lines_are(ROW + 1U, "");
     lines_are((6U * ROW) + 1U, "79");
@@ -195,7 +196,7 @@ static void random_places(void) {
             const bk_fold_range fold = bk_fold_list_at(
                 &folds, test_random_next(&random) % folds.count);
             TEST_CHECK(bk_projection_hide(&projection, (bk_line){fold.start_line + 1U},
-                           fold.end_line - fold.start_line) == BK_OK);
+                           fold.end_line - fold.start_line, BK_HIDDEN_BY_APP) == BK_OK);
             bk_mark mark;
             const bk_zone_options zone = {.place = test_random_next(&random) % 40U, .height = 25};
             TEST_CHECK(bk_vertical_zone_add(&projection, &zone, &mark) == BK_OK);

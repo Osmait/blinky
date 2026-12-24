@@ -451,6 +451,147 @@ static void what_cannot_be_made(void) {
     box_close(&self);
 }
 
+static void box_type(box *self, const char *text) {
+    const blk_editor_command command = {.size = sizeof(command),
+        .kind = BLK_DO_TYPE,
+        .flags = BLK_HOW_KEYBOARD,
+        .text = (const uint8_t *)text,
+        .text_bytes = strlen(text)};
+    TEST_CHECK(blk_editor_do(self->world.editor, &command, NULL) == BLK_OK);
+    TEST_CHECK(blk_finding_moved(self->finding) == BLK_OK);
+}
+
+// Who goes on in the text before the search ends stays there.
+static void who_types_in_the_text_is_not_moved(void) {
+    static char text[8192];
+    memset(text, '.', sizeof(text) - 1U);
+    static const char word[] = {'w', 'o', 'r', 'd'};
+    memcpy(&text[sizeof(text) - 5U], word, sizeof(word));
+    for (uint32_t types = 0; types < 2; types += 1) {
+        box self;
+        box_open(&self, text);
+        const blk_finding_asked asked = {.size = sizeof(asked),
+            .flags = BLK_FINDING_LOOPING | BLK_FINDING_MOVING,
+            .text = piece("word"),
+            .replacement = piece("")};
+        TEST_CHECK(blk_finding_change(self.finding, &asked) == BLK_OK);
+        TEST_CHECK(blk_finding_step(self.finding, 16) == 0);
+        select_range(&self, 10, 10);
+        if (types == 1) box_type(&self, "h");
+        box_wait(&self);
+        selection_is(&self, 10U + types, 10U + types);
+        TEST_CHECK(box_state(&self).count == 1);
+        box_close(&self);
+    }
+}
+
+typedef struct limits {
+    uint64_t text_bytes_max;
+    uint32_t undo_steps_max;
+} limits;
+
+// A box over a document with little room, and without a view.
+static void small_open(box *self, const char *text, limits max) {
+    *self = (box){.finding = NULL};
+    const blk_document_options document = {.size = sizeof(document),
+        .allocator = app_allocator(&self->world.memory),
+        .text = (const uint8_t *)text,
+        .text_bytes = strlen(text),
+        .undo_steps_max = max.undo_steps_max,
+        .text_bytes_max = max.text_bytes_max};
+    TEST_CHECK(blk_document_create(&document, &self->world.document) == BLK_OK);
+    const blk_editor_options editor = {.size = sizeof(editor),
+        .cursors_max = 1,
+        .allocator = app_allocator(&self->world.memory),
+        .document = self->world.document,
+        .settings = {.size = sizeof(blk_editor_settings)}};
+    TEST_CHECK(blk_editor_create(&editor, &self->world.editor) == BLK_OK);
+    const blk_finding_options options = box_options(self);
+    TEST_CHECK(blk_finding_create(&options, &self->finding) == BLK_OK);
+    TEST_CHECK(blk_finding_open(self->finding, self->world.editor) == BLK_OK);
+}
+
+static void small_close(box *self) {
+    blk_finding_destroy(self->finding);
+    blk_editor_destroy(self->world.editor);
+    TEST_CHECK(blk_document_destroy(self->world.document) == BLK_OK);
+}
+
+static uint64_t bytes_of(const box *self) {
+    return blk_text_end(blk_document_text(self->world.document)).byte;
+}
+
+static blk_document_info info_of(const box *self) {
+    blk_document_info info = {.size = sizeof(info)};
+    TEST_CHECK(blk_document_info_get(self->world.document, &info) == BLK_OK);
+    return info;
+}
+
+#define WORDS 600U
+
+static const char *words_text(void) {
+    static char text[(WORDS * 4U) + 1U];
+    static const char word[] = {'o', 'l', 'd', '\n'};
+    for (uint32_t at = 0; at < WORDS * 4U; at += 1) text[at] = word[at % 4U];
+    return text;
+}
+
+// Many rounds of 8 edits: all of them or none, and one undo for all (#87).
+static void all_is_replaced_or_nothing(void) {
+    const char *text = words_text();
+    const uint64_t bytes = UINT64_C(4) * WORDS;
+    static const limits all[] = {{65536, 0}, {65536, 100}, {65536, WORDS}, {3000, 0}, {4500, 0}};
+    for (uint32_t index = 0; index < sizeof(all) / sizeof(all[0]); index += 1) {
+        box self;
+        small_open(&self, text, all[index]);
+        box_ask(&self, "old", "newer", 0);
+        uint32_t reserves = 0;
+        for (;;) {
+            box_run(&self, BLK_FINDING_REPLACE_ALL, 0);
+            const blk_finding_state state = box_state(&self);
+            if (state.result == BLK_OK) break;
+            TEST_CHECK(state.result == BLK_LIMIT_REACHED);
+            TEST_CHECK(bytes_of(&self) == bytes);
+            TEST_CHECK(info_of(&self).can_undo == 0 && info_of(&self).can_redo == 0);
+            if (all[index].undo_steps_max == 100) {
+                // More memory does not help.
+                TEST_CHECK(state.missing_bytes == 0);
+                break;
+            }
+            TEST_CHECK(state.missing_bytes > 0);
+            TEST_CHECK(blk_document_reserve(self.world.document, state.missing_bytes) == BLK_OK);
+            reserves += 1;
+        }
+        TEST_CHECK(reserves <= 2);
+        TEST_CHECK(all[index].text_bytes_max == 65536 || reserves > 0);
+        if (all[index].undo_steps_max != 100) {
+            TEST_CHECK(bytes_of(&self) == bytes + (UINT64_C(2) * WORDS));
+            TEST_CHECK(blk_document_undo(self.world.document, NULL) == BLK_OK);
+        }
+        TEST_CHECK(bytes_of(&self) == bytes);
+        TEST_CHECK(info_of(&self).can_undo == 0);
+        small_close(&self);
+    }
+}
+
+// The one of the box is not of the app, that cannot release it (#123).
+static void only_a_snapshot_of_the_app_is_to_blame(void) {
+    const char *text = words_text();
+    box self;
+    small_open(&self, text, (limits){6000, 0});
+    box_ask(&self, "old", "newest", 0);
+    box_run(&self, BLK_FINDING_REPLACE_ALL, 0);
+    blk_finding_state state = box_state(&self);
+    for (uint32_t turn = 0; turn < 3 && state.result != BLK_OK; turn += 1) {
+        TEST_CHECK(state.result == BLK_LIMIT_REACHED && state.missing_bytes > 0);
+        TEST_CHECK(blk_document_reserve(self.world.document, state.missing_bytes) == BLK_OK);
+        box_run(&self, BLK_FINDING_REPLACE_ALL, 0);
+        state = box_state(&self);
+    }
+    TEST_CHECK(state.result == BLK_OK && state.missing_bytes == 0);
+    small_close(&self);
+}
+
 int main(void) {
     static const test_case cases[] = {
         TEST_CASE(matches_are_painted),
@@ -467,6 +608,9 @@ int main(void) {
         TEST_CASE(what_cannot_be_asked),
         TEST_CASE(while_it_is_closed),
         TEST_CASE(what_cannot_be_made),
+        TEST_CASE(who_types_in_the_text_is_not_moved),
+        TEST_CASE(all_is_replaced_or_nothing),
+        TEST_CASE(only_a_snapshot_of_the_app_is_to_blame),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

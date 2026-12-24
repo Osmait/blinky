@@ -5,6 +5,7 @@
 // It goes in steps, with a few in each edit. What a person sees never changes.
 #pragma once
 
+#include "base/tree.h"
 #include "text/change.h"
 #include "text/document.h"
 
@@ -44,6 +45,9 @@ void bk_dying_add(bk_document *document, uint32_t root);
 
 /// Gives back a few records and one leaf of what was forgotten. False if there was nothing.
 bool bk_dying_step(bk_document *document);
+
+/// What a change took out of a tree, as `bk_tree_replace` gives it, is not needed.
+void bk_removed_drop(bk_document *document, const bk_tree_run *removed, uint32_t tree);
 
 /// The text of a record is not needed. The record is left empty.
 void bk_record_drop(bk_document *document, bk_record *record);

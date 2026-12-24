@@ -96,8 +96,8 @@ anchors go to that place.
 active ones are a range of that list, so typing does not look for them. A snippet that goes inside another sorts the
 list again.
 
-**When something does not fit while moving,** the transform that did not fit is left out, the session goes on, and the
-command answers why. An insertion is all or nothing.
+**When something does not fit while moving,** the transforms of that place are left out and the session goes on.
+The command was done, so it answers `BLK_OK`, and `transforms_left_out` says how many. An insertion is all or nothing.
 
 Differences with Monaco, which are errors there:
 

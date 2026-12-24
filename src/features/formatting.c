@@ -28,7 +28,8 @@ bool bk_formatting_letters_set(bk_formatting *self, bk_name letters) {
 
 void bk_formatting_edited(bk_formatting *self, bk_line line) {
     BK_ASSERT(self->request.cause <= BK_FORMATTING_CAUSE_ASKED);
-    // After a letter only what is after its line may change: the answer does not go there.
+    // After a letter only what is after its line may change: the answer does not go there. The line
+    // is the first one that changed.
     const bool is_after = self->request.cause == BK_FORMATTING_CAUSE_TYPED &&
                           line.at > self->request.line.at;
     if (!is_after) bk_formatting_cancel(self);

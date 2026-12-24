@@ -18,6 +18,7 @@
 #include "text/marks.h"
 #include "text/positions.h"
 #include "text/reader.h"
+#include "text/room.h"
 #include "text/search.h"
 
 #include <stdbool.h>
@@ -107,6 +108,7 @@ typedef struct bk_finding {
     bk_finding_job job;
     bk_finding_command command;
     bk_result result; // Of the last job.
+    bk_answer answer; // Of the document, in that job.
     uint64_t version; // Of the document, when it started.
     bk_reader reader;
     bk_match *areas; // `scopes_max` of them, in order and apart.
@@ -124,7 +126,8 @@ typedef struct bk_finding {
     uint32_t edits_count;
     uint32_t written_bytes;
     uint32_t rounds;
-    int64_t shift; // Of the rounds before.
+    uint32_t content; // Of the document, before the first round.
+    int64_t shift;    // Of the rounds before.
     // Selecting all. The first one is for the selection of now, if it is a match.
     bk_selection *selections;
     uint32_t selections_count;

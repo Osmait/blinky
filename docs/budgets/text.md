@@ -22,11 +22,22 @@ For a limit of `T` bytes, which the text and its undo share:
 | Blocks | `T` × 1.10 + 6 blocks | 1/15 of garbage before recovering, and 1/32 where the recovery copies |
 | Marks | 2.4% of the blocks | 6 bytes for each 256 |
 | Nodes | `T` × 0.14 + 64 nodes | Pieces of 256 bytes with nodes a bit more than half full |
-| Records | 32 bytes for each step of undo | A ring. The oldest one leaves |
+| Records | 32 bytes for each step of undo | A ring. The oldest one leaves. There are 65,536 by default, 2 MiB: each cursor needs one for a word |
 | Snapshots | 16 of 96 bytes | Fixed |
 
 Everything belongs to the document. It is reserved when it is created, and only `bk_document_reserve` asks for more. What
-was reserved before stays where it was.
+was reserved before stays where it was. There are at most 32 regions, so what is missing is never less than half of the
+limit, and a document grows to 4 GiB.
+
+## When something does not fit
+
+`bk_room_make` knows before the first change if a command fits. It counts the nodes as if everything that may be
+forgotten was, and as if there were no snapshots. If they are not enough even so, nothing is forgotten and no snapshot
+is blamed: the answer says how much to reserve. A command with more than `edits_max` edits also counts what its undo
+needs, so nothing is written that cannot be undone. Only an edit that takes out more than one byte needs a tree.
+
+What undo takes out is kept for redo, and a word typed with thousands of cursors needs a node for each one. If there is no
+room for that, undo gives the text back and redo goes away: nothing of before is lost for what nobody asked yet.
 
 ## The guess of the indentation
 

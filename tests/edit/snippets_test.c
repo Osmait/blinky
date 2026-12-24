@@ -319,7 +319,9 @@ static void a_transform_that_does_not_fit_is_left_out(void) {
     }
     const uint64_t version = world.document->version;
     // The cursor moves, and the answer says what was left out.
-    TEST_CHECK(run(BK_DO_SNIPPET_NEXT) == BK_LIMIT_REACHED);
+    const bk_done done = bk_editor_do(&world.editor, &(bk_do){.kind = BK_DO_SNIPPET_NEXT});
+    TEST_CHECK(done.result == BK_OK || done.result == BK_NOTHING_TO_DO);
+    TEST_CHECK(done.transforms_left_out == 1);
     TEST_CHECK(world.document->version == version);
     TEST_CHECK(!is_open());
     snippet_world_close(&world);

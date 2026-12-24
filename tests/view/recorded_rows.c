@@ -12,6 +12,7 @@
 #include "view/hints.h"
 #include "view/line_walk.h"
 #include "view/projection.h"
+#include "view/spans.h"
 #include "view/wrapping.h"
 
 #include <stdalign.h>
@@ -159,7 +160,7 @@ bool recorded_next(recorded_rows *self) {
         const uint32_t item = json_item(&self->record, hidden, index);
         const bk_line first = {recorded_number(self, item, 0)};
         const uint32_t count = recorded_number(self, item, 1);
-        TEST_CHECK(bk_projection_hide(&self->projection, first, count) == BK_OK);
+        TEST_CHECK(bk_projection_hide(&self->projection, first, count, BK_HIDDEN_BY_APP) == BK_OK);
     }
     while (bk_projection_step(&self->projection)) {
     }

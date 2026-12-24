@@ -175,6 +175,30 @@ static void what_is_refused(void) {
     formatting_close(&self);
 }
 
+// From the line of the letter to one below: the letter is not there any more.
+static void a_change_that_starts_at_the_letter(void) {
+    static formatting_world self;
+    formatting_open(&self, "a {\nb;\nc;\nd", 6);
+    run(&self, BLK_DO_TYPE, BLK_HOW_KEYBOARD, "}");
+    const uint32_t request = state_of(&self).request;
+    TEST_CHECK(request > 0);
+    // All below its line, it is still good.
+    const blk_edit below = {.start = 8, .end = 12, .text = (const uint8_t *)"e", .text_bytes = 1};
+    const blk_command after = {.size = sizeof(after), .edits = &below, .count = 1};
+    TEST_CHECK(blk_document_edit(self.world.document, &after, NULL) == BLK_OK);
+    TEST_CHECK(state_of(&self).request == request);
+    const blk_selection over = {.anchor = 2, .cursor = 9};
+    TEST_CHECK(blk_editor_select(self.world.editor, &over, 1, NULL) == BLK_OK);
+    run(&self, BLK_DO_TYPE, BLK_HOW_KEYBOARD, "x");
+    text_is(&self, "a x");
+    TEST_CHECK(state_of(&self).request == 0);
+    const blk_edit late = {.start = 1, .end = 2};
+    TEST_CHECK(
+        blk_formatting_answer(self.formatting, request, &late, 1, NULL) == BLK_NOTHING_TO_DO);
+    text_is(&self, "a x");
+    formatting_close(&self);
+}
+
 int main(void) {
     static const test_case cases[] = {
         TEST_CASE(after_a_letter),
@@ -182,6 +206,7 @@ int main(void) {
         TEST_CASE(after_a_paste),
         TEST_CASE(after_a_paste_of_several),
         TEST_CASE(what_is_refused),
+        TEST_CASE(a_change_that_starts_at_the_letter),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

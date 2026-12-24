@@ -12,6 +12,7 @@
 #include "view/heights.h"
 #include "view/line_walk.h"
 #include "view/projection.h"
+#include "view/spans.h"
 #include "view/vertical.h"
 
 #include <stdalign.h>
@@ -272,7 +273,7 @@ static void what_changes_above_moves_nothing(void) {
     app_edit(document, 0, 3, "ONE\nmore\nlines");
     TEST_CHECK(bk_scroll_top(&scroll) == 63);
     seen_check((seen_first){.place = 30, .above = 3});
-    TEST_CHECK(bk_projection_hide(&projection, (bk_line){1}, 3) == BK_OK);
+    TEST_CHECK(bk_projection_hide(&projection, (bk_line){1}, 3, BK_HIDDEN_BY_APP) == BK_OK);
     TEST_CHECK(bk_scroll_top(&scroll) == 33);
     seen_check((seen_first){.place = 30, .above = 3});
     bk_vertical_row_height_set(&projection, 20);

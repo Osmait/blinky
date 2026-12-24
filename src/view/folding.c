@@ -14,6 +14,7 @@
 #include "text/followers.h"
 #include "text/reader.h"
 #include "view/projection.h"
+#include "view/spans.h"
 
 #include <stdalign.h>
 #include <stdbool.h>
@@ -162,8 +163,10 @@ static uint32_t folding_change_lines(
             const uint32_t end = has_other ? others.of[other].first : last + 1U;
             if (end > line) {
                 const bk_line first = {line};
-                const bk_result result = hides ? bk_projection_hide(projection, first, end - line)
-                                               : bk_projection_show(projection, first, end - line);
+                const bk_result result = hides ? bk_projection_hide(projection, first, end - line,
+                                                     BK_HIDDEN_BY_FOLDS)
+                                               : bk_projection_show(projection, first, end - line,
+                                                     BK_HIDDEN_BY_FOLDS);
                 if (result != BK_OK) left_out += 1;
             }
             if (!has_other) break;

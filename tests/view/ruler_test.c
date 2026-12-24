@@ -13,6 +13,7 @@
 #include "view/line_walk.h"
 #include "view/projection.h"
 #include "view/scroll.h"
+#include "view/spans.h"
 #include "view/vertical.h"
 
 #include <stdalign.h>
@@ -254,7 +255,8 @@ static void any_decorations(void) {
         for (uint32_t index = 0; index < 4 && lines > 20; index += 1) {
             const bk_line hidden = {below(&random, lines - 10U)};
             const uint32_t hidden_lines = 1U + below(&random, 9);
-            TEST_CHECK(bk_projection_hide(&projection, hidden, hidden_lines) == BK_OK);
+            TEST_CHECK(
+                bk_projection_hide(&projection, hidden, hidden_lines, BK_HIDDEN_BY_APP) == BK_OK);
             const uint32_t place = below(&random, bytes + 1U);
             const bk_zone_options zone = {.place = place, .height = 1U + below(&random, 300)};
             bk_mark added;

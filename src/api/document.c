@@ -17,8 +17,8 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define UNDO_STEPS_USUAL 1000U
-#define EDITS_USUAL 100U
+#define UNDO_STEPS_USUAL (1U << 16U)
+#define EDITS_USUAL 1000U
 #define ANCHORS_USUAL 250U
 
 static uint32_t limit_or(uint32_t limit, uint32_t usual) {

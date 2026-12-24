@@ -22,6 +22,7 @@
 #include "view/model_counts.h"
 #include "view/projection.h"
 #include "view/scroll.h"
+#include "view/spans.h"
 #include "view/vertical.h"
 #include "view/wrapping.h"
 
@@ -212,11 +213,11 @@ static void hide_next(model *self) {
     bk_projection *known = &self->known.projection;
     bk_projection *lazy = &self->lazy.projection;
     if ((byte_next(self) & 1U) != 0) {
-        TEST_CHECK(bk_projection_show(known, line, lines) == BK_OK);
-        TEST_CHECK(bk_projection_show(lazy, line, lines) == BK_OK);
+        TEST_CHECK(bk_projection_show(known, line, lines, BK_HIDDEN_BY_APP) == BK_OK);
+        TEST_CHECK(bk_projection_show(lazy, line, lines, BK_HIDDEN_BY_APP) == BK_OK);
     } else {
-        const bk_result result = bk_projection_hide(known, line, lines);
-        TEST_CHECK(bk_projection_hide(lazy, line, lines) == result);
+        const bk_result result = bk_projection_hide(known, line, lines, BK_HIDDEN_BY_APP);
+        TEST_CHECK(bk_projection_hide(lazy, line, lines, BK_HIDDEN_BY_APP) == result);
         TEST_CHECK(result == BK_OK || result == BK_INVALID);
     }
 }
