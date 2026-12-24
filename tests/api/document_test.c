@@ -207,6 +207,42 @@ static void many_edits_in_a_full_document(uint32_t text_bytes) {
     TEST_CHECK(blk_document_destroy(document) == BLK_OK);
 }
 
+// With the usual limits, one insert in each line of a text (#157). It is taken, and then its undo
+// has no room for what redo needs: the text comes back, and it says what it forgot.
+static void undo_without_room_for_redo(void) {
+    enum { LINES = 1500, LINE_BYTES = 66 };
+    static uint8_t text[LINES * LINE_BYTES];
+    static uint8_t read[sizeof(text)];
+    static blk_edit edits[LINES];
+    (void)memset(text, 'x', sizeof(text));
+    for (uint32_t line = 0; line < LINES; line += 1) {
+        const uint64_t start = (uint64_t)line * LINE_BYTES;
+        text[start + LINE_BYTES - 1U] = '\n';
+        edits[line] = (blk_edit){
+            .start = start, .end = start, .text = (const uint8_t *)"    ", .text_bytes = 4};
+    }
+    app_memory memory = {.allocations = 0};
+    const blk_document_options options = {.size = sizeof(options),
+        .allocator = app_allocator(&memory),
+        .text = text,
+        .text_bytes = sizeof(text),
+        .text_bytes_max = 2U * sizeof(text)};
+    blk_document *document = NULL;
+    TEST_CHECK(blk_document_create(&options, &document) == BLK_OK);
+    const blk_command command = {.size = sizeof(command), .edits = edits, .count = LINES};
+    TEST_CHECK(blk_document_edit(document, &command, NULL) == BLK_OK);
+    blk_answer answer = {.size = sizeof(answer)};
+    TEST_CHECK(blk_document_undo(document, &answer) == BLK_OK);
+    TEST_CHECK(answer.undo_forgotten > 0);
+    uint64_t read_bytes = 0;
+    const blk_text *now = blk_document_text(document);
+    TEST_CHECK(blk_text_read(now, 0, read, sizeof(read), &read_bytes) == BLK_OK);
+    TEST_CHECK(read_bytes == sizeof(text) && memcmp(read, text, sizeof(text)) == 0);
+    TEST_CHECK(blk_text_end(now).byte == sizeof(text));
+    TEST_CHECK(blk_document_redo(document, NULL) == BLK_NOTHING_TO_DO);
+    TEST_CHECK(blk_document_destroy(document) == BLK_OK);
+}
+
 static void a_command_in_a_full_document_ends_well(void) {
     static const uint32_t sizes[] = {1, 100, 300, 500, LONG_BYTES};
     for (uint32_t index = 0; index < sizeof(sizes) / sizeof(sizes[0]); index += 1) {
@@ -355,6 +391,7 @@ int main(void) {
         TEST_CASE(a_snapshot_does_not_change),
         TEST_CASE(a_full_document_says_how_much_to_reserve),
         TEST_CASE(a_command_in_a_full_document_ends_well),
+        TEST_CASE(undo_without_room_for_redo),
         TEST_CASE(it_says_if_an_edit_would_fit),
         TEST_CASE(what_is_not_known_is_refused),
         TEST_CASE(the_largest_text),

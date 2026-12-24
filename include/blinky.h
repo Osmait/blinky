@@ -2071,10 +2071,10 @@ void blk_finding_close(blk_finding *finding);
 #define BLK_FINDING_MOVING 32U      // If it searches again, the cursor goes to the first match.
 
 typedef struct blk_finding_asked {
-    uint32_t size;  // sizeof(blk_finding_asked)
-    uint32_t flags; // BLK_FINDING_...
-    blk_piece text; // With `\n` in each line break.
-    blk_piece replacement;
+    uint32_t size;         // sizeof(blk_finding_asked)
+    uint32_t flags;        // BLK_FINDING_...
+    blk_piece text;        // With `\n` in each line break.
+    blk_piece replacement; // With any line breaks: the document keeps `\n` for each of them.
 } blk_finding_asked;
 
 // What is written in the box now. It searches again only if that may find something else.

@@ -238,6 +238,19 @@ static void act_command(world *self) {
     TEST_CHECK(now.version == version);
 }
 
+// Two folds may start in one line until their next steps, and the top is asked for before (#154).
+static void act_join(world *self) {
+    static const uint32_t kinds[] = {BLK_DO_DELETE_RIGHT, BLK_DO_DELETE_LINES, BLK_DO_JOIN_LINES};
+    const uint64_t place = take_place(self);
+    const blk_selection there = {.anchor = place, .cursor = place};
+    (void)blk_editor_select(self->editor, &there, 1, NULL);
+    (void)blk_editor_do(self->editor,
+        &(blk_editor_command){.size = sizeof(blk_editor_command), .kind = BLK_DO_END}, NULL);
+    const blk_editor_command join = {.size = sizeof(join), .kind = kinds[take(self) % 3U]};
+    (void)blk_editor_do(self->editor, &join, NULL);
+    look_at_top(self);
+}
+
 static void act_select(world *self) {
     blk_selection selections[CURSORS_MAX];
     const uint32_t count = 1U + (take(self) % CURSORS_MAX);
@@ -616,7 +629,7 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size_bytes) {
     world_open(&self, &memory);
     parts_open(&self, &memory);
     for (uint32_t step = 0; step < STEPS_MAX && self.left > 0; step += 1) {
-        const uint32_t what = take(&self) % 22U;
+        const uint32_t what = take(&self) % 23U;
         if (what < 5) act_command(&self);
         if (what == 5) act_select(&self);
         if (what == 6 || what == 7) act_beside(&self);
@@ -629,6 +642,7 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size_bytes) {
         if (what == 18 || what == 19) act_echoes(&self);
         if (what == 20) look_at_top(&self);
         if (what == 21) act_folds(&self);
+        if (what == 22) act_join(&self);
     }
     look(&self);
     look_at_top(&self);

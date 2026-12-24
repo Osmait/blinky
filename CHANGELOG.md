@@ -10,6 +10,10 @@ Versions 0.x may break the API. Each one says how to move to it.
   and the mouse by chance.
 - `blk_editor_typing_start` and `blk_editor_typing_end` go around a text that somebody types and that the app writes by itself,
   so that the proposals, the arguments and the format as one types hear it. `blinky_vim` does it.
+- Replacing all in several rounds never writes out of place, and one undo takes all of it back: after an Enter that left
+  blanks, with `\r\n` in what it writes, with a snippet open and with linked ranges. With more than one round, the blanks
+  of that Enter stay, and the snippet and the linked ranges end.
+- The lines that stay at the top may be asked for just after an edit that joins the first lines of two folds.
 - When two folds cross each other, which an edit or a merge may leave, a cursor that was in what is folded goes to a line
   that is seen, and `blk_folds_reveal` opens all that hides it.
 - `blk_view_settings_set` with the same settings, or only with another height, does not make the rows of the next frame

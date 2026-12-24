@@ -479,25 +479,30 @@ static void finding_hunt_step(bk_finding *self, uint32_t *work) {
     BK_ASSERT(self->job != BK_FINDING_HUNTING);
 }
 
+static uint64_t finding_bytes(const bk_document *document) {
+    const bk_reader reader = bk_document_reader(document);
+    return bk_reader_sum(&reader, BK_SUM_BYTES);
+}
+
 // Does the edits that it has, which are undone with the ones of the rounds before.
-static bk_result finding_round(bk_finding *self) {
+static bk_result finding_round(bk_finding *self, bool is_last) {
     // Without edits, the first round still takes the other cursors away.
     if (self->edits_count == 0 && self->rounds > 0) return BK_OK;
     BK_ASSERT(self->job == BK_FINDING_REPLACING);
     BK_ASSERT(self->editor->document->is_locked);
     BK_ASSERT(self->edits != NULL);
-    int64_t shift = self->shift;
     for (uint32_t index = 0; index < self->edits_count; index += 1) {
         blk_edit *edit = &self->edits[index];
-        shift += (int64_t)edit->text_bytes - (int64_t)(edit->end - edit->start);
         edit->start = (uint64_t)((int64_t)edit->start + self->shift);
         edit->end = (uint64_t)((int64_t)edit->end + self->shift);
     }
     const bk_do command = {.kind = BK_DO_REPLACE_MATCHES,
         .is_continuing = self->rounds > 0,
+        .is_in_rounds = self->rounds > 0 || !is_last,
         .edits = self->edits,
         .edits_count = self->edits_count};
     bk_document *document = self->editor->document;
+    const uint64_t bytes = finding_bytes(document);
     bk_document_unlock(document);
     // A round may not make room by forgetting the ones before it: all of them are undone together.
     const bool is_kept = document->content != self->content;
@@ -506,7 +511,8 @@ static bk_result finding_round(bk_finding *self) {
     if (is_kept) bk_document_keep(document, false);
     bk_document_lock(document);
     if (result != BK_OK && result != BK_NOTHING_TO_DO) return result;
-    self->shift = shift;
+    // And not what was given: the document has one byte for each `\r\n`.
+    self->shift += (int64_t)finding_bytes(document) - (int64_t)bytes;
     self->rounds += 1;
     self->edits_count = 0;
     self->written_bytes = 0;
@@ -541,7 +547,7 @@ static bk_result finding_replace_back(bk_finding *self, bk_result result) {
 }
 
 static void finding_replace_end(bk_finding *self, bk_result result) {
-    if (result == BK_OK) result = finding_round(self);
+    if (result == BK_OK) result = finding_round(self, true);
     finding_replace_leave(self);
     if (result != BK_OK) result = finding_replace_back(self, result);
     finding_search(self, false);
@@ -570,7 +576,7 @@ static bk_result finding_replace_add(bk_finding *self, const bk_match *match) {
                                         to, self->options.written_bytes_max - self->written_bytes);
         if (size == BK_REPLACE_FULL) {
             if (self->edits_count == 0) return BK_LIMIT_REACHED;
-            const bk_result result = finding_round(self);
+            const bk_result result = finding_round(self, false);
             if (result != BK_OK) return result;
             continue;
         }

@@ -478,8 +478,9 @@ typedef struct bk_do {
     bool is_sticky;
     bool is_paged; // Up and down, also of columns: `count` pages, or one.
     bool is_whole_line;
-    bool is_continuing;      // Column selection, or replacing all, goes on from the last one.
-    bool is_keyboard;        // The text was typed, so Enter, brackets and quotes do more.
+    bool is_continuing; // Column selection, or replacing all, goes on from the last one.
+    bool is_in_rounds;  // Of replacing all: there was one before, or there will be another one.
+    bool is_keyboard;   // The text was typed, so Enter, brackets and quotes do more.
     bool is_whole_line_text; // `pasteOnNewLine`: the text was a line copied without a selection.
     bool is_block;           // `isBlock`: the text was a column selection.
     const uint8_t *text;

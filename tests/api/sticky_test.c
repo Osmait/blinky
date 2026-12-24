@@ -115,6 +115,25 @@ static void they_follow_the_text_and_the_folds(void) {
     world_close(&self);
 }
 
+// Until the steps of the folds, a key that joins the first lines of two leaves both in one line.
+static void two_that_start_in_one_line_are_one(void) {
+    static const uint32_t kinds[] = {BLK_DO_DELETE_RIGHT, BLK_DO_DELETE_LINES, BLK_DO_JOIN_LINES};
+    static const char shown[] = "a\n b\n  c\n   d\n   e\n   f\n   g\n   h\n   i\n   j\n   k\n   l";
+    for (uint32_t index = 0; index < sizeof(kinds) / sizeof(kinds[0]); index += 1) {
+        for (uint32_t top = 0; top < 4U * WORLD_ROW; top += 1) {
+            static sticky_world self;
+            world_open_text(&self, shown, BLK_WRAP_OFF);
+            view_world_cursor(&self.world, 1); // The end of `a`.
+            TEST_CHECK(view_world_run(&self.world, kinds[index], NULL) == BLK_OK);
+            const blk_frame frame = lines_at(&self, top, NULL);
+            for (uint32_t row = 1; row < frame.rows_count; row += 1) {
+                TEST_CHECK(frame.rows[row].line > frame.rows[row - 1U].line);
+            }
+            world_close(&self);
+        }
+    }
+}
+
 static void what_is_asked_is_checked(void) {
     static sticky_world self;
     world_open(&self);
@@ -247,6 +266,7 @@ int main(void) {
     static const test_case cases[] = {
         TEST_CASE(they_go_over_the_view),
         TEST_CASE(they_follow_the_text_and_the_folds),
+        TEST_CASE(two_that_start_in_one_line_are_one),
         TEST_CASE(what_is_asked_is_checked),
         TEST_CASE(one_that_is_hidden),
         TEST_CASE(after_a_jump),

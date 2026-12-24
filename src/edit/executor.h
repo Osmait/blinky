@@ -113,6 +113,7 @@ typedef struct bk_executor {
     uint32_t trim_max;
     uint64_t trim_version; // Of the document, after the edit that left those lines.
     bool is_trimming;      // `trimAutoWhitespace` of the model.
+    bool is_in_rounds;     // More edits come with places of this same text, so nothing is trimmed.
     bool is_over;          // Something did not fit, so nothing is done.
 } bk_executor;
 

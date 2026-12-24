@@ -83,7 +83,9 @@ uint32_t bk_sticky_find(bk_projection *projection, const bk_fold_list *folds, ui
         if (found == BK_FOLD_NONE) break;
         const bk_fold_range fold = bk_fold_list_at(folds, found);
         if (fold.end_line < at.below) break;
-        if (!bk_projection_is_seen(projection, (bk_line){fold.start_line})) {
+        // An edit may leave two that start in one line, until the steps look for them again.
+        const bool is_there = count > 0 && lines[count - 1U].line >= fold.start_line;
+        if (is_there || !bk_projection_is_seen(projection, (bk_line){fold.start_line})) {
             around = found; // It has no row to paint, and one inside of it may have it.
             continue;
         }

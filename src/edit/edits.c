@@ -10,6 +10,7 @@
 #include "edit/editor.h"
 #include "edit/executor.h"
 #include "edit/links.h"
+#include "edit/snippets.h"
 #include "edit/spots.h"
 #include "edit/typing.h"
 #include "edit/undo.h"
@@ -94,8 +95,12 @@ bk_done bk_edits_replace(bk_editor *editor, const bk_do *command) {
     const bk_reader reader = bk_document_reader(editor->document);
     const bk_selection primary = bk_cursor_selection(&editor->cursors.cursors[0]);
     bk_executor_start(&editor->executor);
+    editor->executor.is_in_rounds = command->is_in_rounds;
     bk_executor_command(&editor->executor, primary, is_one ? BK_AFTER_END : BK_AFTER_TRACKED);
     if (!edits_put(&editor->executor, &reader, command)) return (bk_done){.result = BK_INVALID};
+    // Between two rounds they would write by themselves, or end the step of undo.
+    if (command->is_in_rounds) bk_links_end(editor);
+    if (command->is_in_rounds) bk_snippets_end(editor);
     if (!command->is_continuing) bk_document_group_close(editor->document);
     // `executeCommand` takes the other cursors away.
     const uint32_t count = editor->cursors.count;
