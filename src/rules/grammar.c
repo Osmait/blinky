@@ -171,6 +171,10 @@ static uint32_t choices_fill(
     return count + 1U;
 }
 
+_Static_assert(
+    ((uint64_t)BK_GRAMMAR_STATE_RULES_MAX + BK_GRAMMAR_STATES_MAX) * BK_CHOICES < UINT32_MAX,
+    "the lists of a grammar are counted in 32 bits");
+
 // Counts the numbers of all the lists, and writes them if there is a place for it.
 static void language_choose(loader *self, bk_choices *choices, uint16_t *lists) {
     const bk_state *states = (const bk_state *)(const void *)self->data.tables[BK_TABLE_STATES];
@@ -381,12 +385,14 @@ static bk_result languages_layout(loader *self, bk_arena *arena, bk_languages *m
         made->languages[index] = language;
         bk_bracket_kinds_add(&made->bracket_kinds, &made->names, &language, index);
     }
+    // What Enter adds is empty when no rule says it, also if no grammar has that text.
+    if (!is_measuring) (void)bk_names_add(&made->names, (bk_name){.text = NULL, .size = 0});
     return BK_OK;
 }
 
 static bk_result languages_fill(loader *self, const blk_allocator *allocator,
     const blk_grammar *const *grammars, bk_languages *measured, bk_languages **created) {
-    names_room room = {.count = 1};
+    names_room room = {.count = 1, .bytes = BK_NAME_HEAD_BYTES}; // The empty text.
     BK_ASSERT(created != NULL);
     BK_ASSERT(measured->count > 0);
     for (uint32_t index = 0; index < measured->count; index += 1) {

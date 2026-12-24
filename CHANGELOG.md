@@ -142,6 +142,8 @@ Versions 0.x may break the API. Each one says how to move to it.
   times sooner (#111).
 - A line has all its colours, and the commands read them: from 1,024 tokens on it had only one (#46). `tokens_max` of a
   view is 10,000, and was 4,096. The colours of a document take 0.6 MiB more.
+- `blk_languages_create` answers `BLK_INVALID` for three kinds of bad grammars that broke memory or ended the app, and one
+  without the empty text works (#47).
 - A step of the folds takes the same with one cursor and with 10,000, but for the last one (#108).
 - A line that gets its colours because others go away is drawn with them (#55), and so is every row after
   `blk_editor_colours_set` with other colours, also if they are in the same place of the memory (#56).

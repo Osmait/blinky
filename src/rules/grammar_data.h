@@ -13,6 +13,11 @@
 #define BK_GRAMMAR_VERSION 2U
 #define BK_GRAMMAR_STRINGS_MAX 16384U // Of one grammar.
 #define BK_GRAMMAR_RULES_MAX 8192U
+// The largest one of Monaco has 87 states, and 378 rules in all of them. Many states may have the
+// same rules, and each one has a list of them for each byte: these are the most that all of the
+// states have, and then those lists take 40 MiB.
+#define BK_GRAMMAR_STATES_MAX BK_GRAMMAR_STRINGS_MAX
+#define BK_GRAMMAR_STATE_RULES_MAX 65536U
 
 typedef enum bk_grammar_table {
     BK_TABLE_STATES,

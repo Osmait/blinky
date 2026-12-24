@@ -62,4 +62,6 @@ colours of a document, kept up to date while somebody types, come with the comma
 - Lines that nobody writes by hand, as 20,000 brackets that never close, in every language: each one ends inside its
   limit of steps (`hostile_test`). With the usual limits, in the 11 languages of the goals only rows of `[`, `{`, `#{`,
   `${` and `0` reach it.
-- A grammar with numbers changed by chance, which has to be refused or to colour badly, and nothing else.
+- A grammar with numbers changed by chance, which has to be refused or to colour badly, and nothing else. A grammar is
+  refused if a list is of words and of actions at once, if it does not start in one of its states, or if its states have
+  more than 65,536 rules between all of them (the largest one of Monaco has 378).

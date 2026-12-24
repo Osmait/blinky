@@ -73,13 +73,19 @@ static bool rules_are_good(const bk_grammar_data *data) {
     const bk_guard *guards = (const bk_guard *)(const void *)data->tables[BK_TABLE_GUARDS];
     BK_ASSERT(counts[BK_TABLE_RULES] <= BK_GRAMMAR_RULES_MAX);
     BK_ASSERT(states != NULL);
+    uint32_t state_rules = 0;
+    bool has_start = false;
     for (uint32_t index = 0; index < counts[BK_TABLE_STATES]; index += 1) {
         const bk_state *state = &states[index];
         if (state->name >= strings) return false;
         if (!range_is_good(state->rules_first, state->rules_count, counts[BK_TABLE_RULES])) {
             return false;
         }
+        if (state->rules_count > BK_GRAMMAR_STATE_RULES_MAX - state_rules) return false;
+        state_rules += state->rules_count;
+        has_start = has_start || state->name == data->head.start;
     }
+    if (!has_start) return false;
     for (uint32_t index = 0; index < counts[BK_TABLE_RULES]; index += 1) {
         const bk_rule *rule = &rules[index];
         if (rule->source >= strings || rule->inside >= strings) return false;
@@ -127,6 +133,19 @@ static bool lists_are_good(const bk_grammar_data *data) {
     return true;
 }
 
+// Whether a list of words has a part of this one. The words are sorted in their place.
+static bool list_has_words(const bk_grammar_data *data, uint32_t first, uint32_t count) {
+    const bk_words *words = (const bk_words *)(const void *)data->tables[BK_TABLE_WORDS];
+    BK_ASSERT(words != NULL);
+    BK_ASSERT(range_is_good(first, count, data->head.counts[BK_TABLE_LISTS]));
+    for (uint32_t index = 0; index < data->head.counts[BK_TABLE_WORDS]; index += 1) {
+        const bk_words *each = &words[index];
+        if (each->count == 0 || count == 0) continue;
+        if (each->first < first + count && first < each->first + each->count) return true;
+    }
+    return false;
+}
+
 // The lists of actions have indexes of actions, and the other ones have texts.
 static bool groups_are_good(const bk_grammar_data *data) {
     const bk_action *actions = (const bk_action *)(const void *)data->tables[BK_TABLE_ACTIONS];
@@ -135,6 +154,7 @@ static bool groups_are_good(const bk_grammar_data *data) {
     for (uint32_t index = 0; index < data->head.counts[BK_TABLE_ACTIONS]; index += 1) {
         const bk_action *action = &actions[index];
         if (action->kind != BK_ACTION_GROUPS) continue;
+        if (list_has_words(data, action->token_kind, action->token)) return false;
         for (uint32_t group = 0; group < action->token; group += 1) {
             const uint32_t each = data->tables[BK_TABLE_LISTS][action->token_kind + group];
             if (each >= data->head.counts[BK_TABLE_ACTIONS]) return false;
@@ -212,6 +232,7 @@ bool bk_grammar_open(bk_grammar_data *data, const blk_grammar *grammar) {
         return false;
     if (head->counts[BK_TABLE_STATES] == 0 || head->counts[BK_TABLE_RULES] > BK_GRAMMAR_RULES_MAX)
         return false;
+    if (head->counts[BK_TABLE_STATES] > BK_GRAMMAR_STATES_MAX) return false;
     uint64_t at = (uint64_t)HEAD_NUMBERS + head->strings_count;
     for (uint32_t table = 0; table < BK_GRAMMAR_TABLES; table += 1) {
         if (at > grammar->numbers_count) return false;
