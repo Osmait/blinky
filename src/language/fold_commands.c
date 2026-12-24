@@ -369,11 +369,11 @@ bool bk_folds_reveal(bk_folds *folds, const bk_fold_lines *lines) {
     BK_ASSERT(folds->document != NULL);
     for (uint32_t at = 0; at < lines->count; at += 1) {
         const uint32_t line = lines_at(lines, at);
-        uint32_t index = bk_fold_list_find(shown, line);
+        uint32_t index = bk_folds_around_first(folds, line);
         while (index != BK_FOLD_NONE) {
-            const bool hides = shown_is_collapsed(folds, index) && shown->starts[index] < line;
-            if (hides) shown_mark(folds, index, IS_CHOSEN);
-            index = bk_fold_list_parent(shown, index);
+            const bool has_line = shown->starts[index] < line && line <= shown->ends[index];
+            if (has_line && shown_is_collapsed(folds, index)) shown_mark(folds, index, IS_CHOSEN);
+            index = bk_folds_around_next(folds, index);
         }
     }
     BK_ASSERT(shown->count <= shown->count_max);
@@ -382,10 +382,15 @@ bool bk_folds_reveal(bk_folds *folds, const bk_fold_lines *lines) {
 
 uint32_t bk_folds_seen_line(const bk_folds *folds, uint32_t line) {
     BK_ASSERT(folds->document != NULL);
-    const uint32_t hiding = bk_folds_hiding(folds, line);
-    if (hiding == BK_FOLD_NONE) return line;
-    BK_ASSERT(folds->shown.starts[hiding] < line);
-    return folds->shown.starts[hiding];
+    uint32_t seen = line;
+    uint32_t hiding = bk_folds_hiding(folds, seen);
+    // When two cross, the line where one starts may be inside of the other one.
+    while (hiding != BK_FOLD_NONE) {
+        BK_ASSERT(folds->shown.starts[hiding] < seen);
+        seen = folds->shown.starts[hiding];
+        hiding = bk_folds_hiding(folds, seen);
+    }
+    return seen;
 }
 
 // The ones that are not around it nor inside of it: the folded ones, or else all of them.

@@ -224,6 +224,17 @@ static void test_the_ranges_may_cross_after_an_edit(void) {
     TEST_CHECK(bk_folding_apply(&folding));
     view_check("1234");
     TEST_CHECK(folding.count == 1);
+    // The line where the second one starts is hidden too, so nothing goes there.
+    const bk_reader reader = bk_document_reader(world.document);
+    const bk_byte last = {bk_reader_line(&reader, (bk_line){4}).start};
+    TEST_CHECK(bk_folding_place(&folding, last).at == 1);
+    // What hides a line opens also if it is not around the one that starts there.
+    const uint32_t line = 1;
+    const bk_fold_lines lines = {.of = &line, .count = 1};
+    TEST_CHECK(bk_folds_reveal(&world.folds, &lines));
+    folds_world_check(&world, "0-3 1-4+");
+    TEST_CHECK(bk_folding_apply(&folding));
+    view_check("234");
     view_close();
 }
 

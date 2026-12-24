@@ -113,6 +113,11 @@ typedef struct bk_fold_hidden {
 /// `*next` starts at zero. False if there are no more.
 bool bk_folds_hidden_next(const bk_folds *folds, uint32_t *next, bk_fold_hidden *hidden);
 
+/// A walk by the ranges that may be around a line, from the last one to the first, for who looks at
+/// where each one starts and ends. When some cross each other, it is by all of them.
+uint32_t bk_folds_around_first(const bk_folds *folds, uint32_t line);
+uint32_t bk_folds_around_next(const bk_folds *folds, uint32_t index);
+
 /// The folded range that hides a line, the one around all of the others, or `BK_FOLD_NONE`.
 uint32_t bk_folds_hiding(const bk_folds *folds, uint32_t line);
 

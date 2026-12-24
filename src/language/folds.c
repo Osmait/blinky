@@ -431,15 +431,30 @@ bool bk_folds_hidden_next(const bk_folds *folds, uint32_t *next, bk_fold_hidden 
     return false;
 }
 
+uint32_t bk_folds_around_first(const bk_folds *folds, uint32_t line) {
+    const bk_fold_list *shown = &folds->shown;
+    BK_ASSERT(shown->count <= shown->count_max);
+    BK_ASSERT(folds->is_sorted || !folds->is_ordered);
+    if (folds->is_ordered) return bk_fold_list_find(shown, line);
+    return shown->count == 0 ? BK_FOLD_NONE : shown->count - 1U;
+}
+
+uint32_t bk_folds_around_next(const bk_folds *folds, uint32_t index) {
+    BK_ASSERT(index < folds->shown.count);
+    BK_ASSERT(folds->is_sorted || !folds->is_ordered);
+    if (folds->is_ordered) return bk_fold_list_parent(&folds->shown, index);
+    return index == 0 ? BK_FOLD_NONE : index - 1U;
+}
+
 uint32_t bk_folds_hiding(const bk_folds *folds, uint32_t line) {
     const bk_fold_list *shown = &folds->shown;
-    uint32_t index = bk_fold_list_find(shown, line);
+    uint32_t index = bk_folds_around_first(folds, line);
     uint32_t hiding = BK_FOLD_NONE;
     while (index != BK_FOLD_NONE) {
         const bool is_collapsed = (shown->flags[index] & BK_FOLD_IS_COLLAPSED) != 0;
         const bool has_line = shown->starts[index] < line && line <= shown->ends[index];
         if (is_collapsed && has_line) hiding = index;
-        index = bk_fold_list_parent(shown, index);
+        index = bk_folds_around_next(folds, index);
     }
     BK_ASSERT(hiding == BK_FOLD_NONE || hiding < shown->count);
     return hiding;

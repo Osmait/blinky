@@ -10,6 +10,8 @@ Versions 0.x may break the API. Each one says how to move to it.
   and the mouse by chance.
 - `blk_editor_typing_start` and `blk_editor_typing_end` go around a text that somebody types and that the app writes by itself,
   so that the proposals, the arguments and the format as one types hear it. `blinky_vim` does it.
+- When two folds cross each other, which an edit or a merge may leave, a cursor that was in what is folded goes to a line
+  that is seen, and `blk_folds_reveal` opens all that hides it.
 - `blk_view_settings_set` with the same settings, or only with another height, does not make the rows of the next frame
   again. So an app that paints some rows more than the ones that are seen can ask for all of them in one frame.
 - `blk_view_letters` takes a third of the instructions in code, with widths of the app: 163 for each letter, and it took 498.
