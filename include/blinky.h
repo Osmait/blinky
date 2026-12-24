@@ -882,6 +882,14 @@ blk_result blk_editor_select(
 // These need `blk_editor_growing_set`, and without it there is nothing to do.
 #define BLK_DO_GROW 106U   // `editor.action.smartSelect.expand`.
 #define BLK_DO_SHRINK 107U // `editor.action.smartSelect.shrink`.
+// Cursors in other lines. As many as fit, from the closest line to the farthest one.
+#define BLK_DO_ADD_LINE_ENDS 108U // `editor.action.insertCursorAtEndOfEachLineSelected`.
+#define BLK_DO_ADD_TO_BOTTOM 109U // `editor.action.addCursorsToBottom`.
+#define BLK_DO_ADD_TO_TOP 110U    // `editor.action.addCursorsToTop`.
+// Another cursor is the main one, in the order in which they were made.
+#define BLK_DO_NEXT_CURSOR 111U     // `editor.action.focusNextCursor`.
+#define BLK_DO_PREVIOUS_CURSOR 112U // `editor.action.focusPreviousCursor`.
+#define BLK_DO_LINE_BREAK 113U      // `lineBreakInsert`: Enter, and the cursor stays before it.
 
 // How a command goes.
 #define BLK_HOW_SELECTING 1U        // It selects as it moves.

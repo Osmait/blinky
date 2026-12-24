@@ -448,7 +448,13 @@ typedef enum bk_do_kind {
     BK_DO_SCREEN_CENTER, // `cursorMove` to `viewPortCenter`.
     BK_DO_SCREEN_BOTTOM, // `cursorMove` to `viewPortBottom`: the last one, or `count` from it.
     BK_DO_SCREEN_INSIDE, // `cursorMove` to `viewPortIfOutside`.
-    BK_DO_SNIPPET,       // `insert` or `apply` of `SnippetController2`: `snippet`.
+    BK_DO_ADD_LINE_ENDS, // `editor.action.insertCursorAtEndOfEachLineSelected`.
+    BK_DO_ADD_TO_BOTTOM, // `editor.action.addCursorsToBottom`.
+    BK_DO_ADD_TO_TOP,    // `editor.action.addCursorsToTop`.
+    BK_DO_NEXT_CURSOR,   // `editor.action.focusNextCursor`: another one is the main one.
+    BK_DO_PREVIOUS_CURSOR, // `editor.action.focusPreviousCursor`.
+    BK_DO_LINE_BREAK,      // `lineBreakInsert`: Enter, and the cursors stay before it.
+    BK_DO_SNIPPET,         // `insert` or `apply` of `SnippetController2`: `snippet`.
     BK_DO_INDENT_PASTED, // `AutoIndentOnPaste.trigger`: of the range in `selections`, which is one.
     BK_DO_EDITS,         // `executeEdits`: `edits` of the app, and then `selections` if any.
     // `replace` of find: the one of `edits`, and the first cursor goes after it.

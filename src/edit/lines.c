@@ -1134,6 +1134,18 @@ static bk_done lines_insert(bk_editor *editor, const bk_moves *moves, bool is_af
     return lines_commands_end(editor, false);
 }
 
+// `EnterOperation.lineBreakInsert`: Enter, and each cursor stays where its selection started.
+static bk_done lines_break(bk_editor *editor, const bk_moves *moves) {
+    BK_ASSERT(editor->cursors.count > 0);
+    BK_ASSERT(moves->reader != NULL);
+    lines_commands_start(editor);
+    for (uint32_t index = 0; index < editor->cursors.count; index += 1) {
+        bk_typing_enter_one(editor, moves, lines_cursor(editor, index));
+        bk_executor_keep_place(&editor->executor);
+    }
+    return lines_commands_end(editor, false);
+}
+
 // Deleting to the edges --------------------------------------------------------------------------
 
 // `Range.intersectRanges` is not null: two ranges that touch do meet.
@@ -1561,8 +1573,9 @@ static bk_done lines_caret(bk_editor *editor, const bk_moves *moves, bool is_lef
 // Commands ---------------------------------------------------------------------------------------
 
 bk_done bk_lines_do(bk_editor *editor, const bk_do *command) {
-    BK_ASSERT(command->kind >= BK_DO_COPY_LINES);
-    BK_ASSERT(command->kind <= BK_DO_TRANSPOSE_LETTERS);
+    const bool is_break = command->kind == BK_DO_LINE_BREAK;
+    BK_ASSERT(is_break || command->kind >= BK_DO_COPY_LINES);
+    BK_ASSERT(is_break || command->kind <= BK_DO_TRANSPOSE_LETTERS);
     const bk_reader reader = bk_document_reader(editor->document);
     const bk_moves moves = lines_moves(editor, &reader);
     const bk_do_kind kind = command->kind;
@@ -1575,6 +1588,7 @@ bk_done bk_lines_do(bk_editor *editor, const bk_do *command) {
     if (kind == BK_DO_DELETE_LINES) return lines_delete_lines(editor, &moves);
     if (kind == BK_DO_LINE_BEFORE) return lines_insert(editor, &moves, false);
     if (kind == BK_DO_LINE_AFTER) return lines_insert(editor, &moves, true);
+    if (kind == BK_DO_LINE_BREAK) return lines_break(editor, &moves);
     if (kind == BK_DO_DELETE_ALL_LEFT) return lines_delete_to_edge(editor, &moves, false);
     if (kind == BK_DO_DELETE_ALL_RIGHT) return lines_delete_to_edge(editor, &moves, true);
     if (kind == BK_DO_JOIN_LINES) return lines_join(editor, &moves);

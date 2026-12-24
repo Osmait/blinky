@@ -128,6 +128,9 @@ const editorActions = ['copyLinesUpAction', 'copyLinesDownAction', 'duplicateSel
 	'deleteLines', 'indentLines', 'outdentLines', 'insertLineBefore', 'insertLineAfter', 'joinLines', 'commentLine', 'addCommentLine',
 	'removeCommentLine', 'blockComment', 'insertCursorAbove', 'insertCursorBelow', 'transformToUppercase', 'transformToLowercase',
 	'removeDuplicateLines', 'reverseLines'].map(id => `editor.action.${id}`).concat(['deleteAllLeft', 'deleteAllRight', 'expandLineSelection']);
+// With a fifth number, also these, many times: the sessions that were recorded before do not have them.
+const moreActions = ['insertCursorAtEndOfEachLineSelected', 'addCursorsToBottom', 'addCursorsToTop', 'focusNextCursor', 'focusPreviousCursor']
+	.map(id => `editor.action.${id}`).concat(['lineBreakInsert']).flatMap(id => [id, id, id]);
 const words = ['cursorWordStartLeft', 'cursorWordEndLeft', 'cursorWordLeft', 'cursorWordStartRight', 'cursorWordEndRight',
 	'cursorWordRight', 'cursorWordPartLeft', 'cursorWordPartRight'].flatMap(id => [id, `${id}Select`])
 	.concat(['deleteWordStartLeft', 'deleteWordEndLeft', 'deleteWordLeft', 'deleteWordStartRight', 'deleteWordEndRight', 'deleteWordRight',
@@ -199,7 +202,9 @@ const steps = {
 		services.invokeFunction(accessor => command ? command.runEditorCommand(accessor, editor, null) : actionOf(id).run(accessor, editor, {}));
 	},
 	action(editor, next, services) {
-		const action = actionOf(of(next, editorActions));
+		const id = of(next, isMore ? [...editorActions, ...moreActions] : editorActions);
+		if (id === 'lineBreakInsert') { CoreEditingCommands.LineBreakInsert.runEditorCommand(null, editor, null); return; }
+		const action = actionOf(id);
 		// Monaco throws when the edits of its cursors overlap, and changes nothing.
 		try { services.invokeFunction(accessor => action.run(accessor, editor, {})); }
 		catch (error) { if (!String(error).includes('Overlapping ranges')) { throw error; } }
@@ -265,10 +270,10 @@ function session(next) {
 	}
 }
 
-// `own:mix-own?PART/PARTS/SEED/EACH`, as `snippet-own.test.js`.
-const [part, parts, seed = 0, each = 60] = (new URL(import.meta.url).search.slice(1) || '0/1').split('/').map(Number);
+// `own:mix-own?PART/PARTS/SEED/EACH/MORE`, as `snippet-own.test.js`.
+const [part, parts, seed = 0, each = 60, isMore = 0] = (new URL(import.meta.url).search.slice(1) || '0/1').split('/').map(Number);
 
-suite('Blinky: mix', () => {
+suite(isMore ? 'Blinky: more mix' : 'Blinky: mix', () => {
 	for (let index = 0; index < each; index++) {
 		if (index % parts === part) { test(`mix ${index}`, () => session(chance(seed + 500009 + index * 7919))); }
 	}

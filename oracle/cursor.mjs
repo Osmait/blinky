@@ -48,7 +48,9 @@ const added = {
 		`__cursor.commandClass(ReindentLinesAction.prototype, 'run'); __cursor.commandClass(ReindentSelectedLinesAction.prototype, 'run'); `
 		+ `__cursor.contribution(AutoIndentOnPaste.prototype, 'trigger', 'autoIndentOnPaste');`,
 	'vs/editor/contrib/multicursor/browser/multicursor.js': `__cursor.commandClass(MultiCursorSelectionControllerAction.prototype, 'run'); `
-		+ `__cursor.commandClass(InsertCursorAbove.prototype, 'run'); __cursor.commandClass(InsertCursorBelow.prototype, 'run');`,
+		+ `__cursor.commandClass(InsertCursorAbove.prototype, 'run'); __cursor.commandClass(InsertCursorBelow.prototype, 'run'); `
+		+ ['InsertCursorAtEndOfEachLineSelected', 'InsertCursorAtEndOfLineSelected', 'InsertCursorAtTopOfLineSelected',
+			'FocusNextCursor', 'FocusPreviousCursor'].map(name => `__cursor.commandClass(${name}.prototype, 'run');`).join(' '),
 	'vs/editor/contrib/anchorSelect/browser/anchorSelect.js':
 		['setSelectionAnchor', 'goToSelectionAnchor', 'selectFromAnchorToCursor', 'cancelSelectionAnchor'].map(name =>
 			`__cursor.contribution(SelectionAnchorController.prototype, '${name}', 'editor.action.${name}');`).join(' '),

@@ -644,6 +644,9 @@ static bool wanted_show(api_view *self) {
         showing.selections = self->selections;
         showing.count = count;
         showing.is_cursors = true;
+    } else if (wanted->what == BK_REVEAL_SELECTION) {
+        showing.selections = self->selections; // The first one is the main one.
+        showing.is_cursors = true;
     } else if (wanted->what == BK_REVEAL_RANGE) {
         // The text may have changed since then.
         one = (bk_selection){.anchor = bk_editor_spot_valid(self->editor, wanted->range.anchor),

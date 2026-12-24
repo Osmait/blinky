@@ -7,6 +7,9 @@ Versions 0.x may break the API. Each one says how to move to it.
 - The lines of `blk_diff_lines` are a `blk_line_range`, so they cannot go where a `blk_range` of bytes does. All the lines
   of the part under `BLK_UNSTABLE` have 32 bits: also the lines and the units of `blk_reference`, and the line of
   `blk_scan_open`. To move, build again: what keeps one in 64 bits goes on, and one that is given may need a cast (#149).
+- Six more commands: `BLK_DO_ADD_LINE_ENDS`, `BLK_DO_ADD_TO_BOTTOM` and `BLK_DO_ADD_TO_TOP` put cursors in other lines,
+  `BLK_DO_NEXT_CURSOR` and `BLK_DO_PREVIOUS_CURSOR` make another cursor the main one, and `BLK_DO_LINE_BREAK` is an Enter
+  that leaves the cursor before it.
 - `blk_view_hit` gives what Monaco gives around the text: the end of the text under its last line, and the start or the end
   of a row when the mouse is dragged out of the screen.
 - Structs can grow: an app that was built with an older `blinky.h` works with a newer library, from this version on. What

@@ -132,6 +132,9 @@ void bk_executor_keep_start(bk_executor *executor);
 /// goes forward or backward as the one before did, even if what it tracks is empty.
 void bk_executor_keep_direction(bk_executor *executor);
 
+/// The last cursor stays before its edit, whatever its command said.
+void bk_executor_keep_place(bk_executor *executor);
+
 /// The last cursor goes after its first edit, and so many lines and bytes from there.
 /// For the last command, with BK_AFTER_SELECTS: the selection ends so many bytes before the end of
 /// its edit.

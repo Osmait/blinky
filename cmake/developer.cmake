@@ -318,6 +318,8 @@ else()
     tests/text/document_check.c tests/base/tree_check.c)
   blinky_test(reveals_test tests/edit/reveals_test.c tests/edit/editor_world.c tests/text/app.c
     tests/text/document_check.c tests/base/tree_check.c)
+  blinky_test(cursor_lines_test tests/edit/cursor_lines_test.c tests/edit/editor_world.c
+    tests/text/app.c tests/text/document_check.c tests/base/tree_check.c)
   blinky_test(value_test tests/edit/value_test.c tests/edit/editor_world.c tests/text/app.c
     tests/text/document_check.c tests/base/tree_check.c)
   blinky_test(next_value_test tests/edit/next_value_test.c)

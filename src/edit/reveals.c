@@ -15,7 +15,8 @@ static const bk_do_kind reveal_none[] = {BK_DO_LAST_MOVE_TO, BK_DO_SELECT_ALL,
     BK_DO_REVERSE_LINES, BK_DO_DELETE_ALL_LEFT, BK_DO_DELETE_ALL_RIGHT, BK_DO_JOIN_LINES,
     BK_DO_CASE, BK_DO_CURSOR_UNDO, BK_DO_CURSOR_REDO, BK_DO_REINDENT, BK_DO_REINDENT_SELECTED,
     BK_DO_SELECT_MATCHES, BK_DO_SNIPPET_LEAVE, BK_DO_MARK_SET, BK_DO_MARK_SELECT, BK_DO_MARK_CANCEL,
-    BK_DO_DROP_NOTHING, BK_DO_UNUSUAL_BREAKS, BK_DO_EDITS};
+    BK_DO_DROP_NOTHING, BK_DO_UNUSUAL_BREAKS, BK_DO_EDITS, BK_DO_ADD_LINE_ENDS, BK_DO_ADD_TO_BOTTOM,
+    BK_DO_ADD_TO_TOP};
 
 static bool reveal_is_none(bk_do_kind kind) {
     const uint32_t count = sizeof(reveal_none) / sizeof(reveal_none[0]);
@@ -32,7 +33,7 @@ static bool reveal_is_none(bk_do_kind kind) {
 static bool reveal_is_move(bk_do_kind kind) {
     BK_ASSERT(kind <= BK_DO_REPLACE_MATCHES);
     BK_ASSERT(BK_DO_SCREEN_TOP < BK_DO_SCREEN_INSIDE);
-    return kind < BK_DO_TYPE || (kind >= BK_DO_SCREEN_TOP && kind <= BK_DO_SCREEN_INSIDE);
+    return kind < BK_DO_TYPE || (kind >= BK_DO_SCREEN_TOP && kind <= BK_DO_PREVIOUS_CURSOR);
 }
 
 // The first cursor is where the selection by columns started, and the last one where it ends.
@@ -54,7 +55,7 @@ bk_reveal bk_reveal_after(const bk_editor *editor, const bk_do *command, bool is
     bk_reveal reveal = {.what = BK_REVEAL_CURSORS};
     // `compositionType` without an edit only puts the cursors.
     const bool has_edit = command->text_bytes + command->units_before + command->units_after > 0;
-    // A word moves the screen only with one cursor.
+    // A word moves the screen only with one cursor, before the ones that meet are joined.
     const bool is_word = kind == BK_DO_WORD_LEFT || kind == BK_DO_WORD_RIGHT;
     if (kind == BK_DO_MOVE_TO) {
         reveal.is_minimal = true;
@@ -66,11 +67,14 @@ bk_reveal bk_reveal_after(const bk_editor *editor, const bk_do *command, bool is
         reveal.what = BK_REVEAL_TOP;
     } else if (kind == BK_DO_ADD_DOWN) {
         reveal.what = BK_REVEAL_BOTTOM;
+    } else if (kind == BK_DO_NEXT_CURSOR || kind == BK_DO_PREVIOUS_CURSOR) {
+        reveal.what = BK_REVEAL_SELECTION;
     } else if (kind == BK_DO_MARK_GO) {
         reveal.what = BK_REVEAL_MAIN;
         reveal.is_centered = true;
     } else if (reveal_is_none(kind) || (kind == BK_DO_COMPOSE && !has_edit) ||
-               (is_word && editor->cursors.count > 1) || (!reveal_is_move(kind) && !is_changed)) {
+               (is_word && editor->cursor_before_count > 1) ||
+               (!reveal_is_move(kind) && !is_changed)) {
         reveal.what = BK_REVEAL_NOTHING;
     }
     return reveal;

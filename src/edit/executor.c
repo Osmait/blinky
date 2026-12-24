@@ -140,6 +140,13 @@ void bk_executor_keep_start(bk_executor *executor) {
     command->is_start_kept = true;
 }
 
+void bk_executor_keep_place(bk_executor *executor) {
+    BK_ASSERT(executor->commands_count > 0);
+    bk_command *command = &executor->commands[executor->commands_count - 1U];
+    BK_ASSERT(command->after == BK_AFTER_END || command->after == BK_AFTER_MOVED);
+    command->after = BK_AFTER_START;
+}
+
 void bk_executor_keep_direction(bk_executor *executor) {
     BK_ASSERT(executor->commands_count > 0);
     bk_command *command = &executor->commands[executor->commands_count - 1U];

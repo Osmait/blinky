@@ -595,6 +595,12 @@ static const line_command line_commands[] = {
     {"editor.action.moveSelectionToNextFindMatch", BK_DO_MOVE_NEXT_MATCH, false},
     {"editor.action.moveSelectionToPreviousFindMatch", BK_DO_MOVE_PREVIOUS_MATCH, false},
     {"editor.action.selectHighlights", BK_DO_SELECT_MATCHES, false},
+    {"editor.action.insertCursorAtEndOfEachLineSelected", BK_DO_ADD_LINE_ENDS, false},
+    {"editor.action.addCursorsToBottom", BK_DO_ADD_TO_BOTTOM, false},
+    {"editor.action.addCursorsToTop", BK_DO_ADD_TO_TOP, false},
+    {"editor.action.focusNextCursor", BK_DO_NEXT_CURSOR, false},
+    {"editor.action.focusPreviousCursor", BK_DO_PREVIOUS_CURSOR, false},
+    {"lineBreakInsert", BK_DO_LINE_BREAK, false},
 };
 
 // The actions of `linesOperations.ts` that write in another case.
@@ -1558,8 +1564,9 @@ static bool reveal_is(const json *record, uint32_t step, editor_slot *slot) {
     if (flag_at(record, step, 4) == shown->is_vertical) return false;
     const uint32_t count = bk_editor_selections(&slot->editor, selections, CURSORS_MAX);
     const uint32_t list = at(record, step, 6);
+    const bool is_main = shown->what == BK_REVEAL_SELECTION;
     const bool is_all = shown->what == BK_REVEAL_CURSORS && count > 1;
-    if (flag_at(record, step, 5) != is_all) return false;
+    if (flag_at(record, step, 5) != (is_all || is_main)) return false;
     if (record->nodes[list].count != (is_all ? count : 1U)) return false;
     for (uint32_t index = 0; is_all && index < count; index += 1) {
         const bk_selection *one = &selections[index];
@@ -1573,7 +1580,7 @@ static bool reveal_is(const json *record, uint32_t step, editor_slot *slot) {
     if (shown->what == BK_REVEAL_TOP) one = cursor_most(count, true);
     if (shown->what == BK_REVEAL_BOTTOM) one = cursor_most(count, false);
     if (shown->what == BK_REVEAL_RANGE) one = shown->range;
-    if (shown->what != BK_REVEAL_RANGE) one.anchor = one.place;
+    if (shown->what != BK_REVEAL_RANGE && !is_main) one.anchor = one.place;
     return range_is(record, at(record, list, 0), &slot->editor, bk_selection_first(&one),
         bk_selection_last(&one));
 }

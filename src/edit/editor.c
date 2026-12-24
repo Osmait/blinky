@@ -11,6 +11,7 @@
 #include "edit/comments.h"
 #include "edit/compose.h"
 #include "edit/cursor.h"
+#include "edit/cursor_lines.h"
 #include "edit/cursor_undo.h"
 #include "edit/cursors.h"
 #include "edit/drop.h"
@@ -770,7 +771,7 @@ static bk_column_select editor_column_command(bk_editor *editor, const editor_mo
 static bool editor_is_move(bk_do_kind kind) {
     BK_ASSERT(kind <= BK_DO_REPLACE_MATCHES);
     _Static_assert(BK_DO_MOVE_TO == 0, "the moves go first");
-    return kind <= BK_DO_ONE_CURSOR || (kind >= BK_DO_SCREEN_TOP && kind <= BK_DO_SCREEN_INSIDE);
+    return kind <= BK_DO_ONE_CURSOR || (kind >= BK_DO_SCREEN_TOP && kind <= BK_DO_PREVIOUS_CURSOR);
 }
 
 // The cursors that a command makes, which nobody takes yet.
@@ -848,6 +849,15 @@ static bk_done editor_move(bk_editor *editor, const bk_do *command) {
     if (kind == BK_DO_WORD_LEFT || kind == BK_DO_WORD_RIGHT) {
         bk_document_group_close(editor->document);
         return bk_words_move(editor, &moving.text, &moving.command);
+    }
+    if (kind >= BK_DO_ADD_LINE_ENDS && kind <= BK_DO_PREVIOUS_CURSOR) {
+        // The ones that add cursors only call `setSelections`: what is typed next goes on with the
+        // same group of undo.
+        const bool is_other = kind == BK_DO_NEXT_CURSOR || kind == BK_DO_PREVIOUS_CURSOR;
+        if (is_other) bk_document_group_close(editor->document);
+        bk_cursors_next_start(&editor->cursors);
+        bk_cursor_lines_do(&editor->cursors, &moving.text, kind);
+        return bk_editor_take(editor);
     }
     bk_column_select select = {.from_visible = 0};
     const bk_rows *rows = editor->rows;
@@ -1143,7 +1153,8 @@ static bk_done editor_run(bk_editor *editor, const bk_do *command) {
         done = editor_cursor_undo(editor, command->kind == BK_DO_CURSOR_REDO);
     } else if (command->kind == BK_DO_UNDO || command->kind == BK_DO_REDO) {
         done = editor_undo(editor, command->kind == BK_DO_REDO);
-    } else if (command->kind >= BK_DO_COPY_LINES && command->kind <= BK_DO_TRANSPOSE_LETTERS) {
+    } else if ((command->kind >= BK_DO_COPY_LINES && command->kind <= BK_DO_TRANSPOSE_LETTERS) ||
+               command->kind == BK_DO_LINE_BREAK) {
         // Some of these keep the cursors where their anchors go, so the anchors stay.
         done = bk_lines_do(editor, command);
     } else if (command->kind == BK_DO_CASE) {
@@ -1206,8 +1217,11 @@ static bk_done editor_do(bk_editor *editor, const bk_do *command) {
     const bool is_snippet_move = command->kind >= BK_DO_SNIPPET_NEXT &&
                                  command->kind <= BK_DO_SNIPPET_LEAVE;
     const bool is_mark = command->kind >= BK_DO_MARK_SET && command->kind <= BK_DO_DROP_NOTHING;
-    const bool may_edit = command->kind >= BK_DO_TYPE && !is_cursor_undo && !is_occurrences &&
-                          !is_snippet_move && !is_mark;
+    // `FocusNextCursor` does nothing there either, and other moves do.
+    const bool is_move = editor_is_move(command->kind) && command->kind != BK_DO_NEXT_CURSOR &&
+                         command->kind != BK_DO_PREVIOUS_CURSOR;
+    const bool may_edit = !is_move && !is_cursor_undo && !is_occurrences && !is_snippet_move &&
+                          !is_mark;
     if (editor->settings.is_read_only && may_edit) return (bk_done){.result = BK_NOTHING_TO_DO};
     bk_editor_follow(editor);
     if (editor->anchors_count == 0) editor_track(editor);

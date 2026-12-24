@@ -15,8 +15,9 @@ typedef enum bk_reveal_what {
     BK_REVEAL_CURSORS, // The place of the only cursor, or all the selections if they fit.
     BK_REVEAL_TOP,     // The place of the cursor that is above the others.
     BK_REVEAL_BOTTOM,
-    BK_REVEAL_MAIN,  // The place of the main cursor.
-    BK_REVEAL_RANGE, // `range`.
+    BK_REVEAL_MAIN,      // The place of the main cursor.
+    BK_REVEAL_SELECTION, // The whole selection of the main cursor, if it fits.
+    BK_REVEAL_RANGE,     // `range`.
 } bk_reveal_what;
 
 typedef struct bk_reveal {

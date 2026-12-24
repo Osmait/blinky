@@ -65,7 +65,7 @@
 #define TAB_SIZE_MAX 100U // As the option `tabSize` of Monaco.
 #define SETTINGS_ALL 16383U
 #define HOWS_ALL 32767U
-#define DO_LAST BLK_DO_SHRINK
+#define DO_LAST BLK_DO_LINE_BREAK
 #define GROWS_ALL (BLK_GROW_LINES | BLK_GROW_SUBWORDS)
 
 // The numbers of the app are the ones of the core.
@@ -83,6 +83,9 @@ _Static_assert(BLK_DO_ADD_NEXT_MATCH == (uint32_t)BK_DO_ADD_NEXT_MATCH, "the sam
 _Static_assert(BLK_DO_SELECT_MATCHES == (uint32_t)BK_DO_SELECT_MATCHES, "the same number");
 _Static_assert(BLK_DO_SNIPPET_LEAVE == (uint32_t)BK_DO_SNIPPET_LEAVE, "the same number");
 _Static_assert(BLK_DO_UNUSUAL_BREAKS == (uint32_t)BK_DO_UNUSUAL_BREAKS, "the same number");
+_Static_assert(BLK_DO_LINE_BREAK - BLK_DO_ADD_LINE_ENDS ==
+                   (uint32_t)BK_DO_LINE_BREAK - (uint32_t)BK_DO_ADD_LINE_ENDS,
+    "in the same order");
 _Static_assert(BLK_DO_BRACKET_REMOVE - BLK_DO_BRACKET_JUMP == (uint32_t)BK_BRACKET_REMOVE,
     "in the same order");
 _Static_assert(BLK_BLANKS_KEPT == (uint32_t)BK_BLANKS_KEPT, "the same number");
@@ -891,6 +894,13 @@ static bool command_is_good(const blk_editor_command *command) {
     return true;
 }
 
+// Whether a command is of the brackets, or grows or shrinks, and not of the editor of the core.
+static bool kind_is_apart(uint32_t kind) {
+    BK_ASSERT(kind <= DO_LAST);
+    _Static_assert(BLK_DO_BRACKET_JUMP < BLK_DO_SHRINK, "they are together");
+    return kind >= BLK_DO_BRACKET_JUMP && kind <= BLK_DO_SHRINK;
+}
+
 // One of the commands of the core, of the brackets, or the ones that grow and shrink.
 typedef struct command_asked {
     const bk_do *command; // Of the core, or NULL.
@@ -903,7 +913,7 @@ static bk_done command_do(api_editor *self, const command_asked *asked) {
         BK_ASSERT(asked->command->kind <= BK_DO_REPLACE_MATCHES);
         return bk_editor_do(&self->editor, asked->command);
     }
-    BK_ASSERT(asked->kind >= BLK_DO_BRACKET_JUMP);
+    BK_ASSERT(kind_is_apart(asked->kind));
     if (asked->kind >= BLK_DO_GROW) {
         if (self->growing == NULL) return (bk_done){.result = BK_NOTHING_TO_DO};
         return bk_grow_do(self->growing, self->brackets, &self->editor, self->grow_options,
@@ -913,6 +923,14 @@ static bk_done command_do(api_editor *self, const command_asked *asked) {
     bk_bracket_match match = {.selections = self->selections, .count_max = self->cursors_max};
     const bk_bracket_do which = (bk_bracket_do)(asked->kind - BLK_DO_BRACKET_JUMP);
     return bk_bracket_match_do(&match, self->brackets, &self->editor, which);
+}
+
+// The number of a command in the core, where the last ones follow others.
+static bk_do_kind kind_inside(uint32_t kind) {
+    BK_ASSERT(!kind_is_apart(kind));
+    if (kind < BLK_DO_ADD_LINE_ENDS) return (bk_do_kind)kind;
+    BK_ASSERT(kind <= BLK_DO_LINE_BREAK);
+    return (bk_do_kind)(kind - BLK_DO_ADD_LINE_ENDS + (uint32_t)BK_DO_ADD_LINE_ENDS);
 }
 
 // Runs a command, and its view shows what it leaves on the screen.
@@ -938,7 +956,7 @@ static bk_do command_inside(
     }
     BK_ASSERT(command->text_bytes <= UINT32_MAX);
     return (bk_do){
-        .kind = (bk_do_kind)command->kind,
+        .kind = kind_inside(command->kind),
         .count = command->count,
         .spot = spot,
         .from = from,
@@ -996,7 +1014,7 @@ blk_result blk_editor_do(
         bk_api_completion_type(self->completion, text);
     }
     bk_done done;
-    if (own.kind >= BLK_DO_BRACKET_JUMP) {
+    if (kind_is_apart(own.kind)) {
         const command_asked asked = {.kind = own.kind};
         done = command_run(self, &asked);
     } else {
