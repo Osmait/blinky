@@ -802,6 +802,27 @@ test "Vim goes with the clipboard, the folds, the files and the find of the wind
     try std.testing.expectEqual(count, stage.files.list.items.len);
 }
 
+test "a command of Vim that needs more room than the document has gets it" {
+    var own: Project = undefined;
+    const gpa = std.testing.allocator;
+    const text = try repeated("one line of some letters\n", 4_000, "last\n");
+    defer gpa.free(text);
+    try open_with_vim(&own, &.{.{ "long.txt", text }});
+    defer own.close();
+    const stage = &own.stage;
+    // 100 KB, sixty times: more than the MiB that a file has at first.
+    try type_keys(stage, "yG60P");
+    const lines = c.blk_text_end(c.blk_document_text(stage.model.document)).line;
+    // The empty line after the last end of line is one more, as the window shows it.
+    try std.testing.expectEqual(4_002 * 61 - 1, lines);
+    try type_keys(stage, ":%s/letters/words/g");
+    try stage.press("enter");
+    try type_keys(stage, "uu");
+    try expect_text(stage.model, text);
+    try stage.press("ctrl+r");
+    try std.testing.expectEqual(lines, c.blk_text_end(c.blk_document_text(stage.model.document)).line);
+}
+
 test "the settings of Vim of a person, and the usual keys again" {
     var own: Project = undefined;
     try own.open(&.{.{ "one.txt", "One two\nthree\n" }});

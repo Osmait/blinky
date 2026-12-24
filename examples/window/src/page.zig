@@ -217,6 +217,8 @@ pub const Page = struct {
                     context.ask_paste(context.on(.pasted_in_vim));
                     continue;
                 },
+                // The command waits, and goes on where there is room.
+                c.BLK_VIM_REQUEST_ROOM => is_failed = !page.model_of().reserve(@max(event.missing_bytes, Model.room_least)),
                 c.BLK_VIM_REQUEST_CLIPBOARD_WRITE => {
                     const text = vim_zig.slice_of(event.text);
                     if (context.try_copy(text)) vim.keep_copied(text, event.text_kind) else page.say("Too long for the clipboard", .{});

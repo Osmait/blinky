@@ -144,7 +144,11 @@ pub const Code = struct {
 
     fn after_vim(code: *Code, context: *Context, vim: *Vim, first: u32, content: u32) void {
         const model = code.data.model;
-        model.find.follow(model.document_info().content != content);
+        const is_edited = model.document_info().content != content;
+        if (is_edited) if (vim.state(model)) |now| {
+            if (now.flags & c.BLK_VIM_STATE_ALMOST_FULL != 0) model.grow_ahead();
+        };
+        model.find.follow(is_edited);
         const shown = model.row_shown();
         code.follow(context);
         if (vim.wait_ms(now_ms(context))) |wait| {

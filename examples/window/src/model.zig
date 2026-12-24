@@ -335,11 +335,28 @@ pub const Model = struct {
         return at < text.len and text[at] & 0xC0 == 0x80;
     }
 
+    /// To reserve a few times and not once for each command.
+    pub const room_least = room_bytes;
+
     /// Room for more text and more undo. False if there is no memory.
     pub fn reserve(model: *Model, bytes: u64) bool {
         if (c.blk_document_reserve(model.document, bytes) != c.BLK_OK) return false;
         model.document_grown();
         return true;
+    }
+
+    /// Before a key has to forget the oldest undo. True if there is more room, and then
+    /// `document_grown` comes next.
+    fn reserve_ahead(model: *Model) bool {
+        if (model.room >= undo_bytes_max) return false;
+        if (c.blk_document_reserve(model.document, model.room) != c.BLK_OK) return false;
+        model.room *= 2;
+        return true;
+    }
+
+    /// For who writes without `run`, as Vim, and heard that the document is almost full.
+    pub fn grow_ahead(model: *Model) void {
+        if (model.reserve_ahead()) model.document_grown();
     }
 
     /// After `blk_document_reserve`: the colours and the folds have room for the lines of the
@@ -449,13 +466,7 @@ pub const Model = struct {
                 has_grown = true;
                 has_new_room = true;
             } else {
-                // Before a key has to forget the oldest undo.
-                if (answer.is_almost_full == 1 and model.room < undo_bytes_max) {
-                    if (c.blk_document_reserve(model.document, model.room) == c.BLK_OK) {
-                        model.room *= 2;
-                        has_new_room = true;
-                    }
-                }
+                if (answer.is_almost_full == 1 and model.reserve_ahead()) has_new_room = true;
                 return result == c.BLK_OK;
             }
         }
