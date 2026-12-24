@@ -193,6 +193,41 @@ static void a_line_that_is_remembered(void) {
     TEST_CHECK(bk_document_destroy(document) == BK_OK);
 }
 
+// Blanks that were written a few at a time, so they are in several pieces.
+static void blanks_in_many_pieces(void) {
+    app_memory memory = {.allocations = 0};
+    bk_document *document = app_document(&memory, "\n\n\n", 1U << 18U);
+    static uint8_t text[8192];
+    test_random random = {.state = 9};
+    static const char *const texts[] = {" ", "\t", "  ", "\n", "x", " \n\t", "\t\xC3\xB1 "};
+    uint32_t bytes = 3;
+    for (uint32_t turn = 0; turn < 400; turn += 1) {
+        const bk_reader before = bk_document_reader(document);
+        uint32_t place = test_random_next(&random) % (bytes + 1U);
+        if (!bk_reader_is_place(&before, place)) place -= 1;
+        // Mostly blanks, so that some lines have many of them.
+        const uint32_t kinds = turn % 3U == 0 ? 7U : 3U;
+        app_edit(document, place, place, texts[test_random_next(&random) % kinds]);
+        const bk_reader reader = bk_document_reader(document);
+        bytes = (uint32_t)bk_reader_copy(&reader, (bk_byte){0}, text, sizeof(text));
+        bk_reader_seen seen = {.has_line = false};
+        const bk_moves plain = {.reader = &reader, .tab_size = 4};
+        const bk_moves moves = {.reader = &reader, .tab_size = 4, .seen = &seen};
+        uint32_t start = 0;
+        for (uint32_t line = 0; line < bk_moves_line_count(&plain); line += 1) {
+            uint32_t end = start;
+            while (end < bytes && text[end] != '\n') end += 1;
+            uint32_t first = start;
+            while (first < end && (text[first] == ' ' || text[first] == '\t')) first += 1;
+            const uint32_t wanted = first == end ? UINT32_MAX : first - start;
+            TEST_CHECK(bk_moves_first_text(&plain, (bk_line){line}) == wanted);
+            TEST_CHECK(bk_moves_first_text(&moves, (bk_line){line}) == wanted);
+            start = end + 1U;
+        }
+    }
+    TEST_CHECK(bk_document_destroy(document) == BK_OK);
+}
+
 int main(void) {
     static const test_case cases[] = {
         TEST_CASE(left_and_right_by_graphemes),
@@ -202,6 +237,7 @@ int main(void) {
         TEST_CASE(the_atomic_places_of_monaco),
         TEST_CASE(where_the_text_of_a_line_is),
         TEST_CASE(a_line_that_is_remembered),
+        TEST_CASE(blanks_in_many_pieces),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

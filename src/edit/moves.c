@@ -136,8 +136,31 @@ static bool moves_is_blank(uint32_t point) {
     return point == ' ' || point == '\t';
 }
 
+// The same for a line of the document: spaces and tabs are bytes, and no other letter has them.
+static uint32_t moves_first_byte(const bk_moves *moves, bk_line line) {
+    BK_ASSERT(moves->rows == NULL);
+    const bk_line_bytes bytes = moves_line(moves, line);
+    BK_ASSERT(bytes.start <= bytes.end);
+    bk_reader_near own = {.start = 0};
+    bk_reader_near *near = moves->seen == NULL ? &own : &moves->seen->near;
+    uint32_t place = bytes.start;
+    while (place < bytes.end) {
+        const bk_chunk chunk = bk_reader_chunk_near(moves->reader, (bk_byte){place}, near);
+        const uint32_t left = bytes.end - place;
+        const uint32_t size = chunk.size_bytes < left ? chunk.size_bytes : left;
+        BK_ASSERT(size > 0);
+        for (uint32_t at = 0; at < size; at += 1) {
+            const bool is_blank = chunk.text[at] == ' ' || chunk.text[at] == '\t';
+            if (!is_blank) return place + at - bytes.start;
+        }
+        place += size;
+    }
+    return UINT32_MAX;
+}
+
 uint32_t bk_moves_first_text(const bk_moves *moves, bk_line line) {
     BK_ASSERT(moves->reader != NULL);
+    if (moves->rows == NULL) return moves_first_byte(moves, line);
     const uint32_t bytes = bk_moves_line_bytes(moves, line);
     bk_letters letters = bk_moves_letters(moves, (bk_spot){.line = line, .column = 0});
     // Spaces and tabs are one byte each, so the first other letter is where they stop.

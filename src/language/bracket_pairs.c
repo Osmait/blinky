@@ -366,12 +366,12 @@ static void pairs_leave(
 }
 
 // Whether the tree has some bracket with a key from one on and before another.
-static bool pairs_has_some(bk_bracket_pairs *pairs, uint32_t key_first, uint32_t key_end) {
+static bool pairs_has_some(
+    bk_bracket_pairs *pairs, const bk_bracket_path *path, uint32_t key_first, uint32_t key_end) {
     BK_ASSERT(key_first > 0);
     BK_ASSERT(key_first <= key_end);
     if (key_first == key_end) return false;
-    pairs_scan scan = {.pairs = pairs, .path_end = key_end, .is_comparing = true};
-    scan.path = bk_bracket_tree_seek(&pairs->tree, key_first);
+    pairs_scan scan = {.pairs = pairs, .path = *path, .path_end = key_end, .is_comparing = true};
     uint32_t key = 0;
     return pairs_path_kind(&scan, &key) != BK_BRACKET_NONE;
 }
@@ -398,11 +398,10 @@ static void pairs_follow(void *context, const bk_reader *reader, const bk_change
         return;
     }
     pairs->lines_known = pairs->lines_known - end_old + end_new;
-    const uint32_t byte = change->start.of[BK_SUM_BYTES];
-    if (pairs_has_some(pairs, byte + 1U, change->end_old.of[BK_SUM_BYTES] + 1U))
-        pairs->version += 1;
-    bk_bracket_edit edit = bk_bracket_tree_begin(
-        &pairs->tree, byte + 1U, change->end_old.of[BK_SUM_BYTES] + 1U);
+    const uint32_t key_first = change->start.of[BK_SUM_BYTES] + 1U;
+    const uint32_t key_end = change->end_old.of[BK_SUM_BYTES] + 1U;
+    bk_bracket_edit edit = bk_bracket_tree_begin(&pairs->tree, key_first, key_end);
+    if (pairs_has_some(pairs, &edit.path, key_first, key_end)) pairs->version += 1;
     const bool has_room = bk_bracket_tree_end(&edit, change->end_new.of[BK_SUM_BYTES] + 1U);
     pairs_pending_add(pairs, (bk_stretch){.start = start, .end = end_new + 1U});
     pairs_check_room(pairs, reader, has_room, start);
