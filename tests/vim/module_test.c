@@ -30,6 +30,45 @@ static void it_moves_and_types(void) {
     vim_world_close(&world);
 }
 
+/// What Insert mode writes is typed for the proposals, and what the other modes do is not.
+static void the_proposals_hear_what_is_typed(void) {
+    vim_world world;
+    open_text(&world, "a\n");
+    app_memory memory = {.allocations = 0};
+    blk_picks *picks = NULL;
+    const blk_picks_options kept = {
+        .size = sizeof(kept), .selection = BLK_PICKS_RECENT, .allocator = app_allocator(&memory)};
+    TEST_CHECK(blk_picks_create(&kept, &picks) == BLK_OK);
+    blk_completion_options options = {.size = sizeof(options),
+        .items_max = 10,
+        .text_bytes_max = 4096,
+        .allocator = app_allocator(&memory),
+        .editor = world.editor,
+        .picks = picks};
+    options.settings.size = sizeof(options.settings);
+    TEST_CHECK(blk_completion_settings_usual(&options.settings) == BLK_OK);
+    blk_completion *completion = NULL;
+    TEST_CHECK(blk_completion_create(&options, &completion) == BLK_OK);
+    const blk_piece letters = vim_piece(".");
+    TEST_CHECK(blk_completion_sources_set(completion, &letters, 1) == BLK_OK);
+    blk_editor_focus_set(world.editor, 1);
+    blk_completion_state state = {.size = sizeof(state)};
+    TEST_CHECK(blk_vim_key(world.vim, world.window, 'A', 1, NULL) == BLK_OK);
+    TEST_CHECK(blk_completion_state_get(completion, &state) == BLK_OK);
+    TEST_CHECK(state.request == 0 && state.is_quick == 0);
+    TEST_CHECK(blk_vim_key(world.vim, world.window, 'b', 2, NULL) == BLK_OK);
+    TEST_CHECK(blk_completion_state_get(completion, &state) == BLK_OK);
+    TEST_CHECK(state.is_quick == 1);
+    TEST_CHECK(blk_vim_key(world.vim, world.window, '.', 3, NULL) == BLK_OK);
+    TEST_CHECK(blk_completion_state_get(completion, &state) == BLK_OK);
+    TEST_CHECK(state.request != 0 && state.letter == '.' && state.unit == 3);
+    // Half of a pair of UTF-16 is no letter.
+    TEST_CHECK(blk_vim_key(world.vim, world.window, 0xD800U, 4, NULL) == BLK_INVALID);
+    blk_completion_destroy(completion);
+    blk_picks_destroy(picks);
+    vim_world_close(&world);
+}
+
 static void its_memory_is_one_block(void) {
     app_memory memory = {.allocations = 0};
     blk_vim *vim = NULL;
@@ -283,6 +322,7 @@ int main(void) {
         TEST_CASE(it_follows_the_app), TEST_CASE(it_maps_keys_and_waits_for_the_rest),
         TEST_CASE(an_action_of_the_app_gets_its_range), TEST_CASE(its_registers_are_of_the_app_too),
         TEST_CASE(a_window_that_closes_is_free_again), TEST_CASE(its_memory_is_one_block),
+        TEST_CASE(the_proposals_hear_what_is_typed),
         TEST_CASE(a_line_after_an_operator_is_its_motion), TEST_CASE(the_last_line_has_an_end_too),
         TEST_CASE(a_question_may_be_in_each_line)};
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));

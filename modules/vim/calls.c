@@ -78,25 +78,52 @@ static blk_result calls_start(bk_vim_window *window, uint64_t time_ms) {
     return BLK_OK;
 }
 
+static blk_result calls_key(bk_vim_window *window, uint32_t key, uint64_t time_ms) {
+    struct blk_vim *vim = window->vim;
+    window->is_unhandled = false;
+    const blk_result started = calls_start(window, time_ms);
+    if (started != BLK_OK) return started;
+    BK_ASSERT(window->buffer != NULL);
+    vim->keys_window = window->id;
+    window->is_unhandled = false;
+    if (!bk_vim_type_last(vim, &key, 1, (bk_vim_typed){.can_map = true, .is_typed = true})) {
+        return BLK_LIMIT_REACHED;
+    }
+    bk_vim_run(vim, false);
+    BK_ASSERT(vim->blocked.number != 0 || vim->waits_mapping || vim->typeahead.count == 0);
+    return bk_vim_run_end(window);
+}
+
+/// A key that writes a letter, or deletes the one before: the proposals of the editor hear it as if
+/// the editor did it. False if it is another key, and then nobody ends it.
+static bool calls_typing_start(const bk_vim_window *window, uint32_t key) {
+    if (window->mode != BK_VIM_INSERT || window->vim->keys_window != 0) return false;
+    const bool deletes = key == (uint32_t)BK_VIM_KEY_BACKSPACE;
+    if (!deletes && !bk_vim_key_is_letter(key)) return false;
+    uint8_t bytes[4];
+    const uint64_t size = deletes ? 0 : bk_utf8_write(key, bytes);
+    BK_ASSERT(size <= sizeof(bytes));
+    BK_ASSERT(window->editor != NULL);
+    const blk_piece text = {.text = bytes, .text_bytes = size};
+    return blk_editor_typing_start(window->editor, text) == BLK_OK;
+}
+
 blk_result blk_vim_key(
     blk_vim *vim, uint32_t window_number, uint32_t key, uint64_t time_ms, uint32_t *is_unused) {
     bk_vim_window *window = bk_vim_call_window(vim, window_number);
     if (is_unused != NULL) *is_unused = 0;
     if (window == NULL || key > ((uint32_t)BK_VIM_MODIFIERS | (uint32_t)BK_VIM_KEY_F12))
         return BLK_INVALID;
+    const uint32_t letter = key & ~(uint32_t)BK_VIM_MODIFIERS;
+    if (letter >= 0xD800U && letter <= 0xDFFFU) return BLK_INVALID; // Half of a pair of UTF-16.
     const uint32_t own = bk_vim_key_normal(key);
-    const blk_result started = calls_start(window, time_ms);
-    if (started != BLK_OK) return started;
-    vim->keys_window = window->id;
-    window->is_unhandled = false;
-    if (!bk_vim_type_last(vim, &own, 1, (bk_vim_typed){.can_map = true, .is_typed = true})) {
-        return BLK_LIMIT_REACHED;
-    }
-    bk_vim_run(vim, false);
+    const bool is_typing = calls_typing_start(window, own);
+    const blk_result done = calls_key(window, own, time_ms);
     if (is_unused != NULL) *is_unused = window->is_unhandled ? 1U : 0U;
     window->is_unhandled = false;
-    BK_ASSERT(vim->blocked.number != 0 || vim->waits_mapping || vim->typeahead.count == 0);
-    return bk_vim_run_end(window);
+    if (is_typing) blk_editor_typing_end(window->editor);
+    BK_ASSERT(done != BLK_OK || window->buffer != NULL);
+    return done;
 }
 
 blk_result blk_vim_text(blk_vim *vim, uint32_t window_number, blk_piece text, uint64_t time_ms) {

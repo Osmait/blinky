@@ -531,6 +531,8 @@ static void a_paste_waits_open(void) {
     blk_editor_answer answer = {.size = sizeof(answer)};
     TEST_CHECK(blk_editor_do(self.world.editor, &quote, &answer) == BLK_BUSY);
     TEST_CHECK(answer.is_open == 1);
+    const blk_piece letter = {.text = (const uint8_t *)"b", .text_bytes = 1};
+    TEST_CHECK(blk_editor_typing_start(self.world.editor, letter) == BLK_BUSY);
     blk_answer document_answer = {.size = sizeof(document_answer)};
     TEST_CHECK(blk_document_undo(self.world.document, &document_answer) == BLK_BUSY);
     TEST_CHECK(blk_document_colours_run(self.colours, 1000) == 1);

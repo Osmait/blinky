@@ -140,6 +140,7 @@ typedef struct api_editor {
     uint32_t page_seen;
     event_told event; // Of the sequence that is open.
     bool is_event_kept;
+    bool is_typing; // Between `blk_editor_typing_start` and its end.
 } api_editor;
 
 static api_editor *api_of(blk_editor *editor) {
@@ -397,6 +398,7 @@ static api_editor *api_layout(
     self->grow_options = (bk_grow_options){.has_lines = false};
     self->event = (event_told){.event = BK_COMPLETION_EVENT_OTHER};
     self->is_event_kept = false;
+    self->is_typing = false;
     self->page_seen = 0;
     return self;
 }
@@ -782,16 +784,23 @@ static bool command_is_of_mouse(uint32_t kind) {
     }
 }
 
+// The last letter of a text, or zero.
+static uint32_t text_last(const uint8_t *text, uint64_t size) {
+    BK_ASSERT(text != NULL || size == 0);
+    BK_ASSERT(size <= UINT32_MAX);
+    if (size == 0) return 0;
+    uint64_t start = size - 1U;
+    while (start > 0 && bk_utf8_is_tail(text[start])) start -= 1;
+    return bk_utf8_point(&text[start]);
+}
+
 static event_told event_of(const blk_editor_command *command) {
     BK_ASSERT(command != NULL);
     BK_ASSERT(command->text_bytes <= UINT32_MAX);
     event_told told = {
         .event = completion_event(command), .is_mouse = command_is_of_mouse(command->kind)};
     const bool is_typed = command->kind == BLK_DO_TYPE && flag(command->flags, BLK_HOW_KEYBOARD);
-    if (!is_typed || command->text_bytes == 0) return told;
-    uint64_t start = command->text_bytes - 1U;
-    while (start > 0 && bk_utf8_is_tail(command->text[start])) start -= 1;
-    told.typed_last = bk_utf8_point(&command->text[start]);
+    if (is_typed) told.typed_last = text_last(command->text, command->text_bytes);
     return told;
 }
 
@@ -803,7 +812,7 @@ static void editor_tell(api_editor *self, event_told told, const bk_done *done) 
     const bool is_heard = self->completion != NULL || self->signatures != NULL ||
                           self->formatting != NULL;
     if (!is_heard) return;
-    if (self->editor.is_in_sequence) {
+    if (self->editor.is_in_sequence || self->is_typing) {
         if (!self->is_event_kept) self->event = told;
         self->is_event_kept = true;
         return;
@@ -1026,6 +1035,35 @@ blk_result blk_editor_do(
     BK_ASSERT(self->editor.cursors.count <= self->cursors_max);
     editor_tell(self, told, &done);
     return editor_answer_give(&done, answer);
+}
+
+blk_result blk_editor_typing_start(blk_editor *editor, blk_piece text) {
+    api_editor *self = api_of(editor);
+    if (!bk_api_piece_is_good(&text)) return BLK_INVALID;
+    if (self->is_typing || self->editor.is_in_sequence) return BLK_BUSY;
+    const bool is_text = text.text_bytes > 0;
+    if (is_text && self->completion != NULL) {
+        const bk_name name = {.text = text.text, .size = (uint32_t)text.text_bytes};
+        bk_api_completion_type(self->completion, name);
+    }
+    self->event = (event_told){
+        .event = is_text ? BK_COMPLETION_EVENT_TYPED : BK_COMPLETION_EVENT_DELETED_LEFT,
+        .typed_last = text_last(text.text, text.text_bytes)};
+    self->is_event_kept = true;
+    self->is_typing = true;
+    BK_ASSERT(!self->editor.is_in_sequence);
+    return BLK_OK;
+}
+
+void blk_editor_typing_end(blk_editor *editor) {
+    api_editor *self = api_of(editor);
+    BK_ASSERT(self->is_typing);
+    self->is_typing = false;
+    const event_told told = self->event;
+    self->is_event_kept = false;
+    BK_ASSERT(told.event != BK_COMPLETION_EVENT_OTHER);
+    const bk_done done = {.result = BK_OK};
+    editor_tell(self, told, &done);
 }
 
 void bk_api_editor_did(blk_editor *editor, const bk_done *done, bool is_of_completion) {

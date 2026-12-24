@@ -100,6 +100,54 @@ static void text_is(const proposals_world *self, const char *expected) {
     TEST_CHECK(memcmp(buffer, expected, (size_t)size) == 0);
 }
 
+// What `type` does, or the key that deletes to the left if the text is empty, by an app that writes
+// by itself.
+static void type_outside(proposals_world *self, const char *text) {
+    blk_selection now;
+    TEST_CHECK(blk_editor_selections(self->world.editor, &now, 1) == 1);
+    TEST_CHECK(blk_editor_typing_start(self->world.editor, piece(text)) == BLK_OK);
+    TEST_CHECK(blk_editor_typing_start(self->world.editor, piece(text)) == BLK_BUSY);
+    const uint64_t size = strlen(text);
+    const uint64_t start = size == 0 ? now.cursor - 1U : now.cursor;
+    const blk_edit edit = {
+        .start = start, .end = now.cursor, .text = (const uint8_t *)text, .text_bytes = size};
+    const blk_command command = {.size = sizeof(command), .edits = &edit, .count = 1};
+    TEST_CHECK(blk_document_edit(self->world.document, &command, NULL) == BLK_OK);
+    const blk_selection after = {.anchor = start + size, .cursor = start + size};
+    TEST_CHECK(blk_editor_select(self->world.editor, &after, 1, NULL) == BLK_OK);
+    blk_editor_typing_end(self->world.editor);
+}
+
+// The same as `what_an_app_does` when it is the app who writes.
+static void what_the_app_types(void) {
+    static proposals_world self;
+    proposals_open(&self, "a");
+    type_outside(&self, ".");
+    blk_completion_state state = state_of(&self);
+    TEST_CHECK(state.request > 0 && state.cause == BLK_COMPLETION_LETTER && state.letter == '.');
+    const blk_proposal words[] = {word("push", 7), word("pop", 8), word("shift", 9)};
+    TEST_CHECK(answer(&self, words, 3) == BLK_OK);
+    type_outside(&self, "p");
+    type_outside(&self, "u");
+    TEST_CHECK(state_of(&self).count == 1 && id_at(&self, 0) == 7);
+    type_outside(&self, "");
+    state = state_of(&self);
+    TEST_CHECK(state.seen == BLK_COMPLETION_OPEN && state.count == 2 && id_at(&self, 0) == 8);
+    // Without saying it, it is somebody else who writes.
+    const blk_selection away = {.anchor = 0, .cursor = 0};
+    TEST_CHECK(blk_editor_select(self.world.editor, &away, 1, NULL) == BLK_OK);
+    TEST_CHECK(state_of(&self).seen == BLK_COMPLETION_HIDDEN);
+    // A word waits a moment, as with the keyboard.
+    view_world_cursor(&self.world, 3);
+    TEST_CHECK(state_of(&self).is_quick == 0);
+    type_outside(&self, " ");
+    type_outside(&self, "w");
+    TEST_CHECK(state_of(&self).is_quick == 1);
+    text_is(&self, "a.p w");
+    TEST_CHECK(blk_editor_typing_start(self.world.editor, piece("\xC3")) == BLK_INVALID);
+    proposals_close(&self);
+}
+
 // A letter opens them, the next ones filter, and Enter accepts.
 static void what_an_app_does(void) {
     static proposals_world self;
@@ -771,6 +819,7 @@ static void what_a_find_does_is_told(void) {
 int main(void) {
     static const test_case cases[] = {
         TEST_CASE(what_an_app_does),
+        TEST_CASE(what_the_app_types),
         TEST_CASE(what_the_editor_does_closes_them),
         TEST_CASE(on_their_own),
         TEST_CASE(the_best_and_the_others),

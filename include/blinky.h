@@ -976,6 +976,15 @@ typedef struct blk_editor_command {
 blk_result blk_editor_do(
     blk_editor *editor, const blk_editor_command *command, blk_editor_answer *answer);
 
+// A text that somebody types with the keyboard and that the app writes by itself, with
+// `blk_document_edit` and `blk_editor_select`, as `blinky_vim` does in Insert mode. What it does
+// between the two calls is for the proposals, the arguments and the format what BLK_DO_TYPE with
+// BLK_HOW_KEYBOARD is, and with an empty text what BLK_DO_DELETE_LEFT is. As there, a proposal that
+// `text` accepts goes in first. Whoever starts it ends it: until then they hear nothing. BLK_BUSY
+// if it had started, or while a sequence is open.
+blk_result blk_editor_typing_start(blk_editor *editor, blk_piece text);
+void blk_editor_typing_end(blk_editor *editor);
+
 // How a snippet goes in.
 #define BLK_SNIPPET_KEEPING_BLANKS 1U  // Not `adjustWhitespace`: its lines are not indented.
 #define BLK_SNIPPET_JOINED_TO_LAST 2U  // Not `undoStopBefore`.
