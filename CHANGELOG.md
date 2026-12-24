@@ -18,6 +18,8 @@ Versions 0.x may break the API. Each one says how to move to it.
 - `blinky.h` says what it did not: a struct inside of another one has its `size` too, `picks` of the proposals may not be
   NULL, an editor has one set of proposals, when `blk_completion_tick` asks nothing, and what the commands of a composition
   need.
+- `blk_pattern` runs a regular expression of JavaScript over a text for the app itself, with its groups, and
+  `blk_letter_columns` says how many columns a letter takes. Both are under `BLK_UNSTABLE`.
 - The lines of `blk_diff_lines` are a `blk_line_range`, so they cannot go where a `blk_range` of bytes does. All the lines
   of the part under `BLK_UNSTABLE` have 32 bits: also the lines and the units of `blk_reference`, and the line of
   `blk_scan_open`. To move, build again: what keeps one in 64 bits goes on, and one that is given may need a cast (#149).

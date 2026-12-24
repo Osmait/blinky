@@ -1596,6 +1596,11 @@ static const layout_constant layout_constants[] = {
     CONSTANT(BLK_GROW_LINES),
     CONSTANT(BLK_GROW_SUBWORDS),
     CONSTANT(BLK_STICKY_MAX),
+    CONSTANT(BLK_PATTERN_IGNORES_CASE),
+    CONSTANT(BLK_PATTERN_UNICODE),
+    CONSTANT(BLK_PATTERN_LINES),
+    CONSTANT(BLK_PATTERN_DOT_ALL),
+    CONSTANT(BLK_PATTERN_GROUPS_MAX),
 };
 
 // Writing ----------------------------------------------------------------------------------------

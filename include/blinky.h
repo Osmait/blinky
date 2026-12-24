@@ -3592,6 +3592,37 @@ void blk_sticky_destroy(blk_sticky *sticky);
 // view needs another frame.
 blk_result blk_sticky_frame(blk_sticky *sticky, blk_frame *frame, uint32_t *end_lines);
 
+// Patterns ----------------------------------------------------------------------------------------
+
+// A regular expression of JavaScript that an app runs over a text by itself, for what is not find:
+// a search of its own, or what a line has. It is of one thread at a time.
+typedef struct blk_pattern blk_pattern;
+
+#define BLK_PATTERN_IGNORES_CASE 1U // `i`
+#define BLK_PATTERN_UNICODE 2U      // `u`
+#define BLK_PATTERN_LINES 4U        // `m`
+#define BLK_PATTERN_DOT_ALL 8U      // `s`
+#define BLK_PATTERN_GROUPS_MAX 24U  // With the whole match, which is the first one.
+
+// **Allocates**, once, some 1.5 MiB. It has no pattern yet.
+blk_result blk_pattern_create(const blk_allocator *allocator, blk_pattern **pattern);
+void blk_pattern_destroy(blk_pattern *pattern);
+
+// Compiles one in the place of the last one. BLK_INVALID if JavaScript would not take it either,
+// BLK_UNSUPPORTED if only this does not, and BLK_LIMIT_REACHED if it is too long.
+blk_result blk_pattern_set(
+    blk_pattern *pattern, const uint8_t *source, uint64_t source_bytes, uint32_t flags);
+
+// The first match that starts at a byte or after it. What is before can be looked at. A group that
+// took no part is from UINT64_MAX. BLK_NOTHING_TO_DO if there is none, and BLK_LIMIT_REACHED if it
+// would take too long to know.
+blk_result blk_pattern_find(blk_pattern *pattern, const blk_text *text, uint64_t from,
+    blk_range groups[BLK_PATTERN_GROUPS_MAX], uint32_t *groups_count);
+
+// How many columns a letter takes where they are counted: 2 for the ones of East Asia and most
+// emoji, as `editor.column` of Monaco does, and 1 for any other.
+uint32_t blk_letter_columns(uint32_t point);
+
 #ifdef __cplusplus
 }
 #endif

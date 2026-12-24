@@ -18,6 +18,7 @@ const sources = [_][]const u8{
     "src/api/next_edit.c",
     "src/api/hinting.c",
     "src/api/outline.c",
+    "src/api/pattern.c",
     "src/api/smaller.c",
     "src/api/suggestions.c",
     "src/api/document.c",
