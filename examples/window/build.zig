@@ -6,15 +6,22 @@ pub fn build(b: *std.Build) void {
     const optimize = b.standardOptimizeOption(.{});
     const gpuzi = b.dependency("gpuzi", .{ .target = target, .optimize = optimize });
     const blinky = b.dependency("blinky", .{ .target = target, .optimize = optimize });
-    // The module `blinky` has what is stable. The editor and the view are not yet.
+    // The module `blinky` has what is stable. The editor and the view are not yet. The process of a
+    // language server is the one of the example of the terminal, and its header has them all.
     const header = b.addTranslateC(.{
-        .root_source_file = blinky.path("include/blinky.h"),
+        .root_source_file = blinky.path("examples/terminal_server.h"),
         .target = target,
         .optimize = optimize,
     });
-    header.defineCMacro("BLK_UNSTABLE", "1");
+    header.addIncludePath(blinky.path("include"));
     const module = header.createModule();
+    module.addIncludePath(blinky.path("include"));
+    module.addCSourceFile(.{
+        .file = blinky.path("examples/terminal_server.c"),
+        .flags = &.{ "-std=c11", "-D_GNU_SOURCE" },
+    });
     module.linkLibrary(blinky.artifact("blinky"));
+    module.linkLibrary(blinky.artifact("blinky_lsp"));
     const root = b.createModule(.{
         .root_source_file = b.path("src/main.zig"),
         .target = target,

@@ -2,16 +2,24 @@
 const std = @import("std");
 const c = @import("blinky");
 const grammars = @import("blinky_grammars");
+const Find = @import("find.zig").Find;
+const Help = @import("help.zig").Help;
 
 /// Units of the view in a pixel.
 pub const units_per_pixel = 1_024;
 pub const row_height = 22;
-const cursors_max = 1_000;
+pub const cursors_max = 1_000;
 const tab_size = 4;
 /// Each one looks at some KiB of the text.
 const steps_in_frame = 32;
 /// What a key waits for, at most, when a command needs colours that are not there yet.
 const colour_lines_waited = 100_000;
+/// What a file may have over its text, and with it what undo keeps, before the first reserve.
+const room_bytes = 1 << 20;
+/// Past so many, the oldest undo is forgotten instead of reserving more.
+const undo_bytes_max = 256 << 20;
+/// Of one command, also in a small file: it may change every line.
+const edits_min = 1 << 14;
 /// The longest text that is copied. The window reserves as much for the clipboard.
 pub const copied_bytes_max = 1 << 20;
 
@@ -25,13 +33,13 @@ fn release(_: ?*anyopaque, memory: ?*anyopaque, size: u64, _: u64) callconv(.c) 
     std.heap.c_allocator.free(bytes[0..size]);
 }
 
-const allocator: c.blk_allocator = .{ .context = null, .allocate = allocate, .release = release };
+pub const allocator: c.blk_allocator = .{ .context = null, .allocate = allocate, .release = release };
 
-fn check(result: c.blk_result) !void {
+pub fn check(result: c.blk_result) !void {
     if (result != c.BLK_OK) return error.Refused;
 }
 
-fn sized(comptime T: type) T {
+pub fn sized(comptime T: type) T {
     var value = std.mem.zeroes(T);
     value.size = @sizeOf(T);
     return value;
@@ -43,7 +51,14 @@ pub const Model = struct {
     languages: ?*c.blk_languages = null,
     colours: ?*c.blk_document_colours = null,
     language: u32 = c.BLK_LANGUAGE_UNKNOWN,
+    /// The next reserve, if undo needs it.
+    room: u64 = room_bytes,
     view: ?*c.blk_view = null,
+    /// How each line starts, for the folds.
+    indents: ?*c.blk_document_indents = null,
+    folds: ?*c.blk_folds = null,
+    find: Find = .{},
+    help: Help = .{},
     settings: c.blk_view_settings = undefined,
     /// How wide a letter of the font is, in pixels. Zero until it is measured.
     letter: f32 = 0,
@@ -64,16 +79,26 @@ pub const Model = struct {
         document.allocator = allocator;
         document.text = text.ptr;
         document.text_bytes = text.len;
-        document.text_bytes_max = text.len + (1 << 20);
+        document.text_bytes_max = text.len + room_bytes;
+        // Later there may be more lines.
+        const lines = std.mem.countScalar(u8, text, '\n') + 1;
+        const edits: u32 = @intCast(@max(lines + lines / 4, edits_min));
+        document.undo_steps_max = 4 * edits;
         document.edits_max = 2 * cursors_max + 64;
         document.anchors_max = 4 * cursors_max + 64;
         try check(c.blk_document_create(&document, &model.document));
         var editor = sized(c.blk_editor_options);
         editor.cursors_max = cursors_max;
+        editor.edits_max = edits;
         editor.allocator = allocator;
         editor.document = model.document;
         editor.settings.size = @sizeOf(c.blk_editor_settings);
-        editor.settings.tab_size = tab_size;
+        var size: u32 = tab_size;
+        var inserts_spaces: u32 = 1;
+        const saved = c.blk_document_text(model.document);
+        c.blk_text_guess_indentation(saved, &size, &inserts_spaces);
+        editor.settings.tab_size = size;
+        if (inserts_spaces == 0) editor.settings.flags = c.BLK_SETTING_TABS;
         try check(c.blk_editor_create(&editor, &model.editor));
         c.blk_editor_focus_set(model.editor, 1);
         try model.open_language(path, text);
@@ -93,6 +118,31 @@ pub const Model = struct {
         view.settings.wrap = c.BLK_WRAP_ON;
         model.settings = view.settings;
         try check(c.blk_view_create(&view, &model.view));
+        try model.open_folds();
+        try model.find.create(model);
+        try model.help.create(model);
+    }
+
+    fn open_folds(model: *Model) !void {
+        var indents = sized(c.blk_document_indents_options);
+        indents.language = model.language;
+        indents.allocator = allocator;
+        indents.document = model.document;
+        indents.languages = model.languages;
+        try check(c.blk_document_indents_create(&indents, &model.indents));
+        try check(c.blk_editor_indents_set(model.editor, model.indents));
+        var folds = sized(c.blk_folds_options);
+        folds.allocator = allocator;
+        folds.editor = model.editor;
+        try check(c.blk_folds_create(&folds, &model.folds));
+    }
+
+    fn close_folds(model: *Model) void {
+        if (model.folds) |folds| c.blk_folds_destroy(folds);
+        if (model.editor) |editor| _ = c.blk_editor_indents_set(editor, null);
+        if (model.indents) |indents| c.blk_document_indents_destroy(indents);
+        model.folds = null;
+        model.indents = null;
     }
 
     fn open_language(model: *Model, path: []const u8, text: []const u8) !void {
@@ -128,9 +178,37 @@ pub const Model = struct {
         try check(c.blk_editor_colours_set(model.editor, model.colours));
     }
 
-    /// After `blk_document_reserve`: the colours have room for the lines of the document as it was,
-    /// so they are made again. Without memory for them, the text goes on without colours.
+    /// Room for more text and more undo. False if there is no memory.
+    pub fn reserve(model: *Model, bytes: u64) bool {
+        if (c.blk_document_reserve(model.document, bytes) != c.BLK_OK) return false;
+        model.document_grown();
+        return true;
+    }
+
+    /// After `blk_document_reserve`: the colours and the folds have room for the lines of the
+    /// document as it was, so they are made again. Without memory for them, the text goes on
+    /// without colours or without folds.
     fn document_grown(model: *Model) void {
+        model.grow_colours();
+        model.grow_folds();
+    }
+
+    /// What was folded stays so.
+    fn grow_folds(model: *Model) void {
+        const folds = model.folds orelse return;
+        var info = sized(c.blk_folds_info);
+        _ = c.blk_folds_info_get(folds, &info);
+        const gpa = std.heap.c_allocator;
+        const saved = gpa.alloc(c.blk_fold_saved, c.blk_folds_save(folds, null, 0)) catch return;
+        defer gpa.free(saved);
+        const count: u32 = @intCast(saved.len);
+        _ = c.blk_folds_save(folds, saved.ptr, count);
+        model.close_folds();
+        model.open_folds() catch return model.close_folds();
+        _ = c.blk_folds_restore(model.folds, saved.ptr, count, info.has_folded_imports);
+    }
+
+    fn grow_colours(model: *Model) void {
         const colours = model.colours orelse return;
         _ = c.blk_editor_colours_set(model.editor, null);
         c.blk_document_colours_destroy(colours);
@@ -139,6 +217,10 @@ pub const Model = struct {
     }
 
     pub fn close(model: *Model) void {
+        if (model.view) |view| c.blk_view_finding_set(view, null);
+        model.find.destroy();
+        if (model.help.marks != null) model.help.destroy(model);
+        model.close_folds();
         if (model.view) |view| c.blk_view_destroy(view);
         if (model.editor) |editor| c.blk_editor_destroy(editor);
         if (model.colours) |colours| c.blk_document_colours_destroy(colours);
@@ -206,8 +288,33 @@ pub const Model = struct {
                 if (c.blk_document_reserve(model.document, more) != c.BLK_OK) return false;
                 has_grown = true;
                 has_new_room = true;
-            } else return result == c.BLK_OK;
+            } else {
+                // Before a key has to forget the oldest undo.
+                if (answer.is_almost_full == 1 and model.room < undo_bytes_max) {
+                    if (c.blk_document_reserve(model.document, model.room) == c.BLK_OK) {
+                        model.room *= 2;
+                        has_new_room = true;
+                    }
+                }
+                return result == c.BLK_OK;
+            }
         }
+    }
+
+    pub fn document_info(model: *const Model) c.blk_document_info {
+        var found = sized(c.blk_document_info);
+        std.debug.assert(c.blk_document_info_get(model.document, &found) == c.BLK_OK);
+        return found;
+    }
+
+    /// Of the main cursor, as a person counts them but from zero.
+    pub fn cursor_position(model: *Model) c.blk_position {
+        var found: c.blk_position = undefined;
+        const text = c.blk_document_text(model.document);
+        const place = model.selected()[0].cursor;
+        const result = c.blk_text_position_of(text, place, c.BLK_ENCODING_UTF16, &found);
+        std.debug.assert(result == c.BLK_OK);
+        return found;
     }
 
     pub fn selected(model: *Model) []const c.blk_selection {
@@ -265,6 +372,39 @@ pub const Model = struct {
             if (model.pieces_count > 1) how.texts = model.pieces[0..model.pieces_count];
         }
         return model.run(c.BLK_DO_PASTE, how);
+    }
+
+    // Folds ---------------------------------------------------------------------------------------
+
+    /// The part of a frame of the work after an edit. True if there is more to do.
+    pub fn step_folds(model: *Model) bool {
+        var state: u32 = c.BLK_FOLDS_DONE;
+        const result = c.blk_folds_step(model.folds orelse return false, &state);
+        return result == c.BLK_OK and state == c.BLK_FOLDS_MORE;
+    }
+
+    pub fn fold(model: *Model, kind: u32) bool {
+        while (model.step_folds()) {}
+        var command = sized(c.blk_folds_command);
+        command.kind = kind;
+        return c.blk_folds_do(model.folds orelse return false, &command) == c.BLK_OK;
+    }
+
+    /// A click on the arrow of a line.
+    pub fn press_fold(model: *Model, line: u32) bool {
+        while (model.step_folds()) {}
+        var press = sized(c.blk_folds_press);
+        press.line = line;
+        press.where = c.BLK_FOLDS_PRESS_ICON;
+        return c.blk_folds_press_do(model.folds orelse return false, &press) == c.BLK_OK;
+    }
+
+    /// The fold that starts in a line, if there is one.
+    pub fn fold_at(model: *const Model, line: u32) ?c.blk_fold {
+        const folds = model.folds orelse return null;
+        var found: c.blk_fold = undefined;
+        if (c.blk_folds_get(folds, c.blk_folds_from(folds, line), &found) != c.BLK_OK) return null;
+        return if (found.start_line == line) found else null;
     }
 
     // The view ------------------------------------------------------------------------------------
@@ -335,12 +475,16 @@ pub const Model = struct {
 
     /// The row where the main cursor is.
     pub fn cursor_row(model: *Model) u32 {
-        const main = model.selected()[0];
+        return model.box_of(model.selected()[0].cursor).row;
+    }
+
+    /// Where a place is, from the start of the whole text.
+    pub fn box_of(model: *Model, place: u64) c.blk_view_box {
         var box = sized(c.blk_view_box);
-        while (c.blk_view_box_get(model.view, main.cursor, 0, &box) == c.BLK_NEEDS_WIDTHS) {
+        while (c.blk_view_box_get(model.view, place, 0, &box) == c.BLK_NEEDS_WIDTHS) {
             model.give_widths();
         }
-        return box.row;
+        return box;
     }
 
     /// The place under a pixel, counted from the start of the whole text.

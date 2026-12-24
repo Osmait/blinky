@@ -3,6 +3,9 @@ const std = @import("std");
 const gpuzi = @import("gpuzi");
 const c = @import("blinky");
 const main = @import("main.zig");
+const code_zig = @import("code.zig");
+const look = @import("look.zig");
+const page_zig = @import("page.zig");
 const model_zig = @import("model.zig");
 const Model = model_zig.Model;
 
@@ -34,6 +37,7 @@ fn expect_text(model: *const Model, expected: []const u8) !void {
 const Stage = struct {
     model: Model,
     ui: gpuzi.Ui,
+    page: gpuzi.Entity(page_zig.Page),
     app: gpuzi.testing.HeadlessApp,
     time_ns: u64,
 
@@ -43,9 +47,7 @@ const Stage = struct {
         stage.time_ns = 1;
         try stage.model.open(path, text);
         stage.ui = try .init(gpa, main.ui_options);
-        const code = try stage.ui.create(main.Code, .{ .data = .{ .model = &stage.model } });
-        stage.ui.show(code);
-        stage.ui.ask_focus(code, main.Code.list_key);
+        stage.page = try page_zig.show(gpa, &stage.ui, std.testing.io, path, &stage.model);
         stage.app = try .init(gpa, .{});
         try stage.run(&.{});
     }
@@ -75,8 +77,13 @@ const Stage = struct {
 
     fn count(stage: *const Stage, kind: gpuzi.testing.PrimitiveKind) u32 {
         var found: u32 = 0;
-        for (stage.app.shown()) |shape| found += @intFromBool(shape.kind == kind);
+        for (stage.app.shown()) |shape| found += @intFromBool(shape.kind == kind and stage.is_of_text(shape));
         return found;
+    }
+
+    /// Below the rows of the text is the line that says how things are.
+    fn is_of_text(stage: *const Stage, shape: anytype) bool {
+        return shape.bounds[1] < @as(f32, @floatFromInt(stage.model.settings.height));
     }
 
     fn press(stage: *Stage, comptime name: []const u8) !void {
@@ -104,7 +111,7 @@ const Stage = struct {
     /// From the start of the text.
     fn caret_x(stage: *const Stage) ?f32 {
         for (stage.app.shown()) |shape| {
-            if (std.meta.eql(shape.color, main.caret_color)) return shape.bounds[0] - main.gutter;
+            if (std.meta.eql(shape.color, look.caret_color)) return shape.bounds[0] - code_zig.gutter;
         }
         return null;
     }
@@ -114,7 +121,7 @@ const Stage = struct {
         var seen: [32]gpuzi.Color = undefined;
         var found: u32 = 0;
         for (stage.app.shown()) |shape| {
-            if (shape.kind != .letter) continue;
+            if (shape.kind != .letter or !stage.is_of_text(shape)) continue;
             for (seen[0..found]) |one| {
                 if (std.meta.eql(one, shape.color)) break;
             } else {
@@ -128,7 +135,7 @@ const Stage = struct {
     fn letter_x(stage: *const Stage, index: u32) f32 {
         var found: u32 = 0;
         for (stage.app.shown()) |shape| {
-            if (shape.kind != .letter) continue;
+            if (shape.kind != .letter or !stage.is_of_text(shape)) continue;
             if (found == index) return shape.bounds[0];
             found += 1;
         }
@@ -140,8 +147,8 @@ test "a file in colours" {
     var stage: Stage = undefined;
     try stage.open("a.c", "int main(void) {\n\treturn 42; // 中文\n}\n");
     defer stage.close();
-    // Four numbers of lines, and the letters without the blanks.
-    try std.testing.expectEqual(4 + 13 + 13 + 1, stage.count(.letter));
+    // Four numbers of lines, the arrow of the fold, and the letters without the blanks.
+    try std.testing.expectEqual(4 + 1 + 13 + 13 + 1, stage.count(.letter));
     try std.testing.expect(stage.colors() >= 5);
 }
 
@@ -197,7 +204,7 @@ test "what is not one letter for each code point is where the view says" {
         const place = stage.model.selected()[0].cursor;
         try std.testing.expectEqual(sample[0].len, place);
         try stage.press("home");
-        const at: gpuzi.testing.Point = .{ .x = main.gutter + wanted + 0.1 * letter, .y = 11 };
+        const at: gpuzi.testing.Point = .{ .x = code_zig.gutter + wanted + 0.1 * letter, .y = 11 };
         try stage.run(&.{ .{ .pointer_entered = at }, .{ .button_pressed = .left }, .{ .button_released = .left } });
         try std.testing.expectEqual(place, stage.model.selected()[0].cursor);
     }
@@ -229,6 +236,32 @@ test "letters that come together go in once" {
     // Without a frame between them, the last line has no colours yet and the bracket waits.
     try std.testing.expect(model.run(c.BLK_DO_BOTTOM, .{}));
     try std.testing.expect(model.run(c.BLK_DO_TYPE, .{ .flags = c.BLK_HOW_KEYBOARD, .text = "hello(" }));
+    try expect_text(&model, lines);
+}
+
+test "undo comes back from more text than the first reserve" {
+    const page = try repeated("some text of a page\n", 5_000, "");
+    defer std.testing.allocator.free(page);
+    var model: Model = .{};
+    defer model.close();
+    try model.open("a.txt", "start\n");
+    for (0..60) |_| {
+        try std.testing.expect(model.run(c.BLK_DO_SELECT_ALL, .{}));
+        try std.testing.expect(model.run(c.BLK_DO_PASTE, .{ .text = page }));
+    }
+    while (model.document_info().can_undo == 1) try std.testing.expect(model.run(c.BLK_DO_UNDO, .{}));
+    try expect_text(&model, "start\n");
+}
+
+test "a command changes every line of a big file" {
+    const lines = try repeated("\tone\n", 40_000, "");
+    defer std.testing.allocator.free(lines);
+    var model: Model = .{};
+    defer model.close();
+    try model.open("a.txt", lines);
+    try std.testing.expect(model.run(c.BLK_DO_SELECT_ALL, .{}));
+    try std.testing.expect(model.run(c.BLK_DO_TAB, .{}));
+    try std.testing.expect(model.run(c.BLK_DO_OUTDENT, .{}));
     try expect_text(&model, lines);
 }
 
@@ -300,7 +333,7 @@ test "a click puts the cursor, and shift selects" {
     try stage.open("a.txt", "one\ntwo\nthree\n");
     defer stage.close();
     const letter = stage.model.letter;
-    const at: gpuzi.testing.Point = .{ .x = main.gutter + 2.1 * letter, .y = 22 + 11 };
+    const at: gpuzi.testing.Point = .{ .x = code_zig.gutter + 2.1 * letter, .y = 22 + 11 };
     try stage.run(&.{ .{ .pointer_entered = at }, .{ .button_pressed = .left }, .{ .button_released = .left } });
     try std.testing.expectEqual(6, stage.model.selected()[0].cursor);
     try stage.press("shift+left");
@@ -322,4 +355,81 @@ test "a long file is only drawn where it is seen" {
     try stage.press("ctrl+end");
     try std.testing.expectEqual(10_000, stage.model.cursor_row());
     try std.testing.expect(stage.has_caret());
+}
+
+test "a file is saved whole, with its permissions, also through a link" {
+    const io = std.testing.io;
+    var folder = std.testing.tmpDir(.{});
+    defer folder.cleanup();
+    try folder.dir.writeFile(io, .{ .sub_path = "real.txt", .data = "one\r\ntwo\r\n" });
+    try folder.dir.setFilePermissions(io, "real.txt", .fromMode(0o640), .{});
+    try folder.dir.symLink(io, "real.txt", "link.txt", .{});
+    var room: [std.Io.Dir.max_path_bytes]u8 = undefined;
+    const at = room[0..try folder.dir.realPath(io, &room)];
+    var path_room: [std.Io.Dir.max_path_bytes]u8 = undefined;
+    const path = try std.fmt.bufPrint(&path_room, "{s}/link.txt", .{at});
+    var stage: Stage = undefined;
+    try stage.open(path, "one\r\ntwo\r\n");
+    defer stage.close();
+    try stage.write("x");
+    try stage.press("ctrl+s");
+    const saved = try folder.dir.readFileAlloc(io, "real.txt", std.testing.allocator, .unlimited);
+    defer std.testing.allocator.free(saved);
+    try std.testing.expectEqualStrings("xone\r\ntwo\r\n", saved);
+    const real = try folder.dir.statFile(io, "real.txt", .{ .follow_symlinks = false });
+    try std.testing.expectEqual(0o640, real.permissions.toMode() & 0o777);
+    const link = try folder.dir.statFile(io, "link.txt", .{ .follow_symlinks = false });
+    try std.testing.expectEqual(.sym_link, link.kind);
+}
+
+test "find goes from one match to the next, and replaces them all" {
+    var stage: Stage = undefined;
+    try stage.open("a.txt", "one two\none two\none\n");
+    defer stage.close();
+    try stage.press("ctrl+f");
+    try stage.press("ctrl+a");
+    try stage.write("two");
+    try std.testing.expectEqual(2, stage.model.find.state().count);
+    try std.testing.expectEqual(4, stage.model.selected()[0].anchor);
+    try stage.press("enter");
+    try std.testing.expectEqual(12, stage.model.selected()[0].anchor);
+    try stage.press("ctrl+h");
+    try stage.write("2");
+    try stage.press("ctrl+alt+enter");
+    try expect_text(&stage.model, "one 2\none 2\none\n");
+    // The keys are for the text again.
+    try stage.press("escape");
+    try std.testing.expect(!stage.model.find.is_open);
+    try stage.press("ctrl+z");
+    try expect_text(&stage.model, "one two\none two\none\n");
+}
+
+test "a fold hides its lines, and opens again" {
+    var stage: Stage = undefined;
+    try stage.open("a.c", "void f(void) {\n    a();\n    b();\n}\n");
+    defer stage.close();
+    const rows = stage.model.rows_count();
+    try stage.press("ctrl+shift+[");
+    try std.testing.expectEqual(rows - 2, stage.model.rows_count());
+    // Its arrow, beside the number of the line.
+    const at: gpuzi.testing.Point = .{ .x = code_zig.gutter - 10, .y = 11 };
+    try stage.run(&.{ .{ .pointer_entered = at }, .{ .button_pressed = .left }, .{ .button_released = .left } });
+    try std.testing.expectEqual(rows, stage.model.rows_count());
+}
+
+test "two clicks select a word, and three a line" {
+    var stage: Stage = undefined;
+    try stage.open("a.txt", "one two\nthree\n");
+    defer stage.close();
+    const at: gpuzi.testing.Point = .{ .x = code_zig.gutter + 5.2 * stage.model.letter, .y = 11 };
+    const click = [_]gpuzi.testing.Input{ .{ .pointer_entered = at }, .{ .button_pressed = .left }, .{ .button_released = .left } };
+    try stage.run(&click);
+    try stage.run(&click);
+    var selected = stage.model.selected()[0];
+    try std.testing.expectEqual(4, selected.anchor);
+    try std.testing.expectEqual(7, selected.cursor);
+    try stage.run(&click);
+    selected = stage.model.selected()[0];
+    try std.testing.expectEqual(0, selected.anchor);
+    try std.testing.expectEqual(8, selected.cursor);
 }
