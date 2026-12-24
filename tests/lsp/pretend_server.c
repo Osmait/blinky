@@ -1,7 +1,7 @@
 // A language server that knows one language with few words, for the example of the terminal: `bad`
 // is an error, and everything is defined in its first line. It says the same always. With `changes`
 // it wants only what changes in the text, and then the client keeps a snapshot. With `long` it has
-// a lot to say of each name.
+// a lot to say of each name, and its proposals bring many other edits.
 #include <stdbool.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -10,8 +10,10 @@
 
 #define BODY_MAX 4194304U
 #define TEXT_MAX 4096U
-#define SAID_MAX 32768U
+#define SAID_MAX 1048576U
 #define LONG_BYTES 20480
+#define OTHERS 250U // Proposals, of so many edits each.
+#define OTHER_EDITS 17U
 
 static char body[BODY_MAX]; // The last message of the client.
 static char id[32];         // Its number, and the address that it is about.
@@ -197,6 +199,38 @@ static void hover_say(bool is_long) {
     answer(words);
 }
 
+// `last` has as many edits as the ones before it, and two of the ones of `wrong` are over the same
+// letter.
+static void many_proposals_say(void) {
+    static char list[SAID_MAX - 64U];
+    static const char edit[] = "{'newText':'use %u;\\n','range':{'start':{'line':0,'character':0},"
+                               "'end':{'line':0,'character':0}}}";
+    static const char over[] = "{'newText':'','range':{'start':{'line':0,'character':0},"
+                               "'end':{'line':0,'character':1}}}";
+    size_t at = (size_t)snprintf(
+        list, sizeof(list), "[{'label':'wrong','additionalTextEdits':[%s,%s]}", over, over);
+    for (uint32_t index = 0; index <= OTHERS; index += 1) {
+        at += (size_t)snprintf(&list[at], sizeof(list) - at,
+            ",{'label':'%s%u','additionalTextEdits':[", index == OTHERS ? "last" : "other", index);
+        for (uint32_t one = 0; one < OTHER_EDITS; one += 1) {
+            if (one > 0) list[at++] = ',';
+            at += (size_t)snprintf(&list[at], sizeof(list) - at, edit, one);
+        }
+        at += (size_t)snprintf(&list[at], sizeof(list) - at, "]}");
+        if (at >= sizeof(list) - TEXT_MAX) exit(6);
+    }
+    (void)snprintf(&list[at], sizeof(list) - at, "]");
+    answer(list);
+}
+
+static void proposals_say(void) {
+    answer("[{'label':'apple','kind':3},"
+           "{'label':'apricot','kind':14,'additionalTextEdits':[{'newText':'use apricot;\\n',"
+           "'range':{'start':{'line':0,'character':0},'end':{'line':0,'character':0}}}]},"
+           "{'label':'around','kind':15,'insertTextFormat':2,"
+           "'insertText':'around(${1:a}, ${2:b})$0'}]");
+}
+
 static void offers_say(bool wants_changes) {
     char offers[TEXT_MAX / 2U];
     (void)snprintf(offers, sizeof(offers),
@@ -221,12 +255,8 @@ int main(int argc, char **argv) {
         } else if (is_method("textDocument/didOpen") || is_method("textDocument/didChange")) {
             problems_say();
         } else if (is_method("textDocument/completion")) {
-            answer(
-                "[{'label':'apple','kind':3},"
-                "{'label':'apricot','kind':14,'additionalTextEdits':[{'newText':'use apricot;\\n',"
-                "'range':{'start':{'line':0,'character':0},'end':{'line':0,'character':0}}}]},"
-                "{'label':'around','kind':15,'insertTextFormat':2,"
-                "'insertText':'around(${1:a}, ${2:b})$0'}]");
+            if (is_long) many_proposals_say();
+            if (!is_long) proposals_say();
         } else if (is_method("textDocument/definition")) {
             definition_say();
         } else if (is_method("textDocument/hover")) {

@@ -144,7 +144,6 @@ typedef struct find_box {
 
 #define PROBLEMS_MAX 1024U
 #define PROPOSALS_MAX 10000U // The usual limit of the core.
-#define EXTRAS_MAX 4096U
 #define POPUP_LINES 10U
 #define POPUP_CELLS 60U
 #define ANSWER_MS 10000 // That a run without a terminal waits for a server.
@@ -162,6 +161,7 @@ typedef struct extra {
     uint32_t proposal;
     uint32_t text; // In `extras_text`.
     uint32_t text_bytes;
+    bool is_wrong; // The server gave edits that cannot be made, and this is instead of them.
     blk_unit_range range;
 } extra;
 
@@ -182,8 +182,9 @@ typedef struct assist {
     uint32_t asked;         // The request of the core that the server has or had.
     uint32_t request;       // The same, as the client counts it, or zero if nobody waits.
     blk_snapshot *snapshot; // The text of when it was asked.
-    extra extras[EXTRAS_MAX];
+    extra *extras;
     uint32_t extras_count;
+    uint32_t extras_max;
     bytes extras_text;
     uint32_t question; // The definition or the words that somebody waits for, or zero.
     bytes words;       // What Alt+H says, until the next key.
@@ -787,26 +788,55 @@ static bool proposals_tick(app *self) {
     return true;
 }
 
+static void extras_reserve(assist *help, uint32_t count) {
+    if (count <= help->extras_max - help->extras_count) return;
+    help->extras_max = (help->extras_count + count) * 2U;
+    help->extras = grow(help->extras, (uint64_t)help->extras_max * sizeof(*help->extras));
+}
+
 // Keeps the other edits of a proposal, because the answer is gone when it is accepted.
 static void extras_keep(assist *help, const blk_lsp_answer *from, uint32_t proposal) {
-    blk_edit edits[16];
     uint32_t count = 0;
-    if (blk_lsp_edits_get(from, edits, 16, &count) != BLK_OK) return;
-    for (uint32_t index = 0; index < count && help->extras_count < EXTRAS_MAX; index += 1) {
+    // Without room it only says how many there are.
+    (void)blk_lsp_edits_get(from, NULL, 0, &count);
+    if (count == 0) return;
+    blk_edit *edits = grow(NULL, (uint64_t)count * sizeof(*edits));
+    const bool is_wrong = blk_lsp_edits_get(from, edits, count, &count) != BLK_OK;
+    if (is_wrong) count = 1;
+    extras_reserve(help, count);
+    for (uint32_t index = 0; index < count; index += 1) {
+        extra *one = &help->extras[help->extras_count];
+        help->extras_count += 1;
+        *one = (extra){.proposal = proposal, .is_wrong = is_wrong};
+        if (is_wrong) break;
         blk_position start;
         blk_position end;
         (void)blk_text_position_of(from->text, edits[index].start, BLK_ENCODING_UTF16, &start);
         (void)blk_text_position_of(from->text, edits[index].end, BLK_ENCODING_UTF16, &end);
-        help->extras[help->extras_count] = (extra){.proposal = proposal,
-            .text = (uint32_t)help->extras_text.count,
-            .text_bytes = (uint32_t)edits[index].text_bytes,
-            .range = {.line = (uint32_t)start.line,
-                .start = (uint32_t)start.column,
-                .line_end = (uint32_t)end.line,
-                .end = (uint32_t)end.column}};
-        help->extras_count += 1;
+        one->text = (uint32_t)help->extras_text.count;
+        one->text_bytes = (uint32_t)edits[index].text_bytes;
+        one->range = (blk_unit_range){.line = (uint32_t)start.line,
+            .start = (uint32_t)start.column,
+            .line_end = (uint32_t)end.line,
+            .end = (uint32_t)end.column};
         bytes_put(&help->extras_text, edits[index].text, edits[index].text_bytes);
     }
+    free(edits);
+}
+
+// The other edits of a proposal, for the core. False if they cannot be made.
+static bool extras_get(
+    const assist *help, const blk_completion_item *item, blk_unit_edit *edits, uint32_t *count) {
+    *count = 0;
+    for (uint32_t index = 0; index < help->extras_count; index += 1) {
+        const extra *one = &help->extras[index];
+        if (item->source != 0 || one->proposal != item->id) continue;
+        if (one->is_wrong) return false;
+        edits[*count] = (blk_unit_edit){.range = one->range,
+            .text = {.text = &help->extras_text.data[one->text], .text_bytes = one->text_bytes}};
+        *count += 1;
+    }
+    return true;
 }
 
 static void proposals_read(app *self, uint32_t value) {
@@ -836,17 +866,16 @@ static bool proposals_are_open(const app *self, blk_completion_state *state) {
 }
 
 static void proposals_accept(app *self, uint32_t at) {
-    static blk_unit_edit edits[16];
     assist *help = &self->help;
     blk_completion_item item;
     if (blk_completion_get(help->completion, at, &item) != BLK_OK) return;
     uint32_t count = 0;
-    for (uint32_t index = 0; index < help->extras_count && count < 16U; index += 1) {
-        const extra *one = &help->extras[index];
-        if (item.source != 0 || one->proposal != item.id) continue;
-        edits[count] = (blk_unit_edit){.range = one->range,
-            .text = {.text = &help->extras_text.data[one->text], .text_bytes = one->text_bytes}};
-        count += 1;
+    blk_unit_edit *edits = grow(NULL, ((uint64_t)help->extras_count + 1U) * sizeof(*edits));
+    if (!extras_get(help, &item, edits, &count)) {
+        // Without them the text would lack something, as an import.
+        (void)snprintf(self->message, sizeof(self->message), "Its other edits are wrong");
+        free(edits);
+        return;
     }
     blk_snippet values = {.size = sizeof(values)};
     blk_completion_accept accept = {
@@ -861,6 +890,7 @@ static void proposals_accept(app *self, uint32_t at) {
         accept.values = &values;
         result = blk_completion_accept_one(help->completion, &accept, NULL);
     }
+    free(edits);
     if (result != BLK_OK) {
         (void)snprintf(self->message, sizeof(self->message), "Cannot accept it (%d)", result);
     }
@@ -2452,6 +2482,7 @@ static void help_end(app *self) {
     blk_decorations_destroy(help->marks);
     free(help->messages.data);
     free(help->extras_text.data);
+    free(help->extras);
     free(help->words.data);
     free(self->popup.text.data);
 }

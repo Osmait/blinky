@@ -241,6 +241,14 @@ elseif(PART STREQUAL "helping")
   set(server --server "${SERVER} long")
   string(REPEAT "0" 20480 zeros)
   show(help_words_long.txt "abc" "${escape}h" "     1 abc\n  It is long\n  ${zeros}")
+  # Many other edits all go in. The ones that cannot be made leave the proposal out, and that is said.
+  set(uses "")
+  foreach(number RANGE 16)
+    string(APPEND uses "use ${number};\n")
+  endforeach()
+  drive(help_accept_many.txt "x\n" "${escape}[Blas${enter}${save}${quit}" "${uses}x\nlast250")
+  drive(help_accept_wrong.txt "x\n" "${escape}[Bwro${enter}${save}${quit}" "x\nwro")
+  state(help_accept_said.txt "x\n" "${escape}[Bwro${enter}" "${FOLDER}/help_accept_said.txt +  2:4  Its other edits are wrong")
   # A server that gets only the changes: its client keeps a snapshot of the text, which holds what a paste over all of it
   # would use again. The paste goes in, and the next key does not write over what is still selected.
   set(server --server "${SERVER} changes")
