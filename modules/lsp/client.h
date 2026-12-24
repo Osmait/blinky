@@ -20,6 +20,7 @@ typedef enum bk_lsp_life {
     BK_LSP_STARTING, // It was asked to start, and did not answer.
     BK_LSP_READY,
     BK_LSP_STOPPING, // It was asked to stop.
+    BK_LSP_ENDING,   // It answered that it stops, and what waits for it fails.
     BK_LSP_STOPPED,
     BK_LSP_LOST, // It ended, or nobody understands it.
 } bk_lsp_life;

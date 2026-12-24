@@ -211,7 +211,7 @@ bk_result bk_lsp_client_cancel(bk_lsp_client *self, uint32_t number) {
     // Without their answers the life of the server does not go on.
     if (method == BLK_LSP_INITIALIZE || method == BLK_LSP_SHUTDOWN) return BK_INVALID;
     self->requests[at].number = 0;
-    if (self->life == BK_LSP_LOST) return BK_OK;
+    if (self->life > BK_LSP_STOPPING) return BK_OK;
     // If it does not fit the server works for nothing, and its answer is not looked at.
     const bk_result opened = bk_lsp_client_tell(self, BLK_LSP_CANCEL_REQUEST);
     BK_ASSERT(opened == BK_OK);
@@ -314,7 +314,8 @@ bk_result bk_lsp_client_stop(bk_lsp_client *self) {
 void bk_lsp_client_lose(bk_lsp_client *self) {
     BK_ASSERT(!self->write.is_open);
     BK_ASSERT(self->life <= BK_LSP_LOST);
-    self->life = BK_LSP_LOST;
+    // It ends because it was asked to, and the next events say so.
+    if (self->life != BK_LSP_ENDING) self->life = BK_LSP_LOST;
 }
 
 // Reading ----------------------------------------------------------------------------------------
@@ -349,9 +350,10 @@ static void client_event(blk_lsp_event *event, uint32_t kind, const bk_lsp_reque
     event->version = request->version;
 }
 
-// The server is not there: each request that waits has failed, one in each call.
-static void client_lost(bk_lsp_client *self, blk_lsp_event *event) {
-    BK_ASSERT(self->life == BK_LSP_LOST);
+// The server is not there: each request that waits has failed, one in each call. The last event
+// says how it ended.
+static void client_ended(bk_lsp_client *self, blk_lsp_event *event) {
+    BK_ASSERT(self->life == BK_LSP_LOST || self->life == BK_LSP_ENDING);
     for (uint32_t at = 0; at < self->requests_max; at += 1) {
         bk_lsp_request *request = &self->requests[at];
         if (request->number == 0) continue;
@@ -360,8 +362,9 @@ static void client_lost(bk_lsp_client *self, blk_lsp_event *event) {
         request->number = 0;
         return;
     }
-    client_event_clear(event, BLK_LSP_LOST);
-    BK_ASSERT(event->kind == BLK_LSP_LOST);
+    client_event_clear(event, self->life == BK_LSP_LOST ? BLK_LSP_LOST : BLK_LSP_STOPPED);
+    if (self->life == BK_LSP_ENDING) self->life = BK_LSP_STOPPED;
+    BK_ASSERT(event->request == 0);
 }
 
 static blk_piece client_text(const bk_json *json, uint32_t node) {
@@ -420,8 +423,8 @@ static bool client_answered(bk_lsp_client *self, uint32_t id, blk_lsp_event *eve
     if (request.method == BLK_LSP_INITIALIZE) client_started(self, event);
     if (request.method == BLK_LSP_SHUTDOWN) {
         // The server ends even if it says that something went wrong.
-        self->life = client_tell_alone(self, BLK_LSP_EXIT) == BK_OK ? BK_LSP_STOPPED : BK_LSP_LOST;
-        event->kind = BLK_LSP_STOPPED;
+        self->life = client_tell_alone(self, BLK_LSP_EXIT) == BK_OK ? BK_LSP_ENDING : BK_LSP_LOST;
+        client_ended(self, event);
     }
     BK_ASSERT(event->kind != BLK_LSP_MORE);
     return true;
@@ -611,7 +614,7 @@ void bk_lsp_client_read(bk_lsp_client *self, const uint8_t *bytes, uint32_t byte
     *taken = 0;
     self->json.nodes_count = 0;
     // Each turn reads a message, or is the last one.
-    while (self->life != BK_LSP_LOST) {
+    while (self->life != BK_LSP_LOST && self->life != BK_LSP_ENDING) {
         uint32_t part = 0;
         const bk_lsp_framed framed = bk_lsp_frame_read(
             &self->frame, bytes_count == 0 ? NULL : &bytes[*taken], bytes_count - *taken, &part);
@@ -632,5 +635,5 @@ void bk_lsp_client_read(bk_lsp_client *self, const uint8_t *bytes, uint32_t byte
         if (client_whole(self, event)) return;
         self->json.nodes_count = 0;
     }
-    client_lost(self, event);
+    client_ended(self, event);
 }

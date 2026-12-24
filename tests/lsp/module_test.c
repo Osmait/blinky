@@ -376,6 +376,42 @@ static void lost(void) {
     server_close(&world);
 }
 
+// Each request has one event at the end, also when the server is stopped on purpose.
+static void stopped(void) {
+    for (uint32_t kind = 0; kind < 2; kind += 1) {
+        server_open(&world, 0, 0);
+        server_start(&world, "{'hoverProvider':true}");
+        for (uint32_t tag = 1; tag <= 3; tag += 1) (void)ask(BLK_LSP_TEXT_DOCUMENT_HOVER, tag);
+        const uint32_t cancelled = ask(BLK_LSP_TEXT_DOCUMENT_HOVER, 4);
+        TEST_CHECK(blk_lsp_cancel(world.lsp, cancelled) == BLK_OK);
+        TEST_CHECK(blk_lsp_stop_server(world.lsp) == BLK_OK);
+        TEST_CHECK(server_event(&world).kind == BLK_LSP_MORE);
+        // One that has its answer in time.
+        say_answer(3, "'result':null");
+        TEST_CHECK(server_event(&world).kind == BLK_LSP_ANSWERED);
+        say_answer(6, "'result':null");
+        say_answer(2, "'result':null"); // Too late.
+        for (uint32_t tag = 1; tag <= 3; tag += 2) {
+            const blk_lsp_event event = server_event(&world);
+            TEST_CHECK(event.kind == BLK_LSP_FAILED && event.tag == tag);
+            TEST_CHECK(event.code == BLK_LSP_CODE_LOST);
+            uint32_t request = 0;
+            TEST_CHECK(blk_lsp_ask(world.lsp, BLK_LSP_TEXT_DOCUMENT_HOVER, piece("{}"), 0,
+                           &request) == BLK_BUSY);
+            // The process may end before all of them were read.
+            if (kind == 1) blk_lsp_lose(world.lsp);
+        }
+        TEST_CHECK(server_event(&world).kind == BLK_LSP_STOPPED);
+        TEST_CHECK(server_event(&world).kind == BLK_LSP_MORE);
+        bool is_ended = false;
+        while (server_next(&world)) {
+            is_ended = bk_json_is_text(&world.json, server_at(&world, "method"), "exit");
+        }
+        TEST_CHECK(is_ended);
+        server_close(&world);
+    }
+}
+
 static void what_is_wrong(void) {
     app_memory memory = {.allocations = 0};
     blk_lsp *lsp = NULL;
@@ -416,6 +452,7 @@ int main(void) {
         TEST_CASE(too_long),
         TEST_CASE(broken),
         TEST_CASE(lost),
+        TEST_CASE(stopped),
         TEST_CASE(what_is_wrong),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
