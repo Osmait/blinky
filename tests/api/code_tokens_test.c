@@ -480,7 +480,7 @@ static void many_lines_at_once(void) {
     enum { LINES = 3000 };
     static world self;
     static char text[(2U * LINES) + 1U];
-    for (uint32_t line = 0; line < LINES; line += 1) memcpy(&text[(size_t)2U * line], "(\n", 2);
+    for (uint32_t at = 0; at < 2U * LINES; at += 1) text[at] = "(\n"[at % 2U];
     world_open(&self, text, &(world_options){.has_brackets = true, .is_lazy = true});
     TEST_CHECK(blk_document_brackets_run(self.brackets, UINT32_MAX) == 1);
     lexer_app_show_all(&self.app);

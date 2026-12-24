@@ -9,7 +9,6 @@
 #include "base/utf8.h"
 #include "test.h"
 #include "text/anchors.h"
-#include "text/app.h"
 #include "text/blocks.h"
 #include "text/change.h"
 #include "text/document.h"

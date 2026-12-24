@@ -238,7 +238,7 @@ static void lines_that_wait_are_read_once(void) {
     bk_bracket_pairs_reset(&self.pairs, 0, &tokens);
     TEST_CHECK(bracket_world_run(&self));
     static char text[(3U * LINES) + 1U];
-    for (uint32_t line = 0; line < LINES; line += 1) memcpy(&text[(size_t)3U * line], "()\n", 3);
+    for (uint32_t at = 0; at < 3U * LINES; at += 1) text[at] = "()\n"[at % 3U];
     app_edit(self.document, 0, 0, text);
     TEST_CHECK(bracket_world_count(&self) == 2U * (LINES + 1U));
     const uint64_t version = self.pairs.version;
