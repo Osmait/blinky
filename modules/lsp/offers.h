@@ -35,7 +35,9 @@ typedef struct bk_lsp_registration {
     uint32_t choice; // From 1, for the notebooks.
     uint32_t id_bytes;
     uint8_t id[BK_LSP_REGISTRATION_BYTES_MAX];
+    bk_lsp_sync_kind sync;          // Of `didChange`.
     bool has[BK_LSP_METHODS_COUNT]; // Its method, and what its options say that is there too.
+    bool wants_text_saved;          // Of `didSave`.
 } bk_lsp_registration;
 
 typedef struct bk_lsp_offers {
@@ -44,9 +46,9 @@ typedef struct bk_lsp_offers {
     uint32_t registrations_max;
     uint32_t registrations_count;
     uint32_t encoding;              // BLK_ENCODING_...
-    bk_lsp_sync_kind sync;          // How it wants the changes of a document.
-    bool has[BK_LSP_METHODS_COUNT]; // Since it started. The registrations are apart.
-    bool wants_text_saved;          // With `didSave`.
+    bk_lsp_sync_kind sync;          // Since it started, as the next two.
+    bool has[BK_LSP_METHODS_COUNT]; // The registrations are apart.
+    bool wants_text_saved;
 } bk_lsp_offers;
 
 bk_lsp_offers bk_lsp_offers_create(bk_arena *arena, uint32_t registrations_max);
@@ -65,6 +67,13 @@ bool bk_lsp_offers_remove(bk_lsp_offers *self, const bk_json *json, uint32_t par
 /// Whether the server has a method that the client may send. The ones of the protocol itself, as
 /// `shutdown`, are always there.
 bool bk_lsp_offers_has(const bk_lsp_offers *self, uint32_t method);
+
+/// How it wants the changes of a document: as the last registration that is there says, or as when
+/// it started.
+bk_lsp_sync_kind bk_lsp_offers_sync(const bk_lsp_offers *self);
+
+/// The same for the text with `didSave`.
+bool bk_lsp_offers_wants_text_saved(const bk_lsp_offers *self);
 
 /// Whether it wants a cell with a language, or without one the notebook itself.
 bk_lsp_wanted bk_lsp_offers_wants(

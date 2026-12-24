@@ -52,6 +52,8 @@ Versions 0.x may break the API. Each one says how to move to it.
 - Language servers: stopping one ends each request that waits with `BLK_LSP_FAILED`, before `BLK_LSP_STOPPED`.
 - Language servers: one that does not want to be told of the documents can be asked about them. `BLK_LIMIT_REACHED` is only for what
   waits to be sent, and a cell that a server does not want is `BLK_UNSUPPORTED`.
+- Language servers: what a server registers of how it is told of the texts, whole or by changes, and with the text when it is
+  saved, is used while it is there. A list that is refused changes nothing.
 
 ## 0.8: language servers
 

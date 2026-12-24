@@ -375,13 +375,21 @@ static bool sync_pieces_say(const bk_lsp_sync *self, bk_lsp_client *client,
 
 // Keeping it up to date --------------------------------------------------------------------------
 
-// The next command needs the text of now if only its changes go. In a notebook they always do.
+// Whether only the changes go. In a notebook they always do.
+static bool sync_takes_pieces(const bk_lsp_client *client, const bk_lsp_document *one) {
+    BK_ASSERT(one->number > 0);
+    BK_ASSERT(client->life <= BK_LSP_LOST);
+    return sync_is_inside(client, one) ||
+           bk_lsp_offers_sync(&client->offers) == BK_LSP_SYNC_CHANGES;
+}
+
+// The next command needs the text of now if only its changes go.
 void bk_lsp_sync_done(const bk_lsp_client *client, bk_lsp_document *one) {
     BK_ASSERT(one->document != NULL);
     sync_release(one);
     sync_seen(one);
     one->is_late = false;
-    if (!sync_is_inside(client, one) && client->offers.sync != BK_LSP_SYNC_CHANGES) return;
+    if (!sync_takes_pieces(client, one)) return;
     // Without one, all of the text goes the next time.
     if (blk_snapshot_take(one->document, &one->before) != BLK_OK) one->before = NULL;
     BK_ASSERT(!one->is_late);
@@ -557,7 +565,9 @@ bk_result bk_lsp_sync_changed(bk_lsp_sync *self, bk_lsp_client *client, uint32_t
         return bk_lsp_sync_tell(self, client, one) ? BK_OK : BK_LIMIT_REACHED;
     }
     bk_lsp_pieces pieces = {.list = self->pieces, .list_max = BK_LSP_CHANGES_MAX};
-    if (!one->is_late && one->before != NULL && sync_pieces(self, one, &pieces) &&
+    // It may take less than when the snapshot was made: it registers how it is told.
+    const bool takes_pieces = !one->is_late && sync_takes_pieces(client, one);
+    if (takes_pieces && one->before != NULL && sync_pieces(self, one, &pieces) &&
         sync_pieces_say(self, client, one, &pieces)) {
         bk_lsp_sync_done(client, one);
         return BK_OK;
@@ -582,7 +592,7 @@ bk_result bk_lsp_sync_saved(bk_lsp_sync *self, bk_lsp_client *client, uint32_t n
     bk_lsp_write_mark(&client->write, '{');
     bk_lsp_sync_address(&client->write, one, false);
     bk_lsp_write_mark(&client->write, '}');
-    if (client->offers.wants_text_saved) write_whole(&client->write, one->document);
+    if (bk_lsp_offers_wants_text_saved(&client->offers)) write_whole(&client->write, one->document);
     bk_lsp_write_mark(&client->write, '}');
     BK_ASSERT(client->write.is_open);
     return bk_lsp_client_told(client);

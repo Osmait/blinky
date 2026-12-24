@@ -243,10 +243,13 @@ static bool offers_add_one(bk_lsp_offers *self, const bk_json *json, uint32_t no
     if (!is_tokens) one->has[method] = true;
     // The tokens have a name for what each one is, and none of them is there without its option.
     offers_bring(one, is_tokens ? "semanticTokensProvider" : offers_path(method), json, options);
-    self->registrations_count += 1;
     if (method == BLK_LSP_TEXT_DOCUMENT_DID_CHANGE) {
-        self->sync = offers_sync(json, bk_json_member(json, options, "syncKind"));
+        one->sync = offers_sync(json, bk_json_member(json, options, "syncKind"));
+        one->has[method] = one->sync != BK_LSP_SYNC_NONE;
     }
+    const uint32_t includes = bk_json_member(json, options, "includeText");
+    one->wants_text_saved = bk_json_is(json, includes, BK_JSON_TRUE);
+    self->registrations_count += 1;
     return true;
 }
 
@@ -311,6 +314,29 @@ bool bk_lsp_offers_has(const bk_lsp_offers *self, uint32_t method) {
         if (self->registrations[index].has[method]) return true;
     }
     return false;
+}
+
+// The last registration that has a method, or NULL.
+static const bk_lsp_registration *offers_last(const bk_lsp_offers *self, uint32_t method) {
+    BK_ASSERT(method < BK_LSP_METHODS_COUNT);
+    BK_ASSERT(self->registrations_count <= self->registrations_max);
+    for (uint32_t index = self->registrations_count; index > 0; index -= 1) {
+        const bk_lsp_registration *one = &self->registrations[index - 1U];
+        if (one->has[method]) return one;
+    }
+    return NULL;
+}
+
+bk_lsp_sync_kind bk_lsp_offers_sync(const bk_lsp_offers *self) {
+    const bk_lsp_registration *last = offers_last(self, BLK_LSP_TEXT_DOCUMENT_DID_CHANGE);
+    BK_ASSERT(last == NULL || last->sync != BK_LSP_SYNC_NONE);
+    return last == NULL ? self->sync : last->sync;
+}
+
+bool bk_lsp_offers_wants_text_saved(const bk_lsp_offers *self) {
+    const bk_lsp_registration *last = offers_last(self, BLK_LSP_TEXT_DOCUMENT_DID_SAVE);
+    BK_ASSERT(last == NULL || last->id_bytes <= BK_LSP_REGISTRATION_BYTES_MAX);
+    return last == NULL ? self->wants_text_saved : last->wants_text_saved;
 }
 
 bk_lsp_wanted bk_lsp_offers_wants(

@@ -382,6 +382,65 @@ static void nothing_to_tell(void) {
     }
 }
 
+// What a server registers says how it is told, until it takes it out.
+static void registered_how(void) {
+    begin("{'textDocumentSync':{'openClose':true,'change':2,'save':{}}}");
+    blk_document *document = document_new("abc");
+    uint32_t number = 0;
+    TEST_CHECK(blk_lsp_document_open(
+                   world.lsp, document, piece("file:///a"), piece("c"), &number) == BLK_OK);
+    (void)their_read(BLK_ENCODING_UTF16);
+    static const struct {
+        const char *says;
+        uint32_t ranges; // Of each change after it.
+        bool has_text;   // When it is saved.
+        bool is_refused;
+    } rows[] = {
+        {"registerCapability','params':{'registrations':["
+         "{'id':'c','method':'textDocument/didChange','registerOptions':{'syncKind':1}}]}}",
+            0, false, false},
+        {"registerCapability','params':{'registrations':["
+         "{'id':'s','method':'textDocument/didSave','registerOptions':{'includeText':true}}]}}",
+            0, true, false},
+        // The last one that is there says it.
+        {"registerCapability','params':{'registrations':["
+         "{'id':'d','method':'textDocument/didChange','registerOptions':{'syncKind':2}},"
+         "{'id':'t','method':'textDocument/didSave'}]}}",
+            1, false, false},
+        {"unregisterCapability','params':{'unregisterations':[{'id':'d'},{'id':'t'}]}}", 0, true,
+            false},
+        {"unregisterCapability','params':{'unregisterations':[{'id':'c'},{'id':'s'}]}}", 1, false,
+            false},
+        // One that is refused changes nothing.
+        {"registerCapability','params':{'registrations':["
+         "{'id':'c','method':'textDocument/didChange','registerOptions':{'syncKind':1}},"
+         "{'id':'s','method':'textDocument/didSave','registerOptions':{'includeText':true}},"
+         "{'id':5}]}}",
+            1, false, true},
+    };
+    for (uint32_t index = 0; index < sizeof(rows) / sizeof(rows[0]); index += 1) {
+        char body[512];
+        (void)snprintf(body, sizeof(body), "{'id':1,'method':'client/%s", rows[index].says);
+        server_say(&world, body);
+        TEST_CHECK(server_event(&world).kind == BLK_LSP_TOLD);
+        server_expect(&world, NULL);
+        TEST_CHECK((server_at(&world, "error") != BK_JSON_NONE) == rows[index].is_refused);
+        for (uint32_t turn = 0; turn < 2; turn += 1) {
+            edit_one(document, 0, 1, "x");
+            TEST_CHECK(blk_lsp_document_changed(world.lsp, number) == BLK_OK);
+            const uint32_t ranges = their_read(BLK_ENCODING_UTF16);
+            // The first one after whole texts may be whole.
+            const bool may_be_whole = turn == 0 && index > 0 && rows[index - 1U].ranges == 0;
+            TEST_CHECK(ranges == rows[index].ranges || (may_be_whole && ranges == 0));
+            TEST_CHECK(is_same(document));
+        }
+        TEST_CHECK(blk_lsp_document_saved(world.lsp, number) == BLK_OK);
+        server_expect(&world, "textDocument/didSave");
+        TEST_CHECK((server_at(&world, "params.text") != BK_JSON_NONE) == rows[index].has_text);
+    }
+    end(document, number);
+}
+
 static blk_result hover(uint32_t number) {
     const blk_lsp_question question = {
         .size = sizeof(question), .method = BLK_LSP_TEXT_DOCUMENT_HOVER, .document = number};
@@ -454,6 +513,7 @@ int main(void) {
         TEST_CASE(opened_early_and_twice),
         TEST_CASE(registered_later),
         TEST_CASE(nothing_to_tell),
+        TEST_CASE(registered_how),
         TEST_CASE(asked_without_telling),
         TEST_CASE(saved),
     };
