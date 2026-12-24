@@ -199,7 +199,7 @@ static void the_start_is_one_of_the_states(void) {
     TEST_CHECK(made_with(&broken, &languages) == BK_INVALID);
 }
 
-// All the states have all the rules: more lists than what 32 bits count.
+// All the states have all the rules, and 32 bits may not count their lists.
 static void many_states_with_many_rules_are_refused(void) {
     static uint32_t numbers[NUMBERS_MAX + (STATES_MANY * 3U) + (RULES_MANY * 4U)];
     const blk_grammar good = changed_open(blk_grammar_ini());
