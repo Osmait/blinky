@@ -83,6 +83,10 @@ Versions 0.x may break the API. Each one says how to move to it.
   `is_coarse` is still 1 there, as there may be a shorter answer with more memory.
 - With `BLK_DIFF_WORD_PARTS`, a very long word with many changes does not stop a call for seconds.
 - A change that only adds or only takes out lines never sets `is_coarse` of a diff, whatever its size.
+- `examples/terminal.c` does not damage the files that it saves: it asks before it loses bytes that are not UTF-8, does not
+  open what it cannot read whole, and saves through a link to a file that is not there yet.
+- `examples/terminal.c` follows the size of its terminal without a key, writes a file to the disk before it takes the place
+  of the old one, and leaves the terminal usable when a signal or an assertion ends it.
 
 ## 0.8: language servers
 

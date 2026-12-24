@@ -133,6 +133,30 @@ drive(link.txt "a" "b${save}${quit}" "ba")
 if(NOT IS_SYMLINK "${FOLDER}/link.txt")
   message(FATAL_ERROR "link.txt: saving put a file in the place of the link")
 endif()
+# Also when it is not there yet.
+file(REMOVE "${FOLDER}/real/new.txt" "${FOLDER}/link_new.txt")
+file(CREATE_LINK "real/new.txt" "${FOLDER}/link_new.txt" SYMBOLIC)
+file(WRITE "${FOLDER}/link_new.txt.keys" "b${save}${quit}")
+execute_process(COMMAND "${PROGRAM}" "${FOLDER}/link_new.txt" INPUT_FILE "${FOLDER}/link_new.txt.keys"
+  OUTPUT_QUIET COMMAND_ERROR_IS_FATAL ANY TIMEOUT 20)
+if(NOT IS_SYMLINK "${FOLDER}/link_new.txt" OR NOT EXISTS "${FOLDER}/real/new.txt")
+  message(FATAL_ERROR "link_new.txt: saving put a file in the place of the link")
+endif()
+# Bytes that are not UTF-8 are only lost if somebody saves twice, and an edit forgets the first time.
+string(ASCII 233 latin)
+state(latin_told.txt "caf${latin}" "" "${FOLDER}/latin_told.txt    1:1  Not UTF-8: saving changes it")
+state(latin_asked.txt "caf${latin}" "x${save}"
+  "${FOLDER}/latin_asked.txt +  1:2  Not UTF-8, and some bytes would be lost: Ctrl+S again to save")
+drive(latin_kept.txt "caf${latin}" "x${save}${quit}${quit}" "caf${latin}")
+drive(latin_edited.txt "caf${latin}" "x${save}y${save}${quit}${quit}" "caf${latin}")
+drive(latin_saved.txt "caf${latin}" "x${save}${save}${quit}" "xcaf�")
+drive(latin_once.txt "caf${latin}" "x${save}${save}y${save}${quit}" "xycaf�")
+# A folder is not an empty file.
+execute_process(COMMAND "${PROGRAM}" --show 80x5 "${FOLDER}/real" INPUT_FILE "${FOLDER}/link.txt.keys"
+  OUTPUT_QUIET ERROR_VARIABLE screen RESULT_VARIABLE result TIMEOUT 20)
+if(NOT result EQUAL 1 OR NOT screen MATCHES "cannot read .*real: Is a directory")
+  message(FATAL_ERROR "real: the example answered ${result}, and said\n${screen}")
+endif()
 # A file that cannot be written stays as it is, and the example says why. Its permissions stay too.
 set(file "${FOLDER}/kept.txt")
 file(REMOVE "${file}")

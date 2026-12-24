@@ -41,6 +41,7 @@
 #include <fcntl.h>
 #include <locale.h>
 #include <poll.h>
+#include <signal.h>
 #include <stdbool.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -227,6 +228,8 @@ typedef struct app {
     bool clipboard_is_lines;
     bool is_quitting;
     bool quit_asked;
+    bool is_replaced; // The file has bytes that are not UTF-8, and the text does not.
+    bool save_asked;
     bool is_dragging;
     // Keys that came in two reads, and a paste that goes on.
     uint8_t input[INPUT_BYTES];
@@ -262,6 +265,12 @@ static uint32_t content_now(const app *self) {
     blk_document_info info = {.size = sizeof(info)};
     (void)blk_document_info_get(self->document, &info);
     return info.content;
+}
+
+// What was asked before an edit is asked again after it.
+static void edited(app *self) {
+    self->quit_asked = false;
+    self->save_asked = false;
 }
 
 // Runs a command, and gives the widths that it needs to know where a cursor goes.
@@ -307,7 +316,7 @@ static blk_result run(app *self, const blk_editor_command *command) {
     }
     selections_read(self);
     const bool is_edited = content_now(self) != content;
-    if (is_edited) self->quit_asked = false;
+    if (is_edited) edited(self);
     if (self->find.is_open) find_follow(self, is_edited);
     return result;
 }
@@ -499,7 +508,7 @@ static void find_do(app *self, uint32_t command) {
     box->is_busy = true;
     // Nobody else edits before all is replaced.
     find_step(self, !self->is_terminal || command == BLK_FINDING_REPLACE_ALL);
-    if (content_now(self) != content) self->quit_asked = false;
+    if (content_now(self) != content) edited(self);
     blk_completion_follow(self->help.completion);
 }
 
@@ -834,7 +843,7 @@ static void proposals_accept(app *self, uint32_t at) {
     }
     text_changed(self);
     selections_read(self);
-    self->quit_asked = false;
+    edited(self);
 }
 
 // Whether a control key was for the proposals or for a snippet.
@@ -1111,13 +1120,19 @@ static void draw_style(app *self, const char *ansi, mark behind) {
     draw_code(self, "m");
 }
 
-static void screen_write(const app *self) {
-    for (uint64_t written = 0; written < self->screen.count;) {
-        const ssize_t now = write(
-            STDOUT_FILENO, &self->screen.data[written], (size_t)(self->screen.count - written));
-        if (now <= 0 && errno != EINTR) break;
+// False with `errno` if it cannot write all of it.
+static bool file_write(int file, const uint8_t *data, uint64_t count) {
+    for (uint64_t written = 0; written < count;) {
+        const ssize_t now = write(file, &data[written], (size_t)(count - written));
+        if (now == 0) errno = EIO; // It would be the same the next time.
+        if (now <= 0 && errno != EINTR) return false;
         if (now > 0) written += (uint64_t)now;
     }
+    return true;
+}
+
+static void screen_write(const app *self) {
+    (void)file_write(STDOUT_FILENO, self->screen.data, self->screen.count);
 }
 
 // The row that is being drawn. The columns count from the start of the row.
@@ -1597,18 +1612,21 @@ static void draw(app *self) {
 
 // Files ------------------------------------------------------------------------------------------
 
+// False with `errno` if any part of it cannot be read: the rest would be lost when saving.
 static bool file_read(const char *path, bytes *into) {
     const int file = open(path, O_RDONLY);
     if (file < 0) return errno == ENOENT; // A new file.
     uint8_t buffer[65536];
-    for (;;) {
-        const ssize_t count = read(file, buffer, sizeof(buffer));
-        if (count < 0 && errno == EINTR) continue;
-        if (count <= 0) break;
-        bytes_put(into, buffer, (uint64_t)count);
+    ssize_t count = 1;
+    while (count > 0) {
+        count = read(file, buffer, sizeof(buffer));
+        if (count > 0) bytes_put(into, buffer, (uint64_t)count);
+        if (count < 0 && errno == EINTR) count = 1;
     }
-    close(file);
-    return true;
+    const int error = errno;
+    (void)close(file);
+    errno = error;
+    return count == 0;
 }
 
 static bool text_write(const app *self, int file, const blk_document_info *info) {
@@ -1618,11 +1636,13 @@ static bool text_write(const app *self, int file, const blk_document_info *info)
     static uint8_t buffer[65536];
     for (;;) {
         uint64_t count = 0;
-        if (blk_text_save(app_text(self), &save, buffer, sizeof(buffer), &count) != BLK_OK) break;
+        if (blk_text_save(app_text(self), &save, buffer, sizeof(buffer), &count) != BLK_OK) {
+            errno = EIO;
+            return false;
+        }
         if (count == 0) return true;
-        if (write(file, buffer, (size_t)count) != (ssize_t)count) break;
+        if (!file_write(file, buffer, count)) return false;
     }
-    return false;
 }
 
 // Writes beside the file, and then puts it in its place. That would also take the place of a file
@@ -1642,6 +1662,8 @@ static bool file_replace(const app *self, const char *path, const blk_document_i
     if (file < 0) return false;
     bool is_good = text_write(self, file, info);
     if (is_good && !is_new) is_good = fchmod(file, old.st_mode & 07777U) == 0;
+    // Before the name: if the power goes, the name is of the old text or of all the new one.
+    while (is_good && fsync(file) != 0) is_good = errno == EINTR;
     if (close(file) != 0) is_good = false;
     if (is_good && rename(temporary, path) == 0) return true;
     const int error = errno;
@@ -1650,12 +1672,30 @@ static bool file_replace(const app *self, const char *path, const blk_document_i
     return false;
 }
 
+// The file that a path names, also through links, or NULL with `errno`. It is for `free`.
+static char *file_real(const char *path) {
+    struct stat link;
+    char *real = realpath(path, NULL);
+    if (real != NULL || errno != ENOENT) return real;
+    if (lstat(path, &link) != 0) return strdup(path); // A new file.
+    // A link to a file that is not there yet. Once it is there, it has a path.
+    const int file = open(path, O_WRONLY | O_CREAT, 0666);
+    if (file < 0) return NULL;
+    (void)close(file);
+    return realpath(path, NULL);
+}
+
 static void file_save(app *self) {
+    if (self->is_replaced && !self->save_asked) {
+        self->save_asked = true;
+        (void)snprintf(self->message, sizeof(self->message),
+            "Not UTF-8, and some bytes would be lost: Ctrl+S again to save");
+        return;
+    }
     blk_document_info info = {.size = sizeof(info)};
     (void)blk_document_info_get(self->document, &info);
-    // The file that a link names, and not the link. There is none when the file is new.
-    char *real = realpath(self->path, NULL);
-    const bool is_good = file_replace(self, real != NULL ? real : self->path, &info);
+    char *real = file_real(self->path);
+    const bool is_good = real != NULL && file_replace(self, real, &info);
     const int error = errno;
     free(real);
     if (!is_good) {
@@ -1663,6 +1703,7 @@ static void file_save(app *self) {
         return;
     }
     self->saved_content = info.content;
+    self->is_replaced = false; // The file is as the text now.
     if (self->help.document != 0) {
         (void)blk_lsp_document_saved(self->help.link.lsp, self->help.document);
     }
@@ -2091,11 +2132,53 @@ static void keys(app *self, bool is_last) {
 // The terminal -----------------------------------------------------------------------------------
 
 static struct termios terminal_before;
+static int resized[2] = {-1, -1}; // A pipe: the signal writes in it, and whoever waits wakes up.
 
+// Only with what a signal may call.
 static void terminal_restore(void) {
-    static const char leave[] = "\x1b[?2004l\x1b[?1006l\x1b[?1002l\x1b[?1000l\x1b[?1049l";
+    static const char leave[] =
+        "\x1b[?2004l\x1b[?1006l\x1b[?1002l\x1b[?1000l\x1b[?7h\x1b[?25h\x1b[?1049l";
     (void)write(STDOUT_FILENO, leave, sizeof(leave) - 1U);
     (void)tcsetattr(STDIN_FILENO, TCSAFLUSH, &terminal_before);
+}
+
+// `atexit` is not for a program that a signal ends, as an assertion does. The signal goes on after
+// this, so whoever started the program knows how it ended.
+static void signal_ends(int number) {
+    terminal_restore();
+    (void)signal(number, SIG_DFL);
+    (void)raise(number);
+}
+
+static void signal_resizes(int number) {
+    // Whoever was stopped still finds its own `errno`, which POSIX lets a signal read and write.
+    // NOLINTNEXTLINE(bugprone-signal-handler,cert-msc54*,cert-sig30*)
+    const int error = errno;
+    (void)signal(number, signal_resizes); // Some systems forget it each time.
+    (void)write(resized[1], "", 1);       // If it is full, there is something to read already.
+    errno = error;
+}
+
+static void signals_take(void) {
+    static const int ends[] = {
+        SIGILL, SIGTRAP, SIGABRT, SIGSEGV, SIGBUS, SIGFPE, SIGTERM, SIGHUP, SIGINT, SIGQUIT};
+    for (uint32_t index = 0; index < sizeof(ends) / sizeof(ends[0]); index += 1) {
+        (void)signal(ends[index], signal_ends);
+    }
+    if (pipe(resized) != 0) return;
+    for (uint32_t index = 0; index < 2U; index += 1) {
+        (void)fcntl(resized[index], F_SETFL, O_NONBLOCK);
+        (void)fcntl(resized[index], F_SETFD, FD_CLOEXEC); // Not for the language server.
+    }
+    (void)signal(SIGWINCH, signal_resizes);
+}
+
+// Whether the size changed since the last time.
+static bool resized_read(void) {
+    uint8_t told[64];
+    bool is_new = false;
+    while (resized[0] >= 0 && read(resized[0], told, sizeof(told)) > 0) is_new = true;
+    return is_new;
 }
 
 static void terminal_raw(void) {
@@ -2109,14 +2192,20 @@ static void terminal_raw(void) {
     raw.c_cc[VTIME] = 0;
     (void)tcsetattr(STDIN_FILENO, TCSAFLUSH, &raw);
     (void)atexit(terminal_restore);
-    static const char enter[] = "\x1b[?1049h\x1b[?1000h\x1b[?1002h\x1b[?1006h\x1b[?2004h";
+    signals_take();
+    // A line that is wider than the screen is cut, and does not push the others up.
+    static const char enter[] = "\x1b[?1049h\x1b[?7l\x1b[?1000h\x1b[?1002h\x1b[?1006h\x1b[?2004h";
     (void)write(STDOUT_FILENO, enter, sizeof(enter) - 1U);
 }
 
 // Whether more keys come before some time.
 static bool keys_wait(int milliseconds) {
     struct pollfd input = {.fd = STDIN_FILENO, .events = POLLIN};
-    return poll(&input, 1, milliseconds) > 0;
+    int ready = 0;
+    do {
+        ready = poll(&input, 1, milliseconds);
+    } while (ready < 0 && errno == EINTR); // A new size is not a key, nor the end of the wait.
+    return ready > 0;
 }
 
 // Starting ---------------------------------------------------------------------------------------
@@ -2323,8 +2412,7 @@ static void app_open(app *self) {
         (void)fprintf(stderr, "blinky_terminal: cannot read %s: %s\n", self->path, strerror(errno));
         exit(1);
     }
-    const blk_document_options document = {.size = sizeof(document),
-        .flags = BLK_DOCUMENT_REPLACES_INVALID,
+    blk_document_options document = {.size = sizeof(document),
         .allocator = allocator,
         .text = text.data,
         .text_bytes = text.count,
@@ -2332,6 +2420,13 @@ static void app_open(app *self) {
         .edits_max = 2U * CURSORS_MAX + 64U,
         .anchors_max = 4U * CURSORS_MAX + 64U};
     blk_result result = blk_document_create(&document, &self->document);
+    if (result == BLK_INVALID) {
+        // It can be read, but saving it writes something else.
+        self->is_replaced = true;
+        document.flags = BLK_DOCUMENT_REPLACES_INVALID;
+        result = blk_document_create(&document, &self->document);
+        (void)snprintf(self->message, sizeof(self->message), "Not UTF-8: saving changes it");
+    }
     if (result != BLK_OK) fail("cannot make the document", result);
     self->saved_content = content_now(self);
     const blk_editor_options options = {.size = sizeof(options),
@@ -2367,10 +2462,11 @@ static void app_close(app *self) {
     free(self->paste.data);
 }
 
-// While nobody writes: the colours that are late, the folds after an edit, and the lines that
-// nobody saw. Whether there is something new to draw.
+// While nobody writes: a new size of the screen, the colours that are late, the folds after an
+// edit, and the lines that nobody saw. Whether there is something new to draw.
 static bool rest(app *self) {
     while (!keys_wait(0)) {
+        if (resized_read()) return true;
         if (server_listen(self) || proposals_tick(self)) return true;
         if (self->is_late) return true;
         if (self->find.is_busy || self->find.is_stale) {
@@ -2389,14 +2485,14 @@ static bool rest(app *self) {
     return false;
 }
 
-// Waits for keys, or for something of the server. Whether there are keys.
+// Waits for keys, for something of the server or for another size. Whether there are keys.
 static bool events_wait(const app *self) {
     const server *link = &self->help.link;
-    struct pollfd files[3] = {{.fd = STDIN_FILENO, .events = POLLIN},
+    struct pollfd files[4] = {{.fd = STDIN_FILENO, .events = POLLIN},
         {.fd = link->out, .events = POLLIN},
-        {.fd = server_is_sending(link) ? link->in : -1, .events = POLLOUT}};
-    (void)poll(files, 3, -1);
-    return files[0].revents != 0;
+        {.fd = server_is_sending(link) ? link->in : -1, .events = POLLOUT},
+        {.fd = resized[0], .events = POLLIN}};
+    return poll(files, 4, -1) > 0 && files[0].revents != 0;
 }
 
 static bool arguments_read(app *self, int count, char **arguments) {
