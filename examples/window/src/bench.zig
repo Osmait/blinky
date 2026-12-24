@@ -62,8 +62,9 @@ pub fn main(init: std.process.Init) !void {
 
     var model: Model = .{};
     // The window makes them once, for all of its files.
-    model.languages = try model_zig.create_languages();
-    defer c.blk_languages_destroy(model.languages);
+    const languages = try model_zig.create_languages();
+    defer c.blk_languages_destroy(languages);
+    model.languages = languages;
     defer model.close();
     const start = now_ns();
     try model.open(arguments[1], text);

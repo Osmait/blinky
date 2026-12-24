@@ -496,6 +496,11 @@ pub const Project = struct {
         errdefer own.folder.cleanup();
         for (files) |one| try own.write(one[0], one[1]);
         own.at = own.room[0..try own.folder.dir.realPath(std.testing.io, &own.room)];
+        // A project of its own: without it the window would work on the repository that it is in.
+        const made = try std.process.run(std.testing.allocator, std.testing.io, .{ .argv = &.{ "git", "init", "-q", own.at } });
+        defer std.testing.allocator.free(made.stdout);
+        defer std.testing.allocator.free(made.stderr);
+        try std.testing.expectEqualStrings("", made.stderr);
         var room: [std.Io.Dir.max_path_bytes]u8 = undefined;
         try own.stage.open(try std.fmt.bufPrint(&room, "{s}/nothing", .{own.at}), "");
         own.stage.files.has_servers = true;
@@ -505,6 +510,7 @@ pub const Project = struct {
         own.command[size] = 0;
         own.stage.files.command = own.command[0..size :0];
         try own.show(files[0][0]);
+        try std.testing.expectEqualStrings(own.at, own.stage.files.folder);
         // The one that no file has goes away.
         own.stage.files.remove(0);
     }

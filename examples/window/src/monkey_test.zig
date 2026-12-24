@@ -9,7 +9,8 @@ const window = @import("window_test.zig");
 const Model = @import("model.zig").Model;
 
 const texts = [_][2][]const u8{
-    .{ "one.c",
+    .{
+        "one.c",
         \\// 中文 and 👨‍👩‍👧, a bad name
         \\struct point { int x, y; };
         \\int add(int first, int second) {
@@ -33,8 +34,19 @@ const Monkey = struct {
     at: gpuzi.testing.Point = .{ .x = 100, .y = 60 },
     is_held: bool = false,
 
+    /// It saves what is open, so nothing of somebody else may be.
+    fn stay_inside(monkey: *const Monkey) !void {
+        const own = &monkey.own;
+        if (!std.mem.eql(u8, own.stage.files.folder, own.at)) return error.Outside;
+        for (own.stage.files.list.items) |one| {
+            const is_inside = std.mem.startsWith(u8, one.path, own.at) and one.path[own.at.len] == '/';
+            if (!is_inside) return error.Outside;
+        }
+    }
+
     fn step(monkey: *Monkey) !void {
         const stage = &monkey.own.stage;
+        try monkey.stay_inside();
         const random = monkey.random;
         switch (random.uintLessThan(u32, 100)) {
             0...39 => try monkey.press(action.shortcuts[random.uintLessThan(usize, action.shortcuts.len)].stroke),
@@ -123,6 +135,9 @@ test "whatever the keys and the mouse do" {
         try monkey.step();
     }
     const files = &monkey.own.stage.files;
-    // A file that was closed and opened again starts with what was saved, so its first text is another.
-    if (!files.has_closed) for (files.list.items) |one| try undo_all(&one.model, std.fs.path.basename(one.path));
+    for (files.list.items) |one| {
+        // One that was closed and opened again starts with what was saved.
+        const is_first = one.model.number <= texts.len;
+        try undo_all(&one.model, if (is_first) std.fs.path.basename(one.path) else "");
+    }
 }
