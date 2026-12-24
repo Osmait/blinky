@@ -11,9 +11,8 @@
 // - A field `reserved` that the app gives is zero, or it is `BLK_INVALID`.
 // - Where a number says yes or no, zero is no, and any other one is yes.
 // - Places are bytes of the text, from zero, and always between two letters. Lines are from zero.
-// - A line has 32 bits in all that needs `BLK_UNSTABLE`, as no text has more. In the rest it has
-// 64,
-//   as a place.
+// - A line has 32 bits in all that needs `BLK_UNSTABLE`, as no text has more lines. In the rest it
+//   has 64, as a place.
 // - Inside there is only `\n`. How each line ends is said once, and it is used when saving.
 // - One thread at a time uses a document. A snapshot, and its text, can be used from any thread.
 // - Memory is only asked for where it says **Allocates**. Nothing calls the app from another place.

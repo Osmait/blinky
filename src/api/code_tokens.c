@@ -4,6 +4,7 @@
 #include "blinky.h"
 
 #include "api/objects.h"
+#include "base/app_structs.h"
 #include "base/assert.h"
 #include "edit/editor.h"
 #include "edit/tokens.h"
@@ -43,16 +44,17 @@ bool bk_api_code_tokens(const blk_code_tokens *said, const bk_document *document
     const bk_languages *languages, bk_tokens *tokens) {
     BK_ASSERT(said != NULL);
     BK_ASSERT(document != NULL);
-    if (said->size != sizeof(*said) || said->version != document->version) return false;
+    blk_code_tokens own;
+    if (!bk_app_code_tokens_read(&own, said) || own.version != document->version) return false;
     bk_tokens made = {.source = BK_TOKENS_GIVEN,
-        .version = said->version,
-        .tokens = (const bk_token *)said->tokens,
-        .line_first = said->line_first,
-        .lines_count = said->lines_count,
-        .inserted = (const bk_tokens_inserted *)said->inserted,
-        .inserted_count = said->inserted_count};
+        .version = own.version,
+        .tokens = (const bk_token *)own.tokens,
+        .line_first = own.line_first,
+        .lines_count = own.lines_count,
+        .inserted = (const bk_tokens_inserted *)own.inserted,
+        .inserted_count = own.inserted_count};
     const bk_reader reader = bk_document_reader(document);
-    const bk_tokens_bounds bounds = {.tokens_count = said->tokens_count,
+    const bk_tokens_bounds bounds = {.tokens_count = own.tokens_count,
         .languages_count = languages == NULL ? 0 : languages->count,
         .lines = bk_line_count(&reader)};
     if (!bk_tokens_check(&made, &bounds)) return false;
@@ -78,12 +80,11 @@ blk_result blk_editor_tokens_set(blk_editor *editor, const blk_code_tokens *toke
 blk_result blk_editor_tokens_need(blk_editor *editor, blk_code_need *need) {
     const bk_editor *inside = bk_api_editor(editor);
     BK_ASSERT(need != NULL);
-    if (need->size != sizeof(*need)) return BLK_INVALID;
+    if (!bk_app_code_need_fits(need)) return BLK_INVALID;
     if (inside->need_version != inside->document->version) return BLK_NOTHING_TO_DO;
     BK_ASSERT(inside->need.letter != 0 || inside->need.column == 0);
-    *need = (blk_code_need){.size = sizeof(*need),
-        .line = inside->need.line,
-        .column = inside->need.column,
-        .letter = inside->need.letter};
+    const blk_code_need own = {
+        .line = inside->need.line, .column = inside->need.column, .letter = inside->need.letter};
+    bk_app_code_need_write(need, &own);
     return BLK_OK;
 }

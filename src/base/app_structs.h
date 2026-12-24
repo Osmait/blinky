@@ -43,6 +43,8 @@
     STRUCT(document_colours_info, is_full, 16)                                                     \
     STRUCT(document_brackets_options, reserved, 64)                                                \
     STRUCT(document_brackets_info, reserved, 24)                                                   \
+    STRUCT(code_tokens, inserted_count, 48)                                                        \
+    STRUCT(code_need, letter, 16)                                                                  \
     STRUCT(given_answer, tokens, 40)                                                               \
     STRUCT(server_tokens, context, 40)                                                             \
     STRUCT(server_change, reserved, 32)                                                            \
