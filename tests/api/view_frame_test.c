@@ -8,6 +8,7 @@
 #include "test.h"
 #include "text/app.h"
 
+#include <stdalign.h>
 #include <stddef.h>
 #include <stdint.h>
 #include <string.h>
@@ -52,18 +53,47 @@ static void a_row_keeps_its_stamp(void) {
     view_world_close(&self);
 }
 
+#define COLOURS_BYTES (4U << 20U)
+
 typedef struct painted {
     view_world world;
     blk_languages *languages;
     blk_document_colours *colours;
 } painted;
 
+static void *colours_allocate(void *context, uint64_t size_bytes, uint64_t alignment_bytes) {
+    static alignas(64) uint8_t place[COLOURS_BYTES];
+    TEST_CHECK(size_bytes <= sizeof(place) && alignment_bytes <= 64U);
+    TEST_CHECK(context == NULL);
+    return place;
+}
+
+static void colours_release(
+    void *context, void *memory, uint64_t size_bytes, uint64_t alignment_bytes) {
+    TEST_CHECK(context == NULL && memory != NULL);
+    TEST_CHECK(size_bytes <= COLOURS_BYTES && alignment_bytes <= 64U);
+}
+
+// Other colours, in the same place of the memory as the ones before if those were from here too.
+static void painted_change(painted *self, uint32_t language, uint32_t lines_max) {
+    TEST_CHECK(blk_editor_colours_set(self->world.editor, NULL) == BLK_OK);
+    blk_document_colours_destroy(self->colours);
+    const blk_document_colours_options options = {.size = sizeof(options),
+        .lines_max = lines_max,
+        .language = language,
+        .allocator = {.allocate = colours_allocate, .release = colours_release},
+        .document = self->world.document,
+        .languages = self->languages};
+    TEST_CHECK(blk_document_colours_create(&options, &self->colours) == BLK_OK);
+    TEST_CHECK(blk_editor_colours_set(self->world.editor, self->colours) == BLK_OK);
+}
+
 // A text in TypeScript with its colours.
 static void painted_open(painted *self, const char *text) {
     view_world_open(&self->world, text, NULL);
     const blk_allocator allocator = app_allocator(&self->world.memory);
-    const blk_grammar *grammars[] = {blk_grammar_typescript()};
-    TEST_CHECK(blk_languages_create(&allocator, grammars, 1, &self->languages) == BLK_OK);
+    const blk_grammar *grammars[] = {blk_grammar_typescript(), blk_grammar_json()};
+    TEST_CHECK(blk_languages_create(&allocator, grammars, 2, &self->languages) == BLK_OK);
     const blk_document_colours_options options = {.size = sizeof(options),
         .allocator = allocator,
         .document = self->world.document,
@@ -170,6 +200,43 @@ static void a_long_line_has_all_its_colours(void) {
         closes_at_the_end(&self, size, "(");
         painted_close(&self);
     }
+}
+
+// `lines_max` is 3 states, for two lines, so the others are plain.
+static void a_line_that_gets_room_is_drawn_with_colours(void) {
+    static painted self;
+    painted_open(&self, "let a;\nlet b;\nlet c;\nlet d;\nlet e;");
+    painted_change(&self, 0, 3);
+    blk_frame frame = view_world_frame(&self.world);
+    TEST_CHECK(frame.rows[1].pieces_count > 1);
+    TEST_CHECK(frame.rows[2].pieces_count == 1 && frame.rows[3].pieces_count == 1);
+    // The first one goes away, and `let c;` is the second one.
+    const blk_edit edit = {.start = 0, .end = 7};
+    const blk_command command = {.size = sizeof(command), .edits = &edit, .count = 1};
+    TEST_CHECK(blk_document_edit(self.world.document, &command, NULL) == BLK_OK);
+    frame = view_world_frame(&self.world);
+    TEST_CHECK(frame.rows[1].pieces_count > 1);
+    TEST_CHECK(frame.rows[2].pieces_count == 1);
+    painted_close(&self);
+}
+
+// An allocator may give the same place again, and the first state of a language is always the same.
+static void other_colours_draw_every_row(void) {
+    static painted self;
+    painted_open(&self, "let a;\nlet b;");
+    painted_change(&self, 0, 0);
+    blk_frame frame = view_world_frame(&self.world);
+    TEST_CHECK(frame.rows[0].pieces_count > 1);
+    const uint64_t stamp = frame.rows[0].stamp;
+    painted_change(&self, 1, 0);
+    frame = view_world_frame(&self.world);
+    TEST_CHECK(frame.rows[0].stamp != stamp);
+    const uint8_t *name = NULL;
+    uint64_t bytes = 0;
+    TEST_CHECK(
+        blk_document_colours_type(self.colours, frame.pieces[0].token, &name, &bytes) == BLK_OK);
+    TEST_CHECK(bytes < 3 || memcmp(&name[bytes - 3U], ".ts", 3) != 0);
+    painted_close(&self);
 }
 
 static void a_cursor_at_a_cut(void) {
@@ -330,6 +397,8 @@ int main(void) {
         TEST_CASE(colours_of_a_row),
         TEST_CASE(rows_far_from_the_cursors_keep_their_colours),
         TEST_CASE(a_long_line_has_all_its_colours),
+        TEST_CASE(a_line_that_gets_room_is_drawn_with_colours),
+        TEST_CASE(other_colours_draw_every_row),
         TEST_CASE(a_cursor_at_a_cut),
         TEST_CASE(what_is_under_a_pixel),
         TEST_CASE(the_widest_row),

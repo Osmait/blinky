@@ -142,13 +142,18 @@ blk_result blk_document_colours_info_get(
 
 blk_result blk_editor_colours_set(blk_editor *editor, blk_document_colours *colours) {
     bk_editor *inside = bk_api_editor(editor);
-    if (colours == NULL) {
+    api_colours *made = colours != NULL ? bk_api_colours(colours) : NULL;
+    if (made != NULL && made->colours.document != inside->document) return BLK_INVALID;
+    // A frame knows them by their place, and new ones may be in the place of the ones before.
+    const bk_colours *before = inside->tokens.colours;
+    const bool is_same = before == (made != NULL ? &made->colours : NULL);
+    blk_view *view = bk_api_editor_view(editor);
+    if (!is_same && view != NULL) bk_api_view_forget(view);
+    if (made == NULL) {
         inside->tokens = (bk_tokens){.source = BK_TOKENS_NONE};
         BK_ASSERT(inside->tokens.colours == NULL);
         return BLK_OK;
     }
-    api_colours *made = bk_api_colours(colours);
-    if (made->colours.document != inside->document) return BLK_INVALID;
     inside->tokens = (bk_tokens){.source = BK_TOKENS_COLOURS, .colours = &made->colours};
     BK_ASSERT(inside->tokens.colours->document == inside->document);
     return BLK_OK;

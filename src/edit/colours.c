@@ -391,8 +391,8 @@ static bool colours_is_plain(const bk_colours *colours, uint32_t line) {
 bk_colours_sure bk_colours_state(bk_colours *colours, uint32_t line, uint32_t *state) {
     BK_ASSERT(state != NULL);
     bk_colours_follow(colours);
-    *state = 0;
-    // These lines are plain, and always the same.
+    // These lines are plain, and always the same. No line with colours has that state.
+    *state = BK_LEXER_NONE;
     if (colours_is_plain(colours, line)) return BK_COLOURS_RIGHT;
     if (line >= colours->known && !bk_stretches_has(&colours->kept, line)) {
         return BK_COLOURS_UNKNOWN;

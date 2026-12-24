@@ -109,7 +109,7 @@ void bk_api_editor_view_set(blk_editor *editor, blk_view *view, uint32_t page_si
 bk_scroll_state bk_api_view_before(blk_view *view);
 void bk_api_view_after(blk_view *view, const bk_scroll_state *before, const bk_done *done);
 
-/// The brackets of the editor are others: every row is painted again.
+/// The brackets or the colours of the editor are others: every row is painted again.
 void bk_api_view_forget(blk_view *view);
 
 /// The settings of the editor are others.

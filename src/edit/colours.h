@@ -97,7 +97,7 @@ typedef enum bk_colours_sure {
 } bk_colours_sure;
 
 /// The state before a line, and how sure it is. With the same text, `epoch` and state, a line has
-/// the same tokens.
+/// the same tokens. It is `BK_LEXER_NONE` for a plain line, and for one that nobody knows.
 bk_colours_sure bk_colours_state(bk_colours *colours, uint32_t line, uint32_t *state);
 
 /// `getTokenTypeIfInsertingCharacter`: the kind of code of a letter inserted at a byte of a line.
