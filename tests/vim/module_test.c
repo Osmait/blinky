@@ -605,7 +605,7 @@ static void without_a_view_it_works_too(void) {
 static void write_lines(test_random *random, char *text, uint32_t text_max, uint32_t lines_max) {
     static const char *const lines[] = {
         "a", "one a", "  two a a", "", "b", "\tone", "a a\xC3\xA9 a", "x one two", "aa", " "};
-    const uint32_t count = 1U + (uint32_t)(test_random_next(random) % lines_max);
+    const uint32_t count = 1U + (test_random_next(random) % lines_max);
     uint32_t size = 0;
     for (uint32_t index = 0; index < count; index += 1) {
         const char *line = lines[test_random_next(random) % (sizeof(lines) / sizeof(lines[0]))];

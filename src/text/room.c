@@ -165,6 +165,8 @@ static bk_tree_counts room_used(const bk_document *document) {
     const bk_tree_nodes *nodes = &document->nodes;
     BK_ASSERT(nodes->count_free <= nodes->count_total);
     BK_ASSERT(nodes->pending_first == BK_TREE_NONE);
+    BK_ASSERT(document->dying.root == BK_TREE_NONE);
+    BK_ASSERT(nodes->leaf_items <= (uint64_t)nodes->count_total * BK_TREE_NODE_ITEMS_MAX);
     return (bk_tree_counts){
         .items = nodes->leaf_items, .nodes = nodes->count_total - nodes->count_free};
 }
@@ -572,6 +574,7 @@ static void room_free_waiting(bk_document *document, const bk_room *room) {
         if (!bk_dying_step(document)) break;
     }
     bk_tree_nodes_reclaim(&document->nodes, WAITING_STEPS_MAX);
+    BK_ASSERT(document->nodes.count_free <= document->nodes.count_total);
 }
 
 static void room_missing(room_search *search) {
