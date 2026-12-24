@@ -264,6 +264,14 @@ static bool letter_is_alone(uint32_t letter) {
     return false;
 }
 
+bool bk_set_letters_are_same(uint32_t left, uint32_t right, bool is_unicode) {
+    BK_ASSERT(left <= BK_PATTERN_POINT_MAX);
+    BK_ASSERT(right <= BK_PATTERN_POINT_MAX);
+    if (left == right) return true;
+    if (!is_unicode && (letter_is_alone(left) || letter_is_alone(right))) return false;
+    return bk_fold(left) == bk_fold(right);
+}
+
 // Whether one of the first `count` ranges, which are sorted, has a letter.
 static bool draft_has(const bk_set_draft *draft, uint32_t count, uint32_t letter) {
     uint32_t low = 0;

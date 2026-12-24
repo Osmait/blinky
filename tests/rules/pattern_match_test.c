@@ -179,6 +179,43 @@ static void it_starts_where_it_is_told(void) {
     TEST_CHECK(places[1] == 5);
 }
 
+// What JavaScript answers for each one, where it was not the same (#39).
+static void as_in_javascript(void) {
+    static const struct {
+        const char *source;
+        const char *text;
+        uint32_t flags;
+        bool is_found;
+    } cases[] = {
+        {"^(\xC3\xA9)\\1$", "\xC3\xA9\xC3\x89", BK_PATTERN_IGNORES_CASE, true},
+        {"^(\xC3\xA9)\\1$", "\xC3\xA9\xC3\x89", 0, false},
+        // The Kelvin sign and `k`, and then `ß` and its capital, are the same only with `u`.
+        {"^(k)\\1$", "k\xE2\x84\xAA", BK_PATTERN_IGNORES_CASE, false},
+        {"^(k)\\1$", "k\xE2\x84\xAA", BK_PATTERN_IGNORES_CASE | BK_PATTERN_UNICODE, true},
+        {"^(\xC3\x9F)\\1$", "\xC3\x9F\xE1\xBA\x9E", BK_PATTERN_IGNORES_CASE, false},
+        {"\\W", "s", BK_PATTERN_IGNORES_CASE | BK_PATTERN_UNICODE, false},
+        {"\\W", "K", BK_PATTERN_IGNORES_CASE | BK_PATTERN_UNICODE, false},
+        {"a\\b", "a\xC5\xBF", BK_PATTERN_IGNORES_CASE | BK_PATTERN_UNICODE, false},
+        {"a\\b", "a\xC5\xBF", BK_PATTERN_IGNORES_CASE, true},
+        {"a\\B", "a\xE2\x84\xAA", BK_PATTERN_IGNORES_CASE | BK_PATTERN_UNICODE, true},
+        {"^[\\c1]$", "\x11", 0, true},
+        {"[\\c1]", "\\c1", 0, false},
+        {"^[\\c_]$", "\x1F", 0, true},
+        {"^[\\c!]$", "c", 0, true},
+        {"^\\c1$", "\\c1", 0, true},
+    };
+    workshop *self = workshop_open();
+    for (uint32_t index = 0; index < sizeof(cases) / sizeof(cases[0]); index += 1) {
+        const bk_pattern pattern = workshop_compile(self, cases[index].source, cases[index].flags);
+        uint32_t places[2U * BK_PATTERN_GROUPS_MAX];
+        const char *text = cases[index].text;
+        const bk_match_result result = match_try(
+            &pattern, &self->room, text, (uint32_t)strlen(text), places);
+        if ((result == BK_MATCH_FOUND) != cases[index].is_found) (void)printf("case %u\n", index);
+        TEST_CHECK((result == BK_MATCH_FOUND) == cases[index].is_found);
+    }
+}
+
 static void start_after_the_end(void) {
     workshop *self = workshop_open();
     const bk_pattern pattern = workshop_compile(self, "a", 0);
@@ -197,6 +234,7 @@ int main(void) {
         TEST_CASE(hostile_patterns_end),
         TEST_CASE(marks_for_a_part_of_a_text),
         TEST_CASE(it_starts_where_it_is_told),
+        TEST_CASE(as_in_javascript),
         TEST_CASE(misuse_stops_the_program),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));

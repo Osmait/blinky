@@ -3,11 +3,11 @@
 #include "base/arena.h"
 #include "base/assert.h"
 #include "base/bytes.h"
-#include "base/fold.h"
 #include "base/memory.h"
 #include "base/units.h"
 #include "base/utf8.h"
 #include "rules/pattern.h"
+#include "rules/pattern_set.h"
 #include "text/blocks.h"
 #include "text/reader.h"
 
@@ -542,21 +542,13 @@ static uint32_t letter_at(matcher *self, uint32_t at, uint32_t *size) {
     return *size == 1 ? text[0] : letter_read(text, *size);
 }
 
-static bool parts_letters_match(const matcher *self, uint32_t left, uint32_t right) {
-    BK_ASSERT(left <= BK_PATTERN_POINT_MAX);
-    BK_ASSERT(right <= BK_PATTERN_POINT_MAX);
-    if (left == right) return true;
-    if ((self->pattern->flags & BK_PATTERN_UNICODE) != 0) return bk_fold(left) == bk_fold(right);
-    const uint32_t small = left | 0x20U;
-    return small == (right | 0x20U) && small >= 'a' && small <= 'z';
-}
-
 // The text of a group again, in any case. The same letter may have another size.
 static bool step_group_folded(matcher *self, uint32_t start, uint32_t end, bool is_back) {
     BK_ASSERT(start <= end);
     BK_ASSERT(end <= self->size);
     uint32_t at = self->at;
     uint32_t group_at = is_back ? end : start;
+    const bool is_unicode = (self->pattern->flags & BK_PATTERN_UNICODE) != 0;
     while (group_at != (is_back ? start : end)) {
         if (at == (is_back ? 0 : self->size)) return false;
         uint32_t group_size = 0;
@@ -566,7 +558,8 @@ static bool step_group_folded(matcher *self, uint32_t start, uint32_t end, bool 
             at = letter_before(self, at);
         }
         const uint32_t wanted = letter_at(self, group_at, &group_size);
-        if (!parts_letters_match(self, wanted, letter_at(self, at, &size))) return false;
+        const uint32_t letter = letter_at(self, at, &size);
+        if (!bk_set_letters_are_same(wanted, letter, is_unicode)) return false;
         if (!is_back) {
             group_at += group_size;
             at += size;

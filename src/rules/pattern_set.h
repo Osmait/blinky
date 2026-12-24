@@ -37,5 +37,8 @@ bool bk_set_draft_add_property(bk_set_draft *draft, const uint8_t *name, uint32_
 /// Adds the other cases of each letter. Without `is_unicode` there are less, as in JavaScript.
 void bk_set_draft_add_cases(bk_set_draft *draft, bool is_unicode);
 
+/// Whether two letters are the same one without looking at the case, by the same rule.
+bool bk_set_letters_are_same(uint32_t left, uint32_t right, bool is_unicode);
+
 /// Sorts it, and joins the ranges that touch.
 void bk_set_draft_sort(bk_set_draft *draft);

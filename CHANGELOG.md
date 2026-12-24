@@ -102,6 +102,8 @@ Versions 0.x may break the API. Each one says how to move to it.
   `work`. In a line of 16 MB, `(\w+)":\d{6}` found 72 of 430.
 - `/\*(.|\n)*?\*/` and `"([^"\\]|\\.)*"` find matches of any size, and not up to 12 KB. A match that needs too much room
   does not hide the ones after it in its line.
+- A pattern is wrong where it is in JavaScript: `a{2}{3}`, `{1}` and `a|{2}`. `(é)\1` without looking at the case takes `éÉ`,
+  and `[\c1]` is a control character.
 
 ## 0.8: language servers
 

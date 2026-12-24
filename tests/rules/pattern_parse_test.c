@@ -21,10 +21,13 @@ static bk_pattern_error error_of(workshop *self, const char *source, uint32_t fl
 static void what_is_wrong_is_said(void) {
     static const char *const wrong[] = {"(", ")", "a)", "(a", "[", "[a", "*", "a**", "+a", "?",
         "a{2,1}", "[b-a]", "\\", "(?<=a)*", "^*", "\\b+", "(?<>a)", "(?<a", "\xFF", "(?i)",
-        "(?ii:a)", "(?i-i:a)", "(?-:a)", "(?x:a)", "(?i", "(?i--s:a)", "(?<1>a)", "(?<a>b)\\k<c>"};
+        "(?ii:a)", "(?i-i:a)", "(?-:a)", "(?x:a)", "(?i", "(?i--s:a)", "(?<1>a)", "(?<a>b)\\k<c>",
+        "(?<1a>x)", "{1}", "{1,}", "{1,2}", "a{2}{3}", "a{2}?{3}", "a|{2}", "({2})", "a*{2}"};
     static const char *const wrong_unicode[] = {"{", "}", "]", "[\\w-x]", "\\p", "\\p{L", "(?=a)*",
         "a{1", "x{", "\\1", "\\01", "\\8", "\\k", "\\p{Emoji=Y}", "\\p{Letters}", "\\u{110000}",
-        "\\x1", "\\a"};
+        "\\x1", "\\a", "\\-", "\\c1", "[\\c1]"};
+    // A brace that does not say how many times is a letter.
+    static const char *const good[] = {"{", "{}", "{a}", "{,5}", "{1", "a{,5}{", "x{a}{1}", "\\-"};
     static const char *const unknown[] = {"(?<a>b)(?<a>c)", "(?<\\u0061>b)"};
     workshop *self = workshop_open();
     for (uint32_t index = 0; index < sizeof(wrong) / sizeof(wrong[0]); index += 1) {
@@ -36,6 +39,9 @@ static void what_is_wrong_is_said(void) {
     }
     for (uint32_t index = 0; index < sizeof(unknown) / sizeof(unknown[0]); index += 1) {
         TEST_CHECK(error_of(self, unknown[index], 0) == BK_PATTERN_UNKNOWN);
+    }
+    for (uint32_t index = 0; index < sizeof(good) / sizeof(good[0]); index += 1) {
+        TEST_CHECK(error_of(self, good[index], 0) == BK_PATTERN_GOOD);
     }
     TEST_CHECK(error_of(self, "", 0) == BK_PATTERN_GOOD);
     // A zero is a letter as any other one.

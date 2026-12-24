@@ -588,15 +588,19 @@ static bool parse_escape_letter(bk_pattern_workshop *shop, bool is_class, uint32
         return parse_unicode(shop, letter);
     } else if (name == 'c') {
         const uint32_t control = parse_look(shop, 0) | 0x20U;
-        if (control < 'a' || control > 'z') {
+        const bool is_letter = control >= 'a' && control <= 'z';
+        // In a class it may also be a number or `_`, if there is no `u`.
+        const bool is_other = is_class && (shop->flags & BK_PATTERN_UNICODE) == 0 &&
+                              bk_pattern_byte_is_word(parse_look(shop, 0));
+        if (!is_letter && !is_other) {
             // The backslash is a letter, and the `c` comes later.
             if ((shop->flags & BK_PATTERN_UNICODE) != 0) return false;
             shop->at -= 1;
             *letter = '\\';
             return true;
         }
+        *letter = parse_look(shop, 0) & 0x1FU;
         shop->at += 1;
-        *letter = control & 0x1FU;
     } else if ((shop->flags & BK_PATTERN_UNICODE) != 0) {
         return letter_is_syntax(name) || (name == '-' && is_class);
     }
@@ -884,6 +888,13 @@ static void parse_next(bk_pattern_workshop *shop) {
         may_repeat = frame->kind != BK_NODE_LOOK || (!frame->is_back && !is_unicode);
         atom = frame_close(shop, &groups_before);
     } else {
+        uint32_t least = 0;
+        uint32_t most = 0;
+        if (parse_look(shop, 0) == '{' && parse_times(shop, &least, &most)) {
+            // There is nothing to repeat, as in `a{2}{3}`.
+            (void)bk_pattern_fail(shop, BK_PATTERN_WRONG);
+            return;
+        }
         atom = parse_atom(shop, &may_repeat);
         if (atom != BK_NODE_NONE) shop->nodes[atom].is_back = frame_top(shop)->is_back;
     }
