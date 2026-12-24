@@ -300,6 +300,9 @@ A frame colours a number of lines that the app chooses. If that is not enough, t
 state that they had before the edit, or none if they never had one, and the frame says that it is **late**: the next
 ones go on. What does not fit is counted in `left_out`, and a row that lost letters says so.
 
+A line that needs a state when the lexer has no room for more has no colours, and only that one. It is counted in
+`left_out`, and it is not late: no other frame would have them.
+
 ## The lines that stay at the top
 
 While what a line starts is under the top of the screen, the line stays there: `StickyScrollController`. `sticky.c` finds

@@ -110,6 +110,9 @@ void bk_lexer_clear(bk_lexer *lexer) {
     for (uint32_t index = 0; index < BK_LEXER_LATE_MAX; index += 1) lexer->late[index].used = 0;
     lexer->late_clock = 0;
     lexer->is_full = false;
+    lexer->was_full = false;
+    lexer->names_version += 1;
+    lexer->states_version += 1;
 }
 
 // Names ------------------------------------------------------------------------------------------
@@ -366,7 +369,11 @@ void bk_lexer_keep_close(bk_lexer *lexer) {
     BK_ASSERT(lexer->late != NULL);
     stacks_rebuild(lexer);
     lines_rebuild(lexer);
+    lexer->states_version += 1;
+    const uint32_t names = lexer->names.count;
     bk_names_keep(&lexer->names, lexer->names_kept);
+    BK_ASSERT(lexer->names.count <= names);
+    if (lexer->names.count < names) lexer->names_version += 1;
     // A name that went away may come back as another one.
     for (uint32_t index = 0; index < BK_LEXER_LATE_MAX; index += 1) lexer->late[index].used = 0;
     lexer->is_full = false;

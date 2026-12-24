@@ -1956,7 +1956,8 @@ typedef struct blk_frame_cursor {
 typedef struct blk_frame {
     uint32_t size; // sizeof(blk_frame)
     // Things that did not fit. Letters are lost only in a row that is cut. One without room for its
-    // width (`letters_max`) counts too, and its row may be wider or narrower than it says.
+    // width (`letters_max`) counts too, and its row may be wider or narrower than it says. So does
+    // a row whose line has no colours because the lexer had no room for the state after it.
     uint32_t left_out;
     uint64_t scroll_top; // Pixels.
     uint32_t scroll_left;

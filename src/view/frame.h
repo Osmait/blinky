@@ -146,7 +146,8 @@ typedef struct bk_frames {
     uint32_t current;               // The frame that the app has.
     uint64_t stamps;                // The last one given.
     uint64_t version;               // Of the projection, when the current frame was made.
-    uint64_t epoch;                 // Of the colours.
+    uint64_t names_version;         // Of the lexer of the colours: the numbers of the types.
+    uint64_t states_version;        // The same for the states.
     const bk_colours *colours;
     const bk_given *given[BK_GIVEN_LAYERS]; // As they were then.
     uint64_t given_versions[BK_GIVEN_LAYERS];

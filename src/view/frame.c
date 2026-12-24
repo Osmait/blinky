@@ -14,6 +14,7 @@
 #include "language/given_tokens.h"
 #include "rules/grammar.h"
 #include "rules/language.h"
+#include "rules/lexer.h"
 #include "text/blocks.h"
 #include "text/change.h"
 #include "text/document.h"
@@ -222,6 +223,7 @@ typedef struct frame_work {
     bool knows_brackets;  // The rows of `from` have the numbers of those looks.
     const bk_token *tokens;
     uint32_t tokens_count;
+    bool is_line_full; // It had no room in the lexer, so it has no colours.
     uint64_t version;  // Of the rows, when the first one was made.
     bk_view_row last;  // The last row that was made or taken.
     uint32_t span_end; // The row after the ones that are known to be together, or zero.
@@ -363,12 +365,18 @@ static bool tokens_load(frame_work *work, uint32_t line) {
     BK_ASSERT(line != NO_LINE);
     if (work->tokens_line == line) return true;
     bk_colours *colours = work->source->colours;
+    work->is_line_full = false;
     if (colours == NULL) {
         work->tokens = &plain;
         work->tokens_count = 1;
     } else if (!bk_colours_show(
                    colours, line, &work->lines_left, &work->tokens, &work->tokens_count)) {
         return false;
+    } else {
+        // A line that is always plain does not go through the lexer.
+        uint32_t state = BK_LEXER_NONE;
+        (void)bk_colours_state(colours, line, &state);
+        work->is_line_full = state != BK_LEXER_NONE && colours->lexer.was_full;
     }
     work->tokens_line = line;
     BK_ASSERT(work->tokens_count > 0);
@@ -542,6 +550,7 @@ static void row_make(frame_work *work, const bk_view_row *view, bk_frame_row *ro
     if (has_tokens) {
         const bool is_loaded = tokens_load(work, view->line);
         BK_ASSERT(is_loaded);
+        if (work->is_line_full) to->left_out += 1;
     }
     if (!has_tokens) row->flags |= BK_FRAME_ROW_IS_LATE;
     bk_row_tokens *tokens = &work->frames->tokens;
@@ -969,11 +978,18 @@ static bool given_is_same(const bk_frames *frames, const bk_frame_source *source
     return true;
 }
 
-static uint64_t epoch_of(const bk_colours *colours) {
-    if (colours == NULL) return 0;
+// What the numbers of the lexer mean: the types of the pieces, and the states of the rows.
+typedef struct frame_numbers {
+    uint64_t names;
+    uint64_t states;
+} frame_numbers;
+
+static frame_numbers numbers_of(const bk_colours *colours) {
+    if (colours == NULL) return (frame_numbers){.names = 0};
     BK_ASSERT(colours->lines_count > 0);
-    BK_ASSERT(colours->epoch > 0);
-    return colours->epoch;
+    BK_ASSERT(colours->lexer.names_version > 0);
+    return (frame_numbers){
+        .names = colours->lexer.names_version, .states = colours->lexer.states_version};
 }
 
 static bk_layers layers_of(const bk_frames *frames, const bk_frame_source *source) {
@@ -1036,9 +1052,9 @@ static bool frame_make(
     if (source->picks_count == 0) {
         bk_spans_keep(&projection->spans, line_first, line_last - line_first + 1U);
     }
-    const bool is_same_colours = source->colours == frames->colours &&
-                                 epoch_of(source->colours) == frames->epoch;
-    const bool is_as_before = is_same_colours && !frames->is_stale;
+    const frame_numbers numbers = numbers_of(source->colours);
+    const bool is_as_before = source->colours == frames->colours &&
+                              numbers.names == frames->names_version && !frames->is_stale;
     frame_work work = {.frames = frames,
         .source = source,
         .projection = projection,
@@ -1048,8 +1064,8 @@ static bool frame_make(
         .to_memory = frames->memory[next],
         .has_stamps = is_as_before,
         // A row that did not fit is made again, so it is told again.
-        .keeps = keeps && is_as_before && given_is_same(frames, source) &&
-                 projection->version == frames->version &&
+        .keeps = keeps && is_as_before && numbers.states == frames->states_version &&
+                 given_is_same(frames, source) && projection->version == frames->version &&
                  frames->frames[frames->current].left_out == 0,
         .lines_left = frames->options.colour_lines,
         .tokens_line = NO_LINE,
@@ -1090,33 +1106,44 @@ static bool frame_make_settled(bk_frames *frames, const bk_frame_source *source,
     return is_whole;
 }
 
+// One screen has more names of types than there is room for, so no row has colours. `is_late` if
+// there are lines without a state, whose names may be the ones that took the room.
+static void frame_make_plain(bk_frames *frames, bk_frame_source *used, bool is_late) {
+    BK_ASSERT(used->colours != NULL);
+    used->colours = NULL;
+    (void)frame_make_settled(frames, used, false);
+    bk_frame *to = &frames->frames[1U - frames->current];
+    to->left_out += 1;
+    to->is_late = is_late;
+    BK_ASSERT(to->rows_count <= frames->limits.rows_max);
+    for (uint32_t row = 0; row < to->rows_count; row += 1) {
+        to->rows[row].flags |= BK_FRAME_ROW_IS_LATE;
+    }
+}
+
 static const bk_frame *frame_give(bk_frames *frames, const bk_frame_source *source, bool keeps) {
     BK_ASSERT(source->scroll != NULL);
     BK_ASSERT(source->scroll->projection != NULL);
     bk_frame_source used = *source;
-    uint64_t epoch = epoch_of(used.colours);
+    if (used.colours != NULL) bk_colours_follow(used.colours);
+    const bool is_complete = used.colours == NULL || bk_colours_is_complete(used.colours);
+    const frame_numbers before = numbers_of(used.colours);
     if (!frame_make_settled(frames, &used, keeps)) return NULL;
-    if (epoch_of(used.colours) != epoch) {
-        // The colours needed room, so the types of the first rows may be of others now.
-        epoch = epoch_of(used.colours);
+    const frame_numbers after = numbers_of(used.colours);
+    if (after.names != before.names || after.states != before.states) {
+        // The colours needed room, so the types of the first rows may be of others now, and so may
+        // the states that the rows of the last frame had.
         // It looks at the same rows, so no width is missing, here and below.
         (void)frame_make_settled(frames, &used, false);
-        if (epoch_of(used.colours) != epoch) {
-            // One screen has more types than there is room for.
-            used.colours = NULL;
-            (void)frame_make_settled(frames, &used, false);
-            const uint32_t next = 1U - frames->current;
-            bk_frame *to = &frames->frames[next];
-            to->left_out += 1;
-            to->is_late = true;
-            for (uint32_t row = 0; row < to->rows_count; row += 1) {
-                to->rows[row].flags |= BK_FRAME_ROW_IS_LATE;
-            }
+        if (numbers_of(used.colours).names != after.names) {
+            frame_make_plain(frames, &used, !is_complete);
         }
     }
     frames->version = source->scroll->projection->version;
     frames->colours = used.colours;
-    frames->epoch = epoch_of(used.colours);
+    const frame_numbers numbers = numbers_of(used.colours);
+    frames->names_version = numbers.names;
+    frames->states_version = numbers.states;
     for (uint32_t layer = 0; layer < BK_GIVEN_LAYERS; layer += 1) {
         frames->given[layer] = used.given[layer];
         frames->given_versions[layer] = used.given[layer] != NULL ? used.given[layer]->version : 0;

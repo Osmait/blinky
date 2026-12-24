@@ -528,18 +528,28 @@ static void colours_that_need_room(void) {
     TEST_CHECK(row_type(frame, 3) == keyword);
     view_close(&self);
 
-    // If the screen alone needs more, it has no colours, but it has its letters.
+    // A line without room for the state after it has no colours, and the others have theirs: the
+    // text has as many states as fit after its first line.
     view_open(&self, "let a;", &limits_usual);
     states->count_max = 2;
     app_edit(self.document, 0, 0, nested);
-    frame = view_frame(&self);
-    TEST_CHECK(frame->is_late && frame->left_out > 0);
-    TEST_CHECK(frame->rows_count == 7);
-    for (uint32_t row = 0; row < 7; row += 1) {
-        TEST_CHECK((frame->rows[row].flags & BK_FRAME_ROW_IS_LATE) != 0);
-        TEST_CHECK(row_type(frame, row) == BK_INDEX_NONE);
+    uint32_t lines = 100;
+    TEST_CHECK(bk_colours_run(&self.colours, &lines));
+    for (uint32_t turn = 0; turn < 200; turn += 1) {
+        frame = view_frame(&self);
+        TEST_CHECK(!frame->is_late && frame->left_out == 5);
+        TEST_CHECK(frame->rows_count == 7);
+        TEST_CHECK(row_type(frame, 0) != row_type(frame, 1));
+        for (uint32_t row = 1; row < 6; row += 1) {
+            TEST_CHECK(row_type(frame, row) == row_type(frame, 1));
+            TEST_CHECK((frame->rows[row].flags & BK_FRAME_ROW_IS_LATE) == 0);
+        }
+        TEST_CHECK(row_type(frame, 6) == keyword);
+        for (uint32_t row = 0; turn > 0 && row < 7; row += 1) {
+            TEST_CHECK(is_same(&self, frame, row, row));
+        }
+        stamps_keep(&self, frame);
     }
-    TEST_CHECK(memcmp(&frame->text[frame->rows[6].text], "let a;", 6) == 0);
     view_close(&self);
 }
 

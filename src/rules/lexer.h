@@ -87,10 +87,13 @@ typedef struct bk_lexer {
     uint64_t late_clock;
     bk_pattern_workshop shop; // For the late ones.
     bk_pattern_room room;
-    uint8_t *line;    // A line with its `\n`.
-    uint8_t *scratch; // What comes out of replacing `$`.
-    uint8_t *small;   // A text without capitals.
-    bool is_full;     // Something did not fit since this was last looked at.
+    uint8_t *line;           // A line with its `\n`.
+    uint8_t *scratch;        // What comes out of replacing `$`.
+    uint8_t *small;          // A text without capitals.
+    bool is_full;            // Something did not fit since this was last looked at.
+    bool was_full;           // The last line that was coloured had no room, so it has no colours.
+    uint64_t names_version;  // Up when the number of a name may be of another one from now on.
+    uint64_t states_version; // The same for the states.
 } bk_lexer;
 
 /// Over an arena that measures it only counts. The languages have to live longer.

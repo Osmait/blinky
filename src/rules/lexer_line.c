@@ -740,6 +740,7 @@ void bk_lexer_colour(bk_lexer *lexer, uint32_t language, uint32_t state, const b
             colours->state = self.result;
         }
     }
+    lexer->was_full = colours->outcome == BK_LINE_FULL;
     if (colours->outcome == BK_LINE_GOOD) return;
     const bk_name nothing = {.text = NULL, .size = 0};
     colours->tokens[0] = (blk_token){
