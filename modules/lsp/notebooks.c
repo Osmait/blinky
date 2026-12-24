@@ -327,12 +327,12 @@ void bk_lsp_notebooks_offered(bk_lsp_sync *self, const bk_lsp_client *client) {
 
 // What the app does ------------------------------------------------------------------------------
 
-// The document of a cell goes. The server may have it still.
+// The document of a cell goes. The server may have it still, and one that ended has nothing.
 static void cell_drop(bk_lsp_sync *self, bk_lsp_client *client, bk_lsp_document *one) {
     BK_ASSERT(one->notebook > 0);
     bk_lsp_sync_drop(one);
     one->next = BK_LSP_CELL_NONE;
-    if (!one->is_told) {
+    if (!one->is_told || client->life > BK_LSP_READY) {
         one->number = 0;
     } else if (one->is_alone) {
         (void)bk_lsp_sync_tell(self, client, one);
@@ -351,16 +351,17 @@ static bk_result cells_add(
         blk_lsp_cell *cell = &cells[index];
         bk_lsp_document *one = NULL;
         const bk_result added = bk_lsp_sync_add(
-            self, cell->document, cell->address, cell->language, &one);
+            self, cell->document, cell->address, cell->language, notebook, &one);
         if (added != BK_OK) {
             cells_run run = {.first = *first, .count = index};
             for (one = run_next(self, &run); one != NULL; one = run_next(self, &run)) {
-                one->number = 0;
+                bk_lsp_sync_drop(one);
+                one->next = BK_LSP_CELL_NONE;
+                // One that came back waits again until the server knows that it went.
+                if (!one->is_told) one->number = 0;
             }
             return added;
         }
-        one->notebook = notebook;
-        one->next = BK_LSP_CELL_NONE;
         one->kind = cell->kind;
         cell->number = one->number;
         *link = (uint32_t)(one - self->documents);

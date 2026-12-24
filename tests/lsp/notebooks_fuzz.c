@@ -15,8 +15,17 @@
 // NOLINTNEXTLINE(misc-use-internal-linkage)
 int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size);
 
+// The server reads if there is little room left for what cannot wait, which is refused then.
+static void read_for_room(void) {
+    uint32_t pending = 0;
+    (void)blk_lsp_pending(world.lsp, &pending);
+    if (pending > SERVER_BYTES_MAX / 2U) (void)their_read();
+}
+
 // The server starts to want notebooks, or ends. Whether it does now.
 static bool change_mind(bool wants) {
+    // One that asks without reading is given up once its answer has no room.
+    read_for_room();
     server_say(&world,
         wants ? "{'id':7,'method':'client/unregisterCapability','params':{'unregisterations':["
                 "{'id':'n','method':'notebookDocument/sync'}]}}"
@@ -50,6 +59,8 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size) {
             has_wanted = true;
         }
         if (pick == 1 && (wants || !has_wanted)) {
+            // Its address may be opened again only once the server knows that it was closed.
+            read_for_room();
             blk_lsp_notebook_close(world.lsp, book);
             book = book_open();
         }

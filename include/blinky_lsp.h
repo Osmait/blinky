@@ -196,8 +196,9 @@ typedef struct blk_lsp_cells_change {
 } blk_lsp_cells_change;
 
 // Some cells go, and others come in their place. A cell that moves goes in one call and comes in
-// another. As `blk_lsp_notebook_open`. If there is no room to say it, the notebook is opened again
-// once there is, and until then nobody asks about its cells.
+// another, whatever the server does meanwhile. As `blk_lsp_notebook_open`. If there is no room to
+// say it, the notebook is opened again once there is, and until then nobody asks about its cells.
+// Until the server is told that a cell went, no other notebook may have it: BLK_LIMIT_REACHED.
 blk_result blk_lsp_notebook_changed(blk_lsp *lsp, const blk_lsp_cells_change *change);
 
 // After the app wrote the file.

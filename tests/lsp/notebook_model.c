@@ -283,6 +283,25 @@ void book_change(uint32_t book, uint32_t first, uint32_t removed, our_cell *fres
     ours_count = ours_count - removed + count;
 }
 
+void book_move(uint32_t book, uint32_t from, uint32_t to) {
+    our_cell cell = ours[from];
+    blk_lsp_cell cells[1];
+    cells_of(&cell, 1, cells);
+    const blk_lsp_cells_change out = {
+        .size = sizeof(out), .notebook = book, .first = from, .removed = 1};
+    const blk_lsp_cells_change in = {
+        .size = sizeof(in), .notebook = book, .first = to, .cells = cells, .cells_count = 1};
+    TEST_CHECK(to < ours_count);
+    TEST_CHECK(blk_lsp_notebook_changed(world.lsp, &out) == BLK_OK);
+    TEST_CHECK(blk_lsp_document_changed(world.lsp, cell.number) == BLK_INVALID);
+    TEST_CHECK(blk_lsp_notebook_changed(world.lsp, &in) == BLK_OK);
+    TEST_CHECK(cells[0].number > cell.number);
+    cell.number = cells[0].number;
+    (void)memmove(&ours[from], &ours[from + 1U], (ours_count - from - 1U) * sizeof(ours[0]));
+    (void)memmove(&ours[to + 1U], &ours[to], (ours_count - to - 1U) * sizeof(ours[0]));
+    ours[to] = cell;
+}
+
 void edit(blk_document *document, uint64_t start, uint64_t end, const char *text) {
     const blk_edit one = {
         .start = start, .end = end, .text = (const uint8_t *)text, .text_bytes = strlen(text)};
@@ -336,7 +355,7 @@ void any_step(uint32_t book, notebook_source *source) {
     static const char *const words[] = {"a", "\n", "\xF0\x9F\x98\x80", "x = 1\ny", "\"", ""};
     static char big[3000];
     if (big[0] == '\0') (void)memset(big, 'b', sizeof(big) - 1U);
-    const uint32_t pick = notebook_below(source, 10);
+    const uint32_t pick = notebook_below(source, 11);
     if (pick < 6 && ours_count > 0) {
         our_cell *cell = &ours[notebook_below(source, ours_count)];
         const uint64_t bytes = blk_text_end(blk_document_text(cell->document)).byte;
@@ -354,6 +373,9 @@ void any_step(uint32_t book, notebook_source *source) {
         (void)memmove(&ours[at], &ours[at + 1U], (ours_count - at) * sizeof(ours[0]));
     } else if (pick == 7) {
         step_said(blk_lsp_notebook_saved(world.lsp, book));
+    } else if (pick == 10 && ours_count > 0) {
+        const uint32_t from = notebook_below(source, ours_count);
+        book_move(book, from, notebook_below(source, ours_count));
     } else {
         our_cell fresh[4];
         const uint32_t first = notebook_below(source, ours_count + 1U);

@@ -78,5 +78,8 @@ void end(uint32_t book);
 uint32_t book_open(void);
 void book_change(uint32_t book, uint32_t first, uint32_t removed, our_cell *fresh, uint32_t count);
 
+/// Takes a cell out and puts it in again, with the same address and document, in two calls.
+void book_move(uint32_t book, uint32_t from, uint32_t to);
+
 /// One thing that a person does with a notebook.
 void any_step(uint32_t book, notebook_source *source);

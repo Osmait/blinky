@@ -89,9 +89,10 @@ const bk_lsp_document *bk_lsp_sync_find(const bk_lsp_sync *self, blk_piece addre
 bk_result bk_lsp_sync_open(bk_lsp_sync *self, bk_lsp_client *client, blk_document *document,
     blk_piece address, blk_piece language, uint32_t *number);
 
-/// The same without telling anybody.
+/// The same without telling anybody. `notebook` is the one that it is a cell of, or zero. One that
+/// comes back to its notebook before the server knew that it went is told already, and late.
 bk_result bk_lsp_sync_add(bk_lsp_sync *self, blk_document *document, blk_piece address,
-    blk_piece language, bk_lsp_document **added);
+    blk_piece language, uint32_t notebook, bk_lsp_document **added);
 
 /// Its document goes away. Its place is taken until the server knows it.
 void bk_lsp_sync_drop(bk_lsp_document *one);

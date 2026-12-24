@@ -86,7 +86,8 @@ What a document has besides is its notebook, its place in it, and its kind: text
   notebooks, those documents are closed, and the notebook is opened with its cells.
 - **Without room for a change of a text**, all the text of that cell goes later, as with any document. Without room for a
   change of the cells, the notebook is marked and nobody asks about any of them. Once there is room, it is closed and
-  opened again, whole. The server still has the cells that went, so they keep their places until it is told.
+  opened again, whole. The server still has the cells that went, so they keep their places until it is told. One that comes
+  back to its notebook before that takes its own place again. With a server that ended, nobody has to be told.
 - **A choice that does not fit** in its room, of 4 KiB of text or 256 values, is refused if it is registered later. At the
   start, it counts as none.
 - **A cell that moves** goes in one change and comes in another. In one alone it would open and close the same address, and

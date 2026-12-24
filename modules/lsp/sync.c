@@ -540,23 +540,42 @@ void bk_lsp_sync_flush(bk_lsp_sync *self, bk_lsp_client *client, bool are_closed
     }
 }
 
+// Whether a cell that went is still open in the server, which waits to be told. Until then it may
+// come back to its notebook, in its place. As a document alone it has the language that it had.
+static bool sync_may_return(const bk_lsp_document *one, uint32_t notebook, blk_piece language) {
+    BK_ASSERT(one->number > 0);
+    BK_ASSERT(one->document != NULL || one->is_told);
+    if (one->document != NULL || notebook == 0 || one->notebook != notebook) return false;
+    if (!one->is_alone) return true;
+    return one->language_bytes == language.text_bytes &&
+           (language.text_bytes == 0 ||
+               bk_memory_is_equal(one->language, language.text, language.text_bytes));
+}
+
 bk_result bk_lsp_sync_add(bk_lsp_sync *self, blk_document *document, blk_piece address,
-    blk_piece language, bk_lsp_document **added) {
+    blk_piece language, uint32_t notebook, bk_lsp_document **added) {
     BK_ASSERT(document != NULL);
     BK_ASSERT(added != NULL);
     if (address.text_bytes == 0) return BK_INVALID;
     if (address.text_bytes > BK_LSP_ADDRESS_BYTES_MAX) return BK_LIMIT_REACHED;
     if (language.text_bytes > BK_LSP_LANGUAGE_BYTES_MAX) return BK_LIMIT_REACHED;
     const bk_lsp_document *same = sync_find(self, address, true);
-    if (same != NULL) return same->document == NULL ? BK_LIMIT_REACHED : BK_INVALID;
-    uint32_t index = 0;
-    while (index < self->documents_max && self->documents[index].number > 0) index += 1;
+    const bool returns = same != NULL && sync_may_return(same, notebook, language);
+    if (same != NULL && !returns) return same->document == NULL ? BK_LIMIT_REACHED : BK_INVALID;
+    uint32_t index = returns ? (uint32_t)(same - self->documents) : 0;
+    while (!returns && index < self->documents_max && self->documents[index].number > 0) index += 1;
     if (index == self->documents_max || self->number_last == INT32_MAX) return BK_LIMIT_REACHED;
     bk_lsp_document *one = &self->documents[index];
+    BK_ASSERT(!returns || one->version < INT32_MAX);
     self->number_last += 1;
     *one = (bk_lsp_document){.document = document,
         .number = self->number_last,
-        .version = 1,
+        .version = returns ? one->version + 1U : 1U,
+        .notebook = notebook,
+        .next = BK_LSP_CELL_NONE,
+        .is_told = returns,
+        .is_late = returns,
+        .is_alone = returns && one->is_alone,
         .address_bytes = (uint32_t)address.text_bytes,
         .language_bytes = (uint32_t)language.text_bytes};
     bk_memory_copy(one->address, address.text, address.text_bytes);
@@ -573,7 +592,7 @@ bk_result bk_lsp_sync_open(bk_lsp_sync *self, bk_lsp_client *client, blk_documen
     bk_lsp_document *one = NULL;
     BK_ASSERT(document != NULL);
     BK_ASSERT(number != NULL);
-    const bk_result added = bk_lsp_sync_add(self, document, address, language, &one);
+    const bk_result added = bk_lsp_sync_add(self, document, address, language, 0, &one);
     if (added != BK_OK) return added;
     *number = one->number;
     // Without room now, it goes later.

@@ -152,6 +152,134 @@ static void registered_later(void) {
     end(book);
 }
 
+// What a server does while its cells move.
+typedef enum moving {
+    WORKS,
+    LOST,
+    STOPPED,
+    UNREGISTERED,
+    READS_NOTHING,
+    READS_NOTHING_ALONE, // And it knows of no notebooks.
+    MOVINGS_COUNT,
+} moving;
+
+#define WANTS                                                                                      \
+    "{'id':1,'method':'client/registerCapability','params':{'registrations':["                     \
+    "{'id':'n','method':'notebookDocument/sync','registerOptions':"                                \
+    "{'notebookSelector':[{'notebook':'jupyter'}]}}]}}"
+
+static void server_does(moving what) {
+    if (what == LOST) blk_lsp_lose(world.lsp);
+    if (what == STOPPED) {
+        TEST_CHECK(blk_lsp_stop_server(world.lsp) == BLK_OK);
+        server_say(&world, "{'id':2,'result':null}");
+        TEST_CHECK(server_event(&world).kind == BLK_LSP_STOPPED);
+    }
+    if (what == UNREGISTERED) {
+        server_say(&world, "{'id':2,'method':'client/unregisterCapability','params':{"
+                           "'unregisterations':[{'id':'n','method':'notebookDocument/sync'}]}}");
+        TEST_CHECK(server_event(&world).kind == BLK_LSP_TOLD);
+    }
+}
+
+// Each cell goes and others come, more times than places, so none of them is left behind.
+static void ended_without_places(uint32_t book) {
+    for (uint32_t turn = 0; turn < 300; turn += 1) {
+        our_cell fresh = cell_new("python", "c");
+        book_change(book, turn % 3U, 1, &fresh, 1);
+    }
+    blk_lsp_notebook_close(world.lsp, book);
+    for (uint32_t at = 0; at < ours_count; at += 1) {
+        TEST_CHECK(blk_document_destroy(ours[at].document) == BLK_OK);
+    }
+    blk_lsp_destroy(world.lsp);
+    TEST_CHECK(world.memory.alive == 0);
+}
+
+// A cell that moves goes in one call and comes in another, whatever the server does meanwhile.
+static void moved(void) {
+    static char big[3000];
+    (void)memset(big, 'b', sizeof(big) - 1U);
+    for (moving what = WORKS; what < MOVINGS_COUNT; what += 1) {
+        const bool is_alone = what == READS_NOTHING_ALONE;
+        const bool is_quiet = what == READS_NOTHING || is_alone;
+        begin("{'textDocumentSync':2}");
+        if (!is_alone) {
+            server_say(&world, WANTS);
+            TEST_CHECK(server_event(&world).kind == BLK_LSP_TOLD);
+        }
+        for (uint32_t at = 0; at < 3; at += 1) ours[at] = cell_new("python", is_quiet ? big : "a");
+        ours_count = 3;
+        const uint32_t book = book_open();
+        (void)their_read();
+        server_does(what);
+        for (uint32_t turn = 0; turn < 300; turn += 1) {
+            book_move(book, turn % 3U, (turn + 1U + (turn % 2U)) % 3U);
+            edit(ours[0].document, 0, 0, "z");
+            const blk_result said = blk_lsp_document_changed(world.lsp, ours[0].number);
+            TEST_CHECK(said == BLK_OK || (is_quiet && said == BLK_LIMIT_REACHED));
+            if (what != WORKS) continue;
+            (void)their_read();
+            check_same(NULL);
+        }
+        if (what == LOST || what == STOPPED) {
+            ended_without_places(book);
+            continue;
+        }
+        if (what == UNREGISTERED) {
+            server_say(&world, WANTS);
+            TEST_CHECK(server_event(&world).kind == BLK_LSP_TOLD);
+        }
+        (void)their_read();
+        if (is_alone) check_alone();
+        if (!is_alone) check_same(NULL);
+        end(book);
+    }
+}
+
+// One that comes back with another that is refused waits as before, and may come alone.
+static void moved_and_refused(void) {
+    begin(ANY);
+    ours[0] = cell_new("python", "a");
+    ours[1] = cell_new("python", "b");
+    ours_count = 2;
+    const uint32_t book = book_open();
+    (void)their_read();
+    // A message that leaves no room for the next one.
+    static char params[SERVER_BYTES_MAX];
+    (void)memset(params, '1', SERVER_BYTES_MAX - 200U);
+    TEST_CHECK(blk_lsp_tell(world.lsp, BLK_LSP_SET_TRACE, piece(params)) == BLK_OK);
+    const blk_lsp_cells_change out = {.size = sizeof(out), .notebook = book, .removed = 1};
+    TEST_CHECK(blk_lsp_notebook_changed(world.lsp, &out) == BLK_OK);
+    blk_lsp_cell cells[2];
+    for (uint32_t at = 0; at < 2; at += 1) {
+        cells[at] = (blk_lsp_cell){.document = ours[at].document,
+            .address = piece(ours[at].name),
+            .language = piece("python"),
+            .kind = BLK_LSP_CELL_CODE};
+    }
+    blk_lsp_cells_change in = {
+        .size = sizeof(in), .notebook = book, .cells = cells, .cells_count = 2};
+    TEST_CHECK(blk_lsp_notebook_changed(world.lsp, &in) == BLK_INVALID);
+    TEST_CHECK(blk_lsp_document_find(world.lsp, cells[0].address) == 0);
+    // Another notebook cannot have it yet.
+    const blk_lsp_notebook other = {.size = sizeof(other),
+        .cells_count = 1,
+        .cells = cells,
+        .address = piece("file:///a/c.nb"),
+        .type = piece("jupyter")};
+    uint32_t number = 0;
+    TEST_CHECK(blk_lsp_notebook_open(world.lsp, &other, &number) == BLK_LIMIT_REACHED);
+    in.cells_count = 1;
+    TEST_CHECK(blk_lsp_notebook_changed(world.lsp, &in) == BLK_OK);
+    ours[0].number = cells[0].number;
+    TEST_CHECK(hover(ours[0].number) == BLK_LIMIT_REACHED);
+    (void)their_read();
+    check_same(NULL);
+    TEST_CHECK(hover(ours[0].number) == BLK_OK);
+    end(book);
+}
+
 static void what_is_refused(void) {
     begin(NULL);
     ours[0] = cell_new("python", "a");
@@ -247,6 +375,8 @@ int main(void) {
         TEST_CASE(always_the_same),
         TEST_CASE(without_room),
         TEST_CASE(registered_later),
+        TEST_CASE(moved),
+        TEST_CASE(moved_and_refused),
         TEST_CASE(what_is_refused),
         TEST_CASE(only_what_it_wants),
     };
