@@ -28,8 +28,6 @@ static bool references_are_good(const blk_reference *references, uint32_t count)
     for (uint32_t index = 0; index < count; index += 1) {
         const blk_reference *one = &references[index];
         if (!kind_is_good(one->file) || one->reserved != 0) return false;
-        // More than any text has, so that the distance between two places is a number.
-        if (one->line > UINT32_MAX || one->unit > UINT32_MAX) return false;
         if (one->line_end < one->line) return false;
         if (one->line_end == one->line && one->unit_end < one->unit) return false;
     }

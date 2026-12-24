@@ -239,6 +239,29 @@ static void every_struct_with_size_can_grow(void) {
     }
 }
 
+// The number of a line in a struct is a `u32`, but for the two of the stable part (#149).
+static void lines_have_32_bits(void) {
+    static const char *const names[] = {"line", "line_end", "start_line", "end_line"};
+    const json parsed = layout_parse();
+    const uint32_t structs = json_member(&parsed, 0, "structs");
+    uint32_t count = 0;
+    uint32_t key = structs + 1U;
+    for (uint32_t index = 0; index < parsed.nodes[structs].count; index += 1) {
+        const uint32_t fields = json_member(&parsed, key + 1U, "fields");
+        char name[NAME_BYTES_MAX] = "";
+        TEST_CHECK(json_text(&parsed, key, name, sizeof(name)) < sizeof(name));
+        const bool is_stable = strcmp(name, "blk_place") == 0 || strcmp(name, "blk_position") == 0;
+        key = parsed.nodes[key + 1U].next;
+        for (uint32_t which = 0; which < sizeof(names) / sizeof(names[0]); which += 1) {
+            const uint32_t field = json_member(&parsed, fields, names[which]);
+            if (field == JSON_NONE) continue;
+            TEST_CHECK(bytes_of(&parsed, field) == (is_stable ? 8U : 4U));
+            count += 1;
+        }
+    }
+    TEST_CHECK(count > 10);
+}
+
 static _Noreturn void failure_seen(
     void *context, const char *condition, const char *file, uint32_t line) {
     const bool is_good = strcmp(context, "mine") == 0 && strstr(condition, "buffer") != NULL &&
@@ -279,6 +302,7 @@ int main(void) {
         TEST_CASE(everything_in_the_header_is_there),
         TEST_CASE(the_numbers_are_the_ones_of_the_compiler),
         TEST_CASE(every_struct_with_size_can_grow),
+        TEST_CASE(lines_have_32_bits),
         TEST_CASE(a_small_buffer_gets_the_start),
         TEST_CASE(the_app_is_told_of_a_failure),
     };

@@ -270,7 +270,7 @@ static void act_scan(world *self) {
         .allowed_count = take(self) % 3U,
         .allowed = allowed};
     const uint32_t what = take(self) % 3U;
-    const uint64_t line = take(self) % (blk_text_end(text).line + 1U);
+    const uint32_t line = take(self) % ((uint32_t)blk_text_end(text).line + 1U);
     blk_scan scan = {.size = sizeof(scan)};
     if (blk_scan_open(text, what, line, &scan) != BLK_OK) return;
     uint64_t last = 0;

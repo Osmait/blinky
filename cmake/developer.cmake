@@ -903,6 +903,9 @@ blinky_sample_lint(result_ignored bugprone-unused-return-value)
 blinky_sample_lint(include_missing misc-include-cleaner)
 blinky_sample(array_variable -Wvla ${CMAKE_C_COMPILER} -std=c11 -Weverything -Werror -c
   "${PROJECT_SOURCE_DIR}/tests/samples/array_variable.c" -o "${PROJECT_BINARY_DIR}/sample.o")
+blinky_sample(lines_as_bytes incompatible-pointer-types ${CMAKE_C_COMPILER} -std=c11 -Werror
+  "-I${PROJECT_SOURCE_DIR}/include" -c "${PROJECT_SOURCE_DIR}/tests/samples/lines_as_bytes.c"
+  -o "${PROJECT_BINARY_DIR}/sample_lines.o")
 blinky_sample(format clang-format-violations ${CLANG_FORMAT} --dry-run --Werror
   "${PROJECT_SOURCE_DIR}/tests/samples/format.c")
 

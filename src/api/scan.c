@@ -81,13 +81,13 @@ static void scan_keep(blk_scan *scan, const scan_place *place) {
     bk_memory_copy(scan->inside, place, sizeof(*place));
 }
 
-blk_result blk_scan_open(const blk_text *text, uint32_t what, uint64_t line, blk_scan *scan) {
+blk_result blk_scan_open(const blk_text *text, uint32_t what, uint32_t line, blk_scan *scan) {
     BK_ASSERT(text != NULL);
     BK_ASSERT(scan != NULL);
     const bk_reader *reader = bk_api_reader(text);
     if (!bk_app_scan_fits(scan) || what > BLK_SCAN_LOOKALIKES) return BLK_INVALID;
     if (line > bk_reader_end(reader).of[BK_SUM_BREAKS]) return BLK_INVALID;
-    const bk_line start = {(uint32_t)line};
+    const bk_line start = {line};
     scan_place place = {.addresses = {.at = 0}};
     if (what == BLK_SCAN_ADDRESSES) place.addresses = bk_addresses_open(reader, start);
     if (what == BLK_SCAN_TINTS) place.tints = bk_tints_open(reader, start);

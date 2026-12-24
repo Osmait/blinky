@@ -372,10 +372,10 @@ blk_result blk_lsp_references_get(const blk_lsp_answer *from, blk_reference *ref
             end = kept;
         }
         references[*count - 1U] = (blk_reference){.file = file,
-            .line = start.line,
-            .unit = start.column,
-            .line_end = end.line,
-            .unit_end = end.column,
+            .line = (uint32_t)start.line,
+            .unit = (uint32_t)start.column,
+            .line_end = (uint32_t)end.line,
+            .unit_end = (uint32_t)end.column,
             .id = item};
     }
     return bk_lsp_counted(*count, references_max);

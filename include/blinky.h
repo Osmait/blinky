@@ -11,6 +11,9 @@
 // - A field `reserved` that the app gives is zero, or it is `BLK_INVALID`.
 // - Where a number says yes or no, zero is no, and any other one is yes.
 // - Places are bytes of the text, from zero, and always between two letters. Lines are from zero.
+// - A line has 32 bits in all that needs `BLK_UNSTABLE`, as no text has more. In the rest it has
+// 64,
+//   as a place.
 // - Inside there is only `\n`. How each line ends is said once, and it is used when saving.
 // - One thread at a time uses a document. A snapshot, and its text, can be used from any thread.
 // - Memory is only asked for where it says **Allocates**. Nothing calls the app from another place.
@@ -668,6 +671,13 @@ typedef struct blk_range {
     uint64_t start;
     uint64_t end;
 } blk_range;
+
+// Lines from `start` up to the one before `end`. It is not a `blk_range`, so that nobody gives
+// lines where bytes go.
+typedef struct blk_line_range {
+    uint32_t start;
+    uint32_t end;
+} blk_line_range;
 
 // How many bytes the first word of a text has, wherever it is, or zero if there is none. The text
 // is valid until it returns.
@@ -3160,11 +3170,10 @@ typedef struct blk_diff_info {
 // BLK_BUSY until `blk_diff_run` says 1, and BLK_INVALID if there are no texts.
 blk_result blk_diff_info_get(const blk_diff *diff, blk_diff_info *info);
 
-// Lines from `start` up to the one before `end`, from 0. If both are the same, the change goes
-// before that line.
+// If `start` and `end` are the same, the change goes before that line.
 typedef struct blk_diff_lines {
-    blk_range original;
-    blk_range modified;
+    blk_line_range original;
+    blk_line_range modified;
 } blk_diff_lines;
 
 typedef struct blk_diff_change {
@@ -3318,10 +3327,10 @@ blk_result blk_problems_next(const blk_problem *problems, uint32_t count,
 // file may not be open, so it has lines and UTF-16 units, as the server says them.
 typedef struct blk_reference {
     blk_piece file; // Its address. The app writes the same one for the same file.
-    uint64_t line;
-    uint64_t unit;
-    uint64_t line_end;
-    uint64_t unit_end;
+    uint32_t line;
+    uint32_t unit;
+    uint32_t line_end;
+    uint32_t unit_end;
     uint32_t id; // Of the app: its place in the answer. The first one to go to is usually the 0.
     uint32_t reserved; // Zero.
 } blk_reference;
@@ -3490,7 +3499,7 @@ typedef struct blk_scan_found {
 
 // From the start of a line. `options` is only for BLK_SCAN_LOOKALIKES, and lives as long as the
 // scan does.
-blk_result blk_scan_open(const blk_text *text, uint32_t what, uint64_t line, blk_scan *scan);
+blk_result blk_scan_open(const blk_text *text, uint32_t what, uint32_t line, blk_scan *scan);
 
 // Finds the next one before a place, which is where a line starts or the end of the text.
 // BLK_NOTHING_TO_DO if there are no more. It reads up to `*bytes` bytes, which goes down with what

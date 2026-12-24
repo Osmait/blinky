@@ -38,9 +38,7 @@ static int32_t files_compare(blk_piece one, blk_piece other) {
     return one.text[shared] < other.text[shared] ? -1 : 1;
 }
 
-static int32_t numbers_compare(uint64_t one, uint64_t other) {
-    BK_ASSERT(one <= UINT32_MAX);
-    BK_ASSERT(other <= UINT32_MAX);
+static int32_t numbers_compare(uint32_t one, uint32_t other) {
     if (one == other) return 0;
     return one < other ? -1 : 1;
 }

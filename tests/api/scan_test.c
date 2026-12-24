@@ -33,7 +33,7 @@ static void page_close(page *self) {
     TEST_CHECK(self->memory.alive == 0);
 }
 
-static blk_scan scan_open(const page *self, uint32_t what, uint64_t line) {
+static blk_scan scan_open(const page *self, uint32_t what, uint32_t line) {
     blk_scan scan = {.size = sizeof(scan)};
     TEST_CHECK(blk_scan_open(self->text, what, line, &scan) == BLK_OK);
     TEST_CHECK(scan.what == what);

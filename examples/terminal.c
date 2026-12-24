@@ -980,7 +980,7 @@ static void definition_read(app *self, uint32_t value) {
         place_go(self, place);
     } else {
         (void)snprintf(self->message, sizeof(self->message), "It is in %.*s:%u",
-            (int)found.file.text_bytes, (const char *)found.file.text, (uint32_t)found.line + 1U);
+            (int)found.file.text_bytes, (const char *)found.file.text, found.line + 1U);
     }
 }
 

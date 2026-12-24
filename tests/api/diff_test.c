@@ -76,6 +76,11 @@ static void range_check(const blk_range *range, uint64_t start, uint64_t end) {
     TEST_CHECK(range->end == end);
 }
 
+static void lines_check(const blk_line_range *range, uint32_t start, uint32_t end) {
+    TEST_CHECK(range->start == start);
+    TEST_CHECK(range->end == end);
+}
+
 static void what_changed(void) {
     two_texts self;
     two_open(&self, "a\nb\nc\nd", "a\nx\nc\nd\ne");
@@ -85,10 +90,10 @@ static void what_changed(void) {
         TEST_CHECK(info.is_late == 0 && info.is_coarse == 0 && info.lacks_moves == 0);
         blk_diff_change changes[3];
         TEST_CHECK(blk_diff_changes(self.diff, 0, changes, 3) == 2);
-        range_check(&changes[0].lines.original, 1, 2);
-        range_check(&changes[0].lines.modified, 1, 2);
-        range_check(&changes[1].lines.original, 4, 4);
-        range_check(&changes[1].lines.modified, 4, 5);
+        lines_check(&changes[0].lines.original, 1, 2);
+        lines_check(&changes[0].lines.modified, 1, 2);
+        lines_check(&changes[1].lines.original, 4, 4);
+        lines_check(&changes[1].lines.modified, 4, 5);
         blk_diff_part part;
         TEST_CHECK(changes[0].parts_count == 1);
         TEST_CHECK(blk_diff_parts(self.diff, changes[0].parts_first, &part, 1) == 1);
@@ -96,7 +101,7 @@ static void what_changed(void) {
         range_check(&part.modified, 2, 3);
         // One at a time, and none after the last one.
         TEST_CHECK(blk_diff_changes(self.diff, 1, changes, 1) == 1);
-        range_check(&changes[0].lines.original, 4, 4);
+        lines_check(&changes[0].lines.original, 4, 4);
         TEST_CHECK(blk_diff_changes(self.diff, 2, changes, 1) == 0);
         TEST_CHECK(blk_diff_changes(self.diff, 0, NULL, 0) == 0);
     }
@@ -128,7 +133,7 @@ static void lines_that_went_to_another_place(void) {
     TEST_CHECK(info.moves_count == 1);
     blk_diff_move move;
     TEST_CHECK(blk_diff_moves(self.diff, 0, &move, 1) == 1);
-    const uint64_t lines = move.lines.original.end - move.lines.original.start;
+    const uint32_t lines = move.lines.original.end - move.lines.original.start;
     TEST_CHECK(lines >= 3);
     TEST_CHECK(move.lines.modified.end - move.lines.modified.start == lines);
     TEST_CHECK(move.changes_count == 0); // It is the same text.

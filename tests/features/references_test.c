@@ -10,7 +10,7 @@
 #include <stdint.h>
 #include <string.h>
 
-static blk_reference at(const char *file, uint64_t line, uint64_t unit) {
+static blk_reference at(const char *file, uint32_t line, uint32_t unit) {
     return (blk_reference){
         .file = {.text = (const uint8_t *)file, .text_bytes = strlen(file)},
         .line = line,
