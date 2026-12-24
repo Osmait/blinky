@@ -453,11 +453,17 @@ static void a_full_lexer_does_not_look_again_each_time(void) {
     static world self;
     char *text = deep_text();
     world_make(&self, blk_grammar_json(), text, DEEP_LINES + 2U, 0);
-    const uint64_t epoch = self.colours.epoch;
-    uint32_t steps = UINT32_MAX;
-    TEST_CHECK(bk_colours_run(&self.colours, &steps));
-    // It goes up each time that the lexer makes room.
-    const uint64_t rooms = self.colours.epoch - epoch;
+    uint32_t rooms = 0;
+    uint32_t steps = 0;
+    bool is_done = false;
+    while (!is_done) {
+        const uint32_t wait = self.colours.room_wait;
+        steps = 1;
+        is_done = bk_colours_run(&self.colours, &steps);
+        // It starts to wait each time that the lexer makes room.
+        if (self.colours.room_wait > wait) rooms += 1;
+    }
+    steps = UINT32_MAX;
     TEST_CHECK(rooms > 0);
     TEST_CHECK(rooms < DEEP_LINES / 50U);
     // Without those lines there is room again.

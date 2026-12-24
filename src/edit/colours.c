@@ -245,6 +245,8 @@ static bk_line_colours colours_text(bk_colours *colours, uint32_t state, bk_line
     bk_lexer_colour(lexer, language, state, &text, &made);
     if (colours->room_wait > 0) {
         colours->room_wait -= 1;
+        // Who paints has to know that a line had no room.
+        if (made.outcome == BK_LINE_FULL) colours->epoch += 1;
     } else if (made.outcome == BK_LINE_FULL) {
         colours_room(colours);
         bk_lexer_colour(lexer, language, state, &text, &made);

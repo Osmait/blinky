@@ -43,7 +43,7 @@ struct bk_colours {
     uint32_t lines_count;        // Of the text followed.
     uint32_t *states;            // Before each line.
     uint32_t known;              // The states before the lines up to here are right.
-    uint64_t epoch;              // It goes up when a number may be given to another state or type.
+    uint64_t epoch;              // Up when a number may get another meaning, or for lack of room.
     uint32_t room_wait;          // Lines to colour before the lexer may make room again.
     // Old states after some edits, over one place for each state: each stretch is right if the
     // state that it starts with comes out the same. None starts before `known`.
