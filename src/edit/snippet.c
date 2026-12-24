@@ -403,6 +403,10 @@ uint32_t bk_snippet_write(const bk_snippet_room *room, uint32_t marker, uint8_t 
     uint32_t bytes = 0;
     for (uint32_t at = marker; at != BK_MARKER_NONE; at = bk_marker_next(room, marker, at)) {
         const bk_name text = bk_slice_name(room, bk_marker_own_text(room, at));
+        if (text.size > UINT32_MAX - bytes) {
+            BK_ASSERT(to == NULL); // Nobody has that room.
+            return UINT32_MAX;
+        }
         if (to != NULL) bk_memory_copy(to + bytes, text.text, text.size);
         bytes += text.size;
     }

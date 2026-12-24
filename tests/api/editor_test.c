@@ -789,6 +789,42 @@ static void edits_that_do_not_fit(void) {
     world_close(&self);
 }
 
+// What a command would write is counted in 64 bits: past 4 GiB, 32 of them say that it is small.
+static void more_than_four_gigabytes_do_not_fit(void) {
+    world self;
+    world_open(&self, "");
+    // Each line gets as wide as the widest one: 65,537 lines of 65,535 letters.
+    static uint8_t block[131071];
+    memset(block, 'x', 65535);
+    memset(&block[65535], '\n', 65536);
+    const blk_editor_command paste = {.size = sizeof(paste),
+        .kind = BLK_DO_PASTE,
+        .flags = BLK_HOW_BLOCK,
+        .text = block,
+        .text_bytes = sizeof(block)};
+    TEST_CHECK(blk_editor_do(self.editor, &paste, NULL) == BLK_LIMIT_REACHED);
+    text_is(&self, "");
+    // A place and 10,737 more with its text: 2^32 bytes and 17,944 more.
+    static uint8_t places[5U + 399980U + (2U * 10737U)] = "${1:";
+    memset(&places[4], 'x', 399980);
+    places[399984] = '}';
+    for (uint32_t at = 399985; at < sizeof(places); at += 2) {
+        places[at] = '$';
+        places[at + 1U] = '1';
+    }
+    const uint32_t flags[] = {BLK_SNIPPET_KEEPING_BLANKS, 0};
+    for (uint32_t index = 0; index < 2; index += 1) {
+        const blk_snippet snippet = {.size = sizeof(snippet),
+            .flags = flags[index],
+            .text = {.text = places, .text_bytes = sizeof(places)}};
+        TEST_CHECK(blk_editor_snippet(self.editor, &snippet, NULL) == BLK_LIMIT_REACHED);
+        text_is(&self, "");
+    }
+    TEST_CHECK(run_with(&self, BLK_DO_TYPE, 0, "a") == BLK_OK);
+    text_is(&self, "a");
+    world_close(&self);
+}
+
 // A text that is not UTF-8 is refused by every call that takes one.
 static void what_is_not_utf8_is_invalid(void) {
     world self;
@@ -992,6 +1028,7 @@ int main(void) {
         TEST_CASE(a_wrong_snippet_changes_nothing),
         TEST_CASE(what_is_not_utf8_is_invalid),
         TEST_CASE(letters_that_do_not_fit),
+        TEST_CASE(more_than_four_gigabytes_do_not_fit),
         TEST_CASE(edits_that_do_not_fit),
         TEST_CASE(more_matches_than_cursors),
         TEST_CASE(the_indentation_follows_the_tab),

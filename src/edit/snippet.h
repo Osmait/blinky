@@ -175,7 +175,8 @@ uint32_t bk_marker_next(const bk_snippet_room *room, uint32_t root, uint32_t at)
 /// The bytes that a marker writes by itself, as `len`: a text, or the first option of a choice.
 bk_slice bk_marker_own_text(const bk_snippet_room *room, uint32_t marker);
 
-/// `toString`, and `fullLen` with `to` NULL. How many bytes it is.
+/// `toString`, and `fullLen` with `to` NULL. How many bytes it is, or UINT32_MAX for that many or
+/// more: places with one number share their text, so a small tree may write more than 4 GiB.
 uint32_t bk_snippet_write(const bk_snippet_room *room, uint32_t marker, uint8_t *to);
 
 /// Where a marker starts in the text of its root.

@@ -191,12 +191,12 @@ static uint8_t *paste_block_text(
     return &to[at];
 }
 
-static uint32_t paste_block_bytes(const paste_block *block, uint32_t before, bk_name line) {
+static uint64_t paste_block_bytes(const paste_block *block, uint32_t before, bk_name line) {
     BK_ASSERT(block->tab_size > 0);
     const uint32_t end = bk_columns_visible_after(
         line.text, line.size, block->visible, block->tab_size);
     BK_ASSERT(end <= block->end);
-    return before + line.size + (block->end - end);
+    return (uint64_t)before + line.size + (block->end - end);
 }
 
 // The lines that go past the end of the text: each one on a new line, after the spaces of the
@@ -205,7 +205,7 @@ static void paste_block_rest(bk_editor *editor, const bk_moves *moves, const bk_
     const paste_block *block, uint32_t from) {
     BK_ASSERT(from <= command->text_bytes);
     BK_ASSERT(editor->executor.commands_count > 0);
-    uint32_t bytes = 0;
+    uint64_t bytes = 0; // The lines by the widest one: a small text may want more than 4 GiB.
     for (uint32_t at = from; at <= command->text_bytes;) {
         uint32_t next = 0;
         const bk_name line = bk_paste_line(command->text, command->text_bytes, at, &next);
@@ -225,7 +225,7 @@ static void paste_block_rest(bk_editor *editor, const bk_moves *moves, const bk_
     const bk_line last = {bk_line_count(moves->reader) - 1U};
     const bk_spot end = {last, bk_moves_line_bytes(moves, last)};
     const bk_selection range = {.anchor = end, .place = end};
-    bk_executor_add_kept(&editor->executor, moves->reader, range, text, bytes);
+    bk_executor_add_kept(&editor->executor, moves->reader, range, text, (uint32_t)bytes);
 }
 
 // One line of the block, at the visible column where it starts, or at the end of a shorter line
@@ -241,11 +241,11 @@ static void paste_block_line(bk_editor *editor, const bk_moves *moves, const pas
             moves->reader, range.place.line, range.place.column, block->tab_size);
         before = block->visible > shown ? block->visible - shown : 0;
     }
-    const uint32_t bytes = paste_block_bytes(block, before, line);
+    const uint64_t bytes = paste_block_bytes(block, before, line);
     uint8_t *text = bk_executor_text(&editor->executor, bytes);
     if (text == NULL) return;
     (void)paste_block_text(editor, block, before, line, text);
-    paste_replace(editor, moves, range, (bk_name){.text = text, .size = bytes}, true);
+    paste_replace(editor, moves, range, (bk_name){.text = text, .size = (uint32_t)bytes}, true);
 }
 
 // `ColumnSelectionPasteCommand`: each line of the text on a line of its own, from the visible

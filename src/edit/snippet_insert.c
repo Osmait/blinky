@@ -147,7 +147,7 @@ static void insert_adjust(
     bk_snippet_room *room = self->room;
     BK_ASSERT(room->markers[root].kind == BK_MARKER_ROOT || room->result != BK_OK);
     BK_ASSERT(is_top || from_child == 0);
-    uint32_t bytes = 0;
+    bool is_empty = true;
     uint32_t children = 0;
     insert_start start = INSERT_FIRST;
     uint32_t at = bk_marker_next(room, root, root);
@@ -161,10 +161,10 @@ static void insert_adjust(
         }
         const bk_name own = bk_slice_name(room, bk_marker_own_text(room, at));
         if (own.size == 0) continue;
-        bytes += own.size;
+        is_empty = false;
         start = own.text[own.size - 1U] == '\n' ? INSERT_AFTER_BREAK : INSERT_INSIDE;
     }
-    BK_ASSERT((bytes == 0) == (start == INSERT_FIRST));
+    BK_ASSERT(is_empty == (start == INSERT_FIRST));
 }
 
 // `getLeadingWhitespace` of a line, up to a place.

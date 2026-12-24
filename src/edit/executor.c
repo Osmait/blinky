@@ -233,14 +233,14 @@ void bk_executor_moves_anchors(bk_executor *executor) {
     executor->operations[executor->operations_count - 1U].moves_anchors = true;
 }
 
-uint8_t *bk_executor_text(bk_executor *executor, uint32_t bytes) {
+uint8_t *bk_executor_text(bk_executor *executor, uint64_t bytes) {
     BK_ASSERT(executor->text_used <= executor->text_max);
     if (bytes > executor->text_max - executor->text_used) {
         executor->is_over = true;
         return NULL;
     }
     uint8_t *room = &executor->text[executor->text_used];
-    executor->text_used += bytes;
+    executor->text_used += (uint32_t)bytes;
     BK_ASSERT(executor->text_used <= executor->text_max);
     return room;
 }

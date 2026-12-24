@@ -180,7 +180,7 @@ void bk_executor_give(bk_executor *executor, bk_selection selection);
 void bk_executor_text_less(bk_executor *executor, uint32_t bytes);
 
 /// Room for text that the command makes. NULL if there is none, and then nothing will be done.
-uint8_t *bk_executor_text(bk_executor *executor, uint32_t bytes);
+uint8_t *bk_executor_text(bk_executor *executor, uint64_t bytes);
 
 /// Edits the document, with the cursors as they are before. BK_NOTHING_TO_DO if there is nothing to
 /// do, or if the first cursor lost, as Monaco ignores the whole command then. BK_LIMIT_REACHED if
