@@ -99,10 +99,10 @@ void bk_undo_close(
     bk_undo_group *last = undo_last(undo);
     // Each letter of a word closes its group again, and nobody reads the ones of the letter before.
     // With fewer cursors than then, older ones that were written over would look as if they were
-    // kept.
+    // kept. The same with more than fit, since then nothing is written.
     const bool is_newest = last->has_after &&
                            last->after_start + last->after_count == undo->written;
-    if (is_newest && count >= last->after_count) {
+    if (is_newest && count >= last->after_count && count <= undo->selections_max) {
         undo->written = last->after_start;
         undo->written_at = last->after_at;
     }

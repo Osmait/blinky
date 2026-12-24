@@ -110,11 +110,33 @@ static void a_long_group_keeps_what_was_before(void) {
     free(memory);
 }
 
+// The cursors after an edit may be more than the whole ring. What was written over stays forgotten.
+static void too_many_after_an_edit_bring_nothing_back(void) {
+    void *memory = NULL;
+    bk_undo undo = undo_make(&memory, 4, 4);
+    const bk_cursor first[1] = {at(9)};
+    const bk_cursor some[5] = {at(0), at(1), at(2), at(3), at(4)};
+    bk_undo_open(&undo, 1, first, 1);
+    bk_undo_close(&undo, 2, some, 1);
+    bk_undo_open(&undo, 2, some, 1);
+    bk_undo_close(&undo, 3, some, 2); // Over the selection of the first group.
+    uint32_t count = 0;
+    TEST_CHECK(bk_undo_find(&undo, 2, 1, &count) == NULL);
+    bk_undo_close(&undo, 4, some, 5);
+    TEST_CHECK(bk_undo_find(&undo, 2, 1, &count) == NULL);
+    TEST_CHECK(bk_undo_find(&undo, 2, 4, &count) == NULL);
+    TEST_CHECK(bk_undo_find(&undo, 4, 2, &count) != NULL);
+    TEST_CHECK(count == 1);
+    bk_memory_allow(memory, undo_bytes);
+    free(memory);
+}
+
 int main(void) {
     static const test_case cases[] = {
         TEST_CASE(a_group_is_found_both_ways),
         TEST_CASE(old_groups_are_forgotten),
         TEST_CASE(a_long_group_keeps_what_was_before),
+        TEST_CASE(too_many_after_an_edit_bring_nothing_back),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }
