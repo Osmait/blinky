@@ -58,8 +58,8 @@ static void same_registers(vim_world *world, vim_world *other) {
             got == blk_vim_register_get(other->vim, (uint8_t)*name, &text_other, &kind_other));
         TEST_CHECK(kind == kind_other);
         TEST_CHECK(text.text_bytes == text_other.text_bytes);
-        TEST_CHECK(
-            text.text_bytes == 0 || memcmp(text.text, text_other.text, text.text_bytes) == 0);
+        TEST_CHECK(text.text_bytes == 0 ||
+                   memcmp(text.text, text_other.text, (size_t)text.text_bytes) == 0);
     }
 }
 

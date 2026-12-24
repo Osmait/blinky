@@ -106,7 +106,7 @@ static blk_vim_event next_event(vim_world *world, uint32_t kind) {
 
 static bool is_text(blk_piece piece, const char *text) {
     return piece.text_bytes == strlen(text) &&
-           (piece.text_bytes == 0 || memcmp(piece.text, text, piece.text_bytes) == 0);
+           (piece.text_bytes == 0 || memcmp(piece.text, text, (size_t)piece.text_bytes) == 0);
 }
 
 static void it_takes_keys_one_by_one(void) {
