@@ -23,6 +23,7 @@
 #include "text/blocks.h"
 #include "text/document.h"
 #include "text/edit.h"
+#include "text/line_edits.h"
 #include "text/positions.h"
 #include "text/reader.h"
 #include "text/room.h"
@@ -644,7 +645,8 @@ static const char *const model_snippets[] = {"(", ")", "[", "]", "{", "}", "<", 
     "           "};
 
 #define MODEL_EDITS_MAX 6U
-#define MODEL_SNIPPET_BYTES 24U // The longest one, and more.
+#define MODEL_LINE_EDITS_MAX 90U // The document undoes 100.
+#define MODEL_SNIPPET_BYTES 24U  // The longest one, and more.
 
 static void model_edit(model *self, source *from) {
     static uint8_t text[4096];
@@ -695,6 +697,21 @@ static void model_edit(model *self, source *from) {
     const bk_edit_batch batch = {.edits = edits, .count = count, .forgets = true};
     bk_answer answer;
     TEST_CHECK(bk_document_edit(self->document, &batch, &answer) == BK_OK);
+}
+
+// A command over many lines, as an indent.
+static void model_lines_edit(model *self, source *from) {
+    blk_edit edits[MODEL_LINE_EDITS_MAX];
+    test_random random = {.state = 1U + source_take(from, 65536U)};
+    const uint32_t count = line_edits(self->document, &random, edits, MODEL_LINE_EDITS_MAX);
+    const bk_reader reader = bk_document_reader(self->document);
+    const uint32_t size = bk_reader_end(&reader).of[BK_SUM_BYTES];
+    if (size + (count * MODEL_SNIPPET_BYTES) > MODEL_TEXT_MAX) return;
+    const bk_edit_batch batch = {.edits = edits, .count = count, .forgets = true};
+    bk_answer answer;
+    // Of more than `edits_max` there may not be room.
+    const bk_result result = bk_document_edit(self->document, &batch, &answer);
+    TEST_CHECK(result == BK_OK || result == BK_LIMIT_REACHED);
 }
 
 static void model_told(model *self, source *from) {
@@ -792,7 +809,8 @@ void bracket_model_run(const uint8_t *bytes, uint32_t count) {
     model_open(&self, &from);
     while (from.at < from.count) {
         const uint32_t action = source_take(&from, 10);
-        if (action < 5U) model_edit(&self, &from);
+        if (action < 4U) model_edit(&self, &from);
+        if (action == 4U) model_lines_edit(&self, &from);
         if (action == 5U) {
             bk_answer answer;
             const bk_result result = bk_document_undo(self.document, &answer);

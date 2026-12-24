@@ -59,3 +59,15 @@ void bk_followers_follow(bk_document *document, const bk_change *change) {
         follower->follow(follower->context, &reader, change);
     }
 }
+
+void bk_followers_finish(bk_document *document) {
+    const bk_followers *followers = &document->followers;
+    BK_ASSERT(followers->count <= BK_FOLLOWERS_MAX);
+    if (followers->count == 0) return;
+    const bk_reader reader = bk_document_reader(document);
+    BK_ASSERT(reader.nodes != NULL);
+    for (uint32_t index = 0; index < followers->count; index += 1) {
+        const bk_follower *follower = &followers->of[index];
+        if (follower->finish != NULL) follower->finish(follower->context, &reader);
+    }
+}

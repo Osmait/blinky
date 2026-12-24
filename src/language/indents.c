@@ -40,6 +40,9 @@
 // The end of a line is looked for in so many bytes. Then the tree finds it.
 #define NEAR_BYTES 512U
 #define MARK_STEPS_MAX 1000000U
+// Two lines that changed with so many others between them are read in one walk, with those. To look
+// for one more costs about as much.
+#define NEAR_LINES 4U
 
 // Pages ------------------------------------------------------------------------------------------
 
@@ -389,14 +392,6 @@ static uint32_t indents_read(
 
 // Following the text -----------------------------------------------------------------------------
 
-static void indents_leave(
-    void *context, const bk_reader *reader, const bk_change *change, bool moves_all) {
-    BK_ASSERT(context != NULL);
-    BK_ASSERT(reader != NULL);
-    BK_ASSERT(change != NULL);
-    (void)moves_all;
-}
-
 static bool lines_are_same(const bk_indents *indents, uint32_t line, uint32_t lines) {
     BK_ASSERT(lines <= PAGE);
     BK_ASSERT(line + lines <= indents->known);
@@ -415,6 +410,73 @@ static bool lines_are_same(const bk_indents *indents, uint32_t line, uint32_t li
     return true;
 }
 
+// Whether a change starts and ends in one line, before it and after it.
+static bool change_is_in_line(const bk_change *change) {
+    const uint32_t line = change->start.of[BK_SUM_BREAKS];
+    BK_ASSERT(line <= change->end_old.of[BK_SUM_BREAKS]);
+    BK_ASSERT(line <= change->end_new.of[BK_SUM_BREAKS]);
+    return change->end_old.of[BK_SUM_BREAKS] == line && change->end_new.of[BK_SUM_BREAKS] == line;
+}
+
+// The lines that changed inside, as they are now. In a page with as many lines with text as before,
+// they only take their place.
+static void touched_read(bk_indents *indents, const bk_reader *reader) {
+    uint32_t line = indents->touched;
+    const uint32_t end = line + indents->touched_lines;
+    const uint32_t fresh_first = 2U * PAGE; // Where `indents_read` writes.
+    BK_ASSERT(end <= indents->known);
+    indents->touched_lines = 0;
+    while (line < end) {
+        const bk_tree_found page = page_find(indents, SUM_LINES, line);
+        const uint32_t inside = line - page.before.of[SUM_LINES];
+        const uint32_t rest = page.item.sums.of[SUM_LINES] - inside;
+        const uint32_t count = indents_read(
+            indents, reader, line, rest < end - line ? rest : end - line);
+        const uint16_t *fresh = &indents->fresh[fresh_first];
+        uint16_t *own = &page_heads(indents, item_page(&page.item))[inside];
+        const uint64_t bytes = sizeof(uint16_t) * (uint64_t)count;
+        if (bk_memory_is_equal(own, fresh, bytes)) {
+            line += count;
+            continue;
+        }
+        if (heads_texts(own, count) == heads_texts(fresh, count)) {
+            bk_memory_copy(own, fresh, bytes);
+            indents->version += 1;
+        } else {
+            indents_replace(indents, line, count, count);
+        }
+        line += count;
+    }
+    BK_ASSERT(indents->touched_lines == 0);
+}
+
+// One line more to read when the command ends.
+static void touched_add(bk_indents *indents, const bk_reader *reader, uint32_t line) {
+    BK_ASSERT(line < indents->known);
+    const uint32_t first = indents->touched;
+    const uint32_t end = first + indents->touched_lines;
+    BK_ASSERT(indents->touched_lines == 0 || end <= indents->known);
+    const bool is_near = line + NEAR_LINES >= first && line <= end + NEAR_LINES;
+    if (indents->touched_lines == 0 || !is_near) {
+        if (indents->touched_lines > 0) touched_read(indents, reader);
+        indents->touched = line;
+        indents->touched_lines = 1;
+        return;
+    }
+    indents->touched = line < first ? line : first;
+    indents->touched_lines = (line < end ? end : line + 1U) - indents->touched;
+}
+
+// The numbers of the lines change next, so the ones that wait are read before.
+static void indents_leave(
+    void *context, const bk_reader *reader, const bk_change *change, bool moves_all) {
+    bk_indents *indents = context;
+    BK_ASSERT(reader != NULL);
+    BK_ASSERT(change != NULL);
+    (void)moves_all;
+    if (indents->touched_lines > 0 && !change_is_in_line(change)) touched_read(indents, reader);
+}
+
 static void indents_follow(void *context, const bk_reader *reader, const bk_change *change) {
     bk_indents *indents = context;
     const uint32_t line = change->start.of[BK_SUM_BREAKS];
@@ -423,6 +485,10 @@ static void indents_follow(void *context, const bk_reader *reader, const bk_chan
     if (line >= indents->known) return;
     BK_ASSERT(removed > 0);
     BK_ASSERT(added > 0);
+    if (change_is_in_line(change)) {
+        touched_add(indents, reader, line);
+        return;
+    }
     // What would take long, or would leave a hole, is for the steps.
     const bool is_cut = removed > indents->known - line || added > PAGE;
     if (is_cut || indents_read(indents, reader, line, added) < added) {
@@ -432,6 +498,13 @@ static void indents_follow(void *context, const bk_reader *reader, const bk_chan
     if (removed == added && lines_are_same(indents, line, added)) return;
     indents_replace(indents, line, removed, added);
     if (indents->known > indents->lines_max) indents_cut(indents, indents->lines_max);
+}
+
+static void indents_finish(void *context, const bk_reader *reader) {
+    bk_indents *indents = context;
+    BK_ASSERT(indents->document != NULL);
+    BK_ASSERT(reader != NULL);
+    if (indents->touched_lines > 0) touched_read(indents, reader);
 }
 
 // The object -------------------------------------------------------------------------------------
@@ -471,11 +544,14 @@ bk_indents bk_indents_create(bk_arena *arena, const bk_indents_limits *limits) {
 bk_result bk_indents_attach(
     bk_indents *indents, bk_document *document, const bk_indents_rules *rules) {
     BK_ASSERT(indents->document == NULL);
+    BK_ASSERT(indents->touched_lines == 0);
     BK_ASSERT(document != NULL);
     BK_ASSERT(rules->tab_size > 0);
     BK_ASSERT(rules->tab_size <= BK_HEAD_DEPTH_MAX);
-    const bk_follower follower = {
-        .context = indents, .leave = indents_leave, .follow = indents_follow};
+    const bk_follower follower = {.context = indents,
+        .leave = indents_leave,
+        .follow = indents_follow,
+        .finish = indents_finish};
     const bk_result result = bk_followers_add(document, &follower);
     if (result != BK_OK) return result;
     indents_cut(indents, 0);
@@ -563,6 +639,7 @@ bool bk_indents_text(bk_indents *indents, const bk_reader *reader, bk_line line,
 }
 
 bk_heads bk_indents_around(const bk_indents *indents, uint32_t line) {
+    BK_ASSERT(indents->touched_lines == 0);
     BK_ASSERT(line < indents->known);
     const bk_tree_spot spot = bk_tree_find_spot(&indents->nodes, indents->root, line, false);
     BK_ASSERT(spot.slot % SLOT_LINES == 0);

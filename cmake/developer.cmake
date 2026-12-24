@@ -76,11 +76,13 @@ elseif(BLK_SANITIZERS MATCHES "fuzzer")
     tests/text/document_check.c tests/base/tree_check.c)
   target_link_libraries(frame_fuzz PRIVATE blinky_grammars)
   blinky_fuzzer(folds_fuzz tests/language/folds_fuzz.c tests/language/folds_model.c
+    tests/text/line_edits.c
     tests/language/heads.c tests/text/marker.c tests/text/app.c)
   target_link_libraries(folds_fuzz PRIVATE blinky_grammars)
   blinky_fuzzer(given_fuzz tests/language/given_fuzz.c tests/language/given_model.c
     tests/text/app.c)
   blinky_fuzzer(indents_fuzz tests/language/indents_fuzz.c tests/language/indents_model.c
+    tests/text/line_edits.c
     tests/base/tree_check.c
     tests/language/heads.c tests/text/app.c)
   target_link_libraries(indents_fuzz PRIVATE blinky_grammars)
@@ -102,6 +104,7 @@ elseif(BLK_SANITIZERS MATCHES "fuzzer")
   blinky_fuzzer(document_fuzz tests/text/document_fuzz.c tests/text/document_model.c
     tests/text/document_check.c tests/text/end_of_line.c tests/base/tree_check.c)
   blinky_fuzzer(brackets_fuzz tests/language/brackets_fuzz.c tests/language/bracket_model.c
+    tests/text/line_edits.c
     tests/text/app.c tests/text/document_check.c tests/base/tree_check.c)
   target_link_libraries(brackets_fuzz PRIVATE blinky_grammars)
 else()
@@ -246,11 +249,13 @@ else()
     ${folds})
   target_link_libraries(fold_monaco_test PRIVATE blinky_grammars)
   blinky_test(fold_ranges_test tests/language/fold_ranges_test.c tests/language/folds_model.c
+    tests/text/line_edits.c
     tests/text/marker.c ${folds})
   target_link_libraries(fold_ranges_test PRIVATE blinky_grammars)
   blinky_test(fold_scan_test tests/language/fold_scan_test.c tests/language/folds_world.c ${folds})
   target_link_libraries(fold_scan_test PRIVATE blinky_grammars)
   blinky_test(folds_test tests/language/folds_test.c tests/language/folds_model.c
+    tests/text/line_edits.c
     tests/language/folds_world.c tests/text/marker.c ${folds})
   target_link_libraries(folds_test PRIVATE blinky_grammars)
   blinky_test(server_tokens_test tests/language/server_tokens_test.c tests/text/app.c)
@@ -262,6 +267,7 @@ else()
     ${folds})
   target_link_libraries(guides_monaco_test PRIVATE blinky_grammars)
   blinky_test(indents_test tests/language/indents_test.c tests/language/indents_model.c
+    tests/text/line_edits.c
     tests/base/tree_check.c ${folds})
   target_link_libraries(indents_test PRIVATE blinky_grammars)
   blinky_test(typing_test tests/edit/typing_test.c tests/text/app.c tests/text/document_check.c
@@ -297,6 +303,7 @@ else()
   blinky_test(grow_test tests/language/grow_test.c ${bracket_world})
   target_link_libraries(grow_test PRIVATE blinky_grammars)
   blinky_test(bracket_find_test tests/language/bracket_find_test.c tests/language/bracket_model.c
+    tests/text/line_edits.c
     tests/text/app.c tests/text/document_check.c tests/base/tree_check.c)
   target_link_libraries(bracket_find_test PRIVATE blinky_grammars)
   blinky_test(bracket_kinds_test tests/rules/bracket_kinds_test.c tests/text/app.c)

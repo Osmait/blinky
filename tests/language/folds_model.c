@@ -19,6 +19,7 @@
 #include "text/change.h"
 #include "text/document.h"
 #include "text/edit.h"
+#include "text/line_edits.h"
 #include "text/marker.h"
 #include "text/positions.h"
 #include "text/reader.h"
@@ -30,6 +31,7 @@
 #include <stdint.h>
 #include <string.h>
 
+#define LINE_EDITS_MAX 8U // The document tells so many changes one by one.
 #define TEXT_BYTES_MAX 8000U
 #define LINES_MAX 8192U
 #define LIMIT_MAX 40U
@@ -413,11 +415,13 @@ static void model_edit(folds_model *self, folds_source *from) {
         uint32_t place = where < 2 ? bytes.end : bytes.start;
         if (where == 3) place += pick_wide(from, bytes.end - bytes.start + 1U);
         if (place < start) place = start;
+        while (!bk_reader_is_place(&reader, place)) place -= 1;
         const uint32_t kind = pick(from, 32);
         uint32_t end = place;
         if (kind < 12) end += pick(from, 24);
         if (kind == 12) end += pick_wide(from, size + 1U);
         if (end > size) end = size;
+        while (!bk_reader_is_place(&reader, end)) end -= 1;
         const char *text = texts[pick(from, texts_count)];
         edits[index] = (blk_edit){.start = place,
             .end = end,
@@ -432,6 +436,19 @@ static void model_edit(folds_model *self, folds_source *from) {
     const bk_result result = bk_document_edit(self->document, &batch, &answer);
     TEST_CHECK(result == BK_OK || result == BK_LIMIT_REACHED);
     if (self->document->version != version) slow_follow(self, moves_all);
+}
+
+// A command over many lines, as an indent.
+static void model_lines_edit(folds_model *self, folds_source *from) {
+    blk_edit edits[LINE_EDITS_MAX];
+    test_random random = {.state = 1U + pick_wide(from, 65536U)};
+    const uint32_t count = line_edits(self->document, &random, edits, LINE_EDITS_MAX);
+    const bk_edit_batch batch = {.edits = edits, .count = count, .forgets = true};
+    const uint64_t version = self->document->version;
+    bk_answer answer;
+    const bk_result result = bk_document_edit(self->document, &batch, &answer);
+    TEST_CHECK(result == BK_OK || result == BK_LIMIT_REACHED);
+    if (self->document->version != version) slow_follow(self, false);
 }
 
 // Commands ---------------------------------------------------------------------------------------
@@ -1146,8 +1163,10 @@ static void model_step(folds_model *self, folds_source *from) {
     const uint32_t action = pick(from, 32);
     const bk_fold_lines lines = model_lines_pick(self, from, picked);
     bk_answer answer;
-    if (action < 9) {
+    if (action < 7) {
         model_edit(self, from);
+    } else if (action < 9) {
+        model_lines_edit(self, from);
     } else if (action == 9) {
         if (bk_document_undo(self->document, &answer) == BK_OK) slow_follow(self, false);
     } else if (action == 10) {

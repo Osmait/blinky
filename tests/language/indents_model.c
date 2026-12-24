@@ -16,6 +16,7 @@
 #include "text/blocks.h"
 #include "text/document.h"
 #include "text/edit.h"
+#include "text/line_edits.h"
 #include "text/reader.h"
 #include "text/room.h"
 
@@ -30,6 +31,7 @@
 #define MANY_LINES 3000U
 #define MANY_BYTES (MANY_LINES * 16U)
 #define MODEL_EDITS_MAX 4U
+#define MODEL_LINE_EDITS_MAX 90U // The document undoes 100.
 #define MEMORY_BYTES (1U << 20U)
 
 typedef struct indents_model {
@@ -153,10 +155,12 @@ static void model_edit(indents_model *self, indents_source *from) {
     uint32_t start = 0;
     for (uint32_t index = 0; index < count; index += 1) {
         start += take_wide(from, size - start + 1U);
+        while (!bk_reader_is_place(&reader, start)) start -= 1;
         const uint32_t kind = take(from, 16);
         uint32_t removed = kind < 6 ? take(from, 12) : 0;
         if (kind == 6) removed = take_wide(from, size + 1U);
         if (removed > size - start) removed = size - start;
+        while (!bk_reader_is_place(&reader, start + removed)) removed -= 1;
         const char *text = texts[take(from, 11)];
         uint32_t text_bytes = (uint32_t)strlen(text);
         if (take(from, 16) == 0) {
@@ -171,6 +175,17 @@ static void model_edit(indents_model *self, indents_source *from) {
             .text_bytes = text_bytes};
         start += removed;
     }
+    const bk_edit_batch batch = {.edits = edits, .count = count, .forgets = true};
+    bk_answer answer;
+    const bk_result result = bk_document_edit(self->document, &batch, &answer);
+    TEST_CHECK(result == BK_OK || result == BK_LIMIT_REACHED);
+}
+
+// A command over many lines, as an indent.
+static void model_lines(indents_model *self, indents_source *from) {
+    blk_edit edits[MODEL_LINE_EDITS_MAX];
+    test_random random = {.state = 1U + take_wide(from, 65536U)};
+    const uint32_t count = line_edits(self->document, &random, edits, MODEL_LINE_EDITS_MAX);
     const bk_edit_batch batch = {.edits = edits, .count = count, .forgets = true};
     bk_answer answer;
     const bk_result result = bk_document_edit(self->document, &batch, &answer);
@@ -204,7 +219,11 @@ static void model_step(indents_model *self, indents_source *from) {
         // What is kept does not change without a new version.
         const uint64_t version = self->indents.version;
         const uint32_t known = self->indents.known;
-        model_edit(self, from);
+        if (action < 22) {
+            model_lines(self, from);
+        } else {
+            model_edit(self, from);
+        }
         if (self->indents.known != known) TEST_CHECK(self->indents.version != version);
     }
 }

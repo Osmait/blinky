@@ -38,6 +38,9 @@ blank lines.
   start of the text.
 - **An edit** reads the lines that it touches. If they start as before, nothing else happens. If there are more lines or
   less, they enter in their page, which is cut in two when it is full and joined with its neighbour when it is small.
+- **A command over many lines** reads them once, when it ends: a letter inside of a line only says that it is to be
+  read again. The ones that wait are always a run, and it is read before if an edit goes to another place or changes
+  the numbers of the lines. An indent of 20,000 lines looks for 20 pages, and not for 20,000 lines.
 - **An edit that brings more than 1,000 lines**, as undoing that everything was deleted, does not read them: what is
   known ends there, and the steps go on. So an edit never waits for the text.
 

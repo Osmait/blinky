@@ -21,6 +21,10 @@ typedef struct bk_follower {
     void (*leave)(void *context, const bk_reader *reader, const bk_change *change, bool moves_all);
     /// After it, with the new text.
     void (*follow)(void *context, const bk_reader *reader, const bk_change *change);
+    /// After the last change of a command, with the text that it leaves. Who does something for
+    /// each line may do here at once what all the changes need. Nobody asks it anything before.
+    /// NULL if there is nothing to do.
+    void (*finish)(void *context, const bk_reader *reader);
 } bk_follower;
 
 typedef struct bk_followers {
@@ -35,3 +39,4 @@ void bk_followers_remove(bk_document *document, const void *context);
 
 void bk_followers_leave(bk_document *document, const bk_change *change, bool moves_all);
 void bk_followers_follow(bk_document *document, const bk_change *change);
+void bk_followers_finish(bk_document *document);

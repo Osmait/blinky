@@ -19,6 +19,7 @@ typedef struct listener {
     uint32_t turn_last;
     uint32_t leaves;
     uint32_t follows;
+    uint32_t finishes;
     uint32_t bytes_before;
     uint32_t bytes_after;
 } listener;
@@ -43,8 +44,48 @@ static void listener_follow(void *context, const bk_reader *reader, const bk_cha
     self->turn_last = *self->turn;
 }
 
+static void listener_finish(void *context, const bk_reader *reader) {
+    listener *self = context;
+    // Every change was heard, and no other one is on its way.
+    TEST_CHECK(self->leaves == self->follows);
+    TEST_CHECK(bk_reader_end(reader).of[BK_SUM_BYTES] == self->bytes_after);
+    self->finishes += 1;
+}
+
 static bk_follower follower_of(listener *context) {
     return (bk_follower){.context = context, .leave = listener_leave, .follow = listener_follow};
+}
+
+static void the_end_of_a_command_is_heard_once(void) {
+    app_memory memory = {.allocations = 0};
+    bk_document *document = app_document(&memory, "abcd", 4096);
+    uint32_t turn = 0;
+    listener first = {.turn = &turn};
+    listener second = {.turn = &turn}; // It does not ask for it.
+    bk_follower follower = follower_of(&first);
+    follower.finish = listener_finish;
+    TEST_CHECK(bk_followers_add(document, &follower) == BK_OK);
+    follower = follower_of(&second);
+    TEST_CHECK(bk_followers_add(document, &follower) == BK_OK);
+
+    const uint8_t text[] = "x";
+    const blk_edit edits[] = {{.start = 0, .end = 1, .text = text, .text_bytes = 1},
+        {.start = 1, .end = 1, .text = text, .text_bytes = 1},
+        {.start = 4, .end = 4, .text = text, .text_bytes = 1}};
+    bk_answer answer;
+    TEST_CHECK(
+        bk_document_edit(document, &(bk_edit_batch){.edits = edits, .count = 3}, &answer) == BK_OK);
+    TEST_CHECK(first.follows == 3 && first.finishes == 1);
+    TEST_CHECK(bk_document_undo(document, &answer) == BK_OK);
+    TEST_CHECK(first.follows == 6 && first.finishes == 2);
+    TEST_CHECK(bk_document_redo(document, &answer) == BK_OK);
+    TEST_CHECK(first.follows == 9 && first.finishes == 3);
+    // Nothing was done.
+    TEST_CHECK(bk_document_redo(document, &answer) == BK_NOTHING_TO_DO);
+    TEST_CHECK(bk_document_edit(document, &(bk_edit_batch){.count = 0}, &answer) == BK_OK);
+    TEST_CHECK(first.finishes == 3);
+    TEST_CHECK(second.follows == 9 && second.finishes == 0);
+    TEST_CHECK(bk_document_destroy(document) == BK_OK);
 }
 
 static void every_change_is_heard_before_and_after(void) {
@@ -111,6 +152,7 @@ static void misuse_stops_the_program(void) {
 int main(void) {
     static const test_case cases[] = {
         TEST_CASE(every_change_is_heard_before_and_after),
+        TEST_CASE(the_end_of_a_command_is_heard_once),
         TEST_CASE(there_is_a_limit),
         TEST_CASE(misuse_stops_the_program),
     };
