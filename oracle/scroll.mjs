@@ -107,7 +107,8 @@ for (let turn = 0; turn < 300; turn++) {
 			// It uses -1 to say that nothing moves. When it is also the height that it wants, it does not move by mistake, and
 			// that step is left out. With everything lower, only the first one is still -1.
 			if (top === -1 && answer(5000) !== -1) { mistakes++; continue; }
-			if (top !== -1) { layout.setScrollPosition({ scrollTop: top }, IMMEDIATE); }
+			// As `onRevealRangeRequest`: never past the end, so it does not follow the end when it moves.
+			if (top !== -1) { layout.setScrollPosition(layout.validateScrollPosition({ scrollTop: top }), IMMEDIATE); }
 		}
 		const seen = layout.getLinesViewportData();
 		steps.push([said, [layout.getCurrentScrollTop(), layout.getCurrentScrollLeft(), layout.getScrollHeight(), layout.getScrollWidth(),

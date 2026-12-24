@@ -447,7 +447,11 @@ void bk_scroll_reveal(bk_scroll *scroll, const bk_scroll_target *target) {
     if (target->is_cursors && box.end - box.start > box.view_size) return;
     const int64_t row_height = (int64_t)scroll->projection->row_height * PARTS;
     const scroll_answer answer = answer_of(&box, target->kind, row_height);
-    place_keep(scroll, answer.is_from_end ? range.end : range.start, answer.top);
+    // Neither of them past the end, as `bk_scroll_top_set` may go: it would follow the end when
+    // more text comes.
+    scroll->left = bk_scroll_left(scroll);
+    const int64_t top = (int64_t)top_inside(scroll, answer.top);
+    place_keep(scroll, answer.is_from_end ? range.end : range.start, top);
 }
 
 void bk_scroll_reveal_columns(bk_scroll *scroll, const bk_scroll_columns *columns) {

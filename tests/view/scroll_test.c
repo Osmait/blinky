@@ -264,6 +264,21 @@ static void the_end_is_the_end(void) {
     view_close();
 }
 
+// But who went to the end to see a place, as its cursor, stays where it is when more text comes.
+static void what_shows_the_end_does_not_follow_it(void) {
+    static const char text[] = "one\ntwo\nthree\nfour\nfive\nsix\nseven\neight\nnine";
+    const bk_scroll_options options = {.width = 100, .height = 30, .rows_around = 1};
+    view_open(text, 0, &options);
+    const uint32_t end = (uint32_t)strlen(text);
+    const bk_scroll_target target = {.range = {.start = end, .end = end}};
+    bk_scroll_reveal(&scroll, &target);
+    TEST_CHECK(bk_scroll_top(&scroll) == 60);
+    app_edit(document, end, end, "\nmore\nand more");
+    TEST_CHECK(bk_scroll_top(&scroll) == 60);
+    TEST_CHECK(bk_scroll_window_get(&scroll).first == 6);
+    view_close();
+}
+
 static void what_changes_above_moves_nothing(void) {
     static const char text[] = "one\ntwo\nthree\nfour\nfive\nsix\nseven\neight\nnine";
     const bk_scroll_options options = {.width = 100, .height = 30};
@@ -524,6 +539,7 @@ int main(void) {
         TEST_CASE(nothing_moves_while_lines_are_measured),
         TEST_CASE(the_space_before_the_columns),
         TEST_CASE(the_end_is_the_end),
+        TEST_CASE(what_shows_the_end_does_not_follow_it),
         TEST_CASE(what_changes_above_moves_nothing),
         TEST_CASE(another_width_keeps_the_text),
         TEST_CASE(what_is_close_to_the_start_is_seen),
