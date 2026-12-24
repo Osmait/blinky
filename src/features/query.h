@@ -19,8 +19,7 @@ typedef struct bk_query {
     bool ignores_case;
     const bk_pattern *pattern; // From `bk_find_compile`, or NULL if it is a literal.
     bk_pattern_room *room;     // Only for one search at a time.
-    const uint8_t *separators; // Only whole words, or NULL for any.
-    uint32_t separators_bytes;
+    bk_word_ends ends;         // Only whole words, or without separators for any.
 } bk_query;
 
 /// Whether a match may go over more than one line, so that lines are not looked at apart.
@@ -38,8 +37,13 @@ typedef struct bk_query_run {
 void bk_query_open(
     bk_query_run *run, const bk_query *query, const bk_reader *reader, bk_match range);
 
-/// Does so many steps of a pattern, or looks at so many bytes, more or less.
-bk_search_state bk_query_next(bk_query_run *run, uint32_t work, bk_match *match);
+/// Does so many steps, more or less, and takes the ones that it did from `work`, which is not zero:
+/// one at least, and all of them if it answers `BK_SEARCH_MORE`. A step is some 10 to 50
+/// nanoseconds: one of a pattern, or 256 bytes of a literal.
+bk_search_state bk_query_next(bk_query_run *run, uint32_t *work, bk_match *match);
+
+/// Takes some steps from the ones that are left.
+void bk_query_spend(uint32_t *work, uint64_t steps);
 
 /// The groups of the last match, `BK_PATTERN_GROUPS_MAX` at most, and answers how many. One that
 /// did not take part starts after its end.
@@ -63,5 +67,6 @@ typedef struct bk_query_hunt {
 void bk_query_hunt_open(bk_query_hunt *hunt, const bk_query *query, const bk_reader *reader,
     uint32_t from, bool is_back);
 
-/// `BK_SEARCH_FOUND` once, or `BK_SEARCH_END` if there is none in all the text.
-bk_search_state bk_query_hunt_next(bk_query_hunt *hunt, uint32_t work, bk_match *match);
+/// `BK_SEARCH_FOUND` once, or `BK_SEARCH_END` if there is none in all the text. `work` is as in
+/// `bk_query_next`.
+bk_search_state bk_query_hunt_next(bk_query_hunt *hunt, uint32_t *work, bk_match *match);

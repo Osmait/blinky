@@ -14,6 +14,8 @@
 #include <stddef.h>
 #include <stdint.h>
 
+// What it costs to look at both ends of a word, as so many bytes that are only looked at.
+#define WORD_BYTES 1024U
 #define PATTERN_BYTES_MAX (1U << 28U) // Ignoring the case, a match may have three times as many.
 
 static uint32_t letter_size(uint32_t point) {
@@ -111,6 +113,9 @@ bk_result bk_search_open(
     if (!bk_reader_is_place(reader, options->start.at)) return BK_INVALID;
     if (!bk_reader_is_place(reader, options->end.at)) return BK_INVALID;
     *opened = (bk_search){.reader = *reader, .options = *options, .at = options->start.at};
+    if (options->separators != NULL) {
+        opened->ends = bk_word_ends_of(options->separators, options->separators_bytes);
+    }
     search_plan(opened);
     return BK_OK;
 }
@@ -126,40 +131,54 @@ void bk_search_range_set(bk_search *search, bk_byte start, bk_byte end, bool is_
     search->at = start.at;
 }
 
-bool bk_search_is_separator(const uint8_t *separators, uint32_t separators_bytes, uint32_t point) {
-    BK_ASSERT(separators != NULL);
+bk_word_ends bk_word_ends_of(const uint8_t *separators, uint32_t separators_bytes) {
+    BK_ASSERT(separators != NULL || separators_bytes == 0);
+    BK_ASSERT(' ' < 64);
+    bk_word_ends ends = {.separators = separators, .separators_bytes = separators_bytes};
+    ends.ascii[0] = (UINT64_C(1) << (uint32_t)' ') | (UINT64_C(1) << (uint32_t)'\t') |
+                    (UINT64_C(1) << (uint32_t)'\n') | (UINT64_C(1) << (uint32_t)'\r');
+    for (uint32_t at = 0; at < separators_bytes; at += 1) {
+        const uint8_t byte = separators[at];
+        if (byte < 0x80) ends.ascii[byte >> 6U] |= UINT64_C(1) << (byte & 63U);
+    }
+    return ends;
+}
+
+bool bk_word_ends_has(const bk_word_ends *ends, uint32_t point) {
+    BK_ASSERT(ends->separators != NULL || ends->separators_bytes == 0);
     BK_ASSERT(point <= 0x10FFFF);
-    if (point == ' ' || point == '\t' || point == '\n' || point == '\r') return true;
+    if (point < 0x80) return ((ends->ascii[point >> 6U] >> (point & 63U)) & 1U) != 0;
     uint32_t at = 0;
-    while (at < separators_bytes) {
-        const uint32_t size_bytes = bk_utf8_letter_bytes(&separators[at], separators_bytes - at);
+    while (at < ends->separators_bytes) {
+        const uint8_t *letter = &ends->separators[at];
+        const uint32_t size_bytes = bk_utf8_letter_bytes(letter, ends->separators_bytes - at);
         BK_ASSERT(size_bytes > 0);
-        if (bk_utf8_point(&separators[at]) == point) return true;
+        if (size_bytes > 1 && bk_utf8_point(letter) == point) return true;
         at += size_bytes;
     }
     return false;
 }
 
 // A line break is the end of a word only outside of the match, as in Monaco.
-static bool search_is_separator(const bk_search_options *options, uint32_t point, bool is_inside) {
-    BK_ASSERT(options->separators != NULL);
-    BK_ASSERT(options->pattern != NULL);
+static bool search_is_separator(const bk_search *search, uint32_t point, bool is_inside) {
+    BK_ASSERT(search->options.separators != NULL);
+    BK_ASSERT(search->options.pattern != NULL);
     if (is_inside && (point == '\n' || point == '\r')) return false;
-    return bk_search_is_separator(options->separators, options->separators_bytes, point);
+    return bk_word_ends_has(&search->ends, point);
 }
 
 // Whether a word may start or end at a place: one of the two letters next to it is not of a word.
-static bool search_is_edge(const bk_search *search, uint32_t byte, bool is_end) {
+static bool search_is_edge(bk_search *search, uint32_t byte, bool is_end) {
     const bk_search_options *options = &search->options;
     BK_ASSERT(byte >= options->start.at);
     BK_ASSERT(byte <= options->end.at);
     if (options->is_apart && (byte == options->start.at || byte == options->end.at)) return true;
-    bk_letters back = bk_letters_open(&search->reader, (bk_byte){byte});
+    bk_letters back = bk_letters_open_near(&search->reader, (bk_byte){byte}, &search->near);
     bk_letters next = back;
     uint32_t point = 0;
     if (!bk_letters_back(&back, &point)) return true;
-    if (search_is_separator(options, point, is_end)) return true;
-    return !bk_letters_next(&next, &point) || search_is_separator(options, point, !is_end);
+    if (search_is_separator(search, point, is_end)) return true;
+    return !bk_letters_next(&next, &point) || search_is_separator(search, point, !is_end);
 }
 
 // Compares at a place of the text that may be in several pieces. Answers how many bytes the match
@@ -169,9 +188,10 @@ static uint32_t search_match_exact(const bk_search *search, uint32_t byte) {
     BK_ASSERT(byte <= options->end.at);
     if (options->end.at - byte < options->pattern_bytes) return 0;
     uint32_t equal_bytes = 0;
+    bk_reader_near near = search->near;
     while (equal_bytes < options->pattern_bytes) {
-        const bk_chunk chunk = bk_reader_chunk_after(
-            &search->reader, (bk_byte){byte + equal_bytes});
+        const bk_byte place = {byte + equal_bytes};
+        const bk_chunk chunk = bk_reader_chunk_near(&search->reader, place, &near);
         const uint32_t rest_bytes = options->pattern_bytes - equal_bytes;
         const uint32_t part_bytes = chunk.size_bytes < rest_bytes ? chunk.size_bytes : rest_bytes;
         BK_ASSERT(part_bytes > 0);
@@ -185,7 +205,8 @@ static uint32_t search_match_folded(const bk_search *search, uint32_t byte) {
     const bk_search_options *options = &search->options;
     BK_ASSERT(byte <= options->end.at);
     BK_ASSERT(options->ignores_case);
-    bk_letters letters = bk_letters_open(&search->reader, (bk_byte){byte});
+    bk_reader_near near = search->near;
+    bk_letters letters = bk_letters_open_near(&search->reader, (bk_byte){byte}, &near);
     uint32_t at = 0;
     while (at < options->pattern_bytes) {
         const uint32_t wanted = bk_utf8_point(&options->pattern[at]);
@@ -275,11 +296,11 @@ static uint32_t search_skip(const bk_search *search, const bk_chunk *chunk, sear
 }
 
 // The text from where the search is, up to the end of its piece, of its range, or of the work.
-static bk_chunk search_chunk(const bk_search *search, const search_work *work) {
+static bk_chunk search_chunk(bk_search *search, const search_work *work) {
     const uint32_t rest_bytes = search->options.end.at - search->at;
     BK_ASSERT(rest_bytes > 0);
     BK_ASSERT(work->done_bytes <= work->max_bytes);
-    bk_chunk chunk = bk_reader_chunk_after(&search->reader, (bk_byte){search->at});
+    bk_chunk chunk = bk_reader_chunk_near(&search->reader, (bk_byte){search->at}, &search->near);
     if (chunk.size_bytes > rest_bytes) chunk.size_bytes = rest_bytes;
     // The pattern has to fit, or a short piece of work would never go over it.
     const uint64_t goal_bytes = work->max_bytes - work->done_bytes + search->bytes_max;
@@ -292,20 +313,19 @@ static bk_chunk search_chunk(const bk_search *search, const search_work *work) {
     return chunk;
 }
 
-bk_search_state bk_search_next(bk_search *search, uint32_t work_bytes, bk_match *match) {
+static bk_search_state search_go(bk_search *search, search_work *work, bk_match *match) {
     const bk_search_options *options = &search->options;
     BK_ASSERT(match != NULL);
     BK_ASSERT(search->at <= options->end.at);
-    search_work work = {.max_bytes = work_bytes};
     do {
         if (options->end.at - search->at < search->bytes_min) return BK_SEARCH_END;
-        const bk_chunk chunk = search_chunk(search, &work);
-        const uint32_t skipped_bytes = search_skip(search, &chunk, &work);
+        const bk_chunk chunk = search_chunk(search, work);
+        const uint32_t skipped_bytes = search_skip(search, &chunk, work);
         search->at += skipped_bytes;
-        work.done_bytes += skipped_bytes;
+        work->done_bytes += skipped_bytes;
         if (skipped_bytes == chunk.size_bytes) continue;
         const uint32_t start = search->at;
-        work.done_bytes += options->pattern_bytes;
+        work->done_bytes += options->pattern_bytes;
         const uint32_t size_bytes = options->ignores_case ? search_match_folded(search, start)
                                                           : search_match_exact(search, start);
         if (size_bytes == 0) {
@@ -315,11 +335,21 @@ bk_search_state bk_search_next(bk_search *search, uint32_t work_bytes, bk_match 
         }
         search->at += size_bytes;
         if (options->separators != NULL) {
+            work->done_bytes += WORD_BYTES;
             if (!search_is_edge(search, start, false)) continue;
             if (!search_is_edge(search, search->at, true)) continue;
         }
         *match = (bk_match){.start = {start}, .end = {search->at}};
         return BK_SEARCH_FOUND;
-    } while (work.done_bytes < work.max_bytes);
+    } while (work->done_bytes < work->max_bytes);
     return BK_SEARCH_MORE;
+}
+
+bk_search_state bk_search_next(bk_search *search, uint32_t work_bytes, bk_match *match) {
+    BK_ASSERT(match != NULL);
+    BK_ASSERT(search->done_bytes <= UINT64_MAX / 2U);
+    search_work work = {.max_bytes = work_bytes};
+    const bk_search_state state = search_go(search, &work, match);
+    search->done_bytes += work.done_bytes;
+    return state;
 }

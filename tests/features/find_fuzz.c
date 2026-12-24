@@ -56,10 +56,10 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size_bytes) {
                BK_PATTERN_GOOD);
     bk_pattern_text put;
     if (!pieces_put((const uint8_t *)text.text, text.size, 1U + (data[0] / 8U), &put)) return 0;
+    const bk_word_ends ends = bk_word_ends_of((const uint8_t *)text.separators, has_words ? 4 : 0);
     const bk_finder_options options = {.pattern = &pattern,
         .room = &self->room,
-        .separators = (const uint8_t *)text.separators,
-        .separators_bytes = has_words ? 4 : 0,
+        .ends = has_words ? &ends : NULL,
         .text_start = {put.pieces_start},
         .start = {put.pieces_start},
         .text_end = {put.pieces_start + text.size}};

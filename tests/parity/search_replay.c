@@ -32,6 +32,7 @@ typedef struct query {
 typedef struct query_search {
     bk_search literal;
     bk_finder find;
+    bk_word_ends ends;
     bool is_regex;
 } query_search;
 
@@ -45,10 +46,10 @@ static void query_open(const query *self, query_search *search) {
     // Without an end the pattern sees the line from its start, or the whole text if it has lines.
     uint32_t start = options->start.at;
     if (!options->is_apart && (self->regex->flags & BK_PATTERN_LINE_BY_LINE) != 0) start = 0;
+    search->ends = bk_word_ends_of(options->separators, options->separators_bytes);
     const bk_finder_options asked = {.pattern = self->regex,
         .room = self->room,
-        .separators = options->separators,
-        .separators_bytes = options->separators_bytes,
+        .ends = options->separators == NULL ? NULL : &search->ends,
         .text_start = {start},
         .start = options->start,
         .text_end = options->end};

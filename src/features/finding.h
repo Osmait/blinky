@@ -2,7 +2,7 @@
 // commands of its buttons, as `FindModelBoundToEditorModel` of Monaco. `docs/budgets/finding.md`.
 //
 // Everything that looks at the text is done in parts by `bk_finding_step`. The app calls it until
-// it says that there is nothing left, a few times in each frame.
+// it says that there is nothing left, once in each frame.
 #pragma once
 
 #include "blinky.h"
@@ -161,6 +161,6 @@ bool bk_finding_can_go(const bk_finding *self, bool is_back);
 /// from there. The commands of the box do not count.
 void bk_finding_moved(bk_finding *self);
 
-/// Goes on, doing so many steps of a pattern or looking at so many bytes, more or less. False if
-/// there is nothing left, and then `result` says how it went.
+/// Goes on for so many steps, more or less, as `bk_query_next` counts them. False if there is
+/// nothing left, and then `result` says how it went.
 bool bk_finding_step(bk_finding *self, uint32_t work);

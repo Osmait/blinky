@@ -28,7 +28,7 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define ECHOES_TURNS 16U // Of one call, which share its work.
+#define MARK_STEPS 8U // What it costs to keep a mark, besides finding it.
 
 bk_echoes bk_echoes_create(bk_arena *arena, const bk_echoes_limits *limits) {
     BK_ASSERT(limits->text_bytes_max > 0);
@@ -103,8 +103,8 @@ static bool echoes_are_of(const bk_echoes *self, const bk_query *query) {
     if (asked->text_bytes != query->text_bytes) return false;
     if (asked->ignores_case != query->ignores_case) return false;
     // The ones before may not exist any more, so only where they are is looked at.
-    if (asked->separators != query->separators) return false;
-    if (asked->separators_bytes != query->separators_bytes) return false;
+    if (asked->ends.separators != query->ends.separators) return false;
+    if (asked->ends.separators_bytes != query->ends.separators_bytes) return false;
     return bk_memory_is_equal(asked->text, query->text, query->text_bytes);
 }
 
@@ -149,8 +149,7 @@ bk_result bk_echoes_of_selection(bk_echoes *self, const bk_echoes_options *optio
         .ignores_case = !sought.is_matching_case};
     if (sought.is_whole_word) {
         const bk_name separators = bk_words_separators(editor->settings.word_separators);
-        query.separators = separators.text;
-        query.separators_bytes = separators.size;
+        query.ends = bk_word_ends_of(separators.text, separators.size);
     }
     self->is_apart = true;
     return echoes_ask(self, query);
@@ -190,8 +189,7 @@ bk_result bk_echoes_of_word(bk_echoes *self) {
     self->is_apart = false;
     return echoes_ask(self, (bk_query){.text = editor->lines + word.start,
                                 .text_bytes = word.end - word.start,
-                                .separators = separators.text,
-                                .separators_bytes = separators.size});
+                                .ends = bk_word_ends_of(separators.text, separators.size)});
 }
 
 bk_result bk_echoes_give(bk_echoes *self, const bk_echo *echoes, uint32_t count) {
@@ -227,12 +225,11 @@ bk_result bk_echoes_give(bk_echoes *self, const bk_echo *echoes, uint32_t count)
 static bool echoes_separators(bk_echoes *self) {
     BK_ASSERT(self->editor != NULL);
     BK_ASSERT(self->is_asked);
-    if (!self->is_apart || self->query.separators == NULL) return false;
+    if (!self->is_apart || self->query.ends.separators == NULL) return false;
     const bk_name now = bk_words_separators(self->editor->settings.word_separators);
-    const bool is_other = self->query.separators != now.text ||
-                          self->query.separators_bytes != now.size;
-    self->query.separators = now.text;
-    self->query.separators_bytes = now.size;
+    const bk_word_ends *ends = &self->query.ends;
+    const bool is_other = ends->separators != now.text || ends->separators_bytes != now.size;
+    self->query.ends = bk_word_ends_of(now.text, now.size);
     return is_other;
 }
 
@@ -243,12 +240,14 @@ bool bk_echoes_step(bk_echoes *self, uint32_t work) {
     // Somebody edited, or changed the settings: what it found is of something else.
     const bool is_other = echoes_separators(self);
     if (is_other || self->version != self->editor->document->version) echoes_run(self);
-    const uint32_t part = work < ECHOES_TURNS ? 1U : work / ECHOES_TURNS;
-    for (uint32_t turn = 0; turn < ECHOES_TURNS; turn += 1) {
+    while (work > 0) {
         bk_match match;
-        const bk_search_state state = bk_query_next(&self->run, part, &match);
-        if (state == BK_SEARCH_MORE) continue;
-        if (state == BK_SEARCH_FOUND && bk_matches_add(&self->matches, &match)) continue;
+        const bk_search_state state = bk_query_next(&self->run, &work, &match);
+        if (state == BK_SEARCH_MORE) break;
+        if (state == BK_SEARCH_FOUND && bk_matches_add(&self->matches, &match)) {
+            bk_query_spend(&work, MARK_STEPS);
+            continue;
+        }
         bk_matches_show(&self->matches);
         self->is_running = false;
         return false;

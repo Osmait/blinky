@@ -15,7 +15,7 @@ all, and selecting them. `find.md` is about how a pattern is found, and `search.
 | The seed | What the box takes from the selections when it opens: the text, and the parts (`src/features/finding_seed.h`) |
 | The job | What is being done, a part in each call: a search, the next match, replacing all or selecting all |
 
-**Nothing goes over the text in one call.** The app calls `bk_finding_step` a few times in each frame. While a search goes
+**Nothing goes over the text in one call.** The app calls `bk_finding_step` once in each frame. While a search goes
 on, the old matches are still seen, and the two sets change places when it ends. So nobody sees half of the matches.
 
 **The matches follow the edits**, and they stay in order. So the next one, the one before and the one where the cursor is
@@ -50,8 +50,13 @@ for all its editors: `bk_finding_close` and `bk_finding_open` take it to another
 
 ## Goals
 
-One call has the limit of `find.md`: 500 µs. The exception is a round of replacing all, which is one edit of the document
-with as many changes as `edits_max`, so the app chooses how long it is.
+**The work of a call is steps of the same length**, some 10 to 50 ns, whatever is searched: one of a pattern, or 256 bytes
+of a literal. Looking at the ends of a word, keeping a match and going to another line take some of them. A call goes on
+until it has done all of its work, so more work is always fewer calls.
+
+A call of 10,000 steps has the limit of `find.md`: 500 µs. The exceptions are selecting all, where the end is one command of
+the editor with all the cursors, and a round of replacing all, which is one edit of the document with as many changes as
+`edits_max`, so the app chooses how long it is.
 
 ## How it is checked
 

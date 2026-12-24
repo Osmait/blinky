@@ -25,9 +25,7 @@ bk_pattern_error bk_find_compile(bk_pattern_workshop *shop, const uint8_t *sourc
 typedef struct bk_finder_options {
     const bk_pattern *pattern; // From `bk_find_compile`.
     bk_pattern_room *room;     // Only for this search.
-    // Only whole words: the letters that end one, besides spaces and line breaks. NULL for any.
-    const uint8_t *separators;
-    uint32_t separators_bytes;
+    const bk_word_ends *ends;  // Only whole words, or NULL for any.
     // The text that the pattern sees, and the first place where a match may start. All of them are
     // places of the document.
     bk_byte text_start;
@@ -37,8 +35,7 @@ typedef struct bk_finder_options {
 
 typedef struct bk_finder {
     bk_reader reader; // Valid as long as the text does not change. With a snapshot, until it goes.
-    const uint8_t *separators; // These four are of the options.
-    uint32_t separators_bytes;
+    const bk_word_ends *ends; // These three are of the options.
     bk_byte text_start;
     bk_byte text_end;
     bool has_ended;

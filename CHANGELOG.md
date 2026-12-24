@@ -93,6 +93,9 @@ Versions 0.x may break the API. Each one says how to move to it.
   Arabic, Hebrew and flags. It has no tables to split letters any more.
 - The box of find and the marks of what is equal use the `word_separators` of now, and the text of the ones before can be
   released.
+- `blk_finding_step` and `blk_echoes_step` do all the `work` that they are asked, also with many matches, and it counts steps
+  of the same length for a text, for whole words and for a pattern: 65,536 are one or two milliseconds. It was bytes for a
+  text, so an app that gave a megabyte has to give less. Finding whole words is four times as fast.
 
 ## 0.8: language servers
 

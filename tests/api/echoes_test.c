@@ -178,8 +178,8 @@ static void what_is_asked_is_checked(void) {
 // The old text of the separators can be released after others are set, also in the middle (#119).
 static void the_separators_are_the_ones_of_now(void) {
     static marked self;
-    char text[250] = "foo foo-bar foo";
-    memset(&text[15], ' ', 200);
+    char text[700] = "foo foo-bar foo";
+    memset(&text[15], ' ', 600);
     marked_open(&self, text, 0);
     char *old = malloc(1);
     TEST_CHECK(old != NULL);

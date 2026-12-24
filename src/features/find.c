@@ -19,6 +19,7 @@
 
 // The same limit as the colours have for a line.
 #define LINE_STEPS_MAX 2000000U
+#define WORD_STEPS 4U // Looking at both ends of a word.
 
 bool bk_find_has_breaks(const uint8_t *source, uint32_t source_bytes) {
     BK_ASSERT(source != NULL);
@@ -56,8 +57,7 @@ void bk_finder_open(bk_finder *find, const bk_reader *reader, const bk_finder_op
     BK_ASSERT(bk_reader_is_place(reader, options->text_end.at));
     BK_ASSERT(bk_reader_is_place(reader, options->start.at));
     find->reader = *reader;
-    find->separators = options->separators;
-    find->separators_bytes = options->separators_bytes;
+    find->ends = options->ends;
     find->text_start = options->text_start;
     find->text_end = options->text_end;
     find->has_ended = false;
@@ -117,10 +117,26 @@ static void find_judge_line(bk_finder *find) {
 
 // A line break is the end of a word only outside of a match, as in Monaco.
 static bool point_is_separator(const bk_finder *find, uint32_t point, bool is_inside) {
-    BK_ASSERT(find->separators != NULL);
+    BK_ASSERT(find->ends != NULL);
     BK_ASSERT(point <= BK_PATTERN_POINT_MAX);
     if (is_inside && (point == '\n' || point == '\r')) return false;
-    return bk_search_is_separator(find->separators, find->separators_bytes, point);
+    return bk_word_ends_has(find->ends, point);
+}
+
+// The letters around a place, which are often in the piece that the pattern has read.
+static bk_letters find_letters(const bk_finder *find, bk_byte place) {
+    const bk_pattern_run *run = &find->run;
+    const uint32_t start = run->pieces_start + run->window_first;
+    BK_ASSERT(place.at >= find->text_start.at);
+    BK_ASSERT(place.at <= find->text_end.at);
+    if (run->window_bytes == 0 || place.at < start || place.at - start > run->window_bytes) {
+        return bk_letters_open(&find->reader, place);
+    }
+    return (bk_letters){.reader = &find->reader,
+        .chunk = run->window,
+        .chunk_start = start,
+        .chunk_bytes = run->window_bytes,
+        .place = place};
 }
 
 // Whether there are no more letters of a word at both sides of a match, or it ends one itself.
@@ -129,7 +145,7 @@ static bool match_is_word(const bk_finder *find, const bk_match *match) {
     uint32_t point = 0;
     BK_ASSERT(match->start.at <= match->end.at);
     if (match->start.at > find->text_start.at) {
-        bk_letters letters = bk_letters_open(&find->reader, match->start);
+        bk_letters letters = find_letters(find, match->start);
         bk_letters inside = letters;
         bool is_edge = bk_letters_back(&letters, &point) && point_is_separator(find, point, false);
         if (!is_edge && !is_empty) {
@@ -138,7 +154,7 @@ static bool match_is_word(const bk_finder *find, const bk_match *match) {
         if (!is_edge) return false;
     }
     if (match->end.at == find->text_end.at) return true;
-    bk_letters letters = bk_letters_open(&find->reader, match->end);
+    bk_letters letters = find_letters(find, match->end);
     bk_letters inside = letters;
     if (bk_letters_next(&letters, &point) && point_is_separator(find, point, false)) return true;
     if (is_empty) return false;
@@ -193,9 +209,9 @@ bk_search_state bk_finder_next(bk_finder *find, uint32_t work_steps, bk_match *m
             const bool is_there = bk_finder_group(find, 0, match);
             BK_ASSERT(is_there);
             find_pass(find, match);
-            if (find->separators == NULL || match_is_word(find, match)) {
-                return BK_SEARCH_FOUND;
-            }
+            if (find->ends == NULL) return BK_SEARCH_FOUND;
+            find->run.steps += WORD_STEPS;
+            if (match_is_word(find, match)) return BK_SEARCH_FOUND;
         }
     }
     return BK_SEARCH_END;

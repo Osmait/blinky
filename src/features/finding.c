@@ -37,7 +37,11 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define FINDING_TURNS 16U // Of one call, which share its work.
+// What it costs to keep a match, besides finding it.
+#define SHOWN_STEPS 8U
+#define SELECTED_STEPS 32U
+#define REPLACED_STEPS 16U
+#define WRITTEN_BYTES_PER_STEP 64U
 
 bk_finding bk_finding_create(bk_arena *arena, const bk_finding_options *options) {
     BK_ASSERT(options->matches_max > 0);
@@ -290,16 +294,16 @@ static void finding_widen(bk_finding *self) {
 // text of the ones before may not exist any more, so it is not looked at.
 static bool finding_separators(bk_finding *self) {
     BK_ASSERT(self->editor != NULL);
-    bk_name now = {.text = NULL};
+    const bk_word_ends before = self->query.ends;
+    self->query.ends = (bk_word_ends){.separators = NULL};
     if (self->asked.is_whole_word) {
-        now = bk_words_separators(self->editor->settings.word_separators);
+        const bk_name now = bk_words_separators(self->editor->settings.word_separators);
         BK_ASSERT(now.text != NULL);
+        self->query.ends = bk_word_ends_of(now.text, now.size);
     }
-    bk_query *query = &self->query;
-    const bool is_other = query->separators != now.text || query->separators_bytes != now.size;
-    query->separators = now.text;
-    query->separators_bytes = now.size;
-    return is_other;
+    const bk_word_ends *ends = &self->query.ends;
+    return ends->separators != before.separators ||
+           ends->separators_bytes != before.separators_bytes;
 }
 
 static void finding_begin(bk_finding *self, bk_finding_job job) {
@@ -326,7 +330,7 @@ static void finding_search(bk_finding *self, bool is_moving) {
 
 // The next match of the parts. When there are no more parts, `BK_SEARCH_END`.
 static bk_search_state finding_next(
-    bk_finding *self, const bk_reader *reader, uint32_t work, bk_match *match) {
+    bk_finding *self, const bk_reader *reader, uint32_t *work, bk_match *match) {
     BK_ASSERT(self->area <= self->areas_count);
     if (self->area == self->areas_count) return BK_SEARCH_END;
     if (!self->is_open) {
@@ -362,12 +366,13 @@ static void finding_search_end(bk_finding *self) {
     finding_go(self, (bk_match_place){.byte = place.of[BK_SUM_BYTES], .is_past = !is_same});
 }
 
-static void finding_search_step(bk_finding *self, uint32_t work) {
+static void finding_search_step(bk_finding *self, uint32_t *work) {
     bk_match match;
     const bk_search_state state = finding_next(self, &self->reader, work, &match);
     BK_ASSERT(self->job == BK_FINDING_SEARCHING);
     if (state == BK_SEARCH_MORE) return;
     if (state == BK_SEARCH_FOUND) {
+        bk_query_spend(work, SHOWN_STEPS);
         if (bk_matches_add(&self->matches, &match)) {
             self->area_matches += 1;
             if (self->area_matches < self->options.matches_max) return;
@@ -434,7 +439,7 @@ static void finding_replace(bk_finding *self, const bk_match *match) {
     BK_ASSERT(self->job == BK_FINDING_SEARCHING);
 }
 
-static void finding_hunt_step(bk_finding *self, uint32_t work) {
+static void finding_hunt_step(bk_finding *self, uint32_t *work) {
     BK_ASSERT(self->job == BK_FINDING_HUNTING);
     bk_match match;
     const bk_search_state state = bk_query_hunt_next(&self->hunt, work, &match);
@@ -577,7 +582,7 @@ static bk_result finding_replace_add(bk_finding *self, const bk_match *match) {
     return BK_LIMIT_REACHED;
 }
 
-static void finding_replace_step(bk_finding *self, uint32_t work) {
+static void finding_replace_step(bk_finding *self, uint32_t *work) {
     BK_ASSERT(self->job == BK_FINDING_REPLACING);
     BK_ASSERT(self->snapshot != NULL);
     bk_match match;
@@ -588,8 +593,18 @@ static void finding_replace_step(bk_finding *self, uint32_t work) {
         finding_replace_end(self, BK_OK);
         return;
     }
+    const uint32_t rounds = self->rounds;
+    const uint32_t before = self->written_bytes;
     const bk_result result = finding_replace_add(self, &match);
-    if (result != BK_OK) finding_replace_end(self, result);
+    if (result != BK_OK) {
+        finding_replace_end(self, result);
+        return;
+    }
+    // A round is one edit of the document with many changes, and it is enough for one call.
+    const bool has_round = self->rounds != rounds;
+    const uint32_t written = has_round ? 0 : self->written_bytes - before;
+    bk_query_spend(
+        work, has_round ? UINT32_MAX : REPLACED_STEPS + (written / WRITTEN_BYTES_PER_STEP));
 }
 
 static void finding_select_end(bk_finding *self) {
@@ -604,7 +619,7 @@ static void finding_select_end(bk_finding *self) {
     self->left_out += done.cursors_left_out;
 }
 
-static void finding_select_step(bk_finding *self, uint32_t work) {
+static void finding_select_step(bk_finding *self, uint32_t *work) {
     BK_ASSERT(self->job == BK_FINDING_SELECTING);
     BK_ASSERT(self->selections_count <= self->options.selections_max);
     bk_match match;
@@ -614,6 +629,7 @@ static void finding_select_step(bk_finding *self, uint32_t work) {
         finding_select_end(self);
         return;
     }
+    bk_query_spend(work, SELECTED_STEPS);
     const bk_match now = finding_selection(self, &self->reader);
     if (!self->has_primary && now.start.at == match.start.at && now.end.at == match.end.at) {
         // It stays the first one, and in its direction.
@@ -654,16 +670,15 @@ bool bk_finding_step(bk_finding *self, uint32_t work) {
         }
         finding_search(self, false); // `research(false)`.
     }
-    const uint32_t part = work < FINDING_TURNS ? 1U : work / FINDING_TURNS;
-    for (uint32_t turn = 0; turn < FINDING_TURNS && self->job != BK_FINDING_IDLE; turn += 1) {
+    while (work > 0 && self->job != BK_FINDING_IDLE) {
         if (self->job == BK_FINDING_SEARCHING) {
-            finding_search_step(self, part);
+            finding_search_step(self, &work);
         } else if (self->job == BK_FINDING_HUNTING) {
-            finding_hunt_step(self, part);
+            finding_hunt_step(self, &work);
         } else if (self->job == BK_FINDING_REPLACING) {
-            finding_replace_step(self, part);
+            finding_replace_step(self, &work);
         } else {
-            finding_select_step(self, part);
+            finding_select_step(self, &work);
         }
     }
     return self->job != BK_FINDING_IDLE;

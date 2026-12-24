@@ -63,8 +63,8 @@
 #define INPUT_BYTES 65536U
 #define GUIDES_MAX 4096U
 #define FIND_BYTES 4096U
-#define FIND_WORK 1048576U // Bytes, more or less, that a step of find looks at.
-#define FIND_KEY_STEPS 4U  // That a key waits for. The others come while nobody writes.
+#define FIND_WORK 65536U  // Steps of a search in each frame, which are some milliseconds.
+#define FIND_KEY_STEPS 4U // That a key waits for. The others come while nobody writes.
 
 // Memory -----------------------------------------------------------------------------------------
 

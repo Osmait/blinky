@@ -1922,7 +1922,11 @@ blk_result blk_finding_do(blk_finding *finding, uint32_t command, uint32_t index
 // somebody writes in it starts from the cursor. BLK_BUSY while all is replaced.
 blk_result blk_finding_moved(blk_finding *finding);
 
-// Goes on, looking at more or less so many bytes. 1 when there is nothing left.
+// Goes on for `work` steps, more or less, and answers 1 when there is nothing left. A step takes
+// some 10 to 50 nanoseconds, whatever is searched: it is one of a pattern, or 256 bytes of a text,
+// and each match takes a few of them. So 10,000 are less than half a millisecond. Two things may be
+// longer, and the call ends after them: writing up to `edits_max` matches, when all are replaced,
+// and selecting up to `selections_max`.
 uint32_t blk_finding_step(blk_finding *finding, uint32_t work);
 
 #define BLK_FINDING_IS_CUT 1U // There are more matches than the ones that it shows.
@@ -2943,7 +2947,7 @@ blk_result blk_echoes_give(blk_echoes *echoes, const blk_echo *given, uint32_t c
 
 void blk_echoes_clear(blk_echoes *echoes);
 
-// Goes on, looking at more or less so many bytes. 1 when there is nothing left.
+// Goes on for `work` steps, as `blk_finding_step`. 1 when there is nothing left.
 uint32_t blk_echoes_step(blk_echoes *echoes, uint32_t work);
 
 // The marks that touch a range, by where they start: copies as many as fit, and answers how many

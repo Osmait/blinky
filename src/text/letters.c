@@ -15,6 +15,19 @@ bk_letters bk_letters_open(const bk_reader *reader, bk_byte place) {
     return (bk_letters){.reader = reader, .chunk_start = place.at, .place = place};
 }
 
+bk_letters bk_letters_open_near(const bk_reader *reader, bk_byte place, bk_reader_near *near) {
+    BK_ASSERT(reader != NULL);
+    BK_ASSERT(near != NULL);
+    // Its end is also a place of a piece: the letter before it is there.
+    const bool is_in = place.at >= near->start && place.at - near->start <= near->chunk.size_bytes;
+    if (!is_in || near->chunk.text == NULL) (void)bk_reader_chunk_near(reader, place, near);
+    return (bk_letters){.reader = reader,
+        .chunk = near->chunk.text,
+        .chunk_start = near->start,
+        .chunk_bytes = near->chunk.size_bytes,
+        .place = place};
+}
+
 bk_letters bk_letters_open_text(const bk_letters_source *source, uint32_t text, bk_byte place) {
     BK_ASSERT(source != NULL);
     BK_ASSERT(source->chunk != NULL);

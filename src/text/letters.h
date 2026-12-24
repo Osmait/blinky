@@ -30,6 +30,10 @@ typedef struct bk_letters {
 /// Starts at a place, for which `bk_reader_is_place` is true.
 bk_letters bk_letters_open(const bk_reader *reader, bk_byte place);
 
+/// The same, for who goes from place to place: it only asks the tree if the place is in another
+/// piece than the one of `near`.
+bk_letters bk_letters_open_near(const bk_reader *reader, bk_byte place, bk_reader_near *near);
+
 /// Starts at a byte of a text of a source. Inside of a letter, it starts at that letter.
 bk_letters bk_letters_open_text(const bk_letters_source *source, uint32_t text, bk_byte place);
 

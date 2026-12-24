@@ -4,7 +4,7 @@ What somebody writes in the search box, without regular expressions. Those come 
 
 ## Memory
 
-A search is a struct of the app, under 150 bytes. The pattern and the separators stay in the memory of the app while it
+A search is a struct of the app, under 200 bytes. The pattern and the separators stay in the memory of the app while it
 lasts. Nothing is copied or reserved.
 
 ## Time
@@ -14,6 +14,9 @@ them at once, so the goal is to go over 100 MiB in less than 50 ms, with no matc
 
 A whole file is too much for one frame, so each call has a limit of work in bytes. If it ends before finding anything, it
 says so, and the next call goes on. A pattern that almost matches everywhere only needs more calls.
+
+**For whole words**, the letters next to a match are often in the piece that was just read, so the tree is only asked at the
+ends of a piece. Looking at them counts as 1,024 bytes of work, which is what it takes.
 
 **Without looking at the case** the bytes are the last one of the first letter, and the last one of a later letter. A
 letter has up to four ways to be written, such as `s`, `S` and `ſ`, so each byte may be one of four. Some ways have

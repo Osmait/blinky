@@ -22,13 +22,27 @@ typedef struct bk_search_options {
     bool is_apart; // A word also ends where the range does.
 } bk_search_options;
 
+/// The letters that end a word. The ones of ASCII are also bits, because each match asks for them.
+typedef struct bk_word_ends {
+    const uint8_t *separators; // Of the app.
+    uint32_t separators_bytes;
+    uint64_t ascii[2];
+} bk_word_ends;
+
+/// Besides the separators, the blanks and the line breaks. The separators are UTF-8.
+bk_word_ends bk_word_ends_of(const uint8_t *separators, uint32_t separators_bytes);
+bool bk_word_ends_has(const bk_word_ends *ends, uint32_t point);
+
 typedef struct bk_search {
     bk_reader reader; // Valid as long as the text does not change. With a snapshot, until it goes.
+    bk_reader_near near;
     bk_search_options options;
+    bk_word_ends ends;
     bk_byte_pair pair;  // What every match has. The first byte is in its first letter.
     uint32_t bytes_min; // Of a match. Ignoring the case, a letter may have another size.
     uint32_t bytes_max;
     uint32_t at;
+    uint64_t done_bytes; // Of all the calls: what they looked at, and as many as the rest took.
 } bk_search;
 
 typedef struct bk_match {
@@ -41,9 +55,6 @@ typedef enum bk_search_state {
     BK_SEARCH_FOUND, // The next call looks for the one after it.
     BK_SEARCH_MORE,  // It did its work, and there is text left.
 } bk_search_state;
-
-/// Whether a word ends at a letter: a separator, a blank or a line break.
-bool bk_search_is_separator(const uint8_t *separators, uint32_t separators_bytes, uint32_t point);
 
 /// BK_LIMIT_REACHED if the pattern has more than 256 MiB. BK_INVALID if the pattern is empty or
 /// is not UTF-8, or if the range is not one of the text.

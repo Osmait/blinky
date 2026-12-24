@@ -19,6 +19,7 @@
 typedef struct found {
     bk_finder find;
     bk_pattern pattern;
+    bk_word_ends ends;
     uint32_t before;    // Where the text starts in the document.
     char written[1024]; // `start-end` of each match.
     uint32_t calls;
@@ -35,10 +36,13 @@ static found *look(const char *source, const char *text, const char *separators,
     bk_pattern_text put;
     TEST_CHECK(pieces_put((const uint8_t *)text, size, 7, &put));
     self.before = put.pieces_start;
+    self.ends = (bk_word_ends){.separators = NULL};
+    if (separators != NULL) {
+        self.ends = bk_word_ends_of((const uint8_t *)separators, (uint32_t)strlen(separators));
+    }
     const bk_finder_options options = {.pattern = &self.pattern,
         .room = &shop->room,
-        .separators = (const uint8_t *)separators,
-        .separators_bytes = separators == NULL ? 0 : (uint32_t)strlen(separators),
+        .ends = separators == NULL ? NULL : &self.ends,
         .text_start = {self.before + places[0]},
         .start = {self.before + places[1]},
         .text_end = {self.before + (places[2] == 0 ? size : places[2])}};

@@ -40,7 +40,10 @@ static uint32_t hunt(const char *text, const bk_query *query, uint32_t from, boo
     bk_match match = {.start = {0}, .end = {0}};
     bk_search_state state = BK_SEARCH_MORE;
     for (uint32_t call = 0; call < 10000 && state == BK_SEARCH_MORE; call += 1) {
-        state = bk_query_hunt_next(&self, work, &match);
+        uint32_t left = work;
+        state = bk_query_hunt_next(&self, &left, &match);
+        TEST_CHECK(left < work);
+        TEST_CHECK(state != BK_SEARCH_MORE || left == 0);
     }
     TEST_CHECK(state != BK_SEARCH_MORE);
     TEST_CHECK(bk_document_destroy(document) == BK_OK);
@@ -92,14 +95,12 @@ static void a_pattern_sees_what_is_before_the_place(void) {
 
 static void a_word_starts_at_the_place_only_for_a_literal(void) {
     bk_query query = query_of("oo", false);
-    query.separators = (const uint8_t *)"-";
-    query.separators_bytes = 1;
+    query.ends = bk_word_ends_of((const uint8_t *)"-", 1);
     uint32_t size = 0;
     TEST_CHECK(hunt("foo oo", &query, 1, false, 9, &size) == 1);
     TEST_CHECK(hunt("foo oo", &query, 0, false, 9, &size) == 4);
     query = query_of("oo", true);
-    query.separators = (const uint8_t *)"-";
-    query.separators_bytes = 1;
+    query.ends = bk_word_ends_of((const uint8_t *)"-", 1);
     TEST_CHECK(hunt("foo oo", &query, 1, false, 9, &size) == 4);
 }
 
@@ -111,20 +112,21 @@ static void a_part_is_a_text_apart(void) {
     const bk_match range = {.start = {put.pieces_start + 1U}, .end = {put.pieces_start + 4U}};
     bk_query_open(&run, &query, put.pieces, range);
     bk_match match;
-    TEST_CHECK(bk_query_next(&run, 1000, &match) == BK_SEARCH_FOUND);
+    uint32_t work = 1000;
+    TEST_CHECK(bk_query_next(&run, &work, &match) == BK_SEARCH_FOUND);
     TEST_CHECK(match.start.at == range.start.at);
     bk_match groups[3];
     TEST_CHECK(bk_query_groups(&run, &query, &match, groups, 3) == 3);
     TEST_CHECK(groups[1].start.at > groups[1].end.at);
     TEST_CHECK(groups[2].start.at == match.start.at);
     TEST_CHECK(bk_query_groups(&run, &query, &match, groups, 1) == 1);
-    TEST_CHECK(bk_query_next(&run, 1000, &match) == BK_SEARCH_FOUND);
+    TEST_CHECK(bk_query_next(&run, &work, &match) == BK_SEARCH_FOUND);
     TEST_CHECK(match.start.at == range.start.at + 1U);
-    TEST_CHECK(bk_query_next(&run, 1000, &match) == BK_SEARCH_END);
+    TEST_CHECK(bk_query_next(&run, &work, &match) == BK_SEARCH_END);
     // Nothing is nowhere.
     const bk_query nothing = query_of("", false);
     bk_query_open(&run, &nothing, put.pieces, range);
-    TEST_CHECK(bk_query_next(&run, 1, &match) == BK_SEARCH_END);
+    TEST_CHECK(bk_query_next(&run, &work, &match) == BK_SEARCH_END);
 }
 
 // The next `a`, or the one before, going letter by letter.
@@ -155,6 +157,39 @@ static void it_finds_what_is_found_letter_by_letter(void) {
     }
 }
 
+#define LINES 5000U
+
+// The only match is in the first line, and each call goes over as many lines as its work is for.
+static void going_back_uses_all_the_work(void) {
+    static char text[(LINES * 2U) + 1U];
+    for (uint32_t at = 0; at < LINES * 2U; at += 1) text[at] = at % 2U == 0 ? 'b' : '\n';
+    text[0] = 'a';
+    app_memory memory = {.allocations = 0};
+    bk_document *document = app_document(&memory, text, sizeof(text));
+    const bk_reader reader = bk_document_reader(document);
+    for (uint32_t kind = 0; kind < 2; kind += 1) {
+        const bk_query query = query_of(kind == 0 ? "a" : "[a]", kind == 1);
+        uint32_t last = UINT32_MAX;
+        for (uint32_t work = 100; work <= 10000; work *= 10) {
+            static bk_query_hunt self;
+            bk_query_hunt_open(&self, &query, &reader, LINES * 2U, true);
+            uint32_t calls = 0;
+            bk_match match;
+            bk_search_state state = BK_SEARCH_MORE;
+            while (state == BK_SEARCH_MORE) {
+                uint32_t left = work;
+                state = bk_query_hunt_next(&self, &left, &match);
+                calls += 1;
+            }
+            TEST_CHECK(state == BK_SEARCH_FOUND && match.start.at == 0);
+            TEST_CHECK(calls < last / 5U);
+            last = calls;
+        }
+        TEST_CHECK(last < 20);
+    }
+    TEST_CHECK(bk_document_destroy(document) == BK_OK);
+}
+
 int main(void) {
     static const test_case cases[] = {
         TEST_CASE(it_goes_around_the_text),
@@ -163,6 +198,7 @@ int main(void) {
         TEST_CASE(a_word_starts_at_the_place_only_for_a_literal),
         TEST_CASE(a_part_is_a_text_apart),
         TEST_CASE(it_finds_what_is_found_letter_by_letter),
+        TEST_CASE(going_back_uses_all_the_work),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

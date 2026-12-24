@@ -38,6 +38,7 @@ typedef struct played {
     char separators[64];
     uint32_t separators_bytes;
     bool has_separators;
+    bk_word_ends ends;
     uint32_t runs;
     uint32_t matches;
     uint32_t unknown;
@@ -67,11 +68,11 @@ static uint32_t line_before(const played *self, uint32_t at) {
 // A search from a place, in the part of the text that the pattern sees.
 static void find_open(played *self, uint32_t text_start, uint32_t text_end, uint32_t start) {
     const uint32_t before = self->put.pieces_start;
+    self->ends = bk_word_ends_of((const uint8_t *)self->separators, self->separators_bytes);
     const bk_finder_options options = {
         .pattern = &self->pattern,
         .room = &self->shop->room,
-        .separators = self->has_separators ? (const uint8_t *)self->separators : NULL,
-        .separators_bytes = self->separators_bytes,
+        .ends = self->has_separators ? &self->ends : NULL,
         .text_start = {before + text_start},
         .text_end = {before + text_end},
         .start = {before + start},

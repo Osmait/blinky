@@ -106,7 +106,7 @@ static void select_range(box *self, uint64_t start, uint64_t end) {
 }
 
 static void text_is(box *self, const char *expected) {
-    uint8_t text[256];
+    uint8_t text[1024];
     uint64_t size = 0;
     const blk_text *now = blk_document_text(self->world.document);
     TEST_CHECK(blk_text_read(now, 0, text, sizeof(text), &size) == BLK_OK);
@@ -624,8 +624,8 @@ static void the_separators_are_the_ones_of_now(void) {
 static void the_separators_change_in_the_middle(void) {
     static const uint32_t commands[] = {
         BLK_FINDING_SEARCH, BLK_FINDING_SELECT_ALL, BLK_FINDING_REPLACE_ALL};
-    char text[250] = "foo-bar foo";
-    memset(&text[11], ' ', 200);
+    char text[700] = "foo-bar foo";
+    memset(&text[11], ' ', 600);
     test_text_add(text, sizeof(text), "foo-foo");
     for (uint32_t index = 0; index < sizeof(commands) / sizeof(commands[0]); index += 1) {
         box self;
@@ -650,6 +650,61 @@ static void the_separators_change_in_the_middle(void) {
     }
 }
 
+#define NEEDLES 20000U
+#define NEEDLE_LINE 500U
+
+// Lines of `x` with a `needle` in each one, 10 MB in all.
+static char *needles_text(void) {
+    const size_t size = (size_t)NEEDLES * NEEDLE_LINE;
+    char *text = malloc(size + 1U);
+    TEST_CHECK(text != NULL);
+    memset(text, 'x', size);
+    static const char needle[] = {'n', 'e', 'e', 'd', 'l', 'e'};
+    for (size_t at = 0; at < size; at += NEEDLE_LINE) {
+        memcpy(&text[at], needle, sizeof(needle));
+        text[at + NEEDLE_LINE - 1U] = '\n';
+    }
+    text[size] = 0;
+    return text;
+}
+
+static uint32_t calls_of(box *self, uint32_t work) {
+    uint32_t calls = 1;
+    while (blk_finding_step(self->finding, work) == 0) calls += 1;
+    return calls;
+}
+
+// Each call does all the work that it is asked, whatever there is to do (#88).
+static void more_work_is_fewer_calls(void) {
+    char *text = needles_text();
+    box self;
+    small_open(&self, text, (limits){1U << 26U, 65536});
+    free(text);
+    blk_finding_destroy(self.finding);
+    blk_finding_options options = box_options(&self);
+    options.matches_max = 19999;
+    options.selections_max = 0;
+    TEST_CHECK(blk_finding_create(&options, &self.finding) == BLK_OK);
+    TEST_CHECK(blk_finding_open(self.finding, self.world.editor) == BLK_OK);
+    static const uint32_t commands[] = {BLK_FINDING_SEARCH, BLK_FINDING_SELECT_ALL};
+    const blk_finding_asked asked = {
+        .size = sizeof(asked), .flags = BLK_FINDING_LOOPING, .text = piece("needle")};
+    TEST_CHECK(blk_finding_change(self.finding, &asked) == BLK_OK);
+    TEST_CHECK(calls_of(&self, 1U << 20U) < 50);
+    TEST_CHECK(box_state(&self).count == 19999);
+    for (uint32_t index = 0; index < sizeof(commands) / sizeof(commands[0]); index += 1) {
+        uint32_t last = UINT32_MAX;
+        for (uint32_t work = 1000; work <= 100000; work *= 10) {
+            TEST_CHECK(blk_finding_do(self.finding, commands[index], 0) == BLK_OK);
+            const uint32_t calls = calls_of(&self, work);
+            TEST_CHECK(calls == 1 || calls < last / 5U);
+            last = calls;
+        }
+        TEST_CHECK(last < 10);
+    }
+    small_close(&self);
+}
+
 int main(void) {
     static const test_case cases[] = {
         TEST_CASE(matches_are_painted),
@@ -671,6 +726,7 @@ int main(void) {
         TEST_CASE(only_a_snapshot_of_the_app_is_to_blame),
         TEST_CASE(the_separators_are_the_ones_of_now),
         TEST_CASE(the_separators_change_in_the_middle),
+        TEST_CASE(more_work_is_fewer_calls),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }
