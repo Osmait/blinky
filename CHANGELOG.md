@@ -41,30 +41,31 @@ Versions 0.x may break the API. Each one says how to move to it.
   - Compiling a repetition of nothing. Colouring Clojure and Swift.
   - Restoring the picks of the completion, marking the symbols with problems, and what each cursor paints of a suggestion.
 - A letter that indents its line looks at the lines above once, and not twice.
-- Language servers: what a server registers later brings all that its options say, as at the start: resolving, the calls and
-  types of a hierarchy, the parts of the semantic tokens and others.
-- Language servers: after changing how lines end, or a command that did nothing, nothing is sent and what the server says is not
-  old. If a command is not said, all of the text goes: the server could be left with another text.
-- Language servers: a server gives the `data` and the `commitCharacters` of each proposal in the proposal, so one that goes back
-  to be resolved has all that the server needs.
-- Language servers: an answer that is not JSON, or not UTF-8, ends its request with `BLK_LSP_CODE_BROKEN`, and a request of the
-  server that is so has an error as its answer. Before, they waited for ever.
+- Language servers: what a server registers later brings all that its options say, as at the start: resolving, the
+  calls and types of a hierarchy, the parts of the semantic tokens and others.
+- Language servers: after changing how lines end, or a command that did nothing, nothing is sent and what the server
+  says is not old. If a command is not said, all of the text goes: the server could be left with another text.
+- Language servers: a server gives the `data` and the `commitCharacters` of each proposal in the proposal, so one that
+  goes back to be resolved has all that the server needs.
+- Language servers: an answer that is not JSON, or not UTF-8, ends its request with `BLK_LSP_CODE_BROKEN`, and a
+  request of the server that is so has an error as its answer. Before, they waited for ever.
 - Language servers: stopping one ends each request that waits with `BLK_LSP_FAILED`, before `BLK_LSP_STOPPED`.
-- Language servers: one that does not want to be told of the documents can be asked about them. `BLK_LIMIT_REACHED` is only for what
-  waits to be sent, and a cell that a server does not want is `BLK_UNSUPPORTED`.
-- Language servers: what a server registers of how it is told of the texts, whole or by changes, and with the text when it is
-  saved, is used while it is there. A list that is refused changes nothing.
-- Language servers: `blk_lsp_question_ask` sends no question without what the protocol always wants. `workspace/diagnostic` has its list,
-  and one that only the app can say, as the color of `colorPresentation`, is `BLK_INVALID` if it is not in `json`.
-- Language servers: `file:///C:/a.c` and `file:///c%3A/a.c` are the same document, as servers write the letter of a disk of Windows in
-  any case.
-- Language servers: `is_own_code` of an event says whether its `code` is of the client. A server may answer with the same numbers, as
-  -1.
-- Language servers: `blk_lsp_token_edits_get` says how many edits there are when their numbers do not fit, and how many numbers each
-  one needs.
+- Language servers: one that does not want to be told of the documents can be asked about them. `BLK_LIMIT_REACHED` is
+  only for what waits to be sent, and a cell that a server does not want is `BLK_UNSUPPORTED`.
+- Language servers: what a server registers of how it is told of the texts, whole or by changes, and with the text
+  when it is saved, is used while it is there. A list that is refused changes nothing.
+- Language servers: `blk_lsp_question_ask` sends no question without what the protocol always wants.
+  `workspace/diagnostic` has its list, and one that only the app can say, as the color of `colorPresentation`, is
+  `BLK_INVALID` if it is not in `json`.
+- Language servers: `file:///C:/a.c` and `file:///c%3A/a.c` are the same document, as servers write the letter of a
+  disk of Windows in any case.
+- Language servers: `is_own_code` of an event says whether its `code` is of the client. A server may answer with the
+  same numbers, as -1.
+- Language servers: `blk_lsp_token_edits_get` says how many edits there are when their numbers do not fit, and how
+  many numbers each one needs.
 - Language servers: symbols one inside of another, 16,000 deep, are read in 4 ms, and took 1.3 s.
-- Language servers: a message is refused only if it is larger than all the room that is free, and a text that waits for room is
-  written once when it fits. Sending 4.2 MB in parts of 4 KiB takes 2 ms, and took 406.
+- Language servers: a message is refused only if it is larger than all the room that is free, and a text that waits
+  for room is written once when it fits. Sending 4.2 MB in parts of 4 KiB takes 2 ms, and took 406.
 
 ## 0.8: language servers
 
