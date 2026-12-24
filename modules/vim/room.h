@@ -21,6 +21,10 @@ void bk_vim_room_open(bk_vim_window *window, const bk_vim_typed *key);
 /// True if the unit had no room: it is as if it had never started, and the app has a request.
 bool bk_vim_room_close(bk_vim_window *window);
 
+/// After a unit that did not fit in the room of a key and changed nothing: the cursor goes back
+/// too.
+void bk_vim_room_go_back(bk_vim_window *window);
+
 /// For a command that makes several edits, or writes a register before: asks for all of them. False
 /// if there is no room, and then the command ends there.
 bool bk_vim_room_ask(bk_vim_window *window, uint64_t edits, uint64_t bytes);

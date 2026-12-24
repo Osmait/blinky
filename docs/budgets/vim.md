@@ -58,8 +58,9 @@ In a document, a buffer takes one anchor for each mark that is set, up to 40, an
   for each version of the document: the room knows its last 8 copies, 40 bytes each, and forgets the ones over the place that
   somebody gives back. A line is valid until the next edit.
 - **A line that does not fit.** It is a refusal of the command and never an assertion. `bk_vim_line` gives a text without
-  letters that has `is_cut`, `is_full` closes the door to the document, and who gets it leaves at once. The keys after it
-  work: moving, typing, undo and all that `near.c` serves need no room for the line.
+  letters that has `is_cut`, `is_full` closes the door to the document, and who gets it leaves at once. The cursor goes back to
+  where it was before the unit, and the keys after it work: moving, typing, undo and all that `near.c` serves need no
+  room for the line.
 - **A command is one step of undo.** The first edit of a command opens a step, and each other one has
   `BLK_COMMAND_CONTINUES`. The tag of the step says which place of the ring of undo cursors has where the cursor was, so
   it is right also after another window or the app changed the text.

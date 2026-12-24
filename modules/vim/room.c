@@ -6,8 +6,10 @@
 
 #include "blinky.h"
 #include "blinky_vim.h"
+#include "vim/edits.h"
 #include "vim/events.h"
 #include "vim/jumps.h"
+#include "vim/lines.h"
 #include "vim/scratch.h"
 #include "vim/structs.h"
 
@@ -103,6 +105,23 @@ bool bk_vim_room_close(bk_vim_window *window) {
         vim->scratch.is_full = true;
     }
     return true;
+}
+
+void bk_vim_room_go_back(bk_vim_window *window) {
+    const bk_vim_window *before = &window->vim->room.window;
+    BK_ASSERT(!window->vim->room.is_open);
+    if (!window->vim->scratch.is_full || before->id != window->id) return;
+    if (before->version != bk_vim_version(window)) return;
+    // The line of `:` moves the cursor while it is typed, and its end puts it back by itself.
+    if (before->mode == BK_VIM_COMMAND_LINE || window->mode == BK_VIM_COMMAND_LINE) return;
+    window->cursor = before->cursor;
+    window->anchor = before->anchor;
+    window->want = before->want;
+    window->wants_again = before->wants_again;
+    if (window->mode == BK_VIM_NORMAL) {
+        window->cursor = bk_vim_byte_on_letter(window, bk_vim_place_of(window, window->cursor));
+    }
+    BK_ASSERT(window->cursor <= bk_vim_size(window));
 }
 
 /// The document says that a unit does not fit. It can only wait if it changed nothing yet.

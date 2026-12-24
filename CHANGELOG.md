@@ -29,6 +29,9 @@ Versions 0.x may break the API. Each one says how to move to it.
   `missing_bytes` is there with `BLK_SNAPSHOT_HOLDS_MEMORY` too.
   When the document has no room for a command, it waits, and the app gets a request with how much to reserve.
   `blinky_terminal --vim` shows how an app uses it.
+- `blinky_vim` works in very long lines. Moving, typing and the changes near the cursor read only what they need, so the
+  line does not have to fit in `work_bytes_max`. A command that needs all of a line which does not fit there is
+  refused with `BLK_LIMIT_REACHED`, and the cursor stays. It ended the program.
 - `blk_document_edit_room` and `blk_document_undo_room` say if a command, an undo or a redo would fit, and how much to
   reserve if not. Both are under `BLK_UNSTABLE`.
 - `blk_view_info.rows_seen` says how many rows of the screen have text. It takes the place of a `reserved`.

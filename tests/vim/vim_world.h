@@ -33,6 +33,7 @@ typedef struct vim_world_size {
     uint32_t rows;
     uint32_t document_bytes; // The limit of the document. Zero is a usual one.
     uint32_t undo_steps;     // The same.
+    uint32_t work_bytes;     // The room of one key. The same.
 } vim_world_size;
 
 void vim_world_open(vim_world *self, blk_piece text, uint64_t cursor, vim_world_size size);

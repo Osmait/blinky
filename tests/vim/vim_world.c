@@ -91,7 +91,7 @@ void vim_world_open(vim_world *self, blk_piece text, uint64_t cursor, vim_world_
     TEST_CHECK(blk_editor_select(self->editor, &at, 1, NULL) == BLK_OK);
     if (size.rows > 0) world_view(self, size);
     const blk_vim_options options = {.size = sizeof(options),
-        .work_bytes_max = 1U << 19U,
+        .work_bytes_max = size.work_bytes > 0 ? size.work_bytes : 1U << 19U,
         .text_bytes_max = 1U << 18U,
         .keys_max = 4096,
         .repeat_keys_max = 4096,

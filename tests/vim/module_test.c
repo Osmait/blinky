@@ -478,6 +478,75 @@ static void its_limits_leave_the_text(void) {
     vim_world_close(&world);
 }
 
+#define LONG_BYTES 100000U // More than the least room of a key.
+
+/// `one`, a line of LONG_BYTES that has an edit in its middle, and two short ones.
+static void open_long(vim_world *world) {
+    static char text[LONG_BYTES + 32U];
+    const uint32_t size = LONG_BYTES - 1U;
+    (void)memcpy(text, "one\n", sizeof("one\n"));
+    for (uint32_t at = 0; at < size; at += 1) text[4U + at] = "ab (7) "[at % 7U];
+    static const char last[] = "\ntwo three\nend";
+    (void)memcpy(text + 4U + size, last, sizeof(last));
+    vim_world_open(world, vim_piece(text), 4U + (size / 7U / 2U * 7U),
+        (vim_world_size){.document_bytes = 1U << 20U, .work_bytes = 1U << 16U});
+    TEST_CHECK(vim_world_keys(world, "iz<Esc>") == BLK_OK);
+    TEST_CHECK(vim_world_state(world).cursor == 4U + (size / 7U / 2U * 7U));
+}
+
+/// A command that has to read all of a line that does not fit is refused, and nothing is another.
+static void a_line_that_does_not_fit_is_refused(void) {
+    static const char *const refused[] = {
+        "gUU", "vi\"<Esc>", "gcc", "<C-a>", "g~~", "%", "yyp", "dd", "S"};
+    static char before[WORLD_DOCUMENT_BYTES];
+    static char after[WORLD_DOCUMENT_BYTES];
+    for (uint32_t index = 0; index < sizeof(refused) / sizeof(refused[0]); index += 1) {
+        vim_world world;
+        open_long(&world);
+        TEST_CHECK(vim_world_command(&world, "set commentstring=#%s") == BLK_OK);
+        TEST_CHECK(vim_world_command(&world, "nmap gcc <Plug>(comment-line)") == BLK_OK);
+        const uint64_t cursor = vim_world_state(&world).cursor;
+        const uint32_t size = vim_world_text(&world, before, sizeof(before));
+        TEST_CHECK(vim_world_keys(&world, refused[index]) == BLK_LIMIT_REACHED);
+        const blk_vim_state state = vim_world_state(&world);
+        TEST_CHECK(is_text(state.message, "Too large for one command"));
+        TEST_CHECK(state.message_level == BLK_VIM_FAILS);
+        TEST_CHECK(state.missing_bytes == 0);
+        TEST_CHECK(vim_world_text(&world, after, sizeof(after)) == size);
+        TEST_CHECK(memcmp(before, after, size) == 0);
+        TEST_CHECK(vim_world_keys(&world, "<Esc>") == BLK_OK);
+        TEST_CHECK(vim_world_state(&world).cursor == cursor);
+        // What comes after is as always: undo, and the other lines.
+        TEST_CHECK(vim_world_keys(&world, "u") == BLK_OK);
+        TEST_CHECK(vim_world_text(&world, after, sizeof(after)) == size - 1U);
+        TEST_CHECK(vim_world_keys(&world, "<C-r>j0dw") == BLK_OK);
+        TEST_CHECK(vim_world_text(&world, after, sizeof(after)) == size - 4U);
+        TEST_CHECK(strcmp(after + size - 4U - 9U, "three\nend") == 0);
+        TEST_CHECK(vim_world_keys(&world, "ggx") == BLK_OK);
+        TEST_CHECK(vim_world_text(&world, after, sizeof(after)) == size - 5U);
+        TEST_CHECK(memcmp(after, "ne\nab", 5) == 0);
+        vim_world_close(&world);
+    }
+}
+
+/// The ones that need only what is around the cursor work in a line of any size.
+static void the_keys_near_the_cursor_do_not_need_the_line(void) {
+    static const char *const keys[] = {"x", "w", "b", "e", "ge", "h", "l", "0", "^", "$", "g_", "j",
+        "k", "f7", "T(", "rq", "~", "D", "s<Esc>", "a", "A", "I", "i", "o", "O", "C", "dw", "diw",
+        "ciw", "daw", "v", "vlld", "viwy", "<C-v>lj", "1|", "300|", "gi", "ga", "zz", "gj", "yl",
+        "p", "P", "J", ">>"};
+    for (uint32_t index = 0; index < sizeof(keys) / sizeof(keys[0]); index += 1) {
+        vim_world world;
+        open_long(&world);
+        TEST_CHECK(vim_world_keys(&world, keys[index]) == BLK_OK);
+        const bool inserts = vim_world_state(&world).mode == BLK_VIM_INSERT;
+        TEST_CHECK(!inserts || vim_world_keys(&world, "q w<BS><C-w><Left><Del><Esc>") == BLK_OK);
+        TEST_CHECK(vim_world_keys(&world, "<Esc>") == BLK_OK);
+        TEST_CHECK(vim_world_state(&world).mode == BLK_VIM_NORMAL);
+        vim_world_close(&world);
+    }
+}
+
 /// The commands of the screen count lines, or do nothing.
 static void without_a_view_it_works_too(void) {
     vim_world world;
@@ -503,6 +572,8 @@ int main(void) {
         TEST_CASE(a_question_may_be_in_each_line), TEST_CASE(what_random_keys_broke_stays_right),
         TEST_CASE(a_command_of_the_app_gets_what_was_typed),
         TEST_CASE(its_options_and_matches_are_seen), TEST_CASE(its_limits_leave_the_text),
+        TEST_CASE(a_line_that_does_not_fit_is_refused),
+        TEST_CASE(the_keys_near_the_cursor_do_not_need_the_line),
         TEST_CASE(without_a_view_it_works_too)};
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }
