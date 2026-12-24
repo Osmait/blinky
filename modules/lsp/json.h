@@ -44,6 +44,7 @@ typedef enum bk_json_result {
 } bk_json_result;
 
 /// The first node is the whole value. A half of a pair of UTF-16 becomes U+FFFD.
+/// If it is not good, the text is as it was.
 bk_json_result bk_json_read(bk_json *self);
 
 /// The value of a key: the first one, if it is there twice. BK_JSON_NONE if it is not there, or if

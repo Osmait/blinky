@@ -555,9 +555,10 @@ static bool client_message(bk_lsp_client *self, blk_lsp_event *event) {
     return method != BK_LSP_METHODS_COUNT || !is_optional;
 }
 
-// One that does not fit. What waits for it fails, on the side that it is.
-static void client_too_long(
-    bk_lsp_client *self, const bk_lsp_glance *glance, blk_lsp_event *event) {
+// One that does not fit, or that nobody can read. What waits for it fails, on the side that it is.
+static void client_unread(
+    bk_lsp_client *self, const bk_lsp_glance *glance, int32_t code, blk_lsp_event *event) {
+    BK_ASSERT(code == BLK_LSP_CODE_TOO_LONG || code == BLK_LSP_CODE_BROKEN);
     client_event_clear(event, BLK_LSP_SKIPPED);
     if (glance->id_bytes == 0) return;
     BK_ASSERT(glance->id_bytes <= BK_LSP_ID_BYTES_MAX);
@@ -570,7 +571,8 @@ static void client_too_long(
     if (glance->has_method) {
         bk_lsp_asked asked = {.number = 0};
         if (!asked_read(&json, 0, &asked)) return;
-        const blk_piece words = client_words("it is too long");
+        const blk_piece words = client_words(
+            code == BLK_LSP_CODE_TOO_LONG ? "it is too long" : "it is not JSON in UTF-8");
         const bk_result done = client_answer(self, &asked, BLK_LSP_CODE_FAILED, words);
         if (done != BK_OK) self->life = BK_LSP_LOST;
         return;
@@ -579,7 +581,7 @@ static void client_too_long(
     bk_lsp_request request = {.number = 0};
     if (!bk_json_integer(&json, 0, &number) || !client_take(self, number, &request)) return;
     client_event(event, BLK_LSP_FAILED, &request);
-    event->code = BLK_LSP_CODE_TOO_LONG;
+    event->code = code;
     if (request.method == BLK_LSP_INITIALIZE) self->life = BK_LSP_LOST;
     BK_ASSERT(event->request > 0);
 }
@@ -590,16 +592,16 @@ static bool client_whole(bk_lsp_client *self, blk_lsp_event *event) {
     BK_ASSERT(!self->write.is_open);
     json->text = self->frame.body;
     json->text_bytes = self->frame.body_bytes;
-    // Each value takes a byte, so a short message never has too many. Reading it changes it.
-    bk_lsp_glance glance = {.depth = 0};
-    if (json->text_bytes > json->nodes_max) {
-        bk_lsp_glance_read(&glance, json->text, json->text_bytes);
-    }
     const bk_json_result read = bk_json_read(json);
     if (read == BK_JSON_OK) return client_message(self, event);
     json->nodes_count = 0;
+    // Its text is still as it came.
+    bk_lsp_glance glance = {.depth = 0};
+    bk_lsp_glance_read(&glance, json->text, json->text_bytes);
+    // Each value takes a byte, so a short message never has too many.
     BK_ASSERT(read == BK_JSON_WRONG || json->text_bytes > json->nodes_max);
-    client_too_long(self, &glance, event);
+    client_unread(
+        self, &glance, read == BK_JSON_LARGE ? BLK_LSP_CODE_TOO_LONG : BLK_LSP_CODE_BROKEN, event);
     return true;
 }
 
@@ -624,7 +626,7 @@ void bk_lsp_client_read(bk_lsp_client *self, const uint8_t *bytes, uint32_t byte
             break;
         }
         if (framed == BK_LSP_FRAMED_SKIPPED) {
-            client_too_long(self, &self->frame.glance, event);
+            client_unread(self, &self->frame.glance, BLK_LSP_CODE_TOO_LONG, event);
             return;
         }
         if (client_whole(self, event)) return;

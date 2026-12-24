@@ -14,7 +14,8 @@
 typedef struct json_reader {
     bk_json *into;
     uint32_t at;
-    uint32_t open; // The array or object that did not end yet. Its `next` is the one around it.
+    uint32_t open;    // The array or object that did not end yet. Its `next` is the one around it.
+    uint32_t escaped; // The last string with escapes. Its `next` is the one before it.
     bk_json_result result;
 } json_reader;
 
@@ -172,25 +173,47 @@ static uint32_t json_plain_bytes(const uint8_t *text, uint32_t count) {
 
 static bool reader_string(json_reader *self) {
     if (!reader_skip(self, '"')) return false;
+    const uint32_t index = self->into->nodes_count;
     bk_json_node *node = reader_add(self, BK_JSON_STRING);
     if (node == NULL) return false;
-    uint8_t *text = self->into->text;
-    uint32_t to = self->at;
+    const uint8_t *text = self->into->text;
+    bool has_escapes = false;
     while (true) {
-        const uint32_t plain = json_plain_bytes(&text[self->at], self->into->text_bytes - self->at);
-        if (to != self->at && plain > 0) bk_memory_move(&text[to], &text[self->at], plain);
-        to += plain;
-        self->at += plain;
+        self->at += json_plain_bytes(&text[self->at], self->into->text_bytes - self->at);
         if (reader_skip(self, '"')) break;
         uint32_t point = 0;
         if (!reader_skip(self, '\\') || !reader_escape(self, &point)) return false;
+        has_escapes = true;
+    }
+    BK_ASSERT(self->at > node->start);
+    node->count = self->at - 1U - node->start;
+    if (!has_escapes) return true;
+    node->next = self->escaped;
+    self->escaped = index;
+    return true;
+}
+
+// Writes a string that is good again, in its place, without its escapes.
+static void reader_unescape(json_reader *self, bk_json_node *node) {
+    uint8_t *text = self->into->text;
+    const uint32_t end = node->start + node->count;
+    uint32_t to = node->start;
+    BK_ASSERT(node->kind == BK_JSON_STRING);
+    self->at = node->start;
+    while (self->at < end) {
+        const uint32_t plain = json_plain_bytes(&text[self->at], end - self->at);
+        if (to != self->at && plain > 0) bk_memory_move(&text[to], &text[self->at], plain);
+        to += plain;
+        self->at += plain;
+        if (self->at == end) break;
+        uint32_t point = 0;
+        const bool is_good = reader_skip(self, '\\') && reader_escape(self, &point);
+        BK_ASSERT(is_good);
         // An escape is never shorter than its letter.
         to += json_encode(point, &text[to]);
         BK_ASSERT(to <= self->at);
     }
-    BK_ASSERT(to >= node->start);
     node->count = to - node->start;
-    return true;
 }
 
 static bool reader_digits(json_reader *self) {
@@ -295,8 +318,18 @@ bk_json_result bk_json_read(bk_json *self) {
     BK_ASSERT(self->nodes_max < BK_JSON_NONE);
     self->nodes_count = 0;
     if (!bk_utf8_is_valid(self->text, self->text_bytes)) return BK_JSON_WRONG;
-    json_reader reader = {.into = self, .open = BK_JSON_NONE, .result = BK_JSON_WRONG};
-    return reader_all(&reader) ? BK_JSON_OK : reader.result;
+    json_reader reader = {
+        .into = self, .open = BK_JSON_NONE, .escaped = BK_JSON_NONE, .result = BK_JSON_WRONG};
+    if (!reader_all(&reader)) return reader.result;
+    // Only now, so that one that is wrong is still as it came.
+    while (reader.escaped != BK_JSON_NONE) {
+        const uint32_t index = reader.escaped;
+        BK_ASSERT(index < self->nodes_count);
+        reader.escaped = self->nodes[index].next;
+        self->nodes[index].next = index + 1U;
+        reader_unescape(&reader, &self->nodes[index]);
+    }
+    return BK_JSON_OK;
 }
 
 bool bk_json_is(const bk_json *self, uint32_t node, bk_json_kind kind) {

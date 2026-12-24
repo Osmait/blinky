@@ -37,6 +37,11 @@ static void what_is_json_and_what_is_not(void) {
         bk_json value = json_from(bad[index]);
         TEST_CHECK(bk_json_read(&value) == BK_JSON_WRONG);
     }
+    // One that is wrong at its end is still as it came.
+    static const char late[] = "[\"a\\nb\",{\"\\u0041\":\"\\\"\"},x]";
+    bk_json value = json_from(late);
+    TEST_CHECK(bk_json_read(&value) == BK_JSON_WRONG);
+    TEST_CHECK(memcmp(value.text, late, sizeof(late) - 1U) == 0);
 }
 
 static void strings_lose_their_escapes(void) {

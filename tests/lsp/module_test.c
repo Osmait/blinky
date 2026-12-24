@@ -294,6 +294,48 @@ static void too_long(void) {
     server_close(&world);
 }
 
+// One that nobody can read ends what waits for it too, on the side that it is.
+static void broken(void) {
+    static const char *const ends[] = {
+        "'result':{'contents':'caf\xE9'}}",       // One byte of Latin-1.
+        "'result':['a \\'b\\' \\u00f1','a\nb']}", // A line that ends inside of a text.
+        "'result':['\\\\\\'','id':7]}",
+        "'result':{'a':NaN}}",
+        "'result':{'a':[1,2}",
+    };
+    server_open(&world, 0, 2);
+    server_start(&world, "{'hoverProvider':true}");
+    char body[256];
+    for (uint32_t index = 0; index < sizeof(ends) / sizeof(ends[0]); index += 1) {
+        const uint32_t request = ask(BLK_LSP_TEXT_DOCUMENT_HOVER, index);
+        server_expect(&world, "textDocument/hover");
+        (void)snprintf(body, sizeof(body), "{'id':%u,%s", request, ends[index]);
+        server_say(&world, body);
+        const blk_lsp_event event = server_event(&world);
+        TEST_CHECK(event.kind == BLK_LSP_FAILED && event.request == request);
+        TEST_CHECK(event.code == BLK_LSP_CODE_BROKEN && event.tag == index);
+        TEST_CHECK(event.value == BLK_LSP_NONE);
+
+        (void)snprintf(
+            body, sizeof(body), "{'id':'q','method':'workspace/applyEdit',%s", ends[index]);
+        server_say(&world, body);
+        TEST_CHECK(server_event(&world).kind == BLK_LSP_SKIPPED);
+        server_expect(&world, NULL);
+        TEST_CHECK(bk_json_is_text(&world.json, server_at(&world, "id"), "q"));
+        TEST_CHECK(server_number(&world, "error.code") == BLK_LSP_CODE_FAILED);
+    }
+    // With its number after what is wrong.
+    const uint32_t request = ask(BLK_LSP_TEXT_DOCUMENT_HOVER, 9);
+    server_expect(&world, "textDocument/hover");
+    (void)snprintf(body, sizeof(body), "{'result':'\\'\xFF','id':%u}", request);
+    server_say(&world, body);
+    TEST_CHECK(server_event(&world).code == BLK_LSP_CODE_BROKEN);
+    // Of nobody.
+    server_say(&world, "{'method':'window/logMessage','params':'\xFF'}");
+    TEST_CHECK(server_event(&world).kind == BLK_LSP_SKIPPED && !server_next(&world));
+    server_close(&world);
+}
+
 static void lost(void) {
     server_open(&world, 0, 0);
     server_start(&world, "{'hoverProvider':true}");
@@ -372,6 +414,7 @@ int main(void) {
         TEST_CASE(the_server_tells),
         TEST_CASE(registrations),
         TEST_CASE(too_long),
+        TEST_CASE(broken),
         TEST_CASE(lost),
         TEST_CASE(what_is_wrong),
     };

@@ -47,6 +47,8 @@ Versions 0.x may break the API. Each one says how to move to it.
   old. If a command is not said, all of the text goes: the server could be left with another text.
 - Language servers: a server gives the `data` and the `commitCharacters` of each proposal in the proposal, so one that goes back
   to be resolved has all that the server needs.
+- Language servers: an answer that is not JSON, or not UTF-8, ends its request with `BLK_LSP_CODE_BROKEN`, and a request of the
+  server that is so has an error as its answer. Before, they waited for ever.
 
 ## 0.8: language servers
 

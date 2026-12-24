@@ -1,5 +1,6 @@
-// Looks at a message that is too long to be kept, as it comes, only to know whose it is: its
-// number, and whether it is a request. A server may write its number after everything else.
+// Looks at a message that is too long to be kept, as it comes, or at one that is not JSON, only to
+// know whose it is: its number, and whether it is a request. A server may write its number after
+// everything else.
 #pragma once
 
 #include <stdbool.h>

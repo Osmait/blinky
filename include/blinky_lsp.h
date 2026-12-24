@@ -50,13 +50,16 @@ blk_result blk_lsp_sent(blk_lsp *lsp, uint32_t bytes);
 #define BLK_LSP_FAILED 3U   // `request` of the app has no answer. `code` says why.
 #define BLK_LSP_ASKED 4U    // The server waits for `blk_lsp_reply` to `request`. `value` has what.
 #define BLK_LSP_TOLD 5U // Something of the server that waits for nothing, or that has its answer.
-#define BLK_LSP_SKIPPED 6U // A message that nobody understands, or that is too long.
+// A message that nobody understands, or that is too long. If it is an answer to a request of the
+// app that is BLK_LSP_FAILED, and a request of the server has an error as its answer.
+#define BLK_LSP_SKIPPED 6U
 #define BLK_LSP_STOPPED 7U // It ended as it was asked, and its process will.
 #define BLK_LSP_LOST 8U    // It ended by itself, or nobody can understand it any more.
 
 // `code` is the one of the server, or one of these.
 #define BLK_LSP_CODE_LOST (-1)     // The server is not there any more.
 #define BLK_LSP_CODE_TOO_LONG (-2) // Its answer did not fit.
+#define BLK_LSP_CODE_BROKEN (-3)   // Its answer is not JSON, or not UTF-8.
 #define BLK_LSP_CODE_NO_METHOD (-32601)
 #define BLK_LSP_CODE_INTERNAL (-32603)
 #define BLK_LSP_CODE_CONTENT_CHANGED (-32801) // The text changed, and it is of no use.
