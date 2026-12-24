@@ -208,6 +208,31 @@ static void misuse_stops_the_program(void) {
     TEST_CHECK_ASSERTS(destroy_nothing, "document != NULL");
 }
 
+static void *nothing_allocate(void *context, uint64_t size_bytes, uint64_t alignment_bytes) {
+    (void)context;
+    TEST_CHECK(size_bytes > 0 && alignment_bytes > 0);
+    return NULL;
+}
+
+static void nothing_release(
+    void *context, void *memory, uint64_t size_bytes, uint64_t alignment_bytes) {
+    (void)context;
+    (void)size_bytes;
+    (void)alignment_bytes;
+    TEST_CHECK(memory == NULL);
+}
+
+// The number of the header (#38). Without memory for it, whether it is too large is still known.
+static void the_largest_text(void) {
+    blk_document_options options = {.size = sizeof(options),
+        .allocator = {.allocate = nothing_allocate, .release = nothing_release},
+        .text_bytes_max = UINT64_C(3900000000)};
+    blk_document *document = NULL;
+    TEST_CHECK(blk_document_create(&options, &document) == BLK_OUT_OF_MEMORY);
+    options.text_bytes_max = UINT64_C(3920000000);
+    TEST_CHECK(blk_document_create(&options, &document) == BLK_LIMIT_REACHED);
+}
+
 int main(void) {
     static const test_case cases[] = {
         TEST_CASE(what_an_app_does_all_day),
@@ -215,6 +240,7 @@ int main(void) {
         TEST_CASE(a_snapshot_does_not_change),
         TEST_CASE(a_full_document_says_how_much_to_reserve),
         TEST_CASE(what_is_not_known_is_refused),
+        TEST_CASE(the_largest_text),
         TEST_CASE(misuse_stops_the_program),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));

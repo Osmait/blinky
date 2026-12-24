@@ -24,16 +24,20 @@ static void groups_end_where_the_next_one_opens(void) {
     bk_history history = history_create(8);
     TEST_CHECK(bk_history_undo_group(&history) == 0);
     TEST_CHECK(bk_history_redo_group(&history) == 0);
+    TEST_CHECK(!bk_history_has_undo(&history) && !bk_history_has_redo(&history));
     add(&history, 0, BK_RECORD_OPENS);
     add(&history, 1, BK_RECORD_OPENS);
     add(&history, 2, 0);
     add(&history, 3, 0);
     TEST_CHECK(bk_history_undo_group(&history) == 3);
+    TEST_CHECK(bk_history_has_undo(&history) && !bk_history_has_redo(&history));
     history.undo_count = 1;
+    TEST_CHECK(bk_history_has_undo(&history) && bk_history_has_redo(&history));
     TEST_CHECK(bk_history_undo_group(&history) == 1);
     TEST_CHECK(bk_history_redo_group(&history) == 3);
     history.undo_count = 0;
     TEST_CHECK(bk_history_redo_group(&history) == 1);
+    TEST_CHECK(!bk_history_has_undo(&history) && bk_history_has_redo(&history));
 }
 
 static void redo_is_forgotten_from_its_end(void) {

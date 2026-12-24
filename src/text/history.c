@@ -74,6 +74,18 @@ bk_record *bk_history_add(bk_history *history) {
     return record;
 }
 
+bool bk_history_has_undo(const bk_history *history) {
+    BK_ASSERT(history->undo_count <= history->redo_end);
+    BK_ASSERT(history->redo_end <= history->count);
+    return history->undo_count > 0;
+}
+
+bool bk_history_has_redo(const bk_history *history) {
+    BK_ASSERT(history->undo_count <= history->redo_end);
+    BK_ASSERT(history->redo_end <= history->count);
+    return history->redo_end > history->undo_count;
+}
+
 uint32_t bk_history_undo_group(const bk_history *history) {
     BK_ASSERT(history->undo_count <= history->count);
     for (uint32_t size = 1; size <= history->undo_count; size += 1) {

@@ -62,6 +62,10 @@ uint32_t bk_history_forget_redo_last(bk_history *history);
 /// Adds one at the end of undo. There is no redo, and its place is empty.
 bk_record *bk_history_add(bk_history *history);
 
+/// Whether there is something to undo, or to redo. It costs the same with groups of any size.
+bool bk_history_has_undo(const bk_history *history);
+bool bk_history_has_redo(const bk_history *history);
+
 /// How many records the last group of undo has, or the first one of redo. Zero if there is none.
 uint32_t bk_history_undo_group(const bk_history *history);
 uint32_t bk_history_redo_group(const bk_history *history);

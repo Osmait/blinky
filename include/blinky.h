@@ -71,8 +71,8 @@ typedef struct blk_document_options {
     blk_allocator allocator;
     const uint8_t *text; // Copied. It may be NULL if there is none.
     uint64_t text_bytes;
-    // Of the text and its undo together, up to 4 GiB. It may not be zero. All of it is reserved
-    // now.
+    // Of the text and its undo together, up to 3,900,000,000: with the room that it needs around
+    // them, places take 32 bits. It may not be zero. All of it is reserved now.
     uint64_t text_bytes_max;
     // Edits that can be undone, of 32 bytes: a word typed with 100 cursors is 100 of them. A
     // command with more edits is refused, and more memory does not help it. Zero is 65,536.
@@ -96,7 +96,7 @@ blk_result blk_document_create(const blk_document_options *options, blk_document
 blk_result blk_document_destroy(blk_document *document);
 
 // **Allocates**, once. Room for so many bytes more. Nothing that was there moves. It can be done 31
-// times, and `missing_bytes` asks for more each time, so a document can grow to 4 GiB.
+// times, and `missing_bytes` asks for more each time, so a document can grow to some 3.6 GiB.
 blk_result blk_document_reserve(blk_document *document, uint64_t text_bytes);
 
 #define BLK_NEWLINE_LF 0U

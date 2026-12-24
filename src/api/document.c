@@ -80,8 +80,8 @@ blk_result blk_document_info_get(const blk_document *document, blk_document_info
         .content = inside->content,
         .has_mark = inside->has_mark ? 1U : 0U,
         .newline_mixed = inside->newline_is_mixed ? 1U : 0U,
-        .can_undo = bk_history_undo_group(&inside->history) > 0 ? 1U : 0U,
-        .can_redo = bk_history_redo_group(&inside->history) > 0 ? 1U : 0U,
+        .can_undo = bk_history_has_undo(&inside->history) ? 1U : 0U,
+        .can_redo = bk_history_has_redo(&inside->history) ? 1U : 0U,
         .reserved_bytes = bk_document_reserved_bytes(inside),
     };
     return BLK_OK;
@@ -161,7 +161,7 @@ blk_result blk_document_undo(blk_document *document, blk_answer *answer) {
     if (!answer_is_good(answer)) return BLK_INVALID;
     bk_answer given = {.missing_bytes = 0};
     const bk_result result = bk_document_undo(inside, &given);
-    BK_ASSERT(result != BK_OK || bk_history_redo_group(&inside->history) > 0);
+    BK_ASSERT(result != BK_OK || bk_history_has_redo(&inside->history));
     return answer_give(result, &given, answer);
 }
 
@@ -171,7 +171,7 @@ blk_result blk_document_undo_tag(const blk_document *document, uint32_t is_redo,
     const bk_history *history = &((const bk_document *)document)->history;
     uint32_t first = history->undo_count;
     if (is_redo != 0) {
-        if (bk_history_redo_group(history) == 0) return BLK_NOTHING_TO_DO;
+        if (!bk_history_has_redo(history)) return BLK_NOTHING_TO_DO;
     } else {
         const uint32_t count = bk_history_undo_group(history);
         if (count == 0) return BLK_NOTHING_TO_DO;
@@ -187,7 +187,7 @@ blk_result blk_document_redo(blk_document *document, blk_answer *answer) {
     if (!answer_is_good(answer)) return BLK_INVALID;
     bk_answer given = {.missing_bytes = 0};
     const bk_result result = bk_document_redo(inside, &given);
-    BK_ASSERT(result != BK_OK || bk_history_undo_group(&inside->history) > 0);
+    BK_ASSERT(result != BK_OK || bk_history_has_undo(&inside->history));
     return answer_give(result, &given, answer);
 }
 

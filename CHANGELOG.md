@@ -115,6 +115,8 @@ Versions 0.x may break the API. Each one says how to move to it.
 - A frame where nothing changed says no `left_out` for looks that one mark gives to several pieces, and takes the same with
   lines of any length.
 - A hint in a very long line does not move what is on the screen before it, and only what is close is measured again.
+- `text_bytes_max` is up to 3,900,000,000. The header said 4 GiB, which was refused. `blk_document_info_get` takes the
+  same with commands of any size.
 - A transform with a pattern that is too large answers `BLK_LIMIT_REACHED`, and not `BLK_UNSUPPORTED`. The usual ones for
   the words of any language fit.
 - Accepting an option of a snippet says the source `BLK_COMPLETION_CHOICES`, as `blk_completion_get`.

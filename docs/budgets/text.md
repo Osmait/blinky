@@ -27,7 +27,8 @@ For a limit of `T` bytes, which the text and its undo share:
 
 Everything belongs to the document. It is reserved when it is created, and only `bk_document_reserve` asks for more. What
 was reserved before stays where it was. There are at most 32 regions, so what is missing is never less than half of the
-limit, and a document grows to 4 GiB.
+limit, and a document grows to some 3.6 GiB: its blocks, with the ones
+of garbage, are up to 4 GiB.
 
 ## When something does not fit
 
