@@ -198,7 +198,6 @@ static void follow_selection(
     window->block_to_end = false;
     window->anchor = anchor <= cursor ? anchor : follow_before(window, anchor);
     window->cursor = anchor < cursor ? follow_before(window, cursor) : cursor;
-    follow_clamp(window);
     window->wants_again = true;
 }
 
@@ -232,8 +231,13 @@ void bk_vim_follow(bk_vim_window *window, bk_vim_told told) {
         window->version = version;
     }
     follow_clamp(window);
-    if (!is_same) follow_selection(window, &main, count, told);
+    if (!is_same) {
+        follow_selection(window, &main, count, told);
+        // The end of an insert may have made the text shorter.
+        follow_clamp(window);
+    }
     BK_ASSERT(window->cursor <= bk_vim_size(window));
+    BK_ASSERT(window->anchor <= bk_vim_size(window));
 }
 
 /// The place after the letter of a place. At the end of a line, it is its line break.

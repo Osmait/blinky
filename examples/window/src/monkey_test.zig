@@ -28,7 +28,7 @@ const texts = [_][2][]const u8{
 
 const words = [_][]const u8{ "a", "add", "(", ")", "{", "}", "[", "\"", "'", "/", "*", " ", "\t", "中", "é", "x = 1;", ".", ">", ":", "@", "#", "1" };
 
-/// Keys of Vim. None opens a file by its name, as it may be one of somebody else.
+/// Keys of Vim. None opens a file by its whole name, as it may be one of somebody else.
 const phrases = [_][]const u8{
     "h",  "j",   "k",  "l",          "w",      "b",      "e",       "0",         "$",     "^",    "gg",     "G",     "}",    "{",     "%",    "fa",   ";",   ",",
     "x",  "X",   "dd", "D",          "diw",    "daw",    "di(",     "da{",       "d}",    "dG",   "cw",     "cc",    "ci\"", "ciw",   "s",    "S",    "C",   "rx",
@@ -179,6 +179,10 @@ fn note(comptime format: []const u8, values: anytype) void {
 
 fn tell_failure(_: ?*anyopaque, condition: [*c]const u8, path: [*c]const u8, line: u32) callconv(.c) void {
     std.debug.print("Blinky stopped at {s}:{d}: {s}\nafter", .{ path, line, condition });
+    tell_last();
+}
+
+fn tell_last() void {
     for (done_count -| last_done.len..done_count) |index| {
         std.debug.print(" <{s}>", .{std.mem.sliceTo(&last_done[index % last_done.len], 0)});
     }
@@ -192,12 +196,21 @@ fn play(has_vim: bool) !void {
     var monkey: Monkey = .{ .own = undefined, .random = prng.random() };
     try monkey.own.open(&texts);
     defer monkey.own.close();
+    // By chance the keys write `:e` and a name, which is of the folder where the program runs.
+    const io = std.testing.io;
+    var before = try std.Io.Dir.cwd().openDir(io, ".", .{});
+    defer before.close(io);
+    try std.process.setCurrentDir(io, monkey.own.folder.dir);
+    defer std.process.setCurrentDir(io, before) catch unreachable;
     for (texts) |one| try monkey.own.show(one[0]);
     if (has_vim) try monkey.own.start_vim();
     monkey.has_vim = has_vim;
     for (0..options.steps) |index| {
-        errdefer std.debug.print("step {d} of the seed {d}, with Vim: {}\n", .{ index, options.seed, has_vim });
-        try monkey.step();
+        monkey.step() catch |wrong| {
+            std.debug.print("{t} in step {d} of the seed {d}, with Vim: {}\nafter", .{ wrong, index, options.seed, has_vim });
+            tell_last();
+            return wrong;
+        };
     }
     const files = &monkey.own.stage.files;
     for (files.list.items) |one| {

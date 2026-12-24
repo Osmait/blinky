@@ -183,6 +183,19 @@ static void a_selection_ends_an_insert_with_its_blanks(void) {
     vim_world_close(&world);
 }
 
+/// The other end of the last area was after what the insert takes away with it.
+static void a_selection_ends_an_insert_at_the_end_of_the_text(void) {
+    vim_world world;
+    open_text(&world, "    abc");
+    TEST_CHECK(vim_world_keys(&world, "$vo<Esc>S") == BLK_OK);
+    const blk_selection blanks = {.anchor = 1, .cursor = 3};
+    TEST_CHECK(blk_editor_select(world.editor, &blanks, 1, NULL) == BLK_OK);
+    TEST_CHECK(blk_vim_window_follow(world.vim, world.window, 0) == BLK_OK);
+    vim_world_check(&world, "", 0);
+    TEST_CHECK(vim_world_state(&world).mode == BLK_VIM_NORMAL);
+    vim_world_close(&world);
+}
+
 static void a_click_forgets_what_waits(void) {
     vim_world world;
     open_text(&world, "one two three");
@@ -584,6 +597,7 @@ int main(void) {
     static const test_case cases[] = {TEST_CASE(it_moves_and_types),
         TEST_CASE(it_takes_keys_one_by_one), TEST_CASE(it_shows_what_waits_and_forgets_it),
         TEST_CASE(it_follows_the_app), TEST_CASE(a_selection_ends_an_insert_with_its_blanks),
+        TEST_CASE(a_selection_ends_an_insert_at_the_end_of_the_text),
         TEST_CASE(a_click_forgets_what_waits), TEST_CASE(a_macro_with_special_keys_is_a_text),
         TEST_CASE(it_maps_keys_and_waits_for_the_rest),
         TEST_CASE(an_action_of_the_app_gets_its_range), TEST_CASE(its_registers_are_of_the_app_too),
