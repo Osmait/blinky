@@ -173,6 +173,7 @@ pub const Page = struct {
     fn save(page: *Page) void {
         page.data.files.save() catch |failure| return switch (failure) {
             error.Changed => page.say("Somebody else wrote the file. Save again to write over it", .{}),
+            error.NotUtf8 => page.say("Not UTF-8, and some bytes would be lost. Save again to do it", .{}),
             else => page.say("Cannot save: {t}", .{failure}),
         };
         page.say("Saved", .{});

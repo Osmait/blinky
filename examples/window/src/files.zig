@@ -27,6 +27,8 @@ pub const File = struct {
     stamp: ?Stamp = null,
     /// Somebody else wrote the file while this one had changes, and it was said.
     is_warned: bool = false,
+    /// The file has bytes that are not UTF-8, which the text does not have, and nobody said it yet.
+    is_replaced: bool = false,
 
     pub fn is_changed(self: *const File) bool {
         return self.model.document_info().content != self.saved_content;
@@ -113,6 +115,7 @@ pub const Files = struct {
         defer files.gpa.free(text);
         try files.add(real, text);
         files.current().stamp = stamp;
+        files.current().is_replaced = !std.unicode.utf8ValidateSlice(text);
         files.help(files.current());
     }
 
@@ -168,12 +171,17 @@ pub const Files = struct {
         return .{ .time = found.mtime.nanoseconds, .size = found.size };
     }
 
-    /// `error.Changed` if somebody else wrote the file. A second one writes over it.
+    /// `error.Changed` if somebody else wrote the file, and `error.NotUtf8` if what it had would be
+    /// lost. A second one writes over it.
     pub fn save(files: *Files) !void {
         const one = files.current();
         if (!one.is_warned and !std.meta.eql(files.stamp_of(one.path), one.stamp)) {
             one.is_warned = true;
             return error.Changed;
+        }
+        if (one.is_replaced) {
+            one.is_replaced = false;
+            return error.NotUtf8;
         }
         const info = one.model.document_info();
         try file.write(files.io, one.path, c.blk_document_text(one.model.document), &info);

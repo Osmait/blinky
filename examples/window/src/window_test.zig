@@ -657,6 +657,25 @@ fn has_place(own: *Project) bool {
     return own.stage.files.current().model.help.elsewhere != null;
 }
 
+test "a file that is not UTF-8 is not written without saying it" {
+    var own: Project = undefined;
+    const bytes = "caf\xE9\n";
+    try own.open(&.{.{ "latin.txt", bytes }});
+    defer own.close();
+    try own.show("latin.txt");
+    try own.stage.write("a");
+    const files = &own.stage.files;
+    try std.testing.expectError(error.NotUtf8, files.save());
+    var room: [64]u8 = undefined;
+    const old = try own.folder.dir.readFile(std.testing.io, "latin.txt", &room);
+    try std.testing.expectEqualStrings(bytes, old);
+    try files.save();
+    try std.testing.expectEqualStrings("acaf\u{FFFD}\n", try own.folder.dir.readFile(std.testing.io, "latin.txt", &room));
+    // The file is as the text now.
+    try own.stage.write("b");
+    try files.save();
+}
+
 test "one server helps with two files" {
     var own: Project = undefined;
     try own.open(&.{ .{ "one.c", "x " }, .{ "two.c", "a bad b" } });
