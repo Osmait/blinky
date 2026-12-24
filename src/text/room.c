@@ -29,6 +29,9 @@
 #define ITEMS_PER_NODE 7U
 #define NODE_ITEMS_LEAST 8U
 #define TURNS_MAX (UINT64_C(1) << 32U)
+// Of what waits to be free, before a command that goes with a long group. It is less than what
+// counting that group would cost, and each node waits only once.
+#define WAITING_STEPS_MAX 64U
 
 typedef struct room_search {
     bk_document *document;
@@ -147,16 +150,45 @@ static void counts_add(bk_tree_counts *counts, bk_tree_counts more) {
     counts->nodes += more.nodes;
 }
 
+// Whether every node that is not free is of the text or of the last group of undo.
+static bool room_is_all_group(const bk_document *document) {
+    BK_ASSERT(document->nodes.count_free <= document->nodes.count_total);
+    if (document->nodes.pending_first != BK_TREE_NONE) return false;
+    if (document->dying.root != BK_TREE_NONE) return false;
+    if (bk_snapshots_oldest(document) != BK_SNAPSHOTS_NONE) return false;
+    return bk_history_trees_are_last(&document->history);
+}
+
+// Every node that is not free, which is a count that nobody has to make. It says something only
+// when it is known whose they are.
+static bk_tree_counts room_used(const bk_document *document) {
+    const bk_tree_nodes *nodes = &document->nodes;
+    BK_ASSERT(nodes->count_free <= nodes->count_total);
+    BK_ASSERT(nodes->pending_first == BK_TREE_NONE);
+    return (bk_tree_counts){
+        .items = nodes->leaf_items, .nodes = nodes->count_total - nodes->count_free};
+}
+
 // The trees of some records.
 static bk_tree_counts room_records(const bk_document *document, uint32_t first, uint32_t count) {
     BK_ASSERT(first <= document->history.count);
     BK_ASSERT(count <= document->history.count - first);
     bk_tree_counts counts = {.items = 0};
+    if (document->history.trees == 0) return counts;
     for (uint32_t index = first; index < first + count; index += 1) {
         const bk_record *record = bk_history_at(&document->history, index);
         if ((record->flags & BK_RECORD_TREE) == 0) continue;
         counts_add(&counts, bk_tree_count(&document->nodes, record->slot));
     }
+    return counts;
+}
+
+// The tree of the text. In a step of thousands of edits this is asked for each one of them.
+static bk_tree_counts room_text(const bk_document *document) {
+    BK_ASSERT(document->history.trees <= document->history.count);
+    if (document->history.trees == 0 && room_is_all_group(document)) return room_used(document);
+    const bk_tree_counts counts = bk_tree_count(&document->nodes, document->root);
+    BK_ASSERT(counts.leaves <= counts.nodes);
     return counts;
 }
 
@@ -197,7 +229,12 @@ static uint64_t room_undo_nodes(
     if (changes <= document->limits.edits_max) return 0;
     BK_ASSERT(group <= history->undo_count);
     bk_tree_counts counts = *text;
-    counts_add(&counts, room_records(document, history->undo_count - group, group));
+    // If all the nodes are of the text or of this group, nobody has to go over its records.
+    if (!is_best && room_is_all_group(document)) {
+        counts = room_used(document);
+    } else {
+        counts_add(&counts, room_records(document, history->undo_count - group, group));
+    }
     const uint32_t pieces = bk_append_blocks(document, room->text_bytes);
     const uint64_t items = counts.items + pieces + (3U * (uint64_t)room->changes);
     const uint64_t again = room_again(items, changes, 0);
@@ -207,15 +244,6 @@ static uint64_t room_undo_nodes(
     const uint64_t least = one + room_grown(text, text->items + pieces, room);
     const uint64_t needed = again > counts.nodes ? again - counts.nodes : 0;
     return needed > least ? needed : least;
-}
-
-// Whether every node that is not free is of the text or of the last group of undo.
-static bool room_is_all_group(const bk_document *document) {
-    BK_ASSERT(document->nodes.count_free <= document->nodes.count_total);
-    if (document->nodes.pending_first != BK_TREE_NONE) return false;
-    if (document->dying.root != BK_TREE_NONE) return false;
-    if (bk_snapshots_oldest(document) != BK_SNAPSHOTS_NONE) return false;
-    return bk_history_trees_are_last(&document->history);
 }
 
 // Whether there are so many free nodes that a command which goes with a long group fits, and its
@@ -242,8 +270,7 @@ static bool room_is_plenty(const room_search *search, uint64_t simple, uint32_t 
 // The text, and the trees that enter in it.
 static bk_tree_counts room_counts(const room_search *search) {
     const bk_document *document = search->document;
-    bk_tree_counts counts = bk_tree_count(&document->nodes, document->root);
-    BK_ASSERT(counts.leaves <= counts.nodes);
+    bk_tree_counts counts = room_text(document);
     if (search->room->is_history) {
         const uint32_t changes = search->room->changes;
         counts_add(&counts, room_records(document, search->record_first, changes));
@@ -311,7 +338,7 @@ static bool room_lacks(const room_search *search, uint64_t more) {
     if (room->is_history && room->forgets) {
         used = room_counts(search).nodes;
     } else {
-        used = bk_tree_count(&document->nodes, document->root).nodes;
+        used = room_text(document).nodes;
         const uint32_t first = room->forgets ? history->undo_count - search->kept : 0;
         const uint32_t count = room->forgets ? search->kept : history->redo_end;
         used += room_records(document, first, count).nodes;
@@ -534,6 +561,19 @@ static bool room_recover(room_search *search) {
     return bk_recovery_start(document, !room_has_nodes(search));
 }
 
+// While nodes wait to be free, nobody knows how many the text and the last group of undo have
+// without counting both, and a command that goes with a long group would count all of it each time.
+static void room_free_waiting(bk_document *document, const bk_room *room) {
+    BK_ASSERT(room->changes > 0);
+    BK_ASSERT(document->nodes.count_free <= document->nodes.count_total);
+    if (room->is_history || !room->continues) return;
+    if (bk_history_undo_group(&document->history) <= document->limits.edits_max) return;
+    for (uint32_t step = 0; step < WAITING_STEPS_MAX; step += 1) {
+        if (!bk_dying_step(document)) break;
+    }
+    bk_tree_nodes_reclaim(&document->nodes, WAITING_STEPS_MAX);
+}
+
 static void room_missing(room_search *search) {
     const bk_document *document = search->document;
     const uint64_t live = document->blocks.live_bytes;
@@ -557,6 +597,7 @@ static void room_missing(room_search *search) {
 bk_result bk_room_make(bk_document *document, const bk_room *room, bk_answer *answer) {
     BK_ASSERT(document != NULL);
     BK_ASSERT(room->changes > 0);
+    room_free_waiting(document, room);
     room_search search = {.document = document,
         .room = room,
         .answer = answer,
