@@ -172,6 +172,35 @@ static void many_new_lines_are_read_in_steps(void) {
     bracket_world_close(&self);
 }
 
+// What comes after the edit is much more than what it brings, so it is not read again.
+static void the_lines_below_an_edit_stay_known(void) {
+    static char text[(3U * 20000U) + 1U];
+    for (uint32_t at = 0; at < sizeof(text) - 1U; at += 1) text[at] = "()\n"[at % 3U];
+    bracket_world_open(&self, text, 60000);
+    TEST_CHECK(bracket_world_run(&self));
+    // An Enter with many cursors, each one in a line of its own.
+    for (uint32_t line = 1500; line > 0; line -= 1) {
+        app_edit(self.document, (line * 6U) + 1U, (line * 6U) + 1U, "\n");
+    }
+    bk_bracket_pairs_ready(&self.pairs);
+    TEST_CHECK(bk_bracket_pairs_is_complete(&self.pairs));
+    TEST_CHECK(bracket_world_count(&self) == 40000U);
+    // And a paste.
+    app_edit(self.document, 0, 0, &text[(size_t)3U * 18000U]);
+    bk_bracket_pairs_ready(&self.pairs);
+    TEST_CHECK(bk_bracket_pairs_is_complete(&self.pairs));
+    TEST_CHECK(bracket_world_count(&self) == 44000U);
+    // Near the end of the text there is little after it.
+    const uint32_t end = (3U * 22000U) + 1500U;
+    app_edit(self.document, end, end, &text[(size_t)3U * 18000U]);
+    bk_bracket_pairs_ready(&self.pairs);
+    TEST_CHECK(!bk_bracket_pairs_is_complete(&self.pairs));
+    TEST_CHECK(self.pairs.lines_known > 23500U);
+    TEST_CHECK(bracket_world_run(&self));
+    TEST_CHECK(bracket_world_count(&self) == 48000U);
+    bracket_world_close(&self);
+}
+
 static void another_language_or_none(void) {
     bracket_world_open(&self, many_lines(), 3000);
     TEST_CHECK(bracket_world_run(&self));
@@ -336,6 +365,7 @@ int main(void) {
         TEST_CASE(many_changes_before_a_question),
         TEST_CASE(more_changes_than_room),
         TEST_CASE(many_new_lines_are_read_in_steps),
+        TEST_CASE(the_lines_below_an_edit_stay_known),
         TEST_CASE(another_language_or_none),
         TEST_CASE(given_tokens_wait_for_the_app),
         TEST_CASE(lines_that_wait_are_read_once),

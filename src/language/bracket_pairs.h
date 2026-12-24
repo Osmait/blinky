@@ -93,7 +93,9 @@ void bk_bracket_pairs_given(bk_bracket_pairs *pairs, bk_stretch lines);
 bool bk_bracket_pairs_run(bk_bracket_pairs *pairs, uint32_t *lines);
 
 /// Every question does it first: the lines that wait are read. If the edits brought more than 1,024
-/// lines, the ones from there on are not known any more, and `bk_bracket_pairs_run` reads them.
+/// lines, without the first one of each edit, the ones from there on are not known any more, and
+/// `bk_bracket_pairs_run` reads them. With up to 4,096 they are read here if the text after them is
+/// longer than what they bring.
 void bk_bracket_pairs_ready(bk_bracket_pairs *pairs);
 
 bool bk_bracket_pairs_is_complete(const bk_bracket_pairs *pairs);

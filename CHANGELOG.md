@@ -40,6 +40,8 @@ Versions 0.x may break the API. Each one says how to move to it.
 - `blk_view_letters` takes a third of the instructions in code, with widths of the app: 163 for each letter, and it took 498.
 - One line without room for its state in the lexer no longer takes the colours of the whole screen away, and the frame
   does not say that it is late for ever: only that line is plain, and `left_out` counts it.
+- Enter with more than 1,024 cursors, or a paste of up to 4,096 lines in a longer file, keeps the brackets of the lines
+  below. All of them were read again.
 - `docs/api-1.0.md` proposes what to change in the API before 1.0.
 - `blinky_lsp.h` says that the snapshot of the client may give `BLK_SNAPSHOT_HOLDS_MEMORY`, and that the app then reserves
   `missing_bytes`: waiting does not help. The code of the guide does it, and the terminal example says when it cannot.

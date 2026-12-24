@@ -31,6 +31,7 @@
 #define PAIRS_USUAL_MORE 1000U
 #define PAIRS_STEP_LINES 256U  // That go into the tree at once.
 #define PAIRS_WAIT_LINES 1024U // That edits bring, and a question reads before it answers.
+#define PAIRS_WAIT_MORE 4096U  // The same, if else many more would be read again.
 #define PAIRS_SAME_LINES 16U   // Of an edit, that are compared before they are read again.
 #define PAIRS_LEAD_BYTES 2048U // Of lines without brackets. Less than what a gap can be.
 
@@ -347,12 +348,13 @@ static void pairs_pending_add(bk_bracket_pairs *pairs, bk_stretch added) {
     bk_stretches_join(&pairs->pending, added);
 }
 
-// So many lines more wait at once.
+// So many lines more wait at once, besides one for each edit: a cut for each cursor, or a letter,
+// is no more work than the edit was.
 static void pairs_brought(bk_bracket_pairs *pairs, uint32_t lines) {
-    BK_ASSERT(pairs->brought <= PAIRS_WAIT_LINES + 1U);
+    BK_ASSERT(pairs->brought <= PAIRS_WAIT_MORE + 1U);
     BK_ASSERT(lines <= pairs->lines);
     pairs->brought += lines; // Both are lines of the text, and it stops far before 2^32.
-    if (pairs->brought > PAIRS_WAIT_LINES) pairs->brought = PAIRS_WAIT_LINES + 1U;
+    if (pairs->brought > PAIRS_WAIT_MORE) pairs->brought = PAIRS_WAIT_MORE + 1U;
 }
 
 // Following ---------------------------------------------------------------------------------------
@@ -386,7 +388,7 @@ static void pairs_follow(void *context, const bk_reader *reader, const bk_change
     BK_ASSERT(end_old < pairs->lines);
     pairs->lines = pairs->lines - end_old + end_new;
     BK_ASSERT(pairs->lines == bk_line_count(reader));
-    pairs_brought(pairs, end_new - start);
+    pairs_brought(pairs, end_new > start ? end_new - start - 1U : 0U);
     pairs_pending_room(pairs);
     const bk_stretch changed = {.start = start, .end = end_old + 1U};
     bk_stretches_change(&pairs->pending, changed, end_new + 1U - start);
@@ -549,19 +551,25 @@ static void pairs_read_rough(bk_bracket_pairs *pairs, bk_stretch lines) {
 
 // When the edits brought many lines, as another text for the whole file, the ones that go over what
 // a question reads are not known any more, nor the ones after them: they are read in steps, as when
-// a document is opened. One line for each edit does not count.
+// a document is opened. But if the lines that nobody changed are many more than the ones that wait,
+// these are read at once and the others stay.
 static void pairs_shorten(bk_bracket_pairs *pairs) {
     BK_ASSERT(pairs->pending.total == pairs->lines);
-    BK_ASSERT(pairs->brought <= PAIRS_WAIT_LINES + 1U);
+    BK_ASSERT(pairs->brought <= PAIRS_WAIT_MORE + 1U);
     if (pairs->brought <= PAIRS_WAIT_LINES) return;
     const uint32_t count = bk_stretches_count(&pairs->pending);
     uint32_t left = PAIRS_WAIT_LINES;
     for (uint32_t index = 0; index < count; index += 1) {
         const bk_stretch lines = bk_stretches_at(&pairs->pending, index);
-        const uint32_t more = lines.end - lines.start - 1U;
+        const uint32_t size = lines.end - lines.start;
+        const uint32_t more = size > 2U ? size - 2U : 0U; // Each edit has two that do not count.
         if (more > left) {
+            const uint32_t first = lines.start + left + 2U;
+            // The ones that wait are here too, so once more there are as many that do not.
+            const bool is_little = pairs->brought <= PAIRS_WAIT_MORE;
+            if (is_little && pairs->lines_known - first > 2U * pairs->brought) return;
             const bk_reader reader = pairs_reader(pairs);
-            pairs_forget(pairs, &reader, lines.start + left + 1U);
+            pairs_forget(pairs, &reader, first);
             return;
         }
         left -= more;
