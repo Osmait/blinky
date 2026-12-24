@@ -12,10 +12,14 @@ pub const cursors_max = 1_000;
 const tab_size_usual = 4;
 /// Each one looks at some KiB of the text.
 const steps_in_frame = 32;
-/// What a key waits for, at most, when a command needs colours that are not there yet.
-const colour_lines_waited = 100_000;
+/// Lines that a key waits for when a command needs colours that are not there yet: some milliseconds.
+/// Right after a jump far down they are not enough, and then it goes on without colours, as Monaco.
+pub const colour_lines_waited = 1_000;
 /// Lines whose brackets are read between two frames.
 const bracket_lines_in_frame = 4_000;
+/// Lines that each frame of the view colours before it says that it is late. A screen takes some
+/// frames of the view: one for each group of rows that the list asks for, and one for the sticky lines.
+const colour_lines_in_frame = 200;
 const guides_max = 4_096;
 /// The first look of the brackets that have a pair, one for each colour. They go after the ones of
 /// `find.zig` and `help.zig`.
@@ -148,6 +152,7 @@ pub const Model = struct {
         view.settings.wide = 2 * view.settings.narrow;
         view.settings.control = view.settings.narrow;
         view.settings.wrap = c.BLK_WRAP_ON;
+        view.settings.colour_lines = colour_lines_in_frame;
         model.settings = view.settings;
         try check(c.blk_view_create(&view, &model.view));
         try model.show_brackets();

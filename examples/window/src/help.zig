@@ -21,7 +21,7 @@ const proposals_max = 4_000;
 const extras_max = 4_096;
 /// Of what the server said of a problem, to give it back.
 const problem_json_max = 1 << 14;
-const colour_lines_waited = 20_000;
+const colour_lines_waited = @import("model.zig").colour_lines_waited;
 
 const Asked = enum(u64) { proposals = 1, definition, words };
 

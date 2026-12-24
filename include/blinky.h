@@ -1508,7 +1508,9 @@ typedef struct blk_view_settings {
     uint32_t reveal_right;  // `revealHorizontalRightPadding`: 15.
     uint32_t whitespace;    // BLK_WHITESPACE_...
     uint32_t row_bytes_max; // `stopRenderingLineAfter`, in bytes. Zero is the most there may be.
-    uint32_t colour_lines;  // That a frame may colour before it is late: 1,000.
+    // That a call of `blk_view_frame` may colour before it is late: 1,000. An app that asks for
+    // several frames for one screen, or that has little time for each, gives less.
+    uint32_t colour_lines;
     uint32_t owner; // Of the decorations that it paints, with the ones of zero. Zero is all.
     // `wordWrapBreakBeforeCharacters` and `wordWrapBreakAfterCharacters`. NULL for the ones of
     // Monaco. They are copied.
