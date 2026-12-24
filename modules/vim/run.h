@@ -1,0 +1,31 @@
+// The loop that does the keys that wait, one by one, with the mappings. Nothing calls itself: a
+// macro, a mapping, `:normal` and `:g` only leave keys, or a frame, for this loop.
+#pragma once
+
+#include "blinky.h"
+#include "vim/structs.h"
+
+#include <stdbool.h>
+#include <stdint.h>
+
+/// Before a call of the app does something: the room of the key and of the events that were taken
+/// is free again, and the window sees what the app changed by itself.
+void bk_vim_run_start(bk_vim_window *window, uint64_t time_ms);
+
+/// Does the keys that wait, until there are none, a mapping may need one more or the app has to
+/// answer. With `is_late`, a mapping does not wait more.
+void bk_vim_run(struct blk_vim *vim, bool is_late);
+
+/// Tells the editor and the app how it all is after a call, and says if there was room for it.
+blk_result bk_vim_run_end(bk_vim_window *window);
+
+/// One key more. False if a call of the app did too many: a macro that calls itself. Then all the
+/// keys that wait are gone.
+bool bk_vim_run_spend(bk_vim_window *window);
+
+/// The command failed: it rings, what was typed of it is forgotten, and so are the keys that
+/// nobody typed.
+void bk_vim_run_abort(bk_vim_window *window);
+
+/// Which mappings are good in the state of a window. Zero is none.
+uint32_t bk_vim_run_map_mode(const bk_vim_window *window);

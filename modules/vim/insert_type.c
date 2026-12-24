@@ -1,0 +1,281 @@
+// What is typed in Insert mode: letters, codes after CTRL-V, and the text of a register.
+#define BLK_UNSTABLE
+#include "vim/insert_parts.h"
+
+#include "base/assert.h"
+#include "base/utf8.h"
+
+#include "vim/edits.h"
+#include "vim/kept.h"
+#include "vim/key.h"
+#include "vim/letters.h"
+#include "vim/lines.h"
+#include "vim/notation.h"
+#include "vim/put.h"
+#include "vim/registers.h"
+#include "vim/scratch.h"
+#include "vim/structs.h"
+#include "vim/typeahead.h"
+
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+
+#define LETTER_BYTES 4U
+#define DIGITS_RECORDED 3U
+
+static void insert_type_raw(bk_vim_window *window, bk_vim_text text) {
+    BK_ASSERT(text.bytes != NULL || text.size == 0);
+    BK_ASSERT(window->insert.raw.room > 0);
+    if (!bk_vim_kept_add(&window->insert.raw, text)) window->insert.is_raw_full = true;
+}
+
+void bk_vim_insert_record(bk_vim_window *window, uint32_t key) {
+    BK_ASSERT(window->vim != NULL);
+    BK_ASSERT(window->mode == BK_VIM_INSERT || window->mode == BK_VIM_REPLACE);
+    window->insert.has_changed = true;
+    if (window->insert.is_repeating) return;
+    bk_vim_repeat_key(window->vim, key);
+    if (key == BK_VIM_KEY_ENTER || key == BK_VIM_CTRL('m') || key == BK_VIM_CTRL('j')) {
+        insert_type_raw(window, BK_VIM_TEXT("\n"));
+        return;
+    }
+    bk_vim_build build = bk_vim_build_open(&window->vim->scratch);
+    bk_vim_raw_write(&build, key);
+    insert_type_raw(window, bk_vim_build_text(&build));
+}
+
+void bk_vim_insert_record_letter(bk_vim_window *window, uint32_t letter) {
+    BK_ASSERT(letter < BK_VIM_KEY_FIRST);
+    BK_ASSERT(window->vim != NULL);
+    window->insert.has_changed = true;
+    if (window->insert.is_repeating) return;
+    bk_vim_repeat_key(window->vim, letter == '\n' ? BK_VIM_CTRL('j') : letter);
+    uint8_t bytes[LETTER_BYTES];
+    const uint32_t size = bk_utf8_write(letter, bytes);
+    insert_type_raw(window, (bk_vim_text){.bytes = bytes, .size = size});
+}
+
+/// One letter over another one, which Backspace gives back.
+static bool insert_type_over(bk_vim_window *window, bk_vim_text letter) {
+    bk_vim_insert *insert = &window->insert;
+    const bk_vim_place at = bk_vim_place_of(window, window->cursor);
+    const bk_vim_text line = bk_vim_line(window, at.row);
+    BK_ASSERT(at.column <= line.size);
+    const bool is_break = letter.bytes[0] == '\n';
+    const uint32_t old_bytes = at.column < line.size && !is_break
+                                   ? bk_vim_step_after(line, at.column) - at.column
+                                   : 0U;
+    const uint32_t old_first = insert->replaced_text.size;
+    if (insert->replaced_count == insert->replaced_max ||
+        !bk_vim_kept_add(
+            &insert->replaced_text, bk_vim_text_part(line, at.column, at.column + old_bytes))) {
+        window->vim->scratch.is_full = true;
+        return false;
+    }
+    insert->replaced[insert->replaced_count] = (bk_vim_replaced){
+        .inserted_bytes = letter.size, .old_first = old_first, .old_bytes = old_bytes};
+    insert->replaced_count += 1;
+    if (!bk_vim_change(window, window->cursor, window->cursor + old_bytes, letter)) return false;
+    window->cursor += letter.size;
+    BK_ASSERT(window->cursor <= bk_vim_size(window));
+    return true;
+}
+
+static bool insert_type_rows(bk_vim_window *window, bk_vim_text text) {
+    uint32_t *places = window->vim->block_places;
+    const uint32_t count = window->insert.block_count;
+    BK_ASSERT(count <= window->vim->block_places_max);
+    bk_vim_edits edits = bk_vim_edits_open(window);
+    for (uint32_t row = 0; row < count; row += 1) {
+        bk_vim_edits_add(&edits, places[row], places[row], text);
+    }
+    if (!bk_vim_edits_apply(window, &edits)) return false;
+    for (uint32_t row = 0; row < count; row += 1) places[row] += (row + 1U) * text.size;
+    BK_ASSERT(window->insert.block_main < count);
+    window->cursor = places[window->insert.block_main];
+    return true;
+}
+
+bool bk_vim_insert_put(bk_vim_window *window, bk_vim_text text) {
+    BK_ASSERT(window->change_depth > 0);
+    BK_ASSERT(text.bytes != NULL || text.size == 0);
+    window->insert.indent_row = BK_VIM_NOWHERE;
+    if (text.size == 0) return true;
+    if (window->mode == BK_VIM_REPLACE) {
+        uint32_t at = 0;
+        while (at < text.size) {
+            const uint32_t size = bk_utf8_letter_bytes(text.bytes + at, text.size - at);
+            if (!insert_type_over(window, bk_vim_text_part(text, at, at + size))) return false;
+            at += size;
+        }
+        return true;
+    }
+    if (window->insert.block_count > 0) return insert_type_rows(window, text);
+    if (!bk_vim_change(window, window->cursor, window->cursor, text)) return false;
+    window->cursor += text.size;
+    return true;
+}
+
+static bool insert_type_letter(bk_vim_window *window, uint32_t letter) {
+    BK_ASSERT(letter < BK_VIM_KEY_FIRST);
+    BK_ASSERT(window->change_depth > 0);
+    uint8_t bytes[LETTER_BYTES];
+    const uint32_t size = bk_utf8_write(letter, bytes);
+    return bk_vim_insert_put(window, (bk_vim_text){.bytes = bytes, .size = size});
+}
+
+/// CTRL and a letter is the control letter, as a terminal sends it.
+static uint32_t insert_type_control(uint32_t key) {
+    const uint32_t code = bk_vim_key_code(key);
+    BK_ASSERT((key & BK_VIM_CODE_MASK) == code);
+    if ((key & BK_VIM_MODIFIERS) != BK_VIM_CONTROL || code >= 0x80U) return key;
+    if (bk_vim_is_alpha(code)) return bk_vim_lower(code) - 'a' + 1U;
+    if (code == '@') return 0;
+    if (code == '[') return 0x1BU;
+    if (code >= '\\' && code <= '_') return code - '\\' + 0x1CU;
+    BK_ASSERT(key > BK_VIM_CONTROL);
+    return key;
+}
+
+static uint32_t insert_type_base(uint8_t base) {
+    BK_ASSERT(base != 0);
+    BK_ASSERT(base < 0x80U);
+    if (base == 'x' || base == 'u' || base == 'U') return 16;
+    return base == 'o' ? 8 : 10;
+}
+
+static uint32_t insert_type_digits(uint8_t base) {
+    BK_ASSERT(base != 0);
+    BK_ASSERT(base < 0x80U);
+    if (base == 'x') return 2;
+    if (base == 'u') return 4;
+    return base == 'U' ? 8 : 3;
+}
+
+/// One more letter of a code. False if it is not of it. `*is_done` says that it is complete.
+static bool insert_type_digit(bk_vim_insert *insert, uint32_t letter, bool *is_done) {
+    BK_ASSERT(insert->is_literal);
+    *is_done = false;
+    const uint32_t lower = letter == 'U' ? letter : bk_vim_lower(letter);
+    if (lower == 'x' || lower == 'o' || lower == 'u' || lower == 'U') {
+        insert->literal_base = (uint8_t)lower;
+    } else {
+        const uint32_t base = insert_type_base(insert->literal_base);
+        const uint32_t digit = bk_vim_is_hex(letter) ? bk_vim_digit(letter) : 16U;
+        if (digit >= base) return false;
+        const uint64_t value = ((uint64_t)insert->literal_value * base) + digit;
+        insert->literal_value = value < BK_VIM_KEY_LAST ? (uint32_t)value : BK_VIM_KEY_LAST;
+        insert->literal_digits += 1;
+    }
+    const bool is_unicode = insert->literal_base == 'u' || insert->literal_base == 'U';
+    if (insert->literal_value > 0xFFU && !is_unicode) insert->literal_value = 0xFFU;
+    *is_done = insert->literal_digits >= insert_type_digits(insert->literal_base);
+    BK_ASSERT(insert->literal_digits <= 8U);
+    return true;
+}
+
+/// Writes a letter that was made with CTRL-V. A NUL is a line break in the records of Vim.
+static bool insert_type_code(bk_vim_window *window, uint32_t code) {
+    const bool is_letter = code < BK_VIM_KEY_FIRST && (code < 0xD800U || code > 0xDFFFU);
+    const uint32_t letter = is_letter ? code : 0xFFFDU;
+    BK_ASSERT(letter < BK_VIM_KEY_FIRST);
+    if (letter >= '0' && letter <= '9') {
+        const uint32_t digits[DIGITS_RECORDED] = {'0', '0' + (letter / 10U), '0' + (letter % 10U)};
+        BK_ASSERT(letter / 10U < 10U);
+        for (uint32_t index = 0; index < DIGITS_RECORDED; index += 1) {
+            bk_vim_insert_record(window, digits[index]);
+        }
+    } else {
+        bk_vim_insert_record_letter(window, letter == 0 ? '\n' : letter);
+    }
+    return insert_type_letter(window, letter == '\n' ? 0 : letter);
+}
+
+/// The control letter that a special key is, or BK_VIM_NOWHERE.
+static uint32_t insert_type_special(uint32_t key) {
+    BK_ASSERT(key != BK_VIM_NOWHERE);
+    BK_ASSERT(BK_VIM_KEY_ENTER > BK_VIM_KEY_FIRST);
+    if (key == BK_VIM_KEY_ENTER) return '\r';
+    if (key == BK_VIM_KEY_TAB) return '\t';
+    if (key == BK_VIM_KEY_ESCAPE) return 0x1B;
+    if (key == BK_VIM_KEY_BACKSPACE) return 0x08;
+    return key < 0x80U ? key : BK_VIM_NOWHERE;
+}
+
+bool bk_vim_insert_literal(bk_vim_window *window, uint32_t typed) {
+    bk_vim_insert *insert = &window->insert;
+    BK_ASSERT(insert->is_literal);
+    const uint32_t key = insert_type_control(typed);
+    uint32_t after = BK_VIM_NOWHERE;
+    if (bk_vim_key_is_letter(key)) {
+        bool is_done = false;
+        if (!insert_type_digit(insert, key, &is_done)) {
+            after = key;
+        } else if (!is_done) {
+            return true;
+        }
+    }
+    insert->is_literal = false;
+    if (insert->literal_digits > 0) {
+        const uint32_t code = insert->literal_value == 0 ? '\n' : insert->literal_value;
+        if (!insert_type_code(window, code)) return false;
+        // The key that ended the number is typed after it.
+        const uint32_t rest = after == BK_VIM_NOWHERE && !bk_vim_key_is_letter(key) ? typed : after;
+        return rest == BK_VIM_NOWHERE || bk_vim_stuff(window->vim, &rest, 1, false);
+    }
+    const uint32_t code = after != BK_VIM_NOWHERE ? after : insert_type_special(key);
+    if (code != BK_VIM_NOWHERE) return insert_type_code(window, code);
+    // A key that writes nothing is written as its name.
+    bk_vim_build build = bk_vim_build_open(&window->vim->scratch);
+    bk_vim_notation_write(window->vim, &build, key);
+    const bk_vim_text name = bk_vim_build_text(&build);
+    for (uint32_t at = 0; at < name.size; at += 1) bk_vim_insert_record(window, name.bytes[at]);
+    BK_ASSERT(name.size > 0 || window->vim->scratch.is_full);
+    return bk_vim_insert_put(window, name);
+}
+
+/// Each letter as after CTRL-V, but the line breaks.
+static bool insert_type_text(bk_vim_window *window, bk_vim_text text) {
+    BK_ASSERT(text.bytes != NULL || text.size == 0);
+    uint32_t at = 0;
+    while (at < text.size) {
+        const uint32_t letter = bk_utf8_point(text.bytes + at);
+        at += bk_utf8_point_bytes(letter);
+        if (letter == '\n') {
+            bool is_known = false;
+            if (!bk_vim_insert_act(window, BK_VIM_CTRL('j'), &is_known)) return false;
+            BK_ASSERT(is_known);
+            continue;
+        }
+        if ((letter < 0x20U && letter != '\t') || letter == 0x7FU) {
+            bk_vim_insert_record(window, BK_VIM_CTRL('v'));
+        }
+        bk_vim_insert_record_letter(window, letter);
+        if (!insert_type_letter(window, letter)) return false;
+    }
+    return true;
+}
+
+bool bk_vim_insert_register(bk_vim_window *window, uint32_t key) {
+    struct blk_vim *vim = window->vim;
+    BK_ASSERT(window->insert.is_register);
+    window->insert.is_register = false;
+    if (!bk_vim_key_is_letter(key)) return true;
+    bk_vim_register_text source = {0};
+    const bk_vim_source got = bk_vim_register_source(window, key, &source);
+    if (got == BK_VIM_SOURCE_WAITS) window->insert.is_register = true;
+    if (got != BK_VIM_SOURCE_TEXT) return true;
+    if (key == '-' && source.kind == BK_VIM_CHARS) {
+        // It is put, and then these two keys are what is recorded.
+        bk_vim_insert_record(window, BK_VIM_CTRL('r'));
+        bk_vim_insert_record(window, '-');
+        return bk_vim_insert_put(window, source.text);
+    }
+    const bool is_named = bk_vim_is_alpha(key) || bk_vim_is_digit(key) || key == '*' || key == '+';
+    if (is_named) return insert_type_text(window, source.text);
+    bk_vim_keys keys = bk_vim_keys_open(&vim->scratch);
+    bk_vim_raw_read(source.text, &keys);
+    BK_ASSERT(keys.count <= source.text.size || vim->scratch.is_full);
+    return bk_vim_stuff(vim, keys.all, keys.count, false);
+}

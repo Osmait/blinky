@@ -1,0 +1,279 @@
+// The functions of `blinky_vim.h` that do or say something of a window.
+#define BLK_UNSTABLE
+#include "vim/calls.h"
+
+#include "base/assert.h"
+#include "base/utf8.h"
+
+#include "blinky.h"
+#include "blinky_vim.h"
+#include "vim/app_structs.h"
+#include "vim/events.h"
+#include "vim/ex.h"
+#include "vim/follow.h"
+#include "vim/insert.h"
+#include "vim/key.h"
+#include "vim/line.h"
+#include "vim/lines.h"
+#include "vim/notation.h"
+#include "vim/pending.h"
+#include "vim/registers.h"
+#include "vim/run.h"
+#include "vim/scratch.h"
+#include "vim/structs.h"
+#include "vim/typeahead.h"
+#include "vim/visual.h"
+
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+
+_Static_assert(BLK_VIM_MAP_LINE == BK_VIM_MAP_LINE, "the same numbers");
+_Static_assert(BLK_VIM_KEY_F1 == BK_VIM_KEY_F1, "the same numbers");
+_Static_assert(BLK_VIM_SUPER == BK_VIM_SUPER, "the same numbers");
+_Static_assert((uint32_t)BLK_VIM_COMMAND_LINE == (uint32_t)BK_VIM_COMMAND_LINE, "the same numbers");
+_Static_assert((uint32_t)BLK_VIM_BLOCK == (uint32_t)BK_VIM_BLOCK, "the same numbers");
+
+bk_vim_window *bk_vim_call_window(struct blk_vim *vim, uint32_t number) {
+    BK_ASSERT(vim != NULL);
+    BK_ASSERT(vim->windows != NULL);
+    if (number == 0 || number > vim->windows_max) return NULL;
+    bk_vim_window *window = &vim->windows[number - 1U];
+    return window->buffer == NULL ? NULL : window;
+}
+
+blk_result bk_vim_call_end(bk_vim_window *window) {
+    BK_ASSERT(window != NULL);
+    BK_ASSERT(window->buffer != NULL);
+    return bk_vim_run_end(window);
+}
+
+/// A text of the app. False if it is not one, or it is larger than what can be read.
+static bool calls_text(blk_piece piece, uint32_t bytes_max, bk_vim_text *text) {
+    if (piece.text == NULL && piece.text_bytes > 0) return false;
+    if (piece.text_bytes > bytes_max) return false;
+    BK_ASSERT(text != NULL);
+    BK_ASSERT(bytes_max < UINT32_MAX);
+    *text = (bk_vim_text){.bytes = piece.text, .size = (uint32_t)piece.text_bytes};
+    return piece.text_bytes == 0 || bk_utf8_is_valid(piece.text, piece.text_bytes);
+}
+
+/// The keys of another window may only wait for a mapping, which ends now.
+static blk_result calls_start(bk_vim_window *window, uint64_t time_ms) {
+    struct blk_vim *vim = window->vim;
+    BK_ASSERT(window->buffer != NULL);
+    if (vim->keys_window != 0 && vim->keys_window != window->id) {
+        if (vim->blocked.number != 0) return BLK_BUSY;
+        bk_vim_window *other = &vim->windows[vim->keys_window - 1U];
+        BK_ASSERT(vim->waits_mapping);
+        bk_vim_run_start(other, time_ms);
+        bk_vim_run(vim, true);
+        const blk_result done = bk_vim_run_end(other);
+        if (done != BLK_OK) return done;
+        if (vim->blocked.number != 0) return BLK_BUSY;
+    }
+    bk_vim_run_start(window, time_ms);
+    vim->time_key_ms = time_ms;
+    return BLK_OK;
+}
+
+blk_result blk_vim_key(
+    blk_vim *vim, uint32_t window_number, uint32_t key, uint64_t time_ms, uint32_t *is_unused) {
+    bk_vim_window *window = bk_vim_call_window(vim, window_number);
+    if (is_unused != NULL) *is_unused = 0;
+    if (window == NULL || key > ((uint32_t)BK_VIM_MODIFIERS | (uint32_t)BK_VIM_KEY_F12))
+        return BLK_INVALID;
+    const uint32_t own = bk_vim_key_normal(key);
+    const blk_result started = calls_start(window, time_ms);
+    if (started != BLK_OK) return started;
+    vim->keys_window = window->id;
+    window->is_unhandled = false;
+    if (!bk_vim_type_last(vim, &own, 1, (bk_vim_typed){.can_map = true, .is_typed = true})) {
+        return BLK_LIMIT_REACHED;
+    }
+    bk_vim_run(vim, false);
+    if (is_unused != NULL) *is_unused = window->is_unhandled ? 1U : 0U;
+    window->is_unhandled = false;
+    BK_ASSERT(vim->blocked.number != 0 || vim->waits_mapping || vim->typeahead.count == 0);
+    return bk_vim_run_end(window);
+}
+
+blk_result blk_vim_text(blk_vim *vim, uint32_t window_number, blk_piece text, uint64_t time_ms) {
+    bk_vim_window *window = bk_vim_call_window(vim, window_number);
+    bk_vim_text own = {0};
+    if (window == NULL || !calls_text(text, vim->scratch.size, &own)) return BLK_INVALID;
+    const blk_result started = calls_start(window, time_ms);
+    if (started != BLK_OK) return started;
+    const bool inserts = window->mode == BK_VIM_INSERT || window->mode == BK_VIM_REPLACE;
+    const bool is_line = window->mode == BK_VIM_COMMAND_LINE;
+    BK_ASSERT(vim->keys_window == 0 || vim->keys_window == window->id);
+    if (vim->keys_window == 0 && (inserts || is_line)) {
+        if (vim->recording != 0) bk_vim_record_text(&vim->recorded, own);
+        const bool is_done = is_line ? bk_vim_line_text(window, own)
+                                     : bk_vim_insert_text(window, own);
+        if (!is_done) bk_vim_ring(window);
+        return bk_vim_run_end(window);
+    }
+    bk_vim_keys keys = bk_vim_keys_open(&vim->scratch);
+    uint32_t at = 0;
+    while (at < own.size) {
+        const uint32_t point = bk_utf8_point(own.bytes + at);
+        bk_vim_keys_add(&keys, point);
+        at += bk_utf8_point_bytes(point);
+    }
+    const bk_vim_typed as = {.can_map = true, .is_typed = true};
+    if (vim->scratch.is_full || !bk_vim_type_last(vim, keys.all, keys.count, as)) {
+        (void)bk_vim_run_end(window);
+        return BLK_LIMIT_REACHED;
+    }
+    vim->keys_window = window->id;
+    bk_vim_run(vim, false);
+    return bk_vim_run_end(window);
+}
+
+blk_result blk_vim_keys(
+    blk_vim *vim, uint32_t window_number, blk_piece keys, uint32_t flags, uint64_t time_ms) {
+    bk_vim_window *window = bk_vim_call_window(vim, window_number);
+    bk_vim_text text = {0};
+    if (window == NULL || !calls_text(keys, vim->scratch.size, &text)) return BLK_INVALID;
+    if ((flags & ~(BLK_VIM_KEYS_MAP | BLK_VIM_KEYS_FIRST)) != 0) return BLK_INVALID;
+    const blk_result started = calls_start(window, time_ms);
+    if (started != BLK_OK) return started;
+    bk_vim_keys read = bk_vim_keys_open(&vim->scratch);
+    const bool makes_sense = bk_vim_notation_read(vim, text, &read);
+    const bk_vim_typed as = {.can_map = (flags & BLK_VIM_KEYS_MAP) != 0, .is_typed = true};
+    const bool is_first = (flags & BLK_VIM_KEYS_FIRST) != 0;
+    bool fits = !vim->scratch.is_full;
+    if (makes_sense && fits) {
+        fits = is_first ? bk_vim_type_first(vim, read.all, read.count, as)
+                        : bk_vim_type_last(vim, read.all, read.count, as);
+    }
+    if (!makes_sense || !fits) {
+        (void)bk_vim_run_end(window);
+        return fits ? BLK_INVALID : BLK_LIMIT_REACHED;
+    }
+    BK_ASSERT(read.count <= vim->typeahead.count);
+    if (vim->typeahead.count > 0) vim->keys_window = window->id;
+    bk_vim_run(vim, false);
+    return bk_vim_run_end(window);
+}
+
+uint64_t blk_vim_wait_until(const blk_vim *vim) {
+    BK_ASSERT(vim != NULL);
+    if (!vim->waits_mapping || vim->blocked.number != 0 || !vim->options.has_timeout) {
+        return UINT64_MAX;
+    }
+    BK_ASSERT(vim->keys_window != 0);
+    const bk_vim_mode mode = vim->windows[vim->keys_window - 1U].mode;
+    const bool inserts = mode == BK_VIM_INSERT || mode == BK_VIM_REPLACE;
+    const uint32_t insert_wait = vim->options.insert_timeout_ms;
+    const uint32_t wait = inserts && insert_wait != 0 ? insert_wait : vim->options.timeout_ms;
+    return vim->time_key_ms > UINT64_MAX - wait ? UINT64_MAX : vim->time_key_ms + wait;
+}
+
+blk_result blk_vim_wait_end(blk_vim *vim, uint64_t time_ms) {
+    BK_ASSERT(vim != NULL);
+    if (blk_vim_wait_until(vim) == UINT64_MAX || time_ms < blk_vim_wait_until(vim)) {
+        return BLK_NOTHING_TO_DO;
+    }
+    BK_ASSERT(vim->keys_window != 0);
+    bk_vim_window *window = &vim->windows[vim->keys_window - 1U];
+    bk_vim_run_start(window, time_ms);
+    bk_vim_run(vim, true);
+    return bk_vim_run_end(window);
+}
+
+blk_result blk_vim_escape(blk_vim *vim, uint32_t window_number, uint64_t time_ms) {
+    bk_vim_window *window = bk_vim_call_window(vim, window_number);
+    if (window == NULL) return BLK_INVALID;
+    vim->blocked = (bk_vim_blocked){0};
+    bk_vim_type_clear(vim);
+    vim->frames_count = 0;
+    vim->keys_window = 0;
+    vim->waits_mapping = false;
+    bk_vim_run_start(window, time_ms);
+    if (window->mode == BK_VIM_COMMAND_LINE) bk_vim_line_cancel(window);
+    if (window->mode == BK_VIM_INSERT || window->mode == BK_VIM_REPLACE) {
+        (void)bk_vim_insert_close(window);
+    }
+    window->insert.one_command = 0;
+    window->is_one_command = false;
+    bk_vim_visual_close(window);
+    bk_vim_pending_clear(window);
+    BK_ASSERT(window->mode == BK_VIM_NORMAL);
+    BK_ASSERT(vim->typeahead.count == 0);
+    return bk_vim_run_end(window);
+}
+
+blk_result blk_vim_window_follow(blk_vim *vim, uint32_t window_number, uint32_t is_jump) {
+    bk_vim_window *window = bk_vim_call_window(vim, window_number);
+    if (window == NULL || is_jump > 1) return BLK_INVALID;
+    vim->scratch.is_full = false;
+    bk_vim_events_clean(&vim->events);
+    bk_vim_follow(window, (bk_vim_told){.is_told = true, .is_jump = is_jump == 1});
+    BK_ASSERT(window->cursor <= bk_vim_size(window));
+    BK_ASSERT(window->anchor <= bk_vim_size(window));
+    return bk_vim_run_end(window);
+}
+
+blk_result blk_vim_answer(
+    blk_vim *vim, uint32_t request_number, const blk_vim_reply *reply, uint64_t time_ms) {
+    BK_ASSERT(vim != NULL);
+    BK_ASSERT(reply != NULL);
+    blk_vim_reply own = {0};
+    bk_vim_text text = {0};
+    bk_vim_text message = {0};
+    if (!bk_app_vim_reply_read(&own, reply) || own.text_kind > BLK_VIM_BLOCK) return BLK_INVALID;
+    if (!calls_text(own.text, vim->registers.room, &text)) return BLK_INVALID;
+    if (!calls_text(own.message, vim->scratch.size, &message)) return BLK_INVALID;
+    const bk_vim_blocked blocked = vim->blocked;
+    const uint32_t level = own.is_failed != 0 ? BK_VIM_FAILS : BK_VIM_SAYS;
+    if (request_number == 0 || request_number != blocked.number) {
+        // Nothing waited for it: only its message says something.
+        if (request_number == 0 || request_number >= vim->request_next) return BLK_INVALID;
+        for (uint32_t index = 0; index < vim->windows_max && message.size > 0; index += 1) {
+            if (vim->windows[index].buffer == NULL) continue;
+            bk_vim_say(&vim->windows[index], level, message);
+            break;
+        }
+        return BLK_OK;
+    }
+    bk_vim_window *window = &vim->windows[blocked.window - 1U];
+    vim->blocked = (bk_vim_blocked){0};
+    bk_vim_run_start(window, time_ms);
+    if (message.size > 0) bk_vim_say(window, level, message);
+    if (own.is_failed != 0) {
+        BK_ASSERT(blocked.keys_again <= vim->typeahead.count);
+        vim->typeahead.count -= blocked.keys_again;
+        bk_vim_run_abort(window);
+    } else if (blocked.request == BLK_VIM_REQUEST_CLIPBOARD_READ) {
+        const bk_vim_register_text kept = {.text = text, .kind = (bk_vim_kind)own.text_kind};
+        if (!bk_vim_register_write(&vim->registers, blocked.reg, &kept)) {
+            vim->scratch.is_full = true;
+        }
+        vim->clipboard_is_fresh = true;
+    }
+    vim->keys_window = window->id;
+    bk_vim_run(vim, false);
+    return bk_vim_run_end(window);
+}
+
+blk_result blk_vim_command(blk_vim *vim, uint32_t window_number, blk_piece line, uint64_t time_ms) {
+    bk_vim_window *window = bk_vim_call_window(vim, window_number);
+    bk_vim_text text = {0};
+    if (window == NULL || !calls_text(line, BK_VIM_LINE_BYTES, &text)) return BLK_INVALID;
+    if (vim->blocked.number != 0) return BLK_BUSY;
+    const blk_result started = calls_start(window, time_ms);
+    if (started != BLK_OK) return started;
+    BK_ASSERT(window->buffer != NULL);
+    vim->keys_window = window->id;
+    window->is_failed = false;
+    if (!bk_vim_ex_run(window, text)) {
+        bk_vim_ring(window);
+        window->is_failed = true;
+    }
+    bk_vim_run(vim, false);
+    const bool is_failed = window->is_failed;
+    const blk_result done = bk_vim_run_end(window);
+    return done == BLK_OK && is_failed ? BLK_UNSUPPORTED : done;
+}

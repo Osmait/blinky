@@ -34,6 +34,7 @@ static const struct {
 } modules_includes[] = {
     {"lsp", "base/"},
     {"treesitter", "base/"},
+    {"vim", "base/"},
     {"treesitter", "rules/pattern"}, // For `#match?`. And it reads a text as the core does:
     {"treesitter", "api/convert.h"},
     {"treesitter", "names.h"}, // Its own, for the code of others, which does not see the folder.

@@ -1,0 +1,402 @@
+#define BLK_UNSTABLE
+#include "vim/screen.h"
+
+#include "base/assert.h"
+
+#include "blinky.h"
+#include "vim/edits.h"
+#include "vim/lines.h"
+#include "vim/operators.h"
+#include "vim/scratch.h"
+#include "vim/screen_rows.h"
+#include "vim/screen_scroll.h"
+#include "vim/structs.h"
+#include "vim/targets.h"
+
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+
+bool bk_vim_screen_is_known(const bk_vim_window *window) {
+    bk_vim_screen screen = {0};
+    BK_ASSERT(window->buffer != NULL);
+    BK_ASSERT(window->cursor <= bk_vim_size(window));
+    return bk_vim_screen_get(window, &screen);
+}
+
+/// `gj` and `gk`. One that fails keeps the rows that it went.
+static bool screen_find_row(bk_vim_window *window, const bk_vim_move *move, bk_vim_target *target) {
+    const uint32_t before = window->cursor;
+    const uint32_t count = move->count == 0 ? 1U : move->count;
+    BK_ASSERT(move->motion <= BK_VIM_MOTION_SCREEN_UP);
+    const bool is_down = move->motion == BK_VIM_MOTION_SCREEN_DOWN;
+    const bool is_done = bk_vim_screen_go(window, count, is_down);
+    target->place = bk_vim_on_letter(window, bk_vim_place_of(window, window->cursor));
+    if (!is_done) {
+        window->cursor = bk_vim_byte_of(window, target->place);
+        return false;
+    }
+    window->cursor = before;
+    target->reach = window->want == BK_VIM_COLUMN_MAX ? BK_VIM_INCLUSIVE : BK_VIM_EXCLUSIVE;
+    target->wants = BK_VIM_WANTS_OLD;
+    BK_ASSERT(window->cursor <= bk_vim_size(window));
+    return true;
+}
+
+/// `g0` and the others without a screen: the whole line is a row.
+static bool screen_find_in_line(
+    const bk_vim_window *window, const bk_vim_move *move, bk_vim_target *target) {
+    const uint32_t row = target->place.row;
+    uint32_t *column = &target->place.column;
+    BK_ASSERT(row <= bk_vim_row_last(window));
+    BK_ASSERT(target->reach == BK_VIM_EXCLUSIVE);
+    if (move->motion == BK_VIM_MOTION_ROW_START) {
+        *column = 0;
+    } else if (move->motion == BK_VIM_MOTION_ROW_LETTER) {
+        *column = bk_vim_first_column(window, row);
+    } else if (move->motion == BK_VIM_MOTION_ROW_MIDDLE) {
+        const uint32_t columns = bk_vim_columns_of(
+            bk_vim_line(window, row), bk_vim_tab_size(window));
+        *column = bk_vim_column_byte(window, row, columns / 2U, false);
+    } else {
+        *column = bk_vim_last_column(window, row);
+        target->reach = BK_VIM_INCLUSIVE;
+        target->wants = BK_VIM_WANTS_END;
+    }
+    return true;
+}
+
+/// `g$`. The column that it leaves is the one of its letter.
+static bool screen_find_end(
+    bk_vim_window *window, const bk_vim_screen *screen, uint32_t count, bk_vim_target *target) {
+    const uint32_t before = window->cursor;
+    BK_ASSERT(count > 0);
+    if (count > 1 && !bk_vim_screen_go(window, count - 1U, true)) return false;
+    const bk_vim_place at = bk_vim_place_of(window, window->cursor);
+    const uint32_t part = bk_vim_screen_part(screen, at);
+    window->cursor = before;
+    target->place.row = at.row;
+    target->place.column = bk_vim_screen_column(screen, at.row, part, screen->columns - 1U);
+    target->reach = BK_VIM_INCLUSIVE;
+    target->wants = BK_VIM_WANTS_OLD;
+    const bk_vim_text line = bk_vim_line(window, at.row);
+    BK_ASSERT(target->place.column <= line.size);
+    window->want = bk_vim_columns_before(line, target->place.column, bk_vim_tab_size(window));
+    window->wants_again = false;
+    return true;
+}
+
+/// `g0`, `g^`, `gm` and `g$`.
+static bool screen_find_in_row(
+    bk_vim_window *window, const bk_vim_move *move, bk_vim_target *target) {
+    bk_vim_screen screen = {0};
+    if (!bk_vim_screen_get(window, &screen)) return screen_find_in_line(window, move, target);
+    const uint32_t count = move->count == 0 ? 1U : move->count;
+    if (move->motion == BK_VIM_MOTION_ROW_END) {
+        return screen_find_end(window, &screen, count, target);
+    }
+    const uint32_t row = target->place.row;
+    const uint32_t part = bk_vim_screen_part(&screen, target->place);
+    const bool is_middle = move->motion == BK_VIM_MOTION_ROW_MIDDLE;
+    uint32_t at = bk_vim_screen_column(&screen, row, part, is_middle ? screen.columns / 2U : 0U);
+    const bk_vim_text line = bk_vim_line(window, row);
+    BK_ASSERT(at <= line.size);
+    if (move->motion == BK_VIM_MOTION_ROW_LETTER) {
+        while (at + 1U < line.size && bk_vim_is_blank_at(line, at)) {
+            at = bk_vim_step_after(line, at);
+        }
+    }
+    target->place = bk_vim_on_letter(window, (bk_vim_place){.row = row, .column = at});
+    BK_ASSERT(target->reach == BK_VIM_EXCLUSIVE);
+    return true;
+}
+
+/// The line in the middle of the ones that are seen.
+static uint32_t screen_middle(const bk_vim_screen *screen, bk_vim_screen_end end) {
+    const uint32_t half = (screen->rows - end.empty + 1U) / 2U;
+    uint32_t line = screen->top;
+    uint32_t used = 0;
+    BK_ASSERT(screen->top < screen->lines);
+    while (used < half) {
+        const uint32_t next = bk_vim_screen_next(screen, line);
+        used += bk_vim_screen_rows_all(screen, line);
+        if (next >= screen->lines || used >= half) break;
+        line = next;
+    }
+    if (line > screen->top && used > screen->rows) line = bk_vim_screen_before(screen, line);
+    BK_ASSERT(line < screen->lines);
+    return line;
+}
+
+/// `H`, `M` and `L`.
+static bool screen_find_line(
+    bk_vim_window *window, const bk_vim_move *move, bk_vim_target *target) {
+    bk_vim_screen screen = {0};
+    if (!bk_vim_screen_get(window, &screen)) return false;
+    const bk_vim_screen_end end = bk_vim_screen_bottom(&screen);
+    const uint32_t more = move->count == 0 ? 0U : move->count - 1U;
+    uint32_t row = screen.top;
+    if (move->motion == BK_VIM_MOTION_SCREEN_MIDDLE) {
+        row = screen_middle(&screen, end);
+    } else if (move->motion == BK_VIM_MOTION_SCREEN_TOP) {
+        row = more < screen.lines - 1U - row ? row + more : screen.lines - 1U;
+    } else {
+        const uint32_t last = end.line > 0 ? end.line - 1U : 0U;
+        row = more < last ? last - more : 0U;
+    }
+    BK_ASSERT(row < screen.lines);
+    if (move->op == BK_VIM_OP_NONE) row = bk_vim_screen_correct(&screen, row);
+    const bool goes_to_letter = window->vim->options.starts_line;
+    const uint32_t want = bk_vim_want(window);
+    target->place.row = row;
+    target->place.column = goes_to_letter ? bk_vim_first_column(window, row)
+                                          : bk_vim_row_column(window, row, want);
+    target->reach = BK_VIM_BY_LINES;
+    target->is_jump = true;
+    target->wants = goes_to_letter ? BK_VIM_WANTS_PLACE : BK_VIM_WANTS_OLD;
+    BK_ASSERT(target->place.column <= bk_vim_line_size(window, row));
+    return true;
+}
+
+bool bk_vim_screen_find(bk_vim_window *window, const bk_vim_move *move, bk_vim_target *target) {
+    BK_ASSERT(move->motion >= BK_VIM_MOTION_SCREEN_DOWN);
+    BK_ASSERT(target->place.row <= bk_vim_row_last(window));
+    if (move->motion <= BK_VIM_MOTION_SCREEN_UP) return screen_find_row(window, move, target);
+    if (move->motion <= BK_VIM_MOTION_ROW_MIDDLE) return screen_find_in_row(window, move, target);
+    return screen_find_line(window, move, target);
+}
+
+/// Until the cursor, the first line or the text change, the window stays as it is.
+static void screen_keep(bk_vim_window *window, const bk_vim_screen *screen, uint32_t row) {
+    BK_ASSERT(row < screen->lines);
+    window->screen_row = row;
+    window->screen_top = screen->top;
+    window->screen_version = bk_vim_version(window);
+    window->is_screen_known = true;
+    BK_ASSERT(window->screen_top < screen->lines);
+}
+
+/// The last line up to the one of the cursor that ends inside of the window.
+static uint32_t screen_last_whole(const bk_vim_screen *screen, uint32_t row) {
+    const uint32_t end = bk_vim_screen_first(screen, screen->top) + screen->rows;
+    const uint32_t after = bk_vim_screen_first(screen, row) + bk_vim_screen_rows_all(screen, row);
+    BK_ASSERT(row < screen->lines);
+    if (after <= end) return row;
+    const uint32_t last = bk_vim_screen_before(screen, bk_vim_screen_line_at(screen, end));
+    BK_ASSERT(last < screen->lines);
+    return last > screen->top ? last : screen->top;
+}
+
+bool bk_vim_screen_lines(bk_vim_window *window, uint32_t count, bool is_down) {
+    bk_vim_screen screen = {0};
+    BK_ASSERT(count > 0);
+    if (!bk_vim_screen_get(window, &screen)) return true;
+    const uint32_t want = bk_vim_want(window);
+    const uint32_t before = bk_vim_place_of(window, window->cursor).row;
+    const uint32_t top = screen.top;
+    const uint32_t last = screen.lines - 1U;
+    uint32_t row = before;
+    if (is_down) {
+        screen.top = count < last - top ? top + count : last;
+        if (row < screen.top) row = screen.top;
+    } else {
+        screen.top = count < top ? top - count : 0U;
+        row = screen_last_whole(&screen, row);
+    }
+    const bool has_off = window->options.scroll_off > 0;
+    if (has_off) {
+        row = bk_vim_screen_correct(&screen, row);
+        if (screen.top == top) { // At least the cursor moves.
+            if (is_down && row <= before && row < last) row += 1;
+            if (!is_down && row >= before && top != 0 && row > 0) row -= 1;
+        }
+    }
+    bk_vim_screen_set(&screen, screen.top);
+    if (row != before) {
+        window->cursor = bk_vim_line_start(window, row) + bk_vim_row_column(window, row, want);
+    }
+    if (has_off) screen_keep(window, &screen, row);
+    BK_ASSERT(window->cursor <= bk_vim_size(window));
+    return screen.top != top;
+}
+
+/// The rows of a line near the edge, or too many if there is no such line.
+static uint32_t screen_edge(const bk_vim_screen *screen, uint32_t edge, bool is_down, uint32_t at) {
+    BK_ASSERT(at < 4);
+    BK_ASSERT(edge < screen->lines);
+    if (is_down ? edge < at : at >= screen->lines - edge) return UINT16_MAX;
+    return bk_vim_screen_rows(screen, is_down ? edge - at : edge + at);
+}
+
+/// `get_scroll_overlap`: the rows of a page. Two lines of the old one stay, or fewer if they are
+/// long.
+static uint32_t screen_page_rows(const bk_vim_screen *screen, bool is_down) {
+    const uint32_t least = screen->rows > 2U ? screen->rows - 2U : 0U;
+    const uint32_t end = bk_vim_screen_bottom(screen).line;
+    BK_ASSERT(screen->rows > 0);
+    if (is_down ? end >= screen->lines : screen->top == 0) return least + 2U;
+    const uint32_t edge = is_down ? end : screen->top - 1U;
+    uint32_t rows[4] = {0};
+    for (uint32_t at = 0; at < 4U; at += 1) rows[at] = screen_edge(screen, edge, is_down, at);
+    if (rows[0] > least || rows[1] + rows[0] > least) return least + 2U;
+    if (rows[2] + rows[1] > least) return least + 2U;
+    const bool is_long = rows[3] + rows[2] + rows[1] > least || rows[2] + rows[1] + rows[0] > least;
+    BK_ASSERT(end > screen->top || !is_down);
+    return is_long ? least + 1U : least;
+}
+
+/// Scrolls so many rows, and then until a line starts. How many rows the cursor has to go.
+static uint32_t screen_scroll_rows(bk_vim_screen *screen, bool is_down, uint32_t count) {
+    const uint32_t top = screen->top;
+    const uint32_t from = bk_vim_screen_first(screen, top);
+    const uint32_t most = is_down ? screen->rows_all - 1U - from : from;
+    const uint32_t moved = count < most ? count : most;
+    const uint32_t row = is_down ? from + moved : from - moved;
+    screen->top = bk_vim_screen_line_at(screen, row);
+    const uint32_t skipped = row - bk_vim_screen_first(screen, screen->top);
+    BK_ASSERT(screen->top < screen->lines);
+    if (skipped == 0) return count;
+    const uint32_t lines = is_down ? screen->top - top : top - screen->top;
+    const bool ends_down = lines > (is_down ? 0U : 1U) ? !is_down : is_down;
+    uint32_t rest = skipped;
+    if (ends_down) {
+        rest = bk_vim_screen_rows_all(screen, screen->top) - skipped;
+        const uint32_t next = bk_vim_screen_next(screen, screen->top);
+        if (next < screen->lines) screen->top = next;
+    }
+    BK_ASSERT(rest > 0);
+    if (ends_down == is_down) return count + rest;
+    return count > rest ? count - rest : 0U;
+}
+
+/// CTRL-D and CTRL-U. A count is the new `'scroll'`.
+static bool screen_half(
+    bk_vim_window *window, bk_vim_screen *screen, uint32_t count, bool is_down) {
+    uint32_t *scroll = &window->options.scroll;
+    if (count > 0) *scroll = count < screen->rows ? count : screen->rows;
+    const uint32_t half = screen->rows > 1U ? screen->rows / 2U : 1U;
+    uint32_t rows = *scroll == 0 ? half : *scroll;
+    if (rows > screen->rows) rows = screen->rows;
+    const uint32_t top = screen->top;
+    BK_ASSERT(rows > 0);
+    uint32_t turns = rows;
+    if (is_down) { // The text does not go over the end of the window.
+        const uint32_t left = screen->rows_all - bk_vim_screen_first(screen, top);
+        const uint32_t after = left > screen->rows ? left - screen->rows : 0U;
+        if (after < rows) rows = after;
+    }
+    if (rows > 0) turns = screen_scroll_rows(screen, is_down, rows);
+    bk_vim_screen_set(screen, screen->top);
+    if (turns > 0) (void)bk_vim_screen_go(window, turns, is_down);
+    BK_ASSERT(window->cursor <= bk_vim_size(window));
+    return screen->top != top;
+}
+
+/// CTRL-F and CTRL-B.
+static bool screen_whole(
+    bk_vim_window *window, bk_vim_screen *screen, uint32_t count, bool is_down) {
+    const uint32_t top = screen->top;
+    const uint64_t rows = (uint64_t)count * screen_page_rows(screen, is_down);
+    BK_ASSERT(count > 0);
+    const uint32_t most = screen->rows_all;
+    (void)screen_scroll_rows(screen, is_down, rows < most ? (uint32_t)rows : most);
+    bk_vim_screen_set(screen, screen->top);
+    if (screen->top == top) return false;
+    const uint32_t end = bk_vim_screen_bottom(screen).line;
+    const uint32_t last = end > screen->top ? bk_vim_screen_before(screen, end) : screen->top;
+    window->cursor = bk_vim_line_start(window, is_down ? screen->top : last);
+    BK_ASSERT(window->cursor <= bk_vim_size(window));
+    return true;
+}
+
+/// The same without a screen: a page is a line, and half of one is `'scroll'`.
+static bool screen_page_of_lines(
+    bk_vim_window *window, uint32_t count, bool is_down, bool is_half) {
+    if (is_half && count > 0) window->options.scroll = count;
+    const uint32_t asked = is_half ? window->options.scroll : count;
+    const uint32_t lines = asked == 0 ? 1U : asked;
+    const uint32_t last = bk_vim_row_last(window);
+    uint32_t row = bk_vim_place_of(window, window->cursor).row;
+    BK_ASSERT(row <= last);
+    if (is_down ? row == last : row == 0) return false;
+    if (is_down) {
+        row = lines < last - row ? row + lines : last;
+    } else {
+        row = lines < row ? row - lines : 0U;
+    }
+    window->cursor = bk_vim_line_start(window, row) + bk_vim_first_column(window, row);
+    window->wants_again = true;
+    BK_ASSERT(window->cursor <= bk_vim_size(window));
+    return true;
+}
+
+bool bk_vim_screen_page(bk_vim_window *window, uint32_t count, bool is_down, bool is_half) {
+    bk_vim_screen screen = {0};
+    if (!bk_vim_screen_get(window, &screen)) {
+        return screen_page_of_lines(window, count, is_down, is_half);
+    }
+    const uint32_t before = window->cursor;
+    BK_ASSERT(before <= bk_vim_size(window));
+    const bool is_moved = is_half ? screen_half(window, &screen, count, is_down)
+                                  : screen_whole(window, &screen, count, is_down);
+    uint32_t row = bk_vim_place_of(window, window->cursor).row;
+    if (window->options.scroll_off > 0) {
+        const uint32_t corrected = bk_vim_screen_correct(&screen, row);
+        if (corrected != row) window->cursor = bk_vim_line_start(window, corrected);
+        if (corrected != row) screen_keep(window, &screen, corrected);
+        row = corrected;
+    }
+    if (!is_moved && window->cursor == before) return false;
+    const uint32_t want = bk_vim_want(window);
+    uint32_t column = bk_vim_first_column(window, row);
+    if (window->vim->options.starts_line) {
+        window->wants_again = true;
+    } else {
+        column = bk_vim_row_column(window, row, want);
+    }
+    window->cursor = bk_vim_line_start(window, row) + column;
+    BK_ASSERT(window->cursor <= bk_vim_size(window));
+    return true;
+}
+
+void bk_vim_screen_put(bk_vim_window *window, bk_vim_screen_place place) {
+    bk_vim_screen screen = {0};
+    BK_ASSERT(place <= BK_VIM_SCREEN_BOTTOM);
+    if (!bk_vim_screen_get(window, &screen)) return;
+    const uint32_t row = bk_vim_place_of(window, window->cursor).row;
+    BK_ASSERT(row < screen.lines);
+    if (place == BK_VIM_SCREEN_TOP) {
+        bk_vim_screen_top_at(&screen, row, true);
+    } else if (place == BK_VIM_SCREEN_MIDDLE) {
+        bk_vim_screen_middle_at(&screen, row, true, false);
+    } else {
+        bk_vim_screen_bottom_at(&screen, row, true);
+    }
+    bk_vim_screen_set(&screen, screen.top);
+}
+
+void bk_vim_screen_follow(bk_vim_window *window) {
+    bk_vim_screen screen = {0};
+    BK_ASSERT(window->cursor <= bk_vim_size(window));
+    if (!bk_vim_screen_get(window, &screen)) return;
+    const uint32_t row = bk_vim_place_of(window, window->cursor).row;
+    BK_ASSERT(row < screen.lines);
+    if (window->is_screen_known && window->screen_row == row && window->screen_top == screen.top &&
+        window->screen_version == bk_vim_version(window)) {
+        return;
+    }
+    window->is_screen_known = false;
+    const bool is_moved = bk_vim_screen_fit(&screen, row);
+    // One that the app left between two rows stays there while the cursor is seen.
+    const bool is_cut = screen.is_moved && !bk_vim_screen_sees(&screen, window->cursor);
+    if (is_moved || is_cut) bk_vim_screen_set(&screen, screen.top);
+}
+
+void bk_vim_screen_reveal(const bk_vim_window *window) {
+    BK_ASSERT(window->buffer != NULL);
+    BK_ASSERT(window->cursor <= bk_vim_size(window));
+    if (window->view == NULL) return;
+    // Without the widths, the next frame that has them does it.
+    (void)blk_view_reveal(
+        window->view, window->cursor, window->cursor, BLK_REVEAL_NEAREST, BLK_REVEAL_IS_MINIMAL);
+}

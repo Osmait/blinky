@@ -1,0 +1,310 @@
+// Modal editing, as Vim does it, over a document, its editor and its view. It is a library of its
+// own, and an app that does not link it pays nothing. Everything here may still change: it needs
+// `BLK_UNSTABLE`.
+//
+// It never calls the app. The app gives it keys, looks at the state after them, and takes the
+// events that wait. What only the app can do comes as a request: the clipboard, `:w`, a definition.
+// It has no clock either: each key says when it was.
+//
+// All the memory is asked for once, when it is created. What does not fit is refused with
+// BLK_LIMIT_REACHED, and the command that asked for it ends there: nothing is half written, but
+// what it had already done stays, as one step of undo.
+//
+// One thread at a time uses a `blk_vim`, and it is the one of its documents.
+#ifndef BLINKY_VIM_H
+#define BLINKY_VIM_H
+
+#include "blinky.h"
+
+#ifdef BLK_UNSTABLE
+
+#ifdef __cplusplus
+extern "C" {
+#endif
+
+typedef struct blk_vim blk_vim;
+
+typedef struct blk_vim_options {
+    uint32_t size;              // sizeof(blk_vim_options)
+    uint32_t work_bytes_max;    // Of one command, with the lines it reads. Zero is 16 MiB.
+    uint32_t text_bytes_max;    // Of all the registers. Zero is 4 MiB.
+    uint32_t keys_max;          // That wait, with the ones of macros. Zero is 65,536.
+    uint32_t repeat_keys_max;   // Of a macro, and of the change that `.` repeats. Zero is 16,384.
+    uint32_t mappings_max;      // Zero is 512.
+    uint32_t mapping_keys_max;  // Of all the mappings. Zero is 16,384.
+    uint32_t insert_bytes_max;  // Of one insert, for `.` and `3i`. Zero is 64 KiB.
+    uint32_t block_rows_max;    // Where `I`, `A` and `c` of a block write. Zero is 10,000.
+    uint32_t windows_max;       // Zero is 16.
+    uint32_t events_max;        // That wait. Zero is 256.
+    uint32_t event_bytes_max;   // Of their texts. Zero is 64 KiB.
+    uint32_t actions_max;       // Of the app, with the names after `<Plug>`. Zero is 128.
+    uint32_t commands_max;      // Of the app, as `:Name`. Zero is 64.
+    uint32_t history_bytes_max; // Of the lines of `:`, and the same of `/`. Zero is 64 KiB.
+    uint32_t reserved;
+    blk_allocator allocator;
+} blk_vim_options;
+
+// **Allocates**, once.
+blk_result blk_vim_create(const blk_vim_options *options, blk_vim **vim);
+void blk_vim_destroy(blk_vim *vim);
+
+// Windows -----------------------------------------------------------------------------------------
+
+// The commands of a window go in the history of the document with a tag from this one on, so the
+// app uses smaller ones for its own.
+#define BLK_VIM_TAG_FIRST 0x80000000U
+
+// A window is a cursor over a document. `editor` is of that document, and gets the selection after
+// each call. `view` is of that editor and may be NULL: then nothing knows about the screen, CTRL-D
+// counts lines, and `H` does nothing. A document has as many windows as the app wants, and its
+// marks are of all of them. A window is closed before its document, its editor and its view.
+//
+// It starts in Normal mode. `*window_number` is from 1 on.
+blk_result blk_vim_window_open(blk_vim *vim, blk_document *document, blk_editor *editor,
+    blk_view *view, uint32_t *window_number);
+blk_result blk_vim_window_close(blk_vim *vim, uint32_t window_number);
+
+// The app changed the text or the selection by itself: a click, another cursor, an answer of a
+// server. The marks and the cursor go with the text. A selection starts Visual mode, and an empty
+// one ends it. A key does the same by itself, so this is for the app that wants to draw before it.
+// With `is_jump`, CTRL-O comes back to where the cursor was.
+blk_result blk_vim_window_follow(blk_vim *vim, uint32_t window_number, uint32_t is_jump);
+
+// Keys --------------------------------------------------------------------------------------------
+
+// A key is the letter that it writes, as the layout of the keyboard gives it, or one of these. A
+// modifier is added over it. A letter has no BLK_VIM_SHIFT, as it is already in it: `A`, `{`. With
+// Control, `r` is CTRL-R and `R` is CTRL-SHIFT-R.
+#define BLK_VIM_KEY_ESCAPE 0x110000U
+#define BLK_VIM_KEY_ENTER 0x110001U
+#define BLK_VIM_KEY_TAB 0x110002U
+#define BLK_VIM_KEY_BACKSPACE 0x110003U
+#define BLK_VIM_KEY_DELETE 0x110004U
+#define BLK_VIM_KEY_INSERT 0x110005U
+#define BLK_VIM_KEY_HOME 0x110006U
+#define BLK_VIM_KEY_END 0x110007U
+#define BLK_VIM_KEY_PAGE_UP 0x110008U
+#define BLK_VIM_KEY_PAGE_DOWN 0x110009U
+#define BLK_VIM_KEY_LEFT 0x11000AU
+#define BLK_VIM_KEY_RIGHT 0x11000BU
+#define BLK_VIM_KEY_UP 0x11000CU
+#define BLK_VIM_KEY_DOWN 0x11000DU
+#define BLK_VIM_KEY_F1 0x11000EU // F12 is this one and 11.
+
+#define BLK_VIM_SHIFT 0x200000U
+#define BLK_VIM_CONTROL 0x400000U
+#define BLK_VIM_ALT 0x800000U
+#define BLK_VIM_SUPER 0x1000000U
+
+// One key, and everything that it completes. `time_ms` is of any clock that does not go back. With
+// `*is_unused` of 1 the key does nothing in this mode, and the app may use it for something else.
+// `is_unused` may be NULL.
+blk_result blk_vim_key(
+    blk_vim *vim, uint32_t window_number, uint32_t key, uint64_t time_ms, uint32_t *is_unused);
+
+// A text that comes whole, as the one of an input method. In Insert mode it is written as it is,
+// and in the others each letter is a key.
+blk_result blk_vim_text(blk_vim *vim, uint32_t window_number, blk_piece text, uint64_t time_ms);
+
+#define BLK_VIM_KEYS_MAP 1U   // The mappings of the person see them.
+#define BLK_VIM_KEYS_FIRST 2U // They go before the ones that wait.
+
+// Keys as Vim writes them: `ciw`, `<Esc>`, `<C-v>jI#<Esc>`. BLK_INVALID if they make no sense.
+blk_result blk_vim_keys(
+    blk_vim *vim, uint32_t window_number, blk_piece keys, uint32_t flags, uint64_t time_ms);
+
+// When the app has to call `blk_vim_wait_end`, if no key comes before: a mapping may be one of two.
+// UINT64_MAX if nothing waits.
+uint64_t blk_vim_wait_until(const blk_vim *vim);
+blk_result blk_vim_wait_end(blk_vim *vim, uint64_t time_ms);
+
+// Back to Normal mode, as Escape does, without the mappings. The keys and the request that wait are
+// forgotten, so an app that never answers does not stop it for ever.
+blk_result blk_vim_escape(blk_vim *vim, uint32_t window_number, uint64_t time_ms);
+
+// State -------------------------------------------------------------------------------------------
+
+#define BLK_VIM_NORMAL 0U
+#define BLK_VIM_INSERT 1U
+#define BLK_VIM_REPLACE 2U
+#define BLK_VIM_VISUAL 3U
+#define BLK_VIM_VISUAL_LINE 4U
+#define BLK_VIM_VISUAL_BLOCK 5U
+#define BLK_VIM_COMMAND_LINE 6U // A line of `:`, `/` or `?`, or a question.
+
+#define BLK_VIM_CURSOR_BLOCK 0U // Over the letter.
+#define BLK_VIM_CURSOR_BAR 1U   // Before it.
+#define BLK_VIM_CURSOR_UNDER 2U
+#define BLK_VIM_CURSOR_HALF 3U   // An operator waits.
+#define BLK_VIM_CURSOR_HIDDEN 4U // It is in the command line.
+
+#define BLK_VIM_STATE_OPERATOR 1U    // An operator waits for its motion.
+#define BLK_VIM_STATE_WAITING 2U     // A request has no answer yet, and the keys wait.
+#define BLK_VIM_STATE_MATCHES 4U     // The matches of the search are shown: `'hlsearch'`.
+#define BLK_VIM_STATE_ONE_COMMAND 8U // One command of Normal mode, after CTRL-O.
+#define BLK_VIM_STATE_FINDING 16U    // The last key was a jump of `f`, to `find_letter`.
+
+#define BLK_VIM_SAYS 0U
+#define BLK_VIM_WARNS 1U
+#define BLK_VIM_FAILS 2U
+
+typedef struct blk_vim_state {
+    uint32_t size; // sizeof(blk_vim_state)
+    uint32_t mode; // BLK_VIM_NORMAL and the others.
+    uint32_t cursor_shape;
+    uint32_t flags;     // BLK_VIM_STATE_...
+    uint64_t cursor;    // In Visual mode, the end that moves.
+    uint64_t anchor;    // The other one, or the cursor.
+    uint32_t recording; // The register of `q`, or zero.
+    uint32_t find_letter;
+    uint32_t line_kind;   // `:`, `/` or `?`, or zero if it is a question.
+    uint32_t line_cursor; // In bytes of `line`.
+    blk_piece line;
+    blk_piece question;
+    blk_piece keys; // The ones of a command that is not complete, as `2d`.
+    blk_piece message;
+    uint32_t message_level; // BLK_VIM_SAYS and the others.
+    uint32_t reserved;
+} blk_vim_state;
+
+// Its texts are good until the next call that is not only to look.
+blk_result blk_vim_state_get(blk_vim *vim, uint32_t window_number, blk_vim_state *state);
+
+typedef struct blk_vim_match {
+    uint64_t start;
+    uint64_t end;
+    uint32_t is_current; // The cursor is on it.
+    uint32_t reserved;
+} blk_vim_match;
+
+// Copies the matches of the search, or of the one that is being typed, from `start` up to `end`. It
+// answers how many there are, which may be more than `matches_max`. A window that is not open, or
+// that waits for an answer, has none.
+uint32_t blk_vim_matches(blk_vim *vim, uint32_t window_number, uint64_t start, uint64_t end,
+    blk_vim_match *matches, uint32_t matches_max);
+
+// Events ------------------------------------------------------------------------------------------
+
+#define BLK_VIM_EVENT_MODE 1U
+#define BLK_VIM_EVENT_STATE 2U   // The keys that wait, the command line or the recording.
+#define BLK_VIM_EVENT_MESSAGE 3U // `text` and `level`.
+#define BLK_VIM_EVENT_BELL 4U
+#define BLK_VIM_EVENT_SEARCH 5U  // The matches are others.
+#define BLK_VIM_EVENT_YANK 6U    // From `start` up to `end`.
+#define BLK_VIM_EVENT_OPTION 7U  // `name` has now the value of `text`.
+#define BLK_VIM_EVENT_FIND 8U    // `f` and the others went to `letter`. `count` is 1 if forward.
+#define BLK_VIM_EVENT_REQUEST 9U // `request` says what.
+
+#define BLK_VIM_REQUEST_CLIPBOARD_READ 1U // It waits for the text.
+#define BLK_VIM_REQUEST_CLIPBOARD_WRITE 2U
+#define BLK_VIM_REQUEST_ACTION 3U  // `name` is of an action.
+#define BLK_VIM_REQUEST_COMMAND 4U // `name` is of a line of `:`, and `text` what comes after.
+
+#define BLK_VIM_EVENT_WAITS 1U // Nothing goes on until `blk_vim_answer`.
+#define BLK_VIM_EVENT_BANG 2U
+#define BLK_VIM_EVENT_HAS_RANGE 4U // `start`, `end` and the lines have something.
+#define BLK_VIM_EVENT_HAS_COUNT 8U // Somebody typed it.
+
+#define BLK_VIM_CHARS 0U
+#define BLK_VIM_LINES 1U
+#define BLK_VIM_BLOCK 2U
+
+typedef struct blk_vim_event {
+    uint32_t size; // sizeof(blk_vim_event)
+    uint32_t kind; // BLK_VIM_EVENT_MODE and the others.
+    uint32_t window_number;
+    uint32_t request;        // BLK_VIM_REQUEST_...
+    uint32_t request_number; // For the answer.
+    uint32_t flags;          // BLK_VIM_EVENT_WAITS and the others.
+    uint32_t count;          // 1 if nobody typed it.
+    uint32_t reg;            // `+` or `*`, or the one after `"`. Zero is none.
+    uint32_t letter;         // That an action asked for, or the one of `f`.
+    uint32_t level;          // Of a message.
+    uint32_t text_kind;      // BLK_VIM_CHARS and the others, of the range or of the clipboard.
+    uint32_t reserved;
+    uint64_t start;
+    uint64_t end;
+    uint64_t line_first; // From zero. Both are inside.
+    uint64_t line_last;
+    blk_piece name;
+    blk_piece text;
+} blk_vim_event;
+
+// Takes the next one. BLK_NOTHING_TO_DO if there is none. Its texts are good until the next call
+// that is not only to look. If nobody takes them the oldest go away, but the requests: a command
+// that needs one more is refused.
+blk_result blk_vim_event_next(blk_vim *vim, blk_vim_event *event);
+
+typedef struct blk_vim_reply {
+    uint32_t size;      // sizeof(blk_vim_reply)
+    uint32_t is_failed; // 1 ends the command that waits.
+    uint32_t text_kind; // BLK_VIM_CHARS and the others.
+    uint32_t reserved;
+    blk_piece text;    // Of the clipboard.
+    blk_piece message; // For the last line. It may be empty.
+} blk_vim_reply;
+
+// Then it does what waited for it. A request that does not wait may be answered too, for its
+// message. BLK_INVALID if that request is not known.
+blk_result blk_vim_answer(
+    blk_vim *vim, uint32_t request_number, const blk_vim_reply *reply, uint64_t time_ms);
+
+// What the app adds -------------------------------------------------------------------------------
+
+// One line as it is typed after `:`, with 1 KiB at most: `set ignorecase`, `nnoremap Y y$`,
+// `%s/a/b/g`. BLK_UNSUPPORTED if it failed, and the message says why.
+blk_result blk_vim_command(blk_vim *vim, uint32_t window_number, blk_piece line, uint64_t time_ms);
+
+#define BLK_VIM_MAP_NORMAL 1U
+#define BLK_VIM_MAP_VISUAL 2U
+#define BLK_VIM_MAP_OPERATOR 4U
+#define BLK_VIM_MAP_INSERT 8U
+#define BLK_VIM_MAP_LINE 16U
+#define BLK_VIM_MAP_AGAIN 256U // The keys of the right side may be mapped too, as `:map` does.
+#define BLK_VIM_MAP_OWN 512U   // Forgets a key of Vim itself, so the app gets it as unused.
+
+// `:noremap` and `:unmap`, for the modes of `flags`. The right side may have the name of an action,
+// as `<Plug>(name)`. BLK_INVALID if the keys make no sense.
+blk_result blk_vim_map(blk_vim *vim, uint32_t flags, blk_piece from, blk_piece to);
+blk_result blk_vim_unmap(blk_vim *vim, uint32_t flags, blk_piece from);
+
+#define BLK_VIM_ACTION_OPERATOR 1U // It waits for a motion, an object or the area.
+#define BLK_VIM_ACTION_LETTER 2U   // It asks for a letter more, with `question`.
+#define BLK_VIM_ACTION_WAITS 4U    // The keys after it wait for the answer.
+#define BLK_VIM_ACTION_REPEATS 8U  // `.` does it again.
+#define BLK_VIM_ACTION_ENDS_VISUAL 16U
+
+// An action of the app, for `<Plug>(name)`. 63 bytes at most, and the question too. The same name
+// again changes it.
+blk_result blk_vim_action_define(blk_vim *vim, blk_piece name, uint32_t flags, blk_piece question);
+
+#define BLK_VIM_COMMAND_RANGE 1U
+#define BLK_VIM_COMMAND_BANG 2U
+#define BLK_VIM_COMMAND_ARGUMENTS 4U
+#define BLK_VIM_COMMAND_WAITS 8U
+
+// A command for `:`, which may be typed with its first `name_bytes_min` letters.
+blk_result blk_vim_command_define(
+    blk_vim *vim, blk_piece name, uint32_t name_bytes_min, uint32_t flags);
+
+// Registers and options ---------------------------------------------------------------------------
+
+// `*text` is good until the next call that is not only to look. The text of lines ends with a line
+// break. BLK_NOTHING_TO_DO if it is empty.
+blk_result blk_vim_register_get(blk_vim *vim, uint32_t name, blk_piece *text, uint32_t *text_kind);
+
+// A capital letter adds to it. `+` and `*` only keep it here: nobody asks the clipboard.
+blk_result blk_vim_register_set(blk_vim *vim, uint32_t name, blk_piece text, uint32_t text_kind);
+
+// The value of an option as `:set` says it: `1`, `4`, `unnamedplus`. It is good until the next
+// call. A window of zero is for the ones to come. BLK_INVALID if there is no such option.
+blk_result blk_vim_option_get(
+    blk_vim *vim, uint32_t window_number, blk_piece name, blk_piece *value);
+
+#ifdef __cplusplus
+}
+#endif
+
+#endif // BLK_UNSTABLE
+
+#endif // BLINKY_VIM_H

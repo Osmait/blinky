@@ -1,0 +1,246 @@
+// The commands of `:` about what the engine remembers: the registers, the marks and the options.
+#define BLK_UNSTABLE
+#include "base/assert.h"
+
+#include "vim/edits.h"
+#include "vim/events.h"
+#include "vim/ex_parts.h"
+#include "vim/jumps.h"
+#include "vim/kept.h"
+#include "vim/letters.h"
+#include "vim/lines.h"
+#include "vim/matches.h"
+#include "vim/options.h"
+#include "vim/registers.h"
+#include "vim/scratch.h"
+#include "vim/search.h"
+#include "vim/structs.h"
+
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+
+/// The text of a register as it is now, without asking for the clipboard.
+static bk_vim_register_text ex_notes_register(const struct blk_vim *vim, uint32_t name) {
+    bk_vim_register_text text = {0};
+    BK_ASSERT(name != 0);
+    if (name == ':') text.text = bk_vim_kept_text(&vim->command_last);
+    if (name == '.') text.text = bk_vim_kept_text(&vim->insert_last);
+    if (name == '/') text.text = bk_vim_kept_text(&vim->search.pattern);
+    if (name == ':' || name == '.' || name == '/') return text;
+    (void)bk_vim_register_read(&vim->registers, name, &text);
+    BK_ASSERT(text.text.bytes != NULL || text.text.size == 0);
+    return text;
+}
+
+/// Whether a list is for all of them, or for this one too.
+static bool ex_notes_lists(bk_vim_text argument, uint8_t name) {
+    BK_ASSERT(name != 0);
+    BK_ASSERT(argument.bytes != NULL || argument.size == 0);
+    return argument.size == 0 || bk_vim_text_find(argument, 0, name) < argument.size;
+}
+
+static bool ex_notes_registers(bk_vim_window *window, bk_vim_text argument) {
+    const struct blk_vim *vim = window->vim;
+    const bk_vim_text names = BK_VIM_TEXT("\"0123456789abcdefghijklmnopqrstuvwxyz-.:/+*");
+    bk_vim_build build = bk_vim_build_open(&window->vim->scratch);
+    bk_vim_build_add(&build, BK_VIM_TEXT("Type Name Content"));
+    for (uint32_t index = 0; index < names.size && build.size < BK_VIM_LINE_BYTES; index += 1) {
+        const uint8_t name = names.bytes[index];
+        const bk_vim_register_text text = ex_notes_register(vim, name);
+        BK_ASSERT(text.kind <= BK_VIM_BLOCK);
+        if (text.text.size == 0 || !ex_notes_lists(argument, name)) continue;
+        bk_vim_build_add(&build, BK_VIM_TEXT("\n  "));
+        const uint8_t kind = text.kind == BK_VIM_CHARS   ? 'c'
+                             : text.kind == BK_VIM_LINES ? 'l'
+                                                         : 'b';
+        bk_vim_build_fill(&build, kind, 1);
+        bk_vim_build_add(&build, BK_VIM_TEXT("  \""));
+        bk_vim_build_fill(&build, name, 1);
+        bk_vim_build_fill(&build, ' ', 3);
+        for (uint32_t at = 0; at < text.text.size && build.size < BK_VIM_LINE_BYTES; at += 1) {
+            const uint8_t byte = text.text.bytes[at];
+            if (byte < 0x20U) bk_vim_build_fill(&build, '^', 1);
+            bk_vim_build_fill(&build, byte < 0x20U ? (uint8_t)(byte + '@') : byte, 1);
+        }
+    }
+    bk_vim_say(window, BK_VIM_SAYS, bk_vim_build_text(&build));
+    BK_ASSERT(window->message_level == BK_VIM_SAYS);
+    return true;
+}
+
+/// A number that ends in a column.
+static void ex_notes_number(bk_vim_build *build, uint32_t number, uint32_t columns) {
+    uint32_t digits = 1;
+    for (uint32_t left = number; left >= 10U; left /= 10U) digits += 1;
+    BK_ASSERT(columns > 0);
+    BK_ASSERT(digits <= 10U);
+    if (digits < columns) bk_vim_build_fill(build, ' ', columns - digits);
+    bk_vim_build_number(build, number, 10);
+}
+
+static bool ex_notes_marks(bk_vim_window *window, bk_vim_text argument) {
+    const bk_vim_text names = BK_VIM_TEXT("'abcdefghijklmnopqrstuvwxyz\"[]^.<>");
+    bk_vim_build build = bk_vim_build_open(&window->vim->scratch);
+    bk_vim_build_add(&build, BK_VIM_TEXT("mark line  col file/text"));
+    for (uint32_t index = 0; index < names.size && build.size < BK_VIM_LINE_BYTES; index += 1) {
+        const uint8_t name = names.bytes[index];
+        const uint32_t place = bk_vim_letter_mark(window, name);
+        if (place == BK_VIM_NOWHERE || !ex_notes_lists(argument, name)) continue;
+        const bk_vim_place at = bk_vim_place_of(window, place);
+        BK_ASSERT(at.row <= bk_vim_row_last(window));
+        bk_vim_build_add(&build, BK_VIM_TEXT("\n "));
+        bk_vim_build_fill(&build, name, 1);
+        bk_vim_build_fill(&build, ' ', 1);
+        ex_notes_number(&build, at.row + 1U, 6);
+        bk_vim_build_fill(&build, ' ', 1);
+        ex_notes_number(&build, at.column, 4);
+        bk_vim_build_fill(&build, ' ', 1);
+        bk_vim_build_add(&build, bk_vim_line(window, at.row));
+    }
+    bk_vim_say(window, BK_VIM_SAYS, bk_vim_build_text(&build));
+    BK_ASSERT(window->message_level == BK_VIM_SAYS);
+    return true;
+}
+
+static void ex_notes_forget(bk_vim_window *window, uint8_t name) {
+    bk_vim_buffer *buffer = window->buffer;
+    const bk_vim_text specials = BK_VIM_TEXT("[].^\"");
+    BK_ASSERT(buffer != NULL);
+    if (bk_vim_is_alpha(name)) {
+        bk_vim_mark_clear(window, &buffer->marks[bk_vim_lower(name) - 'a']);
+        return;
+    }
+    if (name == '<' || name == '>') buffer->visual.is_set = false;
+    const uint32_t place = bk_vim_text_find(specials, 0, name);
+    if (place == specials.size) return;
+    // They are in the order of `bk_vim_special`.
+    BK_ASSERT(place <= (uint32_t)BK_VIM_MARK_QUOTE);
+    bk_vim_mark_clear(window, &buffer->specials[place]);
+}
+
+/// `:delmarks a-c x`.
+static bool ex_notes_forget_all(bk_vim_window *window, const bk_vim_ex_command *command) {
+    const bk_vim_text names = command->has_bang ? BK_VIM_TEXT("a-z") : command->argument;
+    BK_ASSERT(command->id == BK_VIM_EX_FORGET_MARKS);
+    if (names.size == 0) {
+        bk_vim_fail(window, BK_VIM_TEXT("E471: Argument required"), (bk_vim_text){0});
+        return false;
+    }
+    uint32_t at = 0;
+    while (at < names.size) {
+        const uint8_t first = names.bytes[at];
+        const bool is_run = at + 2U < names.size && names.bytes[at + 1U] == '-';
+        const uint8_t last = is_run ? names.bytes[at + 2U] : first;
+        for (uint32_t name = first; name <= last; name += 1) {
+            ex_notes_forget(window, (uint8_t)name);
+        }
+        at += is_run ? 3U : 1U;
+    }
+    BK_ASSERT(at >= names.size);
+    return true;
+}
+
+static bool ex_notes_mark(bk_vim_window *window, const bk_vim_ex_command *command) {
+    BK_ASSERT(command->id == BK_VIM_EX_MARK);
+    if (command->argument.size != 1U) {
+        bk_vim_fail(window, BK_VIM_TEXT("E471: Argument required"), (bk_vim_text){0});
+        return false;
+    }
+    const uint32_t place = bk_vim_line_start(window, command->range.last);
+    BK_ASSERT(place <= bk_vim_size(window));
+    return bk_vim_letter_mark_set(window, command->argument.bytes[0], place);
+}
+
+static bool ex_notes_not_expression(bk_vim_window *window, bk_vim_text text) {
+    BK_ASSERT(window->vim != NULL);
+    BK_ASSERT(text.bytes != NULL || text.size == 0);
+    bk_vim_fail(window, BK_VIM_TEXT("E15: Invalid expression: "), text);
+    return false;
+}
+
+/// What goes in a register: a string, a number or another register.
+static bool ex_notes_value(bk_vim_window *window, bk_vim_text written, bk_vim_text *value) {
+    BK_ASSERT(value != NULL);
+    if (written.size == 0) return ex_notes_not_expression(window, written);
+    if (written.size != 2 || written.bytes[0] != '@') {
+        return bk_vim_literal_read(window, written, value);
+    }
+    if (!bk_vim_register_is_name(written.bytes[1])) return ex_notes_not_expression(window, written);
+    const bk_vim_register_text text = ex_notes_register(window->vim, written.bytes[1]);
+    *value = bk_vim_text_keep(&window->vim->scratch, text.text);
+    BK_ASSERT(value->size <= text.text.size);
+    return true;
+}
+
+/// `:let @a = 'x'`, and `:let @a .= 'x'`.
+static bool ex_notes_let(bk_vim_window *window, bk_vim_text argument) {
+    struct blk_vim *vim = window->vim;
+    if (argument.size < 2 || argument.bytes[0] != '@') {
+        return ex_notes_not_expression(window, argument);
+    }
+    const uint8_t name = argument.bytes[1];
+    bk_vim_text rest = bk_vim_text_trim_start(bk_vim_text_part(argument, 2, argument.size));
+    const bool adds = bk_vim_text_starts(rest, BK_VIM_TEXT(".="));
+    if (!adds && !bk_vim_text_starts(rest, BK_VIM_TEXT("="))) {
+        return ex_notes_not_expression(window, argument);
+    }
+    rest = bk_vim_text_trim(bk_vim_text_part(rest, adds ? 2U : 1U, rest.size));
+    bk_vim_text value = {0};
+    if (!ex_notes_value(window, rest, &value)) return false;
+    if (name == '/') return bk_vim_search_keep(window, value, vim->search.is_forward);
+    if (!bk_vim_register_is_writable(name)) return false;
+    if (adds) {
+        const bk_vim_register_text old = ex_notes_register(vim, name);
+        bk_vim_build build = bk_vim_build_open(&vim->scratch);
+        bk_vim_build_add(&build, old.text);
+        bk_vim_build_add(&build, value);
+        value = bk_vim_build_text(&build);
+    }
+    if (vim->scratch.is_full) return false;
+    const bool has_break = value.size > 0 && value.bytes[value.size - 1U] == '\n';
+    const bk_vim_register_text text = {
+        .text = value, .kind = has_break ? BK_VIM_LINES : BK_VIM_CHARS};
+    BK_ASSERT(name != 0);
+    if (!bk_vim_register_write(&vim->registers, name == '"' ? '0' : name, &text)) {
+        vim->scratch.is_full = true;
+        return false;
+    }
+    if (name == '"') vim->registers.unnamed = '0';
+    BK_ASSERT(vim->registers.used <= vim->registers.room);
+    return true;
+}
+
+static bool ex_notes_lines(bk_vim_window *window, const bk_vim_ex_range *range) {
+    const uint32_t rows = bk_vim_rows(window);
+    bk_vim_build build = bk_vim_build_open(&window->vim->scratch);
+    BK_ASSERT(range->last < rows);
+    BK_ASSERT(range->given <= 2);
+    bk_vim_build_number(&build, range->given == 0 ? rows : range->last + 1U, 10);
+    bk_vim_ex_say(window, bk_vim_build_text(&build));
+    return true;
+}
+
+bool bk_vim_ex_state(bk_vim_window *window, const bk_vim_ex_command *command) {
+    const bk_vim_ex_id id = command->id;
+    const bk_vim_text argument = command->argument;
+    BK_ASSERT(id >= BK_VIM_EX_NO_HIGHLIGHT);
+    BK_ASSERT(id <= BK_VIM_EX_LINES);
+    if (id == BK_VIM_EX_NO_HIGHLIGHT) {
+        window->vim->search.is_shown = false;
+        bk_vim_search_tell(window);
+        return true;
+    }
+    if (id <= BK_VIM_EX_SET_GLOBAL) {
+        const bk_vim_option_scope scope = id == BK_VIM_EX_SET         ? BK_VIM_SCOPE_BOTH
+                                          : id == BK_VIM_EX_SET_LOCAL ? BK_VIM_SCOPE_LOCAL
+                                                                      : BK_VIM_SCOPE_GLOBAL;
+        return bk_vim_options_set(window, argument, scope);
+    }
+    if (id == BK_VIM_EX_REGISTERS) return ex_notes_registers(window, argument);
+    if (id == BK_VIM_EX_MARKS) return ex_notes_marks(window, argument);
+    if (id == BK_VIM_EX_FORGET_MARKS) return ex_notes_forget_all(window, command);
+    if (id == BK_VIM_EX_MARK) return ex_notes_mark(window, command);
+    if (id == BK_VIM_EX_LET) return ex_notes_let(window, argument);
+    return ex_notes_lines(window, &command->range);
+}

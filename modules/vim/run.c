@@ -1,0 +1,292 @@
+#define BLK_UNSTABLE
+#include "vim/run.h"
+
+#include "base/assert.h"
+
+#include "blinky.h"
+#include "vim/edits.h"
+#include "vim/events.h"
+#include "vim/ex.h"
+#include "vim/follow.h"
+#include "vim/insert.h"
+#include "vim/key.h"
+#include "vim/line.h"
+#include "vim/mappings.h"
+#include "vim/normal.h"
+#include "vim/pending.h"
+#include "vim/scratch.h"
+#include "vim/screen.h"
+#include "vim/structs.h"
+#include "vim/typeahead.h"
+
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+
+/// Below this, the room of the key has what `:g` and `:normal` need.
+static uint32_t run_scratch_kept(const struct blk_vim *vim) {
+    BK_ASSERT(vim->frames_count <= BK_VIM_FRAMES_MAX);
+    if (vim->frames_count == 0) return 0;
+    const uint32_t used = vim->frames[vim->frames_count - 1U].scratch_used;
+    BK_ASSERT(used <= vim->scratch.size);
+    return used;
+}
+
+void bk_vim_run_start(bk_vim_window *window, uint64_t time_ms) {
+    struct blk_vim *vim = window->vim;
+    BK_ASSERT(window->buffer != NULL);
+    vim->time_ms = time_ms;
+    vim->scratch.used = run_scratch_kept(vim);
+    vim->scratch.is_full = false;
+    vim->keys_done = 0;
+    bk_vim_events_clean(&vim->events);
+    bk_vim_follow(window, (bk_vim_told){0});
+    BK_ASSERT(window->version == bk_vim_version(window));
+}
+
+blk_result bk_vim_run_end(bk_vim_window *window) {
+    struct blk_vim *vim = window->vim;
+    const bool was_full = vim->scratch.is_full;
+    BK_ASSERT(window->buffer != NULL);
+    vim->scratch.is_full = false;
+    vim->scratch.used = run_scratch_kept(vim);
+    bk_vim_show(window);
+    // Vim does it after a command and again when it paints, and the second time may still move it.
+    if (window->mode != BK_VIM_COMMAND_LINE) bk_vim_screen_follow(window);
+    bk_vim_screen_reveal(window);
+    bk_vim_tell(window);
+    const bool is_full = was_full || vim->scratch.is_full;
+    vim->scratch.is_full = false;
+    vim->scratch.used = run_scratch_kept(vim);
+    BK_ASSERT(vim->scratch.used <= vim->scratch.size);
+    return is_full ? BLK_LIMIT_REACHED : BLK_OK;
+}
+
+bool bk_vim_run_spend(bk_vim_window *window) {
+    struct blk_vim *vim = window->vim;
+    vim->keys_done += 1;
+    BK_ASSERT(vim->keys_budget > 0);
+    if (vim->keys_done <= vim->keys_budget) return true;
+    bk_vim_type_clear(vim);
+    vim->frames_count = 0;
+    bk_vim_fail(window, BK_VIM_TEXT("E169: Command too recursive"), (bk_vim_text){0});
+    BK_ASSERT(vim->typeahead.count == 0);
+    return false;
+}
+
+uint32_t bk_vim_run_map_mode(const bk_vim_window *window) {
+    const bk_vim_pending *pending = &window->pending;
+    BK_ASSERT(window->mode <= BK_VIM_COMMAND_LINE);
+    if (window->mode == BK_VIM_INSERT || window->mode == BK_VIM_REPLACE) {
+        return window->insert.is_literal || window->insert.is_register ? 0U : BK_VIM_MAP_INSERT;
+    }
+    if (window->mode == BK_VIM_COMMAND_LINE) {
+        const bk_vim_command_line *line = &window->line;
+        return line->is_literal || line->is_register || line->is_confirm ? 0U : BK_VIM_MAP_LINE;
+    }
+    if (pending->await != BK_VIM_AWAIT_NONE) return 0;
+    if (pending->op != BK_VIM_OP_NONE) return BK_VIM_MAP_OPERATOR;
+    BK_ASSERT(pending->force == 0);
+    return bk_vim_is_visual(window->mode) ? BK_VIM_MAP_VISUAL : BK_VIM_MAP_NORMAL;
+}
+
+/// The keys that belong to the command that goes on now.
+static bk_vim_typeahead run_keys(const struct blk_vim *vim) {
+    const uint32_t frames = vim->frames_count;
+    const uint32_t below = frames == 0 ? 0U : vim->frames[frames - 1U].keys_below;
+    bk_vim_typeahead own = vim->typeahead;
+    BK_ASSERT(below <= own.count);
+    own.keys += below;
+    own.count -= below;
+    BK_ASSERT(own.count <= own.max);
+    return own;
+}
+
+/// Vim looks for one key more after the letter of `f`, `t` and `r`, with the mappings. If one was
+/// there it is gone with the command.
+static void run_peek(bk_vim_window *window) {
+    struct blk_vim *vim = window->vim;
+    BK_ASSERT(window->is_peeking);
+    window->is_peeking = false;
+    const uint32_t mode = bk_vim_run_map_mode(window);
+    const bk_vim_typeahead keys = run_keys(vim);
+    if (keys.count == 0 || mode == 0) return;
+    const bk_vim_map_found found = bk_vim_map_find(&vim->mappings, mode, &keys);
+    if (found.place == BK_VIM_NOWHERE) return;
+    if (found.may_be_longer) {
+        for (uint32_t index = 0; index < keys.count; index += 1) {
+            if (!keys.keys[index].can_map) return;
+        }
+    }
+    BK_ASSERT(found.count <= keys.count);
+    vim->typeahead.count -= found.count;
+}
+
+void bk_vim_run_abort(bk_vim_window *window) {
+    struct blk_vim *vim = window->vim;
+    bk_vim_ring(window);
+    BK_ASSERT(window->buffer != NULL);
+    if (window->is_peeking) run_peek(window);
+    bk_vim_pending_clear(window);
+    bk_vim_type_drop(vim);
+    BK_ASSERT(window->pending.keys_count == 0);
+}
+
+typedef enum run_mapped {
+    RUN_KEY,   // The next key is as it is.
+    RUN_AGAIN, // A mapping took its place.
+    RUN_WAITS, // One more key could make another mapping.
+    RUN_ENDS,  // The mappings go round, or there is no room.
+} run_mapped;
+
+static run_mapped run_map(bk_vim_window *window, bool is_late) {
+    struct blk_vim *vim = window->vim;
+    const uint32_t mode = bk_vim_run_map_mode(window);
+    const bk_vim_typeahead waiting = run_keys(vim);
+    BK_ASSERT(waiting.count > 0);
+    if (mode == 0 || !waiting.keys[waiting.count - 1U].can_map) return RUN_KEY;
+    const bk_vim_map_found found = bk_vim_map_find(&vim->mappings, mode, &waiting);
+    // Inside of another command no more keys come.
+    if (found.may_be_longer && !is_late && vim->frames_count == 0) return RUN_WAITS;
+    if (found.place == BK_VIM_NOWHERE) return RUN_KEY;
+    const bk_vim_mapping *mapping = &vim->mappings.all[found.place];
+    const uint32_t *to = &vim->mappings.keys[mapping->to_first];
+    const uint32_t first = vim->mappings.keys[mapping->from_first];
+    const bk_vim_typed as = {.can_map = mapping->can_map};
+    BK_ASSERT(found.count == mapping->from_count);
+    vim->map_depth += 1;
+    vim->typeahead.count -= found.count;
+    if (vim->map_depth > vim->options.map_depth_max ||
+        !bk_vim_type_first(vim, to, mapping->to_count, as)) {
+        vim->map_depth = 0;
+        bk_vim_type_clear(vim);
+        vim->frames_count = 0;
+        bk_vim_fail(window, BK_VIM_TEXT("E223: Recursive mapping"), (bk_vim_text){0});
+        bk_vim_ring(window);
+        return RUN_ENDS;
+    }
+    // If the right side starts with the first key of the left one, that key is not mapped again.
+    if (mapping->to_count > 0 && to[0] == first) {
+        vim->typeahead.keys[vim->typeahead.count - 1U].can_map = false;
+    }
+    return RUN_AGAIN;
+}
+
+static bool run_dispatch(bk_vim_window *window, bk_vim_typed typed) {
+    BK_ASSERT(window->buffer != NULL);
+    BK_ASSERT(window->cursor <= UINT32_MAX - 1U);
+    if (typed.key == BK_VIM_KEY_NOTHING || typed.key == BK_VIM_KEY_IGNORE) return true;
+    if (window->mode == BK_VIM_INSERT || window->mode == BK_VIM_REPLACE) {
+        return bk_vim_insert_key(window, typed.key, typed.is_typed);
+    }
+    if (window->mode == BK_VIM_COMMAND_LINE) {
+        return bk_vim_line_key(window, typed.key, typed.is_typed);
+    }
+    return bk_vim_normal_key(window, typed.key, typed.is_typed);
+}
+
+/// The changes that a command left open, as one that failed does. The ones of a `:g` or a `:normal`
+/// around it stay.
+static void run_finish(bk_vim_window *window) {
+    const struct blk_vim *vim = window->vim;
+    uint32_t depth = 0;
+    BK_ASSERT(window->buffer != NULL);
+    // An insert has its own, and so does the question of a substitution.
+    if (window->mode == BK_VIM_INSERT || window->mode == BK_VIM_REPLACE) return;
+    if (window->mode == BK_VIM_COMMAND_LINE && window->line.is_confirm) return;
+    for (uint32_t index = 0; index < vim->frames_count; index += 1) {
+        if (vim->frames[index].window == window->id) depth = vim->frames[index].change_depth;
+    }
+    if (window->change_depth <= depth) return;
+    window->change_depth = depth + 1U;
+    bk_vim_change_end(window);
+    BK_ASSERT(window->change_depth == depth);
+}
+
+/// Takes the next key and does it.
+static void run_key(bk_vim_window *window) {
+    struct blk_vim *vim = window->vim;
+    const bk_vim_typed typed = bk_vim_type_take(vim);
+    vim->map_depth = 0;
+    const bool is_recorded = typed.is_typed && vim->recording != 0;
+    if (is_recorded) bk_vim_record_key(&vim->recorded, typed.key);
+    window->is_unhandled = false;
+    if (!run_dispatch(window, typed)) {
+        bk_vim_run_abort(window);
+        run_finish(window);
+    }
+    if (is_recorded && window->is_unhandled && vim->recorded.count > 0) vim->recorded.count -= 1;
+    bk_vim_insert_after_command(window);
+    const bool is_complete = window->pending.keys_count == 0 &&
+                             window->pending.op == BK_VIM_OP_NONE;
+    if (window->mode != BK_VIM_COMMAND_LINE && is_complete) bk_vim_screen_follow(window);
+    if (vim->scratch.is_full) return;
+    vim->scratch.used = run_scratch_kept(vim);
+    BK_ASSERT(vim->scratch.used <= vim->scratch.size);
+}
+
+/// There was no room for something: the command ends there, and so do the ones around it.
+static void run_stop(struct blk_vim *vim, bk_vim_window *window) {
+    BK_ASSERT(vim->scratch.is_full);
+    bk_vim_type_clear(vim);
+    vim->frames_count = 0;
+    if (window->mode == BK_VIM_COMMAND_LINE && window->line.is_confirm) bk_vim_confirm_end(window);
+    bk_vim_pending_clear(window);
+    run_finish(window);
+    BK_ASSERT(vim->typeahead.count == 0);
+}
+
+/// Goes on with `:g` or `:normal` if its keys are done. False if there are keys to do.
+static bool run_frame(struct blk_vim *vim) {
+    if (vim->frames_count == 0) return false;
+    bk_vim_frame *frame = &vim->frames[vim->frames_count - 1U];
+    BK_ASSERT(frame->keys_below <= vim->typeahead.count);
+    if (vim->typeahead.count > frame->keys_below) return false;
+    bk_vim_window *window = &vim->windows[frame->window - 1U];
+    vim->scratch.used = frame->scratch_used;
+    const bk_vim_progress step = bk_vim_ex_step(vim, frame);
+    // One that ended put no other over it.
+    if (step != BK_VIM_STEP_AGAIN) vim->frames_count -= 1;
+    if (step == BK_VIM_STEP_FAILS) {
+        window->is_failed = true;
+        bk_vim_run_abort(window);
+    }
+    run_finish(window);
+    BK_ASSERT(vim->frames_count <= BK_VIM_FRAMES_MAX);
+    return true;
+}
+
+void bk_vim_run(struct blk_vim *vim, bool is_late) {
+    bool is_waiting = !is_late;
+    vim->waits_mapping = false;
+    while (vim->blocked.number == 0 && vim->keys_window != 0) {
+        bk_vim_window *window = &vim->windows[vim->keys_window - 1U];
+        BK_ASSERT(window->buffer != NULL);
+        if (vim->scratch.is_full) {
+            run_stop(vim, window);
+            break;
+        }
+        if (run_frame(vim)) continue;
+        if (vim->typeahead.count == 0) break;
+        if (!bk_vim_run_spend(window)) {
+            bk_vim_run_abort(window);
+            const bool inserts = window->mode == BK_VIM_INSERT || window->mode == BK_VIM_REPLACE;
+            if (inserts) (void)bk_vim_insert_close(window);
+            run_finish(window);
+            break;
+        }
+        const run_mapped mapped = run_map(window, !is_waiting);
+        if (mapped == RUN_WAITS) {
+            vim->waits_mapping = true;
+            return;
+        }
+        if (mapped == RUN_ENDS) break;
+        if (mapped == RUN_AGAIN) {
+            is_waiting = true;
+            continue;
+        }
+        run_key(window);
+    }
+    if (vim->typeahead.count == 0 && vim->frames_count == 0) vim->keys_window = 0;
+    BK_ASSERT(!vim->waits_mapping);
+}

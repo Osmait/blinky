@@ -1,0 +1,540 @@
+#define BLK_UNSTABLE
+#include "vim/put.h"
+
+#include "base/assert.h"
+
+#include "blinky_vim.h"
+#include "vim/edits.h"
+#include "vim/events.h"
+#include "vim/kept.h"
+#include "vim/lines.h"
+#include "vim/operators.h"
+#include "vim/pending.h"
+#include "vim/registers.h"
+#include "vim/scratch.h"
+#include "vim/structs.h"
+#include "vim/typeahead.h"
+
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+
+/// A put while it is made. The places are the ones of Vim: `start` and `end` are `[ and `], and
+/// all three are of the text after the edits.
+typedef struct put_work {
+    bk_vim_window *window;
+    bk_vim_text text; // Without the last line break, if it is of lines.
+    uint32_t lines;
+    uint32_t width;
+    uint32_t count;
+    bk_vim_kind kind;
+    bool is_forward;
+    bool goes_after;
+    bool indents;
+    bool splits;   // Lines go between the two parts of the line of the cursor.
+    bool is_area;  // It takes the place of a Visual area.
+    uint32_t last; // The last row that the area had.
+    bk_vim_place at;
+    bk_vim_place start;
+    bk_vim_place end;
+    bk_vim_place cursor;
+    bk_vim_edits edits;
+} put_work;
+
+/// Asks the app for the clipboard. The keys of the command wait to be done again.
+static bool put_ask(bk_vim_window *window, uint32_t name) {
+    struct blk_vim *vim = window->vim;
+    // Where something is typed, only the name was of this.
+    const bool is_command = window->mode == BK_VIM_NORMAL || bk_vim_is_visual(window->mode);
+    const uint32_t count = is_command ? window->pending.keys_count : 0;
+    const uint32_t *keys = count > 0 ? window->pending.keys : &name;
+    const uint32_t again = count > 0 ? count : 1U;
+    const bk_vim_event event = {.request = BLK_VIM_REQUEST_CLIPBOARD_READ, .reg = name};
+    BK_ASSERT(name == '+' || name == '*');
+    BK_ASSERT(count <= BK_VIM_PENDING_KEYS);
+    // They are as if a person typed them, so an error of another command leaves them.
+    if (!bk_vim_type_first(vim, keys, again, (bk_vim_typed){.is_typed = true})) {
+        vim->scratch.is_full = true;
+        return false;
+    }
+    if (!bk_vim_request(window, &event, (bk_vim_text){0}, (bk_vim_text){0}, true)) {
+        vim->typeahead.count -= again;
+        return false;
+    }
+    vim->blocked.keys_again = again;
+    if (is_command) bk_vim_pending_clear(window);
+    return true;
+}
+
+bk_vim_source bk_vim_register_source(
+    bk_vim_window *window, uint32_t name, bk_vim_register_text *text) {
+    struct blk_vim *vim = window->vim;
+    uint32_t own = name == 0 ? '"' : name;
+    BK_ASSERT(text != NULL);
+    BK_ASSERT(bk_vim_register_is_name(own) || own == '_');
+    if (name == 0 && vim->options.clipboard != 0) {
+        own = (vim->options.clipboard & BK_VIM_CLIPBOARD_PLUS) != 0 ? '+' : '*';
+    }
+    *text = (bk_vim_register_text){.kind = BK_VIM_CHARS};
+    if (own == '_') return BK_VIM_SOURCE_NONE;
+    if (own == ':') text->text = bk_vim_kept_text(&vim->command_last);
+    if (own == '.') text->text = bk_vim_kept_text(&vim->insert_last);
+    if (own == '/') text->text = bk_vim_kept_text(&vim->search.pattern);
+    if (own == ':' || own == '.' || own == '/') {
+        text->text = bk_vim_text_keep(&vim->scratch, text->text);
+        return BK_VIM_SOURCE_TEXT;
+    }
+    if (own == '+' || own == '*') {
+        if (!vim->clipboard_is_fresh) {
+            return put_ask(window, own) ? BK_VIM_SOURCE_WAITS : BK_VIM_SOURCE_NONE;
+        }
+        vim->clipboard_is_fresh = false;
+    }
+    if (!bk_vim_register_read(&vim->registers, own, text)) return BK_VIM_SOURCE_NONE;
+    if (text->text.size == 0 && text->kind == BK_VIM_CHARS) return BK_VIM_SOURCE_NONE;
+    text->text = bk_vim_text_keep(&vim->scratch, text->text);
+    return BK_VIM_SOURCE_TEXT;
+}
+
+/// The next line of the register, from `at`, which goes after it.
+static bk_vim_text put_line(const put_work *work, uint32_t *at) {
+    BK_ASSERT(*at <= work->text.size);
+    const uint32_t end = bk_vim_text_find(work->text, *at, '\n');
+    const bk_vim_text line = bk_vim_text_part(work->text, *at, end);
+    BK_ASSERT(end <= work->text.size);
+    *at = end < work->text.size ? end + 1U : end;
+    return line;
+}
+
+static bk_vim_text put_last_line(const put_work *work) {
+    uint32_t start = work->text.size;
+    BK_ASSERT(work->lines > 0);
+    while (start > 0 && work->text.bytes[start - 1U] != '\n') start -= 1;
+    BK_ASSERT(start <= work->text.size);
+    return bk_vim_text_part(work->text, start, work->text.size);
+}
+
+/// What `]p` does with the indentation: the first line has the one of the cursor, and the others
+/// move with it.
+typedef struct put_indent {
+    uint32_t wanted;
+    int64_t difference;
+    bool is_known;
+} put_indent;
+
+static void put_add_line(
+    const put_work *work, bk_vim_build *build, bk_vim_text line, put_indent *indent) {
+    const uint32_t tab_size = bk_vim_tab_size(work->window);
+    BK_ASSERT(tab_size > 0);
+    if (!work->indents || line.size == 0) {
+        bk_vim_build_add(build, line);
+        return;
+    }
+    const uint32_t columns = bk_vim_indent_columns(line, tab_size);
+    if (!indent->is_known) {
+        indent->difference = (int64_t)indent->wanted - columns;
+        indent->is_known = true;
+    }
+    const int64_t wanted = (int64_t)columns + indent->difference;
+    BK_ASSERT(wanted <= UINT32_MAX);
+    bk_vim_indent_write(work->window, build, wanted < 0 ? 0U : (uint32_t)wanted);
+    bk_vim_build_add(build, bk_vim_text_part(line, bk_vim_blanks(line), line.size));
+}
+
+/// Whole lines, before or after the one of the cursor, or between its two parts.
+static void put_lines(put_work *work) {
+    bk_vim_window *window = work->window;
+    const bk_vim_text line = bk_vim_line(window, work->at.row);
+    bk_vim_build build = bk_vim_build_open(&window->vim->scratch);
+    put_indent indent = {.wanted = bk_vim_indent_columns(line, bk_vim_tab_size(window))};
+    const bool breaks_before = work->is_forward;
+    uint32_t place = bk_vim_line_start(window, work->at.row);
+    if (work->splits) {
+        place += work->at.column;
+    } else if (work->is_forward) {
+        place += line.size;
+    }
+    uint32_t first_blanks = 0;
+    uint32_t first_size = 0;
+    BK_ASSERT(work->count > 0);
+    for (uint32_t time = 0; time < work->count && !build.scratch->is_full; time += 1) {
+        uint32_t at = 0;
+        for (uint32_t index = 0; index < work->lines; index += 1) {
+            if (breaks_before) bk_vim_build_letter(&build, '\n');
+            const uint32_t before = build.size;
+            put_add_line(work, &build, put_line(work, &at), &indent);
+            if (time == 0 && index == 0) {
+                const bk_vim_text first = bk_vim_text_part(
+                    bk_vim_build_text(&build), before, build.size);
+                first_blanks = bk_vim_blanks(first);
+                first_size = first.size;
+            }
+            if (!breaks_before) bk_vim_build_letter(&build, '\n');
+        }
+    }
+    if (work->splits) bk_vim_build_letter(&build, '\n');
+    bk_vim_edits_add(&work->edits, place, place, bk_vim_build_text(&build));
+    const uint32_t row = work->at.row + (work->is_forward ? 1U : 0U);
+    const uint64_t last = (uint64_t)row + ((uint64_t)work->lines * work->count) - 1U;
+    const uint32_t size = put_last_line(work).size;
+    BK_ASSERT(first_blanks <= first_size);
+    if (last > UINT32_MAX - 2U) window->vim->scratch.is_full = true;
+    work->start = (bk_vim_place){.row = row};
+    work->end = (bk_vim_place){.row = (uint32_t)last, .column = size > 1 ? size - 1U : 0U};
+    work->cursor = (bk_vim_place){.row = row, .column = first_blanks};
+    if (work->goes_after) work->cursor = (bk_vim_place){.row = (uint32_t)last + 1U};
+}
+
+/// Letters with line breaks between them.
+static void put_letters(put_work *work) {
+    bk_vim_window *window = work->window;
+    const bk_vim_text line = bk_vim_line(window, work->at.row);
+    bk_vim_build build = bk_vim_build_open(&window->vim->scratch);
+    put_indent indent = {.wanted = bk_vim_indent_columns(line, bk_vim_tab_size(window))};
+    BK_ASSERT(work->lines > 1);
+    BK_ASSERT(work->at.column <= line.size);
+    for (uint32_t time = 0; time < work->count && !build.scratch->is_full; time += 1) {
+        uint32_t at = 0;
+        bk_vim_build_add(&build, put_line(work, &at));
+        for (uint32_t index = 1; index < work->lines; index += 1) {
+            bk_vim_build_letter(&build, '\n');
+            put_add_line(work, &build, put_line(work, &at), &indent);
+        }
+    }
+    const uint32_t place = bk_vim_byte_of(window, work->at);
+    bk_vim_edits_add(&work->edits, place, place, bk_vim_build_text(&build));
+    const uint32_t size = put_last_line(work).size;
+    const uint64_t last = work->at.row + ((uint64_t)(work->lines - 1U) * work->count);
+    if (last > UINT32_MAX - 2U) window->vim->scratch.is_full = true;
+    work->start = work->at;
+    work->end = (bk_vim_place){.row = (uint32_t)last, .column = size > 1 ? size - 1U : 0U};
+    work->cursor = work->at;
+    if (work->goes_after) work->cursor = (bk_vim_place){.row = (uint32_t)last, .column = size};
+}
+
+/// Letters of one line. In the place of an area they go in each one of the rows that it had.
+static void put_in_line(put_work *work) {
+    bk_vim_window *window = work->window;
+    const uint32_t row = work->at.row;
+    const uint32_t rows_last = work->is_area && work->last > row ? work->last : row;
+    const uint32_t tab_size = bk_vim_tab_size(window);
+    const uint32_t column = bk_vim_columns_before(
+        bk_vim_line(window, row), work->at.column, tab_size);
+    bk_vim_build build = bk_vim_build_open(&window->vim->scratch);
+    BK_ASSERT(work->lines == 1);
+    BK_ASSERT(work->count > 0);
+    work->start = work->at;
+    work->end = work->at;
+    work->cursor = work->at;
+    if (work->text.size == 0) return;
+    for (uint32_t time = 0; time < work->count && !build.scratch->is_full; time += 1) {
+        bk_vim_build_add(&build, work->text);
+    }
+    const bk_vim_text text = bk_vim_build_text(&build);
+    for (uint32_t other = row; other <= rows_last && other <= bk_vim_row_last(window); other += 1) {
+        const bk_vim_text line = bk_vim_line(window, other);
+        uint32_t at = work->at.column;
+        if (other > row) {
+            if (bk_vim_columns_of(line, tab_size) < column) continue;
+            at = bk_vim_byte_at_column(line, column, tab_size, true);
+        }
+        if (at > line.size) continue;
+        const uint32_t place = bk_vim_line_start(window, other) + at;
+        bk_vim_edits_add(&work->edits, place, place, text);
+    }
+    if (text.size == 0) return;
+    const uint32_t letter = text.size - bk_vim_step_before(text, text.size);
+    work->end.column = work->at.column + text.size - letter;
+    work->cursor.column = work->goes_after ? work->at.column + text.size : work->end.column;
+}
+
+/// What a line of a block does in a line of the text.
+typedef struct put_cell {
+    uint32_t at;
+    uint32_t cut;    // The tab that the column cuts goes away.
+    uint32_t before; // Spaces.
+    uint32_t after;
+    bool is_short;
+} put_cell;
+
+static put_cell put_cell_find(bk_vim_text line, uint32_t column, uint32_t tab_size) {
+    uint32_t columns = 0;
+    uint32_t taken = 0;
+    uint32_t at = 0;
+    while (columns < column && at < line.size) {
+        const uint32_t next = bk_vim_step_after(line, at);
+        taken = bk_vim_letter_columns(line, at, next, columns, tab_size);
+        columns += taken;
+        at = next;
+    }
+    put_cell cell = {
+        .at = at, .is_short = columns < column || (columns == column && at >= line.size)};
+    BK_ASSERT(at <= line.size);
+    if (columns < column) {
+        cell.before = column - columns;
+    } else if (columns > column) {
+        cell.after = columns - column;
+        cell.before = taken - cell.after;
+        cell.at = bk_vim_step_before(line, at);
+        cell.cut = at - cell.at;
+        if (line.bytes[cell.at] != '\t') {
+            cell.cut = 0;
+            cell.after = 0;
+        }
+    }
+    BK_ASSERT(cell.at + cell.cut <= line.size);
+    return cell;
+}
+
+/// Writes a line of the block, as many times as the count says, and says how many bytes it took.
+static uint32_t put_cell_write(
+    const put_work *work, bk_vim_build *build, bk_vim_text line, const put_cell *cell) {
+    const uint32_t tab_size = bk_vim_tab_size(work->window);
+    const uint32_t first = build->size;
+    uint32_t columns = 0;
+    uint32_t at = 0;
+    BK_ASSERT(work->width > 0);
+    while (at < line.size) { // Vim measures each letter as if it was the first one.
+        const uint32_t next = bk_vim_step_after(line, at);
+        columns += bk_vim_letter_columns(line, at, next, 0, tab_size);
+        at = next;
+    }
+    const uint32_t spaces = work->width > columns ? work->width - columns : 0;
+    bk_vim_build_fill(build, ' ', cell->before);
+    for (uint32_t time = 0; time < work->count && !build->scratch->is_full; time += 1) {
+        bk_vim_build_add(build, line);
+        if (time + 1U < work->count || !cell->is_short) bk_vim_build_fill(build, ' ', spaces);
+    }
+    bk_vim_build_fill(build, ' ', cell->after);
+    BK_ASSERT(build->size >= first);
+    return build->size - first;
+}
+
+/// The column where the block goes. The cursor goes after its letter with `p`.
+static uint32_t put_block_column(put_work *work) {
+    bk_vim_window *window = work->window;
+    const bk_vim_text line = bk_vim_line(window, work->at.row);
+    const uint32_t tab_size = bk_vim_tab_size(window);
+    uint32_t column = bk_vim_columns_before(line, work->at.column, tab_size);
+    BK_ASSERT(work->at.column <= line.size);
+    if (work->is_forward && work->at.column < line.size) {
+        const uint32_t next = bk_vim_step_after(line, work->at.column);
+        column += bk_vim_letter_columns(line, work->at.column, next, column, tab_size);
+        work->at.column = next;
+    }
+    BK_ASSERT(work->at.column <= line.size);
+    return column;
+}
+
+static void put_block(put_work *work) {
+    bk_vim_window *window = work->window;
+    const uint32_t tab_size = bk_vim_tab_size(window);
+    const uint32_t row_last = bk_vim_row_last(window);
+    const uint32_t column = put_block_column(work);
+    uint32_t at = 0;
+    uint32_t end_column = 0;
+    bk_vim_build build = bk_vim_build_open(&window->vim->scratch);
+    BK_ASSERT(work->lines > 0);
+    for (uint32_t index = 0; index < work->lines; index += 1) {
+        const uint32_t row = work->at.row + index;
+        const bool is_new = row > row_last;
+        const bk_vim_text line = is_new ? (bk_vim_text){0} : bk_vim_line(window, row);
+        const put_cell cell = put_cell_find(line, column, tab_size);
+        // The new lines go with the last one of the text, in the same edit.
+        if (is_new) {
+            bk_vim_build_letter(&build, '\n');
+        } else {
+            build = bk_vim_build_open(&window->vim->scratch);
+        }
+        const uint32_t bytes = put_cell_write(work, &build, put_line(work, &at), &cell);
+        const uint32_t size = line.size - cell.cut + bytes;
+        if (index == 0) {
+            work->start = (bk_vim_place){.row = row, .column = work->at.column + cell.before};
+        }
+        end_column = cell.at + bytes;
+        end_column = end_column > 0 ? end_column - 1U : 0U;
+        if (end_column > size) end_column = size;
+        work->cursor = (bk_vim_place){
+            .row = row, .column = end_column + 1U > size ? size : end_column + 1U};
+        if (is_new) continue;
+        const uint32_t start = bk_vim_line_start(window, row);
+        uint32_t end = start + cell.at + cell.cut;
+        if (row == row_last && index + 1U < work->lines) {
+            bk_vim_build_add(&build, bk_vim_text_part(line, cell.at + cell.cut, line.size));
+            end = start + line.size;
+        }
+        if (row < row_last || index + 1U == work->lines) {
+            bk_vim_edits_add(&work->edits, start + cell.at, end, bk_vim_build_text(&build));
+        } else {
+            work->end.column = start + cell.at; // Until the edit is complete.
+            work->end.row = end;
+        }
+    }
+    const uint32_t rows_end = work->at.row + work->lines - 1U;
+    if (rows_end > row_last) {
+        bk_vim_edits_add(&work->edits, work->end.column, work->end.row, bk_vim_build_text(&build));
+    }
+    work->end = (bk_vim_place){.row = rows_end, .column = end_column};
+    if (!work->goes_after) work->cursor = work->start;
+}
+
+/// Does the edits, and leaves the cursor and the marks.
+static bool put_end(put_work *work) {
+    bk_vim_window *window = work->window;
+    BK_ASSERT(window->change_depth > 0);
+    if (window->vim->scratch.is_full) return false;
+    if (work->edits.count > 0 && !bk_vim_edits_apply(window, &work->edits)) return false;
+    const uint32_t last = bk_vim_row_last(window);
+    if (work->cursor.row > last) work->cursor = (bk_vim_place){.row = last};
+    if (work->start.row > last) work->start.row = last;
+    if (work->end.row > last) work->end.row = last;
+    window->cursor = bk_vim_byte_on_letter(window, work->cursor);
+    window->wants_again = true;
+    const bk_vim_place start = bk_vim_in_line(window, work->start);
+    const bk_vim_place end = bk_vim_in_line(window, work->end);
+    bk_vim_change_marks(window, bk_vim_byte_of(window, start), bk_vim_byte_of(window, end));
+    BK_ASSERT(window->cursor <= bk_vim_size(window));
+    return true;
+}
+
+static put_work put_open(
+    bk_vim_window *window, const bk_vim_register_text *text, const bk_vim_put_how *how) {
+    BK_ASSERT(how->count > 0);
+    put_work work = {.window = window,
+        .text = text->text,
+        .width = text->width == 0 ? 1U : text->width,
+        .count = how->count,
+        .kind = text->kind,
+        .is_forward = !how->is_before,
+        .goes_after = how->goes_after,
+        .indents = how->indents,
+        .at = bk_vim_place_of(window, window->cursor),
+        .edits = bk_vim_edits_open(window)};
+    const uint32_t size = work.text.size;
+    if (work.kind == BK_VIM_LINES && size > 0 && work.text.bytes[size - 1U] == '\n') {
+        work.text.size -= 1;
+    }
+    if (how->as_lines) work.kind = BK_VIM_LINES;
+    work.lines = bk_vim_text_count(work.text, '\n') + 1U;
+    BK_ASSERT(work.lines > 0);
+    return work;
+}
+
+/// `do_put` of Vim.
+static bool put_do(put_work *work) {
+    BK_ASSERT(work->lines > 0);
+    BK_ASSERT(work->kind <= BK_VIM_BLOCK);
+    if (work->kind == BK_VIM_LINES) {
+        put_lines(work);
+    } else if (work->kind == BK_VIM_BLOCK) {
+        put_block(work);
+    } else {
+        const bk_vim_text line = bk_vim_line(work->window, work->at.row);
+        if (work->is_forward && work->at.column < line.size && work->text.size > 0) {
+            work->at.column = bk_vim_step_after(line, work->at.column);
+        }
+        if (work->lines == 1) {
+            put_in_line(work);
+        } else {
+            put_letters(work);
+        }
+    }
+    return put_end(work);
+}
+
+static bool put_nothing(bk_vim_window *window, uint32_t name) {
+    bk_vim_build build = bk_vim_build_open(&window->vim->scratch);
+    bk_vim_build_letter(&build, name == 0 ? '"' : name);
+    BK_ASSERT(build.size > 0 || window->vim->scratch.is_full);
+    bk_vim_fail(window, BK_VIM_TEXT("E353: Nothing in register "), bk_vim_build_text(&build));
+    BK_ASSERT(window->message.size > 0);
+    return false;
+}
+
+bool bk_vim_put(bk_vim_window *window, const bk_vim_put_how *how) {
+    bk_vim_register_text text = {0};
+    const bk_vim_source source = bk_vim_register_source(window, how->reg, &text);
+    BK_ASSERT(how->count > 0);
+    if (source == BK_VIM_SOURCE_WAITS) return true;
+    if (source == BK_VIM_SOURCE_NONE) return put_nothing(window, how->reg);
+    put_work work = put_open(window, &text, how);
+    bk_vim_change_begin(window);
+    const bool is_done = put_do(&work);
+    bk_vim_change_end(window);
+    BK_ASSERT(window->cursor <= bk_vim_size(window));
+    return is_done;
+}
+
+/// Where the text goes after the area went away: after the cursor if the end of a line, or of the
+/// text, pushed it back.
+static bool put_is_after(const bk_vim_window *window, bk_vim_mode mode) {
+    const bk_vim_place at = bk_vim_place_of(window, window->cursor);
+    const uint32_t mark = bk_vim_mark_place(window, &window->buffer->specials[BK_VIM_MARK_START]);
+    BK_ASSERT(at.row <= bk_vim_row_last(window));
+    BK_ASSERT(bk_vim_is_visual(mode));
+    const bk_vim_place start = bk_vim_place_of(
+        window, mark == BK_VIM_NOWHERE ? window->cursor : mark);
+    return mode == BK_VIM_VISUAL_LINE ? at.row < start.row : at.column < start.column;
+}
+
+/// If the area was all the text, an empty line is left after what was put.
+static bool put_drop_line(bk_vim_window *window) {
+    const uint32_t last = bk_vim_row_last(window);
+    BK_ASSERT(window->change_depth > 0);
+    if (last == 0 || bk_vim_line_size(window, last) > 0) return true;
+    const uint32_t cursor = window->cursor;
+    const uint32_t start = bk_vim_line_end(window, last - 1U);
+    if (!bk_vim_change(window, start, bk_vim_size(window), (bk_vim_text){0})) return false;
+    window->cursor = cursor > bk_vim_size(window) ? bk_vim_size(window) : cursor;
+    window->cursor = bk_vim_byte_on_letter(window, bk_vim_place_of(window, window->cursor));
+    BK_ASSERT(window->cursor <= bk_vim_size(window));
+    return true;
+}
+
+static bool put_area(bk_vim_window *window, const bk_vim_region *region, bk_vim_mode mode,
+    const bk_vim_register_text *text, const bk_vim_put_how *how, bool keeps) {
+    const bk_vim_place end = bk_vim_place_of(window, window->cursor);
+    const uint32_t anchor_row = bk_vim_place_of(window, window->anchor).row;
+    BK_ASSERT(window->change_depth > 0);
+    if (!bk_vim_operate(window, BK_VIM_OP_DELETE, region, keeps ? '_' : 0U, 1)) return false;
+    if (text == NULL) return put_nothing(window, how->reg);
+    const bool is_empty = bk_vim_size(window) == 0;
+    bk_vim_put_how own = *how;
+    own.is_before = !put_is_after(window, mode);
+    own.as_lines = mode == BK_VIM_VISUAL_LINE;
+    put_work work = put_open(window, text, &own);
+    work.is_area = true;
+    work.last = end.row > anchor_row ? end.row : anchor_row;
+    if (text->kind == BK_VIM_LINES && mode == BK_VIM_VISUAL) {
+        const bk_vim_text line = bk_vim_line(window, work.at.row);
+        if (work.is_forward && work.at.column < line.size) {
+            work.at.column = bk_vim_step_after(line, work.at.column);
+        }
+        work.splits = true;
+        work.is_forward = true;
+    }
+    if (text->kind == BK_VIM_LINES && mode == BK_VIM_VISUAL_BLOCK && !keeps) {
+        const uint32_t last = bk_vim_row_last(window);
+        work.at = (bk_vim_place){.row = end.row > last ? last : end.row};
+        work.is_forward = true;
+    }
+    if (!put_do(&work)) return false;
+    BK_ASSERT(window->mode == BK_VIM_NORMAL);
+    return !is_empty || put_drop_line(window);
+}
+
+bool bk_vim_put_region(bk_vim_window *window, const bk_vim_region *region, bk_vim_mode mode,
+    const bk_vim_put_how *how, bool keeps) {
+    bk_vim_register_text text = {0};
+    BK_ASSERT(bk_vim_is_visual(mode));
+    BK_ASSERT(how->count > 0);
+    // The delete writes the registers, so the text is taken before.
+    const bk_vim_source source = bk_vim_register_source(window, how->reg, &text);
+    if (source == BK_VIM_SOURCE_WAITS) return true;
+    window->mode = BK_VIM_NORMAL;
+    bk_vim_change_begin(window);
+    const bool is_done = put_area(
+        window, region, mode, source == BK_VIM_SOURCE_TEXT ? &text : NULL, how, keeps);
+    bk_vim_change_end(window);
+    return is_done;
+}

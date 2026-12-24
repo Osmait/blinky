@@ -779,6 +779,9 @@ if(NOT BLK_SANITIZERS AND NOT CMAKE_SYSTEM_NAME STREQUAL "Generic")
     add_test(NAME header_lsp_${language} COMMAND ${CMAKE_C_COMPILER} -x ${kind} -std=${language}
       -Wall -Wextra -Wpedantic -Werror -fsyntax-only -DBLK_UNSTABLE
       "${PROJECT_SOURCE_DIR}/include/blinky_lsp.h")
+    add_test(NAME header_vim_${language} COMMAND ${CMAKE_C_COMPILER} -x ${kind} -std=${language}
+      -Wall -Wextra -Wpedantic -Werror -fsyntax-only -DBLK_UNSTABLE
+      "${PROJECT_SOURCE_DIR}/include/blinky_vim.h")
   endforeach()
 endif()
 
@@ -867,7 +870,7 @@ foreach(file IN LISTS formatted)
     endif()
     continue()
   endif()
-  if(path MATCHES "^(modules|tests)/lsp/.*\\.c$")
+  if(path MATCHES "^(modules|tests)/(lsp|vim)/.*\\.c$")
     add_test(NAME "lint ${path}" COMMAND ${CLANG_TIDY} --quiet "${file}" --
       ${lint_flags} "-I${PROJECT_SOURCE_DIR}/modules")
     continue()
@@ -898,14 +901,17 @@ file(WRITE "${joined}" "${text}")
 add_test(NAME recursion COMMAND ${CLANG_TIDY} --quiet "--checks=-*,misc-no-recursion"
   "--header-filter=.*" "${joined}" -- ${lint_flags})
 # A module goes with the core, so its names cannot be the ones of the core either.
-file(GLOB lsp_files CONFIGURE_DEPENDS "${PROJECT_SOURCE_DIR}/modules/lsp/*.c")
-foreach(file IN LISTS lsp_files)
-  string(APPEND text "#include \"${file}\"\n")
+foreach(module IN ITEMS lsp vim)
+  file(GLOB module_files CONFIGURE_DEPENDS "${PROJECT_SOURCE_DIR}/modules/${module}/*.c")
+  set(module_text "${text}")
+  foreach(file IN LISTS module_files)
+    string(APPEND module_text "#include \"${file}\"\n")
+  endforeach()
+  file(WRITE "${PROJECT_BINARY_DIR}/joined_${module}.c" "${module_text}")
+  add_test(NAME recursion_${module} COMMAND ${CLANG_TIDY} --quiet
+    "--checks=-*,misc-no-recursion" "--header-filter=.*" "${PROJECT_BINARY_DIR}/joined_${module}.c"
+    -- ${lint_flags} "-I${PROJECT_SOURCE_DIR}/modules")
 endforeach()
-file(WRITE "${PROJECT_BINARY_DIR}/joined_lsp.c" "${text}")
-add_test(NAME recursion_lsp COMMAND ${CLANG_TIDY} --quiet "--checks=-*,misc-no-recursion"
-  "--header-filter=.*" "${PROJECT_BINARY_DIR}/joined_lsp.c" -- ${lint_flags}
-  "-I${PROJECT_SOURCE_DIR}/modules")
 
 # Each rule of the compiler and of clang-tidy, against a file that breaks it.
 function(blinky_sample name expected)

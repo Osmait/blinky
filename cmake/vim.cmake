@@ -1,0 +1,32 @@
+# The tests of the module `blinky_vim`.
+if(BLK_SANITIZERS MATCHES "fuzzer")
+elseif(NOT CMAKE_SYSTEM_NAME STREQUAL "Generic")
+  function(blinky_vim_test name)
+    blinky_test(${name} ${ARGN})
+    target_include_directories(${name} PRIVATE modules)
+    target_link_libraries(${name} PRIVATE blinky_vim)
+  endfunction()
+  blinky_vim_test(vim_module_test tests/vim/module_test.c tests/vim/vim_world.c tests/text/app.c)
+
+  # What Neovim did, in parts that run at the same time.
+  # `build/check/vim_corpus_replay FILE KNOWN 0 1 GROUP KEYS` says all that is not the same.
+  blinky_program(vim_corpus_replay tests/vim/corpus_replay.c tests/vim/vim_world.c
+    tests/text/app.c tests/test.c)
+  target_include_directories(vim_corpus_replay PRIVATE modules)
+  target_link_libraries(vim_corpus_replay PRIVATE blinky_vim)
+  set(parts 4)
+  foreach(part RANGE 1 ${parts})
+    math(EXPR part_index "${part} - 1")
+    add_test(NAME vim_corpus_${part} COMMAND vim_corpus_replay
+      "${parity_folder}/recorded/vim.tsv" "${PROJECT_SOURCE_DIR}/tests/vim/known.txt" ${part_index}
+      ${parts})
+    set_tests_properties(vim_corpus_${part} PROPERTIES TIMEOUT 240
+      ENVIRONMENT "${sanitizer_environment}")
+  endforeach()
+
+  # With the sanitizers the library has names of theirs.
+  if(NOT BLK_SANITIZERS)
+    add_test(NAME vim_symbols COMMAND ${CMAKE_COMMAND} -D "NM=${CMAKE_NM}"
+      -P "${PROJECT_SOURCE_DIR}/cmake/check_module.cmake" -- $<TARGET_FILE:blinky_vim>)
+  endif()
+endif()

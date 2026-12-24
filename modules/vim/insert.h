@@ -1,0 +1,48 @@
+// Insert and Replace mode: what is typed, the keys that do something there, and how it ends.
+//
+// The change that it belongs to is open since before it starts, and it is closed when it ends: all
+// of it is one step of undo.
+#pragma once
+
+#include "vim/scratch.h"
+#include "vim/structs.h"
+
+#include <stdbool.h>
+#include <stdint.h>
+
+/// Starts at the cursor.
+void bk_vim_insert_open(
+    bk_vim_window *window, bk_vim_insert_kind kind, uint32_t count, bool replaces);
+
+/// Where the text goes, one place for each row of a block.
+typedef struct bk_vim_insert_rows {
+    const uint32_t *places;
+    uint32_t count;
+    uint32_t main;
+} bk_vim_insert_rows;
+
+/// False if there are more rows than there is room for.
+bool bk_vim_insert_open_rows(
+    bk_vim_window *window, bk_vim_insert_kind kind, uint32_t count, const bk_vim_insert_rows *rows);
+
+/// `o` and `O`.
+bool bk_vim_insert_open_line(bk_vim_window *window, bool is_below, uint32_t count);
+
+/// `I` and `A` over a block.
+bool bk_vim_insert_block(
+    bk_vim_window *window, const bk_vim_region *region, bool is_append, uint32_t count);
+
+/// A key. `is_typed` says that a person did it, and not a mapping.
+bool bk_vim_insert_key(bk_vim_window *window, uint32_t key, bool is_typed);
+
+/// Some text as it is, as the one of an input method.
+bool bk_vim_insert_text(bk_vim_window *window, bk_vim_text text);
+
+/// Goes back to Normal mode, always. False if the count could not be done.
+bool bk_vim_insert_close(bk_vim_window *window);
+
+/// After each key: the command of CTRL-O ended, so it goes back to insert.
+void bk_vim_insert_after_command(bk_vim_window *window);
+
+/// What `'autoindent'` puts in a new line, with the indentation of another one up to a column.
+bk_vim_text bk_vim_insert_indent(const bk_vim_window *window, bk_vim_text line, uint32_t column);

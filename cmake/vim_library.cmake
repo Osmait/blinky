@@ -1,0 +1,73 @@
+# The module `blinky_vim`: the keys of Vim over an editor. docs/budgets/vim.md has its design.
+set(vim_sources
+  modules/vim/answers.c
+  modules/vim/blocks.c
+  modules/vim/brackets.c
+  modules/vim/calls.c
+  modules/vim/comments.c
+  modules/vim/edits.c
+  modules/vim/events.c
+  modules/vim/ex.c
+  modules/vim/ex_lines.c
+  modules/vim/ex_maps.c
+  modules/vim/ex_notes.c
+  modules/vim/ex_range.c
+  modules/vim/extensions.c
+  modules/vim/follow.c
+  modules/vim/global.c
+  modules/vim/histories.c
+  modules/vim/insert.c
+  modules/vim/insert_block.c
+  modules/vim/insert_edits.c
+  modules/vim/insert_type.c
+  modules/vim/jumps.c
+  modules/vim/kept.c
+  modules/vim/letters.c
+  modules/vim/line.c
+  modules/vim/lines.c
+  modules/vim/mappings.c
+  modules/vim/matches.c
+  modules/vim/module.c
+  modules/vim/motions.c
+  modules/vim/normal.c
+  modules/vim/notation.c
+  modules/vim/numbers.c
+  modules/vim/object_quotes.c
+  modules/vim/object_tags.c
+  modules/vim/object_texts.c
+  modules/vim/objects.c
+  modules/vim/operators.c
+  modules/vim/options.c
+  modules/vim/options_set.c
+  modules/vim/patterns.c
+  modules/vim/patterns_class.c
+  modules/vim/pending.c
+  modules/vim/prefixed.c
+  modules/vim/put.c
+  modules/vim/regions.c
+  modules/vim/registers.c
+  modules/vim/repeat.c
+  modules/vim/run.c
+  modules/vim/scratch.c
+  modules/vim/screen.c
+  modules/vim/screen_rows.c
+  modules/vim/screen_scroll.c
+  modules/vim/search.c
+  modules/vim/search_select.c
+  modules/vim/seek.c
+  modules/vim/shift.c
+  modules/vim/sort.c
+  modules/vim/substitute.c
+  modules/vim/surround.c
+  modules/vim/surround_again.c
+  modules/vim/targets.c
+  modules/vim/targets_far.c
+  modules/vim/typeahead.c
+  modules/vim/undo.c
+  modules/vim/visual.c
+  modules/vim/walk.c)
+add_library(blinky_vim STATIC ${vim_sources})
+add_library(blinky::blinky_vim ALIAS blinky_vim)
+target_include_directories(blinky_vim PRIVATE src modules)
+target_compile_options(blinky_vim PRIVATE -fno-common "-fmacro-prefix-map=${PROJECT_SOURCE_DIR}/=")
+target_link_libraries(blinky_vim PUBLIC blinky PRIVATE $<BUILD_INTERFACE:blinky_warnings>)

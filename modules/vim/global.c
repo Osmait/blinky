@@ -1,0 +1,252 @@
+// `:g`, `:v` and `:normal`: a command, or some keys, for some lines. Each one leaves a frame, and
+// the loop of the keys comes back for the next line when the keys of the last one are done.
+#define BLK_UNSTABLE
+#include "base/assert.h"
+
+#include "vim/edits.h"
+#include "vim/events.h"
+#include "vim/ex.h"
+#include "vim/ex_parts.h"
+#include "vim/insert.h"
+#include "vim/kept.h"
+#include "vim/line.h"
+#include "vim/lines.h"
+#include "vim/matches.h"
+#include "vim/notation.h"
+#include "vim/pending.h"
+#include "vim/scratch.h"
+#include "vim/search.h"
+#include "vim/structs.h"
+#include "vim/typeahead.h"
+#include "vim/visual.h"
+
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+
+#define LINES_FIRST 64U
+
+bool bk_vim_ex_in_global(const bk_vim_window *window) {
+    const struct blk_vim *vim = window->vim;
+    BK_ASSERT(window->id > 0);
+    BK_ASSERT(vim->frames_count <= BK_VIM_FRAMES_MAX);
+    for (uint32_t index = 0; index < vim->frames_count; index += 1) {
+        if (vim->frames[index].kind == BK_VIM_FRAME_GLOBAL) return true;
+    }
+    return false;
+}
+
+void bk_vim_ex_say(bk_vim_window *window, bk_vim_text text) {
+    struct blk_vim *vim = window->vim;
+    BK_ASSERT(vim->frames_count <= BK_VIM_FRAMES_MAX);
+    BK_ASSERT(text.bytes != NULL || text.size == 0);
+    if (vim->frames_count > 0) {
+        bk_vim_frame *frame = &vim->frames[vim->frames_count - 1U];
+        if (frame->kind == BK_VIM_FRAME_GLOBAL) {
+            if (frame->output.size > 0) {
+                (void)bk_vim_kept_add(&frame->output, BK_VIM_TEXT("\n"));
+            }
+            const uint32_t left = frame->output.room - frame->output.size;
+            (void)bk_vim_kept_add(&frame->output, bk_vim_text_part(text, 0, left));
+            return;
+        }
+    }
+    bk_vim_say(window, BK_VIM_SAYS, text);
+}
+
+/// Some rows, as the bytes where they start.
+typedef struct global_lines {
+    uint32_t *all;
+    uint32_t count;
+    uint32_t room;
+} global_lines;
+
+static void global_add(bk_vim_window *window, global_lines *lines, uint32_t row) {
+    BK_ASSERT(row <= bk_vim_row_last(window));
+    BK_ASSERT(lines->count <= lines->room);
+    if (lines->count == lines->room) {
+        const uint32_t room = lines->room == 0 ? LINES_FIRST : lines->room * 2U;
+        uint32_t *all = bk_vim_scratch_grow(&window->vim->scratch, lines->all,
+            lines->room * (uint32_t)sizeof(uint32_t), (uint64_t)room * sizeof(uint32_t));
+        if (all == NULL) return;
+        lines->all = all;
+        lines->room = room;
+    }
+    lines->all[lines->count] = bk_vim_line_start(window, row);
+    lines->count += 1;
+}
+
+/// Puts a command that goes line by line over the ones that there are. All of it is one change.
+static bool global_open(bk_vim_window *window, bk_vim_frame *frame, const global_lines *lines) {
+    struct blk_vim *vim = window->vim;
+    BK_ASSERT(vim->frames_count <= BK_VIM_FRAMES_MAX);
+    if (vim->scratch.is_full) return false;
+    if (vim->frames_count == BK_VIM_FRAMES_MAX) {
+        bk_vim_fail(
+            window, BK_VIM_TEXT("E192: Recursive use of :normal too deep"), (bk_vim_text){0});
+        return false;
+    }
+    bk_vim_change_begin(window);
+    frame->window = window->id;
+    frame->keys_below = vim->typeahead.count;
+    frame->scratch_used = vim->scratch.used;
+    frame->change_depth = window->change_depth;
+    frame->lines = lines->all;
+    frame->lines_count = lines->count;
+    frame->origin = window->cursor;
+    vim->frames[vim->frames_count] = *frame;
+    vim->frames_count += 1;
+    vim->keys_window = window->id;
+    BK_ASSERT(frame->change_depth > 0);
+    return true;
+}
+
+/// The rows of a range that have the pattern that is ready, or the ones that do not.
+static void global_find(
+    bk_vim_window *window, const bk_vim_ex_range *range, bool is_without, global_lines *lines) {
+    uint32_t next = range->first; // The first row that nobody has looked at.
+    BK_ASSERT(range->first <= range->last);
+    BK_ASSERT(range->last <= bk_vim_row_last(window));
+    while (next <= range->last && !window->vim->scratch.is_full) {
+        bk_vim_match match = {0};
+        uint32_t row = range->last + 1U;
+        if (bk_vim_match_next(window, bk_vim_line_start(window, next), &match)) {
+            const uint32_t found = bk_vim_place_of(window, match.start).row;
+            if (found < row) row = found;
+        }
+        // A match may start before the place where its text does, with a `\zs`.
+        if (row < next) row = next;
+        for (; next < row; next += 1) {
+            if (is_without) global_add(window, lines, next);
+        }
+        if (row <= range->last && !is_without) global_add(window, lines, row);
+        next = row + 1U;
+    }
+}
+
+bool bk_vim_ex_global(bk_vim_window *window, const bk_vim_ex_command *command) {
+    struct blk_vim *vim = window->vim;
+    const bk_vim_text argument = command->argument;
+    const bool is_without = command->has_bang || command->name.bytes[0] == 'v';
+    uint32_t at = 0;
+    BK_ASSERT(command->id == BK_VIM_EX_GLOBAL);
+    if (argument.size == 0) {
+        bk_vim_fail(
+            window, BK_VIM_TEXT("E148: Regular expression missing from :global"), (bk_vim_text){0});
+        return false;
+    }
+    if (bk_vim_ex_in_global(window)) {
+        bk_vim_fail(window, BK_VIM_TEXT("E147: Cannot do :global recursive with a range"),
+            (bk_vim_text){0});
+        return false;
+    }
+    const uint8_t sign = argument.bytes[0];
+    const bk_vim_text written = bk_vim_ex_between(argument, &at);
+    bk_vim_build build = bk_vim_build_open(&vim->scratch);
+    for (uint32_t index = 0; index < written.size; index += 1) {
+        if (written.bytes[index] == '\\' && index + 1U < written.size) {
+            if (written.bytes[index + 1U] != sign) bk_vim_build_fill(&build, '\\', 1);
+            index += 1;
+        }
+        bk_vim_build_fill(&build, written.bytes[index], 1);
+    }
+    const bk_vim_text pattern = build.size > 0 ? bk_vim_build_text(&build)
+                                               : bk_vim_kept_text(&vim->search.pattern);
+    if (pattern.size == 0) {
+        bk_vim_fail(window, BK_VIM_TEXT("E35: No previous regular expression"), (bk_vim_text){0});
+        return false;
+    }
+    if (!bk_vim_search_keep(window, pattern, true)) return false;
+    const bk_vim_text kept = bk_vim_kept_text(&vim->search.pattern);
+    if (!bk_vim_match_set(window, kept, BK_VIM_CASE_USUAL)) return false;
+    bk_vim_text rest = bk_vim_text_trim(bk_vim_text_part(argument, at, argument.size));
+    if (rest.size == 0) rest = BK_VIM_TEXT("p");
+    uint8_t *output = bk_vim_scratch_take(&vim->scratch, BK_VIM_LINE_BYTES);
+    global_lines lines = {0};
+    global_find(window, &command->range, is_without, &lines);
+    if (vim->scratch.is_full) return false;
+    if (lines.count == 0) {
+        bk_vim_build says = bk_vim_build_open(&vim->scratch);
+        bk_vim_build_add(&says, BK_VIM_TEXT("Pattern not found: "));
+        bk_vim_build_add(&says, kept);
+        bk_vim_say(window, BK_VIM_SAYS, bk_vim_build_text(&says));
+        return true;
+    }
+    bk_vim_frame frame = {.kind = BK_VIM_FRAME_GLOBAL,
+        .command = rest,
+        .output = {.bytes = output, .room = BK_VIM_LINE_BYTES}};
+    BK_ASSERT(output != NULL);
+    return global_open(window, &frame, &lines);
+}
+
+bool bk_vim_ex_normal(bk_vim_window *window, const bk_vim_ex_command *command) {
+    const bk_vim_text text = bk_vim_text_trim_start(command->argument);
+    const bk_vim_ex_range *range = &command->range;
+    BK_ASSERT(command->id == BK_VIM_EX_NORMAL);
+    BK_ASSERT(range->last <= bk_vim_row_last(window));
+    if (text.size == 0) return true;
+    // The keys are as they are, without the names between `<` and `>`.
+    bk_vim_keys keys = bk_vim_keys_open(&window->vim->scratch);
+    bk_vim_raw_read(text, &keys);
+    global_lines lines = {0};
+    if (range->given > 0) {
+        for (uint32_t row = range->first; row <= range->last && !window->vim->scratch.is_full;
+            row += 1) {
+            global_add(window, &lines, row);
+        }
+    }
+    bk_vim_frame frame = {.kind = BK_VIM_FRAME_NORMAL,
+        .keys = keys.all,
+        .keys_count = keys.count,
+        .can_map = !command->has_bang};
+    return global_open(window, &frame, &lines);
+}
+
+/// The keys of a line are done, and whatever they left open ends, as if Escape was typed.
+static void global_end_line(bk_vim_window *window) {
+    BK_ASSERT(window->buffer != NULL);
+    BK_ASSERT(window->mode <= BK_VIM_COMMAND_LINE);
+    if (window->mode == BK_VIM_INSERT || window->mode == BK_VIM_REPLACE) {
+        (void)bk_vim_insert_close(window);
+    }
+    if (window->mode == BK_VIM_COMMAND_LINE) bk_vim_line_cancel(window);
+    bk_vim_pending_clear(window);
+}
+
+/// The cursor goes to the start of the next line.
+static void global_next_line(bk_vim_window *window, bk_vim_frame *frame) {
+    const uint32_t size = bk_vim_size(window);
+    BK_ASSERT(frame->lines != NULL);
+    BK_ASSERT(frame->line_at < frame->lines_count);
+    const int64_t place = (int64_t)frame->lines[frame->line_at] + frame->moved;
+    BK_ASSERT(place >= 0);
+    const uint32_t inside = place < (int64_t)size ? (uint32_t)place : size;
+    window->cursor = bk_vim_line_start(window, bk_vim_place_of(window, inside).row);
+    frame->line_at += 1;
+}
+
+bk_vim_progress bk_vim_ex_step(struct blk_vim *vim, bk_vim_frame *frame) {
+    bk_vim_window *window = &vim->windows[frame->window - 1U];
+    BK_ASSERT(vim->frames_count > 0);
+    BK_ASSERT(frame->line_at <= frame->lines_count);
+    const bool has_lines = frame->lines != NULL;
+    const bool is_last = has_lines ? frame->line_at == frame->lines_count : frame->has_started;
+    if (frame->kind == BK_VIM_FRAME_NORMAL) {
+        if (frame->has_started) global_end_line(window);
+        if (is_last) return BK_VIM_STEP_ENDS;
+        frame->has_started = true;
+        if (has_lines) {
+            if (bk_vim_is_visual(window->mode)) bk_vim_visual_close(window);
+            global_next_line(window, frame);
+        }
+        const bool is_typed = bk_vim_stuff(vim, frame->keys, frame->keys_count, frame->can_map);
+        return is_typed ? BK_VIM_STEP_AGAIN : BK_VIM_STEP_FAILS;
+    }
+    if (is_last) {
+        const bk_vim_text output = bk_vim_kept_text(&frame->output);
+        if (output.size > 0) bk_vim_say(window, BK_VIM_SAYS, output);
+        return BK_VIM_STEP_ENDS;
+    }
+    global_next_line(window, frame);
+    return bk_vim_ex_run(window, frame->command) ? BK_VIM_STEP_AGAIN : BK_VIM_STEP_FAILS;
+}

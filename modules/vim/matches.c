@@ -1,0 +1,357 @@
+#define BLK_UNSTABLE
+#include "vim/matches.h"
+
+#include "base/assert.h"
+#include "base/memory.h"
+
+#include "blinky.h"
+#include "vim/events.h"
+#include "vim/kept.h"
+#include "vim/letters.h"
+#include "vim/lines.h"
+#include "vim/patterns.h"
+#include "vim/scratch.h"
+#include "vim/structs.h"
+
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+
+#define TOO_LARGE BK_VIM_TEXT("E363: Pattern uses too much memory: ")
+
+static bool matches_refuse(bk_vim_window *window, bk_vim_text error, bk_vim_text pattern) {
+    BK_ASSERT(error.size > 0);
+    BK_ASSERT(window->vim != NULL);
+    const bool wants_it = error.bytes[error.size - 1U] == ' ';
+    bk_vim_fail(window, error, wants_it ? pattern : (bk_vim_text){0});
+    return false;
+}
+
+/// A pattern of JavaScript as it is, for `'pcre'`.
+static bk_vim_pattern matches_plain(bk_vim_text source, const bk_vim_pattern_how *how) {
+    bk_vim_pattern plain = {.source = source,
+        .ignores_case = bk_vim_pattern_folds(source, how->ignores_case, how->is_smart)};
+    BK_ASSERT(how->keywords != NULL);
+    for (uint32_t group = 1; group < 10U; group += 1) plain.groups.all[group] = (uint8_t)group;
+    BK_ASSERT(plain.error.size == 0);
+    return plain;
+}
+
+/// What a pattern means with the options of now. Another number is another meaning.
+static uint32_t matches_flags(
+    const struct blk_vim *vim, bk_vim_case letters, bk_vim_pattern_how *how) {
+    const bk_vim_options *options = &vim->options;
+    BK_ASSERT(letters <= BK_VIM_CASE_SAME);
+    how->last = bk_vim_kept_text(&vim->search.sub_replacement);
+    how->is_magic = options->magic;
+    how->ignores_case = letters == BK_VIM_CASE_ANY ||
+                        (options->ignores_case && letters != BK_VIM_CASE_SAME);
+    how->is_smart = options->smart_case && letters == BK_VIM_CASE_USUAL;
+    BK_ASSERT(how->last.bytes != NULL || how->last.size == 0);
+    return (options->is_javascript ? 1U : 0U) | (how->is_magic ? 2U : 0U) |
+           (how->ignores_case ? 4U : 0U) | (how->is_smart ? 8U : 0U);
+}
+
+/// Whether the one that is ready is this one.
+static bool matches_is_ready(const bk_vim_search *search, bk_vim_text pattern, uint32_t flags,
+    const bk_vim_keywords *keywords) {
+    BK_ASSERT(search->compiled_size <= BK_VIM_LINE_BYTES);
+    BK_ASSERT(keywords != NULL);
+    const bk_vim_text ready = {.bytes = search->compiled_key, .size = search->compiled_size};
+    if (!search->is_compiled || search->compiled_flags != flags) return false;
+    for (uint32_t index = 0; index < 4; index += 1) {
+        if (search->compiled_keywords.bits[index] != keywords->bits[index]) return false;
+    }
+    // A `~` is another text after each `:s`.
+    return bk_vim_text_is(ready, pattern) && bk_vim_text_find(pattern, 0, '~') == pattern.size;
+}
+
+bool bk_vim_match_set(bk_vim_window *window, bk_vim_text pattern, bk_vim_case letters) {
+    struct blk_vim *vim = window->vim;
+    bk_vim_search *search = &vim->search;
+    bk_vim_pattern_how how = {.keywords = &window->buffer->options.keywords};
+    const uint32_t flags = matches_flags(vim, letters, &how);
+    BK_ASSERT(search->compiled != NULL);
+    if (pattern.size > BK_VIM_LINE_BYTES) return matches_refuse(window, TOO_LARGE, pattern);
+    if (matches_is_ready(search, pattern, flags, how.keywords)) return true;
+    const bk_vim_pattern read = vim->options.is_javascript
+                                    ? matches_plain(pattern, &how)
+                                    : bk_vim_pattern_read(&vim->scratch, pattern, &how);
+    if (vim->scratch.is_full) return false;
+    if (read.error.size > 0) return matches_refuse(window, read.error, pattern);
+    search->is_compiled = false;
+    const uint32_t modes = BLK_PATTERN_LINES | (read.ignores_case ? BLK_PATTERN_IGNORES_CASE : 0U);
+    blk_result set = blk_pattern_set(
+        search->compiled, read.source.bytes, read.source.size, modes | BLK_PATTERN_UNICODE);
+    if (set == BLK_INVALID && vim->options.is_javascript) {
+        set = blk_pattern_set(search->compiled, read.source.bytes, read.source.size, modes);
+    }
+    if (set == BLK_LIMIT_REACHED) return matches_refuse(window, TOO_LARGE, pattern);
+    if (set != BLK_OK) {
+        return matches_refuse(window, BK_VIM_TEXT("E383: Invalid search string: "), pattern);
+    }
+    search->is_compiled = true;
+    search->compiled_flags = flags;
+    search->compiled_keywords = *how.keywords;
+    search->compiled_groups = read.groups;
+    search->compiled_size = pattern.size;
+    if (pattern.size > 0) bk_memory_copy(search->compiled_key, pattern.bytes, pattern.size);
+    BK_ASSERT(search->compiled_size <= BK_VIM_LINE_BYTES);
+    return true;
+}
+
+bool bk_vim_match_next(bk_vim_window *window, uint32_t from, bk_vim_match *match) {
+    const bk_vim_search *search = &window->vim->search;
+    blk_range groups[BLK_PATTERN_GROUPS_MAX];
+    uint32_t count = 0;
+    BK_ASSERT(search->is_compiled);
+    BK_ASSERT(from <= bk_vim_size(window));
+    const blk_result found = blk_pattern_find(
+        search->compiled, blk_document_text(window->buffer->document), from, groups, &count);
+    if (found == BLK_LIMIT_REACHED) {
+        bk_vim_fail(window, BK_VIM_TEXT("E363: Pattern takes too long"), (bk_vim_text){0});
+    }
+    if (found != BLK_OK) return false;
+    const bk_vim_pattern_groups *of = &search->compiled_groups;
+    for (uint32_t group = 0; group < 10U; group += 1) {
+        const uint32_t own = of->all[group];
+        const bool has_part = (group == 0 || own > 0) && own < count &&
+                              groups[own].start != UINT64_MAX;
+        match->starts[group] = has_part ? (uint32_t)groups[own].start : BK_VIM_NOWHERE;
+        match->ends[group] = has_part ? (uint32_t)groups[own].end : BK_VIM_NOWHERE;
+    }
+    match->start = match->starts[0];
+    match->end = match->ends[0];
+    const bool has_start = of->start > 0 && of->start < count;
+    if (has_start && groups[of->start].start != UINT64_MAX) {
+        match->start = (uint32_t)groups[of->start].start;
+    }
+    const bool has_end = of->end > 0 && of->end < count;
+    if (has_end && groups[of->end].start != UINT64_MAX) {
+        match->end = (uint32_t)groups[of->end].start;
+    }
+    if (match->end < match->start) match->end = match->start;
+    return true;
+}
+
+uint32_t bk_vim_match_step(const bk_vim_window *window, uint32_t place) {
+    const bk_vim_place at = bk_vim_place_of(window, place);
+    const bk_vim_text line = bk_vim_line(window, at.row);
+    BK_ASSERT(place <= bk_vim_size(window));
+    if (at.column >= line.size) return bk_vim_line_next(window, at.row);
+    const uint32_t after = place - at.column + bk_vim_step_after(line, at.column);
+    BK_ASSERT(after > place);
+    return after;
+}
+
+/// What goes in the place of a match, and the case that its next letters have.
+typedef struct matches_build {
+    bk_vim_build out;
+    uint32_t mode; // `U` or `L`, or zero.
+    uint32_t once; // `u` or `l`, for one letter.
+} matches_build;
+
+static void matches_add(matches_build *build, bk_vim_text text) {
+    BK_ASSERT(text.bytes != NULL || text.size == 0);
+    BK_ASSERT(build->out.scratch != NULL);
+    if (build->mode == 0 && build->once == 0) {
+        bk_vim_build_add(&build->out, text);
+        return;
+    }
+    for (uint32_t at = 0; at < text.size; at = bk_vim_step_after(text, at)) {
+        const uint32_t letter = bk_vim_letter_in(text, at);
+        const uint32_t as = build->once != 0 ? build->once : build->mode;
+        build->once = 0;
+        const bool is_upper = as == 'u' || as == 'U';
+        const bool is_lower = as == 'l' || as == 'L';
+        bk_vim_build_letter(&build->out, is_upper   ? bk_vim_upper(letter)
+                                         : is_lower ? bk_vim_lower(letter)
+                                                    : letter);
+    }
+}
+
+static void matches_add_group(
+    const bk_vim_window *window, matches_build *build, const bk_vim_match *match, uint32_t group) {
+    BK_ASSERT(group < 10U);
+    const uint32_t start = group == 0 ? match->start : match->starts[group];
+    const uint32_t end = group == 0 ? match->end : match->ends[group];
+    if (start == BK_VIM_NOWHERE) return;
+    BK_ASSERT(start <= end);
+    matches_add(build, bk_vim_copy(window, start, end));
+}
+
+/// The letter after a backslash that changes the case. False if it is another one.
+static bool matches_case(matches_build *build, uint32_t letter) {
+    BK_ASSERT(build->mode == 0 || build->mode == 'U' || build->mode == 'L');
+    BK_ASSERT(build->once == 0 || build->once == 'u' || build->once == 'l');
+    if (letter == 'u' || letter == 'l') {
+        build->once = letter;
+        return true;
+    }
+    if (letter == 'U' || letter == 'L') {
+        build->mode = letter;
+        return true;
+    }
+    if (letter != 'e' && letter != 'E') return false;
+    build->mode = 0;
+    build->once = 0;
+    return true;
+}
+
+static void matches_vim(const bk_vim_window *window, matches_build *build,
+    const bk_vim_match *match, bk_vim_text replacement) {
+    uint32_t at = 0;
+    BK_ASSERT(match->start <= match->end);
+    while (at < replacement.size) {
+        const uint32_t first = at;
+        const uint8_t byte = replacement.bytes[at];
+        at = bk_vim_step_after(replacement, at);
+        if (byte == '&') {
+            matches_add_group(window, build, match, 0);
+            continue;
+        }
+        if (byte == '\r') { // It is where a line ends, unless it has a backslash.
+            matches_add(build, BK_VIM_TEXT("\n"));
+            continue;
+        }
+        if (byte != '\\' || at >= replacement.size) {
+            matches_add(build, bk_vim_text_part(replacement, first, at));
+            continue;
+        }
+        const uint32_t letter = replacement.bytes[at];
+        const uint32_t next = at;
+        at = bk_vim_step_after(replacement, at);
+        if (bk_vim_is_digit(letter)) {
+            matches_add_group(window, build, match, letter - '0');
+        } else if (letter == 'r') {
+            matches_add(build, BK_VIM_TEXT("\n"));
+        } else if (letter == 'n') {
+            matches_add(build, (bk_vim_text){.bytes = (const uint8_t *)"", .size = 1});
+        } else if (letter == 't') {
+            matches_add(build, BK_VIM_TEXT("\t"));
+        } else if (!matches_case(build, letter)) {
+            matches_add(build, bk_vim_text_part(replacement, next, at));
+        }
+    }
+    BK_ASSERT(at == replacement.size);
+}
+
+/// The group after a `$`, and how many bytes its name takes. BK_VIM_NOWHERE if it is none.
+static uint32_t matches_dollar(bk_vim_text replacement, uint32_t at, uint32_t *after) {
+    const uint32_t letter = at < replacement.size ? replacement.bytes[at] : 0U;
+    BK_ASSERT(at <= replacement.size);
+    *after = at + 1U;
+    if (letter == '&') return 0;
+    if (bk_vim_is_digit(letter)) return letter - '0';
+    if (letter != '{') return BK_VIM_NOWHERE;
+    uint32_t end = at + 1U;
+    const uint32_t group = bk_vim_number_read(replacement, &end);
+    BK_ASSERT(end <= replacement.size);
+    const bool is_closed = end < replacement.size && replacement.bytes[end] == '}';
+    if (group >= 10U || !is_closed) return BK_VIM_NOWHERE;
+    *after = end + 1U;
+    return group;
+}
+
+/// As `replace` of JavaScript has it, for `'pcre'`.
+static void matches_javascript(const bk_vim_window *window, matches_build *build,
+    const bk_vim_match *match, bk_vim_text replacement) {
+    uint32_t at = 0;
+    BK_ASSERT(match->start <= match->end);
+    while (at < replacement.size) {
+        const uint8_t byte = replacement.bytes[at];
+        const uint32_t next = at + 1U < replacement.size ? replacement.bytes[at + 1U] : 0U;
+        uint32_t after = bk_vim_step_after(replacement, at);
+        const uint32_t group = byte == '$' ? matches_dollar(replacement, at + 1U, &after)
+                                           : BK_VIM_NOWHERE;
+        if (group != BK_VIM_NOWHERE) {
+            matches_add_group(window, build, match, group);
+        } else if (byte == '$' && next == '$') {
+            matches_add(build, BK_VIM_TEXT("$"));
+            after = at + 2U;
+        } else if (byte == '\\' && (next == 'n' || next == 't' || next == '\\')) {
+            matches_add(build, next == 'n'   ? BK_VIM_TEXT("\n")
+                               : next == 't' ? BK_VIM_TEXT("\t")
+                                             : BK_VIM_TEXT("\\"));
+            after = at + 2U;
+        } else if (byte == '\\' && next != 'e' && matches_case(build, next)) {
+            after = at + 2U;
+        } else {
+            after = bk_vim_step_after(replacement, at);
+            matches_add(build, bk_vim_text_part(replacement, at, after));
+        }
+        at = after;
+    }
+    BK_ASSERT(at >= replacement.size);
+}
+
+/// A string between double quotes.
+static bk_vim_text matches_quoted(bk_vim_scratch *scratch, bk_vim_text inside) {
+    bk_vim_build build = bk_vim_build_open(scratch);
+    BK_ASSERT(inside.bytes != NULL);
+    for (uint32_t at = 0; at < inside.size; at += 1) {
+        uint8_t byte = inside.bytes[at];
+        if (byte == '\\' && at + 1U < inside.size) {
+            at += 1;
+            byte = inside.bytes[at];
+            if (byte == 'n') byte = '\n';
+            if (byte == 't') byte = '\t';
+            if (byte == 'r') byte = '\r';
+            if (byte == 'e') byte = 0x1B;
+        }
+        bk_vim_build_fill(&build, byte, 1);
+    }
+    BK_ASSERT(build.size <= inside.size);
+    return bk_vim_build_text(&build);
+}
+
+bool bk_vim_literal_read(bk_vim_window *window, bk_vim_text written, bk_vim_text *value) {
+    const bk_vim_text text = bk_vim_text_trim(written);
+    bk_vim_scratch *scratch = &window->vim->scratch;
+    BK_ASSERT(text.size <= written.size);
+    const uint8_t quote = text.size >= 2 ? text.bytes[0] : 0;
+    const bool is_quoted = (quote == '"' || quote == '\'') && text.bytes[text.size - 1U] == quote;
+    if (is_quoted) {
+        const bk_vim_text inside = bk_vim_text_part(text, 1, text.size - 1U);
+        if (quote == '"') {
+            *value = matches_quoted(scratch, inside);
+            return true;
+        }
+        bk_vim_build build = bk_vim_build_open(scratch);
+        for (uint32_t at = 0; at < inside.size; at += 1) { // Two quotes are one.
+            bk_vim_build_fill(&build, inside.bytes[at], 1);
+            if (inside.bytes[at] == quote) at += 1;
+        }
+        *value = bk_vim_build_text(&build);
+        return true;
+    }
+    uint32_t digits = 0;
+    while (digits < text.size &&
+           (bk_vim_is_digit(text.bytes[digits]) || (digits == 0 && text.bytes[digits] == '-'))) {
+        digits += 1;
+    }
+    *value = text;
+    if (digits == text.size) return true;
+    bk_vim_fail(window, BK_VIM_TEXT("E15: Invalid expression: "), text);
+    BK_ASSERT(window->message_level == BK_VIM_FAILS);
+    return false;
+}
+
+bool bk_vim_match_expand(bk_vim_window *window, const bk_vim_match *match, bk_vim_text replacement,
+    bk_vim_text *expanded) {
+    const bool is_javascript = window->vim->options.is_javascript;
+    BK_ASSERT(match->start <= match->end);
+    BK_ASSERT(expanded != NULL);
+    if (!is_javascript && bk_vim_text_starts(replacement, BK_VIM_TEXT("\\="))) {
+        return bk_vim_literal_read(
+            window, bk_vim_text_part(replacement, 2, replacement.size), expanded);
+    }
+    matches_build build = {.out = bk_vim_build_open(&window->vim->scratch)};
+    if (is_javascript) {
+        matches_javascript(window, &build, match, replacement);
+    } else {
+        matches_vim(window, &build, match, replacement);
+    }
+    *expanded = bk_vim_build_text(&build.out);
+    return true;
+}

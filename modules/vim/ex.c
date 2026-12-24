@@ -1,0 +1,359 @@
+#define BLK_UNSTABLE
+#include "vim/ex.h"
+
+#include "base/assert.h"
+
+#include "blinky_vim.h"
+#include "vim/events.h"
+#include "vim/ex_parts.h"
+#include "vim/insert.h"
+#include "vim/jumps.h"
+#include "vim/kept.h"
+#include "vim/key.h"
+#include "vim/letters.h"
+#include "vim/line.h"
+#include "vim/lines.h"
+#include "vim/operators.h"
+#include "vim/pending.h"
+#include "vim/scratch.h"
+#include "vim/structs.h"
+#include "vim/typeahead.h"
+#include "vim/visual.h"
+
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+
+#define TAKES_BAR 1U // The rest of the line is its argument, also after a `|`.
+#define TAKES_ALL 2U // Without a range, it is for all the lines.
+#define TAKES_RAW 4U // Its argument keeps its blanks.
+
+#define USUAL ((uint8_t)BK_VIM_MAP_USUAL)
+#define NORMAL ((uint8_t)BK_VIM_MAP_NORMAL)
+#define VISUAL ((uint8_t)BK_VIM_MAP_VISUAL)
+#define OPERATOR ((uint8_t)BK_VIM_MAP_OPERATOR)
+#define INSERT ((uint8_t)BK_VIM_MAP_INSERT)
+#define LINE ((uint8_t)BK_VIM_MAP_LINE)
+
+typedef struct ex_known {
+    char name[14];
+    uint8_t least; // How many letters are enough.
+    uint8_t id;
+    uint8_t flags;
+    uint8_t modes; // Of a mapping.
+} ex_known;
+
+/// In the order in which Vim looks for a name that is not complete.
+static const ex_known ex_table[] = {{"substitute", 1, BK_VIM_EX_SUBSTITUTE, TAKES_RAW, 0},
+    {"&", 1, BK_VIM_EX_SAME, 0, 0}, {"&&", 2, BK_VIM_EX_SAME_FLAGS, 0, 0},
+    {"~", 1, BK_VIM_EX_SAME_TEXT, 0, 0},
+    {"global", 1, BK_VIM_EX_GLOBAL, TAKES_BAR | TAKES_ALL | TAKES_RAW, 0},
+    {"vglobal", 1, BK_VIM_EX_GLOBAL, TAKES_BAR | TAKES_ALL | TAKES_RAW, 0},
+    {"sort", 3, BK_VIM_EX_SORT, TAKES_ALL, 0}, {"delete", 1, BK_VIM_EX_DELETE, 0, 0},
+    {"yank", 1, BK_VIM_EX_YANK, 0, 0}, {"join", 1, BK_VIM_EX_JOIN, 0, 0},
+    {"move", 1, BK_VIM_EX_MOVE, 0, 0}, {"copy", 2, BK_VIM_EX_COPY, 0, 0},
+    {"t", 1, BK_VIM_EX_COPY, 0, 0}, {">", 1, BK_VIM_EX_RIGHT, 0, 0}, {"<", 1, BK_VIM_EX_LEFT, 0, 0},
+    {"undo", 1, BK_VIM_EX_UNDO, 0, 0}, {"redo", 3, BK_VIM_EX_REDO, 0, 0},
+    {"nohlsearch", 3, BK_VIM_EX_NO_HIGHLIGHT, 0, 0}, {"set", 2, BK_VIM_EX_SET, 0, 0},
+    {"setlocal", 4, BK_VIM_EX_SET_LOCAL, 0, 0}, {"setglobal", 4, BK_VIM_EX_SET_GLOBAL, 0, 0},
+    {"registers", 3, BK_VIM_EX_REGISTERS, 0, 0}, {"display", 2, BK_VIM_EX_REGISTERS, 0, 0},
+    {"marks", 5, BK_VIM_EX_MARKS, 0, 0}, {"delmarks", 4, BK_VIM_EX_FORGET_MARKS, 0, 0},
+    {"mark", 2, BK_VIM_EX_MARK, 0, 0}, {"k", 1, BK_VIM_EX_MARK, 0, 0},
+    {"normal", 4, BK_VIM_EX_NORMAL, TAKES_BAR | TAKES_RAW, 0}, {"let", 3, BK_VIM_EX_LET, 0, 0},
+    {"print", 1, BK_VIM_EX_PRINT, 0, 0}, {"number", 2, BK_VIM_EX_NUMBER, 0, 0},
+    {"#", 1, BK_VIM_EX_NUMBER, 0, 0}, {"=", 1, BK_VIM_EX_LINES, 0, 0},
+    {"map", 3, BK_VIM_EX_MAP, TAKES_BAR, USUAL}, {"nmap", 2, BK_VIM_EX_MAP, TAKES_BAR, NORMAL},
+    {"vmap", 2, BK_VIM_EX_MAP, TAKES_BAR, VISUAL}, {"xmap", 2, BK_VIM_EX_MAP, TAKES_BAR, VISUAL},
+    {"omap", 2, BK_VIM_EX_MAP, TAKES_BAR, OPERATOR}, {"imap", 2, BK_VIM_EX_MAP, TAKES_BAR, INSERT},
+    {"cmap", 2, BK_VIM_EX_MAP, TAKES_BAR, LINE},
+    {"noremap", 2, BK_VIM_EX_MAP_ONCE, TAKES_BAR, USUAL},
+    {"nnoremap", 2, BK_VIM_EX_MAP_ONCE, TAKES_BAR, NORMAL},
+    {"vnoremap", 2, BK_VIM_EX_MAP_ONCE, TAKES_BAR, VISUAL},
+    {"xnoremap", 2, BK_VIM_EX_MAP_ONCE, TAKES_BAR, VISUAL},
+    {"onoremap", 3, BK_VIM_EX_MAP_ONCE, TAKES_BAR, OPERATOR},
+    {"inoremap", 3, BK_VIM_EX_MAP_ONCE, TAKES_BAR, INSERT},
+    {"cnoremap", 3, BK_VIM_EX_MAP_ONCE, TAKES_BAR, LINE}, {"unmap", 3, BK_VIM_EX_UNMAP, 0, USUAL},
+    {"nunmap", 3, BK_VIM_EX_UNMAP, 0, NORMAL}, {"vunmap", 2, BK_VIM_EX_UNMAP, 0, VISUAL},
+    {"xunmap", 2, BK_VIM_EX_UNMAP, 0, VISUAL}, {"ounmap", 2, BK_VIM_EX_UNMAP, 0, OPERATOR},
+    {"iunmap", 2, BK_VIM_EX_UNMAP, 0, INSERT}, {"cunmap", 2, BK_VIM_EX_UNMAP, 0, LINE},
+    {"mapclear", 4, BK_VIM_EX_MAP_CLEAR, 0, USUAL},
+    {"nmapclear", 5, BK_VIM_EX_MAP_CLEAR, 0, NORMAL},
+    {"vmapclear", 5, BK_VIM_EX_MAP_CLEAR, 0, VISUAL},
+    {"xmapclear", 5, BK_VIM_EX_MAP_CLEAR, 0, VISUAL},
+    {"omapclear", 5, BK_VIM_EX_MAP_CLEAR, 0, OPERATOR},
+    {"imapclear", 5, BK_VIM_EX_MAP_CLEAR, 0, INSERT},
+    {"cmapclear", 5, BK_VIM_EX_MAP_CLEAR, 0, LINE},
+    // The ones that only the app can do.
+    {"write", 1, BK_VIM_EX_APP, TAKES_ALL, 0}, {"wall", 2, BK_VIM_EX_APP, 0, 0},
+    {"update", 2, BK_VIM_EX_APP, 0, 0}, {"quit", 1, BK_VIM_EX_APP, 0, 0},
+    {"wq", 2, BK_VIM_EX_APP, 0, 0}, {"xit", 1, BK_VIM_EX_APP, 0, 0},
+    {"exit", 3, BK_VIM_EX_APP, 0, 0}, {"qall", 2, BK_VIM_EX_APP, 0, 0},
+    {"quitall", 5, BK_VIM_EX_APP, 0, 0}, {"wqall", 3, BK_VIM_EX_APP, 0, 0},
+    {"xall", 2, BK_VIM_EX_APP, 0, 0}, {"edit", 1, BK_VIM_EX_APP, 0, 0},
+    {"enew", 3, BK_VIM_EX_APP, 0, 0}, {"buffer", 1, BK_VIM_EX_APP, 0, 0},
+    {"bnext", 2, BK_VIM_EX_APP, 0, 0}, {"bprevious", 2, BK_VIM_EX_APP, 0, 0},
+    {"bNext", 2, BK_VIM_EX_APP, 0, 0}, {"bdelete", 2, BK_VIM_EX_APP, 0, 0},
+    {"only", 2, BK_VIM_EX_APP, 0, 0}, {"split", 2, BK_VIM_EX_APP, 0, 0},
+    {"vsplit", 2, BK_VIM_EX_APP, 0, 0}, {"new", 3, BK_VIM_EX_APP, 0, 0},
+    {"vnew", 3, BK_VIM_EX_APP, 0, 0}, {"tabedit", 4, BK_VIM_EX_APP, 0, 0},
+    {"tabnew", 6, BK_VIM_EX_APP, 0, 0}, {"colorscheme", 4, BK_VIM_EX_APP, 0, 0},
+    {"help", 1, BK_VIM_EX_APP, 0, 0}};
+
+#define TABLE_COUNT ((uint32_t)(sizeof(ex_table) / sizeof(ex_table[0])))
+
+static bk_vim_text ex_name(const ex_known *known) {
+    uint32_t size = 0;
+    BK_ASSERT(known->name[0] != 0);
+    while (known->name[size] != 0) size += 1;
+    BK_ASSERT(size < sizeof(known->name));
+    return (bk_vim_text){.bytes = (const uint8_t *)known->name, .size = size};
+}
+
+/// The command of a name, which may lack its end. The ones of the app are first, so it may have
+/// its own `:w`.
+static bool ex_find(const struct blk_vim *vim, bk_vim_text name, bk_vim_ex_command *command) {
+    BK_ASSERT(name.size > 0);
+    for (uint32_t index = 0; index < vim->commands_count; index += 1) {
+        const bk_vim_command *own = &vim->commands[index];
+        const bk_vim_text all = {.bytes = own->name, .size = own->name_bytes};
+        if (name.size < own->name_min || !bk_vim_text_starts(all, name)) continue;
+        command->id = BK_VIM_EX_APP;
+        command->name = all;
+        command->modes = own->flags;
+        return true;
+    }
+    const ex_known *found = NULL;
+    for (uint32_t index = 0; index < TABLE_COUNT; index += 1) {
+        const ex_known *known = &ex_table[index];
+        const bk_vim_text all = ex_name(known);
+        const bool is_exact = bk_vim_text_is(all, name);
+        const bool may_be = found == NULL && name.size >= known->least &&
+                            bk_vim_text_starts(all, name);
+        if (is_exact || may_be) found = known;
+        if (is_exact) break;
+    }
+    if (found == NULL) return false;
+    command->id = (bk_vim_ex_id)found->id;
+    command->name = ex_name(found);
+    command->flags = found->flags;
+    command->modes = found->modes;
+    BK_ASSERT(command->id != BK_VIM_EX_NONE);
+    return true;
+}
+
+void bk_vim_ex_go(bk_vim_window *window, uint32_t row) {
+    const uint32_t last = bk_vim_row_last(window);
+    const uint32_t there = row < last ? row : last;
+    BK_ASSERT(there <= last);
+    window->cursor = bk_vim_line_start(window, there) + bk_vim_first_column(window, there);
+    window->wants_again = true;
+    BK_ASSERT(window->cursor <= bk_vim_size(window));
+}
+
+/// Only some lines, without a command: the cursor goes to the last one.
+static void ex_jump(bk_vim_window *window, uint32_t row) {
+    const uint32_t last = bk_vim_row_last(window);
+    const uint32_t there = row < last ? row : last;
+    BK_ASSERT(there <= last);
+    bk_vim_jump_add(window, window->cursor);
+    const uint32_t want = bk_vim_want(window);
+    window->cursor = bk_vim_line_start(window, there) + bk_vim_line_column(window, there, want);
+    if (window->vim->options.starts_line) window->wants_again = true;
+    BK_ASSERT(window->cursor <= bk_vim_size(window));
+}
+
+/// Where the argument ends: at a `|` that has no backslash. The ones of the pattern and of the text
+/// of `:s` are of them.
+static uint32_t ex_argument_end(const bk_vim_ex_reader *reader, const bk_vim_ex_command *command) {
+    const bk_vim_text text = reader->text;
+    uint32_t at = reader->at;
+    BK_ASSERT(at <= text.size);
+    if (command->id != BK_VIM_EX_APP && (command->flags & TAKES_BAR) != 0) return text.size;
+    if (command->id == BK_VIM_EX_SUBSTITUTE) {
+        while (bk_vim_is_blank_at(text, at)) at += 1;
+        const uint8_t sign = at < text.size ? text.bytes[at] : '|';
+        const bool is_sign = !bk_vim_is_alpha(sign) && !bk_vim_is_digit(sign) && sign != '"' &&
+                             sign != '|' && sign != '&' && sign != '\\';
+        if (is_sign) {
+            (void)bk_vim_ex_between(text, &at);
+            // The second sign is also the first one of the text.
+            if (at < text.size && at > 0 && text.bytes[at - 1U] == sign) {
+                at -= 1;
+                (void)bk_vim_ex_between(text, &at);
+            }
+        }
+    }
+    while (at < text.size && text.bytes[at] != '|') {
+        const bool is_escaped = text.bytes[at] == '\\' && at + 1U < text.size &&
+                                text.bytes[at + 1U] == '|';
+        at += is_escaped ? 2U : 1U;
+    }
+    BK_ASSERT(at <= text.size);
+    return at;
+}
+
+/// The argument without the backslashes that a `|` needs.
+static bk_vim_text ex_argument(
+    bk_vim_window *window, const bk_vim_ex_command *command, bk_vim_text written) {
+    BK_ASSERT(written.bytes != NULL || written.size == 0);
+    BK_ASSERT(command->id != BK_VIM_EX_NONE);
+    if (command->id != BK_VIM_EX_APP && (command->flags & TAKES_RAW) != 0) return written;
+    const bool has_bar = command->id == BK_VIM_EX_APP || (command->flags & TAKES_BAR) == 0;
+    if (!has_bar || bk_vim_text_find(written, 0, '|') == written.size) {
+        return bk_vim_text_trim(written);
+    }
+    const bk_vim_text text = bk_vim_text_trim(written);
+    bk_vim_build build = bk_vim_build_open(&window->vim->scratch);
+    for (uint32_t at = 0; at < text.size; at += 1) {
+        const bool is_bar = text.bytes[at] == '\\' && at + 1U < text.size &&
+                            text.bytes[at + 1U] == '|';
+        if (!is_bar) bk_vim_build_fill(&build, text.bytes[at], 1);
+    }
+    return bk_vim_build_text(&build);
+}
+
+/// A command of the app. If it waits for the answer, so does what comes after a `|`.
+static bool ex_ask(bk_vim_window *window, const bk_vim_ex_command *command, bk_vim_text *rest) {
+    const bk_vim_ex_range *range = &command->range;
+    const bool waits = (command->modes & BLK_VIM_COMMAND_WAITS) != 0;
+    BK_ASSERT(command->id == BK_VIM_EX_APP);
+    BK_ASSERT(range->last <= bk_vim_row_last(window));
+    const bk_vim_event event = {.request = BLK_VIM_REQUEST_COMMAND,
+        .flags = (command->has_bang ? BLK_VIM_EVENT_BANG : 0U) |
+                 (range->given > 0 ? BLK_VIM_EVENT_HAS_RANGE : 0U),
+        .text_kind = BK_VIM_LINES,
+        .start = bk_vim_line_start(window, range->first),
+        .end = bk_vim_line_next(window, range->last),
+        .line_first = range->first,
+        .line_last = range->last};
+    if (!bk_vim_request(window, &event, command->name, command->argument, waits)) return false;
+    if (waits && rest->size > 0) {
+        const uint32_t enter = BK_VIM_KEY_ENTER;
+        const uint32_t colon = ':';
+        if (!bk_vim_stuff(window->vim, &enter, 1, false) ||
+            !bk_vim_stuff_text(window->vim, *rest) ||
+            !bk_vim_stuff(window->vim, &colon, 1, false)) {
+            return false;
+        }
+        *rest = (bk_vim_text){0};
+    }
+    return true;
+}
+
+/// Before a command that changes the text or moves, the mode is Normal. An app may ask for one in
+/// any mode.
+static void ex_to_normal(bk_vim_window *window) {
+    BK_ASSERT(window->buffer != NULL);
+    BK_ASSERT(window->mode <= BK_VIM_COMMAND_LINE);
+    if (window->mode == BK_VIM_COMMAND_LINE) bk_vim_line_cancel(window);
+    if (window->mode == BK_VIM_INSERT || window->mode == BK_VIM_REPLACE) {
+        (void)bk_vim_insert_close(window);
+    }
+    if (bk_vim_is_visual(window->mode)) bk_vim_visual_close(window);
+    bk_vim_pending_clear(window);
+}
+
+static bool ex_do(bk_vim_window *window, const bk_vim_ex_command *command) {
+    const bk_vim_ex_id id = command->id;
+    BK_ASSERT(id > BK_VIM_EX_APP);
+    BK_ASSERT(id <= BK_VIM_EX_MAP_CLEAR);
+    if (id < BK_VIM_EX_NO_HIGHLIGHT) ex_to_normal(window);
+    if (id <= BK_VIM_EX_SAME_TEXT) return bk_vim_ex_substitute(window, command);
+    if (id == BK_VIM_EX_GLOBAL) return bk_vim_ex_global(window, command);
+    if (id == BK_VIM_EX_SORT) return bk_vim_ex_sort(window, command);
+    if (id == BK_VIM_EX_NORMAL) return bk_vim_ex_normal(window, command);
+    if (id < BK_VIM_EX_NO_HIGHLIGHT) return bk_vim_ex_edit_lines(window, command);
+    if (id >= BK_VIM_EX_MAP) return bk_vim_ex_map(window, command);
+    return bk_vim_ex_state(window, command);
+}
+
+/// The letters of the name. A sign is a name by itself.
+static bk_vim_text ex_read_name(bk_vim_ex_reader *reader) {
+    const bk_vim_text text = reader->text;
+    const uint32_t first = reader->at;
+    BK_ASSERT(first <= text.size);
+    while (reader->at < text.size && bk_vim_is_alpha(text.bytes[reader->at])) reader->at += 1;
+    if (reader->at == first && first < text.size && text.bytes[first] != '|') {
+        const bk_vim_text rest = bk_vim_text_part(text, first, text.size);
+        reader->at += bk_vim_text_starts(rest, BK_VIM_TEXT("&&")) ? 2U : 1U;
+    }
+    BK_ASSERT(reader->at <= text.size);
+    return bk_vim_text_part(text, first, reader->at);
+}
+
+/// One command of a line. `rest` is what comes after its `|`.
+static bool ex_run_one(bk_vim_window *window, bk_vim_text line, bk_vim_text *rest) {
+    bk_vim_ex_reader reader = {.window = window, .text = line};
+    bk_vim_ex_command command = {.id = BK_VIM_EX_NONE};
+    BK_ASSERT(line.size > 0);
+    BK_ASSERT(rest->size == 0);
+    if (!bk_vim_ex_range_read(&reader, &command.range)) return false;
+    while (bk_vim_is_blank_at(line, reader.at) || bk_vim_ex_letter(&reader) == ':') reader.at += 1;
+    const bk_vim_text name = ex_read_name(&reader);
+    if (name.size == 0) {
+        *rest = bk_vim_text_part(line, reader.at + 1U, line.size + 1U);
+        if (command.range.given > 0) ex_jump(window, command.range.last);
+        return true;
+    }
+    if (!ex_find(window->vim, name, &command)) {
+        bk_vim_fail(window, BK_VIM_TEXT("E492: Not an editor command: "), line);
+        return false;
+    }
+    if (command.range.last > bk_vim_row_last(window)) {
+        bk_vim_fail(window, BK_VIM_TEXT("E16: Invalid range"), (bk_vim_text){0});
+        return false;
+    }
+    if (command.range.given == 0 && (command.flags & TAKES_ALL) != 0) {
+        command.range = (bk_vim_ex_range){.last = bk_vim_row_last(window)};
+    }
+    // In `:s!a!b!` it is the sign.
+    if (bk_vim_ex_letter(&reader) == '!' && command.id != BK_VIM_EX_SUBSTITUTE) {
+        command.has_bang = true;
+        reader.at += 1;
+    }
+    const uint32_t end = ex_argument_end(&reader, &command);
+    command.argument = ex_argument(window, &command, bk_vim_text_part(line, reader.at, end));
+    *rest = bk_vim_text_part(line, end + 1U, line.size + 1U);
+    if (command.id == BK_VIM_EX_APP) return ex_ask(window, &command, rest);
+    return ex_do(window, &command);
+}
+
+bool bk_vim_ex_run(bk_vim_window *window, bk_vim_text line) {
+    BK_ASSERT(window->buffer != NULL);
+    BK_ASSERT(window->cursor <= bk_vim_size(window));
+    // Its commands may change the line that they are in.
+    bk_vim_text left = bk_vim_text_keep(&window->vim->scratch, line);
+    while (true) {
+        while (left.size > 0 && (bk_vim_is_blank_at(left, 0) || left.bytes[0] == ':')) {
+            left = bk_vim_text_part(left, 1, left.size);
+        }
+        if (left.size == 0 || left.bytes[0] == '"') return !window->vim->scratch.is_full;
+        bk_vim_text rest = {0};
+        if (!ex_run_one(window, left, &rest)) return false;
+        left = rest;
+    }
+}
+
+bool bk_vim_ex_type(bk_vim_window *window, bk_vim_text line) {
+    BK_ASSERT(window->mode != BK_VIM_COMMAND_LINE);
+    BK_ASSERT(line.size <= BK_VIM_LINE_BYTES);
+    if (line.size > 0) (void)bk_vim_kept_set(&window->vim->command_last, line);
+    return bk_vim_ex_run(window, line);
+}
+
+bool bk_vim_ex_repeat(bk_vim_window *window, uint32_t count) {
+    struct blk_vim *vim = window->vim;
+    const bk_vim_text line = bk_vim_text_keep(&vim->scratch, bk_vim_kept_text(&vim->command_last));
+    const uint32_t enter = BK_VIM_KEY_ENTER;
+    const uint32_t colon = ':';
+    BK_ASSERT(count > 0);
+    // They are typed again, so what a `:normal` types goes before the next time.
+    for (uint32_t left = count; left > 0; left -= 1) {
+        if (!bk_vim_stuff(vim, &enter, 1, false) || !bk_vim_stuff_text(vim, line) ||
+            !bk_vim_stuff(vim, &colon, 1, false)) {
+            return false;
+        }
+    }
+    BK_ASSERT(vim->typeahead.count > 0);
+    return true;
+}

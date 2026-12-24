@@ -3,7 +3,7 @@
 # library. What an app does not know has to stay as it was before, and nothing is read nor written
 # after the end of its structs.
 set(grown_folder "${PROJECT_BINARY_DIR}/grown")
-foreach(header blinky.h blinky_lsp.h)
+foreach(header blinky.h blinky_lsp.h blinky_vim.h)
   set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
     "${PROJECT_SOURCE_DIR}/include/${header}")
   file(READ "${PROJECT_SOURCE_DIR}/include/${header}" text)
@@ -36,12 +36,13 @@ function(blinky_grown_library name)
 endfunction()
 blinky_grown_library(blinky_grown ${blinky_sources})
 blinky_grown_library(blinky_lsp_grown ${lsp_sources})
+blinky_grown_library(blinky_vim_grown ${vim_sources})
 
 # `name` as it was compiled for its own test, over the other library.
 function(blinky_grown_test name)
   add_executable(grown_${name} $<TARGET_OBJECTS:${name}>)
   target_link_libraries(grown_${name} PRIVATE $<TARGET_FILE:blinky_grammars> blinky_lsp_grown
-    blinky_grown)
+    blinky_vim_grown blinky_grown)
   add_dependencies(grown_${name} blinky_grammars)
   add_test(NAME grown_${name} COMMAND grown_${name})
   set_tests_properties(grown_${name} PROPERTIES TIMEOUT 120
@@ -56,3 +57,4 @@ endforeach()
 foreach(part IN ITEMS answers module notebooks proposals question sync)
   blinky_grown_test(lsp_${part}_test)
 endforeach()
+blinky_grown_test(vim_module_test)

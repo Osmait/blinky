@@ -1,0 +1,303 @@
+#define BLK_UNSTABLE
+#include "vim/edits.h"
+
+#include "base/assert.h"
+
+#include "blinky.h"
+#include "blinky_vim.h"
+#include "vim/lines.h"
+#include "vim/scratch.h"
+#include "vim/structs.h"
+
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+
+#define ROOM_FIRST 4U
+
+bk_vim_edits bk_vim_edits_open(const bk_vim_window *window) {
+    BK_ASSERT(window->vim != NULL);
+    BK_ASSERT(window->buffer != NULL);
+    return (bk_vim_edits){.scratch = &window->vim->scratch};
+}
+
+void bk_vim_edits_add(bk_vim_edits *edits, uint32_t start, uint32_t end, bk_vim_text text) {
+    BK_ASSERT(start <= end);
+    BK_ASSERT(edits->count == 0 || edits->all[edits->count - 1U].end <= start);
+    if (edits->count == edits->room) {
+        const uint32_t room = edits->room == 0 ? ROOM_FIRST : edits->room * 2U;
+        blk_edit *all = bk_vim_scratch_grow(edits->scratch, edits->all,
+            edits->room * (uint32_t)sizeof(blk_edit), (uint64_t)room * sizeof(blk_edit));
+        if (all == NULL) return;
+        edits->all = all;
+        edits->room = room;
+    }
+    edits->all[edits->count] = (blk_edit){
+        .start = start, .end = end, .text = text.bytes, .text_bytes = text.size};
+    edits->count += 1;
+}
+
+uint64_t bk_vim_version(const bk_vim_window *window) {
+    blk_document_info info = {.size = sizeof(info)};
+    const blk_result got = blk_document_info_get(window->buffer->document, &info);
+    BK_ASSERT(got == BLK_OK);
+    BK_ASSERT(info.version > 0 || info.can_undo == 0);
+    return info.version;
+}
+
+uint32_t bk_vim_edits_move(const bk_vim_edits *edits, uint32_t place, bool goes_after) {
+    int64_t moved = 0;
+    for (uint32_t index = 0; index < edits->count; index += 1) {
+        const blk_edit *edit = &edits->all[index];
+        if (edit->start > place || (edit->start == place && edit->end > place)) break;
+        if (edit->end > place || (edit->end == place && edit->start == place && !goes_after)) {
+            // Inside of what went away, or where something was inserted.
+            const int64_t start = (int64_t)edit->start + moved;
+            BK_ASSERT(start >= 0);
+            return (uint32_t)(edit->end > place && goes_after ? start + (int64_t)edit->text_bytes
+                                                              : start);
+        }
+        moved += (int64_t)edit->text_bytes - (int64_t)(edit->end - edit->start);
+    }
+    BK_ASSERT((int64_t)place + moved >= 0);
+    return (uint32_t)((int64_t)place + moved);
+}
+
+/// Whether an edit takes a line out, or joins it with the one before. The text is as it was.
+static bool edits_drops(const bk_vim_window *window, const blk_edit *edit, uint32_t line) {
+    BK_ASSERT(edit->start <= edit->end);
+    BK_ASSERT(line <= bk_vim_size(window));
+    if (edit->start > line || edit->end < line || edit->start == edit->end) return false;
+    if (edit->start < line && edit->end > line) return true;
+    const bk_vim_text text = {.bytes = edit->text, .size = (uint32_t)edit->text_bytes};
+    const uint32_t row = bk_vim_place_of(window, line).row;
+    if (edit->start == line) {
+        const uint32_t row_end = bk_vim_place_of(window, (uint32_t)edit->end).row;
+        return row_end - row > bk_vim_text_count(text, '\n');
+    }
+    const bool has_break = text.size > 0 && text.bytes[text.size - 1U] == '\n';
+    return !has_break && bk_vim_place_of(window, (uint32_t)edit->start).column > 0;
+}
+
+/// The lines that go away are no more of the `:g` that would go to them. It is called before the
+/// edits are done.
+static void edits_drop_lines(
+    const bk_vim_window *window, bk_vim_frame *frame, const bk_vim_edits *edits) {
+    const uint64_t last = edits->all[edits->count - 1U].end;
+    uint32_t end = frame->line_at; // After the last line that an edit may reach.
+    BK_ASSERT(frame->kind == BK_VIM_FRAME_GLOBAL);
+    while (end < frame->lines_count && (int64_t)frame->lines[end] + frame->moved <= (int64_t)last) {
+        end += 1;
+    }
+    uint32_t kept = end; // The ones that stay go to the end of these.
+    uint32_t edit = edits->count;
+    for (uint32_t index = end; index > frame->line_at; index -= 1) {
+        const uint32_t place = frame->lines[index - 1U];
+        const uint32_t line = (uint32_t)((int64_t)place + frame->moved);
+        while (edit > 0 && edits->all[edit - 1U].start > line) edit -= 1;
+        // The one before may end where this one starts.
+        const bool is_dropped = (edit > 0 && edits_drops(window, &edits->all[edit - 1U], line)) ||
+                                (edit > 1 && edits_drops(window, &edits->all[edit - 2U], line));
+        if (is_dropped) continue;
+        kept -= 1;
+        frame->lines[kept] = place;
+    }
+    BK_ASSERT(kept >= frame->line_at);
+    frame->line_at = kept;
+}
+
+/// Where a line that stays starts after the edits. What is inserted before it as whole lines moves
+/// it, and the rest goes in it.
+static uint32_t edits_move_line(const bk_vim_edits *edits, uint32_t line) {
+    bool goes_after = false;
+    BK_ASSERT(edits->count > 0);
+    for (uint32_t index = 0; index < edits->count; index += 1) {
+        const blk_edit *edit = &edits->all[index];
+        if (edit->start > line) break;
+        BK_ASSERT(edit->start <= edit->end);
+        const bool is_there = edit->start == line && edit->end == line && edit->text_bytes > 0;
+        if (is_there) goes_after = edit->text[edit->text_bytes - 1U] == '\n';
+    }
+    return bk_vim_edits_move(edits, line, goes_after);
+}
+
+/// The lines that a `:g` or a `:normal` still has to go to. Most edits are before all of them, or
+/// after them, and then it is one sum for all.
+static void edits_move_frame(bk_vim_frame *frame, const bk_vim_edits *edits) {
+    BK_ASSERT(frame->line_at <= frame->lines_count);
+    if (frame->line_at == frame->lines_count || edits->count == 0) return;
+    const int64_t next = (int64_t)frame->lines[frame->line_at] + frame->moved;
+    const int64_t last = (int64_t)frame->lines[frame->lines_count - 1U] + frame->moved;
+    BK_ASSERT(next >= 0);
+    bool is_one_sum = true;
+    for (uint32_t index = 0; index < edits->count && is_one_sum; index += 1) {
+        const blk_edit *edit = &edits->all[index];
+        is_one_sum = edit->end < (uint64_t)next || edit->start > (uint64_t)last ||
+                     (edit->end == (uint64_t)next && edit->start < edit->end);
+    }
+    if (is_one_sum) {
+        frame->moved += (int64_t)bk_vim_edits_move(edits, (uint32_t)next, false) - next;
+        return;
+    }
+    for (uint32_t index = frame->line_at; index < frame->lines_count; index += 1) {
+        const int64_t line = (int64_t)frame->lines[index] + frame->moved;
+        frame->lines[index] = edits_move_line(edits, (uint32_t)line);
+    }
+    frame->moved = 0;
+}
+
+/// Before some edits, while the text is as it was.
+static void edits_drop_others(const bk_vim_window *window, const bk_vim_edits *edits) {
+    struct blk_vim *vim = window->vim;
+    BK_ASSERT(vim->frames_count <= BK_VIM_FRAMES_MAX);
+    BK_ASSERT(edits->count > 0);
+    for (uint32_t index = 0; index < vim->frames_count; index += 1) {
+        bk_vim_frame *frame = &vim->frames[index];
+        const bk_vim_window *other = &vim->windows[frame->window - 1U];
+        if (frame->kind == BK_VIM_FRAME_GLOBAL && other->buffer == window->buffer) {
+            edits_drop_lines(window, frame, edits);
+        }
+    }
+}
+
+/// The other windows of the same document, and the commands that go line by line.
+static void edits_move_others(bk_vim_window *window, const bk_vim_edits *edits) {
+    struct blk_vim *vim = window->vim;
+    BK_ASSERT(vim->frames_count <= BK_VIM_FRAMES_MAX);
+    for (uint32_t index = 0; index < vim->frames_count; index += 1) {
+        bk_vim_frame *frame = &vim->frames[index];
+        const bk_vim_window *other = &vim->windows[frame->window - 1U];
+        if (frame->lines != NULL && other->buffer == window->buffer) edits_move_frame(frame, edits);
+    }
+    for (uint32_t index = 0; index < vim->windows_max; index += 1) {
+        bk_vim_window *other = &vim->windows[index];
+        if (other == window || other->buffer != window->buffer) continue;
+        BK_ASSERT(other->vim == vim);
+        other->cursor = bk_vim_edits_move(edits, other->cursor, false);
+        other->anchor = bk_vim_edits_move(edits, other->anchor, false);
+        other->insert.start = bk_vim_edits_move(edits, other->insert.start, false);
+        other->insert.start_first = bk_vim_edits_move(edits, other->insert.start_first, false);
+        other->insert.indent_row = BK_VIM_NOWHERE;
+        other->insert.block_origin = bk_vim_edits_move(edits, other->insert.block_origin, false);
+        if (vim->block_window == other->id) { // It goes on only where its cursor is.
+            other->insert.block_count = 0;
+            vim->block_window = 0;
+        }
+        other->version = window->version;
+    }
+}
+
+bool bk_vim_edits_apply(bk_vim_window *window, const bk_vim_edits *edits) {
+    struct blk_vim *vim = window->vim;
+    if (vim->scratch.is_full) return false;
+    if (edits->count == 0) return true;
+    bk_vim_change_begin(window);
+    BK_ASSERT(window->change_depth > 0);
+    // Between two keys of an insert somebody else may have changed the text: that is another step.
+    if (window->change_has_edits && window->version != bk_vim_version(window)) {
+        window->change_has_edits = false;
+        window->change_cursor = window->cursor;
+        vim->tag_next += 1;
+        window->change_tag = vim->tag_next;
+    }
+    const blk_command command = {.size = sizeof(command),
+        .flags = BLK_COMMAND_FORGETS | (window->change_has_edits ? BLK_COMMAND_CONTINUES : 0U),
+        .edits = edits->all,
+        .count = edits->count,
+        .tag = window->change_tag};
+    edits_drop_others(window, edits);
+    const blk_result done = blk_document_edit(window->buffer->document, &command, NULL);
+    BK_ASSERT(done != BLK_INVALID);
+    if (done == BLK_OK) {
+        window->version = bk_vim_version(window);
+        if (!window->change_has_edits) {
+            window->buffer->undo_cursors[window->change_tag % BK_VIM_UNDO_CURSORS] =
+                (bk_vim_undo_cursor){.tag = window->change_tag, .cursor = window->change_cursor};
+        }
+        window->change_has_edits = true;
+        edits_move_others(window, edits);
+    } else {
+        vim->scratch.is_full = true;
+    }
+    bk_vim_change_end(window);
+    return done == BLK_OK;
+}
+
+bool bk_vim_change(bk_vim_window *window, uint32_t start, uint32_t end, bk_vim_text text) {
+    BK_ASSERT(start <= end);
+    blk_edit edit = {.start = start, .end = end, .text = text.bytes, .text_bytes = text.size};
+    const bk_vim_edits edits = {
+        .scratch = &window->vim->scratch, .all = &edit, .count = 1, .room = 1};
+    BK_ASSERT(end <= bk_vim_size(window));
+    return bk_vim_edits_apply(window, &edits);
+}
+
+void bk_vim_change_begin(bk_vim_window *window) {
+    BK_ASSERT(window->change_depth < UINT32_MAX);
+    if (window->change_depth == 0) {
+        const uint32_t next = window->change_next_cursor;
+        window->change_cursor = next != BK_VIM_NOWHERE ? next : window->cursor;
+        window->change_next_cursor = BK_VIM_NOWHERE;
+        window->change_has_edits = false;
+        window->vim->tag_next += 1;
+        // Zero is no tag, and an app that uses small ones does not find its own here.
+        if (window->vim->tag_next < BLK_VIM_TAG_FIRST) window->vim->tag_next = BLK_VIM_TAG_FIRST;
+        window->change_tag = window->vim->tag_next;
+    }
+    window->change_depth += 1;
+    BK_ASSERT(window->change_tag >= BLK_VIM_TAG_FIRST);
+}
+
+void bk_vim_change_end(bk_vim_window *window) {
+    BK_ASSERT(window->change_depth > 0);
+    window->change_depth -= 1;
+    if (window->change_depth > 0) return;
+    const uint32_t mark = window->change_mark != BK_VIM_NOWHERE ? window->change_mark
+                                                                : window->cursor;
+    window->change_mark = BK_VIM_NOWHERE;
+    if (!window->change_has_edits) return;
+    window->change_has_edits = false;
+    bk_vim_mark_set(window, &window->buffer->specials[BK_VIM_MARK_CHANGE], mark);
+    BK_ASSERT(window->change_mark == BK_VIM_NOWHERE);
+}
+
+uint32_t bk_vim_undo_cursor_of(const bk_vim_window *window, uint32_t tag) {
+    const bk_vim_undo_cursor *found = &window->buffer->undo_cursors[tag % BK_VIM_UNDO_CURSORS];
+    BK_ASSERT(found->tag == 0 || found->tag >= BLK_VIM_TAG_FIRST);
+    BK_ASSERT(found->tag % BK_VIM_UNDO_CURSORS == tag % BK_VIM_UNDO_CURSORS || found->tag == 0);
+    return found->tag == tag && tag != 0 ? found->cursor : BK_VIM_NOWHERE;
+}
+
+void bk_vim_mark_set(const bk_vim_window *window, bk_vim_mark *mark, uint32_t place) {
+    bk_vim_mark_clear(window, mark);
+    BK_ASSERT(!mark->is_set);
+    const uint32_t size = bk_vim_size(window);
+    const bk_vim_place inside = bk_vim_place_of(window, place < size ? place : size);
+    // A document without room for one more anchor has one mark less, and nothing else.
+    mark->is_set = blk_anchor_add(window->buffer->document, bk_vim_byte_of(window, inside),
+                       BLK_SIDE_BEFORE, &mark->anchor) == BLK_OK;
+}
+
+void bk_vim_mark_clear(const bk_vim_window *window, bk_vim_mark *mark) {
+    BK_ASSERT(window->buffer->document != NULL);
+    if (!mark->is_set) return;
+    const blk_result removed = blk_anchor_remove(window->buffer->document, mark->anchor);
+    BK_ASSERT(removed == BLK_OK);
+    mark->is_set = false;
+}
+
+uint32_t bk_vim_mark_place(const bk_vim_window *window, const bk_vim_mark *mark) {
+    if (!mark->is_set) return BK_VIM_NOWHERE;
+    uint64_t place = 0;
+    const blk_result found = blk_anchor_place(window->buffer->document, mark->anchor, &place);
+    BK_ASSERT(found == BLK_OK);
+    BK_ASSERT(place < BK_VIM_NOWHERE);
+    return (uint32_t)place;
+}
+
+void bk_vim_change_marks(const bk_vim_window *window, uint32_t start, uint32_t end) {
+    BK_ASSERT(window->buffer != NULL);
+    BK_ASSERT(start <= end);
+    bk_vim_mark_set(window, &window->buffer->specials[BK_VIM_MARK_START], start);
+    bk_vim_mark_set(window, &window->buffer->specials[BK_VIM_MARK_END], end);
+}

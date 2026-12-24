@@ -1,0 +1,41 @@
+// The commands of `:`.
+#pragma once
+
+#include "blinky.h"
+#include "vim/scratch.h"
+#include "vim/structs.h"
+
+#include <stdbool.h>
+#include <stdint.h>
+
+/// Does a line. False if it failed, and the message says why.
+bool bk_vim_ex_run(bk_vim_window *window, bk_vim_text line);
+
+/// Does a line as if a person typed it: it is the one of `@:` too.
+bool bk_vim_ex_type(bk_vim_window *window, bk_vim_text line);
+
+/// `@:`.
+bool bk_vim_ex_repeat(bk_vim_window *window, uint32_t count);
+
+typedef enum bk_vim_progress {
+    BK_VIM_STEP_AGAIN,
+    BK_VIM_STEP_ENDS,  // There are no more lines.
+    BK_VIM_STEP_FAILS, // A command failed, and the ones that are left are not done.
+} bk_vim_progress;
+
+/// The next line of `:g` or `:normal`, whose frame is the last one.
+bk_vim_progress bk_vim_ex_step(struct blk_vim *vim, bk_vim_frame *frame);
+
+/// What `:map` and `blk_vim_map` do, with both sides in the notation of Vim. `modes` are
+/// BK_VIM_MAP_NORMAL and the others.
+blk_result bk_vim_map_text(
+    struct blk_vim *vim, uint32_t modes, bool can_map, bk_vim_text from, bk_vim_text to);
+
+/// `:unmap`. With `is_own`, a key of Vim itself is the one that goes.
+blk_result bk_vim_unmap_text(struct blk_vim *vim, uint32_t modes, bk_vim_text from, bool is_own);
+
+/// A key for the question of `:s///c`.
+bool bk_vim_confirm_key(bk_vim_window *window, uint32_t key);
+
+/// The question goes away, and what was changed until now stays.
+void bk_vim_confirm_end(bk_vim_window *window);

@@ -34,6 +34,11 @@ static const sample samples_of_files[] = {
     {"layer_include", "modules/lsp/a.c", "#include \"rules/pattern.h\"\n"},
     {"layer_include", "modules/lsp/a.c", "#include \"treesitter/block.h\"\n"},
     {"layer_include", "modules/lsp/a.c", "#include \"blinky_treesitter.h\"\n"},
+    {NULL, "modules/vim/a.c",
+        "#include \"base/arena.h\"\n#include \"blinky.h\"\n#include \"blinky_vim.h\"\n"
+        "#include \"vim/lines.h\"\n"},
+    {"layer_include", "modules/vim/a.c", "#include \"rules/pattern.h\"\n"},
+    {"layer_include", "modules/vim/a.c", "#include \"lsp/json.h\"\n"},
     {"layer_include", "modules/new/a.c", "#include \"base/arena.h\"\n"},
     {"line_length", "tests/a.c", COLUMNS_50 COLUMNS_50 "/\n"},
     {"file_name", "src/text/BadName.c", "\n"},

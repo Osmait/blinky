@@ -1,0 +1,50 @@
+// The only door to the document. A command of Vim is one step of undo, however many edits it does.
+#pragma once
+
+#include "vim/scratch.h"
+#include "vim/structs.h"
+
+#include "blinky.h"
+
+#include <stdbool.h>
+#include <stdint.h>
+
+/// The edits of a command, from the first place to the last one. Their texts live until they are
+/// done, and none is of the document.
+typedef struct bk_vim_edits {
+    bk_vim_scratch *scratch;
+    blk_edit *all;
+    uint32_t count;
+    uint32_t room;
+} bk_vim_edits;
+
+bk_vim_edits bk_vim_edits_open(const bk_vim_window *window);
+void bk_vim_edits_add(bk_vim_edits *edits, uint32_t start, uint32_t end, bk_vim_text text);
+
+/// Does them all, or none. False if they do not fit, or something before did not: then the call of
+/// the app says it, and the command ends.
+bool bk_vim_edits_apply(bk_vim_window *window, const bk_vim_edits *edits);
+
+/// One edit.
+bool bk_vim_change(bk_vim_window *window, uint32_t start, uint32_t end, bk_vim_text text);
+
+/// Where a place is after the edits. `goes_after` is for what is inserted just there.
+uint32_t bk_vim_edits_move(const bk_vim_edits *edits, uint32_t place, bool goes_after);
+
+/// What happens between both is one step of undo. They go one inside of another.
+void bk_vim_change_begin(bk_vim_window *window);
+void bk_vim_change_end(bk_vim_window *window);
+
+/// Where the cursor was before a step of undo, or BK_VIM_NOWHERE if it is too old.
+uint32_t bk_vim_undo_cursor_of(const bk_vim_window *window, uint32_t tag);
+
+uint64_t bk_vim_version(const bk_vim_window *window);
+
+void bk_vim_mark_set(const bk_vim_window *window, bk_vim_mark *mark, uint32_t place);
+void bk_vim_mark_clear(const bk_vim_window *window, bk_vim_mark *mark);
+
+/// BK_VIM_NOWHERE if it is not set.
+uint32_t bk_vim_mark_place(const bk_vim_window *window, const bk_vim_mark *mark);
+
+/// `[ and `].
+void bk_vim_change_marks(const bk_vim_window *window, uint32_t start, uint32_t end);

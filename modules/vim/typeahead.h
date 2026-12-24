@@ -1,0 +1,39 @@
+// The keys that wait, the macro that is recorded, and the change that `.` does again.
+#pragma once
+
+#include "vim/scratch.h"
+#include "vim/structs.h"
+
+#include <stdbool.h>
+#include <stdint.h>
+
+/// Puts keys before the ones that wait, or after them. False if they do not fit, and then none
+/// does.
+bool bk_vim_type_first(struct blk_vim *vim, const uint32_t *keys, uint32_t count, bk_vim_typed as);
+bool bk_vim_type_last(struct blk_vim *vim, const uint32_t *keys, uint32_t count, bk_vim_typed as);
+
+/// Keys of the engine, before the ones that wait. If they do not fit, the command ends.
+bool bk_vim_stuff(struct blk_vim *vim, const uint32_t *keys, uint32_t count, bool can_map);
+
+/// The letters of a text, as if they were typed in a command line.
+bool bk_vim_stuff_text(struct blk_vim *vim, bk_vim_text text);
+
+/// Takes the next key.
+bk_vim_typed bk_vim_type_take(struct blk_vim *vim);
+
+/// The keys that nobody typed go away, but the ones that a command before this one left below.
+void bk_vim_type_drop(struct blk_vim *vim);
+
+/// Forgets all of them.
+void bk_vim_type_clear(struct blk_vim *vim);
+
+/// Puts a key in a record. One that does not fit makes it of no use, and it says so.
+void bk_vim_record_key(bk_vim_repeat *record, uint32_t key);
+void bk_vim_record_text(bk_vim_repeat *record, bk_vim_text text);
+void bk_vim_record_empty(bk_vim_repeat *record);
+
+/// A key of the change that `.` may do again, if one is being recorded.
+void bk_vim_repeat_key(struct blk_vim *vim, uint32_t key);
+
+/// The change ended: it is the one of `.` from now on.
+void bk_vim_repeat_keep(struct blk_vim *vim);

@@ -1,0 +1,149 @@
+#define BLK_UNSTABLE
+#include "vim/typeahead.h"
+
+#include "base/assert.h"
+#include "base/memory.h"
+#include "base/utf8.h"
+
+#include "vim/key.h"
+#include "vim/lines.h"
+#include "vim/notation.h"
+#include "vim/scratch.h"
+#include "vim/structs.h"
+
+#include <stdbool.h>
+#include <stdint.h>
+
+static bool typeahead_has_room(const bk_vim_typeahead *typeahead, uint32_t count) {
+    BK_ASSERT(typeahead->keys != NULL);
+    BK_ASSERT(typeahead->count <= typeahead->max);
+    return count <= typeahead->max - typeahead->count;
+}
+
+bool bk_vim_type_first(struct blk_vim *vim, const uint32_t *keys, uint32_t count, bk_vim_typed as) {
+    bk_vim_typeahead *typeahead = &vim->typeahead;
+    BK_ASSERT(keys != NULL || count == 0);
+    if (!typeahead_has_room(typeahead, count)) return false;
+    for (uint32_t index = count; index > 0; index -= 1) {
+        bk_vim_typed *typed = &typeahead->keys[typeahead->count];
+        *typed = as;
+        typed->key = keys[index - 1U];
+        typeahead->count += 1;
+    }
+    BK_ASSERT(typeahead->count <= typeahead->max);
+    return true;
+}
+
+bool bk_vim_type_last(struct blk_vim *vim, const uint32_t *keys, uint32_t count, bk_vim_typed as) {
+    bk_vim_typeahead *typeahead = &vim->typeahead;
+    BK_ASSERT(keys != NULL || count == 0);
+    if (!typeahead_has_room(typeahead, count)) return false;
+    bk_memory_move(typeahead->keys + count, typeahead->keys,
+        (uint64_t)typeahead->count * sizeof(bk_vim_typed));
+    for (uint32_t index = 0; index < count; index += 1) {
+        bk_vim_typed *typed = &typeahead->keys[count - 1U - index];
+        *typed = as;
+        typed->key = keys[index];
+    }
+    typeahead->count += count;
+    BK_ASSERT(typeahead->count <= typeahead->max);
+    return true;
+}
+
+bool bk_vim_stuff(struct blk_vim *vim, const uint32_t *keys, uint32_t count, bool can_map) {
+    BK_ASSERT(vim->typeahead.count <= vim->typeahead.max);
+    const bool is_done = bk_vim_type_first(vim, keys, count, (bk_vim_typed){.can_map = can_map});
+    if (!is_done) vim->scratch.is_full = true;
+    BK_ASSERT(is_done || vim->scratch.is_full);
+    return is_done;
+}
+
+bool bk_vim_stuff_text(struct blk_vim *vim, bk_vim_text text) {
+    bk_vim_keys keys = bk_vim_keys_open(&vim->scratch);
+    BK_ASSERT(text.bytes != NULL || text.size == 0);
+    for (uint32_t at = 0; at < text.size; at = bk_vim_step_after(text, at)) {
+        const uint32_t letter = bk_vim_letter_in(text, at);
+        // CTRL-V before the ones that would do something.
+        if (letter < 0x20U || letter == 0x7FU) bk_vim_keys_add(&keys, BK_VIM_CTRL('v'));
+        bk_vim_keys_add(&keys, letter);
+    }
+    BK_ASSERT(keys.count >= bk_vim_text_count(text, ' '));
+    return !vim->scratch.is_full && bk_vim_stuff(vim, keys.all, keys.count, false);
+}
+
+bk_vim_typed bk_vim_type_take(struct blk_vim *vim) {
+    BK_ASSERT(vim->typeahead.count > 0);
+    vim->typeahead.count -= 1;
+    const bk_vim_typed typed = vim->typeahead.keys[vim->typeahead.count];
+    BK_ASSERT(typed.key != 0 || typed.is_typed || !typed.is_typed);
+    return typed;
+}
+
+void bk_vim_type_drop(struct blk_vim *vim) {
+    bk_vim_typeahead *typeahead = &vim->typeahead;
+    const uint32_t below = vim->frames_count == 0 ? 0
+                                                  : vim->frames[vim->frames_count - 1U].keys_below;
+    BK_ASSERT(below <= typeahead->count);
+    uint32_t kept = below;
+    for (uint32_t index = below; index < typeahead->count; index += 1) {
+        if (!typeahead->keys[index].is_typed) continue;
+        typeahead->keys[kept] = typeahead->keys[index];
+        kept += 1;
+    }
+    typeahead->count = kept;
+    BK_ASSERT(typeahead->count >= below);
+}
+
+void bk_vim_type_clear(struct blk_vim *vim) {
+    BK_ASSERT(vim->typeahead.keys != NULL);
+    vim->typeahead.count = 0;
+    for (uint32_t index = 0; index < vim->frames_count; index += 1) {
+        vim->frames[index].keys_below = 0;
+    }
+    BK_ASSERT(vim->typeahead.count == 0);
+}
+
+void bk_vim_record_key(bk_vim_repeat *record, uint32_t key) {
+    BK_ASSERT(record->keys != NULL);
+    BK_ASSERT(record->count <= record->max);
+    if (record->count == record->max) {
+        record->is_full = true;
+        return;
+    }
+    record->keys[record->count] = key;
+    record->count += 1;
+}
+
+void bk_vim_record_text(bk_vim_repeat *record, bk_vim_text text) {
+    BK_ASSERT(text.bytes != NULL || text.size == 0);
+    uint32_t at = 0;
+    while (at < text.size) {
+        const uint32_t point = bk_utf8_point(text.bytes + at);
+        bk_vim_record_key(record, point);
+        at += bk_utf8_point_bytes(point);
+    }
+    BK_ASSERT(at == text.size);
+}
+
+void bk_vim_record_empty(bk_vim_repeat *record) {
+    BK_ASSERT(record->keys != NULL);
+    BK_ASSERT(record->max > 0);
+    *record = (bk_vim_repeat){.keys = record->keys, .max = record->max};
+}
+
+void bk_vim_repeat_key(struct blk_vim *vim, uint32_t key) {
+    BK_ASSERT(vim->repeat_next.keys != vim->repeat.keys);
+    BK_ASSERT(vim->repeat_next.max == vim->repeat.max);
+    if (vim->is_repeat_recording) bk_vim_record_key(&vim->repeat_next, key);
+}
+
+void bk_vim_repeat_keep(struct blk_vim *vim) {
+    BK_ASSERT(vim->repeat_next.max == vim->repeat.max);
+    BK_ASSERT(vim->repeat_next.keys != vim->repeat.keys);
+    if (!vim->is_repeat_recording) return;
+    const bk_vim_repeat old = vim->repeat;
+    vim->repeat = vim->repeat_next;
+    vim->repeat_next = old;
+    bk_vim_record_empty(&vim->repeat_next);
+    vim->is_repeat_recording = false;
+}

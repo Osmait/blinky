@@ -1,0 +1,157 @@
+#include "vim_world.h"
+
+#include "blinky.h"
+#include "blinky_vim.h"
+
+#include "test.h"
+#include "text/app.h"
+
+#include <stddef.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <string.h>
+
+#define COLUMN_WIDTH 8U
+#define ROW_HEIGHT 16U
+
+blk_piece vim_piece(const char *text) {
+    return (blk_piece){.text = (const uint8_t *)text, .text_bytes = strlen(text)};
+}
+
+static void world_view(vim_world *self, vim_world_size size) {
+    blk_view_settings settings = {.size = sizeof(settings)};
+    TEST_CHECK(blk_view_settings_usual(&settings) == BLK_OK);
+    settings.width = (size.columns * COLUMN_WIDTH) + 2U;
+    settings.height = size.rows * ROW_HEIGHT;
+    settings.row_height = ROW_HEIGHT;
+    settings.units = 1;
+    settings.narrow = COLUMN_WIDTH;
+    settings.wide = 2U * COLUMN_WIDTH;
+    settings.control = 2U * COLUMN_WIDTH;
+    settings.wrap = BLK_WRAP_ON;
+    settings.bar_width = 0;
+    settings.bar_height = 0;
+    settings.rows_around = 0;
+    settings.break_before = vim_piece(
+        ""); // As `'nolinebreak'`: a line is cut where it does not fit.
+    settings.break_after = vim_piece("");
+    const blk_view_options options = {.size = sizeof(options),
+        .spans_max = 2048,
+        .zones_max = 1,
+        .tall_max = 1,
+        .hints_max = 1,
+        .hint_bytes_max = 64,
+        .letters_max = 1024,
+        .rows_max = 64,
+        .text_bytes_max = 65536,
+        .row_bytes_max = 1000,
+        .pieces_max = 1024,
+        .tokens_max = 256,
+        .decorations_max = 16,
+        .selections_max = 64,
+        .allocator = app_allocator(&self->memory),
+        .editor = self->editor,
+        .settings = settings};
+    TEST_CHECK(blk_view_create(&options, &self->view) == BLK_OK);
+}
+
+void vim_world_open(vim_world *self, blk_piece text, uint64_t cursor, vim_world_size size) {
+    *self = (vim_world){.time = 1000};
+    const blk_document_options document = {.size = sizeof(document),
+        .allocator = app_allocator(&self->memory),
+        .text = text.text,
+        .text_bytes = text.text_bytes,
+        .text_bytes_max = WORLD_DOCUMENT_BYTES,
+        .undo_steps_max = 8192,
+        .anchors_max = 8192};
+    TEST_CHECK(blk_document_create(&document, &self->document) == BLK_OK);
+    const blk_editor_options editor = {.size = sizeof(editor),
+        .cursors_max = 1000,
+        .allocator = app_allocator(&self->memory),
+        .document = self->document,
+        // The editor has nothing to do here but its cursors, and the corpus opens one for each
+        // case.
+        .edits_max = 1000,
+        .text_bytes_max = 4096,
+        .undo_groups_max = 16,
+        .undo_selections_max = 2000,
+        .line_bytes_max = 4096,
+        .closed_max = 1000,
+        .compose_bytes_max = 4096,
+        .sort_lines_max = 64,
+        .cursor_undo_selections_max = 2000,
+        .find_bytes_max = 1024,
+        .snippet_markers_max = 64,
+        .snippet_bytes_max = 1024,
+        .snippet_edits_max = 16,
+        .linked_ranges_max = 16,
+        .settings = {.size = sizeof(blk_editor_settings), .tab_size = 8}};
+    TEST_CHECK(blk_editor_create(&editor, &self->editor) == BLK_OK);
+    const blk_selection at = {.anchor = cursor, .cursor = cursor};
+    TEST_CHECK(blk_editor_select(self->editor, &at, 1, NULL) == BLK_OK);
+    if (size.rows > 0) world_view(self, size);
+    const blk_vim_options options = {.size = sizeof(options),
+        .work_bytes_max = 1U << 19U,
+        .text_bytes_max = 1U << 18U,
+        .keys_max = 4096,
+        .repeat_keys_max = 4096,
+        .mappings_max = 64,
+        .mapping_keys_max = 1024,
+        .insert_bytes_max = 1U << 14U,
+        .block_rows_max = 1000,
+        .windows_max = 2,
+        .events_max = 64,
+        .event_bytes_max = 1U << 14U,
+        .actions_max = 32,
+        .commands_max = 16,
+        .history_bytes_max = 1U << 14U,
+        .allocator = app_allocator(&self->memory)};
+    TEST_CHECK(blk_vim_create(&options, &self->vim) == BLK_OK);
+    TEST_CHECK(blk_vim_window_open(
+                   self->vim, self->document, self->editor, self->view, &self->window) == BLK_OK);
+}
+
+void vim_world_close(vim_world *self) {
+    blk_vim_destroy(self->vim);
+    if (self->view != NULL) blk_view_destroy(self->view);
+    blk_editor_destroy(self->editor);
+    TEST_CHECK(blk_document_destroy(self->document) == BLK_OK);
+    TEST_CHECK(self->memory.alive == 0);
+}
+
+blk_result vim_world_keys(vim_world *self, const char *keys) {
+    self->time += 10;
+    return blk_vim_keys(self->vim, self->window, vim_piece(keys), BLK_VIM_KEYS_MAP, self->time);
+}
+
+blk_result vim_world_command(vim_world *self, const char *line) {
+    self->time += 10;
+    return blk_vim_command(self->vim, self->window, vim_piece(line), self->time);
+}
+
+blk_vim_state vim_world_state(vim_world *self) {
+    blk_vim_state state = {.size = sizeof(state)};
+    TEST_CHECK(blk_vim_state_get(self->vim, self->window, &state) == BLK_OK);
+    return state;
+}
+
+uint32_t vim_world_text(vim_world *self, char *bytes, uint32_t bytes_max) {
+    const blk_text *text = blk_document_text(self->document);
+    const uint64_t size = blk_text_end(text).byte;
+    uint64_t copied = 0;
+    TEST_CHECK(size < bytes_max);
+    TEST_CHECK(blk_text_read(text, 0, (uint8_t *)bytes, size, &copied) == BLK_OK);
+    TEST_CHECK(copied == size);
+    bytes[size] = 0;
+    return (uint32_t)size;
+}
+
+void vim_world_check(vim_world *self, const char *text, uint64_t cursor) {
+    static char now[WORLD_DOCUMENT_BYTES + 1U];
+    (void)vim_world_text(self, now, sizeof(now));
+    const blk_vim_state state = vim_world_state(self);
+    if (strcmp(now, text) != 0) (void)fprintf(stderr, "[%s] is not [%s]\n", now, text);
+    if (state.cursor != cursor) (void)fprintf(stderr, "at %u\n", (uint32_t)state.cursor);
+    TEST_CHECK(strcmp(now, text) == 0);
+    TEST_CHECK(state.cursor == cursor);
+}

@@ -1,0 +1,210 @@
+// The module as an app uses it.
+#define BLK_UNSTABLE
+#include "blinky_vim.h"
+
+#include "blinky.h"
+
+#include "test.h"
+#include "text/app.h"
+#include "vim_world.h"
+
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+#include <string.h>
+
+static void open_text(vim_world *world, const char *text) {
+    vim_world_open(world, vim_piece(text), 0, (vim_world_size){0});
+}
+
+static void it_moves_and_types(void) {
+    vim_world world;
+    open_text(&world, "one two\nthree\n");
+    TEST_CHECK(vim_world_keys(&world, "ljlh") == BLK_OK);
+    vim_world_check(&world, "one two\nthree\n", 9);
+    TEST_CHECK(vim_world_keys(&world, "iab<Esc>") == BLK_OK);
+    vim_world_check(&world, "one two\ntabhree\n", 10);
+    TEST_CHECK(vim_world_keys(&world, "u") == BLK_OK);
+    vim_world_check(&world, "one two\nthree\n", 9);
+    TEST_CHECK(vim_world_state(&world).mode == BLK_VIM_NORMAL);
+    vim_world_close(&world);
+}
+
+static void its_memory_is_one_block(void) {
+    app_memory memory = {.allocations = 0};
+    blk_vim *vim = NULL;
+    blk_vim_options options = {.size = sizeof(options), .allocator = app_allocator(&memory)};
+    options.work_bytes_max = 1U << 16U;
+    options.text_bytes_max = 1024;
+    memory.fails_at = 1;
+    TEST_CHECK(blk_vim_create(&options, &vim) == BLK_OUT_OF_MEMORY);
+    memory.fails_at = 3;
+    TEST_CHECK(blk_vim_create(&options, &vim) == BLK_OUT_OF_MEMORY);
+    TEST_CHECK(memory.alive == 0);
+    options.work_bytes_max = 100;
+    memory.fails_at = 0;
+    TEST_CHECK(blk_vim_create(&options, &vim) == BLK_INVALID);
+    options.work_bytes_max = UINT32_MAX;
+    TEST_CHECK(blk_vim_create(&options, &vim) == BLK_INVALID);
+    options.work_bytes_max = 0;
+    options.size = 3;
+    TEST_CHECK(blk_vim_create(&options, &vim) == BLK_INVALID);
+    options.size = sizeof(options);
+    TEST_CHECK(blk_vim_create(&options, &vim) == BLK_OK);
+    blk_vim_destroy(vim);
+    blk_vim_destroy(NULL);
+    TEST_CHECK(memory.alive == 0);
+}
+
+/// The next event of a kind. Ends the test if there is none.
+static blk_vim_event next_event(vim_world *world, uint32_t kind) {
+    blk_vim_event event = {.size = sizeof(event)};
+    do {
+        TEST_CHECK(blk_vim_event_next(world->vim, &event) == BLK_OK);
+    } while (event.kind != kind);
+    return event;
+}
+
+static bool is_text(blk_piece piece, const char *text) {
+    return piece.text_bytes == strlen(text) &&
+           (piece.text_bytes == 0 || memcmp(piece.text, text, piece.text_bytes) == 0);
+}
+
+static void it_takes_keys_one_by_one(void) {
+    vim_world world;
+    open_text(&world, "one two");
+    uint32_t is_unused = 9;
+    TEST_CHECK(blk_vim_key(world.vim, world.window, 'w', 1, &is_unused) == BLK_OK);
+    TEST_CHECK(is_unused == 0);
+    vim_world_check(&world, "one two", 4);
+    TEST_CHECK(blk_vim_key(world.vim, world.window, BLK_VIM_KEY_F1, 2, &is_unused) == BLK_OK);
+    TEST_CHECK(is_unused == 1);
+    TEST_CHECK(blk_vim_key(world.vim, world.window, 'i', 3, NULL) == BLK_OK);
+    TEST_CHECK(blk_vim_text(world.vim, world.window, vim_piece("a\nb"), 4) == BLK_OK);
+    vim_world_check(&world, "one a\nbtwo", 7);
+    TEST_CHECK(blk_vim_key(world.vim, world.window, BLK_VIM_KEY_ESCAPE, 5, NULL) == BLK_OK);
+    vim_world_check(&world, "one a\nbtwo", 6);
+    TEST_CHECK(blk_vim_key(world.vim, 7, 'x', 6, NULL) == BLK_INVALID);
+    TEST_CHECK(blk_vim_key(world.vim, world.window, UINT32_MAX, 6, NULL) == BLK_INVALID);
+    vim_world_close(&world);
+}
+
+static void it_shows_what_waits_and_forgets_it(void) {
+    vim_world world;
+    open_text(&world, "one two");
+    TEST_CHECK(vim_world_keys(&world, "\"a2d") == BLK_OK);
+    const blk_vim_state state = vim_world_state(&world);
+    TEST_CHECK(is_text(state.keys, "\"a2d"));
+    TEST_CHECK((state.flags & BLK_VIM_STATE_OPERATOR) != 0);
+    TEST_CHECK(state.cursor_shape == BLK_VIM_CURSOR_HALF);
+    TEST_CHECK(blk_vim_escape(world.vim, world.window, 10) == BLK_OK);
+    TEST_CHECK(vim_world_state(&world).keys.text_bytes == 0);
+    TEST_CHECK(vim_world_keys(&world, "w") == BLK_OK);
+    vim_world_check(&world, "one two", 4);
+    vim_world_close(&world);
+}
+
+static void it_follows_the_app(void) {
+    vim_world world;
+    open_text(&world, "one two three");
+    TEST_CHECK(vim_world_keys(&world, "wma0") == BLK_OK);
+    const blk_edit edit = {.text = (const uint8_t *)"> ", .text_bytes = 2};
+    const blk_command command = {.size = sizeof(command), .edits = &edit, .count = 1};
+    TEST_CHECK(blk_document_edit(world.document, &command, NULL) == BLK_OK);
+    const blk_selection area = {.anchor = 2, .cursor = 5};
+    TEST_CHECK(blk_editor_select(world.editor, &area, 1, NULL) == BLK_OK);
+    TEST_CHECK(blk_vim_window_follow(world.vim, world.window, 1) == BLK_OK);
+    TEST_CHECK(vim_world_state(&world).mode == BLK_VIM_VISUAL);
+    TEST_CHECK(vim_world_keys(&world, "<Esc>`a") == BLK_OK);
+    vim_world_check(&world, "> one two three", 6);
+    TEST_CHECK(blk_vim_window_follow(world.vim, 0, 0) == BLK_INVALID);
+    vim_world_close(&world);
+}
+
+static void it_maps_keys_and_waits_for_the_rest(void) {
+    vim_world world;
+    open_text(&world, "one two three");
+    TEST_CHECK(
+        blk_vim_map(world.vim, BLK_VIM_MAP_INSERT, vim_piece("jj"), vim_piece("<Esc>")) == BLK_OK);
+    TEST_CHECK(blk_vim_map(world.vim, 0, vim_piece("jj"), vim_piece("x")) == BLK_INVALID);
+    TEST_CHECK(vim_world_keys(&world, "ij") == BLK_OK);
+    vim_world_check(&world, "one two three", 0);
+    const uint64_t until = blk_vim_wait_until(world.vim);
+    TEST_CHECK(until != UINT64_MAX);
+    TEST_CHECK(blk_vim_wait_end(world.vim, until) == BLK_OK);
+    vim_world_check(&world, "jone two three", 1);
+    TEST_CHECK(blk_vim_wait_until(world.vim) == UINT64_MAX);
+    TEST_CHECK(vim_world_keys(&world, "jj") == BLK_OK);
+    vim_world_check(&world, "jone two three", 0);
+    TEST_CHECK(blk_vim_unmap(world.vim, BLK_VIM_MAP_INSERT, vim_piece("jj")) == BLK_OK);
+    TEST_CHECK(vim_world_keys(&world, "xijj") == BLK_OK);
+    vim_world_check(&world, "jjone two three", 2);
+    vim_world_close(&world);
+}
+
+static void an_action_of_the_app_gets_its_range(void) {
+    vim_world world;
+    open_text(&world, "one two three");
+    TEST_CHECK(blk_vim_action_define(world.vim, vim_piece("shout"),
+                   BLK_VIM_ACTION_OPERATOR | BLK_VIM_ACTION_WAITS, vim_piece("")) == BLK_OK);
+    TEST_CHECK(blk_vim_map(world.vim, BLK_VIM_MAP_NORMAL, vim_piece("gs"),
+                   vim_piece("<Plug>(shout)")) == BLK_OK);
+    TEST_CHECK(vim_world_keys(&world, "wgswx") == BLK_OK);
+    const blk_vim_event event = next_event(&world, BLK_VIM_EVENT_REQUEST);
+    TEST_CHECK(event.request == BLK_VIM_REQUEST_ACTION);
+    TEST_CHECK(is_text(event.name, "shout"));
+    TEST_CHECK((event.flags & BLK_VIM_EVENT_HAS_RANGE) != 0);
+    TEST_CHECK(event.start == 4);
+    TEST_CHECK(event.end == 8);
+    TEST_CHECK((event.flags & BLK_VIM_EVENT_WAITS) != 0);
+    vim_world_check(&world, "one two three", 4); // The `x` waits too.
+    const blk_vim_reply reply = {.size = sizeof(reply)};
+    TEST_CHECK(blk_vim_answer(world.vim, event.request_number + 9, &reply, 9) == BLK_INVALID);
+    TEST_CHECK(blk_vim_answer(world.vim, event.request_number, &reply, 9) == BLK_OK);
+    vim_world_check(&world, "one wo three", 4);
+    vim_world_close(&world);
+}
+
+static void its_registers_are_of_the_app_too(void) {
+    vim_world world;
+    open_text(&world, "one");
+    TEST_CHECK(blk_vim_register_set(world.vim, 'a', vim_piece("two\n"), BLK_VIM_LINES) == BLK_OK);
+    TEST_CHECK(blk_vim_register_set(world.vim, '!', vim_piece("x"), BLK_VIM_CHARS) == BLK_INVALID);
+    TEST_CHECK(vim_world_keys(&world, "\"ap") == BLK_OK);
+    vim_world_check(&world, "one\ntwo", 4);
+    blk_piece text = {0};
+    uint32_t kind = 9;
+    TEST_CHECK(blk_vim_register_get(world.vim, 'a', &text, &kind) == BLK_OK);
+    TEST_CHECK(is_text(text, "two\n"));
+    TEST_CHECK(kind == BLK_VIM_LINES);
+    TEST_CHECK(blk_vim_register_get(world.vim, 'b', &text, &kind) == BLK_NOTHING_TO_DO);
+    vim_world_close(&world);
+}
+
+static void a_window_that_closes_is_free_again(void) {
+    vim_world world;
+    open_text(&world, "one");
+    uint32_t second = 0;
+    TEST_CHECK(
+        blk_vim_window_open(world.vim, world.document, world.editor, NULL, &second) == BLK_OK);
+    TEST_CHECK(second != world.window);
+    TEST_CHECK(blk_vim_window_close(world.vim, second) == BLK_OK);
+    TEST_CHECK(blk_vim_window_close(world.vim, second) == BLK_INVALID);
+    TEST_CHECK(blk_vim_matches(world.vim, second, 0, 3, NULL, 0) == 0);
+    blk_piece value = {0};
+    TEST_CHECK(
+        blk_vim_option_get(world.vim, world.window, vim_piece("nothing"), &value) == BLK_INVALID);
+    TEST_CHECK(blk_vim_command_define(world.vim, vim_piece("Shout"), 2, 0) == BLK_OK);
+    TEST_CHECK(vim_world_keys(&world, "x") == BLK_OK);
+    vim_world_check(&world, "ne", 0);
+    vim_world_close(&world);
+}
+
+int main(void) {
+    static const test_case cases[] = {TEST_CASE(it_moves_and_types),
+        TEST_CASE(it_takes_keys_one_by_one), TEST_CASE(it_shows_what_waits_and_forgets_it),
+        TEST_CASE(it_follows_the_app), TEST_CASE(it_maps_keys_and_waits_for_the_rest),
+        TEST_CASE(an_action_of_the_app_gets_its_range), TEST_CASE(its_registers_are_of_the_app_too),
+        TEST_CASE(a_window_that_closes_is_free_again), TEST_CASE(its_memory_is_one_block)};
+    return test_run(cases, sizeof(cases) / sizeof(cases[0]));
+}

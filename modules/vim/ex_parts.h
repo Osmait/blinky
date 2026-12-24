@@ -1,0 +1,105 @@
+// What the files with the commands of `:` share.
+#pragma once
+
+#include "vim/scratch.h"
+#include "vim/structs.h"
+
+#include <stdbool.h>
+#include <stdint.h>
+
+typedef enum bk_vim_ex_id {
+    BK_VIM_EX_NONE,
+    BK_VIM_EX_APP, // It is of the app, and it goes there as a request.
+    BK_VIM_EX_SUBSTITUTE,
+    BK_VIM_EX_SAME,       // `:&`.
+    BK_VIM_EX_SAME_FLAGS, // `:&&`.
+    BK_VIM_EX_SAME_TEXT,  // `:~`.
+    BK_VIM_EX_GLOBAL,
+    BK_VIM_EX_SORT,
+    BK_VIM_EX_DELETE,
+    BK_VIM_EX_YANK,
+    BK_VIM_EX_JOIN,
+    BK_VIM_EX_MOVE,
+    BK_VIM_EX_COPY,
+    BK_VIM_EX_RIGHT,
+    BK_VIM_EX_LEFT,
+    BK_VIM_EX_UNDO,
+    BK_VIM_EX_REDO,
+    BK_VIM_EX_NORMAL,
+    BK_VIM_EX_PRINT,
+    BK_VIM_EX_NUMBER,
+    BK_VIM_EX_NO_HIGHLIGHT, // From here on, the ones that do not touch the text nor the cursor.
+    BK_VIM_EX_SET,
+    BK_VIM_EX_SET_LOCAL,
+    BK_VIM_EX_SET_GLOBAL,
+    BK_VIM_EX_REGISTERS,
+    BK_VIM_EX_MARKS,
+    BK_VIM_EX_FORGET_MARKS,
+    BK_VIM_EX_MARK,
+    BK_VIM_EX_LET,
+    BK_VIM_EX_LINES, // `:=`.
+    BK_VIM_EX_MAP,
+    BK_VIM_EX_MAP_ONCE, // `:noremap`.
+    BK_VIM_EX_UNMAP,
+    BK_VIM_EX_MAP_CLEAR,
+} bk_vim_ex_id;
+
+/// Rows, both inside.
+typedef struct bk_vim_ex_range {
+    uint32_t first;
+    uint32_t last;
+    uint32_t given; // How many addresses there were, up to 2.
+} bk_vim_ex_range;
+
+/// A command that was read.
+typedef struct bk_vim_ex_command {
+    bk_vim_ex_id id;
+    bk_vim_text name; // The long one.
+    uint32_t flags;   // Of the table, or BLK_VIM_COMMAND_... if it is of the app.
+    uint32_t modes;   // Of a mapping.
+    bk_vim_ex_range range;
+    bool has_bang;
+    bk_vim_text argument;
+} bk_vim_ex_command;
+
+/// A line while it is read.
+typedef struct bk_vim_ex_reader {
+    bk_vim_window *window;
+    bk_vim_text text;
+    uint32_t at;
+} bk_vim_ex_reader;
+
+uint8_t bk_vim_ex_letter(const bk_vim_ex_reader *reader); // Zero at the end.
+void bk_vim_ex_blanks(bk_vim_ex_reader *reader);
+
+/// An address, from a row on: `.`, `$`, `'a`, `/x/` or `12`, with `+3` after it. The row -1 is the
+/// one before the first. False if it failed. `is_there` says if there was one.
+bool bk_vim_ex_address(bk_vim_ex_reader *reader, uint32_t from, int64_t *row, bool *is_there);
+
+/// None is the row of the cursor.
+bool bk_vim_ex_range_read(bk_vim_ex_reader *reader, bk_vim_ex_range *range);
+
+/// `:d 3`: the count makes a range that starts in the last row of the other one.
+bool bk_vim_ex_count(bk_vim_window *window, bk_vim_ex_range *range, bk_vim_text written);
+
+/// The cursor goes to the first letter of a row.
+void bk_vim_ex_go(bk_vim_window *window, uint32_t row);
+
+/// What goes between two signs, as the pattern of `:s/a/b/` from the first sign on. `at` ends after
+/// the second one. A sign with a backslash is one more letter.
+bk_vim_text bk_vim_ex_between(bk_vim_text text, uint32_t *at);
+
+/// The commands. False if they failed.
+bool bk_vim_ex_edit_lines(bk_vim_window *window, const bk_vim_ex_command *command);
+bool bk_vim_ex_substitute(bk_vim_window *window, const bk_vim_ex_command *command);
+bool bk_vim_ex_sort(bk_vim_window *window, const bk_vim_ex_command *command);
+bool bk_vim_ex_global(bk_vim_window *window, const bk_vim_ex_command *command);
+bool bk_vim_ex_normal(bk_vim_window *window, const bk_vim_ex_command *command);
+bool bk_vim_ex_state(bk_vim_window *window, const bk_vim_ex_command *command);
+bool bk_vim_ex_map(bk_vim_window *window, const bk_vim_ex_command *command);
+
+/// Whether a `:g` is going on.
+bool bk_vim_ex_in_global(const bk_vim_window *window);
+
+/// Says something. What the commands of a `:g` say is one message, at its end.
+void bk_vim_ex_say(bk_vim_window *window, bk_vim_text text);

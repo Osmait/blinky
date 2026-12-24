@@ -1,0 +1,2 @@
+# The cases of Neovim that end in another way on purpose. Each line is a name, `: ` and a piece of
+# the keys of the case. `docs/DIVERGENCES.md` has the reason of each one.

@@ -1,0 +1,34 @@
+// A pattern of Vim, written as one of JavaScript, which is what Blinky runs. There is no other
+// engine: `:help pattern` is read once, from left to right, and what each atom means goes out as
+// another text.
+#pragma once
+
+#include "vim/scratch.h"
+#include "vim/structs.h"
+
+#include <stdbool.h>
+#include <stdint.h>
+
+/// How the pattern is read. A `\c` in it wins over `ignores_case`, and a capital letter if
+/// `is_smart`.
+typedef struct bk_vim_pattern_how {
+    const bk_vim_keywords *keywords;
+    bk_vim_text last; // What `~` is: the last text of `:s`.
+    bool is_magic;
+    bool ignores_case;
+    bool is_smart;
+} bk_vim_pattern_how;
+
+typedef struct bk_vim_pattern {
+    bk_vim_text source; // In the room of the key.
+    bk_vim_pattern_groups groups;
+    bool ignores_case;
+    bk_vim_text error; // Without letters, there is none. One that ends in a blank wants the
+                       // pattern after it.
+} bk_vim_pattern;
+
+bk_vim_pattern bk_vim_pattern_read(
+    bk_vim_scratch *scratch, bk_vim_text source, const bk_vim_pattern_how *how);
+
+/// Whether a pattern finds both cases of a letter.
+bool bk_vim_pattern_folds(bk_vim_text source, bool ignores_case, bool is_smart);

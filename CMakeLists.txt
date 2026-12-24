@@ -301,6 +301,7 @@ target_link_libraries(blinky_grammars PUBLIC blinky PRIVATE $<BUILD_INTERFACE:bl
 target_compile_options(blinky_grammars PRIVATE -Wno-overlength-strings)
 
 include(cmake/lsp_library.cmake)
+include(cmake/vim_library.cmake)
 include(cmake/shared_library.cmake)
 
 # An app finds it with `find_package(blinky 0.1 CONFIG)` and links `blinky::blinky`.
@@ -311,8 +312,9 @@ if(PROJECT_IS_TOP_LEVEL AND NOT CMAKE_SYSTEM_NAME STREQUAL "Generic")
   # Before 1.0, each 0.x may break the one before.
   write_basic_package_version_file("${PROJECT_BINARY_DIR}/blinky-config-version.cmake"
     COMPATIBILITY SameMinorVersion)
-  install(TARGETS blinky blinky_grammars blinky_lsp EXPORT blinky-config)
-  install(FILES include/blinky.h include/blinky_lsp.h grammars/blinky_grammars.h TYPE INCLUDE)
+  install(TARGETS blinky blinky_grammars blinky_lsp blinky_vim EXPORT blinky-config)
+  install(FILES include/blinky.h include/blinky_lsp.h include/blinky_vim.h
+    grammars/blinky_grammars.h TYPE INCLUDE)
   install(FILES LICENSE THIRD_PARTY_NOTICES.md TYPE DOC)
   install(EXPORT blinky-config NAMESPACE blinky:: DESTINATION "${package}")
   install(FILES "${PROJECT_BINARY_DIR}/blinky-config-version.cmake" DESTINATION "${package}")
@@ -323,6 +325,7 @@ if(BLK_DEVELOPER)
   include(cmake/developer.cmake)
   include(cmake/lsp.cmake)
   include(cmake/guide.cmake)
+  include(cmake/vim.cmake)
   # One build is enough, and this is the one that sees who touches what it may not.
   if(BLK_SANITIZERS MATCHES "address" AND NOT BLK_SANITIZERS MATCHES "fuzzer")
     include(cmake/grown.cmake)

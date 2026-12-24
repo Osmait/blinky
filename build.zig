@@ -364,6 +364,76 @@ const lsp = [_][]const u8{
     "modules/lsp/sync.c","modules/lsp/write.c",
 };
 
+// The keys of Vim: the module `blinky_vim`.
+const vim = [_][]const u8{
+    "modules/vim/answers.c",
+    "modules/vim/blocks.c",
+    "modules/vim/brackets.c",
+    "modules/vim/calls.c",
+    "modules/vim/comments.c",
+    "modules/vim/edits.c",
+    "modules/vim/events.c",
+    "modules/vim/ex.c",
+    "modules/vim/ex_lines.c",
+    "modules/vim/ex_maps.c",
+    "modules/vim/ex_notes.c",
+    "modules/vim/ex_range.c",
+    "modules/vim/extensions.c",
+    "modules/vim/follow.c",
+    "modules/vim/global.c",
+    "modules/vim/histories.c",
+    "modules/vim/insert.c",
+    "modules/vim/insert_block.c",
+    "modules/vim/insert_edits.c",
+    "modules/vim/insert_type.c",
+    "modules/vim/jumps.c",
+    "modules/vim/kept.c",
+    "modules/vim/letters.c",
+    "modules/vim/line.c",
+    "modules/vim/lines.c",
+    "modules/vim/mappings.c",
+    "modules/vim/matches.c",
+    "modules/vim/module.c",
+    "modules/vim/motions.c",
+    "modules/vim/normal.c",
+    "modules/vim/notation.c",
+    "modules/vim/numbers.c",
+    "modules/vim/object_quotes.c",
+    "modules/vim/object_tags.c",
+    "modules/vim/object_texts.c",
+    "modules/vim/objects.c",
+    "modules/vim/operators.c",
+    "modules/vim/options.c",
+    "modules/vim/options_set.c",
+    "modules/vim/patterns.c",
+    "modules/vim/patterns_class.c",
+    "modules/vim/pending.c",
+    "modules/vim/prefixed.c",
+    "modules/vim/put.c",
+    "modules/vim/regions.c",
+    "modules/vim/registers.c",
+    "modules/vim/repeat.c",
+    "modules/vim/run.c",
+    "modules/vim/scratch.c",
+    "modules/vim/screen.c",
+    "modules/vim/screen_rows.c",
+    "modules/vim/screen_scroll.c",
+    "modules/vim/search.c",
+    "modules/vim/search_select.c",
+    "modules/vim/seek.c",
+    "modules/vim/shift.c",
+    "modules/vim/sort.c",
+    "modules/vim/substitute.c",
+    "modules/vim/surround.c",
+    "modules/vim/surround_again.c",
+    "modules/vim/targets.c",
+    "modules/vim/targets_far.c",
+    "modules/vim/typeahead.c",
+    "modules/vim/undo.c",
+    "modules/vim/visual.c",
+    "modules/vim/walk.c",
+};
+
 pub fn build(b: *std.Build) void {
     const target = b.standardTargetOptions(.{});
     const optimize = b.standardOptimizeOption(.{});
@@ -423,6 +493,24 @@ pub fn build(b: *std.Build) void {
     lsp_module.linkLibrary(library);
     b.installArtifact(lsp_library);
 
+    const vim_header = b.addTranslateC(.{
+        .root_source_file = b.path("include/blinky_vim.h"),
+        .target = target,
+        .optimize = optimize,
+    });
+    vim_header.addIncludePath(b.path("include"));
+    vim_header.defineCMacro("BLK_UNSTABLE", "1");
+    const vim_module = vim_header.addModule("blinky_vim");
+    const keys = b.createModule(.{ .target = target, .optimize = optimize });
+    keys.addIncludePath(b.path("src"));
+    keys.addIncludePath(b.path("include"));
+    keys.addIncludePath(b.path("modules"));
+    keys.addCSourceFiles(.{ .files = &vim, .flags = &.{ "-std=c11", "-fno-common" } });
+    const vim_library = b.addLibrary(.{ .name = "blinky_vim", .root_module = keys });
+    vim_module.linkLibrary(vim_library);
+    vim_module.linkLibrary(library);
+    b.installArtifact(vim_library);
+
     const tests = b.addTest(.{ .root_module = b.createModule(.{
         .root_source_file = b.path("tests/outside/app.zig"),
         .target = target,
@@ -431,6 +519,7 @@ pub fn build(b: *std.Build) void {
             .{ .name = "blinky", .module = module },
             .{ .name = "blinky_grammars", .module = grammars_module },
             .{ .name = "blinky_lsp", .module = lsp_module },
+            .{ .name = "blinky_vim", .module = vim_module },
         },
     }) });
     b.step("test", "A document and its colours, from Zig").dependOn(&b.addRunArtifact(tests).step);

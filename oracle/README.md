@@ -59,6 +59,7 @@ JavaScript: it reads what is written in that language.
 | `completion-near.mjs` | Writes `parity/recorded/completion-near.jsonl`: how far from the cursor the closest use of a word is, as `wordDistance.ts` answers it |
 | `fuzzy.mjs` | Writes `parity/recorded/fuzzy.jsonl`: how well some letters match a word, as the fuzzy filter of Monaco answers its tests, and others made by chance |
 | `lib.mjs` | What all of them need |
+| `vim.mjs` | Writes `parity/recorded/vim.tsv`: what Neovim 0.12.5 did with the keys of 22,376 cases, from the corpus of libeditor. It is the only one that does not ask Monaco |
 
 `tests/parity/` plays the steps. A call that this core does not have yet is a `skip` with its name. A test that cannot be
 the same is `different`, with its reason.

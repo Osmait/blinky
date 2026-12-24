@@ -1,0 +1,362 @@
+#define BLK_UNSTABLE
+#include "vim/follow.h"
+
+#include "base/assert.h"
+
+#include "blinky.h"
+#include "blinky_vim.h"
+#include "vim/edits.h"
+#include "vim/events.h"
+#include "vim/insert.h"
+#include "vim/insert_parts.h"
+#include "vim/jumps.h"
+#include "vim/kept.h"
+#include "vim/key.h"
+#include "vim/lines.h"
+#include "vim/notation.h"
+#include "vim/pending.h"
+#include "vim/scratch.h"
+#include "vim/structs.h"
+#include "vim/typeahead.h"
+#include "vim/visual.h"
+
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+
+#define CHANGES_AT_ONCE 32U
+#define ROWS_SHOWN_MAX 10000U // Of a block. A larger one shows only the row of the cursor.
+#define HASH_START 14695981039346656037ULL
+#define HASH_STEP 1099511628211ULL
+
+static uint64_t follow_change(const blk_change *change, uint64_t place, bool goes_after) {
+    const uint64_t start = change->start.byte;
+    const uint64_t end = change->end_old.byte;
+    BK_ASSERT(start <= end);
+    BK_ASSERT(change->end_new.byte >= start);
+    if (place < start || (place == start && !goes_after)) return place;
+    if (place < end) return start;
+    return place - end + change->end_new.byte;
+}
+
+/// Where a place is after the last changes of the document, from the one number `first` on.
+static uint32_t follow_place(
+    const blk_document *document, uint32_t first, uint32_t place, bool goes_after) {
+    blk_change changes[CHANGES_AT_ONCE];
+    uint64_t moved = place;
+    uint32_t at = first;
+    uint32_t count = blk_document_changes_from(document, at, changes, CHANGES_AT_ONCE);
+    BK_ASSERT(first <= count);
+    while (at < count) {
+        const uint32_t here = count - at < CHANGES_AT_ONCE ? count - at : CHANGES_AT_ONCE;
+        for (uint32_t index = 0; index < here; index += 1) {
+            moved = follow_change(&changes[index], moved, goes_after);
+        }
+        at += here;
+        if (at < count) {
+            count = blk_document_changes_from(document, at, changes, CHANGES_AT_ONCE);
+        }
+    }
+    BK_ASSERT(moved < BK_VIM_NOWHERE);
+    return (uint32_t)moved;
+}
+
+/// What the app wrote just before the cursor of an insert, as a proposal or the other bracket, is
+/// also of the change that `.` does again.
+static void follow_record(bk_vim_window *window) {
+    const blk_document *document = window->buffer->document;
+    struct blk_vim *vim = window->vim;
+    BK_ASSERT(window->mode == BK_VIM_INSERT || window->mode == BK_VIM_REPLACE);
+    BK_ASSERT(document != NULL);
+    const uint32_t count = blk_document_changes(document, NULL, 0);
+    uint64_t cursor = window->cursor;
+    for (uint32_t index = 0; index < count && index < CHANGES_AT_ONCE; index += 1) {
+        blk_change change = {0};
+        (void)blk_document_changes_from(document, index, &change, 1);
+        if (change.end_old.byte != cursor) {
+            cursor = follow_change(&change, cursor, false);
+            continue;
+        }
+        const uint64_t gone = change.end_old.point - change.start.point;
+        for (uint64_t letter = 0; letter < gone; letter += 1) {
+            bk_vim_repeat_key(vim, BK_VIM_KEY_BACKSPACE);
+        }
+        const uint32_t start = follow_place(
+            document, index + 1U, (uint32_t)change.start.byte, true);
+        const uint32_t end = follow_place(
+            document, index + 1U, (uint32_t)change.end_new.byte, false);
+        if (start < end) bk_vim_record_text(&vim->repeat_next, bk_vim_copy(window, start, end));
+        cursor = change.end_new.byte;
+    }
+    window->cursor = (uint32_t)cursor;
+}
+
+/// The places of a window after the last changes of its text.
+static void follow_text(bk_vim_window *window) {
+    const blk_document *document = window->buffer->document;
+    BK_ASSERT(document != NULL);
+    BK_ASSERT(window->id > 0);
+    uint32_t *const places[] = {&window->cursor, &window->anchor, &window->insert.start,
+        &window->insert.start_first, &window->insert.block_origin, &window->line.origin,
+        &window->confirm.origin};
+    for (uint32_t index = 0; index < sizeof(places) / sizeof(places[0]); index += 1) {
+        *places[index] = follow_place(document, 0, *places[index], false);
+    }
+    if (window->insert.block_count > 0) {
+        window->insert.block_count = 0;
+        window->vim->block_window = 0;
+    }
+    window->insert.indent_row = BK_VIM_NOWHERE;
+    window->is_screen_known = false;
+}
+
+void bk_vim_follow_others(bk_vim_window *window) {
+    struct blk_vim *vim = window->vim;
+    BK_ASSERT(window->buffer != NULL);
+    BK_ASSERT(vim->frames_count <= BK_VIM_FRAMES_MAX);
+    for (uint32_t index = 0; index < vim->windows_max; index += 1) {
+        bk_vim_window *other = &vim->windows[index];
+        if (other == window || other->buffer != window->buffer) continue;
+        follow_text(other);
+        other->version = window->version;
+    }
+    for (uint32_t index = 0; index < vim->frames_count; index += 1) {
+        bk_vim_frame *frame = &vim->frames[index];
+        if (vim->windows[frame->window - 1U].buffer != window->buffer) continue;
+        for (uint32_t line = frame->line_at; line < frame->lines_count; line += 1) {
+            const int64_t place = (int64_t)frame->lines[line] + frame->moved;
+            frame->lines[line] = follow_place(window->buffer->document, 0, (uint32_t)place, false);
+        }
+        frame->moved = 0;
+    }
+}
+
+/// The place before the letter that ends in one, or the end of the line before.
+static uint32_t follow_before(const bk_vim_window *window, uint32_t place) {
+    const bk_vim_place at = bk_vim_place_of(window, place);
+    BK_ASSERT(at.column <= place);
+    BK_ASSERT(place <= bk_vim_size(window));
+    if (place == 0) return 0;
+    if (at.column == 0) return place - 1U;
+    return place - at.column + bk_vim_step_before(bk_vim_line(window, at.row), at.column);
+}
+
+/// The cursor and the other end are on letters of the text.
+static void follow_clamp(bk_vim_window *window) {
+    const uint32_t size = bk_vim_size(window);
+    if (window->cursor > size) window->cursor = size;
+    if (window->anchor > size) window->anchor = size;
+    const bk_vim_place cursor = bk_vim_place_of(window, window->cursor);
+    if (window->mode == BK_VIM_NORMAL) window->cursor = bk_vim_byte_on_letter(window, cursor);
+    if (bk_vim_is_visual(window->mode)) {
+        const bk_vim_place anchor = bk_vim_place_of(window, window->anchor);
+        window->cursor = bk_vim_byte_of(window, bk_vim_in_line(window, cursor));
+        window->anchor = bk_vim_byte_of(window, bk_vim_in_line(window, anchor));
+    }
+    BK_ASSERT(window->cursor <= size);
+    BK_ASSERT(window->anchor <= size);
+}
+
+/// The app selected something: a click, or another command of its editor.
+static void follow_selection(
+    bk_vim_window *window, const blk_selection *main, uint32_t count, bk_vim_told told) {
+    const uint32_t anchor = (uint32_t)main->anchor;
+    const uint32_t cursor = (uint32_t)main->cursor;
+    BK_ASSERT(cursor <= bk_vim_size(window));
+    BK_ASSERT(count > 0);
+    if (told.is_jump) bk_vim_jump_add(window, window->cursor);
+    const bool inserts = window->mode == BK_VIM_INSERT || window->mode == BK_VIM_REPLACE;
+    const bool is_empty = anchor == cursor && count == 1;
+    if (window->mode == BK_VIM_COMMAND_LINE || (inserts && (is_empty || !told.is_told))) {
+        window->cursor = cursor;
+        if (inserts) bk_vim_insert_alone(window);
+        window->wants_again = true;
+        return;
+    }
+    if (is_empty) {
+        if (bk_vim_is_visual(window->mode)) bk_vim_visual_close(window);
+        window->cursor = bk_vim_byte_on_letter(window, bk_vim_place_of(window, cursor));
+        window->wants_again = true;
+        return;
+    }
+    if (inserts) (void)bk_vim_insert_close(window);
+    bk_vim_pending_clear(window);
+    window->mode = BK_VIM_VISUAL;
+    window->block_to_end = false;
+    window->anchor = anchor <= cursor ? anchor : follow_before(window, anchor);
+    window->cursor = anchor < cursor ? follow_before(window, cursor) : cursor;
+    follow_clamp(window);
+    window->wants_again = true;
+}
+
+void bk_vim_follow(bk_vim_window *window, bk_vim_told told) {
+    const blk_document *document = window->buffer->document;
+    const uint64_t version = bk_vim_version(window);
+    blk_selection main = {0};
+    const uint32_t count = blk_editor_selections(window->editor, &main, 1);
+    BK_ASSERT(count > 0);
+    bool is_same = count == window->selected_count && main.anchor == window->selected_anchor &&
+                   main.cursor == window->selected_cursor;
+    if (window->version != version) {
+        const bool knows_all = blk_document_changes_since(document) == window->version;
+        if (knows_all) {
+            // The editor moves its selection with the text, to one side or to the other.
+            is_same = false;
+            for (uint32_t side = 0; side < 2 && !is_same; side += 1) {
+                const bool goes_after = side == 1;
+                is_same = count == window->selected_count &&
+                          main.anchor ==
+                              follow_place(document, 0, window->selected_anchor, goes_after) &&
+                          main.cursor ==
+                              follow_place(document, 0, window->selected_cursor, goes_after);
+            }
+            const bool inserts = window->mode == BK_VIM_INSERT || window->mode == BK_VIM_REPLACE;
+            if (inserts && window->vim->is_repeat_recording) follow_record(window);
+            const uint32_t cursor = window->cursor;
+            follow_text(window);
+            if (inserts && window->vim->is_repeat_recording) window->cursor = cursor;
+        }
+        window->version = version;
+    }
+    follow_clamp(window);
+    if (!is_same) follow_selection(window, &main, count, told);
+    BK_ASSERT(window->cursor <= bk_vim_size(window));
+}
+
+/// The place after the letter of a place. At the end of a line, it is its line break.
+static uint32_t follow_after(const bk_vim_window *window, uint32_t place) {
+    const bk_vim_place at = bk_vim_place_of(window, place);
+    const bk_vim_text line = bk_vim_line(window, at.row);
+    BK_ASSERT(at.column <= line.size);
+    BK_ASSERT(at.column <= place);
+    if (at.column >= line.size) return bk_vim_line_next(window, at.row);
+    return place - at.column + bk_vim_step_after(line, at.column);
+}
+
+/// The rows of a block, with the one of the cursor first. False if there are too many.
+static bool follow_show_block(bk_vim_window *window) {
+    const bk_vim_region region = bk_vim_visual_region(window);
+    BK_ASSERT(region.kind == BK_VIM_BLOCK);
+    const uint32_t rows = region.end.row - region.start.row + 1U;
+    if (rows > ROWS_SHOWN_MAX) return false;
+    blk_selection *all = bk_vim_scratch_take(
+        &window->vim->scratch, (uint64_t)rows * sizeof(blk_selection));
+    if (all == NULL) return false;
+    const uint32_t cursor_row = bk_vim_place_of(window, window->cursor).row;
+    const bool is_left = bk_vim_visual_is_left(window);
+    uint32_t next = 1;
+    for (uint32_t row = region.start.row; row <= region.end.row; row += 1) {
+        const bk_vim_letters letters = bk_vim_block_letters(window, row, region.left, region.right);
+        const uint64_t start = (uint64_t)bk_vim_line_start(window, row) + letters.start;
+        const uint64_t end = (uint64_t)bk_vim_line_start(window, row) + letters.end;
+        const uint32_t at = row == cursor_row ? 0U : next;
+        if (row != cursor_row) next += 1;
+        BK_ASSERT(at < rows);
+        all[at] = (blk_selection){.anchor = is_left ? end : start, .cursor = is_left ? start : end};
+    }
+    return blk_editor_select(window->editor, all, rows, NULL) == BLK_OK;
+}
+
+static blk_selection follow_wanted(const bk_vim_window *window) {
+    const uint32_t cursor = window->cursor;
+    const uint32_t anchor = window->anchor;
+    BK_ASSERT(cursor <= bk_vim_size(window));
+    if (window->mode == BK_VIM_VISUAL_LINE) {
+        const uint32_t cursor_row = bk_vim_place_of(window, cursor).row;
+        const uint32_t anchor_row = bk_vim_place_of(window, anchor).row;
+        const bool is_down = cursor_row >= anchor_row;
+        const uint32_t start = bk_vim_line_start(window, is_down ? anchor_row : cursor_row);
+        const uint32_t end = bk_vim_line_next(window, is_down ? cursor_row : anchor_row);
+        return (blk_selection){.anchor = is_down ? start : end, .cursor = is_down ? end : start};
+    }
+    if (window->mode == BK_VIM_VISUAL || window->mode == BK_VIM_VISUAL_BLOCK) {
+        BK_ASSERT(anchor <= bk_vim_size(window));
+        if (anchor <= cursor) {
+            return (blk_selection){.anchor = anchor, .cursor = follow_after(window, cursor)};
+        }
+        return (blk_selection){.anchor = follow_after(window, anchor), .cursor = cursor};
+    }
+    return (blk_selection){.anchor = cursor, .cursor = cursor};
+}
+
+void bk_vim_show(bk_vim_window *window) {
+    BK_ASSERT(window->editor != NULL);
+    BK_ASSERT(window->cursor <= bk_vim_size(window));
+    blk_selection now = {0};
+    if (window->mode != BK_VIM_VISUAL_BLOCK || !follow_show_block(window)) {
+        const blk_selection wanted = follow_wanted(window);
+        const uint32_t count = blk_editor_selections(window->editor, &now, 1);
+        if (count != 1 || now.anchor != wanted.anchor || now.cursor != wanted.cursor) {
+            // While the app types with an input method it stays, and the next key puts it.
+            (void)blk_editor_select(window->editor, &wanted, 1, NULL);
+        }
+    }
+    window->selected_count = blk_editor_selections(window->editor, &now, 1);
+    window->selected_anchor = (uint32_t)now.anchor;
+    window->selected_cursor = (uint32_t)now.cursor;
+    window->version = bk_vim_version(window);
+}
+
+uint32_t bk_vim_state_flags(const bk_vim_window *window) {
+    const struct blk_vim *vim = window->vim;
+    BK_ASSERT(vim != NULL);
+    BK_ASSERT(window->pending.op <= BK_VIM_OP_ACTION);
+    uint32_t flags = 0;
+    if (window->pending.op != BK_VIM_OP_NONE) flags |= BLK_VIM_STATE_OPERATOR;
+    if (vim->blocked.number != 0) flags |= BLK_VIM_STATE_WAITING;
+    if (vim->options.highlights && vim->search.is_shown) flags |= BLK_VIM_STATE_MATCHES;
+    if (window->is_one_command) flags |= BLK_VIM_STATE_ONE_COMMAND;
+    if (window->is_finding) flags |= BLK_VIM_STATE_FINDING;
+    return flags;
+}
+
+static uint64_t follow_hash(uint64_t hash, bk_vim_text text) {
+    uint64_t next = hash;
+    BK_ASSERT(text.bytes != NULL || text.size == 0);
+    for (uint32_t at = 0; at < text.size; at += 1) next = (next ^ text.bytes[at]) * HASH_STEP;
+    BK_ASSERT(text.size > 0 || next == hash);
+    return (next ^ text.size) * HASH_STEP;
+}
+
+/// The keys of a command that is not complete, as text.
+static void follow_keys(bk_vim_window *window) {
+    const struct blk_vim *vim = window->vim;
+    BK_ASSERT(window->pending.keys_count <= BK_VIM_PENDING_KEYS);
+    BK_ASSERT(window->shown.room > 0);
+    bk_vim_build build = bk_vim_build_open(&window->vim->scratch);
+    for (uint32_t index = 0; index < window->pending.keys_count; index += 1) {
+        bk_vim_notation_write(vim, &build, window->pending.keys[index]);
+    }
+    if (vim->waits_mapping && vim->keys_window == window->id) {
+        for (uint32_t index = vim->typeahead.count; index > 0; index -= 1) {
+            bk_vim_notation_write(vim, &build, vim->typeahead.keys[index - 1U].key);
+        }
+    }
+    window->shown.size = 0;
+    (void)bk_vim_kept_set(&window->shown, bk_vim_build_text(&build));
+}
+
+void bk_vim_tell(bk_vim_window *window) {
+    struct blk_vim *vim = window->vim;
+    follow_keys(window);
+    bk_vim_event event = {.kind = BLK_VIM_EVENT_MODE, .window = window->id, .count = 1};
+    if (window->mode != window->mode_told) {
+        window->mode_told = window->mode;
+        (void)bk_vim_event_add(vim, &event, (bk_vim_text){0}, (bk_vim_text){0});
+    }
+    const uint32_t numbers[] = {
+        window->line.cursor, vim->recording, bk_vim_state_flags(window), window->line.is_confirm};
+    uint64_t hash = follow_hash(HASH_START, bk_vim_kept_text(&window->shown));
+    if (window->mode == BK_VIM_COMMAND_LINE) {
+        hash = follow_hash(hash, bk_vim_kept_text(&window->line.text));
+    }
+    for (uint32_t index = 0; index < sizeof(numbers) / sizeof(numbers[0]); index += 1) {
+        hash = (hash ^ numbers[index]) * HASH_STEP;
+    }
+    if (hash == window->status) return;
+    window->status = hash;
+    event.kind = BLK_VIM_EVENT_STATE;
+    (void)bk_vim_event_add(vim, &event, (bk_vim_text){0}, (bk_vim_text){0});
+    BK_ASSERT(window->status == hash);
+    BK_ASSERT(window->mode_told == window->mode);
+}

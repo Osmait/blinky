@@ -1,0 +1,166 @@
+#define BLK_UNSTABLE
+#include "vim/jumps.h"
+
+#include "base/assert.h"
+#include "base/memory.h"
+
+#include "vim/edits.h"
+#include "vim/letters.h"
+#include "vim/lines.h"
+#include "vim/structs.h"
+#include "vim/visual.h"
+
+#include <stdbool.h>
+#include <stdint.h>
+
+static void jumps_drop(bk_vim_window *window, uint32_t index) {
+    BK_ASSERT(index < window->jumps_count);
+    BK_ASSERT(window->jumps_count <= BK_VIM_JUMPS_MAX);
+    bk_vim_mark_clear(window, &window->jumps[index]);
+    const uint32_t after = window->jumps_count - index - 1U;
+    bk_memory_move(
+        &window->jumps[index], &window->jumps[index + 1U], (uint64_t)after * sizeof(bk_vim_mark));
+    window->jumps_count -= 1;
+}
+
+void bk_vim_jump_add(bk_vim_window *window, uint32_t place) {
+    const uint32_t row = bk_vim_place_of(window, place).row;
+    BK_ASSERT(window->jumps_count <= BK_VIM_JUMPS_MAX);
+    // One for each line: the older one goes away.
+    uint32_t index = 0;
+    while (index < window->jumps_count) {
+        const uint32_t other = bk_vim_mark_place(window, &window->jumps[index]);
+        if (bk_vim_place_of(window, other).row == row) {
+            jumps_drop(window, index);
+        } else {
+            index += 1;
+        }
+    }
+    if (window->jumps_count == BK_VIM_JUMPS_MAX) jumps_drop(window, 0);
+    bk_vim_mark *added = &window->jumps[window->jumps_count];
+    *added = (bk_vim_mark){0};
+    bk_vim_mark_set(window, added, place);
+    if (added->is_set) window->jumps_count += 1;
+    window->jump_at = window->jumps_count;
+    bk_vim_mark_set(window, &window->jump_mark, place);
+    BK_ASSERT(window->jumps_count <= BK_VIM_JUMPS_MAX);
+}
+
+bool bk_vim_jump_go(bk_vim_window *window, uint32_t count, bool is_back) {
+    BK_ASSERT(count > 0);
+    BK_ASSERT(window->jump_at <= window->jumps_count);
+    if (is_back) {
+        // The place where it goes back from can be reached with CTRL-I.
+        if (window->jump_at == window->jumps_count) {
+            bk_vim_jump_add(window, window->cursor);
+            if (window->jumps_count == 0) return false;
+            window->jump_at = window->jumps_count - 1U;
+        }
+        if (count > window->jump_at) return false;
+        window->jump_at -= count;
+    } else {
+        if (count >= window->jumps_count - window->jump_at) return false;
+        window->jump_at += count;
+    }
+    const uint32_t place = bk_vim_mark_place(window, &window->jumps[window->jump_at]);
+    window->cursor = bk_vim_byte_on_letter(window, bk_vim_place_of(window, place));
+    window->wants_again = true;
+    return true;
+}
+
+void bk_vim_jumps_clear(bk_vim_window *window) {
+    BK_ASSERT(window->buffer != NULL);
+    while (window->jumps_count > 0) jumps_drop(window, window->jumps_count - 1U);
+    bk_vim_mark_clear(window, &window->jump_mark);
+    window->jump_at = 0;
+    BK_ASSERT(!window->jump_mark.is_set);
+}
+
+static bk_vim_special jumps_special(uint32_t letter) {
+    BK_ASSERT(letter != 0);
+    BK_ASSERT(BK_VIM_MARK_SPECIALS > BK_VIM_MARK_QUOTE);
+    switch (letter) {
+    case '[':
+        return BK_VIM_MARK_START;
+    case ']':
+        return BK_VIM_MARK_END;
+    case '.':
+        return BK_VIM_MARK_CHANGE;
+    case '^':
+        return BK_VIM_MARK_INSERT;
+    case '"':
+        return BK_VIM_MARK_QUOTE;
+    default:
+        return BK_VIM_MARK_SPECIALS;
+    }
+}
+
+/// `'<` and `'>`. The second one is the end of its line, if the area was of lines.
+static uint32_t jumps_area(const bk_vim_window *window, bool is_end) {
+    bk_vim_visual visual = {.mode = BK_VIM_NORMAL};
+    BK_ASSERT(window->buffer != NULL);
+    if (!bk_vim_visual_last(window, &visual)) return BK_VIM_NOWHERE;
+    const uint32_t first = visual.start < visual.end ? visual.start : visual.end;
+    const uint32_t last = visual.start < visual.end ? visual.end : visual.start;
+    BK_ASSERT(first <= last);
+    if (!is_end) return first;
+    if (visual.mode != BK_VIM_VISUAL_LINE) return last;
+    return bk_vim_line_end(window, bk_vim_place_of(window, last).row);
+}
+
+uint32_t bk_vim_letter_mark(const bk_vim_window *window, uint32_t letter) {
+    const bk_vim_buffer *buffer = window->buffer;
+    BK_ASSERT(buffer != NULL);
+    if (bk_vim_is_alpha(letter)) {
+        const uint32_t index = bk_vim_lower(letter) - 'a';
+        BK_ASSERT(index < BK_VIM_MARKS);
+        return bk_vim_mark_place(window, &buffer->marks[index]);
+    }
+    if (letter == '\'' || letter == '`') return bk_vim_mark_place(window, &window->jump_mark);
+    if (letter == '<' || letter == '>') return jumps_area(window, letter == '>');
+    const bk_vim_special special = jumps_special(letter);
+    if (special == BK_VIM_MARK_SPECIALS) return BK_VIM_NOWHERE;
+    const uint32_t place = bk_vim_mark_place(window, &buffer->specials[special]);
+    return place == BK_VIM_NOWHERE && letter == '"' ? 0 : place;
+}
+
+bool bk_vim_letter_mark_set(bk_vim_window *window, uint32_t letter, uint32_t place) {
+    bk_vim_buffer *buffer = window->buffer;
+    BK_ASSERT(place <= bk_vim_size(window));
+    if (bk_vim_is_alpha(letter)) {
+        const uint32_t index = bk_vim_lower(letter) - 'a';
+        BK_ASSERT(index < BK_VIM_MARKS);
+        bk_vim_mark_set(window, &buffer->marks[index], place);
+        return true;
+    }
+    if (letter == '\'' || letter == '`') {
+        bk_vim_jump_add(window, place);
+        return true;
+    }
+    if (letter == '<' || letter == '>') {
+        bk_vim_visual visual = {.mode = BK_VIM_NORMAL};
+        if (!bk_vim_visual_last(window, &visual)) {
+            visual = (bk_vim_visual){.mode = BK_VIM_VISUAL, .start = place, .end = place};
+        }
+        if (letter == '<') visual.start = place;
+        if (letter == '>') visual.end = place;
+        bk_vim_visual_keep(window, &visual);
+        return true;
+    }
+    if (letter != '[' && letter != ']') return false;
+    bk_vim_mark_set(window, &buffer->specials[jumps_special(letter)], place);
+    return true;
+}
+
+void bk_vim_marks_clear(bk_vim_window *window) {
+    bk_vim_buffer *buffer = window->buffer;
+    BK_ASSERT(buffer != NULL);
+    BK_ASSERT(buffer->document != NULL);
+    for (uint32_t index = 0; index < BK_VIM_MARKS; index += 1) {
+        bk_vim_mark_clear(window, &buffer->marks[index]);
+    }
+    for (uint32_t index = 0; index < BK_VIM_MARK_SPECIALS; index += 1) {
+        bk_vim_mark_clear(window, &buffer->specials[index]);
+    }
+    buffer->visual.is_set = false;
+}

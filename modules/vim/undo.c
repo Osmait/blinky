@@ -1,0 +1,100 @@
+// Undo and redo, and where they leave the cursor: `u_undoredo` of Vim.
+#define BLK_UNSTABLE
+#include "vim/operators.h"
+
+#include "base/assert.h"
+
+#include "blinky.h"
+#include "vim/edits.h"
+#include "vim/events.h"
+#include "vim/follow.h"
+#include "vim/lines.h"
+#include "vim/scratch.h"
+#include "vim/structs.h"
+
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+
+#define CHANGES_AT_ONCE 64U
+
+typedef struct undo_changes {
+    uint32_t row_first; // Of all the places that changed.
+    uint32_t place;     // The one that was given, moved with them.
+} undo_changes;
+
+/// Goes through what the last undo or redo changed.
+static undo_changes undo_follow(const bk_vim_window *window, uint32_t place) {
+    const blk_document *document = window->buffer->document;
+    BK_ASSERT(document != NULL);
+    undo_changes all = {.row_first = BK_VIM_NOWHERE, .place = place};
+    int64_t moved = place;
+    blk_change changes[CHANGES_AT_ONCE];
+    uint32_t first = 0;
+    uint32_t count = 1;
+    while (first < count) {
+        count = blk_document_changes_from(document, first, changes, CHANGES_AT_ONCE);
+        const uint32_t here = count - first < CHANGES_AT_ONCE ? count - first : CHANGES_AT_ONCE;
+        for (uint32_t index = 0; index < here; index += 1) {
+            const blk_change *change = &changes[index];
+            if (change->start.line < all.row_first) all.row_first = (uint32_t)change->start.line;
+            if (moved <= (int64_t)change->start.byte) continue;
+            if (moved >= (int64_t)change->end_old.byte) {
+                moved += (int64_t)change->end_new.byte - (int64_t)change->end_old.byte;
+            } else {
+                moved = (int64_t)change->start.byte;
+            }
+        }
+        if (here == 0) break;
+        first += here;
+    }
+    BK_ASSERT(moved >= 0);
+    all.place = (uint32_t)moved;
+    return all;
+}
+
+/// The cursor goes where it was before the step, or where the step starts if nobody knows.
+static void undo_cursor(bk_vim_window *window, uint32_t saved, bool is_redo) {
+    const uint32_t old = saved != BK_VIM_NOWHERE ? saved : window->cursor;
+    const undo_changes changes = undo_follow(window, old);
+    if (saved != BK_VIM_NOWHERE) {
+        // The place is of the text before the step, which is the one of now after an undo.
+        const uint32_t place = is_redo ? changes.place : old;
+        window->cursor = bk_vim_byte_on_letter(window, bk_vim_place_of(window, place));
+    } else {
+        const uint32_t last = bk_vim_row_last(window);
+        const uint32_t row = changes.row_first < last ? changes.row_first : last;
+        const uint32_t want = bk_vim_want(window);
+        window->cursor = bk_vim_line_start(window, row) + bk_vim_line_column(window, row, want);
+        BK_ASSERT(row <= last);
+    }
+    window->wants_again = true;
+    BK_ASSERT(window->cursor <= bk_vim_size(window));
+    // `. is the start of the first line, whatever the letter that changed.
+    const uint32_t last = bk_vim_row_last(window);
+    const uint32_t row = changes.row_first < last ? changes.row_first : last;
+    bk_vim_mark_set(
+        window, &window->buffer->specials[BK_VIM_MARK_CHANGE], bk_vim_line_start(window, row));
+}
+
+bool bk_vim_undo(bk_vim_window *window, uint32_t count, bool is_redo) {
+    BK_ASSERT(count > 0);
+    BK_ASSERT(window->change_depth == 0 || window->vim->frames_count > 0);
+    blk_document *document = window->buffer->document;
+    for (uint32_t left = count; left > 0; left -= 1) {
+        (void)bk_vim_want(window); // The one of the cursor where it is now.
+        blk_answer answer = {.size = sizeof(answer)};
+        const blk_result done = is_redo ? blk_document_redo(document, &answer)
+                                        : blk_document_undo(document, &answer);
+        if (done != BLK_OK) {
+            bk_vim_say(window, BK_VIM_SAYS,
+                is_redo ? BK_VIM_TEXT("Already at newest change")
+                        : BK_VIM_TEXT("Already at oldest change"));
+            break;
+        }
+        undo_cursor(window, bk_vim_undo_cursor_of(window, answer.tag), is_redo);
+        window->version = bk_vim_version(window);
+        bk_vim_follow_others(window);
+    }
+    return true;
+}

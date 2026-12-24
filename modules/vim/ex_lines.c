@@ -1,0 +1,228 @@
+// The commands of `:` that change or show whole lines.
+#define BLK_UNSTABLE
+#include "base/assert.h"
+
+#include "vim/edits.h"
+#include "vim/events.h"
+#include "vim/ex_parts.h"
+#include "vim/letters.h"
+#include "vim/lines.h"
+#include "vim/operators.h"
+#include "vim/registers.h"
+#include "vim/scratch.h"
+#include "vim/structs.h"
+
+#include <stdbool.h>
+#include <stddef.h>
+#include <stdint.h>
+
+/// `:d x 3`: the register, and then the count.
+static bool ex_lines_read(bk_vim_window *window, const bk_vim_ex_command *command,
+    bk_vim_ex_range *range, uint32_t *reg) {
+    const bk_vim_text text = command->argument;
+    const uint8_t first = text.size > 0 ? text.bytes[0] : 0;
+    const bool has_register = first != 0 && !bk_vim_is_digit(first) &&
+                              bk_vim_register_is_name(first);
+    BK_ASSERT(range != NULL);
+    *range = command->range;
+    *reg = has_register ? first : 0U;
+    BK_ASSERT(range->first <= range->last);
+    return bk_vim_ex_count(
+        window, range, bk_vim_text_part(text, has_register ? 1U : 0U, text.size));
+}
+
+static bool ex_lines_take(bk_vim_window *window, const bk_vim_ex_command *command) {
+    bk_vim_ex_range range = {0};
+    uint32_t reg = 0;
+    BK_ASSERT(command->id == BK_VIM_EX_DELETE || command->id == BK_VIM_EX_YANK);
+    if (!ex_lines_read(window, command, &range, &reg)) return false;
+    const bk_vim_region region = bk_vim_region_lines(range.first, range.last);
+    if (command->id == BK_VIM_EX_YANK) {
+        const uint32_t cursor = window->cursor;
+        const bool is_done = bk_vim_yank(window, &region, reg);
+        window->cursor = cursor;
+        return is_done;
+    }
+    if (!bk_vim_operate(window, BK_VIM_OP_DELETE, &region, reg, 1)) return false;
+    bk_vim_ex_go(window, range.first);
+    BK_ASSERT(window->cursor <= bk_vim_size(window));
+    return true;
+}
+
+static bool ex_lines_join(bk_vim_window *window, const bk_vim_ex_command *command) {
+    const uint32_t last = bk_vim_row_last(window);
+    const bool has_count = command->argument.size > 0;
+    bk_vim_ex_range range = command->range;
+    if (!bk_vim_ex_count(window, &range, command->argument)) return false;
+    uint32_t count = range.last - range.first + 1U;
+    BK_ASSERT(range.last <= last);
+    if (range.given < 2 && !has_count) count = 2;
+    if (count > last - range.first + 1U) count = last - range.first + 1U;
+    if (count < 2) return true;
+    if (!bk_vim_join(window, range.first, count, !command->has_bang)) return false;
+    bk_vim_ex_go(window, range.first);
+    BK_ASSERT(window->cursor <= bk_vim_size(window));
+    return true;
+}
+
+/// Where `:m` and `:t` put the lines: after a row, or before the first one with -1.
+static bool ex_lines_target(bk_vim_window *window, bk_vim_text argument, int64_t *row) {
+    bk_vim_ex_reader reader = {.window = window, .text = argument};
+    bool is_there = false;
+    BK_ASSERT(row != NULL);
+    const uint32_t now = bk_vim_place_of(window, window->cursor).row;
+    if (!bk_vim_ex_address(&reader, now, row, &is_there)) return false;
+    if (!is_there) {
+        bk_vim_fail(window, BK_VIM_TEXT("E14: Invalid address"), (bk_vim_text){0});
+        return false;
+    }
+    if (*row < -1 || *row > (int64_t)bk_vim_row_last(window)) {
+        bk_vim_fail(window, BK_VIM_TEXT("E16: Invalid range"), (bk_vim_text){0});
+        return false;
+    }
+    BK_ASSERT(reader.at <= argument.size);
+    return true;
+}
+
+/// Some lines, with an end after each one, or before each one if they go after the last line.
+static bk_vim_text ex_lines_text(
+    const bk_vim_window *window, const bk_vim_ex_range *range, bool goes_last) {
+    bk_vim_build build = bk_vim_build_open(&window->vim->scratch);
+    BK_ASSERT(range->first <= range->last);
+    BK_ASSERT(range->last <= bk_vim_row_last(window));
+    if (goes_last) bk_vim_build_fill(&build, '\n', 1);
+    bk_vim_build_add(&build, bk_vim_copy(window, bk_vim_line_start(window, range->first),
+                                 bk_vim_line_end(window, range->last)));
+    if (!goes_last) bk_vim_build_fill(&build, '\n', 1);
+    return bk_vim_build_text(&build);
+}
+
+/// Where a line goes if it goes after a row.
+static uint32_t ex_lines_place(const bk_vim_window *window, int64_t row) {
+    BK_ASSERT(row >= -1);
+    BK_ASSERT(row <= (int64_t)bk_vim_row_last(window));
+    return row < 0 ? 0U : bk_vim_line_next(window, (uint32_t)row);
+}
+
+/// `beginline(BL_SOL)` in a row.
+static void ex_lines_end(bk_vim_window *window, uint32_t row, uint32_t want) {
+    const uint32_t last = bk_vim_row_last(window);
+    const uint32_t there = row < last ? row : last;
+    BK_ASSERT(there <= last);
+    window->cursor = bk_vim_line_start(window, there) + bk_vim_line_column(window, there, want);
+    if (window->vim->options.starts_line) window->wants_again = true;
+    BK_ASSERT(window->cursor <= bk_vim_size(window));
+}
+
+static bool ex_lines_copy(bk_vim_window *window, const bk_vim_ex_command *command) {
+    const uint32_t want = bk_vim_want(window);
+    const bk_vim_ex_range *range = &command->range;
+    int64_t row = 0;
+    if (!ex_lines_target(window, command->argument, &row)) return false;
+    const uint32_t place = ex_lines_place(window, row);
+    const bk_vim_text text = ex_lines_text(window, range, row == (int64_t)bk_vim_row_last(window));
+    BK_ASSERT(range->first <= range->last);
+    if (!bk_vim_change(window, place, place, text)) return false;
+    ex_lines_end(window, (uint32_t)(row + 1) + (range->last - range->first), want);
+    BK_ASSERT(window->cursor <= bk_vim_size(window));
+    return true;
+}
+
+static bool ex_lines_move(bk_vim_window *window, const bk_vim_ex_command *command) {
+    const uint32_t want = bk_vim_want(window);
+    const bk_vim_ex_range *range = &command->range;
+    const uint32_t last = bk_vim_row_last(window);
+    int64_t row = 0;
+    if (!ex_lines_target(window, command->argument, &row)) return false;
+    if (row >= (int64_t)range->first && row < (int64_t)range->last) {
+        bk_vim_fail(window, BK_VIM_TEXT("E134: Cannot move a range of lines into itself"),
+            (bk_vim_text){0});
+        return false;
+    }
+    if (row == (int64_t)range->last || row == (int64_t)range->first - 1) {
+        ex_lines_end(window, range->last, want); // They are there.
+        return true;
+    }
+    const uint32_t place = ex_lines_place(window, row);
+    const bk_vim_text text = ex_lines_text(window, range, row == (int64_t)last);
+    uint32_t start = bk_vim_line_start(window, range->first);
+    const uint32_t end = bk_vim_line_next(window, range->last);
+    // With the last line goes the end of the one before.
+    if (range->last == last && range->first > 0) start = bk_vim_line_end(window, range->first - 1U);
+    const bool goes_up = place <= start;
+    BK_ASSERT(goes_up || place >= end);
+    bk_vim_edits edits = bk_vim_edits_open(window);
+    if (goes_up) bk_vim_edits_add(&edits, place, place, text);
+    bk_vim_edits_add(&edits, start, end, (bk_vim_text){0});
+    if (!goes_up) bk_vim_edits_add(&edits, place, place, text);
+    if (!bk_vim_edits_apply(window, &edits)) return false;
+    const uint32_t lines = range->last - range->first + 1U;
+    ex_lines_end(window, goes_up ? (uint32_t)(row + (int64_t)lines) : (uint32_t)row, want);
+    BK_ASSERT(window->cursor <= bk_vim_size(window));
+    return true;
+}
+
+/// `:>>` goes twice: one of the signs is the name, and the others are in the argument.
+static bool ex_lines_shift(bk_vim_window *window, const bk_vim_ex_command *command) {
+    const bool is_left = command->id == BK_VIM_EX_LEFT;
+    const uint8_t sign = is_left ? '<' : '>';
+    bk_vim_ex_range range = command->range;
+    uint32_t more = 0;
+    while (more < command->argument.size && command->argument.bytes[more] == sign) more += 1;
+    const bk_vim_text rest = bk_vim_text_part(command->argument, more, command->argument.size);
+    if (!bk_vim_ex_count(window, &range, rest)) return false;
+    const uint32_t want = bk_vim_want(window);
+    if (!bk_vim_shift(window, range.first, range.last, is_left, more + 1U)) return false;
+    BK_ASSERT(range.last <= bk_vim_row_last(window));
+    // The column is the indentation of the last line that has something.
+    uint32_t column = bk_vim_line_column(window, range.first, want);
+    uint32_t row = range.last;
+    while (row > range.first && bk_vim_line_size(window, row) == 0) row -= 1;
+    const bk_vim_text line = bk_vim_line(window, row);
+    if (line.size > 0) column = bk_vim_blanks(line);
+    window->cursor = bk_vim_byte_on_letter(
+        window, (bk_vim_place){.row = range.last, .column = column});
+    window->wants_again = true;
+    BK_ASSERT(window->cursor <= bk_vim_size(window));
+    return true;
+}
+
+/// `:p` and `:nu`.
+static bool ex_lines_show(bk_vim_window *window, const bk_vim_ex_command *command) {
+    const bk_vim_ex_range *range = &command->range;
+    const uint32_t want = bk_vim_want(window);
+    bk_vim_build build = bk_vim_build_open(&window->vim->scratch);
+    BK_ASSERT(range->last <= bk_vim_row_last(window));
+    // The message has no room for more.
+    for (uint32_t row = range->first; row <= range->last && build.size < BK_VIM_LINE_BYTES;
+        row += 1) {
+        if (row > range->first) bk_vim_build_fill(&build, '\n', 1);
+        if (command->id == BK_VIM_EX_NUMBER) {
+            const uint32_t number = row + 1U;
+            bk_vim_build_fill(&build, ' ', number < 10U ? 2U : number < 100U ? 1U : 0U);
+            bk_vim_build_number(&build, number, 10);
+            bk_vim_build_fill(&build, ' ', 1);
+        }
+        bk_vim_build_add(&build, bk_vim_line(window, row));
+    }
+    bk_vim_ex_say(window, bk_vim_build_text(&build));
+    window->cursor = bk_vim_line_start(window, range->last) +
+                     bk_vim_line_column(window, range->last, want);
+    BK_ASSERT(window->cursor <= bk_vim_size(window));
+    return true;
+}
+
+bool bk_vim_ex_edit_lines(bk_vim_window *window, const bk_vim_ex_command *command) {
+    const bk_vim_ex_id id = command->id;
+    BK_ASSERT(id >= BK_VIM_EX_DELETE);
+    BK_ASSERT(id < BK_VIM_EX_NO_HIGHLIGHT);
+    if (id <= BK_VIM_EX_YANK) return ex_lines_take(window, command);
+    if (id == BK_VIM_EX_JOIN) return ex_lines_join(window, command);
+    if (id == BK_VIM_EX_MOVE) return ex_lines_move(window, command);
+    if (id == BK_VIM_EX_COPY) return ex_lines_copy(window, command);
+    if (id == BK_VIM_EX_RIGHT || id == BK_VIM_EX_LEFT) return ex_lines_shift(window, command);
+    if (id == BK_VIM_EX_UNDO || id == BK_VIM_EX_REDO) {
+        return bk_vim_undo(window, 1, id == BK_VIM_EX_REDO);
+    }
+    return ex_lines_show(window, command);
+}

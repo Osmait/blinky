@@ -1,0 +1,36 @@
+// The registers of Vim. The text of all of them is in one room, which is kept without holes.
+//
+// The text of lines ends with a line break, as `getreg` gives it.
+#pragma once
+
+#include "vim/scratch.h"
+#include "vim/structs.h"
+
+#include <stdbool.h>
+#include <stdint.h>
+
+/// What a register has. The text is valid until the next change of any register.
+typedef struct bk_vim_register_text {
+    bk_vim_text text;
+    bk_vim_kind kind;
+    uint32_t width;
+} bk_vim_register_text;
+
+bool bk_vim_register_is_name(uint32_t name);
+bool bk_vim_register_is_writable(uint32_t name);
+
+/// False if nobody wrote it.
+bool bk_vim_register_read(
+    const bk_vim_registers *registers, uint32_t name, bk_vim_register_text *read);
+
+/// Writes a register, or adds to it with a capital letter. False if there is no room, and then it
+/// is as it was. The text is not of a register.
+bool bk_vim_register_write(
+    bk_vim_registers *registers, uint32_t name, const bk_vim_register_text *text);
+
+/// What a yank and a delete do with a text. A name of zero is none. A delete with more than one
+/// line, or `is_big`, goes to `"1`, and a small one to `"-`.
+bool bk_vim_register_yank(
+    bk_vim_registers *registers, uint32_t name, const bk_vim_register_text *text);
+bool bk_vim_register_delete(bk_vim_registers *registers, uint32_t name,
+    const bk_vim_register_text *text, bool has_lines, bool is_big);
