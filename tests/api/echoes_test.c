@@ -8,6 +8,8 @@
 
 #include <stddef.h>
 #include <stdint.h>
+#include <stdlib.h>
+#include <string.h>
 
 #define LOOK_TEXT 1U
 #define LOOK_READ 2U
@@ -173,12 +175,43 @@ static void what_is_asked_is_checked(void) {
     marked_close(&self);
 }
 
+// The old text of the separators can be released after others are set, also in the middle (#119).
+static void the_separators_are_the_ones_of_now(void) {
+    static marked self;
+    char text[250] = "foo foo-bar foo";
+    memset(&text[15], ' ', 200);
+    marked_open(&self, text, 0);
+    char *old = malloc(1);
+    TEST_CHECK(old != NULL);
+    *old = '-';
+    blk_editor_settings settings = {.size = sizeof(settings),
+        .word_separators = (const uint8_t *)old,
+        .word_separators_bytes = 1};
+    TEST_CHECK(blk_editor_settings_set(self.world.editor, &settings) == BLK_OK);
+    const blk_find find = {.size = sizeof(find), .fields = BLK_FIND_WHOLE_WORD, .is_whole_word = 1};
+    TEST_CHECK(blk_editor_find_set(self.world.editor, &find) == BLK_OK);
+    blk_editor_focus_set(self.world.editor, 0);
+    marked_select(&self, 0, 3);
+    TEST_CHECK(blk_echoes_of_selection(self.echoes, 0, 200) == BLK_OK);
+    marked_wait(&self);
+    TEST_CHECK(row_looks(&self, 0, LOOK_TEXT) == 2);
+    settings.word_separators = (const uint8_t *)".";
+    TEST_CHECK(blk_editor_settings_set(self.world.editor, &settings) == BLK_OK);
+    free(old);
+    TEST_CHECK(blk_echoes_of_selection(self.echoes, 0, 200) == BLK_OK);
+    TEST_CHECK(blk_echoes_step(self.echoes, 1) == 0);
+    marked_wait(&self);
+    TEST_CHECK(row_looks(&self, 0, LOOK_TEXT) == 1);
+    marked_close(&self);
+}
+
 int main(void) {
     static const test_case cases[] = {
         TEST_CASE(a_view_paints_what_is_equal_to_the_selection),
         TEST_CASE(the_word_and_going_to_another),
         TEST_CASE(the_ones_of_a_server_have_kinds),
         TEST_CASE(what_is_asked_is_checked),
+        TEST_CASE(the_separators_are_the_ones_of_now),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

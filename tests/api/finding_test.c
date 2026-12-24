@@ -10,6 +10,7 @@
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
+#include <stdlib.h>
 #include <string.h>
 
 #define LOOK_MATCH 1U
@@ -592,6 +593,63 @@ static void only_a_snapshot_of_the_app_is_to_blame(void) {
     small_close(&self);
 }
 
+static void separators_set(box *self, const char *separators) {
+    const blk_editor_settings settings = {.size = sizeof(settings),
+        .word_separators = (const uint8_t *)separators,
+        .word_separators_bytes = strlen(separators)};
+    TEST_CHECK(blk_editor_settings_set(self->world.editor, &settings) == BLK_OK);
+}
+
+// The old text of the separators can be released after others are set (#119).
+static void the_separators_are_the_ones_of_now(void) {
+    box self;
+    box_open(&self, "foo-bar foo");
+    char *old = malloc(3);
+    TEST_CHECK(old != NULL);
+    memcpy(old, "-.", 3);
+    separators_set(&self, old);
+    box_ask(&self, "foo", "x", BLK_FINDING_WHOLE_WORD);
+    TEST_CHECK(box_state(&self).count == 2);
+    separators_set(&self, ".");
+    free(old);
+    box_run(&self, BLK_FINDING_SEARCH, 0);
+    TEST_CHECK(box_state(&self).count == 1);
+    separators_set(&self, "-");
+    box_run(&self, BLK_FINDING_SELECT_ALL, 0);
+    TEST_CHECK(blk_editor_selections(self.world.editor, NULL, 0) == 2);
+    box_close(&self);
+}
+
+// They change in the middle of each thing that the box does.
+static void the_separators_change_in_the_middle(void) {
+    static const uint32_t commands[] = {
+        BLK_FINDING_SEARCH, BLK_FINDING_SELECT_ALL, BLK_FINDING_REPLACE_ALL};
+    char text[250] = "foo-bar foo";
+    memset(&text[11], ' ', 200);
+    test_text_add(text, sizeof(text), "foo-foo");
+    for (uint32_t index = 0; index < sizeof(commands) / sizeof(commands[0]); index += 1) {
+        box self;
+        box_open(&self, text);
+        char *old = malloc(2);
+        TEST_CHECK(old != NULL);
+        memcpy(old, "-", 2);
+        separators_set(&self, old);
+        box_ask(&self, "foo", "x", BLK_FINDING_WHOLE_WORD);
+        TEST_CHECK(box_state(&self).count == 4);
+        TEST_CHECK(blk_finding_do(self.finding, commands[index], 0) == BLK_OK);
+        TEST_CHECK(blk_finding_step(self.finding, 1) == 0);
+        separators_set(&self, ".");
+        free(old);
+        box_wait(&self);
+        const bool is_search = commands[index] == BLK_FINDING_SEARCH;
+        TEST_CHECK(box_state(&self).result == (is_search ? BLK_OK : BLK_BUSY));
+        text_is(&self, text);
+        box_run(&self, BLK_FINDING_SEARCH, 0);
+        TEST_CHECK(box_state(&self).count == 1);
+        box_close(&self);
+    }
+}
+
 int main(void) {
     static const test_case cases[] = {
         TEST_CASE(matches_are_painted),
@@ -611,6 +669,8 @@ int main(void) {
         TEST_CASE(who_types_in_the_text_is_not_moved),
         TEST_CASE(all_is_replaced_or_nothing),
         TEST_CASE(only_a_snapshot_of_the_app_is_to_blame),
+        TEST_CASE(the_separators_are_the_ones_of_now),
+        TEST_CASE(the_separators_change_in_the_middle),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

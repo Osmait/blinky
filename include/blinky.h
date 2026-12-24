@@ -558,7 +558,8 @@ typedef struct blk_editor_settings {
     uint32_t multi_paste; // BLK_PASTE_...
     uint32_t match_mode;  // BLK_MATCH_...: `selectedTextMatchMode`.
     uint32_t reserved;    // Zero.
-    // `wordSeparators`, of the app while the editor lives. NULL for the ones of Monaco.
+    // `wordSeparators`, of the app while the editor lives or until others are set. NULL for the
+    // ones of Monaco.
     uint64_t word_separators_bytes;
     const uint8_t *word_separators;
     // For sorting lines, as `Intl.Collator`. NULL compares code points.

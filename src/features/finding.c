@@ -286,9 +286,26 @@ static void finding_widen(bk_finding *self) {
     }
 }
 
+// Takes the letters that end a word from the settings of now, and says whether they are others. The
+// text of the ones before may not exist any more, so it is not looked at.
+static bool finding_separators(bk_finding *self) {
+    BK_ASSERT(self->editor != NULL);
+    bk_name now = {.text = NULL};
+    if (self->asked.is_whole_word) {
+        now = bk_words_separators(self->editor->settings.word_separators);
+        BK_ASSERT(now.text != NULL);
+    }
+    bk_query *query = &self->query;
+    const bool is_other = query->separators != now.text || query->separators_bytes != now.size;
+    query->separators = now.text;
+    query->separators_bytes = now.size;
+    return is_other;
+}
+
 static void finding_begin(bk_finding *self, bk_finding_job job) {
     BK_ASSERT(self->editor != NULL);
     BK_ASSERT(job != BK_FINDING_IDLE);
+    (void)finding_separators(self);
     self->job = job;
     self->version = self->editor->document->version;
     self->reader = bk_document_reader(self->editor->document);
@@ -618,9 +635,16 @@ bool bk_finding_step(bk_finding *self, uint32_t work) {
     BK_ASSERT(self->editor != NULL);
     BK_ASSERT(work > 0);
     if (self->job == BK_FINDING_IDLE) return false;
-    const bool is_other = self->version != self->editor->document->version;
-    if (is_other && self->job != BK_FINDING_REPLACING) {
-        // Somebody edited: what it found is of another text.
+    bool is_other = finding_separators(self);
+    if (self->job == BK_FINDING_REPLACING) {
+        // Half of the matches would be of other words.
+        if (is_other) finding_replace_end(self, BK_BUSY);
+        is_other = false;
+    } else {
+        is_other = is_other || self->version != self->editor->document->version;
+    }
+    if (is_other) {
+        // Somebody edited, or changed the settings: what it found is of something else.
         const bool is_searching = self->job == BK_FINDING_SEARCHING;
         self->job = BK_FINDING_IDLE;
         bk_editor_follow(self->editor);
@@ -673,6 +697,7 @@ static bk_result finding_replace_all(bk_finding *self) {
 
 // The commands that go to a match, or that need to know which one is the next.
 static void finding_move(bk_finding *self, uint32_t index) {
+    (void)finding_separators(self);
     self->version = self->editor->document->version;
     self->reader = bk_document_reader(self->editor->document);
     const bk_match selection = finding_selection(self, &self->reader);
@@ -736,15 +761,12 @@ static bool finding_is_same(
 // What the search needs, from what is written.
 static void finding_compile(bk_finding *self) {
     const bk_finding_asked *asked = &self->asked;
-    const bk_name separators = bk_words_separators(self->editor->settings.word_separators);
     BK_ASSERT(asked->text_bytes <= self->options.text_bytes_max);
     BK_ASSERT(self->job == BK_FINDING_IDLE);
     self->query = (bk_query){.text = asked->text,
         .text_bytes = asked->text_bytes,
         .ignores_case = !asked->is_matching_case,
-        .room = &self->room,
-        .separators = asked->is_whole_word ? separators.text : NULL,
-        .separators_bytes = asked->is_whole_word ? separators.size : 0};
+        .room = &self->room};
     self->error = BK_PATTERN_GOOD;
     if (!asked->is_regex || asked->text_bytes == 0) return;
     self->error = bk_find_compile(

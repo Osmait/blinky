@@ -102,19 +102,15 @@ static bool echoes_are_of(const bk_echoes *self, const bk_query *query) {
     if (!self->is_asked || self->is_given) return false;
     if (asked->text_bytes != query->text_bytes) return false;
     if (asked->ignores_case != query->ignores_case) return false;
+    // The ones before may not exist any more, so only where they are is looked at.
+    if (asked->separators != query->separators) return false;
     if (asked->separators_bytes != query->separators_bytes) return false;
-    if (query->separators_bytes > 0 &&
-        !bk_memory_is_equal(asked->separators, query->separators, query->separators_bytes)) {
-        return false;
-    }
     return bk_memory_is_equal(asked->text, query->text, query->text_bytes);
 }
 
 static bk_result echoes_ask(bk_echoes *self, bk_query query) {
     BK_ASSERT(query.text_bytes > 0);
     if (echoes_are_of(self, &query)) {
-        // The separators may be somewhere else now.
-        self->query.separators = query.separators;
         if (self->version != self->editor->document->version) echoes_run(self);
         return BK_OK;
     }
@@ -226,12 +222,27 @@ bk_result bk_echoes_give(bk_echoes *self, const bk_echo *echoes, uint32_t count)
     return BK_OK;
 }
 
+// Takes the letters that end a word from the settings of now, if they come from there, and says
+// whether they are others.
+static bool echoes_separators(bk_echoes *self) {
+    BK_ASSERT(self->editor != NULL);
+    BK_ASSERT(self->is_asked);
+    if (!self->is_apart || self->query.separators == NULL) return false;
+    const bk_name now = bk_words_separators(self->editor->settings.word_separators);
+    const bool is_other = self->query.separators != now.text ||
+                          self->query.separators_bytes != now.size;
+    self->query.separators = now.text;
+    self->query.separators_bytes = now.size;
+    return is_other;
+}
+
 bool bk_echoes_step(bk_echoes *self, uint32_t work) {
     BK_ASSERT(self->editor != NULL);
     BK_ASSERT(work > 0);
     if (!self->is_running) return false;
-    // Somebody edited: what it found is of another text.
-    if (self->version != self->editor->document->version) echoes_run(self);
+    // Somebody edited, or changed the settings: what it found is of something else.
+    const bool is_other = echoes_separators(self);
+    if (is_other || self->version != self->editor->document->version) echoes_run(self);
     const uint32_t part = work < ECHOES_TURNS ? 1U : work / ECHOES_TURNS;
     for (uint32_t turn = 0; turn < ECHOES_TURNS; turn += 1) {
         bk_match match;

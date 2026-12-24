@@ -91,6 +91,8 @@ Versions 0.x may break the API. Each one says how to move to it.
   `blk_editor_copied` says, in the order of the text, and the window does not cut what it cannot copy.
 - The window example asks the view where each letter goes, so cursors and text are in the right column in Hindi, Thai,
   Arabic, Hebrew and flags. It has no tables to split letters any more.
+- The box of find and the marks of what is equal use the `word_separators` of now, and the text of the ones before can be
+  released.
 
 ## 0.8: language servers
 
