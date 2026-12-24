@@ -316,8 +316,10 @@ static void range_swap(void *context, uint32_t a, uint32_t b) {
     ranges[b] = kept;
 }
 
-// Adds what the selections have in a row, and gives how many ranges of its letters are selected.
-static uint32_t row_selections_add(frame_work *work, const bk_view_row *view) {
+// Adds what the selections have in what is seen of a row, and gives how many ranges of its letters
+// are selected.
+static uint32_t row_selections_add(
+    frame_work *work, const bk_view_row *view, const bk_view_row *seen) {
     bk_frame *to = work->to;
     const uint32_t count_max = work->frames->limits.selections_max;
     const uint32_t line_start = work->projection->line.start;
@@ -326,7 +328,7 @@ static uint32_t row_selections_add(frame_work *work, const bk_view_row *view) {
         const uint32_t which = work->frames->seen[index];
         const bk_selection *selection = &work->source->selections[which];
         uint32_t at = 0;
-        if (cursor_in_row(work, view, which, &at)) {
+        if (cursor_in_row(work, view, which, &at) && at <= seen->bytes) {
             BK_ASSERT(to->cursors_count < count_max);
             to->cursors[to->cursors_count] = (bk_frame_cursor){
                 .selection = which, .row = to->rows_count, .at = at};
@@ -340,7 +342,7 @@ static uint32_t row_selections_add(frame_work *work, const bk_view_row *view) {
             .start = first.line.at == view->line ? line_start + first.column : 0,
             .end = last.line.at == view->line ? line_start + last.column : UINT32_MAX};
         bk_row_decoration found;
-        if (!bk_row_range_of(work->projection, view, range, &found)) continue;
+        if (!bk_row_range_of(work->projection, seen, range, &found)) continue;
         if (found.range.start < found.range.end) {
             work->frames->selected[selected] = found.range;
             selected += 1;
@@ -506,10 +508,7 @@ static void row_brackets(
             return;
         }
     }
-    const uint32_t bytes_max = work->frames->options.row_bytes_max;
-    const bk_bracket_row row = {.projection = work->projection,
-        .row = view,
-        .bytes = view->bytes < bytes_max ? view->bytes : bytes_max};
+    const bk_bracket_row row = {.projection = work->projection, .row = view, .bytes = view->bytes};
     const uint32_t asks = seen->asks;
     memory->brackets = bk_bracket_seen_number(seen, &row);
     if (seen->asks != asks) work->tokens_line = NO_LINE;
@@ -536,7 +535,6 @@ static uint64_t widths_left_out(const frame_work *work) {
     return widths == NULL ? 0 : widths->left_out;
 }
 
-// Makes the letters and the pieces of a row. Its decorations are the last ones of the frame.
 static uint32_t share_limit(uint32_t most, uint32_t share) {
     BK_ASSERT(most > 0);
     BK_ASSERT(share > 0);
@@ -593,6 +591,21 @@ static uint32_t row_pieces_add(frame_work *work, const bk_row_text *text, bk_fra
     return count;
 }
 
+// A row without what is after its cut, which is not on the screen. The other rows of the frame need
+// that room.
+static bk_view_row row_seen(const frame_work *work, const bk_view_row *view) {
+    bk_view_row seen = *view;
+    seen.bytes = bk_row_text_fit(work->projection, view, row_text_limit(work));
+    BK_ASSERT(seen.bytes <= view->bytes);
+    BK_ASSERT(!view->is_cut_last);
+    const bool is_cut = seen.bytes < view->bytes;
+    seen.is_last = view->is_last && !is_cut;
+    seen.is_cut_last = view->is_last && is_cut;
+    return seen;
+}
+
+// Makes the letters and the pieces of what is seen of a row. Its decorations are the last ones of
+// the frame.
 static void row_make(frame_work *work, const bk_view_row *view, bk_frame_row *row,
     bk_frame_memory *memory, uint32_t selected) {
     bk_frame *to = work->to;
@@ -600,12 +613,11 @@ static void row_make(frame_work *work, const bk_view_row *view, bk_frame_row *ro
     const uint32_t bytes_max = frames->options.row_bytes_max;
     const uint32_t limit = row_text_limit(work);
     const row_losses before = row_losses_now(work);
+    const bool is_cut = (row->flags & BK_FRAME_ROW_IS_CUT) != 0;
     row->bytes = bk_row_text_copy(work->projection, view, &to->text[to->text_bytes], limit);
-    BK_ASSERT(row->bytes <= view->bytes);
-    if (row->bytes < view->bytes) row->flags |= BK_FRAME_ROW_IS_CUT;
-    if (row->bytes < view->bytes && limit < bytes_max) to->left_out += 1;
-    memory->text_wanted = view->bytes < bytes_max ? view->bytes : bytes_max;
-    memory->is_lost = row->bytes < view->bytes && limit < share_limit(bytes_max, to->share.text);
+    BK_ASSERT(row->bytes == view->bytes);
+    if (is_cut && limit < bytes_max) to->left_out += 1;
+    memory->is_lost = is_cut && limit < share_limit(bytes_max, to->share.text);
     if (work->has_brackets) row_brackets_mark(work, view, row->bytes, memory);
     static const bk_token plain = {.type = BK_INDEX_NONE};
     const bool has_tokens = memory->is_painted;
@@ -631,8 +643,6 @@ static void row_make(frame_work *work, const bk_view_row *view, bk_frame_row *ro
             row->flags |= BK_FRAME_ROW_MOVES_LETTERS;
         }
     }
-    // What is selected after the cut is not here.
-    while (selected > 0 && frames->selected[selected - 1U].start >= row->bytes) selected -= 1;
     const bk_row_text text = {.text = &to->text[row->text],
         .bytes = row->bytes,
         .tokens = tokens->ends,
@@ -641,7 +651,7 @@ static void row_make(frame_work *work, const bk_view_row *view, bk_frame_row *ro
         .selected_count = selected,
         .blanks = frames->options.blanks,
         .is_control_shown = frames->options.is_control_shown,
-        .has_more = !view->is_last || (row->flags & BK_FRAME_ROW_IS_CUT) != 0};
+        .has_more = !view->is_last};
     row->pieces_count = row_pieces_add(work, &text, memory);
     const bk_row_letters letters = {
         .projection = work->projection, .row = view, .text = text.text, .bytes = row->bytes};
@@ -725,9 +735,8 @@ static bool row_can_stay(const frame_work *work, const bk_view_row *view, const 
     if (old_memory->state != memory->state) return false;
     if (old_memory->brackets != memory->brackets) return false;
     // One that is cut is so at the same place, if there is still something after it.
-    const bool is_cut = (old->flags & BK_FRAME_ROW_IS_CUT) != 0;
-    if (is_cut && view->bytes <= row_text_limit(work)) return false;
-    if (!is_cut && old->bytes != view->bytes) return false;
+    if ((old->flags & BK_FRAME_ROW_IS_CUT) != (row->flags & BK_FRAME_ROW_IS_CUT)) return false;
+    if (old->bytes != view->bytes) return false;
     if (old->decorations_count != row->decorations_count) return false;
     if (!row_fits(work, work->old)) return false;
     return decorations_are_same(&work->from->decorations[old->decorations],
@@ -744,7 +753,6 @@ static void row_stay(const frame_work *work, bk_frame_row *row, bk_frame_memory 
     row->width = old->width;
     row->flags = old->flags & ~BK_FRAME_ROW_IS_FINAL;
     row->pieces_count = old->pieces_count;
-    memory->text_wanted = old_memory->text_wanted;
     memory->pieces_wanted = old_memory->pieces_wanted;
     memory->left_out = old_memory->left_out;
     to->left_out += old_memory->left_out;
@@ -904,6 +912,7 @@ static void row_add(frame_work *work, uint32_t number, bk_box box) {
     }
     if (row_take(work, number, box)) return;
     const bk_view_row view = bk_projection_row(work->projection, number);
+    const uint32_t bytes_max = frames->options.row_bytes_max;
     BK_ASSERT(view.row == number);
     bk_frame_row row = {.top = box.top,
         .height = box.height,
@@ -915,19 +924,22 @@ static void row_add(frame_work *work, uint32_t number, bk_box box) {
         .text = to->text_bytes,
         .pieces = to->pieces.items_count,
         .flags = view.is_last ? BK_FRAME_ROW_IS_LAST : 0U};
-    const uint32_t selected = row_selections_add(work, &view);
-    row_decorations_add(work, &view, &row);
+    const bk_view_row seen = row_seen(work, &view);
+    if (seen.bytes < view.bytes) row.flags |= BK_FRAME_ROW_IS_CUT;
+    const uint32_t selected = row_selections_add(work, &view, &seen);
+    row_decorations_add(work, &seen, &row);
     const uint32_t old = old_find(work, view.line, view.row_in_line);
     bk_frame_memory memory = {.line = view.line,
         .row_in_line = view.row_in_line,
         .joined = view.joined,
+        .text_wanted = view.bytes < bytes_max ? view.bytes : bytes_max,
         .has_selection = selected > 0 && frames->options.blanks == BK_BLANKS_SELECTED};
     row_state(work, &memory);
-    row_brackets(work, &view, old, &memory);
-    if (old != NO_ROW && row_can_stay(work, &view, &row, &memory)) {
+    row_brackets(work, &seen, old, &memory);
+    if (old != NO_ROW && row_can_stay(work, &seen, &row, &memory)) {
         row_stay(work, &row, &memory);
     } else {
-        row_make(work, &view, &row, &memory, selected);
+        row_make(work, &seen, &row, &memory, selected);
     }
     const bk_projection_line *own = &work->projection->line;
     BK_ASSERT(own->line == view.line);

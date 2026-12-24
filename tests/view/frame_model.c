@@ -482,6 +482,7 @@ static void row_decoration_check(const model *self, const bk_frame *frame, const
         found = each;
     }
     const bool is_in_line = range.start <= line_now.end && range.end >= line_now.start;
+    TEST_CHECK(found == NULL || found->range.end <= row->bytes);
     if ((decoration.flags & BK_DECORATION_WHOLE_LINE) != 0) {
         TEST_CHECK((found != NULL) == is_in_line);
         if (found == NULL) return;
@@ -591,7 +592,9 @@ static bool cursor_is_right(
         found += 1;
         if (each->row != row || each->at != now->at.at) return false;
     }
-    return found == (is_here ? 1U : 0U);
+    // After the cut there is nothing.
+    const bool is_cut = is_here && now->at.at > frame->rows[row].bytes;
+    return found == (is_here && !is_cut ? 1U : 0U);
 }
 
 // False if looking for some cursor counted rows of a long line that were a guess, and it is not
@@ -618,6 +621,7 @@ static void row_selections_check(
             if (frame->selections[each].selection != index) continue;
             TEST_CHECK(found == NULL);
             found = &frame->selections[each];
+            TEST_CHECK(found->range.end <= frame->rows[row].bytes);
         }
         for (uint32_t at = 0; at < view->bytes; at += 1) {
             const uint32_t from = line_now.from[view->joined + at];
@@ -862,9 +866,13 @@ static bool frame_check(model *self, bool is_measured) {
             const bk_row_decoration *found = &frame->decorations[row->decorations + each];
             TEST_CHECK(found[-1].decoration.order <= found->decoration.order);
         }
-        row_selections_check(self, frame, index, &view);
+        // What is after the cut is not there.
+        bk_view_row seen = view;
+        seen.bytes = row->bytes;
+        seen.is_last = view.is_last && row->bytes == view.bytes;
+        row_selections_check(self, frame, index, &seen);
         for (uint32_t mark = 0; mark < self->marks_count; mark += 1) {
-            row_decoration_check(self, frame, row, &view, self->marks[mark]);
+            row_decoration_check(self, frame, row, &seen, self->marks[mark]);
         }
     }
     TEST_CHECK(is_widest_there || (frame->rows_count == 0 && frame->widest == 0));

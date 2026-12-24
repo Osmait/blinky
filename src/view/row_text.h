@@ -28,6 +28,10 @@ typedef struct bk_row_tokens {
 uint32_t bk_row_text_copy(
     const bk_projection *projection, const bk_view_row *row, uint8_t *to, uint32_t to_bytes);
 
+/// How many bytes that is, without copying them.
+uint32_t bk_row_text_fit(
+    const bk_projection *projection, const bk_view_row *row, uint32_t bytes_max);
+
 /// Some letters of the row after a byte of it, or before it, as `bk_reader_chunk_after`. None at
 /// its end, or at its start.
 bk_chunk bk_row_text_chunk(

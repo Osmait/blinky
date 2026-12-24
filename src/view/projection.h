@@ -135,9 +135,10 @@ typedef struct bk_view_row {
     uint32_t row;
     uint32_t line;
     uint32_t row_in_line;
-    uint32_t joined; // Where it starts, in the line with its hints.
-    uint32_t bytes;  // With its hints.
-    bool is_last;    // Of its line.
+    uint32_t joined;  // Where it starts, in the line with its hints.
+    uint32_t bytes;   // With its hints.
+    bool is_last;     // Of its line.
+    bool is_cut_last; // It was the last one, and `bytes` is less than what it had.
 } bk_view_row;
 
 /// It starts with every line as one row. The arena gives all its memory.

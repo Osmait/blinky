@@ -247,6 +247,68 @@ static void a_row_that_is_cut_stays(void) {
     view_close(&self);
 }
 
+// What is after the cut of a row is not on the screen, and does not take the room of the rows below
+// (#167).
+static void nothing_is_after_a_cut(void) {
+    static view self;
+    static char text[10000];
+    memset(text, 'a', sizeof(text) - 1U);
+    for (uint32_t line = 1; line < 4; line += 1) text[(size_t)line * 2500U] = '\n';
+    view_open(&self, text, &limits_usual);
+    // In each line, some that are seen and more that are not.
+    for (uint32_t line = 0; line < 4; line += 1) {
+        static const uint32_t places[] = {100, 995, 1000, 1500};
+        for (uint32_t index = 0; index < 4; index += 1) {
+            const uint32_t start = (line * 2500U) + 1U + places[index];
+            const bk_decoration_options options = {.range = {.start = start, .end = start + 10U},
+                .decoration = {.look = index, .order = (int32_t)index, .paint = BK_PAINT_BACK}};
+            bk_mark added;
+            TEST_CHECK(bk_decorations_add(&self.decorations, &options, &added) == BK_OK);
+        }
+    }
+    self.selection = (bk_selection){
+        .anchor = {.line = {1}, .column = 990}, .place = {.line = {1}, .column = 2000}};
+    const bk_frame *frame = view_frame(&self);
+    TEST_CHECK(frame->rows_count == 4);
+    TEST_CHECK(frame->left_out == 0);
+    TEST_CHECK(frame->decorations_count == 8);
+    for (uint32_t row = 0; row < 4; row += 1) {
+        const bk_frame_row *made = &frame->rows[row];
+        TEST_CHECK(made->bytes == 1000 && made->decorations_count == 2);
+        const bk_row_decoration *last = &frame->decorations[made->decorations + 1U];
+        TEST_CHECK(last->range.start >= 995 && last->range.end == 1000);
+        // It goes on after the cut.
+        TEST_CHECK(last->row_flags == BK_ROW_STARTS);
+    }
+    TEST_CHECK(frame->selections_count == 1);
+    TEST_CHECK(frame->selections[0].range.start == 990 && frame->selections[0].range.end == 1000);
+    TEST_CHECK(frame->selections[0].row_flags == BK_ROW_STARTS);
+    TEST_CHECK(frame->cursors_count == 0);
+    // At the cut it is after the last letter.
+    self.selection = (bk_selection){
+        .anchor = {.line = {1}, .column = 1000}, .place = {.line = {1}, .column = 1000}};
+    frame = view_frame(&self);
+    TEST_CHECK(frame->cursors_count == 1 && frame->cursors[0].at == 1000);
+    view_close(&self);
+}
+
+// The last row of a line is the last one of what takes the whole line, also if it is cut.
+static void a_whole_line_ends_in_a_cut(void) {
+    static view self;
+    static char text[2001];
+    memset(text, 'a', sizeof(text) - 1U);
+    view_open(&self, text, &limits_usual);
+    const bk_decoration_options options = {.range = {.start = 1500, .end = 1600},
+        .decoration = {.look = 7, .paint = BK_PAINT_BACK, .flags = BK_DECORATION_WHOLE_LINE}};
+    bk_mark added;
+    TEST_CHECK(bk_decorations_add(&self.decorations, &options, &added) == BK_OK);
+    const bk_frame *frame = view_frame(&self);
+    TEST_CHECK(frame->decorations_count == 1);
+    TEST_CHECK(frame->decorations[0].range.start == 0 && frame->decorations[0].range.end == 1000);
+    TEST_CHECK(frame->decorations[0].row_flags == (BK_ROW_STARTS | BK_ROW_ENDS));
+    view_close(&self);
+}
+
 // A row without room for its pieces is not kept as if it had none.
 static void what_has_no_room_is_told_again(void) {
     static view self;
@@ -711,6 +773,8 @@ int main(void) {
         TEST_CASE(inputs_the_fuzzer_found_are_as_made_from_nothing),
         TEST_CASE(the_looks_of_monaco),
         TEST_CASE(only_what_changes_has_another_stamp),
+        TEST_CASE(nothing_is_after_a_cut),
+        TEST_CASE(a_whole_line_ends_in_a_cut),
         TEST_CASE(what_has_no_room_is_told_again),
         TEST_CASE(each_row_has_its_part),
         TEST_CASE(a_frame_waits_for_the_widths),

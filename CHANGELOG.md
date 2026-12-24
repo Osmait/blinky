@@ -54,6 +54,8 @@ Versions 0.x may break the API. Each one says how to move to it.
   changed takes 0.1 ms and not up to 26.
 - With wrapping and more than four lines of over 64 KB on the screen, `blk_view_reveal` no longer goes on for ever, and
   `blk_view_frame` no longer ends the app.
+- In a row that is cut, the frame no longer has the decorations, the selections nor the cursors that are after its last
+  letter. They took the room of the ones of the rows below.
 - `docs/api-1.0.md` proposes what to change in the API before 1.0.
 - `blinky_lsp.h` says that the snapshot of the client may give `BLK_SNAPSHOT_HOLDS_MEMORY`, and that the app then reserves
   `missing_bytes`: waiting does not help. The code of the guide does it, and the terminal example says when it cannot.

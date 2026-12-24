@@ -166,6 +166,20 @@ bk_chunk bk_row_text_chunk(
     return chunk;
 }
 
+uint32_t bk_row_text_fit(
+    const bk_projection *projection, const bk_view_row *row, uint32_t bytes_max) {
+    if (row->bytes <= bytes_max) return row->bytes;
+    uint32_t bytes = bytes_max;
+    while (bytes > 0) {
+        const bk_chunk next = bk_row_text_chunk(projection, row, bytes, true);
+        BK_ASSERT(next.size_bytes > 0);
+        if (!bk_utf8_is_tail(next.text[0])) break;
+        bytes -= 1;
+    }
+    BK_ASSERT(bytes_max - bytes < BK_UTF8_LETTER_BYTES_MAX);
+    return bytes;
+}
+
 // Widths -----------------------------------------------------------------------------------------
 
 typedef struct widths_walk {

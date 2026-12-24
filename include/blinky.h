@@ -1867,7 +1867,8 @@ blk_result blk_view_reader_page(blk_view *view, uint32_t rows, blk_reader_page *
 
 // Frames ------------------------------------------------------------------------------------------
 
-// Bytes of a row.
+// Bytes of a row. In a frame, none of them is after the `bytes` of its row: what is after the cut
+// of one with BLK_FRAME_ROW_IS_CUT is not there, and its decorations and its selections go on.
 typedef struct blk_row_range {
     uint32_t start;
     uint32_t end;

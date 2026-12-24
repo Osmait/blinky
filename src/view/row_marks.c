@@ -104,7 +104,10 @@ static bool whole_range_of(const bk_projection *projection, const bk_view_row *r
     BK_ASSERT(own->line == row->line);
     if (range.start > own->end || range.end < own->start) return false;
     const bool has_start = row->row_in_line == 0 && range.start >= line_start_seen(projection, row);
-    const bool has_end = row->is_last && range.end <= line_end_seen(projection, row);
+    // It takes the line up to its end, also if not all of it is seen.
+    bk_view_row whole = *row;
+    whole.is_last = row->is_last || row->is_cut_last;
+    const bool has_end = whole.is_last && range.end <= line_end_seen(projection, &whole);
     found->range = (bk_row_range){.start = 0, .end = row->bytes};
     found->row_flags = (has_start ? BK_ROW_STARTS : 0U) | (has_end ? BK_ROW_ENDS : 0U);
     return true;
