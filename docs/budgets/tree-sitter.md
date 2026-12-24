@@ -51,7 +51,7 @@ number. A name such as `function.method` that the app does not know is asked aga
 
 `#match?`, `#not-match?`, `#eq?`, `#not-eq?` and `#any-of?` are looked at here. `#is-not? local` needs the
 file of locals, which no query of ours brings, so it is always true. Any other one makes `blk_ts_language_create` fail,
-and does not pass in silence.
+and does not pass in silence. One over a capture that repeats holds only if it does for each one of its nodes.
 
 ## When it does not fit
 

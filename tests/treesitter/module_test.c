@@ -85,8 +85,8 @@ static blk_given *given_open(world *self) {
     return given;
 }
 
-static void world_open(world *self, const char *name, const char *text, uint32_t block_bytes) {
-    static char query[QUERY_BYTES_MAX];
+static void world_open_query(world *self, const blk_ts_grammar *grammar, const char *query,
+    uint32_t query_bytes, const char *text, uint32_t block_bytes) {
     memset(self, 0, sizeof(*self));
     const blk_allocator allocator = app_allocator(&self->memory);
     const blk_document_options document = {.size = sizeof(document),
@@ -98,10 +98,9 @@ static void world_open(world *self, const char *name, const char *text, uint32_t
         .edits_max = 64,
         .anchors_max = 256};
     TEST_CHECK(blk_document_create(&document, &self->document) == BLK_OK);
-    const bool is_c = strcmp(name, "c") == 0;
     const blk_ts_language_options options = {.size = sizeof(options),
-        .query_bytes = query_read(name, query),
-        .grammar = is_c ? blk_ts_grammar_c() : blk_ts_grammar_json(),
+        .query_bytes = query_bytes,
+        .grammar = grammar,
         .query = query,
         .value_of = value_of_name,
         .context = &self->names};
@@ -110,6 +109,14 @@ static void world_open(world *self, const char *name, const char *text, uint32_t
         blk_ts_language_create(&allocator, &options, &self->language, &error_byte) == BLK_OK);
     self->parse = parse_open(self, block_bytes, TOKENS_MAX);
     self->given = given_open(self);
+}
+
+static void world_open(world *self, const char *name, const char *text, uint32_t block_bytes) {
+    static char query[QUERY_BYTES_MAX];
+    const uint32_t query_bytes = query_read(name, query);
+    const bool is_c = strcmp(name, "c") == 0;
+    world_open_query(self, is_c ? blk_ts_grammar_c() : blk_ts_grammar_json(), query, query_bytes,
+        text, block_bytes);
 }
 
 static void world_close(world *self) {
@@ -753,6 +760,61 @@ static void every_query(void) {
     TEST_CHECK(memory.alive == 0);
 }
 
+// A condition over a capture that repeats holds if it does for each one of its nodes.
+static void conditions_of_many_nodes(void) {
+    static const char match[] = "((comment)+ @a (#match? @a \"NOTE\"))";
+    static const char not_match[] = "((comment)+ @a (#not-match? @a \"NOTE\"))";
+    static const char is[] = "((comment)+ @a (#eq? @a \"// a\"))";
+    static const char is_not[] = "((comment)+ @a (#not-eq? @a \"// a\"))";
+    static const char any_of[] = "((comment)+ @a (#any-of? @a \"// a\" \"// b\"))";
+    static const char same[] = "((declaration ((init_declarator (identifier) @a (identifier) @b)"
+                               " \",\"?)+) (#eq? @a @b))";
+    static const char not_same[] = "((declaration ((init_declarator (identifier) @a"
+                                   " (identifier) @b) \",\"?)+) (#not-eq? @a @b))";
+    // One of its sides has more nodes than the other.
+    static const char fewer[] = "((argument_list . (identifier) @a . (identifier)+ @b .)"
+                                " (#eq? @a @b))";
+    static const struct {
+        const char *query;
+        const char *text;
+        bool is_painted;
+    } rows[] = {
+        {match, "// NOTE one\n// two\n", false},
+        {match, "// one\n// NOTE two\n", false},
+        {match, "// NOTE one\n// NOTE two\n", true},
+        {not_match, "// one\n// NOTE two\n", false},
+        {not_match, "// one\n// two\n", true},
+        {is, "// a\n// b\n", false},
+        {is, "// a\n// a\n", true},
+        {is_not, "// b\n// a\n", false},
+        {is_not, "// b\n// c\n", true},
+        {any_of, "// a\n// b\n// c\n", false},
+        {any_of, "// a\n// b\n// a\n", true},
+        {same, "int a = a, b = c;", false},
+        {same, "int a = a, b = b;", true},
+        {not_same, "int a = b, b = b;", false},
+        {not_same, "int a = b, b = a;", true},
+        {fewer, "int a = f(b, b, b);", false},
+        {fewer, "int a = f(b, b);", true},
+    };
+    static world self;
+    static uint8_t values[TEXT_BYTES_MAX];
+    for (uint32_t index = 0; index < sizeof(rows) / sizeof(rows[0]); index += 1) {
+        world_open_query(&self, blk_ts_grammar_c(), rows[index].query,
+            (uint32_t)strlen(rows[index].query), rows[index].text, 4U << 20U);
+        TEST_CHECK(blk_ts_parse_begin(self.parse, self.document, 0) == BLK_OK);
+        TEST_CHECK(parse_finish(self.parse, self.given, 1000) == BLK_TS_END);
+        values_read(&self, self.given, values);
+        bool is_painted = false;
+        for (uint32_t at = 0; at < text_bytes_of(&self); at += 1) {
+            if (values[at] != 0) is_painted = true;
+        }
+        if (is_painted != rows[index].is_painted) (void)fprintf(stderr, "the row %u\n", index);
+        TEST_CHECK(is_painted == rows[index].is_painted);
+        world_close(&self);
+    }
+}
+
 static void what_is_wrong(void) {
     uint32_t error_byte = 0;
     TEST_CHECK(language_result("(string) @string", &error_byte) == BLK_OK);
@@ -780,6 +842,7 @@ int main(void) {
         TEST_CASE(another_thread_runs_meanwhile),
         TEST_CASE(a_text_that_does_not_fit),
         TEST_CASE(every_query),
+        TEST_CASE(conditions_of_many_nodes),
         TEST_CASE(what_is_wrong),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));

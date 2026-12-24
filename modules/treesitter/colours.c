@@ -195,14 +195,17 @@ typedef struct node_bytes {
     bool is_there;
 } node_bytes;
 
-// The first node that a capture has in a match. The queries of ours never ask about more.
-static node_bytes node_of(const TSQueryMatch *match, uint32_t capture) {
+// The next node that a capture has in a match, from `at` on. One that repeats has several.
+static node_bytes node_next(const TSQueryMatch *match, uint32_t capture, uint32_t *at) {
     BK_ASSERT(match->captures != NULL || match->capture_count == 0);
-    for (uint32_t index = 0; index < match->capture_count; index += 1) {
-        if (match->captures[index].index != capture) continue;
-        const TSNode node = match->captures[index].node;
-        const node_bytes bytes = {
-            .start = ts_node_start_byte(node), .end = ts_node_end_byte(node), .is_there = true};
+    BK_ASSERT(*at <= match->capture_count);
+    while (*at < match->capture_count) {
+        const TSQueryCapture *one = &match->captures[*at];
+        *at += 1;
+        if (one->index != capture) continue;
+        const node_bytes bytes = {.start = ts_node_start_byte(one->node),
+            .end = ts_node_end_byte(one->node),
+            .is_there = true};
         BK_ASSERT(bytes.start <= bytes.end);
         return bytes;
     }
@@ -264,24 +267,51 @@ static bool condition_matches(const bk_ts_condition *condition, const blk_text *
     return bk_pattern_match(&condition->match, room, &part, places) == BK_MATCH_FOUND;
 }
 
+static bool node_is_one_of(const bk_ts_colours *colours, const bk_ts_condition *condition,
+    const blk_text *text, node_bytes node) {
+    BK_ASSERT(colours->query != NULL);
+    BK_ASSERT(condition->other <= TS_WORDS_MAX);
+    for (uint32_t index = 0; index < condition->other; index += 1) {
+        if (text_is(text, node, string_of(colours->query, condition->words[index]))) return true;
+    }
+    return false;
+}
+
+// Two captures: the first node of one with the first of the other, and so on. As in the libraries
+// of tree-sitter, it does not hold if one has more, and it does if one is not there.
+static bool condition_is_same(
+    const bk_ts_condition *condition, const TSQueryMatch *match, const blk_text *text) {
+    BK_ASSERT(condition->kind == TS_CONDITION_SAME);
+    BK_ASSERT(match->capture_count > 0);
+    uint32_t at = 0;
+    uint32_t there = 0;
+    node_bytes node = node_next(match, condition->capture, &at);
+    node_bytes other = node_next(match, condition->other, &there);
+    if (!node.is_there || !other.is_there) return true;
+    while (node.is_there && other.is_there) {
+        if (text_is_same(text, node, other) == condition->is_not) return false;
+        node = node_next(match, condition->capture, &at);
+        other = node_next(match, condition->other, &there);
+    }
+    return node.is_there == other.is_there;
+}
+
+// For each node of its capture. Without any it holds, as in every program with tree-sitter.
 static bool condition_holds(const bk_ts_colours *colours, const bk_ts_condition *condition,
     const TSQueryMatch *match, const blk_text *text, bk_pattern_room *room) {
-    const node_bytes node = node_of(match, condition->capture);
-    if (!node.is_there) return true; // As every program with tree-sitter does.
     BK_ASSERT(colours->query != NULL);
-    BK_ASSERT(condition->other <= TS_WORDS_MAX || condition->kind == TS_CONDITION_SAME);
-    if (condition->kind == TS_CONDITION_MATCH) {
-        return condition_matches(condition, text, node, room) != condition->is_not;
+    BK_ASSERT(match->capture_count > 0);
+    if (condition->kind == TS_CONDITION_SAME) return condition_is_same(condition, match, text);
+    uint32_t at = 0;
+    node_bytes node = node_next(match, condition->capture, &at);
+    while (node.is_there) {
+        const bool is_good = condition->kind == TS_CONDITION_MATCH
+                                 ? condition_matches(condition, text, node, room)
+                                 : node_is_one_of(colours, condition, text, node);
+        if (is_good == condition->is_not) return false;
+        node = node_next(match, condition->capture, &at);
     }
-    if (condition->kind == TS_CONDITION_SAME) {
-        const node_bytes other = node_of(match, condition->other);
-        return !other.is_there || text_is_same(text, node, other) != condition->is_not;
-    }
-    bool is_one = false;
-    for (uint32_t index = 0; index < condition->other && !is_one; index += 1) {
-        is_one = text_is(text, node, string_of(colours->query, condition->words[index]));
-    }
-    return is_one != condition->is_not;
+    return true;
 }
 
 bool bk_ts_colours_hold(const bk_ts_colours *colours, const TSQueryMatch *match,
