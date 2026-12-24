@@ -61,8 +61,10 @@ blk_result blk_ts_language_create(const blk_allocator *allocator,
 void blk_ts_language_destroy(blk_ts_language *language);
 
 typedef struct blk_ts_parse_options {
-    uint32_t size;        // sizeof(blk_ts_parse_options)
-    uint32_t block_bytes; // For tree-sitter. With 64 MiB, files of 1.5 to 2.25 MiB fit.
+    uint32_t size; // sizeof(blk_ts_parse_options)
+    // For tree-sitter, from 1 KiB to 4 GiB less 65 bytes. With 64 MiB, files of 1.5 to 2.25 MiB
+    // fit.
+    uint32_t block_bytes;
     uint32_t stack_bytes; // That it may use of the thread: 256 KiB is good. It needs 32 KiB more.
     uint32_t tokens_max;  // In one answer.
     uint64_t steps_max;   // For one text: 4 to 10 for each KiB of real code, 20 if it is dense.

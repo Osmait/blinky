@@ -826,6 +826,37 @@ static void what_is_wrong(void) {
     TEST_CHECK(language_result(bad, &error_byte) == BLK_UNSUPPORTED);
 }
 
+// The largest number in each option, as an app may write for "no limit". It is refused or it works.
+static void the_largest_options(void) {
+    static const char text[] = "int a;\n";
+    static world self;
+    world_open(&self, "c", text, 4U << 20U);
+    const blk_allocator allocator = app_allocator(&self.memory);
+    const blk_ts_parse_options usual = {.size = sizeof(usual),
+        .block_bytes = 4U << 20U,
+        .stack_bytes = 256U << 10U,
+        .tokens_max = 16,
+        .steps_max = 1000};
+    blk_ts_parse *parse = NULL;
+    for (uint32_t less = 0; less < 64; less += 1) {
+        blk_ts_parse_options block = usual;
+        block.block_bytes = UINT32_MAX - less;
+        TEST_CHECK(blk_ts_parse_create(&allocator, self.language, &block, &parse) == BLK_INVALID);
+    }
+    blk_ts_parse_options tokens = usual;
+    tokens.tokens_max = UINT32_MAX;
+    TEST_CHECK(blk_ts_parse_create(&allocator, self.language, &tokens, &parse) == BLK_INVALID);
+    blk_ts_parse_options others = usual;
+    others.stack_bytes = UINT32_MAX;
+    others.steps_max = UINT64_MAX;
+    TEST_CHECK(blk_ts_parse_create(&allocator, self.language, &others, &parse) == BLK_OK);
+    TEST_CHECK(blk_ts_parse_begin(parse, self.document, 0) == BLK_OK);
+    TEST_CHECK(parse_finish(parse, self.given, UINT32_MAX) == BLK_TS_END);
+    word_is(&self, text, "int", "type");
+    blk_ts_parse_destroy(parse);
+    world_close(&self);
+}
+
 int main(void) {
     static const test_case cases[] = {
         TEST_CASE(colours_of_c),
@@ -844,6 +875,7 @@ int main(void) {
         TEST_CASE(every_query),
         TEST_CASE(conditions_of_many_nodes),
         TEST_CASE(what_is_wrong),
+        TEST_CASE(the_largest_options),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

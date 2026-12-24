@@ -203,7 +203,8 @@ blk_result blk_ts_parse_create(const blk_allocator *allocator, const blk_ts_lang
     BK_ASSERT(options != NULL);
     if (allocator == NULL || language == NULL) return BLK_INVALID;
     blk_ts_parse_options own;
-    if (!bk_app_ts_parse_options_read(&own, options) || own.block_bytes < TS_BLOCK_BYTES_MIN) {
+    if (!bk_app_ts_parse_options_read(&own, options)) return BLK_INVALID;
+    if (own.block_bytes < TS_BLOCK_BYTES_MIN || own.block_bytes > TS_BLOCK_BYTES_MAX) {
         return BLK_INVALID;
     }
     if (own.stack_bytes == 0 || own.tokens_max == 0) return BLK_INVALID;

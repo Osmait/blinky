@@ -13,6 +13,7 @@
 #define TS_BLOCK_LEVELS 32U
 #define TS_BLOCK_SHELVES 16U
 #define TS_BLOCK_BYTES_MIN 1024U
+#define TS_BLOCK_BYTES_MAX (UINT32_MAX - 64U) // So that a size with its header fits in 32 bits.
 
 typedef enum bk_ts_block_end {
     TS_BLOCK_DONE,

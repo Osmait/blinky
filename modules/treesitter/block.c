@@ -171,6 +171,7 @@ void bk_ts_block_open(
     bk_ts_block *block, void *memory, uint32_t size_bytes, uint32_t stack_bytes_max) {
     BK_ASSERT((uintptr_t)memory % 8U == 0);
     BK_ASSERT(size_bytes >= TS_BLOCK_BYTES_MIN);
+    BK_ASSERT(size_bytes <= TS_BLOCK_BYTES_MAX);
     *block = (bk_ts_block){
         .memory = memory, .size_bytes = size_bytes & SIZE_MASK, .stack_bytes_max = stack_bytes_max};
     bk_ts_block_drop(block);
@@ -202,7 +203,7 @@ _Noreturn void blk_ts_block_broken(void) {
 
 // With its header, or it leaves if it could never fit.
 static uint32_t chunk_bytes(bk_ts_block *block, size_t size) {
-    BK_ASSERT(block->size_bytes <= UINT32_MAX - 64U);
+    BK_ASSERT(block->size_bytes <= TS_BLOCK_BYTES_MAX);
     if (size >= block->size_bytes) block_leave(block, TS_BLOCK_FULL);
     const uint32_t whole = ((uint32_t)size + HEADER_BYTES + 7U) & SIZE_MASK;
     BK_ASSERT(whole > size);
