@@ -311,6 +311,7 @@ static void finding_begin(bk_finding *self, bk_finding_job job) {
     BK_ASSERT(job != BK_FINDING_IDLE);
     (void)finding_separators(self);
     self->job = job;
+    self->lines_left = 0;
     self->version = self->editor->document->version;
     self->reader = bk_document_reader(self->editor->document);
 }
@@ -323,9 +324,17 @@ static void finding_search(bk_finding *self, bool is_moving) {
     finding_widen(self);
     finding_areas(self);
     self->is_cut = false;
-    self->lines_left = 0;
     bk_matches_start(&self->matches);
     BK_ASSERT(self->areas_count <= self->options.scopes_max);
+}
+
+// Leaves the part where it is, which may have more matches.
+static void finding_area_end(bk_finding *self) {
+    BK_ASSERT(self->is_open);
+    BK_ASSERT(self->area < self->areas_count);
+    if (!self->run.is_literal) self->lines_left += self->run.find.lines_left;
+    self->is_open = false;
+    self->area += 1;
 }
 
 // The next match of the parts. When there are no more parts, `BK_SEARCH_END`.
@@ -340,10 +349,7 @@ static bk_search_state finding_next(
     }
     const bk_search_state state = bk_query_next(&self->run, work, match);
     if (state != BK_SEARCH_END) return state;
-    if (!self->run.is_literal) self->lines_left += self->run.find.lines_left;
-    BK_ASSERT(self->is_open);
-    self->is_open = false;
-    self->area += 1;
+    finding_area_end(self);
     return self->area == self->areas_count ? BK_SEARCH_END : BK_SEARCH_MORE;
 }
 
@@ -373,15 +379,15 @@ static void finding_search_step(bk_finding *self, uint32_t *work) {
     if (state == BK_SEARCH_MORE) return;
     if (state == BK_SEARCH_FOUND) {
         bk_query_spend(work, SHOWN_STEPS);
-        if (bk_matches_add(&self->matches, &match)) {
+        const bool has_room = self->area_matches < self->options.matches_max;
+        if (has_room && bk_matches_add(&self->matches, &match)) {
             self->area_matches += 1;
-            if (self->area_matches < self->options.matches_max) return;
-            self->is_open = false;
-            self->area += 1;
-            if (self->area < self->areas_count) return;
-        } else {
-            self->is_cut = true;
+            return;
         }
+        // One more than the ones that fit is enough to know that there are more.
+        self->is_cut = true;
+        finding_area_end(self);
+        if (!has_room && self->area < self->areas_count) return;
     }
     finding_search_end(self);
     BK_ASSERT(self->job != BK_FINDING_SEARCHING);
@@ -870,6 +876,9 @@ bk_result bk_finding_open(bk_finding *self, bk_editor *editor) {
     self->asked = (bk_finding_asked){.text = self->text, .is_looping = true};
     self->job = BK_FINDING_IDLE;
     self->result = BK_OK;
+    self->is_cut = false;
+    self->lines_left = 0;
+    self->left_out = 0;
     self->snapshot = NULL;
     self->is_revealing = false;
     self->at = 0;

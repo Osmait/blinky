@@ -218,6 +218,31 @@ static void a_document_to_read_is_not_replaced(void) {
     box_close(self);
 }
 
+// The lines without an answer are of the last time that it went over the text (#122).
+static void lines_left_are_counted_once(void) {
+    static const char text[] = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\nab one";
+    static const bk_finding_command commands[] = {BK_FINDING_SELECT_ALL, BK_FINDING_SELECT_ALL,
+        BK_FINDING_SELECT_ALL, BK_FINDING_SEARCH, BK_FINDING_SELECT_ALL};
+    box *self = box_open(text, &usual);
+    TEST_CHECK(box_ask(self, "(a*)*\\1c|one", "") == BK_OK);
+    while (bk_finding_step(&self->finding, 100000)) continue;
+    TEST_CHECK(self->finding.count == 1);
+    TEST_CHECK(self->finding.lines_left == 1);
+    for (uint32_t index = 0; index < sizeof(commands) / sizeof(commands[0]); index += 1) {
+        TEST_CHECK(bk_finding_do(&self->finding, commands[index], 0) == BK_OK);
+        while (bk_finding_step(&self->finding, 100000)) continue;
+        TEST_CHECK(self->finding.lines_left == 1);
+    }
+    self->finding.is_cut = true;
+    self->finding.left_out = 1;
+    bk_finding_close(&self->finding);
+    TEST_CHECK(bk_finding_open(&self->finding, &self->world.editor) == BK_OK);
+    TEST_CHECK(self->finding.lines_left == 0);
+    TEST_CHECK(self->finding.left_out == 0);
+    TEST_CHECK(!self->finding.is_cut);
+    box_close(self);
+}
+
 int main(void) {
     static const test_case cases[] = {
         TEST_CASE(replacing_all_in_rounds_is_one_undo),
@@ -227,6 +252,7 @@ int main(void) {
         TEST_CASE(what_does_not_fit_is_said),
         TEST_CASE(a_wrong_pattern_finds_nothing),
         TEST_CASE(a_document_to_read_is_not_replaced),
+        TEST_CASE(lines_left_are_counted_once),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

@@ -96,6 +96,8 @@ Versions 0.x may break the API. Each one says how to move to it.
 - `blk_finding_step` and `blk_echoes_step` do all the `work` that they are asked, also with many matches, and it counts steps
   of the same length for a text, for whole words and for a pattern: 65,536 are one or two milliseconds. It was bytes for a
   text, so an app that gave a megabyte has to give less. Finding whole words is four times as fast.
+- `BLK_FINDING_IS_CUT` says that there are more than 19,999 matches also with the usual limits. `lines_left` is of the last
+  time that the box went over the text, and opening a box forgets the numbers of the one before.
 
 ## 0.8: language servers
 

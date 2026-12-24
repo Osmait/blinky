@@ -705,6 +705,30 @@ static void more_work_is_fewer_calls(void) {
     small_close(&self);
 }
 
+// The number and the flag, with the usual limits and only one part (#120).
+static void over_the_usual_limits_it_says_so(void) {
+    for (uint32_t is_over = 0; is_over < 2; is_over += 1) {
+        box self;
+        char *text = needles_text();
+        if (is_over == 0) text[0] = 'x'; // 19,999.
+        small_open(&self, text, (limits){1U << 26U, 65536});
+        free(text);
+        blk_finding_destroy(self.finding);
+        const blk_finding_options options = {
+            .size = sizeof(options), .allocator = app_allocator(&self.world.memory)};
+        TEST_CHECK(blk_finding_create(&options, &self.finding) == BLK_OK);
+        TEST_CHECK(blk_finding_open(self.finding, self.world.editor) == BLK_OK);
+        const blk_finding_asked asked = {
+            .size = sizeof(asked), .flags = BLK_FINDING_LOOPING, .text = piece("needle")};
+        TEST_CHECK(blk_finding_change(self.finding, &asked) == BLK_OK);
+        while (blk_finding_step(self.finding, 65536) == 0) continue;
+        const blk_finding_state state = box_state(&self);
+        TEST_CHECK(state.count == 19999);
+        TEST_CHECK(((state.flags & BLK_FINDING_IS_CUT) != 0) == (is_over == 1));
+        small_close(&self);
+    }
+}
+
 int main(void) {
     static const test_case cases[] = {
         TEST_CASE(matches_are_painted),
@@ -727,6 +751,7 @@ int main(void) {
         TEST_CASE(the_separators_are_the_ones_of_now),
         TEST_CASE(the_separators_change_in_the_middle),
         TEST_CASE(more_work_is_fewer_calls),
+        TEST_CASE(over_the_usual_limits_it_says_so),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }
