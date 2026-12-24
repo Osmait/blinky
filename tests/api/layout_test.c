@@ -217,7 +217,7 @@ static void holes_check(const json *parsed, uint32_t of) {
 // The table of the first sizes has every struct with `size`, and no other.
 static void every_struct_with_size_can_grow(void) {
     // NOLINTNEXTLINE(bugprone-sizeof-expression): the last field of some is a pointer.
-    static const app_struct rows[] = {BK_APP_STRUCTS(APP_STRUCT)};
+    static const app_struct rows[] = {BK_APP_STRUCTS(APP_STRUCT, APP_STRUCT)};
     const uint32_t rows_count = sizeof(rows) / sizeof(rows[0]);
     const json parsed = layout_parse();
     const uint32_t structs = json_member(&parsed, 0, "structs");

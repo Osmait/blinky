@@ -36,10 +36,31 @@ void bk_app_struct_write(void *answer, const void *own, uint32_t now_bytes);
 /// Where a field ends in its struct.
 #define BK_APP_END_OF(type, field) (offsetof(type, field) + sizeof(((type *)NULL)->field))
 
+/// The bytes at the end of a struct that no field has, where 8 bytes are aligned to 8 and a pointer
+/// takes 4, as in wasm32. An app that is older has anything there, and `size` counts them.
+#define BK_APP_HOLE_BYTES (sizeof(void *) == 4 && _Alignof(uint64_t) == 8 ? 4U : 0U)
+
 /// The functions of `blk_NAME`. LAST is its last field in its first version, and BYTES how much it
 /// took then in 64 bits. A field that is added later goes at the end, and does not change them.
-#define BK_APP_STRUCT(name, last, bytes)                                                           \
+///
+/// The first one is for a struct that is as it was. BK_APP_STRUCT_WITH_HOLE is the same with a hole
+/// at the end in wasm32: the first field that is added to it takes 8 bytes. BK_APP_STRUCT_GROWN is
+/// for one with more fields, and NOW is the last one of them.
+#define BK_APP_STRUCT(name, last, bytes) BK_APP_STRUCT_OF(name, last, bytes, last, 0U)
+#define BK_APP_STRUCT_WITH_HOLE(name, last, bytes)                                                 \
+    BK_APP_STRUCT_OF(name, last, bytes, last, BK_APP_HOLE_BYTES)
+#define BK_APP_STRUCT_GROWN(name, last, bytes, now) BK_APP_STRUCT_OF(name, last, bytes, now, 0U)
+
+// Only `cmake/grown.cmake` says so, which adds a field to every struct to see that apps still work.
+#ifndef BK_APP_ALL_HAVE_MORE
+#define BK_APP_ALL_HAVE_MORE 0
+#endif
+
+#define BK_APP_STRUCT_OF(name, last, bytes, now, hole)                                             \
     _Static_assert(offsetof(blk_##name, size) == 0, "`size` is the first field");                  \
+    _Static_assert(                                                                                \
+        BK_APP_ALL_HAVE_MORE || sizeof(blk_##name) == BK_APP_END_OF(blk_##name, now) + (hole),     \
+        "it has a hole at the end, or fields that its row does not say");                          \
     _Static_assert(sizeof(void *) != 8 || BK_APP_END_OF(blk_##name, last) == (bytes),              \
         "a new field goes at the end, and no field changes");                                      \
     static inline bool bk_app_##name##_fits(const blk_##name *given) {                             \

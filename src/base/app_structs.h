@@ -1,12 +1,12 @@
 // How large each struct with `size` of `blinky.h` was in its first version, in one place. That is
 // the first release after 0.8.0 for all that there were then.
 //
-// A field is added at the end of its struct in the header, and nothing changes here. A new struct
-// gets a row, with its last field and its size in 64 bits. `layout_test.c` looks for the ones that
-// are missing, and for holes: an app that is older has anything in a hole at the end, and a new
-// field there would read it. In wasm32, `blk_editor_settings`, `blk_find`, `blk_given_answer`,
-// `blk_diff_options` and `blk_actions_filter` have 4 bytes of hole at the end, so what is added to
-// them starts with a field of 8 bytes.
+// A field is added at the end of its struct in the header, and its row says it: `app_struct.h` has
+// how. A new struct gets a row, with its last field and its size in 64 bits. `layout_test.c` looks
+// for the ones that are missing.
+//
+// An app that is older has anything in a hole at the end, and a new field there would read it. In
+// wasm32 some structs have one of 4 bytes, and the build fails if their rows do not say so.
 //
 // Three options have their settings inside, which grow on their own: they end where the settings
 // of the first version did. Nothing can come after those settings.
@@ -22,8 +22,8 @@
 #include <stddef.h>
 #include <stdint.h>
 
-/// STRUCT(name, last field, bytes in 64 bits) for each of them.
-#define BK_APP_STRUCTS(STRUCT)                                                                     \
+/// STRUCT(name, last field, bytes in 64 bits) for each of them, or WITH_HOLE.
+#define BK_APP_STRUCTS(STRUCT, WITH_HOLE)                                                          \
     STRUCT(document_options, reserved, 72)                                                         \
     STRUCT(document_info, reserved_bytes, 32)                                                      \
     STRUCT(command, tag, 24)                                                                       \
@@ -32,9 +32,9 @@
     STRUCT(search_options, end, 56)                                                                \
     STRUCT(grammar, text_bytes, 32)                                                                \
     STRUCT(line_colours, is_cut, 48)                                                               \
-    STRUCT(editor_settings, compare_context, 96)                                                   \
-    STRUCT(editor_options, settings.compare_context, 192)                                          \
-    STRUCT(find, is_matching_case, 40)                                                             \
+    WITH_HOLE(editor_settings, compare_context, 96)                                                \
+    WITH_HOLE(editor_options, settings.compare_context, 192)                                       \
+    WITH_HOLE(find, is_matching_case, 40)                                                          \
     STRUCT(editor_answer, reserved, 48)                                                            \
     STRUCT(editor_command, texts, 88)                                                              \
     STRUCT(snippet, timezone, 168)                                                                 \
@@ -43,9 +43,9 @@
     STRUCT(document_colours_info, is_full, 16)                                                     \
     STRUCT(document_brackets_options, reserved, 64)                                                \
     STRUCT(document_brackets_info, reserved, 24)                                                   \
-    STRUCT(code_tokens, inserted_count, 48)                                                        \
+    WITH_HOLE(code_tokens, inserted_count, 48)                                                     \
     STRUCT(code_need, letter, 16)                                                                  \
-    STRUCT(given_answer, tokens, 40)                                                               \
+    WITH_HOLE(given_answer, tokens, 40)                                                            \
     STRUCT(server_tokens, context, 40)                                                             \
     STRUCT(server_change, reserved, 32)                                                            \
     STRUCT(decoration_options, decoration, 40)                                                     \
@@ -86,17 +86,17 @@
     STRUCT(next_edit_state, is_typed, 24)                                                          \
     STRUCT(rename_guess, reserved, 72)                                                             \
     STRUCT(echoes_options, looks, 88)                                                              \
-    STRUCT(diff_options, allocator, 40)                                                            \
+    WITH_HOLE(diff_options, allocator, 40)                                                         \
     STRUCT(diff_question, steps_max, 32)                                                           \
     STRUCT(diff_info, lacks_moves, 24)                                                             \
     STRUCT(smaller_options, reserved, 48)                                                          \
     STRUCT(smaller_question, steps_max, 32)                                                        \
     STRUCT(smaller_answer, reserved, 24)                                                           \
-    STRUCT(actions_filter, reserved, 40)                                                           \
+    WITH_HOLE(actions_filter, reserved, 40)                                                        \
     STRUCT(headings_options, pattern, 48)                                                          \
     STRUCT(lookalike_options, allowed, 24)                                                         \
     STRUCT(scan, inside, 40)                                                                       \
     STRUCT(sticky_options, view, 40)
 
 // NOLINTNEXTLINE(bugprone-sizeof-expression): the last field of some is a pointer.
-BK_APP_STRUCTS(BK_APP_STRUCT)
+BK_APP_STRUCTS(BK_APP_STRUCT, BK_APP_STRUCT_WITH_HOLE)

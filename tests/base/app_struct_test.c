@@ -32,7 +32,7 @@ typedef struct thing_next {
     uint64_t most;
 } thing_next;
 
-BK_APP_STRUCT(thing, place, OLD_BYTES)
+BK_APP_STRUCT_GROWN(thing, place, OLD_BYTES, more)
 
 // The struct of an app of some version, and after it memory that nobody may touch.
 typedef struct app {
