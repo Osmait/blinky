@@ -21,7 +21,7 @@ function(blinky_guide_program name page)
   target_link_libraries(${name} PRIVATE blinky_grammars blinky_lsp blinky_vim blinky_warnings)
 endfunction()
 
-foreach(page IN ITEMS start memory threads frame code marks find servers vim)
+foreach(page IN ITEMS start memory threads frame code marks find snippets servers vim)
   blinky_guide_program(guide_${page} "docs/guide/${page}.md")
   add_test(NAME guide_${page} COMMAND ${CMAKE_COMMAND} -D "PROGRAM=$<TARGET_FILE:guide_${page}>"
     -D "GUIDE=$<TARGET_FILE:guide>" -D "PAGE=${PROJECT_SOURCE_DIR}/docs/guide/${page}.md"
