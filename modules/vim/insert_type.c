@@ -264,7 +264,8 @@ bool bk_vim_insert_register(bk_vim_window *window, uint32_t key) {
     struct blk_vim *vim = window->vim;
     BK_ASSERT(window->insert.is_register);
     window->insert.is_register = false;
-    if (!bk_vim_key_is_letter(key)) return true;
+    // `=` has no register: there are no expressions here.
+    if (!bk_vim_key_is_letter(key) || !bk_vim_register_is_name(key)) return true;
     bk_vim_register_text source = {0};
     const bk_vim_source got = bk_vim_register_source(window, key, &source);
     if (got == BK_VIM_SOURCE_WAITS) window->insert.is_register = true;

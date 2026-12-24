@@ -29,3 +29,7 @@ void bk_vim_run_abort(bk_vim_window *window);
 
 /// Which mappings are good in the state of a window. Zero is none.
 uint32_t bk_vim_run_map_mode(const bk_vim_window *window);
+
+/// The question of `:s` ends with what it had done, and so do the commands around it: the text that
+/// it asked about changed.
+void bk_vim_run_forget_question(bk_vim_window *window);

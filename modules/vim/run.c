@@ -211,6 +211,18 @@ static void run_finish(bk_vim_window *window) {
     BK_ASSERT(window->change_depth == depth);
 }
 
+void bk_vim_run_forget_question(bk_vim_window *window) {
+    struct blk_vim *vim = window->vim;
+    BK_ASSERT(vim->frames_count <= BK_VIM_FRAMES_MAX);
+    if (window->mode != BK_VIM_COMMAND_LINE || !window->line.is_confirm) return;
+    while (vim->frames_count > 0 && vim->frames[vim->frames_count - 1U].window == window->id) {
+        vim->frames_count -= 1;
+    }
+    bk_vim_confirm_end(window);
+    run_finish(window);
+    BK_ASSERT(window->mode == BK_VIM_NORMAL);
+}
+
 /// Whether a `:g`, or what is left of a line, waits for the answer to a question, which comes from
 /// the keys that are typed.
 static bool run_asks(const struct blk_vim *vim, const bk_vim_window *window) {
@@ -247,10 +259,9 @@ static void run_key(bk_vim_window *window) {
         run_waits(vim);
         return;
     }
-    if (!is_done) {
-        bk_vim_run_abort(window);
-        run_finish(window);
-    }
+    if (!is_done) bk_vim_run_abort(window);
+    // An insert may be the last thing of a line that opened a change of its own.
+    run_finish(window);
     if (is_recorded && window->is_unhandled && vim->recorded.count > 0) vim->recorded.count -= 1;
     bk_vim_insert_after_command(window);
     const bool is_complete = window->pending.keys_count == 0 &&

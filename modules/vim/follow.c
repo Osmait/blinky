@@ -15,6 +15,7 @@
 #include "vim/lines.h"
 #include "vim/notation.h"
 #include "vim/pending.h"
+#include "vim/run.h"
 #include "vim/scratch.h"
 #include "vim/structs.h"
 #include "vim/typeahead.h"
@@ -108,6 +109,7 @@ static void follow_text(bk_vim_window *window) {
     }
     window->insert.indent_row = BK_VIM_NOWHERE;
     window->is_screen_known = false;
+    bk_vim_run_forget_question(window); // Its match may not be there.
 }
 
 void bk_vim_follow_others(bk_vim_window *window) {

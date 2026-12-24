@@ -380,6 +380,115 @@ static void a_question_may_be_in_each_line(void) {
     vim_world_close(&world);
 }
 
+/// What the fuzzer found, `vim_random.c`.
+static void what_random_keys_broke_stays_right(void) {
+    vim_world world;
+    open_text(&world, "ab");
+    TEST_CHECK(vim_world_keys(&world, "i<C-r>=c<Esc>") == BLK_OK); // There are no expressions.
+    vim_world_check(&world, "cab", 0);
+    vim_world_close(&world);
+    // The insert ends, and an undo is of Normal mode again.
+    open_text(&world, "one\ntwo\nthree");
+    TEST_CHECK(vim_world_keys(&world, "c:g/two/d<CR><Esc>") == BLK_OK);
+    TEST_CHECK(vim_world_state(&world).mode == BLK_VIM_NORMAL);
+    TEST_CHECK(vim_world_keys(&world, "9u") == BLK_OK);
+    vim_world_check(&world, "one\ntwo\nthree", vim_world_state(&world).cursor);
+    vim_world_close(&world);
+    // The app takes the text away while a question waits.
+    open_text(&world, "one\noo");
+    TEST_CHECK(vim_world_keys(&world, ":%s/o/x/gc<CR>y") == BLK_OK);
+    TEST_CHECK(vim_world_state(&world).mode == BLK_VIM_COMMAND_LINE);
+    const blk_edit all = {.end = 6};
+    const blk_command command = {.size = sizeof(command), .edits = &all, .count = 1};
+    TEST_CHECK(blk_document_edit(world.document, &command, NULL) == BLK_OK);
+    TEST_CHECK(vim_world_keys(&world, "a") == BLK_OK);
+    TEST_CHECK(vim_world_state(&world).mode == BLK_VIM_INSERT);
+    vim_world_check(&world, "", 0);
+    vim_world_close(&world);
+}
+
+static void a_command_of_the_app_gets_what_was_typed(void) {
+    vim_world world;
+    open_text(&world, "one\ntwo\nthree");
+    TEST_CHECK(blk_vim_command_define(world.vim, vim_piece("Shout"), 2,
+                   BLK_VIM_COMMAND_RANGE | BLK_VIM_COMMAND_BANG | BLK_VIM_COMMAND_ARGUMENTS |
+                       BLK_VIM_COMMAND_WAITS) == BLK_OK);
+    TEST_CHECK(vim_world_keys(&world, ":2,3Sh! very loud<CR>x") == BLK_OK);
+    const blk_vim_event event = next_event(&world, BLK_VIM_EVENT_REQUEST);
+    TEST_CHECK(event.request == BLK_VIM_REQUEST_COMMAND);
+    TEST_CHECK(is_text(event.name, "Shout"));
+    TEST_CHECK(is_text(event.text, "very loud"));
+    TEST_CHECK((event.flags & BLK_VIM_EVENT_BANG) != 0);
+    TEST_CHECK((event.flags & BLK_VIM_EVENT_HAS_RANGE) != 0);
+    TEST_CHECK(event.start == 4);
+    vim_world_check(&world, "one\ntwo\nthree", 0); // The `x` waits.
+    const blk_vim_reply reply = {
+        .size = sizeof(reply), .is_failed = 1, .message = vim_piece("Too loud")};
+    TEST_CHECK(blk_vim_answer(world.vim, event.request_number, &reply, 2000) == BLK_OK);
+    const blk_vim_state state = vim_world_state(&world);
+    TEST_CHECK((state.flags & BLK_VIM_STATE_WAITING) == 0);
+    TEST_CHECK(is_text(state.message, "Too loud"));
+    TEST_CHECK(state.message_level == BLK_VIM_FAILS);
+    vim_world_close(&world);
+}
+
+static void its_options_and_matches_are_seen(void) {
+    vim_world world;
+    open_text(&world, "one two one");
+    blk_piece value = {0};
+    TEST_CHECK(vim_world_command(&world, "set shiftwidth=3 ignorecase hlsearch") == BLK_OK);
+    TEST_CHECK(
+        blk_vim_option_get(world.vim, world.window, vim_piece("shiftwidth"), &value) == BLK_OK);
+    TEST_CHECK(is_text(value, "3"));
+    TEST_CHECK(vim_world_command(&world, "set nosuch") == BLK_UNSUPPORTED);
+    TEST_CHECK(vim_world_keys(&world, "/ONE<CR>") == BLK_OK);
+    TEST_CHECK((vim_world_state(&world).flags & BLK_VIM_STATE_MATCHES) != 0);
+    blk_vim_match matches[4] = {{.start = 99}};
+    TEST_CHECK(blk_vim_matches(world.vim, world.window, 0, 11, matches, 4) == 2);
+    TEST_CHECK(matches[0].start == 0 && matches[0].end == 3 && matches[0].is_current == 0);
+    TEST_CHECK(matches[1].start == 8 && matches[1].end == 11 && matches[1].is_current == 1);
+    TEST_CHECK(blk_vim_matches(world.vim, world.window, 0, 11, matches, 1) == 2);
+    TEST_CHECK(vim_world_command(&world, "nohlsearch") == BLK_OK);
+    TEST_CHECK((vim_world_state(&world).flags & BLK_VIM_STATE_MATCHES) == 0);
+    vim_world_close(&world);
+}
+
+/// What does not fit leaves the text, and the next command is right.
+static void its_limits_leave_the_text(void) {
+    static char large[130001];
+    (void)memset(large, 'x', sizeof(large) - 1U);
+    vim_world world;
+    vim_world_open(&world, vim_piece(large), 0, (vim_world_size){.document_bytes = 1U << 20U});
+    TEST_CHECK(vim_world_keys(&world, "\"ayy\"byy") == BLK_LIMIT_REACHED); // 256 KiB of registers.
+    TEST_CHECK(vim_world_state(&world).message_level == BLK_VIM_FAILS);
+    TEST_CHECK(vim_world_state(&world).missing_bytes == 0);
+    vim_world_check(&world, large, 0);
+    TEST_CHECK(vim_world_keys(&world, "x") == BLK_OK);
+    vim_world_check(&world, large + 1, 0);
+    vim_world_close(&world);
+    // A macro that calls itself without an end.
+    open_text(&world, "one");
+    TEST_CHECK(vim_world_keys(&world, "qa@aq") == BLK_OK);
+    TEST_CHECK(blk_vim_register_set(world.vim, 'a', vim_piece("ix\x1b@a@a"), 0) == BLK_OK);
+    TEST_CHECK(vim_world_keys(&world, "@a") != BLK_INVALID);
+    TEST_CHECK(blk_vim_escape(world.vim, world.window, 9000) == BLK_OK);
+    TEST_CHECK(vim_world_keys(&world, "ggcceen<Esc>") == BLK_OK);
+    vim_world_check(&world, "een", 2);
+    vim_world_close(&world);
+}
+
+/// The commands of the screen count lines, or do nothing.
+static void without_a_view_it_works_too(void) {
+    vim_world world;
+    open_text(&world, "a\nb\nc\nd");
+    TEST_CHECK(vim_world_keys(&world, "jH") == BLK_OK);
+    vim_world_check(&world, "a\nb\nc\nd", 2);
+    TEST_CHECK(vim_world_keys(&world, "<C-d>") == BLK_OK);
+    TEST_CHECK(vim_world_state(&world).cursor > 2);
+    TEST_CHECK(vim_world_keys(&world, "gjgkzz<C-e><C-f><C-b>x") == BLK_OK);
+    vim_world_close(&world);
+}
+
 int main(void) {
     static const test_case cases[] = {TEST_CASE(it_moves_and_types),
         TEST_CASE(it_takes_keys_one_by_one), TEST_CASE(it_shows_what_waits_and_forgets_it),
@@ -390,6 +499,9 @@ int main(void) {
         TEST_CASE(a_window_that_closes_is_free_again), TEST_CASE(its_memory_is_one_block),
         TEST_CASE(the_proposals_hear_what_is_typed),
         TEST_CASE(a_line_after_an_operator_is_its_motion), TEST_CASE(the_last_line_has_an_end_too),
-        TEST_CASE(a_question_may_be_in_each_line)};
+        TEST_CASE(a_question_may_be_in_each_line), TEST_CASE(what_random_keys_broke_stays_right),
+        TEST_CASE(a_command_of_the_app_gets_what_was_typed),
+        TEST_CASE(its_options_and_matches_are_seen), TEST_CASE(its_limits_leave_the_text),
+        TEST_CASE(without_a_view_it_works_too)};
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }
