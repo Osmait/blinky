@@ -25,9 +25,11 @@ typedef struct bk_anchor {
     uint32_t age;
 } bk_anchor;
 
+/// Of a free slot, only the age can be read. AddressSanitizer reports `byte`, and `side` when no
+/// slot starts in the same 8 bytes.
 typedef struct bk_anchor_slot {
-    uint32_t byte; // Without the shift of its block. If it is free, the next free one.
     uint32_t age;  // Odd if it is in use.
+    uint32_t byte; // Without the shift of its block. If it is free, the next free one.
     uint16_t side;
     bool is_inside; // Only during an edit: `byte` is how many units of UTF-16 from its start.
 } bk_anchor_slot;

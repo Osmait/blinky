@@ -13,10 +13,8 @@
 /// `BK_SNAPSHOTS_MAX`. Only from the thread that writes.
 bk_snapshot *bk_snapshot_take(bk_document *document);
 
-/// One more owner. From any thread that has one.
-void bk_snapshot_retain(bk_snapshot *snapshot);
-
-/// From any thread. It never waits: the writer gives the memory back in one of its next edits.
+/// Once, from any thread. It never waits: the writer gives the memory back in one of its next
+/// edits.
 void bk_snapshot_release(bk_snapshot *snapshot);
 
 /// From any thread. Valid until the snapshot is released.

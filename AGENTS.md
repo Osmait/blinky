@@ -7,7 +7,7 @@ For people and for coding agents alike. `PLAN.md` says what is built and why. Se
 1. Find its code in `PLAN.md`, such as `G1.6` or `D15`, and read that section.
 2. For a new structure, write its sketch first in `docs/budgets/`: how much memory it takes, and who owns it.
 3. Write the test and watch it fail. A structure is compared with a slow and simple model, as
-   `tests/base/pool_model.c` does, and the same model feeds a fuzzer.
+   `tests/base/tree_model.c` does, and the same model feeds a fuzzer.
 4. Write the code until it passes.
 5. Run `cmake --workflow --preset check` while working, and `cmake -P cmake/ci.cmake` at the end. Nothing is
    finished while it fails.

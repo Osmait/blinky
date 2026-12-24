@@ -7,7 +7,7 @@
 #include "test.h"
 #include "text/app.h"
 #include "text/document.h"
-#include "text/edit.h"
+#include "text/end_of_line.h"
 #include "text/reader.h"
 
 #include <stdbool.h>
@@ -367,7 +367,7 @@ static void letters_and_edges(void) {
     // At the end of a line, its last letter and the line break. With `\r\n` Monaco turns the two
     // halves of the break around too, and leaves one more line.
     world_open(&wide, "ab\ncd", 0, NULL);
-    bk_document_newline_apart(wide.document, true);
+    end_of_line_set(wide.document, true);
     TEST_CHECK(world_do(&wide, on(0, 2, 0, 2), BK_DO_TRANSPOSE, false) == BK_OK);
     world_check(&wide, "a\nbcd");
     world_close(&wide);

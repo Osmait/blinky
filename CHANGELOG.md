@@ -160,6 +160,8 @@ Versions 0.x may break the API. Each one says how to move to it.
   that paints with a font splits no text.
 - `blk_document_changes_from` is new: the same changes, some at a time. The module of tree-sitter reads the text and the
   changes with `blinky.h`, as any other parser can, and no module may include more of the core than its list says.
+- Inside, AddressSanitizer sees a mark or an anchor that is used after it was given back. The pool that nobody used is
+  gone. Nothing changes outside.
 
 ## 0.8: language servers
 

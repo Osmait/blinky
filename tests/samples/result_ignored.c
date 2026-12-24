@@ -1,11 +1,10 @@
 // Breaks a rule on purpose. `cmake/developer.cmake` checks that it is rejected.
-#include "base/pool.h"
+#include "text/anchors.h"
+#include "text/document.h"
 
-#include <stdint.h>
+void sample_add(bk_document *document);
 
-void sample_acquire(bk_pool *pool);
-
-void sample_acquire(bk_pool *pool) {
-    uint32_t index = 0;
-    bk_pool_acquire(pool, &index);
+void sample_add(bk_document *document) {
+    bk_anchor added;
+    bk_anchor_add(document, 0, BK_SIDE_AFTER, &added);
 }

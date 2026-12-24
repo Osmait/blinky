@@ -15,9 +15,6 @@ typedef struct bk_saving {
     bool is_half;  // `\r` was written, and not its `\n`.
 } bk_saving;
 
-/// How many bytes the file will have.
-uint64_t bk_saving_bytes(const bk_reader *reader, bool is_pair, bool has_mark);
-
 /// Writes as much as fits, and answers how much. It may cut a letter. Zero only at the end, if
 /// there is room for something.
 uint64_t bk_saving_write(

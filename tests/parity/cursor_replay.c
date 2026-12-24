@@ -32,6 +32,7 @@
 #include "text/blocks.h"
 #include "text/document.h"
 #include "text/edit.h"
+#include "text/end_of_line.h"
 #include "text/marks.h"
 #include "text/positions.h"
 #include "text/reader.h"
@@ -1847,7 +1848,7 @@ static void newline_step(const json *record, uint32_t step) {
     TEST_CHECK(of != NULL);
     const bool is_pair = record->nodes[at(record, step, 2)].kind == JSON_TRUE;
     if (record->nodes[at(record, step, 3)].kind != JSON_TRUE) {
-        bk_document_newline_apart(of->document, is_pair);
+        end_of_line_set(of->document, is_pair);
         return;
     }
     bk_answer answer;
@@ -1863,7 +1864,7 @@ static void newline_is_step(const json *record, uint32_t step) {
     TEST_CHECK(of != NULL);
     const bool is_pair = record->nodes[at(record, step, 2)].kind == JSON_TRUE;
     if (of->is_new) {
-        bk_document_newline_apart(of->document, is_pair);
+        end_of_line_set(of->document, is_pair);
     } else if (of->document->newline_is_pair != is_pair) {
         fail("how lines end");
     }

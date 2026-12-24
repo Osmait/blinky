@@ -49,7 +49,6 @@ const sources = [_][]const u8{
     "src/base/fold.c",
     "src/base/letter_case.c",
     "src/base/grapheme.c",
-    "src/base/pool.c",
     "src/base/divide.c",
     "src/base/sort.c",
     "src/base/stretches.c",

@@ -39,7 +39,9 @@ typedef struct bk_mark_range {
     uint32_t end;
 } bk_mark_range;
 
+/// Of a free node, only the age can be read. AddressSanitizer reports the rest.
 typedef struct bk_mark_node {
+    uint32_t age; // Odd if it is in use.
     // Without the shifts of the nodes above, which wait there. While an edit goes on, the ends that
     // it touches are units of UTF-16 from where it starts.
     uint32_t start;
@@ -49,7 +51,6 @@ typedef struct bk_mark_node {
     uint32_t left;
     uint32_t right;
     uint32_t parent; // In the list of the free ones, or of the ones that an edit touches, the next.
-    uint32_t age;    // Odd if it is in use.
     uint32_t value;
     uint32_t flags;
 } bk_mark_node;

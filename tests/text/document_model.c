@@ -14,6 +14,7 @@
 #include "text/document.h"
 #include "text/document_check.h"
 #include "text/edit.h"
+#include "text/end_of_line.h"
 #include "text/history.h"
 #include "text/reader.h"
 #include "text/room.h"
@@ -570,7 +571,7 @@ static void model_snapshot(model *self, source *from) {
 static void model_newline_apart(model *self) {
     const bool is_pair = !versions[self->version_now].is_pair;
     const uint32_t records = self->document->history.count;
-    bk_document_newline_apart(self->document, is_pair);
+    end_of_line_set(self->document, is_pair);
     TEST_CHECK(self->document->changes_count == 0);
     TEST_CHECK(self->document->history.count == records);
     for (uint32_t index = 0; index < self->version_count; index += 1) {

@@ -17,7 +17,6 @@ static const char *const letters[] = {"a", "bc", "\n", "\xC3\xB1", "\xF0\x9F\x98
 
 static void file_check(const bk_reader *reader, const char *expected, uint32_t expected_bytes,
     bool is_pair, bool has_mark) {
-    TEST_CHECK(bk_saving_bytes(reader, is_pair, has_mark) == expected_bytes);
     for (uint32_t room = has_mark ? 3 : 1; room < 40; room += 4) {
         bk_saving saving = {.is_pair = is_pair, .has_mark = has_mark};
         uint8_t file[FILE_BYTES_MAX];

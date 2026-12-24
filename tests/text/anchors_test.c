@@ -184,7 +184,24 @@ static void use_one_that_was_removed(void) {
     (void)bk_anchor_place(document, old);
 }
 
+static void remove_one_twice(void) {
+    app_memory memory = {.allocations = 0};
+    bk_document *document = app_document(&memory, "abcd", 4096);
+    bk_anchor anchor;
+    TEST_CHECK(bk_anchor_add(document, 1, BK_SIDE_AFTER, &anchor) == BK_OK);
+    bk_anchor_remove(document, anchor);
+    bk_anchor_remove(document, anchor);
+}
+
+static void use_one_out_of_range(void) {
+    app_memory memory = {.allocations = 0};
+    const bk_document *document = app_document(&memory, "abcd", 4096);
+    (void)bk_anchor_place(document, (bk_anchor){.index = 0, .age = 1});
+}
+
 static void misuse_stops_the_program(void) {
+    TEST_CHECK_ASSERTS(remove_one_twice, "slot_is_used(slot)");
+    TEST_CHECK_ASSERTS(use_one_out_of_range, "anchor.index < anchors->count_top");
     TEST_CHECK_ASSERTS(use_one_that_was_removed, "slot->age == anchor.age");
 }
 

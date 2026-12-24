@@ -22,7 +22,7 @@
 #include "test.h"
 #include "text/blocks.h"
 #include "text/document.h"
-#include "text/edit.h"
+#include "text/end_of_line.h"
 #include "text/reader.h"
 
 #include <stdbool.h>
@@ -574,7 +574,7 @@ static uint32_t session_play(replay *self) {
     self->is_pair = is_true(self, 0, "isPair");
     const bk_name text = text_of(self, json_member(record, 0, "text"));
     completion_world_open(&self->world, (const char *)text.text, &completion_world_limits);
-    if (self->is_pair) bk_document_newline_apart(self->world.document, true);
+    if (self->is_pair) end_of_line_set(self->world.document, true);
     completion_world_tokens(&self->world);
     bk_completion_did(&self->world.completion, BK_COMPLETION_EVENT_OTHER);
     static const uint8_t language[] = "ownCompletion";

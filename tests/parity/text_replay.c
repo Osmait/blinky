@@ -14,6 +14,7 @@
 #include "text/document.h"
 #include "text/document_check.h"
 #include "text/edit.h"
+#include "text/end_of_line.h"
 #include "text/positions.h"
 #include "text/reader.h"
 #include "text/room.h"
@@ -255,7 +256,7 @@ static void step_changes(replay *self) {
 
 // `setEOL`, which is not undone.
 static void step_newline(replay *self) {
-    bk_document_newline_apart(replay_target(self)->document, replay_flag(self, 2));
+    end_of_line_set(replay_target(self)->document, replay_flag(self, 2));
 }
 
 // The texts that have to stay as they were until the end of the test.

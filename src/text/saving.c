@@ -15,15 +15,6 @@
 static const uint8_t saving_mark[] = {0xEF, 0xBB, 0xBF};
 #define MARK_BYTES ((uint64_t)sizeof(saving_mark))
 
-uint64_t bk_saving_bytes(const bk_reader *reader, bool is_pair, bool has_mark) {
-    const bk_tree_sums end = bk_reader_end(reader);
-    BK_ASSERT(end.of[BK_SUM_BREAKS] <= end.of[BK_SUM_BYTES]);
-    const uint64_t returns = is_pair ? end.of[BK_SUM_BREAKS] : 0;
-    const uint64_t total = end.of[BK_SUM_BYTES] + returns + (has_mark ? MARK_BYTES : 0);
-    BK_ASSERT(total >= end.of[BK_SUM_BYTES]);
-    return total;
-}
-
 // Letters up to the next line break, and the break if it fits.
 static uint64_t saving_write_some(
     bk_saving *saving, const bk_chunk *chunk, uint8_t *to, uint64_t to_bytes) {

@@ -62,7 +62,6 @@ elseif(BLK_SANITIZERS MATCHES "fuzzer")
     tests/text/app.c)
   blinky_fuzzer(pattern_fuzz tests/rules/pattern_fuzz.c tests/rules/workshop.c
     tests/rules/pieces.c tests/text/app.c)
-  blinky_fuzzer(pool_fuzz tests/base/pool_fuzz.c tests/base/pool_model.c)
   blinky_fuzzer(stretches_fuzz tests/base/stretches_fuzz.c tests/base/stretches_model.c)
   blinky_fuzzer(snippet_fuzz tests/edit/snippet_fuzz.c tests/edit/snippet_room.c)
   blinky_fuzzer(projection_fuzz tests/view/projection_fuzz.c tests/view/projection_model.c
@@ -96,7 +95,7 @@ elseif(BLK_SANITIZERS MATCHES "fuzzer")
   blinky_fuzzer(spans_fuzz tests/view/spans_fuzz.c tests/view/spans_model.c)
   blinky_fuzzer(tree_fuzz tests/base/tree_fuzz.c tests/base/tree_model.c)
   blinky_fuzzer(document_fuzz tests/text/document_fuzz.c tests/text/document_model.c
-    tests/text/document_check.c)
+    tests/text/document_check.c tests/text/end_of_line.c)
   blinky_fuzzer(brackets_fuzz tests/language/brackets_fuzz.c tests/language/bracket_model.c
     tests/text/app.c tests/text/document_check.c)
   target_link_libraries(brackets_fuzz PRIVATE blinky_grammars)
@@ -190,7 +189,6 @@ else()
   blinky_test(grammar_data_test tests/rules/grammar_data_test.c ${colours})
   blinky_test(grammar_test tests/rules/grammar_test.c ${colours})
   blinky_test(grapheme_test tests/base/grapheme_test.c)
-  blinky_test(pool_test tests/base/pool_test.c tests/base/pool_model.c)
   blinky_test(divide_test tests/base/divide_test.c)
   blinky_test(sort_test tests/base/sort_test.c)
   blinky_test(stretches_test tests/base/stretches_test.c tests/base/stretches_model.c)
@@ -288,7 +286,8 @@ else()
   blinky_test(value_test tests/edit/value_test.c tests/edit/editor_world.c tests/text/app.c tests/text/document_check.c)
   blinky_test(next_value_test tests/edit/next_value_test.c)
   blinky_test(indentation_test tests/edit/indentation_test.c tests/text/app.c tests/text/document_check.c)
-  blinky_test(lines_test tests/edit/lines_test.c tests/text/app.c tests/text/document_check.c)
+  blinky_test(lines_test tests/edit/lines_test.c tests/text/app.c tests/text/document_check.c
+    tests/text/end_of_line.c)
   blinky_test(shift_test tests/edit/shift_test.c tests/text/app.c tests/text/document_check.c)
   blinky_test(compose_test tests/edit/compose_test.c tests/text/app.c tests/text/document_check.c)
   set(diffs tests/features/diff_check.c tests/text/app.c)
@@ -461,7 +460,7 @@ else()
   blinky_test(blocks_test tests/text/blocks_test.c)
   blinky_test(document_test tests/text/document_test.c ${app})
   blinky_test(edit_test tests/text/edit_test.c tests/text/document_model.c
-    tests/text/document_found.c ${app})
+    tests/text/document_found.c tests/text/end_of_line.c ${app})
   blinky_test(followers_test tests/text/followers_test.c ${app})
   blinky_test(graphemes_test tests/text/graphemes_test.c tests/text/spelled.c ${app})
   blinky_test(history_test tests/text/history_test.c)
@@ -513,7 +512,7 @@ else()
     tests/api/view_world.c tools/json/json.c tests/text/app.c)
   target_include_directories(guides_replay PRIVATE tools/json)
   blinky_program(cursor_replay tests/parity/cursor_replay.c tests/parity/replay_view.c tests/parity/grammar_record.c
-    tools/json/json.c ${app} tests/test.c)
+    tools/json/json.c tests/text/end_of_line.c ${app} tests/test.c)
   target_include_directories(cursor_replay PRIVATE tools/json)
   # They are the slowest tests, so each one plays an eighth of the file. The ones with `waiting` give
   # each line of tokens only when a command asks for it.
@@ -532,7 +531,7 @@ else()
   target_include_directories(snippet_variables_replay PRIVATE tools/json)
   blinky_test(text_replay tests/parity/text_replay.c tests/parity/search_replay.c
     tests/parity/session_replay.c tests/parity/replay.c tests/rules/workshop.c tools/json/json.c
-    ${app})
+    tests/text/end_of_line.c ${app})
   target_include_directories(text_replay PRIVATE tools/json)
 
   blinky_program(diff_replay tests/parity/diff_replay.c tools/json/json.c ${diffs} tests/test.c)
@@ -576,7 +575,8 @@ else()
     tools/json/json.c)
   target_include_directories(completion_near_replay PRIVATE tools/json)
   blinky_test(completion_session_replay tests/parity/completion_session_replay.c
-    tests/features/completion_world.c tests/text/app.c tools/json/json.c)
+    tests/features/completion_world.c tests/text/app.c tests/text/end_of_line.c
+    tools/json/json.c)
   target_include_directories(completion_session_replay PRIVATE tools/json)
   blinky_test(completion_replay tests/parity/completion_replay.c tools/json/json.c)
   target_include_directories(completion_replay PRIVATE tools/json)
@@ -840,10 +840,11 @@ blinky_sample(array_variable -Wvla ${CMAKE_C_COMPILER} -std=c11 -Weverything -We
 blinky_sample(format clang-format-violations ${CLANG_FORMAT} --dry-run --Werror
   "${PROJECT_SOURCE_DIR}/tests/samples/format.c")
 
-# The two errors of memory that a pool could hide from AddressSanitizer.
+# The errors of memory that an arena or a list of free places could hide from AddressSanitizer.
 if(BLK_SANITIZERS MATCHES "address")
-  foreach(name IN ITEMS released past_end)
+  foreach(name IN ITEMS anchor_released mark_released past_end)
     blinky_program(sample_memory_${name} tests/samples/memory_${name}.c)
     blinky_sample(memory_${name} use-after-poison $<TARGET_FILE:sample_memory_${name}>)
   endforeach()
+  target_sources(sample_memory_anchor_released PRIVATE tests/text/app.c tests/test.c)
 endif()

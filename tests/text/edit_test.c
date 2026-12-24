@@ -183,40 +183,6 @@ static void a_line_ending_is_undone_with_the_edit_before_it(void) {
     TEST_CHECK(bk_document_destroy(document) == BK_OK);
 }
 
-// As `setEOL` of Monaco: without undo, so undo and redo keep it. `docs/DIVERGENCES.md` says where
-// Monaco goes back to an older one.
-static void a_line_ending_apart_is_not_undone(void) {
-    app_memory memory = {.allocations = 0};
-    bk_document *document = app_document(&memory, "one\ntwo", 4096);
-    const uint32_t content = document->content;
-    bk_answer answer;
-    TEST_CHECK(bk_document_newline_set(document, true, false, &answer) == BK_OK);
-    bk_document_group_close(document);
-    app_edit(document, 0, 0, "X");
-    const uint32_t records = document->history.count;
-    const uint64_t version = document->version;
-    bk_document_newline_apart(document, true);
-    TEST_CHECK(document->version == version);
-    bk_document_newline_apart(document, false);
-    TEST_CHECK(document->version == version + 1U);
-    TEST_CHECK(document->changes_count == 0);
-    TEST_CHECK(!document->newline_is_pair);
-    TEST_CHECK(document->history.count == records);
-    TEST_CHECK(bk_document_group_is_open(document));
-    TEST_CHECK(bk_document_undo(document, &answer) == BK_OK);
-    TEST_CHECK(!document->newline_is_pair);
-    TEST_CHECK(bk_document_undo(document, &answer) == BK_OK);
-    TEST_CHECK(!document->newline_is_pair);
-    TEST_CHECK(document->content == content);
-    TEST_CHECK(bk_document_redo(document, &answer) == BK_OK);
-    TEST_CHECK(!document->newline_is_pair);
-    TEST_CHECK(bk_document_redo(document, &answer) == BK_OK);
-    const bk_reader after = bk_document_reader(document);
-    app_text_check(&after, "Xone\ntwo");
-    TEST_CHECK(!document->newline_is_pair);
-    TEST_CHECK(bk_document_destroy(document) == BK_OK);
-}
-
 static void a_command_that_changes_nothing_keeps_the_redo(void) {
     app_memory memory = {.allocations = 0};
     bk_document *document = app_document(&memory, "a\r\nb", 4096);
@@ -386,7 +352,6 @@ int main(void) {
         TEST_CASE(keys_that_delete_whole_pieces_make_one_record),
         TEST_CASE(neighbours_in_memory_are_not_neighbours_in_the_text),
         TEST_CASE(a_line_ending_is_undone_with_the_edit_before_it),
-        TEST_CASE(a_line_ending_apart_is_not_undone),
         TEST_CASE(a_command_that_changes_nothing_keeps_the_redo),
         TEST_CASE(a_group_stays_open_until_it_is_closed),
         TEST_CASE(a_locked_document_changes_nothing),

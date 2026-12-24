@@ -561,7 +561,8 @@ The owner asked for better performance than Monaco, so it is a goal and not a ho
 
 The harness came first, on December 19, because it does not depend on any experiment: CMake, clang and gcc,
 sanitizers, `docs/STYLE.md`, `tidy` with its failing samples, and the part of `base` that the rest stands on:
-assertions, an arena that is sealed after creation, and pools. The random generator lives with the tests.
+assertions and an arena that is sealed after creation. The random generator lives with the tests. There was a pool
+too. It went because nobody used it: each list of free places needs something of its own (`docs/MEMORY.md`).
 
 After phase 0:
 

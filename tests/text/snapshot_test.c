@@ -52,9 +52,6 @@ static void there_is_a_limit_of_snapshots(void) {
         TEST_CHECK(snapshots[index] != NULL);
     }
     TEST_CHECK(bk_snapshot_take(document) == NULL);
-    bk_snapshot_retain(snapshots[3]);
-    bk_snapshot_release(snapshots[3]);
-    TEST_CHECK(bk_snapshot_take(document) == NULL);
     bk_snapshot_release(snapshots[3]);
     snapshots[3] = bk_snapshot_take(document);
     TEST_CHECK(snapshots[3] != NULL);
@@ -210,7 +207,7 @@ static void release_twice(void) {
 }
 
 static void misuse_stops_the_program(void) {
-    TEST_CHECK_ASSERTS(release_twice, "before > 0");
+    TEST_CHECK_ASSERTS(release_twice, "before == 1");
 }
 
 int main(void) {

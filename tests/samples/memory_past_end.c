@@ -1,7 +1,6 @@
 // Breaks a rule on purpose. `cmake/developer.cmake` checks that it is rejected.
 // Writing one byte after the end of a piece of an arena.
 #include "base/arena.h"
-#include "base/pool.h"
 #include "base/result.h"
 
 #include <stdalign.h>

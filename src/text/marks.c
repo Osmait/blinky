@@ -2,6 +2,7 @@
 
 #include "base/arena.h"
 #include "base/assert.h"
+#include "base/memory.h"
 #include "base/result.h"
 #include "base/tree_nodes.h"
 #include "base/units.h"
@@ -18,6 +19,10 @@
 #include <stdint.h>
 
 #define NONE UINT32_MAX
+
+#define NODE_BYTES sizeof(bk_mark_node)
+#define NODE_AGE_BYTES offsetof(bk_mark_node, start)
+_Static_assert(NODE_AGE_BYTES == sizeof(uint32_t), "a free node only has its age");
 
 #define FLAGS_KEPT (BK_MARK_FLAGS | BK_MARK_IS_WIDE)
 
@@ -41,6 +46,16 @@ static uint32_t mark_index(const bk_marks *marks, bk_mark mark) {
     BK_ASSERT(mark.age % 2U == 1U);
     BK_ASSERT(marks->nodes[mark.index].age == mark.age);
     return mark.index;
+}
+
+static void mark_make_free(bk_marks *marks, uint32_t index) {
+    bk_mark_node *node = mark_at(marks, index);
+    BK_ASSERT(node->age % 2U == 0);
+    BK_ASSERT(marks->free_first != index);
+    bk_memory_allow(node, NODE_BYTES);
+    node->parent = marks->free_first;
+    marks->free_first = index;
+    bk_memory_forbid(&node->start, NODE_BYTES - NODE_AGE_BYTES);
 }
 
 // Which of two nodes is above. It has nothing to do with their places, and that keeps the tree
@@ -413,9 +428,11 @@ static void marks_follow(void *context, const bk_reader *reader, const bk_change
 bk_marks bk_marks_create(bk_arena *arena, uint32_t count_max) {
     BK_ASSERT(arena != NULL);
     BK_ASSERT(count_max <= BK_MARKS_MAX);
+    const uint64_t nodes_bytes = (uint64_t)count_max * NODE_BYTES;
+    bk_mark_node *nodes = bk_arena_take(arena, nodes_bytes, alignof(bk_mark_node));
+    if (!bk_arena_is_measuring(arena)) bk_memory_forbid(nodes, nodes_bytes);
     return (bk_marks){
-        .nodes = bk_arena_take(
-            arena, (uint64_t)count_max * sizeof(bk_mark_node), alignof(bk_mark_node)),
+        .nodes = nodes,
         .count_max = count_max,
         .free_first = NONE,
         .root = NONE,
@@ -448,14 +465,18 @@ bk_result bk_marks_add(bk_marks *marks, const bk_mark_options *options, bk_mark 
     BK_ASSERT(marks->touched == NONE);
     if (marks->count == marks->count_max) return BK_LIMIT_REACHED;
     uint32_t index = marks->free_first;
-    if (index != NONE) {
-        marks->free_first = mark_at(marks, index)->parent;
-    } else {
+    const bool is_new = index == NONE;
+    if (is_new) {
         index = marks->count_top;
         marks->count_top += 1;
-        marks->nodes[index].age = 0;
     }
     bk_mark_node *node = mark_at(marks, index);
+    bk_memory_allow(node, NODE_BYTES);
+    if (is_new) {
+        node->age = 0;
+    } else {
+        marks->free_first = node->parent;
+    }
     BK_ASSERT(node->age % 2U == 0);
     node->start = options->range.start;
     node->end = options->range.end;
@@ -473,10 +494,8 @@ void bk_marks_remove(bk_marks *marks, bk_mark mark) {
     BK_ASSERT(marks->count > 0);
     const uint32_t index = mark_index(marks, mark);
     marks_take_out(marks, index);
-    bk_mark_node *node = mark_at(marks, index);
-    node->age += 1;
-    node->parent = marks->free_first;
-    marks->free_first = index;
+    mark_at(marks, index)->age += 1;
+    mark_make_free(marks, index);
     marks->count -= 1;
 }
 
@@ -501,8 +520,7 @@ void bk_marks_clear(bk_marks *marks) {
     for (uint32_t index = marks->count_top; index > 0; index -= 1) {
         bk_mark_node *node = mark_at(marks, index - 1U);
         if (node->age % 2U == 1U) node->age += 1;
-        node->parent = marks->free_first;
-        marks->free_first = index - 1U;
+        mark_make_free(marks, index - 1U);
     }
     marks->root = NONE;
     marks->count = 0;

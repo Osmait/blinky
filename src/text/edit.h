@@ -46,10 +46,6 @@ void bk_document_redo_forget(bk_document *document);
 bk_result bk_document_newline_set(
     bk_document *document, bool is_pair, bool continues, bk_answer *answer);
 
-/// Changes it without undo, as `setEOL` of Monaco. The line endings that undo and redo would give
-/// back become this one too, so neither changes it.
-void bk_document_newline_apart(bk_document *document, bool is_pair);
-
 /// Whether the last group of undo still takes edits, as an element of Monaco that nobody closed. An
 /// edit that changes something opens it, and undo and redo close it. Editors read it to know if
 /// their next edit `continues`.

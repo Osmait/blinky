@@ -5,7 +5,7 @@ Section 4 of `PLAN.md` has the decisions and their reasons. This page is what is
 ## Layers
 
 From the bottom to the top. A file includes its own layer and the ones before it, always with the name of the
-layer, as in `#include "base/pool.h"`. `tidy` checks it (`layer_include`), and a new folder in `src/` must enter
+layer, as in `#include "base/arena.h"`. `tidy` checks it (`layer_include`), and a new folder in `src/` must enter
 the list in `tools/tidy/rules.c` (`unknown_layer`).
 
 | Layer | What it knows |
@@ -34,8 +34,8 @@ built with `BLK_TREE_SITTER`, from the sources that are compressed in `modules/t
 
 - One pair of files, `name.h` and `name.c`, and one test, `tests/<layer>/name_test.c`.
 - The header says what it does, who owns the memory, how long a pointer is valid, and when it fails.
-- Public names start with `bk_` and the module: `bk_pool_acquire`. Private ones are `static` and start with the
-  module: `pool_grow`. All the files are joined in one to look for recursion, so two private names cannot be equal.
+- Public names start with `bk_` and the module: `bk_arena_take`. Private ones are `static` and start with the
+  module: `arena_align_up`. All the files are joined in one to look for recursion, so two private names cannot be equal.
 - Options go in a struct when two arguments of the same type could be swapped.
 
 ## What the library may touch

@@ -197,6 +197,20 @@ static void use_one_that_was_removed(void) {
     (void)bk_marks_range(&marks, mark);
 }
 
+static void remove_one_twice(void) {
+    bk_marks marks = marks_open(3);
+    const bk_mark mark = mark_add(&marks, 1, 2, 0);
+    (void)mark_add(&marks, 1, 2, 0);
+    bk_marks_remove(&marks, mark);
+    bk_marks_remove(&marks, mark);
+}
+
+static void use_one_out_of_range(void) {
+    bk_marks marks = marks_open(3);
+    (void)mark_add(&marks, 1, 2, 0);
+    (void)bk_marks_range(&marks, (bk_mark){.index = 1, .age = 1});
+}
+
 static void add_one_backwards(void) {
     bk_marks marks = marks_open(3);
     (void)mark_add(&marks, 2, 1, 0);
@@ -204,6 +218,8 @@ static void add_one_backwards(void) {
 
 static void misuse_stops_the_program(void) {
     TEST_CHECK_ASSERTS(use_one_that_was_removed, "marks->nodes[mark.index].age == mark.age");
+    TEST_CHECK_ASSERTS(remove_one_twice, "marks->nodes[mark.index].age == mark.age");
+    TEST_CHECK_ASSERTS(use_one_out_of_range, "mark.index < marks->count_top");
     TEST_CHECK_ASSERTS(add_one_backwards, "options->range.start <= options->range.end");
 }
 

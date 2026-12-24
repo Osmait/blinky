@@ -32,20 +32,11 @@ bk_snapshot *bk_snapshot_take(bk_document *document) {
     return NULL;
 }
 
-void bk_snapshot_retain(bk_snapshot *snapshot) {
-    BK_ASSERT(snapshot != NULL);
-    const uint32_t before = atomic_fetch_add_explicit(
-        &snapshot->references, 1, memory_order_relaxed);
-    BK_ASSERT(before > 0);
-    BK_ASSERT(before < UINT32_MAX);
-}
-
 void bk_snapshot_release(bk_snapshot *snapshot) {
     BK_ASSERT(snapshot != NULL);
     const uint32_t before = atomic_fetch_sub_explicit(
         &snapshot->references, 1, memory_order_acq_rel);
-    BK_ASSERT(before > 0);
-    if (before > 1) return;
+    BK_ASSERT(before == 1);
     _Atomic(bk_snapshot *) *released = &snapshot->document->released;
     bk_snapshot *first = atomic_load_explicit(released, memory_order_relaxed);
     // It repeats only when another thread released one at the same time, and there are few.

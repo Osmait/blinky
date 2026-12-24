@@ -2,6 +2,7 @@
 
 #include "base/arena.h"
 #include "base/assert.h"
+#include "base/memory.h"
 #include "base/result.h"
 #include "base/tree_nodes.h"
 #include "base/units.h"
@@ -17,10 +18,14 @@
 #include <stdint.h>
 
 #define ANCHOR_NONE UINT32_MAX
+#define SLOT_BYTES sizeof(bk_anchor_slot)
+#define SLOT_AGE_BYTES offsetof(bk_anchor_slot, byte)
+_Static_assert(SLOT_AGE_BYTES == sizeof(uint32_t), "a free slot only has its age");
 
 static bool slot_is_used(const bk_anchor_slot *slot) {
-    BK_ASSERT(slot->side <= BK_SIDE_AFTER);
-    return slot->age % 2U == 1U;
+    const bool is_used = slot->age % 2U == 1U;
+    BK_ASSERT(!is_used || slot->side <= BK_SIDE_AFTER);
+    return is_used;
 }
 
 static bk_anchor_slot *anchor_slot(const bk_document *document, bk_anchor anchor) {
@@ -45,9 +50,11 @@ bk_anchors bk_anchors_create(bk_arena *arena, uint32_t count_max) {
     BK_ASSERT(count_max > 0);
     BK_ASSERT(count_max < ANCHOR_NONE);
     const uint32_t blocks = ((count_max - 1U) / BK_ANCHORS_BLOCK) + 1U;
+    const uint64_t slots_bytes = (uint64_t)SLOT_BYTES * count_max;
+    bk_anchor_slot *slots = bk_arena_take(arena, slots_bytes, alignof(bk_anchor_slot));
+    if (!bk_arena_is_measuring(arena)) bk_memory_forbid(slots, slots_bytes);
     return (bk_anchors){
-        .slots = bk_arena_take(
-            arena, (uint64_t)sizeof(bk_anchor_slot) * count_max, alignof(bk_anchor_slot)),
+        .slots = slots,
         .blocks = bk_arena_take(
             arena, (uint64_t)sizeof(bk_anchor_block) * blocks, alignof(bk_anchor_block)),
         .count_max = count_max,
@@ -65,12 +72,14 @@ bk_result bk_anchor_add(bk_document *document, uint64_t byte, bk_side side, bk_a
     uint32_t index = anchors->free_first;
     uint32_t age = 0;
     if (index != ANCHOR_NONE) {
+        bk_memory_allow(&anchors->slots[index], SLOT_BYTES);
         anchors->free_first = anchors->slots[index].byte;
         age = anchors->slots[index].age;
     } else {
         if (anchors->count_top == anchors->count_max) return BK_LIMIT_REACHED;
         index = anchors->count_top;
         anchors->count_top += 1;
+        bk_memory_allow(&anchors->slots[index], SLOT_BYTES);
         // The memory of a block is new with its first slot.
         if (index % BK_ANCHORS_BLOCK == 0) {
             anchors->blocks[index / BK_ANCHORS_BLOCK] = (bk_anchor_block){.count = 0};
@@ -108,6 +117,7 @@ void bk_anchor_remove(bk_document *document, bk_anchor anchor) {
     slot->age += 1; // After 2^31 uses it starts again, so an index that old could seem good.
     slot->byte = anchors->free_first;
     anchors->free_first = anchor.index;
+    bk_memory_forbid(&slot->byte, SLOT_BYTES - SLOT_AGE_BYTES);
 }
 
 bk_byte bk_anchor_place(const bk_document *document, bk_anchor anchor) {
