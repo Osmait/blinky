@@ -48,8 +48,8 @@ fn draw(model: *Model, first: u32) void {
 fn report(name: []const u8, times: []u64) void {
     std.mem.sortUnstable(u64, times, {}, std.sort.asc(u64));
     const us = std.time.ns_per_us;
-    std.debug.print("{s: <22} p50 {d: >5} us   p99 {d: >5} us   worst {d: >6} us   late {d}\n", .{
-        name, times[times.len / 2] / us, times[times.len * 99 / 100] / us, times[times.len - 1] / us, late,
+    std.debug.print("{s: <22} p50 {d: >5} us   p95 {d: >5} us   p99 {d: >5} us   worst {d: >6} us   late {d}\n", .{
+        name, times[times.len / 2] / us, times[times.len * 95 / 100] / us, times[times.len * 99 / 100] / us, times[times.len - 1] / us, late,
     });
     late = 0;
 }

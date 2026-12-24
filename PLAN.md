@@ -433,7 +433,7 @@ On December 24, 2026. A version number comes out when all the phases before it a
 | 3 | **Closed by the owner on December 23, 2026**, with five goals of speed not met: `docs/benchmarks/phase-3.md` | Nothing. The owner took the use by hand of `docs/by-hand.md` for G3.3, and not a week of a person |
 | 4 | **Closed by the owner on December 23, 2026**, with one goal of section 10 not met: tree-sitter takes from 13 to 53 ms at p95 after a key in C, and not 5 | Nothing. tree-sitter is optional, and Monarch is the one by default |
 | 5a, 5b, 5c | Closed on December 23, 2026: their criteria pass. Version 0.8 has all of them | Nothing |
-| 6 | The editor is written: `examples/window/`, over gpuzi | G6.1, a week of the owner with it, and the measure of G6.2 |
+| 6 | The editor is written: `examples/window/`, over gpuzi | G6.1, a week of the owner with it. G6.2 is met: `docs/benchmarks/phase-6.md` |
 | 7 | Started: Vim, in `modules/vim/` and in `examples/window/` | G7.1 to G7.3 |
 | 8 | Started: the package for the web, the guide of `docs/guide/`, and a review of the API (`docs/api-1.0.md`) | Phases 6 and 7, what the owner takes of the review, and the owner |
 

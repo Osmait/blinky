@@ -1,6 +1,7 @@
 # What was measured for each criterion
 
-The criteria are in section 8 of `PLAN.md`. This is what says that the ones of the phases 2b to 5c are met. A test that is
+The criteria are in section 8 of `PLAN.md`. This is what says that the ones of the phases 2b to 5c are met, and
+G6.2, which is of phase 6. A test that is
 named here runs with `cmake --workflow --preset check`. The sessions made by chance do not, for they need a compiled copy
 of VS Code: `oracle/README.md` says how to make them.
 
@@ -28,6 +29,7 @@ The long ones were repeated on December 23, 2026, over the code of version 0.8, 
 | G5.4, find and replace | 1,750 sessions. One differed, as is said below |
 | G5.5, completion | `completion_replay` and `completion_session_replay` |
 | G5.6, an edit of several documents | `api_document_test` |
+| G6.2, a frame of the window | `docs/benchmarks/phase-6.md`: 0.67 ms at p99 the slowest kind of frame. The goal is 1 ms |
 
 **G8.2, two versions that break nothing**, is of phase 8, and it has its check already: the tests `promise_*` compare the
 stable part of `blinky.h` with the header of each release in `data/api/`. A release adds its own there. One that breaks
