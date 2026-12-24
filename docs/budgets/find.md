@@ -47,7 +47,8 @@ because everything that it knows is in its room. So a hostile pattern takes many
 **A line has two million steps, and 16 more for each byte that the pattern goes over.** After them the rest of the line is left
 without its matches, and a counter says it. A pattern that only goes on takes at most some 10 steps for each letter, so it
 gets to the end of any line. They are looked at each 65,536 steps, and not when a call ends, so the answer is the same for
-any work.
+any work. What the lines above did not use does not count: a line that takes too long is left after the same steps at the
+start of a text and at its end.
 
 **When there is no room for more ways** (`patterns.md`), the search goes on from the next letter, and the line is counted
 too: there may be a match there that nobody saw.

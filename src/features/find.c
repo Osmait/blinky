@@ -143,12 +143,13 @@ static void find_judge_line(bk_finder *find) {
     find->line_looks = (uint32_t)(steps / LOOK_STEPS);
     BK_ASSERT(find->line_reach >= find->line_start);
     const uint64_t bytes = find->line_reach - find->line_start;
-    if (steps <= LINE_STEPS_MAX + (bytes * STEPS_PER_BYTE)) return;
-    if (find_line(find, find->line_start) == find_line(find, run->start)) {
-        find_leave_line(find);
-    } else {
+    // What the lines above did not use is not for this one.
+    if (find_line(find, find->line_start) != find_line(find, run->start)) {
         find_line_start(find);
+        return;
     }
+    if (steps <= LINE_STEPS_MAX + (bytes * STEPS_PER_BYTE)) return;
+    find_leave_line(find);
     BK_ASSERT(find->has_ended || find->line_looks == 0);
 }
 

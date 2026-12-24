@@ -47,6 +47,8 @@ Versions 0.x may break the API. Each one says how to move to it.
   shortest lines that still have none.
 - `blk_languages_create` refuses a grammar that says how a region opens and not how it closes, or the other way round. Folding
   ended the app.
+- A pattern that takes too long in one line leaves it as soon at the end of a long text as at its start. In 40 MB it took 18
+  times more calls of `blk_finding_step`.
 - `docs/api-1.0.md` proposes what to change in the API before 1.0.
 - `blinky_lsp.h` says that the snapshot of the client may give `BLK_SNAPSHOT_HOLDS_MEMORY`, and that the app then reserves
   `missing_bytes`: waiting does not help. The code of the guide does it, and the terminal example says when it cannot.

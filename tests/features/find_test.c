@@ -206,6 +206,36 @@ static void the_work_of_a_call_does_not_change_the_answer(void) {
 }
 
 #define LONG_BYTES (3U << 20U)
+#define MANY_BYTES (1U << 20U) // Of short lines.
+
+// A line has its own steps, and not the ones that the lines above it left (#183).
+static void a_slow_line_takes_the_same_anywhere(void) {
+    static const char slow[] = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\n";
+    static const char plain[] = "value_1 = 7\n";
+    static char text[MANY_BYTES + sizeof(slow) + sizeof(plain)];
+    uint64_t steps[3];
+    for (uint32_t where = 0; where < 3; where += 1) {
+        size_t size = 0;
+        for (uint32_t line = 0; size < MANY_BYTES; line += 1) {
+            // None, then the first one, and then the last one.
+            const bool is_slow = (where == 1 && line == 0) ||
+                                 (where == 2 && size + sizeof(plain) > MANY_BYTES);
+            const char *added = is_slow ? slow : plain;
+            memcpy(&text[size], added, strlen(added));
+            size += strlen(added);
+        }
+        text[size] = 0;
+        const tally all = count_all("(a?)(?:a+)+(?:a+)+\\1[g-z]", text, 65536);
+        TEST_CHECK(all.lines_left == (where == 0 ? 0 : 1));
+        steps[where] = all.steps;
+    }
+    const uint64_t first = steps[1] - steps[0];
+    const uint64_t last = steps[2] - steps[0];
+    TEST_CHECK(first > 1000000);
+    // It is looked at each 65,536 steps, so it may be one more look and one less.
+    TEST_CHECK(last < first + 131072U);
+    TEST_CHECK(first < last + 131072U);
+}
 
 // One object of each thousand has what the patterns look for.
 static uint32_t json_write(char *text) {
@@ -426,6 +456,7 @@ int main(void) {
         TEST_CASE(the_groups_of_the_last_match),
         TEST_CASE(a_line_that_takes_too_long_is_left),
         TEST_CASE(the_work_of_a_call_does_not_change_the_answer),
+        TEST_CASE(a_slow_line_takes_the_same_anywhere),
         TEST_CASE(a_long_line_has_all_its_matches),
         TEST_CASE(a_match_may_be_very_long),
         TEST_CASE(only_the_place_is_left_without_room),
