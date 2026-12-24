@@ -20,6 +20,7 @@
 
 #define UNDO_STEPS_USUAL (1U << 16U)
 #define EDITS_USUAL 1000U
+#define CHANGES_USUAL 16384U // As the edits of an editor. They take 48 bytes, and nothing else.
 #define ANCHORS_USUAL (1U << 17U) // The 10,000 cursors of an editor, with what they close.
 
 static uint32_t limit_or(uint32_t limit, uint32_t usual) {
@@ -41,6 +42,7 @@ blk_result blk_document_create(const blk_document_options *options, blk_document
         .limits = {.text_bytes_max = own.text_bytes_max,
             .undo_records_max = limit_or(own.undo_steps_max, UNDO_STEPS_USUAL),
             .edits_max = limit_or(own.edits_max, EDITS_USUAL),
+            .changes_max = limit_or(own.edits_max, CHANGES_USUAL),
             .anchors_max = limit_or(own.anchors_max, ANCHORS_USUAL)},
         .text = own.text,
         .text_bytes = own.text_bytes,
@@ -231,7 +233,7 @@ uint32_t blk_document_changes_from(
     BK_ASSERT(document != NULL);
     BK_ASSERT(changes != NULL || changes_max == 0);
     const bk_document *inside = bk_api_document_const(document);
-    BK_ASSERT(inside->changes_count <= inside->limits.edits_max + 1U);
+    BK_ASSERT(inside->changes_count <= inside->limits.changes_max + 1U);
     const uint32_t count = inside->changes_count;
     if (first >= count) return count;
     BK_ASSERT(inside->changes != NULL);

@@ -228,6 +228,34 @@ static void a_word_at_every_cursor_is_undone_whole(void) {
     }
 }
 
+// The lines between the cursors keep their colours, also with more cursors than the edits that a
+// document has nodes for.
+static void the_lines_between_the_cursors_keep_their_colours(void) {
+    static const uint32_t cursors[] = {1000, 1001, LINES_MAX / 4U};
+    for (uint32_t index = 0; index < sizeof(cursors) / sizeof(cursors[0]); index += 1) {
+        world self;
+        world_open(&self, LINES_MAX, 0);
+        const blk_document_colours_options options = {.size = sizeof(options),
+            .allocator = app_allocator(&self.memory),
+            .languages = self.languages,
+            .document = self.document};
+        blk_document_colours *colours = NULL;
+        TEST_CHECK(blk_document_colours_create(&options, &colours) == BLK_OK);
+        TEST_CHECK(blk_editor_colours_set(self.editor, colours) == BLK_OK);
+        TEST_CHECK(blk_document_colours_run(colours, UINT32_MAX) == 1);
+        self.cursors = cursors[index];
+        for (uint32_t at = 0; at < self.cursors; at += 1) selections[at] = selections[at * 4U];
+        TEST_CHECK(blk_editor_select(self.editor, selections, self.cursors, NULL) == BLK_OK);
+        TEST_CHECK(run(&self, BLK_DO_TYPE, "x") == BLK_OK);
+        // The line of each cursor.
+        TEST_CHECK(blk_document_colours_run(colours, self.cursors - 1U) == 0);
+        TEST_CHECK(blk_document_colours_run(colours, 1) == 1);
+        TEST_CHECK(blk_editor_colours_set(self.editor, NULL) == BLK_OK);
+        blk_document_colours_destroy(colours);
+        world_close(&self);
+    }
+}
+
 int main(void) {
     static const test_case cases[] = {
         TEST_CASE(enter_works_each_time),
@@ -237,6 +265,7 @@ int main(void) {
         TEST_CASE(the_commands_of_lines_keep_the_selections),
         TEST_CASE(without_room_for_the_selections_nothing_changes),
         TEST_CASE(a_word_at_every_cursor_is_undone_whole),
+        TEST_CASE(the_lines_between_the_cursors_keep_their_colours),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

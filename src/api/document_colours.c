@@ -47,8 +47,8 @@ static bk_colours_limits colours_limits(const blk_document_colours_options *opti
     if (options->lines_max > 0) limits.lines_max = options->lines_max;
     if (options->command_lines > 0) limits.command_lines = options->command_lines;
     // One for each edit of a command, and what was there before them.
-    const uint32_t edits_max = document->limits.edits_max;
-    if (edits_max >= limits.kept_max) limits.kept_max = edits_max + 2U;
+    const uint32_t changes_max = document->limits.changes_max;
+    if (changes_max >= limits.kept_max) limits.kept_max = changes_max + 2U;
     BK_ASSERT(limits.lines_max > 0);
     return limits;
 }

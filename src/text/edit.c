@@ -70,7 +70,7 @@ static bk_change changes_join(const bk_change *changes, uint32_t count) {
 // The ones of the last edit are never joined with the ones before: who follows the text knows the
 // others already.
 static void change_add(bk_document *document, const bk_change *change) {
-    const uint32_t count_max = document->limits.edits_max;
+    const uint32_t count_max = document->limits.changes_max;
     bk_change *changes = document->changes;
     BK_ASSERT(document->changes_first <= document->changes_count);
     BK_ASSERT(document->changes_count - document->changes_first <= count_max);

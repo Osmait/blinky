@@ -72,6 +72,7 @@ static bool limits_are_valid(const bk_document_limits *limits) {
         return false;
     }
     if (limits->anchors_max == 0 || limits->anchors_max > BK_ANCHORS_MAX) return false;
+    if (limits->changes_max > BK_EDITS_MAX) return false;
     return limits->edits_max > 0 && limits->edits_max <= BK_EDITS_MAX;
 }
 
@@ -86,11 +87,11 @@ static bool plan_fits(const document_plan *plan, uint32_t blocks_old) {
 static void document_layout(
     bk_document *document, bk_arena *arena, const bk_document_limits *limits, document_plan plan) {
     BK_ASSERT(limits->undo_records_max > 0);
-    BK_ASSERT(limits->edits_max > 0);
+    BK_ASSERT(limits->changes_max > 0);
     document->history = bk_history_create(arena, limits->undo_records_max);
     document->anchors = bk_anchors_create(arena, limits->anchors_max);
     document->changes = bk_arena_take(
-        arena, (uint64_t)sizeof(bk_change) * (limits->edits_max + UINT64_C(1)), alignof(bk_change));
+        arena, sizeof(bk_change) * (limits->changes_max + UINT64_C(1)), alignof(bk_change));
     document->nodes = bk_tree_nodes_empty();
     document->blocks = bk_blocks_empty(plan.block_log2);
     bk_tree_nodes_add(&document->nodes, arena, plan.nodes);
@@ -149,8 +150,10 @@ static bk_result document_load(bk_document *document, const bk_document_options 
 bk_result bk_document_create(const bk_document_options *options, bk_document **created) {
     BK_ASSERT(options != NULL);
     BK_ASSERT(created != NULL);
-    const bk_document_limits *limits = &options->limits;
-    if (!limits_are_valid(limits)) return BK_LIMIT_REACHED;
+    if (!limits_are_valid(&options->limits)) return BK_LIMIT_REACHED;
+    bk_document_limits own = options->limits;
+    if (own.changes_max == 0) own.changes_max = own.edits_max;
+    const bk_document_limits *limits = &own;
     const document_plan plan = document_plan_make(
         limits->text_bytes_max, plan_block_log2(limits->text_bytes_max), limits->edits_max);
     if (!plan_fits(&plan, 0)) return BK_LIMIT_REACHED;

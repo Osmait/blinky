@@ -75,14 +75,15 @@ typedef struct bk_region {
     uint64_t size_bytes;
 } bk_region;
 
-/// None can be zero.
+/// None can be zero but the last one.
 typedef struct bk_document_limits {
     uint64_t text_bytes_max; // Of the text and its undo together.
     uint32_t undo_records_max;
     // With this many edits or less in its step of undo, a command that may forget old undo is never
-    // refused because of the nodes it needs, and neither is its undo. It is also how many changes
-    // are told one by one.
+    // refused because of the nodes it needs, and neither is its undo.
     uint32_t edits_max;
+    // How many changes of a command are told one by one. Zero is as `edits_max`.
+    uint32_t changes_max;
     uint32_t anchors_max;
 } bk_document_limits;
 
