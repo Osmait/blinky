@@ -95,8 +95,7 @@ blk_result blk_lsp_read(blk_lsp *lsp, const uint8_t *bytes, uint64_t bytes_count
 // The process of the server ended. The next events say what was lost.
 void blk_lsp_lose(blk_lsp *lsp);
 
-// The life of a server
-// -----------------------------------------------------------------------------
+// The life of a server ----------------------------------------------------------------------------
 
 typedef struct blk_lsp_start {
     uint32_t size; // sizeof(blk_lsp_start)
@@ -293,9 +292,9 @@ typedef struct blk_lsp_answer {
     uint32_t reserved; // Zero.
 } blk_lsp_answer;
 
-// These read a value. They **do not allocate**: the app
-// says how many fit. `*count` is how many there are, also with BLK_LIMIT_REACHED, when only the
-// first ones were written. Null is an empty list, and an item that makes no sense is left out.
+// These read a value. They **do not allocate**: the app says how many fit. `*count` is how many
+// there are, also with BLK_LIMIT_REACHED, when only the first ones were written. Null is an empty
+// list, and an item that makes no sense is left out.
 //
 // As in Monaco, what is old is of no use, but for the colours, the proposals and the problems,
 // which the core moves or checks. A place that is not in the text becomes the nearest one. The

@@ -2,9 +2,10 @@
 //
 // - A function that can fail answers `blk_result`: zero is success, and errors are negative.
 // - A struct with `size` is filled by the app with its `sizeof`, also when it is for an answer, so
-//   that it can grow at its end. Every other field may be zero, unless it says something else. An
-//   app that was built with an older version keeps working: what its struct does not have counts as
-//   zero, and nothing is read nor written after its end. One that is newer than the library is
+//   that it can grow at its end. One that is inside of another one, as the `settings` of some
+//   options, has its own. Every other field may be zero, unless it says something else. An app that
+//   was built with an older version keeps working: what its struct does not have counts as zero,
+//   and nothing is read nor written after its end. One that is newer than the library is
 //   `BLK_INVALID`.
 // - A struct without `size` never grows: the ones that go in a list, as `blk_edit`, and the small
 //   ones, as `blk_range`.
@@ -2466,12 +2467,13 @@ typedef struct blk_completion_options {
     uint32_t letters_max;      // Letters that open the proposals. Zero is 256.
     blk_allocator allocator;
     blk_editor *editor; // It lives longer.
-    blk_picks *picks;   // They live longer.
+    blk_picks *picks;   // They live longer. It may not be NULL.
     blk_completion_settings settings;
 } blk_completion_options;
 
 // **Allocates**, once: 1.8 MiB with the usual limits. From then on it knows what
 // `blk_editor_do`, `blk_editor_select` and `blk_editor_snippet` do, and also a find and an echo.
+// BLK_BUSY if the editor has other ones.
 blk_result blk_completion_create(
     const blk_completion_options *options, blk_completion **completion);
 void blk_completion_destroy(blk_completion *completion);
@@ -2494,7 +2496,8 @@ void blk_completion_ghost_set(blk_completion *completion, uint32_t has_ghost);
 void blk_completion_follow(blk_completion *completion);
 
 // After the delay, if `is_quick`. With BLK_NEEDS_TOKENS, `*line_needed` has no colours yet: the app
-// calls it again when it has them.
+// calls it again when it has them. BLK_NOTHING_TO_DO if nothing is asked, as in the middle of a
+// word, without the focus (`blk_editor_focus_set`), or before `blk_completion_sources_set`.
 blk_result blk_completion_tick(blk_completion *completion, uint32_t *line_needed);
 
 // `editor.action.triggerSuggest`. If `is_best`, `insertBestCompletion`: nobody sees them, and then
