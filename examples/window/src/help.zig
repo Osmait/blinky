@@ -18,7 +18,6 @@ pub const look_warning = 5;
 
 const problems_max = 1_000;
 const proposals_max = 4_000;
-const extras_max = 4_096;
 /// Of what the server said of a problem, to give it back.
 const problem_json_max = 1 << 14;
 const colour_lines_waited = @import("model.zig").colour_lines_waited;
@@ -29,7 +28,8 @@ const Asked = enum(u64) { proposals = 1, definition, words };
 pub const Problem = struct { mark: c.blk_mark, severity: u32, message: []const u8, json: []const u8 };
 
 /// Another edit of a proposal, such as the line that imports a name.
-const Extra = struct { proposal: u32, range: c.blk_unit_range, start: usize, size: usize };
+/// Another edit of a proposal. Without a range, the server gave edits that cannot be made.
+const Extra = struct { proposal: u32, range: ?c.blk_unit_range, start: usize, size: usize };
 
 /// Where a name is defined, in another file.
 pub const Place = struct { address: []const u8, line: u32, unit: u32, encoding: u32 };
@@ -296,20 +296,21 @@ pub const Help = struct {
     pub fn accept(help: *Help, model: *Model, at: u32) bool {
         var item: c.blk_completion_item = undefined;
         if (c.blk_completion_get(help.completion, at, &item) != c.BLK_OK) return false;
-        var edits: [64]c.blk_unit_edit = undefined;
-        var count: u32 = 0;
+        var edits: std.ArrayList(c.blk_unit_edit) = .empty;
+        defer edits.deinit(gpa);
         for (help.extras.items) |extra| {
-            if (item.source != 0 or extra.proposal != item.id or count == edits.len) continue;
+            if (item.source != 0 or extra.proposal != item.id) continue;
+            // Without them the text would lack something, as an import.
+            const range = extra.range orelse return false;
             const text = help.extras_text.items[extra.start..][0..extra.size];
-            edits[count] = .{ .range = extra.range, .text = piece_of(text) };
-            count += 1;
+            edits.append(gpa, .{ .range = range, .text = piece_of(text) }) catch return false;
         }
         var values = sized(c.blk_snippet);
         values.flags = c.BLK_SNIPPET_WITHOUT_TOKENS;
         var wanted = sized(c.blk_completion_accept);
         wanted.at = at;
-        wanted.edits = &edits;
-        wanted.edits_count = count;
+        wanted.edits = edits.items.ptr;
+        wanted.edits_count = @intCast(edits.items.len);
         for (0..4) |_| {
             var answer = sized(c.blk_completion_accepted);
             const result = c.blk_completion_accept_one(help.completion, &wanted, &answer);
@@ -327,11 +328,16 @@ pub const Help = struct {
 
     /// Keeps the other edits of a proposal, because the answer is gone when it is accepted.
     fn keep_extras(help: *Help, from: *const c.blk_lsp_answer, proposal: u32) !void {
-        var edits: [16]c.blk_edit = undefined;
         var count: u32 = 0;
-        try check(c.blk_lsp_edits_get(from, &edits, edits.len, &count));
+        // Without room it only says how many there are.
+        _ = c.blk_lsp_edits_get(from, null, 0, &count);
+        if (count == 0) return;
+        const edits = try gpa.alloc(c.blk_edit, count);
+        defer gpa.free(edits);
+        if (c.blk_lsp_edits_get(from, edits.ptr, count, &count) != c.BLK_OK) {
+            return help.extras.append(gpa, .{ .proposal = proposal, .range = null, .start = 0, .size = 0 });
+        }
         for (edits[0..count]) |edit| {
-            if (help.extras.items.len == extras_max) return;
             var first: c.blk_position = undefined;
             var last: c.blk_position = undefined;
             try check(c.blk_text_position_of(from.text, edit.start, c.BLK_ENCODING_UTF16, &first));

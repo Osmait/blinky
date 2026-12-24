@@ -994,6 +994,33 @@ test "one server helps with two files" {
     try std.testing.expectEqual(before, stage.model.selected()[0].cursor);
 }
 
+test "a proposal goes in with all its other edits, or not at all" {
+    var own: Project = undefined;
+    try own.open(&.{ .{ "one.c", "" }, .{ "two.c", "" } });
+    defer own.close();
+    const stage = &own.stage;
+    const size = std.mem.indexOfScalar(u8, &own.command, 0).?;
+    // Another command is another server, for the second file.
+    @memcpy(own.command[size..][0..6], " long\x00");
+    stage.files.command = own.command[0 .. size + 5 :0];
+    try own.show("two.c");
+    try stage.write("wro");
+    try stage.press("ctrl+space");
+    try wait_for(&own, has_proposals);
+    try stage.press("enter");
+    try expect_text(stage.model, "wro"); // Two of them are over the same letter.
+    try stage.press("ctrl+a");
+    try stage.write("last250");
+    try stage.press("ctrl+space");
+    try wait_for(&own, has_proposals);
+    try stage.press("enter");
+    var room: [512]u8 = undefined;
+    var wanted: std.Io.Writer = .fixed(&room);
+    for (0..17) |index| try wanted.print("use {d};\n", .{index});
+    try wanted.writeAll("last250");
+    try expect_text(stage.model, wanted.buffered());
+}
+
 test "the box with a list has no help of the mouse over it" {
     var own: Project = undefined;
     try own.open(&.{.{ "one.txt", "one two\n" }});
