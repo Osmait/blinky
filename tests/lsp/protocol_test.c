@@ -73,7 +73,10 @@ static const row asked[] = {
     {BLK_LSP_TEXT_DOCUMENT_CODE_ACTION, READ_ACTIONS, NULL, NULL,
         "[{'title':'a','kind':'quickfix'}]"},
     {BLK_LSP_TEXT_DOCUMENT_CODE_LENS, READ_ITEMS, NULL, NULL, "[{'range':" FIRST "}]"},
-    {BLK_LSP_TEXT_DOCUMENT_COLOR_PRESENTATION, READ_NOTHING, NULL, NULL, "[{'label':'#fff'}]"},
+    {BLK_LSP_TEXT_DOCUMENT_COLOR_PRESENTATION, READ_NOTHING, NULL,
+        "{'textDocument':{'uri':'file:///a'},'range':" FIRST ","
+        "'color':{'red':1,'green':1,'blue':1,'alpha':1}}",
+        "[{'label':'#fff'}]"},
     {BLK_LSP_TEXT_DOCUMENT_COMPLETION, READ_PROPOSALS, NULL, NULL,
         "{'isIncomplete':false,'items':[{'label':'a'}]}"},
     {BLK_LSP_TEXT_DOCUMENT_DECLARATION, READ_REFERENCES, NULL, NULL,
@@ -98,7 +101,9 @@ static const row asked[] = {
         "[{'position':{'line':0,'character':1},'label':'a'}]"},
     {BLK_LSP_TEXT_DOCUMENT_INLINE_COMPLETION, READ_SUGGESTIONS, NULL, NULL,
         "{'items':[{'insertText':'a'}]}"},
-    {BLK_LSP_TEXT_DOCUMENT_INLINE_VALUE, READ_ITEMS, NULL, NULL,
+    {BLK_LSP_TEXT_DOCUMENT_INLINE_VALUE, READ_ITEMS, NULL,
+        "{'textDocument':{'uri':'file:///a'},'range':" FIRST ","
+        "'context':{'frameId':1,'stoppedLocation':" FIRST "}}",
         "[{'range':" FIRST ",'text':'a'}]"},
     {BLK_LSP_TEXT_DOCUMENT_LINKED_EDITING_RANGE, READ_ITEMS, "ranges", NULL,
         "{'ranges':[" FIRST "]}"},
@@ -421,6 +426,136 @@ static void what_a_server_says(void) {
     }
 }
 
+// The keys that the parameters of each method always have, from the types of the official package
+// `vscode-languageserver-protocol` 3.18.3. The last ones have no usual value: only the app knows
+// it.
+static const struct {
+    uint32_t method;
+    const char *keys;
+    const char *of_app;
+} needs[] = {
+    {BLK_LSP_PROGRESS, "", "token value"},
+    {BLK_LSP_SET_TRACE, "", "value"},
+    {BLK_LSP_CALL_HIERARCHY_INCOMING_CALLS, "", "item"},
+    {BLK_LSP_CALL_HIERARCHY_OUTGOING_CALLS, "", "item"},
+    {BLK_LSP_CODE_ACTION_RESOLVE, "", "title"},
+    {BLK_LSP_CODE_LENS_RESOLVE, "", "range"},
+    {BLK_LSP_COMPLETION_ITEM_RESOLVE, "", "label"},
+    {BLK_LSP_DOCUMENT_LINK_RESOLVE, "", "range"},
+    {BLK_LSP_INLAY_HINT_RESOLVE, "", "position label"},
+    {BLK_LSP_TEXT_DOCUMENT_CODE_ACTION, "textDocument range context", ""},
+    {BLK_LSP_TEXT_DOCUMENT_CODE_LENS, "textDocument", ""},
+    {BLK_LSP_TEXT_DOCUMENT_COLOR_PRESENTATION, "textDocument range", "color"},
+    {BLK_LSP_TEXT_DOCUMENT_COMPLETION, "textDocument position", ""},
+    {BLK_LSP_TEXT_DOCUMENT_DECLARATION, "textDocument position", ""},
+    {BLK_LSP_TEXT_DOCUMENT_DEFINITION, "textDocument position", ""},
+    {BLK_LSP_TEXT_DOCUMENT_DIAGNOSTIC, "textDocument", ""},
+    {BLK_LSP_TEXT_DOCUMENT_DOCUMENT_COLOR, "textDocument", ""},
+    {BLK_LSP_TEXT_DOCUMENT_DOCUMENT_HIGHLIGHT, "textDocument position", ""},
+    {BLK_LSP_TEXT_DOCUMENT_DOCUMENT_LINK, "textDocument", ""},
+    {BLK_LSP_TEXT_DOCUMENT_DOCUMENT_SYMBOL, "textDocument", ""},
+    {BLK_LSP_TEXT_DOCUMENT_FOLDING_RANGE, "textDocument", ""},
+    {BLK_LSP_TEXT_DOCUMENT_FORMATTING, "textDocument options", ""},
+    {BLK_LSP_TEXT_DOCUMENT_HOVER, "textDocument position", ""},
+    {BLK_LSP_TEXT_DOCUMENT_IMPLEMENTATION, "textDocument position", ""},
+    {BLK_LSP_TEXT_DOCUMENT_INLAY_HINT, "textDocument range", ""},
+    {BLK_LSP_TEXT_DOCUMENT_INLINE_COMPLETION, "textDocument position context", ""},
+    {BLK_LSP_TEXT_DOCUMENT_INLINE_VALUE, "textDocument range", "context"},
+    {BLK_LSP_TEXT_DOCUMENT_LINKED_EDITING_RANGE, "textDocument position", ""},
+    {BLK_LSP_TEXT_DOCUMENT_MONIKER, "textDocument position", ""},
+    {BLK_LSP_TEXT_DOCUMENT_ON_TYPE_FORMATTING, "textDocument position ch options", ""},
+    {BLK_LSP_TEXT_DOCUMENT_PREPARE_CALL_HIERARCHY, "textDocument position", ""},
+    {BLK_LSP_TEXT_DOCUMENT_PREPARE_RENAME, "textDocument position", ""},
+    {BLK_LSP_TEXT_DOCUMENT_PREPARE_TYPE_HIERARCHY, "textDocument position", ""},
+    {BLK_LSP_TEXT_DOCUMENT_RANGE_FORMATTING, "textDocument range options", ""},
+    {BLK_LSP_TEXT_DOCUMENT_RANGES_FORMATTING, "textDocument ranges options", ""},
+    {BLK_LSP_TEXT_DOCUMENT_REFERENCES, "textDocument position context", ""},
+    {BLK_LSP_TEXT_DOCUMENT_RENAME, "textDocument position newName", ""},
+    {BLK_LSP_TEXT_DOCUMENT_SELECTION_RANGE, "textDocument positions", ""},
+    {BLK_LSP_TEXT_DOCUMENT_SEMANTIC_TOKENS_FULL, "textDocument", ""},
+    {BLK_LSP_TEXT_DOCUMENT_SEMANTIC_TOKENS_FULL_DELTA, "textDocument previousResultId", ""},
+    {BLK_LSP_TEXT_DOCUMENT_SEMANTIC_TOKENS_RANGE, "textDocument range", ""},
+    {BLK_LSP_TEXT_DOCUMENT_SIGNATURE_HELP, "textDocument position", ""},
+    {BLK_LSP_TEXT_DOCUMENT_TYPE_DEFINITION, "textDocument position", ""},
+    {BLK_LSP_TEXT_DOCUMENT_WILL_SAVE, "textDocument reason", ""},
+    {BLK_LSP_TEXT_DOCUMENT_WILL_SAVE_WAIT_UNTIL, "textDocument reason", ""},
+    {BLK_LSP_TYPE_HIERARCHY_SUBTYPES, "", "item"},
+    {BLK_LSP_TYPE_HIERARCHY_SUPERTYPES, "", "item"},
+    {BLK_LSP_WINDOW_WORK_DONE_PROGRESS_CANCEL, "", "token"},
+    {BLK_LSP_WORKSPACE_DIAGNOSTIC, "previousResultIds", ""},
+    {BLK_LSP_WORKSPACE_DID_CHANGE_CONFIGURATION, "", "settings"},
+    {BLK_LSP_WORKSPACE_DID_CHANGE_WATCHED_FILES, "", "changes"},
+    {BLK_LSP_WORKSPACE_DID_CHANGE_WORKSPACE_FOLDERS, "", "event"},
+    {BLK_LSP_WORKSPACE_DID_CREATE_FILES, "", "files"},
+    {BLK_LSP_WORKSPACE_DID_DELETE_FILES, "", "files"},
+    {BLK_LSP_WORKSPACE_DID_RENAME_FILES, "", "files"},
+    {BLK_LSP_WORKSPACE_EXECUTE_COMMAND, "", "command"},
+    {BLK_LSP_WORKSPACE_SYMBOL, "query", ""},
+    {BLK_LSP_WORKSPACE_TEXT_DOCUMENT_CONTENT, "uri", ""},
+    {BLK_LSP_WORKSPACE_WILL_CREATE_FILES, "", "files"},
+    {BLK_LSP_WORKSPACE_WILL_DELETE_FILES, "", "files"},
+    {BLK_LSP_WORKSPACE_WILL_RENAME_FILES, "", "files"},
+    {BLK_LSP_WORKSPACE_SYMBOL_RESOLVE, "", "name kind location"},
+};
+
+// Whether the last message has all of these keys, with a space between them.
+static bool has_keys(const char *keys) {
+    char path[64];
+    while (*keys != '\0') {
+        const size_t bytes = strcspn(keys, " ");
+        (void)snprintf(path, sizeof(path), "params.%.*s", (int32_t)bytes, keys);
+        if (server_at(&world, path) == BK_JSON_NONE) return false;
+        keys += bytes + (keys[bytes] == ' ' ? 1U : 0U);
+    }
+    return true;
+}
+
+// Nothing goes without a key that the protocol always wants.
+static void what_is_needed(void) {
+    bool is_there[BK_LSP_METHODS_COUNT] = {false};
+    const blk_range range = {.start = 0, .end = 1};
+    blk_lsp_question question = {
+        .size = sizeof(question), .end = 1, .ranges = &range, .ranges_count = 1};
+    for (uint32_t index = 0; index < sizeof(needs) / sizeof(needs[0]); index += 1) {
+        const bk_lsp_method *method = bk_lsp_method_get(needs[index].method);
+        (void)printf("  %s\n", method->name); // The last one is the one that failed.
+        begin_with(needs[index].method);
+        if (needs[index].method == BLK_LSP_WORKSPACE_DID_CHANGE_WATCHED_FILES) {
+            say("client/registerCapability", 5, "params",
+                "{'registrations':[{'id':'a','method':'workspace/didChangeWatchedFiles'}]}");
+            TEST_CHECK(server_event(&world).kind == BLK_LSP_TOLD);
+            server_expect(&world, NULL);
+        }
+        is_there[needs[index].method] = true;
+        const bool has_document = bk_lsp_question_shape(needs[index].method) != BK_LSP_SHAPE_FREE;
+        question.method = needs[index].method;
+        question.document = has_document ? number : 0;
+        question.json = (blk_piece){.text = NULL};
+        uint32_t request = 0;
+        uint32_t *into = method->is_request ? &request : NULL;
+        const bool is_of_app = needs[index].of_app[0] != '\0';
+        TEST_CHECK(
+            blk_lsp_question_ask(world.lsp, &question, into) == (is_of_app ? BLK_INVALID : BLK_OK));
+        if (is_of_app) {
+            TEST_CHECK(!server_next(&world));
+            question.json = piece("\"a\":1");
+            TEST_CHECK(blk_lsp_question_ask(world.lsp, &question, into) == BLK_OK);
+        }
+        server_expect(&world, method->name);
+        TEST_CHECK(has_keys(needs[index].keys));
+        end();
+    }
+    // Any other one is not for this function.
+    begin("{" SYNC "}");
+    for (uint32_t method = 0; method < BK_LSP_METHODS_COUNT; method += 1) {
+        if (is_there[method]) continue;
+        uint32_t request = 0;
+        question = (blk_lsp_question){.size = sizeof(question), .method = method};
+        TEST_CHECK(blk_lsp_question_ask(world.lsp, &question, &request) == BLK_INVALID);
+    }
+    end();
+}
+
 static void expect(uint32_t method) {
     server_expect(&world, bk_lsp_method_get(method)->name);
     is_seen[method] = true;
@@ -517,6 +652,7 @@ int main(void) {
         TEST_CASE(what_is_asked),
         TEST_CASE(what_is_told),
         TEST_CASE(what_a_server_says),
+        TEST_CASE(what_is_needed),
         TEST_CASE(a_life),
         TEST_CASE(as_the_table_says),
     };

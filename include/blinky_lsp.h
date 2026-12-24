@@ -215,7 +215,9 @@ typedef struct blk_lsp_question {
     // `onTypeFormatting`, or the `resultId` of the last answer.
     blk_piece text;
     // More keys with their values, as `"context":{"triggerKind":1}`. Without it, what a method
-    // cannot be without has its usual value.
+    // cannot be without has its usual value. If there is none it is BLK_INVALID: the `color` of
+    // `colorPresentation`, the `context` of `inlineValue`, and what a method without a document is
+    // about, as the `command` of `executeCommand`.
     blk_piece json;
     uint64_t tag; // Of the app. It comes back with the answer.
 } blk_lsp_question;

@@ -97,9 +97,22 @@ static const char *question_usual(uint32_t method) {
     case BLK_LSP_TEXT_DOCUMENT_WILL_SAVE:
     case BLK_LSP_TEXT_DOCUMENT_WILL_SAVE_WAIT_UNTIL:
         return "\"reason\":1";
+    case BLK_LSP_WORKSPACE_DIAGNOSTIC:
+        return "\"previousResultIds\":[]";
     default:
         return NULL;
     }
+}
+
+// Whether it has a key that the protocol wants always and that only the app knows: a color, where a
+// program stopped, or for a method without a document all that it is about.
+static bool question_needs_json(uint32_t method) {
+    BK_ASSERT(method < BK_LSP_METHODS_COUNT);
+    BK_ASSERT(bk_lsp_method_get(method)->from != BK_LSP_FROM_SERVER);
+    if (method == BLK_LSP_TEXT_DOCUMENT_COLOR_PRESENTATION) return true;
+    if (method == BLK_LSP_TEXT_DOCUMENT_INLINE_VALUE) return true;
+    return bk_lsp_question_shape(method) == BK_LSP_SHAPE_FREE &&
+           bk_lsp_question_text(method) == NULL && question_usual(method) == NULL;
 }
 
 static bool question_formats(uint32_t method) {
@@ -172,6 +185,7 @@ bk_result bk_lsp_question_write(bk_lsp_write *write, const blk_lsp_question *que
     const bk_lsp_shape shape = bk_lsp_question_shape(method);
     BK_ASSERT(write->is_open);
     BK_ASSERT((shape == BK_LSP_SHAPE_FREE) == (document == NULL));
+    if (question->json.text_bytes == 0 && question_needs_json(method)) return BK_INVALID;
     bk_lsp_write_mark(write, '{');
     if (document != NULL) {
         bk_lsp_sync_address(write, document, false);

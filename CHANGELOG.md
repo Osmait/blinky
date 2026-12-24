@@ -54,6 +54,8 @@ Versions 0.x may break the API. Each one says how to move to it.
   waits to be sent, and a cell that a server does not want is `BLK_UNSUPPORTED`.
 - Language servers: what a server registers of how it is told of the texts, whole or by changes, and with the text when it is
   saved, is used while it is there. A list that is refused changes nothing.
+- Language servers: `blk_lsp_question_ask` sends no question without what the protocol always wants. `workspace/diagnostic` has its list,
+  and one that only the app can say, as the color of `colorPresentation`, is `BLK_INVALID` if it is not in `json`.
 
 ## 0.8: language servers
 
