@@ -92,9 +92,9 @@ blk_result blk_text_line(
     BK_ASSERT(start_byte != NULL);
     BK_ASSERT(end_byte != NULL);
     if (line >= bk_line_count(reader)) return BLK_INVALID;
-    const bk_line inside = {(uint32_t)line};
-    *start_byte = bk_line_start(reader, inside).of[BK_SUM_BYTES];
-    *end_byte = bk_line_end(reader, inside).of[BK_SUM_BYTES];
+    const bk_line_bytes found = bk_reader_line(reader, (bk_line){(uint32_t)line});
+    *start_byte = found.start;
+    *end_byte = found.end;
     return BLK_OK;
 }
 
