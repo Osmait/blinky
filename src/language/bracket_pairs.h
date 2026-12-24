@@ -33,6 +33,7 @@ typedef struct bk_bracket_pairs {
     bk_document *document;   // NULL until it is opened.
     const bk_tokens *tokens; // Where the tokens of its lines come from.
     uint64_t version_told;   // Of the given tokens, when the app said which ones changed.
+    uint64_t version_read;   // Of the text whose lines that wait were read without its tokens.
     uint32_t tab_size;
     uint32_t lines;        // Of the text.
     uint32_t lines_known;  // The first ones, whose brackets are in the tree or waiting.
@@ -79,10 +80,11 @@ void bk_bracket_pairs_reset(bk_bracket_pairs *pairs, uint32_t language, const bk
 
 void bk_bracket_pairs_tab_size(bk_bracket_pairs *pairs, uint32_t tab_size);
 
-/// With given tokens: they are those of the text as it is now, and these lines have others. The
-/// ones that an edit touched are read again without being told. Until then, those are plain, and no
-/// line more is read.
-void bk_bracket_pairs_given(bk_bracket_pairs *pairs, uint32_t line_first, uint32_t line_last);
+/// With given tokens: they are those of the text as it is now, and these lines have others, which
+/// may be none. The ones that an edit touched are read again without being told. Until then, those
+/// are plain, and no line more is read. If they are more than 1,024, the ones from there on are not
+/// known any more, as after an edit.
+void bk_bracket_pairs_given(bk_bracket_pairs *pairs, bk_stretch lines);
 
 /// Reads up to `*lines` lines more, and takes them from `*lines`. Whether all of them are known.
 /// The line colours tell what changed after an edit while they run: until then, the lines below it

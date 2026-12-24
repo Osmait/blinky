@@ -1023,7 +1023,7 @@ blk_result blk_editor_snippet_option(blk_editor *editor, uint32_t index, blk_pie
 // before each line, and up to which line it is right. The editors of that document share it, and it
 // follows what they do. An app that changes the document without an editor calls
 // `blk_document_colours_run` after each change, also with zero lines: when it misses one, every
-// line is coloured again. Without colours, a command reads no tokens.
+// line is coloured again. Without colours, nor tokens of the app, a command reads no tokens.
 typedef struct blk_document_colours blk_document_colours;
 
 typedef struct blk_document_colours_options {
@@ -1140,6 +1140,78 @@ blk_result blk_document_brackets_next(
 // The brackets of its document that an editor uses, or NULL for none. Its `tabSize` is the one of
 // their guides. NULL before they are destroyed.
 blk_result blk_editor_brackets_set(blk_editor *editor, blk_document_brackets *brackets);
+
+// Tokens of the app -------------------------------------------------------------------------------
+
+// An app with its own lexer says here what the colours of a document would say: which parts of each
+// line are comments, strings or regular expressions. The commands and the brackets read it, and
+// nothing is painted with it: `blk_given` does that.
+#define BLK_CODE_PLAIN 0U
+#define BLK_CODE_COMMENT 1U
+#define BLK_CODE_STRING 2U
+#define BLK_CODE_REGEX 3U
+
+#define BLK_LANGUAGE_OF_TEXT 0xFFFFFFFFU // The one of the editor or of the brackets.
+
+// From here to the next one, or to the end of the line.
+typedef struct blk_code_token {
+    uint32_t start;    // A byte of its line.
+    uint32_t language; // BLK_LANGUAGE_OF_TEXT, or another one of the same `blk_languages`.
+    uint32_t kind;     // BLK_CODE_...
+    uint32_t reserved;
+    uint32_t has_brackets; // 1 if the brackets in it are brackets, for plain code. It is the usual.
+} blk_code_token;
+
+// The kind that a letter would have if it were inserted in a place.
+typedef struct blk_code_inserted {
+    uint32_t line;
+    uint32_t column; // In bytes.
+    uint32_t letter; // A code point.
+    uint32_t kind;   // BLK_CODE_...
+} blk_code_inserted;
+
+// The arrays are of the app, and nobody copies them. They stay as they are until the text changes,
+// or until the app gives others or takes these out: after that nobody reads them.
+typedef struct blk_code_tokens {
+    uint32_t size;        // sizeof(blk_code_tokens)
+    uint32_t lines_count; // The lines from here on are not ready.
+    uint64_t version; // Of the document. After an edit, no line is ready until there are others.
+    const blk_code_token *tokens; // Of every line, one after another.
+    // `lines_count + 1` of them: the line L has the tokens from `line_first[L]` to before
+    // `line_first[L + 1]`. A line without any is not ready: an empty line has one too.
+    const uint32_t *line_first;
+    const blk_code_inserted *inserted; // What commands asked for (`blk_editor_tokens_need`).
+    uint32_t tokens_count;
+    uint32_t inserted_count;
+} blk_code_tokens;
+
+// The tokens that the commands of an editor read, in the place of its colours, or NULL for none.
+// They are checked, all of them: BLK_INVALID, and nothing changes, if the version is not the one of
+// the text, if something is out of its place, or if the editor does not have a language. A command
+// that needs a line that is not ready answers BLK_NEEDS_TOKENS. `blk_editor_language_set` leaves
+// every line not ready.
+blk_result blk_editor_tokens_set(blk_editor *editor, const blk_code_tokens *tokens);
+
+typedef struct blk_code_need {
+    uint32_t size; // sizeof(blk_code_need)
+    uint32_t line;
+    uint32_t column; // With a letter, where it would go.
+    uint32_t letter; // A code point: its kind goes in `inserted`. Or 0: the tokens of the line.
+} blk_code_need;
+
+// What the last command that answered BLK_NEEDS_TOKENS asked for. The app adds it to what it gave,
+// and calls the command again. With many cursors, each one may ask for the same letter in its own
+// place, and the app may give all of them at once. BLK_NOTHING_TO_DO if the text changed since.
+blk_result blk_editor_tokens_need(blk_editor *editor, blk_code_need *need);
+
+// The same tokens for the brackets of a document that were made without colours: with them it is
+// BLK_INVALID. The lines from `line_start` to before `line_end` have other tokens than before, or
+// have them for the first time; the ones that an edit touched need not be there. The first time,
+// and with NULL, every line is read again. `blk_document_brackets_run` goes after it. Until a line
+// has tokens it is plain, and until there are tokens for an edit no line more is read. Typing finds
+// a bracket in them, and not from the start of the text, if the editor has the same `tokens`.
+blk_result blk_document_brackets_tokens_set(blk_document_brackets *brackets,
+    const blk_code_tokens *tokens, uint32_t line_start, uint32_t line_end);
 
 // Decorations -------------------------------------------------------------------------------------
 

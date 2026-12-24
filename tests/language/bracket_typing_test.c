@@ -1,5 +1,6 @@
 #include "language/bracket_typing.h"
 
+#include "base/stretches.h"
 #include "blinky.h"
 #include "edit/brackets.h"
 #include "edit/colours.h"
@@ -110,14 +111,34 @@ static void given_tokens_that_nobody_told(void) {
     self.editor.tokens.version = self.document->version;
     TEST_CHECK(open_of(")", 1, &open) == BK_BRACKETS_UNKNOWN);
     TEST_CHECK(unmatched_after("(", 0) == BK_BRACKETS_UNKNOWN);
-    bk_bracket_pairs_given(&self.pairs, 0, 0);
+    bk_bracket_pairs_given(&self.pairs, (bk_stretch){.start = 0, .end = 1});
     TEST_CHECK(open_of(")", 1, &open) == BK_BRACKETS_YES && open == 0);
     TEST_CHECK(unmatched_after("(", 0) == BK_BRACKETS_NO);
     bracket_world_close(&self);
 }
 
+// A line without tokens is plain for the tree, and nobody knows its brackets: a command has to ask
+// for them, as it does without the tree.
+static void a_line_before_it_has_no_tokens(void) {
+    bracket_world_open(&self, "(\n'('\n)", 100);
+    static const bk_token given[2] = {
+        {.language = 0, .has_brackets = true}, {.language = 0, .has_brackets = true}};
+    static const uint32_t line_first[4] = {0, 1, 1, 2};
+    self.editor.tokens = (bk_tokens){.source = BK_TOKENS_GIVEN,
+        .version = self.document->version,
+        .tokens = given,
+        .line_first = line_first,
+        .lines_count = 3};
+    bk_bracket_pairs_reset(&self.pairs, 0, &self.editor.tokens);
+    TEST_CHECK(bracket_world_run(&self));
+    uint64_t open = 99;
+    TEST_CHECK(open_of(")", 6, &open) == BK_BRACKETS_UNKNOWN);
+    TEST_CHECK(open == 99);
+    bracket_world_close(&self);
+}
+
 int main(void) {
     const test_case cases[] = {TEST_CASE(what_typing_asks), TEST_CASE(what_it_does_not_know),
-        TEST_CASE(given_tokens_that_nobody_told)};
+        TEST_CASE(given_tokens_that_nobody_told), TEST_CASE(a_line_before_it_has_no_tokens)};
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

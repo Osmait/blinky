@@ -16,6 +16,52 @@ void bk_tokens_follow(const bk_tokens *tokens) {
     if (tokens->source == BK_TOKENS_COLOURS) bk_colours_follow(tokens->colours);
 }
 
+// Whether the tokens of a line are in order, and each one is of something that there is.
+static bool tokens_are_good(const bk_token *first, uint32_t count, uint32_t languages_count) {
+    BK_ASSERT(first != NULL || count == 0);
+    BK_ASSERT(languages_count < BK_INDEX_NONE);
+    for (uint32_t index = 0; index < count; index += 1) {
+        const bk_token *token = &first[index];
+        if (index > 0 && token->start < first[index - 1U].start) return false;
+        if (token->kind > BK_CODE_REGEX || token->type != 0) return false;
+        if (token->language != BK_INDEX_NONE && token->language >= languages_count) return false;
+    }
+    return true;
+}
+
+bool bk_tokens_check(bk_tokens *tokens, const bk_tokens_bounds *bounds) {
+    BK_ASSERT(tokens->source == BK_TOKENS_GIVEN);
+    BK_ASSERT(bounds->lines > 0);
+    if (tokens->lines_count > bounds->lines) return false;
+    if (tokens->tokens == NULL && bounds->tokens_count > 0) return false;
+    if (tokens->line_first == NULL && tokens->lines_count > 0) return false;
+    if (tokens->inserted == NULL && tokens->inserted_count > 0) return false;
+    uint32_t ready = 0;
+    for (uint32_t line = 0; line < tokens->lines_count; line += 1) {
+        const uint32_t start = tokens->line_first[line];
+        const uint32_t end = tokens->line_first[line + 1U];
+        if (start > end || end > bounds->tokens_count) return false;
+        if (start == end) continue;
+        const uint32_t languages_count = bounds->languages_count;
+        if (!tokens_are_good(&tokens->tokens[start], end - start, languages_count)) return false;
+        if (ready == line) ready += 1;
+    }
+    for (uint32_t index = 0; index < tokens->inserted_count; index += 1) {
+        const bk_tokens_inserted *one = &tokens->inserted[index];
+        if (one->need.letter == 0 || one->kind > BK_CODE_REGEX) return false;
+    }
+    tokens->lines_ready = ready;
+    tokens->is_complete = ready == bounds->lines;
+    return true;
+}
+
+void bk_tokens_forget(bk_tokens *tokens) {
+    BK_ASSERT(tokens != NULL);
+    if (tokens->source != BK_TOKENS_GIVEN) return;
+    *tokens = (bk_tokens){.source = BK_TOKENS_GIVEN, .version = tokens->version};
+    BK_ASSERT(!tokens->is_complete);
+}
+
 bool bk_tokens_line(const bk_tokens *tokens, uint64_t version, uint32_t line,
     const bk_token **first, uint32_t *count) {
     BK_ASSERT(first != NULL);

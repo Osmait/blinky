@@ -285,6 +285,8 @@ typedef struct bk_editor {
     uint64_t cursor_version; // Of the document, when the stacks were last right.
     bk_tokens tokens;        // Where commands read the tokens of the text (D15).
     bk_tokens_ask ask;       // Of the command that runs.
+    uint64_t need_version;   // Of the text that `need` is about, or UINT64_MAX if there is none.
+    bk_tokens_need need;     // Of the last command that answered BK_NEEDS_TOKENS.
     bk_edit_kind last_edit;
     // A sequence that waits for tokens: until it continues or cancels, the editor does nothing else
     // and its document is locked. Its range is what the paste wrote.

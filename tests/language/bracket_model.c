@@ -3,6 +3,7 @@
 #include "base/arena.h"
 #include "base/memory.h"
 #include "base/result.h"
+#include "base/stretches.h"
 #include "base/tree_nodes.h"
 #include "base/units.h"
 #include "blinky.h"
@@ -185,7 +186,8 @@ static void model_read(model *self) {
     self->text[self->size] = '\n';
 }
 
-// Tokens of an app: each `"` starts a string or ends it, in its line.
+// Tokens of an app: each `"` starts a string or ends it, in its line. A line with a letter that is
+// not ASCII has no tokens yet.
 static void model_given(model *self) {
     if (self->tokens.source != BK_TOKENS_GIVEN) return;
     model_read(self);
@@ -195,8 +197,10 @@ static void model_given(model *self) {
     while (start <= self->size) {
         self->line_first[line] = count;
         bool is_string = false;
+        bool is_ready = true;
         uint32_t end = start;
         for (uint32_t from = start; self->text[end] != '\n'; end += 1) {
+            if (self->text[end] >= 0x80U) is_ready = false;
             if (self->text[end] != '"' && end > from) continue;
             if (self->text[end] == '"') is_string = !is_string;
             TEST_CHECK(count < MODEL_TOKENS_MAX);
@@ -210,6 +214,7 @@ static void model_given(model *self) {
             self->given[count] = *bk_tokens_plain();
             count += 1;
         }
+        if (!is_ready) count = self->line_first[line];
         start = end + 1U;
         line += 1;
     }
@@ -218,6 +223,9 @@ static void model_given(model *self) {
     self->tokens.line_first = self->line_first;
     self->tokens.lines_count = line;
     self->tokens.version = self->document->version;
+    const bk_tokens_bounds bounds = {
+        .tokens_count = count, .languages_count = self->languages->count, .lines = line};
+    TEST_CHECK(bk_tokens_check(&self->tokens, &bounds));
 }
 
 static const bk_token *model_tokens(model *self, uint32_t line, uint32_t *count) {
@@ -227,8 +235,9 @@ static const bk_token *model_tokens(model *self, uint32_t line, uint32_t *count)
         uint32_t lines = UINT32_MAX;
         TEST_CHECK(bk_colours_line(&self->again, line, &lines, &first, count));
     } else if (self->tokens.source == BK_TOKENS_GIVEN) {
-        first = &self->given[self->line_first[line]];
-        *count = self->line_first[line + 1U] - self->line_first[line];
+        const uint32_t own = self->line_first[line + 1U] - self->line_first[line];
+        if (own > 0) first = &self->given[self->line_first[line]];
+        if (own > 0) *count = own;
     }
     return first;
 }
@@ -692,7 +701,9 @@ static void model_told(model *self, source *from) {
     if (self->tokens.source != BK_TOKENS_GIVEN) return;
     model_given(self);
     const uint32_t first = source_place(from, self->tokens.lines_count);
-    bk_bracket_pairs_given(&self->pairs, first, first);
+    uint32_t end = first + source_take(from, 4);
+    if (end > self->tokens.lines_count) end = self->tokens.lines_count;
+    bk_bracket_pairs_given(&self->pairs, (bk_stretch){.start = first, .end = end});
 }
 
 // The tree has the brackets of the lines that are known, and nothing else.

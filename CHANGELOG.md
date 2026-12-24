@@ -166,6 +166,9 @@ Versions 0.x may break the API. Each one says how to move to it.
   changes with `blinky.h`, as any other parser can, and no module may include more of the core than its list says.
 - Inside, AddressSanitizer sees a mark or an anchor that is used after it was given back. The pool that nobody used is
   gone. Nothing changes outside.
+- An app with its own lexer gives its tokens to the commands and to the brackets, line by line, with
+  `blk_editor_tokens_set`, `blk_editor_tokens_need` and `blk_document_brackets_tokens_set`. The documents said that it
+  could, and no function took them.
 
 ## 0.8: language servers
 

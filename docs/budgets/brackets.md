@@ -94,7 +94,11 @@ there reads the text, as before phase 4, and writes the same.
   twice. If a `/*` changes the lines after it, each one is told when its colours change, as `handleDidChangeTokens` of
   Monaco. Until then they have the brackets that they had.
 - **A line without colours yet** is one plain token, as the default tokens of Monaco.
-- **Tokens of the app**: it says which lines have other ones.
+- **Tokens of the app** (`blk_document_brackets_tokens_set`): it says which lines have other ones, and the lines of an
+  edit are read again without being told. Between an edit and its next tokens, the lines of the edit are plain: they are
+  read once for each version of the text and not in each question, and once more when the tokens come. A line that has no
+  tokens yet is plain too. Typing does not trust the tree about a place after such a line: it asks the app for its
+  tokens, as without the tree. More than 1,024 lines at once are read in steps, as after a long paste.
 - The rests are made again only when a question comes, and only the ones of the nodes that changed. Typing a letter that
   is not a bracket changes no rest.
 

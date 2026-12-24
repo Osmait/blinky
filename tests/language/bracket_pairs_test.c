@@ -17,6 +17,7 @@
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
+#include <string.h>
 
 static bracket_world self;
 
@@ -203,7 +204,7 @@ static void given_tokens_wait_for_the_app(void) {
     TEST_CHECK(bracket_world_run(&self));
     TEST_CHECK(bracket_world_count(&self) == 6U);
     given[1].kind = BK_CODE_STRING;
-    bk_bracket_pairs_given(&self.pairs, 1, 1);
+    bk_bracket_pairs_given(&self.pairs, (bk_stretch){.start = 1, .end = 2});
     TEST_CHECK(bracket_world_count(&self) == 4U);
     // The line of the edit is plain until there are tokens of the text as it is now.
     given[0].kind = BK_CODE_COMMENT;
@@ -211,9 +212,47 @@ static void given_tokens_wait_for_the_app(void) {
     TEST_CHECK(!bracket_world_run(&self));
     TEST_CHECK(bracket_world_count(&self) == 5U);
     tokens.version = self.document->version;
-    bk_bracket_pairs_given(&self.pairs, 2, 2);
+    bk_bracket_pairs_given(&self.pairs, (bk_stretch){.start = 2, .end = 3});
     TEST_CHECK(bracket_world_run(&self));
     TEST_CHECK(bracket_world_count(&self) == 2U);
+    bracket_world_close(&self);
+}
+
+// Many lines wait for the tokens of the app: they are read once for each text, and not in each
+// question. `version` goes up with each reading.
+static void lines_that_wait_are_read_once(void) {
+    enum { LINES = 40 };
+    bracket_world_open(&self, "()", 1000);
+    static bk_token given[LINES + 1U];
+    static uint32_t line_first[LINES + 2U];
+    for (uint32_t line = 0; line <= LINES; line += 1) {
+        given[line] = *bk_tokens_plain();
+        line_first[line + 1U] = line + 1U;
+    }
+    bk_tokens tokens = {.source = BK_TOKENS_GIVEN,
+        .version = self.document->version,
+        .tokens = given,
+        .line_first = line_first,
+        .lines_count = 1,
+        .is_complete = true};
+    bk_bracket_pairs_reset(&self.pairs, 0, &tokens);
+    TEST_CHECK(bracket_world_run(&self));
+    static char text[(3U * LINES) + 1U];
+    for (uint32_t line = 0; line < LINES; line += 1) memcpy(&text[(size_t)3U * line], "()\n", 3);
+    app_edit(self.document, 0, 0, text);
+    TEST_CHECK(bracket_world_count(&self) == 2U * (LINES + 1U));
+    const uint64_t version = self.pairs.version;
+    for (uint32_t question = 0; question < 5U; question += 1) {
+        bk_bracket_pairs_ready(&self.pairs);
+        TEST_CHECK(self.pairs.version == version);
+    }
+    // Another edit is another text, and the tokens of the app are read when they come.
+    app_edit(self.document, 0, 1, "");
+    TEST_CHECK(bracket_world_count(&self) == (2U * (LINES + 1U)) - 1U);
+    given[1].kind = BK_CODE_STRING;
+    tokens.version = self.document->version;
+    tokens.lines_count = LINES + 1U;
+    TEST_CHECK(bracket_world_count(&self) == (2U * LINES) - 1U);
     bracket_world_close(&self);
 }
 
@@ -299,6 +338,7 @@ int main(void) {
         TEST_CASE(many_new_lines_are_read_in_steps),
         TEST_CASE(another_language_or_none),
         TEST_CASE(given_tokens_wait_for_the_app),
+        TEST_CASE(lines_that_wait_are_read_once),
         TEST_CASE(the_version_is_of_the_brackets),
         TEST_CASE(the_version_is_of_the_known_lines),
         TEST_CASE(a_document_has_so_many_followers),

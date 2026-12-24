@@ -103,6 +103,7 @@ bk_editor bk_editor_create(bk_arena *arena, const bk_editor_options *options) {
             arena, sizeof(bk_selection) * (uint64_t)options->cursors_max, alignof(bk_selection)),
         .cursor_before_count = 0,
         .cursor_version = options->document->version,
+        .need_version = UINT64_MAX,
         .last_edit = BK_EDIT_OTHER,
         .has_focus = false,
         .has_text_focus = false,
@@ -1221,7 +1222,11 @@ static bk_done editor_do(bk_editor *editor, const bk_do *command) {
     bk_done done = editor_run(editor, command);
     // A command that needs tokens stops before it changes anything.
     BK_ASSERT(editor->ask.has_need == (done.result == BK_NEEDS_TOKENS));
-    if (editor->ask.has_need) done.need = editor->ask.need;
+    if (editor->ask.has_need) {
+        done.need = editor->ask.need;
+        editor->need = done.need;
+        editor->need_version = editor->document->version;
+    }
     editor->ask = (bk_tokens_ask){.tokens = &editor->tokens, .document = editor->document};
     bk_editor_settle(editor);
     const bool is_same = editor_cursors_are_same(editor);
@@ -1385,6 +1390,8 @@ void bk_editor_language(bk_editor *editor, const bk_languages *languages, uint32
     bk_links_end(editor);
     bk_closed_clear(editor);
     bk_brackets_language(&editor->brackets, languages, language);
+    // The languages of its tokens were numbers of the ones before.
+    bk_tokens_forget(&editor->tokens);
 }
 
 uint32_t bk_editor_selections(bk_editor *editor, bk_selection *selections, uint32_t count_max) {

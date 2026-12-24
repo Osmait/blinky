@@ -9,6 +9,7 @@
 #include "edit/colours.h"
 #include "edit/editor.h"
 #include "edit/snippet_variables.h"
+#include "edit/tokens.h"
 #include "features/completion_picks.h"
 #include "features/completion_session.h"
 #include "language/bracket_pairs.h"
@@ -16,6 +17,8 @@
 #include "language/given_tokens.h"
 #include "language/grow.h"
 #include "language/indents.h"
+#include "rules/language.h"
+#include "text/document.h"
 #include "view/decorations.h"
 #include "view/layers.h"
 #include "view/projection.h"
@@ -127,6 +130,11 @@ const bk_decorations *bk_api_decorations(
 
 /// The same with given tokens.
 const bk_given *bk_api_given(const blk_given *given, const bk_document *document);
+
+/// The tokens that an app gives, if they are of the text as it is now and fit in it. `languages`
+/// are the ones that they name, or NULL. The arrays are still the ones of the app.
+bool bk_api_code_tokens(const blk_code_tokens *said, const bk_document *document,
+    const bk_languages *languages, bk_tokens *tokens);
 
 #define API_FINDING_LAYERS_MAX 4U
 #define API_BRACKET_LAYERS_MAX 2U

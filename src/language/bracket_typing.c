@@ -40,7 +40,10 @@ static bool typing_is_same(bk_bracket_pairs *pairs, const bk_brackets_question *
 // colours are always plain, but the ones before them may wait.
 static bool typing_is_right(const bk_bracket_pairs *pairs, uint32_t line) {
     BK_ASSERT(line < pairs->lines);
-    if (pairs->tokens->source != BK_TOKENS_COLOURS) return true;
+    const bk_tokens *tokens = pairs->tokens;
+    // The tree has a line without tokens as a plain one.
+    if (tokens->source == BK_TOKENS_GIVEN) return tokens->is_complete || line < tokens->lines_ready;
+    if (tokens->source == BK_TOKENS_NONE) return true;
     const bk_colours *colours = pairs->tokens->colours;
     BK_ASSERT(colours->limits.lines_max >= 2U);
     const uint32_t last = colours->limits.lines_max - 2U;

@@ -83,7 +83,7 @@ The editor reads them through one interface, with three sources:
 | --- | --- |
 | None | A plain text: every token is plain |
 | Line colours | The usual one. The lines from where they are right up to the line asked for are coloured inside the command, with a limit of steps |
-| Given | The app, or a recorded test, gives the tokens of each line |
+| Given | The app gives the tokens of each line (`blk_editor_tokens_set`), as Monaco lets it do. The recorded tests do too |
 
 It is one struct with its kind, and not a table of functions (`src/edit/tokens.h`). When the limit of steps is not
 enough, the command changes nothing and answers `BLK_NEEDS_TOKENS` with what it needs. The app runs more steps of the
@@ -102,10 +102,34 @@ A command needs one of two things:
 | The tokens of a line as it is now | `shouldAutoClose`: the token of the letter before the place where a pair opens. The pairs of brackets, for a pair that closes and for a bracket typed that changes the indentation: each line from the start of the text up to where the answer is known. Comments: the language at the start of each selection. The rules of indentation and of Enter: each line that they read and has a bracket, as below. And the line of the cursor, as `isCheapToTokenize`, when Enter, a letter that indents, or an electric bracket would do something else than on a line that is not cheap |
 | The kind of code of a letter inserted at a column, as `getTokenTypeIfInsertingCharacter` | Whether a quote ends a string: a neutral letter of the pair goes there |
 
-Given tokens cost the core nothing: they are arrays of the app, for one version of the document, with the tokens of
-each line one after another and the kinds of the letters that it was asked about. A line that they do not have, or
-another version, is not ready. A pair with no `notIn` closes in every kind of code, so it asks for nothing. A line that
-a source does not colour is one plain token whose brackets are brackets, as the default tokens of Monaco.
+A pair with no `notIn` closes in every kind of code, so it asks for nothing. A line that a source does not colour is one
+plain token whose brackets are brackets, as the default tokens of Monaco.
+
+### The tokens of the app
+
+An app with its own lexer gives a `blk_code_tokens` to each editor (`blk_editor_tokens_set`), and to the brackets of the
+document (`blk_document_brackets_tokens_set`). They cost the core nothing:
+
+| What | Whose | How much |
+| --- | --- | --- |
+| `tokens`: of each line, one after another | The app | 20 bytes each |
+| `line_first`: where the ones of each line start, and the end of the last | The app | 4 bytes for each line, and 4 more |
+| `inserted`: the kind that a letter would have in a place, when a command asked for it | The app | 16 bytes each |
+| What points to them | The editor, and the brackets | One struct inside of each one |
+
+- **Until when they live.** Until the text changes, the app gives others or takes them out with NULL, or the object
+  goes. The core never writes in them, and the app does not either while they live.
+- **One version.** They are of the text as it was in one version. After an edit no line is ready, and nobody reads the
+  arrays: the app may write the next tokens in the same place. A version that is not the one of the text is
+  `BLK_INVALID`, so an answer that comes late changes nothing.
+- **A line without any token is not ready**, nor the ones from `lines_count` on. A command that needs one changes
+  nothing and answers `BLK_NEEDS_TOKENS`. `blk_editor_tokens_need` says which line, and also when what is missing is the
+  kind of a letter in a place.
+- **They are checked when they are given**, all of them: that they are in order and inside of the arrays, and that each
+  language is one of the object. So a mistake is `BLK_INVALID` and never a read out of its place. The same pass finds
+  how many of the first lines are ready, which the questions about brackets need, and whether all of them are.
+- **Another language** of the editor leaves every line not ready, because the numbers were of the ones before.
+- **They paint nothing.** A row gets its colours from Monarch or from given tokens for painting (`given-tokens.md`).
 
 The bracket tree of Monaco only finds brackets inside plain tokens that have `containsBalancedBrackets`, and a bracket
 never crosses the end of a token. Without the bracket tree, each question about brackets reads the text from its

@@ -347,6 +347,14 @@ static void pairs_pending_add(bk_bracket_pairs *pairs, bk_stretch added) {
     bk_stretches_join(&pairs->pending, added);
 }
 
+// So many lines more wait at once.
+static void pairs_brought(bk_bracket_pairs *pairs, uint32_t lines) {
+    BK_ASSERT(pairs->brought <= PAIRS_WAIT_LINES + 1U);
+    BK_ASSERT(lines <= pairs->lines);
+    pairs->brought += lines; // Both are lines of the text, and it stops far before 2^32.
+    if (pairs->brought > PAIRS_WAIT_LINES) pairs->brought = PAIRS_WAIT_LINES + 1U;
+}
+
 // Following ---------------------------------------------------------------------------------------
 
 static void pairs_leave(
@@ -378,8 +386,7 @@ static void pairs_follow(void *context, const bk_reader *reader, const bk_change
     BK_ASSERT(end_old < pairs->lines);
     pairs->lines = pairs->lines - end_old + end_new;
     BK_ASSERT(pairs->lines == bk_line_count(reader));
-    pairs->brought += end_new - start; // Both are lines of the text, and it stops far before 2^32.
-    if (pairs->brought > PAIRS_WAIT_LINES) pairs->brought = PAIRS_WAIT_LINES + 1U;
+    pairs_brought(pairs, end_new - start);
     pairs_pending_room(pairs);
     const bk_stretch changed = {.start = start, .end = end_old + 1U};
     bk_stretches_change(&pairs->pending, changed, end_new + 1U - start);
@@ -436,6 +443,7 @@ void bk_bracket_pairs_reset(bk_bracket_pairs *pairs, uint32_t language, const bk
     pairs->language = language;
     pairs->tokens = tokens;
     pairs->version_told = pairs->document->version;
+    pairs->version_read = UINT64_MAX;
     pairs->lines = bk_line_count(&reader);
     pairs->lines_known = 0;
     pairs->is_full = false;
@@ -480,14 +488,15 @@ void bk_bracket_pairs_tab_size(bk_bracket_pairs *pairs, uint32_t tab_size) {
     bk_bracket_tree_forget_leads(&pairs->tree, 1U, UINT32_MAX);
 }
 
-void bk_bracket_pairs_given(bk_bracket_pairs *pairs, uint32_t line_first, uint32_t line_last) {
+void bk_bracket_pairs_given(bk_bracket_pairs *pairs, bk_stretch lines) {
     BK_ASSERT(pairs->tokens->source == BK_TOKENS_GIVEN);
-    BK_ASSERT(line_first <= line_last);
-    BK_ASSERT(line_last < pairs->lines);
+    BK_ASSERT(lines.start <= lines.end);
+    BK_ASSERT(lines.end <= pairs->lines);
     pairs->version_told = pairs->document->version;
-    if (line_first >= pairs->lines_known) return;
-    const uint32_t last = line_last < pairs->lines_known ? line_last : pairs->lines_known - 1U;
-    pairs_pending_add(pairs, (bk_stretch){.start = line_first, .end = last + 1U});
+    if (lines.end > pairs->lines_known) lines.end = pairs->lines_known;
+    if (lines.start >= lines.end) return;
+    pairs_brought(pairs, lines.end - lines.start - 1U);
+    pairs_pending_add(pairs, lines);
 }
 
 // Reading ----------------------------------------------------------------------------------------
@@ -522,15 +531,18 @@ static bool pairs_is_told(const bk_bracket_pairs *pairs) {
 
 // Lines that wait, of which some did not change. The ones whose tokens nobody knows keep the
 // brackets that they have: a plain reading would find the ones of their strings. If one of them did
-// change, whoever finds its tokens tells it.
+// change, whoever finds its tokens tells it. Not with the tokens of the app for this text: a line
+// that they do not have is plain, as any other reading says.
 static void pairs_read_rough(bk_bracket_pairs *pairs, bk_stretch lines) {
     BK_ASSERT(lines.start < lines.end);
     BK_ASSERT(lines.end <= pairs->lines_known);
     pairs_forget_leads(pairs, lines);
+    const bool is_given = pairs->tokens->source == BK_TOKENS_GIVEN && pairs_is_told(pairs);
     // If there is no room, the last ones are not known any more.
     for (uint32_t line = lines.start; line < lines.end && line < pairs->lines_known; line += 1) {
         uint32_t count = 0;
-        const bk_token *tokens = pairs_tokens_known(pairs, line, &count);
+        const bk_token *tokens = is_given ? pairs_tokens(pairs, line, &count)
+                                          : pairs_tokens_known(pairs, line, &count);
         if (tokens == NULL || pairs_is_same(pairs, line, tokens, count)) continue;
         pairs_read(pairs, (bk_stretch){.start = line, .end = line + 1U}, tokens, count);
     }
@@ -568,6 +580,9 @@ void bk_bracket_pairs_ready(bk_bracket_pairs *pairs) {
     pairs_shorten(pairs);
     // From the last one: if there is no room, the lines after it are not known any more.
     const bool is_told = pairs_is_told(pairs);
+    // Without the tokens of this text, one reading says all that there is to know of it.
+    if (!is_told && pairs->version_read == pairs->document->version) return;
+    pairs->version_read = is_told ? UINT64_MAX : pairs->document->version;
     for (uint32_t index = bk_stretches_count(&pairs->pending); index > 0; index -= 1) {
         if (index > bk_stretches_count(&pairs->pending)) continue;
         const bk_stretch lines = is_told ? bk_stretches_take_last(&pairs->pending)

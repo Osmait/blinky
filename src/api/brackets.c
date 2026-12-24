@@ -8,6 +8,7 @@
 #include "base/arena.h"
 #include "base/assert.h"
 #include "base/result.h"
+#include "base/stretches.h"
 #include "edit/tokens.h"
 #include "language/bracket_find.h"
 #include "language/bracket_pairs.h"
@@ -139,6 +140,28 @@ void blk_document_brackets_destroy(blk_document_brackets *brackets) {
     bk_bracket_pairs_close(&self->pairs);
     BK_ASSERT(self->pairs.document == NULL);
     bk_app_memory_release(&self->allocator, self, self->memory_bytes);
+}
+
+blk_result blk_document_brackets_tokens_set(blk_document_brackets *brackets,
+    const blk_code_tokens *tokens, uint32_t line_start, uint32_t line_end) {
+    api_brackets *self = brackets_of(brackets);
+    bk_bracket_pairs *pairs = &self->pairs;
+    if (self->colours != NULL) return BLK_INVALID;
+    if (line_start > line_end || line_end > pairs->lines) return BLK_INVALID;
+    const bool was_given = self->tokens.source == BK_TOKENS_GIVEN;
+    bk_tokens made = {.source = BK_TOKENS_NONE};
+    if (tokens != NULL && !bk_api_code_tokens(tokens, pairs->document, pairs->languages, &made)) {
+        return BLK_INVALID;
+    }
+    self->tokens = made;
+    if (tokens != NULL && was_given) {
+        bk_bracket_pairs_given(pairs, (bk_stretch){.start = line_start, .end = line_end});
+    } else if (tokens != NULL || was_given) {
+        // The tokens of every line come from another place.
+        bk_bracket_pairs_reset(pairs, pairs->language, &self->tokens);
+    }
+    BK_ASSERT(pairs->tokens == &self->tokens);
+    return BLK_OK;
 }
 
 uint32_t blk_document_brackets_run(blk_document_brackets *brackets, uint32_t lines) {

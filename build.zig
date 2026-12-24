@@ -5,6 +5,7 @@ const std = @import("std");
 
 // `cmake/check_zig.cmake` compares this list with the one of CMake.
 const sources = [_][]const u8{
+    "src/api/code_tokens.c",
     "src/api/colours.c",
     "src/api/convert.c",
     "src/api/decorations.c",

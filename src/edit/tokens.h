@@ -17,12 +17,12 @@ typedef struct bk_token {
     uint32_t language; // As the languages number them, or `BK_INDEX_NONE` for the one of the text.
     uint32_t kind;     // A `bk_code_kind`.
     uint32_t type;     // Its name for the lexer, which says its colour. Commands do not read it.
-    bool has_brackets; // `containsBalancedBrackets`: its brackets are brackets, if it is plain.
+    uint32_t has_brackets; // `containsBalancedBrackets`: its brackets are brackets, if it is plain.
 } bk_token;
 
 typedef enum bk_tokens_source {
     BK_TOKENS_NONE,    // A plain text: every token is plain.
-    BK_TOKENS_GIVEN,   // The app, or a recorded test, gives them.
+    BK_TOKENS_GIVEN,   // The app gives them, or a recorded test.
     BK_TOKENS_COLOURS, // The line colours of the document colour them inside the command.
 } bk_tokens_source;
 
@@ -41,7 +41,7 @@ typedef struct bk_tokens_inserted {
 } bk_tokens_inserted;
 
 /// Given tokens are of one version of the document, and are not ready for any other. The arrays
-/// are of the app, and live until it changes them.
+/// are of the app, and live until it gives others or the document changes.
 typedef struct bk_tokens {
     bk_tokens_source source;
     bk_colours *colours; // Of the document of the editor, with `BK_TOKENS_COLOURS`.
@@ -54,7 +54,22 @@ typedef struct bk_tokens {
     // Every line has the tokens of the text as it is now, also the ones that a source colours
     // later. Until then, a closing bracket after a place is never unmatched, as in Monaco.
     bool is_complete;
+    uint32_t lines_ready; // Given: every line before this one has its tokens.
 } bk_tokens;
+
+/// What given tokens have to fit in.
+typedef struct bk_tokens_bounds {
+    uint32_t tokens_count;    // Of the array.
+    uint32_t languages_count; // Without any, a token has the language of the text.
+    uint32_t lines;           // Of the text.
+} bk_tokens_bounds;
+
+/// Whether what an app says is right, so that nobody reads out of its arrays: it goes over all of
+/// them. Then it finds which lines are ready, and until then nobody uses the tokens.
+bool bk_tokens_check(bk_tokens *tokens, const bk_tokens_bounds *bounds);
+
+/// No line is ready from now on, as when a given language is not the same one any more.
+void bk_tokens_forget(bk_tokens *tokens);
 
 /// A question of a command that reads tokens: where, and what it found missing.
 typedef struct bk_tokens_ask {
