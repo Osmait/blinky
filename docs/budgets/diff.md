@@ -60,6 +60,9 @@ the way that got farthest, and starts again after its last group. The answer may
 one. In the blocks that were measured, from 400 to 6,000 lines, it had as many parts as with memory for all, and it took
 less time: 2 s and not 13 for 3,000 lines.
 
+Two texts that share little are the worst case, because it starts again many times: 260,000 letters took up to 18 s
+without a limit of steps, and 7 to 8 s with 500 million. Before, they were one part after half a second.
+
 ## When something does not fit
 
 **There is always an answer, and the answer is always right**: with its changes, the first text is the second one. What it
@@ -68,7 +71,7 @@ loses is detail, and it says so.
 | What does not fit | What happens |
 | --- | --- |
 | The lines of a text (`lines_max`) | `BK_LIMIT_REACHED` when it opens. It is the only error |
-| The letters of a change (`units_max`: 262,144 at most with the usual limits) | Those lines are one change, whole: `is_coarse` |
+| The letters of a change (`units_max`: 262,144 at most with the usual limits) | Those lines are one change, whole: `is_coarse`, unless one text has none of them, as then there is nothing to compare |
 | The groups of the walk (`snakes_max`) | The changes that it has are written, and it starts again after them: `is_coarse`, as there may be a shorter answer |
 | The changes of the walk (`pairs_max`) | The last one goes up to the end of those lines: `is_coarse` |
 | The parts of the answer (`parts_max`) | The last part goes up to the end of both texts: `is_coarse` |
@@ -84,7 +87,8 @@ being compared is one change. If the walk had started again for want of memory, 
 looking for moves, some are not there, and `lacks_moves` says that; Monaco says nothing.
 
 **A good number is 500 million.** V8 does 420 to 560 million of these steps in 5 seconds, with the same loop, and the
-core does about 100 million in a second. That was measured in one computer, in December 2026.
+core does 60 to 110 million in a second, with other programs running. That was measured in one computer, in December
+2026.
 
 The walk leaves out what cannot change the answer. When a diagonal gets to the end of a side, the one next to it does in
 the next round, and so on up to the last one, so nobody looks again at it or at the ones farther away. Monaco goes over

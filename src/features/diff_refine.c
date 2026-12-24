@@ -227,7 +227,11 @@ bk_diff_refine_answer bk_diff_refine_run(bk_diff_refine *refine, bk_diff_align *
     BK_ASSERT(found != NULL);
     if (refine->stage == BK_DIFF_REFINE_COARSE) {
         *found = refine_coarse(refine);
-        refine->is_full = true;
+        // If one text has none of the lines, there is nothing to compare, and one change says all.
+        const bk_diff_range *lines = refine->lines.of;
+        if (!bk_diff_range_is_empty(lines[0]) && !bk_diff_range_is_empty(lines[1])) {
+            refine->is_full = true;
+        }
         const bool is_raw = refine->options.has_raw && refine->shown == 0;
         refine->shown += 1;
         if (is_raw) return BK_DIFF_REFINE_FOUND_RAW;

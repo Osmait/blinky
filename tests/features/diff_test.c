@@ -159,6 +159,32 @@ static void what_does_not_fit_is_one_change(void) {
     diff_texts_close(&texts);
 }
 
+// With lines in only one text there is nothing to compare, and one change is all the detail that
+// there is, also if they have more letters than the limit.
+static void only_added_or_taken_out_is_not_coarse(void) {
+    static const char *const pairs[][3] = {{"a\nz", "a\nlong line\nother\nz", "1-1:1-3{2-2:2-18}"},
+        {"a\nz", "a\nz\nlong line\nother", "2-2:2-4{3-3:3-19}"},
+        {"a\nz", "long line\nother\na\nz", "0-0:0-2{0-0:0-16}"}};
+    bk_diff_limits limits = small_limits();
+    limits.units_max = 8;
+    for (uint32_t at = 0; at < 3U; at += 1) {
+        diff_texts texts = diff_texts_open(pairs[at][0], pairs[at][1]);
+        texts.pair.options.has_raw = true;
+        answer_check(&texts, &limits, &(expected_answer){.written = pairs[at][2]});
+        diff_texts_close(&texts);
+        texts = diff_texts_open(pairs[at][1], pairs[at][0]);
+        diff_room room = diff_room_open(&limits);
+        TEST_CHECK(!diff_run(&room, &texts.pair, 100).is_coarse);
+        diff_room_close(&room);
+        diff_texts_close(&texts);
+    }
+    // One line of the first text changed too, so there is something to compare.
+    diff_texts texts = diff_texts_open("a\nlong lime\nz", "a\nlong line\nother\nz");
+    answer_check(
+        &texts, &limits, &(expected_answer){.written = "1-2:1-3{2-12:2-18}", .is_coarse = true});
+    diff_texts_close(&texts);
+}
+
 // The shortest changes stop where the others do, and they still make the second text.
 static void all_changes_end_together(void) {
     diff_texts texts = diff_texts_open(
@@ -295,6 +321,7 @@ int main(void) {
         TEST_CASE(when_the_steps_end),
         TEST_CASE(more_lines_than_it_has_room_for),
         TEST_CASE(what_does_not_fit_is_one_change),
+        TEST_CASE(only_added_or_taken_out_is_not_coarse),
         TEST_CASE(all_changes_end_together),
         TEST_CASE(lines_that_are_left_over_go_with_the_change),
         TEST_CASE(every_limit_at_its_smallest),

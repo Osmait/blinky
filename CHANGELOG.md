@@ -82,6 +82,7 @@ Versions 0.x may break the API. Each one says how to move to it.
 - A block of hundreds of lines with a changed word in each has a part for each word. It was one part, without detail.
   `is_coarse` is still 1 there, as there may be a shorter answer with more memory.
 - With `BLK_DIFF_WORD_PARTS`, a very long word with many changes does not stop a call for seconds.
+- A change that only adds or only takes out lines never sets `is_coarse` of a diff, whatever its size.
 
 ## 0.8: language servers
 
