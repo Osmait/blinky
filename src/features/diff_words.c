@@ -42,11 +42,12 @@ static bool words_find(words_scan *scan, const uint32_t *units, bk_diff_pair *wo
     for (uint32_t side = 0; side < BK_DIFF_SIDES; side += 1) {
         const uint32_t unit = units[side];
         bk_diff_range *word = &scan->word[side];
-        // Two places of a long word are in the same one.
-        const bool is_there = !scan->is_part && unit >= word->start && unit < word->end;
-        if (!is_there && !bk_diff_slice_word(&scan->slices[side], unit, scan->is_part, word)) {
-            return false;
-        }
+        const bk_diff_slice *slice = &scan->slices[side];
+        // Two places of a long word are in the same one. So are two of a part, but for the capital
+        // at its start, that has no part of its own.
+        bool is_there = unit >= word->start && unit < word->end;
+        if (is_there && scan->is_part) is_there = !bk_diff_letter_is_capital(slice->letters[unit]);
+        if (!is_there && !bk_diff_slice_word(slice, unit, scan->is_part, word)) return false;
         words->of[side] = *word;
         BK_ASSERT(word->start <= word->end);
     }

@@ -35,6 +35,11 @@ static void any_change_of_a_part_is_all_of_it(void) {
     words_grow("fooBarBaz", "fooBarBaz", true, "", "");
 }
 
+static void changes_in_parts_that_start_with_a_capital(void) {
+    words_grow("xBarfoo", "yBarfox", true, "0-1:0-1 6-7:6-7", "0-7:0-7");
+    words_grow("aaaBcdefBghi", "aaaBcxefBgxi", true, "5-6:5-6 10-11:10-11", "3-12:3-12");
+}
+
 static void too_many_do_not_fit(void) {
     diff_world world = world_open("ab cd", "ax cy");
     bk_diff_pair items[4];
@@ -87,6 +92,7 @@ int main(void) {
     static const test_case cases[] = {
         TEST_CASE(most_of_a_word_is_all_of_it),
         TEST_CASE(any_change_of_a_part_is_all_of_it),
+        TEST_CASE(changes_in_parts_that_start_with_a_capital),
         TEST_CASE(too_many_do_not_fit),
         TEST_CASE(no_letter_is_cut),
         TEST_CASE(what_is_between_two_changes_is_the_same),
