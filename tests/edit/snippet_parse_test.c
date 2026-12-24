@@ -3,9 +3,11 @@
 #include "base/result.h"
 #include "edit/snippet.h"
 #include "edit/snippet_room.h"
+#include "edit/snippet_template.h"
 #include "rules/names.h"
 #include "test.h"
 
+#include <stdbool.h>
 #include <stdint.h>
 #include <string.h>
 
@@ -133,9 +135,81 @@ static void final_places(void) {
 static void after(void) {
     bk_snippet_room *room = snippet_room_open(large);
     const uint32_t root = bk_snippet_parse(room, snippet_name("${1:one}, "), plain);
-    TEST_CHECK(bk_snippet_parse_after(room, root, snippet_name("$1 $2")) == 2);
+    bk_snippet_front front = bk_snippet_front_open();
+    TEST_CHECK(bk_snippet_parse_after(room, root, snippet_name("$1 $2"), &front) == 2);
     TEST_CHECK(snippet_template_is(room, root, "${1:one}, ${1:one} $2"));
     snippet_check(room, root);
+}
+
+#define TEMPLATES_MAX 12U
+
+// One template after another, as the edits of one snippet. Answers the result.
+static bk_result templates_parse(
+    const char *const *list, uint32_t count, bool has_front, uint8_t *made, uint32_t *size) {
+    bk_snippet_room *room = snippet_room_open((bk_snippet_limits){4096, 1U << 16U});
+    const uint32_t root = bk_marker_add(room, BK_MARKER_ROOT);
+    bk_snippet_front front = bk_snippet_front_open();
+    for (uint32_t index = 0; index < count && room->result == BK_OK; index += 1) {
+        if (has_front) {
+            bk_snippet_front_advance(&front, room, root);
+        } else {
+            front = bk_snippet_front_open();
+        }
+        (void)bk_snippet_parse_after(room, root, snippet_name(list[index]), &front);
+    }
+    if (room->result != BK_OK) return room->result;
+    snippet_check(room, root);
+    *size = bk_snippet_template(room, root, NULL);
+    TEST_CHECK(*size <= 1U << 16U);
+    (void)bk_snippet_template(room, root, made);
+    return BK_OK;
+}
+
+// What was read before is not read again, and it is the same as reading all of it. Also when a
+// place is filled later, and when one is inside of itself, which Monaco fills again each time.
+static void a_front_changes_nothing(void) {
+    static const char *const pieces[] = {"", "a", "$1", "$2", "${1:b}", "${2:$1}", "${1:c$1}",
+        "${2:d${3:$1}}", "$3", "${3:$2$2}", "${1|x,y|}", "${4:${5:e}}", "$4$5", "${0:$1}",
+        "${5:$4}", "$0", "${1:}", "${TM_LINE:$2}"};
+    static uint8_t expected[1U << 16U];
+    static uint8_t made[1U << 16U];
+    test_random random = {.state = 42};
+    uint32_t good = 0;
+    for (uint32_t round = 0; round < 4000; round += 1) {
+        const char *list[TEMPLATES_MAX];
+        const uint32_t count = 2U + (test_random_next(&random) % (TEMPLATES_MAX - 1U));
+        for (uint32_t index = 0; index < count; index += 1) {
+            list[index] = pieces[test_random_next(&random) % (sizeof(pieces) / sizeof(pieces[0]))];
+        }
+        uint32_t expected_size = 0;
+        uint32_t size = 0;
+        const bk_result result = templates_parse(list, count, false, expected, &expected_size);
+        TEST_CHECK(templates_parse(list, count, true, made, &size) == result);
+        if (result != BK_OK) continue;
+        TEST_CHECK(size == expected_size && memcmp(made, expected, size) == 0);
+        good += 1;
+    }
+    TEST_CHECK(good > 1000);
+}
+
+// The steps that are left after the last of many templates, of going on with the front and of
+// reading the template. They start again for each one.
+static uint32_t steps_left_after(uint32_t count) {
+    bk_snippet_room *room = snippet_room_open(large);
+    const uint32_t root = bk_marker_add(room, BK_MARKER_ROOT);
+    bk_snippet_front front = bk_snippet_front_open();
+    uint32_t left = 0;
+    for (uint32_t index = 0; index < count; index += 1) {
+        bk_snippet_front_advance(&front, room, root);
+        left = room->steps_left;
+        (void)bk_snippet_parse_after(room, root, snippet_name("$1 $2 ${3:a} $3 "), &front);
+    }
+    TEST_CHECK(room->result == BK_OK);
+    return left + room->steps_left;
+}
+
+static void many_templates_cost_the_same_each(void) {
+    TEST_CHECK(steps_left_after(1000) + 100U >= steps_left_after(10));
 }
 
 // What JavaScript takes and the engine does not is not written in another way.
@@ -154,6 +228,7 @@ static void other_regexes(void) {
 int main(void) {
     const test_case cases[] = {TEST_CASE(tokens), TEST_CASE(deep), TEST_CASE(growth_ends),
         TEST_CASE(what_never_closes_has_a_limit), TEST_CASE(small_rooms), TEST_CASE(final_places),
-        TEST_CASE(after), TEST_CASE(other_regexes)};
+        TEST_CASE(after), TEST_CASE(a_front_changes_nothing),
+        TEST_CASE(many_templates_cost_the_same_each), TEST_CASE(other_regexes)};
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

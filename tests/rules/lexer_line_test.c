@@ -238,6 +238,33 @@ static void a_long_repetition_counts_what_it_costs(void) {
     TEST_CHECK(limits.steps_per_line - lexer.room.steps_left >= LONG_UNITS / 2U);
 }
 
+// How many steps a line takes that has the same piece many times.
+static uint64_t steps_of(const char *language, const char *piece, uint32_t size) {
+    static char text[BK_LINE_BYTES_MAX];
+    const uint32_t bytes = (uint32_t)strlen(piece);
+    TEST_CHECK(size <= sizeof(text));
+    for (uint32_t at = 0; at < size; at += 1) {
+        text[at] = piece[at % bytes];
+    }
+    const bk_line_colours colours = colour(language, text, size - (size % bytes));
+    TEST_CHECK(colours.outcome == BK_LINE_GOOD);
+    return lexer.limits.steps_per_line - lexer.room.steps_left;
+}
+
+// Entering a language thousands of times does not look for its end up to the end of the line each
+// time.
+static void many_languages_in_a_line_cost_what_they_are(void) {
+    const bk_lexer_limits limits = bk_lexer_limits_usual();
+    lexer_open(&limits);
+    static const char *const pieces[] = {"<script></script>", "<style></style>",
+        "<script>a</script>", "<script>var a = 1;</script>"};
+    for (uint32_t index = 0; index < sizeof(pieces) / sizeof(pieces[0]); index += 1) {
+        const uint64_t half = steps_of("razor", pieces[index], 9900);
+        const uint64_t whole = steps_of("razor", pieces[index], 19800);
+        TEST_CHECK(whole <= (2U * half) + (half / 10U));
+    }
+}
+
 // More than anybody writes. The state of a line has a limit.
 static void what_is_too_deep_has_no_colours(void) {
     const bk_lexer_limits limits = bk_lexer_limits_usual();
@@ -292,6 +319,7 @@ int main(int argc, char **argv) {
         TEST_CASE(a_long_string_has_its_colours),
         TEST_CASE(a_rule_that_failed_comes_back_after_the_repetition),
         TEST_CASE(a_long_repetition_counts_what_it_costs),
+        TEST_CASE(many_languages_in_a_line_cost_what_they_are),
         TEST_CASE(what_is_too_deep_has_no_colours),
         TEST_CASE(tokens_that_do_not_fit_are_said),
         TEST_CASE(misuse_stops_the_program),

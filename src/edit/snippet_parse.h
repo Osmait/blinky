@@ -44,9 +44,37 @@ typedef struct bk_snippet_final {
 /// The root of the tree of a template.
 uint32_t bk_snippet_parse(bk_snippet_room *room, bk_name source, bk_snippet_final final);
 
+/// The first children of a root, and what the templates that come after have to know of them. So a
+/// snippet of many edits does not go over all of its tree for each one.
+typedef struct bk_snippet_front {
+    uint32_t cell;          // The one of the last child that it has, or `BK_MARKER_NONE`.
+    uint32_t children;      // How many.
+    uint32_t defaults;      // The first ones of the room are theirs.
+    uint32_t waiting_first; // The placeholders without a text, which nobody has given yet.
+    uint32_t waiting_last;
+    bk_slice text; // The last one.
+    bool has_text;
+    bk_slice written; // The last one with some letter, also of a choice.
+    // A placeholder is inside of its own text. Then each template that comes, as in Monaco, puts
+    // that text once more inside of what there was, so the front has no children any more.
+    bool is_circular;
+} bk_snippet_front;
+
+/// No children.
+bk_snippet_front bk_snippet_front_open(void);
+
+/// Takes all the children that there are but the last one, which may still get more text.
+void bk_snippet_front_advance(bk_snippet_front *front, bk_snippet_room *room, uint32_t root);
+
+/// The first marker after it, to go on with `bk_marker_next`, or `BK_MARKER_NONE`.
+uint32_t bk_snippet_front_next(
+    const bk_snippet_front *front, const bk_snippet_room *room, uint32_t root);
+
 /// `parseFragment`: a template after what a tree has. The children from the number that it answers
-/// on are new.
-uint32_t bk_snippet_parse_after(bk_snippet_room *room, uint32_t root, bk_name source);
+/// on are new. If something in the front changed, because a placeholder of before got its text, the
+/// front has no children any more.
+uint32_t bk_snippet_parse_after(
+    bk_snippet_room *room, uint32_t root, bk_name source, bk_snippet_front *front);
 
 /// `ensureFinalTabstop`.
 void bk_snippet_finish(bk_snippet_room *room, uint32_t root, bk_snippet_final final);

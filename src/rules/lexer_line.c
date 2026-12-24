@@ -64,12 +64,24 @@ typedef struct scan {
     uint32_t runs_next; // The one that is forgotten first.
 } scan;
 
+// Where a rule that ends a language has its next match, so that it is looked for once. A line may
+// enter a language thousands of times.
+typedef struct pop_place {
+    const bk_pattern *pattern; // NULL if there is nothing yet.
+    uint32_t from;             // All of these are places of the line.
+    uint32_t end;
+    uint32_t place; // `BK_LEXER_NONE` if there is none.
+} pop_place;
+
+#define POP_PLACES 8U // By the number of the rule. Two in the same place only look again.
+
 typedef struct painter {
     bk_lexer *lexer;
     const bk_line_text *line;
     bk_line_colours *colours;
     frame frames[FRAMES_MAX];
     uint32_t frames_count;
+    pop_place pops[POP_PLACES];
     uint32_t result; // The state of the last piece that ended.
     uint32_t last_type;
     uint32_t last_language;
@@ -114,14 +126,50 @@ static bool frame_push(painter *self, frame piece) {
     return true;
 }
 
+// Whether what is before a piece could change a match that starts inside of it.
+static bool pattern_looks_behind(const bk_pattern *pattern) {
+    bool is_back = false;
+    BK_ASSERT(pattern->ops != NULL);
+    BK_ASSERT(pattern->ops_count > 0);
+    for (uint32_t index = 0; index < pattern->ops_count && !is_back; index += 1) {
+        is_back = pattern->ops[index].is_back;
+    }
+    return is_back;
+}
+
+// The first place of a piece where a pattern matches. With `known`, what was found before in the
+// same text from an earlier place still holds, but for a match just at the start: `^` and `\b` do
+// not see what is before the piece.
+static bk_match_result pop_find(
+    painter *self, const bk_pattern *pattern, const frame *piece, pop_place *known, uint32_t *at) {
+    const bool is_known = known != NULL && known->pattern == pattern && known->end == piece->end &&
+                          known->from <= piece->start && known->place > piece->start;
+    const bk_pattern_text text = {.text = &self->line->text[piece->start],
+        .size_bytes = piece->end - piece->start,
+        .is_anchored = is_known};
+    uint32_t places[2U * BK_PATTERN_GROUPS_MAX];
+    BK_ASSERT(piece->start <= piece->end);
+    const bk_match_result result = bk_pattern_match(pattern, &self->lexer->room, &text, places);
+    if (result == BK_MATCH_GAVE_UP) return result;
+    *at = result == BK_MATCH_FOUND ? piece->start + places[0] : BK_LEXER_NONE;
+    if (is_known) {
+        if (result == BK_MATCH_NONE) *at = known->place;
+    } else if (known != NULL && !pattern_looks_behind(pattern)) {
+        *known = (pop_place){
+            .pattern = pattern, .from = piece->start, .end = piece->end, .place = *at};
+    }
+    if (*at == BK_LEXER_NONE) return BK_MATCH_NONE;
+    BK_ASSERT(*at >= piece->start);
+    BK_ASSERT(*at <= piece->end);
+    return BK_MATCH_FOUND;
+}
+
 // Looks for the first place where a rule ends the language inside. `BK_LEXER_NONE` if there is
 // none.
 static bool find_pop(painter *self, const frame *piece, uint32_t stack, uint32_t *pop) {
     bk_lexer *lexer = self->lexer;
     const bk_language *language = &lexer->languages->languages[piece->language];
     const bk_state *state = &language->states[lexer->stacks[stack].state];
-    const bk_pattern_text text = {
-        .text = &self->line->text[piece->start], .size_bytes = piece->end - piece->start};
     bool has_one = false;
     *pop = BK_LEXER_NONE;
     BK_ASSERT(lexer->stacks[stack].language == piece->language);
@@ -131,17 +179,19 @@ static bool find_pop(painter *self, const frame *piece, uint32_t stack, uint32_t
         if ((flags & BK_RULE_ENDS) == 0) continue;
         has_one = true;
         const bk_pattern *pattern = &language->patterns_inside[rule];
+        pop_place *known = &self->pops[rule % POP_PLACES];
         if ((flags & BK_RULE_LATE) != 0) {
+            known = NULL; // The same memory may have another pattern later.
             pattern = bk_lexer_late_rule(
                 lexer, piece->language, rule, true, lexer->stacks[stack].name);
             if (pattern == NULL) return paint_fail(self, BK_LINE_WRONG);
         }
-        uint32_t places[2U * BK_PATTERN_GROUPS_MAX];
-        const bk_match_result result = bk_pattern_match(pattern, &lexer->room, &text, places);
+        uint32_t at = BK_LEXER_NONE;
+        const bk_match_result result = pop_find(self, pattern, piece, known, &at);
         if (result == BK_MATCH_GAVE_UP) return paint_fail(self, BK_LINE_SLOW);
         if (result == BK_MATCH_NONE) continue;
-        if (places[0] != 0 && (flags & BK_RULE_AT_START) != 0) continue;
-        if (piece->start + places[0] < *pop) *pop = piece->start + places[0];
+        if (at != piece->start && (flags & BK_RULE_AT_START) != 0) continue;
+        if (at < *pop) *pop = at;
     }
     BK_ASSERT(*pop == BK_LEXER_NONE || *pop <= piece->end);
     return has_one || paint_fail(self, BK_LINE_WRONG);

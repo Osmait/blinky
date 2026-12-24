@@ -141,17 +141,26 @@ static bk_slice insert_lines(
     return made;
 }
 
-// `adjustWhitespace`, with the texts that an edit just added if `from_child` is not zero or
-// `is_top`: Monaco only looks at the ones that are not inside of anything.
-static void insert_adjust(
-    const insertion *self, uint32_t root, bk_slice leading, bool is_top, uint32_t from_child) {
+// What was written before says where the next text starts.
+static insert_start insert_start_after(const bk_snippet_room *room, bk_slice written) {
+    BK_ASSERT(room->text != NULL);
+    BK_ASSERT(written.start + written.bytes <= room->text_count);
+    if (written.bytes == 0) return INSERT_FIRST;
+    const uint8_t last = room->text[written.start + written.bytes - 1U];
+    return last == '\n' ? INSERT_AFTER_BREAK : INSERT_INSIDE;
+}
+
+// `adjustWhitespace` of the texts after a front. With `is_top`, only of the ones that an edit just
+// added: Monaco only looks at the ones that are not inside of anything.
+static void insert_adjust(const insertion *self, uint32_t root, bk_slice leading, bool is_top,
+    uint32_t from_child, const bk_snippet_front *front) {
     bk_snippet_room *room = self->room;
     BK_ASSERT(room->markers[root].kind == BK_MARKER_ROOT || room->result != BK_OK);
     BK_ASSERT(is_top || from_child == 0);
-    bool is_empty = true;
-    uint32_t children = 0;
-    insert_start start = INSERT_FIRST;
-    uint32_t at = bk_marker_next(room, root, root);
+    BK_ASSERT(front->children <= from_child);
+    uint32_t children = front->children;
+    insert_start start = insert_start_after(room, front->written);
+    uint32_t at = bk_snippet_front_next(front, room, root);
     for (; at != BK_MARKER_NONE && room->result == BK_OK; at = bk_marker_next(room, root, at)) {
         bk_marker *marker = &room->markers[at];
         const bool is_child = marker->parent == root;
@@ -160,12 +169,9 @@ static void insert_adjust(
         if (marker->kind == BK_MARKER_TEXT && is_new) {
             marker->text = insert_lines(self, leading, marker->text, start);
         }
-        const bk_name own = bk_slice_name(room, bk_marker_own_text(room, at));
-        if (own.size == 0) continue;
-        is_empty = false;
-        start = own.text[own.size - 1U] == '\n' ? INSERT_AFTER_BREAK : INSERT_INSIDE;
+        const bk_slice own = bk_marker_own_text(room, at);
+        if (own.bytes > 0) start = insert_start_after(room, own);
     }
-    BK_ASSERT(is_empty == (start == INSERT_FIRST));
 }
 
 // `getLeadingWhitespace` of a line, up to a place.
@@ -184,18 +190,16 @@ static bk_slice insert_leading(const insertion *self, bk_spot place) {
 
 // Variables --------------------------------------------------------------------------------------
 
-// The variables that were added since `from`, with the line breaks of the inside.
-static void insert_variables(
-    const insertion *self, uint32_t root, uint32_t from, const bk_snippet_place *place) {
+// The variables after a front that were added since `from`, with the line breaks of the inside.
+static void insert_variables(const insertion *self, uint32_t root, uint32_t from,
+    const bk_snippet_place *place, const bk_snippet_front *front) {
     bk_snippet_room *room = self->room;
     BK_ASSERT(place->values != NULL);
-    uint32_t at = root;
-    bk_slice before = {.start = 0}; // The last text.
-    bool has_before = false;
-    for (;;) {
+    bk_slice before = front->text; // The last one.
+    bool has_before = front->has_text;
+    uint32_t at = bk_snippet_front_next(front, room, root);
+    for (; at != BK_MARKER_NONE; at = bk_marker_next(room, root, at)) {
         if (room->result != BK_OK || self->editor->ask.has_need) return;
-        at = bk_marker_next(room, root, at);
-        if (at == BK_MARKER_NONE) return;
         if (room->markers[at].kind == BK_MARKER_TEXT) {
             before = room->markers[at].text;
             has_before = true;
@@ -328,13 +332,14 @@ static void insert_cursor(
     const uint32_t first_text = bk_moves_first_text(self->moves, selection.place.line);
     const bool is_adjusted = !self->insert->is_keeping_blanks ||
                              (index > 0 && first_text != self->first_text);
-    if (is_adjusted) insert_adjust(self, root, leading, false, 0);
+    const bk_snippet_front front = bk_snippet_front_open();
+    if (is_adjusted) insert_adjust(self, root, leading, false, 0, &front);
     const bk_snippet_place place = {.editor = editor,
         .values = self->insert->values,
         .selection = selection,
         .index = index,
         .count = editor->cursors.count};
-    insert_variables(self, root, 0, &place);
+    insert_variables(self, root, 0, &place, &front);
     BK_ASSERT(editor->snippets.ones_count + index < editor->snippets.ones_max);
     editor->snippets.ones[editor->snippets.ones_count + index] = (bk_snippet_one){.root = root,
         .places = insert_places(room, root),
@@ -410,7 +415,8 @@ static uint32_t preview_tree(insertion *self, bk_selection *range) {
     const uint32_t root = bk_snippet_parse(
         self->room, source, (bk_snippet_final){.is_inserted = true});
     if (self->room->result != BK_OK || insert->is_keeping_blanks) return root;
-    insert_adjust(self, root, insert_leading(self, range->anchor), false, 0);
+    const bk_snippet_front front = bk_snippet_front_open();
+    insert_adjust(self, root, insert_leading(self, range->anchor), false, 0, &front);
     BK_ASSERT(self->editor->cursors.count > 0);
     return root;
 }
@@ -488,7 +494,9 @@ static uint32_t insert_gap(const insertion *self, uint32_t root, bk_spot from, b
     return text.bytes;
 }
 
-static void insert_edit(const insertion *self, uint32_t root, uint32_t at) {
+// `front` is of the edits before this one.
+static void insert_edit(
+    const insertion *self, uint32_t root, uint32_t at, bk_snippet_front *front) {
     bk_snippet_room *room = self->room;
     bk_executor *executor = &self->editor->executor;
     const uint32_t index = executor->order[at];
@@ -496,21 +504,22 @@ static void insert_edit(const insertion *self, uint32_t root, uint32_t at) {
     const bk_snippet_edit *edit = &self->insert->edits[index];
     const uint32_t from = room->markers_count;
     const bk_name source = bk_slice_name(room, insert_clean(room, edit->text));
-    const uint32_t children = bk_snippet_parse_after(room, root, source);
+    bk_snippet_front_advance(front, room, root);
+    const uint32_t children = bk_snippet_parse_after(room, root, source, front);
     if (room->result != BK_OK) return;
     const bk_selection range = {
         .anchor = bk_selection_first(&edit->range), .place = bk_selection_last(&edit->range)};
     const bool is_kept = edit->blanks == BK_BLANKS_USUAL ? self->insert->is_keeping_blanks
                                                          : edit->blanks == BK_BLANKS_KEPT;
     if (!is_kept) {
-        insert_adjust(self, root, insert_leading(self, range.anchor), true, children);
+        insert_adjust(self, root, insert_leading(self, range.anchor), true, children, front);
     }
     const bk_snippet_place place = {.editor = self->editor,
         .values = self->insert->values,
         .selection = range,
         .index = index,
         .count = self->insert->edits_count};
-    insert_variables(self, root, from, &place);
+    insert_variables(self, root, from, &place, front);
     const bk_marker *tree = &room->markers[root];
     executor->before[at] = tree->count;
     executor->after[at] = UINT32_MAX;
@@ -568,6 +577,7 @@ bk_result bk_snippet_from_edits(bk_editor *editor, const bk_snippet_insert *inse
     bk_executor_start(executor);
     bk_executor_command(executor, bk_cursor_selection(&editor->cursors.cursors[0]), BK_AFTER_END);
     const uint32_t root = bk_marker_add(self.room, BK_MARKER_ROOT);
+    bk_snippet_front front = bk_snippet_front_open();
     bk_spot last = {.line = {0}, .column = 0};
     for (uint32_t at = 0; at < insert->edits_count; at += 1U) {
         const bk_selection *range = &insert->edits[executor->order[at]].range;
@@ -575,7 +585,7 @@ bk_result bk_snippet_from_edits(bk_editor *editor, const bk_snippet_insert *inse
         if (at > 0 && bk_spot_compare(last, first) > 0) return BK_INVALID;
         executor->positions[at] = at == 0 ? 0 : insert_gap(&self, root, last, first);
         last = bk_selection_last(range);
-        insert_edit(&self, root, at);
+        insert_edit(&self, root, at, &front);
         if (insert_result(&self) != BK_OK) return insert_result(&self);
     }
     bk_snippet_finish(self.room, root, (bk_snippet_final){.is_inserted = true});

@@ -37,6 +37,8 @@ Versions 0.x may break the API. Each one says how to move to it.
   - Zones in a long line, and removing zones. A decoration of a whole line far away. A long line of blanks, and
     `BLK_VIEW_CUTS_ESCAPED`: a key only reads what changed.
   - Looking for the match before. Sorting the lines of one selection reads them once.
+  - A snippet of thousands of edits, and a line that enters another language thousands of times, as
+    `<script></script>` in Razor.
   - The transforms of a snippet share one limit, and so does what never closes. Finishing a snippet goes at once to the
     next place with a transform.
   - Compiling a repetition of nothing. Colouring Clojure and Swift.

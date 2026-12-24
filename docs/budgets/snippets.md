@@ -50,6 +50,12 @@ placeholders that also take theirs. Monaco goes over the children as they were b
 seen when two placeholders are inside each other, so the list of a default is copied the first time that one of its
 children changes, and never again.
 
+**Many edits are one tree.** Each edit adds its template to the same tree, and a placeholder may take a text from any
+other one. What the edits before it left is not read again: a front (`bk_snippet_front`) keeps where they end, the
+placeholders that wait for a text, and the last text. So 1,024 edits take about 4 times what 256 take. Two cases read all
+of it again, and grow with the square of the edits up to the limit of steps: an edit that fills a placeholder of the
+edits before it, and a placeholder that is inside of its own text, which Monaco fills once more with each edit.
+
 **Numbers.** A snippet inside another puts its placeholders between two of the outer one, as 1 + 3/10. Here they are
 tenths, in whole numbers, and Monaco makes them 1, 2, 3… again after each time. Both give the same order: compared
 for each outer number up to 200 with each inner one up to 400.

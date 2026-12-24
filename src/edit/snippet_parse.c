@@ -479,55 +479,119 @@ static void parser_run(parser *self, uint32_t root) {
 
 // Placeholders that take the text of another -----------------------------------------------------
 
-static bk_snippet_default *default_find(bk_snippet_room *room, uint64_t index) {
+// Among the ones from `first` on.
+static bk_snippet_default *default_find_from(
+    bk_snippet_room *room, uint32_t first, uint64_t index) {
     BK_ASSERT(room->defaults_count <= DEFAULTS_MAX);
-    BK_ASSERT(room->defaults != NULL);
-    const uint32_t cost = room->defaults_count + 1U;
+    BK_ASSERT(first <= room->defaults_count);
+    const uint32_t cost = room->defaults_count - first + 1U;
     if (cost > room->steps_left) bk_snippet_fail(room, BK_LIMIT_REACHED);
     if (room->result != BK_OK) return NULL;
     room->steps_left -= cost;
-    for (uint32_t at = 0; at < room->defaults_count; at += 1) {
+    for (uint32_t at = first; at < room->defaults_count; at += 1) {
         if (room->defaults[at].index == index) return &room->defaults[at];
     }
     return NULL;
 }
 
-// Finds the first text of each number, and answers a chain of the placeholders without their own.
-// The ones from before `old` that have a text keep it: Monaco copies it again, and gives other
-// values to the variables of a text that was written already.
-static uint32_t defaults_collect(bk_snippet_room *room, uint32_t root, uint32_t old) {
-    BK_ASSERT(room->markers[root].kind == BK_MARKER_ROOT);
-    BK_ASSERT(old <= room->markers_count);
-    room->defaults_count = 0;
-    uint32_t first = BK_MARKER_NONE;
-    uint32_t last = BK_MARKER_NONE;
-    uint32_t at = bk_marker_next(room, root, root);
-    for (; at != BK_MARKER_NONE; at = bk_marker_next(room, root, at)) {
-        bk_marker *marker = &room->markers[at];
-        marker->is_default = false;
-        marker->is_split = false;
-        marker->chain = BK_MARKER_NONE;
-        // The final place never has the text of another.
-        if (marker->kind != BK_MARKER_PLACEHOLDER || marker->index == 0) continue;
-        if (marker->count > 0 && default_find(room, marker->index) == NULL) {
-            if (room->defaults_count == DEFAULTS_MAX) bk_snippet_fail(room, BK_LIMIT_REACHED);
-            if (room->result != BK_OK) return BK_MARKER_NONE;
-            marker->is_default = true;
-            room->defaults[room->defaults_count] = (bk_snippet_default){
-                .index = marker->index, .first = marker->first};
-            room->defaults_count += 1U;
-            continue;
-        }
-        if (at < old && marker->count > 0) continue;
-        if (last == BK_MARKER_NONE) {
-            first = at;
-        } else {
-            room->markers[last].chain = at;
-        }
-        last = at;
+static bk_snippet_default *default_find(bk_snippet_room *room, uint64_t index) {
+    BK_ASSERT(room->defaults != NULL);
+    BK_ASSERT(room->markers != NULL);
+    return default_find_from(room, 0, index);
+}
+
+// Finds the first text of each number, and makes a chain of the placeholders without their own. The
+// ones from before `old` that have a text keep it: Monaco copies it again, and gives other values
+// to the variables of a text that was written already.
+static void front_collect(
+    bk_snippet_front *self, bk_snippet_room *room, uint32_t at, uint32_t old) {
+    bk_marker *marker = &room->markers[at];
+    marker->is_default = false;
+    marker->is_split = false;
+    marker->chain = BK_MARKER_NONE;
+    BK_ASSERT(self->defaults == room->defaults_count);
+    // The final place never has the text of another.
+    if (marker->kind != BK_MARKER_PLACEHOLDER || marker->index == 0) return;
+    if (marker->count > 0 && default_find(room, marker->index) == NULL) {
+        if (room->defaults_count == DEFAULTS_MAX) bk_snippet_fail(room, BK_LIMIT_REACHED);
+        if (room->result != BK_OK) return;
+        marker->is_default = true;
+        room->defaults[room->defaults_count] = (bk_snippet_default){
+            .index = marker->index, .first = marker->first};
+        room->defaults_count += 1U;
+        self->defaults = room->defaults_count;
+        return;
     }
-    BK_ASSERT((first == BK_MARKER_NONE) == (last == BK_MARKER_NONE));
-    return first;
+    if (at < old && marker->count > 0) return;
+    if (self->waiting_last == BK_MARKER_NONE) {
+        self->waiting_first = at;
+    } else {
+        room->markers[self->waiting_last].chain = at;
+    }
+    self->waiting_last = at;
+    BK_ASSERT(self->waiting_first != BK_MARKER_NONE);
+}
+
+bk_snippet_front bk_snippet_front_open(void) {
+    return (bk_snippet_front){
+        .cell = BK_MARKER_NONE, .waiting_first = BK_MARKER_NONE, .waiting_last = BK_MARKER_NONE};
+}
+
+uint32_t bk_snippet_front_next(
+    const bk_snippet_front *front, const bk_snippet_room *room, uint32_t root) {
+    BK_ASSERT(root < room->markers_count);
+    BK_ASSERT(front->children <= room->markers[root].count);
+    const uint32_t cell = front->cell == BK_MARKER_NONE ? room->markers[root].first
+                                                        : room->cells[front->cell].next;
+    return cell == BK_MARKER_NONE ? BK_MARKER_NONE : room->cells[cell].marker;
+}
+
+// Whether a placeholder without a text has one to take, now that all were filled: the one that was
+// just collected, or one that waits for it.
+static bool front_has_circle(const bk_snippet_front *self, bk_snippet_room *room, uint32_t at) {
+    const bk_marker *marker = &room->markers[at];
+    BK_ASSERT(self->defaults == room->defaults_count || room->result != BK_OK);
+    BK_ASSERT(marker->chain == BK_MARKER_NONE);
+    if (marker->kind != BK_MARKER_PLACEHOLDER || marker->index == 0) return false;
+    if (marker->count == 0) return default_find(room, marker->index) != NULL;
+    if (!marker->is_default) return false;
+    uint32_t waiting = self->waiting_first;
+    while (waiting != BK_MARKER_NONE && room->markers[waiting].index != marker->index) {
+        waiting = room->markers[waiting].chain;
+    }
+    return waiting != BK_MARKER_NONE;
+}
+
+void bk_snippet_front_advance(bk_snippet_front *front, bk_snippet_room *room, uint32_t root) {
+    BK_ASSERT(front->defaults <= room->defaults_count);
+    BK_ASSERT(room->markers[root].kind == BK_MARKER_ROOT || room->result != BK_OK);
+    BK_ASSERT(!front->is_circular || front->cell == BK_MARKER_NONE);
+    if (room->result != BK_OK || room->markers[root].count == 0 || front->is_circular) return;
+    const uint32_t last = room->cells[room->markers[root].last].marker;
+    room->defaults_count = front->defaults;
+    room->steps_left = STEPS_MAX;
+    uint32_t at = bk_snippet_front_next(front, room, root);
+    for (; at != last; at = bk_marker_next(room, root, at)) {
+        const bk_marker *marker = &room->markers[at];
+        if (marker->parent == root) {
+            front->cell = marker->cell;
+            front->children += 1U;
+        }
+        front_collect(front, room, at, BK_MARKER_NONE);
+        if (front_has_circle(front, room, at)) {
+            *front = bk_snippet_front_open();
+            front->is_circular = true;
+            return;
+        }
+        if (room->result != BK_OK) return;
+        if (marker->kind == BK_MARKER_TEXT) {
+            front->text = marker->text;
+            front->has_text = true;
+        }
+        const bk_slice own = bk_marker_own_text(room, at);
+        if (own.bytes > 0) front->written = own;
+    }
+    BK_ASSERT(front->children + 1U == room->markers[root].count);
 }
 
 // A placeholder that is getting its text.
@@ -585,7 +649,28 @@ static void fill_run(bk_snippet_room *room, uint32_t placeholder) {
 
 // What the parser gives ---------------------------------------------------------------------------
 
-uint32_t bk_snippet_parse_after(bk_snippet_room *room, uint32_t root, bk_name source) {
+// The placeholders of the front that wait for one of the new texts.
+static void front_fill(bk_snippet_front *front, bk_snippet_room *room) {
+    BK_ASSERT(front->defaults <= room->defaults_count);
+    BK_ASSERT((front->waiting_first == BK_MARKER_NONE) == (front->waiting_last == BK_MARKER_NONE));
+    if (front->waiting_last == BK_MARKER_NONE) return;
+    room->markers[front->waiting_last].chain = BK_MARKER_NONE;
+    if (front->defaults == room->defaults_count) return;
+    bool has_changed = false;
+    uint32_t at = front->waiting_first;
+    while (at != BK_MARKER_NONE && room->result == BK_OK) {
+        const uint32_t next = room->markers[at].chain;
+        if (default_find_from(room, front->defaults, room->markers[at].index) != NULL) {
+            fill_run(room, at);
+            has_changed = true;
+        }
+        at = next;
+    }
+    if (has_changed) *front = bk_snippet_front_open();
+}
+
+uint32_t bk_snippet_parse_after(
+    bk_snippet_room *room, uint32_t root, bk_name source, bk_snippet_front *front) {
     BK_ASSERT(room->markers[root].kind == BK_MARKER_ROOT || room->result != BK_OK);
     BK_ASSERT(source.text != NULL || source.size == 0);
     const uint32_t before = room->markers[root].count;
@@ -597,7 +682,18 @@ uint32_t bk_snippet_parse_after(bk_snippet_room *room, uint32_t root, bk_name so
     parser self = {.room = room, .source = bk_slice_name(room, kept), .source_start = kept.start};
     parser_run(&self, root);
     if (room->result != BK_OK) return before;
-    uint32_t waiting = defaults_collect(room, root, old);
+    room->defaults_count = front->defaults;
+    bk_snippet_front all = *front;
+    uint32_t at = bk_snippet_front_next(front, room, root);
+    for (; at != BK_MARKER_NONE && room->result == BK_OK; at = bk_marker_next(room, root, at)) {
+        front_collect(&all, room, at, old);
+    }
+    if (room->result != BK_OK) return before;
+    // The ones after the front go on from the last one of the front.
+    uint32_t waiting = front->waiting_last == BK_MARKER_NONE
+                           ? all.waiting_first
+                           : room->markers[front->waiting_last].chain;
+    front_fill(front, room);
     while (waiting != BK_MARKER_NONE && room->result == BK_OK) {
         const uint32_t next = room->markers[waiting].chain;
         fill_run(room, waiting);
@@ -630,7 +726,8 @@ uint32_t bk_snippet_parse(bk_snippet_room *room, bk_name source, bk_snippet_fina
     BK_ASSERT(source.text != NULL || source.size == 0);
     const uint32_t root = bk_marker_add(room, BK_MARKER_ROOT);
     if (room->result != BK_OK) return root;
-    (void)bk_snippet_parse_after(room, root, source);
+    bk_snippet_front front = bk_snippet_front_open();
+    (void)bk_snippet_parse_after(room, root, source, &front);
     bk_snippet_finish(room, root, final);
     return root;
 }
