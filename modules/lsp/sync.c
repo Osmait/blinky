@@ -8,6 +8,7 @@
 #include "blinky.h"
 #include "blinky_lsp.h"
 #include "lsp/client.h"
+#include "lsp/filter.h"
 #include "lsp/offers.h"
 #include "lsp/pieces.h"
 #include "lsp/write.h"
@@ -74,33 +75,34 @@ bk_lsp_notebook *bk_lsp_sync_notebook(const bk_lsp_sync *self, uint32_t number) 
     return NULL;
 }
 
-static uint8_t address_digit(uint8_t letter) {
-    const uint8_t lower = letter | 0x20U;
-    if (letter >= '0' && letter <= '9') return letter - (uint8_t)'0';
-    if (lower >= 'a' && lower <= 'f') return (uint8_t)(lower - 'a' + 10);
-    BK_ASSERT(letter != '0');
-    return UINT8_MAX;
-}
-
-// The next letter of an address, which may be written as `%3A`.
-static uint8_t address_letter(blk_piece address, uint64_t *at) {
-    BK_ASSERT(*at < address.text_bytes);
-    const uint8_t letter = address.text[*at];
-    *at += 1;
-    if (letter != '%' || address.text_bytes - *at < 2) return letter;
-    const uint8_t high = address_digit(address.text[*at]);
-    const uint8_t low = address_digit(address.text[*at + 1U]);
-    if (high == UINT8_MAX || low == UINT8_MAX) return letter;
-    *at += 2;
-    BK_ASSERT(*at <= address.text_bytes);
-    return (uint8_t)((high * 16U) + low);
+// Whether a letter is the one of a disk of Windows: `at` is after it, and there is a `:`.
+static bool address_is_disk(blk_piece address, uint8_t letter, uint64_t at) {
+    const uint8_t small = letter | 0x20U;
+    BK_ASSERT(at > 0);
+    BK_ASSERT(at <= address.text_bytes);
+    if (small < 'a' || small > 'z' || at == address.text_bytes) return false;
+    return bk_lsp_address_letter(address, &at) == ':';
 }
 
 bool bk_lsp_sync_is_same(blk_piece one, blk_piece other) {
     uint64_t at = 0;
     uint64_t there = 0;
+    bool has_scheme = false;
+    bool is_start = false; // Of the path: only slashes came after the scheme.
+    uint32_t slashes = 0;
     while (at < one.text_bytes && there < other.text_bytes) {
-        if (address_letter(one, &at) != address_letter(other, &there)) return false;
+        const uint8_t letter = bk_lsp_address_letter(one, &at);
+        const uint8_t theirs = bk_lsp_address_letter(other, &there);
+        if (letter != theirs) {
+            // `C:` and `c:` are the same disk, in `file:///C:/a` or `cell:/C:/a`.
+            if (!is_start || (slashes != 1 && slashes != 3)) return false;
+            if ((letter | 0x20U) != (theirs | 0x20U)) return false;
+            if (!address_is_disk(one, letter, at)) return false;
+            if (!address_is_disk(other, theirs, there)) return false;
+        }
+        is_start = has_scheme ? is_start && letter == '/' : letter == ':';
+        slashes += is_start && letter == '/' ? 1U : 0U;
+        has_scheme = has_scheme || letter == ':';
     }
     BK_ASSERT(at <= one.text_bytes);
     BK_ASSERT(there <= other.text_bytes);

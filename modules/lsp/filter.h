@@ -17,6 +17,9 @@ typedef struct bk_lsp_address {
     uint8_t path[BK_LSP_PATH_BYTES_MAX];
 } bk_lsp_address;
 
+/// The next letter of an address, which may be written as `%3A`. `*at` goes after it.
+uint8_t bk_lsp_address_letter(blk_piece address, uint64_t *at);
+
 /// As `URI.fsPath`: `//host/path` if there is a host, and `c:/path` for a disk of Windows. False if
 /// it is no address, or if it is too long.
 bool bk_lsp_address_read(bk_lsp_address *self, blk_piece text);

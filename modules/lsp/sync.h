@@ -77,7 +77,7 @@ bk_lsp_document *bk_lsp_sync_get(const bk_lsp_sync *self, uint32_t number);
 /// The notebook with a number, or NULL.
 bk_lsp_notebook *bk_lsp_sync_notebook(const bk_lsp_sync *self, uint32_t number);
 
-/// Whether two addresses are the same one.
+/// Whether two addresses are the same one. The letter of a disk of Windows has no case.
 bool bk_lsp_sync_is_same(blk_piece one, blk_piece other);
 
 /// The one with an address, or NULL. Servers write some letters as `%3A` and others do not.

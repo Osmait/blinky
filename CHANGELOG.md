@@ -56,6 +56,8 @@ Versions 0.x may break the API. Each one says how to move to it.
   saved, is used while it is there. A list that is refused changes nothing.
 - Language servers: `blk_lsp_question_ask` sends no question without what the protocol always wants. `workspace/diagnostic` has its list,
   and one that only the app can say, as the color of `colorPresentation`, is `BLK_INVALID` if it is not in `json`.
+- Language servers: `file:///C:/a.c` and `file:///c%3A/a.c` are the same document, as servers write the letter of a disk of Windows in
+  any case.
 
 ## 0.8: language servers
 

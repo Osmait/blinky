@@ -132,7 +132,8 @@ uint32_t blk_lsp_encoding(const blk_lsp *lsp);
 
 // `address` is as `file:///home/a/b.c`, with 2 KiB at most, and `language` as `c`. It may be opened
 // before the server is ready. `*document_number` is never used again. BLK_INVALID if that address
-// is open, and BLK_LIMIT_REACHED if there are too many.
+// is open, and BLK_LIMIT_REACHED if there are too many. `file:///C:/a.c` and `file:///c%3A/a.c` are
+// the same one.
 blk_result blk_lsp_document_open(blk_lsp *lsp, blk_document *document, blk_piece address,
     blk_piece language, uint32_t *document_number);
 

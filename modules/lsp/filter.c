@@ -26,6 +26,19 @@ static uint32_t digit_of(uint8_t letter) {
     return small >= 'a' && small <= 'f' ? small - (uint32_t)'a' + 10U : 16U;
 }
 
+uint8_t bk_lsp_address_letter(blk_piece address, uint64_t *at) {
+    BK_ASSERT(*at < address.text_bytes);
+    const uint8_t letter = address.text[*at];
+    *at += 1;
+    if (letter != '%' || address.text_bytes - *at < 2) return letter;
+    const uint32_t high = digit_of(address.text[*at]);
+    const uint32_t low = digit_of(address.text[*at + 1U]);
+    if (high >= 16 || low >= 16) return letter;
+    *at += 2;
+    BK_ASSERT(*at <= address.text_bytes);
+    return (uint8_t)(high * 16U + low);
+}
+
 static bool address_add(bk_lsp_address *self, uint8_t letter) {
     BK_ASSERT(self->path_bytes <= BK_LSP_PATH_BYTES_MAX);
     if (self->path_bytes == BK_LSP_PATH_BYTES_MAX) return false;
@@ -40,16 +53,7 @@ static bool address_read_path(bk_lsp_address *self, blk_piece text, uint64_t at)
     BK_ASSERT(at <= text.text_bytes);
     BK_ASSERT(self->path_bytes <= 2);
     while (at < text.text_bytes && text.text[at] != '?' && text.text[at] != '#') {
-        uint8_t letter = text.text[at];
-        at += 1;
-        if (letter == '%' && text.text_bytes - at >= 2) {
-            const uint32_t high = digit_of(text.text[at]);
-            const uint32_t low = digit_of(text.text[at + 1U]);
-            if (high < 16 && low < 16) {
-                letter = (uint8_t)(high * 16U + low);
-                at += 2;
-            }
-        }
+        const uint8_t letter = bk_lsp_address_letter(text, &at);
         if (!address_add(self, letter)) return false;
     }
     return true;

@@ -316,6 +316,45 @@ static void opened_early_and_twice(void) {
     end(document, other);
 }
 
+// Servers write the letter of a disk of Windows as they want. Any other letter is what it is.
+static void the_same_disk(void) {
+    static const struct {
+        const char *own;
+        const char *same[5];
+        const char *other[6];
+    } rows[] = {
+        {"file:///c%3A/p/a.c",
+            {"file:///c:/p/a.c", "file:///c%3a/p/a.c", "file:///C:/p/a.c", "file:///C%3A/p/a.c",
+                "file:///%43:/p/%61.c"},
+            {"file:///C:/P/a.c", "file:///C:/p/A.c", "file:///d:/p/a.c", "FILE:///c:/p/a.c",
+                "file:///C/p/a.c", "file://C:/p/a.c"}},
+        {"cell:/C:/a", {"cell:/c%3A/a"}, {"cell:/c%3A/A", "Cell:/C:/a", "cell:///C:/a"}},
+        {"file:///home/C:/a", {"file:///home/C%3A/a"}, {"file:///home/c:/a", "file:///Home/C:/a"}},
+        {"file:///Cd:/a", {"file:///Cd%3A/a"}, {"file:///cd:/a"}},
+        {"file:///[:/a", {"file:///%5B:/a"}, {"file:///{:/a"}},
+    };
+    for (uint32_t index = 0; index < sizeof(rows) / sizeof(rows[0]); index += 1) {
+        server_open(&world, 0, 0);
+        blk_document *document = document_new("a\n");
+        const blk_piece c = piece("c");
+        uint32_t number = 0;
+        uint32_t second = 0;
+        TEST_CHECK(blk_lsp_document_open(world.lsp, document, piece(rows[index].own), c, &number) ==
+                   BLK_OK);
+        for (uint32_t at = 0; at < 5 && rows[index].same[at] != NULL; at += 1) {
+            const blk_piece same = piece(rows[index].same[at]);
+            TEST_CHECK(blk_lsp_document_find(world.lsp, same) == number);
+            TEST_CHECK(blk_lsp_document_open(world.lsp, document, same, c, &second) == BLK_INVALID);
+        }
+        for (uint32_t at = 0; at < 6 && rows[index].other[at] != NULL; at += 1) {
+            TEST_CHECK(blk_lsp_document_find(world.lsp, piece(rows[index].other[at])) == 0);
+        }
+        blk_lsp_document_close(world.lsp, number);
+        TEST_CHECK(blk_document_destroy(document) == BLK_OK);
+        blk_lsp_destroy(world.lsp);
+    }
+}
+
 // A server that says later what it wants to know.
 static void registered_later(void) {
     begin("{}");
@@ -511,6 +550,7 @@ int main(void) {
         TEST_CASE(without_room),
         TEST_CASE(every_room_left),
         TEST_CASE(opened_early_and_twice),
+        TEST_CASE(the_same_disk),
         TEST_CASE(registered_later),
         TEST_CASE(nothing_to_tell),
         TEST_CASE(registered_how),
