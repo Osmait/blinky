@@ -7,6 +7,7 @@
 #include "blinky.h"
 #include "blinky_vim.h"
 #include "vim/events.h"
+#include "vim/jumps.h"
 #include "vim/scratch.h"
 #include "vim/structs.h"
 
@@ -40,6 +41,7 @@ void bk_vim_room_open(bk_vim_window *window, const bk_vim_typed *key) {
     room->block_window = vim->block_window;
     room->is_last = room->is_last_next;
     room->is_last_next = false;
+    room->jumps.is_kept = false;
     room->is_asked = false;
     room->has_edits = false;
     room->is_lacking = false;
@@ -48,13 +50,14 @@ void bk_vim_room_open(bk_vim_window *window, const bk_vim_typed *key) {
     room->is_open = true;
 }
 
-/// The jumps are anchors, which are the ones of now, and what was said stays.
+/// The jumps are anchors: they are put again and not copied. What was said stays.
 static void room_restore(bk_vim_window *window) {
     struct blk_vim *vim = window->vim;
     bk_vim_room *room = &vim->room;
     bk_vim_window *before = &room->window;
     BK_ASSERT(before->id == window->id);
     BK_ASSERT(!room->has_edits);
+    if (room->jumps.is_kept) bk_vim_jumps_restore(window);
     bk_memory_copy(before->jumps, window->jumps, sizeof(before->jumps));
     before->jumps_count = window->jumps_count;
     before->jump_at = window->jump_at;

@@ -582,8 +582,18 @@ typedef enum bk_vim_lack {
 } bk_vim_lack;
 
 /// What a unit may change before its first edit, as it was (`room.h`).
+/// Where the jumps of a window were. The text has not changed since then.
+typedef struct bk_vim_jumps_before {
+    uint32_t places[BK_VIM_JUMPS_MAX];
+    uint32_t count;
+    uint32_t at;
+    uint32_t mark; // `''`, or BK_VIM_NOWHERE.
+    bool is_kept;
+} bk_vim_jumps_before;
+
 typedef struct bk_vim_room {
     bk_vim_window window;
+    bk_vim_jumps_before jumps; // Only if the unit changed them.
     bk_vim_frame frames[BK_VIM_FRAMES_MAX];
     uint32_t frames_count;
     uint32_t keys_count;

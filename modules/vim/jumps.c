@@ -23,9 +23,43 @@ static void jumps_drop(bk_vim_window *window, uint32_t index) {
     window->jumps_count -= 1;
 }
 
+/// Before the first jump of a unit that may have to start again.
+static void jumps_keep(const bk_vim_window *window) {
+    bk_vim_room *room = &window->vim->room;
+    bk_vim_jumps_before *before = &room->jumps;
+    if (!room->is_open || room->has_edits || before->is_kept) return;
+    BK_ASSERT(room->window.id == window->id);
+    BK_ASSERT(window->jumps_count <= BK_VIM_JUMPS_MAX);
+    for (uint32_t index = 0; index < window->jumps_count; index += 1) {
+        before->places[index] = bk_vim_mark_place(window, &window->jumps[index]);
+    }
+    before->count = window->jumps_count;
+    before->at = window->jump_at;
+    before->mark = bk_vim_mark_place(window, &window->jump_mark);
+    before->is_kept = true;
+}
+
+void bk_vim_jumps_restore(bk_vim_window *window) {
+    const bk_vim_jumps_before *before = &window->vim->room.jumps;
+    BK_ASSERT(before->is_kept);
+    BK_ASSERT(before->count <= BK_VIM_JUMPS_MAX);
+    bk_vim_jumps_clear(window);
+    for (uint32_t index = 0; index < before->count; index += 1) {
+        bk_vim_mark *jump = &window->jumps[window->jumps_count];
+        *jump = (bk_vim_mark){0};
+        bk_vim_mark_set(window, jump, before->places[index]);
+        if (jump->is_set) window->jumps_count += 1;
+    }
+    if (before->mark != BK_VIM_NOWHERE) {
+        bk_vim_mark_set(window, &window->jump_mark, before->mark);
+    }
+    window->jump_at = before->at < window->jumps_count ? before->at : window->jumps_count;
+}
+
 void bk_vim_jump_add(bk_vim_window *window, uint32_t place) {
     const uint32_t row = bk_vim_place_of(window, place).row;
     BK_ASSERT(window->jumps_count <= BK_VIM_JUMPS_MAX);
+    jumps_keep(window);
     // One for each line: the older one goes away.
     uint32_t index = 0;
     while (index < window->jumps_count) {
@@ -49,6 +83,7 @@ void bk_vim_jump_add(bk_vim_window *window, uint32_t place) {
 bool bk_vim_jump_go(bk_vim_window *window, uint32_t count, bool is_back) {
     BK_ASSERT(count > 0);
     BK_ASSERT(window->jump_at <= window->jumps_count);
+    jumps_keep(window);
     if (is_back) {
         // The place where it goes back from can be reached with CTRL-I.
         if (window->jump_at == window->jumps_count) {

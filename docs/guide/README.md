@@ -10,8 +10,9 @@ compares what it prints with what the page says.
 5. [Marks and decorations](marks.md): places that follow the text, errors and breakpoints.
 6. [Find and replace](find.md): with a box, or without one.
 7. [Proposals and language servers](servers.md): completion, and a client of LSP.
-8. [In a web page](web.md): the package with the module, and which build to choose.
-9. [What is stable](stable.md): what may change, and how you know.
+8. [The keys of Vim](vim.md): a module that an app may start and stop.
+9. [In a web page](web.md): the package with the module, and which build to choose.
+10. [What is stable](stable.md): what may change, and how you know.
 
 `include/blinky.h` says everything about each function, and these pages only the way through them. The code of all the
 pages but the first and the web one starts with [app.h](app.h), which has the allocator and three small helpers. Two whole

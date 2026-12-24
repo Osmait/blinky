@@ -111,6 +111,25 @@ static void random_type(vim_world *world, const char *keys) {
 }
 
 /// What the app does by itself between two keys.
+/// Where a letter starts.
+static uint64_t random_place(const vim_world *world, uint64_t choice) {
+    uint64_t at = choice % (random_size(world) + 1U);
+    blk_place place;
+    while (blk_text_place(blk_document_text(world->document), at, &place) != BLK_OK) at -= 1;
+    return at;
+}
+
+/// A click, or an area of the mouse.
+static void random_select(vim_world *world, bool is_area) {
+    const uint64_t anchor = random_place(world, world->time * 7U);
+    const blk_selection at = {
+        .anchor = anchor, .cursor = is_area ? random_place(world, world->time * 31U) : anchor};
+    TEST_CHECK(blk_editor_select(world->editor, &at, 1, NULL) == BLK_OK);
+    // The next key sees it by itself, if the app does not say it.
+    if (world->time % 3U == 0) return;
+    TEST_CHECK(blk_vim_window_follow(world->vim, world->window, 1) == BLK_OK);
+}
+
 static void random_app(vim_world *world, uint32_t what) {
     world->time += 10;
     if (what == 0) {
@@ -118,6 +137,8 @@ static void random_app(vim_world *world, uint32_t what) {
     } else if (what == 1) {
         TEST_CHECK(blk_vim_text(world->vim, world->window, vim_piece("app\n(\xC3\xA9"),
                        world->time) != BLK_INVALID);
+    } else if (what >= 4) {
+        random_select(world, what == 5);
     } else {
         const blk_edit edit = {.end = what == 2 ? 0 : random_size(world), .text = NULL};
         const blk_command command = {.size = sizeof(command), .edits = &edit, .count = 1};
@@ -191,7 +212,7 @@ void vim_random_run(const uint8_t *data, uint32_t size) {
         if (key < keys_count) {
             random_type(&little, random_keys[key]);
             random_type(&plenty, random_keys[key]);
-        } else if (key < keys_count + 4U) {
+        } else if (key < keys_count + 6U) {
             random_app(&little, key - keys_count);
             random_app(&plenty, key - keys_count);
         } else {

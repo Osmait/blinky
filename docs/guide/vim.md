@@ -1,0 +1,138 @@
+# The keys of Vim
+
+`blinky_vim` is a library of its own, with its header `blinky_vim.h`. It works over the same document and the same editor as
+the rest of the app: the proposals, the folds, undo and the servers go on as they were. An app may start it, stop it and
+start it again while a file is open.
+
+It never calls the app. The app does three things after each key:
+
+1. It takes the **events**. Some are requests, and one that has `BLK_VIM_EVENT_WAITS` stops the keys until it is answered.
+2. It looks at the **state**: the mode, the shape of the cursor, and the line of `:`.
+3. It draws, as after any other command.
+
+## One engine, and a window for each cursor
+
+The registers, the mappings and the last search are of the engine, so an app makes one for all of its files. A window is a
+cursor over a document, and it is closed before its document.
+
+```c
+#define BLK_UNSTABLE
+#include "app.h"
+
+#include <blinky_vim.h>
+
+typedef struct app {
+    blk_document *document;
+    blk_editor *editor;
+    blk_vim *vim;
+    uint32_t window;
+    uint64_t time_ms; // Of any clock that does not go back.
+} app;
+
+static blk_piece piece(const char *text) {
+    return (blk_piece){.text = (const uint8_t *)text, .text_bytes = strlen(text)};
+}
+
+static void app_open(app *self, const char *text) {
+    self->document = document_open(text);
+    const blk_editor_options editor = {.size = sizeof(editor),
+        .allocator = app_allocator,
+        .document = self->document,
+        .settings = {.size = sizeof(editor.settings)}};
+    check(blk_editor_create(&editor, &self->editor), "make an editor");
+    const blk_vim_options vim = {.size = sizeof(vim), .allocator = app_allocator};
+    check(blk_vim_create(&vim, &self->vim), "make the engine");
+    // Without a view nothing knows about the screen. An app that draws gives its own.
+    check(blk_vim_window_open(self->vim, self->document, self->editor, NULL, &self->window), "open");
+    check(blk_vim_command_define(self->vim, piece("write"), 1, BLK_VIM_COMMAND_BANG), "add :w");
+}
+```
+
+## What it asks for
+
+The clipboard, the room of the document and the commands of the app are requests. **The one of the room is not to be
+forgotten**: a command that does not fit waits until the app reserves, and then it goes on where it was, also in the middle
+of a macro.
+
+```c
+static void app_answer(app *self, const blk_vim_event *event) {
+    blk_vim_reply reply = {.size = sizeof(reply)};
+    if (event->request == BLK_VIM_REQUEST_ROOM) {
+        // An app reserves more than what is missing, to do it only a few times.
+        reply.is_failed = blk_document_reserve(self->document, event->missing_bytes) != BLK_OK;
+    } else if (event->request == BLK_VIM_REQUEST_CLIPBOARD_READ) {
+        reply.text = piece("from another app");
+    } else if (event->request == BLK_VIM_REQUEST_COMMAND) {
+        (void)printf("the app runs :%.*s\n", (int)event->name.text_bytes,
+            (const char *)event->name.text);
+    } else {
+        reply.is_failed = 1;
+    }
+    check(blk_vim_answer(self->vim, event->request_number, &reply, self->time_ms), "answer");
+}
+
+static void app_after(app *self) {
+    blk_vim_event event = {.size = sizeof(event)};
+    while (blk_vim_event_next(self->vim, &event) == BLK_OK) {
+        if (event.kind == BLK_VIM_EVENT_REQUEST) app_answer(self, &event);
+    }
+}
+```
+
+An answer may come later, as the one of a clipboard that has to be asked for. Until then the keys wait, and
+`blk_vim_escape` forgets the request.
+
+## Keys
+
+`blk_vim_key` takes one key as the keyboard gives it: the letter that it writes, or a `BLK_VIM_KEY_...`, with its modifiers.
+If it says that the key is unused, it is of the app. `blk_vim_keys` takes several of them as Vim writes them, which is
+handy for a test.
+
+```c
+static void app_keys(app *self, const char *keys) {
+    self->time_ms += 10;
+    check(blk_vim_keys(self->vim, self->window, piece(keys), BLK_VIM_KEYS_MAP, self->time_ms), keys);
+    app_after(self);
+}
+
+int main(void) {
+    app self = {.time_ms = 0};
+    app_open(&self, "one two\nthree\n");
+    // A line of the settings of a person.
+    check(blk_vim_command(self.vim, self.window, piece("nnoremap Y y$"), 0), "map a key");
+
+    app_keys(&self, "wciwfour");
+    blk_vim_state state = {.size = sizeof(state)};
+    check(blk_vim_state_get(self.vim, self.window, &state), "look");
+    (void)printf("inserting: %d\n", state.mode == BLK_VIM_INSERT);
+    app_keys(&self, "<Esc>j\"+p:w<CR>");
+    text_print(blk_document_text(self.document));
+
+    check(blk_vim_window_close(self.vim, self.window), "close the window");
+    blk_vim_destroy(self.vim);
+    blk_editor_destroy(self.editor);
+    check(blk_document_destroy(self.document), "close");
+    return 0;
+}
+```
+
+```output
+inserting: 1
+the app runs :write
+one four
+threefrom another app
+```
+
+## What an app does besides
+
+| When | What |
+| --- | --- |
+| The mouse, a server or another part of the app moves the cursor or changes the text | `blk_vim_window_follow`. The next key does it too, but the app may want to draw before |
+| `blk_vim_wait_until` gives a time | Calls `blk_vim_wait_end` then, if no key came: the start of a mapping may be a key by itself |
+| The state has `BLK_VIM_STATE_ALMOST_FULL` | Reserves, so that no key has to wait |
+| It has an action of its own, as going to a definition | `blk_vim_action_define` with a name, and `blk_vim_map` with some keys to `<Plug>(name)`. It comes back as a request |
+| The search is to be seen | `blk_vim_matches` gives the ones of a part of the text |
+| It measures its letters | Gives the widths that lack before each key: the engine asks the view where the rows are |
+
+What differs from Vim is in `docs/DIVERGENCES.md`. The two examples have these keys with `--vim`: `examples/terminal.c`, in
+C, and `examples/window/src/vim.zig`.

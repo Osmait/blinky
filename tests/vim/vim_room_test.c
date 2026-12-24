@@ -134,6 +134,7 @@ static void a_command_goes_on_after_the_room(void) {
         {{":%normal! A and more at the end<CR>", "u", "<C-r>"}, 1024, 1},
         {{":sort! n<CR>", ":%j<CR>", "ggg~G"}, 0, 1},
         {{"gUG", "g?G", "g~G", "guG"}, 0, 1},
+        {{"900G", "gU``", "``", "<C-o>", "g?''"}, 0, 1}, // The motion changes where it goes.
     };
     for (uint32_t index = 0; index < sizeof(cases) / sizeof(cases[0]); index += 1) {
         check_room(&cases[index]);

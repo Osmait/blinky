@@ -59,7 +59,8 @@ In a document, a buffer takes one anchor for each mark that is set, up to 40, an
   how many keys waited below them; when only those are left, the frame goes on with its next line, or ends. The loop that
   takes keys is one, in `run.c`. It takes at most 1,000,000 for each one that a person types: then `E169`.
 - **A document without room.** `room.c`. A *unit* is one key, one step of a frame, or one text of the app. Before it starts,
-  the state of its window and the frames are copied, 6.2 KiB. Before its first edit, `blk_document_edit_room` says if the
+  the state of its window and the frames are copied, 6.2 KiB, and the places of its jumps if
+  it changes them, 0.4 KiB. Before its first edit, `blk_document_edit_room` says if the
   edit fits, with some more after it: a command that makes many says how many. If it does not, nothing has changed: the copy
   comes back, the key too, and `BLK_VIM_REQUEST_ROOM` waits. After the answer the unit starts again. So one way serves for an
   operator, `.`, a macro and `:g`, which wait in the middle, between two units. If the app has no more, the unit runs a last
