@@ -92,7 +92,8 @@ bk_ruler_part bk_ruler_range(
 typedef struct ruler_look {
     uint32_t look;
     uint32_t lane;
-    uint32_t mark;    // Of the list.
+    uint32_t mark;    // Of the list, or after its end if there was no room.
+    uint32_t to;      // Where it ends.
     uint32_t covered; // What ends before this place of the text is painted already.
 } ruler_look;
 
@@ -112,7 +113,7 @@ static ruler_look *look_find(ruler_looks *looks, const bk_decoration *decoration
     return NULL;
 }
 
-static ruler_look *look_add(ruler_looks *looks, const bk_decoration *decoration, uint32_t mark) {
+static ruler_look *look_add(ruler_looks *looks, const bk_decoration *decoration) {
     uint32_t index = looks->count;
     if (index < LOOKS_MAX) {
         looks->count += 1;
@@ -121,8 +122,7 @@ static ruler_look *look_add(ruler_looks *looks, const bk_decoration *decoration,
         looks->oldest = (looks->oldest + 1U) % LOOKS_MAX;
     }
     BK_ASSERT(index < LOOKS_MAX);
-    looks->last[index] = (ruler_look){
-        .look = decoration->look, .lane = decoration->lane, .mark = mark};
+    looks->last[index] = (ruler_look){.look = decoration->look, .lane = decoration->lane};
     BK_ASSERT(looks->last[index].covered == 0);
     return &looks->last[index];
 }
@@ -193,20 +193,22 @@ uint32_t bk_ruler_marks(const bk_scroll *scroll, const bk_ruler_options *options
         ruler_look *last = look_find(&looks, decoration);
         if (last != NULL && each.range.end < last->covered) continue;
         const bk_ruler_part part = bk_ruler_range(scroll, options, each.range);
-        if (last != NULL && part.from <= found[last->mark].part.to + 1U) {
-            bk_ruler_part *joined = &found[last->mark].part;
-            if (part.to <= joined->to) continue;
-            joined->to = part.to;
+        // What is joined does not depend on the room, so the count is the same with any.
+        if (last != NULL && part.from <= last->to + 1U) {
+            if (part.to <= last->to) continue;
+            if (last->mark < found_max) found[last->mark].part.to = part.to;
         } else {
+            if (last == NULL) last = look_add(&looks, decoration);
+            last->mark = count;
             count += 1;
-            if (count > found_max) continue;
-            found[count - 1U] = (bk_ruler_mark){.part = part,
-                .look = decoration->look,
-                .order = decoration->order,
-                .lane = decoration->lane};
-            if (last == NULL) last = look_add(&looks, decoration, count - 1U);
-            last->mark = count - 1U;
+            if (last->mark < found_max) {
+                found[last->mark] = (bk_ruler_mark){.part = part,
+                    .look = decoration->look,
+                    .order = decoration->order,
+                    .lane = decoration->lane};
+            }
         }
+        last->to = part.to;
         last->covered = covered_find(scroll, options, part.to);
     }
     ruler_list list = {.marks = found};

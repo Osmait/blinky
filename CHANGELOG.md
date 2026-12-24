@@ -108,6 +108,11 @@ Versions 0.x may break the API. Each one says how to move to it.
 - A transform of a snippet with the flag `m` does the same in a document with `\r\n` as in one with `\n`: `^` and `$` see
   each line once.
 - Inside, one function says which bytes are letters of a word, where there were seven. Nothing changes outside.
+- Asking a view for something never moves its screen, also when it answers `BLK_NEEDS_WIDTHS`.
+- The page of a screen reader has its rows right, and asking twice gives the same one.
+- A letter without room for its width counts in `left_out` of each frame that has it, and nothing is missing without
+  `BLK_VIEW_MEASURES_LETTERS`.
+- `blk_view_ruler` says how many marks there are with any room.
 
 ## 0.8: language servers
 

@@ -187,10 +187,14 @@ blk_result blk_sticky_frame(blk_sticky *sticky, blk_frame *frame, uint32_t *end_
     if (!bk_api_view_settle(view)) return BLK_NEEDS_WIDTHS;
     sticky_settings_take(self, view);
     static const bk_frame nothing = {.rows_count = 0};
+    const bk_scroll_state before = bk_scroll_state_get(&view->scroll);
     const blk_folds *folds = bk_api_editor_folds(view->owner);
     uint32_t count = 0;
     if (folds != NULL) count = sticky_picks_settled(self, view, bk_api_folds_shown(folds));
-    if (bk_projection_is_rough(&view->projection)) return BLK_NEEDS_WIDTHS;
+    if (bk_projection_is_rough(&view->projection)) {
+        bk_scroll_state_set(&view->scroll, &before);
+        return BLK_NEEDS_WIDTHS;
+    }
     if (count == 0) {
         bk_api_frame_fill(view, &nothing, frame);
         frame->scroll_top = bk_scroll_window_get(&view->scroll).top;
@@ -201,7 +205,10 @@ blk_result blk_sticky_frame(blk_sticky *sticky, blk_frame *frame, uint32_t *end_
     source.picks = self->picks;
     source.picks_count = count;
     const bk_frame *made = bk_frames_next(&self->frames, &source);
-    if (made == NULL) return BLK_NEEDS_WIDTHS;
+    if (made == NULL) {
+        bk_scroll_state_set(&view->scroll, &before);
+        return BLK_NEEDS_WIDTHS;
+    }
     BK_ASSERT(made->rows_count == count);
     bk_api_frame_fill(view, made, frame);
     if (bk_api_view_pairs_are_old(view)) frame->is_late = 1;

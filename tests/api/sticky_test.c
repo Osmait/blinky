@@ -6,6 +6,7 @@
 #include "test.h"
 #include "text/app.h"
 
+#include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
 
@@ -187,6 +188,61 @@ static void after_a_jump(void) {
     TEST_CHECK(moved > 0);
 }
 
+// Gives each letter its width until there is a frame.
+static blk_frame frame_measured(blk_view *view) {
+    blk_frame frame = {.size = sizeof(frame)};
+    while (blk_view_frame(view, &frame) == BLK_NEEDS_WIDTHS) {
+        blk_letter_width letters[8];
+        const uint32_t missing = blk_view_widths_missing(view, letters, 8);
+        TEST_CHECK(missing > 0);
+        const uint32_t count = missing < 8 ? missing : 8;
+        for (uint32_t at = 0; at < count; at += 1) letters[at].width = 12;
+        TEST_CHECK(blk_view_widths_set(view, letters, count) == BLK_OK);
+    }
+    TEST_CHECK(frame.rows_count > 0);
+    return frame;
+}
+
+// Which row is the first one after the widths come, if somebody asked for these lines before.
+static uint32_t row_after(uint64_t top, bool is_asking) {
+    static sticky_world self;
+    static char wrapped[8001];
+    uint32_t bytes = 0;
+    for (uint32_t line = 0; line < 80; line += 1) {
+        const uint32_t letters = line % 3U == 0 ? 90U : 5U;
+        for (uint32_t at = 0; at < letters; at += 1) wrapped[bytes++] = at == 0 ? ' ' : 'a';
+        wrapped[bytes++] = '\n';
+    }
+    wrapped[bytes] = 0;
+    world_open_text(&self, wrapped, BLK_WRAP_ON);
+    blk_view_settings settings = view_world_settings();
+    settings.height = (uint32_t)(8U * WORLD_ROW);
+    settings.wrap = BLK_WRAP_ON;
+    settings.flags |= BLK_VIEW_MEASURES_LETTERS;
+    TEST_CHECK(blk_view_settings_set(self.world.view, &settings) == BLK_OK);
+    (void)frame_measured(self.world.view);
+    TEST_CHECK(blk_view_scroll_set(self.world.view, top, 0) == BLK_OK);
+    (void)frame_measured(self.world.view);
+    settings.row_height = 4;
+    TEST_CHECK(blk_view_settings_set(self.world.view, &settings) == BLK_OK);
+    blk_view_widths_clear(self.world.view);
+    blk_frame frame = {.size = sizeof(frame)};
+    if (is_asking) {
+        TEST_CHECK(blk_sticky_frame(self.sticky, &frame, NULL) == BLK_NEEDS_WIDTHS);
+    }
+    frame = frame_measured(self.world.view);
+    const uint32_t row = (frame.rows[0].line * 100U) + frame.rows[0].row_in_line;
+    world_close(&self);
+    return row;
+}
+
+// Without the widths they answer nothing, and the screen stays where it was (#34).
+static void they_do_not_scroll(void) {
+    for (uint64_t top = 9; top < 1500U; top += 101U) {
+        TEST_CHECK(row_after(top, true) == row_after(top, false));
+    }
+}
+
 int main(void) {
     static const test_case cases[] = {
         TEST_CASE(they_go_over_the_view),
@@ -194,6 +250,7 @@ int main(void) {
         TEST_CASE(what_is_asked_is_checked),
         TEST_CASE(one_that_is_hidden),
         TEST_CASE(after_a_jump),
+        TEST_CASE(they_do_not_scroll),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

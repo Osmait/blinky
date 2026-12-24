@@ -783,6 +783,8 @@ uint32_t blk_view_widths_missing(
     const blk_view *view, blk_letter_width *letters, uint32_t letters_max) {
     const api_view *self = bk_api_view_const(view);
     BK_ASSERT(letters != NULL || letters_max == 0);
+    // Nobody asks for them while the app does not measure.
+    if (self->projection.rules.letter_widths == NULL) return 0;
     const bk_letter_width *next = NULL;
     for (uint32_t count = 0; count < letters_max; count += 1) {
         next = bk_widths_missing(&self->widths, next);

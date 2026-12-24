@@ -304,6 +304,28 @@ static void over_the_space_above_the_text(void) {
     view_close();
 }
 
+// How many there are does not depend on the room, and the ones that fit are whole (#69).
+static void any_room_has_the_same_marks(void) {
+    static char text[TEXT_MAX];
+    test_random random = {.state = 3};
+    const uint32_t bytes = text_write(&random, text, 400);
+    view_open(text, 0, 0);
+    // Two looks that touch, one after another.
+    for (uint32_t start = 0; start + 10U <= bytes; start += 10U) {
+        mark_add(start, start + 10U, start / 10U % 2U, 0, 0);
+    }
+    const bk_ruler_options options = {.height = 400, .height_min = 3};
+    for (uint32_t room = 0; room < 4U; room += 1) {
+        TEST_CHECK(bk_ruler_marks(&scroll, &options, &everything, marks, room) == 2);
+        const uint32_t there = room < 2U ? room : 2U;
+        for (uint32_t index = 0; index < there; index += 1) {
+            TEST_CHECK(marks[index].part.from == 0);
+            TEST_CHECK(marks[index].part.to > 390U);
+        }
+    }
+    view_close();
+}
+
 int main(void) {
     static const test_case cases[] = {
         TEST_CASE(pixel_ratio_1_dom_height_600),
@@ -315,6 +337,7 @@ int main(void) {
         TEST_CASE(many_looks),
         TEST_CASE(any_decorations),
         TEST_CASE(over_the_space_above_the_text),
+        TEST_CASE(any_room_has_the_same_marks),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

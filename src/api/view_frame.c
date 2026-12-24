@@ -143,9 +143,13 @@ blk_result blk_view_info_get(blk_view *view, blk_view_info *info) {
     BK_ASSERT(info != NULL);
     if (info->size != sizeof(*info)) return BLK_INVALID;
     if (!bk_api_view_settle(self)) return BLK_NEEDS_WIDTHS;
+    const bk_scroll_state before = bk_scroll_state_get(&self->scroll);
     // What is seen is measured first, so it is not a guess here.
     const uint64_t top = bk_scroll_window_get(&self->scroll).top;
-    if (bk_projection_is_rough(&self->projection)) return BLK_NEEDS_WIDTHS;
+    if (bk_projection_is_rough(&self->projection)) {
+        bk_scroll_state_set(&self->scroll, &before);
+        return BLK_NEEDS_WIDTHS;
+    }
     *info = (blk_view_info){.size = sizeof(*info),
         .rows_count = bk_projection_rows(&self->projection),
         .height = bk_scroll_height(&self->scroll),

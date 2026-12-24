@@ -10,8 +10,13 @@
 #include "text/reader.h"
 #include "view/projection.h"
 
+#include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
+
+// With more long lines than are kept, each one that is measured may take the place of another one,
+// and it would never end.
+#define TURNS_MAX 32U
 
 // Where a page starts, or the end of the text if there are not so many.
 static uint32_t page_start(bk_projection *projection, uint64_t page, uint32_t page_rows) {
@@ -41,11 +46,8 @@ static uint32_t most(uint32_t one, uint32_t other) {
     return one > other ? one : other;
 }
 
-bk_reader_page bk_reader_page_of(
+static bk_reader_page page_try(
     bk_projection *projection, bk_mark_range selection, uint32_t page_rows) {
-    BK_ASSERT(projection->document != NULL);
-    BK_ASSERT(selection.start <= selection.end);
-    BK_ASSERT(page_rows > 0);
     // Looking for a place measures its line, and then the rows after it have other numbers.
     (void)row_of(projection, selection.start);
     const uint32_t row_last = row_of(projection, selection.end);
@@ -62,6 +64,24 @@ bk_reader_page bk_reader_page_of(
         page.skipped.start = most(least(from, selection.end), selection.start);
         page.skipped.end = most(least(to, selection.end), page.skipped.start);
     }
+    BK_ASSERT(page.rows_before < page_rows);
+    BK_ASSERT(page.skipped.start <= page.skipped.end);
+    return page;
+}
+
+bk_reader_page bk_reader_page_of(
+    bk_projection *projection, bk_mark_range selection, uint32_t page_rows) {
+    BK_ASSERT(projection->document != NULL);
+    BK_ASSERT(selection.start <= selection.end);
+    BK_ASSERT(page_rows > 0);
+    bk_reader_page page = {.rows_before = 0};
+    // Each turn but the last one measures some line, and then the rows of the page are other ones.
+    bool is_settled = false;
+    for (uint32_t turn = 0; turn < TURNS_MAX && !is_settled; turn += 1) {
+        const uint64_t version = bk_projection_seen_version(projection);
+        page = page_try(projection, selection, page_rows);
+        is_settled = bk_projection_seen_version(projection) == version;
+    }
     const bk_reader reader = bk_document_reader(projection->document);
     const uint32_t end = bk_reader_end(&reader).of[BK_SUM_BYTES];
     const bk_line line = {bk_line_count(&reader) - 1U};
@@ -71,6 +91,5 @@ bk_reader_page bk_reader_page_of(
     BK_ASSERT(page.text.end >= selection.end);
     BK_ASSERT(page.skipped.start >= selection.start);
     BK_ASSERT(page.skipped.end <= selection.end);
-    BK_ASSERT(page.rows_before < page_rows);
     return page;
 }

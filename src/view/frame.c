@@ -33,6 +33,7 @@
 #include "view/scroll.h"
 #include "view/spans.h"
 #include "view/vertical.h"
+#include "view/widths.h"
 
 #include <stdalign.h>
 #include <stdbool.h>
@@ -485,6 +486,14 @@ static void row_brackets_mark(
     if (seen->asks != asks) work->tokens_line = NO_LINE;
 }
 
+// How many times a letter had no room for its width.
+static uint64_t widths_left_out(const frame_work *work) {
+    const bk_widths *widths = work->projection->rules.letter_widths;
+    BK_ASSERT(work->projection->document != NULL);
+    BK_ASSERT(widths == NULL || widths->letters_count <= widths->letters_max);
+    return widths == NULL ? 0 : widths->left_out;
+}
+
 // Makes the letters and the pieces of a row. Its decorations are the last ones of the frame.
 static void row_make(frame_work *work, const bk_view_row *view, bk_frame_row *row,
     bk_frame_memory *memory, uint32_t selected) {
@@ -534,7 +543,10 @@ static void row_make(frame_work *work, const bk_view_row *view, bk_frame_row *ro
     row->pieces_count = bk_row_pieces_add(&to->pieces, &text);
     const bk_row_letters letters = {
         .projection = work->projection, .row = view, .text = text.text, .bytes = row->bytes};
+    const uint64_t left_out = widths_left_out(work);
     row->width = bk_row_width(&letters, &work->is_rough);
+    // Its letters are not as wide as the app has them, and only here somebody knows.
+    to->left_out += (uint32_t)(widths_left_out(work) - left_out);
     for (uint32_t index = 0; index < row->pieces_count; index += 1) {
         bk_row_piece *piece = &to->pieces.items[row->pieces + index];
         const bool has_token = piece->token != BK_PIECE_NO_TOKEN;

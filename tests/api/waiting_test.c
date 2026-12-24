@@ -280,8 +280,9 @@ static void a_command_that_waits_writes_the_same(void) {
     TEST_CHECK(all.given_up > 100U);
 }
 
-// While a paste waits for the colours of its lines, nobody changes how they end (#8).
-static void the_newlines_wait_too(void) {
+// While a paste waits for the colours of its lines, nobody changes how they end (#8), nor what is
+// selected (#59).
+static void nothing_changes_while_it_waits(void) {
     static world self;
     const blk_editor_settings settings = {
         .size = sizeof(settings), .flags = BLK_SETTING_PASTE_INDENTS};
@@ -294,8 +295,17 @@ static void the_newlines_wait_too(void) {
     TEST_CHECK(answer.is_open == 1);
     TEST_CHECK(blk_document_newline_set(self.document, BLK_NEWLINE_CRLF, 0, NULL) == BLK_BUSY);
     TEST_CHECK(blk_document_newline_set(self.document, BLK_NEWLINE_LF, 0, NULL) == BLK_BUSY);
+    blk_selection before = {.anchor = 0};
+    TEST_CHECK(blk_editor_selections(self.editor, &before, 1) == 1);
+    const blk_selection start = {.anchor = 0, .cursor = 1};
+    TEST_CHECK(blk_editor_select(self.editor, &start, 1, &answer) == BLK_BUSY);
+    TEST_CHECK(answer.is_open == 1);
+    blk_selection after = {.anchor = 0};
+    TEST_CHECK(blk_editor_selections(self.editor, &after, 1) == 1);
+    TEST_CHECK(after.anchor == before.anchor && after.cursor == before.cursor);
     const blk_editor_command cancel = command_of(BLK_DO_SEQUENCE_CANCEL, 0, NULL);
     TEST_CHECK(blk_editor_do(self.editor, &cancel, NULL) == BLK_OK);
+    TEST_CHECK(blk_editor_select(self.editor, &start, 1, NULL) == BLK_OK);
     TEST_CHECK(blk_document_newline_set(self.document, BLK_NEWLINE_CRLF, 0, NULL) == BLK_OK);
     world_close(&self);
 }
@@ -303,7 +313,7 @@ static void the_newlines_wait_too(void) {
 int main(void) {
     static const test_case cases[] = {
         TEST_CASE(a_command_that_waits_writes_the_same),
-        TEST_CASE(the_newlines_wait_too),
+        TEST_CASE(nothing_changes_while_it_waits),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

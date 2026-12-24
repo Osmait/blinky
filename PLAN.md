@@ -169,7 +169,7 @@ they take, and that is where the milliseconds of this plan are checked.
 | Tokens, decorations, folds and hints | What does not fit is not added, and the answer says how many are missing. The text does not notice |
 | Cursors | The extra ones are not added, and the answer says so |
 | Steps of Monarch inside a command | `BLK_NEEDS_TOKENS`. Section "Memory and threads" says what happens to a command and to a sequence |
-| Widths of letters | The cache has a fixed size and the oldest ones leave. It always has room for one screen, so a frame can never ask for ever |
+| Widths of letters | The cache has a fixed size. A letter without room is as wide as a monospaced one, and each frame that has it says so, so the app forgets the ones that are not seen. A frame can never ask for ever |
 | Steps of the patterns in one line | Monarch leaves that line without colours, the next one goes on from the same state, and a counter tells the app. A language rule counts as no match |
 | Patterns that Monarch makes while it colours | Raw strings in C++ and Rust need one for each delimiter, and more than 20 grammars do something similar. They live in a cache of fixed size, and the oldest one leaves |
 | Memory of tree-sitter | Its block is dropped. The document keeps the colours it had, which move with the text, and Monarch replaces them. **If a key filled it, it is tried once more from zero**, without the old tree, as the owner decided on December 22. After that it is not tried again in each key: only when the app asks, or when the file has half the size |

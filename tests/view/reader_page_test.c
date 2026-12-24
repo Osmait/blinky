@@ -199,6 +199,10 @@ static void the_empty_line_at_the_end(void) {
     view_close();
 }
 
+static uint32_t row_at(uint32_t place) {
+    return bk_projection_place_of(&projection, (bk_byte){place}, BK_AFFINITY_NONE).row;
+}
+
 // Lines of 60 letters in rows of 5, and lines of one. Nobody measured them, so each selection finds
 // other rows, and it is always in its page.
 static void a_guess_has_the_selection_inside(void) {
@@ -228,6 +232,38 @@ static void a_guess_has_the_selection_inside(void) {
     }
 }
 
+// The same text, with pages that are as `docs/budgets/view.md` says: what an answer has is true,
+// and the same question has the same answer (#66).
+static void a_page_is_the_one_of_its_rows(void) {
+    static char text[40001];
+    test_random random = {.state = 11};
+    uint32_t bytes = 0;
+    for (uint32_t line = 0; bytes < 39000U; line += 1) {
+        const uint32_t letters = line % 8U == 0 ? 300U : 20U;
+        for (uint32_t at = 0; at < letters; at += 1) text[bytes++] = at % 6U == 5U ? ' ' : 'x';
+        text[bytes++] = '\n';
+    }
+    text[bytes] = '\0';
+    for (uint32_t turn = 0; turn < 100; turn += 1) {
+        view_open(text, 40);
+        const uint32_t place = test_random_next(&random) % (bytes - 4000U);
+        const uint32_t size = turn % 2U == 0 ? 0 : test_random_next(&random) % 4000U;
+        const bk_mark_range selection = {.start = place, .end = place + size};
+        const bk_reader_page page = bk_reader_page_of(&projection, selection, 10);
+        const bk_reader_page again = bk_reader_page_of(&projection, selection, 10);
+        TEST_CHECK(again.rows_before == page.rows_before);
+        TEST_CHECK(again.text.start == page.text.start && again.text.end == page.text.end);
+        TEST_CHECK(again.skipped.start == page.skipped.start);
+        TEST_CHECK(again.skipped.end == page.skipped.end);
+        const uint32_t first = row_at(page.text.start);
+        TEST_CHECK(first % 10U == 0);
+        TEST_CHECK(row_at(place) - first == page.rows_before);
+        TEST_CHECK((row_at(page.text.end) - first) % 10U == 0);
+        if (size == 0) TEST_CHECK(row_at(page.text.end) - first == 10U);
+        view_close();
+    }
+}
+
 static void a_page_without_rows(void) {
     view_open("one", 0);
     (void)bk_reader_page_of(&projection, (bk_mark_range){.start = 0, .end = 0}, 0);
@@ -244,6 +280,7 @@ int main(void) {
         TEST_CASE(pages_are_of_rows),
         TEST_CASE(the_empty_line_at_the_end),
         TEST_CASE(a_guess_has_the_selection_inside),
+        TEST_CASE(a_page_is_the_one_of_its_rows),
         TEST_CASE(misuse_stops_the_program),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));

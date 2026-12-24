@@ -17,6 +17,7 @@
 #include "text/reader.h"
 #include "view/near.h"
 #include "view/projection.h"
+#include "view/scroll.h"
 
 #include <stdbool.h>
 #include <stddef.h>
@@ -28,9 +29,13 @@ blk_result blk_view_near(
     BK_ASSERT(count != NULL);
     if (ranges == NULL && ranges_max > 0) return BLK_INVALID;
     if (!bk_api_view_settle(self)) return BLK_NEEDS_WIDTHS;
+    const bk_scroll_state before = bk_scroll_state_get(&self->scroll);
     const uint32_t found = bk_near_ranges(
         &self->scroll, &self->projection, lines_more, ranges, ranges_max);
-    if (bk_projection_is_rough(&self->projection)) return BLK_NEEDS_WIDTHS;
+    if (bk_projection_is_rough(&self->projection)) {
+        bk_scroll_state_set(&self->scroll, &before);
+        return BLK_NEEDS_WIDTHS;
+    }
     BK_ASSERT(found > 0);
     BK_ASSERT(ranges_max == 0 || ranges[0].start <= ranges[0].end);
     *count = found;

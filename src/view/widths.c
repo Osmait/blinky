@@ -114,7 +114,7 @@ bk_width_state bk_widths_find(
     uint32_t *slot = letter_slot(widths, font, text, bytes);
     if (*slot == 0) {
         if (letter_add(widths, slot, font, text, bytes) != NULL) return BK_WIDTH_MISSING;
-        if (widths->left_out < UINT32_MAX) widths->left_out += 1;
+        widths->left_out += 1;
         return BK_WIDTH_LEFT_OUT;
     }
     const bk_letter_width *letter = &widths->letters[*slot - 1U];

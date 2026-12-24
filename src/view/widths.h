@@ -47,11 +47,11 @@ typedef struct bk_widths {
     uint32_t *han;            // One bit for each letter of `bk_widths_han_run`.
     uint32_t han_width;       // How wide the ones with a bit are.
     bool has_han;
+    uint64_t left_out; // How many times there was no room.
     uint32_t table_mask;
     uint32_t letters_count;
     uint32_t letters_max;
     uint32_t missing_count;
-    uint32_t left_out;               // How many times there was no room.
     uint32_t plain_count[BK_FONTS];  // The letters of ASCII that can be seen and are known.
     uint32_t plain_widest[BK_FONTS]; // Of those.
 } bk_widths;

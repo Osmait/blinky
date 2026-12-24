@@ -297,6 +297,100 @@ static void what_waits_for_a_width(void) {
     view_world_close(&self);
 }
 
+// Lines of other lengths, so a guess of how many rows they have is wrong.
+static const char *lines_uneven(void) {
+    static char text[20001];
+    test_random random = {.state = 7};
+    uint32_t bytes = 0;
+    while (bytes < 19800U) {
+        const uint32_t letters = test_random_next(&random) % 8U == 0 ? 150U : 9U;
+        for (uint32_t at = 0; at < letters; at += 1) text[bytes++] = (char)('a' + (at % 20U));
+        text[bytes++] = '\n';
+    }
+    text[bytes] = 0;
+    return text;
+}
+
+// Where the screen starts after the app gives the widths, if it asked for something without them.
+static uint64_t place_after(uint64_t top, uint32_t asked) {
+    static view_world self;
+    blk_view_settings settings = view_world_settings();
+    settings.flags |= BLK_VIEW_MEASURES_LETTERS;
+    settings.wrap = BLK_WRAP_ON;
+    view_world_open(&self, lines_uneven(), &settings);
+    (void)frame_measured(&self);
+    while (blk_view_scroll_set(self.view, top, 0) == BLK_NEEDS_WIDTHS) (void)frame_measured(&self);
+    (void)frame_measured(&self);
+    settings.row_height = 4; // So what stays is some rows above the screen.
+    TEST_CHECK(blk_view_settings_set(self.view, &settings) == BLK_OK);
+    blk_view_widths_clear(self.view);
+    blk_view_info info = {.size = sizeof(info)};
+    uint32_t count = 0;
+    if (asked == 1) TEST_CHECK(blk_view_info_get(self.view, &info) == BLK_NEEDS_WIDTHS);
+    if (asked == 2) {
+        TEST_CHECK(blk_view_near(self.view, 0, NULL, 0, &count) == BLK_NEEDS_WIDTHS);
+    }
+    const blk_frame frame = frame_measured(&self);
+    const uint64_t place = (UINT64_C(100000) * frame.rows[0].line) + frame.rows[0].row_in_line;
+    view_world_close(&self);
+    return place;
+}
+
+// Who only asks for something does not move the screen, also without the widths to answer (#34).
+static void asking_does_not_scroll(void) {
+    for (uint64_t top = 0; top < 8400U; top += 409U) {
+        const uint64_t expected = place_after(top, 0);
+        TEST_CHECK(place_after(top, 1) == expected);
+        TEST_CHECK(place_after(top, 2) == expected);
+    }
+}
+
+// A letter without room is as wide as a normal one, and each frame that has it says so (#67).
+static void more_letters_than_there_is_room_for(void) {
+    static view_world self;
+    view_world_open(&self, "abcd\nxyzw\n\n\n\n\n\n\n", NULL);
+    blk_view_destroy(self.view);
+    blk_view_options options = view_world_options(&self);
+    options.settings.flags |= BLK_VIEW_MEASURES_LETTERS;
+    options.letters_max = 4;
+    TEST_CHECK(blk_view_create(&options, &self.view) == BLK_OK);
+    // Each row is made again, so it is told again.
+    for (uint32_t turn = 0; turn < 3; turn += 1) {
+        const blk_frame frame = frame_measured(&self);
+        TEST_CHECK(frame.rows[0].width == 48);
+        TEST_CHECK(frame.rows[1].width == 32);
+        TEST_CHECK(frame.left_out == 4);
+    }
+    // The app forgets the ones that are not seen any more, and then the others have room.
+    TEST_CHECK(blk_view_lines_hide(self.view, 0, 1) == BLK_OK);
+    TEST_CHECK(frame_measured(&self).left_out == 4);
+    blk_view_widths_clear(self.view);
+    const blk_frame frame = frame_measured(&self);
+    TEST_CHECK(frame.rows[0].width == 48);
+    TEST_CHECK(frame.left_out == 0);
+    view_world_close(&self);
+}
+
+// Without the option nobody waits for a width, also if somebody did before (#67).
+static void nothing_is_missing_without_the_option(void) {
+    view_world self;
+    blk_view_settings settings = view_world_settings();
+    settings.flags |= BLK_VIEW_MEASURES_LETTERS;
+    view_world_open(&self, "abc", &settings);
+    blk_frame frame = {.size = sizeof(frame)};
+    TEST_CHECK(blk_view_frame(self.view, &frame) == BLK_NEEDS_WIDTHS);
+    blk_letter_width letter;
+    TEST_CHECK(blk_view_widths_missing(self.view, &letter, 1) == 3);
+    settings.flags = 0;
+    TEST_CHECK(blk_view_settings_set(self.view, &settings) == BLK_OK);
+    TEST_CHECK(blk_view_widths_missing(self.view, &letter, 1) == 0);
+    TEST_CHECK(view_world_frame(&self).rows[0].width == 24);
+    settings.flags = BLK_VIEW_MEASURES_LETTERS;
+    TEST_CHECK(blk_view_settings_set(self.view, &settings) == BLK_OK);
+    TEST_CHECK(frame_measured(&self).rows[0].width == 36);
+    view_world_close(&self);
+}
+
 static void what_nobody_saw_is_measured(void) {
     view_world self;
     blk_view_settings settings = view_world_settings();
@@ -384,6 +478,9 @@ int main(void) {
         TEST_CASE(letters_of_the_app),
         TEST_CASE(letters_that_are_refused),
         TEST_CASE(what_waits_for_a_width),
+        TEST_CASE(asking_does_not_scroll),
+        TEST_CASE(more_letters_than_there_is_room_for),
+        TEST_CASE(nothing_is_missing_without_the_option),
         TEST_CASE(what_nobody_saw_is_measured),
         TEST_CASE(a_text_as_high_as_it_can_be),
         TEST_CASE(any_limit_is_good_or_not),

@@ -720,7 +720,8 @@ typedef struct blk_editor_answer {
     uint32_t reserved; // Zero.
 } blk_editor_answer;
 
-// The selections, which have to be places of the text. `answer` may be NULL.
+// The selections, which have to be places of the text. `answer` may be NULL. BLK_BUSY, and nothing
+// changes, while a sequence is open.
 blk_result blk_editor_select(
     blk_editor *editor, const blk_selection *selections, uint32_t count, blk_editor_answer *answer);
 
@@ -1526,7 +1527,8 @@ typedef struct blk_letter_width {
 } blk_letter_width;
 
 // The letters whose width something needed after BLK_NEEDS_WIDTHS: copies as many as fit, and
-// answers how many there are. If there are none, there was no room for more, and
+// answers how many there are. Nobody asks for more than `letters_max`: a letter without room is as
+// wide as without BLK_VIEW_MEASURES_LETTERS, and each frame counts it in `left_out`. Then
 // `blk_view_widths_clear` forgets the ones that are not on the screen any more.
 uint32_t blk_view_widths_missing(
     const blk_view *view, blk_letter_width *letters, uint32_t letters_max);
@@ -1766,8 +1768,10 @@ typedef struct blk_frame_cursor {
 
 // What is on the screen. All of it is valid until the next frame, whatever happens to the text.
 typedef struct blk_frame {
-    uint32_t size;       // sizeof(blk_frame)
-    uint32_t left_out;   // Things that did not fit. Letters are lost only in a row that is cut.
+    uint32_t size; // sizeof(blk_frame)
+    // Things that did not fit. Letters are lost only in a row that is cut. One without room for its
+    // width (`letters_max`) counts too, and its row may be wider or narrower than it says.
+    uint32_t left_out;
     uint64_t scroll_top; // Pixels.
     uint32_t scroll_left;
     uint32_t is_late; // Some colours are not the right ones yet: the next frames go on.

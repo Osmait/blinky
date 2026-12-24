@@ -832,8 +832,8 @@ blk_result blk_editor_select(blk_editor *editor, const blk_selection *selections
     bk_done done = bk_editor_select(&self->editor, self->selections, count);
     if (self->view != NULL) bk_api_view_after(self->view, &before, &done);
     BK_ASSERT(done.cursors_left_out < count);
-    // Selecting edits nothing: only the cursors change.
-    done.result = BK_OK;
+    // Selecting edits nothing: only the cursors change, unless a sequence waits.
+    if (done.result != BK_BUSY) done.result = BK_OK;
     editor_tell(self, (event_told){.event = BK_COMPLETION_EVENT_OTHER}, &done);
     return editor_answer_give(&done, answer);
 }

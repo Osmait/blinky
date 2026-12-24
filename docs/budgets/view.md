@@ -352,8 +352,9 @@ to show waits for them, and only the last one counts.
 ### What a screen reader hears
 
 `blk_view_reader_page` keeps nothing. It says which parts of the text are the page around the main cursor, and the app
-reads them. It counts rows, so with lines that nobody measured a page may start at another place later, and the
-selection is always inside.
+reads them. It counts rows, so with lines that nobody measured a page may start at another place later. The selection is
+always inside, and one answer agrees with itself: it is made again while looking for the page measures lines, which took 3
+turns at most in the tests. Only a page between more long lines than are kept may need more, and it stops after 32.
 
 What each command adds or removes is in `blk_document_changes`. A command of the editor may make many edits, as typing
 several letters or pasting and then indenting, and the document keeps the changes of them all until the next command:
