@@ -481,7 +481,8 @@ bk_result bk_lsp_notebooks_saved(bk_lsp_sync *self, bk_lsp_client *client, uint3
     if (!bk_lsp_offers_wants_saved(&client->offers, &address, type)) return BK_OK;
     cells_run run = notebook_run(notebook);
     for (bk_lsp_document *one = run_next(self, &run); one != NULL; one = run_next(self, &run)) {
-        if (one->is_told && !bk_lsp_sync_is_here(self, one)) return BK_LIMIT_REACHED;
+        const bk_result may = bk_lsp_sync_may_ask(self, client, one);
+        if (may == BK_LIMIT_REACHED) return may;
     }
     if (notebook->is_late) return BK_LIMIT_REACHED;
     const bk_result opened = bk_lsp_client_tell(client, BLK_LSP_NOTEBOOK_DOCUMENT_DID_SAVE);

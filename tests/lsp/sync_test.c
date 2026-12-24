@@ -382,6 +382,54 @@ static void nothing_to_tell(void) {
     }
 }
 
+static blk_result hover(uint32_t number) {
+    const blk_lsp_question question = {
+        .size = sizeof(question), .method = BLK_LSP_TEXT_DOCUMENT_HOVER, .document = number};
+    uint32_t request = 0;
+    const blk_result asked = blk_lsp_question_ask(world.lsp, &question, &request);
+    if (asked != BLK_OK) return asked;
+    TEST_CHECK(blk_lsp_cancel(world.lsp, request) == BLK_OK);
+    server_expect(&world, "textDocument/hover");
+    server_expect(&world, "$/cancelRequest");
+    return BLK_OK;
+}
+
+// A server that does not want to be told of the texts reads the files, and is asked all the same.
+static void asked_without_telling(void) {
+    static const char *const servers[] = {"{'hoverProvider':true}",
+        "{'hoverProvider':true,'textDocumentSync':0}",
+        "{'hoverProvider':true,'textDocumentSync':{'change':2}}",
+        "{'hoverProvider':true,'textDocumentSync':{'openClose':true,'change':0}}",
+        "{'hoverProvider':true,'textDocumentSync':{'save':true}}"};
+    for (uint32_t index = 0; index < sizeof(servers) / sizeof(servers[0]); index += 1) {
+        begin(servers[index]);
+        blk_document *document = document_new("abc");
+        uint32_t number = 0;
+        TEST_CHECK(blk_lsp_document_open(
+                       world.lsp, document, piece("file:///a"), piece("c"), &number) == BLK_OK);
+        TEST_CHECK(!theirs_is_open);
+        if (index == 3) server_expect(&world, "textDocument/didOpen");
+        TEST_CHECK(hover(number) == BLK_OK);
+        edit_one(document, 0, 1, "x");
+        TEST_CHECK(blk_lsp_document_changed(world.lsp, number) == BLK_OK);
+        TEST_CHECK(blk_lsp_document_saved(world.lsp, number) == BLK_OK);
+        if (index == 4) server_expect(&world, "textDocument/didSave");
+        TEST_CHECK(hover(number) == BLK_OK);
+        // One that asks for it later has all of it before the next question.
+        server_say(&world, "{'id':1,'method':'client/registerCapability','params':{"
+                           "'registrations':[{'id':'1','method':'textDocument/didOpen'},"
+                           "{'id':'2','method':'textDocument/didChange',"
+                           "'registerOptions':{'syncKind':1}}]}}");
+        TEST_CHECK(server_event(&world).kind == BLK_LSP_TOLD);
+        server_expect(&world, NULL);
+        server_expect(&world, index == 3 ? "textDocument/didChange" : "textDocument/didOpen");
+        TEST_CHECK(hover(number) == BLK_OK);
+        blk_lsp_document_close(world.lsp, number);
+        TEST_CHECK(blk_document_destroy(document) == BLK_OK);
+        blk_lsp_destroy(world.lsp);
+    }
+}
+
 static void saved(void) {
     begin("{'textDocumentSync':{'openClose':true,'change':2,'save':{'includeText':true}}}");
     blk_document *document = document_new("a\"\n");
@@ -406,6 +454,7 @@ int main(void) {
         TEST_CASE(opened_early_and_twice),
         TEST_CASE(registered_later),
         TEST_CASE(nothing_to_tell),
+        TEST_CASE(asked_without_telling),
         TEST_CASE(saved),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));

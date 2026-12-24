@@ -221,7 +221,9 @@ typedef struct blk_lsp_question {
 } blk_lsp_question;
 
 // Asks, with the places as the server counts them. `request` is NULL for a method without an
-// answer. As `blk_lsp_ask`, and BLK_LIMIT_REACHED too if the server does not have the text of now.
+// answer. As `blk_lsp_ask`, and BLK_LIMIT_REACHED too if the server does not have the text of now:
+// it has it once more is sent. One that does not want to be told of the texts reads the files, and
+// is asked. BLK_UNSUPPORTED too for a cell that the server does not want.
 blk_result blk_lsp_question_ask(blk_lsp *lsp, const blk_lsp_question *question, uint32_t *request);
 
 // Asks with parameters that the app wrote. `params` is JSON and is not looked at, and it may be

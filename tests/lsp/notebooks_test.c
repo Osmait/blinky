@@ -206,13 +206,18 @@ static void only_what_it_wants(void) {
     TEST_CHECK(strcmp(their_read(), "didSave") == 0);
     end(book);
     // A cell that it does not want is nothing for it.
-    begin("{'notebookDocumentSync':{'notebookSelector':[{'cells':[{'language':'python'}]}]}}");
+    begin("{'hoverProvider':true,"
+          "'notebookDocumentSync':{'notebookSelector':[{'cells':[{'language':'python'}]}]}}");
     ours[0] = cell_new("python", "a");
     ours_count = 1;
     book = book_open();
     (void)their_read();
     our_cell fresh = cell_new("sql", "a");
     book_change(book, 0, 0, &fresh, 1);
+    // It is not late: it never goes.
+    TEST_CHECK(hover(fresh.number) == BLK_UNSUPPORTED && hover(ours[1].number) == BLK_OK);
+    (void)server_next(&world);
+    (void)server_next(&world);
     book_change(book, 0, 1, NULL, 0);
     TEST_CHECK(theirs.messages == 1 && *their_read() == '\0');
     end(book);
@@ -223,13 +228,14 @@ static void only_what_it_wants(void) {
     TEST_CHECK(strcmp(their_read(), "didOpen") == 0);
     end(book);
     // A notebook of another type is for nobody.
-    begin("{'textDocumentSync':2,'notebookDocumentSync':{'notebookSelector':[{'notebook':'x'}]}}");
+    begin("{'hoverProvider':true,'textDocumentSync':2,"
+          "'notebookDocumentSync':{'notebookSelector':[{'notebook':'x'}]}}");
     ours[0] = cell_new("python", "a");
     ours_count = 1;
     book = book_open();
     TEST_CHECK(blk_lsp_document_changed(world.lsp, ours[0].number) == BLK_OK);
     (void)their_read();
-    TEST_CHECK(theirs.messages == 0);
+    TEST_CHECK(theirs.messages == 0 && hover(ours[0].number) == BLK_UNSUPPORTED);
     end(book);
 }
 

@@ -106,8 +106,11 @@ blk_result blk_lsp_question_ask(blk_lsp *lsp, const blk_lsp_question *question, 
     const bool has_document = bk_lsp_question_shape(method) != BK_LSP_SHAPE_FREE;
     const bk_lsp_document *document = bk_lsp_sync_get(&lsp->sync, question->document);
     if (has_document != (document != NULL)) return BLK_INVALID;
-    // The server has another text, and what it answers would be of that one.
-    if (has_document && !bk_lsp_sync_is_here(&lsp->sync, document)) return BLK_LIMIT_REACHED;
+    // With another text that waits to be told, what it answers would be of the one of before.
+    if (has_document) {
+        const bk_result may_ask = bk_lsp_sync_may_ask(&lsp->sync, &lsp->client, document);
+        if (may_ask != BK_OK) return bk_lsp_result(may_ask);
+    }
     const bool is_request = bk_lsp_method_get(method)->is_request;
     if (is_request != (request != NULL)) return BLK_INVALID;
     bk_lsp_client *client = &lsp->client;

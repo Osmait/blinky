@@ -471,13 +471,21 @@ void bk_lsp_sync_drop(bk_lsp_document *one) {
     BK_ASSERT(one->number > 0);
 }
 
-bool bk_lsp_sync_is_here(const bk_lsp_sync *self, const bk_lsp_document *one) {
+bk_result bk_lsp_sync_may_ask(
+    const bk_lsp_sync *self, const bk_lsp_client *client, const bk_lsp_document *one) {
     BK_ASSERT(one->number > 0);
-    if (!one->is_told || one->is_late) return false;
-    if (one->notebook == 0 || one->is_alone) return true;
-    const bk_lsp_notebook *notebook = bk_lsp_sync_notebook(self, one->notebook);
-    BK_ASSERT(notebook != NULL);
-    return !notebook->is_late;
+    if (sync_is_inside(client, one)) {
+        const bk_lsp_notebook *notebook = bk_lsp_sync_notebook(self, one->notebook);
+        BK_ASSERT(notebook != NULL);
+        const bool waits = notebook->is_told ? notebook->is_late : notebook->is_wanted;
+        if (waits && sync_has(client, BLK_LSP_NOTEBOOK_DOCUMENT_DID_OPEN)) return BK_LIMIT_REACHED;
+        if (!one->is_told) return BK_UNSUPPORTED;
+    } else if (!one->is_told) {
+        return sync_has(client, BLK_LSP_TEXT_DOCUMENT_DID_OPEN) ? BK_LIMIT_REACHED : BK_OK;
+    }
+    if (!one->is_late) return BK_OK;
+    // One that does not want the changes will not get them, and nobody waits for that.
+    return sync_has(client, sync_method(client, one)) ? BK_LIMIT_REACHED : BK_OK;
 }
 
 void bk_lsp_sync_flush(bk_lsp_sync *self, bk_lsp_client *client, bool are_closed) {
@@ -563,10 +571,12 @@ bk_result bk_lsp_sync_changed(bk_lsp_sync *self, bk_lsp_client *client, uint32_t
 bk_result bk_lsp_sync_saved(bk_lsp_sync *self, bk_lsp_client *client, uint32_t number) {
     const bk_lsp_document *one = bk_lsp_sync_get(self, number);
     if (one == NULL) return BK_INVALID;
-    if (!one->is_told || !sync_has(client, BLK_LSP_TEXT_DOCUMENT_DID_SAVE)) return BK_OK;
+    if (!sync_has(client, BLK_LSP_TEXT_DOCUMENT_DID_SAVE)) return BK_OK;
     // A notebook is saved whole.
     if (sync_is_inside(client, one)) return BK_OK;
-    if (one->is_late) return BK_LIMIT_REACHED;
+    // One that waits to be opened goes with the text that was saved.
+    if (!one->is_told && sync_has(client, BLK_LSP_TEXT_DOCUMENT_DID_OPEN)) return BK_OK;
+    if (bk_lsp_sync_may_ask(self, client, one) != BK_OK) return BK_LIMIT_REACHED;
     const bk_result opened = bk_lsp_client_tell(client, BLK_LSP_TEXT_DOCUMENT_DID_SAVE);
     BK_ASSERT(opened == BK_OK);
     bk_lsp_write_mark(&client->write, '{');

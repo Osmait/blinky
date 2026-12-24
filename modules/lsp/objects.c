@@ -20,6 +20,7 @@ blk_result bk_lsp_result(bk_result result) {
     if (result == BK_OK) return BLK_OK;
     if (result == BK_LIMIT_REACHED) return BLK_LIMIT_REACHED;
     if (result == BK_NOTHING_TO_DO) return BLK_NOTHING_TO_DO;
+    if (result == BK_UNSUPPORTED) return BLK_UNSUPPORTED;
     BK_ASSERT(result == BK_INVALID);
     return BLK_INVALID;
 }

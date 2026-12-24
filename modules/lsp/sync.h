@@ -104,8 +104,11 @@ void bk_lsp_sync_done(const bk_lsp_client *client, bk_lsp_document *one);
 /// A cell will go with its notebook, and not alone any more. False if there is no room.
 bool bk_lsp_sync_close_alone(bk_lsp_client *client, bk_lsp_document *one);
 
-/// Whether the server has the text of now, and the cells around it.
-bool bk_lsp_sync_is_here(const bk_lsp_sync *self, const bk_lsp_document *one);
+/// Whether the server may be asked about it. BK_LIMIT_REACHED if something of it, or of the cells
+/// around it, waits for room, and BK_UNSUPPORTED for a cell that the server does not want. One that
+/// does not want to be told of the texts has nothing that waits.
+bk_result bk_lsp_sync_may_ask(
+    const bk_lsp_sync *self, const bk_lsp_client *client, const bk_lsp_document *one);
 
 /// After each command, undo or redo. One that left the text as it was says nothing.
 /// BK_LIMIT_REACHED if the changes did not fit: the text goes later.
