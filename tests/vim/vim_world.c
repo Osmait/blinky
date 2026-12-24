@@ -62,7 +62,7 @@ void vim_world_open(vim_world *self, blk_piece text, uint64_t cursor, vim_world_
         .text = text.text,
         .text_bytes = text.text_bytes,
         .text_bytes_max = size.document_bytes > 0 ? size.document_bytes : WORLD_DOCUMENT_BYTES,
-        .undo_steps_max = size.undo_steps > 0 ? size.undo_steps : 8192U,
+        .undo_steps_max = size.undo_steps > 0 ? size.undo_steps : VIM_WORLD_UNDO_STEPS,
         .anchors_max = 8192};
     TEST_CHECK(blk_document_create(&document, &self->document) == BLK_OK);
     const blk_editor_options editor = {.size = sizeof(editor),

@@ -87,7 +87,8 @@ typedef struct blk_document_options {
     uint64_t text_bytes_max;
     // Edits that can be undone, of 32 bytes: a word typed with 100 cursors is 100 of them, and one
     // that is deleted letter by letter may be 100 for each letter. A command with more edits is
-    // refused, and more memory does not help it. Zero is 65,536.
+    // refused, and more memory does not help it. So is one that goes on with a step of undo that
+    // would have more, unless it may forget. Zero is 65,536.
     uint32_t undo_steps_max;
     // How many changes of one command are told one by one. With more, the lines between them are
     // new for who follows the text, as the colours, so it should not be less than the cursors of a
@@ -173,8 +174,9 @@ typedef struct blk_answer {
     // that cannot be redone: undo gives the text back also if it has no room to keep them.
     uint32_t undo_forgotten;
     // How much to reserve so that it fits. With BLK_LIMIT_REACHED, zero if that does not help: the
-    // command has more edits than `undo_steps_max`. With BLK_SNAPSHOT_HOLDS_MEMORY, it is the other
-    // way to go on without waiting. Nothing was forgotten for a command that is refused for good.
+    // command, or its step of undo, has more edits than `undo_steps_max`. With
+    // BLK_SNAPSHOT_HOLDS_MEMORY, it is the other way to go on without waiting. Nothing was
+    // forgotten for a command that is refused for good.
     uint64_t missing_bytes;
     uint32_t tag;            // With undo and redo: the one of that command.
     uint32_t is_almost_full; // Above 75%. It is better to reserve now than in the middle of a key.
@@ -184,7 +186,8 @@ typedef struct blk_answer {
 blk_result blk_document_edit(
     blk_document *document, const blk_command *command, blk_answer *answer);
 
-// Changes how lines end when saving. Of the flags, only BLK_COMMAND_CONTINUES.
+// Changes how lines end when saving. Of the flags, only BLK_COMMAND_CONTINUES, and with it, it may
+// be BLK_LIMIT_REACHED as an edit.
 blk_result blk_document_newline_set(
     blk_document *document, uint32_t newline, uint32_t flags, blk_answer *answer);
 

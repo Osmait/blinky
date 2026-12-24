@@ -303,9 +303,20 @@ static void plan_group(planned *plan, const bk_document *document) {
     plan->may_grow = document->regions_count < BK_DOCUMENT_REGIONS_MAX;
 }
 
-// A step of undo with more than `edits_max` stays whole, unless its records do not fit.
+// Whether the records of the command, and of `more` edits after it, may not fit without taking away
+// the start of its own step.
+static bool plan_lacks_steps(const planned *plan, const bk_document *document, uint32_t more) {
+    if (plan->forgets) return false;
+    return plan->group + plan->count + more > document->history.count_max;
+}
+
+// A step of undo with more than `edits_max` stays whole, unless its records do not fit. If the
+// command may not forget, it always does.
 static void group_check(const model *self, const planned *plan, uint32_t records_before) {
     const bk_document *document = self->document;
+    if (!plan->forgets) {
+        TEST_CHECK(bk_history_undo_group(&document->history) >= plan->group);
+    }
     if (plan->group <= document->limits.edits_max || !plan->may_grow) return;
     if (records_before + plan->count > document->history.count_max) return;
     TEST_CHECK(bk_history_undo_group(&document->history) >= plan->group);
@@ -390,7 +401,10 @@ static bk_result model_again(
         TEST_CHECK(bk_document_reserve(self->document, answer->missing_bytes) == BK_OK);
         self->limit_bytes += answer->missing_bytes;
     } else {
-        TEST_CHECK(batch->count > 1);
+        const uint32_t group = batch->continues ? bk_history_undo_group(&self->document->history)
+                                                : 0;
+        const planned plan = {.count = batch->count, .group = group, .forgets = batch->forgets};
+        TEST_CHECK(batch->count > 1 || plan_lacks_steps(&plan, self->document, 0));
         return refused;
     }
     const bk_result result = bk_document_edit(self->document, batch, answer);
@@ -419,7 +433,8 @@ static void model_edit(model *self, planned *plan, uint32_t place_last) {
                                       self->document, &batch, more, more * 16U, &asked)
                                 : BK_LIMIT_REACHED;
     TEST_CHECK(self->document->version == version_before);
-    TEST_CHECK(room == BK_OK || !asks || asked.missing_bytes > 0 || plan->count > 1);
+    TEST_CHECK(room == BK_OK || !asks || asked.missing_bytes > 0 || plan->count > 1 ||
+               plan_lacks_steps(plan, self->document, more));
     bk_answer answer;
     bk_result result = bk_document_edit(self->document, &batch, &answer);
     TEST_CHECK(room != BK_OK || result == BK_OK);

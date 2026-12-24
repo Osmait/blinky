@@ -196,22 +196,48 @@ static void random_step(vim_world *world) {
     TEST_CHECK(memcmp(text, again, size) == 0);
 }
 
-/// All that was done goes away, and comes again.
+/// How many edits the document ever had: each one gives the text another number. It makes one more.
+static uint32_t random_edits(vim_world *world) {
+    const blk_edit edit = {.text = (const uint8_t *)"x", .text_bytes = 1};
+    const blk_command command = {
+        .size = sizeof(command), .flags = BLK_COMMAND_FORGETS, .edits = &edit, .count = 1};
+    blk_document_info info = {.size = sizeof(info)};
+    blk_answer answer = {.size = sizeof(answer)};
+    blk_result done = blk_document_edit(world->document, &command, &answer);
+    if (done == BLK_LIMIT_REACHED && answer.missing_bytes > 0) {
+        TEST_CHECK(blk_document_reserve(world->document, answer.missing_bytes) == BLK_OK);
+        done = blk_document_edit(world->document, &command, &answer);
+    }
+    TEST_CHECK(done == BLK_OK);
+    TEST_CHECK(blk_document_info_get(world->document, &info) == BLK_OK);
+    return info.content;
+}
+
+/// All that was done goes away, and comes again. Undo may say that it has no room to do something
+/// again, and with more edits than the document keeps, the oldest steps are not there.
 static void random_undo_all(vim_world *world, blk_piece first) {
     static char text[TEXT_MAX * 2U];
     static char again[TEXT_MAX * 2U];
     (void)random_type(world, "<Esc><Esc><Esc>");
     const uint32_t size = vim_world_text(world, text, sizeof(text));
     uint32_t steps = 0;
-    while (steps < UNDO_MAX && blk_document_undo(world->document, NULL) == BLK_OK) steps += 1;
-    const uint32_t oldest = vim_world_text(world, again, sizeof(again));
-    TEST_CHECK(oldest == first.text_bytes);
-    TEST_CHECK(oldest == 0 || memcmp(again, first.text, oldest) == 0);
-    for (; steps > 0; steps -= 1) {
-        TEST_CHECK(blk_document_redo(world->document, NULL) == BLK_OK);
+    uint32_t forgotten = 0;
+    blk_answer answer = {.size = sizeof(answer)};
+    while (steps < UNDO_MAX && blk_document_undo(world->document, &answer) == BLK_OK) {
+        steps += 1;
+        forgotten += answer.undo_forgotten;
     }
-    TEST_CHECK(size == vim_world_text(world, again, sizeof(again)));
-    TEST_CHECK(memcmp(text, again, size) == 0);
+    const uint32_t oldest = vim_world_text(world, again, sizeof(again));
+    const bool is_first = oldest == first.text_bytes &&
+                          (oldest == 0 || memcmp(again, first.text, oldest) == 0);
+    if (forgotten == 0) {
+        for (; steps > 0; steps -= 1) {
+            TEST_CHECK(blk_document_redo(world->document, NULL) == BLK_OK);
+        }
+        TEST_CHECK(size == vim_world_text(world, again, sizeof(again)));
+        TEST_CHECK(memcmp(text, again, size) == 0);
+    }
+    if (!is_first) TEST_CHECK(random_edits(world) > VIM_WORLD_UNDO_STEPS);
 }
 
 static const char *random_part(const uint8_t *data) {

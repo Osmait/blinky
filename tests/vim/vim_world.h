@@ -11,6 +11,7 @@
 #include <stdint.h>
 
 #define WORLD_DOCUMENT_BYTES (1U << 17U)
+#define VIM_WORLD_UNDO_STEPS 8192U
 
 typedef struct vim_world {
     app_memory memory;

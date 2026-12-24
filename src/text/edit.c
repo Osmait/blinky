@@ -465,6 +465,17 @@ static uint32_t batch_records(
     return 0;
 }
 
+// How many of the last records a command may not forget. One that goes on with a step of undo would
+// take away the start of its own step, and undo would leave a text that nobody wrote.
+static uint32_t records_kept(const bk_document *document, bool continues, bool forgets) {
+    const bk_history *history = &document->history;
+    BK_ASSERT(history->undo_count <= history->count_max);
+    if (continues && !forgets) return bk_history_undo_group(history);
+    const uint32_t kept = bk_room_kept(document);
+    BK_ASSERT(kept <= history->undo_count);
+    return kept;
+}
+
 // Makes room for the command, and for what `room` already has. `count` is how many of its edits
 // change something, and without any there is nothing to do.
 static bk_result batch_room(bk_document *document, const bk_edit_batch *batch, bk_room *room,
@@ -491,13 +502,15 @@ static bk_result batch_room(bk_document *document, const bk_edit_batch *batch, b
     room->trees += more.trees;
     room->text_bytes += more.text_bytes;
     // Making room moves what was deleted, and then a record may not go on where it did.
-    const uint32_t kept = bk_room_kept(document);
+    const uint32_t kept = records_kept(document, batch->continues, batch->forgets);
+    // The ones that come next forget nothing either.
+    const uint32_t records_next = batch->forgets ? 0U : more.changes;
     uint32_t records = 0;
     for (uint32_t turn = 0; turn < 2U; turn += 1) {
         records = *count == 0 ? 0U : batch_records(document, batch, *count);
         if (turn > 0 && records + more.changes <= room->records) break;
         // More memory does not help, and the answer has no missing bytes.
-        if (records > document->history.count_max - kept) return BK_LIMIT_REACHED;
+        if (records + records_next > document->history.count_max - kept) return BK_LIMIT_REACHED;
         room->records = records + more.changes;
         const bk_result result = bk_room_make(document, room, answer);
         if (result != BK_OK) return result;
@@ -614,11 +627,12 @@ bk_result bk_document_newline_set(
     *answer = (bk_answer){.missing_bytes = 0};
     if (document->is_locked) return BK_BUSY;
     if (document->newline_is_pair == is_pair) return BK_OK;
+    bk_history *history = &document->history;
+    if (records_kept(document, continues, false) == history->count_max) return BK_LIMIT_REACHED;
     bk_room_tidy(document, 1);
-    bk_history_forget_redo(&document->history);
+    bk_history_forget_redo(history);
     bk_room_make_records(document, 1, answer);
     change_begin(document);
-    bk_history *history = &document->history;
     if (history->count > history->undo_count) {
         bk_record_drop(document, bk_history_at(history, history->undo_count));
     }

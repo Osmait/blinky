@@ -241,6 +241,48 @@ static void too_many_edits_for_one_step_are_told_apart(void) {
     vim_world_close(&world);
 }
 
+/// A step of many commands, as the one of `:g`, stops before it loses its start: undo gives the
+/// first text back, and never one that nobody wrote.
+static void a_long_step_stops_and_is_undone_whole(void) {
+    static const char *const commands[] = {":g/./s/./&\\r/<CR>", ":g/^x/t.<CR>",
+        ":g/^x/normal! Ab<CR>", ":%normal! xx$x<CR>", ":g/^x/m0<CR>"};
+    static char many[8001];
+    for (uint32_t at = 0; at + 1U < sizeof(many); at += 1) many[at] = "x y\n"[at % 4U];
+    for (uint32_t index = 0; index < sizeof(commands) / sizeof(commands[0]); index += 1) {
+        vim_world world;
+        const vim_world_size size = {.undo_steps = 1000};
+        vim_world_open(&world, vim_piece(many), 0, size);
+        (void)vim_world_keys(&world, commands[index]);
+        const blk_vim_state state = vim_world_state(&world);
+        TEST_CHECK(state.missing_bytes == 0);
+        TEST_CHECK(message_is(&state, "Too many changes for one step of undo"));
+        blk_result undone = BLK_OK;
+        for (uint32_t steps = 0; undone == BLK_OK && steps < 3U; steps += 1) {
+            TEST_CHECK(steps < 2U);
+            undone = blk_document_undo(world.document, NULL);
+        }
+        vim_world_check(&world, many, vim_world_state(&world).cursor);
+        vim_world_close(&world);
+    }
+}
+
+/// Who types is never stopped by an insert that has too many changes: what goes is its undo.
+static void typing_goes_on_when_its_step_is_full(void) {
+    vim_world world;
+    static char many[4001];
+    static char now[sizeof(many)];
+    (void)memset(many, 'a', sizeof(many) - 1U);
+    vim_world_open(&world, vim_piece(many), 0, (vim_world_size){.undo_steps = 1000});
+    TEST_CHECK(vim_world_keys(&world, "i") == BLK_OK);
+    for (uint32_t key = 0; key < 1500; key += 1) {
+        TEST_CHECK(vim_world_keys(&world, "x<Del>") == BLK_OK);
+        many[key] = 'x';
+    }
+    TEST_CHECK(vim_world_text(&world, now, sizeof(now)) == sizeof(many) - 1U);
+    TEST_CHECK(memcmp(now, many, sizeof(many) - 1U) == 0);
+    vim_world_close(&world);
+}
+
 /// A text that comes whole waits too, in Insert mode and in Replace mode.
 static void a_text_waits_too(void) {
     static const char *const modes[] = {"i", "R"};
@@ -309,7 +351,9 @@ static void an_escape_forgets_the_request(void) {
 int main(void) {
     static const test_case cases[] = {TEST_CASE(a_command_goes_on_after_the_room),
         TEST_CASE(the_keys_after_it_wait), TEST_CASE(without_more_room_it_says_so),
-        TEST_CASE(too_many_edits_for_one_step_are_told_apart), TEST_CASE(a_text_waits_too),
+        TEST_CASE(too_many_edits_for_one_step_are_told_apart),
+        TEST_CASE(typing_goes_on_when_its_step_is_full),
+        TEST_CASE(a_long_step_stops_and_is_undone_whole), TEST_CASE(a_text_waits_too),
         TEST_CASE(a_text_of_the_clipboard_waits_twice), TEST_CASE(an_escape_forgets_the_request)};
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

@@ -135,6 +135,14 @@ static void room_refused(bk_vim_window *window, const blk_answer *answer) {
     vim->scratch.is_full = true;
 }
 
+/// Whether a person is writing in the text, and no command does it.
+static bool room_is_typing(const bk_vim_window *window) {
+    BK_ASSERT(window->mode <= BK_VIM_COMMAND_LINE);
+    BK_ASSERT(window->vim->frames_count <= BK_VIM_FRAMES_MAX);
+    if (window->vim->frames_count > 0) return false;
+    return window->mode == BK_VIM_INSERT || window->mode == BK_VIM_REPLACE;
+}
+
 static bool room_question(
     bk_vim_window *window, const blk_command *command, uint64_t edits, uint64_t bytes) {
     struct blk_vim *vim = window->vim;
@@ -149,6 +157,11 @@ static bool room_question(
         window->buffer->document, command, more_edits, more_bytes, &answer);
     BK_ASSERT(result != BLK_INVALID);
     room->is_asked = result == BLK_OK;
+    if (result == BLK_LIMIT_REACHED && answer.missing_bytes == 0 && room_is_typing(window)) {
+        // Its step of undo has no place for more. Who types goes on, and forgets it.
+        room->is_last = true;
+        return true;
+    }
     if (result != BLK_OK) room_refused(window, &answer);
     return result == BLK_OK;
 }

@@ -18,6 +18,10 @@ Versions 0.x may break the API. Each one says how to move to it.
 - The lines that stay at the top may be asked for just after an edit that joins the first lines of two folds.
 - A word typed or deleted with thousands of cursors is undone whole. Its first keys were forgotten, and undo left a text that
   nobody wrote. Now such a key may be `BLK_LIMIT_REACHED` with `missing_bytes`, and it fits after reserving.
+- A step of undo with more edits than `undo_steps_max` no longer loses its start in silence. A command with
+  `BLK_COMMAND_CONTINUES` and without `BLK_COMMAND_FORGETS` that would do that is `BLK_LIMIT_REACHED`, with `missing_bytes`
+  at zero, and so is `blk_document_newline_set`. In Vim, `:g` and `:normal` over too many lines stop and say it, and `u`
+  takes all of it back: after `:g/x/d` over 100,000 lines it gave 34,464 of them.
 - With the default options, a key with more than 1,000 cursors keeps the colours of the lines between them. The document has
   0.8 MB more for it, and an app that gives its own `edits_max` should give at least the cursors of a person.
 - Enter, a bracket, a quote and both kinds of comments with thousands of cursors in one line take milliseconds, and they

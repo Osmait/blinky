@@ -162,6 +162,70 @@ static void neighbours_in_memory_are_not_neighbours_in_the_text(void) {
     TEST_CHECK(bk_document_destroy(document) == BK_OK);
 }
 
+static bk_result continue_at(
+    bk_document *document, uint32_t at, bool continues, bool forgets, bk_answer *answer) {
+    const blk_edit edit = {.start = at, .end = at, .text = (const uint8_t *)"X", .text_bytes = 1};
+    const bk_edit_batch batch = {
+        .edits = &edit, .count = 1, .continues = continues, .forgets = forgets};
+    return bk_document_edit(document, &batch, answer);
+}
+
+// A step of undo that is longer than the history would lose its start, and undo would leave a text
+// that nobody wrote. So what does not fit is refused, unless it says that it may forget.
+static void a_step_never_loses_its_start_in_silence(void) {
+    static char text[401];
+    (void)memset(text, 'a', sizeof(text) - 1U);
+    app_memory memory = {.allocations = 0};
+    bk_document *document = app_document(&memory, text, 20000);
+    bk_answer answer;
+    app_edit(document, 400, 400, "old");
+    const uint32_t steps = document->limits.undo_records_max;
+    uint32_t forgotten = 0;
+    for (uint32_t key = 0; key < steps; key += 1) {
+        // Each one apart from the one before, so that no record gets longer.
+        TEST_CHECK(continue_at(document, 3U * key, key > 0, false, &answer) == BK_OK);
+        forgotten += answer.forgotten_records;
+    }
+    TEST_CHECK(forgotten == 1); // Of the step before.
+    const uint64_t version = document->version;
+    TEST_CHECK(continue_at(document, 399, true, false, &answer) == BK_LIMIT_REACHED);
+    TEST_CHECK(answer.missing_bytes == 0);
+    TEST_CHECK(answer.forgotten_records == 0);
+    TEST_CHECK(bk_document_newline_set(document, true, true, &answer) == BK_LIMIT_REACHED);
+    TEST_CHECK(answer.missing_bytes == 0);
+    TEST_CHECK(document->version == version);
+    TEST_CHECK(!document->newline_is_pair);
+    document_check(document);
+    TEST_CHECK(bk_document_undo(document, &answer) == BK_OK);
+    const bk_reader before = bk_document_reader(document);
+    TEST_CHECK(bk_reader_end(&before).of[BK_SUM_BYTES] == 403);
+    TEST_CHECK(bk_document_redo(document, &answer) == BK_OK);
+    // Who types forgets it, and hears so.
+    TEST_CHECK(continue_at(document, 399, true, true, &answer) == BK_OK);
+    TEST_CHECK(answer.forgotten_records == steps);
+    document_check(document);
+    TEST_CHECK(bk_document_destroy(document) == BK_OK);
+}
+
+// The question counts the edits that come after the command, as it promises that they fit.
+static void a_question_counts_the_steps_of_what_comes_next(void) {
+    app_memory memory = {.allocations = 0};
+    bk_document *document = app_document(&memory, "abcdefghijkl", 1U << 20U);
+    bk_answer answer;
+    TEST_CHECK(continue_at(document, 0, false, false, &answer) == BK_OK);
+    const uint32_t steps = document->limits.undo_records_max;
+    const blk_edit edit = {.start = 9, .end = 9, .text = (const uint8_t *)"Y", .text_bytes = 1};
+    bk_edit_batch batch = {.edits = &edit, .count = 1, .continues = true};
+    TEST_CHECK(bk_document_edit_room(document, &batch, steps - 2U, 64, &answer) == BK_OK);
+    const bk_result more = bk_document_edit_room(document, &batch, steps - 1U, 64, &answer);
+    TEST_CHECK(more == BK_LIMIT_REACHED);
+    TEST_CHECK(answer.missing_bytes == 0);
+    // A new step lets the old one go.
+    batch.continues = false;
+    TEST_CHECK(bk_document_edit_room(document, &batch, steps - 1U, 64, &answer) == BK_OK);
+    TEST_CHECK(bk_document_destroy(document) == BK_OK);
+}
+
 // Monaco goes back to another text here: `docs/DIVERGENCES.md`.
 static void a_line_ending_is_undone_with_the_edit_before_it(void) {
     app_memory memory = {.allocations = 0};
@@ -353,6 +417,8 @@ int main(void) {
         TEST_CASE(neighbours_in_memory_are_not_neighbours_in_the_text),
         TEST_CASE(a_line_ending_is_undone_with_the_edit_before_it),
         TEST_CASE(a_command_that_changes_nothing_keeps_the_redo),
+        TEST_CASE(a_step_never_loses_its_start_in_silence),
+        TEST_CASE(a_question_counts_the_steps_of_what_comes_next),
         TEST_CASE(a_group_stays_open_until_it_is_closed),
         TEST_CASE(a_locked_document_changes_nothing),
         TEST_CASE(undo_is_the_inverse_of_an_edit),

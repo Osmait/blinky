@@ -76,7 +76,9 @@ In a document, a buffer takes one anchor for each mark that is set, up to 40, an
   time: what is typed forgets the oldest undo, an undo forgets the redo, and the others are refused. After the first edit of
   a unit there is no way back, so the ones after it forget the oldest undo if they have to.
 - **What more room does not help.** More edits than `undo_steps_max` of the document, and a command that does not fit in the
-  room of one key or in `edits_max`, are refused at once, with another message and `missing_bytes` at zero.
+  room of one key or in `edits_max`, are refused at once, with another message and `missing_bytes` at zero. A step of many
+  units, as the one of `:g`, stops when its next edit would take away its own start: undo still gives all of the text back.
+  Only who types goes on, and then the start of that insert cannot be undone.
 - **The changes of others.** Before each key, a window compares the version of the document with the one that it saw. The
   cursor, the marks and the places of an insert are moved with the list of changes, or with anchors.
 - **Patterns.** `patterns.c` translates the magic of Vim to JavaScript, and `blk_pattern` of the core runs it. There is no
