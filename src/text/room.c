@@ -479,6 +479,9 @@ static bool room_collect(const room_search *search) {
 // does not, forgetting is of no use.
 static bool room_may_have_bytes(const room_search *search) {
     const bk_document *document = search->document;
+    const uint64_t added = search->room->text_bytes;
+    // The usual case, without going over a step that may have thousands of records.
+    if (document->blocks.live_bytes + added <= document->limits.text_bytes_max) return true;
     const bk_reader reader = bk_document_reader(document);
     uint64_t text = bk_reader_end(&reader).of[BK_SUM_BYTES];
     const bk_history *history = &document->history;
@@ -486,8 +489,8 @@ static bool room_may_have_bytes(const room_search *search) {
         text += bk_history_at(history, history->undo_count - back)->removed_bytes;
     }
     BK_ASSERT(text <= document->blocks.live_bytes);
-    BK_ASSERT(!search->room->is_history || search->room->text_bytes == 0);
-    return text + search->room->text_bytes <= document->limits.text_bytes_max;
+    BK_ASSERT(!search->room->is_history || added == 0);
+    return text + added <= document->limits.text_bytes_max;
 }
 
 // `BK_SNAPSHOT_HOLDS_MEMORY` promised that the command fits without the snapshot, and that is so if
