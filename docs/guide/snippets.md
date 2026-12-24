@@ -35,8 +35,8 @@ static void editor_run(blk_editor *editor, uint32_t kind, const char *typed) {
 ```
 
 While it is open, `blk_editor_snippet_state` has `is_open`, and the tab key of the app is `BLK_DO_SNIPPET_NEXT` and not a
-tab. Shift and the tab is `BLK_DO_SNIPPET_PREVIOUS`, and Escape `BLK_DO_SNIPPET_LEAVE`. It ends by itself at the last place, when
-the cursor leaves its places, and when undo takes it out.
+tab. Shift and the tab is `BLK_DO_SNIPPET_PREVIOUS`, and Escape `BLK_DO_SNIPPET_LEAVE`. It ends by itself at the last
+place, when the cursor leaves its places, and when undo takes it out.
 
 - With options at the place, `options_count` says how many, and `blk_editor_snippet_option` gives each one. The app shows
   them, and types the one that somebody takes.
