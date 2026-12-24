@@ -260,7 +260,7 @@ static bool cells_have_room(const bk_lsp_sync *self, const bk_lsp_client *client
     BK_ASSERT(pending <= client->write.bytes_max);
     for (bk_lsp_document *one = run_next(self, &run); one != NULL; one = run_next(self, &run)) {
         BK_ASSERT(one->document != NULL);
-        if (one->is_wanted) bytes += blk_text_end(blk_document_text(one->document)).byte;
+        if (one->is_wanted) bytes += bk_lsp_sync_room(one);
     }
     return bytes < client->write.bytes_max - pending;
 }
@@ -285,7 +285,14 @@ static bool notebook_tell(bk_lsp_sync *self, bk_lsp_client *client, bk_lsp_noteb
     if (notebook->is_wanted) {
         run = notebook_run(notebook);
         if (!cells_have_room(self, client, run)) return false;
-        if (!notebook_open_say(self, client, notebook)) return false;
+        if (!notebook_open_say(self, client, notebook)) {
+            cells_run late = run;
+            for (bk_lsp_document *one = run_next(self, &late); one != NULL;) {
+                if (one->is_wanted) bk_lsp_sync_measure(one);
+                one = run_next(self, &late);
+            }
+            return false;
+        }
         notebook->is_told = true;
         cells_told(self, client, run);
     }

@@ -63,6 +63,8 @@ Versions 0.x may break the API. Each one says how to move to it.
 - Language servers: `blk_lsp_token_edits_get` says how many edits there are when their numbers do not fit, and how many numbers each
   one needs.
 - Language servers: symbols one inside of another, 16,000 deep, are read in 4 ms, and took 1.3 s.
+- Language servers: a message is refused only if it is larger than all the room that is free, and a text that waits for room is
+  written once when it fits. Sending 4.2 MB in parts of 4 KiB takes 2 ms, and took 406.
 
 ## 0.8: language servers
 

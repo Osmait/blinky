@@ -45,6 +45,9 @@ void bk_lsp_write_key(bk_lsp_write *self, const char *key);
 /// Valid UTF-8.
 void bk_lsp_write_text(bk_lsp_write *self, const uint8_t *text, uint64_t bytes);
 
+/// How many bytes a part of a text takes, with its escapes.
+uint64_t bk_lsp_write_text_bytes(const uint8_t *text, uint64_t bytes);
+
 /// Letters as they are, which is only for what is no JSON.
 void bk_lsp_write_letters(bk_lsp_write *self, const uint8_t *text, uint64_t bytes);
 

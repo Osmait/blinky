@@ -26,6 +26,7 @@ typedef struct bk_lsp_document {
     uint32_t version;       // Of the last text that was sent, or that waits to be sent.
     uint32_t content;       // The number that the document gives to that text.
     uint64_t commands;      // The version of the document then, which counts its commands.
+    uint64_t room;          // That all of its text takes, once it did not fit. Or zero.
     uint32_t address_bytes;
     uint32_t language_bytes;
     uint32_t notebook; // The one that it is a cell of, or zero.
@@ -97,6 +98,12 @@ void bk_lsp_sync_drop(bk_lsp_document *one);
 
 /// Says all that the server does not know of one document. False if there is no room.
 bool bk_lsp_sync_tell(bk_lsp_sync *self, bk_lsp_client *client, bk_lsp_document *one);
+
+/// How much room all of its text needs at least, so that nobody writes some MB for nothing.
+uint64_t bk_lsp_sync_room(const bk_lsp_document *one);
+
+/// It did not fit. Counts its escapes too, so that nobody tries again until there is room.
+void bk_lsp_sync_measure(bk_lsp_document *one);
 
 /// The server has the text of now.
 void bk_lsp_sync_done(const bk_lsp_client *client, bk_lsp_document *one);

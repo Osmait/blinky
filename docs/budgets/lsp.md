@@ -38,7 +38,8 @@ All of it comes once, with the client. These are its limits and what each one ta
 | --- | --- |
 | The room of a message | It is skipped as it comes, without keeping it, but all of it is looked at to find its number, which some servers write at the end. Its request ends with an error, and the next message is read as any other |
 | Its nodes | The same |
-| The room of what goes out | The request is refused, and nothing of it is written. An edit of a document is never lost: the document is marked, all of its text goes when there is room, and until then nobody asks about it |
+| The room of what goes out | The request is refused, and nothing of it is written. An edit of a document is never lost: the document is marked, all of its text goes when there is room, and until then nobody asks about it. What was sent already leaves its room to what comes, so a message is refused only if it is larger than all that is free |
+| The room of an answer to the server | The server is given up, with `BLK_LSP_LOST`, and all that waited fails: it asks, and did not read what it was told for as long as it takes to fill all of the room. The answers that the app gives with `blk_lsp_reply` are only refused |
 | The table of requests | The request is refused |
 | More than 1,024 changes in a command | All of the text goes |
 | A header that is wrong | Nobody knows where the next message starts. The client is broken, each request ends with an error, and the app starts the server again |

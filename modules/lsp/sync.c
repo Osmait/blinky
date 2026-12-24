@@ -142,6 +142,7 @@ static void sync_seen(bk_lsp_document *one) {
     BK_ASSERT(info.version >= one->commands);
     one->content = info.content;
     one->commands = info.version;
+    one->room = 0;
 }
 
 // Whether the text is the one that was seen: the number of its content says so, or the only command
@@ -410,13 +411,36 @@ static uint32_t sync_method(const bk_lsp_client *client, const bk_lsp_document *
                                        : BLK_LSP_TEXT_DOCUMENT_DID_CHANGE;
 }
 
-// Whether there may be room for all of a text, so that nobody writes some MB for nothing.
+uint64_t bk_lsp_sync_room(const bk_lsp_document *one) {
+    BK_ASSERT(one->number > 0);
+    BK_ASSERT(one->document != NULL);
+    return one->room > 0 ? one->room : blk_text_end(blk_document_text(one->document)).byte;
+}
+
+void bk_lsp_sync_measure(bk_lsp_document *one) {
+    BK_ASSERT(one->number > 0);
+    BK_ASSERT(one->document != NULL);
+    if (one->room > 0) return;
+    const blk_text *text = blk_document_text(one->document);
+    const uint64_t end = blk_text_end(text).byte;
+    uint64_t at = 0;
+    while (at < end) {
+        const uint8_t *letters = NULL;
+        uint64_t count = 0;
+        const blk_result found = blk_text_chunk(text, at, &letters, &count);
+        BK_ASSERT(found == BLK_OK);
+        BK_ASSERT(count > 0);
+        one->room += bk_lsp_write_text_bytes(letters, count);
+        at += count;
+    }
+}
+
 static bool sync_has_room(const bk_lsp_client *client, const bk_lsp_document *one) {
     uint32_t pending = 0;
     BK_ASSERT(one->document != NULL);
     (void)bk_lsp_write_pending(&client->write, &pending);
     BK_ASSERT(pending <= client->write.bytes_max);
-    return blk_text_end(blk_document_text(one->document)).byte < client->write.bytes_max - pending;
+    return bk_lsp_sync_room(one) < client->write.bytes_max - pending;
 }
 
 // Says all of the text if the server did not get its last changes. False if there is no room.
@@ -425,7 +449,11 @@ static bool sync_late_tell(bk_lsp_sync *self, bk_lsp_client *client, bk_lsp_docu
     BK_ASSERT(one->document != NULL);
     if (!one->is_late) return true;
     if (!sync_has(client, sync_method(client, one))) return true;
-    if (!sync_has_room(client, one) || !sync_whole_say(self, client, one)) return false;
+    if (!sync_has_room(client, one)) return false;
+    if (!sync_whole_say(self, client, one)) {
+        bk_lsp_sync_measure(one);
+        return false;
+    }
     bk_lsp_sync_done(client, one);
     return true;
 }
@@ -449,8 +477,10 @@ bool bk_lsp_sync_tell(bk_lsp_sync *self, bk_lsp_client *client, bk_lsp_document 
     }
     if (!one->is_told) {
         if (!sync_has(client, BLK_LSP_TEXT_DOCUMENT_DID_OPEN)) return true;
-        if (!sync_has_room(client, one) || !sync_open_say(client, one)) {
-            one->is_late = true;
+        one->is_late = true;
+        if (!sync_has_room(client, one)) return false;
+        if (!sync_open_say(client, one)) {
+            bk_lsp_sync_measure(one);
             return false;
         }
         one->is_told = true;

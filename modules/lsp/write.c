@@ -29,9 +29,24 @@ bk_lsp_write bk_lsp_write_plain(uint8_t *bytes, uint32_t bytes_max) {
     return self;
 }
 
+// What waits goes to the start, over what was sent. The message that is being written goes with it.
+static void write_move(bk_lsp_write *self) {
+    const uint32_t start = self->start;
+    BK_ASSERT(start <= self->end);
+    BK_ASSERT(self->end <= self->at);
+    bk_memory_move(self->bytes, &self->bytes[start], self->at - start);
+    self->end -= start;
+    self->at -= start;
+    self->head -= self->head >= start ? start : self->head;
+    self->start = 0;
+}
+
 static void write_bytes(bk_lsp_write *self, const void *bytes, uint64_t count) {
     BK_ASSERT(self->is_open);
     BK_ASSERT(self->at <= self->bytes_max);
+    const uint32_t left = self->bytes_max - self->at;
+    // At most once for each message, as then nothing is before it.
+    if (!self->is_full && count > left && count - left <= self->start) write_move(self);
     if (self->is_full || count > self->bytes_max - self->at) {
         self->is_full = true;
         return;
@@ -55,15 +70,12 @@ void bk_lsp_write_begin(bk_lsp_write *self) {
     BK_ASSERT(!self->is_open);
     BK_ASSERT(self->start <= self->end);
     // What was sent leaves its room when more than half of it is free, so each byte moves little.
-    if (self->start > 0 && self->start >= self->end - self->start) {
-        bk_memory_move(self->bytes, &self->bytes[self->start], self->end - self->start);
-        self->end -= self->start;
-        self->start = 0;
-    }
+    self->at = self->end;
+    self->head = self->end;
+    if (self->start > 0 && self->start >= self->end - self->start) write_move(self);
     self->is_open = true;
     self->is_full = false;
     self->needs_comma = false;
-    self->at = self->end;
     write_bytes(self, head_name, HEAD_NAME_BYTES);
     write_bytes(self, "0000000000\r\n\r\n", HEAD_DIGITS + 4U);
     self->head = self->at;
@@ -188,6 +200,19 @@ void bk_lsp_write_text_part(bk_lsp_write *self, const uint8_t *text, uint64_t by
     }
     BK_ASSERT(done <= bytes);
     if (bytes > done) write_bytes(self, &text[done], bytes - done);
+}
+
+uint64_t bk_lsp_write_text_bytes(const uint8_t *text, uint64_t bytes) {
+    BK_ASSERT(text != NULL || bytes == 0);
+    uint64_t all = bytes;
+    for (uint64_t at = 0; at < bytes; at += 1) {
+        const uint8_t letter = text[at];
+        if (!write_needs_escape(letter)) continue;
+        const bool is_short = letter >= ' ' || letter == '\n' || letter == '\r' || letter == '\t';
+        all += is_short ? 1U : 5U;
+    }
+    BK_ASSERT(all >= bytes);
+    return all;
 }
 
 void bk_lsp_write_text_close(bk_lsp_write *self) {

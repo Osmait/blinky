@@ -65,6 +65,16 @@ static bool message(bk_lsp_write *self, uint32_t number, uint32_t letters) {
     return bk_lsp_write_end(self);
 }
 
+// What a text takes is counted as it is written.
+static void counted(void) {
+    for (uint32_t letter = 0; letter < 128; letter += 1) {
+        const uint8_t text[3] = {'a', (uint8_t)letter, 'b'};
+        bk_lsp_write self = bk_lsp_write_plain(room, ROOM_BYTES);
+        bk_lsp_write_text(&self, text, 3);
+        TEST_CHECK(self.at == bk_lsp_write_text_bytes(text, 3) + 2U);
+    }
+}
+
 // What does not fit leaves no trace, and what is before it stays.
 static void full(void) {
     bk_lsp_write self = bk_lsp_write_create(room, ROOM_BYTES);
@@ -118,11 +128,44 @@ static void sent_in_parts(void) {
     TEST_CHECK(read > 3000);
 }
 
+// A message is refused only if it is larger than all that is free, wherever that is.
+static void all_the_room(void) {
+    for (uint32_t sent = 1; sent < 5000; sent += 97) {
+        for (uint32_t more = 0; more < 2; more += 1) {
+            bk_lsp_write self = bk_lsp_write_create(room, ROOM_BYTES);
+            TEST_CHECK(message(&self, 1, 2480)); // Each letter takes two.
+            uint32_t pending = 0;
+            (void)bk_lsp_write_pending(&self, &pending);
+            TEST_CHECK(pending > 4960 && pending < 5000);
+            static uint8_t before[ROOM_BYTES];
+            const uint32_t gone = sent < pending ? sent : pending;
+            bk_lsp_write_sent(&self, gone);
+            const uint8_t *left = bk_lsp_write_pending(&self, &pending);
+            (void)memcpy(before, left, pending);
+            // The head takes 30 bytes until its length is known, and `[1,""]` takes 6.
+            const uint32_t letters = ((ROOM_BYTES - pending - 36U) / 2U) + more;
+            TEST_CHECK(message(&self, 2, letters) == (more == 0));
+            uint32_t after = 0;
+            left = bk_lsp_write_pending(&self, &after);
+            TEST_CHECK(memcmp(left, before, pending) == 0);
+            TEST_CHECK(more == 0 ? after > pending : after == pending);
+            if (more > 0) continue;
+            bk_lsp_frame frame = bk_lsp_frame_create(before, ROOM_BYTES);
+            uint32_t taken = 0;
+            TEST_CHECK(bk_lsp_frame_read(&frame, &left[pending], after - pending, &taken) ==
+                       BK_LSP_FRAMED_MESSAGE);
+            TEST_CHECK(taken == after - pending && frame.body_bytes == (2U * letters) + 6U);
+        }
+    }
+}
+
 int main(void) {
     static const test_case cases[] = {
         TEST_CASE(one_message),
+        TEST_CASE(counted),
         TEST_CASE(full),
         TEST_CASE(sent_in_parts),
+        TEST_CASE(all_the_room),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }
