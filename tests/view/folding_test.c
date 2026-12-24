@@ -172,10 +172,16 @@ static void test_the_last_line_that_is_seen_goes_away(void) {
     view_close();
 }
 
+static void text_add(char *text, uint32_t at, const char *added) {
+    uint32_t bytes = 0;
+    for (; added[bytes] != 0; bytes += 1) text[at + bytes] = added[bytes];
+    TEST_CHECK(bytes > 0);
+}
+
 // The ranges without room are not tried again if nothing changed (#109).
 static void test_what_has_no_room_waits_for_it(void) {
     static char text[512];
-    for (uint32_t at = 0; at < 40; at += 1) memcpy(&text[(size_t)at * 5U], "a\n b\n", 5);
+    for (uint32_t at = 0; at < 40; at += 1) text_add(text, at * 5U, "a\n b\n");
     view_open(text, HEADS_PLAIN, 40);
     folds_world_settle(&world);
     for (uint32_t line = 0; line < 80; line += 2) TEST_CHECK(fold_at(line));

@@ -177,6 +177,22 @@ static bk_line_colours colour_long(
     return colour(language, text, (uint32_t)written);
 }
 
+// As an image in base64. In reStructuredText there are no strings, and a word like that is too
+// much.
+static void a_long_string_has_its_colours(void) {
+    const bk_lexer_limits limits = bk_lexer_limits_usual();
+    lexer_open(&limits);
+    for (uint32_t language = 0; language < languages->count; language += 1) {
+        char name[64] = "";
+        const bk_name of = bk_names_at(&languages->names, languages->languages[language].name);
+        TEST_CHECK(of.size < sizeof(name));
+        for (uint32_t at = 0; at < of.size; at += 1) name[at] = (char)of.text[at];
+        if (strcmp(name, "restructuredtext") == 0) continue;
+        TEST_CHECK(colour_long(name, "x = \"", LONG_UNITS, "\";").outcome == BK_LINE_GOOD);
+        TEST_CHECK(colour_long(name, "x = '", LONG_UNITS, "';").outcome == BK_LINE_GOOD);
+    }
+}
+
 // The rule of a key fails at each letter of the value.
 static void a_long_value_has_its_colours(void) {
     const bk_lexer_limits limits = bk_lexer_limits_usual();
@@ -273,6 +289,7 @@ int main(int argc, char **argv) {
         TEST_CASE(forgetting_changes_no_colour),
         TEST_CASE(what_is_too_much_has_no_colours),
         TEST_CASE(a_long_value_has_its_colours),
+        TEST_CASE(a_long_string_has_its_colours),
         TEST_CASE(a_rule_that_failed_comes_back_after_the_repetition),
         TEST_CASE(a_long_repetition_counts_what_it_costs),
         TEST_CASE(what_is_too_deep_has_no_colours),
