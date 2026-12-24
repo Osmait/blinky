@@ -14,6 +14,9 @@ Versions 0.x may break the API. Each one says how to move to it.
   blanks, with `\r\n` in what it writes, with a snippet open and with linked ranges. With more than one round, the blanks
   of that Enter stay, and the snippet and the linked ranges end.
 - The lines that stay at the top may be asked for just after an edit that joins the first lines of two folds.
+- Tokens of an app that start out of their line, in the middle of a letter, or after the start of the line for the first
+  one, are `BLK_INVALID`, as the header said. Commands believed them, and read out of the line.
+- What `blk_decorations_get` gives may always be given back, also with decorations of whole lines around.
 - When two folds cross each other, which an edit or a merge may leave, a cursor that was in what is folded goes to a line
   that is seen, and `blk_folds_reveal` opens all that hides it.
 - `blk_view_settings_set` with the same settings, or only with another height, does not make the rows of the next frame

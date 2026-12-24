@@ -370,6 +370,47 @@ static void refused(world *self, const blk_code_tokens *tokens) {
     TEST_CHECK(blk_document_brackets_tokens_set(self->brackets, tokens, 0, 3) == BLK_INVALID);
 }
 
+// Each token starts at a letter of its line, or at its end, and the first one at zero (#158). A
+// lexer that counts in units of UTF-16, or that says nothing of the blanks, gets it wrong.
+static void where_a_token_starts_is_checked(void) {
+    static const struct {
+        uint32_t line;
+        uint32_t starts[2];
+        bool is_good;
+    } tries[] = {{0, {0, 4}, true}, {0, {0, 6}, true}, {0, {0, 10}, true}, {0, {0, 5}, false},
+        {0, {0, 11}, false}, {0, {0, 500000000}, false}, {1, {0, 4}, true}, {1, {4, 5}, false},
+        {1, {0, 9}, false}, {2, {0, 0}, true}, {2, {0, 1}, false}};
+    static world self;
+    world_open(&self, "/<b>\xC3\xA9</b>\n    a();\n", &(world_options){.has_brackets = true});
+    for (uint32_t index = 0; index < sizeof(tries) / sizeof(tries[0]); index += 1) {
+        blk_code_token tokens[4] = {{.language = BLK_LANGUAGE_OF_TEXT, .has_brackets = 1}};
+        uint32_t line_first[4] = {0};
+        uint32_t count = 0;
+        for (uint32_t line = 0; line < 3U; line += 1) {
+            const bool is_it = line == tries[index].line;
+            for (uint32_t at = 0; at < (is_it ? 2U : 1U); at += 1) {
+                tokens[count] = tokens[0];
+                tokens[count].start = is_it ? tries[index].starts[at] : 0;
+                count += 1;
+            }
+            line_first[line + 1U] = count;
+        }
+        const blk_code_tokens said = {.size = sizeof(said),
+            .lines_count = 3,
+            .version = version_of(&self),
+            .tokens = tokens,
+            .line_first = line_first,
+            .tokens_count = count};
+        const blk_result wanted = tries[index].is_good ? BLK_OK : BLK_INVALID;
+        TEST_CHECK(blk_editor_tokens_set(self.editor, &said) == wanted);
+        TEST_CHECK(blk_document_brackets_tokens_set(self.brackets, &said, 0, 3) == wanted);
+    }
+    // The arrays of the test go away before the objects do.
+    TEST_CHECK(blk_editor_tokens_set(self.editor, NULL) == BLK_OK);
+    TEST_CHECK(blk_document_brackets_tokens_set(self.brackets, NULL, 0, 3) == BLK_OK);
+    world_close(&self);
+}
+
 static void what_is_out_of_its_place_is_refused(void) {
     static world self;
     static small said;
@@ -547,7 +588,7 @@ int main(void) {
     static const test_case cases[] = {TEST_CASE(the_same_keys_write_the_same),
         TEST_CASE(also_line_by_line), TEST_CASE(also_with_the_brackets),
         TEST_CASE(also_with_the_brackets_line_by_line), TEST_CASE(a_line_that_is_not_ready),
-        TEST_CASE(what_is_out_of_its_place_is_refused),
+        TEST_CASE(where_a_token_starts_is_checked), TEST_CASE(what_is_out_of_its_place_is_refused),
         TEST_CASE(another_language_leaves_them_not_ready), TEST_CASE(the_brackets_of_a_text),
         TEST_CASE(brackets_with_colours_take_none), TEST_CASE(many_lines_at_once),
         TEST_CASE(linked_ranges_move_what_is_needed)};

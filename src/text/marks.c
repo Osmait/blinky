@@ -549,6 +549,12 @@ bk_mark_range bk_marks_range(const bk_marks *marks, bk_mark mark) {
     return (bk_mark_range){.start = node->start + shift, .end = node->end + shift};
 }
 
+uint32_t bk_marks_flags(const bk_marks *marks, bk_mark mark) {
+    BK_ASSERT(marks->count > 0);
+    BK_ASSERT(marks->touched == NONE);
+    return mark_at(marks, mark_index(marks, mark))->flags & BK_MARK_FLAGS;
+}
+
 uint32_t bk_marks_value(const bk_marks *marks, bk_mark mark) {
     BK_ASSERT(marks->count > 0);
     return mark_at(marks, mark_index(marks, mark))->value;

@@ -165,7 +165,7 @@ blk_result blk_decorations_get(
     if (!bk_app_decoration_options_fits(options)) return BLK_INVALID;
     if (!bk_marks_is_used(&self->inside.marks, decoration)) return BLK_NOTHING_TO_DO;
     const bk_mark_range range = bk_marks_range(&self->inside.marks, decoration);
-    const blk_decoration_options own = {.marks = self->inside.marks.nodes[decoration.index].flags,
+    const blk_decoration_options own = {.marks = bk_marks_flags(&self->inside.marks, decoration),
         .start = range.start,
         .end = range.end,
         .decoration = bk_decorations_get(&self->inside, decoration)};

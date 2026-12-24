@@ -111,6 +111,8 @@ bool bk_marks_is_used(const bk_marks *marks, bk_mark mark);
 
 bk_mark_range bk_marks_range(const bk_marks *marks, bk_mark mark);
 uint32_t bk_marks_value(const bk_marks *marks, bk_mark mark);
+/// The ones that it was added with: `BK_MARK_FLAGS`.
+uint32_t bk_marks_flags(const bk_marks *marks, bk_mark mark);
 
 /// Goes over the ones that touch a range, also with an end, by where they start.
 bk_marks_walk bk_marks_search(const bk_marks *marks, bk_mark_range range);

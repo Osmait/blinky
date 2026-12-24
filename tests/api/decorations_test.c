@@ -78,6 +78,31 @@ static void what_is_found(void) {
     view_world_close(&self);
 }
 
+// With one of a whole line around, each one is still read as an app gave it (#162).
+static void what_is_read_may_be_given_back(void) {
+    enum { COUNT = 7 };
+    view_world self;
+    view_world_open(&self, "a\nb\nc\nd\ne\nf\ng", NULL);
+    blk_decorations *decorations = decorations_open(&self, COUNT);
+    blk_mark added[COUNT];
+    for (uint32_t index = 0; index < COUNT; index += 1) {
+        blk_decoration_options options = mark_of(
+            UINT64_C(2) * index, (UINT64_C(2) * index) + 1U, 1);
+        options.marks = BLK_MARK_END_AFTER;
+        if (index + 1U == COUNT) options.decoration.flags = BLK_DECORATION_WHOLE_LINE;
+        TEST_CHECK(blk_decorations_add(decorations, &options, &added[index]) == BLK_OK);
+    }
+    for (uint32_t index = 0; index < COUNT; index += 1) {
+        blk_decoration_options now = {.size = sizeof(now)};
+        TEST_CHECK(blk_decorations_get(decorations, added[index], &now) == BLK_OK);
+        TEST_CHECK(now.marks == BLK_MARK_END_AFTER);
+        now.decoration.look = 2;
+        TEST_CHECK(blk_decorations_change(decorations, added[index], &now) == BLK_OK);
+    }
+    blk_decorations_destroy(decorations);
+    view_world_close(&self);
+}
+
 static void what_is_refused(void) {
     view_world self;
     view_world_open(&self, "caf\xC3\xA9", NULL);
@@ -114,6 +139,7 @@ int main(void) {
     static const test_case cases[] = {
         TEST_CASE(they_follow_the_text),
         TEST_CASE(what_is_found),
+        TEST_CASE(what_is_read_may_be_given_back),
         TEST_CASE(what_is_refused),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));

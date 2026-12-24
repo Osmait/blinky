@@ -57,7 +57,7 @@ bool bk_api_code_tokens(const blk_code_tokens *said, const bk_document *document
     const bk_tokens_bounds bounds = {.tokens_count = own.tokens_count,
         .languages_count = languages == NULL ? 0 : languages->count,
         .lines = bk_line_count(&reader)};
-    if (!bk_tokens_check(&made, &bounds)) return false;
+    if (!bk_tokens_check(&made, &bounds) || !bk_tokens_are_placed(&made, &reader)) return false;
     *tokens = made;
     return true;
 }

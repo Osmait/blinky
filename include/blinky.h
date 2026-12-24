@@ -1212,7 +1212,8 @@ blk_result blk_editor_brackets_set(blk_editor *editor, blk_document_brackets *br
 
 // From here to the next one, or to the end of the line.
 typedef struct blk_code_token {
-    uint32_t start;    // A byte of its line.
+    // A byte of its line where a letter starts, or its end. It is 0 for the first one of a line.
+    uint32_t start;
     uint32_t language; // BLK_LANGUAGE_OF_TEXT, or another one of the same `blk_languages`.
     uint32_t kind;     // BLK_CODE_...
     uint32_t reserved;

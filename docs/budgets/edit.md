@@ -125,9 +125,11 @@ document (`blk_document_brackets_tokens_set`). They cost the core nothing:
 - **A line without any token is not ready**, nor the ones from `lines_count` on. A command that needs one changes
   nothing and answers `BLK_NEEDS_TOKENS`. `blk_editor_tokens_need` says which line, and also when what is missing is the
   kind of a letter in a place.
-- **They are checked when they are given**, all of them: that they are in order and inside of the arrays, and that each
-  language is one of the object. So a mistake is `BLK_INVALID` and never a read out of its place. The same pass finds
-  how many of the first lines are ready, which the questions about brackets need, and whether all of them are.
+- **They are checked when they are given**, all of them: that they are in order and inside of the arrays, that the first
+  one of a line starts at 0 and each one at a letter of its line or at its end, and that each language is one of the
+  object. So a mistake is `BLK_INVALID` and never a read out of its place. The same pass finds how many of the first
+  lines are ready, which the questions about brackets need, and whether all of them are. With 100,000 lines of 47
+  letters and 8 tokens it takes 2.9 ms on the Ryzen 5 5600X, and 0.7 of them do not look at the text.
 - **Another language** of the editor leaves every line not ready, because the numbers were of the ones before.
 - **They paint nothing.** A row gets its colours from Monarch or from given tokens for painting (`given-tokens.md`).
 

@@ -5,6 +5,7 @@
 
 #include "rules/language.h"
 #include "text/document.h"
+#include "text/reader.h"
 
 #include <stdbool.h>
 #include <stdint.h>
@@ -67,6 +68,10 @@ typedef struct bk_tokens_bounds {
 /// Whether what an app says is right, so that nobody reads out of its arrays: it goes over all of
 /// them. Then it finds which lines are ready, and until then nobody uses the tokens.
 bool bk_tokens_check(bk_tokens *tokens, const bk_tokens_bounds *bounds);
+
+/// After it: whether each token starts at a letter of its line or at its end. It goes over the text
+/// of the lines once.
+bool bk_tokens_are_placed(const bk_tokens *tokens, const bk_reader *reader);
 
 /// No line is ready from now on, as when a given language is not the same one any more.
 void bk_tokens_forget(bk_tokens *tokens);
