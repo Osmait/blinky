@@ -50,6 +50,10 @@ undo or redo, with none left out. Each change is sent as a range and a text, fro
 moves another one, and the places are the ones of the text before the command. A server that counts in bytes needs nothing
 more than the line, so UTF-8 is asked for first. A server that asks for nothing but whole texts gets them.
 
+A version is always of a text that was sent, or that waits to be. A command that leaves the text as it was, as the one of
+how lines end, sends nothing and has none. The document counts its commands: if there was more than one since the last call,
+its list of changes is only of the last one, and all of the text goes.
+
 The texts go always with `\n`. If the file has `\r\n`, the server does not know, and its answers do not need it.
 
 An answer has the number and the version of its document, and says if the text is another one now. As in Monaco, what is old

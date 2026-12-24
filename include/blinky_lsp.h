@@ -131,8 +131,9 @@ uint32_t blk_lsp_encoding(const blk_lsp *lsp);
 blk_result blk_lsp_document_open(blk_lsp *lsp, blk_document *document, blk_piece address,
     blk_piece language, uint32_t *document_number);
 
-// After each command, undo or redo that changed the text, with none left out. BLK_LIMIT_REACHED if
-// there is no room for the changes: once there is, all of the text goes.
+// After each command, undo or redo that changed the text, with none left out. After one that did
+// not, as how lines end, nothing is sent. BLK_LIMIT_REACHED if there is no room for the changes:
+// once there is, all of the text goes.
 blk_result blk_lsp_document_changed(blk_lsp *lsp, uint32_t document);
 
 // After the app wrote the file.

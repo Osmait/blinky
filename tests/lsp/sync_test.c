@@ -130,6 +130,30 @@ static bool any_command(blk_document *document, test_random *random, uint32_t te
     return before.version != after.version;
 }
 
+// Whether what the server says of the last text that it has is old for the client.
+static bool their_last_is_old(void) {
+    char body[256];
+    (void)snprintf(body, sizeof(body),
+        "{'method':'textDocument/publishDiagnostics','params':"
+        "{'uri':'file:///a','version':%d,'diagnostics':[]}}",
+        (int32_t)theirs_version);
+    server_say(&world, body);
+    const blk_lsp_event event = server_event(&world);
+    TEST_CHECK(event.kind == BLK_LSP_TOLD && event.document > 0);
+    // An edit of a rename says the same.
+    (void)snprintf(body, sizeof(body),
+        "{'method':'telemetry/event','params':{'documentChanges':["
+        "{'textDocument':{'uri':'file:///a','version':%d},'edits':[]}]}}",
+        (int32_t)theirs_version);
+    server_say(&world, body);
+    const blk_lsp_answer answer = {.lsp = world.lsp, .value = server_event(&world).value};
+    blk_lsp_file_edit file = {.is_old = 9};
+    uint32_t count = 0;
+    TEST_CHECK(blk_lsp_files_get(&answer, &file, 1, &count) == BLK_OK && count == 1);
+    TEST_CHECK(file.is_old == event.is_old);
+    return event.is_old == 1;
+}
+
 static void begin(const char *capabilities) {
     server_open(&world, 0, 0);
     theirs_is_open = false;
@@ -169,14 +193,17 @@ static void always_the_same(void) {
         uint32_t small = 0;
         uint32_t commands = 0;
         for (uint32_t turn = 0; turn < 300; turn += 1) {
-            if (any_command(document, &random, 1500)) {
+            // One that did nothing may be said too.
+            const bool is_other = any_command(document, &random, 1500);
+            if (is_other || test_random_next(&random) % 2U == 0) {
                 TEST_CHECK(blk_lsp_document_changed(world.lsp, number) == BLK_OK);
-                commands += 1;
             }
+            commands += is_other ? 1U : 0U;
             // Several messages may wait.
             if (test_random_next(&random) % 3U == 0) continue;
             small += their_read(servers[kind].encoding);
             TEST_CHECK(theirs_is_open && is_same(document));
+            TEST_CHECK(!their_last_is_old());
         }
         small += their_read(servers[kind].encoding);
         TEST_CHECK(is_same(document));
@@ -314,6 +341,47 @@ static void registered_later(void) {
     end(document, number);
 }
 
+// What leaves the text as it was is not told, so the version that the server has is the last one.
+static void nothing_to_tell(void) {
+    static const char *const servers[] = {"{'textDocumentSync':2}", "{'textDocumentSync':1}"};
+    for (uint32_t kind = 0; kind < 2; kind += 1) {
+        begin(servers[kind]);
+        blk_document *document = document_new("abcdef");
+        uint32_t number = 0;
+        TEST_CHECK(blk_lsp_document_open(
+                       world.lsp, document, piece("file:///a"), piece("c"), &number) == BLK_OK);
+        (void)their_read(BLK_ENCODING_UTF16);
+        TEST_CHECK(blk_document_newline_set(document, BLK_NEWLINE_CRLF, 0, NULL) == BLK_OK);
+        TEST_CHECK(blk_lsp_document_changed(world.lsp, number) == BLK_OK);
+        TEST_CHECK(!server_next(&world) && !their_last_is_old());
+        TEST_CHECK(blk_document_undo(document, NULL) == BLK_OK);
+        TEST_CHECK(blk_lsp_document_changed(world.lsp, number) == BLK_OK);
+        TEST_CHECK(!server_next(&world) && !their_last_is_old());
+        // The changes of the command before are not told again.
+        const blk_edit edits[] = {
+            {.start = 0, .end = 0, .text = (const uint8_t *)"x", .text_bytes = 1},
+            {.start = 4, .end = 5}};
+        blk_command command = {.size = sizeof(command), .edits = edits, .count = 2};
+        TEST_CHECK(blk_document_edit(document, &command, NULL) == BLK_OK);
+        TEST_CHECK(blk_lsp_document_changed(world.lsp, number) == BLK_OK);
+        TEST_CHECK(their_last_is_old());
+        (void)their_read(BLK_ENCODING_UTF16);
+        TEST_CHECK(is_same(document) && !their_last_is_old());
+        const blk_edit nothing = {.start = 2, .end = 2};
+        command = (blk_command){.size = sizeof(command), .edits = &nothing, .count = 1};
+        (void)blk_document_edit(document, &command, NULL);
+        TEST_CHECK(blk_lsp_document_changed(world.lsp, number) == BLK_OK);
+        TEST_CHECK(!server_next(&world) && is_same(document) && !their_last_is_old());
+        // One that the app did not say, and then others: the text goes whole.
+        edit_one(document, 0, 1, "yz");
+        edit_one(document, 5, 6, "");
+        TEST_CHECK(blk_lsp_document_changed(world.lsp, number) == BLK_OK);
+        TEST_CHECK(their_read(BLK_ENCODING_UTF16) == 0);
+        TEST_CHECK(is_same(document) && !their_last_is_old());
+        end(document, number);
+    }
+}
+
 static void saved(void) {
     begin("{'textDocumentSync':{'openClose':true,'change':2,'save':{'includeText':true}}}");
     blk_document *document = document_new("a\"\n");
@@ -337,6 +405,7 @@ int main(void) {
         TEST_CASE(every_room_left),
         TEST_CASE(opened_early_and_twice),
         TEST_CASE(registered_later),
+        TEST_CASE(nothing_to_tell),
         TEST_CASE(saved),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));

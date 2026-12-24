@@ -43,6 +43,8 @@ Versions 0.x may break the API. Each one says how to move to it.
 - A letter that indents its line looks at the lines above once, and not twice.
 - Language servers: what a server registers later brings all that its options say, as at the start: resolving, the calls and
   types of a hierarchy, the parts of the semantic tokens and others.
+- Language servers: after changing how lines end, or a command that did nothing, nothing is sent and what the server says is not
+  old. If a command is not said, all of the text goes: the server could be left with another text.
 
 ## 0.8: language servers
 

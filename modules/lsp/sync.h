@@ -23,7 +23,9 @@ typedef struct bk_lsp_document {
     blk_document *document; // NULL if the app closed it. Then only the server has to know.
     blk_snapshot *before;   // What the server has, or NULL if nobody has to ask it.
     uint32_t number;        // Zero if the place is free. They are never used again.
-    uint32_t version;       // It goes up with each command.
+    uint32_t version;       // Of the last text that was sent, or that waits to be sent.
+    uint32_t content;       // The number that the document gives to that text.
+    uint64_t commands;      // The version of the document then, which counts its commands.
     uint32_t address_bytes;
     uint32_t language_bytes;
     uint32_t notebook; // The one that it is a cell of, or zero.
@@ -105,8 +107,8 @@ bool bk_lsp_sync_close_alone(bk_lsp_client *client, bk_lsp_document *one);
 /// Whether the server has the text of now, and the cells around it.
 bool bk_lsp_sync_is_here(const bk_lsp_sync *self, const bk_lsp_document *one);
 
-/// After each command, undo or redo. BK_LIMIT_REACHED if the changes did not fit: the text goes
-/// later.
+/// After each command, undo or redo. One that left the text as it was says nothing.
+/// BK_LIMIT_REACHED if the changes did not fit: the text goes later.
 bk_result bk_lsp_sync_changed(bk_lsp_sync *self, bk_lsp_client *client, uint32_t number);
 
 bk_result bk_lsp_sync_saved(bk_lsp_sync *self, bk_lsp_client *client, uint32_t number);

@@ -126,6 +126,31 @@ const bk_lsp_document *bk_lsp_sync_find(const bk_lsp_sync *self, blk_piece addre
     return sync_find(self, address, false);
 }
 
+static blk_document_info sync_info(const bk_lsp_document *one) {
+    blk_document_info info = {.size = sizeof(info)};
+    BK_ASSERT(one->document != NULL);
+    const blk_result found = blk_document_info_get(one->document, &info);
+    BK_ASSERT(found == BLK_OK);
+    return info;
+}
+
+// The text of now is the one that was sent, or that waits.
+static void sync_seen(bk_lsp_document *one) {
+    const blk_document_info info = sync_info(one);
+    BK_ASSERT(info.version >= one->commands);
+    one->content = info.content;
+    one->commands = info.version;
+}
+
+// Whether the text is the one that was seen: the number of its content says so, or the only command
+// since then has no changes. The changes that a document has are the ones of its last command.
+static bool sync_is_seen(const bk_lsp_document *one) {
+    const blk_document_info info = sync_info(one);
+    BK_ASSERT(info.version >= one->commands);
+    if (info.content == one->content) return true;
+    return info.version == one->commands + 1U && blk_document_changes(one->document, NULL, 0) == 0;
+}
+
 // Writing ----------------------------------------------------------------------------------------
 
 static void write_letters(bk_lsp_write *write, const blk_text *text, uint64_t start, uint64_t end) {
@@ -302,11 +327,12 @@ static bool sync_whole_say(
 }
 
 // What is different since the snapshot. False if nobody knows: there are too many changes, or the
-// app did not say all of them.
+// app did not say all of the commands.
 static bool sync_pieces(
     const bk_lsp_sync *self, const bk_lsp_document *one, bk_lsp_pieces *pieces) {
     BK_ASSERT(one->before != NULL);
     BK_ASSERT(pieces->count == 0);
+    if (sync_info(one).version != one->commands + 1U) return false;
     const uint32_t count = blk_document_changes(one->document, self->changes, BK_LSP_CHANGES_MAX);
     if (count > BK_LSP_CHANGES_MAX) return false;
     uint64_t bytes = blk_text_end(blk_snapshot_text(one->before)).byte;
@@ -353,6 +379,7 @@ static bool sync_pieces_say(const bk_lsp_sync *self, bk_lsp_client *client,
 void bk_lsp_sync_done(const bk_lsp_client *client, bk_lsp_document *one) {
     BK_ASSERT(one->document != NULL);
     sync_release(one);
+    sync_seen(one);
     one->is_late = false;
     if (!sync_is_inside(client, one) && client->offers.sync != BK_LSP_SYNC_CHANGES) return;
     // Without one, all of the text goes the next time.
@@ -486,6 +513,7 @@ bk_result bk_lsp_sync_add(bk_lsp_sync *self, blk_document *document, blk_piece a
     if (language.text_bytes > 0) {
         bk_memory_copy(one->language, language.text, language.text_bytes);
     }
+    sync_seen(one);
     *added = one;
     return BK_OK;
 }
@@ -507,21 +535,26 @@ bk_result bk_lsp_sync_changed(bk_lsp_sync *self, bk_lsp_client *client, uint32_t
     bk_lsp_document *one = bk_lsp_sync_get(self, number);
     BK_ASSERT(!client->write.is_open);
     if (one == NULL) return BK_INVALID;
+    if (sync_is_seen(one)) {
+        sync_seen(one);
+        return bk_lsp_sync_tell(self, client, one) ? BK_OK : BK_LIMIT_REACHED;
+    }
     BK_ASSERT(one->version < INT32_MAX);
     one->version += 1;
     if (!one->is_told || !sync_has(client, sync_method(client, one))) {
         // The server may take changes later, so it gets all the text then.
+        sync_seen(one);
         if (one->is_told) one->is_late = true;
         sync_release(one);
         return bk_lsp_sync_tell(self, client, one) ? BK_OK : BK_LIMIT_REACHED;
     }
     bk_lsp_pieces pieces = {.list = self->pieces, .list_max = BK_LSP_CHANGES_MAX};
-    // Without pieces the command wrote what there was.
     if (!one->is_late && one->before != NULL && sync_pieces(self, one, &pieces) &&
-        (pieces.count == 0 || sync_pieces_say(self, client, one, &pieces))) {
+        sync_pieces_say(self, client, one, &pieces)) {
         bk_lsp_sync_done(client, one);
         return BK_OK;
     }
+    sync_seen(one);
     one->is_late = true;
     sync_release(one);
     return bk_lsp_sync_tell(self, client, one) ? BK_OK : BK_LIMIT_REACHED;
