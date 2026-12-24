@@ -40,8 +40,8 @@ Versions 0.x may break the API. Each one says how to move to it.
   tests.
 - With ranges that change together (`blk_editor_link`), a command that waits for tokens after some of its letters went
   in copies them to the other ranges when it ends. `blk_editor_tokens_need` said that there was nothing to do.
-- `BLK_SNAPSHOT_HOLDS_MEMORY` is not said any more when there may be no room without the snapshot either. It is
-  `BLK_LIMIT_REACHED` then, with what to reserve in `missing_bytes`.
+- A large edit that was refused with `BLK_SNAPSHOT_HOLDS_MEMORY` has room when the snapshot goes away, also in a small
+  document that is almost full.
 - `:s` of `blinky_vim` keeps one text for all its matches if they are all the same, and only the text of each one if not.
   `:%s/x/yy/` over 100,000 lines was too large for one command.
 - `blk_document_edit_room` and `blk_document_undo_room` say if a command, an undo or a redo would fit, and how much to

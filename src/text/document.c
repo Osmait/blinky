@@ -168,6 +168,7 @@ bk_result bk_document_create(const bk_document_options *options, bk_document **c
     document->limits = *limits;
     document->root = BK_TREE_NONE;
     document->dying.root = BK_TREE_NONE;
+    document->version_held = UINT64_MAX;
     document->recovery.blocks_spare = plan.blocks_spare;
     atomic_init(&document->released, NULL);
     document_layout(document, &arena, limits, plan);

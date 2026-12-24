@@ -300,10 +300,9 @@ static uint64_t room_splits(const bk_document *document) {
     return ((splits + ITEMS_PER_NODE - 1U) / ITEMS_PER_NODE) + (2U * level) + 1U;
 }
 
-// Whether there are not enough nodes, also after forgetting all that can be forgotten and without
-// snapshots. With one alive the recovery has still to run after it goes away, so to say that there
-// would be room needs some more. With `edits_max` changes or less there always is.
-static bool room_is_hopeless(const room_search *search) {
+// Whether so many nodes more than what the command needs are not there, also after forgetting all
+// that can be forgotten and without snapshots.
+static bool room_lacks(const room_search *search, uint64_t more) {
     const bk_document *document = search->document;
     const bk_history *history = &document->history;
     const bk_room *room = search->room;
@@ -316,10 +315,7 @@ static bool room_is_hopeless(const room_search *search) {
     }
     BK_ASSERT(used <= document->nodes.count_total);
     BK_ASSERT(document->nodes.count_free <= document->nodes.count_total);
-    const bool waits = bk_snapshots_oldest(document) != BK_SNAPSHOTS_NONE;
-    const bool may_split = waits && room->changes > document->limits.edits_max;
-    const uint64_t needed = room_nodes(search, true) + (may_split ? room_splits(document) : 0U);
-    return needed > document->nodes.count_total - used;
+    return room_nodes(search, true) + more > document->nodes.count_total - used;
 }
 
 static bool room_has_nodes(room_search *search) {
@@ -468,6 +464,20 @@ static bool room_may_have_bytes(const room_search *search) {
     return text + search->room->text_bytes <= document->limits.text_bytes_max;
 }
 
+// `BK_SNAPSHOT_HOLDS_MEMORY` promised that the command fits without the snapshot, and that is so if
+// something is forgotten now. After a recovery, that may split more pieces than it joins, maybe
+// not. False if there is nothing to do for it.
+static bool room_keep_promise(room_search *search) {
+    const bk_document *document = search->document;
+    BK_ASSERT(search->room->changes > 0);
+    BK_ASSERT(search->steps_all > 0);
+    if (document->version != document->version_held) return false;
+    if (search->steps_all > 1 && document->recovery.phase != BK_RECOVERY_NONE) return false;
+    if (bk_snapshots_oldest(document) != BK_SNAPSHOTS_NONE) return false;
+    if (!room_has_blocks(search) || room_lacks(search, 0)) return false;
+    return room_lacks(search, room_splits(document)) && room_forget_one(search);
+}
+
 static uint64_t room_freed(const bk_document *document) {
     BK_ASSERT(document->blocks.count_free <= document->blocks.count_total);
     BK_ASSERT(document->nodes.count_free <= document->nodes.count_total);
@@ -546,6 +556,7 @@ bk_result bk_room_make(bk_document *document, const bk_room *room, bk_answer *an
             continue;
         }
         if (room_collect(&search)) continue;
+        if (has_bytes && room_keep_promise(&search)) continue;
         if (search.steps == STEPS_BEFORE_FORGETTING) {
             search.steps = 0;
             if (room_forget_old(&search)) continue;
@@ -555,7 +566,7 @@ bk_result bk_room_make(bk_document *document, const bk_room *room, bk_answer *an
             continue;
         }
         // Nothing is forgotten, and nobody waits, if that is not going to be enough.
-        if (!search.may_forget && room_is_hopeless(&search)) {
+        if (!search.may_forget && room_lacks(&search, 0)) {
             if (room_recover(&search)) continue;
             // A recovery that is in the middle lacks the nodes that a snapshot has. Without it, it
             // goes on, and the text may need fewer.
@@ -577,5 +588,6 @@ bk_result bk_room_make(bk_document *document, const bk_room *room, bk_answer *an
         search_renew(&search);
     }
     room_missing(&search);
+    if (result == BK_SNAPSHOT_HOLDS_MEMORY) document->version_held = document->version;
     return result;
 }

@@ -106,6 +106,7 @@ struct bk_document {
     uint32_t root;
 
     uint64_t version;       // It only goes up.
+    uint64_t version_held;  // The last one with a `BK_SNAPSHOT_HOLDS_MEMORY`, or UINT64_MAX.
     uint32_t content;       // Going back gives the number that there was.
     uint32_t content_count; // The last number given.
     bool newline_is_pair;   // What is written when saving: `\r\n` or `\n`.
