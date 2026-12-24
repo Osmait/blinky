@@ -10,12 +10,16 @@
 #include "vim/letters.h"
 #include "vim/lines.h"
 #include "vim/mappings.h"
+#include "vim/normal.h"
 #include "vim/pending.h"
 #include "vim/put.h"
+#include "vim/regions.h"
 #include "vim/registers.h"
 #include "vim/scratch.h"
 #include "vim/search.h"
 #include "vim/structs.h"
+#include "vim/targets.h"
+#include "vim/visual.h"
 
 #include <stdbool.h>
 #include <stddef.h>
@@ -87,9 +91,40 @@ static bool line_run(bk_vim_window *window) {
     bk_vim_history_add(line_history(window), line, vim->options.history);
     line_close(window);
     BK_ASSERT(window->mode != BK_VIM_COMMAND_LINE);
+    window->pending.line = line;
     if (kind != ':') return bk_vim_search_run(window, line, kind == '/', count);
+    window->held = (bk_vim_held){.pending = window->pending,
+        .from = bk_vim_place_of(window, window->cursor),
+        .frames = vim->frames_count,
+        .is_held = window->pending.op != BK_VIM_OP_NONE};
     bk_vim_pending_clear(window);
-    return bk_vim_ex_type(window, line);
+    if (!bk_vim_ex_type(window, line)) return false;
+    // The keys of a `:normal` are not done yet.
+    if (!window->held.is_held || vim->frames_count > window->held.frames) return true;
+    return bk_vim_line_held(window);
+}
+
+bool bk_vim_line_held(bk_vim_window *window) {
+    const bk_vim_place from = window->held.from;
+    const bk_vim_mode mode = window->mode;
+    BK_ASSERT(window->held.is_held);
+    window->held.is_held = false;
+    if (mode != BK_VIM_NORMAL && !bk_vim_is_visual(mode)) return true;
+    if (window->vim->blocked.number != 0) return true;
+    window->pending = window->held.pending;
+    const bk_vim_operator op = window->pending.op;
+    BK_ASSERT(op != BK_VIM_OP_NONE);
+    if (bk_vim_is_visual(mode)) { // What the command left selected is the text.
+        const bk_vim_region area = bk_vim_visual_take(window, op);
+        return bk_vim_operate_pending(window, &area);
+    }
+    if (from.row > bk_vim_row_last(window)) return false;
+    if (from.column > bk_vim_line_size(window, from.row)) return false;
+    const bk_vim_target target = {
+        .place = bk_vim_place_of(window, window->cursor), .reach = BK_VIM_EXCLUSIVE};
+    window->cursor = bk_vim_byte_of(window, from);
+    const bk_vim_region region = bk_vim_region_to(window, op, from, &target);
+    return bk_vim_operate_pending(window, &region);
 }
 
 /// The text changed: `'incsearch'` shows where it is.

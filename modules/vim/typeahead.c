@@ -137,6 +137,19 @@ void bk_vim_repeat_key(struct blk_vim *vim, uint32_t key) {
     if (vim->is_repeat_recording) bk_vim_record_key(&vim->repeat_next, key);
 }
 
+void bk_vim_repeat_line(struct blk_vim *vim, bk_vim_text line) {
+    uint32_t at = 0;
+    BK_ASSERT(vim->is_repeat_recording);
+    while (at < line.size) {
+        const uint32_t point = bk_utf8_point(line.bytes + at);
+        if (point < 0x20U || point == 0x7FU) bk_vim_repeat_key(vim, BK_VIM_CTRL('v'));
+        bk_vim_repeat_key(vim, point);
+        at += bk_utf8_point_bytes(point);
+    }
+    bk_vim_repeat_key(vim, BK_VIM_KEY_ENTER);
+    BK_ASSERT(at == line.size);
+}
+
 void bk_vim_repeat_keep(struct blk_vim *vim) {
     BK_ASSERT(vim->repeat_next.max == vim->repeat.max);
     BK_ASSERT(vim->repeat_next.keys != vim->repeat.keys);

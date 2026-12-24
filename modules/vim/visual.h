@@ -14,6 +14,9 @@ void bk_vim_visual_close(bk_vim_window *window);
 /// The area as an operator has it.
 bk_vim_region bk_vim_visual_region(const bk_vim_window *window);
 
+/// The area for an operator, and leaves Visual mode with the cursor where it starts.
+bk_vim_region bk_vim_visual_take(bk_vim_window *window, bk_vim_operator op);
+
 /// Whether the cursor is at the left of a block.
 bool bk_vim_visual_is_left(const bk_vim_window *window);
 

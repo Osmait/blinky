@@ -200,11 +200,90 @@ static void a_window_that_closes_is_free_again(void) {
     vim_world_close(&world);
 }
 
+/// Some keys over a text, and how it ends.
+typedef struct typed_case {
+    const char *text;
+    const char *keys;
+    const char *after;
+    uint64_t cursor;
+} typed_case;
+
+static void check_typed(const typed_case *cases, uint32_t count) {
+    for (uint32_t index = 0; index < count; index += 1) {
+        vim_world world;
+        open_text(&world, cases[index].text);
+        TEST_CHECK(vim_world_keys(&world, cases[index].keys) == BLK_OK);
+        vim_world_check(&world, cases[index].after, cases[index].cursor);
+        vim_world_close(&world);
+    }
+}
+
+/// What Neovim 0.13 does with each one, which the recorded cases do not have.
+static void a_line_after_an_operator_is_its_motion(void) {
+    static const typed_case cases[] = {
+        {"a\nb\nc\nd", "d:2<CR>", "b\nc\nd", 0},
+        {"a\nb\nc\nd", "d:2<CR>.", "c\nd", 0},
+        {"abc def\nghi jkl", "2ld:+1<CR>", "abi jkl", 2},
+        {"abc def\nghi jkl\nmno", "2ldV:+1<CR>", "mno", 2},
+        {"abc def", "2ld:nosuch<CR>x", "ab def", 2},
+        {"abc def", "2ld:<Esc>x", "ab def", 2},
+        // As people write their own text objects.
+        {"abc (def) x\nghi (jkl) y", "d:normal! f(vi(<CR>", "abc () x\nghi (jkl) y", 5},
+        {"abc (def) x\nghi (jkl) y", "d:normal! f(vi(<CR>j0.", "abc () x\nghi () y", 14},
+        {"abc (def) x", ":onoremap ih :normal! f(vi(<lt>CR><CR>cihz<Esc>", "abc (z) x", 5},
+        {"abc (def) x", "c:normal! f(<CR>Z<Esc>", "Z(def) x", 0},
+        {"one two one two one two", "d/two<CR>.", "two one two", 0},
+        {"ab cd\nef", "ld/$<CR>", "ad\nef", 1},
+    };
+    check_typed(cases, sizeof(cases) / sizeof(cases[0]));
+}
+
+static void the_last_line_has_an_end_too(void) {
+    static const typed_case cases[] = {
+        {"a\nb", ":%s/\\n/,/g<CR>", "a,b,", 0},
+        {"a\nb\n", ":%s/\\n/,/g<CR>", "a,b,,", 0},
+        {"a\nb\nc", ":%s/\\n//<CR>", "abc", 2},
+        {"a\nb\nc", ":1,2s/\\n\\=/;/g<CR>", ";a;b;c", 0},
+        {"d", ":%s/b*/X/g<CR>", "Xd", 0},
+        {"567", ":%s/\\(..\\|$\\)/<lt>\\1>/g<CR>", "<56>7<>", 0},
+    };
+    check_typed(cases, sizeof(cases) / sizeof(cases[0]));
+}
+
+static void a_question_may_be_in_each_line(void) {
+    static const char text[] = "one one\none x\none one";
+    vim_world world;
+    open_text(&world, text);
+    uint64_t time = 1;
+    TEST_CHECK(vim_world_keys(&world, ":g/one/s//two/gc<CR>") == BLK_OK);
+    TEST_CHECK(vim_world_state(&world).line_kind == 0);
+    TEST_CHECK(vim_world_state(&world).mode == BLK_VIM_COMMAND_LINE);
+    TEST_CHECK(blk_vim_command(world.vim, world.window, vim_piece("d"), time) == BLK_BUSY);
+    for (const char *key = "nya"; *key != 0; key += 1) {
+        time += 1;
+        TEST_CHECK(blk_vim_key(world.vim, world.window, (uint8_t)*key, time, NULL) == BLK_OK);
+        TEST_CHECK(vim_world_state(&world).mode == BLK_VIM_COMMAND_LINE);
+    }
+    TEST_CHECK(blk_vim_key(world.vim, world.window, 'q', time, NULL) == BLK_OK);
+    TEST_CHECK(vim_world_state(&world).mode == BLK_VIM_NORMAL);
+    TEST_CHECK(vim_world_keys(&world, "u") == BLK_OK);
+    vim_world_check(&world, text, 0);
+    vim_world_close(&world);
+    // An Escape of the app ends all of it.
+    open_text(&world, text);
+    TEST_CHECK(vim_world_keys(&world, ":g/one/s//two/gc<CR>y") == BLK_OK);
+    TEST_CHECK(blk_vim_escape(world.vim, world.window, time) == BLK_OK);
+    TEST_CHECK(vim_world_state(&world).mode == BLK_VIM_NORMAL);
+    vim_world_close(&world);
+}
+
 int main(void) {
     static const test_case cases[] = {TEST_CASE(it_moves_and_types),
         TEST_CASE(it_takes_keys_one_by_one), TEST_CASE(it_shows_what_waits_and_forgets_it),
         TEST_CASE(it_follows_the_app), TEST_CASE(it_maps_keys_and_waits_for_the_rest),
         TEST_CASE(an_action_of_the_app_gets_its_range), TEST_CASE(its_registers_are_of_the_app_too),
-        TEST_CASE(a_window_that_closes_is_free_again), TEST_CASE(its_memory_is_one_block)};
+        TEST_CASE(a_window_that_closes_is_free_again), TEST_CASE(its_memory_is_one_block),
+        TEST_CASE(a_line_after_an_operator_is_its_motion), TEST_CASE(the_last_line_has_an_end_too),
+        TEST_CASE(a_question_may_be_in_each_line)};
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

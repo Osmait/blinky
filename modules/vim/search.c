@@ -101,6 +101,13 @@ static bk_vim_target search_target(bk_vim_window *window, const bk_vim_match *ma
         .is_big = true};
 }
 
+/// Vim goes to the last letter if the place is after it, even if an operator waits.
+static void search_on_letter(const bk_vim_window *window, bk_vim_target *target) {
+    BK_ASSERT(target->place.row <= bk_vim_row_last(window));
+    if (!bk_vim_is_visual(window->mode)) target->place = bk_vim_on_letter(window, target->place);
+    BK_ASSERT(target->place.row <= bk_vim_row_last(window));
+}
+
 static bool search_next(bk_vim_window *window, const bk_vim_move *move, bk_vim_target *target) {
     const bk_vim_search *search = &window->vim->search;
     const bool is_forward = search->is_forward == (move->motion == BK_VIM_MOTION_SEARCH);
@@ -114,6 +121,7 @@ static bool search_next(bk_vim_window *window, const bk_vim_move *move, bk_vim_t
     }
     search_show(window);
     *target = search_target(window, &match);
+    search_on_letter(window, target);
     BK_ASSERT(target->is_jump);
     return true;
 }
@@ -202,6 +210,7 @@ static bool search_star(bk_vim_window *window, const bk_vim_move *move, bk_vim_t
     }
     search_show(window);
     *target = search_target(window, &match);
+    search_on_letter(window, target);
     return true;
 }
 
@@ -281,6 +290,7 @@ bool bk_vim_search_run(bk_vim_window *window, bk_vim_text line, bool is_forward,
     search_show(window);
     bk_vim_target target = search_target(window, &match);
     search_offset(window, offset, &match, &target);
+    search_on_letter(window, &target);
     BK_ASSERT(target.is_jump);
     return bk_vim_motion_done(window, &target);
 }

@@ -235,14 +235,22 @@ static bk_vim_region visual_lines(bk_vim_region region) {
     return own;
 }
 
+bk_vim_region bk_vim_visual_take(bk_vim_window *window, bk_vim_operator op) {
+    const bool has_lines = op == BK_VIM_OP_LEFT || op == BK_VIM_OP_RIGHT || op == BK_VIM_OP_FORMAT;
+    bk_vim_region region = bk_vim_visual_region(window);
+    BK_ASSERT(op != BK_VIM_OP_NONE);
+    if (has_lines) region = visual_lines(region);
+    visual_leave(window, &region);
+    BK_ASSERT(window->mode == BK_VIM_NORMAL);
+    return region;
+}
+
 bool bk_vim_visual_operate(bk_vim_window *window, bk_vim_operator op) {
     const uint32_t count = bk_vim_count(window);
     const bool is_shift = op == BK_VIM_OP_LEFT || op == BK_VIM_OP_RIGHT;
-    bk_vim_region region = bk_vim_visual_region(window);
-    if (is_shift || op == BK_VIM_OP_FORMAT) region = visual_lines(region);
     bk_vim_repeat size = visual_size(window);
     size.times = is_shift ? bk_vim_count_typed(window) : 0U;
-    visual_leave(window, &region);
+    const bk_vim_region region = bk_vim_visual_take(window, op);
     BK_ASSERT(count > 0);
     BK_ASSERT(op < BK_VIM_OP_COMMENT);
     if (!bk_vim_operate(window, op, &region, window->pending.reg, is_shift ? count : 1U)) {

@@ -256,10 +256,9 @@ static bool prefixed_bracket(bk_vim_window *window, uint32_t key, bool is_close)
     BK_ASSERT(window->pending.await == BK_VIM_AWAIT_NONE);
     if (!bk_vim_pending_add(window, key, true)) return false;
     if (key == '[' || key == ']') {
-        const bool is_forward = key == ']';
         return prefixed_move(window, (bk_vim_move){.motion = BK_VIM_MOTION_SECTION,
-                                         .is_forward = is_forward,
-                                         .is_closing = is_forward != is_close});
+                                         .is_forward = is_close,
+                                         .is_closing = (key == ']') != is_close});
     }
     const bool is_own = is_close ? key == ')' || key == '}' : key == '(' || key == '{';
     if (is_own || key == 'm' || key == 'M' || key == '*' || key == '/' || key == '#') {

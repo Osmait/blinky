@@ -283,8 +283,17 @@ typedef struct bk_vim_pending {
     uint32_t keys_count;
     uint64_t repeats; // Which ones `.` does again: not a count, nor a register.
     uint32_t surround_old;
-    bool is_literal; // CTRL-V before the letter of `f` or `r`.
+    bool is_literal;  // CTRL-V before the letter of `f` or `r`.
+    bk_vim_text line; // What was typed after the `:` or the `/` of an operator.
 } bk_vim_pending;
+
+/// An operator that waits for the end of the command of `d:`, which is its motion.
+typedef struct bk_vim_held {
+    bk_vim_pending pending;
+    bk_vim_place from;
+    uint32_t frames; // How many commands go around it.
+    bool is_held;
+} bk_vim_held;
 
 typedef struct bk_vim_command_line {
     uint32_t kind; // `:`, `/` or `?`.
@@ -334,6 +343,7 @@ typedef struct bk_vim_window {
     bool wants_again; // `want` has to be measured again.
     bool block_to_end;
     bk_vim_pending pending;
+    bk_vim_held held;
     bk_vim_insert insert;
     bk_vim_command_line line;
     bk_vim_mode line_mode; // The one to go back to.

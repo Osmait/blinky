@@ -422,7 +422,8 @@ static bool patterns_escape(bk_vim_reading *read, uint32_t letter) {
     if (bk_vim_reading_class(read, letter, false)) return true;
     switch (letter) {
     case 'n':
-        (void)patterns_letter(read, '\n');
+        // The last line has one too, although the text ends there.
+        (void)patterns_atom(read, BK_VIM_TEXT("(?:\\n|(?![^]))"), BK_VIM_ATOM_LETTERS);
         read->at_break = true;
         return true;
     case 't':

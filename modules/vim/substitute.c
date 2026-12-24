@@ -11,6 +11,7 @@
 #include "vim/letters.h"
 #include "vim/lines.h"
 #include "vim/matches.h"
+#include "vim/operators.h"
 #include "vim/scratch.h"
 #include "vim/search.h"
 #include "vim/structs.h"
@@ -102,7 +103,7 @@ static bk_vim_text substitute_pattern(bk_vim_window *window, bk_vim_text written
 }
 
 /// Whether `:s` has no pattern, so it is the last one again.
-static bool substitute_is_again(bk_vim_text argument) {
+static bool substitute_is_same(bk_vim_text argument) {
     const uint8_t sign = argument.size > 0 ? argument.bytes[0] : 0;
     BK_ASSERT(argument.bytes != NULL || argument.size == 0);
     BK_ASSERT(argument.size > 0 || sign == 0);
@@ -116,7 +117,7 @@ static bool substitute_read(
     const bk_vim_text argument = command->argument;
     BK_ASSERT(command->id <= BK_VIM_EX_SAME_TEXT);
     BK_ASSERT(parts != NULL);
-    if (command->id == BK_VIM_EX_SUBSTITUTE && !substitute_is_again(argument)) {
+    if (command->id == BK_VIM_EX_SUBSTITUTE && !substitute_is_same(argument)) {
         const uint8_t sign = argument.bytes[0];
         uint32_t at = 0;
         parts->pattern = substitute_pattern(window, bk_vim_ex_between(argument, &at), sign);
@@ -170,8 +171,36 @@ typedef struct substitute_walk {
     uint32_t from;
     uint32_t limit; // The end of the last line.
     uint32_t end;   // Of the match before, or BK_VIM_NOWHERE. An empty one there does not count.
+    uint32_t last;  // The end of the last one, or BK_VIM_NOWHERE.
     bool is_global;
+    bool has_breaks; // The pattern may take the end of a line.
 } substitute_walk;
+
+static bool substitute_has_breaks(bk_vim_text pattern) {
+    BK_ASSERT(pattern.bytes != NULL);
+    BK_ASSERT(pattern.size > 0);
+    for (uint32_t at = 0; at + 1U < pattern.size; at += 1) {
+        if (pattern.bytes[at] != '\\') continue;
+        at += 1;
+        if (pattern.bytes[at] == 'n' || pattern.bytes[at] == '_') return true;
+    }
+    return false;
+}
+
+/// Whether an empty match does not count: it is where the one before ended, or Vim does not look
+/// for it, because only the end of a line that had another one is left. A last line without letters
+/// has its own end, which is not empty in Vim.
+static bool substitute_is_again(
+    const bk_vim_window *window, const substitute_walk *walk, uint32_t start) {
+    const bk_vim_place at = bk_vim_place_of(window, start);
+    BK_ASSERT(start <= bk_vim_size(window));
+    BK_ASSERT(walk->last == BK_VIM_NOWHERE || walk->last <= start);
+    if (start == walk->end) return at.column > 0 || start < bk_vim_size(window);
+    if (at.column == 0) return false;
+    if (walk->has_breaks || walk->last == BK_VIM_NOWHERE) return false;
+    const bool is_end = at.column == bk_vim_line_size(window, at.row);
+    return is_end && start == walk->from && walk->last >= start - at.column;
+}
 
 /// The next match that counts. False if there are no more.
 static bool substitute_next(bk_vim_window *window, substitute_walk *walk, bk_vim_match *match) {
@@ -180,8 +209,9 @@ static bool substitute_next(bk_vim_window *window, substitute_walk *walk, bk_vim
     while (walk->from <= size) {
         if (!bk_vim_match_next(window, walk->from, match) || match->start > walk->limit) break;
         const bool is_empty = match->start == match->end;
-        const bool is_again = is_empty && match->start == walk->end;
+        const bool is_again = is_empty && substitute_is_again(window, walk, match->start);
         walk->end = BK_VIM_NOWHERE;
+        if (!is_again) walk->last = match->end;
         if (!walk->is_global && !is_again) {
             const uint32_t row = bk_vim_place_of(window, match->start).row;
             const uint32_t next = bk_vim_line_next(window, row);
@@ -305,7 +335,9 @@ static substitute_walk substitute_after(const bk_vim_window *window) {
     substitute_walk walk = {.from = match->end,
         .limit = size - confirm->after,
         .end = match->end,
-        .is_global = confirm->is_global};
+        .last = match->end,
+        .is_global = confirm->is_global,
+        .has_breaks = substitute_has_breaks(bk_vim_kept_text(&confirm->pattern))};
     if (!confirm->is_global) {
         const uint32_t row = bk_vim_place_of(window, match->start).row;
         const uint32_t next = bk_vim_line_next(window, row);
@@ -432,7 +464,7 @@ static bool substitute_open(bk_vim_window *window, substitute_walk *walk, const 
     bk_vim_match match = {0};
     BK_ASSERT(how->asks);
     if (!substitute_next(window, walk, &match)) {
-        if (how->may_fail) return true;
+        if (how->may_fail || bk_vim_ex_in_global(window)) return true;
         bk_vim_fail(window, BK_VIM_TEXT("E486: Pattern not found: "), parts->pattern);
         return false;
     }
@@ -468,6 +500,16 @@ static bool substitute_keep(bk_vim_window *window, const substitute_parts *parts
     return is_kept;
 }
 
+/// `:s/\\n//` joins the lines, as Vim does it: the cursor stays where the last one goes.
+static bool substitute_joins(const substitute_parts *parts) {
+    const bk_vim_text flags = parts->flags;
+    BK_ASSERT(flags.bytes != NULL || flags.size == 0);
+    BK_ASSERT(parts->pattern.size > 0);
+    if (!bk_vim_text_is(parts->pattern, BK_VIM_TEXT("\\n"))) return false;
+    if (parts->replacement.size > 0 || parts->count.size > 0 || flags.size > 1) return false;
+    return flags.size == 0 || bk_vim_text_find(BK_VIM_TEXT("glp#"), 0, flags.bytes[0]) < 4U;
+}
+
 bool bk_vim_ex_substitute(bk_vim_window *window, const bk_vim_ex_command *command) {
     bk_vim_scratch *scratch = &window->vim->scratch;
     substitute_parts parts = {0};
@@ -483,13 +525,19 @@ bool bk_vim_ex_substitute(bk_vim_window *window, const bk_vim_ex_command *comman
     if (!substitute_mean(window, parts.flags, &how)) return false;
     if (!bk_vim_match_set(window, parts.pattern, how.letters)) return false;
     if (!substitute_keep(window, &parts)) return false;
+    if (substitute_joins(&parts) && !window->vim->options.is_javascript) {
+        const uint32_t rows = range.last - range.first + 1U;
+        const uint32_t joined = range.last < bk_vim_row_last(window) ? rows + 1U : rows;
+        return joined < 2 || bk_vim_join(window, range.first, joined, false);
+    }
     substitute_walk walk = {.from = bk_vim_line_start(window, range.first),
         .limit = bk_vim_line_end(window, range.last),
         .end = BK_VIM_NOWHERE,
-        .is_global = how.is_global};
+        .last = BK_VIM_NOWHERE,
+        .is_global = how.is_global,
+        .has_breaks = substitute_has_breaks(parts.pattern)};
     BK_ASSERT(walk.from <= walk.limit);
-    // Inside of a `:g` nobody can answer.
-    if (how.asks && !how.only_counts && !bk_vim_ex_in_global(window)) {
+    if (how.asks && !how.only_counts) {
         return substitute_open(window, &walk, &how, &parts);
     }
     return substitute_all(window, &walk, &how, parts.replacement);

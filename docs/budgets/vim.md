@@ -94,5 +94,6 @@ Of `src/base/`: letters, graphemes and their classes, case, sorting and the aren
 ## How it is checked
 
 `tests/vim/corpus_replay.c` types the 22,376 cases of `parity/recorded/vim.tsv` and compares the text, the cursor, the
-mode, the registers and the first line of the screen. A case that differs on purpose would be in `tests/vim/known.txt`
-with its reason: today none is. `tests/vim/module_test.c` has what is not Vim: limits, requests, and what the app does.
+mode, the registers and the first line of the screen, and then the 572 of `parity/recorded/vim-codemirror.tsv`. A case that
+differs on purpose is in `tests/vim/known.txt`, which is empty, or in `tests/vim/known_codemirror.txt`, and its reason in
+`docs/DIVERGENCES.md`. `tests/vim/module_test.c` has what is not Vim: limits, requests, and what the app does.

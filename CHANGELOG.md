@@ -18,6 +18,9 @@ Versions 0.x may break the API. Each one says how to move to it.
 - `blinky.h` says what it did not: a struct inside of another one has its `size` too, `picks` of the proposals may not be
   NULL, an editor has one set of proposals, when `blk_completion_tick` asks nothing, and what the commands of a composition
   need.
+- `blinky_vim`, a library apart with its header `blinky_vim.h`: the keys of Vim over an editor and its view. It passes the
+  22,376 cases that Neovim 0.12.5 answered.
+- `blk_view_info.rows_seen` says how many rows of the screen have text. It takes the place of a `reserved`.
 - `blk_pattern` runs a regular expression of JavaScript over a text for the app itself, with its groups, and
   `blk_letter_columns` says how many columns a letter takes. Both are under `BLK_UNSTABLE`.
 - The lines of `blk_diff_lines` are a `blk_line_range`, so they cannot go where a `blk_range` of bytes does. All the lines

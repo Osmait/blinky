@@ -1,8 +1,10 @@
 // Writes `parity/recorded/vim.tsv` and `parity/recorded/vim-codemirror.tsv`: what Neovim 0.12.5 does with some keys.
-// Usage: node oracle/vim.mjs LIBEDITOR
+// Usage: node oracle/vim.mjs LIBEDITOR [ANSWERS]
 //
 // Neovim is not asked here. `tests/vim/diff` of libeditor, of the same owner, has what it answered: `oracle.lua` made
-// the cases, over texts and commands taken by chance, and `cm5_extract.py` took the ones of the tests of CodeMirror 5.
+// the cases, over texts and commands taken by chance, and `cm5_extract.py` took the ones of the tests of CodeMirror 5, which
+// has the MIT license, as `THIRD_PARTY_NOTICES.md` says. Nobody kept what Neovim answers to those: `oracle.sh` asks it,
+// ANSWERS is what it wrote, and only then the second file is written. The one of the repository is of Neovim 0.13.0.
 //
 // Fields are between tabs. In them `\t`, `\n`, `\r`, `\\` and `\xNN` are a letter. A line is one of these:
 //
@@ -16,7 +18,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 
-const [source] = process.argv.slice(2);
+const [source, answers] = process.argv.slice(2);
 const folder = path.join(source, 'tests/vim/diff');
 const NEVER = '\\%^\\%$x'; // What the search has before each case. It matches nothing.
 
@@ -53,7 +55,7 @@ function registers({ keys }, { regs }) {
 	return written;
 }
 
-function write(name, cases) {
+function write(name, cases, window) {
 	const lines = [];
 	const known = { text: new Map(), setup: new Map() };
 	const number = (kind, list) => {
@@ -69,7 +71,7 @@ function write(name, cases) {
 		const text = number('text', asked.lines);
 		const after = number('text', want.lines);
 		const keys = steps.length > 1 ? steps : [asked.keys];
-		const place = [text, asked.row, asked.col, number('setup', setup), layout ? `${layout.cols}x${layout.rows}` : '-'];
+		const place = [text, asked.row, asked.col, number('setup', setup), layout ? `${layout.cols}x${layout.rows}` : window];
 		const end = [escaped(want.mode), want.top ?? '-', want.row, want.col, want.vrow, want.vcol, escaped(want.cmdline ?? '')];
 		lines.push(['case', group(asked), ...place, ...keys.map(one => one === '|' ? '\\x7c' : escaped(one)), '|', ...end, after === text ? '=' : after,
 			...registers(asked, want)].join('\t'));
@@ -79,4 +81,10 @@ function write(name, cases) {
 }
 
 const read = name => JSON.parse(fs.readFileSync(path.join(folder, name), 'utf8')).cases;
-write('vim.tsv', read('corpus.json'));
+write('vim.tsv', read('corpus.json'), '-');
+if (answers) {
+	const { results } = JSON.parse(fs.readFileSync(answers, 'utf8'));
+	const cases = read('cm5_corpus.json').map((asked, index) => ({ case: asked, want: results[index] }));
+	// Neovim had its own window of 80 columns and 24 lines, and two are not of the text.
+	write('vim-codemirror.tsv', cases.filter(({ want }) => !want.error), '80x22');
+}

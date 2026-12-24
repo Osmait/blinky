@@ -196,7 +196,7 @@ static void replay_spell(blk_piece text, char *spelled, size_t spelled_max) {
     while (at < text.text_bytes) {
         TEST_CHECK(size + 8U < spelled_max);
         const uint32_t bytes = bk_utf8_letter_bytes(text.text + at, text.text_bytes - at);
-        if (bytes == 0) {
+        if (bytes == 0 || text.text[at] == 0) {
             size += (size_t)snprintf(spelled + size, 8, "<%02x>", text.text[at]);
             at += 1;
             continue;
@@ -354,7 +354,7 @@ static replay_group *replay_group_of(replay_file *file, const char *name) {
 
 static bool replay_is_known(const replay_file *file, const char *keys) {
     for (uint32_t index = 0; index < file->known_count; index += 1) {
-        if (strstr(keys, file->known[index]) != NULL) return true;
+        if (strcmp(keys, file->known[index]) == 0) return true;
     }
     return false;
 }
@@ -379,13 +379,15 @@ int main(int count, char **arguments) {
         replay_run(&file, &one, &report);
         replay_group *group = replay_group_of(&file, one.fields[0]);
         group->cases += 1;
-        if (!report.is_wrong) {
+        const bool is_known = replay_is_known(&file, one.fields[6]);
+        if (!report.is_wrong && !is_known) {
             group->passes += 1;
-        } else if (replay_is_known(&file, one.fields[6])) {
+        } else if (report.is_wrong && is_known) {
             group->known += 1;
         } else {
             wrong += 1;
             if (wrong > SHOWN_MAX && group_only == NULL) continue;
+            if (is_known) (void)fprintf(stderr, "known, and it passes: ");
             (void)fprintf(stderr, "%u %s in text %s, %s %s, setup %s, %s\n%s", index, one.fields[6],
                 one.fields[1], one.fields[2], one.fields[3], one.fields[4], one.fields[5],
                 report.text);

@@ -1,0 +1,11 @@
+# The cases of `parity/recorded/vim-codemirror.tsv` that end in another way on purpose. Each line is a name, `: ` and all
+# the keys of the case. A line whose case passes is an error. `docs/DIVERGENCES.md` has the reason of each one.
+unmap-builtin: :unmap a<CR>a
+map-ex-lhs: :map :del :w<CR>:del<CR>
+map-colon-rhs: :map a :w<CR>a
+map-colon-rhs-visual: bvb
+area-in-line: 3l<C-v>2j2<Left>AA<Esc>gvxgv
+format-asks: <C-v>jj=
+block-insert-live: <C-v>2jllIhello
+repeat-visual-mode: <C-v>jR0<Esc>2j.kvR1<Esc>k.p
+repeat-arrows: itest<Esc>.Oxyz<BS><Down><Esc>.

@@ -1,0 +1,990 @@
+text	            
+setup	set ts=4 sw=2 et
+case	macro	0	0	0	0	80x22	qqllq@q	|	n	0	0	4	0	4		=	qv:ll
+case	macro	0	0	0	0	80x22	qqllq@q@@	|	n	0	0	6	0	6		=	qv:ll
+text	word	(word)	{word	word.		word search	}word	word	word	
+case	insert	1	5	2	0	80x22	H<C-o>	|	n	0	5	2	5	2		=
+case	insert	1	2	2	0	80x22	M<C-o>	|	n	0	2	2	2	2		=
+case	insert	1	2	2	0	80x22	L<C-o>	|	n	0	2	2	2	2		=
+case	insert	1	5	2	0	80x22	[[<C-o>	|	n	0	5	2	5	2		=
+case	insert	1	2	2	0	80x22	]]<C-o>	|	n	0	2	2	2	2		=
+case	insert	1	5	2	0	80x22	G<C-o>	|	n	0	5	2	5	2		=
+case	insert	1	5	2	0	80x22	gg<C-o>	|	n	0	5	2	5	2		=
+case	insert	1	1	5	0	80x22	%<C-o>	|	n	0	1	0	1	0		=
+case	insert	1	1	5	0	80x22	{<C-o>	|	n	0	1	5	1	5		=
+case	insert	1	1	5	0	80x22	}<C-o>	|	n	0	1	5	1	5		=
+case	insert	1	1	5	0	80x22	mah'ah<C-i>	|	n	0	1	0	1	0		=
+case	insert	1	1	5	0	80x22	mah`ah<C-i>	|	n	0	1	4	1	4		=
+case	search	1	1	3	0	80x22	*<C-o>	|	n	0	1	3	1	3		=	/v:\\<word\\>
+case	search	1	1	3	0	80x22	#<C-o>	|	n	0	1	3	1	3		=	/v:\\<word\\>
+case	search	1	2	3	0	80x22	#n<C-o>	|	n	0	1	1	1	1		=	/v:\\<word\\>
+case	search	1	2	3	0	80x22	#N<C-o>	|	n	0	1	1	1	1		=	/v:\\<word\\>
+case	search	1	2	3	0	80x22	***3<C-o>	|	n	0	2	3	2	3		=	/v:\\<word\\>
+case	search	1	2	3	0	80x22	***3<C-o>2<C-i>	|	n	0	5	0	5	0		=	/v:\\<word\\>
+case	search	1	2	3	0	80x22	3*<C-o>	|	n	0	2	3	2	3		=	/v:\\<word\\>
+case	search	1	2	3	0	80x22	/dialog<CR><C-o>	|	n	0	2	3	2	3		=	/v:dialog
+case	search	1	2	3	0	80x22	?dialog<CR><C-o>	|	n	0	2	3	2	3		=	/v:dialog
+text	word	word.		word search	}word	word	word	
+case	search	1	0	2	0	80x22	*nnkdk<C-o><C-o><C-o>	|	n	0	0	2	0	2		2	"V:(word)\n{word\n	1V:(word)\n{word\n	/v:\\<word\\>
+case	search	1	0	2	0	80x22	*nnkdk<C-o><C-i><C-i>	|	n	0	1	0	1	0		2	"V:(word)\n{word\n	1V:(word)\n{word\n	/v:\\<word\\>
+text	 wOrd1 (#%	 word3] 	aopop pop 0 1 2 3 4	 (a) [b] {c} 	int getchar(void) {	  static char buf[BUFSIZ];	  static char *bufp = buf;	  if (n == 0) {  /* buffer is empty */	    n = read(0, buf, sizeof buf);	    bufp = buf;	  }		  return (--n >= 0) ? (unsigned char) *bufp++ : EOF;	 	}	
+case	normal	3	0	4	0	80x22	\x7c	|	n	0	0	0	0	0		=
+case	normal	3	0	4	0	80x22	3|	|	n	0	0	2	0	2		=
+case	normal	3	0	1	0	80x22	h	|	n	0	0	0	0	0		=
+case	normal	3	0	5	0	80x22	3h	|	n	0	0	2	0	2		=
+case	normal	3	0	0	0	80x22	l	|	n	0	0	1	0	1		=
+case	normal	3	0	0	0	80x22	2l	|	n	0	0	2	0	2		=
+case	normal	3	0	5	0	80x22	j	|	n	0	1	5	1	5		=
+case	normal	3	0	5	0	80x22	2j	|	n	0	2	5	2	5		=
+case	normal	3	0	0	0	80x22	1000j	|	n	0	15	0	15	0		=
+case	normal	3	1	5	0	80x22	k	|	n	0	0	5	0	5		=
+case	normal	3	2	4	0	80x22	2k	|	n	0	0	4	0	4		=
+case	normal	3	2	4	0	80x22	1000k	|	n	0	0	4	0	4		=
+case	normal	3	0	0	0	80x22	w	|	n	0	0	1	0	1		=
+case	normal	3	12	12	0	80x22	5jj7k	|	n	0	8	12	8	12		=
+case	normal	3	0	0	0	80x22	$2j	|	n	0	2	18	2	18		=
+case	normal	3	11	0	0	80x22	w	|	n	0	12	2	12	2		=
+case	normal	3	12	51	0	80x22	w	|	n	0	14	0	14	0		=
+case	normal	3	0	0	0	80x22	2w	|	n	0	0	7	0	7		=
+case	normal	3	0	7	0	80x22	w	|	n	0	1	1	1	1		=
+case	normal	3	15	0	0	80x22	w	|	n	0	15	0	15	0		=
+case	normal	3	0	0	0	80x22	1000w	|	n	0	15	0	15	0		=
+case	normal	3	0	0	0	80x22	W	|	n	0	0	1	0	1		=
+case	normal	3	0	1	0	80x22	2W	|	n	0	1	1	1	1		=
+case	normal	3	0	0	0	80x22	e	|	n	0	0	5	0	5		=
+case	normal	3	0	0	0	80x22	2e	|	n	0	0	9	0	9		=
+case	normal	3	0	9	0	80x22	e	|	n	0	1	5	1	5		=
+case	normal	3	15	0	0	80x22	e	|	n	0	15	0	15	0		=
+case	normal	3	0	0	0	80x22	1000e	|	n	0	15	0	15	0		=
+case	normal	3	1	5	0	80x22	b	|	n	0	1	1	1	1		=
+case	normal	3	1	5	0	80x22	2b	|	n	0	0	7	0	7		=
+case	normal	3	1	1	0	80x22	b	|	n	0	0	7	0	7		=
+case	normal	3	0	0	0	80x22	b	|	n	0	0	0	0	0		=
+case	normal	3	15	0	0	80x22	1000b	|	n	0	0	0	0	0		=
+case	normal	3	1	5	0	80x22	ge	|	n	0	0	9	0	9		=
+case	normal	3	1	1	0	80x22	2ge	|	n	0	0	5	0	5		=
+case	normal	3	1	1	0	80x22	ge	|	n	0	0	9	0	9		=
+case	normal	3	0	0	0	80x22	ge	|	n	0	0	0	0	0		=
+case	normal	3	15	0	0	80x22	1000ge	|	n	0	0	0	0	0		=
+case	normal	3	3	1	0	80x22	gg	|	n	0	0	1	0	1		=
+case	normal	3	0	0	0	80x22	3gg	|	n	0	2	0	2	0		=
+case	normal	3	3	1	0	80x22	G	|	n	0	15	0	15	0		=
+case	normal	3	0	0	0	80x22	3G	|	n	0	2	0	2	0		=
+case	normal	3	0	8	0	80x22	0	|	n	0	0	0	0	0		=
+case	normal	3	0	8	0	80x22	^	|	n	0	0	1	0	1		=
+case	normal	3	0	8	0	80x22	+	|	n	0	1	1	1	1		=
+case	normal	3	1	4	0	80x22	-	|	n	0	0	1	0	1		=
+case	normal	3	0	8	0	80x22	6_	|	n	0	5	2	5	2		=
+case	normal	3	0	1	0	80x22	$	|	n	0	0	9	0	9		=
+case	normal	3	0	3	0	80x22	2$	|	n	0	1	7	1	7		=
+case	visual	3	0	1	0	80x22	v$	|	v	0	0	10	0	1		=
+case	normal	3	2	0	0	80x22	fp	|	n	0	2	2	2	2		=
+case	normal	3	2	2	0	80x22	2fp	|	n	0	2	6	2	6		=
+case	normal	3	2	0	0	80x22	f2	|	n	0	2	14	2	14		=
+case	normal	3	2	0	0	80x22	tp	|	n	0	2	1	2	1		=
+case	normal	3	2	2	0	80x22	2tp	|	n	0	2	5	2	5		=
+case	normal	3	2	4	0	80x22	Fp	|	n	0	2	2	2	2		=
+case	normal	3	2	6	0	80x22	2Fp	|	n	0	2	2	2	2		=
+case	normal	3	2	4	0	80x22	Tp	|	n	0	2	3	2	3		=
+case	normal	3	2	6	0	80x22	2Tp	|	n	0	2	3	2	3		=
+case	normal	3	3	1	0	80x22	%	|	n	0	3	3	3	3		=
+case	normal	3	3	5	0	80x22	%	|	n	0	3	7	3	7		=
+case	normal	3	3	9	0	80x22	%	|	n	0	3	11	3	11		=
+case	normal	3	4	1	0	80x22	%	|	n	0	4	16	4	16		=
+case	normal	3	4	14	0	80x22	%	|	n	0	4	11	4	11		=
+text	01234"("()
+case	normal	4	0	0	0	80x22	%	|	n	0	0	0	0	0		=
+text	(")")
+case	normal	5	0	0	0	80x22	%	|	n	0	0	4	0	4		=
+text	(/*)*/)
+case	normal	6	0	0	0	80x22	%	|	n	0	0	3	0	3		=
+case	normal	3	0	0	0	80x22	$jjhjjj	|	n	0	5	17	5	17		=
+text	line 1		line 2
+case	normal	7	0	1	0	80x22	gjgjgkgk	|	n	0	0	1	0	1		=
+text	This line is intentionally long. It tests movements of gj and gk over wrapped lines. Starts on the end of this line, then makes a step up and back to set the origin for j and k.	This line is supposed to be even longer than the previous. I will jump here and make another wiggle with gj and gk, before I jump back to the line above. Both wiggles should not change my cursor's target character but both j/k and gj/gk change each other's reference position.
+case	normal	8	0	0	0	80x22	$gkgjj3gkgj2gjk	|	n	0	0	176	0	176		=
+text	Thislineisintentionallylongtotestmovementofgjandgkoverwrappedlines.
+case	normal	9	0	4	0	80x22	gj10gkgjgj	|	n	0	0	4	0	4		=
+text	This line is intentionally long to test movement of g$ and g0 over wrapped lines.
+case	search	10	0	4	0	80x22	g<Down>g0g$	|	n	0	0	80	0	80		=
+text	a		b	c		d
+case	normal	11	0	0	0	80x22	}	|	n	0	1	0	1	0		=
+case	normal	11	5	0	0	80x22	{	|	n	0	4	0	4	0		=
+text	sentence1.			sentence2		sentence3. sentence4	   sentence5? sentence6!
+case	normal	12	6	23	0	80x22	(2((((((	|	n	0	0	0	0	0		=
+case	normal	12	0	0	0	80x22	2)))))))	|	n	0	6	23	6	23		=
+text	a	a				b	c							d		e	f
+case	normal	13	10	0	0	80x22	{{2}2}	|	n	0	16	0	16	0		=
+text	 word1 
+text	word1 
+case	normal	14	0	0	0	80x22	dl	|	n	0	0	0	0	0		15	"v: 	-v: 
+text	 word1
+case	normal	14	0	6	0	80x22	dl	|	n	0	0	5	0	5		16	"v: 	-v: 
+text	ord1 
+case	normal	14	0	0	0	80x22	2dl	|	n	0	0	0	0	0		17	"v: w	-v: w
+text	 wrd1 
+case	normal	14	0	3	0	80x22	dh	|	n	0	0	2	0	2		18	"v:o	-v:o
+text	 word1	word2	 word3
+text	 word3
+case	normal	19	0	3	0	80x22	dj	|	n	0	0	3	0	3		20	"V: word1\nword2\n	1V: word1\nword2\n
+case	normal	14	0	3	0	80x22	dj	|	n	0	0	3	0	3		=
+case	normal	19	1	3	0	80x22	dk	|	n	0	0	3	0	3		20	"V: word1\nword2\n	1V: word1\nword2\n
+case	normal	14	0	3	0	80x22	dk	|	n	0	0	3	0	3		=
+case	normal	14	0	0	0	80x22	dw	|	n	0	0	0	0	0		15	"v: 	-v: 
+text	 word1 word2
+text	 word2
+case	normal	21	0	1	0	80x22	dw	|	n	0	0	1	0	1		22	"v:word1 	-v:word1 
+text	  բարև»eµg  
+text	  
+case	normal	23	0	0	0	80x22	dwdwdwde	|	n	0	0	0	0	0		24	"v:eµg	-v:eµg
+text	 
+case	normal	14	0	1	0	80x22	dw	|	n	0	0	0	0	0		25	"v:word1 	-v:word1 
+text	 word1	word2
+text	 	word2
+case	normal	26	0	1	0	80x22	dw	|	n	0	0	0	0	0		27	"v:word1	-v:word1
+text	 word1		word2
+text	 		word2
+case	normal	28	0	1	0	80x22	dw	|	n	0	0	0	0	0		29	"v:word1	-v:word1
+text		  	word
+text	  	word
+case	normal	30	0	0	0	80x22	dw	|	n	0	0	1	0	1		31	"V:\n	1V:\n
+text		word
+text	word
+case	normal	32	0	0	0	80x22	dw	|	n	0	0	0	0	0		33	"V:\n	1V:\n
+text			
+text		
+case	normal	34	0	0	0	80x22	dw	|	n	0	0	0	0	0		35	"V:\n	1V:\n
+text	  	   	
+text		   	
+case	normal	36	0	0	0	80x22	dw	|	n	0	0	0	0	0		37	"v:  	-v:  
+text	  		
+case	normal	38	0	0	0	80x22	dw	|	n	0	0	0	0	0		34	"v:  	-v:  
+text	word1	   	word2
+text		   	word2
+case	normal	39	0	0	0	80x22	dw	|	n	0	0	0	0	0		40	"v:word1	-v:word1
+text		abc
+text		ab
+case	normal	41	1	2	0	80x22	dw	|	n	0	1	1	1	1		42	"v:c	-v:c
+text	
+case	normal	26	0	1	0	80x22	d2w	|	n	0	0	0	0	0		43	"V: word1\nword2\n	1V: word1\nword2\n
+text	word		
+case	normal	44	0	0	0	80x22	de	|	n	0	0	0	0	0		34	"v:word	-v:word
+text	word			
+text	wor
+case	normal	45	0	3	0	80x22	de	|	n	0	0	2	0	2		46	"v:d\n\n\n	1v:d\n\n\n
+text	   			
+case	normal	47	0	0	0	80x22	de	|	n	0	0	0	0	0		43	"V:   \n\n\n\n	1V:   \n\n\n\n
+case	normal	41	1	2	0	80x22	de	|	n	0	1	1	1	1		42	"v:c	-v:c
+text				
+case	normal	48	2	0	0	80x22	db	|	n	0	1	0	1	0		34	"V:\n	1V:\n
+text			word
+case	normal	49	2	0	0	80x22	db	|	n	0	1	0	1	0		32	"V:\n	1V:\n
+text			d
+case	normal	49	2	3	0	80x22	db	|	n	0	2	0	2	0		50	"v:wor	-v:wor
+case	normal	37	2	0	0	80x22	db	|	n	0	0	0	0	0		43	"V:\n   \n	1V:\n   \n
+text	abc	
+case	normal	51	0	0	0	80x22	db	|	n	0	0	0	0	0		=
+case	normal	34	1	0	0	80x22	dge	|	n	0	0	0	0	0		43	"V:\n\n	1V:\n\n
+text	wor	
+case	normal	44	1	0	0	80x22	dge	|	n	0	0	2	0	2		52	"v:d\n	1v:d\n
+text		  	
+case	normal	53	2	0	0	80x22	dge	|	n	0	0	0	0	0		43	"V:\n  \n\n	1V:\n  \n\n
+case	normal	51	0	0	0	80x22	dge	|	n	0	0	0	0	0		=
+case	normal	14	0	1	0	80x22	de	|	n	0	0	1	0	1		24	"v:word1	-v:word1
+text	 word1	word2 
+text	word2 
+case	normal	54	1	0	0	80x22	db	|	n	0	0	0	0	0		55	"V: word1\n	1V: word1\n
+text	 word3] 	aopop pop 0 1 2 3 4	 (a) [b] {c} 	int getchar(void) {	  static char buf[BUFSIZ];	  static char *bufp = buf;	  if (n == 0) {  /* buffer is empty */	    n = read(0, buf, sizeof buf);	    bufp = buf;	  }		  return (--n >= 0) ? (unsigned char) *bufp++ : EOF;	 	}	
+case	normal	3	0	3	0	80x22	dd	|	n	0	0	3	0	3		56	"V: wOrd1 (#%\n	1V: wOrd1 (#%\n
+text	aopop pop 0 1 2 3 4	 (a) [b] {c} 	int getchar(void) {	  static char buf[BUFSIZ];	  static char *bufp = buf;	  if (n == 0) {  /* buffer is empty */	    n = read(0, buf, sizeof buf);	    bufp = buf;	  }		  return (--n >= 0) ? (unsigned char) *bufp++ : EOF;	 	}	
+case	normal	3	0	3	0	80x22	2dd	|	n	0	0	3	0	3		57	"V: wOrd1 (#%\n word3] \n	1V: wOrd1 (#%\n word3] \n
+case	normal	3	0	3	0	80x22	d2d	|	n	0	0	3	0	3		57	"V: wOrd1 (#%\n word3] \n	1V: wOrd1 (#%\n word3] \n
+text	  static char *bufp = buf;	  if (n == 0) {  /* buffer is empty */	    n = read(0, buf, sizeof buf);	    bufp = buf;	  }		  return (--n >= 0) ? (unsigned char) *bufp++ : EOF;	 	}	
+case	normal	3	0	3	0	80x22	2d3d	|	n	0	0	3	0	3		58	"V: wOrd1 (#%\n word3] \naopop pop 0 1 2 3 4\n (a) [b] {c} \nint getchar(void) {\n  static char buf[BUFSIZ];\n	1V: wOrd1 (#%\n word3] \naopop pop 0 1 2 3 4\n (a) [b] {c} \nint getchar(void) {\n  static char buf[BUFSIZ];\n
+text	 wOrd1 (#%	 word3] 	aopop pop 0 1 2 3 4	 (a) [b] {c} 	int getchar(void) {	  static char buf[BUFSIZ];	  static char *bufp = buf;	  if (n == 0) {  /* buffer is empty */	    n = read(0, buf, sizeof buf);	    bufp = buf;	  }		  return (--n >= 0) ? (unsigned char) *bufp++ : EOF;	 	}
+case	normal	3	15	0	0	80x22	dd	|	n	0	14	0	14	0		59	"V:\n	1V:\n
+text	thisistheonlyline
+case	normal	60	0	0	0	80x22	dd	|	n	0	0	0	0	0		43	"V:thisistheonlyline\n	1V:thisistheonlyline\n
+text	line1	line2
+text	inserted
+case	search	61	0	0	0	80x22	cGinserted	|	i	0	0	8	0	8		62	"V:line1\nline2\n	1V:line1\nline2\n
+case	normal	26	0	1	0	80x22	y2w	|	n	0	0	1	0	1		=	"v:word1\nword2	0v:word1\nword2
+case	normal	3	0	3	0	80x22	2y3y	|	n	0	0	3	0	3		=	"V: wOrd1 (#%\n word3] \naopop pop 0 1 2 3 4\n (a) [b] {c} \nint getchar(void) {\n  static char buf[BUFSIZ];\n	0V: wOrd1 (#%\n word3] \naopop pop 0 1 2 3 4\n (a) [b] {c} \nint getchar(void) {\n  static char buf[BUFSIZ];\n
+text		a		
+case	normal	63	0	0	0	80x22	2ddP	|	n	0	0	0	0	0		=	"V:\na\n	1V:\na\n
+text	word1 word2 word3
+case	insert	64	0	0	0	80x22	c2w	|	i	0	0	0	0	0		20	"v:word1 word2	-v:word1 word2
+case	insert	26	0	1	0	80x22	c2w	|	i	0	0	1	0	1		25	"v:word1\nword2	1v:word1\nword2
+text	 	  static char *bufp = buf;	  if (n == 0) {  /* buffer is empty */	    n = read(0, buf, sizeof buf);	    bufp = buf;	  }		  return (--n >= 0) ? (unsigned char) *bufp++ : EOF;	 	}	
+case	insert	3	0	3	0	80x22	2c3c	|	i	0	0	1	0	1		65	"V: wOrd1 (#%\n word3] \naopop pop 0 1 2 3 4\n (a) [b] {c} \nint getchar(void) {\n  static char buf[BUFSIZ];\n	1V: wOrd1 (#%\n word3] \naopop pop 0 1 2 3 4\n (a) [b] {c} \nint getchar(void) {\n  static char buf[BUFSIZ];\n
+text	  word1  word2  word3
+text	  wordword3
+case	insert	66	0	9	0	80x22	ctw<Esc>c|<Esc>2uwhc2ge	|	i	0	0	6	0	6		67	"v:1  word2  	-v:1  word2  
+case	insert	3	15	0	0	80x22	cc	|	i	0	15	0	15	0		=	"V:\n	1V:\n
+text	1234	5678	abcdefg
+text	1hello	5hello	ahellofg
+case	visual	68	0	1	0	80x22	<C-v>2jlllchello<Esc>	|	n	0	0	5	0	5		69	"\x164:234\n678\nbcde	1\x164:234\n678\nbcde	.v:hello
+text	1fo4	5fo8	afodefg
+case	visual	68	0	1	0	80x22	<C-v>2jlcfo<Esc>	|	n	0	0	2	0	2		70	"\x162:23\n67\nbc	1\x162:23\n67\nbc	.v:fo
+text	1234	5678	abcdefg	xyz
+text	12+-34	56+-78	ab+-cdefg	xyz
+case	visual	71	0	2	0	80x22	<C-v>2jlI+-<Esc>	|	n	0	0	2	0	2		72	.v:+-
+text	01234 line 1	56789 line 2	abcdefg line 3	line 4
+text	0A4 line 1	5A9 line 2	aAefg line 3	line 4
+case	visual	73	0	0	0	80x22	3l<C-v>2j2<Left>AA<Esc>gvxgv	|	\x16	0	2	1	0	3		74	"\x163:123\n678\nbcd	1\x163:123\n678\nbcd	.v:A
+text	1	5	afg
+case	visual	68	0	1	0	80x22	<C-v>2jllld	|	n	0	0	0	0	0		75	"\x164:234\n678\nbcde	1\x164:234\n678\nbcde
+text	1	5	a
+case	visual	68	0	1	0	80x22	<C-v>2jlD	|	n	0	0	0	0	0		76	"\x166:234\n678\nbcdefg	1\x166:234\n678\nbcdefg
+text	1234	5678	abcdefg	
+text	1hello{	5hello{	ahello{fg	
+case	visual	77	0	1	0	80x22	<C-v>2jlllshello{<Esc>	|	n	0	0	6	0	6		78	"\x164:234\n678\nbcde	1\x164:234\n678\nbcde	.v:hello{
+text	xOrd1 (#%	 word3] 	aopop pop 0 1 2 3 4	 (a) [b] {c} 	int getchar(void) {	  static char buf[BUFSIZ];	  static char *bufp = buf;	  if (n == 0) {  /* buffer is empty */	    n = read(0, buf, sizeof buf);	    bufp = buf;	  }		  return (--n >= 0) ? (unsigned char) *bufp++ : EOF;	 	}	
+case	ex	3	0	0	0	80x22	<Esc><Esc>vc<Esc><C-v>I<Esc>Rx<C-[>vV<C-v>v<C-c>a<Esc>v:y<CR>	|	n	0	0	0	0	0		79	"V:xOrd1 (#%\n	0V:xOrd1 (#%\n	-v: 
+text	 WORD1	WORD2
+case	normal	26	0	1	0	80x22	g~2w	|	n	0	0	1	0	1		80
+text	 word1	word2	word3	word4	word5	word6
+text	 WORD1	WORD2	WORD3	WORD4	WORD5	WORD6
+case	normal	81	0	3	0	80x22	2g~3g~	|	n	0	0	3	0	3		82
+text	wa wb xx wc wd
+text	wa WB Xx wc wd
+case	normal	83	0	7	0	80x22	2gUw2guw2gUB	|	n	0	0	3	0	3		84
+text	hello	wOrld	abcde
+text	hello	woRLd	aBCDe
+case	visual	85	1	1	0	80x22	<C-v>llj~	|	n	0	1	1	1	1		86
+text	hEllo	wOrlD	aBcDe
+text	Hello	WorlD	AbcDe
+case	visual	87	0	0	0	80x22	<C-v>jjl~	|	n	0	0	0	0	0		88
+text	give	me	some	sugar
+text	ve		me	gar
+case	visual	89	0	0	0	80x22	<C-v>jx.jj.u<C-r>.	|	n	0	2	0	2	0		90	"\x161:o\nu	1\x161:o\nu	2\x161:s\ns	3\x161:i\ne
+text	 word1	word2	word3 
+text	   word1	  word2	word3 
+case	normal	91	1	3	0	80x22	>k	|	n	0	0	3	0	3		92
+case	normal	91	0	3	0	80x22	2>>	|	n	0	0	3	0	3		92
+case	normal	92	1	3	0	80x22	<lt>k	|	n	0	0	3	0	3		91
+case	normal	92	0	3	0	80x22	2<lt><lt>	|	n	0	0	3	0	3		91
+text	   word1	  word2	  word3
+text	word1	word2	word3
+case	visual	93	0	3	0	80x22	<C-v>jj=	|	n	0	0	3	0	3		94
+text	foo \tbAr\t baz
+text	foo \t\t baz
+case	insert	95	0	6	0	80x22	diw	|	n	0	0	5	0	5		96	"v:bAr	-v:bAr
+text	foo \tbaz
+case	insert	95	0	6	0	80x22	daw	|	n	0	0	5	0	5		97	"v:bAr\t 	-v:bAr\t 
+text	foo \tbAr.\t baz
+text	foo \t.\t baz
+case	insert	98	0	6	0	80x22	diw	|	n	0	0	5	0	5		99	"v:bAr	-v:bAr
+text	foo.\t baz
+case	insert	98	0	6	0	80x22	daw	|	n	0	0	3	0	3		100	"v: \tbAr	-v: \tbAr
+text	foo \t,bAr.\t baz
+text	foo \t,.\t baz
+case	insert	101	0	7	0	80x22	diw	|	n	0	0	6	0	6		102	"v:bAr	-v:bAr
+case	insert	101	0	7	0	80x22	daw	|	n	0	0	6	0	6		102	"v:bAr	-v:bAr
+text	bAr \tbaz
+text	 \tbaz
+case	insert	103	0	1	0	80x22	diw	|	n	0	0	0	0	0		104	"v:bAr	-v:bAr
+text	baz
+case	insert	103	0	1	0	80x22	daw	|	n	0	0	0	0	0		105	"v:bAr \t	-v:bAr \t
+text	bAr. \tbaz
+text	. \tbaz
+case	insert	106	0	1	0	80x22	diw	|	n	0	0	0	0	0		107	"v:bAr	-v:bAr
+case	insert	106	0	1	0	80x22	daw	|	n	0	0	0	0	0		107	"v:bAr	-v:bAr
+text	foo \tbAr
+text	foo \t
+case	insert	108	0	6	0	80x22	diw	|	n	0	0	4	0	4		109	"v:bAr	-v:bAr
+text	foo
+case	insert	108	0	6	0	80x22	daw	|	n	0	0	2	0	2		110	"v: \tbAr	-v: \tbAr
+text	foo \tbAr.
+text	foo \t.
+case	insert	111	0	6	0	80x22	diw	|	n	0	0	5	0	5		112	"v:bAr	-v:bAr
+text	foo.
+case	insert	111	0	6	0	80x22	daw	|	n	0	0	3	0	3		113	"v: \tbAr	-v: \tbAr
+case	insert	95	0	6	0	80x22	diW	|	n	0	0	5	0	5		96	"v:bAr	-v:bAr
+case	insert	95	0	6	0	80x22	daW	|	n	0	0	5	0	5		97	"v:bAr\t 	-v:bAr\t 
+case	insert	98	0	6	0	80x22	diW	|	n	0	0	5	0	5		96	"v:bAr.	-v:bAr.
+case	insert	98	0	6	0	80x22	daW	|	n	0	0	5	0	5		97	"v:bAr.\t 	-v:bAr.\t 
+case	insert	101	0	7	0	80x22	diW	|	n	0	0	5	0	5		96	"v:,bAr.	-v:,bAr.
+case	insert	101	0	7	0	80x22	daW	|	n	0	0	5	0	5		97	"v:,bAr.\t 	-v:,bAr.\t 
+text	bAr\t baz
+text	\t baz
+case	insert	114	0	1	0	80x22	diW	|	n	0	0	0	0	0		115	"v:bAr	-v:bAr
+case	insert	114	0	1	0	80x22	daW	|	n	0	0	0	0	0		105	"v:bAr\t 	-v:bAr\t 
+text	bAr.\t baz
+case	insert	116	0	1	0	80x22	diW	|	n	0	0	0	0	0		115	"v:bAr.	-v:bAr.
+case	insert	116	0	1	0	80x22	daW	|	n	0	0	0	0	0		105	"v:bAr.\t 	-v:bAr.\t 
+case	insert	108	0	6	0	80x22	diW	|	n	0	0	4	0	4		109	"v:bAr	-v:bAr
+case	insert	108	0	6	0	80x22	daW	|	n	0	0	2	0	2		110	"v: \tbAr	-v: \tbAr
+case	insert	111	0	6	0	80x22	diW	|	n	0	0	4	0	4		109	"v:bAr.	-v:bAr.
+case	insert	111	0	6	0	80x22	daW	|	n	0	0	2	0	2		110	"v: \tbAr.	-v: \tbAr.
+text	foo (bAr) baz
+text	foo () baz
+case	insert	117	0	4	0	80x22	di(	|	n	0	0	5	0	5		118	"v:bAr	-v:bAr
+case	insert	117	0	4	0	80x22	di)	|	n	0	0	5	0	5		118	"v:bAr	-v:bAr
+case	insert	117	0	4	0	80x22	dib	|	n	0	0	5	0	5		118	"v:bAr	-v:bAr
+text	foo  baz
+case	insert	117	0	4	0	80x22	da(	|	n	0	0	4	0	4		119	"v:(bAr)	-v:(bAr)
+case	insert	117	0	4	0	80x22	da)	|	n	0	0	4	0	4		119	"v:(bAr)	-v:(bAr)
+case	insert	117	0	6	0	80x22	di(	|	n	0	0	5	0	5		118	"v:bAr	-v:bAr
+case	insert	117	0	6	0	80x22	di)	|	n	0	0	5	0	5		118	"v:bAr	-v:bAr
+case	insert	117	0	6	0	80x22	da(	|	n	0	0	4	0	4		119	"v:(bAr)	-v:(bAr)
+case	insert	117	0	6	0	80x22	da)	|	n	0	0	4	0	4		119	"v:(bAr)	-v:(bAr)
+case	insert	117	0	8	0	80x22	di(	|	n	0	0	5	0	5		118	"v:bAr	-v:bAr
+case	insert	117	0	8	0	80x22	di)	|	n	0	0	5	0	5		118	"v:bAr	-v:bAr
+case	insert	117	0	8	0	80x22	da(	|	n	0	0	4	0	4		119	"v:(bAr)	-v:(bAr)
+case	insert	117	0	8	0	80x22	da)	|	n	0	0	4	0	4		119	"v:(bAr)	-v:(bAr)
+text	foo `bAr` baz
+text	foo `` baz
+case	insert	120	0	4	0	80x22	di`	|	n	0	0	5	0	5		121	"v:bAr	-v:bAr
+text	foo <bAr> baz
+text	foo <> baz
+case	insert	122	0	4	0	80x22	di>	|	n	0	0	5	0	5		123	"v:bAr	-v:bAr
+case	insert	122	0	4	0	80x22	da<lt>	|	n	0	0	4	0	4		119	"v:<bAr>	-v:<bAr>
+text	o( in(abc) )
+text	o( in )
+case	insert	124	0	5	0	80x22	dab	|	n	0	0	5	0	5		125	"v:(abc)	-v:(abc)
+text	o{ in{abc} }
+text	o{ in }
+case	insert	126	0	5	0	80x22	daB	|	n	0	0	5	0	5		127	"v:{abc}	-v:{abc}
+text	o{ in{} }
+case	insert	126	0	5	0	80x22	diB	|	n	0	0	6	0	6		128	"v:abc	-v:abc
+case	insert	126	0	5	0	80x22	da{	|	n	0	0	5	0	5		127	"v:{abc}	-v:{abc}
+case	insert	117	0	4	0	80x22	di[	|	n	0	0	4	0	4		=
+case	insert	117	0	8	0	80x22	di[	|	n	0	0	8	0	8		=
+case	insert	117	0	4	0	80x22	da[	|	n	0	0	4	0	4		=
+case	insert	117	0	8	0	80x22	da[	|	n	0	0	8	0	8		=
+case	insert	3	0	0	0	80x22	di(	|	n	0	0	0	0	0		=
+text	a{	\tbar	}b
+text	a{	}b
+case	insert	129	1	3	0	80x22	di{	|	n	0	1	0	1	0		130	"V:\tbar\n	1V:\tbar\n
+case	insert	129	1	3	0	80x22	di}	|	n	0	1	0	1	0		130	"V:\tbar\n	1V:\tbar\n
+text	ab
+case	insert	129	1	3	0	80x22	da{	|	n	0	0	1	0	1		131	"v:{\n\tbar\n}	1v:{\n\tbar\n}
+case	insert	129	1	3	0	80x22	da}	|	n	0	0	1	0	1		131	"v:{\n\tbar\n}	1v:{\n\tbar\n}
+case	insert	129	1	3	0	80x22	daB	|	n	0	0	1	0	1		131	"v:{\n\tbar\n}	1v:{\n\tbar\n}
+text	a{	\tbar	\t}b
+text	a{	\t}b
+case	insert	132	1	3	0	80x22	di{	|	n	0	1	1	1	1		133	"V:\tbar\n	1V:\tbar\n
+case	insert	132	1	3	0	80x22	di}	|	n	0	1	1	1	1		133	"V:\tbar\n	1V:\tbar\n
+case	insert	132	1	3	0	80x22	da{	|	n	0	0	1	0	1		131	"v:{\n\tbar\n\t}	1v:{\n\tbar\n\t}
+case	insert	132	1	3	0	80x22	da}	|	n	0	0	1	0	1		131	"v:{\n\tbar\n\t}	1v:{\n\tbar\n\t}
+text	a\t[	\tbar	]b
+text	a\t[	]b
+case	insert	134	1	3	0	80x22	di[	|	n	0	1	0	1	0		135	"V:\tbar\n	1V:\tbar\n
+case	insert	134	1	3	0	80x22	di]	|	n	0	1	0	1	0		135	"V:\tbar\n	1V:\tbar\n
+text	a\tb
+case	insert	134	1	3	0	80x22	da[	|	n	0	0	2	0	2		136	"v:[\n\tbar\n]	1v:[\n\tbar\n]
+case	insert	134	1	3	0	80x22	da]	|	n	0	0	2	0	2		136	"v:[\n\tbar\n]	1v:[\n\tbar\n]
+text	a\t<	\tbar	>b
+text	a\t<	>b
+case	insert	137	1	3	0	80x22	di<lt>	|	n	0	1	0	1	0		138	"V:\tbar\n	1V:\tbar\n
+case	insert	137	1	3	0	80x22	di>	|	n	0	1	0	1	0		138	"V:\tbar\n	1V:\tbar\n
+case	insert	137	1	3	0	80x22	da<lt>	|	n	0	0	2	0	2		136	"v:<\n\tbar\n>	1v:<\n\tbar\n>
+case	insert	137	1	3	0	80x22	da>	|	n	0	0	2	0	2		136	"v:<\n\tbar\n>	1v:<\n\tbar\n>
+text	<outer><inner>hello</inner></outer>
+text	<outer></outer>
+case	insert	139	0	9	0	80x22	dat	|	n	0	0	7	0	7		140	"v:<inner>hello</inner>	-v:<inner>hello</inner>
+case	insert	139	0	16	0	80x22	dat	|	n	0	0	7	0	7		140	"v:<inner>hello</inner>	-v:<inner>hello</inner>
+case	insert	139	0	20	0	80x22	dat	|	n	0	0	7	0	7		140	"v:<inner>hello</inner>	-v:<inner>hello</inner>
+text	<outer><inner></inner></outer>
+case	insert	139	0	9	0	80x22	dit	|	n	0	0	14	0	14		141	"v:hello	-v:hello
+case	insert	139	0	16	0	80x22	dit	|	n	0	0	14	0	14		141	"v:hello	-v:hello
+case	insert	139	0	20	0	80x22	dit	|	n	0	0	14	0	14		141	"v:hello	-v:hello
+case	visual	95	0	6	0	80x22	viw	|	v	0	0	7	0	5		=
+case	visual	95	0	6	0	80x22	vaw	|	v	0	0	9	0	5		=
+text	foo \tbAr,\t baz
+case	visual	142	0	6	0	80x22	viw	|	v	0	0	7	0	5		=
+case	visual	142	0	6	0	80x22	vaW	|	v	0	0	10	0	5		=
+case	visual	95	0	5	0	80x22	viw	|	v	0	0	7	0	5		=
+case	visual	95	0	7	0	80x22	viw	|	v	0	0	7	0	5		=
+case	visual	108	0	7	0	80x22	viw	|	v	0	0	7	0	5		=
+case	visual	132	1	3	0	80x22	vi{	|	v	0	1	4	1	0		=
+case	visual	132	1	3	0	80x22	va{	|	v	0	2	1	0	1		=
+text	 wo	word2	 word3
+case	normal	19	0	3	0	80x22	D	|	n	0	0	2	0	2		143	"v:rd1	-v:rd1
+case	insert	19	0	3	0	80x22	C	|	i	0	0	3	0	3		143	"v:rd1	-v:rd1
+case	normal	19	0	3	0	80x22	Y	|	n	0	0	3	0	3		=	"V: word1\n	0V: word1\n
+text	123456	123456	
+text	123456123	123456123123	123      121233	123        123
+case	visual	144	0	0	0	80x22	<C-v>j2lYGpgg<C-v>j2ly$p$jp$jP	|	n	0	2	11	2	11		145	"\x163:123\n123	0\x163:123\n123
+text	abcdefg
+text	ABCdefg
+case	normal	146	0	0	0	80x22	3~	|	n	0	0	3	0	3		147
+text	-10
+text	-7
+case	insert	148	0	0	0	80x22	<C-a>2<C-a>	|	n	0	0	1	0	1		149
+text	0
+text	-3
+case	insert	150	0	0	0	80x22	<C-x>2<C-x>	|	n	0	0	1	0	1		151
+text	__jmp1 jmp2 jmp
+text	__jmp0 jmp1 jmp
+case	insert	152	0	0	0	80x22	<C-x>l<C-x>	|	n	0	0	10	0	10		153
+text	word1/word2
+case	insert	154	0	10	0	80x22	a<C-u>	|	i	0	0	0	0	0		43
+text	word1/
+case	insert	154	0	10	0	80x22	a<C-w>	|	i	0	0	6	0	6		155
+case	insert	3	0	1	0	80x22	a	|	i	0	0	2	0	2		=
+case	insert	3	0	9	0	80x22	a	|	i	0	0	10	0	10		=
+text	foo	bar
+case	visual	156	0	0	0	80x22	vjlA	|	i	0	1	2	1	2		=
+case	insert	3	0	1	0	80x22	i	|	i	0	0	1	0	1		=
+text	testtesttest
+case	insert	43	0	0	0	80x22	3itest<Esc>	|	n	0	0	11	0	11		157	.v:test
+text	abcde
+text	abe
+case	insert	158	0	4	0	80x22	2iz<BS><BS><Esc>	|	n	0	0	1	0	1		159	.v:z<80>kb<80>kb
+case	search	3	0	0	0	80x22	i<Insert><Insert>	|	i	0	0	0	0	0		=
+text	0123456789
+text	012345679
+case	insert	160	0	10	0	80x22	i<BS>	|	i	0	0	8	0	8		161
+case	search	160	0	10	0	80x22	i<Insert><BS>	|	R	0	0	8	0	8		=
+text	A1234	BCD
+text	A12BCD
+case	insert	162	0	3	0	80x22	i<Del><Del><Del>	|	i	0	0	3	0	3		163
+text	A1	BCD
+case	normal	162	0	3	0	80x22	<Del><Del><Del>	|	n	0	0	1	0	1		164	"v:2	-v:2
+case	insert	3	0	0	0	80x22	A	|	i	0	0	10	0	10		=
+text	test	me	please
+text	testhello	me  hello	pleahellose
+case	visual	165	0	1	0	80x22	<C-v>2jllAhello<Esc>	|	n	0	0	1	0	1		166	.v:hello
+case	insert	3	0	4	0	80x22	I	|	i	0	0	1	0	1		=
+text	blah
+text	testtesttestblah
+case	insert	167	0	1	0	80x22	3Itest<Esc>	|	n	0	0	11	0	11		168	.v:test
+text	hellotest	me	please
+case	visual	165	0	0	0	80x22	<C-v>2jllIhello	|	i	0	0	5	0	5		169
+text	word1	word2
+text	word1		word2
+case	insert	170	0	4	0	80x22	o	|	i	0	1	0	1	0		171
+text		test	test	test
+case	insert	43	0	0	0	80x22	3otest<Esc>	|	n	0	3	3	3	3		172	.v:test
+text		word1	word2
+case	insert	170	0	4	0	80x22	O	|	i	0	0	0	0	0		173
+text	word1 	    word2	word3	 word4
+text	word1 word2	word3	 word4
+case	normal	174	0	4	0	80x22	J	|	n	0	0	6	0	6		175
+text	word1 word2 word3	 word4
+case	normal	174	0	4	0	80x22	3J	|	n	0	0	11	0	11		176
+text	word1	word2 	 word3
+text	word1word2  word3
+case	normal	177	0	4	0	80x22	gJgJ	|	n	0	0	11	0	11		178
+text	12	  xxxx
+text	12	aa  xxxx
+case	insert	179	1	5	0	80x22	gIaa<Esc>kgi	|	i	0	1	2	1	2		180	.v:aa
+text	___
+text	__abc	def_
+setup	set ts=4 sw=2 et	let @" = "abc\\ndef"
+case	normal	181	0	1	1	80x22	p	|	n	0	0	2	0	2		182	"v:abc\ndef	0v:abc\ndef
+text	___	  a	d	  a	d
+setup	set ts=4 sw=2 et	let @" = "  a\\nd\\n"
+case	normal	181	0	1	2	80x22	2p	|	n	0	1	2	1	2		183	"V:  a\nd\n	0V:  a\nd\n
+text	  ___
+text	  ___	  abc	    def
+setup	set ts=4 sw=2 et	let @" = "  abc\\n    def\\n"
+case	normal	184	0	0	3	80x22	]p	|	n	0	1	2	1	2		185	"V:  abc\n    def\n	0V:  abc\n    def\n
+text	  ___	  abc	def
+setup	set ts=4 sw=2 et	let @" = "    abc\\n  def\\n"
+case	normal	184	0	0	4	80x22	]p	|	n	0	1	2	1	2		186	"V:    abc\n  def\n	0V:    abc\n  def\n
+text	\t___
+text	\t___	\tabc	\t\tdef
+setup	set ts=4 sw=2 noet	let @" = "\\t\\tabc\\n\\t\\t\\tdef\\n"
+case	normal	187	0	0	5	80x22	]p	|	n	0	1	1	1	1		188	"V:\t\tabc\n\t\t\tdef\n	0V:\t\tabc\n\t\t\tdef\n
+setup	set ts=2 sw=2 noet	let @" = "  abc\\n    def\\n"
+case	normal	187	0	0	6	80x22	]p	|	n	0	1	1	1	1		188	"V:  abc\n    def\n	0V:  abc\n    def\n
+text	  abc	    def	  ___
+case	normal	184	0	0	3	80x22	[p	|	n	0	0	2	0	2		189	"V:  abc\n    def\n	0V:  abc\n    def\n
+text	_abc	def__
+case	normal	181	0	1	1	80x22	P	|	n	0	0	1	0	1		190	"v:abc\ndef	0v:abc\ndef
+text	  a	d	  a	d	___
+case	normal	181	0	1	2	80x22	2P	|	n	0	0	2	0	2		191	"V:  a\nd\n	0V:  a\nd\n
+text	wordet	another
+text	wuuuet	another
+case	normal	192	0	1	0	80x22	3ru	|	n	0	0	3	0	3		193	.v:u
+text	1  l	5  l	alllefg
+case	visual	68	2	3	0	80x22	<C-v>kkhhrl<C-v>ljr<Space>	|	n	0	0	1	0	1		194
+case	insert	3	0	1	0	80x22	R	|	R	0	0	1	0	1		=
+text	a11	a22	b33	c44	c55
+text	10	1	044	055
+case	visual	195	0	0	0	80x22	<C-v>jR0<Esc>2j.kvR1<Esc>k.p	|	n	0	0	1	0	1		196	"v:0	1V:b33\n	2\x161:c\nc	3V:a11\na22\n	-v:0	.v:1
+case	normal	3	2	2	0	80x22	mt	|	n	0	2	2	2	2		=
+text	 wOrd1 (#%	 word3] 	aopop pop 0 1 2 3 4		(a) [b] {c} 	int getchar(void) {	  static char buf[BUFSIZ];	  static char *bufp = buf;	  if (n == 0) {  /* buffer is empty */	    n = read(0, buf, sizeof buf);	    bufp = buf;	  }		  return (--n >= 0) ? (unsigned char) *bufp++ : EOF;	 	}	
+case	search	3	2	2	0	80x22	`'j3l````/=<CR>``'''`gI<CR><Esc>l````	|	n	0	4	1	4	1		197	.v:\n	/v:=
+text	 testing	 wOrd1 (#%	 word3] 	aopop pop 0 1 2 3 4	 (a) [b] {c} 	int getchar(void) {	  static char buf[BUFSIZ];	  static char *bufp = buf;	  if (n == 0) {  /* buffer is empty */	    n = read(0, buf, sizeof buf);	    bufp = buf;	  }		  return (--n >= 0) ? (unsigned char) *bufp++ : EOF;	 	}	
+case	search	3	0	0	0	80x22	Otesting<Esc>	|	n	0	0	7	0	7		198	.v:testing
+case	insert	3	2	2	0	80x22	ma	|	n	0	2	2	2	2		=
+case	insert	3	2	0	0	80x22	ma	|	n	0	2	0	2	0		=
+case	normal	3	2	2	0	80x22	]`]'	|	n	0	2	0	2	0		=
+case	insert	3	4	4	0	80x22	ma	|	n	0	4	4	4	4		=
+case	normal	3	2	2	0	80x22	[`['	|	n	0	2	0	2	0		=
+case	ex	3	1	2	0	80x22	mt:delmarks t<CR>	|	n	0	1	2	1	2		=	:v:delmarks t
+case	insert	3	1	2	0	80x22	ma	|	n	0	1	2	1	2		=
+text	12345
+text	15
+case	visual	199	0	0	0	80x22	lvlld	|	n	0	0	1	0	1		200	"v:234	-v:234
+text	a test for yank
+text	aa te test for yank
+case	visual	201	0	0	0	80x22	v3lyp	|	n	0	0	4	0	4		202	"v:a te	0v:a te
+text	motion test
+case	visual	203	0	0	0	80x22	vw	|	v	0	0	7	0	0		=
+text	init
+case	visual	204	0	1	0	80x22	v	|	v	0	0	1	0	1		=
+text	cross
+case	visual	205	0	2	0	80x22	vlhh	|	v	0	0	1	0	2		=
+case	visual	205	0	2	0	80x22	vhll	|	v	0	0	3	0	2		=
+text	cross	cross	cross	cross	cross	
+case	visual	206	3	2	0	80x22	vjkkk	|	v	0	1	2	3	2		=
+case	visual	206	1	2	0	80x22	vkjjj	|	v	0	3	2	1	2		=
+text	hello	world	foo
+case	visual	207	0	0	0	80x22	<C-v>ljj<Esc>	|	n	0	2	1	2	1		=
+text	 1	 2	 3	 4	 5
+text	 4	 5
+case	visual	208	0	0	0	80x22	lVljjd	|	n	0	0	1	0	1		209	"V: 1\n 2\n 3\n	1V: 1\n 2\n 3\n
+text	123	45	6
+case	visual	210	0	0	0	80x22	<C-v>G$2kb	|	\x16	0	0	0	0	0		=
+case	visual	68	0	0	0	80x22	<C-v>ljj6lddddd	|	n	0	0	0	0	0		43	"V:\n	1V:\n	2V:\n	3\x168:1234\n5678\nabcdefg
+text	12345	67891	abcde
+case	visual	211	1	2	0	80x22	<C-v>2lk4hjj4l	|	\x16	0	2	4	1	2		=
+case	visual	211	1	1	0	80x22	<C-v>jlv<C-v>V	|	V	0	2	2	1	1		=
+text	123456	78	abcdefg	foobar	}	
+case	visual	212	0	3	0	80x22	<C-v>jjj3k5jk	|	\x16	0	4	1	0	3		=
+text	123456	78	abcdefg	foobar
+case	visual	213	0	0	0	80x22	<C-v>3l<Esc>h<C-v>2j3l4h2l	|	\x16	0	2	3	0	2		=
+case	visual	3	0	0	0	80x22	lvlljjv	|	n	0	2	3	2	3		=
+text	 1 2 3	 4	 5
+case	visual	208	0	0	0	80x22	lVljjJ	|	n	0	0	4	0	4		214
+text	1	2	3	4	5	6	
+text	1 2 3 4 5 6
+case	visual	215	0	0	0	80x22	GVggJ	|	n	0	0	10	0	10		216
+case	visual	35	0	0	0	80x22	vk	|	v	0	0	0	0	0		=
+text	123456	foo	bar
+case	visual	217	0	0	0	80x22	lvlllygvv	|	n	0	0	4	0	4		=	"v:2345	0v:2345
+text	hello	this	is	foo	and	bar
+text	foo	and	bar
+case	visual	218	0	0	0	80x22	lVjjVgvd	|	n	0	0	1	0	1		219	"V:hello\nthis\nis\n	1V:hello\nthis\nis\n
+case	visual	217	1	2	0	80x22	<C-v>kh<C-v>	|	n	0	0	1	0	1		=
+text	abc
+text	ac
+case	insert	220	0	1	0	80x22	s<Esc>	|	n	0	0	0	0	0		221	"v:b	-v:b
+case	visual	220	0	1	0	80x22	vs<Esc>	|	n	0	0	0	0	0		221	"v:b	-v:b
+text	abcd	efgh	ijkl	mnop
+text	p
+case	visual	222	0	0	0	80x22	vlllovvjjjoOlld	|	n	0	0	0	0	0		223	"v:abcd\nefgh\nijkl\nmno	1v:abcd\nefgh\nijkl\nmno
+case	visual	222	0	1	0	80x22	<C-v>3jlloOo	|	\x16	0	3	1	0	3		=
+text	abcdef	ghijkl	mnopq	short line	long line of text
+case	visual	224	0	0	0	80x22	vllUvllulll.	|	n	0	0	3	0	3		=
+text	abcdef	ghijkl	mnopq	foo
+text	ABcdef	GHijkl	MNopq	foo
+case	visual	225	2	1	0	80x22	<C-v>kkhU	|	n	0	0	0	0	0		226
+text	this is a	unit test for visual paste
+text	this is a	unithitest for visual paste
+case	visual	227	0	0	0	80x22	vlly3ljvlp	|	n	0	1	5	1	5		228	"v:t 	0v:thi	-v:t 
+text	register contents	are not erased
+case	insert	229	0	0	0	80x22	"ayw	|	n	0	0	0	0	0		=	"v:register 	av:register 
+text	aa{	bb	cc
+case	insert	230	0	1	0	80x22	jS<Esc>jS<Esc>ddddS	|	i	0	0	0	0	0		43	"V:aa{\n	1V:aa{\n	2V:\n	3V:\n
+text	hello	world	foo	bar
+case	visual	231	0	0	0	80x22	<C-v>3jly	|	n	0	0	0	0	0		=	"\x162:he\nwo\nfo\nba	0\x162:he\nwo\nfo\nba
+text	hello	foo	bar
+case	visual	232	0	0	0	80x22	<C-v>jjy	|	n	0	0	0	0	0		=	"\x161:h\nf\nb	0\x161:h\nf\nb
+text	cut	and	paste	me
+text	ut	nd	aste	me
+case	visual	233	0	0	0	80x22	<C-v>2jx	|	n	0	0	0	0	0		234	"\x161:c\na\np	1\x161:c\na\np
+text	foobar	hello	world
+case	visual	235	0	0	0	80x22	<C-v>2j"ay	|	n	0	0	0	0	0		=	"\x161:f\nh\nw	a\x161:f\nh\nw
+case	visual	233	0	0	0	80x22	<C-v>2jly	|	n	0	0	0	0	0		=	"\x162:cu\nan\npa	0\x162:cu\nan\npa
+text	aa	bb	cc
+text		cc
+case	visual	236	0	1	0	80x22	vjS<Esc>	|	n	0	0	0	0	0		237	"V:aa\nbb\n	1V:aa\nbb\n
+text	text match match 	 next
+text	 next
+case	ex	238	0	0	0	80x22	2d/match<CR>d:2<CR>	|	n	0	0	1	0	1		239	"V:match \n	1V:match \n	2v:text match 	-v:text match 	/v:match	:v:2
+text	match nope match 	 nope Match
+case	search	240	0	0	0	80x22	/match<CR>nN	|	n	0	0	11	0	11		=	/v:match
+text	atch 	 nope Match
+case	search	240	0	0	0	80x22	/match<CR>gn<Esc>gn<Esc><Esc>gngnd	|	n	0	0	0	0	0		241	"v:match nope m	-v:match nope m	/v:match
+text	 	 nope Match
+case	search	240	0	0	0	80x22	/match<CR>gN<Esc>egN<Esc>gNgNd	|	n	0	0	0	0	0		242	"v:match nope match	-v:match nope match	/v:match
+text	changed nope changed 	 nope Match
+case	search	240	0	0	0	80x22	/match<CR>cgnchanged<Esc>..	|	n	0	0	6	0	6		243	"v:match	-v:match	.v:changed	/v:match
+case	search	240	0	0	0	80x22	/match<CR>cgNchanged<Esc>..	|	n	0	0	6	0	6		243	"v:match	-v:match	.v:changed	/v:match
+case	search	240	0	0	0	80x22	/Match<CR>	|	n	0	1	6	1	6		=	/v:Match
+text	word	 another wordword	 wordwordword	
+case	search	244	0	0	0	80x22	/\\(word\\)\\{2}<CR>n	|	n	0	2	1	2	1		=	/v:\\(word\\)\\{2}
+text	aaa aa 	 a aa
+case	search	245	0	0	0	80x22	/aa<CR>nn	|	n	0	0	0	0	0		=	/v:aa
+case	search	245	0	0	0	80x22	?aa<CR>nn	|	n	0	0	0	0	0		=	/v:aa
+case	search	245	0	0	0	80x22	/a+<CR>nnn	|	n	0	0	0	0	0		=	/v:a+
+case	search	245	0	0	0	80x22	?a+<CR>nnn	|	n	0	0	0	0	0		=	/v:a+
+text	aaa  aa	 aa
+case	search	246	0	0	0	80x22	/a*<CR>nnnnn	|	n	0	0	0	0	0		=	/v:a*
+case	search	246	0	0	0	80x22	?a*<CR>nnnn	|	n	0	0	3	0	3		=	/v:a*
+case	search	240	0	0	0	80x22	?match<CR>nN	|	n	0	0	11	0	11		=	/v:match
+case	search	240	0	0	0	80x22	?match<CR>ngn<Esc>egn<Esc>gngnd	|	n	0	0	0	0	0		241	"v:match nope m	-v:match nope m	/v:match
+text	 nope match 	 nope Match
+case	search	240	0	0	0	80x22	?match<CR>ngN<Esc>gN<Esc>gNgNd	|	n	0	0	0	0	0		247	"v:match	-v:match	/v:match
+case	search	240	0	0	0	80x22	?match<CR>ncgnchanged<Esc>..	|	n	0	0	19	0	19		243	"v:match	-v:match	.v:changed	/v:match
+case	search	240	0	0	0	80x22	?match<CR>ncgNchanged<Esc>..	|	n	0	0	19	0	19		243	"v:match	-v:match	.v:changed	/v:match
+text	nomatch match nomatch match 	nomatch Match
+case	search	248	0	9	0	80x22	*	|	n	0	0	22	0	22		=	/v:\\<match\\>
+text	 	 match 	
+case	search	249	0	0	0	80x22	*	|	n	0	0	0	0	0		=
+text	 /}	/} match 	
+case	search	250	0	0	0	80x22	*	|	n	0	1	0	1	0		=	/v:\\/}
+case	search	248	0	9	0	80x22	#	|	n	0	0	22	0	22		=	/v:\\<match\\>
+text	    :=  match nomatch match 	nomatch Match
+case	search	251	0	3	0	80x22	*	|	n	0	0	22	0	22		=	/v:\\<match\\>
+case	search	251	0	3	0	80x22	#	|	n	0	0	22	0	22		=	/v:\\<match\\>
+text	matches match alsoMatch	matchme matching
+case	search	252	0	8	0	80x22	g*	|	n	0	1	0	1	0		=	/v:match
+case	search	252	0	8	0	80x22	g#	|	n	0	0	0	0	0		=	/v:match
+text	foofoo
+case	macro	43	0	0	0	80x22	qa0ifoo<Esc>q@a	|	n	0	0	2	0	2		253	av:0ifoo\x1b	.v:foo
+text	larry.curly.moe.larry.curly.curly.
+case	macro	43	0	0	0	80x22	qa$alarry.<Esc>acurly.<Esc>qamoe.<Esc>@a.	|	n	0	0	33	0	33		254	av:$alarry.\x1bacurly.\x1b	.v:curly.
+text	one line of text.
+case	macro	255	0	0	0	80x22	<Space><Space>qa<Space><Space>q@a@a	|	n	0	0	8	0	8		=	av:  
+case	macro	255	0	0	0	80x22	qateql@al;	|	n	0	0	12	0	12		=	av:te
+case	macro	255	0	0	0	80x22	qbfeq@b;	|	n	0	0	13	0	13		=	bv:fe
+case	search	255	0	0	0	80x22	qc/e<CR>q@cn	|	n	0	0	13	0	13		=	/v:e
+text	one line of text to rule them all.
+case	search	256	0	0	0	80x22	qd/e<CR>/t<CR>q@d	|	n	0	0	15	0	15		=	/v:t
+text	aaaaa
+text	bbbaa
+case	ex	257	0	0	0	80x22	:s/a/b<CR>2@:	|	n	0	0	0	0	0		258	/v:a	:v:s/a/b
+text	a
+case	macro	43	0	0	0	80x22	qaCa<Esc>qqbCb<Esc>q@add@@	|	n	0	0	0	0	0		259	"V:a\n	1V:a\n	-v:b	av:Ca\x1b	bv:Cb\x1b	.v:a
+text	see spot run
+text	(see) (spot) (run)
+case	macro	260	0	0	0	80x22	qzi(<Esc>ea)<Esc>qw@zw@z	|	n	0	0	17	0	17		261	.v:)
+text	I see. spot. run.
+case	macro	260	0	0	0	80x22	qz0iI <Esc>qeqza.<Esc>qe@ze@z	|	n	0	0	16	0	16		262	.v:.
+text	The quick brown fox jumped over the lazy dog.
+case	macro	263	0	0	0	80x22	qaf q0@a	|	n	0	0	3	0	3		=	av:f 
+case	macro	263	0	0	0	80x22	qa2f q0@a	|	n	0	0	9	0	9		=	av:2f 
+text	the ex parrot
+text	the tex parrot
+case	macro	264	0	0	0	80x22	q'y<Right><Right><Right><Right>p	|	n	0	0	4	0	4		265	"v:t	0v:t
+case	ex	156	0	0	0	80x22	"ayyj"byy:registers<CR>	|	n	0	1	0	1	0		=	"V:bar\n	aV:foo\n	bV:bar\n	:v:registers
+case	ex	156	0	1	0	80x22	<C-v>lj"ay:registers<CR>	|	n	0	0	1	0	1		=	"\x162:oo\nar	a\x162:oo\nar	:v:registers
+case	ex	156	0	0	0	80x22	"ayyj"Ayy:registers<CR>	|	n	0	1	0	1	0		=	"V:foo\nbar\n	aV:foo\nbar\n	:v:registers
+case	ex	156	0	0	0	80x22	"aywj"Ayw:registers<CR>	|	n	0	1	0	1	0		=	"v:foobar	av:foobar	:v:registers
+case	ex	156	0	0	0	80x22	"aywj"Ayy:registers<CR>	|	n	0	1	0	1	0		=	"V:foo\nbar\n	aV:foo\nbar\n	:v:registers
+case	ex	156	0	0	0	80x22	"ayyj"Ayw:registers<CR>	|	n	0	1	0	1	0		=	"V:foo\nbar\n	aV:foo\nbar\n	:v:registers
+case	ex	156	0	0	0	80x22	ggyG:registers<CR>"_dG:registers<CR>"_p	|	n	0	0	0	0	0		43	"V:foo\nbar\n	0V:foo\nbar\n	:v:registers
+text	gangnam	style
+case	ex	43	0	0	0	80x22	qaigangnam<Esc>qqbostyle<Esc>q:registers<CR>	|	n	0	1	4	1	4		266	av:igangnam\x1b	bv:ostyle\x1b	.v:style	:v:registers
+case	ex	43	0	0	0	80x22	ifoo<Esc>:registers<CR>	|	n	0	0	2	0	2		110	.v:foo	:v:registers
+case	ex	43	0	0	0	80x22	:bar<CR>:registers<CR>	|	n	0	0	0	0	0		=	:v:registers
+text	<script>throw "&amp;"</script>
+case	ex	267	0	0	0	80x22	yy:registers<CR>	|	n	0	0	0	0	0		=	"V:<script>throw "&amp;"</script>\n	0V:<script>throw "&amp;"</script>\n	:v:registers
+case	ex	43	0	0	0	80x22	/waldo<CR>/foo<Esc>:registers<CR>	|	n	0	0	0	0	0		=	/v:waldo	:v:registers
+case	ex	43	0	0	0	80x22	/foo<CR>:registers<CR>	|	n	0	0	0	0	0		=	/v:foo	:v:registers
+case	search	43	0	0	0	80x22	/this<CR>/checks<CR>/search<CR>/history<CR>/checks<CR>/<Up><Up><Up><Up><Down>	|	c	0	0	0	0	0	search	=	/v:checks
+case	ex	43	0	0	0	80x22	:registers<CR>:sort<CR>:map<CR>:invalid<CR>:<Up><Up><Up><Up><Esc>:s<Up>	|	c	0	0	0	0	0	sort	=	:v:invalid
+case	search	3	0	0	0	80x22	/foo<C-u>	|	c	0	0	0	0	0		=
+case	ex	3	0	0	0	80x22	:foo<C-u>	|	c	0	0	0	0	0		=
+text	5 6
+case	normal	216	0	0	0	80x22	2dw.	|	n	0	0	0	0	0		268	"v:3 4 	-v:3 4 
+text	6
+case	normal	216	0	0	0	80x22	2dw3.	|	n	0	0	0	0	0		269	"v:3 4 5 	-v:3 4 5 
+text	xy	xy	testestt
+case	search	43	0	0	0	80x22	itest<Esc>.Oxyz<BS><Down><Esc>.	|	n	0	2	1	2	1		270	.v:xyz<80>kb
+text	test
+case	insert	43	0	0	0	80x22	itest	|	i	0	0	4	0	4		271
+text	te
+case	insert	43	0	0	0	80x22	3ite	|	i	0	0	2	0	2		272
+text		z
+case	insert	43	0	0	0	80x22	oz	|	i	0	1	1	1	1		273
+case	insert	43	0	0	0	80x22	oz<Esc>	|	n	0	1	0	1	0		273	.v:z
+text	{
+text	{	z
+case	insert	274	0	0	0	80x22	oz<Esc>	|	n	0	1	0	1	0		275	.v:z
+text	test word2 word3
+case	insert	64	0	0	0	80x22	cwtest<Esc>	|	n	0	0	3	0	3		276	"v:word1	-v:word1	.v:test
+text	zabcde
+text	zace
+case	insert	277	0	5	0	80x22	i<BS><Esc>.	|	n	0	0	1	0	1		278	.v:<80>kb
+text	zzabcde
+text	zzce
+case	insert	279	0	6	0	80x22	i<BS><Esc>2.	|	n	0	0	1	0	1		280	.v:<80>kb
+text	1	2	3	4
+text	  1	  2	3	4
+case	visual	281	0	0	0	80x22	Vj>	|	n	0	0	0	0	0		282
+text	abcdef	abcdefg
+case	insert	283	0	0	0	80x22	R	|	R	0	0	0	0	0		=
+text	01x3xx678x
+case	normal	284	0	0	0	80x22	fx;2;	|	n	0	0	9	0	9		=
+text	01x3xx6x8x
+case	normal	285	0	8	0	80x22	Fx;2;	|	n	0	0	2	0	2		=
+case	normal	284	0	0	0	80x22	tx;2;	|	n	0	0	4	0	4		=
+text	0xx3xx678x
+case	normal	286	0	9	0	80x22	Tx;2;	|	n	0	0	3	0	3		=
+case	normal	284	0	6	0	80x22	fx,2,	|	n	0	0	2	0	2		=
+case	normal	284	0	3	0	80x22	Fx,2,	|	n	0	0	9	0	9		=
+case	normal	284	0	6	0	80x22	tx,2,	|	n	0	0	5	0	5		=
+text	01x3xx67xx
+case	normal	287	0	4	0	80x22	Tx,2,	|	n	0	0	7	0	7		=
+case	normal	160	0	0	0	80x22	f4	|	n	0	0	4	0	4		=
+case	normal	160	0	9	0	80x22	F4	|	n	0	0	4	0	4		=
+case	normal	160	0	0	0	80x22	t4	|	n	0	0	3	0	3		=
+case	normal	160	0	9	0	80x22	T4	|	n	0	0	5	0	5		=
+text	  xx	  xx	  xx	  xx	  xx	  xx	  xx	  xx	  xx	  xx	  xx	  xx	  xx	  xx	  xx	  xx	  xx	  xx	  xx	  xx	  xx	  xx	  xx	  xx	  xx	  xx	  xx	  xx	  xx	  xx	  xx	  xx	  xx	  xx	  xx	  xx	  xx	  xx	  xx	  xx	  xx	  xx	  xx	  xx	  xx	  xx	  xx	  xx	  xx	  xx	  xx	  xx	  xx	  xx	  xx	  xx	  xx	  xx	  xx	  xx	  xx	  xx	  xx	  xx	  xx	  xx	  xx	  xx	  xx	  xx	  xx	  xx	  xx	  xx	  xx	  xx	  xx	  xx	  xx	  xx	  xx	  xx	  xx	  xx	  xx	  xx	  xx	  xx	  xx	  xx	  xx	  xx	  xx	  xx	  xx	  xx	  xx	  xx	  xx	    xx	    xx	    xx	    xx	    xx	    xx	    xx	    xx	    xx	    xx	    xx	    xx	    xx	    xx	    xx	    xx	    xx	    xx	    xx	    xx	    xx	    xx	    xx	    xx	    xx	    xx	    xx	    xx	    xx	    xx	    xx	    xx	    xx	    xx	    xx	    xx	    xx	    xx	    xx	    xx	    xx	    xx	    xx	    xx	    xx	    xx	    xx	    xx	    xx	    xx	    xx	    xx	    xx	    xx	    xx	    xx	    xx	    xx	    xx	    xx	    xx	    xx	    xx	    xx	    xx	    xx	    xx	    xx	    xx	    xx	    xx	    xx	    xx	    xx	    xx	    xx	    xx	    xx	    xx	    xx	    xx	    xx	    xx	    xx	    xx	    xx	    xx	    xx	    xx	    xx	    xx	    xx	    xx	    xx	    xx	    xx	    xx	    xx	    xx	
+case	normal	288	120	0	0	80x22	HLM	|	n	110	120	0	120	0		=
+text																																																																																																																																																																																																																																																																																																																																																																																																																																																																																																																				
+case	normal	289	250	0	0	80x22	zb	|	n	229	250	0	250	0		=
+case	normal	289	250	0	0	80x22	zz	|	n	240	250	0	250	0		=
+case	normal	289	250	0	0	80x22	zt	|	n	250	250	0	250	0		=
+case	normal	289	250	0	0	80x22	z-	|	n	229	250	0	250	0		=
+case	normal	289	250	0	0	80x22	z.	|	n	240	250	0	250	0		=
+case	insert	289	250	0	0	80x22	z<CR>	|	n	250	250	0	250	0		=
+text	The quick brown fox 	
+text	The ox 	
+case	search	290	0	0	0	80x22	/q<CR>todto.dtqdtzdN	|	n	0	0	4	0	4		291	"v:quick b	1v:quick b	-v:quick b	/v:q
+text	this|that
+case	search	292	0	0	0	80x22	/|<CR>	|	n	0	0	4	0	4		=	/v:|
+text																															
+case	insert	293	0	0	0	80x22	<C-y><C-e>	|	n	1	1	0	1	0		=
+text	({	  ({	  /*comment {	            */(	#else                	  /*       )	#if        }	  )}*/	)}	{}	#else {{	{}	}	{	#endif	}	}	#else
+case	normal	294	0	0	0	80x22	]]2]]]][[2[[[[	|	n	0	0	0	0	0		=
+case	normal	294	0	0	0	80x22	][2][][[]2[][]	|	n	0	0	0	0	0		=
+case	normal	294	4	10	0	80x22	[{2[{	|	n	0	0	1	0	1		=
+case	normal	294	4	10	0	80x22	[(2[(	|	n	0	0	0	0	0		=
+case	search	294	7	0	0	80x22	2[*2]*	|	n	0	7	5	7	5		=
+case	search	294	10	3	0	80x22	2[#5]#	|	n	0	17	0	17	0		=
+case	normal	294	11	0	0	80x22	[m4[m5]m[M3]M5[M	|	n	0	15	0	15	0		=
+text	  word1	word2	word3 
+case	insert	91	0	3	0	80x22	i<C-t>	|	i	0	0	4	0	4		295
+text	   word1	word2	word3 
+case	insert	296	0	3	0	80x22	i<C-d>	|	i	0	0	2	0	2		295
+text	a	b	c	d	e	
+case	ex	297	0	0	0	80x22	:4<CR>	|	n	0	3	0	3	0		=	:v:4
+case	insert	297	3	0	0	80x22	ma	|	n	0	3	0	3	0		=
+case	ex	297	0	0	0	80x22	:+3<CR>:-1<CR>:.2<CR>:.-3<CR>	|	n	0	1	0	1	0		=	:v:.-3
+case	insert	297	2	0	0	80x22	ma	|	n	0	2	0	2	0		=
+case	ex	3	0	0	0	80x22	:w<CR>:wr<CR>:wri<CR>:writ<CR>	|	n	0	0	0	0	0		=	:v:writ
+text	b	Z	d	c	a
+text	Z	a	b	c	d
+case	ex	298	0	0	0	80x22	:sort<CR>	|	n	0	0	0	0	0		299	:v:sort
+text	b	d	c	a
+text	d	c	b	a
+case	ex	300	0	0	0	80x22	:sort!<CR>	|	n	0	0	0	0	0		301	:v:sort!
+text	b	c	d	a
+case	ex	300	0	0	0	80x22	:2,3sort<CR>	|	n	0	1	0	1	0		302	:v:2,3sort
+case	ex	300	0	0	0	80x22	:2sort<CR>	|	n	0	0	0	0	0		=	:v:2sort
+text	a	b	c	d	Z
+case	ex	298	0	0	0	80x22	:sort i<CR>	|	n	0	0	0	0	0		303	:v:sort i
+text	b	Z	a	a	d	a	c	a
+case	ex	304	0	0	0	80x22	:sort u<CR>	|	n	0	0	0	0	0		299	:v:sort u
+text	6	d3	 s5	.9
+case	ex	305	0	0	0	80x22	:sort d<CR>	|	n	0	0	0	0	0		=	:v:sort d
+text	6	d3	 s5	.9	z-9
+case	ex	306	0	0	0	80x22	:sort d<CR>	|	n	0	0	0	0	0		=	:v:sort d
+case	ex	305	0	0	0	80x22	:sort! d<CR>	|	n	0	0	0	0	0		=	:v:sort! d
+text	6	d3	 s5	&0xB	.9
+text	 s5	6	.9	&0xB	d3
+case	ex	307	0	0	0	80x22	:sort x<CR>	|	n	0	0	1	0	1		308	:v:sort x
+text	6	d3	 s5	.9	.8
+text	.9	.8	d3	 s5	6
+case	ex	309	0	0	0	80x22	:sort o<CR>	|	n	0	0	0	0	0		310	:v:sort o
+text	a3	z	c1	y	b2
+case	ex	311	0	0	0	80x22	:sort d<CR>	|	n	0	0	0	0	0		=	:v:sort d
+case	ex	311	0	0	0	80x22	:sort! d<CR>	|	n	0	0	0	0	0		=	:v:sort! d
+text	z	y	c1	b2	a3
+case	ex	312	0	0	0	80x22	:sort /[a-z]/<CR>	|	n	0	0	0	0	0		=	:v:sort /[a-z]/
+text	a3	b2	c1	y	z
+case	ex	312	0	0	0	80x22	:sort! /[a-z]/<CR>	|	n	0	0	0	0	0		313	:v:sort! /[a-z]/
+text	z	Y	C1	b2	a3
+case	ex	314	0	0	0	80x22	:sort i/[a-z]/<CR>	|	n	0	0	0	0	0		=	:v:sort i/[a-z]/
+text	z	ab	aa	ade	adelle	alexandra	alex	adriana	adele	y	c	b	a
+case	ex	315	0	0	0	80x22	:sort /[a-z]+/<CR>	|	n	0	0	0	0	0		=	:v:sort /[a-z]+/
+text	z1	y2	a3	c	b
+case	ex	316	0	0	0	80x22	:sort /^[a-z]$/<CR>	|	n	0	0	0	0	0		=	:v:sort /^[a-z]$/
+text	b	c	a3	y2	z1
+case	ex	316	0	0	0	80x22	:sort! /^[a-z]$/<CR>	|	n	0	0	0	0	0		317	:v:sort! /^[a-z]$/
+case	ex	316	0	0	0	80x22	:sort /[a-z][0-9]/<CR>	|	n	0	0	0	0	0		=	:v:sort /[a-z][0-9]/
+text	one one	 one one	 one one
+text	one one	 one one	 two one
+case	ex	318	0	0	0	80x22	:g/one/s//two<CR>:1,2g/two/s//one<CR>:g/^ /<CR>	|	n	0	2	1	2	1		319	/v:^ 	:v:g/^ /
+text	one	two	three	four	five	
+text	one;two	three	four;five	
+case	ex	320	0	0	0	80x22	:g/o/s/\\n/;<CR>	|	n	0	2	0	2	0		321	/v:\\n	:v:g/o/s/\\n/;
+text	\x00ne	two	th\x00ee	four	five	
+case	ex	320	0	0	0	80x22	:g/e/s/[or]/\\n<CR>	|	n	0	4	0	4	0		322	/v:[or]	:v:g/e/s/[or]/\\n
+text	one one	 one one	 one one	 one one	 one one
+text	one two	 two two	 one one	 two one	 one one
+case	ex	323	0	0	0	80x22	:g/one/s//two/gc<CR>nyaqy	|	r?	0	3	5	3	5		324	/v:one
+text	one	 two	 three	 four	 five	
+text	one	 twe	 three	 feur	 five	
+case	ex	325	0	0	0	80x22	:v/e/s/o/e<CR>:v/[vw]<CR>	|	n	0	5	0	5	0		326	/v:[vw]	:v:v/[vw]
+text	one one	 one one
+text	one one	 two two
+case	ex	327	1	0	0	80x22	:s/one/two/g<CR>	|	n	0	1	1	1	1		328	/v:one	:v:s/one/two/g
+text	o/e o/e	 o/e o/e
+text	o/e o/e	 two two
+case	ex	329	1	0	0	80x22	:s#o/e#two#g<CR>	|	n	0	1	1	1	1		330	/v:o/e	:v:s#o/e#two#g
+text	two two	 two two
+case	ex	327	1	0	0	80x22	:%s/one/two/g<CR>	|	n	0	1	1	1	1		331	/v:one	:v:%s/one/two/g
+text	0	0	0	4
+case	ex	281	1	0	0	80x22	:1,3s/\\d/0/g<CR>	|	n	0	2	0	2	0		332	/v:\\d	:v:1,3s/\\d/0/g
+text	1	0	0	4
+case	ex	281	1	0	0	80x22	:.,3s/\\d/0/g<CR>	|	n	0	2	0	2	0		333	/v:\\d	:v:.,3s/\\d/0/g
+text	1	2	3	4	5
+text	1	0	0	0	5
+case	ex	334	3	0	0	80x22	:2,.s/\\d/0/g<CR>	|	n	0	3	0	3	0		335	/v:\\d	:v:2,.s/\\d/0/g
+case	ex	334	2	0	0	80x22	:-1,+1s/\\d/0/g<CR>	|	n	0	3	0	3	0		335	/v:\\d	:v:-1,+1s/\\d/0/g
+case	ex	334	0	0	0	80x22	:.1,.3s/\\d/0/g<CR>	|	n	0	3	0	3	0		335	/v:\\d	:v:.1,.3s/\\d/0/g
+text	1	2	0	0	0
+case	ex	334	2	0	0	80x22	:.,$s/\\d/0/g<CR>	|	n	0	4	0	4	0		336	/v:\\d	:v:.,$s/\\d/0/g
+text	1	0	0	4	5
+case	ex	334	4	0	0	80x22	:2,$-2s/\\d/0/g<CR>	|	n	0	2	0	2	0		337	/v:\\d	:v:2,$-2s/\\d/0/g
+case	insert	334	2	0	0	80x22	ma	|	n	0	2	0	2	0		=
+case	ex	334	1	0	0	80x22	V2jv:s/\\d/0/g<CR>	|	n	0	3	0	3	0		335	/v:\\d
+text	a11 a12 a13
+text	abb ab2 ab3
+case	ex	338	0	0	0	80x22	/1<CR>:s//b/g<CR>	|	n	0	0	0	0	0		339	/v:1	:v:s//b/g
+text	a 0 b
+case	ex	340	0	0	0	80x22	:s/\\(\\d+\\)/$$ $' $` $& \\1/g<CR>	|	n	0	0	0	0	0		=	/v:\\(\\d+\\)	:v:s/\\(\\d+\\)/$$ $' $` $& \\1/g
+text	a a	a a
+text	b b	a a
+case	ex	341	0	0	0	80x22	:s/a/b/g<CR>	|	n	0	0	0	0	0		342	/v:a	:v:s/a/b/g
+case	ex	338	0	0	0	80x22	:s/\\(\\d+\\)/\\1\\1/g<CR>	|	n	0	0	0	0	0		=	/v:\\(\\d+\\)	:v:s/\\(\\d+\\)/\\1\\1/g
+case	ex	340	0	0	0	80x22	:s/\\(\\d+\\)/$\\1\\1/g<CR>	|	n	0	0	0	0	0		=	/v:\\(\\d+\\)	:v:s/\\(\\d+\\)/$\\1\\1/g
+case	ex	338	0	0	0	80x22	:s/\\(\\d+\\)/$1$1/g<CR>	|	n	0	0	0	0	0		=	/v:\\(\\d+\\)	:v:s/\\(\\d+\\)/$1$1/g
+case	ex	340	0	0	0	80x22	:s/\\(\\d+\\)/\\$1\\1/g<CR>	|	n	0	0	0	0	0		=	/v:\\(\\d+\\)	:v:s/\\(\\d+\\)/\\$1\\1/g
+text	a b c
+text	a $ c
+case	ex	343	0	0	0	80x22	:s/b/$/<CR>	|	n	0	0	0	0	0		344	/v:b	:v:s/b/$/
+text	one/two 	 three/four
+text	one|two 	 three|four
+case	ex	345	1	0	0	80x22	:%s/\\//|<CR>	|	n	0	1	1	1	1		346	/v:\\/	:v:%s/\\//|
+text	one,two 	 three,four
+case	ex	346	1	0	0	80x22	:%s/|/,/<CR>	|	n	0	1	1	1	1		347	/v:|	:v:%s/|/,/
+text	ana|twa 	 thraa|faar
+case	ex	346	1	0	0	80x22	:%s/o\\|e\\|u/a/g<CR>	|	n	0	1	1	1	1		348	/v:o\\|e\\|u	:v:%s/o\\|e\\|u/a/g
+text	five|five 	 three|four
+case	ex	346	1	0	0	80x22	:%s/\\(one\\|two\\)/five/g<CR>	|	n	0	0	0	0	0		349	/v:\\(one\\|two\\)	:v:%s/\\(one\\|two\\)/five/g
+text	forward slash / was here
+text	forward slash  was here
+case	ex	350	0	0	0	80x22	:%s#/##g<CR>	|	n	0	0	0	0	0		351	/v:/	:v:%s#/##g
+text	one\\two 	 three\\four
+case	ex	352	1	0	0	80x22	:%s/\\\\/,<CR>	|	n	0	1	1	1	1		347	/v:\\\\	:v:%s/\\\\/,
+case	ex	347	1	0	0	80x22	:%s/,/\\/<CR>	|	n	0	1	1	1	1		345	/v:,	:v:%s/,/\\/
+case	ex	347	1	0	0	80x22	:%s/,/\\\\/g<CR>	|	n	0	1	1	1	1		352	/v:,	:v:%s/,/\\\\/g
+text	one\\\\\\\\two 	 three\\\\\\\\four
+case	ex	347	1	0	0	80x22	:%s/,/\\\\\\\\\\\\\\\\/g<CR>	|	n	0	1	1	1	1		353	/v:,	:v:%s/,/\\\\\\\\\\\\\\\\/g
+text	one,two ,	 three,four,
+case	ex	347	1	0	0	80x22	:%s/$/,/g<CR>	|	n	0	1	1	1	1		354	/v:$	:v:%s/$/,/g
+text							
+text	;	;	;	;	;	;	;
+case	ex	355	1	0	0	80x22	:%s/$/;/g<CR>	|	n	0	6	0	6	0		356	/v:$	:v:%s/$/;/g
+text	one$two	$three	four$	$
+text	one,two	,three	four,	,
+case	ex	357	1	0	0	80x22	:%s/\\$/,/g<CR>	|	n	0	3	0	3	0		358	/v:\\$	:v:%s/\\$/,/g
+text	one,two , three,four,
+case	ex	347	1	0	0	80x22	:%s/\\n/,/g<CR>	|	n	0	0	0	0	0		359	/v:\\n	:v:%s/\\n/,/g
+text	one,two 	 three,four 	 five 	 six
+text	one,two 	 three,four , five 	 six
+case	ex	360	1	0	0	80x22	:2s/\\n/,/g<CR>	|	n	0	1	1	1	1		361	/v:\\n	:v:2s/\\n/,/g
+text	one,two 	 three,four 	 five 	 six	
+text	one,two 	 three,four , five , six	
+case	ex	362	1	0	0	80x22	:2,3s/\\n/,/<CR>	|	n	0	1	1	1	1		363	/v:\\n	:v:2,3s/\\n/,/
+text	one,two, 	 three,four,
+text	one\x00two\x00 	 three\x00four\x00
+case	ex	364	1	0	0	80x22	:%s/,/\\n/g<CR>	|	n	0	1	1	1	1		365	/v:,	:v:%s/,/\\n/g
+text	one,two, 	 three,four,five,six, 	 seven,
+text	one,two, 	 three\x00four\x00five\x00six\x00 	 seven,
+case	ex	366	1	0	0	80x22	:2s/,/\\n/g<CR>	|	n	0	1	1	1	1		367	/v:,	:v:2s/,/\\n/g
+text	one\x00two, 	 three\x00four,five,six, 	 seven\x00
+case	ex	366	1	0	0	80x22	:%s/,/\\n/<CR>	|	n	0	2	1	2	1		368	/v:,	:v:%s/,/\\n/
+text	ababab abb ab{2}
+text	ab abb ab{2}
+case	ex	369	0	0	0	80x22	:%s/\\(ab\\)\\{2\\}//g<CR>	|	n	0	0	0	0	0		370	/v:\\(ab\\)\\{2\\}	:v:%s/\\(ab\\)\\{2\\}//g
+text	a aa aaa aaaa
+text	a   a
+case	ex	371	0	0	0	80x22	:%s/a\\{2,3\\}//g<CR>	|	n	0	0	0	0	0		372	/v:a\\{2,3\\}	:v:%s/a\\{2,3\\}//g
+text	ababab abb 
+case	ex	369	0	0	0	80x22	:%s/ab{2}//g<CR>	|	n	0	0	0	0	0		373	/v:ab{2}	:v:%s/ab{2}//g
+text	ababab  ab{2}
+case	ex	369	0	0	0	80x22	:%s/ab\\{2\\}//g<CR>	|	n	0	0	0	0	0		374	/v:ab\\{2\\}	:v:%s/ab\\{2\\}//g
+case	ex	369	0	0	0	80x22	:%s/ab\\{2}//g<CR>	|	n	0	0	0	0	0		374	/v:ab\\{2}	:v:%s/ab\\{2}//g
+case	ex	281	1	0	0	80x22	:s/\\d/0/i 2<CR>	|	n	0	2	0	2	0		333	/v:\\d	:v:s/\\d/0/i 2
+text	1	2	0	0
+case	ex	281	1	0	0	80x22	:1,3s/\\d/0/ 3<CR>	|	n	0	3	0	3	0		375	/v:\\d	:v:1,3s/\\d/0/ 3
+text	aaa	baa	caa
+text	xaa	bxa	cxa
+case	ex	376	1	0	0	80x22	:%s/a/x/<CR>	|	n	0	2	0	2	0		377	/v:a	:v:%s/a/x/
+text	<aaa> <> <aa>	<> <aa>
+case	ex	246	1	0	0	80x22	:%s/\\(a*\\)/<lt>\\1>/g<CR>	|	n	0	1	0	1	0		378	/v:\\(a*\\)
+text	aaa  aa	 aa	bb	
+text	aaa  aa<>	 aa<>	bb<>	<>
+case	ex	379	1	0	0	80x22	:%s/\\(a+\\|$\\)/<lt>\\1>/g<CR>	|	n	0	3	0	3	0		380	/v:\\(a+\\|$\\)
+text	1234	567	89	0	
+text	<12><34>	<56>7<>	<89>	0<>	<>
+case	ex	381	1	0	0	80x22	:%s/\\(..\\|$\\)/<lt>\\1>/g<CR>	|	n	0	4	0	4	0		382	/v:\\(..\\|$\\)
+case	ex	43	0	0	0	80x22	:%s/x/b/c<CR>	|	n	0	0	0	0	0		=	/v:x	:v:%s/x/b/c
+text	ba a	bab
+case	ex	383	0	0	0	80x22	:%s/x/b/c<CR>	|	n	0	0	0	0	0		=	/v:x	:v:%s/x/b/c
+text	bb b	bbb
+case	ex	383	0	0	0	80x22	:%s/a/b/cg<CR>yyy	|	n	0	1	0	1	0		384	/v:a	:v:%s/a/b/cg
+case	ex	383	0	0	0	80x22	:%s/a/b/cg<CR>ysdkywerty	|	n	0	1	0	1	0		384	/v:a	:v:%s/a/b/cg
+text	bb a	bbb
+case	ex	383	0	0	0	80x22	:%s/a/b/cg<CR>yny	|	n	0	1	0	1	0		385	/v:a	:v:%s/a/b/cg
+case	ex	383	0	0	0	80x22	:%s/a/b/cg<CR>a	|	n	0	1	0	1	0		384	/v:a	:v:%s/a/b/cg
+case	ex	383	0	0	0	80x22	:%s/a/b/cg<CR>ya	|	n	0	1	0	1	0		384	/v:a	:v:%s/a/b/cg
+text	bb a	bab
+case	ex	383	0	0	0	80x22	:%s/a/b/cg<CR>yq	|	n	0	0	3	0	3		386	/v:a	:v:%s/a/b/cg
+text	bb b	bab
+case	ex	383	0	0	0	80x22	:%s/a/b/cg<CR>yl	|	n	0	0	0	0	0		387	/v:a	:v:%s/a/b/cg
+case	ex	383	0	0	0	80x22	:1s/a/b/cg<CR>yl	|	n	0	0	0	0	0		387	/v:a	:v:1s/a/b/cg
+text	aa	a 	a	a
+text	bb	b 	a	a
+case	ex	388	0	0	0	80x22	:1,2s/a/b/cg<CR>yyy	|	n	0	1	0	1	0		389	/v:a	:v:1,2s/a/b/cg
+text	ba	b 	b	a
+case	ex	388	0	0	0	80x22	:1,3s/a/b/cg<CR>ynyy	|	n	0	2	0	2	0		390	/v:a	:v:1,3s/a/b/cg
+text	bb	b 	b	a
+case	ex	388	0	0	0	80x22	:1,3s/a/b/cg<CR>a	|	n	0	2	0	2	0		391	/v:a	:v:1,3s/a/b/cg
+case	ex	388	0	0	0	80x22	:1,3s/a/b/cg<CR>yyl	|	n	0	1	0	1	0		389	/v:a	:v:1,3s/a/b/cg
+case	ex	3	3	0	0	80x22	:y<CR>	|	n	0	3	0	3	0		=	"V: (a) [b] {c} \n	0V: (a) [b] {c} \n	:v:y
+case	ex	3	0	0	0	80x22	:set filetype=test_mode<CR>:set ft=test_mode_2<CR>	|	n	0	0	0	0	0		=	:v:set ft=test_mode_2
+case	ex	3	0	0	0	80x22	:set filetype=<CR>	|	n	0	0	0	0	0		=	:v:set filetype=
+text	abc abc
+setup	set ts=4 sw=2 et	map w l
+case	mapping	392	0	0	7	80x22	wvwvw	|	n	0	0	3	0	3		=
+setup	set ts=4 sw=2 et	nmap w l
+case	mapping	392	0	0	8	80x22	ww	|	n	0	0	2	0	2		=
+text	bc
+case	mapping	220	0	0	0	80x22	:map a x<CR>a	|	n	0	0	0	0	0		393	"v:a	-v:a	:v:map a x
+case	mapping	220	0	0	0	80x22	:map a x<CR>:unmap a<CR>a	|	i	0	0	1	0	1		=	:v:unmap a
+case	mapping	220	0	0	0	80x22	:unmap a<CR>a	|	i	0	0	1	0	1		=	:v:unmap a
+case	mapping	3	0	0	0	80x22	:map ; :<CR>;	|	c	0	0	0	0	0		=	:v:map ; :
+case	mapping	220	0	0	0	80x22	:map :del x<CR>:del<CR>	|	n	0	0	0	0	0		393	"v:a	-v:a	:v:map :del x
+case	mapping	3	0	0	0	80x22	:map :del :w<CR>:del<CR>	|	n	0	0	0	0	0		=	:v:w
+case	mapping	3	0	0	0	80x22	:map a :w<CR>a	|	c	0	0	0	0	0	w	=	:v:map a :w
+setup	set ts=4 sw=2 et	xmap b :w
+case	mapping	3	0	0	9	80x22	bvb	|	c	0	0	0	0	0	'<,'>w	=
+setup	set ts=4 sw=2 et	imap jk <Esc>
+case	mapping	68	0	0	10	80x22	ijk	|	n	0	0	0	0	0		=
+setup	set ts=4 sw=2 et	nmap <M-X> gg
+case	mapping	3	0	0	11	80x22	<M-X><M-X>	|	n	0	0	0	0	0		=
+case	mapping	220	0	0	0	80x22	:map : x<CR>:	|	n	0	0	0	0	0		393	"v:a	-v:a	:v:map : x
+text	wOrd1
+text	w;1rd1
+setup	set ts=4 sw=2 et	noremap ; l
+case	mapping	394	0	0	12	80x22	;r1i;<Esc>	|	n	0	0	1	0	1		395	.v:;
+setup	set ts=4 sw=2 et	nnoremap i a	nnoremap a i
+case	mapping	110	0	0	13	80x22	a<Esc>i	|	i	0	0	1	0	1		=
+text	wOrd1	wOrd2
+setup	set ts=4 sw=2 et	map ; l	noremap ; l	map l j
+case	mapping	396	0	0	14	80x22	;l	|	n	0	1	1	1	1		=
+setup	set ts=4 sw=2 et	noremap ; l	map m ;	noremap ; h
+case	mapping	396	0	0	15	80x22	lm	|	n	0	0	0	0	0		=
+text	0b000
+case	insert	397	0	4	0	80x22	<C-a><C-a><C-x><C-x>	|	n	0	0	4	0	4		=
+text	000
+case	insert	398	0	2	0	80x22	<C-a><C-a><C-a><C-a><C-a><C-a><C-a><C-a><C-x><C-x><C-x><C-x><C-x><C-x><C-x><C-x>	|	n	0	0	2	0	2		=
+text	100
+case	insert	399	0	2	0	80x22	<C-a><C-a><C-a><C-a><C-a><C-a><C-a><C-a><C-a><C-a><C-x><C-x><C-x><C-x><C-x><C-x><C-x><C-x><C-x><C-x>	|	n	0	0	2	0	2		=
+case	insert	150	0	0	0	80x22	<C-a><C-a><C-a><C-a><C-a><C-a><C-a><C-a><C-a><C-a><C-x><C-x><C-x><C-x><C-x><C-x><C-x><C-x><C-x><C-x>	|	n	0	0	0	0	0		=
+text	0x0
+text	0x00
+case	insert	400	0	2	0	80x22	<C-a><C-a><C-a><C-a><C-a><C-a><C-a><C-a><C-a><C-a><C-a><C-a><C-a><C-a><C-a><C-a><C-x><C-x><C-x><C-x><C-x><C-x><C-x><C-x><C-x><C-x><C-x><C-x><C-x><C-x><C-x><C-x>	|	n	0	0	3	0	3		401

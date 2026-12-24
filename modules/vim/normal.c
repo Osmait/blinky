@@ -205,6 +205,20 @@ static normal_done normal_prefix(bk_vim_window *window, uint32_t key) {
     return NORMAL_OTHER;
 }
 
+/// Opens the line of a command, with the lines of the count, or the one of a search.
+static void normal_open_line(bk_vim_window *window, uint32_t key) {
+    const uint32_t typed = bk_vim_count_typed(window);
+    const uint32_t count = bk_vim_count(window);
+    BK_ASSERT(key == ':' || key == '/' || key == '?');
+    BK_ASSERT(count > 0);
+    bk_vim_build build = bk_vim_build_open(&window->vim->scratch);
+    if (key == ':' && typed > 0 && window->pending.op == BK_VIM_OP_NONE) {
+        bk_vim_build_add(&build, BK_VIM_TEXT(".,.+"));
+        bk_vim_build_number(&build, typed - 1U, 10);
+    }
+    bk_vim_line_open(window, key, bk_vim_build_text(&build), count);
+}
+
 /// While an operator waits.
 static bool normal_operator_key(bk_vim_window *window, uint32_t key) {
     bk_vim_pending *pending = &window->pending;
@@ -221,9 +235,9 @@ static bool normal_operator_key(bk_vim_window *window, uint32_t key) {
     if (key == 'i' || key == 'a') return normal_await(window, key, BK_VIM_AWAIT_OBJECT, true);
     const normal_done done = normal_prefix(window, key);
     if (done != NORMAL_OTHER) return done == NORMAL_GOOD;
-    if (key == '/' || key == '?') {
+    if (key == ':' || key == '/' || key == '?') {
         if (!bk_vim_pending_add(window, key, true)) return false;
-        bk_vim_line_open(window, key, (bk_vim_text){0}, bk_vim_count(window));
+        normal_open_line(window, key);
         return true;
     }
     if (key == BK_VIM_KEY_ESCAPE || key == BK_VIM_CTRL('c') || key == BK_VIM_CTRL('[')) {
@@ -418,21 +432,6 @@ static bool normal_say_where(bk_vim_window *window) {
     return true;
 }
 
-/// `:`, with the lines of the count.
-static void normal_open_line(bk_vim_window *window, uint32_t key) {
-    const uint32_t typed = bk_vim_count_typed(window);
-    const uint32_t count = bk_vim_count(window);
-    BK_ASSERT(key == ':' || key == '/' || key == '?');
-    BK_ASSERT(window->pending.op == BK_VIM_OP_NONE);
-    bk_vim_build build = bk_vim_build_open(&window->vim->scratch);
-    if (key == ':' && typed > 0) {
-        bk_vim_build_add(&build, BK_VIM_TEXT(".,.+"));
-        bk_vim_build_number(&build, typed - 1U, 10);
-    }
-    bk_vim_pending_clear(window);
-    bk_vim_line_open(window, key, bk_vim_build_text(&build), count);
-}
-
 /// What changes nothing by itself, or does another command.
 static normal_done normal_command(bk_vim_window *window, uint32_t key) {
     const uint32_t count = bk_vim_count(window);
@@ -483,6 +482,7 @@ static normal_done normal_command(bk_vim_window *window, uint32_t key) {
     case '/':
     case '?':
         normal_open_line(window, key);
+        bk_vim_pending_clear(window);
         return NORMAL_GOOD;
     default:
         return NORMAL_OTHER;

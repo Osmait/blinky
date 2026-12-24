@@ -24,6 +24,13 @@ elseif(NOT CMAKE_SYSTEM_NAME STREQUAL "Generic")
       ENVIRONMENT "${sanitizer_environment}")
   endforeach()
 
+  # The cases of the tests of CodeMirror 5, with the answers of Neovim.
+  add_test(NAME vim_corpus_codemirror COMMAND vim_corpus_replay
+    "${parity_folder}/recorded/vim-codemirror.tsv"
+    "${PROJECT_SOURCE_DIR}/tests/vim/known_codemirror.txt" 0 1)
+  set_tests_properties(vim_corpus_codemirror PROPERTIES TIMEOUT 240
+    ENVIRONMENT "${sanitizer_environment}")
+
   # With the sanitizers the library has names of theirs.
   if(NOT BLK_SANITIZERS)
     add_test(NAME vim_symbols COMMAND ${CMAKE_COMMAND} -D "NM=${CMAKE_NM}"

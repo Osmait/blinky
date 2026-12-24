@@ -12,5 +12,8 @@ void bk_vim_line_open(bk_vim_window *window, uint32_t kind, bk_vim_text text, ui
 bool bk_vim_line_key(bk_vim_window *window, uint32_t key, bool is_typed);
 bool bk_vim_line_text(bk_vim_window *window, bk_vim_text text);
 
+/// The command of `d:` is done: the operator takes what is from the old cursor to the new one.
+bool bk_vim_line_held(bk_vim_window *window);
+
 /// Goes back to the mode that was there, and does nothing.
 void bk_vim_line_cancel(bk_vim_window *window);

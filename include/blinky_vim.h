@@ -252,7 +252,8 @@ blk_result blk_vim_answer(
 // What the app adds -------------------------------------------------------------------------------
 
 // One line as it is typed after `:`, with 1 KiB at most: `set ignorecase`, `nnoremap Y y$`,
-// `%s/a/b/g`. BLK_UNSUPPORTED if it failed, and the message says why.
+// `%s/a/b/g`. BLK_UNSUPPORTED if it failed, and the message says why. BLK_BUSY while something
+// waits for an answer, as the question of `:s/a/b/c`.
 blk_result blk_vim_command(blk_vim *vim, uint32_t window_number, blk_piece line, uint64_t time_ms);
 
 #define BLK_VIM_MAP_NORMAL 1U

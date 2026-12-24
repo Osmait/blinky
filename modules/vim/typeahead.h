@@ -35,5 +35,8 @@ void bk_vim_record_empty(bk_vim_repeat *record);
 /// A key of the change that `.` may do again, if one is being recorded.
 void bk_vim_repeat_key(struct blk_vim *vim, uint32_t key);
 
+/// The line of `d:` or `d/`, and its Enter.
+void bk_vim_repeat_line(struct blk_vim *vim, bk_vim_text line);
+
 /// The change ended: it is the one of `.` from now on.
 void bk_vim_repeat_keep(struct blk_vim *vim);

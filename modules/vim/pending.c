@@ -79,6 +79,7 @@ void bk_vim_command_changed(bk_vim_window *window, const bk_vim_repeat *area) {
         if ((pending->repeats >> index & 1U) == 0) continue;
         bk_vim_repeat_key(vim, pending->keys[index]);
     }
+    if (pending->line.bytes != NULL) bk_vim_repeat_line(vim, pending->line);
     bk_vim_repeat *next = &vim->repeat_next;
     next->reg = pending->reg;
     next->times = bk_vim_count_typed(window);

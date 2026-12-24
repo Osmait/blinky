@@ -64,6 +64,7 @@ static blk_result calls_start(bk_vim_window *window, uint64_t time_ms) {
     BK_ASSERT(window->buffer != NULL);
     if (vim->keys_window != 0 && vim->keys_window != window->id) {
         if (vim->blocked.number != 0) return BLK_BUSY;
+        if (!vim->waits_mapping) return BLK_BUSY; // A `:g` asks something there.
         bk_vim_window *other = &vim->windows[vim->keys_window - 1U];
         BK_ASSERT(vim->waits_mapping);
         bk_vim_run_start(other, time_ms);
@@ -191,6 +192,7 @@ blk_result blk_vim_escape(blk_vim *vim, uint32_t window_number, uint64_t time_ms
     vim->frames_count = 0;
     vim->keys_window = 0;
     vim->waits_mapping = false;
+    window->held.is_held = false;
     bk_vim_run_start(window, time_ms);
     if (window->mode == BK_VIM_COMMAND_LINE) bk_vim_line_cancel(window);
     if (window->mode == BK_VIM_INSERT || window->mode == BK_VIM_REPLACE) {
@@ -262,7 +264,8 @@ blk_result blk_vim_command(blk_vim *vim, uint32_t window_number, blk_piece line,
     bk_vim_window *window = bk_vim_call_window(vim, window_number);
     bk_vim_text text = {0};
     if (window == NULL || !calls_text(line, BK_VIM_LINE_BYTES, &text)) return BLK_INVALID;
-    if (vim->blocked.number != 0) return BLK_BUSY;
+    const bool is_asking = window->mode == BK_VIM_COMMAND_LINE && window->line.is_confirm;
+    if (vim->blocked.number != 0 || is_asking) return BLK_BUSY;
     const blk_result started = calls_start(window, time_ms);
     if (started != BLK_OK) return started;
     BK_ASSERT(window->buffer != NULL);

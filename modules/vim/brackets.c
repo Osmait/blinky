@@ -13,25 +13,152 @@
 #include <stddef.h>
 #include <stdint.h>
 
+/// What `findmatchlimit` knows of the quotes around a place. A bracket in a string is not for one
+/// that is out of it, if the line has an even number of quotes.
+typedef struct brackets_quotes {
+    bool skips; // Quotes count in this line.
+    bool is_inside;
+    bool has_started;
+    bool starts_inside;
+} brackets_quotes;
+
+/// Whether the backslashes before a place are odd.
+static bool brackets_is_escaped(bk_vim_text line, uint32_t at) {
+    uint32_t first = at;
+    BK_ASSERT(at <= line.size);
+    while (first > 0 && line.bytes[first - 1U] == '\\') first -= 1;
+    BK_ASSERT(first <= at);
+    return (at - first) % 2U == 1U;
+}
+
+/// Looks at the quotes of a line, when the search gets to it.
+static void brackets_quotes_line(
+    const bk_vim_window *window, brackets_quotes *quotes, bk_vim_place at, bool is_forward) {
+    const bk_vim_text line = bk_vim_line(window, at.row);
+    const uint32_t from = at.column + (is_forward ? 0U : 1U);
+    bool is_even = true;
+    bool is_even_there = true;
+    BK_ASSERT(at.column <= line.size);
+    for (uint32_t next = 0; next < line.size; next += 1) {
+        const uint8_t byte = line.bytes[next];
+        const uint8_t after = next + 1U < line.size ? line.bytes[next + 1U] : 0;
+        if (next == from) is_even_there = is_even;
+        const bool is_letter = next > 0 && line.bytes[next - 1U] == '\'' && after == '\''; // '"'
+        if (byte == '"' && !is_letter) is_even = !is_even;
+        if (byte == '\\' && after != 0) next += 1;
+    }
+    quotes->skips = is_even;
+    if (!is_even) {
+        // A string may go on in the next line after a backslash.
+        quotes->is_inside = false;
+        if (line.bytes[line.size - 1U] == '\\') {
+            quotes->skips = true;
+            if (!quotes->has_started) quotes->starts_inside = true;
+            if (!quotes->has_started || !is_forward) quotes->is_inside = true;
+            quotes->has_started = true;
+        }
+        const bk_vim_text before = at.row > 0 ? bk_vim_line(window, at.row - 1U) : (bk_vim_text){0};
+        if (before.size > 0 && before.bytes[before.size - 1U] == '\\') {
+            quotes->skips = true;
+            if (!quotes->has_started) {
+                quotes->is_inside = is_even_there;
+                quotes->starts_inside = is_even_there;
+            } else if (is_forward) {
+                quotes->is_inside = true;
+            }
+        }
+    }
+    quotes->has_started = true;
+    BK_ASSERT(quotes->skips || !quotes->is_inside);
+}
+
+/// After the letter that is between single quotes, or the same place if there is none: `'x'`.
+static uint32_t brackets_skip_letter(bk_vim_text line, uint32_t at, bool is_forward) {
+    BK_ASSERT(at < line.size);
+    BK_ASSERT(line.bytes[at] == '\'');
+    for (uint32_t bytes = 2; bytes <= 3; bytes += 1) {
+        if (is_forward ? at + bytes >= line.size : at < bytes) continue;
+        const uint32_t other = is_forward ? at + bytes : at - bytes;
+        const uint32_t first = is_forward ? at : other;
+        const bool is_escaped = line.bytes[first + 1U] == '\\';
+        if (line.bytes[other] == '\'' && is_escaped == (bytes == 3)) return other;
+    }
+    return at;
+}
+
+/// What is looked for, and how deep the place is.
+typedef struct brackets_way {
+    uint32_t opens;
+    uint32_t closes;
+    bool is_forward;
+    bool is_escaped; // The first one has a backslash before, and the other one has it too.
+    uint32_t depth;
+    brackets_quotes quotes;
+} brackets_way;
+
+/// Whether the bracket is the one, once its letter is known.
+static bool brackets_way_letter(brackets_way *scan, bk_vim_text line, uint32_t at) {
+    const uint32_t letter = bk_vim_letter_in(line, at);
+    BK_ASSERT(at < line.size);
+    if (letter == '"') {
+        if (scan->quotes.skips && !brackets_is_escaped(line, at)) {
+            scan->quotes.is_inside = !scan->quotes.is_inside;
+            scan->quotes.starts_inside = false;
+        }
+        return false;
+    }
+    if (letter != scan->opens && letter != scan->closes) return false;
+    if (scan->quotes.is_inside && !scan->quotes.starts_inside) return false;
+    if (brackets_is_escaped(line, at) != scan->is_escaped) return false;
+    if (letter == scan->closes && scan->depth == 0) return true;
+    scan->depth = letter == scan->opens ? scan->depth + 1U : scan->depth - 1U;
+    BK_ASSERT(scan->opens != scan->closes);
+    return false;
+}
+
+/// `findmatchlimit`, from the letter after a place on, or from the one before it back.
+static bool brackets_find(const bk_vim_window *window, bk_vim_place *place, brackets_way *scan) {
+    const uint32_t last = bk_vim_row_last(window);
+    bk_vim_place at = *place;
+    bk_vim_text line = bk_vim_line(window, at.row);
+    BK_ASSERT(at.row <= last);
+    BK_ASSERT(scan->depth == 0);
+    while (true) {
+        const bool is_edge = scan->is_forward ? at.column >= line.size : at.column == 0;
+        if (is_edge) {
+            if (at.row == (scan->is_forward ? last : 0U)) return false;
+            at.row = scan->is_forward ? at.row + 1U : at.row - 1U;
+            line = bk_vim_line(window, at.row);
+            at.column = scan->is_forward ? 0U : line.size;
+        } else {
+            at.column = scan->is_forward ? bk_vim_step_after(line, at.column)
+                                         : bk_vim_step_before(line, at.column);
+        }
+        if (is_edge || !scan->quotes.has_started) {
+            brackets_quotes_line(window, &scan->quotes, at, scan->is_forward);
+        }
+        if (at.column == line.size) { // A string ends with its line, but for a backslash.
+            if (line.size == 0 || line.bytes[line.size - 1U] != '\\') {
+                scan->quotes.is_inside = false;
+                scan->quotes.starts_inside = false;
+            }
+            continue;
+        }
+        if (line.bytes[at.column] == '\'') {
+            at.column = brackets_skip_letter(line, at.column, scan->is_forward);
+        } else if (brackets_way_letter(scan, line, at.column)) {
+            *place = at;
+            return true;
+        }
+    }
+}
+
 bool bk_vim_find_bracket(const bk_vim_window *window, bk_vim_place *place, uint32_t opens,
     uint32_t closes, bool is_forward) {
     BK_ASSERT(opens != closes);
     BK_ASSERT(place->row <= bk_vim_row_last(window));
-    bk_vim_walk walk = bk_vim_walk_open(window, *place, false);
-    uint32_t depth = 0;
-    while ((is_forward ? bk_vim_walk_on(&walk) : bk_vim_walk_back(&walk)) != BK_VIM_STEP_NONE) {
-        const uint32_t letter = bk_vim_walk_letter(&walk);
-        if (letter == opens) {
-            depth += 1;
-        } else if (letter == closes) {
-            if (depth == 0) {
-                *place = walk.at;
-                return true;
-            }
-            depth -= 1;
-        }
-    }
-    return false;
+    brackets_way scan = {.opens = opens, .closes = closes, .is_forward = is_forward};
+    return brackets_find(window, place, &scan);
 }
 
 typedef struct brackets_pair {
@@ -173,39 +300,70 @@ bool bk_vim_find_match(const bk_vim_window *window, bk_vim_place *place) {
         const brackets_pair pair = brackets_other(letter);
         if (pair.other == 0) continue;
         place->column = next;
-        return bk_vim_find_bracket(window, place, letter, pair.other, pair.is_forward);
+        brackets_way scan = {.opens = letter,
+            .closes = pair.other,
+            .is_forward = pair.is_forward,
+            .is_escaped = brackets_is_escaped(line, next)};
+        return brackets_find(window, place, &scan);
     }
     BK_ASSERT(place->column == at);
     return false;
 }
 
-/// The next `{` of a method, or its `}`, inside of what is around the cursor.
-static bool brackets_method(
-    const bk_vim_window *window, bk_vim_place *place, bool is_forward, bool wants_end) {
-    bk_vim_walk walk = bk_vim_walk_open(window, *place, false);
-    BK_ASSERT(walk.at.row == place->row);
-    // What goes deeper in this direction, and what comes out.
-    const uint32_t deeper = is_forward ? '{' : '}';
-    const uint32_t out = is_forward ? '}' : '{';
-    const bool wants_deeper = is_forward != wants_end;
-    uint32_t depth = 0;
-    bool is_found = false;
-    while (!is_found) {
-        const bk_vim_step step = is_forward ? bk_vim_walk_on(&walk) : bk_vim_walk_back(&walk);
-        if (step == BK_VIM_STEP_NONE) return false;
-        const uint32_t letter = bk_vim_walk_letter(&walk);
-        if (letter == deeper) {
-            is_found = wants_deeper && depth == 0;
-            depth += 1;
-        } else if (letter == out) {
-            if (depth == 0 && wants_deeper) return false;
-            if (depth > 0) depth -= 1;
-            is_found = depth == 0 && !wants_deeper;
-        }
-    }
-    *place = walk.at;
+/// The `{` that is open around a place, or the `}` that closes it.
+static bool brackets_around(const bk_vim_window *window, bk_vim_place *place, bool is_forward) {
     BK_ASSERT(place->row <= bk_vim_row_last(window));
-    return true;
+    BK_ASSERT(window->buffer != NULL);
+    return bk_vim_find_bracket(
+        window, place, is_forward ? '{' : '}', is_forward ? '}' : '{', is_forward);
+}
+
+/// `]m` and the others, as Vim does it: the last block around is the class, and the methods are the
+/// blocks just inside of it. `is_plain` is `]M` and `[m`, which look for the edge that is found
+/// first.
+static bool brackets_methods(const bk_vim_window *window, bk_vim_place *place, bool is_forward,
+    bool is_plain, uint32_t count) {
+    bk_vim_place around = *place; // The last block around, and the one inside of it.
+    bk_vim_place inside = *place;
+    uint32_t blocks = 0;
+    BK_ASSERT(count > 0);
+    for (bk_vim_place next = *place; brackets_around(window, &next, is_forward); blocks += 1) {
+        inside = around;
+        around = next;
+    }
+    const bool is_in_method = blocks > 1;
+    bool has_class = blocks > 0;
+    bk_vim_walk walk = bk_vim_walk_open(window, is_in_method ? inside : *place, false);
+    bk_vim_place found = inside;
+    bool is_found = is_in_method;
+    uint32_t left = is_in_method && is_plain ? count - 1U : count;
+    while (left > 0) {
+        const bk_vim_step step = is_forward ? bk_vim_walk_on(&walk) : bk_vim_walk_back(&walk);
+        if (step == BK_VIM_STEP_NONE) break;
+        const uint32_t letter = bk_vim_walk_letter(&walk);
+        if (letter != '{' && letter != '}') continue;
+        const bool is_edge = letter == (is_forward ? (uint32_t)'}' : (uint32_t)'{');
+        if (is_plain ? is_edge : left == 1) {
+            found = walk.at;
+            is_found = true;
+            break;
+        }
+        left -= 1;
+        if (!has_class) { // It started out of the class, and is in it now.
+            has_class = true;
+            found = walk.at;
+            is_found = true;
+            continue;
+        }
+        bk_vim_place other = walk.at;
+        if (!brackets_around(window, &other, is_forward)) return false;
+        found = other;
+        is_found = true;
+        walk = bk_vim_walk_open(window, other, false);
+    }
+    if (is_found) *place = found;
+    BK_ASSERT(place->row <= bk_vim_row_last(window));
+    return is_found;
 }
 
 static bool brackets_jump_once(
@@ -219,9 +377,8 @@ static bool brackets_jump_once(
         return bk_vim_find_bracket(
             window, place, is_forward ? '{' : '}', is_forward ? '}' : '{', is_forward);
     case BK_VIM_JUMP_METHOD:
-        return brackets_method(window, place, is_forward, false);
     case BK_VIM_JUMP_METHOD_END:
-        return brackets_method(window, place, is_forward, true);
+        break;
     case BK_VIM_JUMP_COMMENT:
         if (!is_forward) return brackets_comment_start(window, place);
         place->column += 1U;
@@ -238,6 +395,10 @@ static bool brackets_jump_once(
 bool bk_vim_find_jump(const bk_vim_window *window, bk_vim_place *place, bk_vim_jump jump,
     bool is_forward, uint32_t count) {
     BK_ASSERT(count > 0);
+    if (jump == BK_VIM_JUMP_METHOD || jump == BK_VIM_JUMP_METHOD_END) {
+        const bool is_plain = is_forward == (jump == BK_VIM_JUMP_METHOD_END);
+        return brackets_methods(window, place, is_forward, is_plain, count);
+    }
     bk_vim_place at = *place;
     bool has_moved = false;
     for (uint32_t left = count; left > 0; left -= 1) {

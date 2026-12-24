@@ -136,3 +136,27 @@ Monaco decides the behaviour. Each difference is here, with its reason and its t
 | The next problem, after the last one of a file, with several files | The place of the cursor is compared with a problem of the next file, or it goes to the first of all | The first one of the next file | A place of one file says nothing in another | `problems_test.c`: `several_files` |
 | A hint label with exactly the room that it had left (`inlayHints.maximumLength`) | Its last letter is cut, and `…` is put instead | It is shown whole | It fits | `hint_labels_test.c` |
 | A hint label that is cut in the middle of a letter of two units, as an emoji | Half of the letter stays | The letter is left out | Places are between whole letters | `hint_labels_test.c` |
+
+# Where the module of Vim differs from Neovim
+
+`blinky_vim` is compared with Neovim, and not with Monaco. The 22,376 cases of `parity/recorded/vim.tsv` have no
+exception. These are the ones of the 572 of `parity/recorded/vim-codemirror.tsv`, each with its name in
+`tests/vim/known_codemirror.txt`. A test fails if one of them starts to pass.
+
+| Name | Keys | Neovim | Here | Why |
+| --- | --- | --- | --- | --- |
+| `unmap-builtin` | `:unmap a<CR>a` | E31, and `a` still does its work | `a` does nothing after it | An app takes a key away with this. libeditor and monaco-vim do the same (`divergences.txt` of libeditor) |
+| `map-ex-lhs` | `:map :del :w<CR>` | The right side is typed, and only if the keys come quickly | The name of a command may be mapped to another one | The same |
+| `map-colon-rhs`, `map-colon-rhs-visual` | `:map a :w<CR>` and then `a` | The `<CR>` that was typed ends the `:map`, so `a` only opens the line with `w` | `a` runs `:w` | The same: the tests of CodeMirror and the apps that come from them write it like this |
+| `area-in-line` | `3l<C-v>2j2<Left>AA<Esc>gv` | `'<` and `'>` keep their column when text goes in before them in the same line | They move with the text | They are marks of the document, as all the ones of Blinky, and so they are right after an edit of the app too |
+| `format-asks` | `<C-v>jj=` | It indents as `'cindent'` or `'indentexpr'` say | The app gets a request `format` with the lines | How a language is indented is of the app, or of its language server |
+| `block-insert-live` | `<C-v>2jllIhello` | Only the first line has the text until `<Esc>` | All the lines have it while it is typed | The other lines are cursors that are seen. After `<Esc>` the text is the same |
+| `repeat-visual-mode` | `<C-v>jR0<Esc>2j.` | 0.13 repeats `R`, `S`, `C`, `D` and `X` with the mode that the area had | They are repeated by lines | Neovim 0.12.5 does it by lines, and the same keys are a case of `vim.tsv` that passes |
+| `repeat-arrows` | `Oxyz<BS><Down><Esc>.` | 0.13 repeats the arrows of an insert too | `.` has what was typed after the last arrow | It is what 0.12.5 does, as the cases of `vim.tsv` with an arrow say |
+
+What nobody has recorded, and is not as Vim either:
+
+- `:g` and `:normal` go 32 deep, one inside of another, and then it is E192. There is no recursion.
+- What does not fit in the room that the app gave does nothing, and the call answers `BLK_LIMIT_REACHED`.
+- `\=` in a replacement takes a number or a string. There is no language of expressions.
+- `U` is one `u`: nobody keeps how the last line was before all of its changes.
