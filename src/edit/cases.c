@@ -10,6 +10,7 @@
 #include "edit/indent.h"
 #include "edit/lines.h"
 #include "edit/moves.h"
+#include "edit/spots.h"
 #include "edit/words.h"
 #include "rules/names.h"
 #include "text/document.h"
@@ -395,8 +396,8 @@ static void case_one(
     bk_editor *editor, const bk_reader *reader, bk_selection range, bk_case_way way) {
     BK_ASSERT(bk_spot_compare(range.anchor, range.place) <= 0);
     BK_ASSERT(way <= BK_CASE_KEBAB);
-    const uint64_t start = bk_executor_byte(reader, range.anchor);
-    const uint64_t end = bk_executor_byte(reader, range.place);
+    const uint64_t start = bk_spot_byte(reader, range.anchor);
+    const uint64_t end = bk_spot_byte(reader, range.place);
     BK_ASSERT(end - start <= UINT32_MAX);
     uint8_t *first = bk_executor_text(&editor->executor, (uint32_t)(end - start));
     if (first == NULL) return;

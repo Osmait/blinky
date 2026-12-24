@@ -11,28 +11,9 @@
 
 void bk_case_put(bk_case_out *out, uint32_t point) {
     BK_ASSERT(point <= 0x10FFFFU);
-    uint8_t bytes[BK_UTF8_LETTER_BYTES_MAX];
-    uint32_t count = 0;
-    if (point < 0x80U) {
-        bytes[count++] = (uint8_t)point;
-    } else if (point < 0x800U) {
-        bytes[count++] = (uint8_t)(0xC0U | (point >> 6U));
-        bytes[count++] = (uint8_t)(0x80U | (point & 0x3FU));
-    } else if (point < 0x10000U) {
-        bytes[count++] = (uint8_t)(0xE0U | (point >> 12U));
-        bytes[count++] = (uint8_t)(0x80U | ((point >> 6U) & 0x3FU));
-        bytes[count++] = (uint8_t)(0x80U | (point & 0x3FU));
-    } else {
-        bytes[count++] = (uint8_t)(0xF0U | (point >> 18U));
-        bytes[count++] = (uint8_t)(0x80U | ((point >> 12U) & 0x3FU));
-        bytes[count++] = (uint8_t)(0x80U | ((point >> 6U) & 0x3FU));
-        bytes[count++] = (uint8_t)(0x80U | (point & 0x3FU));
-    }
-    BK_ASSERT(count <= BK_UTF8_LETTER_BYTES_MAX);
-    if (out->to != NULL) {
-        for (uint32_t at = 0; at < count; at += 1) out->to[out->size + at] = bytes[at];
-    }
-    out->size += count;
+    BK_ASSERT(out != NULL);
+    out->size += out->to != NULL ? bk_utf8_write(point, &out->to[out->size])
+                                 : bk_utf8_point_bytes(point);
 }
 
 void bk_case_put_all(bk_case_out *out, const uint32_t *letters, uint32_t count) {

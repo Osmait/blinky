@@ -10,6 +10,7 @@
 #include "edit/editor.h"
 #include "edit/executor.h"
 #include "edit/moves.h"
+#include "edit/spots.h"
 #include "edit/tokens.h"
 #include "rules/bracket_kinds.h"
 #include "rules/grammar.h"
@@ -985,7 +986,7 @@ bool bk_indent_electric(bk_editor *editor, const bk_moves *moves, bk_spot place,
     if (!bk_brackets_open_of(brackets, moves->reader, &editor->ask, close, start + column, &open)) {
         return false;
     }
-    const bk_spot opened = bk_executor_spot(moves->reader, open);
+    const bk_spot opened = bk_spot_at(moves->reader, open);
     if (opened.line.at == place.line.at) return false;
     // `ignoreBracketsInToken`: the place is in a string, a comment or a regular expression.
     // A line that Monaco would not colour gets no electric bracket either.

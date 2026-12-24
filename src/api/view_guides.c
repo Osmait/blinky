@@ -7,8 +7,8 @@
 #include "base/assert.h"
 #include "base/units.h"
 #include "edit/editor.h"
-#include "edit/executor.h"
 #include "edit/rows.h"
+#include "edit/spots.h"
 #include "language/bracket_guides.h"
 #include "text/blocks.h"
 #include "text/document.h"
@@ -45,7 +45,7 @@ static uint64_t guides_width_max(const api_view *self) {
 static uint32_t guides_cursor(const api_view *self) {
     const bk_reader reader = bk_document_reader(self->editor->document);
     BK_ASSERT(self->editor->cursors.count > 0);
-    const uint64_t place = bk_executor_byte(&reader, self->editor->cursors.cursors[0].place);
+    const uint64_t place = bk_spot_byte(&reader, self->editor->cursors.cursors[0].place);
     BK_ASSERT(place <= UINT32_MAX);
     return (uint32_t)place;
 }

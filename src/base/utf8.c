@@ -148,6 +148,29 @@ uint32_t bk_utf8_point(const uint8_t *text) {
     return point;
 }
 
+uint32_t bk_utf8_point_bytes(uint32_t point) {
+    BK_ASSERT(point <= 0x10FFFFU);
+    if (point < 0x80U) return 1;
+    return point < 0x800U ? 2U : point < 0x10000U ? 3U : 4U;
+}
+
+uint32_t bk_utf8_write(uint32_t point, uint8_t *to) {
+    BK_ASSERT(to != NULL);
+    const uint32_t size_bytes = bk_utf8_point_bytes(point);
+    BK_ASSERT(size_bytes <= BK_UTF8_LETTER_BYTES_MAX);
+    if (size_bytes == 1) {
+        to[0] = (uint8_t)point;
+        return 1;
+    }
+    for (uint32_t at = size_bytes - 1U; at > 0; at -= 1) {
+        to[at] = (uint8_t)(0x80U | (point & 0x3FU));
+        point >>= 6U;
+    }
+    // As many ones at the start as bytes, and then a zero.
+    to[0] = (uint8_t)((0xF00U >> size_bytes) | point);
+    return size_bytes;
+}
+
 static bool utf8_is_valid_slowly(const uint8_t *text, uint64_t size_bytes) {
     BK_ASSERT(text != NULL || size_bytes == 0);
     uint64_t at = 0;

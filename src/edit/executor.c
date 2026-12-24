@@ -8,6 +8,7 @@
 #include "edit/cursor.h"
 #include "edit/cursors.h"
 #include "edit/moves.h"
+#include "edit/spots.h"
 #include "text/anchors.h"
 #include "text/blocks.h"
 #include "text/document.h"
@@ -163,12 +164,6 @@ void bk_executor_offset(bk_executor *executor, int32_t lines, int32_t bytes) {
     command->bytes = bytes;
 }
 
-uint64_t bk_executor_byte(const bk_reader *reader, bk_spot spot) {
-    BK_ASSERT(reader != NULL);
-    BK_ASSERT(spot.line.at < UINT32_MAX);
-    return (uint64_t)bk_line_start(reader, spot.line).of[BK_SUM_BYTES] + spot.column;
-}
-
 static void executor_add(bk_executor *executor, const bk_reader *reader, bk_selection range,
     const uint8_t *text, uint32_t text_bytes, bool is_auto_whitespace) {
     BK_ASSERT(executor->commands_count > 0);
@@ -182,12 +177,12 @@ static void executor_add(bk_executor *executor, const bk_reader *reader, bk_sele
     bk_command *command = &executor->commands[executor->commands_count - 1U];
     BK_ASSERT(command->first + command->count == executor->operations_count);
     executor->operations[executor->operations_count] = (bk_operation){
-        .start = bk_executor_byte(reader, first),
-        .end = bk_executor_byte(reader, last),
+        .start = bk_spot_byte(reader, first),
+        .end = bk_spot_byte(reader, last),
         .first = first,
         .last = last,
-        .raw_start = (2U * bk_executor_byte(reader, first)) + 1U,
-        .raw_end = (2U * bk_executor_byte(reader, last)) + 1U,
+        .raw_start = (2U * bk_spot_byte(reader, first)) + 1U,
+        .raw_end = (2U * bk_spot_byte(reader, last)) + 1U,
         .text = text,
         .text_bytes = text_bytes,
         .command = executor->commands_count - 1U,
@@ -396,15 +391,6 @@ static uint32_t executor_batch(bk_executor *executor) {
     return count;
 }
 
-bk_spot bk_executor_spot(const bk_reader *reader, uint64_t byte) {
-    BK_ASSERT(byte <= UINT32_MAX);
-    BK_ASSERT(bk_reader_is_place(reader, byte));
-    const bk_tree_sums place = bk_reader_place(reader, (bk_byte){(uint32_t)byte});
-    const bk_line line = {place.of[BK_SUM_BREAKS]};
-    const uint32_t start = bk_line_start(reader, line).of[BK_SUM_BYTES];
-    return (bk_spot){.line = line, .column = (uint32_t)byte - start};
-}
-
 // `_getInverseEditRanges`: where each edit is in the new text. The ones before it moved it.
 static void executor_new_places(
     bk_executor *executor, const bk_document *document, uint32_t count) {
@@ -418,8 +404,8 @@ static void executor_new_places(
         const bk_source source = bk_source_open(operation->text, operation->text_bytes);
         const uint64_t written = bk_source_count(&source);
         const uint64_t start = (uint64_t)((int64_t)operation->start + moved);
-        operation->new_start = bk_executor_spot(&reader, start);
-        operation->new_end = bk_executor_spot(&reader, start + written);
+        operation->new_start = bk_spot_at(&reader, start);
+        operation->new_end = bk_spot_at(&reader, start + written);
         moved += (int64_t)written - (int64_t)(operation->end - operation->start);
     }
 }
@@ -499,8 +485,8 @@ static uint32_t executor_trim(
         const bk_spot first = {.line = line, .column = 0};
         const bk_spot last = {.line = line, .column = bk_moves_line_bytes(&moves, line)};
         executor->operations[executor->operations_count] = (bk_operation){
-            .start = bk_executor_byte(reader, first),
-            .end = bk_executor_byte(reader, last),
+            .start = bk_spot_byte(reader, first),
+            .end = bk_spot_byte(reader, last),
             .first = first,
             .last = last,
             .command = EXECUTOR_NONE,
@@ -626,8 +612,7 @@ static void executor_keep(bk_executor *executor, bk_document *document) {
             sides[0] = side;
             sides[1] = side;
         }
-        const uint64_t bytes[2] = {
-            bk_executor_byte(&reader, first), bk_executor_byte(&reader, last)};
+        const uint64_t bytes[2] = {bk_spot_byte(&reader, first), bk_spot_byte(&reader, last)};
         for (uint32_t end = 0; end < 2U; end += 1) {
             const bk_result result = bk_anchor_add(
                 document, bytes[end], sides[end], &command->kept[end]);
@@ -676,10 +661,10 @@ static void executor_kept(bk_executor *executor, bk_document *document, bool is_
         }
         if (!is_done) continue;
         if (places[1] < places[0]) places[1] = places[0];
-        bk_spot first = bk_executor_spot(&reader, places[0]);
+        bk_spot first = bk_spot_at(&reader, places[0]);
         const uint32_t start = bk_selection_first(&command->before).column;
         if (command->is_start_kept && first.column > start) first.column = start;
-        bk_spot last = bk_executor_spot(&reader, places[1]);
+        bk_spot last = bk_spot_at(&reader, places[1]);
         executor_fix(command, &first, &last);
         if (command->units > 0) {
             first = executor_units(&reader, first, command->units);

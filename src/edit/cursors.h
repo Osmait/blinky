@@ -4,6 +4,7 @@
 
 #include "base/arena.h"
 #include "edit/cursor.h"
+#include "text/reader.h"
 
 #include <stdbool.h>
 #include <stdint.h>
@@ -46,6 +47,10 @@ void bk_cursors_resize(bk_cursors *cursors, uint32_t count);
 /// Joins the cursors that overlap, or touch if one of them is empty. The one that was there first
 /// stays, with both selections.
 void bk_cursors_join(bk_cursors *cursors);
+
+/// A number for the places of all of them, to know whether one moved. With a text, their columns
+/// are in units of UTF-16.
+uint64_t bk_cursors_hash(const bk_cursors *cursors, const bk_reader *in_units);
 
 /// The index of the cursor added last, or zero.
 uint32_t bk_cursors_last_added(const bk_cursors *cursors);

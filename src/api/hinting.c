@@ -7,10 +7,10 @@
 #include "api/objects.h"
 #include "api/view.h"
 #include "base/assert.h"
-#include "base/units.h"
 #include "edit/cursor.h"
 #include "edit/editor.h"
 #include "edit/hint_place.h"
+#include "edit/spots.h"
 #include "features/hint_labels.h"
 #include "text/blocks.h"
 #include "text/document.h"
@@ -44,17 +44,14 @@ blk_result blk_editor_hint_place(blk_editor *editor, uint64_t place, blk_hint_pl
     if (inside->is_in_sequence) return BLK_BUSY;
     const bk_reader reader = bk_document_reader(inside->document);
     if (place > bk_reader_end(&reader).of[BK_SUM_BYTES]) return BLK_INVALID;
-    const bk_byte byte = {(uint32_t)place};
-    if (!bk_reader_is_place(&reader, byte.at)) return BLK_INVALID;
-    const bk_line line = {bk_reader_place(&reader, byte).of[BK_SUM_BREAKS]};
-    const uint32_t start = bk_reader_line(&reader, line).start;
-    BK_ASSERT(start <= byte.at);
-    const bk_hint_home answer = bk_hint_home_at(
-        inside, (bk_spot){.line = line, .column = byte.at - start});
+    if (!bk_reader_is_place(&reader, place)) return BLK_INVALID;
+    const bk_spot spot = bk_spot_at(&reader, place);
+    const uint64_t start = place - spot.column;
+    const bk_hint_home answer = bk_hint_home_at(inside, spot);
     *found = (blk_hint_place){.size = sizeof(*found),
         .is_after = answer.is_after ? 1U : 0U,
-        .start = (uint64_t)start + answer.start,
-        .end = (uint64_t)start + answer.end};
+        .start = start + answer.start,
+        .end = start + answer.end};
     return BLK_OK;
 }
 

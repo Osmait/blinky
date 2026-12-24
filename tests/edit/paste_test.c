@@ -6,7 +6,7 @@
 #include "base/units.h"
 #include "edit/cursor.h"
 #include "edit/editor.h"
-#include "edit/executor.h"
+#include "edit/spots.h"
 #include "rules/names.h"
 #include "test.h"
 #include "text/app.h"
@@ -238,8 +238,8 @@ static void copies_as_monaco_does(void) {
         const bk_reader reader = bk_document_reader(self.document);
         for (uint32_t part = 0; part < one->parts_count; part += 1) {
             uint8_t text[16];
-            const uint64_t from = bk_executor_byte(&reader, copied[part].range.anchor);
-            uint64_t bytes = bk_executor_byte(&reader, copied[part].range.place) - from;
+            const uint64_t from = bk_spot_byte(&reader, copied[part].range.anchor);
+            uint64_t bytes = bk_spot_byte(&reader, copied[part].range.place) - from;
             (void)bk_reader_copy(&reader, (bk_byte){(uint32_t)from}, text, bytes);
             if (copied[part].is_line) {
                 text[bytes] = '\n';

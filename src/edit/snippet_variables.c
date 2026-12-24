@@ -9,11 +9,11 @@
 #include "edit/comments.h"
 #include "edit/cursor.h"
 #include "edit/editor.h"
-#include "edit/executor.h"
 #include "edit/moves.h"
 #include "edit/path_name.h"
 #include "edit/snippet.h"
 #include "edit/snippet_change.h"
+#include "edit/spots.h"
 #include "edit/word_at.h"
 #include "rules/language.h"
 #include "rules/names.h"
@@ -524,8 +524,8 @@ bk_slice bk_snippet_indented(bk_snippet_room *room, bk_slice value, bk_slice mor
 // The text of `TM_SELECTED_TEXT`: the one that is selected, or else what the user typed over.
 static bool variable_selection(const variable_ask *ask, const bk_reader *reader, bk_slice *value) {
     const bk_selection *selection = &ask->place->selection;
-    const uint64_t start = bk_executor_byte(reader, bk_selection_first(selection));
-    const uint64_t end = bk_executor_byte(reader, bk_selection_last(selection));
+    const uint64_t start = bk_spot_byte(reader, bk_selection_first(selection));
+    const uint64_t end = bk_spot_byte(reader, bk_selection_last(selection));
     const bk_snippet_values *values = ask->place->values;
     BK_ASSERT(start <= end);
     if (start < end) return bk_snippet_copy(ask->room, reader, start, end, value);
@@ -542,7 +542,7 @@ static bool variable_selection(const variable_ask *ask, const bk_reader *reader,
 static bool variable_selected(const variable_ask *ask, const bk_reader *reader, bk_slice *value) {
     bk_snippet_room *room = ask->room;
     const bk_spot first = bk_selection_first(&ask->place->selection);
-    const uint64_t start = bk_executor_byte(reader, first);
+    const uint64_t start = bk_spot_byte(reader, first);
     BK_ASSERT(first.column <= start);
     bk_slice text = {.start = 0};
     if (!variable_selection(ask, reader, &text)) return false;
@@ -589,7 +589,7 @@ static bool variable_of_text(const variable_ask *ask, variable_kind kind, bk_sli
         return variable_selected(ask, &reader, value);
     }
     const bk_moves moves = {.reader = &reader, .tab_size = editor->settings.tab_size};
-    const uint64_t start = bk_executor_byte(&reader, (bk_spot){.line = at.line, .column = 0});
+    const uint64_t start = bk_spot_byte(&reader, (bk_spot){.line = at.line, .column = 0});
     const uint32_t bytes = bk_moves_line_bytes(&moves, at.line);
     BK_ASSERT(at.column <= bytes);
     if (!bk_snippet_copy(ask->room, &reader, start, start + bytes, value)) return false;

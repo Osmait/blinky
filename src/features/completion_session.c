@@ -3,12 +3,15 @@
 #include "base/assert.h"
 #include "base/memory.h"
 #include "base/result.h"
+#include "base/tree_nodes.h"
 #include "base/units.h"
 #include "base/utf8.h"
 #include "edit/cursor.h"
+#include "edit/cursors.h"
 #include "edit/editor.h"
 #include "edit/snippet.h"
 #include "edit/snippets.h"
+#include "edit/spots.h"
 #include "edit/tokens.h"
 #include "edit/word_at.h"
 #include "features/completion_list.h"
@@ -58,31 +61,20 @@ typedef struct session_ask {
     uint64_t kept;    // `providerItemsToReuse`.
 } session_ask;
 
-// In units, as all the ones that are kept here: `é` instead of `ab` before a cursor moves its
-// byte, and in Monaco it does not move.
-static bk_spot session_units(const bk_reader *reader, bk_spot spot) {
-    const bk_byte start = {bk_reader_line(reader, spot.line).start};
-    const uint32_t from = bk_reader_place(reader, start).of[BK_SUM_UNITS];
-    const uint32_t to = bk_reader_place(reader, (bk_byte){start.at + spot.column}).of[BK_SUM_UNITS];
-    BK_ASSERT(from <= to);
-    BK_ASSERT(to - from <= spot.column);
-    return (bk_spot){.line = spot.line, .column = to - from};
-}
-
 static bk_selection session_cursor_selection(const bk_reader *reader, const bk_cursor *cursor) {
     const bk_selection selection = bk_cursor_selection(cursor);
     BK_ASSERT(reader != NULL);
     BK_ASSERT(selection.anchor.line.at < bk_line_count(reader));
-    const bk_spot place = session_units(reader, selection.place);
+    const bk_spot place = bk_spot_in_units(reader, selection.place);
     if (bk_selection_is_empty(&selection)) return (bk_selection){.anchor = place, .place = place};
-    return (bk_selection){.anchor = session_units(reader, selection.anchor), .place = place};
+    return (bk_selection){.anchor = bk_spot_in_units(reader, selection.anchor), .place = place};
 }
 
 static bk_spot session_spot(const bk_completion *self) {
     const bk_reader reader = bk_document_reader(self->editor->document);
     BK_ASSERT(self->editor->cursors.count > 0);
     BK_ASSERT(self->editor->cursors.cursors != NULL);
-    return session_units(&reader, self->editor->cursors.cursors[0].place);
+    return bk_spot_in_units(&reader, self->editor->cursors.cursors[0].place);
 }
 
 static bk_completion_place session_cursor_place(bk_completion *self) {
@@ -899,25 +891,6 @@ static void session_moved(bk_completion *self, bk_completion_event event) {
     }
 }
 
-static uint64_t session_hash_spot(uint64_t hash, bk_spot spot) {
-    const uint64_t key = ((uint64_t)spot.line.at << 32U) | spot.column;
-    BK_ASSERT(key >> 32U == spot.line.at);
-    BK_ASSERT((uint32_t)key == spot.column);
-    return (hash ^ (hash >> 32U) ^ key) * 0x9E3779B97F4A7C15ULL;
-}
-
-static uint64_t session_hash(const bk_editor *editor) {
-    const bk_reader reader = bk_document_reader(editor->document);
-    uint64_t hash = editor->cursors.count;
-    BK_ASSERT(editor->cursors.count > 0);
-    BK_ASSERT(editor->cursors.cursors != NULL);
-    for (uint32_t index = 0; index < editor->cursors.count; index += 1U) {
-        const bk_selection one = session_cursor_selection(&reader, &editor->cursors.cursors[index]);
-        hash = session_hash_spot(session_hash_spot(hash, one.anchor), one.place);
-    }
-    return hash;
-}
-
 // What `SingleCursorState` has besides the selection. After a command that edits, Monaco says that
 // the cursors moved if this changed: one that would like to be further to the right no longer does.
 static uint64_t session_state(const bk_editor *editor) {
@@ -926,9 +899,9 @@ static uint64_t session_state(const bk_editor *editor) {
     BK_ASSERT(editor->cursors.cursors != NULL);
     for (uint32_t index = 0; index < editor->cursors.count; index += 1U) {
         const bk_cursor *one = &editor->cursors.cursors[index];
-        hash = session_hash_spot(hash,
+        hash = bk_spot_hash(hash,
             (bk_spot){.line = {(uint32_t)one->start_leftover}, .column = (uint32_t)one->leftover});
-        hash = session_hash_spot(hash, (bk_spot){.column = (uint32_t)one->start_kind});
+        hash = bk_spot_hash(hash, (bk_spot){.column = (uint32_t)one->start_kind});
     }
     return hash;
 }
@@ -942,6 +915,13 @@ static void session_letter_check(bk_completion *self, bool is_composed) {
     uint32_t point = self->typed_point;
     if (is_composed) point = place.text.size == 0 ? 0 : bk_completion_last_letter(place.text);
     if (point != 0) (void)session_ask_letter(self, point);
+}
+
+static uint64_t session_hash(const bk_editor *editor) {
+    const bk_reader reader = bk_document_reader(editor->document);
+    BK_ASSERT(editor->cursors.count > 0);
+    BK_ASSERT(editor->cursors.cursors != NULL);
+    return bk_cursors_hash(&editor->cursors, &reader);
 }
 
 void bk_completion_start(bk_completion *self) {

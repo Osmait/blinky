@@ -47,6 +47,9 @@ int32_t bk_spot_compare(bk_spot a, bk_spot b);
 bool bk_spot_is_same(bk_spot a, bk_spot b);
 
 /// The first and the last spot of a selection.
+/// Adds a spot to a number that tells some spots from others.
+uint64_t bk_spot_hash(uint64_t hash, bk_spot spot);
+
 bk_spot bk_selection_first(const bk_selection *selection);
 bk_spot bk_selection_last(const bk_selection *selection);
 

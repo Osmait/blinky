@@ -118,10 +118,6 @@ typedef struct bk_executor {
 bk_executor bk_executor_create(
     bk_arena *arena, uint32_t commands_max, uint32_t operations_max, uint32_t text_bytes_max);
 
-/// The byte of a spot, and the spot of a byte, in a text.
-uint64_t bk_executor_byte(const bk_reader *reader, bk_spot spot);
-bk_spot bk_executor_spot(const bk_reader *reader, uint64_t byte);
-
 /// Forgets the last command.
 void bk_executor_start(bk_executor *executor);
 

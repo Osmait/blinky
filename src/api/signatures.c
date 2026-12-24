@@ -3,18 +3,18 @@
 #define BLK_UNSTABLE
 #include "blinky.h"
 
-#include "api/convert.h"
 #include "api/objects.h"
+#include "api/pieces.h"
 #include "base/arena.h"
 #include "base/assert.h"
 #include "base/units.h"
 #include "edit/cursor.h"
+#include "edit/cursors.h"
 #include "edit/editor.h"
+#include "edit/spots.h"
 #include "features/signatures.h"
 #include "rules/names.h"
-#include "text/blocks.h"
 #include "text/document.h"
-#include "text/positions.h"
 #include "text/reader.h"
 
 #include <stdbool.h>
@@ -44,39 +44,13 @@ static api_signatures *signatures_of(blk_signatures *signatures) {
     return same;
 }
 
-static uint64_t hash_spot(uint64_t hash, bk_spot spot) {
-    const uint64_t key = ((uint64_t)spot.line.at << 32U) | spot.column;
-    BK_ASSERT(key >> 32U == spot.line.at);
-    BK_ASSERT((uint32_t)key == spot.column);
-    return (hash ^ (hash >> 32U) ^ key) * 0x9E3779B97F4A7C15ULL;
-}
-
-// Two equal ones are, but for one in many millions, the same cursors.
-static uint64_t cursors_hash(const bk_editor *editor) {
-    uint64_t hash = editor->cursors.count;
-    BK_ASSERT(editor->cursors.count > 0);
-    BK_ASSERT(editor->cursors.cursors != NULL);
-    for (uint32_t index = 0; index < editor->cursors.count; index += 1) {
-        const bk_selection one = bk_cursor_selection(&editor->cursors.cursors[index]);
-        hash = hash_spot(hash_spot(hash, one.anchor), one.place);
-    }
-    return hash;
-}
-
 static void signatures_look(api_signatures *self) {
     bk_editor *editor = bk_api_editor(self->editor);
     BK_ASSERT(editor != NULL);
     BK_ASSERT(!editor->is_in_sequence);
     bk_editor_follow(editor);
     self->last_version = editor->document->version;
-    self->last_hash = cursors_hash(editor);
-}
-
-static bool signature_letters_are_good(blk_piece piece) {
-    BK_ASSERT(piece.text != NULL || piece.text_bytes == 0);
-    if (piece.text_bytes > INT32_MAX) return false;
-    BK_ASSERT(piece.text_bytes < UINT32_MAX);
-    return bk_api_text_is_good(piece.text, piece.text_bytes);
+    self->last_hash = bk_cursors_hash(&editor->cursors, NULL);
 }
 
 static bool signatures_options_are_good(const blk_signatures_options *options) {
@@ -134,8 +108,7 @@ blk_result blk_signatures_flags_set(blk_signatures *signatures, uint32_t flags) 
 blk_result blk_signatures_letters_set(
     blk_signatures *signatures, blk_piece letters, blk_piece again) {
     api_signatures *self = signatures_of(signatures);
-    if (!signature_letters_are_good(letters) || !signature_letters_are_good(again))
-        return BLK_INVALID;
+    if (!bk_api_piece_is_good(&letters) || !bk_api_piece_is_good(&again)) return BLK_INVALID;
     const bk_name first = {.text = letters.text, .size = (uint32_t)letters.text_bytes};
     const bk_name second = {.text = again.text, .size = (uint32_t)again.text_bytes};
     BK_ASSERT(first.size == letters.text_bytes);
@@ -208,11 +181,9 @@ blk_result blk_signatures_state_get(blk_signatures *signatures, blk_signatures_s
     bk_editor_follow(editor);
     const bk_reader reader = bk_document_reader(editor->document);
     const bk_selection main = bk_cursor_selection(&editor->cursors.cursors[0]);
-    const uint32_t start = bk_line_start(&reader, main.place.line).of[BK_SUM_UNITS];
-    const bk_byte line = {bk_reader_line(&reader, main.place.line).start};
-    const bk_byte place = {line.at + main.place.column};
-    state->line = main.place.line.at;
-    state->unit = bk_reader_place(&reader, place).of[BK_SUM_UNITS] - start;
+    const bk_spot place = bk_spot_in_units(&reader, main.place);
+    state->line = place.line.at;
+    state->unit = place.column;
     return BLK_OK;
 }
 

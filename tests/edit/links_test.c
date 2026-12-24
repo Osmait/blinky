@@ -5,8 +5,8 @@
 #include "edit/cursor.h"
 #include "edit/editor.h"
 #include "edit/editor_world.h"
-#include "edit/executor.h"
 #include "edit/links.h"
+#include "edit/spots.h"
 #include "test.h"
 #include "text/blocks.h"
 #include "text/document.h"
@@ -44,7 +44,7 @@ static bk_result provide(editor_world *self, uint8_t *last) {
     (void)bk_reader_copy(&reader, (bk_byte){0}, text, size);
     bk_selection selection = {0};
     (void)bk_editor_selections(&self->editor, &selection, 1);
-    const uint64_t place = bk_executor_byte(&reader, selection.place);
+    const uint64_t place = bk_spot_byte(&reader, selection.place);
     uint64_t start = place;
     while (start > 0 && is_letter(text[start - 1U])) start -= 1;
     uint64_t end = place;

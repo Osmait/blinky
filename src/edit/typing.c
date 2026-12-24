@@ -14,6 +14,7 @@
 #include "edit/indent.h"
 #include "edit/links.h"
 #include "edit/moves.h"
+#include "edit/spots.h"
 #include "edit/tokens.h"
 #include "edit/undo.h"
 #include "rules/grammar.h"
@@ -290,7 +291,7 @@ static bool typing_is_after_typed(
         const bk_selection selection = bk_cursor_selection(&editor->cursors.cursors[index]);
         if (!bk_selection_is_empty(&selection) || selection.place.column < typed.size) return false;
         uint8_t before[4];
-        const uint64_t byte = bk_executor_byte(&reader, selection.place) - typed.size;
+        const uint64_t byte = bk_spot_byte(&reader, selection.place) - typed.size;
         BK_ASSERT(byte <= UINT32_MAX);
         (void)bk_reader_copy(&reader, (bk_byte){(uint32_t)byte}, before, typed.size);
         for (uint32_t at = 0; at < typed.size; at += 1) {

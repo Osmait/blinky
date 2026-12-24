@@ -10,9 +10,9 @@
 #include "edit/cursor.h"
 #include "edit/cursors.h"
 #include "edit/editor.h"
-#include "edit/executor.h"
 #include "edit/moves.h"
 #include "edit/reveals.h"
+#include "edit/spots.h"
 #include "edit/words.h"
 #include "rules/names.h"
 #include "text/blocks.h"
@@ -191,8 +191,8 @@ static uint32_t occurrences_byte(const occurrences_text *text, bk_spot spot) {
 
 static bk_selection occurrences_selection(const occurrences_text *text, bk_match match) {
     BK_ASSERT(match.start.at <= match.end.at);
-    const bk_selection selection = {.anchor = bk_executor_spot(&text->reader, match.start.at),
-        .place = bk_executor_spot(&text->reader, match.end.at)};
+    const bk_selection selection = {.anchor = bk_spot_at(&text->reader, match.start.at),
+        .place = bk_spot_at(&text->reader, match.end.at)};
     BK_ASSERT(bk_spot_compare(selection.anchor, selection.place) <= 0);
     return selection;
 }

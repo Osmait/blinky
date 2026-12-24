@@ -142,6 +142,17 @@ static void a_letter_gives_its_point(void) {
 }
 
 // The examples of "U+FFFD Substitution of Maximal Subparts", in chapter 3 of Unicode.
+static void every_letter_is_written_as_it_is_read(void) {
+    for (uint32_t point = 0; point <= 0x10FFFFU; point += 1) {
+        uint8_t letter[BK_UTF8_LETTER_BYTES_MAX] = {0};
+        const uint32_t size_bytes = bk_utf8_write(point, letter);
+        TEST_CHECK(size_bytes == bk_utf8_point_bytes(point));
+        const bool is_half = point >= 0xD800U && point <= 0xDFFFU;
+        TEST_CHECK(bk_utf8_letter_bytes(letter, size_bytes) == (is_half ? 0 : size_bytes));
+        if (!is_half) TEST_CHECK(bk_utf8_point(letter) == point);
+    }
+}
+
 static void a_bad_letter_is_as_long_as_its_good_start(void) {
     static const struct {
         const char *text;
@@ -221,6 +232,7 @@ int main(void) {
         TEST_CASE(validity_equals_the_simple_version),
         TEST_CASE(every_pair_of_bytes_is_judged_well),
         TEST_CASE(a_letter_gives_its_point),
+        TEST_CASE(every_letter_is_written_as_it_is_read),
         TEST_CASE(a_bad_letter_is_as_long_as_its_good_start),
         TEST_CASE(a_byte_is_found_in_any_place),
         TEST_CASE(plain_letters_end_at_any_other),

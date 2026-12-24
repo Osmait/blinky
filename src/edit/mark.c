@@ -6,7 +6,7 @@
 #include "edit/cursor.h"
 #include "edit/cursors.h"
 #include "edit/editor.h"
-#include "edit/executor.h"
+#include "edit/spots.h"
 #include "text/anchors.h"
 #include "text/document.h"
 #include "text/reader.h"
@@ -29,7 +29,7 @@ static bk_result mark_set(bk_editor *editor, const bk_reader *reader, bk_spot sp
     BK_ASSERT(!editor->has_mark);
     // `NeverGrowsWhenTypingAtEdges`: the start of an empty range goes after what is typed there.
     const bk_result result = bk_anchor_add(
-        editor->document, bk_executor_byte(reader, spot), BK_SIDE_AFTER, &editor->mark);
+        editor->document, bk_spot_byte(reader, spot), BK_SIDE_AFTER, &editor->mark);
     BK_ASSERT(result != BK_INVALID);
     editor->has_mark = result == BK_OK;
     return result;
@@ -45,7 +45,7 @@ bk_done bk_mark_do(bk_editor *editor, const bk_do *command) {
     }
     if (!editor->has_mark) return (bk_done){.result = BK_NOTHING_TO_DO};
     const bk_byte byte = bk_anchor_place(editor->document, editor->mark);
-    const bk_spot mark = bk_executor_spot(&reader, byte.at);
+    const bk_spot mark = bk_spot_at(&reader, byte.at);
     if (command->kind != BK_DO_MARK_GO) bk_mark_end(editor);
     if (command->kind == BK_DO_MARK_CANCEL) return (bk_done){.result = BK_OK};
     const bool is_selecting = command->kind == BK_DO_MARK_SELECT;

@@ -34,6 +34,7 @@ set(blinky_sources
   src/api/convert.c
   src/api/decorations.c
   src/api/given.c
+  src/api/pieces.c
   src/api/server_tokens.c
   src/api/signatures.c
   src/api/actions.c
@@ -87,6 +88,7 @@ set(blinky_sources
   src/edit/cursors.c
   src/edit/editor.c
   src/edit/edits.c
+  src/edit/spots.c
   src/edit/tokens.c
   src/edit/executor.c
   src/edit/indentation.c

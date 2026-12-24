@@ -4,6 +4,7 @@
 #include "base/units.h"
 #include "edit/cursor.h"
 #include "edit/rows.h"
+#include "edit/spots.h"
 #include "text/blocks.h"
 #include "text/document.h"
 #include "text/positions.h"
@@ -107,11 +108,10 @@ static bk_spot rows_to_text(void *context, bk_spot spot, uint32_t *aside) {
     // The column may be of the row that had this number before something was measured, and inside
     // of a letter of this one. Then the command runs again, and the place is of no use.
     while (!bk_reader_is_place(&reader, byte.at)) byte.at -= 1;
-    const uint32_t line = bk_reader_place(&reader, byte).of[BK_SUM_BREAKS];
-    const uint32_t start = bk_line_start(&reader, (bk_line){line}).of[BK_SUM_BYTES];
-    BK_ASSERT(line == projection->line.line);
-    BK_ASSERT(byte.at >= start);
-    return (bk_spot){.line = {line}, .column = byte.at - start};
+    const bk_spot found = bk_spot_at(&reader, byte.at);
+    BK_ASSERT(found.line.at == projection->line.line);
+    BK_ASSERT(found.column <= byte.at);
+    return found;
 }
 
 static uint32_t rows_line_seen(void *context, uint32_t line, bool is_up) {

@@ -10,9 +10,9 @@
 #include "edit/cursor.h"
 #include "edit/cursors.h"
 #include "edit/editor.h"
-#include "edit/executor.h"
 #include "edit/occurrences.h"
 #include "edit/reveals.h"
+#include "edit/spots.h"
 #include "edit/word_at.h"
 #include "edit/words.h"
 #include "features/matches.h"
@@ -67,17 +67,11 @@ void bk_echoes_close(bk_echoes *self) {
     self->editor = NULL;
 }
 
-static uint32_t echo_byte(const bk_reader *reader, bk_spot spot) {
-    const bk_line_bytes line = bk_reader_line(reader, spot.line);
-    BK_ASSERT(line.start <= line.end);
-    BK_ASSERT(spot.column <= line.end - line.start);
-    return line.start + spot.column;
-}
-
 static bk_match echo_range(const bk_reader *reader, const bk_cursor *cursor) {
     const bk_selection selection = bk_cursor_selection(cursor);
-    const bk_match range = {.start = {echo_byte(reader, bk_selection_first(&selection))},
-        .end = {echo_byte(reader, bk_selection_last(&selection))}};
+    const bk_match range = {
+        .start = {(uint32_t)bk_spot_byte(reader, bk_selection_first(&selection))},
+        .end = {(uint32_t)bk_spot_byte(reader, bk_selection_last(&selection))}};
     BK_ASSERT(range.start.at <= range.end.at);
     BK_ASSERT(range.end.at <= bk_reader_end(reader).of[BK_SUM_BYTES]);
     return range;
@@ -183,7 +177,7 @@ bk_result bk_echoes_of_word(bk_echoes *self) {
         bk_echoes_clear(self);
         return result == BK_NOTHING_TO_DO ? BK_OK : result;
     }
-    if (echoes_have(self, echo_byte(&reader, primary.place))) return BK_OK;
+    if (echoes_have(self, (uint32_t)bk_spot_byte(&reader, primary.place))) return BK_OK;
     // The line is still there, where the word was looked for.
     const bk_name separators = bk_words_separators((bk_name){.text = NULL});
     self->is_apart = false;
@@ -348,7 +342,7 @@ bk_result bk_echoes_go(bk_echoes *self, bool is_back, bk_reveal *reveal) {
     if (count == 0) return BK_NOTHING_TO_DO;
     bk_editor_follow(editor);
     const bk_reader reader = bk_document_reader(editor->document);
-    const uint32_t byte = echo_byte(&reader, editor->cursors.cursors[0].place);
+    const uint32_t byte = (uint32_t)bk_spot_byte(&reader, editor->cursors.cursors[0].place);
     const bk_match place = {.start = {byte}, .end = {byte}};
     const uint32_t at = bk_matches_touching(&self->matches, &place);
     uint32_t next = 0;
@@ -360,11 +354,11 @@ bk_result bk_echoes_go(bk_echoes *self, bool is_back, bk_reveal *reveal) {
         next = (at + 1U) % count;
     }
     const bk_match match = bk_matches_at(&self->matches, next);
-    const bk_spot start = bk_executor_spot(&reader, match.start.at);
+    const bk_spot start = bk_spot_at(&reader, match.start.at);
     const bk_selection selection = {.anchor = start, .place = start};
     const bk_result result = bk_editor_select(editor, &selection, 1).result;
     *reveal = (bk_reveal){.what = BK_REVEAL_RANGE,
-        .range = {.anchor = start, .place = bk_executor_spot(&reader, match.end.at)},
+        .range = {.anchor = start, .place = bk_spot_at(&reader, match.end.at)},
         .is_centered = true};
     return result;
 }

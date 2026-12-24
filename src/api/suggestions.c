@@ -12,6 +12,7 @@
 #include "base/units.h"
 #include "edit/cursor.h"
 #include "edit/editor.h"
+#include "edit/spots.h"
 #include "features/ghost_text.h"
 #include "features/letter_diff.h"
 #include "features/suggestion_accept.h"
@@ -210,13 +211,6 @@ void blk_suggestions_destroy(blk_suggestions *suggestions) {
     allocator.release(allocator.context, self, size_bytes, BK_ARENA_ALIGNMENT_BYTES_MAX);
 }
 
-static bk_byte cursor_byte(const bk_reader *reader, const bk_cursor *cursor) {
-    const bk_line_bytes line = bk_reader_line(reader, cursor->place.line);
-    BK_ASSERT(line.start <= line.end);
-    BK_ASSERT(cursor->place.column <= line.end - line.start);
-    return (bk_byte){line.start + cursor->place.column};
-}
-
 // The text as it is now, and the first cursor. What needs another one looks for it.
 static bk_reader suggestions_look(api_suggestions *self) {
     bk_editor *editor = bk_api_editor(self->editor);
@@ -224,7 +218,7 @@ static bk_reader suggestions_look(api_suggestions *self) {
     const bk_reader reader = bk_document_reader(editor->document);
     BK_ASSERT(editor->cursors.count > 0);
     BK_ASSERT(editor->cursors.count <= self->cursors_max);
-    self->cursors[0] = cursor_byte(&reader, &editor->cursors.cursors[0]);
+    self->cursors[0] = (bk_byte){(uint32_t)bk_spot_byte(&reader, editor->cursors.cursors[0].place)};
     return reader;
 }
 
@@ -398,7 +392,8 @@ blk_result blk_suggestions_state_get(
     if (!suggestions_paint(self, &reader, &seen, 0)) return BLK_OK;
     if (cursor > 0) {
         const bk_editor *editor = bk_api_editor(self->editor);
-        self->cursors[cursor] = cursor_byte(&reader, &editor->cursors.cursors[cursor]);
+        self->cursors[cursor] = (bk_byte){
+            (uint32_t)bk_spot_byte(&reader, editor->cursors.cursors[cursor].place)};
         if (!suggestions_paint(self, &reader, &seen, cursor)) return BLK_OK;
     }
     state->parts_count = self->parts.count;
@@ -464,7 +459,8 @@ blk_result blk_suggestions_accept(blk_suggestions *suggestions, uint32_t part,
     // What is seen of a proposal alone is accepted with its list.
     if (seen.at == BK_INDEX_NONE) return BLK_NOTHING_TO_DO;
     for (uint32_t index = 1; index < editor->cursors.count; index += 1) {
-        self->cursors[index] = cursor_byte(&reader, &editor->cursors.cursors[index]);
+        self->cursors[index] = (bk_byte){
+            (uint32_t)bk_spot_byte(&reader, editor->cursors.cursors[index].place)};
     }
     const bk_accept_question question = {.edit = &seen.edit,
         .cursors = self->cursors,

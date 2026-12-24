@@ -10,7 +10,6 @@
 #include "edit/closing.h"
 #include "edit/cursor.h"
 #include "edit/editor.h"
-#include "edit/executor.h"
 #include "edit/moves.h"
 #include "edit/occurrences.h"
 #include "edit/reveals.h"
@@ -19,6 +18,7 @@
 #include "edit/snippet_session.h"
 #include "edit/snippet_variables.h"
 #include "edit/snippets.h"
+#include "edit/spots.h"
 #include "edit/tokens.h"
 #include "json.h"
 #include "parity/grammar_record.h"
@@ -1426,8 +1426,8 @@ static uint32_t edits_read(
         TEST_CHECK(written_bytes + json_text(record, text, NULL, 0) <= TEXT_BYTES_MAX);
         const uint32_t size = json_text(
             record, text, &written[written_bytes], (uint32_t)TEXT_BYTES_MAX - written_bytes);
-        blk_edit edit = {.start = bk_executor_byte(&reader, start),
-            .end = bk_executor_byte(&reader, end),
+        blk_edit edit = {.start = bk_spot_byte(&reader, start),
+            .end = bk_spot_byte(&reader, end),
             .text = (const uint8_t *)&written[written_bytes],
             .text_bytes = size,
             .flags = record->nodes[at(record, item, 5)].kind == JSON_TRUE ? BLK_EDIT_MOVES_ANCHORS
@@ -2255,8 +2255,8 @@ static void choice_check(const json *record, uint32_t node, const bk_editor *edi
     if (!is_same) fail("the options of the choice");
     const bk_reader reader = bk_document_reader(editor->document);
     const bk_selection expected = selection_read(record, editor, at(record, node, 1));
-    if (bk_executor_byte(&reader, expected.anchor) != range.start ||
-        bk_executor_byte(&reader, expected.place) != range.end) {
+    if (bk_spot_byte(&reader, expected.anchor) != range.start ||
+        bk_spot_byte(&reader, expected.place) != range.end) {
         fail("the range of the choice");
     }
 }

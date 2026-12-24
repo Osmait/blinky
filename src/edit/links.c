@@ -9,6 +9,7 @@
 #include "edit/editor.h"
 #include "edit/edits.h"
 #include "edit/executor.h"
+#include "edit/spots.h"
 #include "rules/grammar.h"
 #include "rules/language.h"
 #include "rules/names.h"
@@ -69,7 +70,7 @@ static bool links_has_cursor(const bk_editor *editor, bk_link range) {
     BK_ASSERT(range.start <= range.end);
     if (editor->cursors.count > 1) return false;
     const bk_reader reader = bk_document_reader(editor->document);
-    const uint64_t place = bk_executor_byte(&reader, editor->cursors.cursors[0].place);
+    const uint64_t place = bk_spot_byte(&reader, editor->cursors.cursors[0].place);
     return range.start <= place && place <= range.end;
 }
 
@@ -161,8 +162,8 @@ static void links_write(bk_editor *editor, const bk_reader *reader, uint32_t ind
         }
         while (!links_is_letter(text, text.size - after)) after -= 1;
     }
-    const bk_selection place = {.anchor = bk_executor_spot(reader, range.start + before),
-        .place = bk_executor_spot(reader, range.end - after)};
+    const bk_selection place = {.anchor = bk_spot_at(reader, range.start + before),
+        .place = bk_spot_at(reader, range.end - after)};
     bk_executor_add(
         &editor->executor, reader, place, &text.text[before], text.size - before - after, false);
 }
@@ -174,8 +175,8 @@ static bool links_first(bk_editor *editor, const bk_reader *reader, bk_name *tex
     const uint64_t size = first.end - first.start;
     BK_ASSERT(self->count > 0);
     if (size > editor->line_bytes_max) return false;
-    const bk_line line = bk_executor_spot(reader, first.start).line;
-    if (bk_executor_spot(reader, first.end).line.at != line.at) return false;
+    const bk_line line = bk_spot_at(reader, first.start).line;
+    if (bk_spot_at(reader, first.end).line.at != line.at) return false;
     (void)bk_reader_copy(reader, (bk_byte){(uint32_t)first.start}, editor->lines, size);
     *text = (bk_name){.text = editor->lines, .size = (uint32_t)size};
     if (self->first_word != NULL) {

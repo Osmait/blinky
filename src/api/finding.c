@@ -10,8 +10,8 @@
 #include "base/memory.h"
 #include "base/result.h"
 #include "edit/editor.h"
-#include "edit/executor.h"
 #include "edit/reveals.h"
+#include "edit/spots.h"
 #include "features/finding.h"
 #include "features/finding_seed.h"
 #include "features/matches.h"
@@ -212,8 +212,8 @@ static void finding_show(api_finding *self) {
     BK_ASSERT(match.start.at <= match.end.at);
     const bk_done done = {.result = BK_OK,
         .reveal = {.what = BK_REVEAL_RANGE,
-            .range = {.anchor = bk_executor_spot(&reader, match.start.at),
-                .place = bk_executor_spot(&reader, match.end.at)},
+            .range = {.anchor = bk_spot_at(&reader, match.start.at),
+                .place = bk_spot_at(&reader, match.end.at)},
             .is_centered = true}};
     const bk_scroll_state before = bk_api_view_before(view);
     bk_api_view_after(view, &before, &done);

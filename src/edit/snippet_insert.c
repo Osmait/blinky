@@ -14,6 +14,7 @@
 #include "edit/snippet_change.h"
 #include "edit/snippet_parse.h"
 #include "edit/snippet_variables.h"
+#include "edit/spots.h"
 #include "rules/names.h"
 #include "text/document.h"
 #include "text/reader.h"
@@ -171,7 +172,7 @@ static void insert_adjust(
 static bk_slice insert_leading(const insertion *self, bk_spot place) {
     const uint32_t text = bk_moves_first_text(self->moves, place.line);
     const uint32_t bytes = text < place.column ? text : place.column;
-    const uint64_t start = bk_executor_byte(
+    const uint64_t start = bk_spot_byte(
         self->moves->reader, (bk_spot){.line = place.line, .column = 0});
     BK_ASSERT(bytes <= place.column);
     bk_slice leading = {.start = 0};
@@ -272,7 +273,7 @@ static bk_slice insert_text_between(const insertion *self, bk_spot from, bk_spot
     bk_slice text = {.start = 0};
     BK_ASSERT(bk_spot_compare(from, to) <= 0);
     (void)bk_snippet_copy(
-        self->room, reader, bk_executor_byte(reader, from), bk_executor_byte(reader, to), &text);
+        self->room, reader, bk_spot_byte(reader, from), bk_spot_byte(reader, to), &text);
     BK_ASSERT(self->room->result != BK_OK || text.start + text.bytes == self->room->text_count);
     return text;
 }
@@ -475,10 +476,10 @@ static void insert_edit_swap(void *context, uint32_t a, uint32_t b) {
 static uint32_t insert_gap(const insertion *self, uint32_t root, bk_spot from, bk_spot to) {
     const bk_reader *reader = self->moves->reader;
     BK_ASSERT(bk_spot_compare(from, to) <= 0);
-    uint64_t start = bk_executor_byte(reader, from);
-    const uint64_t end = bk_executor_byte(reader, to);
+    uint64_t start = bk_spot_byte(reader, from);
+    const uint64_t end = bk_spot_byte(reader, to);
     if (from.line.at < to.line.at) {
-        start = bk_executor_byte(reader, (bk_spot){.line = to.line, .column = 0}) - 1U;
+        start = bk_spot_byte(reader, (bk_spot){.line = to.line, .column = 0}) - 1U;
     }
     bk_slice text = {.start = 0};
     if (!bk_snippet_copy(self->room, reader, start, end, &text)) return 0;

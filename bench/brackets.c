@@ -17,7 +17,7 @@
 #include "edit/colours.h"
 #include "edit/cursor.h"
 #include "edit/editor.h"
-#include "edit/executor.h"
+#include "edit/spots.h"
 #include "edit/tokens.h"
 #include "language/bracket_find.h"
 #include "language/bracket_guides.h"
@@ -251,7 +251,7 @@ static void bench_key(bench *self, const key *one, bool has_tree) {
     for (uint32_t index = 0; index < samples; index += 1) {
         const uint32_t place = line_end_next(self);
         const bk_reader reader = bk_document_reader(self->document);
-        const bk_spot spot = bk_executor_spot(&reader, place);
+        const bk_spot spot = bk_spot_at(&reader, place);
         const bk_selection at = {.anchor = spot, .place = spot};
         TEST_CHECK(bk_editor_select(&self->editor, &at, 1).result == BK_OK);
         const uint64_t version = self->document->version;
@@ -333,7 +333,7 @@ static void bench_screen(bench *self) {
         self->random.state = 7;
         for (uint32_t index = 0; index < samples; index += 1) {
             const uint32_t place = place_next(self);
-            const uint32_t first = bk_executor_spot(&reader, place).line.at;
+            const uint32_t first = bk_spot_at(&reader, place).line.at;
             const uint32_t last = lines - first > SCREEN_LINES ? first + SCREEN_LINES : lines - 1U;
             const bk_bracket_guides_options options = {.line_first = first,
                 .line_last = last,

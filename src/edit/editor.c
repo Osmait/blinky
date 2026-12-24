@@ -28,6 +28,7 @@
 #include "edit/shift.h"
 #include "edit/snippet_session.h"
 #include "edit/snippets.h"
+#include "edit/spots.h"
 #include "edit/tokens.h"
 #include "edit/trim.h"
 #include "edit/typing.h"
@@ -913,7 +914,7 @@ static bk_anchor editor_anchor(
     bk_anchor anchor = {.index = EDITOR_NO_ANCHOR};
     // Without room, that cursor keeps its place when somebody else edits.
     const bk_result result = bk_anchor_add(
-        editor->document, bk_executor_byte(reader, spot), side, &anchor);
+        editor->document, bk_spot_byte(reader, spot), side, &anchor);
     if (result != BK_OK) anchor.index = EDITOR_NO_ANCHOR;
     return anchor;
 }
@@ -944,7 +945,7 @@ static bk_spot editor_anchor_spot(
     if (anchor.index == EDITOR_NO_ANCHOR) return bk_editor_spot_valid(editor, old);
     const bk_byte place = bk_anchor_place(editor->document, anchor);
     BK_ASSERT(bk_reader_is_place(reader, place.at));
-    return bk_executor_spot(reader, place.at);
+    return bk_spot_at(reader, place.at);
 }
 
 // `readSelectionFromMarkers`: an empty selection stays empty, at the end of what it got.
@@ -1273,8 +1274,7 @@ static bk_done editor_paste_indented(bk_editor *editor, const bk_do *command) {
     reader = bk_document_reader(editor->document);
     const bk_places found = bk_range_find(&reader, &lead, BK_ENCODING_UTF16);
     const bk_selection after = bk_cursor_selection(&editor->cursors.cursors[0]);
-    editor->sequence = (bk_selection){
-        .anchor = bk_executor_spot(&reader, found.end.of[BK_SUM_BYTES]),
+    editor->sequence = (bk_selection){.anchor = bk_spot_at(&reader, found.end.of[BK_SUM_BYTES]),
         .place = bk_selection_first(&after)};
     const bk_done indented = editor_sequence_go(editor, command->is_without_tokens);
     // What the paste did, and what the memory says after both.

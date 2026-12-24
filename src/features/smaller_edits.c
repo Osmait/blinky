@@ -166,29 +166,6 @@ static bool edit_is_same(const bk_document *document, const blk_edit *edit) {
 
 // The answer -------------------------------------------------------------------------------------
 
-static uint32_t point_write(uint32_t point, uint8_t *to) {
-    BK_ASSERT(point <= 0x10FFFFU);
-    BK_ASSERT(point < 0xD800U || point > 0xDFFFU);
-    if (point < 0x80U) {
-        to[0] = (uint8_t)point;
-        return 1;
-    }
-    const uint32_t bytes = point < 0x800U ? 2U : point < 0x10000U ? 3U : 4U;
-    for (uint32_t index = bytes - 1U; index > 0; index -= 1) {
-        to[index] = (uint8_t)(0x80U | (point & 0x3FU));
-        point >>= 6U;
-    }
-    // As many ones at the start as bytes, and then a zero.
-    to[0] = (uint8_t)((0xF00U >> bytes) | point);
-    return bytes;
-}
-
-static uint32_t point_bytes(uint32_t point) {
-    BK_ASSERT(point <= 0x10FFFFU);
-    BK_ASSERT(point < 0xD800U || point > 0xDFFFU);
-    return point < 0x80U ? 1U : point < 0x800U ? 2U : point < 0x10000U ? 3U : 4U;
-}
-
 static void answer_add(bk_smaller *self, const blk_edit *edit) {
     BK_ASSERT(self->count < self->limits.edits_max);
     BK_ASSERT(self->count == 0 || self->edits[self->count - 1U].end <= edit->start);
@@ -204,7 +181,7 @@ static bool answer_write(bk_smaller *self, const blk_edit *edit, uint32_t edits_
     for (uint32_t index = 0; index < diff->changes_count; index += 1) {
         const bk_letter_change *change = &diff->changes[index];
         for (uint32_t at = 0; at < change->count[1]; at += 1) {
-            bytes += point_bytes(diff->letters[1][change->start[1] + at]);
+            bytes += bk_utf8_point_bytes(diff->letters[1][change->start[1] + at]);
         }
     }
     if (bytes > self->limits.text_bytes_max - self->text_bytes) return false;
@@ -214,14 +191,14 @@ static bool answer_write(bk_smaller *self, const blk_edit *edit, uint32_t edits_
         const bk_letter_change *change = &diff->changes[index];
         blk_edit small = {.flags = edit->flags, .text = &self->text[self->text_bytes]};
         for (; letter < change->start[0]; letter += 1)
-            place += point_bytes(diff->letters[0][letter]);
+            place += bk_utf8_point_bytes(diff->letters[0][letter]);
         small.start = place;
         const uint32_t end = change->start[0] + change->count[0];
-        for (; letter < end; letter += 1) place += point_bytes(diff->letters[0][letter]);
+        for (; letter < end; letter += 1) place += bk_utf8_point_bytes(diff->letters[0][letter]);
         small.end = place;
         for (uint32_t at = 0; at < change->count[1]; at += 1) {
             const uint32_t point = diff->letters[1][change->start[1] + at];
-            small.text_bytes += point_write(
+            small.text_bytes += bk_utf8_write(
                 point, &self->text[self->text_bytes + small.text_bytes]);
         }
         self->text_bytes += (uint32_t)small.text_bytes;

@@ -10,6 +10,7 @@
 #include "edit/editor.h"
 #include "edit/executor.h"
 #include "edit/links.h"
+#include "edit/spots.h"
 #include "edit/typing.h"
 #include "edit/undo.h"
 #include "text/document.h"
@@ -32,8 +33,8 @@ static bool edits_put(bk_executor *executor, const bk_reader *reader, const bk_d
         const bool is_good = one->start <= one->end && bk_reader_is_place(reader, one->start) &&
                              bk_reader_is_place(reader, one->end);
         if (!is_good) return false;
-        const bk_selection range = {.anchor = bk_executor_spot(reader, one->start),
-            .place = bk_executor_spot(reader, one->end)};
+        const bk_selection range = {
+            .anchor = bk_spot_at(reader, one->start), .place = bk_spot_at(reader, one->end)};
         const uint32_t count = executor->operations_count;
         bk_executor_add(executor, reader, range, one->text, (uint32_t)one->text_bytes, false);
         // One that changes nothing is left out, and the one before it keeps its own flags.

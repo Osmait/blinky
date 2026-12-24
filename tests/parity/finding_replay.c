@@ -13,7 +13,7 @@
 #include "base/units.h"
 #include "edit/cursor.h"
 #include "edit/editor.h"
-#include "edit/executor.h"
+#include "edit/spots.h"
 #include "features/matches.h"
 #include "json.h"
 #include "test.h"
@@ -187,8 +187,8 @@ static void cursors_check(session *self, const bk_reader *reader) {
     }
     uint32_t node = self->expected.cursors + 1U;
     for (uint32_t index = 0; index < count; index += 1) {
-        const uint32_t anchor = (uint32_t)bk_executor_byte(reader, selections[index].anchor);
-        const uint32_t place = (uint32_t)bk_executor_byte(reader, selections[index].place);
+        const uint32_t anchor = (uint32_t)bk_spot_byte(reader, selections[index].anchor);
+        const uint32_t place = (uint32_t)bk_spot_byte(reader, selections[index].place);
         if (!span_is(self, node, anchor, place)) session_wrong(self, "a cursor");
         node = record->nodes[node].next;
     }
@@ -285,8 +285,8 @@ static void step_check(session *self, uint32_t step) {
         self->finding.count, self->finding.start.line.at, self->finding.start.column);
     for (uint32_t index = 0; index < self->editor.cursors.count && index < 20; index += 1) {
         const bk_selection selection = bk_cursor_selection(&self->editor.cursors.cursors[index]);
-        (void)printf(" %u-%u", (uint32_t)bk_executor_byte(&reader, selection.anchor),
-            (uint32_t)bk_executor_byte(&reader, selection.place));
+        (void)printf(" %u-%u", (uint32_t)bk_spot_byte(&reader, selection.anchor),
+            (uint32_t)bk_spot_byte(&reader, selection.place));
     }
     (void)printf(", matches");
     for (uint32_t index = 0; index < bk_matches_count(&self->finding.matches); index += 1) {
@@ -345,8 +345,8 @@ static void editor_step(session *self, uint32_t step, const char *name) {
         for (uint32_t index = 0; index < count; index += 1) {
             const uint32_t span = json_item(record, spans, index);
             selections[index] = (bk_selection){
-                .anchor = bk_executor_spot(&reader, node_at(record, span, 0)),
-                .place = bk_executor_spot(&reader, node_at(record, span, 1))};
+                .anchor = bk_spot_at(&reader, node_at(record, span, 0)),
+                .place = bk_spot_at(&reader, node_at(record, span, 1))};
         }
         (void)bk_editor_select(&self->editor, selections, count);
         return;
@@ -358,7 +358,7 @@ static void editor_step(session *self, uint32_t step, const char *name) {
     blk_edit edit = {0};
     if (strcmp(name, "move") == 0) {
         command.kind = BK_DO_MOVE_TO;
-        command.spot = bk_executor_spot(&reader, node_at(record, step, 1));
+        command.spot = bk_spot_at(&reader, node_at(record, step, 1));
     } else if (strcmp(name, "type") == 0) {
         command.kind = BK_DO_TYPE;
         command.text_bytes = json_text(record, json_item(record, step, 1), text, sizeof(text));

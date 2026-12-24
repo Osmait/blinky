@@ -7,7 +7,7 @@
 #include "edit/cursor.h"
 #include "edit/cursors.h"
 #include "edit/editor.h"
-#include "edit/executor.h"
+#include "edit/spots.h"
 #include "rules/names.h"
 #include "text/blocks.h"
 #include "text/document.h"
@@ -56,8 +56,8 @@ void bk_completion_typed_take(bk_completion_typed *typed, const bk_editor *edito
     uint32_t used = 0;
     for (uint32_t index = 0; index < cursors->count; index += 1U) {
         const bk_selection selection = bk_cursor_selection(&cursors->cursors[index]);
-        const bk_byte first = {(uint32_t)bk_executor_byte(&reader, bk_selection_first(&selection))};
-        const bk_byte last = {(uint32_t)bk_executor_byte(&reader, bk_selection_last(&selection))};
+        const bk_byte first = {(uint32_t)bk_spot_byte(&reader, bk_selection_first(&selection))};
+        const bk_byte last = {(uint32_t)bk_spot_byte(&reader, bk_selection_last(&selection))};
         const bk_tree_sums start = bk_reader_place(&reader, first);
         const bk_tree_sums end = bk_reader_place(&reader, last);
         const uint32_t size = last.at - first.at;

@@ -5,6 +5,7 @@
 
 #include "api/convert.h"
 #include "api/objects.h"
+#include "api/pieces.h"
 #include "base/arena.h"
 #include "base/assert.h"
 #include "base/memory.h"
@@ -14,6 +15,7 @@
 #include "edit/cursor.h"
 #include "edit/editor.h"
 #include "edit/snippet_variables.h"
+#include "edit/spots.h"
 #include "edit/tokens.h"
 #include "features/completion.h"
 #include "features/completion_accept.h"
@@ -71,19 +73,6 @@ static uint32_t number_or(uint32_t asked, uint32_t usual) {
     BK_ASSERT(usual > 0);
     BK_ASSERT(usual < UINT32_MAX);
     return asked > 0 ? asked : usual;
-}
-
-static bool answer_piece_is_good(const blk_piece *piece) {
-    BK_ASSERT(piece != NULL);
-    if (piece->text_bytes > INT32_MAX) return false;
-    BK_ASSERT(piece->text_bytes < UINT32_MAX);
-    return bk_api_text_is_good(piece->text, piece->text_bytes);
-}
-
-static bk_name answer_name(const blk_piece *piece) {
-    BK_ASSERT(piece != NULL);
-    BK_ASSERT(piece->text_bytes <= UINT32_MAX);
-    return (bk_name){.text = piece->text, .size = (uint32_t)piece->text_bytes};
 }
 
 // The proposals of an editor ---------------------------------------------------------------------
@@ -305,8 +294,8 @@ blk_result blk_completion_sources_set(
     if (count > BLK_COMPLETION_SOURCES_MAX) return BLK_INVALID;
     bk_name names[BLK_COMPLETION_SOURCES_MAX];
     for (uint32_t index = 0; index < count; index += 1) {
-        if (!answer_piece_is_good(&letters[index])) return BLK_INVALID;
-        names[index] = answer_name(&letters[index]);
+        if (!bk_api_piece_is_good(&letters[index])) return BLK_INVALID;
+        names[index] = bk_api_piece_name(&letters[index]);
     }
     BK_ASSERT(self->inside.letters_max > 0);
     return bk_api_result(bk_completion_sources_set(&self->inside, names, count));
@@ -402,9 +391,9 @@ static bool proposal_is_good(const blk_proposal *proposal) {
     BK_ASSERT(proposal != NULL);
     if (proposal->kind >= BLK_PROPOSAL_KINDS || proposal->reserved != 0) return false;
     if ((proposal->flags & ~PROPOSAL_FLAGS_ALL) != 0) return false;
-    if (!answer_piece_is_good(&proposal->label) || !answer_piece_is_good(&proposal->filter))
+    if (!bk_api_piece_is_good(&proposal->label) || !bk_api_piece_is_good(&proposal->filter))
         return false;
-    if (!answer_piece_is_good(&proposal->sort) || !answer_piece_is_good(&proposal->insert))
+    if (!bk_api_piece_is_good(&proposal->sort) || !bk_api_piece_is_good(&proposal->insert))
         return false;
     if (!answer_flag(proposal->flags, BLK_PROPOSAL_RANGE)) return true;
     return unit_range_is_good(&proposal->range_insert) &&
@@ -415,10 +404,10 @@ static bk_completion_proposal proposal_inside(const blk_proposal *proposal) {
     BK_ASSERT(proposal_is_good(proposal));
     const uint32_t flags = proposal->flags;
     BK_ASSERT((flags & ~PROPOSAL_FLAGS_ALL) == 0);
-    bk_completion_proposal inside = {.label = answer_name(&proposal->label),
-        .filter = answer_name(&proposal->filter),
-        .sort = answer_name(&proposal->sort),
-        .insert = answer_name(&proposal->insert),
+    bk_completion_proposal inside = {.label = bk_api_piece_name(&proposal->label),
+        .filter = bk_api_piece_name(&proposal->filter),
+        .sort = bk_api_piece_name(&proposal->sort),
+        .insert = bk_api_piece_name(&proposal->insert),
         .kind = (bk_completion_kind)proposal->kind,
         .id = proposal->id,
         .has_range = answer_flag(flags, BLK_PROPOSAL_RANGE),
@@ -609,9 +598,9 @@ static bool edits_read(api_completion *self, const blk_unit_edit *edits, uint32_
     for (uint32_t index = 0; index < count; index += 1) {
         const blk_unit_edit *edit = &edits[index];
         if (!unit_range_is_good(&edit->range) || edit->range.line_end >= lines) return false;
-        if (!answer_piece_is_good(&edit->text)) return false;
+        if (!bk_api_piece_is_good(&edit->text)) return false;
         self->edits[index] = (bk_completion_edit){
-            .range = unit_range_inside(&edit->range), .text = answer_name(&edit->text)};
+            .range = unit_range_inside(&edit->range), .text = bk_api_piece_name(&edit->text)};
     }
     return true;
 }
@@ -621,9 +610,10 @@ blk_result blk_completion_will_type(
     api_completion *self = completion_now(completion);
     BK_ASSERT(accepts != NULL);
     *accepts = 0;
-    if (!answer_piece_is_good(&text) || !answer_piece_is_good(&commits)) return BLK_INVALID;
+    if (!bk_api_piece_is_good(&text) || !bk_api_piece_is_good(&commits)) return BLK_INVALID;
     if (self->inside.editor->is_in_sequence) return BLK_BUSY;
-    if (bk_completion_will_type(&self->inside, answer_name(&text), answer_name(&commits)))
+    if (bk_completion_will_type(
+            &self->inside, bk_api_piece_name(&text), bk_api_piece_name(&commits)))
         *accepts = 1;
     self->has_will_type = *accepts == 0;
     BK_ASSERT(*accepts <= 1U);
@@ -699,13 +689,6 @@ blk_result blk_completion_accept_one(blk_completion *completion,
     return bk_api_result(done.done.result);
 }
 
-static uint64_t completion_byte(const bk_reader *reader, bk_spot spot) {
-    const bk_line_bytes line = bk_reader_line(reader, spot.line);
-    BK_ASSERT(line.start <= line.end);
-    BK_ASSERT(spot.column <= line.end - line.start);
-    return (uint64_t)line.start + spot.column;
-}
-
 blk_result blk_completion_preview(blk_completion *completion, uint32_t at, uint32_t flags,
     uint8_t *text, uint64_t text_bytes_max, blk_edit *edit) {
     api_completion *self = completion_now(completion);
@@ -723,8 +706,8 @@ blk_result blk_completion_preview(blk_completion *completion, uint32_t at, uint3
     *edit = (blk_edit){.text = text, .text_bytes = bytes};
     if (result != BK_OK) return bk_api_result(result);
     const bk_reader reader = bk_document_reader(self->inside.editor->document);
-    edit->start = completion_byte(&reader, range.anchor);
-    edit->end = completion_byte(&reader, range.place);
+    edit->start = bk_spot_byte(&reader, range.anchor);
+    edit->end = bk_spot_byte(&reader, range.place);
     BK_ASSERT(edit->start <= edit->end);
     return BLK_OK;
 }

@@ -6,6 +6,7 @@
 #include "base/units.h"
 #include "edit/cursor.h"
 #include "edit/cursors.h"
+#include "edit/spots.h"
 #include "test.h"
 #include "text/app.h"
 #include "text/document.h"
@@ -195,8 +196,8 @@ static void trial_check(const trial *self, bk_executor *executor) {
         for (uint32_t index = 0; index < self->count; index += 1) {
             const operation *added = &self->operations[index];
             if (added->command != command) continue;
-            const bk_selection range = {.anchor = bk_executor_spot(&before, added->start),
-                .place = bk_executor_spot(&before, added->end)};
+            const bk_selection range = {.anchor = bk_spot_at(&before, added->start),
+                .place = bk_spot_at(&before, added->end)};
             bk_executor_add(
                 executor, &before, range, (const uint8_t *)added->text, added->text_bytes, false);
         }
@@ -218,7 +219,7 @@ static void trial_check(const trial *self, bk_executor *executor) {
             TEST_CHECK((first == UINT32_MAX) == (executor->commands[command].count == 0));
             if (wanted.is_loser[command] || first == UINT32_MAX) continue;
             const bk_selection selection = bk_executor_selection(executor, command);
-            TEST_CHECK(bk_executor_byte(&after, selection.place) == wanted.ends[first]);
+            TEST_CHECK(bk_spot_byte(&after, selection.place) == wanted.ends[first]);
         }
     }
     TEST_CHECK(bk_document_destroy(document) == BK_OK);

@@ -11,11 +11,11 @@
 #include "edit/cursors.h"
 #include "edit/editor.h"
 #include "edit/reveals.h"
+#include "edit/spots.h"
 #include "edit/tokens.h"
 #include "language/bracket_find.h"
 #include "language/bracket_pairs.h"
 #include "rules/grammar.h"
-#include "text/blocks.h"
 #include "text/document.h"
 #include "text/edit.h"
 #include "text/positions.h"
@@ -40,17 +40,15 @@ bk_bracket_match bk_bracket_match_create(bk_arena *arena, uint32_t cursors_max) 
 static uint32_t match_byte(const bk_document *document, bk_spot spot) {
     const bk_reader reader = bk_document_reader(document);
     BK_ASSERT(spot.line.at < bk_line_count(&reader));
-    const bk_line_bytes line = bk_reader_line(&reader, spot.line);
-    BK_ASSERT(spot.column <= line.end - line.start);
-    return line.start + spot.column;
+    return (uint32_t)bk_spot_byte(&reader, spot);
 }
 
 static bk_spot match_spot(const bk_document *document, uint32_t byte) {
     const bk_reader reader = bk_document_reader(document);
-    const bk_line line = {bk_reader_place(&reader, (bk_byte){byte}).of[BK_SUM_BREAKS]};
-    const uint32_t start = bk_line_start(&reader, line).of[BK_SUM_BYTES];
-    BK_ASSERT(start <= byte);
-    return (bk_spot){.line = line, .column = byte - start};
+    const bk_spot spot = bk_spot_at(&reader, byte);
+    BK_ASSERT(spot.column <= byte);
+    BK_ASSERT(spot.line.at < bk_line_count(&reader));
+    return spot;
 }
 
 static bool bracket_is_on(bk_bracket_at at, uint32_t place) {

@@ -5,12 +5,14 @@
 
 #include "api/convert.h"
 #include "api/objects.h"
+#include "api/pieces.h"
 #include "base/arena.h"
 #include "base/assert.h"
 #include "base/result.h"
 #include "base/units.h"
 #include "edit/cursor.h"
 #include "edit/editor.h"
+#include "edit/spots.h"
 #include "features/formatting.h"
 #include "rules/names.h"
 #include "text/blocks.h"
@@ -62,14 +64,13 @@ static void formatting_follow(void *context, const bk_reader *reader, const bk_c
     BK_ASSERT(change->start.of[BK_SUM_BYTES] <= change->end_new.of[BK_SUM_BYTES]);
 }
 
+// The spot may be of before an edit that left its line shorter. Then it is the end of the line.
 static bk_byte formatting_byte(const bk_reader *reader, bk_spot spot) {
     BK_ASSERT(spot.line.at <= bk_reader_end(reader).of[BK_SUM_BREAKS]);
     const bk_line_bytes line = bk_reader_line(reader, spot.line);
     BK_ASSERT(line.start <= line.end);
-    const uint32_t size = line.end - line.start;
-    const bk_byte byte = {line.start + (spot.column < size ? spot.column : size)};
-    BK_ASSERT(byte.at <= line.end);
-    return byte;
+    const uint64_t byte = bk_spot_byte(reader, spot);
+    return (bk_byte){byte < line.end ? (uint32_t)byte : line.end};
 }
 
 static bk_selection formatting_look(const api_formatting *self) {
@@ -139,11 +140,8 @@ void blk_formatting_destroy(blk_formatting *formatting) {
 
 blk_result blk_formatting_letters_set(blk_formatting *formatting, blk_piece letters) {
     api_formatting *self = formatting_of(formatting);
-    if (letters.text == NULL && letters.text_bytes > 0) return BLK_INVALID;
-    if (letters.text_bytes > INT32_MAX) return BLK_INVALID;
-    if (!bk_api_text_is_good(letters.text, letters.text_bytes)) return BLK_INVALID;
-    const bk_name name = {.text = letters.text, .size = (uint32_t)letters.text_bytes};
-    BK_ASSERT(name.size == letters.text_bytes);
+    if (!bk_api_piece_is_good(&letters)) return BLK_INVALID;
+    const bk_name name = bk_api_piece_name(&letters);
     return bk_formatting_letters_set(&self->inside, name) ? BLK_OK : BLK_LIMIT_REACHED;
 }
 

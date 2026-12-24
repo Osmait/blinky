@@ -3,16 +3,14 @@
 #include "base/arena.h"
 #include "base/assert.h"
 #include "base/result.h"
-#include "base/tree_nodes.h"
-#include "base/units.h"
 #include "edit/cursor.h"
 #include "edit/editor.h"
 #include "edit/moves.h"
+#include "edit/spots.h"
 #include "edit/word_at.h"
 #include "language/bracket_pairs.h"
 #include "language/grow_ranges.h"
 #include "rules/language.h"
-#include "text/blocks.h"
 #include "text/document.h"
 #include "text/reader.h"
 
@@ -34,21 +32,6 @@ bk_grow bk_grow_create(bk_arena *arena, uint32_t cursors_max) {
             arena, sizeof(bk_grow_range) * (uint64_t)BK_GROW_ROOM, alignof(bk_grow_range)),
         .count_max = cursors_max,
     };
-}
-
-static uint32_t grow_byte(const bk_reader *reader, bk_spot spot) {
-    const bk_line_bytes line = bk_reader_line(reader, spot.line);
-    BK_ASSERT(spot.column <= line.end - line.start);
-    BK_ASSERT(line.start <= line.end);
-    return line.start + spot.column;
-}
-
-static bk_spot grow_spot(const bk_reader *reader, uint32_t byte) {
-    BK_ASSERT(bk_reader_is_place(reader, byte));
-    const bk_line line = {bk_reader_place(reader, (bk_byte){byte}).of[BK_SUM_BREAKS]};
-    const uint32_t start = bk_reader_line(reader, line).start;
-    BK_ASSERT(start <= byte);
-    return (bk_spot){.line = line, .column = byte - start};
 }
 
 static bool selection_is_same(const bk_selection *a, const bk_selection *b) {
@@ -99,8 +82,9 @@ static void grow_one(bk_grow *grow, const bk_grow_place *place, uint32_t index, 
     BK_ASSERT(index < grow->count);
     const bk_reader *reader = place->moves->reader;
     const bk_selection origin = grow->origins[index];
-    const bk_grow_range first = {.start = grow_byte(reader, bk_selection_first(&origin)),
-        .end = grow_byte(reader, bk_selection_last(&origin))};
+    const bk_grow_range first = {
+        .start = (uint32_t)bk_spot_byte(reader, bk_selection_first(&origin)),
+        .end = (uint32_t)bk_spot_byte(reader, bk_selection_last(&origin))};
     const bk_grow_ranges ranges = bk_grow_ranges_find(place, grow->room);
     bk_grow_range range;
     grow->steps[index] = grow_step(&ranges, first, grow->steps[index], is_growing, &range);
@@ -108,7 +92,7 @@ static void grow_one(bk_grow *grow, const bk_grow_place *place, uint32_t index, 
     BK_ASSERT(first.end <= range.end);
     // The first one goes from its start to its end too, as in Monaco.
     grow->wanted[index] = (bk_selection){
-        .anchor = grow_spot(reader, range.start), .place = grow_spot(reader, range.end)};
+        .anchor = bk_spot_at(reader, range.start), .place = bk_spot_at(reader, range.end)};
 }
 
 bk_done bk_grow_do(bk_grow *grow, bk_bracket_pairs *pairs, bk_editor *editor,

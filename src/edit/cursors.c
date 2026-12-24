@@ -3,6 +3,8 @@
 #include "base/arena.h"
 #include "base/assert.h"
 #include "edit/cursor.h"
+#include "edit/spots.h"
+#include "text/reader.h"
 
 #include <stdalign.h>
 #include <stdbool.h>
@@ -219,4 +221,19 @@ void bk_cursors_join(bk_cursors *cursors) {
         now = winner;
     }
     cursors_compact(cursors);
+}
+
+uint64_t bk_cursors_hash(const bk_cursors *cursors, const bk_reader *in_units) {
+    BK_ASSERT(cursors->count > 0);
+    BK_ASSERT(cursors->cursors != NULL);
+    uint64_t hash = cursors->count;
+    for (uint32_t index = 0; index < cursors->count; index += 1) {
+        bk_selection one = bk_cursor_selection(&cursors->cursors[index]);
+        if (in_units != NULL) {
+            one.anchor = bk_spot_in_units(in_units, one.anchor);
+            one.place = bk_spot_in_units(in_units, one.place);
+        }
+        hash = bk_spot_hash(bk_spot_hash(hash, one.anchor), one.place);
+    }
+    return hash;
 }

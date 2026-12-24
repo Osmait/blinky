@@ -9,8 +9,8 @@
 #include "edit/cursor.h"
 #include "edit/cursors.h"
 #include "edit/editor.h"
-#include "edit/executor.h"
 #include "edit/moves.h"
+#include "edit/spots.h"
 #include "edit/tokens.h"
 #include "rules/grammar.h"
 #include "rules/language.h"
@@ -426,7 +426,7 @@ static bool closing_closes_at(
     }
     // A letter that is already there leaves the brackets as they are: they are not checked.
     if (ask->kind == CLOSING_BRACKET && ask->when != BK_CLOSE_ALWAYS && ask->back == 0) {
-        const uint64_t byte = bk_executor_byte(moves->reader, place);
+        const uint64_t byte = bk_spot_byte(moves->reader, place);
         bk_brackets *brackets = &editor->brackets;
         const uint32_t open = ask->pair->open;
         if (bk_brackets_unmatched_after(
@@ -540,7 +540,7 @@ static bool closing_overtypes_at(
     const bk_spot place = selection.place;
     const uint32_t bytes = bk_moves_line_bytes(moves, place.line);
     if (typed.size > bytes - place.column) return false;
-    const uint64_t byte = bk_executor_byte(moves->reader, place);
+    const uint64_t byte = bk_spot_byte(moves->reader, place);
     uint8_t around[4] = {0};
     const bool has_before = place.column >= 2U;
     BK_ASSERT(byte <= UINT32_MAX);
@@ -579,7 +579,7 @@ static const bk_pair *closing_pair_around(
     const uint32_t bytes = bk_moves_line_bytes(moves, place.line);
     BK_ASSERT(place.column <= bytes);
     if (place.column == 0 || place.column >= bytes) return NULL;
-    const uint64_t byte = bk_executor_byte(moves->reader, place);
+    const uint64_t byte = bk_spot_byte(moves->reader, place);
     BK_ASSERT(byte <= UINT32_MAX);
     const uint32_t before = place.column < 3U ? place.column : 3U;
     const uint32_t after = bytes - place.column < 3U ? bytes - place.column : 3U;
@@ -613,7 +613,7 @@ static bool closing_deletes_at(
                                         : editor->settings.close_brackets;
     if (when == BK_CLOSE_NEVER) return false;
     if (editor->settings.delete_closed != BK_CLOSED_AUTO) return true;
-    return bk_closed_starts_at(editor, bk_executor_byte(moves->reader, selection.place));
+    return bk_closed_starts_at(editor, bk_spot_byte(moves->reader, selection.place));
 }
 
 // What `isAutoClosingPairDelete` asks before it looks at a selection.
@@ -658,8 +658,8 @@ bk_selection bk_closing_delete_range(
 
 // Whether a selection has more than spaces and tabs, on any of its lines.
 static bool closing_has_text(const bk_moves *moves, bk_selection selection) {
-    const uint64_t start = bk_executor_byte(moves->reader, bk_selection_first(&selection));
-    const uint64_t end = bk_executor_byte(moves->reader, bk_selection_last(&selection));
+    const uint64_t start = bk_spot_byte(moves->reader, bk_selection_first(&selection));
+    const uint64_t end = bk_spot_byte(moves->reader, bk_selection_last(&selection));
     BK_ASSERT(start <= end);
     BK_ASSERT(end <= UINT32_MAX);
     uint8_t piece[64];
@@ -711,7 +711,7 @@ uint32_t bk_closing_surround(const bk_editor *editor, const bk_moves *moves, bk_
         const bool is_one = first.line.at == last.line.at && last.column == first.column + 1U;
         if (!is_quote || !is_one) continue;
         uint8_t selected = 0;
-        const uint64_t byte = bk_executor_byte(moves->reader, first);
+        const uint64_t byte = bk_spot_byte(moves->reader, first);
         BK_ASSERT(byte <= UINT32_MAX);
         (void)bk_reader_copy(moves->reader, (bk_byte){(uint32_t)byte}, &selected, 1);
         if (closing_is_quote((bk_name){.text = &selected, .size = 1})) return BK_NAME_NONE;
@@ -804,7 +804,7 @@ static bool closing_add_one(bk_editor *editor, const bk_reader *reader, bk_spot 
     uint32_t open_bytes, uint32_t close_bytes, bk_closed_one *one) {
     BK_ASSERT(end.column >= open_bytes + close_bytes);
     BK_ASSERT(open_bytes > 0);
-    const uint64_t byte = bk_executor_byte(reader, end);
+    const uint64_t byte = bk_spot_byte(reader, end);
     bk_anchor anchors[3];
     const uint64_t places[3] = {byte - open_bytes - close_bytes, byte - close_bytes, byte};
     for (uint32_t index = 0; index < 3U; index += 1) {
@@ -856,8 +856,8 @@ static bool closing_is_valid(
     for (uint32_t index = from; index < to; index += 1) {
         const bk_closed_one *one = &editor->closed.ones[index];
         const closing_range range = closing_range_of(editor, one->enclosing, one->end);
-        const bk_spot start = bk_executor_spot(reader, range.start);
-        if (bk_executor_spot(reader, range.end).line.at != start.line.at) return false;
+        const bk_spot start = bk_spot_at(reader, range.start);
+        if (bk_spot_at(reader, range.end).line.at != start.line.at) return false;
     }
     if (cursors->count > to - from) return false;
     for (uint32_t index = 0; index < cursors->count; index += 1) {
@@ -865,8 +865,8 @@ static bool closing_is_valid(
             &cursors->cursors[cursors->order[index]]);
         const bk_closed_one *one = &editor->closed.ones[from + index];
         const closing_range range = closing_range_of(editor, one->enclosing, one->end);
-        const uint64_t first = bk_executor_byte(reader, bk_selection_first(&selection));
-        const uint64_t last = bk_executor_byte(reader, bk_selection_last(&selection));
+        const uint64_t first = bk_spot_byte(reader, bk_selection_first(&selection));
+        const uint64_t last = bk_spot_byte(reader, bk_selection_last(&selection));
         if (first <= range.start || last >= range.end) return false;
     }
     return true;

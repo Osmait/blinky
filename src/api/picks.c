@@ -3,8 +3,8 @@
 #define BLK_UNSTABLE
 #include "blinky.h"
 
-#include "api/convert.h"
 #include "api/objects.h"
+#include "api/pieces.h"
 #include "base/arena.h"
 #include "base/assert.h"
 #include "base/memory.h"
@@ -41,19 +41,6 @@ bk_completion_picks *bk_api_picks(blk_picks *picks) {
     BK_ASSERT(self->allocator.release != NULL);
     BK_ASSERT(self->inside.count <= self->inside.count_max);
     return &self->inside;
-}
-
-static bool saved_is_good(const blk_piece *piece) {
-    BK_ASSERT(piece != NULL);
-    if (piece->text_bytes > INT32_MAX) return false;
-    BK_ASSERT(piece->text_bytes < UINT32_MAX);
-    return bk_api_text_is_good(piece->text, piece->text_bytes);
-}
-
-static bk_name saved_name(const blk_piece *piece) {
-    BK_ASSERT(piece != NULL);
-    BK_ASSERT(piece->text_bytes <= UINT32_MAX);
-    return (bk_name){.text = piece->text, .size = (uint32_t)piece->text_bytes};
 }
 
 static blk_piece saved_piece(bk_name name) {
@@ -142,9 +129,11 @@ blk_result blk_picks_restore(blk_picks *picks, const blk_pick *pick) {
     api_picks *self = picks_of(picks);
     BK_ASSERT(pick != NULL);
     if (pick->reserved != 0 || pick->kind >= BLK_PROPOSAL_KINDS) return BLK_INVALID;
-    if (!saved_is_good(&pick->key) || !saved_is_good(&pick->insert)) return BLK_INVALID;
-    const bk_completion_pick inside = {
-        .key = saved_name(&pick->key), .insert = saved_name(&pick->insert), .kind = pick->kind};
+    if (!bk_api_piece_is_good(&pick->key) || !bk_api_piece_is_good(&pick->insert))
+        return BLK_INVALID;
+    const bk_completion_pick inside = {.key = bk_api_piece_name(&pick->key),
+        .insert = bk_api_piece_name(&pick->insert),
+        .kind = pick->kind};
     bk_completion_picks_restore(&self->inside, &inside);
     BK_ASSERT(self->inside.count <= self->inside.count_max);
     return BLK_OK;

@@ -6,7 +6,7 @@
 #include "base/units.h"
 #include "edit/cursor.h"
 #include "edit/editor.h"
-#include "edit/executor.h"
+#include "edit/spots.h"
 #include "edit/word_at.h"
 #include "features/finding.h"
 #include "rules/language.h"
@@ -71,8 +71,8 @@ static bk_result seed_copy(
 }
 
 static bk_match seed_range(const bk_reader *reader, const bk_selection *selection) {
-    const uint64_t first = bk_executor_byte(reader, bk_selection_first(selection));
-    const uint64_t last = bk_executor_byte(reader, bk_selection_last(selection));
+    const uint64_t first = bk_spot_byte(reader, bk_selection_first(selection));
+    const uint64_t last = bk_spot_byte(reader, bk_selection_last(selection));
     BK_ASSERT(first <= last);
     BK_ASSERT(last <= UINT32_MAX);
     return (bk_match){.start = {(uint32_t)first}, .end = {(uint32_t)last}};

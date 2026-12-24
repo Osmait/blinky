@@ -2,9 +2,13 @@
 
 #include "base/arena.h"
 #include "base/memory.h"
+#include "base/result.h"
 #include "base/units.h"
 #include "edit/cursor.h"
 #include "test.h"
+#include "text/app.h"
+#include "text/document.h"
+#include "text/reader.h"
 
 #include <stdbool.h>
 #include <stddef.h>
@@ -202,11 +206,43 @@ static void many_cursors_join_quickly(void) {
     memory_free(memory, size);
 }
 
+// Moving any end of any cursor changes the number, and in units a letter that takes more bytes does
+// not.
+static void the_number_tells_whether_they_moved(void) {
+    app_memory text_memory = {.allocations = 0};
+    bk_document *document = app_document(&text_memory, "ab\xC3\xA9z\nabcdefgh", 4096);
+    const bk_reader reader = bk_document_reader(document);
+    bk_cursors cursors;
+    uint64_t size = 0;
+    void *memory = memory_of(&cursors, 4, &size);
+    bk_cursors_next_start(&cursors);
+    for (uint32_t index = 0; index < 2; index += 1) {
+        const bk_spot spot = {.line = {index}, .column = 1};
+        bk_cursors_next_add(&cursors, bk_cursor_of((bk_selection){.anchor = spot, .place = spot}));
+    }
+    TEST_CHECK(bk_cursors_take(&cursors, 4) == 0);
+    const uint64_t before = bk_cursors_hash(&cursors, NULL);
+    TEST_CHECK(bk_cursors_hash(&cursors, &reader) == before);
+    cursors.cursors[1].place.column = 2;
+    const uint64_t after = bk_cursors_hash(&cursors, NULL);
+    TEST_CHECK(after != before);
+    TEST_CHECK(bk_cursors_hash(&cursors, &reader) == after);
+    cursors.cursors[1].place.column = 1;
+    TEST_CHECK(bk_cursors_hash(&cursors, NULL) == before);
+    // After the letter of two bytes it is the third unit.
+    cursors.cursors[0].place.column = 4;
+    const uint64_t in_units = bk_cursors_hash(&cursors, &reader);
+    TEST_CHECK(bk_cursors_hash(&cursors, NULL) != in_units);
+    memory_free(memory, size);
+    TEST_CHECK(bk_document_destroy(document) == BK_OK);
+}
+
 int main(void) {
     static const test_case cases[] = {
         TEST_CASE(joined_as_in_monaco),
         TEST_CASE(a_limit_leaves_out_the_last),
         TEST_CASE(many_cursors_join_quickly),
+        TEST_CASE(the_number_tells_whether_they_moved),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

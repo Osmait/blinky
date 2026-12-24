@@ -9,8 +9,8 @@
 #include "base/divide.h"
 #include "base/units.h"
 #include "edit/cursor.h"
-#include "edit/executor.h"
 #include "edit/rows.h"
+#include "edit/spots.h"
 #include "text/document.h"
 #include "text/marks.h"
 #include "text/positions.h"
@@ -251,8 +251,8 @@ blk_result blk_view_reader_page(blk_view *view, uint32_t rows, blk_reader_page *
     (void)bk_api_view_selections(self);
     const bk_reader reader = bk_document_reader(self->projection.document);
     const bk_selection *own = &self->selections[0];
-    const uint32_t anchor = (uint32_t)bk_executor_byte(&reader, own->anchor);
-    const uint32_t cursor = (uint32_t)bk_executor_byte(&reader, own->place);
+    const uint32_t anchor = (uint32_t)bk_spot_byte(&reader, own->anchor);
+    const uint32_t cursor = (uint32_t)bk_spot_byte(&reader, own->place);
     const bk_mark_range selection = {
         .start = anchor < cursor ? anchor : cursor, .end = anchor < cursor ? cursor : anchor};
     const bk_reader_page found = bk_reader_page_of(&self->projection, selection, rows);

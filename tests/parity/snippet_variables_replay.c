@@ -3,13 +3,13 @@
 #include "base/result.h"
 #include "edit/cursor.h"
 #include "edit/editor.h"
-#include "edit/executor.h"
 #include "edit/path_name.h"
 #include "edit/snippet.h"
 #include "edit/snippet_parse.h"
 #include "edit/snippet_room.h"
 #include "edit/snippet_variables.h"
 #include "edit/snippet_world.h"
+#include "edit/spots.h"
 #include "json.h"
 #include "rules/names.h"
 #include "test.h"
@@ -84,7 +84,7 @@ static void play_path(player *self) {
 
 static bk_spot spot_at(const player *self, const bk_reader *reader, uint32_t index) {
     const uint32_t node = json_item(&self->record, member(self, "selection"), index);
-    return bk_executor_spot(reader, (uint64_t)integer_at(self, node));
+    return bk_spot_at(reader, (uint64_t)integer_at(self, node));
 }
 
 static void play_snippet(player *self) {

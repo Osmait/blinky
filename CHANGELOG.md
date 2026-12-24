@@ -4,6 +4,7 @@ Versions 0.x may break the API. Each one says how to move to it.
 
 ## Not out yet
 
+- A `blk_piece` has at most 2 GiB in every function. It was so for the proposals, and not for a command of the editor.
 - No call ends the program where it used to: edits of the app that nobody told the editor, limits of any size, ranges
   that a server answers, patterns of files that do not close, and others. Each one has a test.
 - Text that does not fit in 32 bits is refused with `BLK_LIMIT_REACHED`, in a paste of a block and in a snippet.

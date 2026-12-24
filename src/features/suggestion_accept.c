@@ -5,13 +5,13 @@
 #include "base/units.h"
 #include "base/utf8.h"
 #include "edit/cursor.h"
+#include "edit/spots.h"
 #include "features/ghost_text.h"
 #include "features/letter_diff.h"
 #include "features/suggestions.h"
 #include "rules/language.h"
 #include "rules/names.h"
 #include "rules/pattern_set.h"
-#include "text/blocks.h"
 #include "text/reader.h"
 
 #include <stdbool.h>
@@ -84,14 +84,6 @@ static void order_swap(void *context, uint32_t first, uint32_t second) {
     accepted->order[second] = kept;
 }
 
-static bk_spot spot_find(const bk_reader *reader, bk_byte place) {
-    const bk_line line = {bk_reader_place(reader, place).of[BK_SUM_BREAKS]};
-    const bk_line_bytes bytes = bk_reader_line(reader, line);
-    BK_ASSERT(bytes.start <= place.at);
-    BK_ASSERT(place.at <= bytes.end);
-    return (bk_spot){.line = line, .column = place.at - bytes.start};
-}
-
 // The spot after some text that is written at a spot. The other edits of an app may have the line
 // breaks of Windows.
 static bk_spot spot_past(bk_spot spot, const uint8_t *text, uint32_t bytes) {
@@ -119,7 +111,7 @@ void bk_suggestion_ends(const bk_reader *reader, bk_accept_edits *accepted, bool
     for (uint32_t index = 0; index < accepted->count; index += 1) {
         const bk_suggestion_edit *edit = &accepted->edits[accepted->order[index]];
         const bk_suggestion_edit own = bk_suggestion_trim(reader, edit);
-        bk_spot start = spot_find(reader, edit->start);
+        bk_spot start = bk_spot_at(reader, edit->start.at);
         // Two that overlap are refused later.
         const bool is_in_line = start.line.at == last_old.line.at &&
                                 start.column >= last_old.column;
@@ -129,7 +121,7 @@ void bk_suggestion_ends(const bk_reader *reader, bk_accept_edits *accepted, bool
         const uint32_t cut = is_trimmed ? part : edit->text.size;
         accepted->ends[accepted->order[index]] = spot_past(start, edit->text.text, cut);
         last_new = spot_past(start, edit->text.text, edit->text.size);
-        last_old = spot_find(reader, edit->end);
+        last_old = bk_spot_at(reader, edit->end.at);
     }
 }
 

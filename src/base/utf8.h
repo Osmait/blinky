@@ -35,6 +35,11 @@ uint32_t bk_utf8_error_bytes(const uint8_t *text, uint64_t rest_bytes);
 /// The code point of the letter at `text`, which has to be valid.
 uint32_t bk_utf8_point(const uint8_t *text);
 
+/// How many bytes a code point has as a letter, and the letter in `to`, which has room for
+/// `BK_UTF8_LETTER_BYTES_MAX`. Half of a pair of UTF-16 has three bytes that no valid text has.
+uint32_t bk_utf8_point_bytes(uint32_t point);
+uint32_t bk_utf8_write(uint32_t point, uint8_t *to);
+
 /// Where `byte` is for the first time, or `size_bytes`.
 uint64_t bk_utf8_find_byte(const uint8_t *text, uint64_t size_bytes, uint8_t byte);
 

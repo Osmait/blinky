@@ -11,6 +11,7 @@
 #include "edit/indent.h"
 #include "edit/links.h"
 #include "edit/moves.h"
+#include "edit/spots.h"
 #include "edit/tokens.h"
 #include "edit/typing.h"
 #include "edit/undo.h"
@@ -51,7 +52,7 @@ static uint32_t lines_bytes(const bk_moves *moves, uint32_t line) {
 static uint64_t lines_start(const bk_moves *moves, uint32_t line) {
     BK_ASSERT(line < lines_count(moves));
     BK_ASSERT(moves->reader != NULL);
-    return bk_executor_byte(moves->reader, (bk_spot){.line = {line}, .column = 0});
+    return bk_spot_byte(moves->reader, (bk_spot){.line = {line}, .column = 0});
 }
 
 static bk_spot lines_end(const bk_moves *moves, uint32_t line) {
@@ -489,8 +490,8 @@ static bk_done lines_duplicate(bk_editor *editor, const bk_moves *moves) {
         }
         const bk_spot last = bk_selection_last(&selection);
         bk_executor_command(&editor->executor, selection, BK_AFTER_SELECTS);
-        const uint64_t from = bk_executor_byte(moves->reader, bk_selection_first(&selection));
-        const uint64_t to = bk_executor_byte(moves->reader, last);
+        const uint64_t from = bk_spot_byte(moves->reader, bk_selection_first(&selection));
+        const uint64_t to = bk_spot_byte(moves->reader, last);
         BK_ASSERT(to - from <= UINT32_MAX);
         uint8_t *text = bk_executor_text(&editor->executor, (uint32_t)(to - from));
         if (text == NULL) continue;
@@ -1431,7 +1432,7 @@ static uint32_t lines_reversed(const bk_moves *moves, uint64_t from, uint64_t to
 // The spot one letter to the left on its line, as one unit of UTF-16 is for Monaco.
 static bk_spot lines_letter_left(const bk_moves *moves, bk_spot spot) {
     BK_ASSERT(spot.column > 0);
-    const uint64_t byte = bk_executor_byte(moves->reader, spot);
+    const uint64_t byte = bk_spot_byte(moves->reader, spot);
     bk_letters letters = bk_letters_open(moves->reader, (bk_byte){(uint32_t)byte});
     uint32_t point = 0;
     (void)bk_letters_back(&letters, &point);
@@ -1441,7 +1442,7 @@ static bk_spot lines_letter_left(const bk_moves *moves, bk_spot spot) {
 
 static bk_spot lines_letter_right(const bk_moves *moves, bk_spot spot) {
     BK_ASSERT(spot.column < lines_bytes(moves, spot.line.at));
-    const uint64_t byte = bk_executor_byte(moves->reader, spot);
+    const uint64_t byte = bk_spot_byte(moves->reader, spot);
     bk_letters letters = bk_letters_open(moves->reader, (bk_byte){(uint32_t)byte});
     uint32_t point = 0;
     (void)bk_letters_next(&letters, &point);
@@ -1464,8 +1465,8 @@ static void lines_transpose_one(
     } else {
         bk_executor_command(&editor->executor, before, BK_AFTER_END);
     }
-    const uint64_t start = bk_executor_byte(moves->reader, from);
-    const uint64_t end = bk_executor_byte(moves->reader, to);
+    const uint64_t start = bk_spot_byte(moves->reader, from);
+    const uint64_t end = bk_spot_byte(moves->reader, to);
     BK_ASSERT(end > start);
     uint8_t *text = bk_executor_text(&editor->executor, (uint32_t)(end - start));
     if (text == NULL) return;
@@ -1496,9 +1497,9 @@ static bk_done lines_transpose(bk_editor *editor, const bk_moves *moves, bool is
             const bk_spot middle = bk_moves_left_spot(moves, end);
             const bk_spot begin = bk_moves_left_spot(moves, middle);
             bk_executor_command(&editor->executor, before, BK_AFTER_END);
-            const uint64_t from = bk_executor_byte(moves->reader, begin);
-            const uint64_t between = bk_executor_byte(moves->reader, middle);
-            const uint64_t to = bk_executor_byte(moves->reader, end);
+            const uint64_t from = bk_spot_byte(moves->reader, begin);
+            const uint64_t between = bk_spot_byte(moves->reader, middle);
+            const uint64_t to = bk_spot_byte(moves->reader, end);
             BK_ASSERT(from < to);
             uint8_t *text = bk_executor_text(&editor->executor, (uint32_t)(to - from));
             if (text == NULL) continue;
@@ -1536,8 +1537,7 @@ static void lines_caret_one(
     BK_ASSERT(width > 0);
     uint8_t *text = bk_executor_text(&editor->executor, width);
     if (text == NULL) return;
-    lines_copy(
-        moves, bk_executor_byte(moves->reader, from), bk_executor_byte(moves->reader, to), text);
+    lines_copy(moves, bk_spot_byte(moves->reader, from), bk_spot_byte(moves->reader, to), text);
     lines_add(editor, moves, lines_range(from, to), NULL, 0);
     const bk_spot target = is_left ? last : first;
     lines_add(editor, moves, lines_range(target, target), text, width);

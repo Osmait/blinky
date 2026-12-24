@@ -106,22 +106,6 @@ static uint32_t set_letters(const bk_pattern_workshop *shop, const bk_pattern_se
     return count;
 }
 
-static uint32_t letter_write(uint32_t letter, uint8_t bytes[BK_UTF8_LETTER_BYTES_MAX]) {
-    BK_ASSERT(letter <= BK_PATTERN_POINT_MAX);
-    if (letter < 0x80) {
-        bytes[0] = (uint8_t)letter;
-        return 1;
-    }
-    const uint32_t size = letter < 0x800 ? 2U : letter < 0x10000 ? 3U : 4U;
-    for (uint32_t index = size - 1U; index > 0; index -= 1) {
-        bytes[index] = (uint8_t)(0x80U | (letter & 0x3FU));
-        letter >>= 6U;
-    }
-    BK_ASSERT(letter < 0x20);
-    bytes[0] = (uint8_t)((0xF00U >> size) | letter);
-    return size;
-}
-
 // Adds the bytes of one letter of a set. False if the next letter may be at many distances.
 static bool part_add_set(
     hint_part *part, const bk_pattern_workshop *shop, const bk_pattern_set *set) {
@@ -138,7 +122,7 @@ static bool part_add_set(
     uint32_t size = 0;
     bool is_same = true;
     for (uint32_t index = 0; index < count; index += 1) {
-        const uint32_t letter_size = letter_write(letters[index], bytes[index]);
+        const uint32_t letter_size = bk_utf8_write(letters[index], bytes[index]);
         is_same = is_same && (index == 0 || letter_size == size);
         size = letter_size;
     }

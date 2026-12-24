@@ -18,12 +18,6 @@
 #define WORD_BYTES 1024U
 #define PATTERN_BYTES_MAX (1U << 28U) // Ignoring the case, a match may have three times as many.
 
-static uint32_t letter_size(uint32_t point) {
-    BK_ASSERT(point <= 0x10FFFF);
-    if (point < 0x80) return 1;
-    return point < 0x800 ? 2U : point < 0x10000 ? 3U : 4U;
-}
-
 // How a letter may be written in the text.
 typedef struct letter_ways {
     uint32_t bytes_min;
@@ -42,7 +36,7 @@ static void letter_ways_fill(uint32_t point, letter_ways *ways) {
     BK_ASSERT(ways->count <= BK_BYTE_WAYS_MAX);
     for (uint32_t way = 0; way < BK_BYTE_WAYS_MAX; way += 1) {
         const uint32_t letter = letters[way < ways->count ? way : 0];
-        const uint32_t size = letter_size(letter);
+        const uint32_t size = bk_utf8_point_bytes(letter);
         if (size < ways->bytes_min) ways->bytes_min = size;
         if (size > ways->bytes_max) ways->bytes_max = size;
         ways->last[way] = (uint8_t)(size == 1 ? letter : 0x80U | (letter & 0x3FU));
@@ -213,7 +207,7 @@ static uint32_t search_match_folded(const bk_search *search, uint32_t byte) {
         uint32_t point = 0;
         if (!bk_letters_next(&letters, &point) || letters.place.at > options->end.at) return 0;
         if (bk_fold(point) != bk_fold(wanted)) return 0;
-        at += letter_size(wanted);
+        at += bk_utf8_point_bytes(wanted);
     }
     return letters.place.at - byte;
 }
@@ -233,11 +227,11 @@ static bool chunk_may_match(const bk_search *search, const bk_chunk *chunk, uint
         const uint32_t wanted = bk_utf8_point(&options->pattern[at]);
         const uint32_t point = bk_utf8_point(text);
         if (bk_fold(point) != bk_fold(wanted)) return false;
-        const uint32_t size_bytes = letter_size(point);
+        const uint32_t size_bytes = bk_utf8_point_bytes(point);
         BK_ASSERT(size_bytes <= rest_bytes);
         text += size_bytes;
         rest_bytes -= size_bytes;
-        at += letter_size(wanted);
+        at += bk_utf8_point_bytes(wanted);
     }
     return true;
 }

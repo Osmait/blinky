@@ -16,8 +16,8 @@
 #include "edit/cursor.h"
 #include "edit/cursors.h"
 #include "edit/editor.h"
-#include "edit/executor.h"
 #include "edit/reveals.h"
+#include "edit/spots.h"
 #include "language/bracket_find.h"
 #include "language/bracket_guides.h"
 #include "language/given_tokens.h"
@@ -740,8 +740,7 @@ blk_result blk_view_reveal(
     if (!bk_api_range_is_good(self->projection.document, start, end)) return BLK_INVALID;
     const bk_reader reader = bk_document_reader(self->projection.document);
     self->wanted = (api_wanted){.what = BK_REVEAL_RANGE,
-        .range = {.anchor = bk_executor_spot(&reader, start),
-            .place = bk_executor_spot(&reader, end)},
+        .range = {.anchor = bk_spot_at(&reader, start), .place = bk_spot_at(&reader, end)},
         .kind = (bk_scroll_kind)kind,
         .is_minimal = (flags & BLK_REVEAL_IS_MINIMAL) != 0,
         .is_mouse = (flags & BLK_REVEAL_IS_MOUSE) != 0,

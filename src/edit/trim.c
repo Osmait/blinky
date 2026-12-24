@@ -9,6 +9,7 @@
 #include "edit/executor.h"
 #include "edit/lines.h"
 #include "edit/moves.h"
+#include "edit/spots.h"
 #include "edit/tokens.h"
 #include "edit/typing.h"
 #include "rules/language.h"
@@ -121,7 +122,7 @@ bk_done bk_trim_final_break(bk_editor *editor) {
     bk_executor_start(&editor->executor);
     const bk_selection primary = bk_cursor_selection(&editor->cursors.cursors[0]);
     bk_executor_command(&editor->executor, primary, BK_AFTER_TRACKED);
-    const bk_spot end = bk_executor_spot(&reader, bk_reader_end(&reader).of[BK_SUM_BYTES]);
+    const bk_spot end = bk_spot_at(&reader, bk_reader_end(&reader).of[BK_SUM_BYTES]);
     const bk_selection place = {.anchor = end, .place = end};
     BK_ASSERT(end.line.at + 1U == bk_line_count(&reader));
     bk_executor_add(&editor->executor, &reader, place, line_break, sizeof(line_break), false);
@@ -142,7 +143,7 @@ bk_done bk_trim_unusual_breaks(bk_editor *editor) {
         while (index == 0 && !executor->is_over && bk_breaks_next(&reader, &at)) {
             const uint64_t end = at + BK_BREAKS_UNUSUAL_BYTES;
             const bk_selection range = {
-                .anchor = bk_executor_spot(&reader, at), .place = bk_executor_spot(&reader, end)};
+                .anchor = bk_spot_at(&reader, at), .place = bk_spot_at(&reader, end)};
             bk_executor_add(executor, &reader, range, NULL, 0, false);
             at = end;
         }

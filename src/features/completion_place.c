@@ -7,7 +7,7 @@
 #include "base/utf8.h"
 #include "edit/cursor.h"
 #include "edit/editor.h"
-#include "edit/executor.h"
+#include "edit/spots.h"
 #include "edit/word_at.h"
 #include "features/completion_model.h"
 #include "features/completion_text.h"
@@ -65,7 +65,7 @@ static bool place_is_blank(uint32_t point) {
 
 static place_walk place_walk_before(const bk_editor *editor, const bk_reader *reader) {
     const bk_selection selection = bk_cursor_selection(&editor->cursors.cursors[0]);
-    const uint32_t cursor = (uint32_t)bk_executor_byte(reader, selection.place);
+    const uint32_t cursor = (uint32_t)bk_spot_byte(reader, selection.place);
     BK_ASSERT(selection.place.column <= cursor);
     BK_ASSERT(bk_reader_is_place(reader, cursor));
     return (place_walk){.reader = reader, .at = cursor - selection.place.column, .end = cursor};

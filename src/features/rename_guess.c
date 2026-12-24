@@ -8,6 +8,7 @@
 #include "base/utf8.h"
 #include "edit/cursor.h"
 #include "edit/editor.h"
+#include "edit/spots.h"
 #include "edit/word_at.h"
 #include "features/letter_diff.h"
 #include "features/suggestions.h"
@@ -94,14 +95,6 @@ static bk_name text_of(const bk_rename_guess *self, uint32_t side, uint32_t star
     return (bk_name){.text = &self->texts[side][start], .size = end - start};
 }
 
-static bk_spot guess_spot(const bk_reader *reader, bk_byte place) {
-    const bk_line line = {bk_reader_place(reader, place).of[BK_SUM_BREAKS]};
-    const uint32_t start = bk_reader_line(reader, line).start;
-    BK_ASSERT(start <= place.at);
-    BK_ASSERT(place.at <= bk_reader_end(reader).of[BK_SUM_BYTES]);
-    return (bk_spot){.line = line, .column = place.at - start};
-}
-
 // Two changes in the same word are one: from `foo` to `abcfoobar`.
 static void guess_join(
     bk_rename_guess *self, bk_editor *editor, const bk_reader *reader, uint32_t base) {
@@ -113,7 +106,7 @@ static void guess_join(
         if (last != NULL && change.start[OLD] > last->start[OLD] + last->count[OLD]) {
             const uint32_t from = self->places[OLD][last->start[OLD] + last->count[OLD]];
             const uint32_t gap = self->places[OLD][change.start[OLD]] - from;
-            const bk_spot spot = guess_spot(reader, (bk_byte){base + from});
+            const bk_spot spot = bk_spot_at(reader, base + from);
             bk_word word = {.start = 0, .end = 0};
             is_joined = bk_word_at_spot(editor, spot, &word) == BK_OK &&
                         word.start <= spot.column && spot.column + gap <= word.end;
@@ -175,7 +168,7 @@ static bool guess_name(const bk_rename_guess *self, bk_editor *editor, bk_spot s
 // Whether a change writes a part of the new name. `moved` is how much longer the text before it is.
 static bool change_is_name(bk_rename_guess *self, bk_editor *editor, const bk_reader *reader,
     uint32_t base, const name_change *change, bk_rename_part *part) {
-    const bk_spot spot = guess_spot(reader, (bk_byte){base + change->start[OLD]});
+    const bk_spot spot = bk_spot_at(reader, base + change->start[OLD]);
     bk_word word = {.start = 0, .end = 0};
     if (!guess_name(self, editor, spot, change, &word)) return false;
     // Where the line of the change starts, in the old text.
@@ -229,7 +222,7 @@ bool bk_rename_guess_run(bk_rename_guess *self, bk_editor *editor, const bk_sugg
     }
     if (self->name_old.size == 0 || self->name_new.size == 0) return false;
     if (names_are_same(self->name_old, self->name_new)) return false;
-    const bk_spot spot = guess_spot(&reader, self->place);
+    const bk_spot spot = bk_spot_at(&reader, self->place.at);
     return part_may_be_name(editor, spot, self->name_old) &&
            part_may_be_name(editor, spot, self->name_new);
 }

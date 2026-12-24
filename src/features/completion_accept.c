@@ -8,10 +8,10 @@
 #include "blinky.h"
 #include "edit/cursor.h"
 #include "edit/editor.h"
-#include "edit/executor.h"
 #include "edit/snippet_insert.h"
 #include "edit/snippet_variables.h"
 #include "edit/snippets.h"
+#include "edit/spots.h"
 #include "features/completion_list.h"
 #include "features/completion_model.h"
 #include "features/completion_picks.h"
@@ -39,13 +39,9 @@ static uint32_t accept_units(uint64_t units) {
 // Where the primary cursor is in its line, in units.
 static uint32_t accept_column(const bk_completion *self) {
     const bk_reader reader = bk_document_reader(self->editor->document);
-    const bk_spot spot = self->editor->cursors.cursors[0].place;
-    const uint32_t start = bk_reader_line(&reader, spot.line).start;
     BK_ASSERT(self->editor->cursors.count > 0);
-    const uint32_t from = bk_reader_place(&reader, (bk_byte){start}).of[BK_SUM_UNITS];
-    const uint32_t at = bk_reader_place(&reader, (bk_byte){start + spot.column}).of[BK_SUM_UNITS];
-    BK_ASSERT(from <= at);
-    return at - from;
+    BK_ASSERT(self->editor->cursors.cursors != NULL);
+    return bk_spot_in_units(&reader, self->editor->cursors.cursors[0].place).column;
 }
 
 // `delta` of `LineSuffix`: how far is what there was after the cursor.
@@ -54,7 +50,7 @@ static int64_t accept_suffix(const bk_completion *self) {
     const bk_reader reader = bk_document_reader(self->editor->document);
     const bk_spot spot = self->editor->cursors.cursors[0].place;
     if (!suffix->is_on || suffix->line.at != spot.line.at) return 0;
-    const bk_byte now = {(uint32_t)bk_executor_byte(&reader, spot)};
+    const bk_byte now = {(uint32_t)bk_spot_byte(&reader, spot)};
     bk_byte end = {bk_reader_line(&reader, spot.line).end};
     if (suffix->has_anchor) end = bk_anchor_place(self->editor->document, suffix->anchor);
     const int64_t units = bk_reader_place(&reader, end).of[BK_SUM_UNITS];
@@ -104,7 +100,7 @@ static uint64_t accept_place(const bk_completion *self, uint32_t line, int64_t c
     const bk_reader reader = bk_document_reader(self->editor->document);
     BK_ASSERT(column <= UINT32_MAX);
     const bk_spot units = {.line = {line}, .column = column < 0 ? 0 : (uint32_t)column};
-    const uint64_t byte = bk_executor_byte(&reader, bk_editor_spot_of_units(self->editor, units));
+    const uint64_t byte = bk_spot_byte(&reader, bk_editor_spot_of_units(self->editor, units));
     BK_ASSERT(byte <= bk_reader_end(&reader).of[BK_SUM_BYTES]);
     return byte;
 }

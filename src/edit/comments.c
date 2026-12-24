@@ -9,6 +9,7 @@
 #include "edit/executor.h"
 #include "edit/lines.h"
 #include "edit/moves.h"
+#include "edit/spots.h"
 #include "edit/tokens.h"
 #include "edit/typing.h"
 #include "rules/grammar.h"
@@ -605,8 +606,8 @@ static void comment_break(bk_editor *editor, const bk_moves *moves, uint32_t lin
         comment_edit(editor, moves, end, comment_at(line, (int64_t)bytes + 1), NULL, 0);
         return;
     }
-    const uint64_t from = bk_executor_byte(moves->reader, comment_spot(line, bytes));
-    const uint64_t to = bk_executor_byte(moves->reader, comment_spot(line + 1U, 0));
+    const uint64_t from = bk_spot_byte(moves->reader, comment_spot(line, bytes));
+    const uint64_t to = bk_spot_byte(moves->reader, comment_spot(line + 1U, 0));
     BK_ASSERT(to > from);
     BK_ASSERT(to - from <= 2U);
     BK_ASSERT(to <= UINT32_MAX);

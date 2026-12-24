@@ -22,6 +22,13 @@ bool bk_spot_is_same(bk_spot a, bk_spot b) {
     return is_same;
 }
 
+uint64_t bk_spot_hash(uint64_t hash, bk_spot spot) {
+    const uint64_t key = ((uint64_t)spot.line.at << 32U) | spot.column;
+    BK_ASSERT(key >> 32U == spot.line.at);
+    BK_ASSERT((uint32_t)key == spot.column);
+    return (hash ^ (hash >> 32U) ^ key) * 0x9E3779B97F4A7C15ULL;
+}
+
 bk_spot bk_selection_first(const bk_selection *selection) {
     BK_ASSERT(selection->anchor.line.at < UINT32_MAX);
     BK_ASSERT(selection != NULL);

@@ -5,6 +5,7 @@
 
 #include "api/convert.h"
 #include "api/objects.h"
+#include "api/pieces.h"
 #include "base/arena.h"
 #include "base/assert.h"
 #include "base/memory.h"
@@ -14,7 +15,6 @@
 #include "edit/closing.h"
 #include "edit/cursor.h"
 #include "edit/editor.h"
-#include "edit/executor.h"
 #include "edit/links.h"
 #include "edit/occurrences.h"
 #include "edit/paste.h"
@@ -22,6 +22,7 @@
 #include "edit/snippet_insert.h"
 #include "edit/snippet_variables.h"
 #include "edit/snippets.h"
+#include "edit/spots.h"
 #include "edit/tokens.h"
 #include "edit/word_at.h"
 #include "features/completion_session.h"
@@ -158,11 +159,6 @@ static int32_t api_compare(void *context, bk_name a, bk_name b) {
     BK_ASSERT(a.text != NULL || a.size == 0);
     BK_ASSERT(b.text != NULL || b.size == 0);
     return self->compare(self->compare_context, a.text, a.size, b.text, b.size);
-}
-
-static bool piece_is_good(const blk_piece *piece) {
-    BK_ASSERT(piece != NULL);
-    return bk_api_text_is_good(piece->text, piece->text_bytes);
 }
 
 static bool settings_are_good(const blk_editor_settings *settings) {
@@ -600,8 +596,8 @@ static bool spot_of(const bk_reader *reader, uint64_t place, bk_spot *spot) {
     BK_ASSERT(reader != NULL);
     BK_ASSERT(spot != NULL);
     if (!bk_reader_is_place(reader, place)) return false;
-    *spot = bk_executor_spot(reader, place);
-    BK_ASSERT(bk_executor_byte(reader, *spot) == place);
+    *spot = bk_spot_at(reader, place);
+    BK_ASSERT(bk_spot_byte(reader, *spot) == place);
     return true;
 }
 
@@ -615,8 +611,8 @@ uint32_t blk_editor_selections(
     const bk_reader reader = bk_document_reader(self->editor.document);
     for (uint32_t index = 0; index < count && index < selections_max; index += 1) {
         selections[index] = (blk_selection){
-            .anchor = bk_executor_byte(&reader, self->selections[index].anchor),
-            .cursor = bk_executor_byte(&reader, self->selections[index].place),
+            .anchor = bk_spot_byte(&reader, self->selections[index].anchor),
+            .cursor = bk_spot_byte(&reader, self->selections[index].place),
         };
     }
     return count;
@@ -696,8 +692,8 @@ uint32_t blk_editor_copied(blk_editor *editor, blk_copied *copied, uint32_t copi
     const bk_reader reader = bk_document_reader(self->editor.document);
     for (uint32_t index = 0; index < count && index < copied_max; index += 1) {
         const bk_copied *part = &self->copied[index];
-        copied[index] = (blk_copied){.start = bk_executor_byte(&reader, part->range.anchor),
-            .end = bk_executor_byte(&reader, part->range.place),
+        copied[index] = (blk_copied){.start = bk_spot_byte(&reader, part->range.anchor),
+            .end = bk_spot_byte(&reader, part->range.place),
             .is_line = part->is_line ? 1U : 0U};
     }
     return count;
@@ -884,7 +880,7 @@ static bool command_is_good(const blk_editor_command *command) {
     if (command->texts == NULL && command->texts_count > 0) return false;
     if (command->reserved != 0) return false;
     for (uint32_t index = 0; index < command->texts_count; index += 1) {
-        if (!piece_is_good(&command->texts[index])) return false;
+        if (!bk_api_piece_is_good(&command->texts[index])) return false;
     }
     BK_ASSERT(command->kind <= DO_LAST);
     return true;
@@ -1022,12 +1018,6 @@ blk_result bk_api_editor_edits(
 
 // Snippets ---------------------------------------------------------------------------------------
 
-static bk_name piece_inside(const blk_piece *piece) {
-    BK_ASSERT(piece_is_good(piece));
-    BK_ASSERT(piece->text_bytes <= UINT32_MAX);
-    return (bk_name){.text = piece->text, .size = (uint32_t)piece->text_bytes};
-}
-
 bool bk_api_snippet_is_good(const blk_snippet *snippet) {
     BK_ASSERT(snippet != NULL);
     BK_ASSERT(BK_SNIPPET_OFFSET_MAX < INT32_MAX);
@@ -1039,11 +1029,12 @@ bool bk_api_snippet_is_good(const blk_snippet *snippet) {
     if (snippet->offset_minutes > BK_SNIPPET_OFFSET_MAX) return false;
     if (snippet->time_ms < -BK_SNIPPET_TIME_MAX) return false;
     if (snippet->time_ms > BK_SNIPPET_TIME_MAX) return false;
-    if (!piece_is_good(&snippet->text) || !piece_is_good(&snippet->path)) return false;
-    if (!piece_is_good(&snippet->relative_path)) return false;
-    if (!piece_is_good(&snippet->workspace_name)) return false;
-    if (!piece_is_good(&snippet->workspace_folder)) return false;
-    return piece_is_good(&snippet->clipboard) && piece_is_good(&snippet->timezone);
+    if (!bk_api_piece_is_good(&snippet->text) || !bk_api_piece_is_good(&snippet->path))
+        return false;
+    if (!bk_api_piece_is_good(&snippet->relative_path)) return false;
+    if (!bk_api_piece_is_good(&snippet->workspace_name)) return false;
+    if (!bk_api_piece_is_good(&snippet->workspace_folder)) return false;
+    return bk_api_piece_is_good(&snippet->clipboard) && bk_api_piece_is_good(&snippet->timezone);
 }
 
 // The edits of the app, as the core has them. False if one is not of the text.
@@ -1055,10 +1046,10 @@ static bool snippet_edits_read(api_editor *self, const blk_snippet *snippet) {
         const blk_snippet_edit *edit = &snippet->edits[index];
         bk_snippet_edit *inside = &self->snippet_edits[index];
         if (edit->blanks > BLK_BLANKS_KEPT || edit->reserved != 0) return false;
-        if (edit->start > edit->end || !piece_is_good(&edit->text)) return false;
+        if (edit->start > edit->end || !bk_api_piece_is_good(&edit->text)) return false;
         if (!spot_of(&reader, edit->start, &inside->range.anchor)) return false;
         if (!spot_of(&reader, edit->end, &inside->range.place)) return false;
-        inside->text = piece_inside(&edit->text);
+        inside->text = bk_api_piece_name(&edit->text);
         inside->blanks = (bk_snippet_blanks)edit->blanks;
     }
     return true;
@@ -1069,12 +1060,12 @@ bk_snippet_values bk_api_snippet_values(const blk_snippet *snippet) {
     BK_ASSERT(bk_api_snippet_is_good(snippet));
     const uint32_t flags = snippet->flags;
     return (bk_snippet_values){
-        .path = piece_inside(&snippet->path),
-        .relative_path = piece_inside(&snippet->relative_path),
-        .workspace_name = piece_inside(&snippet->workspace_name),
-        .workspace_folder = piece_inside(&snippet->workspace_folder),
-        .clipboard = piece_inside(&snippet->clipboard),
-        .timezone = piece_inside(&snippet->timezone),
+        .path = bk_api_piece_name(&snippet->path),
+        .relative_path = bk_api_piece_name(&snippet->relative_path),
+        .workspace_name = bk_api_piece_name(&snippet->workspace_name),
+        .workspace_folder = bk_api_piece_name(&snippet->workspace_folder),
+        .clipboard = bk_api_piece_name(&snippet->clipboard),
+        .timezone = bk_api_piece_name(&snippet->timezone),
         .time_ms = snippet->time_ms,
         .random = {snippet->random_first, snippet->random_second},
         .offset_minutes = snippet->offset_minutes,
@@ -1095,7 +1086,7 @@ blk_result blk_editor_snippet(
     const uint32_t flags = snippet->flags;
     bk_snippet_values values = bk_api_snippet_values(snippet);
     const bk_snippet_insert insert = {
-        .text = piece_inside(&snippet->text),
+        .text = bk_api_piece_name(&snippet->text),
         .edits = snippet->edits == NULL ? NULL : self->snippet_edits,
         .edits_count = snippet->edits_count,
         .units_before = snippet->units_before,

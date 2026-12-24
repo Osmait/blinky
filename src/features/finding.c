@@ -11,7 +11,7 @@
 #include "base/utf8.h"
 #include "edit/cursor.h"
 #include "edit/editor.h"
-#include "edit/executor.h"
+#include "edit/spots.h"
 #include "edit/words.h"
 #include "features/find.h"
 #include "features/matches.h"
@@ -72,8 +72,8 @@ bk_finding bk_finding_create(bk_arena *arena, const bk_finding_options *options)
 static bk_match finding_selection(const bk_finding *self, const bk_reader *reader) {
     BK_ASSERT(self->editor->cursors.count > 0);
     const bk_selection selection = bk_cursor_selection(&self->editor->cursors.cursors[0]);
-    const uint64_t first = bk_executor_byte(reader, bk_selection_first(&selection));
-    const uint64_t last = bk_executor_byte(reader, bk_selection_last(&selection));
+    const uint64_t first = bk_spot_byte(reader, bk_selection_first(&selection));
+    const uint64_t last = bk_spot_byte(reader, bk_selection_last(&selection));
     BK_ASSERT(first <= last);
     return (bk_match){.start = {(uint32_t)first}, .end = {(uint32_t)last}};
 }
@@ -90,7 +90,7 @@ void bk_finding_moved(bk_finding *self) {
     bk_editor_follow(self->editor);
     const bk_reader reader = bk_document_reader(self->editor->document);
     const bk_selection selection = bk_cursor_selection(&self->editor->cursors.cursors[0]);
-    self->start = finding_position(&reader, (uint32_t)bk_executor_byte(&reader, selection.place));
+    self->start = finding_position(&reader, (uint32_t)bk_spot_byte(&reader, selection.place));
     self->current = BK_MATCHES_NONE;
     self->is_moving_after = false; // The person is in the text now, and stays there.
 }
@@ -109,8 +109,8 @@ static void finding_take(bk_finding *self, const bk_match *match) {
     self->current = bk_matches_find(&self->matches, match);
     finding_info(self, self->current == BK_MATCHES_NONE ? 0 : self->current + 1U);
     const bk_reader reader = bk_document_reader(self->editor->document);
-    const bk_selection selection = {.anchor = bk_executor_spot(&reader, match->start.at),
-        .place = bk_executor_spot(&reader, match->end.at)};
+    const bk_selection selection = {.anchor = bk_spot_at(&reader, match->start.at),
+        .place = bk_spot_at(&reader, match->end.at)};
     self->result = bk_editor_select(self->editor, &selection, 1).result;
     self->reveal = *match;
     self->is_revealing = true;
@@ -649,8 +649,8 @@ static void finding_select_step(bk_finding *self, uint32_t *work) {
     }
     self->selections_count += 1;
     self->selections[self->selections_count] = (bk_selection){
-        .anchor = bk_executor_spot(&self->reader, match.start.at),
-        .place = bk_executor_spot(&self->reader, match.end.at)};
+        .anchor = bk_spot_at(&self->reader, match.start.at),
+        .place = bk_spot_at(&self->reader, match.end.at)};
 }
 
 bool bk_finding_step(bk_finding *self, uint32_t work) {

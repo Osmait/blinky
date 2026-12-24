@@ -4,6 +4,7 @@
 #include "base/assert.h"
 #include "base/bytes.h"
 #include "base/units.h"
+#include "base/utf8.h"
 #include "blinky.h"
 #include "edit/tokens.h"
 #include "rules/grammar.h"
@@ -382,32 +383,6 @@ bool bk_colours_show(
     return true;
 }
 
-// A letter as UTF-8: how many bytes.
-static uint32_t colours_letter(uint32_t point, uint8_t *to) {
-    BK_ASSERT(point <= 0x10FFFFU);
-    BK_ASSERT(point < 0xD800U || point > 0xDFFFU);
-    if (point < 0x80U) {
-        to[0] = (uint8_t)point;
-        return 1;
-    }
-    if (point < 0x800U) {
-        to[0] = (uint8_t)(0xC0U | (point >> 6U));
-        to[1] = (uint8_t)(0x80U | (point & 0x3FU));
-        return 2;
-    }
-    if (point < 0x10000U) {
-        to[0] = (uint8_t)(0xE0U | (point >> 12U));
-        to[1] = (uint8_t)(0x80U | ((point >> 6U) & 0x3FU));
-        to[2] = (uint8_t)(0x80U | (point & 0x3FU));
-        return 3;
-    }
-    to[0] = (uint8_t)(0xF0U | (point >> 18U));
-    to[1] = (uint8_t)(0x80U | ((point >> 12U) & 0x3FU));
-    to[2] = (uint8_t)(0x80U | ((point >> 6U) & 0x3FU));
-    to[3] = (uint8_t)(0x80U | (point & 0x3FU));
-    return 4;
-}
-
 bool bk_colours_inserting(
     bk_colours *colours, const bk_tokens_need *need, uint32_t *lines, uint32_t *kind) {
     BK_ASSERT(need->letter != 0);
@@ -428,7 +403,7 @@ bool bk_colours_inserting(
     uint8_t *line = colours->line;
     const uint64_t before = bk_reader_copy(&reader, (bk_byte){start}, line, need->column);
     BK_ASSERT(before == need->column);
-    const uint32_t letter = colours_letter(need->letter, &line[need->column]);
+    const uint32_t letter = bk_utf8_write(need->letter, &line[need->column]);
     const uint64_t rest = end - start - need->column;
     const uint64_t after = bk_reader_copy(
         &reader, (bk_byte){start + need->column}, &line[need->column + letter], rest);

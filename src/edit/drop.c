@@ -7,6 +7,7 @@
 #include "edit/cursors.h"
 #include "edit/editor.h"
 #include "edit/executor.h"
+#include "edit/spots.h"
 #include "edit/typing.h"
 #include "text/document.h"
 #include "text/reader.h"
@@ -56,8 +57,8 @@ bk_done bk_drop_do(bk_editor *editor, const bk_do *command) {
     bk_executor_start(executor);
     bk_executor_command(
         executor, bk_cursor_selection(&editor->cursors.cursors[0]), BK_AFTER_SELECTS);
-    const uint64_t start = bk_executor_byte(&reader, first);
-    const uint64_t bytes = bk_executor_byte(&reader, last) - start;
+    const uint64_t start = bk_spot_byte(&reader, first);
+    const uint64_t bytes = bk_spot_byte(&reader, last) - start;
     BK_ASSERT(bytes > 0);
     BK_ASSERT(bytes <= UINT32_MAX);
     uint8_t *text = bk_executor_text(executor, (uint32_t)bytes);

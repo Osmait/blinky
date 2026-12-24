@@ -7,6 +7,7 @@
 #include "base/units.h"
 #include "base/utf8.h"
 #include "edit/cursor.h"
+#include "edit/spots.h"
 #include "features/ghost_text.h"
 #include "rules/grammar.h"
 #include "rules/names.h"
@@ -240,14 +241,6 @@ static bk_spot length_of(const bk_reader *reader, bk_byte start, bk_byte end) {
     return (bk_spot){.line = {lines}, .column = end.at - from};
 }
 
-static bk_spot suggestion_spot(const bk_reader *reader, bk_byte place) {
-    const uint32_t line = bk_reader_place(reader, place).of[BK_SUM_BREAKS];
-    const bk_line_bytes bytes = bk_reader_line(reader, (bk_line){line});
-    BK_ASSERT(bytes.start <= place.at);
-    BK_ASSERT(place.at <= bytes.end);
-    return (bk_spot){.line = {line}, .column = place.at - bytes.start};
-}
-
 void bk_suggestions_follow(bk_suggestions *self, const bk_reader *reader, const bk_change *change) {
     const uint32_t start = change->start.of[BK_SUM_BYTES];
     const uint32_t end_old = change->end_old.of[BK_SUM_BYTES];
@@ -294,7 +287,7 @@ bool bk_suggestions_is_visible(
     const bk_suggestion_edit edit = bk_suggestions_edit(self, at);
     BK_ASSERT(edit.end.at <= bk_reader_end(reader).of[BK_SUM_BYTES]);
     BK_ASSERT(edit.start.at <= edit.end.at);
-    if (!bk_spot_is_same(suggestion_spot(reader, edit.start), self->items[at].first)) return false;
+    if (!bk_spot_is_same(bk_spot_at(reader, edit.start.at), self->items[at].first)) return false;
     return bk_suggestion_agrees(reader, &edit, cursor);
 }
 
@@ -394,7 +387,7 @@ static bool edit_is_of_lines(const bk_reader *reader, const bk_suggestion_edit *
     BK_ASSERT(text.text != NULL || text.size == 0);
     if (edit->start.at != edit->end.at || edit->start.at == 0 || text.size == 0) return false;
     if (text.text[text.size - 1U] != '\n' || text.text[0] == '\n') return false;
-    return suggestion_spot(reader, edit->start).column == 0;
+    return bk_spot_at(reader, edit->start.at).column == 0;
 }
 
 bool bk_suggestions_add(
@@ -424,7 +417,7 @@ bool bk_suggestions_add(
     const bk_spot length = length_of(reader, placed.start, placed.end);
     self->items[at] = (bk_suggestion){.start = placed.start,
         .end = placed.end,
-        .first = suggestion_spot(reader, placed.start),
+        .first = bk_spot_at(reader, placed.start.at),
         .lines = length.line.at,
         .column = length.column,
         .text_start = self->text_bytes,

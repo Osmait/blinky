@@ -15,6 +15,7 @@
 #include "edit/snippet_change.h"
 #include "edit/snippet_insert.h"
 #include "edit/snippet_variables.h"
+#include "edit/spots.h"
 #include "rules/names.h"
 #include "text/anchors.h"
 #include "text/document.h"
@@ -98,8 +99,7 @@ typedef struct session_places {
 static void session_places_go(session_places *self) {
     BK_ASSERT(self->operation < self->operations_end);
     BK_ASSERT(self->operations_end <= self->executor->operations_count);
-    self->start = bk_executor_byte(
-        self->reader, self->executor->operations[self->operation].new_start);
+    self->start = bk_spot_byte(self->reader, self->executor->operations[self->operation].new_start);
 }
 
 // The places of a snippet only go up.
@@ -399,8 +399,8 @@ static void session_transform(bk_editor *editor, const bk_snippet_one *one, bk_d
         const bk_name text = bk_slice_name(room, session_transformed(editor, room, one, stop));
         if (room->result != BK_OK) continue;
         const bk_snippet_range range = bk_snippet_stop_range(editor->document, stop);
-        const bk_selection place = {.anchor = bk_executor_spot(&reader, range.start),
-            .place = bk_executor_spot(&reader, range.end)};
+        const bk_selection place = {
+            .anchor = bk_spot_at(&reader, range.start), .place = bk_spot_at(&reader, range.end)};
         bk_executor_add_kept(&editor->executor, &reader, place, text.text, text.size);
     }
     if (count == 0) return;
@@ -482,8 +482,8 @@ static void session_move_one(bk_editor *editor, uint32_t index, session_way way,
     const bk_reader reader = bk_document_reader(editor->document);
     for (uint32_t at = one->active_from; at < one->active_to; at += 1U) {
         const bk_snippet_range range = bk_snippet_stop_range(editor->document, &self->stops[at]);
-        const bk_selection selection = {.anchor = bk_executor_spot(&reader, range.start),
-            .place = bk_executor_spot(&reader, range.end)};
+        const bk_selection selection = {
+            .anchor = bk_spot_at(&reader, range.start), .place = bk_spot_at(&reader, range.end)};
         bk_cursors_next_add(&editor->cursors, bk_cursor_of(selection));
     }
 }
@@ -926,8 +926,8 @@ static bk_snippet_range session_selection(
     BK_ASSERT(position < editor->cursors.count);
     const bk_selection selection = bk_cursor_selection(
         &editor->cursors.cursors[editor->cursors.order[position]]);
-    const uint64_t start = bk_executor_byte(reader, bk_selection_first(&selection));
-    const uint64_t end = bk_executor_byte(reader, bk_selection_last(&selection));
+    const uint64_t start = bk_spot_byte(reader, bk_selection_first(&selection));
+    const uint64_t end = bk_spot_byte(reader, bk_selection_last(&selection));
     BK_ASSERT(end <= UINT32_MAX);
     return (bk_snippet_range){.start = (uint32_t)start, .end = (uint32_t)end};
 }

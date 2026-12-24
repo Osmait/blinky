@@ -895,7 +895,7 @@ blk_result blk_editor_select(
 #define BLK_COMMENT_ADD 1U
 #define BLK_COMMENT_REMOVE 2U
 
-// A text of the app, until the call returns.
+// A text of the app, until the call returns. It has at most 2 GiB.
 typedef struct blk_piece {
     const uint8_t *text;
     uint64_t text_bytes;
