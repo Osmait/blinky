@@ -48,6 +48,10 @@ static file_limits limits_of(const char *text, uint64_t bytes) {
 
 Each edit costs 32 bytes in the document and some 170 in the editor.
 
+**What is reserved is not what is used.** Blinky asks for the worst case, and writes only in what it needs: with 155,000 lines
+commented at once, the reserves add up to more than 1 GiB and the program uses 100 MiB. The system gives the rest when it is
+written, so an allocator should not fill what it gives. The ones of Zig do in a safe build: there, use `rawAlloc` and `rawFree`.
+
 ## When the text does not fit
 
 Bytes are the only thing that can grow. `blk_document_reserve` asks the allocator for one block more, and nothing that was

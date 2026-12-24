@@ -20,6 +20,8 @@ const bracket_lines_in_frame = 4_000;
 /// Lines that each frame of the view colours before it says that it is late. A screen takes some
 /// frames of the view: one for each group of rows that the list asks for, and one for the sticky lines.
 const colour_lines_in_frame = 200;
+/// While the screen has no colours yet, it goes on for so long after each frame.
+const colour_ns_after_frame = 4 * std.time.ns_per_ms;
 const guides_max = 4_096;
 /// The first look of the brackets that have a pair, one for each colour. They go after the ones of
 /// `find.zig` and `help.zig`.
@@ -34,14 +36,21 @@ const edits_min = 1 << 14;
 /// The longest text that is copied. The window reserves as much for the clipboard.
 pub const copied_bytes_max = 1 << 20;
 
+fn now_ns() u64 {
+    var time: std.c.timespec = undefined;
+    if (std.c.clock_gettime(.MONOTONIC, &time) != 0) unreachable;
+    return @as(u64, @intCast(time.sec)) * std.time.ns_per_s + @as(u64, @intCast(time.nsec));
+}
+
+/// Not `alloc`, which fills what it gives in a safe build: Blinky reserves for the worst case and uses
+/// a small part, so the rest would become memory of the computer for nothing.
 fn allocate(_: ?*anyopaque, size: u64, _: u64) callconv(.c) ?*anyopaque {
-    const memory = std.heap.c_allocator.alignedAlloc(u8, .@"64", size) catch return null;
-    return memory.ptr;
+    return std.heap.c_allocator.rawAlloc(size, .@"64", @returnAddress());
 }
 
 fn release(_: ?*anyopaque, memory: ?*anyopaque, size: u64, _: u64) callconv(.c) void {
-    const bytes: [*]align(64) u8 = @ptrCast(@alignCast(memory orelse return));
-    std.heap.c_allocator.free(bytes[0..size]);
+    const bytes: [*]u8 = @ptrCast(memory orelse return);
+    std.heap.c_allocator.rawFree(bytes[0..size], .@"64", @returnAddress());
 }
 
 pub const allocator: c.blk_allocator = .{ .context = null, .allocate = allocate, .release = release };
@@ -423,7 +432,7 @@ pub const Model = struct {
                 if (!is_ready) command.flags |= c.BLK_HOW_WITHOUT_TOKENS;
                 has_waited = true;
             } else if (result == c.BLK_LIMIT_REACHED and answer.missing_bytes > 0 and !has_grown) {
-                const more = answer.missing_bytes * 2;
+                const more = @max(answer.missing_bytes, model.room);
                 if (c.blk_document_reserve(model.document, more) != c.BLK_OK) return false;
                 has_grown = true;
                 has_new_room = true;
@@ -595,6 +604,16 @@ pub const Model = struct {
     /// What is painted from a row on. It is there until the next one.
     pub fn frame(model: *Model, first: u32) ?c.blk_frame {
         return model.frame_at(@as(u64, first) * row_height);
+    }
+
+    /// More colours for a screen that is late, for some milliseconds. How long a line takes depends on
+    /// its language, so the clock says when to stop.
+    pub fn step_colours(model: *Model) void {
+        const colours = model.colours orelse return;
+        const end = now_ns() + colour_ns_after_frame;
+        while (c.blk_document_colours_run(colours, colour_lines_in_frame) == 0) {
+            if (now_ns() >= end) return;
+        }
     }
 
     /// The lines that stay at the top while what they start is on the screen, which starts at some

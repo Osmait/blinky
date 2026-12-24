@@ -16,9 +16,9 @@ const ink = look.ink;
 const quiet = look.quiet;
 const text_style = look.text_style;
 
-pub const gutter = 64;
+pub const gutter = 80;
 /// Where the arrow of a fold is, before the letters.
-const arrow_left = 48;
+const arrow_left = 64;
 const ruler_letters = 100;
 const ruler: [ruler_letters]u8 = @splat('0');
 const parts_max = 256;
@@ -471,6 +471,7 @@ pub const Code = struct {
         // The list describes some rows more than the ones that are seen, so there may be two
         // screens.
         var next: u32 = @intCast(range.first);
+        var is_late = false;
         while (next < range.end) {
             const frame = model.frame(next) orelse break;
             const guides = model.guides_of(&frame);
@@ -486,8 +487,12 @@ pub const Code = struct {
                 try row.add(builder, rows_key + one.row);
                 next += 1;
             }
-            if (frame.is_late != 0) context.next_frame();
+            is_late = is_late or frame.is_late != 0;
             if (next == start) break;
+        }
+        if (is_late) {
+            model.step_colours();
+            context.next_frame();
         }
         // The rows that are gone since the list was asked.
         while (next < range.end) : (next += 1) {
