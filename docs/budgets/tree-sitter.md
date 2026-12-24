@@ -11,6 +11,15 @@ answers. So another parser can do the same from outside. Of the core it takes th
 
 They are not in `blinky.h`, so for now it goes with the static library.
 
+`cmake --install` does not leave it, and `build.zig` does not have it: an app gets it with this repository inside of its
+own. Each language is one more library, and the app links the ones that it uses:
+
+```cmake
+set(BLK_TREE_SITTER ON)
+add_subdirectory(blinky)
+target_link_libraries(app PRIVATE blinky::blinky_treesitter blinky_ts_c blinky_ts_json)
+```
+
 ## Who has what
 
 | Object | What it has | Who uses it |

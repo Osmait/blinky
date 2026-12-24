@@ -269,7 +269,7 @@ set(blinky_sources
 add_library(blinky STATIC ${blinky_sources})
 add_library(blinky::blinky ALIAS blinky)
 target_include_directories(blinky PRIVATE src PUBLIC
-  $<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/include> $<INSTALL_INTERFACE:include>)
+  $<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/include>)
 target_link_libraries(blinky PRIVATE $<BUILD_INTERFACE:blinky_warnings>)
 target_compile_options(blinky PRIVATE
   -fno-common
@@ -295,7 +295,7 @@ file(GLOB grammars CONFIGURE_DEPENDS "${PROJECT_SOURCE_DIR}/grammars/*.c")
 add_library(blinky_grammars STATIC ${grammars})
 add_library(blinky::blinky_grammars ALIAS blinky_grammars)
 target_include_directories(blinky_grammars PUBLIC
-  $<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/grammars> $<INSTALL_INTERFACE:include>)
+  $<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/grammars>)
 target_link_libraries(blinky_grammars PUBLIC blinky PRIVATE $<BUILD_INTERFACE:blinky_warnings>)
 
 # The texts of a grammar are one string, longer than what the standard promises. Every compiler that
@@ -314,7 +314,9 @@ if(PROJECT_IS_TOP_LEVEL AND NOT CMAKE_SYSTEM_NAME STREQUAL "Generic")
   # Before 1.0, each 0.x may break the one before.
   write_basic_package_version_file("${PROJECT_BINARY_DIR}/blinky-config-version.cmake"
     COMPATIBILITY SameMinorVersion)
-  install(TARGETS blinky blinky_grammars blinky_lsp blinky_vim EXPORT blinky-config)
+  # The headers go to the same folder as below, which may be another one than `include`.
+  install(TARGETS blinky blinky_grammars blinky_lsp blinky_vim EXPORT blinky-config
+    INCLUDES DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}")
   install(FILES include/blinky.h include/blinky_lsp.h include/blinky_vim.h
     grammars/blinky_grammars.h TYPE INCLUDE)
   install(FILES LICENSE THIRD_PARTY_NOTICES.md TYPE DOC)

@@ -59,6 +59,7 @@ Versions 0.x may break the API. Each one says how to move to it.
 - `BLK_VIEW_CUTS_ESCAPED` no longer reads whole lines when nothing wraps: with lines of 1 MB, a page down took more than 30 ms.
 - Built by clang and optimized, also from Zig, the library and the modules `blinky_lsp` and `blinky_vim` no longer need
   `bcmp`: only `memcpy`, `memmove`, `memset` and `memcmp`, as the documents say.
+- An installed Blinky finds its headers also when `CMAKE_INSTALL_INCLUDEDIR` is not `include`.
 - `docs/api-1.0.md` proposes what to change in the API before 1.0.
 - `blinky_lsp.h` says that the snapshot of the client may give `BLK_SNAPSHOT_HOLDS_MEMORY`, and that the app then reserves
   `missing_bytes`: waiting does not help. The code of the guide does it, and the terminal example says when it cannot.
