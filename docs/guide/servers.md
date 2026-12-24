@@ -1,0 +1,239 @@
+# Proposals and language servers
+
+These are two parts, and an app can use one without the other. The **proposals** are of `blinky.h`: when to ask, which ones
+match what is written, in which order, and what accepting one does. The **client** is a library of its own, `blinky_lsp`,
+which speaks the protocol of language servers. The app is between them, with whatever other sources it has.
+
+```cmake
+target_link_libraries(app PRIVATE blinky::blinky blinky::blinky_lsp)
+```
+
+## Proposals
+
+The core asks nobody and has no clock. After anything that the editor did, read `blk_completion_state`:
+
+- If `is_quick`, a letter was typed: call `blk_completion_tick` after a moment, 10 ms in Monaco.
+- If `request` is a number that you have not seen, ask your sources, and give what they say with that number. It may come
+  later, from anywhere, and an old one does nothing.
+- If `seen` is `BLK_COMPLETION_OPEN`, show `count` of them, from `blk_completion_get`.
+
+```c
+#define BLK_UNSTABLE
+#include "app.h"
+
+#include <blinky_lsp.h>
+
+typedef struct app {
+    blk_document *document;
+    blk_editor *editor;
+    blk_picks *picks; // What was accepted before. One for all the editors.
+    blk_completion *completion;
+    blk_lsp *lsp;
+    uint32_t file;     // Its number in the client.
+    uint32_t asked;    // What the proposals asked for,
+    uint32_t question; // and the number of that question to the server.
+} app;
+
+static blk_piece piece_of(const char *text) {
+    return (blk_piece){.text = (const uint8_t *)text, .text_bytes = strlen(text)};
+}
+
+static void proposals_follow(app *self) {
+    blk_completion_state state = {.size = sizeof(state)};
+    check(blk_completion_state_get(self->completion, &state), "ask for the state");
+    if (state.request == 0 || state.request == self->asked) return;
+    self->asked = state.request;
+    blk_selection cursor;
+    (void)blk_editor_selections(self->editor, &cursor, 1);
+    const blk_lsp_question question = {.size = sizeof(question),
+        .method = BLK_LSP_TEXT_DOCUMENT_COMPLETION,
+        .document = self->file,
+        .start = cursor.cursor,
+        .end = cursor.cursor};
+    check(blk_lsp_question_ask(self->lsp, &question, &self->question), "ask the server");
+}
+```
+
+## The client
+
+It never reads nor writes: it takes bytes and gives bytes, so it works with a process, with a socket or with anything else.
+The app starts the server, and moves them:
+
+- What `blk_lsp_pending` has goes to the server, and `blk_lsp_sent` says how much of it went.
+- What the server says goes to `blk_lsp_read`, which stops at each event.
+
+The client knows what the server has of each text, and in which units it counts the columns. The app gives places of the
+document, and gets places of the document.
+
+```c
+static void event_do(app *self, const blk_lsp_event *event) {
+    if (event->kind == BLK_LSP_READY) (void)printf("the server is ready\n");
+    if (event->request == 0 || event->request != self->question) return;
+    if (event->kind != BLK_LSP_ANSWERED) return;
+    // `is_old` says that the text changed meanwhile. Then the places are of a snapshot that the app
+    // took when it asked. Here nobody writes while it waits.
+    const blk_lsp_answer from = {
+        .lsp = self->lsp, .text = blk_document_text(self->document), .value = event->value};
+    blk_proposal proposals[100];
+    uint32_t count = 0;
+    uint32_t is_incomplete = 0;
+    const blk_result result = blk_lsp_proposals_get(&from, proposals, 100, &count, &is_incomplete);
+    if (result == BLK_LIMIT_REACHED) count = 100; // There are more.
+    const blk_completion_list list = {
+        .is_incomplete = is_incomplete, .proposals = proposals, .count = count};
+    const blk_completion_answer answer = {
+        .size = sizeof(answer), .request = self->asked, .lists = &list, .lists_count = 1};
+    (void)blk_completion_answer_give(self->completion, &answer);
+}
+
+// What came from the server, whole or in parts.
+static void server_listen(app *self, const uint8_t *bytes, uint64_t count) {
+    blk_lsp_event event = {.size = sizeof(event)};
+    do {
+        uint64_t taken = 0;
+        check(blk_lsp_read(self->lsp, bytes, count, &taken, &event), "read the server");
+        bytes += taken;
+        count -= taken;
+        event_do(self, &event);
+    } while (event.kind != BLK_LSP_MORE);
+}
+```
+
+After each command that changed the text, with none left out, `blk_lsp_document_changed` tells the server. Here a letter
+is typed, and the rest is what a real app does when it waits for its events:
+
+<!-- c
+// A server in the same program, that knows one word.
+static void server_say(app *self, const char *json) {
+    char message[1024];
+    const int bytes = snprintf(
+        message, sizeof(message), "Content-Length: %zu\r\n\r\n%s", strlen(json), json);
+    server_listen(self, (const uint8_t *)message, (uint64_t)bytes);
+}
+
+static void server_wait(app *self) {
+    static char asked[65536];
+    uint32_t bytes = 0;
+    const uint8_t *pending = blk_lsp_pending(self->lsp, &bytes);
+    if (bytes >= sizeof(asked)) exit(EXIT_FAILURE);
+    memcpy(asked, pending, bytes);
+    asked[bytes] = '\0';
+    check(blk_lsp_sent(self->lsp, bytes), "send");
+    const char *result = NULL;
+    const char *method = strstr(asked, "\"initialize\"");
+    if (method != NULL) {
+        result = "{\"capabilities\":{\"textDocumentSync\":2,\"completionProvider\":{}}}";
+    } else {
+        method = strstr(asked, "\"textDocument/completion\"");
+        result = "[{\"label\":\"printf\",\"kind\":3,\"insertText\":\"printf($0);\","
+                 "\"insertTextFormat\":2},{\"label\":\"scanf\",\"kind\":3}]";
+    }
+    if (method == NULL) return;
+    // The number of the message where the method is.
+    const char *number = strstr(asked, "\"id\":");
+    for (const char *next = number; next != NULL && next < method;) {
+        number = next;
+        next = strstr(next + 1, "\"id\":");
+    }
+    if (number == NULL) exit(EXIT_FAILURE);
+    char json[512];
+    (void)snprintf(json, sizeof(json), "{\"jsonrpc\":\"2.0\",\"id\":%d,\"result\":%s}",
+        (int)strtol(number + strlen("\"id\":"), NULL, 10), result);
+    server_say(self, json);
+}
+-->
+
+```c
+static void letter_type(app *self, const char *letter) {
+    const blk_editor_command command = {.size = sizeof(command),
+        .kind = BLK_DO_TYPE,
+        .flags = BLK_HOW_KEYBOARD,
+        .text = (const uint8_t *)letter,
+        .text_bytes = strlen(letter)};
+    check(blk_editor_do(self->editor, &command, NULL), "type");
+    check(blk_lsp_document_changed(self->lsp, self->file), "tell the server");
+    blk_completion_state state = {.size = sizeof(state)};
+    check(blk_completion_state_get(self->completion, &state), "ask for the state");
+    uint32_t line = 0;
+    if (state.is_quick != 0) check(blk_completion_tick(self->completion, &line), "tick");
+    proposals_follow(self);
+}
+
+static void app_open(app *self) {
+    self->document = document_open("");
+    const blk_editor_options editor_options = {.size = sizeof(editor_options),
+        .allocator = app_allocator,
+        .document = self->document,
+        .settings = {.size = sizeof(editor_options.settings)}};
+    check(blk_editor_create(&editor_options, &self->editor), "make an editor");
+    const blk_picks_options picks_options = {
+        .size = sizeof(picks_options), .allocator = app_allocator};
+    check(blk_picks_create(&picks_options, &self->picks), "make the picks");
+    blk_completion_options options = {.size = sizeof(options),
+        .allocator = app_allocator,
+        .editor = self->editor,
+        .picks = self->picks};
+    options.settings.size = sizeof(options.settings);
+    check(blk_completion_settings_usual(&options.settings), "ask for the usual settings");
+    check(blk_completion_create(&options, &self->completion), "make the proposals");
+    // One source, the server, and the letters that open it: `triggerCharacters` of its answer.
+    const blk_piece letters = piece_of(".");
+    check(blk_completion_sources_set(self->completion, &letters, 1), "say the sources");
+    blk_editor_focus_set(self->editor, 1); // Without the keyboard, nothing is proposed.
+
+    const blk_lsp_options lsp_options = {.size = sizeof(lsp_options), .allocator = app_allocator};
+    check(blk_lsp_create(&lsp_options, &self->lsp), "make a client");
+    const blk_lsp_start start = {.size = sizeof(start), .name = piece_of("guide")};
+    check(blk_lsp_start_server(self->lsp, &start), "start");
+    server_wait(self);
+    check(blk_lsp_document_open(self->lsp, self->document, piece_of("file:///a.c"), piece_of("c"),
+              &self->file),
+        "open the file");
+}
+
+int main(void) {
+    app self = {.document = NULL};
+    app_open(&self);
+    letter_type(&self, "p");
+    server_wait(&self);
+
+    blk_completion_state state = {.size = sizeof(state)};
+    check(blk_completion_state_get(self.completion, &state), "ask for the state");
+    for (uint32_t at = 0; at < state.count; at += 1) {
+        blk_completion_item item;
+        check(blk_completion_get(self.completion, at, &item), "look at one");
+        (void)printf("%s %.*s\n", at == state.selected ? ">" : " ", (int)item.label.text_bytes,
+            (const char *)item.label.text);
+    }
+    const blk_completion_accept accept = {.size = sizeof(accept), .at = state.selected};
+    check(blk_completion_accept_one(self.completion, &accept, NULL), "accept");
+    text_print(blk_document_text(self.document));
+    (void)printf("\n");
+
+    blk_lsp_document_close(self.lsp, self.file); // Before the document: it keeps a snapshot.
+    blk_lsp_destroy(self.lsp);
+    blk_completion_destroy(self.completion);
+    blk_picks_destroy(self.picks);
+    blk_editor_destroy(self.editor);
+    check(blk_document_destroy(self.document), "close");
+    return 0;
+}
+```
+
+```output
+the server is ready
+> printf
+printf();
+```
+
+## The rest
+
+- `blk_completion_select`, `blk_completion_cancel` and `is_enter` of the state are for the arrows, Escape and Enter.
+- A proposal with `BLK_PROPOSAL_EDITS` has more edits, as an `#include`. Read them with the answer, and give them in `edits`
+  when it is accepted.
+- `blk_lsp_question_ask` asks for everything that has a place: `BLK_LSP_TEXT_DOCUMENT_HOVER`, definitions, formatting.
+  `blk_lsp_has` says whether the server knows it. `blk_lsp_items_get` and the ones after it read each answer as what the core
+  takes.
+- Errors come alone, as `BLK_LSP_TOLD` with `BLK_LSP_TEXT_DOCUMENT_PUBLISH_DIAGNOSTICS`, and go to decorations
+  ([Marks and decorations](marks.md)).
+- `examples/terminal.c` does all of this with a real server, and `examples/terminal_server.c` is its process and its pipes.

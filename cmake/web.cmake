@@ -84,4 +84,6 @@ blinky_web_test(web_module --test "${PROJECT_SOURCE_DIR}/tests/web/module.mjs")
 blinky_web_module(blinky_web_few "${PROJECT_BINARY_DIR}/web-few" html css json)
 set_tests_properties(web_module PROPERTIES
   ENVIRONMENT "BLINKY_WEB=${web_folder};BLINKY_WEB_FEW=${PROJECT_BINARY_DIR}/web-few/blinky.wasm")
+blinky_web_test(web_guide "${PROJECT_SOURCE_DIR}/tests/web/guide.mjs"
+  "${PROJECT_SOURCE_DIR}/docs/guide/web.md" "${web_folder}")
 blinky_web_test(web_page "${PROJECT_SOURCE_DIR}/tests/web/page.mjs" "${page_folder}")

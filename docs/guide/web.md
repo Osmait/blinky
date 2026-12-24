@@ -1,0 +1,192 @@
+# In a web page
+
+The package for the web is a module of WebAssembly with the core and its grammars, and two files of JavaScript that a page
+loads as they are, with their types. It has no dependencies, and needs no bundler.
+
+```sh
+cmake --workflow --preset wasm      # The smallest one, in build/wasm/web.
+cmake --workflow --preset wasm-fast # The fastest one, in build/wasm-fast/web.
+```
+
+Copy that folder beside your page. `examples/web/` is an editor in one page and one script, with everything that is in this
+page, and `build/wasm/page` has it ready to be served:
+
+```sh
+python3 -m http.server --directory build/wasm/page
+```
+
+## Which build
+
+**Take `wasm`, the smallest one.** A key and a frame take the same in both. `wasm-fast` is 14 to 23% faster in what goes over
+thousands of lines, and has some 55 KB more to load. It is for a page where files are long and commands go over all of them.
+
+| Languages | `wasm` | With gzip | `wasm-fast` | With gzip |
+| --- | --- | --- | --- | --- |
+| All 95 | 2,595 KB | 642 KB | 2,817 KB | 698 KB |
+| 11 of them | 1,209 KB | 405 KB | 1,431 KB | 460 KB |
+| HTML, CSS and JSON | 1,148 KB | 392 KB | 1,369 KB | 449 KB |
+
+The languages weigh more than the build, so say which ones you need. The names are the ones of the files of `grammars/`:
+
+```sh
+cmake --preset wasm "-DBLK_WEB_LANGUAGES=html;css;javascript;json"
+cmake --build --preset wasm
+```
+
+A language that is not there has no colours, also inside of another one, as a script in HTML.
+
+These are milliseconds in node 24, in December 2026, with 10,000 lines of JavaScript and the languages all in. Each one is
+the median of three runs, in a computer that was doing other things too:
+
+| | `wasm` | `wasm-fast` |
+| --- | --- | --- |
+| Loading the module | 113 | 96 |
+| Opening the text | 1.3 | 1.2 |
+| Colours, brackets and folds of all of it | 83 | 64 |
+| Indenting all the lines | 98 | 82 |
+| Commenting all the lines | 101 | 86 |
+| A letter with 9,988 cursors | 114 | 98 |
+| A letter with one cursor, and its frame | 0.6 | 0.6 |
+| Scrolling one screen, and its frame | 0.9 | 0.9 |
+
+## A text, an editor and its view
+
+`load` takes the module that is beside `blinky.js`, or the address, the bytes or the answer of `fetch` that you give. What
+comes back opens documents:
+
+```js
+import { load, themed } from "./blinky/blinky.js";
+
+const blinky = await load();
+const text = "function hello(name) {\n    return name;\n}";
+const language = blinky.languageOf("hello.js"); // By its name, or null.
+const file = blinky.open(text, { language });
+const editor = file.editor({ width: 600, height: 400, rowHeight: 20, letterWidth: 8 });
+```
+
+An editor has its view here: all that `viewSettings` takes is of the screen. For a font whose letters are not all the same,
+give `measure`, a function that says the width of one letter.
+
+A document asks for more memory when its text needs it, and makes again what depends on its size, so nothing of
+[Memory and limits](memory.md) is for the page. Only `lines` has to be known before: if a text will have many more lines
+than when it was opened, say how many.
+
+## Commands
+
+Each command of the editor has the name that it has in `blinky.h`: `BLK_DO_WORD_LEFT` is `wordLeft`. What it answers is a
+word, and `ok` is the good one:
+
+```js
+editor.select([{ cursor: file.placeOf({ line: 0, column: 22 }) }]);
+editor.type("\nconst a = [1"); // As the keyboard: Enter indents, and a bracket closes.
+editor.run("lineEnd");
+editor.run("type", { text: ";", keyboard: true });
+editor.run("wordLeft", { selecting: true });
+console.log(file.lineText(1), editor.run("redo"));
+```
+
+A place is a number of bytes of the text in UTF-8, and not of a string of JavaScript. `placeOf` and `positionOf` go from one
+to the other, with lines and columns.
+
+## Painting
+
+`frame` has the rows that are on the screen, in pixels. `themed` looks for the colour of a type by its longest start, as
+Monaco does:
+
+```js
+const theme = { keyword: "purple", number: "green", "keyword.other": "blue" };
+
+function paint() {
+    const frame = editor.frame();
+    for (const row of frame.rows) {
+        const letters = row.content.pieces.map(({ text, type }) => {
+            const colour = themed(theme, type);
+            return colour === undefined ? text : `<${colour}>${text}</>`;
+        });
+        console.log(row.top - frame.scrollTop, letters.join(""));
+    }
+}
+paint();
+```
+
+- `content` of a row is **the same object** while nothing that is painted in it changes. Keep what you made for each one in
+  a `Map`, and most of the times there is one row to make.
+- `selections`, `cursors` and `guides` of the frame have their pixels too. `looks` of a piece are the names of your marks,
+  and `bracket1` to `bracket6` for the brackets by how deep they are.
+- The keyboard is a `textarea` that nobody sees, and what comes from an input method are `composeStart`, `compose` and
+  `composeEnd`. The end of `examples/web/page.js` has it.
+
+## What is left for later
+
+A long text gets its colours, its folds and its matches little by little. Call `rest` when the page has nothing to do. It
+works for some milliseconds, and answers true when there is nothing left:
+
+```js
+function restNow() {
+    if (!editor.rest(4)) setTimeout(restNow); // And paint again.
+}
+restNow();
+```
+
+Find goes on there too. `findState` says how many matches there are:
+
+```js
+editor.find({ text: "NAME", replacement: "who", looping: true });
+while (!editor.rest()) continue; // A page would use `restNow`.
+console.log(editor.findState().count, "matches");
+editor.findDo("replaceAll");
+while (!editor.rest()) continue;
+console.log(file.lineText(0));
+```
+
+## Marks, snapshots and saving
+
+A mark follows its text ([Marks and decorations](marks.md)), and `look` is any name, which comes back in the frames. A
+snapshot is the text as it was. `file` gives the bytes to save, with the line breaks that the text had:
+
+```js
+const mark = file.mark({ look: "error", start: 0, end: 8 });
+const before = file.snapshot();
+file.edit([{ start: 0, text: "async " }]);
+console.log(JSON.stringify(file.markPlace(mark)), before.lineText(0) === file.lineText(0));
+before.release();
+console.log(file.file().length, "bytes");
+```
+
+## Closing
+
+JavaScript does not know when a text of the module is of no use any more. Close what you open, the editors first. Closing
+twice is an error with the `code` `closed`:
+
+```js
+editor.close();
+file.close();
+console.log(blinky.memory().used > 0);
+```
+
+## What to know
+
+- With the usual 10,000 cursors a document reserves 30 MiB, and each editor 39 MiB more. Some 23 MiB of all of it are really
+  used. A module has 4 GiB, so some 55 documents with an editor fit, and the next one is an error with the `code`
+  `outOfMemory`. With `cursors: 1000` they are 11 and 34 MiB, and some 90 fit.
+- The memory of a module only grows. What is closed serves for the next one.
+- About four editors with find fit over one document: each one is up to six of the 32 objects that may follow it.
+- All of it works in the thread of the page. To have it in another one, load the package in a worker.
+- If something is used wrong the module stops for good, and each call after it throws. The `code` is `failure`, and the
+  message has the condition.
+- Proposals and language servers are not in the package. An app that needs them adds its own functions in C beside `web/`,
+  over the same `blinky.h` ([Proposals and language servers](servers.md)).
+- The names may still change ([What is stable](stable.md)).
+
+```output
+    const a = [1]; nothingToDo
+0 <purple>function</> hello(name) {
+20     <purple>const</> a = [<green>1</>];
+40     <purple>return</> name;
+60 }
+2 matches
+function hello(who) {
+{"start":0,"end":14} false
+64 bytes
+true
+```

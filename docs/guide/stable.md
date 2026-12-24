@@ -1,0 +1,34 @@
+# What is stable
+
+`blinky.h` has two parts.
+
+- **Up to `BLK_UNSTABLE`**: memory, documents, edits, anchors, reading, saving, searching, grammars and colours. A
+  function of this part does not go away, and does not change what it does, without a line in
+  [CHANGELOG.md](../../CHANGELOG.md) that says how to move.
+- **After it**: editors, views, frames, decorations, find, folds, completion and all the rest. Any version may change it. It
+  is there only if the app says `#define BLK_UNSTABLE` before it includes the header, so nobody uses it without knowing. All
+  of `blinky_lsp.h` and the package for the web are of this part.
+
+"Unstable" is about the names and the structs. What a command does is what Monaco does, with thousands of recorded tests,
+and what differs is in [DIVERGENCES.md](../DIVERGENCES.md).
+
+Until version 1.0 the first number is 0, and the first part may change too, with its line in the changelog.
+
+## A library that is newer than the app
+
+Structs grow at their end. An app fills `size` with the `sizeof` of its own header, so one that was built with an older
+version works with a newer library: what its struct does not have counts as zero, and nothing is written after its end. The
+other way is refused: an app that is newer than the library gets `BLK_INVALID`.
+
+That is why each struct starts with its `size`, also when it is for an answer, and why what is not said has to be zero.
+`blk_x value = {.size = sizeof(value)}` does both things.
+
+- A field `reserved` is zero. It may mean something in another version.
+- `BLK_VERSION_MAJOR`, `BLK_VERSION_MINOR` and `BLK_VERSION_PATCH` are the version of the header.
+- A number that an app keeps in a file, as a saved fold, is its own business: the library keeps nothing.
+
+## Misuse
+
+A program that breaks a rule that the header says, as using an editor after its document, stops where it is found. The
+library checks itself in every build, and `blk_failure_handler_set` gives the app the condition, the file and the line
+before the program ends. Install it first, and write them in the log: they are what a report needs.

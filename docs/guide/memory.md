@@ -1,0 +1,133 @@
+# Memory and limits
+
+Each object asks for its memory once, when it is made, and never again. So a key never waits for an allocator, and an app
+knows what a document costs before anybody writes in it. What an object cannot do is grow: when a limit is full the answer
+is `BLK_LIMIT_REACHED`, and **nothing changed**.
+
+Most limits have a usual value, which is zero, and an app never thinks of them. These follow the size of the file, and an
+app has to choose them:
+
+| Limit | Where | What it has to be |
+| --- | --- | --- |
+| `text_bytes_max` | `blk_document_options` | The bytes of the file, and room for what is written and its undo: 1 MiB is a good start |
+| `edits_max` | `blk_editor_options` | The lines of the file. Indenting all of them is one edit for each. The usual one is 16,384 |
+| `undo_steps_max` | `blk_document_options` | Four times that. It counts edits and not commands. The usual one is 65,536 |
+| `text_bytes_max` | `blk_editor_options` | What one command writes by itself: all of the text again, for capitals or for its indentation. The usual one is 1 MiB |
+| `spans_max` | `blk_view_options` | One for each 65,535 bytes that the document may ever have, and two for each fold. The usual one is enough for any text |
+
+**With the usual limits a file of 20,000 lines opens, and the first command over all of it is refused.** So count the lines
+first:
+
+```c
+#define BLK_UNSTABLE
+#include "app.h"
+
+typedef struct file_limits {
+    uint64_t text_bytes_max;
+    uint32_t edits_max;
+    uint32_t undo_steps_max;
+    uint32_t written_bytes_max;
+} file_limits;
+
+static uint32_t at_least(uint64_t wanted, uint32_t least) {
+    const uint64_t most = 1U << 28U;
+    if (wanted < least) return least;
+    return (uint32_t)(wanted < most ? wanted : most);
+}
+
+static file_limits limits_of(const char *text, uint64_t bytes) {
+    uint64_t lines = 1;
+    for (uint64_t at = 0; at < bytes; at += 1) lines += text[at] == '\n' ? 1 : 0;
+    file_limits limits = {.text_bytes_max = bytes + 1048576};
+    limits.edits_max = at_least(lines + lines / 4, 16384); // Some more lines than now.
+    limits.undo_steps_max = at_least(4 * (uint64_t)limits.edits_max, 65536);
+    limits.written_bytes_max = at_least(bytes + 128 * (uint64_t)limits.edits_max, 1048576);
+    return limits;
+}
+```
+
+Each edit costs 32 bytes in the document and some 170 in the editor.
+
+## When the text does not fit
+
+Bytes are the only thing that can grow. `blk_document_reserve` asks the allocator for one block more, and nothing that was
+there moves. `missing_bytes` of the answer says how much a command needs, or zero if it is not a matter of bytes: then it
+has more edits than a limit, and no memory helps.
+
+```c
+static blk_result command_run(
+    blk_document *document, blk_editor *editor, const blk_editor_command *command) {
+    blk_editor_answer answer = {.size = sizeof(answer)};
+    blk_result result = blk_editor_do(editor, command, &answer);
+    if (result == BLK_LIMIT_REACHED && answer.missing_bytes > 0) {
+        // Twice as much, so that the next one does not ask again.
+        check(blk_document_reserve(document, 2 * answer.missing_bytes), "reserve");
+        (void)printf("it had to grow\n");
+        result = blk_editor_do(editor, command, &answer);
+    }
+    if (answer.is_almost_full != 0) (void)blk_document_reserve(document, 1048576);
+    return result;
+}
+```
+
+- **`is_almost_full`** comes before that, at 75%. Reserving then, between two keys, is better than in the middle of one.
+- A command that a person types forgets the oldest undo before it asks for more, and `undo_forgotten` says how much. An app
+  that wants to keep all of it reserves when `is_almost_full`.
+- It can be done 31 times, so each one has to be larger than the one before: double what you reserve.
+- The colours, the brackets and the indentation of a document have room for the lines that it could have when they were
+  made. After reserving, make them again, with the folds. Until then the lines without room are plain, and nothing else
+  happens.
+
+```c
+int main(void) {
+    // 20,000 lines of three bytes.
+    static char text[60001];
+    for (uint32_t at = 0; at < 60000; at += 1) text[at] = at % 3 == 2 ? '\n' : 'a';
+    const file_limits limits = limits_of(text, strlen(text));
+    (void)printf("%u edits, %u of undo\n", limits.edits_max, limits.undo_steps_max);
+
+    const blk_document_options options = {.size = sizeof(options),
+        .allocator = app_allocator,
+        .text = (const uint8_t *)text,
+        .text_bytes = strlen(text),
+        .text_bytes_max = limits.text_bytes_max,
+        .undo_steps_max = limits.undo_steps_max};
+    blk_document *document = NULL;
+    check(blk_document_create(&options, &document), "open");
+    const blk_editor_options editor_options = {.size = sizeof(editor_options),
+        .allocator = app_allocator,
+        .document = document,
+        .edits_max = limits.edits_max,
+        .text_bytes_max = limits.written_bytes_max,
+        .settings = {.size = sizeof(editor_options.settings)}};
+    blk_editor *editor = NULL;
+    check(blk_editor_create(&editor_options, &editor), "make an editor");
+
+    const blk_editor_command all = {.size = sizeof(all), .kind = BLK_DO_SELECT_ALL};
+    check(command_run(document, editor, &all), "select");
+    const blk_editor_command indent = {.size = sizeof(indent), .kind = BLK_DO_INDENT};
+    check(command_run(document, editor, &indent), "indent");
+    (void)printf("%llu bytes\n", (unsigned long long)blk_text_end(blk_document_text(document)).byte);
+
+    blk_editor_destroy(editor);
+    check(blk_document_destroy(document), "close");
+    return 0;
+}
+```
+
+```output
+25001 edits, 100004 of undo
+it had to grow
+140000 bytes
+```
+
+## Other limits
+
+- `cursors_max` of an editor, and `anchors_max` of its document: two anchors for each cursor, and more while a command keeps
+  selections. The usual ones are for 10,000 cursors in one editor. A document with several editors needs more anchors.
+- `BLK_FOLLOWERS_MAX`, 32: how many objects follow one document, as its views, its brackets and its boxes of find. The
+  comment over it says how many each one counts. A program of ours never comes near it, and one that shows the same document
+  in twenty panes does.
+- 16 snapshots at once ([Threads and snapshots](threads.md)).
+
+`reserved_bytes` of `blk_document_info` says all that a document has asked for.

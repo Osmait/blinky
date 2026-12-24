@@ -49,6 +49,10 @@ Everything is in the memory of the module, which only grows. What is given back 
 | An editor | Its cursors, its undo of selections, its view and its folds | Who opened it, and its document longer |
 | The box of find | Only from the first search on | Its editor |
 
+With the usual limits, 10,000 cursors, the core reserves 30 MiB for a document and 39 MiB for an editor with its view. Some
+23 MiB of them have been written after a letter and a frame: the rest are pages that the system never gave. What ends is
+the 4 GiB of the module, after some 55 documents with an editor, and opening the next one answers `outOfMemory`.
+
 **The heap** gives blocks of 64 bytes, in the first hole where they fit, by address. Giving one back joins it with the
 holes at its sides. There is no header, as the core says the size again when it gives back. An app has some ten
 blocks for each editor, so walking the holes costs nothing.

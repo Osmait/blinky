@@ -4,6 +4,15 @@ Versions 0.x may break the API. Each one says how to move to it.
 
 ## Not out yet
 
+- A package for a web page: the presets `wasm` and `wasm-fast` leave in `web/` of their folder a module, two files of
+  JavaScript and their types. `BLK_WEB_LANGUAGES` says which languages go in. `examples/web/` is an editor made with it
+  (ADR 0015).
+- A guide for who uses the library, in `docs/guide/`. The code of its pages is built and run by a test.
+- A command with more edits than `edits_max` of its document, as replacing all, ended the program if what it wrote was long
+  and the memory was nearly full. So did undo without room to keep redo.
+- `blinky.h` says what it did not: a struct inside of another one has its `size` too, `picks` of the proposals may not be
+  NULL, an editor has one set of proposals, when `blk_completion_tick` asks nothing, and what the commands of a composition
+  need.
 - The lines of `blk_diff_lines` are a `blk_line_range`, so they cannot go where a `blk_range` of bytes does. All the lines
   of the part under `BLK_UNSTABLE` have 32 bits: also the lines and the units of `blk_reference`, and the line of
   `blk_scan_open`. To move, build again: what keeps one in 64 bits goes on, and one that is given may need a cast (#149).

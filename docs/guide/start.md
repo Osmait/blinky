@@ -1,0 +1,247 @@
+# Getting started
+
+Blinky is a library in C. With CMake, put this repository inside of yours, or install it and look for it:
+
+```cmake
+add_subdirectory(blinky) # Or: find_package(blinky 0.8 REQUIRED CONFIG)
+target_link_libraries(app PRIVATE blinky::blinky blinky::blinky_grammars)
+```
+
+`blinky_grammars` has the colours of 95 languages, and an app that wants none leaves it out. An app without CMake compiles
+the files of `src/` with its own, with `include/` and `src/` in its path, and one file of `grammars/` for each language.
+
+This page is a whole program. It opens a text, changes it, draws it and saves it.
+
+## Memory
+
+The core never asks for memory by itself. The app gives it two functions:
+
+```c
+#define BLK_UNSTABLE // Editors and views may still change: see stable.md.
+#include <blinky.h>
+#include <blinky_grammars.h>
+
+#include <stdbool.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+static void *app_allocate(void *context, uint64_t size_bytes, uint64_t alignment_bytes) {
+    (void)context;
+    const uint64_t rounded = (size_bytes + alignment_bytes - 1) / alignment_bytes;
+    return aligned_alloc((size_t)alignment_bytes, (size_t)(rounded * alignment_bytes));
+}
+
+static void app_release(
+    void *context, void *memory, uint64_t size_bytes, uint64_t alignment_bytes) {
+    (void)context;
+    (void)size_bytes;
+    (void)alignment_bytes;
+    free(memory);
+}
+
+static const blk_allocator allocator = {.allocate = app_allocate, .release = app_release};
+```
+
+Each function that may fail answers a `blk_result`. This program ends at the first one:
+
+```c
+static void check(blk_result result) {
+    if (result == BLK_OK) return;
+    (void)fprintf(stderr, "error %d\n", (int)result);
+    exit(EXIT_FAILURE);
+}
+```
+
+<!-- c
+static blk_document *document_open(void);
+static blk_languages *languages_open(void);
+static blk_editor *editor_open(blk_document *document);
+static blk_view *view_open(blk_editor *editor);
+static void letters_type(blk_editor *editor, const char *text);
+static void frame_draw(blk_view *view, const blk_document_colours *colours);
+static void file_save(blk_document *document);
+-->
+
+## A document
+
+A document is the text and its undo. Each struct with a field `size` is filled with its `sizeof`, and what is not said is
+zero, which is always the usual thing:
+
+```c
+static blk_document *document_open(void) {
+    const char *text = "int main(void) {\n    return 0;\n}\n";
+    const blk_document_options options = {.size = sizeof(options),
+        .allocator = allocator,
+        .text = (const uint8_t *)text, // Copied.
+        .text_bytes = strlen(text),
+        .text_bytes_max = strlen(text) + 1048576}; // With what is written, and the undo.
+    blk_document *document = NULL;
+    check(blk_document_create(&options, &document));
+    return document;
+}
+```
+
+`text_bytes_max` is the only limit without a usual value. [Memory and limits](memory.md) says how to choose it.
+
+## An editor
+
+An editor has the cursors over a document, and the commands that a person knows: they do what Monaco does. The language
+says how to indent, which brackets close and how to comment:
+
+```c
+static blk_languages *languages_open(void) {
+    const blk_grammar *const grammars[] = {blk_grammar_c()};
+    blk_languages *languages = NULL;
+    check(blk_languages_create(&allocator, grammars, 1, &languages));
+    return languages;
+}
+
+static blk_editor *editor_open(blk_document *document) {
+    const blk_editor_options options = {.size = sizeof(options),
+        .allocator = allocator,
+        .document = document,
+        .settings = {.size = sizeof(options.settings)}}; // It is a struct with a size too.
+    blk_editor *editor = NULL;
+    check(blk_editor_create(&options, &editor));
+    return editor;
+}
+```
+
+Everything that a person does is one function, `blk_editor_do`, and the kind of the command. A key is `BLK_DO_TYPE` with
+`BLK_HOW_KEYBOARD`, so Enter indents and a bracket brings the other one:
+
+```c
+static void letters_type(blk_editor *editor, const char *text) {
+    const blk_editor_command command = {.size = sizeof(command),
+        .kind = BLK_DO_TYPE,
+        .flags = BLK_HOW_KEYBOARD,
+        .text = (const uint8_t *)text,
+        .text_bytes = strlen(text)};
+    check(blk_editor_do(editor, &command, NULL));
+}
+```
+
+A real app looks at three more answers, and tries again: `BLK_LIMIT_REACHED`, when the document has to grow
+([Memory and limits](memory.md)); `BLK_NEEDS_TOKENS`, when the line colours are late; and `BLK_NOTHING_TO_DO`, which is no
+error.
+
+## A view and its frame
+
+A view knows how big the screen is, and which rows are on it. All the sizes are of the app. Here a letter is one pixel, as
+in a terminal:
+
+```c
+static blk_view *view_open(blk_editor *editor) {
+    blk_view_options options = {.size = sizeof(options), .allocator = allocator, .editor = editor};
+    options.settings.size = sizeof(options.settings);
+    check(blk_view_settings_usual(&options.settings));
+    options.settings.width = 60;
+    options.settings.height = 10;
+    options.settings.row_height = 1;
+    options.settings.narrow = 1;
+    options.settings.wide = 2;
+    options.settings.control = 1;
+    blk_view *view = NULL;
+    check(blk_view_create(&options, &view));
+    return view;
+}
+```
+
+A frame is a list of rows, and each row is a list of pieces with their type of colour. The library paints nothing:
+
+```c
+static void frame_draw(blk_view *view, const blk_document_colours *colours) {
+    blk_frame frame = {.size = sizeof(frame)};
+    check(blk_view_frame(view, &frame));
+    for (uint32_t at = 0; at < frame.rows_count; at += 1) {
+        const blk_frame_row *row = &frame.rows[at];
+        (void)printf("%u|", (unsigned)(row->line + 1));
+        for (uint32_t one = 0; one < row->pieces_count; one += 1) {
+            const blk_row_piece *piece = &frame.pieces[row->pieces + one];
+            const uint8_t *type = NULL;
+            uint64_t type_bytes = 0;
+            check(blk_document_colours_type(colours, piece->token, &type, &type_bytes));
+            const bool is_keyword = type_bytes >= 7 && memcmp(type, "keyword", 7) == 0;
+            const int letters = (int)(piece->range.end - piece->range.start);
+            const uint8_t *text = &frame.text[row->text + piece->range.start];
+            (void)printf(is_keyword ? "<%.*s>" : "%.*s", letters, (const char *)text);
+        }
+        (void)printf("\n");
+    }
+}
+```
+
+## Saving
+
+`blk_text_save` writes the file part by part, with the line breaks and the mark that it had:
+
+```c
+static void file_save(blk_document *document) {
+    blk_document_info info = {.size = sizeof(info)};
+    check(blk_document_info_get(document, &info));
+    blk_save save = {.size = sizeof(save),
+        .newline = info.newline,
+        .flags = info.has_mark != 0 ? BLK_SAVE_MARK : 0};
+    uint8_t part[4096];
+    uint64_t bytes = 0;
+    do {
+        check(blk_text_save(blk_document_text(document), &save, part, sizeof(part), &bytes));
+        (void)fwrite(part, 1, (size_t)bytes, stdout); // To a file.
+    } while (bytes > 0);
+}
+```
+
+`info.content` is a number that says which text it is. An app keeps the one that it saved: while they are the same,
+nothing is left to save, also after undo.
+
+## All together
+
+What was made last goes first. A view goes before its editor, and an editor before its document:
+
+```c
+int main(void) {
+    blk_languages *languages = languages_open();
+    blk_document *document = document_open();
+    const blk_document_colours_options options = {.size = sizeof(options),
+        .language = 0, // The first grammar.
+        .allocator = allocator,
+        .languages = languages,
+        .document = document};
+    blk_document_colours *colours = NULL;
+    check(blk_document_colours_create(&options, &colours));
+    blk_editor *editor = editor_open(document);
+    check(blk_editor_language_set(editor, languages, 0));
+    check(blk_editor_colours_set(editor, colours));
+    blk_view *view = view_open(editor);
+
+    const blk_selection cursor = {.anchor = 16, .cursor = 16}; // After the first bracket.
+    check(blk_editor_select(editor, &cursor, 1, NULL));
+    letters_type(editor, "\nputs(\"hi\");");
+    frame_draw(view, colours);
+    (void)printf("--\n");
+    file_save(document);
+
+    blk_view_destroy(view);
+    blk_editor_destroy(editor);
+    blk_document_colours_destroy(colours);
+    check(blk_document_destroy(document));
+    blk_languages_destroy(languages);
+    return 0;
+}
+```
+
+It prints the frame, with the keywords between angles, and then the file:
+
+```output
+1|<int> main(<void>) {
+2|    puts("hi");
+3|    <return> 0;
+4|}
+5|
+--
+int main(void) {
+    puts("hi");
+    return 0;
+}
+```

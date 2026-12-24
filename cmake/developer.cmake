@@ -838,6 +838,7 @@ file(GLOB_RECURSE formatted CONFIGURE_DEPENDS "${PROJECT_SOURCE_DIR}/src/*.[ch]"
   "${PROJECT_SOURCE_DIR}/include/*.h" "${PROJECT_SOURCE_DIR}/modules/*.[ch]"
   "${PROJECT_SOURCE_DIR}/tests/*.[ch]" "${PROJECT_SOURCE_DIR}/tools/*.[ch]"
   "${PROJECT_SOURCE_DIR}/examples/*.[ch]" "${PROJECT_SOURCE_DIR}/web/*.[ch]"
+  "${PROJECT_SOURCE_DIR}/docs/guide/*.h"
   "${PROJECT_SOURCE_DIR}/bench/*.[ch]")
 # The packages that Zig leaves in an example are of others.
 list(FILTER formatted EXCLUDE REGEX "/examples/[^/]+/(zig-pkg|\\.zig-cache)/")

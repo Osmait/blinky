@@ -321,6 +321,7 @@ if(BLK_DEVELOPER)
   enable_testing()
   include(cmake/developer.cmake)
   include(cmake/lsp.cmake)
+  include(cmake/guide.cmake)
   # One build is enough, and this is the one that sees who touches what it may not.
   if(BLK_SANITIZERS MATCHES "address" AND NOT BLK_SANITIZERS MATCHES "fuzzer")
     include(cmake/grown.cmake)
