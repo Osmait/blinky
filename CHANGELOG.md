@@ -26,6 +26,8 @@ Versions 0.x may break the API. Each one says how to move to it.
   22,376 cases that Neovim 0.12.5 answered.
 - The results of `blinky.h` say when a command that was refused did change the text (`text_done`, `is_open`), and that
   `missing_bytes` is there with `BLK_SNAPSHOT_HOLDS_MEMORY` too.
+- `blk_document_edit_room` and `blk_document_undo_room` say if a command, an undo or a redo would fit, and how much to
+  reserve if not. Both are under `BLK_UNSTABLE`.
 - `blk_view_info.rows_seen` says how many rows of the screen have text. It takes the place of a `reserved`.
 - `blk_pattern` runs a regular expression of JavaScript over a text for the app itself, with its groups, and
   `blk_letter_columns` says how many columns a letter takes. Both are under `BLK_UNSTABLE`.

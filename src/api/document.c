@@ -121,24 +121,56 @@ static bool edits_are_good(const blk_command *command) {
     return true;
 }
 
-blk_result blk_document_edit(
-    blk_document *document, const blk_command *command, blk_answer *answer) {
-    BK_ASSERT(document != NULL);
+static bool command_read(const blk_command *command, bk_edit_batch *batch) {
     BK_ASSERT(command != NULL);
-    bk_document *inside = bk_api_document(document);
+    BK_ASSERT(batch != NULL);
     blk_command own;
-    if (!bk_app_command_read(&own, command) || !answer_is_good(answer)) return BLK_INVALID;
-    if ((own.flags & ~(BLK_COMMAND_CONTINUES | BLK_COMMAND_FORGETS)) != 0) return BLK_INVALID;
-    if (!edits_are_good(&own)) return BLK_INVALID;
-    const bk_edit_batch batch = {
+    if (!bk_app_command_read(&own, command)) return false;
+    if ((own.flags & ~(BLK_COMMAND_CONTINUES | BLK_COMMAND_FORGETS)) != 0) return false;
+    *batch = (bk_edit_batch){
         .edits = own.edits,
         .count = own.count,
         .tag = own.tag,
         .continues = (own.flags & BLK_COMMAND_CONTINUES) != 0,
         .forgets = (own.flags & BLK_COMMAND_FORGETS) != 0,
     };
+    return edits_are_good(&own);
+}
+
+blk_result blk_document_edit(
+    blk_document *document, const blk_command *command, blk_answer *answer) {
+    BK_ASSERT(document != NULL);
+    BK_ASSERT(command != NULL);
+    bk_edit_batch batch;
+    if (!command_read(command, &batch) || !answer_is_good(answer)) return BLK_INVALID;
     bk_answer given = {.missing_bytes = 0};
-    const bk_result result = bk_document_edit(inside, &batch, &given);
+    const bk_result result = bk_document_edit(bk_api_document(document), &batch, &given);
+    return answer_give(result, &given, answer);
+}
+
+// More than this is not a few edits after a command.
+#define MORE_EDITS_MAX 65535U
+#define MORE_BYTES_MAX (UINT32_MAX / 4U)
+
+blk_result blk_document_edit_room(blk_document *document, const blk_command *command,
+    uint32_t more_edits, uint64_t more_bytes, blk_answer *answer) {
+    BK_ASSERT(document != NULL);
+    BK_ASSERT(command != NULL);
+    bk_edit_batch batch;
+    if (!command_read(command, &batch) || !answer_is_good(answer)) return BLK_INVALID;
+    if (more_edits > MORE_EDITS_MAX || more_bytes > MORE_BYTES_MAX) return BLK_INVALID;
+    bk_answer given = {.missing_bytes = 0};
+    const bk_result result = bk_document_edit_room(
+        bk_api_document(document), &batch, more_edits, (uint32_t)more_bytes, &given);
+    return answer_give(result, &given, answer);
+}
+
+blk_result blk_document_undo_room(blk_document *document, uint32_t is_redo, blk_answer *answer) {
+    BK_ASSERT(document != NULL);
+    if (is_redo > 1 || !answer_is_good(answer)) return BLK_INVALID;
+    bk_answer given = {.missing_bytes = 0};
+    const bk_result result = bk_document_undo_room(bk_api_document(document), is_redo == 1, &given);
+    BK_ASSERT(result != BK_OK || given.missing_bytes == 0);
     return answer_give(result, &given, answer);
 }
 

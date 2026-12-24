@@ -442,24 +442,59 @@ static uint32_t batch_records(
     return 0;
 }
 
-bk_result bk_document_edit(bk_document *document, const bk_edit_batch *batch, bk_answer *answer) {
+// Makes room for the command, and for what `room` already has. `count` is how many of its edits
+// change something, and without any there is nothing to do.
+static bk_result batch_room(bk_document *document, const bk_edit_batch *batch, bk_room *room,
+    uint32_t *count, bk_answer *answer) {
     BK_ASSERT(document != NULL);
     BK_ASSERT(answer != NULL);
     *answer = (bk_answer){.missing_bytes = 0};
+    *count = 0;
     if (document->is_locked) return BK_BUSY;
-    bk_room room = {.continues = batch->continues, .forgets = batch->forgets};
-    const bk_result checked = batch_check(document, batch, &room);
+    const bk_room more = *room;
+    *room = (bk_room){.continues = batch->continues, .forgets = batch->forgets};
+    const bk_result checked = batch_check(document, batch, room);
     if (checked != BK_OK) return checked;
-    const uint32_t count = room.changes;
-    if (count == 0) return BK_OK;
+    *count = room->changes;
+    if (room->changes + more.changes == 0) return BK_OK;
     const uint32_t kept = bk_room_kept(document);
-    const uint32_t records = batch_records(document, batch, count);
+    const uint32_t records = *count == 0 ? 0U : batch_records(document, batch, *count);
     // More memory does not help, and the answer has no missing bytes.
     if (records > document->history.count_max - kept) return BK_LIMIT_REACHED;
 
-    bk_room_tidy(document, count + (room.text_bytes / TIDY_BYTES_PER_STEP));
-    const bk_result result = bk_room_make(document, &room, answer);
-    if (result != BK_OK) return result;
+    // It is not done again for an edit that somebody asked about: what it moves takes room.
+    if (document->edits_ready == 0) {
+        const uint32_t steps = *count > 0 ? *count : 1U;
+        bk_room_tidy(document, steps + (room->text_bytes / TIDY_BYTES_PER_STEP));
+    } else {
+        document->edits_ready -= 1;
+    }
+    room->changes += more.changes;
+    room->trees += more.trees;
+    room->text_bytes += more.text_bytes;
+    return bk_room_make(document, room, answer);
+}
+
+bk_result bk_document_edit_room(bk_document *document, const bk_edit_batch *batch,
+    uint32_t more_edits, uint32_t more_bytes, bk_answer *answer) {
+    BK_ASSERT(more_edits <= UINT16_MAX);
+    BK_ASSERT(more_bytes <= UINT32_MAX / 4U);
+    bk_room room = {.changes = more_edits, .trees = more_edits, .text_bytes = more_bytes};
+    uint32_t count = 0;
+    document->edits_ready = 0;
+    const bk_result result = batch_room(document, batch, &room, &count, answer);
+    if (result == BK_OK) answer->is_almost_full = bk_room_is_almost_full(document);
+    if (result == BK_OK) document->edits_ready = (count > 0 ? 1U : 0U) + more_edits;
+    return result;
+}
+
+bk_result bk_document_edit(bk_document *document, const bk_edit_batch *batch, bk_answer *answer) {
+    bk_room room = {.changes = 0};
+    uint32_t count = 0;
+    const bk_result result = batch_room(document, batch, &room, &count, answer);
+    BK_ASSERT(count <= batch->count);
+    if (result != BK_OK || count == 0) return result;
+    BK_ASSERT(room.changes == count);
 
     // From here on nothing can fail.
     bk_history_forget_redo(&document->history);
@@ -627,13 +662,31 @@ static bk_result records_room(
     bk_document *document, uint32_t first, uint32_t count, bool keeps, bk_answer *answer) {
     BK_ASSERT(count > 0);
     BK_ASSERT(first + count <= document->history.redo_end);
-    bk_room_tidy(document, count);
+    if (document->edits_ready == 0) bk_room_tidy(document, count);
+    document->edits_ready = 0;
     bk_room room = {.changes = count, .is_history = true, .record_first = first};
     for (uint32_t index = first; index < first + count; index += 1) {
         const bk_record *record = bk_history_at(&document->history, index);
         room.trees += keeps && record->inserted_bytes > 1U ? 1U : 0U;
     }
     return bk_room_make(document, &room, answer);
+}
+
+bk_result bk_document_undo_room(bk_document *document, bool is_redo, bk_answer *answer) {
+    BK_ASSERT(document != NULL);
+    BK_ASSERT(answer != NULL);
+    *answer = (bk_answer){.missing_bytes = 0};
+    if (document->is_locked) return BK_BUSY;
+    const bk_history *history = &document->history;
+    const uint32_t count = is_redo ? bk_history_redo_group(history)
+                                   : bk_history_undo_group(history);
+    if (count == 0) return BK_NOTHING_TO_DO;
+    const uint32_t first = is_redo ? history->undo_count : history->undo_count - count;
+    document->edits_ready = 0;
+    const bk_result result = records_room(document, first, count, true, answer);
+    if (result == BK_OK) answer->is_almost_full = bk_room_is_almost_full(document);
+    if (result == BK_OK) document->edits_ready = 1;
+    return result;
 }
 
 bk_result bk_document_undo(bk_document *document, bk_answer *answer) {

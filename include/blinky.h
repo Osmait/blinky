@@ -501,6 +501,18 @@ uint64_t blk_layout_json(char *buffer, uint64_t buffer_bytes);
 extern "C" {
 #endif
 
+// Whether a command would fit now, for who can still wait: the text does not change. After BLK_OK
+// the same command is done, and so are `more_edits` after it that add `more_bytes` in all: 65,535
+// at most, and less than 1 GiB. If not, `answer` is as the one of the command. One that changes
+// nothing asks only for the others. With BLK_COMMAND_FORGETS the oldest undo may go away already.
+// `answer` may be NULL.
+blk_result blk_document_edit_room(blk_document *document, const blk_command *command,
+    uint32_t more_edits, uint64_t more_bytes, blk_answer *answer);
+
+// The same for undo, or for redo if `is_redo` is 1. Undo without room is done too, but then nothing
+// can be redone, so here it is BLK_LIMIT_REACHED. BLK_NOTHING_TO_DO if there is none.
+blk_result blk_document_undo_room(blk_document *document, uint32_t is_redo, blk_answer *answer);
+
 // Cursors over a document, and the commands of Monaco that move them and edit. Only with
 // `BLK_UNSTABLE`: this part may change in any version until it is stable.
 typedef struct blk_editor blk_editor;

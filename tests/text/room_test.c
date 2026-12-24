@@ -71,6 +71,10 @@ static void undo_is_worth_more_than_redo(void) {
         }
         if (has_room == 1) TEST_CHECK(bk_document_reserve(document, 1U << 20U) == BK_OK);
         TEST_CHECK(document->history.undo_count == 90);
+        TEST_CHECK(bk_document_undo_room(document, true, &answer) == BK_NOTHING_TO_DO);
+        const bk_result room = bk_document_undo_room(document, false, &answer);
+        TEST_CHECK(room == (has_room == 1 ? BK_OK : BK_LIMIT_REACHED));
+        TEST_CHECK((answer.missing_bytes > 0) == (has_room == 0));
         TEST_CHECK(bk_document_undo(document, &answer) == BK_OK);
         document_check(document);
         const bk_reader reader = bk_document_reader(document);

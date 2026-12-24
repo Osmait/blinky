@@ -1,5 +1,6 @@
 // Only with `blinky.h`, as an app. What each function does inside has its own tests in
 // `tests/text`.
+#define BLK_UNSTABLE
 #include "blinky.h"
 
 #include "test.h"
@@ -213,6 +214,38 @@ static void a_command_in_a_full_document_ends_well(void) {
     }
 }
 
+// Somebody who has more to do than the edit asks first.
+static void it_says_if_an_edit_would_fit(void) {
+    app_memory memory = {.allocations = 0};
+    blk_document *document = document_open(&memory, "one");
+    static uint8_t large[200000];
+    (void)memset(large, 'z', sizeof(large));
+    const blk_edit edit = {.text = large, .text_bytes = sizeof(large)};
+    blk_command command = {.size = sizeof(command), .edits = &edit, .count = 1};
+    blk_answer answer = {.size = sizeof(answer)};
+    TEST_CHECK(blk_document_edit_room(document, &command, 16, 4096, &answer) == BLK_LIMIT_REACHED);
+    TEST_CHECK(answer.missing_bytes > 0);
+    TEST_CHECK(blk_document_reserve(document, answer.missing_bytes) == BLK_OK);
+    TEST_CHECK(blk_document_edit_room(document, &command, 16, 4096, &answer) == BLK_OK);
+    TEST_CHECK(answer.missing_bytes == 0);
+    text_is(blk_document_text(document), "one");
+    const blk_edit nothing = {.text = NULL};
+    blk_command more = {.size = sizeof(more), .edits = &nothing, .count = 1};
+    TEST_CHECK(blk_document_edit_room(document, &more, 0, 0, &answer) == BLK_OK);
+    TEST_CHECK(blk_document_edit_room(document, &more, 1, 1U << 20U, &answer) == BLK_LIMIT_REACHED);
+    TEST_CHECK(answer.missing_bytes > 0);
+    TEST_CHECK(blk_document_undo_room(document, 0, NULL) == BLK_NOTHING_TO_DO);
+    TEST_CHECK(blk_document_edit(document, &command, NULL) == BLK_OK);
+    TEST_CHECK(blk_document_undo_room(document, 0, &answer) == BLK_OK);
+    TEST_CHECK(blk_document_undo_room(document, 1, NULL) == BLK_NOTHING_TO_DO);
+    TEST_CHECK(blk_document_undo_room(document, 2, NULL) == BLK_INVALID);
+    TEST_CHECK(blk_document_edit_room(document, &command, UINT32_MAX, 0, NULL) == BLK_INVALID);
+    TEST_CHECK(blk_document_edit_room(document, &command, 0, UINT64_MAX, NULL) == BLK_INVALID);
+    command.flags = 1U << 30U;
+    TEST_CHECK(blk_document_edit_room(document, &command, 0, 0, NULL) == BLK_INVALID);
+    TEST_CHECK(blk_document_destroy(document) == BLK_OK);
+}
+
 // A struct of another version, a flag that does not exist yet, and places that are not one.
 static void what_is_not_known_is_refused(void) {
     app_memory memory = {.allocations = 0};
@@ -322,6 +355,7 @@ int main(void) {
         TEST_CASE(a_snapshot_does_not_change),
         TEST_CASE(a_full_document_says_how_much_to_reserve),
         TEST_CASE(a_command_in_a_full_document_ends_well),
+        TEST_CASE(it_says_if_an_edit_would_fit),
         TEST_CASE(what_is_not_known_is_refused),
         TEST_CASE(the_largest_text),
         TEST_CASE(misuse_stops_the_program),

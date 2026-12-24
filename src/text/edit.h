@@ -30,6 +30,14 @@ void bk_edits_clean(const bk_document *document, blk_edit *edits, uint32_t count
 /// `changes` every place is right at its moment.
 bk_result bk_document_edit(bk_document *document, const bk_edit_batch *batch, bk_answer *answer);
 
+/// Makes room for a command, and for some more edits after it, and does nothing else. After BK_OK
+/// all of them fit.
+bk_result bk_document_edit_room(bk_document *document, const bk_edit_batch *batch,
+    uint32_t more_edits, uint32_t more_bytes, bk_answer *answer);
+
+/// The same for undo or redo, with what the other one needs after it.
+bk_result bk_document_undo_room(bk_document *document, bool is_redo, bk_answer *answer);
+
 /// Until it is called again with false, `changes` keeps the ones of every edit, each one at its own
 /// moment, as one command that makes several. From `changes_first` they are the ones of the last.
 void bk_document_gather(bk_document *document, bool is_gathering);

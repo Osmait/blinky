@@ -390,8 +390,19 @@ static void model_edit(model *self, planned *plan, uint32_t place_last) {
         .continues = plan->continues,
         .forgets = plan->forgets};
     const uint64_t version_before = self->document->version;
+    // Sometimes somebody asks first, also for a few edits more, and then it has to go in.
+    const bool asks = version_before % 2U == 0;
+    const uint32_t more = (uint32_t)(version_before % 3U) * 8U;
+    bk_answer asked = {.missing_bytes = 0};
+    const bk_result room = asks ? bk_document_edit_room(
+                                      self->document, &batch, more, more * 16U, &asked)
+                                : BK_LIMIT_REACHED;
+    TEST_CHECK(self->document->version == version_before);
+    TEST_CHECK(room == BK_OK || !asks || asked.missing_bytes > 0 || plan->count > 1);
     bk_answer answer;
     bk_result result = bk_document_edit(self->document, &batch, &answer);
+    TEST_CHECK(room != BK_OK || result == BK_OK);
+    answer.forgotten_records += asked.forgotten_records;
     if (result != BK_OK) result_check(self, plan, result);
     if (result != BK_OK) result = model_again(self, &batch, result, &answer);
     if (result != BK_OK || self->document->version == version_before) {
@@ -509,9 +520,16 @@ static void model_undo(model *self, bool is_undo) {
     const bk_history *history = &self->document->history;
     const uint32_t records = is_undo ? bk_history_undo_group(history)
                                      : bk_history_redo_group(history);
+    bk_answer asked = {.missing_bytes = 0};
+    const bool asks = self->document->version % 2U == 0;
+    const bk_result room = asks ? bk_document_undo_room(self->document, !is_undo, &asked)
+                                : BK_LIMIT_REACHED;
     bk_answer answer;
     const bk_result result = is_undo ? bk_document_undo(self->document, &answer)
                                      : bk_document_redo(self->document, &answer);
+    TEST_CHECK(room != BK_OK || result == BK_OK);
+    TEST_CHECK(room != BK_OK || !is_undo || bk_history_has_redo(history));
+    answer.forgotten_records += asked.forgotten_records;
     if (!has_one) {
         TEST_CHECK(result == BK_NOTHING_TO_DO);
         return;

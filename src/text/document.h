@@ -121,8 +121,10 @@ struct bk_document {
     uint32_t changes_first;
     uint64_t changes_since; // The version that the first one of them found.
     bool is_keeping;        // The last group of undo: `bk_document_keep`.
-    bool is_gathering;      // A command is not over.
-    bool is_gathered;       // It has some edit already.
+    // How many of the next edits have their room, and the work of `bk_room_tidy` done.
+    uint32_t edits_ready;
+    bool is_gathering; // A command is not over.
+    bool is_gathered;  // It has some edit already.
 
     bk_reader shown; // What the app is reading, until the next change.
     uint64_t age;    // In snapshots taken.
