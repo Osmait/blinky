@@ -363,7 +363,9 @@ bool bk_vim_ex_goes_at_once(bk_vim_window *window, bk_vim_text line) {
     BK_ASSERT(line.bytes != NULL || line.size == 0);
     if (!ex_read_simple(window, line, &command)) return false;
     BK_ASSERT(command.name.size > 0);
-    if (command.id == BK_VIM_EX_DELETE) return bk_vim_text_trim(command.argument).size == 0;
+    const bk_vim_text argument = bk_vim_text_trim(command.argument);
+    if (command.id == BK_VIM_EX_DELETE) return argument.size == 0;
+    if (command.id == BK_VIM_EX_COPY) return bk_vim_text_is(argument, BK_VIM_TEXT("."));
     return command.id == BK_VIM_EX_SUBSTITUTE &&
            bk_vim_ex_substitute_is_apart(window, command.argument);
 }

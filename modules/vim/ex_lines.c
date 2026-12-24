@@ -176,7 +176,43 @@ static void ex_lines_end(bk_vim_window *window, uint32_t row, uint32_t want) {
     BK_ASSERT(window->cursor <= bk_vim_size(window));
 }
 
+/// `:g/x/t.`: each line goes once more after itself.
+static bool ex_lines_copy_each(bk_vim_window *window, bk_vim_frame *frame) {
+    const uint32_t most = frame->line_at + bk_vim_ex_lines_at_once(window, frame);
+    bk_vim_scratch *scratch = &window->vim->scratch;
+    bk_vim_edits edits = bk_vim_edits_open(window);
+    uint32_t next = frame->line_at;
+    bool is_last = false;
+    window->cursor = bk_vim_ex_global_line(frame, next);
+    const uint32_t want = bk_vim_want(window);
+    for (; next < most; next += 1) {
+        const uint32_t row = bk_vim_place_of(window, bk_vim_ex_global_line(frame, next)).row;
+        const bk_vim_ex_range range = {.first = row, .last = row};
+        is_last = row == bk_vim_row_last(window);
+        const bk_vim_text text = ex_lines_text(window, &range, is_last);
+        const uint32_t place = bk_vim_line_next(window, row);
+        if (!scratch->is_full) bk_vim_edits_add(&edits, place, place, text);
+        if (!scratch->is_full) continue;
+        if (next == frame->line_at) return false;
+        scratch->is_full = false; // This one starts the next time.
+        is_last = false;
+        break;
+    }
+    BK_ASSERT(edits.count == next - frame->line_at);
+    // Before the copy of the last line there is a line break.
+    uint32_t copy = (uint32_t)edits.all[edits.count - 1U].start + (is_last ? 1U : 0U);
+    for (uint32_t index = 0; index + 1U < edits.count; index += 1) {
+        copy += (uint32_t)edits.all[index].text_bytes;
+    }
+    frame->line_at = next; // The edits move the lines that are left.
+    if (!bk_vim_edits_apply(window, &edits)) return false;
+    ex_lines_end(window, bk_vim_place_of(window, copy).row, want);
+    BK_ASSERT(window->cursor <= bk_vim_size(window));
+    return true;
+}
+
 static bool ex_lines_copy(bk_vim_window *window, const bk_vim_ex_command *command) {
+    if (command->global != NULL) return ex_lines_copy_each(window, command->global);
     const uint32_t want = bk_vim_want(window);
     const bk_vim_ex_range *range = &command->range;
     int64_t row = 0;
