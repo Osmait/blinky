@@ -153,6 +153,7 @@ bool bk_recovery_start(bk_document *document, bool joins_asked) {
     recovery->joins = joins;
     recovery->record = 0;
     recovery->byte = 0;
+    recovery->text_byte = 0;
     return true;
 }
 
@@ -332,7 +333,7 @@ static bool recovery_step_records(bk_document *document) {
     for (uint32_t step = 0; step < RECORDS_PER_STEP; step += 1) {
         if (recovery->record >= document->history.redo_end) {
             recovery->phase = BK_RECOVERY_TEXT;
-            recovery->byte = 0;
+            recovery->byte = recovery->text_byte;
             return true;
         }
         bk_record *record = bk_history_at(&document->history, recovery->record);
@@ -376,10 +377,13 @@ bool bk_recovery_step(bk_document *document) {
     }
     // What was forgotten is still alive in those blocks, or else going round would never end.
     if (bk_dying_step(document)) return true;
-    // Undo moved something between the text and a record that was already seen. Once more.
+    // The edits since it saw the records took something out of the text that was not seen yet. It
+    // is in the records that they changed. Seeing all of them again, and the text, would be a long
+    // pause: by now there are no more blocks for the edits.
+    BK_ASSERT(recovery->record < document->history.redo_end);
     recovery_joins_end(document);
     recovery->phase = BK_RECOVERY_RECORDS;
-    recovery->record = 0;
+    recovery->text_byte = recovery->byte;
     recovery->byte = 0;
     return true;
 }
@@ -391,8 +395,10 @@ void bk_recovery_follow(bk_document *document, const bk_change *change) {
     const uint32_t end_new = change->end_new.of[BK_SUM_BYTES];
     BK_ASSERT(start <= end_old);
     BK_ASSERT(start <= end_new);
-    if (recovery->phase != BK_RECOVERY_TEXT || recovery->byte <= start) return;
-    recovery->byte = recovery->byte < end_old ? start : recovery->byte - end_old + end_new;
+    if (recovery->phase == BK_RECOVERY_NONE) return;
+    uint32_t *byte = recovery->phase == BK_RECOVERY_TEXT ? &recovery->byte : &recovery->text_byte;
+    if (*byte <= start) return;
+    *byte = *byte < end_old ? start : *byte - end_old + end_new;
 }
 
 void bk_recovery_follow_record(bk_document *document, uint32_t record, const bk_change *change) {
@@ -400,28 +406,30 @@ void bk_recovery_follow_record(bk_document *document, uint32_t record, const bk_
     const uint32_t start = change->start.of[BK_SUM_BYTES];
     BK_ASSERT(start <= change->end_new.of[BK_SUM_BYTES]);
     BK_ASSERT(record < document->history.count);
-    if (recovery->phase == BK_RECOVERY_TEXT && recovery->byte > start) recovery->byte = start;
+    const bool is_text = recovery->phase == BK_RECOVERY_TEXT;
+    uint32_t *byte = is_text ? &recovery->byte : &recovery->text_byte;
+    if (*byte > start) *byte = start;
     // Its tree is another one, so a place inside the old one means nothing.
-    if (recovery->phase == BK_RECOVERY_RECORDS && recovery->record == record) recovery->byte = 0;
+    if (!is_text && recovery->record >= record) recovery->byte = 0;
+    if (recovery->record > record) recovery->record = record;
 }
 
 void bk_recovery_follow_added(bk_document *document, uint32_t record) {
     bk_recovery *recovery = &document->recovery;
     BK_ASSERT(record < document->history.count);
     BK_ASSERT(recovery->phase <= BK_RECOVERY_TEXT);
-    if (recovery->phase != BK_RECOVERY_RECORDS || recovery->record < record) return;
+    if (recovery->record < record) return;
     recovery->record = record;
-    recovery->byte = 0;
+    if (recovery->phase == BK_RECOVERY_RECORDS) recovery->byte = 0;
 }
 
 void bk_recovery_follow_removed_first(bk_document *document) {
     bk_recovery *recovery = &document->recovery;
     BK_ASSERT(recovery->phase <= BK_RECOVERY_TEXT);
     BK_ASSERT(recovery->record <= document->history.count_max);
-    if (recovery->phase != BK_RECOVERY_RECORDS) return;
     if (recovery->record > 0) {
         recovery->record -= 1;
-    } else {
+    } else if (recovery->phase == BK_RECOVERY_RECORDS) {
         recovery->byte = 0;
     }
 }

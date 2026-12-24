@@ -19,6 +19,8 @@
 #define WAIT_EDITS 256U // After a recovery that found nothing. Looking goes over every block.
 #define HURRY 4U        // Times as many steps when there is little left.
 #define VAIN_CYCLES_MAX 16U
+#define STEPS_BEFORE_FORGETTING 512U // Less than two milliseconds.
+#define FORGOTTEN_AT_ONCE_MAX 2048U
 #define MISSING_BYTES_MIN 65536U
 // Besides the tree: the new piece, and a small tree for what was removed.
 #define RECORD_NODES 5U
@@ -37,6 +39,7 @@ typedef struct room_search {
     bool may_forget;       // It is known that forgetting is enough.
     uint64_t cycles_end;   // A recovery that gives nothing back is not repeated for ever.
     uint64_t freed_most;
+    uint32_t steps; // Of the recovery.
     uint64_t nodes; // Free ones that it needs. They are less after joining pieces.
     uint64_t nodes_cycle;
 } room_search;
@@ -329,6 +332,43 @@ static bool room_forget_one(room_search *search) {
     return true;
 }
 
+// How many of the oldest records of undo have the nodes that are missing, or zero.
+static uint32_t room_old_records(room_search *search) {
+    const bk_document *document = search->document;
+    const bk_history *history = &document->history;
+    BK_ASSERT(search->kept <= history->undo_count);
+    BK_ASSERT(search->record_first <= history->undo_count);
+    const uint32_t old = search->room->is_history ? search->record_first
+                                                  : history->undo_count - search->kept;
+    const uint32_t count = old < FORGOTTEN_AT_ONCE_MAX ? old : FORGOTTEN_AT_ONCE_MAX;
+    if (room_has_nodes(search)) return 0;
+    const uint64_t missing = search->nodes - document->nodes.count_free;
+    uint64_t nodes = 0;
+    for (uint32_t index = 0; index < count; index += 1) {
+        nodes += room_records(document, index, 1).nodes;
+        if (nodes >= missing) return index + 1U;
+    }
+    return 0;
+}
+
+// Forgets the oldest records if that gives the missing nodes back at once. The recovery would have
+// to go over all of the text, maybe many times, and that is a pause that a person sees. With a
+// snapshot their nodes stay, and it is of no use.
+static bool room_forget_old(room_search *search) {
+    const bk_document *document = search->document;
+    if (!search->room->is_history && !search->room->forgets) return false;
+    if (bk_snapshots_oldest(document) != BK_SNAPSHOTS_NONE) return false;
+    const uint32_t count = room_old_records(search);
+    BK_ASSERT(count <= document->history.undo_count);
+    BK_ASSERT(count <= FORGOTTEN_AT_ONCE_MAX);
+    if (count == 0) return false;
+    const uint32_t forgotten = search->answer->forgotten_records;
+    while (search->answer->forgotten_records - forgotten < count) {
+        if (!room_forget_one(search)) break;
+    }
+    return true;
+}
+
 // Things that cost little and change nothing that a person sees. False if there are none left.
 static bool room_collect(const room_search *search) {
     bk_document *document = search->document;
@@ -433,7 +473,14 @@ bk_result bk_room_make(bk_document *document, const bk_room *room, bk_answer *an
             continue;
         }
         if (room_collect(&search)) continue;
-        if (has_bytes && room_recover(&search)) continue;
+        if (search.steps == STEPS_BEFORE_FORGETTING) {
+            search.steps = 0;
+            if (room_forget_old(&search)) continue;
+        }
+        if (has_bytes && room_recover(&search)) {
+            search.steps += 1;
+            continue;
+        }
         // Nothing is forgotten, and nobody waits, if that is not going to be enough.
         if (!search.may_forget && room_is_hopeless(&search)) {
             if (room_recover(&search)) continue;

@@ -49,12 +49,14 @@ typedef enum bk_recovery_phase {
 /// Takes the live text out of blocks that are almost empty, a little in each edit.
 typedef struct bk_recovery {
     bk_recovery_phase phase;
-    bool joins;            // It also makes one piece of several small ones.
-    bool is_cut;           // There was no room to join all of them.
-    uint32_t join_from;    // Before this byte of the text, the last one joined them. A hint.
-    uint32_t join_next;    // Where this one was cut.
-    uint32_t record;       // Where it goes.
+    bool joins;         // It also makes one piece of several small ones.
+    bool is_cut;        // There was no room to join all of them.
+    uint32_t join_from; // Before this byte of the text, the last one joined them. A hint.
+    uint32_t join_next; // Where this one was cut.
+    // Where it goes. In the text, the first record that somebody changed since it saw them.
+    uint32_t record;
     uint32_t byte;         // Inside the text, or inside the tree of that record.
+    uint32_t text_byte;    // In the records, where it goes on with the text.
     uint32_t edits_wait;   // After one that could not start.
     uint32_t nodes_after;  // In use when the last one that joined ended.
     uint64_t cycles;       // How many have ended.

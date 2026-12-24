@@ -37,6 +37,8 @@ Versions 0.x may break the API. Each one says how to move to it.
   - Zones in a long line, and removing zones. A decoration of a whole line far away. A long line of blanks, and
     `BLK_VIEW_CUTS_ESCAPED`: a key only reads what changed.
   - Looking for the match before. Sorting the lines of one selection reads them once.
+  - An edit in a document with little memory left and thousands of random edits. It waited for the recovery to go over all
+    of the text, up to seconds. Now it may forget some of the oldest undo sooner, and `undo_forgotten` says it.
   - A snippet of thousands of edits, and a line that enters another language thousands of times, as
     `<script></script>` in Razor.
   - The transforms of a snippet share one limit, and so does what never closes. Finishing a snippet goes at once to the

@@ -40,6 +40,19 @@ needs, so nothing is written that cannot be undone. Only an edit that takes out 
 What undo takes out is kept for redo, and a word typed with thousands of cursors needs a node for each one. If there is no
 room for that, undo gives the text back and redo goes away: nothing of before is lost for what nobody asked yet.
 
+**No edit waits for all of the recovery.** A text with thousands of random edits runs out of nodes before it runs out of
+bytes. The recovery wins some by joining pieces, but it may go over all of the text to win a few. So after 512 steps in
+one edit, less than 2 ms, the oldest undo is forgotten if its nodes are the ones that are missing, looking at 2,048 records
+at most. It is only for edits that may forget, and without snapshots. The recovery also sees again only the records that
+changed since it saw them, and not all of the document. The 23rd of December of 2026, in one shared computer:
+
+| 150 bytes replaced in random places | Longest edit before | Now |
+| --- | --- | --- |
+| 64 MiB with 8 MiB to spare, 400,000 edits | 37 to 68 ms | 1.7 to 1.9 ms |
+| 32 MiB in a document created with 64 KiB, from one paste | 6 s | 3.1 ms |
+
+What is left: if the oldest 2,048 records only wrote text, they have no nodes, and an edit took up to 34 ms.
+
 ## The guess of the indentation
 
 `guessIndentation` of Monaco, which an app asks once when it opens a file. It keeps nothing: about 100 bytes on the

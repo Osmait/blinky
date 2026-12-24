@@ -8,7 +8,9 @@
 #include "text/change.h"
 #include "text/document.h"
 #include "text/document_check.h"
+#include "text/edit.h"
 #include "text/reader.h"
+#include "text/room.h"
 
 #include <stddef.h>
 #include <stdint.h>
@@ -112,8 +114,8 @@ static void edits_do_not_take_the_room_of_the_recovery(void) {
     }
 }
 
-// Where the place of the recovery goes when something changes. A wrong place is rarely noticed from
-// outside, because the recovery goes round again, so it is checked here.
+// Where the place of the recovery goes when something changes. It does not go round again, so what
+// changed behind it has to be seen: a wrong place leaves text in a block that goes away.
 static void the_place_follows_the_changes(void) {
     app_memory memory = {.allocations = 0};
     bk_document *document = app_document(&memory, "abcdefgh", 4096);
@@ -129,14 +131,27 @@ static void the_place_follows_the_changes(void) {
         bk_recovery_follow(document, &change);
         TEST_CHECK(recovery->byte == places[index][1]);
     }
-    // In the records, a change of the text moves nothing.
-    *recovery = (bk_recovery){.phase = BK_RECOVERY_RECORDS, .record = 1, .byte = 29};
-    bk_recovery_follow(document, &change);
-    TEST_CHECK(recovery->byte == 29);
-    bk_recovery_follow_record(document, 0, &change);
-    TEST_CHECK(recovery->byte == 29);
+    // In the records, a change of the text only moves the place of the text.
+    for (uint32_t index = 0; index < sizeof(places) / sizeof(places[0]); index += 1) {
+        *recovery = (bk_recovery){
+            .phase = BK_RECOVERY_RECORDS, .record = 1, .byte = 29, .text_byte = places[index][0]};
+        bk_recovery_follow(document, &change);
+        TEST_CHECK(recovery->byte == 29);
+        TEST_CHECK(recovery->text_byte == places[index][1]);
+    }
+    // A record that changed is seen again, and so is what it left in the text.
+    for (uint32_t record = 0; record < 2; record += 1) {
+        *recovery = (bk_recovery){
+            .phase = BK_RECOVERY_RECORDS, .record = 1, .byte = 29, .text_byte = 90};
+        bk_recovery_follow_record(document, record, &change);
+        TEST_CHECK(recovery->record == record);
+        TEST_CHECK(recovery->byte == 0);
+        TEST_CHECK(recovery->text_byte == 20);
+    }
+    *recovery = (bk_recovery){.phase = BK_RECOVERY_RECORDS, .record = 0, .byte = 29};
     bk_recovery_follow_record(document, 1, &change);
-    TEST_CHECK(recovery->byte == 0);
+    TEST_CHECK(recovery->record == 0);
+    TEST_CHECK(recovery->byte == 29);
 
     // A new record takes the place of the one that it was looking at, or of one before it.
     for (uint32_t record = 0; record < 2; record += 1) {
@@ -155,6 +170,18 @@ static void the_place_follows_the_changes(void) {
     bk_recovery_follow_removed_first(document);
     TEST_CHECK(recovery->record == 0);
     TEST_CHECK(recovery->byte == 0);
+    // In the text, the first record that changed is the one to go back to.
+    *recovery = (bk_recovery){.phase = BK_RECOVERY_TEXT, .record = 2, .byte = 29};
+    bk_recovery_follow_added(document, 1);
+    TEST_CHECK(recovery->record == 1);
+    TEST_CHECK(recovery->byte == 29);
+    bk_recovery_follow_removed_first(document);
+    TEST_CHECK(recovery->record == 0);
+    TEST_CHECK(recovery->byte == 29);
+    *recovery = (bk_recovery){.phase = BK_RECOVERY_TEXT, .record = 2, .byte = 29};
+    bk_recovery_follow_record(document, 0, &change);
+    TEST_CHECK(recovery->record == 0);
+    TEST_CHECK(recovery->byte == 20);
     *recovery = (bk_recovery){.phase = BK_RECOVERY_NONE};
     TEST_CHECK(bk_document_destroy(document) == BK_OK);
 }
@@ -198,6 +225,38 @@ static void no_key_waits_for_a_whole_recovery(void) {
     TEST_CHECK(bk_document_destroy(document) == BK_OK);
 }
 
+// Pieces of other sizes go in random places of a text whose blocks are as small as they can be, so
+// nodes are what runs out. One edit does not go over all of the text many times to win a few: the
+// oldest undo has them.
+static void an_edit_does_not_wait_for_many_recoveries(void) {
+    static char text[KEYS_TEXT_BYTES + 1U];
+    (void)memset(text, 'a', KEYS_TEXT_BYTES);
+    static char piece[151];
+    (void)memset(piece, 'b', 150);
+    test_random random = {.state = 5};
+    app_memory memory = {.allocations = 0};
+    bk_document *document = app_document(&memory, "", 4096);
+    TEST_CHECK(
+        bk_document_reserve(document, (uint64_t)KEYS_TEXT_BYTES + (KEYS_TEXT_BYTES / 8U)) == BK_OK);
+    app_edit(document, 0, 0, text);
+    uint64_t cycles_most = 0;
+    for (uint32_t step = 0; step < 4000; step += 1) {
+        const uint64_t cycles = document->recovery.cycles;
+        const uint32_t start = test_random_next(&random) % (KEYS_TEXT_BYTES - 150U);
+        const blk_edit edit = {
+            .start = start, .end = start + 150U, .text = (const uint8_t *)piece, .text_bytes = 150};
+        const bk_edit_batch batch = {.edits = &edit, .count = 1, .forgets = true};
+        bk_answer answer;
+        TEST_CHECK(bk_document_edit(document, &batch, &answer) == BK_OK);
+        const uint64_t more = document->recovery.cycles - cycles;
+        if (more > cycles_most) cycles_most = more;
+    }
+    TEST_CHECK(document->recovery.cycles > 10);
+    TEST_CHECK(cycles_most <= 2);
+    document_check(document);
+    TEST_CHECK(bk_document_destroy(document) == BK_OK);
+}
+
 static void start_twice(void) {
     app_memory memory = {.allocations = 0};
     bk_document *document = app_document(&memory, "abc", 4096);
@@ -217,6 +276,7 @@ int main(void) {
         TEST_CASE(the_place_follows_the_changes),
         TEST_CASE(joining_gives_nodes_back),
         TEST_CASE(no_key_waits_for_a_whole_recovery),
+        TEST_CASE(an_edit_does_not_wait_for_many_recoveries),
         TEST_CASE(misuse_stops_the_program),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
