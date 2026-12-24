@@ -442,6 +442,65 @@ static void stopped(void) {
     }
 }
 
+// What comes once it stopped says nothing new: its process ends, and it may write its last words.
+static void stopped_for_good(void) {
+    for (uint32_t kind = 0; kind < 3; kind += 1) {
+        server_open(&world, 0, 0);
+        server_start(&world, "{}");
+        TEST_CHECK(blk_lsp_stop_server(world.lsp) == BLK_OK);
+        say_answer(2, "'result':null");
+        TEST_CHECK(server_event(&world).kind == BLK_LSP_STOPPED);
+        if (kind == 1) server_say(&world, "{'method':'window/logMessage','params':{}}");
+        if (kind == 2) {
+            static const char words[] = "Goodbye\r\n\r\n";
+            (void)memcpy(world.stream, words, sizeof(words) - 1U);
+            world.stream_bytes = sizeof(words) - 1U;
+        }
+        TEST_CHECK(server_event(&world).kind == BLK_LSP_MORE);
+        TEST_CHECK(world.stream_bytes == 0);
+        for (uint32_t turn = 0; turn < 3; turn += 1) {
+            blk_lsp_lose(world.lsp);
+            TEST_CHECK(server_event(&world).kind == BLK_LSP_MORE);
+        }
+        TEST_CHECK(blk_lsp_stop_server(world.lsp) == BLK_NOTHING_TO_DO);
+        server_close(&world);
+    }
+}
+
+// A server that answers nothing is the one that somebody wants to stop.
+static void stopped_with_all_in_use(void) {
+    server_open(&world, 0, 2);
+    server_start(&world, "{'hoverProvider':true}");
+    uint32_t request = 0;
+    for (uint32_t tag = 1; tag <= 2; tag += 1) (void)ask(BLK_LSP_TEXT_DOCUMENT_HOVER, tag);
+    TEST_CHECK(blk_lsp_ask(world.lsp, BLK_LSP_TEXT_DOCUMENT_HOVER, piece("{}"), 0, &request) ==
+               BLK_LIMIT_REACHED);
+    TEST_CHECK(blk_lsp_stop_server(world.lsp) == BLK_OK);
+    TEST_CHECK(blk_lsp_stop_server(world.lsp) == BLK_NOTHING_TO_DO);
+    server_expect(&world, "textDocument/hover");
+    server_expect(&world, "textDocument/hover");
+    server_expect(&world, "shutdown");
+    say_answer((uint32_t)server_number(&world, "id"), "'result':null");
+    for (uint32_t tag = 1; tag <= 2; tag += 1) {
+        const blk_lsp_event event = server_event(&world);
+        TEST_CHECK(event.kind == BLK_LSP_FAILED && event.tag == tag);
+    }
+    TEST_CHECK(server_event(&world).kind == BLK_LSP_STOPPED);
+    server_close(&world);
+
+    // If it ends before it answers, `shutdown` has its event too.
+    server_open(&world, 0, 1);
+    server_start(&world, "{'hoverProvider':true}");
+    (void)ask(BLK_LSP_TEXT_DOCUMENT_HOVER, 1);
+    TEST_CHECK(blk_lsp_stop_server(world.lsp) == BLK_OK);
+    blk_lsp_lose(world.lsp);
+    TEST_CHECK(server_event(&world).method == BLK_LSP_TEXT_DOCUMENT_HOVER);
+    const blk_lsp_event event = server_event(&world);
+    TEST_CHECK(event.kind == BLK_LSP_FAILED && event.method == BLK_LSP_SHUTDOWN);
+    TEST_CHECK(server_event(&world).kind == BLK_LSP_LOST);
+    server_close(&world);
+}
+
 static void what_is_wrong(void) {
     app_memory memory = {.allocations = 0};
     blk_lsp *lsp = NULL;
@@ -484,6 +543,8 @@ int main(void) {
         TEST_CASE(whose_code),
         TEST_CASE(lost),
         TEST_CASE(stopped),
+        TEST_CASE(stopped_for_good),
+        TEST_CASE(stopped_with_all_in_use),
         TEST_CASE(what_is_wrong),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));

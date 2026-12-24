@@ -28,7 +28,7 @@ All of it comes once, with the client. These are its limits and what each one ta
 | A message that comes in | The longest one, 16 MiB. A completion of clangd has some hundreds of KB, and one of a large package some MB |
 | Its nodes | 16 for each value or key: 1 million of them. Nothing limits how deep they go: nobody calls itself to read them |
 | What goes out | 4 MiB, and at least the longest text of a document that is open, with its escapes |
-| Requests that wait | 256 on each side |
+| Requests that wait | 256 on each side, and one more for `shutdown` |
 | What a server adds later | 256 registrations |
 | Documents | 2.2 KiB for each one of 256: 2 KiB are its address |
 
@@ -41,7 +41,7 @@ All of it comes once, with the client. These are its limits and what each one ta
 | The room of what goes out | The request is refused, and nothing of it is written. An edit of a document is never lost: the document is marked, all of its text goes when there is room, and until then nobody asks about it. What was sent already leaves its room to what comes, so a message is refused only if it is larger than all that is free |
 | The room of a document that is open | The snapshot of the client holds what a command takes out, so the command may answer `BLK_SNAPSHOT_HOLDS_MEMORY` until the app reserves `missing_bytes`. A test replaces all of a text 3,000 times in one that is almost full: fewer than 8 reserves are enough |
 | The room of an answer to the server | The server is given up, with `BLK_LSP_LOST`, and all that waited fails: it asks, and did not read what it was told for as long as it takes to fill all of the room. The answers that the app gives with `blk_lsp_reply` are only refused |
-| The table of requests | The request is refused |
+| The table of requests | The request is refused, but for `shutdown`, which has its own place |
 | More than 1,024 changes in a command | All of the text goes |
 | A header that is wrong | Nobody knows where the next message starts. The client is broken, each request ends with an error, and the app starts the server again |
 

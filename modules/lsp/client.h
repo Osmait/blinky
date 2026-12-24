@@ -56,7 +56,7 @@ typedef struct bk_lsp_client {
     bk_json json; // Of the last message.
     bk_lsp_write write;
     bk_lsp_offers offers;
-    bk_lsp_request *requests;
+    bk_lsp_request *requests; // One more than `requests_max`, for `shutdown`.
     bk_lsp_asked *asked;
     uint32_t requests_max;
     uint32_t number_last; // Of a request, ours or of the server. They are never used again.

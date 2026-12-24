@@ -53,7 +53,7 @@ blk_result blk_lsp_sent(blk_lsp *lsp, uint32_t bytes);
 // A message that nobody understands, or that is too long. If it is an answer to a request of the
 // app that is BLK_LSP_FAILED, and a request of the server has an error as its answer.
 #define BLK_LSP_SKIPPED 6U
-#define BLK_LSP_STOPPED 7U // It ended as it was asked, and its process will.
+#define BLK_LSP_STOPPED 7U // It ended as it was asked, and its process will. Nothing comes later.
 #define BLK_LSP_LOST 8U    // It ended by itself, or nobody can understand it any more.
 
 // `code` is the one of the server, or one of these. `is_own_code` says which.
@@ -92,7 +92,8 @@ typedef struct blk_lsp_event {
 blk_result blk_lsp_read(blk_lsp *lsp, const uint8_t *bytes, uint64_t bytes_count, uint64_t *taken,
     blk_lsp_event *event);
 
-// The process of the server ended. The next events say what was lost.
+// The process of the server ended. The next events say what was lost. After BLK_LSP_STOPPED nothing
+// was, and there are none.
 void blk_lsp_lose(blk_lsp *lsp);
 
 // The life of a server ----------------------------------------------------------------------------
@@ -113,7 +114,9 @@ typedef struct blk_lsp_start {
 // server when it starts again.
 blk_result blk_lsp_start_server(blk_lsp *lsp, const blk_lsp_start *start);
 
-// BLK_LSP_STOPPED comes later. BLK_NOTHING_TO_DO if it is not working.
+// BLK_LSP_STOPPED comes later. This has a place of its own, so it works also when `requests_max`
+// requests wait. BLK_NOTHING_TO_DO if the server is not working, and BLK_LIMIT_REACHED if it did
+// not read what was sent before, up to `out_bytes_max`: then the app ends its process.
 blk_result blk_lsp_stop_server(blk_lsp *lsp);
 
 // 1 if the server has a method, as it is now: it may add some later.

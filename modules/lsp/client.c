@@ -28,7 +28,7 @@ bk_lsp_client bk_lsp_client_create(bk_arena *arena, const bk_lsp_limits *limits)
     const uint64_t requests = limits->requests;
     bk_lsp_client self = {.requests_max = limits->requests, .life = BK_LSP_IDLE};
     self.requests = bk_arena_take(
-        arena, requests * sizeof(bk_lsp_request), alignof(bk_lsp_request));
+        arena, (requests + 1U) * sizeof(bk_lsp_request), alignof(bk_lsp_request));
     self.asked = bk_arena_take(arena, requests * sizeof(bk_lsp_asked), alignof(bk_lsp_asked));
     self.offers = bk_lsp_offers_create(arena, limits->registrations);
     self.json.nodes = bk_arena_take(
@@ -39,7 +39,7 @@ bk_lsp_client bk_lsp_client_create(bk_arena *arena, const bk_lsp_limits *limits)
     if (bk_arena_is_measuring(arena)) return self;
     self.frame = bk_lsp_frame_create(body, limits->message_bytes);
     self.write = bk_lsp_write_create(out, limits->out_bytes);
-    bk_memory_zero(self.requests, requests * sizeof(bk_lsp_request));
+    bk_memory_zero(self.requests, (requests + 1U) * sizeof(bk_lsp_request));
     bk_memory_zero(self.asked, requests * sizeof(bk_lsp_asked));
     return self;
 }
@@ -70,12 +70,12 @@ static uint32_t client_number(bk_lsp_client *self) {
     return self->number_last;
 }
 
-// The place of a request, or `requests_max`. With zero, a place that is free.
+// The place of a request, or one after the last. With zero, the first place that is free.
 static uint32_t client_find(const bk_lsp_client *self, uint32_t number) {
     BK_ASSERT(self->requests != NULL);
     BK_ASSERT(number <= NUMBER_MAX);
     uint32_t at = 0;
-    while (at < self->requests_max && self->requests[at].number != number) at += 1;
+    while (at <= self->requests_max && self->requests[at].number != number) at += 1;
     return at;
 }
 
@@ -87,9 +87,13 @@ static uint32_t client_find_asked(const bk_lsp_client *self, uint32_t number) {
     return at;
 }
 
-static bool client_has_room(const bk_lsp_client *self) {
+// The last place is only for `shutdown`.
+static bool client_has_room(const bk_lsp_client *self, uint32_t method) {
+    const uint32_t places = method == BLK_LSP_SHUTDOWN ? self->requests_max + 1U
+                                                       : self->requests_max;
     BK_ASSERT(self->number_last <= NUMBER_MAX);
-    return client_find(self, 0) < self->requests_max && self->number_last < NUMBER_MAX;
+    BK_ASSERT(places > 0);
+    return client_find(self, 0) < places && self->number_last < NUMBER_MAX;
 }
 
 static void client_method(bk_lsp_client *self, uint32_t method) {
@@ -103,7 +107,7 @@ bk_result bk_lsp_client_ask(bk_lsp_client *self, uint32_t method) {
     const bk_lsp_method *what = bk_lsp_method_get(method);
     BK_ASSERT(!self->write.is_open);
     if (!what->is_request || what->from == BK_LSP_FROM_SERVER) return BK_INVALID;
-    if (!client_has_room(self)) return BK_LIMIT_REACHED;
+    if (!client_has_room(self, method)) return BK_LIMIT_REACHED;
     client_open(self);
     client_method(self, method);
     // The number is taken only once the message fits, so this is the next one.
@@ -120,7 +124,8 @@ bk_result bk_lsp_client_asked(
     const bk_result closed = client_close(self);
     if (closed != BK_OK) return closed;
     const uint32_t at = client_find(self, 0);
-    BK_ASSERT(at < self->requests_max);
+    BK_ASSERT(at < self->requests_max || request->method == BLK_LSP_SHUTDOWN);
+    BK_ASSERT(at <= self->requests_max);
     *number = client_number(self);
     self->requests[at] = *request;
     self->requests[at].number = *number;
@@ -206,7 +211,7 @@ bk_result bk_lsp_client_reply(
 bk_result bk_lsp_client_cancel(bk_lsp_client *self, uint32_t number) {
     if (number == 0 || number > NUMBER_MAX) return BK_NOTHING_TO_DO;
     const uint32_t at = client_find(self, number);
-    if (at == self->requests_max) return BK_NOTHING_TO_DO;
+    if (at > self->requests_max) return BK_NOTHING_TO_DO;
     const uint32_t method = self->requests[at].method;
     // Without their answers the life of the server does not go on.
     if (method == BLK_LSP_INITIALIZE || method == BLK_LSP_SHUTDOWN) return BK_INVALID;
@@ -298,7 +303,7 @@ bk_result bk_lsp_client_start(bk_lsp_client *self, const blk_lsp_start *start) {
 bk_result bk_lsp_client_stop(bk_lsp_client *self) {
     BK_ASSERT(!self->write.is_open);
     if (self->life != BK_LSP_READY) return BK_NOTHING_TO_DO;
-    if (!client_has_room(self)) return BK_LIMIT_REACHED;
+    if (!client_has_room(self, BLK_LSP_SHUTDOWN)) return BK_LIMIT_REACHED;
     client_open(self);
     client_method(self, BLK_LSP_SHUTDOWN);
     bk_lsp_write_key(&self->write, "id");
@@ -314,8 +319,9 @@ bk_result bk_lsp_client_stop(bk_lsp_client *self) {
 void bk_lsp_client_lose(bk_lsp_client *self) {
     BK_ASSERT(!self->write.is_open);
     BK_ASSERT(self->life <= BK_LSP_LOST);
-    // It ends because it was asked to, and the next events say so.
-    if (self->life != BK_LSP_ENDING) self->life = BK_LSP_LOST;
+    // It ends because it was asked to, and the next events say so, or they did already.
+    if (self->life == BK_LSP_ENDING || self->life == BK_LSP_STOPPED) return;
+    self->life = BK_LSP_LOST;
 }
 
 // Reading ----------------------------------------------------------------------------------------
@@ -331,7 +337,7 @@ static bool client_take(bk_lsp_client *self, int64_t number, bk_lsp_request *req
     BK_ASSERT(request != NULL);
     if (number <= 0 || number > self->number_last) return false;
     const uint32_t at = client_find(self, (uint32_t)number);
-    if (at == self->requests_max) return false;
+    if (at > self->requests_max) return false;
     *request = self->requests[at];
     self->requests[at].number = 0;
     BK_ASSERT(request->number == number);
@@ -353,7 +359,7 @@ static void client_event(blk_lsp_event *event, uint32_t kind, const bk_lsp_reque
 // says how it ended.
 static void client_ended(bk_lsp_client *self, blk_lsp_event *event) {
     BK_ASSERT(self->life == BK_LSP_LOST || self->life == BK_LSP_ENDING);
-    for (uint32_t at = 0; at < self->requests_max; at += 1) {
+    for (uint32_t at = 0; at <= self->requests_max; at += 1) {
         bk_lsp_request *request = &self->requests[at];
         if (request->number == 0) continue;
         client_event(event, BLK_LSP_FAILED, request);
@@ -616,6 +622,12 @@ void bk_lsp_client_read(bk_lsp_client *self, const uint8_t *bytes, uint32_t byte
     BK_ASSERT(bytes != NULL || bytes_count == 0);
     *taken = 0;
     self->json.nodes_count = 0;
+    if (self->life == BK_LSP_STOPPED) {
+        // Its last words are for nobody, and they may not even be messages.
+        *taken = bytes_count;
+        client_event_clear(event, BLK_LSP_MORE);
+        return;
+    }
     // Each turn reads a message, or is the last one.
     while (self->life != BK_LSP_LOST && self->life != BK_LSP_ENDING) {
         uint32_t part = 0;
