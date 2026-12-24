@@ -185,6 +185,20 @@ static uint64_t pixel_of(uint64_t scrolled, int32_t pixel) {
     return at < 0 ? 0 : (uint64_t)at;
 }
 
+typedef enum hit_side { HIT_ROW, HIT_BEFORE, HIT_AFTER } hit_side;
+
+// On which side of the text a pixel is, as Monaco: over the text or over the screen it is before,
+// and under them, or at the right of the screen, after.
+static hit_side hit_side_of(const api_view *self, int32_t x, int32_t y, uint64_t down) {
+    const blk_view_settings *settings = &self->settings;
+    BK_ASSERT(settings->narrow > 0);
+    BK_ASSERT(down <= INT64_MAX);
+    if (y < 0 || down < settings->space_top) return HIT_BEFORE;
+    if (y >= (int64_t)settings->height || x >= (int64_t)settings->width) return HIT_AFTER;
+    const uint64_t height = down - settings->space_top;
+    return height >= bk_vertical_height(&self->projection) ? HIT_AFTER : HIT_ROW;
+}
+
 // What is at a place of the screen, once.
 static void hit_find(api_view *self, int32_t x, int32_t y, blk_view_hit *hit, bool *is_rough) {
     bk_projection *projection = &self->projection;
@@ -194,9 +208,11 @@ static void hit_find(api_view *self, int32_t x, int32_t y, blk_view_hit *hit, bo
     const uint64_t height = down > space ? down - space : 0;
     const bk_vertical_spot spot = bk_vertical_at(projection, height);
     const bk_view_row row = bk_projection_row(projection, spot.row);
+    const hit_side side = hit_side_of(self, x, y, down);
     const bk_row_letters letters = api_row_letters(self, &row, self->row_bytes_max);
     const uint64_t width = pixel_of(bk_scroll_left(&self->scroll), x) * self->settings.units;
-    const uint32_t at = bk_row_at_width(&letters, width, is_rough);
+    uint32_t at = side == HIT_BEFORE ? 0 : row.bytes;
+    if (side == HIT_ROW) at = bk_row_at_width(&letters, width, is_rough);
     const uint64_t row_width = bk_row_width(&letters, is_rough);
     const bk_view_place stop = bk_projection_stop(
         projection, (bk_view_place){.row = row.row, .at = at}, BK_AFFINITY_NONE);

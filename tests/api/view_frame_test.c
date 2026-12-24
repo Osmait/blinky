@@ -292,6 +292,34 @@ static void what_is_under_a_pixel(void) {
     view_world_close(&self);
 }
 
+static uint64_t place_under(view_world *self, int32_t x, int32_t y) {
+    blk_view_hit hit = {.size = sizeof(hit)};
+    TEST_CHECK(blk_view_hit_get(self->view, x, y, &hit) == BLK_OK);
+    return hit.place;
+}
+
+// As `mouseTarget.ts` and `_getPositionOutsideEditor` of `mouseHandler.ts`.
+static void what_is_around_the_text(void) {
+    view_world self;
+    blk_view_settings settings = view_world_settings();
+    settings.space_top = 7;
+    view_world_open(&self, "abcdef\nghijkl", &settings);
+    const int32_t bottom = (int32_t)settings.height;
+    const int32_t right = (int32_t)settings.width;
+    TEST_CHECK(place_under(&self, 4, 6) == 0);       // The space before the first row.
+    TEST_CHECK(place_under(&self, 4, 17) == 9);      // A row.
+    TEST_CHECK(place_under(&self, 4, 27) == 13);     // Under the last one.
+    TEST_CHECK(place_under(&self, 4, bottom) == 13); // Out of the screen.
+    TEST_CHECK(place_under(&self, right, 8) == 6);
+    TEST_CHECK(place_under(&self, -1, 17) == 7);
+    view_world_close(&self);
+    view_world_open(&self, "abcdef\nghijkl\n1\n2\n3\n4\n5\n6\n7\n8\n9", NULL);
+    TEST_CHECK(blk_view_scroll_set(self.view, 2U * WORLD_ROW, 0) == BLK_OK);
+    TEST_CHECK(place_under(&self, 4, -1) == 7); // The start of the row that is above.
+    TEST_CHECK(place_under(&self, 0, (int32_t)view_world_settings().height) == 25);
+    view_world_close(&self);
+}
+
 static void the_widest_row(void) {
     view_world self;
     view_world_open(&self, "0123456789012345678901234\n1\n2\n3\n4\n5\n6\n7\n8", NULL);
@@ -401,6 +429,7 @@ int main(void) {
         TEST_CASE(other_colours_draw_every_row),
         TEST_CASE(a_cursor_at_a_cut),
         TEST_CASE(what_is_under_a_pixel),
+        TEST_CASE(what_is_around_the_text),
         TEST_CASE(the_widest_row),
         TEST_CASE(a_row_that_is_cut),
         TEST_CASE(a_wide_row_moves_the_end),
