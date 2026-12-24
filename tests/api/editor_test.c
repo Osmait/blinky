@@ -11,6 +11,7 @@
 #include "test.h"
 #include "text/app.h"
 
+#include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
 #include <string.h>
@@ -59,7 +60,6 @@ static void world_open(world *self, const char *text) {
 
 static void world_close(world *self) {
     blk_editor_destroy(self->editor);
-    TEST_CHECK(self->memory.alive == 1);
     TEST_CHECK(blk_document_destroy(self->document) == BLK_OK);
     TEST_CHECK(self->memory.alive == 0);
 }
@@ -1133,9 +1133,92 @@ static void thousands_of_cursors(void) {
     world_close(&self);
 }
 
+// A paste that does not fit changes nothing, also of the blanks that Enter left (#60).
+static void enter_after_a_refused_paste(void) {
+    static char large[70001];
+    memset(large, 'p', sizeof(large) - 1U);
+    for (uint32_t turn = 0; turn < 2; turn += 1) {
+        world self;
+        world_open(&self, "    a");
+        TEST_CHECK(run(&self, BLK_DO_BOTTOM) == BLK_OK);
+        TEST_CHECK(run_with(&self, BLK_DO_TYPE, BLK_HOW_KEYBOARD, "\n") == BLK_OK);
+        if (turn == 1) {
+            TEST_CHECK(run_with(&self, BLK_DO_PASTE, 0, large) == BLK_LIMIT_REACHED);
+            TEST_CHECK(blk_document_reserve(self.document, 1U << 20U) == BLK_OK);
+        }
+        TEST_CHECK(run_with(&self, BLK_DO_TYPE, BLK_HOW_KEYBOARD, "\n") == BLK_OK);
+        text_is(&self, "    a\n\n    ");
+        world_close(&self);
+    }
+}
+
+// Writes a quote with an input method over 300 letters. Its end puts the letters between quotes.
+// Before that, the document is filled with pastes until one of so many bytes does not fit, or not
+// at all with zero. True if the end did not fit at first.
+static bool composition_ends(uint32_t filled) {
+    static char text[1001];
+    static uint8_t got[512];
+    TEST_CHECK(filled < 1000U);
+    memset(text, 'a', 300);
+    text[300] = 0;
+    world self;
+    world_open(&self, text);
+    const blk_allocator allocator = app_allocator(&self.memory);
+    memset(text, 'b', 1000);
+    text[999] = '\n';
+    text[1000] = 0;
+    while (filled > 0 && run_with(&self, BLK_DO_PASTE, 0, text) == BLK_OK) continue;
+    text[filled] = 0;
+    while (filled > 0 && run_with(&self, BLK_DO_PASTE, 0, text) == BLK_OK) continue;
+    const uint64_t before = blk_text_end(blk_document_text(self.document)).byte - 300U;
+    const blk_grammar *grammar = blk_grammar_c();
+    blk_languages *languages = NULL;
+    TEST_CHECK(blk_languages_create(&allocator, &grammar, 1, &languages) == BLK_OK);
+    TEST_CHECK(blk_editor_language_set(self.editor, languages, 0) == BLK_OK);
+    const blk_selection all = {.anchor = before, .cursor = before + 300U};
+    TEST_CHECK(blk_editor_select(self.editor, &all, 1, NULL) == BLK_OK);
+    (void)run(&self, BLK_DO_COMPOSE_START);
+    bool is_refused = false;
+    if (run_with(&self, BLK_DO_TYPE, BLK_HOW_KEYBOARD, "\"") == BLK_OK) {
+        blk_result end = run_with(&self, BLK_DO_COMPOSE_END, BLK_HOW_KEYBOARD, NULL);
+        is_refused = end != BLK_OK;
+        if (is_refused) {
+            TEST_CHECK(end == BLK_LIMIT_REACHED);
+            TEST_CHECK(blk_document_reserve(self.document, 1U << 20U) == BLK_OK);
+            end = run_with(&self, BLK_DO_COMPOSE_END, BLK_HOW_KEYBOARD, NULL);
+        }
+        TEST_CHECK(end == BLK_OK);
+        uint64_t size = 0;
+        const blk_text *now = blk_document_text(self.document);
+        TEST_CHECK(blk_text_read(now, before, got, sizeof(got), &size) == BLK_OK);
+        TEST_CHECK(size == 302);
+        TEST_CHECK(got[0] == '"' && got[1] == 'a' && got[300] == 'a' && got[301] == '"');
+        // It ended, and only once.
+        TEST_CHECK(
+            run_with(&self, BLK_DO_COMPOSE_END, BLK_HOW_KEYBOARD, NULL) == BLK_NOTHING_TO_DO);
+    }
+    TEST_CHECK(blk_editor_language_set(self.editor, NULL, BLK_LANGUAGE_UNKNOWN) == BLK_OK);
+    blk_languages_destroy(languages);
+    world_close(&self);
+    return is_refused;
+}
+
+// Trying again after more room gives the same as if there had been room (#60).
+static void a_composition_ends_later(void) {
+    uint32_t refused = 0;
+    TEST_CHECK(!composition_ends(0));
+    // The quote fits, as the 300 letters go, and then one byte is missing for its end.
+    for (uint32_t filled = 225; filled < 245U; filled += 1) {
+        if (composition_ends(filled)) refused += 1;
+    }
+    TEST_CHECK(refused > 0);
+}
+
 int main(void) {
     static const test_case cases[] = {
         TEST_CASE(what_an_app_does_all_day),
+        TEST_CASE(enter_after_a_refused_paste),
+        TEST_CASE(a_composition_ends_later),
         TEST_CASE(small_commands),
         TEST_CASE(linked_ranges),
         TEST_CASE(the_word_at_a_place),

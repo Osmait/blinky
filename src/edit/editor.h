@@ -229,8 +229,10 @@ typedef struct bk_compose {
     uint8_t *bytes;
     uint32_t bytes_max;
     uint32_t count;
-    bool is_on;     // A composition goes on.
-    bool has_lines; // Each selection was on one line, and the copies had room.
+    uint64_t refused_version; // Of the text, when its end was refused.
+    bool is_on;               // A composition goes on.
+    bool is_refused;          // Its end did not fit. It may end again while the text is the same.
+    bool has_lines;           // Each selection was on one line, and the copies had room.
 } bk_compose;
 
 /// The lines that the rules of indentation read while `MoveLinesCommand` moves lines, as its

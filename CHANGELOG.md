@@ -112,6 +112,8 @@ Versions 0.x may break the API. Each one says how to move to it.
 - The page of a screen reader has its rows right, and asking twice gives the same one.
 - A letter without room for its width counts in `left_out` of each frame that has it, and nothing is missing without
   `BLK_VIEW_MEASURES_LETTERS`.
+- A paste that is refused leaves the blanks of Enter as they were, and a composition whose end is refused can end again
+  after `blk_document_reserve`.
 - `blk_view_ruler` says how many marks there are with any room.
 
 ## 0.8: language servers

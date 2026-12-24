@@ -465,15 +465,22 @@ static bk_done compose_intercept(bk_editor *editor, const bk_moves *moves) {
 static bk_done compose_end(bk_editor *editor, bool is_keyboard) {
     BK_ASSERT(editor->cursors.count > 0);
     BK_ASSERT(editor->compose.bytes != NULL);
-    const bool was_on = editor->compose.is_on;
-    editor->compose.is_on = false;
+    bk_compose *compose = &editor->compose;
+    const uint64_t version = editor->document->version;
+    const bool was_on = compose->is_on ||
+                        (compose->is_refused && compose->refused_version == version);
+    compose->is_on = false;
+    compose->is_refused = false;
     const bk_reader reader = bk_document_reader(editor->document);
     const bk_moves moves = {.reader = &reader, .tab_size = editor->settings.tab_size};
     const bool has_outcome = was_on && compose_outcome(editor, &moves);
     if (!is_keyboard || !has_outcome) return (bk_done){.result = BK_NOTHING_TO_DO};
     const bk_done done = compose_intercept(editor, &moves);
     // Nothing changed, so it can end again.
-    if (done.result == BK_NEEDS_TOKENS) editor->compose.is_on = was_on;
+    if (done.result == BK_NEEDS_TOKENS) compose->is_on = was_on;
+    // The same, with more room. Who does not try again types as always.
+    compose->is_refused = done.result != BK_OK && done.result != BK_NOTHING_TO_DO;
+    compose->refused_version = version;
     return done;
 }
 

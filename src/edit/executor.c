@@ -694,7 +694,6 @@ bk_result bk_executor_run(bk_executor *executor, bk_document *document, const bk
     const bool has_trims = executor->is_trimming && executor->trim_count > 0 &&
                            executor->trim_version == document->version;
     if (has_trims) count = executor_trim(executor, cursors, &reader, count);
-    executor->trim_count = 0;
     if (count == EXECUTOR_NONE) return BK_INVALID;
     if (executor->is_trimming) executor_old_lines(executor, &reader, count);
     if (executor->is_over || !executor_has_room(executor, document)) return BK_LIMIT_REACHED;
@@ -709,7 +708,9 @@ bk_result bk_executor_run(bk_executor *executor, bk_document *document, const bk
     executor_keep(executor, document);
     const bk_result result = bk_document_edit(document, &batch, answer);
     executor_kept(executor, document, result == BK_OK);
+    // A command that changed nothing leaves them for the next one.
     if (result != BK_OK) return result;
+    executor->trim_count = 0;
     // When every edit lost but the first cursor has none, the losers still go, as in Monaco.
     if (count > 0) executor_new_places(executor, document, count);
     if (executor->is_trimming) executor_find_trims(executor, document, count);
