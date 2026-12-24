@@ -340,7 +340,6 @@ static bk_result batch_check(
         end_before = edit->end;
         bytes += bk_source_count(&source);
         room->changes += edit_is_empty(&clean) ? 0U : 1U;
-        room->trees += edit->end - edit->start > 1U ? 1U : 0U;
     }
     BK_ASSERT(room->changes <= batch->count);
     if (bytes > UINT32_MAX / 2U) return BK_LIMIT_REACHED;
@@ -465,6 +464,54 @@ static uint32_t batch_records(
     return 0;
 }
 
+// Whether some bytes are of one piece, which a record keeps without a tree.
+static bool bytes_are_piece(
+    const bk_document *document, uint32_t start, uint32_t size, bk_reader_near *near) {
+    BK_ASSERT(size > 0);
+    if (size > bk_record_piece_bytes_max(document)) return false;
+    const bk_reader reader = bk_document_reader(document);
+    const uint32_t left = bk_reader_chunk_near(&reader, (bk_byte){start}, near).size_bytes;
+    BK_ASSERT(left > 0);
+    return left >= size;
+}
+
+// How many changes take out more than one piece, and how many could if every piece is split.
+typedef struct trees_count {
+    uint32_t now;
+    uint32_t most;
+} trees_count;
+
+static void trees_add(trees_count *trees, bool is_piece) {
+    BK_ASSERT(trees->now <= trees->most);
+    trees->now += is_piece ? 0U : 1U;
+    trees->most += 1;
+    BK_ASSERT(trees->most > 0);
+}
+
+// The trees after making room. That moves text, and it splits a piece at the end of a block. More
+// memory does not change the answer, or the room that somebody asked for would not be enough.
+static uint32_t trees_moved(const bk_document *document, trees_count trees) {
+    const uint32_t splits = document->blocks.count_total - document->blocks.count_free + 1U;
+    BK_ASSERT(trees.now <= trees.most);
+    BK_ASSERT(splits > 0);
+    return trees.most - trees.now < splits ? trees.most : trees.now + splits;
+}
+
+// Other edits of the batch do not cut the bytes that one takes out.
+static trees_count batch_trees(const bk_document *document, const bk_edit_batch *batch) {
+    BK_ASSERT(batch->edits != NULL || batch->count == 0);
+    bk_reader_near near = {.leaf = NULL};
+    trees_count trees = {.now = 0};
+    for (uint32_t index = 0; index < batch->count; index += 1) {
+        const blk_edit *edit = &batch->edits[index];
+        const uint32_t size = (uint32_t)(edit->end - edit->start);
+        if (size <= 1U) continue;
+        trees_add(&trees, bytes_are_piece(document, (uint32_t)edit->start, size, &near));
+    }
+    BK_ASSERT(trees.most <= batch->count);
+    return trees;
+}
+
 // How many of the last records a command may not forget. One that goes on with a step of undo would
 // take away the start of its own step, and undo would leave a text that nobody wrote.
 static uint32_t records_kept(const bk_document *document, bool continues, bool forgets) {
@@ -499,7 +546,6 @@ static bk_result batch_room(bk_document *document, const bk_edit_batch *batch, b
         document->edits_ready -= 1;
     }
     room->changes += more.changes;
-    room->trees += more.trees;
     room->text_bytes += more.text_bytes;
     // Making room moves what was deleted, and then a record may not go on where it did.
     const uint32_t kept = records_kept(document, batch->continues, batch->forgets);
@@ -508,10 +554,14 @@ static bk_result batch_room(bk_document *document, const bk_edit_batch *batch, b
     uint32_t records = 0;
     for (uint32_t turn = 0; turn < 2U; turn += 1) {
         records = *count == 0 ? 0U : batch_records(document, batch, *count);
-        if (turn > 0 && records + more.changes <= room->records) break;
+        const trees_count trees = batch_trees(document, batch);
+        const bool has_trees = trees.now + more.trees <= room->trees_moved;
+        if (turn > 0 && records + more.changes <= room->records && has_trees) break;
         // More memory does not help, and the answer has no missing bytes.
         if (records + records_next > document->history.count_max - kept) return BK_LIMIT_REACHED;
         room->records = records + more.changes;
+        room->trees = (turn > 0 ? trees.most : trees.now) + more.trees;
+        room->trees_moved = trees_moved(document, trees) + more.trees;
         const bk_result result = bk_room_make(document, room, answer);
         if (result != BK_OK) return result;
     }
@@ -720,6 +770,64 @@ typedef struct records_may {
     bool forget; // The oldest undo.
 } records_may;
 
+// Records of undo or redo, played one after the other without changing the text, to know where each
+// one is in the text of now. What was played goes in runs, and each run is at the left of the one
+// before it: so are the lines that a command changes one by one, with some edits in each line. In a
+// run, each record is at the right of the one before it.
+typedef struct records_walk {
+    int64_t end;   // Of the run, after it was played.
+    int64_t limit; // Where what was played before the run starts.
+    int64_t start; // Of the run.
+    int64_t shift; // From a place between `end` and `limit` to where it is now.
+} records_walk;
+
+// Where what a record takes out starts in the text of now, or `UINT32_MAX` if nobody knows.
+static uint32_t records_walk_next(records_walk *walk, const bk_record *record) {
+    const int64_t at = record->at;
+    const int64_t end_out = at + record->inserted_bytes;
+    const int64_t end_in = at + record->removed_bytes;
+    BK_ASSERT(walk->start <= walk->end);
+    BK_ASSERT(walk->end <= walk->limit);
+    int64_t now = at;
+    if (at >= walk->end && end_out <= walk->limit) {
+        now += walk->shift;
+    } else if (end_out <= walk->start) {
+        *walk = (records_walk){.limit = walk->start, .start = at};
+    } else {
+        return UINT32_MAX;
+    }
+    walk->end = end_in;
+    walk->limit += end_in - end_out;
+    walk->shift += end_out - end_in;
+    BK_ASSERT(now >= 0);
+    return (uint32_t)now;
+}
+
+// The same for records, and the ones of undo are played from the last one.
+static trees_count records_trees(const bk_document *document, uint32_t first, uint32_t count) {
+    const bk_history *history = &document->history;
+    const bool is_undo = first < history->undo_count;
+    BK_ASSERT(first + count <= history->redo_end);
+    BK_ASSERT(!is_undo || first + count == history->undo_count);
+    bk_reader_near near = {.leaf = NULL};
+    const int64_t after_all = INT64_C(1) << 33U; // So that the first record starts a run.
+    records_walk walk = {.end = after_all, .limit = after_all, .start = after_all};
+    bool is_known = true;
+    trees_count trees = {.now = 0};
+    for (uint32_t step = 0; step < count; step += 1) {
+        const uint32_t index = is_undo ? first + count - 1U - step : first + step;
+        const bk_record *record = bk_history_at(history, index);
+        if ((record->flags & BK_RECORD_NEWLINE) != 0) continue;
+        const uint32_t start = is_known ? records_walk_next(&walk, record) : UINT32_MAX;
+        is_known = start != UINT32_MAX;
+        const uint32_t size = record->inserted_bytes;
+        if (size <= 1U) continue;
+        trees_add(&trees, is_known && bytes_are_piece(document, start, size, &near));
+    }
+    BK_ASSERT(trees.most <= count);
+    return trees;
+}
+
 static bk_result records_room(
     bk_document *document, uint32_t first, uint32_t count, records_may may, bk_answer *answer) {
     BK_ASSERT(count > 0);
@@ -731,10 +839,18 @@ static bk_result records_room(
         .is_history = true,
         .record_first = first,
         .forgets = may.forget};
-    for (uint32_t index = first; index < first + count; index += 1) {
-        const bk_record *record = bk_history_at(&document->history, index);
-        room.trees += may.keep && record->inserted_bytes > 1U ? 1U : 0U;
-    }
+    if (!may.keep) return bk_room_make(document, &room, answer);
+    const bool is_undo = first < document->history.undo_count;
+    const trees_count before = records_trees(document, first, count);
+    room.trees = before.now;
+    room.trees_moved = trees_moved(document, before);
+    const bk_result result = bk_room_make(document, &room, answer);
+    if (result != BK_OK) return result;
+    // Older ones may be gone, and these are still the last ones of undo or the first ones of redo.
+    room.record_first = document->history.undo_count - (is_undo ? count : 0U);
+    const trees_count trees = records_trees(document, room.record_first, count);
+    if (trees.now <= room.trees_moved) return BK_OK;
+    room.trees = trees.most;
     return bk_room_make(document, &room, answer);
 }
 

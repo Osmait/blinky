@@ -47,7 +47,13 @@ of garbage, are up to 4 GiB.
 forgotten was, and as if there were no snapshots. If they are not enough even so, nothing is forgotten and no snapshot
 is blamed: the answer says how much to reserve. A command with more than `edits_max` edits also counts what its undo
 needs, so nothing is written that cannot be undone: the nodes of the whole undo, and after the command at least the ones
-that one change of it may need. Only an edit that takes out more than one byte needs a tree.
+that one change of it may need.
+
+**Only what takes out more than one piece needs a tree**, and a tree is a node of 3.5 KiB at least. What fits in one piece
+stays in its record. `edit.c` looks at the pieces of the text to count them, also for undo and redo, where it follows the
+records to know where each one is now. Making room moves text and splits a piece at the end of each block, so there is one
+more tree for each block in use, and it counts again after. It used to count a tree for each removal of two bytes or more:
+replacing a word in each of 800,000 lines asked for 3.7 GB, and it was refused.
 
 What undo takes out is kept for redo, and a word typed with thousands of cursors needs a node for each one. If there is no
 room for that, undo gives the text back and redo goes away: nothing of before is lost for what nobody asked yet. So undo

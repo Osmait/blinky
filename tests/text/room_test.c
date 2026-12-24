@@ -94,7 +94,8 @@ static void undo_is_worth_more_than_redo(void) {
 #define OLD_BYTES 300000U
 #define OLD_CUTS 20U
 
-// Four spaces in many places of the text, or a letter.
+// Four spaces in many places of the text, or a letter. The spaces go in twice, so the ones of a
+// place are two pieces, and to redo them takes a tree for each place.
 static void insert_many(bk_document *document, uint32_t count, bool is_letter) {
     static blk_edit edits[2000];
     TEST_CHECK(count <= sizeof(edits) / sizeof(edits[0]));
@@ -104,13 +105,23 @@ static void insert_many(bk_document *document, uint32_t count, bool is_letter) {
         const uint64_t at = (uint64_t)apart * index;
         edits[index] = (blk_edit){.start = at,
             .end = at,
-            .text = (const uint8_t *)(is_letter ? "z" : "    "),
-            .text_bytes = is_letter ? 1U : 4U};
+            .text = (const uint8_t *)(is_letter ? "z" : "  "),
+            .text_bytes = is_letter ? 1U : 2U};
     }
     const bk_edit_batch batch = {.edits = edits, .count = count, .forgets = true};
     bk_answer answer;
     TEST_CHECK(bk_document_edit(document, &batch, &answer) == BK_OK);
     TEST_CHECK(answer.forgotten_records == 0);
+    if (is_letter) return;
+    for (uint32_t index = 0; index < count; index += 1) {
+        edits[index].start += 2ULL * (index + 1U);
+        edits[index].end = edits[index].start;
+    }
+    const uint32_t records = document->history.undo_count;
+    const bk_edit_batch more = {.edits = edits, .count = count, .continues = true, .forgets = true};
+    TEST_CHECK(bk_document_edit(document, &more, &answer) == BK_OK);
+    TEST_CHECK(answer.forgotten_records == 0);
+    TEST_CHECK(document->history.undo_count == records);
 }
 
 // With few nodes, either the last command can be redone or the older ones can be undone. The older
@@ -303,6 +314,56 @@ static void a_document_grows_by_what_it_asks(void) {
     TEST_CHECK(bk_document_destroy(document) == BK_OK);
 }
 
+#define MANY 20000U
+
+// What each edit takes out is one piece, which needs no tree of its own. So a command with an edit
+// in each line of a large text asks for less than half of what it would need with a tree for each
+// one.
+static void many_small_replacements_ask_for_no_trees(void) {
+    static uint8_t text[MANY * 16U];
+    static blk_edit edits[MANY];
+    for (uint32_t at = 0; at < sizeof(text); at += 1) {
+        text[at] = (uint8_t)"one line of 15.\n"[at % 16U];
+    }
+    for (uint32_t index = 0; index < MANY; index += 1) {
+        const uint64_t start = 16ULL * index;
+        edits[index] = (blk_edit){
+            .start = start, .end = start + 3U, .text = (const uint8_t *)"two", .text_bytes = 3};
+    }
+    app_memory memory = {.allocations = 0};
+    const bk_document_options options = {.allocator = app_allocator(&memory),
+        .limits = {.text_bytes_max = 1U << 20U,
+            .undo_records_max = MANY,
+            .edits_max = 1000,
+            .anchors_max = 256},
+        .text = text,
+        .text_bytes = sizeof(text)};
+    bk_document *document = NULL;
+    TEST_CHECK(bk_document_create(&options, &document) == BK_OK);
+    bk_answer answer;
+
+    const bk_edit_batch many = {.edits = edits, .count = MANY};
+    const uint64_t most = (uint64_t)MANY * BK_DOCUMENT_NODE_BYTES * 6U / 10U;
+    TEST_CHECK(bk_document_edit_room(document, &many, 0, 0, &answer) == BK_LIMIT_REACHED);
+    TEST_CHECK(answer.missing_bytes < most);
+    TEST_CHECK(bk_document_reserve(document, answer.missing_bytes) == BK_OK);
+    TEST_CHECK(bk_document_edit(document, &many, &answer) == BK_OK);
+    document_check(document);
+    for (uint32_t turn = 0; turn < 4; turn += 1) {
+        const bool is_redo = turn % 2U == 1U;
+        const bk_result room = bk_document_undo_room(document, is_redo, &answer);
+        TEST_CHECK(room == BK_OK || answer.missing_bytes < most);
+        if (room != BK_OK) {
+            TEST_CHECK(bk_document_reserve(document, answer.missing_bytes) == BK_OK);
+        }
+        TEST_CHECK((is_redo ? bk_document_redo(document, &answer)
+                            : bk_document_undo(document, &answer)) == BK_OK);
+        TEST_CHECK(answer.forgotten_records == 0);
+        document_check(document);
+    }
+    TEST_CHECK(bk_document_destroy(document) == BK_OK);
+}
+
 int main(void) {
     static const test_case cases[] = {
         TEST_CASE(a_full_document_says_what_is_missing),
@@ -313,6 +374,7 @@ int main(void) {
         TEST_CASE(what_does_not_fit_forgets_nothing),
         TEST_CASE(a_snapshot_is_only_to_blame_when_it_is),
         TEST_CASE(a_document_grows_by_what_it_asks),
+        TEST_CASE(many_small_replacements_ask_for_no_trees),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

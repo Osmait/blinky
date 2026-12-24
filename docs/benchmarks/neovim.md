@@ -66,3 +66,16 @@ Vim, and no language server.
 - For a letter the example makes three frames: the text, the colours that were late, and the folds.
 
 A terminal that does not answer `CSI 5 n` makes Neovim wait 100 ms, and a program that measures has to answer it.
+
+## Memory of a large command
+
+The core with the Vim module and nothing else, and the whole of Neovim without a screen: MB in use after
+`:%s/one/two/`, which changes every line and can be undone. Measured the same day, after the commands need fewer nodes
+than they asked for. Before that, the last two were refused.
+
+| Text | Blinky | Neovim |
+| --- | --- | --- |
+| 100,000 lines, 3 MB | 40 | 33 |
+| 400,000 lines, 12 MB | 93 | 97 |
+| 800,000 lines, 25 MB | 173 | |
+| 1,700,000 lines, 53 MB | 331 | 363 |

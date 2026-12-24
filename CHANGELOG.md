@@ -33,6 +33,8 @@ Versions 0.x may break the API. Each one says how to move to it.
   It goes in, and then the bracket is only typed again.
 - Replacing all in more than one round looks first at how much all of them need. If that does not fit the text never
   changes, and reserving `missing_bytes` once is enough. With 400,000 matches it took seven tries.
+- A command that replaces a little in each of many places asks for much less memory, and so do its undo and its redo: a
+  word in 100,000 lines asked for 416 MB, and asks for 116. In 800,000 lines it was refused, and now 1,700,000 fit.
 - An edit with `BLK_COMMAND_CONTINUES` takes the same however many its step of undo has.
 - `blk_document_brackets_tokens_set` says how to find the lines that have other tokens after several edits.
 - Undo forgets no older step only to be able to redo the last one.

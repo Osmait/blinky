@@ -131,13 +131,20 @@ static uint32_t room_height(uint64_t items) {
     return height;
 }
 
-// The nodes of the trees after some changes: the text, and the ones of what they take out. Each cut
-// splits an item, and what enters may be one more. While a change runs, its two cuts leave four
-// edges, with one node that may have fewer items at each level, and four more roots and a piece.
+// The items that some changes add. Each one leaves two sides of an item and what enters. What it
+// takes out is one more if it is a tree, and if not its record has it.
+static uint64_t room_items(uint32_t changes, uint32_t removed) {
+    BK_ASSERT(removed <= changes);
+    return (2U * (uint64_t)changes) + removed;
+}
+
+// The nodes of the trees after some changes: the text, and the ones of what they take out. While a
+// change runs, its two cuts leave four edges, with one node that may have fewer items at each
+// level, and four more roots and a piece.
 static uint64_t room_again(uint64_t items, uint32_t changes, uint32_t removed) {
     BK_ASSERT(removed <= changes);
     BK_ASSERT(items <= UINT32_MAX);
-    const uint64_t all = items + (3U * (uint64_t)changes);
+    const uint64_t all = items + room_items(changes, removed);
     const uint64_t trees = 1U + (uint64_t)removed;
     const uint64_t passing = (4U * (uint64_t)room_height(all)) + 5U;
     return ((all + ITEMS_PER_NODE - 1U) / ITEMS_PER_NODE) + trees + passing;
@@ -240,7 +247,7 @@ static uint64_t room_undo_nodes(
         counts_add(&counts, room_records(document, history->undo_count - group, group));
     }
     const uint32_t pieces = bk_append_blocks(document, room->text_bytes);
-    const uint64_t items = counts.items + pieces + (3U * (uint64_t)room->changes);
+    const uint64_t items = counts.items + pieces + room_items(room->changes, room->trees);
     const uint64_t again = room_again(items, changes, 0);
     BK_ASSERT(again > 0);
     // Each change of undo has to find free all that one may need, also if they end with fewer.
@@ -265,7 +272,7 @@ static bool room_is_plenty(const room_search *search, uint64_t simple, uint32_t 
     const uint64_t nodes_sure = room_is_all_group(document) ? nodes->count_total - nodes->count_free
                                                             : items_now / BK_TREE_NODE_ITEMS_MAX;
     const uint32_t pieces = bk_append_blocks(document, room->text_bytes);
-    const uint64_t items = items_now + pieces + (3U * (uint64_t)room->changes);
+    const uint64_t items = items_now + pieces + room_items(room->changes, room->trees);
     const uint64_t again = room_again(items, group + room->records, room->trees);
     const uint64_t one = bk_tree_nodes_needed_at(room_height(items)) + RECORD_NODES;
     return simple <= nodes->count_free && again + one <= nodes->count_free + nodes_sure;
@@ -603,8 +610,9 @@ bk_result bk_room_make(bk_document *document, const bk_room *room, bk_answer *an
     BK_ASSERT(document != NULL);
     BK_ASSERT(room->changes > 0);
     room_free_waiting(document, room);
+    bk_room wanted = *room;
     room_search search = {.document = document,
-        .room = room,
+        .room = &wanted,
         .answer = answer,
         .record_first = room->record_first,
         .kept = room_kept(document, room)};
@@ -616,6 +624,8 @@ bk_result bk_room_make(bk_document *document, const bk_room *room, bk_answer *an
         const bool has_bytes = room_has_bytes(&search);
         if (has_bytes && room_has_blocks(&search) && room_has_nodes_now(&search)) return BK_OK;
         search.steps_all += 1;
+        // From here on text moves. Before that, a command that somebody asked about fits as it did.
+        if (room->trees_moved > wanted.trees) wanted.trees = room->trees_moved;
         // Another thread may release one at any moment, and then there is more to look for.
         if (bk_snapshots_collect(document)) {
             search_renew(&search);
@@ -653,6 +663,7 @@ bk_result bk_room_make(bk_document *document, const bk_room *room, bk_answer *an
         }
         search_renew(&search);
     }
+    search.nodes = room_nodes(&search, false);
     room_missing(&search);
     if (result == BK_SNAPSHOT_HOLDS_MEMORY) document->version_held = document->version;
     return result;

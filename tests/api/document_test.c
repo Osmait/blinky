@@ -207,9 +207,10 @@ static void many_edits_in_a_full_document(uint32_t text_bytes) {
     TEST_CHECK(blk_document_destroy(document) == BLK_OK);
 }
 
-// With the usual limits, one insert in each line of a text (#157). It is taken, and then its undo
-// has no room for what redo needs: the text comes back, and it says what it forgot.
-static void undo_without_room_for_redo(void) {
+// With the usual limits, one insert in each line of a text (#157). It is taken, and undo keeps what
+// redo needs. If each insert went in twice it is two pieces, and there is no room for a tree in
+// each line: the text comes back, and it says what it forgot.
+static void undo_with_little_room_for_redo(bool is_twice) {
     enum { LINES = 1500, LINE_BYTES = 66 };
     static uint8_t text[LINES * LINE_BYTES];
     static uint8_t read[sizeof(text)];
@@ -219,7 +220,7 @@ static void undo_without_room_for_redo(void) {
         const uint64_t start = (uint64_t)line * LINE_BYTES;
         text[start + LINE_BYTES - 1U] = '\n';
         edits[line] = (blk_edit){
-            .start = start, .end = start, .text = (const uint8_t *)"    ", .text_bytes = 4};
+            .start = start, .end = start, .text = (const uint8_t *)"  ", .text_bytes = 2};
     }
     app_memory memory = {.allocations = 0};
     const blk_document_options options = {.size = sizeof(options),
@@ -231,16 +232,28 @@ static void undo_without_room_for_redo(void) {
     TEST_CHECK(blk_document_create(&options, &document) == BLK_OK);
     const blk_command command = {.size = sizeof(command), .edits = edits, .count = LINES};
     TEST_CHECK(blk_document_edit(document, &command, NULL) == BLK_OK);
+    for (uint32_t line = 0; line < LINES; line += 1) {
+        edits[line].start += 2ULL * (line + 1U);
+        edits[line].end = edits[line].start;
+    }
+    const blk_command more = {
+        .size = sizeof(more), .edits = edits, .count = LINES, .flags = BLK_COMMAND_CONTINUES};
+    if (is_twice) TEST_CHECK(blk_document_edit(document, &more, NULL) == BLK_OK);
     blk_answer answer = {.size = sizeof(answer)};
     TEST_CHECK(blk_document_undo(document, &answer) == BLK_OK);
-    TEST_CHECK(answer.undo_forgotten > 0);
+    TEST_CHECK((answer.undo_forgotten > 0) == is_twice);
     uint64_t read_bytes = 0;
     const blk_text *now = blk_document_text(document);
     TEST_CHECK(blk_text_read(now, 0, read, sizeof(read), &read_bytes) == BLK_OK);
     TEST_CHECK(read_bytes == sizeof(text) && memcmp(read, text, sizeof(text)) == 0);
     TEST_CHECK(blk_text_end(now).byte == sizeof(text));
-    TEST_CHECK(blk_document_redo(document, NULL) == BLK_NOTHING_TO_DO);
+    TEST_CHECK(blk_document_redo(document, NULL) == (is_twice ? BLK_NOTHING_TO_DO : BLK_OK));
     TEST_CHECK(blk_document_destroy(document) == BLK_OK);
+}
+
+static void undo_without_room_for_redo(void) {
+    undo_with_little_room_for_redo(false);
+    undo_with_little_room_for_redo(true);
 }
 
 static void a_command_in_a_full_document_ends_well(void) {
