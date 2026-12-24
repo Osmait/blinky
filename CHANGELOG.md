@@ -105,6 +105,7 @@ Versions 0.x may break the API. Each one says how to move to it.
   refused with `BLK_LIMIT_REACHED`, and the cursor stays. It ended the program.
 - Many edits in one group of undo no longer go over the whole group and the whole text for each one, as with `:g` of Vim
   or a long sequence. `:g/x/s/x/yy/` over 20,000 lines went from 7.5 seconds to 0.2.
+- `:g` of Vim over many lines takes 9 to 27 % less: the module remembers where the last line that it looked for is.
 - What `blk_document_edit_room` and `blk_document_undo_room` accept always fits. An old count of nodes could say yes
   by mistake.
 - The stable part of `blinky.h` is compared with the one of the last release, and a change of what was there fails the

@@ -175,6 +175,15 @@ typedef struct bk_vim_undo_cursor {
 
 #define BK_VIM_MARKS 26U // One for each letter.
 
+/// Where the last line that was looked for is. A command asks for the same one several times.
+typedef struct bk_vim_line_found {
+    uint64_t version; // Of the document then.
+    uint32_t row;
+    uint32_t start;
+    uint32_t end;
+    bool is_known;
+} bk_vim_line_found;
+
 typedef struct bk_vim_buffer {
     blk_document *document; // NULL if the place is free.
     uint32_t windows;
@@ -185,6 +194,7 @@ typedef struct bk_vim_buffer {
     bk_vim_undo_cursor undo_cursors[BK_VIM_UNDO_CURSORS];
     bool is_almost_full;      // As the last edit left the document.
     uint64_t version_emptied; // Every line was deleted, and nothing has changed since then.
+    bk_vim_line_found line_found;
 } bk_vim_buffer;
 
 typedef enum bk_vim_insert_kind {

@@ -45,13 +45,23 @@ typedef struct lines_part {
 } lines_part;
 
 static lines_part lines_find(const bk_vim_window *window, uint32_t row) {
+    bk_vim_line_found *last = &window->buffer->line_found;
+    const uint64_t version = bk_vim_version(window);
+    if (last->is_known && last->row == row && last->version == version) {
+        return (lines_part){.start = last->start, .end = last->end};
+    }
     uint64_t start = 0;
     uint64_t end = 0;
     const blk_result found = blk_text_line(lines_text(window), row, &start, &end);
     BK_ASSERT(found == BLK_OK);
     BK_ASSERT(start <= end);
     BK_ASSERT(end < BK_VIM_NOWHERE);
-    return (lines_part){.start = (uint32_t)start, .end = (uint32_t)end};
+    *last = (bk_vim_line_found){.version = version,
+        .row = row,
+        .start = (uint32_t)start,
+        .end = (uint32_t)end,
+        .is_known = true};
+    return (lines_part){.start = last->start, .end = last->end};
 }
 
 bk_vim_text bk_vim_line(const bk_vim_window *window, uint32_t row) {
