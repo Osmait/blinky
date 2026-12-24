@@ -14,6 +14,10 @@ it takes only the engine of patterns, for `#match?`, so for now it goes with the
 
 Everything is reserved when they are created. The block is the only place where tree-sitter allocates.
 
+The writer may call `edited`, `begin` and `publish` while another thread is inside of `run`. One atomic number says whose
+turn it is, and it is the last thing that each one writes: until then nobody else touches the tree, the snapshot or the
+answer. So `BLK_BUSY` is an answer, and not something that the app has to know before it asks.
+
 ## A key
 
 1. Before the command, the app takes a snapshot. After it, `edited` writes down each change, 36 bytes. It needs the text of

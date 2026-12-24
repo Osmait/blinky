@@ -9,6 +9,9 @@
 #include "text/app.h"
 #include "text/marks.h"
 
+#include <pthread.h>
+#include <sched.h>
+#include <stdatomic.h>
 #include <stdbool.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -471,6 +474,73 @@ static void commands_of_every_kind(void) {
     world_close(&self);
 }
 
+// The writer starts, and publishes until the text of now is the one that is being parsed. Answers
+// how many times it had to wait.
+static uint32_t begin_at_last(world *self) {
+    uint32_t busy = 0;
+    while (true) {
+        const blk_result begun = blk_ts_parse_begin(self->parse, self->document, 0);
+        if (begun == BLK_OK || begun == BLK_NOTHING_TO_DO) return busy;
+        TEST_CHECK(begun == BLK_BUSY);
+        busy += 1;
+        uint32_t left_out = 9;
+        const blk_result given = blk_ts_parse_publish(self->parse, self->given, &left_out);
+        TEST_CHECK(given == BLK_OK || given == BLK_NOTHING_TO_DO);
+        if (given == BLK_NOTHING_TO_DO) (void)sched_yield();
+    }
+}
+
+typedef struct runner {
+    blk_ts_parse *parse;
+    _Atomic uint32_t is_over;
+} runner;
+
+static void *run_always(void *context) {
+    runner *self = context;
+    while (atomic_load(&self->is_over) == 0) (void)blk_ts_parse_run(self->parse, 1);
+    return NULL;
+}
+
+// The writer types, asks to start and publishes, and only knows what the answers tell it of the
+// other thread. The preset `tsan` looks at what both of them touch.
+static void another_thread_runs_meanwhile(void) {
+    static uint8_t values[TEXT_BYTES_MAX];
+    static uint8_t expected[TEXT_BYTES_MAX];
+    static world self;
+    test_random random = {.state = 9};
+    world_open(&self, "c", "int go(int a) {\n    return a + 1; // one\n}\n", 8U << 20U);
+    runner other = {.parse = self.parse};
+    // `names.h` comes first in this file, and libc gives it the type before `pthread.h` does.
+    // NOLINTNEXTLINE(misc-include-cleaner)
+    pthread_t thread;
+    TEST_CHECK(pthread_create(&thread, NULL, run_always, &other) == 0);
+    uint32_t busy = 0;
+    for (uint32_t round = 0; round < 200U; round += 1) {
+        // The first one starts, and the others come while the other thread has that text.
+        for (uint32_t key = 0; key < 3U; key += 1) {
+            random_edit(&self, &random);
+            const blk_result begun = blk_ts_parse_begin(self.parse, self.document, 0);
+            TEST_CHECK(begun == BLK_OK || begun == BLK_BUSY || begun == BLK_NOTHING_TO_DO);
+            if (begun == BLK_BUSY) busy += 1;
+        }
+        busy += begin_at_last(&self);
+    }
+    TEST_CHECK(busy > 200U);
+    atomic_store(&other.is_over, 1);
+    TEST_CHECK(pthread_join(thread, NULL) == 0);
+    TEST_CHECK(parse_finish(self.parse, self.given, 1000) == BLK_TS_END);
+    blk_given *fresh = given_open(&self);
+    blk_ts_parse *parse = parse_open(&self, 8U << 20U, TOKENS_MAX);
+    TEST_CHECK(blk_ts_parse_begin(parse, self.document, 0) == BLK_OK);
+    TEST_CHECK(parse_finish(parse, fresh, 1000) == BLK_TS_END);
+    values_read(&self, self.given, values);
+    values_read(&self, fresh, expected);
+    TEST_CHECK(memcmp(values, expected, TEXT_BYTES_MAX) == 0);
+    blk_ts_parse_destroy(parse);
+    blk_given_destroy(fresh);
+    world_close(&self);
+}
+
 static blk_result language_result(const char *query, uint32_t *error_byte) {
     app_memory memory = {.allocations = 0};
     static names all;
@@ -547,6 +617,7 @@ int main(void) {
         TEST_CASE(painting_stops),
         TEST_CASE(the_steps_end),
         TEST_CASE(commands_of_every_kind),
+        TEST_CASE(another_thread_runs_meanwhile),
         TEST_CASE(a_text_that_does_not_fit),
         TEST_CASE(every_query),
         TEST_CASE(what_is_wrong),

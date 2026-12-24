@@ -21,6 +21,7 @@
 #include "treesitter/parse.h"
 
 #include <stdalign.h>
+#include <stdatomic.h>
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
@@ -158,7 +159,11 @@ struct blk_ts_parse {
     bk_ts_edits waiting;   // What the writer wrote down since the last `begin`.
     uint64_t version_seen; // Of the document, up to where `waiting` tells what changed.
     bool is_new;           // There is something to parse.
-    parse_state state;
+
+    // Whose turn it is: the one of the writer if it is idle or answered, and if not the one of
+    // `run`. What is below and `inside` are only for the one whose turn it is, who writes this
+    // last. What is above is always for the writer.
+    _Atomic(parse_state) state;
     blk_snapshot *snapshot; // Of the text that is being parsed.
     uint64_t version;       // Of the document in that moment.
     bk_ts_part answer;
@@ -166,6 +171,20 @@ struct blk_ts_parse {
     bk_ts_paint_room room;
     bk_pattern_room patterns;
 };
+
+static parse_state state_get(const blk_ts_parse *parse) {
+    BK_ASSERT(parse != NULL);
+    const parse_state state = atomic_load_explicit(&parse->state, memory_order_acquire);
+    BK_ASSERT(state <= PARSE_ANSWERED);
+    return state;
+}
+
+// Everything that was written before is for whoever sees it.
+static void state_set(blk_ts_parse *parse, parse_state state) {
+    BK_ASSERT(parse != NULL);
+    BK_ASSERT(state <= PARSE_ANSWERED);
+    atomic_store_explicit(&parse->state, state, memory_order_release);
+}
 
 static blk_ts_parse *parse_lay(bk_arena *arena, const blk_ts_parse_options *options, void **block) {
     BK_ASSERT(options->tokens_max > 0);
@@ -291,7 +310,7 @@ blk_result blk_ts_parse_begin(blk_ts_parse *parse, blk_document *document, uint3
     BK_ASSERT(parse != NULL);
     BK_ASSERT(document != NULL);
     if (flags > BLK_TS_ASKED) return BLK_INVALID;
-    if (parse->state != PARSE_IDLE) return BLK_BUSY;
+    if (state_get(parse) != PARSE_IDLE) return BLK_BUSY;
     // A command that nobody told about.
     if (bk_api_document_const(document)->version != parse->version_seen) {
         parse->version_seen = bk_api_document_const(document)->version;
@@ -315,23 +334,23 @@ blk_result blk_ts_parse_begin(blk_ts_parse *parse, blk_document *document, uint3
     bk_ts_parse_begin(&parse->inside, &parse->waiting);
     parse->waiting = (bk_ts_edits){.count = 0};
     parse->is_new = false;
-    parse->state = PARSE_READING;
+    state_set(parse, PARSE_READING);
     return BLK_OK;
 }
 
 static uint32_t parse_end(blk_ts_parse *parse, uint32_t answer) {
     BK_ASSERT(parse->snapshot != NULL);
-    BK_ASSERT(parse->state != PARSE_IDLE);
+    BK_ASSERT(state_get(parse) != PARSE_IDLE);
     blk_snapshot_release(parse->snapshot);
     parse->snapshot = NULL;
-    parse->state = PARSE_IDLE;
+    state_set(parse, PARSE_IDLE);
     return answer;
 }
 
 // The next piece of the parts that may have other colours.
 static uint32_t parse_paint(blk_ts_parse *parse, const bk_reader *text, uint32_t steps) {
     bk_ts_parse *inside = &parse->inside;
-    BK_ASSERT(parse->state == PARSE_PAINTING);
+    BK_ASSERT(state_get(parse) == PARSE_PAINTING);
     if (inside->parts_count == 0) return parse_end(parse, BLK_TS_END);
     bk_ts_part *last = &inside->parts[inside->parts_count - 1U];
     BK_ASSERT(last->start < last->end);
@@ -352,39 +371,40 @@ static uint32_t parse_paint(blk_ts_parse *parse, const bk_reader *text, uint32_t
     parse->answer_count = parse->room.flat.count;
     last->start = parse->answer.end;
     if (last->start == last->end) inside->parts_count -= 1;
-    parse->state = PARSE_ANSWERED;
+    state_set(parse, PARSE_ANSWERED);
     return BLK_TS_ANSWER;
 }
 
 uint32_t blk_ts_parse_run(blk_ts_parse *parse, uint32_t steps) {
     BK_ASSERT(parse != NULL);
     BK_ASSERT(steps > 0);
-    if (parse->state == PARSE_IDLE) return BLK_TS_END;
-    if (parse->state == PARSE_ANSWERED) return BLK_TS_ANSWER;
+    const parse_state state = state_get(parse);
+    if (state == PARSE_IDLE) return BLK_TS_END;
+    if (state == PARSE_ANSWERED) return BLK_TS_ANSWER;
     const bk_reader *text = bk_api_reader(blk_snapshot_text(parse->snapshot));
-    if (parse->state == PARSE_PAINTING) return parse_paint(parse, text, steps);
+    if (state == PARSE_PAINTING) return parse_paint(parse, text, steps);
     const bk_ts_parse_result result = bk_ts_parse_run(&parse->inside, text, steps);
     if (result == TS_PARSE_GAVE_UP) return parse_end(parse, BLK_TS_FULL);
-    if (result == TS_PARSE_DONE) parse->state = PARSE_PAINTING;
+    if (result == TS_PARSE_DONE) state_set(parse, PARSE_PAINTING);
     return BLK_TS_MORE;
 }
 
 blk_result blk_ts_parse_publish(blk_ts_parse *parse, blk_given *given, uint32_t *left_out) {
     BK_ASSERT(parse != NULL);
     BK_ASSERT(given != NULL);
-    if (parse->state != PARSE_ANSWERED) return BLK_NOTHING_TO_DO;
+    if (state_get(parse) != PARSE_ANSWERED) return BLK_NOTHING_TO_DO;
     const blk_given_answer answer = {.size = sizeof(answer),
         .count = parse->answer_count,
         .version = parse->version,
         .start = parse->answer.start,
         .end = parse->answer.end,
         .tokens = (const blk_given_token *)parse->room.tokens};
-    parse->state = PARSE_PAINTING;
     const blk_result result = blk_given_set(given, &answer, left_out);
     if (result == BLK_INVALID) { // Too many edits meanwhile. The next one paints everything.
         parse->waiting.is_lost = true;
         parse->is_new = true;
     }
+    state_set(parse, PARSE_PAINTING); // The next answer goes over the tokens of this one.
     return result;
 }
 

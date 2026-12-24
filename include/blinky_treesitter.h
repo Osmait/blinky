@@ -4,6 +4,10 @@
 // tree-sitter asks for memory when it wants. Here it only gets the block of its document, and when
 // that is full its colours are lost and the text never is. The colours go to a `blk_given`, over
 // the ones of the core.
+//
+// The thread of the writer, the one that changes the document, calls everything of a
+// `blk_ts_parse` but `blk_ts_parse_run`, which is for any thread. Each function says whether
+// another thread may be inside of `blk_ts_parse_run` with the same `blk_ts_parse` meanwhile.
 #ifndef BLINKY_TREESITTER_H
 #define BLINKY_TREESITTER_H
 
@@ -17,6 +21,7 @@ extern "C" {
 
 // The grammars. Each one is a library too, so an app has only the ones that it links.
 typedef struct blk_ts_grammar blk_ts_grammar;
+// From any thread, also while others run.
 const blk_ts_grammar *blk_ts_grammar_c(void);
 const blk_ts_grammar *blk_ts_grammar_cpp(void);
 const blk_ts_grammar *blk_ts_grammar_go(void);
@@ -46,11 +51,11 @@ typedef struct blk_ts_language blk_ts_language;
 
 // **Allocates**, once, 9 MiB. BLK_INVALID if the query is wrong, and `*error_byte` says where.
 // BLK_UNSUPPORTED if it asks for something that this does not know. BLK_LIMIT_REACHED if it does
-// not fit.
+// not fit. Any thread, also while others run with other languages.
 blk_result blk_ts_language_create(const blk_allocator *allocator,
     const blk_ts_language_options *options, blk_ts_language **language, uint32_t *error_byte);
 
-// After every parse that uses it.
+// After every parse that uses it is destroyed, so nobody runs with it.
 void blk_ts_language_destroy(blk_ts_language *language);
 
 typedef struct blk_ts_parse_options {
@@ -64,11 +69,12 @@ typedef struct blk_ts_parse_options {
 // What tree-sitter knows of one document.
 typedef struct blk_ts_parse blk_ts_parse;
 
-// **Allocates**, once, what the options say and 200 KiB more. The language lives longer.
+// **Allocates**, once, what the options say and 200 KiB more. The language lives longer. Any
+// thread, also while others run with the same language.
 blk_result blk_ts_parse_create(const blk_allocator *allocator, const blk_ts_language *language,
     const blk_ts_parse_options *options, blk_ts_parse **parse);
 
-// Not while `blk_ts_parse_run` runs. It releases the snapshot that it may have.
+// While nobody runs. It releases the snapshot that it may have.
 void blk_ts_parse_destroy(blk_ts_parse *parse);
 
 // Writes down what the last command, undo or redo changed. `before` is the text that there was: a
@@ -79,9 +85,9 @@ void blk_ts_parse_edited(blk_ts_parse *parse, blk_document *document, const blk_
 
 #define BLK_TS_ASKED 1U // The app wants it, also if the text did not fit before.
 
-// Starts with the text of now. The thread of the writer. BLK_BUSY if the last one did not end,
-// BLK_NOTHING_TO_DO if nothing changed since then, and BLK_LIMIT_REACHED if the text did not fit
-// and it is not much smaller.
+// Starts with the text of now. The thread of the writer, also while another one runs. BLK_BUSY if
+// the last one did not end, BLK_NOTHING_TO_DO if nothing changed since then, and BLK_LIMIT_REACHED
+// if the text did not fit and it is not much smaller.
 blk_result blk_ts_parse_begin(blk_ts_parse *parse, blk_document *document, uint32_t flags);
 
 #define BLK_TS_MORE 0U   // Call it again.
@@ -90,11 +96,13 @@ blk_result blk_ts_parse_begin(blk_ts_parse *parse, blk_document *document, uint3
 #define BLK_TS_FULL 3U   // It did not fit. The colours of before stay, and follow the text.
 
 // Goes on, for so many steps at most: each one takes microseconds, and up to some milliseconds in a
-// text with tens of thousands of open brackets. Any thread, one at a time.
+// text with tens of thousands of open brackets. Any thread, one at a time, also while the writer
+// calls the functions that say so. Before the first `blk_ts_parse_begin` it is BLK_TS_END.
 uint32_t blk_ts_parse_run(blk_ts_parse *parse, uint32_t steps);
 
 // Gives an answer to the tokens of the document, moved through what was written meanwhile. The
-// thread of the writer, while nobody runs. As `blk_given_set`.
+// thread of the writer, also while another one runs: BLK_NOTHING_TO_DO if there is no answer. If
+// there is one, as `blk_given_set`.
 blk_result blk_ts_parse_publish(blk_ts_parse *parse, blk_given *given, uint32_t *left_out);
 
 typedef struct blk_ts_parse_info {

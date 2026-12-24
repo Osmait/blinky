@@ -149,6 +149,8 @@ Versions 0.x may break the API. Each one says how to move to it.
   `blk_editor_colours_set` with other colours, also if they are in the same place of the memory (#56).
 - `blk_document_colours_info_get` says how many lines have colours, and whether some have none because of `lines_max`.
   `blinky.h` says what to make again after `blk_document_reserve`, and both examples do it (#126).
+- tree-sitter: `blk_ts_parse_begin` and `blk_ts_parse_publish` can be called while another thread runs, and the header
+  says it for each function. Asking raced with that thread, and could lose the text that it was given.
 
 ## 0.8: language servers
 
