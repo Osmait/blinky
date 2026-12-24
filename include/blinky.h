@@ -1269,7 +1269,9 @@ blk_result blk_editor_tokens_need(blk_editor *editor, blk_code_need *need);
 
 // The same tokens for the brackets of a document that were made without colours: with them it is
 // BLK_INVALID. The lines from `line_start` to before `line_end` have other tokens than before, or
-// have them for the first time; the ones that an edit touched need not be there. The first time,
+// have them for the first time; the ones that an edit touched need not be there. Each line is
+// compared with the same line before the edits, which `blk_document_changes` tells: several edits
+// move the lines by different numbers. Telling more lines is right too. The first time,
 // and with NULL, every line is read again. `blk_document_brackets_run` goes after it. Until a line
 // has tokens it is plain, and until there are tokens for an edit no line more is read. Typing finds
 // a bracket in them, and not from the start of the text, if the editor has the same `tokens`.

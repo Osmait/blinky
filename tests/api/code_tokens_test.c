@@ -15,7 +15,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#define SESSIONS 120U
+#define SESSIONS 300U
 #define COMMANDS 40U
 #define CURSORS_MAX 4U
 

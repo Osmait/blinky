@@ -106,6 +106,46 @@ static bool app_line_is_same(
                sizeof(blk_code_token) * count) == 0;
 }
 
+#define CHANGES_MAX 256U
+
+// The line that `line` was in the text that the brackets have, or UINT32_MAX if an edit touched it.
+// Several edits move the lines by different numbers, so it goes back over them one by one.
+static uint32_t app_line_before(const blk_change *changes, uint32_t count, uint32_t line) {
+    uint64_t at = line;
+    for (uint32_t index = count; index > 0; index -= 1) {
+        const blk_change *change = &changes[index - 1U];
+        if (at < change->start.line) continue;
+        if (at <= change->end_new.line) return UINT32_MAX;
+        at = at - change->end_new.line + change->end_old.line;
+    }
+    TEST_CHECK(at < UINT32_MAX);
+    return (uint32_t)at;
+}
+
+// The lines from `*start` to before `*end` have all the ones with other tokens than before.
+static void app_other_lines(const lexer_app *self, uint32_t *start, uint32_t *end) {
+    static blk_change changes[CHANGES_MAX];
+    const lexer_app_lines *given = &self->given;
+    const lexer_app_lines *before = &self->before;
+    *start = 0;
+    *end = given->lines_count;
+    uint32_t count = 0;
+    if (self->version != self->before_version) {
+        if (blk_document_changes_since(self->document) != self->before_version) return;
+        count = blk_document_changes(self->document, changes, CHANGES_MAX);
+        if (count > CHANGES_MAX) return;
+    }
+    *start = given->lines_count;
+    *end = 0;
+    for (uint32_t line = 0; line < given->lines_count; line += 1) {
+        const uint32_t was = app_line_before(changes, count, line);
+        if (was < before->lines_count && app_line_is_same(given, line, before, was)) continue;
+        if (*start > line) *start = line;
+        *end = line + 1U;
+    }
+    if (*end == 0) *start = 0;
+}
+
 // The lines with tokens go to both, and the brackets hear which ones are not as they were.
 static void app_give(lexer_app *self) {
     lexer_app_lines *given = &self->given;
@@ -130,21 +170,12 @@ static void app_give(lexer_app *self) {
         .inserted_count = self->inserted_count};
     TEST_CHECK(blk_editor_tokens_set(self->editor, &tokens) == BLK_OK);
     if (self->brackets == NULL) return;
-    // What is the same at both ends of the text only moved.
-    lexer_app_lines *before = &self->before;
     uint32_t start = 0;
-    uint32_t end = given->lines_count;
-    uint32_t end_before = before->lines_count;
-    while (start < end && start < end_before && app_line_is_same(given, start, before, start)) {
-        start += 1;
-    }
-    while (end > start && end_before > start &&
-           app_line_is_same(given, end - 1U, before, end_before - 1U)) {
-        end -= 1;
-        end_before -= 1;
-    }
+    uint32_t end = 0;
+    app_other_lines(self, &start, &end);
     TEST_CHECK(blk_document_brackets_tokens_set(self->brackets, &tokens, start, end) == BLK_OK);
-    *before = *given;
+    self->before = *given;
+    self->before_version = self->version;
 }
 
 void lexer_app_follow(lexer_app *self) {

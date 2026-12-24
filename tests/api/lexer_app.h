@@ -35,6 +35,7 @@ typedef struct lexer_app {
     bool has_version;
     lexer_app_lines all;
     lexer_app_lines before; // What the brackets have.
+    uint64_t before_version;
     lexer_app_lines given;
     blk_code_inserted inserted[LEXER_APP_INSERTED_MAX];
     uint32_t inserted_count;
