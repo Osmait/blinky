@@ -58,6 +58,8 @@ pub fn build(b: *std.Build) void {
     });
     const paths = b.addOptions();
     paths.addOptionPath("pretend_server", server.getEmittedBin());
+    paths.addOption(u32, "steps", b.option(u32, "steps", "What the test without a head does") orelse 400);
+    paths.addOption(u64, "seed", b.option(u64, "seed", "Another number does other things") orelse 1);
     root.addOptions("test_paths", paths);
 
     const tests = b.addTest(.{ .root_module = root });

@@ -53,6 +53,7 @@ pub fn main(init: std.process.Init) !void {
 
 test {
     _ = @import("window_test.zig");
+    _ = @import("monkey_test.zig");
     _ = @import("project.zig");
     _ = @import("quick.zig");
     _ = @import("arguments.zig");

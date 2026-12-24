@@ -35,7 +35,7 @@ fn expect_text(model: *const Model, expected: []const u8) !void {
     try std.testing.expectEqualStrings(expected, found);
 }
 
-const Stage = struct {
+pub const Stage = struct {
     files: Files,
     /// Of the first file.
     model: *Model,
@@ -66,7 +66,7 @@ const Stage = struct {
 
     /// Each run is a window of its own, which has the focus only after `focus_gained`. In one of the
     /// empty moments after each input it draws what changed.
-    fn run(stage: *Stage, inputs: []const gpuzi.testing.Input) !void {
+    pub fn run(stage: *Stage, inputs: []const gpuzi.testing.Input) !void {
         var moments: [64]gpuzi.testing.Moment = undefined;
         var count_of: u32 = 0;
         for (0..inputs.len + 1) |index| {
@@ -102,7 +102,7 @@ const Stage = struct {
         });
     }
 
-    fn write(stage: *Stage, text: []const u8) !void {
+    pub fn write(stage: *Stage, text: []const u8) !void {
         const key: gpuzi.testing.Key = @fromBackingInt(1);
         try stage.run(&.{
             .{ .key_pressed = .{ .key = key, .text = gpuzi.testing.KeyText.of(text).? } },
@@ -111,7 +111,7 @@ const Stage = struct {
     }
 
     /// An input method goes on with a word that is not written yet.
-    fn compose(stage: *Stage, text: []const u8) !void {
+    pub fn compose(stage: *Stage, text: []const u8) !void {
         var moments: [12]gpuzi.testing.Moment = undefined;
         for (&moments, 0..) |*moment, index| {
             stage.time_ns += std.time.ns_per_ms;
@@ -135,7 +135,7 @@ const Stage = struct {
     }
 
     /// The mouse goes there and stays for half a second.
-    fn rest(stage: *Stage, at: gpuzi.testing.Point) !void {
+    pub fn rest(stage: *Stage, at: gpuzi.testing.Point) !void {
         var moments: [60]gpuzi.testing.Moment = undefined;
         for (&moments, 0..) |*moment, index| {
             stage.time_ns += 10 * std.time.ns_per_ms;
@@ -484,14 +484,14 @@ test "two clicks select a word, and three a line" {
 }
 
 /// A folder with some files, and the window over the first one.
-const Project = struct {
+pub const Project = struct {
     folder: std.testing.TmpDir,
     room: [std.Io.Dir.max_path_bytes]u8,
     at: []const u8,
     command: [std.Io.Dir.max_path_bytes + 1]u8,
     stage: Stage,
 
-    fn open(own: *Project, files: []const [2][]const u8) !void {
+    pub fn open(own: *Project, files: []const [2][]const u8) !void {
         own.folder = std.testing.tmpDir(.{});
         errdefer own.folder.cleanup();
         for (files) |one| try own.write(one[0], one[1]);
@@ -514,7 +514,7 @@ const Project = struct {
     }
 
     /// Opens it and puts it in the window.
-    fn show(own: *Project, name: []const u8) !void {
+    pub fn show(own: *Project, name: []const u8) !void {
         var room: [std.Io.Dir.max_path_bytes]u8 = undefined;
         try own.stage.files.open(try std.fmt.bufPrint(&room, "{s}/{s}", .{ own.at, name }));
         own.stage.model = &own.stage.files.current().model;
@@ -523,7 +523,7 @@ const Project = struct {
         try own.stage.press("ctrl+tab");
     }
 
-    fn close(own: *Project) void {
+    pub fn close(own: *Project) void {
         own.stage.close();
         own.folder.cleanup();
     }
@@ -728,7 +728,7 @@ test "another name for something, in every file that has it" {
     try own.stage.write("pear");
     try own.stage.press("enter");
     try hear(&own);
-    try expect_said(&own, "2 places of 2 files renamed. They are not saved");
+    try expect_said(&own, "2 places of 2 files renamed, and not saved");
     // The other file was opened, and the one that is seen is the same.
     try std.testing.expectEqual(2, files.list.items.len);
     try std.testing.expectEqual(0, files.at);

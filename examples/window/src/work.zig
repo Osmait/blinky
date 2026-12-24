@@ -220,7 +220,12 @@ pub const Work = struct {
             .rename => {
                 const done = try work.apply(files, from.lsp, from.value);
                 if (done.edits == 0) return work.say("Nothing to rename here", .{});
-                work.say("{d} places of {d} files renamed. They are not saved", .{ done.edits, done.files });
+                work.say("{d} {s} of {d} {s} renamed, and not saved", .{
+                    done.edits,
+                    if (done.edits == 1) "place" else "places",
+                    done.files,
+                    if (done.files == 1) "file" else "files",
+                });
                 work.news = .edited;
             },
             .format => try work.read_format(model, from),
