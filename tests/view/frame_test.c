@@ -193,6 +193,58 @@ static void only_what_changes_has_another_stamp(void) {
     view_close(&self);
 }
 
+// A row is written once if one mark is over some of its pieces, and it stays with little room
+// (#35).
+static void a_mark_over_two_pieces_stays(void) {
+    static view self;
+    bk_frame_limits limits = limits_usual;
+    limits.pieces.looks_max = 4;
+    limits.pieces.marks_max = 1;
+    view_open(&self, "let a\nlet b\nlet c\nlet d", &limits);
+    const bk_decoration_options look = {
+        .range = {.start = 0, .end = 23}, .decoration = {.look = 7, .paint = BK_PAINT_TEXT}};
+    bk_mark added;
+    TEST_CHECK(bk_decorations_add(&self.decorations, &look, &added) == BK_OK);
+    stamps_keep(&self, view_frame(&self));
+    for (uint32_t time = 0; time < 3; time += 1) {
+        const bk_frame *frame = view_frame(&self);
+        TEST_CHECK(frame->left_out == 0);
+        TEST_CHECK(frame->pieces.looks_count == 4);
+        TEST_CHECK(frame->rows[0].pieces_count > 1);
+        for (uint32_t row = 0; row < 4; row += 1) TEST_CHECK(is_same(&self, frame, row, row));
+    }
+    view_close(&self);
+}
+
+// A row that is cut stays only with room for all that it may have (#33).
+static void a_row_that_is_cut_stays(void) {
+    static view self;
+    static char text[8192];
+    memset(text, 'a', sizeof(text) - 1U);
+    for (uint32_t line = 1; line < 5; line += 1) text[(size_t)line * 1500U] = '\n';
+    bk_frame_limits limits = limits_usual;
+    limits.text_max = 5000;
+    view_open(&self, text, &limits);
+    for (uint32_t time = 0; time < 3; time += 1) {
+        const bk_frame *frame = view_frame(&self);
+        TEST_CHECK(frame->left_out == 0);
+        TEST_CHECK(frame->rows[1].bytes == 1000);
+        TEST_CHECK((frame->rows[1].flags & BK_FRAME_ROW_IS_CUT) != 0);
+        TEST_CHECK(time == 0 || is_same(&self, frame, 1, 1));
+        stamps_keep(&self, frame);
+    }
+    // One more row takes the room of the last one, which is told.
+    app_edit(self.document, 0, 0, "b\n");
+    const bk_frame *frame = view_frame(&self);
+    TEST_CHECK(frame->left_out == 1);
+    TEST_CHECK(is_same(&self, frame, 2, 1));
+    TEST_CHECK(frame->rows[5].bytes == 999);
+    // And it is whole again.
+    app_edit(self.document, 0, 2, "");
+    TEST_CHECK(view_frame(&self)->rows[4].bytes == 1000);
+    view_close(&self);
+}
+
 // A row without room for its pieces is not kept as if it had none.
 static void what_has_no_room_is_told_again(void) {
     static view self;
@@ -600,6 +652,8 @@ int main(void) {
         TEST_CASE(colours_come_when_there_is_time),
         TEST_CASE(what_is_not_painted_over_comments),
         TEST_CASE(what_does_not_fit_is_counted),
+        TEST_CASE(a_mark_over_two_pieces_stays),
+        TEST_CASE(a_row_that_is_cut_stays),
         TEST_CASE(colours_that_need_room),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));

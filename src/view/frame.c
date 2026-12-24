@@ -579,6 +579,17 @@ static bool decorations_are_same(
     return true;
 }
 
+// Whether there is room for as many letters of a row of the last frame as it had. How much there is
+// of one that was cut depends on the room, so it needs the one of any row: `left_out` was zero, and
+// so it had that one before.
+static bool row_text_fits(const frame_work *work, const bk_frame_row *old) {
+    const uint32_t room = work->frames->limits.text_max - work->to->text_bytes;
+    const uint32_t bytes_max = work->frames->options.row_bytes_max;
+    BK_ASSERT(work->from->left_out == 0);
+    BK_ASSERT(old->bytes <= bytes_max);
+    return room >= ((old->flags & BK_FRAME_ROW_IS_CUT) != 0 ? bytes_max : old->bytes);
+}
+
 // Whether the row would be made as it was the last time.
 static bool row_can_stay(const frame_work *work, const bk_view_row *view, const bk_frame_row *row,
     const bk_frame_memory *memory) {
@@ -599,11 +610,12 @@ static bool row_can_stay(const frame_work *work, const bk_view_row *view, const 
     if (old_memory->is_painted != memory->is_painted) return false;
     if (old_memory->state != memory->state) return false;
     if (old_memory->brackets != memory->brackets) return false;
-    // How much of it there is may depend on the room that is left.
-    if ((old->flags & BK_FRAME_ROW_IS_CUT) != 0) return false;
-    if (old->bytes != view->bytes) return false;
+    // One that is cut is so at the same place, if there is still something after it.
+    const bool is_cut = (old->flags & BK_FRAME_ROW_IS_CUT) != 0;
+    if (is_cut && view->bytes <= work->frames->options.row_bytes_max) return false;
+    if (!is_cut && old->bytes != view->bytes) return false;
     if (old->decorations_count != row->decorations_count) return false;
-    if (old->bytes > work->frames->limits.text_max - work->to->text_bytes) return false;
+    if (!row_text_fits(work, old)) return false;
     if (!bk_row_pieces_has_room(
             &work->to->pieces, &work->from->pieces, old->pieces, old->pieces_count)) {
         return false;
@@ -713,8 +725,7 @@ static bool row_is_untouched(const frame_work *work, uint32_t old) {
     BK_ASSERT(old < work->from->rows_count);
     if (memory->is_dirty || memory->is_long || memory->has_selection) return false;
     if (memory->line >= work->seen_first && memory->line <= work->seen_last) return false;
-    if ((row->flags & BK_FRAME_ROW_IS_CUT) != 0 || row->decorations_count > 0) return false;
-    if (row->bytes > work->frames->limits.text_max - work->to->text_bytes) return false;
+    if (row->decorations_count > 0 || !row_text_fits(work, row)) return false;
     // It may have looks that nobody asks for now.
     if (!work->has_brackets && memory->brackets != 0) return false;
     if (work->has_brackets) {

@@ -112,6 +112,9 @@ Versions 0.x may break the API. Each one says how to move to it.
 - The page of a screen reader has its rows right, and asking twice gives the same one.
 - A letter without room for its width counts in `left_out` of each frame that has it, and nothing is missing without
   `BLK_VIEW_MEASURES_LETTERS`.
+- A frame where nothing changed says no `left_out` for looks that one mark gives to several pieces, and takes the same with
+  lines of any length.
+- A hint in a very long line does not move what is on the screen before it, and only what is close is measured again.
 - A transform with a pattern that is too large answers `BLK_LIMIT_REACHED`, and not `BLK_UNSUPPORTED`. The usual ones for
   the words of any language fit.
 - Accepting an option of a snippet says the source `BLK_COMPLETION_CHOICES`, as `blk_completion_get`.

@@ -6,6 +6,7 @@
 #include "test.h"
 #include "text/app.h"
 #include "text/document.h"
+#include "text/marks.h"
 #include "text/reader.h"
 #include "view/hints.h"
 #include "view/line_walk.h"
@@ -72,6 +73,27 @@ static void line_edit(uint32_t at, uint32_t removed, const char *added) {
     bk_long_lines_change(&lines, &change);
 }
 
+// A hint that comes, or the same one that goes.
+static void hint_change(uint32_t at, uint32_t bytes, bk_mark *hint, bool is_going) {
+    static const uint8_t words[] = "a hint: with words ";
+    TEST_CHECK(bytes < sizeof(words));
+    if (is_going) {
+        bk_hints_remove(&hints, *hint);
+    } else {
+        const bk_hint_options options = {.mark = {.range = {.start = at, .end = at}},
+            .text = words,
+            .text_bytes = bytes,
+            .width = bytes == 0 ? NARROW : 0};
+        TEST_CHECK(bk_hints_add(&hints, &options, hint) == BK_OK);
+    }
+    const bk_long_change change = {.start = at,
+        .end_old = at,
+        .end_new = at,
+        .hints = is_going ? -1 : 1,
+        .hint_bytes = is_going ? -(int32_t)bytes : (int32_t)bytes};
+    bk_long_lines_change(&lines, &change);
+}
+
 // Every part against a walk of all the line.
 static void line_check(const bk_long_line *own) {
     const bk_line_source source = source_open();
@@ -129,6 +151,34 @@ static void an_edit_reads_only_what_is_close(void) {
     }
     // One part, and sometimes a few more.
     TEST_CHECK(steps < 200U * 4U);
+    line_close();
+}
+
+// It is an edit without letters: what is far is not read again (#32).
+static void a_hint_reads_only_what_is_close(void) {
+    words_write();
+    bk_long_line *own = line_open(256);
+    TEST_CHECK(bk_marks_attach(&hints.marks, document) == BK_OK);
+    (void)steps_until_right(own);
+    test_random random = {.state = 5};
+    bk_mark kept;
+    hint_change(TEXT_BYTES / 2U, 6, &kept, false);
+    (void)steps_until_right(own);
+    line_check(own);
+    uint32_t steps = 0;
+    for (uint32_t turn = 0; turn < 200; turn += 1) {
+        const uint32_t at = turn % 9U == 0 ? TEXT_BYTES / 2U
+                                           : test_random_next(&random) % TEXT_BYTES;
+        bk_mark hint;
+        hint_change(at, turn % 19U, &hint, false);
+        steps += steps_until_right(own);
+        line_check(own);
+        hint_change(at, turn % 19U, &hint, true);
+        steps += steps_until_right(own);
+        line_check(own);
+    }
+    TEST_CHECK(steps < 400U * 4U);
+    bk_marks_detach(&hints.marks, document);
     line_close();
 }
 
@@ -281,6 +331,7 @@ static void misuse_stops_the_program(void) {
 int main(void) {
     static const test_case cases[] = {
         TEST_CASE(an_edit_reads_only_what_is_close),
+        TEST_CASE(a_hint_reads_only_what_is_close),
         TEST_CASE(without_words_it_goes_on_in_steps),
         TEST_CASE(a_tab_after_an_edit),
         TEST_CASE(a_line_that_grows),

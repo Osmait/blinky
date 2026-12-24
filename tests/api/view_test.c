@@ -400,6 +400,39 @@ static void the_row_of_a_place_is_not_an_old_one(void) {
     }
 }
 
+// A ghost text comes and goes with each key. What is before it stays where it is (#32).
+static void a_hint_does_not_move_the_screen(void) {
+    static char text[LONG_TEXT_MAX];
+    const uint32_t bytes = long_line_fill(text);
+    view_world self;
+    blk_view_settings settings = view_world_settings();
+    settings.wrap = BLK_WRAP_ON;
+    settings.width = 100;
+    view_world_open(&self, text, &settings);
+    const uint64_t place = bytes - 20000U;
+    view_world_cursor(&self, place);
+    TEST_CHECK(blk_view_reveal(self.view, place, place, 0, 0) == BLK_OK);
+    (void)view_world_frame(&self);
+    while (blk_view_step(self.view) == 0) continue;
+    const blk_frame frame = view_world_frame(&self);
+    const uint32_t row = frame.rows[0].row_in_line;
+    const uint64_t top = view_world_info(&self).scroll_top;
+    for (uint32_t turn = 0; turn < 4; turn += 1) {
+        const blk_hint hint = {.size = sizeof(hint),
+            .start = place + 200U,
+            .end = place + 200U,
+            .text = {.text = (const uint8_t *)"ghost", .text_bytes = 5}};
+        blk_mark added;
+        TEST_CHECK(blk_view_hint_add(self.view, &hint, &added) == BLK_OK);
+        TEST_CHECK(view_world_frame(&self).rows[0].row_in_line == row);
+        TEST_CHECK(view_world_info(&self).scroll_top == top);
+        TEST_CHECK(blk_view_hint_remove(self.view, added) == BLK_OK);
+        TEST_CHECK(view_world_frame(&self).rows[0].row_in_line == row);
+        TEST_CHECK(view_world_info(&self).scroll_top == top);
+    }
+    view_world_close(&self);
+}
+
 // More long lines around the screen than the view keeps.
 static void many_long_lines_are_near(void) {
     static char text[(20U * 12001U) + 1U];
@@ -557,6 +590,7 @@ int main(void) {
         TEST_CASE(more_letters_than_there_is_room_for),
         TEST_CASE(nothing_is_missing_without_the_option),
         TEST_CASE(the_row_of_a_place_is_not_an_old_one),
+        TEST_CASE(a_hint_does_not_move_the_screen),
         TEST_CASE(many_long_lines_are_near),
         TEST_CASE(what_nobody_saw_is_measured),
         TEST_CASE(a_text_as_high_as_it_can_be),

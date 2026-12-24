@@ -114,6 +114,9 @@ typedef struct bk_long_change {
     uint32_t start; // From the start of the line.
     uint32_t end_old;
     uint32_t end_new;
+    // A hint that comes at `start`, or that goes: nothing of the text changes then.
+    int32_t hints;      // One more, or one less.
+    int32_t hint_bytes; // Of its text.
 } bk_long_change;
 
 void bk_long_lines_change(bk_long_lines *lines, const bk_long_change *change);

@@ -947,10 +947,11 @@ bk_result bk_projection_show(bk_projection *projection, bk_line line, uint32_t l
 
 // Hints ------------------------------------------------------------------------------------------
 
-// The lines that a hint is in, or was: where its mark starts or ends.
-static void hint_forget(bk_projection *projection, bk_mark hint) {
+// The line that a hint is in: where its mark starts or ends. It is there now, or it is going away.
+static void hint_forget(bk_projection *projection, bk_mark hint, bool is_going) {
     const bk_mark_range range = bk_marks_range(&projection->hints.marks, hint);
-    const bool is_after = bk_hints_entry(&projection->hints, hint.index)->is_after;
+    const bk_hint_entry *entry = bk_hints_entry(&projection->hints, hint.index);
+    const bool is_after = entry->is_after;
     const bk_reader reader = bk_document_reader(projection->document);
     const bk_byte place = {is_after ? range.end : range.start};
     const uint32_t line = bk_reader_place(&reader, place).of[BK_SUM_BREAKS];
@@ -958,8 +959,16 @@ static void hint_forget(bk_projection *projection, bk_mark hint) {
     projection->version += 1;
     counted_of(projection, line)->rows = 0;
     projection_forget(projection, line);
-    bk_long_line *own = bk_long_lines_find(&projection->long_lines, line);
-    if (own != NULL) bk_long_line_clear(own);
+    const uint32_t at = place.at - bk_line_start(&reader, (bk_line){line}).of[BK_SUM_BYTES];
+    BK_ASSERT(entry->bytes <= BK_HINT_BYTES_MAX);
+    const int32_t bytes = (int32_t)entry->bytes;
+    const bk_long_change change = {.line = line,
+        .start = at,
+        .end_old = at,
+        .end_new = at,
+        .hints = is_going ? -1 : 1,
+        .hint_bytes = is_going ? -bytes : bytes};
+    bk_long_lines_change(&projection->long_lines, &change);
     bk_spans_lines_change(&projection->spans, line, 0, 0);
     BK_ASSERT(!projection->line.is_valid);
 }
@@ -969,14 +978,14 @@ bk_result bk_projection_hint_add(
     BK_ASSERT(projection->document != NULL);
     BK_ASSERT(options != NULL);
     const bk_result result = bk_hints_add(&projection->hints, options, added);
-    if (result == BK_OK) hint_forget(projection, *added);
+    if (result == BK_OK) hint_forget(projection, *added, false);
     return result;
 }
 
 void bk_projection_hint_remove(bk_projection *projection, bk_mark hint) {
     BK_ASSERT(projection->document != NULL);
     BK_ASSERT(bk_marks_is_used(&projection->hints.marks, hint));
-    hint_forget(projection, hint);
+    hint_forget(projection, hint, true);
     bk_hints_remove(&projection->hints, hint);
 }
 

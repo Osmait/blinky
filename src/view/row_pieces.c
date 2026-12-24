@@ -419,6 +419,20 @@ uint32_t bk_row_pieces_add(bk_row_pieces *pieces, const bk_row_text *row) {
 // Of a frame to the next one
 // -------------------------------------------------------------------------
 
+// How many looks of a piece are its own. A mark over two pieces is written once for both, and they
+// are one after the other.
+static uint32_t looks_own(const bk_row_pieces *from, uint32_t first, uint32_t index) {
+    const bk_row_piece *piece = &from->items[index];
+    BK_ASSERT(first <= index);
+    BK_ASSERT(index < from->items_count);
+    if (index == first) return piece->looks_count;
+    const bk_row_piece *before = &from->items[index - 1U];
+    const bool is_shared = piece->looks_count > 0 && before->looks_count > 0 &&
+                           before->looks == piece->looks;
+    BK_ASSERT(!is_shared || before->looks_count == piece->looks_count);
+    return is_shared ? 0 : piece->looks_count;
+}
+
 bool bk_row_pieces_has_room(
     const bk_row_pieces *pieces, const bk_row_pieces *from, uint32_t first, uint32_t count) {
     BK_ASSERT(pieces != from);
@@ -427,7 +441,7 @@ bool bk_row_pieces_has_room(
     if (count > pieces->items_max - pieces->items_count) return false;
     uint32_t looks = 0;
     for (uint32_t index = 0; index < count; index += 1) {
-        looks += from->items[first + index].looks_count;
+        looks += looks_own(from, first, first + index);
     }
     return looks <= pieces->looks_max - pieces->looks_count;
 }
@@ -438,11 +452,12 @@ void bk_row_pieces_copy(
     for (uint32_t index = 0; index < count; index += 1) {
         bk_row_piece piece = from->items[first + index];
         const uint32_t *looks = &from->looks[piece.looks];
-        piece.looks = pieces->looks_count;
-        for (uint32_t look = 0; look < piece.looks_count; look += 1) {
+        const uint32_t own = looks_own(from, first, first + index);
+        for (uint32_t look = 0; look < own; look += 1) {
             pieces->looks[pieces->looks_count + look] = looks[look];
         }
-        pieces->looks_count += piece.looks_count;
+        pieces->looks_count += own;
+        piece.looks = pieces->looks_count - piece.looks_count;
         pieces->items[pieces->items_count] = piece;
         pieces->items_count += 1;
     }

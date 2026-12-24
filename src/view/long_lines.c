@@ -602,6 +602,7 @@ uint32_t bk_long_line_part(
 
 static void line_edit(bk_long_line *own, const bk_long_change *change) {
     BK_ASSERT(change->start <= change->end_old);
+    BK_ASSERT(change->hint_bytes >= 0 || own->hint_bytes >= 0U - (uint32_t)change->hint_bytes);
     BK_ASSERT(change->end_old <= own->text_bytes);
     // The letter after a walk is read to know where the one before ends.
     uint32_t low = 0;
@@ -622,10 +623,15 @@ static void line_edit(bk_long_line *own, const bk_long_change *change) {
     part_rows_set(own, low, own->rows_of[low] + rows - own->rows);
     const uint32_t moved = change->end_new - change->end_old;
     for (uint32_t part = low + 1U; part < own->count; part += 1) {
-        own->starts[part] += moved;
+        own->starts[part] += moved + (uint32_t)change->hint_bytes;
         own->texts[part] += moved;
+        // They start after it. A guess counts the hints when somebody looks at it.
+        if (part_is(own, part, BK_LONG_PART_GUESS)) continue;
+        BK_ASSERT(change->hints >= 0 || own->walks[part].hint > 0);
+        own->walks[part].hint += (uint32_t)change->hints;
     }
     own->text_bytes += moved;
+    own->hint_bytes += (uint32_t)change->hint_bytes;
     own->is_edited = true;
     part_uncount(own, low);
     part_unlink(own, low + 1U);

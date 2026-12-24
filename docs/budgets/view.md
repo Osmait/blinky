@@ -186,6 +186,7 @@ all its parts are both.
 - **After an edit** the part with the edit is not counted, and the next one is not linked. The others only move. The walk
   goes on from the part of the edit, and when it gets to the start of the next one in the same state, the rest of the
   line is right without reading it. In code that is almost always the next part.
+- **A hint that comes or goes** is an edit without letters, at its place. The parts after it move by its bytes.
 - **Where it never meets**, as in Chinese without spaces, each letter moves every cut after it. The walk stops after some
   rows, and the rest goes on in the steps of the projection. Until then, the rows of the rest start where they did.
 - **A line that nobody walked**, or with another width, starts with parts that are a guess: every 4 KiB, wherever that is.
@@ -280,8 +281,8 @@ made again as if its line had changed.
 Most rows are **taken as they were**, without looking at their line. Each row keeps which line it is of, which one of
 its rows, and where the line starts and ends, and an edit moves those numbers. The line of the next row is known from
 the row before it and the span that both are in, so nothing is read from the text. A row is looked at if its line
-changed, has a selection or some mark, or is cut in parts; if it was cut short; or if its colours or its brackets may be
-others. After a jump of the screen no old row is near, and nobody looks for them.
+changed, has a selection or some mark, or is cut in parts; or if its colours or its brackets may be others. One that was
+cut short stays only with room for the longest row that there may be, as how much of it is seen depends on that. After a jump of the screen no old row is near, and nobody looks for them.
 
 In the same way, who goes down the screen keeps the span where it is, and who goes over the lines keeps the leaf of the
 tree: from one span to the next there is no search from the root.

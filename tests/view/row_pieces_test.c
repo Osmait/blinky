@@ -188,6 +188,36 @@ static void looks_go_by_their_order(void) {
     TEST_CHECK(pieces.items[4].looks_count == 0);
 }
 
+// A mark over two pieces is written once, also in the next frame (#35).
+static void what_is_copied_takes_as_much(void) {
+    static bk_row_pieces frames[2];
+    static alignas(BK_ARENA_ALIGNMENT_BYTES_MAX) uint8_t memory_of_other[4096];
+    frames[0] = pieces_open(8, 2, 2);
+    bk_arena arena = bk_arena_open(memory_of_other, sizeof(memory_of_other));
+    const bk_row_pieces_limits limits = {.items_max = 8, .looks_max = 2, .marks_max = 2};
+    frames[1] = bk_row_pieces_create(&arena, &limits);
+    static const uint32_t tokens[] = {2, 4, 6};
+    const bk_row_text row = {
+        .text = (const uint8_t *)"abcdef", .bytes = 6, .tokens = tokens, .tokens_count = 3};
+    const bk_row_mark marks[] = {mark_text(1, 5, 10, 0), mark_text(5, 6, 11, 0)};
+    for (uint32_t index = 0; index < 2; index += 1) bk_row_pieces_mark(&frames[0], &marks[index]);
+    const uint32_t count = bk_row_pieces_add(&frames[0], &row);
+    TEST_CHECK(count == 5);
+    const uint32_t looks = frames[0].looks_count;
+    TEST_CHECK(looks == 2 && frames[0].left_out == 0);
+    for (uint32_t turn = 0; turn < 4; turn += 1) {
+        const bk_row_pieces *from = &frames[turn % 2U];
+        bk_row_pieces *to = &frames[1U - (turn % 2U)];
+        bk_row_pieces_clear(to);
+        TEST_CHECK(bk_row_pieces_has_room(to, from, 0, count));
+        bk_row_pieces_copy(to, from, 0, count);
+        TEST_CHECK(to->looks_count == looks);
+        TEST_CHECK(bk_row_pieces_are_same(to, from, 0, count));
+        TEST_CHECK(to->looks[to->items[1].looks] == 10);
+        TEST_CHECK(to->looks[to->items[4].looks] == 11);
+    }
+}
+
 static void what_does_not_fit_loses_no_letters(void) {
     bk_row_pieces pieces = pieces_open(3, 8, 2);
     static const uint32_t tokens[] = {1, 2, 3, 4, 5, 6};
@@ -307,6 +337,7 @@ int main(void) {
         TEST_CASE(what_does_not_fit_loses_no_letters),
         TEST_CASE(letters_that_hide_code_are_shown),
         TEST_CASE(letters_that_look_as_the_others),
+        TEST_CASE(what_is_copied_takes_as_much),
         TEST_CASE(a_token_that_ends_inside_of_a_letter),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
