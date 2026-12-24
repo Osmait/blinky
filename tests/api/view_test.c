@@ -698,6 +698,25 @@ static void where_each_letter_is(void) {
     }
 }
 
+// A frame gives the first letters of a long row, and these are the same ones.
+static void the_letters_of_a_row_that_is_cut(void) {
+    view_world self;
+    blk_view_settings settings = view_world_settings();
+    settings.row_bytes_max = 5;
+    view_world_open(&self,
+        "ab\xE4\xBD\xA0"
+        "cd\nab\xE4\xBD\xA0\xE5\xA5\xBD",
+        &settings);
+    const blk_frame frame = view_world_frame(&self);
+    blk_row_letter all[LETTERS_MAX];
+    for (uint32_t row = 0; row < 2; row += 1) {
+        TEST_CHECK((frame.rows[row].flags & BLK_FRAME_ROW_IS_CUT) != 0);
+        TEST_CHECK(frame.rows[row].bytes == 5);
+        TEST_CHECK(letters_check(&self, &frame.rows[row], all) == 3);
+    }
+    view_world_close(&self);
+}
+
 // A byte of the row is not one of the text any more, and a hint with a width is one letter.
 static void where_the_letters_of_a_hint_are(void) {
     view_world self;
@@ -742,6 +761,7 @@ int main(void) {
         TEST_CASE(what_the_app_shows),
         TEST_CASE(letters_of_the_app),
         TEST_CASE(where_each_letter_is),
+        TEST_CASE(the_letters_of_a_row_that_is_cut),
         TEST_CASE(where_the_letters_of_a_hint_are),
         TEST_CASE(letters_that_are_refused),
         TEST_CASE(what_waits_for_a_width),

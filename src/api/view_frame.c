@@ -168,10 +168,10 @@ blk_result blk_view_info_get(blk_view *view, blk_view_info *info) {
 // Places -----------------------------------------------------------------------------------------
 
 // The letters of a row, which are valid until somebody asks for another one.
-static bk_row_letters api_row_letters(api_view *self, const bk_view_row *row) {
+static bk_row_letters api_row_letters(api_view *self, const bk_view_row *row, uint32_t bytes_max) {
+    BK_ASSERT(bytes_max <= self->row_bytes_max);
     BK_ASSERT(self->projection.line.line == row->line);
-    const uint32_t bytes = bk_row_text_copy(
-        &self->projection, row, self->row_text, self->row_bytes_max);
+    const uint32_t bytes = bk_row_text_copy(&self->projection, row, self->row_text, bytes_max);
     BK_ASSERT(bytes <= row->bytes);
     return (bk_row_letters){
         .projection = &self->projection, .row = row, .text = self->row_text, .bytes = bytes};
@@ -194,7 +194,7 @@ static void hit_find(api_view *self, int32_t x, int32_t y, blk_view_hit *hit, bo
     const uint64_t height = down > space ? down - space : 0;
     const bk_vertical_spot spot = bk_vertical_at(projection, height);
     const bk_view_row row = bk_projection_row(projection, spot.row);
-    const bk_row_letters letters = api_row_letters(self, &row);
+    const bk_row_letters letters = api_row_letters(self, &row, self->row_bytes_max);
     const uint64_t width = pixel_of(bk_scroll_left(&self->scroll), x) * self->settings.units;
     const uint32_t at = bk_row_at_width(&letters, width, is_rough);
     const uint64_t row_width = bk_row_width(&letters, is_rough);
@@ -248,7 +248,7 @@ blk_result blk_view_box_get(blk_view *view, uint64_t place, uint32_t aside, blk_
     while (bk_projection_is_moving(projection, &settling)) {
         const bk_view_place seen = bk_vertical_place(projection, &asked, &found);
         row = bk_projection_row(projection, seen.row);
-        const bk_row_letters letters = api_row_letters(self, &row);
+        const bk_row_letters letters = api_row_letters(self, &row, self->row_bytes_max);
         const uint32_t at = seen.at < letters.bytes ? seen.at : letters.bytes;
         width = bk_row_width_before(&letters, at, &is_rough);
     }
@@ -270,12 +270,13 @@ blk_result blk_view_letters(blk_view *view, uint32_t row, uint32_t first, blk_ro
     *count = 0;
     if (!bk_api_view_settle(self)) return BLK_NEEDS_WIDTHS;
     bk_projection *projection = &self->projection;
+    const uint32_t bytes_max = self->frames.options.row_bytes_max; // As a frame.
     bool is_rough = false;
     bk_settling settling = {.turns = 0};
     while (bk_projection_is_moving(projection, &settling)) {
         if (row >= bk_projection_rows(projection)) return BLK_INVALID;
         const bk_view_row found = bk_projection_row(projection, row);
-        const bk_row_letters own = api_row_letters(self, &found);
+        const bk_row_letters own = api_row_letters(self, &found, bytes_max);
         *count = bk_row_letters_copy(&own, first, letters, letters_max, &is_rough);
     }
     if (is_rough || bk_projection_is_rough(projection)) return BLK_NEEDS_WIDTHS;

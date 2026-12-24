@@ -1919,8 +1919,8 @@ typedef struct blk_row_letter {
 // Where the letters of a row are, for an app that paints them with a font: it splits no text, and
 // needs no table of Unicode. `row` is the one of a `blk_frame_row`, and the text is the one of now,
 // so it goes with the frame that was just made. Copies as many as fit from the one number `first`
-// on, and `*count` is how many the row has. It reads all of the row, so an app asks again only for
-// a row with another stamp. BLK_INVALID if there is no such row.
+// on, and `*count` is how many the row has up to `row_bytes_max`. It reads all of the row, so an
+// app asks again only for a row with another stamp. BLK_INVALID if there is no such row.
 blk_result blk_view_letters(blk_view *view, uint32_t row, uint32_t first, blk_row_letter *letters,
     uint32_t letters_max, uint32_t *count);
 
