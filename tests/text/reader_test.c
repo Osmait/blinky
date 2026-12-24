@@ -122,7 +122,7 @@ static void a_line_seen_is_the_same_line(void) {
             const uint64_t copied = bk_reader_copy(&reader, (bk_byte){at}, copy, sizeof(copy));
             TEST_CHECK(bk_reader_copy_near(
                            &reader, (bk_byte){at}, near_copy, sizeof(copy), &seen.near) == copied);
-            TEST_CHECK(memcmp(copy, near_copy, copied) == 0);
+            TEST_CHECK(memcmp(copy, near_copy, (size_t)copied) == 0);
             const uint32_t kind = test_random_next(&random) % 8U;
             if (kind == 0) line = test_random_next(&random) % lines;
             if (kind > 2) line = line + 1U < lines ? line + 1U : 0;
