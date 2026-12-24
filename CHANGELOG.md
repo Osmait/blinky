@@ -106,6 +106,7 @@ Versions 0.x may break the API. Each one says how to move to it.
   and `[\c1]` is a control character.
 - A transform of a snippet with the flag `m` does the same in a document with `\r\n` as in one with `\n`: `^` and `$` see
   each line once.
+- Inside, one function says which bytes are letters of a word, where there were seven. Nothing changes outside.
 
 ## 0.8: language servers
 

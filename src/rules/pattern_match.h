@@ -103,8 +103,5 @@ void bk_pattern_run_again(bk_pattern_run *run, uint32_t from);
 /// many each call had.
 bk_match_result bk_pattern_run_go(bk_pattern_run *run, uint64_t steps);
 
-// Whether `\w` has that byte.
-bool bk_pattern_byte_is_word(uint8_t byte);
-
 /// Whether a set has a letter.
 bool bk_pattern_set_has(const bk_pattern *pattern, uint32_t set, uint32_t letter);

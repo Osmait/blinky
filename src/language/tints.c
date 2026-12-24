@@ -1,6 +1,7 @@
 #include "language/tints.h"
 
 #include "base/assert.h"
+#include "base/bytes.h"
 #include "base/tree_nodes.h"
 #include "base/units.h"
 #include "base/utf8.h"
@@ -252,17 +253,11 @@ static bool hex_read(tint_reading *reading, bk_tint *tint) {
     return true;
 }
 
-static bool is_word_letter(uint32_t point) {
-    const uint32_t small = point | 32U;
-    if (point >= 0x80U) return false; // As `\b` of a pattern without `u`.
-    return (small >= 'a' && small <= 'z') || (point >= '0' && point <= '9') || point == '_';
-}
-
 // Whether a tint may start with a letter, by the one before it.
 static bool may_start(uint32_t before, uint32_t point) {
     BK_ASSERT(point <= 0x10FFFFU);
     BK_ASSERT(before <= 0x10FFFFU);
-    if (point == 'r' || point == 'h') return !is_word_letter(before);
+    if (point == 'r' || point == 'h') return !bk_byte_is_word(before);
     if (point != '#') return false;
     return before == '\'' || before == '"' || bk_letter_is_space(before);
 }

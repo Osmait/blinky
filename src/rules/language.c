@@ -1,6 +1,7 @@
 #include "rules/language.h"
 
 #include "base/assert.h"
+#include "base/bytes.h"
 #include "base/memory.h"
 #include "base/utf8.h"
 #include "rules/grammar.h"
@@ -64,7 +65,7 @@ static bool word_has(uint32_t point) {
     if (bk_letter_is_space(point)) return false;
     const bool is_mark = point > ' ' && point < 0x7FU;
     BK_ASSERT(!is_mark || point <= UINT8_MAX);
-    return !is_mark || bk_pattern_byte_is_word((uint8_t)point);
+    return !is_mark || bk_byte_is_word((uint8_t)point);
 }
 
 static bool word_is_digit(bk_name line, uint32_t at) {
@@ -81,7 +82,7 @@ static uint32_t word_number_end(bk_name line, uint32_t at) {
     while (word_is_digit(line, end)) end += 1U;
     if (end == line.size || line.text[end] != '.' || !word_is_digit(line, end + 1U)) return at;
     end += 1U;
-    while (end < line.size && bk_pattern_byte_is_word(line.text[end])) end += 1U;
+    while (end < line.size && bk_byte_is_word(line.text[end])) end += 1U;
     BK_ASSERT(end > at);
     return end;
 }
@@ -239,8 +240,8 @@ static bool text_ends_with(bk_name text, bk_name bracket) {
     if (bracket.size == 0 || bracket.size > size) return false;
     const uint32_t start = size - bracket.size;
     if (!bk_memory_is_equal(&text.text[start], bracket.text, bracket.size)) return false;
-    return start == 0 || !bk_pattern_byte_is_word(bracket.text[0]) ||
-           !bk_pattern_byte_is_word(text.text[start - 1U]);
+    return start == 0 || !bk_byte_is_word(bracket.text[0]) ||
+           !bk_byte_is_word(text.text[start - 1U]);
 }
 
 static bool text_starts_with(bk_name text, bk_name bracket) {
@@ -254,8 +255,7 @@ static bool text_starts_with(bk_name text, bk_name bracket) {
     if (!bk_memory_is_equal(&text.text[start], bracket.text, bracket.size)) return false;
     const uint32_t end = start + bracket.size;
     const uint8_t last = bracket.text[bracket.size - 1U];
-    return end == text.size || !bk_pattern_byte_is_word(last) ||
-           !bk_pattern_byte_is_word(text.text[end]);
+    return end == text.size || !bk_byte_is_word(last) || !bk_byte_is_word(text.text[end]);
 }
 
 static bool enter_rule_matches(const bk_language *language, bk_pattern_room *room,
@@ -319,7 +319,7 @@ static bk_name file_name(bk_name path, uint8_t small[FILE_NAME_BYTES_MAX]) {
     BK_ASSERT(size <= FILE_NAME_BYTES_MAX);
     for (uint32_t index = 0; index < size; index += 1) {
         const uint8_t byte = path.text[start + index];
-        small[index] = byte >= 'A' && byte <= 'Z' ? (uint8_t)(byte | 0x20U) : byte;
+        small[index] = bk_byte_lower(byte);
     }
     return (bk_name){.text = small, .size = size};
 }
@@ -380,7 +380,7 @@ bk_code_kind bk_code_kind_of(bk_name type) {
     uint32_t start = 0;
     while (start < type.size) {
         uint32_t end = start;
-        while (end < type.size && bk_pattern_byte_is_word(type.text[end])) end += 1;
+        while (end < type.size && bk_byte_is_word(type.text[end])) end += 1;
         for (uint32_t index = 0; index < sizeof(known) / sizeof(known[0]); index += 1) {
             if (known[index].size != end - start) continue;
             if (bk_memory_is_equal(&type.text[start], known[index].text, end - start)) {

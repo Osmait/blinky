@@ -2,10 +2,10 @@
 
 #include "base/arena.h"
 #include "base/assert.h"
+#include "base/bytes.h"
 #include "base/memory.h"
 #include "base/utf8.h"
 #include "rules/pattern.h"
-#include "rules/pattern_match.h"
 #include "rules/pattern_set.h"
 
 #include <stdalign.h>
@@ -399,7 +399,7 @@ static void parse_group_name(bk_pattern_workshop *shop) {
     for (uint32_t index = 0; index < name.size; index += 1) {
         const uint8_t byte = shop->source[name.start + index];
         const bool is_number = byte >= '0' && byte <= '9';
-        const bool is_letter = bk_pattern_byte_is_word(byte) || byte == '$' || byte >= 0x80;
+        const bool is_letter = bk_byte_is_word(byte) || byte == '$' || byte >= 0x80;
         // JavaScript also lets a letter be written as `\u0061`.
         if (byte == '\\') (void)bk_pattern_fail(shop, BK_PATTERN_UNKNOWN);
         if (!is_letter || (is_number && index == 0)) (void)bk_pattern_fail(shop, BK_PATTERN_WRONG);
@@ -591,7 +591,7 @@ static bool parse_escape_letter(bk_pattern_workshop *shop, bool is_class, uint32
         const bool is_letter = control >= 'a' && control <= 'z';
         // In a class it may also be a number or `_`, if there is no `u`.
         const bool is_other = is_class && (shop->flags & BK_PATTERN_UNICODE) == 0 &&
-                              bk_pattern_byte_is_word(parse_look(shop, 0));
+                              bk_byte_is_word(parse_look(shop, 0));
         if (!is_letter && !is_other) {
             // The backslash is a letter, and the `c` comes later.
             if ((shop->flags & BK_PATTERN_UNICODE) != 0) return false;

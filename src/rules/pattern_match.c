@@ -133,11 +133,6 @@ static inline bool set_has_ascii(const bk_pattern_set *set, uint8_t byte) {
     return ((set->ascii[byte >> 6U] >> (byte & 63U)) & 1U) != 0;
 }
 
-bool bk_pattern_byte_is_word(uint8_t byte) {
-    const uint32_t small = byte | 0x20U;
-    return (byte >= '0' && byte <= '9') || (small >= 'a' && small <= 'z') || byte == '_';
-}
-
 bool bk_pattern_set_has(const bk_pattern *pattern, uint32_t set, uint32_t letter) {
     BK_ASSERT(letter <= BK_PATTERN_POINT_MAX);
     BK_ASSERT(pattern->sets != NULL);
@@ -472,7 +467,7 @@ static bool step_clear(matcher *self, const bk_pattern_op *op) {
 // one more way to be written.
 static bool letter_is_word(const uint8_t *text, bool is_wide) {
     BK_ASSERT(!bk_utf8_is_tail(text[0]));
-    if (text[0] < 0x80) return bk_pattern_byte_is_word(text[0]);
+    if (text[0] < 0x80) return bk_byte_is_word(text[0]);
     if (!is_wide) return false;
     const uint32_t letter = letter_read(text, letter_bytes(text[0]));
     BK_ASSERT(letter >= 0x80);

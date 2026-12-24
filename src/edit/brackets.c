@@ -2,6 +2,7 @@
 
 #include "base/arena.h"
 #include "base/assert.h"
+#include "base/bytes.h"
 #include "base/tree_nodes.h"
 #include "base/units.h"
 #include "edit/tokens.h"
@@ -60,15 +61,6 @@ bk_brackets bk_brackets_create(bk_arena *arena, uint32_t line_bytes_max) {
     };
 }
 
-// `\w` of JavaScript, without the flag `u`.
-static bool brackets_is_word_byte(uint8_t byte) {
-    BK_ASSERT(byte != '\n');
-    const bool is_letter = (byte >= 'a' && byte <= 'z') || (byte >= 'A' && byte <= 'Z');
-    const bool is_word = is_letter || (byte >= '0' && byte <= '9') || byte == '_';
-    BK_ASSERT(!is_word || byte < 0x80U);
-    return is_word;
-}
-
 static bk_name brackets_name(const bk_brackets *brackets, uint32_t name) {
     BK_ASSERT(brackets->languages != NULL);
     BK_ASSERT(name != BK_NAME_NONE);
@@ -118,7 +110,7 @@ static void brackets_rich_add(bk_brackets *brackets, uint32_t name, bool is_clos
     BK_ASSERT(brackets->rich_count < BK_BRACKETS_TEXTS_MAX);
     bool is_word = text.size > 0;
     for (uint32_t at = 0; at < text.size; at += 1) {
-        is_word = is_word && (text.text[at] == ' ' || brackets_is_word_byte(text.text[at]));
+        is_word = is_word && (text.text[at] == ' ' || bk_byte_is_word(text.text[at]));
     }
     brackets->rich[brackets->rich_count] = (bk_bracket_text){
         .name = name, .is_close = is_close, .is_word = is_word};

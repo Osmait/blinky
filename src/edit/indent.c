@@ -1,6 +1,7 @@
 #include "edit/indent.h"
 
 #include "base/assert.h"
+#include "base/bytes.h"
 #include "base/units.h"
 #include "base/utf8.h"
 #include "edit/brackets.h"
@@ -216,19 +217,12 @@ static bool indent_line(
     return true;
 }
 
-// Whether `\w` of JavaScript has a byte.
-static bool indent_is_word_byte(uint8_t byte) {
-    BK_ASSERT(byte != '\n');
-    const bool is_letter = (byte >= 'a' && byte <= 'z') || (byte >= 'A' && byte <= 'Z');
-    return is_letter || (byte >= '0' && byte <= '9') || byte == '_';
-}
-
 // `\b` between `at - 1` and `at` of a text.
 static bool indent_is_boundary(bk_name text, uint32_t at) {
     BK_ASSERT(at <= text.size);
     BK_ASSERT(text.text != NULL);
-    const bool is_word_before = at > 0 && indent_is_word_byte(text.text[at - 1U]);
-    const bool is_word_after = at < text.size && indent_is_word_byte(text.text[at]);
+    const bool is_word_before = at > 0 && bk_byte_is_word(text.text[at - 1U]);
+    const bool is_word_after = at < text.size && bk_byte_is_word(text.text[at]);
     return is_word_before != is_word_after;
 }
 
@@ -243,7 +237,7 @@ static bool indent_is_bracket_at(bk_name piece, uint32_t at, bk_name bracket) {
     bool is_word = true;
     for (uint32_t index = 0; index < bracket.size; index += 1) {
         const uint8_t byte = bracket.text[index];
-        is_word = is_word && (byte == ' ' || indent_is_word_byte(byte));
+        is_word = is_word && (byte == ' ' || bk_byte_is_word(byte));
     }
     if (!is_word) return true;
     return indent_is_boundary(piece, at) && indent_is_boundary(piece, at + bracket.size);
@@ -916,7 +910,7 @@ static bool indent_is_electric(const bk_editor *editor, bk_name typed) {
         bool is_same = true;
         for (uint32_t at = 0; at < typed.size; at += 1) {
             const uint8_t byte = last.text[at];
-            const uint8_t lower = byte >= 'A' && byte <= 'Z' ? (uint8_t)(byte + 32U) : byte;
+            const uint8_t lower = bk_byte_lower(byte);
             is_same = is_same && lower == typed.text[at];
         }
         if (is_same) return true;
@@ -962,8 +956,7 @@ static bool indent_electric_text(
         bk_names_at(&editor->languages->names, editor->brackets.rich[found].name).size;
     uint8_t *lower = &editor->lines[(uint64_t)INDENT_PREVIOUS * editor->line_bytes_max];
     for (uint32_t at = 0; at < size; at += 1) {
-        const uint8_t byte = joined[start + at];
-        lower[at] = byte >= 'A' && byte <= 'Z' ? (uint8_t)(byte + 32U) : byte;
+        lower[at] = bk_byte_lower(joined[start + at]);
     }
     *bracket = (bk_name){.text = lower, .size = size};
     return true;

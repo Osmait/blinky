@@ -2,6 +2,7 @@
 
 #include "test.h"
 
+#include <stdbool.h>
 #include <stdint.h>
 #include <string.h>
 
@@ -58,6 +59,28 @@ static void each_byte_may_be_one_of_a_few(void) {
     }
 }
 
+// The list, and not the same comparisons again.
+static void the_letters_of_a_word(void) {
+    static const char small[] = "abcdefghijklmnopqrstuvwxyz";
+    static const char capital[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
+    bool is_word[256] = {['_'] = true};
+    uint8_t lower[256];
+    for (uint32_t byte = 0; byte < 256; byte += 1) lower[byte] = (uint8_t)byte;
+    for (uint32_t index = 0; index < 26; index += 1) {
+        is_word[(uint8_t)small[index]] = true;
+        is_word[(uint8_t)capital[index]] = true;
+        lower[(uint8_t)capital[index]] = (uint8_t)small[index];
+    }
+    for (uint32_t digit = '0'; digit <= '9'; digit += 1) is_word[digit] = true;
+    for (uint32_t byte = 0; byte < 256; byte += 1) {
+        TEST_CHECK(bk_byte_is_word(byte) == is_word[byte]);
+        TEST_CHECK(bk_byte_lower((uint8_t)byte) == lower[byte]);
+    }
+    // Letters whose last byte would be one, and the ones that only `u` adds.
+    TEST_CHECK(!bk_byte_is_word(0x161) && !bk_byte_is_word(0x10061));
+    TEST_CHECK(!bk_byte_is_word(0x17F) && !bk_byte_is_word(0x212A));
+}
+
 static void look_in_nothing(void) {
     const bk_byte_pair pair = {.distance = 0, .ways = 1, .first = {'a'}, .last = {'a'}};
     (void)bk_bytes_find_pair(0, 1, &pair);
@@ -72,6 +95,7 @@ int main(void) {
         TEST_CASE(every_place_is_found),
         TEST_CASE(one_byte_is_also_a_pair),
         TEST_CASE(each_byte_may_be_one_of_a_few),
+        TEST_CASE(the_letters_of_a_word),
         TEST_CASE(misuse_stops_the_program),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));

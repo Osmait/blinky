@@ -1,6 +1,7 @@
 #include "language/lookalikes.h"
 
 #include "base/assert.h"
+#include "base/bytes.h"
 #include "base/tree_nodes.h"
 #include "base/units.h"
 #include "base/utf8.h"
@@ -135,18 +136,13 @@ uint32_t bk_lookalike_usual_in(const bk_lookalike_options *options, uint32_t poi
     return usual;
 }
 
-static bool is_ascii_word(uint32_t point) {
-    const bool is_letter = (point | 32U) >= 'a' && (point | 32U) <= 'z';
-    return is_letter || (point >= '0' && point <= '9') || point == '_';
-}
-
 // The letters that no word has, by the usual pattern of Monaco.
 static bool is_between_words(uint32_t point) {
     BK_ASSERT(point <= 0x10FFFFU);
     if (point >= 0x80U) return bk_letter_is_space(point);
     BK_ASSERT(point < 0x80U);
     // The ones that are neither seen nor a space are part of words.
-    return !is_ascii_word(point) && (is_basic(point) || bk_letter_is_space(point));
+    return !bk_byte_is_word(point) && (is_basic(point) || bk_letter_is_space(point));
 }
 
 typedef struct word_window {
@@ -181,7 +177,7 @@ static uint32_t word_start(const word_window *window, uint32_t at) {
     }
     if (start == 0 || window->text[start - 1U] != '.') return start;
     if (window->text[start] < '0' || window->text[start] > '9') return start;
-    while (start < at && is_ascii_word(window->text[start])) {
+    while (start < at && bk_byte_is_word(window->text[start])) {
         start += 1;
     }
     BK_ASSERT(start <= at);

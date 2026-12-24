@@ -2,6 +2,7 @@
 
 #include "base/arena.h"
 #include "base/assert.h"
+#include "base/bytes.h"
 #include "rules/grammar.h"
 #include "rules/names.h"
 
@@ -10,30 +11,14 @@
 #include <stddef.h>
 #include <stdint.h>
 
-static uint8_t bracket_kinds_lower(uint8_t byte) {
-    const uint8_t lower = byte >= 'A' && byte <= 'Z' ? (uint8_t)(byte + ('a' - 'A')) : byte;
-    BK_ASSERT(lower >= byte);
-    BK_ASSERT(lower - byte == 0 || lower - byte == 'a' - 'A');
-    return lower;
-}
-
 bool bk_brackets_is_same_text(bk_name one, bk_name other) {
     BK_ASSERT(one.text != NULL || one.size == 0);
     BK_ASSERT(other.text != NULL || other.size == 0);
     if (one.size != other.size) return false;
     for (uint32_t at = 0; at < one.size; at += 1) {
-        if (bracket_kinds_lower(one.text[at]) != bracket_kinds_lower(other.text[at])) return false;
+        if (bk_byte_lower(one.text[at]) != bk_byte_lower(other.text[at])) return false;
     }
     return true;
-}
-
-// `\w` of JavaScript, without the flag `u`.
-static bool bracket_kinds_is_word(uint8_t byte) {
-    const uint8_t lower = bracket_kinds_lower(byte);
-    const bool is_word = (lower >= 'a' && lower <= 'z') || (byte >= '0' && byte <= '9') ||
-                         byte == '_';
-    BK_ASSERT(!is_word || byte < 0x80U);
-    return is_word;
 }
 
 // Making them ------------------------------------------------------------------------------------
@@ -104,8 +89,8 @@ static void bracket_kinds_insert(
         .language = kinds->kinds[0].language,
         .size = text.size,
         .is_close = is_close,
-        .is_bound_before = first == ' ' || bracket_kinds_is_word(first),
-        .is_bound_after = last == ' ' || bracket_kinds_is_word(last)};
+        .is_bound_before = first == ' ' || bk_byte_is_word(first),
+        .is_bound_after = last == ' ' || bk_byte_is_word(last)};
     list->count += 1;
 }
 
@@ -144,7 +129,7 @@ static uint32_t bracket_kinds_same(const bk_bracket_kinds *kinds, const bk_names
         if (!bk_brackets_is_same_text(text, lower)) continue;
         bool is_lower = true;
         for (uint32_t at = 0; at < lower.size; at += 1) {
-            is_lower = is_lower && lower.text[at] == bracket_kinds_lower(lower.text[at]);
+            is_lower = is_lower && lower.text[at] == bk_byte_lower(lower.text[at]);
         }
         if (is_lower) return other;
     }
@@ -162,7 +147,7 @@ static void bracket_kinds_end(
         bk_bracket_kind *own = &kinds->kinds[kind];
         own->index = (uint16_t)index;
         own->same = (uint16_t)bracket_kinds_same(kinds, names, list, kind);
-        const uint8_t start = bracket_kinds_lower(bk_names_at(names, own->name).text[0]);
+        const uint8_t start = bk_byte_lower(bk_names_at(names, own->name).text[0]);
         const uint8_t other = start >= 'a' && start <= 'z' ? (uint8_t)(start - 32U) : start;
         list->starts[start / 64U] |= 1ULL << (start % 64U);
         list->starts[other / 64U] |= 1ULL << (other % 64U);
@@ -225,8 +210,8 @@ bool bk_bracket_closes_coloured(const bk_bracket_kind *close, const bk_bracket_k
 static bool bracket_kinds_is_boundary(const bk_bracket_part *part, uint32_t at) {
     BK_ASSERT(at >= part->from);
     BK_ASSERT(at <= part->end);
-    const bool is_word_before = at > part->from && bracket_kinds_is_word(part->line[at - 1U]);
-    const bool is_word_after = at < part->end && bracket_kinds_is_word(part->line[at]);
+    const bool is_word_before = at > part->from && bk_byte_is_word(part->line[at - 1U]);
+    const bool is_word_after = at < part->end && bk_byte_is_word(part->line[at]);
     return is_word_before != is_word_after;
 }
 

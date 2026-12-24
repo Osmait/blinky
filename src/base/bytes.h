@@ -1,10 +1,21 @@
-// Looks for bytes in a text, many places at once.
+// What a byte is, and looking for some in a text, many places at once.
 #pragma once
 
 #include <stdbool.h>
 #include <stdint.h>
 
 #define BK_BYTE_WAYS_MAX 4U
+
+// Whether `\w` of JavaScript has a letter, without the flag `u`: only ASCII.
+static inline bool bk_byte_is_word(uint32_t point) {
+    const uint32_t small = point | 0x20U;
+    return (point >= '0' && point <= '9') || (small >= 'a' && small <= 'z') || point == '_';
+}
+
+/// The small letter of a capital of ASCII, or the same byte.
+static inline uint8_t bk_byte_lower(uint8_t byte) {
+    return byte >= 'A' && byte <= 'Z' ? (uint8_t)(byte + 32U) : byte;
+}
 
 /// Two bytes, and how far one is from the other. Each one may be any of a few.
 typedef struct bk_byte_pair {
