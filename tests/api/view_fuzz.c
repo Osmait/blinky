@@ -428,7 +428,10 @@ static void echoes_check(world *self, blk_echoes *echoes) {
         place_check(self, found[index].range.start);
         place_check(self, found[index].range.end);
         TEST_CHECK(found[index].range.start <= found[index].range.end);
-        if (index > 0) TEST_CHECK(found[index].range.start >= found[index - 1U].range.end);
+        if (index == 0) continue;
+        // The ones that the app gave may be one over another.
+        TEST_CHECK(found[index].range.start >= found[index - 1U].range.start);
+        TEST_CHECK(found[index].range.end >= found[index - 1U].range.end);
     }
 }
 

@@ -3144,7 +3144,8 @@ typedef struct blk_echo {
 } blk_echo;
 
 // Marks these, which come from a language server, for the text as it is now. BLK_INVALID, and
-// nothing changes, if they are not in order or if a place is not one of the text.
+// nothing changes, if a place is not one of the text, or if they are not in order, both by their
+// starts and by their ends. They may be one over another.
 blk_result blk_echoes_give(blk_echoes *echoes, const blk_echo *given, uint32_t count);
 
 void blk_echoes_clear(blk_echoes *echoes);

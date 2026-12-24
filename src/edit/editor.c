@@ -1335,9 +1335,11 @@ static bk_done editor_command(bk_editor *editor, const bk_do *command) {
 }
 
 // After a command or a selection: what was written in one of the ranges that change together goes
-// to the others.
-static void editor_links(bk_editor *editor, bk_answer *answer) {
+// to the others. If some letters went in and the next one waits for its tokens, the command goes on
+// later: what it needs is about the text as it is now.
+static void editor_links(bk_editor *editor, bk_result result, bk_answer *answer) {
     BK_ASSERT(editor->cursors.count > 0);
+    if (result == BK_NEEDS_TOKENS) return;
     if (editor->is_in_sequence || !bk_links_follow(editor, answer)) return;
     BK_ASSERT(editor->cursors.count == 1);
     bk_editor_settle(editor);
@@ -1349,7 +1351,7 @@ bk_done bk_editor_do(bk_editor *editor, const bk_do *command) {
     // It may take several edits, and whoever asks what changed wants all of them.
     bk_document_gather(editor->document, true);
     bk_done done = editor_command(editor, command);
-    editor_links(editor, &done.answer);
+    editor_links(editor, done.result, &done.answer);
     bk_document_gather(editor->document, false);
     return done;
 }
@@ -1370,7 +1372,7 @@ bk_done bk_editor_select(bk_editor *editor, const bk_selection *selections, uint
     editor_cursors_after(editor, false, editor_cursors_are_same(editor));
     bk_occurrences_check(editor);
     bk_snippets_check(editor);
-    editor_links(editor, &done.answer);
+    editor_links(editor, done.result, &done.answer);
     return done;
 }
 

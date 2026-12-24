@@ -509,12 +509,44 @@ static void many_lines_at_once(void) {
     world_close(&self);
 }
 
+// The letters before the one that waits are in the first name, and the other one gets them when the
+// command ends. So what it asks for is still about the text that there is.
+static void linked_ranges_wait_for_the_whole_command(void) {
+    static world self;
+    world_open(&self, "a = a;\n", &(world_options){.is_lazy = true});
+    const blk_range ranges[] = {{.start = 0, .end = 1}, {.start = 4, .end = 5}};
+    const blk_selection end = {.anchor = 1, .cursor = 1};
+    TEST_CHECK(blk_editor_select(self.editor, &end, 1, NULL) == BLK_OK);
+    TEST_CHECK(blk_editor_link(self.editor, ranges, 2, NULL, NULL) == BLK_OK);
+    lexer_app_follow(&self.app);
+    blk_editor_command command = {.size = sizeof(command),
+        .kind = BLK_DO_TYPE,
+        .flags = BLK_HOW_KEYBOARD,
+        .text = (const uint8_t *)"b(",
+        .text_bytes = 2};
+    blk_editor_answer answer = {.size = sizeof(answer)};
+    TEST_CHECK(blk_editor_do(self.editor, &command, &answer) == BLK_NEEDS_TOKENS);
+    TEST_CHECK(answer.text_done == 1);
+    blk_code_need need = {.size = sizeof(need)};
+    TEST_CHECK(blk_editor_tokens_need(self.editor, &need) == BLK_OK);
+    TEST_CHECK(need.line == 0);
+    command.text = (const uint8_t *)"c";
+    command.text_bytes = 1;
+    TEST_CHECK(blk_editor_do(self.editor, &command, &answer) == BLK_OK);
+    static seen now;
+    see(&self, &now);
+    TEST_CHECK(now.text_bytes == 11);
+    TEST_CHECK(memcmp(now.text, "abc = abc;\n", 11) == 0);
+    world_close(&self);
+}
+
 int main(void) {
     static const test_case cases[] = {TEST_CASE(the_same_keys_write_the_same),
         TEST_CASE(also_line_by_line), TEST_CASE(also_with_the_brackets),
         TEST_CASE(also_with_the_brackets_line_by_line), TEST_CASE(a_line_that_is_not_ready),
         TEST_CASE(what_is_out_of_its_place_is_refused),
         TEST_CASE(another_language_leaves_them_not_ready), TEST_CASE(the_brackets_of_a_text),
-        TEST_CASE(brackets_with_colours_take_none), TEST_CASE(many_lines_at_once)};
+        TEST_CASE(brackets_with_colours_take_none), TEST_CASE(many_lines_at_once),
+        TEST_CASE(linked_ranges_wait_for_the_whole_command)};
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }
