@@ -146,12 +146,14 @@ static void sync_seen(bk_lsp_document *one) {
 }
 
 // Whether the text is the one that was seen: the number of its content says so, or the only command
-// since then has no changes. The changes that a document has are the ones of its last command.
+// since then has no changes. The changes that a document has are the ones of its last command,
+// which may add several to the version.
 static bool sync_is_seen(const bk_lsp_document *one) {
     const blk_document_info info = sync_info(one);
     BK_ASSERT(info.version >= one->commands);
     if (info.content == one->content) return true;
-    return info.version == one->commands + 1U && blk_document_changes(one->document, NULL, 0) == 0;
+    return blk_document_changes_since(one->document) == one->commands &&
+           blk_document_changes(one->document, NULL, 0) == 0;
 }
 
 // Writing ----------------------------------------------------------------------------------------
@@ -335,7 +337,7 @@ static bool sync_pieces(
     const bk_lsp_sync *self, const bk_lsp_document *one, bk_lsp_pieces *pieces) {
     BK_ASSERT(one->before != NULL);
     BK_ASSERT(pieces->count == 0);
-    if (sync_info(one).version != one->commands + 1U) return false;
+    if (blk_document_changes_since(one->document) != one->commands) return false;
     const uint32_t count = blk_document_changes(one->document, self->changes, BK_LSP_CHANGES_MAX);
     if (count > BK_LSP_CHANGES_MAX) return false;
     uint64_t bytes = blk_text_end(blk_snapshot_text(one->before)).byte;

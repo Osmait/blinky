@@ -421,6 +421,37 @@ static void nothing_to_tell(void) {
     }
 }
 
+// An editor adds one to the version for each letter that comes at once.
+static void several_letters_at_once(void) {
+    begin("{'textDocumentSync':2}");
+    blk_document *document = document_new("abcdef");
+    const blk_editor_options options = {.size = sizeof(options),
+        .allocator = app_allocator(&world.memory),
+        .document = document,
+        .settings = {.size = sizeof(blk_editor_settings)}};
+    blk_editor *editor = NULL;
+    TEST_CHECK(blk_editor_create(&options, &editor) == BLK_OK);
+    uint32_t number = 0;
+    TEST_CHECK(blk_lsp_document_open(
+                   world.lsp, document, piece("file:///a"), piece("c"), &number) == BLK_OK);
+    (void)their_read(BLK_ENCODING_UTF16);
+    const char *const words[] = {"x", "word", "\xE4\xBD\xA0\xE5\xA5\xBD"};
+    for (uint32_t index = 0; index < 3; index += 1) {
+        const blk_piece word = piece(words[index]);
+        const blk_editor_command command = {.size = sizeof(command),
+            .kind = BLK_DO_TYPE,
+            .flags = BLK_HOW_KEYBOARD,
+            .text = word.text,
+            .text_bytes = word.text_bytes};
+        TEST_CHECK(blk_editor_do(editor, &command, NULL) == BLK_OK);
+        TEST_CHECK(blk_lsp_document_changed(world.lsp, number) == BLK_OK);
+        TEST_CHECK(their_read(BLK_ENCODING_UTF16) > 0);
+        TEST_CHECK(is_same(document) && !their_last_is_old());
+    }
+    blk_editor_destroy(editor);
+    end(document, number);
+}
+
 // What a server registers says how it is told, until it takes it out.
 static void registered_how(void) {
     begin("{'textDocumentSync':{'openClose':true,'change':2,'save':{}}}");
@@ -553,6 +584,7 @@ int main(void) {
         TEST_CASE(the_same_disk),
         TEST_CASE(registered_later),
         TEST_CASE(nothing_to_tell),
+        TEST_CASE(several_letters_at_once),
         TEST_CASE(registered_how),
         TEST_CASE(asked_without_telling),
         TEST_CASE(saved),
