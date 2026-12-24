@@ -277,7 +277,8 @@ typedef struct blk_lsp_value {
 blk_result blk_lsp_value_get(const blk_lsp *lsp, uint32_t value, blk_lsp_value *what);
 
 // The value as JSON, to keep it, or to give it back to the server as `completionItem/resolve`
-// wants. BLK_LIMIT_REACHED if it does not fit.
+// wants. BLK_LIMIT_REACHED if it does not fit: then `*json_bytes` is how many bytes it needs, and
+// what is in `json` is of no use.
 blk_result blk_lsp_value_json(
     const blk_lsp *lsp, uint32_t value, uint8_t *json, uint32_t json_max, uint32_t *json_bytes);
 
@@ -410,7 +411,8 @@ blk_result blk_lsp_signatures_get(const blk_lsp_answer *from, blk_lsp_signatures
 // What a person reads, as the `contents` of `hover` or the `documentation` of a proposal, which the
 // protocol writes in five ways: here it is one text, in Markdown if `*is_markdown`. A string alone
 // is Markdown in the `contents` of `hover`, and a text as it is anywhere else.
-// BLK_LIMIT_REACHED if it does not fit.
+// BLK_LIMIT_REACHED if it does not fit: then `*words_bytes` is how many bytes it needs, and what is
+// in `words` is of no use.
 blk_result blk_lsp_words_get(const blk_lsp_answer *from, uint8_t *words, uint32_t words_max,
     uint32_t *words_bytes, uint32_t *is_markdown);
 

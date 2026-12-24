@@ -13,19 +13,20 @@
 typedef struct bk_lsp_write {
     uint8_t *bytes; // Of whoever creates it.
     uint32_t bytes_max;
-    uint32_t start; // What was sent already is before it.
-    uint32_t end;   // Of the last whole message.
-    uint32_t at;    // Of the message that is being written.
-    uint32_t head;  // Where its body starts.
-    bool is_open;   // Between begin and end.
-    bool is_full;   // Something did not fit.
+    uint32_t start;  // What was sent already is before it.
+    uint32_t end;    // Of the last whole message.
+    uint32_t at;     // Of the message that is being written.
+    uint32_t head;   // Where its body starts.
+    uint64_t wanted; // The bytes since it was opened, also the ones that did not fit.
+    bool is_open;    // Between begin and end.
+    bool is_full;    // Something did not fit.
     bool needs_comma;
 } bk_lsp_write;
 
 bk_lsp_write bk_lsp_write_create(uint8_t *bytes, uint32_t bytes_max);
 
 /// One that is open already and has no head, for JSON that is no message. `at` is how much it
-/// wrote.
+/// wrote, and `wanted` how much it takes if it did not fit.
 bk_lsp_write bk_lsp_write_plain(uint8_t *bytes, uint32_t bytes_max);
 
 void bk_lsp_write_begin(bk_lsp_write *self);
@@ -63,7 +64,7 @@ void bk_lsp_write_integer(bk_lsp_write *self, int64_t value);
 void bk_lsp_write_raw(bk_lsp_write *self, const uint8_t *json, uint64_t bytes);
 void bk_lsp_write_bool(bk_lsp_write *self, bool value);
 
-/// A value that was read, with all that it has inside.
+/// A value that was read, with all that it has inside. All of it counts in `wanted`.
 void bk_lsp_write_value(bk_lsp_write *self, const bk_json *json, uint32_t node);
 
 /// What waits to be sent. It is valid until something else is written.

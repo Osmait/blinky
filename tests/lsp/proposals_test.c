@@ -194,9 +194,15 @@ static void words_are(const char *value, const char *wanted, uint32_t is_markdow
     TEST_CHECK(markdown == is_markdown);
     // Exactly what it takes is enough, and one byte less is not.
     TEST_CHECK(blk_lsp_words_get(from(node), words, bytes, &bytes, &markdown) == BLK_OK);
-    if (bytes == 0) return;
-    TEST_CHECK(
-        blk_lsp_words_get(from(node), words, bytes - 1U, &bytes, &markdown) == BLK_LIMIT_REACHED);
+    const uint32_t all = bytes;
+    // And whatever room there is, it says how much it needs.
+    for (uint32_t room = 0; room < all; room += 1) {
+        bytes = 0;
+        markdown = 9;
+        TEST_CHECK(blk_lsp_words_get(from(node), room == 0 ? NULL : words, room, &bytes,
+                       &markdown) == BLK_LIMIT_REACHED);
+        TEST_CHECK(bytes == all && markdown == is_markdown);
+    }
 }
 
 // A string alone is Markdown in a hover, as in the other ways to write the same.
@@ -237,6 +243,7 @@ static void words(void) {
     words_are("{'kind':'markdown','value':'a'}", "a", 1);
     words_are("{'language':'c','value':'int a;'}", "```c\nint a;\n```", 1);
     words_are("['a',{'language':'c','value':'b'}]", "a\n\n```c\nb\n```", 1);
+    words_are("['long','a','','b',{'value':'c'}]", "long\n\na\n\n\n\nb\n\nc", 1);
     words_are("[]", "", 1);
     words_are("null", "", 0);
     end();

@@ -1000,16 +1000,25 @@ static void definition_read(app *self, uint32_t value) {
 }
 
 static void words_read(app *self, uint32_t value) {
-    static uint8_t words[16384];
+    bytes *words = &self->help.words;
     const blk_lsp *lsp = self->help.link.lsp;
     const blk_lsp_answer from = {.lsp = lsp, .value = blk_lsp_value_of(lsp, value, "contents")};
     uint32_t count = 0;
     uint32_t is_markdown = 0;
-    (void)blk_lsp_words_get(&from, words, sizeof(words), &count, &is_markdown);
-    if (count > sizeof(words)) count = sizeof(words);
-    if (count == 0) (void)snprintf(self->message, sizeof(self->message), "Nothing to say");
-    self->help.words.count = 0;
-    bytes_put(&self->help.words, words, count);
+    words->count = 0;
+    // Without room it only says how much it needs.
+    (void)blk_lsp_words_get(&from, NULL, 0, &count, &is_markdown);
+    if (count == 0) {
+        (void)snprintf(self->message, sizeof(self->message), "Nothing to say");
+        return;
+    }
+    if (count > words->max) {
+        words->data = grow(words->data, count);
+        words->max = count;
+    }
+    if (blk_lsp_words_get(&from, words->data, count, &count, &is_markdown) == BLK_OK) {
+        words->count = count;
+    }
 }
 
 // The letters that open the proposals of this server.

@@ -404,14 +404,15 @@ blk_result blk_lsp_words_get(const blk_lsp_answer *from, uint8_t *words, uint32_
         bk_lsp_list list = bk_lsp_list_of(lsp, value);
         uint32_t item = 0;
         while (bk_lsp_list_next(&list, &item)) {
-            if (write.at > 0) words_mark(&write, "\n\n");
+            if (write.wanted > 0) words_mark(&write, "\n\n");
             (void)words_one(&write, json, item, true);
         }
         *is_markdown = 1;
     } else if (words_one(&write, json, value, words_are_hover(json, value))) {
         *is_markdown = 1;
     }
-    if (write.is_full) return BLK_LIMIT_REACHED;
-    *words_bytes = write.at;
-    return BLK_OK;
+    // What is put between them takes less than the quotes and the commas that it came with.
+    BK_ASSERT(write.wanted <= UINT32_MAX);
+    *words_bytes = (uint32_t)write.wanted;
+    return write.is_full ? BLK_LIMIT_REACHED : BLK_OK;
 }

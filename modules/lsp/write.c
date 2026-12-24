@@ -45,6 +45,8 @@ static void write_bytes(bk_lsp_write *self, const void *bytes, uint64_t count) {
     BK_ASSERT(self->is_open);
     BK_ASSERT(self->at <= self->bytes_max);
     const uint32_t left = self->bytes_max - self->at;
+    BK_ASSERT(count <= UINT64_MAX - self->wanted);
+    self->wanted += count;
     // At most once for each message, as then nothing is before it.
     if (!self->is_full && count > left && count - left <= self->start) write_move(self);
     if (self->is_full || count > self->bytes_max - self->at) {
@@ -72,6 +74,7 @@ void bk_lsp_write_begin(bk_lsp_write *self) {
     // What was sent leaves its room when more than half of it is free, so each byte moves little.
     self->at = self->end;
     self->head = self->end;
+    self->wanted = 0;
     if (self->start > 0 && self->start >= self->end - self->start) write_move(self);
     self->is_open = true;
     self->is_full = false;
@@ -278,7 +281,7 @@ void bk_lsp_write_value(bk_lsp_write *self, const bk_json *json, uint32_t node) 
     BK_ASSERT(end <= json->nodes_count);
     uint32_t group = BK_JSON_NONE; // The one that is open.
     bool is_value = false;         // A key was written, and its value comes.
-    for (uint32_t at = node; at < end && !self->is_full; at += 1) {
+    for (uint32_t at = node; at < end; at += 1) {
         const bk_json_node *one = &json->nodes[at];
         // In an object, keys and values take turns, and a key is never the last one.
         const bool is_object = group != BK_JSON_NONE && json->nodes[group].kind == BK_JSON_OBJECT;

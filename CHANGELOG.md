@@ -46,6 +46,8 @@ Versions 0.x may break the API. Each one says how to move to it.
 - `blk_lsp_words_get` says that the `contents` of a hover are Markdown also when the server writes them as one string.
 - A cell of a notebook that goes out and comes back is taken also when the server ended, when it does not want notebooks any
   more, and when it did not read yet that the cell went. It was `BLK_LIMIT_REACHED`.
+- `blk_lsp_words_get` and `blk_lsp_value_json` say how many bytes they need when they answer `BLK_LIMIT_REACHED`. Both
+  examples show a description of any size.
 - The numbers `BLK_LSP_*` of the methods stay as they are when the protocol has more.
 - A package for a web page: the presets `wasm` and `wasm-fast` leave in `web/` of their folder a module, two files of
   JavaScript and their types. `BLK_WEB_LANGUAGES` says which languages go in. `examples/web/` is an editor made with it

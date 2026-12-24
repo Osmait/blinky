@@ -237,6 +237,10 @@ elseif(PART STREQUAL "helping")
   state(help_define.txt "abc def\nghi" "${escape}[B${escape}[24~" "${FOLDER}/help_define.txt    1:5")
   show(help_words.txt "abc" "${escape}h" "     1 abc\n  It is a fruit\n  or a word")
   show(help_words_gone.txt "abc" "${escape}h${escape}[C" "     1 abc")
+  # What is long is there whole.
+  set(server --server "${SERVER} long")
+  string(REPEAT "0" 20480 zeros)
+  show(help_words_long.txt "abc" "${escape}h" "     1 abc\n  It is long\n  ${zeros}")
   # A server that gets only the changes: its client keeps a snapshot of the text, which holds what a paste over all of it
   # would use again. The paste goes in, and the next key does not write over what is still selected.
   set(server --server "${SERVER} changes")

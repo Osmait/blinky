@@ -612,11 +612,12 @@ pub const Help = struct {
         var from = std.mem.zeroes(c.blk_lsp_answer);
         from.lsp = help.server.?.link.lsp;
         from.value = c.blk_lsp_value_of(from.lsp, value, "contents");
-        const room = try help.words.addManyAsSlice(gpa, 16_384);
         var size: u32 = 0;
         var is_markdown: u32 = 0;
-        _ = c.blk_lsp_words_get(&from, room.ptr, @intCast(room.len), &size, &is_markdown);
-        const words = room[0..@min(size, room.len)];
+        // Without room it only says how much it needs.
+        if (c.blk_lsp_words_get(&from, null, 0, &size, &is_markdown) == c.BLK_INVALID) return;
+        const words = try help.words.addManyAsSlice(gpa, size);
+        _ = c.blk_lsp_words_get(&from, words.ptr, size, &size, &is_markdown);
         help.words.shrinkRetainingCapacity(if (is_markdown == 1) without_marks(words) else words.len);
     }
 };

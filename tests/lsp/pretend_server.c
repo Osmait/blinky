@@ -1,6 +1,7 @@
 // A language server that knows one language with few words, for the example of the terminal: `bad`
 // is an error, and everything is defined in its first line. It says the same always. With `changes`
-// it wants only what changes in the text, and then the client keeps a snapshot.
+// it wants only what changes in the text, and then the client keeps a snapshot. With `long` it has
+// a lot to say of each name.
 #include <stdbool.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -9,6 +10,8 @@
 
 #define BODY_MAX 4194304U
 #define TEXT_MAX 4096U
+#define SAID_MAX 32768U
+#define LONG_BYTES 20480
 
 static char body[BODY_MAX]; // The last message of the client.
 static char id[32];         // Its number, and the address that it is about.
@@ -17,7 +20,7 @@ static char last_address[1024]; // Of the last message that had one.
 
 // Says a message in two parts, where each `'` stands for a quote.
 static void say(const char *first, const char *second) {
-    static char text[TEXT_MAX];
+    static char text[SAID_MAX];
     const int32_t bytes = snprintf(text, sizeof(text), "{'jsonrpc':'2.0',%s%s}", first, second);
     if (bytes < 0 || bytes >= (int32_t)sizeof(text)) exit(3);
     for (int32_t at = 0; at < bytes; at += 1) {
@@ -184,6 +187,16 @@ static void asked_answer(void) {
     }
 }
 
+static void hover_say(bool is_long) {
+    if (!is_long) {
+        answer("{'contents':{'kind':'plaintext','value':'It is a fruit\\nor a word'}}");
+        return;
+    }
+    static char words[LONG_BYTES + 64];
+    (void)snprintf(words, sizeof(words), "{'contents':'It is long\\n%0*d'}", LONG_BYTES, 0);
+    answer(words);
+}
+
 static void offers_say(bool wants_changes) {
     char offers[TEXT_MAX / 2U];
     (void)snprintf(offers, sizeof(offers),
@@ -201,6 +214,7 @@ static void offers_say(bool wants_changes) {
 
 int main(int argc, char **argv) {
     const bool wants_changes = argc > 1 && strcmp(argv[1], "changes") == 0;
+    const bool is_long = argc > 1 && strcmp(argv[1], "long") == 0;
     while (message_read()) {
         if (is_method("initialize")) {
             offers_say(wants_changes);
@@ -216,7 +230,7 @@ int main(int argc, char **argv) {
         } else if (is_method("textDocument/definition")) {
             definition_say();
         } else if (is_method("textDocument/hover")) {
-            answer("{'contents':{'kind':'plaintext','value':'It is a fruit\\nor a word'}}");
+            hover_say(is_long);
         } else if (is_method("shutdown")) {
             answer("null");
         } else if (is_method("exit")) {

@@ -215,7 +215,13 @@ static void answers_that_are_old(void) {
     static const char expected[] = "[{\"code\":1.5e3,\"x\":[[],{\"y\":null}]}]";
     TEST_CHECK(blk_lsp_value_json(world.lsp, list, json, sizeof(json), &bytes) == BLK_OK);
     TEST_CHECK(bytes == sizeof(expected) - 1U && memcmp(json, expected, bytes) == 0);
-    TEST_CHECK(blk_lsp_value_json(world.lsp, list, json, 10, &bytes) == BLK_LIMIT_REACHED);
+    // Whatever room there is, it says how much it needs.
+    for (uint32_t room = 0; room < sizeof(expected) - 1U; room += 1) {
+        bytes = 0;
+        TEST_CHECK(blk_lsp_value_json(world.lsp, list, room == 0 ? NULL : json, room, &bytes) ==
+                   BLK_LIMIT_REACHED);
+        TEST_CHECK(bytes == sizeof(expected) - 1U);
+    }
     end();
 }
 

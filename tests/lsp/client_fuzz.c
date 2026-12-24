@@ -100,7 +100,11 @@ static void read_others(const blk_lsp_answer *from) {
     TEST_CHECK(blk_lsp_pattern_has(from, address) <= 1);
     TEST_CHECK(blk_lsp_selector_score(from, address, language) <= 10);
     TEST_CHECK(signatures.count == 0 || signatures.active < signatures.count);
-    (void)blk_lsp_words_get(from, words, sizeof(words), &count, &flag);
+    const blk_result read = blk_lsp_words_get(from, words, sizeof(words), &count, &flag);
+    TEST_CHECK((read == BLK_LIMIT_REACHED) == (count > sizeof(words)));
+    uint32_t all = 0;
+    (void)blk_lsp_words_get(from, NULL, 0, &all, &flag);
+    TEST_CHECK(all == count);
 }
 
 // A value written as JSON is a value that another client reads, and writes the same.
@@ -109,7 +113,13 @@ static void write_again(const blk_lsp *lsp, const blk_lsp_event *event) {
     static uint8_t again[JSON_MAX];
     static uint8_t message[JSON_MAX + 128U];
     uint32_t bytes = 0;
-    if (blk_lsp_value_json(lsp, event->value, json, sizeof(json), &bytes) != BLK_OK) return;
+    const blk_result written = blk_lsp_value_json(lsp, event->value, json, sizeof(json), &bytes);
+    TEST_CHECK((written == BLK_LIMIT_REACHED) == (bytes > sizeof(json)));
+    if (written != BLK_OK) return;
+    uint32_t needed = 0;
+    TEST_CHECK(
+        blk_lsp_value_json(lsp, event->value, again, bytes / 2U, &needed) == BLK_LIMIT_REACHED);
+    TEST_CHECK(needed == bytes);
     blk_lsp *other = NULL;
     const blk_lsp_options options = {.size = sizeof(options),
         .message_bytes_max = JSON_MAX,

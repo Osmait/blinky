@@ -259,9 +259,10 @@ blk_result blk_lsp_value_json(
     if (json == NULL && json_max > 0) return BLK_INVALID;
     bk_lsp_write write = bk_lsp_write_plain(json, json_max);
     bk_lsp_write_value(&write, &lsp->client.json, value);
-    if (write.is_full) return BLK_LIMIT_REACHED;
-    *json_bytes = write.at;
-    return BLK_OK;
+    // No value takes more than when it came.
+    BK_ASSERT(write.wanted <= UINT32_MAX);
+    *json_bytes = (uint32_t)write.wanted;
+    return write.is_full ? BLK_LIMIT_REACHED : BLK_OK;
 }
 
 uint32_t blk_lsp_value_of(const blk_lsp *lsp, uint32_t value, const char *key) {
