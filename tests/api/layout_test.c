@@ -8,11 +8,16 @@
 #include <stddef.h>
 #include <stdint.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
+#include <sys/types.h>
+#include <sys/wait.h>
+#include <unistd.h>
 
 #define TEXT_BYTES_MAX 65536U
 #define NODES_MAX 8192U
 #define NAME_BYTES_MAX 64U
+#define FAILURE_SEEN 42
 
 static char layout[TEXT_BYTES_MAX];
 static json_node nodes[NODES_MAX];
@@ -46,6 +51,61 @@ static bool name_before(const char *line, char end, char name[NAME_BYTES_MAX]) {
     return true;
 }
 
+// Copies the type of a field as the layout says it: `uint64_t inside[32];` is `u64[32]`.
+static void type_of(const char *line, const json *parsed, char type[NAME_BYTES_MAX]) {
+    static const char *const names[][2] = {{"uint8_t", "u8"}, {"uint16_t", "u16"},
+        {"uint32_t", "u32"}, {"uint64_t", "u64"}, {"int32_t", "i32"}, {"int64_t", "i64"},
+        {"blk_result", "i32"}, {"blk_line_compare", "function"}, {"blk_first_word", "function"},
+        {"blk_server_value", "function"}};
+    const char *end = strchr(line, ';');
+    TEST_CHECK(end != NULL);
+    const char *star = strchr(line, '*');
+    if (star != NULL && star < end) {
+        (void)snprintf(
+            type, NAME_BYTES_MAX, "%s", strstr(line, "(*") != NULL ? "function" : "pointer");
+        return;
+    }
+    char word[NAME_BYTES_MAX] = "";
+    TEST_CHECK(sscanf(line, " %63[a-z0-9_]", word) == 1);
+    const char *name = word;
+    for (uint32_t index = 0; index < sizeof(names) / sizeof(names[0]); index += 1) {
+        if (strcmp(word, names[index][0]) == 0) name = names[index][1];
+    }
+    const char *open = strchr(line, '[');
+    if (open == NULL || open > end) {
+        (void)snprintf(type, NAME_BYTES_MAX, "%s", name);
+        return;
+    }
+    char count[NAME_BYTES_MAX] = "";
+    TEST_CHECK(sscanf(open, "[%63[A-Z0-9_]]", count) == 1);
+    int64_t number = strtoll(count, NULL, 10);
+    if (count[0] > '9') {
+        const uint32_t constants = json_member(parsed, 0, "constants");
+        TEST_CHECK(json_integer(parsed, json_member(parsed, constants, count), &number));
+    }
+    TEST_CHECK(snprintf(type, NAME_BYTES_MAX, "%s[%d]", name, (int)number) < (int)NAME_BYTES_MAX);
+}
+
+// A line, or two if the first one is only the type of a field: `uint32_t`, and then `lines_max;`.
+static bool line_next(FILE *file, char *line, uint32_t line_bytes) {
+    if (fgets(line, (int)line_bytes, file) == NULL) return false;
+    const size_t size = strlen(line);
+    const bool is_type = strncmp(line, "    ", 4) == 0 && size > 6 &&
+                         strcmp(&line[size - 3U], "_t\n") == 0 && strpbrk(line, ";/(,") == NULL;
+    if (!is_type) return true;
+    return fgets(&line[size - 1U], (int)(line_bytes - size + 1U), file) != NULL;
+}
+
+static void field_check(const json *parsed, uint32_t fields, const char *name, const char *line) {
+    char type[NAME_BYTES_MAX] = "";
+    const uint32_t field = json_member(parsed, fields, name);
+    TEST_CHECK(field != JSON_NONE);
+    type_of(line, parsed, type);
+    if (!json_is_text(parsed, json_member(parsed, field, "type"), type)) {
+        test_fail(line, "the layout says another type", 0);
+    }
+}
+
 // Reads the header, and looks for each struct, field and constant. A new one may not be forgotten.
 static void everything_in_the_header_is_there(void) {
     const json parsed = layout_parse();
@@ -57,7 +117,7 @@ static void everything_in_the_header_is_there(void) {
     char name[NAME_BYTES_MAX] = "";
     uint32_t fields = JSON_NONE;
     uint32_t count = 0;
-    while (fgets(line, sizeof(line), file) != NULL) {
+    while (line_next(file, line, sizeof(line))) {
         if (strncmp(line, "typedef struct ", 15) == 0 && strstr(line, " {") != NULL) {
             *strstr(line, " {") = ';';
             TEST_CHECK(name_before(line, ';', name));
@@ -74,9 +134,9 @@ static void everything_in_the_header_is_there(void) {
         } else if (fields != JSON_NONE && strstr(line, "(*") != NULL) {
             *strchr(strstr(line, "(*"), ')') = ';';
             TEST_CHECK(name_before(line, ';', name));
-            TEST_CHECK(json_member(&parsed, fields, name) != JSON_NONE);
+            field_check(&parsed, fields, name, line);
         } else if (fields != JSON_NONE && name_before(line, ';', name)) {
-            TEST_CHECK(json_member(&parsed, fields, name) != JSON_NONE);
+            field_check(&parsed, fields, name, line);
             count += 1;
         }
     }
@@ -98,6 +158,34 @@ static void the_numbers_are_the_ones_of_the_compiler(void) {
     TEST_CHECK(number == BLK_BUSY);
 }
 
+static _Noreturn void failure_seen(
+    void *context, const char *condition, const char *file, uint32_t line) {
+    const bool is_good = strcmp(context, "mine") == 0 && strstr(condition, "buffer") != NULL &&
+                         strstr(file, "layout.c") != NULL && line > 0;
+    _exit(is_good ? FAILURE_SEEN : EXIT_FAILURE);
+}
+
+// The app is told of a failure before the program stops, and no more after NULL.
+static void the_app_is_told_of_a_failure(void) {
+    for (uint32_t is_removed = 0; is_removed < 2; is_removed += 1) {
+        (void)fflush(NULL);
+        const pid_t child = fork();
+        TEST_CHECK(child >= 0);
+        if (child == 0) {
+            char mine[] = "mine";
+            blk_failure_handler_set(failure_seen, mine);
+            if (is_removed == 1) blk_failure_handler_set(NULL, NULL);
+            (void)blk_layout_json(NULL, 1);
+            _exit(EXIT_SUCCESS);
+        }
+        int status = 0;
+        TEST_CHECK(waitpid(child, &status, 0) == child);
+        const bool is_seen = WIFEXITED(status) && WEXITSTATUS(status) == FAILURE_SEEN;
+        TEST_CHECK(is_seen == (is_removed == 0));
+        TEST_CHECK(is_seen || !WIFEXITED(status) || WEXITSTATUS(status) != EXIT_SUCCESS);
+    }
+}
+
 static void a_small_buffer_gets_the_start(void) {
     char some[8] = "#######";
     const uint64_t size = blk_layout_json(some, 4);
@@ -110,6 +198,7 @@ int main(void) {
         TEST_CASE(everything_in_the_header_is_there),
         TEST_CASE(the_numbers_are_the_ones_of_the_compiler),
         TEST_CASE(a_small_buffer_gets_the_start),
+        TEST_CASE(the_app_is_told_of_a_failure),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

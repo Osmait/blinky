@@ -4,6 +4,7 @@
 # - none of them asks the system for memory, which only comes from the block of the module.
 #
 # Usage: cmake -D NM=nm -P cmake/check_module.cmake -- libone.a libtwo.a
+cmake_minimum_required(VERSION 3.25)
 set(memory malloc calloc realloc free reallocarray aligned_alloc posix_memalign memalign strdup
   strndup asprintf vasprintf open_memstream getline mmap sbrk brk)
 

@@ -2,6 +2,7 @@
 # project of somebody else, and looks at what it prints.
 #
 # Usage: cmake -D BUILD=folder -D SOURCE=folder -D COMPILER=cc -D FLAGS= -P cmake/check_outside.cmake
+cmake_minimum_required(VERSION 3.25)
 set(prefix "${BUILD}/outside/prefix")
 set(work "${BUILD}/outside/build")
 file(REMOVE_RECURSE "${BUILD}/outside")

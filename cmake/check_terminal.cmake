@@ -2,6 +2,7 @@
 # be the one expected.
 #
 # Usage: cmake -D PROGRAM=blinky_terminal -D FOLDER=dir -D PART=editing -P cmake/check_terminal.cmake
+cmake_minimum_required(VERSION 3.25)
 string(ASCII 27 escape)
 string(ASCII 1 select_all)
 string(ASCII 4 next_match)

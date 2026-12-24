@@ -1,0 +1,24 @@
+# One shared library with the core, the grammars and the client of language servers, for a language
+# that loads it while it runs, as Python with ctypes. It asks `blk_layout_json` for the structs.
+# An app in C links the static ones, which show nothing to whoever uses the app.
+get_property(has_shared GLOBAL PROPERTY TARGET_SUPPORTS_SHARED_LIBS)
+if(NOT has_shared)
+  return()
+endif()
+add_library(blinky_shared SHARED EXCLUDE_FROM_ALL ${blinky_sources} ${grammars} ${lsp_sources})
+add_library(blinky::blinky_shared ALIAS blinky_shared)
+target_include_directories(blinky_shared PRIVATE src modules PUBLIC
+  $<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/include>
+  $<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/grammars>)
+target_compile_options(blinky_shared PRIVATE -fno-common -Wno-overlength-strings
+  "-fmacro-prefix-map=${PROJECT_SOURCE_DIR}/=")
+# Here the linker says what is seen, and not the compiler.
+set_target_properties(blinky_shared PROPERTIES C_VISIBILITY_PRESET default OUTPUT_NAME blinky)
+if(APPLE)
+  target_link_options(blinky_shared PRIVATE "LINKER:-exported_symbol,_blk_*")
+else()
+  target_link_options(blinky_shared PRIVATE
+    "LINKER:--version-script=${PROJECT_SOURCE_DIR}/cmake/shared.map" "LINKER:--no-undefined")
+  set_target_properties(blinky_shared PROPERTIES
+    LINK_DEPENDS "${PROJECT_SOURCE_DIR}/cmake/shared.map")
+endif()

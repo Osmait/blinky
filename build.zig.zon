@@ -4,5 +4,14 @@
     .fingerprint = 0x38bb0e9f54879ab,
     .minimum_zig_version = "0.17.1",
     .dependencies = .{},
-    .paths = .{ "LICENSE", "THIRD_PARTY_NOTICES.md", "build.zig", "build.zig.zon", "include", "src" },
+    .paths = .{
+        "LICENSE",
+        "THIRD_PARTY_NOTICES.md",
+        "build.zig",
+        "build.zig.zon",
+        "grammars",
+        "include",
+        "modules/lsp",
+        "src",
+    },
 }

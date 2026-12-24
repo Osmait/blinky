@@ -41,6 +41,10 @@ Versions 0.x may break the API. Each one says how to move to it.
   - Compiling a repetition of nothing. Colouring Clojure and Swift.
   - Restoring the picks of the completion, marking the symbols with problems, and what each cursor paints of a suggestion.
 - A letter that indents its line looks at the lines above once, and not twice.
+- The Zig package has the grammars and the client of language servers. It named them and left them out.
+- As a folder of another project of CMake, Blinky does not change its build type, nor give it warnings.
+- `blinky_shared` is a target of CMake with everything in one shared library, for a language that loads it while it runs.
+- `blk_layout_json` says that `value_of` of `blk_server_tokens` is a function. It said a pointer.
 - Language servers: what a server registers later brings all that its options say, as at the start: resolving, the
   calls and types of a hierarchy, the parts of the semantic tokens and others.
 - Language servers: after changing how lines end, or a command that did nothing, nothing is sent and what the server

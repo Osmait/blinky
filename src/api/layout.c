@@ -312,7 +312,7 @@ static const layout_row layout_rows[] = {
     FIELD(blk_server_tokens, numbers, pointer),
     FIELD(blk_server_tokens, count, u32),
     FIELD(blk_server_tokens, reserved, u32),
-    FIELD(blk_server_tokens, value_of, pointer),
+    FIELD(blk_server_tokens, value_of, function),
     FIELD(blk_server_tokens, context, pointer),
     STRUCT(blk_server_edit),
     FIELD(blk_server_edit, start, u32),

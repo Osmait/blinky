@@ -1,7 +1,8 @@
 cmake_minimum_required(VERSION 3.25)
 project(blinky VERSION 0.8.0 LANGUAGES C)
 
-if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
+# An app that has this as a folder of its own keeps its own.
+if(PROJECT_IS_TOP_LEVEL AND NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
   set(CMAKE_BUILD_TYPE RelWithDebInfo CACHE STRING "" FORCE)
 endif()
 
@@ -287,13 +288,14 @@ add_library(blinky_grammars STATIC ${grammars})
 add_library(blinky::blinky_grammars ALIAS blinky_grammars)
 target_include_directories(blinky_grammars PUBLIC
   $<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/grammars> $<INSTALL_INTERFACE:include>)
-target_link_libraries(blinky_grammars PUBLIC blinky $<BUILD_INTERFACE:blinky_warnings>)
+target_link_libraries(blinky_grammars PUBLIC blinky PRIVATE $<BUILD_INTERFACE:blinky_warnings>)
 
 # The texts of a grammar are one string, longer than what the standard promises. Every compiler that
 # this project supports takes it.
 target_compile_options(blinky_grammars PRIVATE -Wno-overlength-strings)
 
 include(cmake/lsp_library.cmake)
+include(cmake/shared_library.cmake)
 
 # An app finds it with `find_package(blinky 0.1 CONFIG)` and links `blinky::blinky`.
 if(PROJECT_IS_TOP_LEVEL AND NOT CMAKE_SYSTEM_NAME STREQUAL "Generic")

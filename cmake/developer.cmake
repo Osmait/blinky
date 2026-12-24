@@ -650,6 +650,29 @@ if(NOT BLK_SANITIZERS AND NOT CMAKE_SYSTEM_NAME STREQUAL "Generic")
     -D "SOURCE=${PROJECT_SOURCE_DIR}" -D "COMPILER=${CMAKE_C_COMPILER}"
     -D "FLAGS=${CMAKE_C_FLAGS}" -P "${PROJECT_SOURCE_DIR}/cmake/check_outside.cmake")
   set_tests_properties(outside PROPERTIES TIMEOUT 60 RESOURCE_LOCK build)
+  # The source inside of an app in C++, that has other warnings.
+  get_filename_component(compiler_folder "${CMAKE_C_COMPILER}" DIRECTORY)
+  set(compiler_cxx "${compiler_folder}/g++")
+  if(CMAKE_C_COMPILER_ID MATCHES "Clang")
+    set(compiler_cxx "${compiler_folder}/clang++")
+  endif()
+  add_test(NAME inside COMMAND ${CMAKE_COMMAND} -D "BUILD=${PROJECT_BINARY_DIR}"
+    -D "SOURCE=${PROJECT_SOURCE_DIR}" -D "COMPILER=${CMAKE_C_COMPILER}"
+    -D "COMPILER_CXX=${compiler_cxx}" -D "FLAGS=${CMAKE_C_FLAGS}"
+    -P "${PROJECT_SOURCE_DIR}/cmake/check_inside.cmake")
+  set_tests_properties(inside PROPERTIES TIMEOUT 120)
+  # A program that loads the library while it runs.
+  add_executable(outside_load EXCLUDE_FROM_ALL tests/outside/load.c)
+  target_link_libraries(outside_load PRIVATE ${CMAKE_DL_LIBS})
+  add_test(NAME shared_build COMMAND ${CMAKE_COMMAND} --build "${PROJECT_BINARY_DIR}"
+    --target blinky_shared outside_load)
+  set_tests_properties(shared_build PROPERTIES FIXTURES_SETUP shared RESOURCE_LOCK build TIMEOUT 120)
+  add_test(NAME shared_load COMMAND outside_load "$<TARGET_FILE:blinky_shared>")
+  set_tests_properties(shared_load PROPERTIES FIXTURES_REQUIRED shared
+    PASS_REGULAR_EXPRESSION "{\"structs\"")
+  add_test(NAME shared_symbols COMMAND ${CMAKE_COMMAND} -D "NM=${CMAKE_NM}"
+    -D "LIBRARY=$<TARGET_FILE:blinky_shared>" -P "${PROJECT_SOURCE_DIR}/cmake/check_shared.cmake")
+  set_tests_properties(shared_symbols PROPERTIES FIXTURES_REQUIRED shared)
   # The same library from Zig. One build is enough.
   if(CMAKE_C_FLAGS STREQUAL "")
     list(JOIN blinky_sources "," sources_joined)
@@ -672,6 +695,9 @@ if(NOT BLK_SANITIZERS AND NOT CMAKE_SYSTEM_NAME STREQUAL "Generic")
       "${PROJECT_SOURCE_DIR}/include/blinky_lsp.h")
   endforeach()
 endif()
+
+add_test(NAME called COMMAND ${CMAKE_COMMAND} -D "ROOT=${PROJECT_SOURCE_DIR}"
+  -P "${PROJECT_SOURCE_DIR}/cmake/check_called.cmake")
 
 # Sanitizers add names of their own, so this looks only at plain builds.
 if(NOT BLK_SANITIZERS)

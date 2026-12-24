@@ -27,4 +27,14 @@ jobs:
           sudo apt-get install --yes clang-23 clang-format-23 clang-tidy-23 lld-23 llvm-23 \
             libclang-rt-23-dev gcc gcc-multilib ninja-build
           echo "/usr/lib/llvm-23/bin" >> "$GITHUB_PATH"
+      - name: Install Zig 0.17.1
+        run: |
+          curl --fail --silent --show-error --location --output zig.tar.xz \
+            https://ziglang.org/download/0.17.1/zig-x86_64-linux-0.17.1.tar.xz
+          echo "3581863e3cbcfd0fce0efc682ce7e9e93da96668a977791d356a26d2a7e9b17a  zig.tar.xz" \
+            | sha256sum --check
+          mkdir "$RUNNER_TEMP/zig"
+          tar --extract --file zig.tar.xz --strip-components 1 --directory "$RUNNER_TEMP/zig"
+          rm zig.tar.xz
+          echo "$RUNNER_TEMP/zig" >> "$GITHUB_PATH"
       - run: cmake -P cmake/ci.cmake

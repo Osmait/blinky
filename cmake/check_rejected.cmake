@@ -1,6 +1,7 @@
 # Runs a command that must fail and must say why. A check that never fails checks nothing.
 #
 # Usage: cmake -D EXPECTED=text -P cmake/check_rejected.cmake -- command arguments...
+cmake_minimum_required(VERSION 3.25)
 set(separator FALSE)
 foreach(index RANGE ${CMAKE_ARGC})
   if(separator AND index LESS CMAKE_ARGC)

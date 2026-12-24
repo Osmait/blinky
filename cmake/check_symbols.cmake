@@ -5,6 +5,7 @@
 # - it has no state that can change, except the one on the list.
 #
 # Usage: cmake -D NM=nm -D LIBRARY=libblinky.a -P cmake/check_symbols.cmake
+cmake_minimum_required(VERSION 3.25)
 set(needed_allowed
   memcmp memcpy memmove memset # D1 of PLAN.md: copying and comparing use the platform.
   __stack_chk_fail _GLOBAL_OFFSET_TABLE_ # What a compiler adds by itself.
@@ -62,6 +63,7 @@ endforeach()
 if(NOT shown)
   message(FATAL_ERROR "${LIBRARY} shows no function: is it the right file?")
 endif()
+list(REMOVE_DUPLICATES needed)
 foreach(name IN LISTS needed)
   if(NOT name IN_LIST shown AND NOT name IN_LIST needed_allowed)
     list(APPEND problems "'${name}' comes from outside the library")

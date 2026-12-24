@@ -453,7 +453,8 @@ typedef void (*blk_failure_handler)(
 void blk_failure_handler_set(blk_failure_handler handler, void *context);
 
 // The size of each struct and the place of each field, as JSON, for languages that cannot read this
-// file. Copies as much as fits, and answers how many bytes it has. `buffer` may be NULL.
+// file. The ones that load a library while they run use the target `blinky_shared` of CMake.
+// Copies as much as fits, and answers how many bytes it has. `buffer` may be NULL.
 uint64_t blk_layout_json(char *buffer, uint64_t buffer_bytes);
 
 #ifdef __cplusplus

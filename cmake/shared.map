@@ -1,0 +1,5 @@
+# What `blinky_shared` shows: the functions of the headers.
+{
+  global: blk_*;
+  local: *;
+};
