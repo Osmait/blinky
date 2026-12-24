@@ -366,6 +366,8 @@ blk_result blk_lsp_numbers_get(
     const blk_lsp_answer *from, uint32_t *numbers, uint32_t numbers_max, uint32_t *count);
 
 // The `edits` of semantic tokens, in order, for `blk_server_change`. Their numbers go to `numbers`.
+// With BLK_LIMIT_REACHED and room for all the edits, it is the numbers that do not fit: the `count`
+// of all the edits together is the room that they need.
 blk_result blk_lsp_token_edits_get(const blk_lsp_answer *from, blk_server_edit *edits,
     uint32_t edits_max, uint32_t *count, uint32_t *numbers, uint32_t numbers_max);
 

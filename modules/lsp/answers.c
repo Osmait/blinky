@@ -497,9 +497,12 @@ blk_result blk_lsp_token_edits_get(const blk_lsp_answer *from, blk_server_edit *
     bk_lsp_list list = bk_lsp_list_of(lsp, value);
     uint32_t item = 0;
     uint32_t used = 0;
+    bool fits = true;
     *count = 0;
     while (bk_lsp_list_next(&list, &item)) {
-        blk_server_edit edit = {.numbers = numbers_max == 0 ? NULL : &numbers[used]};
+        // After the first ones that do not fit the others are only counted.
+        const uint32_t left = fits ? numbers_max - used : 0;
+        blk_server_edit edit = {.numbers = left == 0 ? NULL : &numbers[used]};
         const bk_json *json = list.json;
         if (!bk_lsp_number_of(json, bk_json_member(json, item, "start"), &edit.start) ||
             !bk_lsp_number_of(json, bk_json_member(json, item, "deleteCount"), &edit.removed)) {
@@ -507,12 +510,18 @@ blk_result blk_lsp_token_edits_get(const blk_lsp_answer *from, blk_server_edit *
         }
         const uint32_t data = bk_json_member(json, item, "data");
         const blk_result read = blk_lsp_numbers_get(&(blk_lsp_answer){.lsp = lsp, .value = data},
-            used == numbers_max ? NULL : &numbers[used], numbers_max - used, &edit.count);
-        if (read != BLK_OK) return read;
-        used += edit.count;
+            left == 0 ? NULL : &numbers[used], left, &edit.count);
+        if (read == BLK_LIMIT_REACHED) {
+            fits = false;
+            edit.numbers = NULL;
+        } else if (read != BLK_OK) {
+            return read;
+        } else {
+            used += edit.count;
+        }
         if (bk_lsp_count(count, edits_max)) edits[*count - 1U] = edit;
     }
-    if (*count > edits_max) return BLK_LIMIT_REACHED;
+    if (*count > edits_max || !fits) return BLK_LIMIT_REACHED;
     const bk_sort_by by = {
         .is_after = token_edit_is_after, .swap = token_edit_swap, .context = edits};
     bk_sort(&by, *count);

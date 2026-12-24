@@ -241,6 +241,41 @@ static void folds_and_numbers(void) {
     end();
 }
 
+// Whatever does not fit, an app knows how much room it needs: of the edits, and of their numbers.
+static void token_edits_that_do_not_fit(void) {
+    begin();
+    const uint32_t value = say(
+        "[{'start':10,'deleteCount':1,'data':[1,2,3]},"
+        "{'start':5,'deleteCount':0,'data':[4,5,6,7,8]},{'start':7,'deleteCount':2,'data':[9,0]}]");
+    uint32_t numbers[10];
+    blk_server_edit found[8];
+    uint32_t count = 0;
+    for (uint32_t room = 0; room <= 10; room += 1) {
+        (void)memset(numbers, 0xFF, sizeof(numbers));
+        const blk_result read = blk_lsp_token_edits_get(
+            from(value), found, 8, &count, room == 0 ? NULL : numbers, room);
+        TEST_CHECK(read == (room == 10 ? BLK_OK : BLK_LIMIT_REACHED) && count == 3);
+        TEST_CHECK(found[0].count + found[1].count + found[2].count == 10);
+        for (uint32_t at = room; at < 10; at += 1) TEST_CHECK(numbers[at] == UINT32_MAX);
+        for (uint32_t at = 0; at < 3; at += 1) {
+            const uint32_t *own = found[at].numbers;
+            if (own == NULL) continue;
+            TEST_CHECK(own >= numbers && own + found[at].count <= &numbers[room]);
+        }
+    }
+    TEST_CHECK(found[0].start == 5 && found[0].numbers[4] == 8);
+    TEST_CHECK(found[2].start == 10 && found[2].numbers[0] == 1);
+    TEST_CHECK(blk_lsp_token_edits_get(from(value), NULL, 0, &count, NULL, 0) == BLK_LIMIT_REACHED);
+    TEST_CHECK(count == 3);
+    TEST_CHECK(
+        blk_lsp_token_edits_get(from(value), found, 2, &count, numbers, 10) == BLK_LIMIT_REACHED);
+    TEST_CHECK(count == 3 && found[1].count == 5);
+    // One that is wrong after them is still wrong.
+    const uint32_t wrong = say("[{'start':1,'deleteCount':0,'data':[1]},{'start':'a'}]");
+    TEST_CHECK(blk_lsp_token_edits_get(from(wrong), found, 8, &count, NULL, 0) == BLK_INVALID);
+    end();
+}
+
 int main(void) {
     static const test_case cases[] = {
         TEST_CASE(items),
@@ -250,6 +285,7 @@ int main(void) {
         TEST_CASE(references),
         TEST_CASE(symbols),
         TEST_CASE(folds_and_numbers),
+        TEST_CASE(token_edits_that_do_not_fit),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

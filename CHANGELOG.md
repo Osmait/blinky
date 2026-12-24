@@ -60,6 +60,8 @@ Versions 0.x may break the API. Each one says how to move to it.
   any case.
 - Language servers: `is_own_code` of an event says whether its `code` is of the client. A server may answer with the same numbers, as
   -1.
+- Language servers: `blk_lsp_token_edits_get` says how many edits there are when their numbers do not fit, and how many numbers each
+  one needs.
 
 ## 0.8: language servers
 
