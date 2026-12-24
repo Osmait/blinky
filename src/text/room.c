@@ -231,8 +231,9 @@ static uint64_t room_undo_nodes(
     if (changes <= document->limits.edits_max) return 0;
     BK_ASSERT(group <= history->undo_count);
     bk_tree_counts counts = *text;
-    // If all the nodes are of the text or of this group, nobody has to go over its records.
-    if (!is_best && room_is_all_group(document)) {
+    // If all the nodes are of the text or of this group, nobody has to go over its records. Without
+    // a group, the last one is of another step, and its nodes do not count.
+    if (!is_best && group > 0 && room_is_all_group(document)) {
         counts = room_used(document);
     } else {
         counts_add(&counts, room_records(document, history->undo_count - group, group));
