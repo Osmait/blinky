@@ -162,13 +162,15 @@ static void a_page_is_what_is_seen(void) {
     view_world self;
     view_world_open(&self, view_world_lines(50), NULL);
     TEST_CHECK(view_world_info(&self).page_size == 3);
+    TEST_CHECK(view_world_info(&self).rows_seen == 5);
     TEST_CHECK(page_down(&self) == BLK_OK);
     blk_selection one;
     TEST_CHECK(blk_editor_selections(self.editor, &one, 1) == 1);
     TEST_CHECK(one.cursor == 3U * LINE_BYTES);
     blk_view_settings settings = view_world_settings();
-    settings.height = 10U * WORLD_ROW;
+    settings.height = (10U * WORLD_ROW) + 1U;
     TEST_CHECK(blk_view_settings_set(self.view, &settings) == BLK_OK);
+    TEST_CHECK(view_world_info(&self).rows_seen == 10);
     TEST_CHECK(page_down(&self) == BLK_OK);
     TEST_CHECK(blk_editor_selections(self.editor, &one, 1) == 1);
     TEST_CHECK(one.cursor == 11U * LINE_BYTES);

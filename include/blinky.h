@@ -1606,7 +1606,7 @@ typedef struct blk_view_info {
     uint32_t is_wrapping_at_width; // `isViewportWrapping`.
     uint32_t page_size;            // The rows of a page. The editor has it if its own is zero.
     uint32_t zones_width;          // The `min_width` of the widest zone.
-    uint32_t reserved;
+    uint32_t rows_seen;            // Whole rows of the usual height that fit in the screen.
 } blk_view_info;
 
 // BLK_NEEDS_WIDTHS if some letter has no width.

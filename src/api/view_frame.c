@@ -159,7 +159,8 @@ blk_result blk_view_info_get(blk_view *view, blk_view_info *info) {
         .wrap_column = self->wrap.column,
         .is_wrapping_at_width = self->wrap.is_at_width ? 1U : 0U,
         .page_size = self->page_size,
-        .zones_width = self->projection.heights.zones_width};
+        .zones_width = self->projection.heights.zones_width,
+        .rows_seen = self->settings.height / self->settings.row_height};
     bk_app_view_info_write(info, &own);
     BK_ASSERT(own.rows_count > 0);
     return BLK_OK;

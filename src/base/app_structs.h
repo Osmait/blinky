@@ -52,7 +52,7 @@
     STRUCT(view_settings, break_after, 136)                                                        \
     STRUCT(view_options, settings.break_after, 232)                                                \
     STRUCT(bracket_looks, is_by_kind, 44)                                                          \
-    STRUCT(view_info, reserved, 56)                                                                \
+    STRUCT(view_info, rows_seen, 56)                                                               \
     STRUCT(guides, is_guess, 40)                                                                   \
     STRUCT(hint, text, 56)                                                                         \
     STRUCT(zone, look, 32)                                                                         \

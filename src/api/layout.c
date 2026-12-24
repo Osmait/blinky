@@ -448,7 +448,7 @@ static const layout_row layout_rows[] = {
     FIELD(blk_view_info, is_wrapping_at_width, u32),
     FIELD(blk_view_info, page_size, u32),
     FIELD(blk_view_info, zones_width, u32),
-    FIELD(blk_view_info, reserved, u32),
+    FIELD(blk_view_info, rows_seen, u32),
     STRUCT(blk_letter_width),
     FIELD(blk_letter_width, text, u8[32]),
     FIELD(blk_letter_width, text_bytes, u32),
