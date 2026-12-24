@@ -32,10 +32,10 @@ typedef struct bk_lsp_choice {
 } bk_lsp_choice;
 
 typedef struct bk_lsp_registration {
-    uint32_t method;
     uint32_t choice; // From 1, for the notebooks.
     uint32_t id_bytes;
     uint8_t id[BK_LSP_REGISTRATION_BYTES_MAX];
+    bool has[BK_LSP_METHODS_COUNT]; // Its method, and what its options say that is there too.
 } bk_lsp_registration;
 
 typedef struct bk_lsp_offers {

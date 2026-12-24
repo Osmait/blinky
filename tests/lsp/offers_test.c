@@ -131,6 +131,82 @@ static void what_it_has(void) {
     }
 }
 
+// The options of each provider, and with which name a server registers them later.
+static const struct {
+    const char *provider;
+    const char *method;
+    const char *options;
+} later[] = {
+    {"completionProvider", "textDocument/completion", "{'resolveProvider':true}"},
+    {"completionProvider", "textDocument/completion", "{'resolveProvider':false}"},
+    {"completionProvider", "textDocument/completion", "{}"},
+    {"codeActionProvider", "textDocument/codeAction", "{'resolveProvider':true}"},
+    {"codeLensProvider", "textDocument/codeLens", "{'resolveProvider':true}"},
+    {"inlayHintProvider", "textDocument/inlayHint", "{'resolveProvider':true}"},
+    {"documentLinkProvider", "textDocument/documentLink", "{'resolveProvider':true}"},
+    {"workspaceSymbolProvider", "workspace/symbol", "{'resolveProvider':true}"},
+    {"renameProvider", "textDocument/rename", "{'prepareProvider':true}"},
+    {"callHierarchyProvider", "textDocument/prepareCallHierarchy", "{}"},
+    {"typeHierarchyProvider", "textDocument/prepareTypeHierarchy", "{}"},
+    {"semanticTokensProvider", "textDocument/semanticTokens", "{'full':{'delta':true}}"},
+    {"semanticTokensProvider", "textDocument/semanticTokens", "{'full':true,'range':true}"},
+    {"semanticTokensProvider", "textDocument/semanticTokens", "{'range':{}}"},
+    {"semanticTokensProvider", "textDocument/semanticTokens", "{'full':false}"},
+    {"colorProvider", "textDocument/documentColor", "{}"},
+    {"diagnosticProvider", "textDocument/diagnostic", "{'workspaceDiagnostics':true}"},
+    {"diagnosticProvider", "textDocument/diagnostic", "{'workspaceDiagnostics':false}"},
+    {"documentRangeFormattingProvider", "textDocument/rangeFormatting", "{'rangesSupport':true}"},
+    {"hoverProvider", "textDocument/hover", "{}"},
+};
+
+static uint32_t offers_count(const bk_lsp_offers *self) {
+    uint32_t count = 0;
+    for (uint32_t method = 0; method < BK_LSP_METHODS_COUNT; method += 1) {
+        count += bk_lsp_offers_has(self, method) ? 1U : 0U;
+    }
+    return count;
+}
+
+// The same options give the same methods when it starts and later, and all of them go with their
+// registration.
+static void said_later(void) {
+    const bk_lsp_offers none = offers_of("{}", true);
+    const uint32_t always = offers_count(&none);
+    for (uint32_t index = 0; index < sizeof(later) / sizeof(later[0]); index += 1) {
+        char json[256];
+        (void)snprintf(
+            json, sizeof(json), "{'%s':%s}", later[index].provider, later[index].options);
+        bool wanted[BK_LSP_METHODS_COUNT];
+        const bk_lsp_offers first = offers_of(json, true);
+        for (uint32_t method = 0; method < BK_LSP_METHODS_COUNT; method += 1) {
+            wanted[method] = bk_lsp_offers_has(&first, method);
+        }
+        bk_lsp_offers self = offers_of("{}", true);
+        (void)snprintf(json, sizeof(json),
+            "{'registrations':[{'id':'a','method':'%s','registerOptions':%s}]}",
+            later[index].method, later[index].options);
+        bk_json read = read_json(json);
+        TEST_CHECK(bk_lsp_offers_add(&self, &read, 0));
+        for (uint32_t method = 0; method < BK_LSP_METHODS_COUNT; method += 1) {
+            if (bk_lsp_offers_has(&self, method) == wanted[method]) continue;
+            (void)fprintf(stderr, "%s with %s: %s\n", later[index].method, later[index].options,
+                bk_lsp_method_get(method)->name);
+            TEST_CHECK(false);
+        }
+        read = read_json("{'unregisterations':[{'id':'a'}]}");
+        TEST_CHECK(bk_lsp_offers_remove(&self, &read, 0));
+        TEST_CHECK(offers_count(&self) == always);
+    }
+    // Without options, and with a method that is only a part of what others bring.
+    bk_lsp_offers self = offers_of("{}", true);
+    bk_json read = read_json("{'registrations':[{'id':'a','method':'textDocument/completion'},"
+                             "{'id':'b','method':'textDocument/didOpen'}]}");
+    TEST_CHECK(bk_lsp_offers_add(&self, &read, 0));
+    TEST_CHECK(bk_lsp_offers_has(&self, BLK_LSP_TEXT_DOCUMENT_COMPLETION));
+    TEST_CHECK(bk_lsp_offers_has(&self, BLK_LSP_TEXT_DOCUMENT_DID_OPEN));
+    TEST_CHECK(offers_count(&self) == always + 2U);
+}
+
 static bk_lsp_wanted wants(const bk_lsp_offers *self, const char *type, const char *language) {
     static const char address[] = "file:///a/b.nb";
     bk_lsp_address read;
@@ -262,6 +338,7 @@ int main(void) {
         TEST_CASE(how_it_wants_the_changes),
         TEST_CASE(what_it_counts_in),
         TEST_CASE(what_it_has),
+        TEST_CASE(said_later),
         TEST_CASE(which_notebooks),
         TEST_CASE(what_the_client_can_do),
     };

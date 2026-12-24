@@ -77,6 +77,35 @@ static const char *offers_path(uint32_t method) {
     }
 }
 
+// Nobody registers these: they are there with another one that has the same path.
+static bool offers_is_brought(uint32_t method) {
+    BK_ASSERT(method < BK_LSP_METHODS_COUNT);
+    return method == BLK_LSP_CALL_HIERARCHY_INCOMING_CALLS ||
+           method == BLK_LSP_CALL_HIERARCHY_OUTGOING_CALLS ||
+           method == BLK_LSP_TEXT_DOCUMENT_COLOR_PRESENTATION ||
+           method == BLK_LSP_TYPE_HIERARCHY_SUBTYPES || method == BLK_LSP_TYPE_HIERARCHY_SUPERTYPES;
+}
+
+// What is there with a provider that is registered: the rest of each path is looked for in its
+// options, so that they say the same as in the answer to `initialize`.
+static void offers_bring(
+    bk_lsp_registration *one, const char *provider, const bk_json *json, uint32_t options) {
+    BK_ASSERT(provider != NULL);
+    BK_ASSERT(json != NULL);
+    if (provider[0] == '\0') return;
+    for (uint32_t method = 0; method < BK_LSP_METHODS_COUNT; method += 1) {
+        const char *path = offers_path(method);
+        uint32_t at = 0;
+        while (provider[at] != '\0' && path[at] == provider[at]) at += 1;
+        if (provider[at] != '\0') continue;
+        if (path[at] == '\0' && offers_is_brought(method)) one->has[method] = true;
+        if (path[at] != '.') continue;
+        if (offers_is_there(json, offers_follow(json, options, &path[at + 1U]))) {
+            one->has[method] = true;
+        }
+    }
+}
+
 static bk_lsp_sync_kind offers_sync(const bk_json *json, uint32_t node) {
     int64_t kind = 0;
     BK_ASSERT(json != NULL);
@@ -193,27 +222,29 @@ static bool offers_add_one(bk_lsp_offers *self, const bk_json *json, uint32_t no
     // Without the notebooks that it wants, one of theirs says nothing.
     if (method < BK_LSP_METHODS_COUNT && offers_is_notebook(method)) return true;
     // Two names that are no methods: they stand for all of theirs.
-    if (bk_json_is_text(json, name, "textDocument/semanticTokens")) {
-        method = BLK_LSP_TEXT_DOCUMENT_SEMANTIC_TOKENS_FULL;
-    } else if (bk_json_is_text(json, name, "notebookDocument/sync")) {
+    const bool is_tokens = bk_json_is_text(json, name, "textDocument/semanticTokens");
+    if (bk_json_is_text(json, name, "notebookDocument/sync")) {
         method = BLK_LSP_NOTEBOOK_DOCUMENT_DID_OPEN;
     }
-    if (method == BK_LSP_METHODS_COUNT) return true;
+    if (method == BK_LSP_METHODS_COUNT && !is_tokens) return true;
     const bk_json_node *from = &json->nodes[id];
     if (from->count > BK_LSP_REGISTRATION_BYTES_MAX) return false;
     if (self->registrations_count == self->registrations_max) return false;
-    BK_ASSERT(method < BK_LSP_METHODS_COUNT);
+    BK_ASSERT(method < BK_LSP_METHODS_COUNT || is_tokens);
     uint32_t choice = 0;
+    const uint32_t options = bk_json_member(json, node, "registerOptions");
     if (method == BLK_LSP_NOTEBOOK_DOCUMENT_DID_OPEN) {
-        choice = offers_choose(self, json, bk_json_member(json, node, "registerOptions"));
+        choice = offers_choose(self, json, options);
         if (choice == 0) return false;
     }
     bk_lsp_registration *one = &self->registrations[self->registrations_count];
-    *one = (bk_lsp_registration){.method = method, .choice = choice, .id_bytes = from->count};
+    *one = (bk_lsp_registration){.choice = choice, .id_bytes = from->count};
     bk_memory_copy(one->id, &json->text[from->start], from->count);
+    if (!is_tokens) one->has[method] = true;
+    // The tokens have a name for what each one is, and none of them is there without its option.
+    offers_bring(one, is_tokens ? "semanticTokensProvider" : offers_path(method), json, options);
     self->registrations_count += 1;
     if (method == BLK_LSP_TEXT_DOCUMENT_DID_CHANGE) {
-        const uint32_t options = bk_json_member(json, node, "registerOptions");
         self->sync = offers_sync(json, bk_json_member(json, options, "syncKind"));
     }
     return true;
@@ -277,7 +308,7 @@ bool bk_lsp_offers_has(const bk_lsp_offers *self, uint32_t method) {
     }
     if (self->has[method] || offers_path(method)[0] == '\0') return true;
     for (uint32_t index = 0; index < self->registrations_count; index += 1) {
-        if (self->registrations[index].method == method) return true;
+        if (self->registrations[index].has[method]) return true;
     }
     return false;
 }
