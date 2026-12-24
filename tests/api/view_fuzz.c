@@ -319,7 +319,15 @@ static blk_view_settings take_settings(world *self) {
 static void look_near(world *self) {
     blk_range ranges[4];
     uint32_t count = 0;
-    TEST_CHECK(blk_view_near(self->view, take(self) % 40U, ranges, 4, &count) == BLK_OK);
+    const uint32_t more = take(self) % 40U;
+    blk_result result = BLK_NEEDS_WIDTHS;
+    for (uint32_t turn = 0; turn < TURNS_MAX && result == BLK_NEEDS_WIDTHS; turn += 1) {
+        result = blk_view_near(self->view, more, ranges, 4, &count);
+        if (result != BLK_NEEDS_WIDTHS) break;
+        TEST_CHECK((self->settings.flags & BLK_VIEW_MEASURES_LETTERS) != 0);
+        widths_give(self);
+    }
+    TEST_CHECK(result == BLK_OK);
     TEST_CHECK(count > 0);
     for (uint32_t index = 0; index < count && index < 4U; index += 1) {
         place_check(self, ranges[index].start);
