@@ -92,7 +92,7 @@ static void random_steps_are_as_with_every_line(void) {
     uint32_t part = 0;
     uint32_t parts = 0;
     part_read(&part, &parts);
-    for (uint32_t seed = 36U * part / parts; seed < 36U * (part + 1U) / parts; seed += 1) {
+    for (uint32_t seed = part; seed < 36U; seed += parts) {
         session_run(seed, false, ACTIONS);
     }
 }

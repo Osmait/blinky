@@ -455,11 +455,11 @@ else()
     tests/view/row_places.c tests/view/line_opening.c tests/view/zone_place.c
     tests/view/model_counts.c tests/view/model_fonts.c tests/view/spans_check.c tests/text/app.c
     tests/text/document_check.c tests/base/tree_check.c tests/test.c)
-  # Its random sessions take long, so each one runs a sixth of them.
-  foreach(part RANGE 5)
+  # Its random sessions take long, so each one runs a ninth of them.
+  foreach(part RANGE 8)
     add_test(NAME projection_test_${part} COMMAND projection_test)
     set_tests_properties(projection_test_${part} PROPERTIES TIMEOUT 60
-      ENVIRONMENT "BLINKY_TEST_PART=${part}/6;${sanitizer_environment}")
+      ENVIRONMENT "BLINKY_TEST_PART=${part}/9;${sanitizer_environment}")
   endforeach()
   set(recorded tests/view/recorded_rows.c tools/json/json.c tests/text/app.c
     tests/text/document_check.c tests/base/tree_check.c)
