@@ -57,6 +57,8 @@ Versions 0.x may break the API. Each one says how to move to it.
 - In a row that is cut, the frame no longer has the decorations, the selections nor the cursors that are after its last
   letter. They took the room of the ones of the rows below.
 - `BLK_VIEW_CUTS_ESCAPED` no longer reads whole lines when nothing wraps: with lines of 1 MB, a page down took more than 30 ms.
+- Built by clang and optimized, also from Zig, the library and the modules `blinky_lsp` and `blinky_vim` no longer need
+  `bcmp`: only `memcpy`, `memmove`, `memset` and `memcmp`, as the documents say.
 - `docs/api-1.0.md` proposes what to change in the API before 1.0.
 - `blinky_lsp.h` says that the snapshot of the client may give `BLK_SNAPSHOT_HOLDS_MEMORY`, and that the app then reserves
   `missing_bytes`: waiting does not help. The code of the guide does it, and the terminal example says when it cannot.

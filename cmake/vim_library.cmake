@@ -71,5 +71,6 @@ set(vim_sources
 add_library(blinky_vim STATIC ${vim_sources})
 add_library(blinky::blinky_vim ALIAS blinky_vim)
 target_include_directories(blinky_vim PRIVATE src modules)
-target_compile_options(blinky_vim PRIVATE -fno-common "-fmacro-prefix-map=${PROJECT_SOURCE_DIR}/=")
+target_compile_options(blinky_vim PRIVATE -fno-common -fno-builtin-bcmp
+  "-fmacro-prefix-map=${PROJECT_SOURCE_DIR}/=")
 target_link_libraries(blinky_vim PUBLIC blinky PRIVATE $<BUILD_INTERFACE:blinky_warnings>)

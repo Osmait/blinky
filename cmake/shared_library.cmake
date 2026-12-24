@@ -11,8 +11,8 @@ add_library(blinky::blinky_shared ALIAS blinky_shared)
 target_include_directories(blinky_shared PRIVATE src modules PUBLIC
   $<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/include>
   $<BUILD_INTERFACE:${PROJECT_SOURCE_DIR}/grammars>)
-target_compile_options(blinky_shared PRIVATE -fno-common -Wno-overlength-strings
-  "-fmacro-prefix-map=${PROJECT_SOURCE_DIR}/=")
+target_compile_options(blinky_shared PRIVATE -fno-common -fno-builtin-bcmp
+  -Wno-overlength-strings "-fmacro-prefix-map=${PROJECT_SOURCE_DIR}/=")
 # Here the linker says what is seen, and not the compiler.
 set_target_properties(blinky_shared PROPERTIES C_VISIBILITY_PRESET default OUTPUT_NAME blinky)
 if(APPLE)

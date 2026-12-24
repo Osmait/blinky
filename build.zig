@@ -456,7 +456,8 @@ pub fn build(b: *std.Build) void {
     core.addCSourceFiles(.{
         .files = &sources,
         // The last bit of a number decides in some files: `CMakeLists.txt` says which ones.
-        .flags = &.{ "-std=c11", "-fno-common", "-ffp-contract=off" },
+        // And clang may not ask for `bcmp`, which not every platform has.
+        .flags = &.{ "-std=c11", "-fno-common", "-fno-builtin-bcmp", "-ffp-contract=off" },
     });
     const library = b.addLibrary(.{ .name = "blinky", .root_module = core });
     module.linkLibrary(library);
@@ -489,7 +490,7 @@ pub fn build(b: *std.Build) void {
     client.addIncludePath(b.path("src"));
     client.addIncludePath(b.path("include"));
     client.addIncludePath(b.path("modules"));
-    client.addCSourceFiles(.{ .files = &lsp, .flags = &.{ "-std=c11", "-fno-common" } });
+    client.addCSourceFiles(.{ .files = &lsp, .flags = &.{ "-std=c11", "-fno-common", "-fno-builtin-bcmp" } });
     const lsp_library = b.addLibrary(.{ .name = "blinky_lsp", .root_module = client });
     lsp_module.linkLibrary(lsp_library);
     lsp_module.linkLibrary(library);
@@ -507,7 +508,7 @@ pub fn build(b: *std.Build) void {
     keys.addIncludePath(b.path("src"));
     keys.addIncludePath(b.path("include"));
     keys.addIncludePath(b.path("modules"));
-    keys.addCSourceFiles(.{ .files = &vim, .flags = &.{ "-std=c11", "-fno-common" } });
+    keys.addCSourceFiles(.{ .files = &vim, .flags = &.{ "-std=c11", "-fno-common", "-fno-builtin-bcmp" } });
     const vim_library = b.addLibrary(.{ .name = "blinky_vim", .root_module = keys });
     vim_module.linkLibrary(vim_library);
     vim_module.linkLibrary(library);

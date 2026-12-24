@@ -273,6 +273,8 @@ target_include_directories(blinky PRIVATE src PUBLIC
 target_link_libraries(blinky PRIVATE $<BUILD_INTERFACE:blinky_warnings>)
 target_compile_options(blinky PRIVATE
   -fno-common
+  # Or else clang asks for `bcmp` where only equal or not is asked, and not every platform has it.
+  -fno-builtin-bcmp
   # Assertions show the path from the root, and not the folders of whoever compiled it.
   "-fmacro-prefix-map=${PROJECT_SOURCE_DIR}/=")
 

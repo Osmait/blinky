@@ -929,6 +929,21 @@ endforeach()
 file(WRITE "${joined}" "${text}")
 add_test(NAME recursion COMMAND ${CLANG_TIDY} --quiet "--checks=-*,misc-no-recursion"
   "--header-filter=.*" "${joined}" -- ${lint_flags})
+# The plain builds are of gcc, and the ones of clang have sanitizers, so nobody else looks at what an
+# optimizing clang needs from the outside: it writes some calls of C as others.
+if(CMAKE_C_COMPILER_ID MATCHES "Clang")
+  get_target_property(library_options blinky COMPILE_OPTIONS)
+  add_test(NAME symbols_optimized_build COMMAND ${CMAKE_C_COMPILER} -std=c11 -O2 -w
+    -fvisibility=hidden ${library_options} -fno-sanitize=all
+    "-I${PROJECT_SOURCE_DIR}/include" "-I${PROJECT_SOURCE_DIR}/src"
+    -c "${joined}" -o "${PROJECT_BINARY_DIR}/joined.o")
+  set_tests_properties(symbols_optimized_build PROPERTIES FIXTURES_SETUP symbols_optimized
+    TIMEOUT 120)
+  add_test(NAME symbols_optimized COMMAND ${CMAKE_COMMAND} -D "NM=${CMAKE_NM}"
+    -D "LIBRARY=${PROJECT_BINARY_DIR}/joined.o"
+    -P "${PROJECT_SOURCE_DIR}/cmake/check_symbols.cmake")
+  set_tests_properties(symbols_optimized PROPERTIES FIXTURES_REQUIRED symbols_optimized)
+endif()
 # A module goes with the core, so its names cannot be the ones of the core either.
 foreach(module IN ITEMS lsp vim)
   file(GLOB module_files CONFIGURE_DEPENDS "${PROJECT_SOURCE_DIR}/modules/${module}/*.c")

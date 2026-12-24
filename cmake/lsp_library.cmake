@@ -23,5 +23,6 @@ set(lsp_sources
 add_library(blinky_lsp STATIC ${lsp_sources})
 add_library(blinky::blinky_lsp ALIAS blinky_lsp)
 target_include_directories(blinky_lsp PRIVATE src modules)
-target_compile_options(blinky_lsp PRIVATE -fno-common "-fmacro-prefix-map=${PROJECT_SOURCE_DIR}/=")
+target_compile_options(blinky_lsp PRIVATE -fno-common -fno-builtin-bcmp
+  "-fmacro-prefix-map=${PROJECT_SOURCE_DIR}/=")
 target_link_libraries(blinky_lsp PUBLIC blinky PRIVATE $<BUILD_INTERFACE:blinky_warnings>)

@@ -47,4 +47,5 @@ with two files of JavaScript beside it (`docs/budgets/web.md`, ADR 0015).
 
 After each build, `cmake/check_symbols.cmake` looks inside the library. It may only need `memcpy`, `memmove`, `memset`
 and `memcmp`, everything it shows starts with `blk_` and is in `blinky.h`, or with `bk_`, and its only state shared by
-the process is the handler of assertions.
+the process is the handler of assertions. The preset `check` looks at what an optimizing clang makes of all the files as
+one, because it writes some calls of C as others.
