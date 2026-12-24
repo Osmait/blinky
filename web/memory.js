@@ -1,0 +1,287 @@
+// What JavaScript knows of the memory of the module: numbers, texts and structs. The places of the
+// fields come from the module itself (`blk_layout_json`), so nobody writes them here.
+
+const encoder = new TextEncoder();
+// It keeps a U+FEFF that is in the text, as the core does.
+const decoder = new TextDecoder("utf-8", { ignoreBOM: true });
+
+const TWO_32 = 4294967296;
+
+const RESULTS = [
+    "OK", "LIMIT_REACHED", "INVALID", "SNAPSHOT_HOLDS_MEMORY", "NOTHING_TO_DO", "OUT_OF_MEMORY",
+    "BUSY", "NEEDS_TOKENS", "UNSUPPORTED", "NEEDS_WIDTHS",
+];
+
+export class BlinkyError extends Error {
+    constructor(message, code) {
+        super(message);
+        this.name = "BlinkyError";
+        this.code = code;
+    }
+}
+
+// `WORD_LEFT` is `wordLeft`, and `word_left` too.
+function camel(name) {
+    return name.toLowerCase().replace(/_+([a-z0-9])/g, (_, letter) => letter.toUpperCase());
+}
+
+export class Memory {
+    #data = null;
+    #bytes = null;
+    #structs = new Map();
+    #names = new Map();
+
+    constructor(exports) {
+        this.exports = exports;
+        this.numbersAt = exports.web_numbers();
+        this.bufferAt = exports.web_buffer();
+        this.bufferBytes = 65536;
+        const size = exports.web_layout(0, 0);
+        const at = this.take(size);
+        exports.web_layout(at, size);
+        const layout = JSON.parse(this.text(at, size));
+        this.give(at, size);
+        this.constants = Object.freeze(layout.constants);
+        for (const [name, struct] of Object.entries(layout.structs)) {
+            const fields = new Map();
+            for (const [field, { offset, type }] of Object.entries(struct.fields)) {
+                fields.set(camel(field), { offset, type });
+            }
+            this.#structs.set(name, { size: struct.size, fields, list: [...fields] });
+        }
+        this.results = new Map(RESULTS.map((name) => [this.constants[`BLK_${name}`], camel(name)]));
+    }
+
+    // The memory moves when it grows, and then the old views have nothing.
+    get data() {
+        const { buffer } = this.exports.memory;
+        if (this.#data === null || this.#data.buffer !== buffer) this.#data = new DataView(buffer);
+        return this.#data;
+    }
+
+    get bytes() {
+        const { buffer } = this.exports.memory;
+        if (this.#bytes === null || this.#bytes.buffer !== buffer) {
+            this.#bytes = new Uint8Array(buffer);
+        }
+        return this.#bytes;
+    }
+
+    // What a call left in `web_numbers`.
+    number(index) {
+        return this.data.getFloat64(this.numbersAt + 8 * index, true);
+    }
+
+    numbersSet(numbers) {
+        for (const [index, number] of numbers.entries()) {
+            this.data.setFloat64(this.numbersAt + 8 * index, number, true);
+        }
+    }
+
+    take(bytes) {
+        const at = this.exports.web_take(bytes) >>> 0;
+        if (at === 0) throw new BlinkyError(`there is no memory for ${bytes} bytes`, "outOfMemory");
+        return at;
+    }
+
+    give(at, bytes) {
+        this.exports.web_give(at, bytes);
+    }
+
+    // A block while `use` runs.
+    block(bytes, use) {
+        const at = this.take(Math.max(bytes, 1));
+        try {
+            return use(at);
+        } finally {
+            this.give(at, Math.max(bytes, 1));
+        }
+    }
+
+    // Copies some texts one after another, each one a string or its bytes in UTF-8, and says where
+    // each one is while `use` runs. Half of a pair of UTF-16 becomes U+FFFD.
+    texts(texts, use) {
+        const parts = texts.map((text) => (typeof text === "string" ? encoder.encode(text) : text));
+        const total = parts.reduce((sum, part) => sum + part.length, 0);
+        const copy = (at) => {
+            let next = at;
+            const places = parts.map((part) => {
+                const place = { at: next, bytes: part.length };
+                this.bytes.set(part, next);
+                next += part.length;
+                return place;
+            });
+            return use(places);
+        };
+        return total <= this.bufferBytes ? copy(this.bufferAt) : this.block(total, copy);
+    }
+
+    text(at, bytes) {
+        return decoder.decode(this.bytes.subarray(at, at + bytes));
+    }
+
+    // Up to its zero, as the ones of C.
+    textOfC(at) {
+        return this.text(at, this.bytes.indexOf(0, at) - at);
+    }
+
+    // Structs -------------------------------------------------------------------------------------
+
+    sizeOf(struct) {
+        return this.#structs.get(struct).size;
+    }
+
+    #get(at, type) {
+        switch (type) {
+            case "u32":
+            case "pointer":
+            case "function":
+                return this.data.getUint32(at, true);
+            case "i32":
+                return this.data.getInt32(at, true);
+            case "u64":
+                return this.data.getUint32(at, true) + TWO_32 * this.data.getUint32(at + 4, true);
+            case "u16":
+                return this.data.getUint16(at, true);
+            case "u8":
+                return this.data.getUint8(at);
+            default:
+                return this.#getMany(at, type);
+        }
+    }
+
+    // A struct inside of another one, or some of the same type in a row.
+    #getMany(at, type) {
+        const list = /^(\w+)\[(\d+)\]$/.exec(type);
+        if (list === null) return this.read(type, at);
+        const size = { u8: 1, u16: 2, u32: 4, u64: 8 }[list[1]] ?? this.sizeOf(list[1]);
+        return Array.from({ length: Number(list[2]) }, (_, index) =>
+            this.#get(at + index * size, list[1]));
+    }
+
+    #set(at, type, value) {
+        switch (type) {
+            case "u32":
+            case "pointer":
+                this.data.setUint32(at, value, true);
+                break;
+            case "i32":
+                this.data.setInt32(at, value, true);
+                break;
+            case "u64":
+                this.data.setUint32(at, value % TWO_32, true);
+                this.data.setUint32(at + 4, Math.floor(value / TWO_32), true);
+                break;
+            case "u16":
+                this.data.setUint16(at, value, true);
+                break;
+            case "u8":
+                this.data.setUint8(at, value);
+                break;
+            default:
+                throw new BlinkyError(`a field of the type ${type} is not written`, "invalid");
+        }
+    }
+
+    // All the fields of a struct, with the names of JavaScript.
+    read(struct, at) {
+        const found = {};
+        for (const [name, field] of this.#structs.get(struct).list) {
+            found[name] = this.#get(at + field.offset, field.type);
+        }
+        return found;
+    }
+
+    // So many structs in a row.
+    readAll(struct, at, count) {
+        const size = this.sizeOf(struct);
+        return Array.from({ length: count }, (_, index) => this.read(struct, at + index * size));
+    }
+
+    // One field, and where one is.
+    field(struct, at, name) {
+        const { offset, type } = this.#structs.get(struct).fields.get(name);
+        return this.#get(at + offset, type);
+    }
+
+    place(struct, at, name) {
+        return at + this.#structs.get(struct).fields.get(name).offset;
+    }
+
+    fieldSet(struct, at, name, value) {
+        const { offset, type } = this.#structs.get(struct).fields.get(name);
+        this.#set(at + offset, type, value);
+    }
+
+    // Puts zeros, and the size of a struct that says its own.
+    clear(struct, at) {
+        const { size, fields } = this.#structs.get(struct);
+        this.bytes.fill(0, at, at + size);
+        if (fields.has("size")) this.fieldSet(struct, at, "size", size);
+    }
+
+    // A `blk_piece`.
+    pieceSet(at, { at: text, bytes }) {
+        this.fieldSet("blk_piece", at, "text", text);
+        this.fieldSet("blk_piece", at, "textBytes", bytes);
+    }
+
+    // Names ---------------------------------------------------------------------------------------
+
+    // The constants that start with something: `BLK_WORD_` has `start`, `end` and the others.
+    names(start) {
+        let names = this.#names.get(start);
+        if (names === undefined) {
+            names = new Map();
+            for (const [name, value] of Object.entries(this.constants)) {
+                if (name.startsWith(start)) names.set(camel(name.slice(start.length)), value);
+            }
+            this.#names.set(start, names);
+        }
+        return names;
+    }
+
+    named(start, name) {
+        const value = this.names(start).get(name);
+        if (value === undefined) throw new BlinkyError(`there is no "${name}"`, "invalid");
+        return value;
+    }
+
+    // Some names, or only one, as bits.
+    bits(start, names) {
+        const list = typeof names === "string" ? [names] : names;
+        return list.reduce((sum, name) => sum | this.named(start, name), 0);
+    }
+
+    // Writes the options of the page over the ones of a struct. An option is one of its fields; or
+    // a bit of its flags, whose names start with `flags`; and one in `named` may be a name.
+    options(struct, at, options, { flags = null, named = {} } = {}) {
+        const { fields } = this.#structs.get(struct);
+        for (const [name, value] of Object.entries(options)) {
+            if (value === undefined) continue;
+            if (fields.has(name) && !["size", "flags", "reserved"].includes(name)) {
+                const number = typeof value === "string" ? this.named(named[name], value) : value;
+                this.fieldSet(struct, at, name, Number(number));
+            } else if (flags !== null && this.names(flags).has(name)) {
+                const bit = this.names(flags).get(name);
+                const before = this.field(struct, at, "flags");
+                const now = value ? before | bit : before & ~bit;
+                this.fieldSet(struct, at, "flags", now >>> 0);
+            } else {
+                throw new BlinkyError(`there is no option "${name}"`, "invalid");
+            }
+        }
+    }
+
+    // Results -------------------------------------------------------------------------------------
+
+    result(number) {
+        return this.results.get(number) ?? "invalid";
+    }
+
+    // For what only fails when it is used wrong, or without memory.
+    must(number, what) {
+        const code = this.result(number);
+        if (code !== "ok") throw new BlinkyError(`${what}: ${code}`, code);
+    }
+}

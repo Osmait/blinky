@@ -327,6 +327,10 @@ if(BLK_DEVELOPER)
   endif()
 endif()
 
+if(BLK_DEVELOPER OR CMAKE_SYSTEM_PROCESSOR STREQUAL "wasm32")
+  include(cmake/web.cmake)
+endif()
+
 if(BLK_TREE_SITTER)
   include(cmake/treesitter.cmake)
 endif()

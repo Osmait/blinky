@@ -1,0 +1,934 @@
+// Blinky for a page: `load` gives the module, which opens documents, and each one opens editors.
+// The types are in `blinky.d.ts`, and `docs/guide/web.md` says how to start.
+//
+// - A place is a number of bytes of the text in UTF-8, always between two letters. `positionOf` and
+//   `placeOf` change it for a line and a column of UTF-16, both from zero.
+// - Nothing is freed by itself: `close` for editors and documents, and `release` for snapshots.
+// - What a call gives is a copy, and it is good for ever.
+import { BlinkyError, Memory } from "./memory.js";
+
+export { BlinkyError };
+
+const UNITS = 1024; // Parts of a pixel, as many as there may be.
+const REST_LINES = 200;
+const FIND_WAIT_MS = 50;
+
+// What the layer in C paints by itself (`WEB_LOOK_...` in `web.h`), by its number.
+const LOOKS = [
+    "", "bracket1", "bracket2", "bracket3", "bracket4", "bracket5", "bracket6", "bracketAlone",
+    "bracketMatch", "match", "matchCurrent", "scope", "", "", "", "",
+];
+
+const FIND_COMMANDS = ["search", "next", "previous", "go", "replace", "replaceAll", "selectAll"];
+
+const COMMAND_NAMED = { wordLeft: "BLK_WORD_", wordRight: "BLK_WORD_", wordDeleteLeft: "BLK_WORD_",
+    wordDeleteRight: "BLK_WORD_", case: "BLK_CASE_", lineComment: "BLK_COMMENT_" };
+const EDITOR_NAMED = { autoIndent: "BLK_INDENT_", closeBrackets: "BLK_CLOSE_",
+    closeQuotes: "BLK_CLOSE_", closeComments: "BLK_CLOSE_", overtypeClosed: "BLK_CLOSED_",
+    deleteClosed: "BLK_CLOSED_", surround: "BLK_SURROUND_", multiPaste: "BLK_PASTE_",
+    matchMode: "BLK_MATCH_" };
+const VIEW_NAMED = { wrap: "BLK_WRAP_", wrapOverrideFirst: "BLK_WRAP_",
+    wrapOverrideLast: "BLK_WRAP_", wrapIndent: "BLK_WRAP_INDENT_", whitespace: "BLK_WHITESPACE_" };
+// The widths that a page gives in pixels, and their names in the core.
+const VIEW_WIDTHS = { letterWidth: "narrow", wideWidth: "wide", controlWidth: "control" };
+
+async function moduleOf(source) {
+    let from = await source;
+    if (from instanceof WebAssembly.Module) return from;
+    if (typeof from === "string" || from instanceof URL) from = await fetch(from);
+    if (typeof Response !== "undefined" && from instanceof Response) {
+        if (!from.ok) throw new BlinkyError(`${from.url}: ${from.status}`, "notFound");
+        from = await from.arrayBuffer();
+    }
+    return WebAssembly.compile(from);
+}
+
+// `source` is the address of the module, an answer of `fetch`, its bytes, or a module that was
+// compiled before. Each call makes another module, with its own memory.
+export async function load(source = new URL("./blinky.wasm", import.meta.url)) {
+    const shared = { memory: null, editors: new Map() };
+    let exports = null;
+    const imports = {
+        measure(editor, letters, count) {
+            shared.editors.get(editor >>> 0).measured(letters >>> 0, count);
+        },
+        // The module stops where it is, and nothing of it can be used any more.
+        fail(condition, file, line) {
+            const bytes = new Uint8Array(exports.memory.buffer);
+            const text = (at) =>
+                new TextDecoder().decode(bytes.subarray(at >>> 0, bytes.indexOf(0, at >>> 0)));
+            throw new BlinkyError(`${text(condition)} (${text(file)}:${line})`, "failure");
+        },
+    };
+    const module = await moduleOf(source);
+    exports = (await WebAssembly.instantiate(module, { blinky: imports })).exports;
+    if (exports.web_start() !== 0) {
+        throw new BlinkyError("there is no memory for the languages", "outOfMemory");
+    }
+    shared.memory = new Memory(exports);
+    return new Blinky(shared);
+}
+
+// The value of the longest start of the name of a type: with `{ string: 1, "string.escape": 2 }`,
+// `string.escape.cpp` is 2 and `string.quote` is 1. `undefined` if there is none.
+export function themed(theme, type) {
+    let name = type ?? "";
+    while (name !== "" && !Object.hasOwn(theme, name)) {
+        name = name.includes(".") ? name.slice(0, name.lastIndexOf(".")) : "";
+    }
+    return name === "" ? undefined : theme[name];
+}
+
+class Blinky {
+    #shared;
+
+    constructor(shared) {
+        this.#shared = shared;
+        // The looks that a page names, by number. The first ones are of the layer.
+        shared.looks = [...LOOKS];
+    }
+
+    // The numbers of `blinky.h`, by their names there.
+    get constants() {
+        return this.#shared.memory.constants;
+    }
+
+    get commands() {
+        return [...this.#shared.memory.names("BLK_DO_").keys()];
+    }
+
+    get languages() {
+        const { exports } = this.#shared.memory;
+        return Array.from({ length: exports.web_languages_count() }, (_, language) =>
+            nameOf(this.#shared, language));
+    }
+
+    // The memory of the module, in bytes: what is taken now, and what there is.
+    memory() {
+        const { memory } = this.#shared;
+        memory.exports.web_memory();
+        return { used: memory.number(0), total: memory.exports.memory.buffer.byteLength };
+    }
+
+    // The id of the language of a file, by its name and then by its first line, or null.
+    languageOf(path, firstLine = "") {
+        const { memory } = this.#shared;
+        return memory.texts([path, firstLine], ([name, line]) =>
+            nameOf(this.#shared,
+                memory.exports.web_language_of_file(name.at, name.bytes, line.at, line.bytes)));
+    }
+
+    // `text` is a string, or the bytes of a file.
+    open(text = "", options = {}) {
+        return new BlinkyDocument(this.#shared, text, options);
+    }
+}
+
+function nameOf({ memory }, language) {
+    const at = memory.exports.web_language_name(language) >>> 0;
+    const bytes = memory.number(0);
+    return bytes > 0 ? memory.text(at, bytes) : null;
+}
+
+function languageOf({ memory }, name) {
+    if (name === null) return memory.constants.BLK_LANGUAGE_UNKNOWN;
+    const language = memory.texts([name], ([{ at, bytes }]) =>
+        memory.exports.web_language(at, bytes) >>> 0);
+    if (language === memory.constants.BLK_LANGUAGE_UNKNOWN) {
+        throw new BlinkyError(`there is no language "${name}"`, "invalid");
+    }
+    return language;
+}
+
+// A name of the page for how something is painted, as a number of the core.
+function lookOf({ looks }, name) {
+    const known = looks.indexOf(name);
+    return known > 0 ? known : looks.push(name) - 1;
+}
+
+// A text that is read: the one of a document as it is now, or a snapshot.
+class BlinkyText {
+    #shared;
+    #text;
+
+    // `text` gives the `blk_text`, or throws if it is not there any more.
+    constructor(shared, text) {
+        this.#shared = shared;
+        this.#text = text;
+    }
+
+    // The place after the last letter, counted in every way.
+    end() {
+        const { memory } = this.#shared;
+        memory.exports.web_text_end(this.#text());
+        return { byte: memory.number(0), line: memory.number(1), point: memory.number(2),
+            unit: memory.number(3) };
+    }
+
+    get linesCount() {
+        return this.end().line + 1;
+    }
+
+    text(start = 0, end = Infinity) {
+        const { memory } = this.#shared;
+        const text = this.#text();
+        const last = Math.min(end, this.end().byte);
+        const parts = [];
+        for (let at = start; at < last;) {
+            const bytes = memory.exports.web_text_read(text, at, last);
+            if (bytes === 0) throw new BlinkyError(`${at} is inside of a letter`, "invalid");
+            parts.push(memory.text(memory.bufferAt, bytes));
+            at += bytes;
+        }
+        return parts.join("");
+    }
+
+    // Where a line starts and where it ends, without its line break.
+    line(line) {
+        const { memory } = this.#shared;
+        memory.must(memory.exports.web_text_line(this.#text(), line), `line ${line}`);
+        return { start: memory.number(0), end: memory.number(1) };
+    }
+
+    lineText(line) {
+        const { start, end } = this.line(line);
+        return this.text(start, end);
+    }
+
+    // The closest place there is.
+    placeOf({ line, column }) {
+        return this.#shared.memory.exports.web_text_place(this.#text(), line, column);
+    }
+
+    positionOf(place) {
+        const { memory } = this.#shared;
+        const result = memory.exports.web_text_position(this.#text(), place);
+        memory.must(result, `the place ${place}`);
+        return { line: memory.number(0), column: memory.number(1) };
+    }
+
+    // The bytes of a file with this text.
+    file({ newline = "lf", hasMark = false } = {}) {
+        const { memory } = this.#shared;
+        const text = this.#text();
+        const kind = memory.named("BLK_NEWLINE_", newline);
+        const flags = hasMark ? memory.constants.BLK_SAVE_MARK : 0;
+        const parts = [];
+        for (let is_first = 1; ; is_first = 0) {
+            const bytes = memory.exports.web_text_save(text, kind, flags, is_first);
+            if (bytes === 0) break;
+            parts.push(memory.bytes.slice(memory.bufferAt, memory.bufferAt + bytes));
+        }
+        const whole = new Uint8Array(parts.reduce((sum, part) => sum + part.length, 0));
+        let at = 0;
+        for (const part of parts) {
+            whole.set(part, at);
+            at += part.length;
+        }
+        return whole;
+    }
+}
+
+class BlinkySnapshot extends BlinkyText {
+    #release;
+
+    constructor(shared, document) {
+        const { exports } = shared.memory;
+        let at = exports.web_snapshot_take(document) >>> 0;
+        if (at === 0) throw new BlinkyError("there are too many snapshots", "limitReached");
+        super(shared, () => {
+            if (at === 0) throw new BlinkyError("the snapshot was released", "closed");
+            return exports.web_snapshot_text(at);
+        });
+        this.#release = () => {
+            if (at !== 0) exports.web_snapshot_release(document, at);
+            at = 0;
+        };
+    }
+
+    release() {
+        this.#release();
+    }
+}
+
+class BlinkyDocument extends BlinkyText {
+    #shared;
+    #at = 0;
+
+    constructor(shared, text, options) {
+        super(shared, () => shared.memory.exports.web_document_text(this.#here));
+        this.#shared = shared;
+        const { language = null, room = 0, cursors = 0, marks = 0, lines = 0 } = options;
+        const { memory } = shared;
+        const number = languageOf(shared, language);
+        const at = memory.texts([text], ([one]) => {
+            memory.numbersSet([room, cursors, marks, lines]);
+            return memory.exports.web_document_open(one.at, one.bytes, number) >>> 0;
+        });
+        memory.must(memory.number(0), "the document cannot be opened");
+        this.#at = at;
+        // The text was not UTF-8, so saving it writes another one.
+        this.wasReplaced = memory.number(1) === 1;
+    }
+
+    get #here() {
+        if (this.#at === 0) throw new BlinkyError("the document is closed", "closed");
+        return this.#at;
+    }
+
+    // Its editors and its snapshots go first.
+    close() {
+        const { memory } = this.#shared;
+        memory.must(memory.exports.web_document_close(this.#here), "the document cannot be closed");
+        this.#at = 0;
+    }
+
+    info() {
+        const { memory } = this.#shared;
+        const at = memory.exports.web_document_info(this.#here);
+        const info = memory.read("blk_document_info", at);
+        return {
+            version: info.version,
+            content: info.content,
+            newline: info.newline === 0 ? "lf" : "crlf",
+            hasMark: info.hasMark === 1,
+            isMixed: info.newlineMixed === 1,
+            canUndo: info.canUndo === 1,
+            canRedo: info.canRedo === 1,
+            reservedBytes: info.reservedBytes,
+        };
+    }
+
+    // With the line breaks and the mark that the file had, unless the page says others.
+    file(options = {}) {
+        const { newline, hasMark } = this.info();
+        return super.file({ newline, hasMark, ...options });
+    }
+
+    get language() {
+        return nameOf(this.#shared, this.#shared.memory.exports.web_document_language(this.#here));
+    }
+
+    set language(name) {
+        const { memory } = this.#shared;
+        const language = languageOf(this.#shared, name);
+        const result = memory.exports.web_document_language_set(this.#here, language);
+        memory.must(result, "the language cannot be changed");
+    }
+
+    set newline(newline) {
+        const { memory } = this.#shared;
+        const kind = memory.named("BLK_NEWLINE_", newline);
+        memory.exports.web_document_newline_set(this.#here, kind);
+    }
+
+    snapshot() {
+        return new BlinkySnapshot(this.#shared, this.#here);
+    }
+
+    editor(options = {}) {
+        return new BlinkyEditor(this.#shared, this, this.#here, options);
+    }
+
+    // Some edits in one step of undo, in order, and with the places of the text before them.
+    edit(edits) {
+        const { memory } = this.#shared;
+        const here = this.#here;
+        const size = memory.sizeOf("blk_edit");
+        return memory.texts(edits.map(({ text = "" }) => text), (texts) =>
+            memory.block(edits.length * size, (at) => {
+                for (const [index, { start, end = start }] of edits.entries()) {
+                    const one = at + index * size;
+                    memory.clear("blk_edit", one);
+                    memory.fieldSet("blk_edit", one, "start", start);
+                    memory.fieldSet("blk_edit", one, "end", end);
+                    memory.fieldSet("blk_edit", one, "text", texts[index].at);
+                    memory.fieldSet("blk_edit", one, "textBytes", texts[index].bytes);
+                }
+                return memory.result(memory.exports.web_document_edit(here, at, edits.length));
+            }));
+    }
+
+    // What the last command changed, to tell it to who follows the text: a server, or another copy.
+    // Each change has the places of its own moment. `since` is the version before the first one.
+    changes() {
+        const { memory } = this.#shared;
+        const here = this.#here;
+        const list = [];
+        const most = Math.floor(memory.bufferBytes / memory.sizeOf("blk_change"));
+        for (let count = 1; list.length < count;) {
+            count = memory.exports.web_document_changes(here, list.length);
+            const some = Math.min(most, count - list.length);
+            if (some <= 0) break;
+            list.push(...memory.readAll("blk_change", memory.bufferAt, some));
+        }
+        return { since: memory.exports.web_document_changes_since(here), list };
+    }
+
+    // Marks ---------------------------------------------------------------------------------------
+
+    #decoration(options, use) {
+        const { memory } = this.#shared;
+        const { look, start, end = start, paint = "back", grows = [], order = 0, owner = 0,
+            lane = 0, flags = [] } = options;
+        const struct = "blk_decoration_options";
+        return memory.block(memory.sizeOf(struct), (at) => {
+            memory.clear(struct, at);
+            memory.fieldSet(struct, at, "marks", memory.bits("BLK_MARK_", grows));
+            memory.fieldSet(struct, at, "start", start);
+            memory.fieldSet(struct, at, "end", end);
+            const inside = memory.place(struct, at, "decoration");
+            const set = (name, value) => memory.fieldSet("blk_decoration", inside, name, value);
+            set("look", lookOf(this.#shared, look));
+            set("owner", owner);
+            set("order", order);
+            set("paint", memory.bits("BLK_PAINT_", paint));
+            set("flags", memory.bits("BLK_DECORATION_", flags));
+            set("lane", lane);
+            return use(at);
+        });
+    }
+
+    // Something that is painted over a part of the text, and that follows it.
+    mark(options) {
+        const { memory } = this.#shared;
+        const here = this.#here;
+        memory.must(
+            this.#decoration(options, (at) => memory.exports.web_mark_add(here, at)), "the mark");
+        return { index: memory.number(0), age: memory.number(1) };
+    }
+
+    // False if it was removed, as in the two below.
+    markChange({ index, age }, options) {
+        const { memory } = this.#shared;
+        const here = this.#here;
+        const result = this.#decoration(options, (at) =>
+            memory.exports.web_mark_change(here, index, age, at));
+        return memory.result(result) === "ok";
+    }
+
+    markRemove({ index, age }) {
+        const { memory } = this.#shared;
+        return memory.result(memory.exports.web_mark_remove(this.#here, index, age)) === "ok";
+    }
+
+    // Where it is now, or null.
+    markPlace({ index, age }) {
+        const { memory } = this.#shared;
+        if (memory.exports.web_mark_get(this.#here, index, age) !== 0) return null;
+        return { start: memory.number(0), end: memory.number(1) };
+    }
+
+    // The ones of an owner. The usual one is zero.
+    marksClear(owner = 0) {
+        this.#shared.memory.exports.web_marks_clear(this.#here, owner);
+    }
+}
+
+class BlinkyEditor {
+    #shared;
+    #at = 0;
+    #measure = null;
+    #rows = new Map(); // What was read of each row, by its stamp.
+
+    constructor(shared, document, documentAt, options) {
+        const { memory } = shared;
+        this.#shared = shared;
+        this.document = document;
+        const at = memory.exports.web_editor_open(documentAt) >>> 0;
+        memory.must(memory.number(0), "the editor cannot be opened");
+        this.#at = at;
+        shared.editors.set(at, { measured: (letters, count) => this.#measured(letters, count) });
+        const { settings, ...view } = options;
+        try {
+            if (settings !== undefined) this.settings(settings);
+            this.viewSettings({ width: 800, height: 600, rowHeight: 20, letterWidth: 8, ...view });
+        } catch (error) {
+            this.close();
+            throw error;
+        }
+    }
+
+    get #here() {
+        if (this.#at === 0) throw new BlinkyError("the editor is closed", "closed");
+        return this.#at;
+    }
+
+    close() {
+        const { memory, editors } = this.#shared;
+        memory.exports.web_editor_close(this.#here);
+        editors.delete(this.#at);
+        this.#at = 0;
+        this.#rows.clear();
+    }
+
+    // Settings ------------------------------------------------------------------------------------
+
+    // Changes the ones that are given, and says all of them.
+    settings(options = {}) {
+        const { memory } = this.#shared;
+        const here = this.#here;
+        const struct = "blk_editor_settings";
+        const at = memory.exports.web_editor_settings(here);
+        memory.options(struct, at, options, { flags: "BLK_SETTING_", named: EDITOR_NAMED });
+        memory.must(memory.exports.web_editor_settings_set(here), "the settings");
+        return memory.read(struct, at);
+    }
+
+    // The same with the ones of the view. `width`, `height` and the widths are pixels. `measure`
+    // gives the width of a letter in pixels, for a font whose letters are not all equal.
+    viewSettings(options = {}) {
+        const { memory } = this.#shared;
+        const here = this.#here;
+        const struct = "blk_view_settings";
+        const at = memory.exports.web_editor_look(here);
+        const { measure, ...rest } = options;
+        const isOtherFont = measure !== undefined || rest.letterWidth !== undefined;
+        for (const [name, field] of Object.entries(VIEW_WIDTHS)) {
+            if (rest[name] !== undefined) rest[field] = Math.max(1, Math.round(rest[name] * UNITS));
+            delete rest[name];
+        }
+        if (rest.narrow !== undefined) {
+            rest.wide ??= 2 * rest.narrow;
+            rest.control ??= rest.narrow;
+        }
+        if (measure !== undefined) {
+            this.#measure = measure;
+            rest.measuresLetters = measure !== null;
+        }
+        memory.options(struct, at, { ...rest, units: UNITS },
+            { flags: "BLK_VIEW_", named: VIEW_NAMED });
+        const result = memory.exports.web_editor_look_set(here, isOtherFont ? 1 : 0);
+        memory.must(result, "the settings of the view");
+        if (isOtherFont) this.#rows.clear();
+        return memory.read(struct, at);
+    }
+
+    // The core asks for the widths while it works, so `measure` calls nothing of here.
+    #measured(letters, count) {
+        const { memory } = this.#shared;
+        const struct = "blk_letter_width";
+        const size = memory.sizeOf(struct);
+        for (let index = 0; index < count; index += 1) {
+            const at = letters + index * size;
+            const bytes = Math.min(memory.field(struct, at, "textBytes"), 32);
+            const text = memory.text(memory.place(struct, at, "text"), bytes);
+            const width = this.#measure(text, memory.field(struct, at, "font"));
+            memory.fieldSet(struct, at, "width", Math.max(0, Math.round(width * UNITS)));
+        }
+    }
+
+    // Whether it has the keyboard.
+    focus(hasFocus = true) {
+        this.#shared.memory.exports.web_editor_focus(this.#here, hasFocus ? 1 : 0);
+    }
+
+    // Commands ------------------------------------------------------------------------------------
+
+    // One of `commands`, as `wordLeft`, with its options: `{ selecting: true, way: "end" }`. It
+    // says how it went: `ok`, `nothingToDo`, `limitReached`...
+    run(name, { text = "", texts = [], ...options } = {}) {
+        const { memory } = this.#shared;
+        const here = this.#here;
+        const kind = memory.named("BLK_DO_", name);
+        const struct = "blk_editor_command";
+        const piece = memory.sizeOf("blk_piece");
+        return memory.texts([text, ...texts], ([whole, ...parts]) =>
+            memory.block(parts.length * piece, (pieces) => {
+                const at = memory.exports.web_editor_command(here);
+                memory.options(struct, at, options,
+                    { flags: "BLK_HOW_", named: { way: COMMAND_NAMED[name] } });
+                memory.fieldSet(struct, at, "kind", kind);
+                memory.fieldSet(struct, at, "text", whole.at);
+                memory.fieldSet(struct, at, "textBytes", whole.bytes);
+                if (parts.length > 0) {
+                    for (const [index, part] of parts.entries()) {
+                        memory.pieceSet(pieces + index * piece, part);
+                    }
+                    memory.fieldSet(struct, at, "texts", pieces);
+                    memory.fieldSet(struct, at, "textsCount", parts.length);
+                }
+                return memory.result(memory.exports.web_editor_run(here));
+            }));
+    }
+
+    // As the keyboard: a bracket closes, and Enter indents.
+    type(text) {
+        return this.run("type", { text, keyboard: true });
+    }
+
+    // What else the last command said, as how many cursors were left out.
+    answer() {
+        const { memory } = this.#shared;
+        const at = memory.exports.web_editor_answer(this.#here);
+        return memory.read("blk_editor_answer", at);
+    }
+
+    // `[{ anchor, cursor }]`, the main one first.
+    get selections() {
+        const { memory } = this.#shared;
+        const here = this.#here;
+        const count = memory.exports.web_editor_selections(here, 0, 0);
+        return memory.block(count * memory.sizeOf("blk_selection"), (at) => {
+            memory.exports.web_editor_selections(here, at, count);
+            return memory.readAll("blk_selection", at, count);
+        });
+    }
+
+    // `[{ cursor }]` is enough for one without anything selected.
+    select(selections) {
+        const { memory } = this.#shared;
+        const here = this.#here;
+        const size = memory.sizeOf("blk_selection");
+        return memory.block(selections.length * size, (at) => {
+            for (const [index, { cursor, anchor = cursor }] of selections.entries()) {
+                memory.fieldSet("blk_selection", at + index * size, "anchor", anchor);
+                memory.fieldSet("blk_selection", at + index * size, "cursor", cursor);
+            }
+            return memory.result(memory.exports.web_editor_select(here, at, selections.length));
+        });
+    }
+
+    // What goes to the clipboard, and the options of the command `paste` that puts it back.
+    copied() {
+        const { memory } = this.#shared;
+        const here = this.#here;
+        const count = memory.exports.web_editor_copied(here, 0, 0);
+        const parts = memory.block(count * memory.sizeOf("blk_copied"), (at) => {
+            memory.exports.web_editor_copied(here, at, count);
+            return memory.readAll("blk_copied", at, count);
+        });
+        // The break of a line is not in its range, as the last one of a text has none.
+        const texts = parts.map(({ start, end, isLine }) =>
+            this.document.text(start, end) + (isLine === 1 ? "\n" : ""));
+        return {
+            text: texts.join("\n"),
+            texts: texts.length > 1 ? texts : [],
+            wholeLineText: parts.length === 1 && parts[0].isLine === 1,
+        };
+    }
+
+    // The word at a place, or null.
+    word(place) {
+        const { memory } = this.#shared;
+        if (memory.exports.web_editor_word(this.#here, place) !== 0) return null;
+        return { start: memory.number(0), end: memory.number(1) };
+    }
+
+    // What is left for when nobody writes: colours, brackets, folds, and find. It takes some
+    // milliseconds and says if there is nothing left. After it, there may be something to paint.
+    rest(ms = 4) {
+        const { exports } = this.#shared.memory;
+        const here = this.#here;
+        const end = performance.now() + ms;
+        do {
+            if (exports.web_editor_rest(here, REST_LINES) === 1) return true;
+        } while (performance.now() < end);
+        return false;
+    }
+
+    // One of `BLK_FOLDS_DO_...`, as `toggle` or `foldAll`.
+    fold(name, { levels = 0 } = {}) {
+        const { memory } = this.#shared;
+        const kind = memory.named("BLK_FOLDS_DO_", name);
+        return memory.result(memory.exports.web_editor_fold(this.#here, kind, levels));
+    }
+
+    // A click on the arrow of a line.
+    foldPress(line, isRecursive = false) {
+        const { memory } = this.#shared;
+        const result = memory.exports.web_editor_fold_press(this.#here, line, isRecursive ? 1 : 0);
+        return memory.result(result);
+    }
+
+    // Find ----------------------------------------------------------------------------------------
+
+    // What the box of find has now: `{ text, replacement, regex, wholeWord, matchingCase,
+    // keepingCase, looping, moving }`. It opens it the first time.
+    find({ text = "", replacement = "", ...options } = {}) {
+        const { memory } = this.#shared;
+        const here = this.#here;
+        const opened = memory.result(memory.exports.web_find_open(here));
+        if (opened !== "ok" && opened !== "nothingToDo") return opened;
+        const struct = "blk_finding_asked";
+        return memory.texts([text, replacement], ([wanted, instead]) =>
+            memory.block(memory.sizeOf(struct), (at) => {
+                memory.clear(struct, at);
+                memory.options(struct, at, options, { flags: "BLK_FINDING_" });
+                memory.pieceSet(memory.place(struct, at, "text"), wanted);
+                memory.pieceSet(memory.place(struct, at, "replacement"), instead);
+                return memory.result(memory.exports.web_find_change(here, at));
+            }));
+    }
+
+    findClose() {
+        this.#shared.memory.exports.web_find_close(this.#here);
+    }
+
+    // `next`, `previous`, `go` with a number, `replace`, `replaceAll`, `selectAll` or `search`. It
+    // starts, and `rest` ends it. While the search goes on it waits a moment, and then it is
+    // `busy`.
+    findDo(name, index = 0) {
+        const { memory } = this.#shared;
+        const here = this.#here;
+        if (!FIND_COMMANDS.includes(name)) throw new BlinkyError(`there is no "${name}"`, "invalid");
+        const command = memory.named("BLK_FINDING_", name);
+        const end = performance.now() + FIND_WAIT_MS;
+        for (;;) {
+            const result = memory.result(memory.exports.web_find_do(here, command, index));
+            if (result !== "busy" || performance.now() > end) return result;
+            this.rest(1);
+        }
+    }
+
+    // Null while it is closed. `at` is the number of the match of the cursor from one, or zero.
+    findState() {
+        const { memory } = this.#shared;
+        const at = memory.exports.web_find_state(this.#here) >>> 0;
+        if (at === 0) return null;
+        const { flags, count, at: current, pattern, leftOut, result } =
+            memory.read("blk_finding_state", at);
+        const { BLK_FINDING_IS_CUT, BLK_FINDING_IS_BUSY, BLK_PATTERN_GOOD } = memory.constants;
+        return { count, at: current, isCut: (flags & BLK_FINDING_IS_CUT) !== 0,
+            isBusy: (flags & BLK_FINDING_IS_BUSY) !== 0, isGood: pattern === BLK_PATTERN_GOOD,
+            leftOut, result: memory.result(result) };
+    }
+
+    // What a box takes from the selection when it opens.
+    findSeed() {
+        const { memory } = this.#shared;
+        const bytes = memory.exports.web_find_seed(this.#here, 0);
+        return memory.text(memory.bufferAt, bytes);
+    }
+
+    // The view ------------------------------------------------------------------------------------
+
+    view() {
+        const { memory } = this.#shared;
+        return memory.read("blk_view_info", memory.exports.web_editor_view(this.#here));
+    }
+
+    // Pixels. Past the end is the end.
+    scroll(top, left = 0) {
+        const { memory } = this.#shared;
+        const pixels = (number) => Math.max(0, Math.round(number));
+        const result = memory.exports.web_editor_scroll(this.#here, pixels(top), pixels(left));
+        return memory.result(result);
+    }
+
+    // `kind` is `nearest`, `center`, `top`... and `how` has `isMinimal`, `isMouse`, `isVertical`.
+    reveal(start, { end = start, kind = "centerOutside", how = [] } = {}) {
+        const { memory } = this.#shared;
+        return memory.result(memory.exports.web_editor_reveal(this.#here, start, end,
+            memory.named("BLK_REVEAL_", kind), memory.bits("BLK_REVEAL_", how)));
+    }
+
+    // What is under a pixel of the screen. `place` and `aside` are for the commands of the mouse.
+    hit(x, y) {
+        const { memory } = this.#shared;
+        const at = memory.exports.web_editor_hit(this.#here, Math.round(x), Math.round(y)) >>> 0;
+        return at === 0 ? null : memory.read("blk_view_hit", at);
+    }
+
+    // Where a place is, in pixels from the start of everything.
+    box(place, aside = 0) {
+        const { memory } = this.#shared;
+        const at = memory.exports.web_editor_box(this.#here, place, aside) >>> 0;
+        return at === 0 ? null : memory.read("blk_view_box", at);
+    }
+
+    // What is on the screen now. The `content` of a row is the same object while what is painted in
+    // it is the same, so a page keeps what it made for each one.
+    frame() {
+        const { memory } = this.#shared;
+        const here = this.#here;
+        const at = memory.exports.web_editor_frame(here) >>> 0;
+        if (at === 0) memory.must(memory.number(0), "the frame");
+        const frame = memory.read("blk_frame", at);
+        const reader = new FrameReader(this.#shared, here, frame);
+        const kept = this.#rows;
+        this.#rows = new Map();
+        const lists = memory.readAll("blk_frame_row", frame.rows, frame.rowsCount);
+        const rows = lists.map((row) => {
+            const inside = kept.get(row.stamp) ?? reader.inside(row);
+            this.#rows.set(row.stamp, inside);
+            return reader.row(row, inside);
+        });
+        const insides = lists.map(({ stamp }) => this.#rows.get(stamp));
+        return {
+            scrollTop: frame.scrollTop,
+            scrollLeft: frame.scrollLeft,
+            isLate: frame.isLate !== 0,
+            leftOut: frame.leftOut,
+            rows,
+            selections: reader.selections(lists, insides),
+            cursors: reader.cursors(lists, insides),
+            guides: reader.guides(lists),
+        };
+    }
+}
+
+// Makes the objects of a frame from its structs.
+class FrameReader {
+    #types = new Map();
+
+    constructor(shared, editor, frame) {
+        this.memory = shared.memory;
+        this.names = shared.looks;
+        this.editor = editor;
+        this.frame = frame;
+    }
+
+    type(token) {
+        const { memory } = this;
+        if (token === memory.constants.BLK_PIECE_NO_TYPE) return null;
+        let type = this.#types.get(token);
+        if (type === undefined) {
+            const at = memory.exports.web_editor_type(this.editor, token) >>> 0;
+            type = memory.text(at, memory.number(0));
+            this.#types.set(token, type);
+        }
+        return type;
+    }
+
+    looks(first, count) {
+        const at = this.frame.looks + 4 * first;
+        return Array.from({ length: count }, (_, index) =>
+            this.names[this.memory.data.getUint32(at + 4 * index, true)] ?? "");
+    }
+
+    // What does not change while the stamp of a row is the same.
+    inside(row) {
+        const { memory, frame } = this;
+        const text = frame.text + row.text;
+        const size = memory.sizeOf("blk_row_piece");
+        const pieces = memory.readAll(
+            "blk_row_piece", frame.pieces + row.pieces * size, row.piecesCount);
+        const { BLK_PIECE_BLANKS, BLK_PIECE_CONTROL } = memory.constants;
+        const inside = { letters: null };
+        const content = {
+            pieces: pieces.map(({ range, token, flags, looks, looksCount }) => ({
+                text: memory.text(text + range.start, range.end - range.start),
+                type: this.type(token),
+                isBlanks: (flags & BLK_PIECE_BLANKS) !== 0,
+                isControl: (flags & BLK_PIECE_CONTROL) !== 0,
+                looks: this.looks(looks, looksCount),
+            })),
+        };
+        content.decorations = this.decorations(row, inside);
+        inside.content = content;
+        return inside;
+    }
+
+    decorations(row, inside) {
+        const { memory, frame } = this;
+        const struct = "blk_row_decoration";
+        const at = frame.decorations + row.decorations * memory.sizeOf(struct);
+        const { BLK_DECORATION_WHOLE_LINE, BLK_ROW_IS_HIDDEN } = memory.constants;
+        const paints = memory.names("BLK_PAINT_");
+        return memory.readAll(struct, at, row.decorationsCount)
+            .filter(({ rowFlags }) => (rowFlags & BLK_ROW_IS_HIDDEN) === 0)
+            .map(({ range, decoration }) => {
+                const left = this.left(row, inside, range.start);
+                return {
+                    look: this.names[decoration.look] ?? "",
+                    left,
+                    width: this.left(row, inside, range.end) - left,
+                    isWholeLine: (decoration.flags & BLK_DECORATION_WHOLE_LINE) !== 0,
+                    paint: [...paints].filter(([, bit]) => decoration.paint & bit)
+                        .map(([name]) => name),
+                    lane: decoration.lane,
+                };
+            });
+    }
+
+    row(row, { content }) {
+        const { memory } = this;
+        const { BLK_FRAME_ROW_IS_LAST, BLK_FRAME_ROW_IS_CUT, BLK_FRAME_ROW_IS_LATE } =
+            memory.constants;
+        const fold = row.rowInLine === 0 ? memory.exports.web_editor_fold_of(this.editor, row.line)
+            : 0;
+        return {
+            row: row.row,
+            line: row.line,
+            rowInLine: row.rowInLine,
+            top: row.top,
+            height: row.height,
+            left: row.startWidth / UNITS,
+            width: row.width / UNITS,
+            isLast: (row.flags & BLK_FRAME_ROW_IS_LAST) !== 0,
+            isCut: (row.flags & BLK_FRAME_ROW_IS_CUT) !== 0,
+            isLate: (row.flags & BLK_FRAME_ROW_IS_LATE) !== 0,
+            fold: [null, "open", "folded"][fold],
+            content,
+        };
+    }
+
+    // Where each letter of a row is. It is only asked for a row that has something to paint there.
+    letters(row) {
+        const { memory } = this;
+        const most = Math.floor(memory.bufferBytes / memory.sizeOf("blk_row_letter"));
+        const letters = [];
+        for (let count = 1; letters.length < count;) {
+            count = memory.exports.web_editor_letters(this.editor, row.row, letters.length);
+            const some = Math.min(most, count - letters.length);
+            if (some <= 0) break;
+            for (const { range, left } of
+                memory.readAll("blk_row_letter", memory.bufferAt, some)) {
+                letters.push({ start: range.start, left: left / UNITS });
+            }
+        }
+        return letters;
+    }
+
+    // Pixels from the start of the text to a byte of a row.
+    left(row, inside, byte) {
+        if (byte >= row.bytes) return row.width / UNITS;
+        inside.letters ??= this.letters(row);
+        const { letters } = inside;
+        let first = 0;
+        let last = letters.length;
+        while (first < last) {
+            const middle = (first + last) >> 1;
+            if (letters[middle].start < byte) first = middle + 1;
+            else last = middle;
+        }
+        return first < letters.length ? letters[first].left : row.width / UNITS;
+    }
+
+    selections(rows, insides) {
+        const { memory, frame } = this;
+        const list = memory.readAll(
+            "blk_frame_selection", frame.selections, frame.selectionsCount);
+        return list.map(({ selection, row, range, rowFlags }) => {
+            const left = this.left(rows[row], insides[row], range.start);
+            return {
+                row,
+                left,
+                width: this.left(rows[row], insides[row], range.end) - left,
+                isMain: selection === 0,
+                // It goes on in the next row, so the line break is selected too.
+                goesOn: (rowFlags & memory.constants.BLK_ROW_ENDS) === 0,
+            };
+        });
+    }
+
+    cursors(rows, insides) {
+        const { memory, frame } = this;
+        return memory.readAll("blk_frame_cursor", frame.cursors, frame.cursorsCount)
+            .map(({ selection, row, at }) => ({
+                row, left: this.left(rows[row], insides[row], at), isMain: selection === 0,
+            }));
+    }
+
+    guides(rows) {
+        const { memory } = this;
+        if (rows.length === 0) return [];
+        const first = rows[0].row;
+        const count = memory.exports.web_editor_guides(this.editor, first, rows.length);
+        return memory.readAll("blk_guide", memory.bufferAt, count).map(
+            ({ row, x, level, isActive }) => ({
+                row: row - first, left: x / UNITS, level, isActive: isActive === 1,
+            }));
+    }
+}

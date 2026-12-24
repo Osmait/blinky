@@ -1,0 +1,9 @@
+{
+  "name": "blinky",
+  "version": "@PROJECT_VERSION@",
+  "description": "The core of a code editor, as a module of WebAssembly",
+  "license": "MIT",
+  "private": true,
+  "type": "module",
+  "exports": { ".": { "types": "./blinky.d.ts", "default": "./blinky.js" }, "./blinky.wasm": "./blinky.wasm" }
+}

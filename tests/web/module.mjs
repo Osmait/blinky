@@ -1,0 +1,350 @@
+// The package for the web in node: what a page does, without a page. `BLINKY_WEB` is its folder.
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import path from "node:path";
+import { test } from "node:test";
+import { pathToFileURL } from "node:url";
+
+const folder = process.env.BLINKY_WEB;
+const { BlinkyError, load, themed } =
+    await import(pathToFileURL(path.join(folder, "blinky.js")).href);
+const bytes = fs.readFileSync(path.join(folder, "blinky.wasm"));
+const compiled = await WebAssembly.compile(bytes);
+const blinky = await load(compiled);
+
+const VIEW = { width: 400, height: 100, rowHeight: 10, letterWidth: 8 };
+
+// Runs with an editor over a text, and then nothing of it may be left.
+function withEditor(text, options, use) {
+    const document = blinky.open(text, options);
+    const editor = document.editor(VIEW);
+    try {
+        return use(editor, document);
+    } finally {
+        editor.close();
+        document.close();
+    }
+}
+
+function rest(editor) {
+    for (let turn = 0; turn < 10000; turn += 1) if (editor.rest(50)) return;
+    assert.fail("it never ends");
+}
+
+const shown = (frame) => frame.rows.map(({ content }) =>
+    content.pieces.map(({ text }) => text).join(""));
+
+test("what a page may give to load", async () => {
+    assert.ok((await load(bytes)).languages.length > 90);
+    const response = new Response(bytes, { headers: { "Content-Type": "application/wasm" } });
+    assert.ok((await load(Promise.resolve(response))).commands.includes("type"));
+    await assert.rejects(load(new Response("", { status: 404 })), { code: "notFound" });
+});
+
+test("a module with some languages", async () => {
+    const few = await load(fs.readFileSync(process.env.BLINKY_WEB_FEW));
+    assert.deepEqual(few.languages.toSorted(), ["css", "html", "json"]);
+    // The script inside has no colours, and what is after it does.
+    const text = "<script>let a;</script><b>\n<style>a { color: red }</style>\n";
+    const document = few.open(text, { language: "html" });
+    const editor = document.editor(VIEW);
+    rest(editor);
+    const types = editor.frame().rows[1].content.pieces.map(({ type }) => type);
+    assert.ok(types.includes("attribute.name.css"), types.join(" "));
+    editor.close();
+    document.close();
+});
+
+test("a text goes in and out", () => {
+    const text = "uno\r\ndos \u{1F600} ñ\r\n";
+    withEditor(text, {}, (_, document) => {
+        assert.equal(document.text(), "uno\ndos \u{1F600} ñ\n");
+        assert.equal(document.linesCount, 3);
+        assert.equal(document.lineText(1), "dos \u{1F600} ñ");
+        assert.equal(document.info().newline, "crlf");
+        assert.equal(Buffer.from(document.file()).toString(), text);
+        document.newline = "lf";
+        assert.equal(Buffer.from(document.file()).toString(), document.text());
+        const place = document.placeOf({ line: 1, column: 7 });
+        assert.equal(document.text(place, document.line(1).end), "ñ");
+        assert.deepEqual(document.positionOf(place), { line: 1, column: 7 });
+        assert.throws(() => document.positionOf(place + 1), { code: "invalid" });
+        assert.throws(() => document.line(3), BlinkyError);
+    });
+});
+
+test("a text longer than the buffer, with letters of every size", () => {
+    const text = "añ文\u{1F600}\n".repeat(50000);
+    withEditor(text, {}, (_, document) => {
+        assert.equal(document.text(), text);
+        assert.equal(document.end().unit, text.length);
+        assert.equal(Buffer.from(document.file()).toString(), text);
+    });
+});
+
+test("bytes that are not UTF-8 are replaced, and it is said", () => {
+    withEditor(new Uint8Array([0xEF, 0xBB, 0xBF, 0x61, 0xFF]), {}, (_, document) => {
+        assert.equal(document.wasReplaced, true);
+        assert.equal(document.text(), "a\uFFFD");
+        assert.equal(document.info().hasMark, true);
+        assert.deepEqual([...document.file().subarray(0, 4)], [0xEF, 0xBB, 0xBF, 0x61]);
+    });
+});
+
+test("commands by name", () => {
+    withEditor("one two\n", { language: "typescript" }, (editor, document) => {
+        assert.equal(editor.run("wordRight", { way: "end", selecting: true }), "ok");
+        assert.deepEqual(editor.selections, [{ anchor: 0, cursor: 3 }]);
+        assert.equal(editor.type("("), "ok");
+        assert.equal(document.text(), "(one) two\n");
+        assert.equal(editor.run("undo"), "ok");
+        assert.equal(document.text(), "one two\n");
+        assert.equal(editor.run("undo"), "nothingToDo");
+        assert.equal(editor.run("bottom"), "ok");
+        assert.equal(editor.type("if (a) {\nb"), "ok");
+        assert.equal(document.text(), "one two\nif (a) {\n    b\n}");
+        assert.throws(() => editor.run("nothing"), /there is no "nothing"/);
+        assert.throws(() => editor.run("left", { fast: true }), /no option "fast"/);
+        assert.throws(() => editor.run("wordLeft", { way: "upper" }), /there is no "upper"/);
+    });
+});
+
+test("a composition goes over what is selected", () => {
+    withEditor("one", {}, (editor, document) => {
+        editor.run("selectAll");
+        editor.run("composeStart", { keyboard: true });
+        assert.equal(editor.run("type", { text: "に", keyboard: true }), "ok");
+        assert.equal(editor.run("compose", { text: "にほ", unitsBefore: 1 }), "ok");
+        assert.equal(editor.run("compose", { text: "日本", unitsBefore: 2 }), "ok");
+        editor.run("composeEnd", { keyboard: true });
+        assert.equal(document.text(), "日本");
+        assert.equal(editor.run("undo"), "ok");
+        assert.equal(document.text(), "one");
+    });
+});
+
+test("copy and paste with several cursors", () => {
+    withEditor("one\ntwo\n", {}, (editor, document) => {
+        assert.deepEqual(editor.copied(), { text: "one\n", texts: [], wholeLineText: true });
+        assert.equal(editor.select([{ anchor: 0, cursor: 3 }, { anchor: 4, cursor: 7 }]), "ok");
+        const copied = editor.copied();
+        assert.deepEqual(copied, { text: "one\ntwo", texts: ["one", "two"], wholeLineText: false });
+        editor.run("right");
+        assert.equal(editor.run("paste", copied), "ok");
+        assert.equal(document.text(), "oneone\ntwotwo\n");
+        assert.deepEqual(editor.word(1), { start: 0, end: 6 });
+        assert.equal(editor.word(document.end().byte), null);
+    });
+});
+
+test("a frame, with its colours and its places", () => {
+    withEditor("const a = 1;\n\tfoo(文)\n", { language: "javascript" }, (editor) => {
+        rest(editor);
+        const frame = editor.frame();
+        assert.deepEqual(shown(frame), ["const a = 1;", "\tfoo(文)", ""]);
+        const [first] = frame.rows[0].content.pieces;
+        assert.deepEqual([first.text, first.type], ["const", "keyword.js"]);
+        assert.equal(themed({ keyword: 1, "keyword.other": 2 }, first.type), 1);
+        assert.equal(themed({ string: 1 }, first.type), undefined);
+        const looks = frame.rows[1].content.pieces.flatMap((piece) => piece.looks);
+        assert.deepEqual(looks, ["bracket1", "bracket1"]);
+        // A tab of 4 columns, 4 letters, one of two columns, and the bracket.
+        assert.equal(frame.rows[1].width, 11 * 8);
+        assert.deepEqual(frame.cursors, [{ row: 0, left: 0, isMain: true }]);
+        const hit = editor.hit(8 * 8 + 1, 15);
+        assert.equal(hit.line, 1);
+        assert.equal(editor.box(hit.place).left, 8 * 8);
+    });
+});
+
+test("a row keeps its content while it is painted the same", () => {
+    withEditor("one\ntwo\nthree", {}, (editor) => {
+        rest(editor);
+        const before = editor.frame();
+        editor.type("\n");
+        rest(editor);
+        const after = editor.frame();
+        assert.equal(after.rows[2].content, before.rows[1].content);
+        assert.equal(after.rows[2].top, before.rows[1].top + 10);
+        editor.type("a");
+        assert.notEqual(editor.frame().rows[1].content, after.rows[1].content);
+    });
+});
+
+test("selections and wrapping", () => {
+    const text = "a ".repeat(40);
+    withEditor(`${text}\nb`, {}, (editor, document) => {
+        editor.viewSettings({ width: 200, wrap: "on" });
+        editor.run("selectAll");
+        const frame = editor.frame();
+        assert.ok(frame.rows.length > 3);
+        assert.equal(frame.rows.filter(({ rowInLine }) => rowInLine === 0).length, 2);
+        assert.equal(frame.selections.length, frame.rows.length);
+        const last = frame.selections.at(-1);
+        assert.deepEqual([last.left, last.width, last.goesOn], [0, 8, false]);
+        assert.deepEqual(editor.selections, [{ anchor: 0, cursor: document.end().byte }]);
+    });
+});
+
+test("letters that measure", () => {
+    const asked = [];
+    const document = blinky.open("iW文\n");
+    const editor = document.editor({ ...VIEW,
+        measure: (letter) => { asked.push(letter); return letter === "W" ? 12.5 : 4; } });
+    assert.equal(editor.frame().rows[0].width, 20.5);
+    assert.deepEqual(asked.toSorted(), ["W", "i", "文"]);
+    editor.viewSettings({ measure: () => 10 });
+    assert.equal(editor.frame().rows[0].width, 30);
+    editor.close();
+    document.close();
+});
+
+test("a document asks for its own room", () => {
+    withEditor("", { room: 1000, language: "json" }, (editor, document) => {
+        const text = "[1, 2],\n".repeat(200000);
+        assert.equal(editor.run("paste", { text }), "ok");
+        assert.equal(document.end().byte, text.length);
+        rest(editor);
+        editor.run("bottom");
+        const row = editor.frame().rows.at(-2);
+        assert.equal(row.content.pieces.find(({ text: one }) => one === "1").type, "number.json");
+        assert.equal(editor.run("undo"), "ok");
+        assert.equal(document.text(), "");
+    });
+});
+
+test("find, and replace all", () => {
+    withEditor("one two one\nONE\n", {}, (editor, document) => {
+        assert.equal(editor.findState(), null);
+        assert.equal(editor.findSeed(), "one");
+        assert.equal(editor.find({ text: "one", looping: true }), "ok");
+        rest(editor);
+        assert.equal(editor.findState().count, 3);
+        assert.equal(editor.findDo("next"), "ok");
+        rest(editor);
+        assert.equal(editor.findState().at, 1);
+        const looks = editor.frame().rows[0].content.decorations.map(({ look }) => look);
+        assert.deepEqual(looks.toSorted(), ["match", "matchCurrent"]);
+        editor.find({ text: "(o)ne", replacement: "$1", regex: true, matchingCase: true });
+        assert.equal(editor.findDo("replaceAll"), "ok");
+        rest(editor);
+        assert.equal(document.text(), "o two o\nONE\n");
+        assert.equal(editor.run("undo"), "ok");
+        editor.find({ text: "(", regex: true });
+        rest(editor);
+        assert.equal(editor.findState().isGood, false);
+        assert.throws(() => editor.findDo("regex"), BlinkyError);
+        editor.findClose();
+        assert.equal(editor.findState(), null);
+    });
+});
+
+test("folds", () => {
+    withEditor("a {\n    b\n}\nc\n", {}, (editor) => {
+        rest(editor);
+        assert.deepEqual(editor.frame().rows.map(({ fold }) => fold),
+            ["open", null, null, null, null]);
+        assert.equal(editor.foldPress(0), "ok");
+        assert.deepEqual(shown(editor.frame()), ["a {", "}", "c", ""]);
+        assert.equal(editor.frame().rows[0].fold, "folded");
+        assert.equal(editor.fold("unfoldAll"), "ok");
+        assert.equal(editor.fold("unfoldAll"), "nothingToDo");
+    });
+});
+
+test("a snapshot stays as it was", () => {
+    withEditor("one", {}, (editor, document) => {
+        const snapshot = document.snapshot();
+        editor.type("zero ");
+        assert.equal(snapshot.text(), "one");
+        assert.equal(document.text(), "zero one");
+        const { list } = document.changes();
+        assert.equal(list.at(-1).endNew.byte, 5);
+        assert.throws(() => document.close(), { code: "busy" });
+        snapshot.release();
+        snapshot.release();
+        assert.throws(() => snapshot.text(), { code: "closed" });
+    });
+});
+
+test("marks and edits of the page", () => {
+    withEditor("one two", {}, (editor, document) => {
+        const mark = document.mark({ look: "error", start: 4, end: 7, paint: ["text", "ruler"] });
+        assert.equal(document.edit([{ start: 0, end: 3, text: "1" }, { start: 7, text: "!" }]), "ok");
+        assert.equal(document.text(), "1 two!");
+        assert.deepEqual(document.markPlace(mark), { start: 2, end: 5 });
+        const pieces = editor.frame().rows[0].content.pieces;
+        assert.deepEqual(pieces.map(({ text, looks }) => [text, looks]),
+            [["1 ", []], ["two", ["error"]], ["!", []]]);
+        assert.equal(document.markRemove(mark), true);
+        assert.equal(document.markPlace(mark), null);
+        assert.equal(document.edit([{ start: 2, end: 1 }]), "invalid");
+    });
+});
+
+test("the memory comes back", () => {
+    const open = () => withEditor("one\n".repeat(1000), { language: "c" }, (editor) => {
+        editor.find({ text: "one" });
+        rest(editor);
+    });
+    open();
+    const { used, total } = blinky.memory();
+    for (let turn = 0; turn < 20; turn += 1) open();
+    assert.deepEqual(blinky.memory(), { used, total });
+});
+
+test("what is used wrong is said, and closed things too", () => {
+    const document = blinky.open("a");
+    const editor = document.editor(VIEW);
+    assert.throws(() => document.close(), { code: "busy" });
+    editor.close();
+    assert.throws(() => editor.frame(), { code: "closed" });
+    document.close();
+    assert.throws(() => document.text(), { code: "closed" });
+    assert.throws(() => blinky.open("", { language: "nothing" }), /no language/);
+    assert.throws(() => blinky.open("", { room: 5e9 }), { code: "limitReached" });
+    assert.equal(blinky.languageOf("a.cpp"), "cpp");
+    assert.equal(blinky.languageOf("a.nothing"), null);
+});
+
+// Every name that the module has is in the types, and no other one.
+test("the types have the names of the module", () => {
+    const types = fs.readFileSync(path.join(folder, "blinky.d.ts"), "utf8");
+    const union = (name) => {
+        const found = new RegExp(`export type ${name} =([^;]*);`).exec(types);
+        return [...found[1].matchAll(/"(\w+)"/g)].map(([, one]) => one).toSorted();
+    };
+    const flags = (name) => {
+        const [, inside] = new RegExp(`export interface ${name} {([^]*?)\\n}`).exec(types);
+        return [...inside.matchAll(/^ {4}(\w+)\?: boolean;/gm)].map(([, one]) => one).toSorted();
+    };
+    const camel = (name) =>
+        name.toLowerCase().replace(/_([a-z0-9])/g, (_, letter) => letter.toUpperCase());
+    const names = (...starts) => starts.flatMap((start) => Object.keys(blinky.constants)
+        .filter((name) => name.startsWith(start)).map((name) => camel(name.slice(start.length))))
+        .toSorted();
+    assert.deepEqual(union("CommandName"), blinky.commands.toSorted());
+    assert.deepEqual(union("FoldCommand"), names("BLK_FOLDS_DO_"));
+    assert.deepEqual(union("Paint"), names("BLK_PAINT_"));
+    assert.deepEqual(union("MarkFlag"), names("BLK_DECORATION_"));
+    assert.deepEqual(union("Way"), names("BLK_WORD_", "BLK_CASE_", "BLK_COMMENT_"));
+    assert.deepEqual(flags("CommandOptions"), names("BLK_HOW_"));
+    assert.deepEqual(flags("EditorSettings"), names("BLK_SETTING_"));
+    assert.deepEqual(flags("ViewOptions"), names("BLK_VIEW_"));
+});
+
+// `load` turns this call into an error with the text of the condition.
+test("a failure goes out of the module", () => {
+    let said = null;
+    const { exports } = new WebAssembly.Instance(compiled, { blinky: {
+        measure() {},
+        fail(condition) {
+            const memory = new Uint8Array(exports.memory.buffer);
+            said = Buffer.from(memory.subarray(condition, memory.indexOf(0, condition))).toString();
+            throw new Error("failed");
+        },
+    } });
+    assert.equal(exports.web_start(), 0);
+    assert.throws(() => exports.web_start(), /failed/);
+    assert.equal(said, "web.languages == NULL");
+});

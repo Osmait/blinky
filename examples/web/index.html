@@ -1,0 +1,77 @@
+<!doctype html>
+<!-- An editor in a page. `docs/guide/web.md` says how to build it and how to see it. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>Blinky in a page</title>
+<style>
+    :root { color-scheme: dark; --back: #1e1e2e; --bar: #181825; --text: #cdd6f4; --dim: #7f849c; }
+    * { box-sizing: border-box; }
+    body { margin: 0; height: 100vh; display: flex; flex-direction: column; background: var(--bar);
+        color: var(--text); font: 13px system-ui, sans-serif; }
+    header, footer, #find { display: flex; align-items: center; gap: 12px; padding: 6px 12px; }
+    #find[hidden] { display: none; }
+    #state { margin-left: auto; color: var(--dim); font-variant-numeric: tabular-nums; }
+    button, input[type="text"] { font: inherit; color: inherit; background: var(--back);
+        border: 1px solid #45475a; border-radius: 4px; padding: 3px 8px; }
+    :focus-visible { outline: 2px solid #89b4fa; outline-offset: 1px; }
+
+    #screen { flex: 1; min-height: 0; position: relative; overflow: hidden; background: var(--back);
+        font: 14px/20px ui-monospace, "DejaVu Sans Mono", Menlo, Consolas, monospace;
+        font-variant-ligatures: none; }
+    #margin, #code, #bar { position: absolute; top: 0; bottom: 0; overflow: hidden; }
+    #margin { left: 0; color: var(--dim); text-align: right; user-select: none; }
+    #margin div { position: absolute; right: 0; width: 100%; padding-right: 20px; }
+    #margin .fold { position: absolute; right: 2px; width: 16px; cursor: pointer; }
+    #code { right: 16px; cursor: text; user-select: none; }
+    #code > div { position: absolute; top: 0; left: 0; }
+    #code .row { position: absolute; left: 0; white-space: pre; }
+    #code .back { position: absolute; top: 0; bottom: 0; z-index: -1; }
+    #backs { z-index: 0; } #rows { z-index: 1; } #fronts { z-index: 2; }
+    #backs div, #fronts div { position: absolute; }
+    #bar { right: 0; width: 16px; overflow-y: scroll; }
+    #bar div { width: 1px; } /* What has no width does not scroll. */
+    #keys { position: absolute; width: 1px; height: 20px; padding: 0; border: 0; opacity: 0;
+        resize: none; }
+
+    .selection { background: #585b7099; }
+    .cursor { width: 2px; background: #f5e0dc; }
+    #screen:not(:focus-within) .cursor { opacity: 0.4; }
+    .guide { width: 1px; background: #313244; } .guide.active { background: #585b70; }
+    .comment { color: #7f849c; } .string { color: #a6e3a1; } .keyword { color: #cba6f7; }
+    .number { color: #fab387; } .type { color: #f9e2af; } .function { color: #89b4fa; }
+    .operator { color: #89dceb; } .delimiter { color: #9399b2; } .name { color: #f2cdcd; }
+    .bracket1, .bracket4 { color: #f9e2af; } .bracket2, .bracket5 { color: #f5c2e7; }
+    .bracket3, .bracket6 { color: #89b4fa; } .bracketAlone { color: #f38ba8; }
+    .bracketMatch { outline: 1px solid #7f849c; } .match { background: #f9e2af40; }
+    .matchCurrent { background: #fab38780; } .blanks { color: #585b70; }
+</style>
+</head>
+<body>
+<header>
+    <button id="open">Open…</button>
+    <button id="save">Save</button>
+    <span id="name">untitled</span>
+    <label><input type="checkbox" id="wrap"> Wrap lines</label>
+    <input type="file" id="file" hidden>
+</header>
+<main id="screen">
+    <div id="margin"></div>
+    <div id="code"><div id="backs"></div><div id="rows"></div><div id="fronts"></div></div>
+    <div id="bar"><div></div></div>
+    <textarea id="keys" aria-label="Code" autocapitalize="off" autocomplete="off"
+        spellcheck="false" wrap="off"></textarea>
+</main>
+<div id="find" role="search" hidden>
+    <input type="text" id="wanted" aria-label="Find" placeholder="Find">
+    <input type="text" id="instead" aria-label="Replace" placeholder="Replace">
+    <button id="next">Next</button>
+    <button id="replaceAll">Replace all</button>
+    <label><input type="checkbox" id="regex"> Regex</label>
+    <span id="found" role="status"></span>
+</div>
+<footer><span id="language"></span><span id="state" role="status">Loading…</span></footer>
+<script type="module" src="page.js"></script>
+</body>
+</html>

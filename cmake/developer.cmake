@@ -837,7 +837,7 @@ find_program(CLANG_FORMAT clang-format REQUIRED)
 file(GLOB_RECURSE formatted CONFIGURE_DEPENDS "${PROJECT_SOURCE_DIR}/src/*.[ch]"
   "${PROJECT_SOURCE_DIR}/include/*.h" "${PROJECT_SOURCE_DIR}/modules/*.[ch]"
   "${PROJECT_SOURCE_DIR}/tests/*.[ch]" "${PROJECT_SOURCE_DIR}/tools/*.[ch]"
-  "${PROJECT_SOURCE_DIR}/examples/*.[ch]"
+  "${PROJECT_SOURCE_DIR}/examples/*.[ch]" "${PROJECT_SOURCE_DIR}/web/*.[ch]"
   "${PROJECT_SOURCE_DIR}/bench/*.[ch]")
 # The packages that Zig leaves in an example are of others.
 list(FILTER formatted EXCLUDE REGEX "/examples/[^/]+/(zig-pkg|\\.zig-cache)/")
@@ -868,6 +868,17 @@ foreach(file IN LISTS formatted)
   if(path MATCHES "^(modules|tests)/lsp/.*\\.c$")
     add_test(NAME "lint ${path}" COMMAND ${CLANG_TIDY} --quiet "${file}" --
       ${lint_flags} "-I${PROJECT_SOURCE_DIR}/modules")
+    continue()
+  endif()
+  if(path MATCHES "^web/(bytes|memory)\\.c$")
+    # What only a module has.
+    add_test(NAME "lint ${path}" COMMAND ${CLANG_TIDY} --quiet "${file}" -- ${lint_flags}
+      "-I${PROJECT_SOURCE_DIR}" --target=wasm32-unknown-unknown -ffreestanding -mbulk-memory)
+    continue()
+  endif()
+  if(path MATCHES "^(web|tests/web)/.*\\.c$")
+    add_test(NAME "lint ${path}" COMMAND ${CLANG_TIDY} --quiet "${file}" -- ${lint_flags}
+      "-I${PROJECT_SOURCE_DIR}")
     continue()
   endif()
   if(path MATCHES "\\.c$" AND NOT path MATCHES "^tests/(samples|outside)/")

@@ -802,10 +802,13 @@ blk_result blk_editor_select(
 // `paste`: `text`. And also `texts` if several selections copied it: they are used if there is one
 // for each cursor, and if not, `text` has all of them, with a line break between each two.
 #define BLK_DO_PASTE 42U
-#define BLK_DO_CUT 43U               // `cut`.
-#define BLK_DO_TAB 44U               // `tab`.
-#define BLK_DO_OUTDENT 45U           // `outdent`.
-#define BLK_DO_INDENT 46U            // `editor.action.indentLines`.
+#define BLK_DO_CUT 43U     // `cut`.
+#define BLK_DO_TAB 44U     // `tab`.
+#define BLK_DO_OUTDENT 45U // `outdent`.
+#define BLK_DO_INDENT 46U  // `editor.action.indentLines`.
+// What an input method writes letter by letter. The start and the end have BLK_HOW_KEYBOARD, or
+// what is done when a word is typed, as closing a pair, is not done at the end. A cursor with a
+// selection is left as it is by BLK_DO_COMPOSE: the first letters go over it with BLK_DO_TYPE.
 #define BLK_DO_COMPOSE_START 47U     // `startComposition`.
 #define BLK_DO_COMPOSE 48U           // `compositionType`: `text` in place of units around.
 #define BLK_DO_COMPOSE_END 49U       // `endComposition`.

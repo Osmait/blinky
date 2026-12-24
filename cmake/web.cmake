@@ -1,0 +1,87 @@
+# The package for the web. ADR 0015 and `docs/budgets/web.md`.
+#
+# With the presets `wasm` and `wasm-fast` it makes `web/` in the folder of the build, which is the
+# package, and `page/`, which is `examples/web` with the package inside. In any other build it is a
+# library, so that the layer has the same tests as the rest.
+set(web_sources web/heap.c web/module.c web/document.c web/text.c web/editor.c web/drawing.c)
+
+if(NOT CMAKE_SYSTEM_NAME STREQUAL "Generic")
+  if(BLK_SANITIZERS MATCHES "fuzzer")
+    blinky_fuzzer(web_heap_fuzz tests/web/heap_fuzz.c tests/web/heap_model.c)
+    target_sources(web_heap_fuzz PRIVATE web/heap.c)
+    target_include_directories(web_heap_fuzz PRIVATE "${PROJECT_SOURCE_DIR}")
+    return()
+  endif()
+  add_library(blinky_web STATIC EXCLUDE_FROM_ALL ${web_sources})
+  target_include_directories(blinky_web PUBLIC "${PROJECT_SOURCE_DIR}")
+  target_link_libraries(blinky_web PUBLIC blinky_grammars PRIVATE blinky_warnings)
+  blinky_test(web_heap_test tests/web/heap_test.c tests/web/heap_model.c)
+  target_link_libraries(web_heap_test PRIVATE blinky_web)
+  blinky_test(web_layer_test tests/web/layer_test.c)
+  target_link_libraries(web_layer_test PRIVATE blinky_web)
+  return()
+endif()
+
+# All the languages are two thirds of the module, so an app that knows its files says which ones.
+set(BLK_WEB_LANGUAGES "" CACHE STRING
+  "The languages of the module, as in `grammars/`: c;cpp;json. Empty is all of them")
+
+function(blinky_web_module name folder)
+  add_executable(${name} ${web_sources} web/memory.c web/bytes.c)
+  target_link_libraries(${name} PRIVATE blinky_grammars blinky_warnings)
+  # Assertions show the path from the root, as the ones of the core.
+  target_compile_options(${name} PRIVATE "-fmacro-prefix-map=${PROJECT_SOURCE_DIR}/=")
+  set_target_properties(${name} PROPERTIES OUTPUT_NAME blinky SUFFIX .wasm
+    RUNTIME_OUTPUT_DIRECTORY "${folder}")
+  # With the stack first, going over it leaves the memory, which stops the module: it never writes
+  # over something else.
+  target_link_options(${name} PRIVATE -Wl,--no-entry,--gc-sections,--strip-all,--stack-first
+    -Wl,-z,stack-size=1048576)
+  if(ARGN)
+    foreach(language IN LISTS ARGN)
+      if(NOT EXISTS "${PROJECT_SOURCE_DIR}/grammars/${language}.c")
+        message(FATAL_ERROR "BLK_WEB_LANGUAGES: there is no grammars/${language}.c")
+      endif()
+    endforeach()
+    list(TRANSFORM ARGN PREPEND blk_grammar_)
+    list(JOIN ARGN "," grammars)
+    target_compile_definitions(${name} PRIVATE "WEB_GRAMMARS=${grammars}")
+  endif()
+endfunction()
+
+# Or the loop of a `memcpy` would be a call to `memcpy`.
+set_source_files_properties(web/bytes.c PROPERTIES COMPILE_OPTIONS -fno-builtin)
+set(web_folder "${PROJECT_BINARY_DIR}/web")
+blinky_web_module(blinky_web "${web_folder}" ${BLK_WEB_LANGUAGES})
+
+configure_file(web/package.json.in "${web_folder}/package.json" @ONLY)
+foreach(file blinky.js blinky.d.ts memory.js)
+  configure_file("web/${file}" "${web_folder}/${file}" COPYONLY)
+endforeach()
+set(page_folder "${PROJECT_BINARY_DIR}/page")
+foreach(file index.html page.js)
+  configure_file("examples/web/${file}" "${page_folder}/${file}" COPYONLY)
+endforeach()
+add_custom_target(blinky_page ALL
+  COMMAND ${CMAKE_COMMAND} -E copy_directory "${web_folder}" "${page_folder}/blinky"
+  DEPENDS blinky_web VERBATIM)
+
+if(NOT BLK_DEVELOPER)
+  return()
+endif()
+
+# Without node, or without a browser that `CHROMIUM` names, the test is skipped and says so.
+find_program(BLK_NODE node)
+function(blinky_web_test name)
+  if(BLK_NODE)
+    add_test(NAME ${name} COMMAND ${BLK_NODE} ${ARGN})
+  else()
+    add_test(NAME ${name} COMMAND ${CMAKE_COMMAND} -E echo "SKIPPED: there is no node")
+  endif()
+  set_tests_properties(${name} PROPERTIES TIMEOUT 120 SKIP_REGULAR_EXPRESSION "^SKIPPED:")
+endfunction()
+blinky_web_test(web_module --test "${PROJECT_SOURCE_DIR}/tests/web/module.mjs")
+blinky_web_module(blinky_web_few "${PROJECT_BINARY_DIR}/web-few" html css json)
+set_tests_properties(web_module PROPERTIES
+  ENVIRONMENT "BLINKY_WEB=${web_folder};BLINKY_WEB_FEW=${PROJECT_BINARY_DIR}/web-few/blinky.wasm")
+blinky_web_test(web_page "${PROJECT_SOURCE_DIR}/tests/web/page.mjs" "${page_folder}")

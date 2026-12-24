@@ -30,6 +30,11 @@ and `api/convert.h`, which gives it a text to read. `treesitter` has finer colou
 built with `BLK_TREE_SITTER`, from the sources that are compressed in `modules/treesitter/sources`. `lsp` speaks with a language server
 (`docs/budgets/lsp.md`).
 
+## For the web
+
+`web/` is not a layer: it is an app over `blinky.h`, which includes nothing of `src/`. It becomes a module of WebAssembly
+with two files of JavaScript beside it (`docs/budgets/web.md`, ADR 0015).
+
 ## A module
 
 - One pair of files, `name.h` and `name.c`, and one test, `tests/<layer>/name_test.c`.
