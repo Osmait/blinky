@@ -424,7 +424,7 @@ with an example to play with. Before each one, its sketch is written [T21]. T1 t
 
 ### Where each phase is
 
-On December 23, 2026. A version number comes out when all the phases before it are closed.
+On December 24, 2026. A version number comes out when all the phases before it are closed.
 
 | Phase | State | What it waits for |
 | --- | --- | --- |
@@ -433,23 +433,24 @@ On December 23, 2026. A version number comes out when all the phases before it a
 | 3 | **Closed by the owner on December 23, 2026**, with five goals of speed not met: `docs/benchmarks/phase-3.md` | Nothing. The owner took the use by hand of `docs/by-hand.md` for G3.3, and not a week of a person |
 | 4 | **Closed by the owner on December 23, 2026**, with one goal of section 10 not met: tree-sitter takes from 13 to 53 ms at p95 after a key in C, and not 5 | Nothing. tree-sitter is optional, and Monarch is the one by default |
 | 5a, 5b, 5c | Closed on December 23, 2026: their criteria pass. Version 0.8 has all of them | Nothing |
-| 6, 7, 8 | Not started | Phase 6 needs gpuzi, and phase 7 needs phase 6 |
+| 6 | The editor is written: `examples/window/`, over gpuzi | G6.1, a week of the owner with it, and the measure of G6.2 |
+| 7 | Started: Vim, in `modules/vim/` | G7.1 to G7.3 |
+| 8 | Started: the package for the web and the guide of `docs/guide/` | Phases 6 and 7, and the owner |
 
 What was measured for each criterion of phases 2b to 5c is in `docs/criteria.md`.
 
 ### What gpuzi needs first
 
-This work belongs to the gpuzi repository. A search of its plan found none of the first two. Only phase 6 waits
-for it: if E8 fails, phase 3 uses its own graphic example.
+This work belongs to the gpuzi repository. Its version 0.4.0 has what phase 6 waited for: several styles in one text, and
+layers for popups. The window joins its public pieces, and starts the language servers by itself, in a thread for each one.
 
-| Needed | For | Today |
-| --- | --- | --- |
-| Several colours and styles in one text | G3.6 and phase 6, if E8 says so | One style per text (ADR 0018) |
-| An overlay layer for popups | Phase 6 | None |
-| A way for an outside package to define an element | G3.6 | By joining public pieces, as its text field does. Drawing its own shapes: E8 |
-| Starting a program and exchanging raw bytes | LSP in phase 6 | Channels carry lines of fixed length; starting programs is undecided (ADR 0023) |
+What it still lacks, and what the window does meanwhile:
 
-**E8 runs among the first**: if several styles are needed, it changes how gpuzi shapes and keeps text.
+| Lacks | Meanwhile |
+| --- | --- |
+| Notice of a scroll | The sticky lines may be late while the bar is dragged |
+| The place of the mouse when no button is down | There are boxes that nobody sees over the names, for the help and the links |
+| How many clicks came together | The window counts them |
 
 ## 9. How it is tested
 

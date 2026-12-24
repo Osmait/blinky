@@ -4,6 +4,9 @@ Versions 0.x may break the API. Each one says how to move to it.
 
 ## Not out yet
 
+- `examples/window/` is a whole editor: several files, a list of commands, files and symbols, find and replace, proposals,
+  arguments, help, definitions, references, renames, formats, fixes and problems from a server for each language, folds,
+  guides and sticky lines. One of its tests presses keys and the mouse by chance.
 - A package for a web page: the presets `wasm` and `wasm-fast` leave in `web/` of their folder a module, two files of
   JavaScript and their types. `BLK_WEB_LANGUAGES` says which languages go in. `examples/web/` is an editor made with it
   (ADR 0015).

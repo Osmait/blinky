@@ -6,7 +6,7 @@ gives it commands and memory, and gets back the rows to paint.
 **It is not finished.** What exists is the text, a document with undo, snapshots, positions, markers and search; the
 colours and rules of 95 languages; editing, with many cursors, snippets and the commands of Monaco; a view, with the rows to
 paint, wrapping and scrolling; folds and brackets; find and replace; the difference of two texts; completion and hints; and a
-client of language servers. An app that uses it every day comes next.
+client of language servers. A week of everyday use comes next.
 `examples/terminal.c` is an editor to try it, with find and a language server, `examples/window/` one in a window, and
 `examples/web/` one in a web page.
 The license is MIT.

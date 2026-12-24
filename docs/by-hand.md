@@ -30,3 +30,27 @@ does again, searches, folds everything, uses the mouse and copies. The last roun
 Two fuzzers came out of it, as half of the public functions were in none: `features_fuzz`, with everything of an editor at
 once, and `lists_fuzz`. They found two more places where the core stopped: a formatter after a paste with several
 cursors, and a help of arguments that names one that is not there.
+
+## The window
+
+On December 24, 2026, Claude used `examples/window/` in a hidden desktop, with a program that moves the mouse and presses the
+keys, and looked at pictures of it. A project had files of C, Go, Zig and Rust, each with its server: clangd, gopls, zls and
+rust-analyzer. It is not the week of the owner that G6.1 asks for.
+
+**What was done.** Typing, the mouse with two clicks and with drags, folds with their arrow, the tabs, the lists of files and
+of symbols, find and replace all, sticky lines, help with a key and with the mouse, a rename, a format, the next problem and
+its fix, references, saving one file and all of them. Then a C file of 155,040 lines: writing at its end and in its middle,
+and commenting all of it at once and back.
+
+**By chance.** `zig build test -Dsteps=40000 -Dseed=N` presses shortcuts, letters, compositions and the mouse over three files,
+and at the end undoes everything and does it again. Six seeds, 240,000 steps, ended with the right text.
+
+**What it found**, all of it in the example:
+
+- The help under the mouse did not come until something else moved, and then did not change its words.
+- After a jump far down, a key could wait for the colours of the whole file: 170 ms with 50,000 lines. It goes on without them
+  now, as Monaco, and the colours come some milliseconds at a time.
+- Commenting the 155,040 lines took 3.1 GB. The allocator of the window filled all that Blinky reserves. Now it takes 314 MB,
+  with the window and the driver of the screen.
+- The tests of the window did not make a repository of their own, so the first runs by chance wrote over files of this one.
+  Each test has its own now, and the one by chance stops if a file is outside.
