@@ -627,6 +627,8 @@ Versions 0.x may break the API. Each one says how to move to it.
   did, and so does CTRL-V before it. A `vimrc` that has a `|` without any of them in a mapping gives another one now.
 - In a pattern of Vim, each side of a `\|` may have its own `\zs` and `\ze`. Only the last one of the pattern worked,
   and `:s` changed letters that were not of the match. And `\_S` does not count as a capital for `'smartcase'`.
+- In Vim, `:sort x`, `:sort o` and `:sort b` see the minus sign of a number. `:sort f` reads the number that is at the
+  start of the line, and a line without one is a zero. It took the first number of the line.
 
 ## 0.8: language servers
 

@@ -958,6 +958,42 @@ static void a_class_is_not_a_capital(void) {
     CHECK_ROWS(rows);
 }
 
+/// Of every kind, and `f` reads from the start of the line.
+static void sort_sees_the_sign_of_a_number(void) {
+    static const commands_row rows[] = {
+        {"0xa\n0x1\n-0x5\n3", ":sort x<CR>", "-0x5\n0x1\n3\n0xa", 0, ""},
+        {"7\n-5\n-7\n3", ":sort o<CR>", "-7\n-5\n3\n7", 0, ""},
+        {"1\n-1\n0\n-10", ":sort b<CR>", "-10\n-1\n0\n1", 0, ""},
+        {"0b1\n-0b1\n0b0\n-0b10", ":sort b<CR>", "-0b10\n-0b1\n0b0\n0b1", 0, ""},
+        {"b 2\na 1\nc", ":sort f<CR>", "b 2\na 1\nc", 0, ""},
+        {"3.5\n-2e3\n\n1.2\nx", ":sort f<CR>", "\n-2e3\nx\n1.2\n3.5", 0, ""},
+        {" 3.5\n +2\n+-1\n-+1\n- 4\n++1\n1", ":sort f<CR>", "+-1\n-+1\n- 4\n++1\n1\n +2\n 3.5", 0,
+            ""},
+        {"inf\n1\n-inf\nnan\nINF\n2e400\ninfinity", ":sort f<CR>",
+            "-inf\n1\ninf\nnan\nINF\n2e400\ninfinity", 0, ""},
+        {"0x10\n5\n1e1\n1e\n1e+\n.5\n5.\n.", ":sort f<CR>", ".\n.5\n1e\n1e+\n5\n5.\n1e1\n0x10", 0,
+            ""},
+        {"x1\n3\nx2\n-1", ":sort f<CR>", "-1\nx1\nx2\n3", 0, ""},
+        {"x1\n3\nx2\n-1", ":sort f /x/<CR>", "3\n-1\nx1\nx2", 0, ""},
+        {"x1\n3\nx2\n-1", ":sort f /x/ r<CR>", "3\n-1\nx1\nx2", 0, ""},
+        {"x1.5\nx0.5\ny", ":sort f /\\d.*/ r<CR>", "y\nx0.5\nx1.5", 0, ""},
+        {"a-1\na-3\na2", ":sort n<CR>", "a-3\na-1\na2", 0, ""},
+        {"a-1\na-3\na2", ":sort x<CR>", "a-1\na-3\na2", 0, ""},
+        {"--5\n-6\n5", ":sort n<CR>", "-6\n--5\n5", 0, ""},
+        {"x\n-1\n\n5\n0", ":sort n<CR>", "x\n\n-1\n0\n5", 0, ""},
+        {"x\n-1\n\n5\n0", ":sort x<CR>", "x\n\n-1\n0\n5", 0, ""},
+        {"x\n-1\n\n5\n0", ":sort f<CR>", "\n-1\nx\n0\n5", 0, ""},
+        {"x\n-1\n\n5\n0", ":sort! f<CR>", "5\n0\nx\n-1\n", 0, ""},
+        {"1.5\n1.50\n2", ":sort fu<CR>", "1.5\n1.50\n2", 0, ""},
+        {"-0\n0\n-1", ":sort f<CR>", "-1\n-0\n0", 0, ""},
+        {"100000000000000000000\n2\n-100000000000000000000", ":sort f<CR>",
+            "-100000000000000000000\n2\n100000000000000000000", 0, ""},
+        {"\t3\n  2\n1", ":sort f<CR>", "1\n  2\n\t3", 0, ""},
+        {"0x1f\n0X0a\n-0X2", ":sort x<CR>", "-0X2\n0X0a\n0x1f", 0, ""},
+    };
+    CHECK_ROWS(rows);
+}
+
 int main(void) {
     static const test_case cases[] = {TEST_CASE(a_match_over_lines_is_not_found_again_inside),
         TEST_CASE(a_global_over_lines_goes_line_by_line),
@@ -975,6 +1011,6 @@ int main(void) {
         TEST_CASE(a_normal_goes_over_the_lines_of_the_start),
         TEST_CASE(an_empty_line_is_left_by_a_global), TEST_CASE(a_bar_ends_a_mapping),
         TEST_CASE(a_bar_ends_every_mapping_command), TEST_CASE(each_alternative_has_its_own_cut),
-        TEST_CASE(a_class_is_not_a_capital)};
+        TEST_CASE(a_class_is_not_a_capital), TEST_CASE(sort_sees_the_sign_of_a_number)};
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

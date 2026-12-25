@@ -100,22 +100,46 @@ static int64_t sort_digits(bk_vim_text key, uint32_t *at, uint32_t base) {
     return number;
 }
 
-/// `1.5e3`, with six digits after the point. False if there is no number.
+/// `inf`, `infinity` and `nan`, which `strtod` reads too.
+static bool sort_is_endless(bk_vim_text key, uint32_t at) {
+    static const char names[2][4] = {"inf", "nan"};
+    BK_ASSERT(at <= key.size);
+    BK_ASSERT(sizeof(names[0]) == 4);
+    if (key.size - at < 3U) return false;
+    for (uint32_t name = 0; name < 2; name += 1) {
+        uint32_t same = 0;
+        while (same < 3U && (key.bytes[at + same] | 0x20U) == (uint8_t)names[name][same]) same += 1;
+        if (same == 3U) return true;
+    }
+    return false;
+}
+
+/// `1.5e3`, with six digits after the point. It is at the start of the line, after its blanks and
+/// one `+`. A line with something else counts as zero, and false is that it has nothing.
 static bool sort_float(bk_vim_text key, int64_t *number) {
     uint32_t at = 0;
     BK_ASSERT(number != NULL);
-    while (at < key.size && !bk_vim_is_digit(key.bytes[at]) && key.bytes[at] != '-' &&
-           key.bytes[at] != '.') {
+    while (bk_vim_is_blank_at(key, at)) at += 1;
+    if (at < key.size && key.bytes[at] == '+') {
         at += 1;
+        while (bk_vim_is_blank_at(key, at)) at += 1;
     }
+    *number = 0;
     if (at == key.size) return false;
     const bool is_negative = key.bytes[at] == '-';
     if (is_negative) at += 1;
+    if (sort_is_endless(key, at)) {
+        *number = is_negative ? -NUMBER_MAX : NUMBER_MAX;
+        return true;
+    }
+    const bool is_hex = at + 2U < key.size && key.bytes[at] == '0' &&
+                        (key.bytes[at + 1U] | 0x20U) == 'x' && bk_vim_is_hex(key.bytes[at + 2U]);
+    if (is_hex) at += 2U;
     const uint32_t first = at;
-    int64_t value = sort_digits(key, &at, 10);
+    int64_t value = sort_digits(key, &at, is_hex ? 16U : 10U);
     uint32_t digits = at - first;
     int64_t scale = FLOAT_DIGITS;
-    if (at < key.size && key.bytes[at] == '.') {
+    if (!is_hex && at < key.size && key.bytes[at] == '.') {
         at += 1;
         while (at < key.size && bk_vim_is_digit(key.bytes[at])) {
             if (scale > 0 && value < NUMBER_MAX / 10) {
@@ -126,8 +150,8 @@ static bool sort_float(bk_vim_text key, int64_t *number) {
             at += 1;
         }
     }
-    if (digits == 0) return false;
-    if (at + 1U < key.size && (key.bytes[at] == 'e' || key.bytes[at] == 'E')) {
+    if (digits == 0) return true;
+    if (!is_hex && at + 1U < key.size && (key.bytes[at] == 'e' || key.bytes[at] == 'E')) {
         const uint8_t sign = key.bytes[at + 1U];
         at += sign == '-' || sign == '+' ? 2U : 1U;
         const int64_t power = sort_digits(key, &at, 10);
@@ -149,7 +173,7 @@ static bool sort_number(bk_vim_text key, uint8_t kind, int64_t *number) {
     if (kind == 'f') return sort_float(key, number);
     while (at < key.size && !sort_is_digit(key.bytes[at], base)) at += 1;
     if (at == key.size) return false;
-    const bool is_negative = kind == 'n' && at > 0 && key.bytes[at - 1U] == '-';
+    const bool is_negative = at > 0 && key.bytes[at - 1U] == '-';
     const uint8_t prefix = at + 1U < key.size ? key.bytes[at + 1U] | 0x20U : 0;
     // `0x` and `0b`, if a digit comes after.
     const bool has_prefix = key.bytes[at] == '0' && (kind == 'x' || kind == 'b') &&
