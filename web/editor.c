@@ -149,6 +149,21 @@ static void editor_free(web_editor *self) {
     web_give(self, sizeof(*self));
 }
 
+// Whether a file without any indentation yet starts with tabs: `make` does not run without them,
+// and `gofmt` writes them.
+static bool needs_tabs(uint32_t language) {
+    static const char *const names[] = {"makefile", "go"};
+    static const uint32_t names_bytes[] = {8, 2};
+    const uint8_t *name = NULL;
+    uint64_t name_bytes = 0;
+    if (blk_language_name(web.languages, language, &name, &name_bytes) != BLK_OK) return false;
+    for (uint32_t at = 0; at < sizeof(names) / sizeof(names[0]); at += 1) {
+        if (name_bytes != names_bytes[at]) continue;
+        if (__builtin_memcmp(name, names[at], names_bytes[at]) == 0) return true;
+    }
+    return false;
+}
+
 web_editor *WEB_EXPORT(web_editor_open)(web_document *document) {
     web_editor *self = web_new(sizeof(*self));
     web.numbers[0] = BLK_OUT_OF_MEMORY;
@@ -158,7 +173,7 @@ web_editor *WEB_EXPORT(web_editor_open)(web_document *document) {
     self->settings = (blk_editor_settings){.size = sizeof(self->settings)};
     // The ones that the document has room for, also if they are more than the usual ones.
     self->settings.cursors_limit = document->cursors_max;
-    uint32_t inserts_spaces = 1;
+    uint32_t inserts_spaces = needs_tabs(document->language) ? 0 : 1U;
     self->settings.tab_size = 4;
     blk_text_guess_indentation(
         blk_document_text(document->document), &self->settings.tab_size, &inserts_spaces);

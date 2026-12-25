@@ -147,6 +147,31 @@ static void the_cursors_that_are_asked_for_are_there(void) {
     TEST_CHECK(web_document_close(document) == BLK_OK);
 }
 
+// What Enter writes in a file of a language after a line of `text`, which ends with a bracket.
+static bool starts_with_tabs(const char *text, const char *name) {
+    web_document *document = document_of(text, name, 0);
+    web_editor *self = editor_of(document);
+    const bool has_tabs = (web_editor_settings(self)->flags & BLK_SETTING_TABS) != 0;
+    TEST_CHECK(run(self, BLK_DO_TAB, 0, "") == BLK_OK);
+    TEST_CHECK(web_text_read(web_document_text(document), 0, 1) == 1U);
+    TEST_CHECK((web_buffer()[0] == '\t') == has_tabs);
+    web_editor_close(self);
+    TEST_CHECK(web_document_close(document) == BLK_OK);
+    return has_tabs;
+}
+
+static void a_new_makefile_has_tabs(void) {
+    TEST_CHECK(starts_with_tabs("", "makefile") && starts_with_tabs("package main\n", "go"));
+    TEST_CHECK(!starts_with_tabs("", "c") && !starts_with_tabs("", "cmake"));
+    // The text says more than its language.
+    TEST_CHECK(!starts_with_tabs("a {\n  b\n  c\n  d\n}\n", "go"));
+    TEST_CHECK(starts_with_tabs("a {\n\tb\n\tc\n\td\n}\n", "c"));
+    const char *path = "rules.mk";
+    const uint32_t found = web_language_of_file(
+        (const uint8_t *)path, (uint32_t)strlen(path), (const uint8_t *)"", 0);
+    TEST_CHECK(found == language("makefile"));
+}
+
 static void a_text_longer_than_its_room_fits(void) {
     // Lines so short that the usual room of the colours is not enough.
     static char more[40001];
@@ -524,6 +549,7 @@ int main(void) {
         TEST_CASE(languages_have_names),
         TEST_CASE(commands_edit_and_undo),
         TEST_CASE(the_cursors_that_are_asked_for_are_there),
+        TEST_CASE(a_new_makefile_has_tabs),
         TEST_CASE(a_text_longer_than_its_room_fits),
         TEST_CASE(a_command_writes_a_whole_text),
         TEST_CASE(a_frame_has_what_is_seen),
