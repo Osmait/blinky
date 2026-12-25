@@ -178,6 +178,9 @@ Versions 0.x may break the API. Each one says how to move to it.
   it took 105. It is so for up to 32 places.
 - `blk_hint_labels_keep` does not end the app when it is given the room of the labels of before, which is
   `BLK_HINT_ROOM_ANY` in most of them. Only the last hint had a limit.
+- tree-sitter: with a query of the app, of two nodes that start in the same place the shorter one has the colour also
+  when both are longer than 64 KiB, and in the line of a key. The longer one had it if the query gives it later. The
+  queries of Blinky never do.
 - The terminal example accepts a proposal with all its other edits. With more than 16 it left all of them out without a word.
 - The document of each address that a server says is found without comparing it with all the others. To read a rename of
   2,500 files with 256 documents open took hundreds of milliseconds, and takes one or two.

@@ -67,8 +67,9 @@ void bk_ts_flat_add(bk_ts_flat *flat, bk_ts_part node, uint32_t value) {
     BK_ASSERT(value != TS_NO_VALUE);
     if (flat->is_full) return;
     const uint32_t start = node.start > flat->place ? node.start : flat->place;
-    const uint32_t end = node.end < flat->end ? node.end : flat->end;
-    if (start >= end) return;
+    // Not cut to the part: which of two nodes is longer does not depend on it.
+    const uint32_t end = node.end;
+    if (start >= end || start >= flat->end) return;
     flat_go(flat, start);
     if (flat->is_full) return;
     // A longer one may come after a shorter one, and it goes below.

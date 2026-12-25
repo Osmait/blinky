@@ -200,6 +200,12 @@ static void world_edit(world *self, const blk_edit *edits, uint32_t count) {
     blk_snapshot_release(before);
 }
 
+static void text_write(world *self, uint32_t start, uint32_t end, const char *text) {
+    const blk_edit edit = {
+        .start = start, .end = end, .text = (const uint8_t *)text, .text_bytes = strlen(text)};
+    world_edit(self, &edit, 1);
+}
+
 static void random_edit(world *self, test_random *random) {
     static const char *const words[] = {"a", " ", "\n", "(", ")", "{", "}", "\"", "/*", "*/", "//",
         "int ", "return ", ";", "\xC3\xA9", "\xF0\x9F\x98\x80", "MAX", "f(x)", "#if 1\n", "'",
@@ -548,6 +554,29 @@ static uint32_t turns_of_cursors(world *self, uint32_t cursors) {
         TEST_CHECK(blk_ts_parse_publish(self->parse, self->given, &left_out) == BLK_OK);
     }
     return turns;
+}
+
+// Of two nodes that start in the same place the shorter one wins, also when both go on after what
+// is painted at a time: a line that changed, or a part of a long text.
+static void a_longer_node_that_comes_later(void) {
+    static const char query[] = "(array) @array (document (array)) @document";
+    static char text[200000];
+    static world self;
+    uint32_t at = text_put(text, 0, "[\n  1,\n");
+    while (at + 20U < sizeof(text)) at = text_put(text, at, "  2,\n");
+    text[text_put(text, at, "  3\n]\n")] = '\0';
+    world_open_query(&self, blk_ts_grammar_json(), query, sizeof(query) - 1U, text, 32U << 20U);
+    TEST_CHECK(blk_ts_parse_begin(self.parse, self.document, 0) == BLK_OK);
+    TEST_CHECK(parse_finish(self.parse, self.given, 1000) == BLK_TS_END);
+    word_is(&self, text, "[", "array");
+    word_is(&self, text, "1", "array");
+    word_is(&self, text, "3", "array");
+    text_write(&self, 4, 4, "1");
+    TEST_CHECK(blk_ts_parse_begin(self.parse, self.document, 0) == BLK_OK);
+    TEST_CHECK(parse_finish(self.parse, self.given, 1000) == BLK_TS_END);
+    word_is(&self, text, "1", "array");
+    TEST_CHECK(is_as_opened(&self));
+    world_close(&self);
 }
 
 // What is between two cursors is not read again. Each one costs what one alone does.
@@ -904,12 +933,6 @@ static void conditions_of_many_nodes(void) {
     }
 }
 
-static void text_write(world *self, uint32_t start, uint32_t end, const char *text) {
-    const blk_edit edit = {
-        .start = start, .end = end, .text = (const uint8_t *)text, .text_bytes = strlen(text)};
-    world_edit(self, &edit, 1);
-}
-
 static const char far_match[] = "((comment)+ @comment (#match? @comment \"NOTE\"))";
 
 // A condition looks at nodes of other lines, so a key changes the colour of those lines too.
@@ -1211,6 +1234,7 @@ int main(void) {
         TEST_CASE(a_text_from_two_commands_before),
         TEST_CASE(several_letters_at_once),
         TEST_CASE(a_command_of_many_changes),
+        TEST_CASE(a_longer_node_that_comes_later),
         TEST_CASE(cursors_that_are_far),
         TEST_CASE(other_line_ends_change_nothing),
         TEST_CASE(painting_stops),
