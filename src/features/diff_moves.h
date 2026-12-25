@@ -63,9 +63,9 @@ typedef struct bk_diff_moves {
     bool is_full; // There may be more moves, but no memory for them.
 
     // In the desk.
-    int32_t *tally; // How many there are of each letter.
-    uint32_t *totals;
-    uint32_t *heads; // The last place where three lines with this hash start, and the one before.
+    int32_t *tally;   // How many there are of each letter.
+    uint64_t *totals; // The letters of each change, with the ends of its lines.
+    uint32_t *heads;  // The last place where three lines with this hash start, and the one before.
     uint32_t heads_mask;
     uint32_t *nexts;
     uint32_t *lasts; // The last mapping with each distance between the two texts.

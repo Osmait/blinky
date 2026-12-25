@@ -6,6 +6,11 @@
 #include <stddef.h>
 #include <stdint.h>
 
+// The letters of two texts, with one more for each text that does not end in a line break.
+#define PART_WHOLE_MAX (UINT64_C(1) << 33U)
+#define PART_LOW_BITS 17U
+#define PART_LOW_MASK ((UINT64_C(1) << PART_LOW_BITS) - 1U)
+
 // Work -------------------------------------------------------------------------------------------
 
 bool bk_diff_steps_take(bk_diff_steps *steps, uint64_t count) {
@@ -30,6 +35,20 @@ bool bk_diff_work_take(uint32_t *work, uint32_t count) {
     *work = before > count ? before - count : 0;
     BK_ASSERT(*work < before || before == 0);
     return *work > 0;
+}
+
+bool bk_diff_part_is_less(uint64_t part, uint64_t whole, uint64_t other, uint64_t other_whole) {
+    BK_ASSERT(part <= whole);
+    BK_ASSERT(whole <= PART_WHOLE_MAX);
+    BK_ASSERT(other <= other_whole);
+    BK_ASSERT(other_whole <= PART_WHOLE_MAX);
+    // Each product in two pieces, because it may have 66 bits.
+    const uint64_t low = part * (other_whole & PART_LOW_MASK);
+    const uint64_t other_low = other * (whole & PART_LOW_MASK);
+    const uint64_t high = (part * (other_whole >> PART_LOW_BITS)) + (low >> PART_LOW_BITS);
+    const uint64_t other_high = (other * (whole >> PART_LOW_BITS)) + (other_low >> PART_LOW_BITS);
+    if (high != other_high) return high < other_high;
+    return (low & PART_LOW_MASK) < (other_low & PART_LOW_MASK);
 }
 
 // Ranges -----------------------------------------------------------------------------------------

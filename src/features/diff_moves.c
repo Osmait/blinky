@@ -43,7 +43,7 @@ static void moves_take_tally(bk_diff_moves *moves, bk_arena *arena) {
     BK_ASSERT(moves->changes_max > 0);
     moves->tally = bk_arena_take(arena, MOVE_LETTERS * sizeof(int32_t), alignof(int32_t));
     moves->totals = bk_arena_take(
-        arena, (uint64_t)moves->changes_max * sizeof(uint32_t), alignof(uint32_t));
+        arena, (uint64_t)moves->changes_max * sizeof(uint64_t), alignof(uint64_t));
 }
 
 static void moves_take_mappings(bk_diff_moves *moves, bk_arena *arena) {
@@ -132,9 +132,9 @@ void bk_diff_moves_open(bk_diff_moves *moves, bk_diff_desk desk, const bk_diff_t
         const bk_diff_pair *lines = &changes[change].lines;
         const uint32_t side = bk_diff_range_is_empty(lines->of[0]) ? 1U : 0U;
         const bk_diff_range range = lines->of[side];
-        uint32_t total = 0;
+        uint64_t total = 0;
         for (uint32_t line = range.start; line < range.end; line += 1) {
-            total += texts[side].lines[line].units + 1U;
+            total += (uint64_t)texts[side].lines[line].units + 1U;
         }
         moves->totals[change] = total;
     }
@@ -249,7 +249,7 @@ static void moves_next_pair(bk_diff_moves *moves, bk_diff_steps *steps, uint32_t
         if (is_free) {
             const bool is_close = totals_are_close(
                 moves->totals[moves->change], moves->totals[other]);
-            steps->waiting += 1U + (is_close ? moves->totals[other] : 0U);
+            steps->waiting += 1U + (is_close ? moves->totals[other] : 0);
             if (is_close) {
                 moves->line = moves->changes[other].lines.of[BK_DIFF_MODIFIED].start;
                 moves->differences = moves->totals[moves->change];
@@ -266,11 +266,12 @@ static void moves_next_pair(bk_diff_moves *moves, bk_diff_steps *steps, uint32_t
 
 // The first of the ones that are most similar.
 static void moves_compare_pair(bk_diff_moves *moves) {
-    const uint64_t total = (uint64_t)moves->totals[moves->change] + moves->totals[moves->other];
+    const uint64_t total = moves->totals[moves->change] + moves->totals[moves->other];
     BK_ASSERT(moves->differences <= total);
     BK_ASSERT(moves->stage == BK_DIFF_MOVES_TAKE);
-    const bool is_better = moves->similar == 0 || moves->differences * moves->similar_total <
-                                                      moves->similar_differences * total;
+    const bool is_better = moves->similar == 0 ||
+                           bk_diff_part_is_less(moves->differences, total,
+                               moves->similar_differences, moves->similar_total);
     if (is_better) {
         moves->similar = moves->other + 1U;
         moves->similar_differences = moves->differences;
@@ -648,8 +649,10 @@ static bool similar_open(bk_diff_moves *moves, bk_diff_refine *refine, bk_diff_a
     return true;
 }
 
-// Most of the letters of the longer line are in both. Monaco counts them in the first line from its
-// start, although the changes are from its first letter that is no blank.
+// Most of the letters of the longer line are in both. Monaco counts the ones that are in both in
+// the first line from its start, although the changes are from its first letter that is no blank.
+// And it counts the ones of the longer line only up to where the first one ends, so a line that
+// starts a much longer one is similar to it. The moves of its fixture `noisy-move1` depend on that.
 static bool similar_end(const bk_diff_refine *refine) {
     const bk_diff_slice *first = &refine->slices[0];
     const bk_diff_slice *second = &refine->slices[1];

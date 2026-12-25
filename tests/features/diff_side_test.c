@@ -141,8 +141,23 @@ static void lines_with_and_without_blanks(void) {
     TEST_CHECK(!bk_diff_side_is_equal(&side, 0, 1));
 }
 
+// Of all the letters of two texts, which may be 8 GiB: the products have 66 bits.
+static void parts_of_two_wholes(void) {
+    const uint64_t most = UINT64_C(1) << 33U;
+    TEST_CHECK(bk_diff_part_is_less(1, 4, 1, 3));
+    TEST_CHECK(!bk_diff_part_is_less(1, 3, 1, 4));
+    TEST_CHECK(!bk_diff_part_is_less(1, 3, 2, 6));
+    TEST_CHECK(!bk_diff_part_is_less(0, 3, 0, 6) && bk_diff_part_is_less(0, 3, 1, most));
+    TEST_CHECK(!bk_diff_part_is_less((most / 4U) + 1U, most - 2U, most / 8U, most - 2U));
+    TEST_CHECK(bk_diff_part_is_less(most / 8U, most - 2U, (most / 4U) + 1U, most - 2U));
+    TEST_CHECK(bk_diff_part_is_less(most - 2U, most - 1U, most - 1U, most));
+    TEST_CHECK(!bk_diff_part_is_less(most - 1U, most, most - 2U, most - 1U));
+    TEST_CHECK(!bk_diff_part_is_less(most, most, most, most));
+}
+
 int main(void) {
     static const test_case cases[] = {
+        TEST_CASE(parts_of_two_wholes),
         TEST_CASE(steps_end_for_ever),
         TEST_CASE(work_stops_at_zero),
         TEST_CASE(ranges),

@@ -66,6 +66,10 @@ bool bk_diff_steps_take(bk_diff_steps *steps, uint64_t count);
 /// Takes work out of the part that a call may do. False when there is none left.
 bool bk_diff_work_take(uint32_t *work, uint32_t count);
 
+/// Whether a part of a whole is less than the part of another whole. A whole is of all the letters
+/// of two texts at most.
+bool bk_diff_part_is_less(uint64_t part, uint64_t whole, uint64_t other, uint64_t other_whole);
+
 uint32_t bk_diff_range_count(bk_diff_range range);
 bool bk_diff_range_is_empty(bk_diff_range range);
 /// The smallest one with both.

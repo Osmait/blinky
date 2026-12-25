@@ -1,7 +1,14 @@
+#include "features/diff_moves.h"
+
+#include "base/arena.h"
 #include "features/diff.h"
+#include "features/diff_align.h"
 #include "features/diff_check.h"
+#include "features/diff_lines.h"
+#include "features/diff_side.h"
 #include "test.h"
 
+#include <stdalign.h>
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
@@ -91,6 +98,23 @@ static void two_moves_where_only_one_fits(void) {
         "=0-3:5-8{}");
 }
 
+// A text of as many bytes as there may be, without a line break at its end, counts one letter more
+// than what 32 bits have. Its letters are only read later.
+static void the_largest_text_has_all_its_letters(void) {
+    static alignas(BK_ARENA_ALIGNMENT_BYTES_MAX) uint8_t memory[1U << 20U];
+    static bk_diff_line lines[3] = {{.units = UINT32_MAX - 2U}};
+    const bk_diff_text texts[BK_DIFF_SIDES] = {
+        {.lines = lines, .count = 3}, {.lines = lines, .count = 3}};
+    const bk_diff_change change = {.lines = {{{.start = 0, .end = 3}, {.start = 3, .end = 3}}}};
+    bk_arena arena = bk_arena_open(memory, sizeof(memory));
+    bk_diff_moves moves = bk_diff_moves_create(&arena, 4, 4, 4, 4);
+    const uint64_t size = bk_diff_moves_bytes(4, 4, 4);
+    const bk_diff_desk desk = {
+        .memory = bk_arena_take(&arena, size, BK_ARENA_ALIGNMENT_BYTES_MAX), .size_bytes = size};
+    bk_diff_moves_open(&moves, desk, texts, &change, 1);
+    TEST_CHECK(moves.totals[0] == (uint64_t)UINT32_MAX + 1U);
+}
+
 int main(void) {
     static const test_case cases[] = {
         TEST_CASE(a_function_goes_down),
@@ -100,6 +124,7 @@ int main(void) {
         TEST_CASE(a_line_that_is_similar_goes_with_the_move),
         TEST_CASE(a_move_from_the_first_line_of_one_side),
         TEST_CASE(two_moves_where_only_one_fits),
+        TEST_CASE(the_largest_text_has_all_its_letters),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }
