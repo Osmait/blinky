@@ -1246,6 +1246,10 @@ static void the_largest_options(void) {
     blk_ts_parse_options tokens = usual;
     tokens.tokens_max = UINT32_MAX;
     TEST_CHECK(blk_ts_parse_create(&allocator, self.language, &tokens, &parse) == BLK_INVALID);
+    // Zero is not "no limit" here (#302).
+    blk_ts_parse_options steps = usual;
+    steps.steps_max = 0;
+    TEST_CHECK(blk_ts_parse_create(&allocator, self.language, &steps, &parse) == BLK_INVALID);
     blk_ts_parse_options others = usual;
     others.stack_bytes = UINT32_MAX;
     others.steps_max = UINT64_MAX;

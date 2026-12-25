@@ -64,6 +64,7 @@ blk_result blk_ts_language_create(const blk_allocator *allocator,
 // After every parse that uses it is destroyed, so nobody runs with it.
 void blk_ts_language_destroy(blk_ts_language *language);
 
+// None of these may be zero.
 typedef struct blk_ts_parse_options {
     uint32_t size; // sizeof(blk_ts_parse_options)
     // For tree-sitter, from 1 KiB to 4 GiB less 65 bytes. With 64 MiB, files of 1.5 to 2.25 MiB

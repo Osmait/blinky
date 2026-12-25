@@ -297,7 +297,7 @@ blk_result blk_completion_sources_set(
     blk_completion *completion, const blk_piece *letters, uint32_t count) {
     api_completion *self = completion_now(completion);
     BK_ASSERT(letters != NULL || count == 0);
-    if (count > BLK_COMPLETION_SOURCES_MAX) return BLK_INVALID;
+    if (count > BLK_COMPLETION_SOURCES_MAX) return BLK_LIMIT_REACHED;
     bk_name names[BLK_COMPLETION_SOURCES_MAX];
     for (uint32_t index = 0; index < count; index += 1) {
         if (!bk_api_piece_is_good(&letters[index])) return BLK_INVALID;

@@ -4,6 +4,7 @@
 #define BLK_UNSTABLE
 #include "blinky.h"
 
+#include "api/convert.h"
 #include "api/view_world.h"
 #include "test.h"
 #include "text/app.h"
@@ -76,6 +77,16 @@ static void what_is_refused(void) {
     options = view_world_options(&self);
     options.spans_max = 64;
     refused(&self, &options);
+    // The sum that the header says (#302).
+    options = view_world_options(&self);
+    options.zones_max = 3;
+    const uint64_t bytes = bk_api_document(self.document)->limits.text_bytes_max;
+    const uint32_t least = (4U * options.zones_max) + (uint32_t)(bytes / 65535U) + 6U;
+    options.spans_max = least - 1U;
+    refused(&self, &options);
+    options.spans_max = least;
+    TEST_CHECK(blk_view_create(&options, &self.view) == BLK_OK);
+    blk_view_destroy(self.view);
     options = view_world_options(&self);
     options.editor = NULL;
     refused(&self, &options);

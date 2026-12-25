@@ -101,6 +101,10 @@ static void a_file_is_written_in_parts(void) {
 
     blk_save wrong = {.size = sizeof(wrong), .flags = BLK_SAVE_MARK};
     TEST_CHECK(blk_text_save(text, &wrong, file, 3, &written) == BLK_INVALID);
+    // Without room it also says zero, and it is not the end.
+    wrong.flags = 0;
+    TEST_CHECK(blk_text_save(text, &wrong, NULL, 0, &written) == BLK_OK && written == 0);
+    TEST_CHECK(blk_text_save(text, &wrong, file, 1, &written) == BLK_OK && written == 1);
     wrong = (blk_save){.size = sizeof(wrong), .newline = BLK_NEWLINE_CRLF, .stage = 2};
     TEST_CHECK(blk_text_save(text, &wrong, file, 9, &written) == BLK_INVALID);
     wrong = (blk_save){.size = sizeof(wrong), .byte = 99};

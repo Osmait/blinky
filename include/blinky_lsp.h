@@ -265,7 +265,10 @@ blk_result blk_lsp_tell(blk_lsp *lsp, uint32_t method, blk_piece params);
 // No event of it will come. BLK_NOTHING_TO_DO if it does not wait.
 blk_result blk_lsp_cancel(blk_lsp *lsp, uint32_t request);
 
-// Answers a BLK_LSP_ASKED. `result` is JSON, or the message if `code` is not zero.
+// Answers a BLK_LSP_ASKED. `result` is JSON, or the message if `code` is not zero. **The app looks
+// at what this says**: with BLK_LIMIT_REACHED it does not fit in `out_bytes_max` with what waits to
+// be sent, and the server still waits for it, so the app keeps it and gives it again after
+// `blk_lsp_sent`. BLK_NOTHING_TO_DO if nobody waits for it any more.
 blk_result blk_lsp_reply(blk_lsp *lsp, uint32_t request, int32_t code, blk_piece result);
 
 // Values ------------------------------------------------------------------------------------------
@@ -320,7 +323,8 @@ typedef struct blk_lsp_answer {
 
 // These read a value. They **do not allocate**: the app says how many fit. `*count` is how many
 // there are, also with BLK_LIMIT_REACHED, when only the first ones were written. Null is an empty
-// list, and an item that makes no sense is left out.
+// list, and an item that makes no sense is left out, but for the lists where the others need it:
+// there all of it is BLK_INVALID, and the function says so.
 //
 // As in Monaco, what is old is of no use, but for the colours, the proposals and the problems,
 // which the core moves or checks. A place that is not in the text becomes the nearest one. The
@@ -371,7 +375,8 @@ typedef struct blk_lsp_file_edit {
     uint32_t reserved;
 } blk_lsp_file_edit;
 
-// In the order to do them.
+// In the order to do them. BLK_INVALID if one has no address or no edits: half of what a server
+// wants to do is worse than nothing.
 blk_result blk_lsp_files_get(
     const blk_lsp_answer *from, blk_lsp_file_edit *files, uint32_t files_max, uint32_t *count);
 
@@ -381,7 +386,8 @@ blk_result blk_lsp_references_get(const blk_lsp_answer *from, blk_reference *ref
     uint32_t references_max, uint32_t *count);
 
 // The symbols of a document, for `blk_symbols_mark` and `blk_sticky`. `values` has the value of
-// each one, with its name and its kind.
+// each one, with its name and its kind. BLK_INVALID if one has no range: the ones inside of it
+// would hang from another one.
 blk_result blk_lsp_symbols_get(const blk_lsp_answer *from, blk_symbol *symbols, uint32_t *values,
     uint32_t symbols_max, uint32_t *count);
 
@@ -395,7 +401,8 @@ blk_result blk_lsp_numbers_get(
 
 // The `edits` of semantic tokens, in order, for `blk_server_change`. Their numbers go to `numbers`.
 // With BLK_LIMIT_REACHED and room for all the edits, it is the numbers that do not fit: the `count`
-// of all the edits together is the room that they need.
+// of all the edits together is the room that they need. BLK_INVALID if one has no place, or if one
+// of its numbers is no such number.
 blk_result blk_lsp_token_edits_get(const blk_lsp_answer *from, blk_server_edit *edits,
     uint32_t edits_max, uint32_t *count, uint32_t *numbers, uint32_t numbers_max);
 
@@ -448,7 +455,8 @@ uint32_t blk_lsp_pattern_has(const blk_lsp_answer *from, blk_piece address);
 
 // How well a `DocumentSelector` goes with a document, as Monaco counts it: 10 if it says its
 // language, its scheme or its pattern, 5 if it takes any, and 0 if it is not for it. A server
-// registers each method with one, and null is every document of that server.
+// registers each method with one, or with null, which is every document of that server: the app
+// looks at that before (BLK_LSP_KIND_NULL), because here it is no selector, and it is 0.
 uint32_t blk_lsp_selector_score(const blk_lsp_answer *from, blk_piece address, blk_piece language);
 
 // The same for a cell of a notebook, which some selectors name.

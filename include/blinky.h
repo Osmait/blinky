@@ -346,7 +346,8 @@ typedef struct blk_save {
     uint64_t byte;
 } blk_save;
 
-// Writes the next part of a file, and says how many bytes. Zero at the end.
+// Writes the next part of a file, and says how many bytes. Zero at the end, so there is room for
+// one at least. With BLK_SAVE_MARK the first part needs room for four, or it is BLK_INVALID.
 blk_result blk_text_save(const blk_text *text, blk_save *save, uint8_t *buffer,
     uint64_t buffer_bytes, uint64_t *written_bytes);
 
@@ -732,6 +733,7 @@ typedef uint64_t (*blk_first_word)(void *context, const uint8_t *text, uint64_t 
 //
 // BLK_NOTHING_TO_DO if the only cursor is not in one of them, and BLK_LIMIT_REACHED if there are
 // more than `linked_ranges_max` or the document has no room for their anchors: there are none then.
+// BLK_BUSY, and nothing changes, while a sequence is open.
 blk_result blk_editor_link(blk_editor *editor, const blk_range *ranges, uint32_t ranges_count,
     blk_first_word first_word, void *context);
 
@@ -900,8 +902,10 @@ blk_result blk_editor_select(
 #define BLK_DO_REINDENT_SELECTED 80U // `editor.action.reindentselectedlines`.
 // The end of a sequence that answered BLK_NEEDS_TOKENS with `is_open` (D15): the rest of it, now
 // that the tokens are ready or with BLK_HOW_WITHOUT_TOKENS, or undo of all of it. Until then the
-// editor answers BLK_BUSY to any other command, and its document to whatever would change it. Both
-// do it also if the editor became read-only while the sequence waited.
+// editor answers BLK_BUSY to any other command, and its document to whatever would change it. So
+// does what works for that editor and has to read its cursors or to write: links, proposals,
+// suggestions, arguments, folds, hints and formats. Both of these work also if the editor became
+// read-only while the sequence waited.
 #define BLK_DO_SEQUENCE_CONTINUE 81U
 #define BLK_DO_SEQUENCE_CANCEL 82U
 // The occurrences of the selection, or of the word at the caret, or of what find searches when it
@@ -994,7 +998,9 @@ blk_result blk_editor_select(
 #define BLK_COMMENT_ADD 1U
 #define BLK_COMMENT_REMOVE 2U
 
-// A text of the app, until the call returns. It has at most 2 GiB.
+// A text of the app, until the call returns. It has at most 2 GiB. If it is to be written in a
+// document, it is not one that `blk_text_chunk` gives of that same document, as in `blk_edit`: the
+// app gives a copy, or it may be BLK_INVALID.
 typedef struct blk_piece {
     const uint8_t *text;
     uint64_t text_bytes;
@@ -1016,7 +1022,7 @@ typedef struct blk_editor_command {
     int32_t units_moved;    // `positionDelta`: where the cursor ends, from the end of the text.
     uint32_t aside;         // Of `place`, as `blk_view_hit` gives it. Zero without a view.
     uint32_t reserved;      // Zero.
-    const uint8_t *text;    // It may be NULL if it has no bytes.
+    const uint8_t *text;    // As a `blk_piece`. It may be NULL if it has no bytes.
     const blk_piece *texts; // `multicursorText`: one for each selection, or NULL.
 } blk_editor_command;
 
@@ -1597,9 +1603,9 @@ blk_result blk_view_settings_usual(blk_view_settings *settings);
 typedef struct blk_view_options {
     uint32_t size; // sizeof(blk_view_options)
     // Parts of the text whose lines wrap in another way: 73,728, which is enough for any text. At
-    // least four for each zone, and one for each 65,535 bytes that the document may ever have. Each
-    // range that is folded needs two more, besides the two that are kept for each zone: the usual
-    // number hides some 35,000 of them.
+    // least six, four more for each zone, and one more for each 65,535 bytes that the document may
+    // ever have: less is BLK_INVALID. Each range that is folded needs two more, besides the two
+    // that are kept for each zone: the usual number hides some 35,000 of them.
     uint32_t spans_max;
     uint32_t zones_max;       // 1,024.
     uint32_t tall_max;        // Ranges of rows with their own height: 1,024.
@@ -2584,6 +2590,7 @@ void blk_completion_follow(blk_completion *completion);
 // After the delay, if `is_quick`. With BLK_NEEDS_TOKENS, `*line_needed` has no colours yet: the app
 // calls it again when it has them. BLK_NOTHING_TO_DO if nothing is asked, as in the middle of a
 // word, without the focus (`blk_editor_focus_set`), or before `blk_completion_sources_set`.
+// BLK_BUSY while a sequence is open, and `blk_completion_ask` too.
 blk_result blk_completion_tick(blk_completion *completion, uint32_t *line_needed);
 
 // `editor.action.triggerSuggest`. If `is_best`, `insertBestCompletion`: nobody sees them, and then

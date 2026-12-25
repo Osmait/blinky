@@ -145,9 +145,33 @@ bool server_start_for(server *self, const blk_allocator *allocator, const char *
     return false;
 }
 
+void server_reply(server *self, uint32_t request, const char *json) {
+    if (blk_lsp_reply(self->lsp, request, 0, piece_of(json)) != BLK_LIMIT_REACHED) return;
+    for (uint32_t index = 0; index < SERVER_KEPT; index += 1) {
+        server_kept *one = &self->kept[index];
+        if (one->request != 0) continue;
+        one->request = request;
+        (void)snprintf(one->json, sizeof(one->json), "%s", json);
+        return;
+    }
+    // It asks and asks, and it does not read. It is of no use.
+    blk_lsp_lose(self->lsp);
+}
+
+// The answers that had no room, now that something was sent.
+static void kept_reply(server *self) {
+    for (uint32_t index = 0; index < SERVER_KEPT; index += 1) {
+        server_kept *one = &self->kept[index];
+        if (one->request == 0) continue;
+        const blk_result result = blk_lsp_reply(self->lsp, one->request, 0, piece_of(one->json));
+        if (result == BLK_LIMIT_REACHED) return;
+        one->request = 0; // It went, or nobody waits for it any more.
+    }
+}
+
 // What a server may ask any app: its settings, which this one does not have, and little more.
 static void server_answer(server *self, const blk_lsp_event *event) {
-    char answer[1024] = "null";
+    char answer[SERVER_KEPT_BYTES] = "null";
     if (event->method == BLK_LSP_WORKSPACE_CONFIGURATION) {
         blk_lsp_value items = {.size = sizeof(items)};
         const uint32_t list = blk_lsp_value_of(self->lsp, event->value, "items");
@@ -164,7 +188,7 @@ static void server_answer(server *self, const blk_lsp_event *event) {
     } else if (event->method == BLK_LSP_WORKSPACE_APPLY_EDIT) {
         (void)snprintf(answer, sizeof(answer), "{\"applied\":false}");
     }
-    (void)blk_lsp_reply(self->lsp, event->request, 0, piece_of(answer));
+    server_reply(self, event->request, answer);
 }
 
 // Moves the bytes that can go now. Whether there is something new to read.
@@ -173,7 +197,10 @@ static bool server_move(server *self) {
     const uint8_t *bytes = blk_lsp_pending(self->lsp, &pending);
     if (pending > 0) {
         const ssize_t sent = write(self->in, bytes, pending);
-        if (sent > 0) (void)blk_lsp_sent(self->lsp, (uint32_t)sent);
+        if (sent > 0) {
+            (void)blk_lsp_sent(self->lsp, (uint32_t)sent);
+            kept_reply(self);
+        }
         if (sent < 0 && errno != EAGAIN && errno != EINTR) {
             // It does not read any more. It may still be there, but it is of no use.
             blk_lsp_lose(self->lsp);

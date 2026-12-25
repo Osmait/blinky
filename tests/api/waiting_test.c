@@ -287,6 +287,19 @@ static void nothing_changes_while_it_waits(void) {
     const blk_editor_settings settings = {
         .size = sizeof(settings), .flags = BLK_SETTING_PASTE_INDENTS};
     world_open(&self, "x = 1\ny = 2\nif a\nb\nend\n", &settings, blk_grammar_ruby(), 1);
+    const blk_picks_options picks_options = {
+        .size = sizeof(picks_options), .allocator = app_allocator(&self.memory)};
+    blk_picks *picks = NULL;
+    TEST_CHECK(blk_picks_create(&picks_options, &picks) == BLK_OK);
+    blk_completion_options options = {.size = sizeof(options),
+        .items_max = 10,
+        .allocator = app_allocator(&self.memory),
+        .editor = self.editor,
+        .picks = picks,
+        .settings = {.size = sizeof(blk_completion_settings)}};
+    TEST_CHECK(blk_completion_settings_usual(&options.settings) == BLK_OK);
+    blk_completion *completion = NULL;
+    TEST_CHECK(blk_completion_create(&options, &completion) == BLK_OK);
     const blk_selection place = {.anchor = 17, .cursor = 17};
     TEST_CHECK(blk_editor_select(self.editor, &place, 1, NULL) == BLK_OK);
     const blk_editor_command paste = command_of(BLK_DO_PASTE, BLK_HOW_KEYBOARD, "c\nd\n");
@@ -303,10 +316,18 @@ static void nothing_changes_while_it_waits(void) {
     blk_selection after = {.anchor = 0};
     TEST_CHECK(blk_editor_selections(self.editor, &after, 1) == 1);
     TEST_CHECK(after.anchor == before.anchor && after.cursor == before.cursor);
+    // Nor what looks at the editor (#302).
+    const blk_range linked = {.start = 0, .end = 1};
+    TEST_CHECK(blk_editor_link(self.editor, &linked, 1, NULL, NULL) == BLK_BUSY);
+    uint32_t line_needed = 0;
+    TEST_CHECK(blk_completion_tick(completion, &line_needed) == BLK_BUSY);
+    TEST_CHECK(blk_completion_ask(completion, 0) == BLK_BUSY);
     const blk_editor_command cancel = command_of(BLK_DO_SEQUENCE_CANCEL, 0, NULL);
     TEST_CHECK(blk_editor_do(self.editor, &cancel, NULL) == BLK_OK);
     TEST_CHECK(blk_editor_select(self.editor, &start, 1, NULL) == BLK_OK);
     TEST_CHECK(blk_document_newline_set(self.document, BLK_NEWLINE_CRLF, 0, NULL) == BLK_OK);
+    blk_completion_destroy(completion);
+    blk_picks_destroy(picks);
     world_close(&self);
 }
 

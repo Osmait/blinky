@@ -530,6 +530,11 @@ static void wrong_options(void) {
     TEST_CHECK(blk_completion_create(&options, &self.completion) == BLK_OK);
     const blk_piece wrong = piece("\xFF");
     TEST_CHECK(blk_completion_sources_set(self.completion, &wrong, 1) == BLK_INVALID);
+    static const blk_piece many[BLK_COMPLETION_SOURCES_MAX + 1U] = {{.text = NULL}};
+    TEST_CHECK(
+        blk_completion_sources_set(self.completion, many, BLK_COMPLETION_SOURCES_MAX) == BLK_OK);
+    TEST_CHECK(blk_completion_sources_set(self.completion, many, BLK_COMPLETION_SOURCES_MAX + 1U) ==
+               BLK_LIMIT_REACHED);
     TEST_CHECK(blk_completion_select(self.completion, 4) == BLK_INVALID);
     blk_completion_state state = {.size = 1};
     TEST_CHECK(blk_completion_state_get(self.completion, &state) == BLK_INVALID);

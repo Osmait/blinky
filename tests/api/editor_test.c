@@ -1267,6 +1267,29 @@ static void a_transform_left_out_is_not_a_refusal(void) {
     world_close(&self);
 }
 
+// A command does not take the memory of its own document, which may move while it makes room
+// (#302).
+static void text_of_the_document_itself(void) {
+    world self;
+    world_open(&self, "one two");
+    const uint8_t *own = NULL;
+    uint64_t own_bytes = 0;
+    TEST_CHECK(blk_text_chunk(blk_document_text(self.document), 4, &own, &own_bytes) == BLK_OK);
+    TEST_CHECK(own_bytes == 3);
+    static const uint32_t kinds[] = {BLK_DO_TYPE, BLK_DO_PASTE};
+    for (uint32_t index = 0; index < 2U; index += 1) {
+        const blk_editor_command command = {
+            .size = sizeof(command), .kind = kinds[index], .text_bytes = own_bytes, .text = own};
+        TEST_CHECK(blk_editor_do(self.editor, &command, NULL) == BLK_INVALID);
+        text_is(&self, "one two");
+    }
+    char copy[4] = {0};
+    memcpy(copy, own, 3);
+    TEST_CHECK(run_with(&self, BLK_DO_PASTE, 0, copy) == BLK_OK);
+    text_is(&self, "twoone two");
+    world_close(&self);
+}
+
 #define MANY_CURSORS UINT32_C(10000)
 
 // With the options that an app does not touch: typing, deleting and undo of a word (#11).
@@ -1424,6 +1447,7 @@ int main(void) {
         TEST_CASE(any_limit_is_good_or_not),
         TEST_CASE(any_number_is_true),
         TEST_CASE(a_transform_left_out_is_not_a_refusal),
+        TEST_CASE(text_of_the_document_itself),
         TEST_CASE(thousands_of_cursors),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));

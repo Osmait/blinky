@@ -14,6 +14,14 @@
 
 #define SERVER_BYTES 65536U
 #define SERVER_PATH 4096U
+#define SERVER_KEPT 8U
+#define SERVER_KEPT_BYTES 1024U
+
+/// An answer that the client had no room for.
+typedef struct server_kept {
+    uint32_t request; // Zero if there is none.
+    char json[SERVER_KEPT_BYTES];
+} server_kept;
 
 typedef struct server {
     blk_lsp *lsp; // NULL without a server.
@@ -21,9 +29,10 @@ typedef struct server {
     int in;  // Where it reads, or -1. Nothing here waits for it.
     int out; // Where it writes, or -1.
     bool is_ready;
-    // The app gets BLK_LSP_ASKED with BLK_LSP_WORKSPACE_APPLY_EDIT, and replies. Without it the
-    // server is told that nothing was edited.
+    // The app gets BLK_LSP_ASKED with BLK_LSP_WORKSPACE_APPLY_EDIT, and calls `server_reply`.
+    // Without it the server is told that nothing was edited.
     bool edits_files;
+    server_kept kept[SERVER_KEPT];
     uint32_t bytes_count;
     uint8_t bytes[SERVER_BYTES]; // Read and not used.
 } server;
@@ -39,6 +48,10 @@ bool server_start_for(server *self, const blk_allocator *allocator, const char *
 
 /// The next thing that happened, without waiting for it. False if there is nothing else.
 bool server_next(server *self, blk_lsp_event *event);
+
+/// Answers something that the server asked, with JSON of less than `SERVER_KEPT_BYTES`. A server
+/// that does not read what was sent before leaves no room for it: then it goes later.
+void server_reply(server *self, uint32_t request, const char *json);
 
 /// Whether something waits to be sent.
 bool server_is_sending(const server *self);

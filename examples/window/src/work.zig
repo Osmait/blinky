@@ -436,7 +436,7 @@ pub const Work = struct {
             break :blk false;
         };
         const said = if (is_done) "{\"applied\":true}" else "{\"applied\":false}";
-        _ = c.blk_lsp_reply(server.link.lsp, event.request, 0, piece_of(said));
+        c.server_reply(&server.link, event.request, said);
     }
 
     const Done = struct { files: u32 = 0, edits: u32 = 0 };

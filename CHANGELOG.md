@@ -181,6 +181,10 @@ Versions 0.x may break the API. Each one says how to move to it.
   and running the colours first leaves nothing to read for the brackets.
 - A word typed or deleted with thousands of cursors is undone whole. Its first keys were forgotten, and undo left a text that
   nobody wrote. Now such a key may be `BLK_LIMIT_REACHED` with `missing_bytes`, and it fits after reserving.
+- `blk_completion_sources_set` answers `BLK_LIMIT_REACHED` with more than `BLK_COMPLETION_SOURCES_MAX` sources, as the
+  header says. It was `BLK_INVALID`.
+- The headers say some answers that they left out. The one to look at is `blk_lsp_reply`: with `BLK_LIMIT_REACHED` the server
+  still waits, and the app gives the same answer again after `blk_lsp_sent`.
 - A file without a language takes the same values in `blk_editor_language_set`, `blk_headings_open` and the options of the
   colours, the brackets and the indentation of a document: `BLK_LANGUAGE_UNKNOWN`, or no `languages` with any number. Each
   one refused some of them with `BLK_INVALID`.

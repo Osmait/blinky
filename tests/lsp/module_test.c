@@ -195,6 +195,35 @@ static void the_server_asks(void) {
     server_close(&world);
 }
 
+// The server does not read, so its own answer has no room. It is not lost: once something was sent,
+// the app gives it again (#302).
+static void an_answer_without_room_waits(void) {
+    server_open(&world, 0, 0);
+    server_start(&world, "{}");
+    blk_lsp *lsp = world.lsp;
+    server_say(&world, "{'id':5,'method':'workspace/configuration','params':{'items':[]}}");
+    const blk_lsp_event event = server_event(&world);
+    TEST_CHECK(event.kind == BLK_LSP_ASKED);
+    static char words[1001];
+    (void)memset(words, 'a', sizeof(words) - 1U);
+    words[0] = '"';
+    words[sizeof(words) - 2U] = '"';
+    const uint32_t method = BLK_LSP_WORKSPACE_DID_CHANGE_CONFIGURATION;
+    uint32_t told = 0;
+    while (blk_lsp_tell(lsp, method, piece("{}")) == BLK_OK) told += 1;
+    TEST_CHECK(told > 100U);
+    TEST_CHECK(blk_lsp_reply(lsp, event.request, 0, piece(words)) == BLK_LIMIT_REACHED);
+    TEST_CHECK(blk_lsp_reply(lsp, event.request, 0, piece(words)) == BLK_LIMIT_REACHED);
+    for (uint32_t index = 0; index < told; index += 1) {
+        server_expect(&world, "workspace/didChangeConfiguration");
+    }
+    TEST_CHECK(blk_lsp_reply(lsp, event.request, 0, piece(words)) == BLK_OK);
+    server_expect(&world, NULL);
+    TEST_CHECK(server_number(&world, "id") == 5);
+    TEST_CHECK(blk_lsp_reply(lsp, event.request, 0, piece(words)) == BLK_NOTHING_TO_DO);
+    server_close(&world);
+}
+
 static void the_server_tells(void) {
     server_open(&world, 0, 0);
     server_start(&world, "{}");
@@ -639,6 +668,7 @@ int main(void) {
         TEST_CASE(a_whole_life),
         TEST_CASE(answers),
         TEST_CASE(the_server_asks),
+        TEST_CASE(an_answer_without_room_waits),
         TEST_CASE(the_server_tells),
         TEST_CASE(registrations),
         TEST_CASE(too_long),
