@@ -60,6 +60,7 @@ typedef struct bk_lsp_client {
     bk_lsp_asked *asked;
     uint32_t requests_max;
     uint32_t number_last; // Of a request, ours or of the server. They are never used again.
+    uint32_t answered;    // The request of ours that the last event answers, or zero.
     bk_lsp_life life;
 } bk_lsp_client;
 

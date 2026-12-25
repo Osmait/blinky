@@ -167,6 +167,9 @@ Versions 0.x may break the API. Each one says how to move to it.
 - tree-sitter: after an edit, a condition over several nodes, as `((comment)+ @doc (#match? @doc "NOTE"))`, is looked at
   again in all their lines. The ones that were not edited kept their old colour. It only happens with a query that an app
   brings.
+- Language servers: `is_old` of a `blk_lsp_file_edit` is 1 if the text changed after the server was asked, also when its
+  answer has no versions. A rename in one file went to the wrong letters of another one that somebody was writing in. The
+  problems of a text that still waits to be sent are old too.
 - The terminal example accepts a proposal with all its other edits. With more than 16 it left all of them out without a word.
 - The document of each address that a server says is found without comparing it with all the others. To read a rename of
   2,500 files with 256 documents open took hundreds of milliseconds, and takes one or two.

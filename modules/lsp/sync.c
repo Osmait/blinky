@@ -406,11 +406,19 @@ static bool sync_takes_pieces(const bk_lsp_client *client, const bk_lsp_document
            bk_lsp_offers_sync(&client->offers) == BK_LSP_SYNC_CHANGES;
 }
 
+bool bk_lsp_sync_is_behind(const bk_lsp_document *one) {
+    BK_ASSERT(one->number > 0);
+    BK_ASSERT(one->version > 0);
+    return one->is_late && one->version > 1U;
+}
+
 // The next command needs the text of now if only its changes go.
 void bk_lsp_sync_done(const bk_lsp_client *client, bk_lsp_document *one) {
     BK_ASSERT(one->document != NULL);
     sync_release(one);
     sync_seen(one);
+    // What was asked while it waited is about the text of before.
+    if (bk_lsp_sync_is_behind(one)) one->request_last = client->number_last;
     one->is_late = false;
     if (!sync_takes_pieces(client, one)) return;
     // Without one, all of the text goes the next time.
@@ -687,6 +695,7 @@ bk_result bk_lsp_sync_changed(bk_lsp_sync *self, bk_lsp_client *client, uint32_t
     }
     BK_ASSERT(one->version < INT32_MAX);
     one->version += 1;
+    one->request_last = client->number_last;
     if (!one->is_told || !sync_has(client, sync_method(client, one))) {
         // The server may take changes later, so it gets all the text then.
         sync_seen(one);

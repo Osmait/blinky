@@ -265,6 +265,93 @@ static void when_to_ask_for_colours_again(void) {
     end();
 }
 
+#define LONG_BYTES 40000U // Two of them do not fit in what goes out.
+
+static void write_over(blk_document *one, uint32_t one_number, const char *text, blk_result said) {
+    const blk_edit edit = {.start = 0,
+        .end = blk_text_end(blk_document_text(one)).byte,
+        .text = (const uint8_t *)text,
+        .text_bytes = strlen(text)};
+    const blk_command command = {.size = sizeof(command), .edits = &edit, .count = 1};
+    TEST_CHECK(blk_document_edit(one, &command, NULL) == BLK_OK);
+    TEST_CHECK(blk_lsp_document_changed(world.lsp, one_number) == said);
+}
+
+// What the client says of `b`, which the answer changes without a version.
+static uint32_t other_is_old(uint32_t request, uint32_t form, uint32_t other) {
+    static const char *const forms[] = {"'result':{'changes':{'file:///b':[]}}",
+        "'result':{'documentChanges':[{'textDocument':{'uri':'file:///b','version':null},"
+        "'edits':[]}]}"};
+    const blk_lsp_event event = answer_with(request, forms[form]);
+    TEST_CHECK(event.kind == BLK_LSP_ANSWERED && event.request == request && event.is_old == 0);
+    const blk_lsp_answer answer = {.lsp = world.lsp, .value = event.value};
+    blk_lsp_file_edit file = {.is_old = 9};
+    uint32_t count = 0;
+    TEST_CHECK(blk_lsp_files_get(&answer, &file, 1, &count) == BLK_OK && count == 1);
+    TEST_CHECK(file.document == other);
+    return file.is_old;
+}
+
+// The same for the problems of `b`, which come without being asked.
+static bool problems_are_old(uint32_t other) {
+    server_say(&world, "{'method':'textDocument/publishDiagnostics','params':"
+                       "{'uri':'file:///b','diagnostics':[]}}");
+    const blk_lsp_event event = server_event(&world);
+    TEST_CHECK(event.kind == BLK_LSP_TOLD && event.document == other);
+    return event.is_old == 1;
+}
+
+// A rename changes other open files too, and a server may not say of which text its edits are.
+static void other_files_that_are_old(void) {
+    static char filler[LONG_BYTES + 16U];
+    static char text[LONG_BYTES + 1U];
+    const blk_lsp_question rename = {.method = BLK_LSP_TEXT_DOCUMENT_RENAME, .text = piece("c")};
+    for (uint32_t form = 0; form < 2; form += 1) {
+        begin(SERVER, "ab\n");
+        const blk_document_options options = {.size = sizeof(options),
+            .allocator = app_allocator(&world.memory),
+            .text_bytes_max = 1U << 20U};
+        blk_document *other = NULL;
+        uint32_t other_number = 0;
+        TEST_CHECK(blk_document_create(&options, &other) == BLK_OK);
+        // It was asked before the file was open, and nobody wrote in it.
+        uint32_t request = ask(rename);
+        TEST_CHECK(blk_lsp_document_open(
+                       world.lsp, other, piece("file:///b"), piece("c"), &other_number) == BLK_OK);
+        server_expect(&world, "textDocument/didOpen");
+        TEST_CHECK(other_is_old(request, form, other_number) == 0);
+        request = ask(rename);
+        write_over(other, other_number, "x", BLK_OK);
+        server_expect(&world, "textDocument/didChange");
+        TEST_CHECK(other_is_old(request, form, other_number) == 1);
+        request = ask(rename);
+        TEST_CHECK(other_is_old(request, form, other_number) == 0);
+        // Here the server is asked after the change, but it has the text of before.
+        for (uint32_t is_sent = 0; is_sent < 2; is_sent += 1) {
+            (void)snprintf(filler, sizeof(filler), "{\"value\":\"%0*u\"}", (int32_t)LONG_BYTES, 0U);
+            TEST_CHECK(blk_lsp_tell(world.lsp, BLK_LSP_SET_TRACE, piece(filler)) == BLK_OK);
+            (void)memset(text, is_sent == 0 ? 'y' : 'z', LONG_BYTES);
+            write_over(other, other_number, text, BLK_LIMIT_REACHED);
+            blk_lsp_question question = rename;
+            question.size = sizeof(question);
+            question.document = number;
+            TEST_CHECK(blk_lsp_question_ask(world.lsp, &question, &request) == BLK_OK);
+            if (is_sent == 0) TEST_CHECK(other_is_old(request, form, other_number) == 1);
+            TEST_CHECK(problems_are_old(other_number));
+            server_expect(&world, "$/setTrace");
+            server_expect(&world, "textDocument/rename");
+            server_expect(&world, "textDocument/didChange");
+            if (is_sent == 1) TEST_CHECK(other_is_old(request, form, other_number) == 1);
+            TEST_CHECK(!problems_are_old(other_number));
+        }
+        request = ask(rename);
+        TEST_CHECK(other_is_old(request, form, other_number) == 0);
+        blk_lsp_document_close(world.lsp, other_number);
+        TEST_CHECK(blk_document_destroy(other) == BLK_OK);
+        end();
+    }
+}
+
 int main(void) {
     static const test_case cases[] = {
         TEST_CASE(with_places),
@@ -273,6 +360,7 @@ int main(void) {
         TEST_CASE(what_is_wrong),
         TEST_CASE(answers_that_are_old),
         TEST_CASE(when_to_ask_for_colours_again),
+        TEST_CASE(other_files_that_are_old),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

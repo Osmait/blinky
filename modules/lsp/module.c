@@ -123,7 +123,9 @@ static void lsp_event_document(const blk_lsp *lsp, blk_lsp_event *event) {
         const bool is_said = bk_json_integer(json, said, &version);
         event->document = one->number;
         event->version = one->version;
-        event->is_old = is_said && version != one->version ? 1 : 0;
+        // The server does not have a text that waits for room, whatever it says.
+        const bool is_other = is_said && version != one->version;
+        event->is_old = is_other || bk_lsp_sync_is_behind(one) ? 1 : 0;
         return;
     }
     if (event->document == 0) return;

@@ -26,8 +26,10 @@ typedef struct bk_lsp_document {
     uint32_t version;       // Of the last text that was sent, or that waits to be sent.
     uint32_t content;       // The number that the document gives to that text.
     uint64_t commands;      // The version of the document then, which counts its commands.
-    uint64_t room;          // That all of its text takes at least, once it did not fit. Or zero.
-    uint32_t address_mark;  // `bk_lsp_sync_mark` of its address.
+    uint32_t
+        request_last; // Of the client when the text changed, or when it went if it had to wait.
+    uint64_t room;    // That all of its text takes at least, once it did not fit. Or zero.
+    uint32_t address_mark; // `bk_lsp_sync_mark` of its address.
     uint32_t address_bytes;
     uint32_t language_bytes;
     uint32_t notebook; // The one that it is a cell of, or zero.
@@ -70,6 +72,10 @@ typedef struct bk_lsp_sync {
 } bk_lsp_sync;
 
 bk_lsp_sync bk_lsp_sync_create(bk_arena *arena, uint32_t documents_max, uint32_t notebooks_max);
+
+/// Whether a change of its text waits for room, so the server has the one of before. One that
+/// nobody changed since it was opened is the one of its file.
+bool bk_lsp_sync_is_behind(const bk_lsp_document *one);
 
 /// Releases every snapshot.
 void bk_lsp_sync_close(bk_lsp_sync *self);

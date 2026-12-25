@@ -432,6 +432,7 @@ static bool client_answered(bk_lsp_client *self, uint32_t id, blk_lsp_event *eve
     BK_ASSERT(event != NULL);
     if (!bk_json_integer(&self->json, id, &number)) return false;
     if (!client_take(self, number, &request)) return false;
+    self->answered = request.number;
     client_event(event, BLK_LSP_ANSWERED, &request);
     event->value = bk_json_member(&self->json, 0, "result");
     const uint32_t error = bk_json_member(&self->json, 0, "error");
@@ -628,6 +629,7 @@ void bk_lsp_client_read(bk_lsp_client *self, const uint8_t *bytes, uint32_t byte
     BK_ASSERT(bytes != NULL || bytes_count == 0);
     *taken = 0;
     self->json.nodes_count = 0;
+    self->answered = 0;
     if (self->life == BK_LSP_STOPPED) {
         // Its last words are for nobody, and they may not even be messages.
         *taken = bytes_count;

@@ -357,8 +357,11 @@ typedef struct blk_lsp_file_edit {
     uint32_t kind;         // BLK_LSP_FILE_...
     uint32_t flags;
     uint32_t document; // Its number, or zero if it is not open.
-    uint32_t is_old;   // 1 if the edits are of another version of it, so they are of no use.
-    uint32_t edits;    // The value for `blk_lsp_edits_get`.
+    // 1 if the edits are of another version of it, so they are of no use. If the server does not
+    // say which one, it is the one that it had when it was asked. In what comes without being
+    // asked, as `workspace/applyEdit`, nobody knows, and it is 0.
+    uint32_t is_old;
+    uint32_t edits; // The value for `blk_lsp_edits_get`.
     uint32_t reserved;
 } blk_lsp_file_edit;
 
