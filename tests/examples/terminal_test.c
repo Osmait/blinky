@@ -178,6 +178,21 @@ static void a_resize_draws_without_a_key(void) {
     TEST_CHECK(WIFEXITED(status));
 }
 
+// The colour is said once for the letters that have it, and again where another one starts.
+static void letters_of_a_colour_go_together(void) {
+    terminal_open();
+    TEST_CHECK(shows("one"));
+    shown_settle();
+    shown_forget();
+    TEST_CHECK(write(self.master, "\x1b[1;2C", 6) == 6); // Its first letter is selected.
+    TEST_CHECK(shows("mo\x1b["));
+    TEST_CHECK(shows("mne\x1b["));
+    TEST_CHECK(write(self.master, "\x11", 1) == 1);
+    int status = 0;
+    terminal_close(&status);
+    TEST_CHECK(WIFEXITED(status));
+}
+
 // A letter of several bytes goes in when it comes, and does not wait for the time of an Escape.
 static void a_letter_of_several_bytes_does_not_wait(void) {
     int64_t least_us = INT64_MAX;
@@ -283,6 +298,7 @@ int main(int count, char **arguments) {
     static const test_case cases[] = {
         TEST_CASE(quitting_leaves_the_terminal),
         TEST_CASE(a_resize_draws_without_a_key),
+        TEST_CASE(letters_of_a_colour_go_together),
         TEST_CASE(a_letter_of_several_bytes_does_not_wait),
         TEST_CASE(vim_shows_its_mode),
         TEST_CASE(a_box_fits_in_any_width),

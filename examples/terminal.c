@@ -1301,15 +1301,6 @@ typedef struct mark {
 
 static const mark mark_none = {.back = NULL};
 
-static void draw_style(app *self, const char *ansi, mark behind) {
-    draw_code(self, "\x1b[0;");
-    draw_code(self, ansi);
-    if (behind.back != NULL) draw_code(self, behind.back);
-    if (behind.under != NULL) draw_code(self, behind.under);
-    if (behind.is_cursor) draw_code(self, ";7");
-    draw_code(self, "m");
-}
-
 // False with `errno` if it cannot write all of it.
 static bool file_write(int file, const uint8_t *data, uint64_t count) {
     for (uint64_t written = 0; written < count;) {
@@ -1336,13 +1327,42 @@ typedef struct drawing {
     bool is_alone;   // The other ones are not seen: they are the rows of a block of Vim.
     uint32_t guide;  // The first one of the row, and the one after its last one.
     uint32_t guide_end;
+    uint32_t selection; // The same, of the selections and of the cursors of the frame.
+    uint32_t selection_end;
+    uint32_t caret;
+    uint32_t caret_end;
+    mark behind; // What is behind the letters up to `behind_end`, which is a byte of the row.
+    uint32_t behind_end;
+    const char *ansi; // What the terminal has for the next letter, or NULL if nobody knows.
+    mark ansi_behind;
 } drawing;
+
+// Says how the next letters are, if they are not as the ones before in the row.
+static void draw_style(app *self, drawing *now, const char *ansi, mark behind) {
+    const mark *last = &now->ansi_behind;
+    const bool is_same = now->ansi == ansi && last->back == behind.back &&
+                         last->under == behind.under && last->is_cursor == behind.is_cursor;
+    if (is_same) return;
+    now->ansi = ansi;
+    now->ansi_behind = behind;
+    draw_code(self, "\x1b[0;");
+    draw_code(self, ansi);
+    if (behind.back != NULL) draw_code(self, behind.back);
+    if (behind.under != NULL) draw_code(self, behind.under);
+    if (behind.is_cursor) draw_code(self, ";7");
+    draw_code(self, "m");
+}
 
 #define SELECTION_BACK ";48;2;69;71;90"
 
+// What is known at a byte is good up to the next place where something starts or ends.
+static void mark_until(drawing *now, uint32_t at, uint32_t place) {
+    if (place > at && place < now->behind_end) now->behind_end = place;
+}
+
 // The box of find behind a byte, and the line of a problem under it. The match where the cursor is
 // goes over its selection.
-static void mark_look(const drawing *now, uint32_t at, mark *behind) {
+static void mark_look(drawing *now, uint32_t at, mark *behind) {
     static const char *const backs[] = {[LOOK_MATCH] = ";48;2;84;74;52",
         [LOOK_CURRENT] = ";48;2;140;104;52",
         [LOOK_SCOPE] = ";48;2;40;40;60"};
@@ -1352,6 +1372,10 @@ static void mark_look(const drawing *now, uint32_t at, mark *behind) {
         const blk_row_decoration *one = &now->frame->decorations[row->decorations + index];
         const bool is_whole = (one->decoration.flags & BLK_DECORATION_WHOLE_LINE) != 0;
         const bool is_here = one->range.start <= at && at < one->range.end;
+        if (!is_whole) {
+            mark_until(now, at, one->range.start);
+            mark_until(now, at, one->range.end);
+        }
         if (!is_whole && !is_here) continue;
         if (one->decoration.look == LOOK_ERROR) behind->under = ";4:3;58:2::243:139:168";
         if (one->decoration.look == LOOK_WARNING) behind->under = ";4:3;58:2::249:226:175";
@@ -1363,10 +1387,13 @@ static void mark_look(const drawing *now, uint32_t at, mark *behind) {
 static mark mark_of(drawing *now, uint32_t at) {
     const blk_frame *frame = now->frame;
     const blk_frame_row *row = &frame->rows[now->row];
+    if (at < now->behind_end) return now->behind;
+    now->behind_end = UINT32_MAX;
     mark behind = mark_none;
-    for (uint32_t index = 0; index < frame->selections_count; index += 1) {
+    for (uint32_t index = now->selection; index < now->selection_end; index += 1) {
         const blk_frame_selection *one = &frame->selections[index];
-        if (one->row != now->row) continue;
+        mark_until(now, at, one->range.start);
+        mark_until(now, at, one->range.end);
         if (one->range.start <= at && at < one->range.end) behind.back = SELECTION_BACK;
         // The line break is selected too.
         const bool goes_on = (one->row_flags & BLK_ROW_ENDS) == 0;
@@ -1374,19 +1401,45 @@ static mark mark_of(drawing *now, uint32_t at) {
         if (at == row->bytes && goes_on && is_last) behind.back = SELECTION_BACK;
     }
     mark_look(now, at, &behind);
-    for (uint32_t index = 0; index < frame->cursors_count; index += 1) {
+    for (uint32_t index = now->caret; index < now->caret_end; index += 1) {
         const blk_frame_cursor *one = &frame->cursors[index];
-        if (one->row != now->row || one->at != at) continue;
+        mark_until(now, at, one->at);
+        if (one->at != at) continue;
+        mark_until(now, at, at + 1U);
         if (one->selection == 0) {
             now->cursor = now->column;
         } else if (!now->is_alone) {
             behind.is_cursor = true;
         }
     }
+    mark_until(now, at, row->bytes); // The end of the row is not as its letters.
+    now->behind = behind;
     return behind;
 }
 
-// Writes letters that take so many cells. One that is cut by a side of the screen is blank.
+// What the frame has of the next row. Its lists go by rows.
+static void row_start(const app *self, drawing *now) {
+    const blk_frame *frame = now->frame;
+    const uint32_t row = now->row;
+    now->guide = now->guide_end;
+    while (now->guide_end < self->guides_count &&
+           self->guides[now->guide_end].row <= frame->rows[row].row) {
+        now->guide_end += 1;
+    }
+    now->selection = now->selection_end;
+    while (now->selection_end < frame->selections_count &&
+           frame->selections[now->selection_end].row <= row) {
+        now->selection_end += 1;
+    }
+    now->caret = now->caret_end;
+    while (now->caret_end < frame->cursors_count && frame->cursors[now->caret_end].row <= row) {
+        now->caret_end += 1;
+    }
+    now->column = 0;
+    now->behind_end = 0;
+    now->ansi = NULL;
+}
+
 static void draw_cells(
     app *self, drawing *now, const uint8_t *text, uint32_t size, uint32_t count) {
     const uint64_t end = now->column + count;
@@ -1408,7 +1461,7 @@ static void draw_blank(app *self, drawing *now, const char *ansi, mark behind) {
         shown = "\xE2\x94\x82"; // A line down.
         ansi = self->guides[index].is_active == 1 ? NUMBER_COLOUR : GUIDE_COLOUR;
     }
-    draw_style(self, ansi, behind);
+    draw_style(self, now, ansi, behind);
     draw_cells(self, now, (const uint8_t *)shown, (uint32_t)strlen(shown), 1);
 }
 
@@ -1434,7 +1487,7 @@ static void draw_piece(app *self, drawing *now, const blk_row_piece *piece) {
     for (uint32_t at = piece->range.start; at < piece->range.end;) {
         const mark behind = mark_of(now, at);
         if (now->column >= now->end) return;
-        draw_style(self, ansi, behind);
+        draw_style(self, now, ansi, behind);
         uint32_t size = 1;
         if (text[at] == '\t') {
             draw_tab(self, now, is_blanks, behind);
@@ -1461,13 +1514,9 @@ static void draw_row(app *self, drawing *now) {
         const char *arrow = fold.is_collapsed == 1 ? "\xE2\x96\xB8" : "\xE2\x96\xBE";
         (void)snprintf(number, sizeof(number), "%6u%s", row->line + 1U, has_fold ? arrow : " ");
     }
-    now->guide = now->guide_end;
-    while (now->guide_end < self->guides_count && self->guides[now->guide_end].row <= row->row) {
-        now->guide_end += 1;
-    }
-    draw_style(self, NUMBER_COLOUR, mark_none);
+    row_start(self, now);
+    draw_style(self, now, NUMBER_COLOUR, mark_none);
     bytes_text(&self->screen, number);
-    now->column = 0;
     for (uint64_t blank = 0; blank < row->start_width; blank += 1) {
         draw_blank(self, now, TEXT_COLOUR, mark_none);
     }
@@ -1480,7 +1529,7 @@ static void draw_row(app *self, drawing *now) {
         draw_blank(self, now, TEXT_COLOUR, behind);
     }
     if (has_fold && fold.is_collapsed == 1 && (row->flags & BLK_FRAME_ROW_IS_LAST) != 0) {
-        draw_style(self, NUMBER_COLOUR, mark_none);
+        draw_style(self, now, NUMBER_COLOUR, mark_none);
         draw_cells(self, now, (const uint8_t *)" ", 1, 1);
         draw_cells(self, now, (const uint8_t *)"\xE2\x8B\xAF", 3, 1); // What is hidden.
     }

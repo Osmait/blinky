@@ -41,6 +41,8 @@ Versions 0.x may break the API. Each one says how to move to it.
   It always wrote four blanks, and a Makefile did not run any more.
 - In the terminal example, a letter of several bytes as `é` goes in at once, and it waited 30 ms. A language server that
   stops reading is taken as lost, and the example no longer uses a whole processor until it ends.
+- The terminal example says a colour once for all the letters that have it, so it writes between a third and a sixth of what it
+  wrote for each key.
 - `examples/window/` is a whole editor: several files, a list of commands, files and symbols, find and replace, proposals,
   arguments, help, definitions, references, renames, formats, fixes and problems from a server for each language, folds,
   guides and sticky lines, and the keys of Vim. What was not saved is there again the next time. Two of its tests press keys
