@@ -33,7 +33,7 @@ usual ones are in parentheses.
 | What `.` repeats, and a macro that is recorded | 3 × `repeat_keys_max` (16,384) × 4 bytes | A change that is longer is done, and `.` repeats nothing after it. A macro ends there. Both ring |
 | Events | `events_max` (256) × 80 bytes, and `event_bytes_max` (64 KiB) for their texts, but the one of a clipboard, which is read from its register | The oldest that is not a request goes, and a new write of a clipboard takes the place of the one that waits. A request without room is refused with its command |
 | Which window made a request | 64 × 8 bytes | The message of the answer to an older one shows nowhere |
-| The state of a window | `windows_max` (16) × 2.6 KiB, and 12 KiB of the lines of `:`, its message and its question | `blk_vim_window_open` answers `BLK_LIMIT_REACHED` |
+| The state of a window | `windows_max` (16) × 3.1 KiB, and 12 KiB of the lines of `:`, its message and its question | `blk_vim_window_open` answers `BLK_LIMIT_REACHED` |
 | Its jumps | 100 × 12 bytes, as in Vim | The oldest goes |
 | The insert of a window | 5 × `insert_bytes_max` (64 KiB): what is typed, and what Replace took away | As what `.` repeats |
 | A buffer | `windows_max` × 9.8 KiB | It has always one, for there is a place for each window |
@@ -97,6 +97,9 @@ In a document, a buffer takes one anchor for each mark that is set, up to 40, an
   Only who types goes on, and then the start of that insert cannot be undone.
 - **The changes of others.** Before each key, a window compares the version of the document with the one that it saw. The
   cursor, the marks and the places of an insert are moved with the list of changes, or with anchors.
+- **A click.** `blk_vim_window_follow` changes no text for it, as the app may still have places of the text of before. The
+  indentation that nobody typed after, in the line that the click left, goes away with the next key, before what the key
+  does, and in the step of undo that wrote it. If the text changed meanwhile, or the mouse selects an area, it stays.
 - **Patterns.** `patterns.c` translates the magic of Vim to JavaScript, and `blk_pattern` of the core runs it. There is no
   other engine of patterns (ADR 0012).
 

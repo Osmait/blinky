@@ -264,6 +264,9 @@ typedef struct bk_vim_insert {
     uint32_t replaced_bytes; // How many bytes of the text took their place, all together,
     uint32_t replaced_end;   // and where the last one ends. With the cursor there they are good.
     uint32_t indent_row;     // The line whose indentation nobody typed, or BK_VIM_NOWHERE.
+    uint32_t left_row;       // The same, after a click in another line, until the next key.
+    uint32_t left_tag;       // The step of undo that wrote it,
+    uint64_t left_version;   // and the text where it is. In another one it stays.
     uint32_t indent_next;    // The columns of the next line after `^` CTRL-D, or BK_VIM_NOWHERE.
     uint32_t key_last;       // The last key that was not of a cursor, and the one before it.
     uint32_t key_before;

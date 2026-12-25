@@ -441,6 +441,88 @@ static void an_indentation_that_nobody_typed_does_not_stay(void) {
     check_typed(cases, sizeof(cases) / sizeof(cases[0]));
 }
 
+/// A click in another line takes it away too, as in Vim, but with the next key: the app that says a
+/// click expects no edit there. It is of the step of undo that wrote it.
+static void an_indentation_goes_away_with_the_key_after_a_click(void) {
+    static const char text[] = "ab\n    cd\nef";
+    static const char open[] = "ab\n    cd\n    \nef";
+    static const struct {
+        uint64_t places[2]; // Of the clicks. The second one may be the same.
+        const char *keys;
+        const char *text;
+        uint64_t cursor;
+    } cases[] = {
+        {{1, 1}, "x", "axb\n    cd\n\nef", 2},
+        {{16, 16}, "x", "ab\n    cd\n\nexf", 13},
+        {{16, 16}, "<CR>", "ab\n    cd\n\ne\nf", 13},
+        {{16, 16}, "<Left>x", "ab\n    cd\n\nxef", 12},
+        {{16, 16}, "<Esc>", "ab\n    cd\n\nef", 11},
+        {{16, 16}, "<C-o>x", "ab\n    cd\n\ne", 12},
+        {{16, 16}, "x<Esc>u", "ab\n    cd\n\nef", 12},
+        {{16, 16}, "x<Esc>uu", text, 3},
+        {{16, 16}, "<Esc>u", text, 3},
+        {{16, 16}, "x<Esc>gg.", "axb\n    cd\n\nexf", 1},
+        {{1, 16}, "x", "ab\n    cd\n\nexf", 13},
+        // It stays with the cursor in it.
+        {{12, 12}, "x", "ab\n    cd\n  x  \nef", 13},
+        {{1, 12}, "x", "ab\n    cd\n  x  \nef", 13},
+    };
+    for (uint32_t index = 0; index < 2U * (sizeof(cases) / sizeof(cases[0])); index += 1) {
+        const bool is_told = index % 2U == 0;
+        vim_world world;
+        vim_world_open(&world, vim_piece(text), 0, (vim_world_size){0});
+        TEST_CHECK(vim_world_keys(&world, "jo") == BLK_OK);
+        for (uint32_t click = 0; click < 2; click += 1) {
+            const uint64_t place = cases[index / 2U].places[click];
+            vim_world_select(&world, place, place);
+            // The next key sees it by itself, if the app does not say it.
+            if (is_told) TEST_CHECK(blk_vim_window_follow(world.vim, world.window, 1) == BLK_OK);
+            if (is_told) vim_world_check(&world, open, place);
+        }
+        TEST_CHECK(vim_world_keys(&world, cases[index / 2U].keys) == BLK_OK);
+        vim_world_check(&world, cases[index / 2U].text, cases[index / 2U].cursor);
+        vim_world_close(&world);
+    }
+}
+
+/// The same with what is not a key. Only an edit of somebody else, or a selection, leaves it.
+static void after_a_click_the_indentation_waits_for_who_types(void) {
+    static char large[3000];
+    static char expected[sizeof(large) + 64U];
+    for (uint32_t index = 0; index < 5; index += 1) {
+        vim_world world;
+        vim_world_open(&world, vim_piece("ab\n    cd\nef"), 0,
+            (vim_world_size){.document_bytes = index == 4 ? 2048U : 0U});
+        world.gives_room = true;
+        TEST_CHECK(vim_world_keys(&world, "jo") == BLK_OK);
+        vim_world_click(&world, 16);
+        if (index == 0) {
+            TEST_CHECK(blk_vim_escape(world.vim, world.window, 0) == BLK_OK);
+            vim_world_check(&world, "ab\n    cd\n\nef", 11);
+        } else if (index == 1) {
+            vim_world_select(&world, 16, 15);
+            TEST_CHECK(blk_vim_window_follow(world.vim, world.window, 0) == BLK_OK);
+            vim_world_check(&world, "ab\n    cd\n    \nef", 15);
+            TEST_CHECK(vim_world_keys(&world, "d") == BLK_OK);
+            vim_world_check(&world, "ab\n    cd\n    \nf", 15);
+        } else if (index == 2) {
+            vim_world_edit(&world, 0, 0, "\n");
+            TEST_CHECK(vim_world_keys(&world, "x") == BLK_OK);
+            vim_world_check(&world, "\nab\n    cd\n    \nexf", 18);
+        } else {
+            const uint32_t size = index == 3 ? 1U : (uint32_t)sizeof(large) - 1U;
+            (void)memset(large, 'x', size);
+            large[size] = '\0';
+            const blk_result done = blk_vim_text(world.vim, world.window, vim_piece(large), 0);
+            TEST_CHECK(vim_world_give_room(&world, done) == BLK_OK);
+            (void)snprintf(expected, sizeof(expected), "ab\n    cd\n\ne%sf", large);
+            vim_world_check(&world, expected, 12U + size);
+            TEST_CHECK(index == 3 || world.rooms_given > 0);
+        }
+        vim_world_close(&world);
+    }
+}
+
 /// `'smarttab'`, as in Neovim, which has it on from the start.
 static void in_the_indentation_a_tab_is_a_shiftwidth(void) {
     static const char eight[] = "        ab";
@@ -482,6 +564,8 @@ int main(void) {
         TEST_CASE(after_ctrl_o_all_of_a_macro_is_commands),
         TEST_CASE(ctrl_d_after_a_zero_takes_all_the_indentation),
         TEST_CASE(an_indentation_that_nobody_typed_does_not_stay),
+        TEST_CASE(an_indentation_goes_away_with_the_key_after_a_click),
+        TEST_CASE(after_a_click_the_indentation_waits_for_who_types),
         TEST_CASE(in_the_indentation_a_tab_is_a_shiftwidth)};
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

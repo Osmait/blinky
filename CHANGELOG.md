@@ -120,6 +120,8 @@ Versions 0.x may break the API. Each one says how to move to it.
   It took all of it at once. And a Tab that writes spaces there takes the place of one letter, and not of one for each.
 - In Vim, a second Enter in an insert takes the indentation that nobody typed after away, also with letters after the cursor.
   It left a line of blanks.
+- In Vim, a click in another line takes the indentation of a new line that has nothing else away, as a cursor key does. The
+  next key does it, and `blk_vim_window_follow` changes no text for a click.
 - `examples/window/` is a whole editor: several files, a list of commands, files and symbols, find and replace, proposals,
   arguments, help, definitions, references, renames, formats, fixes and problems from a server for each language, folds,
   guides and sticky lines, and the keys of Vim. What was not saved is there again the next time. Two of its tests press keys

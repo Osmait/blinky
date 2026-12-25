@@ -15,6 +15,7 @@
 #include "vim/mappings.h"
 #include "vim/notation.h"
 #include "vim/operators.h"
+#include "vim/room.h"
 #include "vim/run.h"
 #include "vim/scratch.h"
 #include "vim/structs.h"
@@ -39,6 +40,7 @@ void bk_vim_insert_open(
     insert->start = window->cursor;
     insert->start_first = window->cursor;
     insert->indent_row = BK_VIM_NOWHERE;
+    insert->left_row = BK_VIM_NOWHERE;
     insert->indent_next = BK_VIM_NOWHERE;
     insert->key_last = 0;
     // One that `.` does after CTRL-O is still its command.
@@ -183,17 +185,53 @@ static bool insert_repeat(bk_vim_window *window) {
     return is_good;
 }
 
+/// Takes the blanks of a line out, if it has nothing else. How many they were.
+static uint32_t insert_drop_blanks(bk_vim_window *window, uint32_t row) {
+    const uint32_t size = bk_vim_line_size(window, row);
+    BK_ASSERT(window->change_depth > 0);
+    BK_ASSERT(row <= bk_vim_row_last(window));
+    if (size == 0 || bk_vim_first_letter(window, row) != size) return 0;
+    const uint32_t start = bk_vim_line_start(window, row);
+    return bk_vim_change(window, start, start + size, (bk_vim_text){0}) ? size : 0;
+}
+
 /// The indentation that nobody typed after goes away.
 static void insert_drop_indent(bk_vim_window *window) {
     const uint32_t row = window->insert.indent_row;
     BK_ASSERT(window->change_depth > 0);
     window->insert.indent_row = BK_VIM_NOWHERE;
     if (row == BK_VIM_NOWHERE || row != bk_vim_place_of(window, window->cursor).row) return;
-    const uint32_t size = bk_vim_line_size(window, row);
-    if (size == 0 || bk_vim_first_letter(window, row) != size) return;
     const uint32_t start = bk_vim_line_start(window, row);
-    if (bk_vim_change(window, start, start + size, (bk_vim_text){0})) window->cursor = start;
+    if (insert_drop_blanks(window, row) > 0) window->cursor = start;
     BK_ASSERT(window->cursor >= start);
+}
+
+/// The one of the line that a click left, before a key that writes `bytes`. It goes in the step of
+/// undo of its line. False if there is no room for it and the key.
+static bool insert_drop_left(bk_vim_window *window, uint32_t bytes) {
+    bk_vim_insert *insert = &window->insert;
+    const uint32_t row = insert->left_row;
+    BK_ASSERT(window->change_depth > 0);
+    insert->left_row = BK_VIM_NOWHERE;
+    if (row == BK_VIM_NOWHERE || insert->left_version != bk_vim_version(window)) return true;
+    BK_ASSERT(row != bk_vim_place_of(window, window->cursor).row);
+    // The key only waits for room before its first edit, and this one goes before the others.
+    if (!bk_vim_room_ask(window, 1, bytes)) return false;
+    const uint32_t tag = window->change_tag;
+    const bool has_edits = window->change_has_edits;
+    const uint32_t start = bk_vim_line_start(window, row);
+    window->change_tag = insert->left_tag;
+    window->change_has_edits = true;
+    const uint32_t gone = insert_drop_blanks(window, row);
+    window->change_tag = tag;
+    window->change_has_edits = has_edits;
+    uint32_t *const places[] = {
+        &window->cursor, &window->change_cursor, &insert->start, &insert->start_first};
+    for (uint32_t index = 0; index < sizeof(places) / sizeof(places[0]); index += 1) {
+        const uint32_t place = *places[index];
+        if (place > start) *places[index] = place - start > gone ? place - gone : start;
+    }
+    return !window->vim->scratch.is_full;
 }
 
 static void insert_keep_last(bk_vim_window *window) {
@@ -226,6 +264,7 @@ static bool insert_end(bk_vim_window *window, bool is_one_command) {
     const bool is_block = insert->kind == BK_VIM_INSERT_BLOCK ||
                           insert->kind == BK_VIM_INSERT_BLOCK_END ||
                           insert->kind == BK_VIM_INSERT_BLOCK_CHANGE;
+    (void)insert_drop_left(window, 0);
     const bool is_good = insert_repeat(window);
     insert_drop_indent(window);
     // Not after a cursor key with nothing typed since then.
@@ -501,7 +540,9 @@ static bool insert_is_move(uint32_t key) {
     return is_side && (modifiers == BK_VIM_SHIFT || modifiers == BK_VIM_CONTROL);
 }
 
-void bk_vim_insert_go(bk_vim_window *window, uint32_t place) {
+/// The cursor goes to another place, with a key or a click. It ends a step of undo, and what was
+/// inserted until now is what `.` does.
+static void insert_go(bk_vim_window *window, uint32_t place) {
     bk_vim_insert *insert = &window->insert;
     BK_ASSERT(window->change_depth > 0);
     BK_ASSERT(place <= bk_vim_size(window));
@@ -529,6 +570,21 @@ void bk_vim_insert_go(bk_vim_window *window, uint32_t place) {
     insert->indent_row = BK_VIM_NOWHERE;
 }
 
+void bk_vim_insert_click(bk_vim_window *window, uint32_t place) {
+    bk_vim_insert *insert = &window->insert;
+    const uint32_t row = bk_vim_place_of(window, window->cursor).row;
+    BK_ASSERT(place <= bk_vim_size(window));
+    BK_ASSERT(window->change_depth > 0);
+    if (insert->indent_row == row) {
+        insert->left_row = row;
+        insert->left_tag = window->change_tag;
+        insert->left_version = bk_vim_version(window);
+    }
+    insert_go(window, place);
+    // The cursor is there again, so the blanks are of who clicks.
+    if (insert->left_row == bk_vim_place_of(window, place).row) insert->left_row = BK_VIM_NOWHERE;
+}
+
 /// A cursor key of Insert mode.
 static void insert_move(bk_vim_window *window, uint32_t key) {
     bk_vim_place at = bk_vim_place_of(window, window->cursor);
@@ -538,7 +594,7 @@ static void insert_move(bk_vim_window *window, uint32_t key) {
     const bool is_row = code == BK_VIM_KEY_UP || code == BK_VIM_KEY_DOWN ||
                         code == BK_VIM_KEY_PAGE_UP || code == BK_VIM_KEY_PAGE_DOWN;
     if (is_row) insert_drop_indent(window);
-    bk_vim_insert_go(window, bk_vim_byte_of(window, at));
+    insert_go(window, bk_vim_byte_of(window, at));
     if (!is_row) window->wants_again = true;
     BK_ASSERT(window->change_depth > 0);
 }
@@ -584,6 +640,7 @@ bool bk_vim_insert_key(bk_vim_window *window, uint32_t key, bool is_typed) {
     BK_ASSERT(window->mode == BK_VIM_INSERT || window->mode == BK_VIM_REPLACE);
     BK_ASSERT(window->change_depth > 0);
     bk_vim_message_pass(window);
+    if (!insert_drop_left(window, 0)) return false;
     if (insert->is_literal) return bk_vim_insert_literal(window, key);
     if (insert->paste != BK_VIM_PASTE_NONE) return bk_vim_insert_register(window, key);
     if (insert->prefix != 0) return insert_prefixed(window, key);
@@ -617,6 +674,7 @@ bool bk_vim_insert_text(bk_vim_window *window, bk_vim_text text) {
     BK_ASSERT(window->mode == BK_VIM_INSERT || window->mode == BK_VIM_REPLACE);
     BK_ASSERT(window->change_depth > 0);
     bk_vim_message_pass(window);
+    if (!insert_drop_left(window, text.size)) return false;
     insert_start_again(window);
     if (window->vim->is_repeat_recording) bk_vim_record_text(&window->vim->repeat_next, text);
     if (!bk_vim_kept_add(&window->insert.raw, text)) window->insert.is_raw_full = true;

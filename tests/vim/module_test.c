@@ -63,6 +63,14 @@ static void the_proposals_hear_what_is_typed(void) {
     TEST_CHECK(blk_vim_key(world.vim, world.window, '.', 3, NULL) == BLK_OK);
     TEST_CHECK(blk_completion_state_get(completion, &state) == BLK_OK);
     TEST_CHECK(state.request != 0 && state.letter == '.' && state.unit == 3);
+    // Also when the key takes away the indentation that a click left in another line.
+    const uint32_t request = state.request;
+    TEST_CHECK(vim_world_keys(&world, "<Esc>I <Esc>o") == BLK_OK);
+    vim_world_click(&world, 4);
+    TEST_CHECK(blk_vim_key(world.vim, world.window, '.', 3, NULL) == BLK_OK);
+    vim_world_check(&world, " ab..\n\n", 5);
+    TEST_CHECK(blk_completion_state_get(completion, &state) == BLK_OK);
+    TEST_CHECK(state.request > request && state.letter == '.');
     // Half of a pair of UTF-16 is no letter.
     TEST_CHECK(blk_vim_key(world.vim, world.window, 0xD800U, 4, NULL) == BLK_INVALID);
     blk_completion_destroy(completion);

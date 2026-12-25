@@ -274,6 +274,7 @@ static void module_window_clear(bk_vim_window *window) {
         .replaced = window->insert.replaced,
         .replaced_max = window->insert.replaced_max,
         .indent_row = BK_VIM_NOWHERE,
+        .left_row = BK_VIM_NOWHERE,
         .indent_next = BK_VIM_NOWHERE};
     bk_vim_kept texts[] = {window->line.text, window->line.history_start, window->confirm.pattern,
         window->confirm.replacement, window->shown, window->message};

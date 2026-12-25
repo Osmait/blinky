@@ -44,9 +44,9 @@ bool bk_vim_insert_close(bk_vim_window *window);
 /// The same where nobody typed Escape, as a selection of the mouse: the count is forgotten.
 void bk_vim_insert_leave(bk_vim_window *window);
 
-/// The cursor goes to another place, with a key or a click. It ends a step of undo, and what was
-/// inserted until now is what `.` does.
-void bk_vim_insert_go(bk_vim_window *window, uint32_t place);
+/// A click takes the cursor to another place, as a cursor key does. It changes no text: the
+/// indentation that nobody typed after goes away with the next key.
+void bk_vim_insert_click(bk_vim_window *window, uint32_t place);
 
 /// A put or `~` ended just before `place`, which may be after the last letter of its line. After
 /// CTRL-O the insert goes on there. Without one it does nothing.
