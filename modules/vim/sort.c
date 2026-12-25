@@ -260,9 +260,10 @@ static bool sort_is_same(const sort_work *work, uint32_t a, uint32_t b) {
     const sort_line *right = &work->lines[b];
     BK_ASSERT(a < work->count);
     BK_ASSERT(b < work->count);
-    if (work->how.number != 0 || work->how.ignores_case) return sort_compare(work, a, b) == 0;
-    return bk_vim_text_is(bk_vim_text_part(work->text, left->start, left->start + left->size),
-        bk_vim_text_part(work->text, right->start, right->start + right->size));
+    // The lines whole, and not what they are sorted by.
+    const bk_vim_text first = bk_vim_text_part(work->text, left->start, left->start + left->size);
+    const bk_vim_text next = bk_vim_text_part(work->text, right->start, right->start + right->size);
+    return sort_compare_text(first, next, work->how.ignores_case) == 0;
 }
 
 static bk_vim_text sort_result(bk_vim_window *window, const sort_work *work) {

@@ -423,6 +423,8 @@ Versions 0.x may break the API. Each one says how to move to it.
 - In Vim, a pattern that takes too long is an error, E363, and not "there is no match": `:v/w.*z/d` deleted the lines
   that have it after a line of 6,000 letters, and `:%s`, `:g`, `:sort` and a range with `/x/` did a part. Now they
   change nothing, and the cursor stays with `/`, `n`, `*` and `gn`.
+- In Vim, `:sort nu` and the others with `u` only take out lines that are the same. They took out all the ones with
+  the same number, and all but one of the ones without a number.
 
 ## 0.8: language servers
 

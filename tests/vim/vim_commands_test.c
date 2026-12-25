@@ -306,11 +306,33 @@ static void a_pattern_that_takes_too_long_changes_nothing(void) {
     vim_world_close(&world);
 }
 
+/// The flag `u` compares the lines, and not what they are sorted by.
+static void sort_takes_out_only_whole_lines(void) {
+    static const commands_row rows[] = {
+        {"2 pears\n1 apple\n2 plums\n10 figs\nnotes\ntotal", ":sort nu<CR>",
+            "notes\ntotal\n1 apple\n2 pears\n2 plums\n10 figs", ANYWHERE, ""},
+        {"0x1 a\n0x1 b", ":sort xu<CR>", "0x1 a\n0x1 b", ANYWHERE, ""},
+        {"1.5 a\n1.5 b", ":sort fu<CR>", "1.5 a\n1.5 b", ANYWHERE, ""},
+        {"01 a\n1 b\n01 a", ":sort ou<CR>", "01 a\n1 b\n01 a", ANYWHERE, ""},
+        {"x1a\nY1A\nz2", ":sort iu /^./<CR>", "x1a\nY1A\nz2", ANYWHERE, ""},
+        {"b 1\na 1\na 1", ":sort u<CR>", "a 1\nb 1", ANYWHERE, ""},
+        {"2 a\n1\n2 b\n2 a\n2 a", ":sort nu<CR>", "1\n2 a\n2 b\n2 a", ANYWHERE, ""},
+        {"2 a\n1\n2 a\n2 A\n2 b", ":sort niu<CR>", "1\n2 a\n2 b", ANYWHERE, ""},
+        {"aB\nab\nAB\nb", ":sort iu<CR>", "aB\nb", ANYWHERE, ""},
+        {"aB\nab\nAB\nb", ":sort! iu<CR>", "b\nAB", ANYWHERE, ""},
+        {"2 a\n2 a\n1\n2 b", ":sort! nu<CR>", "2 b\n2 a\n1", ANYWHERE, ""},
+        {"ax\nbx\nax\ncx", ":sort u /./<CR>", "ax\nbx\nax\ncx", ANYWHERE, ""},
+        {"ax\nbx\nax\nax", ":sort u /./<CR>", "ax\nbx\nax", ANYWHERE, ""},
+    };
+    CHECK_ROWS(rows);
+}
+
 int main(void) {
     static const test_case cases[] = {TEST_CASE(a_match_over_lines_is_not_found_again_inside),
         TEST_CASE(a_global_over_lines_goes_line_by_line),
         TEST_CASE(only_one_line_break_is_the_end_of_the_text), TEST_CASE(an_option_has_limits),
         TEST_CASE(a_large_option_ends_nothing), TEST_CASE(ctrl_r_has_a_second_key),
-        TEST_CASE(a_pattern_that_takes_too_long_changes_nothing)};
+        TEST_CASE(a_pattern_that_takes_too_long_changes_nothing),
+        TEST_CASE(sort_takes_out_only_whole_lines)};
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }
