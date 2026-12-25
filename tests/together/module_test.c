@@ -95,9 +95,12 @@ static void test_what_makes_no_sense_is_refused(void) {
     TEST_CHECK(blk_together_create(&options, &together) == BLK_INVALID); // Whose text is it?
     options.flags = 2;
     TEST_CHECK(blk_together_create(&options, &together) == BLK_UNSUPPORTED);
-    options = options_of(&self, 1);
-    options.size = sizeof(options) + 8U;
-    TEST_CHECK(blk_together_create(&options, &together) == BLK_UNSUPPORTED);
+    struct {
+        blk_together_options options;
+        uint64_t more[8]; // Of a version that has more fields than any library of today.
+    } newer = {.options = options_of(&self, 1)};
+    newer.options.size = sizeof(newer);
+    TEST_CHECK(blk_together_create(&newer.options, &together) == BLK_UNSUPPORTED);
     options = options_of(&self, 1);
     options.document = NULL;
     TEST_CHECK(blk_together_create(&options, &together) == BLK_INVALID);
@@ -301,6 +304,41 @@ static void test_seen_says_how_much_room_it_needs(void) {
     close(&other);
 }
 
+// Nobody asks for anything again here, so an edit that a step passes over is never seen.
+static void test_a_step_that_stops_loses_nothing(void) {
+    for (uint32_t work = 1; work < 6; work += 1) {
+        person self;
+        person other;
+        open_with(&self, "some text", 1, NULL);
+        open_with(&other, "", 2, NULL);
+        for (uint32_t index = 0; index < 40; index += 1) {
+            const uint32_t place = index % 7U;
+            TEST_CHECK(edit(&self, place, place + (index % 3U), index % 4U == 0 ? "" : "ab") !=
+                       BLK_INVALID);
+            if (index % 5U == 1) TEST_CHECK(blk_document_undo(self.document, NULL) == BLK_OK);
+        }
+        uint8_t message[BLK_TOGETHER_MESSAGE_BYTES_MIN];
+        uint64_t size = 0;
+        while (blk_together_send(self.together, message, sizeof(message), &size) == BLK_OK) {
+            TEST_CHECK(blk_together_receive(other.together, message, size, 0) == BLK_OK);
+        }
+        blk_together_answer answer = {.is_more = 1};
+        for (uint32_t step = 0; answer.is_more != 0; step += 1) {
+            TEST_CHECK(step < 2000);
+            answer = (blk_together_answer){.size = sizeof(answer)};
+            TEST_CHECK(blk_together_step(other.together, work, &answer) == BLK_OK);
+        }
+        TEST_CHECK(answer.waiting == 0);
+        TEST_CHECK(info_of(&other).messages == 0);
+        uint8_t text[256] = {0};
+        TEST_CHECK(blk_text_read(blk_document_text(self.document), 0, text, sizeof(text) - 1U,
+                       &size) == BLK_OK);
+        text_is(&other, (const char *)text);
+        close(&self);
+        close(&other);
+    }
+}
+
 int main(void) {
     static const test_case cases[] = {
         TEST_CASE(test_what_makes_no_sense_is_refused),
@@ -308,6 +346,7 @@ int main(void) {
         TEST_CASE(test_wrong_messages_are_told),
         TEST_CASE(test_cursors_go_with_the_text),
         TEST_CASE(test_seen_says_how_much_room_it_needs),
+        TEST_CASE(test_a_step_that_stops_loses_nothing),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

@@ -14,7 +14,8 @@
 #include <stddef.h>
 #include <stdint.h>
 
-#define WORK_USUAL 1000U
+#define WORK_USUAL 100U
+#define WORK_LEAST 2U // One edit: to read it, and to do something of it.
 
 _Static_assert(BLK_TOGETHER_MESSAGE_WRONG == BK_WIRE_WRONG, "the same numbers");
 _Static_assert(BLK_TOGETHER_MESSAGE_EDITS == BK_WIRE_EDITS, "the same numbers");
@@ -122,6 +123,7 @@ blk_result blk_together_step(blk_together *together, uint32_t work, blk_together
         if (known != BLK_OK) return known;
     }
     uint32_t left = work == 0 ? WORK_USUAL : work;
+    if (left < WORK_LEAST) left = WORK_LEAST;
     // What was left without room goes first.
     blk_result result = step_show(together, &given);
     while (result == BLK_OK && left > 0 && together->idle < together->inbox.count) {

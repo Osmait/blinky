@@ -24,6 +24,9 @@ _Static_assert(BK_WIRE_DELETE == BK_ENTRY_DELETE, "the same numbers");
 _Static_assert(BK_WIRE_OFF == BK_ENTRY_OFF, "the same numbers");
 _Static_assert(BK_WIRE_ON == BK_ENTRY_ON, "the same numbers");
 
+/// A text that is longer than this is more than one piece of work.
+#define TEXT_BYTES_OF_WORK 4096U
+
 // An edit of a message, with the people of here.
 typedef struct join_edit {
     bk_wire_edit wire;
@@ -155,7 +158,7 @@ static bk_joined join_full(blk_together *together, uint32_t full) {
     return BK_JOINED_FULL;
 }
 
-static bk_joined join_write(blk_together *together, join_edit *edit) {
+static bk_joined join_write(blk_together *together, join_edit *edit, uint32_t *work) {
     bk_written *letters = &together->letters;
     const bk_wire_edit *wire = &edit->wire;
     join_place place;
@@ -190,6 +193,8 @@ static bk_joined join_write(blk_together *together, join_edit *edit) {
             .kind = BK_ENTRY_WRITE,
             .flags = wire->starts && edit->done == 0 ? BK_ENTRY_STARTS : 0U});
     edit->done += size;
+    const uint32_t more = size / TEXT_BYTES_OF_WORK;
+    *work -= more < *work ? more : *work;
     return edit->done == wire->size ? BK_JOINED_ALL : BK_JOINED_FRESH;
 }
 
@@ -307,7 +312,7 @@ static bk_joined join_edit_do(blk_together *together, join_edit *edit, uint32_t 
     BK_ASSERT(!together->turn.is_on || together->turn.person == edit->person);
     edit->done = seen - wire->count;
     BK_ASSERT(edit->done < join_things(wire));
-    if (wire->kind == BK_WIRE_WRITE) return join_write(together, edit);
+    if (wire->kind == BK_WIRE_WRITE) return join_write(together, edit, work);
     if (wire->kind == BK_WIRE_DELETE) return join_delete(together, edit, work);
     return join_turn(together, edit, work);
 }
@@ -320,12 +325,16 @@ bk_joined bk_join(blk_together *together, bk_message *message, uint32_t *work) {
     if (message->at > 0) reader.at = message->at;
     while (reader.at < message->size) {
         message->at = reader.at;
-        if (*work == 0) return BK_JOINED_WORK;
+        // Reading it takes one, and what it does takes one at least.
+        if (*work < 2) {
+            *work = 0;
+            return BK_JOINED_WORK;
+        }
         *work -= 1;
         join_edit edit = {.wire = bk_wire_read_edit(&reader)};
         BK_ASSERT(!reader.is_wrong);
         bk_joined joined = join_person(together, bytes, &head, &edit);
-        if (joined == BK_JOINED_ALL && *work > 0) joined = join_edit_do(together, &edit, work);
+        if (joined == BK_JOINED_ALL) joined = join_edit_do(together, &edit, work);
         if (joined != BK_JOINED_ALL) return joined;
     }
     return BK_JOINED_ALL;

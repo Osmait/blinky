@@ -144,10 +144,10 @@ typedef struct blk_together_answer {
     uint64_t missing_bytes; // For the document to grow.
 } blk_together_answer;
 
-// Joins what came, and writes it in the document. `work` is how much it does at most: 1,000 takes
-// less than a millisecond, and zero is that. BLK_LIMIT_REACHED if there is no room: nothing is
-// lost, and after a reserve it goes on. BLK_INVALID if a message made no sense: it is dropped, and
-// the others go on. BLK_BUSY while an editor is in the middle of a sequence.
+// Joins what came, and writes it in the document. `work` is how much it does at most: an edit is
+// two, and 100 of them take less than a millisecond. Zero is 100. BLK_LIMIT_REACHED if there is no
+// room: nothing is lost, and after a reserve it goes on. BLK_INVALID if a message made no sense: it
+// is dropped, and the others go on. BLK_BUSY while an editor is in the middle of a sequence.
 blk_result blk_together_step(blk_together *together, uint32_t work, blk_together_answer *answer);
 
 // Drops the messages that wait for others. The app asks for what is missing with
