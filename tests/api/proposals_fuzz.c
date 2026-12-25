@@ -4,6 +4,7 @@
 #define BLK_UNSTABLE
 #include "blinky.h"
 
+#include "api/objects.h"
 #include "test.h"
 #include "text/app.h"
 
@@ -72,7 +73,7 @@ static void act_command(world *self) {
     const uint32_t which = take(self);
     const blk_piece text = take_word(self);
     const blk_editor_command command = {.size = sizeof(command),
-        .kind = which < 200 ? common[which % 8U] : which % (BLK_DO_LINE_BREAK + 1U),
+        .kind = which < 200 ? common[which % 8U] : which % (BK_API_DO_LAST + 1U),
         .flags = take(self) % 4U == 0 ? BLK_HOW_SELECTING : BLK_HOW_KEYBOARD,
         .text = text.text,
         .text_bytes = text.text_bytes};

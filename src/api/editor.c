@@ -66,7 +66,6 @@
 #define TAB_SIZE_MAX 100U // As the option `tabSize` of Monaco.
 #define SETTINGS_ALL 16383U
 #define HOWS_ALL 32767U
-#define DO_LAST BLK_DO_LINE_BREAK
 #define GROWS_ALL (BLK_GROW_LINES | BLK_GROW_SUBWORDS)
 
 // The numbers of the app are the ones of the core.
@@ -761,7 +760,7 @@ static blk_result editor_answer_give(const bk_done *done, blk_editor_answer *ans
 // What a command is for the proposals: where Monaco says that the cursors moved from.
 static bk_completion_event completion_event(const blk_editor_command *command) {
     BK_ASSERT(command != NULL);
-    BK_ASSERT(command->kind <= DO_LAST);
+    BK_ASSERT(command->kind <= BK_API_DO_LAST);
     const uint32_t kind = command->kind;
     const bool is_keyboard = flag(command->flags, BLK_HOW_KEYBOARD);
     switch (kind) {
@@ -792,7 +791,7 @@ static bk_completion_event completion_event(const blk_editor_command *command) {
 }
 
 static bool command_is_of_mouse(uint32_t kind) {
-    BK_ASSERT(kind <= DO_LAST);
+    BK_ASSERT(kind <= BK_API_DO_LAST);
     switch (kind) {
     case BLK_DO_MOVE_TO:
     case BLK_DO_LAST_MOVE_TO:
@@ -897,7 +896,7 @@ blk_result blk_editor_growing_set(blk_editor *editor, blk_growing *growing, uint
 
 // The ways of words, cases and comments, by the command.
 static uint32_t ways_of(uint32_t kind) {
-    BK_ASSERT(kind <= DO_LAST);
+    BK_ASSERT(kind <= BK_API_DO_LAST);
     switch (kind) {
     case BLK_DO_WORD_LEFT:
     case BLK_DO_WORD_RIGHT:
@@ -915,7 +914,7 @@ static uint32_t ways_of(uint32_t kind) {
 
 static bool command_is_good(const blk_editor_command *command) {
     BK_ASSERT(command != NULL);
-    if (command->kind > DO_LAST || (command->flags & ~HOWS_ALL) != 0) return false;
+    if (command->kind > BK_API_DO_LAST || (command->flags & ~HOWS_ALL) != 0) return false;
     if (command->way >= ways_of(command->kind)) return false;
     if (!bk_api_text_is_good(command->text, command->text_bytes)) return false;
     if (command->texts == NULL && command->texts_count > 0) return false;
@@ -923,13 +922,13 @@ static bool command_is_good(const blk_editor_command *command) {
     for (uint32_t index = 0; index < command->texts_count; index += 1) {
         if (!bk_api_piece_is_good(&command->texts[index])) return false;
     }
-    BK_ASSERT(command->kind <= DO_LAST);
+    BK_ASSERT(command->kind <= BK_API_DO_LAST);
     return true;
 }
 
 // Whether a command is of the brackets, or grows or shrinks, and not of the editor of the core.
 static bool kind_is_apart(uint32_t kind) {
-    BK_ASSERT(kind <= DO_LAST);
+    BK_ASSERT(kind <= BK_API_DO_LAST);
     _Static_assert(BLK_DO_BRACKET_JUMP < BLK_DO_SHRINK, "they are together");
     return kind >= BLK_DO_BRACKET_JUMP && kind <= BLK_DO_SHRINK;
 }
@@ -941,7 +940,7 @@ typedef struct command_asked {
 } command_asked;
 
 static bk_done command_do(api_editor *self, const command_asked *asked) {
-    BK_ASSERT(asked->kind <= DO_LAST);
+    BK_ASSERT(asked->kind <= BK_API_DO_LAST);
     if (asked->command != NULL) {
         BK_ASSERT(asked->command->kind <= BK_DO_REPLACE_MATCHES);
         return bk_editor_do(&self->editor, asked->command);
@@ -962,7 +961,7 @@ static bk_done command_do(api_editor *self, const command_asked *asked) {
 static bk_do_kind kind_inside(uint32_t kind) {
     BK_ASSERT(!kind_is_apart(kind));
     if (kind < BLK_DO_ADD_LINE_ENDS) return (bk_do_kind)kind;
-    BK_ASSERT(kind <= BLK_DO_LINE_BREAK);
+    BK_ASSERT(kind <= BK_API_DO_LAST);
     return (bk_do_kind)(kind - BLK_DO_ADD_LINE_ENDS + (uint32_t)BK_DO_ADD_LINE_ENDS);
 }
 

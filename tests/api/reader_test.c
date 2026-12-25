@@ -4,6 +4,7 @@
 #define BLK_UNSTABLE
 #include "blinky.h"
 
+#include "api/objects.h"
 #include "api/view_world.h"
 #include "test.h"
 
@@ -235,7 +236,7 @@ static void sessions(bool is_wrapping, uint64_t seed) {
     settings.wrap = is_wrapping ? BLK_WRAP_ON : BLK_WRAP_OFF;
     reader_open(view_world_lines(60), &settings);
     for (uint32_t step = 0; step < 1500; step += 1) {
-        uint32_t kind = test_random_next(&random) % (BLK_DO_UNUSUAL_BREAKS + 1U);
+        uint32_t kind = test_random_next(&random) % (BK_API_DO_LAST + 1U);
         if (test_random_next(&random) % 3U == 0) kind = BLK_DO_TYPE;
         // The text has room for them.
         if (self.known_bytes > TEXT_MAX / 2U) kind = BLK_DO_DELETE_LINES;

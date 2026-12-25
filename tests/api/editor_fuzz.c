@@ -5,6 +5,7 @@
 #include "blinky.h"
 
 #include "api/lexer_app.h"
+#include "api/objects.h"
 #include "blinky_grammars.h"
 #include "test.h"
 #include "text/app.h"
@@ -23,6 +24,10 @@
 #define RANGES_MAX 5U
 #define TOKENS_MAX 8U
 
+// A new command may need something of the app first, as the brackets and `blk_growing`. Without it
+// there is nothing to do, and nothing is tested.
+_Static_assert(BK_API_DO_LAST == BLK_DO_LINE_BREAK, "a command that this fuzzer does not know");
+
 typedef struct copy {
     uint8_t text[TEXT_BYTES_MAX];
     uint64_t size;
@@ -34,7 +39,8 @@ typedef struct world {
     blk_document *document;
     blk_editor *editor;
     blk_document_colours *colours;
-    blk_document_brackets *brackets;
+    blk_document_brackets *brackets; // Or NULL.
+    blk_growing *growing;
     lexer_app *app;    // Or NULL. It gives its own tokens.
     bool is_open;      // A sequence waits.
     bool is_forgotten; // Undo does not reach the first text.
@@ -53,7 +59,7 @@ static const char *const words[] = {"\n", "\r\n", "\t", "    ", "{", "}", "(", "
     "'", "`", "/*", "*/", "//", "#", "def a", "end", "if (a) {", "return", "<p>", "</p>", "é",
     "\xF0\x9F\x98\x80", "a", "ab", "foo Bar", "$1", "$0", "$2", "${1:foo}", "${2:a$1b}",
     "${1|a,b|}", "$CLIPBOARD", "$TM_SELECTED_TEXT", "${TM_FILENAME/(.*)\\..+$/$1/}",
-    "${1/(a)/${1:/upcase}/g}", "\\"};
+    "${1/(a)/${1:/upcase}/g}", "\\", "(a)", "{ [b] }", "f(x, {\n})", "\xE2\x80\xA8"};
 
 // One of the words, a few of them, or any bytes.
 static blk_piece take_piece(world *self) {
@@ -220,11 +226,18 @@ static void judge(
     look(self);
 }
 
+// Any command. The ones that look at the brackets, and the growing, have something to do only in
+// some places, so they come more often.
+static uint32_t take_kind(world *self) {
+    const uint32_t which = take(self);
+    const uint32_t rare = BLK_DO_SHRINK - BLK_DO_BRACKET_JUMP + 1U;
+    return which < 32U ? BLK_DO_BRACKET_JUMP + (which % rare) : which % (BK_API_DO_LAST + 1U);
+}
+
 static void act_command(world *self) {
     blk_piece pieces[PIECES_MAX];
-    blk_editor_command command = {.size = sizeof(command),
-        .kind = take(self) % (BLK_DO_UNUSUAL_BREAKS + 1U),
-        .place = take_place(self)};
+    blk_editor_command command = {
+        .size = sizeof(command), .kind = take_kind(self), .place = take_place(self)};
     if (command.kind == BLK_DO_DROP) command.from = take_place(self);
     const uint32_t shape = take(self);
     if ((shape & 1U) != 0) command.flags = (take(self) << 7U) ^ take(self);
@@ -394,6 +407,7 @@ static void act_settings(world *self) {
     }
     if (kind == 3 && self->colours != NULL) {
         (void)blk_document_colours_run(self->colours, take(self));
+        if (self->brackets != NULL) (void)blk_document_brackets_run(self->brackets, take(self));
     }
     look(self);
 }
@@ -450,24 +464,66 @@ static const blk_languages *languages_get(void) {
     return languages;
 }
 
-// The brackets of the document, and an app whose lexer gives the tokens.
-static void app_open(world *self, app_memory *memory, uint32_t language) {
-    static lexer_app app;
-    const blk_allocator allocator = app_allocator(memory);
+// The brackets of the document, with its colours if it has them.
+static void brackets_open(world *self, app_memory *memory, uint32_t language) {
     const blk_document_brackets_options brackets = {.size = sizeof(brackets),
         .brackets_max = 1U + take(self),
         .language = language,
-        .allocator = allocator,
-        .languages = languages_get(),
+        .allocator = app_allocator(memory),
+        .colours = self->colours,
+        .languages = self->colours == NULL ? languages_get() : NULL,
         .document = self->document};
     TEST_CHECK(blk_document_brackets_create(&brackets, &self->brackets) == BLK_OK);
     TEST_CHECK(blk_editor_brackets_set(self->editor, self->brackets) == BLK_OK);
+}
+
+// An app whose lexer gives the tokens, also to the brackets.
+static void app_open(world *self, app_memory *memory, uint32_t language) {
+    static lexer_app app;
+    const blk_allocator allocator = app_allocator(memory);
+    brackets_open(self, memory, language);
     app.document = self->document;
     app.editor = self->editor;
     app.brackets = self->brackets;
     app.is_lazy = (take(self) & 1U) != 0;
     self->app = &app;
     lexer_app_open(&app, &allocator, languages_get(), language);
+}
+
+// What some commands need of the app. The brackets may be there or not.
+static void parts_open(world *self, app_memory *memory) {
+    const blk_allocator allocator = app_allocator(memory);
+    TEST_CHECK(blk_growing_create(&allocator, CURSORS_MAX, &self->growing) == BLK_OK);
+    TEST_CHECK(blk_editor_growing_set(self->editor, self->growing, take(self) % 4U) == BLK_OK);
+    const uint32_t language = take(self) % (3U * (LANGUAGES + 1U));
+    const uint32_t number = language % (LANGUAGES + 1U);
+    if (number == LANGUAGES) return;
+    TEST_CHECK(blk_editor_language_set(self->editor, languages_get(), number) == BLK_OK);
+    if (language >= 2U * (LANGUAGES + 1U)) {
+        app_open(self, memory, number);
+        return;
+    }
+    if (language > LANGUAGES) {
+        const blk_document_colours_options colours = {.size = sizeof(colours),
+            .command_lines = 1U + (take(self) % 4U),
+            .language = number,
+            .allocator = allocator,
+            .languages = languages_get(),
+            .document = self->document};
+        TEST_CHECK(blk_document_colours_create(&colours, &self->colours) == BLK_OK);
+        TEST_CHECK(blk_editor_colours_set(self->editor, self->colours) == BLK_OK);
+    }
+    if ((take(self) & 1U) != 0) brackets_open(self, memory, number);
+}
+
+static void parts_close(world *self) {
+    if (self->app != NULL) lexer_app_close(self->app);
+    if (self->brackets != NULL) {
+        TEST_CHECK(blk_editor_brackets_set(self->editor, NULL) == BLK_OK);
+        blk_document_brackets_destroy(self->brackets);
+    }
+    TEST_CHECK(blk_editor_growing_set(self->editor, NULL, 0) == BLK_OK);
+    blk_growing_destroy(self->growing);
 }
 
 static bool world_open(world *self, app_memory *memory) {
@@ -503,23 +559,7 @@ static bool world_open(world *self, app_memory *memory) {
         TEST_CHECK(blk_document_destroy(self->document) == BLK_OK);
         return false;
     }
-    const uint32_t language = take(self) % (3U * (LANGUAGES + 1U));
-    if (language % (LANGUAGES + 1U) == LANGUAGES) return true;
-    const uint32_t number = language % (LANGUAGES + 1U);
-    TEST_CHECK(blk_editor_language_set(self->editor, languages_get(), number) == BLK_OK);
-    if (language <= LANGUAGES) return true;
-    if (language >= 2U * (LANGUAGES + 1U)) {
-        app_open(self, memory, number);
-        return true;
-    }
-    const blk_document_colours_options colours = {.size = sizeof(colours),
-        .command_lines = 1U + (take(self) % 4U),
-        .language = number,
-        .allocator = app_allocator(memory),
-        .languages = languages_get(),
-        .document = self->document};
-    TEST_CHECK(blk_document_colours_create(&colours, &self->colours) == BLK_OK);
-    TEST_CHECK(blk_editor_colours_set(self->editor, self->colours) == BLK_OK);
+    parts_open(self, memory);
     return true;
 }
 
@@ -548,11 +588,7 @@ int LLVMFuzzerTestOneInput(const uint8_t *data, size_t size_bytes) {
         if (what == 15) act_settings(&self);
     }
     history_walk(&self, &first);
-    if (self.app != NULL) lexer_app_close(self.app);
-    if (self.brackets != NULL) {
-        TEST_CHECK(blk_editor_brackets_set(self.editor, NULL) == BLK_OK);
-        blk_document_brackets_destroy(self.brackets);
-    }
+    parts_close(&self);
     blk_editor_destroy(self.editor);
     if (self.colours != NULL) blk_document_colours_destroy(self.colours);
     TEST_CHECK(blk_document_destroy(self.document) == BLK_OK);

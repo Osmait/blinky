@@ -27,6 +27,10 @@
 #include <stdbool.h>
 #include <stdint.h>
 
+/// The last command of `blk_editor_do`. A test that gives any of them goes up to here, and not up
+/// to one that was the last some day.
+#define BK_API_DO_LAST BLK_DO_LINE_BREAK
+
 /// What an app calls the colours of a document: one, with the memory that it asked for.
 typedef struct api_colours {
     blk_allocator allocator;
