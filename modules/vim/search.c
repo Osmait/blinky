@@ -156,14 +156,12 @@ static bool search_offset_go(bk_vim_window *window, bk_vim_place *place, int32_t
     return is_there;
 }
 
-/// Where a search with an offset starts: the cursor, moved the other way round. So `n` does not
+/// Where a search with an offset starts: a place, moved the other way round. So `n` does not
 /// find the same match again, and `/x/e` finds the one where the cursor is.
 static bk_vim_seek search_offset_seek(
-    bk_vim_window *window, const bk_vim_search_offset *offset, bool is_forward) {
-    bk_vim_seek seek = {.from = bk_vim_place_of(window, window->cursor),
-        .is_forward = is_forward,
-        .by_end = offset->is_end};
-    BK_ASSERT(window->cursor <= bk_vim_size(window));
+    bk_vim_window *window, const bk_vim_search_offset *offset, bk_vim_place from, bool is_forward) {
+    bk_vim_seek seek = {.from = from, .is_forward = is_forward, .by_end = offset->is_end};
+    BK_ASSERT(from.row <= bk_vim_row_last(window));
     BK_ASSERT(offset->moved > INT32_MIN);
     if (offset->is_line || offset->moved == 0) return seek;
     if (search_offset_go(window, &seek.from, -offset->moved)) return seek;
@@ -176,11 +174,11 @@ static bk_vim_seek search_offset_seek(
     return seek;
 }
 
-/// Looks from the cursor, and says where it goes from the match.
+/// Looks from the place of the target, and says where it goes from the match.
 static bk_vim_found search_with_offset(bk_vim_window *window, bool is_forward, uint32_t count,
     bk_vim_target *target, bool *has_wrapped) {
     const bk_vim_search_offset offset = window->vim->search.offset;
-    const bk_vim_seek seek = search_offset_seek(window, &offset, is_forward);
+    const bk_vim_seek seek = search_offset_seek(window, &offset, target->place, is_forward);
     bk_vim_match match = {0};
     const bk_vim_found found = search_from(window, &seek, count, &match, has_wrapped);
     if (found != BK_VIM_FOUND_ONE) return found;
@@ -207,6 +205,7 @@ static bool search_next(bk_vim_window *window, const bk_vim_move *move, bk_vim_t
     BK_ASSERT(count > 0);
     if (!search_match_last(window)) return false;
     bool has_wrapped = false;
+    target->place = bk_vim_place_of(window, window->cursor);
     bk_vim_found found = search_with_offset(window, is_forward, count, target, &has_wrapped);
     const bk_vim_search_offset *offset = &search->offset;
     const bool may_stay = !offset->is_line && (offset->is_end || offset->moved != 0);
@@ -214,6 +213,7 @@ static bool search_next(bk_vim_window *window, const bk_vim_move *move, bk_vim_t
                           bk_vim_byte_of(window, target->place) == window->cursor;
     // The end of the text, or of a line, may leave it in the same place for ever.
     if (is_stuck && count < UINT32_MAX) {
+        target->place = bk_vim_place_of(window, window->cursor);
         found = search_with_offset(window, is_forward, count + 1U, target, &has_wrapped);
     }
     if (found != BK_VIM_FOUND_ONE) {
@@ -359,7 +359,21 @@ static uint32_t search_pattern_end(bk_vim_text line, bool is_forward) {
     return at;
 }
 
-bool bk_vim_search_run(bk_vim_window *window, bk_vim_text line, bool is_forward, uint32_t count) {
+/// Where an offset ends: a letter, a sign and a number, and any of them may not be there.
+static uint32_t search_offset_end(bk_vim_text line, uint32_t start) {
+    uint32_t at = start;
+    BK_ASSERT(line.bytes != NULL || line.size == 0);
+    if (at >= line.size) return line.size;
+    if (line.bytes[at] == 'e' || line.bytes[at] == 's' || line.bytes[at] == 'b') at += 1;
+    if (at < line.size && (line.bytes[at] == '+' || line.bytes[at] == '-')) at += 1;
+    while (at < line.size && bk_vim_is_digit(line.bytes[at])) at += 1;
+    BK_ASSERT(at <= line.size);
+    return at;
+}
+
+/// One pattern and its offset, from the place of the target, which goes to where it ends.
+static bool search_part(bk_vim_window *window, bk_vim_text line, bool is_forward, uint32_t count,
+    bk_vim_target *target) {
     bk_vim_search *search = &window->vim->search;
     const uint32_t end = search_pattern_end(line, is_forward);
     // Only Enter takes the offset of the last time too. `//` has none.
@@ -377,13 +391,40 @@ bool bk_vim_search_run(bk_vim_window *window, bk_vim_text line, bool is_forward,
     search->offset = offset;
     pattern = bk_vim_kept_text(&search->pattern);
     if (!bk_vim_match_set(window, pattern, BK_VIM_CASE_USUAL)) return false;
-    bk_vim_target target = {0};
     bool has_wrapped = false;
-    const bk_vim_found found = search_with_offset(window, is_forward, count, &target, &has_wrapped);
+    const bk_vim_found found = search_with_offset(window, is_forward, count, target, &has_wrapped);
     if (found != BK_VIM_FOUND_ONE) return search_not_found(window, found, pattern);
     search_show(window);
-    BK_ASSERT(target.is_jump);
-    return bk_vim_motion_done(window, &target);
+    BK_ASSERT(target->is_jump);
+    return true;
+}
+
+bool bk_vim_search_run(bk_vim_window *window, bk_vim_text line, bool is_forward, uint32_t count) {
+    bk_vim_text rest = line;
+    bool goes_forward = is_forward;
+    bk_vim_target target = {.place = bk_vim_place_of(window, window->cursor)};
+    BK_ASSERT(window->cursor <= bk_vim_size(window));
+    for (;;) {
+        const uint32_t end = search_pattern_end(rest, goes_forward);
+        const uint32_t after = search_offset_end(rest, end + 1U);
+        // After a `;`, one more search from where this one goes.
+        const bool goes_on = after < rest.size && rest.bytes[after] == ';';
+        const bk_vim_text part = goes_on ? bk_vim_text_part(rest, 0, after) : rest;
+        const bool is_found = search_part(window, part, goes_forward, count, &target);
+        // `n` goes on as the command says, and not as its parts.
+        window->vim->search.is_forward = is_forward;
+        if (!is_found) return false;
+        if (!goes_on) return bk_vim_motion_done(window, &target);
+        const uint32_t next = after + 1U;
+        if (next == rest.size || (rest.bytes[next] != '/' && rest.bytes[next] != '?')) {
+            bk_vim_fail(
+                window, BK_VIM_TEXT("E386: Expected '?' or '/' after ';'"), (bk_vim_text){0});
+            return false;
+        }
+        BK_ASSERT(next < rest.size);
+        goes_forward = rest.bytes[next] == '/';
+        rest = bk_vim_text_part(rest, next + 1U, rest.size + 1U);
+    }
 }
 
 void bk_vim_search_type(bk_vim_window *window, bk_vim_text line, bool is_forward) {

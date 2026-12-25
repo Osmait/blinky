@@ -372,7 +372,7 @@ static bool operators_change_lines(
     return true;
 }
 
-/// The lines that get to the block have the new text where it started.
+/// The lines that get to the block, or end where it starts, have the new text there.
 static bool operators_change_block(
     bk_vim_window *window, const bk_vim_region *region, uint32_t reg) {
     uint32_t left = 0;
@@ -383,7 +383,7 @@ static bool operators_change_block(
     if (places == NULL) return false;
     uint32_t count = 0;
     for (uint32_t row = region->start.row; row <= region->end.row; row += 1) {
-        if (bk_vim_columns_in(window, row) <= left) continue;
+        if (bk_vim_columns_in(window, row) < left) continue;
         places[count] = row;
         count += 1;
     }

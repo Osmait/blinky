@@ -355,7 +355,7 @@ bool bk_vim_register_delete(bk_vim_registers *registers, uint32_t name, uint32_t
     BK_ASSERT(targets.count > 0);
     if (!registers_write(registers, &targets, text)) return false;
     if (is_named) registers->unnamed = registers_small(name);
-    if (targets.shifts) registers->unnamed = '1';
+    if (targets.shifts && !targets.adds) registers->unnamed = '1';
     if (!is_named && !is_long) registers->unnamed = '-';
     return true;
 }

@@ -93,7 +93,7 @@ static void model_delete(model *self, uint32_t name, uint32_t clipboards,
             self->all[place] = self->all[place - 1U];
         }
         model_put(self, '1', text);
-        self->unnamed = '1';
+        if (name < 'A' || name > 'Z') self->unnamed = '1';
     }
     if (!is_named && !is_long) {
         model_put(self, '-', text);

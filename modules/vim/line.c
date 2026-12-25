@@ -6,6 +6,7 @@
 #include "vim/events.h"
 #include "vim/ex.h"
 #include "vim/histories.h"
+#include "vim/insert_parts.h"
 #include "vim/kept.h"
 #include "vim/key.h"
 #include "vim/letters.h"
@@ -20,6 +21,7 @@
 #include "vim/search.h"
 #include "vim/structs.h"
 #include "vim/targets.h"
+#include "vim/typeahead.h"
 #include "vim/visual.h"
 
 #include <stdbool.h>
@@ -168,18 +170,16 @@ static bool line_letter(bk_vim_window *window, uint32_t letter) {
     return bk_vim_line_text(window, bk_vim_build_text(&build));
 }
 
-/// The letter after CTRL-V, as it is.
+/// The keys after CTRL-V: a letter as it is, or the digits of one.
 static bool line_literal(bk_vim_window *window, uint32_t key) {
+    bk_vim_literal made = {0};
     BK_ASSERT(window->line.is_literal);
     BK_ASSERT(window->mode == BK_VIM_COMMAND_LINE);
+    if (!bk_vim_literal_key(&window->insert, key, &made)) return true;
     window->line.is_literal = false;
-    if (key == BK_VIM_KEY_ENTER) return line_letter(window, '\r');
-    if (key == BK_VIM_KEY_TAB) return line_letter(window, '\t');
-    if (key == BK_VIM_KEY_ESCAPE) return line_letter(window, 0x1B);
-    if (bk_vim_key_is_letter(key)) return line_letter(window, key);
-    const uint32_t code = bk_vim_key_code(key);
-    const bool is_control = (key & BK_VIM_MODIFIERS) == BK_VIM_CONTROL && bk_vim_is_alpha(code);
-    return !is_control || line_letter(window, code & 0x1FU);
+    if (made.code == BK_VIM_NOWHERE) return true;
+    if (!line_letter(window, bk_vim_literal_letter(made.code))) return false;
+    return made.rest == BK_VIM_NOWHERE || bk_vim_stuff(window->vim, &made.rest, 1, false);
 }
 
 /// A letter of the name of a file, as `'isfname'` has them.
@@ -408,6 +408,7 @@ static bool line_command(bk_vim_window *window, uint32_t key, bool is_typed) {
         return line_take(window, key);
     case BK_VIM_CTRL('v'):
     case BK_VIM_CTRL('q'):
+        bk_vim_literal_open(&window->insert);
         window->line.is_literal = true;
         return true;
     case BK_VIM_CTRL('r'):

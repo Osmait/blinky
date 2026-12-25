@@ -677,6 +677,94 @@ static void a_count_of_sentences_larger_than_there_are_is_a_mistake(void) {
     check_typed(sentence_counts, sizeof(sentence_counts) / sizeof(sentence_counts[0]));
 }
 
+/// The empty lines of a block, `"Add`, `4zz` and the number of a letter in a line of `:`.
+static void small_differences_with_vim_are_gone(void) {
+    static const typed_case cases[] = {
+        {"1\n2\n3\n4\n5", "4z<CR>``x", "\n2\n3\n4\n5", 0},
+        {"1\n2\n3\n4\n5", "4zt``x", "\n2\n3\n4\n5", 0},
+        {"1\n2\n3\n4\n5", "4zz<C-o>x", "\n2\n3\n4\n5", 0},
+        {"1\n2\n3\n4\n5", "4zz``x", "\n2\n3\n4\n5", 0},
+        {"1\n2\n3\n4\n5", "Gjj3zz2zz``x", "1\n2\n\n4\n5", 4},
+        {"1\n2\n3\n4\n5", "j2zz``x", "1\n\n3\n4\n5", 2},
+        {"1\n2\n3\n4\n5", "jzz``x", "1\n\n3\n4\n5", 2},
+        {"abc\ndef\nghi", "ll3ztx", "abc\ndef\ngh", 9},
+        {"abc\ndef\nghi", "ll3zzx", "abc\ndef\ngh", 9},
+        {"abc\nd\ndef", "l<C-v>jjcX<Esc>", "aXc\ndX\ndXf", 1},
+        {"abc\nd\nghi", "ll2zzx", "abc\n\nghi", 4},
+        {"abc\n\ndef", "2l<C-v>jjcX<Esc>", "abX\n\ndeX", 2},
+        {"abc\n\ndef", "<C-v>jj$cX<Esc>", "X\nX\nX", 0},
+        {"abc\n\ndef", "<C-v>jjcX<Esc>", "Xbc\nX\nXef", 0},
+        {"abc\n\ndef", "<C-v>jjCX<Esc>", "X\nX\nX", 0},
+        {"abc\n\ndef", "<C-v>jjsX<Esc>", "Xbc\nX\nXef", 0},
+        {"a b", "/<C-v>98<CR>x", "a ", 1},
+        {"a b", "/<C-v>u62<CR>x", "a ", 1},
+        {"a b", ":s/a/<C-v>065x/<CR>", "Ax b", 0},
+        {"a b", ":s/a/<C-v>233/<CR>", "é b", 0},
+        {"a b", ":s/a/<C-v>65/<CR>", "A b", 0},
+        {"a b", ":s/a/<C-v>9/<CR>", "\t b", 2},
+        {"a b", ":s/a/<C-v>o101/<CR>", "A b", 0},
+        {"a b", ":s/a/<C-v>U0001f600/<CR>", "😀 b", 0},
+        {"a b", ":s/a/<C-v>u00e9/<CR>", "é b", 0},
+        {"a b", ":s/a/<C-v>u41z/<CR>", "Az b", 0},
+        {"a b", ":s/a/<C-v>x41<C-v>x42/<CR>", "AB b", 0},
+        {"a b", ":s/a/<C-v>xe9/<CR>", "é b", 0},
+        {"a\n\nb", "j<C-v>cX<Esc>", "a\nX\nb", 2},
+        {"\na\n", "<C-v>jcX<Esc>", "X\nX\n", 0},
+        {"\n\n", "<C-v>jcX<Esc>", "X\nX\n", 0},
+        {"one\ntwo\nthree", "\"ayyj\"addGp", "one\nthree\ntwo", 10},
+        {"one\ntwo\nthree", "\"ayyj\"AddG\"-p", "one\nthree", 4},
+        {"one\ntwo\nthree", "\"ayyj\"AddGp", "one\nthree\none\ntwo", 10},
+        {"one\ntwo\nthree", "\"ayyj\"AyyGp", "one\ntwo\nthree\none\ntwo", 14},
+        {"one two three", "\"aywW\"AcwX<Esc>P", "one one twoX three", 10},
+        {"one two three", "\"aywW\"AdwP", "one one two three", 11},
+        {"one two three", "\"aywW\"AdwP\"-p", "one one two three", 11},
+        {"one two three", "\"aywWv\"AdP", "one one two three", 8},
+    };
+    check_typed(cases, sizeof(cases) / sizeof(cases[0]));
+}
+
+/// What comes after a `;` is one more search, from where the first one goes.
+static void a_search_may_go_on_from_another(void) {
+    static const typed_case cases[] = {
+        {"one two\nfoo\nT\no", "2/o/;/T<CR>x", "one two\nfoo\n\no", 12},
+        {"one two\nfoo\nT\no", "c/two/;/T<CR>X<Esc>", "X\nT\no", 0},
+        {"one two\nfoo\nT\no", "c/two/;/T<CR>X<Esc>gg.", "X\nT\no", 0},
+        {"one two\nfoo\nT\no", "d/two/+1;/T/<CR>", "T\no", 0},
+        {"one two\nfoo\nT\no", "d/two/;/T/+1<CR>", "", 0},
+        {"one two\nfoo\nT\no", "d/two/;/T<CR>", "T\no", 0},
+        {"one two\nfoo\nT\no", "d/two/;/T/e<CR>", "o", 0},
+        {"one two\nfoo\nT\no", "/foo;/T<CR>x", "ne two\nfoo\nT\no", 0},
+        {"one two\nfoo\nT\no", "G?two?;/f<CR>x", "one two\noo\nT\no", 8},
+        {"one two\nfoo\nT\no", "G?two?;?n<CR>x", "oe two\nfoo\nT\no", 1},
+        {"one two\nfoo\nT\no", "/two/+1;/o<CR>x", "one two\nfo\nT\no", 9},
+        {"one two\nfoo\nT\no", "/two/+1;/T<CR>x", "one two\nfoo\n\no", 12},
+        {"one two\nfoo\nT\no", "/two<CR>gg//;/o<CR>x", "one tw\nfoo\nT\no", 5},
+        {"one two\nfoo\nT\no", "/two/;//<CR>x", "one wo\nfoo\nT\no", 4},
+        {"one two\nfoo\nT\no", "/two/;<CR>x", "ne two\nfoo\nT\no", 0},
+        {"one two\nfoo\nT\no", "/two/e;/o<CR>x", "one two\nfo\nT\no", 9},
+        {"one two\nfoo\nT\no", "/two/e;?o<CR>x", "ne two\nfoo\nT\no", 0},
+        {"one two\nfoo\nT\no", "/two/;/o<CR>2nx", "one two\nfo\nT\no", 9},
+        {"one two\nfoo\nT\no", "/two/;/o<CR><C-o>x", "one tw\nfoo\nT\no", 5},
+        {"one two\nfoo\nT\no", "/two/;/o<CR>nx", "one two\nfo\nT\no", 9},
+        {"one two\nfoo\nT\no", "/two/;?o<CR>nx", "one tw\nfoo\nT\no", 5},
+        {"one two\nfoo\nT\no", "?two?;/o<CR>nx", "ne two\nfoo\nT\no", 0},
+        {"one two\nfoo\nT\no", "/two/;/o<CR>Nx", "ne two\nfoo\nT\no", 0},
+        {"one two\nfoo\nT\no", "/two/;?o<CR>Nx", "one two\nfoo\nT\n", 14},
+        {"one two\nfoo\nT\no", "/two/;/o/;/T<CR>x", "one two\nfoo\n\no", 12},
+        {"one two\nfoo\nT\no", "/two/s+1;/o<CR>x", "one tw\nfoo\nT\no", 5},
+        {"one two\nfoo\nT\no", "/two/;/T/+1<CR>x", "one two\nfoo\nT\n", 14},
+        {"one two\nfoo\nT\no", "/two/ ;/T<CR>x", "one wo\nfoo\nT\no", 4},
+        {"one two\nfoo\nT\no", "/two/;/zz<CR>x", "ne two\nfoo\nT\no", 0},
+        {"one two\nfoo\nT\no", "/zz/;/o<CR>x", "ne two\nfoo\nT\no", 0},
+        {"one two\nfoo\nT", "/two/;/T<CR>x", "one two\nfoo\n", 12},
+        {"one two\nfoo\nT", "/two/;/T/e<CR>x", "one two\nfoo\n", 12},
+        {"one two two two two", "2/w/;/t<CR>x", "one two two two wo", 16},
+        {"one two two two two", "3/w/;?o<CR>x", "ne two two two two", 0},
+        {"one two two two two", "/two;/e<CR>x", "ne two two two two", 0},
+    };
+    check_typed(cases, sizeof(cases) / sizeof(cases[0]));
+}
+
 int main(void) {
     static const test_case cases[] = {
         TEST_CASE(a_change_of_an_area_is_done_again_over_one_as_large),
@@ -693,6 +781,7 @@ int main(void) {
         TEST_CASE(the_size_of_an_area_is_in_columns),
         TEST_CASE(an_enter_cuts_each_line_of_a_block_once),
         TEST_CASE(a_count_of_tags_larger_than_there_are_is_a_mistake),
-        TEST_CASE(a_count_of_sentences_larger_than_there_are_is_a_mistake)};
+        TEST_CASE(a_count_of_sentences_larger_than_there_are_is_a_mistake),
+        TEST_CASE(small_differences_with_vim_are_gone), TEST_CASE(a_search_may_go_on_from_another)};
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

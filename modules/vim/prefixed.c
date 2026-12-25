@@ -7,6 +7,7 @@
 #include "vim/events.h"
 #include "vim/ex.h"
 #include "vim/insert.h"
+#include "vim/jumps.h"
 #include "vim/key.h"
 #include "vim/lines.h"
 #include "vim/normal.h"
@@ -206,8 +207,10 @@ static bool prefixed_z_scroll(bk_vim_window *window, uint32_t key) {
     BK_ASSERT(window->pending.op == BK_VIM_OP_NONE);
     if (typed > 0) {
         const uint32_t last = bk_vim_row_last(window);
-        const uint32_t row = typed - 1U < last ? typed - 1U : last;
-        window->cursor = bk_vim_line_start(window, row);
+        bk_vim_place at = bk_vim_place_of(window, window->cursor);
+        if (typed - 1U != at.row) bk_vim_jump_add(window, window->cursor);
+        at.row = typed - 1U < last ? typed - 1U : last;
+        window->cursor = bk_vim_byte_on_letter(window, at);
     }
     if (key == BK_VIM_KEY_ENTER || key == '.' || key == '-') {
         const uint32_t row = bk_vim_place_of(window, window->cursor).row;

@@ -27,6 +27,9 @@ void bk_vim_literal_open(bk_vim_insert *insert);
 /// False if it waits for more digits.
 bool bk_vim_literal_key(bk_vim_insert *insert, uint32_t typed, bk_vim_literal *made);
 
+/// The letter of a code, or U+FFFD if there is none.
+uint32_t bk_vim_literal_letter(uint32_t code);
+
 /// The key after CTRL-V, and the name of the register after CTRL-R.
 bool bk_vim_insert_literal(bk_vim_window *window, uint32_t key);
 bool bk_vim_insert_register(bk_vim_window *window, uint32_t key);

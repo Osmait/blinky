@@ -175,10 +175,16 @@ static bool insert_type_digit(bk_vim_insert *insert, uint32_t letter, bool *is_d
     return true;
 }
 
+uint32_t bk_vim_literal_letter(uint32_t code) {
+    BK_ASSERT(code != BK_VIM_NOWHERE);
+    BK_ASSERT(BK_VIM_KEY_FIRST > 0x10FFFFU);
+    const bool is_letter = code < BK_VIM_KEY_FIRST && (code < 0xD800U || code > 0xDFFFU);
+    return is_letter ? code : 0xFFFDU;
+}
+
 /// Writes a letter that was made with CTRL-V. A NUL is a line break in the records of Vim.
 static bool insert_type_code(bk_vim_window *window, uint32_t code) {
-    const bool is_letter = code < BK_VIM_KEY_FIRST && (code < 0xD800U || code > 0xDFFFU);
-    const uint32_t letter = is_letter ? code : 0xFFFDU;
+    const uint32_t letter = bk_vim_literal_letter(code);
     BK_ASSERT(letter < BK_VIM_KEY_FIRST);
     if (letter >= '0' && letter <= '9') {
         const uint32_t digits[DIGITS_RECORDED] = {'0', '0' + (letter / 10U), '0' + (letter % 10U)};
