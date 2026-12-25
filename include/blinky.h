@@ -744,10 +744,12 @@ blk_result blk_editor_block(blk_editor *editor, uint64_t place, blk_range *block
 // Zero is the one of the settings of the editor, but an indentation of zero with a tab size is one
 // tab. Who writes the line itself may have other sizes than the editor. It is the one of Enter, for
 // an app that writes the line break by itself, as the Vim module does, without what a rule writes
-// after it, as the star of a comment. Between two brackets, where Enter writes two line breaks, it
-// is the one of the bracket that closes. BLK_NOTHING_TO_DO if the language says nothing of that
-// place: the line keeps the indentation of the one before. BLK_NEEDS_TOKENS as `blk_editor_do`, but
-// not with BLK_HOW_WITHOUT_TOKENS in `flags`, which takes no other.
+// after it, as the star of a comment. But with BLK_SETTING_TABS and a tab that is not as wide as a
+// level, Enter writes a tab for each level, as Monaco does, and this is still one level more than
+// what is seen. Between two brackets, where Enter writes two line breaks, it is the one of the
+// bracket that closes. BLK_NOTHING_TO_DO if the language says nothing of that place: the line keeps
+// the indentation of the one before. BLK_NEEDS_TOKENS as `blk_editor_do`, but not with
+// BLK_HOW_WITHOUT_TOKENS in `flags`, which takes no other.
 blk_result blk_editor_new_line_indent(blk_editor *editor, uint64_t place, uint32_t tab_size,
     uint32_t indent_size, uint32_t flags, uint32_t *columns);
 

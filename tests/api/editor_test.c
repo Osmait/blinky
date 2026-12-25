@@ -1061,6 +1061,50 @@ static void a_new_line_is_as_enter(void) {
     TEST_CHECK(ruled_places > 60);
 }
 
+// The columns of the indentation that Enter writes at the end of the first line of a text.
+static uint32_t enter_columns(world *self, uint32_t tab_size) {
+    const uint64_t place = blk_text_end(blk_document_text(self->document)).byte;
+    const blk_selection at = {.anchor = place, .cursor = place};
+    TEST_CHECK(blk_editor_select(self->editor, &at, 1, NULL) == BLK_OK);
+    TEST_CHECK(run_with(self, BLK_DO_TYPE, BLK_HOW_KEYBOARD, "\n") == BLK_OK);
+    uint8_t bytes[256];
+    uint64_t got = 0;
+    TEST_CHECK(blk_text_read(blk_document_text(self->document), place + 1U, bytes, sizeof(bytes),
+                   &got) == BLK_OK);
+    uint32_t columns = 0;
+    for (uint64_t at_byte = 0; at_byte < got; at_byte += 1) {
+        const bool is_tab = bytes[at_byte] == '\t';
+        TEST_CHECK(is_tab || bytes[at_byte] == ' ');
+        columns += is_tab ? tab_size - (columns % tab_size) : 1U;
+    }
+    return columns;
+}
+
+// The call says one level more than what is seen, with any sizes (#365). Enter does the same with
+// spaces. With tabs it writes one more of them, as Monaco does, however wide a level is.
+static void a_new_line_with_every_size(void) {
+    static const uint32_t sizes[] = {2, 4, 8};
+    for (uint32_t index = 0; index < 18U; index += 1) {
+        const uint32_t tab_size = sizes[index % 3U];
+        const uint32_t indent_size = sizes[index / 3U % 3U];
+        const bool has_tabs = index >= 9U;
+        const uint32_t seen = has_tabs ? tab_size : 8U;
+        ruled self;
+        ruled_open(&self, blk_grammar_typescript(), has_tabs ? "\tif (b) {" : "        if (b) {");
+        const blk_editor_settings settings = {.size = sizeof(settings),
+            .tab_size = tab_size,
+            .indent_size = indent_size,
+            .flags = has_tabs ? BLK_SETTING_TABS : 0U};
+        TEST_CHECK(blk_editor_settings_set(self.world.editor, &settings) == BLK_OK);
+        const uint64_t place = blk_text_end(blk_document_text(self.world.document)).byte;
+        const uint32_t columns = new_line_at(&self.world, place);
+        TEST_CHECK(columns == seen + indent_size - (seen % indent_size));
+        const uint32_t written = enter_columns(&self.world, tab_size);
+        TEST_CHECK(written == (has_tabs ? 2U * tab_size : columns));
+        ruled_close(&self);
+    }
+}
+
 // Up to the first `z`.
 static uint64_t word_without_z(void *context, const uint8_t *text, uint64_t text_bytes) {
     *(uint32_t *)context += 1U;
@@ -1338,6 +1382,7 @@ int main(void) {
         TEST_CASE(the_word_at_a_place),
         TEST_CASE(the_indentation_of_a_new_line),
         TEST_CASE(a_new_line_is_as_enter),
+        TEST_CASE(a_new_line_with_every_size),
         TEST_CASE(cursors_and_paste),
         TEST_CASE(settings_of_the_app),
         TEST_CASE(wrong_options_are_invalid),
