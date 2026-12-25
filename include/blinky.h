@@ -2215,7 +2215,8 @@ typedef struct blk_document_indents_options {
     uint32_t size;           // sizeof(blk_document_indents_options)
     uint32_t lines_max;      // The ones after them have no folds. Zero is one for each 16 bytes of
                              // the longest text that the document may have, and 1,024 more.
-    uint32_t line_bytes_max; // A longer line is not looked at for `#region`. Zero is 16 KiB.
+    uint32_t line_bytes_max; // A longer line is not looked at for `#region`. Zero is 16 KiB, and
+                             // less than that is BLK_INVALID.
     uint32_t language;       // Of `languages`, or BLK_LANGUAGE_UNKNOWN.
     blk_allocator allocator;
     blk_document *document;         // It lives longer.
