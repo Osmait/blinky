@@ -24,7 +24,8 @@ The model is libghostty-vt.
 - **Not in the core:** drawing, fonts, windows, threads, timers, processes, files and network.
 
 **Large features before 1.0:** text from right to left is done (`docs/adr/0016-text-from-right-to-left.md`), and so are editing
-together (ADR 0018) and the AI edit suggestions of Monaco (ADR 0019). Files larger than memory are left. `docs/FUTURE.md` has them.
+together (ADR 0018) and the AI edit suggestions of Monaco (ADR 0019). Files larger than
+memory are a window over a document (ADR 0017). `docs/FUTURE.md` has them.
 
 ## 2. What changes from the research
 
@@ -435,7 +436,7 @@ On December 25, 2026. A version number comes out when all the phases before it a
 | 6 | The editor is written: `examples/window/`, over gpuzi | G6.1, a week of the owner with it. G6.2 is met: `docs/benchmarks/phase-6.md` |
 | 7 | Started: Vim, in `modules/vim/` and in `examples/window/` | G7.1 to G7.3 |
 | 8 | Started: the package for the web, the guide of `docs/guide/`, and a review of the API (`docs/api-1.0.md`), with the eight helpers that it asked for (ADR 0020) | Phases 6 and 7, what the owner takes of the review, and the owner |
-| 9 | Started on December 25, 2026. The rest of the AI suggestions of Monaco is done: an edit away from the cursor is shown in the nine ways of Monaco, with no difference in 8,426 recorded answers, and `examples/window` uses it (`docs/budgets/next-edit.md`, ADR 0019). Editing together is done: `modules/together/`, with its goals in `docs/budgets/together.md` (ADR 0018). Text from right to left is done in the core, in the suggested edits, in the web package and in `examples/window`, with one goal of speed not met yet: the first frame in Hebrew when the app measures each letter (`docs/budgets/bidi.md`, ADR 0016) | Files larger than memory, of the features of `docs/FUTURE.md` |
+| 9 | Started on December 25, 2026. The rest of the AI suggestions of Monaco is done: an edit away from the cursor is shown in the nine ways of Monaco, with no difference in 8,426 recorded answers, and `examples/window` uses it (`docs/budgets/next-edit.md`, ADR 0019). Editing together is done: `modules/together/`, with its goals in `docs/budgets/together.md` (ADR 0018). Text from right to left is done in the core, in the suggested edits, in the web package and in `examples/window`, with one goal of speed not met yet: the first frame in Hebrew when the app measures each letter (`docs/budgets/bidi.md`, ADR 0016). Files larger than memory are done as a window: `modules/large/` opens, edits, undoes, saves, finds and deletes in a file of any size with an ordinary document of 1 MiB, with one goal of speed not met, counting lines (`docs/budgets/large.md`, ADR 0017) | Nothing of the four features. The borrowed text, step 9 of ADR 0017, is apart |
 
 What was measured for each criterion of phases 2b to 5c is in `docs/criteria.md`.
 
@@ -506,6 +507,7 @@ time is explained in writing.
 | Monarch in a line of up to 1,000 letters | Does not apply | ≤ 100 µs p99 |
 | Monarch in a whole file of 100 MiB | Does not apply | ≤ 10 s, in steps |
 | Text in two directions, when it is on | Does not apply | The runs of a row of 120 letters in ≤ 10 µs p50, and a key with its frame in Hebrew in ≤ 100 µs p99. When it is off, a frame runs less than 5% more instructions. `docs/budgets/bidi.md` |
+| File of 10 GB, in a window | Does not apply | First screen ≤ 5 ms, a jump ≤ 2 ms and a slide ≤ 1 ms at p99 without the disk, and ≤ 64 MiB of memory. `docs/budgets/large.md` |
 | Editing together, when it is on | Does not apply | A key ≤ 1 µs more at p50 and ≤ 5 µs at p99. Joining 10,000 edits with 10,000 of one's own in ≤ 50 ms. `docs/budgets/together.md` |
 
 The figures of a frame go from less to more: E1 is the view alone (100 µs), and G4.2 and G6.2 are the whole core
