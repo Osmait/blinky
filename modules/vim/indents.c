@@ -23,8 +23,10 @@ static bool indents_ask(const bk_vim_window *window, bk_vim_place place, uint32_
     BK_ASSERT(columns != NULL);
     if (!options->indents || !options->indents_smartly) return false;
     // A line without colours yet keeps its indentation: a key does not wait for them.
+    // The sizes are the ones of `:set`, which the editor does not know.
     return blk_editor_new_line_indent(window->editor, bk_vim_byte_of(window, place),
-               BLK_HOW_WITHOUT_TOKENS, columns) == BLK_OK;
+               bk_vim_tab_size(window), bk_vim_shift_width(window), BLK_HOW_WITHOUT_TOKENS,
+               columns) == BLK_OK;
 }
 
 static bk_vim_text indents_text(const bk_vim_window *window, uint32_t columns) {

@@ -129,6 +129,7 @@ typedef struct bk_editor_settings {
     uint32_t cursors_limit; // 10,000, as `multiCursorLimit`.
     uint32_t page_size;     // Lines that a page moves.
     bool is_inserting_spaces;
+    bool is_indent_shown; // While somebody else asks: a tab at the start is as wide as it is seen.
     bool is_sticky_tab_stops;
     bool is_merging_overlaps; // As `multiCursorMergeOverlapping`. True.
     bool is_using_tab_stops;  // As `useTabStops`: deleting in the indentation goes to a stop. True.

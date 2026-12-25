@@ -127,11 +127,50 @@ static void a_search_without_room_keeps_the_letter(void) {
     vim_world_close(&world);
 }
 
+/// The app does not hear `:set`, so the sizes of the editor may be other ones.
+static void the_sizes_are_the_ones_of_vim(void) {
+    static const struct {
+        uint32_t tab_size; // Of the editor.
+        uint32_t indent_size;
+        const char *line;
+        const char *text;
+        const char *keys;
+        const char *after;
+    } cases[] = {
+        {8, 0, "set ts=4 sw=4", "\tif (a) {", "ox<Esc>", "\tif (a) {\n\t\tx"},
+        {4, 0, "set ts=4 et sw=2", "  if (a) {", "ox<Esc>", "  if (a) {\n    x"},
+        {4, 0, "setlocal ts=2 sw=0 sts=-1 et", "  if (a) {", "ox<Esc>", "  if (a) {\n    x"},
+        {4, 0, "set ts=8 sw=4", "\tif (a) {", "ox<Esc>", "\tif (a) {\n\t    x"},
+        {4, 0, "set ts=8 sw=4", "\tif (a) {", "A<CR>x<Esc>", "\tif (a) {\n\t    x"},
+        {4, 0, "set ts=8 sw=4", "\tif (a) {\n\t}", "jOx<Esc>", "\tif (a) {\n\t    x\n\t}"},
+        {8, 4, "set ts=8 sw=4", "\tif (a) {", "ox<Esc>", "\tif (a) {\n\t    x"},
+        {8, 0, "set ts=8 sw=4", "\t    b;\n", "ox<Esc>", "\t    b;\n\t    x\n"},
+        {2, 0, "set ts=4 sw=4", "\t{\n\t\ta", "jox<CR>}<Esc>", "\t{\n\t\ta\n\t\tx\n\t}"},
+    };
+    for (uint32_t index = 0; index < sizeof(cases) / sizeof(cases[0]); index += 1) {
+        vim_world world;
+        vim_world_open(&world, vim_piece(cases[index].text), 0,
+            (vim_world_size){.grammar = blk_grammar_cpp()});
+        const blk_editor_settings settings = {.size = sizeof(settings),
+            .tab_size = cases[index].tab_size,
+            .indent_size = cases[index].indent_size,
+            .flags = BLK_SETTING_TABS};
+        TEST_CHECK(blk_editor_settings_set(world.editor, &settings) == BLK_OK);
+        TEST_CHECK(vim_world_command(&world, cases[index].line) == BLK_OK);
+        TEST_CHECK(vim_world_keys(&world, cases[index].keys) == BLK_OK);
+        static char after[256];
+        (void)vim_world_text(&world, after, sizeof(after));
+        TEST_CHECK(strcmp(after, cases[index].after) == 0);
+        vim_world_close(&world);
+    }
+}
+
 int main(void) {
     static const test_case cases[] = {TEST_CASE(enter_after_what_opens),
         TEST_CASE(what_closes_goes_back), TEST_CASE(a_line_above),
         TEST_CASE(indentation_that_nobody_typed_after_goes_away), TEST_CASE(it_can_be_turned_off),
-        TEST_CASE(what_opened_far_away_is_not_found), TEST_CASE(without_a_language_nothing_changes),
+        TEST_CASE(the_sizes_are_the_ones_of_vim), TEST_CASE(what_opened_far_away_is_not_found),
+        TEST_CASE(without_a_language_nothing_changes),
         TEST_CASE(a_search_without_room_keeps_the_letter)};
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

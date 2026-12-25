@@ -82,7 +82,8 @@ static indent_space indent_space_add(
         added.spaces += 1;
     } else {
         added.shown = bk_columns_tab_after(space.shown, settings->tab_size);
-        added.indent = bk_columns_tab_after(space.indent, settings->indent_size);
+        added.indent = bk_columns_tab_after(
+            space.indent, settings->is_indent_shown ? settings->tab_size : settings->indent_size);
         added.tabs += 1;
         added.trailing = 0;
         added.is_mixed = space.is_mixed || space.trailing > 0;
@@ -185,7 +186,7 @@ static uint32_t indent_normalize(const bk_editor_settings *settings, indent_spac
     BK_ASSERT(append.text != NULL || append.size == 0);
     BK_ASSERT(settings->indent_size > 0);
     indent_space width = space;
-    if (has_tab) width = indent_space_add(settings, width, '\t');
+    if (has_tab) width.indent = bk_columns_tab_after(width.indent, settings->indent_size);
     uint32_t at = 0;
     while (at < append.size && (append.text[at] == ' ' || append.text[at] == '\t')) {
         width = indent_space_add(settings, width, append.text[at]);
@@ -818,23 +819,32 @@ bk_indent_plan bk_indent_enter(bk_editor *editor, const bk_moves *moves, bk_sele
 }
 
 bk_result bk_indent_new_line(
-    bk_editor *editor, bk_spot spot, bool is_without_tokens, uint32_t *width) {
+    bk_editor *editor, bk_spot spot, const bk_indent_asked *asked, uint32_t *width) {
     const bk_reader reader = bk_document_reader(editor->document);
-    const bk_moves moves = {.reader = &reader, .tab_size = editor->settings.tab_size};
+    const bk_editor_settings settings = editor->settings;
+    BK_ASSERT(asked->tab_size > 0);
+    BK_ASSERT(asked->indent_size > 0);
+    // Who asks writes the columns in its own way, so a tab takes the ones that are seen.
+    editor->settings.tab_size = asked->tab_size;
+    editor->settings.indent_size = asked->indent_size;
+    editor->settings.is_inserting_spaces = true;
+    editor->settings.is_indent_shown = true;
+    const bk_moves moves = {.reader = &reader, .tab_size = asked->tab_size};
     BK_ASSERT(spot.column <= bk_moves_line_bytes(&moves, spot.line));
     BK_ASSERT(width != NULL);
     const bool has_colours = editor->tokens.source == BK_TOKENS_COLOURS;
     editor->ask = (bk_tokens_ask){.tokens = &editor->tokens,
         .document = editor->document,
-        .is_without_tokens = is_without_tokens,
+        .is_without_tokens = asked->is_without_tokens,
         .lines = has_colours ? editor->tokens.colours->limits.command_lines : 0};
     bk_indent_plan plan;
     const bk_selection range = {.anchor = spot, .place = spot};
     const bool is_ruled = indent_enter_into(editor, &moves, range, &plan);
-    const bk_tokens_ask asked = editor->ask;
+    editor->settings = settings;
+    const bk_tokens_ask done = editor->ask;
     editor->ask = (bk_tokens_ask){.tokens = &editor->tokens, .document = editor->document};
-    if (asked.has_need) {
-        editor->need = asked.need;
+    if (done.has_need) {
+        editor->need = done.need;
         editor->need_version = editor->document->version;
         return BK_NEEDS_TOKENS;
     }

@@ -72,6 +72,8 @@ Versions 0.x may break the API. Each one says how to move to it.
   no register.
 - In Vim, `v` before a motion of lines, as in `dv+`, `cvj` and `>vj`, stops at the end of the line before, or takes whole
   lines if it starts one. It took a line break too many. And `dv)` at the end of the text leaves its last letter.
+- In Vim, the lines of a block have one `'shiftwidth'` more also when `:set ts=4 sw=4` and the settings of the editor are not
+  the same, and with `ts=8 sw=4`. They had two.
 - `examples/window/` is a whole editor: several files, a list of commands, files and symbols, find and replace, proposals,
   arguments, help, definitions, references, renames, formats, fixes and problems from a server for each language, folds,
   guides and sticky lines, and the keys of Vim. What was not saved is there again the next time. Two of its tests press keys
@@ -121,7 +123,7 @@ Versions 0.x may break the API. Each one says how to move to it.
 - The examples ask Linux for small pages, and the guide says how. With the ones of 2 MB, that many systems give by themselves,
   an empty file with all its objects took 12 MB, and it takes 0.5 MB. An app has to do it in its allocator.
 - `blk_editor_new_line_indent` says how many columns of indentation a line has if a line break goes in at a place, by the
-  rules of the language. It changes nothing. It is for who writes the line itself.
+  rules of the language. It changes nothing. It is for who writes the line itself, with its own sizes of a tab and of a level.
 - In Vim, Enter, `o` and `O` indent by the rules of the language of the editor, and a bracket that closes goes back to the
   indentation of the line that opened it. `'smartindent'` is on for that, and `:set nosmartindent` turns it off. An editor
   without a language is as before. An app should say to each window the tabs of its file: `setlocal ts=4 sw=0 sts=-1 et`.

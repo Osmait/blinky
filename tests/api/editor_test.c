@@ -975,7 +975,7 @@ static void ruled_close(ruled *self) {
 
 static uint32_t new_line_at(const world *self, uint64_t place) {
     uint32_t columns = 1000;
-    const blk_result result = blk_editor_new_line_indent(self->editor, place, 0, &columns);
+    const blk_result result = blk_editor_new_line_indent(self->editor, place, 0, 0, 0, &columns);
     TEST_CHECK(result == BLK_OK || result == BLK_NOTHING_TO_DO);
     TEST_CHECK((result == BLK_OK) == (columns != 1000));
     return columns;
@@ -990,8 +990,17 @@ static void the_indentation_of_a_new_line(void) {
     text_is(&self.world, "def f(x):\n    y = [x]\n    if y:\n");
     uint32_t columns = 1000;
     blk_editor *editor = self.world.editor;
-    TEST_CHECK(blk_editor_new_line_indent(editor, 99, 0, &columns) == BLK_INVALID);
-    TEST_CHECK(blk_editor_new_line_indent(editor, 9, 1, &columns) == BLK_INVALID);
+    TEST_CHECK(blk_editor_new_line_indent(editor, 99, 0, 0, 0, &columns) == BLK_INVALID);
+    TEST_CHECK(blk_editor_new_line_indent(editor, 9, 0, 0, 1, &columns) == BLK_INVALID);
+    TEST_CHECK(blk_editor_new_line_indent(editor, 9, 101, 0, 0, &columns) == BLK_INVALID);
+    TEST_CHECK(blk_editor_new_line_indent(editor, 9, 0, 101, 0, &columns) == BLK_INVALID);
+    TEST_CHECK(columns == 1000);
+    // Who writes the line has its own sizes. A size of zero is one tab.
+    TEST_CHECK(blk_editor_new_line_indent(editor, 9, 8, 2, 0, &columns) == BLK_OK);
+    TEST_CHECK(columns == 2);
+    TEST_CHECK(blk_editor_new_line_indent(editor, 9, 8, 0, 0, &columns) == BLK_OK);
+    TEST_CHECK(columns == 8);
+    columns = 1000;
     // An app that wants no rules has none.
     const blk_editor_settings keeps = {
         .size = sizeof(keeps), .tab_size = 4, .auto_indent = BLK_INDENT_KEEP};

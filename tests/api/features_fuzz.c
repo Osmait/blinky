@@ -216,7 +216,7 @@ static void act_ask(world *self) {
     if (blk_editor_block(self->editor, place, &range) == BLK_OK) range_check(self, range);
     uint32_t columns = 0;
     const uint32_t how = (take(self) % 2U) * BLK_HOW_WITHOUT_TOKENS;
-    const blk_result asked = blk_editor_new_line_indent(self->editor, place, how, &columns);
+    const blk_result asked = blk_editor_new_line_indent(self->editor, place, 0, 0, how, &columns);
     TEST_CHECK(asked == BLK_OK || asked == BLK_NOTHING_TO_DO || asked == BLK_NEEDS_TOKENS ||
                asked == BLK_INVALID);
     TEST_CHECK(how == 0 || asked != BLK_NEEDS_TOKENS);

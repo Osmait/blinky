@@ -740,14 +740,16 @@ blk_result blk_editor_word(blk_editor *editor, uint64_t place, blk_range *word);
 blk_result blk_editor_block(blk_editor *editor, uint64_t place, blk_range *block);
 
 // The indentation, in columns, that the rules of the language give to the line that starts if a
-// line break goes in at `place`. It is the one of Enter, for an app that writes the line break by
-// itself, as the Vim module does, without what a rule writes after it, as the star of a comment.
-// Between two brackets, where Enter writes two line breaks, it is the one of the bracket that
-// closes. BLK_NOTHING_TO_DO if the language says nothing of that place: the line keeps the
-// indentation of the one before. BLK_NEEDS_TOKENS as `blk_editor_do`, but not with
-// BLK_HOW_WITHOUT_TOKENS in `flags`, which takes no other.
-blk_result blk_editor_new_line_indent(
-    blk_editor *editor, uint64_t place, uint32_t flags, uint32_t *columns);
+// line break goes in at `place`, with tabs of `tab_size` and levels of `indent_size`, up to 100.
+// Zero is the one of the settings of the editor, but an indentation of zero with a tab size is one
+// tab. Who writes the line itself may have other sizes than the editor. It is the one of Enter, for
+// an app that writes the line break by itself, as the Vim module does, without what a rule writes
+// after it, as the star of a comment. Between two brackets, where Enter writes two line breaks, it
+// is the one of the bracket that closes. BLK_NOTHING_TO_DO if the language says nothing of that
+// place: the line keeps the indentation of the one before. BLK_NEEDS_TOKENS as `blk_editor_do`, but
+// not with BLK_HOW_WITHOUT_TOKENS in `flags`, which takes no other.
+blk_result blk_editor_new_line_indent(blk_editor *editor, uint64_t place, uint32_t tab_size,
+    uint32_t indent_size, uint32_t flags, uint32_t *columns);
 
 // A part of what the selections copy. An empty one copies its line, once for all the ones there,
 // with a line break after it that is not in the range, as the last line of a text has none.
