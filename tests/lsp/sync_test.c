@@ -15,7 +15,7 @@
 
 #include <string.h>
 
-#define TEXT_MAX 32768U
+#define TEXT_MAX 131072U
 #define EDITS_MAX 40U
 
 static server world;
@@ -279,6 +279,119 @@ static void every_room_left(void) {
         end(document, number);
     }
     TEST_CHECK(late > 100 && late < 260);
+}
+
+static blk_result may_ask(uint32_t document) {
+    const blk_lsp_question question = {
+        .size = sizeof(question), .method = BLK_LSP_TEXT_DOCUMENT_HOVER, .document = document};
+    uint32_t request = 0;
+    const blk_result asked = blk_lsp_question_ask(world.lsp, &question, &request);
+    if (asked == BLK_OK) TEST_CHECK(blk_lsp_cancel(world.lsp, request) == BLK_OK);
+    return asked;
+}
+
+// Many of one letter.
+static const char *many(char letter, uint32_t count) {
+    static char text[SERVER_BYTES_MAX * 2U];
+    TEST_CHECK(count < sizeof(text));
+    (void)memset(text, letter, count);
+    text[count] = '\0';
+    return text;
+}
+
+// A text that is longer than all of the room, with its escapes, never goes. The app knows it from
+// each answer, and it goes once it is shorter.
+static void longer_than_the_room(void) {
+    static const struct {
+        char letter;
+        uint32_t count;
+    } texts[] = {{'a', SERVER_BYTES_MAX}, {'a', SERVER_BYTES_MAX + 5000U}, {'"', 40000}};
+    for (uint32_t index = 0; index < 3; index += 1) {
+        begin("{'textDocumentSync':2,'hoverProvider':true}");
+        blk_document *document = document_new(many(texts[index].letter, texts[index].count));
+        uint32_t number = 0;
+        TEST_CHECK(blk_lsp_document_open(
+                       world.lsp, document, piece("file:///a"), piece("c"), &number) == BLK_OK);
+        TEST_CHECK(may_ask(number) == BLK_UNSUPPORTED);
+        for (uint32_t turn = 0; turn < 40; turn += 1) {
+            edit_one(document, 5, 5 + (turn % 2U), turn % 2U == 0 ? "x" : "");
+            TEST_CHECK(blk_lsp_document_changed(world.lsp, number) == BLK_UNSUPPORTED);
+            TEST_CHECK(may_ask(number) == BLK_UNSUPPORTED);
+            TEST_CHECK(blk_lsp_document_saved(world.lsp, number) == BLK_UNSUPPORTED);
+        }
+        (void)their_read(BLK_ENCODING_UTF16);
+        TEST_CHECK(!theirs_is_open);
+        edit_one(document, 10000, texts[index].count, "");
+        TEST_CHECK(blk_lsp_document_changed(world.lsp, number) == BLK_OK);
+        TEST_CHECK(may_ask(number) == BLK_OK);
+        (void)their_read(BLK_ENCODING_UTF16);
+        TEST_CHECK(is_same(document));
+        end(document, number);
+    }
+}
+
+// Around the limit, what does not fit is only what the message has besides the text. Nobody waits
+// for ever there either: once all was sent, the server has it or never will.
+static void around_all_of_the_room(void) {
+    uint32_t had = 0;
+    enum { SIZES = 100 };
+    for (uint32_t index = 0; index < SIZES; index += 1) {
+        begin("{'textDocumentSync':2,'hoverProvider':true}");
+        blk_document *document = document_new(many('a', SERVER_BYTES_MAX - 300U + (index * 3U)));
+        uint32_t number = 0;
+        TEST_CHECK(
+            blk_lsp_tell(world.lsp, BLK_LSP_SET_TRACE, piece("{\"value\":\"off\"}")) == BLK_OK);
+        TEST_CHECK(blk_lsp_document_open(
+                       world.lsp, document, piece("file:///a"), piece("c"), &number) == BLK_OK);
+        // Something waits, so it may go later.
+        TEST_CHECK(may_ask(number) == BLK_LIMIT_REACHED);
+        bool has = false;
+        while (server_next(&world)) {
+            has = has ||
+                  bk_json_is_text(&world.json, server_at(&world, "method"), "textDocument/didOpen");
+        }
+        TEST_CHECK(may_ask(number) == (has ? BLK_OK : BLK_UNSUPPORTED));
+        had += has ? 1U : 0U;
+        while (server_next(&world)) {
+        }
+        blk_lsp_document_close(world.lsp, number);
+        TEST_CHECK(blk_document_destroy(document) == BLK_OK);
+        blk_lsp_destroy(world.lsp);
+    }
+    TEST_CHECK(had > 10 && had < SIZES - 10);
+}
+
+// One that the server has, and grows with small changes. All of it does not fit once it has to go.
+static void too_long_for_going_again(void) {
+    begin("{'textDocumentSync':{'openClose':true,'change':2,'save':{'includeText':true}},"
+          "'hoverProvider':true}");
+    blk_document *document = document_new(many('a', 20000));
+    uint32_t number = 0;
+    TEST_CHECK(blk_lsp_document_open(
+                   world.lsp, document, piece("file:///a"), piece("c"), &number) == BLK_OK);
+    for (uint32_t turn = 0; turn < 3; turn += 1) {
+        (void)their_read(BLK_ENCODING_UTF16);
+        edit_one(document, 0, 0, many('b', 20000));
+        TEST_CHECK(blk_lsp_document_changed(world.lsp, number) == BLK_OK);
+        TEST_CHECK(may_ask(number) == BLK_OK);
+    }
+    (void)their_read(BLK_ENCODING_UTF16);
+    // The server is told of each change, but the text that it wants when saving does not fit.
+    TEST_CHECK(blk_lsp_document_saved(world.lsp, number) == BLK_UNSUPPORTED);
+    TEST_CHECK(may_ask(number) == BLK_OK);
+    // A command that nobody told about: only all of the text will do.
+    edit_one(document, 0, 1, "");
+    edit_one(document, 0, 1, "");
+    TEST_CHECK(blk_lsp_document_changed(world.lsp, number) == BLK_UNSUPPORTED);
+    TEST_CHECK(may_ask(number) == BLK_UNSUPPORTED);
+    TEST_CHECK(blk_lsp_document_saved(world.lsp, number) == BLK_UNSUPPORTED);
+    edit_one(document, 100, 60000, "");
+    TEST_CHECK(blk_lsp_document_changed(world.lsp, number) == BLK_OK);
+    TEST_CHECK(blk_lsp_document_saved(world.lsp, number) == BLK_OK);
+    TEST_CHECK(may_ask(number) == BLK_OK);
+    (void)their_read(BLK_ENCODING_UTF16);
+    TEST_CHECK(is_same(document));
+    end(document, number);
 }
 
 // The snapshot of the client holds what a command takes out of a document that is almost full. The
@@ -656,6 +769,9 @@ int main(void) {
         TEST_CASE(always_the_same),
         TEST_CASE(without_room),
         TEST_CASE(every_room_left),
+        TEST_CASE(longer_than_the_room),
+        TEST_CASE(around_all_of_the_room),
+        TEST_CASE(too_long_for_going_again),
         TEST_CASE(nearly_full),
         TEST_CASE(opened_early_and_twice),
         TEST_CASE(among_many),

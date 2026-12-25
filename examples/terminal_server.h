@@ -32,6 +32,11 @@ typedef struct server {
 bool server_start(
     server *self, const blk_allocator *allocator, const char *command, const char *folder);
 
+/// The same for a file of so many bytes. All of its text goes to the server when it opens, so the
+/// client has room for it, and not only the usual one.
+bool server_start_for(server *self, const blk_allocator *allocator, const char *command,
+    const char *folder, uint64_t text_bytes);
+
 /// The next thing that happened, without waiting for it. False if there is nothing else.
 bool server_next(server *self, blk_lsp_event *event);
 

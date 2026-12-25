@@ -154,6 +154,13 @@ Versions 0.x may break the API. Each one says how to move to it.
   that only writes. With no room left in `numbers` the one that takes away went before.
 - `blk_lsp_value_integer` reads all the whole numbers of 64 bits. The last eight of each side were `BLK_INVALID`.
 - A message too long with a list or an object as its `id` no longer makes the question with a number of inside fail.
+- Language servers: a text that is longer than `out_bytes_max`, with its escapes, is `BLK_UNSUPPORTED` in
+  `blk_lsp_question_ask`, `blk_lsp_document_changed` and `blk_lsp_document_saved`, and so are the cells of a notebook
+  that is. They answered `BLK_LIMIT_REACHED`, as if it went later, and it never did. The header says that `out_bytes_max`
+  is also the longest text, and each key in one that does not fit takes 0.001 ms: with quotes in 4 MB it took 15.
+- A notebook too long for its server goes once the text of a cell is short enough. It waited for something else to be
+  sent.
+- The terminal example gives its server files of more than 4 MB.
 - The terminal example accepts a proposal with all its other edits. With more than 16 it left all of them out without a word.
 - The document of each address that a server says is found without comparing it with all the others. To read a rename of
   2,500 files with 256 documents open took hundreds of milliseconds, and takes one or two.

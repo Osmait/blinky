@@ -22,10 +22,13 @@ typedef struct blk_lsp blk_lsp;
 typedef struct blk_lsp_options {
     uint32_t size; // sizeof(blk_lsp_options)
     uint32_t
-        message_bytes_max;  // That comes. Zero is 16 MiB, 1 KiB the least. A longer one is skipped.
-    uint32_t values_max;    // Of one message: 16 bytes each. Zero is 1,048,576.
-    uint32_t out_bytes_max; // That wait to be sent. Zero is 4 MiB, and 16 KiB is the least.
-    uint32_t requests_max;  // That wait, on each side. Zero is 256.
+        message_bytes_max; // That comes. Zero is 16 MiB, 1 KiB the least. A longer one is skipped.
+    uint32_t values_max;   // Of one message: 16 bytes each. Zero is 1,048,576.
+    // That wait to be sent. Zero is 4 MiB, 16 KiB is the least and 1 GiB the most. A text that
+    // takes more, with its escapes, is never told: twice the size of the largest file is enough for
+    // almost any.
+    uint32_t out_bytes_max;
+    uint32_t requests_max;      // That wait, on each side. Zero is 256.
     uint32_t registrations_max; // What a server adds to what it can do. Zero is 256.
     uint32_t documents_max;     // Open at once, with the cells: 2.2 KiB each. Zero is 256.
     uint32_t notebooks_max;     // The same, and it is 2.2 KiB each too. Zero is 16.
@@ -139,16 +142,19 @@ uint32_t blk_lsp_encoding(const blk_lsp *lsp);
 // `address` is as `file:///home/a/b.c`, with 2 KiB at most, and `language` as `c`. It may be opened
 // before the server is ready. `*document_number` is never used again. BLK_INVALID if that address
 // is open, and BLK_LIMIT_REACHED if there are too many. `file:///C:/a.c` and `file:///c%3A/a.c` are
-// the same one.
+// the same one. One that is too long for the server is open here all the same, and what is asked
+// about it is BLK_UNSUPPORTED.
 blk_result blk_lsp_document_open(blk_lsp *lsp, blk_document *document, blk_piece address,
     blk_piece language, uint32_t *document_number);
 
 // After each command, undo or redo that changed the text, with none left out. After one that did
 // not, as how lines end, nothing is sent. BLK_LIMIT_REACHED if there is no room for the changes:
-// once there is, all of the text goes.
+// once there is, all of the text goes. BLK_UNSUPPORTED if all of it has to go and it is longer than
+// `out_bytes_max`, or all the cells of its notebook are: nothing goes until it is shorter, and the
+// app that wants it makes a client with more room.
 blk_result blk_lsp_document_changed(blk_lsp *lsp, uint32_t document);
 
-// After the app wrote the file.
+// After the app wrote the file. BLK_LIMIT_REACHED and BLK_UNSUPPORTED as above.
 blk_result blk_lsp_document_saved(blk_lsp *lsp, uint32_t document);
 
 void blk_lsp_document_close(blk_lsp *lsp, uint32_t document);
@@ -233,7 +239,8 @@ typedef struct blk_lsp_question {
 // Asks, with the places as the server counts them. `request` is NULL for a method without an
 // answer. As `blk_lsp_ask`, and BLK_LIMIT_REACHED too if the server does not have the text of now:
 // it has it once more is sent. One that does not want to be told of the texts reads the files, and
-// is asked. BLK_UNSUPPORTED too for a cell that the server does not want.
+// is asked. BLK_UNSUPPORTED too for a cell that the server does not want, and for a text that is
+// longer than `out_bytes_max`, which it will not have.
 blk_result blk_lsp_question_ask(blk_lsp *lsp, const blk_lsp_question *question, uint32_t *request);
 
 // Asks with parameters that the app wrote. `params` is JSON and is not looked at, and it may be

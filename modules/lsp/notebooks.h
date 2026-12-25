@@ -24,6 +24,11 @@ bk_result bk_lsp_notebooks_saved(bk_lsp_sync *self, bk_lsp_client *client, uint3
 /// The documents of its cells may go away when this returns.
 void bk_lsp_notebooks_close(bk_lsp_sync *self, bk_lsp_client *client, uint32_t number);
 
+/// After the text of one of its cells changed. If all of them were too long to go, now they may
+/// have room. BK_UNSUPPORTED if they do not.
+bk_result bk_lsp_notebooks_cell(
+    bk_lsp_sync *self, bk_lsp_client *client, const bk_lsp_document *cell);
+
 /// Takes a cell out of its notebook.
 void bk_lsp_notebooks_forget(bk_lsp_sync *self, bk_lsp_client *client, const bk_lsp_document *cell);
 

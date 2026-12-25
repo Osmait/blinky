@@ -110,6 +110,49 @@ static void without_room(void) {
     end(book);
 }
 
+// The cells of a notebook go together. If they are longer than all of the room, nobody waits for
+// it, and they go once some of them are out, or shorter.
+static void longer_than_the_room(void) {
+    static const struct {
+        uint32_t count;
+        uint32_t bytes;
+        char letter;
+    } books[] = {{24, 3900, 'b'}, {20, 2000, '"'}, {16, 3990, 'b'}};
+    // The texts of the last one have 63,840 bytes, which fit in 65,536, but not with all the rest.
+    static char text[4000];
+    for (uint32_t kind = 0; kind < 6; kind += 1) {
+        const uint32_t count = books[kind / 2U].count;
+        begin(ANY);
+        (void)memset(text, books[kind / 2U].letter, sizeof(text));
+        text[books[kind / 2U].bytes] = '\0';
+        for (uint32_t at = 0; at < count; at += 1) ours[at] = cell_new("python", text);
+        ours_count = count;
+        const uint32_t book = book_open();
+        for (uint32_t at = 0; at < count; at += 1) {
+            TEST_CHECK(hover(ours[at].number) == BLK_UNSUPPORTED);
+        }
+        edit(ours[3].document, 0, 0, "z");
+        TEST_CHECK(blk_lsp_document_changed(world.lsp, ours[3].number) == BLK_UNSUPPORTED);
+        TEST_CHECK(blk_lsp_notebook_saved(world.lsp, book) == BLK_UNSUPPORTED);
+        TEST_CHECK(*their_read() == '\0' && !theirs.is_open);
+        if (kind % 2U == 0) {
+            book_change(book, 1, count - 10U, NULL, 0);
+        } else {
+            for (uint32_t at = 5; at < count; at += 1) {
+                edit(ours[at].document, 0, books[kind / 2U].bytes, "");
+                const blk_result said = blk_lsp_document_changed(world.lsp, ours[at].number);
+                TEST_CHECK(said == (hover(ours[0].number) == BLK_OK ? BLK_OK : BLK_UNSUPPORTED));
+                (void)their_read();
+            }
+        }
+        TEST_CHECK(hover(ours[0].number) == BLK_OK);
+        TEST_CHECK(blk_lsp_notebook_saved(world.lsp, book) == BLK_OK);
+        (void)their_read();
+        check_same(NULL);
+        end(book);
+    }
+}
+
 // A server says that it knows of notebooks once it has their cells as documents.
 static void registered_later(void) {
     begin("{'textDocumentSync':2}");
@@ -453,6 +496,7 @@ int main(void) {
     static const test_case cases[] = {
         TEST_CASE(always_the_same),
         TEST_CASE(without_room),
+        TEST_CASE(longer_than_the_room),
         TEST_CASE(registered_later),
         TEST_CASE(moved),
         TEST_CASE(moved_and_refused),

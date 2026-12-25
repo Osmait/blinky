@@ -18,6 +18,8 @@
 #include <stddef.h>
 #include <stdint.h>
 
+#define ESCAPE_BYTES_MAX 6U // Of one letter, as `\u0007`.
+
 bk_lsp_sync bk_lsp_sync_create(bk_arena *arena, uint32_t documents_max, uint32_t notebooks_max) {
     const uint64_t bytes = documents_max * (uint64_t)sizeof(bk_lsp_document);
     const uint64_t notebooks_bytes = notebooks_max * (uint64_t)sizeof(bk_lsp_notebook);
@@ -432,16 +434,17 @@ static uint32_t sync_method(const bk_lsp_client *client, const bk_lsp_document *
 uint64_t bk_lsp_sync_room(const bk_lsp_document *one) {
     BK_ASSERT(one->number > 0);
     BK_ASSERT(one->document != NULL);
-    return one->room > 0 ? one->room : blk_text_end(blk_document_text(one->document)).byte;
+    const uint64_t bytes = blk_text_end(blk_document_text(one->document)).byte;
+    return one->room > bytes ? one->room : bytes;
 }
 
 void bk_lsp_sync_measure(bk_lsp_document *one) {
     BK_ASSERT(one->number > 0);
     BK_ASSERT(one->document != NULL);
-    if (one->room > 0) return;
     const blk_text *text = blk_document_text(one->document);
     const uint64_t end = blk_text_end(text).byte;
     uint64_t at = 0;
+    one->room = 0;
     while (at < end) {
         const uint8_t *letters = NULL;
         uint64_t count = 0;
@@ -450,6 +453,40 @@ void bk_lsp_sync_measure(bk_lsp_document *one) {
         BK_ASSERT(count > 0);
         one->room += bk_lsp_write_text_bytes(letters, count);
         at += count;
+    }
+}
+
+// What its text takes at least, once it changed: an escape takes six letters at most, and whatever
+// is written takes one or more. So a key in a text that does not fit counts nothing again.
+static uint64_t sync_room_after(const bk_lsp_sync *self, const bk_lsp_document *one) {
+    uint64_t room = one->room;
+    BK_ASSERT(one->document != NULL);
+    if (room == 0 || blk_document_changes_since(one->document) != one->commands) return 0;
+    const uint32_t count = blk_document_changes(one->document, self->changes, BK_LSP_CHANGES_MAX);
+    if (count > BK_LSP_CHANGES_MAX) return 0;
+    for (uint32_t index = 0; index < count; index += 1) {
+        const blk_change *change = &self->changes[index];
+        const uint64_t gone = (change->end_old.byte - change->start.byte) * ESCAPE_BYTES_MAX;
+        room = room > gone ? room - gone : 0;
+        room += change->end_new.byte - change->start.byte;
+    }
+    BK_ASSERT(count <= BK_LSP_CHANGES_MAX);
+    return room;
+}
+
+bool bk_lsp_sync_is_long(const bk_lsp_client *client, const bk_lsp_document *one) {
+    BK_ASSERT(one->number > 0);
+    BK_ASSERT(client->write.bytes_max > 0);
+    return bk_lsp_sync_room(one) >= client->write.bytes_max;
+}
+
+// It did not fit. With all of the room for it, it never will, whatever else its message has.
+static void sync_did_not_fit(const bk_lsp_client *client, bk_lsp_document *one) {
+    BK_ASSERT(!client->write.is_open);
+    BK_ASSERT(one->document != NULL);
+    bk_lsp_sync_measure(one);
+    if (bk_lsp_write_is_quiet(&client->write) && one->room < client->write.bytes_max) {
+        one->room = client->write.bytes_max;
     }
 }
 
@@ -469,7 +506,7 @@ static bool sync_late_tell(bk_lsp_sync *self, bk_lsp_client *client, bk_lsp_docu
     if (!sync_has(client, sync_method(client, one))) return true;
     if (!sync_has_room(client, one)) return false;
     if (!sync_whole_say(self, client, one)) {
-        bk_lsp_sync_measure(one);
+        sync_did_not_fit(client, one);
         return false;
     }
     bk_lsp_sync_done(client, one);
@@ -498,7 +535,7 @@ bool bk_lsp_sync_tell(bk_lsp_sync *self, bk_lsp_client *client, bk_lsp_document 
         one->is_late = true;
         if (!sync_has_room(client, one)) return false;
         if (!sync_open_say(client, one)) {
-            bk_lsp_sync_measure(one);
+            sync_did_not_fit(client, one);
             return false;
         }
         one->is_told = true;
@@ -536,14 +573,18 @@ bk_result bk_lsp_sync_may_ask(
         const bk_lsp_notebook *notebook = bk_lsp_sync_notebook(self, one->notebook);
         BK_ASSERT(notebook != NULL);
         const bool waits = notebook->is_told ? notebook->is_late : notebook->is_wanted;
-        if (waits && sync_has(client, BLK_LSP_NOTEBOOK_DOCUMENT_DID_OPEN)) return BK_LIMIT_REACHED;
+        if (waits && sync_has(client, BLK_LSP_NOTEBOOK_DOCUMENT_DID_OPEN)) {
+            return notebook->is_long ? BK_UNSUPPORTED : BK_LIMIT_REACHED;
+        }
         if (!one->is_told) return BK_UNSUPPORTED;
     } else if (!one->is_told) {
-        return sync_has(client, BLK_LSP_TEXT_DOCUMENT_DID_OPEN) ? BK_LIMIT_REACHED : BK_OK;
+        if (!sync_has(client, BLK_LSP_TEXT_DOCUMENT_DID_OPEN)) return BK_OK;
+        return bk_lsp_sync_is_long(client, one) ? BK_UNSUPPORTED : BK_LIMIT_REACHED;
     }
     if (!one->is_late) return BK_OK;
     // One that does not want the changes will not get them, and nobody waits for that.
-    return sync_has(client, sync_method(client, one)) ? BK_LIMIT_REACHED : BK_OK;
+    if (!sync_has(client, sync_method(client, one))) return BK_OK;
+    return bk_lsp_sync_is_long(client, one) ? BK_UNSUPPORTED : BK_LIMIT_REACHED;
 }
 
 void bk_lsp_sync_flush(bk_lsp_sync *self, bk_lsp_client *client, bool are_closed) {
@@ -625,22 +666,34 @@ bk_result bk_lsp_sync_open(bk_lsp_sync *self, bk_lsp_client *client, blk_documen
     return BK_OK;
 }
 
+// All of the text goes, now, later or never.
+static bk_result sync_late(bk_lsp_sync *self, bk_lsp_client *client, bk_lsp_document *one) {
+    BK_ASSERT(one->document != NULL);
+    if (bk_lsp_sync_tell(self, client, one)) return BK_OK;
+    BK_ASSERT(one->is_late);
+    return bk_lsp_sync_is_long(client, one) ? BK_UNSUPPORTED : BK_LIMIT_REACHED;
+}
+
 bk_result bk_lsp_sync_changed(bk_lsp_sync *self, bk_lsp_client *client, uint32_t number) {
     bk_lsp_document *one = bk_lsp_sync_get(self, number);
     BK_ASSERT(!client->write.is_open);
     if (one == NULL) return BK_INVALID;
-    if (sync_is_seen(one)) {
+    const bool is_seen = sync_is_seen(one);
+    const uint64_t room = is_seen ? one->room : sync_room_after(self, one);
+    if (is_seen) {
         sync_seen(one);
-        return bk_lsp_sync_tell(self, client, one) ? BK_OK : BK_LIMIT_REACHED;
+        one->room = room;
+        return sync_late(self, client, one);
     }
     BK_ASSERT(one->version < INT32_MAX);
     one->version += 1;
     if (!one->is_told || !sync_has(client, sync_method(client, one))) {
         // The server may take changes later, so it gets all the text then.
         sync_seen(one);
+        one->room = room;
         if (one->is_told) one->is_late = true;
         sync_release(one);
-        return bk_lsp_sync_tell(self, client, one) ? BK_OK : BK_LIMIT_REACHED;
+        return sync_late(self, client, one);
     }
     bk_lsp_pieces pieces = {.list = self->pieces, .list_max = BK_LSP_CHANGES_MAX};
     // It may take less than when the snapshot was made: it registers how it is told.
@@ -651,9 +704,10 @@ bk_result bk_lsp_sync_changed(bk_lsp_sync *self, bk_lsp_client *client, uint32_t
         return BK_OK;
     }
     sync_seen(one);
+    one->room = room;
     one->is_late = true;
     sync_release(one);
-    return bk_lsp_sync_tell(self, client, one) ? BK_OK : BK_LIMIT_REACHED;
+    return sync_late(self, client, one);
 }
 
 bk_result bk_lsp_sync_saved(bk_lsp_sync *self, bk_lsp_client *client, uint32_t number) {
@@ -663,8 +717,10 @@ bk_result bk_lsp_sync_saved(bk_lsp_sync *self, bk_lsp_client *client, uint32_t n
     // A notebook is saved whole.
     if (sync_is_inside(client, one)) return BK_OK;
     // One that waits to be opened goes with the text that was saved.
-    if (!one->is_told && sync_has(client, BLK_LSP_TEXT_DOCUMENT_DID_OPEN)) return BK_OK;
-    if (bk_lsp_sync_may_ask(self, client, one) != BK_OK) return BK_LIMIT_REACHED;
+    const bool waits = !one->is_told && sync_has(client, BLK_LSP_TEXT_DOCUMENT_DID_OPEN);
+    if (waits && !bk_lsp_sync_is_long(client, one)) return BK_OK;
+    const bk_result may = bk_lsp_sync_may_ask(self, client, one);
+    if (may != BK_OK) return may;
     const bk_result opened = bk_lsp_client_tell(client, BLK_LSP_TEXT_DOCUMENT_DID_SAVE);
     BK_ASSERT(opened == BK_OK);
     bk_lsp_write_mark(&client->write, '{');
@@ -673,7 +729,9 @@ bk_result bk_lsp_sync_saved(bk_lsp_sync *self, bk_lsp_client *client, uint32_t n
     if (bk_lsp_offers_wants_text_saved(&client->offers)) write_whole(&client->write, one->document);
     bk_lsp_write_mark(&client->write, '}');
     BK_ASSERT(client->write.is_open);
-    return bk_lsp_client_told(client);
+    if (bk_lsp_client_told(client) == BK_OK) return BK_OK;
+    const bool never = bk_lsp_write_is_quiet(&client->write) || bk_lsp_sync_is_long(client, one);
+    return never ? BK_UNSUPPORTED : BK_LIMIT_REACHED;
 }
 
 void bk_lsp_sync_forget(bk_lsp_sync *self, bk_lsp_client *client, uint32_t number) {

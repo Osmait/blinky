@@ -29,7 +29,10 @@ blk_result blk_lsp_document_open(
 
 blk_result blk_lsp_document_changed(blk_lsp *lsp, uint32_t document) {
     BK_ASSERT(lsp != NULL);
-    return bk_lsp_result(bk_lsp_sync_changed(&lsp->sync, &lsp->client, document));
+    const bk_result changed = bk_lsp_sync_changed(&lsp->sync, &lsp->client, document);
+    const bk_lsp_document *one = bk_lsp_sync_get(&lsp->sync, document);
+    if (changed != BK_OK || one->notebook == 0) return bk_lsp_result(changed);
+    return bk_lsp_result(bk_lsp_notebooks_cell(&lsp->sync, &lsp->client, one));
 }
 
 blk_result blk_lsp_document_saved(blk_lsp *lsp, uint32_t document) {

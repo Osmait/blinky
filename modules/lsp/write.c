@@ -314,6 +314,12 @@ const uint8_t *bk_lsp_write_pending(const bk_lsp_write *self, uint32_t *bytes) {
     return &self->bytes[self->start];
 }
 
+bool bk_lsp_write_is_quiet(const bk_lsp_write *self) {
+    BK_ASSERT(!self->is_open);
+    BK_ASSERT(self->start <= self->end);
+    return self->start == self->end;
+}
+
 void bk_lsp_write_sent(bk_lsp_write *self, uint32_t bytes) {
     BK_ASSERT(!self->is_open);
     BK_ASSERT(bytes <= self->end - self->start);

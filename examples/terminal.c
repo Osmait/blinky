@@ -2485,7 +2485,8 @@ static void server_open(app *self) {
     if (size < 0 || size >= (int)sizeof(file)) return;
     if (!server_address(file, address, sizeof(address))) return;
     folder_find(file, folder);
-    if (!server_start(&help->link, &allocator, command, folder)) return;
+    const uint64_t bytes = blk_text_end(blk_document_text(self->document)).byte;
+    if (!server_start_for(&help->link, &allocator, command, folder, bytes)) return;
     blk_document_info info = {.size = sizeof(info)};
     (void)blk_document_info_get(self->document, &info);
     help->version = info.version;

@@ -70,5 +70,8 @@ void bk_lsp_write_value(bk_lsp_write *self, const bk_json *json, uint32_t node);
 /// What waits to be sent. It is valid until something else is written.
 const uint8_t *bk_lsp_write_pending(const bk_lsp_write *self, uint32_t *bytes);
 
+/// Nothing waits, so all of the room is for the next message. One that does not fit never will.
+bool bk_lsp_write_is_quiet(const bk_lsp_write *self);
+
 /// The first `bytes` of what waits were sent.
 void bk_lsp_write_sent(bk_lsp_write *self, uint32_t bytes);

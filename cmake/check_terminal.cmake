@@ -237,6 +237,11 @@ elseif(PART STREQUAL "helping")
   state(help_define.txt "abc def\nghi" "${escape}[B${escape}[24~" "${FOLDER}/help_define.txt    1:5")
   show(help_words.txt "abc" "${escape}h" "     1 abc\n  It is a fruit\n  or a word")
   show(help_words_gone.txt "abc" "${escape}h${escape}[C" "     1 abc")
+  # The server gets a file of 9 MB too, which is more than the usual room of its client.
+  string(REPEAT "\"key\": \"value\",\n" 580000 many)
+  set(row "\"key\": \"value\",\n")
+  show(help_words_large.txt "abc\n${many}" "${escape}h"
+    "     1 abc\n     2 ${row}     3 ${row}     4 ${row}     5 ${row}     6 ${row}     7 ${row}  It is a fruit\n  or a word")
   # What is long is there whole.
   set(server --server "${SERVER} long")
   string(REPEAT "0" 20480 zeros)

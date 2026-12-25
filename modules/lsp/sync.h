@@ -26,7 +26,7 @@ typedef struct bk_lsp_document {
     uint32_t version;       // Of the last text that was sent, or that waits to be sent.
     uint32_t content;       // The number that the document gives to that text.
     uint64_t commands;      // The version of the document then, which counts its commands.
-    uint64_t room;          // That all of its text takes, once it did not fit. Or zero.
+    uint64_t room;          // That all of its text takes at least, once it did not fit. Or zero.
     uint32_t address_mark;  // `bk_lsp_sync_mark` of its address.
     uint32_t address_bytes;
     uint32_t language_bytes;
@@ -53,6 +53,7 @@ typedef struct bk_lsp_notebook {
     bool is_late;   // The server has other cells. It is closed and opened again when there is room.
     bool is_closed; // Here. Then only the server has to know.
     bool is_wanted;
+    bool is_long; // With all of its cells it is longer than all of the room. Until one changes.
     uint8_t type[BK_LSP_LANGUAGE_BYTES_MAX];
     uint8_t address[BK_LSP_ADDRESS_BYTES_MAX];
 } bk_lsp_notebook;
@@ -111,6 +112,9 @@ uint64_t bk_lsp_sync_room(const bk_lsp_document *one);
 /// It did not fit. Counts its escapes too, so that nobody tries again until there is room.
 void bk_lsp_sync_measure(bk_lsp_document *one);
 
+/// All of its text is longer than all of the room, so it never goes.
+bool bk_lsp_sync_is_long(const bk_lsp_client *client, const bk_lsp_document *one);
+
 /// The server has the text of now.
 void bk_lsp_sync_done(const bk_lsp_client *client, bk_lsp_document *one);
 
@@ -118,13 +122,15 @@ void bk_lsp_sync_done(const bk_lsp_client *client, bk_lsp_document *one);
 bool bk_lsp_sync_close_alone(bk_lsp_client *client, bk_lsp_document *one);
 
 /// Whether the server may be asked about it. BK_LIMIT_REACHED if something of it, or of the cells
-/// around it, waits for room, and BK_UNSUPPORTED for a cell that the server does not want. One that
-/// does not want to be told of the texts has nothing that waits.
+/// around it, waits for room, and BK_UNSUPPORTED if it is too long for all of it, or for a cell
+/// that the server does not want. One that does not want to be told of the texts has nothing that
+/// waits.
 bk_result bk_lsp_sync_may_ask(
     const bk_lsp_sync *self, const bk_lsp_client *client, const bk_lsp_document *one);
 
 /// After each command, undo or redo. One that left the text as it was says nothing.
-/// BK_LIMIT_REACHED if the changes did not fit: the text goes later.
+/// BK_LIMIT_REACHED if the changes did not fit: the text goes later. BK_UNSUPPORTED if it is too
+/// long for that, until it is shorter.
 bk_result bk_lsp_sync_changed(bk_lsp_sync *self, bk_lsp_client *client, uint32_t number);
 
 bk_result bk_lsp_sync_saved(bk_lsp_sync *self, bk_lsp_client *client, uint32_t number);

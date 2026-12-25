@@ -99,6 +99,10 @@ static void server_listen(app *self, const uint8_t *bytes, uint64_t count) {
 }
 ```
 
+All the text of a file goes when it opens, so `out_bytes_max` of the client is also the longest file that the server gets,
+with its escapes. With zero it is 4 MiB. For a longer one, `blk_lsp_question_ask` and `blk_lsp_document_changed` answer
+`BLK_UNSUPPORTED`, and an app that wants it makes the client with twice the size of the file.
+
 After each command that changed the text, with none left out, `blk_lsp_document_changed` tells the server. Here a letter
 is typed, and the rest is what a real app does when it waits for its events:
 

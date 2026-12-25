@@ -8,7 +8,7 @@
 #include <stdlib.h>
 #include <string.h>
 
-#define BODY_MAX 4194304U
+#define BODY_MAX 16777216U
 #define TEXT_MAX 4096U
 #define SAID_MAX 1048576U
 #define LONG_BYTES 20480

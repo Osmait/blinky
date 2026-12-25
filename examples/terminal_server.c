@@ -89,12 +89,28 @@ static bool pipe_open(int ends[2]) {
            fcntl(ends[1], F_SETFD, FD_CLOEXEC) == 0;
 }
 
+// What a text takes when it goes, or zero for the usual one: its quotes and the ends of its lines
+// are two letters each, so it is twice the text at most in any file that a person reads.
+static uint32_t room_for(uint64_t text_bytes) {
+    const uint64_t usual = 1U << 22U;
+    const uint64_t most = 1U << 30U; // That the client takes.
+    const uint64_t room = text_bytes < most ? (2U * text_bytes) + (1U << 16U) : most;
+    if (room <= usual) return 0;
+    return room > most ? (uint32_t)most : (uint32_t)room;
+}
+
 bool server_start(
     server *self, const blk_allocator *allocator, const char *command, const char *folder) {
+    return server_start_for(self, allocator, command, folder, 0);
+}
+
+bool server_start_for(server *self, const blk_allocator *allocator, const char *command,
+    const char *folder, uint64_t text_bytes) {
     *self = (server){.in = -1, .out = -1};
     char address[3U * SERVER_PATH];
     if (!server_address(folder, address, sizeof(address))) return false;
-    const blk_lsp_options options = {.size = sizeof(options), .allocator = *allocator};
+    const blk_lsp_options options = {
+        .size = sizeof(options), .out_bytes_max = room_for(text_bytes), .allocator = *allocator};
     if (blk_lsp_create(&options, &self->lsp) != BLK_OK) return false;
     int in[2] = {-1, -1};
     int out[2] = {-1, -1};

@@ -62,6 +62,7 @@ static void notebook_choose(
     const bk_lsp_offers *offers = &client->offers;
     const blk_piece none = {.text = NULL};
     BK_ASSERT(notebook->number > 0);
+    notebook->is_long = false; // Its cells are others, or the ones that go.
     notebook->is_wanted = is_read &&
                           bk_lsp_offers_wants(offers, &address, type, none) == BK_LSP_WANTED_CELL;
     cells_run run = notebook_run(notebook);
@@ -252,17 +253,48 @@ static bool notebook_close_tell(
     return true;
 }
 
-// Whether there may be room for the texts of a run, so that nobody writes some MB for nothing.
-static bool cells_have_room(const bk_lsp_sync *self, const bk_lsp_client *client, cells_run run) {
-    uint32_t pending = 0;
+// What the texts of a run take at least.
+static uint64_t cells_room(const bk_lsp_sync *self, cells_run run) {
     uint64_t bytes = 0;
-    (void)bk_lsp_write_pending(&client->write, &pending);
-    BK_ASSERT(pending <= client->write.bytes_max);
+    BK_ASSERT(run.count <= self->documents_max);
     for (bk_lsp_document *one = run_next(self, &run); one != NULL; one = run_next(self, &run)) {
         BK_ASSERT(one->document != NULL);
         if (one->is_wanted) bytes += bk_lsp_sync_room(one);
     }
-    return bytes < client->write.bytes_max - pending;
+    return bytes;
+}
+
+// Whether there may be room for the texts of a run, so that nobody writes some MB for nothing.
+static bool cells_have_room(const bk_lsp_sync *self, const bk_lsp_client *client, cells_run run) {
+    uint32_t pending = 0;
+    (void)bk_lsp_write_pending(&client->write, &pending);
+    BK_ASSERT(pending <= client->write.bytes_max);
+    return cells_room(self, run) < client->write.bytes_max - pending;
+}
+
+// Opens it with all its cells. False if there is no room.
+static bool notebook_open_tell(
+    bk_lsp_sync *self, bk_lsp_client *client, bk_lsp_notebook *notebook) {
+    cells_run run = notebook_run(notebook);
+    BK_ASSERT(!notebook->is_told);
+    if (notebook->is_long) return false;
+    if (cells_have_room(self, client, run)) {
+        if (notebook_open_say(self, client, notebook)) {
+            notebook->is_told = true;
+            cells_told(self, client, run);
+            return true;
+        }
+        for (bk_lsp_document *one = run_next(self, &run); one != NULL; one = run_next(self, &run)) {
+            if (one->is_wanted) bk_lsp_sync_measure(one);
+        }
+        // With all of the room it never will, whatever else the message has.
+        notebook->is_long = bk_lsp_write_is_quiet(&client->write);
+    }
+    if (cells_room(self, notebook_run(notebook)) >= client->write.bytes_max) {
+        notebook->is_long = true;
+    }
+    BK_ASSERT(!notebook->is_told);
+    return false;
 }
 
 // Says all that the server does not know of one notebook. False if there is no room.
@@ -282,20 +314,7 @@ static bool notebook_tell(bk_lsp_sync *self, bk_lsp_client *client, bk_lsp_noteb
     for (bk_lsp_document *one = run_next(self, &run); one != NULL; one = run_next(self, &run)) {
         if (one->is_alone && !bk_lsp_sync_close_alone(client, one)) return false;
     }
-    if (notebook->is_wanted) {
-        run = notebook_run(notebook);
-        if (!cells_have_room(self, client, run)) return false;
-        if (!notebook_open_say(self, client, notebook)) {
-            cells_run late = run;
-            for (bk_lsp_document *one = run_next(self, &late); one != NULL;) {
-                if (one->is_wanted) bk_lsp_sync_measure(one);
-                one = run_next(self, &late);
-            }
-            return false;
-        }
-        notebook->is_told = true;
-        cells_told(self, client, run);
-    }
+    if (notebook->is_wanted && !notebook_open_tell(self, client, notebook)) return false;
     notebook->is_late = false;
     return true;
 }
@@ -482,6 +501,7 @@ bk_result bk_lsp_notebooks_changed(
 bk_result bk_lsp_notebooks_saved(bk_lsp_sync *self, bk_lsp_client *client, uint32_t number) {
     const bk_lsp_notebook *notebook = bk_lsp_sync_notebook(self, number);
     if (notebook == NULL) return BK_INVALID;
+    if (notebook->is_long) return BK_UNSUPPORTED;
     if (!notebook->is_told) return BK_OK;
     if (!notebooks_has(client, BLK_LSP_NOTEBOOK_DOCUMENT_DID_SAVE)) return BK_OK;
     const blk_piece text = {.text = notebook->address, .text_bytes = notebook->address_bytes};
@@ -491,8 +511,9 @@ bk_result bk_lsp_notebooks_saved(bk_lsp_sync *self, bk_lsp_client *client, uint3
     if (!bk_lsp_offers_wants_saved(&client->offers, &address, type)) return BK_OK;
     cells_run run = notebook_run(notebook);
     for (bk_lsp_document *one = run_next(self, &run); one != NULL; one = run_next(self, &run)) {
+        // One that the server does not want has nothing that waits.
         const bk_result may = bk_lsp_sync_may_ask(self, client, one);
-        if (may == BK_LIMIT_REACHED) return may;
+        if (may != BK_OK && one->is_wanted) return may;
     }
     if (notebook->is_late) return BK_LIMIT_REACHED;
     const bk_result opened = bk_lsp_client_tell(client, BLK_LSP_NOTEBOOK_DOCUMENT_DID_SAVE);
@@ -517,6 +538,17 @@ void bk_lsp_notebooks_close(bk_lsp_sync *self, bk_lsp_client *client, uint32_t n
     notebook->is_closed = true;
     BK_ASSERT(notebook->number == number);
     (void)notebook_tell(self, client, notebook);
+}
+
+bk_result bk_lsp_notebooks_cell(
+    bk_lsp_sync *self, bk_lsp_client *client, const bk_lsp_document *cell) {
+    bk_lsp_notebook *notebook = bk_lsp_sync_notebook(self, cell->notebook);
+    BK_ASSERT(notebook != NULL);
+    BK_ASSERT(cell->document != NULL);
+    if (!notebook->is_long) return BK_OK;
+    notebook->is_long = false;
+    (void)notebook_tell(self, client, notebook);
+    return notebook->is_long ? BK_UNSUPPORTED : BK_OK;
 }
 
 void bk_lsp_notebooks_forget(
