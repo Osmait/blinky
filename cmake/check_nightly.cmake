@@ -1,0 +1,37 @@
+# The fuzzers of the night end before GitHub stops them, and what they find is seen also if it does.
+#
+# Usage: cmake -D ROOT=folder -D WORKFLOW=file.yml -P cmake/check_nightly.cmake
+cmake_minimum_required(VERSION 3.25)
+# To install the compiler and to build. `ci.yml` builds every preset in less.
+set(building 15)
+file(READ "${WORKFLOW}" workflow)
+if(NOT workflow MATCHES "timeout-minutes: ([0-9]+)")
+  message(FATAL_ERROR "${WORKFLOW} does not say how many minutes it has")
+endif()
+set(minutes ${CMAKE_MATCH_1})
+if(NOT workflow MATCHES "BLK_FUZZ_SECONDS=([0-9]+)")
+  message(FATAL_ERROR "${WORKFLOW} does not say how long each fuzzer runs")
+endif()
+set(seconds ${CMAKE_MATCH_1})
+file(GLOB lists "${ROOT}/cmake/*.cmake")
+set(fuzzers 0)
+foreach(file IN LISTS lists)
+  file(STRINGS "${file}" calls REGEX "^ *blinky_fuzzer\\(")
+  list(LENGTH calls count)
+  math(EXPR fuzzers "${fuzzers} + ${count}")
+endforeach()
+file(READ "${ROOT}/CMakePresets.json" presets)
+string(JSON jobs GET "${presets}" testPresets 0 execution jobs)
+if(fuzzers EQUAL 0)
+  message(FATAL_ERROR "No file of cmake/ has a fuzzer")
+endif()
+math(EXPR turns "(${fuzzers} + ${jobs} - 1) / ${jobs}")
+math(EXPR needed "(${turns} * ${seconds} + 59) / 60 + ${building}")
+if(needed GREATER minutes)
+  message(FATAL_ERROR "${fuzzers} fuzzers of ${seconds} seconds, ${jobs} at a time, and ${building} "
+    "minutes to build them take ${needed} minutes, and the job has ${minutes}")
+endif()
+# A job that takes too long is cancelled, which is no failure.
+if(NOT workflow MATCHES "if: failure\\(\\) \\|\\| cancelled\\(\\)\n +run: find build/fuzz -name 'crash-")
+  message(FATAL_ERROR "${WORKFLOW} does not show what a fuzzer found if the job is stopped")
+endif()

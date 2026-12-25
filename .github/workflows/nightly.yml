@@ -27,9 +27,11 @@ jobs:
           sudo apt-get install --yes clang-23 clang-format-23 clang-tidy-23 lld-23 llvm-23 \
             libclang-rt-23-dev gcc gcc-multilib ninja-build
           echo "/usr/lib/llvm-23/bin" >> "$GITHUB_PATH"
-      - run: cmake --preset fuzz -D BLK_FUZZ_SECONDS=3600
+      # Four at a time, all of them end before the job does. `cmake/check_nightly.cmake` counts them.
+      - run: cmake --preset fuzz -D BLK_FUZZ_SECONDS=480
       - run: cmake --build --preset fuzz
       - run: ctest --preset fuzz
       - name: Show the input that failed
-        if: failure()
+        # A job that takes too long is cancelled, and that is no failure.
+        if: failure() || cancelled()
         run: find build/fuzz -name 'crash-*' -exec sh -c 'echo "$1"; base64 "$1"' _ {} \;
