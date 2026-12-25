@@ -126,6 +126,10 @@ bool bk_vim_target_text(
     }
     if (!bk_vim_find_paragraph(window, &target->place, &paragraph)) return false;
     if (paragraph.is_inclusive) target->reach = BK_VIM_INCLUSIVE;
+    if (move->motion == BK_VIM_MOTION_SECTION && move->op == BK_VIM_OP_NONE) {
+        // The end of the text is only for an operator.
+        target->place.column = bk_vim_first_column(window, target->place.row);
+    }
     BK_ASSERT(target->place.row <= bk_vim_row_last(window));
     return true;
 }

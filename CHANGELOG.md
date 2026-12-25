@@ -688,6 +688,8 @@ Versions 0.x may break the API. Each one says how to move to it.
   number, says `1 line`, and how many times a shift was done; `:>` and a yank of a block have it too.
 - In Vim with `surroundstyle=vim`, surrounding lines keeps their tabs also with `sw=0`, which the guide tells an app to say.
   It took all of them away.
+- In Vim, `]]`, `[[`, `][` and `[]` without an operator go to the first letter of the line, also where there are no more
+  sections. `]]` went to the last letter of the text, and `v]]d` deleted its last line whole.
 
 ## 0.8: language servers
 

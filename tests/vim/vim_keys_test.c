@@ -782,6 +782,34 @@ static void an_operator_after_a_line_finds_the_text_as_it_is(void) {
     check_typed(cases, sizeof(cases) / sizeof(cases[0]));
 }
 
+static void a_section_that_is_not_there_goes_to_a_first_letter(void) {
+    static const typed_case cases[] = {
+        {"one two\nthree\n  foo bar", "]]", "one two\nthree\n  foo bar", 16},
+        {"one two\nthree\n  foo bar", "v]]d", "oo bar", 0},
+        {"one two\nthree\n  foo bar", "d]]", "", 0},
+        {"one two\nthree\n  foo bar", "][", "one two\nthree\n  foo bar", 16},
+        {"one two\nthree\n  foo bar", "v][d", "oo bar", 0},
+        {"one two\nthree\n  foo bar", "d][", "  foo bar", 2},
+        {"  one two\nthree\n  foo bar", "G[[", "  one two\nthree\n  foo bar", 2},
+        {"  one two\nthree\n  foo bar", "G$v[[d", "  ", 1},
+        {"  one two\nthree\n  foo bar", "G$d[[", "r", 0},
+        {"  one two\nthree\n  foo bar", "G[]", "  one two\nthree\n  foo bar", 2},
+        {"  one two\nthree\n  foo bar", "G$v[]d", "  ", 1},
+        {"  one two\nthree\n  foo bar", "G$d[]", "r", 0},
+        {"\tone", "$]]", "\tone", 1},
+        {"a\n   ", "]]", "a\n   ", 4},
+        {"   \na", "G[[", "   \na", 2},
+        {"a\n{\n b\n}\n{\n c\n}\n d e", "2]]", "a\n{\n b\n}\n{\n c\n}\n d e", 9},
+        {"a\n{\n b\n}\n{\n c\n}\n d e", "3]]", "a\n{\n b\n}\n{\n c\n}\n d e", 17},
+        {"one\n  two three\n four", "]]k", "one\n  two three\n four", 5},
+        {"one\n two three", "<C-v>]]d", "e\nwo three", 0},
+        // A paragraph goes on to the last letter.
+        {"one two\n three four", "}", "one two\n three four", 18},
+        {"one two\n three four", "v}d", "", 0},
+    };
+    check_typed(cases, sizeof(cases) / sizeof(cases[0]));
+}
+
 int main(void) {
     static const test_case cases[] = {
         TEST_CASE(a_change_of_an_area_is_done_again_over_one_as_large),
@@ -793,6 +821,7 @@ int main(void) {
         TEST_CASE(an_area_that_was_replaced_is_selected_again),
         TEST_CASE(a_motion_may_be_made_of_letters),
         TEST_CASE(a_motion_of_letters_may_end_with_the_text),
+        TEST_CASE(a_motion_of_letters_may_end_with_the_text),
         TEST_CASE(an_insert_has_its_count_without_a_key_too),
         TEST_CASE(a_count_makes_an_area_as_large), TEST_CASE(a_count_makes_the_last_area_again),
         TEST_CASE(the_size_of_an_area_is_in_columns),
@@ -800,6 +829,7 @@ int main(void) {
         TEST_CASE(a_count_of_tags_larger_than_there_are_is_a_mistake),
         TEST_CASE(a_count_of_sentences_larger_than_there_are_is_a_mistake),
         TEST_CASE(small_differences_with_vim_are_gone), TEST_CASE(a_search_may_go_on_from_another),
-        TEST_CASE(an_operator_after_a_line_finds_the_text_as_it_is)};
+        TEST_CASE(an_operator_after_a_line_finds_the_text_as_it_is),
+        TEST_CASE(a_section_that_is_not_there_goes_to_a_first_letter)};
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }
