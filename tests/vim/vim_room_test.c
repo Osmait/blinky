@@ -14,6 +14,7 @@
 #include <string.h>
 
 #define LINES 1500U
+#define MANY_LINES 12000U
 #define LITTLE_BYTES (1U << 16U)
 #define KEYS_MAX 6U
 #define NOW_BYTES ((1U << 21U) + 1U)
@@ -266,6 +267,48 @@ static void a_long_step_stops_and_is_undone_whole(void) {
     }
 }
 
+/// A command that deletes and then writes has two edits, and the step may be full between them.
+static void a_long_step_has_room_for_both_edits_or_for_none(void) {
+    static const char *const commands[] = {":%normal! Vp<CR>", ":%normal! wviwp<CR>",
+        ":g/one/normal! wviwp<CR>", ":%normal! v$p<CR>", ":%normal! viw\"0p<CR>"};
+    static char many[301];
+    for (uint32_t at = 0; at + 1U < sizeof(many); at += 1) many[at] = "one two(x)\n"[at % 11U];
+    for (uint32_t index = 0; index < 5U * 8U; index += 1) {
+        vim_world world;
+        vim_world_open(
+            &world, vim_piece(many), 0, (vim_world_size){.undo_steps = 19U + (index % 8U)});
+        TEST_CHECK(vim_world_keys(&world, "yiw") == BLK_OK);
+        (void)vim_world_keys(&world, commands[index / 8U]);
+        const blk_vim_state state = vim_world_state(&world);
+        TEST_CHECK(message_is(&state, "Too many changes for one step of undo"));
+        while (blk_document_undo(world.document, NULL) == BLK_OK) {
+        }
+        vim_world_check(&world, many, vim_world_state(&world).cursor);
+        vim_world_close(&world);
+    }
+}
+
+/// It asks for the room of the long step too, so an app that answers has all of it done.
+static void a_long_step_asks_for_the_room_of_all_its_edits(void) {
+    static char many[MANY_LINES * 8U]; // Without a line break at the end.
+    static char now[sizeof(many)];
+    for (uint32_t at = 0; at + 1U < sizeof(many); at += 1) many[at] = "one two\n"[at % 8U];
+    many[0] = 'x';
+    vim_world world;
+    vim_world_open(&world, vim_piece(many), 0,
+        (vim_world_size){.undo_steps = 100000, .document_bytes = 4200000});
+    world.gives_room = true;
+    TEST_CHECK(vim_world_keys(&world, "yiw") == BLK_OK);
+    TEST_CHECK(vim_world_keys(&world, ":%normal! viw\"0p<CR>") == BLK_OK);
+    TEST_CHECK(vim_world_text(&world, now, sizeof(now)) == sizeof(many) - 1U);
+    uint32_t changed = 0;
+    for (uint32_t at = 0; at < sizeof(many); at += 8U) {
+        changed += memcmp(now + at, "xne two", 7) == 0 ? 1U : 0U;
+    }
+    TEST_CHECK(changed == MANY_LINES);
+    vim_world_close(&world);
+}
+
 /// Who types is never stopped by an insert that has too many changes: what goes is its undo.
 static void typing_goes_on_when_its_step_is_full(void) {
     vim_world world;
@@ -353,7 +396,9 @@ int main(void) {
         TEST_CASE(the_keys_after_it_wait), TEST_CASE(without_more_room_it_says_so),
         TEST_CASE(too_many_edits_for_one_step_are_told_apart),
         TEST_CASE(typing_goes_on_when_its_step_is_full),
-        TEST_CASE(a_long_step_stops_and_is_undone_whole), TEST_CASE(a_text_waits_too),
+        TEST_CASE(a_long_step_stops_and_is_undone_whole),
+        TEST_CASE(a_long_step_has_room_for_both_edits_or_for_none),
+        TEST_CASE(a_long_step_asks_for_the_room_of_all_its_edits), TEST_CASE(a_text_waits_too),
         TEST_CASE(a_text_of_the_clipboard_waits_twice), TEST_CASE(an_escape_forgets_the_request)};
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

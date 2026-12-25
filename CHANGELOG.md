@@ -538,6 +538,9 @@ Versions 0.x may break the API. Each one says how to move to it.
   same with `@a`. A mapping to `q` ends it without taking off a key.
 - After CTRL-O and a command that takes away the end of the line, as `D`, what is typed goes at the end, and not before the last
   letter. After a put or `~` it goes after what they wrote, and `.` does its change and does not write its keys in the text.
+- A put over a selection, a change of surround or a register in Replace mode, in a long step of undo of `:normal`, `:g` or a
+  macro, asks for the room that it needs. It stopped half way with "The document has no room for it", or lost the start of the
+  step in silence.
 
 ## 0.8: language servers
 

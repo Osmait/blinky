@@ -170,7 +170,11 @@ static bool room_question(
 
 bool bk_vim_room_ask(bk_vim_window *window, uint64_t edits, uint64_t bytes) {
     const blk_edit nothing = {.text = NULL};
-    const blk_command command = {.size = sizeof(command), .edits = &nothing, .count = 1};
+    // The edits that come go in the step of undo of the change that is open, if it has some.
+    const blk_command command = {.size = sizeof(command),
+        .flags = window->change_has_edits ? BLK_COMMAND_CONTINUES : 0U,
+        .edits = &nothing,
+        .count = 1};
     BK_ASSERT(window->buffer != NULL);
     BK_ASSERT(edits > 0);
     return room_question(window, &command, edits + MORE_EDITS, bytes + MORE_BYTES);
