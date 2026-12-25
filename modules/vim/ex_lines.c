@@ -68,7 +68,6 @@ static bk_vim_edits ex_lines_deletes(
 static bool ex_lines_delete_each(bk_vim_window *window, bk_vim_frame *frame) {
     uint32_t count = bk_vim_ex_lines_at_once(window, frame);
     bool is_last = false;
-    const uint32_t size = bk_vim_size(window);
     const bk_vim_edits edits = ex_lines_deletes(window, frame, &count, &is_last);
     if (!bk_vim_edits_fit(window, &edits)) return false;
     BK_ASSERT(edits.count > 0);
@@ -80,7 +79,8 @@ static bool ex_lines_delete_each(bk_vim_window *window, bk_vim_frame *frame) {
         if (!bk_vim_delete_keep(window, &region, 0)) return false;
     }
     const blk_edit *last = &edits.all[edits.count - 1U];
-    const bool is_all = last->start == 0 && last->end == size && is_last;
+    const bool is_all = count ==
+                        bk_vim_row_last(window) + 1U; // Not by bytes: a line may have none.
     const uint32_t place = bk_vim_edits_move(&edits, (uint32_t)last->start, false);
     frame->line_at += count; // The edits move the lines that are left.
     if (!bk_vim_edits_apply(window, &edits)) return false;

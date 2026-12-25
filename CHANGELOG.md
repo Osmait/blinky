@@ -620,6 +620,8 @@ Versions 0.x may break the API. Each one says how to move to it.
 - In Vim, `''` goes back after `:s` and `:g`. CTRL-H is the same as Backspace in Normal mode, and goes to the line
   before. Delete after a count takes its last digit away. And `'[` and `']` are set by `:s`, by the shifts and by an
   insert, and end where Vim has them after `~`, `gu` and `gU`.
+- - In Vim, `dd` works after a `:g` that deletes all the lines but an empty first one. It did nothing, and `p` put an
+  old line.
 
 ## 0.8: language servers
 

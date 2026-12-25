@@ -733,6 +733,7 @@ static void a_global_at_once_is_as_line_by_line(void) {
     static const char *const after[] = {"j", "A!<Esc>", "u", "u", "<C-r>", "<C-r>", "'[ix<Esc>",
         "']ix<Esc>", "'.iy<Esc>", "mb'aiz<Esc>", "p", "\"2p", "\"9P", "\"-p", ":s<CR>", ":&&<CR>",
         "n", "u", "u", "``ij<Esc>", "g;ik<Esc>", "u"};
+    static const char *const at_once[] = {"dd", "p", "u", "u"};
     test_random random = {.state = 1234};
     for (uint32_t run = 0; run < 2U * PATTERNS * COMMANDS; run += 1) {
         static char text[8192];
@@ -743,6 +744,9 @@ static void a_global_at_once_is_as_line_by_line(void) {
         // The long ones need several edits, for there is little room for them.
         const bool is_long = run % 16U == 0;
         write_lines(&random, text, sizeof(text), is_long ? 600U : 40U);
+        // Only an empty first line may be left.
+        const bool is_short = run % 5U == 1U;
+        if (is_short) (void)snprintf(text, sizeof(text), "\na one\na");
         const uint32_t down = (uint32_t)(test_random_next(&random) % 30U);
         for (uint32_t index = 0; index < 2; index += 1) {
             vim_world_open(&worlds[index], vim_piece(text), 0,
@@ -753,6 +757,11 @@ static void a_global_at_once_is_as_line_by_line(void) {
             TEST_CHECK(vim_world_keys(&worlds[index], keys) == BLK_OK);
         }
         check_same(&worlds[0], &worlds[1]);
+        for (uint32_t index = 0; is_short && index < 4U; index += 1) {
+            TEST_CHECK(vim_world_keys(&worlds[0], at_once[index]) == BLK_OK);
+            TEST_CHECK(vim_world_keys(&worlds[1], at_once[index]) == BLK_OK);
+            check_same(&worlds[0], &worlds[1]);
+        }
         for (uint32_t index = 0; index < sizeof(after) / sizeof(after[0]); index += 1) {
             TEST_CHECK(vim_world_keys(&worlds[0], after[index]) == BLK_OK);
             TEST_CHECK(vim_world_keys(&worlds[1], after[index]) == BLK_OK);

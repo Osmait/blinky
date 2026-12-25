@@ -851,6 +851,24 @@ static void a_normal_goes_over_the_lines_of_the_start(void) {
     CHECK_ROWS(rows);
 }
 
+/// One line is left, and it is not a text without lines.
+static void an_empty_line_is_left_by_a_global(void) {
+    static const commands_row rows[] = {
+        {"\nx", ":g/x/d<CR>ddp", "\n", 1, ""},
+        {"\nx", ":g/x/.d<CR>ddp", "\n", 1, ""},
+        {"\nx\nx", ":g/x/d<CR>ddp", "\n", 1, ""},
+        {"\n\nx", ":g/x/d<CR>ddp", "\n", 1, ""},
+        {"\nx", ":v/^$/d<CR>ddp", "\n", 1, ""},
+        {"x", ":g/x/d<CR>ddp", "\nx", 1, ""},
+        {"x\nx", ":g/x/d<CR>ddp", "\nx", 1, ""},
+        {"\n\n", ":g/^$/d<CR>ddp", "\n", 1, ""},
+        {"\nx", ":2d<CR>ddp", "\n", 1, ""},
+        {"\nx", ":%d<CR>ddp", "\n\nx", 1, ""},
+        {"\nx", ":g/x/d<CR>yyp", "\n", 1, ""},
+    };
+    CHECK_ROWS(rows);
+}
+
 int main(void) {
     static const test_case cases[] = {TEST_CASE(a_match_over_lines_is_not_found_again_inside),
         TEST_CASE(a_global_over_lines_goes_line_by_line),
@@ -865,6 +883,7 @@ int main(void) {
         TEST_CASE(a_global_is_one_jump), TEST_CASE(a_change_sets_its_marks),
         TEST_CASE(a_change_of_many_lines_sets_its_marks),
         TEST_CASE(a_motion_starts_the_marks_of_a_shift), TEST_CASE(marks_stay_in_the_line),
-        TEST_CASE(a_normal_goes_over_the_lines_of_the_start)};
+        TEST_CASE(a_normal_goes_over_the_lines_of_the_start),
+        TEST_CASE(an_empty_line_is_left_by_a_global)};
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }
