@@ -38,6 +38,9 @@ Versions 0.x may break the API. Each one says how to move to it.
 - `blk_grammars_of_file` gives only the grammars that a file needs, before any is loaded: its own one, and the ones that go
   inside of it. Loading them takes less than a millisecond for most languages, and all of them took 53. Both examples use it,
   and the one of the terminal opens 3 MB of text in 6 ms, where it took 46.
+- The usual limits of `blk_vim_options` are wider: 256 MiB for one command, 64 MiB for the registers, and 1,000,000 rows of a
+  block. They were 16 MiB, 4 MiB and 10,000, and `ggdG` over a file of 3 MB was refused. An app on a system that gives all
+  the memory at once, and not when it is touched, has to say its own.
 - An edit with `BLK_COMMAND_CONTINUES` takes the same however many its step of undo has.
 - `blk_document_brackets_tokens_set` says how to find the lines that have other tokens after several edits.
 - Undo forgets no older step only to be able to redo the last one.

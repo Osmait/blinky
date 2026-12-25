@@ -41,8 +41,7 @@ the median of three runs that took turns. **The text at the end is the same, byt
 | `*`, 500 times | 10 | 224 |
 | 5,000 steps of undo | 34 | 1,318 |
 
-The limits of the module were wider than the usual ones, as in `examples/window/`: with those, `ggdG` over 3 MB is
-refused.
+The room of one command was 512 MiB. The usual one is 256 MiB since that evening, and it refuses none of these.
 
 ## The whole program
 

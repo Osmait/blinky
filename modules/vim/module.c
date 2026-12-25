@@ -39,14 +39,14 @@ static uint32_t module_or(uint32_t value, uint32_t instead) {
 
 static blk_vim_options module_limits(const blk_vim_options *options) {
     blk_vim_options own = *options;
-    own.work_bytes_max = module_or(own.work_bytes_max, 1U << 24U);
-    own.text_bytes_max = module_or(own.text_bytes_max, 1U << 22U);
+    own.work_bytes_max = module_or(own.work_bytes_max, 1U << 28U);
+    own.text_bytes_max = module_or(own.text_bytes_max, 1U << 26U);
     own.keys_max = module_or(own.keys_max, 1U << 16U);
     own.repeat_keys_max = module_or(own.repeat_keys_max, 1U << 14U);
     own.mappings_max = module_or(own.mappings_max, 512);
     own.mapping_keys_max = module_or(own.mapping_keys_max, 1U << 14U);
     own.insert_bytes_max = module_or(own.insert_bytes_max, 1U << 16U);
-    own.block_rows_max = module_or(own.block_rows_max, 10000);
+    own.block_rows_max = module_or(own.block_rows_max, 1000000);
     own.windows_max = module_or(own.windows_max, 16);
     own.events_max = module_or(own.events_max, 256);
     own.event_bytes_max = module_or(own.event_bytes_max, 1U << 16U);

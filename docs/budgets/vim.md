@@ -24,8 +24,8 @@ usual ones are in parentheses.
 
 | What | How much | What happens at the limit |
 | --- | --- | --- |
-| Room of one key | `work_bytes_max` (16 MiB) | The lines, the edits and the texts of one command. It is empty again after each key. A command that does not fit changes nothing, and the call answers `BLK_LIMIT_REACHED` |
-| Registers | `text_bytes_max` (4 MiB), all together | The oldest of `"2` to `"9` go first. If that is not enough, the yank or the delete is refused, and the text stays |
+| Room of one key | `work_bytes_max` (256 MiB) | The lines, the edits and the texts of one command. It is empty again after each key. A command that does not fit changes nothing, and the call answers `BLK_LIMIT_REACHED` |
+| Registers | `text_bytes_max` (64 MiB), all together | The oldest of `"2` to `"9` go first. If that is not enough, the yank or the delete is refused, and the text stays |
 | Keys that wait | `keys_max` (65,536) × 8 bytes | What mappings, macros, `:normal` and `.` still have to type. A mapping that does not fit ends as one that calls itself: `E223` |
 | Commands inside of others | 2 × 32 × 112 bytes | `:g`, `:normal`, a line with bars, a text that the app writes at once, and an insert with a count. One more is refused with `E192`. The second half is of the one that may have to start again |
 | Mappings | `mappings_max` (512) × 24 bytes, and `mapping_keys_max` (16,384) × 4 | `:map` ends with an error |
@@ -37,11 +37,14 @@ usual ones are in parentheses.
 | The insert of a window | 5 × `insert_bytes_max` (64 KiB): what is typed, and what Replace took away | As what `.` repeats |
 | A buffer | `windows_max` × 8.8 KiB | It has always one, for there is a place for each window |
 | Its undo cursors | 1,024 × 8 bytes, of those | Undo that is older leaves the cursor in the first line that changed |
-| Rows of a block that is inserted | `block_rows_max` (10,000) × 4 bytes | The insert is refused |
+| Rows of a block that is inserted | `block_rows_max` (1,000,000) × 4 bytes | The insert is refused |
 | The pattern that runs | One `blk_pattern`, of the core | A pattern that does not fit in it is refused as one that is wrong |
 
-With the usual limits it is some 27 MiB, and most of it is the room of one key: a system that gives memory when it is touched
-gives only what the longest command used.
+With the usual limits it asks for 332 MiB, and most of it is the room of one key: a system that gives memory when it is
+touched gives only what the longest command used. A module that did nothing yet uses 2.7 MB. **An app on a system that gives
+all of it at once has to say its own limits.** They were 16 MiB, 4 MiB and 10,000 rows until December 24, 2026, and then 8 of
+the 37 commands of `docs/benchmarks/neovim.md` were refused over 3 MB of text. Now none is. Over 12 MB only one of
+the 20 that change all of the text was, `:%s/o/xy/g`, for its 1,200,000 edits were more than the steps of undo of the app.
 
 In a document, a buffer takes one anchor for each mark that is set, up to 40, and a window one for each jump, up to 101.
 

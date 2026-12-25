@@ -615,6 +615,30 @@ static void the_keys_near_the_cursor_do_not_need_the_line(void) {
     }
 }
 
+/// An app that gives no limits: a file of 3 MB has room for what changes all of it.
+static void the_usual_limits_are_enough_for_a_large_file(void) {
+    enum { LINES = 100000, LINE_BYTES = 30 };
+    static char text[(LINES * LINE_BYTES) + 1];
+    (void)memset(text, 'a', sizeof(text) - 1U);
+    for (uint32_t line = 1; line <= LINES; line += 1) text[(line * LINE_BYTES) - 1U] = '\n';
+    static const char *const keys[] = {"ggdG", ":%><CR>", "gg<C-v>G$Ax<Esc>"};
+    for (uint32_t index = 0; index < sizeof(keys) / sizeof(keys[0]); index += 1) {
+        vim_world world;
+        vim_world_open(&world, vim_piece(text), 0,
+            (vim_world_size){.document_bytes = 1U << 24U, .undo_steps = 4U * LINES});
+        blk_vim_destroy(world.vim);
+        const blk_vim_options usual = {
+            .size = sizeof(usual), .allocator = app_allocator(&world.memory)};
+        TEST_CHECK(blk_vim_create(&usual, &world.vim) == BLK_OK);
+        TEST_CHECK(blk_vim_window_open(world.vim, world.document, world.editor, world.view,
+                       &world.window) == BLK_OK);
+        world.gives_room = true;
+        TEST_CHECK(vim_world_keys(&world, keys[index]) == BLK_OK);
+        TEST_CHECK(vim_world_state(&world).message.text_bytes == 0 || keys[index][0] == ':');
+        vim_world_close(&world);
+    }
+}
+
 /// The commands of the screen count lines, or do nothing.
 static void without_a_view_it_works_too(void) {
     vim_world world;
@@ -724,6 +748,7 @@ int main(void) {
         TEST_CASE(a_command_that_fills_its_room_says_what_it_did),
         TEST_CASE(a_line_that_does_not_fit_is_refused),
         TEST_CASE(the_keys_near_the_cursor_do_not_need_the_line),
+        TEST_CASE(the_usual_limits_are_enough_for_a_large_file),
         TEST_CASE(without_a_view_it_works_too), TEST_CASE(a_global_at_once_is_as_line_by_line)};
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }
