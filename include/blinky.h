@@ -1724,7 +1724,7 @@ blk_result blk_view_info_get(blk_view *view, blk_view_info *info);
 #define BLK_GUIDES_BY_KIND 256U      // `independentColorPoolPerBracketType`.
 
 #define BLK_GUIDE_INDENT 0U
-#define BLK_GUIDE_PAIR 1U   // Down, on its left side.
+#define BLK_GUIDE_PAIR 1U   // Down, at `x`.
 #define BLK_GUIDE_TOP 2U    // Across, at the top of the row.
 #define BLK_GUIDE_BOTTOM 3U // Across, at its bottom.
 
@@ -1733,7 +1733,7 @@ typedef struct blk_guide {
     uint32_t kind;  // BLK_GUIDE_...
     uint32_t level; // From zero, for its colour. The one of a pair is the one of its brackets.
     uint32_t is_active;
-    uint64_t x;     // Units from the start of the text.
+    uint64_t x;     // Units from the left of the text, also in a line from right to left.
     uint64_t width; // Of one across. The others have the width of a column.
 } blk_guide;
 
@@ -1742,7 +1742,7 @@ typedef struct blk_guides {
     uint32_t flags;      // BLK_GUIDES_INDENTS and the ones after it.
     uint32_t row_first;  // The ones of the last frame, or other ones. Past the end, the last one.
     uint32_t rows_count; // Up to `rows_max` of the view.
-    blk_guide *guides;   // Where they go: by row, and from the left to the right.
+    blk_guide *guides;   // Where they go: by row, and from the start of its line on.
     uint32_t guides_max;
     // What it answers.
     uint32_t guides_count;
