@@ -10,6 +10,7 @@
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
+#include <stdio.h>
 #include <string.h>
 
 /// Some keys over a text, and how it ends.
@@ -275,8 +276,64 @@ static void after_ctrl_o_a_dot_is_a_command(void) {
         {text, "iab<C-o>zz<C-o>zz<Esc>w.", "abfoo abbar baz", 7},
         {text, "iab<C-o>x<C-o>zz<Esc>w.", "aboo ar baz", 5},
         {text, "iab<Left><C-o>zz<Esc>w.", "abfoo abbar baz", 7},
+        // `@:` types the line again, and that is a command too.
+        {"foo bar bbaz", "wi<C-o>:s/b/X/<CR>Z<C-o>@:Y<Esc>", "YZfoo Xar Xbaz", 0},
+        {"foo bar bbaz", ":s/b/X/<CR>u$i<C-o>2@:Y<Esc>", "Yfoo Xar Xbaz", 0},
     };
     check_typed(cases, sizeof(cases) / sizeof(cases[0]));
+}
+
+/// What Neovim 0.13 does with a macro after CTRL-O: all of its keys are commands, and then the
+/// insert goes on. One that fails leaves Normal mode, as in Vim too. The first line is the macro.
+static void after_ctrl_o_all_of_a_macro_is_commands(void) {
+    static const struct {
+        const char *macro;
+        const char *keys;
+        const char *after;
+        uint64_t cursor;
+    } cases[] = {
+        {"xx", "wi<C-o>@aZ<Esc>", "foo Zr baz qux", 4},
+        {"xx", "wi<C-o>2@aZ<Esc>", "foo Zbaz qux", 4},
+        {"xx", "wi<C-o>@aZ<Esc>w.", "foo Zr Zbaz qux", 7},
+        {"xx", "wi<C-o>@a<Esc>w.", "foo  baz qux", 4},
+        {"xx", "wi<C-o>@aZ<Esc>u", "foo r baz qux", 4},
+        {"xx", "wiab<C-o>@aZ<Esc>w.", "foo abZr Zbaz qux", 9},
+        {"xx", "wR<C-o>@aZY<Esc>", "foo ZYbaz qux", 5},
+        {"xwx", "wi<C-o>@aZ<Esc>", "foo ar Zaz qux", 7},
+        {"dw", "wi<C-o>@aZ<Esc>", "foo Zbaz qux", 4},
+        {"$x", "wi<C-o>@aZ<Esc>", "foo bar baz qZu", 13},
+        {"~~", "wi<C-o>@aZ<Esc>", "foo BAZr baz qux", 6},
+        {"$", "wi<C-o>@aZ<Esc>", "foo bar baz quZx", 14},
+        // It goes after the last letter if it was there and nobody left the line.
+        {"zz", "A<C-o>@aZ<Esc>", "foo bar baz quxZ", 15},
+        {"xx", "A<C-o>@aZ<Esc>", "foo bar baz qZ", 13},
+        // Without a change, the insert is still what `.` does.
+        {"zz", "wiab<C-o>@a<Esc>w.", "foo abbar abbaz qux", 11},
+        // One that inserts, with a CTRL-O of its own.
+        {"wihe", "wi<C-o>@aZ<Esc>", "foo bar heZbaz qux", 10},
+        {"wihe\x1B", "wi<C-o>@aZ<Esc>", "foo bar hZebaz qux", 9},
+        {"wix\x0Fxy", "i<C-o>@aZ<Esc>", "foo xyZar baz qux", 6},
+        {"wix\x0Fxy\x1Bx", "i<C-o>@aZ<Esc>", "foo xZar baz qux", 5},
+        {"xw.", "wi<C-o>@aZ<Esc>", "foo ar Zaz qux", 7},
+        // One that leaves an area, which its operator ends.
+        {"viw", "wi<C-o>@adZ<Esc>", "foo Z baz qux", 4},
+        // One that fails ends there, and the rest are commands.
+        {"fZx", "wi<C-o>@a", "foo bar baz qux", 4},
+        // One of a command of `:` is all inside of it.
+        {"xx", "wi<C-o>:normal @a<CR>Z<Esc>", "foo Zr baz qux", 4},
+    };
+    for (uint32_t index = 0; index < sizeof(cases) / sizeof(cases[0]); index += 1) {
+        char text[128];
+        const int size = snprintf(text, sizeof(text), "%s\nfoo bar baz qux", cases[index].macro);
+        TEST_CHECK(size > 0 && size < (int)sizeof(text));
+        vim_world world;
+        vim_world_open(&world, vim_piece(text), 0, (vim_world_size){0});
+        TEST_CHECK(vim_world_keys(&world, "\"ay$dd") == BLK_OK);
+        TEST_CHECK(vim_world_keys(&world, cases[index].keys) == BLK_OK);
+        TEST_CHECK(vim_world_state(&world).mode == BLK_VIM_NORMAL);
+        vim_world_check(&world, cases[index].after, cases[index].cursor);
+        vim_world_close(&world);
+    }
 }
 
 /// `:help i_0_CTRL-D`, as Neovim 0.13.
@@ -374,6 +431,7 @@ int main(void) {
         TEST_CASE(replace_mode_is_as_a_list_of_letters),
         TEST_CASE(after_one_command_the_insert_goes_on_where_it_ended),
         TEST_CASE(after_ctrl_o_a_dot_is_a_command),
+        TEST_CASE(after_ctrl_o_all_of_a_macro_is_commands),
         TEST_CASE(ctrl_d_after_a_zero_takes_all_the_indentation),
         TEST_CASE(an_indentation_that_nobody_typed_does_not_stay),
         TEST_CASE(in_the_indentation_a_tab_is_a_shiftwidth)};

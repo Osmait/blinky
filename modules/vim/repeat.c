@@ -4,6 +4,7 @@
 #include "base/assert.h"
 
 #include "vim/ex.h"
+#include "vim/key.h"
 #include "vim/letters.h"
 #include "vim/notation.h"
 #include "vim/registers.h"
@@ -90,6 +91,22 @@ bool bk_vim_macro_end(bk_vim_window *window) {
     return is_kept;
 }
 
+/// After CTRL-O, all the keys of a macro are commands, and so is the line of `@:`. The insert goes
+/// on after them, with a key that waits below, so one that fails takes it away too.
+static void repeat_leave_insert(bk_vim_window *window) {
+    bk_vim_insert *insert = &window->insert;
+    BK_ASSERT(insert->one_command <= 2);
+    // One of a `:normal` is all inside of the command of CTRL-O.
+    if (insert->one_command == 0) return;
+    if (window->vim->frames_count > insert->one_command_frames) return;
+    const uint32_t back = insert->one_command_replaces ? BK_VIM_KEY_REPLACE_AGAIN
+                                                       : BK_VIM_KEY_INSERT_AGAIN;
+    (void)bk_vim_stuff(window->vim, &back, 1, false);
+    insert->one_command = 0;
+    window->is_one_command = false;
+    BK_ASSERT(window->mode != BK_VIM_INSERT);
+}
+
 bool bk_vim_macro_type(bk_vim_window *window, uint32_t reg, uint32_t count) {
     struct blk_vim *vim = window->vim;
     BK_ASSERT(count > 0);
@@ -98,6 +115,7 @@ bool bk_vim_macro_type(bk_vim_window *window, uint32_t reg, uint32_t count) {
     if (name == ':') {
         if (vim->command_last.size == 0) return false;
         vim->macro_last = ':';
+        repeat_leave_insert(window);
         return bk_vim_ex_repeat(window, count);
     }
     bk_vim_register_text text = {0};
@@ -106,6 +124,7 @@ bool bk_vim_macro_type(bk_vim_window *window, uint32_t reg, uint32_t count) {
     vim->macro_last = name;
     bk_vim_keys keys = bk_vim_keys_open(&vim->scratch);
     bk_vim_raw_read(text.text, &keys);
+    repeat_leave_insert(window);
     for (uint32_t time = 0; time < count && !vim->scratch.is_full; time += 1) {
         (void)bk_vim_stuff(vim, keys.all, keys.count, true);
     }

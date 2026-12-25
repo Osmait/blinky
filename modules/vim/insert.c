@@ -300,6 +300,19 @@ bk_vim_progress bk_vim_insert_again(bk_vim_window *window, bk_vim_frame *frame) 
     return is_good && is_done ? BK_VIM_STEP_ENDS : BK_VIM_STEP_FAILS;
 }
 
+/// From here on a command is done, and then the insert goes on.
+static void insert_wait_command(bk_vim_window *window, uint32_t step) {
+    bk_vim_insert *insert = &window->insert;
+    BK_ASSERT(insert->one_command == 0);
+    BK_ASSERT(step == 1 || step == 2);
+    insert->one_command = step;
+    insert->one_command_frames = window->vim->frames_count;
+    insert->one_command_keys = UINT32_MAX;
+    insert->one_command_place = BK_VIM_NOWHERE;
+    insert->one_command_version = bk_vim_version(window);
+    window->is_one_command = true;
+}
+
 /// CTRL-O: one command of Normal mode, and back.
 static bool insert_one_command(bk_vim_window *window) {
     bk_vim_insert *insert = &window->insert;
@@ -310,14 +323,19 @@ static bool insert_one_command(bk_vim_window *window) {
     insert->one_command_replaces = window->mode == BK_VIM_REPLACE;
     insert->count = 1;
     const bool is_good = insert_end(window, true);
-    insert->one_command = 1;
-    insert->one_command_frames = window->vim->frames_count;
-    insert->one_command_keys = UINT32_MAX;
-    insert->one_command_place = BK_VIM_NOWHERE;
-    insert->one_command_version = bk_vim_version(window);
-    window->is_one_command = true;
+    insert_wait_command(window, 1);
     BK_ASSERT(window->mode == BK_VIM_NORMAL);
     return is_good;
+}
+
+void bk_vim_insert_after_macro(bk_vim_window *window, bool replaces) {
+    BK_ASSERT(window->buffer != NULL);
+    if (window->mode == BK_VIM_INSERT || window->mode == BK_VIM_REPLACE) return;
+    BK_ASSERT(window->insert.one_command == 0);
+    insert_wait_command(window, 2);
+    window->insert.one_command_replaces = replaces;
+    // The end of the line that `$` wanted was for the macro.
+    if (window->mode == BK_VIM_NORMAL) window->wants_again = true;
 }
 
 void bk_vim_insert_goes_on(bk_vim_window *window, uint32_t place) {

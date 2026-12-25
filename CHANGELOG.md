@@ -114,6 +114,8 @@ Versions 0.x may break the API. Each one says how to move to it.
   one of its line. In a document with `\r\n` they took the last letter of a line away and wrote nothing.
 - In Vim, `.` after an insert with CTRL-O in it ends in Normal mode, writes the count, and still does that insert after a
   second CTRL-O or an arrow before it. It stayed in the insert, so the next command was written in the text.
+- In Vim, CTRL-O and a macro in an insert do all the keys of the macro as commands, and then the insert goes on. They were
+  written in the text. One that fails ends in Normal mode, as in Vim.
 - `examples/window/` is a whole editor: several files, a list of commands, files and symbols, find and replace, proposals,
   arguments, help, definitions, references, renames, formats, fixes and problems from a server for each language, folds,
   guides and sticky lines, and the keys of Vim. What was not saved is there again the next time. Two of its tests press keys

@@ -81,6 +81,8 @@ In a document, a buffer takes one anchor for each mark that is set, up to 40, an
 - **No recursion.** Mappings, macros and `.` put their keys before the ones that wait. `:normal`, `:g` and a line with `|` push a frame, with
   how many keys waited below them; when only those are left, the frame goes on with its next line, or ends. The loop that
   takes keys is one, in `run.c`. It takes at most 1,000,000 for each one that a person types: then `E169`.
+- **A macro after CTRL-O.** In an insert, it puts one more key below its own, which nobody types. That one goes on with
+  the insert, and a macro that fails takes it away with the rest.
 - **A document without room.** `room.c`. A *unit* is one key, one step of a frame, or one text of the app. Before it starts,
   the state of its window and the frames are copied, 6.2 KiB, and the places of its jumps if
   it changes them, 0.4 KiB. Before its first edit, `blk_document_edit_room` says if the

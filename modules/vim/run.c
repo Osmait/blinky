@@ -221,6 +221,10 @@ static bool run_dispatch(bk_vim_window *window, bk_vim_typed typed) {
     BK_ASSERT(window->buffer != NULL);
     BK_ASSERT(window->cursor <= UINT32_MAX - 1U);
     if (typed.key == BK_VIM_KEY_NOTHING || typed.key == BK_VIM_KEY_IGNORE) return true;
+    if (typed.key == BK_VIM_KEY_INSERT_AGAIN || typed.key == BK_VIM_KEY_REPLACE_AGAIN) {
+        bk_vim_insert_after_macro(window, typed.key == BK_VIM_KEY_REPLACE_AGAIN);
+        return true;
+    }
     if (window->mode == BK_VIM_INSERT || window->mode == BK_VIM_REPLACE) {
         return bk_vim_insert_key(window, typed.key, typed.is_typed);
     }

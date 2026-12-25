@@ -37,6 +37,9 @@ enum {
     BK_VIM_KEY_F12 = BK_VIM_KEY_F1 + 11,
     BK_VIM_KEY_NOTHING = 0x110100, // `<Nop>`, a mapping that does nothing.
     BK_VIM_KEY_IGNORE,
+    // After the keys of a macro that CTRL-O did, to go on with the insert. Nobody types them.
+    BK_VIM_KEY_INSERT_AGAIN,
+    BK_VIM_KEY_REPLACE_AGAIN,
     BK_VIM_KEY_PLUG = 0x120000, // `<Plug>(name)`: this one and the place of its name.
     BK_VIM_KEY_LAST = 0x1FFFFF,
 };

@@ -52,6 +52,10 @@ void bk_vim_insert_go(bk_vim_window *window, uint32_t place);
 /// CTRL-O the insert goes on there. Without one it does nothing.
 void bk_vim_insert_goes_on(bk_vim_window *window, uint32_t place);
 
+/// CTRL-O did a macro, whose keys are all commands, and this is after the last one. The insert goes
+/// on, or it does after what is half done. If the macro left another insert, that one is it.
+void bk_vim_insert_after_macro(bk_vim_window *window, bool replaces);
+
 /// After each key: the command of CTRL-O ended, so it goes back to insert.
 void bk_vim_insert_after_command(bk_vim_window *window);
 
