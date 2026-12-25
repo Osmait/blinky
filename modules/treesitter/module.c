@@ -420,6 +420,7 @@ blk_result blk_ts_parse_publish(blk_ts_parse *parse, blk_given *given, uint32_t 
     if (result == BLK_INVALID) { // Too many edits meanwhile. The next one paints everything.
         parse->waiting.is_lost = true;
         parse->is_new = true;
+        parse->inside.parts_count = 0; // They are of the same text, so nobody would take them.
     }
     state_set(parse, PARSE_PAINTING); // The next answer goes over the tokens of this one.
     return result;

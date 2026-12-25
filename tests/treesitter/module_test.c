@@ -710,6 +710,35 @@ static void another_thread_runs_meanwhile(void) {
     world_close(&self);
 }
 
+// So much was written since a text was taken that its answer is of no use. Then the ones of its
+// other parts are not either, and nobody paints them.
+static void an_answer_that_comes_too_late(void) {
+    static char text[200000];
+    static world self;
+    uint32_t at = 0;
+    while (at + 200U < sizeof(text)) {
+        at = text_put(text, at, "int a; // ");
+        (void)memset(&text[at], 'b', 100);
+        at = text_put(text, at + 100U, "\n");
+    }
+    world_open(&self, "c", text, 32U << 20U);
+    TEST_CHECK(blk_ts_parse_begin(self.parse, self.document, 0) == BLK_OK);
+    while (blk_ts_parse_run(self.parse, 1000) != BLK_TS_ANSWER) {
+    }
+    // The tokens remember 256 changes.
+    for (uint32_t index = 0; index < 300U; index += 1) {
+        const blk_edit key = {.text = (const uint8_t *)" ", .text_bytes = 1};
+        world_edit(&self, &key, 1);
+    }
+    uint32_t left_out = 0;
+    TEST_CHECK(blk_ts_parse_publish(self.parse, self.given, &left_out) == BLK_INVALID);
+    TEST_CHECK(blk_ts_parse_run(self.parse, 1) == BLK_TS_END);
+    TEST_CHECK(blk_ts_parse_begin(self.parse, self.document, 0) == BLK_OK);
+    TEST_CHECK(parse_finish(self.parse, self.given, 1000) == BLK_TS_END);
+    colours_check(&self);
+    world_close(&self);
+}
+
 static blk_result language_result(const char *query, uint32_t *error_byte) {
     app_memory memory = {.allocations = 0};
     static names all;
@@ -1000,6 +1029,7 @@ int main(void) {
         TEST_CASE(commands_of_every_kind),
         TEST_CASE(another_thread_runs_meanwhile),
         TEST_CASE(a_text_that_does_not_fit),
+        TEST_CASE(an_answer_that_comes_too_late),
         TEST_CASE(every_query),
         TEST_CASE(conditions_of_many_nodes),
         TEST_CASE(what_is_wrong),

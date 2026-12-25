@@ -112,7 +112,8 @@ uint32_t blk_ts_parse_run(blk_ts_parse *parse, uint32_t steps);
 // was created with BLK_GIVEN_KEEPS_LINES: an answer has a part of the text, and without the flag a
 // comment of several lines loses its colour in the others after a key, without any error. The
 // thread of the writer, also while another one runs: BLK_NOTHING_TO_DO if there is no answer. If
-// there is one, as `blk_given_set`.
+// there is one, as `blk_given_set`: with BLK_INVALID too much was written since the text was taken,
+// its other parts are not painted, and the next `blk_ts_parse_begin` starts from zero.
 blk_result blk_ts_parse_publish(blk_ts_parse *parse, blk_given *given, uint32_t *left_out);
 
 typedef struct blk_ts_parse_info {

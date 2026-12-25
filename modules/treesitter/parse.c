@@ -310,7 +310,8 @@ static void parse_go(void *context) {
         .payload = work, .read = text_read, .encoding = TSInputEncodingUTF8, .decode = NULL};
     TSTree *made = ts_parser_parse_with_options(parse->parser, parse->tree, input, options);
     if (made == NULL) {
-        work->result = TS_PARSE_MORE;
+        // Without a pause it will never give one, as when the scanner of a grammar fails.
+        if (parse->is_paused) work->result = TS_PARSE_MORE;
         return;
     }
     parts_find(work, made);
@@ -326,12 +327,16 @@ bk_ts_parse_result bk_ts_parse_run(bk_ts_parse *parse, const blk_text *text, uin
     parse_work work = {
         .parse = parse, .text = text, .text_bytes = text_size(text), .result = TS_PARSE_GAVE_UP};
     parse->steps_left = steps;
+    parse->is_paused = false;
     const bool had_tree = parse->tree != NULL;
     const bk_ts_block_end end = bk_ts_block_run(&parse->block, parse_go, &work);
-    if (end != TS_BLOCK_DONE) {
+    BK_ASSERT(end == TS_BLOCK_DONE || work.result == TS_PARSE_GAVE_UP);
+    if (work.result == TS_PARSE_GAVE_UP) {
+        if (end == TS_BLOCK_DONE) bk_ts_block_drop(&parse->block);
         bk_ts_parse_forget(parse, work.text_bytes);
         if (!had_tree) return TS_PARSE_GAVE_UP;
-        // The old tree was in the block too. Without it the text may fit, so it goes once more.
+        // The old tree was in the block too, and it has the edits already. Without it the text may
+        // fit, so it goes once more.
         bk_ts_parse_begin(parse, &(bk_ts_edits){.count = 0});
         return TS_PARSE_MORE;
     }

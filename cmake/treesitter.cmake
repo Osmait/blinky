@@ -72,6 +72,7 @@ if(BLK_DEVELOPER AND NOT CMAKE_SYSTEM_NAME STREQUAL "Generic" AND NOT BLK_SANITI
   endfunction()
   blinky_treesitter_test(ts_block_test tests/treesitter/block_test.c)
   blinky_treesitter_test(ts_paint_test tests/treesitter/paint_test.c)
+  blinky_treesitter_test(ts_parse_test tests/treesitter/parse_test.c tests/text/app.c)
   blinky_treesitter_test(ts_module_test tests/treesitter/module_test.c tests/text/app.c)
   target_link_libraries(ts_module_test PRIVATE blinky_ts_cpp blinky_ts_go blinky_ts_javascript
     blinky_ts_python blinky_ts_rust blinky_ts_tsx blinky_ts_typescript blinky_ts_zig)
