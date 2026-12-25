@@ -405,6 +405,9 @@ Versions 0.x may break the API. Each one says how to move to it.
 - `:s`, `:g` and `:v` with a letter that is not ASCII just after them, as `:sí`, are an error of the command and do not end the
   app. `:g` and `:v` take no letter as their sign, as in Vim. An operator and then a `:` that changes letters before the
   cursor, as `d` and `:s/ó/o/`, starts at a letter, and does not end the app either.
+- In Vim, `:s` over several lines goes on where the match ended, as Vim does. `:%s/\n\{3,}/\r\r/`, which squeezes
+  blank lines, ended the program, and so did any pattern whose match could start again inside of itself, also with the
+  flag `c`. The message counts the lines that were joined as one.
 
 ## 0.8: language servers
 

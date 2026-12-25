@@ -10,6 +10,8 @@ elseif(NOT CMAKE_SYSTEM_NAME STREQUAL "Generic")
     target_link_libraries(${name} PRIVATE blinky_vim)
   endfunction()
   blinky_vim_test(vim_module_test tests/vim/module_test.c tests/vim/vim_world.c tests/text/app.c)
+  blinky_vim_test(vim_commands_test tests/vim/vim_commands_test.c tests/vim/vim_world.c
+    tests/text/app.c)
   # It is slow, so its parts run at the same time.
   blinky_program(vim_full_test tests/vim/vim_full_test.c tests/vim/vim_world.c tests/text/app.c
     tests/test.c)
