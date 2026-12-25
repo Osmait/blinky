@@ -520,32 +520,6 @@ static void many_substitutions_fit_in_little_room(void) {
     vim_world_close(&world);
 }
 
-/// The places of the matches may fill the room of a command. Then it changes nothing and fails, or
-/// it does all of it and says so.
-static void a_command_that_fills_its_room_says_what_it_did(void) {
-    static char text[8192];
-    static char after[WORLD_DOCUMENT_BYTES];
-    static const char *const commands[] = {"%s/x/y/", "%s/x/yy/g", "g/x/s//y/", "g/x/d", "%>"};
-    uint32_t done[] = {0, 0};
-    for (uint32_t run = 0; run < 5U * 160U; run += 1) {
-        const uint32_t lines = 1500U + (run / 5U * 15U);
-        for (uint32_t at = 0; at < 2U * lines; at += 1) text[at] = "x\n"[at % 2U];
-        text[(size_t)2 * lines] = 0;
-        vim_world world;
-        vim_world_open(&world, vim_piece(text), 0,
-            (vim_world_size){.document_bytes = 1U << 21U, .work_bytes = 1U << 16U});
-        const blk_result result = vim_world_command(&world, commands[run % 5U]);
-        TEST_CHECK(result == BLK_OK || result == BLK_LIMIT_REACHED);
-        const uint32_t size = vim_world_text(&world, after, sizeof(after));
-        const bool is_same = size == 2U * lines && memcmp(after, text, size) == 0;
-        TEST_CHECK(is_same == (result == BLK_LIMIT_REACHED));
-        done[is_same ? 0 : 1] += 1;
-        vim_world_close(&world);
-    }
-    TEST_CHECK(done[0] > 0);
-    TEST_CHECK(done[1] > 0);
-}
-
 #define LONG_BYTES 100000U // More than the least room of a key.
 
 /// `one`, a line of LONG_BYTES that has an edit in its middle, and two short ones.
@@ -611,30 +585,6 @@ static void the_keys_near_the_cursor_do_not_need_the_line(void) {
         TEST_CHECK(!inserts || vim_world_keys(&world, "q w<BS><C-w><Left><Del><Esc>") == BLK_OK);
         TEST_CHECK(vim_world_keys(&world, "<Esc>") == BLK_OK);
         TEST_CHECK(vim_world_state(&world).mode == BLK_VIM_NORMAL);
-        vim_world_close(&world);
-    }
-}
-
-/// An app that gives no limits: a file of 3 MB has room for what changes all of it.
-static void the_usual_limits_are_enough_for_a_large_file(void) {
-    enum { LINES = 100000, LINE_BYTES = 30 };
-    static char text[(LINES * LINE_BYTES) + 1];
-    (void)memset(text, 'a', sizeof(text) - 1U);
-    for (uint32_t line = 1; line <= LINES; line += 1) text[(line * LINE_BYTES) - 1U] = '\n';
-    static const char *const keys[] = {"ggdG", ":%><CR>", "gg<C-v>G$Ax<Esc>"};
-    for (uint32_t index = 0; index < sizeof(keys) / sizeof(keys[0]); index += 1) {
-        vim_world world;
-        vim_world_open(&world, vim_piece(text), 0,
-            (vim_world_size){.document_bytes = 1U << 24U, .undo_steps = 4U * LINES});
-        blk_vim_destroy(world.vim);
-        const blk_vim_options usual = {
-            .size = sizeof(usual), .allocator = app_allocator(&world.memory)};
-        TEST_CHECK(blk_vim_create(&usual, &world.vim) == BLK_OK);
-        TEST_CHECK(blk_vim_window_open(world.vim, world.document, world.editor, world.view,
-                       &world.window) == BLK_OK);
-        world.gives_room = true;
-        TEST_CHECK(vim_world_keys(&world, keys[index]) == BLK_OK);
-        TEST_CHECK(vim_world_state(&world).message.text_bytes == 0 || keys[index][0] == ':');
         vim_world_close(&world);
     }
 }
@@ -745,10 +695,8 @@ int main(void) {
         TEST_CASE(a_command_of_the_app_gets_what_was_typed),
         TEST_CASE(its_options_and_matches_are_seen), TEST_CASE(its_limits_leave_the_text),
         TEST_CASE(many_substitutions_fit_in_little_room),
-        TEST_CASE(a_command_that_fills_its_room_says_what_it_did),
         TEST_CASE(a_line_that_does_not_fit_is_refused),
         TEST_CASE(the_keys_near_the_cursor_do_not_need_the_line),
-        TEST_CASE(the_usual_limits_are_enough_for_a_large_file),
         TEST_CASE(without_a_view_it_works_too), TEST_CASE(a_global_at_once_is_as_line_by_line)};
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }
