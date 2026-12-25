@@ -238,6 +238,14 @@ static bool shift_keep_letter(bk_vim_window *window, uint32_t letter) {
     return is_kept;
 }
 
+/// What `r` writes for a letter. No text has a carriage return: it is a line break, as in an
+/// insert.
+static uint32_t shift_letter(uint32_t letter) {
+    BK_ASSERT(letter != BK_VIM_NOWHERE);
+    BK_ASSERT(letter <= 0x10FFFFU);
+    return letter == '\r' ? (uint32_t)'\n' : letter;
+}
+
 bool bk_vim_replace_letters(bk_vim_window *window, uint32_t letter, uint32_t count) {
     BK_ASSERT(count > 0);
     const bk_vim_place at = bk_vim_place_of(window, window->cursor);
@@ -254,14 +262,16 @@ bool bk_vim_replace_letters(bk_vim_window *window, uint32_t letter, uint32_t cou
         is_done = shift_replace_with_line(window, at, end);
     } else {
         bk_vim_build build = bk_vim_build_open(&window->vim->scratch);
-        for (uint32_t index = 0; index < count; index += 1) bk_vim_build_letter(&build, letter);
+        const uint32_t own = shift_letter(letter);
+        for (uint32_t index = 0; index < count; index += 1) bk_vim_build_letter(&build, own);
         const bk_vim_text text = bk_vim_build_text(&build);
         const uint32_t start = bk_vim_line_start(window, at.row);
         is_done = bk_vim_change(window, start + at.column, start + end, text);
         if (is_done) {
-            window->cursor = start + at.column + text.size - bk_utf8_point_bytes(letter);
+            const uint32_t last = start + at.column + text.size - bk_utf8_point_bytes(own);
+            window->cursor = bk_vim_byte_on_letter(window, bk_vim_place_of(window, last));
             window->wants_again = true;
-            bk_vim_change_marks(window, start + at.column, window->cursor);
+            bk_vim_change_marks(window, start + at.column, last);
         }
     }
     bk_vim_change_end(window);
@@ -314,7 +324,7 @@ static void shift_fill_block(
 }
 
 bool bk_vim_replace_region(bk_vim_window *window, const bk_vim_region *region, uint32_t letter) {
-    const uint32_t own = letter == '\n' ? '\r' : letter;
+    const uint32_t own = shift_letter(letter);
     BK_ASSERT(region->start.row <= region->end.row);
     bk_vim_edits edits = bk_vim_edits_open(window);
     bk_vim_place cursor = region->start;

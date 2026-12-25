@@ -123,6 +123,25 @@ static void a_letter_may_be_made_with_control_v(void) {
     check_typed(cases, sizeof(cases) / sizeof(cases[0]));
 }
 
+/// Vim writes a carriage return with `r`, CTRL-V and Enter, and with Enter over an area. No text
+/// has one here, so each letter is a line break, as in an insert, and the cursor is on a letter.
+static void a_carriage_return_over_a_letter_is_a_line_break(void) {
+    static const typed_case cases[] = {
+        {"abc", "r<C-v><CR>", "\nbc", 0},
+        {"xabc", "lr<C-v><CR>", "x\nbc", 0},
+        {"xabc", "lr<C-v><C-m>", "x\nbc", 0},
+        {"xabc", "lr<C-v>013", "x\nbc", 0},
+        {"xabc", "l2r<C-v><CR>", "x\n\nc", 2},
+        {"xabc", "lr<C-v><CR>x", "\nbc", 0},
+        {"xabc", "$r<C-v><CR>", "xab\n", 2},
+        {"xabc\nxabc", "lr<C-v><CR>jl.", "x\nb\n\nxabc", 2},
+        {"xabc", "lvlr<CR>", "x\n\nc", 0},
+        {"xabc", "lvlr<C-v><CR>", "x\n\nc", 0},
+        {"xabc\nxabc", "l<C-v>jr<CR>", "x\nbc\nx\nbc", 0},
+    };
+    check_typed(cases, sizeof(cases) / sizeof(cases[0]));
+}
+
 /// They ring and write nothing. What `gq` and `!` do to the text is of the app, and it does nothing
 /// here.
 static void a_command_that_is_not_here_takes_all_of_its_keys(void) {
@@ -904,6 +923,7 @@ int main(void) {
         TEST_CASE(a_change_of_an_area_is_done_again_over_one_as_large),
         TEST_CASE(the_undo_of_a_put_goes_where_the_area_starts),
         TEST_CASE(a_letter_may_be_made_with_control_v),
+        TEST_CASE(a_carriage_return_over_a_letter_is_a_line_break),
         TEST_CASE(a_command_that_is_not_here_takes_all_of_its_keys),
         TEST_CASE(an_area_that_ends_with_the_text_is_replaced_in_its_place),
         TEST_CASE(a_mark_goes_down_with_its_line),

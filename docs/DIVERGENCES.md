@@ -184,6 +184,8 @@ What nobody has recorded, and is not as Vim either:
 - `gq` and `gw` ask the app for `format`, as `=`, and the app says how. `gr` and `gR` are `r` and `R`.
 - `g@`, `zf`, `zy`, the letters of CTRL-K, and CTRL-G in an insert without its `u` are not here. They take their keys, and
   nothing of them is written. `!` opens the line of its command, and no command of the system is run.
+- No text has a carriage return, so where Vim writes one there is a line break: CTRL-V and Enter in an insert and after
+  `r`, and `r` with Enter over an area.
 - `'smarttab'` is off from the start, as in Vim. Neovim has it on, but the recorded cases are of one that had it off. With
   `:set sta`, Tab and Backspace go by `'shiftwidth'` in the indentation. In Replace mode Backspace goes letter by letter.
 - What is folded is one line for `j`, `k`, `+`, `-` and `_`, for the operators by lines, `V`, `o`, `O` and the puts of

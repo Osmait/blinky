@@ -73,6 +73,11 @@ static void a_document_of_windows_takes_a_literal_enter(void) {
     vim_world_check(&world, "one\nZ\ntwo", 4);
     TEST_CHECK(vim_world_keys(&world, "Go<C-v><CR>") == BLK_OK);
     vim_world_check(&world, "one\nZ\ntwo\n\n", 11);
+    // At the end of a line too, where the document would take a `\r` for half of a line break.
+    TEST_CHECK(vim_world_keys(&world, "<Esc>gg$r<C-v><CR>") == BLK_OK);
+    vim_world_check(&world, "on\n\nZ\ntwo\n\n", 1);
+    TEST_CHECK(vim_world_keys(&world, "uvr<CR>") == BLK_OK);
+    vim_world_check(&world, "on\n\nZ\ntwo\n\n", 1);
     vim_world_close(&world);
 }
 
