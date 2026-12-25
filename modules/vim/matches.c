@@ -100,7 +100,13 @@ bool bk_vim_match_set(bk_vim_window *window, bk_vim_text pattern, bk_vim_case le
     return true;
 }
 
-bool bk_vim_match_look(bk_vim_window *window, uint32_t from, bk_vim_match *match, bool *is_none) {
+bool bk_vim_match_slow(bk_vim_window *window) {
+    bk_vim_fail(window, BK_VIM_TEXT("E363: Pattern takes too long"), (bk_vim_text){0});
+    BK_ASSERT(window->message_level == BK_VIM_FAILS);
+    return false;
+}
+
+bk_vim_found bk_vim_match_next(bk_vim_window *window, uint32_t from, bk_vim_match *match) {
     const bk_vim_search *search = &window->vim->search;
     blk_range groups[BLK_PATTERN_GROUPS_MAX];
     uint32_t count = 0;
@@ -108,11 +114,8 @@ bool bk_vim_match_look(bk_vim_window *window, uint32_t from, bk_vim_match *match
     const blk_result found = blk_pattern_find(
         search->compiled, blk_document_text(window->buffer->document), from, groups, &count);
     BK_ASSERT(found != BLK_INVALID); // It is a place of the text.
-    if (found == BLK_LIMIT_REACHED) {
-        bk_vim_fail(window, BK_VIM_TEXT("E363: Pattern takes too long"), (bk_vim_text){0});
-    }
-    *is_none = found == BLK_NOTHING_TO_DO;
-    if (found != BLK_OK) return false;
+    if (found == BLK_NOTHING_TO_DO) return BK_VIM_FOUND_NONE;
+    if (found != BLK_OK) return BK_VIM_FOUND_SLOW;
     const bk_vim_pattern_groups *of = &search->compiled_groups;
     for (uint32_t group = 0; group < 10U; group += 1) {
         const uint32_t own = of->all[group];
@@ -132,15 +135,7 @@ bool bk_vim_match_look(bk_vim_window *window, uint32_t from, bk_vim_match *match
         match->end = (uint32_t)groups[of->end].start;
     }
     if (match->end < match->start) match->end = match->start;
-    return true;
-}
-
-bool bk_vim_match_next(bk_vim_window *window, uint32_t from, bk_vim_match *match) {
-    bool is_none = false;
-    const bool is_found = bk_vim_match_look(window, from, match, &is_none);
-    BK_ASSERT(!is_found || !is_none);
-    BK_ASSERT(!is_found || match->start <= match->end);
-    return is_found;
+    return BK_VIM_FOUND_ONE;
 }
 
 uint32_t bk_vim_match_step(const bk_vim_window *window, uint32_t place) {

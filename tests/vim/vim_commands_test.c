@@ -255,10 +255,62 @@ static void ctrl_r_has_a_second_key(void) {
     CHECK_ROWS(rows);
 }
 
+#define LONG_LINE_BYTES 12000U
+
+/// Opens `waz`, a line where `w.*z` takes too long, and two times `waz`.
+static void open_long(vim_world *world, char text[LONG_LINE_BYTES + 32U]) {
+    static const char part[] = "word one ";
+    uint32_t size = 0;
+    size += (uint32_t)snprintf(text, 8, "waz\n");
+    for (uint32_t at = 0; at < LONG_LINE_BYTES; at += 1) {
+        text[size + at] = part[at % (sizeof(part) - 1U)];
+    }
+    size += LONG_LINE_BYTES;
+    (void)snprintf(text + size, 16, "\nwaz\nwaz");
+    vim_world_open(world, vim_piece(text), 0, (vim_world_size){0});
+    world->gives_room = true;
+}
+
+/// "Nobody knows" is not "there is none": the command says it, and all is as it was.
+static void a_pattern_that_takes_too_long_changes_nothing(void) {
+    static const char *const all[] = {":v/w.*z/d<CR>", ":g/w.*z/d<CR>", ":%s/w.*z/X/<CR>",
+        ":%s/w.*z/X/n<CR>", ":2,$s/w.*z/X/<CR>", ":%s/w.*z/X/e<CR>", ":1,/w.*z/d<CR>",
+        ":/w.*z/,$d<CR>", ":%s/w.*z/X/c<CR>y", ":sort /w.*z/<CR>", ":sort! /w.*z/ r<CR>",
+        ":nnoremap Q :v/w.*z/d<lt>CR>x<CR>Q"};
+    static const char *const from_two[] = {"/w.*z<CR>", "2/w.*z<CR>", "d/w.*z<CR>", "n", "2n", "dn",
+        "gn", "dgn", "gN", "cgn", "?w.*\\d<CR>", "N", ":?w.*\\d?d<CR>"};
+    char text[LONG_LINE_BYTES + 32U];
+    for (uint32_t index = 0; index < sizeof(all) / sizeof(all[0]); index += 1) {
+        vim_world world;
+        open_long(&world, text);
+        (void)vim_world_keys(&world, all[index]);
+        const bool asks = index == 8; // The first one was put, and it is sure.
+        if (asks) text[0] = 'X';
+        const blk_vim_state state = vim_world_state(&world);
+        TEST_CHECK(state.message.text_bytes >= 5);
+        TEST_CHECK(memcmp(state.message.text, "E363:", 5) == 0);
+        if (!asks) vim_world_check(&world, text, 0);
+        vim_world_close(&world);
+    }
+    vim_world world;
+    open_long(&world, text);
+    TEST_CHECK(vim_world_keys(&world, "/w.*z<CR>") == BLK_OK); // It looks from the first line.
+    for (uint32_t index = 0; index < sizeof(from_two) / sizeof(from_two[0]); index += 1) {
+        TEST_CHECK(vim_world_keys(&world, "gg0j") == BLK_OK);
+        (void)vim_world_keys(&world, from_two[index]);
+        const blk_vim_state state = vim_world_state(&world);
+        TEST_CHECK(state.message.text_bytes >= 5);
+        TEST_CHECK(memcmp(state.message.text, "E363:", 5) == 0);
+        vim_world_check(&world, text, 4);
+    }
+    vim_world_close(&world);
+}
+
 int main(void) {
     static const test_case cases[] = {TEST_CASE(a_match_over_lines_is_not_found_again_inside),
         TEST_CASE(a_global_over_lines_goes_line_by_line),
         TEST_CASE(only_one_line_break_is_the_end_of_the_text), TEST_CASE(an_option_has_limits),
-        TEST_CASE(a_large_option_ends_nothing), TEST_CASE(ctrl_r_has_a_second_key)};
+        TEST_CASE(a_large_option_ends_nothing), TEST_CASE(ctrl_r_has_a_second_key),
+        TEST_CASE(a_pattern_that_takes_too_long_changes_nothing)};
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

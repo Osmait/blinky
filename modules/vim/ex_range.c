@@ -50,7 +50,9 @@ static bool ex_range_find(
     if (is_forward) seek.from.row = from < bk_vim_row_last(window) ? from + 1U : 0U;
     bk_vim_match match = {0};
     bool has_wrapped = false;
-    if (!bk_vim_seek_find(window, &seek, &match, &has_wrapped)) {
+    const bk_vim_found found = bk_vim_seek_find(window, &seek, &match, &has_wrapped);
+    if (found == BK_VIM_FOUND_SLOW) return bk_vim_match_slow(window);
+    if (found == BK_VIM_FOUND_NONE) {
         bk_vim_fail(window, BK_VIM_TEXT("E486: Pattern not found: "), kept);
         return false;
     }

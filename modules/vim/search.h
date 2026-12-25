@@ -21,7 +21,7 @@ typedef struct bk_vim_seek {
 } bk_vim_seek;
 
 /// Looks for the pattern that is ready. `has_wrapped` says that it went round the text.
-bool bk_vim_seek_find(
+bk_vim_found bk_vim_seek_find(
     bk_vim_window *window, const bk_vim_seek *seek, bk_vim_match *match, bool *has_wrapped);
 
 /// How many are left of `count` after one that starts at a place. When the search is back at the

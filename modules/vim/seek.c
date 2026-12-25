@@ -15,25 +15,31 @@
 /// A row, or none: before the first one, or after the last.
 typedef int64_t seek_row;
 
+/// In the place of a row: the pattern takes too long.
+#define ROW_SLOW (-2)
+
 /// The first match that starts in a row, from a column on.
-static bool seek_in_row(bk_vim_window *window, uint32_t row, uint32_t column, bk_vim_match *match) {
+static bk_vim_found seek_in_row(
+    bk_vim_window *window, uint32_t row, uint32_t column, bk_vim_match *match) {
     const uint32_t from = bk_vim_line_start(window, row) + column;
     BK_ASSERT(from <= bk_vim_line_end(window, row));
     BK_ASSERT(row <= bk_vim_row_last(window));
-    return bk_vim_match_next(window, from, match) && match->start <= bk_vim_line_end(window, row);
+    const bk_vim_found found = bk_vim_match_next(window, from, match);
+    const bool is_other = found == BK_VIM_FOUND_ONE && match->start > bk_vim_line_end(window, row);
+    return is_other ? BK_VIM_FOUND_NONE : found;
 }
 
 /// The next match of the same row, after another one. As with the `c` of `'cpoptions'`, it starts
 /// where that one ends.
-static bool seek_in_row_after(bk_vim_window *window, uint32_t row, bk_vim_match *match) {
+static bk_vim_found seek_in_row_after(bk_vim_window *window, uint32_t row, bk_vim_match *match) {
     const uint32_t start = bk_vim_line_start(window, row);
     const uint32_t end = bk_vim_line_end(window, row);
     BK_ASSERT(match->start <= match->end);
     BK_ASSERT(match->start >= start);
-    if (match->end >= end) return false;
+    if (match->end >= end) return BK_VIM_FOUND_NONE;
     const uint32_t from = match->end == match->start ? bk_vim_match_step(window, match->end)
                                                      : match->end;
-    return from < end && seek_in_row(window, row, from - start, match);
+    return from < end ? seek_in_row(window, row, from - start, match) : BK_VIM_FOUND_NONE;
 }
 
 /// How many columns the letter of a place takes. At the end of a line, one.
@@ -63,7 +69,14 @@ typedef enum seek_done {
     SEEK_FOUND,
     SEEK_NEXT, // There is none here.
     SEEK_NONE, // Nor anywhere else.
+    SEEK_SLOW,
 } seek_done;
+
+static seek_done seek_done_of(bk_vim_found found) {
+    BK_ASSERT(found <= BK_VIM_FOUND_SLOW);
+    if (found == BK_VIM_FOUND_SLOW) return SEEK_SLOW;
+    return found == BK_VIM_FOUND_ONE ? SEEK_FOUND : SEEK_NEXT;
+}
 
 /// Looks from a row on. In the first one, only after the place.
 static seek_done seek_down(
@@ -72,17 +85,20 @@ static seek_done seek_down(
                            (seek->takes_start ? 0U : seek_letter(window, seek->from));
     uint32_t row = is_round ? 0U : seek->from.row;
     BK_ASSERT(row <= bk_vim_row_last(window));
-    if (!bk_vim_match_next(window, bk_vim_line_start(window, row), match)) return SEEK_NEXT;
+    const seek_done first = seek_done_of(
+        bk_vim_match_next(window, bk_vim_line_start(window, row), match));
+    if (first != SEEK_FOUND) return first;
     const uint32_t found = bk_vim_place_of(window, match->start).row;
     BK_ASSERT(found >= row);
     if (is_round) return found <= seek->from.row ? SEEK_FOUND : SEEK_NONE;
     if (found != row) return SEEK_FOUND;
     while (!seek_is_after(window, seek, limit, match)) {
-        if (seek_in_row_after(window, row, match)) continue;
+        const seek_done next = seek_done_of(seek_in_row_after(window, row, match));
+        if (next == SEEK_FOUND) continue;
+        if (next == SEEK_SLOW) return SEEK_SLOW;
         if (row == bk_vim_row_last(window)) return SEEK_NEXT;
         row += 1;
-        const bool is_there = bk_vim_match_next(window, bk_vim_line_start(window, row), match);
-        return is_there ? SEEK_FOUND : SEEK_NEXT;
+        return seek_done_of(bk_vim_match_next(window, bk_vim_line_start(window, row), match));
     }
     return SEEK_FOUND;
 }
@@ -98,7 +114,11 @@ static seek_row seek_row_before(bk_vim_window *window, uint32_t last) {
         seek_row found = -1;
         uint32_t row = first;
         bk_vim_match match = {0};
-        while (row < end && bk_vim_match_next(window, bk_vim_line_start(window, row), &match)) {
+        while (row < end) {
+            const bk_vim_found is_there = bk_vim_match_next(
+                window, bk_vim_line_start(window, row), &match);
+            if (is_there == BK_VIM_FOUND_SLOW) return ROW_SLOW;
+            if (is_there == BK_VIM_FOUND_NONE) break;
             const uint32_t at = bk_vim_place_of(window, match.start).row;
             BK_ASSERT(at >= row);
             if (at >= end) break;
@@ -122,22 +142,23 @@ static bool seek_is_before(const bk_vim_window *window, const bk_vim_seek *seek,
     return match->start < start + limit;
 }
 
-/// The last match of a row that counts. False if there is none.
-static bool seek_last(bk_vim_window *window, const bk_vim_seek *seek, uint32_t row, bool is_round,
-    bk_vim_match *match) {
+/// The last match of a row that counts.
+static bk_vim_found seek_last(bk_vim_window *window, const bk_vim_seek *seek, uint32_t row,
+    bool is_round, bk_vim_match *match) {
     const uint32_t limit = seek->from.column +
                            (seek->takes_start ? seek_letter(window, seek->from) : 0U);
     bk_vim_match next = {0};
     bool has_one = false;
-    bool is_there = seek_in_row(window, row, 0, &next);
+    bk_vim_found found = seek_in_row(window, row, 0, &next);
     BK_ASSERT(row <= bk_vim_row_last(window));
-    while (is_there && (is_round || seek_is_before(window, seek, limit, &next))) {
+    while (found == BK_VIM_FOUND_ONE && (is_round || seek_is_before(window, seek, limit, &next))) {
         *match = next;
         has_one = true;
-        is_there = seek_in_row_after(window, row, &next);
+        found = seek_in_row_after(window, row, &next);
     }
     BK_ASSERT(!has_one || match->start <= match->end);
-    return has_one;
+    if (found == BK_VIM_FOUND_SLOW) return found;
+    return has_one ? BK_VIM_FOUND_ONE : BK_VIM_FOUND_NONE;
 }
 
 static seek_done seek_up(
@@ -147,9 +168,11 @@ static seek_done seek_up(
     BK_ASSERT(row >= -1);
     while (row >= 0) {
         row = seek_row_before(window, (uint32_t)row);
-        if (row < 0) return SEEK_NEXT;
+        if (row < 0) return row == ROW_SLOW ? SEEK_SLOW : SEEK_NEXT;
         if (is_round && row < (seek_row)seek->from.row) return SEEK_NONE;
-        if (seek_last(window, seek, (uint32_t)row, is_round, match)) return SEEK_FOUND;
+        const seek_done last = seek_done_of(
+            seek_last(window, seek, (uint32_t)row, is_round, match));
+        if (last != SEEK_NEXT) return last;
         if (is_round && row <= (seek_row)seek->from.row) return SEEK_NONE;
         row -= 1;
     }
@@ -157,7 +180,7 @@ static seek_done seek_up(
     return SEEK_NEXT;
 }
 
-bool bk_vim_seek_find(
+bk_vim_found bk_vim_seek_find(
     bk_vim_window *window, const bk_vim_seek *seek, bk_vim_match *match, bool *has_wrapped) {
     BK_ASSERT(seek->from.row <= bk_vim_row_last(window));
     BK_ASSERT(has_wrapped != NULL);
@@ -166,10 +189,11 @@ bool bk_vim_seek_find(
         const seek_done done = seek->is_forward ? seek_down(window, seek, is_round, match)
                                                 : seek_up(window, seek, is_round, match);
         if (done == SEEK_FOUND && is_round) *has_wrapped = true;
-        if (done == SEEK_FOUND) return true;
-        if (done == SEEK_NONE || !seek->wraps) return false;
+        if (done == SEEK_FOUND) return BK_VIM_FOUND_ONE;
+        if (done == SEEK_SLOW) return BK_VIM_FOUND_SLOW;
+        if (done == SEEK_NONE || !seek->wraps) return BK_VIM_FOUND_NONE;
     }
-    return false;
+    return BK_VIM_FOUND_NONE;
 }
 
 uint32_t bk_vim_seek_left(uint32_t count, uint32_t left, uint32_t place, uint32_t *first) {

@@ -110,8 +110,9 @@ static bool global_open(bk_vim_window *window, bk_vim_frame *frame, const global
     return true;
 }
 
-/// The rows of a range that have the pattern that is ready, or the ones that do not.
-static void global_find(
+/// The rows of a range that have the pattern that is ready, or the ones that do not. False, with a
+/// message, if the pattern takes too long: no line may be done then.
+static bool global_find(
     bk_vim_window *window, const bk_vim_ex_range *range, bool is_without, global_lines *lines) {
     uint32_t next = range->first; // The first row that nobody has looked at.
     BK_ASSERT(range->first <= range->last);
@@ -119,9 +120,12 @@ static void global_find(
     while (next <= range->last && !window->vim->scratch.is_full) {
         bk_vim_match match = {0};
         uint32_t row = range->last + 1U;
-        if (bk_vim_match_next(window, bk_vim_line_start(window, next), &match)) {
-            const uint32_t found = bk_vim_place_of(window, match.start).row;
-            if (found < row) row = found;
+        const bk_vim_found found = bk_vim_match_next(
+            window, bk_vim_line_start(window, next), &match);
+        if (found == BK_VIM_FOUND_SLOW) return bk_vim_match_slow(window);
+        if (found == BK_VIM_FOUND_ONE) {
+            const uint32_t at = bk_vim_place_of(window, match.start).row;
+            if (at < row) row = at;
         }
         // A match may start before the place where its text does, with a `\zs`.
         if (row < next) row = next;
@@ -131,6 +135,7 @@ static void global_find(
         if (row <= range->last && !is_without) global_add(window, lines, row);
         next = row + 1U;
     }
+    return !window->vim->scratch.is_full;
 }
 
 bool bk_vim_ex_global(bk_vim_window *window, const bk_vim_ex_command *command) {
@@ -177,8 +182,7 @@ bool bk_vim_ex_global(bk_vim_window *window, const bk_vim_ex_command *command) {
     if (rest.size == 0) rest = BK_VIM_TEXT("p");
     uint8_t *output = bk_vim_scratch_take(&vim->scratch, BK_VIM_LINE_BYTES);
     global_lines lines = {0};
-    global_find(window, &command->range, is_without, &lines);
-    if (vim->scratch.is_full) return false;
+    if (!global_find(window, &command->range, is_without, &lines)) return false;
     if (lines.count == 0) {
         bk_vim_build says = bk_vim_build_open(&vim->scratch);
         bk_vim_build_add(&says, BK_VIM_TEXT("Pattern not found: "));

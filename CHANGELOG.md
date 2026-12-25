@@ -420,6 +420,9 @@ Versions 0.x may break the API. Each one says how to move to it.
   word, the text between blanks, the line and the name of a file under the cursor: `:%s/CTRL-R CTRL-W/new/g` replaced
   the last search. In Insert mode, CTRL-R, CTRL-O and CTRL-P before the name of a register put it as it is. CTRL-R `=`
   takes its expression and says E15, for there are none.
+- In Vim, a pattern that takes too long is an error, E363, and not "there is no match": `:v/w.*z/d` deleted the lines
+  that have it after a line of 6,000 letters, and `:%s`, `:g`, `:sort` and a range with `/x/` did a part. Now they
+  change nothing, and the cursor stays with `/`, `n`, `*` and `gn`.
 
 ## 0.8: language servers
 

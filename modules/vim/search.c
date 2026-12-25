@@ -60,7 +60,10 @@ static bool search_match_last(bk_vim_window *window) {
     return bk_vim_match_set(window, bk_vim_kept_text(pattern), BK_VIM_CASE_USUAL);
 }
 
-static bool search_not_found(bk_vim_window *window, bk_vim_text pattern) {
+/// Says why a search has nothing. Always false.
+static bool search_not_found(bk_vim_window *window, bk_vim_found found, bk_vim_text pattern) {
+    BK_ASSERT(found != BK_VIM_FOUND_ONE);
+    if (found == BK_VIM_FOUND_SLOW) return bk_vim_match_slow(window);
     const bool wraps = window->vim->options.wraps_scan;
     BK_ASSERT(window->buffer != NULL);
     BK_ASSERT(pattern.bytes != NULL || pattern.size == 0);
@@ -72,15 +75,16 @@ static bool search_not_found(bk_vim_window *window, bk_vim_text pattern) {
 }
 
 /// The pattern that is ready, some times, each one from the last.
-static bool search_from(bk_vim_window *window, bk_vim_place from, bool is_forward, uint32_t count,
-    bk_vim_match *match) {
+static bk_vim_found search_from(bk_vim_window *window, bk_vim_place from, bool is_forward,
+    uint32_t count, bk_vim_match *match) {
     bk_vim_seek seek = {
         .from = from, .is_forward = is_forward, .wraps = window->vim->options.wraps_scan};
     bool has_wrapped = false;
     uint32_t first = BK_VIM_NOWHERE;
     BK_ASSERT(count > 0);
     for (uint32_t left = count; left > 0; left -= 1) {
-        if (!bk_vim_seek_find(window, &seek, match, &has_wrapped)) return false;
+        const bk_vim_found found = bk_vim_seek_find(window, &seek, match, &has_wrapped);
+        if (found != BK_VIM_FOUND_ONE) return found;
         seek.from = bk_vim_place_of(window, match->start);
         left = bk_vim_seek_left(count, left, match->start, &first);
     }
@@ -90,7 +94,7 @@ static bool search_from(bk_vim_window *window, bk_vim_place from, bool is_forwar
                        : BK_VIM_TEXT("search hit TOP, continuing at BOTTOM"));
     }
     BK_ASSERT(match->start <= match->end);
-    return true;
+    return BK_VIM_FOUND_ONE;
 }
 
 static bk_vim_target search_target(bk_vim_window *window, const bk_vim_match *match) {
@@ -117,8 +121,9 @@ static bool search_next(bk_vim_window *window, const bk_vim_move *move, bk_vim_t
     BK_ASSERT(count > 0);
     if (!search_match_last(window)) return false;
     const bk_vim_place from = bk_vim_place_of(window, window->cursor);
-    if (!search_from(window, from, is_forward, count, &match)) {
-        return search_not_found(window, bk_vim_kept_text(&search->pattern));
+    const bk_vim_found found = search_from(window, from, is_forward, count, &match);
+    if (found != BK_VIM_FOUND_ONE) {
+        return search_not_found(window, found, bk_vim_kept_text(&search->pattern));
     }
     search_show(window);
     *target = search_target(window, &match);
@@ -229,9 +234,9 @@ static bool search_star(bk_vim_window *window, const bk_vim_move *move, bk_vim_t
     const bk_vim_place from = {.row = at.row, .column = word.start};
     bk_vim_match match = {0};
     BK_ASSERT(from.column <= line.size);
-    if (!search_from(window, from, is_forward, move->count == 0 ? 1U : move->count, &match)) {
-        return search_not_found(window, pattern);
-    }
+    const uint32_t count = move->count == 0 ? 1U : move->count;
+    const bk_vim_found found = search_from(window, from, is_forward, count, &match);
+    if (found != BK_VIM_FOUND_ONE) return search_not_found(window, found, pattern);
     search_show(window);
     *target = search_target(window, &match);
     search_on_letter(window, target);
@@ -308,9 +313,8 @@ bool bk_vim_search_run(bk_vim_window *window, bk_vim_text line, bool is_forward,
     if (!bk_vim_match_set(window, pattern, BK_VIM_CASE_USUAL)) return false;
     bk_vim_match match = {0};
     const bk_vim_place from = bk_vim_place_of(window, window->cursor);
-    if (!search_from(window, from, is_forward, count, &match)) {
-        return search_not_found(window, pattern);
-    }
+    const bk_vim_found found = search_from(window, from, is_forward, count, &match);
+    if (found != BK_VIM_FOUND_ONE) return search_not_found(window, found, pattern);
     search_show(window);
     bk_vim_target target = search_target(window, &match);
     search_offset(window, offset, &match, &target);
@@ -329,7 +333,7 @@ void bk_vim_search_type(bk_vim_window *window, bk_vim_text line, bool is_forward
     bk_vim_match match = {0};
     const bk_vim_place from = bk_vim_place_of(window, window->line.origin);
     if (search->is_typing && bk_vim_match_set(window, pattern, BK_VIM_CASE_USUAL) &&
-        search_from(window, from, is_forward, 1, &match)) {
+        search_from(window, from, is_forward, 1, &match) == BK_VIM_FOUND_ONE) {
         search->typing_start = match.start;
         search->typing_end = match.end;
     }
@@ -361,7 +365,8 @@ uint32_t bk_vim_search_matches(bk_vim_window *window, const bk_vim_matches_asked
     const uint32_t row = bk_vim_place_of(window, (uint32_t)asked->start).row;
     uint32_t from = bk_vim_line_start(window, row);
     bk_vim_match match = {0};
-    while (bk_vim_match_next(window, from, &match) && match.start < asked->end) {
+    while (
+        bk_vim_match_next(window, from, &match) == BK_VIM_FOUND_ONE && match.start < asked->end) {
         const bool is_empty = match.start == match.end;
         if (match.end > asked->start || (is_empty && match.start >= asked->start)) {
             const uint32_t place = search->is_typing ? search->typing_start : window->cursor;

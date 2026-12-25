@@ -168,8 +168,8 @@ static bk_vim_text sort_key(const sort_work *work, const sort_line *line) {
     return bk_vim_text_part(work->text, line->key, line->key + line->key_size);
 }
 
-/// What each line is compared by.
-static void sort_measure(bk_vim_window *window, sort_work *work, uint32_t row_first) {
+/// What each line is compared by. False, with a message, if the pattern takes too long.
+static bool sort_measure(bk_vim_window *window, sort_work *work, uint32_t row_first) {
     const uint32_t first = bk_vim_line_start(window, row_first);
     uint32_t start = 0;
     BK_ASSERT(work->count > 1);
@@ -180,8 +180,9 @@ static void sort_measure(bk_vim_window *window, sort_work *work, uint32_t row_fi
             .start = start, .size = end - start, .key = start, .key_size = end - start};
         if (work->how.has_pattern) {
             bk_vim_match match = {0};
-            const bool is_found = bk_vim_match_next(window, first + start, &match) &&
-                                  match.start <= first + end;
+            const bk_vim_found found = bk_vim_match_next(window, first + start, &match);
+            if (found == BK_VIM_FOUND_SLOW) return bk_vim_match_slow(window);
+            const bool is_found = found == BK_VIM_FOUND_ONE && match.start <= first + end;
             line->key_size = 0;
             if (is_found) {
                 const uint32_t to = match.end - first < end ? match.end - first : end;
@@ -196,6 +197,7 @@ static void sort_measure(bk_vim_window *window, sort_work *work, uint32_t row_fi
         start = end + 1U;
     }
     BK_ASSERT(start == work->text.size + 1U);
+    return true;
 }
 
 /// Less than zero if the first one goes before.
@@ -324,7 +326,7 @@ bool bk_vim_ex_sort(bk_vim_window *window, const bk_vim_ex_command *command) {
     work.order = bk_vim_scratch_take(scratch, (uint64_t)work.count * sizeof(uint32_t));
     work.other = bk_vim_scratch_take(scratch, (uint64_t)work.count * sizeof(uint32_t));
     if (scratch->is_full) return false;
-    sort_measure(window, &work, range->first);
+    if (!sort_measure(window, &work, range->first)) return false;
     sort_merge(&work);
     const bk_vim_text sorted = sort_result(window, &work);
     if (scratch->is_full) return false;

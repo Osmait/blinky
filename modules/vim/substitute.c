@@ -175,6 +175,7 @@ typedef struct substitute_walk {
     uint32_t ahead; // Where the first one after the limit starts, if it was seen. Zero if not.
     uint32_t next; // Where the line after the one of the match starts, or past the end of the text.
     bool is_new;   // The match is in another line than the one before.
+    bool is_slow;  // The pattern took too long, so there may be more.
     bool is_global;
     bool only_looks; // Nothing is written, so no line is joined with the next one.
     bool has_breaks; // The pattern may take the end of a line.
@@ -243,16 +244,17 @@ static void substitute_after(
     walk->end = match->end;
 }
 
-/// The next match that counts. False if there are no more.
+/// The next match that counts. False if there are no more, or if nobody knows: `is_slow`.
 static bool substitute_next(bk_vim_window *window, substitute_walk *walk, bk_vim_match *match) {
     const uint32_t size = bk_vim_size(window);
     BK_ASSERT(walk->limit <= size);
     while (walk->from <= size) {
-        bool is_none = false;
-        const bool is_found = bk_vim_match_look(window, walk->from, match, &is_none);
-        const bool is_ahead = is_found && match->start > walk->limit;
-        if (is_none || is_ahead) walk->ahead = is_none ? BK_VIM_NOWHERE : match->start;
-        if (!is_found || is_ahead) break;
+        const bk_vim_found found = bk_vim_match_next(window, walk->from, match);
+        const bool is_ahead = found == BK_VIM_FOUND_ONE && match->start > walk->limit;
+        walk->is_slow = found == BK_VIM_FOUND_SLOW;
+        if (found == BK_VIM_FOUND_NONE) walk->ahead = BK_VIM_NOWHERE;
+        if (is_ahead) walk->ahead = match->start;
+        if (found != BK_VIM_FOUND_ONE || is_ahead) break;
         const bool is_empty = match->start == match->end;
         if (is_empty && substitute_is_again(window, walk, match->start)) {
             walk->end = BK_VIM_NOWHERE;
@@ -317,6 +319,8 @@ static bool substitute_all(bk_vim_window *window, substitute_walk *walk, const s
     }
     BK_ASSERT(lines <= count);
     if (window->vim->scratch.is_full) return false;
+    // In a `:g`, a line in doubt does not stop the others: it has the ones that were found.
+    if (walk->is_slow && !bk_vim_match_slow(window) && !bk_vim_ex_in_global(window)) return false;
     if (count == 0) {
         // One line of a `:g` without it is no reason to stop.
         if (how->may_fail || bk_vim_ex_in_global(window)) return true;
@@ -406,6 +410,7 @@ static bool substitute_put(bk_vim_window *window, bool is_all) {
         if (window->vim->scratch.is_full) return false;
         goes_on = is_all && substitute_next(window, &walk, &match);
     }
+    if (walk.is_slow) return bk_vim_match_slow(window); // The question stays.
     BK_ASSERT(edits.count > 0);
     const uint32_t last = bk_vim_edits_move(
         &edits, (uint32_t)edits.all[edits.count - 1U].start, false);
@@ -442,7 +447,7 @@ static bool substitute_go_on(bk_vim_window *window, bool puts) {
     if (puts && !substitute_put(window, false)) return false;
     if (!has_next) {
         bk_vim_confirm_end(window);
-        return true;
+        return !walk.is_slow || bk_vim_match_slow(window);
     }
     substitute_shift(&next, (int64_t)bk_vim_size(window) - size);
     confirm->match = next;
@@ -496,6 +501,7 @@ static bool substitute_open(bk_vim_window *window, substitute_walk *walk, const 
     bk_vim_match match = {0};
     BK_ASSERT(how->asks);
     if (!substitute_next(window, walk, &match)) {
+        if (walk->is_slow) return bk_vim_match_slow(window) || bk_vim_ex_in_global(window);
         if (how->may_fail || bk_vim_ex_in_global(window)) return true;
         bk_vim_fail(window, BK_VIM_TEXT("E486: Pattern not found: "), parts->pattern);
         return false;
@@ -598,6 +604,7 @@ static uint32_t substitute_line(bk_vim_window *window, uint32_t start, const sub
         bk_vim_edits_add(edits, match.start, match.end, text);
         if (window->vim->scratch.is_full) break;
     }
+    if (walk.is_slow) (void)bk_vim_match_slow(window); // As in `substitute_all`.
     *ahead = walk.ahead;
     if (window->vim->scratch.is_full) {
         edits->count = before;

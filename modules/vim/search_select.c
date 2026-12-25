@@ -65,8 +65,8 @@ typedef struct search_select_turn {
     uint32_t count;
 } search_select_turn;
 
-/// Some matches, each one from the last. False if there are not so many.
-static bool search_select_go(
+/// Some matches, each one from the last. None if there are not so many.
+static bk_vim_found search_select_go(
     bk_vim_window *window, const search_select_turn *turn, search_select_ends *ends) {
     bk_vim_seek seek = {.from = ends->place,
         .is_forward = turn->is_forward,
@@ -78,7 +78,8 @@ static bool search_select_go(
     for (uint32_t left = turn->count; left > 0; left -= 1) {
         bk_vim_match match = {0};
         bool has_wrapped = false;
-        if (!bk_vim_seek_find(window, &seek, &match, &has_wrapped)) return false;
+        const bk_vim_found found = bk_vim_seek_find(window, &seek, &match, &has_wrapped);
+        if (found != BK_VIM_FOUND_ONE) return found;
         *ends = search_select_of(window, &match, turn->by_end);
         left = bk_vim_seek_left(turn->count, left, match.start, &first);
         seek.from = ends->place;
@@ -86,11 +87,11 @@ static bool search_select_go(
         seek.takes_start = false;
     }
     BK_ASSERT(ends->place.row <= bk_vim_row_last(window));
-    return true;
+    return BK_VIM_FOUND_ONE;
 }
 
 /// The match where the cursor is, or the next one. `skips` leaves out the first of both turns.
-static bool search_select_find(
+static bk_vim_found search_select_find(
     bk_vim_window *window, bool is_back, bool skips, search_select_ends *ends) {
     const uint32_t count = bk_vim_count(window);
     const bool wraps = window->vim->options.wraps_scan;
@@ -98,12 +99,15 @@ static bool search_select_find(
     bool has_wrapped = false;
     const bk_vim_seek first = {.is_forward = true, .takes_start = true};
     BK_ASSERT(count > 0);
-    if (!bk_vim_seek_find(window, &first, &match, &has_wrapped)) return false;
+    const bk_vim_found any = bk_vim_seek_find(window, &first, &match, &has_wrapped);
+    if (any != BK_VIM_FOUND_ONE) return any;
     const bool is_empty = match.start == match.end;
     if (!skips) {
         const search_select_turn there = {
             .is_forward = is_back, .by_end = !is_back && !is_empty, .count = 1};
-        if (!search_select_go(window, &there, ends)) {
+        const bk_vim_found is_there = search_select_go(window, &there, ends);
+        if (is_there == BK_VIM_FOUND_SLOW) return is_there;
+        if (is_there == BK_VIM_FOUND_NONE) {
             // It looks from the start of the text, or from its end.
             const uint32_t last = bk_vim_row_last(window);
             ends->place = (bk_vim_place){0};
@@ -136,7 +140,9 @@ bool bk_vim_search_select(bk_vim_window *window, bool is_back) {
     search_select_ends ends = {.place = cursor, .other = cursor};
     if (is_visual) ends.place = search_select_step(window, cursor, is_back);
     ends.other = ends.place;
-    if (!search_select_find(window, is_back, skips, &ends)) {
+    const bk_vim_found found = search_select_find(window, is_back, skips, &ends);
+    if (found == BK_VIM_FOUND_SLOW) return bk_vim_match_slow(window);
+    if (found == BK_VIM_FOUND_NONE) {
         bk_vim_fail(window, BK_VIM_TEXT("E486: Pattern not found: "), bk_vim_kept_text(pattern));
         return false;
     }
