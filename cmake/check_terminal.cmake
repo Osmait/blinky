@@ -214,7 +214,7 @@ file(CHMOD "${FOLDER}/private.txt" PERMISSIONS OWNER_READ OWNER_WRITE)
 execute_process(COMMAND "${PROGRAM}" "${FOLDER}/private.txt" INPUT_FILE "${FOLDER}/private.txt.keys"
   OUTPUT_QUIET COMMAND_ERROR_IS_FATAL ANY)
 execute_process(COMMAND ls -l "${FOLDER}/private.txt" OUTPUT_VARIABLE listed COMMAND_ERROR_IS_FATAL ANY)
-if(NOT listed MATCHES "^-rw------- ")
+if(NOT listed MATCHES "^-rw-------[@+.]? ") # A mark there says that it has something else too.
   message(FATAL_ERROR "private.txt: others can read it now: ${listed}")
 endif()
 elseif(PART STREQUAL "helping")

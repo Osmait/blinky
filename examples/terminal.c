@@ -68,12 +68,15 @@
 #define GUIDES_MAX 4096U
 #define SHOWN_ROWS_MAX 512U
 #define FIND_BYTES 4096U
-#define FIND_WORK 65536U // Steps of a search in each frame, which are some milliseconds.
-#define MEMORY_PAGED_MIN (1U << 17U) // Blocks from here on have pages of their own.
-#define MEMORY_HUGE_MIN (1U << 26U)  // And from here on, large ones.
-#define FIND_KEY_STEPS 4U            // That a key waits for. The others come while nobody writes.
+#define FIND_WORK 65536U  // Steps of a search in each frame, which are some milliseconds.
+#define FIND_KEY_STEPS 4U // That a key waits for. The others come while nobody writes.
 
 // Memory -----------------------------------------------------------------------------------------
+
+#ifdef __linux__
+#define MEMORY_PAGED_MIN (1U << 17U) // Blocks from here on have pages of their own.
+#define MEMORY_HUGE_MIN (1U << 26U)  // And from here on, large ones.
+#endif
 
 /// Most of a block is never written. With the pages of 2 MB, which Linux gives by itself, one byte
 /// of it would take as much. It is only advice, so nothing happens if the system does not take it.

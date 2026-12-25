@@ -200,8 +200,9 @@ else()
   # The terminal example, as an app that uses only `blinky.h`.
   add_executable(blinky_terminal examples/terminal.c examples/terminal_server.c)
   target_link_libraries(blinky_terminal PRIVATE blinky_grammars blinky_lsp blinky_warnings)
-  # `madvise` is not of POSIX.
-  target_compile_definitions(blinky_terminal PRIVATE _POSIX_C_SOURCE=200809L _DEFAULT_SOURCE)
+  # `madvise` is not of POSIX, and `SIGWINCH` was not until 2024. macOS hides what is not.
+  target_compile_definitions(blinky_terminal PRIVATE _POSIX_C_SOURCE=200809L _DEFAULT_SOURCE
+    $<$<PLATFORM_ID:Darwin>:_DARWIN_C_SOURCE>)
   add_executable(pretend_server tests/lsp/pretend_server.c)
   target_link_libraries(pretend_server PRIVATE blinky_warnings)
   foreach(part editing copying finding growing saving helping)
@@ -788,9 +789,14 @@ if(NOT BLK_SANITIZERS AND NOT CMAKE_SYSTEM_NAME STREQUAL "Generic")
   set_tests_properties(outside PROPERTIES TIMEOUT 60 RESOURCE_LOCK build)
   # The source inside of an app in C++, that has other warnings.
   get_filename_component(compiler_folder "${CMAKE_C_COMPILER}" DIRECTORY)
+  # The one of `gcc-16` is `g++-16`, and there may be another version with the plain name.
+  get_filename_component(compiler_name "${CMAKE_C_COMPILER}" NAME)
   set(compiler_cxx "${compiler_folder}/g++")
   if(CMAKE_C_COMPILER_ID MATCHES "Clang")
     set(compiler_cxx "${compiler_folder}/clang++")
+  elseif(compiler_name MATCHES "gcc")
+    string(REGEX REPLACE "gcc" "g++" compiler_name "${compiler_name}")
+    set(compiler_cxx "${compiler_folder}/${compiler_name}")
   endif()
   add_test(NAME inside COMMAND ${CMAKE_COMMAND} -D "BUILD=${PROJECT_BINARY_DIR}"
     -D "SOURCE=${PROJECT_SOURCE_DIR}" -D "COMPILER=${CMAKE_C_COMPILER}"
@@ -905,6 +911,9 @@ set(lint_flags -std=c11 "-I${PROJECT_SOURCE_DIR}/include" "-I${PROJECT_SOURCE_DI
   "-I${PROJECT_SOURCE_DIR}/tools/tidy" "-I${PROJECT_SOURCE_DIR}/tools/promise" "-I${PROJECT_SOURCE_DIR}/tools/json" -D_POSIX_C_SOURCE=200809L -D_DEFAULT_SOURCE
   "-DTEST_UNICODE_FOLDER=\"${unicode_folder}\"" "-DTEST_PARITY_FOLDER=\"${parity_folder}\""
   "-DTEST_SOURCE_FOLDER=\"${PROJECT_SOURCE_DIR}\"")
+if(APPLE)
+  list(APPEND lint_flags -D_DARWIN_C_SOURCE) # As the programs have it.
+endif()
 # These include the sources of tree-sitter, so they are only read if its module is built.
 set(module_flags -DBLK_TS_NAMES "-I${PROJECT_SOURCE_DIR}/modules" -include
   "${PROJECT_SOURCE_DIR}/modules/treesitter/names.h" "-DBLK_TS_LANGUAGE=c"

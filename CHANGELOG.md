@@ -31,6 +31,7 @@ Versions 0.x may break the API. Each one says how to move to it.
 - In Vim, `p` over the last lines of a text, as `yyGVp`, puts the text there and not before the line above.
 - In Vim, a mark in the first column goes down with its line when `O`, `P`, `:t` or `:m` write lines over it, and so do the
   jumps and `gv`. And `gv` after `p` over an area selects what was put, as in Vim.
+- `blinky_terminal` builds and passes its tests on macOS too, with the compiler of Xcode and with the one of LLVM.
 - `examples/window/` is a whole editor: several files, a list of commands, files and symbols, find and replace, proposals,
   arguments, help, definitions, references, renames, formats, fixes and problems from a server for each language, folds,
   guides and sticky lines, and the keys of Vim. What was not saved is there again the next time. Two of its tests press keys

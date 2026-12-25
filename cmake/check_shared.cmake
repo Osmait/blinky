@@ -2,11 +2,20 @@
 #
 # Usage: cmake -D NM=nm -D LIBRARY=libblinky.so -P cmake/check_shared.cmake
 cmake_minimum_required(VERSION 3.25)
-execute_process(COMMAND "${NM}" -D --defined-only "${LIBRARY}" OUTPUT_VARIABLE output
+# The `nm` of Xcode has no `-D`: what a library of macOS shows is what is not of one file.
+set(options -D --defined-only)
+if(CMAKE_HOST_SYSTEM_NAME STREQUAL "Darwin")
+  set(options -gU)
+endif()
+execute_process(COMMAND "${NM}" ${options} "${LIBRARY}" OUTPUT_VARIABLE output
   COMMAND_ERROR_IS_FATAL ANY)
 string(REGEX MATCHALL "[^ \n]+\n" lines "${output}")
 foreach(line IN LISTS lines)
   string(STRIP "${line}" name)
+  # In macOS every name of C starts with one more `_`.
+  if(CMAKE_HOST_SYSTEM_NAME STREQUAL "Darwin")
+    string(REGEX REPLACE "^_" "" name "${name}")
+  endif()
   if(NOT name MATCHES "^blk_")
     message(FATAL_ERROR "'${name}' is seen from outside")
   endif()

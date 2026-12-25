@@ -115,12 +115,19 @@ static void terminal_open(void) {
 }
 
 // Waits for its end, and checks that the terminal is as it was.
-static int terminal_close(void) {
-    int status = 0;
-    TEST_CHECK(waitpid(self.process, &status, 0) == self.process);
+static void terminal_close(int *status) {
+    pid_t ended = 0;
+    // In macOS it does not leave the terminal until somebody reads what it wrote.
+    for (int turn = 0; ended == 0; turn += 1) {
+        TEST_CHECK(turn < WAIT_MS);
+        if (!shown_read(20)) (void)poll(NULL, 0, 1);
+        ended = waitpid(self.process, status, WNOHANG);
+    }
+    TEST_CHECK(ended == self.process);
     while (shown_read(0)) continue;
+    // From this side: in macOS the other one is no terminal any more when its session is gone.
     struct termios after;
-    TEST_CHECK(tcgetattr(self.slave, &after) == 0);
+    TEST_CHECK(tcgetattr(self.master, &after) == 0);
     TEST_CHECK(after.c_lflag == self.before.c_lflag);
     TEST_CHECK(after.c_iflag == self.before.c_iflag);
     TEST_CHECK(after.c_oflag == self.before.c_oflag);
@@ -132,14 +139,14 @@ static int terminal_close(void) {
     TEST_CHECK(strstr(self.shown, "\x1b[?1049l") != NULL);
     TEST_CHECK(close(self.slave) == 0);
     TEST_CHECK(close(self.master) == 0);
-    return status;
 }
 
 static void quitting_leaves_the_terminal(void) {
     terminal_open();
     shown_forget();
     TEST_CHECK(write(self.master, "\x11", 1) == 1);
-    const int status = terminal_close();
+    int status = 0;
+    terminal_close(&status);
     TEST_CHECK(WIFEXITED(status));
     TEST_CHECK(WEXITSTATUS(status) == 0);
 }
@@ -161,7 +168,9 @@ static void a_resize_draws_without_a_key(void) {
     TEST_CHECK(strstr(self.shown, "    20 ") == NULL);
     // It still reads the keys.
     TEST_CHECK(write(self.master, "\x11", 1) == 1);
-    TEST_CHECK(WIFEXITED(terminal_close()));
+    int status = 0;
+    terminal_close(&status);
+    TEST_CHECK(WIFEXITED(status));
 }
 
 static void a_crash_leaves_the_terminal(void) {
@@ -171,7 +180,8 @@ static void a_crash_leaves_the_terminal(void) {
         terminal_open();
         shown_forget();
         TEST_CHECK(kill(self.process, signals[index]) == 0);
-        const int status = terminal_close();
+        int status = 0;
+        terminal_close(&status);
         // Whoever started it still knows how it ended.
         TEST_CHECK(WIFSIGNALED(status));
         TEST_CHECK(WTERMSIG(status) == signals[index]);
