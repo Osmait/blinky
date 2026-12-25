@@ -1362,6 +1362,10 @@ typedef struct blk_mark {
 #define BLK_DECORATION_IS_PROBLEM 32U  // An error or a warning, which a view may leave out.
 #define BLK_DECORATION_IS_FONT 64U     // Another font, which a view may leave out too.
 #define BLK_DECORATION_KEEPS_LANE 128U // Every line has the lane of its glyph.
+// The lines that it touches go to one side, whatever it paints, in a view that has `bidi_bytes_max`
+// and only if it is of `blk_decorations`: `textDirection`. With several, the most of them win.
+#define BLK_DECORATION_FROM_LEFT 256U
+#define BLK_DECORATION_FROM_RIGHT 512U
 
 #define BLK_GIVEN_LAYERS 2U // One over another, in one view.
 

@@ -25,7 +25,9 @@ _Static_assert(BLK_MARK_COLLAPSES == BK_MARK_COLLAPSES, "the same number");
 _Static_assert(BLK_PAINT_MINIMAP == BK_PAINT_MINIMAP, "the same number");
 _Static_assert(BK_PAINT_ALL == 2U * BLK_PAINT_MINIMAP - 1U, "every paint");
 _Static_assert(BLK_DECORATION_KEEPS_LANE == BK_DECORATION_KEEPS_LANE, "the same number");
-_Static_assert(BK_DECORATION_FLAGS == 2U * BLK_DECORATION_KEEPS_LANE - 1U, "every flag");
+_Static_assert(BLK_DECORATION_FROM_LEFT == BK_DECORATION_FROM_LEFT, "the same number");
+_Static_assert(BLK_DECORATION_FROM_RIGHT == BK_DECORATION_FROM_RIGHT, "the same number");
+_Static_assert(BK_DECORATION_FLAGS == 2U * BLK_DECORATION_FROM_RIGHT - 1U, "every flag");
 
 // One block of the allocator of the app: this, then the decorations.
 typedef struct api_decorations {
