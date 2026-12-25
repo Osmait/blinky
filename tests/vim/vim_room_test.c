@@ -142,6 +142,30 @@ static void a_command_goes_on_after_the_room(void) {
     }
 }
 
+/// `:` is the motion of an operator, and it may write too. The room is for both, as the first one
+/// cannot be taken back.
+static void an_operator_waits_before_its_line(void) {
+    static const char *const keys[] = {"gU:1,2t$<CR>", "g~:$m0<CR>", ">:1t$<CR>", "gc:1t$|$<CR>",
+        "g?:1s/one/two/|$<CR>", "d:1,2t$<CR>", "y:1t$|$<CR>", "gU:normal! x<lt>Esc>G<CR>"};
+    static const uint32_t free_bytes[] = {1100, 1300, 1536, 2048, 3000, 4096, 6000, 9000, 20000};
+    for (uint32_t index = 0; index < sizeof(keys) / sizeof(keys[0]); index += 1) {
+        for (uint32_t size = 0; size < sizeof(free_bytes) / sizeof(free_bytes[0]); size += 1) {
+            const room_case one = {{keys[index]}, free_bytes[size], 0};
+            check_room(&one);
+        }
+    }
+}
+
+/// What an operator may need is only a guess: with few steps of undo it does not refuse the line.
+static void a_guess_refuses_nothing(void) {
+    vim_world world;
+    vim_world_open(&world, lines_make(), 0,
+        (vim_world_size){.document_bytes = 1U << 24U, .undo_steps = LINES / 2U});
+    TEST_CHECK(vim_world_keys(&world, "gU:1s/one/two/<CR>") == BLK_OK);
+    TEST_CHECK(vim_world_state(&world).message_level < BLK_VIM_FAILS);
+    vim_world_close(&world);
+}
+
 static blk_vim_event next_request(vim_world *world, uint32_t request) {
     blk_vim_event event = {.size = sizeof(event)};
     do {
@@ -394,6 +418,7 @@ static void an_escape_forgets_the_request(void) {
 
 int main(void) {
     static const test_case cases[] = {TEST_CASE(a_command_goes_on_after_the_room),
+        TEST_CASE(an_operator_waits_before_its_line), TEST_CASE(a_guess_refuses_nothing),
         TEST_CASE(the_keys_after_it_wait), TEST_CASE(without_more_room_it_says_so),
         TEST_CASE(too_many_edits_for_one_step_are_told_apart),
         TEST_CASE(typing_goes_on_when_its_step_is_full),

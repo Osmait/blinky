@@ -23,6 +23,8 @@
 /// The most that the document lets ask for.
 #define EDITS_MAX 65535U
 #define BYTES_MAX (UINT32_MAX / 4U)
+/// What an operator may write in a line besides its letters, as an indentation or a comment.
+#define ROW_BYTES 32U
 
 void bk_vim_room_open(bk_vim_window *window, const bk_vim_typed *key) {
     struct blk_vim *vim = window->vim;
@@ -147,6 +149,25 @@ static bool room_is_typing(const bk_vim_window *window) {
     return window->mode == BK_VIM_INSERT || window->mode == BK_VIM_REPLACE;
 }
 
+/// Whether an operator may write what it takes, and not only read it or take it away.
+static bool room_writes(bk_vim_operator op) {
+    BK_ASSERT(op != BK_VIM_OP_NONE);
+    BK_ASSERT(op <= BK_VIM_OP_ACTION);
+    if (op == BK_VIM_OP_DELETE || op == BK_VIM_OP_CHANGE || op == BK_VIM_OP_YANK) return false;
+    return op != BK_VIM_OP_MISSING;
+}
+
+static blk_result room_look(const bk_vim_window *window, const blk_command *command, uint64_t edits,
+    uint64_t bytes, blk_answer *answer) {
+    BK_ASSERT(command->count > 0);
+    BK_ASSERT(edits > 0);
+    const uint32_t more_edits = edits < EDITS_MAX ? (uint32_t)edits : EDITS_MAX;
+    const uint64_t more_bytes = bytes < BYTES_MAX ? bytes : BYTES_MAX;
+    *answer = (blk_answer){.size = sizeof(*answer)};
+    return blk_document_edit_room(
+        window->buffer->document, command, more_edits, more_bytes, answer);
+}
+
 static bool room_question(
     bk_vim_window *window, const blk_command *command, uint64_t edits, uint64_t bytes) {
     struct blk_vim *vim = window->vim;
@@ -154,11 +175,17 @@ static bool room_question(
     if (vim->scratch.is_full) return false;
     BK_ASSERT(!room->is_lacking);
     if (!room->is_open || room->is_asked || room->has_edits || room->is_last) return true;
-    blk_answer answer = {.size = sizeof(answer)};
-    const uint32_t more_edits = edits < EDITS_MAX ? (uint32_t)edits : EDITS_MAX;
-    const uint64_t more_bytes = bytes < BYTES_MAX ? bytes : BYTES_MAX;
-    const blk_result result = blk_document_edit_room(
-        window->buffer->document, command, more_edits, more_bytes, &answer);
+    // The operator of `gU:` comes after the line, when what the line wrote cannot be taken back.
+    const bool has_operator = window->held.is_held && room_writes(window->held.pending.op);
+    const uint64_t rows = has_operator ? 2U * (bk_vim_rows(window) + edits) : 0U;
+    const uint64_t written = has_operator ? 2U * (bk_vim_size(window) + bytes) : 0U;
+    blk_answer answer;
+    blk_result result = room_look(
+        window, command, edits + rows, bytes + written + (rows * ROW_BYTES), &answer);
+    // It is only a guess of the most that it may need, so it refuses nothing.
+    if (has_operator && result == BLK_LIMIT_REACHED && answer.missing_bytes == 0) {
+        result = room_look(window, command, edits, bytes, &answer);
+    }
     BK_ASSERT(result != BLK_INVALID);
     room->is_asked = result == BLK_OK;
     if (result == BLK_LIMIT_REACHED && answer.missing_bytes == 0 && room_is_typing(window)) {

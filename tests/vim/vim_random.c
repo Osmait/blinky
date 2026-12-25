@@ -565,6 +565,7 @@ static const random_session random_sessions[] = {
     {{4, 20, 0}, {"<C-v>", "j", "l", "r", "<CR>", "u"}},                           // #258
     {{VIM_RANDOM_ROWS, 40, 30}, {"G", ":%s/one/a/g<CR>", "gj", "<C-b>", "<C-d>"}}, // #195
     {{VIM_RANDOM_ROWS, 41, 90}, {"qa", "dd", "<C-u>", "q", "G", "20@a", ".", "gk"}},
+    {{VIM_RANDOM_ROWS, 255, 84}, {"gU", ":1,2t$<CR>", "u"}}, // Room for both, or for none.
     {{VIM_RANDOM_STARVED, 20, 32}, {"j", "yy", "p", "u", "f ", "x", "<C-r>"}},
 };
 

@@ -4,6 +4,10 @@ Versions 0.x may break the API. Each one says how to move to it.
 
 ## Not out yet
 
+- Vim: `gU:1,2t$` and any other operator whose motion is a line that writes ask for room before the line. When the operator
+  had none, what the line wrote stayed, and the app was not asked to reserve.
+- The guide has a page about what an editor shows while somebody types: signatures, suggestions, the other places of a word,
+  and a formatter.
 - A frame with thousands of cursors on the screen looks only at the ones of each row, and `:sort /pattern/` looks for each
   match once: with one match at the end of 40,000 lines it took two seconds.
 - Code of shell keeps its colours after `\'`, `\"`, a here document or quotes inside of `$( )`, and so does Python
