@@ -1647,7 +1647,7 @@ static uint32_t draw_find(app *self) {
     uint32_t cursor = 0;
     // The second text is there once somebody goes to it or writes in it.
     const uint32_t count = box->at == 1U || box->fields[1].count > 0 ? 2U : 1U;
-    draw_code(self, STATE_COLOUR);
+    draw_code(self, STATE_COLOUR "\x1b[K");
     for (uint32_t index = 0; index < count; index += 1) {
         const find_field *field = &box->fields[index];
         bytes_text(&self->screen, labels[index]);
@@ -1660,7 +1660,7 @@ static uint32_t draw_find(app *self) {
     draw_matches(self);
     bytes_text(&self->screen, "  ");
     letters_put(&self->screen, (const uint8_t *)self->message, strlen(self->message));
-    draw_code(self, "\x1b[K\x1b[0m");
+    draw_code(self, "\x1b[0m");
     return cursor;
 }
 
@@ -1677,7 +1677,7 @@ static void letters_piece(bytes *to, blk_piece piece) {
 // cursor. What does not fit goes away from the start.
 static uint32_t draw_vim_line(app *self, const blk_vim_state *state) {
     const char kind[2] = {(char)state->line_kind, '\0'};
-    draw_code(self, STATE_COLOUR);
+    draw_code(self, STATE_COLOUR "\x1b[K");
     if (state->line_kind == 0) letters_piece(&self->screen, state->question);
     bytes_text(&self->screen, kind);
     uint32_t left = 0; // The cells from a letter to the cursor.
@@ -1698,7 +1698,7 @@ static uint32_t draw_vim_line(app *self, const blk_vim_state *state) {
             at += size;
         }
     }
-    draw_code(self, "\x1b[K\x1b[0m");
+    draw_code(self, "\x1b[0m");
     uint32_t asked = 0; // The cells of the question.
     if (state->line_kind == 0) {
         const blk_piece question = state->question;
@@ -1759,7 +1759,7 @@ static void draw_state(app *self) {
     (void)blk_text_place(app_text(self), cursor, &place);
     line_range(self, place.line, &line_start, &line_end);
     (void)blk_text_place(app_text(self), line_start, &start);
-    draw_code(self, STATE_COLOUR);
+    draw_code(self, STATE_COLOUR "\x1b[K");
     bytes_text(&self->screen, " ");
     letters_put(&self->screen, (const uint8_t *)self->path, strlen(self->path));
     bytes_text(&self->screen, content_now(self) != self->saved_content ? " +  " : "    ");
@@ -1786,7 +1786,7 @@ static void draw_state(app *self) {
     if (self->vim != NULL) draw_vim_state(self);
     if (self->vim == NULL) bytes_text(&self->screen, "  ");
     letters_put(&self->screen, (const uint8_t *)self->message, strlen(self->message));
-    draw_code(self, "\x1b[K\x1b[0m");
+    draw_code(self, "\x1b[0m");
 }
 
 // Adds a line to what is over the text, as long as it fits.
@@ -1956,12 +1956,14 @@ static void draw(app *self) {
         now.cursor = UINT64_MAX;
         const uint64_t start = self->screen.count;
         if (self->is_terminal) screen_go(self, index, 0);
+        // Before the row: after a full one the cursor is still over its last letter.
+        draw_code(self, "\x1b[0m\x1b[K");
         if (index < frame.rows_count) draw_row(self, &now);
         if (now.cursor >= now.first && now.cursor <= now.end) {
             cursor_row = index;
             cursor_column = now.cursor - now.first;
         }
-        draw_code(self, "\x1b[0m\x1b[K");
+        draw_code(self, "\x1b[0m");
         if (!self->is_terminal) bytes_text(&self->screen, "\n");
         screen_row_end(self, index, start);
     }

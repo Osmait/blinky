@@ -96,6 +96,36 @@ static void shown_settle(void) {
     while (shown_read(QUIET_MS)) continue;
 }
 
+#define CELLS_MAX 200U
+
+// What a row of a terminal has after all that was written, by its rules: after the last column the
+// cursor stays over it, and `ESC [ K` takes away the cell of the cursor too. It is only for letters
+// of one cell, and one that is not ASCII is a `?`.
+static const char *row_seen(uint32_t row, uint32_t columns) {
+    static char cells[CELLS_MAX + 1U];
+    TEST_CHECK(columns <= CELLS_MAX);
+    memset(cells, ' ', columns);
+    cells[columns] = '\0';
+    unsigned long at_row = 1;
+    unsigned long at = 1;
+    for (const char *next = self.shown; *next != '\0'; next += 1) {
+        if (next[0] == '\x1b' && next[1] == '[') {
+            char *end = NULL;
+            const unsigned long first = strtoul(&next[2], &end, 10);
+            const unsigned long second = *end == ';' ? strtoul(&end[1], &end, 10) : 1U;
+            next = end + strcspn(end, "ABCDEFGHJKSTfhlmnqrsu");
+            if (*next == '\0') break;
+            if (*next == 'H') at_row = first;
+            if (*next == 'H') at = second;
+            if (*next == 'K' && at_row == row) memset(&cells[at - 1U], ' ', columns - at + 1U);
+        } else if ((unsigned char)*next >= 0x20U && ((unsigned char)*next & 0xC0U) != 0x80U) {
+            if (at_row == row) cells[at - 1U] = (char)((unsigned char)*next < 0x80U ? *next : '?');
+            if (at < columns) at += 1;
+        }
+    }
+    return cells;
+}
+
 static void terminal_open(void) {
     FILE *file = fopen(path, "w");
     TEST_CHECK(file != NULL);
@@ -200,6 +230,37 @@ static void two_sizes_at_once_draw_every_row(void) {
     shown_settle();
     TEST_CHECK(strstr(self.shown, "\x1b[29;1H") == NULL);
     TEST_CHECK(write(self.master, "\x11\x11", 2) == 2);
+    terminal_close(&status);
+    TEST_CHECK(WIFEXITED(status));
+}
+
+#define DIGITS "0123456789012345678901234567890123456789012345678901234567890123456789"
+
+static bool row_ends(const char *row, const char *end) {
+    const size_t before = strlen(row) - strlen(end);
+    if (strcmp(&row[before], end) == 0) return true;
+    (void)fprintf(stderr, "the row is |%s|\n", row);
+    return false;
+}
+
+// Each row is as wide as the screen, or goes on in the next one: the last letter is seen too.
+static void a_full_row_shows_its_last_letter(void) {
+    terminal_open();
+    shown_settle();
+    size_set(10, 80);
+    TEST_CHECK(write(self.master, DIGITS, 70) == 70);
+    shown_settle();
+    TEST_CHECK(row_ends(row_seen(1, 80), DIGITS "one"));
+    TEST_CHECK(write(self.master, "ab", 2) == 2);
+    shown_settle();
+    TEST_CHECK(row_ends(row_seen(1, 80), DIGITS "abo"));
+    TEST_CHECK(strncmp(&row_seen(2, 80)[7], "ne ", 3) == 0);
+    // Without wrapping it goes on after the screen.
+    TEST_CHECK(write(self.master, "\x1bz\x1b[1;5H", 8) == 8);
+    shown_settle();
+    TEST_CHECK(row_ends(row_seen(1, 80), DIGITS "abo"));
+    TEST_CHECK(write(self.master, "\x11\x11", 2) == 2);
+    int status = 0;
     terminal_close(&status);
     TEST_CHECK(WIFEXITED(status));
 }
@@ -325,6 +386,7 @@ int main(int count, char **arguments) {
         TEST_CASE(quitting_leaves_the_terminal),
         TEST_CASE(a_resize_draws_without_a_key),
         TEST_CASE(two_sizes_at_once_draw_every_row),
+        TEST_CASE(a_full_row_shows_its_last_letter),
         TEST_CASE(letters_of_a_colour_go_together),
         TEST_CASE(a_letter_of_several_bytes_does_not_wait),
         TEST_CASE(vim_shows_its_mode),
