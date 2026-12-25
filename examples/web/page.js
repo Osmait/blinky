@@ -28,35 +28,86 @@ let saved = 0; // The `content` that the file has.
 
 // Opening and saving ------------------------------------------------------------------------------
 
+// What the person has to know, until another file is opened. Nothing is nothing.
+function notice(message) {
+    $("notice").textContent = message;
+}
+
+const isChanged = () => text !== null && (waiting.length > 0 || text.info().content !== saved);
+
 function open(bytes, path) {
+    // The one that was there is closed when the new one is open: there may be no memory for it.
+    const start = typeof bytes === "string" ? bytes : new TextDecoder().decode(bytes.slice(0, 200));
+    const opened = blinky.open(bytes,
+        { language: blinky.languageOf(path, start.split("\n", 1)[0]) });
+    let over;
+    try {
+        over = opened.editor({ measure, letterWidth, rowHeight: ROW, ...sizes() });
+    } catch (error) {
+        opened.close();
+        throw error;
+    }
     editor?.close();
     text?.close();
+    [text, editor] = [opened, over];
     kept.clear();
+    waiting.length = 0;
     name = path;
-    const start = typeof bytes === "string" ? bytes : new TextDecoder().decode(bytes.slice(0, 200));
-    text = blinky.open(bytes, { language: blinky.languageOf(path, start.split("\n", 1)[0]) });
     saved = text.info().content;
-    editor = text.editor({ measure, letterWidth, rowHeight: ROW, ...sizes() });
     editor.focus();
     $("find").hidden = true;
     $("language").textContent = text.language ?? "plain text";
+    notice(text.wasReplaced ? `${path} is not UTF-8. What could not be read is a \uFFFD, and saving ` +
+        "writes that." : "");
     changed();
 }
 
 async function openFile(file) {
-    if (file) open(new Uint8Array(await file.arrayBuffer()), file.name);
+    if (!file) return;
+    let bytes;
+    try {
+        bytes = new Uint8Array(await file.arrayBuffer());
+    } catch {
+        notice(`${file.name} cannot be read.`); // As a folder that is dropped.
+        return;
+    }
+    if (isChanged() && !confirm(`${name} is not saved. Open ${file.name} and lose what changed?`)) {
+        return;
+    }
+    try {
+        open(bytes, file.name);
+    } catch (error) {
+        if (error.code === "failure") throw error;
+        notice(`${file.name} cannot be opened: ${error.message}.`);
+    }
     $("keys").focus();
 }
+
+addEventListener("beforeunload", (event) => {
+    if (isChanged()) event.preventDefault(); // The browser asks.
+});
 
 function save() {
     const link = document.createElement("a");
     link.href = URL.createObjectURL(new Blob([text.file()]));
-    link.download = name;
+    // Something may be wrong in it after a failure, so it does not go over the file.
+    link.download = hasFailed ? `copy of ${name}` : name;
     link.click();
     URL.revokeObjectURL(link.href);
     saved = text.info().content;
     changed();
 }
+
+// After a failure of the module only its texts can be read. It should never happen.
+let hasFailed = false;
+function failed(error) {
+    if (error?.code !== "failure") return;
+    hasFailed = true;
+    clearTimeout(resting);
+    notice("Something failed inside of the editor. Save a copy, and load the page again.");
+}
+addEventListener("error", (event) => failed(event.error));
+addEventListener("unhandledrejection", (event) => failed(event.reason));
 
 let digits = 0; // Of the number of the last line.
 const digitsNow = () => Math.max(3, String(text?.linesCount ?? 1).length);
@@ -120,6 +171,7 @@ function marginOf(row, top) {
 
 function paint() {
     isWaiting = false;
+    if (hasFailed) return;
     const frame = editor.frame();
     const topOf = (index) => frame.rows[index].top - frame.scrollTop;
     const elements = frame.rows.map((row, index) => {
@@ -167,17 +219,20 @@ function paintState() {
     const [{ cursor }, ...others] = editor.selections;
     const { line, column } = text.positionOf(cursor);
     const cursors = others.length > 0 ? `, ${others.length + 1} cursors` : "";
-    $("state").textContent = `Line ${line + 1}, column ${column + 1}${cursors}`;
-    $("name").textContent = text.info().content === saved ? name : `${name} •`;
+    $("state").textContent = waiting.length > 0 ? "Working. What you write comes after it."
+        : `Line ${line + 1}, column ${column + 1}${cursors}`;
+    $("name").textContent = isChanged() ? `${name} •` : name;
     const found = $("find").hidden ? null : editor.findState();
     if (found !== null) {
         $("found").textContent = !found.isGood ? "Wrong pattern"
+            : NO_ROOM.includes(found.result) ? "There is no room for it"
             : found.count === 0 ? "No results" : `${found.at || "?"} of ${found.count}`;
     }
 }
 
 // Something changed: it is painted in the next frame, and the rest is done a bit each time.
 function changed() {
+    if (hasFailed) return;
     if (!isWaiting) requestAnimationFrame(paint);
     isWaiting = true;
     clearTimeout(resting);
@@ -187,9 +242,33 @@ function changed() {
 let resting = 0;
 function rest() {
     const isDone = editor.rest(6);
+    while (waiting.length > 0 && !didWait(waiting[0], isDone)) waiting.shift();
     if (!isWaiting) requestAnimationFrame(paint);
     isWaiting = true;
     if (!isDone) resting = setTimeout(rest);
+}
+
+// What a person does ------------------------------------------------------------------------------
+
+// While all is replaced nobody else edits, and a command is `busy`. It is done after that, in its
+// order, so nothing that is typed is lost.
+const waiting = [];
+const NO_ROOM = ["limitReached", "outOfMemory"];
+
+// Does something that answers how it went. True if it has to wait, which it does not after `rest`
+// ended: then there is nothing to wait for.
+function didWait(action, isDone = false) {
+    const result = action();
+    if (result === "busy" && !isDone) return true;
+    if (result === "busy" || NO_ROOM.includes(result)) {
+        notice(`The last command could not be done: ${result}.`);
+    }
+    return false;
+}
+
+function act(action) {
+    if (waiting.length > 0 || didWait(action)) waiting.push(action);
+    changed();
 }
 
 // The keyboard ------------------------------------------------------------------------------------
@@ -215,8 +294,7 @@ function keyOf(event) {
 }
 
 function run(command, options = {}) {
-    editor.run(command, options);
-    changed();
+    act(() => editor.run(command, options));
 }
 
 $("keys").addEventListener("keydown", (event) => {
@@ -320,9 +398,9 @@ $("bar").addEventListener("scroll", () => {
 // Find --------------------------------------------------------------------------------------------
 
 function find(moving) {
-    editor.find({ text: $("wanted").value, replacement: $("instead").value,
-        regex: $("regex").checked, looping: true, moving });
-    changed();
+    const asked = { text: $("wanted").value, replacement: $("instead").value,
+        regex: $("regex").checked, looping: true, moving };
+    act(() => editor.find(asked));
 }
 
 function findOpen() {
@@ -334,8 +412,7 @@ function findOpen() {
 }
 
 function findDo(command) {
-    editor.findDo(command);
-    changed();
+    act(() => editor.findDo(command));
 }
 
 $("find").addEventListener("input", () => find(true));
@@ -354,7 +431,10 @@ $("replaceAll").onclick = () => findDo("replaceAll");
 // The page ----------------------------------------------------------------------------------------
 
 $("open").onclick = () => $("file").click();
-$("file").onchange = () => openFile($("file").files[0]);
+$("file").onchange = () => {
+    openFile($("file").files[0]);
+    $("file").value = ""; // Or the same file does not open twice.
+};
 $("save").onclick = save;
 document.body.ondragover = (event) => event.preventDefault();
 document.body.ondrop = (event) => {

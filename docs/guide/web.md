@@ -132,7 +132,8 @@ function restNow() {
 restNow();
 ```
 
-Find goes on there too. `findState` says how many matches there are:
+Find goes on there too. `findState` says how many matches there are. While all is replaced nobody else edits: a command is
+`busy`, and nothing of it is done, so do it again later, as `examples/web/page.js` does with what is typed:
 
 ```js
 editor.find({ text: "NAME", replacement: "who", looping: true });
@@ -147,7 +148,8 @@ console.log(file.lineText(0));
 
 A mark follows its text ([Marks and decorations](marks.md)), and `look` is any name, which comes back in the frames. A
 snapshot is the text as it was. `file` gives the bytes to save, with the line breaks and the mark that the text had. A
-snapshot gives them too, as they were then, so save one if saving takes some time:
+snapshot gives them too, as they were then, so save one if saving takes some time. If `wasReplaced` is true the text was not
+UTF-8, and what could not be read is a `U+FFFD` now: tell it before somebody saves it.
 
 ```js
 const mark = file.mark({ look: "error", start: 0, end: 8 });

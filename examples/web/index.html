@@ -13,6 +13,7 @@
     header, footer, #find { display: flex; align-items: center; gap: 12px; padding: 6px 12px; }
     #find[hidden] { display: none; }
     #state { margin-left: auto; color: var(--dim); font-variant-numeric: tabular-nums; }
+    #notice { color: #f9e2af; }
     button, input[type="text"] { font: inherit; color: inherit; background: var(--back);
         border: 1px solid #45475a; border-radius: 4px; padding: 3px 8px; }
     :focus-visible { outline: 2px solid #89b4fa; outline-offset: 1px; }
@@ -71,7 +72,7 @@
     <label><input type="checkbox" id="regex"> Regex</label>
     <span id="found" role="status"></span>
 </div>
-<footer><span id="language"></span><span id="state" role="status">Loading…</span></footer>
+<footer><span id="language"></span><span id="notice" role="alert"></span><span id="state" role="status">Loading…</span></footer>
 <script type="module" src="page.js"></script>
 </body>
 </html>

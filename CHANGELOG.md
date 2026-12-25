@@ -659,6 +659,9 @@ Versions 0.x may break the API. Each one says how to move to it.
 - In a web page, after an error with the `code` `failure` each call throws it again, as the guide said, and a trap of the
   module is one too. What reads a text still answers, so a page can save it, and the guide says how. What `measure`
   throws no longer leaves a command in the middle: it goes out when the call is over.
+- The page of `examples/web/` asks before it opens a file over a text that is not saved, or before it closes, and says
+  when a file is not UTF-8, cannot be read or has no room. What is typed while all is replaced waits for it. All of it
+  was lost without a word.
 
 ## 0.8: language servers
 

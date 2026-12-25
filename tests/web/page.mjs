@@ -41,6 +41,8 @@ const browser = spawn(chromium, ["--headless", "--remote-debugging-pipe", "--no-
 
 const waiting = new Map();
 const problems = [];
+const asked = []; // The questions of the page, and what a person says to all of them.
+let says = true;
 let session;
 let number = 0;
 let rest = "";
@@ -55,6 +57,10 @@ browser.stdio[4].setEncoding("utf8").on("data", (data) => {
         if (message.method === "Runtime.exceptionThrown") {
             const { exceptionDetails: details } = message.params;
             problems.push(details.exception?.description ?? details.text);
+        }
+        if (message.method === "Page.javascriptDialogOpening") {
+            asked.push(message.params.message || message.params.type);
+            send("Page.handleJavaScriptDialog", { accept: says });
         }
     }
 });
@@ -198,16 +204,86 @@ async function finds() {
     await until(`document.getElementById("find").hidden`, true);
 }
 
-// A file of 100,000 lines, which is given as if somebody chose it.
-async function opens() {
+// Gives a file as if somebody chose it. `content` is code, for the parts of a `File`.
+async function choose(content, name) {
     await evaluate(`(() => {
-        const lines = Array.from({ length: 100000 }, (_, line) => "int a" + line + ";");
         const files = new DataTransfer();
-        files.items.add(new File([lines.join("\\n")], "long.c"));
+        files.items.add(new File(${content}, "${name}"));
         const input = document.getElementById("file");
         input.files = files.files;
         input.dispatchEvent(new Event("change"));
     })()`);
+}
+
+const NAME = `document.getElementById("name").textContent`;
+const NOTICE = `document.getElementById("notice").textContent`;
+
+// What was not saved is not lost without a question.
+async function asks() {
+    await until(NAME, "hello.js •");
+    const [row] = await evaluate(ROWS);
+    says = false;
+    await choose(`["other"]`, "other.txt");
+    await evaluate("new Promise((resolve) => { setTimeout(resolve, 100); })");
+    assert.equal(asked.length, 1);
+    assert.deepEqual([await evaluate(NAME), (await evaluate(ROWS))[0]], ["hello.js •", row]);
+    await evaluate("location.reload()");
+    await evaluate("new Promise((resolve) => { setTimeout(resolve, 100); })");
+    assert.deepEqual(asked.slice(1), ["beforeunload"]);
+    assert.equal(await evaluate(NAME), "hello.js •");
+    says = true;
+    await choose(`["other"]`, "other.txt");
+    await until(ROWS, ["other"]);
+    assert.equal(asked.length, 3);
+    // Nothing was changed in this one. It is of Latin-1, and the page says so.
+    await choose(`[new Uint8Array([0x63, 0x61, 0x66, 0xE9])]`, "latin1.txt");
+    await until(ROWS, ["caf\uFFFD"]);
+    assert.equal(asked.length, 3);
+    assert.match(await evaluate(NOTICE), /UTF-8/);
+}
+
+// What is typed while all is replaced waits for it.
+async function waits() {
+    await choose(`["x\\n".repeat(100000)]`, "many.txt");
+    await until(`${ROWS}[0]`, "x");
+    assert.equal(await evaluate(NOTICE), "");
+    await key("f", { ctrl: true });
+    await evaluate(`(() => {
+        document.getElementById("wanted").value = "x";
+        document.getElementById("instead").value = "yy";
+        document.getElementById("wanted").dispatchEvent(new Event("input", { bubbles: true }));
+    })()`);
+    await until(`document.getElementById("found").textContent.endsWith("of 19999")`, true);
+    await evaluate(`(() => {
+        document.getElementById("replaceAll").click();
+        const keys = document.getElementById("keys");
+        for (const letter of "MY WORK") {
+            keys.value = letter;
+            keys.dispatchEvent(new Event("input"));
+        }
+        keys.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    })()`);
+    await until(`${ROWS}.slice(0, 3).join("|").includes("MY WORK|")`, true);
+    await until(`document.getElementById("found").textContent`, "No results");
+    assert.equal(await evaluate(`${ROWS}.some((row) => row === "x")`), false);
+}
+
+// After a failure of the module the text can still be saved, with another name.
+async function saves() {
+    await evaluate(`(() => {
+        HTMLAnchorElement.prototype.click = function () { window.savedAs = this.download; };
+        const error = Object.assign(new Error("a test"), { code: "failure" });
+        window.dispatchEvent(new ErrorEvent("error", { error }));
+    })()`);
+    await until(`${NOTICE}.includes("Save")`, true);
+    await evaluate(`document.getElementById("save").click()`);
+    assert.equal(await evaluate("window.savedAs"), "copy of many.txt");
+}
+
+// A file of 100,000 lines.
+async function opens() {
+    await choose(`[Array.from({ length: 100000 }, (_, line) => "int a" + line + ";").join("\\n")]`,
+        "long.c");
     await until(`${ROWS}[0]`, "int a0;");
     await until(`document.getElementById("language").textContent`, "c");
     const at = await pixel(3, 3);
@@ -231,11 +307,12 @@ try {
     const { targetId } = page;
     session = (await send("Target.attachToTarget", { targetId, flatten: true })).sessionId;
     await send("Runtime.enable");
+    await send("Page.enable");
     await send("Emulation.setFocusEmulationEnabled", { enabled: true });
     await send("Emulation.setDeviceMetricsOverride",
         { width: 900, height: 500, deviceScaleFactor: 1, mobile: false });
     await send("Page.navigate", { url: `http://127.0.0.1:${server.address().port}/` });
-    for (const step of [edits, composes, clicks, finds, opens]) {
+    for (const step of [edits, composes, clicks, finds, asks, opens, waits, saves]) {
         await step();
         console.log(step.name);
     }
