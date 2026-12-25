@@ -451,7 +451,7 @@ void bk_vim_insert_go(bk_vim_window *window, uint32_t place) {
     insert->count = 1;
     insert->has_moved = true;
     insert->is_literal = false;
-    insert->is_register = false;
+    insert->paste = BK_VIM_PASTE_NONE;
     insert->indent_row = BK_VIM_NOWHERE;
 }
 

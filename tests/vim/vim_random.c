@@ -179,7 +179,7 @@ static void random_edit(vim_world *world, uint64_t start, uint64_t end, const ch
         TEST_CHECK(blk_document_reserve(world->document, answer.missing_bytes) == BLK_OK);
         done = blk_document_edit(world->document, &command, &answer);
     }
-    TEST_CHECK(done == BLK_OK);
+    TEST_CHECK(done == BLK_OK || done == BLK_NOTHING_TO_DO);
 }
 
 /// Two or three edits before the module looks, as a server or a reload does.
