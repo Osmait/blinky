@@ -7,6 +7,7 @@
 #include "vim/events.h"
 #include "vim/ex.h"
 #include "vim/extensions.h"
+#include "vim/folds.h"
 #include "vim/insert.h"
 #include "vim/insert_parts.h"
 #include "vim/jumps.h"
@@ -141,10 +142,10 @@ static bool normal_motion(bk_vim_window *window, bk_vim_motion motion) {
 
 bool bk_vim_operate_lines(bk_vim_window *window, bk_vim_operator op, uint32_t count) {
     const bk_vim_place from = bk_vim_place_of(window, window->cursor);
-    const uint32_t last = bk_vim_row_last(window);
+    bk_vim_fold lines = {0};
     BK_ASSERT(count > 0);
-    if (count > 1 && from.row == last && op != BK_VIM_OP_FORMAT) return false;
-    const uint32_t row = count - 1U < last - from.row ? from.row + count - 1U : last;
+    if (!bk_vim_fold_lines(window, count, &lines) && op != BK_VIM_OP_FORMAT) return false;
+    const uint32_t row = lines.last;
     const uint32_t want = bk_vim_want(window);
     const uint32_t force = window->pending.force;
     const bool is_chars = force != 0 && force != 'V';
@@ -294,6 +295,9 @@ static bool normal_insert(bk_vim_window *window, uint32_t key) {
     }
     bk_vim_change_begin(window);
     if (key == 'o' || key == 'O') {
+        const bk_vim_fold fold = bk_vim_fold_of(window, at.row);
+        const uint32_t row = key == 'o' ? fold.last : fold.first;
+        if (row != at.row) window->cursor = bk_vim_line_start(window, row);
         const bool is_open = bk_vim_insert_open_line(window, key == 'o', count);
         if (!is_open) bk_vim_change_end(window);
         return bk_vim_changed(window, is_open);

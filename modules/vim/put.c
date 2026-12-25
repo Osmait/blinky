@@ -7,6 +7,7 @@
 #include "vim/edits.h"
 #include "vim/events.h"
 #include "vim/insert.h"
+#include "vim/folds.h"
 #include "vim/kept.h"
 #include "vim/key.h"
 #include "vim/lines.h"
@@ -454,6 +455,10 @@ static put_work put_open(
         work.text.size -= 1;
     }
     if (how->as_lines) work.kind = BK_VIM_LINES;
+    if (work.kind == BK_VIM_LINES) {
+        const bk_vim_fold fold = bk_vim_fold_of(window, work.at.row);
+        work.at.row = how->is_before ? fold.first : fold.last;
+    }
     work.lines = bk_vim_text_count(work.text, '\n') + 1U;
     BK_ASSERT(work.lines > 0);
     return work;

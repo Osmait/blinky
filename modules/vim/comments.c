@@ -5,6 +5,7 @@
 
 #include "vim/edits.h"
 #include "vim/events.h"
+#include "vim/folds.h"
 #include "vim/lines.h"
 #include "vim/normal.h"
 #include "vim/scratch.h"
@@ -153,13 +154,16 @@ static bool comments_do(bk_vim_window *window, uint32_t first, uint32_t last, bk
 
 bool bk_vim_comment_lines(bk_vim_window *window, uint32_t count) {
     const bk_vim_place at = bk_vim_place_of(window, window->cursor);
-    const uint32_t rows_after = bk_vim_row_last(window) - at.row;
+    bk_vim_fold lines = {0};
     BK_ASSERT(count > 0);
-    if (count > 1 && rows_after == 0) return false;
-    const uint32_t last = at.row + (count - 1U < rows_after ? count - 1U : rows_after);
+    if (!bk_vim_fold_lines(window, count, &lines)) return false;
+    const uint32_t last = lines.last;
     const bk_vim_place target = {.row = last, .column = bk_vim_first_column(window, last)};
-    BK_ASSERT(last >= at.row);
-    return comments_do(window, at.row, last, bk_vim_place_is_before(target, at) ? target : at);
+    const bk_vim_place start = {.row = lines.first};
+    const bk_vim_place from = lines.first < at.row ? start : at;
+    BK_ASSERT(last >= from.row);
+    return comments_do(
+        window, from.row, last, bk_vim_place_is_before(target, from) ? target : from);
 }
 
 bool bk_vim_comment_region(bk_vim_window *window, const bk_vim_region *region) {

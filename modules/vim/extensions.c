@@ -6,6 +6,7 @@
 #include "blinky_vim.h"
 #include "vim/comments.h"
 #include "vim/events.h"
+#include "vim/folds.h"
 #include "vim/key.h"
 #include "vim/lines.h"
 #include "vim/normal.h"
@@ -83,14 +84,13 @@ bool bk_vim_extend_region(bk_vim_window *window, bk_vim_operator op, const bk_vi
 }
 
 bool bk_vim_extend_lines(bk_vim_window *window, bk_vim_operator op, uint32_t count) {
-    const uint32_t row = bk_vim_place_of(window, window->cursor).row;
-    const uint32_t rows_after = bk_vim_row_last(window) - row;
+    bk_vim_fold lines = {0};
     BK_ASSERT(op >= BK_VIM_OP_COMMENT);
     BK_ASSERT(count > 0);
     if (op == BK_VIM_OP_COMMENT) return bk_vim_comment_lines(window, count);
     if (op == BK_VIM_OP_SURROUND) return bk_vim_surround_lines(window);
-    const uint32_t last = row + (count - 1U < rows_after ? count - 1U : rows_after);
-    const bk_vim_region region = bk_vim_region_lines(row, last);
+    (void)bk_vim_fold_lines(window, count, &lines);
+    const bk_vim_region region = bk_vim_region_lines(lines.first, lines.last);
     return extensions_action_region(window, &region);
 }
 

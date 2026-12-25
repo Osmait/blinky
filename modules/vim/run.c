@@ -8,6 +8,7 @@
 #include "vim/edits.h"
 #include "vim/events.h"
 #include "vim/ex.h"
+#include "vim/folds.h"
 #include "vim/follow.h"
 #include "vim/insert.h"
 #include "vim/key.h"
@@ -226,7 +227,9 @@ static bool run_dispatch(bk_vim_window *window, bk_vim_typed typed) {
     if (window->mode == BK_VIM_COMMAND_LINE) {
         return bk_vim_line_key(window, typed.key, typed.is_typed);
     }
-    return bk_vim_normal_key(window, typed.key, typed.is_typed);
+    const bool is_done = bk_vim_normal_key(window, typed.key, typed.is_typed);
+    if (window->mode == BK_VIM_VISUAL_LINE) bk_vim_fold_select(window);
+    return is_done;
 }
 
 void bk_vim_run_finish(bk_vim_window *window) {

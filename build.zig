@@ -382,6 +382,7 @@ const vim = [_][]const u8{
     "modules/vim/ex_notes.c",
     "modules/vim/ex_range.c",
     "modules/vim/extensions.c",
+    "modules/vim/folds.c",
     "modules/vim/follow.c",
     "modules/vim/global.c",
     "modules/vim/histories.c",

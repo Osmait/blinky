@@ -75,6 +75,9 @@ Versions 0.x may break the API. Each one says how to move to it.
   lines if it starts one. It took a line break too many. And `dv)` at the end of the text leaves its last letter.
 - In Vim, the lines of a block have one `'shiftwidth'` more also when `:set ts=4 sw=4` and the settings of the editor are not
   the same, and with `ts=8 sw=4`. They had two.
+- In Vim with a view, what is folded, or hidden with `blk_view_lines_hide`, is one line: `j` and `k` go over it, and `dd`,
+  `yy`, `>>`, `V`, `gcc` and the other operators by lines take all of it. `o` and `p` go after it, and `O` and `P` before.
+  `j` went inside, and `dd` deleted the first line of a function and left the rest.
 - `examples/window/` is a whole editor: several files, a list of commands, files and symbols, find and replace, proposals,
   arguments, help, definitions, references, renames, formats, fixes and problems from a server for each language, folds,
   guides and sticky lines, and the keys of Vim. What was not saved is there again the next time. Two of its tests press keys

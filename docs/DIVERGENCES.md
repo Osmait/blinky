@@ -170,6 +170,11 @@ What nobody has recorded, and is not as Vim either:
   nothing of them is written. `!` opens the line of its command, and no command of the system is run.
 - `'smarttab'` is off from the start, as in Vim. Neovim has it on, but the recorded cases are of one that had it off. With
   `:set sta`, Tab and Backspace go by `'shiftwidth'` in the indentation. In Replace mode Backspace goes letter by letter.
+- What is folded is one line for `j`, `k`, `+`, `-` and `_`, for the operators by lines, `V`, `o`, `O` and the puts of
+  lines. In what goes by letters it is not: `x` and `dw` in the line of a closed fold take only letters of that line, and
+  `w` goes over them. In Vim they take all of the fold, or jump over it, but it opens a fold when the cursor goes to one
+  side, and its text is not seen. Here the app opens folds, and shows that line. The lines of a command, as in `:d`, are
+  the ones that it says, without what is folded in them.
 - `U` is one `u`: nobody keeps how the last line was before all of its changes.
 - A text that ends with an end of line has an empty line after it, as in Monaco: `G` goes there, and `yG` takes it too. Vim
   does not count it. So `%`, and the commands of `:` that go over all the lines, take it as well: `:sort` puts that

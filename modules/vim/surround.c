@@ -4,6 +4,7 @@
 #include "base/assert.h"
 
 #include "vim/edits.h"
+#include "vim/folds.h"
 #include "vim/key.h"
 #include "vim/letters.h"
 #include "vim/lines.h"
@@ -101,11 +102,12 @@ bool bk_vim_surround_region(bk_vim_window *window, const bk_vim_region *region, 
 }
 
 bool bk_vim_surround_lines(bk_vim_window *window) {
-    const uint32_t row = bk_vim_place_of(window, window->cursor).row;
-    const uint32_t rows_after = bk_vim_row_last(window) - row;
     const uint32_t count = bk_vim_count(window);
+    bk_vim_fold lines = {0};
     BK_ASSERT(count > 0);
-    const uint32_t last = count - 1U < rows_after ? row + count - 1U : row + rows_after;
+    (void)bk_vim_fold_lines(window, count, &lines);
+    const uint32_t row = lines.first;
+    const uint32_t last = lines.last;
     bk_vim_near line = bk_vim_near_open(window, last);
     uint32_t size = line.size;
     if (window->vim->options.surround_vim) {

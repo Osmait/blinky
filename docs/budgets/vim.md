@@ -95,6 +95,11 @@ In a document, a buffer takes one anchor for each mark that is set, up to 40, an
 - **Patterns.** `patterns.c` translates the magic of Vim to JavaScript, and `blk_pattern` of the core runs it. There is no
   other engine of patterns (ADR 0012).
 
+- **What is folded.** The module does not know the folds: it asks the view which lines have no row, for `blk_folds` and for
+  `blk_view_lines_hide`. `folds.c` keeps nothing. It believes that lines are folded only if the view knows the row of both
+  ends, because `dd` deletes them. A count goes from line to line: `30000j` in a view of 65,000 lines takes 68 to 125 ms,
+  and it was nothing before. `1000j` takes 3 to 4. Without a view it is one sum.
+
 ## What each part uses of Blinky
 
 | Part | Of the public API |
@@ -104,6 +109,7 @@ In a document, a buffer takes one anchor for each mark that is set, up to 40, an
 | `edits.c` | `blk_document_edit`, `blk_document_undo_tag`, `blk_anchor_*` |
 | `undo.c` | `blk_document_undo`, `blk_document_redo`, `blk_document_changes_from` |
 | `follow.c` | `blk_document_changes`, `blk_editor_selections`, `blk_editor_select` |
+| `folds.c` | `blk_view_box_get`, and what `screen_rows.c` has |
 | `matches.c` | `blk_pattern_*` (unstable, added for it) |
 | `screen_rows.c` | `blk_view_info_get` (its `rows_seen` was added for it), `blk_view_scroll_set`, `blk_view_step`, `blk_view_box_get`, `blk_view_hit_get` |
 
@@ -121,7 +127,7 @@ Of `src/base/`: letters, graphemes and their classes, case, sorting and the aren
 | `insert*.c`, `visual.c`, `follow.c` | The other modes, and what the app changed by itself |
 | `patterns*.c`, `matches.c`, `search*.c`, `seek.c`, `histories.c` | Search |
 | `line.c`, `ex*.c`, `substitute.c`, `global.c`, `sort.c`, `options*.c` | The command line |
-| `screen.c`, `screen_rows.c`, `screen_scroll.c` | The rows that are seen, and scrolling |
+| `screen.c`, `screen_rows.c`, `screen_scroll.c`, `folds.c` | The rows that are seen, and scrolling |
 | `surround*.c`, `comments.c`, `extensions.c` | What plugins do in Vim |
 
 ## How it is checked

@@ -4,6 +4,7 @@
 #include "base/assert.h"
 
 #include "vim/edits.h"
+#include "vim/folds.h"
 #include "vim/insert.h"
 #include "vim/key.h"
 #include "vim/line.h"
@@ -15,6 +16,7 @@
 #include "vim/put.h"
 #include "vim/scratch.h"
 #include "vim/structs.h"
+#include "vim/targets.h"
 
 #include <stdbool.h>
 #include <stddef.h>
@@ -59,9 +61,22 @@ void bk_vim_visual_save(bk_vim_window *window) {
     bk_vim_visual_keep(window, &visual);
 }
 
+/// `bk_vim_fold_select` may have left the cursor in a line that is folded, and an app opens a fold
+/// that has the cursor inside.
+static void visual_go_seen(bk_vim_window *window) {
+    const uint32_t row = bk_vim_place_of(window, window->cursor).row;
+    const uint32_t first = bk_vim_fold_of(window, row).first;
+    BK_ASSERT(first <= row);
+    if (first == row) return;
+    const uint32_t column = bk_vim_row_column(window, first, bk_vim_want(window));
+    window->cursor = bk_vim_byte_of(window, (bk_vim_place){.row = first, .column = column});
+    BK_ASSERT(window->cursor <= bk_vim_size(window));
+}
+
 void bk_vim_visual_close(bk_vim_window *window) {
     if (!bk_vim_is_visual(window->mode)) return;
     bk_vim_visual_save(window);
+    if (window->mode == BK_VIM_VISUAL_LINE) visual_go_seen(window);
     window->mode = BK_VIM_NORMAL;
     window->block_to_end = false;
     window->cursor = bk_vim_byte_on_letter(window, bk_vim_place_of(window, window->cursor));

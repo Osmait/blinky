@@ -8,6 +8,7 @@
 #include "vim/blocks.h"
 #include "vim/edits.h"
 #include "vim/events.h"
+#include "vim/folds.h"
 #include "vim/insert.h"
 #include "vim/letters.h"
 #include "vim/line.h"
@@ -201,7 +202,9 @@ static bool operators_delete_lines(
         window->buffer->version_emptied = bk_vim_version(window);
     }
     const uint32_t last_now = bk_vim_row_last(window);
-    const uint32_t row = region->start.row < last_now ? region->start.row : last_now;
+    // What went away may leave the end of a fold as the last line.
+    const uint32_t row = region->start.row <= last_now ? region->start.row
+                                                       : bk_vim_fold_of(window, last_now).first;
     const uint32_t line = bk_vim_line_start(window, row);
     window->cursor = line + bk_vim_first_column(window, row);
     bk_vim_old_column(window, region);

@@ -3,6 +3,7 @@
 
 #include "base/assert.h"
 
+#include "vim/folds.h"
 #include "vim/key.h"
 #include "vim/lines.h"
 #include "vim/near.h"
@@ -73,6 +74,10 @@ bk_vim_region bk_vim_region_to(const bk_vim_window *window, bk_vim_operator op, 
         return region;
     }
     if (region.kind == BK_VIM_LINES) {
+        const uint32_t first = bk_vim_fold_of(window, region.start.row).first;
+        const uint32_t last = bk_vim_fold_of(window, region.end.row).last;
+        if (first < region.start.row) region.start = (bk_vim_place){.row = first};
+        if (last > region.end.row) region.end = (bk_vim_place){.row = last};
         region.is_inclusive = false;
         return region;
     }

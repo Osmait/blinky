@@ -4,6 +4,7 @@
 #include "base/assert.h"
 
 #include "vim/events.h"
+#include "vim/folds.h"
 #include "vim/jumps.h"
 #include "vim/key.h"
 #include "vim/lines.h"
@@ -176,13 +177,10 @@ static bool targets_rows(bk_vim_window *window, const bk_vim_move *move, bk_vim_
     const uint32_t last = bk_vim_row_last(window);
     uint32_t *row = &target->place.row;
     BK_ASSERT(*row <= last);
-    if (move->motion == BK_VIM_MOTION_DOWN) {
-        if (*row == last) return false;
-        *row = count < last - *row ? *row + count : last;
-    } else {
-        if (*row == 0) return false;
-        *row = count < *row ? *row - count : 0U;
-    }
+    const bool is_down = move->motion == BK_VIM_MOTION_DOWN;
+    const bool is_done = is_down ? bk_vim_fold_down(window, count, row)
+                                 : bk_vim_fold_up(window, count, row);
+    if (!is_done) return false;
     target->place.column = bk_vim_row_column(window, *row, want);
     target->reach = BK_VIM_BY_LINES;
     target->wants = BK_VIM_WANTS_OLD;
@@ -336,19 +334,17 @@ static bool targets_whole(bk_vim_window *window, const bk_vim_move *move, bk_vim
 static bool targets_near_line(
     bk_vim_window *window, const bk_vim_move *move, bk_vim_target *target) {
     const uint32_t last = bk_vim_row_last(window);
-    const uint32_t from = target->place.row;
-    BK_ASSERT(from <= last);
+    uint32_t row = target->place.row;
+    BK_ASSERT(row <= last);
     uint32_t count = move->count == 0 ? 1U : move->count;
     target->reach = BK_VIM_BY_LINES;
     if (move->motion == BK_VIM_MOTION_LINE_BEFORE) {
-        if (from == 0) return false;
-        const uint32_t row = count < from ? from - count : 0U;
+        if (!bk_vim_fold_up(window, count, &row)) return false;
         target->place = (bk_vim_place){.row = row, .column = bk_vim_first_column(window, row)};
         return true;
     }
     if (move->motion == BK_VIM_MOTION_THIS_LINE) count -= 1;
-    if (count > 0 && from == last) return false;
-    const uint32_t row = count < last - from ? from + count : last;
+    if (count > 0 && !bk_vim_fold_down(window, count, &row)) return false;
     uint32_t column = bk_vim_first_column(window, row);
     if (move->motion == BK_VIM_MOTION_THIS_LINE) {
         const uint32_t force = window->pending.force;
