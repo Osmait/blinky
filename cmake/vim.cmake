@@ -9,8 +9,21 @@ elseif(NOT CMAKE_SYSTEM_NAME STREQUAL "Generic")
     target_include_directories(${name} PRIVATE modules)
     target_link_libraries(${name} PRIVATE blinky_vim)
   endfunction()
-  blinky_vim_test(vim_module_test tests/vim/module_test.c tests/vim/vim_world.c tests/text/app.c)
-  blinky_vim_test(vim_commands_test tests/vim/vim_commands_test.c tests/vim/vim_world.c
+  # The same for a slow one: PARTS runs of it at the same time, each one with some of its cases.
+  function(blinky_vim_test_parts name parts)
+    blinky_program(${name} ${ARGN} tests/test.c)
+    target_include_directories(${name} PRIVATE modules)
+    target_link_libraries(${name} PRIVATE blinky_vim)
+    math(EXPR last "${parts} - 1")
+    foreach(part RANGE ${last})
+      add_test(NAME ${name}_${part} COMMAND ${name})
+      set_tests_properties(${name}_${part} PROPERTIES TIMEOUT 60
+        ENVIRONMENT "BLINKY_TEST_CASES=${part}/${parts};${sanitizer_environment}")
+    endforeach()
+  endfunction()
+  blinky_vim_test_parts(vim_module_test 4 tests/vim/module_test.c tests/vim/vim_world.c
+    tests/text/app.c)
+  blinky_vim_test_parts(vim_commands_test 5 tests/vim/vim_commands_test.c tests/vim/vim_world.c
     tests/text/app.c)
   # It is slow, so its parts run at the same time.
   blinky_program(vim_full_test tests/vim/vim_full_test.c tests/vim/vim_world.c tests/text/app.c
@@ -48,7 +61,8 @@ elseif(NOT CMAKE_SYSTEM_NAME STREQUAL "Generic")
     set_tests_properties(vim_random_test_${part} PROPERTIES TIMEOUT 60
       ENVIRONMENT "${sanitizer_environment}")
   endforeach()
-  blinky_vim_test(vim_room_test tests/vim/vim_room_test.c tests/vim/vim_world.c tests/text/app.c)
+  blinky_vim_test_parts(vim_room_test 4 tests/vim/vim_room_test.c tests/vim/vim_world.c
+    tests/text/app.c)
 
   if(BLK_SANITIZERS MATCHES "address")
     blinky_program(sample_memory_vim_released tests/samples/memory_vim_released.c)

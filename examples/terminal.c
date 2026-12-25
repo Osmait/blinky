@@ -2433,7 +2433,8 @@ static void vim_follow(app *self, bool is_jump) {
 // A paste of the terminal in the line of `:`: its first line. What comes after it would be keys.
 static void vim_paste_line(app *self, blk_piece text) {
     const uint32_t content = content_now(self);
-    const uint8_t *end = text.text_bytes > 0 ? memchr(text.text, '\n', text.text_bytes) : NULL;
+    const uint8_t *end = text.text_bytes > 0 ? memchr(text.text, '\n', (size_t)text.text_bytes)
+                                             : NULL;
     if (end != NULL) text.text_bytes = (uint64_t)(end - text.text);
     (void)blk_vim_text(self->vim, self->vim_window, text, vim_now(self));
     vim_after(self, content);

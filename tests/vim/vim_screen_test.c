@@ -200,10 +200,37 @@ static void the_first_lines_may_be_hidden(void) {
     }
 }
 
+/// Three bytes for each letter that is seen, in a line that is longer than what is measured at
+/// once.
+static void a_very_long_line_has_rows_too(void) {
+    static char text[WORLD_DOCUMENT_BYTES];
+    static const char *const keys[] = {"<C-d>", "<C-d>", "<C-f>", "gj", "50gj", "<C-u>", "<C-b>",
+        "G", "gk", "<C-u>", "gg", "<C-d>"};
+    static const uint32_t sizes[] = {50000, 65600, 80000};
+    for (uint32_t index = 0; index < sizeof(sizes) / sizeof(sizes[0]); index += 1) {
+        uint32_t size = 8;
+        (void)memcpy(text, "one two ", 8);
+        while (size + 7U < sizes[index]) {
+            (void)memcpy(text + size, "\xC3\xA9 e\xCC\x81", 6);
+            size += 6;
+        }
+        text[size] = 0;
+        vim_world world;
+        vim_world_open(&world, vim_piece(text), 0, (vim_world_size){.columns = 34, .rows = 7});
+        for (uint32_t key = 0; key < sizeof(keys) / sizeof(keys[0]); key += 1) {
+            const blk_result result = vim_world_keys(&world, keys[key]);
+            TEST_CHECK(result == BLK_OK || result == BLK_NOTHING_TO_DO);
+            TEST_CHECK(vim_world_state(&world).cursor <= size);
+        }
+        vim_world_close(&world);
+    }
+}
+
 int main(void) {
     static const test_case cases[] = {TEST_CASE(rows_that_nobody_measured_are_right_too),
         TEST_CASE(another_width_leaves_the_rows_right),
         TEST_CASE(any_edit_may_go_before_a_key_of_rows), TEST_CASE(the_last_lines_may_be_hidden),
-        TEST_CASE(the_first_lines_may_be_hidden), TEST_CASE(many_rows_are_as_a_few_each_time)};
+        TEST_CASE(the_first_lines_may_be_hidden), TEST_CASE(many_rows_are_as_a_few_each_time),
+        TEST_CASE(a_very_long_line_has_rows_too)};
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

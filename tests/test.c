@@ -2,6 +2,7 @@
 
 #include "base/assert.h"
 
+#include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
 #include <stdio.h>
@@ -61,11 +62,22 @@ static void test_limit_memory(void) {
 #endif
 }
 
+/// With BLINKY_TEST_CASES, as `1/4`, a run has only the cases whose number is one more than a
+/// multiple of four, so that the parts of a slow program run at the same time.
+static bool test_is_asked(uint32_t index) {
+    const char *asked = getenv("BLINKY_TEST_CASES");
+    if (asked == NULL) return true;
+    TEST_CHECK(asked[0] >= '0' && asked[0] < asked[2]);
+    TEST_CHECK(asked[1] == '/' && asked[2] <= '9' && asked[3] == 0);
+    return index % (uint32_t)(asked[2] - '0') == (uint32_t)(asked[0] - '0');
+}
+
 int test_run(const test_case *cases, uint32_t case_count) {
     test_limit_memory();
     TEST_CHECK(case_count > 0);
     bk_assert_handler_set(test_assert_unexpected, NULL);
     for (uint32_t index = 0; index < case_count; index += 1) {
+        if (!test_is_asked(index)) continue;
         (void)printf("%s\n", cases[index].name);
         cases[index].run();
     }

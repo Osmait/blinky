@@ -262,7 +262,8 @@ UNCHECKED void *blk_ts_block_malloc(size_t size) {
     chunk_cut(block, place, has, need);
     void *memory = block->memory + place + HEADER_BYTES;
     ASAN_UNPOISON_MEMORY_REGION(memory, size);
-    bk_memory_undefined(memory, size);
+    // All of the chunk, as growing it in its place gives what is after `size` too.
+    bk_memory_undefined(memory, (chunk_at(block, place)->size_and_use & SIZE_MASK) - HEADER_BYTES);
     return memory;
 }
 

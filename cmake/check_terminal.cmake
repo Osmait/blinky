@@ -332,17 +332,20 @@ if(NOT saved STREQUAL "ba")
   message(FATAL_ERROR "The file with the longest name has \"${saved}\"")
 endif()
 # A new one has the permissions of any new file, and nothing is left of how it was written.
-file(REMOVE "${FOLDER}/fresh.txt" "${FOLDER}/touched.txt")
-execute_process(COMMAND "${CMAKE_COMMAND}" -E touch "${FOLDER}/touched.txt" COMMAND_ERROR_IS_FATAL ANY)
-execute_process(COMMAND "${PROGRAM}" "${FOLDER}/fresh.txt" INPUT_FILE "${FOLDER}/closed.keys"
+# The other parts write in FOLDER at the same time, so it has a folder of its own.
+set(fresh "${FOLDER}/fresh")
+file(MAKE_DIRECTORY "${fresh}")
+file(REMOVE "${fresh}/fresh.txt" "${fresh}/touched.txt")
+execute_process(COMMAND "${CMAKE_COMMAND}" -E touch "${fresh}/touched.txt" COMMAND_ERROR_IS_FATAL ANY)
+execute_process(COMMAND "${PROGRAM}" "${fresh}/fresh.txt" INPUT_FILE "${FOLDER}/closed.keys"
   OUTPUT_QUIET COMMAND_ERROR_IS_FATAL ANY TIMEOUT 20)
-execute_process(COMMAND ls -l "${FOLDER}/fresh.txt" "${FOLDER}/touched.txt" OUTPUT_VARIABLE listed
+execute_process(COMMAND ls -l "${fresh}/fresh.txt" "${fresh}/touched.txt" OUTPUT_VARIABLE listed
   COMMAND_ERROR_IS_FATAL ANY)
 string(REGEX MATCHALL "(^|\n)-[-rwx]+" modes "${listed}")
 string(REPLACE "\n" "" modes "${modes}")
 list(REMOVE_DUPLICATES modes)
 list(LENGTH modes modes_count)
-file(GLOB left "${FOLDER}/.blinky-*" "${closed}/.blinky-*")
+file(GLOB left "${fresh}/.blinky-*" "${closed}/.blinky-*")
 if(NOT modes_count EQUAL 1 OR NOT left STREQUAL "")
   message(FATAL_ERROR "fresh.txt: ${listed}\nand what is left is \"${left}\"")
 endif()
