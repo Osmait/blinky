@@ -86,7 +86,11 @@ typedef struct blk_lsp_event {
     uint32_t version;     // Of the document, when it was asked.
     uint32_t is_old;      // 1 if its text is another one now, or if it is closed.
     uint32_t is_own_code; // 1 if `code` is of this client. A server may use the same numbers.
-    blk_piece message;    // With BLK_LSP_FAILED, what the server says.
+    // With BLK_LSP_FAILED, what the server says. With BLK_LSP_TOLD and BLK_LSP_ASKED, the name of
+    // the method: a server may tell something of its own, which has BLK_LSP_NONE in `method`. If it
+    // asks for something of its own, the client answers that it does not have it, and nothing
+    // comes.
+    blk_piece message;
 } blk_lsp_event;
 
 // Reads up to the next event. `*taken` is how many bytes it read, and the app comes back with the
