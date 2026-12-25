@@ -87,24 +87,40 @@ static bool lead_is_asked(uint8_t lead) {
     return lead == 0xE2U || lead >= 0xEFU;
 }
 
+// A letter of the text, which is well formed. The short ones are read here, as this is what takes
+// the most time.
+static uint32_t point_at(const uint8_t *text) {
+    BK_ASSERT(text != NULL);
+    BK_ASSERT(!bk_utf8_is_tail(text[0]));
+    if (text[0] < 0x80U) return text[0];
+    if (text[0] < 0xE0U) return ((text[0] & 0x1FU) << 6U) | (text[1] & 0x3FU);
+    return bk_utf8_point(text);
+}
+
+// The bytes of the letters that a text starts with and never ask for another order, as fast as it
+// can be: the ones of ASCII, and the ones of three bytes from U+3000 to U+EFFF, as Han and Hangul.
+static uint32_t plain_bytes(const uint8_t *text, uint32_t bytes) {
+    uint32_t at = bk_utf8_plain_bytes(text, bytes, ' ');
+    BK_ASSERT(at <= bytes);
+    while (at < bytes && text[at] >= 0xE3U && text[at] <= 0xEEU) at += 3U;
+    BK_ASSERT(at <= bytes);
+    return at;
+}
+
 bool bk_bidi_is_needed(const uint8_t *text, uint32_t bytes) {
     BK_ASSERT(text != NULL || bytes == 0);
     const uint32_t asked = CLASS_BIT(BK_BIDI_R) | CLASS_BIT(BK_BIDI_AL) | CLASS_BIT(BK_BIDI_AN) |
                            CLASS_BIT(BK_BIDI_RLE) | CLASS_BIT(BK_BIDI_RLO) | CLASS_BIT(BK_BIDI_RLI);
     uint32_t at = 0;
     while (at < bytes) {
-        at += bk_utf8_plain_bytes(&text[at], bytes - at, ' ');
-        while (at < bytes && !lead_is_asked(text[at])) {
-            // A long text without other letters goes back to the fast way.
-            const bool is_plain = text[at] >= ' ' && text[at] < 0x7FU;
-            if (is_plain) break;
-            at += 1;
-        }
-        if (at == bytes || !lead_is_asked(text[at])) continue;
+        at += plain_bytes(&text[at], bytes - at);
+        if (at == bytes) return false;
         BK_ASSERT(!bk_utf8_is_tail(text[at]));
-        if (class_is(bk_bidi_classify(bk_utf8_point(&text[at])), asked)) return true;
-        BK_ASSERT(bk_utf8_letter_bytes(&text[at], bytes - at) > 0);
-        at += bk_utf8_letter_bytes(&text[at], bytes - at);
+        const uint32_t letter = bk_utf8_letter_bytes(&text[at], bytes - at);
+        BK_ASSERT(letter > 0);
+        const bool may_be = lead_is_asked(text[at]);
+        if (may_be && class_is(bk_bidi_classify(point_at(&text[at])), asked)) return true;
+        at += letter;
     }
     return false;
 }
@@ -147,16 +163,6 @@ static bk_bidi_class shown_class(uint32_t point, bk_bidi_class kind) {
     if (class_is(kind, moving)) return BK_BIDI_L;
     if (point == 0x061CU || point == 0x200EU || point == 0x200FU) return BK_BIDI_L;
     return point < ' ' && point != '\t' ? BK_BIDI_ON : kind;
-}
-
-// A letter of the text, which is well formed. The short ones are read here, as this is what takes
-// the most time.
-static uint32_t point_at(const uint8_t *text) {
-    BK_ASSERT(text != NULL);
-    BK_ASSERT(!bk_utf8_is_tail(text[0]));
-    if (text[0] < 0x80U) return text[0];
-    if (text[0] < 0xE0U) return ((text[0] & 0x1FU) << 6U) | (text[1] & 0x3FU);
-    return bk_utf8_point(text);
 }
 
 // The class that the letter at a byte had at the start.

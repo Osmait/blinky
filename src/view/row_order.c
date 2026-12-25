@@ -441,6 +441,20 @@ static bool row_is_there(const bk_row_order *own, const bk_view_row *row) {
            last->is_last == row->is_last;
 }
 
+bool bk_row_order_is_plain(const bk_row_order *own, const bk_view_row *row, const uint8_t *text) {
+    const bk_projection_line *line = &own->projection->line;
+    BK_ASSERT(own->bytes_max > 0);
+    BK_ASSERT(line->line == row->line);
+    if (own->rules.direction == BK_ROW_FROM_RIGHT) return false;
+    if (own->rules.decorations != NULL && own->rules.decorations->directed_count > 0) return false;
+    const bool is_line = row->joined == 0 && row->is_last;
+    // The other rows may be inside of something that starts before them, unless each one is ordered
+    // by its own letters.
+    const bool is_known = own->line == row->line && !own->is_whole && own->base == 0;
+    const bool is_part = is_known || (line->is_long && own->rules.direction == BK_ROW_FROM_LEFT);
+    return (is_line || is_part) && !bk_bidi_is_needed(text, row->bytes);
+}
+
 bool bk_row_order_open(bk_row_order *own, const bk_view_row *row, bool *is_rough) {
     BK_ASSERT(is_rough != NULL);
     if (own->bytes_max == 0) return false;

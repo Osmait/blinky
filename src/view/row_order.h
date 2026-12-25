@@ -102,6 +102,11 @@ int32_t bk_row_order_asked(const bk_row_order *own);
 /// Whether the line at hand goes from right to left. It forgets the row that it knew.
 bool bk_row_order_line_is_from_right(bk_row_order *own);
 
+/// Whether a row goes to the right for sure, for who has its text at hand: all of it, with its
+/// hints. It is much faster than `bk_row_order_open`, which would say the same. It may be false for
+/// one that does go to the right.
+bool bk_row_order_is_plain(const bk_row_order *own, const bk_view_row *row, const uint8_t *text);
+
 /// Finds the runs of a row, whose line the projection has at hand. False if it has none, and then
 /// nothing else can be asked. `is_rough` is set if some width is missing.
 bool bk_row_order_open(bk_row_order *own, const bk_view_row *row, bool *is_rough);

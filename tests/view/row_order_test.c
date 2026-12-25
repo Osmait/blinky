@@ -142,6 +142,8 @@ static void a_word_in_the_middle(void) {
     TEST_CHECK(box.left == 50 && box.right == 60);
     TEST_CHECK(!bk_row_order_boxes_next(&here.order, &walk, &box));
     TEST_CHECK(!row_open(1));
+    const bk_view_row plain = bk_projection_row(&here.projection, 1);
+    TEST_CHECK(bk_row_order_is_plain(&here.order, &plain, (const uint8_t *)"plain"));
     world_close();
 }
 

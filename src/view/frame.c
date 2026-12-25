@@ -682,8 +682,12 @@ static bool row_order_open(frame_work *work) {
 static void row_order_place(frame_work *work, bk_frame_row *row, bk_frame_memory *memory) {
     BK_ASSERT(memory->order == 0);
     BK_ASSERT((row->flags & BK_FRAME_ROW_IS_ORDERED) == 0);
-    if (!row_order_open(work)) return;
     const bk_row_order *order = work->source->order;
+    if (order == NULL) return;
+    const uint8_t *text = &work->to->text[row->text];
+    const bool has_all = row->bytes == work->whole.bytes;
+    if (has_all && bk_row_order_is_plain(order, &work->whole, text)) return;
+    if (!row_order_open(work)) return;
     row->flags |= BK_FRAME_ROW_IS_ORDERED;
     if (bk_row_order_is_from_right(order)) row->flags |= BK_FRAME_ROW_FROM_RIGHT;
     row->start_width = order->left;

@@ -612,7 +612,12 @@ static void row_check(model *self, uint32_t number, row_order_counts *counts) {
         is_ordered = is_ordered || letter_is_from_right(&expected, index);
     }
     bool is_rough = false;
+    static uint8_t text[LINE_MAX];
+    const uint32_t bytes = bk_row_text_copy(&self->projection, &row, text, LINE_MAX);
+    TEST_CHECK(bytes == row.bytes);
+    TEST_CHECK(!bk_row_order_is_plain(&self->order, &row, text) || !is_ordered);
     TEST_CHECK(bk_row_order_open(&self->order, &row, &is_rough) == is_ordered);
+    TEST_CHECK(!bk_row_order_is_plain(&self->order, &row, text) || !is_ordered);
     TEST_CHECK(bk_row_order_open(&self->order, &row, &is_rough) == is_ordered);
     TEST_CHECK(!is_rough);
     counts->rows += 1;
