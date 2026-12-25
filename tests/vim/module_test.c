@@ -155,7 +155,7 @@ static void its_memory_is_two_blocks(void) {
     options.size = sizeof(options);
     options.reserved = 7; // It may mean something in another version.
     memory.allocations = 0;
-    TEST_CHECK(blk_vim_create(&options, &vim) == BLK_INVALID);
+    TEST_CHECK(blk_vim_create(&options, &vim) == BLK_UNSUPPORTED);
     TEST_CHECK(memory.allocations == 0);
     options.reserved = 0;
     TEST_CHECK(blk_vim_create(&options, &vim) == BLK_OK);
@@ -380,7 +380,7 @@ static void an_action_of_the_app_gets_its_range(void) {
     TEST_CHECK((event.flags & BLK_VIM_EVENT_WAITS) != 0);
     vim_world_check(&world, "one two three", 4); // The `x` waits too.
     blk_vim_reply reply = {.size = sizeof(reply), .reserved = 7};
-    TEST_CHECK(blk_vim_answer(world.vim, event.request_number, &reply, 9) == BLK_INVALID);
+    TEST_CHECK(blk_vim_answer(world.vim, event.request_number, &reply, 9) == BLK_UNSUPPORTED);
     vim_world_check(&world, "one two three", 4);
     reply.reserved = 0;
     TEST_CHECK(blk_vim_answer(world.vim, event.request_number + 9, &reply, 9) == BLK_INVALID);

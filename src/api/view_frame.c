@@ -143,7 +143,8 @@ static blk_result api_frame_give(
 blk_result blk_view_frame(blk_view *view, blk_frame *frame) {
     api_view *self = bk_api_view(view);
     BK_ASSERT(frame != NULL);
-    if (!bk_app_frame_fits(frame)) return BLK_INVALID;
+    const blk_result known = bk_app_frame_fits(frame);
+    if (known != BLK_OK) return known;
     uint32_t lines = self->settings.colour_lines;
     const bool is_waiting = bk_api_view_pairs_show(self, &lines);
     const uint32_t spent = self->settings.colour_lines - lines;
@@ -155,7 +156,8 @@ blk_result blk_view_frame(blk_view *view, blk_frame *frame) {
 blk_result blk_view_info_get(blk_view *view, blk_view_info *info) {
     api_view *self = bk_api_view(view);
     BK_ASSERT(info != NULL);
-    if (!bk_app_view_info_fits(info)) return BLK_INVALID;
+    const blk_result known = bk_app_view_info_fits(info);
+    if (known != BLK_OK) return known;
     if (!bk_api_view_settle(self)) return BLK_NEEDS_WIDTHS;
     const bk_scroll_state before = bk_scroll_state_get(&self->scroll);
     // What is seen is measured first, so it is not a guess here.
@@ -252,7 +254,8 @@ static void hit_find(api_view *self, int32_t x, int32_t y, blk_view_hit *hit, bo
 blk_result blk_view_hit_get(blk_view *view, int32_t x, int32_t y, blk_view_hit *hit) {
     api_view *self = bk_api_view(view);
     BK_ASSERT(hit != NULL);
-    if (!bk_app_view_hit_fits(hit)) return BLK_INVALID;
+    const blk_result known = bk_app_view_hit_fits(hit);
+    if (known != BLK_OK) return known;
     if (!bk_api_view_settle(self)) return BLK_NEEDS_WIDTHS;
     bk_projection *projection = &self->projection;
     BK_ASSERT(projection->row_height > 0);
@@ -270,7 +273,8 @@ blk_result blk_view_hit_get(blk_view *view, int32_t x, int32_t y, blk_view_hit *
 blk_result blk_view_box_get(blk_view *view, uint64_t place, uint32_t aside, blk_view_box *box) {
     api_view *self = bk_api_view(view);
     BK_ASSERT(box != NULL);
-    if (!bk_app_view_box_fits(box)) return BLK_INVALID;
+    const blk_result known = bk_app_view_box_fits(box);
+    if (known != BLK_OK) return known;
     bk_projection *projection = &self->projection;
     if (!bk_api_range_is_good(projection->document, place, place)) return BLK_INVALID;
     if (!bk_api_view_settle(self)) return BLK_NEEDS_WIDTHS;
@@ -321,7 +325,9 @@ blk_result blk_view_letters(blk_view *view, uint32_t row, uint32_t first, blk_ro
 blk_result blk_view_reader_page(blk_view *view, uint32_t rows, blk_reader_page *page) {
     api_view *self = bk_api_view(view);
     BK_ASSERT(page != NULL);
-    if (!bk_app_reader_page_fits(page) || rows == 0) return BLK_INVALID;
+    const blk_result known = bk_app_reader_page_fits(page);
+    if (known != BLK_OK) return known;
+    if (rows == 0) return BLK_INVALID;
     if (!bk_api_view_settle(self)) return BLK_NEEDS_WIDTHS;
     (void)bk_api_view_selections(self);
     const bk_reader reader = bk_document_reader(self->projection.document);

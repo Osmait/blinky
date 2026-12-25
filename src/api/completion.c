@@ -114,7 +114,8 @@ static void completion_language(api_completion *self) {
 
 blk_result blk_completion_settings_usual(blk_completion_settings *settings) {
     BK_ASSERT(settings != NULL);
-    if (!bk_app_completion_settings_fits(settings)) return BLK_INVALID;
+    const blk_result known = bk_app_completion_settings_fits(settings);
+    if (known != BLK_OK) return known;
     const bk_completion_settings usual = bk_completion_settings_usual();
     BK_ASSERT(usual.enter <= BK_COMPLETION_ENTER_SMART);
     uint32_t flags = 0;
@@ -139,20 +140,21 @@ blk_result blk_completion_settings_usual(blk_completion_settings *settings) {
     return BLK_OK;
 }
 
-static bool choices_are_good(const blk_completion_settings *settings) {
+static blk_result choices_check(const blk_completion_settings *settings) {
     BK_ASSERT(settings != NULL);
-    if (settings->reserved != 0) return false;
-    if ((settings->flags & ~FLAGS_ALL) != 0) return false;
-    if ((settings->hidden_kinds & ~KINDS_ALL) != 0) return false;
-    if (settings->quick_plain > BLK_QUICK_WITHOUT_GHOST) return false;
-    if (settings->quick_comments > BLK_QUICK_WITHOUT_GHOST) return false;
-    if (settings->quick_strings > BLK_QUICK_WITHOUT_GHOST) return false;
-    if (settings->snippets > BLK_SNIPPETS_NONE || settings->focus > BLK_FOCUS_QUICK) return false;
-    return settings->enter <= BLK_ENTER_SMART;
+    if (settings->reserved != 0) return BLK_UNSUPPORTED;
+    if ((settings->flags & ~FLAGS_ALL) != 0) return BLK_UNSUPPORTED;
+    if ((settings->hidden_kinds & ~KINDS_ALL) != 0) return BLK_UNSUPPORTED;
+    if (settings->quick_plain > BLK_QUICK_WITHOUT_GHOST) return BLK_UNSUPPORTED;
+    if (settings->quick_comments > BLK_QUICK_WITHOUT_GHOST) return BLK_UNSUPPORTED;
+    if (settings->quick_strings > BLK_QUICK_WITHOUT_GHOST) return BLK_UNSUPPORTED;
+    if (settings->snippets > BLK_SNIPPETS_NONE || settings->focus > BLK_FOCUS_QUICK)
+        return BLK_UNSUPPORTED;
+    return settings->enter > BLK_ENTER_SMART ? BLK_UNSUPPORTED : BLK_OK;
 }
 
 static bk_completion_settings choices_inside(const blk_completion_settings *settings) {
-    BK_ASSERT(choices_are_good(settings));
+    BK_ASSERT(choices_check(settings) == BLK_OK);
     const uint32_t flags = settings->flags;
     BK_ASSERT((flags & ~FLAGS_ALL) == 0);
     return (bk_completion_settings){
@@ -175,34 +177,38 @@ static bk_completion_settings choices_inside(const blk_completion_settings *sett
     };
 }
 
-static bool completion_options_are_good(const blk_completion_options *options) {
+static blk_result completion_options_check(const blk_completion_options *options) {
     BK_ASSERT(options != NULL);
-    if (options->editor == NULL || options->picks == NULL) return false;
-    if (options->items_max > ITEMS_MAX || options->near_max > ITEMS_MAX) return false;
-    if (options->insert_bytes_max > INT32_MAX || options->text_bytes_max > INT32_MAX) return false;
-    if (options->typed_bytes_max > INT32_MAX || options->letters_max > ITEMS_MAX) return false;
-    if (options->edits_max > ITEMS_MAX || options->settings == NULL) return false;
-    return choices_are_good(options->settings);
+    if (options->editor == NULL || options->picks == NULL) return BLK_INVALID;
+    if (options->items_max > ITEMS_MAX || options->near_max > ITEMS_MAX) return BLK_INVALID;
+    if (options->insert_bytes_max > INT32_MAX || options->text_bytes_max > INT32_MAX)
+        return BLK_INVALID;
+    if (options->typed_bytes_max > INT32_MAX || options->letters_max > ITEMS_MAX)
+        return BLK_INVALID;
+    if (options->edits_max > ITEMS_MAX || options->settings == NULL) return BLK_INVALID;
+    return choices_check(options->settings);
 }
 
 // Its settings have a version of their own. `own` has the ones of `settings`.
-static bool completion_options_read(blk_completion_options *own, blk_completion_settings *settings,
-    const blk_completion_options *options) {
+static blk_result completion_options_read(blk_completion_options *own,
+    blk_completion_settings *settings, const blk_completion_options *options) {
     BK_ASSERT(options != NULL);
     BK_ASSERT(own != options);
-    if (!bk_app_completion_options_read(own, options)) return false;
+    blk_result known = bk_app_completion_options_read(own, options);
+    if (known != BLK_OK) return known;
     if (own->settings == NULL) {
         *settings = (blk_completion_settings){.size = sizeof(*settings)};
-        if (blk_completion_settings_usual(settings) != BLK_OK) return false;
-    } else if (!bk_app_completion_settings_read(settings, own->settings)) {
-        return false;
+        known = blk_completion_settings_usual(settings);
+    } else {
+        known = bk_app_completion_settings_read(settings, own->settings);
     }
+    if (known != BLK_OK) return known;
     own->settings = settings;
-    return completion_options_are_good(own);
+    return completion_options_check(own);
 }
 
 static bk_completion_limits completion_limits(const blk_completion_options *options) {
-    BK_ASSERT(completion_options_are_good(options));
+    BK_ASSERT(completion_options_check(options) == BLK_OK);
     BK_ASSERT(options->items_max <= ITEMS_MAX);
     const uint32_t items_max = number_or(options->items_max, ITEMS_USUAL);
     const bk_completion_limits usual = bk_completion_usual_limits(items_max);
@@ -239,7 +245,8 @@ blk_result blk_completion_create(
     BK_ASSERT(completion != NULL);
     blk_completion_options own;
     blk_completion_settings settings;
-    if (!completion_options_read(&own, &settings, options)) return BLK_INVALID;
+    const blk_result known = completion_options_read(&own, &settings, options);
+    if (known != BLK_OK) return known;
     if (bk_api_editor_completion(own.editor) != NULL) return BLK_BUSY;
     const bk_completion_limits limits = completion_limits(&own);
     bk_result result = BK_OK;
@@ -294,8 +301,9 @@ blk_result blk_completion_settings_set(
     api_completion *self = completion_now(completion);
     BK_ASSERT(settings != NULL);
     blk_completion_settings own;
-    if (!bk_app_completion_settings_read(&own, settings) || !choices_are_good(&own))
-        return BLK_INVALID;
+    blk_result known = bk_app_completion_settings_read(&own, settings);
+    if (known == BLK_OK) known = choices_check(&own);
+    if (known != BLK_OK) return known;
     BK_ASSERT(self->editor != NULL);
     // Monaco starts again when an option changes, and a list that was filtered with another one is
     // of no use.
@@ -407,21 +415,23 @@ static bk_completion_range unit_range_inside(const blk_unit_range *range) {
         .end = range->end < INT32_MAX ? range->end : INT32_MAX};
 }
 
-static bool proposal_is_good(const blk_proposal *proposal) {
+static blk_result proposal_check(const blk_proposal *proposal) {
     BK_ASSERT(proposal != NULL);
-    if (proposal->kind >= BLK_PROPOSAL_KINDS || proposal->reserved != 0) return false;
-    if ((proposal->flags & ~PROPOSAL_FLAGS_ALL) != 0) return false;
+    if (proposal->kind >= BLK_PROPOSAL_KINDS || proposal->reserved != 0) return BLK_UNSUPPORTED;
+    if ((proposal->flags & ~PROPOSAL_FLAGS_ALL) != 0) return BLK_UNSUPPORTED;
     if (!bk_api_piece_is_good(&proposal->label) || !bk_api_piece_is_good(&proposal->filter))
-        return false;
+        return BLK_INVALID;
     if (!bk_api_piece_is_good(&proposal->sort) || !bk_api_piece_is_good(&proposal->insert))
-        return false;
-    if (!answer_flag(proposal->flags, BLK_PROPOSAL_RANGE)) return true;
-    return unit_range_is_good(&proposal->range_insert) &&
-           unit_range_is_good(&proposal->range_replace);
+        return BLK_INVALID;
+    if (!answer_flag(proposal->flags, BLK_PROPOSAL_RANGE)) return BLK_OK;
+    return (unit_range_is_good(&proposal->range_insert) &&
+               unit_range_is_good(&proposal->range_replace))
+               ? BLK_OK
+               : BLK_INVALID;
 }
 
 static bk_completion_proposal proposal_inside(const blk_proposal *proposal) {
-    BK_ASSERT(proposal_is_good(proposal));
+    BK_ASSERT(proposal_check(proposal) == BLK_OK);
     const uint32_t flags = proposal->flags;
     BK_ASSERT((flags & ~PROPOSAL_FLAGS_ALL) == 0);
     bk_completion_proposal inside = {.label = bk_api_piece_name(&proposal->label),
@@ -443,22 +453,24 @@ static bk_completion_proposal proposal_inside(const blk_proposal *proposal) {
     return inside;
 }
 
-static bool answer_lists_are_good(const blk_completion_answer *answer, uint64_t asked) {
+static blk_result answer_lists_check(const blk_completion_answer *answer, uint64_t asked) {
     BK_ASSERT(answer != NULL);
     BK_ASSERT(answer->lists != NULL || answer->lists_count == 0);
     uint64_t left = asked;
     for (uint32_t index = 0; index < answer->lists_count; index += 1) {
         const blk_completion_list *list = &answer->lists[index];
-        if (list->source >= BLK_COMPLETION_SOURCES_MAX) return false;
+        if (list->source >= BLK_COMPLETION_SOURCES_MAX) return BLK_INVALID;
         // One that was not asked keeps the proposals that it gave, and nobody answers twice.
-        if (((left >> list->source) & 1U) == 0) return false;
+        if (((left >> list->source) & 1U) == 0) return BLK_INVALID;
         left &= ~(UINT64_C(1) << list->source);
-        if (list->reserved != 0 || (list->proposals == NULL && list->count > 0)) return false;
+        if (list->reserved != 0) return BLK_UNSUPPORTED;
+        if (list->proposals == NULL && list->count > 0) return BLK_INVALID;
         for (uint32_t at = 0; at < list->count; at += 1) {
-            if (!proposal_is_good(&list->proposals[at])) return false;
+            const blk_result known = proposal_check(&list->proposals[at]);
+            if (known != BLK_OK) return known;
         }
     }
-    return true;
+    return BLK_OK;
 }
 
 // The blocks go from the smallest one, and each one is around the one before.
@@ -486,15 +498,18 @@ blk_result blk_completion_answer_give(
     api_completion *self = completion_now(completion);
     BK_ASSERT(answer != NULL);
     blk_completion_answer own;
-    if (!bk_app_completion_answer_read(&own, answer) || own.reserved != 0) return BLK_INVALID;
+    blk_result known = bk_app_completion_answer_read(&own, answer);
+    if (known != BLK_OK) return known;
+    if (own.reserved != 0) return BLK_UNSUPPORTED;
     if (own.lists == NULL && own.lists_count > 0) return BLK_INVALID;
     if (own.blocks == NULL && own.blocks_count > 0) return BLK_INVALID;
     if (own.blocks_count > BLOCKS_MAX) return BLK_LIMIT_REACHED;
     // One that comes late is of no use, and its places may no longer be of the text.
     const bk_completion_request *request = &self->inside.request;
     if (!request->is_waiting || request->number != own.request) return BLK_NOTHING_TO_DO;
-    if (!answer_lists_are_good(&own, request->sources) || !blocks_read(self, &own))
-        return BLK_INVALID;
+    known = answer_lists_check(&own, request->sources);
+    if (known != BLK_OK) return known;
+    if (!blocks_read(self, &own)) return BLK_INVALID;
     completion_language(self);
     const bool is_open = bk_completion_open(&self->inside, own.request);
     BK_ASSERT(is_open);
@@ -551,7 +566,8 @@ static blk_completion_state completion_state(const api_completion *self) {
 blk_result blk_completion_state_get(const blk_completion *completion, blk_completion_state *state) {
     BK_ASSERT(completion != NULL);
     BK_ASSERT(state != NULL);
-    if (!bk_app_completion_state_fits(state)) return BLK_INVALID;
+    const blk_result known = bk_app_completion_state_fits(state);
+    if (known != BLK_OK) return known;
     const blk_completion_state own = completion_state((const api_completion *)completion);
     bk_app_completion_state_write(state, &own);
     return BLK_OK;
@@ -596,7 +612,7 @@ uint32_t blk_completion_letters(
 
 blk_result blk_completion_select(blk_completion *completion, uint32_t go) {
     api_completion *self = completion_now(completion);
-    if (go > BLK_COMPLETION_LAST) return BLK_INVALID;
+    if (go > BLK_COMPLETION_LAST) return BLK_UNSUPPORTED;
     BK_ASSERT(self->inside.seen <= BK_COMPLETION_FROZEN);
     if (shown_count(&self->inside) == 0) return BLK_NOTHING_TO_DO;
     bk_completion_select(&self->inside, (bk_completion_go)go);
@@ -685,14 +701,18 @@ blk_result blk_completion_accept_one(blk_completion *completion,
     api_completion *self = completion_now(completion);
     BK_ASSERT(accept != NULL);
     blk_completion_accept own;
-    if (!bk_app_completion_accept_read(&own, accept)) return BLK_INVALID;
-    if ((own.flags & ~ACCEPT_FLAGS_ALL) != 0) return BLK_INVALID;
-    if (accepted != NULL && !bk_app_completion_accepted_fits(accepted)) return BLK_INVALID;
+    blk_result known = bk_app_completion_accept_read(&own, accept);
+    if (known != BLK_OK) return known;
+    if ((own.flags & ~ACCEPT_FLAGS_ALL) != 0) return BLK_UNSUPPORTED;
+    known = accepted == NULL ? BLK_OK : bk_app_completion_accepted_fits(accepted);
+    if (known != BLK_OK) return known;
     if (own.edits == NULL && own.edits_count > 0) return BLK_INVALID;
     blk_snippet snippet = {.flags = 0};
     if (own.values != NULL) {
-        if (!bk_app_snippet_read(&snippet, own.values)) return BLK_INVALID;
-        if (!bk_api_snippet_is_good(&snippet)) return BLK_INVALID;
+        known = bk_app_snippet_read(&snippet, own.values);
+        if (known != BLK_OK) return known;
+        known = bk_api_snippet_check(&snippet);
+        if (known != BLK_OK) return known;
     }
     if (self->inside.editor->is_in_sequence) return BLK_BUSY;
     if (!accept_is_there(&self->inside, &own)) return BLK_INVALID;
@@ -729,7 +749,7 @@ blk_result blk_completion_preview(blk_completion *completion, uint32_t at, uint3
     uint8_t *text, uint64_t text_bytes_max, blk_edit *edit) {
     api_completion *self = completion_now(completion);
     BK_ASSERT(edit != NULL);
-    if ((flags & ~BLK_ACCEPT_OTHER_MODE) != 0) return BLK_INVALID;
+    if ((flags & ~BLK_ACCEPT_OTHER_MODE) != 0) return BLK_UNSUPPORTED;
     if (text == NULL && text_bytes_max > 0) return BLK_INVALID;
     if (self->inside.editor->is_in_sequence) return BLK_BUSY;
     if (at >= shown_count(&self->inside)) return BLK_INVALID;
@@ -763,7 +783,8 @@ blk_result blk_completion_late_edits(blk_completion *completion, const blk_unit_
     uint32_t edits_count, blk_completion_accepted *accepted) {
     api_completion *self = completion_now(completion);
     BK_ASSERT(edits != NULL || edits_count == 0);
-    if (accepted != NULL && !bk_app_completion_accepted_fits(accepted)) return BLK_INVALID;
+    const blk_result known = accepted == NULL ? BLK_OK : bk_app_completion_accepted_fits(accepted);
+    if (known != BLK_OK) return known;
     if (self->inside.editor->is_in_sequence) return BLK_BUSY;
     if (edits_count > self->inside.edits_max) return BLK_LIMIT_REACHED;
     if (!edits_read(self, edits, edits_count)) return BLK_INVALID;

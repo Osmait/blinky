@@ -36,20 +36,22 @@ blk_result blk_symbols_mark(
     return BLK_OK;
 }
 
-static bool problems_are_good(const blk_problem *problems, uint32_t count) {
-    if ((problems == NULL && count > 0) || count == BK_INDEX_NONE) return false;
+static blk_result problems_check(const blk_problem *problems, uint32_t count) {
+    if ((problems == NULL && count > 0) || count == BK_INDEX_NONE) return BLK_INVALID;
     BK_ASSERT(problems != NULL || count == 0);
     for (uint32_t index = 0; index < count; index += 1) {
         const blk_problem *problem = &problems[index];
-        if (problem->start > problem->end || problem->reserved != 0) return false;
+        if (problem->start > problem->end) return BLK_INVALID;
+        if (problem->reserved != 0) return BLK_UNSUPPORTED;
     }
     BK_ASSERT(count < BK_INDEX_NONE);
-    return true;
+    return BLK_OK;
 }
 
 blk_result blk_problems_sort(blk_problem *problems, uint32_t count, uint32_t order) {
-    if (order > BLK_PROBLEMS_BY_SEVERITY) return BLK_INVALID;
-    if (!problems_are_good(problems, count)) return BLK_INVALID;
+    if (order > BLK_PROBLEMS_BY_SEVERITY) return BLK_UNSUPPORTED;
+    const blk_result known = problems_check(problems, count);
+    if (known != BLK_OK) return known;
     BK_ASSERT(problems != NULL || count == 0);
     BK_ASSERT(order <= BLK_PROBLEMS_BY_SEVERITY);
     bk_problems_sort(problems, count, order == BLK_PROBLEMS_BY_SEVERITY);
@@ -60,8 +62,9 @@ blk_result blk_problems_next(const blk_problem *problems, uint32_t count,
     const blk_problems_question *question, uint32_t *next) {
     BK_ASSERT(question != NULL);
     BK_ASSERT(next != NULL);
-    if (question->reserved != 0) return BLK_INVALID;
-    if (!problems_are_good(problems, count)) return BLK_INVALID;
+    if (question->reserved != 0) return BLK_UNSUPPORTED;
+    const blk_result known = problems_check(problems, count);
+    if (known != BLK_OK) return known;
     *next = bk_problems_next(problems, count, question);
     return *next == BK_INDEX_NONE ? BLK_NOTHING_TO_DO : BLK_OK;
 }

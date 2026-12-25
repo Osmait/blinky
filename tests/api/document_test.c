@@ -325,7 +325,7 @@ static void it_says_if_an_edit_would_fit(void) {
     TEST_CHECK(blk_document_edit_room(document, &command, UINT32_MAX, 0, NULL) == BLK_INVALID);
     TEST_CHECK(blk_document_edit_room(document, &command, 0, UINT64_MAX, NULL) == BLK_INVALID);
     command.flags = 1U << 30U;
-    TEST_CHECK(blk_document_edit_room(document, &command, 0, 0, NULL) == BLK_INVALID);
+    TEST_CHECK(blk_document_edit_room(document, &command, 0, 0, NULL) == BLK_UNSUPPORTED);
     TEST_CHECK(blk_document_destroy(document) == BLK_OK);
 }
 
@@ -364,7 +364,7 @@ static void what_is_not_known_is_refused(void) {
     TEST_CHECK(blk_document_create(&options, &document) == BLK_INVALID);
     options.size = sizeof(options);
     options.flags = 2;
-    TEST_CHECK(blk_document_create(&options, &document) == BLK_INVALID);
+    TEST_CHECK(blk_document_create(&options, &document) == BLK_UNSUPPORTED);
     options.flags = 0;
     options.text = letters("a\xFF");
     options.text_bytes = 2;
@@ -377,19 +377,19 @@ static void what_is_not_known_is_refused(void) {
     TEST_CHECK(document_write(document, 0, 9, "x", NULL) == BLK_INVALID);
     const blk_edit edit = {.flags = 4};
     blk_command command = {.size = sizeof(command), .edits = &edit, .count = 1};
-    TEST_CHECK(blk_document_edit(document, &command, NULL) == BLK_INVALID);
+    TEST_CHECK(blk_document_edit(document, &command, NULL) == BLK_UNSUPPORTED);
     command.count = 0;
     command.flags = 8;
-    TEST_CHECK(blk_document_edit(document, &command, NULL) == BLK_INVALID);
+    TEST_CHECK(blk_document_edit(document, &command, NULL) == BLK_UNSUPPORTED);
     command.flags = 0;
     TEST_CHECK(blk_document_edit(document, &command, NULL) == BLK_OK);
     blk_answer answer = {.size = 1};
     TEST_CHECK(blk_document_undo(document, &answer) == BLK_INVALID);
-    TEST_CHECK(blk_document_newline_set(document, 2, 0, NULL) == BLK_INVALID);
-    TEST_CHECK(blk_document_newline_set(document, BLK_NEWLINE_CRLF, 2, NULL) == BLK_INVALID);
+    TEST_CHECK(blk_document_newline_set(document, 2, 0, NULL) == BLK_UNSUPPORTED);
+    TEST_CHECK(blk_document_newline_set(document, BLK_NEWLINE_CRLF, 2, NULL) == BLK_UNSUPPORTED);
     TEST_CHECK(blk_document_newline_set(document, BLK_NEWLINE_CRLF, 0, NULL) == BLK_OK);
     blk_anchor anchor;
-    TEST_CHECK(blk_anchor_add(document, 0, 2, &anchor) == BLK_INVALID);
+    TEST_CHECK(blk_anchor_add(document, 0, 2, &anchor) == BLK_UNSUPPORTED);
     TEST_CHECK(blk_document_destroy(document) == BLK_OK);
     options.text = NULL;
     TEST_CHECK(blk_document_create(&options, &document) == BLK_INVALID);

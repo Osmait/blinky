@@ -69,8 +69,9 @@ blk_result blk_document_colours_create(
     BK_ASSERT(options != NULL);
     BK_ASSERT(colours != NULL);
     blk_document_colours_options own;
-    if (!bk_app_document_colours_options_read(&own, options) || !colours_options_are_good(&own))
-        return BLK_INVALID;
+    const blk_result known = bk_app_document_colours_options_read(&own, options);
+    if (known != BLK_OK) return known;
+    if (!colours_options_are_good(&own)) return BLK_INVALID;
     const bk_colours_limits limits = colours_limits(&own);
     const bk_languages *languages = bk_api_languages(own.languages);
     bk_arena arena = bk_arena_measure();
@@ -131,7 +132,8 @@ uint32_t blk_document_colours_run(blk_document_colours *colours, uint32_t lines)
 blk_result blk_document_colours_info_get(
     blk_document_colours *colours, blk_document_colours_info *info) {
     BK_ASSERT(info != NULL);
-    if (!bk_app_document_colours_info_fits(info)) return BLK_INVALID;
+    const blk_result known = bk_app_document_colours_info_fits(info);
+    if (known != BLK_OK) return known;
     bk_colours *inside = &bk_api_colours(colours)->colours;
     bk_colours_follow(inside);
     // There is a state before each line, and the one after the last of them.

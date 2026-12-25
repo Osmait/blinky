@@ -56,8 +56,9 @@ typedef struct bk_grammar_data {
     const uint32_t *tables[BK_GRAMMAR_TABLES];
 } bk_grammar_data;
 
-/// Finds the tables. False if something is not where it has to be, and then nothing can be used.
-bool bk_grammar_open(bk_grammar_data *data, const blk_grammar *grammar);
+/// Finds the tables. BK_INVALID if something is not where it has to be, and BK_UNSUPPORTED if it
+/// was written for another version of this library. Then nothing can be used.
+bk_result bk_grammar_open(bk_grammar_data *data, const blk_grammar *grammar);
 
 bk_name bk_grammar_text(const bk_grammar_data *data, uint32_t string);
 

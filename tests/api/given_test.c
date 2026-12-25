@@ -143,7 +143,7 @@ static void what_is_wrong(void) {
     TEST_CHECK(blk_given_create(&allocator, NULL, 5, 0, &given) == BLK_INVALID);
     TEST_CHECK(blk_given_create(&allocator, self.document, 0, 0, &given) == BLK_INVALID);
     TEST_CHECK(blk_given_create(&allocator, self.document, UINT32_MAX, 0, &given) == BLK_INVALID);
-    TEST_CHECK(blk_given_create(&allocator, self.document, 5, 2, &given) == BLK_INVALID);
+    TEST_CHECK(blk_given_create(&allocator, self.document, 5, 2, &given) == BLK_UNSUPPORTED);
     given = given_open(&self, 5000, 0);
 
     const uint64_t version = version_of(&self);
@@ -173,7 +173,7 @@ static void what_is_wrong(void) {
     TEST_CHECK(blk_given_set(given, &answer, &left_out) == BLK_INVALID);
 
     // None of them changed anything.
-    TEST_CHECK(blk_view_given_set(self.view, BLK_GIVEN_LAYERS, given) == BLK_INVALID);
+    TEST_CHECK(blk_view_given_set(self.view, BLK_GIVEN_LAYERS, given) == BLK_UNSUPPORTED);
     TEST_CHECK(blk_view_given_set(self.view, 0, given) == BLK_OK);
     const blk_frame frame = view_world_frame(&self);
     piece_is(&frame, 0, 3, 1);

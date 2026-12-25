@@ -110,7 +110,7 @@ static void what_makes_no_sense(void) {
     page_open(&self, "text");
     blk_headings *headings = NULL;
     TEST_CHECK(headings_create(&self, 0, NULL, &headings) == BLK_INVALID);
-    TEST_CHECK(headings_create(&self, 4, NULL, &headings) == BLK_INVALID);
+    TEST_CHECK(headings_create(&self, 4, NULL, &headings) == BLK_UNSUPPORTED);
     TEST_CHECK(headings_create(&self, BLK_HEADINGS_MARKS, "(", &headings) == BLK_INVALID);
     TEST_CHECK(headings_create(&self, BLK_HEADINGS_MARKS, "a*", &headings) == BLK_INVALID);
     TEST_CHECK(headings == NULL);

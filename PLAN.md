@@ -23,9 +23,9 @@ The model is libghostty-vt.
 - **First app:** gpuzi, through a separate package. **Second:** the native client of atomis.
 - **Not in the core:** drawing, fonts, windows, threads, timers, processes, files and network.
 
-**Out of scope until 1.0:** bidirectional layout, collaborative editing, files larger than memory, and the
-AI edit suggestions of Monaco beyond plain ghost text. On December 23, 2026 the owner confirmed these
-four for when the core is solid: `docs/FUTURE.md` has them.
+**Four large features come last:** bidirectional layout, collaborative editing, files larger than memory, and the
+AI edit suggestions of Monaco beyond plain ghost text. The first plan left them for after 1.0. On December 25,
+2026 the owner chose to do them before: `docs/FUTURE.md` has them.
 
 ## 2. What changes from the research
 
@@ -420,7 +420,7 @@ with an example to play with. Before each one, its sketch is written [T21]. T1 t
 | **6 · gpuzi → 0.9** | `gpuzi-code`: keyboard, mouse, selection, IME, completion, hover, find | The owner edits this project with it for a week [G6.1]; ≤ 1 ms p99 of CPU in the core per frame [G6.2] |
 | **7 · Vim and atomis → 0.10** | `vim` module; `atomis-native` moves from libeditor | The 22,376 Vim cases pass, with known exceptions listed [G7.1]; the 196 checks of `atomis-native` pass [G7.2]; two weeks of real use with the new core, and libeditor one option away [G7.3] |
 | **8 · 1.0** | The rest of the 83 grammars, WASM package, documentation, stable API | The inventory is complete: no row is missing or pending [G8.1]; two versions in a row without breaking the API [G8.2]; two real apps in use [G8.3]; **100% of what was promised for 1.0 passes its tests** [G8.4] |
-| **9 · After 1.0** | The four features of `docs/FUTURE.md`, with the rest of the AI suggestions of Monaco | Complete parity: no row says *after 1.0* [G9.1] |
+| **9 · Before 1.0 too** | The four features of `docs/FUTURE.md`, with the rest of the AI suggestions of Monaco | Complete parity: no row says *after 1.0* [G9.1] |
 
 ### Where each phase is
 
@@ -593,7 +593,7 @@ After phase 0:
 | O8 | How much faster than Monaco | **Decided on December 22, 2026: 2× at p99 in opening, a key and scroll**, in the file of 52,000 lines, and no scenario slower. Monaco was not measured yet | Done |
 | O9 | Notebooks of LSP after 1.0 | **Decided on December 23, 2026: no, they are done in phase 5c.** The proposal was to wait, because none of the planned apps has them | Done |
 | O12 | Where the sources of tree-sitter live | **Decided on December 23, 2026: compressed, in this repository**, so that it builds without downloading anything | Done |
-| O13 | What waits until after 1.0 | **Decided on December 23, 2026:** only the four features of `docs/FUTURE.md`. Everything else is done before, and 1.0 comes out when the owner trusts it after using it | Done |
+| O13 | What waits until after 1.0 | **Decided again on December 25, 2026:** nothing. The four features of `docs/FUTURE.md`, which waited since December 23, are done before too. 1.0 comes out when the owner trusts it after using it | Done |
 | O10 | What to do if 1.5× the text is not enough | Only if E2 fails in that. The 1.5× is a proposal without a measurement behind | After E2 |
 
 ## 14. What nobody has checked

@@ -161,8 +161,8 @@ static void what_is_refused(void) {
     blk_formatting_options options = formatting_options(&self);
     TEST_CHECK(blk_formatting_create(&options, &other) == BLK_BUSY);
     options.flags = 4;
-    TEST_CHECK(blk_formatting_create(&options, &other) == BLK_INVALID);
-    TEST_CHECK(blk_formatting_flags_set(self.formatting, 4) == BLK_INVALID);
+    TEST_CHECK(blk_formatting_create(&options, &other) == BLK_UNSUPPORTED);
+    TEST_CHECK(blk_formatting_flags_set(self.formatting, 4) == BLK_UNSUPPORTED);
     TEST_CHECK(blk_formatting_letters_set(self.formatting, piece("\xFF")) == BLK_INVALID);
     const blk_range range = {.start = 0, .end = 2};
     TEST_CHECK(blk_formatting_ask(self.formatting, &range) == BLK_INVALID);
@@ -170,8 +170,10 @@ static void what_is_refused(void) {
     TEST_CHECK(blk_formatting_ask(self.formatting, NULL) == BLK_OK);
     const uint32_t request = state_of(&self).request;
     const blk_edit odd[] = {{.start = 0, .end = 1, .reserved = 1}, {.end = 1, .flags = 64}};
-    TEST_CHECK(blk_formatting_answer(self.formatting, request, &odd[0], 1, NULL) == BLK_INVALID);
-    TEST_CHECK(blk_formatting_answer(self.formatting, request, &odd[1], 1, NULL) == BLK_INVALID);
+    TEST_CHECK(
+        blk_formatting_answer(self.formatting, request, &odd[0], 1, NULL) == BLK_UNSUPPORTED);
+    TEST_CHECK(
+        blk_formatting_answer(self.formatting, request, &odd[1], 1, NULL) == BLK_UNSUPPORTED);
     TEST_CHECK(state_of(&self).request == request);
     const blk_edit wrong = {.start = 0, .end = 9};
     TEST_CHECK(blk_formatting_answer(self.formatting, request, &wrong, 1, NULL) == BLK_INVALID);

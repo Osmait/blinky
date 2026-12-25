@@ -2,14 +2,13 @@
 //
 // - A function that can fail answers `blk_result`: zero is success, and errors are negative.
 // - A struct with `size` is filled by the app with its `sizeof`, also when it is for an answer, so
-//   that it can grow at its end. One that is inside of another one, as the `settings` of some
-//   options, has its own. Every other field may be zero, unless it says something else. An app that
-//   was built with an older version keeps working: what its struct does not have counts as zero,
-//   and nothing is read nor written after its end. One that is newer than the library is
-//   `BLK_INVALID`.
+//   that it can grow at its end. Every other field may be zero, unless it says something else. An
+//   app that was built with an older version keeps working: what its struct does not have counts as
+//   zero, and nothing is read nor written after its end. One that is newer than the library is
+//   `BLK_UNSUPPORTED`.
 // - A struct without `size` never grows: the ones that go in a list, as `blk_edit`, and the small
 //   ones, as `blk_range`.
-// - A field `reserved` that the app gives is zero, or it is `BLK_INVALID`.
+// - A field `reserved` that the app gives is zero, or it is `BLK_UNSUPPORTED`.
 // - Where a number says yes or no, zero is no, and any other one is yes.
 // - Places are bytes of the text, from zero, and always between two letters. Lines are from zero.
 // - A line has 32 bits in all that needs `BLK_UNSTABLE`, as no text has more lines. In the rest it
@@ -38,8 +37,8 @@ typedef int32_t blk_result;
 // A limit given when the object was created is full. Nothing changed, unless `text_done`
 // of `blk_editor_answer` says so.
 #define BLK_LIMIT_REACHED (-1)
-// A place outside of the text or inside of a letter, text that is not UTF-8, or a struct that this
-// version does not know.
+// A place outside of the text or inside of a letter, text that is not UTF-8, a limit that is too
+// large, or a `size` that no version of its struct had. It is a mistake of the app.
 #define BLK_INVALID (-2)
 // There would be room without the oldest snapshot.
 #define BLK_SNAPSHOT_HOLDS_MEMORY (-3)
@@ -51,8 +50,9 @@ typedef int32_t blk_result;
 // A command needs tokens of the text that are not ready. Nothing changed, unless `is_open` or
 // `text_done` of `blk_editor_answer` say so.
 #define BLK_NEEDS_TOKENS (-7)
-// The command needs what a later version brings, as the regular expressions of find. Nothing
-// changed.
+// This version does not have it, and a later one may: a struct with more fields, a command, a flag
+// or a value that it does not know, a `reserved` that is not zero, or a grammar for another
+// version. Nothing changed. If something else is wrong too, it may be BLK_INVALID.
 #define BLK_UNSUPPORTED (-8)
 // A view needs the width of some letters, which the app has. Nothing changed.
 #define BLK_NEEDS_WIDTHS (-9)
@@ -411,7 +411,8 @@ typedef struct blk_grammar {
 typedef struct blk_languages blk_languages;
 
 // **Allocates** twice, and gives one back before it ends. The grammars are not used after it.
-// BLK_INVALID if the data of one is not good. `*languages` lives until it is destroyed.
+// BLK_INVALID if the data of one is not good, and BLK_UNSUPPORTED if it was made for another
+// version. `*languages` lives until it is destroyed.
 blk_result blk_languages_create(const blk_allocator *allocator, const blk_grammar *const *grammars,
     uint32_t grammars_count, blk_languages **languages);
 

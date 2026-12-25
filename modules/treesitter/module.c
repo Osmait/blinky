@@ -101,7 +101,8 @@ blk_result blk_ts_language_create(const blk_allocator *allocator,
     *error_byte = 0;
     if (allocator == NULL) return BLK_INVALID;
     blk_ts_language_options own;
-    if (!bk_app_ts_language_options_read(&own, options)) return BLK_INVALID;
+    const blk_result known = bk_app_ts_language_options_read(&own, options);
+    if (known != BLK_OK) return known;
     if (!grammar_is_good(own.grammar) || own.value_of == NULL) return BLK_INVALID;
     if (own.query == NULL || own.query_bytes > QUERY_BYTES_MAX) return BLK_INVALID;
     bk_arena arena = bk_arena_measure();
@@ -203,7 +204,8 @@ blk_result blk_ts_parse_create(const blk_allocator *allocator, const blk_ts_lang
     BK_ASSERT(options != NULL);
     if (allocator == NULL || language == NULL) return BLK_INVALID;
     blk_ts_parse_options own;
-    if (!bk_app_ts_parse_options_read(&own, options)) return BLK_INVALID;
+    const blk_result known = bk_app_ts_parse_options_read(&own, options);
+    if (known != BLK_OK) return known;
     if (own.block_bytes < TS_BLOCK_BYTES_MIN || own.block_bytes > TS_BLOCK_BYTES_MAX) {
         return BLK_INVALID;
     }
@@ -263,7 +265,7 @@ void blk_ts_parse_edited(blk_ts_parse *parse, blk_document *document, const blk_
 blk_result blk_ts_parse_begin(blk_ts_parse *parse, blk_document *document, uint32_t flags) {
     BK_ASSERT(parse != NULL);
     BK_ASSERT(document != NULL);
-    if (flags > BLK_TS_ASKED) return BLK_INVALID;
+    if (flags > BLK_TS_ASKED) return BLK_UNSUPPORTED;
     if (state_get(parse) != PARSE_IDLE) return BLK_BUSY;
     const uint64_t version = version_of(document);
     if (version != parse->version_seen) { // A command that nobody told about.
@@ -374,7 +376,8 @@ blk_result blk_ts_parse_publish(blk_ts_parse *parse, blk_given *given, uint32_t 
 blk_result blk_ts_parse_info_get(const blk_ts_parse *parse, blk_ts_parse_info *info) {
     BK_ASSERT(parse != NULL);
     BK_ASSERT(info != NULL);
-    if (!bk_app_ts_parse_info_fits(info)) return BLK_INVALID;
+    const blk_result known = bk_app_ts_parse_info_fits(info);
+    if (known != BLK_OK) return known;
     const blk_ts_parse_info own = {.block_bytes_used = parse->inside.block.used_bytes,
         .block_bytes_peak = parse->inside.block.used_bytes_peak,
         .has_tree = parse->inside.tree != NULL ? 1U : 0U};

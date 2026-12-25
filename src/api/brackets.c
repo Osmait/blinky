@@ -66,16 +66,18 @@ static const bk_languages *brackets_languages(const blk_document_brackets_option
     return languages;
 }
 
-static bool brackets_options_are_good(const blk_document_brackets_options *options) {
+static blk_result brackets_options_check(const blk_document_brackets_options *options) {
     BK_ASSERT(options != NULL);
-    if (options->reserved != 0) return false;
-    if (options->document == NULL || options->brackets_max > BK_BRACKET_ITEMS_MAX) return false;
+    if (options->reserved != 0) return BLK_UNSUPPORTED;
+    if (options->document == NULL || options->brackets_max > BK_BRACKET_ITEMS_MAX)
+        return BLK_INVALID;
     if (options->colours != NULL) {
         const bk_document *document = bk_api_document(options->document);
-        return bk_api_colours(options->colours)->colours.document == document;
+        return bk_api_colours(options->colours)->colours.document == document ? BLK_OK
+                                                                              : BLK_INVALID;
     }
     uint32_t language = BK_INDEX_NONE;
-    return bk_api_language(options->languages, options->language, &language);
+    return bk_api_language(options->languages, options->language, &language) ? BLK_OK : BLK_INVALID;
 }
 
 // The same layout when it measures and when it makes.
@@ -119,8 +121,9 @@ blk_result blk_document_brackets_create(
     BK_ASSERT(options != NULL);
     BK_ASSERT(brackets != NULL);
     blk_document_brackets_options own;
-    if (!bk_app_document_brackets_options_read(&own, options) || !brackets_options_are_good(&own))
-        return BLK_INVALID;
+    blk_result known = bk_app_document_brackets_options_read(&own, options);
+    if (known == BLK_OK) known = brackets_options_check(&own);
+    if (known != BLK_OK) return known;
     if (own.colours != NULL && bk_api_colours(own.colours)->brackets != NULL) {
         return BLK_BUSY;
     }
@@ -168,8 +171,10 @@ blk_result blk_document_brackets_tokens_set(blk_document_brackets *brackets,
     if (line_start > line_end || line_end > pairs->lines) return BLK_INVALID;
     const bool was_given = self->tokens.source == BK_TOKENS_GIVEN;
     bk_tokens made = {.source = BK_TOKENS_NONE};
-    if (tokens != NULL && !bk_api_code_tokens(tokens, pairs->document, pairs->languages, &made)) {
-        return BLK_INVALID;
+    if (tokens != NULL) {
+        const blk_result known = bk_api_code_tokens(
+            tokens, pairs->document, pairs->languages, &made);
+        if (known != BLK_OK) return known;
     }
     self->tokens = made;
     if (tokens != NULL && was_given) {
@@ -195,7 +200,8 @@ blk_result blk_document_brackets_info_get(
     const blk_document_brackets *brackets, blk_document_brackets_info *info) {
     BK_ASSERT(brackets != NULL);
     BK_ASSERT(info != NULL);
-    if (!bk_app_document_brackets_info_fits(info)) return BLK_INVALID;
+    const blk_result known = bk_app_document_brackets_info_fits(info);
+    if (known != BLK_OK) return known;
     const bk_bracket_pairs *pairs = &((const api_brackets *)brackets)->pairs;
     const blk_document_brackets_info own = {.lines_known = pairs->lines_known,
         .version = pairs->version,
@@ -216,7 +222,8 @@ blk_result blk_document_brackets_pair(
     blk_document_brackets *brackets, uint32_t how, uint64_t place, blk_bracket_pair *pair) {
     api_brackets *self = brackets_of(brackets);
     BK_ASSERT(pair != NULL);
-    if (how > BLK_BRACKET_AROUND || !place_is_good(self, place)) return BLK_INVALID;
+    if (how > BLK_BRACKET_AROUND) return BLK_UNSUPPORTED;
+    if (!place_is_good(self, place)) return BLK_INVALID;
     const uint32_t at = (uint32_t)place;
     bk_bracket_pair found;
     bool is_there = false;

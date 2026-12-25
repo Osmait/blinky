@@ -172,7 +172,8 @@ blk_result blk_lexer_line(blk_lexer *lexer, blk_line_colours *colours) {
     bk_lexer *inside = api_lexer_inside(lexer);
     BK_ASSERT(colours != NULL);
     blk_line_colours own;
-    if (!bk_app_line_colours_read(&own, colours)) return BLK_INVALID;
+    const blk_result known = bk_app_line_colours_read(&own, colours);
+    if (known != BLK_OK) return known;
     const blk_result checked = colours_check(inside, &own);
     if (checked != BLK_OK) return checked;
     const uint64_t size = own.text_bytes;

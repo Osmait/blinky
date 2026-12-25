@@ -66,8 +66,9 @@ blk_result blk_diff_create(const blk_diff_options *options, blk_diff **diff) {
     BK_ASSERT(options != NULL);
     BK_ASSERT(diff != NULL);
     blk_diff_options own;
-    if (!bk_app_diff_options_read(&own, options) || !diff_options_are_good(&own))
-        return BLK_INVALID;
+    const blk_result known = bk_app_diff_options_read(&own, options);
+    if (known != BLK_OK) return known;
+    if (!diff_options_are_good(&own)) return BLK_INVALID;
     const bk_diff_limits limits = bk_diff_usual_limits(own.lines_max, (uint32_t)own.text_bytes_max);
     bk_arena arena = bk_arena_measure();
     (void)diff_layout(&arena, &limits);
@@ -93,8 +94,9 @@ blk_result blk_diff_open(blk_diff *diff, const blk_diff_question *question) {
     api_diff *self = diff_of(diff);
     BK_ASSERT(question != NULL);
     blk_diff_question own;
-    if (!bk_app_diff_question_read(&own, question) || own.flags > DIFF_FLAGS_ALL)
-        return BLK_INVALID;
+    const blk_result known = bk_app_diff_question_read(&own, question);
+    if (known != BLK_OK) return known;
+    if (own.flags > DIFF_FLAGS_ALL) return BLK_UNSUPPORTED;
     if (own.original == NULL || own.modified == NULL) return BLK_INVALID;
     const bk_diff_options options = {.ignores_blanks = (own.flags & BLK_DIFF_IGNORES_BLANKS) != 0,
         .has_parts = (own.flags & BLK_DIFF_WORD_PARTS) != 0,
@@ -122,7 +124,8 @@ uint32_t blk_diff_run(blk_diff *diff, uint32_t work) {
 blk_result blk_diff_info_get(const blk_diff *diff, blk_diff_info *info) {
     const api_diff *self = diff_of_const(diff);
     BK_ASSERT(info != NULL);
-    if (!bk_app_diff_info_fits(info)) return BLK_INVALID;
+    const blk_result known = bk_app_diff_info_fits(info);
+    if (known != BLK_OK) return known;
     if (!self->is_open) return BLK_INVALID;
     if (!self->is_ended) return BLK_BUSY;
     const bk_diff_result result = bk_diff_get(&self->inside);

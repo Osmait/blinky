@@ -58,8 +58,9 @@ blk_result blk_lsp_create(const blk_lsp_options *options, blk_lsp **lsp) {
     BK_ASSERT(options != NULL);
     BK_ASSERT(lsp != NULL);
     blk_lsp_options own;
-    if (!bk_app_lsp_options_read(&own, options)) return BLK_INVALID;
-    if (own.flags > BLK_LSP_GIVES_NAMED || own.reserved != 0) return BLK_INVALID;
+    const blk_result known = bk_app_lsp_options_read(&own, options);
+    if (known != BLK_OK) return known;
+    if (own.flags > BLK_LSP_GIVES_NAMED || own.reserved != 0) return BLK_UNSUPPORTED;
     const bk_lsp_limits limits = {.message_bytes = lsp_or(own.message_bytes_max, 1U << 24U),
         .values = lsp_or(own.values_max, 1U << 20U),
         .out_bytes = lsp_or(own.out_bytes_max, 1U << 22U),
@@ -141,7 +142,9 @@ blk_result blk_lsp_read(blk_lsp *lsp, const uint8_t *bytes, uint64_t bytes_count
     BK_ASSERT(lsp != NULL);
     BK_ASSERT(taken != NULL);
     if (bytes == NULL && bytes_count > 0) return BLK_INVALID;
-    if (event == NULL || !bk_app_lsp_event_fits(event)) return BLK_INVALID;
+    if (event == NULL) return BLK_INVALID;
+    const blk_result known = bk_app_lsp_event_fits(event);
+    if (known != BLK_OK) return known;
     const uint32_t count = bytes_count < UINT32_MAX ? (uint32_t)bytes_count : UINT32_MAX;
     uint32_t part = 0;
     blk_lsp_event own = {.kind = BLK_LSP_MORE};
@@ -169,7 +172,9 @@ blk_result blk_lsp_start_server(blk_lsp *lsp, const blk_lsp_start *start) {
     BK_ASSERT(lsp != NULL);
     BK_ASSERT(start != NULL);
     blk_lsp_start own;
-    if (!bk_app_lsp_start_read(&own, start) || own.reserved != 0) return BLK_INVALID;
+    const blk_result known = bk_app_lsp_start_read(&own, start);
+    if (known != BLK_OK) return known;
+    if (own.reserved != 0) return BLK_UNSUPPORTED;
     if (!bk_lsp_is_text(own.name) || !bk_lsp_is_text(own.version)) return BLK_INVALID;
     if (!bk_lsp_is_text(own.folder) || !bk_lsp_is_text(own.folder_name)) return BLK_INVALID;
     if (!bk_lsp_is_text(own.options_json) || !bk_lsp_is_text(own.locale)) return BLK_INVALID;
@@ -263,7 +268,9 @@ blk_result blk_lsp_value_get(const blk_lsp *lsp, uint32_t value, blk_lsp_value *
     BK_ASSERT(lsp != NULL);
     BK_ASSERT(what != NULL);
     const bk_json *json = &lsp->client.json;
-    if (!bk_app_lsp_value_fits(what) || value >= json->nodes_count) return BLK_INVALID;
+    const blk_result known = bk_app_lsp_value_fits(what);
+    if (known != BLK_OK) return known;
+    if (value >= json->nodes_count) return BLK_INVALID;
     const bk_json_node *node = &json->nodes[value];
     const bool is_group = node->kind == BK_JSON_ARRAY || node->kind == BK_JSON_OBJECT;
     blk_lsp_value own = {.kind = (uint32_t)node->kind, .first = BLK_LSP_NONE, .next = node->next};

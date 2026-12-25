@@ -98,7 +98,8 @@ void blk_pattern_destroy(blk_pattern *pattern) {
 blk_result blk_pattern_set(
     blk_pattern *pattern, const uint8_t *source, uint64_t source_bytes, uint32_t flags) {
     api_pattern *self = pattern_of(pattern);
-    if ((flags & ~FLAGS_ALL) != 0 || source_bytes == 0) return BLK_INVALID;
+    if ((flags & ~FLAGS_ALL) != 0) return BLK_UNSUPPORTED;
+    if (source_bytes == 0) return BLK_INVALID;
     if (!bk_api_text_is_good(source, source_bytes)) return BLK_INVALID;
     if (source_bytes > SOURCE_BYTES_MAX) return BLK_LIMIT_REACHED;
     self->is_made = false;
