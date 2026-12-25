@@ -1995,33 +1995,63 @@ static bool text_write(const app *self, int file, const blk_document_info *info)
     }
 }
 
-// Writes beside the file, and then puts it in its place. That would also take the place of a file
-// that nobody may write, so it asks before.
+// Writes all the text and closes the file. False with the `errno` of what went wrong first.
+static bool file_fill(const app *self, int file, const blk_document_info *info) {
+    bool is_good = text_write(self, file, info);
+    while (is_good && fsync(file) != 0) is_good = errno == EINTR;
+    const int error = errno;
+    if (close(file) != 0 && is_good) return false;
+    errno = error;
+    return is_good;
+}
+
+// Writes over the file itself, which stays the one that it is. If the power goes in the middle, a
+// part of it is lost, so it is only for the ones that no other file can replace.
+static bool file_write_over(const app *self, const char *path, const blk_document_info *info) {
+    const int file = open(path, O_WRONLY | O_TRUNC);
+    return file >= 0 && file_fill(self, file, info);
+}
+
+// Puts a file with the text in the place of another one, or of none. `path` names no link. That
+// would also take the place of a file that nobody may write, so it asks before.
 static bool file_replace(const app *self, const char *path, const blk_document_info *info) {
+    struct stat old;
+    const bool is_new = stat(path, &old) != 0;
+    if (!is_new && access(path, W_OK) != 0) return false;
+    // Its other names would keep the text of before.
+    if (!is_new && old.st_nlink > 1) return file_write_over(self, path, info);
+    // Beside it, with a name that nobody has.
     char temporary[4096];
-    const int length = snprintf(temporary, sizeof(temporary), "%s.blinky-save", path);
+    const char *slash = strrchr(path, '/');
+    const int folder = slash == NULL ? 0 : (int)(slash - path) + 1;
+    const int length = snprintf(temporary, sizeof(temporary), "%.*s.blinky-XXXXXX", folder, path);
     if (length < 0 || (size_t)length >= sizeof(temporary)) {
         errno = ENAMETOOLONG;
         return false;
     }
-    struct stat old;
-    const bool is_new = stat(path, &old) != 0;
-    if (!is_new && access(path, W_OK) != 0) return false;
-    // Nobody else reads it until it has the permissions of the old one.
-    const int file = open(temporary, O_WRONLY | O_CREAT | O_TRUNC, is_new ? 0666 : 0600);
-    if (file < 0) return false;
-    bool is_good = text_write(self, file, info);
-    if (is_good && !is_new) is_good = fchmod(file, old.st_mode & 07777U) == 0;
-    // Before the name: if the power goes, the name is of the old text or of all the new one.
-    while (is_good && fsync(file) != 0) is_good = errno == EINTR;
-    int error = errno; // What went wrong, before anything else may change it.
-    if (close(file) != 0 && is_good) {
-        error = errno;
-        is_good = false;
+    // Nobody else reads it until it has the owner and the permissions of the old one.
+    const int file = mkstemp(temporary);
+    if (file < 0) {
+        const bool is_closed = errno == EACCES || errno == EPERM; // The folder, and not the file.
+        return !is_new && is_closed && file_write_over(self, path, info);
     }
-    if (is_good && rename(temporary, path) == 0) return true;
-    if (is_good) error = errno;
+    const mode_t mask = umask(0);
+    (void)umask(mask);
+    const mode_t mode = is_new ? (mode_t)(0666U & ~(unsigned)mask) : old.st_mode & 07777U;
+    const bool is_same = (is_new || fchown(file, old.st_uid, old.st_gid) == 0) &&
+                         fchmod(file, mode) == 0;
+    if (!is_same) {
+        (void)close(file);
+        (void)unlink(temporary);
+        return !is_new && file_write_over(self, path, info);
+    }
+    // It is on the disk before it has the name: if the power goes, the name is of the old text or
+    // of all the new one.
+    if (file_fill(self, file, info) && rename(temporary, path) == 0) return true;
+    const int error = errno;
     (void)unlink(temporary);
+    // Something is mounted there, as one file that is given to a container.
+    if (error == EBUSY && !is_new) return file_write_over(self, path, info);
     errno = error;
     return false;
 }
