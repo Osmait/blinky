@@ -538,6 +538,7 @@ else()
     tests/view/model_counts.c tests/view/model_fonts.c tests/view/spans_check.c ${recorded})
   target_include_directories(frame_test PRIVATE tools/json)
   target_link_libraries(frame_test PRIVATE blinky_grammars)
+  blinky_test_split(frame_test 2)
   blinky_test(spans_test tests/view/spans_test.c tests/view/spans_model.c tests/view/spans_check.c
     tests/base/tree_check.c)
   blinky_test(widths_test tests/view/widths_test.c)

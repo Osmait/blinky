@@ -23,9 +23,11 @@
 #include "view/frame_found.h"
 #include "view/frame_model.h"
 #include "view/line_walk.h"
+#include "view/model_counts.h"
 #include "view/projection.h"
 #include "view/recorded_rows.h"
 #include "view/row_marks.h"
+#include "view/row_order.h"
 #include "view/row_pieces.h"
 #include "view/scroll.h"
 #include "view/vertical.h"
@@ -154,6 +156,18 @@ static void random_steps_are_as_made_from_nothing(void) {
         }
         frame_model_run(actions, ACTIONS, NULL);
     }
+}
+
+static void random_steps_in_two_directions(void) {
+    model_counts counts = {.steps = 0};
+    for (uint32_t seed = 50; seed < 62; seed += 1) {
+        test_random random = {.state = seed};
+        for (uint32_t at = 0; at < ACTIONS; at += 1) {
+            actions[at] = (uint8_t)(test_random_next(&random) >> 8U);
+        }
+        frame_model_order_run(actions, ACTIONS, &counts);
+    }
+    TEST_CHECK(model_counts_of(&counts, "compared: rows in two directions") > 500);
 }
 
 // What the fuzzer found once stays fixed.
@@ -871,9 +885,62 @@ static void the_looks_of_monaco(void) {
     }
 }
 
+// Rows that go from right to left, in the middle of the screen, where they are taken without
+// looking at their lines.
+static void a_row_from_right_to_left_follows_the_screen(void) {
+    static view self;
+    view_open(&self, "a;\nb;\nc;\n\xD7\x90 d;\ne;", &limits_usual);
+    alignas(BK_ARENA_ALIGNMENT_BYTES_MAX) static uint8_t memory_of_order[65536];
+    bk_arena arena = bk_arena_open(memory_of_order, sizeof(memory_of_order));
+    bk_row_order order = bk_row_order_create(&arena, 1000);
+    bk_row_order_rules rules = {.decorations = &self.decorations,
+        .filter = self.options.filter,
+        .colours = &self.colours,
+        .direction = BK_ROW_FROM_RIGHT,
+        .row_bytes_max = self.options.row_bytes_max,
+        .width = 1000};
+    const bk_frame_source source = {.scroll = &self.scroll,
+        .decorations = &self.decorations,
+        .colours = &self.colours,
+        .order = &order,
+        .order_rules = &rules};
+    const uint32_t both = BK_FRAME_ROW_IS_ORDERED | BK_FRAME_ROW_FROM_RIGHT;
+    const bk_frame *frame = bk_frames_next(&self.frames, &source);
+    TEST_CHECK((frame->rows[2].flags & both) == both);
+    TEST_CHECK(frame->rows[2].start_width == 980 && frame->rows[2].width == 1000);
+    TEST_CHECK(frame->widest == 40);
+    stamps_keep(&self, frame);
+    frame = bk_frames_next(&self.frames, &source);
+    for (uint32_t row = 0; row < 5; row += 1) TEST_CHECK(is_same(&self, frame, row, row));
+    rules.width = 500;
+    frame = bk_frames_next(&self.frames, &source);
+    for (uint32_t row = 0; row < 5; row += 1) {
+        TEST_CHECK(frame->rows[row].width == 500);
+        TEST_CHECK(!is_same(&self, frame, row, row));
+    }
+    // Only the line that has them, although the decoration paints nothing.
+    rules.direction = BK_ROW_FROM_LEFT;
+    stamps_keep(&self, bk_frames_next(&self.frames, &source));
+    const bk_decoration_options options = {
+        .range = {.start = 7, .end = 7}, .decoration = {.flags = BK_DECORATION_FROM_RIGHT}};
+    bk_mark mark;
+    TEST_CHECK(bk_decorations_add(&self.decorations, &options, &mark) == BK_OK);
+    frame = bk_frames_next(&self.frames, &source);
+    TEST_CHECK(is_same(&self, frame, 1, 1) && !is_same(&self, frame, 2, 2));
+    TEST_CHECK((frame->rows[2].flags & both) == both);
+    TEST_CHECK((frame->rows[3].flags & both) == BK_FRAME_ROW_IS_ORDERED);
+    bk_decorations_remove(&self.decorations, mark);
+    frame = bk_frames_next(&self.frames, &source);
+    TEST_CHECK((frame->rows[2].flags & both) == 0);
+    TEST_CHECK(is_same(&self, frame, 3, 3));
+    view_close(&self);
+}
+
 int main(void) {
     static const test_case cases[] = {
         TEST_CASE(random_steps_are_as_made_from_nothing),
+        TEST_CASE(random_steps_in_two_directions),
+        TEST_CASE(a_row_from_right_to_left_follows_the_screen),
         TEST_CASE(inputs_the_fuzzer_found_are_as_made_from_nothing),
         TEST_CASE(the_looks_of_monaco),
         TEST_CASE(only_what_changes_has_another_stamp),

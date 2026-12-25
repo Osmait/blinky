@@ -29,6 +29,7 @@
 #include "view/line_rows.h"
 #include "view/projection.h"
 #include "view/row_marks.h"
+#include "view/row_order.h"
 #include "view/row_pieces.h"
 #include "view/row_text.h"
 #include "view/scroll.h"
@@ -232,6 +233,8 @@ typedef struct frame_work {
     bool is_line_full; // It had no room in the lexer, so it has no colours.
     uint64_t version;  // Of the rows, when the first one was made.
     bk_view_row last;  // The last row that was made or taken.
+    bk_view_row whole; // The one that is being made, with what is after its cut.
+    bool is_as_wide;   // The screen is, as for the rows of `from`.
     uint32_t span_end; // The row after the ones that are known to be together, or zero.
     uint32_t span_row; // The first one of them, which starts a line.
     uint32_t span_line;
@@ -661,8 +664,56 @@ static bool row_is_main(const frame_work *work, const bk_view_row *view) {
     return cursor_in_row(work, view, 0, &at);
 }
 
+// Orders the row that is being made, with all of its letters and not only the ones of its share, so
+// that it is as the one that a click finds. False if it is as the text says.
+static bool row_order_open(frame_work *work) {
+    bk_row_order *order = work->source->order;
+    BK_ASSERT(work->projection->line.line == work->whole.line);
+    if (order == NULL) return false;
+    const uint32_t line = order->line;
+    const bool is_ordered = bk_row_order_open(order, &work->whole, &work->is_rough);
+    // It may have asked for the tokens of the line.
+    if (order->line != line || !order->is_whole) work->tokens_line = NO_LINE;
+    BK_ASSERT(!is_ordered || order->has_row);
+    return is_ordered;
+}
+
+// Where the letters of a row in two directions are.
+static void row_order_place(frame_work *work, bk_frame_row *row, bk_frame_memory *memory) {
+    BK_ASSERT(memory->order == 0);
+    BK_ASSERT((row->flags & BK_FRAME_ROW_IS_ORDERED) == 0);
+    if (!row_order_open(work)) return;
+    const bk_row_order *order = work->source->order;
+    row->flags |= BK_FRAME_ROW_IS_ORDERED;
+    if (bk_row_order_is_from_right(order)) row->flags |= BK_FRAME_ROW_FROM_RIGHT;
+    row->start_width = order->left;
+    row->width = order->right;
+    memory->order = bk_row_order_number(order);
+}
+
+// What the decorations of the line say of its direction.
+static int8_t row_asked(const frame_work *work) {
+    const bk_decorations *decorations = work->source->decorations;
+    BK_ASSERT(work->projection->line.is_valid);
+    if (work->source->order == NULL || decorations == NULL) return 0;
+    if (decorations->directed_count == 0) return 0;
+    const int32_t asked = bk_row_order_asked(work->source->order);
+    BK_ASSERT(work->source->order_rules->decorations == decorations);
+    return (int8_t)((asked > 0 ? 1 : 0) - (asked < 0 ? 1 : 0));
+}
+
+// What a row adds to the width of the text.
+static uint64_t row_extent(const bk_frame_row *row) {
+    BK_ASSERT(row->start_width <= row->width);
+    const bool is_from_right = (row->flags & BK_FRAME_ROW_FROM_RIGHT) != 0;
+    BK_ASSERT(!is_from_right || (row->flags & BK_FRAME_ROW_IS_ORDERED) != 0);
+    return is_from_right ? row->width - row->start_width : row->width;
+}
+
 // The byte of the next row where the part of the frame that may be on the screen starts. Its
 // letters are copied where they are going to be.
+//
+// One in two directions has none: what is before the screen may be anywhere in it.
 static uint32_t row_left(frame_work *work, const bk_view_row *view) {
     bk_frame *to = work->to;
     if (to->share.left == 0) return 0;
@@ -674,7 +725,7 @@ static uint32_t row_left(frame_work *work, const bk_view_row *view) {
     BK_ASSERT(letters.bytes == view->bytes);
     const uint32_t units = work->source->units > 0 ? work->source->units : 1U;
     const uint64_t width = (uint64_t)to->share.left * units;
-    work->left_at = bk_row_at_width(&letters, width, &work->is_rough);
+    work->left_at = row_order_open(work) ? 0 : bk_row_at_width(&letters, width, &work->is_rough);
     work->left_rows = to->rows_count + 1U;
     BK_ASSERT(work->left_at <= view->bytes);
     return work->left_at;
@@ -790,6 +841,7 @@ static void row_make(frame_work *work, const bk_view_row *view, bk_frame_row *ro
         .projection = work->projection, .row = view, .text = text.text, .bytes = row->bytes};
     const uint64_t left_out = widths_left_out(work);
     row->width = bk_row_width(&letters, &work->is_rough);
+    row_order_place(work, row, memory);
     // Its letters are not as wide as the app has them, and only here somebody knows.
     const uint32_t widths = (uint32_t)(widths_left_out(work) - left_out);
     to->left_out += widths;
@@ -858,7 +910,11 @@ static bool row_can_stay(const frame_work *work, const bk_view_row *view, const 
     BK_ASSERT(old_memory->line == view->line);
     BK_ASSERT(old_memory->row_in_line == view->row_in_line);
     if (old_memory->is_dirty) return false;
-    BK_ASSERT(old->start_width == view->start_width);
+    if (old_memory->asked != memory->asked) return false;
+    // One from right to left is where the right side of the screen was.
+    const bool is_from_right = (old->flags & BK_FRAME_ROW_FROM_RIGHT) != 0;
+    if (is_from_right && !work->is_as_wide) return false;
+    BK_ASSERT(old_memory->order != 0 || old->start_width == view->start_width);
     // A line without edits is cut at the same places, unless it is a long one with rows that were
     // a guess until now.
     if (old_memory->joined != view->joined) return false;
@@ -885,11 +941,13 @@ static void row_stay(const frame_work *work, bk_frame_row *row, bk_frame_memory 
     BK_ASSERT(old->decorations_count == row->decorations_count);
     BK_ASSERT(row->text == to->text_bytes);
     row->bytes = old->bytes;
+    row->start_width = old->start_width;
     row->width = old->width;
     row->flags = old->flags & ~BK_FRAME_ROW_IS_FINAL;
     row->pieces_count = old->pieces_count;
     memory->wanted[BK_FRAME_PIECES] = old_memory->wanted[BK_FRAME_PIECES];
     memory->left_out = old_memory->left_out;
+    memory->order = old_memory->order;
     to->left_out += old_memory->left_out;
     bk_memory_copy(&to->text[row->text], &work->from->text[old->text], old->bytes);
     bk_row_pieces_copy(&to->pieces, &work->from->pieces, old->pieces, old->pieces_count);
@@ -994,6 +1052,11 @@ static bool row_is_untouched(const frame_work *work, uint32_t old) {
     BK_ASSERT(old < work->from->rows_count);
     if (memory->is_dirty || memory->is_long || memory->has_selection) return false;
     if (memory->line >= work->seen_first && memory->line <= work->seen_last) return false;
+    // A decoration that paints nothing may turn it around.
+    const bk_decorations *decorations = work->source->decorations;
+    const bool is_directed = decorations != NULL && decorations->directed_count > 0;
+    if (memory->asked != 0 || (is_directed && work->source->order != NULL)) return false;
+    if (!work->is_as_wide && (row->flags & BK_FRAME_ROW_FROM_RIGHT) != 0) return false;
     if (row->decorations_count > 0 || !row_fits(work, old, false)) return false;
     // It may have looks that nobody asks for now.
     if (!work->has_brackets && memory->brackets != 0) return false;
@@ -1039,7 +1102,7 @@ static bool row_take(frame_work *work, uint32_t number, bk_box box) {
         work->frames->stamps += 1;
         row.stamp = work->frames->stamps;
     }
-    if (row.width > to->widest) to->widest = row.width;
+    if (row_extent(&row) > to->widest) to->widest = row_extent(&row);
     to->text_bytes += row.bytes;
     work->to_memory[to->rows_count] = memory;
     to->rows[to->rows_count] = row;
@@ -1074,6 +1137,7 @@ static void row_add(frame_work *work, uint32_t number, bk_box box) {
         .text = to->text_bytes,
         .pieces = to->pieces.items_count,
         .flags = view.is_last ? BK_FRAME_ROW_IS_LAST : 0U};
+    work->whole = view;
     const bool is_main = row_is_main(work, &view);
     const bk_view_row seen = row_seen(work, &view, is_main);
     if (seen.bytes < view.bytes) row.flags |= BK_FRAME_ROW_IS_CUT;
@@ -1084,9 +1148,11 @@ static void row_add(frame_work *work, uint32_t number, bk_box box) {
         .joined = view.joined,
         .wanted = {[BK_FRAME_TEXT] = view.bytes < bytes_max ? view.bytes : bytes_max},
         .is_main = is_main,
-        .has_selection = selected > 0 && frames->options.blanks == BK_BLANKS_SELECTED};
-    row_decorations_add(work, &seen, &row, &memory);
+        .has_selection = selected > 0 && frames->options.blanks == BK_BLANKS_SELECTED,
+        .asked = row_asked(work)};
+    // Before the decorations, which may ask for the order of the row: that needs its colours.
     row_state(work, &memory);
+    row_decorations_add(work, &seen, &row, &memory);
     row_brackets(work, &seen, old, &memory);
     if (old != NO_ROW && row_can_stay(work, &seen, &row, &memory)) {
         row_stay(work, &row, &memory);
@@ -1099,9 +1165,10 @@ static void row_add(frame_work *work, uint32_t number, bk_box box) {
     memory.end = own->end;
     memory.is_long = own->is_long;
     if (own->start == own->end && view.line == work->line_final) row.flags |= BK_FRAME_ROW_IS_FINAL;
-    if (row.width > to->widest) to->widest = row.width;
+    if (row_extent(&row) > to->widest) to->widest = row_extent(&row);
     to->text_bytes += row.bytes;
-    const bool has_old = old != NO_ROW && work->has_stamps;
+    const bool has_old = old != NO_ROW && work->has_stamps &&
+                         memory.order == work->from_memory[old].order;
     if (has_old && row_is_same(work, &row, &work->from->rows[old])) {
         row.stamp = work->from->rows[old].stamp;
     } else {
@@ -1255,6 +1322,14 @@ static bool bracket_looks_are_same(const bk_bracket_looks *left, const bk_bracke
            left->by_kind == right->by_kind;
 }
 
+// Whether the rows that go to both sides are where they were, but for the width of the screen.
+static bool order_is_same(const bk_frames *frames, const bk_frame_source *source) {
+    BK_ASSERT(source->order == NULL || source->order_rules != NULL);
+    BK_ASSERT(frames->direction <= BK_ROW_BY_TEXT);
+    if (frames->has_order != (source->order != NULL)) return false;
+    return source->order == NULL || frames->direction == source->order_rules->direction;
+}
+
 static void brackets_open(bk_frames *frames, const bk_bracket_looks *looks) {
     BK_ASSERT(looks->pairs != NULL);
     BK_ASSERT(looks->pairs->document == frames->document);
@@ -1323,7 +1398,9 @@ static bool frame_make(
         .to_memory = frames->memory[next],
         .has_stamps = is_as_before,
         .keeps = keeps && is_as_before && numbers.states == frames->states_version &&
-                 given_is_same(frames, source) && projection->version == frames->version,
+                 given_is_same(frames, source) && order_is_same(frames, source) &&
+                 projection->version == frames->version,
+        .is_as_wide = source->order == NULL || source->order_rules->width == frames->order_width,
         .lines_left = frames->options.colour_lines - source->lines_spent,
         .tokens_line = NO_LINE,
         .seen_first = UINT32_MAX,
@@ -1335,6 +1412,9 @@ static bool frame_make(
     frames->merged[0].left_out = 0;
     frames->merged[1].left_out = 0;
     selections_open(&work, lines.first, lines.last);
+    if (source->order != NULL) {
+        bk_row_order_start(source->order, projection, source->order_rules);
+    }
     work.version = bk_projection_seen_version(projection);
     if (work.has_brackets) brackets_open(frames, source->brackets);
     if (source->picks_count > 0) {
@@ -1528,6 +1608,9 @@ static const bk_frame *frame_give(bk_frames *frames, const bk_frame_source *sour
     }
     static const bk_bracket_looks no_looks = {.pairs = NULL};
     frames->bracket_looks = used.brackets != NULL ? *used.brackets : no_looks;
+    frames->has_order = used.order != NULL;
+    frames->direction = frames->has_order ? used.order_rules->direction : BK_ROW_FROM_LEFT;
+    frames->order_width = frames->has_order ? used.order_rules->width : 0;
     frames->is_stale = false;
     frames->current = 1U - frames->current;
     return &frames->frames[frames->current];
@@ -1536,5 +1619,7 @@ static const bk_frame *frame_give(bk_frames *frames, const bk_frame_source *sour
 const bk_frame *bk_frames_next(bk_frames *frames, const bk_frame_source *source) {
     BK_ASSERT(frames->document != NULL);
     BK_ASSERT(frames->current < 2);
+    // A row stays while the state of its colours does, and its order comes from them.
+    BK_ASSERT(source->order == NULL || source->order_rules->colours == source->colours);
     return frame_give(frames, source, true);
 }
