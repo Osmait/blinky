@@ -48,6 +48,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/ioctl.h>
+#include <sys/mman.h>
 #include <sys/stat.h>
 #include <sys/types.h>
 #include <termios.h>
@@ -67,16 +68,35 @@
 #define GUIDES_MAX 4096U
 #define SHOWN_ROWS_MAX 512U
 #define FIND_BYTES 4096U
-#define FIND_WORK 65536U  // Steps of a search in each frame, which are some milliseconds.
-#define FIND_KEY_STEPS 4U // That a key waits for. The others come while nobody writes.
+#define FIND_WORK 65536U // Steps of a search in each frame, which are some milliseconds.
+#define MEMORY_PAGED_MIN (1U << 17U) // Blocks from here on have pages of their own.
+#define MEMORY_HUGE_MIN (1U << 26U)  // And from here on, large ones.
+#define FIND_KEY_STEPS 4U            // That a key waits for. The others come while nobody writes.
 
 // Memory -----------------------------------------------------------------------------------------
+
+/// Most of a block is never written. With the pages of 2 MB, which Linux gives by itself, one byte
+/// of it would take as much. It is only advice, so nothing happens if the system does not take it.
+static void memory_small_pages(void *memory, uint64_t size_bytes) {
+#ifdef __linux__
+    if (size_bytes < MEMORY_PAGED_MIN || size_bytes >= MEMORY_HUGE_MIN) return;
+    const uintptr_t page = (uintptr_t)sysconf(_SC_PAGESIZE);
+    const uintptr_t skipped = (page - ((uintptr_t)memory % page)) % page;
+    const uint64_t whole = (size_bytes - skipped) / page * page;
+    (void)madvise((uint8_t *)memory + skipped, (size_t)whole, MADV_NOHUGEPAGE);
+#else
+    (void)memory;
+    (void)size_bytes;
+#endif
+}
 
 static void *memory_take(void *context, uint64_t size_bytes, uint64_t alignment_bytes) {
     (void)context;
     const uint64_t rounded = (size_bytes + alignment_bytes - 1U) / alignment_bytes *
                              alignment_bytes;
-    return aligned_alloc((size_t)alignment_bytes, (size_t)rounded);
+    void *memory = aligned_alloc((size_t)alignment_bytes, (size_t)rounded);
+    if (memory != NULL) memory_small_pages(memory, rounded);
+    return memory;
 }
 
 static void memory_give(

@@ -184,7 +184,8 @@ else()
   # The terminal example, as an app that uses only `blinky.h`.
   add_executable(blinky_terminal examples/terminal.c examples/terminal_server.c)
   target_link_libraries(blinky_terminal PRIVATE blinky_grammars blinky_lsp blinky_warnings)
-  target_compile_definitions(blinky_terminal PRIVATE _POSIX_C_SOURCE=200809L)
+  # `madvise` is not of POSIX.
+  target_compile_definitions(blinky_terminal PRIVATE _POSIX_C_SOURCE=200809L _DEFAULT_SOURCE)
   add_executable(pretend_server tests/lsp/pretend_server.c)
   target_link_libraries(pretend_server PRIVATE blinky_warnings)
   foreach(part editing copying finding growing saving helping)
@@ -884,7 +885,7 @@ add_test(NAME format COMMAND ${CLANG_FORMAT} --dry-run --Werror ${formatted})
 
 set(lint_flags -std=c11 "-I${PROJECT_SOURCE_DIR}/include" "-I${PROJECT_SOURCE_DIR}/src"
   "-I${PROJECT_SOURCE_DIR}/grammars" "-I${PROJECT_SOURCE_DIR}/tests"
-  "-I${PROJECT_SOURCE_DIR}/tools/tidy" "-I${PROJECT_SOURCE_DIR}/tools/promise" "-I${PROJECT_SOURCE_DIR}/tools/json" -D_POSIX_C_SOURCE=200809L
+  "-I${PROJECT_SOURCE_DIR}/tools/tidy" "-I${PROJECT_SOURCE_DIR}/tools/promise" "-I${PROJECT_SOURCE_DIR}/tools/json" -D_POSIX_C_SOURCE=200809L -D_DEFAULT_SOURCE
   "-DTEST_UNICODE_FOLDER=\"${unicode_folder}\"" "-DTEST_PARITY_FOLDER=\"${parity_folder}\""
   "-DTEST_SOURCE_FOLDER=\"${PROJECT_SOURCE_DIR}\"")
 # These include the sources of tree-sitter, so they are only read if its module is built.

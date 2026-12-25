@@ -53,8 +53,9 @@ Vim, and no language server.
 | --- | --- | --- |
 | Open 3 MB | 6 ms | 21 ms |
 | Open 53 MB, 1.7 million lines | 41 ms | 86 ms |
-| Memory with 3 MB | 28 MB | 16 MB |
-| Memory with 53 MB | 82 MB | 72 MB |
+| Memory with 3 MB | 6 MB | 16 MB |
+| Memory with 53 MB | 68 MB | 72 MB |
+| Memory with 53 MB, after 80 letters | from 85 to 89 MB | 75 MB |
 | A letter, 3 MB of text | 0.33 and 0.72 ms | 0.22 and 0.45 ms |
 | A letter, a header of C with colours | 0.47 and 0.75 ms | 0.29 and 0.54 ms |
 | A line down | 0.16 and 0.49 ms | 0.22 and 0.43 ms |
@@ -63,6 +64,8 @@ Vim, and no language server.
 
 - Opening and its memory were measured again that evening, two runs each, after the example loads only the grammars of its
   file. With the ones of every language it took 46 and 89 ms, and 33 and 89 MB. A file of Markdown still loads all of them.
+- The memory is of the night of the same day, two runs each, after the example asks Linux for small pages. With the ones of
+  2 MB, that the system gives by itself, it was 28 and 82 MB. The times of the other rows did not change.
 - For a letter the example makes three frames: the text, the colours that were late, and the folds.
 
 A terminal that does not answer `CSI 5 n` makes Neovim wait 100 ms, and a program that measures has to answer it.
@@ -75,7 +78,10 @@ than they asked for. Before that, the last two were refused.
 
 | Text | Blinky | Neovim |
 | --- | --- | --- |
-| 100,000 lines, 3 MB | 40 | 33 |
-| 400,000 lines, 12 MB | 93 | 97 |
-| 800,000 lines, 25 MB | 173 | |
-| 1,700,000 lines, 53 MB | 331 | 363 |
+| 2 KB | 1 | 13 |
+| 100,000 lines, 3 MB | 20 | 35 |
+| 400,000 lines, 12 MB | 75 | 97 |
+| 1,700,000 lines, 53 MB | 312 | 371 |
+
+These are with small pages ([Memory and limits](../guide/memory.md)), one run of each. With the ones of 2 MB, Blinky took 21,
+39, 92 and 330 MB. Neovim takes the same with both.

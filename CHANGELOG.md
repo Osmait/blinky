@@ -35,6 +35,8 @@ Versions 0.x may break the API. Each one says how to move to it.
   changes, and reserving `missing_bytes` once is enough. With 400,000 matches it took seven tries.
 - A command that replaces a little in each of many places asks for much less memory, and so do its undo and its redo: a
   word in 100,000 lines asked for 416 MB, and asks for 116. In 800,000 lines it was refused, and now 1,700,000 fit.
+- The examples ask Linux for small pages, and the guide says how. With the ones of 2 MB, that many systems give by themselves,
+  an empty file with all its objects took 12 MB, and it takes 0.5 MB. An app has to do it in its allocator.
 - `blk_editor_new_line_indent` says how many columns of indentation a line has if a line break goes in at a place, by the
   rules of the language. It changes nothing. It is for who writes the line itself.
 - In Vim, Enter, `o` and `O` indent by the rules of the language of the editor, and a bracket that closes goes back to the
