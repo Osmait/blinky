@@ -258,7 +258,8 @@ static void random_go(vim_world *world) {
     if (!had_marks || world->window != window) return;
     const uint64_t cursor = vim_world_state(world).cursor;
     const uint32_t size = vim_world_text(world, text, sizeof(text));
-    bool is_there = false;
+    // Of two texts that went in where it was, one may be before it and the other one after it.
+    bool is_there = cursor >= places[0] && cursor <= places[1];
     for (uint32_t index = 0; index < 2; index += 1) {
         const uint64_t place = places[index];
         const bool is_end = place == size || text[place] == '\n';
