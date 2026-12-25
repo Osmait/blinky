@@ -949,6 +949,71 @@ static void a_wide_letter_counts_from_its_first_column(void) {
     check_typed(cases, sizeof(cases) / sizeof(cases[0]));
 }
 
+/// The width of a block with `$`, the cursor after `>`, the corners of `O`, and a block that `.`
+/// cuts inside of a tab, where Neovim 0.13 counts letters. Neovim 0.13 has another cursor after
+/// `3l.` too.
+static void a_block_is_as_wide_as_in_vim(void) {
+    static const typed_case cases[] = {
+        {"one two\nx", "ll<C-v>jcX<Esc>", "oX two\nxX", 1},
+        {"one two\nxy", "ll<C-v>jcX<Esc>", "onX two\nxyX", 2},
+        {"abc\nabcdef\n\nab", "l<C-v>jjj$yP", "abc   bc\nabcdefbcdef\n       \nab    b", 1},
+        {"abc\nabcdef\n\nab", "l<C-v>jjj$yGp", "abc\nabcdef\n\nabbc\n  bcdef\n        \n  b", 14},
+        {"abc\nabcdef\na\nab", "ll<C-v>jjj$dP", "ac   b\nacdefb\na     \na    b", 1},
+        {"a\tb\nabcdef\n\nab", "l<C-v>jjj$yP", "a\tb\tb\nabcdef   bcdef\n          \nab       b",
+            1},
+        {"abc\nabcdef\nab", "l<C-v>jj$y2P", "abc   bc   bc\nabcdefbcdefbcdef\nab    b    b", 1},
+        {"a", "<C-v>$r日", "", 0},
+        {"one  two\nabcdef\nab", "4l<C-v>j>", "one\t     two\nabcd\t    ef\nab", 4},
+        {"one    two\nabc    def", "5l<C-v>j3>", "one\t\t\t       two\nabc\t\t\t       def", 5},
+        {"o\n\ta", "w<C-v>k>", "o\t \n\t\ta", 1},
+        {"abcdef\nabcd", "l<C-v>jlOx", "adef\nad", 1},
+        {"abcdef\nab", "3l<C-v>jOx", "abef\nab", 2},
+        {"abcdef\nab", "3l<C-v>j$Ohx", "aef\na", 1},
+        {"\tx\nab", "<C-v>j$ocXY<Esc>", "XYx\nXY", 1},
+        {"a\tbcd\na\tbcd", "<C-v>jrxl.", "xx      bcd\nxx      bcd", 1},
+        {"abcd\nabcd\na\tbcd\na\tbcd", "l<C-v>jldjj.", "ad\nad\na     bcd\na     bcd", 7},
+        {"abcd\nabcd\na\tbcd\na\tbcd", "l<C-v>jl~jj.", "aBCd\naBCd\na\tbcd\na\tbcd", 11},
+        {"abcd\nabcd\na\tbcd\na\tbcd", "l<C-v>jlcx<Esc>jj.", "axd\naxd\nax     bcd\nax     bcd", 9},
+        {"bcd\nbcd\n日本b\n日本b", "<C-v>jcx<Esc>jj0.", "xcd\nxcd\nx 本b\nx 本b", 8},
+        {"abc\nabcdef\nabcd\nabcdefgh", "<C-v>jrxjj$.", "xbc\nxbcdef\nabcx\nabcxxxxx", 14},
+        {"o\n", "<C-v>j>3l.", "\t\to\n", 1},
+        {"abcd\n日本\nabcd", "l<C-v>jjIX<Esc>", "aXbcd\n X日本\naXbcd", 1},
+        {"abcd\n日本\nabcd", "<C-v>jjAX<Esc>", "aXbcd\n X日本\naXbcd", 0},
+    };
+    check_typed(cases, sizeof(cases) / sizeof(cases[0]));
+}
+
+static void the_marks_after_a_change_are_the_ones_of_vim(void) {
+    static const typed_case cases[] = {
+        {"one two", "lvlrzgvd", "o two", 1},
+        {"one two", "lvlrzgvU", "oZZ two", 1},
+        {"one two", "llvhrzgvd", "o two", 1},
+        {"one two", "lvlrégvd", "oé two", 1},
+        {"one two\nabcdef", "Vrzgvd", "abcdef", 0},
+        {"one two\nabcdef", "ll<C-v>jhrzgvd", "o two\nadef", 1},
+        {"one two", "lvlrz`]x", "oz two", 2},
+        {"one two", "lvlrz`[x", "oz two", 1},
+        {"one two", "lvlré`]x", "oé two", 3},
+        {"one two", "Vrz`]x", "zzzzzz", 5},
+        {"one two\nabcdef", "lvjrz`]x", "ozzzzzz\nzcdef", 9},
+        {"one two\nabcdef", "ll<C-v>jhrz`]x", "ozz two\nazdef", 10},
+        {"one two\nabcdef", "ll<C-v>jhrz`[x", "oz two\nazzdef", 1},
+        {"one two\nabcdef", "llma0<C-v>jrz`ax", "zn two\nzbcdef", 2},
+        {"one two\nabcdef", "ll<C-v>jhy`[x", "oe two\nabcdef", 1},
+        {"one two\nabcdef", "ll<C-v>jhy`]x", "one two\nabdef", 10},
+        {"one two\nabcdef", "ll<C-v>jhU`]x", "oNE two\naBdef", 10},
+        {"one two\nabcdef", "ll<C-v>jhU`[x", "oE two\naBCdef", 1},
+        {"one\ntwo\nthree", "J`[x", "onetwo\nthree", 3},
+        {"one\ntwo\nthree", "J`]x", "one tw\nthree", 5},
+        {"one\ntwo\nthree", "3J`[x", "onetwo three", 3},
+        {"one\ntwo\nthree", "3J`]x", "one two thre", 11},
+        {"one\ntwo\nthree", "3gJ`]x", "onetwothre", 9},
+        {"one\n\nthree", "J`[iab<Esc>", "onabe\nthree", 3},
+        {"one\ntwo\nthree", ":1,3j<CR>`]x", "one two thre", 11},
+    };
+    check_typed(cases, sizeof(cases) / sizeof(cases[0]));
+}
+
 int main(void) {
     static const test_case cases[] = {
         TEST_CASE(a_change_of_an_area_is_done_again_over_one_as_large),
@@ -973,6 +1038,8 @@ int main(void) {
         TEST_CASE(a_section_that_is_not_there_goes_to_a_first_letter),
         TEST_CASE(a_motion_may_be_made_a_block), TEST_CASE(a_count_that_is_too_large_does_nothing),
         TEST_CASE(a_tag_is_counted_from_the_ones_that_are_open),
-        TEST_CASE(a_wide_letter_counts_from_its_first_column)};
+        TEST_CASE(a_wide_letter_counts_from_its_first_column),
+        TEST_CASE(a_block_is_as_wide_as_in_vim),
+        TEST_CASE(the_marks_after_a_change_are_the_ones_of_vim)};
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

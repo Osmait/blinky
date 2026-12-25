@@ -64,13 +64,25 @@ void bk_vim_region_columns(
     *left = region->left;
     *right = region->right;
     if (region->right != BK_VIM_COLUMN_MAX) return;
-    uint32_t longest = 1;
+    uint32_t longest = 0;
     for (uint32_t row = region->start.row; row <= region->end.row; row += 1) {
         const uint32_t columns = bk_vim_columns_in(window, row);
         if (columns > longest) longest = columns;
     }
-    *right = longest - 1U > *left ? longest - 1U : *left;
+    *right = longest > *left ? longest : *left;
     BK_ASSERT(*left <= *right);
+}
+
+void bk_vim_block_marks(const bk_vim_window *window, const bk_vim_region *region) {
+    const uint32_t first = region->start.row;
+    const uint32_t last = region->end.row;
+    BK_ASSERT(region->kind == BK_VIM_BLOCK);
+    BK_ASSERT(first <= last);
+    const uint32_t start = bk_vim_line_start(window, first) +
+                           bk_vim_column_byte(window, first, region->left, true);
+    const uint32_t end = bk_vim_line_start(window, last) +
+                         bk_vim_column_byte(window, last, region->right, true);
+    bk_vim_change_marks(window, start < end ? start : end, end);
 }
 
 bk_vim_block bk_vim_region_block(const bk_vim_window *window, uint32_t left, uint32_t right) {
@@ -133,7 +145,8 @@ static bk_vim_register_text operators_text(
         bk_vim_block_yank(&build, line, &block);
     }
     text.text = bk_vim_build_text(&build);
-    text.width = right - left + 1U;
+    const bool has_end = region->right == BK_VIM_COLUMN_MAX && right > left;
+    text.width = right - left + (has_end ? 0U : 1U); // The end of a line is no letter.
     BK_ASSERT(text.width > 0);
     return text;
 }
@@ -320,7 +333,11 @@ bool bk_vim_yank(bk_vim_window *window, const bk_vim_region *region, uint32_t re
         bk_vim_say_lines(window, before, rows, BK_VIM_TEXT("yanked"));
     }
     BK_ASSERT(start <= end);
-    bk_vim_change_marks(window, start, end);
+    if (region->kind == BK_VIM_BLOCK) {
+        bk_vim_block_marks(window, region);
+    } else {
+        bk_vim_change_marks(window, start, end);
+    }
     const bk_vim_event event = {.kind = BLK_VIM_EVENT_YANK,
         .window = window->id,
         .start = start,
@@ -505,6 +522,10 @@ static bool operators_case_change(
     window->cursor = bk_vim_byte_on_letter(window, cursor);
     if (!bk_vim_edits_apply(window, &edits)) return false;
     window->cursor = bk_vim_byte_on_letter(window, bk_vim_place_of(window, window->cursor));
+    if (own.kind == BK_VIM_BLOCK) {
+        bk_vim_block_marks(window, &own);
+        return true;
+    }
     // The end is the last letter that changed.
     const blk_edit *edit = &edits.all[edits.count - 1U];
     const uint32_t end = bk_vim_edits_move(&edits, (uint32_t)edit->start, false) +
@@ -541,14 +562,13 @@ static bool operators_shift(
     // An area of lines starts in the first column, and a motion where it was or where it went.
     if (region->kind != BK_VIM_LINES || !region->is_visual) start.column = region->start.column;
     if (region->kind == BK_VIM_BLOCK) {
-        start.column = bk_vim_column_byte(window, first, region->left, false);
+        start.column = bk_vim_column_byte(window, first, region->left, true);
     }
     BK_ASSERT(amount > 0);
     if (region->kind == BK_VIM_BLOCK) {
         if (!bk_vim_shift_block(window, region, is_left, amount)) return false;
-        const uint32_t column = bk_vim_column_byte(window, first, region->left, false);
-        window->cursor = bk_vim_byte_on_letter(
-            window, (bk_vim_place){.row = first, .column = column});
+        // It does not go with the text that moved.
+        window->cursor = bk_vim_byte_on_letter(window, start);
     } else {
         if (!bk_vim_shift(window, first, last, is_left, amount)) return false;
         window->cursor = bk_vim_line_start(window, first) + bk_vim_line_column(window, first, want);

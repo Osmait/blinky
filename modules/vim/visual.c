@@ -29,6 +29,7 @@ void bk_vim_visual_open(bk_vim_window *window, bk_vim_mode mode) {
     window->anchor = window->cursor;
     window->mode = mode;
     window->block_to_end = false;
+    window->block_columns = 0;
 }
 
 void bk_vim_visual_keep(bk_vim_window *window, const bk_vim_visual *visual) {
@@ -99,6 +100,7 @@ bool bk_vim_visual_again(bk_vim_window *window) {
         bk_vim_visual_keep(window, &now);
     }
     window->mode = visual.mode;
+    window->block_columns = 0;
     window->anchor = visual.start;
     window->cursor = visual.end;
     window->block_to_end = visual.want == BK_VIM_COLUMN_MAX && visual.mode == BK_VIM_VISUAL_BLOCK;
@@ -135,6 +137,10 @@ static bk_vim_region visual_block(const bk_vim_window *window) {
         .kind = BK_VIM_BLOCK,
         .is_inclusive = true,
         .is_visual = true};
+    if (window->block_columns > 0 && window->cursor == window->block_cursor) {
+        region.left = anchor_first; // The last row may end before it.
+        region.right = anchor_first + window->block_columns - 1U;
+    }
     if (to_end) region.right = BK_VIM_COLUMN_MAX;
     BK_ASSERT(region.left <= region.right);
     BK_ASSERT(region.start.row <= region.end.row);
@@ -250,6 +256,7 @@ void bk_vim_visual_select(bk_vim_window *window, const bk_vim_repeat *size, uint
     if (size->to_end || want > BK_VIM_COLUMN_MAX) want = BK_VIM_COLUMN_MAX;
     const bool is_lines = size->visual == BK_VIM_VISUAL_LINE && !size->to_end;
     window->mode = size->visual;
+    window->block_columns = 0;
     window->anchor = window->cursor;
     const uint32_t column = is_lines ? from.column : bk_vim_row_column(window, row, (uint32_t)want);
     const bk_vim_place to = bk_vim_in_line(window, (bk_vim_place){.row = row, .column = column});
@@ -258,6 +265,19 @@ void bk_vim_visual_select(bk_vim_window *window, const bk_vim_repeat *size, uint
     // Where the cursor did not move, the column is still the one of Normal mode.
     window->want = is_lines ? before : (uint32_t)want;
     window->wants_again = is_lines && window->cursor != window->anchor;
+}
+
+void bk_vim_visual_repeat(bk_vim_window *window, const bk_vim_repeat *size) {
+    bk_vim_repeat own = *size;
+    // After `$`, a block goes to the end of its lines, as in Vim.
+    const bool is_block = size->visual == BK_VIM_VISUAL_BLOCK;
+    if (is_block && window->want == BK_VIM_COLUMN_MAX && !window->wants_again) own.to_end = true;
+    bk_vim_visual_select(window, &own, 1);
+    BK_ASSERT(window->block_columns == 0);
+    if (!is_block) return;
+    window->block_columns = size->columns + 1U;
+    window->block_cursor = window->cursor;
+    BK_ASSERT(window->block_columns > 0);
 }
 
 void bk_vim_visual_start(bk_vim_window *window, bk_vim_mode mode, uint32_t count) {
@@ -360,10 +380,22 @@ static bool visual_changed(bk_vim_window *window, const bk_vim_repeat *size, boo
 bool bk_vim_visual_replace(bk_vim_window *window, uint32_t letter) {
     const bk_vim_region region = bk_vim_visual_region(window);
     const bk_vim_repeat size = visual_size(window);
+    const bk_vim_place anchor = bk_vim_place_of(window, window->anchor);
+    const bk_vim_place cursor = bk_vim_place_of(window, window->cursor);
     BK_ASSERT(letter != BK_VIM_NOWHERE);
     BK_ASSERT(region.is_visual);
+    bk_vim_visual_save(window);
     window->mode = BK_VIM_NORMAL;
-    return visual_changed(window, &size, bk_vim_replace_region(window, &region, letter));
+    const bool is_done = bk_vim_replace_region(window, &region, letter);
+    if (is_done && letter != '\r' && letter != '\n') {
+        // The area has other letters in the same columns, and `gv` selects them.
+        bk_vim_mark *const marks = window->buffer->specials;
+        const uint32_t start = bk_vim_byte_of(window, bk_vim_in_line(window, anchor));
+        const uint32_t end = bk_vim_byte_of(window, bk_vim_in_line(window, cursor));
+        bk_vim_mark_set(window, &marks[BK_VIM_MARK_VISUAL_START], start);
+        bk_vim_mark_set(window, &marks[BK_VIM_MARK_VISUAL_END], end);
+    }
+    return visual_changed(window, &size, is_done);
 }
 
 bool bk_vim_visual_add(bk_vim_window *window, int64_t amount, bool grows) {
@@ -455,6 +487,31 @@ static bool visual_insert(bk_vim_window *window, bool is_append) {
     return true;
 }
 
+/// `O` of a block: the cursor goes to the other corner of its row, and the anchor in its own. The
+/// column that a short line does not have is the one that `j` wants.
+static void visual_other_corner(bk_vim_window *window) {
+    bk_vim_place anchor = bk_vim_place_of(window, window->anchor);
+    bk_vim_place cursor = bk_vim_place_of(window, window->cursor);
+    uint32_t anchor_first = 0;
+    uint32_t anchor_last = 0;
+    uint32_t cursor_first = 0;
+    uint32_t cursor_last = 0;
+    BK_ASSERT(window->mode == BK_VIM_VISUAL_BLOCK);
+    visual_columns(window, window->anchor, &anchor_first, &anchor_last);
+    visual_columns(window, window->cursor, &cursor_first, &cursor_last);
+    const uint32_t left = anchor_first < cursor_first ? anchor_first : cursor_first;
+    const uint32_t right = anchor_last > cursor_last ? anchor_last : cursor_last;
+    const bool is_right = bk_vim_column_byte(window, cursor.row, right, true) == cursor.column;
+    BK_ASSERT(left <= right);
+    window->want = is_right ? left : right;
+    window->wants_again = false;
+    window->block_to_end = false;
+    cursor.column = bk_vim_column_byte(window, cursor.row, window->want, true);
+    anchor.column = bk_vim_column_byte(window, anchor.row, is_right ? right : left, true);
+    window->anchor = bk_vim_byte_of(window, anchor);
+    window->cursor = bk_vim_byte_of(window, cursor);
+}
+
 /// `o`, and `O`, which in a block goes to the other corner of the same row.
 static void visual_other_end(bk_vim_window *window, bool is_side) {
     const uint32_t anchor = window->anchor;
@@ -462,22 +519,13 @@ static void visual_other_end(bk_vim_window *window, bool is_side) {
     BK_ASSERT(bk_vim_is_visual(window->mode));
     BK_ASSERT(anchor <= bk_vim_size(window));
     if (is_side && window->mode == BK_VIM_VISUAL_BLOCK) {
-        bk_vim_place a = bk_vim_place_of(window, anchor);
-        bk_vim_place b = bk_vim_place_of(window, cursor);
-        uint32_t a_column = 0;
-        uint32_t b_column = 0;
-        uint32_t last = 0;
-        visual_columns(window, anchor, &a_column, &last);
-        visual_columns(window, cursor, &b_column, &last);
-        a.column = bk_vim_column_byte(window, a.row, b_column, true);
-        b.column = bk_vim_column_byte(window, b.row, a_column, true);
-        window->anchor = bk_vim_byte_of(window, a);
-        window->cursor = bk_vim_byte_of(window, b);
-    } else {
-        window->anchor = cursor;
-        window->cursor = anchor;
+        visual_other_corner(window);
+        return;
     }
-    if (window->cursor != cursor) window->wants_again = true;
+    window->anchor = cursor;
+    window->cursor = anchor;
+    window->block_to_end = false;
+    if (anchor != cursor) window->wants_again = true;
 }
 
 static bool visual_mode(bk_vim_window *window, bk_vim_mode mode) {

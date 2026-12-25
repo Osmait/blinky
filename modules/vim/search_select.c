@@ -160,6 +160,7 @@ bool bk_vim_search_select(bk_vim_window *window, bool is_back) {
         return bk_vim_operate_pending(window, &region);
     }
     window->mode = BK_VIM_VISUAL;
+    window->block_columns = 0;
     window->anchor = bk_vim_byte_of(window, start);
     window->cursor = bk_vim_byte_of(window, end);
     window->wants_again = true;

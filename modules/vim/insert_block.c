@@ -14,7 +14,8 @@
 #include <stdint.h>
 
 /// Makes a row ready for text at a column. A short one gets spaces with `A`, and `I` leaves it out.
-/// A tab that the column cuts is spaces from now on. False if the row stays out.
+/// A tab that the column cuts is spaces from now on, and a wide letter goes one column to the
+/// right. False if the row stays out.
 static bool block_prepare(
     const bk_vim_window *window, bk_vim_edits *edits, uint32_t row, uint32_t column, bool fills) {
     bk_vim_near line = bk_vim_near_open(window, row);
@@ -32,11 +33,14 @@ static bool block_prepare(
     }
     const uint32_t at = bk_vim_near_at_column(&line, column, tab_size, true);
     BK_ASSERT(at <= line.size);
-    if (at == line.size || bk_vim_near_byte(&line, at) != '\t') return true;
+    if (at == line.size) return true;
+    const bool is_tab = bk_vim_near_byte(&line, at) == '\t';
     const uint32_t before = bk_vim_near_columns(&line, at, tab_size);
     if (before >= column) return true;
-    bk_vim_build_fill(&build, ' ', bk_vim_near_width(&line, at, before, tab_size));
-    bk_vim_edits_add(edits, start + at, start + at + 1U, bk_vim_build_text(&build));
+    const uint32_t width = bk_vim_near_width(&line, at, before, tab_size);
+    bk_vim_build_fill(&build, ' ', is_tab ? width : column - before);
+    const uint32_t end = start + at + (is_tab ? 1U : 0U);
+    bk_vim_edits_add(edits, start + at, end, bk_vim_build_text(&build));
     return true;
 }
 

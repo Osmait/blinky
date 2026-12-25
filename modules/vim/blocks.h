@@ -40,9 +40,8 @@ void bk_vim_block_find(bk_vim_block *block, bk_vim_text line, bk_vim_block_use u
 /// What a register gets of the line.
 void bk_vim_block_yank(bk_vim_build *build, bk_vim_text line, const bk_vim_block *block);
 
-// The line as it is after an operator. False if it does not change.
-
-/// `columns` is how many the letter takes.
+/// What takes the place of the letters of the block with `r`. False if there are none. `columns` is
+/// how many the letter takes.
 bool bk_vim_block_replace(
     bk_vim_build *build, bk_vim_text line, bk_vim_block *block, uint32_t letter, uint32_t columns);
 
@@ -52,5 +51,6 @@ typedef struct bk_vim_block_shift {
     bool expands_tab;
 } bk_vim_block_shift;
 
+/// The line as it is after a shift. False if it does not change.
 bool bk_vim_block_move(
     bk_vim_build *build, bk_vim_text line, bk_vim_block *block, const bk_vim_block_shift *shift);

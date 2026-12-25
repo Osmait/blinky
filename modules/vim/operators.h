@@ -28,9 +28,13 @@ bk_vim_region bk_vim_region_lines(uint32_t first, uint32_t last);
 void bk_vim_region_bytes(
     const bk_vim_window *window, const bk_vim_region *region, uint32_t *start, uint32_t *end);
 
-/// The columns of a block. With `$`, the last one is of the longest line.
+/// The columns of a block. With `$`, the last one is where the longest line ends, after its last
+/// letter: every line ends before the block does.
 void bk_vim_region_columns(
     const bk_vim_window *window, const bk_vim_region *region, uint32_t *left, uint32_t *right);
+
+/// `[ and `] at the first and the last corner of a block.
+void bk_vim_block_marks(const bk_vim_window *window, const bk_vim_region *region);
 
 /// The letters of a row that are in a block, for a line that has them.
 bk_vim_block bk_vim_region_block(const bk_vim_window *window, uint32_t left, uint32_t right);

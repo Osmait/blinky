@@ -60,6 +60,9 @@ Versions 0.x may break the API. Each one says how to move to it.
   jumps and `gv`. And `gv` after `p` over an area selects what was put, as in Vim.
 - In Vim, `j`, `k`, `G`, `1v` and `.` from a letter of two columns, as one of Japanese, go by its first column, as in Vim. They
   went one letter too far.
+- In Vim, a block that was taken with `$` is put with the blanks that Vim puts in short lines, the cursor after `>` of a block
+  stays in its column, and `O`, `o`, `I`, `A` and `.` of a block follow Vim in short lines, in tabs and in letters of two
+  columns. `gv` after `r` selects the area again, and `[` and `]` after `J`, after `r` and in a block are where Vim has them.
 - `blinky_terminal` builds and passes its tests on macOS too, with the compiler of Xcode and with the one of LLVM.
 - The terminal example no longer ends with a crash after a file of no language, nor paints out of a window of one or two
   columns. A file at the root of the disk gives its server the right address.

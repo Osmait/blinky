@@ -317,20 +317,43 @@ static void shift_fill_block(
         bk_vim_block_find(&block, line, BK_VIM_BLOCK_REPLACE);
         bk_vim_build build = bk_vim_build_open(&window->vim->scratch);
         if (!bk_vim_block_replace(&build, line, &block, letter, columns)) continue;
-        const uint32_t start = bk_vim_line_start(window, row);
+        const uint32_t start = bk_vim_line_start(window, row) + block.start;
         BK_ASSERT(block.bytes > 0);
-        bk_vim_edits_add(edits, start, start + line.size, bk_vim_build_text(&build));
+        bk_vim_edits_add(edits, start, start + block.bytes, bk_vim_build_text(&build));
     }
+}
+
+/// `[ and `] after `r`: where the area started, and its last letter. In a block both stay in their
+/// columns.
+static void shift_fill_marks(const bk_vim_window *window, const bk_vim_edits *edits,
+    bk_vim_place start, bk_vim_place end, uint32_t letter_bytes) {
+    const uint32_t from = bk_vim_byte_of(window, bk_vim_in_line(window, start));
+    uint32_t to = bk_vim_byte_of(window, bk_vim_in_line(window, end));
+    BK_ASSERT(start.row <= end.row);
+    BK_ASSERT(letter_bytes > 0);
+    if (edits != NULL && edits->count > 0) {
+        const blk_edit *last = &edits->all[edits->count - 1U];
+        const uint32_t after = bk_vim_edits_move(edits, (uint32_t)last->start, false) +
+                               (uint32_t)last->text_bytes;
+        // An empty last line has no edit, and then it is where the line is.
+        if (after > to || bk_vim_place_of(window, after).row == end.row) to = after - letter_bytes;
+    }
+    bk_vim_change_marks(window, from < to ? from : to, to);
 }
 
 bool bk_vim_replace_region(bk_vim_window *window, const bk_vim_region *region, uint32_t letter) {
     const uint32_t own = shift_letter(letter);
+    const bool is_block = region->kind == BK_VIM_BLOCK;
     BK_ASSERT(region->start.row <= region->end.row);
     bk_vim_edits edits = bk_vim_edits_open(window);
     bk_vim_place cursor = region->start;
-    if (region->kind == BK_VIM_BLOCK) {
+    bk_vim_place end = region->end;
+    if (is_block) {
         shift_fill_block(window, region, own, &edits);
         cursor.column = bk_vim_column_byte(window, cursor.row, region->left, true);
+        end.column = bk_vim_column_byte(window, end.row, region->right, true);
+        const uint32_t after = bk_vim_letter_after(window, end); // Its last byte, as in Vim.
+        if (after > end.column) end.column = after - 1U;
     } else {
         shift_fill(window, region, own, &edits);
         if (region->kind == BK_VIM_LINES) cursor.column = 0;
@@ -339,6 +362,9 @@ bool bk_vim_replace_region(bk_vim_window *window, const bk_vim_region *region, u
     window->wants_again = true;
     BK_ASSERT(window->cursor <= bk_vim_size(window));
     if (!bk_vim_edits_apply(window, &edits)) return false;
+    if (own != '\n') { // Each letter has another one in its place.
+        shift_fill_marks(window, is_block ? NULL : &edits, cursor, end, bk_utf8_point_bytes(own));
+    }
     // A line that was cut may end before the cursor.
     window->cursor = bk_vim_byte_on_letter(window, bk_vim_place_of(window, window->cursor));
     return true;
@@ -382,7 +408,8 @@ bool bk_vim_join(bk_vim_window *window, uint32_t row, uint32_t count, bool adds_
     if (count - 1U > last - row && count <= 2) return false;
     const uint32_t joined = count - 1U > last - row ? last - row : count - 1U;
     bk_vim_edits edits = bk_vim_edits_open(window);
-    uint32_t size = bk_vim_line_size(window, row);
+    const uint32_t first_size = bk_vim_line_size(window, row);
+    uint32_t size = first_size;
     uint32_t column = 0;
     shift_ending ending = adds_spaces ? shift_ending_of(window, row, 0) : (shift_ending){0};
     for (uint32_t index = 1; index <= joined; index += 1) {
@@ -406,7 +433,8 @@ bool bk_vim_join(bk_vim_window *window, uint32_t row, uint32_t count, bool adds_
         window->cursor = bk_vim_byte_on_letter(
             window, (bk_vim_place){.row = row, .column = column});
         window->wants_again = true;
-        bk_vim_change_marks(window, start, start + column);
+        // From where the first line ended to the end of all.
+        bk_vim_change_marks(window, start + first_size, start + size);
     }
     bk_vim_change_end(window);
     return is_done;

@@ -404,6 +404,7 @@ static void follow_selection(
     bk_vim_pending_clear(window);
     window->mode = BK_VIM_VISUAL;
     window->block_to_end = false;
+    window->block_columns = 0;
     window->anchor = anchor <= cursor ? anchor : follow_before(window, anchor);
     window->cursor = anchor < cursor ? follow_before(window, cursor) : cursor;
     window->wants_again = true;
