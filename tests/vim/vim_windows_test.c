@@ -251,6 +251,55 @@ static void a_mapping_that_goes_round_leaves_nothing_open(void) {
     vim_world_close(&world);
 }
 
+/// `q` waits for its name in one window, and the macro of the other one goes on.
+static void a_macro_of_another_window_goes_on(void) {
+    vim_world world;
+    open_text(&world, "one\ntwo");
+    vim_world_split(&world);
+    TEST_CHECK(vim_world_keys(&world, "q") == BLK_OK);
+    vim_world_go(&world);
+    TEST_CHECK(vim_world_keys(&world, "qa") == BLK_OK);
+    vim_world_go(&world);
+    const blk_vim_event nothing = {.size = sizeof(nothing)};
+    blk_vim_event event = nothing;
+    while (blk_vim_event_next(world.vim, &event) == BLK_OK) event = nothing;
+    TEST_CHECK(vim_world_keys(&world, "j") == BLK_OK);
+    bool rings = false;
+    while (blk_vim_event_next(world.vim, &event) == BLK_OK) {
+        if (event.kind == BLK_VIM_EVENT_BELL) rings = true;
+    }
+    TEST_CHECK(rings);
+    TEST_CHECK(vim_world_state(&world).recording == 'a');
+    TEST_CHECK(vim_world_state(&world).keys.text_bytes == 0);
+    vim_world_check(&world, "one\ntwo", 0);
+    vim_world_close(&world);
+}
+
+/// The key of one window ends the mapping that waits in the other one, which may ask something.
+static void a_mapping_that_asks_keeps_the_keys(void) {
+    static const char *const maps[] = {
+        "nmap Q :g/a/s/a/b/gc<CR>", "nmap Q :s/a/b/gc<Bar>s/b/y/<CR>"};
+    static const char *const texts[] = {"b b b\nb b\nx y", "y b b\na b\nx y"};
+    for (uint32_t index = 0; index < 2; index += 1) {
+        vim_world world;
+        open_text(&world, "a b a\na b\nx y");
+        vim_world_split(&world);
+        TEST_CHECK(vim_world_command(&world, maps[index]) == BLK_OK);
+        TEST_CHECK(vim_world_command(&world, "nmap QQ x") == BLK_OK);
+        TEST_CHECK(vim_world_keys(&world, "Q") == BLK_OK);
+        vim_world_go(&world);
+        TEST_CHECK(vim_world_keys(&world, "l") == BLK_BUSY);
+        vim_world_go(&world);
+        TEST_CHECK(vim_world_state(&world).mode == BLK_VIM_COMMAND_LINE);
+        TEST_CHECK(vim_world_keys(&world, index == 0 ? "yyy" : "yy") == BLK_OK);
+        TEST_CHECK(vim_world_state(&world).mode == BLK_VIM_NORMAL);
+        vim_world_check(&world, texts[index], vim_world_state(&world).cursor);
+        vim_world_go(&world);
+        TEST_CHECK(vim_world_keys(&world, "l") == BLK_OK);
+        vim_world_close(&world);
+    }
+}
+
 int main(void) {
     static const test_case cases[] = {TEST_CASE(a_text_of_windows_has_one_break_for_each_line),
         TEST_CASE(a_document_of_windows_takes_a_literal_enter),
@@ -260,6 +309,8 @@ int main(void) {
         TEST_CASE(a_question_that_ends_leaves_the_other_window_free),
         TEST_CASE(the_end_of_an_insert_closes_the_commands_of_the_app),
         TEST_CASE(an_escape_ends_the_commands_of_the_other_window),
-        TEST_CASE(a_mapping_that_goes_round_leaves_nothing_open)};
+        TEST_CASE(a_mapping_that_goes_round_leaves_nothing_open),
+        TEST_CASE(a_macro_of_another_window_goes_on),
+        TEST_CASE(a_mapping_that_asks_keeps_the_keys)};
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

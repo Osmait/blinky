@@ -378,6 +378,9 @@ Versions 0.x may break the API. Each one says how to move to it.
 - `blk_vim_escape`, and a selection of the mouse, end also the commands that the app or a `:normal` left open in Insert mode,
   and the ones that another window was in the middle of. The next `u` ended the app. A mapping that goes round inside of a
   `:normal` left the same.
+- With two windows of one `blk_vim`: `q` in one, a macro that starts in the other one and a letter in the first one rings the
+  bell, where it ended the app. A mapping that waited and asks something, as `:g` with `:s///c`, answers `BLK_BUSY` to the key
+  of the other window, which ended the app too.
 
 ## 0.8: language servers
 

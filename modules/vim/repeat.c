@@ -76,8 +76,10 @@ bool bk_vim_repeat_again(bk_vim_window *window, uint32_t count) {
 
 bool bk_vim_macro_start(bk_vim_window *window, uint32_t reg) {
     struct blk_vim *vim = window->vim;
-    BK_ASSERT(vim->recording == 0);
     BK_ASSERT(vim->recorded.keys != NULL);
+    BK_ASSERT(window->buffer != NULL);
+    // Another window may have started one after the `q` of this one.
+    if (vim->recording != 0) return false;
     if (!bk_vim_is_alpha(reg) && !bk_vim_is_digit(reg) && reg != '"') return false;
     vim->recording = reg;
     bk_vim_record_empty(&vim->recorded);

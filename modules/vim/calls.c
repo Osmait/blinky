@@ -72,7 +72,8 @@ static blk_result calls_start(bk_vim_window *window, uint64_t time_ms) {
         bk_vim_run(vim, true);
         const blk_result done = bk_vim_run_end(other);
         if (done != BLK_OK) return done;
-        if (vim->blocked.number != 0) return BLK_BUSY;
+        // The mapping may have asked something, of the app or of who types.
+        if (vim->blocked.number != 0 || vim->keys_window != 0) return BLK_BUSY;
     }
     bk_vim_run_start(window, time_ms);
     vim->time_key_ms = time_ms;

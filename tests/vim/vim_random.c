@@ -17,7 +17,7 @@
 #define TEXT_MAX (1U << 20U)
 #define PLENTY_BYTES (1U << 21U)
 #define KEYS_MAX 120U
-#define RANDOM_APP 9U // What `random_app` knows.
+#define RANDOM_APP 13U // What `random_app` knows. The last ones go to the other window.
 #define UNDO_MAX 20000U
 // The least room of one key that there is, and lines around it: some fit once, and some never.
 #define STARVED_WORK_BYTES (1U << 16U)
@@ -126,7 +126,11 @@ static blk_result random_type(vim_world *world, const char *keys) {
     world->time += 10;
     const blk_result done = blk_vim_keys(
         world->vim, world->window, vim_piece(keys), BLK_VIM_KEYS_MAP, world->time);
-    TEST_CHECK(done != BLK_INVALID && done != BLK_BUSY);
+    TEST_CHECK(done != BLK_INVALID);
+    if (done == BLK_BUSY) { // A `:g` asks something in the other window, so the person goes there.
+        vim_world_go(world);
+        TEST_CHECK(vim_world_state(world).mode == BLK_VIM_COMMAND_LINE);
+    }
     random_answers(world);
     const uint64_t until = blk_vim_wait_until(world->vim);
     if (until == UINT64_MAX) return done;
@@ -201,7 +205,9 @@ static void random_command(vim_world *world) {
         world->vim, world->window, vim_piece(line), world->time);
     TEST_CHECK(done != BLK_INVALID);
     const blk_vim_state state = vim_world_state(world);
-    TEST_CHECK(done != BLK_BUSY || state.mode == BLK_VIM_COMMAND_LINE);
+    if (done != BLK_BUSY || state.mode == BLK_VIM_COMMAND_LINE) return;
+    vim_world_go(world); // It asks in the other one.
+    TEST_CHECK(vim_world_state(world).mode == BLK_VIM_COMMAND_LINE);
 }
 
 static void random_app(vim_world *world, uint32_t what) {
@@ -218,8 +224,12 @@ static void random_app(vim_world *world, uint32_t what) {
         random_select(world, what == 5);
     } else if (what < 8) {
         random_edits_many(world, what == 6);
-    } else {
+    } else if (what == 8) {
         random_command(world);
+    } else {
+        vim_world_go(world);
+        // What the text did since its last key is known with the next one.
+        (void)random_type(world, "<Ignore>");
     }
     random_answers(world);
 }
@@ -344,6 +354,7 @@ static void random_run_starved(const uint8_t *data, uint32_t size) {
                                 : LONG_START + (data[2] * 8U * random_part_bytes(data));
     vim_world_open(&world, piece, cursor, window);
     random_map(&world);
+    vim_world_split(&world);
     const uint32_t keys_count = sizeof(random_keys) / sizeof(random_keys[0]);
     for (uint32_t at = 3; at < size && at < KEYS_MAX; at += 1) {
         const uint32_t key = data[at];
@@ -385,6 +396,8 @@ void vim_random_run(const uint8_t *data, uint32_t size) {
     vim_world_open(&plenty, text, 0, window);
     random_map(&little);
     random_map(&plenty);
+    vim_world_split(&little);
+    vim_world_split(&plenty);
     const uint32_t keys_count = sizeof(random_keys) / sizeof(random_keys[0]);
     for (uint32_t at = 3; at < size && at < KEYS_MAX; at += 1) {
         const uint32_t key = data[at];
