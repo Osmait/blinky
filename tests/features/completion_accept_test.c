@@ -601,6 +601,35 @@ static void instead_with_a_text_after_it(void) {
     }
 }
 
+// The person takes back one that left the cursor in its place, and the one to put instead does not
+// fit. What was after the cursor is still known, and it has only one place.
+static void instead_that_does_not_fit_after_an_undo(void) {
+    static char many[1000];
+    for (uint32_t index = 0; index + 1U < sizeof(many); index += 1U) {
+        many[index] = "$1"[index % 2U];
+    }
+    session_open("foo bar", 0, 3);
+    bk_completion_proposal both[] = {
+        at_the_cursor("foobar", "$0()"), at_the_cursor("foobaz", many)};
+    both[0].is_snippet = true;
+    both[1].is_snippet = true;
+    ask(both, 2);
+    (void)accept_with((bk_completion_accept){.at = 0, .has_others = true});
+    completion_world_text(&world, "foo() bar");
+    undo();
+    completion_world_text(&world, "foo bar");
+    const uint32_t places = world.document->anchors.count_used;
+    TEST_CHECK(session->suffix.has_anchor);
+    for (uint32_t turn = 0; turn < 3; turn += 1) {
+        TEST_CHECK(bk_completion_has_others(session));
+        const bk_done done = accept_with((bk_completion_accept){.at = 1, .is_instead = true});
+        TEST_CHECK(done.result == BK_LIMIT_REACHED);
+        completion_world_text(&world, "foo bar");
+        TEST_CHECK(world.document->anchors.count_used == places);
+    }
+    session_close();
+}
+
 static void after_one_that_writes_nothing(void) {
     session_open("", 0, 0);
     const bk_completion_proposal both[] = {propose("a", ""), propose("b", "b")};
@@ -706,6 +735,7 @@ int main(void) {
         TEST_CASE(when_there_is_no_other),
         TEST_CASE(an_edit_with_half_a_letter),
         TEST_CASE(instead_with_a_text_after_it),
+        TEST_CASE(instead_that_does_not_fit_after_an_undo),
         TEST_CASE(after_one_that_writes_nothing),
         TEST_CASE(only_the_simple_ones),
         TEST_CASE(what_does_not_fit),

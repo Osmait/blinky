@@ -1061,6 +1061,8 @@ static void row_add(frame_work *work, uint32_t number, bk_box box) {
     if (row_take(work, number, box)) return;
     const bk_view_row view = bk_projection_row(work->projection, number);
     const uint32_t bytes_max = frames->options.row_bytes_max;
+    // `bk_scroll_window_get` settled the first one, and each row says whether its line goes on. So
+    // the next one is there, also where the rows after it are a guess.
     BK_ASSERT(view.row == number);
     bk_frame_row row = {.top = box.top,
         .height = box.height,

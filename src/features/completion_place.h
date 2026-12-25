@@ -19,7 +19,6 @@ typedef struct bk_completion_place {
     uint32_t blanks_hash;
     uint32_t word_start; // Without a word, all three are the column.
     uint32_t word_end;   // Of the whole word, which may go on after the cursor.
-    bool has_word;
     /// `shouldAutoTrigger`: the cursor is at the end of a word, or after its first letter, and the
     /// word is not a number.
     bool is_automatic;

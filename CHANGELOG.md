@@ -15,6 +15,17 @@ Versions 0.x may break the API. Each one says how to move to it.
   letter of the cursor. Monaco does both.
 - Web: `tabSize` is of the document, as in Monaco, and changing it in one editor changes it in the others. Each one had its
   own, but the guides and the folds of all had the last one.
+- Web: `findDo` after an edit waits for a new search, as it did while one goes on, or says `busy`. With no match before the
+  edit, `replaceAll` and `selectAll` said `ok` and did nothing.
+- Web: setting `newline` throws if it cannot be changed now, as while all is replaced. `text` throws if it starts inside of a
+  letter, as it did if it ends there.
+- Web: an editor that does not open leaves the tab size of the others as it was, and a wrong option of `viewSettings` leaves
+  `letterWidth` as it was.
+- A double click beside a quote of a comment, or of a text without colours, selects a word. Monaco selects up to the last
+  quote of the line or of the comment.
+- Completion: when the one to put instead of another did not fit, after an undo of the person, the next one could stop the app.
+- Vim: `gj`, `g$`, CTRL-D and the others that go by rows could stop the app if the width of some letter was missing.
+- Vim: `[\da]` and `[\o8]` are a backslash and two letters, as in Vim, and not an error.
 - Vim: a `\zs` or a `\ze` inside of `\@<=`, `\@=`, `\@<!` or `\@!`, or before a `\&`, cuts nothing. A match could start
   before the place where it was looked for, and then `blk_vim_matches`, `:s///g` and `:s///n` did not end, or an assertion stopped
   the app.

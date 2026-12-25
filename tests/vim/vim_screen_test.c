@@ -285,6 +285,58 @@ static void a_row_of_a_very_long_line_is_found_from_its_end(void) {
     TEST_CHECK(is_good);
 }
 
+/// Keys in a view that measures its letters, and nobody has said how wide any is. NULL as the text
+/// of the world that knows them all.
+static uint64_t type_without_widths(const char *text, const char *keys, bool wraps, bool measures) {
+    vim_world world;
+    vim_world_open(&world, vim_piece(text), 0, (vim_world_size){.columns = 20, .rows = 6});
+    blk_view_settings settings = vim_world_settings(20, 6);
+    if (measures) settings.flags |= BLK_VIEW_MEASURES_LETTERS;
+    settings.wrap = wraps ? BLK_WRAP_ON : BLK_WRAP_OFF;
+    TEST_CHECK(blk_view_settings_set(world.view, &settings) == BLK_OK);
+    const blk_result result = vim_world_keys(&world, keys);
+    TEST_CHECK(result == BLK_OK || result == BLK_NOTHING_TO_DO || result == BLK_NEEDS_WIDTHS);
+    const uint64_t cursor = vim_world_state(&world).cursor;
+    vim_world_close(&world);
+    return cursor;
+}
+
+/// Without a width there is no place in a row, but a line that does not wrap has only one. With
+/// wrapping, only that it goes on.
+static void letters_of_a_width_that_nobody_knows(void) {
+    static char lines[9000];
+    static char part[9100];
+    static const char *const keys[] = {"jlgj", "jlgk", "jlg0", "jlgm", "jlg$", "jlg^", "jl2g$",
+        "jl<C-d>", "jl<C-u>", "jl<C-f>", "jl<C-b>", "jl<C-e>", "jl<C-y>", "jlzt", "jlzz", "jlzb",
+        "jlL", "jlM", "jlH", "jl2000gj", "G2000gk", "jl1025gj", "G1025gk", "3jdgj", "Glgkgk",
+        "jldgj", "G$<C-b><C-f>"};
+    size_t used = 0;
+    for (uint32_t line = 0; line < 2800; line += 1) {
+        (void)memcpy(&lines[used], line == 0 ? "\n" : "bb\n", line == 0 ? 1 : 3);
+        used += line == 0 ? 1 : 3;
+    }
+    lines[used] = 0;
+    // A line that is measured in two parts, and the second one has other letters.
+    static const char end[] = "\u00E9\u00E9 b\nbb\n\ncc";
+    (void)memset(part, 'a', 9000);
+    (void)memcpy(&part[9000], end, sizeof(end));
+    const char *const texts[] = {"\nbb", "\nbb\n\n\u00E9\u00E9 b\nbb", lines, part};
+    for (uint32_t text = 0; text < sizeof(texts) / sizeof(texts[0]); text += 1) {
+        for (uint32_t key = 0; key < sizeof(keys) / sizeof(keys[0]); key += 1) {
+            const uint64_t now = type_without_widths(texts[text], keys[key], false, true);
+            const uint64_t known = type_without_widths(texts[text], keys[key], false, false);
+            // The ones that move the screen need the letters of its first row.
+            const bool is_same = text < 3 && strchr(keys[key], '<') == NULL;
+            if (is_same && now != known) {
+                (void)fprintf(stderr, "%s in the text %u: %u and not %u\n", keys[key], text,
+                    (uint32_t)now, (uint32_t)known);
+            }
+            TEST_CHECK(!is_same || now == known);
+            (void)type_without_widths(texts[text], keys[key], true, true);
+        }
+    }
+}
+
 /// `3g$` with less than three rows fails, and leaves the cursor at the end of the last one.
 static void too_many_rows_go_to_the_last_one(void) {
     static const struct {
@@ -311,6 +363,7 @@ int main(void) {
         TEST_CASE(the_first_lines_may_be_hidden), TEST_CASE(many_rows_are_as_a_few_each_time),
         TEST_CASE(a_very_long_line_has_rows_too),
         TEST_CASE(a_row_of_a_very_long_line_is_found_from_its_end),
-        TEST_CASE(too_many_rows_go_to_the_last_one)};
+        TEST_CASE(too_many_rows_go_to_the_last_one),
+        TEST_CASE(letters_of_a_width_that_nobody_knows)};
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

@@ -59,7 +59,7 @@ static bool block_has_right_to_left(const bk_reader *reader, const bk_inside *bl
 }
 
 // The tokens around the place that are of a string are one string, if they start and end with the
-// same quote.
+// same quote. Monaco does not look at the one of the place, which may be a comment.
 static bool block_of_string(bk_editor *editor, const bk_reader *reader, bk_line_bytes line,
     bk_spot spot, bk_inside *block) {
     BK_ASSERT(line.start + spot.column <= line.end);
@@ -72,6 +72,7 @@ static bool block_of_string(bk_editor *editor, const bk_reader *reader, bk_line_
     if (!has_tokens) return false;
     BK_ASSERT(count > 0);
     uint32_t first = bk_tokens_at(tokens, count, spot.column);
+    if (tokens[first].kind != BK_CODE_STRING) return false;
     uint32_t last = first;
     while (first > 0 && tokens[first - 1U].kind == BK_CODE_STRING) first -= 1;
     while (last + 1U < count && tokens[last + 1U].kind == BK_CODE_STRING) last += 1;

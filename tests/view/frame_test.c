@@ -595,6 +595,36 @@ static void a_guess_moves_no_row_of_the_same_frame(void) {
     }
 }
 
+// Lines that took many rows take one after the wrap changes. Their rows are a guess until somebody
+// asks for them, and the frame is the one that asks for the ones in the middle of the screen.
+static void a_guess_with_rows_that_are_not_there(void) {
+    static view self;
+    static char text[4001];
+    for (uint32_t bytes = 40; bytes <= 400; bytes += 90) {
+        for (uint32_t first = 0; first < 40; first += 1) {
+            for (uint32_t at = 0; at < 4000; at += 1) text[at] = at % bytes == 0 ? '\n' : 'a';
+            view_open(&self, text, &limits_usual);
+            bk_line_rules rules = self.projection.rules;
+            rules.row_width = 10U * (uint64_t)rules.widths.narrow;
+            bk_projection_rules_set(&self.projection, &rules);
+            while (bk_projection_step(&self.projection)) continue;
+            (void)view_frame(&self);
+            rules.row_width = first % 2U == 0 ? 0 : 1000U * (uint64_t)rules.widths.narrow;
+            bk_projection_rules_set(&self.projection, &rules);
+            bk_scroll_top_set(&self.scroll, 3U * (uint64_t)first * ROW_HEIGHT);
+            const bk_frame *frame = view_frame(&self);
+            TEST_CHECK(frame->rows_count > 0);
+            for (uint32_t index = 0; index < frame->rows_count; index += 1) {
+                const bk_frame_row *row = &frame->rows[index];
+                const bk_view_row now = bk_projection_row(&self.projection, row->row);
+                TEST_CHECK(now.row == row->row && now.line == row->line);
+                TEST_CHECK(row->bytes == now.bytes);
+            }
+            view_close(&self);
+        }
+    }
+}
+
 static void rows_that_move_with_the_screen_are_the_same(void) {
     static view self;
     view_open(&self, "0\n1\n2\n3\n4\n5\n6\n7\n8\n9\n10\n11\n12\n13\n14", &limits_usual);
@@ -856,6 +886,7 @@ int main(void) {
         TEST_CASE(a_guess_gives_its_place_to_the_right_rows),
         TEST_CASE(a_guess_gives_its_place_to_the_right_width),
         TEST_CASE(a_guess_moves_no_row_of_the_same_frame),
+        TEST_CASE(a_guess_with_rows_that_are_not_there),
         TEST_CASE(rows_that_move_with_the_screen_are_the_same),
         TEST_CASE(colours_come_when_there_is_time),
         TEST_CASE(what_is_not_painted_over_comments),

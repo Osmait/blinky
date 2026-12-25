@@ -240,10 +240,12 @@ static uint32_t patterns_class_one(bk_vim_reading *read) {
     if (next == 'r') return '\r';
     if (next == 'b') return 0x08;
     if (next == '\\' || next == ']' || next == '^' || next == '-') return next;
-    const bool is_code = next == 'd' || next == 'x' || next == 'u' || next == 'U' || next == 'o';
-    if (is_code && read->at < source.size && bk_vim_is_hex(source.bytes[read->at])) {
-        return bk_vim_reading_code(read, next);
-    }
+    const uint32_t base = next == 'd'                                 ? 10U
+                          : next == 'o'                               ? 8U
+                          : next == 'x' || next == 'u' || next == 'U' ? 16U
+                                                                      : 0U;
+    const uint32_t digit = read->at < source.size ? source.bytes[read->at] : 0U;
+    if (bk_vim_is_hex(digit) && bk_vim_digit(digit) < base) return bk_vim_reading_code(read, next);
     read->at = first + 1U; // The backslash is a letter as the others.
     return letter;
 }

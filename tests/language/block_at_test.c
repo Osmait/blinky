@@ -116,6 +116,21 @@ static void quotes_that_are_not_of_the_string(void) {
     check_spans("var x = \"", alone, 2, 9, NULL);
 }
 
+// Monaco looks at no more than the tokens around, and there it selects all of it.
+static void quotes_that_are_not_of_a_string(void) {
+    static const span plain[] = {{0, BK_CODE_PLAIN}};
+    static const span comment[] = {{0, BK_CODE_COMMENT}};
+    check_spans("\"a\" + \"b\"", plain, 1, 2, NULL);
+    check_spans("\"a\" + \"b\"", plain, 1, 9, NULL);
+    check_spans("\"a\" + \"b\"", comment, 1, 2, NULL);
+    static const span before[] = {{0, BK_CODE_PLAIN}, {3, BK_CODE_STRING}};
+    check_spans("\"a \"b\"", before, 2, 2, NULL);
+    check_spans("\"a \"b\"", before, 2, 5, "b");
+    static const span after[] = {{0, BK_CODE_STRING}, {3, BK_CODE_PLAIN}};
+    check_spans("\"a\" b\"", after, 2, 6, NULL);
+    check_spans("\"a\" b\"", after, 2, 2, "a");
+}
+
 int main(void) {
     static const test_case cases[] = {
         TEST_CASE(between_two_brackets),
@@ -123,6 +138,7 @@ int main(void) {
         TEST_CASE(between_two_quotes),
         TEST_CASE(a_string_in_many_tokens),
         TEST_CASE(quotes_that_are_not_of_the_string),
+        TEST_CASE(quotes_that_are_not_of_a_string),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

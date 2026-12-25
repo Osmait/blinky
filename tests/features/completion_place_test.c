@@ -55,7 +55,6 @@ static void columns_are_units(void) {
     TEST_CHECK(place.column == 7);
     TEST_CHECK(place.line_units == 10);
     TEST_CHECK(place.blanks_bytes == 2);
-    TEST_CHECK(place.has_word);
     TEST_CHECK(place.word_start == 5);
     TEST_CHECK(place.word_end == 8);
     TEST_CHECK(is_name(place.word, "\xC3\xA9t"));
@@ -71,7 +70,7 @@ static void only_the_blanks_before_the_cursor(void) {
     TEST_CHECK(two.blanks_bytes == 2 && same.blanks_bytes == 2 && other.blanks_bytes == 2);
     TEST_CHECK(two.blanks_hash == same.blanks_hash);
     TEST_CHECK(two.blanks_hash != other.blanks_hash);
-    TEST_CHECK(!two.has_word && two.word_start == 2 && two.word_end == 2);
+    TEST_CHECK(two.word_start == 2 && two.word_end == 2);
     completion_world_close(&world);
 }
 
@@ -104,6 +103,13 @@ static void a_unit_of_the_line(void) {
     TEST_CHECK(bk_completion_place_unit(&world.editor, (bk_line){0}, 1) == 0xE9);
     TEST_CHECK(bk_completion_place_unit(&world.editor, (bk_line){0}, 2) == 0);
     TEST_CHECK(bk_completion_place_unit(&world.editor, (bk_line){1}, 0) == ' ');
+    completion_world_close(&world);
+    // The last bits of these two are the ones of a blank and of a tab.
+    completion_world_open(&world, "x\n\u00E9\U00010020\U00020009 ", &completion_world_limits);
+    static const uint32_t units[] = {0xE9, 0xD800, 0xDC20, 0xD840, 0xDC09, ' ', 0};
+    for (uint32_t at = 0; at < sizeof(units) / sizeof(units[0]); at += 1) {
+        TEST_CHECK(bk_completion_place_unit(&world.editor, (bk_line){1}, at) == units[at]);
+    }
     completion_world_close(&world);
 }
 

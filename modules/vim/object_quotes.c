@@ -65,6 +65,8 @@ static quotes_area quotes_area_of(const bk_vim_object *object, bk_vim_text line,
     if (area.is_empty) return area;
     area.start = area.ends_at_start ? object->cursor.column : object->other.column;
     area.end = area.ends_at_start ? object->other.column : object->cursor.column;
+    // Vim looks at the next byte and not at the next letter, here and in `quotes_extend`: after a
+    // letter of two bytes, a second `i"` does not take the quotes.
     area.is_inside = area.start > 0 && quotes_is(line, area.start - 1U, quote) &&
                      quotes_is(line, area.end + 1U, quote);
     for (uint32_t at = area.start; at <= area.end; at += 1) {

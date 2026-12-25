@@ -1051,6 +1051,31 @@ static void each_alternative_has_its_own_cut(void) {
 }
 
 /// For 'smartcase', also if it has an end of line in it.
+/// A backslash in `[]` is a letter if what follows it is not a digit of its base.
+static void a_class_with_a_backslash_and_no_number(void) {
+    static const commands_row rows[] = {
+        {"\\ d o a 8", ":s/[\\da]/_/g<CR>", "_ _ o _ 8", 0, ""},
+        {"\\ d o a 8 9", ":s/[\\o8]/_/g<CR>", "_ d _ a _ 9", 0, ""},
+        {"\\ d o a 8 9", ":s/[\\o9]/_/g<CR>", "_ d _ a 8 _", 0, ""},
+        {"\\ d x g 1", ":s/[\\xg]/_/g<CR>", "_ d _ _ 1", 0, ""},
+        {"\\ d a 1 b c", ":s/[\\da-c]/_/g<CR>", "_ _ _ 1 _ _", 0, ""},
+        {"\\ d a 1 2", ":s/[\\d97]/_/g<CR>", "\\ d _ 1 2", 0, ""},
+        {"\\ o 1 8", ":s/[\\o18]/_/g<CR>", "\\ o 1 _", 0, ""},
+    };
+    CHECK_ROWS(rows);
+}
+
+/// Vim takes the quotes the second time, but only after a letter of one byte.
+static void quotes_again_after_a_letter_of_two_bytes(void) {
+    static const commands_row rows[] = {
+        {"\"ab\" \"bn\" c", "lvi\"oi\"i\"d", "\" \"bn\" c", 1, ""},
+        {"\"\u00E9a\" \"bn\" c", "lvi\"oi\"i\"d", "\" \"bn\" c", 1, ""},
+        {"\"a\u00E9\" \"bn\" c", "lvi\"oi\"i\"d", "\"\" \"bn\" c", 1, ""},
+        {"\"a\u00E9\" \"bn\" c", "lvi\"i\"d", "\"\" \"bn\" c", 1, ""},
+    };
+    CHECK_ROWS(rows);
+}
+
 static void a_cut_that_is_only_looked_at_cuts_nothing(void) {
     static const commands_row rows[] = {
         {"ab", ":%s/\\(\\zsa\\ze\\)\\@<=b//gn<CR>", "ab", ANYWHERE, "1 match on 1 line"},
@@ -1543,6 +1568,8 @@ int main(void) {
         TEST_CASE(the_end_of_the_text_stays), TEST_CASE(the_empty_line_at_the_end_may_be_named),
         TEST_CASE(an_empty_line_is_left_by_a_global), TEST_CASE(a_bar_ends_a_mapping),
         TEST_CASE(a_bar_ends_every_mapping_command), TEST_CASE(each_alternative_has_its_own_cut),
+        TEST_CASE(a_class_with_a_backslash_and_no_number),
+        TEST_CASE(quotes_again_after_a_letter_of_two_bytes),
         TEST_CASE(a_cut_that_is_only_looked_at_cuts_nothing),
         TEST_CASE(a_global_goes_with_edits_among_its_lines), TEST_CASE(a_class_is_not_a_capital),
         TEST_CASE(sort_sees_the_sign_of_a_number), TEST_CASE(a_command_says_what_it_does_not_take),

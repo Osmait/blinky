@@ -399,7 +399,12 @@ static void accept_refused(
     self->last_hash = seen.last_hash;
     self->last_state = seen.last_state;
     self->last_version = seen.last_version;
-    if (!was_undone) return;
+    // `accept_suffix_back` may have put another anchor in its place, also if the person had already
+    // taken back the last one.
+    const bool is_same = now.has_anchor == before->suffix.has_anchor &&
+                         now.anchor.index == before->suffix.anchor.index &&
+                         now.anchor.age == before->suffix.anchor.age;
+    if (!was_undone && is_same) return;
     // The anchor of the one that was there went away with it.
     self->suffix = now;
     if (!is_back || !before->suffix.has_anchor) return;

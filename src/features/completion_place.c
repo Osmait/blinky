@@ -84,7 +84,6 @@ static void place_word(
     const bk_name before = {.text = whole.text, .size = column - word.start};
     BK_ASSERT(word.start <= column);
     BK_ASSERT(column <= word.end);
-    place->has_word = true;
     place->word_start = place->column - bk_name_units(before);
     place->word_end = place->word_start + bk_name_units(whole);
     const bool is_there = word.end == column || place->word_start + 1U == place->column;
@@ -139,8 +138,14 @@ uint32_t bk_completion_place_unit(const bk_editor *editor, bk_line line, uint32_
     if (place.of[BK_SUM_BYTES] == bk_line_end(&reader, line).of[BK_SUM_BYTES]) return 0;
     const bk_chunk chunk = bk_reader_chunk_after(&reader, (bk_byte){place.of[BK_SUM_BYTES]});
     BK_ASSERT(chunk.size_bytes > 0);
-    // Half a letter is none of the blanks, which are the ones that are looked for.
-    return bk_utf8_point(chunk.text) & 0xFFFFU;
+    const uint32_t point = bk_utf8_point(chunk.text);
+    if (point <= 0xFFFFU) return point;
+    // Two units, and the place is the start of the letter for both of them.
+    const uint32_t start = bk_line_start(&reader, line).of[BK_SUM_UNITS];
+    BK_ASSERT(place.of[BK_SUM_UNITS] - start <= column);
+    const bool is_second = place.of[BK_SUM_UNITS] - start < column;
+    return is_second ? 0xDC00U + ((point - 0x10000U) & 0x3FFU)
+                     : 0xD800U + ((point - 0x10000U) >> 10U);
 }
 
 bk_completion_prefix bk_completion_prefix_read(const bk_editor *editor) {

@@ -19,13 +19,16 @@
 /// How many times the rows of a line are counted at most. Each one leaves more of it counted.
 #define SCREEN_ROWS_TURNS 64U
 
-static blk_view_box screen_rows_box(const bk_vim_window *window, uint32_t place) {
-    blk_view_box box = {.size = sizeof(box)};
+/// Where a place of a line is. If the width of some letter before it is missing, it is where the
+/// line starts, whose row is the same one when it does not wrap. False if that is not known either.
+static bool screen_rows_box(
+    const bk_vim_window *window, uint32_t line, uint32_t place, blk_view_box *box) {
     BK_ASSERT(window->view != NULL);
     BK_ASSERT(place <= bk_vim_size(window));
-    // Without the width of some letter, everything is in the first row.
-    (void)blk_view_box_get(window->view, place, 0, &box);
-    return box;
+    *box = (blk_view_box){.size = sizeof(*box)};
+    if (blk_view_box_get(window->view, place, 0, box) == BLK_OK) return true;
+    const uint32_t start = bk_vim_line_start(window, line);
+    return start != place && blk_view_box_get(window->view, start, 0, box) == BLK_OK;
 }
 
 /// The first line that is seen, and all the ones before it are hidden.
@@ -46,7 +49,8 @@ bool bk_vim_screen_get(const bk_vim_window *window, bk_vim_screen *screen) {
     if (window->view == NULL) return false;
     if (blk_view_hit_get(window->view, 0, 0, &hit) != BLK_OK) return false;
     const uint32_t start = bk_vim_line_start(window, hit.line);
-    const uint64_t top = screen_rows_box(window, start).top;
+    blk_view_box box;
+    if (!screen_rows_box(window, hit.line, start, &box)) return false;
     // Last: the others may measure something, and then the screen starts at another height.
     if (blk_view_info_get(window->view, &info) != BLK_OK || info.rows_seen == 0) return false;
     const uint32_t columns = info.wrap_column > 0 ? info.wrap_column : info.columns_seen;
@@ -57,7 +61,7 @@ bool bk_vim_screen_get(const bk_vim_window *window, bk_vim_screen *screen) {
         .first = screen_rows_line_first(window, hit.line),
         .lines = bk_vim_rows(window),
         .left = info.scroll_left,
-        .is_moved = top != info.scroll_top};
+        .is_moved = box.top != info.scroll_top};
     BK_ASSERT(screen->top < screen->lines);
     BK_ASSERT(screen->first <= screen->top);
     return true;
@@ -69,8 +73,11 @@ void bk_vim_screen_set(bk_vim_screen *screen, uint32_t top) {
     screen->top = top < screen->lines ? top : screen->lines - 1U;
     if (screen->top < screen->first) screen->top = screen->first;
     const uint32_t start = bk_vim_line_start(window, screen->top);
+    blk_view_box box;
     // It may stay where it was if a width is missing: the next key tries again.
-    (void)blk_view_scroll_set(window->view, screen_rows_box(window, start).top, screen->left);
+    if (screen_rows_box(window, screen->top, start, &box)) {
+        (void)blk_view_scroll_set(window->view, box.top, screen->left);
+    }
     screen->is_moved = false;
     BK_ASSERT(screen->top < screen->lines);
 }
@@ -78,34 +85,71 @@ void bk_vim_screen_set(bk_vim_screen *screen, uint32_t top) {
 /// The row of the text where a line starts. One that is folded is where the line before it ends.
 /// The number is a guess while the lines before it are not measured, and looking at any line may
 /// measure it. So nobody keeps it: it only says something next to another one that was just asked.
-static uint32_t screen_rows_first(const bk_vim_screen *screen, uint32_t line) {
+/// False if it is not known, and then the row is zero.
+static bool screen_rows_starts(const bk_vim_screen *screen, uint32_t line, uint32_t *row) {
+    blk_view_box box;
     BK_ASSERT(line < screen->lines);
     BK_ASSERT(screen->rows > 0);
-    return screen_rows_box(screen->window, bk_vim_line_start(screen->window, line)).row;
+    const uint32_t place = bk_vim_line_start(screen->window, line);
+    const bool is_known = screen_rows_box(screen->window, line, place, &box);
+    *row = is_known ? box.row : 0U;
+    return is_known;
+}
+
+static bool screen_rows_ends(const bk_vim_screen *screen, uint32_t line, uint32_t *row) {
+    blk_view_box box;
+    BK_ASSERT(line < screen->lines);
+    BK_ASSERT(screen->rows > 0);
+    const uint32_t place = bk_vim_line_end(screen->window, line);
+    const bool is_known = screen_rows_box(screen->window, line, place, &box);
+    *row = is_known ? box.row : 0U;
+    return is_known;
+}
+
+static uint32_t screen_rows_first(const bk_vim_screen *screen, uint32_t line) {
+    uint32_t row = 0;
+    const bool is_known = screen_rows_starts(screen, line, &row);
+    BK_ASSERT(is_known || row == 0);
+    return row;
 }
 
 static uint32_t screen_rows_last(const bk_vim_screen *screen, uint32_t line) {
-    BK_ASSERT(line < screen->lines);
-    BK_ASSERT(screen->rows > 0);
-    return screen_rows_box(screen->window, bk_vim_line_end(screen->window, line)).row;
+    uint32_t row = 0;
+    const bool is_known = screen_rows_ends(screen, line, &row);
+    BK_ASSERT(is_known || row == 0);
+    return row;
 }
 
-/// The one before goes first: if it is measured now, the row of this one is another.
+/// The one before goes first: if it is measured now, the row of this one is another. A line is not
+/// hidden because a width is missing.
 static bool screen_rows_is_folded(const bk_vim_screen *screen, uint32_t line) {
     BK_ASSERT(line < screen->lines);
     BK_ASSERT(screen->window->view != NULL);
     if (line <= screen->first) return line < screen->first;
-    const uint32_t before = screen_rows_last(screen, line - 1U);
-    return before == screen_rows_first(screen, line);
+    uint32_t before = 0;
+    uint32_t row = 0;
+    if (!screen_rows_ends(screen, line - 1U, &before)) return false;
+    return screen_rows_starts(screen, line, &row) && row == before;
 }
 
 uint32_t bk_vim_screen_rows_all(const bk_vim_screen *screen, uint32_t line) {
     BK_ASSERT(line < screen->lines);
     BK_ASSERT(screen->rows > 0);
     if (screen_rows_is_folded(screen, line)) return 0;
-    const uint32_t last = screen_rows_last(screen, line);
-    const uint32_t first = screen_rows_first(screen, line);
+    uint32_t last = 0;
+    uint32_t first = 0;
+    if (!screen_rows_ends(screen, line, &last)) return 1U;
+    if (!screen_rows_starts(screen, line, &first)) return 1U;
     return last > first ? last - first + 1U : 1U;
+}
+
+/// The rows of a line that was found as one that is seen. Another answer may say that it is hidden
+/// only where a width is missing.
+static uint32_t screen_rows_seen(const bk_vim_screen *screen, uint32_t line) {
+    const uint32_t rows = bk_vim_screen_rows_all(screen, line);
+    BK_ASSERT(line < screen->lines);
+    BK_ASSERT(rows > 0 || blk_view_widths_missing(screen->window->view, NULL, 0) > 0);
+    return rows > 0 ? rows : 1U;
 }
 
 /// Between two lines, all that is folded has the row where the first one ends, and the other has
@@ -119,8 +163,9 @@ uint32_t bk_vim_screen_next(const bk_vim_screen *screen, uint32_t line) {
     uint32_t high = screen->lines;
     while (low < high) {
         const uint32_t middle = low + ((high - low) / 2U);
-        const uint32_t row = screen_rows_first(screen, middle);
-        if (row > screen_rows_last(screen, line)) {
+        uint32_t row = 0;
+        const bool is_known = screen_rows_starts(screen, middle, &row);
+        if (!is_known || row > screen_rows_last(screen, line)) {
             high = middle;
         } else {
             low = middle + 1U;
@@ -181,10 +226,9 @@ static bool screen_rows_jump(
         }
     }
     const uint32_t first = screen_rows_first(screen, low);
-    const uint32_t rows = bk_vim_screen_rows_all(screen, low);
+    const uint32_t rows = screen_rows_seen(screen, low);
     const uint32_t part = wanted > first ? wanted - first : 0U;
     *spot = (bk_vim_screen_spot){.line = low, .part = part < rows ? part : rows - 1U};
-    BK_ASSERT(rows > 0);
     return count <= most;
 }
 
@@ -195,12 +239,11 @@ bool bk_vim_screen_walk(
     if (screen_rows_is_folded(screen, spot->line)) {
         const bool is_before = spot->line < screen->first;
         spot->line = screen_rows_head(screen, spot->line);
-        spot->part = is_before ? 0U : bk_vim_screen_rows_all(screen, spot->line) - 1U;
+        spot->part = is_before ? 0U : screen_rows_seen(screen, spot->line) - 1U;
     }
     if (count > SCREEN_ROWS_NEAR) return screen_rows_jump(screen, spot, count, is_down);
     while (is_down) {
-        const uint32_t rows = bk_vim_screen_rows_all(screen, spot->line);
-        BK_ASSERT(rows > 0);
+        const uint32_t rows = screen_rows_seen(screen, spot->line);
         if (spot->part >= rows) spot->part = rows - 1U; // It was a guess: `bk_vim_screen_still`.
         const uint32_t under = rows - 1U - spot->part;
         const uint32_t next = left > under ? bk_vim_screen_next(screen, spot->line) : spot->line;
@@ -216,7 +259,7 @@ bool bk_vim_screen_walk(
         spot->part = 0;
         if (is_first) return false;
         spot->line = bk_vim_screen_before(screen, spot->line);
-        spot->part = bk_vim_screen_rows_all(screen, spot->line) - 1U;
+        spot->part = screen_rows_seen(screen, spot->line) - 1U;
     }
     spot->part -= left;
     return true;
@@ -248,18 +291,23 @@ bool bk_vim_screen_sees(const bk_vim_screen *screen, uint32_t place) {
     BK_ASSERT(screen->window->view != NULL);
     BK_ASSERT(screen->rows > 0);
     // Looking for the place may measure what is before it, and move where the screen starts.
-    const blk_view_box box = screen_rows_box(screen->window, place);
+    blk_view_box box;
+    const uint32_t line = bk_vim_place_of(screen->window, place).row;
+    if (!screen_rows_box(screen->window, line, place, &box)) return true;
     if (blk_view_info_get(screen->window->view, &info) != BLK_OK) return true;
     const uint64_t seen = (uint64_t)screen->rows * box.height;
     return box.top >= info.scroll_top && box.top + box.height <= info.scroll_top + seen;
 }
 
 uint32_t bk_vim_screen_part(const bk_vim_screen *screen, bk_vim_place place) {
-    const uint32_t first = screen_rows_first(screen, place.row);
-    const uint32_t row = screen_rows_box(screen->window, bk_vim_byte_of(screen->window, place)).row;
+    blk_view_box box;
+    uint32_t first = 0;
     BK_ASSERT(place.row < screen->lines);
-    BK_ASSERT(row >= first);
-    return row - first;
+    if (!screen_rows_starts(screen, place.row, &first)) return 0;
+    const uint32_t at = bk_vim_byte_of(screen->window, place);
+    if (!screen_rows_box(screen->window, place.row, at, &box)) return 0;
+    BK_ASSERT(box.row >= first);
+    return box.row - first;
 }
 
 bool bk_vim_screen_still(
@@ -282,7 +330,9 @@ static uint32_t screen_rows_byte(const bk_vim_screen *screen, uint32_t line, uin
         uint32_t middle = bk_vim_near_start(&text, low + ((high - low) / 2U));
         if (middle < low) middle = low;
         BK_ASSERT(middle < high);
-        if (screen_rows_box(screen->window, start + middle).row >= wanted) {
+        blk_view_box box;
+        const bool is_known = screen_rows_box(screen->window, line, start + middle, &box);
+        if (is_known && box.row >= wanted) {
             high = middle;
         } else {
             low = middle + 1U;
