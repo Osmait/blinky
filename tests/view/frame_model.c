@@ -1127,6 +1127,7 @@ static void brackets_change(model *self, source *from) {
     self->has_brackets = lines > 50U;
     self->brackets.looks_count = 1U + (lines % 6U);
     self->brackets.by_kind = lines % 2U == 0;
+    self->brackets.order = (int32_t)source_take(from, 7) - 3; // Between the ones of the others.
 }
 
 // Some tokens, in a part of the text or in all of it. A layer may also come or go.

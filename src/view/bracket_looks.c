@@ -155,11 +155,18 @@ static uint64_t seen_mix_mark(uint64_t number, const bk_row_mark *mark) {
     return seen_mix(seen_mix(seen_mix(number, mark->range.start), mark->range.end), mark->look);
 }
 
+// The number of a row before its first bracket.
+static uint64_t seen_mix_first(const bk_bracket_seen *seen) {
+    const uint64_t number = seen_mix(SEEN_MIX, (uint32_t)seen->looks.order);
+    BK_ASSERT(seen->looks.pairs != NULL);
+    return number;
+}
+
 uint64_t bk_bracket_seen_number(bk_bracket_seen *seen, const bk_bracket_row *row) {
     BK_ASSERT(seen->looks.pairs != NULL);
     BK_ASSERT(row->row != NULL);
     seen_walk walk = seen_walk_open(row);
-    uint64_t number = SEEN_MIX;
+    uint64_t number = seen_mix_first(seen);
     bk_row_mark mark;
     while (seen_walk_next(seen, &walk, &mark)) number = seen_mix_mark(number, &mark);
     BK_ASSERT(walk.at == walk.end);
@@ -171,7 +178,7 @@ uint64_t bk_bracket_seen_mark(
     BK_ASSERT(seen->looks.pairs != NULL);
     BK_ASSERT(row->row != NULL);
     seen_walk walk = seen_walk_open(row);
-    uint64_t number = SEEN_MIX;
+    uint64_t number = seen_mix_first(seen);
     bk_row_mark mark;
     while (seen_walk_next(seen, &walk, &mark)) {
         number = seen_mix_mark(number, &mark);

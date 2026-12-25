@@ -104,6 +104,7 @@ Versions 0.x may break the API. Each one says how to move to it.
   inside of another one, also when only the inner language has that bracket, as `[` in a script of HTML.
 - Scrolling over a first block that is lower than a usual row no longer ends the app if it has sticky lines. The line
   of the block goes no higher than the start of everything.
+- Changing only the `order` of the looks of the brackets paints again the rows that are on the screen.
 - A word typed or deleted with thousands of cursors is undone whole. Its first keys were forgotten, and undo left a text that
   nobody wrote. Now such a key may be `BLK_LIMIT_REACHED` with `missing_bytes`, and it fits after reserving.
 - A step of undo with more edits than `undo_steps_max` no longer loses its start in silence. A command with

@@ -5,6 +5,7 @@
 #include "api/brackets_world.h"
 #include "api/view_world.h"
 #include "test.h"
+#include "text/app.h"
 
 #include <stddef.h>
 #include <stdint.h>
@@ -161,12 +162,64 @@ static void a_pair_that_a_frame_takes_out(void) {
     brackets_world_close(&self);
 }
 
+// The two looks of the letters of the first row at a byte, one digit each, the one below first.
+static uint32_t two_looks_at(const blk_frame *frame, uint32_t at) {
+    const blk_frame_row *own = &frame->rows[0];
+    for (uint32_t index = 0; index < own->pieces_count; index += 1) {
+        const blk_row_piece *piece = &frame->pieces[own->pieces + index];
+        if (at < piece->range.start || at >= piece->range.end) continue;
+        TEST_CHECK(piece->looks_count == 2);
+        const uint32_t *looks = &frame->looks[piece->looks];
+        TEST_CHECK(looks[0] < 10U && looks[1] < 10U);
+        return (looks[0] * 10U) + looks[1];
+    }
+    return 0;
+}
+
+// Only the order changes, and the rows that are on the screen are painted again (#265).
+static void another_order(void) {
+    static brackets_world self;
+    self = (brackets_world){.brackets = NULL};
+    brackets_world_open(&self, "f(a);");
+    blk_decorations *decorations = NULL;
+    const blk_allocator allocator = app_allocator(&self.world.memory);
+    TEST_CHECK(blk_decorations_create(&allocator, self.world.document, 8, &decorations) == BLK_OK);
+    const blk_decoration_options options = {.size = sizeof(options),
+        .start = 0,
+        .end = 5,
+        .decoration = {.look = 7, .paint = BLK_PAINT_TEXT}};
+    blk_mark added;
+    TEST_CHECK(blk_decorations_add(decorations, &options, &added) == BLK_OK);
+    TEST_CHECK(blk_view_decorations_set(self.world.view, decorations) == BLK_OK);
+    blk_bracket_looks looks = looks_usual();
+    looks.shows = BLK_BRACKETS_SHOW_NEVER;
+    looks.look_first = 4;
+    looks.order = -1;
+    TEST_CHECK(blk_view_brackets_set(self.world.view, &looks) == BLK_OK);
+    blk_frame frame = view_world_frame(&self.world);
+    TEST_CHECK(two_looks_at(&frame, 1) == 47);
+    const uint64_t stamp = frame.rows[0].stamp;
+    looks.order = 1;
+    TEST_CHECK(blk_view_brackets_set(self.world.view, &looks) == BLK_OK);
+    frame = view_world_frame(&self.world);
+    TEST_CHECK(two_looks_at(&frame, 1) == 74);
+    TEST_CHECK(frame.rows[0].stamp != stamp);
+    const uint64_t stamp_new = frame.rows[0].stamp;
+    TEST_CHECK(blk_view_brackets_set(self.world.view, &looks) == BLK_OK);
+    frame = view_world_frame(&self.world);
+    TEST_CHECK(frame.rows[0].stamp == stamp_new); // Nothing changed.
+    TEST_CHECK(blk_view_decorations_set(self.world.view, NULL) == BLK_OK);
+    blk_decorations_destroy(decorations);
+    brackets_world_close(&self);
+}
+
 int main(void) {
     static const test_case cases[] = {
         TEST_CASE(how_they_are_painted),
         TEST_CASE(looks_that_are_wrong),
         TEST_CASE(the_pair_that_is_shown),
         TEST_CASE(a_pair_that_a_frame_takes_out),
+        TEST_CASE(another_order),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }
