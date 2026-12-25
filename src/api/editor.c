@@ -793,6 +793,11 @@ uint32_t blk_editor_copied(blk_editor *editor, blk_copied *copied, uint32_t copi
     return count;
 }
 
+_Static_assert((uint32_t)BK_LIMIT_TEXT == BLK_FULL_TEXT, "a limit is the one of the app");
+_Static_assert((uint32_t)BK_LIMIT_FIND == BLK_FULL_FIND, "a limit is the one of the app");
+_Static_assert(
+    (uint32_t)BK_LIMIT_OTHER_EDITS == BLK_FULL_OTHER_EDITS, "a limit is the one of the app");
+
 static blk_result editor_answer_check(const blk_editor_answer *answer) {
     return answer == NULL ? BLK_OK : bk_app_editor_answer_fits(answer);
 }
@@ -822,6 +827,7 @@ static blk_result editor_answer_give(
             .text_done = done->text_done,
             .transforms_left_out = done->transforms_left_out,
             .is_edited = content_of(self) != content ? 1U : 0U,
+            .limit_full = (uint32_t)done->answer.limit,
         };
         bk_app_editor_answer_write(answer, &own);
     }
@@ -1185,6 +1191,14 @@ void bk_api_editor_did(blk_editor *editor, const bk_done *done, bool is_of_compl
         done);
 }
 
+blk_result bk_api_editor_full(bk_limit limit, blk_editor_answer *answer) {
+    BK_ASSERT(limit > BK_LIMIT_FIXED);
+    BK_ASSERT(editor_answer_check(answer) == BLK_OK);
+    const blk_editor_answer own = {.limit_full = (uint32_t)limit};
+    if (answer != NULL) bk_app_editor_answer_write(answer, &own);
+    return BLK_LIMIT_REACHED;
+}
+
 blk_result bk_api_editor_edits(
     blk_editor *editor, const bk_do *command, blk_editor_answer *answer) {
     api_editor *self = api_of(editor);
@@ -1270,7 +1284,9 @@ blk_result blk_editor_snippet(
     known = editor_answer_check(answer);
     if (known != BLK_OK) return known;
     if (own.edits != NULL && own.edits_count == 0) return BLK_NOTHING_TO_DO;
-    if (own.edits_count > self->snippet_edits_max) return BLK_LIMIT_REACHED;
+    if (own.edits_count > self->snippet_edits_max) {
+        return bk_api_editor_full(BK_LIMIT_SNIPPET_EDITS, answer);
+    }
     known = snippet_edits_read(self, &own);
     if (known != BLK_OK) return known;
     const uint32_t flags = own.flags;

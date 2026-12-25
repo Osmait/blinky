@@ -491,7 +491,7 @@ bk_slice bk_snippet_indented(bk_snippet_room *room, bk_slice value, bk_slice mor
         if (text.text[at] == '\n') bytes += indent.size + (is_pair ? 1U : 0U);
     }
     if (bytes > room->text_max) {
-        bk_snippet_fail(room, BK_LIMIT_REACHED);
+        bk_snippet_full(room, BK_LIMIT_SNIPPET_TEXT);
         return made;
     }
     const uint32_t start = room->text_count;

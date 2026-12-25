@@ -33,7 +33,7 @@
     WITH_HOLE(editor_settings, compare_context, 96)                                                \
     STRUCT(editor_options, settings, 104)                                                          \
     WITH_HOLE(find, is_matching_case, 40)                                                          \
-    GROWN(editor_answer, reserved, 48, reserved_last)                                              \
+    GROWN(editor_answer, reserved, 48, limit_full)                                                 \
     STRUCT(editor_command, texts, 88)                                                              \
     STRUCT(snippet, timezone, 168)                                                                 \
     STRUCT(snippet_state, choice_end, 40)                                                          \

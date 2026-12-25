@@ -1395,7 +1395,13 @@ static void editor_links(bk_editor *editor, bk_done *done) {
 bk_done bk_editor_do(bk_editor *editor, const bk_do *command) {
     // It may take several edits, and whoever asks what changed wants all of them.
     bk_document_gather(editor->document, true);
+    editor->limit = BK_LIMIT_FIXED;
     bk_done done = editor_command(editor, command);
+    if (done.result != BK_LIMIT_REACHED) {
+        done.answer.limit = BK_LIMIT_NONE;
+    } else if (done.answer.limit == BK_LIMIT_NONE) {
+        done.answer.limit = editor->limit;
+    }
     editor_links(editor, &done);
     bk_document_gather(editor->document, false);
     return done;

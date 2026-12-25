@@ -99,6 +99,9 @@ void bk_api_completion_type(blk_completion *completion, bk_name text);
 /// the objects of the editor know it.
 blk_result bk_api_editor_edits(blk_editor *editor, const bk_do *command, blk_editor_answer *answer);
 
+/// The answer of a command that was refused before it ran.
+blk_result bk_api_editor_full(bk_limit limit, blk_editor_answer *answer);
+
 /// Something that is no command of the app changed the text of an editor or moved its cursors: a
 /// proposal, a find, or going to another echo. It tells the objects that look at it, and the
 /// proposals only if they do not know.

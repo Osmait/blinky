@@ -32,6 +32,8 @@ Versions 0.x may break the API. Each one says how to move to it.
   back. With the new `BLK_VIEW_KEEPS_BREAKS` a view keeps its break letters, which it knows without their text.
 - `is_edited` of `blk_editor_answer` says whether the call changed the text, so an app does not compare `content` before and
   after each command.
+- `limit_full` of `blk_editor_answer` says which limit refused a command, with `BLK_FULL_LINE`, `BLK_FULL_EDITS` and the
+  others, so an app knows which option to make larger, or what to say.
 - LSP: `blk_lsp_ask_named` and `blk_lsp_tell_named` are for what a server has of its own, as going from a `.c` to its `.h`
   with clangd. With `BLK_LSP_GIVES_NAMED` in the new `flags` of `blk_lsp_options`, what a server asks with a name that the
   protocol does not have comes to the app.

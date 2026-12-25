@@ -173,6 +173,10 @@ export interface Answer {
     isOpen: number;
     textDone: number;
     transformsLeftOut: number;
+    /** 1 if the text is another one than before. */
+    isEdited: number;
+    /** After `limitReached`: which one, as `constants.BLK_FULL_LINE`. */
+    limitFull: number;
 }
 
 export interface EditorSettings {

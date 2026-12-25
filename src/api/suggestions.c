@@ -462,7 +462,7 @@ blk_result blk_suggestions_accept(blk_suggestions *suggestions, uint32_t part,
     if (others == NULL && others_count > 0) return BLK_INVALID;
     bk_editor *editor = bk_api_editor(self->editor);
     if (editor->is_in_sequence) return BLK_BUSY;
-    if (others_count > self->others_max) return BLK_LIMIT_REACHED;
+    if (others_count > self->others_max) return bk_api_editor_full(BK_LIMIT_OTHER_EDITS, answer);
     known = edits_check(editor->document, others, others_count);
     if (known != BLK_OK) return known;
     const bk_reader reader = suggestions_look(self);

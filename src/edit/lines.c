@@ -202,6 +202,7 @@ static int32_t lines_compare(void *context, uint32_t a, uint32_t b) {
     const uint32_t max = editor->line_bytes_max;
     if (a_line.bytes > max || b_line.bytes > max) {
         sorting->is_over = true;
+        editor->limit = BK_LIMIT_LINE;
         return lines_compare_bytes(sorting->moves, a_line, b_line);
     }
     const bk_name a_name = lines_sorting_copy(sorting, a_line, editor->lines);
@@ -223,7 +224,10 @@ static bool lines_sorted(
     bk_editor *editor, const bk_moves *moves, uint32_t first, uint32_t last, bool is_by_app) {
     BK_ASSERT(first <= last);
     const uint32_t count = last - first + 1U;
-    if (count > editor->sort_lines_max) return false;
+    if (count > editor->sort_lines_max) {
+        editor->limit = BK_LIMIT_SORT_LINES;
+        return false;
+    }
     uint32_t *order = editor->sort_order;
     // Finding them again for each comparison would be most of the time.
     for (uint32_t at = 0; at < count; at += 1) {
@@ -912,7 +916,10 @@ static bool lines_unique(bk_editor *editor, const bk_moves *moves, uint32_t firs
     }
     uint32_t bytes = 0;
     uint8_t *text = lines_text_of(editor, moves, first, last, &bytes);
-    if (text == NULL) return false;
+    if (text == NULL) {
+        editor->limit = editor->executor.limit;
+        return false;
+    }
     uint32_t written = 0;
     *kept = 0;
     for (uint32_t at = 0; at < count; at += 1) {

@@ -117,12 +117,12 @@ static void a_formatter_says_so_too(void) {
 static void an_app_of_before(void) {
     world self;
     world_open(&self, "", 65536);
-    blk_editor_answer answer = {.size = ANSWER_FIRST_BYTES, .is_edited = 7, .reserved_last = 7};
+    blk_editor_answer answer = {.size = ANSWER_FIRST_BYTES, .is_edited = 7, .limit_full = 7};
     const blk_editor_command type = {
         .size = sizeof(type), .kind = BLK_DO_TYPE, .text = letters("a"), .text_bytes = 1};
     TEST_CHECK(blk_editor_do(self.editor, &type, &answer) == BLK_OK);
     TEST_CHECK(answer.size == ANSWER_FIRST_BYTES);
-    TEST_CHECK(answer.is_edited == 7 && answer.reserved_last == 7);
+    TEST_CHECK(answer.is_edited == 7 && answer.limit_full == 7);
     world_close(&self);
 }
 

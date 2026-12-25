@@ -34,6 +34,7 @@ typedef struct bk_answer {
     uint32_t forgotten_records; // Of undo, the oldest ones. Undo and redo may forget redo too.
     uint32_t tag;               // With undo and redo: the one that the app gave to that edit.
     bool is_almost_full;        // Above 75%: better to reserve now than in the middle of a key.
+    bk_limit limit;             // Only of use with BK_LIMIT_REACHED.
 } bk_answer;
 
 /// The little work that every command does for the memory.

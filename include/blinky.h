@@ -801,11 +801,28 @@ typedef struct blk_copied {
 uint32_t blk_editor_copied(blk_editor *editor, blk_copied *copied, uint32_t copied_max);
 
 // What a command did.
+// `limit_full` of `blk_editor_answer`: which limit refused a command with BLK_LIMIT_REACHED. Only
+// the first one that was found: with that one larger, there may be another.
+#define BLK_FULL_NONE 0U             // It was refused by none, or it was done.
+#define BLK_FULL_FIXED 1U            // The same for everybody, as the steps of a snippet.
+#define BLK_FULL_TEXT 2U             // `text_bytes_max` of the document: see `missing_bytes`.
+#define BLK_FULL_UNDO_STEPS 3U       // `undo_steps_max` of the document.
+#define BLK_FULL_ANCHORS 4U          // `anchors_max` of the document.
+#define BLK_FULL_EDITS 5U            // `edits_max` of the editor, as all of the next ones.
+#define BLK_FULL_EDITS_TEXT 6U       // `text_bytes_max`.
+#define BLK_FULL_LINE 7U             // `line_bytes_max`.
+#define BLK_FULL_SORT_LINES 8U       // `sort_lines_max`.
+#define BLK_FULL_FIND 9U             // `find_bytes_max`.
+#define BLK_FULL_SNIPPET_MARKERS 10U // `snippet_markers_max`.
+#define BLK_FULL_SNIPPET_BYTES 11U   // `snippet_bytes_max`.
+#define BLK_FULL_SNIPPET_EDITS 12U   // `snippet_edits_max`.
+#define BLK_FULL_OTHER_EDITS 13U     // `edits_max` of `blk_suggestions_options`.
+
 typedef struct blk_editor_answer {
     uint32_t size;             // sizeof(blk_editor_answer)
     uint32_t cursors_left_out; // Over the limit of cursors.
     // With BLK_LIMIT_REACHED from the document, or BLK_SNAPSHOT_HOLDS_MEMORY: how much to reserve.
-    // Zero if it is another limit, and then more memory does not help.
+    // Zero if it is another limit, which `limit_full` says, and then more memory does not help.
     uint64_t missing_bytes;
     uint32_t undo_forgotten; // Of the document, as `blk_answer`.
     uint32_t is_almost_full;
@@ -824,7 +841,7 @@ typedef struct blk_editor_answer {
     // 1 if the text is another one than before the call: `content` of `blk_document_info` changed.
     // Also when it is not BLK_OK, as after a part of a text that was typed.
     uint32_t is_edited;
-    uint32_t reserved_last; // Zero.
+    uint32_t limit_full; // With BLK_LIMIT_REACHED: BLK_FULL_..., which one. Else zero.
 } blk_editor_answer;
 
 // The selections, which have to be places of the text. `answer` may be NULL. BLK_BUSY, and nothing

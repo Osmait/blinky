@@ -573,7 +573,10 @@ static bk_result batch_room(bk_document *document, const bk_edit_batch *batch, b
         const bool has_trees = trees.now + more.trees <= room->trees_moved;
         if (turn > 0 && records + more.changes <= room->records && has_trees) break;
         // More memory does not help, and the answer has no missing bytes.
-        if (records + records_next > document->history.count_max - kept) return BK_LIMIT_REACHED;
+        if (records + records_next > document->history.count_max - kept) {
+            answer->limit = BK_LIMIT_UNDO_STEPS;
+            return BK_LIMIT_REACHED;
+        }
         room->records = records + more.changes;
         room->trees = (turn > 0 ? trees.most : trees.now) + more.trees;
         room->trees_moved = trees_moved(document, trees) + more.trees;
@@ -615,6 +618,7 @@ bk_result bk_document_edits_room(bk_document *document, const bk_room *all, bk_a
     if (document->is_locked) return BK_BUSY;
     // More memory does not help, and the answer has no missing bytes.
     if (all->records > document->history.count_max - bk_room_kept(document)) {
+        answer->limit = BK_LIMIT_UNDO_STEPS;
         return BK_LIMIT_REACHED;
     }
     document->edits_ready = 0;
@@ -711,7 +715,10 @@ bk_result bk_document_newline_set(
     if (document->is_locked) return BK_BUSY;
     if (document->newline_is_pair == is_pair) return BK_OK;
     bk_history *history = &document->history;
-    if (records_kept(document, continues, false) == history->count_max) return BK_LIMIT_REACHED;
+    if (records_kept(document, continues, false) == history->count_max) {
+        answer->limit = BK_LIMIT_UNDO_STEPS;
+        return BK_LIMIT_REACHED;
+    }
     bk_room_tidy(document, 1);
     bk_history_forget_redo(history);
     bk_room_make_records(document, 1, answer);

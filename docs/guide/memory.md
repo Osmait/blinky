@@ -73,8 +73,8 @@ which most is text. `memory_take` of `examples/terminal.c` does all of it.
 ## When the text does not fit
 
 The room of a document is the only thing that can grow. `blk_document_reserve` asks the allocator for one block more, and
-nothing that was there moves. `missing_bytes` of the answer says how much a command needs, or zero if it is not a matter of bytes: then it
-has more edits than a limit, and no memory helps.
+nothing that was there moves. `missing_bytes` of the answer says how much a command needs, or zero if it is not a matter of bytes: then no
+memory helps, and `limit_full` says which limit it was.
 
 ```c
 static blk_result command_run(

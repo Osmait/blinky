@@ -360,14 +360,15 @@ static bool room_reserve(app *self, uint64_t missing_bytes) {
 // Tries a command until it ends, and gives it what it asks for: widths, colours or memory. Each
 // letter of the keyboard is a command of its own, so a text may go in up to one that is refused,
 // and only the ones after `text_done` are tried again.
-static blk_result run_whole(app *self, blk_editor_command rest, bool *is_edited) {
+static blk_result run_whole(app *self, blk_editor_command rest, blk_editor_answer *said) {
     bool has_waited = false; // For the colours of this letter, or of the whole command.
     bool has_grown = false;
     for (;;) {
         blk_editor_answer answer = {.size = sizeof(answer)};
         const blk_result result = blk_editor_do(self->editor, &rest, &answer);
         text_changed(self);
-        *is_edited = *is_edited || answer.is_edited == 1U;
+        answer.is_edited |= said->is_edited; // By any of its turns.
+        *said = answer;
         if (answer.text_done > 0) {
             rest.text += answer.text_done;
             rest.text_bytes -= answer.text_done;
@@ -399,11 +400,22 @@ static blk_result run_whole(app *self, blk_editor_command rest, bool *is_edited)
     }
 }
 
+// What a person can do about it is another thing for each limit.
+static const char *full_name(uint32_t limit_full) {
+    if (limit_full == BLK_FULL_LINE) return "A line is too long";
+    if (limit_full == BLK_FULL_SORT_LINES) return "Too many lines to sort";
+    if (limit_full == BLK_FULL_FIND) return "The selection is too long to search";
+    if (limit_full == BLK_FULL_UNDO_STEPS) return "Too many changes to undo them";
+    if (limit_full == BLK_FULL_EDITS) return "Too many changes at once";
+    return "Too much";
+}
+
 static blk_result run(app *self, const blk_editor_command *command) {
-    bool is_edited = false;
-    const blk_result result = run_whole(self, *command, &is_edited);
+    blk_editor_answer said = {.size = sizeof(said)};
+    const blk_result result = run_whole(self, *command, &said);
+    const bool is_edited = said.is_edited == 1U;
     if (result == BLK_LIMIT_REACHED || result == BLK_SNAPSHOT_HOLDS_MEMORY) {
-        (void)snprintf(self->message, sizeof(self->message), "Too much");
+        (void)snprintf(self->message, sizeof(self->message), "%s", full_name(said.limit_full));
     }
     selections_read(self);
     if (is_edited) edited(self);
