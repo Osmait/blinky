@@ -86,9 +86,13 @@ void bk_pattern_room_forget(bk_pattern_room *room) {
 static void known_forget(bk_pattern_room *room, const bk_pattern *pattern) {
     BK_ASSERT(room->has_known);
     BK_ASSERT(pattern->ops_count > 0);
+    // C only orders pointers of the same array, and these may be of another pattern, or NULL.
+    const uintptr_t start = (uintptr_t)pattern->ops;
+    const uintptr_t end = (uintptr_t)(pattern->ops + pattern->ops_count);
     for (uint32_t index = 0; index < BK_PATTERN_KNOWN_MAX; index += 1) {
         bk_pattern_known *known = &room->known[index];
-        if (known->op < pattern->ops || known->op >= pattern->ops + pattern->ops_count) continue;
+        const uintptr_t op = (uintptr_t)known->op;
+        if (known->op == NULL || op < start || op >= end) continue;
         known->has_tried = false;
     }
 }

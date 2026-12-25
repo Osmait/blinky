@@ -1,6 +1,7 @@
 #include "web/heap.h"
 
 #include "base/assert.h"
+#include "base/memory.h"
 #include "test.h"
 #include "web/check.h"
 #include "web/heap_model.h"
@@ -51,6 +52,21 @@ static void without_memory_nothing_changes(void) {
     TEST_CHECK(web_heap_take(&heap, 128) == memory);
 }
 
+// MemorySanitizer has to see a block as new, also if somebody had those bytes before.
+static void a_block_has_nothing_written(void) {
+    uint64_t left = sizeof(memory);
+    web_heap heap = web_heap_open(memory, grow_two, &left);
+    for (uint32_t turn = 0; turn < 2; turn += 1) {
+        uint8_t *block = web_heap_take(&heap, 100);
+        TEST_CHECK(block == memory);
+#ifdef BK_MSAN
+        TEST_CHECK(__msan_test_shadow(block, 100) == 0);
+#endif
+        for (uint32_t at = 0; at < 100; at += 1) block[at] = 1;
+        web_heap_give(&heap, block, 100);
+    }
+}
+
 static void give_twice(void) {
     uint64_t left = sizeof(memory);
     web_heap heap = web_heap_open(memory, grow_two, &left);
@@ -77,6 +93,7 @@ int main(void) {
     static const test_case cases[] = {
         TEST_CASE(random_actions_equal_the_model),
         TEST_CASE(without_memory_nothing_changes),
+        TEST_CASE(a_block_has_nothing_written),
         TEST_CASE(misuse_stops_the_program),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));

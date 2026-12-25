@@ -16,6 +16,12 @@
 #ifdef WEB_ASAN
 #include <sanitizer/asan_interface.h>
 #endif
+#if defined(__has_feature)
+#if __has_feature(memory_sanitizer)
+#include <sanitizer/msan_interface.h>
+#define WEB_MSAN 1
+#endif
+#endif
 
 // The memory of the heap is one array for AddressSanitizer, so a build with it is told which bytes
 // nobody has. Only the start of each hole is used, by the heap.
@@ -31,6 +37,16 @@ static void bytes_forbid(const uint8_t *bytes, uint64_t count) {
 static void bytes_allow(const uint8_t *bytes, uint64_t count) {
 #ifdef WEB_ASAN
     __asan_unpoison_memory_region(bytes, (size_t)count);
+#else
+    (void)bytes;
+    (void)count;
+#endif
+}
+
+// Nobody has written these bytes since they were given, which MemorySanitizer cannot know.
+static void bytes_undefined(const uint8_t *bytes, uint64_t count) {
+#ifdef WEB_MSAN
+    __msan_allocated_memory(bytes, (size_t)count);
 #else
     (void)bytes;
     (void)count;
@@ -145,6 +161,7 @@ void *web_heap_take(web_heap *heap, uint64_t bytes) {
             // What is left of its last unit is of nobody.
             bytes_forbid(&heap->base[at], size);
             bytes_allow(&heap->base[at], bytes);
+            bytes_undefined(&heap->base[at], bytes);
             return &heap->base[at];
         }
         if (turn == 0 && !heap_grow(heap, size)) return NULL;

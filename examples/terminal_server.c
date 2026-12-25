@@ -51,20 +51,12 @@ bool server_address(const char *path, char *address, uint32_t address_max) {
 
 // What the child does: its input and its output are the two pipes, and what it complains is lost.
 // Without its program it says so with a byte in `told`, which closes by itself if the program runs.
+// Another thread of the app may have had a lock of libc when this started, and nobody opens it
+// here: it calls only what `signal-safety(7)` has.
 static _Noreturn void child_run(
-    const int in[2], const int out[2], int told, const char *command, const char *folder) {
-    char words[SERVER_PATH];
-    char *arguments[ARGUMENTS_MAX + 1U];
-    uint32_t count = 0;
-    (void)snprintf(words, sizeof(words), "%s", command);
-    for (char *at = strtok(words, " "); at != NULL && count < ARGUMENTS_MAX;
-        at = strtok(NULL, " ")) {
-        arguments[count] = at;
-        count += 1;
-    }
-    arguments[count] = NULL;
+    const int in[2], const int out[2], int told, char *const *arguments, const char *folder) {
     const int null = open("/dev/null", O_WRONLY);
-    if (count == 0 || null < 0 || chdir(folder) != 0) _exit(127);
+    if (null < 0 || chdir(folder) != 0) _exit(127);
     if (dup2(in[0], 0) < 0 || dup2(out[1], 1) < 0 || dup2(null, 2) < 0) _exit(127);
     // It has its three files, and these are of nobody now. One more end of a pipe that stays open
     // hides from the other side that this one was closed.
@@ -75,6 +67,26 @@ static _Noreturn void child_run(
     (void)execvp(arguments[0], arguments);
     (void)!write(told, "", 1);
     _exit(127);
+}
+
+// The words of a command, which stay in `words`. False if there are none, or if they do not fit.
+static bool command_split(
+    const char *command, char words[SERVER_PATH], char *arguments[ARGUMENTS_MAX + 1U]) {
+    uint32_t count = 0;
+    if (snprintf(words, SERVER_PATH, "%s", command) >= (int)SERVER_PATH) return false;
+    for (char *at = words; *at != '\0';) {
+        while (*at == ' ') at += 1;
+        if (*at == '\0') break;
+        if (count == ARGUMENTS_MAX) return false;
+        arguments[count] = at;
+        count += 1;
+        while (*at != ' ' && *at != '\0') at += 1;
+        if (*at == '\0') break;
+        *at = '\0';
+        at += 1;
+    }
+    arguments[count] = NULL;
+    return count > 0;
 }
 
 // Whether the child found its program. It waits until then, which is some milliseconds.
@@ -113,6 +125,9 @@ bool server_start_for(server *self, const blk_allocator *allocator, const char *
     *self = (server){.in = -1, .out = -1};
     char address[3U * SERVER_PATH];
     if (!server_address(folder, address, sizeof(address))) return false;
+    char words[SERVER_PATH];
+    char *arguments[ARGUMENTS_MAX + 1U];
+    if (!command_split(command, words, arguments)) return false;
     const blk_lsp_options options = {
         .size = sizeof(options), .out_bytes_max = room_for(text_bytes), .allocator = *allocator};
     if (blk_lsp_create(&options, &self->lsp) != BLK_OK) return false;
@@ -121,7 +136,7 @@ bool server_start_for(server *self, const blk_allocator *allocator, const char *
     int told[2] = {-1, -1};
     const bool has_pipes = pipe_open(in) && pipe_open(out) && pipe_open(told);
     if (has_pipes) self->process = fork();
-    if (self->process == 0 && has_pipes) child_run(in, out, told[1], command, folder);
+    if (self->process == 0 && has_pipes) child_run(in, out, told[1], arguments, folder);
     if (in[0] >= 0) (void)close(in[0]);
     if (out[1] >= 0) (void)close(out[1]);
     if (told[1] >= 0) (void)close(told[1]);
@@ -213,7 +228,8 @@ static bool server_move(server *self) {
         self->bytes_count += (uint32_t)got;
         return true;
     }
-    if (got < 0) return false;
+    if (got < 0 && (errno == EAGAIN || errno == EINTR)) return false;
+    // It ended, or nothing more can be read of it.
     blk_lsp_lose(self->lsp);
     return true;
 }
