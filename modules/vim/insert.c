@@ -102,7 +102,7 @@ bool bk_vim_insert_open_line(bk_vim_window *window, bool is_below, uint32_t coun
         }
         const uint32_t size = build.size;
         bk_vim_build_letter(&build, '\n');
-        if (!bk_vim_change(window, start, start, bk_vim_build_text(&build))) return false;
+        if (!bk_vim_change_lines(window, start, bk_vim_build_text(&build))) return false;
         window->cursor = start + size;
     }
     bk_vim_insert_open(window, is_below ? BK_VIM_INSERT_BELOW : BK_VIM_INSERT_ABOVE, count, false);

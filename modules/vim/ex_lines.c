@@ -181,6 +181,7 @@ static bool ex_lines_copy_each(bk_vim_window *window, bk_vim_frame *frame) {
     const uint32_t most = frame->line_at + bk_vim_ex_lines_at_once(window, frame);
     bk_vim_scratch *scratch = &window->vim->scratch;
     bk_vim_edits edits = bk_vim_edits_open(window);
+    edits.are_lines = true;
     uint32_t next = frame->line_at;
     bool is_last = false;
     window->cursor = bk_vim_ex_global_line(frame, next);
@@ -220,7 +221,7 @@ static bool ex_lines_copy(bk_vim_window *window, const bk_vim_ex_command *comman
     const uint32_t place = ex_lines_place(window, row);
     const bk_vim_text text = ex_lines_text(window, range, row == (int64_t)bk_vim_row_last(window));
     BK_ASSERT(range->first <= range->last);
-    if (!bk_vim_change(window, place, place, text)) return false;
+    if (!bk_vim_change_lines(window, place, text)) return false;
     ex_lines_end(window, (uint32_t)(row + 1) + (range->last - range->first), want);
     BK_ASSERT(window->cursor <= bk_vim_size(window));
     return true;
@@ -250,6 +251,7 @@ static bool ex_lines_move(bk_vim_window *window, const bk_vim_ex_command *comman
     const bool goes_up = place <= start;
     BK_ASSERT(goes_up || place >= end);
     bk_vim_edits edits = bk_vim_edits_open(window);
+    edits.are_lines = true;
     if (goes_up) bk_vim_edits_add(&edits, place, place, text);
     bk_vim_edits_add(&edits, start, end, (bk_vim_text){0});
     if (!goes_up) bk_vim_edits_add(&edits, place, place, text);

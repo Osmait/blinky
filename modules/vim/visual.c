@@ -313,6 +313,15 @@ bool bk_vim_visual_put(bk_vim_window *window, bool keeps, bool goes_after) {
     BK_ASSERT(region.is_visual);
     if (window->vim->blocked.keys_again > 0) return true; // It waits for the clipboard.
     if (bk_vim_is_visual(window->mode)) window->mode = BK_VIM_NORMAL;
+    if (is_done) { // The area went away, so `gv` selects what is in its place.
+        bk_vim_mark *const marks = window->buffer->specials;
+        const uint32_t start = bk_vim_mark_place(window, &marks[BK_VIM_MARK_START]);
+        const uint32_t end = bk_vim_mark_place(window, &marks[BK_VIM_MARK_END]);
+        if (start != BK_VIM_NOWHERE && end != BK_VIM_NOWHERE) {
+            bk_vim_mark_set(window, &marks[BK_VIM_MARK_VISUAL_START], start);
+            bk_vim_mark_set(window, &marks[BK_VIM_MARK_VISUAL_END], end);
+        }
+    }
     BK_ASSERT(window->mode == BK_VIM_NORMAL);
     return visual_changed(window, &size, is_done);
 }

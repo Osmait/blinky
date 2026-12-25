@@ -173,6 +173,7 @@ static void put_lines(put_work *work) {
         }
     }
     if (work->splits) bk_vim_build_letter(&build, '\n');
+    work->edits.are_lines = !work->splits;
     bk_vim_edits_add(&work->edits, place, place, bk_vim_build_text(&build));
     const uint32_t row = work->at.row + (work->is_forward ? 1U : 0U);
     const uint64_t last = (uint64_t)row + ((uint64_t)work->lines * work->count) - 1U;

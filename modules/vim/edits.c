@@ -239,6 +239,63 @@ static void edits_move_others(bk_vim_window *window, const bk_vim_edits *edits, 
     }
 }
 
+/// The marks where whole lines go in. Before the edits it takes note of the place where each one
+/// goes, and after them it puts them there.
+static void edits_mark_next(
+    const bk_vim_window *window, const bk_vim_edits *edits, bk_vim_mark *mark) {
+    if (!mark->is_set) return;
+    const uint32_t place = bk_vim_mark_place(window, mark);
+    uint32_t low = 0;
+    uint32_t high = edits->count; // The first one that starts there or after is not before this.
+    while (low < high) {
+        const uint32_t middle = low + ((high - low) / 2U);
+        if (edits->all[middle].start < place) {
+            low = middle + 1U;
+        } else {
+            high = middle;
+        }
+    }
+    BK_ASSERT(low <= edits->count);
+    if (low == edits->count) return;
+    const blk_edit *edit = &edits->all[low];
+    const bool is_there = edit->start == place && edit->end == place && edit->text_bytes > 0;
+    if (!is_there || edit->text[edit->text_bytes - 1U] != '\n') return;
+    mark->next = bk_vim_edits_move(edits, place, true);
+    BK_ASSERT(mark->next > 0);
+}
+
+static void edits_mark_done(const bk_vim_window *window, bk_vim_mark *mark, bool is_done) {
+    const uint32_t next = mark->next;
+    mark->next = 0;
+    BK_ASSERT(next == 0 || mark->is_set);
+    if (next > 0 && is_done) bk_vim_mark_set(window, mark, next);
+    BK_ASSERT(mark->next == 0);
+}
+
+/// `edits` is NULL after them.
+static void edits_marks(bk_vim_window *window, const bk_vim_edits *edits, bool is_done) {
+    struct blk_vim *vim = window->vim;
+    bk_vim_buffer *buffer = window->buffer;
+    BK_ASSERT(edits == NULL || edits->are_lines);
+    for (uint32_t index = 0; index < BK_VIM_MARKS + BK_VIM_MARK_SPECIALS; index += 1) {
+        bk_vim_mark *mark = index < BK_VIM_MARKS ? &buffer->marks[index]
+                                                 : &buffer->specials[index - BK_VIM_MARKS];
+        edits == NULL ? edits_mark_done(window, mark, is_done)
+                      : edits_mark_next(window, edits, mark);
+    }
+    for (uint32_t index = 0; index < vim->windows_max; index += 1) {
+        bk_vim_window *other = &vim->windows[index];
+        if (other->buffer != buffer) continue;
+        BK_ASSERT(other->jumps_count <= BK_VIM_JUMPS_MAX);
+        for (uint32_t jump = 0; jump <= other->jumps_count; jump += 1) {
+            bk_vim_mark *mark = jump == other->jumps_count ? &other->jump_mark
+                                                           : &other->jumps[jump];
+            edits == NULL ? edits_mark_done(window, mark, is_done)
+                          : edits_mark_next(window, edits, mark);
+        }
+    }
+}
+
 static blk_command edits_command(const bk_vim_window *window, const bk_vim_edits *edits) {
     BK_ASSERT(edits->count > 0);
     BK_ASSERT(edits->all != NULL);
@@ -274,6 +331,7 @@ bool bk_vim_edits_apply(bk_vim_window *window, const bk_vim_edits *edits) {
     blk_command command = edits_command(window, edits);
     command.flags |= bk_vim_room_flags(window);
     edits_drop_others(window, edits);
+    if (edits->are_lines) edits_marks(window, edits, false);
     blk_answer answer = {.size = sizeof(answer)};
     const blk_result done = blk_document_edit(window->buffer->document, &command, &answer);
     bk_vim_room_said(window, done, &answer);
@@ -286,6 +344,7 @@ bool bk_vim_edits_apply(bk_vim_window *window, const bk_vim_edits *edits) {
         window->change_has_edits = true;
         edits_move_others(window, edits, before);
     }
+    if (edits->are_lines) edits_marks(window, NULL, done == BLK_OK);
     BK_ASSERT(done == BLK_OK || vim->scratch.is_full);
     bk_vim_change_end(window);
     return done == BLK_OK;
@@ -297,6 +356,16 @@ bool bk_vim_change(bk_vim_window *window, uint32_t start, uint32_t end, bk_vim_t
     const bk_vim_edits edits = {
         .scratch = &window->vim->scratch, .all = &edit, .count = 1, .room = 1};
     BK_ASSERT(end <= bk_vim_size(window));
+    return bk_vim_edits_apply(window, &edits);
+}
+
+bool bk_vim_change_lines(bk_vim_window *window, uint32_t place, bk_vim_text text) {
+    BK_ASSERT(place <= bk_vim_size(window));
+    BK_ASSERT(
+        bk_vim_place_of(window, place).column == 0 || text.size == 0 || text.bytes[0] == '\n');
+    bk_vim_edits edits = bk_vim_edits_open(window);
+    bk_vim_edits_add(&edits, place, place, text);
+    edits.are_lines = true;
     return bk_vim_edits_apply(window, &edits);
 }
 

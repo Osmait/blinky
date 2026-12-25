@@ -197,12 +197,78 @@ static void an_area_that_ends_with_the_text_is_replaced_in_its_place(void) {
     check_typed(cases, sizeof(cases) / sizeof(cases[0]));
 }
 
+/// Whole lines go in before the line of the mark, and not between its first letter and the mark.
+static void a_mark_goes_down_with_its_line(void) {
+    static const typed_case cases[] = {
+        {"a\nb\nc\nd", "jmaOnew<Esc>G'ax", "a\nnew\n\nc\nd", 6},
+        {"a\nb\nc\nd", "jmayyPG'ax", "a\nb\n\nc\nd", 4},
+        {"a\nb\nc\nd", "jma:4t1<CR>G'ax", "a\nd\n\nc\nd", 4},
+        {"a\nb\nc\nd", "jma:4m1<CR>G'ax", "a\nd\n\nc", 4},
+        {"a\nb\nc\nd", "Gma:1m3<CR>gg'ax", "b\nc\na\n", 6},
+        {"a\nb\nc\nd", "jVyPgvd", "a\nb\nc\nd", 4},
+        {"a\nb\nc\nd", "jVyP:'<lt>,'>s/^/-/<CR>", "a\nb\n-b\nc\nd", 4},
+        {"a\nb\nc\nd", "maOnew<Esc>G'ax", "new\n\nb\nc\nd", 4},
+        {"a\nb\nc\nd", "mayyPG'ax", "a\n\nb\nc\nd", 2},
+        {"a\nb\nc\nd", "mayy3PG'ax", "a\na\na\n\nb\nc\nd", 6},
+        {"a\nb\nc\nd", "ma:4t0<CR>G'ax", "d\n\nb\nc\nd", 2},
+        {"a\nb\nc\nd", "ma:4m0<CR>G'ax", "d\n\nb\nc", 2},
+        {"a\nb\nc\nd", "jmaOnew<Esc>uG'ax", "a\n\nc\nd", 2},
+        {"a\nb\nc\nd", "jmayyPuG'ax", "a\n\nc\nd", 2},
+        {"a\nb\nc\nd", "jma2Onew<Esc>G'ax", "a\nnew\nnew\n\nc\nd", 10},
+        {"a\nb\nc\nd", "jma:g/a/t.<CR>G'ax", "a\na\n\nc\nd", 4},
+        {"a\nb\nc\nd", "Gma:g/./t.<CR>gg'ax", "a\na\nb\nb\nc\nc\n\nd", 12},
+        {"a\nb\nc\nd", ":g/c/t.<CR>x", "a\nb\nc\n\nd", 6},
+        {"a\nb\nc\nd", "Gma:g/./normal Ox<CR>gg'ax", "x\na\nx\nb\nx\nc\nx\n", 14},
+        {"a\nb\nc\nd", "jmaix<Esc>G`ax", "a\nb\nc\nd", 2},
+        {"a\nb\nc\nd", "jmaI<CR><Esc>G`ax", "a\n\nb\nc\nd", 2},
+        {"a\nb\nc\nd", "jmakox<Esc>G'ax", "a\nx\n\nc\nd", 4},
+        {"a\nb\nc\nd", "jmayykpG'ax", "a\nb\n\nc\nd", 4},
+        {"a\nb\nc\nd", "jmaGyykkpG'ax", "a\n\nd\nc\nd", 2},
+        {"a\nb\nc\nd", "jmjkGggO<Esc>G'jx", "\na\n\nc\nd", 3},
+        {"a\nb\nc\nd", "jGgg:4t0<CR>G<C-o><C-o>x", "d\na\n\nc\nd", 4},
+        {"a\nb\nc\nd", "yyjVpgvrz", "a\nz\nc\nd", 2},
+        {"a\nb\nc\nd", "jmayyjmb:1,2t1<CR>G'ax'bx", "a\na\nb\n\n\nd", 7},
+        {"a\nb\nc\nd", "jmayy]PG'ax", "a\nb\n\nc\nd", 4},
+        {"a\nb\nc\nd", "jmaGp'ax", "a\n\nc\nd", 2},
+    };
+    check_typed(cases, sizeof(cases) / sizeof(cases[0]));
+}
+
+/// `gv` after `p`, and its marks.
+static void an_area_that_was_replaced_is_selected_again(void) {
+    static const typed_case cases[] = {
+        {"a\nb\nc\nd", "yyjVpgvrz", "a\nz\nc\nd", 2},
+        {"a\nb\nc\nd", "yyjVjpgvrz", "a\nz\nd", 2},
+        {"a\nb\nc\nd", "yjjVpgvrz", "a\nz\nz\nc\nd", 2},
+        {"a\nb\nc\nd", "yyGVpgvrz", "a\nb\nc\nz", 6},
+        {"aa bb cc", "yiwwviwpgvrz", "aa zz cc", 3},
+        {"aa bb cc", "yiwwviwPgvrz", "aa zz cc", 3},
+        {"aa bb cc", "yiwwviw3pgvrz", "aa zzzzzz cc", 3},
+        {"aa bb cc\ndd ee", "yywviwpgvrz", "aa \nzzzzzzzz\n cc\ndd ee", 4},
+        {"aa bb cc\ndd ee", "yywVpgvrz", "zzzzzzzz\ndd ee", 0},
+        {"aa bb cc\ndd ee", "yiwVpgvrz", "zz\ndd ee", 0},
+        {"aa bb cc\ndd ee", "yiwV2pgvrz", "zz\nzz\ndd ee", 0},
+        {"aa bb cc\ndd ee", "yiw<C-v>jpgvrz", "zza bb cc\naad ee", 0},
+        {"aa bb cc\ndd ee", "yiww<C-v>jlpgvrz", "aa zz cc\ndd aa", 3},
+        {"aa bb cc\ndd ee", "<C-v>jyww<C-v>jpgvrz", "aa bbzc\ndd eez", 5},
+        {"aa bb cc\ndd ee", "<C-v>jyvepgvrz", "zzzzzzz\nzdd ee", 0},
+        {"aa bb cc\ndd ee", "yyww<C-v>jpgvrz", "aa bbc\ndd ee\nzzzzzzzz", 13},
+        {"aa bb cc\ndd ee", "yiwvjpgvrz", "zzd ee", 0},
+        {"aa bb cc\ndd ee", "yiwwviwgpgvrz", "aa zz cc\ndd ee", 3},
+        {"aa bb cc\ndd ee", "yiwVpu`<lt>x", "a bb cc\ndd ee", 0},
+        {"aa bb cc\ndd ee", "yiwwviwp0`>x", "aa a cc\ndd ee", 4},
+    };
+    check_typed(cases, sizeof(cases) / sizeof(cases[0]));
+}
+
 int main(void) {
     static const test_case cases[] = {
         TEST_CASE(a_change_of_an_area_is_done_again_over_one_as_large),
         TEST_CASE(the_undo_of_a_put_goes_where_the_area_starts),
         TEST_CASE(a_letter_may_be_made_with_control_v),
         TEST_CASE(a_command_that_is_not_here_takes_all_of_its_keys),
-        TEST_CASE(an_area_that_ends_with_the_text_is_replaced_in_its_place)};
+        TEST_CASE(an_area_that_ends_with_the_text_is_replaced_in_its_place),
+        TEST_CASE(a_mark_goes_down_with_its_line),
+        TEST_CASE(an_area_that_was_replaced_is_selected_again)};
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

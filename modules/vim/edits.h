@@ -16,6 +16,8 @@ typedef struct bk_vim_edits {
     blk_edit *all;
     uint32_t count;
     uint32_t room;
+    bool
+        are_lines; // What goes in at the start of a line is whole lines: its marks go down with it.
 } bk_vim_edits;
 
 bk_vim_edits bk_vim_edits_open(const bk_vim_window *window);
@@ -30,6 +32,8 @@ bool bk_vim_edits_fit(bk_vim_window *window, const bk_vim_edits *edits);
 
 /// One edit.
 bool bk_vim_change(bk_vim_window *window, uint32_t start, uint32_t end, bk_vim_text text);
+/// Whole lines, before the one that starts there.
+bool bk_vim_change_lines(bk_vim_window *window, uint32_t place, bk_vim_text text);
 bool bk_vim_change_fits(bk_vim_window *window, uint32_t start, uint32_t end, bk_vim_text text);
 
 /// Where a place is after the edits. `goes_after` is for what is inserted just there.

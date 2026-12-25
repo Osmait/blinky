@@ -68,6 +68,7 @@ typedef struct bk_vim_kept {
 /// A mark. Without a place, nobody set it.
 typedef struct bk_vim_mark {
     blk_anchor anchor;
+    uint32_t next; // Where it goes with the edits of whole lines that are being done. Zero is none.
     bool is_set;
 } bk_vim_mark;
 
