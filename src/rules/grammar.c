@@ -360,6 +360,9 @@ static void language_load(loader *self, bk_arena *arena, bk_language *language) 
 
 // All of them ------------------------------------------------------------------------------------
 
+// The texts of all the grammars, each one with what goes before its letters.
+#define NAMES_BYTES_MAX (UINT32_MAX / 4U)
+
 typedef struct names_room {
     uint32_t count;
     uint32_t bytes;
@@ -399,10 +402,13 @@ static bk_result languages_fill(loader *self, const blk_allocator *allocator,
     BK_ASSERT(measured->count > 0);
     for (uint32_t index = 0; index < measured->count; index += 1) {
         if (!bk_grammar_open(&self->data, grammars[index])) return BK_INVALID;
-        if (self->data.grammar.text_bytes > UINT32_MAX / 4U - room.bytes) return BK_LIMIT_REACHED;
+        const uint64_t heads_bytes = (uint64_t)self->data.head.strings_count * BK_NAME_HEAD_BYTES;
+        const uint32_t free_bytes = NAMES_BYTES_MAX - room.bytes;
+        if (heads_bytes > free_bytes) return BK_LIMIT_REACHED;
+        if (self->data.grammar.text_bytes > free_bytes - heads_bytes) return BK_LIMIT_REACHED;
         room.count += self->data.head.strings_count;
-        room.bytes += (uint32_t)self->data.grammar.text_bytes +
-                      (self->data.head.strings_count * BK_NAME_HEAD_BYTES);
+        room.bytes += (uint32_t)(self->data.grammar.text_bytes + heads_bytes);
+        BK_ASSERT(room.bytes <= NAMES_BYTES_MAX);
         const bk_pair *pairs = (const bk_pair *)(const void *)self->data.tables[BK_TABLE_PAIRS];
         room.bracket_kinds += bk_bracket_kinds_room(pairs, self->data.head.counts[BK_TABLE_PAIRS]);
     }

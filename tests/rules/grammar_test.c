@@ -231,6 +231,57 @@ static void many_states_with_many_rules_are_refused(void) {
     TEST_CHECK(made_with(&broken, &languages) == BK_INVALID);
 }
 
+// Data with one text more, which nobody uses and has so many bytes that are not there: only who
+// copies the texts would read them, and there is no memory for that.
+static blk_grammar long_open(const blk_grammar *good, uint32_t more_bytes) {
+    static uint32_t numbers[NUMBERS_MAX + 1U];
+    const blk_grammar short_one = changed_open(good);
+    const uint32_t texts = changed_data.head.strings_count;
+    const uint32_t end = (uint32_t)(sizeof(bk_grammar_head) / sizeof(uint32_t)) + texts;
+    (void)memcpy(numbers, changed_numbers, sizeof(uint32_t) * end);
+    numbers[offsetof(bk_grammar_head, strings_count) / sizeof(uint32_t)] = texts + 1U;
+    numbers[end] = more_bytes;
+    (void)memcpy(&numbers[end + 1U], &changed_numbers[end],
+        sizeof(uint32_t) * (size_t)(short_one.numbers_count - end));
+    blk_grammar changed = short_one;
+    changed.numbers = numbers;
+    changed.numbers_count += 1U;
+    changed.text_bytes += more_bytes;
+    return changed;
+}
+
+// What so many of the same grammar answer when there is only memory to work.
+static bk_result long_made(const blk_grammar *grammar, uint32_t count) {
+    static const blk_grammar *grammars[BK_LANGUAGES_MAX];
+    app_memory memory = {.fails_at = 2};
+    const blk_allocator allocator = app_allocator(&memory);
+    bk_languages *languages = NULL;
+    for (uint32_t index = 0; index < count; index += 1) grammars[index] = grammar;
+    const bk_result result = bk_languages_create(&allocator, grammars, count, &languages);
+    TEST_CHECK(memory.alive == 0);
+    TEST_CHECK(memory.allocations == (result == BK_OUT_OF_MEMORY ? 2U : 1U));
+    return result;
+}
+
+// Each text takes its letters and what goes before them, and all the grammars together have less
+// than a fourth of what 32 bits count.
+static void too_many_letters_are_refused(void) {
+    const blk_grammar *const good = blk_grammar_ini();
+    (void)changed_open(good);
+    const uint32_t heads = (changed_data.head.strings_count + 2U) * BK_NAME_HEAD_BYTES;
+    const uint32_t most = (UINT32_MAX / 4U) - heads - (uint32_t)good->text_bytes;
+    blk_grammar changed = long_open(good, most);
+    TEST_CHECK(long_made(&changed, 1) == BK_OUT_OF_MEMORY);
+    TEST_CHECK(long_made(&changed, 2) == BK_LIMIT_REACHED);
+    changed = long_open(good, most + 1U);
+    TEST_CHECK(long_made(&changed, 1) == BK_LIMIT_REACHED);
+    // The letters alone fit, and the next ones would go around.
+    changed = long_open(good, most + heads - BK_NAME_HEAD_BYTES);
+    TEST_CHECK(long_made(&changed, 1) == BK_LIMIT_REACHED);
+    TEST_CHECK(long_made(&changed, 5) == BK_LIMIT_REACHED);
+    TEST_CHECK(long_made(&changed, BK_LANGUAGES_MAX) == BK_LIMIT_REACHED);
+}
+
 static void enter_ask(const bk_languages *languages, const char *before, const char *after) {
     bk_lexer lexer;
     const bk_lexer_limits limits = bk_lexer_limits_usual();
@@ -346,6 +397,7 @@ int main(void) {
         TEST_CASE(a_list_is_of_words_or_of_actions),
         TEST_CASE(the_start_is_one_of_the_states),
         TEST_CASE(many_states_with_many_rules_are_refused),
+        TEST_CASE(too_many_letters_are_refused),
         TEST_CASE(a_grammar_without_the_empty_text_works),
         TEST_CASE(the_places_may_be_any),
         TEST_CASE(misuse_stops_the_program),

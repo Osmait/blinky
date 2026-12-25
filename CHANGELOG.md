@@ -427,6 +427,8 @@ Versions 0.x may break the API. Each one says how to move to it.
   the same number, and all but one of the ones without a number.
 - Accepting a suggestion word by word follows the words of the language of the editor. With a language it took all up
   to the next blank, as `bar(baz.x,` and not `bar`.
+- `blk_languages_create` counts all that the names of the grammars take before it compares it with its limit, so data
+  made by hand with a gigabyte of letters is `BLK_LIMIT_REACHED` and never goes around.
 
 ## 0.8: language servers
 
