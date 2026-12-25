@@ -145,6 +145,24 @@ static void what_is_saved_may_say_anything(void) {
     is_kept(0, "c/", "");
 }
 
+// One that fits nowhere does not make another one the last that was accepted (#341).
+static void one_too_large_touches_no_other(void) {
+    open(BK_COMPLETION_SELECT_RECENT);
+    (void)add("first", "1");
+    (void)add("second", "2");
+    const bk_completion_pick kept[] = {{.key = name("c/first"), .insert = name("1")},
+        {.key = name("c/second"), .insert = name("2")}};
+    bk_completion_picks_restore(&picks, &kept[0]);
+    bk_completion_picks_restore(&picks, &kept[1]);
+    accept(add("third", "0123456789012345678901234567890123456789012345678901234567890123"));
+    TEST_CHECK(picks.count == 2);
+    show();
+    // Both are as old, so it is the first one that is seen.
+    TEST_CHECK(bk_completion_picks_select(&picks, &place, &model) == 0);
+    accept(1);
+    TEST_CHECK(bk_completion_picks_select(&picks, &place, &model) == 1);
+}
+
 static void the_last_one_of_the_same_score(void) {
     open(BK_COMPLETION_SELECT_RECENT);
     (void)add("a", "a");
@@ -198,6 +216,7 @@ int main(void) {
     static const test_case cases[] = {
         TEST_CASE(the_oldest_ones_go),
         TEST_CASE(as_many_as_the_bytes_allow),
+        TEST_CASE(one_too_large_touches_no_other),
         TEST_CASE(many_come_back),
         TEST_CASE(what_is_saved_may_say_anything),
         TEST_CASE(the_last_one_of_the_same_score),

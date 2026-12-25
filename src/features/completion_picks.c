@@ -173,14 +173,16 @@ static void picks_text(bk_completion_picks *picks, bk_name text) {
     picks->texts_used += text.size;
 }
 
-static void picks_put(
+// False if it is larger than all the room. The one of before with its name goes in any case.
+static bool picks_put(
     bk_completion_picks *picks, const picks_ask *ask, bk_name insert, uint32_t kind) {
     const uint32_t before = picks_find(picks, ask);
     BK_ASSERT(kind < BK_COMPLETION_KINDS);
     if (before != BK_INDEX_NONE) picks_remove(picks, before, 1);
     const uint64_t key_bytes = (uint64_t)ask->language.size + 1U + ask->rest.size;
     const uint64_t bytes = key_bytes + insert.size;
-    if (bytes <= picks->texts_max) {
+    const bool fits = bytes <= picks->texts_max;
+    if (fits) {
         if (picks->count == picks->count_max) {
             // Many go at once, as `LRUCache` of Monaco does.
             const uint32_t left = (uint32_t)((((uint64_t)picks->count_max * 66U) + 50U) / 100U);
@@ -206,6 +208,7 @@ static void picks_put(
         picks_index_add(picks, picks->count - 1U);
     }
     BK_ASSERT(picks->count <= picks->count_max);
+    return fits;
 }
 
 void bk_completion_picks_add(bk_completion_picks *picks, const bk_completion_pick_place *place,
@@ -218,8 +221,8 @@ void bk_completion_picks_add(bk_completion_picks *picks, const bk_completion_pic
         .rest = is_by_prefix ? place->word : bk_completion_item_label(list, item)};
     ask.hash = picks_hash(picks_language_hash(ask.language), ask.rest);
     const uint32_t count = picks->count;
-    picks_put(picks, &ask, bk_completion_item_insert(list, item), list->items[item].kind);
-    if (picks->count == 0) return;
+    const bk_name insert = bk_completion_item_insert(list, item);
+    if (!picks_put(picks, &ask, insert, list->items[item].kind)) return;
     BK_ASSERT(picks->count <= count + 1U);
     picks->next += 1U;
     picks->picks[picks->count - 1U].touch = picks->next;
@@ -375,5 +378,5 @@ void bk_completion_picks_restore(bk_completion_picks *picks, const bk_completion
     const picks_ask ask = {.language = {.text = pick->key.text, .size = slash},
         .rest = {.text = &pick->key.text[slash + 1U], .size = pick->key.size - slash - 1U},
         .hash = picks_hash(PICKS_HASH, pick->key)};
-    picks_put(picks, &ask, pick->insert, pick->kind);
+    (void)picks_put(picks, &ask, pick->insert, pick->kind);
 }

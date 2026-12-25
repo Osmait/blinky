@@ -425,9 +425,70 @@ static void too_many(void) {
     scene_close();
 }
 
+// What is kept gives its room to the same one of the new list, and one that is there already needs
+// none (#341).
+static void the_room_of_what_is_kept(void) {
+    char large[201];
+    (void)memset(large, 'a', sizeof(large) - 1U);
+    large[200] = '\0';
+    (void)memcpy(large, "foo", 3);
+    const char *const texts[] = {large, "foo1"};
+    scene_open("foo", 3);
+    answer(false, texts, 2, 3);
+    TEST_CHECK(own.list.text_bytes == 204);
+    for (uint32_t round = 0; round < 3; round += 1) {
+        answer(true, texts, 2, 3);
+        TEST_CHECK(own.list.count == 2);
+        TEST_CHECK(own.list.text_bytes == 204);
+        const bk_suggestion_edit first = bk_suggestions_edit(&own.list, 0);
+        const bk_suggestion_edit second = bk_suggestions_edit(&own.list, 1);
+        TEST_CHECK(first.text.size == 200 && memcmp(first.text.text, large, 200) == 0);
+        TEST_CHECK(second.text.size == 4 && memcmp(second.text.text, "foo1", 4) == 0);
+    }
+    // The one that was kept comes last, and the others before it stay as they are.
+    const char *const turned[] = {"foo1", large};
+    answer(true, turned, 2, 3);
+    TEST_CHECK(own.list.count == 2 && own.list.text_bytes == 204);
+    const bk_suggestion_edit other = bk_suggestions_edit(&own.list, 1);
+    TEST_CHECK(other.text.size == 4 && memcmp(other.text.text, "foo1", 4) == 0);
+    // Twice the same, without room for a copy.
+    answer_one(false, large, 3);
+    answer_one(true, large, 3);
+    const char *const twice[] = {large, large};
+    answer(false, twice, 2, 3);
+    TEST_CHECK(own.list.count == 1 && own.list.text_bytes == 200);
+    scene_close();
+}
+
+// Whole lines before a line go after the one before it. Said in any of the two ways, it is the
+// same.
+static void lines_are_the_same_in_both_ways(void) {
+    scene_open("ab\ncd", 3);
+    const bk_reader reader = bk_document_reader(own.document);
+    bk_suggestions_start(&own.list, &reader, own.cursors[0], false);
+    const bk_suggestion_edit before = {
+        .start = {3}, .end = {3}, .text = {.text = (const uint8_t *)"xy\n", .size = 3}};
+    const bk_suggestion_edit after = {
+        .start = {2}, .end = {2}, .text = {.text = (const uint8_t *)"\nxy", .size = 3}};
+    const bk_suggestion_edit another = {
+        .start = {3}, .end = {3}, .text = {.text = (const uint8_t *)"xz\n", .size = 3}};
+    TEST_CHECK(bk_suggestions_add(&own.list, &reader, &before, 2001));
+    TEST_CHECK(bk_suggestions_add(&own.list, &reader, &after, 2002));
+    TEST_CHECK(bk_suggestions_add(&own.list, &reader, &before, 2003));
+    TEST_CHECK(own.list.count == 1);
+    TEST_CHECK(bk_suggestions_add(&own.list, &reader, &another, 2004));
+    TEST_CHECK(own.list.count == 2);
+    const bk_suggestion_edit put = bk_suggestions_edit(&own.list, 1);
+    TEST_CHECK(put.start.at == 2 && put.end.at == 2);
+    TEST_CHECK(put.text.size == 3 && memcmp(put.text.text, "\nxz", 3) == 0);
+    scene_close();
+}
+
 int main(void) {
     static const test_case cases[] = {
         TEST_CASE(typing_agrees),
+        TEST_CASE(the_room_of_what_is_kept),
+        TEST_CASE(lines_are_the_same_in_both_ways),
         TEST_CASE(whole_letters),
         TEST_CASE(letters_after_the_cursor),
         TEST_CASE(behind_a_list),

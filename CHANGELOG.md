@@ -10,6 +10,9 @@ Versions 0.x may break the API. Each one says how to move to it.
   memory. A size out of any limit ended the app, and so did `blk_editor_create` without `allocate`: it is `BLK_INVALID`.
 - `blk_document_newline_set` that goes on with a step of `undo_steps_max` edits is `BLK_LIMIT_REACHED`, as the header says.
   It ended the app.
+- `blk_suggestions_set` with `BLK_SUGGESTIONS_KEEP` no longer needs room for the text of the one that is kept twice, and one
+  that is twice in the list needs no room.
+- After restoring the proposals that were accepted, accepting one too long to be remembered no longer selects another one.
 - Shift+Alt+Click after replacing all the matches of `^` with nothing, with several cursors, ended the app.
 - After `BLK_OK` of `blk_document_edit_room`, the last of the edits that it promised is no longer refused in a document that
   is nearly full.
