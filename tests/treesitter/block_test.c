@@ -1,6 +1,7 @@
 #include "treesitter/block.h"
 
 #include "base/memory.h" // IWYU pragma: keep, for what the sanitizers answer
+#include "block_check.h"
 #include "test.h"
 
 #include <stdalign.h>
@@ -65,7 +66,7 @@ static void session_go(void *context) {
             blk_ts_block_free(own->bytes);
             own->bytes = NULL;
         }
-        bk_ts_block_verify(self->block);
+        block_check(self->block);
     }
 }
 
@@ -83,7 +84,7 @@ static void random_pieces(void) {
             full += 1;
             TEST_CHECK(block.used_bytes == 0);
         }
-        bk_ts_block_verify(&block);
+        block_check(&block);
         bk_ts_block_drop(&block);
     }
     TEST_CHECK(full > 50U);
@@ -176,7 +177,7 @@ static void change_sizes(void *context) {
             if (at >= sizes[index]) TEST_CHECK(is_closed(&bytes[at]));
         }
         memset(bytes, 1, sizes[index]);
-        bk_ts_block_verify(block);
+        block_check(block);
         blk_ts_block_free(bytes);
     }
 }

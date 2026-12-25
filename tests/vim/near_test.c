@@ -44,11 +44,43 @@ static uint32_t near_model_grapheme(bk_vim_text line, uint32_t at) {
     return start;
 }
 
+/// How many columns there are before a letter.
+static uint32_t near_model_columns(bk_vim_text line, uint32_t at, uint32_t tab_size) {
+    TEST_CHECK(tab_size > 0);
+    TEST_CHECK(line.bytes != NULL || line.size == 0);
+    uint32_t columns = 0;
+    uint32_t next = 0;
+    while (next < at && next < line.size) {
+        const uint32_t after = bk_vim_step_after(line, next);
+        columns += bk_vim_letter_columns(line, next, after, columns, tab_size);
+        next = after;
+    }
+    return at > line.size ? columns + (at - line.size) : columns;
+}
+
+/// The letter that has a column, or the last one of the line, or its end.
+static uint32_t near_model_at_column(
+    bk_vim_text line, uint32_t column, uint32_t tab_size, bool past_end) {
+    TEST_CHECK(tab_size > 0);
+    uint32_t columns = 0;
+    uint32_t last = 0;
+    uint32_t next = 0;
+    while (next < line.size) {
+        const uint32_t after = bk_vim_step_after(line, next);
+        columns += bk_vim_letter_columns(line, next, after, columns, tab_size);
+        if (columns > column) return next;
+        last = next;
+        next = after;
+    }
+    TEST_CHECK(last <= line.size);
+    return past_end ? line.size : last;
+}
+
 static void near_check_place(bk_vim_near *near, bk_vim_text line, uint32_t at) {
     TEST_CHECK(bk_vim_near_is_blank(near, at) == bk_vim_is_blank_at(line, at));
     TEST_CHECK(bk_vim_near_before(near, at) == bk_vim_step_before(line, at));
     TEST_CHECK(bk_vim_near_after(near, at) == bk_vim_step_after(line, at));
-    const uint32_t columns = bk_vim_columns_before(line, at, TAB_SIZE);
+    const uint32_t columns = near_model_columns(line, at, TAB_SIZE);
     TEST_CHECK(bk_vim_near_columns(near, at, TAB_SIZE) == columns);
     if (at == line.size) return;
     TEST_CHECK(bk_vim_near_byte(near, at) == line.bytes[at]);
@@ -102,7 +134,7 @@ static void near_check(const bk_vim_window *window, vim_world *world, test_rando
         near_check_pass(&near, line, start);
         for (uint32_t past = 0; past < 2U; past += 1) {
             TEST_CHECK(bk_vim_near_at_column(&near, place, TAB_SIZE, past == 1U) ==
-                       bk_vim_byte_at_column(line, place, TAB_SIZE, past == 1U));
+                       near_model_at_column(line, place, TAB_SIZE, past == 1U));
         }
     }
 }

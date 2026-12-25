@@ -82,13 +82,6 @@ bk_comment_marks bk_comments_marks(bk_editor *editor, bk_spot spot) {
     return comment_marks_of(editor, comment_language(editor, spot));
 }
 
-static uint32_t comment_units(bk_name text) {
-    BK_ASSERT(text.text != NULL || text.size == 0);
-    const uint32_t units = text.size == 0 ? 0U : bk_utf8_count(text.text, text.size).units;
-    BK_ASSERT(units <= text.size);
-    return units;
-}
-
 static bool comment_ends_with_space(bk_name mark) {
     BK_ASSERT(mark.text != NULL || mark.size == 0);
     BK_ASSERT(mark.size <= BK_MOVES_FAR);
@@ -348,7 +341,7 @@ static uint32_t comment_line_edits(bk_editor *editor, const bk_moves *moves,
         comment_edit(
             editor, moves, comment_at(line, offset), comment_at(line, offset), text, text_bytes);
         if (bk_spot_is_same(spot, place) && place.column == bytes) {
-            units = comment_units((bk_name){.text = text, .size = text_bytes});
+            units = bk_name_units((bk_name){.text = text, .size = text_bytes});
         }
     }
     return units;
@@ -425,7 +418,7 @@ static bool comment_has_between(bk_name line, uint32_t from, uint32_t to, bk_nam
 static uint32_t comment_units_at(bk_name line, uint32_t at) {
     BK_ASSERT(at <= line.size);
     BK_ASSERT(line.text != NULL || at == 0);
-    return comment_units((bk_name){.text = line.text, .size = at});
+    return bk_name_units((bk_name){.text = line.text, .size = at});
 }
 
 // A copy of a line in `editor->lines`. False if it is longer than `line_bytes_max`.
@@ -515,11 +508,11 @@ static void comment_find_block(const bk_moves *moves, const bk_comment_marks *ma
     uint32_t *end_line = &lines[1];
     const bk_spot first = bk_selection_first(&selection);
     const bk_spot last = bk_selection_last(&selection);
-    const uint32_t open_units = comment_units(marks->open);
+    const uint32_t open_units = bk_name_units(marks->open);
     const uint32_t text = bk_moves_first_text(moves, first.line);
     const int64_t text_column = text == UINT32_MAX ? 0 : (int64_t)text + 1;
     const int64_t start_column = (int64_t)bk_moves_units(moves, first) + 1;
-    const int64_t allowed = comment_units(marks->close) +
+    const int64_t allowed = bk_name_units(marks->close) +
                             (text_column > start_column ? text_column : start_column);
     start->at = comment_find_last(start->line, marks->open, allowed - 1);
     end->at = comment_find(
@@ -564,7 +557,7 @@ static uint32_t comment_line_block(bk_editor *editor, const bk_moves *moves,
         editor->executor.is_over = true;
         return 0;
     }
-    const uint32_t open_units = comment_units(marks->open);
+    const uint32_t open_units = bk_name_units(marks->open);
     const uint32_t text = bk_moves_first_text(moves, first.line);
     const bool is_empty = bk_selection_is_empty(&selection);
     uint32_t lines[2] = {first.line.at, last.line.at};
@@ -738,9 +731,9 @@ static void comment_block_one(bk_editor *editor, const bk_moves *moves,
     }
     BK_ASSERT(editor->executor.commands_count < editor->cursors.count);
     start.at = comment_find_last(start.line, marks->open,
-        (int64_t)bk_moves_units(moves, first) + comment_units(marks->open));
+        (int64_t)bk_moves_units(moves, first) + bk_name_units(marks->open));
     end.at = comment_find(
-        end.line, marks->close, (int64_t)bk_moves_units(moves, last) - comment_units(marks->close));
+        end.line, marks->close, (int64_t)bk_moves_units(moves, last) - bk_name_units(marks->close));
     if (start.at != COMMENT_NONE && end.at != COMMENT_NONE) {
         const uint32_t after_open = start.at + marks->open.size;
         const bool has_close = first.line.at == last.line.at

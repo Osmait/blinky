@@ -85,8 +85,8 @@ static void place_word(
     BK_ASSERT(word.start <= column);
     BK_ASSERT(column <= word.end);
     place->has_word = true;
-    place->word_start = place->column - bk_completion_text_units(before);
-    place->word_end = place->word_start + bk_completion_text_units(whole);
+    place->word_start = place->column - bk_name_units(before);
+    place->word_end = place->word_start + bk_name_units(whole);
     const bool is_there = word.end == column || place->word_start + 1U == place->column;
     place->is_automatic = is_there && !bk_completion_text_is_number(whole);
     if (word.start < text_from) return;

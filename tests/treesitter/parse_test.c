@@ -4,6 +4,7 @@
 
 #include "blinky.h"
 #include "blinky_treesitter.h"
+#include "block_check.h"
 #include "test.h"
 #include "text/app.h"
 #include "treesitter/block.h"
@@ -89,7 +90,7 @@ static void a_parser_that_gives_no_tree(void) {
         TEST_CHECK(ts_node_end_byte(ts_tree_root_node(self.parse.tree)) == size);
         TEST_CHECK(self.parse.parts_count == 1);
         TEST_CHECK(self.parse.parts[0].start == 0 && self.parse.parts[0].end == size);
-        bk_ts_block_verify(&self.parse.block);
+        block_check(&self.parse.block);
     }
     world_close(&self);
 }

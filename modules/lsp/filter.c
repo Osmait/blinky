@@ -2,8 +2,10 @@
 #include "lsp/filter.h"
 
 #include "base/assert.h"
+#include "base/bytes.h"
 #include "base/memory.h"
 #include "blinky.h"
+#include "lsp/answers.h"
 #include "lsp/glob.h"
 #include "lsp/json.h"
 
@@ -12,28 +14,14 @@
 #include <stdint.h>
 
 // Empty if it is no string.
-static blk_piece filter_text(const bk_json *json, uint32_t node) {
-    BK_ASSERT(json != NULL);
-    if (!bk_json_is(json, node, BK_JSON_STRING)) return (blk_piece){.text = NULL};
-    const bk_json_node *text = &json->nodes[node];
-    BK_ASSERT(text->start <= json->text_bytes);
-    return (blk_piece){.text = &json->text[text->start], .text_bytes = text->count};
-}
-
-static uint32_t digit_of(uint8_t letter) {
-    if (letter >= '0' && letter <= '9') return letter - (uint32_t)'0';
-    const uint8_t small = letter | 0x20U;
-    return small >= 'a' && small <= 'f' ? small - (uint32_t)'a' + 10U : 16U;
-}
-
 uint8_t bk_lsp_address_letter(blk_piece address, uint64_t *at) {
     BK_ASSERT(*at < address.text_bytes);
     const uint8_t letter = address.text[*at];
     *at += 1;
     if (letter != '%' || address.text_bytes - *at < 2) return letter;
-    const uint32_t high = digit_of(address.text[*at]);
-    const uint32_t low = digit_of(address.text[*at + 1U]);
-    if (high >= 16 || low >= 16) return letter;
+    const uint32_t high = bk_byte_hex(address.text[*at]);
+    const uint32_t low = bk_byte_hex(address.text[*at + 1U]);
+    if (high == BK_BYTE_NOT_HEX || low == BK_BYTE_NOT_HEX) return letter;
     *at += 2;
     BK_ASSERT(*at <= address.text_bytes);
     return (uint8_t)(high * 16U + low);
@@ -99,7 +87,7 @@ bool bk_lsp_filter_has_path(const bk_json *json, uint32_t node, const bk_lsp_add
     BK_ASSERT(json != NULL);
     BK_ASSERT(address->path_bytes <= BK_LSP_PATH_BYTES_MAX);
     if (bk_json_is(json, node, BK_JSON_STRING)) {
-        const blk_piece pattern = filter_text(json, node);
+        const blk_piece pattern = bk_lsp_text_of(json, node);
         return is_equal(pattern, path) || bk_lsp_glob_matches(pattern, path);
     }
     // `RelativePattern`: what is after a folder, which is an address or a folder of the workspace.
@@ -109,14 +97,14 @@ bool bk_lsp_filter_has_path(const bk_json *json, uint32_t node, const bk_lsp_add
     if (!bk_json_is(json, base, BK_JSON_STRING)) return false;
     if (!bk_json_is(json, pattern, BK_JSON_STRING)) return false;
     bk_lsp_address folder;
-    if (!bk_lsp_address_read(&folder, filter_text(json, base))) return false;
+    if (!bk_lsp_address_read(&folder, bk_lsp_text_of(json, base))) return false;
     uint32_t bytes = folder.path_bytes;
     if (bytes > 0 && folder.path[bytes - 1U] == '/') bytes -= 1;
     if (path.text_bytes <= bytes || path.text[bytes] != '/') return false;
     if (bytes > 0 && !bk_memory_is_equal(folder.path, path.text, bytes)) return false;
     path.text += bytes + 1U;
     path.text_bytes -= bytes + 1U;
-    return bk_lsp_glob_matches(filter_text(json, pattern), path);
+    return bk_lsp_glob_matches(bk_lsp_text_of(json, pattern), path);
 }
 
 // What a key of a filter says of a document: 10 if it is the same, 5 if any is, and 0 if it is
@@ -134,7 +122,7 @@ uint32_t bk_lsp_filter_score(const bk_json *json, uint32_t filter, const bk_lsp_
     BK_ASSERT(filter < json->nodes_count);
     BK_ASSERT(one->address != NULL);
     if (bk_json_is(json, filter, BK_JSON_STRING)) {
-        const blk_piece wanted = filter_text(json, filter);
+        const blk_piece wanted = bk_lsp_text_of(json, filter);
         if (wanted.text_bytes == 1 && wanted.text[0] == '*') return 5;
         return wanted.text_bytes > 0 && is_equal(wanted, one->language) ? 10 : 0;
     }
@@ -147,17 +135,17 @@ uint32_t bk_lsp_filter_score(const bk_json *json, uint32_t filter, const bk_lsp_
     const uint32_t type = is_object || notebook == BK_JSON_NONE
                               ? bk_json_member(json, from, "notebookType")
                               : notebook;
-    const blk_piece wanted = filter_text(json, type);
+    const blk_piece wanted = bk_lsp_text_of(json, type);
     const bool is_cell = notebook != BK_JSON_NONE || wanted.text_bytes > 0;
     if (is_cell && one->notebook == NULL) return 0;
     // The address of a cell means nothing, so it is the one of its notebook.
     const bk_lsp_address *address = is_cell ? one->notebook : one->address;
     // One key that says another thing is enough. A filter without any of them is for nobody.
     uint32_t score = filter_says(
-        filter_text(json, bk_json_member(json, from, "scheme")), address->scheme, 1);
+        bk_lsp_text_of(json, bk_json_member(json, from, "scheme")), address->scheme, 1);
     if (score > 0) {
         score = filter_says(
-            filter_text(json, bk_json_member(json, filter, "language")), one->language, score);
+            bk_lsp_text_of(json, bk_json_member(json, filter, "language")), one->language, score);
     }
     if (score > 0) score = filter_says(wanted, one->type, score);
     if (score == 0) return 0;
@@ -175,11 +163,11 @@ static bool filter_has_notebook(
     BK_ASSERT(notebook != NULL);
     BK_ASSERT(filter < json->nodes_count);
     if (bk_json_is(json, filter, BK_JSON_STRING)) {
-        return filter_says(filter_text(json, filter), type, 0) > 0;
+        return filter_says(bk_lsp_text_of(json, filter), type, 0) > 0;
     }
     if (!bk_json_is(json, filter, BK_JSON_OBJECT)) return false;
-    const blk_piece its = filter_text(json, bk_json_member(json, filter, "notebookType"));
-    const blk_piece scheme = filter_text(json, bk_json_member(json, filter, "scheme"));
+    const blk_piece its = bk_lsp_text_of(json, bk_json_member(json, filter, "notebookType"));
+    const blk_piece scheme = bk_lsp_text_of(json, bk_json_member(json, filter, "scheme"));
     if (filter_says(its, type, 1) == 0) return false;
     if (filter_says(scheme, notebook->scheme, 1) == 0) return false;
     const uint32_t pattern = bk_json_member(json, filter, "pattern");
@@ -192,7 +180,7 @@ static bool filter_has_language(const bk_json *json, uint32_t cells, blk_piece l
     if (node == BK_JSON_NONE) return false;
     for (uint32_t index = 0; index < json->nodes[cells].count; index += 1) {
         BK_ASSERT(node < json->nodes_count);
-        const blk_piece wanted = filter_text(json, bk_json_member(json, node, "language"));
+        const blk_piece wanted = bk_lsp_text_of(json, bk_json_member(json, node, "language"));
         if (language.text_bytes > 0 && filter_says(wanted, language, 0) > 0) return true;
         node = json->nodes[node].next;
     }

@@ -1,6 +1,7 @@
 #include "lsp/json.h"
 
 #include "base/assert.h"
+#include "base/bytes.h"
 #include "base/memory.h"
 #include "base/utf8.h"
 
@@ -9,7 +10,6 @@
 #include <stdint.h>
 
 #define WORD_BYTES 8U
-#define NOT_HEX 16U
 
 typedef struct json_reader {
     bk_json *into;
@@ -54,20 +54,13 @@ static bk_json_node *reader_add(json_reader *self, bk_json_kind kind) {
     return node;
 }
 
-static uint32_t json_hex(uint8_t digit) {
-    if (digit >= '0' && digit <= '9') return digit - (uint32_t)'0';
-    if (digit >= 'a' && digit <= 'f') return digit - (uint32_t)'a' + 10U;
-    if (digit >= 'A' && digit <= 'F') return digit - (uint32_t)'A' + 10U;
-    return NOT_HEX;
-}
-
 // Four digits. False if there are not.
 static bool reader_unit(json_reader *self, uint32_t *unit) {
     BK_ASSERT(unit != NULL);
     uint32_t value = 0;
     for (uint32_t digit = 0; digit < 4; digit += 1) {
-        const uint32_t hex = json_hex(reader_look(self));
-        if (hex == NOT_HEX) return false;
+        const uint32_t hex = bk_byte_hex(reader_look(self));
+        if (hex == BK_BYTE_NOT_HEX) return false;
         value = (value << 4U) | hex;
         self->at += 1;
     }

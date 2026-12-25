@@ -213,16 +213,6 @@ static bool call_read(tint_reading *reading, bk_tint *tint) {
     return numbers_read(reading, is_hsl, has_alpha, tint);
 }
 
-static bool hex_digit(uint8_t byte, uint8_t *digit) {
-    const uint8_t small = byte | 32U;
-    const bool is_letter = small >= 'a' && small <= 'f';
-    if (!is_letter && !is_digit(byte)) return false;
-    *digit = is_letter ? (uint8_t)(small - 'a' + 10) : (uint8_t)(byte - '0');
-    BK_ASSERT(*digit < 16U);
-    BK_ASSERT(byte < 0x80U);
-    return true;
-}
-
 // `#` and three, four, six or eight digits, with nothing else after them.
 static bool hex_read(tint_reading *reading, bk_tint *tint) {
     BK_ASSERT(reading->at == 0);
@@ -230,8 +220,10 @@ static bool hex_read(tint_reading *reading, bk_tint *tint) {
     uint8_t digits[8] = {0};
     uint32_t count = 0;
     reading->at = 1;
-    while (count < 8U && hex_digit(tint_byte_at(reading), &digits[count])) {
-        count += 1;
+    for (; count < 8U; count += 1) {
+        const uint32_t digit = bk_byte_hex(tint_byte_at(reading));
+        if (digit == BK_BYTE_NOT_HEX) break;
+        digits[count] = (uint8_t)digit;
         reading->at += 1;
     }
     if (count != 3U && count != 4U && count != 6U && count != 8U) return false;

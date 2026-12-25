@@ -81,6 +81,21 @@ static void the_letters_of_a_word(void) {
     TEST_CHECK(!bk_byte_is_word(0x17F) && !bk_byte_is_word(0x212A));
 }
 
+static void a_hexadecimal_digit_has_a_value(void) {
+    static const char small[] = "0123456789abcdef";
+    static const char large[] = "0123456789ABCDEF";
+    uint32_t count = 0;
+    for (uint32_t byte = 0; byte < 256U; byte += 1) {
+        uint32_t expected = BK_BYTE_NOT_HEX;
+        for (uint32_t value = 0; value < 16U; value += 1) {
+            if (byte == (uint8_t)small[value] || byte == (uint8_t)large[value]) expected = value;
+        }
+        TEST_CHECK(bk_byte_hex((uint8_t)byte) == expected);
+        count += expected == BK_BYTE_NOT_HEX ? 0U : 1U;
+    }
+    TEST_CHECK(count == 22U);
+}
+
 static void look_in_nothing(void) {
     const bk_byte_pair pair = {.distance = 0, .ways = 1, .first = {'a'}, .last = {'a'}};
     (void)bk_bytes_find_pair(0, 1, &pair);
@@ -96,6 +111,7 @@ int main(void) {
         TEST_CASE(one_byte_is_also_a_pair),
         TEST_CASE(each_byte_may_be_one_of_a_few),
         TEST_CASE(the_letters_of_a_word),
+        TEST_CASE(a_hexadecimal_digit_has_a_value),
         TEST_CASE(misuse_stops_the_program),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));

@@ -97,16 +97,6 @@ void bk_vim_block_yank(bk_vim_build *build, bk_vim_text line, const bk_vim_block
     BK_ASSERT(build->size <= build->room);
 }
 
-bool bk_vim_block_delete(bk_vim_build *build, bk_vim_text line, const bk_vim_block *block) {
-    BK_ASSERT(block->start + block->bytes <= line.size);
-    if (block->bytes == 0) return false;
-    blocks_part(build, line, 0, block->start);
-    bk_vim_build_fill(build, ' ', block->spaces_before + block->spaces_after);
-    blocks_part(build, line, block->start + block->bytes, line.size);
-    BK_ASSERT(build->size <= build->room);
-    return true;
-}
-
 bool bk_vim_block_replace(
     bk_vim_build *build, bk_vim_text line, bk_vim_block *block, uint32_t letter, uint32_t columns) {
     BK_ASSERT(columns > 0);

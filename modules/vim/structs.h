@@ -20,7 +20,6 @@
 #define BK_VIM_LINE_BYTES 1024U // Of a command line, a pattern or a message.
 #define BK_VIM_REGISTERS 42U
 #define BK_VIM_FRAMES_MAX 32U
-#define BK_VIM_REQUESTS_MAX 16U
 #define BK_VIM_PENDING_KEYS 64U
 
 /// A line, and a byte of it. The column may be the end of the line, where Vim has its NUL.

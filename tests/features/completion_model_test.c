@@ -4,7 +4,6 @@
 #include "base/arena.h"
 #include "features/completion_list.h"
 #include "features/completion_model_slow.h"
-#include "features/completion_text.h"
 #include "features/fuzzy_text.h"
 #include "rules/names.h"
 #include "test.h"
@@ -50,8 +49,7 @@ static void start(bool is_graceful) {
 }
 
 static void filter(const char *text) {
-    const bk_completion_line line = {
-        .text = name(text), .column = bk_completion_text_units(name(text))};
+    const bk_completion_line line = {.text = name(text), .column = bk_name_units(name(text))};
     bk_completion_model_filter(&model, &line);
 }
 

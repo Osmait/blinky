@@ -140,12 +140,6 @@ static bool text_is_measured(const uint8_t *text, uint32_t text_bytes) {
     return true;
 }
 
-bool bk_widths_is_han(const uint8_t *text) {
-    BK_ASSERT(text != NULL);
-    // U+4E00 is E4 B8 80, and U+9FFF is E9 BF BF.
-    return text[0] == 0xE4U ? text[1] >= 0xB8U : text[0] > 0xE4U && text[0] <= 0xE9U;
-}
-
 static uint32_t han_index(const uint8_t *text) {
     BK_ASSERT(bk_widths_is_han(text));
     const uint32_t point = ((text[0] & 0x0FU) << 12U) | ((text[1] & 0x3FU) << 6U) |

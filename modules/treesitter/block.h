@@ -58,9 +58,6 @@ bk_ts_block_end bk_ts_block_run(bk_ts_block *block, bk_ts_block_work work, void 
 /// so one that is told to use more than there is stops before that, and not never.
 uintptr_t bk_ts_block_stack_end(uintptr_t now, uint32_t stack_bytes_max);
 
-/// Walks all of it, and asserts that everything adds up. For tests.
-void bk_ts_block_verify(const bk_ts_block *block);
-
 // What tree-sitter and its grammars call, as `config.h` tells them. Only inside of
 // `bk_ts_block_run`.
 void *blk_ts_block_malloc(size_t size);

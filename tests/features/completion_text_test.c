@@ -85,7 +85,7 @@ static void what_is_a_number(void) {
 
 static void units_from_the_end(void) {
     const bk_name text = name("a\u00E9\U0001F600b");
-    TEST_CHECK(bk_completion_text_units(text) == 5);
+    TEST_CHECK(bk_name_units(text) == 5);
     TEST_CHECK(bk_completion_text_from_end(text, 0) == text.size);
     TEST_CHECK(bk_completion_text_from_end(text, 1) == text.size - 1U);
     // The middle of a letter is its start.

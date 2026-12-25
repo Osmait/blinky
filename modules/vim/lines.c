@@ -501,39 +501,3 @@ uint32_t bk_vim_letter_columns(
     const uint32_t columns = blk_letter_columns(bk_vim_letter_in(line, at));
     return columns == 0 ? 1U : columns;
 }
-
-uint32_t bk_vim_columns_before(bk_vim_text line, uint32_t at, uint32_t tab_size) {
-    BK_ASSERT(tab_size > 0);
-    BK_ASSERT(line.bytes != NULL || line.size == 0);
-    uint32_t columns = 0;
-    uint32_t next = 0;
-    while (next < at && next < line.size) {
-        const uint32_t after = bk_vim_step_after(line, next);
-        columns += bk_vim_letter_columns(line, next, after, columns, tab_size);
-        next = after;
-    }
-    return at > line.size ? columns + (at - line.size) : columns;
-}
-
-uint32_t bk_vim_columns_of(bk_vim_text line, uint32_t tab_size) {
-    const uint32_t columns = bk_vim_columns_before(line, line.size, tab_size);
-    BK_ASSERT(line.size == 0 || columns > 0);
-    return columns;
-}
-
-uint32_t bk_vim_byte_at_column(
-    bk_vim_text line, uint32_t column, uint32_t tab_size, bool past_end) {
-    BK_ASSERT(tab_size > 0);
-    uint32_t columns = 0;
-    uint32_t last = 0;
-    uint32_t next = 0;
-    while (next < line.size) {
-        const uint32_t after = bk_vim_step_after(line, next);
-        columns += bk_vim_letter_columns(line, next, after, columns, tab_size);
-        if (columns > column) return next;
-        last = next;
-        next = after;
-    }
-    BK_ASSERT(last <= line.size);
-    return past_end ? line.size : last;
-}

@@ -3,6 +3,7 @@
 #include "base/arena.h"
 #include "base/assert.h"
 #include "base/memory.h"
+#include "base/utf8.h"
 
 #include <stdalign.h>
 #include <stdbool.h>
@@ -16,6 +17,21 @@ typedef struct name_head {
 } name_head;
 
 #define HEAD_BYTES ((uint32_t)sizeof(name_head))
+
+uint32_t bk_name_blanks(bk_name name) {
+    BK_ASSERT(name.text != NULL || name.size == 0);
+    uint32_t count = 0;
+    while (count < name.size && (name.text[count] == ' ' || name.text[count] == '\t')) count += 1U;
+    BK_ASSERT(count <= name.size);
+    return count;
+}
+
+uint32_t bk_name_units(bk_name name) {
+    BK_ASSERT(name.text != NULL || name.size == 0);
+    const uint32_t units = bk_utf8_count(name.text, name.size).units;
+    BK_ASSERT(units <= name.size);
+    return units;
+}
 
 static uint32_t name_hash(bk_name name) {
     uint32_t hash = 2166136261U;

@@ -17,6 +17,15 @@ static inline uint8_t bk_byte_lower(uint8_t byte) {
     return byte >= 'A' && byte <= 'Z' ? (uint8_t)(byte + 32U) : byte;
 }
 
+#define BK_BYTE_NOT_HEX 16U
+
+/// The value of a hexadecimal digit, in any case, or `BK_BYTE_NOT_HEX`.
+static inline uint32_t bk_byte_hex(uint8_t byte) {
+    if (byte >= '0' && byte <= '9') return byte - (uint32_t)'0';
+    const uint32_t small = byte | 0x20U;
+    return small >= 'a' && small <= 'f' ? small - (uint32_t)'a' + 10U : BK_BYTE_NOT_HEX;
+}
+
 /// Two bytes, and how far one is from the other. Each one may be any of a few.
 typedef struct bk_byte_pair {
     uint32_t distance;

@@ -25,9 +25,6 @@ uint32_t bk_completion_text_lower(bk_name text, uint8_t *to, uint32_t to_max);
 /// Whether `Number` of JavaScript reads it as a number.
 bool bk_completion_text_is_number(bk_name text);
 
-/// How many units of UTF-16 it has.
-uint32_t bk_completion_text_units(bk_name text);
-
 /// The byte that is so many units before the end, or 0 if there are not so many. A letter is never
 /// cut: the one with that unit is in.
 uint32_t bk_completion_text_from_end(bk_name text, uint32_t units);

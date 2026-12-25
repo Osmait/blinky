@@ -163,7 +163,7 @@ static void slow_filter(slow *self, bool is_forced) {
     const bool is_same_line = self->line_bytes == self->line_before_bytes &&
                               memcmp(self->line, self->line_before, self->line_bytes) == 0;
     const bk_name line = {.text = (const uint8_t *)self->line, .size = self->line_bytes};
-    self->column = bk_completion_text_units(line);
+    self->column = bk_name_units(line);
     if (!is_forced && self->is_ready && before == self->column && is_same_line) return;
     const bool is_all = is_forced || !self->is_ready || self->column <= before;
     self->from_count = is_all ? self->count : self->shown_count;
@@ -233,7 +233,7 @@ static void answers_are_same(slow *self) {
 
 static void step_filter(slow *self, bool is_forced) {
     const bk_name text = {.text = (const uint8_t *)self->line, .size = self->line_bytes};
-    const bk_completion_line line = {.text = text, .column = bk_completion_text_units(text)};
+    const bk_completion_line line = {.text = text, .column = bk_name_units(text)};
     if (is_forced) self->model.is_ready = false; // Every proposal is looked at again.
     bk_completion_model_filter(&self->model, &line);
     slow_filter(self, is_forced);

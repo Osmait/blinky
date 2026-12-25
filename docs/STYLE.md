@@ -26,7 +26,7 @@ Each rule has a sample that breaks it, in `tools/tidy/samples.c` or `tests/sampl
 | Each file includes what it uses | `clang-tidy` |
 | Layers [section 4] | `layer_include`, `unknown_layer` |
 | Each `.c` file is built, and each one of the core has its test | `dead_file`, `missing_test` |
-| Each function in a header of the core is called by it, by a module or by `include/`, and not only by a test | `uncalled`, from `cmake/check_uncalled.cmake` |
+| Each function in a header of the core or of a module is called by one of them or by `include/`, and not only by a test | `uncalled`, from `cmake/check_uncalled.cmake` |
 | `TODO(#12)`, with its issue | `todo_issue` |
 | No scripts: tools are written in C, and the build in CMake. Only `oracle/`, `web/`, `examples/web/` and `tests/web/` have JavaScript ([0015](adr/0015-javascript-for-the-web.md)) | `script_language` |
 | The actions of CI are pinned to a commit | `workflow_pinned` |

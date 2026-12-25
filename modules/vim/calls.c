@@ -49,8 +49,7 @@ blk_result bk_vim_call_end(bk_vim_window *window) {
     return bk_vim_run_end(window);
 }
 
-/// A text of the app. False if it is not one, or it is larger than what can be read.
-static bool calls_text(blk_piece piece, uint32_t bytes_max, bk_vim_text *text) {
+bool bk_vim_call_text(blk_piece piece, uint32_t bytes_max, bk_vim_text *text) {
     if (piece.text == NULL && piece.text_bytes > 0) return false;
     if (piece.text_bytes > bytes_max) return false;
     BK_ASSERT(text != NULL);
@@ -149,7 +148,7 @@ static blk_result calls_write(bk_vim_window *window, bk_vim_text text) {
 blk_result blk_vim_text(blk_vim *vim, uint32_t window_number, blk_piece text, uint64_t time_ms) {
     bk_vim_window *window = bk_vim_call_window(vim, window_number);
     bk_vim_text own = {0};
-    if (window == NULL || !calls_text(text, vim->scratch.size, &own)) return BLK_INVALID;
+    if (window == NULL || !bk_vim_call_text(text, vim->scratch.size, &own)) return BLK_INVALID;
     const blk_result started = calls_start(window, time_ms);
     if (started != BLK_OK) return started;
     const bool inserts = window->mode == BK_VIM_INSERT || window->mode == BK_VIM_REPLACE;
@@ -184,7 +183,7 @@ blk_result blk_vim_keys(
     blk_vim *vim, uint32_t window_number, blk_piece keys, uint32_t flags, uint64_t time_ms) {
     bk_vim_window *window = bk_vim_call_window(vim, window_number);
     bk_vim_text text = {0};
-    if (window == NULL || !calls_text(keys, vim->scratch.size, &text)) return BLK_INVALID;
+    if (window == NULL || !bk_vim_call_text(keys, vim->scratch.size, &text)) return BLK_INVALID;
     if ((flags & ~(BLK_VIM_KEYS_MAP | BLK_VIM_KEYS_FIRST)) != 0) return BLK_INVALID;
     const blk_result started = calls_start(window, time_ms);
     if (started != BLK_OK) return started;
@@ -272,8 +271,8 @@ blk_result blk_vim_answer(
     bk_vim_text message = {0};
     if (!bk_app_vim_reply_read(&own, reply) || own.reserved != 0) return BLK_INVALID;
     if (own.text_kind > BLK_VIM_BLOCK) return BLK_INVALID;
-    if (!calls_text(own.text, vim->registers.room, &text)) return BLK_INVALID;
-    if (!calls_text(own.message, vim->scratch.size, &message)) return BLK_INVALID;
+    if (!bk_vim_call_text(own.text, vim->registers.room, &text)) return BLK_INVALID;
+    if (!bk_vim_call_text(own.message, vim->scratch.size, &message)) return BLK_INVALID;
     const bk_vim_blocked blocked = vim->blocked;
     const uint32_t level = own.is_failed != 0 ? BK_VIM_FAILS : BK_VIM_SAYS;
     if (request_number == 0 || request_number != blocked.number) {
@@ -311,7 +310,7 @@ blk_result blk_vim_answer(
 blk_result blk_vim_command(blk_vim *vim, uint32_t window_number, blk_piece line, uint64_t time_ms) {
     bk_vim_window *window = bk_vim_call_window(vim, window_number);
     bk_vim_text text = {0};
-    if (window == NULL || !calls_text(line, BK_VIM_LINE_BYTES, &text)) return BLK_INVALID;
+    if (window == NULL || !bk_vim_call_text(line, BK_VIM_LINE_BYTES, &text)) return BLK_INVALID;
     const bool is_asking = window->mode == BK_VIM_COMMAND_LINE && window->line.is_confirm;
     if (vim->blocked.number != 0 || is_asking) return BLK_BUSY;
     const blk_result started = calls_start(window, time_ms);

@@ -896,10 +896,12 @@ add_test(NAME called COMMAND ${CMAKE_COMMAND} -D "ROOT=${PROJECT_SOURCE_DIR}"
   -P "${PROJECT_SOURCE_DIR}/cmake/check_called.cmake")
 add_test(NAME uncalled COMMAND ${CMAKE_COMMAND} -D "ROOT=${PROJECT_SOURCE_DIR}"
   -P "${PROJECT_SOURCE_DIR}/cmake/check_uncalled.cmake")
-add_test(NAME sample_uncalled COMMAND ${CMAKE_COMMAND} -D "EXPECTED=bk_lines_last of"
-  -P "${PROJECT_SOURCE_DIR}/cmake/check_rejected.cmake" -- ${CMAKE_COMMAND}
-  -D "ROOT=${PROJECT_SOURCE_DIR}/tests/samples/uncalled"
-  -P "${PROJECT_SOURCE_DIR}/cmake/check_uncalled.cmake")
+foreach(uncalled bk_lines_last bk_vim_block_last)
+  add_test(NAME sample_uncalled_${uncalled} COMMAND ${CMAKE_COMMAND} -D "EXPECTED=${uncalled} of"
+    -P "${PROJECT_SOURCE_DIR}/cmake/check_rejected.cmake" -- ${CMAKE_COMMAND}
+    -D "ROOT=${PROJECT_SOURCE_DIR}/tests/samples/uncalled"
+    -P "${PROJECT_SOURCE_DIR}/cmake/check_uncalled.cmake")
+endforeach()
 
 # Sanitizers add names of their own, so this looks only at plain builds.
 if(NOT BLK_SANITIZERS)

@@ -403,23 +403,6 @@ static void line_token_add(
         to, end, line->tokens[token].type, line->values == NULL ? NULL : &line->values[token]);
 }
 
-// The token of the line that has a byte.
-static uint32_t token_at(const bk_token *tokens, uint32_t tokens_count, uint32_t byte) {
-    BK_ASSERT(tokens_count > 0);
-    BK_ASSERT(tokens[0].start == 0);
-    uint32_t low = 0;
-    uint32_t high = tokens_count - 1U;
-    while (low < high) {
-        const uint32_t middle = low + ((high - low + 1U) / 2U);
-        if (tokens[middle].start <= byte) {
-            low = middle;
-        } else {
-            high = middle - 1U;
-        }
-    }
-    return low;
-}
-
 bk_row_range bk_row_text_range(
     const bk_projection *projection, const bk_view_row *row, uint32_t bytes) {
     BK_ASSERT(projection->line.line == row->line);
@@ -452,7 +435,8 @@ void bk_row_text_tokens(const bk_projection *projection, const bk_view_row *row,
             continue;
         }
         const uint32_t end = part.from + part.bytes;
-        uint32_t token = token_at(line->tokens, line->count, part.from);
+        BK_ASSERT(line->tokens[0].start == 0);
+        uint32_t token = bk_tokens_at(line->tokens, line->count, part.from);
         for (; token + 1U < line->count && line->tokens[token + 1U].start < end; token += 1) {
             line_token_add(to, at + line->tokens[token + 1U].start - part.from, line, token);
         }

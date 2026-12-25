@@ -123,12 +123,7 @@ static bool indent_is_given(const bk_editor *editor, bk_line line) {
 // The spaces and tabs at the start of a line.
 static uint32_t indent_blank(const bk_editor *editor, const bk_moves *moves, bk_line line) {
     BK_ASSERT(moves->reader != NULL);
-    if (indent_is_given(editor, line)) {
-        const bk_name text = editor->indent_view->text;
-        uint32_t at = 0;
-        while (at < text.size && (text.text[at] == ' ' || text.text[at] == '\t')) at += 1;
-        return at;
-    }
+    if (indent_is_given(editor, line)) return bk_name_blanks(editor->indent_view->text);
     const bk_line source = indent_source(editor, line);
     const uint32_t first = bk_moves_first_text(moves, source);
     const uint32_t blank = first == UINT32_MAX ? bk_moves_line_bytes(moves, source) : first;
@@ -1448,10 +1443,7 @@ static bool indent_rules_with(bk_editor *editor, const bk_moves *moves, uint32_t
         uint8_t *to = &editor->lines[(uint64_t)INDENT_END * editor->line_bytes_max];
         const uint32_t max = editor->line_bytes_max;
         const uint32_t lead = indent_ideal_write(editor, moves, *ideal, to, max);
-        uint32_t blank = 0;
-        while (blank < text.size && (text.text[blank] == ' ' || text.text[blank] == '\t')) {
-            blank += 1;
-        }
+        const uint32_t blank = bk_name_blanks(text);
         const uint32_t rest = text.size - blank;
         if (lead == UINT32_MAX || rest > max - lead) return true;
         for (uint32_t at = 0; at < rest; at += 1) to[lead + at] = text.text[blank + at];

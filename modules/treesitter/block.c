@@ -377,35 +377,3 @@ bk_ts_block_end bk_ts_block_run(bk_ts_block *block, bk_ts_block_work work, void 
     if (left->end != TS_BLOCK_DONE) bk_ts_block_drop(left);
     return left->end;
 }
-
-UNCHECKED void bk_ts_block_verify(const bk_ts_block *block) {
-    const uint32_t last = block->size_bytes - HEADER_BYTES;
-    uint32_t place = HEADER_BYTES;
-    uint32_t before = 0;
-    uint32_t used = 0;
-    uint32_t free = 0;
-    while (place < last) {
-        const chunk *own = chunk_at(block, place);
-        const uint32_t size = own->size_and_use & SIZE_MASK;
-        BK_ASSERT(size >= CHUNK_BYTES_MIN);
-        BK_ASSERT(own->before == before);
-        if ((own->size_and_use & IN_USE) != 0) used += size;
-        if ((own->size_and_use & IN_USE) == 0) free += size;
-        before = size;
-        place += size;
-    }
-    BK_ASSERT(place == last);
-    BK_ASSERT(chunk_at(block, last)->before == before);
-    BK_ASSERT(used == block->used_bytes);
-    uint32_t listed = 0;
-    for (uint32_t at = 0; at < TS_BLOCK_LEVELS * TS_BLOCK_SHELVES; at += 1) {
-        const uint32_t level = at / TS_BLOCK_SHELVES;
-        const uint32_t shelf = at % TS_BLOCK_SHELVES;
-        uint32_t own = block->free[level][shelf];
-        BK_ASSERT((own != 0) == ((block->shelves[level] >> shelf & 1U) != 0));
-        for (; own != 0; own = chunk_at(block, own)->next) {
-            listed += chunk_at(block, own)->size_and_use;
-        }
-    }
-    BK_ASSERT(listed == free);
-}

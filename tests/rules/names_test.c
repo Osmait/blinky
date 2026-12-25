@@ -99,6 +99,18 @@ static void one_that_was_forgotten_is_not_used(void) {
     TEST_CHECK(bk_names_is_used(&names, first));
 }
 
+static void the_blanks_and_the_units_of_a_text(void) {
+    TEST_CHECK(bk_name_blanks((bk_name){.text = NULL}) == 0);
+    TEST_CHECK(bk_name_blanks(name_of("one")) == 0);
+    TEST_CHECK(bk_name_blanks(name_of(" \t one two")) == 3);
+    TEST_CHECK(bk_name_blanks(name_of(" \t ")) == 3);
+    TEST_CHECK(bk_name_blanks(name_of(" \n ")) == 1); // Only spaces and tabs.
+    TEST_CHECK(bk_name_units((bk_name){.text = NULL}) == 0);
+    TEST_CHECK(bk_name_units(name_of("one")) == 3);
+    TEST_CHECK(bk_name_units(name_of("\xC3\xA9\xE4\xB8\x80")) == 2);
+    TEST_CHECK(bk_name_units(name_of("a\xF0\x9F\x98\x80")) == 3); // A pair of UTF-16.
+}
+
 static void ask_for_one_that_is_not_there(void) {
     const bk_names names = names_open();
     (void)bk_names_at(&names, ID_FIRST);
@@ -112,6 +124,7 @@ int main(void) {
     static const test_case cases[] = {
         TEST_CASE(it_is_the_same_as_a_list),
         TEST_CASE(one_that_was_forgotten_is_not_used),
+        TEST_CASE(the_blanks_and_the_units_of_a_text),
         TEST_CASE(misuse_stops_the_program),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));

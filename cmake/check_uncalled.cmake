@@ -1,5 +1,5 @@
-# Each function that a header of the core declares is called by the core, a module or a public
-# header. One that only tests call says nothing of what an app runs, so it belongs to them.
+# Each function that a header of the core or of a module declares is called by the core, a module or
+# a public header. One that only tests call says nothing of what an app runs, so it belongs to them.
 #
 # Usage: cmake -D ROOT=folder -P cmake/check_uncalled.cmake
 cmake_minimum_required(VERSION 3.25)
@@ -18,7 +18,9 @@ foreach(file IN LISTS files)
       set(count_${name} 1)
     endif()
   endforeach()
-  if(file MATCHES "/src/.*\\.h$")
+  # Not the whole path: the clone may be in a folder that is called `src`.
+  file(RELATIVE_PATH place "${ROOT}" "${file}")
+  if(place MATCHES "^(src|modules)/.*\\.h$")
     # The type and the name are in one line, which starts at the first column.
     string(REGEX MATCHALL "\n[a-z_][A-Za-z0-9_ *()]*[ *]bk_[a-z0-9_]+\\(" functions "${text}")
     foreach(function IN LISTS functions)
@@ -32,17 +34,16 @@ foreach(file IN LISTS files)
       endif()
       list(APPEND declared "${name}")
       set(own_${name} ${own})
-      set(file_${name} "${file}")
+      set(place_${name} "${place}")
     endforeach()
   endif()
 endforeach()
 if(NOT declared)
-  message(FATAL_ERROR "No function was found in ${ROOT}/src")
+  message(FATAL_ERROR "No function was found in ${ROOT}")
 endif()
 foreach(name IN LISTS declared)
   if(count_${name} LESS_EQUAL own_${name})
-    file(RELATIVE_PATH path "${ROOT}" "${file_${name}}")
-    list(APPEND problems "${name} of ${path}")
+    list(APPEND problems "${name} of ${place_${name}}")
   endif()
 endforeach()
 if(problems)

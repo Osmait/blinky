@@ -88,6 +88,3 @@ bool bk_vim_is_blank_at(bk_vim_text line, uint32_t at);
 /// How many columns the letter from `at` to `after` takes, if it starts at `column`.
 uint32_t bk_vim_letter_columns(
     bk_vim_text line, uint32_t at, uint32_t after, uint32_t column, uint32_t tab_size);
-uint32_t bk_vim_columns_before(bk_vim_text line, uint32_t at, uint32_t tab_size);
-uint32_t bk_vim_columns_of(bk_vim_text line, uint32_t tab_size);
-uint32_t bk_vim_byte_at_column(bk_vim_text line, uint32_t column, uint32_t tab_size, bool past_end);

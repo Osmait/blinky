@@ -275,7 +275,7 @@ static bool session_is_written(bk_completion *self, uint32_t item) {
     const bk_completion_place place = session_cursor_place(self);
     BK_ASSERT(item < self->list.count);
     if (place.column < one->start) return false;
-    if (place.column - one->start != bk_completion_text_units(insert)) return false;
+    if (place.column - one->start != bk_name_units(insert)) return false;
     if (insert.size > place.text.size) return false;
     const bk_name before = {
         .text = &place.text.text[place.text.size - insert.size], .size = insert.size};

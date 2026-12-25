@@ -459,14 +459,6 @@ static bool variable_clipboard(const variable_ask *ask, bk_slice *value) {
 
 // The text ---------------------------------------------------------------------------------------
 
-static uint32_t variable_blanks(bk_name text) {
-    BK_ASSERT(text.text != NULL || text.size == 0);
-    uint32_t count = 0;
-    while (count < text.size && (text.text[count] == ' ' || text.text[count] == '\t')) count += 1U;
-    BK_ASSERT(count <= text.size);
-    return count;
-}
-
 // The whitespace before the last text that goes before the variable, or of the line of the
 // selection if there is none.
 static bk_slice variable_indent(const variable_ask *ask, bk_slice line) {
@@ -477,7 +469,7 @@ static bk_slice variable_indent(const variable_ask *ask, bk_slice line) {
     uint32_t start = text.size;
     while (start > 0 && text.text[start - 1U] != '\n' && text.text[start - 1U] != '\r') start -= 1U;
     const bk_name last = {.text = &text.text[start], .size = text.size - start};
-    return (bk_slice){.start = indent.start + start, .bytes = variable_blanks(last)};
+    return (bk_slice){.start = indent.start + start, .bytes = bk_name_blanks(last)};
 }
 
 bool bk_snippet_is_pair(
@@ -555,7 +547,7 @@ static bool variable_selected(const variable_ask *ask, const bk_reader *reader, 
     }
     bk_slice line = {.start = 0};
     if (!bk_snippet_copy(room, reader, start - first.column, start, &line)) return false;
-    line.bytes = variable_blanks(bk_slice_name(room, line));
+    line.bytes = bk_name_blanks(bk_slice_name(room, line));
     bk_slice indent = variable_indent(ask, line);
     const bk_name mine = bk_slice_name(room, indent);
     const bk_name old = bk_slice_name(room, line);

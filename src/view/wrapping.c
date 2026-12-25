@@ -4,6 +4,7 @@
 #include "base/result.h"
 #include "base/utf8.h"
 #include "edit/columns.h"
+#include "view/widths.h"
 
 #include <stdbool.h>
 #include <stddef.h>
@@ -369,21 +370,15 @@ uint32_t bk_wrapping_add_plain(
     return count;
 }
 
-static bool han_is(const uint8_t *text) {
-    BK_ASSERT(text != NULL);
-    BK_ASSERT(BK_WRAPPING_HAN_BYTES == 3U);
-    // U+4E00 is E4 B8 80, and U+9FFF is E9 BF BF.
-    return text[0] == 0xE4U ? text[1] >= 0xB8U : text[0] > 0xE4U && text[0] <= 0xE9U;
-}
-
 uint32_t bk_wrapping_add_han(
     bk_wrapping *wrapping, const bk_wrapping_options *options, const bk_wrapping_run *run) {
     BK_ASSERT(run->at >= wrapping->row_start);
     if (options->is_cutting_escaped) return 0;
     const uint32_t count_max = run_room(wrapping, run);
+    _Static_assert(BK_WRAPPING_HAN_BYTES == BK_WIDTHS_HAN_BYTES, "the same letters");
     const uint8_t *next = run->text;
     uint32_t count = 0;
-    while (count < count_max && han_is(next)) {
+    while (count < count_max && bk_widths_is_han(next)) {
         count += 1;
         next += BK_WRAPPING_HAN_BYTES;
     }

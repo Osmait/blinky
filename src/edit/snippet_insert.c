@@ -36,14 +36,6 @@ typedef struct insertion {
 
 // Whitespace -------------------------------------------------------------------------------------
 
-static uint32_t insert_blanks(bk_name text) {
-    BK_ASSERT(text.text != NULL || text.size == 0);
-    uint32_t count = 0;
-    while (count < text.size && (text.text[count] == ' ' || text.text[count] == '\t')) count += 1U;
-    BK_ASSERT(count <= text.size);
-    return count;
-}
-
 // The columns after some whitespace that starts at `width`. A tab goes to the next stop of
 // `indentSize`, as Monaco counts here.
 static uint32_t insert_width(
@@ -59,9 +51,9 @@ static uint32_t insert_width(
 
 void bk_snippet_put_line(
     bk_snippet_room *room, const bk_editor_settings *settings, bk_name leading, bk_name line) {
-    BK_ASSERT(insert_blanks(leading) == leading.size);
+    BK_ASSERT(bk_name_blanks(leading) == leading.size);
     BK_ASSERT(line.text != NULL || line.size == 0);
-    const uint32_t blanks = insert_blanks(line);
+    const uint32_t blanks = bk_name_blanks(line);
     const uint32_t width = insert_width(
         settings, line, blanks, insert_width(settings, leading, leading.size, 0));
     const uint32_t bytes = bk_indent_text(settings, width, NULL);

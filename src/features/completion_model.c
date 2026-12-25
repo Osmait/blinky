@@ -74,12 +74,8 @@ static void model_pattern(bk_completion_model *model, uint32_t units) {
     const bool is_cut = model->line_bytes == BK_COMPLETION_LINE_BYTES_MAX && start == 0;
     bk_fuzzy_pattern_read(
         &model->pattern, is_cut ? (bk_name){.text = word.text} : word, model->is_graceful_now);
-    uint32_t blanks = 0;
-    while (blanks < word.size && (word.text[blanks] == ' ' || word.text[blanks] == '\t')) {
-        blanks += 1U;
-    }
     model->pattern_units = units;
-    model->pattern_blanks = blanks;
+    model->pattern_blanks = bk_name_blanks(word);
     model->pattern_start = UINT32_MAX;
 }
 

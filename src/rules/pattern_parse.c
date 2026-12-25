@@ -84,20 +84,14 @@ static uint32_t parse_letter(bk_pattern_workshop *shop) {
     return bk_utf8_point(letter);
 }
 
-static uint32_t hex_value(uint8_t digit) {
-    if (digit >= '0' && digit <= '9') return digit - (uint32_t)'0';
-    const uint32_t letter = digit | 0x20U;
-    return letter >= 'a' && letter <= 'f' ? letter - (uint32_t)'a' + 10U : 16U;
-}
-
 // So many digits. If there are less, nothing moves.
 static bool parse_hex(bk_pattern_workshop *shop, uint32_t count, uint32_t *value) {
     BK_ASSERT(count > 0);
     BK_ASSERT(count <= 4);
     uint32_t sum = 0;
     for (uint32_t index = 0; index < count; index += 1) {
-        const uint32_t digit = hex_value(parse_look(shop, index));
-        if (digit == 16) return false;
+        const uint32_t digit = bk_byte_hex(parse_look(shop, index));
+        if (digit == BK_BYTE_NOT_HEX) return false;
         sum = (sum << 4U) | digit;
     }
     shop->at += count;
@@ -493,8 +487,8 @@ static bool parse_unicode(bk_pattern_workshop *shop, uint32_t *letter) {
     if ((shop->flags & BK_PATTERN_UNICODE) != 0 && parse_skip(shop, "{")) {
         uint32_t value = 0;
         uint32_t digits = 0;
-        for (; hex_value(parse_look(shop, 0)) < 16; digits += 1) {
-            value = (value << 4U) | hex_value(parse_look(shop, 0));
+        for (; bk_byte_hex(parse_look(shop, 0)) != BK_BYTE_NOT_HEX; digits += 1) {
+            value = (value << 4U) | bk_byte_hex(parse_look(shop, 0));
             shop->at += 1;
             if (value > BK_PATTERN_POINT_MAX) break;
         }

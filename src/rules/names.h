@@ -14,6 +14,12 @@ typedef struct bk_name {
     uint32_t size;
 } bk_name;
 
+/// How many spaces and tabs a text starts with.
+uint32_t bk_name_blanks(bk_name name);
+
+/// How many units of UTF-16 a text has.
+uint32_t bk_name_units(bk_name name);
+
 typedef struct bk_name_slot {
     uint32_t start; // In the bytes. If it is free, the next free one.
     uint32_t size;  // `BK_NAME_NONE` if it is free.

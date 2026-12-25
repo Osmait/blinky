@@ -3,9 +3,11 @@
 #pragma once
 
 #include "base/arena.h"
+#include "base/assert.h"
 #include "base/result.h"
 
 #include <stdbool.h>
+#include <stddef.h>
 #include <stdint.h>
 
 /// A longer letter, as one with many accents, is as wide as its first ones.
@@ -88,7 +90,11 @@ uint32_t bk_widths_han_run(const bk_widths *widths, const uint8_t *text, uint32_
 #define BK_WIDTHS_HAN_BYTES 3U
 
 /// Whether a text of two bytes or more starts with a letter of `bk_widths_han_run`.
-bool bk_widths_is_han(const uint8_t *text);
+static inline bool bk_widths_is_han(const uint8_t *text) {
+    BK_ASSERT(text != NULL);
+    // U+4E00 is E4 B8 80, and U+9FFF is E9 BF BF.
+    return text[0] == 0xE4U ? text[1] >= 0xB8U : text[0] > 0xE4U && text[0] <= 0xE9U;
+}
 
 /// The widest of the letters of ASCII that can be seen, or zero if some are not known.
 uint32_t bk_widths_plain_widest(const bk_widths *widths, bk_font font);

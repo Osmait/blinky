@@ -7,6 +7,7 @@
 #include "base/result.h"
 #include "blinky.h"
 #include "blinky_lsp.h"
+#include "lsp/answers.h"
 #include "lsp/capabilities.h"
 #include "lsp/frame.h"
 #include "lsp/glance.h"
@@ -388,14 +389,6 @@ static void client_ended(bk_lsp_client *self, blk_lsp_event *event) {
     BK_ASSERT(event->request == 0);
 }
 
-static blk_piece client_text(const bk_json *json, uint32_t node) {
-    if (!bk_json_is(json, node, BK_JSON_STRING)) return (blk_piece){.text = NULL};
-    const bk_json_node *text = &json->nodes[node];
-    BK_ASSERT(text->start <= json->text_bytes);
-    BK_ASSERT(text->count <= json->text_bytes - text->start);
-    return (blk_piece){.text = &json->text[text->start], .text_bytes = text->count};
-}
-
 static void client_failed(const bk_json *json, uint32_t error, blk_lsp_event *event) {
     int64_t code = 0;
     BK_ASSERT(error != BK_JSON_NONE);
@@ -405,7 +398,7 @@ static void client_failed(const bk_json *json, uint32_t error, blk_lsp_event *ev
                          code >= INT32_MIN && code <= INT32_MAX && code != 0;
     event->code = is_code ? (int32_t)code : BLK_LSP_CODE_INTERNAL;
     event->is_own_code = is_code ? 0 : 1;
-    event->message = client_text(json, bk_json_member(json, error, "message"));
+    event->message = bk_lsp_text_of(json, bk_json_member(json, error, "message"));
     BK_ASSERT(event->code != 0);
 }
 
@@ -570,7 +563,7 @@ static bool client_message(bk_lsp_client *self, blk_lsp_event *event) {
         // One that somebody cancelled is not for the app. What has no number is.
         return client_answered(self, id, event) || !bk_json_is(json, id, BK_JSON_NUMBER);
     }
-    const blk_piece text = client_text(json, name);
+    const blk_piece text = bk_lsp_text_of(json, name);
     const uint32_t method = bk_lsp_method_find(text.text, (uint32_t)text.text_bytes);
     client_event_clear(event, BLK_LSP_MORE);
     event->method = method == BK_LSP_METHODS_COUNT ? BLK_LSP_NONE : method;

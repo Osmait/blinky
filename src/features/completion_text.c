@@ -174,13 +174,6 @@ bool bk_completion_text_is_number(bk_name text) {
     return is_infinity || text_is_decimal(text, start, end);
 }
 
-uint32_t bk_completion_text_units(bk_name text) {
-    BK_ASSERT(text.text != NULL || text.size == 0);
-    const uint32_t units = text.size > 0 ? bk_utf8_count(text.text, text.size).units : 0;
-    BK_ASSERT(units <= text.size);
-    return units;
-}
-
 uint32_t bk_completion_text_from_end(bk_name text, uint32_t units) {
     uint32_t at = text.size;
     BK_ASSERT(text.text != NULL || text.size == 0);

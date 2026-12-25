@@ -69,13 +69,6 @@ static const bk_language *closing_language(const bk_editor *editor) {
     return &editor->languages->languages[editor->language];
 }
 
-static uint32_t closing_units(bk_name text) {
-    BK_ASSERT(text.text != NULL || text.size == 0);
-    const uint32_t units = text.size == 0 ? 0U : bk_utf8_count(text.text, text.size).units;
-    BK_ASSERT(units <= text.size);
-    return units;
-}
-
 static bool closing_starts_with(bk_name text, bk_name start) {
     BK_ASSERT(text.text != NULL || text.size == 0);
     BK_ASSERT(start.text != NULL || start.size == 0);
@@ -235,7 +228,7 @@ static const bk_pair *closing_find_open(
         if (pair->kind != BK_PAIR_CLOSING) continue;
         const bk_name open = closing_text(editor, pair->open);
         if (!closing_ends_with(open, typed)) continue;
-        const uint32_t units = closing_units(open);
+        const uint32_t units = bk_name_units(open);
         if (found != NULL && units <= found_units) continue;
         bool is_match = true;
         for (uint32_t cursor = 0; cursor < editor->cursors.count && is_match; cursor += 1) {
@@ -257,7 +250,7 @@ static const bk_pair *closing_contained(const bk_editor *editor, const bk_pair *
     BK_ASSERT(pair->kind == BK_PAIR_CLOSING);
     const bk_name open = closing_text(editor, pair->open);
     const bk_name close = closing_text(editor, pair->close);
-    if (closing_units(open) <= 1U) return NULL;
+    if (bk_name_units(open) <= 1U) return NULL;
     const bk_language *language = closing_language(editor);
     const bk_pair *found = NULL;
     uint32_t found_units = 0;
@@ -270,7 +263,7 @@ static const bk_pair *closing_contained(const bk_editor *editor, const bk_pair *
         if ((other_close.size == 0) != (close.size == 0)) continue;
         if (closing_is_same(other_open, open) || !closing_has(open, other_open)) continue;
         if (!closing_ends_with(close, other_close)) continue;
-        const uint32_t units = closing_units(other_open);
+        const uint32_t units = bk_name_units(other_open);
         if (found != NULL && units <= found_units) continue;
         found = other;
         found_units = units;
@@ -436,7 +429,7 @@ static bool closing_closes_at(
         }
         if (editor->ask.has_need) return false;
     }
-    const bool is_single = closing_units(closing_text(editor, ask->pair->open)) == 1U;
+    const bool is_single = bk_name_units(closing_text(editor, ask->pair->open)) == 1U;
     const bool is_word_quote = ask->typed.text[0] == '\'' || ask->typed.text[0] == '"';
     const uint32_t before = place.column - ask->back;
     if (is_single && ask->typed.size == 1 && is_word_quote && ask->when != BK_CLOSE_ALWAYS &&
@@ -508,8 +501,8 @@ static bool closing_closes_with(const bk_editor *editor, bk_name typed) {
         const bk_pair *pair = &language->pairs[index];
         if (pair->kind != BK_PAIR_CLOSING) continue;
         const bk_name close = closing_text(editor, pair->close);
-        if (closing_units(closing_text(editor, pair->open)) != 1U) continue;
-        if (closing_units(close) == 1U && closing_is_same(close, typed)) return true;
+        if (bk_name_units(closing_text(editor, pair->open)) != 1U) continue;
+        if (bk_name_units(close) == 1U && closing_is_same(close, typed)) return true;
     }
     return false;
 }
@@ -525,7 +518,7 @@ bool bk_closing_open_of(const bk_editor *editor, bk_name typed, bk_name *open) {
         if (pair->kind != BK_PAIR_CLOSING) continue;
         const bk_name close = closing_text(editor, pair->close);
         const bk_name text = closing_text(editor, pair->open);
-        if (closing_units(text) != 1U || !closing_is_same(close, typed)) continue;
+        if (bk_name_units(text) != 1U || !closing_is_same(close, typed)) continue;
         *open = text;
         count += 1U;
     }
@@ -596,7 +589,7 @@ static const bk_pair *closing_pair_around(
         if (pair->kind != BK_PAIR_CLOSING) continue;
         const bk_name open = closing_text(editor, pair->open);
         const bk_name close = closing_text(editor, pair->close);
-        if (closing_units(open) != 1U || closing_units(close) != 1U) continue;
+        if (bk_name_units(open) != 1U || bk_name_units(close) != 1U) continue;
         if (closing_ends_with(left, open) && closing_starts_with(right, close)) return pair;
     }
     return NULL;
