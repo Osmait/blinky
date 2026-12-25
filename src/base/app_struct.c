@@ -3,7 +3,6 @@
 #include "base/assert.h"
 #include "base/memory.h"
 
-#include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
 
@@ -17,21 +16,23 @@ static uint32_t struct_size(const void *given) {
     return size;
 }
 
-bool bk_app_struct_fits(const void *given, uint32_t first_bytes, uint32_t now_bytes) {
+blk_result bk_app_struct_fits(const void *given, uint32_t first_bytes, uint32_t now_bytes) {
     BK_ASSERT(first_bytes >= SIZE_BYTES);
     BK_ASSERT(first_bytes <= now_bytes);
     const uint32_t size = struct_size(given);
-    return size >= first_bytes && size <= now_bytes;
+    if (size > now_bytes) return BLK_UNSUPPORTED;
+    return size >= first_bytes ? BLK_OK : BLK_INVALID;
 }
 
-bool bk_app_struct_read(void *own, const void *given, uint32_t first_bytes, uint32_t now_bytes) {
+blk_result bk_app_struct_read(
+    void *own, const void *given, uint32_t first_bytes, uint32_t now_bytes) {
     BK_ASSERT(own != NULL);
     BK_ASSERT(own != given);
-    const bool fits = bk_app_struct_fits(given, first_bytes, now_bytes);
-    const uint32_t size = fits ? struct_size(given) : 0;
+    const blk_result known = bk_app_struct_fits(given, first_bytes, now_bytes);
+    const uint32_t size = known == BLK_OK ? struct_size(given) : 0;
     bk_memory_copy(own, given, size);
     if (size < now_bytes) bk_memory_zero((uint8_t *)own + size, now_bytes - size);
-    return fits;
+    return known;
 }
 
 void bk_app_struct_write(void *answer, const void *own, uint32_t now_bytes) {

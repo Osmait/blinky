@@ -108,7 +108,8 @@ const api_view *bk_api_view_const(const blk_view *view) {
 
 blk_result blk_view_settings_usual(blk_view_settings *settings) {
     BK_ASSERT(settings != NULL);
-    if (!bk_app_view_settings_fits(settings)) return BLK_INVALID;
+    const blk_result known = bk_app_view_settings_fits(settings);
+    if (known != BLK_OK) return known;
     const blk_view_settings own = {.flags = BLK_VIEW_PAST_LAST_LINE | BLK_VIEW_SHOWS_CONTROL,
         .units = 1,
         .wrap_override_first = BLK_WRAP_INHERIT,
@@ -145,21 +146,23 @@ static bool pixels_are_good(const blk_view_settings *settings) {
     return settings->row_height > 0;
 }
 
-static bool view_settings_are_good(const blk_view_settings *settings, uint32_t row_bytes_max) {
+static blk_result view_settings_check(const blk_view_settings *settings, uint32_t row_bytes_max) {
     BK_ASSERT(settings != NULL);
     BK_ASSERT(row_bytes_max > 0);
-    if (settings->flags > VIEW_FLAGS_ALL) return false;
-    if (settings->row_bytes_max > row_bytes_max) return false;
-    if (settings->wrap > BLK_WRAP_BOUNDED) return false;
-    if (settings->wrap_override_first > BLK_WRAP_INHERIT) return false;
-    if (settings->wrap_override_last > BLK_WRAP_INHERIT) return false;
-    if (settings->wrap_indent > BLK_WRAP_INDENT_DEEP) return false;
-    if (settings->whitespace > BLK_WHITESPACE_ALL) return false;
-    if (!pixels_are_good(settings) || !letters_are_good(settings)) return false;
+    if (settings->flags > VIEW_FLAGS_ALL) return BLK_UNSUPPORTED;
+    if (settings->row_bytes_max > row_bytes_max) return BLK_INVALID;
+    if (settings->wrap > BLK_WRAP_BOUNDED) return BLK_UNSUPPORTED;
+    if (settings->wrap_override_first > BLK_WRAP_INHERIT) return BLK_UNSUPPORTED;
+    if (settings->wrap_override_last > BLK_WRAP_INHERIT) return BLK_UNSUPPORTED;
+    if (settings->wrap_indent > BLK_WRAP_INDENT_DEEP) return BLK_UNSUPPORTED;
+    if (settings->whitespace > BLK_WHITESPACE_ALL) return BLK_UNSUPPORTED;
+    if (!pixels_are_good(settings) || !letters_are_good(settings)) return BLK_INVALID;
     const blk_piece *before = &settings->break_before;
     const blk_piece *after = &settings->break_after;
-    return bk_api_text_is_good(before->text, before->text_bytes) &&
-           bk_api_text_is_good(after->text, after->text_bytes);
+    return (bk_api_text_is_good(before->text, before->text_bytes) &&
+               bk_api_text_is_good(after->text, after->text_bytes))
+               ? BLK_OK
+               : BLK_INVALID;
 }
 
 static bool has_flag(const blk_view_settings *settings, uint32_t flag) {
@@ -306,8 +309,10 @@ blk_result blk_view_settings_set(blk_view *view, const blk_view_settings *settin
     api_view *self = bk_api_view(view);
     BK_ASSERT(settings != NULL);
     blk_view_settings own;
-    if (!bk_app_view_settings_read(&own, settings)) return BLK_INVALID;
-    if (!view_settings_are_good(&own, self->row_bytes_max)) return BLK_INVALID;
+    blk_result known = bk_app_view_settings_read(&own, settings);
+    if (known != BLK_OK) return known;
+    known = view_settings_check(&own, self->row_bytes_max);
+    if (known != BLK_OK) return known;
     BK_ASSERT(own.row_height > 0);
     bk_line_rules rules;
     const bk_result result = break_letters_set(&rules.letters, &own);
@@ -399,27 +404,31 @@ static bool view_limits_are_good(const view_limits *limits, const bk_document *d
     return projection->spans_max >= kept + (4U * ((uint64_t)projection->zones_max + 1U));
 }
 
-static bool view_options_are_good(const blk_view_options *options) {
+static blk_result view_options_check(const blk_view_options *options) {
     BK_ASSERT(options != NULL);
     BK_ASSERT(VIEW_LIMIT_MAX <= BK_SPANS_MAX);
-    if (options->editor == NULL || options->settings == NULL) return false;
-    if (options->reserved != 0) return false;
+    if (options->editor == NULL || options->settings == NULL) return BLK_INVALID;
+    if (options->reserved != 0) return BLK_UNSUPPORTED;
     const uint32_t row_bytes_max = view_limit_or(options->row_bytes_max, ROW_BYTES_USUAL);
-    if (!view_settings_are_good(options->settings, row_bytes_max)) return false;
+    const blk_result known = view_settings_check(options->settings, row_bytes_max);
+    if (known != BLK_OK) return known;
     const bk_editor *editor = bk_api_editor(options->editor);
     const view_limits limits = limits_of(options, editor);
-    return view_limits_are_good(&limits, editor->document);
+    return view_limits_are_good(&limits, editor->document) ? BLK_OK : BLK_INVALID;
 }
 
 // Its settings have a version of their own. `own` has the ones of `settings`.
-static bool view_options_read(
+static blk_result view_options_read(
     blk_view_options *own, blk_view_settings *settings, const blk_view_options *options) {
     BK_ASSERT(options != NULL);
     BK_ASSERT(own != options);
-    if (!bk_app_view_options_read(own, options) || own->settings == NULL) return false;
-    if (!bk_app_view_settings_read(settings, own->settings)) return false;
+    blk_result known = bk_app_view_options_read(own, options);
+    if (known != BLK_OK) return known;
+    if (own->settings == NULL) return BLK_INVALID;
+    known = bk_app_view_settings_read(settings, own->settings);
+    if (known != BLK_OK) return known;
     own->settings = settings;
-    return view_options_are_good(own);
+    return view_options_check(own);
 }
 
 static api_view *view_layout(bk_arena *arena, const view_limits *limits) {
@@ -491,7 +500,8 @@ blk_result blk_view_create(const blk_view_options *options, blk_view **view) {
     BK_ASSERT(view != NULL);
     blk_view_options own;
     blk_view_settings settings;
-    if (!view_options_read(&own, &settings, options)) return BLK_INVALID;
+    const blk_result known = view_options_read(&own, &settings, options);
+    if (known != BLK_OK) return known;
     if (bk_api_editor_view(own.editor) != NULL) return BLK_BUSY;
     bk_editor *editor = bk_api_editor(own.editor);
     const view_limits limits = limits_of(&own, editor);
@@ -563,7 +573,7 @@ void blk_view_finding_set(blk_view *view, blk_finding *finding) {
 blk_result blk_view_echoes_set(blk_view *view, uint32_t place, blk_echoes *echoes) {
     api_view *self = bk_api_view(view);
     BK_ASSERT(self->editor != NULL);
-    if (place >= API_ECHO_PLACES) return BLK_INVALID;
+    if (place >= API_ECHO_PLACES) return BLK_UNSUPPORTED;
     self->echoes[place] = echoes;
     bk_users_use(
         &self->used[VIEW_USES_ECHOES + place], echoes == NULL ? NULL : bk_api_echoes_users(echoes));
@@ -605,7 +615,7 @@ blk_result blk_view_decorations_set(blk_view *view, blk_decorations *decorations
 
 blk_result blk_view_given_set(blk_view *view, uint32_t layer, const blk_given *given) {
     api_view *self = bk_api_view(view);
-    if (layer >= BK_GIVEN_LAYERS) return BLK_INVALID;
+    if (layer >= BK_GIVEN_LAYERS) return BLK_UNSUPPORTED;
     const bk_given *inside = NULL;
     if (given != NULL) {
         inside = bk_api_given(given, self->projection.document);
@@ -768,7 +778,7 @@ blk_result blk_view_reveal(
     api_view *self = bk_api_view(view);
     const uint32_t flags_all = 2U * BLK_REVEAL_IS_VERTICAL - 1U;
     BK_ASSERT(self->editor->document == self->projection.document);
-    if (kind > BLK_REVEAL_NEAR_TOP_OUTSIDE || flags > flags_all) return BLK_INVALID;
+    if (kind > BLK_REVEAL_NEAR_TOP_OUTSIDE || flags > flags_all) return BLK_UNSUPPORTED;
     if (!bk_api_range_is_good(self->projection.document, start, end)) return BLK_INVALID;
     const bk_reader reader = bk_document_reader(self->projection.document);
     self->wanted = (api_wanted){.what = BK_REVEAL_RANGE,
@@ -828,12 +838,13 @@ uint32_t blk_view_widths_missing(
     return self->widths.missing_count;
 }
 
-static bool letter_is_good(const blk_letter_width *letter) {
-    if (letter->text_bytes > sizeof(letter->text) || letter->font >= BK_FONTS) return false;
-    if (letter->reserved != 0) return false;
+static blk_result letter_check(const blk_letter_width *letter) {
+    if (letter->text_bytes > sizeof(letter->text) || letter->font >= BK_FONTS) return BLK_INVALID;
+    if (letter->reserved != 0) return BLK_UNSUPPORTED;
     BK_ASSERT(letter->text_bytes <= BK_WIDTH_TEXT_BYTES);
     BK_ASSERT(letter->font < BK_FONTS);
-    return bk_widths_is_good(letter->text, letter->text_bytes, letter->width);
+    return bk_widths_is_good(letter->text, letter->text_bytes, letter->width) ? BLK_OK
+                                                                              : BLK_INVALID;
 }
 
 // Whether all of them have a place in the list. If not, it is as it was.
@@ -860,7 +871,8 @@ blk_result blk_view_widths_set(
     if (self->projection.rules.letter_widths == NULL) return BLK_UNSUPPORTED;
     BK_ASSERT(self->projection.rules.letter_widths == &self->widths);
     for (uint32_t at = 0; at < letters_count; at += 1) {
-        if (!letter_is_good(&letters[at])) return BLK_INVALID;
+        const blk_result known = letter_check(&letters[at]);
+        if (known != BLK_OK) return known;
     }
     if (!letters_have_room(&self->widths, letters, letters_count)) return BLK_LIMIT_REACHED;
     bk_letter_width some[32];

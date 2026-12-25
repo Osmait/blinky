@@ -54,7 +54,7 @@ static void every_way_to_say_a_place(void) {
     TEST_CHECK(position.column == 4);
     TEST_CHECK(blk_text_position_of(text, 7, BLK_ENCODING_UTF32, &position) == BLK_OK);
     TEST_CHECK(position.column == 3);
-    TEST_CHECK(blk_text_position_of(text, 7, 3, &position) == BLK_INVALID);
+    TEST_CHECK(blk_text_position_of(text, 7, 3, &position) == BLK_UNSUPPORTED);
     const blk_position first = {.line = 0, .column = 0};
     TEST_CHECK(
         blk_text_range_find(text, inside, first, BLK_ENCODING_UTF16, &start, &end) == BLK_OK);
@@ -147,7 +147,7 @@ static void a_search_finds(void) {
     TEST_CHECK(blk_search_open(text, &options, &search) == BLK_INVALID);
     options.end = 3;
     options.flags = 4;
-    TEST_CHECK(blk_search_open(text, &options, &search) == BLK_INVALID);
+    TEST_CHECK(blk_search_open(text, &options, &search) == BLK_UNSUPPORTED);
     TEST_CHECK(blk_document_destroy(document) == BLK_OK);
 }
 

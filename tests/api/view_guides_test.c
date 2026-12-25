@@ -92,7 +92,8 @@ static void questions_that_are_wrong(void) {
     wrong[3].rows_count = 0;
     wrong[4].rows_count = 33; // More than `rows_max`.
     for (uint32_t at = 0; at < 5; at += 1) {
-        TEST_CHECK(blk_view_guides(self.world.view, &wrong[at]) == BLK_INVALID);
+        const blk_result expected = at == 1 ? BLK_UNSUPPORTED : BLK_INVALID;
+        TEST_CHECK(blk_view_guides(self.world.view, &wrong[at]) == expected);
     }
     world_close();
 }

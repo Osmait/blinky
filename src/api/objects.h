@@ -116,7 +116,7 @@ void bk_api_formatting_did(
     blk_formatting *formatting, uint32_t typed_last, bool is_paste, bk_spot paste_start);
 
 /// Whether what the app says of a snippet is right, and what is there for its variables.
-bool bk_api_snippet_is_good(const blk_snippet *snippet);
+blk_result bk_api_snippet_check(const blk_snippet *snippet);
 bk_snippet_values bk_api_snippet_values(const blk_snippet *snippet);
 
 /// What remembers how the selections of an editor grew. From now on it starts again.
@@ -156,7 +156,7 @@ const bk_given *bk_api_given(const blk_given *given, const bk_document *document
 
 /// The tokens that an app gives, if they are of the text as it is now and fit in it. `languages`
 /// are the ones that they name, or NULL. The arrays are still the ones of the app.
-bool bk_api_code_tokens(const blk_code_tokens *said, const bk_document *document,
+blk_result bk_api_code_tokens(const blk_code_tokens *said, const bk_document *document,
     const bk_languages *languages, bk_tokens *tokens);
 
 #define API_FINDING_LAYERS_MAX 4U

@@ -35,11 +35,15 @@ static void it_is_made_once(void) {
     view_world_close(&self);
 }
 
-static void refused(view_world *self, const blk_view_options *options) {
+static void refused_as(view_world *self, const blk_view_options *options, blk_result expected) {
     blk_view *other = NULL;
-    TEST_CHECK(blk_view_create(options, &other) == BLK_INVALID);
+    TEST_CHECK(blk_view_create(options, &other) == expected);
     TEST_CHECK(other == NULL);
     TEST_CHECK(self->memory.alive == 2);
+}
+
+static void refused(view_world *self, const blk_view_options *options) {
+    refused_as(self, options, BLK_INVALID);
 }
 
 static void what_is_refused(void) {
@@ -63,13 +67,13 @@ static void what_is_refused(void) {
     refused(&self, &options);
     options = view_world_options(&self);
     self.settings.wrap = BLK_WRAP_INHERIT;
-    refused(&self, &options);
+    refused_as(&self, &options, BLK_UNSUPPORTED);
     options = view_world_options(&self);
     self.settings.width = 65536;
     refused(&self, &options);
     options = view_world_options(&self);
     self.settings.flags = 1024;
-    refused(&self, &options);
+    refused_as(&self, &options, BLK_UNSUPPORTED);
     options = view_world_options(&self);
     self.settings.break_after = (blk_piece){.text = (const uint8_t *)"\xFF", .text_bytes = 1};
     refused(&self, &options);
@@ -209,8 +213,8 @@ static void what_the_app_shows(void) {
     TEST_CHECK(top > 46U * WORLD_ROW && top < 50U * WORLD_ROW);
     TEST_CHECK(blk_view_reveal(self.view, 1, 0, 0, 0) == BLK_INVALID);
     TEST_CHECK(blk_view_reveal(self.view, 0, 5000, 0, 0) == BLK_INVALID);
-    TEST_CHECK(blk_view_reveal(self.view, 0, 0, 7, 0) == BLK_INVALID);
-    TEST_CHECK(blk_view_reveal(self.view, 0, 0, 0, 8) == BLK_INVALID);
+    TEST_CHECK(blk_view_reveal(self.view, 0, 0, 7, 0) == BLK_UNSUPPORTED);
+    TEST_CHECK(blk_view_reveal(self.view, 0, 0, 0, 8) == BLK_UNSUPPORTED);
     TEST_CHECK(blk_view_scroll_set(self.view, UINT64_MAX, UINT64_MAX) == BLK_OK);
     TEST_CHECK(view_world_info(&self).scroll_top == 99U * WORLD_ROW);
     TEST_CHECK(view_world_info(&self).scroll_left == 0);

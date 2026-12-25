@@ -33,9 +33,10 @@ blk_result blk_document_create(const blk_document_options *options, blk_document
     BK_ASSERT(options != NULL);
     BK_ASSERT(document != NULL);
     blk_document_options own;
-    if (!bk_app_document_options_read(&own, options)) return BLK_INVALID;
-    if ((own.flags & ~BLK_DOCUMENT_REPLACES_INVALID) != 0) return BLK_INVALID;
-    if (own.reserved != 0) return BLK_INVALID;
+    const blk_result known = bk_app_document_options_read(&own, options);
+    if (known != BLK_OK) return known;
+    if ((own.flags & ~BLK_DOCUMENT_REPLACES_INVALID) != 0) return BLK_UNSUPPORTED;
+    if (own.reserved != 0) return BLK_UNSUPPORTED;
     if (own.text == NULL && own.text_bytes > 0) return BLK_INVALID;
     const bk_document_options inside = {
         .allocator = own.allocator,
@@ -74,7 +75,8 @@ blk_result blk_document_info_get(const blk_document *document, blk_document_info
     BK_ASSERT(document != NULL);
     const bk_document *inside = bk_api_document_const(document);
     BK_ASSERT(info != NULL);
-    if (!bk_app_document_info_fits(info)) return BLK_INVALID;
+    const blk_result known = bk_app_document_info_fits(info);
+    if (known != BLK_OK) return known;
     BK_ASSERT(inside->content <= inside->content_count);
     const blk_document_info own = {
         .newline = inside->newline_is_pair ? BLK_NEWLINE_CRLF : BLK_NEWLINE_LF,
@@ -92,8 +94,8 @@ blk_result blk_document_info_get(const blk_document *document, blk_document_info
 
 // Edits ------------------------------------------------------------------------------------------
 
-static bool answer_is_good(const blk_answer *answer) {
-    return answer == NULL || bk_app_answer_fits(answer);
+static blk_result answer_check(const blk_answer *answer) {
+    return answer == NULL ? BLK_OK : bk_app_answer_fits(answer);
 }
 
 static blk_result answer_give(bk_result result, const bk_answer *inside, blk_answer *answer) {
@@ -112,23 +114,25 @@ static blk_result answer_give(bk_result result, const bk_answer *inside, blk_ans
     return bk_api_result(result);
 }
 
-static bool edits_are_good(const blk_command *command) {
+static blk_result command_edits_check(const blk_command *command) {
     BK_ASSERT(command != NULL);
     BK_ASSERT(command->flags <= (BLK_COMMAND_CONTINUES | BLK_COMMAND_FORGETS));
-    if (command->edits == NULL && command->count > 0) return false;
+    if (command->edits == NULL && command->count > 0) return BLK_INVALID;
     for (uint32_t index = 0; index < command->count; index += 1) {
         const blk_edit *edit = &command->edits[index];
-        if ((edit->flags & ~BLK_EDIT_MOVES_ANCHORS) != 0 || edit->reserved != 0) return false;
+        if ((edit->flags & ~BLK_EDIT_MOVES_ANCHORS) != 0 || edit->reserved != 0)
+            return BLK_UNSUPPORTED;
     }
-    return true;
+    return BLK_OK;
 }
 
-static bool command_read(const blk_command *command, bk_edit_batch *batch) {
+static blk_result command_read(const blk_command *command, bk_edit_batch *batch) {
     BK_ASSERT(command != NULL);
     BK_ASSERT(batch != NULL);
     blk_command own;
-    if (!bk_app_command_read(&own, command)) return false;
-    if ((own.flags & ~(BLK_COMMAND_CONTINUES | BLK_COMMAND_FORGETS)) != 0) return false;
+    const blk_result known = bk_app_command_read(&own, command);
+    if (known != BLK_OK) return known;
+    if ((own.flags & ~(BLK_COMMAND_CONTINUES | BLK_COMMAND_FORGETS)) != 0) return BLK_UNSUPPORTED;
     *batch = (bk_edit_batch){
         .edits = own.edits,
         .count = own.count,
@@ -136,7 +140,7 @@ static bool command_read(const blk_command *command, bk_edit_batch *batch) {
         .continues = (own.flags & BLK_COMMAND_CONTINUES) != 0,
         .forgets = (own.flags & BLK_COMMAND_FORGETS) != 0,
     };
-    return edits_are_good(&own);
+    return command_edits_check(&own);
 }
 
 blk_result blk_document_edit(
@@ -144,7 +148,9 @@ blk_result blk_document_edit(
     BK_ASSERT(document != NULL);
     BK_ASSERT(command != NULL);
     bk_edit_batch batch;
-    if (!command_read(command, &batch) || !answer_is_good(answer)) return BLK_INVALID;
+    blk_result known = command_read(command, &batch);
+    if (known == BLK_OK) known = answer_check(answer);
+    if (known != BLK_OK) return known;
     bk_answer given = {.missing_bytes = 0};
     const bk_result result = bk_document_edit(bk_api_document(document), &batch, &given);
     return answer_give(result, &given, answer);
@@ -159,7 +165,9 @@ blk_result blk_document_edit_room(blk_document *document, const blk_command *com
     BK_ASSERT(document != NULL);
     BK_ASSERT(command != NULL);
     bk_edit_batch batch;
-    if (!command_read(command, &batch) || !answer_is_good(answer)) return BLK_INVALID;
+    blk_result known = command_read(command, &batch);
+    if (known == BLK_OK) known = answer_check(answer);
+    if (known != BLK_OK) return known;
     if (more_edits > MORE_EDITS_MAX || more_bytes > MORE_BYTES_MAX) return BLK_INVALID;
     bk_answer given = {.missing_bytes = 0};
     const bk_result result = bk_document_edit_room(
@@ -169,7 +177,8 @@ blk_result blk_document_edit_room(blk_document *document, const blk_command *com
 
 blk_result blk_document_undo_room(blk_document *document, uint32_t is_redo, blk_answer *answer) {
     BK_ASSERT(document != NULL);
-    if (!answer_is_good(answer)) return BLK_INVALID;
+    const blk_result known = answer_check(answer);
+    if (known != BLK_OK) return known;
     bk_answer given = {.missing_bytes = 0};
     const bk_result result = bk_document_undo_room(bk_api_document(document), is_redo != 0, &given);
     BK_ASSERT(result != BK_OK || given.missing_bytes == 0);
@@ -180,8 +189,10 @@ blk_result blk_document_newline_set(
     blk_document *document, uint32_t newline, uint32_t flags, blk_answer *answer) {
     BK_ASSERT(document != NULL);
     bk_document *inside = bk_api_document(document);
-    if (newline > BLK_NEWLINE_CRLF || !answer_is_good(answer)) return BLK_INVALID;
-    if ((flags & ~BLK_COMMAND_CONTINUES) != 0) return BLK_INVALID;
+    if (newline > BLK_NEWLINE_CRLF) return BLK_UNSUPPORTED;
+    const blk_result known = answer_check(answer);
+    if (known != BLK_OK) return known;
+    if ((flags & ~BLK_COMMAND_CONTINUES) != 0) return BLK_UNSUPPORTED;
     bk_answer given = {.missing_bytes = 0};
     const bk_result result = bk_document_newline_set(
         inside, newline == BLK_NEWLINE_CRLF, flags == BLK_COMMAND_CONTINUES, &given);
@@ -193,7 +204,8 @@ blk_result blk_document_newline_set(
 blk_result blk_document_undo(blk_document *document, blk_answer *answer) {
     BK_ASSERT(document != NULL);
     bk_document *inside = bk_api_document(document);
-    if (!answer_is_good(answer)) return BLK_INVALID;
+    const blk_result known = answer_check(answer);
+    if (known != BLK_OK) return known;
     bk_answer given = {.missing_bytes = 0};
     const bk_result result = bk_document_undo(inside, &given);
     // Without room to keep what it takes out, the text comes back and there is no redo.
@@ -221,7 +233,8 @@ blk_result blk_document_undo_tag(const blk_document *document, uint32_t is_redo,
 blk_result blk_document_redo(blk_document *document, blk_answer *answer) {
     BK_ASSERT(document != NULL);
     bk_document *inside = bk_api_document(document);
-    if (!answer_is_good(answer)) return BLK_INVALID;
+    const blk_result known = answer_check(answer);
+    if (known != BLK_OK) return known;
     bk_answer given = {.missing_bytes = 0};
     const bk_result result = bk_document_redo(inside, &given);
     BK_ASSERT(result != BK_OK || bk_history_has_undo(&inside->history));
@@ -268,7 +281,7 @@ blk_result blk_anchor_add(
     BK_ASSERT(document != NULL);
     bk_document *inside = bk_api_document(document);
     BK_ASSERT(anchor != NULL);
-    if (side > BLK_SIDE_AFTER) return BLK_INVALID;
+    if (side > BLK_SIDE_AFTER) return BLK_UNSUPPORTED;
     bk_anchor added = {.index = 0};
     const bk_side where = side == BLK_SIDE_BEFORE ? BK_SIDE_BEFORE : BK_SIDE_AFTER;
     const bk_result result = bk_anchor_add(inside, byte, where, &added);

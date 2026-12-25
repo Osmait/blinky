@@ -46,7 +46,8 @@ blk_result blk_view_near(
 blk_result blk_editor_hint_place(blk_editor *editor, uint64_t place, blk_hint_place *found) {
     bk_editor *inside = bk_api_editor(editor);
     BK_ASSERT(found != NULL);
-    if (!bk_app_hint_place_fits(found)) return BLK_INVALID;
+    const blk_result known = bk_app_hint_place_fits(found);
+    if (known != BLK_OK) return known;
     if (inside->is_in_sequence) return BLK_BUSY;
     const bk_reader reader = bk_document_reader(inside->document);
     if (place > bk_reader_end(&reader).of[BK_SUM_BYTES]) return BLK_INVALID;
@@ -61,21 +62,22 @@ blk_result blk_editor_hint_place(blk_editor *editor, uint64_t place, blk_hint_pl
     return BLK_OK;
 }
 
-static bool labels_are_good(const blk_hint_label *labels, uint32_t count) {
-    if (labels == NULL && count > 0) return false;
-    if (!bk_hint_labels_are_good(labels, count)) return false;
+static blk_result labels_check(const blk_hint_label *labels, uint32_t count) {
+    if (labels == NULL && count > 0) return BLK_INVALID;
+    if (!bk_hint_labels_are_good(labels, count)) return BLK_INVALID;
     for (uint32_t index = 0; index < count; index += 1) {
         const blk_piece text = labels[index].text;
         BK_ASSERT(text.text_bytes <= UINT16_MAX);
-        if (!bk_api_text_is_good(text.text, text.text_bytes)) return false;
-        if (labels[index].reserved != 0) return false;
+        if (!bk_api_text_is_good(text.text, text.text_bytes)) return BLK_INVALID;
+        if (labels[index].reserved != 0) return BLK_UNSUPPORTED;
     }
     BK_ASSERT(labels != NULL || count == 0);
-    return true;
+    return BLK_OK;
 }
 
 blk_result blk_hint_labels_fit(blk_hint_label *labels, uint32_t count, uint32_t units_max) {
-    if (!labels_are_good(labels, count)) return BLK_INVALID;
+    const blk_result known = labels_check(labels, count);
+    if (known != BLK_OK) return known;
     bk_hint_labels_fit(labels, count, units_max);
     BK_ASSERT(count == 0 || labels[0].shown <= BLK_HINT_LABEL_CUT);
     BK_ASSERT(count == 0 || labels[0].shown_bytes <= labels[0].text.text_bytes);
@@ -84,7 +86,8 @@ blk_result blk_hint_labels_fit(blk_hint_label *labels, uint32_t count, uint32_t 
 
 blk_result blk_hint_labels_keep(
     blk_hint_label *now, uint32_t now_count, const uint32_t *had, uint32_t had_count) {
-    if (!labels_are_good(now, now_count)) return BLK_INVALID;
+    const blk_result known = labels_check(now, now_count);
+    if (known != BLK_OK) return known;
     if (had == NULL && had_count > 0) return BLK_INVALID;
     BK_ASSERT(now != NULL || now_count == 0);
     bk_hint_labels_keep(now, now_count, had, had_count);

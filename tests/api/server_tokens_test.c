@@ -50,15 +50,15 @@ static void what_a_server_says(void) {
     TEST_CHECK(tokens[0].start == 3 && tokens[0].end == 6 && tokens[0].value == 42);
     // What an app may do wrong.
     said.reserved = 1;
-    TEST_CHECK(blk_server_tokens_read(text, &said, tokens, &count, &wrong) == BLK_INVALID);
+    TEST_CHECK(blk_server_tokens_read(text, &said, tokens, &count, &wrong) == BLK_UNSUPPORTED);
     said.reserved = 0;
     said.encoding = 3;
-    TEST_CHECK(blk_server_tokens_read(text, &said, tokens, &count, &wrong) == BLK_INVALID);
+    TEST_CHECK(blk_server_tokens_read(text, &said, tokens, &count, &wrong) == BLK_UNSUPPORTED);
     change.reserved = 1;
-    TEST_CHECK(blk_server_tokens_change(&change, numbers, 10, &count) == BLK_INVALID);
+    TEST_CHECK(blk_server_tokens_change(&change, numbers, 10, &count) == BLK_UNSUPPORTED);
     change.reserved = 0;
     edit.reserved = 1;
-    TEST_CHECK(blk_server_tokens_change(&change, numbers, 10, &count) == BLK_INVALID);
+    TEST_CHECK(blk_server_tokens_change(&change, numbers, 10, &count) == BLK_UNSUPPORTED);
     edit.reserved = 0;
     change.size = 0;
     TEST_CHECK(blk_server_tokens_change(&change, numbers, 10, &count) == BLK_INVALID);

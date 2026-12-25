@@ -25,22 +25,26 @@ _Static_assert(BLK_BRACKETS_SHOW_NEVER == (uint32_t)BK_BRACKET_SHOW_NEVER, "the 
 _Static_assert(BLK_BRACKETS_SHOW_NEAR == (uint32_t)BK_BRACKET_SHOW_NEAR, "the same number");
 _Static_assert(BLK_BRACKETS_SHOW_ALWAYS == (uint32_t)BK_BRACKET_SHOW_ALWAYS, "the same number");
 
-static bool bracket_looks_are_good(const blk_bracket_looks *looks) {
+static blk_result bracket_looks_check(const blk_bracket_looks *looks) {
     BK_ASSERT(looks != NULL);
     BK_ASSERT(BK_LANES_MAX > 0);
-    if (looks->shows > BLK_BRACKETS_SHOW_ALWAYS) return false;
-    if (looks->looks_count > UINT32_MAX - looks->look_first) return false;
+    if (looks->shows > BLK_BRACKETS_SHOW_ALWAYS) return BLK_UNSUPPORTED;
+    if (looks->looks_count > UINT32_MAX - looks->look_first) return BLK_INVALID;
     const blk_decoration *match = &looks->match;
-    if ((match->paint & ~BK_PAINT_ALL) != 0 || (match->paint & BK_PAINT_GLYPH) != 0) return false;
-    return (match->flags & ~BK_DECORATION_FLAGS) == 0 && match->lane < BK_LANES_MAX;
+    if ((match->paint & ~BK_PAINT_ALL) != 0) return BLK_UNSUPPORTED;
+    if ((match->paint & BK_PAINT_GLYPH) != 0) return BLK_INVALID;
+    if ((match->flags & ~BK_DECORATION_FLAGS) != 0) return BLK_UNSUPPORTED;
+    return match->lane < BK_LANES_MAX ? BLK_OK : BLK_INVALID;
 }
 
 blk_result blk_view_brackets_set(blk_view *view, const blk_bracket_looks *looks) {
     api_view *self = bk_api_view(view);
     blk_bracket_looks own = {.shows = BLK_BRACKETS_SHOW_NEVER};
     if (looks != NULL) {
-        if (!bk_app_bracket_looks_read(&own, looks)) return BLK_INVALID;
-        if (!bracket_looks_are_good(&own)) return BLK_INVALID;
+        blk_result known = bk_app_bracket_looks_read(&own, looks);
+        if (known != BLK_OK) return known;
+        known = bracket_looks_check(&own);
+        if (known != BLK_OK) return known;
     }
     self->bracket_looks = own;
     BK_ASSERT(self->bracket_looks.shows <= BLK_BRACKETS_SHOW_ALWAYS);

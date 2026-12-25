@@ -43,29 +43,30 @@ _Static_assert(offsetof(bk_addresses, at) == 0, "the first one");
 _Static_assert(offsetof(bk_tints, at) == 0, "the first one");
 _Static_assert(offsetof(bk_lookalikes, at) == 0, "the first one");
 
-static bool scan_options_are_good(const blk_lookalike_options *options) {
+static blk_result scan_options_check(const blk_lookalike_options *options) {
     BK_ASSERT(options != NULL);
-    if (options->kinds > LOOKALIKES_ALL) return false;
-    if ((options->languages & ~bk_lookalike_languages()) != 0) return false;
-    if (options->allowed_count > BLK_LOOKALIKE_ALLOWED_MAX) return false;
-    if (options->allowed == NULL && options->allowed_count > 0) return false;
+    if (options->kinds > LOOKALIKES_ALL) return BLK_UNSUPPORTED;
+    if ((options->languages & ~bk_lookalike_languages()) != 0) return BLK_UNSUPPORTED;
+    if (options->allowed_count > BLK_LOOKALIKE_ALLOWED_MAX) return BLK_INVALID;
+    if (options->allowed == NULL && options->allowed_count > 0) return BLK_INVALID;
     for (uint32_t index = 1; index < options->allowed_count; index += 1) {
-        if (options->allowed[index - 1U] >= options->allowed[index]) return false;
+        if (options->allowed[index - 1U] >= options->allowed[index]) return BLK_INVALID;
     }
     BK_ASSERT(options->allowed_count <= BK_LOOKALIKE_ALLOWED_MAX);
     BK_ASSERT(options->kinds <= LOOKALIKES_ALL);
-    return true;
+    return BLK_OK;
 }
 
-// NULL, a version that is not known and what is wrong are the same.
-static bool scan_options_read(blk_lookalike_options *own, const blk_lookalike_options *options) {
+static blk_result scan_options_read(
+    blk_lookalike_options *own, const blk_lookalike_options *options) {
     BK_ASSERT(own != NULL);
-    if (options == NULL) return false;
-    return bk_app_lookalike_options_read(own, options) && scan_options_are_good(own);
+    if (options == NULL) return BLK_INVALID;
+    const blk_result known = bk_app_lookalike_options_read(own, options);
+    return known == BLK_OK ? scan_options_check(own) : known;
 }
 
 static bk_lookalike_options scan_options(const blk_lookalike_options *options) {
-    BK_ASSERT(scan_options_are_good(options));
+    BK_ASSERT(scan_options_check(options) == BLK_OK);
     BK_ASSERT(options->allowed != NULL || options->allowed_count == 0);
     return (bk_lookalike_options){.allowed = options->allowed,
         .allowed_count = options->allowed_count,
@@ -85,7 +86,9 @@ blk_result blk_scan_open(const blk_text *text, uint32_t what, uint32_t line, blk
     BK_ASSERT(text != NULL);
     BK_ASSERT(scan != NULL);
     const bk_reader *reader = bk_api_reader(text);
-    if (!bk_app_scan_fits(scan) || what > BLK_SCAN_LOOKALIKES) return BLK_INVALID;
+    const blk_result known = bk_app_scan_fits(scan);
+    if (known != BLK_OK) return known;
+    if (what > BLK_SCAN_LOOKALIKES) return BLK_UNSUPPORTED;
     if (line > bk_reader_end(reader).of[BK_SUM_BREAKS]) return BLK_INVALID;
     const bk_line start = {line};
     scan_place place = {.addresses = {.at = 0}};
@@ -170,10 +173,15 @@ blk_result blk_scan_next(const blk_text *text, blk_scan *scan, const blk_lookali
     BK_ASSERT(found != NULL);
     const bk_reader *reader = bk_api_reader(text);
     blk_scan own;
-    if (!bk_app_scan_read(&own, scan) || own.what > BLK_SCAN_LOOKALIKES) return BLK_INVALID;
+    const blk_result known = bk_app_scan_read(&own, scan);
+    if (known != BLK_OK) return known;
+    if (own.what > BLK_SCAN_LOOKALIKES) return BLK_UNSUPPORTED;
     blk_lookalike_options asked = {.kinds = 0};
     const bool is_asked = own.what == BLK_SCAN_LOOKALIKES;
-    if (is_asked && !scan_options_read(&asked, options)) return BLK_INVALID;
+    if (is_asked) {
+        const blk_result read = scan_options_read(&asked, options);
+        if (read != BLK_OK) return read;
+    }
     if (!scan_end_is_good(reader, to)) return BLK_INVALID;
     scan_place place;
     bk_memory_copy(&place, own.inside, sizeof(place));
@@ -199,7 +207,7 @@ blk_result blk_tint_write(
     const blk_tint *tint, uint32_t form, uint8_t text[BLK_TINT_TEXT_MAX], uint32_t *text_bytes) {
     BK_ASSERT(tint != NULL);
     BK_ASSERT(text_bytes != NULL);
-    if (form > BLK_TINT_HEX || tint->reserved != 0) return BLK_INVALID;
+    if (form > BLK_TINT_HEX || tint->reserved != 0) return BLK_UNSUPPORTED;
     if (tint->alpha > BK_TINT_ALPHA_MAX) return BLK_INVALID;
     const bk_tint inside = {
         .red = tint->red, .green = tint->green, .blue = tint->blue, .alpha = (uint16_t)tint->alpha};
@@ -226,7 +234,7 @@ const char *blk_lookalike_language_name(uint32_t language) {
 uint32_t blk_lookalike_usual_in(const blk_lookalike_options *options, uint32_t letter) {
     BK_ASSERT(options != NULL);
     blk_lookalike_options own;
-    if (!scan_options_read(&own, options) || letter > 0x10FFFFU) return 0;
+    if (scan_options_read(&own, options) != BLK_OK || letter > 0x10FFFFU) return 0;
     const bk_lookalike_options inside = scan_options(&own);
     const uint32_t usual = bk_lookalike_usual_in(&inside, letter);
     BK_ASSERT((usual & ~bk_lookalike_languages()) == 0);

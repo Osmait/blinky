@@ -184,7 +184,7 @@ blk_result blk_vim_keys(
     bk_vim_window *window = bk_vim_call_window(vim, window_number);
     bk_vim_text text = {0};
     if (window == NULL || !bk_vim_call_text(keys, vim->scratch.size, &text)) return BLK_INVALID;
-    if ((flags & ~(BLK_VIM_KEYS_MAP | BLK_VIM_KEYS_FIRST)) != 0) return BLK_INVALID;
+    if ((flags & ~(BLK_VIM_KEYS_MAP | BLK_VIM_KEYS_FIRST)) != 0) return BLK_UNSUPPORTED;
     const blk_result started = calls_start(window, time_ms);
     if (started != BLK_OK) return started;
     bk_vim_keys read = bk_vim_keys_open(&vim->scratch);
@@ -271,8 +271,10 @@ blk_result blk_vim_answer(
     blk_vim_reply own = {0};
     bk_vim_text text = {0};
     bk_vim_text message = {0};
-    if (!bk_app_vim_reply_read(&own, reply) || own.reserved != 0) return BLK_INVALID;
-    if (own.text_kind > BLK_VIM_BLOCK) return BLK_INVALID;
+    const blk_result known = bk_app_vim_reply_read(&own, reply);
+    if (known != BLK_OK) return known;
+    if (own.reserved != 0) return BLK_UNSUPPORTED;
+    if (own.text_kind > BLK_VIM_BLOCK) return BLK_UNSUPPORTED;
     if (!bk_vim_call_text(own.text, vim->registers.room, &text)) return BLK_INVALID;
     if (!bk_vim_call_text(own.message, vim->scratch.size, &message)) return BLK_INVALID;
     const bk_vim_blocked blocked = vim->blocked;

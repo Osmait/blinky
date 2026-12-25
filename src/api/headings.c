@@ -48,11 +48,13 @@ static api_headings *headings_of(blk_headings *headings) {
     return same;
 }
 
-static bool headings_options_are_good(const blk_headings_options *options) {
+static blk_result headings_options_check(const blk_headings_options *options) {
     BK_ASSERT(options != NULL);
     BK_ASSERT(HEADINGS_ALL > 0);
-    if (options->flags == 0 || options->flags > HEADINGS_ALL) return false;
-    return options->pattern.text != NULL || options->pattern.text_bytes == 0;
+    if (options->flags == 0) return BLK_INVALID;
+    if (options->flags > HEADINGS_ALL) return BLK_UNSUPPORTED;
+    return (options->pattern.text != NULL || options->pattern.text_bytes == 0) ? BLK_OK
+                                                                               : BLK_INVALID;
 }
 
 static api_headings *headings_layout(bk_arena *arena) {
@@ -90,8 +92,9 @@ blk_result blk_headings_create(const blk_headings_options *options, blk_headings
     BK_ASSERT(options != NULL);
     BK_ASSERT(headings != NULL);
     blk_headings_options own;
-    if (!bk_app_headings_options_read(&own, options) || !headings_options_are_good(&own))
-        return BLK_INVALID;
+    blk_result known = bk_app_headings_options_read(&own, options);
+    if (known == BLK_OK) known = headings_options_check(&own);
+    if (known != BLK_OK) return known;
     if (own.pattern.text_bytes > HEADING_PATTERN_BYTES_MAX) return BLK_LIMIT_REACHED;
     bk_arena arena = bk_arena_measure();
     (void)headings_layout(&arena);

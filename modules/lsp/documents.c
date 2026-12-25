@@ -69,7 +69,8 @@ blk_result blk_lsp_notebook_open(
     BK_ASSERT(notebook_number != NULL);
     if (notebook == NULL) return BLK_INVALID;
     blk_lsp_notebook own;
-    if (!bk_app_lsp_notebook_read(&own, notebook)) return BLK_INVALID;
+    const blk_result known = bk_app_lsp_notebook_read(&own, notebook);
+    if (known != BLK_OK) return known;
     if (!bk_lsp_is_text(own.address) || !bk_lsp_is_text(own.type)) return BLK_INVALID;
     if (!cells_are_good(own.cells, own.cells_count)) return BLK_INVALID;
     return bk_lsp_result(bk_lsp_notebooks_open(&lsp->sync, &lsp->client, &own, notebook_number));
@@ -80,7 +81,9 @@ blk_result blk_lsp_notebook_changed(blk_lsp *lsp, const blk_lsp_cells_change *ch
     BK_ASSERT(lsp->sync.notebooks_max > 0);
     if (change == NULL) return BLK_INVALID;
     blk_lsp_cells_change own;
-    if (!bk_app_lsp_cells_change_read(&own, change) || own.reserved != 0) return BLK_INVALID;
+    const blk_result known = bk_app_lsp_cells_change_read(&own, change);
+    if (known != BLK_OK) return known;
+    if (own.reserved != 0) return BLK_UNSUPPORTED;
     if (!cells_are_good(own.cells, own.cells_count)) return BLK_INVALID;
     return bk_lsp_result(bk_lsp_notebooks_changed(&lsp->sync, &lsp->client, &own));
 }
@@ -106,7 +109,8 @@ blk_result blk_lsp_question_ask(blk_lsp *lsp, const blk_lsp_question *question, 
     BK_ASSERT(lsp != NULL);
     BK_ASSERT(question != NULL);
     blk_lsp_question own;
-    if (!bk_app_lsp_question_read(&own, question)) return BLK_INVALID;
+    const blk_result known = bk_app_lsp_question_read(&own, question);
+    if (known != BLK_OK) return known;
     if (!bk_lsp_is_text(own.text) || !bk_lsp_is_text(own.json)) return BLK_INVALID;
     const uint32_t method = own.method;
     const blk_result may = bk_lsp_may_send(lsp, method);

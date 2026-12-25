@@ -383,7 +383,8 @@ static bk_result languages_layout(loader *self, bk_arena *arena, bk_languages *m
     if (!is_measuring) bk_names_clear(&made->names);
     self->names = &made->names;
     for (uint32_t index = 0; index < made->count; index += 1) {
-        if (!bk_grammar_open(&self->data, grammars[index])) return BK_INVALID;
+        const bk_result opened = bk_grammar_open(&self->data, grammars[index]);
+        if (opened != BK_OK) return opened;
         bk_language language;
         language_load(self, arena, &language);
         if (self->is_bad) return BK_INVALID;
@@ -402,7 +403,8 @@ static bk_result languages_fill(loader *self, const blk_allocator *allocator,
     BK_ASSERT(created != NULL);
     BK_ASSERT(measured->count > 0);
     for (uint32_t index = 0; index < measured->count; index += 1) {
-        if (!bk_grammar_open(&self->data, grammars[index])) return BK_INVALID;
+        const bk_result opened = bk_grammar_open(&self->data, grammars[index]);
+        if (opened != BK_OK) return opened;
         const uint64_t heads_bytes = (uint64_t)self->data.head.strings_count * BK_NAME_HEAD_BYTES;
         const uint32_t free_bytes = NAMES_BYTES_MAX - room.bytes;
         if (heads_bytes > free_bytes) return BK_LIMIT_REACHED;

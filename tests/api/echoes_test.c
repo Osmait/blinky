@@ -135,7 +135,8 @@ static void the_ones_of_a_server_have_kinds(void) {
         {.range = {.start = 0, .end = 1}, .kind = BLK_ECHO_KINDS},
         {.range = {.start = 0, .end = 1}, .reserved = 1}};
     for (uint32_t index = 0; index < sizeof(bad) / sizeof(bad[0]); index += 1) {
-        TEST_CHECK(blk_echoes_give(self.echoes, &bad[index], 1) == BLK_INVALID);
+        const blk_result expected = index < 4 ? BLK_INVALID : BLK_UNSUPPORTED;
+        TEST_CHECK(blk_echoes_give(self.echoes, &bad[index], 1) == expected);
         TEST_CHECK(blk_echoes_find(self.echoes, 0, 10, NULL, 0) == 2);
     }
     static const blk_echo many[9] = {{.kind = 0}};
@@ -162,8 +163,8 @@ static void what_is_asked_is_checked(void) {
     self.world.memory.fails_at = self.world.memory.allocations + 1U;
     TEST_CHECK(blk_echoes_create(&options, &other) == BLK_OUT_OF_MEMORY);
     self.world.memory.fails_at = 0;
-    TEST_CHECK(blk_echoes_of_selection(self.echoes, 2, 0) == BLK_INVALID);
-    TEST_CHECK(blk_view_echoes_set(self.world.view, 2, self.echoes) == BLK_INVALID);
+    TEST_CHECK(blk_echoes_of_selection(self.echoes, 2, 0) == BLK_UNSUPPORTED);
+    TEST_CHECK(blk_view_echoes_set(self.world.view, 2, self.echoes) == BLK_UNSUPPORTED);
     // Closed ones paint nothing.
     blk_echoes_close(self.echoes);
     blk_echoes_close(self.echoes);

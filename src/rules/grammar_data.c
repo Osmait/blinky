@@ -5,6 +5,7 @@
 
 #include "base/assert.h"
 #include "base/memory.h"
+#include "base/result.h"
 #include "rules/grammar.h"
 #include "rules/names.h"
 #include "rules/pattern.h"
@@ -224,35 +225,39 @@ static bool tables_are_good(const bk_grammar_data *data) {
            own_rules_are_good(data);
 }
 
-bool bk_grammar_open(bk_grammar_data *data, const blk_grammar *grammar) {
+bk_result bk_grammar_open(bk_grammar_data *data, const blk_grammar *grammar) {
     BK_ASSERT(grammar != NULL);
     BK_ASSERT(data->starts != NULL);
     blk_grammar *own = &data->grammar;
-    if (!bk_app_grammar_read(own, grammar) || own->numbers_count < HEAD_NUMBERS) return false;
+    const blk_result known = bk_app_grammar_read(own, grammar);
+    if (known != BLK_OK) return known == BLK_UNSUPPORTED ? BK_UNSUPPORTED : BK_INVALID;
+    if (own->numbers_count < HEAD_NUMBERS) return BK_INVALID;
     bk_memory_copy(&data->head, own->numbers, sizeof(data->head));
     const bk_grammar_head *head = &data->head;
-    if (head->version != BK_GRAMMAR_VERSION || head->strings_count > BK_GRAMMAR_STRINGS_MAX)
-        return false;
+    if (head->version != BK_GRAMMAR_VERSION) return BK_UNSUPPORTED;
+    if (head->strings_count > BK_GRAMMAR_STRINGS_MAX) return BK_INVALID;
     if (head->counts[BK_TABLE_STATES] == 0 || head->counts[BK_TABLE_RULES] > BK_GRAMMAR_RULES_MAX)
-        return false;
-    if (head->counts[BK_TABLE_STATES] > BK_GRAMMAR_STATES_MAX) return false;
+        return BK_INVALID;
+    if (head->counts[BK_TABLE_STATES] > BK_GRAMMAR_STATES_MAX) return BK_INVALID;
     uint64_t at = (uint64_t)HEAD_NUMBERS + head->strings_count;
     for (uint32_t table = 0; table < BK_GRAMMAR_TABLES; table += 1) {
-        if (at > own->numbers_count) return false;
+        if (at > own->numbers_count) return BK_INVALID;
         data->tables[table] = &own->numbers[at];
         at += (uint64_t)head->counts[table] * table_widths[table];
     }
-    if (at != own->numbers_count) return false;
+    if (at != own->numbers_count) return BK_INVALID;
     uint64_t start = 0;
     for (uint32_t index = 0; index < head->strings_count; index += 1) {
         data->starts[index] = (uint32_t)start;
         data->sizes[index] = own->numbers[HEAD_NUMBERS + index];
         start += data->sizes[index];
-        if (start > own->text_bytes) return false;
+        if (start > own->text_bytes) return BK_INVALID;
     }
-    if (start != own->text_bytes) return false;
+    if (start != own->text_bytes) return BK_INVALID;
     BK_ASSERT(at >= HEAD_NUMBERS);
-    if (head->name >= head->strings_count || head->postfix >= head->strings_count) return false;
-    if (head->start >= head->strings_count || head->plain >= head->strings_count) return false;
-    return head->flags < 2U * BK_LANGUAGE_UNICODE && tables_are_good(data);
+    if (head->name >= head->strings_count || head->postfix >= head->strings_count)
+        return BK_INVALID;
+    if (head->start >= head->strings_count || head->plain >= head->strings_count) return BK_INVALID;
+    if (head->flags >= 2U * BK_LANGUAGE_UNICODE) return BK_UNSUPPORTED;
+    return tables_are_good(data) ? BK_OK : BK_INVALID;
 }

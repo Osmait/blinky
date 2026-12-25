@@ -1,10 +1,10 @@
-# For later
+# The four large features
 
-Four large features that version 1.0 does not have. On December 23, 2026 the owner chose to do them when the core is solid:
-used every day, with its bugs solved, and with version 1.0 out. Everything else of `PLAN.md` comes before 1.0.
+Four features that the plan left for after version 1.0. On December 23, 2026 the owner chose to do them when the core was solid.
+On December 25, 2026, with phases 0 to 5c closed, they chose to **do them before 1.0**, each one in its own branch.
 
-None of them has a design yet. Each one starts as any other work here: its section in `PLAN.md` with goals that can be
-measured, its sketch in `docs/budgets/`, and an experiment if nobody knows whether it can work.
+Each one starts as any other work here: its sketch in `docs/budgets/`, a record in `docs/adr/`, goals that can be measured, and an
+experiment if nobody knows whether it can work.
 
 | Feature | For whom | What is here today | What it would change |
 | --- | --- | --- | --- |
@@ -13,9 +13,9 @@ measured, its sketch in `docs/budgets/`, and an experiment if nobody knows wheth
 | **Files larger than memory** | Logs of many GB | The whole text is in memory. The goals of the plan go up to 100 MiB | Text that comes in parts when it is needed, so reading may have to wait. Lines, search and colours count on having all of it |
 | **The rest of the AI suggestions of Monaco** | Changes proposed away from the cursor | Ghost text in the line of the cursor, with its accepting by words and by lines | Showing an edit beside the text or on top of it, and jumping to it. Whoever proposes it stays in the app |
 
-## Before starting one
+## What each one has to respect
 
-- An app has to need it. None of the four is needed by gpuzi or by atomis.
-- Editing together and files larger than memory touch the buffer, so they are measured first against the goals of
-  section 10 of `PLAN.md`: a file of one person that fits in memory cannot get slower because of them.
-- After 1.0 the public API does not break. If one of them needs another shape of a function, that is known before writing it.
+- **Who does not use it pays nothing.** Editing together and files larger than memory touch the buffer, so they are measured
+  against the goals of section 10 of `PLAN.md`: a file of one person that fits in memory cannot get slower because of them.
+- Files larger than memory go in two parts: a design with an experiment and its numbers, and the code after they are read.
+- What each one adds to the public API is under `BLK_UNSTABLE` until 1.0. After it, the API does not break.
