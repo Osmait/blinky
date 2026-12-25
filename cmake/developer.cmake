@@ -762,6 +762,24 @@ else()
   target_include_directories(tidy PRIVATE tools/tidy)
   add_test(NAME tidy COMMAND tidy "${PROJECT_SOURCE_DIR}")
   add_test(NAME tidy_samples COMMAND tidy --samples)
+  set(version_check -P "${PROJECT_SOURCE_DIR}/cmake/check_version.cmake")
+  add_test(NAME version COMMAND ${CMAKE_COMMAND} -D "ROOT=${PROJECT_SOURCE_DIR}"
+    -D "PACKAGE=${PROJECT_SOURCE_DIR}/build.zig.zon"
+    -D "CHANGES=${PROJECT_SOURCE_DIR}/CHANGELOG.md" ${version_check})
+  foreach(sample IN ITEMS "package:and blinky.h has" "release:is not in data/api"
+      "title:has no title for")
+    string(REGEX REPLACE ":.*" "" name "${sample}")
+    string(REGEX REPLACE ".*:" "" expected "${sample}")
+    set(package "${PROJECT_SOURCE_DIR}/build.zig.zon")
+    if(name STREQUAL "package")
+      set(package "${PROJECT_SOURCE_DIR}/tests/samples/version_package.zon")
+    endif()
+    set(changes "${PROJECT_SOURCE_DIR}/tests/samples/version_${name}.md")
+    add_test(NAME sample_version_${name} COMMAND ${CMAKE_COMMAND} -D "EXPECTED=${expected}"
+      -P "${PROJECT_SOURCE_DIR}/cmake/check_rejected.cmake" -- ${CMAKE_COMMAND}
+      -D "ROOT=${PROJECT_SOURCE_DIR}" -D "PACKAGE=${package}" -D "CHANGES=${changes}"
+      ${version_check})
+  endforeach()
   # Here and not in the night, so that who adds a fuzzer knows at once that they do not fit.
   set(nightly_check ${CMAKE_COMMAND} -D "ROOT=${PROJECT_SOURCE_DIR}")
   add_test(NAME nightly COMMAND ${nightly_check}

@@ -1,5 +1,7 @@
 cmake_minimum_required(VERSION 3.25)
-project(blinky VERSION 0.8.0 LANGUAGES C)
+include(cmake/version.cmake)
+blinky_version_read("${CMAKE_CURRENT_SOURCE_DIR}/include/blinky.h" blinky_version)
+project(blinky VERSION ${blinky_version} LANGUAGES C)
 
 # An app that has this as a folder of its own keeps its own.
 if(PROJECT_IS_TOP_LEVEL AND NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)

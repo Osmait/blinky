@@ -1,0 +1,11 @@
+# The version of the library is the one of its header, which an app reads too.
+function(blinky_version_read header result)
+  file(STRINGS "${header}" lines REGEX "^#define BLK_VERSION_(MAJOR|MINOR|PATCH) [0-9]+$")
+  list(TRANSFORM lines REPLACE "^.* " "")
+  list(LENGTH lines count)
+  if(NOT count EQUAL 3)
+    message(FATAL_ERROR "${header} does not say its version")
+  endif()
+  list(JOIN lines "." version)
+  set(${result} "${version}" PARENT_SCOPE)
+endfunction()

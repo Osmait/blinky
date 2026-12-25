@@ -1,0 +1,5 @@
+// It must be rejected: this is not the version of `blinky.h`.
+.{
+    .name = .blinky,
+    .version = "0.0.1",
+}
