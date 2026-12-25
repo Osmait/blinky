@@ -70,7 +70,7 @@ static void the_proposals_hear_what_is_typed(void) {
     vim_world_close(&world);
 }
 
-static void its_memory_is_one_block(void) {
+static void its_memory_is_two_blocks(void) {
     app_memory memory = {.allocations = 0};
     blk_vim *vim = NULL;
     blk_vim_options options = {.size = sizeof(options), .allocator = app_allocator(&memory)};
@@ -90,7 +90,13 @@ static void its_memory_is_one_block(void) {
     options.size = 3;
     TEST_CHECK(blk_vim_create(&options, &vim) == BLK_INVALID);
     options.size = sizeof(options);
+    options.reserved = 7; // It may mean something in another version.
+    memory.allocations = 0;
+    TEST_CHECK(blk_vim_create(&options, &vim) == BLK_INVALID);
+    TEST_CHECK(memory.allocations == 0);
+    options.reserved = 0;
     TEST_CHECK(blk_vim_create(&options, &vim) == BLK_OK);
+    TEST_CHECK(memory.allocations == 2);
     blk_vim_destroy(vim);
     blk_vim_destroy(NULL);
     TEST_CHECK(memory.alive == 0);
@@ -303,7 +309,10 @@ static void an_action_of_the_app_gets_its_range(void) {
     TEST_CHECK(event.end == 8);
     TEST_CHECK((event.flags & BLK_VIM_EVENT_WAITS) != 0);
     vim_world_check(&world, "one two three", 4); // The `x` waits too.
-    const blk_vim_reply reply = {.size = sizeof(reply)};
+    blk_vim_reply reply = {.size = sizeof(reply), .reserved = 7};
+    TEST_CHECK(blk_vim_answer(world.vim, event.request_number, &reply, 9) == BLK_INVALID);
+    vim_world_check(&world, "one two three", 4);
+    reply.reserved = 0;
     TEST_CHECK(blk_vim_answer(world.vim, event.request_number + 9, &reply, 9) == BLK_INVALID);
     TEST_CHECK(blk_vim_answer(world.vim, event.request_number, &reply, 9) == BLK_OK);
     vim_world_check(&world, "one wo three", 4);
@@ -904,7 +913,7 @@ int main(void) {
         TEST_CASE(a_macro_with_special_keys_is_a_text),
         TEST_CASE(it_maps_keys_and_waits_for_the_rest),
         TEST_CASE(an_action_of_the_app_gets_its_range), TEST_CASE(its_registers_are_of_the_app_too),
-        TEST_CASE(a_window_that_closes_is_free_again), TEST_CASE(its_memory_is_one_block),
+        TEST_CASE(a_window_that_closes_is_free_again), TEST_CASE(its_memory_is_two_blocks),
         TEST_CASE(the_proposals_hear_what_is_typed),
         TEST_CASE(a_line_after_an_operator_is_its_motion), TEST_CASE(the_last_line_has_an_end_too),
         TEST_CASE(a_question_may_be_in_each_line), TEST_CASE(what_random_keys_broke_stays_right),

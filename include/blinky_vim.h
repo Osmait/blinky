@@ -44,7 +44,7 @@ typedef struct blk_vim_options {
     blk_allocator allocator;
 } blk_vim_options;
 
-// **Allocates**, once.
+// **Allocates**, twice: the engine, and the pattern of its search.
 blk_result blk_vim_create(const blk_vim_options *options, blk_vim **vim);
 void blk_vim_destroy(blk_vim *vim);
 

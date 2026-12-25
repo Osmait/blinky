@@ -270,7 +270,8 @@ blk_result blk_vim_answer(
     blk_vim_reply own = {0};
     bk_vim_text text = {0};
     bk_vim_text message = {0};
-    if (!bk_app_vim_reply_read(&own, reply) || own.text_kind > BLK_VIM_BLOCK) return BLK_INVALID;
+    if (!bk_app_vim_reply_read(&own, reply) || own.reserved != 0) return BLK_INVALID;
+    if (own.text_kind > BLK_VIM_BLOCK) return BLK_INVALID;
     if (!calls_text(own.text, vim->registers.room, &text)) return BLK_INVALID;
     if (!calls_text(own.message, vim->scratch.size, &message)) return BLK_INVALID;
     const bk_vim_blocked blocked = vim->blocked;

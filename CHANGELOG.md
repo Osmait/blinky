@@ -544,6 +544,8 @@ Versions 0.x may break the API. Each one says how to move to it.
 - Up in a line of `:` or `/` does not end the app if another window made the history shorter, and Down gives back what was typed.
 - `blk_vim_key` answers `BLK_INVALID` for a key after F12, as the header says. It took them, and after CTRL-V in Insert mode
   one ended the app.
+- `blk_vim_create` and `blk_vim_answer` answer `BLK_INVALID` if `reserved` is not zero, as the rest of the functions. The
+  header says that `blk_vim_create` asks for memory twice.
 
 ## 0.8: language servers
 
