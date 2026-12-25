@@ -6,6 +6,7 @@
 // stops reading once a file is open, and does not end. With `files` it ends if whoever started it
 // left one of its pipes open twice.
 #include <stdbool.h>
+#include <stddef.h>
 #include <stdint.h>
 #include <stdio.h>
 #include <stdlib.h>
