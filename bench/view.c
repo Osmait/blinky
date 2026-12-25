@@ -133,8 +133,9 @@ static bool core_widths_give(bench *self) {
 }
 
 static bk_row_order_rules core_order_rules(void) {
-    return (bk_row_order_rules){
-        .direction = BK_ROW_BY_TEXT, .row_bytes_max = ROW_BYTES_MAX, .width = COLUMNS * NARROW};
+    return (bk_row_order_rules){.direction = BK_ROW_BY_TEXT,
+        .row_bytes_max = ROW_BYTES_MAX,
+        .width = (uint64_t)COLUMNS * NARROW};
 }
 
 static const bk_frame *core_frame(bench *self) {
