@@ -61,17 +61,8 @@ static void world_language(vim_world *self, const blk_grammar *grammar) {
     TEST_CHECK(blk_editor_language_set(self->editor, self->languages, 0) == BLK_OK);
 }
 
-void vim_world_open(vim_world *self, blk_piece text, uint64_t cursor, vim_world_size size) {
-    *self = (vim_world){.time = 1000};
-    const blk_document_options document = {.size = sizeof(document),
-        .allocator = app_allocator(&self->memory),
-        .text = text.text,
-        .text_bytes = text.text_bytes,
-        .text_bytes_max = size.document_bytes > 0 ? size.document_bytes : WORLD_DOCUMENT_BYTES,
-        .undo_steps_max = size.undo_steps > 0 ? size.undo_steps : VIM_WORLD_UNDO_STEPS,
-        .anchors_max = 8192};
-    TEST_CHECK(blk_document_create(&document, &self->document) == BLK_OK);
-    const blk_editor_options editor = {.size = sizeof(editor),
+static void world_editor(vim_world *self, blk_editor **editor) {
+    const blk_editor_options options = {.size = sizeof(options),
         .cursors_max = 1000,
         .allocator = app_allocator(&self->memory),
         .document = self->document,
@@ -92,7 +83,20 @@ void vim_world_open(vim_world *self, blk_piece text, uint64_t cursor, vim_world_
         .snippet_edits_max = 16,
         .linked_ranges_max = 16,
         .settings = {.size = sizeof(blk_editor_settings), .tab_size = 8}};
-    TEST_CHECK(blk_editor_create(&editor, &self->editor) == BLK_OK);
+    TEST_CHECK(blk_editor_create(&options, editor) == BLK_OK);
+}
+
+void vim_world_open(vim_world *self, blk_piece text, uint64_t cursor, vim_world_size size) {
+    *self = (vim_world){.time = 1000};
+    const blk_document_options document = {.size = sizeof(document),
+        .allocator = app_allocator(&self->memory),
+        .text = text.text,
+        .text_bytes = text.text_bytes,
+        .text_bytes_max = size.document_bytes > 0 ? size.document_bytes : WORLD_DOCUMENT_BYTES,
+        .undo_steps_max = size.undo_steps > 0 ? size.undo_steps : VIM_WORLD_UNDO_STEPS,
+        .anchors_max = 8192};
+    TEST_CHECK(blk_document_create(&document, &self->document) == BLK_OK);
+    world_editor(self, &self->editor);
     const blk_selection at = {.anchor = cursor, .cursor = cursor};
     TEST_CHECK(blk_editor_select(self->editor, &at, 1, NULL) == BLK_OK);
     if (size.grammar != NULL) world_language(self, size.grammar);
@@ -122,9 +126,45 @@ void vim_world_close(vim_world *self) {
     blk_vim_destroy(self->vim);
     if (self->view != NULL) blk_view_destroy(self->view);
     blk_editor_destroy(self->editor);
+    if (self->other != NULL) blk_editor_destroy(self->other);
     if (self->languages != NULL) blk_languages_destroy(self->languages);
     TEST_CHECK(blk_document_destroy(self->document) == BLK_OK);
     TEST_CHECK(self->memory.alive == 0);
+}
+
+void vim_world_split(vim_world *self) {
+    TEST_CHECK(self->other == NULL);
+    world_editor(self, &self->other);
+    TEST_CHECK(blk_vim_window_open(
+                   self->vim, self->document, self->other, NULL, &self->other_window) == BLK_OK);
+}
+
+void vim_world_go(vim_world *self) {
+    TEST_CHECK(self->other != NULL);
+    blk_editor *editor = self->editor;
+    const uint32_t window = self->window;
+    self->editor = self->other;
+    self->window = self->other_window;
+    self->other = editor;
+    self->other_window = window;
+}
+
+void vim_world_edit(vim_world *self, uint64_t start, uint64_t end, const char *text) {
+    const blk_piece piece = vim_piece(text);
+    const blk_edit edit = {
+        .start = start, .end = end, .text = piece.text, .text_bytes = piece.text_bytes};
+    const blk_command command = {.size = sizeof(command), .edits = &edit, .count = 1};
+    TEST_CHECK(blk_document_edit(self->document, &command, NULL) == BLK_OK);
+}
+
+void vim_world_select(vim_world *self, uint64_t anchor, uint64_t cursor) {
+    const blk_selection at = {.anchor = anchor, .cursor = cursor};
+    TEST_CHECK(blk_editor_select(self->editor, &at, 1, NULL) == BLK_OK);
+}
+
+void vim_world_click(vim_world *self, uint64_t place) {
+    vim_world_select(self, place, place);
+    TEST_CHECK(blk_vim_window_follow(self->vim, self->window, 1) == BLK_OK);
 }
 
 blk_result vim_world_give_room(vim_world *self, blk_result result) {

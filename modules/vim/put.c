@@ -400,7 +400,7 @@ static put_work put_open(
     bk_vim_window *window, const bk_vim_register_text *text, const bk_vim_put_how *how) {
     BK_ASSERT(how->count > 0);
     put_work work = {.window = window,
-        .text = text->text,
+        .text = bk_vim_text_breaks(&window->vim->scratch, text->text, true),
         .width = text->width == 0 ? 1U : text->width,
         .count = how->count,
         .kind = text->kind,

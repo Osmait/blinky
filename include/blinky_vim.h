@@ -103,7 +103,7 @@ blk_result blk_vim_key(
     blk_vim *vim, uint32_t window_number, uint32_t key, uint64_t time_ms, uint32_t *is_unused);
 
 // A text that comes whole, as the one of an input method. In Insert mode it is written as it is,
-// and in the others each letter is a key.
+// and in the others each letter is a key. A `\r\n` is one line break, as in a text of Windows.
 blk_result blk_vim_text(blk_vim *vim, uint32_t window_number, blk_piece text, uint64_t time_ms);
 
 #define BLK_VIM_KEYS_MAP 1U   // The mappings of the person see them.
@@ -253,7 +253,7 @@ typedef struct blk_vim_reply {
     uint32_t is_failed; // 1 ends the command that waits. BLK_VIM_REQUEST_ROOM says what else.
     uint32_t text_kind; // BLK_VIM_CHARS and the others.
     uint32_t reserved;
-    blk_piece text;    // Of the clipboard.
+    blk_piece text;    // Of the clipboard. A `\r\n` in it is one line break.
     blk_piece message; // For the last line. It may be empty.
 } blk_vim_reply;
 
@@ -307,7 +307,8 @@ blk_result blk_vim_command_define(
 // break. BLK_NOTHING_TO_DO if it is empty.
 blk_result blk_vim_register_get(blk_vim *vim, uint32_t name, blk_piece *text, uint32_t *text_kind);
 
-// A capital letter adds to it. `+` and `*` only keep it here: nobody asks the clipboard.
+// A capital letter adds to it. `+` and `*` only keep it here: nobody asks the clipboard. A `\r\n`
+// is one line break in those two, and in the others a `\r` stays, as it is Enter in a macro.
 blk_result blk_vim_register_set(blk_vim *vim, uint32_t name, blk_piece text, uint32_t text_kind);
 
 // The value of an option as `:set` says it: `1`, `4`, `unnamedplus`. It is good until the next

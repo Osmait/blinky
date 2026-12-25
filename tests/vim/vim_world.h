@@ -21,6 +21,8 @@ typedef struct vim_world {
     blk_languages *languages; // NULL if it has no language.
     blk_vim *vim;
     uint32_t window;
+    blk_editor *other;     // Of the second window. NULL if there is none.
+    uint32_t other_window; // With the other one, `window` says which of both gets the keys.
     uint64_t time;
     bool gives_room;      // Each request of room has its answer at once.
     uint32_t rooms_given; // How many there were.
@@ -47,6 +49,20 @@ blk_result vim_world_keys(vim_world *self, const char *keys);
 
 /// A line of `:`.
 blk_result vim_world_command(vim_world *self, const char *line);
+
+/// Opens a second window of the same document, with an editor of its own.
+void vim_world_split(vim_world *self);
+
+/// The keys go to the other window from now on, and before that they come back.
+void vim_world_go(vim_world *self);
+
+/// The app changes the text by itself, or selects in the editor of the window: a click if both are
+/// the same. It does not say it to the engine.
+void vim_world_edit(vim_world *self, uint64_t start, uint64_t end, const char *text);
+void vim_world_select(vim_world *self, uint64_t anchor, uint64_t cursor);
+
+/// A click, and the app says it.
+void vim_world_click(vim_world *self, uint64_t place);
 
 /// Answers the requests of room, if the world gives it. The other events go away.
 blk_result vim_world_give_room(vim_world *self, blk_result result);

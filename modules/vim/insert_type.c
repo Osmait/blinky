@@ -92,11 +92,13 @@ static bool insert_type_rows(bk_vim_window *window, bk_vim_text text) {
     return true;
 }
 
-bool bk_vim_insert_put(bk_vim_window *window, bk_vim_text text) {
+bool bk_vim_insert_put(bk_vim_window *window, bk_vim_text given) {
     BK_ASSERT(window->change_depth > 0);
-    BK_ASSERT(text.bytes != NULL || text.size == 0);
+    BK_ASSERT(given.bytes != NULL || given.size == 0);
     window->insert.indent_row = BK_VIM_NOWHERE;
-    if (text.size == 0) return true;
+    // The cursor goes after what is written, and the document has no `\r`.
+    const bk_vim_text text = bk_vim_text_breaks(&window->vim->scratch, given, true);
+    if (text.size == 0) return given.size == 0;
     if (window->mode == BK_VIM_REPLACE) {
         uint32_t at = 0;
         // Letters of a register: each one takes the place of another.

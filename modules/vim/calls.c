@@ -155,6 +155,8 @@ blk_result blk_vim_text(blk_vim *vim, uint32_t window_number, blk_piece text, ui
     const bool inserts = window->mode == BK_VIM_INSERT || window->mode == BK_VIM_REPLACE;
     const bool is_line = window->mode == BK_VIM_COMMAND_LINE;
     BK_ASSERT(vim->keys_window == 0 || vim->keys_window == window->id);
+    own = bk_vim_text_breaks(&vim->scratch, own, false);
+    if (vim->scratch.is_full) return bk_vim_run_end(window);
     if (vim->keys_window == 0 && (inserts || is_line)) {
         if (vim->recording != 0) bk_vim_record_text(&vim->recorded, own);
         if (inserts) return calls_write(window, own);
@@ -298,7 +300,8 @@ blk_result blk_vim_answer(
         vim->typeahead.count -= blocked.keys_again;
         bk_vim_run_abort(window);
     } else if (blocked.request == BLK_VIM_REQUEST_CLIPBOARD_READ) {
-        const bk_vim_register_text kept = {.text = text, .kind = (bk_vim_kind)own.text_kind};
+        const bk_vim_register_text kept = {.text = bk_vim_text_breaks(&vim->scratch, text, false),
+            .kind = (bk_vim_kind)own.text_kind};
         if (!bk_vim_register_write(&vim->registers, blocked.reg, &kept)) {
             vim->scratch.is_full = true;
         }

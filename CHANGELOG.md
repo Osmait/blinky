@@ -369,6 +369,9 @@ Versions 0.x may break the API. Each one says how to move to it.
 - In Replace mode of Vim, Backspace after an arrow, a click or the key Insert no longer writes old letters of another place,
   nor ends the app near an accent. CTRL-W and CTRL-U give the old letters back. Enter takes the blanks after the cursor, as
   in Insert mode, and Backspace in the first column goes to the line before.
+- A text that an app gives to `blinky_vim` may have the line ends of Windows: each `\r\n` is one line break in `blk_vim_text`,
+  in the answer of the clipboard and in the registers `+` and `*`. They ended the app, or left the cursor in another place.
+  In a document with `\r\n`, CTRL-V Enter writes a line break too.
 
 ## 0.8: language servers
 

@@ -160,7 +160,7 @@ static void random_app(vim_world *world, uint32_t what) {
     if (what == 0) {
         TEST_CHECK(blk_vim_escape(world->vim, world->window, world->time) != BLK_INVALID);
     } else if (what == 1) {
-        TEST_CHECK(blk_vim_text(world->vim, world->window, vim_piece("app\n(\xC3\xA9"),
+        TEST_CHECK(blk_vim_text(world->vim, world->window, vim_piece("app\r\n(\xC3\xA9"),
                        world->time) != BLK_INVALID);
     } else if (what >= 4) {
         random_select(world, what == 5);

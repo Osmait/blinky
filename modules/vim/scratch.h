@@ -84,6 +84,11 @@ bk_vim_text bk_vim_build_close(const bk_vim_build *build, uint32_t used);
 /// A copy that lives until the end of the key.
 bk_vim_text bk_vim_text_keep(bk_vim_scratch *scratch, bk_vim_text text);
 
+// The text with its line breaks as the document writes them, so that its size is the one that goes
+// in: each `\r\n` is one `\n`, and with `alone` a `\r` without it is another one. It is the same
+// text if it has none.
+bk_vim_text bk_vim_text_breaks(bk_vim_scratch *scratch, bk_vim_text text, bool alone);
+
 /// The bytes from `start` up to `end`, which may be past the end of the text.
 bk_vim_text bk_vim_text_part(bk_vim_text text, uint32_t start, uint32_t end);
 bool bk_vim_text_is(bk_vim_text text, bk_vim_text other);

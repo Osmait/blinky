@@ -242,9 +242,14 @@ blk_result blk_vim_register_set(blk_vim *vim, uint32_t name, blk_piece text, uin
     BK_ASSERT(vim != NULL);
     if (!bk_vim_register_is_writable(name) || text_kind > BLK_VIM_BLOCK) return BLK_INVALID;
     if (!answers_text(text, vim->registers.room, &own)) return BLK_INVALID;
+    // The ones of the clipboard have a text. In another one a `\r` may be the Enter of a macro.
+    const bk_vim_scratch before = answers_scratch(vim);
+    if (name == '+' || name == '*') own = bk_vim_text_breaks(&vim->scratch, own, false);
     const bk_vim_register_text written = {.text = own, .kind = (bk_vim_kind)text_kind};
     BK_ASSERT(written.kind <= BK_VIM_BLOCK);
-    return bk_vim_register_write(&vim->registers, name, &written) ? BLK_OK : BLK_LIMIT_REACHED;
+    const bool is_written = !vim->scratch.is_full &&
+                            bk_vim_register_write(&vim->registers, name, &written);
+    return answers_done(vim, before, is_written ? BLK_OK : BLK_LIMIT_REACHED);
 }
 
 blk_result blk_vim_option_get(

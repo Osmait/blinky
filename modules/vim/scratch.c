@@ -229,6 +229,23 @@ uint32_t bk_vim_text_count(bk_vim_text text, uint8_t byte) {
     return count;
 }
 
+bk_vim_text bk_vim_text_breaks(bk_vim_scratch *scratch, bk_vim_text text, bool alone) {
+    BK_ASSERT(text.bytes != NULL || text.size == 0);
+    if (bk_vim_text_count(text, '\r') == 0) return text;
+    uint8_t *bytes = bk_vim_scratch_take(scratch, text.size);
+    if (bytes == NULL) return (bk_vim_text){0};
+    uint32_t size = 0;
+    for (uint32_t at = 0; at < text.size; at += 1) {
+        const bool is_return = text.bytes[at] == '\r';
+        const bool is_pair = is_return && at + 1U < text.size && text.bytes[at + 1U] == '\n';
+        if (is_pair) continue;
+        bytes[size] = is_return && alone ? (uint8_t)'\n' : text.bytes[at];
+        size += 1;
+    }
+    BK_ASSERT(size > 0);
+    return (bk_vim_text){.bytes = bytes, .size = size};
+}
+
 static bool scratch_is_blank(uint8_t byte) {
     return byte == ' ' || byte == '\t';
 }
