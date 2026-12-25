@@ -68,13 +68,14 @@ function insides(grammars) {
 }
 
 fs.mkdirSync(output, { recursive: true });
+const origin = ({ isOwn, isMended }) => isOwn ? 'oracle/own' : `monaco-editor 0.57.0${isMended ? ', with the changes of oracle/own/mends.mjs' : ''}`;
 const made = [];
 const loaded = await grammarsLoad(definitions);
 for (const grammar of loaded) {
 	const id = grammar.name.replace(/[^a-z0-9]+/gi, '_').toLowerCase();
 	const { numbers, text } = convert(grammar);
 	made.push(id);
-	fs.writeFileSync(path.join(output, `${id}.c`), `// The grammar of ${grammar.name}, of ${grammar.isOwn ? 'oracle/own' : 'monaco-editor 0.57.0'}.
+	fs.writeFileSync(path.join(output, `${id}.c`), `// The grammar of ${grammar.name}, of ${origin(grammar)}.
 // Written by oracle/grammars-write.mjs.
 #include "blinky_grammars.h"
 

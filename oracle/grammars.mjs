@@ -3,6 +3,7 @@ import fs from 'node:fs';
 import { registerHooks } from 'node:module';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
+import { mend } from './own/mends.mjs';
 
 const stub = `data:text/javascript,${encodeURIComponent(`export const languages = { IndentAction: { None: 0, Indent: 1, IndentOutdent: 2, Outdent: 3 } };
 	export const editor = {}; export const Uri = {}; export const typescript = {};`)}`;
@@ -32,7 +33,7 @@ export async function grammarsLoad(definitions) {
 		const module = await import(pathToFileURL(path.resolve(file)).href);
 		for (const { about, key } of registered(path.join(definitions, folder, 'register.js'))) {
 			const { language, conf } = key ? module[key] : module;
-			grammars.push({ name: about.id, language, conf, about });
+			grammars.push(mend({ name: about.id, language, conf, about }));
 		}
 	}
 	// The ones that Monaco does not have, after all of its own.

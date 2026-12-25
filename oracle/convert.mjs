@@ -58,6 +58,22 @@ function rulesConvert(conf, about, string) {
 	return { head, tables: [patterns, pairs, enters, files] };
 }
 
+// `@name` in a pattern is the pattern of that attribute of the grammar.
+export function patternExpand(json, source, name) {
+	source = source.replace(/@@/g, '\x01');
+	for (let turn = 0, more = true; more && turn < 5; turn++) {
+		more = false;
+		source = source.replace(/@(\w+)/g, (_, attribute) => {
+			more = true;
+			const value = json[attribute];
+			const inside = typeof value === 'string' ? value : value instanceof RegExp ? value.source : undefined;
+			if (inside === undefined) { throw new Error(`${name}: @${attribute} in ${source}`); }
+			return inside === '' ? '' : `(?:${inside})`;
+		});
+	}
+	return source.replace(/\x01/g, '@');
+}
+
 export function convert({ name, language: json, about = {}, conf = {} }) {
 	const strings = new Map();
 	const string = text => { if (!strings.has(text)) { strings.set(text, strings.size); } return strings.get(text); };
@@ -69,21 +85,7 @@ export function convert({ name, language: json, about = {}, conf = {} }) {
 	const defaultToken = typeof json.defaultToken === 'string' ? json.defaultToken : 'source';
 	const fix = text => ignoresCase && text ? text.toLowerCase() : text;
 
-	// `@name` in a pattern is the pattern of that attribute.
-	const expand = source => {
-		source = source.replace(/@@/g, '\x01');
-		for (let turn = 0, more = true; more && turn < 5; turn++) {
-			more = false;
-			source = source.replace(/@(\w+)/g, (_, attribute) => {
-				more = true;
-				const value = json[attribute];
-				const inside = typeof value === 'string' ? value : value instanceof RegExp ? value.source : undefined;
-				if (inside === undefined) { throw new Error(`${name}: @${attribute} in ${source}`); }
-				return inside === '' ? '' : `(?:${inside})`;
-			});
-		}
-		return source.replace(/\x01/g, '@');
-	};
+	const expand = source => patternExpand(json, source, name);
 	// What a token is: 0 as it is, 1 @rematch, 2 @brackets and something more, 3 with `$` inside.
 	const token = (text, mayReplace) => {
 		if (mayReplace && text.includes('$')) { return [3, string(text)]; }
