@@ -121,7 +121,7 @@ blk_result blk_text_position_find(
     BK_ASSERT(text != NULL);
     const bk_reader *reader = bk_api_reader(text);
     BK_ASSERT(byte != NULL);
-    if (encoding > BLK_ENCODING_UTF32) return BLK_INVALID;
+    if (encoding > BLK_ENCODING_UTF32) return BLK_UNSUPPORTED;
     const bk_tree_sums place = bk_position_find(
         reader, position_inside(position), encoding_inside(encoding));
     *byte = place.of[BK_SUM_BYTES];
@@ -133,7 +133,8 @@ blk_result blk_text_position_of(
     BK_ASSERT(text != NULL);
     const bk_reader *reader = bk_api_reader(text);
     BK_ASSERT(position != NULL);
-    if (encoding > BLK_ENCODING_UTF32 || !bk_reader_is_place(reader, byte)) return BLK_INVALID;
+    if (encoding > BLK_ENCODING_UTF32) return BLK_UNSUPPORTED;
+    if (!bk_reader_is_place(reader, byte)) return BLK_INVALID;
     const bk_tree_sums place = bk_reader_place(reader, (bk_byte){(uint32_t)byte});
     const bk_position found = bk_position_of(reader, &place, encoding_inside(encoding));
     *position = (blk_position){.line = found.line.at, .column = found.column};
@@ -146,7 +147,7 @@ blk_result blk_text_range_find(const blk_text *text, blk_position first, blk_pos
     const bk_reader *reader = bk_api_reader(text);
     BK_ASSERT(start_byte != NULL);
     BK_ASSERT(end_byte != NULL);
-    if (encoding > BLK_ENCODING_UTF32) return BLK_INVALID;
+    if (encoding > BLK_ENCODING_UTF32) return BLK_UNSUPPORTED;
     const bk_range range = {.start = position_inside(first), .end = position_inside(last)};
     const bk_places places = bk_range_find(reader, &range, encoding_inside(encoding));
     *start_byte = places.start.of[BK_SUM_BYTES];
@@ -196,8 +197,10 @@ blk_result blk_text_save(const blk_text *text, blk_save *save, uint8_t *buffer,
     BK_ASSERT(written_bytes != NULL);
     BK_ASSERT(buffer != NULL || buffer_bytes == 0);
     blk_save own;
-    if (!bk_app_save_read(&own, save) || own.newline > BLK_NEWLINE_CRLF) return BLK_INVALID;
-    if ((own.flags & ~BLK_SAVE_MARK) != 0 || own.stage > SAVE_STAGE_HALF) return BLK_INVALID;
+    const blk_result known = bk_app_save_read(&own, save);
+    if (known != BLK_OK) return known;
+    if (own.newline > BLK_NEWLINE_CRLF) return BLK_UNSUPPORTED;
+    if ((own.flags & ~BLK_SAVE_MARK) != 0 || own.stage > SAVE_STAGE_HALF) return BLK_UNSUPPORTED;
     if (!byte_is_inside(reader, own.byte)) return BLK_INVALID;
     if (own.stage == SAVE_STAGE_HALF && !byte_is_newline(reader, own.byte)) return BLK_INVALID;
     bk_saving saving = {
@@ -227,8 +230,9 @@ blk_result blk_search_open(
     BK_ASSERT(options != NULL);
     BK_ASSERT(search != NULL);
     blk_search_options own;
-    if (!bk_app_search_options_read(&own, options)) return BLK_INVALID;
-    if ((own.flags & ~(BLK_SEARCH_IGNORES_CASE | BLK_SEARCH_APART)) != 0) return BLK_INVALID;
+    const blk_result known = bk_app_search_options_read(&own, options);
+    if (known != BLK_OK) return known;
+    if ((own.flags & ~(BLK_SEARCH_IGNORES_CASE | BLK_SEARCH_APART)) != 0) return BLK_UNSUPPORTED;
     if (own.pattern == NULL || own.end > UINT32_MAX) return BLK_INVALID;
     if (own.start > own.end) return BLK_INVALID;
     if (own.pattern_bytes > UINT32_MAX || own.separators_bytes > UINT32_MAX) {

@@ -56,14 +56,15 @@ bk_users *bk_api_indents_users(blk_document_indents *indents) {
     return &self->users;
 }
 
-static bool indents_options_are_good(const blk_document_indents_options *options) {
+static blk_result indents_options_check(const blk_document_indents_options *options) {
     BK_ASSERT(options != NULL);
-    if (options->reserved != 0) return false;
-    if (options->document == NULL || options->lines_max > BK_INDENTS_LINES_MAX) return false;
-    if (options->line_bytes_max > INT32_MAX) return false;
-    if (options->line_bytes_max > 0 && options->line_bytes_max < BK_HEAD_BLANKS_MAX) return false;
+    if (options->reserved != 0) return BLK_UNSUPPORTED;
+    if (options->document == NULL || options->lines_max > BK_INDENTS_LINES_MAX) return BLK_INVALID;
+    if (options->line_bytes_max > INT32_MAX) return BLK_INVALID;
+    if (options->line_bytes_max > 0 && options->line_bytes_max < BK_HEAD_BLANKS_MAX)
+        return BLK_INVALID;
     uint32_t language = BK_INDEX_NONE;
-    return bk_api_language(options->languages, options->language, &language);
+    return bk_api_language(options->languages, options->language, &language) ? BLK_OK : BLK_INVALID;
 }
 
 static bk_indents_limits indents_limits(const blk_document_indents_options *options) {
@@ -93,8 +94,9 @@ blk_result blk_document_indents_create(
     BK_ASSERT(options != NULL);
     BK_ASSERT(indents != NULL);
     blk_document_indents_options own;
-    if (!bk_app_document_indents_options_read(&own, options) || !indents_options_are_good(&own))
-        return BLK_INVALID;
+    blk_result known = bk_app_document_indents_options_read(&own, options);
+    if (known == BLK_OK) known = indents_options_check(&own);
+    if (known != BLK_OK) return known;
     const bk_indents_limits limits = indents_limits(&own);
     bk_arena arena = bk_arena_measure();
     (void)indents_layout(&arena, &limits);

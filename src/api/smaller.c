@@ -47,7 +47,9 @@ blk_result blk_smaller_create(const blk_smaller_options *options, blk_smaller **
     BK_ASSERT(options != NULL);
     BK_ASSERT(smaller != NULL);
     blk_smaller_options own;
-    if (!bk_app_smaller_options_read(&own, options) || own.reserved != 0) return BLK_INVALID;
+    const blk_result known = bk_app_smaller_options_read(&own, options);
+    if (known != BLK_OK) return known;
+    if (own.reserved != 0) return BLK_UNSUPPORTED;
     const bk_smaller_limits limits = {
         .letters = {.letters_max = smaller_or(own.letters_max, 100000),
             .rounds_max = smaller_or(own.rounds_max, 1447)},
@@ -79,15 +81,18 @@ blk_result blk_smaller_run(blk_smaller *smaller, const blk_document *document,
     BK_ASSERT(smaller != NULL);
     BK_ASSERT(question != NULL);
     api_smaller *self = (api_smaller *)smaller;
-    if (!bk_app_smaller_answer_fits(answer)) return BLK_INVALID;
+    blk_result known = bk_app_smaller_answer_fits(answer);
+    if (known != BLK_OK) return known;
     blk_smaller_question own;
-    if (!bk_app_smaller_question_read(&own, question)) return BLK_INVALID;
-    if (own.reserved != 0) return BLK_INVALID;
-    if ((own.flags & ~BLK_SMALLER_PRETTY) != 0) return BLK_INVALID;
+    known = bk_app_smaller_question_read(&own, question);
+    if (known != BLK_OK) return known;
+    if (own.reserved != 0) return BLK_UNSUPPORTED;
+    if ((own.flags & ~BLK_SMALLER_PRETTY) != 0) return BLK_UNSUPPORTED;
     if (own.edits == NULL && own.count > 0) return BLK_INVALID;
     for (uint32_t index = 0; index < own.count; index += 1) {
         const blk_edit *edit = &own.edits[index];
-        if ((edit->flags & ~BLK_EDIT_MOVES_ANCHORS) != 0 || edit->reserved != 0) return BLK_INVALID;
+        if ((edit->flags & ~BLK_EDIT_MOVES_ANCHORS) != 0 || edit->reserved != 0)
+            return BLK_UNSUPPORTED;
     }
     const uint64_t steps = own.steps_max == 0 ? UINT64_MAX : own.steps_max;
     const bk_result result = bk_smaller_run(&self->inside, bk_api_document_const(document),

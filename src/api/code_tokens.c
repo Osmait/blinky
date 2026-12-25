@@ -6,7 +6,6 @@
 #include "api/objects.h"
 #include "base/app_structs.h"
 #include "base/assert.h"
-#include "base/users.h"
 #include "edit/editor.h"
 #include "edit/tokens.h"
 #include "rules/grammar.h"
@@ -41,12 +40,14 @@ _Static_assert(
     offsetof(blk_code_inserted, letter) == offsetof(bk_tokens_inserted, need.letter), "the same");
 _Static_assert(offsetof(blk_code_inserted, kind) == offsetof(bk_tokens_inserted, kind), "the same");
 
-bool bk_api_code_tokens(const blk_code_tokens *said, const bk_document *document,
+blk_result bk_api_code_tokens(const blk_code_tokens *said, const bk_document *document,
     const bk_languages *languages, bk_tokens *tokens) {
     BK_ASSERT(said != NULL);
     BK_ASSERT(document != NULL);
     blk_code_tokens own;
-    if (!bk_app_code_tokens_read(&own, said) || own.version != document->version) return false;
+    const blk_result known = bk_app_code_tokens_read(&own, said);
+    if (known != BLK_OK) return known;
+    if (own.version != document->version) return BLK_INVALID;
     bk_tokens made = {.source = BK_TOKENS_GIVEN,
         .version = own.version,
         .tokens = (const bk_token *)own.tokens,
@@ -58,16 +59,19 @@ bool bk_api_code_tokens(const blk_code_tokens *said, const bk_document *document
     const bk_tokens_bounds bounds = {.tokens_count = own.tokens_count,
         .languages_count = languages == NULL ? 0 : languages->count,
         .lines = bk_line_count(&reader)};
-    if (!bk_tokens_check(&made, &bounds) || !bk_tokens_are_placed(&made, &reader)) return false;
+    if (!bk_tokens_check(&made, &bounds) || !bk_tokens_are_placed(&made, &reader))
+        return BLK_INVALID;
     *tokens = made;
-    return true;
+    return BLK_OK;
 }
 
 blk_result blk_editor_tokens_set(blk_editor *editor, const blk_code_tokens *tokens) {
     bk_editor *inside = bk_api_editor(editor);
     bk_tokens made = {.source = BK_TOKENS_NONE};
-    if (tokens != NULL && !bk_api_code_tokens(tokens, inside->document, inside->languages, &made)) {
-        return BLK_INVALID;
+    if (tokens != NULL) {
+        const blk_result known = bk_api_code_tokens(
+            tokens, inside->document, inside->languages, &made);
+        if (known != BLK_OK) return known;
     }
     // A view painted the colours that go.
     blk_view *view = bk_api_editor_view(editor);
@@ -82,7 +86,8 @@ blk_result blk_editor_tokens_set(blk_editor *editor, const blk_code_tokens *toke
 blk_result blk_editor_tokens_need(blk_editor *editor, blk_code_need *need) {
     const bk_editor *inside = bk_api_editor(editor);
     BK_ASSERT(need != NULL);
-    if (!bk_app_code_need_fits(need)) return BLK_INVALID;
+    const blk_result known = bk_app_code_need_fits(need);
+    if (known != BLK_OK) return known;
     if (inside->need_version != inside->document->version) return BLK_NOTHING_TO_DO;
     BK_ASSERT(inside->need.letter != 0 || inside->need.column == 0);
     const blk_code_need own = {

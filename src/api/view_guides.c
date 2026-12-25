@@ -26,12 +26,14 @@
 
 _Static_assert(GUIDES_FLAGS_ALL == (2U * BLK_GUIDES_BY_KIND) - 1U, "all of them");
 
-static bool guides_are_good(const api_view *self, const blk_guides *guides) {
+static blk_result guides_check(const api_view *self, const blk_guides *guides) {
     BK_ASSERT(guides != NULL);
-    if ((guides->flags & ~GUIDES_FLAGS_ALL) != 0) return false;
-    if (guides->guides == NULL && guides->guides_max > 0) return false;
+    if ((guides->flags & ~GUIDES_FLAGS_ALL) != 0) return BLK_UNSUPPORTED;
+    if (guides->guides == NULL && guides->guides_max > 0) return BLK_INVALID;
     BK_ASSERT(self->guides_room.levels_max > 0);
-    return guides->rows_count > 0 && guides->rows_count <= self->guides_room.levels_max;
+    return (guides->rows_count > 0 && guides->rows_count <= self->guides_room.levels_max)
+               ? BLK_OK
+               : BLK_INVALID;
 }
 
 // Where the view stops: what is scrolled, or the column where the lines wrap.
@@ -80,7 +82,9 @@ blk_result blk_view_guides(blk_view *view, blk_guides *guides) {
     api_view *self = bk_api_view(view);
     BK_ASSERT(guides != NULL);
     blk_guides own;
-    if (!bk_app_guides_read(&own, guides) || !guides_are_good(self, &own)) return BLK_INVALID;
+    blk_result known = bk_app_guides_read(&own, guides);
+    if (known == BLK_OK) known = guides_check(self, &own);
+    if (known != BLK_OK) return known;
     if (!bk_api_view_settle(self)) return BLK_NEEDS_WIDTHS;
     bk_projection *projection = &self->projection;
     bk_row_guides_source source = guides_source(self, &own);

@@ -45,16 +45,16 @@ typedef struct api_bracket_shows {
     uint64_t version;        // Of the pairs, then.
 } api_bracket_shows;
 
-/// One block of the allocator of the app: this, then its parts.
 /// What a view shows, which is destroyed after it.
 enum {
-    VIEW_USES_DECORATIONS,
-    VIEW_USES_FINDING,
-    VIEW_USES_ECHOES,
+    VIEW_USES_DECORATIONS = 0,
+    VIEW_USES_FINDING = 1,
+    VIEW_USES_ECHOES = 2,
     VIEW_USES_GIVEN = VIEW_USES_ECHOES + API_ECHO_PLACES,
     VIEW_USES_COUNT = VIEW_USES_GIVEN + BK_GIVEN_LAYERS,
 };
 
+/// One block of the allocator of the app: this, then its parts.
 typedef struct api_view {
     bk_projection projection;
     bk_scroll scroll;

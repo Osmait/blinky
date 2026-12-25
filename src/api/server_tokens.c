@@ -28,9 +28,11 @@ blk_result blk_server_tokens_read(const blk_text *text, const blk_server_tokens 
     BK_ASSERT(tokens_count != NULL);
     BK_ASSERT(wrong != NULL);
     blk_server_tokens own;
-    if (!bk_app_server_tokens_read(&own, said) || own.encoding > BLK_ENCODING_UTF32)
-        return BLK_INVALID;
-    if (own.value_of == NULL || own.reserved != 0) return BLK_INVALID;
+    const blk_result known = bk_app_server_tokens_read(&own, said);
+    if (known != BLK_OK) return known;
+    if (own.encoding > BLK_ENCODING_UTF32) return BLK_UNSUPPORTED;
+    if (own.value_of == NULL) return BLK_INVALID;
+    if (own.reserved != 0) return BLK_UNSUPPORTED;
     if (own.count > 0 && (own.numbers == NULL || tokens == NULL)) return BLK_INVALID;
     const bk_server_tokens inside = {.numbers = own.numbers,
         .count = own.count,
@@ -47,14 +49,16 @@ blk_result blk_server_tokens_change(
     BK_ASSERT(change != NULL);
     BK_ASSERT(count != NULL);
     blk_server_change own;
-    if (!bk_app_server_change_read(&own, change) || own.reserved != 0) return BLK_INVALID;
+    const blk_result known = bk_app_server_change_read(&own, change);
+    if (known != BLK_OK) return known;
+    if (own.reserved != 0) return BLK_UNSUPPORTED;
     if (own.numbers == NULL && own.count > 0) return BLK_INVALID;
     if (own.edits == NULL && own.edits_count > 0) return BLK_INVALID;
     if (numbers == NULL && max > 0) return BLK_INVALID;
     for (uint32_t index = 0; index < own.edits_count; index += 1) {
         const blk_server_edit *edit = &own.edits[index];
         if (edit->numbers == NULL && edit->count > 0) return BLK_INVALID;
-        if (edit->reserved != 0) return BLK_INVALID;
+        if (edit->reserved != 0) return BLK_UNSUPPORTED;
     }
     const bk_server_change inside = {.numbers = own.numbers,
         .count = own.count,

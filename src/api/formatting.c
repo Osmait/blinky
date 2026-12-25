@@ -85,16 +85,16 @@ static bk_selection formatting_look(const api_formatting *self) {
     return bk_cursor_selection(&editor->cursors.cursors[0]);
 }
 
-static bool formatting_options_are_good(const blk_formatting_options *options) {
+static blk_result formatting_options_check(const blk_formatting_options *options) {
     BK_ASSERT(options != NULL);
     BK_ASSERT(FORMATTING_FLAGS == 3U);
-    if ((options->flags & ~FORMATTING_FLAGS) != 0) return false;
-    return options->editor != NULL;
+    if ((options->flags & ~FORMATTING_FLAGS) != 0) return BLK_UNSUPPORTED;
+    return options->editor != NULL ? BLK_OK : BLK_INVALID;
 }
 
 blk_result blk_formatting_flags_set(blk_formatting *formatting, uint32_t flags) {
     api_formatting *self = formatting_of(formatting);
-    if ((flags & ~FORMATTING_FLAGS) != 0) return BLK_INVALID;
+    if ((flags & ~FORMATTING_FLAGS) != 0) return BLK_UNSUPPORTED;
     self->inside.is_on_type = (flags & BLK_FORMATTING_ON_TYPE) != 0;
     self->inside.is_on_paste = (flags & BLK_FORMATTING_ON_PASTE) != 0;
     bk_formatting_cancel(&self->inside);
@@ -107,8 +107,9 @@ blk_result blk_formatting_create(
     BK_ASSERT(options != NULL);
     BK_ASSERT(formatting != NULL);
     blk_formatting_options own;
-    if (!bk_app_formatting_options_read(&own, options) || !formatting_options_are_good(&own))
-        return BLK_INVALID;
+    blk_result known = bk_app_formatting_options_read(&own, options);
+    if (known == BLK_OK) known = formatting_options_check(&own);
+    if (known != BLK_OK) return known;
     if (bk_api_editor_formatting(own.editor) != NULL) return BLK_BUSY;
     if (bk_api_editor(own.editor)->is_in_sequence) return BLK_BUSY;
     bk_arena arena = bk_arena_measure();
@@ -207,7 +208,8 @@ void blk_formatting_cancel(blk_formatting *formatting) {
 blk_result blk_formatting_state_get(blk_formatting *formatting, blk_formatting_state *state) {
     api_formatting *self = formatting_of(formatting);
     BK_ASSERT(state != NULL);
-    if (!bk_app_formatting_state_fits(state)) return BLK_INVALID;
+    const blk_result known = bk_app_formatting_state_fits(state);
+    if (known != BLK_OK) return known;
     const bk_formatting_request *request = &self->inside.request;
     blk_formatting_state own = {.cause = 0};
     if (request->cause != BK_FORMATTING_CAUSE_NONE) {
@@ -223,22 +225,24 @@ blk_result blk_formatting_state_get(blk_formatting *formatting, blk_formatting_s
     return BLK_OK;
 }
 
-static bool formatting_edits_are_good(const blk_edit *edits, uint32_t count) {
+static blk_result formatting_edits_check(const blk_edit *edits, uint32_t count) {
     BK_ASSERT(edits != NULL || count == 0);
     BK_ASSERT(BLK_EDIT_MOVES_ANCHORS != 0);
     for (uint32_t index = 0; index < count; index += 1) {
-        if ((edits[index].flags & ~BLK_EDIT_MOVES_ANCHORS) != 0) return false;
-        if (edits[index].reserved != 0) return false;
+        if ((edits[index].flags & ~BLK_EDIT_MOVES_ANCHORS) != 0) return BLK_UNSUPPORTED;
+        if (edits[index].reserved != 0) return BLK_UNSUPPORTED;
     }
-    return true;
+    return BLK_OK;
 }
 
 blk_result blk_formatting_answer(blk_formatting *formatting, uint32_t request,
     const blk_edit *edits, uint32_t count, blk_editor_answer *answer) {
     api_formatting *self = formatting_of(formatting);
     if (request == 0 || (edits == NULL && count > 0)) return BLK_INVALID;
-    if (!formatting_edits_are_good(edits, count)) return BLK_INVALID;
-    if (answer != NULL && !bk_app_editor_answer_fits(answer)) return BLK_INVALID;
+    blk_result known = formatting_edits_check(edits, count);
+    if (known != BLK_OK) return known;
+    known = answer == NULL ? BLK_OK : bk_app_editor_answer_fits(answer);
+    if (known != BLK_OK) return known;
     if (bk_api_editor(self->editor)->is_in_sequence) return BLK_BUSY;
     const bk_formatting_request asked = self->inside.request;
     if (!bk_formatting_answer(&self->inside, request)) return BLK_NOTHING_TO_DO;

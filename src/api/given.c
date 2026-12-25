@@ -71,7 +71,7 @@ blk_result blk_given_create(const blk_allocator *allocator, blk_document *docume
     BK_ASSERT(allocator != NULL);
     BK_ASSERT(given != NULL);
     if (document == NULL || count_max == 0 || count_max > BK_GIVEN_MAX) return BLK_INVALID;
-    if (flags > BLK_GIVEN_KEEPS_LINES) return BLK_INVALID;
+    if (flags > BLK_GIVEN_KEEPS_LINES) return BLK_UNSUPPORTED;
     const bool keeps_lines = flags == BLK_GIVEN_KEEPS_LINES;
     bk_arena arena = bk_arena_measure();
     (void)given_layout(&arena, count_max, keeps_lines);
@@ -121,7 +121,9 @@ blk_result blk_given_set(blk_given *given, const blk_given_answer *answer, uint3
     BK_ASSERT(answer != NULL);
     BK_ASSERT(left_out != NULL);
     blk_given_answer own;
-    if (!bk_app_given_answer_read(&own, answer) || !given_is_good(&own)) return BLK_INVALID;
+    const blk_result known = bk_app_given_answer_read(&own, answer);
+    if (known != BLK_OK) return known;
+    if (!given_is_good(&own)) return BLK_INVALID;
     const bk_given_answer inside = {.version = own.version,
         .range = {.start = (uint32_t)own.start, .end = (uint32_t)own.end},
         .tokens = (const bk_given_token *)own.tokens,

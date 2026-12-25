@@ -254,7 +254,7 @@ typedef struct bk_languages {
 } bk_languages;
 
 /// Allocates twice, and gives one back before it ends: compiling needs a place to work. BK_INVALID
-/// if the data of a grammar is not good.
+/// if the data of a grammar is not good, and BK_UNSUPPORTED if it is for another version.
 bk_result bk_languages_create(const blk_allocator *allocator, const blk_grammar *const *grammars,
     uint32_t grammars_count, bk_languages **created);
 void bk_languages_destroy(bk_languages *languages);

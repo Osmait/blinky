@@ -45,7 +45,7 @@ static void saved_and_restored(void) {
     // The same way to select keeps them, and another one forgets them.
     TEST_CHECK(blk_picks_selection_set(picks, BLK_PICKS_RECENT) == BLK_OK);
     TEST_CHECK(blk_picks_count(picks) == 2);
-    TEST_CHECK(blk_picks_selection_set(picks, BLK_PICKS_RECENT_BY_PREFIX + 1U) == BLK_INVALID);
+    TEST_CHECK(blk_picks_selection_set(picks, BLK_PICKS_RECENT_BY_PREFIX + 1U) == BLK_UNSUPPORTED);
     TEST_CHECK(blk_picks_selection_set(picks, BLK_PICKS_RECENT_BY_PREFIX) == BLK_OK);
     TEST_CHECK(blk_picks_count(picks) == 0);
     blk_picks_destroy(picks);
@@ -63,7 +63,7 @@ static void a_file_that_is_wrong(void) {
     TEST_CHECK(blk_picks_restore(picks, &wrong) == BLK_INVALID);
     wrong = saved("zig/a", "a");
     wrong.kind = BLK_PROPOSAL_KINDS;
-    TEST_CHECK(blk_picks_restore(picks, &wrong) == BLK_INVALID);
+    TEST_CHECK(blk_picks_restore(picks, &wrong) == BLK_UNSUPPORTED);
     // One without a language is of nobody.
     wrong = saved("zig", "a");
     TEST_CHECK(blk_picks_restore(picks, &wrong) == BLK_OK);
@@ -79,7 +79,7 @@ static void wrong_options(void) {
     TEST_CHECK(blk_picks_create(&options, &picks) == BLK_INVALID);
     options = usual(&memory);
     options.selection = BLK_PICKS_RECENT_BY_PREFIX + 1U;
-    TEST_CHECK(blk_picks_create(&options, &picks) == BLK_INVALID);
+    TEST_CHECK(blk_picks_create(&options, &picks) == BLK_UNSUPPORTED);
     options = usual(&memory);
     options.size = 1;
     TEST_CHECK(blk_picks_create(&options, &picks) == BLK_INVALID);

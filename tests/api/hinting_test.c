@@ -82,7 +82,7 @@ static void what_is_refused(void) {
     TEST_CHECK(blk_hint_labels_fit(&label, 1, 0) == BLK_INVALID);
     label.text.text = (const uint8_t *)"a";
     label.reserved = 1;
-    TEST_CHECK(blk_hint_labels_fit(&label, 1, 0) == BLK_INVALID);
+    TEST_CHECK(blk_hint_labels_fit(&label, 1, 0) == BLK_UNSUPPORTED);
     label.reserved = 0;
     TEST_CHECK(blk_hint_labels_keep(&label, 1, NULL, 1) == BLK_INVALID);
     TEST_CHECK(blk_hint_labels_keep(&label, 1, NULL, 0) == BLK_OK);

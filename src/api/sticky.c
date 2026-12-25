@@ -86,7 +86,9 @@ blk_result blk_sticky_create(const blk_sticky_options *options, blk_sticky **sti
     BK_ASSERT(options != NULL);
     BK_ASSERT(sticky != NULL);
     blk_sticky_options own;
-    if (!bk_app_sticky_options_read(&own, options) || own.view == NULL) return BLK_INVALID;
+    const blk_result known = bk_app_sticky_options_read(&own, options);
+    if (known != BLK_OK) return known;
+    if (own.view == NULL) return BLK_INVALID;
     if (own.lines_max > BLK_STICKY_MAX) return BLK_INVALID;
     api_view *view = bk_api_view(own.view);
     const bk_frame_limits limits = sticky_limits(view);
@@ -213,7 +215,8 @@ blk_result blk_sticky_frame(blk_sticky *sticky, blk_frame *frame, uint32_t *end_
     api_sticky *self = sticky_of(sticky);
     const api_view *view = bk_api_view(self->view);
     BK_ASSERT(frame != NULL);
-    if (!bk_app_frame_fits(frame)) return BLK_INVALID;
+    const blk_result known = bk_app_frame_fits(frame);
+    if (known != BLK_OK) return known;
     uint32_t lines = 0; // The frame of the view goes on with the colours.
     const bool is_waiting = bk_api_view_pairs_show(view, &lines);
     BK_ASSERT(lines == 0);
