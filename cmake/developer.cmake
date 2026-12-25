@@ -279,7 +279,7 @@ else()
   blinky_test(cursors_test tests/edit/cursors_test.c tests/text/app.c tests/text/document_check.c
     tests/base/tree_check.c)
   blinky_test(editor_test tests/edit/editor_test.c tests/text/app.c tests/text/document_check.c
-    tests/base/tree_check.c)
+    tests/text/keeper.c tests/base/tree_check.c)
   blinky_test(edits_test tests/edit/edits_test.c tests/text/app.c tests/text/document_check.c
     tests/base/tree_check.c)
   blinky_test(tokens_test tests/edit/tokens_test.c tests/text/app.c tests/text/document_check.c
