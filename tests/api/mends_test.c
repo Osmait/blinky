@@ -118,7 +118,7 @@ static void type_is(const painted *line, uint32_t place, const char *expected) {
     uint64_t size = 0;
     TEST_CHECK(blk_lexer_type(lexer, line->tokens[token].type, &name, &size) == BLK_OK);
     TEST_CHECK(size == strlen(expected));
-    TEST_CHECK(memcmp(name, expected, size) == 0);
+    TEST_CHECK(memcmp(name, expected, (size_t)size) == 0);
 }
 
 static void what_is_inside_has_its_colour(void) {
@@ -189,7 +189,7 @@ static void text_is(const view_world *world, const char *expected) {
     const blk_text *shown = blk_document_text(world->document);
     TEST_CHECK(blk_text_read(shown, 0, (uint8_t *)text, sizeof(text), &size) == BLK_OK);
     TEST_CHECK(size == strlen(expected));
-    TEST_CHECK(memcmp(text, expected, size) == 0);
+    TEST_CHECK(memcmp(text, expected, (size_t)size) == 0);
 }
 
 static blk_result comment(view_world *world, uint32_t kind) {

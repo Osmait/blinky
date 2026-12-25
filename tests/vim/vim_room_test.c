@@ -163,7 +163,8 @@ static bool message_is(const blk_vim_state *state, const char *text) {
 /// The keys that come while it waits are done after it, and the command itself is not done twice.
 static void the_keys_after_it_wait(void) {
     vim_world world;
-    vim_world_open(&world, lines_make(), 0, lines_room(0));
+    const blk_piece lines = lines_make(); // Before its size is asked.
+    vim_world_open(&world, lines, 0, lines_room(0));
     TEST_CHECK(vim_world_keys(&world, "\"a>G") == BLK_OK);
     const blk_vim_event event = room_asked(&world);
     TEST_CHECK(event.missing_bytes > 0);
@@ -358,7 +359,8 @@ static void a_text_of_the_clipboard_waits_twice(void) {
     static char large[30001];
     (void)memset(large, 'c', sizeof(large) - 1U);
     vim_world world;
-    vim_world_open(&world, lines_make(), 0, lines_room(100));
+    const blk_piece lines = lines_make(); // Before its size is asked.
+    vim_world_open(&world, lines, 0, lines_room(100));
     TEST_CHECK(vim_world_keys(&world, "2\"+p") == BLK_OK);
     const blk_vim_event event = next_request(&world, BLK_VIM_REQUEST_CLIPBOARD_READ);
     const blk_vim_reply reply = {.size = sizeof(reply), .text = vim_piece(large)};
@@ -377,7 +379,8 @@ static void a_text_of_the_clipboard_waits_twice(void) {
 /// An app that never answers has its Escape.
 static void an_escape_forgets_the_request(void) {
     vim_world world;
-    vim_world_open(&world, lines_make(), 0, lines_room(0));
+    const blk_piece lines = lines_make(); // Before its size is asked.
+    vim_world_open(&world, lines, 0, lines_room(0));
     TEST_CHECK(vim_world_keys(&world, ":g/x/s/one/12345678/<CR>") == BLK_OK);
     const blk_vim_event event = room_asked(&world);
     TEST_CHECK(blk_vim_escape(world.vim, world.window, 5000) == BLK_OK);
