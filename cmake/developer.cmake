@@ -33,6 +33,18 @@ function(blinky_test name)
   set_tests_properties(${name} PROPERTIES TIMEOUT 60 ENVIRONMENT "${sanitizer_environment}")
 endfunction()
 
+# The cases of a slow test go in parts that run at the same time. The first one keeps the name.
+function(blinky_test_split name parts)
+  set_tests_properties(${name} PROPERTIES
+    ENVIRONMENT "BLINKY_TEST_CASES=0/${parts};${sanitizer_environment}")
+  math(EXPR last "${parts} - 1")
+  foreach(part RANGE 1 ${last})
+    add_test(NAME ${name}_${part} COMMAND ${name})
+    set_tests_properties(${name}_${part} PROPERTIES TIMEOUT 60
+      ENVIRONMENT "BLINKY_TEST_CASES=${part}/${parts};${sanitizer_environment}")
+  endforeach()
+endfunction()
+
 if(CMAKE_SYSTEM_NAME STREQUAL "Generic")
   # There is no system to run a test on. What is checked is the library itself.
 elseif(BLK_SANITIZERS MATCHES "fuzzer")
@@ -224,6 +236,7 @@ else()
   endforeach()
   blinky_test(api_many_cursors_test tests/api/many_cursors_test.c tests/text/app.c)
   target_link_libraries(api_many_cursors_test PRIVATE blinky_grammars)
+  blinky_test_split(api_many_cursors_test 5)
   # And in a terminal of its own, for the size of the screen and for how it ends.
   blinky_program(terminal_test tests/examples/terminal_test.c tests/test.c)
   add_test(NAME example_terminal_screen COMMAND terminal_test $<TARGET_FILE:blinky_terminal>
