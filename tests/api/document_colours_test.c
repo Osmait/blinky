@@ -11,6 +11,7 @@
 
 #include <stddef.h>
 #include <stdint.h>
+#include <stdio.h>
 #include <string.h>
 
 static blk_document_colours_options colours_options(brackets_world *self, blk_document *document) {
@@ -168,6 +169,76 @@ static void lines_without_room(void) {
     brackets_world_close(&self);
 }
 
+#define RAW_LINES 3000U // With as many names as half of them, and there is room for 2,048.
+#define RAW_BYTES 16U
+
+// Each line opens a string that ends with a name of its own, which is a state that nobody had.
+static void raw_strings_write(blk_document *document, char mark, uint32_t *bytes) {
+    static char text[RAW_LINES * RAW_BYTES + 1U];
+    uint32_t size = 0;
+    for (uint32_t line = 0; line < RAW_LINES; line += 1) {
+        const int more = snprintf(&text[size], RAW_BYTES + 1U,
+            line % 2U == 0 ? "R\"%c%05u(\n" : ")%c%05u\";\n", mark, line / 2U);
+        TEST_CHECK(more > 0 && more <= (int)RAW_BYTES);
+        size += (uint32_t)more;
+    }
+    const blk_edit edit = {
+        .start = 0, .end = *bytes, .text = (const uint8_t *)text, .text_bytes = size};
+    const blk_command command = {.size = sizeof(command), .edits = &edit, .count = 1};
+    TEST_CHECK(blk_document_edit(document, &command, NULL) == BLK_OK);
+    *bytes = size;
+}
+
+#define TYPES_MAX 10000U // More than the ones that there may be.
+
+// How many numbers are of a type, and the last one. Each number has an answer.
+static uint32_t types_count(const blk_document_colours *colours, uint32_t *last) {
+    uint32_t count = 0;
+    for (uint32_t type = 0; type < TYPES_MAX; type += 1) {
+        const uint8_t *name = NULL;
+        uint64_t bytes = 0;
+        const blk_result found = blk_document_colours_type(colours, type, &name, &bytes);
+        TEST_CHECK(found == BLK_OK || found == BLK_INVALID);
+        if (found != BLK_OK) continue;
+        count += 1;
+        *last = type;
+    }
+    return count;
+}
+
+// When the names have no more room, the ones that no line has go away, and their numbers are of
+// nobody (#327).
+static void a_type_that_went_away(void) {
+    static view_world self;
+    view_world_open(&self, "", NULL);
+    const blk_allocator allocator = app_allocator(&self.memory);
+    const blk_grammar *const grammar = blk_grammar_cpp();
+    blk_languages *languages = NULL;
+    TEST_CHECK(blk_languages_create(&allocator, &grammar, 1, &languages) == BLK_OK);
+    const blk_document_colours_options options = {.size = sizeof(options),
+        .allocator = allocator,
+        .languages = languages,
+        .document = self.document};
+    blk_document_colours *colours = NULL;
+    TEST_CHECK(blk_document_colours_create(&options, &colours) == BLK_OK);
+    uint32_t bytes = 0;
+    uint32_t counts[3] = {0};
+    uint32_t lasts[3] = {0};
+    for (uint32_t round = 0; round < 3; round += 1) {
+        raw_strings_write(self.document, (char)('a' + round), &bytes);
+        uint32_t calls = 0;
+        while (blk_document_colours_run(colours, 1000) == 0) calls += 1;
+        TEST_CHECK(calls > 0);
+        counts[round] = types_count(colours, &lasts[round]);
+    }
+    // There are as many as before, and higher numbers, so some of the others are of nobody.
+    TEST_CHECK(lasts[1] > lasts[0]);
+    TEST_CHECK(counts[1] <= counts[0]);
+    blk_document_colours_destroy(colours);
+    blk_languages_destroy(languages);
+    view_world_close(&self);
+}
+
 int main(void) {
     static const test_case cases[] = {
         TEST_CASE(lines_get_their_colours),
@@ -176,6 +247,7 @@ int main(void) {
         TEST_CASE(without_a_language),
         TEST_CASE(any_limit_is_good_or_not),
         TEST_CASE(lines_without_room),
+        TEST_CASE(a_type_that_went_away),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

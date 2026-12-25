@@ -82,6 +82,23 @@ static void it_is_the_same_as_a_list(void) {
     }
 }
 
+// The number of one that was forgotten is of nobody, until another one takes it.
+static void one_that_was_forgotten_is_not_used(void) {
+    bk_names names = names_open();
+    TEST_CHECK(!bk_names_is_used(&names, ID_FIRST));
+    const uint32_t first = bk_names_add(&names, name_of("first"));
+    const uint32_t second = bk_names_add(&names, name_of("second"));
+    TEST_CHECK(bk_names_is_used(&names, first) && bk_names_is_used(&names, second));
+    TEST_CHECK(!bk_names_is_used(&names, first - 1U));
+    TEST_CHECK(!bk_names_is_used(&names, second + 1U));
+    TEST_CHECK(!bk_names_is_used(&names, 0) && !bk_names_is_used(&names, BK_NAME_NONE));
+    const uint64_t bits[1] = {UINT64_C(1) << (second - ID_FIRST)};
+    bk_names_keep(&names, bits);
+    TEST_CHECK(!bk_names_is_used(&names, first) && bk_names_is_used(&names, second));
+    TEST_CHECK(bk_names_add(&names, name_of("third")) == first);
+    TEST_CHECK(bk_names_is_used(&names, first));
+}
+
 static void ask_for_one_that_is_not_there(void) {
     const bk_names names = names_open();
     (void)bk_names_at(&names, ID_FIRST);
@@ -94,6 +111,7 @@ static void misuse_stops_the_program(void) {
 int main(void) {
     static const test_case cases[] = {
         TEST_CASE(it_is_the_same_as_a_list),
+        TEST_CASE(one_that_was_forgotten_is_not_used),
         TEST_CASE(misuse_stops_the_program),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));

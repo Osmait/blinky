@@ -429,6 +429,8 @@ Versions 0.x may break the API. Each one says how to move to it.
   to the next blank, as `bar(baz.x,` and not `bar`.
 - `blk_languages_create` counts all that the names of the grammars take before it compares it with its limit, so data
   made by hand with a gigabyte of letters is `BLK_LIMIT_REACHED` and never goes around.
+- `blk_document_colours_type` answers BLK_INVALID for the number of a type that no line has any more, and the program
+  goes on. It stopped in a text with thousands of names of its own, as the raw strings of C++, after some edits.
 
 ## 0.8: language servers
 

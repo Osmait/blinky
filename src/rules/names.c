@@ -56,6 +56,13 @@ void bk_names_clear(bk_names *names) {
     names->free_first = BK_NAME_NONE;
 }
 
+bool bk_names_is_used(const bk_names *names, uint32_t id) {
+    BK_ASSERT(names->slots != NULL);
+    BK_ASSERT(names->count_top <= names->count_max);
+    if (id < names->id_first || id - names->id_first >= names->count_top) return false;
+    return names->slots[id - names->id_first].size != BK_NAME_NONE;
+}
+
 bk_name bk_names_at(const bk_names *names, uint32_t id) {
     BK_ASSERT(id >= names->id_first);
     BK_ASSERT(id - names->id_first < names->count_top);

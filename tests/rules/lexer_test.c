@@ -82,6 +82,19 @@ static void there_is_room_again(void) {
     }
 }
 
+// The number of a name that went away is of nobody, and the ones of the grammars are always there.
+static void a_name_that_went_away_is_not_used(void) {
+    lexer_open(100, 100);
+    const uint32_t word = bk_lexer_name_add(&lexer, name_of("comment"));
+    const uint32_t late = bk_lexer_name_add(&lexer, name_of("raw.END"));
+    TEST_CHECK(bk_lexer_name_is_used(&lexer, word) && bk_lexer_name_is_used(&lexer, late));
+    TEST_CHECK(!bk_lexer_name_is_used(&lexer, late + 1U));
+    TEST_CHECK(!bk_lexer_name_is_used(&lexer, BK_NAME_NONE));
+    bk_lexer_keep_open(&lexer);
+    bk_lexer_keep_close(&lexer);
+    TEST_CHECK(bk_lexer_name_is_used(&lexer, word) && !bk_lexer_name_is_used(&lexer, late));
+}
+
 static void keep_a_state_that_is_not_there(void) {
     lexer_open(8, 8);
     bk_lexer_keep_open(&lexer);
@@ -96,6 +109,7 @@ int main(void) {
     static const test_case cases[] = {
         TEST_CASE(the_same_state_has_the_same_number),
         TEST_CASE(there_is_room_again),
+        TEST_CASE(a_name_that_went_away_is_not_used),
         TEST_CASE(misuse_stops_the_program),
     };
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));

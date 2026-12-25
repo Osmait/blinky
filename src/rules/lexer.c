@@ -118,11 +118,10 @@ void bk_lexer_clear(bk_lexer *lexer) {
 // Names ------------------------------------------------------------------------------------------
 
 bool bk_lexer_name_is_used(const bk_lexer *lexer, uint32_t id) {
-    const uint32_t first = lexer->names.id_first;
     BK_ASSERT(lexer->languages != NULL);
-    BK_ASSERT(lexer->languages->names.count_top <= first);
-    if (id < first) return id < lexer->languages->names.count_top;
-    return id - first < lexer->names.count_top;
+    BK_ASSERT(lexer->languages->names.count_top <= lexer->names.id_first);
+    const bool is_late = id >= lexer->names.id_first;
+    return bk_names_is_used(is_late ? &lexer->names : &lexer->languages->names, id);
 }
 
 bk_name bk_lexer_name(const bk_lexer *lexer, uint32_t id) {

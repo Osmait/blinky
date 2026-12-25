@@ -48,6 +48,9 @@ uint32_t bk_names_find(const bk_names *names, bk_name name);
 /// The number that it has, or a new one. `BK_NAME_NONE` if there is no room.
 uint32_t bk_names_add(bk_names *names, bk_name name);
 
+/// Whether one has this number. It has none before it is added, nor after it is forgotten.
+bool bk_names_is_used(const bk_names *names, uint32_t id);
+
 /// Valid until something is added or forgotten.
 bk_name bk_names_at(const bk_names *names, uint32_t id);
 
