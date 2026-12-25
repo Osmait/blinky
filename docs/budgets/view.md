@@ -356,7 +356,8 @@ the list where the marks go.
 **The ruler** goes over its decorations in the order of the text. A search may leave 100,000 of them, and a ruler has a
 thousand pixels, so almost all of them are painted over another one. After each mark it finds the place of the text
 where its last pixel ends, and every decoration of the same look before it is left out by comparing two numbers. Only the
-others ask where their rows are: about two for each pixel and look.
+others ask where their rows are: about two for each pixel and look. In a line of one row, among others of one row, the
+answer is a subtraction. Only a line that wraps, or that has a zone or a row with its own height, is read for it.
 
 | What | How much |
 | --- | --- |

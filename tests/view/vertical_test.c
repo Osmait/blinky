@@ -304,11 +304,11 @@ static void lines_that_nobody_measured(void) {
     projection_open("aaaaaa\naaaaaa\naaaaaa\naaaaaa\naaaaaa", 4, 128);
     bk_vertical_row_height_set(&projection, 10);
     bk_box box;
-    TEST_CHECK(bk_vertical_guess(&projection, (bk_line){3}, &box));
+    TEST_CHECK(bk_vertical_line_box(&projection, (bk_line){3}, &box));
     TEST_CHECK(box.top == 30);
     TEST_CHECK(box.height == 10);
     while (bk_projection_step(&projection)) continue;
-    TEST_CHECK(!bk_vertical_guess(&projection, (bk_line){3}, &box));
+    TEST_CHECK(!bk_vertical_line_box(&projection, (bk_line){3}, &box));
     TEST_CHECK(bk_vertical_line_at(&projection, 59).at == 2);
     TEST_CHECK(bk_vertical_line_at(&projection, 60).at == 3);
     bk_line_rules rules = projection.rules;
@@ -318,7 +318,7 @@ static void lines_that_nobody_measured(void) {
     bk_mark added;
     TEST_CHECK(bk_vertical_zone_add(&projection, &zone, &added) == BK_OK);
     const uint64_t measures = projection.measures;
-    TEST_CHECK(bk_vertical_guess(&projection, (bk_line){3}, &box));
+    TEST_CHECK(bk_vertical_line_box(&projection, (bk_line){3}, &box));
     TEST_CHECK(box.top == 67);
     TEST_CHECK(box.height == 20);
     TEST_CHECK(bk_vertical_line_at(&projection, 0).at == 0);
@@ -327,6 +327,31 @@ static void lines_that_nobody_measured(void) {
     TEST_CHECK(bk_vertical_line_at(&projection, 86).at == 3);
     TEST_CHECK(bk_vertical_line_at(&projection, 1000).at == 4);
     TEST_CHECK(projection.measures == measures);
+    projection_close();
+}
+
+// Lines that were measured: the ones of one row are where the count says, and the others are read.
+static void lines_of_one_row_are_not_read(void) {
+    projection_open("a\nb\nc\naaaaaa\nd\ne\nf\ng\nh", 4, 128);
+    bk_vertical_row_height_set(&projection, 10);
+    const bk_zone_options zone = {.place = 17, .height = 7}; // After `e`.
+    bk_mark added;
+    TEST_CHECK(bk_vertical_zone_add(&projection, &zone, &added) == BK_OK);
+    while (bk_projection_step(&projection)) continue;
+    uint32_t known = 0;
+    for (uint32_t line = 0; line < 9; line += 1) {
+        const uint32_t row = line < 4 ? line : line + 1U;
+        const bk_box right = bk_vertical_row(&projection, row);
+        const uint64_t measures = projection.measures;
+        bk_box box;
+        if (!bk_vertical_line_box(&projection, (bk_line){line}, &box)) continue;
+        TEST_CHECK(box.top == right.top);
+        TEST_CHECK(box.height == right.height);
+        TEST_CHECK(projection.measures == measures);
+        TEST_CHECK(line != 3 && line != 5);
+        known += 1;
+    }
+    TEST_CHECK(known > 0);
     projection_close();
 }
 
@@ -460,6 +485,7 @@ int main(void) {
         TEST_CASE(tall_rows_of_one_line),
         TEST_CASE(a_height_in_a_guess),
         TEST_CASE(lines_that_nobody_measured),
+        TEST_CASE(lines_of_one_row_are_not_read),
         TEST_CASE(a_height_that_goes_away),
         TEST_CASE(zones_when_every_line_is_seen_again),
         TEST_CASE(show_a_line_of_a_hidden_range_without_room),

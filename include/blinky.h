@@ -2041,7 +2041,8 @@ typedef struct blk_ruler_mark {
 // All the text in the pixels next to the scroll bar, with a mark where the decorations with
 // BLK_PAINT_RULER are, the ones that are painted first at the start. A mark has `height_min` pixels
 // at least, which is not zero. Copies as many as fit, and answers how many there are. It changes
-// with the decorations and with the height of everything.
+// with the decorations and with the height of everything. With thousands of marks it takes longer
+// than a frame, so an app may ask for it some time after an edit, and not before each frame.
 uint32_t blk_view_ruler(blk_view *view, uint32_t height, uint32_t height_min, blk_ruler_mark *marks,
     uint32_t marks_max);
 

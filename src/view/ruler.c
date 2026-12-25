@@ -3,6 +3,7 @@
 #include "base/assert.h"
 #include "base/divide.h"
 #include "base/sort.h"
+#include "base/tree_nodes.h"
 #include "base/units.h"
 #include "text/blocks.h"
 #include "text/document.h"
@@ -57,14 +58,16 @@ bk_ruler_part bk_ruler_part_of(
 
 // The row of a place of the text, from the first one. Nothing is measured: a line that nobody
 // measured is where it would be if it was as the ones around it, as the scroll bar has it.
-static bk_box box_at(bk_projection *projection, uint32_t place) {
-    const bk_reader reader = bk_document_reader(projection->document);
-    const uint32_t line = bk_reader_place(&reader, (bk_byte){place}).of[BK_SUM_BREAKS];
+// `*is_of_line` if it is the one of all its line.
+static bk_box box_at(
+    bk_projection *projection, uint32_t place, const bk_tree_sums *before, bool *is_of_line) {
+    const uint32_t line = before->of[BK_SUM_BREAKS];
     uint32_t seen = bk_projection_line_seen(projection, line, true);
     if (seen == UINT32_MAX) seen = bk_projection_line_seen(projection, line, false);
-    BK_ASSERT(seen < bk_line_count(&reader));
+    BK_ASSERT(seen != UINT32_MAX);
     bk_box box;
-    if (!bk_vertical_guess(projection, (bk_line){seen}, &box)) {
+    *is_of_line = bk_vertical_line_box(projection, (bk_line){seen}, &box);
+    if (!*is_of_line) {
         const bk_vertical_asked asked = {.place = {place}};
         const bk_view_place found = bk_vertical_place(projection, &asked, &box);
         BK_ASSERT(found.row < bk_projection_rows(projection));
@@ -76,12 +79,20 @@ bk_ruler_part bk_ruler_range(
     const bk_scroll *scroll, const bk_ruler_options *options, bk_mark_range range) {
     BK_ASSERT(range.start <= range.end);
     BK_ASSERT(scroll->projection != NULL);
+    const bk_reader reader = bk_document_reader(scroll->projection->document);
+    const bk_tree_sums start = bk_reader_place(&reader, (bk_byte){range.start});
+    const bk_tree_sums end = bk_reader_place_from(&reader, (bk_byte){range.end}, &start);
+    // Most of them are inside of a line.
+    const bool is_one_line = start.of[BK_SUM_BREAKS] == end.of[BK_SUM_BREAKS];
     bk_box first = {.top = 0};
     bk_box last = {.top = 0};
     bk_settling settling = {.turns = 0};
     while (bk_projection_is_moving(scroll->projection, &settling)) {
-        first = box_at(scroll->projection, range.start);
-        last = range.end == range.start ? first : box_at(scroll->projection, range.end);
+        bool is_of_line = false;
+        first = box_at(scroll->projection, range.start, &start, &is_of_line);
+        last = first;
+        if (range.end == range.start || (is_one_line && is_of_line)) continue;
+        last = box_at(scroll->projection, range.end, &end, &is_of_line);
     }
     // Only if the turns were not enough.
     if (last.top < first.top) last = first;
@@ -146,7 +157,7 @@ static uint32_t covered_find(
     bk_projection *projection = scroll->projection;
     const bk_line line = bk_vertical_line_at(projection, height - space);
     bk_box box;
-    if (bk_vertical_guess(projection, line, &box)) {
+    if (bk_vertical_line_box(projection, line, &box)) {
         const bk_reader reader = bk_document_reader(projection->document);
         return bk_line_start(&reader, line).of[BK_SUM_BYTES];
     }

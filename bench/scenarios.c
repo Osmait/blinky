@@ -45,6 +45,9 @@
 #define BURSTS 5U
 #define PLACED 300U
 #define DECORATED 40U
+#define RULER_PIXELS 1000U
+#define PAIRS_LINE_BYTES 20000U
+#define RULER_MARKS_MAX 4096U
 // What the app gives when it has nothing to do, each time.
 #define LATER_LINES 2000U
 
@@ -72,6 +75,7 @@ typedef struct app {
     uint32_t steps;
     uint32_t percent;
     uint32_t guides_seen;
+    uint32_t ruler_seen;
     uint32_t sticky_seen;
     uint32_t given_count;
 } app;
@@ -397,6 +401,33 @@ static void decorations_run(app *self) {
     marks_put(self, 0);
 }
 
+// The ruler next to the scroll bar, after each new line, with the marks of three owners.
+static void ruler_run(app *self) {
+    static blk_ruler_mark marks[RULER_MARKS_MAX];
+    const blk_editor_command undo = {.size = sizeof(undo), .kind = BLK_DO_UNDO};
+    blk_decorations_clear(self->decorations, 0);
+    for (uint32_t index = 0; index < DATA_MARKS; index += 1) {
+        const blk_decoration_options options = {.size = sizeof(options),
+            .start = self->marks[index].start,
+            .end = self->marks[index].end,
+            .decoration = {.look = 1U + (index % 3U), .paint = BLK_PAINT_RULER}};
+        blk_mark added;
+        TEST_CHECK(blk_decorations_add(self->decorations, &options, &added) == BLK_OK);
+    }
+    for (uint32_t index = 0; index < samples_of(self, DECORATED); index += 1) {
+        place_go(self, place_next(self).byte);
+        letter_type(self, "\n");
+        (void)frame_make(self);
+        const uint64_t start = report_now();
+        self->ruler_seen += blk_view_ruler(self->view, RULER_PIXELS, 2, marks, RULER_MARKS_MAX);
+        report_add(report_now() - start);
+        self->steps += 1;
+        TEST_CHECK(blk_editor_do(self->editor, &undo, NULL) == BLK_OK);
+    }
+    steps_report(self, "ruler with 10,000 decorations, after a new line");
+    marks_put(self, 0);
+}
+
 static uint32_t openings(const app *self) {
     if (self->text.size_bytes >= 100U * MIB) return 3;
     return self->text.size_bytes >= 10U * MIB ? 10 : 25;
@@ -440,6 +471,7 @@ static void saw_report(app *self) {
     report_value(&self->about, "rows", info.rows_count);
     report_value(&self->about, "folds", folds.count);
     report_value(&self->about, "guides", self->guides_seen);
+    report_value(&self->about, "marks of the ruler", self->ruler_seen);
     report_value(&self->about, "text, bytes", self->text.size_bytes);
 }
 
@@ -560,5 +592,6 @@ int main(int argc, char **argv) {
     blk_languages_destroy(self.languages);
     TEST_CHECK(reserved_bytes == 0);
     corpus_destroy(&self.text);
+    ruler_run(self);
     return 0;
 }

@@ -692,11 +692,13 @@ static uint32_t rows_of(const bk_span *span, uint32_t lines) {
     return (uint32_t)bk_divide((uint64_t)span->rows * lines, span->lines).whole;
 }
 
-bool bk_vertical_guess(const bk_projection *projection, bk_line line, bk_box *box) {
+bool bk_vertical_line_box(const bk_projection *projection, bk_line line, bk_box *box) {
     const bk_span span = bk_spans_at_line(&projection->spans, line.at);
     BK_ASSERT(span.kind != BK_SPAN_HIDDEN);
     BK_ASSERT(box != NULL);
-    if (bk_span_is_known(&span)) return false;
+    const bool has_one_row = span.kind == BK_SPAN_EVEN && span.rows == span.lines;
+    const bool is_exact = has_one_row && !extra_is_some(span.extra);
+    if (bk_span_is_known(&span) && !is_exact) return false;
     const uint32_t before = line.at - span.line;
     const uint32_t first = rows_of(&span, before);
     const uint32_t rows = rows_of(&span, before + 1U) - first;

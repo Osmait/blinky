@@ -66,9 +66,10 @@ bk_vertical_spot bk_vertical_at(bk_projection *projection, uint64_t height);
 /// it does not move it.
 bk_vertical_spot bk_vertical_at_near(bk_projection *projection, uint64_t height, bk_span *span);
 
-/// Where a line that is seen would be, without measuring it: all its rows, by how many lines there
-/// are before it. False if it was measured, and then `bk_vertical_row` knows better.
-bool bk_vertical_guess(const bk_projection *projection, bk_line line, bk_box *box);
+/// Where a line that is seen is, without reading it: all its rows. It is exact if every line around
+/// it was measured and has one row. If nobody measured it, it is where it would be by how many
+/// lines there are before it. False for the others, and then `bk_vertical_row` knows better.
+bool bk_vertical_line_box(const bk_projection *projection, bk_line line, bk_box *box);
 /// The line at a height, without measuring it, and in a zone perhaps the one after it. All the ones
 /// before it end there or before. Past the end, the last one that is seen.
 bk_line bk_vertical_line_at(const bk_projection *projection, uint64_t height);
