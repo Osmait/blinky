@@ -43,6 +43,8 @@ Versions 0.x may break the API. Each one says how to move to it.
   stops reading is taken as lost, and the example no longer uses a whole processor until it ends.
 - The terminal example draws every row again after a change of size, also if the size is the one of before when it looks.
   What the terminal had cut stayed cut.
+- The terminal example writes nothing that the terminal would obey: a control character in the name of a file, in what a
+  language server says or in the text, also from U+0080 to U+009F, is a `?`. A tab in what Alt+H says is a blank.
 - Saving in the terminal example touches no other file: it always wrote in `FILE.blinky-save` first, also if somebody had one,
   or a link with that name. A file with two names keeps both, its owner stays, and one that can be written is saved also in a
   folder that cannot, or if it is mounted.

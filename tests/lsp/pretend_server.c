@@ -195,7 +195,11 @@ static void asked_answer(void) {
     }
 }
 
-static void hover_say(bool is_long, bool says_where) {
+static void hover_say(bool is_long, bool says_where, bool gives_orders) {
+    if (gives_orders) {
+        answer("{'contents':'struct {\\n\\tX int\\n\\u001b]0;owned\\u0007}'}");
+        return;
+    }
     if (says_where) {
         char where[TEXT_MAX / 2U];
         (void)snprintf(where, sizeof(where), "{'contents':'It is in %s'}", address);
@@ -286,6 +290,7 @@ int main(int argc, char **argv) {
     const bool is_long = argc > 1 && strcmp(argv[1], "long") == 0;
     const bool is_large = argc > 1 && strcmp(argv[1], "large") == 0;
     const bool says_where = argc > 1 && strcmp(argv[1], "where") == 0;
+    const bool gives_orders = argc > 1 && strcmp(argv[1], "orders") == 0;
     const bool is_deaf = argc > 1 && strcmp(argv[1], "deaf") == 0;
     if (argc > 1 && strcmp(argv[1], "files") == 0 && has_leaks()) return 7;
     while (message_read()) {
@@ -305,7 +310,7 @@ int main(int argc, char **argv) {
         } else if (is_method("textDocument/definition")) {
             definition_say();
         } else if (is_method("textDocument/hover")) {
-            hover_say(is_long, says_where);
+            hover_say(is_long, says_where, gives_orders);
         } else if (is_method("shutdown")) {
             answer("null");
         } else if (is_method("exit")) {

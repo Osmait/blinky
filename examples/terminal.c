@@ -517,13 +517,26 @@ typedef struct cells {
     uint32_t point; // The last one.
 } cells;
 
+// The number of the letter that has these bytes.
+static uint32_t letter_point(const uint8_t *text, uint32_t size) {
+    uint32_t point = size == 1 ? text[0] : text[0] & (0x7FU >> size);
+    for (uint32_t at = 1; at < size; at += 1) point = (point << 6U) | (text[at] & 0x3FU);
+    return point;
+}
+
+// Whether a terminal obeys it, and does not paint it. U+009B is an `ESC [` in one letter.
+static bool is_order(uint32_t point) {
+    return point < 0x20U || (point >= 0x7FU && point < 0xA0U);
+}
+
+// The bytes of the next character, and how many cells it adds. One that is an order has one, for
+// the `?` that is painted in its place.
 static uint32_t cells_next(cells *self, const uint8_t *text, uint64_t text_bytes, uint32_t *size) {
     const uint8_t first = text[0];
     uint32_t count = 1;
     if (first >= 0xC0U) count = first >= 0xF0U ? 4 : first >= 0xE0U ? 3 : 2;
     if (count > text_bytes) count = (uint32_t)text_bytes;
-    uint32_t point = count == 1 ? first : first & (0x7FU >> count);
-    for (uint32_t at = 1; at < count; at += 1) point = (point << 6U) | (text[at] & 0x3FU);
+    const uint32_t point = letter_point(text, count);
     *size = count;
     const bool is_half = point >= 0x1F1E6U && point <= 0x1F1FFU;
     const bool is_tone = point >= 0x1F3FBU && point <= 0x1F3FFU;
@@ -531,10 +544,44 @@ static uint32_t cells_next(cells *self, const uint8_t *text, uint64_t text_bytes
     self->point = point;
     self->is_joined = point == 0x200DU;
     self->is_flag = is_half && !self->is_flag;
+    if (is_order(point)) return 1;
     if (adds_none) return 0;
     if (is_half) return 2;
     const int width = wcwidth((int)point);
     return width > 0 ? (uint32_t)width : 0;
+}
+
+// How many bytes of a text fit in some cells, and how many cells they take.
+static uint32_t letters_fit(
+    const uint8_t *text, uint32_t text_bytes, uint32_t room, uint32_t *taken) {
+    cells walk = {.is_joined = false};
+    uint32_t at = 0;
+    *taken = 0;
+    while (at < text_bytes) {
+        uint32_t size = 0;
+        const uint32_t count = cells_next(&walk, &text[at], text_bytes - at, &size);
+        if (*taken + count > room) break;
+        *taken += count;
+        at += size;
+    }
+    return at;
+}
+
+// Puts a text that comes from somebody else, as the name of a file or what a server says. A tab is
+// a blank, and what is an order, or is not UTF-8, is `?`.
+static void letters_put(bytes *to, const uint8_t *text, uint64_t text_bytes) {
+    for (uint64_t at = 0; at < text_bytes;) {
+        const uint32_t size = letter_size(&text[at], text_bytes - at);
+        const bool is_letter = size != 0 && size != LETTER_WRONG;
+        if (text[at] == '\t') {
+            bytes_text(to, " ");
+        } else if (!is_letter || is_order(letter_point(&text[at], size))) {
+            bytes_text(to, "?");
+        } else {
+            bytes_put(to, &text[at], size);
+        }
+        at += is_letter ? size : 1U;
+    }
 }
 
 // Gives the view the letters whose width it asked for.
@@ -1495,11 +1542,11 @@ static void draw_piece(app *self, drawing *now, const blk_row_piece *piece) {
             draw_blank(self, now, ansi, behind);
         } else if (text[at] == ' ' && is_blanks) {
             draw_cells(self, now, (const uint8_t *)"\xC2\xB7", 2, 1); // A dot in the middle.
-        } else if (text[at] < 0x20U || text[at] == 0x7FU) {
-            draw_cells(self, now, (const uint8_t *)"?", 1, 1);
         } else {
             const uint32_t count = cells_next(&walk, &text[at], piece->range.end - at, &size);
-            draw_cells(self, now, &text[at], size, count);
+            const bool is_seen = !is_order(walk.point);
+            draw_cells(
+                self, now, is_seen ? &text[at] : (const uint8_t *)"?", is_seen ? size : 1U, count);
         }
         at += size;
     }
@@ -1547,14 +1594,12 @@ static uint32_t draw_field(app *self, const find_field *field, uint32_t room) {
         uint32_t left = total;
         for (uint32_t at = 0; at < field->count;) {
             uint32_t size = 0;
-            uint32_t count = cells_next(&walk, &field->text[at], field->count - at, &size);
-            const bool is_control = field->text[at] < 0x20U;
-            if (is_control) count = 1;
+            const uint8_t *letter = &field->text[at];
+            const uint32_t count = cells_next(&walk, letter, field->count - at, &size);
             if (is_drawing == 0) {
                 total += count;
             } else if (left <= room) {
-                bytes_put(
-                    &self->screen, is_control ? (const uint8_t *)"?" : &field->text[at], size);
+                letters_put(&self->screen, letter, size);
             }
             left -= is_drawing == 1U ? count : 0U;
             at += size;
@@ -1614,7 +1659,7 @@ static uint32_t draw_find(app *self) {
     }
     draw_matches(self);
     bytes_text(&self->screen, "  ");
-    bytes_text(&self->screen, self->message);
+    letters_put(&self->screen, (const uint8_t *)self->message, strlen(self->message));
     draw_code(self, "\x1b[K\x1b[0m");
     return cursor;
 }
@@ -1624,8 +1669,8 @@ static bool vim_is_inserting(const app *self) {
     return state.mode == BLK_VIM_INSERT || state.mode == BLK_VIM_REPLACE;
 }
 
-static void bytes_piece(bytes *to, blk_piece piece) {
-    bytes_put(to, piece.text, piece.text_bytes);
+static void letters_piece(bytes *to, blk_piece piece) {
+    letters_put(to, piece.text, piece.text_bytes);
 }
 
 // The line of `:` or `/`, or a question, in place of the line of state. Answers the column of its
@@ -1633,7 +1678,7 @@ static void bytes_piece(bytes *to, blk_piece piece) {
 static uint32_t draw_vim_line(app *self, const blk_vim_state *state) {
     const char kind[2] = {(char)state->line_kind, '\0'};
     draw_code(self, STATE_COLOUR);
-    if (state->line_kind == 0) bytes_piece(&self->screen, state->question);
+    if (state->line_kind == 0) letters_piece(&self->screen, state->question);
     bytes_text(&self->screen, kind);
     uint32_t left = 0; // The cells from a letter to the cursor.
     uint32_t cursor = 0;
@@ -1642,13 +1687,11 @@ static uint32_t draw_vim_line(app *self, const blk_vim_state *state) {
         for (uint32_t at = 0; at < state->line.text_bytes;) {
             const uint8_t *letter = &state->line.text[at];
             uint32_t size = 0;
-            const bool is_control = *letter < 0x20U;
-            uint32_t count = cells_next(&walk, letter, state->line.text_bytes - at, &size);
-            if (is_control) count = 1;
+            const uint32_t count = cells_next(&walk, letter, state->line.text_bytes - at, &size);
             if (is_drawing == 0) {
                 left += at < state->line_cursor ? count : 0U;
             } else if (left + 2U < self->columns) {
-                bytes_put(&self->screen, is_control ? (const uint8_t *)"?" : letter, size);
+                letters_put(&self->screen, letter, size);
                 cursor += at < state->line_cursor ? count : 0U;
             }
             if (is_drawing == 1U && at < state->line_cursor) left -= count;
@@ -1656,7 +1699,12 @@ static uint32_t draw_vim_line(app *self, const blk_vim_state *state) {
         }
     }
     draw_code(self, "\x1b[K\x1b[0m");
-    return cursor + 1U + (state->line_kind == 0 ? (uint32_t)state->question.text_bytes : 0U);
+    uint32_t asked = 0; // The cells of the question.
+    if (state->line_kind == 0) {
+        const blk_piece question = state->question;
+        (void)letters_fit(question.text, (uint32_t)question.text_bytes, UINT32_MAX / 2U, &asked);
+    }
+    return cursor + 1U + asked;
 }
 
 // The keys of a command that is not complete, and what there is to say, or the mode.
@@ -1668,7 +1716,7 @@ static void draw_vim_state(app *self) {
         [BLK_VIM_VISUAL_BLOCK] = "-- VISUAL BLOCK --"};
     const blk_vim_state state = vim_state(self);
     bytes_text(&self->screen, "  ");
-    bytes_piece(&self->screen, state.keys);
+    letters_piece(&self->screen, state.keys);
     if (state.recording != 0) {
         const char name[] = {'@', (char)state.recording, '\0'};
         bytes_text(&self->screen, "  recording ");
@@ -1677,7 +1725,7 @@ static void draw_vim_state(app *self) {
     bytes_text(&self->screen, "  ");
     if (self->message[0] != '\0') return; // It goes after this.
     if (state.message.text_bytes > 0) {
-        bytes_piece(&self->screen, state.message);
+        letters_piece(&self->screen, state.message);
     } else if (state.mode < sizeof(modes) / sizeof(modes[0]) && modes[state.mode] != NULL) {
         bytes_text(&self->screen, modes[state.mode]);
     }
@@ -1713,7 +1761,7 @@ static void draw_state(app *self) {
     (void)blk_text_place(app_text(self), line_start, &start);
     draw_code(self, STATE_COLOUR);
     bytes_text(&self->screen, " ");
-    bytes_text(&self->screen, self->path);
+    letters_put(&self->screen, (const uint8_t *)self->path, strlen(self->path));
     bytes_text(&self->screen, content_now(self) != self->saved_content ? " +  " : "    ");
     bytes_number(&self->screen, place.line + 1U);
     bytes_text(&self->screen, ":");
@@ -1728,7 +1776,7 @@ static void draw_state(app *self) {
         const uint8_t *message = &self->help.messages.data[here->message];
         const uint8_t *end = memchr(message, '\n', here->message_bytes);
         bytes_text(&self->screen, "  ");
-        bytes_put(
+        letters_put(
             &self->screen, message, end != NULL ? (uint64_t)(end - message) : here->message_bytes);
     } else if (self->help.problems_count > 0) {
         bytes_text(&self->screen, "  ");
@@ -1737,7 +1785,7 @@ static void draw_state(app *self) {
     }
     if (self->vim != NULL) draw_vim_state(self);
     if (self->vim == NULL) bytes_text(&self->screen, "  ");
-    bytes_text(&self->screen, self->message);
+    letters_put(&self->screen, (const uint8_t *)self->message, strlen(self->message));
     draw_code(self, "\x1b[K\x1b[0m");
 }
 
@@ -1745,7 +1793,7 @@ static void draw_state(app *self) {
 static void popup_put(popup *to, const char *start, const uint8_t *text, uint64_t text_bytes) {
     if (to->count == POPUP_LINES) return;
     bytes_text(&to->text, start);
-    bytes_put(&to->text, text, text_bytes);
+    letters_put(&to->text, text, text_bytes);
     to->ends[to->count] = (uint32_t)to->text.count;
     to->count += 1;
 }
@@ -1803,22 +1851,6 @@ static void popup_make(app *self) {
     }
 }
 
-// How many bytes of a line fit in so many cells, and how many cells they take.
-static uint32_t popup_fit(
-    const uint8_t *text, uint32_t text_bytes, uint32_t room, uint32_t *taken) {
-    cells walk = {.is_joined = false};
-    uint32_t at = 0;
-    *taken = 0;
-    while (at < text_bytes) {
-        uint32_t size = 0;
-        const uint32_t count = cells_next(&walk, &text[at], text_bytes - at, &size);
-        if (*taken + count > room) break;
-        *taken += count;
-        at += size;
-    }
-    return at;
-}
-
 static void screen_go(app *self, uint64_t row, uint64_t column) {
     bytes_text(&self->screen, "\x1b[");
     bytes_number(&self->screen, row + 1U);
@@ -1850,7 +1882,7 @@ static void draw_popup(app *self, uint64_t row, uint64_t column) {
     uint32_t start = 0;
     for (uint32_t index = 0; index < from->count; index += 1) {
         uint32_t taken = 0;
-        (void)popup_fit(&from->text.data[start], from->ends[index] - start, room, &taken);
+        (void)letters_fit(&from->text.data[start], from->ends[index] - start, room, &taken);
         if (taken > width) width = taken;
         start = from->ends[index];
     }
@@ -1861,7 +1893,7 @@ static void draw_popup(app *self, uint64_t row, uint64_t column) {
     for (uint32_t index = 0; index < from->count; index += 1) {
         uint32_t taken = 0;
         const uint8_t *text = &from->text.data[start];
-        const uint32_t size = popup_fit(text, from->ends[index] - start, room, &taken);
+        const uint32_t size = letters_fit(text, from->ends[index] - start, room, &taken);
         screen_go(self, top + index, column);
         draw_code(self, index == from->selected ? "\x1b[0;48;2;88;91;112;38;2;205;214;244m "
                                                 : "\x1b[0;48;2;49;50;68;38;2;186;194;222m ");
@@ -2221,7 +2253,7 @@ static void vim_answer(app *self, const blk_vim_event *event) {
         reply.text_kind = self->vim_copied;
     } else if (event->request == BLK_VIM_REQUEST_CLIPBOARD_WRITE) {
         self->clipboard.count = 0;
-        bytes_piece(&self->clipboard, event->text);
+        bytes_put(&self->clipboard, event->text.text, event->text.text_bytes);
         self->vim_copied = event->text_kind;
     } else if (event->request == BLK_VIM_REQUEST_COMMAND) {
         const bool is_forced = (event->flags & BLK_VIM_EVENT_BANG) != 0;

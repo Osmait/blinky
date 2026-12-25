@@ -4,6 +4,7 @@
 # Usage: cmake -D PROGRAM=blinky_terminal -D FOLDER=dir -D PART=editing -P cmake/check_terminal.cmake
 cmake_minimum_required(VERSION 3.25)
 string(ASCII 27 escape)
+string(ASCII 194 155 order) # U+009B, which is an `ESC [` in one letter.
 string(ASCII 1 select_all)
 string(ASCII 3 copy)
 string(ASCII 4 next_match)
@@ -246,6 +247,9 @@ execute_process(COMMAND ls -l "${FOLDER}/private.txt" OUTPUT_VARIABLE listed COM
 if(NOT listed MATCHES "^-rw-------[@+.]? ") # A mark there says that it has something else too.
   message(FATAL_ERROR "private.txt: others can read it now: ${listed}")
 endif()
+# What the terminal would obey is not written, in the text or in the name of the file.
+show(orders.txt "a${escape}[1mb${order}1mc" "" "     1 a?[1mb?1mc")
+state("orders${escape}[1m${order}.txt" "a" "" "${FOLDER}/orders?[1m?.txt    1:1")
 # What is beside the file is of somebody else, whatever its name is. Also a link, which names one more.
 file(REMOVE "${FOLDER}/beside.txt.blinky-save" "${FOLDER}/named.txt.blinky-save" "${FOLDER}/named.txt")
 file(WRITE "${FOLDER}/beside.txt.blinky-save" "precious")
@@ -332,6 +336,9 @@ elseif(PART STREQUAL "helping")
   set(row "\"key\": \"value\",\n")
   show(help_words_large.txt "abc\n${many}" "${escape}h"
     "     1 abc\n     2 ${row}     3 ${row}     4 ${row}     5 ${row}     6 ${row}     7 ${row}  It is a fruit\n  or a word")
+  # A tab is a blank, and what the terminal would obey is not written.
+  set(server --server "${SERVER} orders")
+  show(help_orders.txt "abc" "${escape}h" "     1 abc\n  struct {\n   X int\n  ?]0;owned?}")
   # A file at the root has a folder and an address too. It is not there, and nothing writes it.
   set(server --server "${SERVER} where")
   file(WRITE "${FOLDER}/help_root.keys" "abc${escape}h")
@@ -391,6 +398,7 @@ elseif(PART STREQUAL "vim")
   state(vim_mode.txt "one" "i" "${FOLDER}/vim_mode.txt    1:1    -- INSERT --")
   state(vim_said.txt "one" "x:q${enter}"
     "${FOLDER}/vim_said.txt +  1:1    No write since last change (add ! to override)")
+  state(vim_orders.txt "one" ":s/o/a${order}b" ":s/o/a?b")
   state(vim_visual.txt "one two" "wve" "${FOLDER}/vim_visual.txt    1:7    -- VISUAL --")
   state(vim_half.txt "one" "2d" "${FOLDER}/vim_half.txt    1:1  2d")
   state(vim_macro.txt "one" "qa" "${FOLDER}/vim_macro.txt    1:1    recording @a")
