@@ -33,6 +33,8 @@ For a limit of `T` bytes, which the text and its undo share:
 | Blocks | `T` × 1.10 + 6 blocks | 1/15 of garbage before recovering, and 1/32 where the recovery copies |
 | Marks | 2.4% of the blocks | 6 bytes for each 256 |
 | Nodes | `T` × 0.14 + 64 nodes | Pieces of 256 bytes with nodes a bit more than half full |
+| Nodes for the edits | 993 bytes × `edits_max` | Two nodes for each edit, so a command of so many never lacks them, nor its undo. The API gives 1,000 with zero |
+| Changes that are told | 48 bytes × (`changes_max` + 1) | The API gives 16,384 with zero, and the same as `edits_max` with a number |
 | Records | 32 bytes for each step of undo | A ring. The oldest one leaves. There are 65,536 by default, 2 MiB: each cursor needs one for a word |
 | Snapshots | 16 of 96 bytes | Fixed |
 

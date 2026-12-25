@@ -92,10 +92,15 @@ typedef struct blk_document_options {
     uint32_t undo_steps_max;
     // How many changes of one command are told one by one. With more, the lines between them are
     // new for who follows the text, as the colours, so it should not be less than the cursors of a
-    // person. Zero is 16,384, and then the rest is as with 1,000. Up to so many in its step of
-    // undo, a command that may forget undo never lacks anything but bytes, and neither does its
-    // undo. With more, as a word typed with thousands of cursors, it may be BLK_LIMIT_REACHED
-    // before it forgets the first edits of its own step, and it fits after reserving.
+    // person. Up to so many in its step of undo, a command that may forget undo never lacks
+    // anything but bytes, and neither does its undo. With more, as a word typed with thousands of
+    // cursors, it may be BLK_LIMIT_REACHED before it forgets the first edits of its own step, and
+    // it fits after reserving.
+    //
+    // **Each one takes 1 KiB**, nearly all of it for that promise: 16,384 are 16 MiB for each
+    // document. Zero is not the same as any number: 16,384 changes are told, of 48 bytes, and the
+    // promise is for 1,000 edits. It is less than 2 MiB. The lines of the file are for the
+    // `edits_max` of an editor, and not for this one.
     uint32_t edits_max;
     // The places that follow the text, of 12 bytes. An editor needs two for each cursor, two more
     // while a command keeps the selections, and three for each pair that it closed. A snippet needs

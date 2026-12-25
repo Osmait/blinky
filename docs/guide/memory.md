@@ -10,10 +10,19 @@ app has to choose them:
 | Limit | Where | What it has to be |
 | --- | --- | --- |
 | `text_bytes_max` | `blk_document_options` | The bytes of the file, and room for what is written and its undo: 1 MiB is a good start |
-| `edits_max` | `blk_editor_options` | The lines of the file. Indenting all of them is one edit for each. The usual one is 16,384 |
+| `edits_max` | `blk_editor_options` | The lines of the file. Indenting all of them is one edit for each, of 168 bytes. The usual one is 16,384 |
 | `undo_steps_max` | `blk_document_options` | Four times that. It counts edits and not commands. The usual one is 65,536 |
 | `text_bytes_max` | `blk_editor_options` | What one command writes by itself: all of the text again, for capitals or for its indentation. The usual one is 1 MiB |
 | `spans_max` | `blk_view_options` | One for each 65,535 bytes that the document may ever have, and two for each fold. The usual one is enough for any text |
+
+**`blk_document_options` has an `edits_max` too, and it is another one: leave it at zero.** It is how many changes of a
+command are told one by one to who follows the text, and it does not follow the size of the file. Each one takes 1 KiB:
+
+| `edits_max` of a document | What it takes |
+| --- | --- |
+| Zero: 16,384 changes are told, and there is always room for the undo of 1,000 | 1.7 MiB |
+| 16,384, written by hand | 16 MiB |
+| 200,000, as the lines of a large file | 199 MiB |
 
 **With the usual limits a file of 20,000 lines opens, and the first command over all of it is refused.** So count the lines
 first:

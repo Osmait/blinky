@@ -329,6 +329,31 @@ static void it_says_if_an_edit_would_fit(void) {
     TEST_CHECK(blk_document_destroy(document) == BLK_OK);
 }
 
+static uint64_t reserved_with(uint32_t edits_max) {
+    app_memory memory = {.allocations = 0};
+    const blk_document_options options = {.size = sizeof(options),
+        .allocator = app_allocator(&memory),
+        .text_bytes_max = 1U << 20U,
+        .edits_max = edits_max};
+    blk_document *document = NULL;
+    TEST_CHECK(blk_document_create(&options, &document) == BLK_OK);
+    blk_document_info info = {.size = sizeof(info)};
+    TEST_CHECK(blk_document_info_get(document, &info) == BLK_OK);
+    TEST_CHECK(blk_document_destroy(document) == BLK_OK);
+    return info.reserved_bytes;
+}
+
+// The numbers of the header and of `docs/guide/memory.md` (#300).
+static void what_each_edit_of_the_limit_takes(void) {
+    const uint64_t thousand = reserved_with(1000);
+    const uint64_t usual = reserved_with(0);
+    const uint64_t by_hand = reserved_with(16384);
+    TEST_CHECK((usual - thousand) / (16384U - 1000U) == 48);
+    const uint64_t each = (by_hand - thousand) / (16384U - 1000U);
+    TEST_CHECK(each > 1000 && each < 1100);
+    TEST_CHECK(by_hand - usual > UINT64_C(14) << 20U);
+}
+
 // A struct of another version, a flag that does not exist yet, and places that are not one.
 static void what_is_not_known_is_refused(void) {
     app_memory memory = {.allocations = 0};
@@ -465,6 +490,7 @@ int main(void) {
         TEST_CASE(undo_without_room_for_redo),
         TEST_CASE(a_full_step_refuses_another_line_ending),
         TEST_CASE(it_says_if_an_edit_would_fit),
+        TEST_CASE(what_each_edit_of_the_limit_takes),
         TEST_CASE(what_is_not_known_is_refused),
         TEST_CASE(a_text_that_cannot_fit_is_refused_at_once),
         TEST_CASE(the_largest_text),
