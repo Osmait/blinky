@@ -1123,8 +1123,10 @@ void blk_document_colours_destroy(blk_document_colours *colours);
 // `editor.action.forceRetokenize` is this, and then `blk_document_colours_run` with all the lines.
 blk_result blk_document_colours_language_set(blk_document_colours *colours, uint32_t language);
 
-// Colours up to `lines` more lines. 1 when every line is right, as Monaco after the tokenizer ends,
-// or when the next ones have no room.
+// Colours up to `lines` more lines. A long one counts as one more for each 256 bytes that it has,
+// so a number of lines takes more or less the same time in any text: here, in `command_lines`, and
+// in `colour_lines` of a view. At least one is coloured, if `lines` is not zero. 1 when every line
+// is right, as Monaco after the tokenizer ends, or when the next ones have no room.
 uint32_t blk_document_colours_run(blk_document_colours *colours, uint32_t lines);
 
 typedef struct blk_document_colours_info {

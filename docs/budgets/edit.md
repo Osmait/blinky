@@ -85,7 +85,9 @@ The editor reads them through one interface, with three sources:
 | Line colours | The usual one. The lines from where they are right up to the line asked for are coloured inside the command, with a limit of steps |
 | Given | The app gives the tokens of each line (`blk_editor_tokens_set`), as Monaco lets it do. The recorded tests do too |
 
-It is one struct with its kind, and not a table of functions (`src/edit/tokens.h`). When the limit of steps is not
+It is one struct with its kind, and not a table of functions (`src/edit/tokens.h`). A step is a line, and
+a long line is as many steps as it is worth: one more for each 256 bytes. So a limit is one of time, for a command, for a
+frame and for what the app runs. When the limit of steps is not
 enough, the command changes nothing and answers `BLK_NEEDS_TOKENS` with what it needs. The app runs more steps of the
 line colours (`blk_document_colours_run`), and calls again, or calls with `BLK_HOW_WITHOUT_TOKENS`. Then a line that is not ready is what Monaco calls a
 line that is not cheap to colour (`isCheapToTokenize`): what wanted its tokens is left out, as Monaco leaves it out.

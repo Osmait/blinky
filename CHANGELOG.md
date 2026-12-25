@@ -39,6 +39,10 @@ Versions 0.x may break the API. Each one says how to move to it.
 - Without wrapping, a screen of long lines has its colours and its decorations also after a scroll to the right. When a
   frame has no room for all of them, each row first loses the ones that are before the screen. And the row of the main
   cursor has all of its letters, up to `row_bytes_max`, so a cursor at the right of a long line is seen.
+- A long line counts as many in the limits of lines to colour: `blk_document_colours_run`, `colour_lines` of a view and
+  `command_lines` of the colours. It is one more for each 256 bytes. The first frame in the middle of 20 MB of JSON
+  with lines of 10,000 bytes takes 21 ms, and it took 450. An app that ran once so many lines as the text has now runs
+  until the answer is 1.
 - A word typed or deleted with thousands of cursors is undone whole. Its first keys were forgotten, and undo left a text that
   nobody wrote. Now such a key may be `BLK_LIMIT_REACHED` with `missing_bytes`, and it fits after reserving.
 - A step of undo with more edits than `undo_steps_max` no longer loses its start in silence. A command with

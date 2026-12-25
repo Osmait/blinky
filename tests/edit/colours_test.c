@@ -221,6 +221,41 @@ static void an_edit_keeps_what_it_does_not_change(void) {
     world_close(&self);
 }
 
+// A limit of lines is one of time, so a line with the letters of forty takes the place of forty
+// (#292). One of them is always coloured.
+static void a_long_line_counts_as_many(void) {
+    static const uint32_t bytes[] = {11, 253, 1023, 9999};
+    static const uint32_t worth[] = {1, 1, 4, 40};
+    static char text[1000001];
+    for (uint32_t index = 0; index < sizeof(bytes) / sizeof(bytes[0]); index += 1) {
+        const uint32_t lines = 100;
+        uint32_t size = 0;
+        for (uint32_t line = 0; line < lines; line += 1) {
+            memset(&text[size], 'a', bytes[index]);
+            size += bytes[index];
+            text[size++] = '\n';
+        }
+        text[size] = '\0';
+        world self;
+        world_open(&self, text, 256);
+        uint32_t steps = 80;
+        TEST_CHECK(!bk_colours_run(&self.colours, &steps));
+        TEST_CHECK(steps == 0);
+        TEST_CHECK(self.colours.known == 1U + (80U / worth[index]));
+        // The last one may be worth more than what is left, but nothing is coloured with nothing.
+        const uint32_t before = self.colours.known;
+        TEST_CHECK(!bk_colours_run(&self.colours, &steps));
+        TEST_CHECK(self.colours.known == before);
+        steps = 1;
+        const bk_token *first = NULL;
+        uint32_t count = 0;
+        TEST_CHECK(!bk_colours_line(&self.colours, lines - 1U, &steps, &first, &count));
+        TEST_CHECK(steps == 0);
+        TEST_CHECK(self.colours.known == before + 1U);
+        world_close(&self);
+    }
+}
+
 // The first letter of each line that gets its colours, in order.
 typedef struct heard {
     const world *self;
@@ -514,6 +549,7 @@ int main(void) {
         TEST_CASE(a_letter_inserted_has_its_kind),
         TEST_CASE(a_letter_inserted_at_each_place_of_a_long_line),
         TEST_CASE(an_edit_keeps_what_it_does_not_change),
+        TEST_CASE(a_long_line_counts_as_many),
         TEST_CASE(only_what_changed_is_read_again),
         TEST_CASE(a_line_is_read_once),
         TEST_CASE(lines_are_read_until_one_ends_as_before),

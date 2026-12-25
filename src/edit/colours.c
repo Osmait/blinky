@@ -211,6 +211,8 @@ void bk_colours_follow(bk_colours *colours) {
 
 // Colouring --------------------------------------------------------------------------------------
 
+// What a line of the limits is: a longer one counts as many of them.
+#define SHORT_LINE_BYTES 256U
 #define ROOM_WAIT_LINES 64U       // To look at every state of the lexer costs about as much.
 #define ROOM_LINES_PER_LINE 1024U // And to look at the states of so many lines, as one line.
 
@@ -258,8 +260,8 @@ static bk_line_colours colours_text(bk_colours *colours, uint32_t state, bk_line
     return made;
 }
 
-// A line of the text, from the state before it.
-static bk_line_colours colours_of(bk_colours *colours, uint32_t line) {
+// A line of the text, from the state before it. `*bytes` is how many were looked at.
+static bk_line_colours colours_of(bk_colours *colours, uint32_t line, uint32_t *bytes) {
     BK_ASSERT(line < colours->known || bk_stretches_has(&colours->kept, line));
     BK_ASSERT(line < colours->lines_count);
     const bk_reader reader = bk_document_reader(colours->document);
@@ -274,6 +276,7 @@ static bk_line_colours colours_of(bk_colours *colours, uint32_t line) {
             &reader, (bk_byte){start}, colours->line, end - start);
         BK_ASSERT(copied == end - start);
     }
+    *bytes = end - start <= BK_LINE_BYTES_MAX ? end - start : 0;
     return colours_text(colours, colours->states[line], text);
 }
 
@@ -305,12 +308,17 @@ static uint32_t colours_tokens(bk_colours *colours, const bk_line_colours *made)
 }
 
 // Colours the line after the right states: a stretch of old states that starts with the same state
-// is right again, as in Monaco.
-static void colours_next(bk_colours *colours) {
+// is right again, as in Monaco. Takes from `*lines`, which is not zero, as many short lines as it
+// is worth: what somebody waits for is the letters.
+static void colours_next(bk_colours *colours, uint32_t *lines) {
     const uint32_t known = colours->known;
     BK_ASSERT(known > 0);
     BK_ASSERT(known < colours_states(colours, colours->lines_count));
-    const bk_line_colours made = colours_of(colours, known - 1U);
+    BK_ASSERT(*lines > 0);
+    uint32_t bytes = 0;
+    const bk_line_colours made = colours_of(colours, known - 1U, &bytes);
+    const uint32_t worth = 1U + (bytes / SHORT_LINE_BYTES);
+    *lines -= worth < *lines ? worth : *lines;
     const uint32_t after = made.state;
     if (colours->listener != NULL) {
         const uint32_t count = colours_tokens(colours, &made);
@@ -338,20 +346,18 @@ bool bk_colours_run(bk_colours *colours, uint32_t *lines) {
     BK_ASSERT(lines != NULL);
     bk_colours_follow(colours);
     while (!bk_colours_is_complete(colours) && *lines > 0) {
-        colours_next(colours);
-        *lines -= 1U;
+        colours_next(colours, lines);
     }
     return bk_colours_is_complete(colours);
 }
 
-// Up to the state before a line, with `*lines` lines at most. False if they are not enough.
+// Up to the state before a line, with `*lines` short lines at most. False if they are not enough.
 static bool colours_up_to(bk_colours *colours, uint32_t line, uint32_t *lines) {
     BK_ASSERT(line < colours->lines_count);
     BK_ASSERT(line + 1U < colours->limits.lines_max);
     while (colours->known <= line) {
         if (*lines == 0) return false;
-        colours_next(colours);
-        *lines -= 1U;
+        colours_next(colours, lines);
     }
     return true;
 }
@@ -410,7 +416,8 @@ bool bk_colours_line(
     // If there is no room for the state of the line, `epoch` goes up, and next time it is tried
     // again.
     colours->seen_epoch = colours->epoch;
-    const bk_line_colours made = colours_of(colours, line);
+    uint32_t bytes = 0;
+    const bk_line_colours made = colours_of(colours, line, &bytes);
     *count = colours_tokens(colours, &made);
     colours->seen_line = line;
     colours->seen_count = *count;
@@ -424,7 +431,8 @@ bool bk_colours_show(
     uint32_t state = 0;
     BK_ASSERT(*lines == 0);
     if (bk_colours_state(colours, line, &state) == BK_COLOURS_UNKNOWN) return false;
-    const bk_line_colours made = colours_of(colours, line);
+    uint32_t bytes = 0;
+    const bk_line_colours made = colours_of(colours, line, &bytes);
     *count = colours_tokens(colours, &made);
     *first = colours->tokens;
     BK_ASSERT(*count > 0);

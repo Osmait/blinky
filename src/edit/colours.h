@@ -85,8 +85,10 @@ void bk_colours_listen(bk_colours *colours, const bk_colours_listener *listener)
 /// if it missed one.
 void bk_colours_follow(bk_colours *colours);
 
-/// Colours up to `*lines` lines after the right ones, and takes them from `*lines`. Whether every
-/// line is right, as `hasAccurateTokensForLine` of the last one.
+/// Colours up to `*lines` lines after the right ones, and takes them from `*lines`. A long line is
+/// as many as it is worth, one for each 256 bytes, here and below. If `*lines` is not zero, at
+/// least one is coloured. Whether every line is right, as `hasAccurateTokensForLine` of the last
+/// one.
 bool bk_colours_run(bk_colours *colours, uint32_t *lines);
 
 /// Whether every line is right.
