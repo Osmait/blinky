@@ -112,6 +112,8 @@ Versions 0.x may break the API. Each one says how to move to it.
 - In Vim, `}`, `{`, `]]`, `[[`, `vip`, `)` and `(` take from 5 to 13 times less in a long text where nothing stops them.
 - In Vim, `r` with CTRL-V and Enter, and `r` with Enter over an area, leave the cursor on a letter, and not after the last
   one of its line. In a document with `\r\n` they took the last letter of a line away and wrote nothing.
+- In Vim, `.` after an insert with CTRL-O in it ends in Normal mode, writes the count, and still does that insert after a
+  second CTRL-O or an arrow before it. It stayed in the insert, so the next command was written in the text.
 - `examples/window/` is a whole editor: several files, a list of commands, files and symbols, find and replace, proposals,
   arguments, help, definitions, references, renames, formats, fixes and problems from a server for each language, folds,
   guides and sticky lines, and the keys of Vim. What was not saved is there again the next time. Two of its tests press keys

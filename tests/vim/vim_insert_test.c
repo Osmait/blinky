@@ -265,8 +265,16 @@ static void after_ctrl_o_a_dot_is_a_command(void) {
         {text, "2iab<Esc>wi<C-o>.y<Esc>", "ababfoo abaybbar baz", 11},
         {text, "iab<Esc>wi<C-o>.y<C-o>.z<Esc>", "abfoo ayazbbbar baz", 9},
         {text, "xiab<C-o>.cd<Esc>", "abcdo bar baz", 3},
-        {text, "xiab<C-o>0<Esc>w.", "aboo abbar baz", 7},
+        {text, "xiab<C-o>0<Esc>w.", "aboo abbar baz", 6},
         {text, "xiab<C-o>.<Esc>w.", "abo ar baz", 4},
+        // Its Escape is of the insert that `.` does, also after a command that is no change.
+        {text, "wiab<C-o>zz<Esc>w.x", "foo abbar abaz", 11},
+        {text, "wRab<C-o>0<Esc>ww.x", "foo abr az", 9},
+        {text, "3iab<C-o>0<Esc>w.", "abfoo abababbar baz", 11},
+        // Another CTRL-O, with nothing typed since the last one, is no insert to do again.
+        {text, "iab<C-o>zz<C-o>zz<Esc>w.", "abfoo abbar baz", 7},
+        {text, "iab<C-o>x<C-o>zz<Esc>w.", "aboo ar baz", 5},
+        {text, "iab<Left><C-o>zz<Esc>w.", "abfoo abbar baz", 7},
     };
     check_typed(cases, sizeof(cases) / sizeof(cases[0]));
 }

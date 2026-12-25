@@ -379,6 +379,7 @@ void bk_vim_insert_after_command(bk_vim_window *window) {
     // Without another change, the insert is still what `.` does.
     if (insert->one_command_repeats && window->vim->repeat_next.count > 0) {
         window->vim->is_repeat_recording = true;
+        bk_vim_repeat_key(window->vim, BK_VIM_KEY_ESCAPE);
         bk_vim_repeat_keep(window->vim);
     }
     bk_vim_change_begin(window);
@@ -581,8 +582,8 @@ bool bk_vim_insert_key(bk_vim_window *window, uint32_t key, bool is_typed) {
         insert_move(window, key);
         return true;
     }
+    if (key == BK_VIM_CTRL('o')) return insert_one_command(window); // It types nothing.
     insert_start_again(window);
-    if (key == BK_VIM_CTRL('o')) return insert_one_command(window);
     if (key == BK_VIM_CTRL('g') || key == BK_VIM_CTRL('k')) {
         insert->prefix = key;
         insert->prefix_left = key == BK_VIM_CTRL('k') ? 2 : 1;
