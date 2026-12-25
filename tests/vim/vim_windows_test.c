@@ -752,6 +752,30 @@ static void a_surround_goes_with_its_text(void) {
     }
 }
 
+/// With `sw=0` a level is one tab, as in the settings that the guide gives.
+static void a_surround_of_lines_keeps_their_tabs(void) {
+    static const struct {
+        const char *settings;
+        const char *keys;
+        const char *after;
+    } cases[] = {
+        {"setlocal ts=4 sw=4 noet", "jVS}", "if (a)\n\t{\n\t\tfoo(\tb);\n\t}\nx"},
+        {"setlocal ts=4 sw=0 noet", "jVS}", "if (a)\n\t{\n\t\tfoo(\tb);\n\t}\nx"},
+        {"setlocal ts=8 sw=0 noet", "jVS}", "if (a)\n\t{\n\t\tfoo(\tb);\n\t}\nx"},
+        {"setlocal ts=2 sw=2 et", "jVS}", "if (a)\n\t{\n    foo(  b);\n\t}\nx"},
+        {"setlocal ts=2 sw=0 et", "jVS}", "if (a)\n\t{\n    foo(  b);\n\t}\nx"},
+    };
+    for (uint32_t index = 0; index < sizeof(cases) / sizeof(cases[0]); index += 1) {
+        vim_world world;
+        open_surround(&world, "if (a)\n\tfoo(\tb);\nx");
+        TEST_CHECK(vim_world_command(&world, "set surroundstyle=vim") == BLK_OK);
+        TEST_CHECK(vim_world_command(&world, cases[index].settings) == BLK_OK);
+        TEST_CHECK(vim_world_keys(&world, cases[index].keys) == BLK_OK);
+        vim_world_check(&world, cases[index].after, vim_world_state(&world).cursor);
+        vim_world_close(&world);
+    }
+}
+
 /// Each window has its own, and the edits of the other one move it.
 static void a_surround_is_of_its_window(void) {
     static const struct {
@@ -797,6 +821,7 @@ int main(void) {
         TEST_CASE(a_long_line_makes_the_history_shorter),
         TEST_CASE(a_late_answer_shows_where_it_was_asked),
         TEST_CASE(undo_knows_the_changes_of_another_engine),
-        TEST_CASE(a_surround_goes_with_its_text), TEST_CASE(a_surround_is_of_its_window)};
+        TEST_CASE(a_surround_goes_with_its_text), TEST_CASE(a_surround_of_lines_keeps_their_tabs),
+        TEST_CASE(a_surround_is_of_its_window)};
     return test_run(cases, sizeof(cases) / sizeof(cases[0]));
 }

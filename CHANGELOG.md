@@ -686,6 +686,8 @@ Versions 0.x may break the API. Each one says how to move to it.
 - In Vim, `~`, `gu` and `gU` change the letters that become more than one in other places, as `ᾳ` to `ᾼ`. The emoji
   come from the files of Unicode 18, so `w` and `dw` stop before 23 new ones. A message has one blank after its
   number, says `1 line`, and how many times a shift was done; `:>` and a yank of a block have it too.
+- In Vim with `surroundstyle=vim`, surrounding lines keeps their tabs also with `sw=0`, which the guide tells an app to say.
+  It took all of them away.
 
 ## 0.8: language servers
 

@@ -56,18 +56,20 @@ static bk_vim_text again_join(
 /// indentation before, and then without `'expandtab'` each `'tabstop'` spaces are a tab.
 static bk_vim_text again_indent(bk_vim_window *window, bk_vim_text text, bk_vim_text indent) {
     const bk_vim_buffer_options *options = &window->buffer->options;
+    const uint32_t width = bk_vim_shift_width(window);
     bk_vim_build build = bk_vim_build_open(&window->vim->scratch);
     bool is_start = true;
     BK_ASSERT(options->tab_size > 0);
+    BK_ASSERT(width > 0);
     for (uint32_t at = 0; at < text.size; at += 1) {
         const uint8_t byte = text.bytes[at];
         for (uint32_t blank = 0; is_start && byte != '\n' && blank < indent.size; blank += 1) {
             const bool is_tab = indent.bytes[blank] == '\t';
-            bk_vim_build_fill(&build, ' ', is_tab ? options->shift_width : 1U);
+            bk_vim_build_fill(&build, ' ', is_tab ? width : 1U);
         }
         is_start = byte == '\n';
         if (byte == '\t') {
-            bk_vim_build_fill(&build, ' ', options->shift_width);
+            bk_vim_build_fill(&build, ' ', width);
         } else {
             bk_vim_build_fill(&build, byte, 1);
         }
