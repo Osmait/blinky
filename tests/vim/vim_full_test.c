@@ -1,5 +1,6 @@
 // What needs much text: a command that fills its room, and the usual limits. Apart from
-// `module_test.c`, as it is slow.
+// `module_test.c`, as it is slow. With the number of a part it does only that one, so that they run
+// at the same time, and without it all of them.
 #define BLK_UNSTABLE
 #include "blinky_vim.h"
 
@@ -12,7 +13,12 @@
 #include <stdbool.h>
 #include <stddef.h>
 #include <stdint.h>
+#include <stdlib.h>
 #include <string.h>
+
+#define PARTS 4U // The first ones share the sizes of the commands, and the last one has the limits.
+
+static uint32_t part = PARTS; // All of them.
 
 /// The places of the matches may fill the room of a command. Then it changes nothing and fails, or
 /// it does all of it and says so.
@@ -22,6 +28,7 @@ static void a_command_that_fills_its_room_says_what_it_did(void) {
     static const char *const commands[] = {"%s/x/y/", "%s/x/yy/g", "g/x/s//y/", "g/x/d", "%>"};
     uint32_t done[] = {0, 0};
     for (uint32_t run = 0; run < 5U * 160U; run += 1) {
+        if (part != PARTS && run / 5U % (PARTS - 1U) != part) continue;
         const uint32_t lines = 1500U + (run / 5U * 15U);
         for (uint32_t at = 0; at < 2U * lines; at += 1) text[at] = "x\n"[at % 2U];
         text[(size_t)2 * lines] = 0;
@@ -64,8 +71,11 @@ static void the_usual_limits_are_enough_for_a_large_file(void) {
     }
 }
 
-int main(void) {
+int main(int argc, char **argv) {
     static const test_case cases[] = {TEST_CASE(a_command_that_fills_its_room_says_what_it_did),
         TEST_CASE(the_usual_limits_are_enough_for_a_large_file)};
-    return test_run(cases, sizeof(cases) / sizeof(cases[0]));
+    if (argc < 2) return test_run(cases, 2);
+    part = (uint32_t)strtoul(argv[1], NULL, 10);
+    TEST_CHECK(part < PARTS);
+    return test_run(&cases[part == PARTS - 1U ? 1 : 0], 1);
 }
